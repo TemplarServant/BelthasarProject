@@ -286,6 +286,12 @@ PICTURES = {
     # Leg 160 (the fair's Gate, loc 055): inside the iris BG1 / BG2 are windowed off, and a pixel the swirl's sprite and
     # BG3 leave bare is the backdrop, which CGADSUB 17 keeps out of the math -- black, not black + the fixed colour.
     'iris-backdrop-is-out-of-the-colour-math': dict(leg='160_fair_farewells_the_end', at=0, frames=10800, own=True, clock=True),
+    # Leg 65 (loc 091's ambush): through the fight's song upload (f253-f312) the boot shows the field's last OAM; the
+    # girl's and Lucca's cells under the mist's BG3 priority tiles are the sub pixel of BG3, mixed once (f300).
+    'boot-sprite-under-the-mist-is-mixed-once': dict(leg='65_denadoro', at=0, frames=300, own=True, clock=True),
+    # Leg 116 (the Ocean Palace, the field menu's Tech screen on Crono): `$7F01E0` bit 0 lists his next tech dim past
+    # FF/F951's cap -- Confuse, the seventh row (f18000).
+    'tech-list-gate-shows-the-next-tech': dict(leg='116_ocean_palace_halls', at=0, frames=18000, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

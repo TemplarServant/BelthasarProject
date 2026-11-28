@@ -3260,10 +3260,15 @@ void CtMenuTechBits(const uint8_t* mem, uint8_t* bits37, uint8_t* nextIdx7) {
     if (ctTechGroupMask[g] & absent) continue;         // a member is missing -> the ROM skips the copy
     bits37[g] = mem[0x2837 + g];
   }
+  // FF/F876-F87A `LDA $7F01E0 / STA $02`, and per character F88C `LSR $02 / BCS ->F899`: the character's bit of the
+  // magic gate (bit 0 for charId 0) grants the row past F893's cap. MEASURED on the rule's cartridge, playthrough leg 116
+  // f18000 (the Ocean Palace, Crono's single techs): `$7F01E0` 47, `$2837` FC, the menu's `$7F00` FE -- Confuse listed
+  // dim as the seventh row, which the port left out (Crono's cap FF/F951 is 02).
+  const int gate = mem[0x101E0];
   for (int cch = 0; cch < 7; cch++) {                  // FF/F876: the "next to learn", drawn dim
     int n = 8, a = bits37[cch];
     for (;;) { int b = a & 1; a >>= 1; if (b) break; if (--n == 0) break; }
-    if (n < ctTechNextCap[cch] && n < 8) {
+    if ((((gate >> cch) & 1) || n < ctTechNextCap[cch]) && n < 8) {
       bits37[cch] = (uint8_t)(bits37[cch] | (0x80 >> n));
       if (nextIdx7) nextIdx7[cch] = (uint8_t)(ctTechBound[cch] + n);   // the tech id that is only previewed
     }

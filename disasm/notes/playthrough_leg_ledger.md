@@ -723,3 +723,39 @@ What the other samples are, by class:
   objects' `$1180`, `$0100`-`$011F`, `$0400`, `$01F8` over f0-f113720): before f104692 the two sides differ only on the
   frame a load writes the cursor (f2899, f39937: the cartridge's store a frame before the port's, equal on the next),
   and between the hand-back and the commit only in the fade's countdown.
+
+## The pictures inside legs 0-137 (2026-11-28, the audit)
+
+Every leg 0-137 on the cartridge's clock (`PA_CLOCK=1`), the cartridge's picture every 300 frames against the port's
+frames -6..+6 around it (scratch `s254_picaudit_range.py` -> `s17_picaudit.py`; the port on 515e4b4's code): 11,412
+samples in 138 legs, 26 legs with a sample apart. The harness first: the audit seeded the port with `--scene` even for
+leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot` its 8 samples are 0 px -- and without
+`CT_SEED_VRAM` (port_timeline's; it moved none of the samples below). Classified:
+
+* **Port bugs, fixed:**
+  - Leg 65 f300 (342 px): a fight's boot drew the field's last OAM with the sprites under BG3's priority tiles mixed
+    twice (field_bg3_wave_and_obj_under_bg.md sec. 3, "A fight's boot"). Leg 49 f1800 (2461 px on 515e4b4) is 0 px on the build with both fixes.
+  - Leg 116 f18000 (251 px): the menu's tech list left out the dim next tech `$7F01E0`'s bit grants past FF/F951's cap
+    (menu2_tech_screen.md, "The gate past the cap").
+* **The seed, not the game:** leg 127 (57 samples, 532-20660 px) starts inside the Golem Boss fight leg 126 began; legs
+  126 + 127 played as one pad from 126's state are 0 px at f2632 (127's f1500).
+* **Timing (the classes closed before):**
+  - The load clock (closed 2026-10-13): leg 62 f9300 / f9600 / f13500 (the braziers: the tile animation's `$051D` a run
+    behind from loc 008's load at f8169, f8187 on), leg 82 f2100 (the torches: `$051D` a step behind from the X menu's
+    return, f559 -- the IRQ of the resume frame steps before the main loop's `$0153` flip on the cartridge, after it in
+    the port), legs 33 f21300 and 54 f300 (the first frame of a load's ramp).
+  - The battle exit (closed 2026-11-07): leg 137 (f24000 / f24300 / f35400 / f60000-): Death Peak's snow a frame ahead.
+    Loc 0F6's BG3 phases `$1D95` / `$1D98` and the wave's `$1DFB` are the cartridge's to f20939; the Lavos Spawn's fight
+    hands back on f23749 and from there the port's phases are a frame ahead (09 / 08, 0C / 0A on f23750), the snow
+    climbing two pixels a frame.
+  - The SPC / C7 pace (closed 2026-11-07): leg 89 f2100 (19259 px). Loc 0A5's castle scene: object 13's `C1 02` (C0/35B5)
+    takes the closed box on f359 on both sides and its next op `EA 48` (C0/3C2F, `$29AE` = 48 by C0/3C39) parks the main
+    loop for the song's upload, f360-f378 (the SPC's port reads ~1300 a frame); the port's field resumes a frame off, and
+    the scene's four relative `E6` layer drifts (`E6 00 F8 07 C0` x3, `E6 00 F8 07 80`, `E6 00 00 07 C0`) each start a
+    frame apart, so the castle stands a few pixels elsewhere until the drift back (f2200 0 px).
+* **Not yet triaged:** 104 f91200 / f91500, 107 f9900, 114 f66000-f70800, 119 f16200-f20700 (the elevator: BG2's
+  bottom cells; the tilemaps' known words are the cartridge's), 121 f24600-f29700, 122 f79200 / f79500, 125 (the
+  terminal's colours 61-63 and 77 cycle on the cartridge and stand in the port from f183600), 134 f16500-, 40 f3300
+  (BG2 at hscroll 1023: column x 0 is the tilemap's column 63, empty on the cartridge -- the tilemap's unwritten half,
+  field_bg_tilemap.md OPEN), 54 f26700, 60 f6000, 63 f25200, 85 f21300, 91 f62700 / f66300, 93 f66900 / f97500, 95
+  f84000-f84900.

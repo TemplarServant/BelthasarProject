@@ -208,7 +208,7 @@ therefore emits exactly the one id `$74`). **116 techs, ids `$01..$74`.**
 3FF86D: LDA $2837,X / STA $7F00,X
 3FF873: DEX / BPL ->3FF865
 ; ---- the "+1 next tech to learn" pass, characters only ----
-3FF876: LDA $7F01E0 / STA $02       ; a per-char "always show" override bitfield (0 in this era)
+3FF876: LDA $7F01E0 / STA $02       ; the magic gate, a bit per character (0 before Spekkio): see below
 3FF87C: LDY #00
 3FF87E: LDA #08 / STA $00
 3FF882: LDA $7F00,Y / LSR A / BCS + / DEC $00 / BNE ->3FF885
@@ -224,6 +224,13 @@ therefore emits exactly the one id `$74`). **116 techs, ids `$01..$74`.**
 ```
 
 `FF/F951` (7 bytes, raw `02 02 02 FF 02 FF 00`) = the per-character cap on that extra row.
+
+**The gate past the cap (2026-11-28).** F88C `LSR $02 / BCS ->F899` takes character Y's bit of `$7F01E0` (bit 0 for
+charId 0: one `LSR` per character, LSB first) and grants the row without asking F893's cap. `$7F01E0` is the magic gate
+the battle's tech pass reads too (C1/F49A `AND $7F01E0`); once Spekkio has opened it every character shows his next tech
+dim whatever he has learned. MEASURED on the rule's cartridge, playthrough leg 116 f18000 (the Ocean Palace, Crono's single
+techs): `$7F01E0` 47, `$2837` FC, the menu's `$7F00` FE -- Confuse listed dim as the seventh row; the port asked the cap
+alone (Crono's 02) and left it out (251 px). menu.c CtMenuTechBits; `field-picture-tech-list-gate-shows-the-next-tech-vs-cartridge`.
 `FF/F9BB` (raw `80 40 20 10 08 04 02 01 00`) = the `0x80>>n` mask table (used both for charId->bit
 and for bit-index->mask).
 

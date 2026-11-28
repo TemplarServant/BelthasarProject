@@ -79,6 +79,14 @@ screen; if that BG's layer is in the math (CGADSUB) the PPU adds (subtracts, hal
   stays the stencil's (the bake's pixel, unmixed); a sprite that loses BOTH screens under BG3.1 is drawn plain where no
   foreground tile re-draws over it; and the old path for OBJ on the sub screen alone (Manoria, loc 081) still mixes
   without asking the sub level.
+- **A fight's boot (2026-11-28).** Through the song's upload the boot shows the field's last OAM, drawn by the OAM pass
+  with the battle's priority stamp (`g_oamOvBattle`: `g_bObjSubPrio` = the entry's priority), so every pixel goes through
+  plot(), which mixes a battle sprite's pixel itself. The draw mixed it first, and a sprite under BG3.1 took the main
+  pixel twice -- (BG3 + (BG3 + OBJ) / 2) / 2. MEASURED on the rule's cartridge, playthrough leg 65 (loc 091's ambush, the
+  upload f253-f312): the girl's cells (OAM 28 / 30, palette 6, priority 2) and Lucca's (OAM 39, priority 3) under the
+  mist are (OBJ + BG3) / 2 -- (90, 41, 24) at (125, 150) from OBJ (132, 24, 0) and BG3 (49, 57, 57); the port drew
+  (66, 49, 41), 342 px a picture. The draw now leaves the mix to plot() when `g_bObjSubPrio` is set
+  (`field-picture-boot-sprite-under-the-mist-is-mixed-once-vs-cartridge`).
 
 ## 4. A main pixel no layer covers is the backdrop, and the backdrop is in the math only by CGADSUB bit 5
 

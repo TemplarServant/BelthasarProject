@@ -59108,6 +59108,74 @@
       ]
     },
     {
+      "name": "field-picture-boot-sprite-under-the-mist-is-mixed-once-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "boot-sprite-under-the-mist-is-mixed-once"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: boot-sprite-under-the-mist-is-mixed-once leg 65 +300 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: boot-sprite-under-the-mist-is-mixed-once "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a fight's boot draws the field's last OAM, each pixel under BG3's priority tiles mixed once",
+      "notes": "A FIGHT'S BOOT MIXES A SPRITE'S PIXEL ONCE. Through the song's upload the boot shows the field's last OAM (fieldOamDraw with g_oamOvBattle); its entries are battle sprites to plot(), which makes a pixel the sub pixel of a main-screen BG pixel that beats it and has the math. The draw mixed it too, so a sprite under BG3's priority tiles took BG3 twice: (BG3 + (BG3 + OBJ) / 2) / 2. Playthrough leg 65 f300 (loc 091's ambush, the sub screen half-added; the upload f253-f312): the girl's cells (OAM 28 / 30, palette 6, priority 2) and Lucca's (OAM 39, priority 3) are (OBJ + BG3) / 2 on the cartridge -- (90, 41, 24) at (125, 150) from OBJ (132, 24, 0) and BG3 (49, 57, 57) -- where the port drew (66, 49, 41): 342 px a picture through the boot. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "        if (g_bObjSubPrio >= 0) { plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]); }",
+          "replace": "        if (0) { /* MUT: the draw mixes too */ }",
+          "why": "plot() alone mixes a battle sprite's pixel"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-tech-list-gate-shows-the-next-tech-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "tech-list-gate-shows-the-next-tech"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: tech-list-gate-shows-the-next-tech leg 116 +18000 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: tech-list-gate-shows-the-next-tech "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "the menu's tech list shows a character's next tech dim when his bit of $7F01E0 is set, past the cap",
+      "notes": "THE MAGIC GATE LISTS THE NEXT TECH PAST THE CAP. The menu's tech bitfield (FF/F876) adds one not-yet-learned tech per character, drawn dim; F88C `LSR $02 / BCS ->F899` grants it unconditionally when the character's bit of `$7F01E0` (bit 0 for charId 0, F876 `LDA $7F01E0 / STA $02`) is set, and only otherwise asks F893's cap FF/F951. Playthrough leg 116 f18000 (the Ocean Palace, Crono's single techs): `$7F01E0` 47, `$2837` FC, the menu's `$7F00` FE -- Confuse listed dim as the seventh row; the port asked the cap alone (Crono's is 02) and left it out (251 px). menu.c CtMenuTechBits. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/menu.c",
+          "find": "    if ((((gate >> cch) & 1) || n < ctTechNextCap[cch]) && n < 8) {",
+          "replace": "    if (n < ctTechNextCap[cch] && n < 8) { (void)gate; /* MUT: the cap alone */",
+          "why": "the character's bit of $7F01E0 grants the dim row past the cap"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",

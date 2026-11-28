@@ -4689,6 +4689,14 @@ static int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const u
         const uint8_t* m = g_objSubRgb + ((size_t)py * g_fw + px) * 3;
         g_objSubDone[(size_t)py * g_fw + px] = 1;
         if (g_objSubBoth) g_objSubMixed++;
+        // A fight's boot draw (fieldOamDraw's g_oamOvBattle: g_bObjSubPrio is the entry's priority) is a battle sprite's
+        // pixel to plot(), which makes it the sub pixel itself: the PPU mixes a pixel once. Mixed here too, the sprite
+        // under BG3's priority tiles took the main pixel twice -- (BG3 + (BG3 + OBJ) / 2) / 2. MEASURED on the rule's
+        // cartridge, playthrough leg 65 (loc 091's ambush, the upload f253-f312): the girl's cells (OAM 28 / 30, palette
+        // 6, priority 2) under the mist are (OBJ + BG3) / 2 -- (90, 41, 24) at (125, 150) from OBJ (132, 24, 0) and BG3
+        // (49, 57, 57) -- where the port drew (66, 49, 41); Lucca's cells the same (342 px a picture through the boot).
+        if (g_bObjSubPrio >= 0) { plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]); }
+        else {
         uint8_t c[3];
         for (int k = 0; k < 3; k++) {                       // ppu_handlePixel: main5 +/- sub5, halved, clamped
           int d = m[k] >> 3, sv = pal[v * 3 + k] >> 3, r5 = g_objSubSub ? d - sv : d + sv;
@@ -4696,7 +4704,7 @@ static int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const u
           if (r5 < 0) r5 = 0; if (r5 > 31) r5 = 31;
           c[k] = (uint8_t)((r5 << 3) | (r5 >> 2));
         }
-        plot(fb, px, py, c[0], c[1], c[2]);
+        plot(fb, px, py, c[0], c[1], c[2]); }
       } else
       plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]);
       if (px >= 0 && px < g_fw && py >= 0 && py < CAMH) {
