@@ -292,6 +292,18 @@ PICTURES = {
     # Leg 116 (the Ocean Palace, the field menu's Tech screen on Crono): `$7F01E0` bit 0 lists his next tech dim past
     # FF/F951's cap -- Confuse, the seventh row (f18000).
     'tech-list-gate-shows-the-next-tech': dict(leg='116_ocean_palace_halls', at=0, frames=18000, own=True, clock=True),
+    # Leg 104 (world 1F3 after the Black Tyrano): C6/E072 rolls a fixed-colour ramp down the top of the screen on HDMA
+    # channel 1 ($2132), C6/E568 moving it eight lines a frame (f91500).
+    'world-dark-sky-ramp-on-coldata': dict(leg='104_black_tyrano', at=0, frames=91500, own=True, clock=True),
+    # Leg 122 (Lavos's fall over the world): C6/E694 places each falling rock from the C0/FE00 table at $1B30, C6/E77F
+    # adds its 32-bit velocity (f79500).
+    'world-falling-rocks-native-places-and-steps': dict(leg='122_golem_twins_lavos', at=0, frames=79500, own=True, clock=True),
+    # Leg 114 (Mt. Woe's summit after Giga Gaia): the fight's return re-decodes $0BD7 = 13 while channel 4 keeps shipping
+    # `$7F:1520` = 12 -- BG1, the boss's body, stays off the screen (f68700).
+    'field-screens-are-channel-4s-not-the-shadow': dict(leg='114_giga_gaia', at=0, frames=68700, own=True, clock=True),
+    # Leg 114 (the 12000 B.C. world after Mt. Woe): C6/E2B5 steps the BG3 camera `$24` / `$2A` -- the blizzard's
+    # streaks (f70800).
+    'world-far-call-steps-the-bg3-camera': dict(leg='114_giga_gaia', at=0, frames=70800, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

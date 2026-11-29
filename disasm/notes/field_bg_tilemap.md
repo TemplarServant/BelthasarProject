@@ -221,3 +221,19 @@ records `$210F/$2110` = (1022,1022) on lines 1-5 against a staged (0,0); the pic
 and read the map above it (496 px a picture with the wave at -2, 256 at -1). The overlay (scene.c RingOv `mx`, `my`)
 now keeps the cells 16 px past each edge where the canvas has that room beside the screen, so each tilemap pixel still
 has one place on the canvas.
+
+### 7.6 The second half below: a map-built layer taller than 16 (2026-11-28)
+
+C0/794E's second half for a map that is taller than 16 metatiles and not wider (`$0BCF` = `$10`, `$0BD1` != `$10`) is
+C0/79AE: `$58 = 0`, `$5A = $20 .. $3F` (chip rows 32-63, the map's metatile rows 16-31), `$5C = $10` per row through
+C0/79CF, then `LDA #02 / STA $85` (D = `$1D00`): `$1D85` = 2. BG3's twin is C0/7D45 (`STA $86`). The load's FD/C124 puts
+`$1D7F | $1D85` into channel 0's BG2SC record (`$7F:14F1`; C134-C13C): size 2 is **32x64** -- the second half (+`$400`
+words) is BELOW the first, and the layer is the map itself, 256 x 512 (0A8B-0A93 had set all three sizes to 1, 64x32).
+
+MEASURED, the rule's cartridge, playthrough leg 119 (the Geno Dome's elevator, loaded at f15877; BG2 16x32 metatiles,
+map-built, riding 4 lines a frame): f16100 `--hdma` channel 0 at `$7F:1238` (`64 F0 14 70 F0 14 00`), `$7F:14F0-14F3` =
+`61 6A 71 00`, BG2 V = 604 on lines 1-224. The port's picture put the half to the right (64 x 32, the layer wrapping every
+256 lines): the bottom of the screen, past the layer's 256th line, showed the shaft's rows 128 lines off -- 1110 px on
+f16100 through the room's two holes; the tilemap words were the cartridge's all along (BG2 2048 known, none different).
+scene.c mapRingDims / mapRingCell (draw_layer, the composer's layers, CtFieldSceneSetRing) and ring_cell_screen (`tall`:
+a cell's columns 32-63 are the rows 32-63 of the same VRAM word) follow the three halves. Check field-ring-tall-tilemap-vs-cartridge.

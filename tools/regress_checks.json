@@ -59176,6 +59176,179 @@
       ]
     },
     {
+      "name": "field-picture-world-dark-sky-ramp-on-coldata-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "world-dark-sky-ramp-on-coldata"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: world-dark-sky-ramp-on-coldata leg 104 +91500 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: world-dark-sky-ramp-on-coldata "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "world 1F3's dark sky: C6/E072's fixed-colour ramp on HDMA channel 1, moved by C6/E568, subtracted from the top of the screen",
+      "notes": "THE DARK SKY'S RAMP. World 1F3 after the Black Tyrano (playthrough leg 104, the world entered on f91400): the world script's far calls C6/E072 (once, f91441) and C6/E568 (a frame). E072 installs HDMA channel 1 as DMAP 40 over $2132 COLDATA with the indirect table $7E:8A35 = `F0 .. .. F0 .. .. 00`, `$8A21 = 8B56` / `$8A23 = 8BC6`, and fills $8B56-$8C35 with FF, thirty runs of eight lines FE .. E1 from $8C36 and $8D26-$8E05 with E0; E568 adds 8 to both pointers. With CGADSUB 8F (subtract, BG1-4) the fixed colour falls from 15 on line 1 to 0 on line 121 (`ct.exe --hdma`, f91500). The port named both targets underived and drew no ramp (32611 px on f91500). world.c CtWorldObjOp4E. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "    case 0xC6E072: {",
+          "replace": "    case 0xC6E0FF72: { /* MUT: E072 underived */",
+          "why": "C6/E072 installs the ramp"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-world-falling-rocks-native-places-and-steps-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "world-falling-rocks-native-places-and-steps"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: world-falling-rocks-native-places-and-steps leg 122 +79500 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: world-falling-rocks-native-places-and-steps "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "Lavos's falling rocks over the world: C6/E694's random place and C6/E77F's velocity step, as the cartridge's",
+      "notes": "THE FALLING ROCKS' NATIVES. At Lavos's fall over the world (playthrough leg 122, f79200-f79500) the world objects' scripts far-call C6/E694 and C6/E77F (op 4E). E694 (SEP #30) reads two bytes of the C0/FE00 table at the 8-bit cursor $1B30 (stored back two on), `$08 = r0 & 7F`, `$0A = r1 & 3F`, and sets the object's +14 = `$E5` * 8 + $08 (the ADC takes the third ASL's carry) + 40 and +18 = 60 + $0A; E77F adds the object's 32-bit +22/+24 to +1E/+20. The port named both underived and advanced past them: the rocks stood elsewhere (876 / 1232 px on f79200 / f79500). world.c CtWorldObjOp4E. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "    case 0xC6E694: {",
+          "replace": "    case 0xC6E0FF94: { /* MUT: E694 underived */",
+          "why": "C6/E694 places the rock from the random table"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-field-screens-are-channel-4s-not-the-shadow-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "field-screens-are-channel-4s-not-the-shadow"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: field-screens-are-channel-4s-not-the-shadow leg 114 +68700 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: field-screens-are-channel-4s-not-the-shadow "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "the field's TM / TS are what HDMA channel 4 ships ($7F:1520 / $1521), not the shadows a fight's return re-decodes",
+      "notes": "THE FIELD'S SCREENS ARE CHANNEL 4'S. HDMA channel 4 (DMAP 4 on $212C) ships TM / TS every line from `$7F:1520` / `$7F:1521`, and FD/C1AD copies $0BD7 / $0BD8 there only inside FD/C124 (the load's C0/28A1). A fight's return re-decodes the header into the shadows (C0/0914, C0/A429-A459) without FD/C124. Playthrough leg 114 (Mt. Woe's summit, the fight ends on f67797): $0BD7 / $0BD8 = 13 / 00, `$7F:1520` = 12 -- TM 12 on every line (`ct.exe --hdma`), so BG1, Giga Gaia's body, is not on the screen; the port's bake read $0BD7 and drew it (8594 px on f68700, 38436 from a state cut on f67850). field.c hands the bake `$7F:1520` / `$1521`. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "      bgDirty |= CtFieldSceneSetScreenLive(f.sd, CtSceneMem7E(f.vm)[0x11520], CtSceneMem7E(f.vm)[0x11521]);",
+          "replace": "      bgDirty |= CtFieldSceneSetScreenLive(f.sd, CtSceneMem7E(f.vm)[0x0BD7], CtSceneMem7E(f.vm)[0x0BD8]); /* MUT: the shadows */",
+          "why": "channel 4 ships $7F:1520 / $1521"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-world-far-call-steps-the-bg3-camera-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "world-far-call-steps-the-bg3-camera"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: world-far-call-steps-the-bg3-camera leg 114 +70800 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: world-far-call-steps-the-bg3-camera "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a world object's far call steps the BG3 camera words $24 / $2A, and the picture draws them",
+      "notes": "THE BG3 CAMERA IS $24 / $2A. On the world the BG3 layer's scroll is the direct-page words `$24` / `$2A` (the NMI ships them to $2111 / $2112); the port keeps the same camera in CtWorldCam bg3h / bg3v. The blizzard over the 12000 B.C. world after Mt. Woe (playthrough leg 114, f70780-f70800) is stepped by C6/E2B5 (op 4E, a 32-bit step plus `$1BF1` / `$1BF3`): the port's native wrote `$24` / `$2A` -- equal to the cartridge's every frame -- but the picture drew the camera copy, which nothing moved: the streaks stood still, 12727 px on f70800. world.c's op 4E hands the far target the camera's words and takes them back. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "        if (c) { c->bg3h = obW(ram + 0x24); c->bg3v = obW(ram + 0x2A); }",
+          "replace": "        /* MUT: the camera copy not taken back */",
+          "why": "the picture draws the camera copy"
+        }
+      ]
+    },
+    {
+      "name": "field-ring-tall-tilemap-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_ring_cmp.py",
+        "tall-tilemap"
+      ],
+      "env": {},
+      "expect": [
+        "fieldring: tall-tilemap leg 119 f15800 +300 frames of the leg's pad: BG1 1055 known words, 0 not the cartridge's; BG2 2048 known words, 0 not the cartridge's",
+        "fieldring: tall-tilemap picture: 0 px differ at port -2; cells drawn from the tilemap BG1 0 BG2 199 BG3 0"
+      ],
+      "pin": [
+        "^fieldring: tall-tilemap leg ",
+        "^fieldring: tall-tilemap picture: "
+      ],
+      "tier": "full",
+      "timeout_s": 1500,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_ring_cmp.py",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a map-built BG2 taller than 16 metatiles is a 32x64 tilemap (C0/79AE, BG2SC size 2): the elevator's shaft past its 256th line is the map's rows 16-31, as the cartridge's",
+      "notes": "2026-11-28 (disasm/notes/field_bg_tilemap.md sec. 7.6). C0/794E fills a map-built BG2's second tilemap half (+$400 words) with the map's columns 16-31 when it is wider than 16 metatiles (C0/7991), else with its rows 16-31 when it is taller (C0/79AE: chip rows $20-$3F, then `LDA #02 / STA $85` -- `$1D85` = 2, and FD/C124's channel-0 record BG2SC = `$1D7F | $1D85` = $6A: 32x64, the half BELOW); BG3's twin is C0/7D45 / `$86`. The port's picture (scene.c draw_layer, the composer's layers, the ring check and ring_cell_screen) put that half to the right and wrapped the layer every 256 lines. Playthrough leg 119, the Geno Dome's elevator (loc loaded at f15877, BG2 16x32 riding 4 lines a frame): from f16000 the bottom of the screen showed the shaft 128 lines off -- 1110 px on f16100, the room's two holes. scene.c mapRingDims / mapRingCell. The second line's cell count is the port's last ring change before the room's load. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/scene.c",
+          "find": "  else if (lh != 16) { *LW = 256; *LH = 512; }",
+          "replace": "  else if (lh != 16) { *LW = 512; *LH = 256; }   /* MUT: the half to the right */",
+          "why": "C0/79AE's half is below (BG2SC size 2)"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",

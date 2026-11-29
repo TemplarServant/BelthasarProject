@@ -19684,8 +19684,13 @@ int main(int argc, char** argv) {
     }
     if (fieldNmi && f.sd) bgDirty |= CtFieldSceneSetScreen(f.sd, 0, 0, 0, 0, 0);   // the field's frames: the map header's
     if (fieldNmi && f.sd && f.vm) bgDirty |= CtFieldSceneSetEffect(f.sd, CtSceneMem7E(f.vm)[0x0BE0]);   // ...math: $0BE0
-    if (fieldNmi && f.sd && f.vm)                                                  // ...and screens: $0BD7 / $0BD8
-      bgDirty |= CtFieldSceneSetScreenLive(f.sd, CtSceneMem7E(f.vm)[0x0BD7], CtSceneMem7E(f.vm)[0x0BD8]);
+    // ...and screens: TM / TS as channel 4 ships them every frame, `$7F:1520` / `$7F:1521` -- FD/C1AD copies $0BD7 / $0BD8
+    // there only inside FD/C124 (the load's C0/28A1), so a later write of the shadows alone is not on the screen. MEASURED
+    // on the rule's cartridge, playthrough leg 114 (Mt. Woe's summit after Giga Gaia): the fight's return re-decodes the
+    // header into $0BD7 / $0BD8 = 13 / 00 (C0/0914, C0/A429-A459, f67797) while `$7F:1520` keeps 12 -- TM 12 on every
+    // line (`ct.exe --hdma`): BG1, the boss's body, is off the screen; the port drew it from $0BD7 (38436 px on f67950).
+    if (fieldNmi && f.sd && f.vm)
+      bgDirty |= CtFieldSceneSetScreenLive(f.sd, CtSceneMem7E(f.vm)[0x11520], CtSceneMem7E(f.vm)[0x11521]);
     // The caption plane (fieldVramSink): op 0xE5's style 4 rebuilds BG3 from the map and this NMI uploads it to $1D80
     // (C0/EB2F `CMP #04` -> C0/7F62), so BG3's tilemap is the map's again; while the plane holds, the bake leaves BG3 out.
     if (fieldNmi && f.vm && CtSceneMem7E(f.vm)[0x0146] == 4) g_bg3Plane = 0;
@@ -19806,15 +19811,20 @@ int main(int argc, char** argv) {
             if (a > ringMargin) ringMargin = a;
           }
       }
+      if (getenv("CT_RINGDBG") && atoi(getenv("CT_RINGDBG")) >= 4) {   // (every frame: what the ring is handed)
+        printf("ringin: f%d on %d battle %d scroll %d,%d %d,%d %d,%d cam %d,%d\n", frameNo, ringOn, battlePhase,
+               rs[0], rs[1], rs[2], rs[3], rs[4], rs[5], camx, camy); fflush(stdout); }
       if (CtFieldSceneSetRing(f.sd, g_fieldVram, g_ringKnown, rb, rs, camx, camy, ringOn, ringMargin)) {
         bgDirty = 1;
         if (getenv("CT_RINGDBG")) { int rn[3]; CtFieldSceneRingCells(f.sd, rn);
           printf("ringov: f%d cells BG1 %d BG2 %d BG3 %d scroll %d,%d %d,%d %d,%d cam %d,%d\n", frameNo, rn[0], rn[1], rn[2],
                  rs[0], rs[1], rs[2], rs[3], rs[4], rs[5], camx, camy);
-          if (atoi(getenv("CT_RINGDBG")) >= 2)                       // ...and the first cells of each layer: col,row=word
+          if (atoi(getenv("CT_RINGDBG")) >= 2) {                     // ...and the first cells of each layer (3: all): col,row=word
+            const int kmax = atoi(getenv("CT_RINGDBG")) >= 3 ? 64 * 32 : 8;
             for (int L = 0; L < 3; L++) { int c, r, wv;
-              for (int k = 0; k < 8 && CtFieldSceneRingCell(f.sd, L, k, &c, &r, &wv); k++)
-                printf("%sBG%d %d,%d=%04X%s", k ? " " : "ringov:   ", L + 1, c, r, wv, (k == 7 || k == rn[L] - 1) ? "\n" : ""); } }
+              for (int k = 0; k < kmax && CtFieldSceneRingCell(f.sd, L, k, &c, &r, &wv); k++)
+                printf("%sBG%d %d,%d=%04X%s", k ? " " : "ringov:   ", L + 1, c, r, wv, (k == kmax - 1 || k == rn[L] - 1) ? "\n" : ""); } }
+          fflush(stdout); }                                          // (a pipe's buffer: the host may end before it fills)
       }
     }
     if (g_irqMapDirty) { bgDirty = 1; g_irqMapDirty = 0; }       // (a door's block or a lid the IRQ wrote this frame)

@@ -753,9 +753,30 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     loop for the song's upload, f360-f378 (the SPC's port reads ~1300 a frame); the port's field resumes a frame off, and
     the scene's four relative `E6` layer drifts (`E6 00 F8 07 C0` x3, `E6 00 F8 07 80`, `E6 00 00 07 C0`) each start a
     frame apart, so the castle stands a few pixels elsewhere until the drift back (f2200 0 px).
-* **Not yet triaged:** 104 f91200 / f91500, 107 f9900, 114 f66000-f70800, 119 f16200-f20700 (the elevator: BG2's
-  bottom cells; the tilemaps' known words are the cartridge's), 121 f24600-f29700, 122 f79200 / f79500, 125 (the
-  terminal's colours 61-63 and 77 cycle on the cartridge and stand in the port from f183600), 134 f16500-, 40 f3300
-  (BG2 at hscroll 1023: column x 0 is the tilemap's column 63, empty on the cartridge -- the tilemap's unwritten half,
-  field_bg_tilemap.md OPEN), 54 f26700, 60 f6000, 63 f25200, 85 f21300, 91 f62700 / f66300, 93 f66900 / f97500, 95
-  f84000-f84900.
+* **Port bugs, fixed (the second pass, 2026-11-28):**
+  - Leg 104 f91500 (the 65,000,000 B.C. sky darkening over the world): the world objects' far calls C6/E072 (the
+    dark-sky ramp on the fixed colour, HDMA channel 1 on COLDATA) and C6/E568 (the ramp's step) were underived and
+    skipped (world.c CtWorldObjOp4E). Check field-picture-world-dark-sky-ramp-on-coldata-vs-cartridge.
+  - Leg 122 f79200 / f79500 (Lavos's fall: the falling rocks): C6/E694 (a rock's random place from the C0/FE00 table at
+    `$1B30`) and C6/E77F (its 32-bit velocity step). Check field-picture-world-falling-rocks-native-places-and-steps-vs-cartridge.
+  - Leg 114 f68700 (Mt. Woe's summit after Giga Gaia, 8594 px): the field's TM / TS are HDMA channel 4's `$7F:1520` /
+    `$1521`, not the shadows `$0BD7` / `$0BD8` a fight's return re-decodes. Check
+    field-picture-field-screens-are-channel-4s-not-the-shadow-vs-cartridge.
+  - Leg 114 f70800 (the 12000 B.C. world's blizzard, 12727 px): C6/E2B5 steps the BG3 camera `$24` / `$2A`; the port's
+    native wrote the words but the picture drew the camera copy (CtWorldCam bg3h / bg3v), which op 4E now hands the far
+    target and takes back. Check field-picture-world-far-call-steps-the-bg3-camera-vs-cartridge.
+  - Leg 119 f16200-f20700 (the Geno Dome's elevator, 1110 px): a map-built BG2 taller than 16 metatiles is a 32x64
+    tilemap (C0/79AE, `$1D85` = 2, BG2SC `$6A`): its second half is below, not to the right
+    (field_bg_tilemap.md sec. 7.6). Check field-ring-tall-tilemap-vs-cartridge.
+* **Timing, the second pass:**
+  - The SPC / C7 pace: leg 125 f184200 (18 px, the terminal's arrow): the cartridge's CGRAM colour 77 steps every 8
+    frames (the PPU's CGRAM read after every frame, a scratch probe of `--peek`), but op EA asks for song `$19` on f184092 (`$1E00` = 10, C0/3C3C / 3C41) and the upload
+    parks the main loop to f184097: one step lasts 13 frames there, and the cycle stands 4 frames off the port's after it.
+  - The battle exit: leg 121 after its fight (a colour record a step ahead from f26723).
+  - The fight's pace (as leg 35): leg 121 inside its fight, leg 134 f16500- (the combatants' poses).
+* **Known open:** leg 91 f66300 (the afterimage, battle_afterimage.md); leg 40 f3300 (BG2 at hscroll 1023: the
+  tilemap's unwritten half, field_bg_tilemap.md OPEN).
+* **Open, under work:** leg 104 f91200 (1411 px: the dactyl that carries Crono has another pose -- object 6's `$178C`
+  is 03, a static pose, on the cartridge and 00 in the port from f87274 or before), leg 114 f65985-f66005 (the Haste
+  description strip shows in the port only), leg 95 f84000-f84900 (the portal's squares on BG2), 107 f9900, 54 f26700,
+  60 f6000, 63 f25200, 85 f21300.

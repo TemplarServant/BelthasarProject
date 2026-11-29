@@ -242,6 +242,26 @@ static const int16_t* gDrawRowDx; static int gDrawRowN, gDrawRowY0;
 // The canvas pixels a layer's VRAM tilemap draws instead of its map (CtFieldSceneSetRing): draw_layer leaves them out
 // and draw_ring puts the tilemap's cells there. NULL = none.
 static const uint8_t* gDrawSkip;
+// A map-built layer is the tilemap C0/794E (BG2) / C0/7CB5 (BG3) fill, not the map: its first 32x32 half is the map's
+// metatiles (0..15, 0..15) and its second half (+$400 words) is, when the map is wider than 16, its columns 16..31 of rows
+// 0..15 (C0/7991 / 7D28, the half to the right: 64x32); else when it is taller, its rows 16..31 of columns 0..15 (C0/79AE /
+// 7D45: chip rows $20-$3F, then `LDA #02 / STA $85` / `$86` -- BG2SC / BG3SC size 2, the half BELOW: 32x64); else the
+// first block again (C0/7976 / 7D0D). MEASURED, the rule's cartridge, playthrough leg 119 (the Geno Dome elevator, a 16x32
+// BG2): channel 0 ships BG2SC = `$6A` (`$1D7F | $1D85`, $7F:14F1), and the shaft's rows below the 256th line are the
+// map's rows 16-31 -- the port drew the second half to the right and repeated the shaft every 256 lines (1110 px at f16100).
+static void mapRingDims(int lw, int lh, int* LW, int* LH) {
+  if (lw != 16)      { *LW = 512; *LH = 256; }
+  else if (lh != 16) { *LW = 256; *LH = 512; }
+  else               { *LW = 256; *LH = 256; }
+}
+static int mapRingTall(int lw, int lh) { return lw == 16 && lh != 16; }
+// The map cell under the tilemap's metatile (mx, my) (any integers: the tilemap wraps).
+static void mapRingCell(int lw, int lh, int mx, int my, int* mr, int* mc) {
+  if (lw != 16)      { *mr = ((my % 16) + 16) % 16; *mc = ((mx % 32) + 32) % 32; }
+  else if (lh != 16) { *mr = ((my % 32) + 32) % 32; *mc = ((mx % 16) + 16) % 16;
+                       if (*mr >= lh) *mr %= lh; }       // (a map under 32 rows: C0/79CF reads past it; bounds only)
+  else               { *mr = ((my % 16) + 16) % 16; *mc = ((mx % 16) + 16) % 16; }
+}
 static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* tiles, int lw, int lh,
                        const Meta* metas, int nmeta, const uint8_t* chips, const uint8_t* present,
                        int nchips, uint8_t pal[128][3], int prio, uint8_t bit, uint8_t* priomask,
@@ -257,7 +277,7 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
   // second 32x32 half with columns 16..31 when the layer is wider than 16 (C0/7991 / 7D28), else rows 16..31 when it
   // is taller (C0/79AE / 7D45), else the first half again. So the picture repeats every 256 px down.
   // disasm/notes/field_bg_tilemap.md.
-  if (mapRing) { LW = (lw != 16 || lh != 16) ? 512 : 256; LH = 256; }
+  if (mapRing) mapRingDims(lw, lh, &LW, &LH);
   int ox = ((sox % LW) + LW) % LW, oy = ((soy % LH) + LH) % LH;
   int mx0 = ox / 16, my0 = oy / 16, fx0 = ox % 16, fy0 = oy % 16;
   const int16_t* rowDx = gDrawRowDx;                    // (a row's shift is under 16 px either way: one metatile of slack)
@@ -266,12 +286,7 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
       if (cy * 16 - fy0 >= H || (!rowDx && cx * 16 - fx0 >= W)) continue;
       int mr, mc;                                        // the map cell this metatile shows
       if (!mapRing) { mr = (cy + my0) % lh; mc = ((cx + mx0) % lw + lw) % lw; }
-      else {
-        int rx = ((cx + mx0) % 32 + 32) % 32, ry = (cy + my0) % 16;
-        if (lw != 16)      { mr = ry; mc = rx; }                                         // C0/7991 / 7D28
-        else if (lh != 16) { mr = ry + (rx >= 16 ? 16 : 0); mc = rx % 16; }              // C0/79AE / 7D45
-        else               { mr = ry; mc = rx % 16; }                                    // C0/7976 / 7D0D
-      }
+      else mapRingCell(lw, lh, cx + mx0, cy + my0, &mr, &mc);
       int ti = tiles[mr * lw + mc];
       (void)tprio; (void)tpw; (void)tph;
       // The priority is each corner's P bit (as the VRAM tilemap holds it), not the metatile bank.
@@ -323,7 +338,8 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
 // (496 px a picture). The margin is the caller's: as far as this frame's line records move a layer from its staged
 // scroll (0 when none does), at most 16, and only where the canvas has room for it beside the screen (a canvas as wide
 // as the screen has none: its margin would be the screen's other side), so every tilemap pixel still stands at one place.
-typedef struct { uint16_t w[64 * 32]; uint8_t on[64 * 32]; int n, hx, vy, mx, my; } RingOv;
+// tall: the tilemap is 32x64 (size 2, mapRingDims): cell i's columns 32-63 are its rows 32-63 -- the same VRAM word.
+typedef struct { uint16_t w[64 * 32]; uint8_t on[64 * 32]; int n, hx, vy, mx, my, tall; } RingOv;
 static void ring_corner(uint16_t v, int bg3, Corner* c) {      // a tilemap word, as parse_metas reads a record's
   uint16_t chip = v & 0x3FF;
   if (!bg3) chip = (chip >= 256) ? (uint16_t)(chip - 256) : 0xFFFF;
@@ -333,9 +349,16 @@ static void ring_corner(uint16_t v, int bg3, Corner* c) {      // a tilemap word
 }
 // Where cell i stands on the 256x224 screen and its margin (its top-left pixel, -7.. when the edge cuts it); 0 = not on it.
 static int ring_cell_screen(const RingOv* o, int i, int* sx, int* sy) {
-  int x = ((i & 63) * 8 - o->hx) & 511, y = ((i >> 6) * 8 - o->vy) & 255;
-  if (x >= 256 + o->mx) x -= 512;
-  if (y >= 224 + o->my) y -= 256;
+  int x, y;
+  if (o->tall) {                                             // 32 x 64: the +$400 half below
+    x = ((i & 31) * 8 - o->hx) & 255; y = (((i >> 6) + ((i & 32) ? 32 : 0)) * 8 - o->vy) & 511;
+    if (x >= 256 + o->mx) x -= 256;
+    if (y >= 224 + o->my) y -= 512;
+  } else {
+    x = ((i & 63) * 8 - o->hx) & 511; y = ((i >> 6) * 8 - o->vy) & 255;
+    if (x >= 256 + o->mx) x -= 512;
+    if (y >= 224 + o->my) y -= 256;
+  }
   if (x <= -8 - o->mx || y <= -8 - o->my) return 0;
   *sx = x; *sy = y;
   return 1;
@@ -1181,7 +1204,7 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
     for (int i = 0; i < 6; i++) {
       LInfo* L = &li[ordLay[i]];
       int LW = L->lw * 16, LH = L->lh * 16;
-      if (L->mapRing) { LW = (L->lw != 16 || L->lh != 16) ? 512 : 256; LH = 256; }
+      if (L->mapRing) mapRingDims(L->lw, L->lh, &LW, &LH);
       if (LW <= 0 || LH <= 0) { LW = LH = 16; }
       if (sd->layW[i] != LW || sd->layH[i] != LH || !sd->layRgb[i]) {
         free(sd->layRgb[i]); free(sd->layCov[i]);
@@ -1268,7 +1291,8 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
       int mapRing = L == 1 ? (sd->mapBuilt & 0x02) != 0 : L == 2 ? (sd->mapBuilt & 0x04) != 0 : 0;
       int sox = L == 1 ? sd->l2ox : L == 2 ? sd->l3ox : 0, soy = L == 1 ? sd->l2oy : L == 2 ? sd->l3oy : 0;
       int LW = lw * 16, LH = lh * 16;
-      if (mapRing) { LW = (lw != 16 || lh != 16) ? 512 : 256; LH = 256; }
+      if (mapRing) mapRingDims(lw, lh, &LW, &LH);
+      nv.tall = mapRing && mapRingTall(lw, lh);             // (a 32x64 tilemap: its +$400 half is below, C0/79AE)
       nv.hx = scr[L * 2]; nv.vy = scr[L * 2 + 1];
       if (margin > 16) margin = 16;                       // (the tilemap's 32 hidden lines, half on each side)
       nv.mx = (margin > 0 && W >= 256 + 32) ? margin : 0; nv.my = (margin > 0 && H >= 224 + 32) ? margin : 0;
@@ -1283,12 +1307,7 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
         int lx = ((px + sox) % LW + LW) % LW, ly = ((py + soy) % LH + LH) % LH;
         int k = ((ly % 16) / 8) * 2 + (lx % 16) / 8, mr, mc;
         if (!mapRing) { mr = (ly / 16) % lh; mc = (lx / 16) % lw; }
-        else {
-          int rx = (lx / 16) % 32, ry = (ly / 16) % 16;
-          if (lw != 16)      { mr = ry; mc = rx; }
-          else if (lh != 16) { mr = ry + (rx >= 16 ? 16 : 0); mc = rx % 16; }
-          else               { mr = ry; mc = rx % 16; }
-        }
+        else mapRingCell(lw, lh, lx / 16, ly / 16, &mr, &mc);
         int ti = t[mr * lw + mc];
         if (sd->held[L]) { uint16_t hv = sd->held[L][(mr * 2 + k / 2) * (lw * 2) + mc * 2 + (k & 1)]; if (hv != 0xFFFF) ti = hv; }
         const Corner* e = ti < nmeta ? &metas[ti].c[k] : NULL;
@@ -1303,7 +1322,8 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
     }
     RingOv* cur = &sd->rov[L];
     if (nv.n != cur->n) changed = 1;
-    else if (nv.n && (nv.hx != cur->hx || nv.vy != cur->vy || nv.mx != cur->mx || nv.my != cur->my || memcmp(nv.on, cur->on, sizeof nv.on) ||
+    else if (nv.n && (nv.hx != cur->hx || nv.vy != cur->vy || nv.mx != cur->mx || nv.my != cur->my || nv.tall != cur->tall ||
+                      memcmp(nv.on, cur->on, sizeof nv.on) ||
                       memcmp(nv.w, cur->w, sizeof nv.w))) changed = 1;
     if (nv.n || cur->n) *cur = nv;
     if (nv.n) any = 1;

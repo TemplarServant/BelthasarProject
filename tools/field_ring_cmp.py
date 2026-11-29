@@ -51,6 +51,10 @@ RINGS = {
     # own window `$12-$18` and committers C0/95E3-9683. As the camera goes, one frame in every 16 shows cells of BG2's
     # tilemap that are not the map's at its scroll (73 px on leg frame 2846: the cartridge's, to the pixel).
     'half-camera-edge': dict(leg='40_guardian', at=0, frames=2846),
+    # The Geno Dome's elevator (leg 119, the room loaded at f15877): a map-built BG2 of 16x32 metatiles, so C0/79AE puts
+    # the map's rows 16-31 in the tilemap's second half and sets BG2SC's size to 2 (32x64, `$1D85` = 2): the half is
+    # BELOW. The shaft rides 4 lines a frame past the 256th line (f16100 at BG2 V 604).
+    'tall-tilemap': dict(leg='119_elevator', at=15800, frames=300),
 }
 
 

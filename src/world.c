@@ -1896,6 +1896,95 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       ram[0x8A35] = 0xF0; ram[0x8A38] = 0xF0; ram[0x8A3B] = 0x00;  // E448-E453
       CtWorldHdmaSet(1, 0x41, 0x26, 0x8A35); ram[0x4A] |= 0x02;    // E457-E46D
       break;
+    // $C6:E072 / E568 -- the dark sky's ramp over world 1F3 after the Black Tyrano (playthrough leg 104, the cartridge's
+    // f91441 on: C6/E0DE's writes): E072 installs HDMA channel 1 as DMAP 40 over $2132 COLDATA, the indirect table $7E:8A35
+    // = `F0 .. .. F0 .. .. 00` (E074-E082, the bank 7E E08F-E094), `TSB $4A` #02, `$8A21 = 8B56`, `$8A23 = 8BC6`
+    // (E09D-E0A7); then fills $8B56-$8C35 with FF (E0AC-E0BC: a word FF 00 and an overlapping MVN of DF bytes), thirty
+    // runs of eight lines FE, FD .. E1 from $8C36 (E0BF-E0EA) and $8D26-$8E05 with E0 (E0EC-E0FC). E568 (a call a frame)
+    // moves both entries' pointers down eight lines: `$8A21 += 8`, `$8A23 += 8` (E568-E582). The NMI copies them into the
+    // table (C2/02BA / C2/02C2), so the fixed colour that the main screen's BG1-4 subtract falls from 15 at the top to 0.
+    case 0xC6E072: {
+      ram[0x8A35] = 0xF0; ram[0x8A38] = 0xF0; ram[0x8A3B] = 0x00;  // E074-E082
+      CtWorldHdmaSet(1, 0x40, 0x32, 0x8A35); ram[0x4A] |= 0x02;    // E083-E099
+      obPutW(ram + 0x8A21, 0x8B56); obPutW(ram + 0x8A23, 0x8BC6);  // E09D-E0A7
+      memset(ram + 0x8B56, 0xFF, 0xE0);                            // E0AC-E0BC
+      for (int k = 0; k < 30; k++) memset(ram + 0x8C36 + k * 8, 0xFE - k, 8);   // E0BF-E0EA
+      memset(ram + 0x8D26, 0xE0, 0xE0);                            // E0EC-E0FC
+      break;
+    }
+    case 0xC6E568:
+      obPutW(ram + 0x8A21, (uint16_t)(obW(ram + 0x8A21) + 8)); obPutW(ram + 0x8A23, (uint16_t)(obW(ram + 0x8A23) + 8));
+      break;
+    // $C6:E694 -- a falling rock's random place over the world at Lavos's fall (playthrough leg 122): two bytes of the
+    // C0/FE00 table at the 8-bit cursor $1B30 (E694-E6AB: SEP #30, the cursor stored back two on), `$08 = r0 & 7F`,
+    // `$0A = r1 & 3F`; the object's +14 = `$E5` * 8 + $08 (the ADC takes the third ASL's carry) + 40, its +18 = 60 + $0A
+    // (E6B4-E6CC, 16-bit).
+    case 0xC6E694: {
+      unsigned c = ram[0x1B30];
+      unsigned r0 = owRB(0x00FE00 + c);
+      c = (c + 1) & 0xFF;
+      unsigned r1 = owRB(0x00FE00 + c);
+      ram[0x1B30] = (uint8_t)(c + 1);
+      ram[0x08] = (uint8_t)(r0 & 0x7F); ram[0x09] = 0; ram[0x0A] = (uint8_t)(r1 & 0x3F); ram[0x0B] = 0;
+      unsigned X = obW(ram + 0x4E), e5 = obW(ram + 0xE5);
+      unsigned v = ((e5 << 3) & 0xFFFF) + (r0 & 0x7F) + ((e5 >> 13) & 1);             // ASL x3 / ADC $08
+      obPutW(ram + ((X + 0x14) & 0xFFFF), (uint16_t)(v + 0x40));                      // CLC / ADC #0040 / STA $14,X
+      obPutW(ram + ((X + 0x18) & 0xFFFF), (uint16_t)(0x60 + (r1 & 0x3F)));            // E6C6-E6CC
+      break;
+    }
+    // $C6:E101 -- a random place on a table (the cartridge's chain from the Tyranno lair onto world 1F3): SEP #10, two
+    // bytes of C0/FE00 at the 8-bit cursor $1B30 (E103-E112: `$00` = the second, A = the first; the cursor two on);
+    // A * the object's +22 (8-bit, `$4202` / `$4203`), the product's high byte rounded up when its low byte has bit 7
+    // (E125-E132) and lowered by one when it reaches +22 (E133-E138); +18 = it + 88 (16-bit); the byte at [$10] +
+    // (+18 - 8) * 2 -- the high one when `$00` has bit 7, else the low one -- is +14 (E145-E16F).
+    case 0xC6E101: {
+      unsigned c = ram[0x1B30];
+      unsigned r0 = owRB(0x00FE00 + c), r1 = owRB(0x00FE00 + ((c + 1) & 0xFF));
+      ram[0x00] = (uint8_t)r1; ram[0x1B30] = (uint8_t)(c + 2);
+      unsigned X = obW(ram + 0x4E), b = ram[(X + 0x22) & 0xFFFF], p = r0 * b;
+      unsigned a = (p & 0x80) ? ((p >> 8) + 1) & 0xFF : (p >> 8) & 0xFF;            // E125-E132
+      if (a >= b) a = (a - 1) & 0xFF;                                                  // E133-E138
+      unsigned y = ((a + 0x88) & 0xFFFF);
+      obPutW(ram + ((X + 0x18) & 0xFFFF), (uint16_t)y);                                // E13B-E142
+      unsigned off = (((y - 8) & 0xFFFF) << 1) & 0xFFFF;                              // E145-E14A
+      ram[0x08] = (uint8_t)off; ram[0x09] = (uint8_t)(off >> 8);
+      unsigned bank = ram[0x12], adr = (obW(ram + 0x10) + off) & 0xFFFF;
+      uint8_t lo, hi;
+      if (bank == 0x7E || bank == 0x7F) { const uint8_t* m = ram + (bank == 0x7F ? 0x10000 : 0);
+        lo = m[adr]; hi = m[(adr + 1) & 0xFFFF]; }
+      else { long o = ((long)(bank & 0x3F) << 16); lo = owRB(o | adr); hi = owRB(o | ((adr + 1) & 0xFFFF)); }
+      obPutW(ram + ((X + 0x14) & 0xFFFF), (r1 & 0x80) ? hi : lo);                      // E150-E16C
+      break;
+    }
+    // $C6:E2B5 -- a 32-bit step with the camera words (playthrough leg 114's world): (+12, $24) += (+1A, +1C) and
+    // (+16, $2A) += (+1E, +20) (one CLC each, the carry into the direct-page word), then $24 += $1BF1, $2A += $1BF3 and
+    // both cleared (E2DB-E2EE), then the velocities grow: (+1A, +1C) += 0DDB, (+1E, +20) += 0800 (E2F1-E314).
+    case 0xC6E2B5: {
+      unsigned X = obW(ram + 0x4E);
+      #define OW_W(o) obW(ram + ((X + (o)) & 0xFFFF))
+      #define OW_P(o, v) obPutW(ram + ((X + (o)) & 0xFFFF), (uint16_t)(v))
+      uint32_t s = OW_W(0x12) + OW_W(0x1A); OW_P(0x12, s);
+      uint32_t t = obW(ram + 0x24) + OW_W(0x1C) + (s >> 16); obPutW(ram + 0x24, (uint16_t)t);
+      s = OW_W(0x16) + OW_W(0x1E); OW_P(0x16, s);
+      t = obW(ram + 0x2A) + OW_W(0x20) + (s >> 16); obPutW(ram + 0x2A, (uint16_t)t);
+      obPutW(ram + 0x24, (uint16_t)(obW(ram + 0x24) + obW(ram + 0x1BF1)));
+      obPutW(ram + 0x2A, (uint16_t)(obW(ram + 0x2A) + obW(ram + 0x1BF3)));
+      obPutW(ram + 0x1BF1, 0); obPutW(ram + 0x1BF3, 0);
+      s = OW_W(0x1A) + 0x0DDB; OW_P(0x1A, s); OW_P(0x1C, OW_W(0x1C) + (s >> 16));
+      s = OW_W(0x1E) + 0x0800; OW_P(0x1E, s); OW_P(0x20, OW_W(0x20) + (s >> 16));
+      #undef OW_W
+      #undef OW_P
+      break;
+    }
+    // $C6:E77F -- `REP #20 / LDX $4E`, the object's 32-bit +1E/+20 += +22/+24 (CLC once, the carry through the high word).
+    case 0xC6E77F: {
+      unsigned X = obW(ram + 0x4E);
+      uint32_t a = obW(ram + ((X + 0x1E) & 0xFFFF)) | ((uint32_t)obW(ram + ((X + 0x20) & 0xFFFF)) << 16);
+      uint32_t d = obW(ram + ((X + 0x22) & 0xFFFF)) | ((uint32_t)obW(ram + ((X + 0x24) & 0xFFFF)) << 16);
+      a += d;
+      obPutW(ram + ((X + 0x1E) & 0xFFFF), (uint16_t)a); obPutW(ram + ((X + 0x20) & 0xFFFF), (uint16_t)(a >> 16));
+      break;
+    }
     case 0xC6E470:
       ram[0x8A42] = 0xF0; ram[0x8A45] = 0xF0; ram[0x8A48] = 0x00;  // E470-E47B
       CtWorldHdmaSet(2, 0x41, 0x28, 0x8A42); ram[0x4A] |= 0x04;    // E47F-E495
@@ -2472,7 +2561,13 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // The ferry's bootstrap uses it (`20 22 80 53` at $7F:0A3D, disasm/notes/ow_ferry.md).
       case 0x20: if (B[op[1]] & op[2]) { pc = (uint16_t)(pc + (int8_t)op[3]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 4; break;
       case 0x21: if (!(B[op[1]] & op[2])) { pc = (uint16_t)(pc + (int8_t)op[3]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 4; break;
-      case 0x4E: CtWorldObjOp4E(ram, op); adv = 4; break;   // C2/181C -- indirect far call
+      // C2/181C -- indirect far call. In the ROM the BG3 camera IS the direct-page words $24 / $2A; the port keeps it in
+      // c->bg3h / bg3v as well, so a far target that steps them (C6/E2B5, leg 114's blizzard) reads and leaves the same words.
+      case 0x4E:
+        if (c) { obPutW(ram + 0x24, c->bg3h); obPutW(ram + 0x2A, c->bg3v); }
+        CtWorldObjOp4E(ram, op);
+        if (c) { c->bg3h = obW(ram + 0x24); c->bg3v = obW(ram + 0x2A); }
+        adv = 4; break;
       case 0x52: obPutW(B, 0); return 0;            // die: free the block
       // An op with no case parks the object (it re-reads the same byte every frame), so it is reported once
       // per opcode; the handler's address is the word at C2:0F91[op*2].
