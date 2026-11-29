@@ -16566,6 +16566,7 @@ void CtBattleBegin(CtBattleHost* h) {
                        //   foot) + box extents; clear the mover (no walk pending). Render reads the live pos.
   memcpy(h->frontCmp, s + 0xA5CD, sizeof h->frontCmp);   // the draw list's flags as the loaders left them (CC/EB86's
                                                          //   airborne 80s), until the first compose snapshot
+  memcpy(h->presCmp, s + 0x96F5, sizeof h->presCmp);     // (and the presence bytes, the same)
   // The boot tail's first publish, C1/34A7: for every present combatant `$967B = $A4DC,X / JSR C1/1C55`, i.e.
   // $9907,X := $A4DC,X, then $9689/A/B := 1/2/3 (the PC walk's timers, staged in battleMoveInit). $A4DC,X is
   // the loaders' copy of the staging record's byte +4 -- CC/E93B copies $29B0 (15 bytes) to $96A4, CC/E965
@@ -22665,6 +22666,12 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // Ops 27/28 write them from the script, so the list sees a write one frame later, while it sorts the feet of its own
   // frame: field.c battleObjOrder draws the live feet and these flags.
   if (!h->composeHeld) memcpy(h->frontCmp, h->mem + 0xA5CD, sizeof h->frontCmp);
+  // ...and the presence bytes it gates each combatant on (CF/E845 `LDA $96E9,Y / BEQ`, Y = $0C + cmb: $96F5 + cmb). A
+  // combatant the main loop makes present is in the list of the next frame's compose and on the picture after its upload.
+  // MEASURED on the rule's cartridge, playthrough leg 114 (Giga Gaia's hands back): `$96F5` 7 / 9 rise on f63095 (the
+  // `--peek` series), their cells 80-8E / A0-AE are at y 240 in OAM to f63096 and at their feet from f63097; the port drew
+  // the hands as the byte rose (3116 px on f63096).
+  if (!h->composeHeld) memcpy(h->presCmp, h->mem + 0x96F5, sizeof h->presCmp);
   if (!h->composeHeld) { const uint8_t* m = h->mem;                // ...and the effect objects' cells (CF/EDB8-EEEB)
     for (int o = 0; o < 8; o++) {
       h->fxObjCmp[o].on = (uint8_t)(m[0xA1D8 + o] && m[0xA1B0 + o]);   // CF/EDDF `LDA $A1D8,X` + CF/EF13 `LDA $A1B0,X`

@@ -7774,7 +7774,8 @@ static int battleObjOrder(const uint8_t* mem, const CtBattleHost* h, int* out) {
   if (g_bFieldOam) { int nf = battleFieldOamOrder(g_bFieldOam, mem, out); if (nf > 0) return nf; }   // (THE FIELD'S OAM)
   int key[22], n = 0;
   for (int cmb = 0; cmb < 11; cmb++) {                       // FE83F: obj 0x0C..0x16, in object order
-    if (mem && !mem[0x96F5 + cmb]) continue;                 // FE845 LDA $96E9,Y / BEQ: not present
+    if (mem && !((h && h->mvInited) ? h->presCmp[cmb] : mem[0x96F5 + cmb])) continue;   // FE845 LDA $96E9,Y / BEQ: not present
+                                                             //   (as the compose read it)
     int y = (h && h->mvInited) ? BT_LIVEY(h, cmb) : (mem ? mem[0x1D23 + cmb] : 0);   // $1D17,obj = $1D23+cmb
     key[n] = y & 0xFF; out[n] = cmb | 0x40; n++;             // FE84A-FE854: the body entry
     int front = (h && h->mvInited) ? h->frontCmp[cmb] : (mem ? mem[0xA5CD + cmb] : 0);   // $A5CD as the compose read it
@@ -9189,6 +9190,9 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
       int etype = mem[0x967C + 3 + slot] & 7;
       int pose = !h->mvInited ? mem[0x9907 + 3 + slot]
                : (h->idleDeathPose[slot] != 0xFF) ? h->idleDeathPose[slot] : BT_IDLEPUB(h, slot);
+      // ...with the fight's VRAM image the corpse is laid out as the compose lays it, from `$9907` (the dx,dy table the
+      // last gather wrote, CF/EB94), over the tiles that gather's upload left in VRAM.
+      if (h->mvInited && g_bObjVramOn && etype < 3) pose = BT_IDLEPUB(h, slot);
       if (pose == 0xFF) continue;
       CtEnemyCell ec[24];
       int ncell = CtBattleEnemyCells(3 + slot, id, pose, etype, ec, 24);
@@ -9218,6 +9222,19 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
       for (int c = 0; c < ncell; c++) {
         int base = ec[c].name - ec[0].name;                       // (the cell's name, from the combatant's first)
         if (base < 0 || base + 0x11 >= 0x60) base = (c % 8) * 2 + 0x20 * (c / 8);
+        // The corpse is the tiles its VRAM holds (the last upload's gather, AN ENEMY'S TILES ARE WHAT VRAM HOLDS above):
+        // CD/010A dithers the mirror that holds them, CD/3ED2 ships it level by level.
+        if (g_bObjVramOn && etype < 3) {
+          for (int i = 0; i < 4; i++) {
+            int nm = ec[c].name + vtb[i];
+            if (nm < 0 || nm >= 0x100) continue;
+            for (int k = 0; k < 16; k++) { uint16_t v = g_bObjVram[nm * 16 + k]; scratch[base + vtb[i]][2 * k] = (uint8_t)v; scratch[base + vtb[i]][2 * k + 1] = (uint8_t)(v >> 8); }
+          }
+          cells[ncell - 1 - c].x = (int16_t)(footX + ec[c].dx);
+          cells[ncell - 1 - c].y = (uint8_t)(footY + ec[c].dy);
+          cells[ncell - 1 - c].tile = (uint16_t)base;
+          continue;
+        }
         for (int i = 0; i < 4; i++) {
           uint16_t w = ec[c].w[i]; int src = w & 0x07FF;
           const uint8_t* t = battleEnemySheetTile(slot, id, src); // word 0 = blank

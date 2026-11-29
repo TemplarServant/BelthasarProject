@@ -784,6 +784,14 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     uploads (f9904) cmb 7's tiles 6 / 29 are what the field left. field.c draws the enemies (types 0-2) from the fight's
     OBJ VRAM image (the field's at C0/0918's save, the uploads write the shipped poses' gathers, a dissolve's last level
     blanks its region, the return gives the written words back). Check field-picture-enemy-tiles-are-vrams-vs-cartridge.
+  - Leg 114 f63096 (3116 px: Giga Gaia's hands drawn as they came back): the draw list CF/E83F gates a combatant on
+    `$96F5 + cmb` as the compose read it -- the previous main loop's byte, shipped by the next NMI: `$96F5` 7 / 9 rise
+    on f63095, the hands' cells are at y 240 in OAM through f63096 and at their feet from f63097. battle.c presCmp,
+    field.c battleObjOrder. Check field-picture-presence-is-the-composes-vs-cartridge.
+  - Leg 104 f55303-f55342 (729 px falling to 17: Azala's death dissolve in another pose): the death routine dithers the
+    corpse's own mirror (CD/010A) and ships it, and the compose lays it out from `$9907`; `$9907` is the same on both
+    sides there, and the port dissolved the pose it latched at the death (idleDeathPose). With the fight's OBJ VRAM image
+    the corpse is the image's tiles in `$9907`'s layout. Check field-picture-corpse-is-its-vram-vs-cartridge.
 * **Timing, the second pass:**
   - The SPC / C7 pace: leg 60 f5865-f6040 (143-258 px every 40 frames: the tower's four light pillars a tile step off).
     Song `$37` (`$1E00` = 10 37 on f5379) parks the main loop f5379-f5396 (`$0153` bit 0 held at 01) while the field
@@ -800,7 +808,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - The fight's pace (as leg 35): leg 121 inside its fight, leg 134 f16500- (the combatants' poses).
 * **Known open:** leg 91 f66300 (the afterimage, battle_afterimage.md); leg 40 f3300 (BG2 at hscroll 1023: the
   tilemap's unwritten half, field_bg_tilemap.md OPEN).
-* **Open, under work:** leg 114 f63096 / f63100 (Giga Gaia's hands, back on `$96F5` on f63094 on both sides with the
-  same poses and types: the cartridge shows nothing on f63096, the port both hands in a green -- the fade-in's colours,
-  3116 px; f63098 / f63102 / f63104 0 px), leg 104 f55303-f55342 (Azala in another pose / place, 729 px falling to 17),
-  f91580, leg 95 f84000-f84900 (the portal's squares on BG2), 63 f25200, 85 f21300.
+* **Open, under work:** leg 114 f63100 (828 px, the left hand alone: the anim-script publishes are the cartridge's
+  frame for frame -- cmb 6, 6, 7, 9 every 11 frames -- and both hands rise a line on the cartridge there, feet 160 -> 158),
+  leg 104 f91568- (the impact's white disc growing over the hill on the cartridge: op 34's C2/7957 / C2/7981, the
+  channel-2 window circle, were underived), leg 95 f84000-f84900 (the portal's squares on BG2), 63 f25200, 85 f21300.

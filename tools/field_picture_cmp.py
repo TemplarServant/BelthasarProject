@@ -313,6 +313,12 @@ PICTURES = {
     # Leg 107 (the Keepers' Dome's mutants, the fight booted on f9823): until a group is first shipped (CF/E3F8 on `$A4`)
     # its enemies show the tiles VRAM held -- the eye the field left shut on cmb 7 to f9904.
     'enemy-tiles-are-vrams': dict(leg='107_keepers_dome', at=0, frames=9850, own=True, clock=True),
+    # Leg 114 (Giga Gaia's hands back, `$96F5` 7 / 9 on f63095): the compose's draw list reads presence as the previous
+    # main loop left it, so the hands reach the picture after its upload (f63098), not as the byte rises.
+    'presence-is-the-composes': dict(leg='114_giga_gaia', at=0, frames=63096, own=True, clock=True),
+    # Leg 104 (the Black Tyrano's fight, Azala's death): the corpse that dissolves is the tiles its VRAM holds, laid out
+    # from `$9907` as the compose lays it -- not the pose the port latched at the death.
+    'corpse-is-its-vram': dict(leg='104_black_tyrano', at=0, frames=55321, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

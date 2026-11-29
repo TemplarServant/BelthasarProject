@@ -393,6 +393,7 @@ typedef struct CtBattleHost {
   uint8_t shadowAttrCmp;     // the ground shadow's attribute `$A5E3 | $9F46` as the same compose read it (CF/EA8A) ...
   uint8_t shadowAttrShown;   // ... and as uploaded (op C9 flips $9F46 a frame before E1 swaps the palette rows)
   uint8_t frontCmp[11];      // $A5CD as the draw-list build CF/E83F -> CF/E855 read it (the same compose; ops 27/28 write it)
+  uint8_t presCmp[11];       // $96F5 as the same build read it (CF/E845 `LDA $96E9,Y / BEQ`, Y = $0C + cmb)
   // The selection bracket: OAM entries 0-3 as the last menu-sprite rebuild left them (C1/1153 -> C1/1115, consumed
   // from $993A) and as the next NMI uploaded them; `on` = the rebuild wrote the bracket and nothing replaced it.
   struct { uint8_t x, y, name, attr; } brkOam[4], brkOamShown[4];

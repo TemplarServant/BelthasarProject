@@ -59450,6 +59450,74 @@
       ]
     },
     {
+      "name": "field-picture-presence-is-the-composes-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "presence-is-the-composes"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: presence-is-the-composes leg 114 +63096 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: presence-is-the-composes "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a combatant made present enters the compose's draw list a frame later and the picture after its upload",
+      "notes": "PRESENCE IS THE COMPOSE'S. The draw-list build CF/E83F gates each combatant on `$96F5 + cmb` (CF/E845 `LDA $96E9,Y / BEQ`, Y = $0C + cmb), and the compose runs in the V-IRQ chain ahead of the main loop, so it reads the byte the previous main loop left, and the next NMI uploads the OAM it wrote. MEASURED on the rule's cartridge (`--peek` OAM / WRAM sidecars), playthrough leg 114 (Giga Gaia's hands come back): `$96F5` 7 / 9 rise on f63095, the hands' cells 80-8E / A0-AE are at y 240 in OAM through f63096 and at their feet from f63097; the port drew both hands as the byte rose (3116 px on f63096). battle.c takes `presCmp` with the compose's other copies (frontCmp, objPalCmp), field.c battleObjOrder reads it. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "    if (mem && !((h && h->mvInited) ? h->presCmp[cmb] : mem[0x96F5 + cmb])) continue;",
+          "replace": "    if (mem && !mem[0x96F5 + cmb]) continue; /* MUT: the live byte */",
+          "why": "the hands drawn as the byte rises"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-corpse-is-its-vram-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "corpse-is-its-vram"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: corpse-is-its-vram leg 104 +55321 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: corpse-is-its-vram "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a dissolving corpse is the tiles its VRAM holds, laid out from $9907 as the compose lays it",
+      "notes": "THE CORPSE IS ITS VRAM. A corpse's death routine dithers the combatant's own $7E mirror in place (CD/010A on CE:F166[cmb], twice a level) and ships it (CD/3ED2 to CE:F17C[cmb]), and the compose lays the corpse out from `$9907` (the dx,dy table the last gather wrote, CF/EB94): what dissolves is the last upload's tiles in the last gather's layout. MEASURED on the rule's cartridge, playthrough leg 104 (the Black Tyrano's fight, Azala's death, f55303-f55342): `$9907` is the same on both sides over the window, and the cartridge dithers away the pose its VRAM held while the port dissolved the pose it latched at the death (idleDeathPose: 729 px on f55303 falling to 17). field.c battleDissolveRender: with the fight's OBJ VRAM image the tiles are the image's and the pose is `$9907`'s. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "      if (h->mvInited && g_bObjVramOn && etype < 3) pose = BT_IDLEPUB(h, slot);",
+          "replace": "      ; /* MUT: the latched pose */",
+          "why": "the corpse laid out from the pose latched at the death"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",
