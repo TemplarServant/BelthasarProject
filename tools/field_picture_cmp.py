@@ -310,6 +310,9 @@ PICTURES = {
     # Leg 114 (Giga Gaia's fight): a corpse's dissolve and its $CCEA wait call CD/04AA after each frame's CD/3E75, so the
     # top box types two characters a frame there -- Haste's description closes when the cartridge's does (f65995).
     'dissolve-types-twice-a-frame': dict(leg='114_giga_gaia', at=0, frames=65995, own=True, clock=True),
+    # Leg 107 (the Keepers' Dome's mutants, the fight booted on f9823): until a group is first shipped (CF/E3F8 on `$A4`)
+    # its enemies show the tiles VRAM held -- the eye the field left shut on cmb 7 to f9904.
+    'enemy-tiles-are-vrams': dict(leg='107_keepers_dome', at=0, frames=9850, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

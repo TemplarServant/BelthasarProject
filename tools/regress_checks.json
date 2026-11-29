@@ -26978,7 +26978,7 @@
       ],
       "timeout_s": 180,
       "note_pass": "the demo battle's Flea is drawn: an 8-cell (type 1) enemy through the ROM's own record stride and tile raster",
-      "notes": "Found grading the demo battle (sequence_table.md 9.28): the port's battle drew no Flea at all. Its staging record +7 & 7 = 1 (CC/EA70 -> $967C) and the generic enemy renderer skipped every type but 0, because the E3 record reader knew only 4- and 12-cell records. The ROM reads both laws from tables: C1/1C69 `LDA $CCF40A,X` = the record stride per type (0028 0050 0078 00F0 = 4/8/12/24 cells), and C1/1CBE `JSR C1/0089` = type*$0E into the 14-byte blocks at CC:F3B6, whose +$0C is the words per row ($08 for type 0, $10 for type 1) -- a cell c covers the words {2c, 2c+1, W+2c, W+2c+1}, of which the old 4-cell law was the W = 8 case. SEED: saves/attract_demo_battle_pre.lakewram = the cartridge's own WRAM at frame 1735 of saves/attract_cena_inicial.state (`build/ct.exe --peek ... --frames 1735` + the 'HEADER\nRAM:131072:' wrapper), six frames before loc 0AD's `D8 B0 C0`; `--scene 173 --loadwram` it and the port enters the demo battle at field f2 -- an INTERACTIVE battle (not --selftest, which fights synchronously), stopped by CT_SHOTS_EXIT. GRADED LIVE: Flea's box at port f150 vs the cartridge's f1870 (his idle rest pose in both) -> 1909/1920 identical; the 11 are the starfield drifting behind him. Before: Flea was not drawn at all. ==== 2026-09-16, RE-ANCHORED, not re-graded: the battle boot now takes its band arm and intro from the measured C0/1BAB post (1 + the JSL frames + 18; intro = arm + 84, sequence_table.md 11.10) instead of the pinned 69/159, so the module frames of a field-entered fight moved with its song price (the demo battle: the arm 69 -> 32, the dispatch 193 -> 150; this fixture 150 -> 107). ==== 2026-09-16 (later): back to its original frame -- the boot arm and the return price are taken from the C0/1BAB/C0/1BE6 posts only under CT_AUDIO_LOCKSTEP (free-running audio answers from wherever its thread is), and this check runs without it, so the pinned 69/159 stand here. RE-PIN 2026-09-16: 1909 -> 1905 -- the 4 pixels are BG edges (x 104-105 / 131-135): the 0AD's detached BG2 counter $1D8B runs 5 steps behind the cartridge before the D8 (the leg's own timing, OPEN) and the battle now inherits it 3 frames later (C0/1770's align wait, op + 3 as measured on this very leg: f41 -> f44); the Flea's own pixels are unchanged. RE-PIN 2026-09-23 (disasm/notes/field_d9_party_walk.md): 1905 -> 1907 / 1920, the Flea's box closer to the cartridge's; the fixture's mid-D9 seed now completes the walk as the cartridge does (see field-battle-return-object-page-restored-vs-oracle). ==== 2026-09-28, THE 0AD FIGHT'S STARFIELD DRIFTS: C0/0918's copy of the field's page now sits at $7F:2000 and the battle's NMI runs C0/2C41 on it (D1/E7E3 -> CD/0C89 -> C0/0002), so BG2 moves +2/+1 px a frame behind Flea as on the cartridge ($2C74/$2C76 = 025C/012E, 025E/012F, 0260/0130 .. frame for frame from the entry; build/_divergence/audit_2026-09-28.md item 2). RE-GRADED 1907 -> 1915: the stars behind Flea moved with the cartridge's. RE-SEEDED 2026-10-22 (nothing on one machine only, docs/ROADMAP.md 1.1): the cartridge side is the rule's power-on, saves/attract_cena_inicial_rule.state (tools/fixtures/attract_rule.json: recipe fxa_attract_cena_inicial, power-on + 2159 under CT_ORACLE_LOGICAL / VIRTUAL_BEAM -- the history the port's --loadwram seed itself comes from, tools/fixtures/attract.json), in place of the owner's real-time capture saves/attract_cena_inicial.state; the port frame unchanged; the oracle frame f1870 is kept: Flea's box is identical on every frame f1866-f1871 (and f1843-f1849, f1859) of the rule's run, and the count rises 1915 -> 1920 / 1920 -- the 5 pixels the real-time capture never matched were its own history.",
+      "notes": "CT_BATTLE_OBJVRAM=0: the run's VRAM is the spec state's (frame_region_cmp seeds the OAM renderer's image from it), not the WRAM seed's moment, so the fight's enemies are drawn from their sheets, not from that foreign VRAM. Found grading the demo battle (sequence_table.md 9.28): the port's battle drew no Flea at all. Its staging record +7 & 7 = 1 (CC/EA70 -> $967C) and the generic enemy renderer skipped every type but 0, because the E3 record reader knew only 4- and 12-cell records. The ROM reads both laws from tables: C1/1C69 `LDA $CCF40A,X` = the record stride per type (0028 0050 0078 00F0 = 4/8/12/24 cells), and C1/1CBE `JSR C1/0089` = type*$0E into the 14-byte blocks at CC:F3B6, whose +$0C is the words per row ($08 for type 0, $10 for type 1) -- a cell c covers the words {2c, 2c+1, W+2c, W+2c+1}, of which the old 4-cell law was the W = 8 case. SEED: saves/attract_demo_battle_pre.lakewram = the cartridge's own WRAM at frame 1735 of saves/attract_cena_inicial.state (`build/ct.exe --peek ... --frames 1735` + the 'HEADER\nRAM:131072:' wrapper), six frames before loc 0AD's `D8 B0 C0`; `--scene 173 --loadwram` it and the port enters the demo battle at field f2 -- an INTERACTIVE battle (not --selftest, which fights synchronously), stopped by CT_SHOTS_EXIT. GRADED LIVE: Flea's box at port f150 vs the cartridge's f1870 (his idle rest pose in both) -> 1909/1920 identical; the 11 are the starfield drifting behind him. Before: Flea was not drawn at all. ==== 2026-09-16, RE-ANCHORED, not re-graded: the battle boot now takes its band arm and intro from the measured C0/1BAB post (1 + the JSL frames + 18; intro = arm + 84, sequence_table.md 11.10) instead of the pinned 69/159, so the module frames of a field-entered fight moved with its song price (the demo battle: the arm 69 -> 32, the dispatch 193 -> 150; this fixture 150 -> 107). ==== 2026-09-16 (later): back to its original frame -- the boot arm and the return price are taken from the C0/1BAB/C0/1BE6 posts only under CT_AUDIO_LOCKSTEP (free-running audio answers from wherever its thread is), and this check runs without it, so the pinned 69/159 stand here. RE-PIN 2026-09-16: 1909 -> 1905 -- the 4 pixels are BG edges (x 104-105 / 131-135): the 0AD's detached BG2 counter $1D8B runs 5 steps behind the cartridge before the D8 (the leg's own timing, OPEN) and the battle now inherits it 3 frames later (C0/1770's align wait, op + 3 as measured on this very leg: f41 -> f44); the Flea's own pixels are unchanged. RE-PIN 2026-09-23 (disasm/notes/field_d9_party_walk.md): 1905 -> 1907 / 1920, the Flea's box closer to the cartridge's; the fixture's mid-D9 seed now completes the walk as the cartridge does (see field-battle-return-object-page-restored-vs-oracle). ==== 2026-09-28, THE 0AD FIGHT'S STARFIELD DRIFTS: C0/0918's copy of the field's page now sits at $7F:2000 and the battle's NMI runs C0/2C41 on it (D1/E7E3 -> CD/0C89 -> C0/0002), so BG2 moves +2/+1 px a frame behind Flea as on the cartridge ($2C74/$2C76 = 025C/012E, 025E/012F, 0260/0130 .. frame for frame from the entry; build/_divergence/audit_2026-09-28.md item 2). RE-GRADED 1907 -> 1915: the stars behind Flea moved with the cartridge's. RE-SEEDED 2026-10-22 (nothing on one machine only, docs/ROADMAP.md 1.1): the cartridge side is the rule's power-on, saves/attract_cena_inicial_rule.state (tools/fixtures/attract_rule.json: recipe fxa_attract_cena_inicial, power-on + 2159 under CT_ORACLE_LOGICAL / VIRTUAL_BEAM -- the history the port's --loadwram seed itself comes from, tools/fixtures/attract.json), in place of the owner's real-time capture saves/attract_cena_inicial.state; the port frame unchanged; the oracle frame f1870 is kept: Flea's box is identical on every frame f1866-f1871 (and f1843-f1849, f1859) of the rule's run, and the count rises 1915 -> 1920 / 1920 -- the 5 pixels the real-time capture never matched were its own history.",
       "mutations": [
         {
           "file": "src/field.c",
@@ -26988,8 +26988,7 @@
         }
       ],
       "env": {
-        "CT_ORACLE_LOGICAL": "1",
-        "CT_ORACLE_VIRTUAL_BEAM": "1"
+        "CT_BATTLE_OBJVRAM": "0"
       }
     },
     {
@@ -59413,6 +59412,40 @@
           "find": "      if (st >= 0 && st < CT_DISSOLVE_STEPS) gDissolveOwe = 1;",
           "replace": "      ; /* MUT: no D00FB step */",
           "why": "D00FB's JSL CD04AA types a character"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-enemy-tiles-are-vrams-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "enemy-tiles-are-vrams"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: enemy-tiles-are-vrams leg 107 +9850 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: enemy-tiles-are-vrams "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "an enemy's sprite shows the tiles VRAM holds under its OAM names: a group not yet shipped by CF/E3F8 keeps what the field left there",
+      "notes": "AN ENEMY'S TILES ARE WHAT VRAM HOLDS. The gather C1/1C4A builds a pose's tiles into the $7E OBJ mirror; only the NMI puts them into VRAM -- CF/E3F8 one group a call on `$A4` (two runs, CC:F957 / F967 / F977) and CF/E481 the combatant `$9679` an anim script published (`$A012` 1) -- and the sprites show VRAM's tiles by their OAM names. MEASURED on the rule's cartridge (`--peek` VRAM / WRAM sidecars), playthrough leg 107 (the Keepers' Dome's mutants, booted on f9823): the boot gathers six poses on f9825 (C1:1C66; `$9912` counts them to 06, no walk resets it), the entrance ladder uploads group 0 alone from f9840, the walks start on f9904; over f9818-f9845 the enemies' VRAM ($0800-$1BFF) does not change and cmb 7's tiles 6 and 29 (the eye) are the field's, not the gather's: the mutant's eye is shut to f9904 where the port drew the pose's (25 px, f9832-f9904). field.c: the fight's OBJ VRAM image (words $0000-$0FFF) is the field's at C0/0918's save, each upload writes the shipped combatants' published poses' gathered tiles, the enemies (types 0-2) are drawn from it by OAM name, and it is the field's again at the return. C1/42A8's `STA $9679` is stored as the ROM does. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  g_bObjVramOn = !off && g_fieldVramReal && fieldOamRenderOn();",
+          "replace": "  g_bObjVramOn = 0; (void)off; /* MUT: sheets, not VRAM */",
+          "why": "the enemies drawn from the sheets show the gathered pose at once"
         }
       ]
     },

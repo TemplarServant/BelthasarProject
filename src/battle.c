@@ -578,6 +578,54 @@ int CtBattleEnemyCells(int cmb, int id, int pose, int type, CtEnemyCell* out, in
   }
   return m;
 }
+// The tiles the gather C1/1C4A writes for combatant `cmb`'s pose (the same rows as CtBattleEnemyCells): per tile its VRAM
+// tile index (the OBJ mirror byte through the upload CF/E414, (m - $63AD) / 32) and the record's word (0 = the tile is
+// cleared, C1/1D01; bit 14 = flipped through C0:FD00, C1/1DD3). Returns the count (at most `max`), 0 when unreadable.
+int CtBattleEnemyGatherTiles(int cmb, int id, int pose, int type, int16_t* vtile, uint16_t* word, int max) {
+  if (!gRom || cmb < 0 || cmb >= 11 || type < 0 || type > 3 || !vtile || !word) return 0;
+  uint16_t cw[96]; int8_t pos[48];
+  int n = CtBattleEnemyE3Rec(id, pose, type, cw, pos);
+  if (n <= 0) return 0;
+  #define RD16(a) ((int)(CtRomByte(gRom, 0x400000L, (long)((a))) | (CtRomByte(gRom, 0x400000L, (long)((a) + 1)) << 8)))
+  int lay = (type == 2 && cmb != 3) ? 5 : type;                      // C1/1CA6-1CB8
+  const uint8_t* b = CtRomPtr(gRom, gRomLen, ROM_POSE_ROWS_TBL + (long)lay * 14, 14);
+  int W = b[12], rows = b[13];                                       // C1/1CC3-1CCF
+  int dst = RD16(ROM_POSE_DEST_TBL + (uint32_t)cmb * 2u);            // C1/1CEB
+  int mirror0 = RD16(ROM_OBJ_UPLOAD_SRC) - 2 * RD16(ROM_OBJ_UPLOAD_VRAM);
+  #undef RD16
+  int k = 0;
+  for (int r = 0, w = 0; r < rows && r < 6; r++) {                   // C1/1CE7-1F39
+    int off = b[2 * r] | (b[2 * r + 1] << 8);
+    for (int i = 0; i < W; i++, w++) {
+      int a = dst + off + i * 0x20 - mirror0;
+      if (a < 0 || (a & 0x1F) || w >= n * 4 || k >= max) continue;
+      vtile[k] = (int16_t)(a >> 5); word[k] = cw[w]; k++;
+    }
+  }
+  return k;
+}
+// The NMI's OBJ uploads, for the picture's VRAM image of the fight's OBJ tiles (field.c): CF/E3F8 ships group `group`
+// (`$A4`, cmb -1), CF/E481 the one combatant `cmb` (group -1). NULL: nobody keeps the image.
+void (*g_ctBattleObjUploadHook)(const uint8_t* mem, int group, int cmb) = NULL;
+// Run k (0-7) of CF/E3F8's table: group k & 3's first (k < 4) or second run -- its VRAM word (CC:F967[k]) and its byte
+// count (CC:F977[k]; 0 = no run, CF/E45B). Returns 0 when unreadable.
+// A combatant's gathers (C1/1C4A past its C1/1C60 equality test): the boot's (C1/34BA), an anim script's (C1/4307), the
+// walks' (C1/2F10 / C1/345D) -- counted, so the picture knows when a dissolved corpse's mirror was built again.
+static uint32_t gGatherGen[11];
+uint32_t CtBattleGatherGen(int cmb) { return (cmb >= 0 && cmb < 11) ? gGatherGen[cmb] : 0; }
+// A corpse's dissolve region: CE:F17C[cmb] (its VRAM word) and CE:F156[type] (the bytes a level ships, CD/00D4-00ED).
+int CtBattleDissolveRegion(int cmb, int type, int* vramWord, int* bytes) {
+  if (!gRom || cmb < 0 || cmb >= 11 || (long)0x0EF1A0 > gRomLen) return 0;
+  *vramWord = CtRomByte(gRom, 0x400000L, (long)(0x0EF17C + cmb * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0EF17D + cmb * 2)) << 8);
+  *bytes = CtRomByte(gRom, 0x400000L, (long)(0x0EF156 + (type & 7) * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0EF157 + (type & 7) * 2)) << 8);
+  return 1;
+}
+int CtBattleObjUploadRun(int k, int* vramWord, int* bytes) {
+  if (!gRom || k < 0 || k > 7 || (long)(ROM_OBJ_UPLOAD_VRAM + 0x20) > gRomLen) return 0;
+  *vramWord = CtRomByte(gRom, 0x400000L, (long)(ROM_OBJ_UPLOAD_VRAM + k * 2)) | (CtRomByte(gRom, 0x400000L, (long)(ROM_OBJ_UPLOAD_VRAM + k * 2 + 1)) << 8);
+  *bytes = CtRomByte(gRom, 0x400000L, (long)(ROM_OBJ_UPLOAD_VRAM + 0x10 + k * 2)) | (CtRomByte(gRom, 0x400000L, (long)(ROM_OBJ_UPLOAD_VRAM + 0x10 + k * 2 + 1)) << 8);
+  return 1;
+}
 #define ROM_ENEMY_PAL_TBL 0x240000u   /* E4/0000 + record[+2]*24 = OBJ colors 1..12 */
 int CtBattleEnemyPalRom(int id, uint16_t out[16]) {
   if (!gRom || id < 0 || id > 0xFF) return 0;
@@ -8766,6 +8814,9 @@ static void battleAdvanceDissolves(CtBattleHost* h) {
       // f65761-f65792 for the routine of f65749), so the step is owed to the next frame (gDissolveOwe, at the top).
       if (st >= 0 && st < CT_DISSOLVE_STEPS) gDissolveOwe = 1;
       if (++h->dissolveStep[slot] <= CT_DISSOLVE_STEPS) return;   // CD/00CA-0107: one level per upload
+      // The 32 levels dithered the corpse's own mirror in place (CD/010A on CE:F166[cmb]) and shipped it (CD/3ED2 to
+      // CE:F17C[cmb], CE:F156[type] bytes): its VRAM and its mirror are blank until a gather builds them again.
+      if (g_ctBattleObjUploadHook) g_ctBattleObjUploadHook(s, -2, 3 + slot);
       if (h->deathFxAfter[slot]) {                                // CD/00A0's RTL into D0073 `LDA #40 / JSL CD0E05`
         h->deathFxSlot = slot; h->deathFxId = h->deathFxAfter[slot]; h->deathFxT = 0; h->deathFxTd = 0; h->deathFxAfter[slot] = 0;
         if (battleDeathFxFrame(h)) return;
@@ -11433,7 +11484,7 @@ static void battleMoveInit(CtBattleHost* h) {
       BT_PCDEFER(h, i) = 0;
     }
     { const uint8_t* r = s + 0x29BF + i * 12;                     // $9907 boot publish = $A4DC = record +4
-      BT_IDLEPUB(h, i) = (r[6] & 0x80) ? 0xFF : r[4]; }              //   (CC/EA9E -> C1/34BA -> C1/1C66); FF = empty (CC/E366)
+      BT_IDLEPUB(h, i) = (r[6] & 0x80) ? 0xFF : r[4]; gGatherGen[3 + i]++; }              //   (CC/EA9E -> C1/34BA -> C1/1C66); FF = empty (CC/E366)
     BT_ENFACING(h, i) = 0;     // raw $96DE = zeroed at battle boot (CF:FB9A); only the aim sites stamp it
     h->mvFacing[i] = 1;   // $96DE default 1 = down/front, faces the party (battle_facing_engine.md sec. 2.6)
   }
@@ -12723,7 +12774,13 @@ static void battleAscPoseTick(CtBattleHost* h) {
   // rule's cartridge, playthrough leg 114 (Giga Gaia's counter): the last publish f38848 (02), `$A028` rises at f38849 (01 by
   // CF:E778), f38850 `$A012` = 00 (CF:E490) under `$A028` = 01, so the first publish after `$A028` falls (f39057) is on that
   // frame. The port's one gated DEC left 1 through the gap and published a frame late, which turned the round-robin over.
-  if (h->ascPmBlock == 1) h->ascPmBlock = 0;
+  if (h->ascPmBlock == 1) {
+    h->ascPmBlock = 0;
+    // CF/E48D-E50C: `STZ $A012`, then the combatant `$9679` names (the last C1/42A8 or walk store) unless its published type
+    // is 3 -- its two runs from the $A654 / $A680 / $A6AC tables into VRAM.
+    int uc = s[0x9679];
+    if (g_ctBattleObjUploadHook && uc < 11 && s[0x967C + uc] < 3) g_ctBattleObjUploadHook(s, -1, uc);
+  }
   else if (!h->composeHeld && s[0xA013] && h->ascPmBlock == 2) h->ascPmBlock = 1;
   for (int c = 0; c < 11; c++) if (h->ascPmDwell[c] > 0) h->ascPmDwell[c]--;   // C1/423C
   int x = h->ascPmRR % 11, found = -1;
@@ -12736,6 +12793,7 @@ static void battleAscPoseTick(CtBattleHost* h) {
   if (h->ascPmBlock) return;                                                    // C1/426E: $A012 gate
   h->ascPmRR = (found + 1) % 11;                                                // C1/427E
   int cmb = found;
+  h->mem[0x9679] = (uint8_t)cmb;                                                // C1/42A6 LDA $80 / C1/42A8 STA $9679
   int id, facing;
   if (cmb < 3) {                                                                // a PC seat
     int ch = s[0x2980 + cmb];
@@ -12777,7 +12835,10 @@ static void battleAscPoseTick(CtBattleHost* h) {
     // C1/1C66 STA $9907,X -- the one displayed byte the idle walks publish into too, for an enemy as for a PC. So the
     // last pose an action published stays on screen after its script ends, until an idle walk replaces it.
     if (cmb < 3) { BT_PCPUB(h, cmb) = pose; BT_PCDEFER(h, cmb) = 0; }                 //   the idle walk reads it back
-    else if (s[0x967C + cmb] != 3) { BT_IDLEPUB(h, cmb - 3) = pose; BT_IDLEDEFER(h, cmb - 3) = 0; }
+    else if (s[0x967C + cmb] != 3) {
+      if (BT_IDLEPUB(h, cmb - 3) != pose) gGatherGen[cmb]++;                     //   (C1/1C60: a new pose is gathered)
+      BT_IDLEPUB(h, cmb - 3) = pose; BT_IDLEDEFER(h, cmb - 3) = 0;
+    }
     h->ascPmBlock = 2;                                                          // C1/430C `LDA #02 / STA $A012`
     if (getenv("CT_BATTLE_ASCTRACE"))
       fprintf(stderr, "ascpose f%d cmb%d anim=%02X cur=%d pose=%02X dwell=%d\n",
@@ -16562,6 +16623,7 @@ static void battleUploadService(CtBattleHost* h) {
   const uint8_t* s = h->mem;
   if (s[0xA013] || !s[0x00E5]) return;                             // CF/E3F8-E3FF
   if (BT_SCHEDA4(h) == 0) battlePcTileUploaded();                  // CF/E404-E473: group 0, the seats' tiles
+  if (g_ctBattleObjUploadHook) g_ctBattleObjUploadHook(s, BT_SCHEDA4(h) & 3, -1);   //   (the group's two runs into VRAM)
   BT_SCHEDA4(h) = (BT_SCHEDA4(h) + 1) & 3;                               // CF/E477-E47F
   h->mem[0x00A4] = (uint8_t)BT_SCHEDA4(h);                            //   (the byte; C1/10A4-10B3 borrow and restore it)
   { static int st = -1; if (st < 0) { const char* t = getenv("CT_BATTLE_SCHEDTRACE"); st = (t && *t) ? 1 : 0; }
@@ -17291,6 +17353,7 @@ static void battleCellGather(uint8_t* s, int cmb) {
   int pose = s[0x967B];
   if (pose == s[0x9907 + cmb]) return;                               // 1C60-1C65
   s[0x9907 + cmb] = (uint8_t)pose;                                   // 1C66
+  gGatherGen[cmb]++;
   int stride = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF40A + type * 2)) | (CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF40B + type * 2)) << 8); // 1C6E-1C78
   s[0x00A7] = (uint8_t)stride; s[0x00A8] = (uint8_t)(stride >> 8); s[0x00A5] = (uint8_t)pose;
   long prod = (long)pose * stride;                                   // C1/00A7: $A9..$AB, $77 = $A5, $78 = $A8
@@ -17608,7 +17671,7 @@ void CtBattleIdleSeed(CtBattleHost* h, const uint8_t* w) {
     BT_ENFACING(h, i) = w[0x96DE + i]; BT_ENFACINGPUB(h, i) = w[0x96E9 + i];
     for (int k = 0; k < 8; k++) { BT_IDLEPOSE(h, i, k) = w[0x97D9 + i * 8 + k]; BT_IDLEDWELL(h, i, k) = w[0x9799 + i * 8 + k]; }
     BT_IDLETIMER(h, i) = w[0x9694 + i]; BT_IDLECUR(h, i) = w[0x969C + i];
-    BT_IDLEPUB(h, i) = w[0x9907 + 3 + i]; BT_IDLEDEFER(h, i) = w[0x9925 + i]; h->idleDeathPose[i] = 0xFF;
+    BT_IDLEPUB(h, i) = w[0x9907 + 3 + i]; BT_IDLEDEFER(h, i) = w[0x9925 + i]; h->idleDeathPose[i] = 0xFF; gGatherGen[3 + i]++;
     if (i < 3) {
       BT_PCTIMER(h, i) = w[0x9689 + i]; BT_PCIDX(h, i) = w[0x968C + i]; BT_PCPUB(h, i) = w[0x9907 + i];
       BT_PCWINLAST(h, i) = w[0xA103 + i]; BT_PCDEFER(h, i) = w[0x9922 + i];

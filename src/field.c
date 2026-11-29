@@ -5385,10 +5385,10 @@ static void fieldLockInit(const char* statePath) {
 // bytes at 131537 (69 + the WRAM + the CPU's and the DMA's blocks; tools/ctlib/lake.py VRAM_OFF, byte-equal to the
 // oracle's --peek .vram). No word is marked known (g_ringKnown), so the BG's picture is unchanged. --loadwram and
 // --battletest (the two WRAM seeds) call it.
-static void fieldSeedVramFromEnv(const char* tag) {
+static int fieldSeedVramFromEnv(const char* tag) {
   const char* vp = fieldOamRenderOn() ? getenv("CT_SEED_VRAM") : NULL;
   FILE* vf = vp && *vp ? fopen(vp, "rb") : NULL;
-  if (!vf) return;
+  if (!vf) return 0;
   static uint8_t vb[0x10000];
   size_t n = fread(vb, 1, sizeof vb, vf); fclose(vf);
   if (n >= 4 && !memcmp(vb, "CTLS", 4)) {
@@ -5398,6 +5398,7 @@ static void fieldSeedVramFromEnv(const char* tag) {
   }
   for (size_t k = 0; k + 1 < n; k += 2) g_fieldVram[k / 2] = (uint16_t)(vb[k] | (vb[k + 1] << 8));
   fprintf(stderr, "[%s] VRAM seeded from %s (%u bytes)\n", tag, vp, (unsigned)n);
+  return n >= 0x2000;
 }
 
 // The F5/F9 snapshot (CtSceneSaveState's CTFS file) and the field's VRAM image: a tail after the WRAM image -- "VRAM",
@@ -8883,6 +8884,80 @@ static const uint8_t* battleEnemySheetTile(int slot, int id, int src) {
   if (src >= ctEnemyShCache[slot].nbytes / 32) return NULL;
   return ctEnemyShCache[slot].px + src * 32;
 }
+// AN ENEMY'S TILES ARE WHAT VRAM HOLDS. The gather C1/1C4A builds a pose's tiles into the $7E OBJ mirror; only the NMI
+// puts them into VRAM -- CF/E3F8 one group a call on `$A4` (two runs, CC:F957 / F967 / F977) and CF/E481 the combatant
+// `$9679` an anim script published (`$A012` 1) -- and the sprites show VRAM's tiles by their OAM names. The fight's boot
+// uploads none of the enemies' (CD/09F1's NMI ships no OBJ; the entrance ladder C1/3686 keeps `$A4` at 0, group 0 alone),
+// so until a group is first shipped its enemies show what the field and the fights before it left in those words.
+// MEASURED on the rule's cartridge, playthrough leg 107 (the Keepers' Dome's mutants, the fight booted on f9823): the boot
+// gathers six poses on f9825 (C1:1C66, cmb 0-2, 3, 7, 9 -- `$9912` counts them to 06, and no walk's C1/2DA2 resets it),
+// the ladder uploads group 0 on every other frame from f9840, the walks start on f9904; over f9818-f9845 the VRAM of the
+// enemies' cells (bytes $0800-$1BFF) does not change, and cmb 7's tiles 6 and 29 (the eye) are not the gather's on f9854:
+// the mutant's eye is shut on the cartridge to f9904 where the port drew the pose's (25 px, f9832-f9904). This image is
+// those words (VRAM $0000-$0FFF) for the fight: the field's at the entry (C0/0918's save), each upload writing the tiles
+// the shipped combatants' published poses ($9907,X) gather to, and the field's again at the return. Types 0-2 only (a
+// type-3 combatant never gathers: its tiles are the staging's). CT_BATTLE_OBJVRAM=0 draws from the sheets instead.
+static uint16_t g_bObjVram[0x1000];
+static uint8_t g_bObjVramDirty[0x1000];   // 1 = a word the fight's uploads wrote (the return gives those back)
+static int g_bObjVramOn;
+static int g_fieldVramReal = 1;          // 0: a WRAM seed with no VRAM (CT_SEED_VRAM) -- the image is not the cartridge's
+// A corpse's dissolve dithers its own mirror away (CD/010A on CE:F166[cmb]) and ships it level by level: after the 32nd
+// its VRAM words (CE:F17C[cmb], CE:F156[type] bytes) and its mirror are blank, and an upload ships the blank mirror until
+// a gather builds the combatant again (g_bObjBlankGen = the gather count at the dissolve's end; ~0 = not blank).
+static uint32_t g_bObjBlankGen[11] = { ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u };
+static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
+  if (!g_bObjVramOn || !mem) return;
+  if (group == -2) {                                              // a dissolve's end
+    int vw = 0, by = 0;
+    if (cmb < 3 || cmb >= 11 || !CtBattleDissolveRegion(cmb, mem[0x967C + cmb] & 7, &vw, &by)) return;
+    for (int k = 0; k < by / 2; k++) if (vw + k < 0x1000) { g_bObjVram[vw + k] = 0; g_bObjVramDirty[vw + k] = 1; }
+    g_bObjBlankGen[cmb] = CtBattleGatherGen(cmb);
+    return;
+  }
+  int lo[2] = { 0, 0 }, hi[2] = { 0, 0 }, nr = 0;
+  for (int k = group; group >= 0 && k < 8; k += 4) {              // the group's two runs (CF/E414 / CF/E445)
+    int vw = 0, by = 0;
+    if (CtBattleObjUploadRun(k, &vw, &by) && by > 0) { lo[nr] = vw * 2; hi[nr] = vw * 2 + by; nr++; }
+  }
+  const uint8_t* keep = g_bEnemyMem; g_bEnemyMem = mem;
+  for (int c = 3; c < 11; c++) {
+    if (cmb >= 0 && c != cmb) continue;
+    int slot = c - 3;
+    if (mem[0x29BF + slot * 12 + 6] != 0) continue;               // no enemy staged in the slot
+    int type = mem[0x967C + c] & 7, pose = mem[0x9907 + c];
+    if (type >= 3 || pose == 0xFF) continue;                      // nothing gathered (C1/1C50-1C54)
+    if (g_bObjBlankGen[c] != ~0u) {                               // a dissolved corpse: its mirror stays blank...
+      if (g_bObjBlankGen[c] == CtBattleGatherGen(c)) continue;
+      g_bObjBlankGen[c] = ~0u;                                    //   ...until it is gathered again
+    }
+    int id = mem[0x5FAD + slot * 0x80];
+    int16_t vt[128]; uint16_t wd[128];
+    int n = CtBattleEnemyGatherTiles(c, id, pose, type, vt, wd, 128);
+    for (int i = 0; i < n; i++) {
+      int b = vt[i] * 32;
+      if (b < 0 || b + 32 > (int)sizeof g_bObjVram) continue;
+      if (group >= 0 && !((b >= lo[0] && b < hi[0]) || (nr > 1 && b >= lo[1] && b < hi[1]))) continue;
+      uint8_t t[32]; memset(t, 0, sizeof t);
+      int src = wd[i] & 0x07FF;
+      const uint8_t* p = src ? battleEnemySheetTile(slot, id, src) : NULL;
+      if (p) { if (wd[i] & 0x4000) for (int k = 0; k < 32; k++) t[k] = ctAnimengRev8(p[k]); else memcpy(t, p, 32); }
+      for (int k = 0; k < 16; k++) { g_bObjVram[vt[i] * 16 + k] = (uint16_t)(t[2 * k] | (t[2 * k + 1] << 8)); g_bObjVramDirty[vt[i] * 16 + k] = 1; }
+    }
+  }
+  g_bEnemyMem = keep;
+}
+static void battleObjVramEnter(void) {                            // C0/0918's save: the field's VRAM under the fight
+  static int off = -1; if (off < 0) { const char* e = getenv("CT_BATTLE_OBJVRAM"); off = (e && *e == '0') ? 1 : 0; }
+  g_ctBattleObjUploadHook = battleObjUpload;
+  memcpy(g_bObjVram, g_fieldVram, sizeof g_bObjVram); memset(g_bObjVramDirty, 0, sizeof g_bObjVramDirty);
+  for (int c = 0; c < 11; c++) g_bObjBlankGen[c] = ~0u;
+  g_bObjVramOn = !off && g_fieldVramReal && fieldOamRenderOn();
+}
+static void battleObjVramLeave(void) {                            // the return: those words are the field's again
+  if (!g_bObjVramOn) return;
+  for (int k = 0; k < 0x1000; k++) if (g_bObjVramDirty[k]) g_fieldVram[k] = g_bObjVram[k];
+  g_bObjVramOn = 0;
+}
 static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int type,
                                 int footX, int footY, const uint16_t* palw) {
   CtEnemyCell cells[24];
@@ -8913,6 +8988,15 @@ static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int 
     static uint8_t cellw[0x22][32];
     static const int vtb[4] = { 0x00, 0x01, 0x10, 0x11 };        // TL TR / BL BR
     memset(cellw, 0, sizeof cellw);
+    if (g_bObjVramOn && type < 3) {                              // the tiles VRAM holds under the cell's OAM names
+      for (int i = 0; i < 4; i++) {
+        int nm = cells[c].name + vtb[i];
+        if (nm < 0 || nm >= 0x100) continue;
+        for (int k = 0; k < 16; k++) { uint16_t v = g_bObjVram[nm * 16 + k]; cellw[vtb[i]][2 * k] = (uint8_t)v; cellw[vtb[i]][2 * k + 1] = (uint8_t)(v >> 8); }
+      }
+      battleBlitCell(fb, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw, 0, 0);
+      continue;
+    }
     for (int i = 0; i < 4; i++) {
       uint16_t w = cells[c].w[i]; int src = w & 0x07FF;
       const uint8_t* t = battleEnemySheetTile(slot, id, src);   // word 0 = blank
@@ -9976,6 +10060,7 @@ static void fieldResumeRebuildRun(CtScene* vm) {
 static int fieldBattleResume(CtScene* vm, CtBattleHost* h, int stage) {
   uint8_t* s = CtSceneMem7E(vm);
   if (!s) return 0;
+  battleObjVramLeave();                                   // the fight's OBJ uploads stay in the field's VRAM
   int outcome = h->glb[0x1EC];
   int cont = outcome == 1 ? (s[0x2A1F] & 0x20) != 0 : outcome != 2;   // C0/028D-029E
   if (!cont) return 0;
@@ -10294,6 +10379,7 @@ static void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
   // ...and what the field's NMI last shipped to the PPU, which the boot's pictures keep (fieldOamDraw's g_oamOv*)
   memcpy(g_bootOam, s + 0x0700, sizeof g_bootOam); memcpy(g_bootVram, g_fieldVram, sizeof g_bootVram);
   memcpy(g_bootCgram, g_fieldCgram, sizeof g_bootCgram); g_bootHave = 1;
+  battleObjVramEnter();                                   // ...and the OBJ tiles the fight's enemies show until shipped
   // ---- JSL C1/0000 (C0/18A7): the battle module ----
   // The module starts from its own init on every fight (its work state cleared -- CtBattleBegin's clears stand in for
   // the parts of that init the WRAM staging lacks); the host is the port's half of that per-fight state, so it starts
@@ -11769,7 +11855,7 @@ int main(int argc, char** argv) {
         // ...and its BG: the maps as its WRAM holds them (an open door is a bumped cell there, C0/0D4C) and the frame each
         // animated record shows (the seed's VRAM is not in the image); the colours follow the live page every frame.
         fieldMapFromWram(&f, CtSceneMem7E(f.vm), "loadwram");
-        fieldSeedVramFromEnv("loadwram");
+        g_fieldVramReal = fieldSeedVramFromEnv("loadwram");   // (no VRAM with the seed: the OBJ words are not the cartridge's)
         free(wram);
       } else fprintf(stderr, "[loadwram] FAILED to find RAM block in %s\n", loadWramPath);
       free(fb);
@@ -11784,7 +11870,7 @@ int main(int argc, char** argv) {
     py = (btWram[0x1880 + btLead * 2] | (btWram[0x1881 + btLead * 2] << 8)) / 16.0;
     camSeeded = 1;                                     // camera from the WRAM $1D page seed (mid-seek preserved)
     fprintf(stderr, "[battletest] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", btWramPath, btLead, px, py);
-    fieldSeedVramFromEnv("battletest");
+    g_fieldVramReal = fieldSeedVramFromEnv("battletest");
     fieldWindowFromRom(CtSceneMem7E(f.vm));              // the seed is a loaded location: its window is $2991's (the
                                                         //   load's own C0/7084 pass read the WRAM the seed replaced)
     // The arena is the field's BG as the IRQ last left it: a battle keeps the tile machine's records, its step tables

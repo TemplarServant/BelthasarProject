@@ -1121,6 +1121,14 @@ int CtBattleEnemyE3Rec(int id, int idx, int type, uint16_t cw[96], int8_t pos[48
 // (C1/1C4A), uploads (CF/E414) and names (CC:FAF3 via CF/EB94) them; returns the cell count, cell 0 in front.
 typedef struct { uint16_t w[4]; int8_t dx, dy; uint8_t name; } CtEnemyCell;
 int CtBattleEnemyCells(int cmb, int id, int pose, int type, CtEnemyCell* out, int max);
+// The tiles C1/1C4A's gather writes for that pose: VRAM tile index + the record word (0 = cleared, bit 14 = flipped).
+int CtBattleEnemyGatherTiles(int cmb, int id, int pose, int type, int16_t* vtile, uint16_t* word, int max);
+// The NMI's OBJ uploads (CF/E3F8: group = `$A4`, cmb -1; CF/E481: group -1, cmb = `$9679`), for the picture's VRAM image.
+extern void (*g_ctBattleObjUploadHook)(const uint8_t* mem, int group, int cmb);
+int CtBattleObjUploadRun(int k, int* vramWord, int* bytes);   // CF/E3F8's run k: CC:F967[k] / CC:F977[k]
+uint32_t CtBattleGatherGen(int cmb);                          // the combatant's gathers so far (C1/1C4A past C1/1C60)
+int CtBattleDissolveRegion(int cmb, int type, int* vramWord, int* bytes);   // CE:F17C[cmb] / CE:F156[type]
+// (the hook's group -2: combatant cmb's dissolve has shipped its last level -- its VRAM and mirror are blank)
 // One pose byte from a PC facing-row window: ptrA[cid] + facing*stride + winOff + entry (battle_facing_
 // engine.md sec. 4 -- run +0x18, recover +0x38, crit-windup +0x98, strike +0xC4, strike-follow +0xC8, idle
 // +0x0C). -1 on failure/0xFF terminator.

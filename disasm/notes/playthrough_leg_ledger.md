@@ -778,7 +778,19 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     level, so the box types two characters a frame there (measured with `--lifetrace`, f65749-f65793). battle.c steps
     the box a second time on those frames. Check field-picture-dissolve-types-twice-a-frame-vs-cartridge. (The boss
     death loop CD/0E05 has the same `JSR CD/3E75 / JSL CD04AA` pair; not measured.)
+  - Leg 107 f9832-f9904 (25 px: a mutant's eye shut on the cartridge): an enemy's sprite shows the tiles VRAM holds
+    under its OAM names, and only the NMI ships the gathered tiles there (CF/E3F8 one group a call on `$A4`, CF/E481 the
+    combatant `$9679`); the fight's boot ships no enemy's, the entrance ladder keeps `$A4` at 0, so to the walks' first
+    uploads (f9904) cmb 7's tiles 6 / 29 are what the field left. field.c draws the enemies (types 0-2) from the fight's
+    OBJ VRAM image (the field's at C0/0918's save, the uploads write the shipped poses' gathers, a dissolve's last level
+    blanks its region, the return gives the written words back). Check field-picture-enemy-tiles-are-vrams-vs-cartridge.
 * **Timing, the second pass:**
+  - The SPC / C7 pace: leg 60 f5865-f6040 (143-258 px every 40 frames: the tower's four light pillars a tile step off).
+    Song `$37` (`$1E00` = 10 37 on f5379) parks the main loop f5379-f5396 (`$0153` bit 0 held at 01) while the field
+    IRQ runs the animated tiles every frame; where the upload ends against that IRQ decides `$051D`'s parity (FD/E022
+    runs records 0-5 on even counts, 6-11 on odd), and the port's count is one behind from f5397 -- every record steps
+    two frames off the cartridge's for the rest of the leg.
+  - Leg 54 f26700: 0 px at port -2 / -3 (the alignment, no difference).
   - The battle exit: leg 104 f89008 / f89032 (object 6's spawn after the fight, a frame off: the exit's release on the
     SPC fade lattice). Leg 104 f89520 / f89540: full-screen load frames (the load clock, closed 2026-10-13).
   - The SPC / C7 pace: leg 125 f184200 (18 px, the terminal's arrow): the cartridge's CGRAM colour 77 steps every 8
@@ -788,6 +800,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - The fight's pace (as leg 35): leg 121 inside its fight, leg 134 f16500- (the combatants' poses).
 * **Known open:** leg 91 f66300 (the afterimage, battle_afterimage.md); leg 40 f3300 (BG2 at hscroll 1023: the
   tilemap's unwritten half, field_bg_tilemap.md OPEN).
-* **Open, under work:** leg 114 f63096-f63100 (Giga Gaia's left hand in another pose, 828-3237 px at port -1 / +0),
-  leg 104 f55320 / f55340 and f91580, leg 95 f84000-f84900 (the portal's squares on BG2), 107 f9900, 54 f26700,
-  60 f6000, 63 f25200, 85 f21300.
+* **Open, under work:** leg 114 f63096 / f63100 (Giga Gaia's hands, back on `$96F5` on f63094 on both sides with the
+  same poses and types: the cartridge shows nothing on f63096, the port both hands in a green -- the fade-in's colours,
+  3116 px; f63098 / f63102 / f63104 0 px), leg 104 f55303-f55342 (Azala in another pose / place, 729 px falling to 17),
+  f91580, leg 95 f84000-f84900 (the portal's squares on BG2), 63 f25200, 85 f21300.
