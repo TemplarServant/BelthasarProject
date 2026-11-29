@@ -304,6 +304,12 @@ PICTURES = {
     # Leg 114 (the 12000 B.C. world after Mt. Woe): C6/E2B5 steps the BG3 camera `$24` / `$2A` -- the blizzard's
     # streaks (f70800).
     'world-far-call-steps-the-bg3-camera': dict(leg='114_giga_gaia', at=0, frames=70800, own=True, clock=True),
+    # Leg 104 (the dactyls' flight, loc 12D): a PC that leaves the party (op 0xD4 / 0xD6, `$1100,X` = 3) is no longer
+    # the conga's: the dactyl it rides keeps the static pose `AC 6A` gave it (f91200, the wings' frame).
+    'party-leaver-is-no-follower': dict(leg='104_black_tyrano', at=0, frames=91200, own=True, clock=True),
+    # Leg 114 (Giga Gaia's fight): a corpse's dissolve and its $CCEA wait call CD/04AA after each frame's CD/3E75, so the
+    # top box types two characters a frame there -- Haste's description closes when the cartridge's does (f65995).
+    'dissolve-types-twice-a-frame': dict(leg='114_giga_gaia', at=0, frames=65995, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

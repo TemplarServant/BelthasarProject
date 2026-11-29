@@ -8737,6 +8737,7 @@ static void battleTail881C(CtBattleHost* h);
 static void battleBgSwapReset(void);
 static int gTailPend = 0;                                       // C1/881C's tail waits for its scan's routines
 static void battleKilledLatchAC5E(uint8_t* s);                // (below, with the scan's stores)
+static int gDissolveOwe;                                        // a dissolve level's D00FB CD/04DB step, for the next frame
 static void battleAdvanceDissolves(CtBattleHost* h) {
   uint8_t* s = h->mem;
   if (h->dissolveRunning >= 0 && !h->dissolveActive[h->dissolveRunning]) h->dissolveRunning = -1;
@@ -8745,6 +8746,7 @@ static void battleAdvanceDissolves(CtBattleHost* h) {
     // Every frame of a routine returns from a CD/3E75 -- the $CCEA loop's, CD/3E3B's ten, CD/3ED2's `INC $CA26 / JSR
     // CD/3E75` per level -- whose `JSL C1/0012` is C1/10E3, the menu pass on the frame service's `$993A`.
     if (s[0x993A]) { s[0x993A] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
+    if (gDissolveOwe) { gDissolveOwe = 0; if (s[0xCD05]) battleTypewriterStep(h); }   // (after the pass: D00FB's CD/04AA)
     if (h->deathSfxDue[slot] > 0) return;                         // its routine still waits on $CCEA (battleDeathSfxTick)
     if (h->deathFxSlot == slot) {                                 // inside CD/0E05
       if (battleDeathFxFrame(h)) return;
@@ -8755,6 +8757,14 @@ static void battleAdvanceDissolves(CtBattleHost* h) {
       int st = h->dissolveStep[slot];
       if (st >= 0 && st < CT_DISSOLVE_STEPS && ++h->dissolvePkt[slot] < battleDissolvePackets(h, slot)) return;   // CD/3ED2
       h->dissolvePkt[slot] = 0;
+      // D00FB `JSL CD04AA`, after the level's upload: CD/0009's service, whose CD/04DB `JSR CD/04DF` types one more character
+      // on the frame -- the box steps twice then, CD/3E89's (the packet's CD/3E75) and this one. MEASURED on the rule's
+      // cartridge, playthrough leg 114 (Giga Gaia's fight, a corpse dissolving under Haste's description): every frame of
+      // f65778-f65800 runs CD:3E89, CD:04DF, C1:10E3, CD:3F6A, CD:04AA, CD:04DB, CD:04DF (`--lifetrace`), `$CCED` +2 a frame;
+      // the port typed one a frame, and the description dwelt 18 frames past the cartridge's close (6114 px on f65995).
+      // The cartridge's level k ends a frame after the port's (its CD/3E3B waits start after D0046's $CCEA turn: levels on
+      // f65761-f65792 for the routine of f65749), so the step is owed to the next frame (gDissolveOwe, at the top).
+      if (st >= 0 && st < CT_DISSOLVE_STEPS) gDissolveOwe = 1;
       if (++h->dissolveStep[slot] <= CT_DISSOLVE_STEPS) return;   // CD/00CA-0107: one level per upload
       if (h->deathFxAfter[slot]) {                                // CD/00A0's RTL into D0073 `LDA #40 / JSL CD0E05`
         h->deathFxSlot = slot; h->deathFxId = h->deathFxAfter[slot]; h->deathFxT = 0; h->deathFxTd = 0; h->deathFxAfter[slot] = 0;
@@ -14855,6 +14865,10 @@ static void battleDeathSfxTick(CtBattleHost* h) {
     // posted its sound: hold its countdown until its dissolve is the one running. A death with no dissolve (anim-set 2)
     // never sets dissolveActive, so this gate is inert for it.
     if (h->dissolveActive[slot] && h->dissolveRunning != slot) continue;
+    // Each frame of the wait is one turn of D0046-D0050 `JSR CD/3E75 / JSL CD04AA / LDA $CCEA / BNE`: CD/04AA's CD/04DB
+    // types a character after the packet's own CD/3E89 (playthrough leg 114, f65793: CD:3E89, CD:04AA, CD:04DB -- the
+    // routine of the corpse after the one that dissolved, `--lifetrace`).
+    if (h->dissolveActive[slot] && s[0xCD05]) battleTypewriterStep(h);
     // CD/0043's wait is on $CCEA, not on a frame count: `JSR CD/3E75 / JSL CD/04AA` until $CCEA == 0, then the #95 post and
     // CD/00A5's fade record. $CCEA is the effect program's flag (CD/1609 `INC $CCEA` when its program ends, CD/0497 `STZ
     // $CCEA` when CD/0453 has restored the colours), so a death a tech causes waits for the tech's own clean-up, whose
@@ -16419,6 +16433,7 @@ void CtBattleBegin(CtBattleHost* h) {
   for (int fi = 0; fi < CT_BATTLE_FX_POOL; fi++) h->popups[fi].active = 0;
   for (int di = 0; di < 8; di++) { h->dissolveActive[di] = 0; h->dissolveStep[di] = 0; h->deadStanding[di] = 0; h->deadStandFrame[di] = 0; h->deadNoCmd[di] = 0; }
   for (int di = 0; di < 8; di++) h->deathSfxDue[di] = h->dissolveStepShown[di] = h->dissolvePkt[di] = h->deathFxAfter[di] = 0;
+  gDissolveOwe = 0;
   memset(h->dissolvePktShown, 0, sizeof h->dissolvePktShown);
   h->deathFxSlot = -1; h->deathFxId = 0; h->deathFxT = 0; h->deathFxW = 0; h->deathFxTd = 0;
   h->headPend = 0; h->deathHeadF = -1;

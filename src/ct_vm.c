@@ -3189,8 +3189,18 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // 0 and each D4 ends its visit.
     // 0xD2 is not routed here: it has its own arm below.
     CtHRet pg; pg.ip = addr + sc->header; pg.carry = 1; pg.ok = 0;     // the ROM's IP, as runFunc passes it
+    uint8_t pre1100[64];                                                 // the move modes before the leaf
+    for (int n = 0; n < sc->nobj && n < 64; n++) pre1100[n] = sc->mem->s[0x1100 + n * 2];
     CtVmPartyGateFamily(sc->mem->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, &pg);
     pg.ip -= sc->header;
+    // ...and the C mirror of `$1100,X` follows every move mode the family wrote: 0xD4 / 0xD6's leaver (C0/39CA and C0/3A07s arm,
+    // `LDA #03 / STA $1100,X`) is no longer a follower to the conga (CtSceneUpdateFollowers picks members by sc->mode),
+    // as C0/3002 sees it (`300F LDA $1100,X`: 3 and up return). MEASURED on the rule's cartridge, playthrough leg 104
+    // (the dactyls' flight, loc 12D): object 6 leaves the party on f89037 (`$110C` 01 -> 03) and keeps the static
+    // pose `AC 6A` gives it (`$168C` = FF); the port ran the follower's hold arm on it (C0/9F6F -> A1E9 -> A211: 00), its
+    // animation timer a frame behind from f89263 -- the carried dactyl's wings another frame (1411 px on f91200).
+    for (int n = 0; n < sc->nobj && n < 64; n++)
+      if (sc->mem->s[0x1100 + n * 2] != pre1100[n]) { sc->mode[n] = sc->mem->s[0x1100 + n * 2]; sc->actors[n].moveMode = sc->mode[n]; }
     g_ctVmPartyOps++;
     // CT_SLOTTRACE also prints each distinct (op, operand, resulting IP), so an operand read from the wrong source
     // (the ROM's $7F:2001 instead of this runner's body-relative script) shows. Deduped.

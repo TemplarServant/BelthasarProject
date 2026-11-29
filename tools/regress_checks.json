@@ -59349,6 +59349,74 @@
       ]
     },
     {
+      "name": "field-picture-party-leaver-is-no-follower-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "party-leaver-is-no-follower"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: party-leaver-is-no-follower leg 104 +91200 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: party-leaver-is-no-follower "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "the move modes the party ops write ($1100,X) are the conga's too: a PC that left the party runs no follower arm",
+      "notes": "A PC THAT LEAVES THE PARTY IS NO FOLLOWER. Ops 0xD4 / 0xD6 (C0/394E / C0/3A07) give the leaver `$1100,X` = 3 (`LDA #03 / STA $1100,X`); C0/3002 then returns on it (`300F LDA $1100,X`: 3 and up), so the follower arms C0/A26B / A2CE and their anim arm C0/9F6F never run. The port's party family wrote the WRAM byte only, and CtSceneUpdateFollowers picks the members by the C mirror sc->mode: playthrough leg 104 (the dactyls' flight, loc 12D), object 6 leaves the party on f89037 (`$110C` 01 -> 03) and takes `AC 6A` (a static pose, `$168C` = FF) on f89262; the port ran the hold arm on it (A1E9 -> A211: `$168C` = 00) and its animation timer ran a frame behind -- the carried dactyl's wings on another frame, 1411 px on f91200 (f90920, f91580 the same). ct_vm.c: the mirror follows every move mode the family wrote. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "      if (sc->mem->s[0x1100 + n * 2] != pre1100[n]) { sc->mode[n] = sc->mem->s[0x1100 + n * 2]; sc->actors[n].moveMode = sc->mode[n]; }",
+          "replace": "      ; /* MUT: the mirror kept */",
+          "why": "the party ops' move modes are the conga's"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-dissolve-types-twice-a-frame-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "dissolve-types-twice-a-frame"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: dissolve-types-twice-a-frame leg 114 +65995 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: dissolve-types-twice-a-frame "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a corpse's death routine calls CD/04AA after each of its frames: the top box types two characters a frame under a dissolve",
+      "notes": "THE DISSOLVE TYPES TWICE A FRAME. CD/04DF, the top box's typewriter step, has two callers: CD/3E89 (the tail of CD/3E75's wait) and CD/04DB (the end of CD/0009 = CD/04AA). A corpse's death routine CD/0043 waits on `$CCEA` with D0046 `JSR CD/3E75 / JSL CD04AA` and dissolves with D00F8 `JSR CD/3ED2` (packets through CD/3F67 `JSR CD/3E75`) then D00FB `JSL CD04AA` per level: on those frames the box steps twice. MEASURED on the rule's cartridge (`--lifetrace`), playthrough leg 114 (Giga Gaia's fight): the routine starts on f65749, its $CCEA turn on f65750, CD/3E3B's ten waits f65751-f65760 (one step each), the 32 levels end on f65761-f65792 (`$CCFE`, D00FF) -- CD:3E89, CD:04DF, C1:10E3, CD:3F6A, CD:04AA, CD:04DB, CD:04DF a frame -- and the next corpse's $CCEA turn on f65793 steps twice too. The port typed one a frame: Haste's description (posted on f65789) dwelt 18 frames past the cartridge's close, 6114 px on f65995. battle.c: the level's step is owed to the next frame (the port's levels run a frame ahead of the cartridge's) and comes after the frame's menu pass, and the wait's turn steps in battleDeathSfxTick. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "      if (st >= 0 && st < CT_DISSOLVE_STEPS) gDissolveOwe = 1;",
+          "replace": "      ; /* MUT: no D00FB step */",
+          "why": "D00FB's JSL CD04AA types a character"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",

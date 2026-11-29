@@ -768,7 +768,19 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - Leg 119 f16200-f20700 (the Geno Dome's elevator, 1110 px): a map-built BG2 taller than 16 metatiles is a 32x64
     tilemap (C0/79AE, `$1D85` = 2, BG2SC `$6A`): its second half is below, not to the right
     (field_bg_tilemap.md sec. 7.6). Check field-ring-tall-tilemap-vs-cartridge.
+  - Leg 104 f91200 (1411 px: the dactyl that carries Crono in another pose): the party ops of the party family
+    (CtVmPartyGateFamily) write a PC's move mode `$1100,X` (obj 6 on f89037, 01 -> 03), and the port's conga kept its
+    own copy (`sc->mode[]`): the PC that left the party ran a follower arm and walked another pose. The family's writes
+    of `$1100,X` are the conga's mode now. Check field-picture-party-leaver-is-no-follower-vs-cartridge.
+  - Leg 114 f65985-f66005 (6114 px: Haste's description strip in the port only): CD/04DF, the top box's typewriter
+    step, is called by CD/3E89 (the tail of CD/3E75's wait) AND by CD/04DB (CD/04AA's end); a corpse's death routine
+    CD/0043 runs `JSR CD/3E75 / JSL CD04AA` on its `$CCEA` wait (D0046) and D00FB `JSL CD04AA` after each dissolve
+    level, so the box types two characters a frame there (measured with `--lifetrace`, f65749-f65793). battle.c steps
+    the box a second time on those frames. Check field-picture-dissolve-types-twice-a-frame-vs-cartridge. (The boss
+    death loop CD/0E05 has the same `JSR CD/3E75 / JSL CD04AA` pair; not measured.)
 * **Timing, the second pass:**
+  - The battle exit: leg 104 f89008 / f89032 (object 6's spawn after the fight, a frame off: the exit's release on the
+    SPC fade lattice). Leg 104 f89520 / f89540: full-screen load frames (the load clock, closed 2026-10-13).
   - The SPC / C7 pace: leg 125 f184200 (18 px, the terminal's arrow): the cartridge's CGRAM colour 77 steps every 8
     frames (the PPU's CGRAM read after every frame, a scratch probe of `--peek`), but op EA asks for song `$19` on f184092 (`$1E00` = 10, C0/3C3C / 3C41) and the upload
     parks the main loop to f184097: one step lasts 13 frames there, and the cycle stands 4 frames off the port's after it.
@@ -776,7 +788,6 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - The fight's pace (as leg 35): leg 121 inside its fight, leg 134 f16500- (the combatants' poses).
 * **Known open:** leg 91 f66300 (the afterimage, battle_afterimage.md); leg 40 f3300 (BG2 at hscroll 1023: the
   tilemap's unwritten half, field_bg_tilemap.md OPEN).
-* **Open, under work:** leg 104 f91200 (1411 px: the dactyl that carries Crono has another pose -- object 6's `$178C`
-  is 03, a static pose, on the cartridge and 00 in the port from f87274 or before), leg 114 f65985-f66005 (the Haste
-  description strip shows in the port only), leg 95 f84000-f84900 (the portal's squares on BG2), 107 f9900, 54 f26700,
+* **Open, under work:** leg 114 f63096-f63100 (Giga Gaia's left hand in another pose, 828-3237 px at port -1 / +0),
+  leg 104 f55320 / f55340 and f91580, leg 95 f84000-f84900 (the portal's squares on BG2), 107 f9900, 54 f26700,
   60 f6000, 63 f25200, 85 f21300.
