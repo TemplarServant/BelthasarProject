@@ -8934,10 +8934,27 @@ static int g_fieldVramReal = 1;          // 0: a WRAM seed with no VRAM (CT_SEED
 static uint32_t g_bObjBlankGen[11] = { ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u };
 static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
   if (!g_bObjVramOn || !mem) return;
+  { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_OBJVRAMTRACE"); tr = (e && *e) ? 1 : 0; }
+    if (tr) { fprintf(stderr, "objvram %s %d pub", group == -2 ? "dissolve" : group >= 0 ? "group" : "cmb", group >= 0 ? group : cmb);
+              for (int c = 3; c < 11; c++) fprintf(stderr, " %02X", mem[0x9907 + c]);
+              fprintf(stderr, " staged"); for (int s = 0; s < 8; s++) fprintf(stderr, "%d", mem[0x29BF + s * 12 + 6] == 0);
+              fprintf(stderr, " type"); for (int c = 3; c < 11; c++) fprintf(stderr, "%d", mem[0x967C + c] & 7);
+              fprintf(stderr, "\n"); } }
   if (group == -2) {                                              // a dissolve's end
+    // CD/3ED2 ships the whole region (CE:F17C[cmb], CE:F156[type] bytes) from the mirror, but CD/010A dithered only the
+    // corpse's own tiles in it: the neighbours' tiles in the same run go out as their gathers left them. MEASURED on the
+    // rule's cartridge, playthrough leg 102 (the Reptites' fight): cmb 3's region (words $0400-$05FF) holds cmb 4's tiles
+    // from $0480; cmb 3 dissolves on f12061-f12125 and cmb 4, alive, is on every picture after it (553 px, f12300).
     int vw = 0, by = 0;
     if (cmb < 3 || cmb >= 11 || !CtBattleDissolveRegion(cmb, mem[0x967C + cmb] & 7, &vw, &by)) return;
-    for (int k = 0; k < by / 2; k++) if (vw + k < 0x1000) { g_bObjVram[vw + k] = 0; g_bObjVramDirty[vw + k] = 1; }
+    int type = mem[0x967C + cmb] & 7, pose = mem[0x9907 + cmb], id = mem[0x5FAD + (cmb - 3) * 0x80];
+    int16_t vt[128]; uint16_t wd[128];
+    int n = (type < 3 && pose != 0xFF) ? CtBattleEnemyGatherTiles(cmb, id, pose, type, vt, wd, 128) : 0;
+    for (int i = 0; i < n; i++) {
+      int w0 = vt[i] * 16;
+      if (w0 < vw || w0 + 16 > vw + by / 2 || w0 + 16 > 0x1000) continue;
+      for (int k = 0; k < 16; k++) { g_bObjVram[w0 + k] = 0; g_bObjVramDirty[w0 + k] = 1; }
+    }
     g_bObjBlankGen[cmb] = CtBattleGatherGen(cmb);
     return;
   }

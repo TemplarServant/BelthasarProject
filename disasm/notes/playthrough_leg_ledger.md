@@ -804,6 +804,18 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     writes `$1D2C` A0 -> 9F and C1:564D (the target-list arm, track 4: every `$A018,Y`) 78; OAM has the hand at 111. The
     port kept the frame's start (A0), and its ops 1A / 1B on track 4 wrote `ascRole[4]` alone. battle.c
     battleAscTeleportList, battleAscFootMark. Check field-picture-teleport-keeps-the-movers-foot-vs-cartridge.
+  - Legs 102 f12300, 100 f69300 / f117300, 114 f28800, 116 f68700 (544-581 px: a live enemy missing after another's
+    death): a corpse's dissolve ships its whole region (CE:F17C[cmb], CE:F156[type]) but CD/010A dithered only its own
+    tiles; leg 102's cmb 3 region (words $0400-$05FF) holds cmb 4's tiles from $0480, and the image blanked them with
+    the corpse's. Check field-picture-dissolve-keeps-the-neighbours-tiles-vs-cartridge.
+* **The audit of 2026-11-30** (build b86e78d + the dissolve fix, every leg on the cartridge's clock, a sample every
+  300 frames; build/_pt77/audit_qw_summary.txt): 122 of 162 legs at 0 px on every sample. The 40 others: the classes
+  above (load ramps / ends 33 / 54 / 142 / 144 / 147 / 156, the load clock 62 / 82, the SPC pace 60 / 89 / 95 / 125, the
+  fight's pace and exit 121 / 134 / 137 / 159, the seed 127, the vortex 95, the open 40 / 63 / 85 / 91) and isolated
+  samples still to triage: 25 f2100, 53 f4200, 62 f14100, 65 f63000, 92 f73800 / f114900 (the Flea white on the
+  cartridge), 94 f20700, 116 f105900 / f106200, 118 f22800 / f23100 / f44700, 121 f1500, 138 f9900, 142 f4500, 143
+  f35400, 144 f41700, 149 f27900 / f28200, 151 f33900, 152 f11400, 153 f33000, 154 f35100, 155 f18300, 156 f38700, 159
+  f84300, 47b f3000-f3900.
 * **Timing, the second pass:**
   - The SPC / C7 pace: leg 60 f5865-f6040 (143-258 px every 40 frames: the tower's four light pillars a tile step off).
     Song `$37` (`$1E00` = 10 37 on f5379) parks the main loop f5379-f5396 (`$0153` bit 0 held at 01) while the field
@@ -834,6 +846,8 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   leg 85 f21246-f21360 (28-43 px around (196-202, 83-90), loc 0CC: the ring sprite OAM 40/41 at (188, 75), names
   160 / 162 (attribute 29: the second name table, palette 4), the same on both sides; CGRAM, `$051D` and the
   records, the objects' $1300-$17FF arrays and tile 171's VRAM (changed on the cartridge on f21295) are equal too, and
-  the pixels under the sprite's blank ones differ as well -- not found yet), leg 63 f25199-f25200 (6 px, line 83: the
+  the pixels under the sprite's blank ones differ as well; neither side's pixels are the sprite's palette-4 colours,
+  so the colour math is on (OBJ palettes 4-7 take it) and what differs is its operand there -- the sub screen, which
+  carries the OBJ too -- not found yet), leg 63 f25199-f25200 (6 px, line 83: the
   target cursor's OAM 0 / 1 (tile 06, the second h-flipped) the same on the cartridge over f25197-f25201; one of the
   two loses its left / right three pixels on that line -- the PPU's sliver limit, which entry the port's fight drops).

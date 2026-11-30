@@ -59620,6 +59620,40 @@
       ]
     },
     {
+      "name": "field-picture-dissolve-keeps-the-neighbours-tiles-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "dissolve-keeps-the-neighbours-tiles"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: dissolve-keeps-the-neighbours-tiles leg 102 +12300 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: dissolve-keeps-the-neighbours-tiles "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a dissolved corpse blanks only its own tiles in the fight's OBJ VRAM: the neighbours in the shipped run keep theirs",
+      "notes": "THE DISSOLVE KEEPS THE NEIGHBOURS' TILES. CD/3ED2 ships the corpse's whole region (CE:F17C[cmb], CE:F156[type] bytes) from the $7E mirror each level, but CD/010A dithers only the corpse's own tiles there: another combatant's tiles inside the same run go out as its gather left them. MEASURED on the rule's cartridge, playthrough leg 102 (the Reptites' and Volcanos' fight): cmb 3's region (VRAM words $0400-$05FF) holds cmb 4's tiles from $0480; cmb 3 dies on f12061 and its presence clears on f12125 (both sides), and cmb 4 -- alive, feet (49, 113), pose 01 -- is on every picture after it; the port blanked the whole region and drew no cmb 4 (553 px, f12300; legs 100, 114, 116 the same class). field.c battleObjUpload: at the dissolve's end only the corpse's gathered tiles (its `$9907` pose's) are cleared. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "    int n = (type < 3 && pose != 0xFF) ? CtBattleEnemyGatherTiles(cmb, id, pose, type, vt, wd, 128) : 0;",
+          "replace": "    for (int k = 0; k < by / 2; k++) if (vw + k < 0x1000) { g_bObjVram[vw + k] = 0; g_bObjVramDirty[vw + k] = 1; } int n = 0; (void)vt; (void)wd; (void)id; (void)pose; /* MUT: the whole run */",
+          "why": "the neighbour's tiles blanked with the corpse's"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",
