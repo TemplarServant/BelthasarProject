@@ -799,6 +799,11 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     with the fires over it, which the world's window pass (window 1 only) did not draw. world.c, field.c
     worldComposeAt. Checks field-picture-world-window-two-circle-vs-cartridge and
     field-picture-world-window-two-masks-the-map-vs-cartridge.
+  - Leg 114 f63100 (828 px, Giga Gaia's left hand a line low): a script's teleport (ops 19 / 1A / 1B, C1/561F) is the
+    main loop's, after the frame's NMI movers, so the compose's copy keeps the foot the movers left -- on f63099 CF/F07C
+    writes `$1D2C` A0 -> 9F and C1:564D (the target-list arm, track 4: every `$A018,Y`) 78; OAM has the hand at 111. The
+    port kept the frame's start (A0), and its ops 1A / 1B on track 4 wrote `ascRole[4]` alone. battle.c
+    battleAscTeleportList, battleAscFootMark. Check field-picture-teleport-keeps-the-movers-foot-vs-cartridge.
 * **Timing, the second pass:**
   - The SPC / C7 pace: leg 60 f5865-f6040 (143-258 px every 40 frames: the tower's four light pillars a tile step off).
     Song `$37` (`$1E00` = 10 37 on f5379) parks the main loop f5379-f5396 (`$0153` bit 0 held at 01) while the field
@@ -818,13 +823,14 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     parks the main loop to f184097: one step lasts 13 frames there, and the cycle stands 4 frames off the port's after it.
   - The battle exit: leg 121 after its fight (a colour record a step ahead from f26723).
   - The fight's pace (as leg 35): leg 121 inside its fight, leg 134 f16500- (the combatants' poses).
-* **Known open:** leg 91 f66300 (the afterimage, battle_afterimage.md); leg 40 f3300 (BG2 at hscroll 1023: the
-  tilemap's unwritten half, field_bg_tilemap.md OPEN).
-* **Open, under work:** leg 114 f63100 (828 px, the left hand alone: the anim-script publishes are the cartridge's
-  frame for frame -- cmb 6, 6, 7, 9 every 11 frames; on the cartridge's f63099 CF/F07C (the NMI's mover) writes the
-  hand's `$1D2C` = 9F and C1/564D (C1/561F's target-list arm, track 4: every `$A018,Y`) = 78, and the next mover 9E --
-  the compose never sees the 78; the WRAM is the same on both sides frame by frame. The port's ops 1A / 1B on track 4
-  write and flag `ascRole[4]` alone (battleAscSetPos), not the list),
+* **Known open:** leg 91 f66300 / f69882-f69952 (the afterimage, battle_afterimage.md: 11 of 78 pictures of the Flea's
+  jump, 16-206 px, where a record and a draw land together; a third placement -- the compose's countdown before the
+  script -- was worse, 5 of 78 at 0 px); leg 40 f3100-f3300 (115-165 px in column 0: BG2 at H scroll 1023 shows the
+  tilemap's column 511, words no fill of loc 0DD wrote -- field_bg_tilemap.md OPEN. Tried 2026-11-30: taking a leg's
+  seed VRAM as the cartridge's tilemaps (every word known) fixes leg 40 but breaks leg 65's seed (a band the field's box
+  wrote into the tilemap, which the port's image does not follow, 2012 px); and which words the room's own fill writes
+  is not the port's builder's halves. Reverted, not resolved).
+* **Open, under work:**
   leg 85 f21246-f21360 (28-43 px around (196-202, 83-90), loc 0CC: the ring sprite OAM 40/41 at (188, 75), names
   160 / 162 (attribute 29: the second name table, palette 4), the same on both sides; CGRAM, `$051D` and the
   records, the objects' $1300-$17FF arrays and tile 171's VRAM (changed on the cartridge on f21295) are equal too, and

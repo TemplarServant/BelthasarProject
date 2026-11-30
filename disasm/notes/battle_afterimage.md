@@ -47,4 +47,6 @@ Open, the same for both: on the frames where a record and a draw land together (
 countdown `$AB8B` runs on the other parity in the port (the compose at the tick's end sees the arm of the same tick, the
 cartridge's compose -- CF/E778 in the frame service, after CF/E756's record -- sees it a frame later); moving the record
 to the compose (both at the tick's end) makes the jump's ascent exact but its descent and the Ice Sword's graded frames
-wrong, so neither placement is the cartridge's. Not resolved.
+wrong, so neither placement is the cartridge's. Not resolved. (2026-11-30: the third placement, the compose's countdown
+right after the record and before the script -- the ROM's order, the history alone being its points -- is worse: 5 of
+78 pictures of the jump at 0 px against 67 with the compose at the tick's end; reverted.)

@@ -12312,6 +12312,17 @@ static void battleAscGetPos(const CtBattleHost* h, int t, int* x, int* y) {
 // $A014,X / TAX` then `$A35D,X := $1D0C,X ... CF/F113 writes $1D0C,X/$1D23,X` -- with no test of who the
 // combatant is. So a co-actor's track moves the co-actor and a PC caster's track moves the PC.
 static uint16_t gOamPosScript;   // bit c: a script's teleport (ops 19 / 1A / 1B, C1/561F) wrote combatant c's foot this frame
+static uint8_t gOamPreX[11], gOamPreY[11];   // (below, with the compose's copy: the feet that copy keeps)
+// A teleport's write is the main loop's, after this frame's NMI movers: the compose read the foot as the movers left it,
+// so that is what its copy keeps -- the foot just before the script's first write of the frame, not the frame's start.
+// MEASURED on the rule's cartridge, playthrough leg 114 (Giga Gaia's hands): on f63099 the mover writes the left hand's
+// `$1D2C` A0 -> 9F (CF/F07C) and the script 78 (C1:564D); OAM has the hand at 111 (9F's) on that picture, where the
+// port's copy kept the frame's start, A0 (the whole hand a line low, 828 px).
+static void battleAscFootMark(const CtBattleHost* h, int c) {
+  if (c < 0 || c >= 11) return;
+  if (!(gOamPosScript & (1 << c))) { gOamPreX[c] = h->mem[0x1D0C + c]; gOamPreY[c] = h->mem[0x1D23 + c]; }
+  gOamPosScript |= (uint16_t)(1 << c);
+}
 static uint16_t gOamHopScript;   // bit c: a script's op C4 / C5 (C1/6FC9 / C1/6FE1) stepped combatant c's offset `$A4AF` this frame
 static int gOamPreHop[11];       // ...and the offset the frame's service left there, before the op's first step
 static void battleOamHopBefore(const CtBattleHost* h, int c) {
@@ -12958,6 +12969,20 @@ static void wr16(uint8_t* s, int a, unsigned v);
 // The combatants an op on track t acts on. Every combatant-side handler opens with the same split (C1/5806, C1/6D14,
 // C1/74B4 ...): `LDA $A010 / CMP #08 / BCS` (an effect object: not a combatant), `CMP #04 / BEQ` (every entry of the
 // $A018 list up to a byte with bit 7), else `TAX / LDA $A014,X` -- the one combatant of that role.
+static int battleAscCmbs(const CtBattleHost* h, int t, int* out);
+// C1/561F with the track 4 (`CMP #04 / BEQ` -> C1/563B-564E): every combatant of the $A018 list, up to a byte with bit 7,
+// takes the point -- `STA $1D0C,X / STA $1D23,X` each. Ops 19 / 1A / 1B all end there. The writes are the main loop's, so
+// the compose's copy keeps each foot as it found it (gOamPosScript). MEASURED on the rule's cartridge, playthrough leg 114
+// (Giga Gaia's hands): on f63099 CF/F07C (the NMI's mover) writes the left hand's `$1D2C` = 9F and C1:564D (this arm) 78;
+// the port's ops 1A / 1B wrote and flagged `ascRole[4]` alone.
+static void battleAscTeleportList(CtBattleHost* h, int x, int y) {
+  int cs[11], nc = battleAscCmbs(h, 4, cs);
+  for (int i = 0; i < nc; i++) {
+    battleAscFootMark(h, cs[i]);
+    BT_LIVEX(h, cs[i]) = (uint8_t)x; BT_LIVEY(h, cs[i]) = (uint8_t)y;
+    h->mem[0x1D0C + cs[i]] = (uint8_t)x; h->mem[0x1D23 + cs[i]] = (uint8_t)y;
+  }
+}
 static int battleAscCmbs(const CtBattleHost* h, int t, int* out) {
   int n = 0;
   if (t < 4 && t != 4) { int c = h->ascRole[t]; if (c >= 0 && c < 11) out[n++] = c; }
@@ -14096,12 +14121,10 @@ static void battleAscTick(CtBattleHost* h, int rel) {
               for (int k = 0; k < 16; k++) if (h->ascRole[k] == c) h->ascHead[k] = src; } }
           break; }
         case 0x19: {                                                 // `19 xx yy`: teleport to a literal point (C1/5611)
-          if (t == 4) { int cs[11], nc = battleAscCmbs(h, t, cs);
-            for (int i = 0; i < nc; i++) { BT_LIVEX(h, cs[i]) = a1; BT_LIVEY(h, cs[i]) = a2; gOamPosScript |= (uint16_t)(1 << cs[i]);
-                                           h->mem[0x1D0C + cs[i]] = (uint8_t)a1; h->mem[0x1D23 + cs[i]] = (uint8_t)a2; } }
-          else { battleFxPosScriptMark(h, t); battleAscSetPos(h, t, a1, a2);
+          if (t == 4) battleAscTeleportList(h, a1, a2);                 // (C1/563B: the list)
+          else { if (t < 8) battleAscFootMark(h, h->ascRole[t]); battleFxPosScriptMark(h, t); battleAscSetPos(h, t, a1, a2);
             if (t >= 8) { h->mem[0xA241 + 2 * (t - 8)] = 0; h->mem[0xA251 + 2 * (t - 8)] = 0; }
-            else { int c = h->ascRole[t]; if (c >= 0 && c < 11) { h->mem[0x1D0C + c] = (uint8_t)a1; h->mem[0x1D23 + c] = (uint8_t)a2; gOamPosScript |= (uint16_t)(1 << c); } } }
+            else { int c = h->ascRole[t]; if (c >= 0 && c < 11) { h->mem[0x1D0C + c] = (uint8_t)a1; h->mem[0x1D23 + c] = (uint8_t)a2; } } }
           isFree = 0;
           break; }
         case 0x25: {                                                 // `25 nn`: end the track unless target nn exists
@@ -14137,9 +14160,10 @@ static void battleAscTick(CtBattleHost* h, int rel) {
                            h->mem[0x5D80 + a1] = (v < 0) ? 0 : (v > 255) ? 255 : v; }
           break;
         case 0x1B:                                                   // teleport to resolve(a1) (C1/567D)
-          if (battleAscResolve(h, t, a1, &gx, &gy)) { battleFxPosScriptMark(h, t); battleAscSetPos(h, t, gx, gy);
+          if (t == 4 && battleAscResolve(h, t, a1, &gx, &gy)) { battleAscTeleportList(h, gx, gy); break; }   // (C1/563B: the list)
+          if (battleAscResolve(h, t, a1, &gx, &gy)) { if (t < 8) battleAscFootMark(h, h->ascRole[t]); battleFxPosScriptMark(h, t); battleAscSetPos(h, t, gx, gy);
             if (t >= 8) { h->mem[0xA241 + 2 * (t - 8)] = 0; h->mem[0xA251 + 2 * (t - 8)] = 0; }   // C1/565C, C1/5664
-            if (t < 8 && h->ascRole[t] >= 0 && h->ascRole[t] < 11) gOamPosScript |= (uint16_t)(1 << h->ascRole[t]); }
+            }
           break;
         // ---- The links. 1C rr (C1/5694, an effect track only): $A437[$A2B6] = $A014[rr] for rr < 9, else (rr - 9) | 40 --
         // the object then takes that combatant's (or object's) point every frame (CF/ECC2). 1D kk (C1/56BB): $A437[kk] = FF.
@@ -14162,10 +14186,11 @@ static void battleAscTick(CtBattleHost* h, int rel) {
           // `LDA $5D9E / STA $80 / LDA $5D9F / STA $81 / JMP C1/561F` -- the same place body ops 19 and 1B
           // end in, with the point taken from the store ($5D9E/$5D9F = $5D80[0x1E]/[0x1F]). C1/561F splits on the track
           // index -- < 8 writes the combatant's $1D0C/$1D23, >= 8 the effect object's $A240/$A250 -- as battleAscSetPos does.
+          if (t == 4) { battleAscTeleportList(h, h->mem[0x5D80 + 0x1E], h->mem[0x5D80 + 0x1F]); break; }   // (C1/563B: the list)
+          if (t < 8) battleAscFootMark(h, h->ascRole[t]);
           battleFxPosScriptMark(h, t);
           battleAscSetPos(h, t, h->mem[0x5D80 + 0x1E], h->mem[0x5D80 + 0x1F]);
           if (t >= 8) { h->mem[0xA241 + 2 * (t - 8)] = 0; h->mem[0xA251 + 2 * (t - 8)] = 0; }     // C1/565C, C1/5664
-          if (t < 8 && h->ascRole[t] >= 0 && h->ascRole[t] < 11) gOamPosScript |= (uint16_t)(1 << h->ascRole[t]);
           break;
         case 0x44: {                                                 // 44: store the track's own position (C1/5A3E)
           // `LDA $A010 / CMP #08 / BCS`: a combatant track copies $1D0C/$1D23 of $A014[track], an effect object its

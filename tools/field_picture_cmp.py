@@ -323,6 +323,9 @@ PICTURES = {
     # the colour window first (f91620), then window 2 masks BG1 / BG2 on the main screen and CGRAM 0's white shows (f91676).
     'world-window-two-circle': dict(leg='104_black_tyrano', at=0, frames=91620, own=True, clock=True),
     'world-window-two-masks-the-map': dict(leg='104_black_tyrano', at=0, frames=91676, own=True, clock=True),
+    # Leg 114 (Giga Gaia's hands): a script's teleport writes the foot after the frame's NMI movers, so the compose's copy
+    # keeps the foot the movers left (the left hand at 111, not the frame's start).
+    'teleport-keeps-the-movers-foot': dict(leg='114_giga_gaia', at=0, frames=63100, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

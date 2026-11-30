@@ -59586,6 +59586,40 @@
       ]
     },
     {
+      "name": "field-picture-teleport-keeps-the-movers-foot-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "teleport-keeps-the-movers-foot"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: teleport-keeps-the-movers-foot leg 114 +63100 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: teleport-keeps-the-movers-foot "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a script's teleport (C1/561F, the list arm on track 4 too) leaves the compose the foot this frame's movers wrote",
+      "notes": "THE TELEPORT KEEPS THE MOVERS' FOOT. Ops 19 / 1A / 1B end in C1/561F: `LDA $A010 / CMP #08 / BCS` (an effect object), `CMP #04 / BEQ` (C1/563B-564E: every combatant of the $A018 list up to a byte with bit 7), else the one combatant $A014,X -- `STA $1D0C,X / STA $1D23,X`. The writes are the main loop's, after the frame's NMI movers and after the compose (the V-IRQ chain), so the compose read the foot as the movers left it. MEASURED on the rule's cartridge, playthrough leg 114 (Giga Gaia's hands): on f63099 CF/F07C writes the left hand's `$1D2C` A0 -> 9F and C1:564D (the list arm) 78, the next mover 9E; OAM has the hand at 112, 111, 110 on f63099-f63101 and never at the 78. The port's ops 1A / 1B on track 4 wrote and flagged `ascRole[4]` alone, and the compose's copy kept the frame's start (A0) for a flagged foot: the whole hand a line low on f63100 (828 px). battle.c battleAscTeleportList (the list) and battleAscFootMark (the foot just before the script's first write of the frame). On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  if (!(gOamPosScript & (1 << c))) { gOamPreX[c] = h->mem[0x1D0C + c]; gOamPreY[c] = h->mem[0x1D23 + c]; }",
+          "replace": "  ; /* MUT: the frame's start */",
+          "why": "the copy keeps the foot the frame began with"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",
