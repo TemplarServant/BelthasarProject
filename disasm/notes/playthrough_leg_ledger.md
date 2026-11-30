@@ -806,6 +806,11 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     runs records 0-5 on even counts, 6-11 on odd), and the port's count is one behind from f5397 -- every record steps
     two frames off the cartridge's for the rest of the leg.
   - Leg 54 f26700: 0 px at port -2 / -3 (the alignment, no difference).
+  - Leg 95 f83990-f84900 (entry 5, the vortex after Magus): the flames and candles a tile step off are the SPC / C7
+    pace as leg 60's (song 10 parks the main loop f83718-f83745, `$051D` one behind from the resume on f83746); the
+    BG2 squares (448 px on some frames, 10000-20000 on others) are the warp's passes, `$7441`'s endless main loop,
+    whose pace is the CPU's speed (sequence_table.md sec. 17: ~2.7 frames a pass on the cartridge, one a frame in the
+    port under the rule; the stage's logic, RNG and records graded equal by magus-vortex-entry5-stage-logic-vs-oracle).
   - The battle exit: leg 104 f89008 / f89032 (object 6's spawn after the fight, a frame off: the exit's release on the
     SPC fade lattice). Leg 104 f89520 / f89540: full-screen load frames (the load clock, closed 2026-10-13).
   - The SPC / C7 pace: leg 125 f184200 (18 px, the terminal's arrow): the cartridge's CGRAM colour 77 steps every 8
@@ -816,6 +821,13 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
 * **Known open:** leg 91 f66300 (the afterimage, battle_afterimage.md); leg 40 f3300 (BG2 at hscroll 1023: the
   tilemap's unwritten half, field_bg_tilemap.md OPEN).
 * **Open, under work:** leg 114 f63100 (828 px, the left hand alone: the anim-script publishes are the cartridge's
-  frame for frame -- cmb 6, 6, 7, 9 every 11 frames -- and both hands rise a line on the cartridge there, feet 160 -> 158),
-  leg 85 f21246-f21360 (28-43 px: the ring at (188, 75), OAM tiles 60 / 62 attribute 29 on the cartridge, another
-  centre in the port), leg 63 f25200 (6 px, the target cursor, one frame), leg 95 f84000-f84900 (the portal's squares on BG2), 63 f25200, 85 f21300.
+  frame for frame -- cmb 6, 6, 7, 9 every 11 frames; on the cartridge's f63099 CF/F07C (the NMI's mover) writes the
+  hand's `$1D2C` = 9F and C1/564D (C1/561F's target-list arm, track 4: every `$A018,Y`) = 78, and the next mover 9E --
+  the compose never sees the 78; the WRAM is the same on both sides frame by frame. The port's ops 1A / 1B on track 4
+  write and flag `ascRole[4]` alone (battleAscSetPos), not the list),
+  leg 85 f21246-f21360 (28-43 px around (196-202, 83-90), loc 0CC: the ring sprite OAM 40/41 at (188, 75), names
+  160 / 162 (attribute 29: the second name table, palette 4), the same on both sides; CGRAM, `$051D` and the
+  records, the objects' $1300-$17FF arrays and tile 171's VRAM (changed on the cartridge on f21295) are equal too, and
+  the pixels under the sprite's blank ones differ as well -- not found yet), leg 63 f25199-f25200 (6 px, line 83: the
+  target cursor's OAM 0 / 1 (tile 06, the second h-flipped) the same on the cartridge over f25197-f25201; one of the
+  two loses its left / right three pixels on that line -- the PPU's sliver limit, which entry the port's fight drops).

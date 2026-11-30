@@ -522,6 +522,7 @@ static CtWram* fieldWram(void);          // the process-lifetime $7E (defined be
 static void fieldSoundFlush(uint8_t* mem7E);   // the `JSL $C7:0004` a stager performs itself (see below)
 
 static void fieldRingDump(const char* pre, int frameNo);   // (CT_SHOTS_RING; defined with the VRAM image)
+static void fieldVramShotDump(const char* pre, int frameNo);   // (CT_SHOTS_VRAM; the same)
 // CT_SHOTS=<prefix> with CT_SHOTS_AT=<f1,f2,...> and/or CT_SHOTS_EVERY=<n>: dump the presented frame, whatever mode
 // drew it, to <prefix>_f<frameNo>.raw (tools/ctlib/fb.py's format). CT_SHOTS_LUMA=1 prints each frame's mean RGB byte;
 // CT_SHOTS_EXIT=1 ends the run after the last CT_SHOTS_AT frame. Called at every SDL present site; docs/DEBUG_SURFACE.md.
@@ -644,6 +645,7 @@ static void presentShot(const uint8_t* fb, int w, int h, int frameNo, int loc, c
             fwrite(wh, 4, 2, of); fwrite(fb, (size_t)w * h * 3, 1, of); fclose(of); }
   if (getenv("CT_SHOTS_RING")) fieldRingDump(pre, frameNo);   // <prefix>_f<n>.ring: the field's three tilemaps as this
                                                               //   image holds them ($6000-$77FF, words) + a byte a word: known
+  if (getenv("CT_SHOTS_VRAM")) fieldVramShotDump(pre, frameNo);   // <prefix>_f<n>.vram / .wram: the VRAM image, the WRAM
   if (getenv("CT_SHOTS_PAL")) {
     const uint8_t* wr = CtWramSys(fieldWram());
     snprintf(path, sizeof path, "%s_f%d.pal", pre, frameNo);
@@ -6016,6 +6018,18 @@ static void fieldRingDump(const char* pre, int frameNo) {
   for (int i = 0; i < 0x1800; i++) { uint8_t b[2] = { (uint8_t)g_fieldVram[0x6000 + i], (uint8_t)(g_fieldVram[0x6000 + i] >> 8) }; fwrite(b, 1, 2, rf); }
   fwrite(g_ringKnown, 1, sizeof g_ringKnown, rf);
   fclose(rf);
+}
+static void fieldVramShotDump(const char* pre, int frameNo) {   // CT_SHOTS_VRAM: the image (64 KB, words LE) and the WRAM
+  char path[512]; snprintf(path, sizeof path, "%s_f%d.vram", pre, frameNo);
+  FILE* vf = fopen(path, "wb");
+  if (vf) { for (int i = 0; i < 0x8000; i++) { uint8_t b[2] = { (uint8_t)g_fieldVram[i], (uint8_t)(g_fieldVram[i] >> 8) }; fwrite(b, 1, 2, vf); } fclose(vf); }
+  const uint8_t* wr = CtWramSys(fieldWram());
+  snprintf(path, sizeof path, "%s_f%d.wram", pre, frameNo);
+  FILE* wf = wr ? fopen(path, "wb") : NULL;
+  if (wf) { fwrite(wr, 1, 0x20000, wf); fclose(wf); }
+  snprintf(path, sizeof path, "%s_f%d.cgram", pre, frameNo);     // ...and the CGRAM image the field draws with
+  FILE* cf = fopen(path, "wb");
+  if (cf) { fwrite(g_fieldCgram, 1, sizeof g_fieldCgram, cf); fclose(cf); }
 }
 // The gate warp's own machine (seq_gwarp.c): its program's state, the WRAM it runs over (the field's, copied at the jump
 // and handed back at its `JML $C0:0000`) and its last picture (the frame of the JML draws none).
