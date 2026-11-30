@@ -17,6 +17,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [0.30.0-preview] - 2026-11-30
 
+The game data (`ct_assets.dat`) is the same as 0.29.0's: it can be copied across.
+
 ### Setup
 - The progress bar steps through the recipe replay.
 - A generator's output is read as UTF-8 on every system.
@@ -33,6 +35,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [0.29.0-preview] - 2026-11-28
 
+Make the game data again: `ct_assets.dat` gains one table of the Tech screen.
+
 ### Playthrough
 - The graded route reaches "The End": legs 138-160, the whole route matching the cartridge on its clock.
 
@@ -40,10 +44,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Seven picture fixes from the audit of legs 138-160, including the sprite line limits in a fight.
 - Item use past the eighth record, the Tech list's stars, the target overlay's colours.
 
-## [0.28.0-preview] - 2026-11-25
+## [0.28.0-preview] - 2026-11-26
+
+Make the game data again: `ct_assets.dat` gains the data of Lavos's last form.
 
 ### Battle
-- The final boss: the era backgrounds, the body's colours and its own end routine.
+- Lavos's last form: the era backgrounds, the body's colours and its own end routine.
 - Corpses leave the target lists; the results' first line plays its sound.
 
 ### Field and world
@@ -53,6 +59,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Leg 00 starts from the port's own power-on.
 
 ## [0.27.0-preview] - 2026-11-22
+
+Make the game data again: `ct_assets.dat` gains the characters' names for the battle's messages.
 
 ### Battle
 - Counters: a fallen target with no death counter dies before the counter loop.

@@ -5,8 +5,6 @@
 Report a security problem privately, through GitHub's **Report a vulnerability** button on the repository's
 Security tab. Please do not open a public issue for it.
 
-You can expect a first answer within a week.
-
 ## What counts
 
 - A release package or a tool that runs or downloads something it should not (for example `tools/fetch_saves.py`

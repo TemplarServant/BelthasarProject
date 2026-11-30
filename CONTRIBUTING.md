@@ -176,7 +176,8 @@ keep it to what shows the problem.
 
 ## Where to ask
 
-Open an issue on the repository for questions, proposals and divergence reports. Report a security problem privately, as
-[SECURITY.md](SECURITY.md) says. Everyone in the project's spaces follows the [code of conduct](CODE_OF_CONDUCT.md). For a larger change (simplifying a
+Open an issue on the repository for questions, proposals and divergence reports. Report a security problem
+privately, as [SECURITY.md](SECURITY.md) says. Everyone in the project's spaces follows the
+[code of conduct](CODE_OF_CONDUCT.md). For a larger change (simplifying a
 priced mechanism such as the load or sound costs, splitting a large source file, a new mod), open an issue first to agree on the
 approach. [docs/ROADMAP.md](docs/ROADMAP.md) lists what is wanted, with where to start.

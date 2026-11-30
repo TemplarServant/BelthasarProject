@@ -1,5 +1,6 @@
-# Label set for BelthasarProject. Three families: what kind of work, which part of the engine, how big.
-# The labels the repository uses for its issues. Colours are hex without '#'.
+# The labels BelthasarProject's issues use, in four families: what kind of work, which part of the engine, how big,
+# and its state. GitHub's default labels (bug, documentation, question, ...) stay as they are. Colours are hex
+# without '#'.
 
 # Kind
 - { name: "divergence",      color: "d73a4a", description: "The port does something the cartridge does not" }
