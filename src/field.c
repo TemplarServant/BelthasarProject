@@ -1983,6 +1983,18 @@ static void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldSt
       bgCover[y * W + x] = 0;
       for (int bg = 0; bg < 2; bg++) {                 // BG1 over BG2 (both transparent at idx 0)
         if (!(tmain & (1 << bg))) continue;             // $212C bit0 BG1 / bit1 BG2
+        // WINDOW 2 MASKS THE LAYER ON THE MAIN SCREEN: W12SEL $38 (bit 3 / 7: window 2 on BG1 / BG2, bit 2 / 6 inverts it)
+        // and TMW $43 (bit 0 / 1). Window 1's sets are owWindow1Pass's (after the composite); a layer with window 2 alone
+        // loses its pixel here, so BG3, the backdrop or a sprite shows through. Window 2's edges: channel 2's WH2 / WH3
+        // (C2/7957's DMAP 41 over $2128) on line y, else the pushed $3D / $3E. MEASURED on the rule's cartridge, playthrough
+        // leg 104 (65,000,000 B.C., the impact): from f91654 `$38` = 88, `$43` = 13, the disc C2/7981 draws is CGRAM 0's
+        // white with the fires over it; the port kept the map there (18000-31745 px, f91660-f91708).
+        if (zp && (zp[0x0043] & (1 << bg)) && (zp[0x0038] & (0x08 << (4 * bg))) && !(zp[0x0038] & (0x02 << (4 * bg)))) {
+          int l2 = zp[0x3D], r2 = zp[0x3E]; uint16_t v2;
+          if ((hdmaEn & 0x04) && owHdmaWordAt(w->wram, (uint8_t)(hdmaEn & 0x04), 0x28, y, &v2)) { l2 = v2 & 0xFF; r2 = v2 >> 8; }
+          int sx = x - X0, in2 = (sx >= l2 && sx <= r2) ^ ((zp[0x0038] & (0x04 << (4 * bg))) != 0);
+          if (in2) continue;
+        }
         uint16_t hofs = bg == 0 ? bg1hL : bg2hL, vofs = bg == 0 ? bg1vL : bg2vL;
         const int mo = owMosaicOn(w->wram, bg);         // (the mosaic: the line's own scroll, the block's first pixel)
         int wx = hofs + (mo ? owMosaicX(x, X0, mz) : x) - X0, wy = vofs + (mo ? y - y % mz : y) + OW_BG_VLINE;

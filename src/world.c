@@ -1795,6 +1795,26 @@ static void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     ram[0x0350] = B[0x14]; ram[0x0352] = B[0x18]; ram[0x0354] = B[0x22];
     ram[0x0358] = 0x7E;
     if (g_owIrisCircle) g_owIrisCircle(ram, 0x00);
+  } else if (addr == 0x7957) {
+    // C2/7957 -- channel 2 on the window (65,000,000 B.C., the impact's white disc over the 1F3 hill, playthrough leg 104):
+    //   7957 SEP #20 / LDA #F0 / STA $7E8A42 / STA $7E8A45 / TDC / STA $7E8A48
+    //   7968 LDY #2841 / STY $4320 / LDY #8A42 / STY $4322 / LDA #7E / STA $4324 / STA $4327 / LDA #04 / TSB $4A / RTS
+    // (the same as C6/E470: DMAP 41, indirect, two writes to $2128-$2129 = WH2 / WH3).
+    ram[0x8A42] = 0xF0; ram[0x8A45] = 0xF0; ram[0x8A48] = 0x00;
+    CtWorldHdmaSet(2, 0x41, 0x28, 0x8A42); ram[0x4A] |= 0x04;
+  } else if (addr == 0x7981) {
+    // C2/7981 -- its circle a frame into channel 2's double buffer:
+    //   7981 LDX $4E / INC $0024,X / LDA $0024,X / LSR A / BCS ->7991 / LDY #9176 / BRA    7991 LDY #9416
+    //   7994 STY $0356 / LDA #7E / STA $0358 / LDA $0014,X / STA $0350 / LDA $0018,X / STA $0352 / LDA $0022,X /
+    //        STA $0354 (8-bit stores) / LDA #01 / JSL C3/0008
+    //   79B4 REP #20 / LDA $0356 / STA $7E8A25 / CLC / ADC #00E0 / STA $7E8A27 / RTS
+    B[0x24]++;
+    unsigned buf = (B[0x24] & 1) ? 0x9416 : 0x9176;
+    obPutW(ram + 0x0356, (uint16_t)buf); ram[0x0358] = 0x7E;
+    ram[0x0350] = B[0x14]; ram[0x0352] = B[0x18]; ram[0x0354] = B[0x22];
+    if (g_owIrisCircle) g_owIrisCircle(ram, 0x01);
+    unsigned b356 = ram[0x0356] | (ram[0x0357] << 8);
+    obPutW(ram + 0x8A25, (uint16_t)b356); obPutW(ram + 0x8A27, (uint16_t)(b356 + 0xE0));
   } else {
     // An op-0x34 target this port does not have: C2/1807 `JMP ($005B)` runs whatever C2 routine the script names,
     // so skipping it silently changes what the script branches on later. Name it (once per address).

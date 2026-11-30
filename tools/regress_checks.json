@@ -59518,6 +59518,74 @@
       ]
     },
     {
+      "name": "field-picture-world-window-two-circle-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "world-window-two-circle"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: world-window-two-circle leg 104 +91620 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: world-window-two-circle "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "op 34's C2/7957 / C2/7981 on the world: HDMA channel 2 on WH2 / WH3 from C3/0008's circle, a frame into the double buffer",
+      "notes": "C2/7957: `$8A42 = $8A45 = F0`, `$8A48 = 00`, channel 2 = DMAP 41 (indirect, two writes) to $2128 (WH2 / WH3) from $7E:8A42, `TSB $4A` #04 (as C6/E470). C2/7981, a frame: `INC $0024,X`, the buffer $9416 on an odd count else $9176 into $0356, the object's +14 / +18 / +22 into $0350 / $0352 / $0354, `LDA #01 / JSL C3/0008` (C3/0077's circle, every other line), then `$8A25` = the buffer and `$8A27` = it + E0 for the NMI's copy into the table. MEASURED on the rule's cartridge, playthrough leg 104 (65,000,000 B.C., Lavos's impact over the hill): the radius `$0354` grows 54 -> 7C over f91640-f91680 round (80, 80), the white disc on the colour window 2 (`$3A` = 80) from f91568; the port had both natives underived (`owobj: op 34 -> C2/7957 / 7981`) and drew no disc (309-11955 px, f91568-f91628). On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "    if (g_owIrisCircle) g_owIrisCircle(ram, 0x01);",
+          "replace": "    ; /* MUT: no circle */",
+          "why": "the window table keeps last frame's buffer contents"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-world-window-two-masks-the-map-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "world-window-two-masks-the-map"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: world-window-two-masks-the-map leg 104 +91676 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: world-window-two-masks-the-map "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "window 2 masks BG1 / BG2 on the world's main screen (W12SEL bits 3 / 7, TMW): CGRAM 0 shows inside, the sprites stay",
+      "notes": "WINDOW 2 MASKS THE MAP. W12SEL ($38, pushed by the world's NMI) bit 3 / 7 puts window 2 on BG1 / BG2 (bit 2 / 6 inverts it) and TMW ($43) bit 0 / 1 masks them on the main screen; window 2's edges are channel 2's WH2 / WH3 (C2/7957) on the line, else the pushed $3D / $3E. MEASURED on the rule's cartridge, playthrough leg 104 (the impact's disc): from f91654 `$38` = 88, `$3A` = 20, `$43` = 13 on both sides, and the disc is CGRAM 0 (FFFF, white) with the fires over it; the port's window pass knew window 1 only and drew the map there (17713-31745 px, f91660-f91708). field.c worldComposeAt: a layer with window 2 alone loses its pixel inside it (window 1's sets stay owWindow1Pass's). On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "          if (in2) continue;",
+          "replace": "          (void)in2; /* MUT: no window 2 mask */",
+          "why": "the map drawn inside window 2"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",

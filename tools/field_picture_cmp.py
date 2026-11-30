@@ -319,6 +319,10 @@ PICTURES = {
     # Leg 104 (the Black Tyrano's fight, Azala's death): the corpse that dissolves is the tiles its VRAM holds, laid out
     # from `$9907` as the compose lays it -- not the pose the port latched at the death.
     'corpse-is-its-vram': dict(leg='104_black_tyrano', at=0, frames=55321, own=True, clock=True),
+    # Leg 104 (65,000,000 B.C., the impact): op 34's C2/7957 / C2/7981 put a circle on HDMA channel 2's window (WH2 / WH3),
+    # the colour window first (f91620), then window 2 masks BG1 / BG2 on the main screen and CGRAM 0's white shows (f91676).
+    'world-window-two-circle': dict(leg='104_black_tyrano', at=0, frames=91620, own=True, clock=True),
+    'world-window-two-masks-the-map': dict(leg='104_black_tyrano', at=0, frames=91676, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

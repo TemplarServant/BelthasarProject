@@ -792,6 +792,13 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     corpse's own mirror (CD/010A) and ships it, and the compose lays it out from `$9907`; `$9907` is the same on both
     sides there, and the port dissolved the pose it latched at the death (idleDeathPose). With the fight's OBJ VRAM image
     the corpse is the image's tiles in `$9907`'s layout. Check field-picture-corpse-is-its-vram-vs-cartridge.
+  - Leg 104 f91568-f91708 (309-31745 px: Lavos's impact over 65,000,000 B.C., a white disc growing over the hill):
+    op 34's C2/7957 (channel 2 = DMAP 41 on WH2 / WH3 from $7E:8A42, as C6/E470) and C2/7981 (a frame: C3/0008's circle,
+    `LDA #01`, round the object's +14 / +18, radius +22, into $9176 / $9416 by +24's parity) were underived; from
+    f91654 window 2 masks BG1 / BG2 on the main screen (`$38` = 88, TMW `$43` = 13) and the disc is CGRAM 0's white
+    with the fires over it, which the world's window pass (window 1 only) did not draw. world.c, field.c
+    worldComposeAt. Checks field-picture-world-window-two-circle-vs-cartridge and
+    field-picture-world-window-two-masks-the-map-vs-cartridge.
 * **Timing, the second pass:**
   - The SPC / C7 pace: leg 60 f5865-f6040 (143-258 px every 40 frames: the tower's four light pillars a tile step off).
     Song `$37` (`$1E00` = 10 37 on f5379) parks the main loop f5379-f5396 (`$0153` bit 0 held at 01) while the field
@@ -810,5 +817,5 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   tilemap's unwritten half, field_bg_tilemap.md OPEN).
 * **Open, under work:** leg 114 f63100 (828 px, the left hand alone: the anim-script publishes are the cartridge's
   frame for frame -- cmb 6, 6, 7, 9 every 11 frames -- and both hands rise a line on the cartridge there, feet 160 -> 158),
-  leg 104 f91568- (the impact's white disc growing over the hill on the cartridge: op 34's C2/7957 / C2/7981, the
-  channel-2 window circle, were underived), leg 95 f84000-f84900 (the portal's squares on BG2), 63 f25200, 85 f21300.
+  leg 85 f21246-f21360 (28-43 px: the ring at (188, 75), OAM tiles 60 / 62 attribute 29 on the cartridge, another
+  centre in the port), leg 63 f25200 (6 px, the target cursor, one frame), leg 95 f84000-f84900 (the portal's squares on BG2), 63 f25200, 85 f21300.
