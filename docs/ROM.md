@@ -120,7 +120,8 @@ The setup also looks for an installed Steam copy of Chrono Trigger and, when it 
 widescreen's optional Steam margins, [WIDESCREEN.md](WIDESCREEN.md#getting-the-steam-margins)) beside the game's data;
 without one it says so and goes on (`--steam <folder>` names one, `--no-steam` skips the step).
 
-The screen's bar follows the setup's `setup: progress K/N` lines; the whole output goes to `setup.log`. A run with any
+The screen's bar follows the setup's `setup: progress K/N` lines: one per generator and one per recipe the generators
+replay (the replay is most of the setup's time); the whole output goes to `setup.log`. A run with any
 argument starting with `-`, or with `CT_NOPACE` set (the suite's), never reaches the launcher.
 
 ## What the build does with it

@@ -269,17 +269,24 @@ def deps_of(recipes, name):
     return d + [st[1] for st in r.get('steps', []) if st[0] == 'sram']
 
 
-def make_many(recipes, names, rom_path, rom_sha, tag, jobs, force=False):
-    """make() every recipe in `names` and the chains under them, `jobs` at a time: a recipe starts once the recipes it
-    depends on are built, so the independent chains run side by side (each recipe's files are its own: no two jobs
-    touch the same state). `force` rebuilds the named ones only, as make() does. Returns {name: state}."""
-    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+def closure(recipes, names):
+    """`names` and every recipe under them (parents, `sram` sources): the set make_many builds."""
     need, todo = set(), list(names)
     while todo:
         n = todo.pop()
         if n not in need:
             need.add(n)
             todo += deps_of(recipes, n)
+    return need
+
+
+def make_many(recipes, names, rom_path, rom_sha, tag, jobs, force=False, report=None):
+    """make() every recipe in `names` and the chains under them, `jobs` at a time: a recipe starts once the recipes it
+    depends on are built, so the independent chains run side by side (each recipe's files are its own: no two jobs
+    touch the same state). `force` rebuilds the named ones only, as make() does. `report(name, k, n)` is called as
+    each one is ready (built or cached; k of the closure's n). Returns {name: state}."""
+    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+    need = closure(recipes, names)
     done, out, running = set(), {}, {}
     pending = set(need)
     with ThreadPoolExecutor(max(1, jobs)) as ex:
@@ -294,6 +301,8 @@ def make_many(recipes, names, rom_path, rom_sha, tag, jobs, force=False):
                 n = running.pop(f)
                 out[n] = f.result()          # a failed recipe's SystemExit surfaces here
                 done.add(n)
+                if report:
+                    report(n, len(done), len(need))
     return out
 
 
@@ -305,6 +314,8 @@ def main():
     ap.add_argument('--force', action='store_true')
     ap.add_argument('--jobs', type=int, default=os.cpu_count() or 1,
                     help='recipes built side by side (default: the CPU count); a chain still builds in order')
+    ap.add_argument('--progress', action='store_true',
+                    help='print "recipes: ready K/N <name>" as each recipe of the closure is ready (the bar of tools/setup.py)')
     a = ap.parse_args()
     recipes = load_all()
     if a.cmd == 'list':
@@ -334,7 +345,8 @@ def main():
     for n in names:
         if n not in recipes:
             sys.exit('recipes: no recipe %s' % n)
-    built = make_many(recipes, names, rom_path, rom_sha, tag, a.jobs, a.force)
+    report = (lambda n, k, m: print('recipes: ready %d/%d %s' % (k, m, n), flush=True)) if a.progress else None
+    built = make_many(recipes, names, rom_path, rom_sha, tag, a.jobs, a.force, report)
     for n in names:
         print('%s -> %s' % (n, os.path.relpath(built[n], ROOT)))
     return 0

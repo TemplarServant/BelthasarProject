@@ -87,9 +87,11 @@ def run_generator(g):
     cmd = [sys.executable] + g['cmd']
     if g.get('stdout'):
         with open(os.path.join(ROOT, g['out'][0]), 'w', encoding='utf-8', newline='\n') as f:
-            p = run(cmd, stdout=f, stderr=subprocess.PIPE, text=True)
+            p = run(cmd, stdout=f, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
     else:
-        p = run(cmd, capture_output=True, text=True)
+        # the launcher sets PYTHONIOENCODING=utf-8, so a generator prints UTF-8: read it so, not in the locale's code page
+        # (cp1252 broke the pipe's reader thread on menu_desc.py's output and would have lost a failure's message)
+        p = run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if p.returncode:
         return False, 'exit %d: %s' % (p.returncode, (p.stderr or '')[-400:])
     return True, 'ok'
@@ -194,7 +196,13 @@ def main():
     # (tools/gen/shapes/: declarations and sizes, no data) stand in for the missing ones so a bootstrap oracle builds.
     run([sys.executable, 'tools/gen/shapes.py', 'install'])
     gens = generators()
-    total = 4 + len(gens)                                  # the oracle, the generators, the extraction, the pack, Steam
+    # every recipe the generators need, built once and side by side (tools/recipes.py make_many: a chain in order, the
+    # chains in parallel); each generator's own `recipes.py make` then finds its states cached. The replay is most of
+    # the setup's time, so each recipe of the closure is a step of the bar (issue #12: the bar sat at 2% for 13 min).
+    import recipes as recipes_lib
+    need = sorted({r for g in gens for r in g.get('recipes', [])})
+    nrec = len(recipes_lib.closure(recipes_lib.load_all(), need)) if need else 0
+    total = 4 + len(gens) + nrec           # the oracle, the recipes, the generators, the extraction, the pack, Steam
     done = [0]
 
     def progress():
@@ -228,12 +236,22 @@ def main():
             missing.extend(o for o in g['out'] if is_shape(o))
             progress()
 
-    # every recipe the generators need, built once and side by side (tools/recipes.py make_many: a chain in order, the
-    # chains in parallel); each generator's own `recipes.py make` then finds its states cached
-    need = sorted({r for g in gens for r in g.get('recipes', [])})
     if need:
-        say('replaying the %d recipes the generators need' % len(need))
-        run([sys.executable, 'tools/recipes.py', 'make'] + need)
+        say('replaying the %d recipes the generators need (%d with the states under them)' % (len(need), nrec))
+        p = subprocess.Popen([sys.executable, 'tools/recipes.py', 'make', '--progress'] + need, cwd=ROOT,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8',
+                             errors='replace')
+        ready = 0
+        for line in p.stdout:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+            if line.startswith('recipes: ready ') and ready < nrec:
+                ready += 1
+                progress()
+        p.wait()
+        while ready < nrec:                # a failed replay: the generators report what is missing; the bar moves on
+            ready += 1
+            progress()
 
     run_stage([g for g in gens if stage_of(g) == 'assets'])   # the captures ct_assets.dat packs
 
