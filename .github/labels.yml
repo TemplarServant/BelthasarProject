@@ -1,0 +1,32 @@
+# Label set for BelthasarProject. Three families: what kind of work, which part of the engine, how big.
+# The labels the repository uses for its issues. Colours are hex without '#'.
+
+# Kind
+- { name: "divergence",      color: "d73a4a", description: "The port does something the cartridge does not" }
+- { name: "bug",             color: "b60205", description: "A crash, a build break, or a tool that fails" }
+- { name: "mod",             color: "a2eeef", description: "An opt-in F1 option (widescreen, frames between, ...)" }
+- { name: "debt",            color: "fbca04", description: "Emulation or a bake to retire (ROADMAP section 3)" }
+- { name: "tooling",         color: "c5def5", description: "Build, setup, regression suite, release tools" }
+- { name: "documentation",   color: "0075ca", description: "Documentation only" }
+- { name: "question",        color: "d876e3", description: "A question about using or building the project" }
+
+# Area (the commit prefixes)
+- { name: "area: battle",    color: "1d76db", description: "Fights: ATB, techs, AI, results" }
+- { name: "area: field",     color: "1d76db", description: "Event VM, scheduler, movers, rooms" }
+- { name: "area: menu",      color: "1d76db", description: "X-menu screens, shops, load screen, saving" }
+- { name: "area: world",     color: "1d76db", description: "The overworld" }
+- { name: "area: sound",     color: "1d76db", description: "Driver, SPC700 program, song loader" }
+- { name: "area: platform",  color: "1d76db", description: "Windows, Linux, macOS, Android, backends" }
+
+# Size (the ROADMAP's scale)
+- { name: "size: S",         color: "e4e669", description: "Hours to a day" }
+- { name: "size: M",         color: "e4e669", description: "Days" }
+- { name: "size: L",         color: "e4e669", description: "Weeks" }
+- { name: "size: XL",        color: "e4e669", description: "A project of its own" }
+
+# State
+- { name: "needs re-check",  color: "ededed", description: "May already be fixed; confirm on the oracle first" }
+- { name: "needs oracle evidence", color: "ededed", description: "Reported, not yet reproduced against the ROM" }
+- { name: "good first issue", color: "7057ff", description: "Small and well scoped, a good start for a newcomer" }
+- { name: "help wanted",     color: "008672", description: "Open for anyone to pick up" }
+- { name: "blocked",         color: "000000", description: "Waits on another issue or a decision" }
