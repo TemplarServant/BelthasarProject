@@ -59654,6 +59654,40 @@
       ]
     },
     {
+      "name": "field-picture-last-pose-ships-after-the-script-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "last-pose-ships-after-the-script"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: last-pose-ships-after-the-script leg 92 +73800 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: last-pose-ships-after-the-script "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a pose published on the action's last frame ships its tiles: CF/E481 runs in every NMI, the interpreter on or off",
+      "notes": "THE LAST POSE SHIPS AFTER THE SCRIPT. `$A012` falls in two steps that belong to the NMI and the compose, not to the action's interpreter: CF/E764-E775 (the compose: `LDA $A028 / BNE / LDA $A013 / BEQ / LDA $A012 / CMP #02 / BNE / DEC`) and CF/E481-E50C (the NMI's tail, reached from CF/E401 `JMP CF/E481` when the group upload is skipped too: `LDA $A012 / CMP #01 / BEQ -> STZ $A012`, then the combatant `$9679`'s two runs into VRAM). MEASURED on the rule's cartridge, playthrough leg 92 (Slash and Flea, the Flea's Magic): the Flea (cmb 7, type 1) is published pose 04 (`$990E` 0C -> 04 by f73786) on the frame the action's last track ends; its tiles (VRAM words $0840-$09DF, names $84-$9D) are in by f73788 with `$A4` held at 3 (no group upload), and the arms-spread Flea is on every picture after it. The port ran both steps inside the interpreter's pose tick, which stops with the action: the tiles never shipped and the Flea stood in the old pose's tiles under the new pose's OAM (616 px, f73800). battle.c battleAscPmBlockService, called by battleUploadService while the interpreter is off. The frame grades the CF/E401 arm (`$A013` still set when the step falls due); the arm after a group upload (`$A013` clear, `$E5` set) runs the same service. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "    if (!h->ascOn) battleAscPmBlockService(h);                     // CF/E481 (the interpreter's tick runs it while it is on)",
+          "replace": "    ; /* MUT: not without the interpreter (skip path) */",
+          "why": "the NMI's CF/E481 runs only inside the interpreter (the gated path)"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",

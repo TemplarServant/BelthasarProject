@@ -12776,6 +12776,21 @@ static void battleAscPoseArm(CtBattleHost* h, int cmb, int anim, int mode) {
   if (getenv("CT_BATTLE_ASCTRACE"))
     fprintf(stderr, "ascposearm f%d cmb%d anim=%02X mode=%d\n", h->frames, cmb, anim, mode);
 }
+// $A012's two steps down (below). Both are the NMI's and the compose's, every frame, not the interpreter's: while no script
+// runs (battleUploadService calls this with the interpreter off) a publish made on the action's last frame still ships.
+// MEASURED, the rule's cartridge, playthrough leg 92 (the Flea's Magic): the Flea's pose 04 is published on the frame the
+// action's last track ends; its tiles (VRAM words $0840-$09DF) are in two frames later and on every picture after it.
+static void battleAscPmBlockService(CtBattleHost* h) {
+  const uint8_t* s = h->mem;
+  if (h->ascPmBlock == 1) {
+    h->ascPmBlock = 0;
+    // CF/E48D-E50C: `STZ $A012`, then the combatant `$9679` names (the last C1/42A8 or walk store) unless its published type
+    // is 3 -- its two runs from the $A654 / $A680 / $A6AC tables into VRAM.
+    int uc = s[0x9679];
+    if (g_ctBattleObjUploadHook && uc < 11 && s[0x967C + uc] < 3) g_ctBattleObjUploadHook(s, -1, uc);
+  }
+  else if (!h->composeHeld && s[0xA013] && h->ascPmBlock == 2) h->ascPmBlock = 1;
+}
 // One frame of C1/423A + C1/424C.
 static void battleAscPoseTick(CtBattleHost* h) {
   const uint8_t* s = h->mem;
@@ -12785,14 +12800,7 @@ static void battleAscPoseTick(CtBattleHost* h) {
   // rule's cartridge, playthrough leg 114 (Giga Gaia's counter): the last publish f38848 (02), `$A028` rises at f38849 (01 by
   // CF:E778), f38850 `$A012` = 00 (CF:E490) under `$A028` = 01, so the first publish after `$A028` falls (f39057) is on that
   // frame. The port's one gated DEC left 1 through the gap and published a frame late, which turned the round-robin over.
-  if (h->ascPmBlock == 1) {
-    h->ascPmBlock = 0;
-    // CF/E48D-E50C: `STZ $A012`, then the combatant `$9679` names (the last C1/42A8 or walk store) unless its published type
-    // is 3 -- its two runs from the $A654 / $A680 / $A6AC tables into VRAM.
-    int uc = s[0x9679];
-    if (g_ctBattleObjUploadHook && uc < 11 && s[0x967C + uc] < 3) g_ctBattleObjUploadHook(s, -1, uc);
-  }
-  else if (!h->composeHeld && s[0xA013] && h->ascPmBlock == 2) h->ascPmBlock = 1;
+  battleAscPmBlockService(h);
   for (int c = 0; c < 11; c++) if (h->ascPmDwell[c] > 0) h->ascPmDwell[c]--;   // C1/423C
   int x = h->ascPmRR % 11, found = -1;
   for (int n = 0; n < 11; n++) {                                                // C1/4250 scan
@@ -16647,13 +16655,17 @@ void CtBattleBegin(CtBattleHost* h) {
 // from the CC/F957 tables on $A4) and CF/E477 `INC $A4 / CMP #04 / BNE / STZ $A4`. The only net writer of $A4.
 static void battleUploadService(CtBattleHost* h) {
   const uint8_t* s = h->mem;
-  if (s[0xA013] || !s[0x00E5]) return;                             // CF/E3F8-E3FF
+  if (s[0xA013] || !s[0x00E5]) {                                   // CF/E3F8-E3FF -> CF/E401 `JMP CF/E481`
+    if (!h->ascOn) battleAscPmBlockService(h);                     // CF/E481 (the interpreter's tick runs it while it is on)
+    return;
+  }
   if (BT_SCHEDA4(h) == 0) battlePcTileUploaded();                  // CF/E404-E473: group 0, the seats' tiles
   if (g_ctBattleObjUploadHook) g_ctBattleObjUploadHook(s, BT_SCHEDA4(h) & 3, -1);   //   (the group's two runs into VRAM)
   BT_SCHEDA4(h) = (BT_SCHEDA4(h) + 1) & 3;                               // CF/E477-E47F
   h->mem[0x00A4] = (uint8_t)BT_SCHEDA4(h);                            //   (the byte; C1/10A4-10B3 borrow and restore it)
   { static int st = -1; if (st < 0) { const char* t = getenv("CT_BATTLE_SCHEDTRACE"); st = (t && *t) ? 1 : 0; }
     if (st && BT_SCHEDA4(h) == 0) fprintf(stderr, "schedwrap f%d A4=0" CT_BATTLE_NL, h->frames); }
+  if (!h->ascOn) battleAscPmBlockService(h);                       // CF/E481
 }
 // Frame A of the iteration (see the header above CT_BATTLE_NAV_DELAY): C1/109D's wait has returned. Decided at the frame
 // top from the clock and the holds; the walk dispatch itself runs later in the frame (battleIdleWalk on schedWalk).

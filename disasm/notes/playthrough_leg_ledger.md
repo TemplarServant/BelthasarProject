@@ -808,6 +808,11 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     death): a corpse's dissolve ships its whole region (CE:F17C[cmb], CE:F156[type]) but CD/010A dithered only its own
     tiles; leg 102's cmb 3 region (words $0400-$05FF) holds cmb 4's tiles from $0480, and the image blanked them with
     the corpse's. Check field-picture-dissolve-keeps-the-neighbours-tiles-vs-cartridge.
+  - Leg 92 f73800 (616 px, the Flea's Magic): the Flea's last pose (04) is published on the frame the action's last
+    track ends; `$A012`'s two steps (the compose's CF/E764 DEC, the NMI's CF/E481 upload of the combatant `$9679`) are
+    every frame's, but the port ran them inside the interpreter's pose tick, which stops with the action: the new pose's
+    OAM over the old pose's tiles. battle.c battleAscPmBlockService, run by battleUploadService while the interpreter is
+    off. Check field-picture-last-pose-ships-after-the-script-vs-cartridge.
 * **The audit of 2026-11-30** (build b86e78d + the dissolve fix, every leg on the cartridge's clock, a sample every
   300 frames; build/_pt77/audit_qw_summary.txt): 122 of 162 legs at 0 px on every sample. The 40 others: the classes
   above (load ramps / ends 33 / 54 / 142 / 144 / 147 / 156, the load clock 62 / 82, the SPC pace 60 / 89 / 95 / 125, the
@@ -816,6 +821,15 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   cartridge), 94 f20700, 116 f105900 / f106200, 118 f22800 / f23100 / f44700, 121 f1500, 138 f9900, 142 f4500, 143
   f35400, 144 f41700, 149 f27900 / f28200, 151 f33900, 152 f11400, 153 f33000, 154 f35100, 155 f18300, 156 f38700, 159
   f84300, 47b f3000-f3900.
+  - **47b f2860-f3900: the clock's tape, not the port.** On the port's own sound processor the run-out is 0 px at port -1
+    on every sample f2800-f4200 (and the leg's check SAME); only with the cartridge's APU tape (`PA_CLOCK=1`) does it
+    leave from f2860 (no offset in -30..+30 matches; the speed reads 18 / 17): the run-out counts the lead `$B2` down
+    while no song's post is open, so a post the tape lands at the cartridge's frame moves the race's state. A harness
+    artefact of the clock mode. 25 f2100 and 53 f4200: 0 px on the build with the dissolve fix.
+  - **62 f14040-f14160 (Leene Square, 44-794 px): the load clock, as its braziers (f13500).** The party is 0 px at port
+    -2 on every frame; what differs is the square's flags (the BG tile animation), a phase apart on the frames they turn
+    (f14104: 68 px, the tent's flag only; f14105: 0 px). The sweep's best lag flips to -1 where the flags' difference is
+    the larger. 94 f20700, 121 f1500, 138 f9900, 142 f4500, 143 f35400, 149 f27900: 0 px at their lag now.
 * **Timing, the second pass:**
   - The SPC / C7 pace: leg 60 f5865-f6040 (143-258 px every 40 frames: the tower's four light pillars a tile step off).
     Song `$37` (`$1E00` = 10 37 on f5379) parks the main loop f5379-f5396 (`$0153` bit 0 held at 01) while the field

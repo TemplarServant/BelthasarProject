@@ -329,6 +329,9 @@ PICTURES = {
     # Leg 102 (the Reptites' fight): a corpse's dissolve ships its whole region, but only its own tiles were dithered --
     # cmb 4's, in the same run, stay (the Volcano at the left after cmb 3's death).
     'dissolve-keeps-the-neighbours-tiles': dict(leg='102_nizbel', at=0, frames=12300, own=True, clock=True),
+    # Leg 92 (the Flea's Magic): a pose published on the frame the action's last track ends still ships its tiles --
+    # CF/E481 is the NMI's, every frame, with the interpreter off too.
+    'last-pose-ships-after-the-script': dict(leg='92_slash', at=0, frames=73800, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).
