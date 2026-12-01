@@ -886,6 +886,10 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     screen layer added by the colour math, are not on the port's pictures from the leg's seed). Legs 91 + 92 played as
     one pad from 91's start: 92's f5 (f92178) is 0 px at port -2. Leg 91's own last pictures (f92150-f92163) are 0 px
     too; the cartridge shows no halo there yet (f92150: the plain picture is BG1 + the fixed colour).
+  - **Leg 125 f750 FIXED** (Byte's fight in the Blackbird, f660-f764 1-361 px: a smoke cloud's lower rows under the
+    floor): an effect object's cells carry their own attribute's priority (CF/EF66 `($4503 & CF) | $AB5F`, here 3 --
+    in front of BG1's priority tiles); the port's combatant pass marked them with the cells' priority. f600-f988: 98 of
+    98 at 0 px. `field-picture-fx-object-keeps-its-own-priority-vs-cartridge`.
   - **Leg 107 FIXED** (f4043 / f4050 / f4057, 247-322 px, the lead's walk a step of animation off in loc 0E3): the
     lead's loop (ops 12 / 11) ends on its B0 in the frame the d-pad starts the walk; the cartridge's B0 visit runs
     C0/9E84 (3002 -> 3040 -> 9E29) and the walk's animation starts that frame (`$1682` 01, `$1603` 07 on f4041). The

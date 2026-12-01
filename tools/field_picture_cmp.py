@@ -345,6 +345,9 @@ PICTURES = {
     # Leg 107 (loc 0E3): the lead's function parks on its B0 in the walk's first frame, and that visit's C0/9E84 starts
     # the walk's animation in the same frame (f4050: the second step of the cycle).
     'lead-b0-visit-selects-the-walk': dict(leg='107_keepers_dome', at=0, frames=4050, own=True, clock=True),
+    # Leg 125 (the Blackbird, Byte's fight): an effect object's pixels carry its own attribute's priority, not its
+    # combatant's -- the smoke cloud (OAM 12-23, priority 3) stands over the floor's priority tiles.
+    'fx-object-keeps-its-own-priority': dict(leg='125_blackbird_wing', at=0, frames=752, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

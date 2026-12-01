@@ -9583,6 +9583,11 @@ static void battleFxDrawOam(uint8_t* fb, const CtBattleHost* h, int x, int y, in
   int hf = (attr & 0x40) != 0, vf = (attr & 0x80) != 0;
   if (!battleObjCellBegin(x, (y & 0xFF) > 256 - size ? (y & 0xFF) - 256 : (y & 0xFF), size)) return;   // (rows wrap at 256)
   int keepPal = g_bObjPalCur; g_bObjPalCur = pal;                   // the entry's own palette (the sprites' colour math)
+  // ...and its own priority (attribute bits 4-5): mode 1's OBJ3 is in front of BG1's priority tiles, which the fight's
+  // foreground pass puts back over any pixel not marked so. MEASURED on the rule's cartridge, playthrough leg 125 (the
+  // Blackbird, Byte's fight, f750): a smoke cloud, OAM 12-23 attribute 30, stands whole over the floor's priority
+  // tiles (lines 160-171, the plain picture = the OBJ layer); the port's floor took its lower rows (351 px).
+  int keepPr = g_bObjSubPrio; if (g_bObjPrioMask) g_bObjSubPrio = (attr >> 4) & 3;
   for (int r = 0; r < size; r++) {
     int fy = (y + r) & 0xFF;
     if (fy >= CAMH) continue;
@@ -9607,7 +9612,7 @@ static void battleFxDrawOam(uint8_t* fb, const CtBattleHost* h, int x, int y, in
       }
     }
   }
-  g_bObjPalCur = keepPal;
+  g_bObjPalCur = keepPal; g_bObjSubPrio = keepPr;
   battleObjCellEnd();
 }
 // The effect objects attached to combatant `cmb` (battle.c's uploaded matrix: h->fxObjMatShown[o*11 + cmb]). The ROM's
@@ -9799,12 +9804,16 @@ static void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBatt
     // cloud through f17173 (817 / 451 px the port lacked, which skipped the hidden combatant's whole entry). (The CF/FE28
     // read the old comment cited is the removal routine's palette part, not the compose.)
     const int hidden = battleHiddenObj(mem, h, g_bDrawOnly);
-    if (g_bObjPrioMask) memcpy(prevFb, fb, sizeof prevFb);
     g_motOwn = battleMotOwn(h, g_bDrawOnly);
     g_bObjSubPrio = (g_bObjPrioMask && mem)                // its cells' OBJ priority (below), for the screens' math
                   ? battleCmbObjPrio(mem, g_bDrawOnly) : -1;
     g_bObjPalCur = battleCmbObjPal(mem, h, g_bDrawOnly);  // its cells' palette (an effect object's own: battleFxDrawOam)
     battleFxObjRender(fb, h, g_bDrawOnly, 0x40);     // CF/EDF7: the effect objects drawn after it (behind)
+    // (the pixels the CELLS change take the cells' priority below; an effect object's take its own attribute's, CF/EF66
+    //  `($4503 & CF) | $AB5F`, in battleFxDrawOam. MEASURED on the rule's cartridge, playthrough leg 125 (Byte's fight,
+    //  f750): the smoke cloud, OAM 12-23 attribute 30, in front of the floor's priority tiles; marked with its
+    //  combatant's priority 2 the port's floor took the cloud's lower rows, 351 px.)
+    if (g_bObjPrioMask) memcpy(prevFb, fb, sizeof prevFb);
     if (!hidden) {
     battleGatoRender(fb, mem, h);                     // GATO idle bob/claw-swap or rear-up attack
     battleEnemyGenRender(fb, mem, h);                 // every other staged enemy id: ROM idle window
@@ -9816,15 +9825,15 @@ static void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBatt
     battleAttackRender(fb, mem, h);                   // Crono swing pose
     battleMarleAttackRender(fb, mem, h);              // Marle crossbow pose (her shot's sparks: the effect objects)
     }
-    battleFxObjRender(fb, h, g_bDrawOnly, 0x80);     // CF/EDB8: the effect objects drawn before it (in front)
     // The cells' OBJ priority: CF/EB1E `$37 = $9930,X | $99A9,X` with X = cmb + $0C, i.e. $99B5 + cmb -- CC/E3F9's
     // default ($A5E3 for all eleven) or what the anim-script ops C1/7555 / C1/7595 set for the role. Painted back to
-    // front, the pixels this combatant changed are the ones its cells win (the lowest OAM index is in front).
+    // front, the pixels this combatant's cells changed are the ones they win (the lowest OAM index is in front).
     if (g_bObjPrioMask && mem) {
       uint8_t pr = (uint8_t)battleCmbObjPrio(mem, g_bDrawOnly);
       for (int p = 0; p < CAMW * CAMH; p++)
         if (memcmp(prevFb + p * 3, fb + p * 3, 3)) g_bObjPrioMask[p] = pr;
     }
+    battleFxObjRender(fb, h, g_bDrawOnly, 0x80);     // CF/EDB8: the effect objects drawn before it (in front)
     if (pop) battleFxPopupEntry(fb, h, g_bDrawOnly, prevFb);   // CF/EE9F: its number, the entry's first OAM (in front of its cells)
   }
   g_bDrawOnly = -1;

@@ -59886,6 +59886,40 @@
       ]
     },
     {
+      "name": "field-picture-fx-object-keeps-its-own-priority-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "fx-object-keeps-its-own-priority"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: fx-object-keeps-its-own-priority leg 125 +752 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: fx-object-keeps-its-own-priority "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "an effect object's pixels carry its own attribute's OBJ priority, not its combatant's: a priority-3 cloud stands over BG1's priority tiles",
+      "notes": "THE EFFECT OBJECT'S OWN PRIORITY. CF/EEEB lays an effect object's cells with attribute `($4503 & CF) | $AB5F` (CF/EF66), its own OBJ priority; mode 1's OBJ3 is in front of BG1's priority tiles. The port's combatant pass marked every pixel a combatant's entry changed -- the effect objects attached to it included -- with the CELLS' priority (CF/EB1E), and its foreground pass puts BG1 / BG2 priority tiles back over anything below 3. field.c battleFxDrawOam now takes the entry's priority, and the cells' diff marking covers the cells alone (before CF/EDB8's front objects, after CF/EDF7's back ones). MEASURED on the rule's cartridge, playthrough leg 125 (the Blackbird, Byte's fight): a smoke cloud, OAM 12-23 attribute 30 at (87-104, 140-171), whole over the floor (lines 160-171: the plain picture = the OBJ layer); the port's floor took the lower rows (345-361 px, f744-f764, and 1-136 px on f660-f736). f600-f988 every 4th frame: 98 of 98 at 0 px. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  int keepPr = g_bObjSubPrio; if (g_bObjPrioMask) g_bObjSubPrio = (attr >> 4) & 3;",
+          "replace": "  int keepPr = g_bObjSubPrio;  /* MUT: the combatant's priority */",
+          "why": "the cloud's pixels take the cells' priority (2): the floor's priority tiles cover its lower rows"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",
