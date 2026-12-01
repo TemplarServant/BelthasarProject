@@ -79,7 +79,7 @@ jobs:
           extra=""
           if [ "$RUNNER_OS" = Linux ]; then extra="--no-python"; fi
           python tools/release/package.py --out "$RUNNER_TEMP/release" --version "$VERSION" --no-scan $extra
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-${{ runner.os }}
           path: |
@@ -139,7 +139,7 @@ jobs:
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           "$apksigner" verify --print-certs "$RUNNER_TEMP"/release/*.apk | tee "$RUNNER_TEMP/release/apk-signer.txt"
           rm -f "$RUNNER_TEMP/belthasar-release.jks"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-Android
           path: |
