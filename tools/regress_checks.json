@@ -59722,6 +59722,40 @@
       ]
     },
     {
+      "name": "field-picture-bracket-entry-zero-is-in-front-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "bracket-entry-zero-is-in-front"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: bracket-entry-zero-is-in-front leg 63 +25200 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: bracket-entry-zero-is-in-front "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "the selection bracket's OAM entries 0-3 are painted back to front: entry 0 is in front and, on a crowded line, loses its slivers first",
+      "notes": "THE BRACKET'S ENTRY 0 IS IN FRONT. The selection bracket is OAM entries 0-3 (C1/1115 via C1/1153: tile 06 at the chooser's foot + CC:F604's (-12,-36) (-4,-36) (-12,-12) (-4,-12)). On the PPU the lowest index is in front, and the per-line limits (32 entries in range, 34 slivers fetched from the last found back) take the slivers of the lowest indexes first. The fight's painter lists its entries in paint order (battleObjCellBegin, mode 1: the last painted is OAM's first), and battleBracketRender painted entry 0 first -- so the list made it OAM's last. MEASURED on the rule's cartridge, playthrough leg 63 (Zombor), f25199-f25200: line 83 holds 18 entries and 36 slivers; entry 0 (19, 76) loses its two, and the port dropped entry 3's instead (6 px at x 19-42). field.c battleBracketRender paints k = 3..0, as the hand does. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  for (int k = 3; k >= 0; k--) {\n    static uint8_t win[0x12][32];",
+          "replace": "  for (int k = 0; k < 4; k++) {\n    static uint8_t win[0x12][32];",
+          "why": "the bracket painted front to back: entry 3 becomes OAM's first"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",

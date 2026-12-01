@@ -9833,7 +9833,10 @@ static void battleBracketRender(uint8_t* fb, const uint8_t* mem, const CtBattleH
                                   e[k].name = h->brkOamShown[k].name; e[k].attr = h->brkOamShown[k].attr; }
   } else on = CtBattleBracketBuild(h, mem, e);
   if (!on) return;
-  for (int k = 0; k < 4; k++) {
+  // Entry 0 over 1 over 2 over 3: painted back to front, as the hand below, so the line limits' list (battleObjCellLimits)
+  // sees entry 0 as OAM's first. MEASURED on the rule's cartridge, playthrough leg 63 f25199-f25200 (line 83: 36 slivers,
+  // two over): entry 0 (the foot + (-12,-36)) loses its slivers there; the port, painting 0 first, dropped entry 3's (6 px).
+  for (int k = 3; k >= 0; k--) {
     static uint8_t win[0x12][32];
     static const int sub[4] = { 0x00, 0x01, 0x10, 0x11 };
     int ok = 1;

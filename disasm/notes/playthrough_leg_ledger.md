@@ -875,3 +875,6 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   carries the OBJ too -- not found yet), leg 63 f25199-f25200 (6 px, line 83: the
   target cursor's OAM 0 / 1 (tile 06, the second h-flipped) the same on the cartridge over f25197-f25201; one of the
   two loses its left / right three pixels on that line -- the PPU's sliver limit, which entry the port's fight drops).
+  **Leg 63 FIXED 2026-11-30:** those entries are the selection bracket's (C1/1115, tile 06 at the foot + CC:F604), and
+  battleBracketRender painted entry 0 first, which the line limits' list takes as OAM's last: entry 3 lost the slivers
+  instead of entry 0. Painted 3..0 now; check field-picture-bracket-entry-zero-is-in-front-vs-cartridge.
