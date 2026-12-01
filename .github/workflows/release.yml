@@ -48,7 +48,7 @@ jobs:
     env:
       VULKAN_HEADERS: v1.3.296           # tools/get_vulkan_headers.ps1's version
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
@@ -96,7 +96,7 @@ jobs:
       SDL2_SRC: '2.32.10'                # tools/get_sdl2_src.ps1's version
       NDK: '28.2.13676358'               # android/app/build.gradle's ndkVersion
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0                 # the APK's versionCode is the commit count
       - uses: actions/setup-python@v7
