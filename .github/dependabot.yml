@@ -1,0 +1,11 @@
+# Keeps the GitHub Actions in ci.yml and release.yml current (actions/checkout, setup-python, gradle).
+# Only actions: the C libraries are fetched by tools/get_*.ps1 at pinned versions on purpose.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"
+    labels: [tooling]

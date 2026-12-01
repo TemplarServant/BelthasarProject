@@ -1,0 +1,7 @@
+# Every change asks the owner's review. Narrow this per folder when other maintainers join.
+*                @TemplarServant
+
+# The oracle core and the legal guards: changes here move every check or the release's safety.
+/snes/           @TemplarServant
+/tools/release/  @TemplarServant
+/LICENSE         @TemplarServant

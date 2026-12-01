@@ -1,0 +1,37 @@
+name: Proposal (mod, tool or larger change)
+description: Propose a new mod, a tool, or a larger change such as splitting a source file, before you start it.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        CONTRIBUTING.md, "Where to ask": a larger change is agreed in an issue first. Check
+        [docs/ROADMAP.md](https://github.com/TemplarServant/BelthasarProject/blob/main/docs/ROADMAP.md) for an item
+        that already covers it, and give its number below if so.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - A new mod (opt-in, off by default)
+        - A tool or a change to the build, setup or suite
+        - A refactor (splitting a file, moving code)
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What and why
+      description: What it does, and the problem it solves.
+    validations:
+      required: true
+  - type: textarea
+    id: vanilla
+    attributes:
+      label: The vanilla game
+      description: For a mod, how it stays off by default and leaves the vanilla game byte-identical. For a refactor, which checks prove nothing moved.
+  - type: input
+    id: roadmap
+    attributes:
+      label: Roadmap item
+      description: The ROADMAP item it belongs to (for example R2, X13), if any.

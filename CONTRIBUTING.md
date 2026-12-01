@@ -102,9 +102,21 @@ not. It must:
    the pull request which checks moved and why.
 8. **Open a pull request** that states what the ROM does (routine and RAM), how you measured it, which checks pin it,
    and anything left open.
+9. **Add a line to [CHANGELOG.md](CHANGELOG.md)** under `[Unreleased]`, in the area it belongs to, saying what a
+   player or a contributor sees change.
 
 If you change `snes/` (the oracle core), clear the oracle cache (`python tools/regress.py --clear-oracle-cache`) and
 run the full suite. Any cached oracle output, including your own tools' caches, may describe the old oracle.
+
+## Versions and the changelog
+
+- Versions follow [Semantic Versioning](https://semver.org/) with a `-preview` suffix (`v0.30.0-preview`) until the
+  game is verified playable from New Game to "The End"; that is 1.0. A minor version is a batch of changes; a patch
+  version is an urgent fix to the last release.
+- Each version is a tag and a GitHub release (docs/RELEASE.md). Its notes are the version's section of
+  [CHANGELOG.md](CHANGELOG.md): at release time `[Unreleased]` becomes the version's heading, with the date.
+- Work is tracked in the repository's issues, by kind, area and size labels (`.github/labels.yml`), and by
+  milestone. [docs/ROADMAP.md](docs/ROADMAP.md) explains each item in depth.
 
 ## Code style
 
@@ -164,6 +176,8 @@ keep it to what shows the problem.
 
 ## Where to ask
 
-Open an issue on the repository for questions, proposals and divergence reports. For a larger change (simplifying a
+Open an issue on the repository for questions, proposals and divergence reports. Report a security problem
+privately, as [SECURITY.md](SECURITY.md) says. Everyone in the project's spaces follows the
+[code of conduct](CODE_OF_CONDUCT.md). For a larger change (simplifying a
 priced mechanism such as the load or sound costs, splitting a large source file, a new mod), open an issue first to agree on the
 approach. [docs/ROADMAP.md](docs/ROADMAP.md) lists what is wanted, with where to start.
