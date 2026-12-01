@@ -823,6 +823,16 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - **156 f38700 (8661 px, the Epoch over the sea, "Full speed ahead!"): the load's clock, after f38100's load.** The
     picture is 0 px at port +6 (the leg's lag is -1): the same frame seven frames later, the window and the Epoch
     matching at every lag and the sea's scroll only at +6.
+  - **121 f27300-f47100 (4 px, a 2x2 block at (127, 52)): the fight's pace, carried by a palette cycle.** CGRAM 56-59
+    (the live page `$2270`) cycle in 8-frame steps (period 96, a 32-frame hold); both sides step on the same frames, the
+    index is the cartridge's to f23404, where the port's fight begins and the cartridge's field still runs. The cycle
+    stands through the fight and resumes from its index, so the fight's length on each side (the class of f24600-f26700)
+    leaves the port one step ahead to the leg's end.
+* **The audit of 2026-12-01** (build 0bcdae9 = the dissolve, last-pose and shop-blink fixes, every leg on the
+  cartridge's clock, a sample every 300 frames; build/_pt77/audit_ra): 140 of 162 legs at 0 px on every sample (122 on
+  2026-11-30). The 22 others are the timing classes above (33 54 142 144 147 156 load ramps / ends and the load's clock,
+  62 82 the load clock, 60 89 125 the SPC's pace, 95 the vortex, 121 134 137 159 the fight's pace and exit, 127 the seed,
+  47b the clock's tape), leg 63 (fixed after the build: 6664dc1), and three open: 40, 85, 91.
 * **The audit of 2026-11-30** (build b86e78d + the dissolve fix, every leg on the cartridge's clock, a sample every
   300 frames; build/_pt77/audit_qw_summary.txt): 122 of 162 legs at 0 px on every sample. The 40 others: the classes
   above (load ramps / ends 33 / 54 / 142 / 144 / 147 / 156, the load clock 62 / 82, the SPC pace 60 / 89 / 95 / 125, the
