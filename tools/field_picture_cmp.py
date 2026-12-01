@@ -337,6 +337,8 @@ PICTURES = {
     # Leg 63 (Zombor): the selection bracket's entry 0 is OAM's first -- on a crowded line it is the one that loses its
     # slivers.
     'bracket-entry-zero-is-in-front': dict(leg='63_zombor', at=0, frames=25200, own=True, clock=True),
+    # Leg 85 (loc 0CC, the orb): TM = TS with OBJ -- a palette-4 sprite is its own colour-math operand (X + X).
+    'obj-is-its-own-sub-pixel': dict(leg='85_frog_joins', at=0, frames=21300, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

@@ -3253,10 +3253,18 @@ static uint8_t g_colWinMath = 0, g_colWinFix[3];
 // (subtract; BG1, BG2, BG3, OBJ), TS = 00, CGWSEL 02, `$0121` walking 23..21 / 61..64 (op 0xF1's fade, C0/1F5A) -- every
 // BG pixel is its colour less the fixed (2, 2, 0), the sprites of palettes 0-3 untouched. The port drew no math there.
 static int g_colFixMap = 0;
+// The OBJ on the sub screen too: with TS holding OBJ and no BG that TM does not hold, the layer that wins a main pixel wins
+// the sub pixel as well -- an OBJ pixel of palettes 4-7 is its own operand (snes/ppu.c ppu_handlePixel: `secondLayer` = 4,
+// not the backdrop, so CGADSUB's half applies). MEASURED on the rule's cartridge, playthrough leg 85 (loc 0CC, the orb at
+// (188, 75): OAM 40 / 41, attribute 29): TM = TS = 13, CGWSEL 02, CGADSUB 17 -- every pixel is the palette colour doubled
+// and clamped ((8, 8, 10) -> (16, 16, 20); white stays white, at the frame's brightness 13), where the port added the
+// map's pixel under it (28-43 px, f21246-f21360).
+static int g_colObjOnSub = 0;
 static inline int fieldColPassOn(void) { return g_colWinOn || g_colObjMath || g_colFixMap; }
 static void fieldColWindowRows(const uint8_t* w128) {
-  g_colWinOn = 0; g_colObjMath = 0; g_colFixMap = 0;
+  g_colWinOn = 0; g_colObjMath = 0; g_colFixMap = 0; g_colObjOnSub = 0;
   if (!w128) return;
+  g_colObjOnSub = (w128[0x11521] & 0x10) && !(w128[0x11521] & ~w128[0x11520] & 0x0F);
   uint8_t wobj = w128[0x0BDB], cgw = w128[0x0BDE];
   g_colWinMath = w128[0x0BE0];                                    // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
   { uint8_t cd = w128[0x0121]; int i5 = cd & 0x1F;
@@ -3327,6 +3335,15 @@ static void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objP
       else on = lay ? (g_colWinMath & lay) != 0 : (g_colWinMath & 0x20) != 0;
       if (!on) continue;
       if (op == 0xFF && !g_colWinOn && sub && subCov[bi]) continue;   // (no window: the bake did this one, with its sub pixel)
+      if (op != 0xFF && g_colWinAddSub && g_colObjOnSub) {        // the sprite is its own sub pixel (above)
+        for (int k = 0; k < 3; k++) {
+          int c = d[k] >> 3, r = (g_colWinMath & 0x80) ? 0 : c + c;
+          if (g_colWinMath & 0x40) r >>= 1;
+          if (r > 31) r = 31;
+          d[k] = (uint8_t)((r << 3) | (r >> 2));
+        }
+        continue;
+      }
       int useSub = (op == 0xFF ? bgSub : sub) && subCov[bi];      // the sub pixel, else the fixed colour (not halved)
       for (int k = 0; k < 3; k++) {
         int c = d[k] >> 3, o = useSub ? (sub[bi * 3 + k] >> 3) : g_colWinFix[k];

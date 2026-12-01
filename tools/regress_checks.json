@@ -59756,6 +59756,40 @@
       ]
     },
     {
+      "name": "field-picture-obj-is-its-own-sub-pixel-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "obj-is-its-own-sub-pixel"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: obj-is-its-own-sub-pixel leg 85 +21300 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: obj-is-its-own-sub-pixel "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "with OBJ on the sub screen (TS holding no BG that TM lacks) a palette 4-7 sprite pixel is its own colour-math operand",
+      "notes": "THE SPRITE IS ITS OWN SUB PIXEL. The PPU's operand for a main pixel with its math bit set is the sub screen's topmost pixel where CGWSEL adds the sub screen (snes/ppu.c ppu_handlePixel, `secondLayer`); with TS holding OBJ and no BG layer TM lacks, the OBJ that won the main pixel wins the sub pixel too, so an OBJ pixel of palettes 4-7 is added to itself (and halved only by CGADSUB's half, the operand not being the backdrop). MEASURED on the rule's cartridge, playthrough leg 85 (loc 0CC, f21246-f21360, the orb at (188, 75): OAM 40 / 41, attribute 29, OBJ palette 4): TM = TS = 13, CGWSEL 02, CGADSUB 17, brightness 13 -- the isolated OBJ layer (PEEK_ISOBG=4) equals the picture there and every pixel is its palette colour doubled and clamped ((8, 8, 10) -> (16, 16, 20), (3, 2, 3) -> (6, 4, 6), white stays white); the port added the map's pixel under it (28-43 px a picture). field.c fieldColWindowApply / g_colObjOnSub. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  g_colObjOnSub = (w128[0x11521] & 0x10) && !(w128[0x11521] & ~w128[0x11520] & 0x0F);",
+          "replace": "  g_colObjOnSub = 0;",
+          "why": "the map's pixel under the sprite stays its operand"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",

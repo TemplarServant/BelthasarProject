@@ -888,3 +888,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   **Leg 63 FIXED 2026-11-30:** those entries are the selection bracket's (C1/1115, tile 06 at the foot + CC:F604), and
   battleBracketRender painted entry 0 first, which the line limits' list takes as OAM's last: entry 3 lost the slivers
   instead of entry 0. Painted 3..0 now; check field-picture-bracket-entry-zero-is-in-front-vs-cartridge.
+  **Leg 85 FIXED 2026-12-01:** the "colours not the palette's" were the frame's brightness (13); the isolated OBJ
+  layer is the picture there, each pixel its palette colour doubled: TM = TS = 13 (OBJ on both screens), CGWSEL 02,
+  CGADSUB 17, so the orb is its own operand. The port added the map's pixel. field.c g_colObjOnSub; check
+  field-picture-obj-is-its-own-sub-pixel-vs-cartridge.
