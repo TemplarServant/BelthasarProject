@@ -13372,6 +13372,17 @@ static void battleTrailRecord(CtBattleHost* h) {
     s[0xACB1 + x] = s[0xAC9B + x]; s[0xAC9B + x] = s[0xAC85 + x]; s[0xAC85 + x] = s[0xAC6F + x];   // CF/ED83-ED92
     { int o = s[0xA4AF + x], v = s[0x1D23 + x] + o;                // CF/ED95-EDAC
       s[0xAC6F + x] = (uint8_t)(((o & 0x80) ? 0xFF : 0) + (v >> 8)); s[0xAB9E + x] = (uint8_t)v; }
+    // The draw this picture shows reads the points after this record: in the ROM the recorder (CF/E756) runs before the
+    // compose (CF/E778) in the same IRQ chain. The port's compose ran at the previous tick's end and its draw was
+    // published at this frame's NMI head, before this record, so the published points are read again here.
+    if (h->trailShown[x]) {
+      static const int lo[4][2] = { { 0xAB93, 0xAB9E }, { 0xABA9, 0xABB4 }, { 0xABBF, 0xABCA }, { 0xABD5, 0xABE0 } };
+      static const int hi[4][2] = { { 0xAC64, 0xAC6F }, { 0xAC7A, 0xAC85 }, { 0xAC90, 0xAC9B }, { 0xACA6, 0xACB1 } };
+      for (int k = 0; k < 4; k++) {
+        h->trailXShown[x][k] = (int16_t)(s[lo[k][0] + x] | (s[hi[k][0] + x] << 8));
+        h->trailYShown[x][k] = (int16_t)(s[lo[k][1] + x] | (s[hi[k][1] + x] << 8));
+      }
+    }
   }
 }
 // CF/E92C, the afterimage's draw, from the compose's combatant entry (CF/E909-E91E: `$A013` and the entry's `$A186,X`,

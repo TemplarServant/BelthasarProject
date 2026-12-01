@@ -50,3 +50,21 @@ to the compose (both at the tick's end) makes the jump's ascent exact but its de
 wrong, so neither placement is the cartridge's. Not resolved. (2026-11-30: the third placement, the compose's countdown
 right after the record and before the script -- the ROM's order, the history alone being its points -- is worse: 5 of
 78 pictures of the jump at 0 px against 67 with the compose at the tick's end; reverted.)
+
+## RESOLVED 2026-12-01: the draw reads the points after its frame's record
+
+The countdowns were never the problem: with the compose at the tick's end the port's draw lands on the cartridge's
+pictures (a fourth try, skipping the arm's own tick so `$AB8B` steps on the cartridge's WRAM frames, put every copy
+on the wrong picture: up to 585 px). What was off is WHICH history the draw reads. In the ROM the recorder (CF/E756)
+and the compose (CF/E778) are one IRQ chain, the record first, so a draw that shares its frame with a record puts the
+copies at the point just recorded. The port's compose at the end of tick N is the cartridge's compose of N + 1 on the
+picture, and its draw is published at tick N + 1's NMI head (`trailCmp` -> `trailShown`), before tick N + 1's record --
+so it showed the history a record old. battleTrailRecord now re-reads `trailXShown` / `trailYShown` from the history
+after it records, for a combatant whose draw is on the picture: the ROM's order, with the record's own frame and the
+draw's parity unchanged.
+
+MEASURED on the rule's cartridge: playthrough leg 91 (the Flea's jump, cmb 3, `A4 03 02`), f69876-f69961 every frame on
+the cartridge's clock: 86 of 86 pictures at 0 px (11 of 78 before; the coincidence frames 16-585 px). The attract's
+Ice Sword (Crono, `A4 05 03`), c7490-c7545 every frame: 56 of 56 identical in the dash's box (c7504 372 px and c7519
+278 px before). Checks attract-087-ice-sword-afterimage-vs-oracle (the two frames added, with a mutation) and
+field-picture-enemy-afterimage-is-drawn-vs-cartridge.

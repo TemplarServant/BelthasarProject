@@ -869,9 +869,11 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     parks the main loop to f184097: one step lasts 13 frames there, and the cycle stands 4 frames off the port's after it.
   - The battle exit: leg 121 after its fight (a colour record a step ahead from f26723).
   - The fight's pace (as leg 35): leg 121 inside its fight, leg 134 f16500- (the combatants' poses).
-* **Known open:** leg 91 f66300 / f69882-f69952 (the afterimage, battle_afterimage.md: 11 of 78 pictures of the Flea's
-  jump, 16-206 px, where a record and a draw land together; a third placement -- the compose's countdown before the
-  script -- was worse, 5 of 78 at 0 px); leg 40 f3100-f3300 (115-165 px in column 0: BG2 at H scroll 1023 shows the
+* **Leg 91 FIXED 2026-12-01** (the afterimage, battle_afterimage.md "RESOLVED"): the draw reads the history after its
+  frame's record (CF/E756 before CF/E778 in one IRQ chain); the port published the points before the next tick's
+  record. f69876-f69961 every frame: 86 of 86 at 0 px (11 of 78 before); the attract's Ice Sword trail c7490-c7545 all
+  identical (two frames 278-372 px before).
+* **Known open:** leg 40 f3100-f3300 (115-165 px in column 0: BG2 at H scroll 1023 shows the
   tilemap's column 511, words no fill of loc 0DD wrote -- field_bg_tilemap.md OPEN. Tried 2026-11-30: taking a leg's
   seed VRAM as the cartridge's tilemaps (every word known) fixes leg 40 but breaks leg 65's seed (a band the field's box
   wrote into the tilemap, which the port's image does not follow, 2012 px); and which words the room's own fill writes
