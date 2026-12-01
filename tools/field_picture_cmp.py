@@ -348,6 +348,9 @@ PICTURES = {
     # Leg 125 (the Blackbird, Byte's fight): an effect object's pixels carry its own attribute's priority, not its
     # combatant's -- the smoke cloud (OAM 12-23, priority 3) stands over the floor's priority tiles.
     'fx-object-keeps-its-own-priority': dict(leg='125_blackbird_wing', at=0, frames=752, own=True, clock=True),
+    # Leg 159 (the Core's fight): the afterimage's copies are the last OAM of their combatant's own entry (CF/E909 after
+    # the shadow) -- a front combatant's included, whose cells the FE entry drew at the list's head.
+    'afterimage-is-its-own-entrys-last-oam': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=82350, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

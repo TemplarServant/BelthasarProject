@@ -8084,6 +8084,7 @@ static int pcStanceIdx(int charId, int facing) {
     default: return -1;
   }
 }
+static int g_bTrailMode;   // (the afterimage's own pass: battleEnemyTrail's note)
 static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
   if (!mem) return;
   int gatoDead  = (mem[0xAF05] == 0xFF);              // enemy slot3 alive-list (FF = removed on death)
@@ -8187,8 +8188,9 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
     // The afterimage (CF/E92C, battle.c battleTrailCompose): on the frames its countdown lands, the compose puts this
     // combatant's current cells down again at its four recorded points (foot x + $A4A4, y + $A4AF as CF/ED18 kept them),
     // in OAM after the body (behind it), newest first; painted back to front, oldest first.
-    if (h && seat >= 0 && seat < 3 && h->trailShown[seat])
+    if (g_bTrailMode != 2 && h && seat >= 0 && seat < 3 && h->trailShown[seat])
       for (int k = 3; k >= 0; k--) ctAnimengPcBlitOn(fb, charId, gfxPose, poseIdx, h->trailXShown[seat][k], h->trailYShown[seat][k], palw);
+    if (g_bTrailMode == 1) continue;                     // (the entry's trail pass: the copies alone)
     ctAnimengPcBlitOn(fb, charId, gfxPose, poseIdx, footX + battleHopX(h, seat), footY + battleHopY(h, seat), palw);   // CF/EAE3 / EAF8
     // CT_BATTLE_PCBLITTRACE: the four OAM cells this seat's pose puts on screen (foot + the E3 record's (dx,dy)),
     // printed when the pose or the foot changes -- comparable cell for cell with an oracle OAM peek.
@@ -9069,6 +9071,13 @@ static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int 
   }
   return 1;
 }
+// The afterimage's copies are the LAST OAM of their combatant's entry: the compose runs CF/EDB8 (the objects in front),
+// CF/EAC5 (the cells), CF/EDF7 (the objects behind), CF/EA8A (the shadow) and then CF/E909 -> CF/E92C (the copies). The
+// combatant pass paints them first, in a pass of their own (g_bTrailMode 1: the copies alone; 2: everything but them;
+// 0: both, for a caller outside that pass). MEASURED on the rule's cartridge, playthrough leg 159 (the Core's fight,
+// f82350): a front enemy's body at OAM 4-7 (its FE entry), three other entries at 8-19 (the last, attribute 38, white)
+// and its copies at 20-35 -- its own entry's, behind the white; the port painted the copies over it (24 px).
+static int g_bTrailMode;
 // The afterimage of an enemy (CF/E92C, battle.c battleTrailCompose), as the PCs' (battleStanceRender): on the frames its
 // countdown lands the compose puts the combatant's current cells down four more times at the recorded points (the foot +
 // `$A4A4` / `$A4AF` as CF/ED18 kept them), in OAM after the body -- behind it -- newest first, so painted oldest first.
@@ -9078,7 +9087,7 @@ static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int 
 // jumper's images the port did not draw (up to 1457 px a picture, f69882-f69960).
 static void battleEnemyTrail(uint8_t* fb, const CtBattleHost* h, int slot, int id, int pose, int etype, const uint16_t* pal) {
   const int c = 3 + slot;
-  if (!h || !h->trailShown[c]) return;
+  if (!h || !h->trailShown[c] || g_bTrailMode == 2) return;
   for (int k = 3; k >= 0; k--) battleEnemyPoseBlitT(fb, slot, id, pose, etype, h->trailXShown[c][k], h->trailYShown[c][k], pal);
 }
 static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
@@ -9133,6 +9142,7 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
         battleEnemyLiveDelta(mem, h, slot, &gdx, &gdy);
         gx += gdx + battleHopX(h, 3 + slot); gy += gdy + battleHopY(h, 3 + slot);
         battleEnemyTrail(fb, h, slot, id, h->ascPmPose[3 + slot], etype, gw);   // (behind the body: OAM after it)
+        if (g_bTrailMode == 1) continue;                 // (the entry's trail pass: the copies alone)
         if (battleEnemyPoseBlitT(fb, slot, id, h->ascPmPose[3 + slot], etype, gx, gy, gw)) continue;
       }
     }
@@ -9149,6 +9159,7 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     battleEnemyLiveDelta(mem, h, slot, &ldx, &ldy);
     footX += ldx + battleHopX(h, 3 + slot); footY += ldy + battleHopY(h, 3 + slot);
     battleEnemyTrail(fb, h, slot, id, rest, etype, pw);
+    if (g_bTrailMode == 1) continue;                     // (the entry's trail pass: the copies alone)
     battleEnemyPoseBlitT(fb, slot, id, rest, etype, footX, footY, pw);
   }
 }
@@ -9790,8 +9801,20 @@ static void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBatt
       fprintf(stderr, "zorder f%d: %s\n", h ? h->frames : -1, cur); }
   }
   static uint8_t prevFb[CAMW * CAMH * 3];
+  g_bTrailMode = 2;                                   // (the copies: each entry's own pass, below)
   for (int i = n - 1; i >= 0; i--) {                  // back-to-front
     g_bDrawOnly = ord[i] & 0x1F;
+    // CF/E909 -> CF/E92C, the afterimage's copies: after the shadow in OAM, so painted first (battleEnemyTrail's note),
+    // in the combatant's own (Y-sorted) entry -- a front combatant's too, whose cells the FE entry drew at the list's
+    // head (CF/E8C2 BMI -> CF/E906: the shadow and the copies) -- and not for a hidden combatant (CF/E9CB).
+    if ((ord[i] & 0x40) && !battleHiddenObj(mem, h, g_bDrawOnly)) {
+      const int keepPr = g_bObjSubPrio, keepPal = g_bObjPalCur, keepOwn = g_motOwn;
+      g_motOwn = battleMotOwn(h, g_bDrawOnly);
+      g_bObjSubPrio = (g_bObjPrioMask && mem) ? battleCmbObjPrio(mem, g_bDrawOnly) : -1;
+      g_bObjPalCur = battleCmbObjPal(mem, h, g_bDrawOnly);
+      g_bTrailMode = 1; battleEnemyGenRender(fb, mem, h); battleStanceRender(fb, mem, h); g_bTrailMode = 2;
+      g_bObjSubPrio = keepPr; g_bObjPalCur = keepPal; g_motOwn = keepOwn;
+    }
     if (ord[i] & 0x40) battleShadowEntry(fb, mem, h, g_bDrawOnly, prevFb);   // CF/E906 JSR CF/EA8A: the entry's last OAM
                                                                              //   (the FE entry has none: FE904 BRA)
     if ((ord[i] & 0x40) && (front & (1 << g_bDrawOnly))) continue;   // FE8C2 BMI: its cells are the FE entry's
@@ -9836,7 +9859,7 @@ static void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBatt
     battleFxObjRender(fb, h, g_bDrawOnly, 0x80);     // CF/EDB8: the effect objects drawn before it (in front)
     if (pop) battleFxPopupEntry(fb, h, g_bDrawOnly, prevFb);   // CF/EE9F: its number, the entry's first OAM (in front of its cells)
   }
-  g_bDrawOnly = -1;
+  g_bDrawOnly = -1; g_bTrailMode = 0;
   g_bObjPalCur = -1;
   g_bObjSubPrio = -1;
   g_motOwn = CT_MOT_FIXED;
