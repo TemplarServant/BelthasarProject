@@ -59954,6 +59954,40 @@
       ]
     },
     {
+      "name": "field-picture-hand-keeps-its-own-priority-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "hand-keeps-its-own-priority"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: hand-keeps-its-own-priority leg 159 +53550 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: hand-keeps-its-own-priority "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "the sprites drawn after the combatants (a program's cloud, the bracket, the target hand) mark their own OBJ priority on their pixels for the effect layer's BG3 pass",
+      "notes": "THE HAND'S OWN PRIORITY. The fight's picture keeps a per-pixel OBJ priority (objPrio) that the effect layer's BG3 pass reads (CtBattleFxObjPrio / CtBattleFxFrontApply: BG3's priority tiles and the sub screen against an OBJ 0 sprite). The sprite cloud, the selection bracket and the target hand are drawn after the combatant pass had switched the mask off, so their pixels kept the priority of whatever combatant lay under them. MEASURED on the rule's cartridge, playthrough leg 159 (the Core's fight, f53550): the target hand, OAM 0 attribute 32 (priority 3), over an enemy of attribute 08 (priority 0) at (60-75, 63-78) -- plain on the picture; the port's hand there carried the enemy's 0 and the BG3 pass added BG3's blue to it (+3 in blue, 45 px). f53530-f53560: 16 of 16 at 0 px. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "      g_bObjPrioMask = objPrio;\r\n      if (!defeatHold) battleFxCloudRender(fb, &liveHost);",
+          "replace": "      /* MUT: the late sprites mark no priority */\r\n      if (!defeatHold) battleFxCloudRender(fb, &liveHost);",
+          "why": "the hand's pixels keep the enemy's priority 0 under them: the BG3 pass tints them"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",

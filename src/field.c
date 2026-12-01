@@ -21324,9 +21324,15 @@ int main(int argc, char** argv) {
       if ((prioKept || prioCovered) && getenv("CT_BATTLE_PRIOTRACE"))
         fprintf(stderr, "battleprio f%d $A5E3=%02X cells over priority tiles: %d in front (OBJ 3), %d covered\n",
                 liveHost.frames, bmem[0xA5E3], prioKept, prioCovered);
+      // (their own priorities on the pixels they draw: the effect layer's BG3 pass below reads them, CtBattleFxObjPrio.
+      //  MEASURED on the rule's cartridge, playthrough leg 159 (the Core's fight, f53550): the target hand, OAM 0 attribute
+      //  32 (priority 3), over an enemy of attribute 08 (priority 0) -- plain on the picture; with the enemy's 0 under it the
+      //  port's BG3 pass took the hand's pixels for an OBJ 0 sprite and added BG3 to them (45 px).)
+      g_bObjPrioMask = objPrio;
       if (!defeatHold) battleFxCloudRender(fb, &liveHost);            // a program's sprite cloud (CD/2BFC), OAM 4-19
       if (!defeatHold) battleBracketRender(fb, bmem, &liveHost);      // active-PC selection bracket ($9609==0; battle_stance.md ADD6)
       if (!defeatHold) battleTargetCursorRender(fb, bmem, &liveHost); // target hand over the enemy (replaces bracket, $9609==1, P5/A6.4)
+      g_bObjPrioMask = NULL;
       g_bCellMode = 0; g_bCellKeep = NULL;
       CtBattleFxObjPrio(objPrio);                     // (the sprites' priorities, now that they are drawn)
       if (fxFrontOn)                                  // mode 1 + $2105 bit 3 (ppu.c actMode 8): BG3's priority tiles are

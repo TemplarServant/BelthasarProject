@@ -895,7 +895,11 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     the copies) -- for a front combatant that entry is not the FE entry at the list's head that drew its cells. On the
     cartridge: the front enemy's body at OAM 4-7, three other entries at 8-19, its copies at 20-35. The port drew the
     copies with the cells. `field-picture-afterimage-is-its-own-entrys-last-oam-vs-cartridge`. Leg 159 f40350 is 0 px
-    at port -2 / -1 on the current build; f53550 (45 px, the target hand's top a few pixels lavender) not yet read.
+    at port -2 / -1 on the current build.
+  - **Leg 159 f53550 FIXED** (45 px, the target hand's top a step bluer over an enemy): the sprites drawn after the
+    combatants (the cloud, the bracket, the hand) did not mark their OBJ priority, so the hand's pixels kept the enemy's
+    0 (attribute 08) and the effect layer's BG3 pass added BG3 to them. f53530-f53560: 16 of 16 at 0 px.
+    `field-picture-hand-keeps-its-own-priority-vs-cartridge`.
   - **Leg 125 f92237-f92252, open** (286-290 px): the robot on the wing (OAM 28-31, tiles 88-8E, attribute 34 in the
     mirror and in the cartridge's OAM dump) shows on the port's pictures 16 frames before the cartridge's; on the
     cartridge's f92251 the isolated OBJ layer has its pixels but the picture shows BG2 there (TM 17, no window, mode 1

@@ -351,6 +351,9 @@ PICTURES = {
     # Leg 159 (the Core's fight): the afterimage's copies are the last OAM of their combatant's own entry (CF/E909 after
     # the shadow) -- a front combatant's included, whose cells the FE entry drew at the list's head.
     'afterimage-is-its-own-entrys-last-oam': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=82350, own=True, clock=True),
+    # Leg 159 (the Core's fight): the target hand (OAM 0, priority 3) over an enemy of priority 0 keeps its own
+    # priority on its pixels -- the effect layer's BG3 pass leaves it plain.
+    'hand-keeps-its-own-priority': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=53550, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).
