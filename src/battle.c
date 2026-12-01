@@ -16262,7 +16262,7 @@ void CtBattleBegin(CtBattleHost* h) {
   //   $CA0A $CA0E $CA12`, `LDX #FF00 / STX $C151 $C153 .. $C15F` (the top window records), `STZ $C861 $C862`,
   //   `$2A21 bit 0 -> LDA #FD / STA $CD46`, `LDA #09 / STA $C14F / STZ $C150`, `LDX #0077 / STX $BEA1 $BEA9`,
   //   `LDX #FFDF / STX $BEA5`, `LDX #FF27 / STX $CA04`, `LDX #00D7 / STX $CA08 $CA0C`, `LDX #000D / STX $CA10`,
-  //   `LDX #00BD / STX $CA14`, `LDX #0505 / STX $C02B $C02D`. Not ported: D1/F2D5 JSR D1/EA01 and D1/F2DD's objslot pass.
+  //   `LDX #00BD / STX $CA14`, `LDX #0505 / STX $C02B $C02D`. (D1/F2D5 JSR D1/EA01 and D1/F2DD's objslot pass: below.)
   { uint8_t* m = h->mem;
     #define W16(a, v) do { m[(a)] = (uint8_t)(v); m[(a) + 1] = (uint8_t)((v) >> 8); } while (0)
     W16(0xBE9B, 0x7878); W16(0xBE9D, 0x7878);
@@ -16332,6 +16332,14 @@ void CtBattleBegin(CtBattleHost* h) {
         for (y = 0; y < 14; y++) if ((m[0x20A2 + y * 2] | (m[0x20A3 + y * 2] << 8)) == w0) break;   // words at $20A2 equal to
         if (y == 14) y = 0; }                                                 // D0:FBE2's first, 0 with none
       m[0xCDC9] = (uint8_t)y; m[0xCE13] = 0x07; }                             // D1/F2D8-F2DA
+    // D1/F2DD-F2F6, the objslot pass: unless `$2A21` bit 1, each of the first eight palette-effect records whose range
+    // starts in the OBJ palettes (`LDA $0521,X / BPL`) is switched off (`STZ $0520,X`) -- a field effect on a sprite's
+    // colours does not run on into the fight; the BG records go on. MEASURED on the rule's cartridge, playthrough leg 117
+    // (Kajar, the fight from f18437): record 1 (`$052C` = 50 A0 0F 08 .., a mode-5 fade on OBJ palette 2) reads 00 from
+    // f18441 and the palette stays as it is; records 0, 2 and 3 (ranges 38, 28, 62) run on. The port faded the statue's
+    // palette to 18/31 and back (676 px a picture, f18441-f18496).
+    if (!(m[0x2A21] & 0x02))
+      for (int x = 0; x < 0x60; x += 0x0C) if (m[0x0521 + x] & 0x80) m[0x0520 + x] = 0;
     for (int x = 0; x < 0x380; x += 2) { m[0xC161 + x] = 0xFF; m[0xC162 + x] = 0x00; m[0xC4E1 + x] = 0xFF; m[0xC4E2 + x] = 0x00; }
     memset(m + 0xBB05, 0, 0x180);
     memcpy(m + 0xCCEE, m + 0x2030, 0x10);

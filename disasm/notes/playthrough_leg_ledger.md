@@ -873,6 +873,15 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   frame's record (CF/E756 before CF/E778 in one IRQ chain); the port published the points before the next tick's
   record. f69876-f69961 every frame: 86 of 86 at 0 px (11 of 78 before); the attract's Ice Sword trail c7490-c7545 all
   identical (two frames 278-372 px before).
+* **The shifted audit of 2026-12-01** (build/_pt77/audit_rc150: the samples 150 frames off the first audit's, every leg
+  on the cartridge's clock). New against the first: legs 92 f150, 107 f4050, 117 f18450 and isolated samples in 125 and
+  159; the rest in the classes above.
+  - **Leg 117 FIXED** (f18441-f18496, 676 px, the statue in Kajar dim on a fight's boot): the boot's pictures drew the
+    field's last sprites with a copy of the CGRAM taken at the entry, where every NMI ships the page (the field's on
+    the two frames before the fight's NMI, then CD/08B4); and the boot's staging D1/F2DD-F2F6 switches off the field's
+    palette records on the OBJ palettes (`STZ $0520,X` when `$0521,X` is negative, unless `$2A21` bit 1), which the
+    port did not -- a field fade on the statue's palette 2 ran on into the fight. f18430-f18511 every frame: 82 of 82
+    at 0 px. `field-picture-boot-sprites-take-the-shipped-cgram-vs-cartridge`.
 * **Known open:** leg 40 f3100-f3300 (115-165 px in column 0: BG2 at H scroll 1023 shows the
   tilemap's column 511, words no fill of loc 0DD wrote -- field_bg_tilemap.md OPEN. Tried 2026-11-30: taking a leg's
   seed VRAM as the cartridge's tilemaps (every word known) fixes leg 40 but breaks leg 65's seed (a band the field's box

@@ -59798,6 +59798,60 @@
       ]
     },
     {
+      "name": "field-picture-boot-sprites-take-the-shipped-cgram-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "boot-sprites-take-the-shipped-cgram"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: boot-sprites-take-the-shipped-cgram leg 117 +18450 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: boot-sprites-take-the-shipped-cgram "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a fight's boot draws the field's last sprites with the CGRAM every NMI ships, and D1/F2DD switches the field's OBJ-palette records off",
+      "notes": "ONE CGRAM. Until the fight's first compose the boot's pictures show the field's last OAM and VRAM (no NMI of the boot ships them again), but CGRAM is shipped by every NMI -- the field's C0/712E on the two frames before the fight's NMI, then CD/08B4 -> CF/E3C0 -- the arena's colours and the sprites' alike. The port drew the boot's sprites with a copy of the CGRAM taken at the entry (field.c g_bootCgram, gone). And the boot's staging D1/F2DD-F2F6 (unless `$2A21` bit 1) switches off each of the first eight palette-effect records whose range starts in the OBJ palettes (`LDA $0521,X / BPL`, `STZ $0520,X`): battle.c CtBattleBegin. MEASURED on the rule's cartridge, playthrough leg 117 (Kajar, the fight from f18437): a field record (`$052C` = 50 A0 0F 08 .., mode 5 on OBJ palette 2) lifted the statue's colours (`$2344` 1042 -> 3146 -> 7FFF on f18436-f18440); the cartridge's record reads 00 from f18441 and the statue stays lit on the boot's pictures; the port's was dim (676 px a picture, f18441-f18460) -- the entry's copy, and with it gone the record ran on in the fight and faded the page to 18/31 and back (f18444-f18496). f18430-f18511 every frame: 82 of 82 at 0 px. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "edits": [
+            {
+              "file": "src/field.c",
+              "find": "static uint8_t g_bootOam[0x220]; static uint16_t g_bootVram[0x8000]; static int g_bootHave;",
+              "replace": "static uint8_t g_bootOam[0x220]; static uint16_t g_bootVram[0x8000]; static int g_bootHave; static uint8_t g_mutBootCg[0x200];"
+            },
+            {
+              "file": "src/field.c",
+              "find": "  g_bootHave = 1;\n  // MEASURED on the rule's cartridge, playthrough leg 117",
+              "replace": "  g_bootHave = 1; memcpy(g_mutBootCg, g_fieldCgram, sizeof g_mutBootCg);\n  // MEASURED on the rule's cartridge, playthrough leg 117"
+            },
+            {
+              "file": "src/field.c",
+              "find": "g_oamOvOam = g_bootOam; g_oamOvVram = g_bootVram; g_oamOvCgram = liveHost.fxCgram; g_oamOvBattle = 1;",
+              "replace": "g_oamOvOam = g_bootOam; g_oamOvVram = g_bootVram; g_oamOvCgram = g_mutBootCg; g_oamOvBattle = 1;  /* MUT */"
+            }
+          ],
+          "why": "the boot's sprites keep a copy of the CGRAM taken at the entry (the field's last NMI before the fight): the statue dim"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "    if (!(m[0x2A21] & 0x02))\r\n      for (int x = 0; x < 0x60; x += 0x0C) if (m[0x0521 + x] & 0x80) m[0x0520 + x] = 0;",
+          "replace": "    if (0)  /* MUT: the field's OBJ records run on */\r\n      for (int x = 0; x < 0x60; x += 0x0C) if (m[0x0521 + x] & 0x80) m[0x0520 + x] = 0;",
+          "why": "the field's fade on the statue's palette runs on into the fight"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",

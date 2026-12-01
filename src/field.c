@@ -4854,7 +4854,7 @@ static int fieldOamRenderOn(void) {
 // head (obj 14) and the Grinder wheel (obj 15), the first battle picture is f1728; the port drew the combatants' staged
 // first fight poses through the boot (631 px a picture). A battle-boot draw stamps each entry's OBJ priority for the fight's
 // own foreground pass (g_bObjSubPrio -> plot's g_bObjPrioMask) instead of the field's stencil.
-static uint8_t g_bootOam[0x220]; static uint16_t g_bootVram[0x8000]; static uint8_t g_bootCgram[0x200]; static int g_bootHave;
+static uint8_t g_bootOam[0x220]; static uint16_t g_bootVram[0x8000]; static int g_bootHave;
 static const uint8_t* g_oamOvOam; static const uint16_t* g_oamOvVram; static const uint8_t* g_oamOvCgram; static int g_oamOvBattle;
 static int fieldOamDraw(CtScene* vm, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
                         const CtStencilSrc* sten, CtMotFrame* mot) {
@@ -10458,7 +10458,11 @@ static void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
   memcpy(s + 0x12000, s + 0x0920, 0x14E0); g_battleObjSaved = 1; g_battleEndFeetOn = 0;
   // ...and what the field's NMI last shipped to the PPU, which the boot's pictures keep (fieldOamDraw's g_oamOv*)
   memcpy(g_bootOam, s + 0x0700, sizeof g_bootOam); memcpy(g_bootVram, g_fieldVram, sizeof g_bootVram);
-  memcpy(g_bootCgram, g_fieldCgram, sizeof g_bootCgram); g_bootHave = 1;
+  g_bootHave = 1;
+  // MEASURED on the rule's cartridge, playthrough leg 117 (Kajar, the fight from f18437): the statue's OBJ palette 2,
+  // which a field record was lifting (`$2344` 1042 -> 3146 -> 7FFF on f18436-f18440), shows lit on the boot's pictures;
+  // drawn from the CGRAM the field's NMI shipped before the entry, the port's was the dim one (676 px a picture,
+  // f18441-f18460).
   battleObjVramEnter();                                   // ...and the OBJ tiles the fight's enemies show until shipped
   // ---- JSL C1/0000 (C0/18A7): the battle module ----
   // The module starts from its own init on every fight (its work state cleared -- CtBattleBegin's clears stand in for
@@ -21213,7 +21217,9 @@ int main(int argc, char** argv) {
         battleObjCellLimits(); g_bCellMode = 2; g_bCellSeq = 0;
       }
       if (g_bFieldOam && g_bootHave && fieldOamRenderOn() && f.vm && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)
-        g_oamOvOam = g_bootOam; g_oamOvVram = g_bootVram; g_oamOvCgram = g_bootCgram; g_oamOvBattle = 1;
+        // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
+        //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)
+        g_oamOvOam = g_bootOam; g_oamOvVram = g_bootVram; g_oamOvCgram = liveHost.fxCgram; g_oamOvBattle = 1;
         fieldOamDraw(f.vm, fb, NULL, 0, -1, 0, NULL, bMot ? mot : NULL);
         g_oamOvOam = NULL; g_oamOvVram = NULL; g_oamOvCgram = NULL; g_oamOvBattle = 0;
       } else
