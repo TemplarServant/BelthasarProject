@@ -5716,6 +5716,10 @@ static void mShopFrameSub(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long 
         }
         mShopSfx(o, 0x55);                                                       // LDA #55 / JSR C2/EABA
       } else if (!in->b) { mShopPicker(s, in, o); return; }                      // JMP C2/DA01
+      // C2/D6AD `STZ $0D97` -- the sell tail only (the buy tail C2/D638 has none): the scrollbar's blink restarts in its
+      // off phase, its counter $0D96 running on. MEASURED, the rule's cartridge, playthrough leg 154 (the Black Omen's
+      // shop): a sale's close on f34565 zeroes $0D97 with $0D96 = 03, and the arrows' phase follows from it (f35100).
+      if (sell) mem[0x0D97] = 0;
       mShopSfx(o, 0x00);                                                         // the tail's JSR C2/EAC2
       mem[0x0D9A] = 0;                                                           // 2D63B / 2D6B7 STZ $0D9A
       s->hiIdx = 0xFF;                                                           // C2/DFCF: $83 = FF

@@ -59688,6 +59688,40 @@
       ]
     },
     {
+      "name": "field-picture-shop-sale-restarts-the-scrollbar-blink-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "shop-sale-restarts-the-scrollbar-blink"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: shop-sale-restarts-the-scrollbar-blink leg 154 +35100 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: shop-sale-restarts-the-scrollbar-blink "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a sale's close zeroes the shop scrollbar's blink bit $0D97 (C2/D6AD); the arrows blink in the cartridge's phase after it",
+      "notes": "THE SALE RESTARTS THE SCROLLBAR'S BLINK. The scrollbar task C2/8BB8 steps `$0D96` (`TRB #F8 / DEC / BPL`) and toggles `$0D97` bit 0 on each wrap; the arrows (OAM 30 / 31) show in its on phase. Its spawn C2/8B93 resets only `$0D9A`, so the phase carries the task's whole history -- except for one writer in bank C2: C2/D6AD `STZ $0D97`, in the sell quantity window's tail (C2/D690: A confirms through C2/87D5 / C2/FD97, B goes straight to it). The buy window's tail (C2/D618 -> C2/D638) has none. MEASURED on the rule's cartridge, playthrough leg 154 (the Black Omen's shop, Mid Ethers sold): the sale closes on f34565, `$0D97` 01 -> 00 with `$0D96` = 03; the port kept 01 and blinked the arrows in the opposite phase from there on (82 px at every lag, f35100: the up arrow by the list's last row). menu.c (the shop's sub-states 4 / 5). On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/menu.c",
+          "find": "      if (sell) mem[0x0D97] = 0;",
+          "replace": "      ; /* MUT: the sale keeps the phase */",
+          "why": "the sale's close leaves the blink bit as it was"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",

@@ -813,6 +813,16 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     every frame's, but the port ran them inside the interpreter's pose tick, which stops with the action: the new pose's
     OAM over the old pose's tiles. battle.c battleAscPmBlockService, run by battleUploadService while the interpreter is
     off. Check field-picture-last-pose-ships-after-the-script-vs-cartridge.
+  - Leg 154 f35100 (82 px at every lag, the Black Omen's shop): the list's scrollbar arrows blinked in the opposite
+    phase. C2/D6AD `STZ $0D97`, in the sell quantity window's tail only (the buy's has none), restarts the blink; the
+    port never wrote it. menu.c, the shop's sub-states 4 / 5. Check
+    field-picture-shop-sale-restarts-the-scrollbar-blink-vs-cartridge. 65 f63000, 116 f106200, 159 f84300: 0 px now.
+  - **144 f41700 (63 px, one colour a 5-bit step apart): the fight's entry a frame early, as its f34200.** The fade's
+    accumulators (`$0920+EC/EE`, `+16C/16E`) run the cartridge's sequence one step ahead from f41673 (B8 B6 B4 .. against
+    B6 B4 B2 ..); the leg is 0 px again by f42000.
+  - **156 f38700 (8661 px, the Epoch over the sea, "Full speed ahead!"): the load's clock, after f38100's load.** The
+    picture is 0 px at port +6 (the leg's lag is -1): the same frame seven frames later, the window and the Epoch
+    matching at every lag and the sea's scroll only at +6.
 * **The audit of 2026-11-30** (build b86e78d + the dissolve fix, every leg on the cartridge's clock, a sample every
   300 frames; build/_pt77/audit_qw_summary.txt): 122 of 162 legs at 0 px on every sample. The 40 others: the classes
   above (load ramps / ends 33 / 54 / 142 / 144 / 147 / 156, the load clock 62 / 82, the SPC pace 60 / 89 / 95 / 125, the

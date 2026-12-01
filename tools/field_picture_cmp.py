@@ -332,6 +332,8 @@ PICTURES = {
     # Leg 92 (the Flea's Magic): a pose published on the frame the action's last track ends still ships its tiles --
     # CF/E481 is the NMI's, every frame, with the interpreter off too.
     'last-pose-ships-after-the-script': dict(leg='92_slash', at=0, frames=73800, own=True, clock=True),
+    # Leg 154 (the Black Omen's shop): a sale's close (C2/D6AD) zeroes the scrollbar's blink bit; the buy's does not.
+    'shop-sale-restarts-the-scrollbar-blink': dict(leg='154_omen_restock_f', at=0, frames=35100, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).
