@@ -2562,6 +2562,15 @@ void CtSceneLeadStepFromLocked(CtScene* sc, double x, double y) { CtSceneLeadSte
 // the frame starts (a call another object made on him) may return onto his B0 in this very pass and walk this frame.
 // The host does not move such a lead (field.c's leadBusy); it hands the step's destination here, and his B0 visit takes
 // it (op B0) or the pass ends without it.
+// The host's C0/9E84 of a frame whose lead was not on his B0 when it ran (field.c keeps that result only for a lead
+// parked there): the cartridge runs 9E84 on every visit of the lead's B0 (C0/3002 -> 3040 -> 9E29 -> 9E84), so when his
+// running function returns onto the B0 within this pass, that visit selects his animation from the intent C0/881E
+// published this frame -- the walk's first frame included. MEASURED on the rule's cartridge, playthrough leg 107 (loc
+// 0E3, f4041): the lead's loop (ops 12 / 11) ends on its B0 in the frame the d-pad starts the walk; `$1682` = 01 and
+// `$1603` = 07 (C0/C9CE / CA75) that frame, where the port's walk animation began a frame later (247-322 px, every
+// seventh picture of the walk).
+static int g_leadAnimPend, g_leadAnimPendTick;
+void CtSceneLeadAnimPend(CtScene* sc) { (void)sc; g_leadAnimPend = 1; g_leadAnimPendTick = gVmTick; }
 void CtSceneLeadDeferStep(CtScene* sc, double x, double y) {
   (void)sc; g_leadDefer = 1; g_leadDeferTick = gVmTick; g_leadDeferX = x; g_leadDeferY = y;
 }
@@ -2802,18 +2811,20 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // A busy lead's step (CtSceneLeadDeferStep) lands here if his function returns onto his B0 within this pass.
     int leadDefer = op != 0xB2 && r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0
                     && obj == sc->playerObj && g_leadDefer && g_leadDeferTick == gVmTick - 1;
+    int leadPend = !leadDefer && op != 0xB2 && obj == sc->playerObj && g_leadAnimPend && g_leadAnimPendTick == gVmTick - 1;
     if (op != 0xB2 && gRomImg && gRomImgLen >= 0x10000
-        && r8(sc->mem, 0x7E0138) == 0 && (leadDefer || r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0)
+        && r8(sc->mem, 0x7E0138) == 0 && (leadDefer || leadPend || r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0)
         && CtSceneActorMode((const CtScene*)sc, obj) == 0) {
-      if (!leadDefer) { w8(sc->mem, 0x7E1D2C, 0); w8(sc->mem, 0x7E1D2D, 0); }   // C0/882F / 8831 STZ $2C / $2D
+      if (!leadDefer && !leadPend) { w8(sc->mem, 0x7E1D2C, 0); w8(sc->mem, 0x7E1D2D, 0); }   // C0/882F / 8831 STZ $2C / $2D
       uint32_t X = (uint32_t)obj * 2;
       uint8_t was = sc->mem->s[0x1680 + X], wasF = sc->mem->s[0x1681 + X];
       CtPlayerAnimSelect(sc->mem->s, gRomImg, (int)gRomImgLen, (int)X);     // C0/3047 JSR C0/9E29 -> JSR C0/9E84
       if (sc->mem->s[0x1680 + X] != was || sc->mem->s[0x1681 + X] != wasF) {   // the C mirrors follow the bytes
         ctAnimSyncActor(&sc->actors[obj], sc->mem->s, (int)X); sc->actors[obj].animGen++;
       }
-      if (leadDefer) sc->actors[obj].facing = sc->mem->s[0x1600 + X] & 3;  // 9E84's $1600 store
+      if (leadDefer || leadPend) sc->actors[obj].facing = sc->mem->s[0x1600 + X] & 3;  // 9E84's $1600 store
     }
+    if (leadPend) g_leadAnimPend = 0;
     if (leadDefer) {                                         // the step, as the host would have taken it (CtSceneLeadStepFrom)
       g_leadDefer = 0;
       g_leadFromOk = 1; g_leadFromTick = gVmTick - 1; g_leadFromX = sc->fx[obj]; g_leadFromY = sc->fy[obj];

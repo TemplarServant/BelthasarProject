@@ -18788,6 +18788,7 @@ int main(int argc, char** argv) {
           // reaches 9E84 (op 0xB0's, C0/3002 -> 3040 -> 9E29): a lead whose script is still running its own ops (e.g.
           // an arrival's `AA 2A` hold) keeps its mode.
           uint8_t* ls = (f.vm && CtSceneActorAtB0(f.vm, pObj)) ? CtSceneMem7E(f.vm) : NULL;
+          if (!ls && f.vm) CtSceneLeadAnimPend(f.vm);   // (his B0's visit runs 9E84 if he parks there this pass)
           if (ls) { g_collRam[0x1682] = ls[0x1680 + pObj * 2]; g_collRam[0x1683] = ls[0x1681 + pObj * 2];
                     g_collRam[0x1603] = ls[0x1601 + pObj * 2];
                     // ...and the two DP bytes 9E84's arms keep: the idle counter $0158/$0159 (A171 / A18C `STZ $58` on a

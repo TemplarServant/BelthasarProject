@@ -882,6 +882,15 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     palette records on the OBJ palettes (`STZ $0520,X` when `$0521,X` is negative, unless `$2A21` bit 1), which the
     port did not -- a field fade on the statue's palette 2 ran on into the fight. f18430-f18511 every frame: 82 of 82
     at 0 px. `field-picture-boot-sprites-take-the-shipped-cgram-vs-cartridge`.
+  - **Leg 92 f0-f150, the seed, not the game** (3217 px on f5 down to 4 px on f150: the lamps' halos in loc 0A9, a sub
+    screen layer added by the colour math, are not on the port's pictures from the leg's seed). Legs 91 + 92 played as
+    one pad from 91's start: 92's f5 (f92178) is 0 px at port -2. Leg 91's own last pictures (f92150-f92163) are 0 px
+    too; the cartridge shows no halo there yet (f92150: the plain picture is BG1 + the fixed colour).
+  - **Leg 107 FIXED** (f4043 / f4050 / f4057, 247-322 px, the lead's walk a step of animation off in loc 0E3): the
+    lead's loop (ops 12 / 11) ends on its B0 in the frame the d-pad starts the walk; the cartridge's B0 visit runs
+    C0/9E84 (3002 -> 3040 -> 9E29) and the walk's animation starts that frame (`$1682` 01, `$1603` 07 on f4041). The
+    port's host keeps its 9E84 only for a lead already on the B0, so the walk began a frame later. ct_vm.c
+    CtSceneLeadAnimPend. f4030-f4101: 72 of 72 at 0 px. `field-picture-lead-b0-visit-selects-the-walk-vs-cartridge`.
 * **Known open:** leg 40 f3100-f3300 (115-165 px in column 0: BG2 at H scroll 1023 shows the
   tilemap's column 511, words no fill of loc 0DD wrote -- field_bg_tilemap.md OPEN. Tried 2026-11-30: taking a leg's
   seed VRAM as the cartridge's tilemaps (every word known) fixes leg 40 but breaks leg 65's seed (a band the field's box

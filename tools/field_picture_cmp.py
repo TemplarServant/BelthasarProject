@@ -342,6 +342,9 @@ PICTURES = {
     # Leg 117 (Kajar, the fight from f18437): the boot's pictures draw the field's last sprites with the CGRAM every NMI
     # ships, and the boot's D1/F2DD switches off the field's records on the OBJ palettes -- the statue stays lit.
     'boot-sprites-take-the-shipped-cgram': dict(leg='117_kajar_restock', at=0, frames=18450, own=True, clock=True),
+    # Leg 107 (loc 0E3): the lead's function parks on its B0 in the walk's first frame, and that visit's C0/9E84 starts
+    # the walk's animation in the same frame (f4050: the second step of the cycle).
+    'lead-b0-visit-selects-the-walk': dict(leg='107_keepers_dome', at=0, frames=4050, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

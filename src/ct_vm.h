@@ -165,6 +165,7 @@ void CtSceneSetActorPosF(CtScene* sc, int obj, double x, double y);  // subpixel
 void CtSceneLeadStepFrom(CtScene* sc, double x, double y);
 void CtSceneLeadStepFromLocked(CtScene* sc, double x, double y);   // the same, for the locked-control step (field.c)
 int  CtSceneLeadStepDropped(const CtScene* sc);
+void CtSceneLeadAnimPend(CtScene* sc);   // the host's C0/9E84 not kept: the lead's B0 runs it if he reaches it this pass
 void CtSceneLeadDeferStep(CtScene* sc, double x, double y);   // a busy lead's step, taken by his B0 if he reaches it
 int CtSceneLeadScriptPlaced(const CtScene* sc, int obj, double* x, double* y);  // right after create: 1 = the lead's
                                                               // fn0 placed it after its C0/42B8 arrival arm (fx/fy)
