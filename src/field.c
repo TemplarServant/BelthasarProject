@@ -8982,6 +8982,21 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
     int vw = 0, by = 0;
     if (CtBattleObjUploadRun(k, &vw, &by) && by > 0) { lo[nr] = vw * 2; hi[nr] = vw * 2 + by; nr++; }
   }
+  // CF/E3F8 ships its runs WHOLE from the mirror, and the fight's boot zeroed the mirror (CF/FB92-FB9C `STZ $2D00,X` over
+  // $7E:2D01-$ACEC): a word no gather wrote since goes out as 0 -- the slots of combatants this fight has not got
+  // included. Groups 1-3 are the enemies' runs alone ($0400-$0BFF, combatants 3-10 at CE:F17C); group 0 is the PC seats',
+  // whose gathers this image does not keep, so its words stay as they were; and a staged type-3 combatant's tiles are the
+  // staging's, not modelled here either -- with one in the fight the runs are left as they were. MEASURED on the rule's
+  // cartridge, playthrough leg 125 (the Blackbird, a fight of two enemies from f90640): CF:FB9A zeroes the mirror of tiles
+  // 88-9F on f90647, group 2's run B ($72AD -> words $0780-$09FF) ships those zeros every 8 frames (CF:E479, from f90734);
+  // after the fight the wing's robot (OAM 28-31, tiles 88-8E) is blank on the cartridge's pictures until the field drain
+  // uploads its next frame (C0/CC78 -> C0/B1B2, f92253), where the port drew its pre-fight tiles (286-290 px, f92237-f92252).
+  if (group >= 1) {
+    int t3 = 0;
+    for (int c = 3; c < 11; c++) if (mem[0x29BF + (c - 3) * 12 + 6] == 0 && (mem[0x967C + c] & 7) == 3) t3 = 1;
+    for (int r = 0; r < nr && !t3; r++)
+      for (int b = lo[r]; b < hi[r] && b + 1 < (int)sizeof g_bObjVram; b += 2) { g_bObjVram[b >> 1] = 0; g_bObjVramDirty[b >> 1] = 1; }
+  }
   const uint8_t* keep = g_bEnemyMem; g_bEnemyMem = mem;
   for (int c = 3; c < 11; c++) {
     if (cmb >= 0 && c != cmb) continue;

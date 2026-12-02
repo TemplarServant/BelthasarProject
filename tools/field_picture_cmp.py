@@ -354,6 +354,9 @@ PICTURES = {
     # Leg 159 (the Core's fight): the target hand (OAM 0, priority 3) over an enemy of priority 0 keeps its own
     # priority on its pixels -- the effect layer's BG3 pass leaves it plain.
     'hand-keeps-its-own-priority': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=53550, own=True, clock=True),
+    # Leg 125 (the Blackbird's wing, after a fight of two enemies): CF/E3F8 shipped the boot-zeroed mirror of the absent
+    # combatants' slots over the robot's tiles -- blank until the field drain uploads its next frame (f92253).
+    'fight-ships-whole-runs-of-the-zeroed-mirror': dict(leg='125_blackbird_wing', at=0, frames=92244, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).

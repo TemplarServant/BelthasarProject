@@ -59988,6 +59988,40 @@
       ]
     },
     {
+      "name": "field-picture-fight-ships-whole-runs-of-the-zeroed-mirror-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "fight-ships-whole-runs-of-the-zeroed-mirror"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: fight-ships-whole-runs-of-the-zeroed-mirror leg 125 +92244 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: fight-ships-whole-runs-of-the-zeroed-mirror "
+      ],
+      "tier": "full",
+      "timeout_s": 5400,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a fight's group uploads ship their runs whole from the boot-zeroed OBJ mirror: an absent combatant's slot goes out as zeros over the field's tiles there",
+      "notes": "WHOLE RUNS OF THE ZEROED MIRROR. The fight's boot zeroes the whole OBJ mirror (CF/FB92-FB9C `REP #20 / LDX #7FEB / STZ $2D00,X / DEX / DEX / BPL`, $7E:2D01-$ACEC) and the NMI's group upload CF/E3F8 ships each group's two runs WHOLE (CC:F957 / F967 / F977, F95F / F96F / F97F) -- a word no gather wrote since the boot goes out as 0. Groups 1-3 are the enemy slots' runs ($0400-$0BFF, combatants 3-10 at CE:F17C); group 0 the PC seats'. field.c battleObjUpload: for groups 1-3 the runs' words are zeroed in the fight's OBJ image before the gathered tiles go in (the PC seats' group 0 and a fight with a staged type-3 combatant are left as they were: their mirror writers are not modelled). MEASURED on the rule's cartridge, playthrough leg 125 (the Blackbird, a fight of two enemies from f90640): CF:FB9A zeroes the mirror of tiles 88-9F on f90647; group 2's run B ($72AD -> words $0780-$09FF) ships the zeros every 8 frames (CF:E479, f90734 on); back in the field the wing's robot (OAM 28-31, tiles 88-8E) is blank until the field drain uploads its next frame (C0/CC78 -> C0/B1B2, the NMI before f92253), where the port drew its pre-fight tiles (286-290 px, f92237-f92252). Derived by a workflow (an RE agent and three skeptics). f92226-f92252: 14 of 14 at 0 px. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  if (group >= 1) {\r\n    int t3 = 0;",
+          "replace": "  if (0) {  /* MUT: only the gathered tiles shipped */\r\n    int t3 = 0;",
+          "why": "the absent combatants' zeroed slots never reach VRAM: the robot keeps its pre-fight tiles"
+        }
+      ]
+    },
+    {
       "name": "field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge",
       "argv": [
         "python",

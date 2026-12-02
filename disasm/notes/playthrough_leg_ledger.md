@@ -900,11 +900,16 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     combatants (the cloud, the bracket, the hand) did not mark their OBJ priority, so the hand's pixels kept the enemy's
     0 (attribute 08) and the effect layer's BG3 pass added BG3 to them. f53530-f53560: 16 of 16 at 0 px.
     `field-picture-hand-keeps-its-own-priority-vs-cartridge`.
-  - **Leg 125 f92237-f92252, open** (286-290 px): the robot on the wing (OAM 28-31, tiles 88-8E, attribute 34 in the
-    mirror and in the cartridge's OAM dump) shows on the port's pictures 16 frames before the cartridge's; on the
-    cartridge's f92251 the isolated OBJ layer has its pixels but the picture shows BG2 there (TM 17, no window, mode 1
-    with BG3 priority) -- as if the OAM the PPU drew still had priority 2. The OAM mirror is the same on both sides
-    from f92235. Not resolved: what the cartridge's PPU OAM holds on those frames.
+  - **Leg 125 f92237-f92252 FIXED** (286-290 px, the robot on the wing shown 16 frames early after a fight): not a
+    priority -- its tiles. The fight's boot zeroes the whole OBJ mirror (CF/FB92-FB9C, `STZ $2D00,X` over
+    $7E:2D01-$ACEC, CF:FB9A on f90647) and CF/E3F8 ships its runs WHOLE: group 2's run B ($72AD -> VRAM words
+    $0780-$09FF) carried the zeroed slots of combatants 7-8 (a fight of two enemies) over the robot's tiles 88-9F every
+    8 frames (CF:E479, from f90734). Back in the field the robot's OAM 28-31 names blank tiles until the field drain
+    uploads its next frame (C0/CC78 -> C0/B1B2, the NMI before f92253). The port's fight image wrote only the gathered
+    tiles. (The earlier "isolated OBJ layer has its pixels" was s295's own off-by-one: PEEK_ISOBG renders a frame more
+    than the plain dump.) Derived by a workflow (two RE agents, three skeptics each). f92226-f92252: 14 of 14 at 0 px.
+    `field-picture-fight-ships-whole-runs-of-the-zeroed-mirror-vs-cartridge`. Not done: the PC seats' group 0 and a
+    staged type-3 combatant's runs (their mirror writers are not modelled; those words are left as they were).
   - **Leg 107 FIXED** (f4043 / f4050 / f4057, 247-322 px, the lead's walk a step of animation off in loc 0E3): the
     lead's loop (ops 12 / 11) ends on its B0 in the frame the d-pad starts the walk; the cartridge's B0 visit runs
     C0/9E84 (3002 -> 3040 -> 9E29) and the walk's animation starts that frame (`$1682` 01, `$1603` 07 on f4041). The
