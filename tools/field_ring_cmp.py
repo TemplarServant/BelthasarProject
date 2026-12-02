@@ -55,6 +55,10 @@ RINGS = {
     # the map's rows 16-31 in the tilemap's second half and sets BG2SC's size to 2 (32x64, `$1D85` = 2): the half is
     # BELOW. The shaft rides 4 lines a frame past the 256th line (f16100 at BG2 V 604).
     'tall-tilemap': dict(leg='119_elevator', at=15800, frames=300),
+    # The field menu's VRAM (leg 66: X menus at f303 and f1445, their returns at f1372 and f2128). C2/940D clears all of
+    # VRAM, C2/968D's FC77 puts the font at $7100-$77FF; the return's fill writes the first halves and one column, so
+    # BG3's second half ($7400-$77FF) keeps the font and BG2's ($6C00) the clear's 0000 where no record went.
+    'menu-clear': dict(leg='66_masa_mune', at=0, frames=1422),
 }
 
 

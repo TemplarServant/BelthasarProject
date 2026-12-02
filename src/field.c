@@ -3485,7 +3485,7 @@ static int wordW(const uint8_t* font, const char* s, int i, int j) {
 // code (05-08) steps it at 215B (`CMP #03 / BNE INC`, 3 wraps to 0), a page code (09-0C) zeroes it at 2161, and a line
 // code met on line 3 goes to 21D8 = state 7, whose advance (2058) is state 8, the page ramp 1FB4/1FC0 that clears the
 // window (JSR C0/20B2) and restarts the cursor. disasm/notes/textbox.md.
-#include "tables/dlg_cursor.h"   // the decision-box pointing-hand cursor (oracle-lifted)
+static const uint8_t* menuFont;   // (CT_ASSET_MENUFONT, below: the decision hand's characters, drawChoiceBox)
 #define TB_X0    8
 #define TB_LINEH 16
 #define TB_LINES 4
@@ -3548,6 +3548,8 @@ static int g_tbBg3On = 0;
 // with CGWSEL / WOBJSEL as the field NMI pushes them ($0BDE / $0BDB, C0/EC25 / EC37). g_tbMathOn = channel 6 was walked.
 static uint8_t g_tbMath[CAMH], g_tbTs[CAMH], g_tbFix[CAMH][3];
 static uint8_t g_tbCgwsel = 0, g_tbWobjsel = 0;
+static int16_t g_tbWinL[256], g_tbWinR[256];        // channel 5's window 1 edges per line ($2126 / $2127), when on
+static int g_tbWinOn = 0;
 static int g_tbMathOn = 0;
 // The field window's BG1 pixels: the CGRAM index of each of the window's 80 x 256 pixels (0 = transparent, the backdrop),
 // from the tiles, map and attributes fieldWindowFromRom builds (C0/6E5C, C0/29F7). g_winIdxOk once built.
@@ -3566,7 +3568,12 @@ static int g_winIdxOk = 0;
 static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c) {
   if (!g_winIdxOk || !g_tbMathOn || !g_tbTextCgram) return 0;
   int clip = (g_tbCgwsel >> 6) & 3, prev = (g_tbCgwsel >> 4) & 3, addSub = (g_tbCgwsel & 0x02) != 0;
-  if ((g_tbWobjsel & 0xA0) && (clip || prev)) {                       // the colour window would decide per pixel
+  // The colour window decides per pixel: WOBJSEL bits 4-5 (window 1 on, inverted) with channel 5's edges a line (WH0 /
+  // WH1, DMAP 41). MEASURED on the rule's cartridge, playthrough leg 122 (f72975, the box's band in Lavos's room):
+  // WOBJSEL 20, CGWSEL 12 (prevent outside the window), W1 00..FF on the band's lines, so its last line takes its own
+  // record (CGADSUB 17, COLDATA 0: the raw colours); the bitmap's full-open gradient was 4 steps darker there.
+  const int colWin = (g_tbWobjsel & 0x20) != 0, colInv = (g_tbWobjsel & 0x10) != 0;
+  if ((g_tbWobjsel & 0xA0) && (clip || prev) && (!g_tbWinOn || (g_tbWobjsel & 0x80))) {   // (window 2: WOBJLOG, not here)
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "tbwindow: WOBJSEL=%02X CGWSEL=%02X -- colour window not modelled, bitmap kept\n",
                                    g_tbWobjsel, g_tbCgwsel); }
@@ -3582,8 +3589,7 @@ static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c) {
       return 0;
     }
   }
-  // (state = the colour window's, false with WOBJSEL's colour bits clear: clip / prevent mode 1 always, 2 never)
-  int clipAll = clip == 3 || clip == 1, prevAll = prev == 3 || prev == 1;
+  // (the colour window's state per pixel, false with WOBJSEL's colour bits clear: clip / prevent mode 1 always, 2 never)
   for (int y = 0; y < TB_H; y++) {
     int line = top + y;
     if (line < 0 || line >= CAMH || line < y0c || line >= y1c) continue;
@@ -3591,6 +3597,9 @@ static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c) {
     const uint8_t* fx = g_tbFix[line];
     uint8_t* dst = fb + ((size_t)line * CAMW) * 3;
     for (int x = 0; x < 256; x++) {
+      int in = colWin ? ((x >= g_tbWinL[line] && x <= g_tbWinR[line]) ^ colInv) : 0;
+      int clipAll = clip == 3 || (clip == 1 && !in) || (clip == 2 && in);
+      int prevAll = prev == 3 || (prev == 1 && !in) || (prev == 2 && in);
       int ci = g_winIdx[y * 256 + x];
       uint16_t w = (uint16_t)(g_tbTextCgram[ci * 2] | (g_tbTextCgram[ci * 2 + 1] << 8));
       int on = ci ? (m & 0x01) : (m & 0x20);
@@ -3778,6 +3787,8 @@ static void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4) {
     g_tbTs[line] = ch4 ? ch4[line].b[1] : 0;
   }
   g_tbCgwsel = w128[0x0BDE]; g_tbWobjsel = w128[0x0BDB];
+  g_tbWinOn = (w128[0x0128] & 0x20) != 0;                         // HDMAEN's shadow: channel 5, the window edges
+  if (g_tbWinOn) fieldCh5Rows(w128, g_tbWinL, g_tbWinR);
   g_tbMathOn = 1;
 }
 static void fieldHdmaTmRows(const uint8_t* w128) {
@@ -3876,18 +3887,33 @@ static void drawChoiceBox(uint8_t* fb, const uint8_t* font, const char* s, int l
   drawTbSlots(fb, font, s, len, slotPos, slotN, top);          // the page's text: what VRAM holds
   int handOn = tbBg3Clip(top);                                  // (drawTbSlots released the clip; the hand is BG3 too)
   if (handOn && full && optFirst >= 0) {
-    // The cursor is the ROM's pointing hand, drawn into the window (the oracle's OAM at the option page holds
-    // only the party sprites, so it is no OBJ), and not the menu's hand (src/data/menu_itemdetail.h, OBJ tile
-    // 0x20). src/data/dlg_cursor.h is that hand, lifted from an oracle frame by subtracting the window texture
-    // (tools/gen/dlg_cursor.py). Its cell sits at window x 16, one glyph cell left of the six-space option indent
-    // (x 32), on the option line's own glyph row.
-    int cy = y0 + (optFirst + sel) * TB_LINEH;
-    for (int r = 0; r < DLGCURSOR_H; r++) {
-      if (cy + r < tbClipY0 || cy + r >= tbClipY1) continue;   // the band clips the hand too: plot()
-      for (int cxp = 0; cxp < DLGCURSOR_W; cxp++) {            // writes straight to the framebuffer
-        const unsigned char* p = dlgCursorRGBA + ((size_t)r * DLGCURSOR_W + cxp) * 4;
-        if (p[3]) plot(fb, 16 + cxp, cy + r, p[0], p[1], p[2]);
-      } }
+    // The cursor is the ROM's pointing hand, four BG3 cells of the window's map (no OBJ): C0/F05E writes `28FC 28FD` at
+    // $1C02 + $40*line and `28FE 28FF` at $1C22 + $40*line (F094 / F0F9 / F0D9 / F0B4 and +$20; line = $0163): columns
+    // 2-3, the line's two map rows, priority 1, palette 2, no flip. Characters FC-FF at BG3's base $5000 hold what
+    // C0/6F5E ships to $57E0 at every load (C0/289E) and from the NMI (C0/EAC8): `$FF:9260`, $40 bytes -- the menu
+    // font's characters 0x60-0x63 (CT_ASSET_MENUFONT is FF/8C60 by char code). Palette 2 is CGRAM 8-11, the text's
+    // (g_tbTextCgram): C0/70E9's 0C63 / 18C6 / 739C, or what a fight's CC/E6B7 left there until the next load. MEASURED
+    // on the rule's cartridge, playthrough leg 57 (the Medina inn, f4815-f4915, after a fight with no load since):
+    // CGRAM 9-11 = 1483 / 4A51 / 7FFF and the hand drawn in them; the port's fixed image (the load's colours, lifted
+    // from another frame) was 115 px apart. The line's map rows start 4 px above its glyph row.
+    static const uint16_t hw[4] = { 0x28FC, 0x28FD, 0x28FE, 0x28FF };
+    static const uint16_t dflt[4] = { 0, 0x0C63, 0x18C6, 0x739C };           // C0/70E9's, when no page is handed
+    int rowY = y0 + (optFirst + sel) * TB_LINEH - 4;
+    for (int cell = 0; cell < 4 && menuFont; cell++) {
+      uint16_t w = hw[cell]; int tile = w & 0x3FF, pal = (w >> 10) & 7;
+      const uint8_t* g = menuFont + 0x600 + (tile - 0xFC) * 16;             // $FF:9260 + (tile - FC) * 16
+      int x0 = 8 * (2 + (cell & 1)), yc = rowY + 8 * (cell >> 1);
+      for (int ty = 0; ty < 8; ty++) {
+        int py = yc + ty;
+        if (py < tbClipY0 || py >= tbClipY1) continue;                     // the band clips the hand too: plot()
+        for (int tx = 0; tx < 8; tx++) {
+          int b = 7 - tx, c = ((g[ty * 2] >> b) & 1) | (((g[ty * 2 + 1] >> b) & 1) << 1);
+          if (!c) continue;
+          uint16_t cw = g_tbTextCgram ? (uint16_t)(g_tbTextCgram[(pal * 4 + c) * 2] | (g_tbTextCgram[(pal * 4 + c) * 2 + 1] << 8))
+                                      : dflt[c];
+          int r5 = cw & 31, g5 = (cw >> 5) & 31, b5 = (cw >> 10) & 31;
+          plot(fb, x0 + tx, py, (r5 << 3) | (r5 >> 2), (g5 << 3) | (g5 >> 2), (b5 << 3) | (b5 >> 2));
+        } } }
   }
   tbClipY0 = -1; tbClipY1 = 1 << 30;                           // release it, as drawTbSlots does
 }
@@ -5985,12 +6011,59 @@ static uint16_t g_fieldVram[0x8000];
 static uint8_t g_ringKnown[0x1800];
 // THE IMAGE OUTLIVES A ROOM'S LOAD. A location's fill (C0/0A96-0AF3) writes each camera-built layer's first 32x32 half
 // (C0/7F62) and C0/87F1's one column; the other half keeps what VRAM held -- the room before's words. Only a program
-// the image does not follow (a fight's boot, the overworld, a stage, the field menu, whose C2/940D clears all of VRAM)
-// makes the next fill forget it. MEASURED on the rule's cartridge, playthrough leg 40: BG2's tilemap column 63
+// the image does not follow (a fight's boot, the overworld, a stage) makes the next fill forget it; the field menu's
+// VRAM is the image's own (fieldRingMenuOpen). MEASURED on the rule's cartridge, playthrough leg 40: BG2's tilemap column 63
 // ($6C1F + 32r, half b) keeps loc 0D6's 0100 words through 0D8's and 0DD's fills; the port forgot them at every
 // fill and drew the map's cells in screen column 0 (f3075-f3275). Derived by a workflow (an RE agent, skeptics).
 static int g_ringForeign;
 static void fieldRingForget(void) { memset(g_ringKnown, 0, sizeof g_ringKnown); }
+// THE FIELD MENU'S VRAM in the image ($6000-$77FF; C2/8000 -> C2/8096). C2/80F0 JSR C2/940D: a fixed-source DMA
+//   (channel 0, $4300 = 09 -> $2118/9, source C2:9510 = 00, count FFFF) from VMADD 0000 (C2/9469): every word becomes 0000.
+//   C2/8124 JSR C2/968D: C2/9542 DMAs FF/8E60 ($E00 bytes) to $7E:5000 and FF/C9FC ($100) to $7E:5100; the queue's first
+//     record C2:FC77 (MVN from C2:FC6F) = VRAM $7000 <- $7E:4E00, $1000 bytes, drained at C2/96EB JSR C2/8663: words
+//     $7100-$77FF = the menu font from tile 0x20 (menuFontC2Buf + 0x200: CT_ASSET_MENUFONT is FF/8C60 by char code,
+//     C9FC laid at tile 0x30); $7000-$70FF = $7E:4E00-$4FFF, which the port does not keep.
+//   C2/8127 JSR C2/D156 (every entry): C2/D190 `LDX #D198` = VRAM $7000 <- $7E:6E00, $200 bytes (the slots' text): not kept.
+//   The screens' records into $6000-$77FF (C2/8385 templates, C2/838E records; drained by C2/8663 from the menu's NMI):
+//     FBF8 $6000-$67FF, FBFF $6040-$637F, FC06 $6400-$67FF, FC0D $6040-$61BF (the menu's BG2 map, $7E:3E00..);
+//     FC1B $6800-$6B3F, FC29 $6860-$6A7F, C2/FB92's ($0DCC = $6840 / $6900 / $6A20 / $6AA0, at most $200 bytes);
+//     FC37 $6FC0-$6FFF, FC3E $6F80-$6FFF, FC45 $6F40-$6FBF (the menu's BG3 map, $7E:4E00..) -- from many screens; the
+//     port's menu keeps none of these buffers, so those words are not known after any menu;
+//     FC14 $6800-$6FFF only at C2/CE90 (C2/CE86 <- C2/C7C8, screen $07's substate 0) and C2/E839 (C2/E7C3 <- C2/E613,
+//     screen $0E's); CE96 $7000-$72FF <- $7E:B000 (screen $07, right after FF/F677 decompressed FF/E8DC there);
+//     E88A $7108-$7407 (C2/E87C, screen $0E's); FC4C $6E00-$6FFF (C2/C32E in C2/C2FF, the ribbon's panel for tab 3:
+//     C2/9B54 `JSR ($9B65,X)`, the table A051 AD50 B8DA C2FF C9E5 D065 -- the menu block's per-frame mark).
+//   ($67 is written only at C2/807D (the mode's first screen, table C2/808F), C2/9A81 (the ribbon's pick + 1) and STZs:
+//     screen $07 comes only with mode 5, $0E only with mode 0.)
+//   The census is a byte search of bank C2 (every LDX #rec + JSR/JMP C2/8385 and C2/838E caller). MEASURED (a workflow:
+//   an RE agent, two skeptics): playthrough legs 39, 40 (chained from 39), 54, 33, 82, 49, 73, 55 (the exchange) and 66
+//   and menu_audit's tour -- every known word equals the cartridge's VRAM; leg 40 f3075-f3300 141 -> 14 px (the rest:
+//   column 63 rows 26-28, FC45's words, not known). The OBJ / BG character words of the clear are not modelled.
+static void fieldRingSpan(int lo, int hi, int known) {          // words [lo, hi]: 0000 known, or not known
+  for (int a = lo; a <= hi; a++) { g_fieldVram[a] = 0; g_ringKnown[a - 0x6000] = (uint8_t)known; }
+}
+static void fieldRingMenuOpen(int exch, int loader) {
+  fieldRingSpan(0x6000, 0x77FF, 1);                             // C2/940D
+  if (menuFontC2) {                                             // C2/968D's C2:FC77
+    for (int k = 0; k < 0x700; k++) {
+      g_fieldVram[0x7100 + k] = (uint16_t)(menuFontC2[0x200 + 2 * k] | (menuFontC2[0x201 + 2 * k] << 8));
+      g_ringKnown[0x1100 + k] = 1;
+    }
+  } else fieldRingSpan(0x7100, 0x77FF, 0);
+  fieldRingSpan(0x7000, 0x70FF, 0);                             // FC77's $4E00-$4FFF, then C2/D156's D198
+  fieldRingSpan(0x6000, 0x67FF, 0);                             // FBF8 / FBFF / FC06 / FC0D
+  fieldRingSpan(0x6800, 0x6B3F, 0);                             // FC1B / FC29 / C2/FB92
+  fieldRingSpan(0x6F40, 0x6FFF, 0);                             // FC37 / FC3E / FC45
+  if (exch || loader) fieldRingSpan(0x6800, 0x6FFF, 0);         // FC14
+  if (loader) fieldRingSpan(0x7108, 0x7407, 0);                 // E88A
+}
+// C2/CE8A `LDX #CE96 / JSR C2/8385` right after C2/CE86's FF/F677: VRAM $7000-$72FF <- $7E:B000, $600 bytes.
+static void fieldRingMenuExchChars(const uint8_t* s7, int ok) {
+  for (int k = 0; k < 0x300; k++) {
+    g_fieldVram[0x7000 + k] = ok ? (uint16_t)(s7[0xB000 + 2 * k] | (s7[0xB001 + 2 * k] << 8)) : 0;
+    g_ringKnown[0x1000 + k] = (uint8_t)(ok != 0);
+  }
+}
 // A door / chest handler writes its block to VRAM itself (C0/0D78..1454, C0/1705), words the port's image does not
 // take: BG1's cells of those metatiles are no longer known (the picture there is the map's). A chip stands at the
 // tilemap's origin ($1D99 / $1D9A) plus its distance from the window's first ($1D0A / $1D0E), C0/7F9A.
@@ -6727,7 +6800,7 @@ static void fieldEntryTilemapFill(Field* f, int scene) {
     // C0/74C7-74D1, the tail of the entry's C0/74A6 (after the camera's window): `REP #20 / STZ $99 / STZ $9B / STZ $9D /
     // SEP #20 / BRL 7F9A` -- each tilemap's origin back at column 0, row 0 (87F1's 7F9A below names the addresses).
     w7[0x1D99] = w7[0x1D9A] = w7[0x1D9B] = w7[0x1D9C] = w7[0x1D9D] = w7[0x1D9E] = 0;
-    if (g_ringForeign) fieldRingForget(); g_ringForeign = 0;   // (whatever ran since the last fill -- the overworld, a menu, a
+    if (g_ringForeign) fieldRingForget(); g_ringForeign = 0;   // (whatever ran since the last fill -- the overworld, a stage, a
     CtVmBgEntryFill(w7);                                   //  fight's effects -- left its own words past this fill's halves)
     CtVmBgEdgeNmi(w7);                                     // the first NMI after it: C0/87F1's right columns ($1D7A), the flags spent
     if ((s7[0x0BCA] & 1) && !s7[0x01BB]) g_bg3Plane = 0;    // C0/0AD8-0AF0: BG3's tilemap is the map's again (7F62 rewrites
@@ -9949,24 +10022,29 @@ static void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, CtBattleHo
   if (!fb || !mem || !h || !h->mvInited || !h->handVisShown) return;
   // The hand's attribute is 32 (C1/19D8 / C1/1AD2 `LDA #32 / STA $0703,X`): OBJ palette 1, colours 13-15 only (the
   // bracket's three), so its middle band pulses with CF/E5AA's $A4EF grey; they are read from the uploaded CGRAM.
-  uint16_t palw[16];
-  for (int i = 0; i < 16; i++) palw[i] = (uint16_t)(h->fxCgram[(128 + 16 + i) * 2] | (h->fxCgram[(128 + 16 + i) * 2 + 1] << 8));
+  // The palette is the shipped attribute's (bits 1-3): CF/E6AA's per-pass `AND #F1 / ORA $9F46` turns it to palette 5
+  // while `$9F46` bit 3 is set (battle.c, the bank-CF pass).
   if (g_bCellMode != 1 && getenv("CT_BATTLE_HANDTRACE"))     // each shown sprite's OAM x/y, the oracle's $0700+d*4 / $0701+d*4
     for (int d = 0; d < 4; d++)
       if ((h->handVisShown >> d) & 1)
         printf("battlehand: sprite%d cmb=%d oam=%02X,%02X grp=%02X a62d=%02X%02X%02X page=%d\n", d, h->handOamShown[d].cmb,
                h->handOamShown[d].x, h->handOamShown[d].y, mem[0x960D], mem[0xA62D], mem[0xA62E], mem[0xA62F],
                h->handPageShown == 0xFF ? -1 : h->handPageShown);
-  g_bObjPalCur = 1;                                         // attr 32: OBJ palette 1 (the sprites' colour math)
+  // The entry's palette is its attribute's (the sprites' colour math): 32 = OBJ palette 1, 3A = palette 5 (CF/E6AA).
   // ...and OBJ priority 3, the attribute's bits 4-5, for the screens' math like every battle sprite (the bracket above):
   // under a room whose BG3 has the colour math the hand is the SUB pixel of BG3's priority tiles. MEASURED on the rule's
   // cartridge, playthrough leg 65 (Denadoro, TM 11101 / TS 11001, half-add; fights from the states cut on f30300 and
   // f36900): at (192,88) on f37621-f37638 the layers are OBJ FFFFFF, BG3 313939 and the picture 949C9C -- BG3 + the hand,
   // halved. The port drew the hand opaque (FFFFFF): 131-138 px on every picture of a target select (f32988-f33005,
   // f37621-f37638). Found by a triage subagent, confirmed here.
-  g_bObjSubPrio = (0x32 >> 4) & 3;                          // (THE HAND UNDER THE MIST)
   for (int d = 3; d >= 0; d--) {                            // entry 0 over 1 over 2 over 3 (the lower OAM index in front)
     if (!((h->handVisShown >> d) & 1)) continue;
+    int attr = h->handOamShown[d].attr, pal = (attr >> 1) & 7;
+    uint16_t palw[16];
+    for (int i = 0; i < 16; i++)
+      palw[i] = (uint16_t)(h->fxCgram[(128 + 16 * pal + i) * 2] | (h->fxCgram[(128 + 16 * pal + i) * 2 + 1] << 8));
+    g_bObjPalCur = pal;
+    g_bObjSubPrio = (attr >> 4) & 3;                        // (THE HAND UNDER THE MIST)
     int ax = h->handOamShown[d].x, ay = h->handOamShown[d].y;
     if (!battleObjCellBegin(ax, ay, 16)) continue;
     for (int cy = 0; cy < 2; cy++)
@@ -13624,6 +13702,17 @@ int main(int argc, char** argv) {
     // So these frames run the field's own frame with what C0/2824 does not run frozen (no scheduler, no C0/59D9; no
     // movement, as C0/881E with $1F = 0 passes no d-pad; no input) and the ramp as the brightness.
     int fieldResume = (menuPhase == 3 && !inWorld && f.vm != NULL);
+    // ...and the entry fade into a menu the same way (C0/0CCE's `DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60` for
+    // op C8's shop, exchange, save point, loader and naming; C0/1949's `DEC $19 / JSL FD/C2C1 / JSR C0/EC60` for X and Y):
+    // the main loop halts in that loop, but the field's NMI goes on shipping the live page `$7E:2200` to CGRAM and its
+    // IRQ steps the tiles on `$0153`, so the picture is the field's own frame with the objects standing and the ramp as the
+    // brightness -- not the frame the open froze. MEASURED on the rule's cartridge: playthrough leg 156 (loc 1AA, the
+    // `C8 00` exchange, f41922-f41936): the colour records step palettes 1-3 at f41922 / f41924 / f41932 and the PPU shows
+    // them two frames later; leg 144 (f46466-f46481, a shop): CGRAM follows `$7E:2200` a frame later, VRAM and OAM stand.
+    // The port had scaled the frozen frame (5101-7016 px a picture). The edge frame (menuT's first) stays the menu
+    // block's.
+    int fieldEntry = (menuPhase == 1 && menuT < 15 && !inWorld && f.vm != NULL);
+    int fieldHeld = fieldResume || fieldEntry;
     if (dbg.fadeTrace && (fade || fadeBri < 15))
       fprintf(stderr, "fade=%d bri=%2d inWorld=%d kind=%d f%d\n", fade, fadeBri, inWorld, pendKind, frameNo);
 
@@ -13889,7 +13978,7 @@ int main(int argc, char** argv) {
     // either. One place, because every consumer below reads these. (The restore lands before C0/00BF,
     // so a script op-0xE3 running in the ramp's own scheduler still takes effect -- that is why this
     // zeroes the host's input and not the scene's $011F.)
-    if (inLoadFade || fieldResume) {
+    if (inLoadFade || fieldHeld) {
       wsDx = wsDy = 0; wsB = wsStart = wsMenu = 0;
       talkPressed = upPressed = downPressed = leftPressed = rightPressed = 0;
       nmType = nmDel = nmOk = 0;
@@ -15062,7 +15151,22 @@ int main(int argc, char** argv) {
         fieldWaitEC60(s7);                                   // C0/2839 JSR C0/EC60: the idle counter $0158 counts on
       }
     }
-    if (menuPhase && !fieldResume) {                         // no f.vm: on the overworld there is no scene
+    if (fieldEntry) {                                        // the entry fade's iteration (see fieldEntry), drawn below
+      // menuT = k on the frame of the k-th `DEC $19` ($0119 = 15 - k; the menu block's phase-1 note). The X and Y paths'
+      // iteration is `DEC $19 / JSL FD/C2C1 / JSR C0/EC60` (C0/1949-1953, $0153 flips); op C8's is `DEC $19 / JSR C0/881E
+      // (with $1F = 0, as the resume's: the camera's tail, no d-pad) / JSL FD/FFF7 / JSR C0/EC60` (C0/0CD4-0CE5).
+      menuT++;
+      if (!menuShopOn && !menuNameOn && !menuLoaderOn && !menuSavePtOn && menuExchOn != 2) CtHdmaTableBuild(s7);
+      else {
+        CtSceneCameraRequestClear(f.vm);
+        CtSceneCameraTick(f.vm);
+        fieldColourRecords(s7);
+      }
+      fieldWaitEC60(s7);                                     // C0/1953 / C0/0CE5 JSR C0/EC60: $0158 counts the fade
+      int bri = 15 - menuT; if (bri > 15) bri = 15; if (bri < 0) bri = 0;
+      s7[0x0119] = (uint8_t)bri; CtSceneSyncBright(f.vm);    // C0/1949 / C0/0CD4 DEC $19
+    }
+    if (menuPhase && !fieldHeld) {                           // no f.vm: on the overworld there is no scene
       fieldPadNmi(padSerial);                              // the NMI's pad latch runs under the menu too (no other path reached this frame)
                                                              // (fieldFree ran at the hop) but the menu program is
                                                              // the same one -- s7/glb were hoisted above the
@@ -15070,6 +15174,10 @@ int main(int argc, char** argv) {
       if (menuPhase == 2) {                                  // the shell's frame count (see menuShellF)
         menuShellF++;
         if (menuShellF == menuShellS0 - 1 && !inWorld) s7[0x407] = 0;   // C2/8073 `STZ $0407` (the overworld never set it)
+        // C2/C32E's FC4C ($6E00-$6FFF <- $7E:4E00, the menu's BG3 rows 48-63): the ribbon's panel for tab $0411 = 3
+        // (C2/9B54 -> C2/C2FF, run by C2/9A13, the ribbon's build, and C2/9A70, a move onto it), screen 4 behind it. The
+        // port keeps no $7E:4E00: those words are not known (fieldRingMenuOpen).
+        if (!inWorld && (menuScreen == 4 || (menuScreen == 0 && menuOpt == 3))) fieldRingSpan(0x6E00, 0x6FFF, 0);
       }
       // $7E:0D00, C2/8ECC's RNG cursor: C2/842F increments it in the menu's NMI, so once per frame from the first menu
       // NMI (S0 = C+16) through the close's fade-out; C2/940D's WRAM fill zeroed it at the switch (after the RTL C0/0905
@@ -15110,8 +15218,9 @@ int main(int argc, char** argv) {
         menuT++;
         // ...and the fade's own frame work, which is not nothing: the X path's iteration is `DEC $19 / JSL FD/C2C1 /
         // JSR C0/EC60` (C0/1949-1953, $0153 flips), the shop's `DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60`
-        // (C0/0CD4-0CE5, the colour records tick), and under both the field's IRQ steps the tiles. The picture stays the
-        // frozen frame below; the machines' state is what the field comes back to.
+        // (C0/0CD4-0CE5, the colour records tick), and under both the field's IRQ steps the tiles. Only the edge frame
+        // and the switch's come here on the field (the frames between are fieldEntry's: the field's own picture), and
+        // they draw the frozen frame below; the machines' state is what the field comes back to.
         if (f.vm && menuT >= 1 && menuT <= 15) {
           if (!menuShopOn && !menuNameOn && !menuLoaderOn && !menuSavePtOn && menuExchOn != 2) CtHdmaTableBuild(s7);
           else fieldColourRecords(s7);
@@ -15169,7 +15278,8 @@ int main(int argc, char** argv) {
           // ROM $7E:0194-0196, the party shadow C0/1A1B compares against on the way out. Taken here,
           // with the rest of the C0/011B field-state save, so a Form exchange is detectable at close.
           mSave.party[0] = s7[0x2980]; mSave.party[1] = s7[0x2981]; mSave.party[2] = s7[0x2982];
-          fieldRingForget(); g_ringForeign = 1;   // C2/8096 -> C2/940D: the menu's init clears all of VRAM
+          if (inWorld) { fieldRingForget(); g_ringForeign = 1; }   // (the overworld's image is not the field's)
+          else { fieldRingMenuOpen(menuExchOn != 0, menuLoaderOn != 0); g_ringForeign = 0; }   // C2/8096 -> C2/940D + records
           menuPhase = 2; menuT = 0; prevBBtn = 1; menuSprBuiltAtP = 0;   // require a fresh B press to close ($00F6 is an
                                                              // edge byte - a key held across the open must not
                                                              // instantly dismiss the screen)
@@ -15370,6 +15480,7 @@ int main(int argc, char** argv) {
           s7[0x9689] = 0x17;                                 // C2/C7D5
           { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
             CtMenuExchWaveInit(s7, rom, rl);                 // C2/CE86 (FF/F677) and C2/CE9D: BG3's wave
+            if (!inWorld) fieldRingMenuExchChars(s7, rom && rl >= 0x3FF7D8);   // C2/CE8A's CE96
             CtMenuExchWaveTick(s7, rom, rl);                 // C2/CECE's first FF/F716 (at P)
             CtMenuExchFigure(1);                             // block 7's tiles uploaded ($8240, 7E:9693)
             menuExchWaveP = frameNo; }
@@ -15907,11 +16018,24 @@ int main(int argc, char** argv) {
               int tn = CtMenuTechList(&th, menuStatChar, menuTechTab, tt, NULL, NULL, NULL, 64);
               if ((uHeld && !prevUBtn) || (dHeld && !prevDBtn)) {
                 int was = menuTechRow;
-                menuTechRow += (dHeld && !prevDBtn) ? +1 : -1;
-                if (menuTechRow < 0) menuTechRow = 0;                      // C2/B72F's clamps: the top one
-                if (menuTechRow >= tn) menuTechRow = tn ? tn - 1 : 0;      //   is certain, the bottom reads $57
-                if (menuTechRow < menuTechScroll) menuTechScroll = menuTechRow;
-                if (menuTechRow > menuTechScroll + 7) menuTechScroll = menuTechRow - 7;
+                // C2/BB66-BB70: `STZ $0DDB / LDA #08 / STA $00 / LDY $0F49 / JSR C2/EA81` -- a page of 8 rows, so `$57` =
+                // max(0, n - 8) and `$0DDC` = min(n, 8) - 1. The cell `$54` steps over rows 0-7 (the ends an edge), then
+                // C2/B70A JSR C2/EA53: with no scroll range an edge wraps (Down -> `$0DDB`, Up -> `$0DDC`) and a cell past
+                // `$0DDC` returns to `$0DDB`; with one, C2/B72F scrolls `$0F4A` by a row and stops at its ends. MEASURED on
+                // the rule's cartridge, playthrough leg 144 (f34134, Marle's 8 techs, cursor on the last): Down -> `$54` =
+                // 00, the blip on f34136. The port had clamped there.
+                int down = dHeld && !prevDBtn, rows = tn < 8 ? tn : 8, smax = tn > 8 ? tn - 8 : 0;
+                int last = rows ? rows - 1 : 0, cell = menuTechRow - menuTechScroll, edge = 0;
+                if (down) { if (cell >= 7) edge = 1; else cell++; }
+                else      { if (cell <= 0) edge = 1; else cell--; }
+                if (!smax) {                                              // 2EA53 LDA $57 / BEQ ->2EA66
+                  if (edge) cell = down ? 0 : last;                       // 2EA6A AND #04: $0DDB / $0DDC
+                  if (cell > last) cell = 0;                              // 2EA78 CMP $54 / BCC -> $0DDB
+                } else if (edge) {                                        // 2B72F
+                  if (cell == 0) { if (menuTechScroll > 0) menuTechScroll--; }
+                  else if (menuTechScroll < smax) menuTechScroll++;
+                }
+                menuTechRow = menuTechScroll + cell;
                 if (menuTechRow != was) menuSfx(s7, 0x00, "tech-row");
                 else menuSfxSilent("tech-row-edge");
               }
@@ -18734,7 +18858,7 @@ int main(int argc, char** argv) {
     // leadBusy, so the camera pans during a knockdown while the lead's own event fn holds it; the lead's
     // movement below stays gated on !ctlLocked.
     int cdx = 0, cdy = 0, crun = 0;
-    if (!battlePhase && f.vm && CtSceneExplore(f.vm) && !inLoadFade && !fieldResume &&                        // frozen in battle
+    if (!battlePhase && f.vm && CtSceneExplore(f.vm) && !inLoadFade && !fieldHeld &&                          // frozen in battle
         !(tbActive && isChoice) && nameId < 0 && !atbGate) {   // ...and while C0/2848 holds $011F at 0
       const uint16_t ks = fieldKeyPad();               // the d-pad through the player's bindings
       if (ks & PAD_RIGHT) cdx = 1; else if (ks & PAD_LEFT) cdx = -1;
@@ -18797,7 +18921,7 @@ int main(int argc, char** argv) {
     // kept the bytes too.)
     if (f.vm && !CtSceneMainLoopParked(f.vm)) { uint8_t* lw0 = CtSceneMem7E(f.vm); lw0[0x1D32] = lw0[0x1D33] = 0; }
     const int touchSeq0 = g_touchLatchSeq;          // (the touch latch: written below when this frame's C0/881E runs)
-    if (!battlePhase && !ctlLocked && !(tbActive && isChoice) && nameId < 0 && !atbGate && !gameOver && !fieldResume && mlBody) {   // movement frozen while the naming
+    if (!battlePhase && !ctlLocked && !(tbActive && isChoice) && nameId < 0 && !atbGate && !gameOver && !fieldHeld && mlBody) {   // movement frozen while the naming
                                                     // screen / the ATB selector is up / after a game-over (input freeze)
       dx = cdx; dy = cdy; prun = crun;
       if (worldTest && (wtStage == 0 || wtStage == 2)) { dx = 0; dy = 1; }   // scripted: step off the house's door / walk out the market's south exit
@@ -18833,9 +18957,21 @@ int main(int argc, char** argv) {
       // CtPlayerAnimSelect is C0/9E84 (move.c, checked by --sweepanim), reading the handler operands from the ROM.
       // It runs on the page C0/881E just wrote ($1D2C/$1D2D/$1D32/$1D33/$1D34 and the slot index $0197 live in
       // g_collRam, this host's player-controller RAM); its `LDA $1600,X` input is seeded from the host's mirror.
+      // Only a visit of the lead's B0 runs 9E84 (C0/3040): a lead whose script is elsewhere (a called function's loop)
+      // keeps his facing however the d-pad points. MEASURED on the rule's cartridge, playthrough leg 107 (the gate,
+      // loc 0E3): the pilot's 90 pad f3968-f3979 publishes the intent 10F0 (C0/881E, `$011F` = 01) while the lead runs
+      // ops 11 / 12 at priority 7; no 3040 visit (`$1A03` not written f3955-f3996), `$1602` stays 01. The port took
+      // the routine's facing 03 for 28 frames (353 px).
+      int leadRan9E84 = 1;
       { long fRomLen = 0; const uint8_t* fRom = CtBattleRom(&fRomLen);
         if (fRom && fRomLen >= 0x10000) {
-          g_collRam[0x1600 + 2] = (uint8_t)(pfac & 3);            // X = $0197 = 02, this host's player slot
+          // X = $0197 = 02, this host's player slot. The facing the routine starts from is the lead's own `$1600,X` (the
+          // diagonal arms keep it when it is one of their two: C0/A108 `LDA $1600,X / CMP #03 / BEQ / CMP #00 / BEQ`),
+          // which a script may have turned since the host last took it. MEASURED on the rule's cartridge, playthrough
+          // leg 106 (f11601, the pad 90 from a lead the arrival's script turned down, `$1602` = 01): A108 stores 03; the
+          // port's mirror still held 00 and the arm kept it (349-417 px over f11603-f11651).
+          if (f.vm) pfac = CtSceneMem7E(f.vm)[0x1600 + pObj * 2] & 3;
+          g_collRam[0x1600 + 2] = (uint8_t)(pfac & 3);
           // ...and its animation, on the lead's own bytes. The same routine's tails pick the lead's anim mode (A171 walk,
           // A18C run / head-shake, A1E9 idle and blink, A254 ladder) into $1680,X and zero $1681,X / $1601,X when it
           // changes (A175): the bytes the anim drain (C0/C98A, C0/CA76 -> CAD9) steps into the $0F01,X the lead is drawn
@@ -18844,6 +18980,7 @@ int main(int argc, char** argv) {
           // an arrival's `AA 2A` hold) keeps its mode.
           uint8_t* ls = (f.vm && CtSceneActorAtB0(f.vm, pObj)) ? CtSceneMem7E(f.vm) : NULL;
           if (!ls && f.vm) CtSceneLeadAnimPend(f.vm);   // (his B0's visit runs 9E84 if he parks there this pass)
+          if (f.vm) leadRan9E84 = ls != NULL;           // (a pending visit sets the facing itself: ct_vm.c's B0 arm)
           if (ls) { g_collRam[0x1682] = ls[0x1680 + pObj * 2]; g_collRam[0x1683] = ls[0x1681 + pObj * 2];
                     g_collRam[0x1603] = ls[0x1601 + pObj * 2];
                     // ...and the two DP bytes 9E84's arms keep: the idle counter $0158/$0159 (A171 / A18C `STZ $58` on a
@@ -18862,10 +18999,10 @@ int main(int argc, char** argv) {
           if (ls) { ls[0x1680 + pObj * 2] = g_collRam[0x1682]; ls[0x1681 + pObj * 2] = g_collRam[0x1683];
                     ls[0x1601 + pObj * 2] = g_collRam[0x1603];
                     ls[0x0158] = g_collRam[0x0158]; ls[0x0159] = g_collRam[0x0159]; ls[0x01F8] = g_collRam[0x01F8]; }
-          pfac = g_collRam[0x1600 + 2] & 3;
+          if (leadRan9E84) pfac = g_collRam[0x1600 + 2] & 3;
         } else { static int once; if (!once++)
           fprintf(stderr, "[lead] no ROM image: C0/9E84's facing arm cannot run -- the lead's facing will hold\n"); } }
-      if (f.vm && (dx || dy)) CtSceneActorSetFacing(f.vm, pObj, pfac);   // the lead's own facing (a follower's
+      if (f.vm && (dx || dy) && leadRan9E84) CtSceneActorSetFacing(f.vm, pObj, pfac);   // the lead's own facing (a follower's
                                                                  // comes from the velocity it is handed, not
                                                                  // from a history of the lead's facing)
       if (f.vm && (px != stepFromX || py != stepFromY)) CtSceneLeadStepFrom(f.vm, stepFromX, stepFromY);   // (ct_vm.c, the ticket)
@@ -18888,7 +19025,7 @@ int main(int argc, char** argv) {
       // step (C0/3040 -> 9E29), and his running function may return onto it within the pass (ct_vm.c, CtSceneLeadDeferStep).
       // So the step is computed as the free branch computes it, on copies, with the collision's WRAM bytes (the commit's
       // plane and the intent C0/881E leaves, $1D2C-$1D34) published as there; the VM takes it at his B0 or drops it.
-      if (!fieldResume) {
+      if (!fieldHeld) {
         double dpx = px, dpy = py; int dpz = pz;
         fieldPlayerCollide(&f.C, f.vm, pObj, &dpz, &dpx, &dpy, cdx, cdy, crun, 1, &camReqX, &camReqY);
         { uint8_t* lw = CtSceneMem7E(f.vm);
@@ -18902,7 +19039,7 @@ int main(int argc, char** argv) {
       fieldPlayerCollide(&f.C, f.vm, pObj, &pz, &px, &py, cdx, cdy, crun, 0, &camReqX, &camReqY);
     }
     else if (!battlePhase && f.vm && !CtSceneExplore(f.vm) && CtSceneMem7E(f.vm)[0x0120] && !(tbActive && isChoice) &&
-             nameId < 0 && !atbGate && !gameOver && !fieldResume && mlBody) {
+             nameId < 0 && !atbGate && !gameOver && !fieldHeld && mlBody) {
       // C0/881E runs with explore off. `8833 LDA $0162 / BNE / LDA $011F / BEQ ->8840` skips only the d-pad (C0/88EE);
       // `8840 LDA $0120 / BEQ ->884C / JSR C0/8A6D` runs the collision on $0120 alone, and its head C0/88E5 copies the
       // momentum $1D2A/$1D2B into the scroll request $2E/$30 every frame. A conveyor tile keeps that momentum up (C0/9DB1
@@ -19104,7 +19241,7 @@ int main(int argc, char** argv) {
     // ...and frozen through the defeat sequence C0/02A0: its passes are `JSR C0/00EB` (C0/881E, C0/00DE, the NMI wait) and
     // then C0/881E + FD/FFF7, with no C0/00BF, so no script, no mover, no drain: the fallen party lies where the fight left
     // it until the press and the fade (a parked op D8 does not complete).
-    else if (!battlePhase && !inWorld && f.vm && !loadFadeEntry && fade != 3 && !coldResetHold && !fieldResume &&
+    else if (!battlePhase && !inWorld && f.vm && !loadFadeEntry && fade != 3 && !coldResetHold && !fieldHeld &&
         !gameOver && CtSceneSequence(f.vm) < 0 && !rebootReq && ffPro != 1 && ffPro != 2) {   // (op 0xFF's own fade: the
       if (g_fieldAudio) CtAudioPorts(g_fieldAudio, NULL, g_ctApuOut);   // what a script's pointer read of $2140-3 finds
         CtSceneTick(f.vm); }   // the event VM: frozen in battle and on the overworld      //  scheduler is inside its visit)
@@ -19797,6 +19934,15 @@ int main(int argc, char** argv) {
         }
         if (wave) {
           int cxp = (int16_t)(pg[0x1D8F] | (pg[0x1D90] << 8)) - o3x, cyp = (int16_t)(pg[0x1D91] | (pg[0x1D92] << 8)) - o3y;
+          // ...that camera as the picture shows it: BG1's word in the set on screen ($7F:1508 / 150A, set B +4), as the
+          // crop below takes it -- a main loop parked before C0/00C7 keeps the last set while the live camera stepped.
+          // MEASURED on the rule's cartridge, playthrough leg 122 (f69967-f69986, `$0153` held 00): `$1D89` = 0011
+          // live against `$7F:150A` = 0010 shown; the port's BG3 sat on the live camera, a line off the crop (12512 px).
+          if (!(pg[0x0153] & 0x80)) {
+            unsigned t = (pg[0x0153] & 0x01) ? 4 : 0;
+            cxp -= (int16_t)((pg[0x1D87] | (pg[0x1D88] << 8)) - (pg[0x11508 + t] | (pg[0x11509 + t] << 8)));
+            cyp -= (int16_t)((pg[0x1D89] | (pg[0x1D8A] << 8)) - (pg[0x1150A + t] | (pg[0x1150B + t] << 8)));
+          }
           o3x = (int16_t)h0 - cxp; o3y = (int16_t)v0 - cyp;   // (the camera in the canvas's pixels, as the counters' offsets had it)
           g_bg3RowOn = 1; g_bg3RowY0 = cyp;
         }
@@ -19809,7 +19955,7 @@ int main(int argc, char** argv) {
     // own factors), and the menu and the overworld are other programs.
     // ...the resume after a menu included (C0/2824 runs under the field's own NMI and IRQ: its frames step the animated
     // tiles as the main loop's do, through C0/ECDB's `$0153` gate, which the loop's C0/00DE flips).
-    int fieldNmi = f.sd && f.vm && !battlePhase && !inWorld && (!menuPhase || fieldResume);
+    int fieldNmi = f.sd && f.vm && !battlePhase && !inWorld && (!menuPhase || fieldHeld);
     const int fieldIrqLoadWas = fieldIrqLoadPrev;   // (kept for this frame's IRQ below; the latch moves on every frame)
     // The commit's frame (C0/0C9A `LDX #06FF / TXS / BRL C0/0000`: the load, from this iteration): the fade machine at black
     // with its transition's kind set -- the drain's commit, or a change the VM committed in this frame's tick with the screen
@@ -20007,8 +20153,9 @@ int main(int argc, char** argv) {
     // canvas pixel under the screen's first is the camera. The field's picture only, 256 wide (the widescreen, a mod,
     // draws the map past the tilemap's 256 columns and keeps the map in the middle too).
     if (f.sd) {
-      int ringOn = f.vm && !inWorld && (!menuPhase || fieldResume) && !gameOver && wideW <= CAMW;
-      if (inWorld || (menuPhase && !fieldResume)) { fieldRingForget(); g_ringForeign = 1; }   // (another program's VRAM)
+      int ringOn = f.vm && !inWorld && (!menuPhase || fieldHeld) && !gameOver && wideW <= CAMW;
+      if (inWorld) { fieldRingForget(); g_ringForeign = 1; }   // (another program's VRAM; the field menu's is the image's
+                                                             //  own: fieldRingMenuOpen, the menu block's FC4C mark)
       int rb[3] = { 0x6000, 0x6800, 0x7000 }, rs[6] = { 0, 0, 0, 0, 0, 0 };
       if (ringOn) {
         const uint8_t* pg = CtSceneMem7E(f.vm);
@@ -20998,6 +21145,7 @@ int main(int argc, char** argv) {
       int vmb = f.vm ? CtSceneBright(f.vm) : 15;
       int br = vmb < fadeBri ? vmb : fadeBri;
       if (fieldResume) br = menuT > 15 ? 15 : menuT;                          // C0/2824's $0119, this frame's own
+      if (fieldEntry) br = 15 - menuT < 0 ? 0 : 15 - menuT;                   // C0/1949 / C0/0CD4's, as the menu block's
       motBright = br;
       defeatBr = br;                                   // (the defeat wait's sprites come after: applied below, on all)
       if (defeatHold) {}

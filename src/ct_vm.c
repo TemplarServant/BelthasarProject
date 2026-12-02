@@ -2570,6 +2570,13 @@ void CtSceneLeadStepFromLocked(CtScene* sc, double x, double y) { CtSceneLeadSte
 // `$1603` = 07 (C0/C9CE / CA75) that frame, where the port's walk animation began a frame later (247-322 px, every
 // seventh picture of the walk).
 static int g_leadAnimPend, g_leadAnimPendTick;
+// Whether this tick's frame runs C0/00A7's leg (C0/881E among it): set by CtSceneTick before its event pass. The align
+// loop of the $0117 bit-5 service (C0/1781 `JSR 885A / JSR 00BF`) runs the pass with no 881E, so op B0's lead visit there
+// reads the intent the last 881E left in $1D2C/$1D2D. MEASURED on the rule's cartridge: playthrough leg 100 (f105660-
+// f105674, $0138 = 02 then 88D8's STZ; `$1D2C/$1D2D` stay 00 F0 until C0/8831 on f105675, and the lead's B0 visit on
+// f105672 keeps the walk, `$1682` = 01) and leg 93 (f88250, the same: the stand one frame later, and with it the anim
+// drain's budget, so the Roly's tiles stay in the FIFO when the fight boots).
+static int g_vmBodyLeg = 1;
 void CtSceneLeadAnimPend(CtScene* sc) { (void)sc; g_leadAnimPend = 1; g_leadAnimPendTick = gVmTick; }
 void CtSceneLeadDeferStep(CtScene* sc, double x, double y) {
   (void)sc; g_leadDefer = 1; g_leadDeferTick = gVmTick; g_leadDeferX = x; g_leadDeferY = y;
@@ -2815,7 +2822,9 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     if (op != 0xB2 && gRomImg && gRomImgLen >= 0x10000
         && r8(sc->mem, 0x7E0138) == 0 && (leadDefer || leadPend || r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0)
         && CtSceneActorMode((const CtScene*)sc, obj) == 0) {
-      if (!leadDefer && !leadPend) { w8(sc->mem, 0x7E1D2C, 0); w8(sc->mem, 0x7E1D2D, 0); }   // C0/882F / 8831 STZ $2C / $2D
+      if (!leadDefer && !leadPend && g_vmBodyLeg) {          // C0/882F / 8831 STZ $2C / $2D, on a frame that ran 881E
+        w8(sc->mem, 0x7E1D2C, 0); w8(sc->mem, 0x7E1D2D, 0);
+      }
       uint32_t X = (uint32_t)obj * 2;
       uint8_t was = sc->mem->s[0x1680 + X], wasF = sc->mem->s[0x1681 + X];
       CtPlayerAnimSelect(sc->mem->s, gRomImg, (int)gRomImgLen, (int)X);     // C0/3047 JSR C0/9E29 -> JSR C0/9E84
@@ -5615,6 +5624,7 @@ void CtSceneTick(CtScene* sc) {
     sc->xfer = 1;
   } else if (xk == CT_XF_ALIGN) sc->xfer = 1;
   int head = (xk == CT_XF_NORMAL || xk == CT_XF_ENTER), body = (xk == CT_XF_NORMAL || xk == CT_XF_RESUME);
+  g_vmBodyLeg = body;                                    // op B0's lead arm: did 881E run this frame (above)
   // C0/0097, the first instruction of the field frame: `LDA $00F0 / TSB $51`. $00F0 is the newly pressed
   // button byte; $0151 accumulates it and ops 0x3F-0x44 consume bits with `TRB $51`.
   // Note: the VM reads $00F0 but never writes it. The input bytes belong to the joypad routine (C2/84D2),

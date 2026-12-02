@@ -915,6 +915,75 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     C0/9E84 (3002 -> 3040 -> 9E29) and the walk's animation starts that frame (`$1682` 01, `$1603` 07 on f4041). The
     port's host keeps its 9E84 only for a lead already on the B0, so the walk began a frame later. ct_vm.c
     CtSceneLeadAnimPend. f4030-f4101: 72 of 72 at 0 px. `field-picture-lead-b0-visit-selects-the-walk-vs-cartridge`.
+* **The second shifted audit of 2026-12-02** (build/_pt77/audit_rd75: samples at 75 + 150k, every leg on the
+  cartridge's clock, build ec6cdea).
+  - **Leg 107 f3975-f3995 FIXED** (353 px, Crono turned right inside the gate's swirl, loc 0E3): the pilot's diagonal
+    f3968-f3979 publishes the intent 10F0 (C0/881E, `$011F` = 01) while the lead runs ops 11 / 12 at priority 7 -- no
+    B0 visit (`$1A03`, C0/3040's store, unwritten f3955-f3996), so no C0/9E84 and `$1602` stays 01. The port's host
+    took its own 9E84's facing whenever the lead moved. field.c leadRan9E84. f3950-f4100: 31 of 31 at 0 px.
+    `field-picture-lead-keeps-facing-off-its-b0-vs-cartridge`.
+  - The rest of the audit went to a triage workflow (an RE agent a leg, a skeptic a finding) and a second pass by hand.
+    FIXED in one batch (each sample 0 px at its leg's lag on the fixed build):
+    - **Legs 100 f105673-f105675 and 93 f88275** (332 px, the lead's walk kept / 48 px, the Roly's tiles at the fight's
+      boot): the `$0117` bit-5 align loop C0/1781 (`JSR 885A / JSR 00BF`) runs the event pass with no C0/881E, so the
+      lead's B0 visit on its last frame reads the intent the last 881E left (`$1D2C/$1D2D` = 00 F0 until C0/8831 on the
+      RESUME frame) and keeps the walk; the port's B0 arm zeroed it as 881E would. Leg 93: the stand a frame early moved
+      the anim drain's budget, and the Roly's tiles were shipped before the boot froze the field's VRAM. ct_vm.c
+      g_vmBodyLeg. `field-picture-align-frame-keeps-the-intent-vs-cartridge`.
+    - **Legs 143 f51225 and 138 f66494 / f66525** (154 / 229 px, an effect strand a pixel off for one picture): the IRQ
+      chain's links (CF/ECC2) run before the main loop's script teleport (C1/5652-5664), so an object linked to the
+      teleported one through bit 6 keeps the pre-teleport point that frame, in the compose and in WRAM (`$A242 = 8F by
+      CF/ECFF`, then `$A240 = 90 by C1/565C`). battle.c, after the track loop.
+    - **Leg 116 f119156-f119181** (156-414 px, the target hands and the bracket lavender instead of white): CF/E6AA-E6D3
+      rewrites OAM entries 0-3's attribute every service pass (`AND #F1 / ORA $9F46`); op C9's `$9F46` bit 3 puts them on
+      palette 5, and a hand the main loop rebuilt (C1/1992's 32) shows palette 1 for one picture of four. battle.c's
+      bank-CF pass; the hand's attribute (battle.h handOam.attr) drawn by field.c battleTargetCursorRender.
+    - **Legs 156 f41924-f41937, 144 f46468-f46481, 142 f33675** (5101-7016 px, a menu's entry fade): the field's NMI
+      ships the live page `$7E:2200` under C0/0CCE's / C0/1949's fade loop, so the colour records' steps reach the
+      picture; the port scaled the frame the open froze. field.c fieldEntry: the fade's frames 1-15 are the field's own
+      frame (as the resume's fieldResume), the objects standing. `field-picture-entry-fade-shows-the-live-page-vs-cartridge`.
+    - **Leg 144 f34135 on** (the Tech list, then 7514-26675 px and a 34-frame shift to the leg's end -- the f34200-f35325,
+      f41700, f46425 / f47025 samples the earlier audits filed under the load clock): Down on the last of Marle's eight
+      techs wraps to the first (C2/BB66-BB70 `$0DDB` 0, a page of 8 -> `$57` 0; C2/B70A `JSR C2/EA53`), and the route's
+      A opens Aura's target; the port clamped, so its B presses closed the menu one press early. field.c, the Tech list.
+      `field-picture-tech-list-wraps-with-no-scroll-vs-cartridge`.
+    - **Leg 106 f11603-f11651** (349-417 px, Crono facing up instead of right): the diagonal arm C0/A108 keeps the facing
+      when it is 00 or 03 and stores 03 otherwise, reading the lead's own `$1602` (01, a script's); the host seeded it
+      from its stale mirror (00). field.c, the lead controller. `field-picture-diagonal-starts-from-the-leads-own-facing-vs-cartridge`.
+    - **Leg 157 f8888-f8934 and f21222-f21260** (three fight bugs): CF/FCC9 `STA $0900` puts OAM entries 0-3 (the bracket
+      or the hand) off screen at the module's exit (156 px); CF/FE20's stores for a corpse with no routine come from
+      C1/881C, after the counter's whole action, not at its decode (the select vetoed, 404 px); C1/356D's `JSL CD0009`
+      types one more glyph on the victory's frame (27 px). `field-picture-exit-puts-the-bracket-off-screen-vs-cartridge`,
+      `-death-scan-after-the-counters-action-`, `-victory-stager-types-a-glyph-`.
+    - **Legs 157 f8930 / f21249 / f21257 and 137 f55575** (the fights' exit tails: the water a scroll step ahead of its
+      palette, 31295 px; the snow's cycling colours, 202 px): D1/F4C0 stores `$2C70..$2C7B` into the scroll registers
+      (F4F5-F545) before its drift (F549 `JSL CD/0C89`), so the tail's pictures show the counters as the last NMI left
+      them; the port drew them after the drift. battle.c CtBattleTailFrame keeps those words (CtBattleArenaFillWords).
+      f8915-f8936: 22 of 22 at 0 px.
+    - **Leg 159 f64125** (33912 px, the Core's scene un-faded for one picture): CD/0453's CD/048F stages the arena's
+      shadows after CD/048C's wait, so D1/E7AF copies them into the live records a frame later; the port's teardown step
+      ran ahead of its NMI head and the copy came at once. battle.c g_fxShadowStageDue.
+      `field-picture-teardown-stages-the-shadows-after-its-wait-vs-cartridge`.
+    - **Leg 122 f69967-f69986** (12512 px, Lavos's water a line off under a park): the window wave's BG3 sits on the
+      camera the shown HDMA set holds (`$7F:150A`), as the crop does, not the live one a line on. field.c, the BG3 row
+      wave. `field-picture-wave-bg3-on-the-shown-camera-vs-cartridge`.
+    - **Leg 122 f72975** (256 px, a box band's last line): WOBJSEL 20 / CGWSEL 12 -- colour window 1 on channel 5's
+      edges, math prevented outside -- is now modelled per pixel in drawCtWindowPpu (window 2 still falls back to the
+      bitmap). `field-picture-box-band-takes-the-colour-window-vs-cartridge`.
+    - Leg 142 f33675 (the shop's entry fade) and f42225 (a linked claw arc) are the entry-fade and the link classes
+      above; 138 f66494 / f66525 too.
+    - **Leg 57 f4815-f4915** (115 px, the decision hand; derived by a subagent): C0/F05E writes BG3 words 28FC-28FF
+      (palette 2) at map $1C02 + $40·line, characters FC-FF at $57E0 from C0/6F5E's `$FF:9260` (the menu font's
+      0x60-0x63); the hand's colours are CGRAM 9-11, which a fight's CC/E6B7 leaves at 1483 / 4A51 / 7FFF until the next
+      load. The port drew a fixed oracle-lifted image in the load's colours (src/data/dlg_cursor.h, no longer used by
+      the field); field.c drawChoiceBox draws the four cells. Leg 21 f160 stays 0 px.
+      `field-picture-decision-hand-takes-the-text-palette-vs-cartridge`.
+  - OPEN: **Leg 159 f104175** (6851 px, BG2 on the sub screen unwaved, TM 11 TS
+    02): extending the TM 13 "apart" mix to it made the picture worse (8274 px) -- reverted, open.
+  - TIMING: legs 94 f41475 and 149 f41475 (220 / 82 px at -3, 0 px at -4: the lag, not the picture).
+  - TIMING: leg 61 f14305 on (50 px, two torches a step apart): song `$0C` (`$1E00` = 10 0C B0, f14304) parks the main
+    loop while the IRQ steps the tiles; `$051D` one behind from f14305 -- the SPC / C7 pace, as leg 60's. Leg 144 f41700
+    and f42375 (skeptic-checked: seeded from the cartridge's f42300 the window is 0 px at -2).
 * **Leg 40, the image outlives a room's load (2026-12-02, partial).** Two workflows (RE agents, skeptics) derived the
   column: BG2's tilemap column 63 ($6C1F + 32r, half b) holds 0100 on rows 0-3, 5, 6, 29-31 (loc 0D6's streamer,
   surviving 0D8's and 0DD's fills, which write only the first 32x32 half and one column -- C0/0A96-0AF3, C0/87F1),
@@ -922,7 +991,14 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   VMADD 0, count FFFF -- and its uploads, the C2/85D6 queue's records, never touch that column) and 0D10 later (0DD's
   own column). The port forgot its image at every fill: now only a program the image does not follow (a fight's boot,
   the overworld, a stage, the field menu) makes the next fill forget (field.c g_ringForeign). Leg 40 f3075-f3275: 1561
-  -> 1284 px. The rest needs the menu's clear and records in the image (under work); a pre-existing caveat: in a
+  -> 1284 px. **The menu's VRAM in the image (2026-12-02):** the switch to C2/8000 clears the tilemap words to 0000
+  (known), C2/968D's FC77 puts the font at $7100-$77FF (known, exact), the exchange's CE96 its $7000-$72FF; the words the
+  screens' records write from buffers the port's menu does not keep (FBF8-FC0D, FC1B / FC29 / FB92's, FC37 / FC3E /
+  FC45, FC4C on the ribbon's tab 3, FC14 / E88A in the exchange and the loader, D198) are not known (field.c
+  fieldRingMenuOpen; census in its comment). Leg 40 chained from 39: f3075-f3300 141 -> 1-24 px; every known word the
+  cartridge's on legs 33, 39, 40, 49, 54, 55, 66, 73, 82 and the menu tour (a workflow: an RE agent, two skeptics).
+  `field-ring-menu-clear-vs-cartridge`. LEFT: column 63 rows 26-28 ($6F5F / $6F7F / $6F9F, 0000 on the cartridge) are
+  FC45's words from the menu's buffer $7E:5C80 -- known only if the port's menu kept its BG3 buffer. A pre-existing caveat: in a
   room with no BG3 (0A3) the port's edge writers mark BG3 words the cartridge does not hold, which the image now
   carries into the next room (leg 86: 63 such words at the end, on no picture -- f16500-f16808 0 px).
 * **Known open:** leg 40 f3100-f3300 (115-165 px in column 0: BG2 at H scroll 1023 shows the

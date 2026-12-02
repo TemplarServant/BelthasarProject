@@ -12419,8 +12419,8 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "  for (int i = 0; i < 16; i++) palw[i] = (uint16_t)(h->fxCgram[(128 + 16 + i) * 2] | (h->fxCgram[(128 + 16 + i) * 2 + 1] << 8));",
-          "replace": "  for (int i = 0; i < 16; i++) palw[i] = ctBattleStanceObjPal[1][i];   /* MUT: the captured palette */",
+          "find": "      palw[i] = (uint16_t)(h->fxCgram[(128 + 16 * pal + i) * 2] | (h->fxCgram[(128 + 16 * pal + i) * 2 + 1] << 8));",
+          "replace": "      palw[i] = (uint16_t)(i == 14 ? 0x6B5A : (h->fxCgram[(128 + 16 * pal + i) * 2] | (h->fxCgram[(128 + 16 * pal + i) * 2 + 1] << 8)));   /* MUT: the captured colour 14 */",
           "why": "the hand's colour 14 is the live pulse (CF/E5AA), not the capture's frozen 6B5A"
         },
         {
@@ -17600,8 +17600,8 @@
         },
         {
           "file": "src/field.c",
-          "find": "        if (p[3]) plot(fb, 16 + cxp, cy + r, p[0], p[1], p[2]);",
-          "replace": "        if (0) plot(fb, 16 + cxp, cy + r, p[0], p[1], p[2]);   // MUT",
+          "find": "          plot(fb, x0 + tx, py, (r5 << 3) | (r5 >> 2), (g5 << 3) | (g5 >> 2), (b5 << 3) | (b5 >> 2));",
+          "replace": "          (void)py;   // MUT: no hand",
           "why": "the pointing-hand cursor disappears from the option page"
         },
         {
@@ -20310,7 +20310,7 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "          pfac = g_collRam[0x1600 + 2] & 3;",
+          "find": "          if (leadRan9E84) pfac = g_collRam[0x1600 + 2] & 3;",
           "replace": "          pfac = dx > 0 ? 3 : dx < 0 ? 2 : dy > 0 ? 1 : dy < 0 ? 0 : pfac;   /* MUT: X-beats-Y again */",
           "why": "restores the invented axis priority the ROM does not have -- the lead snaps to LEFT the frame the diagonal starts, which is the reported defect"
         },
@@ -20473,7 +20473,7 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "          pfac = g_collRam[0x1600 + 2] & 3;",
+          "find": "          if (leadRan9E84) pfac = g_collRam[0x1600 + 2] & 3;",
           "replace": "          pfac = dx > 0 ? 3 : dx < 0 ? 2 : dy > 0 ? 1 : dy < 0 ? 0 : pfac;   /* MUT: X-beats-Y again */",
           "why": "the invented axis priority comes back, so the down-left approach faces LEFT and the FIRST press already hits -- the miss this check exists to pin disappears"
         },
@@ -26443,7 +26443,7 @@
       "expect": [
         "md=90 D0 F0 off2=(-112,-113) off3=(-112,-116)",
         "md=90 D0 F0 off2=(-112,-152) off3=(-112,-272)",
-        "selftest: scene 366 naming=-1 name='', -1 NPCs, player (248,255) cam(112,112) f1 topF=0 botF=0, textbox=0 idx=0 choice=0 sel=0 page=0/1 reveal=0 fgpx=0 fgskip=0 -> 256x224 fnv32=5FABA66C"
+        "selftest: scene 366 naming=-1 name='', -1 NPCs, player (248,255) cam(112,112) f0 topF=0 botF=0, textbox=0 idx=0 choice=0 sel=0 page=0/1 reveal=0 fgpx=0 fgskip=0 -> 256x224 fnv32=5FABA66C"
       ],
       "pin": [
         "^selftest: scene 366 "
@@ -51306,7 +51306,7 @@
         "tools/rom_free_gate.py"
       ],
       "expect": [
-        "rom-free-gate: f11200 5601 thumbnails and 6029928 output samples identical with no dump; 0 pages of the empty image read (sha1 6c7a33feab58)"
+        "rom-free-gate: f11200 5601 thumbnails and 6029928 output samples identical with no dump; 0 pages of the empty image read (sha1 26a8e8403381)"
       ],
       "pin": [
         "^rom-free-gate: "
@@ -51321,6 +51321,35 @@
           "replace": "  (void)t;   /* MUT: table reads fall through to the ROM image */",
           "why": "CtRomByte serves every ROM-table read the runtime makes from the container's CT_ASSET_TABLE copy (romview.h); without that arm the reads go to the image -- identical bytes with the dump, but the EMPTY image's zeros with CT_NO_ROM, read through the census-guarded pages"
         }
+      ]
+    },
+    {
+      "name": "no-host-clock-or-rng-in-the-game",
+      "argv": [
+        "python",
+        "tools/no_drift_lint.py"
+      ],
+      "env": {},
+      "expect": [
+        "nodrift: 14 host clock / RNG calls in src/, all in the 9 allowed host places"
+      ],
+      "pin": [
+        "^nodrift: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "the simulation reads no host clock and no host random source: the host's few (pacing, the cursor, a log, the viewers) are listed",
+      "notes": "NO DRIFT FROM THE HOST. The port's logic is the cartridge's: every frame a frame of the ROM's machines, every roll a draw from the ROM's own RNG cursors in WRAM (C1/AF22's $26 stream, the field's $01F8 cursor, C3/02DD's seed). A host wall clock (time, clock, gettimeofday, SDL_GetTicks, QueryPerformanceCounter ...) or random source (rand, srand, random) inside the simulation would make a run depend on when and where it ran -- a drift no picture check is sure to catch. tools/no_drift_lint.py scans src/ (comments and literals blanked) and allows the host's own clock only where it never feeds the game's state, by file and enclosing function: the presentation's pacing (hostNowMs), the mouse cursor's idle hide and the F1 overlay's close, the debug log's timestamp, the race compositor's benchmark, the launcher's screen and the two viewers. A new call anywhere else fails the check with its file:line, function and token. (After akitaonrails.com's 2026-12-01 note on recomps: its check_no_drift.py.) RE-PIN only by adding a host place to ALLOWED with its reason.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  int roll = battleRng(s, rr, 99);                              // rand(0..99), $26 stream (1E9F0 C1/AF22)",
+          "replace": "  int roll = rand() % 100;   /* MUT: the host's RNG */",
+          "why": "the charm roll draws from the host's rand() instead of the $26 stream"
+        }
+      ],
+      "inputs": [
+        "tools/no_drift_lint.py"
       ]
     },
     {
@@ -55768,8 +55797,8 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "  g_bObjSubPrio = (0x32 >> 4) & 3;                          // (THE HAND UNDER THE MIST)",
-          "replace": "  /* MUT: the hand drawn opaque, no priority */",
+          "find": "    g_bObjSubPrio = (attr >> 4) & 3;                        // (THE HAND UNDER THE MIST)",
+          "replace": "    /* MUT: the hand drawn opaque, no priority */",
           "why": "attr 32 is OBJ priority 3: under BG3's priority tiles with the math the hand is the sub pixel"
         }
       ]
@@ -58398,7 +58427,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "Arris dome, loc 0DD: after 2846 frames of leg 40 (two loads, the camera streamed every way, BG2 in the half-camera mode with its own window and committers) the three tilemaps the port keeps are the cartridge's VRAM in every word its uploads wrote, and the frame -- one in every 16 where 12 cells of BG2's tilemap are not the map's at its scroll -- is the cartridge's to the pixel",
-      "notes": "2026-11-12 (disasm/notes/field_bg_tilemap.md sec. 7). The broad pin of the tilemap model: BG1 1958 words (the load's fill, C0/87F1's column, rows and columns streamed as the party walks), BG2 1505 in the half-camera mode (`$0BC9` bit 7: its window `$1D12-$1D18`, committers C0/95E3 / 9619 / 964D / 9683, builders 8285 / 8305 / 8385 / 8405), BG3 2048 (built from the map, `$1D35` bit 2: both halves at the load). Found by the all-legs sweep: every 16 frames the port without the tilemaps drew one frame 73 px off the cartridge here. The leg's own start state seeds both sides (the room is loaded inside the leg); the picture is the leg's frame 2846 (port 2844). Re-pin only against the cartridge. RE-PIN 2026-12-02 (1505 -> 1756 known, more words, still 0 not the cartridge's): a room-to-room load keeps the image -- the fill writes a camera-built layer's first half and one column, the rest keeps the room before's words (C0/0A96-0AF3); only a fight's boot, the overworld, a stage or the field menu (C2/940D clears VRAM) make the next fill forget (field.c g_ringForeign; playthrough leg 40's column 63 of BG2 keeps loc 0D6's 0100 words). MUTATION REMOVED 2026-12-02: 'the words of the room before stay known' (the fill's forget taken out) -- its premise, that the cartridge's VRAM does not keep them past a fill, is disproved (C0/0A96-0AF3 writes one half; loc 0D6's words survive 0D8's and 0DD's fills); the rule is now the image's (g_ringForeign), graded by the last mutation.",
+      "notes": "2026-11-12 (disasm/notes/field_bg_tilemap.md sec. 7). The broad pin of the tilemap model: BG1 1958 words (the load's fill, C0/87F1's column, rows and columns streamed as the party walks), BG2 1505 in the half-camera mode (`$0BC9` bit 7: its window `$1D12-$1D18`, committers C0/95E3 / 9619 / 964D / 9683, builders 8285 / 8305 / 8385 / 8405), BG3 2048 (built from the map, `$1D35` bit 2: both halves at the load). Found by the all-legs sweep: every 16 frames the port without the tilemaps drew one frame 73 px off the cartridge here. The leg's own start state seeds both sides (the room is loaded inside the leg); the picture is the leg's frame 2846 (port 2844). Re-pin only against the cartridge. RE-PIN 2026-12-02 (1505 -> 1756 known, more words, still 0 not the cartridge's): a room-to-room load keeps the image -- the fill writes a camera-built layer's first half and one column, the rest keeps the room before's words (C0/0A96-0AF3); only a fight's boot, the overworld or a stage make the next fill forget (the field menu's VRAM is the image's own since the same day: field-ring-menu-clear-vs-cartridge) (field.c g_ringForeign; playthrough leg 40's column 63 of BG2 keeps loc 0D6's 0100 words). MUTATION REMOVED 2026-12-02: 'the words of the room before stay known' (the fill's forget taken out) -- its premise, that the cartridge's VRAM does not keep them past a fill, is disproved (C0/0A96-0AF3 writes one half; loc 0D6's words survive 0D8's and 0DD's fills); the rule is now the image's (g_ringForeign), graded by the last mutation.",
       "mutations": [
         {
           "file": "src/scene.c",
@@ -59345,7 +59374,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a map-built BG2 taller than 16 metatiles is a 32x64 tilemap (C0/79AE, BG2SC size 2): the elevator's shaft past its 256th line is the map's rows 16-31, as the cartridge's",
-      "notes": "2026-11-28 (disasm/notes/field_bg_tilemap.md sec. 7.6). C0/794E fills a map-built BG2's second tilemap half (+$400 words) with the map's columns 16-31 when it is wider than 16 metatiles (C0/7991), else with its rows 16-31 when it is taller (C0/79AE: chip rows $20-$3F, then `LDA #02 / STA $85` -- `$1D85` = 2, and FD/C124's channel-0 record BG2SC = `$1D7F | $1D85` = $6A: 32x64, the half BELOW); BG3's twin is C0/7D45 / `$86`. The port's picture (scene.c draw_layer, the composer's layers, the ring check and ring_cell_screen) put that half to the right and wrapped the layer every 256 lines. Playthrough leg 119, the Geno Dome's elevator (loc loaded at f15877, BG2 16x32 riding 4 lines a frame): from f16000 the bottom of the screen showed the shaft 128 lines off -- 1110 px on f16100, the room's two holes. scene.c mapRingDims / mapRingCell. The second line's cell count is the port's last ring change before the room's load. RE-PIN only with the cartridge's picture in hand. RE-PIN 2026-12-02 (1055 -> 1064 known, more words, still 0 not the cartridge's): a room-to-room load keeps the image -- the fill writes a camera-built layer's first half and one column, the rest keeps the room before's words (C0/0A96-0AF3); only a fight's boot, the overworld, a stage or the field menu (C2/940D clears VRAM) make the next fill forget (field.c g_ringForeign; playthrough leg 40's column 63 of BG2 keeps loc 0D6's 0100 words).",
+      "notes": "2026-11-28 (disasm/notes/field_bg_tilemap.md sec. 7.6). C0/794E fills a map-built BG2's second tilemap half (+$400 words) with the map's columns 16-31 when it is wider than 16 metatiles (C0/7991), else with its rows 16-31 when it is taller (C0/79AE: chip rows $20-$3F, then `LDA #02 / STA $85` -- `$1D85` = 2, and FD/C124's channel-0 record BG2SC = `$1D7F | $1D85` = $6A: 32x64, the half BELOW); BG3's twin is C0/7D45 / `$86`. The port's picture (scene.c draw_layer, the composer's layers, the ring check and ring_cell_screen) put that half to the right and wrapped the layer every 256 lines. Playthrough leg 119, the Geno Dome's elevator (loc loaded at f15877, BG2 16x32 riding 4 lines a frame): from f16000 the bottom of the screen showed the shaft 128 lines off -- 1110 px on f16100, the room's two holes. scene.c mapRingDims / mapRingCell. The second line's cell count is the port's last ring change before the room's load. RE-PIN only with the cartridge's picture in hand. RE-PIN 2026-12-02 (1055 -> 1064 known, more words, still 0 not the cartridge's): a room-to-room load keeps the image -- the fill writes a camera-built layer's first half and one column, the rest keeps the room before's words (C0/0A96-0AF3); only a fight's boot, the overworld or a stage make the next fill forget (the field menu's VRAM is the image's own since the same day: field-ring-menu-clear-vs-cartridge) (field.c g_ringForeign; playthrough leg 40's column 63 of BG2 keeps loc 0D6's 0100 words).",
       "mutations": [
         {
           "file": "src/scene.c",
@@ -59353,6 +59382,49 @@
           "replace": "  else if (lh != 16) { *LW = 512; *LH = 256; }   /* MUT: the half to the right */",
           "why": "C0/79AE's half is below (BG2SC size 2)"
         }
+      ]
+    },
+    {
+      "name": "field-ring-menu-clear-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_ring_cmp.py",
+        "menu-clear"
+      ],
+      "env": {},
+      "expect": [
+        "fieldring: menu-clear leg 66 +1422 frames of the leg's pad: BG1 1055 known words, 0 not the cartridge's; BG2 1861 known words, 0 not the cartridge's; BG3 2047 known words, 0 not the cartridge's",
+        "fieldring: menu-clear picture: 0 px differ at port -1; cells drawn from the tilemap BG1 0 BG2 0 BG3 0"
+      ],
+      "pin": [
+        "^fieldring: menu-clear leg ",
+        "^fieldring: menu-clear picture: "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "Masamune's leg (66), two X menus and their returns: the field menu's switch clears every tilemap word to 0000 (C2/940D), its first record puts the font at $7100-$77FF (C2/968D's FC77), and the return's fill writes only the first halves and one column -- the port's tilemap image holds the cartridge's VRAM in every word it knows (BG3's second half: the font; BG2's: the clear), and the frame is the cartridge's",
+      "notes": "2026-12-02 (field.c fieldRingMenuOpen; disasm/notes/playthrough_leg_ledger.md leg 40). The words the menu's screens write from buffers the port's menu does not keep (FBF8-FC0D, FC1B / FC29 / FB92's, FC37 / FC3E / FC45, FC4C, FC14 / E88A, D198) are not known. Derived by a workflow (an RE agent, two skeptics; legs 33 39 40 49 54 55 66 73 82 and the menu tour). Re-pin only against the cartridge.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "      g_fieldVram[0x7100 + k] = (uint16_t)(menuFontC2[0x200 + 2 * k] | (menuFontC2[0x201 + 2 * k] << 8));",
+          "replace": "      g_fieldVram[0x7100 + k] = (uint16_t)(menuFontC2[0x220 + 2 * k] | (menuFontC2[0x221 + 2 * k] << 8));   /* MUT */",
+          "why": "FC77 drains $7E:4E00 + $200 to word $7100: the font from tile 0x20, not another tile -- BG3's second half keeps it past the return"
+        },
+        {
+          "file": "src/field.c",
+          "find": "          else { fieldRingMenuOpen(menuExchOn != 0, menuLoaderOn != 0); g_ringForeign = 0; }",
+          "replace": "          else { fieldRingForget(); g_ringForeign = 1; }   /* MUT: the menu's VRAM not modelled */",
+          "why": "without the menu's clear and font in the image, BG2's and BG3's second halves are not known after the return"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_ring_cmp.py",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
       ]
     },
     {
@@ -59883,6 +59955,516 @@
           "replace": "          (void)0;  /* MUT: the host's 9E84 of a busy lead is lost */",
           "why": "a lead parking on his B0 in the walk's first frame starts the walk's animation a frame late"
         }
+      ]
+    },
+    {
+      "name": "field-picture-lead-keeps-facing-off-its-b0-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "lead-keeps-facing-off-its-b0"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: lead-keeps-facing-off-its-b0 leg 107 +3985 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: lead-keeps-facing-off-its-b0 "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "note_pass": "a lead whose script runs elsewhere keeps his facing however the d-pad points: only his B0's visit runs C0/9E84",
+      "notes": "ONLY THE LEAD'S B0 VISIT RUNS 9E84. C0/881E publishes the d-pad's intent every frame the control is on ($011F), but the facing / animation arm C0/9E84 runs only from the lead's op B0 (C0/3002 -> 3040 -> 9E29). The port's host took the routine's facing whenever the lead moved, at B0 or not (field.c leadRan9E84). MEASURED on the rule's cartridge, playthrough leg 107 (the gate's swirl, loc 0E3): the pilot's 90 pad f3968-f3979 publishes 10F0 while the lead runs ops 11 / 12 at priority 7; no 3040 visit ($1A03 unwritten f3955-f3996, PEEK_WRITEWATCH), $1602 stays 01 -- the port's 03 drew Crono turned for 28 frames (353 px). f3950-f4100 every 5 frames: 31 of 31 at 0 px. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "      if (f.vm && (dx || dy) && leadRan9E84) CtSceneActorSetFacing(f.vm, pObj, pfac);",
+          "replace": "      if (f.vm && (dx || dy)) CtSceneActorSetFacing(f.vm, pObj, g_collRam[0x1602] & 3);   /* MUT: the host's 9E84 facing at any visit */",
+          "why": "the host's routine turns a lead whose script is not on its B0: Crono faces right in the gate"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-box-band-takes-the-colour-window-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "box-band-takes-the-colour-window"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: box-band-takes-the-colour-window leg 122 +72975 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: box-band-takes-the-colour-window "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the box's lines take the colour window: WOBJSEL / CGWSEL on channel 5's edges",
+      "notes": "THE BOX TAKES THE COLOUR WINDOW. WOBJSEL bits 4-5 (window 1 on / inverted) with channel 5's per-line WH0/WH1 decide CGWSEL's clip and prevent modes per pixel. MEASURED on the rule's cartridge, playthrough leg 122 (f72975, a box's opening band): WOBJSEL 20, CGWSEL 12, W1 00..FF on the band's lines, so its last line shows its own record (CGADSUB 17, COLDATA 0: the raw colours); the port's bitmap fallback drew it 4 steps darker (256 px). field.c drawCtWindowPpu (window 2 still falls back). On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "      int in = colWin ? ((x >= g_tbWinL[line] && x <= g_tbWinR[line]) ^ colInv) : 0;",
+          "replace": "      int in = 0;   /* MUT: no window */",
+          "why": "the window is ignored: the band's lines lose their math"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-align-frame-keeps-the-intent-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "align-frame-keeps-the-intent"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: align-frame-keeps-the-intent leg 93 +88275 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: align-frame-keeps-the-intent "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the $0117 bit-5 align loop runs the event pass with no C0/881E: the lead keeps the intent it left",
+      "notes": "THE ALIGN FRAME HAS NO C0/881E. The $0117 bit-5 service's align loop C0/1781 is `JSR 885A / JSR 00BF`: the event pass runs, C0/881E does not, so op B0's lead visit on its last frame (C0/3040 -> 9E84) reads the intent the last 881E left ($1D2C/$1D2D 00 F0) and keeps the walk; only the RESUME frame's 881E zeroes it (C0/8831). The port's B0 arm zeroed it as 881E would (ct_vm.c g_vmBodyLeg). MEASURED on the rule's cartridge: playthrough leg 100 f105660-f105675 (the walk kept, 332 px) and leg 93 f88250 (the stand a frame early moved the anim drain's budget: the Roly's tiles were shipped before the fight's boot froze the field's VRAM, 48 px on every boot picture). On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "      if (!leadDefer && !leadPend && g_vmBodyLeg) {          // C0/882F / 8831 STZ $2C / $2D, on a frame that ran 881E",
+          "replace": "      if (!leadDefer && !leadPend) {   /* MUT: 881E's clear on every frame */",
+          "why": "the B0 arm zeroes the intent on the align frame: the Roly's tiles reach VRAM before the boot"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-diagonal-starts-from-the-leads-own-facing-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "diagonal-starts-from-the-leads-own-facing"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: diagonal-starts-from-the-leads-own-facing leg 106 +11625 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: diagonal-starts-from-the-leads-own-facing "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "note_pass": "C0/A108 starts from the lead's own $1602, not the host's stale mirror",
+      "notes": "THE DIAGONAL ARM READS THE LEAD'S OWN FACING. C0/A108 (9E84's slot for an up-right intent) keeps $1600,X when it is 00 or 03 and stores 03 otherwise. MEASURED on the rule's cartridge, playthrough leg 106 (f11601): the pad 90 from a lead the arrival's script turned down ($1602 = 01) -> 03; the port seeded the routine's byte from its mirror pfac (00, stale since the load) and the arm kept 00: Crono faced up for 50 frames (349-417 px). field.c, the lead controller. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "          if (f.vm) pfac = CtSceneMem7E(f.vm)[0x1600 + pObj * 2] & 3;",
+          "replace": "          ;   /* MUT: the host's mirror */",
+          "why": "the routine starts from the host's stale facing: Crono faces up on the diagonal"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-entry-fade-shows-the-live-page-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "entry-fade-shows-the-live-page"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: entry-fade-shows-the-live-page leg 156 f41800 +133 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: entry-fade-shows-the-live-page "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "note_pass": "a menu's entry fade is the field's own frame: the colour records' steps reach the picture",
+      "notes": "THE ENTRY FADE SHOWS THE LIVE PAGE. C0/0CCE (op C8's shop, exchange, save point, loader, naming: DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60) and C0/1949 (X / Y) halt the main loop, but the field's NMI keeps shipping $7E:2200 and its IRQ steps the tiles on $0153. MEASURED on the rule's cartridge: leg 156 (loc 1AA, the C8 00 exchange, f41922-f41936: palettes 1-3 step at f41922 / f41924 / f41932, shown two frames later), leg 144 (a shop, f46466-f46481: CGRAM follows the page, VRAM and OAM stand), leg 142 f33675. The port scaled the frame the open froze (5101-7016 px a picture). field.c fieldEntry: frames 1-15 of the fade are the field's own frame, as the resume's fieldResume. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "    int fieldEntry = (menuPhase == 1 && menuT < 15 && !inWorld && f.vm != NULL);",
+          "replace": "    int fieldEntry = 0;   /* MUT: the frozen frame */",
+          "why": "the fade scales the frame the open froze: the flame walls keep their colours"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-tech-list-wraps-with-no-scroll-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "tech-list-wraps-with-no-scroll"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: tech-list-wraps-with-no-scroll leg 144 f33700 +450 frames of the leg's pad: 0 px differ at port -3"
+      ],
+      "pin": [
+        "^fieldpicture: tech-list-wraps-with-no-scroll "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "note_pass": "the Tech list's cursor wraps at its ends when the list has no scroll range (C2/EA53)",
+      "notes": "THE TECH LIST WRAPS. C2/BB66-BB70 `STZ $0DDB / LDA #08 / STA $00 / LDY $0F49 / JSR C2/EA81`: a page of 8, $57 = max(0, n-8), $0DDC = min(n,8)-1; C2/B70A `JSR C2/EA53`: with $57 = 0 an edge wraps (Down -> $0DDB, Up -> $0DDC), with a range C2/B72F scrolls and stops. MEASURED on the rule's cartridge, playthrough leg 144 (f34134, Marle's eight techs, the cursor on the last): Down -> $54 = 00 (Aura), the blip on f34136, A opens Aura's target. The port clamped: its B presses closed the menu one press early and the leg ran 34 frames apart to its end (the f34200-f47058 samples the earlier audits filed as the load clock). On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "                  if (edge) cell = down ? 0 : last;                       // 2EA6A AND #04: $0DDB / $0DDC",
+          "replace": "                  if (edge) cell = down ? last : 0;   /* MUT: clamp */",
+          "why": "the cursor clamps at the list's end: A confirms Life 2 instead of Aura"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-death-scan-after-the-counters-action-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "death-scan-after-the-counters-action"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: death-scan-after-the-counters-action leg 157 f6900 +1992 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: death-scan-after-the-counters-action "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "note_pass": "CF/FE20's stores for a corpse with no routine come after the counter's whole action (C1/881C)",
+      "notes": "THE DEATH SCAN WAITS FOR THE COUNTER'S ACTION. C1/881C -> C1/AC5E -> AC75 -> CF/FE20 (FE2D INC $A0A8,X / FE30 STZ $AEB0,X / FE33 STZ $98A4,X) for a corpse with no routine runs after the counter loop C1/8671-8819, whose C1/8780 `JSR C1/8CF9` plays each counter's whole action. MEASURED on the rule's cartridge, playthrough leg 157 (fight 2, Lavos's death counter f8860-f8896): $A0AB 00 until f8897 (02 by CF/FE30), so Crono's Lightning2 confirmed at f8886 opens its target select on him; the port's stores at the counter's decode marked him (C1/2051 skips $A0A8 != 0) and vetoed the select (404 px). battle.c battleTickBody, battleCounterPhase. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "    if (!battleCounterPhase(h))                                   // (the counters' actions over: C1/881C)",
+          "replace": "    if (1)                                                        /* MUT: at the decode */",
+          "why": "the stores land at the counter's decode: the target select is vetoed"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-exit-puts-the-bracket-off-screen-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "exit-puts-the-bracket-off-screen"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: exit-puts-the-bracket-off-screen leg 157 f6900 +2025 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: exit-puts-the-bracket-off-screen "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "note_pass": "CF/FCC9 `STA $0900` puts OAM entries 0-3 off screen at the fight's exit",
+      "notes": "THE EXIT HIDES ENTRIES 0-3. CF/FBE5's exit, once $A4 reads 3: FCC5 STZ $E5 / FCC7 LDA #FF / FCC9 STA $0900 (the X-high bit of entries 0-3: the bracket or the target hand off screen). MEASURED on the rule's cartridge, playthrough leg 157: $0900 = FF by CF/FCCC on f8904 (the hand, fight 2) and f21230 (the bracket, fight 5), gone from the picture two later; the port kept drawing them from its latches (156 px through the tail). battle.c battleFbe5Step / the flee path. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "      s[0x00E5] = 0; s[0x0900] = 0xFF; h->brkOn = 0; h->handVis = 0; h->fbe5St = 3; return 0;",
+          "replace": "      s[0x00E5] = 0; s[0x0900] = 0xFF; h->fbe5St = 3; return 0;   /* MUT: latches kept */",
+          "why": "the hand stays on through the exit tail"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-victory-stager-types-a-glyph-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "victory-stager-types-a-glyph"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: victory-stager-types-a-glyph leg 157 f17600 +3625 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: victory-stager-types-a-glyph "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "note_pass": "C1/356D's `JSL CD0009` types one more glyph on the victory's frame",
+      "notes": "THE VICTORY STAGER TYPES. C1/8186 #08 -> C1/356D opens with `JSL CD0009` (CD/04AA) before any wait: with no program to tear down (CD/04B5-04C2) it reaches CD/04DB `JSR CD/04DF`, a second typewriter step after the main loop's own. MEASURED on the rule's cartridge, playthrough leg 157 (f21220, fight 5's victory): CD04DB / CD04DF twice in the frame, $CCED 08 -> 0A; the port typed the '!' a step late (27 px). battle.c, the victory entry. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "    if (s[0xCD05] && !(!s[0xCE11] && s[0xCCEA] && !s[0xA013])) battleTypewriterStep(h);",
+          "replace": "    ;   /* MUT: no stager step */",
+          "why": "the box's last glyph comes a step late"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-tail-shows-the-counters-before-the-drift-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "tail-shows-the-counters-before-the-drift"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: tail-shows-the-counters-before-the-drift leg 157 f6900 +2030 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: tail-shows-the-counters-before-the-drift "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "note_pass": "the exit tail's NMI stores the scroll counters before its drift",
+      "notes": "THE TAIL'S SCROLL IS BEFORE THE DRIFT. D1/F4C0 (the exit tail's NMI) stores $2C70..$2C7B into BG1-3 H/VOFS (F4F5-F545, long stores) and only then F549 `JSL CD/0C89` (C0/2C41's drift) and F54D FD/FFF7: the picture keeps the fight's phase between the palette and the scroll. MEASURED on the rule's cartridge, playthrough leg 157 (f8930 / f21249 / f21257: the water's palette steps alone, its scroll on the next picture; 31295 px) and leg 137 f55575 (202 px). battle.c CtBattleTailFrame keeps the words (CtBattleArenaFillWords). On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  memcpy(gArenaFillWords, h->mem + 0x2C70, sizeof gArenaFillWords); gArenaFillMem = h->mem;",
+          "replace": "  if (gArenaFillMem == h->mem) gArenaFillMem = NULL;   /* MUT: the live counters */",
+          "why": "the tail draws the drifted counters: the water steps scroll and palette together"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-hands-take-the-service-palette-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "hands-take-the-service-palette"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: hands-take-the-service-palette leg 116 f118200 +975 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: hands-take-the-service-palette "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "note_pass": "CF/E6AA rewrites OAM entries 0-3's palette from $9F46 every service pass",
+      "notes": "E6AA OWNS ENTRIES 0-3'S PALETTE. CF/E6AA-E6D3 (every bank-CF service pass) `LDA $0703 / AND #F1 / ORA $9F46 / STA $0703` for $0703/$0707/$070B/$070F; C1/1992's hand build writes 32 after it in the frame. MEASURED on the rule's cartridge, playthrough leg 116 (f119154 $9F46 02 -> 0A by op C9): the hands ship 32 on the picture after a rebuild and 3A on the next three; the bracket turns 3A/7A/BA/FA on f119156 with no rebuild. The port drew the hand on palette 1 always (156-414 px). battle.c bank-CF pass, battle.h handOam.attr, field.c battleTargetCursorRender. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "      h->handOam[k].attr = (uint8_t)((h->handOam[k].attr & 0xF1) | s[0x9F46]);",
+          "replace": "      ;   /* MUT: the hand keeps 32 */",
+          "why": "the hands stay lavender: palette 1"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-linked-object-keeps-the-pre-teleport-point-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "linked-object-keeps-the-pre-teleport-point"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: linked-object-keeps-the-pre-teleport-point leg 143 f46950 +4275 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: linked-object-keeps-the-pre-teleport-point "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "note_pass": "an object linked through bit 6 keeps its leader's pre-teleport point that frame",
+      "notes": "THE LINKS COME BEFORE THE TELEPORT. CF/E74A's IRQ chain runs the movers, then the links CF/ECC2 (bit 6: object (link & 7)'s $A240/$A250), then the compose; a script's teleport (C1/5652-5664) is the main loop's, after it. MEASURED on the rule's cartridge, playthrough leg 143 (the Goon's Hurricane, f51224): $A242 = 8F by CF/ECFF, $A252 = B0 by CF/ED0B, then $A240 = 90 by C1/565C; object 1's strand drawn at 8F/B0 on f51225 (154 px), also legs 138 f66494 / f66525 and 142 f42225. battle.c, after the track loop. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "      if (!(pm & (1 << k))) continue;",
+          "replace": "      continue;   /* MUT: no carry */",
+          "why": "the linked strand takes the teleported point a picture early"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-teardown-stages-the-shadows-after-its-wait-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "teardown-stages-the-shadows-after-its-wait"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: teardown-stages-the-shadows-after-its-wait leg 159 +64125 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: teardown-stages-the-shadows-after-its-wait "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "CD/048F stages the arena's shadows after a wait: D1/E7AF copies them a frame later",
+      "notes": "THE TEARDOWN STAGES AFTER ITS WAIT. CD/0453's long path: CD/0E61 arms the fade record, CD/048C `JSR CD/3E75` waits, CD/048F `JSR CD/0CF6` stages $BE89/$BE8B/$BE91/$BE93, and only the next NMI's D1/E7AF-E7C7 copies them into the live records. MEASURED on the rule's cartridge, playthrough leg 159 (f64125, the Core): $BE91 = 02 01 by CD/0D0E with $BE8D still 11 00, $BE8D = 13 02 by D1/E7B5 on f64126; the port's teardown step ran ahead of its NMI head and BG2 came on a frame early, un-faded (33912 px). battle.c g_fxShadowStageDue. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  if (h->fxTeardownLong && t == P + 1) { if (g_fxTeardownPreNmi) g_fxShadowStageDue = 1; else battleShadowStage(s); }",
+          "replace": "  if (h->fxTeardownLong && t == P + 1) battleShadowStage(s);   /* MUT: at once */",
+          "why": "the shadows reach the live records at once: the Core's scene flashes"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-wave-bg3-on-the-shown-camera-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "wave-bg3-on-the-shown-camera"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: wave-bg3-on-the-shown-camera leg 122 f69900 +75 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: wave-bg3-on-the-shown-camera "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "note_pass": "the window wave's BG3 sits on the camera the shown HDMA set holds",
+      "notes": "THE WAVE'S BG3 IS ON THE SHOWN CAMERA. A park before C0/00C7 keeps the last HDMA set on screen while the live camera steps; the crop takes BG1's word from that set ($7F:1508/150A, set B +4) and so must BG3's window wave. MEASURED on the rule's cartridge, playthrough leg 122 (f69967-f69986, $0153 held 00): $1D89 0011 live, $7F:150A 0010 shown; the port's BG3 sat a line off (12512 px). field.c, the BG3 row wave. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "            cyp -= (int16_t)((pg[0x1D89] | (pg[0x1D8A] << 8)) - (pg[0x1150A + t] | (pg[0x1150B + t] << 8)));",
+          "replace": "            ;   /* MUT: the live camera */",
+          "why": "BG3 on the live camera: the water a line off under the park"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-decision-hand-takes-the-text-palette-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "decision-hand-takes-the-text-palette"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: decision-hand-takes-the-text-palette leg 57 +4875 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: decision-hand-takes-the-text-palette "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the decision hand is BG3 characters FC-FF drawn in the text's palette (CGRAM 9-11)",
+      "notes": "THE DECISION HAND IS BG3. C0/F05E writes 28FC 28FD / 28FE 28FF (palette 2, priority 1) at the window map's $1C02 / $1C22 + $40*line; characters FC-FF at $57E0 are C0/6F5E's $FF:9260 (the menu font's 0x60-0x63), shipped at every load. Their colours are CGRAM 9-11, the text's: C0/70E9's 0C63 / 18C6 / 739C, or a fight's CC/E6B7 1483 / 4A51 / 7FFF until the next load. MEASURED on the rule's cartridge, playthrough leg 57 (the Medina inn, f4815-f4915, a fight and no load since): the hand in 1483 / 4A51 / 7FFF; the port's fixed oracle-lifted image (src/data/dlg_cursor.h) in the load's colours, 115 px. field.c drawChoiceBox. Leg 21 f160 (the load's colours) stays 0 px. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "          uint16_t cw = g_tbTextCgram ? (uint16_t)(g_tbTextCgram[(pal * 4 + c) * 2] | (g_tbTextCgram[(pal * 4 + c) * 2 + 1] << 8))",
+          "replace": "          uint16_t cw = 0 ? (uint16_t)(g_tbTextCgram[(pal * 4 + c) * 2] | (g_tbTextCgram[(pal * 4 + c) * 2 + 1] << 8))   /* MUT: the load's colours */",
+          "why": "the hand keeps the load's colours after a fight"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
       ]
     },
     {

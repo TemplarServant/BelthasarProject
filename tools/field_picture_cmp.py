@@ -345,6 +345,50 @@ PICTURES = {
     # Leg 107 (loc 0E3): the lead's function parks on its B0 in the walk's first frame, and that visit's C0/9E84 starts
     # the walk's animation in the same frame (f4050: the second step of the cycle).
     'lead-b0-visit-selects-the-walk': dict(leg='107_keepers_dome', at=0, frames=4050, own=True, clock=True),
+    # Leg 107 (the gate's swirl, loc 0E3): the pilot's diagonal f3968-f3979 publishes an intent while the lead runs a
+    # called function's loop at priority 7; only a B0 visit runs C0/9E84, so Crono keeps facing down (f3985).
+    'lead-keeps-facing-off-its-b0': dict(leg='107_keepers_dome', at=0, frames=3985, own=True, clock=True),
+    # Leg 93 (a `$0117` bit-5 tile copy before the Roly's fight, f88250): the align loop C0/1781 runs the event pass with
+    # no C0/881E, so the lead's B0 visit on its last frame keeps the intent 881E left and the walk; the stand comes a frame
+    # later, and with it the anim drain's budget -- the Roly's tiles stay queued when the fight boots (f88275).
+    'align-frame-keeps-the-intent': dict(leg='93_ozzie_way', at=0, frames=88275, own=True, clock=True),
+    # Leg 106 (f11601): a diagonal pad from a lead a script turned down; C0/A108 starts from his own `$1602` = 01 and
+    # turns him right (f11625).
+    'diagonal-starts-from-the-leads-own-facing': dict(leg='106_end_of_time', at=0, frames=11625, own=True, clock=True),
+    # Leg 156 (loc 1AA, the `C8 00` exchange's entry fade, f41922-f41936): the field's NMI ships the live page the colour
+    # records step, so the flame walls change colour under the fade (f41933).
+    'entry-fade-shows-the-live-page': dict(leg='156_out_to_the_bucket', at=41800, frames=133, own=True, clock=True),
+    # Leg 144 (Marle's Tech list, eight rows, f34134): Down on the last row wraps to the first (C2/EA53 with `$57` = 0),
+    # so A opens Aura's target (f34150).
+    'tech-list-wraps-with-no-scroll': dict(leg='144_omen_restock_c', at=33700, frames=450, own=True, clock=True),
+    # Leg 116 (a fight from f118288; op C9 sets `$9F46` bit 3 at f119154): CF/E6AA rewrites OAM entries 0-3's palette
+    # every pass, so the target hands are palette 5 on three pictures of four (f119175).
+    'hands-take-the-service-palette': dict(leg='116_ocean_palace_halls', at=118200, frames=975, own=True, clock=True),
+    # Leg 143 (the Goon's Hurricane, a fight from f47023; a teleport on f51224): the links run before the script's
+    # teleport, so the linked strand keeps the pre-teleport point that picture (f51225).
+    'linked-object-keeps-the-pre-teleport-point': dict(leg='143_omen_circuit_c', at=46950, frames=4275, own=True, clock=True),
+    # Leg 159 (the Core, an effect teardown f64124): CD/048F stages the arena's shadows after a wait, so D1/E7AF copies
+    # them a frame later -- BG2 stays off until the palette record has blacked it (f64125).
+    'teardown-stages-the-shadows-after-its-wait': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=64125, own=True, clock=True),
+    # Leg 157 (fight 2, Lavos's death counter f8860-f8896): CF/FE20's stores for a corpse with no routine wait for the
+    # counter's whole action, so Crono's Lightning2 opens its target select on him (f8892).
+    'death-scan-after-the-counters-action': dict(leg='157_day_of_lavos_nine_fights', at=6900, frames=1992, own=True, clock=True),
+    # Leg 157 (fight 2's exit, f8904): CF/FCC9 `STA $0900` puts OAM entries 0-3 off screen -- the target hand gone (f8925).
+    'exit-puts-the-bracket-off-screen': dict(leg='157_day_of_lavos_nine_fights', at=6900, frames=2025, own=True, clock=True),
+    # Leg 122 (Lavos's scene over the water, f69967-f69986): a park holds the last HDMA set, and the window wave's BG3
+    # sits on the camera that set shows, not the live one a line on (f69975).
+    'wave-bg3-on-the-shown-camera': dict(leg='122_golem_twins_lavos', at=69900, frames=75, own=True, clock=True),
+    # Leg 122 (a box's opening band, f72975): WOBJSEL 20 / CGWSEL 12 -- the colour window 1 on channel 5's edges, math
+    # prevented outside it -- so the band's last line shows its own record, the window's raw colours.
+    'box-band-takes-the-colour-window': dict(leg='122_golem_twins_lavos', at=0, frames=72975, own=True, clock=True),
+    # Leg 157 (fight 2's exit tail, f8920 on): D1/F4C0 stores the scroll counters before its drift, so the water's
+    # palette steps alone on f8930 and its scroll on the next picture.
+    'tail-shows-the-counters-before-the-drift': dict(leg='157_day_of_lavos_nine_fights', at=6900, frames=2030, own=True, clock=True),
+    # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
+    # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
+    'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),
+    # Leg 157 (fight 5's victory, f21220): C1/356D's `JSL CD0009` types one more glyph of the box (f21225).
+    'victory-stager-types-a-glyph': dict(leg='157_day_of_lavos_nine_fights', at=17600, frames=3625, own=True, clock=True),
     # Leg 125 (the Blackbird, Byte's fight): an effect object's pixels carry its own attribute's priority, not its
     # combatant's -- the smoke cloud (OAM 12-23, priority 3) stands over the floor's priority tiles.
     'fx-object-keeps-its-own-priority': dict(leg='125_blackbird_wing', at=0, frames=752, own=True, clock=True),

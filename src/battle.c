@@ -4826,6 +4826,7 @@ static void battleTargetHandBuild(CtBattleHost* h) {
   uint8_t* s = h->mem;
   int set[11], n = CtBattleTargetHandSet(h, s, set, 11);
   h->handVis = 0;                                                // C1/198A-198F: all four parked
+  for (int k = 0; k < 4; k++) h->handOam[k].attr = 0x32;         // C1/1992-199D LDA #32 / STA $0703,$0707,$070B,$070F
   h->handPage = 0xFF;
   if (n >= 2) {                                                  // C1/1A7B
     battleTargetHandSprite(h, 0, set[0]);
@@ -7901,7 +7902,8 @@ static void battleApplyHpED1A(CtBattleHost* h, int tgt, int dmg) {
                 scanRuns ? "runs (CD/0024)" : scanStands ? "stands (FE7E)" : "cleared (FE7B)", h->deathSfxDue[dslot]);
       // CF/FE2D-FE33 for a death with no routine: CF/FE20 runs from C1/AC75, behind C1/881C, i.e. after the close's counter
       // loop (C1/8686) -- whose condition 20 (C1/97AB, a fallen enemy's block 2) reads the death byte `$AEB3,slot` these
-      // stores clear. Masa & Mune's fallen counter 7F (leg 67) needs it still set. Run after that decode (below).
+      // stores clear. Masa & Mune's fallen counter 7F (leg 67) needs it still set. Run once the counters' actions are
+      // over (battleTickBody, battleCounterPhase).
       if (tgt >= 3 && tgt < 11 && !scanRuns) gDeathScanPend[tgt] = 1;   // (a routine's: at its start, battleDeathRoutineStart)
       if (!scanRuns && !scanStands) s[0x96F5 + tgt] = 0;   // FE7B STZ $96F5,X: the presence cleared -- no routine, no corpse
       else if (scanStands) {                  // FE7E: no routine -> the corpse stands undissolved (GATO, X5)
@@ -14773,6 +14775,27 @@ static void battleAscTick(CtBattleHost* h, int rel) {
   battleLinkParts(h);                                              // CF/E75C: after this frame's movers (CF/E750)
   battleFxObjFollow(h);
   if (!h->composeHeld) battleTrailCompose(h);                      // the compose's CF/E909-E91E -> CF/E92C (CF/E764's gate)
+  // A script's teleport of an effect object (C1/5652-5664) is the main loop's, after this frame's IRQ chain: the links
+  // (CF/ECC2) copied the object's point as it stood BEFORE the teleport, so an object linked to it through bit 6 (CF/ECEF-
+  // ED0E) keeps that point until the next frame's links -- in the compose and in WRAM. MEASURED on the rule's cartridge,
+  // playthrough leg 143 (the Goon's Hurricane, f51224): `$A242 = 8F by CF/ECFF`, `$A252 = B0 by CF/ED0B`, then `$A240 =
+  // 90 by C1/565C`, `$A250 = B1 by C1/5664`; object 1's strand is drawn at 8F/B0 on f51225's picture and takes 90 on
+  // f51225's links. The port's links run after its track loop, so they saw the teleport.
+  if (gFxPosScript) {
+    uint8_t* s = h->mem;
+    int pm = gFxPosScript & 0xFF;
+    for (int o = 7; o >= 0; o--) {                                 // CF/ECC5-ED13's order (X = 7..0)
+      int link = s[0xA437 + o];
+      if ((link & 0x80) || !(link & 0x40)) continue;
+      int k = link & 7;
+      if (!(pm & (1 << k))) continue;
+      gFxPreX[o] = gFxPreX[k]; gFxPreY[o] = gFxPreY[k]; pm |= 1 << o;
+      s[0xA240 + 2 * o] = (uint8_t)gFxPreX[k]; s[0xA241 + 2 * o] = (uint8_t)(gFxPreX[k] >> 8);
+      s[0xA250 + 2 * o] = (uint8_t)gFxPreY[k]; s[0xA251 + 2 * o] = (uint8_t)(gFxPreY[k] >> 8);
+      h->ascScrX[8 + o] = gFxPreX[k] & 0xFF; h->ascScrY[8 + o] = gFxPreY[k] & 0xFF;
+    }
+    gFxPosScript = pm;
+  }
   if (!h->composeHeld) for (int o = 0; o < 8; o++) {
     const uint8_t* m = h->mem;
     int px = m[0xA240 + 2 * o] | (m[0xA241 + 2 * o] << 8), py = m[0xA250 + 2 * o] | (m[0xA251 + 2 * o] << 8);
@@ -15861,7 +15884,10 @@ static int battleFbe5Step(CtBattleHost* h) {
     case 1: s[0x00E5]++; h->fbe5St = 2; return 0;                 // FCBA INC $E5 / FCBC JSR CF/FCFB
     case 2:
       if (s[0x00A4] != 3) { s[0x00E5] = 0; h->fbe5St = 1; return 0; }   // FCBF-FCC3 BNE ->FCB5: STZ $E5, wait
-      s[0x00E5] = 0; s[0x0900] = 0xFF; h->fbe5St = 3; return 0;   // FCC5-FCC9, FCCC JSR CF/FCFB
+      // FCC9's `STA $0900` sets the X-high bit of OAM entries 0-3, so the bracket or the target hand is off screen from
+      // the next NMI on (the entries' latches, shipped by battleNmiHead). MEASURED on the rule's cartridge, playthrough
+      // leg 157: `$0900 = FF by CF/FCCC` on f21230 (the bracket) and f8904 (the hand), gone from the picture two later.
+      s[0x00E5] = 0; s[0x0900] = 0xFF; h->brkOn = 0; h->handVis = 0; h->fbe5St = 3; return 0;   // FCC5-FCC9, FCCC JSR CF/FCFB
     case 3: battleFbe5HpFloor(h); h->fbe5St = 0; return 1;        // FCCF-FCE4, FCE9 JSL CD/0006
   }
   return 0;
@@ -18568,6 +18594,7 @@ staged:
 // CD/0009 once C1/109D's wait has returned), so the NMI that publishes it is the next frame's. The port's tick runs
 // that CD/0009 (battleFxTeardown) ahead of its NMI section, so the record it arms waits for the next tick's commit.
 static int g_fxTeardownPreNmi, g_fxPalArmedPreNmi;
+static int g_fxShadowStageDue;                                    // CD/048F's stage, owed after this tick's NMI head
 static void battleFxPalCommit(CtBattleHost* h) {
   uint8_t* s = h->mem;
   battleShakeFrame(h);                                             // CD/0B51-0C47 (the shake's two axes and $CCC0)
@@ -21625,9 +21652,13 @@ void CtBattleTailFrame(CtBattleHost* h, int db0) {
   // it was), `TRB $53`, FD/C1EE: the field's tables are live again under the tail, and its STA $420C (absolute: the
   // interrupted code's bank) decides whether they run (CtAudioSetRuleHdma, the exit's chain).
   h->mem[0x0153] |= 0x80; CtHdmaTableBuild(h->mem); CtHdmaTableBuild(h->mem); h->mem[0x0153] &= 0x7F;
-  // D1/F4F5-F545: the six scroll registers take `$2C70..$2C7B` themselves -- no records any more -- and the tail's
-  // pictures are on the field's diagonal, where the live counters are the picture's (CtBattleArenaFillWords: none).
-  if (gArenaFillMem == h->mem) gArenaFillMem = NULL;
+  // D1/F4F5-F545: the six scroll registers take `$2C70..$2C7B` themselves -- no records any more -- with long stores, and
+  // BEFORE D1/F549's drift: the picture shows the counters as the last NMI left them, the fight's phase between the
+  // palette and the scroll kept into the tail (CtBattleArenaFillWords: these words). MEASURED on the rule's cartridge,
+  // playthrough leg 157 (both exits, f8920 on / f21247 on): the palette steps alone on f8930 / f21249 / f21257 and the
+  // scroll on the frame after; the port drew the tail from the drifted counters, a step ahead, and never made those
+  // pictures (31295 px each).
+  memcpy(gArenaFillWords, h->mem + 0x2C70, sizeof gArenaFillWords); gArenaFillMem = h->mem;
   battleFieldScrollTick(h->mem);                                   // D1/F549 JSL CD/0C89 -> C0/0002 -> C0/2C41
   battleObjSlotFrame(h);                                           // D1/F54D JSL FD/FFF7 -> FD/E39C
 }
@@ -21836,7 +21867,12 @@ static int battleFxTeardownStep(CtBattleHost* h) {
         { battleFxPalRecordArm(s, ROM_FX_PALREC_TEARDOWN); if (g_fxTeardownPreNmi && (s[0xCCE5] & 0x80)) g_fxPalArmedPreNmi = 1; }
     }
   }
-  if (h->fxTeardownLong && t == P + 1) battleShadowStage(s);       // CD/048F JSR CD/0CF6
+  // CD/048F JSR CD/0CF6, after CD/048C's `JSR CD/3E75` -- a wait, so the NMI that copies the staging into the live
+  // records (D1/E7AF) is the next frame's. A step run ahead of this tick's NMI head stages after it. MEASURED on the
+  // rule's cartridge, playthrough leg 159 (f64125, the Core): `$BE91 = 02 01 by CD/0D0E` with `$BE8D` still 11 00,
+  // then `$BE8D = 13 02 by D1/E7B5` on f64126; the port turned BG2 on a frame before the palette record blacked it
+  // (33912 px, the scene un-faded for one picture).
+  if (h->fxTeardownLong && t == P + 1) { if (g_fxTeardownPreNmi) g_fxShadowStageDue = 1; else battleShadowStage(s); }
   if (t == (h->fxTeardownLong ? P + 16 : P)) battleFxTeardownTail(s);  // CD/0497-04A1
   if (t + 1 >= (h->fxTeardownLong ? P + 17 : P + 1)) {
     h->fxTeardownT = 0;                                            // CD/04A2's frame done: CD/0009 returns
@@ -22103,7 +22139,7 @@ static int battleFleeStageTick(CtBattleHost* h) {
     // CD/0453 runs whole here, not only its frames: the effect's colours 24-31 come back from $CCEE at its t 20
     // (CD/0E23), the shadows at t 5, `$CCEA` clears, so an effect that ended the battle does not leave its palette in
     // the field.
-    if (e == 4) s[0x0900] = 0xFF;                                 // CF/FCC7-FCC9 (then CF/FCCC's wait)
+    if (e == 4) { s[0x0900] = 0xFF; h->brkOn = 0; h->handVis = 0; }   // CF/FCC7-FCC9 (then CF/FCCC's wait): entries 0-3 off
     if (e == 5) battleFbe5HpFloor(h);                             // CF/FCCF-FCE4, then FCE9 JSL CD/0006 -> CD/03B4
     // CD/03B4's head: `LDA $2A21 / BPL ->03C1 / LDA $2A1F / AND #BF / STA $2A1F` -- a fight with $2A21 bit 7 gives up
     // $2A1F bit 6 (the field's music kept through the fight) as it ends, so its exit posts CD/039E's fade, waits its
@@ -22692,6 +22728,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
     if (!sndStalled) h->schedWalk = battleIterFrameA(h, fxTd); // frame A: C1/109D's wait has returned
   }
   battleNmiHead(h);                                            // D1/E7AF + CD/08A4-08F1 (the effect layer's NMI head)
+  if (g_fxShadowStageDue) { g_fxShadowStageDue = 0; battleShadowStage(h->mem); }   // (the teardown's CD/048F, above)
   // C0/0409, the tail of the field's staging C0/039B (C0/038F, in C0/024C): `LDX #2000 / LDY #2200 / LDA #01FF / MVN
   // $7E,$7E` -- the whole base page onto the live page, in the iteration that ends at C0/18A4 (tick 1 here), before its
   // C0/00DE steps the colour records. MEASURED on the rule's cartridge, playthrough leg 51 (`--monitor 7E229E:2 --writer`
@@ -22772,6 +22809,16 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
     battleRebuildReqFrame(h);                                  //   CF/E73B-E745: $9931 -> the $993A rebuild request
     battlePulseFrame(h);                                       //   CF/E5AA-E5DB: $A4EF -> the bracket's grey
     battleFxPalRotateFrame(h);                                 //   CF/E602: op 6B's rotation, right after it
+    // CF/E6AA-E6D3, every pass (both of E5AA's paths reach it, FE607 / FE60F / FE637 / the fall-through): OAM entries
+    // 0-3's attribute `LDA $0703 / AND #F1 / ORA $9F46 / STA $0703` (and $0707 / $070B / $070F) -- the palette field
+    // follows `$9F46` (op C9's EOR #08 sets palette 5) whatever the four entries hold, the bracket or the hand. The main
+    // loop's own writes (C1/1115's bracket, C1/1992's 32 for the hand) come after it in the frame. MEASURED on the
+    // rule's cartridge, playthrough leg 116 (f119154 `$9F46` 02 -> 0A): the hands ship 32 on the picture after a rebuild
+    // and 3A on the next three; the bracket turns 3A/7A/BA/FA on f119156 with no rebuild ($9931 = BE).
+    for (int k = 0; k < 4; k++) {
+      h->brkOam[k].attr = (uint8_t)((h->brkOam[k].attr & 0xF1) | s[0x9F46]);
+      h->handOam[k].attr = (uint8_t)((h->handOam[k].attr & 0xF1) | s[0x9F46]);
+    }
   }
   battleSysMsgFrame(h);                                        // D1/E7EC + CD/04DF: a posted system box's open and close
   battleIconBuildFrame(h);                                     // CF/EDC0 -> CF/EE2C: the status icons' timer/cursor
@@ -22882,8 +22929,14 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   if (!wasFrozen) battleScriptSfxFlush(h);
   if (!battleDeathHold(h)) {
     battleReactiveCounterTick(h, 1);   // the close's counter loop, before C1/881C's scan (below)
-    for (int c = 3; c < 11; c++)       // C1/881C -> C1/AC75 -> CF/FE20: the deaths with no routine, after the loop
-      if (gDeathScanPend[c]) { gDeathScanPend[c] = 0; battleDeathScanStores(h, c); }
+    // C1/881C -> C1/AC75 -> CF/FE20: the deaths with no routine, after the loop -- after each counter's whole action
+    // (C1/8780 `JSR C1/8CF9` plays it), not at its decode. MEASURED on the rule's cartridge, playthrough leg 157 (fight 2,
+    // Lavos's death counter, f8860-f8896): `$A0AB` stays 00 and `$AEB3` 01 until f8897 (`$A0AB = 02 by CF/FE30`, `$AEB3 =
+    // 00 by CF/FE33`), so Crono's Lightning2 confirmed at f8886 opens its target select on the dying Lavos; the port's
+    // stores at the decode had marked him (`$A0A8,X` != 0, C1/2051) and vetoed the select (404 px, f8888-f8904).
+    if (!battleCounterPhase(h))                                   // (the counters' actions over: C1/881C)
+      for (int c = 3; c < 11; c++)
+        if (gDeathScanPend[c]) { gDeathScanPend[c] = 0; battleDeathScanStores(h, c); }
   }
   battleAdvanceDissolves(h);   // battle_dissolve.md part 2: the dying enemy's corpse dither-clears (paced per render
                                 //   frame like the popups). Runs first of the simulation ticks because it owns the
@@ -23096,7 +23149,13 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
     h->glb[0x1EC] = 0; h->endReason = 1;
     s[0xA5A9] = 0xFF;                                         // C1/817E-8183
     battleStatusClearEA9D(h);                                 // C1/8183 JSR C1/EA9D
-    s[0xA0FE]++;                                              // C1/8186 #08 -> C1/356D: JSL CD/0009, INC $A0FE (C1:3574)
+    // C1/8186 #08 -> C1/356D opens with `JSL CD0009` (CD/04AA), before any wait: when no program is to be taken down
+    // (CD/04B5-04C2: `$CE11` = 0, `$CCEA` != 0 and `$A013` = 0 would enter CD/0453 first) it reaches CD/04DB `JSR
+    // CD/04DF`, one more typewriter step after the main loop's own this frame. MEASURED on the rule's cartridge,
+    // playthrough leg 157 (f21220, the victory's frame): CD04DB / CD04DF twice in the frame, `$CCED` 08 -> 0A; the port
+    // typed the box's last glyph a frame-step late (27 px over f21222-f21228).
+    if (s[0xCD05] && !(!s[0xCE11] && s[0xCCEA] && !s[0xA013])) battleTypewriterStep(h);
+    s[0xA0FE]++;                                              // C1/356D: INC $A0FE (C1:3574)
     for (int x = 7; x >= 0; x--) BT_MVACTIVE(h, x) = 0;       // C1/3574-357B `LDX #0007 / STZ $98A7,X / DEX / BPL`: every
                                                               //   segment in flight ends -- the NMI's stepper has nothing left
     // C1/357D-3587 `LDX #0002 / STX $94 / JSR C1/30B6 / DEC $94 / BPL`: the three seats' icon arms cleared and, for

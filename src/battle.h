@@ -402,7 +402,7 @@ typedef struct CtBattleHost {
   // = entry k shown, its $0900 X-high bit clear) and as the next NMI uploaded them (battle.c battleMenuPassTail -- the
   // bracket and the hand share the four entries, so a write of one ends the other). handPage = the `$960B` the multi arm
   // started its sprites 1-3 at (C1/1AA7), FF for the single arm; the rebuild leaves the next page in `$960B` (C1/1AF8).
-  struct { uint8_t x, y, cmb; } handOam[4], handOamShown[4];
+  struct { uint8_t x, y, cmb, attr; } handOam[4], handOamShown[4];   // attr: C1/1992's 32, CF/E6AA's $9F46 bits
   uint8_t handVis, handVisShown;
   uint8_t handPage, handPageShown;
   int fxScriptFlashMask;     // bit k = combatant k's uploaded attribute is palette 4 (a script's op 69): drawn from CGRAM row 4
