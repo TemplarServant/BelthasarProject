@@ -915,6 +915,16 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     C0/9E84 (3002 -> 3040 -> 9E29) and the walk's animation starts that frame (`$1682` 01, `$1603` 07 on f4041). The
     port's host keeps its 9E84 only for a lead already on the B0, so the walk began a frame later. ct_vm.c
     CtSceneLeadAnimPend. f4030-f4101: 72 of 72 at 0 px. `field-picture-lead-b0-visit-selects-the-walk-vs-cartridge`.
+* **Leg 40, the image outlives a room's load (2026-12-02, partial).** Two workflows (RE agents, skeptics) derived the
+  column: BG2's tilemap column 63 ($6C1F + 32r, half b) holds 0100 on rows 0-3, 5, 6, 29-31 (loc 0D6's streamer,
+  surviving 0D8's and 0DD's fills, which write only the first 32x32 half and one column -- C0/0A96-0AF3, C0/87F1),
+  0000 on rows 4, 7, 10-28 (the X MENU of leg 39, f4652: C2/8096 -> C2/940D clears ALL of VRAM -- a fixed-source DMA,
+  VMADD 0, count FFFF -- and its uploads, the C2/85D6 queue's records, never touch that column) and 0D10 later (0DD's
+  own column). The port forgot its image at every fill: now only a program the image does not follow (a fight's boot,
+  the overworld, a stage, the field menu) makes the next fill forget (field.c g_ringForeign). Leg 40 f3075-f3275: 1561
+  -> 1284 px. The rest needs the menu's clear and records in the image (under work); a pre-existing caveat: in a
+  room with no BG3 (0A3) the port's edge writers mark BG3 words the cartridge does not hold, which the image now
+  carries into the next room (leg 86: 63 such words at the end, on no picture -- f16500-f16808 0 px).
 * **Known open:** leg 40 f3100-f3300 (115-165 px in column 0: BG2 at H scroll 1023 shows the
   tilemap's column 511, words no fill of loc 0DD wrote -- field_bg_tilemap.md OPEN. Tried 2026-11-30: taking a leg's
   seed VRAM as the cartridge's tilemaps (every word known) fixes leg 40 but breaks leg 65's seed (a band the field's box

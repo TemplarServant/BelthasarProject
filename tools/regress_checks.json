@@ -58380,7 +58380,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldring: half-camera-edge leg 40 +2846 frames of the leg's pad: BG1 1958 known words, 0 not the cartridge's; BG2 1505 known words, 0 not the cartridge's; BG3 2048 known words, 0 not the cartridge's",
+        "fieldring: half-camera-edge leg 40 +2846 frames of the leg's pad: BG1 1958 known words, 0 not the cartridge's; BG2 1756 known words, 0 not the cartridge's; BG3 2048 known words, 0 not the cartridge's",
         "fieldring: half-camera-edge picture: 0 px differ at port -2; cells drawn from the tilemap BG1 0 BG2 12 BG3 0"
       ],
       "pin": [
@@ -58398,7 +58398,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "Arris dome, loc 0DD: after 2846 frames of leg 40 (two loads, the camera streamed every way, BG2 in the half-camera mode with its own window and committers) the three tilemaps the port keeps are the cartridge's VRAM in every word its uploads wrote, and the frame -- one in every 16 where 12 cells of BG2's tilemap are not the map's at its scroll -- is the cartridge's to the pixel",
-      "notes": "2026-11-12 (disasm/notes/field_bg_tilemap.md sec. 7). The broad pin of the tilemap model: BG1 1958 words (the load's fill, C0/87F1's column, rows and columns streamed as the party walks), BG2 1505 in the half-camera mode (`$0BC9` bit 7: its window `$1D12-$1D18`, committers C0/95E3 / 9619 / 964D / 9683, builders 8285 / 8305 / 8385 / 8405), BG3 2048 (built from the map, `$1D35` bit 2: both halves at the load). Found by the all-legs sweep: every 16 frames the port without the tilemaps drew one frame 73 px off the cartridge here. The leg's own start state seeds both sides (the room is loaded inside the leg); the picture is the leg's frame 2846 (port 2844). Re-pin only against the cartridge.",
+      "notes": "2026-11-12 (disasm/notes/field_bg_tilemap.md sec. 7). The broad pin of the tilemap model: BG1 1958 words (the load's fill, C0/87F1's column, rows and columns streamed as the party walks), BG2 1505 in the half-camera mode (`$0BC9` bit 7: its window `$1D12-$1D18`, committers C0/95E3 / 9619 / 964D / 9683, builders 8285 / 8305 / 8385 / 8405), BG3 2048 (built from the map, `$1D35` bit 2: both halves at the load). Found by the all-legs sweep: every 16 frames the port without the tilemaps drew one frame 73 px off the cartridge here. The leg's own start state seeds both sides (the room is loaded inside the leg); the picture is the leg's frame 2846 (port 2844). Re-pin only against the cartridge. RE-PIN 2026-12-02 (1505 -> 1756 known, more words, still 0 not the cartridge's): a room-to-room load keeps the image -- the fill writes a camera-built layer's first half and one column, the rest keeps the room before's words (C0/0A96-0AF3); only a fight's boot, the overworld, a stage or the field menu (C2/940D clears VRAM) make the next fill forget (field.c g_ringForeign; playthrough leg 40's column 63 of BG2 keeps loc 0D6's 0100 words). MUTATION REMOVED 2026-12-02: 'the words of the room before stay known' (the fill's forget taken out) -- its premise, that the cartridge's VRAM does not keep them past a fill, is disproved (C0/0A96-0AF3 writes one half; loc 0D6's words survive 0D8's and 0DD's fills); the rule is now the image's (g_ringForeign), graded by the last mutation.",
       "mutations": [
         {
           "file": "src/scene.c",
@@ -58420,9 +58420,9 @@
         },
         {
           "file": "src/field.c",
-          "find": "    fieldRingForget();                                     // (whatever ran since the last fill -- the overworld, a menu, a",
-          "replace": "    /* MUT: the words of the room before stay known */     // (whatever ran since the last fill -- the overworld, a menu, a",
-          "why": "the load's fill writes one 32x32 half a layer: what the image held past it is the room before's, not this one's, and the cartridge's VRAM does not hold it"
+          "find": "    if (g_ringForeign) fieldRingForget(); g_ringForeign = 0;",
+          "replace": "    fieldRingForget(); g_ringForeign = 0;  /* MUT */",
+          "why": "every fill forgets the image: the room before's words in the halves it does not write become unknown"
         }
       ]
     },
@@ -59327,7 +59327,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldring: tall-tilemap leg 119 f15800 +300 frames of the leg's pad: BG1 1055 known words, 0 not the cartridge's; BG2 2048 known words, 0 not the cartridge's",
+        "fieldring: tall-tilemap leg 119 f15800 +300 frames of the leg's pad: BG1 1064 known words, 0 not the cartridge's; BG2 2048 known words, 0 not the cartridge's",
         "fieldring: tall-tilemap picture: 0 px differ at port -2; cells drawn from the tilemap BG1 0 BG2 199 BG3 0"
       ],
       "pin": [
@@ -59345,7 +59345,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a map-built BG2 taller than 16 metatiles is a 32x64 tilemap (C0/79AE, BG2SC size 2): the elevator's shaft past its 256th line is the map's rows 16-31, as the cartridge's",
-      "notes": "2026-11-28 (disasm/notes/field_bg_tilemap.md sec. 7.6). C0/794E fills a map-built BG2's second tilemap half (+$400 words) with the map's columns 16-31 when it is wider than 16 metatiles (C0/7991), else with its rows 16-31 when it is taller (C0/79AE: chip rows $20-$3F, then `LDA #02 / STA $85` -- `$1D85` = 2, and FD/C124's channel-0 record BG2SC = `$1D7F | $1D85` = $6A: 32x64, the half BELOW); BG3's twin is C0/7D45 / `$86`. The port's picture (scene.c draw_layer, the composer's layers, the ring check and ring_cell_screen) put that half to the right and wrapped the layer every 256 lines. Playthrough leg 119, the Geno Dome's elevator (loc loaded at f15877, BG2 16x32 riding 4 lines a frame): from f16000 the bottom of the screen showed the shaft 128 lines off -- 1110 px on f16100, the room's two holes. scene.c mapRingDims / mapRingCell. The second line's cell count is the port's last ring change before the room's load. RE-PIN only with the cartridge's picture in hand.",
+      "notes": "2026-11-28 (disasm/notes/field_bg_tilemap.md sec. 7.6). C0/794E fills a map-built BG2's second tilemap half (+$400 words) with the map's columns 16-31 when it is wider than 16 metatiles (C0/7991), else with its rows 16-31 when it is taller (C0/79AE: chip rows $20-$3F, then `LDA #02 / STA $85` -- `$1D85` = 2, and FD/C124's channel-0 record BG2SC = `$1D7F | $1D85` = $6A: 32x64, the half BELOW); BG3's twin is C0/7D45 / `$86`. The port's picture (scene.c draw_layer, the composer's layers, the ring check and ring_cell_screen) put that half to the right and wrapped the layer every 256 lines. Playthrough leg 119, the Geno Dome's elevator (loc loaded at f15877, BG2 16x32 riding 4 lines a frame): from f16000 the bottom of the screen showed the shaft 128 lines off -- 1110 px on f16100, the room's two holes. scene.c mapRingDims / mapRingCell. The second line's cell count is the port's last ring change before the room's load. RE-PIN only with the cartridge's picture in hand. RE-PIN 2026-12-02 (1055 -> 1064 known, more words, still 0 not the cartridge's): a room-to-room load keeps the image -- the fill writes a camera-built layer's first half and one column, the rest keeps the room before's words (C0/0A96-0AF3); only a fight's boot, the overworld, a stage or the field menu (C2/940D clears VRAM) make the next fill forget (field.c g_ringForeign; playthrough leg 40's column 63 of BG2 keeps loc 0D6's 0100 words).",
       "mutations": [
         {
           "file": "src/scene.c",

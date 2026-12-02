@@ -5983,6 +5983,13 @@ static uint16_t g_fieldVram[0x8000];
 // holds the same; 0 = not known (a seeded start, whatever a fight, a menu, the overworld or a stage left there).
 // Only known words are drawn in place of the map's (fieldRingOverrides).
 static uint8_t g_ringKnown[0x1800];
+// THE IMAGE OUTLIVES A ROOM'S LOAD. A location's fill (C0/0A96-0AF3) writes each camera-built layer's first 32x32 half
+// (C0/7F62) and C0/87F1's one column; the other half keeps what VRAM held -- the room before's words. Only a program
+// the image does not follow (a fight's boot, the overworld, a stage, the field menu, whose C2/940D clears all of VRAM)
+// makes the next fill forget it. MEASURED on the rule's cartridge, playthrough leg 40: BG2's tilemap column 63
+// ($6C1F + 32r, half b) keeps loc 0D6's 0100 words through 0D8's and 0DD's fills; the port forgot them at every
+// fill and drew the map's cells in screen column 0 (f3075-f3275). Derived by a workflow (an RE agent, skeptics).
+static int g_ringForeign;
 static void fieldRingForget(void) { memset(g_ringKnown, 0, sizeof g_ringKnown); }
 // A door / chest handler writes its block to VRAM itself (C0/0D78..1454, C0/1705), words the port's image does not
 // take: BG1's cells of those metatiles are no longer known (the picture there is the map's). A chip stands at the
@@ -6054,7 +6061,7 @@ static CtGwarp g_gwarp;
 static uint8_t g_gwWram[0x20000];
 static uint8_t g_gwPic[CAMW * CAMH * 3];
 static void stagePicOpen(void) {
-  fieldRingForget();                                     // (a stage writes VRAM of its own)
+  fieldRingForget(); g_ringForeign = 1;                  // (a stage writes VRAM of its own)
   memset(&g_stagePic, 0, sizeof g_stagePic); CtSeqPicReset(&g_stagePic.p);
   memcpy(g_stagePic.p.vram, g_fieldVram, sizeof g_stagePic.p.vram);
   if (getenv("CT_STAGEPIC_TRACE")) { long n = 0; for (int i = 0; i < 0x8000; i++) n += g_fieldVram[i] != 0;
@@ -6720,7 +6727,7 @@ static void fieldEntryTilemapFill(Field* f, int scene) {
     // C0/74C7-74D1, the tail of the entry's C0/74A6 (after the camera's window): `REP #20 / STZ $99 / STZ $9B / STZ $9D /
     // SEP #20 / BRL 7F9A` -- each tilemap's origin back at column 0, row 0 (87F1's 7F9A below names the addresses).
     w7[0x1D99] = w7[0x1D9A] = w7[0x1D9B] = w7[0x1D9C] = w7[0x1D9D] = w7[0x1D9E] = 0;
-    fieldRingForget();                                     // (whatever ran since the last fill -- the overworld, a menu, a
+    if (g_ringForeign) fieldRingForget(); g_ringForeign = 0;   // (whatever ran since the last fill -- the overworld, a menu, a
     CtVmBgEntryFill(w7);                                   //  fight's effects -- left its own words past this fill's halves)
     CtVmBgEdgeNmi(w7);                                     // the first NMI after it: C0/87F1's right columns ($1D7A), the flags spent
     if ((s7[0x0BCA] & 1) && !s7[0x01BB]) g_bg3Plane = 0;    // C0/0AD8-0AF0: BG3's tilemap is the map's again (7F62 rewrites
@@ -10505,7 +10512,7 @@ static void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
   memcpy(s + 0x12000, s + 0x0920, 0x14E0); g_battleObjSaved = 1; g_battleEndFeetOn = 0;
   // ...and what the field's NMI last shipped to the PPU, which the boot's pictures keep (fieldOamDraw's g_oamOv*)
   memcpy(g_bootOam, s + 0x0700, sizeof g_bootOam); memcpy(g_bootVram, g_fieldVram, sizeof g_bootVram);
-  g_bootHave = 1;
+  g_bootHave = 1; g_ringForeign = 1;                      // (a fight's programs write VRAM the image does not follow)
   // MEASURED on the rule's cartridge, playthrough leg 117 (Kajar, the fight from f18437): the statue's OBJ palette 2,
   // which a field record was lifting (`$2344` 1042 -> 3146 -> 7FFF on f18436-f18440), shows lit on the boot's pictures;
   // drawn from the CGRAM the field's NMI shipped before the entry, the port's was the dim one (676 px a picture,
@@ -12867,7 +12874,7 @@ int main(int argc, char** argv) {
       CtWorldTilemapBuild(&wd.stm, wd.wram, &wd.cam);
       wd.entryLatch = (uint16_t)(hw[0x1B32] | (hw[0x1B33] << 8));
       { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); if (rimg) CtWorldSetRom(rimg, rl); CtWorldSetIrisCircle(CtIrisCircleImage); }
-      g_owNoMarker = 0; inWorld = 1; worldTick = 0; fieldRingForget(); fade = 0; fadeBri = 15; pendKind = 0;
+      g_owNoMarker = 0; inWorld = 1; worldTick = 0; fieldRingForget(); g_ringForeign = 1; fade = 0; fadeBri = 15; pendKind = 0;
       fprintf(stderr, "[loadwram] a world capture: world %d entered at its own (%d,%d), camera (%d,%d)\n",
               wl - 0x1F0, wpx, wpy, wd.cam.bg1h, wd.cam.bg1v);
     }
@@ -13328,7 +13335,7 @@ int main(int argc, char** argv) {
           g_owNoMarker = ngIntro ? 1 : 0;              // era-OBJ suppression tracks cutscene mode ($027C=0):
           // 1 = the intro pan + its post-pan fade-out (non-interactive); 0 = an interactive overworld entry
           // (a normal door/world-exit), where the "1000 A.D." placard is allowed once the player idles >=84.
-          inWorld = 1; worldTick = 0; fieldRingForget();
+          inWorld = 1; worldTick = 0; fieldRingForget(); g_ringForeign = 1;
           if (worldTest) { wtStage = (wtStage == 2) ? 3 : 1;
             printf("worldtest: on the OVERWORLD at (%d,%d), stage %d\n", pendWX, pendWY, wtStage); }
         }
@@ -15162,6 +15169,7 @@ int main(int argc, char** argv) {
           // ROM $7E:0194-0196, the party shadow C0/1A1B compares against on the way out. Taken here,
           // with the rest of the C0/011B field-state save, so a Form exchange is detectable at close.
           mSave.party[0] = s7[0x2980]; mSave.party[1] = s7[0x2981]; mSave.party[2] = s7[0x2982];
+          fieldRingForget(); g_ringForeign = 1;   // C2/8096 -> C2/940D: the menu's init clears all of VRAM
           menuPhase = 2; menuT = 0; prevBBtn = 1; menuSprBuiltAtP = 0;   // require a fresh B press to close ($00F6 is an
                                                              // edge byte - a key held across the open must not
                                                              // instantly dismiss the screen)
@@ -20000,7 +20008,7 @@ int main(int argc, char** argv) {
     // draws the map past the tilemap's 256 columns and keeps the map in the middle too).
     if (f.sd) {
       int ringOn = f.vm && !inWorld && (!menuPhase || fieldResume) && !gameOver && wideW <= CAMW;
-      if (inWorld || (menuPhase && !fieldResume)) fieldRingForget();   // (another program's VRAM)
+      if (inWorld || (menuPhase && !fieldResume)) { fieldRingForget(); g_ringForeign = 1; }   // (another program's VRAM)
       int rb[3] = { 0x6000, 0x6800, 0x7000 }, rs[6] = { 0, 0, 0, 0, 0, 0 };
       if (ringOn) {
         const uint8_t* pg = CtSceneMem7E(f.vm);
@@ -21804,7 +21812,7 @@ int main(int argc, char** argv) {
       // text tilemap under 06B's second BG1 half), so a stage that drew takes its image back to the field's.
       if (raceOn || (endOn >= 2 && endOn <= 6) || (endOn == 1 && CtEndingPicHas(w[0x0384])))
         memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram);
-      fieldRingForget();                                             // (a stage's VRAM is not the field's tilemaps)
+      fieldRingForget(); g_ringForeign = 1;                          // (a stage's VRAM is not the field's tilemaps)
       printf("sequence: entry %d (native) ended after %d frames from C3:0000\n", w[0x0384] & 0x1F, frameNo - seqOpenFrame + 1);
       printf("sequence: the %s ended (%s) -> reboot into loc %03X\n", raceOn ? "race" : endOn == 2 ? "panorama" : endOn == 3 ? "fall"
              : endOn == 5 ? "Epoch's dive" : "ending", st == 2 ? "soft reset" : "$7E:0000=1", w[0x0100] | (w[0x0101] << 8));
@@ -21816,7 +21824,7 @@ int main(int argc, char** argv) {
     if (gwN && gwNState != 0) {
       uint8_t* w = CtWramSys(fieldWram());
       memcpy(w, g_gwWram, 0x20000);                                  // the program's WRAM: the flags FD/EAB7 restored, $0100 staged
-      memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldRingForget();
+      memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldRingForget(); g_ringForeign = 1;
       printf("gatewarp: op-0xFF %02X ran %d frames -> JML C0:0000\n", gwOp, gwN->frames);
       gwN = NULL; gwNState = 0;
       CtSceneGateWarpDone(f.vm); gwPhase = 0;
