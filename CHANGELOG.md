@@ -10,10 +10,43 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+## [0.31.0-preview] - 2026-12-02
+
+The game data (`ct_assets.dat`) is the same as 0.30.0's: it can be copied across.
+
 ### Battle
 - A dissolving enemy blanks only its own tiles in the fight's sprite memory.
 - A teleport keeps the movers' feet in the picture.
 - A pose published on an action's last frame is shown, as on the cartridge.
+- An afterimage's copies are drawn at the points just recorded, and behind the objects drawn after their combatant
+  (the Flea's jump, the attract's Ice Sword, the Core's fight).
+- An effect object, the selection bracket and the target hand keep their own sprite priority.
+- A fight's boot shows the colours the console ships every frame, and stops the field's sprite palette effects
+  (Kajar's statue).
+- A fight's sprite uploads send the whole zeroed runs, so an absent combatant's slot is blank (the Blackbird).
+- An effect object linked to a teleporting leader keeps the leader's point on the teleport's frame.
+- The fight's exit: the first four sprites leave the screen, a corpse with no routine waits for the whole action, the
+  victory message types one more letter on its first frame, and the scroll counters are stored before the drift.
+
+### Field and world
+- A sprite on both screens adds its own colour to itself, as on the console.
+- A room's load keeps the tilemap half it does not rewrite.
+- The lead's walk animation starts on the frame the d-pad starts the walk.
+- A menu's entry fade is drawn live; the field menu's video memory is kept in the tilemap image.
+- The dialogue's decision hand is the menu font's characters, in the text's palette.
+- The window wave's text box takes the colour window per pixel.
+- The diagonal walk starts from the lead's own position.
+
+### Menu
+- A sale's close restarts the shop scrollbar's blink.
+- The Tech list's cursor wraps when the list has no scroll range.
+
+### Tools
+- `tools/no_drift_lint.py`: the simulation reads no host clock or random source.
+- `tools/rom_coverage.py`: the ROM routines the cartridge calls along the playthrough that `src/` never names.
+
+### Project
+- A changelog, a security policy, a code of conduct, issue labels, CODEOWNERS and a proposal template.
 
 ## [0.30.0-preview] - 2026-11-30
 
@@ -80,7 +113,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.30.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.31.0-preview...HEAD
+[0.31.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.30.0-preview...v0.31.0-preview
 [0.30.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.29.0-preview...v0.30.0-preview
 [0.29.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.28.0-preview...v0.29.0-preview
 [0.28.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.27.0-preview...v0.28.0-preview
