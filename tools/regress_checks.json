@@ -60562,6 +60562,9 @@
         }
       ],
       "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
         "tools/playthrough.py",
         "tools/playthrough/route.txt"
       ]
@@ -60593,6 +60596,9 @@
         }
       ],
       "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
         "tools/playthrough.py",
         "tools/playthrough/route.txt"
       ]
@@ -60624,6 +60630,9 @@
         }
       ],
       "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
         "tools/playthrough.py",
         "tools/playthrough/route.txt"
       ]
@@ -60655,6 +60664,9 @@
         }
       ],
       "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
         "tools/playthrough.py",
         "tools/playthrough/route.txt"
       ]
