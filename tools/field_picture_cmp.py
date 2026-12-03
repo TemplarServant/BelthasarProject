@@ -399,6 +399,9 @@ PICTURES = {
     # Leg 44 (the Day of Lavos record): with the world's object table full, a failed op 09 spawn still restarts the last
     # block on its script (C2/04E3-04F7 at X - $40 = $1AF0): the bracket's bottom-left trail clone blinks on to f1531.
     'world-full-spawn-restarts-the-last-block': dict(leg='44_day_of_lavos', at=0, frames=1520, own=True, clock=True),
+    # Leg 159 (the Core's effect): TM 15 TS 02 with CGWSEL 00 -- BG1's math takes the fixed colour, not the sub screen, so
+    # BG2 and its line wave are nowhere in the picture.
+    'sub-screen-unused-without-cgwsel-bit-1': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=80425, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

@@ -15,6 +15,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   the field's animated tiles and the play clock come back in step.
 - A layer on the sub screen alone takes its own line scroll: the Core's scene waves over the vortex in its collapse.
 - After a fight, the lead waits for the return's last frame before walking, as on the cartridge.
+- A layer on the sub screen is not drawn when the colour math takes the fixed colour (the Core's green rays).
 
 ### Field and world
 - The lead keeps the animation a script gave him when he goes back to his own control (Crono's nod to the queen).

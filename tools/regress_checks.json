@@ -60672,6 +60672,40 @@
       ]
     },
     {
+      "name": "field-picture-sub-screen-unused-without-cgwsel-bit-1-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "sub-screen-unused-without-cgwsel-bit-1"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: sub-screen-unused-without-cgwsel-bit-1 leg 159 +80425 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: sub-screen-unused-without-cgwsel-bit-1 "
+      ],
+      "tier": "full",
+      "timeout_s": 7200,
+      "note_pass": "with CGWSEL bit 1 clear the colour math takes the fixed colour: a layer on the sub screen alone is not drawn, nor its line wave",
+      "notes": "THE SUB SCREEN NEEDS CGWSEL BIT 1. The PPU's colour math takes the sub screen's pixel only when CGWSEL bit 1 is set; clear, its operand is the fixed colour (COLDATA). MEASURED on the rule's cartridge, playthrough leg 159 (the Core's effect, f68475-f68700, f74875-f75100, f80325-f80550; derived by a subagent): lines 0-160 TM 15 TS 02, CGWSEL 00 / CGADSUB 81 / COLDATA C0 from the fight's records ($BE8D = 15 02 17 17, $BE95 = 00 81 C0 00), BG1 the green rays (palettes 5-7) less the fixed colour 0, BG2 (the room's Core and statues, its records waving -2..2) nowhere. CtComposeScene already took no sub screen there (scene.c, `!(scrCGWSEL & 0x02)`), but CtFieldSceneScreenLayers reported the raw TS 02, so the arena's apart mix (field.c, widened to TM 1 by 1159ad3) subtracted BG2 at its own wave on every waved line: 12000-22000 px a picture, the rays only on the lines whose BG2 record is (0,0). Now it reports the sub screen the bake composes with. f68300-f81475 every 25 frames: 528 of 528 at 0 px; the collapse (TM 11 TS 02 CGWSEL 02) unchanged. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/scene.c",
+          "find": "  if (subT) *subT = sd->scrOn ? ((sd->scrCGWSEL & 0x02) ? sd->scrTS : 0) : (sceneScreen(sd) >> 4) & 0x07;",
+          "replace": "  if (subT) *subT = sd->scrOn ? sd->scrTS : (sceneScreen(sd) >> 4) & 0x07;  /* MUT */",
+          "why": "TS reported without CGWSEL bit 1: the apart mix subtracts BG2 at its wave"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
       "name": "field-picture-fx-object-keeps-its-own-priority-vs-cartridge",
       "argv": [
         "python",

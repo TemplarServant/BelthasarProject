@@ -1265,7 +1265,11 @@ int CtFieldSceneScreenLayers(void* h, int* mainT, int* subT, int* mathEn) {
   SceneData* sd = (SceneData*)h;
   if (!sd) return 0;
   if (mainT) *mainT = sd->scrOn ? sd->scrTM : sceneScreen(sd) & 0x07;
-  if (subT) *subT = sd->scrOn ? sd->scrTS : (sceneScreen(sd) >> 4) & 0x07;
+  // The sub screen the bake composes with: a battle's TS only when CGWSEL bit 1 adds it (clear: the fixed colour, as
+  // CtComposeScene takes it). MEASURED on the rule's cartridge, playthrough leg 159 (the Core's effect, f68475-f68700,
+  // f74875-f75100, f80325-f80550): TM 15 TS 02 CGWSEL 00 CGADSUB 81 -- BG1's green rays less the fixed colour 0, BG2 and its
+  // line wave nowhere; the arena's "apart" mix read TS 02 and subtracted BG2 at its own wave (12000-22000 px a picture).
+  if (subT) *subT = sd->scrOn ? ((sd->scrCGWSEL & 0x02) ? sd->scrTS : 0) : (sceneScreen(sd) >> 4) & 0x07;
   if (mathEn) *mathEn = sd->scrOn ? (sd->scrCGADSUB & 0x07) : (sceneEffect(sd) & 0x07);
   return 1;
 }

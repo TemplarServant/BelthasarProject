@@ -1033,10 +1033,14 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     0 px at -4: the lag), 156 (load ramps), 159 f111925+ (song `$48`'s park), 54 / 92 f25 (seed), 60 / 89 (SPC pace),
     62 / 82 (load clock), 95 (the vortex), 40 (open, the tilemap column), 92 f31225 (the menu's play clock `TIME 05:04` /
     `05:05`: `$0400`, the battle exit's class).
-  - OPEN: leg 159 f68475-f68700, f74875-f75100, f80325-f80550 (12000-22000 px, the Core's effect: lines 0-160 TM 15 TS
-    02 CGADSUB 01, BG2 at its own line scroll on the sub screen; the port matches only on lines whose BG2 scroll is 0 --
-    the arena's "apart" mix takes the scene's TM 3 and its bakes in the room's own colours, under investigation);
-    134 f40455-f40575 (an object at the right edge shown on other frames); 94 f41275 (the torches' phase at the leg's
+  - **Leg 159 f68475-f68700, f74875-f75100, f80325-f80550 FIXED** (12000-22000 px every frame, the Core's effect;
+    derived by a subagent): lines 0-160 TM 15 TS 02 with CGWSEL 00 / CGADSUB 81 / COLDATA C0 ($BE8D / $BE95): the colour
+    math takes the FIXED colour (CGWSEL bit 1 clear), so the picture is BG1's green rays less 0 and BG2 (the room's Core,
+    its records waving -2..2) is nowhere. CtComposeScene already dropped the sub screen there; CtFieldSceneScreenLayers
+    reported the raw TS 02, and the arena's apart mix (field.c, widened to TM 1 by 1159ad3) subtracted BG2 at its wave on
+    every waved line. scene.c now reports the sub screen the bake composes with. f68300-f81475 every 25 frames: 528 of 528
+    at 0 px. `field-picture-sub-screen-unused-without-cgwsel-bit-1-vs-cartridge`.
+  - OPEN: 134 f40455-f40575 (an object at the right edge shown on other frames); 94 f41275 (the torches' phase at the leg's
     end); 07 f1075 (197 px, the counter's emblem in the load's fade-in, one frame) and 57 f2275 (4 px, one frame).
 * **Leg 40, the image outlives a room's load (2026-12-02, partial).** Two workflows (RE agents, skeptics) derived the
   column: BG2's tilemap column 63 ($6C1F + 32r, half b) holds 0100 on rows 0-3, 5, 6, 29-31 (loc 0D6's streamer,
