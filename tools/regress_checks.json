@@ -51353,6 +51353,40 @@
       ]
     },
     {
+      "name": "leg-cells-core-exit-tail-after-the-teardowns-wait-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_cells_cmp.py",
+        "core-exit-tail-after-the-teardowns-wait"
+      ],
+      "env": {},
+      "expect": [
+        "legcells: core-exit-tail-after-the-teardowns-wait leg 159 f104664-f104690: 0 of 27 frames differ"
+      ],
+      "pin": [
+        "^legcells: core-exit-tail-after-the-teardowns-wait "
+      ],
+      "tier": "full",
+      "timeout_s": 7200,
+      "note_pass": "the last-form exit's test comes after CD/0453's last wait (CD/04A2): the exit tail's NMI, $7C, $051D and the clock are the cartridge's",
+      "notes": "CD/0453 ENDS IN A WAIT. CD/0453 ends `CD/0497-04A1 / CD/04A2 JSR CD/3E75 / RTS`, so in the last-form exit (CD/0DD8's loop) CD/0DE2's test and CD/040D's `$CA25` = 08 / CD/0418's install of the exit tail's NMI D1/F4C0 come a frame after the teardown's tail. The port ran the test on the tail's own frame: the tail NMI came a frame early, `$7C` stopped at 41 (odd, so the battle IRQ D1/FE97 stepped the field's tiles through the tail: `$051D` A8..B2 where the cartridge holds A7) and the play clock ticked one short -- the animated tiles' parity and the next rooms' `$01F8` rolls apart. battle.c battleExitLastForm (gLastEnd.tdw). MEASURED on the rule's cartridge, playthrough leg 159 (the Core's exit): `$CCEA` = 0 by CD/049C on f104670, `$CA25` = 08 on f104671. Found by the rd75 triage's skeptic (the ledger's 'SPC fade lattice' reading of the fair's rolls was this). Cells on the cartridge's clock, every frame f104664-f104690.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "      else if (h->fxTeardownT) { gLastEnd.t--; battleFxTeardownStep(h); if (!h->fxTeardownT) gLastEnd.tdw = 1; return 1; }",
+          "replace": "      else if (h->fxTeardownT) { gLastEnd.t--; battleFxTeardownStep(h); if (h->fxTeardownT) return 1; }   /* MUT: no CD/04A2 wait */",
+          "why": "the exit's test runs on the teardown's last frame: the tail NMI a frame early, $CA25 08 on f104670"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_cells_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
       "name": "attract-0e6-exit-fade-and-robot-depth-vs-rule-cartridge",
       "tier": "full",
       "argv": [

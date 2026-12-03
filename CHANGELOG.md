@@ -10,6 +10,13 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Battle
+- The last form's exit (the Core) waits out its effect teardown's last frame before the exit tail, as on the cartridge:
+  the field's animated tiles and the play clock come back in step.
+
+### Tools
+- `tools/rom_coverage.py`: the ROM routines the cartridge calls along the playthrough that the source never names.
+
 ## [0.31.0-preview] - 2026-12-02
 
 The game data (`ct_assets.dat`) is the same as 0.30.0's: it can be copied across.

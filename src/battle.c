@@ -20847,7 +20847,7 @@ int CtBattleBgDmaTake(int* vw, const uint8_t** bytes, int* n) {
   gBgDmaQn--; memmove(gBgDmaQ, gBgDmaQ + 1, sizeof gBgDmaQ[0] * (size_t)gBgDmaQn);
   return 1;
 }
-static struct { int on, which, ph, t, sw; } gLastEnd;
+static struct { int on, which, ph, t, sw, tdw; } gLastEnd;     // tdw: CD/0453's last wait (CD/04A2) owed
 static void battleBgSwapReset(void) { gBgSwap.on = 0; gBgDmaQn = 0; gBgSwapGate = 0; gLastEnd.on = 0; }
 static void battleBgSwapFrame(CtBattleHost* h) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
@@ -22018,7 +22018,7 @@ static int battleExitLastForm(CtBattleHost* h) {
     int f = s[0x2A21] & 0x11, ec = h->glb ? h->glb[0x1EC] : 0;
     int which = !f ? 0 : ec ? 2 : (f & 1) ? 1 : 0;
     if (!which) { gLastEnd.on = 2; return 0; }
-    gLastEnd.on = 1; gLastEnd.which = which; gLastEnd.ph = 0; gLastEnd.t = 0;
+    gLastEnd.on = 1; gLastEnd.which = which; gLastEnd.ph = 0; gLastEnd.t = 0; gLastEnd.tdw = 0;
     if (which == 2) s[0x99D2] = 0;                                 // CD/0D93
     battleSfxPost(h, 0x81, 0x10, 0x00);                            // CD/039E
     if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "exit-last-form f%d CD/%s\n", h->frames, which == 1 ? "0DB1" : "0D93");
@@ -22036,8 +22036,13 @@ static int battleExitLastForm(CtBattleHost* h) {
     case 1: case 5:                                                // CD/0DD8
       if (gBgSwap.on) { gLastEnd.t--; gLastEnd.sw = 1; return 1; } // (inside CD/04AA's D1/ECF3)
       if (gLastEnd.sw) gLastEnd.sw = 0;                            // D1/ECF3 returned in this frame: the loop's test, its waits
-      else
-      if (h->fxTeardownT) { gLastEnd.t--; battleFxTeardownStep(h); if (h->fxTeardownT) return 1; }
+      else if (gLastEnd.tdw) gLastEnd.tdw = 0;                     // CD/04A2's wait returned: on to CD/0DE2's test
+      // CD/0453 ends `CD/0497-04A1 / CD/04A2 JSR CD/3E75 / RTS`: the frame of its tail ends in that wait, and CD/0DE2's
+      // test (and CD/040D's `$CA25` = 08, the exit tail's install) comes after it, on the next frame. MEASURED on the
+      // rule's cartridge, playthrough leg 159 (the Core's exit): `$CCEA` = 0 by CD/049C on f104670, `$CA25` = 08 on
+      // f104671; the port's on f104670 -- the tail's NMI a frame early, `$7C` stopped odd and `$051D` stepped 11 times
+      // there, the play clock a tick short: the tiles' parity and the fair's `$01F8` rolls apart to the leg's end.
+      else if (h->fxTeardownT) { gLastEnd.t--; battleFxTeardownStep(h); if (!h->fxTeardownT) gLastEnd.tdw = 1; return 1; }
       else {
         if (t < 2) return 1;
         if (s[0xCD23]) { s[0xCD23] = 0; battleSfxPost(h, 0x18, s[0xCD24], s[0xCD25]); }   // CD/04AF JSR CD/3B5F: the staged sound

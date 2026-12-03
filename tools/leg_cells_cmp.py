@@ -48,6 +48,12 @@ CASES = {
     'field-upload-meets-the-rooms-hdma': dict(leg='84_masamune_reforged', a=330, b=720, cells=[('0119', 1), ('0100', 2)]),
     'chest-alias-load-is-walked': dict(leg='100_lair_grind', a=3550, b=3620, cells=[('0119', 1), ('0100', 2)]),
     'world-entry-zeroes-class-words-only': dict(leg='84_masamune_reforged', a=1260, b=2760, cells=[('1608', 1), ('160A', 1)]),
+    # Leg 159 (the Core's exit, f104670): CD/0453 ends `CD/04A2 JSR CD/3E75`, a wait, before CD/0DE2's test and CD/040D's
+    # `$CA25` = 08 -- the exit tail's NMI D1/F4C0 comes a frame after the teardown's tail. Its `$7C` stops at 42 (even),
+    # so the battle IRQ steps no tile through the tail, and the play clock ticks to 3720. On the cartridge's clock
+    # (`clock`: the APU and lit tapes, as `playthrough.py cmp --clock`).
+    'core-exit-tail-after-the-teardowns-wait': dict(leg='159_lavos_inner_form_core_fair', a=104664, b=104690, clock=True,
+                                                     cells=[('CA25', 1), ('007C', 1), ('051D', 1), ('0400', 2)]),
 }
 
 
@@ -61,6 +67,9 @@ def run(name):
             break
         pad.append((b, min(q, n))); n -= q
     st = P.start_of(legs, i)
+    if c.get('clock'):                                   # the port on the cartridge's clock (its APU and lit tapes)
+        tape = os.path.join(P.TMP, 'aputape.txt'); P.oracle_tape(st, pad, tape); os.environ['CT_APUTAPE'] = tape
+        P.load_tapes(st, pad, P.oracle_timeline(st, pad))   # (on the playthrough's own cells)
     P.MON = [('c%d' % k, '7E' + a, a, ln) for k, (a, ln) in enumerate(c['cells'])]
     pt, _ = P.port_timeline(st, pad, P.last_key(legs, i)); ot = P.oracle_timeline(st, pad)
 

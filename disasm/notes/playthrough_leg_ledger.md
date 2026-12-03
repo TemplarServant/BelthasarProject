@@ -980,6 +980,17 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
       `field-picture-decision-hand-takes-the-text-palette-vs-cartridge`.
   - OPEN: **Leg 159 f104175** (6851 px, BG2 on the sub screen unwaved, TM 11 TS
     02): extending the TM 13 "apart" mix to it made the picture worse (8274 px) -- reverted, open.
+  - **Leg 159, the Core's exit (f104670, FIXED; found by the workflow's skeptic)**: CD/0453 ends `CD/0497-04A1 /
+    CD/04A2 JSR CD/3E75 / RTS`, and CD/0DE2's test and CD/040D's `$CA25` = 08 (the exit tail's install) come after
+    that wait; the port's last-form exit (battle.c battleExitLastForm, case 1/5) ran the test on the teardown's last
+    frame, so the tail's NMI came a frame early: `$7C` stopped at 41 (odd) and the battle IRQ stepped `$051D` 11 times
+    through the tail, the play clock a tick short -- the animated tiles' parity and the next rooms' `$01F8` rolls apart.
+    Now `$CA25`, `$7C`, `$051D` and `$0400` are the cartridge's on every frame f104664-f104690
+    (`leg-cells-core-exit-tail-after-the-teardowns-wait-vs-cartridge`, tools/leg_cells_cmp.py). The fair's samples
+    f111750-f115425 stay apart from f107079: song `$48` (`$1E00` = 10 48 A8, f107056) parks the main loop and `$051D`
+    leaves the park a count apart -- the SPC / C7 pace (TIMING, as legs 60 / 61).
+  - ROM coverage (disasm/notes/rom_coverage.md, tools/rom_coverage.py): of the 2098 routines the cartridge calls along
+    the playthrough, 301 are named nowhere in src/ (1.9% of the calls) -- the list to work through.
   - TIMING: legs 94 f41475 and 149 f41475 (220 / 82 px at -3, 0 px at -4: the lag, not the picture).
   - TIMING: leg 61 f14305 on (50 px, two torches a step apart): song `$0C` (`$1E00` = 10 0C B0, f14304) parks the main
     loop while the IRQ steps the tiles; `$051D` one behind from f14305 -- the SPC / C7 pace, as leg 60's. Leg 144 f41700
