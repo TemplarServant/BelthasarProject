@@ -10,6 +10,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+## [0.32.0-preview] - 2026-12-03
+
+The game data (`ct_assets.dat`) is the same as 0.31.0's: it can be copied across.
+
 ### Battle
 - The last form's exit (the Core) waits out its effect teardown's last frame before the exit tail, as on the cartridge:
   the field's animated tiles and the play clock come back in step.
@@ -23,7 +27,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A world object spawned with the object table full restarts the last one, as on the cartridge (the Day of Lavos record).
 
 ### Tools
-- `tools/rom_coverage.py`: the ROM routines the cartridge calls along the playthrough that the source never names.
+- `tools/rom_coverage.py` reads bare and ranged ROM citations; the source now cites the routines and addresses its
+  coverage map found ported but unnamed.
 
 ## [0.31.0-preview] - 2026-12-02
 
@@ -128,7 +133,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.31.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.32.0-preview...HEAD
+[0.32.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.31.0-preview...v0.32.0-preview
 [0.31.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.30.0-preview...v0.31.0-preview
 [0.30.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.29.0-preview...v0.30.0-preview
 [0.29.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.28.0-preview...v0.29.0-preview
