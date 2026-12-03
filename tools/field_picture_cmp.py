@@ -387,6 +387,18 @@ PICTURES = {
     # Leg 159 (the Core's collapse, TM 11 TS 02 CGADSUB 01): BG2 on the sub screen alone is scrolled by its own line
     # records (the effect program's sines) as the sub pixel of BG1's math (f104175).
     'sub-screen-bg2-takes-its-own-wave': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=104175, own=True, clock=True),
+    # Leg 17 (loc 07A, the queen's room): Crono's `AA 17` returns to his B0 on f6090; the lead's C0/9E84 keeps the
+    # script's animeset there (its idle chain writes nothing with `$0158` past 02FF), so he nods to the leg's end.
+    'lead-b0-keeps-the-scripts-animeset': dict(leg='17_queen', at=0, frames=6130, own=True, clock=True),
+    # Leg 14 (Truce Canyon, the return from a fight with the d-pad held): C0/0304's waits run C0/00EB alone, so the lead's
+    # B0 starts the walk in the iteration after the last (f1600), not on it.
+    'battle-return-waits-run-no-main-loop': dict(leg='14_canyon_out', at=0, frames=1650, own=True, clock=True),
+    # Leg 47 (Lab 32, the race's op FF): C0/3FC1's ramp to black runs in the field's program, where the V-IRQ blanks
+    # lines 211-223 on every frame until the sequence opens.
+    'ff-ramp-keeps-the-irq-blank': dict(leg='47_race', at=0, frames=328, own=True, clock=True),
+    # Leg 44 (the Day of Lavos record): with the world's object table full, a failed op 09 spawn still restarts the last
+    # block on its script (C2/04E3-04F7 at X - $40 = $1AF0): the bracket's bottom-left trail clone blinks on to f1531.
+    'world-full-spawn-restarts-the-last-block': dict(leg='44_day_of_lavos', at=0, frames=1520, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

@@ -17968,6 +17968,14 @@ int main(int argc, char** argv) {
     // neither the player controller nor its door test runs in the new scene (leg 134: the pad's down step on 0F5's arrival
     // tile, its exit 0, sent the port straight back to 0F4).
     if (fade == 3) { mlHead = 0; mlBody = 0; }
+    // ...and on the waits of a battle's return (C0/0304's chain, battleReturnHold below): each is `JSR C0/00EB` --
+    // C0/881E, C0/00DE, the NMI wait -- inside C0/0283, so none of the loop's legs C0/0097-00B4 runs and no event pass
+    // either: the lead's B0 (C0/3040 -> 9E29 -> 9E84, his walk and its step) waits for the iteration after the last.
+    // MEASURED on the rule's cartridge, playthrough leg 14 (Truce Canyon, after a fight, the d-pad held left): the regroup
+    // stores `$011F` = 01 on f1598 (C0/035B), C0/00EB runs on f1598 and f1599, and the runner C0/5A93 first on f1600, where
+    // 9E84 starts the walk (`$1682` 01, C0/A181); the port walked from f1599, a step ahead to the walk's end (275-359 px,
+    // f1605-f1705).
+    if (battleReturnHold > 0) { mlHead = 0; mlBody = 0; }
 
     // ---- The defeat sequence, C0/02A0 (disasm/notes/battle_gameover_reboot.md) ----
     //   (a) C0/02A0-02AD  LDA $00F6 / BNE ; LDA $00F0 / BNE ; JSR C0/00EB ; BRA: spin on any button edge (the
@@ -21711,7 +21719,10 @@ int main(int argc, char** argv) {
     // the loader screen), so the selftest hash and the on-screen frame carry it alike.
     // (A mod, settings.h fillBottomLines: the player may have those lines drawn like the rest. Interactive runs
     //  only: the suite never reads the settings.)
-    if (!inWorld && seqId < 0 && ldrCur < 0 && nameId < 0 && !atbGate &&
+    // (A $C3 sequence's op 0xFF ramps $0119 down inside the field's program first, C0/3FC1 `DEC $19 / ... / JSR C0/EC60`:
+    // the NMI re-arms the V-IRQ on each of those frames, so the blank stands until the sequence opens. MEASURED on the
+    // rule's cartridge, playthrough leg 47 (Lab 32, f321-f335): lines 211-223 black under the ramp; the port drew them.)
+    if (!inWorld && (seqId < 0 || !seqOpen) && ldrCur < 0 && nameId < 0 && !atbGate &&
         !(g_hostInteractive && CtSettingsGet()->fillBottomLines)) {
       const uint8_t* ib = f.vm ? CtSceneMem7E(f.vm) : NULL;
       if (!(ib && (ib[0x010F] & 0x80))) { memset(fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fieldBlank = 1;

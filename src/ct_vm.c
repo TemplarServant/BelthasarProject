@@ -2763,7 +2763,12 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     //  - control active ($011F != 0): a running cutscene never reaches 9E84, so its last animeset holds;
     //  - the RETURN reaches the control op: C0/5F74-5FB5 touches only the return slots ($7F0580) and the level
     //    ($1C00), so a resumed lower-priority function keeps its animeset until it reaches its own 0xB0/0xAF;
-    //  - a looping animeset (mode 1); a mode-3 shape (op 0xAC) is a held pose and mode 2 self-reverts.
+    //  - a looping animeset (mode 1); a mode-3 shape (op 0xAC) is a held pose and mode 2 self-reverts;
+    //  - a FOLLOWER ($1100,X = 1 / 2: 3002's arms C0/A26B / C0/A2CE). The lead ($1100,X = 0) takes 3040 -> 9E29 ->
+    //    9E84, which the host runs on the B0's visit (field.c, CtPlayerAnimSelect), and 9E84 keeps the script's
+    //    animeset when its idle chain writes nothing (A206-A210: `$0158` past 02FF, `& 7F` != 7F). MEASURED on the
+    //    rule's cartridge, playthrough leg 17 (loc 07A): Crono's `AA 17` (f6026) returns to his B0 on f6090 with
+    //    `$0158` = 8088, and `$1682` / `$1782` stay 17 / 01 to the leg's end; this arm zeroed them (97-103 px).
     // The stores are op 0xAE's return-to-auto, C0/2E8F into the shared tail C0/2E74, mode included (the bytes,
     // because ctAnimSyncActor rebuilds the C state from WRAM; and $1780 = 0, so C0/5614 can pick walk again):
     //     2E93 STA $1680,X (A=0)   2E74 STA $1780,X (A=0)   2E77 STZ $1601,X
@@ -2771,7 +2776,8 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     int retTo = -1;
     if (s->prio != 7) for (int p = s->prio + 1; p < 8; p++) if (s->ret[p] != 0) { retTo = s->ret[p]; break; }
     int reachesCtl = retTo < 0 || (retTo < blen && (B[retTo] == 0xB0 || B[retTo] == 0xAF));
-    if (reachesCtl && r8(sc->mem, 0x7E011F) != 0 && sc->mode[obj] <= 2 && sc->actors[obj].animMode == 1) {   // PCs = move-mode 0/1/2 (lead + followers)
+    if (reachesCtl && r8(sc->mem, 0x7E011F) != 0 && (sc->mode[obj] == 1 || sc->mode[obj] == 2) &&
+        sc->actors[obj].animMode == 1) {                 // the followers (move-mode 1/2); the lead's is 9E84's
       sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++;
       uint32_t AX = 0x7E0000u + (uint32_t)obj * 2;
       w8(sc->mem, AX + 0x1680, 0x00);                    // C0/2E93  STA $1680,X with A = 0

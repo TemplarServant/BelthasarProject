@@ -2223,6 +2223,11 @@ void CtWorldSpawnVm(uint8_t* ram, uint8_t bank, uint16_t pc) {
     obPutW(C + OWOBJ_PC, pc); C[0x09] = bank; C[OWOBJ_WAIT] = 0;
     return;
   }
+  // A full table: C2/048A falls out at 04A2 with X = $1B30 (past the last block) and writes nothing, and 04E3-04F7's
+  // `TXA / SEC / SBC #0040` still stores the pc, the bank and the wait into the LAST block ($1AF0), restarting whatever
+  // runs there (as op 09's, below).
+  uint8_t* L = ram + OWOBJ_END - OWOBJ_STRIDE;
+  obPutW(L + OWOBJ_PC, pc); L[0x09] = bank; L[OWOBJ_WAIT] = 0;
 }
 
 // C2/048A for a native class: the first free block from $0C30 (60 of them), the class word, +2 and the 16-bit +3/+4
@@ -2320,22 +2325,32 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x09: case 0x43: {                       // spawn a VM clone child
         obSpawnScratch(ram, op[3], (uint16_t)(op[1] | (op[2] << 8)));   // C2/11F6 / 1A2D -> C2/04D9 / 04FB
         int base = op[0] == 0x43 ? OWOBJ_BASE : OWOBJ_CHILD_BASE, count = op[0] == 0x43 ? 4 : 60;
+        // C2/048A (C2/04CD for op 43: 4 blocks from $0B30) returns X = the block + $40 (04C8 TYX after the MVN), or the
+        // block past the searched ones when every one is taken (04A2, nothing written); C2/04E3-04F7 / 0507-051B then
+        // store the pc, the bank and the wait at X - $40 either way. A full table restarts its LAST block on the new
+        // script: $1AF0 (op 09) or $0BF0 (op 43). C2/04AA's `STZ $0003,X` is 16-bit (048C REP #20): +3 and +4.
+        // MEASURED on the rule's cartridge, playthrough leg 44 (the Day of Lavos record, 1F7): the bracket's four corners
+        // spawn a trail clone a frame each (7F:0751 `09 D4 07 7F`), the table is full on f1514-f1516 and the failed
+        // spawns rewrite block 63's pc (`$1AF7`, C2/04F0) -- the bottom-left clone there restarts its blink (`0D 22 08`)
+        // and lives to f1531; the port's ran on and was gone two frames early, its blink in the opposite phase (23 px).
+        uint8_t* C = NULL;
         for (int n = 0; n < count; n++) {
-          uint8_t* C = ram + base + n * OWOBJ_STRIDE;
-          if (obW(C)) continue;
-          obPutW(C, OWOBJ_CLASS_VM); C[2] = C[3] = 0;
+          uint8_t* K = ram + base + n * OWOBJ_STRIDE;
+          if (obW(K)) continue;
+          C = K;
+          obPutW(C, OWOBJ_CLASS_VM); C[2] = C[3] = C[4] = 0;
           memcpy(C + OWOBJ_GOSUB, B + OWOBJ_GOSUB, 0x3B);
-          obPutW(C + OWOBJ_PC, (uint16_t)(op[1] | (op[2] << 8)));
-          C[0x09] = op[3]; C[OWOBJ_WAIT] = 0;
           break;
         }
+        if (!C) C = ram + base + (count - 1) * OWOBJ_STRIDE;
+        obPutW(C + OWOBJ_PC, (uint16_t)(op[1] | (op[2] << 8)));
+        C[0x09] = op[3]; C[OWOBJ_WAIT] = 0;
         adv = 4; break;
       }
       case 0x35: {                                  // C2/1839: allocate a native-class object
         // `LDY #01 / LDA [$58],Y / TAX / JSR $048A / LDA #0003` -- the operand is the class word, and unlike op $09
         // no script pointer is installed (e.g. world 5's bootstrap `35 49 78`, sequence_table.md 9.5).
         // C2/048A zeroes +2 and the 16-bit +3/+4, then copies the parent's +5..+3F.
-        // Note: op $09 above clears only +2/+3, not +4; not checked, left as it is.
         obAllocNative(ram, B, (uint16_t)(op[1] | (op[2] << 8)));
         adv = 3; break;
       }

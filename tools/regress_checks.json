@@ -24704,10 +24704,10 @@
       ],
       "expect": [
         "[p f411] scr=1 am=1 ai=29 agen=4 pfa=1 af=169 ctlLocked=1 nSten=2",
-        "[p f459] scr=0 am=0 ai=0 agen=5 pfa=1 af=0 ctlLocked=1 nSten=2",
-        "[p f465] scr=1 am=0 ai=1 agen=5 pfa=2 af=11 ctlLocked=1 nSten=2",
-        "[p f504] scr=1 am=0 ai=1 agen=5 pfa=2 af=10 ctlLocked=1 nSten=2",
-        "[p f566] scr=0 am=0 ai=0 agen=5 pfa=0 af=3 ctlLocked=1 nSten=2"
+        "[p f459] scr=0 am=1 ai=29 agen=4 pfa=1 af=169 ctlLocked=1 nSten=2",
+        "[p f465] scr=1 am=1 ai=0 agen=5 pfa=2 af=1 ctlLocked=1 nSten=2",
+        "[p f504] scr=1 am=1 ai=0 agen=5 pfa=2 af=1 ctlLocked=1 nSten=2",
+        "[p f566] scr=0 am=1 ai=0 agen=5 pfa=0 af=3 ctlLocked=1 nSten=2"
       ],
       "pin": [
         "^\\[p f411\\] ",
@@ -24717,16 +24717,16 @@
         "^\\[p f566\\] "
       ],
       "timeout_s": 120,
-      "note_pass": "the Telepod demo's crouch does not survive obj3 fn8's RETURN, and the scripted step that follows WALKS: mode 0, animeset 1, the phase advancing -- then back to the standing idle",
+      "note_pass": "the Telepod demo's crouch does not survive obj3 fn8's RETURN: the lead's B0 (C0/9E84's idle chain) puts animeset 0 back and leaves the mode at 1, as the ROM does",
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "      w8(sc->mem, AX + 0x1780, 0x00);                    // C0/2E74  STA $1780,X: back to auto",
-          "replace": "      /* MUT: the MODE byte stays at 1, as the first cut of this fix left it */",
-          "why": "C0/2E74's `STA $1780,X` is dropped, so the object stays in mode 1: C0/5614's `LDA $1780,X / BEQ` sends modes 1 and 2 to its RTS, the auto-selector never chooses WALK for the scripted step, and Crono slides in the idle pose -- the second user report"
+          "find": "(sc->mode[obj] == 1 || sc->mode[obj] == 2) &&",
+          "replace": "(sc->mode[obj] <= 2) &&",
+          "why": "the RETURN arm takes the lead too: mode 0 after fn8, and fn9's step walks"
         }
       ],
-      "notes": "USER REPORT 2026-09-10, from an F5 of the Telepod: \"crono has the wrong sprite at this moment ... he is crouched and should be standing\". Their capture (loc 8, storyline 0A, $011F = 0, Marle's fn1 showing message 90) has obj3 at (111,159) facing up -- the RIGHT place, and the oracle's own scene-8 RAM agrees on the position -- but drawing assembly frame 71, the crouched frame of animeset 29, where the oracle's obj3 carries $1680 = 00.\n\nTHE SEQUENCE. obj3's fn8 ends `AA 1D / AD 30 / E3 01 / 0E 00 / 00`: it sets the crouch, WAITS, then UNLOCKS control ($011F = 1) and only then RETURNs -- which is what lets the animeset be reclaimed at all (the reclaim is gated on $011F != 0, the soda-minigame rule that a RUNNING script's animeset holds). Marle's fn1 then re-locks (`E3 00`) and CALLs obj3's fn9, `89 20 / 96 06 09 / AD 02 / 0F / 00`, which carries no animeset op of its own.\n\nTHE DEFECT WAS THAT THE RECLAIM CLEARED THE C MIRROR AND NOT THE BYTES. ctAnimSyncActor rebuilds the actor's anim state from WRAM on every sync (`am == 1` takes `a->animIndex = $1680,X`), so the clear could not survive one. Traced on this very command before the fix: f411 arms `ai=29`, f459 the RETURN reclaims it (`am=0 ai=0`), f460 control opens, and f468 -- the frame Marle re-locks and fn9 starts -- it is back at `ai=29` with the SAME agen, i.e. not a new arm but the old byte resurfacing, and it stays for the rest of the scene. The fix stamps the three bytes the ROM's idle stamp writes, C0/5667 and C0/569C (identical bodies): `STA $1680,X` with A = 0, `STZ $1681,X`, `STZ $1601,X`. $1780,X (the MODE byte) is deliberately left alone -- the ROM leaves it, and mode 1 with index 0 IS the standing set.\n\nWHY THE PINS ARE WHERE THEY ARE: f411 proves the run really reaches `AA 1D` (a check that stopped arming the crouch would otherwise pass by never testing anything), f459 that the RETURN still reclaims, f468 that the re-lock no longer resurrects it, f564 that it stays cleared. CT_CALLFN issues obj3 fn8 at frame 100 and obj14 fn1 at 460, the order the scene runs them in. NOTE the user's own F5 still draws the crouch when reloaded: the wrong byte is INSIDE that file, and this fixes the writer, not the saved bytes. Re-pin only after an oracle-validated change to the anim reclaim or to the demo's pacing.\n\nRE-PINNED 2026-09-10, SAME DAY, AND THE FIRST FIX WAS HALF RIGHT. The user came back with \"crono moved to the current position without animation. he walked completely idle\": the pose at rest was now correct and the WALK to get there had none. C0/5667 -- whose three stores the first cut copied -- is the IDLE arm INSIDE the auto-selector C0/5614, reachable only with $1780 == 0 (5616 `LDA $1780,X / BEQ ->5630`; modes 1 and 2 go straight to 561F RTS, \"the SCRIPT owns the anim\"). Leaving the mode at 1 meant the selector never ran and never chose WALK.\n\nMEASURED IN THE ORACLE -- obj3 walking to the pod from saves/field_re/scene8_gate_cutscene.state, `--monitor \"7E1686:1,7E1786:1,7E1906:1,7E1986:1,7E1687:1\" --diff`:\n    f0   $1680=01 $1780=02\n    f16  $1680=00 $1780=01\n    f23  $1680=01 $1780=00  velY=F1   phase 01 -> 02 (f30) -> 03 (f37) -> 04 (f44)\n    f46  $1680=00 vel=00              phase 00   -- arrival\n-- through a scripted walk the ROM sits in MODE 0 with animeset 1 and the phase advancing. So what the reclaim owes is the ROM's own return-to-auto: op 0xAE's handler C0/2E8F falling into the shared animeset tail at C0/2E74, five stores INCLUDING the mode -- 2E93 $1680:=0, 2E74 $1780:=0, 2E77 $1601:=0, 2E7C $7F0B01:=0, 2E80 $1681:=0. With the mode at 0 the already-ported selector (C0/5614 at the 13 move-op sites, C0/568B at the seven exits) picks WALK while the step runs and IDLE on arrival, which answers both reports with one change.\n\nTHE PINS MOVED WITH IT: f468 went from `am=1 ai=0` (the half-fix: standing, sliding) to `am=0 ai=1` (mode 0, walking), f504 is a mid-walk frame so the cycle itself is graded rather than just its first frame, and f566 is the arrival, back to `am=0 ai=0 af=3` -- the standing idle-up frame. f411/f459 are unchanged. Two mutations now, one per store, one per user report.\n\nONE MUTATION, NOT TWO, AND THE REASON IS MEASURED. Dropping C0/2E93's `STA $1680,X` SURVIVES this scenario, so it was removed rather than left as a standing survivor. Why it survives: with the mode store still in place the object is in mode 0, and from f468 the auto-selector C0/5614 writes $1680 itself (WALK) on every issued step -- and in the window before that, f460..f467, control is open and field.c's own free-roam arm owns the lead's animation. So there is no frame here whose drawn anim comes from $1680 with mode 0. The store is kept because C0/2E8F writes it (and ctAnimSyncActor's mode-0 arm does read it: `a->animIndex = a1680`); what would grade it is a PC left STATIONARY after the reclaim, i.e. a FOLLOWER -- the lead's free-roam path stamps every frame, a follower's does not. The scene-439 candy-shop Marle (oracle marle_candy_shop_animation.state, obj3 $1680 = 0 idle at the stand) is the named case; building that check is open work, recorded here rather than papered over. ==== 2026-09-28 (the count after a load), -3 (the f468 line): after a location load the scheduler's countdown $1001,X is the fill's 00 (C0/5786), re-armed only by an fn0 `87` (C0/488B), so the first queue build (C0/59F0 `LDA $01,X / BEQ`) visits EVERY object -- measured on the rule oracle at 16E, 0AD, 0E6, 112 and on loc 468's stairs; the port wrote the period there. (Same commit: op 0x0A's kill is only $1100 = 80 and a later load op revives the object; the follower PC arms' stores; C0/286C's C0/6F79.) A PORT-ONLY PIN of a cold start (`--scene N`, no location load before it): its value moved with the count after a load -- the scene's init now leaves every $1001,X at the fill's 00 and the first build visits every object, where the port's objects of period 4 first ran 3 frames later. The lead's new anim still opens on `agen=5 pfa=1 af=5` for one frame -- now at f465: obj14's fn1 (CT_CALLFN at 460) runs on obj14's next visit, and that visit's phase is the one the first build gives it. ==== RE-PIN 2026-09-28 (f465 pfa 1 -> 2, af 5 -> 11): the scripted lead is drawn from the VM's state AFTER its tick (field.c, the refresh after CtSceneTick; attract-112-walk-vs-rule-cartridge). f465 is the frame fn9's `96 06 09` issues its first step, and the issue writes the facing (C0/4FB5 `LDA $F700,X / STA $1600,X`) that the drain draws with in the same frame; the port drew one frame with the facing from before the tick. The pin's subject -- mode 0, walking (am=0 ai=1) -- is unchanged; the other four lines are identical. ==== MUTATION [0] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now."
+      "notes": "USER REPORT 2026-09-10, from an F5 of the Telepod: \"crono has the wrong sprite at this moment ... he is crouched and should be standing\". Their capture (loc 8, storyline 0A, $011F = 0, Marle's fn1 showing message 90) has obj3 at (111,159) facing up -- the RIGHT place, and the oracle's own scene-8 RAM agrees on the position -- but drawing assembly frame 71, the crouched frame of animeset 29, where the oracle's obj3 carries $1680 = 00.\n\nTHE SEQUENCE. obj3's fn8 ends `AA 1D / AD 30 / E3 01 / 0E 00 / 00`: it sets the crouch, WAITS, then UNLOCKS control ($011F = 1) and only then RETURNs -- which is what lets the animeset be reclaimed at all (the reclaim is gated on $011F != 0, the soda-minigame rule that a RUNNING script's animeset holds). Marle's fn1 then re-locks (`E3 00`) and CALLs obj3's fn9, `89 20 / 96 06 09 / AD 02 / 0F / 00`, which carries no animeset op of its own.\n\nTHE DEFECT WAS THAT THE RECLAIM CLEARED THE C MIRROR AND NOT THE BYTES. ctAnimSyncActor rebuilds the actor's anim state from WRAM on every sync (`am == 1` takes `a->animIndex = $1680,X`), so the clear could not survive one. Traced on this very command before the fix: f411 arms `ai=29`, f459 the RETURN reclaims it (`am=0 ai=0`), f460 control opens, and f468 -- the frame Marle re-locks and fn9 starts -- it is back at `ai=29` with the SAME agen, i.e. not a new arm but the old byte resurfacing, and it stays for the rest of the scene. The fix stamps the three bytes the ROM's idle stamp writes, C0/5667 and C0/569C (identical bodies): `STA $1680,X` with A = 0, `STZ $1681,X`, `STZ $1601,X`. $1780,X (the MODE byte) is deliberately left alone -- the ROM leaves it, and mode 1 with index 0 IS the standing set.\n\nWHY THE PINS ARE WHERE THEY ARE: f411 proves the run really reaches `AA 1D` (a check that stopped arming the crouch would otherwise pass by never testing anything), f459 that the RETURN still reclaims, f468 that the re-lock no longer resurrects it, f564 that it stays cleared. CT_CALLFN issues obj3 fn8 at frame 100 and obj14 fn1 at 460, the order the scene runs them in. NOTE the user's own F5 still draws the crouch when reloaded: the wrong byte is INSIDE that file, and this fixes the writer, not the saved bytes. Re-pin only after an oracle-validated change to the anim reclaim or to the demo's pacing.\n\nRE-PINNED 2026-09-10, SAME DAY, AND THE FIRST FIX WAS HALF RIGHT. The user came back with \"crono moved to the current position without animation. he walked completely idle\": the pose at rest was now correct and the WALK to get there had none. C0/5667 -- whose three stores the first cut copied -- is the IDLE arm INSIDE the auto-selector C0/5614, reachable only with $1780 == 0 (5616 `LDA $1780,X / BEQ ->5630`; modes 1 and 2 go straight to 561F RTS, \"the SCRIPT owns the anim\"). Leaving the mode at 1 meant the selector never ran and never chose WALK.\n\nMEASURED IN THE ORACLE -- obj3 walking to the pod from saves/field_re/scene8_gate_cutscene.state, `--monitor \"7E1686:1,7E1786:1,7E1906:1,7E1986:1,7E1687:1\" --diff`:\n    f0   $1680=01 $1780=02\n    f16  $1680=00 $1780=01\n    f23  $1680=01 $1780=00  velY=F1   phase 01 -> 02 (f30) -> 03 (f37) -> 04 (f44)\n    f46  $1680=00 vel=00              phase 00   -- arrival\n-- through a scripted walk the ROM sits in MODE 0 with animeset 1 and the phase advancing. So what the reclaim owes is the ROM's own return-to-auto: op 0xAE's handler C0/2E8F falling into the shared animeset tail at C0/2E74, five stores INCLUDING the mode -- 2E93 $1680:=0, 2E74 $1780:=0, 2E77 $1601:=0, 2E7C $7F0B01:=0, 2E80 $1681:=0. With the mode at 0 the already-ported selector (C0/5614 at the 13 move-op sites, C0/568B at the seven exits) picks WALK while the step runs and IDLE on arrival, which answers both reports with one change.\n\nTHE PINS MOVED WITH IT: f468 went from `am=1 ai=0` (the half-fix: standing, sliding) to `am=0 ai=1` (mode 0, walking), f504 is a mid-walk frame so the cycle itself is graded rather than just its first frame, and f566 is the arrival, back to `am=0 ai=0 af=3` -- the standing idle-up frame. f411/f459 are unchanged. Two mutations now, one per store, one per user report.\n\nONE MUTATION, NOT TWO, AND THE REASON IS MEASURED. Dropping C0/2E93's `STA $1680,X` SURVIVES this scenario, so it was removed rather than left as a standing survivor. Why it survives: with the mode store still in place the object is in mode 0, and from f468 the auto-selector C0/5614 writes $1680 itself (WALK) on every issued step -- and in the window before that, f460..f467, control is open and field.c's own free-roam arm owns the lead's animation. So there is no frame here whose drawn anim comes from $1680 with mode 0. The store is kept because C0/2E8F writes it (and ctAnimSyncActor's mode-0 arm does read it: `a->animIndex = a1680`); what would grade it is a PC left STATIONARY after the reclaim, i.e. a FOLLOWER -- the lead's free-roam path stamps every frame, a follower's does not. The scene-439 candy-shop Marle (oracle marle_candy_shop_animation.state, obj3 $1680 = 0 idle at the stand) is the named case; building that check is open work, recorded here rather than papered over. ==== 2026-09-28 (the count after a load), -3 (the f468 line): after a location load the scheduler's countdown $1001,X is the fill's 00 (C0/5786), re-armed only by an fn0 `87` (C0/488B), so the first queue build (C0/59F0 `LDA $01,X / BEQ`) visits EVERY object -- measured on the rule oracle at 16E, 0AD, 0E6, 112 and on loc 468's stairs; the port wrote the period there. (Same commit: op 0x0A's kill is only $1100 = 80 and a later load op revives the object; the follower PC arms' stores; C0/286C's C0/6F79.) A PORT-ONLY PIN of a cold start (`--scene N`, no location load before it): its value moved with the count after a load -- the scene's init now leaves every $1001,X at the fill's 00 and the first build visits every object, where the port's objects of period 4 first ran 3 frames later. The lead's new anim still opens on `agen=5 pfa=1 af=5` for one frame -- now at f465: obj14's fn1 (CT_CALLFN at 460) runs on obj14's next visit, and that visit's phase is the one the first build gives it. ==== RE-PIN 2026-09-28 (f465 pfa 1 -> 2, af 5 -> 11): the scripted lead is drawn from the VM's state AFTER its tick (field.c, the refresh after CtSceneTick; attract-112-walk-vs-rule-cartridge). f465 is the frame fn9's `96 06 09` issues its first step, and the issue writes the facing (C0/4FB5 `LDA $F700,X / STA $1600,X`) that the drain draws with in the same frame; the port drew one frame with the facing from before the tick. The pin's subject -- mode 0, walking (am=0 ai=1) -- is unchanged; the other four lines are identical. ==== MUTATION [0] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== RE-PINNED 2026-12-03 (the lead's reclaim is 9E84's, not the RETURN arm's; field-picture-lead-b0-keeps-the-scripts-animeset-vs-cartridge): MEASURED on the rule's cartridge from saves/field_re/scene8_gate_cutscene.state (`ct.exe --lifetrace --wwatch 7E1786:1,7E1686:1 --pcwatch C0/5AB1`, obj3 = $6D 06): f21 obj3's function RETURNs (04AF `00`) onto its B0 (0497) and C0/A21F (9E84's idle chain, `$0158` under 02FF) stores $1686 = 00 -- $1786 stays 01; the mode goes to 00 only on f28, by the script's own op AE (04B4, C0/2E77) before its walk `96` (04B5, C0/5657 then picks walk). The port's RETURN arm stamped the lead's mode 0 as well (the stand-in for 3002's arms), so this synthetic run (CT_CALLFN calls fn9, which has no AE) walked in mode 0. Now the arm takes the followers alone ($1100,X = 1 / 2) and the lead's reclaim is the host's 9E84 on his B0: the crouch goes on f460 (am=1 ai=0, the standing set), and fn9's step slides in mode 1 (C0/5614 returns for a mode 1: the script owns the anim) -- what the ROM does for this call order; the real scene's flow is graded by vmdiff-scene8-gate-cutscene. The mutation now puts the lead back into the RETURN arm."
     },
     {
       "name": "field-scene8-gate-portal-draws-inside-window",
@@ -60531,6 +60531,130 @@
         "Chrono_Trigger_USA_SNES.sfc",
         "ct_assets.dat",
         "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-lead-b0-keeps-the-scripts-animeset-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "lead-b0-keeps-the-scripts-animeset"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: lead-b0-keeps-the-scripts-animeset leg 17 +6130 frames of the leg's pad: 0 px differ at port +0"
+      ],
+      "pin": [
+        "^fieldpicture: lead-b0-keeps-the-scripts-animeset "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the lead's B0 keeps the animeset its script set (C0/9E84's idle chain writes nothing past 02FF)",
+      "notes": "THE LEAD'S B0 IS 9E84'S, NOT A RESET. C0/3002 sends the lead ($1100,X = 0) to 3040 -> 9E29 -> 9E84 and a follower ($1100,X = 1 / 2) to C0/A26B / C0/A2CE; 9E84's idle chain (A1E9) writes anim 00 only while the idle counter $0158 is under 02FF (A204) or on the blink roll, and nothing else (A206-A210), so a script's looping animeset holds on the B0. MEASURED on the rule's cartridge, playthrough leg 17 (loc 07A): Crono's function runs AE (f6022), AA 17 (f6026), returns to his B0 (039F) on f6090 with $0158 = 8088, $011F = 01; $1682 / $1782 stay 17 / 01 to the leg's end. The port's RETURN arm (ct_vm.c, the stand-in for the followers' 3002 arms) zeroed the lead's too: 97-103 px at f6110-f6210 (Crono's head). The arm now takes move-modes 1 / 2 only. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "(sc->mode[obj] == 1 || sc->mode[obj] == 2) &&",
+          "replace": "(sc->mode[obj] <= 2) &&",
+          "why": "the RETURN arm takes the lead too (the old stand-in): Crono's nod is zeroed on f6090"
+        }
+      ],
+      "inputs": [
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-battle-return-waits-run-no-main-loop-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "battle-return-waits-run-no-main-loop"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: battle-return-waits-run-no-main-loop leg 14 +1650 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: battle-return-waits-run-no-main-loop "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the battle return's C0/00EB waits run no main-loop legs: the lead's walk starts in the iteration after the last",
+      "notes": "THE RETURN'S WAITS ARE C0/00EB ALONE. C0/0283 -> C0/0304's chain waits in `JSR C0/00EB` (C0/881E, C0/00DE, the NMI wait) at C0/0319, 0327, 0340, the gate's BRL (0365 / 038C) and C0/18CA; none of the loop's legs C0/0097-00B4 and no event pass runs there, so the lead's B0 (C0/3040 -> 9E29 -> 9E84) waits for the iteration after the fifth. MEASURED on the rule's cartridge, playthrough leg 14 (Truce Canyon, the return from a fight with the d-pad held left): C0/035B stores $011F = 01 on f1598, C0/00EB runs on f1598 and f1599, C0/5A93 first on f1600, where 9E84 starts the walk ($1682 01 by C0/A181). The port's host walked the lead on f1599 (the chain's last wait), a step ahead to the walk's end: 275-359 px at f1605-f1705. field.c: mlHead / mlBody off while battleReturnHold > 0. Not modelled: C0/881E's intent bytes on those waits ($1D2C / $1D32 F0 on the cartridge f1598-f1599, 00 in the port; no reader before the next pass). On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "    if (battleReturnHold > 0) { mlHead = 0; mlBody = 0; }",
+          "replace": "    if (0) { mlHead = 0; mlBody = 0; }  /* MUT */",
+          "why": "the host's controller runs on the return's waits: the lead walks a frame early"
+        }
+      ],
+      "inputs": [
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-ff-ramp-keeps-the-irq-blank-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "ff-ramp-keeps-the-irq-blank"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: ff-ramp-keeps-the-irq-blank leg 47 +328 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: ff-ramp-keeps-the-irq-blank "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "op FF's ramp to a $C3 sequence keeps the field V-IRQ's blank on lines 211-223",
+      "notes": "THE RAMP IS THE FIELD'S. Op 0xFF < $90 ramps $0119 down inside the field's program before C3:0000 (C0/3FC1 `DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60`); each EC60 meets the field NMI, which re-arms the V-IRQ (C0/EA78), and C0/ECCC force-blanks line 211 on (ECF2 `LDA #80 / STA $2100`, $010F bit 7 clear). MEASURED on the rule's cartridge, playthrough leg 47 (Lab 32, the race's sequence; 47b too): $0119 0F -> 00 over f321-f335, lines 211-223 black on every frame; the port skipped the blank as soon as the sequence was asked (seqId >= 0): 3328 px at f325-f334. field.c, the V-IRQ blank: until seqOpen. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "    if (!inWorld && (seqId < 0 || !seqOpen) && ldrCur < 0 && nameId < 0 && !atbGate &&",
+          "replace": "    if (!inWorld && seqId < 0 && ldrCur < 0 && nameId < 0 && !atbGate &&",
+          "why": "the blank stops when the sequence is asked: the ramp draws lines 211-223"
+        }
+      ],
+      "inputs": [
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-world-full-spawn-restarts-the-last-block-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "world-full-spawn-restarts-the-last-block"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: world-full-spawn-restarts-the-last-block leg 44 +1520 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: world-full-spawn-restarts-the-last-block "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "a world spawn with the object table full restarts the last block on its script, as C2/04D9 does",
+      "notes": "A FULL TABLE STILL WRITES. C2/048A searches 60 blocks from $0C30 (C2/04CD: 4 from $0B30 for op 43); with every one taken it falls out at 04A2 with X one block past them and writes nothing, and on success returns X = the block + $40 (04C8 TYX after the MVN). C2/04D9 / C2/04FB then store the pc (+07), the bank (+09) and the wait (+0A = 0) at X - $40 either way: a failed spawn restarts the LAST block ($1AF0; $0BF0 for op 43) on the new script. C2/04AA's STZ $0003,X is 16-bit (+3 and +4). MEASURED on the rule's cartridge, playthrough leg 44 (the Day of Lavos record, 1F7; derived by a subagent): the bracket's four corners spawn a trail clone a frame each (7F:0751 `09 D4 07 7F`); the table is full on f1514-f1516 and the failed spawns rewrite $1AF7-$1AFA (C2/04F0 / 04FA); block 63's clone (the bottom-left corner, (90,123)) restarts `0D 22 08 / 39 01` and lives to f1531, blinking in its phase. The port's op 09 wrote nothing: the clone ran on, its blink opposite (OAM (90,123) on f1517.. for the cartridge's f1514..) and gone at f1529: 23 px at f1516-f1532. world.c op 09 / 43 and CtWorldSpawnVm. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "        if (!C) C = ram + base + (count - 1) * OWOBJ_STRIDE;",
+          "replace": "        if (!C) { adv = 4; break; }  /* MUT */",
+          "why": "a failed spawn writes nothing: the bottom-left clone runs on and blinks out of phase"
+        }
+      ],
+      "inputs": [
         "tools/playthrough.py",
         "tools/playthrough/route.txt"
       ]

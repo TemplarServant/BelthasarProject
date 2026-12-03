@@ -999,6 +999,45 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - TIMING: leg 61 f14305 on (50 px, two torches a step apart): song `$0C` (`$1E00` = 10 0C B0, f14304) parks the main
     loop while the IRQ steps the tiles; `$051D` one behind from f14305 -- the SPC / C7 pace, as leg 60's. Leg 144 f41700
     and f42375 (skeptic-checked: seeded from the cartridge's f42300 the window is 0 px at -2).
+* **The third shifted audit of 2026-12-03** (build/_pt77/audit_re25: samples at 25 + 150k, every leg on the cartridge's
+  clock, build 68b249e + nothing). 31 legs with a sample apart; triaged with s17_picoff (lags -8..+4), frame sweeps and
+  the oracle's lifetrace.
+  - **Leg 17 f6110-f6210 FIXED** (97-103 px every other sample, Crono's head): Crono's function runs `AE` (f6022),
+    `AA 17` (f6026, C0/2E67-2E77: `$1682` = 17, `$1782` = 01) and returns to his B0 (03A9 `00`, 039F `B0`) on f6090; the
+    lead's B0 runs C0/3040 -> 9E29 -> 9E84, whose idle chain writes nothing with `$0158` = 8088 and `$011F` = 01 (A206-A210),
+    so the nod holds to the leg's end. The port's RETURN arm (ct_vm.c, the stand-in for the followers' C0/3002 arms
+    A26B / A2CE) zeroed the lead's anim and mode too. It now takes `$1100,X` = 1 / 2 only.
+    `field-picture-lead-b0-keeps-the-scripts-animeset-vs-cartridge`. (field-scene8-crono-stands-after-fn8 re-pinned: its
+    synthetic CT_CALLFN run calls a function with no `AE`; the real flow -- `AE` at 04B4 before the walk, measured on
+    scene8_gate_cutscene.state -- is vmdiff-scene8-gate-cutscene's.)
+  - **Leg 14 f1605-f1705 FIXED** (275-359 px, Crono a step ahead after a fight, the d-pad held): C0/0304's chain waits in
+    `JSR C0/00EB` (C0/881E, C0/00DE, the NMI wait) and runs no main-loop leg and no event pass; C0/035B stores `$011F` on
+    f1598, 00EB runs on f1598-f1599 and the runner C0/5A93 first on f1600 (9E84's walk there, C0/A181). The port's host
+    controller walked the lead on the chain's last wait (f1599). field.c: mlHead / mlBody off while battleReturnHold > 0.
+    `field-picture-battle-return-waits-run-no-main-loop-vs-cartridge`. Not modelled: C0/881E's intent bytes on those two
+    waits (no reader before the next pass).
+  - **Legs 47 / 47b f325-f334 FIXED** (3328 px, lines 211-223): op FF's ramp to the race's sequence (C0/3FC1 `DEC $19 /
+    ... / JSR C0/EC60`, `$0119` 0F -> 00 over f321-f335) runs in the field's program, so the NMI re-arms the V-IRQ and
+    C0/ECCC blanks line 211 on every ramp frame; the port stopped the blank as soon as the sequence was asked.
+    `field-picture-ff-ramp-keeps-the-irq-blank-vs-cartridge`.
+  - **Leg 44 f1516-f1532 FIXED** (23 px, the record's bottom-left bracket corner; derived by a subagent): the bracket's
+    four corners spawn a trail clone a frame each (7F:0751 `09 D4 07 7F`); with the 60 child blocks full (f1514-f1516)
+    C2/048A falls out with X past the table and C2/04D9 still stores pc / bank / wait at X - $40 = `$1AF0` (C2/04F0-04FA),
+    restarting block 63's clone (its blink re-phased, alive to f1531). The port's op 09 wrote nothing. Also op 09's
+    C2/04AA `STZ $0003,X` is 16-bit (+4 too). world.c op 09 / 43, CtWorldSpawnVm.
+    `field-picture-world-full-spawn-restarts-the-last-block-vs-cartridge`. (Still unported: C2/054E's `INC $0003,X` for
+    VM blocks -- the port counts `+3E` instead; only op 3A reads `+3`, not met on the route.)
+  - TIMING / known classes: 121 (the fight's pace and the palette cycle), 125 f25 (seed), 125 f182275-f204175 (the
+    escalator's tile phase after song `$19`'s park: f184075 5125 px static at every lag; the SPC / C7 pace) and its end,
+    127 (seed), 134 f16375-f21025 (the fight's pace), 137 (fight pace and exit), 138 / 141 / 146 / 148 / 154 (82 px at -3,
+    0 px at -4: the lag), 156 (load ramps), 159 f111925+ (song `$48`'s park), 54 / 92 f25 (seed), 60 / 89 (SPC pace),
+    62 / 82 (load clock), 95 (the vortex), 40 (open, the tilemap column), 92 f31225 (the menu's play clock `TIME 05:04` /
+    `05:05`: `$0400`, the battle exit's class).
+  - OPEN: leg 159 f68475-f68700, f74875-f75100, f80325-f80550 (12000-22000 px, the Core's effect: lines 0-160 TM 15 TS
+    02 CGADSUB 01, BG2 at its own line scroll on the sub screen; the port matches only on lines whose BG2 scroll is 0 --
+    the arena's "apart" mix takes the scene's TM 3 and its bakes in the room's own colours, under investigation);
+    134 f40455-f40575 (an object at the right edge shown on other frames); 94 f41275 (the torches' phase at the leg's
+    end); 07 f1075 (197 px, the counter's emblem in the load's fade-in, one frame) and 57 f2275 (4 px, one frame).
 * **Leg 40, the image outlives a room's load (2026-12-02, partial).** Two workflows (RE agents, skeptics) derived the
   column: BG2's tilemap column 63 ($6C1F + 32r, half b) holds 0100 on rows 0-3, 5, 6, 29-31 (loc 0D6's streamer,
   surviving 0D8's and 0DD's fills, which write only the first 32x32 half and one column -- C0/0A96-0AF3, C0/87F1),
