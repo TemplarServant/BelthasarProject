@@ -395,7 +395,7 @@ static void nmi(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t p) {
   jsr(g, w, 0xDE38);                                                            // DE36 JSR F266: CGRAM <- $7E:2000 x $200
   sp->cgadd = 0; CtSeqStagePicDma(sp, w, 0x42, 0x22, 0x02000, 0x200);
   rts(g);
-  jsr(g, w, 0xDE3B);                                                            // DE39 JSR F222: OAM <- $00:0700 x $220
+  jsr(g, w, 0xDE3B);                                                            // DE39 JSR FD/F222: OAM <- $00:0700 x $220
   reg(sp, 0x02, 0x00); CtSeqStagePicDma(sp, w, 0x40, 0x04, 0x00700, 0x220);
   rts(g);
   if (DP(0x24) & 1) { lw16(w, 0x7F74AD, 0x72CC); lw16(w, 0x7F74B0, 0x73AC); }   // DE3C LDA $0524 / LSR / BCS: the window

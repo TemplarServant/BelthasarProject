@@ -1377,7 +1377,7 @@ int CtMenuEquipCandidates(const uint8_t* mem, int gearSlot, int charId, uint8_t*
   //          289B3: CMP $00 / BCC ->289AA             -- smaller: skip
   //          289B7: STA $00 + swap                    -- >= : it becomes the running key
   // Each pass leaves the maximum of the tail at the front, so the sort is descending (the strongest piece is row 0).
-  // Note: $7C00 is built only for ids 0x00..0x93 (C2/994C stops at #94), so every accessory key is 0 and the inner
+  // Note: $7C00 is built only for ids 0x00..0x93 (C2/994C -> C2/88D8 stops at #94), so every accessory key is 0 and the inner
   // scan stops at once: accessory rows keep bag order. The key is read as 0 for those ids (ctEqPower has 148 entries).
   for (int a = 0; a < n; a++) {
     if (!cand[a]) break;
@@ -1399,7 +1399,7 @@ void CtMenuRecalcDerived(const uint8_t* sheet, uint8_t* out11) {        // C2/91
   int bon[7] = { 0, 0, 0, 0, 0, 0, 0 }, wpnPow = 0, defSum = 0;
   int curHP = sheet[3] | (sheet[4] << 8);
   int hpMax = sheet[5] | (sheet[6] << 8);
-  for (int pass = 3; pass >= 0; pass--) {                               // accessory, helm, armor, weapon
+  for (int pass = 3; pass >= 0; pass--) {                               // accessory, helm, armor, weapon (C2/9261)
     int off = (pass == 3) ? 0x2A : (pass == 2) ? 0x27 : (pass == 1) ? 0x28 : 0x29;
     int id = sheet[off];
     if (pass == 3) {                                                    // C2/9295: the accessory scales maxHP
@@ -2160,7 +2160,7 @@ static void mTechTabs(uint8_t* fb, int active) {
 // One panel's "MP Used" row (Tech): the label and, when mpUsed >= 0, that participant's own cost; a Dual list draws two
 // with different numbers (C2/BC22 recomputes $9890 per panel). String 0x20's last row, `MP Used <PAL $0D5E><NUM $9890
 // f19>`: C2/BA2F sets `$0D5E` = 4 (BG1 palette 1, red) when the member's current MP (`LDA $9A97 / CMP $9890`, 8-bit) is
-// below the cost; C2/BBB9 runs it for every participant of a Dual / Triple with its own cost (C2/BC22), the builds
+// below the cost (C2/BB1F, the row); C2/BBB9 runs it for every participant of a Dual / Triple with its own cost (C2/BC22), the builds
 // (C2/B5E6, C2/BA88) with `$9890` = 0.
 static void mTechMpUsedOne(const CtMenuHost* h, uint8_t* fb, int panel, int mpUsed, int curMp) {
   int y = 8 + panel * MP_PITCH + 40;                 // the 4th text row (name/HP/MP at +16/+24/+32)
@@ -4396,7 +4396,7 @@ void CtMenuSavePromptUp(int on) { mSavePromptOn = on; }
 void CtMenuSetSaveHoverPanel(int slot) { mSaveHoverPanel = slot; }
 void CtMenuRenderSavePrompt(const CtMenuHost* h, uint8_t* fb, int sel) {
   if (!h || !fb || (sel != 3 && sel != 4)) return;
-  // $FF:C16F through C2/ED31 (C2/D4BB): op 08 (the BG2 buffer $3E00), op 02 (the backup of (2, 2) 28 x 12), op 04,
+  // $FF:C16F through C2/ED31 (C2/D4BB): op 08 (C2/F332, the BG2 buffer $3E00), op 02 (the backup of (2, 2) 28 x 12), op 04,
   // the window. It is BG2, like the Save chrome, so it takes the chrome's ramp and, on the non-cursor rows' lines, the
   // band's half colour math (C2/D4BB leaves the band where the list's cursor put it); its cells are the window
   // colour's (C2/C511 / C2/ED08).
@@ -5275,7 +5275,7 @@ static void mShopGlyph(CtMenuShop* s, int* pos, int c, int attr, int flag88) {
   mShopB1(s, row, col, (attr << 8) | (c & 0xFF));                                // 2EFB0 STA $7E0000,X
   (*pos)++;
 }
-// C2/F114 -> C2/F1DA: `digits` decimal digits of v (tile D4 + d), leading zeros FF, the last digit always printed.
+// C2/F114 -> C2/F1DA -> C2/F20B (a digit's cell): `digits` decimal digits of v (tile D4 + d), leading zeros FF, the last digit always printed.
 static void mShopDigits(CtMenuShop* s, int* pos, unsigned v, int digits, int attr) {
   int d[8];
   for (int i = digits - 1; i >= 0; i--) { d[i] = (int)(v % 10); v /= 10; }

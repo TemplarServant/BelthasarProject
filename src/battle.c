@@ -14341,7 +14341,7 @@ static void battleAscTick(CtBattleHost* h, int rel) {
                           h->frames, rel, t, lx, ly, gx, gy, h->ascSpeed[t], h->ascMvN[t]);
           h->ascMvOn[t] = 1; h->ascParkLen[t] = len; adv = 0;
           break; }
-        case 0x12: case 0x98: case 0x9A: case 0x9C: {                // slide to a resolved point
+        case 0x12: case 0x98: case 0x9A: case 0x9C: {                // slide to a resolved point (C1/6743 op 9A: $8F = 1, then 98's)
           int mode = (op == 0x12) ? a1 : a2;                         //   `12 tt` / `98 mm tt`
           // C1/629E `STA $90` precedes the resolve and the track split, and a parked 98/9A re-enters this very
           // handler every frame (C1/62C0 `LDA $A337,X / BEQ` is past it) -- so it re-stores $90 each frame too.
@@ -17718,7 +17718,7 @@ void CtBattleStagerRecords(CtBattleHost* h) {
   for (int x = 0; x < 3; x++) {
     uint8_t* r = s + 0x29B0 + x * 5;
     int lx = BT_LIVEX(h, x) & 0xFF, ly = BT_LIVEY(h, x) & 0xFF;
-    r[0] = (uint8_t)(lx >> 4); r[2] = (uint8_t)(lx & 0x0F);
+    r[0] = (uint8_t)(lx >> 4); r[2] = (uint8_t)(lx & 0x0F);         // CF/FC0E JSR CF/FCF6: the high nibble
     r[1] = (uint8_t)(ly >> 4); r[3] = (uint8_t)(ly & 0x0F);
     r[4] = (uint8_t)BT_PCPUB(h, x);                                    // FC2D LDA $9907,X
   }
@@ -19828,7 +19828,7 @@ static int battleFxShapeGet16(const uint8_t* s, long a) { return s[a & 0x1FFFF] 
 // CD/3616, the placers' copy through the unrolled CE/E1C7..E7C7 block: word k of the table to line k of the window,
 // k = d/2 - 1 .. 0. Returns 1 when the entry falls outside the block (d above 512, or "negative"): the ROM would run
 // code that is not the copy, so it is reported as a stop and nothing is guessed.
-static int battleFxShapeCopy(uint8_t* s, int y, int e, int x) {
+static int battleFxShapeCopy(uint8_t* s, int y, int e, int x) {   // CD/3640 JSL CE/E7C8 -> CE/E7CC JMP ($004B)
   int d = (e - y) & 0xFFFF;                                        // D3616-361D `STY $45 / LDA $4B / SEC / SBC $45`
   if ((d & 1) || d > 512) return 1;
   long base = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;                     // D362D-3632 / D3636-3651
@@ -19864,7 +19864,7 @@ static int battleFxShapeDraw(CtBattleHost* h, int k) {
   if (shape > 5) return 1;                                         //   16-bit TAX; 6..7F index code bytes past the table
   // The table builders (X 8-bit): rows [cx - h, cx + h] (floored at 0, capped at FF) at $B900+X / $B901+X with X from FE
   // down by two (the upper half) and, on the rows that go through `STA $2180`, streamed from $BA00 up (the lower half).
-  // 31FE (shapes 0 3): every row both ways; 3273 (1 2): the odd rows skip the stream; 3337 (4 5): h doubled.
+  // CD/31FE (shapes 0 3): every row both ways; CD/3273 (1 2): the odd rows skip the stream; 3337 (4 5): h doubled.
   int cx = s[0xCAA6 + k], xi = 0xFE, a4F = 0xFF;
   int wide = (shape == 4 || shape == 5), alt = (shape == 1 || shape == 2);
   #define SHAPE_ROW(hw) do {                                                                     \
@@ -21023,7 +21023,7 @@ static void battleFxScrollSines(uint8_t* s, int op, int arg) {
   int a4b = (0x60 - s[0xCD3A]) & 0xFF, a4d = op == 0xED ? a4b >> 1 : a4b;
   int b4f = ((s[0xCA5A] | (s[0xCA5B] << 8)) + (s[0xCA5E] | (s[0xCA5F] << 8))) & 0xFFFF;
   int b51 = ((s[0xCA5C] | (s[0xCA5D] << 8)) + (s[0xCA60] | (s[0xCA61] << 8))) & 0xFFFF;
-  for (int y = 0; y < 0x350; y += 8) {
+  for (int y = 0; y < 0x350; y += 8) {                             // D1/EF63: a line's sign-extended store
     int v = (CtRomByte(rom, 0x400000L, (long)(0x0EF48E + i47)) * a4b) >> 8;
     if (i47 & 0x80) v = (-v) & 0xFF;
     int base = op == 0xED ? (s[0xE500 + y] | (s[0xE501 + y] << 8)) : b4f;

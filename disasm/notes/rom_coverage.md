@@ -33,3 +33,24 @@ the camera's committers and gates, the d-pad arms, FD/C4B5 / C52E / C439):
 Next on the list: C0/95E3-9683 (the half camera's BG2 arm), C2/F20B (the menu's digit), C2/86A9 (the menu NMI's CGRAM
 upload on `$0D15` -- the one the triage found with no counterpart: the port's menu has no `$0D15` flag), D1/EF63,
 CE/E7C8 / E7CC, FD/CC5E.
+
+## Third pass (2026-12-03)
+
+A subagent triaged the next 34 (romdis + the source): 31 ported and now cited where the C does them (bare addresses
+more than five lines from a banked one, or no address at all), C2/F332 (menu command 08, the string base) folded into
+each screen's fixed base, and two with no 1:1 counterpart:
+
+- **C0/2C32** (C0/2B78's text tilemap at `$7E:F000`, 16 runs of tile 1xx / attribute 29 in the VWF's 16x16 order,
+  uploaded by C0/6EF1): the port draws the text box's glyphs directly. Same picture; `$7E:F000-F1FF` differs in a WRAM
+  compare after a load. Documented at field.c drawTbSlots.
+- **C2/ECAC** (an attribute byte painted over n cells on two rows): done per screen by the menu's renderers (the detail
+  panel C2/A3E2, the Tech tabs C2/B6AC); the config screen's callers C2/C470 / C495 not located. Left uncited.
+- **C2/86A9** (above): the port's menu draws with the live palette; every one of the 24 palette writes in the menu
+  code sets `$0D15` with it, so the upload on the next vblank shows the same colours. Not modelled without a measured
+  difference.
+
+The build with the citations is byte-identical to the one without (only the PE stamp and the debug directory differ).
+
+    romcov: 165 legs, 2098 routines called (4756697593 calls); 2010 named in src/, 88 not named (187377 calls)
+
+The rest: WRAM stage code (7E/43F2, 7E/99FA, 7E/74DD / 74EB, 7E/9EFC), C2/AA19, D1/EBD0, C2/1C81, C2/1469 and the tail.

@@ -5639,7 +5639,7 @@ int CtObjSlotAlloc(uint8_t* r, int idx) {
   int e = (st << 1) & 0xFF;                                                 // 6FA1 ASL A / TAX
   if (e >= 18) return -1;                       // port-side guard: past the nine entries the ROM would read
                                                 // $6FB9/$6FBA as a pointer
-  if (!kArm[e >> 1]) return -1;                                             // -> $6FB9 = RTS
+  if (!kArm[e >> 1]) return -1;                                             // -> C0/6FB9 = RTS
   int slot = -1, x;
   if ((r[0x1201 + idx] & 3) == 0) {                                         // 6FBD AND #03 / BEQ
     for (x = 0x19; x != 0; x--)                                             // 6FC5 LDX #19 .. 7003 DEX/BNE

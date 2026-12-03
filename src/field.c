@@ -3836,6 +3836,9 @@ static int tbBg3Clip(int top) {
   }
   return 1;
 }
+// The cartridge's text box shows a text tilemap C0/2B78 builds at $7E:F000 (C0/2C32, 16 runs of tile 1xx, attribute
+// 29, in the VWF's 16x16 order), uploaded by C0/6EF1; the port draws the slots' glyphs directly and keeps no such map
+// (the picture is the same; $7E:F000-F1FF differs in a WRAM compare after a load).
 static void drawTbSlots(uint8_t* fb, const uint8_t* font, const char* s, int len, const int* pos, const int* n, int top) {
   if (!font || !s) return;
   if (!tbBg3Clip(top)) return;
@@ -6565,7 +6568,8 @@ static int fieldTileAnimRun(void* sd, uint8_t* w, int frameNo);
 // the pointing hand into BG3 at the window line $0163 names (0 -> F08B, 1 -> F0F0, 2 -> F0D0, 3 -> F0AB, each clearing
 // the other lines' cells); any other value (C0/1AFE retires the confirmed cursor to 4) clears all four (F079-F082) and
 // sets $0163 = 80 (F086-F088), after which the routine idles. It runs only on a frame whose $0153 bit 0 is clear
-// (C0/ECFC-ED03). The renderer draws the hand from g_dlgHandRow, the line F05E last wrote (-1: none).
+// (C0/ECFC-ED03). The renderer draws the hand from g_dlgHandRow, the line F05E last wrote (-1: none); the other lines'
+// cells back to the text map are C0/F110 (line 3) / C0/F12B (line 2) / F142 / F159.
 static int g_dlgHandRow = -1;
 static void fieldIrqHand(uint8_t* w) {
   if (w[0x0163] & 0x80) return;
@@ -9654,7 +9658,8 @@ static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
       g_motOwn = CT_MOT_FIXED;
       return;
     }
-    char digits[6]; int nd = 0;                       // decimal(value), no leading zeros (P1.2)
+    char digits[6]; int nd = 0;                       // decimal(value), no leading zeros (P1.2; CF/FDAD's digits,
+                                                      // drawn here: the port keeps no $949C-$949F)
     // battle_item_slice.md sec. 5: a heal popup carries a negative value (battleApplyDamage applies curHP -= delta); the
     // number shown is its magnitude (Tonic -> "50").
     int v = p->value < 0 ? -p->value : p->value;
@@ -16040,7 +16045,7 @@ int main(int argc, char** argv) {
                 else menuSfxSilent("tech-row-edge");
               }
               if (!(aHeld && !prevABtn) && !(bHeld && !prevBBtn) && menuTechRow < tn)
-                menuStrF2F3(s7, tt[menuTechRow], 1, 24, 1);  // C2/B6D3 -> C2/BE33: $0F4C's description
+                menuStrF2F3(s7, tt[menuTechRow], 1, 24, 1);  // C2/B6D3 -> C2/BE01 -> C2/BE33: $0F4C's description
               if (aHeld && !prevABtn) {
                 // C2/B3E6's gate ladder, in its order: a reserve caster, then "not usable outside
                 // battle" ($7700+id bit7, the nine ids FF/F82E marks), then "not enough MP" ($9A97 <

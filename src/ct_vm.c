@@ -4515,10 +4515,10 @@ static void camCommit93E1(uint8_t* s) {
       int a = camS8(s[acc[i]]), w = a / 16;
       s[acc[i]] = (uint8_t)(a - w * 16);
       // The half-camera map mode steps BG2 on a 32 px phase. 93F5 `LDA $0BC9 / BMI ->9408` swaps BG2's four committers:
-      //   95E3 (X+) per pixel: old = $94; == 1F -> INC $12 / INC $14 / TSB $76 #02 / A = FF; == 0F -> the same, A = 0F;
+      //   C0/95E3 (X+) per pixel: old = $94; == 1F -> INC $12 / INC $14 / TSB $76 #02 / A = FF; == 0F -> the same, A = 0F;
       //        INC A / STA $94 / AND #01 / BNE -> skip / LDX $8B / INX / STX $8B
-      //   9619 (X-): old == 0 -> DEC $14 / DEC $12 / TSB $77 #02 / A = 20; == 10 -> the same, A = 10; DEC A / STA $94 /
-      //        even -> DEX $8B        964D / 9683: the same on $97, $16/$18, $74/$75 and $8D.
+      //   C0/9619 (X-): old == 0 -> DEC $14 / DEC $12 / TSB $77 #02 / A = 20; == 10 -> the same, A = 10; DEC A / STA $94 /
+      //        even -> DEX $8B        C0/964D / C0/9683: the same on $97, $16/$18, $74/$75 and $8D.
       // So the counter moves on every other pixel of BG2's motion (half the camera). BG3 keeps its ordinary
       // committers (96B7..), and no normal arm needs the phase for its counter.
       if (i < 2 && (s[0x0BC9] & 0x80)) {

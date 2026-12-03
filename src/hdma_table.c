@@ -87,7 +87,7 @@ static void ch7(H* h, const Set* s) {
   s8(h, a + 6, 0x00);
 }
 
-// CC5E (set A, $1085,Y) / CCB8 (set B, $133D,Y): a run of `n` lines of the window wave as repeat-mode entries of at most
+// FD/CC5E (set A, $1085,Y) / FD/CCB8 (set B, $133D,Y): a run of `n` lines of the window wave as repeat-mode entries of at most
 // 16 lines, each pointed at the wave's dword `$EE & 0F`; `$EE` (DP $01EE) counts the lines handed out.
 static void waveRun(H* h, const Set* s, unsigned n) {
   unsigned a = CH(s, 3);
@@ -116,7 +116,7 @@ static void waveDirect(H* h, const Set* s, unsigned n, unsigned p) {   // CAA1 /
   s8(h, a + h->y, n);
   s16(h, a + 1 + h->y, p);
   h->y = (h->y + 3) & 0xFFFF;
-  dp8(h, 0xEE, ldp8(h, 0xEE) + n);                                // CCB2 CLC / ADC $EE (A = the same 2n)
+  dp8(h, 0xEE, ldp8(h, 0xEE) + n);                                // FD/CCB2 CLC / ADC $EE (A = the same 2n)
 }
 
 // ---- The tail: the scroll words into ch1..3's data, then the window wave or not ----
@@ -202,7 +202,7 @@ static void mode1(H* h, const Set* s, unsigned n) {
   ch2(h, s);
   if (!l7e8(h, 0x1DF9)) band1(h, CH(s, 3), n, s->p3, 0x14FC);
   else {                                                          // CA8A / CE01: the same five runs over the wave
-    h->y = 0; dp16(h, 0xEE, 0);                                   // CC58 LDY #0000 / STY $EE
+    h->y = 0; dp16(h, 0xEE, 0);                                   // FD/CC58 LDY #0000 / STY $EE
     waveRun(h, s, 0x07);
     waveRun(h, s, (0x29 - n) & 0xFF);
     waveDirect(h, s, (n << 1) & 0xFF, 0x14FC);

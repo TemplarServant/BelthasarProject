@@ -2363,7 +2363,7 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x0B: B[op[1]]++; adv = 2; break;        // C2/121D: B[operand]++ (the fair's release-3 sub 07FC
                                                     // interleaves 0B between its 3 spawns)
       case 0x0C: B[op[1]]--; adv = 2; break;        // C2/1230: `LDA ($4E),Y / DEC A / STA ($4E),Y`, Y = the operand
-      case 0x0D: B[op[1]] = op[2]; adv = 3; break;
+      case 0x0D: B[op[1]] = op[2]; adv = 3; break;  // C2/1243
       case 0x0E: B[op[1]] |= op[2]; adv = 3; break;
       case 0x0F: B[op[1]] &= (uint8_t)~op[2]; adv = 3; break;   // C2/126D (the op table C2/0F91)
       case 0x10: ram[op[1] | (op[2] << 8)] = 0; adv = 3; break;
@@ -2424,6 +2424,7 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // 600 A.D. event's second arc lands a pixel lower with the last arc's fraction kept).
       case 0x2C: obPutW(B + OWOBJ_XPOS, (uint16_t)(op[1] | (op[2] << 8))); obPutW(B + OWOBJ_XFRAC, 0);
                  obPutW(B + OWOBJ_YPOS, (uint16_t)(op[3] | (op[4] << 8))); obPutW(B + OWOBJ_YFRAC, 0); adv = 5; break;
+      // C2/15E3 (op 2E) / C2/15F9 (op 2F): the velocity words
       case 0x2E: obPutW(B + OWOBJ_VELXF, (uint16_t)(op[1] | (op[2] << 8))); obPutW(B + OWOBJ_VELXI, (uint16_t)(op[3] | (op[4] << 8))); adv = 5; break;
       case 0x2F: obPutW(B + OWOBJ_VELYF, (uint16_t)(op[1] | (op[2] << 8))); obPutW(B + OWOBJ_VELYI, (uint16_t)(op[3] | (op[4] << 8))); adv = 5; break;
       case 0x30: obPutW(B + OWOBJ_ANIM, CtWorldAnimPtrForId(op[1])); B[OWOBJ_ANIMBK] = 0xC3; B[OWOBJ_DWELL] = 0; adv = 2; break;  // anim ptr (C2/1CDA)
@@ -2487,6 +2488,7 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // CLC / SEC first). Three bytes each.
       case 0x46: B[op[1]] = (uint8_t)(B[op[1]] + op[2]); adv = 3; break;
       case 0x47: B[op[1]] = (uint8_t)(B[op[1]] - op[2]); adv = 3; break;
+      // C2/1807 -> C2/1819 (op 34), C2/1848 (op 36), C2/185F (op 37)
       case 0x34: obNative(ram, B, (uint16_t)(op[1] | (op[2] << 8)), c); adv = 3; break;
       case 0x36: obPutW(B + OWOBJ_GOSUB, (uint16_t)(pc + 3)); pc = (uint16_t)(op[1] | (op[2] << 8)); obPutW(B + OWOBJ_OPSTATE, 0); continue;
       case 0x37: pc = obW(B + OWOBJ_GOSUB); obPutW(B + OWOBJ_OPSTATE, 0); continue;
@@ -2581,7 +2583,7 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // The ferry's bootstrap uses it (`20 22 80 53` at $7F:0A3D, disasm/notes/ow_ferry.md).
       case 0x20: if (B[op[1]] & op[2]) { pc = (uint16_t)(pc + (int8_t)op[3]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 4; break;
       case 0x21: if (!(B[op[1]] & op[2])) { pc = (uint16_t)(pc + (int8_t)op[3]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 4; break;
-      // C2/181C -- indirect far call. In the ROM the BG3 camera IS the direct-page words $24 / $2A; the port keeps it in
+      // C2/181C -> C2/1836 `JML [$005B]` -- indirect far call. In the ROM the BG3 camera IS the direct-page words $24 / $2A; the port keeps it in
       // c->bg3h / bg3v as well, so a far target that steps them (C6/E2B5, leg 114's blizzard) reads and leaves the same words.
       case 0x4E:
         if (c) { obPutW(ram + 0x24, c->bg3h); obPutW(ram + 0x2A, c->bg3v); }
