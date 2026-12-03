@@ -978,8 +978,12 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
       load. The port drew a fixed oracle-lifted image in the load's colours (src/data/dlg_cursor.h, no longer used by
       the field); field.c drawChoiceBox draws the four cells. Leg 21 f160 stays 0 px.
       `field-picture-decision-hand-takes-the-text-palette-vs-cartridge`.
-  - OPEN: **Leg 159 f104175** (6851 px, BG2 on the sub screen unwaved, TM 11 TS
-    02): extending the TM 13 "apart" mix to it made the picture worse (8274 px) -- reverted, open.
+    - **Leg 159 f104175** (6851 px, BG2 on the sub screen unwaved, TM 11 TS 02 CGADSUB 01, FIXED 2026-12-03): the
+      PPU scrolls BG2 by its own line records (the effect program's sines) whichever screen it is on. The port's
+      "apart" mix took TM 13 only, and its BG2 sample was the compose with BG1/BG3 off -- under TM 11 the backdrop
+      (a first try with it made the picture worse, 8274 px). Now BG2's own picture (CtFieldSceneBakeLayerAlone) is
+      the sub pixel of BG1's main pixel, each at its own row delta; where BG1 is clear, BG2 (TM 13) or the backdrop
+      with CGADSUB bit 5's math. `field-picture-sub-screen-bg2-takes-its-own-wave-vs-cartridge`.
   - **Leg 159, the Core's exit (f104670, FIXED; found by the workflow's skeptic)**: CD/0453 ends `CD/0497-04A1 /
     CD/04A2 JSR CD/3E75 / RTS`, and CD/0DE2's test and CD/040D's `$CA25` = 08 (the exit tail's install) come after
     that wait; the port's last-form exit (battle.c battleExitLastForm, case 1/5) ran the test on the teardown's last

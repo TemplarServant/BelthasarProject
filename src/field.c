@@ -20250,11 +20250,14 @@ int main(int argc, char** argv) {
       // row is BG2's pixel at BG2's place and BG1's own pixel (the main screen before its math) at BG1's, mixed here
       // (the base draw below). MEASURED on the rule's cartridge, the ending route's e17 f62999 (loc 1DF, Lavos's
       // Core): TM 13 TS 02 CGADSUB 01, BG1 at (0,0) on every line while BG2's records wave by -2..2 in both axes
-      // (`--hdma`); the port kept such rows still (3771 px a picture).
+      // (`--hdma`); the port kept such rows still (3771 px a picture). BG2 on the sub screen alone (TM 11) is the same mix:
+      // a layer is scrolled by its own line records whichever screen it is on, and it is the sub pixel of BG1's math.
+      // MEASURED on the rule's cartridge, playthrough leg 159 (the Core's collapse, f103960-f104360): TM 11 TS 02 CGADSUB
+      // 01, BG1 the vortex at (0,0), BG2's records the effect program's sines; the port drew BG2 unwaved (6851 px).
       { int be = 0, so = 0, hf = 0, both = 0, mt = 0, st = 0, me = 0;
         arenaApartOk = 0;
         if (f.sd && CtFieldSceneMainPre(f.sd, &be, &so, &hf) && CtFieldSceneScreenLayers(f.sd, &mt, &st, &me)
-            && (mt & 0x03) == 0x03 && !(mt & 0x04) && (me & 0x07) == 0x01 && (st & 0x07) == 0x02 && !g_bMosOn)
+            && (mt & 0x01) && !(mt & 0x04) && (me & 0x07) == 0x01 && (st & 0x07) == 0x02 && !g_bMosOn)
           arenaApartOk = 1; }
       for (int y = 0; y < ch; y++)
         if ((arenaRow[y] == 1 || arenaRow[y] == 2) && arenaApartOk   // one layer on the arena's records, the other on a program's table (the Core's
@@ -20305,7 +20308,11 @@ int main(int argc, char** argv) {
         int be = 0, so = 0, hf = 0, both = 0, mw = 0, mh = 0, bw = 0, bh = 0;
         const uint8_t* mainPre = CtFieldSceneMainPre(f.sd, &be, &so, &hf);
         const uint8_t* mcov = CtFieldSceneCoverage(f.sd, &mw, &mh);
-        uint8_t* b2 = CtFieldSceneBakeLayersOff(f.sd, 0x05, &bw, &bh);          // BG2 alone
+        int apartTm = 0, apartTs = 0, apartMe = 0;
+        CtFieldSceneScreenLayers(f.sd, &apartTm, &apartTs, &apartMe);
+        const int apartBk = CtFieldSceneMathByte(f.sd) & 0x20;           // CGADSUB bit 5: the backdrop's math
+        uint8_t* b2 = (apartTm & 0x02) ? CtFieldSceneBakeLayersOff(f.sd, 0x05, &bw, &bh)   // BG2 alone: on the main screen,
+                                       : CtFieldSceneBakeLayerAlone(f.sd, 0x02, &bw, &bh, NULL, NULL);   //   or the sub's only
         if (mainPre && mcov && b2 && mw == f.W && mh == f.H && bw == f.W && bh == f.H)
           for (int y = 0; y < ch; y++) {
             if (arenaRow[y] < 3 || (arenaD[y * 4] == arenaD[y * 4 + 2] && arenaD[y * 4 + 1] == arenaD[y * 4 + 3])) continue;
@@ -20314,9 +20321,13 @@ int main(int argc, char** argv) {
               size_t p2 = fieldBaseAt(&f, camx + x + arenaD[y * 4 + 2], camy + y + arenaD[y * 4 + 3]);
               uint8_t* d = fb + ((size_t)y * g_fw + x) * 3;
               const uint8_t* c2 = b2 + p2 * 3;
-              if (!(mcov[p1] & 1)) { memcpy(d, c2, 3); continue; }               // BG1 clear here: BG2's pixel
               const uint8_t* c1 = mainPre + p1 * 3;
-              if (!(be & 0x01)) { memcpy(d, c1, 3); continue; }                  // no math on BG1
+              int mb = 0x01;                                                     // the main pixel's layer: BG1's
+              if (!(mcov[p1] & 1)) {                                             // BG1 clear here: the main screen's
+                if (apartTm & 0x02) { memcpy(d, c2, 3); continue; }              //   next layer, BG2 at its own place
+                mb = 0x20;                                                       //   (no math on it), or the backdrop
+              }
+              if (!((be | apartBk) & mb)) { memcpy(d, c1, 3); continue; }        // no math on that layer
               for (int k = 0; k < 3; k++) {
                 int m5 = c1[k] >> 3, s5 = c2[k] >> 3, o5 = so ? m5 - s5 : m5 + s5;
                 if (hf) o5 >>= 1;

@@ -13,6 +13,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Battle
 - The last form's exit (the Core) waits out its effect teardown's last frame before the exit tail, as on the cartridge:
   the field's animated tiles and the play clock come back in step.
+- A layer on the sub screen alone takes its own line scroll: the Core's scene waves over the vortex in its collapse.
 
 ### Tools
 - `tools/rom_coverage.py`: the ROM routines the cartridge calls along the playthrough that the source never names.

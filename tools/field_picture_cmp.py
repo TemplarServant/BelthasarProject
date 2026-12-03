@@ -384,6 +384,9 @@ PICTURES = {
     # Leg 157 (fight 2's exit tail, f8920 on): D1/F4C0 stores the scroll counters before its drift, so the water's
     # palette steps alone on f8930 and its scroll on the next picture.
     'tail-shows-the-counters-before-the-drift': dict(leg='157_day_of_lavos_nine_fights', at=6900, frames=2030, own=True, clock=True),
+    # Leg 159 (the Core's collapse, TM 11 TS 02 CGADSUB 01): BG2 on the sub screen alone is scrolled by its own line
+    # records (the effect program's sines) as the sub pixel of BG1's math (f104175).
+    'sub-screen-bg2-takes-its-own-wave': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=104175, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

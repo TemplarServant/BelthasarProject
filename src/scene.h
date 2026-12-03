@@ -86,6 +86,7 @@ int   CtFieldSceneTileDma(void* h, int vramWord, const uint8_t* bytes, int n);  
 int   CtFieldSceneSetCgram(void* h, const uint8_t* page);                          // CGRAM 0-127 from the live page $7E:2200
 int   CtFieldSceneSetEffect(void* h, int cgadsub);   // the field's live CGADSUB ($0BE0); 1 = the bake must redo
 const uint8_t* CtFieldSceneMainPre(void* h, int* blendEn, int* subOp, int* half);   // the bake's main screen before its math
+int CtFieldSceneMathByte(void* h);                 // the bake's whole CGADSUB (the backdrop's bit 5 included)
 int   CtFieldSceneSetScreenLive(void* h, int tm, int ts);   // the field's live TM / TS ($0BD7 / $0BD8); 1 = redo
 // The colour math the bake composes with: on = 0 -> the map header's (effect_flags); on = 1 -> these (CGWSEL, CGADSUB: a
 // battle's arena, its NMI's shadows; the layer designations stay the header's). Returns 1 when that changes the inputs.

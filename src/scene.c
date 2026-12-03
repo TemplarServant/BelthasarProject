@@ -1255,6 +1255,12 @@ int CtFieldSceneSetVramLayers(void* h, int layers) {
   sd->vramOff = (uint8_t)(layers & 0x07);
   return 1;
 }
+// The whole CGADSUB the bake takes (the backdrop's bit 5 too, which CtFieldSceneScreenLayers' mask leaves out).
+int CtFieldSceneMathByte(void* h) {
+  SceneData* sd = (SceneData*)h;
+  if (!sd) return 0;
+  return sd->scrOn ? sd->scrCGADSUB : sceneEffect(sd);
+}
 int CtFieldSceneScreenLayers(void* h, int* mainT, int* subT, int* mathEn) {
   SceneData* sd = (SceneData*)h;
   if (!sd) return 0;

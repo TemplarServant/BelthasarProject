@@ -60060,6 +60060,40 @@
       ]
     },
     {
+      "name": "field-picture-sub-screen-bg2-takes-its-own-wave-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "sub-screen-bg2-takes-its-own-wave"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: sub-screen-bg2-takes-its-own-wave leg 159 +104175 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: sub-screen-bg2-takes-its-own-wave "
+      ],
+      "tier": "full",
+      "timeout_s": 7200,
+      "note_pass": "BG2 on the sub screen alone is scrolled by its own line records as the sub pixel of BG1's math (TM 11 TS 02)",
+      "notes": "A LAYER ON THE SUB SCREEN TAKES ITS OWN LINE SCROLL. With TM 11 TS 02 CGADSUB 01 (the Core's collapse) BG1 is the main screen and BG2 only the sub, the operand of BG1's math; channel 2's BG2 H/V records are the effect program's sines (op 8F CD/253B -> $0A00), BG1 at (0,0). The PPU scrolls BG2 by its own records whichever screen it is on. The port's 'apart' mix (field.c, the arena rows) handled only TM 13 (BG2 on the main screen) and its BG2 sample was the compose with BG1/BG3 off -- for TM 11 that is the backdrop: BG2 stood unwaved (6851 px a picture). Now one mix for both: BG2's own picture (CtFieldSceneBakeLayerAlone when the main screen lacks it), at BG2's row delta, the sub pixel of BG1's main pixel at BG1's; where BG1 is clear, the main screen's next layer (BG2 under TM 13) or the backdrop with CGADSUB bit 5's math. MEASURED on the rule's cartridge, playthrough leg 159 f103960-f104360 (`--hdma` HDMA_TRACE_BG): picture = BG1 + BG2 at its per-line scroll, 0 px on rows 0-210. Found by the rd75 triage. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "        uint8_t* b2 = (apartTm & 0x02) ? CtFieldSceneBakeLayersOff(f.sd, 0x05, &bw, &bh)   // BG2 alone: on the main screen,",
+          "replace": "        uint8_t* b2 = 1 ? CtFieldSceneBakeLayersOff(f.sd, 0x05, &bw, &bh)   /* MUT: the compose without BG1/BG3 */",
+          "why": "BG2's sample is the compose with BG1 and BG3 off: under TM 11 the backdrop, and the Core's scene vanishes from the waved rows"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
       "name": "field-picture-align-frame-keeps-the-intent-vs-cartridge",
       "argv": [
         "python",
