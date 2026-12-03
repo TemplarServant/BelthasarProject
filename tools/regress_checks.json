@@ -51486,7 +51486,7 @@
         "playthrough: 40_guardian SAME -- locs 0D6 0D8 0DD 0DB | story 34 35 | party 000201 | gold 1339 | hp 95 (2) | ctrl 7 | end picture 0 px at port +0",
         "playthrough: 41_arris_password SAME -- locs 0DB 158 0DB 0DD 0D8 0D7 | story 35 | party 000201 | gold 1339 | hp 95 (1) | ctrl 13 | end picture 0 px at port -2",
         "playthrough: 42_arris_beyond SAME -- locs 0D7 0D9 | story 35 | party 000201 | gold 1384 | hp 88 (2) | ctrl 7 | end picture 0 px at port -1",
-        "playthrough: 43_arris_info_center DIFFERENT -- locs 0D9 0DA | story 35 | party 000201 | gold 1584 | hp 101 (4) | ctrl 11 | end picture 49684 px at port +4",
+        "playthrough: 43_arris_info_center DIFFERENT -- locs 0D9 0DA | story 35 | party 000201 | gold 1584 | hp 101 (4) | ctrl 11 | end picture 50111 px at port +1",
         "playthrough: 44_day_of_lavos SAME -- locs 0DA 1F2 0DA 1F7 0DA | story 35 36 | party 000201 | gold 1584 | hp 101 (1) | ctrl 5 | end picture 0 px at port -2",
         "playthrough: 45_bike_key SAME -- locs 0DA 0D9 0D7 0D8 0D6 | story 36 37 | party 000201 | gold 1634 | hp 101 (1) | ctrl 7 | end picture 0 px at port +0",
         "playthrough: 46_johnny SAME -- locs 0D6 1F2 0DF | story 37 | party 000201 | gold 1634 | hp 101 (1) | ctrl 3 | end picture 0 px at port +0",
@@ -60695,6 +60695,40 @@
           "find": "  if (subT) *subT = sd->scrOn ? ((sd->scrCGWSEL & 0x02) ? sd->scrTS : 0) : (sceneScreen(sd) >> 4) & 0x07;",
           "replace": "  if (subT) *subT = sd->scrOn ? sd->scrTS : (sceneScreen(sd) >> 4) & 0x07;  /* MUT */",
           "why": "TS reported without CGWSEL bit 1: the apart mix subtracts BG2 at its wave"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-followers-roll-in-their-own-visits-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "followers-roll-in-their-own-visits"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: followers-roll-in-their-own-visits leg 134 +40455 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: followers-roll-in-their-own-visits "
+      ],
+      "tier": "full",
+      "timeout_s": 7200,
+      "note_pass": "the party trail runs in the runner's order: a follower's idle roll comes before a later object's random draw",
+      "notes": "THE PCS' B0 IS IN THE RUNNER'S ORDER. C0/3002 (op B0) runs the lead's push (3040 -> 9E29) inside his visit and a follower's A26B / A2CE with its facing and animation arm (9ED1 / 9F20 / 9F6F) inside its own; the arm's idle chain rolls the random cursor (A22F-A233 `INC $F8`) that every later object of the pass shares. MEASURED on the rule's cartridge, playthrough leg 134 (Death Peak, loc 0F6, f40306): the lead (obj 2) and the followers (objs 6, 7) roll $01F8 BD / BE / BF in their visits, then obj 11's op 7F (C0/6D09) draws C0 and its op 12 keeps it waiting; the port ran the followers after the pass (CtSceneUpdateFollowers), obj 11 drew BE and walked to the screen's edge: 45-216 px at f40455-f40575. ct_vm.c ctFolInline: the push at the end of the lead's visit, a follower's conga at the end of its own; C0/A810's integrate stays after the pass; a follower the pass did not visit on its B0, or a ring reset waiting on the push, keeps the trail's own pass. f40300-f40610 every 5 frames: 63 of 63 at 0 px. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "    ctFolInline(sc, n);                                 // the PCs' op B0 (C0/3002): the push / A26B / A2CE in this visit",
+          "replace": "    /* MUT */",
+          "why": "the followers' conga after the pass: obj 11's op 7F draws before their rolls and walks off"
         }
       ],
       "inputs": [

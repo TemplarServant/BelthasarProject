@@ -402,6 +402,9 @@ PICTURES = {
     # Leg 159 (the Core's effect): TM 15 TS 02 with CGWSEL 00 -- BG1's math takes the fixed colour, not the sub screen, so
     # BG2 and its line wave are nowhere in the picture.
     'sub-screen-unused-without-cgwsel-bit-1': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=80425, own=True, clock=True),
+    # Leg 134 (Death Peak, f40306): the followers' A26B / A2CE roll the random cursor inside their own visits, before obj 11's
+    # op 7F draws -- the object stays where the cartridge's does.
+    'followers-roll-in-their-own-visits': dict(leg='134_death_peak_wind', at=0, frames=40455, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

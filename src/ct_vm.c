@@ -2507,6 +2507,9 @@ static void reqScratch(CtScene* sc, int op, int tgt, int pr) {
 // the integrate leg takes it back when no ticket stands (vmLeadStepAtA810: never armed, or dropped). Transient per-frame
 // state: statics, not CtScene members (a member breaks every --loadstate .state).
 static int g_leadTk = -1;                  // -1 = the lead's 3040 arm has not run this pass, 1 = armed, 0 = dropped
+// The party trail in the runner's order (ctFolInline): the lead's push ran at the end of his visit this pass, and the
+// followers whose A26B / A2CE ran at the end of their own (their velocity, for C0/A810's integrate after the pass).
+static int g_folPushed; static uint8_t g_folInl[64]; static int8_t g_folVx[64], g_folVy[64];
 // An op 0xDA ring reset (C0/347D) made in a visit after the lead's B0: in the ROM the lead's push (3040 -> 9E29) has run by
 // then -- the lead is the queue's head (C0/5A31-5A3D) -- so the cursors take the pushed head. This port pushes after the
 // runner (CtSceneUpdateFollowers), which re-applies the reset behind its push.
@@ -2536,7 +2539,7 @@ static void ctRingReset(Mem* m, int obj) {
   }
   w8(m, 0x7E01AC, hd); w8(m, 0x7E01AD, hd);
   w8(m, 0x7F0C00 + hd, 0); w8(m, 0x7F0D00 + hd, 0); w8(m, 0x7F0F00 + hd, 0);
-  if (g_leadTk != -1) g_daRingPend = 1;
+  if (g_leadTk != -1 && !g_folPushed) g_daRingPend = 1;   // (a push already made: this reset took its head)
 }
 static int g_leadDefer, g_leadDeferTick; static double g_leadDeferX, g_leadDeferY;   // a busy lead's step (below)
 static int g_leadFromOk, g_leadFromTick; static double g_leadFromX, g_leadFromY;
@@ -5612,6 +5615,7 @@ static int vmRuleIfast(void) {
                            g_vmRuleIfast = (!(h && *h == '0') && !(f && *f == '0')); }
   return g_vmRuleIfast;
 }
+static void ctFolInline(CtScene* sc, int n);
 void CtSceneTick(CtScene* sc) {
   // An op 0xDF/0xE1 has run: the ROM is spinning inside C0/3B71 until the vblank and then reboots, so no leg of
   // the main loop happens again in this scene (only the NMI, which is the host's).
@@ -5838,6 +5842,7 @@ void CtSceneTick(CtScene* sc) {
   if (!sndResuming) g_leadTk = -1;                      // no B0 visit of the lead yet in this pass (a resumed one had it)
   if (!sndResuming) { g_daRingPend = 0; g_daObj = -1; g_daSaveIdx = -1; }
   if (!sndResuming) { memset(g_ranB0, 0, sizeof g_ranB0); memset(g_landedB0, 0, sizeof g_landedB0); }   // a resumed
+  if (!sndResuming) { g_folPushed = 0; memset(g_folInl, 0, sizeof g_folInl); }
                                                                 // pass keeps what its first half dispatched
   for (int qi = sndResuming ? sc->sndResumeN : 0; qi < nq; qi++) {   // no cut: C0/5A5D on the fixed virtual beam
     int n = order[qi];
@@ -5856,6 +5861,7 @@ void CtSceneTick(CtScene* sc) {
     for (int k = 0; k < 5; k++)
       if (step(sc, n)) break;
     if (n < 64) g_landedB0[n] = !g_ranB0[n] && s->addr >= 0 && s->addr < sc->blen && sc->body[s->addr] == 0xB0;
+    ctFolInline(sc, n);                                 // the PCs' op B0 (C0/3002): the push / A26B / A2CE in this visit
     // C0/5ABC-5ABF `REP #20 / TXA / LDX $6D / STA $1180,X`: the runner writes the object's script pointer back
     // to WRAM at the end of every visit (C0/59AB is the same store on the autorun path), so a saved state carries
     // it. $1180,X is little-endian. A waiting call (op 0x04/0x07) is parked on its own op (61A4 `TYX / CLC`);
@@ -6339,7 +6345,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
   // B0, a ten-frame song wait inside a later object's visit, the step at f49). The lead's B0 this pass = g_leadTk.
   int lp0 = (int)(sc->fx[lead] * 16.0), lp1 = (int)(sc->fy[lead] * 16.0);
   sc->folLeadP[0] = lp0; sc->folLeadP[1] = lp1; sc->folLeadSeen = 1;
-  if (leadMoving && g_leadTk != -1) {
+  if (leadMoving && g_leadTk != -1 && !g_folPushed) {   // (not already made at the end of his visit: ctFolInline)
     int h = (w[0x01AB] + 1) & 0x7F;                     // 9E42 INC A / AND #7F
     w[0x01AB] = (uint8_t)h;
     w8(sc->mem, 0x7F0C00 + h, w[0x1D32]);  w8(sc->mem, 0x7F0C80 + h, w[0x1D33]);
@@ -6388,6 +6394,15 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     int prevAddr = 0x01AB + member - 1;                 // ...measured against the one in front
     int o = folObj[member];
     if (o < 0) continue;
+    if (g_folInl[o]) {                                  // A26B / A2CE ran in its own visit (ctFolInline): C0/AAFD only
+      sc->folRoamPrev[o] = 1;
+      if (g_ranB0[o] && !CT_FOL_ON_B0(o)) { sc->folMoving[o] = 0; continue; }   // called off later in the pass
+      sc->fx[o] += g_folVx[o] / 16.0; sc->fy[o] += g_folVy[o] / 16.0;
+      sc->actors[o].x = (int)sc->fx[o]; sc->actors[o].y = (int)sc->fy[o];
+      sc->folMoving[o] = (g_folVx[o] || g_folVy[o]);
+      sc->hasTask[o] = sc->folMoving[o];
+      continue;
+    }
     if (daHd >= 0) {                                    // the runner's order: below the DA's object -> before the reset
       if (o < g_daObj && daOn) CT_DA_UNDO();
       else if (o >= g_daObj && !daOn) CT_DA_REDO();
@@ -6450,6 +6465,69 @@ void CtSceneUpdateFollowers(CtScene* sc) {
   if (getenv("CT_RINGDBG")) fprintf(stderr, "[ring] f%d lead=(%.4f,%.4f) 1D32=%02X%02X head=%02X cur=%02X/%02X f1=(%.4f,%.4f) fac=%02X,%02X\n",
       gVmTick, sc->fx[lead], sc->fy[lead], w[0x1D32], w[0x1D33], w[0x01AB], w[0x01AC], w[0x01AD],
       sc->nobj>3?sc->fx[3]:0.0, sc->nobj>3?sc->fy[3]:0.0, w[0x1606], w[0x1608]);
+}
+// The party trail in the runner's order. C0/3002 is the PCs' op B0: the lead's 3040 -> 9E29 pushes the ring inside his
+// visit, a follower's A26B / A2CE takes its cursor, its velocity and its facing and animation arm (C0/9ED1 / 9F20 / 9F6F)
+// inside its own -- the arm's idle chain rolls the random cursor (A231 `INC $F8`), which every later object of the pass
+// shares. MEASURED on the rule's cartridge, playthrough leg 134 (Death Peak, f40306): the lead (obj 2) and the followers
+// (objs 6, 7) roll $01F8 BD / BE / BF in their visits, then obj 11's op 7F (C0/6D09) draws C0 and stays; the port ran the
+// followers after the pass, obj 11 drew BE and walked off (45-216 px at the screen's edge, f40455-f40575). So the push
+// is made at the end of the lead's visit and a follower's conga at the end of its own; C0/A810's integrate stays after
+// the pass (CtSceneUpdateFollowers). A follower the pass did not visit on its B0 keeps the trail's own pass.
+static void ctFolInline(CtScene* sc, int n) {
+  int lead = sc->playerObj;
+  if (lead < 0 || lead >= sc->nobj || !sc->actors[lead].hasPos || n < 0 || n >= 64) return;
+  uint8_t* w = sc->mem->s;
+  int leadMoving = (w[0x1D32] | w[0x1D33]) != 0;
+  if (n == lead) {
+    if (g_folPushed || g_leadTk == -1) return;
+    int any = 0;
+    for (int o = 0; o < sc->nobj; o++)
+      if ((sc->mode[o] == 1 || sc->mode[o] == 2) && o != lead && sc->actors[o].hasPos && !sc->actors[o].dead) { any = 1; break; }
+    if (!any) return;                                   // solo party: the trail's pass decides (it pushes nothing)
+    if (leadMoving) {
+      int h = (w[0x01AB] + 1) & 0x7F;                   // 9E42 INC A / AND #7F
+      w[0x01AB] = (uint8_t)h;
+      w8(sc->mem, 0x7F0C00 + h, w[0x1D32]);  w8(sc->mem, 0x7F0C80 + h, w[0x1D33]);
+      w8(sc->mem, 0x7F0D00 + h, w[0x1D2C]);  w8(sc->mem, 0x7F0D80 + h, w[0x1D2D]);
+      w8(sc->mem, 0x7F0E00 + h, w[0x0C00 + lead * 2]);
+      w8(sc->mem, 0x7F0E80 + h, w[0x0C01 + lead * 2]);
+      w8(sc->mem, 0x7F0F00 + h, w[0x1D34]);
+      w[0x1900 + lead * 2] = w[0x1D32]; w[0x1980 + lead * 2] = w[0x1D33];   // 9E53/9E5D: the lead too
+    }
+    g_folPushed = 1;
+    return;
+  }
+  if (!(sc->mode[n] == 1 || sc->mode[n] == 2) || !sc->actors[n].hasPos || sc->actors[n].dead) return;
+  int member = sc->mode[n];
+  for (int k = 0; k < n; k++)                           // (the trail's member is the first object of its mode)
+    if (k != lead && sc->mode[k] == member && sc->actors[k].hasPos && !sc->actors[k].dead) return;
+  if (g_daRingPend) return;                             // a reset waiting on the push: the trail's own pass orders it
+  if (!(CT_FOL_ON_B0(n) && !g_landedB0[n]) || w[0x0138] != 0) return;   // no C0/3002 in this visit
+  int curAddr = 0x01AB + member, prevAddr = 0x01AB + member - 1;
+  int vx = 0, vy = 0;                                   // A26D: the default is no velocity
+  w[0x1900 + n * 2] = 0; w[0x1980 + n * 2] = 0;         // A26F/A272 (A2D2/A2D5)
+  int gap = (w[prevAddr] - w[curAddr]) & 0x7F;          // A27D / A2E0: SBC then AND #7F
+  int advanced = gap >= (leadMoving ? 0x18 : 0x10);     // A284 CMP #18 / A294 CMP #10, BCS -> advance
+  int c;
+  if (advanced) {
+    c = (w[curAddr] + 1) & 0x7F;                        // A29D: advance one entry
+    w[curAddr] = (uint8_t)c;
+    vx = (int8_t)r8(sc->mem, 0x7F0C00 + c);             // A2A7/A2B6: copy that entry's velocity
+    vy = (int8_t)r8(sc->mem, 0x7F0C80 + c);
+    w[0x1900 + n * 2] = (uint8_t)vx; w[0x1980 + n * 2] = (uint8_t)vy;   // A2AD / A2BA
+    w[0x0C00 + n * 2] = (uint8_t)r8(sc->mem, 0x7F0E00 + c);   // A2BD/A2C4: and its priority flags
+    w[0x0C01 + n * 2] = (uint8_t)r8(sc->mem, 0x7F0E80 + c);
+  } else c = w[curAddr];                                // A288 / A298: LDX $AC, the entry it holds on
+  ctFollowerAnimArm(sc, n, c, advanced);
+  ctAnimSyncActor(&sc->actors[n], w, n * 2);
+  sc->actors[n].facing = w[0x1600 + n * 2] & 3;
+  g_folVx[n] = (int8_t)vx; g_folVy[n] = (int8_t)vy; g_folInl[n] = 1;
+  if (getenv("CT_FOLDBG"))                              // (the trail's own line, at the arm's place in the pass)
+    fprintf(stderr, "[fol] f%d obj%d m%d cur=%02X head=%02X gap=%02X adv=%d v=(%02X,%02X) pre=(%02X,%02X) shape=%02X 1600=%02X 1680=%02X 1681=%02X 1601=%02X 0138=%02X\n",
+            gVmTick, n, member, c, w[0x01AB], gap, advanced, vx & 0xFF, vy & 0xFF,
+            r8(sc->mem, 0x7F0D00 + c), r8(sc->mem, 0x7F0D80 + c), r8(sc->mem, 0x7F0F00 + c),
+            w[0x1600 + n * 2], w[0x1680 + n * 2], w[0x1681 + n * 2], w[0x1601 + n * 2], w[0x0138]);
 }
 // --vmdiff's stand-in for the joypad routine (C2/8500), button byte pair only. Belthasar does not call it: its
 // host runs the NMI's whole pad latch (field.c fieldPadNmi -> player.c CtJoypadPoll, $00F0-$00FB).

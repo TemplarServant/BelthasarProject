@@ -10,6 +10,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Field and world
+- The party's followers take their step and animation inside their own turn of the scripts, as on the cartridge: an
+  object that draws a random number after them draws the cartridge's (Death Peak).
+
 ## [0.32.0-preview] - 2026-12-03
 
 The game data (`ct_assets.dat`) is the same as 0.31.0's: it can be copied across.

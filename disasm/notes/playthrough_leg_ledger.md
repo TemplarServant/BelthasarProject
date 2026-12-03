@@ -1040,7 +1040,14 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     reported the raw TS 02, and the arena's apart mix (field.c, widened to TM 1 by 1159ad3) subtracted BG2 at its wave on
     every waved line. scene.c now reports the sub screen the bake composes with. f68300-f81475 every 25 frames: 528 of 528
     at 0 px. `field-picture-sub-screen-unused-without-cgwsel-bit-1-vs-cartridge`.
-  - OPEN: 134 f40455-f40575 (an object at the right edge shown on other frames); 94 f41275 (the torches' phase at the leg's
+  - **Leg 134 f40455-f40575 FIXED** (45-216 px, an object at the screen's right edge): obj 11's op 7F (C0/6D09) draws
+    from the random cursor `$01F8` after the lead (obj 2) and the followers (objs 6, 7) roll it in their own visits
+    (9E84's idle chain A22F-A233, `$0158` & 7F = 7F): BD / BE / BF, then C0, and its op 12 keeps it waiting; the port ran
+    the followers' A26B / A2CE after the pass, obj 11 drew BE and walked off. ct_vm.c ctFolInline: the lead's push at the
+    end of his visit and a follower's conga at the end of its own; C0/A810's integrate after the pass.
+    `field-picture-followers-roll-in-their-own-visits-vs-cartridge` (the non-clock route check's leg 43 end picture moved
+    49684 px @ +4 -> 50111 px @ +1, the leg still DIFFERENT there and SAME on the clock).
+  - OPEN: 94 f41275 (the torches' phase at the leg's
     end); 07 f1075 (197 px, the counter's emblem in the load's fade-in, one frame) and 57 f2275 (4 px, one frame).
 * **Leg 40, the image outlives a room's load (2026-12-02, partial).** Two workflows (RE agents, skeptics) derived the
   column: BG2's tilemap column 63 ($6C1F + 32r, half b) holds 0100 on rows 0-3, 5, 6, 29-31 (loc 0D6's streamer,
