@@ -2365,7 +2365,7 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x0C: B[op[1]]--; adv = 2; break;        // C2/1230: `LDA ($4E),Y / DEC A / STA ($4E),Y`, Y = the operand
       case 0x0D: B[op[1]] = op[2]; adv = 3; break;
       case 0x0E: B[op[1]] |= op[2]; adv = 3; break;
-      case 0x0F: B[op[1]] &= (uint8_t)~op[2]; adv = 3; break;
+      case 0x0F: B[op[1]] &= (uint8_t)~op[2]; adv = 3; break;   // C2/126D (the op table C2/0F91)
       case 0x10: ram[op[1] | (op[2] << 8)] = 0; adv = 3; break;
       case 0x11: ram[op[1] | (op[2] << 8)]++; adv = 3; break;
       // C2/12A7 / C2/12B8 / C2/12CE -- the other three absolute-WRAM writers, same shape as 0x10/0x11:
@@ -2375,8 +2375,8 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x12: ram[op[1] | (op[2] << 8)]--; adv = 3; break;
       case 0x13: ram[op[1] | (op[2] << 8)] = op[3]; adv = 4; break;
       case 0x14: ram[op[1] | (op[2] << 8)] |= op[3]; adv = 4; break;
-      case 0x1A: pc = (uint16_t)((op[1] | (op[2] << 8)) + 1); obPutW(B + OWOBJ_OPSTATE, 0); continue;
-      case 0x1B:
+      case 0x1A: pc = (uint16_t)((op[1] | (op[2] << 8)) + 1); obPutW(B + OWOBJ_OPSTATE, 0); continue;   // C2/136A (the op table C2/0F91)
+      case 0x1B:   // C2/1375 (the op table C2/0F91)
         if (--B[op[1]] != 0) { pc = (uint16_t)(pc + (int8_t)op[2]); obPutW(B + OWOBJ_OPSTATE, 0); continue; }
         adv = 3; break;
       case 0x22: if (ram[op[1] | (op[2] << 8)] == 0) { pc = (uint16_t)(pc + (int8_t)op[3]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 4; break;
@@ -2401,9 +2401,9 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
         adv = 3; break;
       }
       case 0x25: if (ram[op[1] | (op[2] << 8)] == op[3]) { pc = (uint16_t)(pc + (int8_t)op[4]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 5; break;
-      case 0x26: if ((ram[op[1] | (op[2] << 8)] & op[3]) != 0) { pc = (uint16_t)(pc + (int8_t)op[4]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 5; break;
-      case 0x27: if ((ram[op[1] | (op[2] << 8)] & op[3]) == 0) { pc = (uint16_t)(pc + (int8_t)op[4]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 5; break;
-      case 0x4C: if (ram[op[1] | (op[2] << 8)] < op[3]) { pc = (uint16_t)(pc + (int8_t)op[4]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 5; break;
+      case 0x26: if ((ram[op[1] | (op[2] << 8)] & op[3]) != 0) { pc = (uint16_t)(pc + (int8_t)op[4]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 5; break;   // C2/14F7 (the op table C2/0F91)
+      case 0x27: if ((ram[op[1] | (op[2] << 8)] & op[3]) == 0) { pc = (uint16_t)(pc + (int8_t)op[4]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 5; break;   // C2/151C (the op table C2/0F91)
+      case 0x4C: if (ram[op[1] | (op[2] << 8)] < op[3]) { pc = (uint16_t)(pc + (int8_t)op[4]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 5; break;   // C2/1541 (the op table C2/0F91)
       // C2/1566 -- op $4C's mirror: `CMP [$58],Y / BCC ->1585` falls through when the cell is below the
       // immediate, so the branch is >=. Sign-extended displacement on the taken arm (`BPL / ORA #FF00`),
       // `LDA #0005` on the other. World 0's bootstrap uses it (`4D A6 1B 51 09` at $7F:0503).
@@ -2427,7 +2427,7 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x2E: obPutW(B + OWOBJ_VELXF, (uint16_t)(op[1] | (op[2] << 8))); obPutW(B + OWOBJ_VELXI, (uint16_t)(op[3] | (op[4] << 8))); adv = 5; break;
       case 0x2F: obPutW(B + OWOBJ_VELYF, (uint16_t)(op[1] | (op[2] << 8))); obPutW(B + OWOBJ_VELYI, (uint16_t)(op[3] | (op[4] << 8))); adv = 5; break;
       case 0x30: obPutW(B + OWOBJ_ANIM, CtWorldAnimPtrForId(op[1])); B[OWOBJ_ANIMBK] = 0xC3; B[OWOBJ_DWELL] = 0; adv = 2; break;  // anim ptr (C2/1CDA)
-      case 0x31:                                    // move + animate for n frames
+      case 0x31:                                    // move + animate for n frames  /* C2/161D, the op table C2/0F91 */
         if (B[OWOBJ_WAIT] == 0) { B[OWOBJ_WAIT] = op[1]; }
         else if (--B[OWOBJ_WAIT] == 0) { adv = 2; break; }
         obIntegrate(B); obAnimTick(ram, B);
@@ -2490,11 +2490,11 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x34: obNative(ram, B, (uint16_t)(op[1] | (op[2] << 8)), c); adv = 3; break;
       case 0x36: obPutW(B + OWOBJ_GOSUB, (uint16_t)(pc + 3)); pc = (uint16_t)(op[1] | (op[2] << 8)); obPutW(B + OWOBJ_OPSTATE, 0); continue;
       case 0x37: pc = obW(B + OWOBJ_GOSUB); obPutW(B + OWOBJ_OPSTATE, 0); continue;
-      case 0x38:
+      case 0x38:   // C2/186B (the op table C2/0F91)
         if (B[OWOBJ_WAIT] == 0) { B[OWOBJ_WAIT] = op[1]; adv = -1; break; }
         if (--B[OWOBJ_WAIT] != 0) { adv = -1; break; }
         adv = 2; break;
-      case 0x39:
+      case 0x39:   // C2/188E (the op table C2/0F91)
         if (B[OWOBJ_WAIT] == 0) { B[OWOBJ_WAIT] = op[1]; obAnimTick(ram, B); adv = -1; break; }
         if (--B[OWOBJ_WAIT] != 0) { obAnimTick(ram, B); adv = -1; break; }
         adv = 2; break;
@@ -4125,6 +4125,8 @@ static void owVehTrace(const uint8_t* ram, int isPass) {
     } }
 }
 void CtWorldTraceEnd(const uint8_t* ram) { if (ram) owVehTrace(ram, 0); }
+// The object pass C2/0527: each block's class word `$0000,X` -> `$50`, C2/053E `JSR C2/0553` = `JMP ($0050)`, the class's
+// handler (carry set: the block freed, `STZ $0000,X`; clear: `INC $0003,X`).
 void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
   // C2/02C2-02D1, in the NMI before every object pass: the indirect HDMA entries ($7E:8A36.., 8A43.., 8A50..) are
   // refreshed from their pointers ($8A21-$8A2C), where e.g. $C6:E28F/E2A2 leave the half C3/01E4 wrote last frame,

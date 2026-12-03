@@ -70,13 +70,13 @@ static void wave13(H* h, unsigned a, unsigned wave) {
   for (int k = 0; k < 13; k++) s16(h, a + 1 + 3 * k, wave);
 }
 
-// C4B5 (set A) / C52E (set B): channel 2, by the 8-bit `$1DFD`.
+// FD/C4B5 (set A) / FD/C52E (set B): channel 2, by the 8-bit `$1DFD`.
 static void ch2(H* h, const Set* s) {
   if (!l7e8(h, 0x1DFD)) full(h, CH(s, 2), s->p2);
   else wave13(h, CH(s, 2), s->wave);
 }
 
-// C439 (set A) / C477 (set B): channel 7, by $7F:0351's parity (`LDA $0351 / LSR A` -- the carry the wave reads).
+// FD/C439 (set A) / FD/C477 (set B): channel 7, by $7F:0351's parity (`LDA $0351 / LSR A` -- the carry the wave reads).
 static void ch7(H* h, const Set* s) {
   unsigned v = h->w[0x10000 + 0x0351];
   h->c = (int)(v & 1);

@@ -1034,7 +1034,7 @@ void CtPlayerAnimSelect(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   CtAnimDispatch9FF7(r, rom, romLen, y, ix);             // 9ECD JSR ($9FF7,X)
 }
 
-// JSR ($9FF7,X): the facing/anim handler table, shared by the lead's selector (C0/9ECD) and the follower entries
+// JSR ($9FF7,X): the facing/anim handler table (C0/A079-A0C8 the cardinal arms, C0/A0C9-A170 the diagonal ones), shared by the lead's selector (C0/9ECD) and the follower entries
 // C0/9F1C, C0/9F6B (after a ring advance) and C0/9FCF (the hold arm). Every handler begins LDX $6D, so it runs on
 // the current object whichever entry reached it.
 void CtAnimDispatch9FF7(uint8_t* r, const uint8_t* rom, int romLen, int y, int ix) {
@@ -2906,7 +2906,7 @@ static void bgP16(uint8_t* d, int a, int v) { d[a] = (uint8_t)v; d[a + 1] = (uin
 //         first is a single word; $5E, its word, is left as it was otherwise)
 //   81A1  the same run 28 rows down: $A5 / $A7 / $A9
 //   81D6  the column at the origin, from the row above it: 32 words, cut at the ring's bottom -- $AB / $AD, $E1 / $E3
-//   8218  the same 32 columns on: $AF / $B1
+//   C0/8218  the same 32 columns on: $AF / $B1
 static void bgAddr(uint8_t* d, int org, int base, int up, int rowLen, int down, int left, int colLen, int right) {
   int bs = bgG16(d, base);
   // 7F9C-7FC9

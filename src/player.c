@@ -86,15 +86,15 @@ void CtPlayerDpadIntent(uint8_t* ram, uint8_t dpadNib, int strong) {
   uint8_t pos = strong ? 0x20 : 0x10, neg = strong ? 0xE0 : 0xF0;   // +mag / -mag (two's complement)
   int dpos = strong ? 0x20 : 0x10;                                  // signed accumulator delta
   switch (dpadNib & 0x0F) {   // nibble bit order: Up=8, Down=4, Left=2, Right=1
-    case 0x1: ram[0x1D2C] = pos; ram[0x1D2E] += dpos; break;                                       // Right (8925)
-    case 0x2: ram[0x1D2C] = neg; ram[0x1D2E] -= dpos; break;                                       // Left  (8944)
-    case 0x4: ram[0x1D2D] = pos; ram[0x1D30] += dpos; break;                                       // Down  (8982)
-    case 0x8: ram[0x1D2D] = neg; ram[0x1D30] -= dpos; break;                                       // Up    (8963)
-    case 0x5: ram[0x1D2C] = pos; ram[0x1D2D] = pos; ram[0x1D2E] += dpos; ram[0x1D30] += dpos; break; // Dn+Rt (89A1)
-    case 0x6: ram[0x1D2C] = neg; ram[0x1D2E] -= dpos; ram[0x1D2D] = pos; ram[0x1D30] += dpos; break; // Dn+Lf (89D2)
-    case 0x9: ram[0x1D2C] = pos; ram[0x1D2E] += dpos; ram[0x1D2D] = neg; ram[0x1D30] -= dpos; break; // Up+Rt (8A07)
-    case 0xA: ram[0x1D2C] = neg; ram[0x1D2D] = neg; ram[0x1D2E] -= dpos; ram[0x1D30] -= dpos; break; // Up+Lf (8A3C)
-    default: break;                                                                                // 0,3,7,B-F = noop (8924)
+    case 0x1: ram[0x1D2C] = pos; ram[0x1D2E] += dpos; break;                                       // Right (C0/8925)
+    case 0x2: ram[0x1D2C] = neg; ram[0x1D2E] -= dpos; break;                                       // Left  (C0/8944)
+    case 0x4: ram[0x1D2D] = pos; ram[0x1D30] += dpos; break;                                       // Down  (C0/8982)
+    case 0x8: ram[0x1D2D] = neg; ram[0x1D30] -= dpos; break;                                       // Up    (C0/8963)
+    case 0x5: ram[0x1D2C] = pos; ram[0x1D2D] = pos; ram[0x1D2E] += dpos; ram[0x1D30] += dpos; break; // Dn+Rt (C0/89A1)
+    case 0x6: ram[0x1D2C] = neg; ram[0x1D2E] -= dpos; ram[0x1D2D] = pos; ram[0x1D30] += dpos; break; // Dn+Lf (C0/89D2)
+    case 0x9: ram[0x1D2C] = pos; ram[0x1D2E] += dpos; ram[0x1D2D] = neg; ram[0x1D30] -= dpos; break; // Up+Rt (C0/8A07)
+    case 0xA: ram[0x1D2C] = neg; ram[0x1D2D] = neg; ram[0x1D2E] -= dpos; ram[0x1D30] -= dpos; break; // Up+Lf (C0/8A3C)
+    default: break;                                                                                // 0,3,7,B-F = noop (C0/8924, a lone RTS)
   }
 }
 

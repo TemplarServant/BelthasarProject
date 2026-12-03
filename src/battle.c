@@ -20841,6 +20841,8 @@ static uint8_t gBgSwapPkt[5][0x1000];
 static struct { int vw, n; const uint8_t* b; } gBgDmaQ[4];
 static int gBgDmaQn;
 static int gBgSwapGate;                                         // 1: only the caller's own CD/04AA serves (it sets 2)
+// CD/3EB4 (the NMI): `LDA $CA26 / BEQ` -- a packet CD/3ED2 queued ($CA27 / $CA29 / $CA2A / $CA2C) shipped by CD/3E8E, then
+// `STZ $CA26`; the host takes it from this queue.
 int CtBattleBgDmaTake(int* vw, const uint8_t** bytes, int* n) {
   if (!gBgDmaQn) return 0;
   *vw = gBgDmaQ[0].vw; *bytes = gBgDmaQ[0].b; *n = gBgDmaQ[0].n;

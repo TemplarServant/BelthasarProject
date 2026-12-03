@@ -56,19 +56,39 @@ def run_leg(legs, i):
     return lg['name'], 'done'
 
 
+BARE = re.compile(r'(?<![0-9A-Za-z_$/:])([0-9A-F]{4})(?:\s*-\s*([0-9A-F]{4}))?(?![0-9A-Za-z_])')
+
+
 def citations():
-    """Every ROM address the source names: (bank << 16 | addr), ranges expanded to their ends."""
-    pts = set()
+    """Every ROM span the source names, as (lo, hi) with lo/hi = bank << 16 | addr: a citation `BB/AAAA`, a range
+    `BB/AAAA-CCCC` (the whole span), and on the same line a bare `AAAA` or `AAAA-CCCC` after a banked citation, which
+    takes that bank (`C0/9A0E ... 9A3D`), as do the next five lines' (`944B X+` under `C0/93E1`)."""
+    spans = []
     for dp, _, fns in os.walk(os.path.join(ROOT, 'src')):
         for fn in fns:
             if not fn.endswith(('.c', '.h', '.cpp')):
                 continue
-            for m in CITE.finditer(open(os.path.join(dp, fn), encoding='utf-8', errors='replace').read()):
-                bk = int(m.group(1), 16); a = int(m.group(2), 16)
-                pts.add((bk << 16) | a)
-                if m.group(3):
-                    pts.add((bk << 16) | int(m.group(3), 16))
-    return sorted(pts)
+            carry, carryLeft = None, 0                   # a banked citation's bank holds for the next 5 lines
+            for line in open(os.path.join(dp, fn), encoding='utf-8', errors='replace'):
+                bank, taken = None, []
+                for m in CITE.finditer(line):
+                    bk = int(m.group(1), 16); a = int(m.group(2), 16)
+                    b = int(m.group(3), 16) if m.group(3) else a
+                    spans.append(((bk << 16) | a, (bk << 16) | max(a, b)))
+                    taken.append((m.start(), m.end()))
+                    bank = bk if bank is None else bank
+                if bank is not None:
+                    carry, carryLeft = bank, 5
+                elif carryLeft > 0:
+                    bank = carry; carryLeft -= 1
+                if bank is None:
+                    continue
+                for m in BARE.finditer(line):
+                    if any(s <= m.start() < e for s, e in taken):
+                        continue
+                    a = int(m.group(1), 16); b = int(m.group(2), 16) if m.group(2) else a
+                    spans.append(((bank << 16) | a, (bank << 16) | max(a, b)))
+    return sorted(spans)
 
 
 def report(legs):
@@ -88,6 +108,10 @@ def report(legs):
             first.setdefault(k, lg['name'])
     cites = citations()
     import bisect
+    pts = set()                                          # every address a span covers (a span of over $1000: its ends)
+    for lo, hi in cites:
+        pts.update(range(lo, hi + 1) if hi - lo <= 0x1000 else (lo, hi))
+    cites = sorted(pts)
     ents = sorted(calls)
     named, unnamed = [], []
     for idx, e in enumerate(ents):

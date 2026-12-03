@@ -4415,12 +4415,12 @@ static void camGate99DE(uint8_t* s, int onX, int onY) {
   int req = camS8(s[0x1D2E]);
   if (req != 0) {
     int px = (req < 0 ? -req : req) >> 4, kill;
-    if (req > 0) {                                            // 9A60 X right
+    if (req > 0) {                                            // C0/9A60 X right
       int rt = s[0x1D0C] >> 1;                                //   $1D0C>>1 (right-edge tile, low byte)
       if (rt > s[0x1D1B])      kill = 1;                      //   past the mask right bound
       else if (rt == s[0x1D1B]) kill = (s[0x1D93] + px) >= 16;//   at the edge tile: phase would cross out
       else                      kill = (onX & 0xFF) <= 128;   //   deadzone: right-scroll needs onscreen >= 129
-    } else {                                                  // 9A7E X left
+    } else {                                                  // C0/9A7E X left
       int lt = s[0x1D0A] >> 1;
       if (s[0x1D1A] > lt)       kill = 1;
       else if (s[0x1D1A] == lt) kill = (s[0x1D93] - px) < 0;
@@ -4431,12 +4431,12 @@ static void camGate99DE(uint8_t* s, int onX, int onY) {
   req = camS8(s[0x1D30]);
   if (req != 0) {
     int px = (req < 0 ? -req : req) >> 4, kill;
-    if (req > 0) {                                            // 9A1F Y down
+    if (req > 0) {                                            // C0/9A1F Y down
       int bt = s[0x1D10] >> 1;
       if (bt > s[0x1D1D])       kill = 1;
       else if (bt == s[0x1D1D]) kill = (s[0x1D96] + px) >= 16;
       else                      kill = (onY & 0xFF) <= 136;   //   down-scroll needs onscreen >= 137
-    } else {                                                  // 9A3D Y up
+    } else {                                                  // C0/9A3D Y up
       int tt = s[0x1D0E] >> 1;
       if (s[0x1D1C] > tt)       kill = 1;
       else if (s[0x1D1C] == tt) kill = (s[0x1D96] - px) < 0;
@@ -4570,28 +4570,28 @@ static void camCommit93E1(uint8_t* s) {
   int xp = wX > 0 ? wX : 0, xm = wX < 0 ? -wX : 0;
   int yp = wY > 0 ? wY : 0, ym = wY < 0 ? -wY : 0;
   s[0x1D76] = s[0x1D77] = s[0x1D74] = s[0x1D75] = 0;                                  // 93E1 head: clear streamer flags
-  for (int i = 0; i < xp; i++) {                                                      // 944B X+
+  for (int i = 0; i < xp; i++) {                                                      // C0/944B X+
     camPut16(s, 0x1D87, camGet16(s, 0x1D87) + 1);
     int old = s[0x1D93];
     if (old == 0x0F) { s[0x1D0A]++; s[0x1D0C]++; s[0x1D76] = 1; old = 0xFF; }
     if (old == 0x07) { s[0x1D0A]++; s[0x1D0C]++; s[0x1D76] = 1; old = 0x07; }
     s[0x1D93] = (uint8_t)(old + 1);
   }
-  for (int i = 0; i < xm; i++) {                                                      // 947D X-
+  for (int i = 0; i < xm; i++) {                                                      // C0/947D X-
     camPut16(s, 0x1D87, camGet16(s, 0x1D87) - 1);
     int old = s[0x1D93];
     if (old == 0x00) { s[0x1D0C]--; s[0x1D0A]--; s[0x1D77] = 1; old = 0x10; }
     if (old == 0x08) { s[0x1D0C]--; s[0x1D0A]--; s[0x1D77] = 1; old = 0x08; }
     s[0x1D93] = (uint8_t)(old - 1);
   }
-  for (int i = 0; i < yp; i++) {                                                      // 94AD Y+
+  for (int i = 0; i < yp; i++) {                                                      // C0/94AD Y+
     camPut16(s, 0x1D89, camGet16(s, 0x1D89) + 1);
     int old = s[0x1D96];
     if (old == 0x0F) { s[0x1D0E]++; s[0x1D10]++; s[0x1D74] = 1; old = 0xFF; }
     if (old == 0x07) { s[0x1D0E]++; s[0x1D10]++; s[0x1D74] = 1; old = 0x07; }
     s[0x1D96] = (uint8_t)(old + 1);
   }
-  for (int i = 0; i < ym; i++) {                                                      // 94DF Y-
+  for (int i = 0; i < ym; i++) {                                                      // C0/94DF Y-
     camPut16(s, 0x1D89, camGet16(s, 0x1D89) - 1);
     int old = s[0x1D96];
     if (old == 0x00) { s[0x1D0E]--; s[0x1D10]--; s[0x1D75] = 1; old = 0x10; }
