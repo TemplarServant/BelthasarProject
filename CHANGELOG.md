@@ -17,10 +17,14 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   after the exchange at Frog's joining.
 - The lead's animation keeps the cartridge's beat when a script hands him back his own control at the End of Time, and the
   sparkles there change on the cartridge's frame.
+- After a menu the animated tiles start again from the tileset's own graphics, as on the cartridge (Truce's fountain
+  after the shop).
 
 ### Battle
 - While a fight boots with sprites on the sub screen alone, a sprite of the lowest priority stays under the sub screen's
   layer (the Naga-ette under the carpet in Manoria's cathedral).
+- At the end of an effect, the room's colours come back a picture later, after that frame's palette upload, as on the
+  cartridge (the light in Medina's inn).
 
 ### Menu
 - With the items confiscated (the Blackbird), going back from the Item screen to the ribbon leaves the item window

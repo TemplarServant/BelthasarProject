@@ -421,6 +421,12 @@ PICTURES = {
     # Leg 125 (the Blackbird, weapons confiscated, f67400): the party panel's ATK icon is tile 0x20 | the character id
     # (C2/A1EF), not the weapon's, and an empty slot's name is its all-EF record (C2/F2DC): blank, no id in hex.
     'panel-icon-is-the-characters': dict(leg='125_blackbird_wing', at=0, frames=67400, own=True, clock=True),
+    # Leg 07 (the fountain on loc 005 after the shop, f1075-f1076): the menu's reload C0/01A5 -> C0/0960 DMAs the location's
+    # characters to VRAM $2000 again, so the animated slots show the tileset's own graphics until their next step (f1077).
+    'menu-reload-resets-the-animated-tiles': dict(leg='07_merchant', at=0, frames=1075, own=True, clock=True),
+    # Leg 57 (the Medina inn's fight, f2275): the teardown's CD/0497-04A1 (CD/0E23's colours 24-31) run after that frame's
+    # NMI uploads the page -- the room's light a picture later.
+    'teardown-tail-after-the-nmi-upload': dict(leg='57_medina_inn', at=0, frames=2275, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

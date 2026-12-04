@@ -1085,6 +1085,17 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     EF, blank; the port printed `7B`. menu.c mPanelAtkDefOne / mEquipCharPanel / mDetailRight.
     `field-picture-panel-icon-is-the-characters-vs-cartridge`. f67300-f68080 every 20 frames with the item-row fix: 39 of 40 at 0
     px, the 40th this frame, 0 px with this fix.
+  - **Leg 07 f1075-f1076 FIXED** (197 px, the third audit's OPEN item; the fountain on loc 005, not the counter's
+    emblem; derived by a subagent): the menu's reload C0/01A5 -> 01C3 C0/0960 (-> C0/6D2F) DMAs the location's characters
+    to VRAM $2000 again, so the animated slots ($30C0 / $3290 / $3390 / $4600) hold the tileset's graphics (f1050) until
+    their records step ($4500 on f1074, the rest on f1076: the fountain changes on f1077). The port's VRAM image was
+    right; the scene's baked characters kept the pre-shop frame. field.c menu exit: the scene's characters from the image.
+    `field-picture-menu-reload-resets-the-animated-tiles-vs-cartridge`.
+  - **Leg 57 f2275 FIXED** (the third audit's "4 px" OPEN item was the best offset at the wrong alignment: 455 px at the
+    fight's -1, the room's BG3 light; derived by a subagent): the effect teardown's CD/0497-04A1 (CD/0E23's colours 24-31)
+    follow CD/0492-0494's wait and run after that frame's NMI (CF/E3C3's upload, then `$2234 = 44 by CD/0E2E`); the port
+    ran them ahead of its NMI head. battle.c g_fxTdTailDue, as CD/048F's g_fxShadowStageDue.
+    `field-picture-teardown-tail-after-the-nmi-upload-vs-cartridge`.
   - TIMING / known classes, as the third audit's: 121, 125 f100 (seed) and f182350+ (the SPC / C7 pace), 127 (seed), 134
     and 137 (the fight's pace), 149 f41500 (the lag: 82 px at -3), 156 (load ramps), 159 f111850+ (song `$48`'s park), 40
     (open), 47b (the clock's tape), 54 / 92 f100 (seed), 60 / 89 (SPC pace), 62 / 82 (load clock), 94 f41350 (song `$40`'s

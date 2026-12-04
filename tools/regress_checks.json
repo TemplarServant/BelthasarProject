@@ -60916,6 +60916,74 @@
       ]
     },
     {
+      "name": "field-picture-menu-reload-resets-the-animated-tiles-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "menu-reload-resets-the-animated-tiles"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: menu-reload-resets-the-animated-tiles leg 07 +1075 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: menu-reload-resets-the-animated-tiles "
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "note_pass": "after a menu the reload DMAs the location's characters to VRAM again: the animated tiles show the tileset's own graphics until their next step",
+      "notes": "THE MENU'S RELOAD RESETS THE ANIMATED TILES. MEASURED on the rule's cartridge, playthrough leg 07 (the shop on loc 005; derived by a subagent): after a menu the reload C0/01A5 runs 01C3 JSR C0/0960 (-> C0/6D2F, the location's BG1/BG2 characters to VRAM $2000) and 01C6 JSR C0/6DCF, so the animated records' slots hold the tileset's own graphics until each record steps again (FD/E022). The oracle's VRAM: $30C0 / $3290 / $3390 / $4600 hold the anim's frame at the shop's open (f876), the shop's over them f900-f1040, the tileset's at f1050; $4500 steps on f1074 ($051D 54 -> 55), the others on f1076 ($051D 56), so the fountain changes on f1077. The port's VRAM image (g_fieldVram, ct_lz_load_tiles in fieldMapHeaderStage) was right, but the scene's characters the picture is baked from kept the pre-shop frame: f1075-f1076 showed f1077's fountain (197 px). Now the menu-exit branch puts the scene's characters back from the VRAM image ($2000-$4FFF), every menu exit. Not followed: C0/6DCF's BG3 characters ($5000), which no record here touches. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "              if (CtFieldSceneTileDma(f.sd, 0x2000, vb, 0x6000)) g_irqMapDirty = 1; }   // (the flag re-bakes the BG)",
+          "replace": "              }   /* MUT */",
+          "why": "the scene keeps the pre-menu animation frame: the fountain two frames early"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-teardown-tail-after-the-nmi-upload-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "teardown-tail-after-the-nmi-upload"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: teardown-tail-after-the-nmi-upload leg 57 +2275 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: teardown-tail-after-the-nmi-upload "
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "note_pass": "the effect teardown's tail (CD/0497-04A1, CD/0E23's colours 24-31) runs after that frame's NMI uploads the page",
+      "notes": "THE TEARDOWN'S TAIL RUNS AFTER THE FRAME'S NMI. MEASURED on the rule's cartridge, playthrough leg 57 (the Medina inn's fight; derived by a subagent, the oracle's lifetrace from a state cut on f2272): TM BG1/BG2/OBJ, TS BG3 with additive colour math, the room's light BG3 palette 6; on f2275 the NMI CD/088D -> CF/E3C3 uploads $7E:2200, FD/E39C -> FD/E624's last copy, and only then `$2234 = 44 by CD/0E2E` -- CD/0497-04A1 (STX $CCA2, STZ $CCEA, JSR CD/0E23: colours 24-31 back from $CCEE) follow CD/0492-0494's wait, so on the main loop's CD/0453 they run after that frame's NMI. The port steps CD/0009 ahead of its NMI head (g_fxTeardownPreNmi) and ran the tail there: the page uploaded with colours 26-27 restored (0444 / 0022) and 19 not, a picture early -- 455 px of the light at the fight's alignment (-1; the best-offset metric read 4 px at -2). Now the tail is owed to after battleNmiTail, as CD/048F's stage (g_fxShadowStageDue). The exit paths step the teardown with g_fxTeardownPreNmi = 0, unchanged. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  if (t == (h->fxTeardownLong ? P + 16 : P)) { if (g_fxTeardownPreNmi) g_fxTdTailDue = 1; else battleFxTeardownTail(s); }",
+          "replace": "  if (t == (h->fxTeardownLong ? P + 16 : P)) battleFxTeardownTail(s);   /* MUT */",
+          "why": "the tail ahead of the NMI: the restored colours uploaded a picture early"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
       "name": "field-picture-fx-object-keeps-its-own-priority-vs-cartridge",
       "argv": [
         "python",

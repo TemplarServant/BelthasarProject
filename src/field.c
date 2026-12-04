@@ -17593,6 +17593,14 @@ int main(int argc, char** argv) {
             CtHdmaTableBuild(s7);
             memset(s7 + 0x1D00, 0, 0x100);
             fieldMapHeaderStage(CtSceneMem7E(f.vm), scene);
+            // 01C3 C0/0960 -> C0/6D2F: the location's BG1/BG2 characters DMA'd to VRAM $2000 again (the menu wrote over
+            // them), the animated records' slots with them: until each record's next step (FD/E022) the picture shows the
+            // tileset's own graphics there, not the frame the anim stood on at the open. The scene's characters are the
+            // VRAM image's again. MEASURED, playthrough leg 07 (the shop on loc 005): VRAM $30C0/$3290/$3390/$4600 hold
+            // the anim's frame at the open (f876), the tileset's at f1050 after the reload; the fountain changes at f1077.
+            if (f.sd) { static uint8_t vb[0x6000];
+              for (int i = 0; i < 0x3000; i++) { vb[2 * i] = (uint8_t)g_fieldVram[0x2000 + i]; vb[2 * i + 1] = (uint8_t)(g_fieldVram[0x2000 + i] >> 8); }
+              if (CtFieldSceneTileDma(f.sd, 0x2000, vb, 0x6000)) g_irqMapDirty = 1; }   // (the flag re-bakes the BG)
             { uint8_t m1, m2, m3; CtFieldSceneMapHeader(f.sd, &m1, &m2, &m3);
               CtWramLayerScrollDecode(s7, m1, m2, m3); }
             fieldMaskBounds7477(&f, s7);                     // A4FD -> C0/7477-74A5 (MEASURED, leg 55: $1D1A-1D1D by C0:74A5)

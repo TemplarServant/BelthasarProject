@@ -18595,6 +18595,7 @@ staged:
 // that CD/0009 (battleFxTeardown) ahead of its NMI section, so the record it arms waits for the next tick's commit.
 static int g_fxTeardownPreNmi, g_fxPalArmedPreNmi;
 static int g_fxShadowStageDue;                                    // CD/048F's stage, owed after this tick's NMI head
+static int g_fxTdTailDue;                                         // CD/0497-04A1, owed after this tick's NMI (its tail)
 static void battleFxPalCommit(CtBattleHost* h) {
   uint8_t* s = h->mem;
   battleShakeFrame(h);                                             // CD/0B51-0C47 (the shake's two axes and $CCC0)
@@ -21875,7 +21876,12 @@ static int battleFxTeardownStep(CtBattleHost* h) {
   // then `$BE8D = 13 02 by D1/E7B5` on f64126; the port turned BG2 on a frame before the palette record blacked it
   // (33912 px, the scene un-faded for one picture).
   if (h->fxTeardownLong && t == P + 1) { if (g_fxTeardownPreNmi) g_fxShadowStageDue = 1; else battleShadowStage(s); }
-  if (t == (h->fxTeardownLong ? P + 16 : P)) battleFxTeardownTail(s);  // CD/0497-04A1
+  // CD/0497-04A1 follow CD/0492-0494's wait (`JSR CD/3E75`), so on the main loop's CD/0453 they run after that frame's
+  // NMI: its CF/E3C0 uploads the page before CD/0E23 puts colours 24-31 back, and its CD/1609 still sees `$CCEA`.
+  // MEASURED on the rule's cartridge, playthrough leg 57 (the inn's fight, from the state cut on f2272): on f2275
+  // CD/088D -> CF/E3C3 (the upload), FD/E39C -> FD/E624's last copy, then `$2234 = 44 by CD/0E2E`; the port's step ran
+  // CD/0E23 ahead of its NMI head and showed colours 26-27's restored values a picture early (455 px of the room's light).
+  if (t == (h->fxTeardownLong ? P + 16 : P)) { if (g_fxTeardownPreNmi) g_fxTdTailDue = 1; else battleFxTeardownTail(s); }
   if (t + 1 >= (h->fxTeardownLong ? P + 17 : P + 1)) {
     h->fxTeardownT = 0;                                            // CD/04A2's frame done: CD/0009 returns
     if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-fx-teardown f%d done (%s path)\n", h->frames, h->fxTeardownLong ? "full" : "short");
@@ -22854,6 +22860,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   if (h->frames != 2) battleObjSlotFrame(h);                   // (tick 1: C0/00DE's FD/E39C; tick 2 runs none, battleNmiTail)
   if (battleFightNmiOn(h) && !h->mem[0xCD02] && !h->mem[0x0524]) { h->mem[0xCDC9]--; if (h->mem[0xCDC9] & 0x80) h->mem[0xCDC9] = 0x0D; }   // CD/09C3 JSR CD/0ADE
   battleNmiTail(h);                                            // D1/E7DE-E7EA: $7C++
+  if (g_fxTdTailDue) { g_fxTdTailDue = 0; battleFxTeardownTail(h->mem); }   // (the teardown's CD/0497-04A1, above)
   battleBgSwapFrame(h);                                        // CD/04C7 (the main thread, after the NMI)
   // (THE STAGER'S PALETTES) The boot's main thread goes on from the song's upload after this frame's NMI -- the colour
   // records above have stepped -- and its stager and CC/ED87 run before the next wait: battleBootPalettes.
