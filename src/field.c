@@ -19039,6 +19039,14 @@ int main(int argc, char** argv) {
       // So the step is computed as the free branch computes it, on copies, with the collision's WRAM bytes (the commit's
       // plane and the intent C0/881E leaves, $1D2C-$1D34) published as there; the VM takes it at his B0 or drops it.
       if (!fieldHeld) {
+        // ...and his animation: 3040's `JSR C0/9E29` opens with 9E84 on every B0 visit of the lead, so a function that
+        // returns onto his B0 this pass runs the facing / anim arm there, d-pad or not. MEASURED on the rule's cartridge,
+        // playthrough leg 130 (the End of Time, f19518; derived by a subagent): obj 0's `65 00 D8` clears loc[6], the
+        // lead's fn4 loop (`12 06 00 01 04 / B1 / 11 07`) sees it and returns onto his B0 (C0/5FA3, `$1C04` 5 -> 7), and in
+        // that visit 9E84's idle tail (A211: A21C / A221 / A226) zeroes `$1684` / `$1685` / `$1605` -- the port reset them
+        // a pass later, so the lead's 5-frame animation ran a frame behind and the anim drain's two visits a pass (C0/CA76)
+        // took another object first: obj 13's sparkles a step apart one frame in 40 (25-53 px, f19600-f20840).
+        CtSceneLeadAnimPend(f.vm);
         double dpx = px, dpy = py; int dpz = pz;
         fieldPlayerCollide(&f.C, f.vm, pObj, &dpz, &dpx, &dpy, cdx, cdy, crun, 1, &camReqX, &camReqY);
         { uint8_t* lw = CtSceneMem7E(f.vm);
@@ -21499,7 +21507,15 @@ int main(int argc, char** argv) {
       // (the Lavos Core calls its bits back): `$99B8` / `$99BC` 00 from f65310 -- the two enemies' attribute 08, OBJ
       // priority 0 -- with TM 11 and no window until f65408: they are not on the picture until the discs open on the
       // backdrop; the port drew them over BG1 (1822 px on f65400).
+      // With OBJ on the sub screen ALONE (TM without OBJ, the math on) the cell is a sub-screen pixel, so it is the SUB
+      // screen's BG pixel that beats it: an OBJ of priority p loses where the sub screen's top BG pixel is above it
+      // (CtFieldSceneObjLevels' level > p). MEASURED on the rule's cartridge, playthrough leg 22 (Manoria's cathedral,
+      // the fight's boot f1143-f1195: the field's last OAM): TM 04, TS 13, CGWSEL 02, CGADSUB 24 -- object 10's cells
+      // (OAM 104 / 106, attribute 03: priority 0, the Naga-ette parked under the right-hand nun) are under BG1's carpet
+      // on the sub screen and not on the picture; the main screen has only BG3 there, and the port drew them (34 px).
       { int lw = 0, lh = 0; const uint8_t* lcov = (f.sd && !dbg.noFg) ? CtFieldSceneCoverage(f.sd, &lw, &lh) : NULL;
+        const uint8_t* oml = NULL; const uint8_t* osl = NULL;
+        const int objSubAlone = lcov && g_objSubOn && !g_objSubBoth && CtFieldSceneObjLevels(f.sd, &oml, &osl);
         if (lcov && lw == f.W && lh == f.H)
           for (int y = 0; y < ch; y++)
             for (int x = 0; x < cw; x++) {
@@ -21508,7 +21524,7 @@ int main(int argc, char** argv) {
               const int mz = g_bMosOn ? g_bMosSize[y] : 1;
               size_t bo = mz > 1 ? fieldBaseAt(&f, camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1])
                                  : fieldBaseAt(&f, camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);
-              if (!(lcov[bo] & 0x03)) continue;                // the backdrop or BG3 there
+              if (objSubAlone ? objPrio[y * CAMW + x] >= osl[bo] : !(lcov[bo] & 0x03)) continue;   // (the backdrop or BG3 there)
               if (bgWinAt(x, y)) continue;
               if (fxFrontOn && y < 256 && x < 256 && gBattleFxArenaOff[y * 256 + x]) continue;
               if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;

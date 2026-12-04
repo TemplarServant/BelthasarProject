@@ -497,6 +497,9 @@ static int mCode(char a) {
 // When mDim != 0 the text/number helpers draw through the dim glyph (non-focused party panel, pal4). Default 0
 // (bright pal0); mCharPanel sets and clears it around a panel.
 static int mDim = 0;
+static int mItemNoRows = 0;  // C2/AD91-AD98: LDA $0D7E / BNE -> the ribbon's Item builder (C2/AD50) skips the row builder
+                             //   C2/AE43 while the bag is confiscated; the back-to-ribbon exit C2/ADC3 only restores the bag
+                             //   (C2/9121), so the rows stay as C2/ADD0's emptied list left them (leg 125, the Blackbird)
 static int mNavHandOk = 1;   // C2/E954's $0D9B gate for the Item screen's nav hand (CtMenuSetNavHandShown, below)
 // ---- C2/A5C3 / C2/A5E7: the candidate list's live preview (menu2_equip_change.md sec. 2.16) ----
 // While the list's cursor is on a candidate, the ROM patches that id into the sheet copy's gear byte ($9A90 + $0D26;
@@ -879,7 +882,7 @@ void CtMenuRenderItem(const CtMenuHost* h, uint8_t* fb, int cell, int scroll,
     int r0 = slideO > 0 ? scroll - 1 : scroll, k0 = slideO > 0 ? 0 : -1;
     for (int k = 0; k < MI_ROWS + 1; k++) mItemRow(h, mListStrip, ids, cnts, r0 + k, MI_ROW0 + (k0 + k) * MI_ROWH);
     mListStripBlit(fb, MI_LISTTOP, MI_BAND0 + MI_ROWS * MI_ROWH, slideO);
-  } else {
+  } else if (!mItemNoRows) {                                 // (the ribbon's preview with $0D7E set: no rows, C2/AD93)
     int y = MI_ROW0;
     for (int r = 0; r < MI_ROWS && y <= MH - MI_ROWH; r++, y += MI_ROWH)   // direct-indexed rows (C2/AE43)
       mItemRow(h, fb, ids, cnts, scroll + r, y);
@@ -2222,7 +2225,9 @@ void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   int selCh = (g_charSelChar >= 0) ? g_charSelChar : lead;
   switch (menuOpt) {
     case 0: mPartyPanels(h, fb, 8, selCh); mPanelAtkDef(h, fb, 8, selCh); mTimeGold(h, fb); mDetailRight(h, fb, selCh, -1); break;  // Equip/Status
-    case 1: CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[0x0416] <= 232) ? h->mem[0x0416] : 0, -1, 0, 0, 1, 1, 0, 0, 0); break;   // Item preview: no cursor (not
+    case 1: mItemNoRows = h->mem && h->mem[0x0D7E];    // the confiscation gate of C2/AD50 (C2/AD93)
+            CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[0x0416] <= 232) ? h->mem[0x0416] : 0, -1, 0, 0, 1, 1, 0, 0, 0);
+            mItemNoRows = 0; break;   // Item preview: no cursor (not
             // entered yet), the list at its kept scroll $0416 (C2/9A4D zeroes it on a ribbon move unless $0D88, the
             // cursor memory, is set: the ending route's e17 f29700, the list at MaidenSuit under the ribbon)
     case 2: mPartyPanels(h, fb, 24, -1); mPartySprites(h, fb);
@@ -2379,7 +2384,8 @@ static void mDetailRight(const CtMenuHost* h, uint8_t* fb, int charId, int equip
     const uint8_t* ic = eq[i] ? mEquipIcon(eq[i]) : NULL;   // the item's own type icon
     if (ic) mBlitIndexed(fb, ic, 8, 8, 136, y, rowDim ? eqIconDimPal : gen_opt0_pal0);   // type-icon (x136)
     char nm[16] = "";
-    if (eq[i] && !CtMenuItemName(h->rom, h->romLen, eq[i], nm, sizeof nm)) snprintf(nm, sizeof nm, "%02X", eq[i]);
+    if (eq[i]) CtMenuItemName(h->rom, h->romLen, eq[i], nm, sizeof nm);   // C2/A6F0 -> C2/F2DC: the record as it is
+                                                       //   (an empty slot's id, e.g. the confiscated 00 / 5A / 7B / 94, is all EF: blank)
     mDim = rowDim ? 2 : 0;                             // Equip: the non-cursor slots use the lighter dim2
     mText(h, fb, nm, 144, y);                          // equipped-item name (x144)
     mDim = 0;
@@ -2427,7 +2433,10 @@ static void mPanelAtkDefOne(const CtMenuHost* h, uint8_t* fb, int textInset, int
   int x0 = MP_X + textInset;
   mDim = dim;
   const uint32_t* ipal = mDim ? mDimPal(gen_opt0_pal0) : gen_opt0_pal0;  // icons dim with the text
-  const uint8_t* wic = mEquipIcon(sh[SH_WEAPON]);  // weapon-type icon (Marle's bow, not a sword)
+  // C2/A216 -> C2/A1EF: `LDA $9A90 / AND #0007 / STA $0D4D / ... LDA #0020 / TSB $0D4D`, and string 0's code 07 (C2/F071)
+  // writes $0D4D as the cell: tile 0x20 | the sheet's character id ($9A90 = the sheet's byte 0), the weapon id never read
+  // (the Blackbird, weapons confiscated: Marle 0021 and Lucca 0022 with weapon 00, leg 125 f67400).
+  const uint8_t* wic = gen_opt0_icon_tiles[charId & 7];   // (the party panel's code 07 cell)
   if (wic) mBlitIndexed(fb, wic, 8, 8, x0 + 8, y, ipal);                 // weapon icon (attack)
   mNumR(h, fb, sh[0x3D], x0 + 40, y);               // attack  (sheet +0x3D)
   mBlitIndexed(fb, gen_opt0_icon_def, 8, 8, x0 + 48, y, ipal);           // shield icon (defence)
@@ -2478,7 +2487,7 @@ static void mEquipCharPanel(const CtMenuHost* h, uint8_t* fb, int charId, int yO
   mPanelHpMaxDim = -1;
   int y = 8 + 40 + yOff;                               // row6 = the ATK/DEF row (weapon icon + ATK, shield + DEF)
   const uint32_t* ipal = dim ? mDimPal(gen_opt0_pal0) : gen_opt0_pal0;
-  const uint8_t* wic = mEquipIcon(sh[SH_WEAPON]);      // weapon-type icon (per equipped weapon)
+  const uint8_t* wic = gen_opt0_icon_tiles[charId & 7]; // the character's icon (C2/A216 -> C2/A1EF, as the party panel's)
   mDim = dim;
   if (wic) mBlitIndexed(fb, wic, 8, 8, 32, y, ipal);
   if (!dim) mDim = mEqPrevDim(7);

@@ -405,6 +405,22 @@ PICTURES = {
     # Leg 134 (Death Peak, f40306): the followers' A26B / A2CE roll the random cursor inside their own visits, before obj 11's
     # op 7F draws -- the object stays where the cartridge's does.
     'followers-roll-in-their-own-visits': dict(leg='134_death_peak_wind', at=0, frames=40455, own=True, clock=True),
+    # Leg 22 (Manoria's cathedral, the fight's boot f1143-f1195): TM 04 TS 13 -- OBJ on the sub screen alone, so a cell of
+    # priority 0 (the Naga-ette parked under the right-hand nun, OAM 104 / 106) is under the sub screen's BG1 carpet.
+    'boot-obj-on-sub-alone-under-the-sub-bg': dict(leg='22_cathedral', at=0, frames=1150, own=True, clock=True),
+    # Leg 85 (the exchange after Frog joins, loc 08D): the respawn C0/597D keeps the visit countdown $1001, so objects 2
+    # and 4 run their fn0 tail on f27397, the frame after obj0's `C8 00` resumes -- Marle and Frog in the cartridge's poses.
+    'respawn-keeps-the-visit-countdown': dict(leg='85_frog_joins', at=0, frames=27400, own=True, clock=True),
+    # Leg 130 (the End of Time, f19518): the busy lead's function returns onto his B0 and that visit runs 9E84's idle tail,
+    # so his 5-frame animation keeps the cartridge's phase and obj 13's sparkles commit on the cartridge's frame (f20760).
+    'busy-lead-back-on-b0-runs-9e84': dict(leg='130_black_omen_gaspar', at=0, frames=20760, own=True, clock=True),
+    # Leg 125 (the Blackbird, the bag confiscated, $0D7E = FF): B from the Item screen back to the ribbon (f67892); the
+    # exit C2/ADC3 restores the bag but nothing rebuilds the rows, and the ribbon's Item builder C2/AD50 skips C2/AE43 while
+    # $0D7E is set -- the window stays empty under the ribbon until Right (f67924).
+    'confiscated-bag-item-preview-has-no-rows': dict(leg='125_blackbird_wing', at=0, frames=67912, own=True, clock=True),
+    # Leg 125 (the Blackbird, weapons confiscated, f67400): the party panel's ATK icon is tile 0x20 | the character id
+    # (C2/A1EF), not the weapon's, and an empty slot's name is its all-EF record (C2/F2DC): blank, no id in hex.
+    'panel-icon-is-the-characters': dict(leg='125_blackbird_wing', at=0, frames=67400, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

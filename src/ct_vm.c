@@ -6564,8 +6564,13 @@ void CtSceneReinitObj(CtScene* sc, int obj) {
   }
   CtSS* s = &sc->st[obj];
   memset(s->ret, 0, sizeof s->ret); s->prio = 7; s->tb = 0; s->nm = 0;
-  ctSetDc(sc, obj, sc->actors[obj].moveAnim > 0 ? sc->actors[obj].moveAnim : 1);
-  s->wait = 0; s->waitObj = -1; s->waitPrio = 0;
+  // (The visit countdown $1001,X is left as it is: C0/597D-59D8 writes $1180, $7F:0580-0900 and $1C00 and nothing else,
+  //  and fn0's ops write the reload $1000 only. MEASURED, playthrough leg 85 (the exchange after Frog joins, loc 08D):
+  //  C0/0914 restores $1004 / $1008 = 02 02 / 03 02 on f27354, the respawns write $1004 = 01 (C0/4409) and $1008 = 01
+  //  (C0/4356) but not $1005 / $1009; on f27396 the countdown C0/59F6 takes them 02 -> 01, obj0's `C8 00` resumes and
+  //  its next op zeroes them (C0/34DC, C0/352F), and objects 2 and 4 run their fn0 tail on f27397. The port reloaded the
+  //  countdown here and ran them a frame early: Marle and Frog a pose apart, 43-621 px at f27399-f27442.)
+  s->wait = 0; s->waitObj = -1; s->waitPrio = 0;           // (C0/597D: no $1001 write)
   if (stopOp == 0x00) s->addr = stopAddr + 1;
   else if (stopOp == 0xAF || stopOp == 0xB0 || stopOp == 0xB1 || stopOp == 0xB2) s->addr = stopAddr;
   else s->addr = -1;

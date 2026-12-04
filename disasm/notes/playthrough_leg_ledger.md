@@ -1051,6 +1051,44 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     parks the main loop to f37728 (`$0153` held at 00) and `$051D` leaves the park a count apart (6E / 6F from f37729
     to the leg's end) -- the SPC / C7 pace, as legs 60 / 61 / 159.
   - OPEN: 07 f1075 (197 px, the counter's emblem in the load's fade-in, one frame) and 57 f2275 (4 px, one frame).
+* **The fourth shifted audit of 2026-12-04** (build/_pt77/audit_rf100: samples at 100 + 150k, every leg on the
+  cartridge's clock, build 1cc9523). Triaged with s17_picoff, s300_oamcmp (the picture with OAM / WRAM side by side),
+  frame sweeps, leg_window_cmp windows (s301 / s302) and the oracle's lifetrace.
+  - **Leg 22 f1150 FIXED** (34 px, the right-hand nun in the fight's boot): TM 04 TS 13 -- OBJ on the sub screen
+    alone -- and the Naga-ette parked under the nun (OAM 104 / 106, priority 0). On the sub screen BG1's carpet (its
+    priority-0 tiles) beats an OBJ of priority 0, so the cell is the carpet; the battle compose's priority-0/1 cover pass
+    tested the main screen's coverage. field.c objSubAlone: the sub screen's own levels (CtFieldSceneObjLevels).
+    `field-picture-boot-obj-on-sub-alone-under-the-sub-bg-vs-cartridge`.
+  - **Leg 85 f27397-f27442 FIXED** (43-621 px, Marle and Frog after the exchange): the respawn C0/597D-59D8 writes
+    `$1180`, `$7F:0580-0900` and `$1C00` and nothing else, so the visit countdown `$1001,X` runs on: objects 2 and 4 run
+    their fn0 tail on f27397, the frame after obj 0's `C8 00` resumes. CtSceneReinitObj reloaded the countdown. Derived
+    with leg_window_cmp seeded at f27200 (a seed inside the black screen, f27370, does not hold).
+    `field-picture-respawn-keeps-the-visit-countdown-vs-cartridge`. Seen, invisible: the exchange screen's scratch in
+    `$1804` / `$1884` (C2/F49C, f27309-f27353, under the black; C0/0914 restores it) is not the port's.
+  - **Leg 130 f19600-f20800 FIXED** (46-52 px, obj 13's sparkles one frame in 40; derived by a subagent): on f19518 the
+    lead's fn4 loop sees loc[6] cleared and returns onto his B0, and that visit runs C0/3040 -> 9E29 -> 9E84 (its idle
+    tail A211 zeroes `$1684` / `$1685` / `$1605`). The port's busy branch never armed the anim pend, so 9E84 was skipped,
+    the lead's 5-frame animation a frame behind and the anim drain's two visits a pass (C0/CA76 / CAD9) reached obj 13 a
+    frame early. field.c: CtSceneLeadAnimPend in the busy branch. f19400-f23060 every 20 frames: 184 of 184 at 0 px.
+    `field-picture-busy-lead-back-on-b0-runs-9e84-vs-cartridge`.
+  - **Leg 125 f67894-f67923 FIXED** (3378 px, the item window under the ribbon; derived by a subagent): the Blackbird
+    confiscates the bag (`$0D7E` = FF); entering ITEM, C2/ADD0's C2/90FC stashes it and builds the list empty. The
+    second B (f67892) leaves through C2/9A98 -> C2/9B71 -> ITEM's exit C2/ADC3, which only restores the bag (C2/9121),
+    and the ribbon's own ITEM builder C2/AD50 skips the row builder C2/AE43 while `$0D7E` is set (C2/AD93): the window
+    stays empty until Right (f67924). The port's ribbon preview drew the restored bag. menu.c mItemNoRows.
+    `field-picture-confiscated-bag-item-preview-has-no-rows-vs-cartridge`.
+  - **Leg 125 f67400 FIXED** (137 px, the menu's fade-in; found by a 20-frame sweep of the menu stretch, derived by a
+    subagent): the party panel's ATK icon is C2/A216 -> C2/A1EF's `$0D4D` = (`$9A90` & 7) | 0x20 -- the character's id,
+    written by string 0's code 07 (C2/F071); the weapon id is never read (the cartridge's map: 0021 Marle, 1022 Lucca with
+    weapon 00). The port took the weapon record's icon byte: nothing with the weapons confiscated. And the detail's
+    equipment rows (C2/A6F0 -> C2/F2DC) write each slot's name record as it is -- the empty ids 00 / 5A / 7B / 94 are all
+    EF, blank; the port printed `7B`. menu.c mPanelAtkDefOne / mEquipCharPanel / mDetailRight.
+    `field-picture-panel-icon-is-the-characters-vs-cartridge`. f67300-f68080 every 20 frames with the item-row fix: 39 of 40 at 0
+    px, the 40th this frame, 0 px with this fix.
+  - TIMING / known classes, as the third audit's: 121, 125 f100 (seed) and f182350+ (the SPC / C7 pace), 127 (seed), 134
+    and 137 (the fight's pace), 149 f41500 (the lag: 82 px at -3), 156 (load ramps), 159 f111850+ (song `$48`'s park), 40
+    (open), 47b (the clock's tape), 54 / 92 f100 (seed), 60 / 89 (SPC pace), 62 / 82 (load clock), 94 f41350 (song `$40`'s
+    park), 95 (the vortex).
 * **Leg 40, the image outlives a room's load (2026-12-02, partial).** Two workflows (RE agents, skeptics) derived the
   column: BG2's tilemap column 63 ($6C1F + 32r, half b) holds 0100 on rows 0-3, 5, 6, 29-31 (loc 0D6's streamer,
   surviving 0D8's and 0DD's fills, which write only the first 32x32 half and one column -- C0/0A96-0AF3, C0/87F1),

@@ -13,6 +13,20 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Field and world
 - The party's followers take their step and animation inside their own turn of the scripts, as on the cartridge: an
   object that draws a random number after them draws the cartridge's (Death Peak).
+- An object brought back by a script keeps its own countdown to its next turn: Marle and Frog take the cartridge's poses
+  after the exchange at Frog's joining.
+- The lead's animation keeps the cartridge's beat when a script hands him back his own control at the End of Time, and the
+  sparkles there change on the cartridge's frame.
+
+### Battle
+- While a fight boots with sprites on the sub screen alone, a sprite of the lowest priority stays under the sub screen's
+  layer (the Naga-ette under the carpet in Manoria's cathedral).
+
+### Menu
+- With the items confiscated (the Blackbird), going back from the Item screen to the ribbon leaves the item window
+  empty, as on the cartridge.
+- The party panels show each member's own attack icon, not the weapon's: it stays with the weapons confiscated. An empty
+  equipment slot's name is blank instead of a number.
 
 ## [0.32.0-preview] - 2026-12-03
 
