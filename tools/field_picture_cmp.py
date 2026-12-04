@@ -334,6 +334,10 @@ PICTURES = {
     'last-pose-ships-after-the-script': dict(leg='92_slash', at=0, frames=73800, own=True, clock=True),
     # Leg 154 (the Black Omen's shop): a sale's close (C2/D6AD) zeroes the scrollbar's blink bit; the buy's does not.
     'shop-sale-restarts-the-scrollbar-blink': dict(leg='154_omen_restock_f', at=0, frames=35100, own=True, clock=True),
+    # Leg 143 (Marle's Tech list, Aura cast from f23623 to the B on f23851): the target overlay's C2/B466 `STZ $00D0`
+    # parks the scrollbar task (slot 4) and C2/B4BA `INC $D0` restarts it -- the blink's count holds across the casts,
+    # so the up arrow is still lit on f23900. A blink fits other lags too: `lag`.
+    'tech-target-parks-the-scrollbar-blink': dict(leg='143_omen_circuit_c', at=0, frames=23900, own=True, clock=True, lag=-2),
     # Leg 63 (Zombor): the selection bracket's entry 0 is OAM's first -- on a crowded line it is the one that loses its
     # slivers.
     'bracket-entry-zero-is-in-front': dict(leg='63_zombor', at=0, frames=25200, own=True, clock=True),
@@ -358,6 +362,9 @@ PICTURES = {
     # Leg 156 (loc 1AA, the `C8 00` exchange's entry fade, f41922-f41936): the field's NMI ships the live page the colour
     # records step, so the flame walls change colour under the fade (f41933).
     'entry-fade-shows-the-live-page': dict(leg='156_out_to_the_bucket', at=41800, frames=133, own=True, clock=True),
+    # ...from its first frame: leg 138 (loc 1AA, a shop): the colour records' FD/E4D8 steps colours 33-37 / 49-53 on the
+    # frame of the fade's first DEC (f6499), so the flames change colour on the next picture (f6500), not one later.
+    'entry-fade-first-frame-shows-the-live-page': dict(leg='138_eot_shop_black_omen', at=0, frames=6500, own=True, clock=True),
     # Leg 144 (Marle's Tech list, eight rows, f34134): Down on the last row wraps to the first (C2/EA53 with `$57` = 0),
     # so A opens Aura's target (f34150).
     'tech-list-wraps-with-no-scroll': dict(leg='144_omen_restock_c', at=33700, frames=450, own=True, clock=True),

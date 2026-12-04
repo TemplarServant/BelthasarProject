@@ -12656,7 +12656,8 @@ int main(int argc, char** argv) {
   int menuItemSlideStep = 0, menuItemSlideO = 0;   // the Item list's one-row slide (C2/ACC3's loop), as the Equip's
   int menuTechListRan = 0;   // the Tech list's handler has run since its A (C2/BDEB's "Skill Pts" block is that handler's)
   int menuMemSlide = 0, menuMemDir = 0;            // C2/9DAF, the member select's scroll: steps done (1..11) and its way
-  int menuSbTask = 0;        // task slot 4 = C2/8BB8, the scrollbar (spawned by C2/8B93, killed by C2/8255 masks with 0x10)
+  int menuSbTask = 0;        // task slot 4 = C2/8BB8, the scrollbar (spawned by C2/8B93, killed by C2/8255 masks with 0x10;
+                             //   2 = held by the Tech target's C2/B466 STZ $00D0 until C2/B4BA INC $D0: not stepped, still drawn)
   int prevUBtn = 0, prevDBtn = 0;                             // (hand on party $0054/$0412), 1=detail; +Up/Dn edge
   // Screen 1's candidate list (ROM substate 3, C2/9CA5; menuStatSub == 2 here, menuEqCand below): the ROM keeps it
   // in $7E:0F00 (ids) / $0F62 (counts), the count in $0FC6 and the scroll in $0FC8; the host holds it because the
@@ -13714,8 +13715,8 @@ int main(int argc, char** argv) {
     // brightness -- not the frame the open froze. MEASURED on the rule's cartridge: playthrough leg 156 (loc 1AA, the
     // `C8 00` exchange, f41922-f41936): the colour records step palettes 1-3 at f41922 / f41924 / f41932 and the PPU shows
     // them two frames later; leg 144 (f46466-f46481, a shop): CGRAM follows `$7E:2200` a frame later, VRAM and OAM stand.
-    // The port had scaled the frozen frame (5101-7016 px a picture). The edge frame (menuT's first) stays the menu
-    // block's.
+    // The port had scaled the frozen frame (5101-7016 px a picture). The edge frame (menuT's first) joins them after
+    // the arms below, which only learn of the open there.
     int fieldEntry = (menuPhase == 1 && menuT < 15 && !inWorld && f.vm != NULL);
     int fieldHeld = fieldResume || fieldEntry;
     if (dbg.fadeTrace && (fade || fadeBri < 15))
@@ -14176,6 +14177,13 @@ int main(int argc, char** argv) {
       if (getenv("CT_NAMETRACE")) printf("naming: f%d op C8 %02X -> mode 3, screen $0D, $0A01 = %02X\n",
                                          frameNo, 0xC0 | CtSceneNaming(f.vm), menuNameId);
     }
+    // ...and the arm's own frame is the fade's first iteration: C0/0C76 -> C0/0CCE (op C8) and C0/1946 -> C0/1949 (X, Y) run
+    // their first `DEC $19` and FD/FFF7 / FD/C2C1 at this frame's head, and the field's NMI ships the live page $7E:2200 at
+    // its end, so its picture is the field's own frame as the fade's later ones (fieldEntry), not the frame the open froze.
+    // MEASURED on the rule's cartridge, playthrough leg 138 (loc 1AA, a shop): the colour records' mode-8 step FD/E4D8 writes
+    // colours 33-37 / 49-53 at f6499, the frame of the first DEC ($0119 0F -> 0E), CGRAM has them at f6500 and the PPU
+    // shows them on that frame; the port drew the frozen frame there (5101 px).
+    if (!fieldHeld && menuPhase == 1 && menuT < 15 && !inWorld && f.vm != NULL) { fieldEntry = 1; fieldHeld = 1; }
     // Debug save/load (F5 = snapshot the whole live scene, F9 = restore it). Edge-detected. Lets you
     // capture a settled moment (e.g. scene 439 once Marle has paced into bump range) and replay it.
     if (!selftest && f.vm) {
@@ -15223,8 +15231,8 @@ int main(int argc, char** argv) {
         menuT++;
         // ...and the fade's own frame work, which is not nothing: the X path's iteration is `DEC $19 / JSL FD/C2C1 /
         // JSR C0/EC60` (C0/1949-1953, $0153 flips), the shop's `DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60`
-        // (C0/0CD4-0CE5, the colour records tick), and under both the field's IRQ steps the tiles. Only the edge frame
-        // and the switch's come here on the field (the frames between are fieldEntry's: the field's own picture), and
+        // (C0/0CD4-0CE5, the colour records tick), and under both the field's IRQ steps the tiles. Only the switch's
+        // frame comes here on the field (the fade's own frames, the edge's included, are fieldEntry's: the field's own picture), and
         // they draw the frozen frame below; the machines' state is what the field comes back to.
         if (f.vm && menuT >= 1 && menuT <= 15) {
           if (!menuShopOn && !menuNameOn && !menuLoaderOn && !menuSavePtOn && menuExchOn != 2) CtHdmaTableBuild(s7);
@@ -16058,6 +16066,10 @@ int main(int argc, char** argv) {
                        >= CtMenuTechMp(menuStatChar, tid, menuTechTab,
                                        s7[0x2600 + (menuStatChar & 7) * 0x50 + 0x2A])) {
                   menuStatSub = 2; menuTechTgt = 0; menuTechPre = 0; menuTechPopCurve = -1;
+                  // C2/B466 `STZ $00D0`: task slot 4's state byte to 0 -- the scheduler (C2/81D1 `LDY $B0,X / DEY / BMI`)
+                  // skips the scrollbar task from this frame on, its `$B1-$B7` and its OAM 30 / 31 ($0778 / $077C) left as
+                  // they stand; C2/B4BA `INC $D0` (the overlay's B) revives it. $0D96 / $0D97 hold meanwhile.
+                  if (menuSbTask) menuSbTask = 2;
                   s7[0x0DBF] = s7[0x2600 + (menuStatChar & 7) * 0x50 + 0x39];   // C2/B469 LDA $9AC9 / STA $0DBF
                   menuTechOvBuild = 1; menuTechOvFirst = 1;               // C2/B488 JSR C2/BE79: C2/BA2F, then
                   menuSfx(s7, 0x00, "tech-target-open");                   //   the yield (C2/BE98); C2/B43A's blip
@@ -16158,6 +16170,11 @@ int main(int argc, char** argv) {
                 if (bHeld && !prevBBtn) {
                   menuStatSub = 1; s7[0x19D1] = 0; CtMenuSprRequest7(0, -1);  // back to the list
                   menuSfx(s7, 0x00, "tech-target-back");
+                  // C2/B4BA `INC $D0`: slot 4's state 0 -> 1, a fresh start at its entry `$B2` = C2/8BB8 (not C2/8B93:
+                  // `$0D9A` stays); `$B1` still 01, so the runner steps it this same frame, after this handler. MEASURED,
+                  // the rule's cartridge, playthrough leg 143 (f23623 A -> STZ, f23851 B -> INC): $0D96 = 01 frozen
+                  // from f23622 to f23850, then the countdown and the blink go on from where they stopped.
+                  if (menuSbTask == 2) menuSbTask = 1;
                 }
               }
             } else if (menuStatSub == 1 && menuScreen == 1 && menuEqSlide >= 0 && menuEqSlide < 25) {
@@ -16884,7 +16901,8 @@ int main(int argc, char** argv) {
             s7[0x0DA3] = (uint8_t)c3;
           }
           if (menuScreen == 0) menuSbTask = 0;
-          if (menuSbTask || (menuShopOn && menuShop.sbTask)) {   // (the shop's lists spawn the same task)
+          if (menuSbTask == 1 || (menuShopOn && menuShop.sbTask)) {   // (the shop's lists spawn the same task; 2 =
+                                                                       //   held by C2/B466, its OAM still drawn)
             int c96 = (s7[0x0D96] & 0x07) - 1;
             if (c96 < 0) { c96 = 0xFF; s7[0x0D97] ^= 1; }
             s7[0x0D96] = (uint8_t)c96;

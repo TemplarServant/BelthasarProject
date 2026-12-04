@@ -1100,6 +1100,27 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     and 137 (the fight's pace), 149 f41500 (the lag: 82 px at -3), 156 (load ramps), 159 f111850+ (song `$48`'s park), 40
     (open), 47b (the clock's tape), 54 / 92 f100 (seed), 60 / 89 (SPC pace), 62 / 82 (load clock), 94 f41350 (song `$40`'s
     park), 95 (the vortex).
+* **The fifth shifted audit of 2026-12-04** (build/_pt77/audit_rg50: samples at 50 + 150k, every leg on the
+  cartridge's clock, build 8b9919f). 165 legs; 145 at 0 px on every sample.
+  - **Leg 138 f6500 FIXED** (5101 px, the flames in the End of Time's shop; derived by a subagent with PEEK_WRITEWATCH):
+    the shop's entry fade C0/0CCE (`DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60`) runs from the arm's own frame
+    (`$0119` 0F -> 0E at f6499), and the colour records' mode-8 step FD/E4D8 writes colours 33-37 / 49-53 that frame;
+    the NMI ships the page, so f6500's picture has them. The port computed fieldEntry before the arms set menuPhase = 1
+    and drew the arm's frame as the frozen pre-open frame (the 7ddb20e edge-frame exception). field.c: the arm's frame
+    joins fieldEntry after the arms. f6486-f6511 0 px at -2. `field-picture-entry-fade-first-frame-shows-the-live-page-vs-cartridge`.
+  - **Legs 143 f23900 and 140 f52700 FIXED** (82 px, the Tech list's up arrow; derived by a subagent, the oracle's
+    lifetrace): A on a usable tech runs C2/B466 `STZ $00D0` -- the menu's task runner (C2/81CA-8215) skips slot 4, the
+    scrollbar task C2/8BB8 -- and B back to the list C2/B4BA `INC $D0` (a fresh start at C2/8BB8, `$0D9A` kept; the
+    only stores to `$D0` in bank C2). `$0D96` / `$0D97` stand 01 / 00 from f23622 to f23850. The port stepped the task
+    through the overlay, 228 steps: the 8/8 blink 4 frames early. field.c menuSbTask = 2 (held, still drawn).
+    `field-picture-tech-target-parks-the-scrollbar-blink-vs-cartridge` (lag -2: a blink fits other lags too).
+  - **Leg 114 f93350: the rule's cut, not the port** (19712 px, lines 134-210): the cartridge's shot of the frame the
+    world load begins (loc 185 -> 1F5) has lines 134-210 byte-identical to f93349's -- the PPU drew lines 0-133 of that
+    frame (forced blank) and the shot took the rest from the previous picture (the NMI-off rule's phase-0 start). The
+    port's black frame is the frame's own picture; the fade-out before it is 0 px at -2.
+  - TIMING / known classes, as the fourth audit's: 121, 125 f50 (seed) and f182450+ (the SPC / C7 pace), 127 (seed),
+    134 and 137 (the fight's pace), 156 (load ramps), 159 f111950+ (song `$48`'s park), 40 (open), 47b (the clock's
+    tape), 54 / 92 f50 (seed), 60 / 89 (SPC pace), 62 / 82 (load clock), 95 (the vortex).
 * **Leg 40, the image outlives a room's load (2026-12-02, partial).** Two workflows (RE agents, skeptics) derived the
   column: BG2's tilemap column 63 ($6C1F + 32r, half b) holds 0100 on rows 0-3, 5, 6, 29-31 (loc 0D6's streamer,
   surviving 0D8's and 0DD's fills, which write only the first 32x32 half and one column -- C0/0A96-0AF3, C0/87F1),

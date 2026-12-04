@@ -60984,6 +60984,74 @@
       ]
     },
     {
+      "name": "field-picture-entry-fade-first-frame-shows-the-live-page-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "entry-fade-first-frame-shows-the-live-page"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: entry-fade-first-frame-shows-the-live-page leg 138 +6500 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: entry-fade-first-frame-shows-the-live-page "
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "note_pass": "a menu's entry fade draws the field's own frame from its first iteration, the arm's frame: the colour records' step that frame is in the picture",
+      "notes": "THE ENTRY FADE'S FIRST FRAME IS THE FIELD'S OWN. MEASURED on the rule's cartridge, playthrough leg 138 (loc 1AA, the End of Time's shop; derived by a subagent with PEEK_WRITEWATCH): the shop's entry fade runs C0/0CCE `DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60` from the arm's own frame -- `$0119` 0F -> 0E at f6499 -- and the colour records' mode-8 step FD/E4D8 writes colours 33-37 / 49-53 into $7E:2242-224B / 2262-226B that same frame; the field NMI ships the page, so the picture of f6500 has them (5101 px under BG2+BG3 colour math). The port computed fieldEntry before the arms set menuPhase = 1, so the arm's frame was drawn as the frozen pre-open frame scaled by brightness. Now the arm's frame joins fieldEntry after the arms (every entry path: X, Y, shop, save point, exchange, loader, naming). Leg 156's entry-fade-shows-the-live-page stays 0 px. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "    if (!fieldHeld && menuPhase == 1 && menuT < 15 && !inWorld && f.vm != NULL) { fieldEntry = 1; fieldHeld = 1; }",
+          "replace": "    /* MUT */",
+          "why": "the arm's frame draws the frozen frame: the flames' colour step a picture late"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-tech-target-parks-the-scrollbar-blink-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "tech-target-parks-the-scrollbar-blink"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: tech-target-parks-the-scrollbar-blink leg 143 +23900 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: tech-target-parks-the-scrollbar-blink "
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "note_pass": "the Tech target overlay parks the scrollbar task (C2/B466 STZ $00D0) and B restarts it (C2/B4BA INC $D0): the blink's count holds across the cast",
+      "notes": "THE TECH TARGET PARKS THE SCROLLBAR TASK. MEASURED on the rule's cartridge, playthrough leg 143 (Marle's Tech list in the Black Omen; derived by a subagent, the oracle's lifetrace): the menu's task runner C2/81CA-8215 skips a slot whose state byte $B0,X is 0; A on a usable tech runs C2/B466 `STZ $00D0` (slot 4, the scrollbar task C2/8BB8: f23623, `W 7E00D0 <- 00 @C2/B469`), so $0D96 / $0D97 stand at 01 / 00 from f23622 to f23850; B back to the list runs C2/B4BA `INC $D0` (f23851) and the task starts again at C2/8BB8 the same frame, C2/8B93 not rerun ($0D9A kept). These are the only stores to $D0 in bank C2. The port kept stepping the task through the overlay: 228 steps more, the up arrow's 8/8 blink 4 frames early (82 px). Now menuSbTask = 2 holds it (not stepped, still drawn: the ROM leaves OAM 30 / 31). Pinned at lag -2: a blink fits other lags too. Leg 140 f52700 (the same overlay) fits at -2 / -1 now. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "                  if (menuSbTask) menuSbTask = 2;",
+          "replace": "                  /* MUT */",
+          "why": "the scrollbar task keeps stepping under the target overlay: the arrow's blink 4 frames early"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
       "name": "field-picture-fx-object-keeps-its-own-priority-vs-cartridge",
       "argv": [
         "python",

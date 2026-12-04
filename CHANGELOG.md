@@ -19,6 +19,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   sparkles there change on the cartridge's frame.
 - After a menu the animated tiles start again from the tileset's own graphics, as on the cartridge (Truce's fountain
   after the shop).
+- A menu's entry fade draws the field's own picture from its first frame: the colours that step on that frame show,
+  as on the cartridge (the flames in the End of Time's shop).
 
 ### Battle
 - While a fight boots with sprites on the sub screen alone, a sprite of the lowest priority stays under the sub screen's
@@ -31,6 +33,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   empty, as on the cartridge.
 - The party panels show each member's own attack icon, not the weapon's: it stays with the weapons confiscated. An empty
   equipment slot's name is blank instead of a number.
+- While a Tech's target is being picked, the list's scrollbar arrows stop blinking and pick up where they stopped, as
+  on the cartridge.
 
 ## [0.32.0-preview] - 2026-12-03
 
