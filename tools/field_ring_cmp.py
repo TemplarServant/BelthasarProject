@@ -59,6 +59,10 @@ RINGS = {
     # VRAM, C2/968D's FC77 puts the font at $7100-$77FF; the return's fill writes the first halves and one column, so
     # BG3's second half ($7400-$77FF) keeps the font and BG2's ($6C00) the clear's 0000 where no record went.
     'menu-clear': dict(leg='66_masa_mune', at=0, frames=1422),
+    # The menu's own map buffer (leg 39's X menu at f4652, then leg 40 on into Arris dome, loc 0DD): BG2's column 63 rows
+    # 26-28 ($6F5F / $6F7F / $6F9F) are FC45's / FC3E's words from $7E:5CBE / 5CFE / 5D3E, which the menu's first
+    # screen clears to 0000 (C2/ED31 op 00, C2/ED77) and no screen writes; loc 0DD's fills never reach them.
+    'menu-buffer-column': dict(leg='39_arris_shop', at=4600, then='40_guardian', frames=3100),
 }
 
 
@@ -79,6 +83,9 @@ def run(name, want_png):
     P.TMP = SCRATCH
     os.makedirs(SCRATCH, exist_ok=True)
     pad = F.span(legs[i]['pad'], d['at'], d['frames'])
+    if d.get('then'):                                         # on into the next leg's pad (the route's own chain)
+        pad = F.span(legs[i]['pad'], d['at'], sum(q for _, q in legs[i]['pad']) - d['at'])
+        pad += F.span(legs[P.find(legs, d['then'])]['pad'], 0, d['frames'])
     keys, env = P.walkscript, dict(os.environ)
     if d['at']:                                               # the port's first key: the leg's pad frame before the cut
         prev = F.span(legs[i]['pad'], d['at'] - 1, 1)
@@ -111,8 +118,9 @@ def run(name, want_png):
         b = L * 0x800
         parts.append('BG%d %d known words, %d not the cartridge\'s' % (
             L + 1, sum(kn[b:b + 0x800]), sum(1 for j in range(b, b + 0x800) if kn[j] and pw[j] != cw[j])))
-    print("fieldring: %s leg %s%s +%d frames of the leg's pad: %s" % (
-        name, leg, ' f%d' % d['at'] if d['at'] else '', d['frames'], '; '.join(parts)))
+    print("fieldring: %s leg %s%s +%d frames of %s pad: %s" % (
+        name, leg, ' f%d' % d['at'] if d['at'] else '', d['frames'],
+        "the leg's" if not d.get('then') else "the leg's end and leg %s's" % d['then'].split('_')[0], '; '.join(parts)))
     cells = (0, 0, 0)
     for line in (P.PORT_STDOUT or '').splitlines():
         m = re.match(r'ringov: f(\d+) cells BG1 (\d+) BG2 (\d+) BG3 (\d+)', line)

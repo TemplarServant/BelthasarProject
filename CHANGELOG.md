@@ -21,6 +21,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   after the shop).
 - A menu's entry fade draws the field's own picture from its first frame: the colours that step on that frame show,
   as on the cartridge (the flames in the End of Time's shop).
+- After the menu, the room's background keeps the menu's blank cells in the tilemap's last column, as on the cartridge
+  (the left edge of Arris dome).
 
 ### Battle
 - While a fight boots with sprites on the sub screen alone, a sprite of the lowest priority stays under the sub screen's

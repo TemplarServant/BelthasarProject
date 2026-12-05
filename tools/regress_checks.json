@@ -59419,6 +59419,35 @@
       ]
     },
     {
+      "name": "field-ring-menu-buffer-column-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_ring_cmp.py",
+        "menu-buffer-column"
+      ],
+      "env": {},
+      "expect": [
+        "fieldring: menu-buffer-column leg 39 f4600 +3100 frames of the leg's end and leg 40's pad: BG1 1986 known words, 0 not the cartridge's; BG2 1977 known words, 0 not the cartridge's; BG3 2048 known words, 0 not the cartridge's",
+        "fieldring: menu-buffer-column picture: 0 px differ at port -2; cells drawn from the tilemap BG1 0 BG2 29 BG3 0"
+      ],
+      "pin": [
+        "^fieldring: menu-buffer-column leg ",
+        "^fieldring: menu-buffer-column picture: "
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "note_pass": "Leg 39's X menu, then leg 40 on into Arris dome (loc 0DD): BG2's column 63 rows 26-28 hold the menu's 0000 -- FC45 / FC3E carry them from $7E:5CBE / 5CFE / 5D3E, which C2/968D's tail zero-fills on every entry and no screen draws -- and the frame is the cartridge's",
+      "notes": "2026-12-04 (field.c fieldRingMenuOpen; disasm/notes/playthrough_leg_ledger.md leg 40). C2/968D-981F runs straight to C2/9819 `LDX #2E00 / LDY #4000 / JSR C2/9512` (a fixed-source DMA through WMDATA: $7E:2E00-$6DFF = 0) after the font's uploads; a CPU write watch misses it (it found only C2/9622, the font's build, then C2/ED77's op-00 fills). Census: the menu tour's 50 drives and legs 33 39 40 49 54 55 66 73 82 -- no screen writes those words, the cartridge's VRAM ends 0000 there after every drive (and after FC3E's uploads in a visit that reopened on the Config tab, where ED77 did not run). The chained run is the game's own: leg 40 seeded alone keeps its known open (field_bg_tilemap.md). Before: 14 px at port -2 (f3075-f3300 1-24 px). Re-pin only against the cartridge.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  for (int r = 26; r <= 28; r++) fieldRingSpan(0x6C1F + 32 * r, 0x6C1F + 32 * r, 1);",
+          "replace": "  /* MUT */",
+          "why": "the menu's entry zero-fills $7E:2E00-$6DFF (C2/9819) and no screen draws column 31 of rows 26-28: those VRAM words are 0000 after any menu, and the room's fill does not rewrite them"
+        }
+      ]
+    },
+    {
       "name": "field-ring-menu-clear-vs-cartridge",
       "argv": [
         "python",
@@ -59427,7 +59456,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldring: menu-clear leg 66 +1422 frames of the leg's pad: BG1 1055 known words, 0 not the cartridge's; BG2 1861 known words, 0 not the cartridge's; BG3 2047 known words, 0 not the cartridge's",
+        "fieldring: menu-clear leg 66 +1422 frames of the leg's pad: BG1 1055 known words, 0 not the cartridge's; BG2 1864 known words, 0 not the cartridge's; BG3 2047 known words, 0 not the cartridge's",
         "fieldring: menu-clear picture: 0 px differ at port -1; cells drawn from the tilemap BG1 0 BG2 0 BG3 0"
       ],
       "pin": [

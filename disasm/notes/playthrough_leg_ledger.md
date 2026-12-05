@@ -1119,8 +1119,8 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     frame (forced blank) and the shot took the rest from the previous picture (the NMI-off rule's phase-0 start). The
     port's black frame is the frame's own picture; the fade-out before it is 0 px at -2.
   - TIMING / known classes, as the fourth audit's: 121, 125 f50 (seed) and f182450+ (the SPC / C7 pace), 127 (seed),
-    134 and 137 (the fight's pace), 156 (load ramps), 159 f111950+ (song `$48`'s park), 40 (open), 47b (the clock's
-    tape), 54 / 92 f50 (seed), 60 / 89 (SPC pace), 62 / 82 (load clock), 95 (the vortex).
+    134 and 137 (the fight's pace), 156 (load ramps), 159 f111950+ (song `$48`'s park), 40 (the seed: played on from leg
+    39 it is 0 px since 2026-12-04, below), 47b (the clock's tape), 54 / 92 f50 (seed), 60 / 89 (SPC pace), 62 / 82 (load clock), 95 (the vortex).
 * **Leg 40, the image outlives a room's load (2026-12-02, partial).** Two workflows (RE agents, skeptics) derived the
   column: BG2's tilemap column 63 ($6C1F + 32r, half b) holds 0100 on rows 0-3, 5, 6, 29-31 (loc 0D6's streamer,
   surviving 0D8's and 0DD's fills, which write only the first 32x32 half and one column -- C0/0A96-0AF3, C0/87F1),
@@ -1134,15 +1134,26 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   FC45, FC4C on the ribbon's tab 3, FC14 / E88A in the exchange and the loader, D198) are not known (field.c
   fieldRingMenuOpen; census in its comment). Leg 40 chained from 39: f3075-f3300 141 -> 1-24 px; every known word the
   cartridge's on legs 33, 39, 40, 49, 54, 55, 66, 73, 82 and the menu tour (a workflow: an RE agent, two skeptics).
-  `field-ring-menu-clear-vs-cartridge`. LEFT: column 63 rows 26-28 ($6F5F / $6F7F / $6F9F, 0000 on the cartridge) are
-  FC45's words from the menu's buffer $7E:5C80 -- known only if the port's menu kept its BG3 buffer. A pre-existing caveat: in a
+  `field-ring-menu-clear-vs-cartridge`. **Column 63 rows 26-28 KNOWN (2026-12-04):** $6F5F / $6F7F / $6F9F are FC45's
+  (VRAM $6F40 <- $7E:5C80, $100 bytes) and FC3E's ($6F80 <- $7E:5D00) words from $7E:5CBE / 5CFE / 5D3E. C2/968D runs
+  straight (no branch out) to C2/9819 `LDX #2E00 / LDY #4000 / JSR C2/9512`, a fixed-source DMA through WMDATA that
+  zero-fills $7E:2E00-$6DFF after the font's uploads -- on every entry; a CPU write watch misses it and saw only
+  C2/9622 (the font's build, before it) and C2/ED77's op-00 fills of 0000 (C2/ED31's script interpreter). No screen
+  draws those words: the menu tour's 50 drives and legs 33 39 40 49 54 55 66 73 82, the cartridge's VRAM 0000 there
+  after every one, and after FC3E's four uploads (C2/8385 hooked) in a visit that reopened on the Config tab (cursor
+  memory), where ED77 never ran. field.c fieldRingMenuOpen. Leg 39 f4600 chained into leg 40 (field_ring_cmp `then`):
+  f3075-f3300 0 px at -2 (14 before). `field-ring-menu-buffer-column-vs-cartridge`. Leg 40 seeded alone keeps the known
+  open below (a seeded start knows no menu). A pre-existing caveat: in a
   room with no BG3 (0A3) the port's edge writers mark BG3 words the cartridge does not hold, which the image now
   carries into the next room (leg 86: 63 such words at the end, on no picture -- f16500-f16808 0 px).
 * **Known open:** leg 40 f3100-f3300 (115-165 px in column 0: BG2 at H scroll 1023 shows the
   tilemap's column 511, words no fill of loc 0DD wrote -- field_bg_tilemap.md OPEN. Tried 2026-11-30: taking a leg's
   seed VRAM as the cartridge's tilemaps (every word known) fixes leg 40 but breaks leg 65's seed (a band the field's box
   wrote into the tilemap, which the port's image does not follow, 2012 px); and which words the room's own fill writes
-  is not the port's builder's halves. Reverted, not resolved).
+  is not the port's builder's halves. Reverted, not resolved). 2026-12-04: this is the SEEDED leg only -- played on
+  from leg 39 (its menu in the image) the column is the cartridge's, f3075-f3300 0 px (above); the seeded port knows no
+  word written before its seed (leg 39's menu), and loc 0DD's fill leaves them alone: a harness limit of the per-leg
+  audits.
 * **Open, under work:**
   leg 85 f21246-f21360 (28-43 px around (196-202, 83-90), loc 0CC: the ring sprite OAM 40/41 at (188, 75), names
   160 / 162 (attribute 29: the second name table, palette 4), the same on both sides; CGRAM, `$051D` and the

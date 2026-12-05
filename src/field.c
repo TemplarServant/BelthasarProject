@@ -6040,8 +6040,9 @@ static void fieldRingForget(void) { memset(g_ringKnown, 0, sizeof g_ringKnown); 
 //     screen $07 comes only with mode 5, $0E only with mode 0.)
 //   The census is a byte search of bank C2 (every LDX #rec + JSR/JMP C2/8385 and C2/838E caller). MEASURED (a workflow:
 //   an RE agent, two skeptics): playthrough legs 39, 40 (chained from 39), 54, 33, 82, 49, 73, 55 (the exchange) and 66
-//   and menu_audit's tour -- every known word equals the cartridge's VRAM; leg 40 f3075-f3300 141 -> 14 px (the rest:
-//   column 63 rows 26-28, FC45's words, not known). The OBJ / BG character words of the clear are not modelled.
+//   and menu_audit's tour -- every known word equals the cartridge's VRAM; leg 40 f3075-f3300 141 -> 14 px -> 0 (the
+//   last: column 63 rows 26-28, FC45's words, known since 2026-12-04, below). The OBJ / BG character words of the clear
+//   are not modelled.
 static void fieldRingSpan(int lo, int hi, int known) {          // words [lo, hi]: 0000 known, or not known
   for (int a = lo; a <= hi; a++) { g_fieldVram[a] = 0; g_ringKnown[a - 0x6000] = (uint8_t)known; }
 }
@@ -6057,6 +6058,13 @@ static void fieldRingMenuOpen(int exch, int loader) {
   fieldRingSpan(0x6000, 0x67FF, 0);                             // FBF8 / FBFF / FC06 / FC0D
   fieldRingSpan(0x6800, 0x6B3F, 0);                             // FC1B / FC29 / C2/FB92
   fieldRingSpan(0x6F40, 0x6FFF, 0);                             // FC37 / FC3E / FC45
+  // ...but the last column of rows 26-28 ($6F5F / $6F7F / $6F9F) is known: FC45 / FC3E carry it from $7E:5CBE / 5CFE /
+  // 5D3E, which C2/968D's tail zero-fills on every entry (C2/9819 `LDX #2E00 / LDY #4000 / JSR C2/9512`: a fixed-source
+  // DMA through WMDATA over $7E:2E00-$6DFF, after the font's uploads -- C2/968D-981F has no branch out) and no screen
+  // draws (a write watch over the menu tour's 50 drives and legs 33 39 40 49 54 55 66 73 82: the buffer's only writers
+  // there are C2/9622, the font's build before that clear, and C2/ED77's op-00 fills of 0000; the cartridge's VRAM ends
+  // 0000 there after every drive, and after FC3E's uploads in a visit that reopened on the Config tab).
+  for (int r = 26; r <= 28; r++) fieldRingSpan(0x6C1F + 32 * r, 0x6C1F + 32 * r, 1);
   if (exch || loader) fieldRingSpan(0x6800, 0x6FFF, 0);         // FC14
   if (loader) fieldRingSpan(0x7108, 0x7407, 0);                 // E88A
 }
