@@ -59426,6 +59426,14 @@
         "menu-buffer-column"
       ],
       "env": {},
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_ring_cmp.py",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
       "expect": [
         "fieldring: menu-buffer-column leg 39 f4600 +3100 frames of the leg's end and leg 40's pad: BG1 1986 known words, 0 not the cartridge's; BG2 1977 known words, 0 not the cartridge's; BG3 2048 known words, 0 not the cartridge's",
         "fieldring: menu-buffer-column picture: 0 px differ at port -2; cells drawn from the tilemap BG1 0 BG2 29 BG3 0"
