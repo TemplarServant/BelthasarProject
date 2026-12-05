@@ -12327,9 +12327,10 @@ static void battleAscFootMark(const CtBattleHost* h, int c) {
 }
 static uint16_t gOamHopScript;   // bit c: a script's op C4 / C5 (C1/6FC9 / C1/6FE1) stepped combatant c's offset `$A4AF` this frame
 static int gOamPreHop[11];       // ...and the offset the frame's service left there, before the op's first step
+static uint8_t gOamPreHopX[11];  // ...and the X offset `$A4A4` beside it (op 2B zeroes both)
 static void battleOamHopBefore(const CtBattleHost* h, int c) {
   if (c < 0 || c >= 11 || (gOamHopScript & (1 << c))) return;
-  gOamPreHop[c] = h->ascHopY[c]; gOamHopScript |= (uint16_t)(1 << c);
+  gOamPreHop[c] = h->ascHopY[c]; gOamPreHopX[c] = h->mem[0xA4A4 + c]; gOamHopScript |= (uint16_t)(1 << c);
 }
 // ...and an EFFECT OBJECT's point (C1/561F's other branch, a track >= 8: C1/5652 `LDA $A2B6 / ASL / TAX / LDA $80 / STA
 // $A240,X / STZ $A241,X / LDA $81 / STA $A250,X / STZ $A251,X`). The teleport is the main loop's; the frame's compose
@@ -14095,8 +14096,16 @@ static void battleAscTick(CtBattleHost* h, int rel) {
             if (c >= 0 && c < 11) h->mem[0x9FF7 + c] = (uint8_t)((h->mem[0x9FF7 + c] & 0x7F) | (op == 0x5E ? 0x80 : 0x00)); }   // (BIT 7, BOTH WAYS)
           break; }
         case 0x2B: {                                                 // both draw offsets to 0 (C1/587D)
+          // C1/588D `STZ $A4A4,X / STZ $A4AF,X` (the list's twin C1/5895-58A0 on track 4): the main loop's stores, after
+          // the frame's compose (CF/E778, the NMI's service), so the zeros are on the picture a frame later -- held for
+          // the compose like ops C4 / C5's step. MEASURED on the rule's cartridge, playthrough leg 92 (the Flea's
+          // orbit, mode 3, around Frog): the orbit service CF/F211 / CF/F21D writes `$A4AF` / `$A4A4` 0C / 1D (Frog)
+          // and F3 / E2 (the Flea) on row f85773 and op 2B zeroes them on row f85774 (C1:5893); the cartridge's OAM
+          // keeps the f85773 offsets on pictures f85774 AND f85775 and has both at the centre on f85776. The port's
+          // compose took the zeros on f85774: both a picture early (1784 px).
           int cs[11], nc = battleAscCmbs(h, t, cs);
-          for (int i = 0; i < nc; i++) { h->mem[0xA4A4 + cs[i]] = 0; h->mem[0xA4AF + cs[i]] = 0; battleAscOffsetMirror(h, cs[i]); }
+          for (int i = 0; i < nc; i++) { battleOamHopBefore(h, cs[i]);
+            h->mem[0xA4A4 + cs[i]] = 0; h->mem[0xA4AF + cs[i]] = 0; battleAscOffsetMirror(h, cs[i]); }
           break; }
         // `2C`: the combatant back in the fight (C1/58AB): `INC $96F5,X / STZ $A0A8,X` -- present again and its "gone" flag
         // cleared, so the target lists (C1/2045) take it -- on `$A014[$A010]`, or the list `$A018..` (to its FF) on track 4;
@@ -22424,7 +22433,8 @@ static void battleOamPosesKeep(const CtBattleHost* h) {
   // the port, each step on the cartridge's picture row + 3 like a pose; the port's mirror took the step on its own
   // frame, a picture early (294-676 px on the step's picture, ten of them a hop).
   for (int c = 0; c < 11; c++)
-    if (gOamHopScript & (1 << c)) { gOamCmpHost.ascHopY[c] = gOamPreHop[c]; gOamCmpMem[0xA4AF + c] = (uint8_t)gOamPreHop[c]; }   // (THE SCRIPT'S HOP)
+    if (gOamHopScript & (1 << c)) { gOamCmpHost.ascHopY[c] = gOamPreHop[c]; gOamCmpMem[0xA4AF + c] = (uint8_t)gOamPreHop[c];   // (THE SCRIPT'S HOP)
+                                    gOamCmpMem[0xA4A4 + c] = gOamPreHopX[c]; }                                                     // (and op 2B's X)
   // ...and the hidden flag `$9FF7,X` the compose reads (CF/EA8F): its writers are the main loop's -- a script's ops 29 /
   // 2A / 5E / 5D (C1/5844, C1/5879, C1/5D12, C1/5CF1), the AI's reveal -- so a flag of row r is on picture r + 3 like a pose. MEASURED
   // on the rule's cartridge, playthrough leg 34 (the prison's fight, slot 1's action 7D: `29 / 20 05 / 2A / 20 05 ..`):

@@ -3261,15 +3261,38 @@ static int g_colFixMap = 0;
 // map's pixel under it (28-43 px, f21246-f21360).
 static int g_colObjOnSub = 0;
 static inline int fieldColPassOn(void) { return g_colWinOn || g_colObjMath || g_colFixMap; }
+// The map lines' CGADSUB and fixed colour as the PPU takes them: channel 6's map run of the table set the NMI ships
+// (FD/C1EE: `$0153 & 0F` clear -> set A, its data `$7F:152C` CGADSUB / `$152D` COLDATA; set -> set B, `$152E` / `$152F`),
+// over the NMI's own COLDATA writes (`E0` then `$0121`, C0/EC3D-EC45). The builder FD/C2C1 copies `$0BE0` / `$0121` into
+// those rows once a main-loop pass (C0/00C7, after the runner; FD/C6E5 / C835), so they are the live bytes except while
+// the main loop is held: a song upload's `JSL C7/0004` inside a visit parks it for the frames the SPC needs and the NMI
+// ships the last set built. MEASURED on the rule's cartridge, playthrough leg 104 (loc 12B's bridge): op 0xF1 sets
+// `$0121` = 3F / `$0BE0` = 17 on f89490 (the screen goes red on f89492) and puts E0 / 00 back on f89506, in the visit
+// whose song command parks the main loop in C7/09E3 until f89543 (no `$0153` flip f89506-89542); set B keeps 17 / 3F
+// and the screen stays red until f89544 (53052 px a picture, f89525-89542). Channel 6 off: the NMI's registers.
+static uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix) {
+  fix[0] = fix[1] = fix[2] = 0;
+  uint8_t cd = w128[0x0121];
+  for (int k = 0; k < 2; k++) {                                   // COLDATA E0, then $0121 (bits 5 / 6 / 7: R / G / B)
+    uint8_t v = k ? cd : 0xE0;
+    if (v & 0x20) fix[0] = v & 0x1F;
+    if (v & 0x40) fix[1] = v & 0x1F;
+    if (v & 0x80) fix[2] = v & 0x1F;
+  }
+  if (!(w128[0x0128] & 0x40)) return w128[0x0BE0];                // HDMAEN's shadow: channel 6 off
+  int b = (w128[0x0153] & 0x0F) ? 2 : 0;
+  uint8_t v = w128[0x1152D + b];
+  if (v & 0x20) fix[0] = v & 0x1F;
+  if (v & 0x40) fix[1] = v & 0x1F;
+  if (v & 0x80) fix[2] = v & 0x1F;
+  return w128[0x1152C + b];
+}
 static void fieldColWindowRows(const uint8_t* w128) {
   g_colWinOn = 0; g_colObjMath = 0; g_colFixMap = 0; g_colObjOnSub = 0;
   if (!w128) return;
   g_colObjOnSub = (w128[0x11521] & 0x10) && !(w128[0x11521] & ~w128[0x11520] & 0x0F);
   uint8_t wobj = w128[0x0BDB], cgw = w128[0x0BDE];
-  g_colWinMath = w128[0x0BE0];                                    // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
-  { uint8_t cd = w128[0x0121]; int i5 = cd & 0x1F;
-    g_colWinFix[0] = (uint8_t)((cd & 0x20) ? i5 : 0); g_colWinFix[1] = (uint8_t)((cd & 0x40) ? i5 : 0);
-    g_colWinFix[2] = (uint8_t)((cd & 0x80) ? i5 : 0); }
+  g_colWinMath = fieldShippedMath(w128, g_colWinFix);             // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
   g_colWinHalf = (g_colWinMath & 0x40) && !(cgw & 0x02);
   g_colWinAddSub = (cgw & 0x02) && w128[0x11521] != 0;            // CGWSEL bit 1 with a sub screen: the sub pixel is added
   g_colWinPrevent = (cgw >> 4) & 3;                               //   (and the prevent mode: 0 never, 1 outside, 2 inside, 3 always)
@@ -17000,7 +17023,11 @@ int main(int argc, char** argv) {
           CtMenuSetFormPanelDim(((menuScreen == 5) || (menuScreen == 0 && optOnScreen == 4)) ? fpd : 0); }
         if (menuT <= 1 && !menuSprBuiltAtP) CtMenuSprReset(&mh);   // the blocks are (re)built on menu open (or at P, above)
         if (menuT <= 1) CtMenuWeaponPal(&mh, 0);                   // the init: colours 13-15 black until a screen's C2/F5A7
-        else if (menuScreen == 2 || menuScreen == 3 || menuScreen == 5) CtMenuWeaponPal(&mh, 1);   // C2/AE0A, B8EF, CA21 / CB0A
+        // ...and the exchange (screen 7): C2/C7AC runs the Form's build C2/CAF3, whose C2/CB0A is `JSR C2/F5A7`. MEASURED on the
+        // rule's cartridge, playthrough leg 158 (the exchange before the Lavos shell, f34651 / f34683: `$95BA`-`$95BF` and
+        // `$95DA`-`$95DF` by C2/F5DC): Crono's pose on f34773 shows colour 13 of his OBJ palette, CGRAM 9D = 7FFF (his
+        // weapon's D1:4B00 + 6 * CD:6CEC[0B]); the port drew it black (1 px).
+        else if (menuScreen == 2 || menuScreen == 3 || menuScreen == 5 || menuScreen == 7) CtMenuWeaponPal(&mh, 1);   // C2/AE0A, B8EF, CA21 / CB0A
         if (menuScreen == 3 && menuStatSub >= 1) CtMenuSprBlock7(&mh, menuStatChar);   // C2/BA09: the caster's copy
         if (menuScreen == 5) {
           if (menuFormAnimReq > 0) CtMenuSprFormAnims(&mh, menuFormSlot, menuFormPick);
@@ -18901,6 +18928,7 @@ int main(int argc, char** argv) {
     // function returns, even after $011F unlocks. An idle lead (addr < 0, ip = FFFF) is not scripted and walks.
     int leadBusy = f.vm && CtSceneActorScripted(f.vm, pObj);
     int ctlLocked = f.vm && (!CtSceneExplore(f.vm) || leadBusy);
+    if (f.vm) CtSceneLeadHostLive(f.vm, !CtSceneExplore(f.vm) || CtSceneMem7E(f.vm)[0x0162] != 0);   // (the B0's 9E84, ct_vm.c)
     // Camera d-pad (C0/88EE): read on the camera flag (explore $011F, not a choice/naming box), not
     // leadBusy, so the camera pans during a knockdown while the lead's own event fn holds it; the lead's
     // movement below stays gated on !ctlLocked.
@@ -19027,6 +19055,7 @@ int main(int argc, char** argv) {
           // an arrival's `AA 2A` hold) keeps its mode.
           uint8_t* ls = (f.vm && CtSceneActorAtB0(f.vm, pObj)) ? CtSceneMem7E(f.vm) : NULL;
           if (!ls && f.vm) CtSceneLeadAnimPend(f.vm);   // (his B0's visit runs 9E84 if he parks there this pass)
+          if (ls) CtSceneLeadAnimRan(f.vm);              // (this frame's one run: his B0's visit skips it)
           if (f.vm) leadRan9E84 = ls != NULL;           // (a pending visit sets the facing itself: ct_vm.c's B0 arm)
           if (ls) { g_collRam[0x1682] = ls[0x1680 + pObj * 2]; g_collRam[0x1683] = ls[0x1681 + pObj * 2];
                     g_collRam[0x1603] = ls[0x1601 + pObj * 2];
@@ -20110,7 +20139,8 @@ int main(int argc, char** argv) {
         bgDirty |= CtFieldSceneSetScreen(f.sd, 1, bm[0xBE95], bm[0xBE96], tm, ts); }
     }
     if (fieldNmi && f.sd) bgDirty |= CtFieldSceneSetScreen(f.sd, 0, 0, 0, 0, 0);   // the field's frames: the map header's
-    if (fieldNmi && f.sd && f.vm) bgDirty |= CtFieldSceneSetEffect(f.sd, CtSceneMem7E(f.vm)[0x0BE0]);   // ...math: $0BE0
+    if (fieldNmi && f.sd && f.vm) { uint8_t fx3[3];               // ...math: $0BE0 as channel 6 ships it (fieldShippedMath)
+      bgDirty |= CtFieldSceneSetEffect(f.sd, fieldShippedMath(CtSceneMem7E(f.vm), fx3)); }
     // ...and screens: TM / TS as channel 4 ships them every frame, `$7F:1520` / `$7F:1521` -- FD/C1AD copies $0BD7 / $0BD8
     // there only inside FD/C124 (the load's C0/28A1), so a later write of the shadows alone is not on the screen. MEASURED
     // on the rule's cartridge, playthrough leg 114 (Mt. Woe's summit after Giga Gaia): the fight's return re-decodes the

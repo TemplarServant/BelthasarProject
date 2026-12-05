@@ -166,6 +166,8 @@ void CtSceneLeadStepFrom(CtScene* sc, double x, double y);
 void CtSceneLeadStepFromLocked(CtScene* sc, double x, double y);   // the same, for the locked-control step (field.c)
 int  CtSceneLeadStepDropped(const CtScene* sc);
 void CtSceneLeadAnimPend(CtScene* sc);   // the host's C0/9E84 not kept: the lead's B0 runs it if he reaches it this pass
+void CtSceneLeadHostLive(CtScene* sc, int gateOff);   // the host read C0/881E's gate this frame (1 = shut: $011F = 0 / $0162 != 0)
+void CtSceneLeadAnimRan(CtScene* sc);    // the host ran C0/9E84 on the lead's B0 this frame: his B0 visit does not run it again
 void CtSceneLeadDeferStep(CtScene* sc, double x, double y);   // a busy lead's step, taken by his B0 if he reaches it
 int CtSceneLeadScriptPlaced(const CtScene* sc, int obj, double* x, double* y);  // right after create: 1 = the lead's
                                                               // fn0 placed it after its C0/42B8 arrival arm (fx/fy)

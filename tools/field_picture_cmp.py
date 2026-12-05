@@ -434,6 +434,19 @@ PICTURES = {
     # Leg 57 (the Medina inn's fight, f2275): the teardown's CD/0497-04A1 (CD/0E23's colours 24-31) run after that frame's
     # NMI uploads the page -- the room's light a picture later.
     'teardown-tail-after-the-nmi-upload': dict(leg='57_medina_inn', at=0, frames=2275, own=True, clock=True),
+    # Leg 104 (loc 12B's bridge, f89530): op 0xF1 puts the red back to E0 / 00 in the visit whose song command parks the
+    # main loop in C7 until f89543 -- no table set is built, channel 6 ships the last one (17 / 3F): the screen stays red.
+    'park-keeps-the-shipped-colour-math': dict(leg='104_black_tyrano', at=0, frames=89530, own=True, clock=True),
+    # Leg 92 (the Flea's orbit around Frog, f85775): op 2B zeroes both draw offsets in the main loop after the frame's
+    # compose, so the orbit's last offsets stay on the picture one more frame.
+    'offset-reset-after-the-compose': dict(leg='92_slash', at=0, frames=85775, own=True, clock=True, lag=-1),
+    # Leg 54 (loc 0E6, the R-series before the fight, f6283): the lead's B0 visit runs C0/9E84 in the frame whose `E3 01`
+    # set `$011F` -- one run a visit, whatever the flag reads by then -- so his idle strip and with it the anim drain's
+    # order stay in step; the robots' frames otherwise go a step apart (855 px of this frame).
+    'one-lead-animation-a-visit': dict(leg='54_r_series', at=0, frames=6283, own=True, clock=True),
+    # Leg 158 (the exchange screen before the Lavos shell, f34775): its build is the Form's (C2/CAF3 -> C2/CB0A `JSR C2/F5A7`),
+    # so the members' OBJ colours 13-15 are their weapons' -- a pixel of Crono's pose in colour 13, white (1 px of this frame).
+    'exchange-loads-the-weapon-colours': dict(leg='158_lavos_shell_form_to_1da', at=0, frames=34775, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

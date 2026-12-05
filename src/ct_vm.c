@@ -2581,6 +2581,20 @@ static int g_leadAnimPend, g_leadAnimPendTick;
 // drain's budget, so the Roly's tiles stay in the FIFO when the fight boots).
 static int g_vmBodyLeg = 1;
 void CtSceneLeadAnimPend(CtScene* sc) { (void)sc; g_leadAnimPend = 1; g_leadAnimPendTick = gVmTick; }
+// The host's C0/9E84 of a frame whose lead was on his B0 when it ran (field.c keeps that result): that is this pass's one
+// run of the arm, and his B0 visit does not run it again. Every other visit runs it, whatever $011F / $0162 read by then:
+// C0/3040 -> 9E29 -> 9E84 has no gate but `$0138` / `$1100` (C0/3047 is 9E29's only caller, 9E29 is 9E84's). MEASURED on
+// the rule's cartridge, playthrough leg 54 (loc 0E6, the R-series scene, f5941): the lead's fn5 ends its `AD 10`, `E3 01`
+// sets `$011F` = 01 (C0/3C0D) and returns onto his B0, whose visit runs 9E84's idle tail the same frame (`$1686` / `$1687`
+// / `$1607` := 00, C0/A21F-A229). The port's host had read `$011F` = 00 (no 9E84, no pend) and its B0 then read 01: no
+// run that frame, the host's a frame later, so the lead's 5-frame idle strip ran a frame behind and the anim drain's two
+// visits a pass (C0/CA76) took other robots first -- R-series frames a step apart (124-855 px, f6268-f6284).
+// ...and only where a host runs the player layer (field.c marks each frame it reads C0/881E's gate, and whether that gate was
+// shut: `$011F` = 0 or `$0162` != 0). Without one (ct.exe's --vmdiff, which injects the layer's results) the B0 runs 9E84
+// on the gate the VM reads itself, as before.
+static int g_leadAnimRanTick = -2, g_leadHostTick = -2, g_leadHostGateOff;
+void CtSceneLeadAnimRan(CtScene* sc) { (void)sc; g_leadAnimRanTick = gVmTick; }
+void CtSceneLeadHostLive(CtScene* sc, int gateOff) { (void)sc; g_leadHostTick = gVmTick; g_leadHostGateOff = gateOff; }
 void CtSceneLeadDeferStep(CtScene* sc, double x, double y) {
   (void)sc; g_leadDefer = 1; g_leadDeferTick = gVmTick; g_leadDeferX = x; g_leadDeferY = y;
 }
@@ -2816,8 +2830,8 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // C0/9923 stores the hit actor's index; the main loop runs the player (00A7) before the event VM (00C4), so the VM
     // reads an index produced earlier the same frame. The host supplies it via CtSceneSetTouchHit; -1 = 0x80.
     // The lead's animation: 3040's `JSR C0/9E29` opens with `JSR C0/9E84`, the facing/anim arm, on every visit of the
-    // parked lead. Free, the host's controller runs it (field.c, CtPlayerAnimSelect after C0/881E); it runs here when
-    // the d-pad is gated off. C0/8833 `LDA $0162 / BNE ->8840 / LDA $011F / BEQ ->8840 / JSR C0/88EE`: with $011F = 0
+    // parked lead. Free, the host's controller runs it (field.c, CtPlayerAnimSelect after C0/881E); every other visit runs
+    // it here (CtSceneLeadAnimRan, below). C0/8833 `LDA $0162 / BNE ->8840 / LDA $011F / BEQ ->8840 / JSR C0/88EE`: with $011F = 0
     // or a decision box up ($0162 = 1..3) C0/881E zeroes the intent ($1D2C/$1D2D, 882F/8831) and skips the d-pad, so
     // 9E84 takes slot 0 -> the idle chain C0/A1E9: `LDA $1F / BEQ ->A211` puts $1680 back to 0 (with $1681, $1601),
     // and the `LDA $62 / CMP #02 / CPY $97` arm (A1E9-A1F5 -> A1D2) sets the decision pose $1680 = 19.
@@ -2829,9 +2843,11 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
                     && obj == sc->playerObj && g_leadDefer && g_leadDeferTick == gVmTick - 1;
     int leadPend = !leadDefer && op != 0xB2 && obj == sc->playerObj && g_leadAnimPend && g_leadAnimPendTick == gVmTick - 1;
     if (op != 0xB2 && gRomImg && gRomImgLen >= 0x10000
-        && r8(sc->mem, 0x7E0138) == 0 && (leadDefer || leadPend || r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0)
+        && r8(sc->mem, 0x7E0138) == 0 && !(obj == sc->playerObj && g_leadAnimRanTick == gVmTick - 1)
+        && (g_leadHostTick == gVmTick - 1 || leadDefer || leadPend || r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0)
         && CtSceneActorMode((const CtScene*)sc, obj) == 0) {
-      if (!leadDefer && !leadPend && g_vmBodyLeg) {          // C0/882F / 8831 STZ $2C / $2D, on a frame that ran 881E
+      if (!leadDefer && !leadPend && g_vmBodyLeg             // C0/882F / 8831 STZ $2C / $2D, on a frame that ran 881E with its gate shut
+          && (g_leadHostTick == gVmTick - 1 ? g_leadHostGateOff : (r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0))) {
         w8(sc->mem, 0x7E1D2C, 0); w8(sc->mem, 0x7E1D2D, 0);
       }
       uint32_t X = (uint32_t)obj * 2;

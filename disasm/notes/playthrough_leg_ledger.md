@@ -1121,6 +1121,41 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - TIMING / known classes, as the fourth audit's: 121, 125 f50 (seed) and f182450+ (the SPC / C7 pace), 127 (seed),
     134 and 137 (the fight's pace), 156 (load ramps), 159 f111950+ (song `$48`'s park), 40 (the seed: played on from leg
     39 it is 0 px since 2026-12-04, below), 47b (the clock's tape), 54 / 92 f50 (seed), 60 / 89 (SPC pace), 62 / 82 (load clock), 95 (the vortex).
+* **The sixth shifted audit of 2026-12-05** (build/_pt77/audit_rh125: samples at 125 + 150k, every leg on the
+  cartridge's clock, build 9474e87).
+  - **Leg 104 f89525-f89542 FIXED** (53052 px, the whole screen red on the cartridge): op 0xF1 (C0/3D07) sets `$0121` =
+    3F / `$0BE0` = 17 on f89490 and puts E0 / 00 back on f89506 (C0/3D6B-3D77) in the visit whose song command parks the
+    main loop in C7/09E3 until f89543 (`--hookpc C000C7`: no visit f89505-89542; `$0153` stops flipping). FD/C2C1 builds no
+    table set, so channel 6 keeps shipping set B's rows `$7F:152E` / `$152F` = 17 / 3F and the screen stays red to f89544.
+    The park's length is the SPC / C7 class; what it shows is the picture. The port parked its runner too but drew the
+    map's colour math from the live bytes. field.c fieldShippedMath: the shipped set's channel-6 map rows over the NMI's
+    `E0` / `$0121`. `field-picture-park-keeps-the-shipped-colour-math-vs-cartridge`.
+  - **Leg 92 f85775 FIXED** (1784 px, the Flea's orbit around Frog; derived by a subagent): the orbit service CF/F211 /
+    CF/F21D writes the draw offsets `$A4AF` / `$A4A4` on row f85773 and op 2B (C1/587D: C1/588D / 5890 STZ) zeroes them in
+    the main loop on f85774, after the compose (CF/E778): the cartridge's OAM keeps the f85773 offsets on pictures
+    f85774-85775. battle.c: op 2B holds both offsets for the compose, as C4 / C5. `field-picture-offset-reset-after-the-compose-vs-cartridge`.
+    Same class, not measured: the action wipe CC/F091 / F094 also stores both offsets from the main loop.
+  - **Leg 54 f6268-f6284 FIXED** (124-855 px, the R-series' frames; derived by a subagent): field frames of loc 0E6. At
+    f5941 the lead's fn5 ends its `AD 10`, `E3 01` sets `$011F` = 01 (C0/3C0D) and returns onto his B0; C0/3040 -> 9E29 ->
+    9E84 runs on every such visit (gates `$0138` / `$1100` only), so its idle tail zeroes `$1686` / `$1687` / `$1607`
+    (C0/A21F-A229) that frame. The port's host had read `$011F` = 00 (no 9E84, no pend) and the B0 gate re-read the live
+    01: no run, the host's a frame later. The lead's 5-frame strip ran a frame behind, the anim FIFO (`$0176` / `$0177`,
+    C0/C98A) queued him late, and the drain's two visits a pass (C0/CA76) served objects 0A / 0C a frame early.
+    ct_vm.c: the B0 runs 9E84 unless the host ran it on the parked lead this frame (CtSceneLeadAnimRan); the intent's
+    STZ (C0/882F) follows the gate the host's 881E read (CtSceneLeadHostLive). With no host (ct.exe --vmdiff) the old gate.
+    `field-picture-one-lead-animation-a-visit-vs-cartridge`; f6262-6300 at -2: 39 of 39 at 0 px.
+  - TIMING / known classes, as the fifth audit's: 95 (the vortex), 121, 125 f125 (seed) and f182375+ (SPC / C7), 127
+    (seed), 134 and 137 (the fight's pace), 156 (load ramps), 159 f111725+ (song `$48`'s park: it begins between f111700
+    and f111725), 94 f41375 (song `$40`'s park), 92 f125 (seed), 54 f125 / f275 (seed), 47b (the clock's tape), 62 / 82
+    (load clock), 89 (SPC pace), 40 (seeded: a harness limit).
+  - **Leg 158 f34773+ FIXED** (1 px, the exchange screen before the Lavos shell): Crono's new pose on f34773 has a pixel
+    in colour 13 of his OBJ palette, CGRAM 9D = 7FFF on the cartridge -- his weapon's colour (D1:4B00 + 6 * CD:6CEC[0B]).
+    The exchange (C2/C7AC) runs the Form's build C2/CAF3, whose C2/CB0A is `JSR C2/F5A7` (`$95BA`-`$95BF`, `$95DA`-`$95DF`
+    by C2/F5DC on f34651 / f34683); the port loaded the weapon colours for screens 2 / 3 / 5 only and drew it black.
+    field.c: screen 7 too. `field-picture-exchange-loads-the-weapon-colours-vs-cartridge`; f34768-34782 at -2: 15 of 15 at 0 px.
+  - **Leg 130 f12275: the rule's cut, not the port** (19712 px): `$0119` ramps 0E -> 00 by C0/0C99 over f12260-f12274 and
+    the load begins; the cartridge's shot keeps its non-black lines byte-identical to f12274's (the previous picture), as
+    leg 114's f93350. f12200-12290 every 3 frames: 30 of 31 at 0 px, that one frame the only one.
 * **Leg 40, the image outlives a room's load (2026-12-02, partial).** Two workflows (RE agents, skeptics) derived the
   column: BG2's tilemap column 63 ($6C1F + 32r, half b) holds 0100 on rows 0-3, 5, 6, 29-31 (loc 0D6's streamer,
   surviving 0D8's and 0DD's fills, which write only the first 32x32 half and one column -- C0/0A96-0AF3, C0/87F1),

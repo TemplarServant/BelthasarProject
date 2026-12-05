@@ -23,14 +23,22 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   as on the cartridge (the flames in the End of Time's shop).
 - After the menu, the room's background keeps the menu's blank cells in the tilemap's last column, as on the cartridge
   (the left edge of Arris dome).
+- While a song loads, the screen keeps the colour effect the console last shipped, as on the cartridge (the red flash on
+  the bridge before the Black Tyrano).
+- When a script hands control back to the player, the leader's idle animation keeps its step, and the animations of
+  the characters around him with it, as on the cartridge (the R-series before their fight).
 
 ### Battle
 - While a fight boots with sprites on the sub screen alone, a sprite of the lowest priority stays under the sub screen's
   layer (the Naga-ette under the carpet in Manoria's cathedral).
 - At the end of an effect, the room's colours come back a picture later, after that frame's palette upload, as on the
   cartridge (the light in Medina's inn).
+- A script's reset of a combatant's draw offsets is on the picture a frame later, as on the cartridge (the Flea's
+  orbit around Frog).
 
 ### Menu
+- In the party exchange screen the characters' weapons keep their colours, as on the cartridge (a white pixel on Crono's
+  foot).
 - With the items confiscated (the Blackbird), going back from the Item screen to the ribbon leaves the item window
   empty, as on the cartridge.
 - The party panels show each member's own attack icon, not the weapon's: it stays with the weapons confiscated. An empty
