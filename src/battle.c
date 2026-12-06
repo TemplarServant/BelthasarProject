@@ -13642,6 +13642,16 @@ static void battleAscMoverFrame(CtBattleHost* h, int rel, int tr) {
     }
   }
 }
+// The feet as the script loop's menu pass reads them. C1/40B0-40D1 is `JSR C1/007E` (the wait) / `JSR C1/423A` / `JSR
+// C1/10FA` (the pass, C1/40B6) / CC/F278 / CC/F1E7 / C1/4212 / CC/F110 / C1/283D / `JSR C1/4BBE` (the tracks, C1/40CB):
+// the pass runs BEFORE that iteration's script ops, so a foot a track writes ($1D0C,X / $1D23,X: op 19's C1/5631 and
+// C1/5636, the orbit arm, ...) is first read by the next pass -- four frames on, CF/E73B's one request in four. The
+// port runs the tracks first (battleAdvanceAction) and the pass after (battleTickBody's `wasFrozen` branch), so the
+// pass takes the feet as they stood here, at the tracks' entry: after the NMI's slides (CF/EFAF, which the ROM's pass
+// does see) and before the first op. MEASURED on the rule's cartridge, playthrough leg 119 f18059 ($9931 = 3C, a
+// request frame): C1/1115 reads `$1D23` = 6F, C1/4BBE is entered with 6F, then C1/5636 stores 4E (track 3, Crono); the
+// bracket moves on f18063's pass. Statics, keyed on the host and its frame (the raw savestates keep CtBattleHost's layout).
+static uint8_t gPassFeet[22]; static const CtBattleHost* gPassFeetHost; static int gPassFeetFrame = -1;
 static void battleAscTick(CtBattleHost* h, int rel) {
   long romLen = 0; const uint8_t* rom = CtBattleRom(&romLen);
   if (!h->ascOn || !rom) return;
@@ -13668,6 +13678,8 @@ static void battleAscTick(CtBattleHost* h, int rel) {
   }
   battleMirrorRefresh(h);                                         // C1/40C8 JSR C1/283D, every frame of the action, before
                                                                   //   the tracks (C1/40CB JSR C1/4BBE)
+  memcpy(gPassFeet, h->mem + 0x1D0C, 11); memcpy(gPassFeet + 11, h->mem + 0x1D23, 11);   // (the pass's feet: above)
+  gPassFeetHost = h; gPassFeetFrame = h->frames;
   for (int t = 0; t < 16; t++) {
     if (!h->ascLive[t]) continue;
     // Which tracks run (C1/4BBE-4C9D): 0-3 when live; 4 only when the action has an $AE99 list (C1/4BF7 `LDA $AE99 /
@@ -23062,7 +23074,15 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   //       From C1/4116 on (the close's CC/F06B, C1/305C, the waits at C1/414B / 41B4 / 41B7) there is none: a request
   //       raised there waits for the idle loop's frame B. A confirm made here is queued; the dispatch runs it after.
   if (wasFrozen) {
-    if (!h->menuPassHold && s[0x993A]) { s[0x993A] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }   // C1/10FA
+    if (!h->menuPassHold && s[0x993A]) {                         // C1/10FA
+      s[0x993A] = 0; s[0x00E5] = 0;
+      // ...at C1/40B6, before this frame's tracks: it reads the feet of the tracks' entry (gPassFeet).
+      uint8_t now[22]; int pre = gPassFeetHost == h && gPassFeetFrame == h->frames;
+      if (pre) { memcpy(now, s + 0x1D0C, 11); memcpy(now + 11, s + 0x1D23, 11);
+                 memcpy(s + 0x1D0C, gPassFeet, 11); memcpy(s + 0x1D23, gPassFeet + 11, 11); }
+      battleMenuPass(h, 0, "frozen");
+      if (pre) { memcpy(s + 0x1D0C, now, 11); memcpy(s + 0x1D23, now + 11, 11); }
+    }
     battleTypeStepAfterPass(h);                                  // 11110 `JSL CD0009`: the step, after the pass
     battleScriptSfxFlush(h);                                     // ...and the script goes on: its sound ops (above)
     battleDeathSfxFlush(h);                                      // ...and CD/0043's post, after its wait's pass

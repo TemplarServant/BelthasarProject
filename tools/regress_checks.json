@@ -61194,6 +61194,40 @@
       ]
     },
     {
+      "name": "field-picture-bracket-keeps-the-foot-of-before-the-script-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "bracket-keeps-the-foot-of-before-the-script"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: bracket-keeps-the-foot-of-before-the-script leg 119 +18061 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: bracket-keeps-the-foot-of-before-the-script "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the action loop's menu pass reads the feet of before that frame's script ops (C1/40B6 before C1/40CB): a teleported chooser's bracket moves on the next request",
+      "notes": "THE SCRIPT LOOP'S PASS COMES BEFORE ITS TRACKS. C1/40B0-40D1: `JSR C1/007E` (the wait) / `JSR C1/423A` / `JSR C1/10FA` (C1/40B6: `LDA $993A / BEQ / STZ $993A / STZ $E5 / JSR 1B67 / 0C2D / 1153 / 17DD / JSL CD0009`) / CC/F278 / CC/F1E7 / C1/4212 / CC/F110 / C1/283D / `JSR C1/4BBE` (the tracks, C1/40CB) / `LDA $9876 / BEQ`. The selection bracket (OAM 0-3, C1/1115: CC:F604's [dx,dy,name,attr] plus the chooser's foot `$1D0C,Y / $1D23,Y`, Y = `$95D5`) is built only inside the pass, on CF/E73B's one request in four (`INC $9931 / AND #03 / BNE / INC $993A`). So a foot a track writes is first read by the NEXT pass. MEASURED on the rule's cartridge, playthrough leg 119 (the elevator's fight, Crono's Tech list open, an enemy's spin): f18059 is a request frame ($9931 = 3C); C1/1115 reads `$1D23` = 6F, C1/4BBE is entered with 6F, then op 19 on track 3 stores 78 / 4E (C1/5631, C1/5636); no pass on f18060-62; f18063's pass ($9931 = 40) reads 4E and the bracket goes from y 4B to 2A, the picture on f18064. f18067's pass reads 46, the NMI slide's step of that same frame (CF/F149): the service's steps come before the pass and are seen at once. The port ran the tracks first and the pass after, so its bracket jumped on the teleport's own pass: 240 px on f18060-f18063 (x 108-131, y 42-114). The port's pass now reads the feet as they stood at the tracks' entry (after the slides). Derived twice and read again by a third (a workflow); the ROM's whole order (the pass's other reads, CD/0009's step) is not moved -- no difference is known for those. f18040-18100 at -1: 61 of 61 at 0 px. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "      uint8_t now[22]; int pre = gPassFeetHost == h && gPassFeetFrame == h->frames;",
+          "replace": "      uint8_t now[22]; int pre = 0 && gPassFeetHost == h && gPassFeetFrame == h->frames;   /* MUT */",
+          "why": "the pass reads the feet the script already moved: the bracket jumps four frames early"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
       "name": "field-picture-partner-hands-take-palette-1-vs-cartridge",
       "argv": [
         "python",

@@ -54,6 +54,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   opens, as on the cartridge.
 - Opening the equipment list again on the same piece types its description again from the start, as on the cartridge
   (it showed the whole line at once).
+- In a fight, the selection bracket around a character an enemy's move has just displaced follows on the next menu
+  refresh, as on the cartridge (it jumped four frames early).
 
 ## [0.32.0-preview] - 2026-12-03
 

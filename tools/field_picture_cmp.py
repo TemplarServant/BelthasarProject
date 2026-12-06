@@ -460,6 +460,9 @@ PICTURES = {
     # Leg 101b (the Equip list closed with B and opened again on the same piece): the climb's end blanks the bar
     # (C2/A447 -> C2/F2F3 with the list's byte $25) and C2/A5DF types the line again (f10565, eight glyphs in).
     'equip-list-reopen-types-the-line-again': dict(leg='101b_equip_list_reopen', at=0, frames=10565, own=True, clock=True),
+    # Leg 119 (the elevator's fight, Crono's Tech list open, an enemy's spin teleports him on f18059, a request frame):
+    # the loop's pass C1/40B6 runs before the tracks C1/40CB, so the bracket stays at the old foot until f18063's pass.
+    'bracket-keeps-the-foot-of-before-the-script': dict(leg='119_elevator', at=0, frames=18061, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

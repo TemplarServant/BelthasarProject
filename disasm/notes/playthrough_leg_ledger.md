@@ -1202,8 +1202,23 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     its start. Cartridge: C2/FA49 on f41 ($0D77 = 00) and f42 (62) of the reopen; only f15 on the first open. The port
     had no such call: the old line stood whole. field.c: the list's bytes at $0F00 / $0F62 (`menuEqCandidates`) and the
     call at the climb's end. `field-picture-equip-list-reopen-types-the-line-again-vs-cartridge`; f10526-10580 at -2:
-    55 of 55 at 0 px. Not measured: a list of 38 pieces or more (byte $25 a real id), bytes past the terminator left by
-    the other screens' lists (C2/BD23, C2/C244, C2/E33D write $0F00,Y too).
+    55 of 55 at 0 px. Byte $25's other writers, derived and each read again by a second reader (disassembly only): none.
+    C2/94F1 zeroes $0C00-$1DFF at every menu open (the port's memset at the open); the Tech list writes $0F00-$0F17 and
+    $0F30-$0F3E (C2/BCAE, BD23, BD27), the Config $0F00-$0F08 (C2/C20F; its row-7 overrun $0F08-0A, $0F2B, $0F85), the
+    naming screen $0F00-$0F05 (C2/E33D, E302, E489), the rest stop at $0F21 (C2/AB80). So $0F25 is 0 unless C2/8953
+    itself built 38 pieces or more in the session -- the list the port keeps byte for byte.
+- **The ninth shifted audit** (build/_pt77/audit_rj60, samples 60 + 150k, every leg on the cartridge's clock, build
+  c9574dc; 165 legs): one new difference, everything else a known class (121, 125, 127, 134, 137, 156, 159, 95, 47b, 62,
+  82, 89, 40 seeded, 94 f41310 the park, 60 f6360 the pillars -- every eighth frame in f6320-6400, 0 px between --, and
+  the legs' seeded openings 54 / 92 / 125 / 127 f60).
+  - **Leg 119 f18060-f18063 FIXED** (240 px, the selection bracket four frames early): the script loop C1/40B0 runs its
+    menu pass (C1/40B6 `JSR C1/10FA`) BEFORE its tracks (C1/40CB `JSR C1/4BBE`), and the bracket (C1/1115, the chooser's
+    foot `$1D0C,Y / $1D23,Y`) is built only in the pass, one frame in four (CF/E73B). Op 19 on track 3 teleports Crono on
+    f18059, a request frame: the cartridge's pass had read 6F, and the next (f18063) reads 4E. The port's pass came
+    after its tracks. battle.c: `gPassFeet`, the feet at the tracks' entry, read by the `wasFrozen` pass.
+    `field-picture-bracket-keeps-the-foot-of-before-the-script-vs-cartridge`; f18040-18100 at -1: 61 of 61 at 0 px.
+    Not moved: the pass's other reads and CD/0009's step, which the ROM also runs before the tracks (no difference
+    known); the other pass sites (C1/10E3, the pre-roll's, C1/40A3, C1/40E4) have no tracks after them.
   - **Leg 58 f260: the rule's cut** (19712 px, one picture).
   - **Leg 107 f13459-f13474 FIXED** (3400-3800 px a picture, the 2300 A.D. map's dust under the exit's fade): the lead's
     class dispatches on its phase (C2/3449 -> `JMP ($345D,X)`: 1 = C2/3567, the input frame; 2 = C2/36ED, the step); only
