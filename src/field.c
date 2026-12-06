@@ -14432,7 +14432,7 @@ int main(int argc, char** argv) {
         else if (wtT < 72) wLeft = 1;
         else if (wtT < 80) wDown = 1;
         else if (wtT < 88) wLeft = 1;
-        if (wtT == 110) talkPressed = 1;
+        if (wtT >= 110 && wtT < 118 && wd.wram) wd.wram[0x00F8] |= 0x80;   // A held, as the pad latch would leave it (C2/3572 reads the level)
       } else if (walkScript || playScript) {           // the headless drive, parsed above the mode split
         wUp = wsDy < 0; wDown = wsDy > 0; wLeft = wsDx < 0; wRight = wsDx > 0;
       } else {
@@ -14837,7 +14837,12 @@ int main(int argc, char** argv) {
       if (!fade) worldTick++;                        // the overworld is paused while a transition fades
       // (The sea's colour cycle is the world script's own op 0x04 rows, uploaded by the NMI above, not the host's.)
       if (owEnterCd > 0) owEnterCd--;
-      else if (((owEnterReq || g_owLead.enterReq) || (talkPressed && owPad)) && !owVehicleModule && !owEventModule && wd.entryLatch != 0xFFFF && !fade && !owExitWait && !owExit3Pend) {   // enter the location (C2/35E5; talkPressed: a harness's own A edge, which feeds no $00F8)
+      else if ((owEnterReq || g_owLead.enterReq) && !owVehicleModule && !owEventModule && wd.entryLatch != 0xFFFF && !fade && !owExitWait && !owExit3Pend) {   // enter the location (C2/35E5)
+        // The request is the lead's alone (C2/3577 -> C2/35E5, on his input frame, phase 1: owLeadSlotVisit / the host-run
+        // arm). C2/35EC is the only `LDA #03 / STA $027C` of bank C2, and the step C2/36ED reads no pad: an A whose first
+        // frame is a step's arrival is taken on the next visit. MEASURED on the rule's cartridge, playthrough leg 107 (world
+        // 1F2): the lead's `$0DF2` 02 -> 01 and `$00F8` = 0080 on f13456, `$027C` = 03 on f13457, `$1BF6` 02 on f13458, `$1D`
+        // 0E on f13459. An arm on the harness's A edge took it on the arrival frame: the exit's fade a frame early.
         // C2/35E5 `$027C = 3`, and the main loop's state 3 is the whole exit (C2/2402):
         //   2452 LDA #C2 / LDX #2EC1 / JSR C2/04D9     a VM object on $C2:2EC1 = `28 01 52` (fade out at rate 1, die)
         //   245C NMITIMEN $81 / LDX #0012 / JSR C2/0346 x18   eighteen NMIs -- the object pass runs the fade in them

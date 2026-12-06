@@ -61089,6 +61089,40 @@
       ]
     },
     {
+      "name": "field-picture-world-entrance-is-the-leads-input-frame-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "world-entrance-is-the-leads-input-frame"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: world-entrance-is-the-leads-input-frame leg 107 +13462 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: world-entrance-is-the-leads-input-frame "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "an overworld entrance is taken by the lead's own input frame (C2/3567, phase 1, A held): the exit's fade begins on the cartridge's picture",
+      "notes": "THE ENTRANCE IS THE LEAD'S INPUT FRAME. The lead's class dispatches on its phase (C2/3449 -> JMP ($345D,X): 1 = C2/3567, the input frame; 2 = C2/36ED, the step). Only C2/3567 reads the held word (`LDA $00F8 / BIT #0080 / BNE ->35E5`), and C2/35EC is the only `LDA #03 / STA $027C` of bank C2; the step reads no pad. MEASURED on the rule's cartridge, playthrough leg 107 (world 1F2, A's first frame on a step's arrival): lead `$0DF2` 02 -> 01 and `$00F8` = 0080 on f13456 with `$027C` = 01; `$027C` = 03, `$02B1` = 01 on f13457; `$1BF6` = 02 on f13458; `$1D` = 0E on f13459. The port had a second arm on the harness's A edge, after the pass and blind to the phase: `$027C` = 03 on the arrival frame, the fade object a frame early, and the fade's 16 pictures a brightness step ahead of the dust under it (BG3, 3400-3800 px a picture, f13459-f13474). Derived by two subagents, each verified by a third reader. f13452-13478 at -1: 27 of 27 at 0 px. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "      else if ((owEnterReq || g_owLead.enterReq) && !owVehicleModule",
+          "replace": "      else if (((owEnterReq || g_owLead.enterReq) || (talkPressed && owPad)) && !owVehicleModule   /* MUT */",
+          "why": "the phase-blind edge arm back: the entrance on the step's arrival frame, the fade a picture early"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
       "name": "field-picture-partner-hands-take-palette-1-vs-cartridge",
       "argv": [
         "python",

@@ -1176,6 +1176,25 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - TIMING / known classes, as the sixth audit's: 40 (seeded), 47b (the clock's tape), 54 f75 / f225, 92 f75, 125 f75,
     127 (seed), 60 / 89 (SPC pace), 61 / 94 (song parks), 62 / 82 (load clock), 95 (the vortex), 121, 125 f182475+, 134,
     137, 156, 159 f111825+ (as before). No other leg differs.
+* **The eighth shifted audit of 2026-12-06** (build/_pt77/audit_ri110: samples at 110 + 150k -- off the 25-frame grid of the
+  earlier ones -- every leg on the cartridge's clock, build 6263347; partial when this was written, the long legs first).
+  - **Leg 107 f13459-f13474 FIXED** (3400-3800 px a picture, the 2300 A.D. map's dust under the exit's fade): the lead's
+    class dispatches on its phase (C2/3449 -> `JMP ($345D,X)`: 1 = C2/3567, the input frame; 2 = C2/36ED, the step); only
+    C2/3567 reads the held `$00F8` and C2/35EC is bank C2's only `LDA #03 / STA $027C`. A's first frame fell on a step's
+    arrival: lead `$0DF2` 02 -> 01 and `$00F8` = 0080 on f13456 (`$027C` 01), `$027C` = 03 on f13457, `$1BF6` 02 on
+    f13458, `$1D` 0E on f13459. The port's main loop had a second arm on the harness's A edge, after the pass and blind to
+    the phase (`talkPressed && owPad`): the entrance on the arrival frame, the fade a picture early over the dust (BG3
+    camera `$24` / `$2A` on the world's clock). field.c: the arm is gone (the world self-test holds A in `$00F8`). Derived
+    by two subagents, each verified by a third. `field-picture-world-entrance-is-the-leads-input-frame-vs-cartridge`;
+    f13452-13478 at -1: 27 of 27 at 0 px; every leg of the route SAME on the cartridge's clock after it.
+  - **Leg 157 f21260 / f28610: the battle exit's class** (10430 / 10465 px, one picture each): the fight's exit parks 12
+    frames in C7 on the cartridge (`--hookpc C000C7`: CD/3E.. to f21246, C7/09E0-09E9 f21247-f21258, C0/EC71's waits
+    f21259-f21263, the main loop from f21264); the port hands back a frame sooner, so one cartridge picture of the water
+    has no port twin -- 0 px at -1 before it and at -2 after it (f21252-21268, f28602-28618). The 2026-11-07 decision.
+  - **Legs 114 f97010 and 142 f30710 / f32510: the rule's cut** (19712 px each, the last picture before a load's black;
+    f97004-97016: 12 of 13 at 0 px), as 130 f12275.
+  - TIMING / known classes: 92 f110, 125 f110, 127 (seed), 125 f182510+, 159 f111710+, 94 f41510 (SPC pace / song parks),
+    95 (the vortex), 121, 134, 137, 156 (as before).
 * **Leg 40, the image outlives a room's load (2026-12-02, partial).** Two workflows (RE agents, skeptics) derived the
   column: BG2's tilemap column 63 ($6C1F + 32r, half b) holds 0100 on rows 0-3, 5, 6, 29-31 (loc 0D6's streamer,
   surviving 0D8's and 0DD's fills, which write only the first 32x32 half and one column -- C0/0A96-0AF3, C0/87F1),

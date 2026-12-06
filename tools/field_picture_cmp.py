@@ -451,6 +451,9 @@ PICTURES = {
     'menu-entry-fade-stops-the-typewriter': dict(leg='113_algetty_shop', at=0, frames=47030, own=True, clock=True),
     # Leg 119 (the elevator's fight, Ice Sword): C1/180F writes attribute 32 on the partners' hands at every rebuild (f23025).
     'partner-hands-take-palette-1': dict(leg='119_elevator', at=0, frames=23025, own=True, clock=True),
+    # Leg 107 (the 2300 A.D. map, A on an entrance as a step arrives): C2/3567 takes it on the lead's next input frame;
+    # the exit's fade begins on the cartridge's picture (f13462, the dust under it).
+    'world-entrance-is-the-leads-input-frame': dict(leg='107_keepers_dome', at=0, frames=13462, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

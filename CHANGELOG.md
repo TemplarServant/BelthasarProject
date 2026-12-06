@@ -27,6 +27,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   the bridge before the Black Tyrano).
 - When a script hands control back to the player, the leader's idle animation keeps its step, and the animations of
   the characters around him with it, as on the cartridge (the R-series before their fight).
+- On the world map, A pressed as a step ends enters the location on the leader's next frame, as on the cartridge: the
+  fade out begins on the cartridge's frame (the Keeper's Dome road in 2300 A.D.).
 - A message box stops typing while the screen fades into a menu, as on the cartridge (`Got 1 Lapis!` before Algetty's
   shop).
 
