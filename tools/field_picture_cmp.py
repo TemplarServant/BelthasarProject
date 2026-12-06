@@ -447,6 +447,10 @@ PICTURES = {
     # Leg 158 (the exchange screen before the Lavos shell, f34775): its build is the Form's (C2/CAF3 -> C2/CB0A `JSR C2/F5A7`),
     # so the members' OBJ colours 13-15 are their weapons' -- a pixel of Crono's pose in colour 13, white (1 px of this frame).
     'exchange-loads-the-weapon-colours': dict(leg='158_lavos_shell_form_to_1da', at=0, frames=34775, own=True, clock=True),
+    # Leg 113 (`Got 1 Lapis!`, then op C8's shop): C0/0CCE's fade holds the main loop, so the box types nothing (f47030).
+    'menu-entry-fade-stops-the-typewriter': dict(leg='113_algetty_shop', at=0, frames=47030, own=True, clock=True),
+    # Leg 119 (the elevator's fight, Ice Sword): C1/180F writes attribute 32 on the partners' hands at every rebuild (f23025).
+    'partner-hands-take-palette-1': dict(leg='119_elevator', at=0, frames=23025, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

@@ -4914,6 +4914,10 @@ static void battleMenuPassTail(CtBattleHost* h, const CtBattleOamEntry* b1115) {
       // second hand at 2E 8E, seat 1 (3E,9E). The port left the entries empty: 267-274 px a picture, f11640-f11730.
       else if (s[0x9EE3] >= 0x39 && s[0x9EE7] != 0xFF) {
         h->handPage = 0xFF;
+        // C1/1825-182D `LDA #32 / STA $0703 / $0707 / $070B`: the three take palette 1 on every rebuild, so with `$9F46` = 0A
+        // (CF/E6AA's palette 5 on the other three frames) the hands blink. MEASURED on the rule's cartridge, playthrough
+        // leg 119 (Ice Sword, Crono's combo with Marle): `$0703` 32 on f23024, 3A on f23025; the port kept 3A (140 px).
+        for (int k = 0; k < 3; k++) h->handOam[k].attr = 0x32;
         battleTargetHandSprite(h, 0, s[0x95D5]);                   // C1/1839-1851
         battleTargetHandSprite(h, 1, s[0x9EE7] & 0x0F);            // C1/1854-186E
         if ((s[0x9EE7] & 0xF0) != 0xF0) battleTargetHandSprite(h, 2, s[0x9EE7] >> 4);   // C1/187B-18A4

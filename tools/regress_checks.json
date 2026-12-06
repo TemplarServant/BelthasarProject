@@ -61089,6 +61089,74 @@
       ]
     },
     {
+      "name": "field-picture-partner-hands-take-palette-1-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "partner-hands-take-palette-1"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: partner-hands-take-palette-1 leg 119 +23025 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: partner-hands-take-palette-1 "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the partners' hands of a combo tech take attribute 32 at every rebuild (C1/1825-182D), so with $9F46 = 0A they blink as on the cartridge",
+      "notes": "C1/180F, THE PARTNERS' HANDS, WRITE PALETTE 1. Over a combo tech in the Tech list (C1/17FE: $9EE3 >= 39, $9EE7 != FF) the menu pass's rebuild (every 4th frame, the $993A request) runs C1/180F, which stores `LDA #32 / STA $0703 / $0707 / $070B` (C1/1825-182D) before placing the hands; CF/E6AA's per-pass `AND #F1 / ORA $9F46` then turns them to palette 5 on the other frames while $9F46 = 0A. MEASURED on the rule's cartridge, playthrough leg 119 (the elevator's fight, Ice Sword with Marle): the WRAM mirror `$0703` 32 on f23024 and 3A on f23025, the picture showing the coloured hand one frame in four (f23013, f23017, ... f23037). The port's partners arm placed the hands but kept the last attribute (3A): white on every frame, 112-150 px every 4th. f23013-23037 at -1: 25 of 25 at 0 px. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "        for (int k = 0; k < 3; k++) h->handOam[k].attr = 0x32;",
+          "replace": "        /* MUT */",
+          "why": "the partners' hands keep the last attribute: never palette 1, no blink"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-menu-entry-fade-stops-the-typewriter-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "menu-entry-fade-stops-the-typewriter"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: menu-entry-fade-stops-the-typewriter leg 113 +47030 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: menu-entry-fade-stops-the-typewriter "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the box's typewriter stands through op C8's entry fade (C0/0CCE holds the main loop): the text stops at `Got 1 La` as on the cartridge",
+      "notes": "THE MENU ENTRY FADE HOLDS THE BOX MACHINE. Op C8 parks; the main loop's C0/0C76 -> C0/0CCE runs the fade (`DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60` per frame) and never returns to C0/00A7-00B4, so C0/1F87's state 6 (the typewriter C0/2126) types nothing until the menu. The same for C0/1949 (X / Y) and C0/2824 (the resume). MEASURED on the rule's cartridge, playthrough leg 113 (`Got 1 Lapis!`, then the shop): C0/00C7 has no visit on f47022-f47036 and the box stands at `Got 1 La` through the fade. The port's host typewriter (field.c, gated on mlBody) typed on: 50-140 px, f47025-f47035. field.c: mlBody = 0 on fieldHeld frames. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "    if (fieldHeld) mlBody = 0;",
+          "replace": "    /* MUT */",
+          "why": "the typewriter runs through the entry fade: the text goes on to `Lapis!`"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
       "name": "field-picture-exchange-loads-the-weapon-colours-vs-cartridge",
       "argv": [
         "python",

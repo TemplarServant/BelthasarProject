@@ -13750,6 +13750,7 @@ int main(int argc, char** argv) {
     // the arms below, which only learn of the open there.
     int fieldEntry = (menuPhase == 1 && menuT < 15 && !inWorld && f.vm != NULL);
     int fieldHeld = fieldResume || fieldEntry;
+    const int fieldHeldPre = fieldHeld;                    // ...before the edge frame joins: the loop's later iterations
     if (dbg.fadeTrace && (fade || fadeBri < 15))
       fprintf(stderr, "fade=%d bri=%2d inWorld=%d kind=%d f%d\n", fade, fadeBri, inWorld, pendKind, frameNo);
 
@@ -18037,6 +18038,17 @@ int main(int argc, char** argv) {
     // 9E84 starts the walk (`$1682` 01, C0/A181); the port walked from f1599, a step ahead to the walk's end (275-359 px,
     // f1605-f1705).
     if (battleReturnHold > 0) { mlHead = 0; mlBody = 0; }
+    // ...and on the frames a fade into or out of a menu holds the loop (fieldHeld: C0/0CCE for op C8's screens, C0/1949 for X
+    // and Y, C0/2824's resume): the iteration is the fade's own, so the box machine's typewriter (C0/1F87 state 6) types
+    // nothing. MEASURED on the rule's cartridge, playthrough leg 113 (`Got 1 Lapis!` and a shop): C0/00C7 has no visit on
+    // f47022-f47036 and the box stands at `Got 1 La` through the fade; the port typed on (140 px at f47030).
+    // Of the body only C0/881E is in two of the loops, with `$1F` zeroed (C0/0CDB, C0/2830; C0/1949 has none): its head's
+    // `LDA #80 / STA $01EB` and its momentum controller (held881E below). The head C0/0097-00A4 -- the latches, C0/18D9's Y
+    // flip C0/1916 and decision slot C0/1927, C0/0C76 -- ran once, on the iteration that entered the loop (the only `JSR
+    // C0/18D9` is C0/00A1, the only `JSR C0/0C76` C0/00A4), so the loop's later frames have no head either.
+    const int held881E = fieldResume || (fieldEntry && (menuShopOn || menuNameOn || menuLoaderOn || menuSavePtOn || menuExchOn == 2));
+    if (fieldHeld) mlBody = 0;
+    if (fieldHeldPre) mlHead = 0;
 
     // ---- The defeat sequence, C0/02A0 (disasm/notes/battle_gameover_reboot.md) ----
     //   (a) C0/02A0-02AD  LDA $00F6 / BNE ; LDA $00F0 / BNE ; JSR C0/00EB ; BRA: spin on any button edge (the
@@ -19093,7 +19105,7 @@ int main(int argc, char** argv) {
       if (f.vm && fade) CtSceneSetTouchHit(f.vm, -1);
     }
     else if (!battlePhase && f.vm && CtSceneExplore(f.vm) && !(tbActive && isChoice) && nameId < 0 && !atbGate && !gameOver &&
-             mlBody) {
+             (mlBody || held881E)) {
       // Camera pan while the lead is script-locked (leadBusy): the request is computed without moving the lead
       // (the knockdown fall-pan). The VM camera tick's 99DE deadzone decides whether the d-pad scrolls, from the
       // lead's on-screen foot.
@@ -19163,7 +19175,7 @@ int main(int argc, char** argv) {
     // follows, so a frame of the main loop's body on which this host ran no scan leaves no hit; a frame that is not the
     // body's (the camera's align loop C0/1781, a transfer, a parked loop) leaves the latch as it stood (ct_vm.c, the
     // lead's op 0xB0).
-    if (f.vm && mlBody && g_touchLatchSeq == touchSeq0) CtSceneSetTouchHit(f.vm, -1);
+    if (f.vm && (mlBody || held881E) && g_touchLatchSeq == touchSeq0) CtSceneSetTouchHit(f.vm, -1);
     if (f.vm) CtSceneCameraInput(f.vm, camReqX, camReqY, leadStartX, leadStartY, 1);   // hand the request + lead foot to the VM camera
     if (!battlePhase && f.vm && ctlLocked && CtSceneActorCount(f.vm) > 1) {   // the script drives Crono: follow
       int pl, sp, ax, ay, fa;                                 // PC1's position/facing while a

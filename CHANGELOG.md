@@ -27,8 +27,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   the bridge before the Black Tyrano).
 - When a script hands control back to the player, the leader's idle animation keeps its step, and the animations of
   the characters around him with it, as on the cartridge (the R-series before their fight).
+- A message box stops typing while the screen fades into a menu, as on the cartridge (`Got 1 Lapis!` before Algetty's
+  shop).
 
 ### Battle
+- The hands over a combo tech's partners blink in the cartridge's colours (Ice Sword in the Geno Dome's elevator).
 - While a fight boots with sprites on the sub screen alone, a sprite of the lowest priority stays under the sub screen's
   layer (the Naga-ette under the carpet in Manoria's cathedral).
 - At the end of an effect, the room's colours come back a picture later, after that frame's palette upload, as on the

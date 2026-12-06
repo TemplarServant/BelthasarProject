@@ -1156,6 +1156,26 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - **Leg 130 f12275: the rule's cut, not the port** (19712 px): `$0119` ramps 0E -> 00 by C0/0C99 over f12260-f12274 and
     the load begins; the cartridge's shot keeps its non-black lines byte-identical to f12274's (the previous picture), as
     leg 114's f93350. f12200-12290 every 3 frames: 30 of 31 at 0 px, that one frame the only one.
+* **The seventh shifted audit of 2026-12-05** (build/_pt77/audit_rh75: samples at 75 + 150k, every leg on the cartridge's
+  clock, build 9faf486).
+  - **Leg 113 f47025-f47035 FIXED** (50-140 px, `Got 1 Lapis!` before Algetty's shop): op C8 parks and C0/0C76 -> C0/0CCE
+    fades with the main loop held (`--hookpc C000C7`: no visit f47022-f47036), so C0/1F87's typewriter stands at
+    `Got 1 La`; the port's host typewriter (gated on mlBody) typed on through the fade. field.c: mlBody = 0 on fieldHeld
+    frames (C0/0CCE, C0/1949, C0/2824). `field-picture-menu-entry-fade-stops-the-typewriter-vs-cartridge`; f47015-47035 at
+    -2: 21 of 21 at 0 px.
+    Reviewed against the listing (three readers, each claim re-derived): of the body only C0/881E is in C0/0CCE and
+    C0/2824 (`$1F` zeroed; C0/1949 has none), so its `$01EB` = 80 and its controller stay on those frames (held881E), and
+    the head C0/0097-00A4 runs on the entering iteration alone (mlHead = 0 on the loop's later frames: no Y flip C0/1916
+    of `$0126` there). OPEN, read from the listing and not measured: C0/881E's `$0120` arm (C0/8A6D, a conveyor's
+    momentum) with explore off runs in C0/0CCE / C0/2824 and the port's arm has `!fieldHeld`; the frame after C0/2824
+    re-enters at C0/00A7 (op C8) or C0/00A4 (X / Y), with no pad latch or C0/18D9, and the port runs a whole iteration.
+  - **Leg 119 f23013-f23037 FIXED** (112-150 px every 4th frame, Ice Sword's partners' hands): C1/180F stores attribute 32
+    on OAM 0-2 (C1/1825-182D) at every rebuild; CF/E6AA's `ORA $9F46` (0A) turns them to palette 5 on the other frames, so
+    they blink. The port's partners arm kept the last attribute. battle.c: the store.
+    `field-picture-partner-hands-take-palette-1-vs-cartridge`; f23013-23037 at -1: 25 of 25 at 0 px.
+  - TIMING / known classes, as the sixth audit's: 40 (seeded), 47b (the clock's tape), 54 f75 / f225, 92 f75, 125 f75,
+    127 (seed), 60 / 89 (SPC pace), 61 / 94 (song parks), 62 / 82 (load clock), 95 (the vortex), 121, 125 f182475+, 134,
+    137, 156, 159 f111825+ (as before). No other leg differs.
 * **Leg 40, the image outlives a room's load (2026-12-02, partial).** Two workflows (RE agents, skeptics) derived the
   column: BG2's tilemap column 63 ($6C1F + 32r, half b) holds 0100 on rows 0-3, 5, 6, 29-31 (loc 0D6's streamer,
   surviving 0D8's and 0DD's fills, which write only the first 32x32 half and one column -- C0/0A96-0AF3, C0/87F1),
