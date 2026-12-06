@@ -50,6 +50,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   equipment slot's name is blank instead of a number.
 - While a Tech's target is being picked, the list's scrollbar arrows stop blinking and pick up where they stopped, as
   on the cartridge.
+- Picking a Tech while its description is still being typed holds the description for one frame as the target window
+  opens, as on the cartridge.
+- Opening the equipment list again on the same piece types its description again from the start, as on the cartridge
+  (it showed the whole line at once).
 
 ## [0.32.0-preview] - 2026-12-03
 

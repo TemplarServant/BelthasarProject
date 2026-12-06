@@ -1177,7 +1177,34 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     127 (seed), 60 / 89 (SPC pace), 61 / 94 (song parks), 62 / 82 (load clock), 95 (the vortex), 121, 125 f182475+, 134,
     137, 156, 159 f111825+ (as before). No other leg differs.
 * **The eighth shifted audit of 2026-12-06** (build/_pt77/audit_ri110: samples at 110 + 150k -- off the 25-frame grid of the
-  earlier ones -- every leg on the cartridge's clock, build 6263347; partial when this was written, the long legs first).
+  earlier ones -- every leg on the cartridge's clock, build 6263347; FINISHED: 165 of the route's 166 legs, 00_newgame has
+  no samples in any audit).
+  - **Leg 117b f260-f262 FIXED** (27 / 43 / 22 px, the Tech bar a glyph ahead as the target overlay opens): the menu's
+    scheduler C2/81CA-81E6 walks slots X = 0, 8 .. $38 once per NMI flag (`LDY $B0,X / DEY / BMI / DEC $B1,X / BEQ`);
+    slot 8 is the screen handler, slot $10 the string task (C2/FA49's spawn, C2/FAA5's loop). The list's A ends `JSR
+    C2/BE79 / INC $C1 / RTS` (C2/B488-B48D): BE79 yields at C2/BE98, and the pass it returns in bumps the string task's
+    count 1 -> 2 before the scheduler reaches slot $10 -- skipped that pass. Cartridge: C2/FAB2 one visit a frame
+    f250-f256 and f258-f262, none on f257; C2/BE79 on f256, C2/BE9B / C2/BECC on f257. The port stepped the task on the
+    return frame too. field.c: `g_strWait` (slot $10's count above 1), set where the list's own build returns.
+    `field-picture-tech-target-open-holds-the-bar-a-pass-vs-cartridge`; f240-285 at -2: 46 of 46 at 0 px. The same byte
+    pair at C2/A6CF (`INC $C1`, the gear panel's slide) and C2/A054 (`INC $C9`, slot $18) went to a workflow.
+  - **The workflow's two sites (derived, each verified by a second reader): no picture.** C2/A6CF is C2/A697's, the
+    Equip list's way back (A or B on the list, C2/9CEC -> C2/A64D -> A697): the string task loses one pass (variant of
+    leg 101, the commit 16 frames after the list's A: C2/FAB2 f15-f23, none on f24, f25-f34) but the bar's text is gone
+    from A697's first pass -- 0 px at -2, f10536-10554. C2/A054 opens the ribbon's Equip hover builder (table C2/9B65,
+    C2/9B54 from C2/9A13 and C2/9A70; C2/C300 the Config's, C2/C9EA / C2/D07C store 3): slot $18 is C2/E91B's task
+    (C2/E92D: the OAM shadow's blank and the nav hand), one pass late -- the ribbon's hand is off screen ($0770 = E300),
+    0 px at -2 over the menu's opening and both moves onto tab 0. Neither is modelled.
+  - **The Equip list opened again FIXED** (found by the verifier, a built variant, now branch leg 101b: 603 px on
+    f10559, 560 .. 45 px to f10576): C2/A41A ends its climb with `LDX #0025 / STX $9698 / LDA $0F00,X / JSR C2/F2F3 /
+    INC $00C1` (C2/A441-A44D) -- byte $25 of the candidate list C2/8953 keeps at $0F00 (0 past a short list's end), so
+    the bar is blanked when $0D77 holds another id, and the next frame's preview (C2/A5DF) types the piece's line from
+    its start. Cartridge: C2/FA49 on f41 ($0D77 = 00) and f42 (62) of the reopen; only f15 on the first open. The port
+    had no such call: the old line stood whole. field.c: the list's bytes at $0F00 / $0F62 (`menuEqCandidates`) and the
+    call at the climb's end. `field-picture-equip-list-reopen-types-the-line-again-vs-cartridge`; f10526-10580 at -2:
+    55 of 55 at 0 px. Not measured: a list of 38 pieces or more (byte $25 a real id), bytes past the terminator left by
+    the other screens' lists (C2/BD23, C2/C244, C2/E33D write $0F00,Y too).
+  - **Leg 58 f260: the rule's cut** (19712 px, one picture).
   - **Leg 107 f13459-f13474 FIXED** (3400-3800 px a picture, the 2300 A.D. map's dust under the exit's fade): the lead's
     class dispatches on its phase (C2/3449 -> `JMP ($345D,X)`: 1 = C2/3567, the input frame; 2 = C2/36ED, the step); only
     C2/3567 reads the held `$00F8` and C2/35EC is bank C2's only `LDA #03 / STA $027C`. A's first frame fell on a step's

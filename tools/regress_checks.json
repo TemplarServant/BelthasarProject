@@ -51609,7 +51609,8 @@
         "playthrough: 130c_tech_target_low_hp SAME -- locs 1D0 | story D4 | party 010605 | gold 43384 | hp 646 (1) | ctrl 1 | end picture 0 px at port -1",
         "playthrough: 117b_tech_target_marle_kneels SAME -- locs 165 | story C6 | party 000105 | gold 35384 | hp 301 (1) | ctrl 1 | end picture 0 px at port -1",
         "playthrough: 130d_item_hover_kept_scroll SAME -- locs 1D0 | story D4 | party 010605 | gold 43384 | hp 646 (1) | ctrl 1 | end picture 0 px at port +0",
-        "playthrough: 138/166 legs SAME"
+        "playthrough: 101b_equip_list_reopen SAME -- locs 130 12A 12E 131 12A 12E 12B 1F3 113 1F3 116 1F3 115 | story 98 | party 000501 | gold 2954 | hp 415 (2) | ctrl 9 | end picture 0 px at port +0",
+        "playthrough: 139/167 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -51804,7 +51805,8 @@
         "playthrough: 130c_tech_target_low_hp SAME -- locs 1D0 | story D4 | party 010605 | gold 43384 | hp 646 (1) | ctrl 1 | end picture 0 px at port -1",
         "playthrough: 117b_tech_target_marle_kneels SAME -- locs 165 | story C6 | party 000105 | gold 35384 | hp 301 (1) | ctrl 1 | end picture 0 px at port -1",
         "playthrough: 130d_item_hover_kept_scroll SAME -- locs 1D0 | story D4 | party 010605 | gold 43384 | hp 646 (1) | ctrl 1 | end picture 0 px at port +0",
-        "playthrough: 166/166 legs SAME"
+        "playthrough: 101b_equip_list_reopen SAME -- locs 130 12A 12E 131 12A 12E 12B 1F3 113 1F3 116 1F3 115 | story 98 | party 000501 | gold 2954 | hp 415 (2) | ctrl 9 | end picture 0 px at port +0",
+        "playthrough: 167/167 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -52565,7 +52567,7 @@
         "python",
         "tools/playthrough.py",
         "cmp",
-        "130b_tech_list_stars,130c_tech_target_low_hp,117b_tech_target_marle_kneels,130d_item_hover_kept_scroll"
+        "130b_tech_list_stars,130c_tech_target_low_hp,117b_tech_target_marle_kneels,130d_item_hover_kept_scroll,101b_equip_list_reopen"
       ],
       "env": {},
       "expect": [
@@ -52573,7 +52575,8 @@
         "playthrough: 130c_tech_target_low_hp SAME -- locs 1D0 | story D4 | party 010605 | gold 43384 | hp 646 (1) | ctrl 1 | end picture 0 px at port -1",
         "playthrough: 117b_tech_target_marle_kneels SAME -- locs 165 | story C6 | party 000105 | gold 35384 | hp 301 (1) | ctrl 1 | end picture 0 px at port -1",
         "playthrough: 130d_item_hover_kept_scroll SAME -- locs 1D0 | story D4 | party 010605 | gold 43384 | hp 646 (1) | ctrl 1 | end picture 0 px at port +0",
-        "playthrough: 4/4 legs SAME"
+        "playthrough: 101b_equip_list_reopen SAME -- locs 130 12A 12E 131 12A 12E 12B 1F3 113 1F3 116 1F3 115 | story 98 | party 000501 | gold 2954 | hp 415 (2) | ctrl 9 | end picture 0 px at port +0",
+        "playthrough: 5/5 legs SAME"
       ],
       "pin": [
         "^playthrough: 1(30[bcd]|17b)_",
@@ -60241,7 +60244,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: tech-list-wraps-with-no-scroll leg 144 f33700 +450 frames of the leg's pad: 0 px differ at port -3"
+        "fieldpicture: tech-list-wraps-with-no-scroll leg 144 f33700 +450 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: tech-list-wraps-with-no-scroll "
@@ -60249,7 +60252,7 @@
       "tier": "full",
       "timeout_s": 2400,
       "note_pass": "the Tech list's cursor wraps at its ends when the list has no scroll range (C2/EA53)",
-      "notes": "THE TECH LIST WRAPS. C2/BB66-BB70 `STZ $0DDB / LDA #08 / STA $00 / LDY $0F49 / JSR C2/EA81`: a page of 8, $57 = max(0, n-8), $0DDC = min(n,8)-1; C2/B70A `JSR C2/EA53`: with $57 = 0 an edge wraps (Down -> $0DDB, Up -> $0DDC), with a range C2/B72F scrolls and stops. MEASURED on the rule's cartridge, playthrough leg 144 (f34134, Marle's eight techs, the cursor on the last): Down -> $54 = 00 (Aura), the blip on f34136, A opens Aura's target. The port clamped: its B presses closed the menu one press early and the leg ran 34 frames apart to its end (the f34200-f47058 samples the earlier audits filed as the load clock). On the cartridge's clock.",
+      "notes": "THE TECH LIST WRAPS. C2/BB66-BB70 `STZ $0DDB / LDA #08 / STA $00 / LDY $0F49 / JSR C2/EA81`: a page of 8, $57 = max(0, n-8), $0DDC = min(n,8)-1; C2/B70A `JSR C2/EA53`: with $57 = 0 an edge wraps (Down -> $0DDB, Up -> $0DDC), with a range C2/B72F scrolls and stops. MEASURED on the rule's cartridge, playthrough leg 144 (f34134, Marle's eight techs, the cursor on the last): Down -> $54 = 00 (Aura), the blip on f34136, A opens Aura's target. The port clamped: its B presses closed the menu one press early and the leg ran 34 frames apart to its end (the f34200-f47058 samples the earlier audits filed as the load clock). On the cartridge's clock. (Graded at port -3 until the Tech target's open held the description a pass, C2/B48B `INC $C1`: the bar stood a glyph ahead, which a picture one frame earlier hid. Now the menu's own -2.)",
       "mutations": [
         {
           "file": "src/field.c",
@@ -61112,6 +61115,74 @@
           "find": "      else if ((owEnterReq || g_owLead.enterReq) && !owVehicleModule",
           "replace": "      else if (((owEnterReq || g_owLead.enterReq) || (talkPressed && owPad)) && !owVehicleModule   /* MUT */",
           "why": "the phase-blind edge arm back: the entrance on the step's arrival frame, the fade a picture early"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-tech-target-open-holds-the-bar-a-pass-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "tech-target-open-holds-the-bar-a-pass"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: tech-target-open-holds-the-bar-a-pass leg 117b +260 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: tech-target-open-holds-the-bar-a-pass "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the Tech list's A holds the description bar one pass (C2/B48B `INC $C1` after C2/BE79): the target overlay's first picture keeps the list's last line",
+      "notes": "THE TECH LIST'S A DELAYS THE STRING TASK ONE PASS. The menu's scheduler (C2/81CA-81E6) walks slots X = 0, 8 .. $38 once per NMI flag: `LDY $B0,X / DEY / BMI / DEC $B1,X / BEQ run`; the yield C2/821E leaves state 2, count 1. Slot 8 is the screen handler, slot $10 the string task C2/FA9F (C2/FA49's spawn; C2/FAA5 `JSR C2/821E`, then one C2/0009 step of $0DC9 characters). The list's A (C2/B43A) ends `JSR C2/BE79 / INC $C1 / RTS`: BE79 yields at C2/BE98 after C2/BA2F, and the pass it returns in bumps slot $10's count 1 -> 2 before the scheduler reaches that slot, so the task is skipped that pass. MEASURED on the rule's cartridge, playthrough leg 117b (Marle's Cure, A while `Heal ally (Mo` is typed): C2/FAB2 one visit a frame f250-f256 and f258-f262, none on f257; C2/BE79 on f256, C2/BE9B and C2/BECC on f257; $C0/$C1 = 0102 at every pass's start. The port stepped the task on the return frame too: the bar a glyph ahead for three pictures (27 / 43 / 22 px, f260-f262). The two other callers of C2/BE79 in the port's model (the cast's redraw, the popup's end) do not pass C2/B48B. f240-285 at -2: 46 of 46 at 0 px. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "                if (menuTechOvFirst && g_strRun) g_strWait++;",
+          "replace": "                if (0 && menuTechOvFirst && g_strRun) g_strWait++;   /* MUT */",
+          "why": "no INC $C1: the string task steps on the frame the overlay's build returns, the bar a glyph ahead"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-equip-list-reopen-types-the-line-again-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "equip-list-reopen-types-the-line-again"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: equip-list-reopen-types-the-line-again leg 101b +10565 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: equip-list-reopen-types-the-line-again "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the Equip list opened again blanks the description bar and types the piece's line from its start (C2/A447 -> C2/F2F3, then C2/A5DF)",
+      "notes": "THE EQUIP LIST'S CLIMB ENDS ON A BLANK BAR. C2/A41A, the list's open, after its climb (C2/A4AF) and its scrollbar (C2/A463): `LDX #0025 / STX $9698 / LDA $0F00,X / JSR C2/F2F3 / INC $00C1` (C2/A441-A44D) -- the bar takes byte $25 of the candidate list C2/8953 built at $0F00 (0 past a short list's terminator, C2/8998), so C2/F2F3 redraws when $0D77 holds another id: C2/FA49 clears the line and spawns the string task, whose count the INC takes to 2. The next frame the cursor's preview (C2/A5C3 -> C2/A5DF) asks for the piece under the hand, another id again, and the line is typed from its start. MEASURED on the rule's cartridge (leg 101's Ruby Vest list, B while the line types, A again): C2/FA49 on f15 (the first open: $0D77 was 00, so A447's call does nothing), then f41 with $0D77 = 00 and f42 with 62; C2/FAB2 f42-f60. The port had no A447 call and kept $0D77 = 62 across the close: the reopened list showed the whole line at once (603 px on f10559, 560 .. 45 px to f10576). The port now keeps C2/8953's list at $0F00 / $0F62 and makes the call. Sibling: C2/A6CF `INC $C1` on the list's way back (measured: the bar is already empty, no picture). Found by a workflow's adversarial reader. Branch leg 101b; f10526-10580 at -2: 55 of 55 at 0 px. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "                                                               menuStrF2F3(s7, s7[0x0F25], 0, 24, 1);",
+          "replace": "                                                               /* MUT */",
+          "why": "no C2/A447 call: the reopened list keeps the old line whole instead of typing it again"
         }
       ],
       "inputs": [

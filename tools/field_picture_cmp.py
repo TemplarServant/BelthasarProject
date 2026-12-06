@@ -454,6 +454,12 @@ PICTURES = {
     # Leg 107 (the 2300 A.D. map, A on an entrance as a step arrives): C2/3567 takes it on the lead's next input frame;
     # the exit's fade begins on the cartridge's picture (f13462, the dust under it).
     'world-entrance-is-the-leads-input-frame': dict(leg='107_keepers_dome', at=0, frames=13462, own=True, clock=True),
+    # Leg 117b (the Tech list's A while the bar still types): C2/B48B `INC $C1` after C2/BE79 -- the string task skips
+    # the pass the overlay's build returns in, so the bar holds `Heal ally (Mo` one picture (f260).
+    'tech-target-open-holds-the-bar-a-pass': dict(leg='117b_tech_target_marle_kneels', at=0, frames=260, own=True, clock=True),
+    # Leg 101b (the Equip list closed with B and opened again on the same piece): the climb's end blanks the bar
+    # (C2/A447 -> C2/F2F3 with the list's byte $25) and C2/A5DF types the line again (f10565, eight glyphs in).
+    'equip-list-reopen-types-the-line-again': dict(leg='101b_equip_list_reopen', at=0, frames=10565, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

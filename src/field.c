@@ -4460,14 +4460,25 @@ static void menuSfxSilent(const char* what) {
 // fill zeroes them at the open, the ribbon's Item tab builder (C2/AD50) sets both to FF (C2:AD61), C2/AAB0 and C2/B39C
 // DEC $0D78, C2/AA79 and C2/B98F store FF in it.
 static int g_strN = 0, g_strRun = 0, g_strKind = 0, g_strX = 24, g_strPer = 1;
+static int g_strWait = 0;   // slot $10's count $C1 above its 1: passes the scheduler (C2/81D6 `DEC $B1,X / BEQ`) skips it
+                            // (C2/8249 spawns at 1; C2/B48B `INC $C1` is its one other writer on these screens)
 // C2/F943, the Config bar's own string task: the setting's name (FF:D3FE[$0DCE], cached in $0D77) one character a frame,
 // then, in the step that reads the name's terminator, the value ($0DCF, cached in $0D78) one a frame; a value change
 // alone clears the value and types it again.
 static int g_cfgPhase = 0, g_cfgNameN = -1, g_cfgValN = -1;
+// C2/8953's list in WRAM, as the ROM leaves it: the ids at $0F00,X (X from 0), their counts at $0F62,X, and C2/8998's
+// `STZ $0F00,X` after the last; C2/899C's sort swaps both in place. The bytes past the terminator keep what an earlier
+// build left -- C2/A447 reads one of them (`LDX #0025 / LDA $0F00,X`).
+static int menuEqCandidates(uint8_t* m, int gearSlot, int charId, uint8_t* cand, uint8_t* cnt) {
+  int n = CtMenuEquipCandidates(m, gearSlot, charId, cand, cnt);
+  for (int k = 0; k < n && k < 0x62; k++) { m[0x0F00 + k] = cand[k]; m[0x0F62 + k] = cnt[k]; }
+  if (n < 0x62) m[0x0F00 + n] = 0;
+  return n;
+}
 static void menuStrF2F3(uint8_t* m, int id, int kind, int x, int per) {
   if (!(m[0x0D78] & 0x80) && id == m[0x0D77]) return;       // 2F2F8 / 2BE44 BIT $0D78 / BMI; CMP $0D77 / BEQ
   m[0x0D77] = (uint8_t)id; m[0x0D78] = 0;                    // STA $0D77 / STZ $0D78
-  g_strN = 0; g_strRun = 1; g_strKind = kind; g_strX = x; g_strPer = per;   // $0DC5, $0DC9; JSR C2/FA49
+  g_strN = 0; g_strRun = 1; g_strWait = 0; g_strKind = kind; g_strX = x; g_strPer = per;   // $0DC5, $0DC9; JSR C2/FA49
 }
 
 // C2/EAF9 -- the other menu sound path. It posts command $19 (not $18) and STZs the throttle first,
@@ -16046,7 +16057,7 @@ int main(int argc, char** argv) {
                 if (menuScreen == 1) { menuEqSlide = 0; menuEqKey = -1; menuEqA45D = 0;     // C2/9C4C $84 := FF; C2/9C55
                                        s7[0x0D9A]--; }                                    //   (C2/A76C DEC $0D9A)
                                                                                           //   JSR C2/A71E: this frame is its setup
-                menuEqCount = CtMenuEquipCandidates(s7, 0, menuStatChar, menuEqCand, menuEqCnt);   // C2/9E9A
+                menuEqCount = menuEqCandidates(s7, 0, menuStatChar, menuEqCand, menuEqCnt);   // C2/9E9A
                 menuSfx(s7, 0x00, "charsel-confirm");        // C2/9C52 -> EAC2, id $00 (blip #2 is C2/9C5E's, below)
               }
               menuTechRefused: ;
@@ -16130,6 +16141,10 @@ int main(int argc, char** argv) {
                 // C2/BE79's second half, after its yield (C2/BE98): C2/BEDC lays the party's panels with the HP/MP they
                 // hold now and places the sprites (C2:BF2F), $0D75 = 3 (C2/BEAF), and queues BECE/BED5/FC3E. No input.
                 // This is the frame after the list's A or the popup's end.
+                // The list's A alone goes on to C2/B48B `INC $C1` when C2/BE79 returns, i.e. here: the string task's
+                // count (slot $10, after this handler's slot 8 in the pass) goes 1 -> 2, so the pass skips it once and
+                // the bar's line holds a frame. (A finished task's count is dead: C2/8249 rewrites it at the next spawn.)
+                if (menuTechOvFirst && g_strRun) g_strWait++;
                 menuTechOvBuild = 0; menuTechOvFirst = 0; s7[0x0D75] = 3;
                 menuTechPanelPoses(s7);                       // C2/BEDC's BF22: the members' poses on their HP
                 for (int k = 0; k < 3; k++) {
@@ -16239,7 +16254,7 @@ int main(int argc, char** argv) {
               // rebuilt for the new (slot, member) here (C2/8953, drawn by C2/A569 + FC1B: the old one stays up until now) and
               // the scrollbar task spawned (C2/A4A3 -> C2/8B93: STZ $0D9A).
               menuEqA45D = 0;
-              menuEqCount = CtMenuEquipCandidates(s7, menuEquipSlot, menuStatChar, menuEqCand, menuEqCnt);
+              menuEqCount = menuEqCandidates(s7, menuEquipSlot, menuStatChar, menuEqCand, menuEqCnt);
               s7[0x0D92] = 0x68; s7[0x0D93] = 0x62;          // C2/A45D LDX #6268 / STX $0D92
               menuEqScrollbarSeed(s7, menuEqCount);           // C2/A463
               menuSbTask = 1; s7[0x0D9A] = 0;
@@ -16289,7 +16304,7 @@ int main(int argc, char** argv) {
               } else {
                 // A on a gear row: C2/9C88 `LDA $0FC6 / BNE` enters the list; C2/9C8D `JMP C2/EACC` buzzes (id $01)
                 // when the count is zero.
-                menuEqCount = CtMenuEquipCandidates(s7, menuEquipSlot, menuStatChar, menuEqCand, menuEqCnt);
+                menuEqCount = menuEqCandidates(s7, menuEquipSlot, menuStatChar, menuEqCand, menuEqCnt);
                 if (menuEqCount > 0) { menuStatSub = 2; menuEqCell = 0; menuEqScroll = 0; menuEqListRise = 4;
                                        menuEqSlideDp(s7, 1, 1); menuEqSlideDp(s7, 0, 1);   // C2/A4AF's offsets, its first pass
                                        s7[0x0D9A] = 0xE5;             // C2/A41A -> C2/A4AF's first step: 2A565
@@ -16308,6 +16323,13 @@ int main(int argc, char** argv) {
                                                                // $0D13 / LDA #04 / STA $54 / PLP / JMP C2/EAC2` -- the list
                                                                // is live and blips (the cartridge's second `18 00` of every
                                                                // list opened, seven frames after C2/9C90's)
+                                                               // Before them C2/A441-A44D: `LDX #0025 / STX $9698 / LDA
+                                                               // $0F00,X / JSR C2/F2F3 / INC $00C1` -- the bar takes the
+                                                               // list's byte $25 (0 past a short list's end: a blank
+                                                               // line unless $0D77 is that already), and the string
+                                                               // task, if one runs, waits a pass more.
+                                                               menuStrF2F3(s7, s7[0x0F25], 0, 24, 1);
+                                                               if (g_strRun) g_strWait++;
                                                                menuSfx(s7, 0x00, "equip-list-drawn"); }
             } else if (menuEqListFall > 0) {                 // C2/A64D's yield, then C2/A697's loop: no input read
               menuEqListFall -= 4;
@@ -16392,7 +16414,7 @@ int main(int argc, char** argv) {
                 menuSfx(s7, 0xB5, "equip-commit");
                 menuSfx(s7, 0x00, "equip-commit-blip");      // C2/9CE4 JSR C2/EAC2: behind the $B5's throttle -- staged in
                                                              //   $1E00 / $1E01, never posted (C2/EB0E)
-                menuEqCount = CtMenuEquipCandidates(s7, menuEquipSlot, menuStatChar, menuEqCand, menuEqCnt);
+                menuEqCount = menuEqCandidates(s7, menuEquipSlot, menuStatChar, menuEqCand, menuEqCnt);
                 if (menuEqCell >= menuEqCount) menuEqCell = menuEqCount ? menuEqCount - 1 : 0;
                 if (menuEqScroll > menuEqCell) menuEqScroll = menuEqCell;
                 menuEqListFall = 32;                         // both A and B go back to the gear panel through C2/A64D
@@ -16914,8 +16936,9 @@ int main(int argc, char** argv) {
           if ((menuScreen == 1 || menuScreen == 2 || menuScreen == 3) && g_strRun) {   // C2/FAA5, the string task: one
                                                              //   C2/0009 step a frame (screen 1: the Equip list's bar),
             int sn = CtMenuStrLen(g_strKind, s7[0x0D77]);  //   $0DC9 decoded characters each, and the step that
-            if (g_strN < sn) g_strN += g_strPer;           //   reads the terminator ends it
-            if (g_strN >= sn) { g_strN = sn; g_strRun = 0; }
+            if (g_strWait) g_strWait--;                    //   reads the terminator ends it (C2/81D6: not this pass)
+            else { if (g_strN < sn) g_strN += g_strPer;
+                   if (g_strN >= sn) { g_strN = sn; g_strRun = 0; } }
           }
           if (menuScreen != 2) menuItemPinTask = 0;         // ($74 kills slot 6 with the screen)
           if (menuScreen != 5 && !(menuScreen == 0x07 && menuExchOn)) menuFormPickTask = 0;   // (the exchange runs the same task)
@@ -17005,7 +17028,7 @@ int main(int argc, char** argv) {
             menuStatChar = s7[0x2980 + menuStatSlot] & 7;
             const char* msub = getenv("CT_MENUSUB"); if (msub) menuStatSub = atoi(msub);   // 1 = detail/Equip
             if (menuScreen == 1)                          // the force skips the A-handler that builds the
-              menuEqCount = CtMenuEquipCandidates(s7, menuEquipSlot, menuStatChar,   // candidate list, so
+              menuEqCount = menuEqCandidates(s7, menuEquipSlot, menuStatChar,   // candidate list, so
                                                   menuEqCand, menuEqCnt);            // both gear substates
             { const char* mec = getenv("CT_EQUIPCELL"); if (mec) menuEqCell = atoi(mec); }  // would render empty
             if (menuScreen == 5) {                         // Form: the force skips the A-handler, so
