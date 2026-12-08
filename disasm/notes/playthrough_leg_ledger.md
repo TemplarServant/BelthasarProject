@@ -1312,3 +1312,11 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   Checks: field-picture-*-vs-cartridge, one an item family. Round 2 open: the $993A menu pass's consume frame (12 items;
   derived, build/_pt77/fix_round1/result_1.json), the fight boot over a field (snow tables, CC/E1B0's OBJ words), the
   ring's unknown tilemap words (40, 93), nine field items (result_2.json), the circles C0/21E1 entries 7-0A.
+  **Round 1b FIXED (the fight boot over a field, the map cells; re-audited 10 legs, no new run):**
+  - **C0/1899-18A0** (136 f804): the fight's entry builds FD/C2C1 with $53 bit 7 set: the wave phase $1DFB does not step.
+  - **CC/EE8C-EECB + CC/E1B0** (111 f8131-8134, 110, 114, 135): the boot fills $7E:2F00-$38FF and ships $7E:2D00 x $0C00
+    to VRAM $1800 on the boot NMI's step 3; field.c fieldBootObjSheet on CtBattleBootSheetFrame.
+  - **Map cells vouched** (40): a cell of $7E:3000-$7FFF comes from the port's packets only where every writer was seen
+    (field.c g_ctMapVouch, lz.c g_ctLzMapVouch, move.c bgRec).
+  Legs after it (frames that differ, full_a -> full_i8): 137 8083 -> 5235, 110 17 -> 2, 111 9 -> 0, 114 29 -> 22,
+  40 315 -> 306, 135 4 -> 2, 136 3 -> 1; 93 stays 8 (the menu's BG2 buffer $7E:3E00 is not modelled).

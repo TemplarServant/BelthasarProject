@@ -4932,6 +4932,24 @@ static int fieldOamRenderOn(void) {
 // first fight poses through the boot (631 px a picture). A battle-boot draw stamps each entry's OBJ priority for the fight's
 // own foreground pass (g_bObjSubPrio -> plot's g_bObjPrioMask) instead of the field's stencil.
 static uint8_t g_bootOam[0x220]; static uint16_t g_bootVram[0x8000]; static int g_bootHave;
+// ...but the OBJ tiles 180-1DF: the boot NMI's step machine (`$98CA`, CC/E000) ships the fight's common OBJ sheet in its
+// step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 (battle.c battleBootPalettes: CC/EE8C fills the mirror) -- on
+// the NMI at the head of the frame before the band's arm, while the field's OAM still stands. A field sprite on those
+// names shows the sheet's tiles from there (blank ones, mostly), and after the fight too until the field's drain uploads
+// its frame again (C0/CC78 -> C0/B1B2): the words stay in the field's VRAM. MEASURED on the rule's cartridge, playthrough
+// leg 111 (Mt. Woe, loc 189's sparkle on tiles 18C / 18E; the fight booted on f8131): VRAM $1800-$1DFF takes $7E:2D00..
+// on f8134, the sparkle is blank on c8134-c8135 (the boot's last two pictures) and on c10851-c10857 after the fight (its
+// frame uploaded on f10858, words $18C0 / $18F0 / $1980); the port drew it on all nine (20 px).
+static uint16_t g_fieldVram[0x8000];
+static int g_bootSheetDone;
+static void fieldBootObjSheet(const uint8_t* s) {
+  if (!s || g_bootSheetDone) return;
+  for (int k = 0; k < 0x600; k++) {
+    uint16_t w = (uint16_t)(s[0x2D00 + 2 * k] | (s[0x2D01 + 2 * k] << 8));
+    g_bootVram[0x1800 + k] = w; g_fieldVram[0x1800 + k] = w;
+  }
+  g_bootSheetDone = 1;
+}
 static const uint8_t* g_oamOvOam; static const uint16_t* g_oamOvVram; static const uint8_t* g_oamOvCgram; static int g_oamOvBattle;
 static int fieldOamDraw(CtScene* vm, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
                         const CtStencilSrc* sten, CtMotFrame* mot) {
@@ -6067,6 +6085,11 @@ static uint8_t g_ringKnown[0x1800];
 // ($6C1F + 32r, half b) keeps loc 0D6's 0100 words through 0D8's and 0DD's fills; the port forgot them at every
 // fill and drew the map's cells in screen column 0 (f3075-f3275). Derived by a workflow (an RE agent, skeptics).
 static int g_ringForeign;
+// The bytes of the WRAM map's page ($7E:3000-$7FFF) the port vouches for (move.c g_ctMapVouch, which bgRec reads for a
+// cell outside its layer's own map): none once another program has had the RAM.
+extern uint8_t g_ctMapVouch[0x5000];
+extern uint8_t* g_ctLzMapVouch;                          // (lz.c ct_lz_map_to_wram marks the cells it writes)
+static void fieldMapVouchForget(void) { memset(g_ctMapVouch, 0, sizeof g_ctMapVouch); }
 static void fieldRingForget(void) { memset(g_ringKnown, 0, sizeof g_ringKnown); }
 // THE FIELD MENU'S VRAM in the image ($6000-$77FF; C2/8000 -> C2/8096). C2/80F0 JSR C2/940D: a fixed-source DMA
 //   (channel 0, $4300 = 09 -> $2118/9, source C2:9510 = 00, count FFFF) from VMADD 0000 (C2/9469): every word becomes 0000.
@@ -6193,7 +6216,7 @@ static CtGwarp g_gwarp;
 static uint8_t g_gwWram[0x20000];
 static uint8_t g_gwPic[CAMW * CAMH * 3];
 static void stagePicOpen(void) {
-  fieldRingForget(); g_ringForeign = 1;                  // (a stage writes VRAM of its own)
+  fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                  // (a stage writes VRAM of its own)
   memset(&g_stagePic, 0, sizeof g_stagePic); CtSeqPicReset(&g_stagePic.p);
   memcpy(g_stagePic.p.vram, g_fieldVram, sizeof g_stagePic.p.vram);
   if (getenv("CT_STAGEPIC_TRACE")) { long n = 0; for (int i = 0; i < 0x8000; i++) n += g_fieldVram[i] != 0;
@@ -6394,14 +6417,9 @@ static uint8_t g_fieldCgram[0x200];
 // weave rows (F4 / F6 edges round FC FD / FE FF pairs whose attribute alternates 20 and 23, F5 / F7) and a bottom border
 // F8 (F9 FA)x15 FB. The band's colour math adds 8..1 over its first 40 lines and subtracts 0..7 over the next 39, five
 // lines a step (FD/D52D), none on the last.
-static uint8_t g_winRom[256 * 80 * 3];
-static int g_winRomColour = -1;
-static void fieldWindowFromRom(const uint8_t* s) {
-  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!s || !CtRomPtr(rom, rl, 0x3F9E10L, 8 * 0x280) || !CtRomPtr(rom, rl, 0x3FB210L, 0x80)) return;   // no ROM: the lift stays
-  int v = s[0x2991] & 7;
-  if (v == g_winRomColour) return;
-  uint16_t map[320]; int n = 0;                                   // C0/29F7, write for write
+// C0/29F7's ten map rows (320 words through the WRAM port into $7E:F000), write for write.
+static void fieldWin29F7(uint16_t* map) {
+  int n = 0;
 #define W29F7(t, a) (map[n++] = (uint16_t)((t) | ((a) << 8)))
   W29F7(0xF0, 0x20); for (int k = 0; k < 15; k++) { W29F7(0xF1, 0x20); W29F7(0xF2, 0x20); } W29F7(0xF3, 0x20);
   for (int y = 0; y < 2; y++) {                                   // LDY #0002 ... DEY / BRL
@@ -6420,6 +6438,36 @@ static void fieldWindowFromRom(const uint8_t* s) {
   }
   W29F7(0xF8, 0x20); for (int k = 0; k < 15; k++) { W29F7(0xF9, 0x20); W29F7(0xFA, 0x20); } W29F7(0xFB, 0x20);
 #undef W29F7
+}
+// C0/2B78's text map (256 words through the WRAM port into $7E:F000): sixteen runs of C0/2C32 -- `STA $80 / STY $80 /
+// INC A / CMP $01D9 / BNE`, then the last tile -- with Y = 29, the tiles 00-0F, 20-2F, 10-1F, 30-3F, 40-4F, 60-6F,
+// 50-5F, 70-7F, 80-8F, A0-AF, 90-9F, B0-BF, C0-CF, E0-EF, D0-DF, F0-FF (C0/2B8C-2C2B).
+static void fieldWin2B78(uint16_t* map) {
+  static const uint8_t run[16] = { 0x00, 0x20, 0x10, 0x30, 0x40, 0x60, 0x50, 0x70, 0x80, 0xA0, 0x90, 0xB0, 0xC0, 0xE0, 0xD0, 0xF0 };
+  for (int r = 0; r < 16; r++) for (int k = 0; k < 16; k++) map[r * 16 + k] = (uint16_t)((run[r] + k) | 0x2900);
+}
+// The window's two map uploads of the field NMI, C0/EA92's `$47` bits: bit 0 -> C0/6EB0, `$7E:F000` x $0280 to VRAM
+// word $1D00 (C0/29F7's rows); bit 1 -> C0/6EF1, `$7E:F000` x $0200 to VRAM word $1C00 (C0/2B78's text map). A fight's
+// return makes both again (C0/031C `JSL C0/29F7` + `LDA #09 / TSB $47`, C0/0343 `JSL C0/2B78` + `LDA #02 / TSB $47`):
+// the fight's boot wrote its OBJ sheet over those words (fieldBootObjSheet). MEASURED on the rule's cartridge,
+// playthrough leg 111 (the return from f10850): VRAM $1D00-$1DFF rewritten on f10852 and $1C00-$1CFF on f10854, both
+// to what they held before the fight; `$7E:F000` holds 29F7's rows on f10852-f10853 and 2B78's map from f10854.
+static void fieldWinMapUpload(uint8_t* s, int text) {
+  uint16_t map[320]; int n = text ? 256 : 320, vw = text ? 0x1C00 : 0x1D00;
+  if (text) fieldWin2B78(map); else fieldWin29F7(map);
+  for (int k = 0; k < n; k++) {
+    s[0xF000 + 2 * k] = (uint8_t)map[k]; s[0xF001 + 2 * k] = (uint8_t)(map[k] >> 8);
+    g_fieldVram[vw + k] = map[k];
+  }
+}
+static uint8_t g_winRom[256 * 80 * 3];
+static int g_winRomColour = -1;
+static void fieldWindowFromRom(const uint8_t* s) {
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  if (!s || !CtRomPtr(rom, rl, 0x3F9E10L, 8 * 0x280) || !CtRomPtr(rom, rl, 0x3FB210L, 0x80)) return;   // no ROM: the lift stays
+  int v = s[0x2991] & 7;
+  if (v == g_winRomColour) return;
+  uint16_t map[320]; fieldWin29F7(map);                           // C0/29F7
   const uint8_t* tl = CtRomPtr(rom, rl, 0x3F9E10L + (long)v * 0x280, 0x280);   // C0/6E5C's source
   const uint8_t* cw = CtRomPtr(rom, rl, 0x3FB210L + (long)v * 16, 16);   // C0/70E9: colour p of row 0 = word p of the record
   for (int y = 0; y < 80; y++) {
@@ -6602,6 +6650,7 @@ static void fieldMapFromWram(Field* f, const uint8_t* sw, const char* tag) {
   if (!f->sd || !sw) return;
   for (int L = 0; L < 3; L++) CtFieldScenePicRelease(f->sd, L, NULL, 0, 0);   // (the picture is the WRAM's again)
   fieldRingForget();                                     // (...and the tilemaps this WRAM's console held are not the image's)
+  fieldMapVouchForget();                                 // (a snapshot's WRAM: the --loadwram seed vouches for its own below)
   int md = CtFieldSceneMapFromWram(f->sd, sw), td = fieldTileAnimSeedShown(f->sd, sw);
   memcpy(g_fieldCgram, sw + 0x2200, sizeof g_fieldCgram);   // (a seed's CGRAM is not in the image: its page)
   int cd = CtFieldSceneSetCgram(f->sd, g_fieldCgram);
@@ -6754,6 +6803,26 @@ static void menuTechPanelPoses(const uint8_t* s7) {
   }
 }
 static void fieldExitPlaneWram(uint8_t* s, int loc);   // C0/A66B (below, with the treasure plane)
+// C0/0960's six character packets in WRAM. C0/099E-09D5 call C0/6D2F for the tileset's list bytes 0-5 (`$F6:1C00` + 8 x
+// the record's byte +1): `LDA [$D6] / CMP #FF / BEQ` skips an empty one; else `$0300-$0302` = the packet's address
+// (`$F6:2220` + 3 x the byte), 6D49 `LDA #3000 / STA $0303`, 6D58 `LDA #7E / STA $0305`, `JSL C3/0002` and C0/2DC8's DMA
+// of `$7E:3000` to VRAM. Every packet lands at $7E:3000 over the one before, and C0/A33B (A521..) then writes the map's
+// own cells only: what is left of the packets stays in the cells past each layer's width, where a mask that reaches
+// further reads them (move.c bgRec). MEASURED on the rule's cartridge, playthrough leg 40 (the load of loc 0DD at
+// f1957; BG1 and BG2 `$20` wide): PEEK_WRITEWATCH=3020:8 -- C3:0636 on f1957-f1958 and no C0:A54F after it;
+// `$7E:3020..` = D1 2E C1 3E.. on f2910, where the port kept loc 0D8's cells (1346 bytes of $7E:3000-$3FFF).
+static void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t* s) {
+  int ts = CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 1);
+  if (ts == 0xFF) return;                                                      // C0/0966 `CMP #FF / BNE / RTS`
+  for (int i = 0; i < 6; i++) {
+    int idx = CtRomByte(rimg, rl, 0x361C00L + (long)ts * 8 + i);
+    if (idx == 0xFF) continue;
+    long pe = 0x362220L + (long)idx * 3;
+    unsigned a = (unsigned)CtRomByte(rimg, rl, pe) | ((unsigned)CtRomByte(rimg, rl, pe + 1) << 8) | ((unsigned)CtRomByte(rimg, rl, pe + 2) << 16);
+    size_t n = ct_lz_decompress_bounded(rimg, (size_t)rl, s + 0x3000, 0x10000 - 0x3000, ct_lz_hirom_offset(a));
+    for (size_t k = 0; k < n && k < sizeof g_ctMapVouch; k++) g_ctMapVouch[k] = 1;
+  }
+}
 static void fieldMapHeaderStage(uint8_t* s, int loc) {
   long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
   fieldPaletteRows(s, loc);                                                    // C0/7084 (C0/70E9 is C0/286C's)
@@ -6764,8 +6833,11 @@ static void fieldMapHeaderStage(uint8_t* s, int loc) {
     // Readers: C0/A429 / A44C below (`AND #13` on $0BD7/$0BD8, copied to $2C66/$2C67 by C0/0691 for CD/0453's bit-2
     // test), C0/0A14 and the BG3 tilemap gate.
     if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[0x01BB] = 1;   // (the record: romview.h)
+    if (s) fieldTilePacketsWram(rimg, rl, loc, s);                             // C0/6D2F's scratch, $7E:3000
     if (s) ct_lz_load_anim_tiles(rimg, (size_t)rl, loc, s);                    // C0/6D65 / 6D97: packets 6-7 -> $7F:6000 / 7000
+    g_ctLzMapVouch = g_ctMapVouch;
     if (s) ct_lz_map_to_wram(rimg, (size_t)rl, loc, s);                         // C0/A521-A66B: the cells at $7E:3000..30C0/7000
+    g_ctLzMapVouch = NULL;
     if (s) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + 0xB000);              // C0/09DD -> $7E:B000, kept when FF: after
     if (s) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + 0xC000);             // C0/0A14 -> $7E:C000 (the BG3 assembly)
                                                                                  //   the race 1B1's fill reads the credits'
@@ -10317,7 +10389,8 @@ static void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
 static int g_resumeRebuildLoc = -1;
 static void fieldResumeRebuild(uint8_t* s, int loc, int part) {
   long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
-  if (part & 1) if (rimg) { ct_lz_map_to_wram(rimg, (size_t)rl, loc, s); fieldExitPlaneWram(s, loc); }   // 0316 C0/A33B
+  if (part & 1) if (rimg) { g_ctLzMapVouch = g_ctMapVouch; ct_lz_map_to_wram(rimg, (size_t)rl, loc, s); g_ctLzMapVouch = NULL;
+                            fieldExitPlaneWram(s, loc); }                                               // 0316 C0/A33B
   if (part & 2) if (rimg) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + 0xB000);                      // 0324 C0/09DD
   if (part & 4) if (rimg) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + 0xC000);                     // 032A C0/0A14
   if (part & 8) fieldChestPrebumpWram(s, CtWramGlb(fieldWram()), loc, 0, 0);                          // 0333 C0/A712
@@ -10347,6 +10420,9 @@ static int fieldBattleResume(CtScene* vm, CtBattleHost* h, int stage) {
   if (stage == 0) fieldResumeRebuild(s, loc, 1);          // 0316 C0/A33B
   // C0/032D JSR C0/56D4 / C0/0330 JSR C0/595C run after C0/0327's wait, in stage 2 below (obj0 slot 1's `EA 18` posts
   // `$1E01 = 18` at the ack + 2). field_load_cost.md sec. 16.
+  // C0/031C `JSL C0/29F7` and C0/0320 `LDA #09 / TSB $47`, before C0/0324: the window's map rows, uploaded by the NMI
+  // that ends this segment (bit 0, C0/6EB0; bit 3's C0/6F5E the NMI after).
+  if (stage < 0 || stage == 1) fieldWinMapUpload(s, 0);
   if (stage == 1) fieldResumeRebuild(s, loc, 2);          // 0324 C0/09DD
   if (stage == 2) fieldResumeRebuild(s, loc, 4);          // 032A C0/0A14
   int stall = 0;
@@ -10360,6 +10436,7 @@ static int fieldBattleResume(CtScene* vm, CtBattleHost* h, int stage) {
   // Every return that reaches C0/0304 runs it: a won fight and a lost one that continues (C0/0289-029E: `$7F01EC` 0 ->
   // BRL 0304; 1 with `$2A1F` bit 5 -> BNE 0304, the same tail).
   if (stage < 0 || stage == 3) {
+    fieldWinMapUpload(s, 1);                                 // 0343 `JSL C0/2B78`, 0347 `LDA #02 / TSB $47` (C0/6EF1)
     if (s[0x2A1F] & 0x80) s[0x103FE] = 3;                    // 035D-035F, $7F is at +0x10000 in the flat image
     else CtSceneBattleReturn(vm);                            // 0353-038C seed barrier + VM-CALL the followers
   }
@@ -10651,7 +10728,8 @@ static void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
   memcpy(s + 0x12000, s + 0x0920, 0x14E0); g_battleObjSaved = 1; g_battleEndFeetOn = 0;
   // ...and what the field's NMI last shipped to the PPU, which the boot's pictures keep (fieldOamDraw's g_oamOv*)
   memcpy(g_bootOam, s + 0x0700, sizeof g_bootOam); memcpy(g_bootVram, g_fieldVram, sizeof g_bootVram);
-  g_bootHave = 1; g_ringForeign = 1;                      // (a fight's programs write VRAM the image does not follow)
+  g_bootHave = 1; g_ringForeign = 1; fieldMapVouchForget();                      // (a fight's programs write VRAM the image does not follow)
+  g_bootSheetDone = 0;                                    // (CC/E1B0's upload is this boot's: fieldBootObjSheet)
   // MEASURED on the rule's cartridge, playthrough leg 117 (Kajar, the fight from f18437): the statue's OBJ palette 2,
   // which a field record was lifting (`$2344` 1042 -> 3146 -> 7FFF on f18436-f18440), shows lit on the boot's pictures;
   // drawn from the CGRAM the field's NMI shipped before the entry, the port's was the dim one (676 px a picture,
@@ -12132,6 +12210,7 @@ int main(int argc, char** argv) {
         // ...and its BG: the maps as its WRAM holds them (an open door is a bumped cell there, C0/0D4C) and the frame each
         // animated record shows (the seed's VRAM is not in the image); the colours follow the live page every frame.
         fieldMapFromWram(&f, CtSceneMem7E(f.vm), "loadwram");
+        memset(g_ctMapVouch, 1, sizeof g_ctMapVouch);   // (the seed is the cartridge's WRAM, every byte of it)
         g_fieldVramReal = fieldSeedVramFromEnv("loadwram");   // (no VRAM with the seed: the OBJ words are not the cartridge's)
         free(wram);
       } else fprintf(stderr, "[loadwram] FAILED to find RAM block in %s\n", loadWramPath);
@@ -13025,7 +13104,7 @@ int main(int argc, char** argv) {
       CtWorldTilemapBuild(&wd.stm, wd.wram, &wd.cam);
       wd.entryLatch = (uint16_t)(hw[0x1B32] | (hw[0x1B33] << 8));
       { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); if (rimg) CtWorldSetRom(rimg, rl); CtWorldSetIrisCircle(CtIrisCircleImage); }
-      g_owNoMarker = 0; inWorld = 1; worldTick = 0; fieldRingForget(); g_ringForeign = 1; fade = 0; fadeBri = 15; pendKind = 0;
+      g_owNoMarker = 0; inWorld = 1; worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fade = 0; fadeBri = 15; pendKind = 0;
       fprintf(stderr, "[loadwram] a world capture: world %d entered at its own (%d,%d), camera (%d,%d)\n",
               wl - 0x1F0, wpx, wpy, wd.cam.bg1h, wd.cam.bg1v);
     }
@@ -13486,7 +13565,7 @@ int main(int argc, char** argv) {
           g_owNoMarker = ngIntro ? 1 : 0;              // era-OBJ suppression tracks cutscene mode ($027C=0):
           // 1 = the intro pan + its post-pan fade-out (non-interactive); 0 = an interactive overworld entry
           // (a normal door/world-exit), where the "1000 A.D." placard is allowed once the player idles >=84.
-          inWorld = 1; worldTick = 0; fieldRingForget(); g_ringForeign = 1;
+          inWorld = 1; worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();
           if (worldTest) { wtStage = (wtStage == 2) ? 3 : 1;
             printf("worldtest: on the OVERWORLD at (%d,%d), stage %d\n", pendWX, pendWY, wtStage); }
         }
@@ -15372,8 +15451,8 @@ int main(int argc, char** argv) {
           // ROM $7E:0194-0196, the party shadow C0/1A1B compares against on the way out. Taken here,
           // with the rest of the C0/011B field-state save, so a Form exchange is detectable at close.
           mSave.party[0] = s7[0x2980]; mSave.party[1] = s7[0x2981]; mSave.party[2] = s7[0x2982];
-          if (inWorld) { fieldRingForget(); g_ringForeign = 1; }   // (the overworld's image is not the field's)
-          else { fieldRingMenuOpen(menuExchOn != 0, menuLoaderOn != 0); g_ringForeign = 0; }   // C2/8096 -> C2/940D + records
+          if (inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); }   // (the overworld's image is not the field's)
+          else { fieldRingMenuOpen(menuExchOn != 0, menuLoaderOn != 0); g_ringForeign = 0; fieldMapVouchForget(); }   // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
           menuPhase = 2; menuT = 0; prevBBtn = 1; menuSprBuiltAtP = 0;   // require a fresh B press to close ($00F6 is an
                                                              // edge byte - a key held across the open must not
                                                              // instantly dismiss the screen)
@@ -20121,9 +20200,17 @@ int main(int argc, char** argv) {
       // 134, idle, the port's picture is the cartridge's two frames on to the pixel (0 of 57344 differing at +12, +40
       // and +133 frames; with row r on transfer r, 43 rows of 224 equal); the End of Time's (leg 130's end) the same.
       g_bg3RowOn = 0;
-      if (!battlePhase && (pg[0x0128] & 0x08)) {
+      // Under a fight's boot the tables are still the field's: the fight's NMI and IRQ come on the module's third tick
+      // (battle.c battleFightNmiOn; D1/F1B0), and until then the field's NMI C0/EA63 runs FD/C1EE on the set $0153 names --
+      // the entry's build C0/1899-18A2 (FD/C2C1 under $53 bit 7: the battle tail, no wave step) is one of them. The page
+      // ($1D87-$1D92) is C0/0918's copy; $0128, $0153 and the tables in $7F are where they always are. MEASURED on the
+      // rule's cartridge, playthrough leg 136 (Death Peak's snow, the fight from f804): c805 is set A as f803 built it
+      // (the wave at $1DFB AD) and c806 set B, whose wave words are still f802's -- c804's picture to the pixel; the port
+      // drew the boot's pictures with no line wave at all (19240 px).
+      const uint8_t* rw = CtSceneMem7E(f.vm);
+      if ((!battlePhase || !CtBattleFightNmiOn(&liveHost)) && (rw[0x0128] & 0x08)) {
         static HdmaHeld ch3[CAMH];
-        fieldHdmaWalk(pg + 0x10000, (pg[0x0153] & 0x0F) ? 0x133D : 0x1085, 4, ch3, CAMH);
+        fieldHdmaWalk(rw + 0x10000, (rw[0x0153] & 0x0F) ? 0x133D : 0x1085, 4, ch3, CAMH);
         int h0 = ch3[0].b[0] | (ch3[0].b[1] << 8), v0 = ch3[0].b[2] | (ch3[0].b[3] << 8), wave = 0;
         for (int r = 0; r < CAMH; r++) {
           int rr = r ? r - 1 : 0;                          // picture row r shows the transfer before it (above)
@@ -20132,15 +20219,16 @@ int main(int argc, char** argv) {
           if (vr == v0 && hr != h0) wave = 1;
         }
         if (wave) {
-          int cxp = (int16_t)(pg[0x1D8F] | (pg[0x1D90] << 8)) - o3x, cyp = (int16_t)(pg[0x1D91] | (pg[0x1D92] << 8)) - o3y;
+          // (the counters' offsets as the page has them: a fight's fill-word step, g_bDriftAdj, is not the camera's)
+          int cxp = (int16_t)(pg[0x1D8F] | (pg[0x1D90] << 8)) - (o3x - g_bDriftAdj[2]), cyp = (int16_t)(pg[0x1D91] | (pg[0x1D92] << 8)) - (o3y - g_bDriftAdj[3]);
           // ...that camera as the picture shows it: BG1's word in the set on screen ($7F:1508 / 150A, set B +4), as the
           // crop below takes it -- a main loop parked before C0/00C7 keeps the last set while the live camera stepped.
           // MEASURED on the rule's cartridge, playthrough leg 122 (f69967-f69986, `$0153` held 00): `$1D89` = 0011
           // live against `$7F:150A` = 0010 shown; the port's BG3 sat on the live camera, a line off the crop (12512 px).
-          if (!(pg[0x0153] & 0x80)) {
-            unsigned t = (pg[0x0153] & 0x01) ? 4 : 0;
-            cxp -= (int16_t)((pg[0x1D87] | (pg[0x1D88] << 8)) - (pg[0x11508 + t] | (pg[0x11509 + t] << 8)));
-            cyp -= (int16_t)((pg[0x1D89] | (pg[0x1D8A] << 8)) - (pg[0x1150A + t] | (pg[0x1150B + t] << 8)));
+          if (!(rw[0x0153] & 0x80)) {
+            unsigned t = (rw[0x0153] & 0x01) ? 4 : 0;
+            cxp -= (int16_t)((pg[0x1D87] | (pg[0x1D88] << 8)) - (rw[0x11508 + t] | (rw[0x11509 + t] << 8)));
+            cyp -= (int16_t)((pg[0x1D89] | (pg[0x1D8A] << 8)) - (rw[0x1150A + t] | (rw[0x1150B + t] << 8)));
           }
           o3x = (int16_t)h0 - cxp; o3y = (int16_t)v0 - cyp;   // (the camera in the canvas's pixels, as the counters' offsets had it)
           g_bg3RowOn = 1; g_bg3RowY0 = cyp;
@@ -20195,8 +20283,22 @@ int main(int argc, char** argv) {
     // (CtFieldNmiTilemapArm on the $46 this frame left). The other programs' NMIs upload their page every frame.
     if (f.vm) {
       const uint8_t* cw = CtSceneMem7E(f.vm);
+      static uint8_t cgBefore[sizeof g_fieldCgram];          // (what the NMI that ended the frame before shipped)
+      memcpy(cgBefore, g_fieldCgram, sizeof cgBefore);
       if (!(fieldNmi && CtFieldNmiTilemapArm(cw[0x0146]))) memcpy(g_fieldCgram, cw + 0x2200, sizeof g_fieldCgram);
       else if (getenv("CT_XFERTRACE")) printf("nmi: f%d $46=%02X tilemap -- no CGRAM\n", frameNo, cw[0x0146]);
+      // ...and the frames of a fight's entry before the module's own NMI is installed (battle.c battleFightNmiOn: the
+      // frame op D8 ran in, C0/1895-18A4's, C1/0000's first) end in that same NMI, C0/EA63 -> EB86 `JSR C0/712E`: the
+      // page as each frame's main thread left it -- a colour record's step (FD/E39C: the main loop's C0/00CD, and
+      // C0/00E6 inside the entry's C0/189D `JSR C0/00DE`) is on the screen from the frame after its store. The frame
+      // op D8 ran in is still a field picture (this frame's page, like any field frame's); the two after it are
+      // drawn a frame nearer the cartridge's (a fight's pictures are), so they take the page the NMI BEFORE this
+      // frame shipped. MEASURED on the rule's cartridge. Playthrough leg 137 (Death Peak; op D8 on f20897, C0/189D's
+      // build on f20898): FD:E563 turns `$2254-$225D` on f20897 and c20898 shows them; the port's boot kept the copy
+      // of the frame before for one more picture (168 px of the snow's cycling colours). Leg 125 (the Blackbird, loc
+      // 170; C0/189D's build on f90636: `$0153` 01 -> 00, `$0158` 14 -> 15): `$229A` 386A -> 7C1F on f90636 itself,
+      // c90636 still shows 386A and c90637 the new colour (27 px with this frame's page on both pictures).
+      if (battlePhase && !CtBattleFightNmiOn(&liveHost)) memcpy(liveHost.fxCgram, liveHost.frames ? cgBefore : g_fieldCgram, sizeof liveHost.fxCgram);
     }
     if (fieldNmi) {
       uint8_t* bw = CtSceneMem7E(f.vm);
@@ -20384,7 +20486,7 @@ int main(int argc, char** argv) {
     // draws the map past the tilemap's 256 columns and keeps the map in the middle too).
     if (f.sd) {
       int ringOn = f.vm && !inWorld && (!menuPhase || fieldHeld) && !gameOver && wideW <= CAMW;
-      if (inWorld) { fieldRingForget(); g_ringForeign = 1; }   // (another program's VRAM; the field menu's is the image's
+      if (inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); }   // (another program's VRAM; the field menu's is the image's
                                                              //  own: fieldRingMenuOpen, the menu block's FC4C mark)
       int rb[3] = { 0x6000, 0x6800, 0x7000 }, rs[6] = { 0, 0, 0, 0, 0, 0 };
       if (ringOn) {
@@ -21668,6 +21770,9 @@ int main(int argc, char** argv) {
         g_mot = km; g_bObjPrioMask = kp; g_motOwn = CT_MOT_FIXED; g_bObjPalCur = -1; g_bObjSubPrio = -1;
         battleObjCellLimits(); g_bCellMode = 2; g_bCellSeq = 0;
       }
+      // (CC/E1B0's sheet is in VRAM from the NMI at the head of the frame before the arm, and a fight's picture is the
+      //  cartridge's of the frame after: the boot's last two pictures)
+      if (battlePhase && g_bootHave && liveHost.frames >= CtBattleBootSheetFrame(&liveHost) - 1) fieldBootObjSheet(bmem);   // (- 1: the fight picture is P + 1)
       if (g_bFieldOam && g_bootHave && fieldOamRenderOn() && f.vm && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)
         // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
         //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)
@@ -22219,7 +22324,7 @@ int main(int argc, char** argv) {
       // text tilemap under 06B's second BG1 half), so a stage that drew takes its image back to the field's.
       if (raceOn || (endOn >= 2 && endOn <= 6) || (endOn == 1 && CtEndingPicHas(w[0x0384])))
         memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram);
-      fieldRingForget(); g_ringForeign = 1;                          // (a stage's VRAM is not the field's tilemaps)
+      fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                          // (a stage's VRAM is not the field's tilemaps)
       printf("sequence: entry %d (native) ended after %d frames from C3:0000\n", w[0x0384] & 0x1F, frameNo - seqOpenFrame + 1);
       printf("sequence: the %s ended (%s) -> reboot into loc %03X\n", raceOn ? "race" : endOn == 2 ? "panorama" : endOn == 3 ? "fall"
              : endOn == 5 ? "Epoch's dive" : "ending", st == 2 ? "soft reset" : "$7E:0000=1", w[0x0100] | (w[0x0101] << 8));
@@ -22231,7 +22336,7 @@ int main(int argc, char** argv) {
     if (gwN && gwNState != 0) {
       uint8_t* w = CtWramSys(fieldWram());
       memcpy(w, g_gwWram, 0x20000);                                  // the program's WRAM: the flags FD/EAB7 restored, $0100 staged
-      memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldRingForget(); g_ringForeign = 1;
+      memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();
       printf("gatewarp: op-0xFF %02X ran %d frames -> JML C0:0000\n", gwOp, gwN->frames);
       gwN = NULL; gwNState = 0;
       CtSceneGateWarpDone(f.vm); gwPhase = 0;

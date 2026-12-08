@@ -897,6 +897,10 @@ int ct_lz_load_assembly3(const uint8_t* rom, size_t romLen, int loc, uint8_t* as
 // byte 1 bit 7, then the properties over A's dims, three bytes a cell to $30C0 / $7000 / $7040, or with bit 7
 // of the first a run (`AND #7F`, two bytes, a count, 0 = 256; C0/A61A-A669). Stages build their own tilemap
 // from these cells. Returns 1 when written.
+// The cells this routine writes, for a host that keeps count of them (one byte a byte of $7E:3000-$7FFF, set to 1;
+// NULL = no count): field.c's g_ctMapVouch, read by move.c bgRec.
+uint8_t* g_ctLzMapVouch = NULL;
+#define LZV(a) do { if (g_ctLzMapVouch && (a) >= 0x3000 && (a) < 0x8000) g_ctLzMapVouch[(a) - 0x3000] = 1; } while (0)
 int ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e) {
   if (!rom || !s7e || loc < 0 || loc > 511) return 0;
   const size_t REC = 0x360000u + (size_t)loc * 14;
@@ -922,9 +926,9 @@ int ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e) 
   int wC = ((b1 & 3) + 1) * 16, hC = ((b1 & 0x0C) + 4) * 4;                 /* A3C1-A3D6 */
   int hasC = (b1 & 0x80) != 0;                                              /* A38B: $0BCA */
   size_t p = 6;
-  for (int r = 0; r < hA; r++) for (int c = 0; c < wA; c++) s7e[0x3000 + r * 256 + c] = (p < n) ? img[p++] : 0;
-  for (int r = 0; r < hB; r++) for (int c = 0; c < wB; c++) s7e[0x3040 + r * 256 + c] = (p < n) ? img[p++] : 0;
-  if (hasC) for (int r = 0; r < hC; r++) for (int c = 0; c < wC; c++) s7e[0x3080 + r * 256 + c] = (p < n) ? img[p++] : 0;
+  for (int r = 0; r < hA; r++) for (int c = 0; c < wA; c++) { s7e[0x3000 + r * 256 + c] = (p < n) ? img[p++] : 0; LZV(0x3000 + r * 256 + c); }
+  for (int r = 0; r < hB; r++) for (int c = 0; c < wB; c++) { s7e[0x3040 + r * 256 + c] = (p < n) ? img[p++] : 0; LZV(0x3040 + r * 256 + c); }
+  if (hasC) for (int r = 0; r < hC; r++) for (int c = 0; c < wC; c++) { s7e[0x3080 + r * 256 + c] = (p < n) ? img[p++] : 0; LZV(0x3080 + r * 256 + c); }
   { int r = 0, c = 0, left = 0; uint8_t q1 = 0, q2 = 0, q3 = 0;
     while (r < hA) {
       if (left == 0) {
@@ -934,6 +938,7 @@ int ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e) 
         else          { q1 = v; q2 = (p < n) ? img[p++] : 0; q3 = (p < n) ? img[p++] : 0; left = 1; }
       }
       s7e[0x30C0 + r * 256 + c] = q1; s7e[0x7000 + r * 256 + c] = q2; s7e[0x7040 + r * 256 + c] = q3;
+      LZV(0x30C0 + r * 256 + c); LZV(0x7000 + r * 256 + c); LZV(0x7040 + r * 256 + c);
       left--;
       if (++c >= wA) { c = 0; r++; }
     } }

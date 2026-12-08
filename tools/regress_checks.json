@@ -58446,7 +58446,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldring: half-camera-edge leg 40 +2846 frames of the leg's pad: BG1 1958 known words, 0 not the cartridge's; BG2 1756 known words, 0 not the cartridge's; BG3 2048 known words, 0 not the cartridge's",
+        "fieldring: half-camera-edge leg 40 +2846 frames of the leg's pad: BG1 2042 known words, 0 not the cartridge's; BG2 1793 known words, 0 not the cartridge's; BG3 2048 known words, 0 not the cartridge's",
         "fieldring: half-camera-edge picture: 0 px differ at port -2; cells drawn from the tilemap BG1 0 BG2 12 BG3 0"
       ],
       "pin": [
@@ -61591,6 +61591,108 @@
           "find": "      if (c) owBg3WaveTick(c, ram, ram);",
           "replace": "      if (c) owBg3WaveTick(c, ram, NULL);   /* MUT */",
           "why": "the dust phase is not stored back to $7E:01E2: the second world stay starts from another phase"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-fight-boot-builds-hdma-with-the-fight-bit-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "fight-boot-builds-hdma-with-the-fight-bit"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: fight-boot-builds-hdma-with-the-fight-bit leg 136 +806 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: fight-boot-builds-hdma-with-the-fight-bit "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the fight's entry builds the HDMA tables with $53 bit 7 set (C0/1899-18A0): the field wave does not step on the boot's pictures",
+      "notes": "THE FIGHT'S ENTRY BUILDS THE HDMA TABLES WITH $53 BIT 7 SET. C0/1899 `LDA #80 / TSB $53`, C0/189D JSR C0/00DE -> FD/C2C1, C0/18A0 `LDA #80 / TRB $53`: mode 0 ends in the battle tail (FD/C401 / C95D: the scroll words of C0/0918's copy at $7F:3467), not in FD/C5E2 / C732, so the wave's phase $1DFB does not step and the set's wave words stay the last field build's. MEASURED on the rule's cartridge, leg 136 (Death Peak's snow, the fight from f804): $0153 00 -> 01 and $0158 78 -> 79 on f804 with $1DFB held AD; the port's plain build stepped it to AE and rewrote the wave (19240 px on the boot's two pictures). battle.c: the boot tick's build sets and clears bit 7. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "s[0x0153] |= 0x80; CtHdmaTableBuild(s); s[0x0153] &= 0x7F;",
+          "replace": "CtHdmaTableBuild(s);   /* MUT */",
+          "why": "the boot's build runs without $53 bit 7: the field wave steps and rewrites the set"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-fight-boot-uploads-the-object-sheet-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "fight-boot-uploads-the-object-sheet"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: fight-boot-uploads-the-object-sheet leg 111 +8135 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: fight-boot-uploads-the-object-sheet "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the fight's boot fills $7E:2F00-$38FF (CC/EE8C) and ships the OBJ sheet on the boot NMI's step 3 (CC/E1B0)",
+      "notes": "THE FIGHT'S BOOT SHIPS ITS OBJ SHEET. CC/EE8C-EECB (inside JSL CC/ED87, before its palettes) fills the wiped mirror: sixteen 2bpp tiles of $D1:4C80 with 16 zeros after each at $7E:2F00-$30FF, then $D1:3900 x $800 at $7E:3100-$38FF; the boot NMI's step 3 (CC/E1B0, `$98CA`) ships $7E:2D00 x $0C00 to VRAM word $1800 (OBJ tiles 180-1DF). MEASURED on the rule's cartridge, leg 111 (Mt. Woe, the fight booted on f8131): `$98CA` 01-04 on f8131-f8134 and VRAM $1800-$1DFF = $7E:2D00.. from f8134. battle.c battleBootPalettes fills the mirror; field.c fieldBootObjSheet uploads it on CtBattleBootSheetFrame. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "liveHost.frames >= CtBattleBootSheetFrame(&liveHost) - 1) fieldBootObjSheet(bmem);",
+          "replace": "liveHost.frames >= CtBattleBootSheetFrame(&liveHost) - 1) (void)bmem;   /* MUT */",
+          "why": "the boot never ships the fight's OBJ sheet: tiles 180-1DF keep the field's"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-map-cells-from-the-vouched-packets-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "map-cells-from-the-vouched-packets"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: map-cells-from-the-vouched-packets leg 40 +2910 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: map-cells-from-the-vouched-packets "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "map cells are read from the port's packets only where every writer was seen",
+      "notes": "A MAP CELL IS THE CARTRIDGE'S ONLY WHERE THE PORT SAW EVERY WRITER. The cells of $7E:3000-$7FFF are read from the port's own tile packets only where every writer since a moment the WRAM was the cartridge's was seen: a seed's whole image, the load's six character packets (C0/6D2F decompresses them to $7E:3000 one over the other before C0/A33B lays the map's cells), the cells themselves; none after a fight, a menu, the overworld or a stage, which use that RAM for their own. field.c g_ctMapVouch (lz.c g_ctLzMapVouch counts the decompressor's bytes), read by move.c bgRec. Leg 40 (the Guardian's room, loc 0DD's camera scrolling): BG2 words of column 0, rows 29-31, which the port's image held with the cartridge's values but marked unknown, so the compose drew the map there (f2910-3054, one frame in 16, 8-24 px). On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "if (gBgCellOut && X + 0xC0 < 0x5000 && g_ctMapVouch[X + L * 0x40]",
+          "replace": "if (0 && gBgCellOut && X + 0xC0 < 0x5000 && g_ctMapVouch[X + L * 0x40]",
+          "why": "no cell is vouched for: the cells come from the reconstruction"
         }
       ],
       "inputs": [

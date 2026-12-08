@@ -13,4 +13,9 @@ int  CtVmHdmaAhead(const uint8_t* w128, int off7f);
 uint8_t* CtFieldSceneBakeLayersOffPrio(void* h, int layersOff, int* outW, int* outH, uint8_t** outCov, uint8_t** outPrio);   // the bake without BL bits, with that compose's own priority mask
 int   CtFieldSceneSetBg2Lines(void* h, const int16_t* hofs, const int16_t* vofs, int narrow);   // BG2's scroll, a pair a line (HDMA channel 2); NULL = one scroll
 
+// battle.c: the boot's timeline, for the field's picture of a fight's first frames.
+struct CtBattleHost;
+int  CtBattleFightNmiOn(const struct CtBattleHost* h);       // the fight's NMI installed (D1/F1B0, the third tick)
+int  CtBattleBootSheetFrame(const struct CtBattleHost* h);   // the frame CC/E1B0 ships the fight's OBJ sheet to word $1800
+
 #endif

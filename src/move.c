@@ -2802,6 +2802,11 @@ static int gBgColWords[3];                               // the words each layer
 // words of another room on the cartridge). Such words go to the image marked (g_ctVramMapDma 2), one flag a buffer word.
 static uint8_t gBgOut[0x1800 / 2];                       // per word of $7E:C800-$DFFF
 static uint8_t gBgCellOut;                               // the cell bgRec last read is outside the layer's map
+// ...unless the host has seen every writer of that byte since a moment its WRAM was the cartridge's: one flag a byte of
+// $7E:3000-$7FFF (field.c fieldMapVouch*: a seed's whole image; the load's six character packets, which C0/6D2F
+// decompresses to $7E:3000 one over the other before C0/A33B lays the map's own cells; the cells themselves -- and none
+// after a fight, a menu, the overworld or a stage, which use that RAM for their own). All zero = no byte vouched for.
+uint8_t g_ctMapVouch[0x5000];
 static void bgPutW(const uint8_t* r, int a) {
   gBgOut[(gBgW - (r + 0xC800)) >> 1] = gBgCellOut;
   *gBgW++ = r[a]; *gBgW++ = r[a + 1];
@@ -2824,6 +2829,7 @@ static void bgDma(const uint8_t* r, int word, int buf, int bytes) {
 static int bgRec(const uint8_t* r, int L, int row, int col) {
   int X = ((row & 0xFF) << 8) | (col & 0xFF);
   gBgCellOut = (uint8_t)((col & 0xFF) >= r[0x0BCB + L * 4] || (row & 0xFF) >= r[0x0BCD + L * 4]);
+  if (gBgCellOut && X + 0xC0 < 0x5000 && g_ctMapVouch[X + L * 0x40] && (L == 2 || g_ctMapVouch[X + 0xC0])) gBgCellOut = 0;
   if (L == 0) return 0xB000 + (((r[0x30C0 + X] & 1) << 8) | r[0x3000 + X]) * 8;
   if (L == 1) return 0xB000 + ((((r[0x30C0 + X] >> 1) & 1) << 8) | r[0x3040 + X]) * 8;
   return 0xC000 + r[0x3080 + X] * 8;

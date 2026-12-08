@@ -67,6 +67,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Leaving the menu after changing the party puts the followers back on their trail, as on the cartridge (they took
   other steps until the next room).
 - The 2300 A.D. map's drifting dust keeps its phase across a second visit, as on the cartridge.
+- A fight that starts over a waving field (Death Peak's snow) keeps the field's wave still on its first pictures, and the
+  fight's own sprite graphics arrive on the cartridge's frame (Mt. Woe), as on the cartridge.
+- A room's background no longer flickers with stale cells after a load (the Guardian's room).
 
 ## [0.32.0-preview] - 2026-12-03
 

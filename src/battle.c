@@ -16286,6 +16286,21 @@ static void battleBootPalettes(CtBattleHost* h) {
       long src = 0x114B00 + (long)CtRomByte(gRom, 0x400000L, (long)(wi)) * 6;
       for (int k = 0; k < 6; k++) if (src + k < gRomLen) s[0x23BA + seat * 32 + k] = CtRomByte(gRom, 0x400000L, (long)(src + k));
     }
+  // CC/EE8C-EECB, in the same JSL CC/ED87, before its palettes: the fight's common OBJ sheet into the wiped mirror --
+  // sixteen 2bpp tiles `$D1:4C80` (16 bytes each, then 16 zeros: `LDA #10 / STA $80`, EE97 `LDA $D14C80,X / STA $2F00,Y`
+  // x 16, EEA8 `TDC / STA $2F00,Y` x 16) at $7E:2F00-$30FF, then `$D1:3900` x $800 (EEB7 `LDA #40 / STA $80`, 32 bytes a
+  // pass) at $7E:3100-$38FF. The boot NMI's step 3 (CC/E1B0, `$98CA`) ships $7E:2D00 x $0C00 to VRAM word $1800: OBJ
+  // tiles 180-1DF (field.c fieldBootObjSheet). MEASURED on the rule's cartridge, playthrough leg 111 (Mt. Woe, the fight
+  // booted on f8131: PEEK_WRITEWATCH=2D00:C00 -- CF:FB9A's clear, then CC:EE9E / CC:EEAC 256 stores each and CC:EEC6
+  // 2047 on that frame; `$98CA` 01 02 03 04 on f8131-f8134 and VRAM $1800-$1DFF = $7E:2D00.. from f8134).
+  if (gRom && gRomLen > 0x114100L) {
+    uint8_t* s = h->mem;
+    for (int t = 0; t < 16; t++) {
+      for (int k = 0; k < 16; k++) s[0x2F00 + t * 32 + k] = CtRomByte(gRom, 0x400000L, (long)(0x114C80 + t * 16 + k));
+      memset(s + 0x2F00 + t * 32 + 16, 0, 16);
+    }
+    for (int x = 0; x < 0x800; x++) s[0x3100 + x] = CtRomByte(gRom, 0x400000L, (long)(0x113900 + x));
+  }
   // CC/EF07-EF33, in the boot's JSL CC/ED87 (C1/0023, after CC/E2E4 above): `LDA $D14D80,X / STA $999F,X` for 16 bytes --
   // the damage digits' two 4-colour palettes, which ShowDamage's first visit (C1/5B03-5B1D) copies into OBJ rows 0 and 4
   // -- then `$D138F2 -> $235A` and `$D138FA -> $237A`, six bytes each: colours 13-15 of OBJ palettes 2 and 3, live page
@@ -21656,7 +21671,13 @@ static void battleNmiTail(CtBattleHost* h) {
   if (!battleFightNmiOn(h)) {
     battleFieldScrollTick(s);                                      // C0/1895 JSL C0/2C41 (tick 1), D1/F1D7 (tick 2)
     if (h->frames == 1) {
-      CtHdmaTableBuild(s);                                         // C0/189D JSR C0/00DE -> FD/C2C1
+      // C0/1899 `LDA #80 / TSB $53`, C0/189D JSR C0/00DE -> FD/C2C1, C0/18A0 `LDA #80 / TRB $53`: the build of the
+      // fight's entry runs with $53 bit 7 set, so mode 0 ends in the battle tail (FD/C401 / C95D: the scroll words of
+      // C0/0918's copy at $7F:3467) and NOT in FD/C5E2 / C732 -- the wave's phase $1DFB does not step and this set's
+      // wave words stay the ones its last field build wrote. MEASURED on the rule's cartridge, playthrough leg 136
+      // (Death Peak's snow, the fight from f804): $0153 00 -> 01 and $0158 78 -> 79 on f804 with $1DFB held AD; the
+      // port's plain build stepped it to AE and rewrote the set's wave (19240 px on the boot's two pictures).
+      s[0x0153] |= 0x80; CtHdmaTableBuild(s); s[0x0153] &= 0x7F;
       // C0/18A4 JSR C0/EC60, the field's last wait before C0/18A7's `JSL C1:0000`: its head counts the idle counter
       // (`LDA $0158 / INC A / AND #83FF`). MEASURED on the rule's cartridge, playthrough leg 125: $0158 5C -> 5D at f324
       // (C0:EC6C) on the fight's entry; the port skipped it and every idle roll after the fight landed 2 frames late.
@@ -22524,6 +22545,11 @@ static int battleBootResumeFrame(const CtBattleHost* h) {
 // ...for the picture: the frame the fight's NMI and its frame service begin on (`$7E` = 1, C1/0034's JSL CD/0003) -- the
 // band's seed and the compose's first store of the OAM mirror (CF:EB60). Before it the screen keeps the field's OAM.
 int CtBattleBootArmFrame(const CtBattleHost* h) { return h ? battleBootBandArm(h) : 0; }
+// ...the fight's own NMI installed (D1/F1B0, the module's third tick): until then the field NMI C0/EA63 still runs.
+int CtBattleFightNmiOn(const CtBattleHost* h) { return h && battleFightNmiOn(h); }
+// ...the frame the boot NMI's step 3 (CC/E1B0: $7E:2D00 x $0C00 to VRAM word $1800) ships the fight's OBJ sheet: the
+// step machine ($98CA 1 -> 4, CC/E000) runs one step an NMI from the resume (C1/002D's CC/ED87 spin).
+int CtBattleBootSheetFrame(const CtBattleHost* h) { return h ? battleBootResumeFrame(h) + 3 : 0; }
 // The strip's NMI upload (disasm/notes/battle_hud_upload_pipeline.md sec. 1): D1/E77C -> CD/0C95 -> CD/088D with the
 // fight's NMI (`$7E` = 1 / 2; 0 in the boot, CD/09F1, until C1/0034's JSL CD/0003, as the pad latch's gate in
 // battleNmiTail), `$CE0F` = 0 and no Start pause (`$CD02`, CD/08AF): CD/08B4 JSL C1/0009 = JML CF/E300, whose

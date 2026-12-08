@@ -486,6 +486,12 @@ PICTURES = {
     'menu-exit-restores-the-ring-cursors': dict(leg='156_out_to_the_bucket', at=0, frames=38033, own=True, clock=True),
     # Leg 134 (the 2300 A.D. map entered twice): C2/7759's dust phase is the WRAM word $7E:01E2.
     'world-dust-phase-is-kept-in-wram': dict(leg='134_death_peak_wind', at=0, frames=1267, own=True, clock=True),
+    # Leg 136 (Death Peak's snow, the fight from f804): C0/1899-18A0 build the fight's entry with $53 bit 7 set, so the wave's phase $1DFB does not step.
+    'fight-boot-builds-hdma-with-the-fight-bit': dict(leg='136_death_peak_terrace', at=0, frames=806, own=True, clock=True),
+    # Leg 111 (Mt. Woe, the fight booted on f8131): CC/EE8C fills $7E:2F00-$38FF, the boot NMI's step 3 (CC/E1B0) ships $7E:2D00 to VRAM $1800.
+    'fight-boot-uploads-the-object-sheet': dict(leg='111_mt_woe_chests', at=0, frames=8135, own=True, clock=True),
+    # Leg 40 (the Guardian's room): a map cell of $7E:3000-$7FFF is read from the port's packets only where every writer since a known image was seen.
+    'map-cells-from-the-vouched-packets': dict(leg='40_guardian', at=0, frames=2910, lag=-2, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),
