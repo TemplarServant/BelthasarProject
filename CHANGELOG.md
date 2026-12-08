@@ -10,6 +10,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+## [0.33.0-preview] - 2026-12-08
+
+Make the game data again: `ct_assets.dat` gains one table of the world map (the launch velocities of its objects, C6:F640).
+
 ### Field and world
 - The party's followers take their step and animation inside their own turn of the scripts, as on the cartridge: an
   object that draws a random number after them draws the cartridge's (Death Peak).
@@ -54,6 +58,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   opens, as on the cartridge.
 - Opening the equipment list again on the same piece types its description again from the start, as on the cartridge
   (it showed the whole line at once).
+### Field, battle and world (the full-frame audit)
 - In a fight, the selection bracket around a character an enemy's move has just displaced follows on the next menu
   refresh, as on the cartridge (it jumped four frames early).
 - In a fight, a multi-part enemy's pieces (the Dragon Tank, Zombor) and an enemy that circles its target (Masa & Mune,
@@ -201,7 +206,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.32.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.33.0-preview...HEAD
+[0.33.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.32.0-preview...v0.33.0-preview
 [0.32.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.31.0-preview...v0.32.0-preview
 [0.31.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.30.0-preview...v0.31.0-preview
 [0.30.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.29.0-preview...v0.30.0-preview
