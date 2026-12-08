@@ -492,6 +492,26 @@ PICTURES = {
     'fight-boot-uploads-the-object-sheet': dict(leg='111_mt_woe_chests', at=0, frames=8135, own=True, clock=True),
     # Leg 40 (the Guardian's room): a map cell of $7E:3000-$7FFF is read from the port's packets only where every writer since a known image was seen.
     'map-cells-from-the-vouched-packets': dict(leg='40_guardian', at=0, frames=2910, lag=-2, own=True, clock=True),
+    # Leg 135 (a fight's results): CD/027F's two waits CD/0286 / CD/0289 are CD/3E7D -- the step without C1/10E3's pass.
+    'results-line-build-makes-no-pass': dict(leg='135_death_peak_0f6', at=0, frames=4617, lag=-1, own=True, clock=True),
+    # Leg 102 (Nizbel, 'Can't run away'): the head's flee consumer C1/1099 runs before the same interval's V-IRQ D1/FE97.
+    'flee-band-before-the-v-irq': dict(leg='102_nizbel', at=0, frames=7289, lag=-1, own=True, clock=True),
+    # Leg 80 (Ayla's gauge): C1/40A3 JSR C1/10FA -- the pass, then the step -- before C1/40A6 INC $A013.
+    'action-open-passes-before-a013': dict(leg='80_lair_to_122', at=0, frames=1592, lag=-1, own=True, clock=True),
+    # Leg 65 (Denadoro, a counter behind a close): C1/4058's INC takes $A0FD 01 -> 02; CD/0453 entered, no step that frame.
+    'counter-open-behind-a-close': dict(leg='65_denadoro', at=0, frames=37954, lag=-1, own=True, clock=True),
+    # Leg 93 (Ozzie's way): C0/881E runs before the event runner; off B0 the lead's collision goes to C0/3040 -> 9E29.
+    'lead-step-deferred-off-b0': dict(leg='93_ozzie_way', at=0, frames=26686, lag=-2, own=True, clock=True),
+    # Leg 134 (Death Peak's white flash): an OBJ pixel that is the sub operand under BG3 is mixed once, not again by the window.
+    'obj-sub-pixel-mixed-once': dict(leg='134_death_peak_wind', at=0, frames=14011, lag=-2, own=True, clock=True),
+    # Leg 134 (loc 0F5's first lit frame): C0/7F7E's DMA clears $7E:1D00-1DFF on every location load.
+    'location-load-clears-1d00': dict(leg='134_death_peak_wind', at=0, frames=16342, lag=-2, own=True, clock=True),
+    # Leg 150 (the Black Omen map): C2/2CC1's 27DE / 2826 / 2854 load the class-2 sprites' packets to $7F:9000.
+    'world-loader-ships-the-sprite-packets': dict(leg='150_omen_restock_e', at=0, frames=24084, lag=-2, own=True, clock=True),
+    # Leg 137 (a dead enemy): CD/010A blanks the two runs of CE:F192 + type*8; CD/3ED2 ships them.
+    'death-dissolve-blanks-the-type-runs': dict(leg='137_lavos_spawns_summit', at=0, frames=34547, lag=-1, own=True, clock=True),
+    # Leg 137 (C0/21E1 entries 7/8, C0/2514): BG3 window 1 by W34SEL $0BDA and TMW $7F:1522, rows from HDMA channel 5.
+    'fixed-circle-masks-bg3': dict(leg='137_lavos_spawns_summit', at=0, frames=60196, lag=-2, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

@@ -1055,7 +1055,7 @@ static void worldLoadObjFromRom(World* w) {
   size_t h = ct_lz_hirom_offset(0xC6FD00) + (size_t)w->world * 2;
   if (h + 2 > (size_t)romLen) return;
   uint32_t ed = 0xC60000 | CtRomByte(rom, romLen, (long)h) | (CtRomByte(rom, romLen, (long)h + 1) << 8);   // C2/274D LDA $C6FD00,X -> $ED
-  uint8_t E[0x10];                                                           // the header's bytes the loader reads ($ED+$0A..$0F)
+  uint8_t E[0x17];                                                           // the header (0x17 bytes); the loader reads $ED+$00..$14
   CtRomCopy(E, rom, romLen, (long)ct_lz_hirom_offset(ed), (long)sizeof E);
   static uint8_t buf[0x10000]; size_t n;
   // C2/2768: four packets ($C6:FDF0 table, ids [$ED+$0C..$0F]) into $7F:9000/$A000/$B000/$C000; a set bit 7 keeps what is there
@@ -1078,6 +1078,19 @@ static void worldLoadObjFromRom(World* w) {
     OW_MVN7F(0xBE00 + i * 0x40, (uint16_t)(0xAE00 + (id << 6)), 0x40);
   }
   memcpy(w->vram + 0x2000, f7 + 0xB000, 0x1000);                            // C2/2CDC: $1000 bytes -> VRAM word $1000
+  // C2/2CDF JSR C2/27DE: SEVEN packets ($C6:FE20 table, ids [$ED+0..6]; a set bit 7 keeps what is there) into $7F:9000 +
+  // k x $1000 (-> VRAM $2000); C2/2CEE JSR C2/2826: id [$ED+8] ($C6:FE20) into $7F:9000 (-> VRAM $7000); C2/2CFF JSR
+  // C2/2854: id [$ED+$14] ($C6:FF40) into $7F:9000 (-> VRAM $7800). The port's world BG reaches its VRAM another way; this
+  // is the WRAM the ROM leaves in $7F:9000-FFFF after the load, which a later field sprite may read past its own sheet.
+  // MEASURED on the rule's cartridge, playthrough leg 150 (loc 1F6 at f972: `$7F:B440` 4A4DC001 from f987-991): loc 135's
+  // objects 13/14 (class 02, frame FF's record E3:BE28, tile indices up to CE past their 0x80-tile sheet) blit `$7F:B440-
+  // B5FF`; the port carried C2/2768's image there (tiles 062-077, f24084-24087).
+  for (int k = 0; k < 7; k++) {
+    if (E[k] & 0x80) continue;
+    if (worldRomPacket(rom, romLen, 0xC6FE20, E[k], buf, sizeof buf, &n)) memcpy(f7 + 0x9000 + k * 0x1000, buf, n > 0x7000 - (size_t)k * 0x1000 ? 0x7000 - (size_t)k * 0x1000 : n);
+  }
+  if (!(E[0x08] & 0x80) && worldRomPacket(rom, romLen, 0xC6FE20, E[0x08], buf, sizeof buf, &n)) memcpy(f7 + 0x9000, buf, n > 0x7000 ? 0x7000 : n);
+  if (!(E[0x14] & 0x80) && worldRomPacket(rom, romLen, 0xC6FF40, E[0x14], buf, sizeof buf, &n)) memcpy(f7 + 0x9000, buf, n > 0x7000 ? 0x7000 : n);
   // C2/2882: the world palette ($C6:FEA0 table, id [$ED+$0A]) into $7F:8C00 and the characters' palettes (entry 0) into
   // $7F:8E00; C2/28ED gives each member's first eight colours to OBJ palettes 4/5/6 ($8D80/$8DA0/$8DC0)
   if (!(E[0x0A] & 0x80) && worldRomPacket(rom, romLen, 0xC6FEA0, E[0x0A], buf, sizeof buf, &n)) memcpy(f7 + 0x8C00, buf, n > 0x200 ? 0x200 : n);
@@ -3233,9 +3246,41 @@ static void fieldBgWindowRows(const uint8_t* w128) {
   fieldCh5Rows(w128, g_bgWinL, g_bgWinR);
   g_bgWinOn = 1; g_bgWinMask = tmw & 0x03;
 }
+// ...and window 1 on BG3 (W34SEL $0BDA's low nibble), C0/21E1's fixed circles (C0/2514 / 2589): it takes BG3 off the main
+// screen where TMW ($7F:1522) has bit 2, inside the circle or -- inverted, W34SEL bit 0 -- outside it. Entry 7 (W34SEL 03,
+// TM 17 / TS 00): BG3 stands only inside the circle; entry 9 (W34SEL 02, TM 04 / TS 13): inside it the main screen is the
+// backdrop. The map there is the compose without BG3 (g_bgWinPic, as the partial iris's), per picture pixel g_bg3WinM.
+// MEASURED on the rule's cartridge, playthrough leg 137 (loc 109 after `FF 99`, f60196: the moon only inside the circle,
+// 2866 px; loc 1AD after `FF 9A`, f66667 on: the black disc over the sun, 2922 px).
+static int g_bg3WinOn = 0;
+static uint8_t* g_bg3WinPicCov = NULL;           // (the compose without BG3: its main-screen layer per map pixel, 0 = backdrop)
+static uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
 static inline int bgWinIn(int x, int y) {
+  if (!g_bgWinOn && g_bg3WinOn) return y >= 0 && y < CAMH && x >= 0 && x < g_fw && g_bg3WinM[(size_t)y * g_fw + x];
   x -= g_fx;                                     // (the widescreen picture's x -> the view's)
   return g_bgWinOn && y >= 0 && y < CAMH && x >= g_bgWinL[y] && x <= g_bgWinR[y];
+}
+static void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
+  g_bg3WinOn = 0;
+  if (!w128 || g_bgWinOn) return;
+  const uint8_t w34 = w128[0x0BDA], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522), tsw = w128[0x11523];
+  if (!(w128[0x0128] & 0x20) || !(w34 & 0x02) || !(tmw & 0x04)) return;   // channel 5 off, BG3 not in window 1, or TMW keeps it
+  if ((w34 & 0x08) || ((w128[0x11521] & 0x04) && !(tsw & 0x04))) {       // (window 2 too, or BG3 kept on the sub screen)
+    static int said = 0;
+    if (!said) { said = 1; fprintf(stderr, "bg3window: W34SEL=%02X TS=%02X TSW=%02X -- not window 1 alone on both screens, not drawn\n",
+                                   w34, w128[0x11521], tsw); }
+    return;
+  }
+  int16_t L[256], Rr[256];
+  fieldCh5Rows(w128, L, Rr);
+  const int inv = w34 & 0x01;
+  memset(g_bg3WinM, 0, sizeof g_bg3WinM);
+  for (int y = 0; y < ch && y < CAMH; y++)
+    for (int x = 0; x < cw && x < g_fw; x++) {
+      const int vx = x - g_fx, in = vx >= L[y] && vx <= Rr[y];
+      g_bg3WinM[(size_t)y * g_fw + x] = (uint8_t)(in ^ inv);
+    }
+  g_bg3WinOn = 1;
 }
 // ...where it takes BG1 AND BG2 away: nothing of them is left for a sprite to lose to.
 static inline int bgWinAt(int x, int y) { return !g_bgWinPic && bgWinIn(x, y); }
@@ -3355,6 +3400,11 @@ static void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objP
     for (int x = 0; x < cw; x++) {
       uint8_t op = objPal[(size_t)y * g_fw + x];
       if (op == 0xFF ? !(g_colWinOn || fixMap) : !g_colObjMath) continue;
+      // A sprite pixel drawSprite already mixed in as the SUB operand of the main BG pixel above it (g_objSubDone: BG3.1
+      // over the sprite, ppu_handlePixel's main = BG3, sub = OBJ) has had the PPU's one colour math. MEASURED, the rule's
+      // cartridge, playthrough leg 134 (loc 0F4's flash, `$0BE0` 17, `$0121` FF): the party under the storm's BG3 is
+      // BG3 + OBJ, where the port doubled the mixed pixel again (white).
+      if (op != 0xFF && g_objSubOn && g_objSubDone[(size_t)y * g_fw + x]) continue;
       int sx = (camx + x) % covW, sy = (camy + y) % covH; if (sx < 0) sx += covW; if (sy < 0) sy += covH;
       size_t bi = (size_t)sy * covW + sx;
       int lay = cov ? cov[bi] : 0, inside = x >= L && x <= R;
@@ -9178,14 +9228,27 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
     // from $0480; cmb 3 dissolves on f12061-f12125 and cmb 4, alive, is on every picture after it (553 px, f12300).
     int vw = 0, by = 0;
     if (cmb < 3 || cmb >= 11 || !CtBattleDissolveRegion(cmb, mem[0x967C + cmb] & 7, &vw, &by)) return;
-    int type = mem[0x967C + cmb] & 7, pose = mem[0x9907 + cmb], id = mem[0x5FAD + (cmb - 3) * 0x80];
-    int16_t vt[128]; uint16_t wd[128];
-    int n = (type < 3 && pose != 0xFF) ? CtBattleEnemyGatherTiles(cmb, id, pose, type, vt, wd, 128) : 0;
-    for (int i = 0; i < n; i++) {
-      int w0 = vt[i] * 16;
-      if (w0 < vw || w0 + 16 > vw + by / 2 || w0 + 16 > 0x1000) continue;
-      for (int k = 0; k < 16; k++) { g_bObjVram[w0 + k] = 0; g_bObjVramDirty[w0 + k] = 1; }
-    }
+    // ...and the corpse's own tiles are a fixed layout of its type, not its pose's gather: CD/010A (twice a level, 32
+    // levels) ANDs one pixel row's bit of every tile of two runs, CE:F192 + type * 8 (+0 / +4: the mirror offset from
+    // CE:F166[cmb] and the count of $20-byte tiles; type 2 in cmb 6 takes type 5's, CD/0113-011C), with `$CCFF` stepping
+    // by an odd CE:EFEA[$CD01 & 7] -- the 64 calls clear every bit, so after the last level those tiles are zero in the
+    // mirror, and CD/3ED2 ships them to CE:F17C[cmb] + offset / 2. MEASURED on the rule's cartridge, playthrough leg 137
+    // (the second Lavos Spawn, cmb 3): the dissolve's last level is shipped on f34545 and the corpse's cells stand two
+    // more pictures over blank tiles; the port blanked only the tiles of the pose `$9907` names and drew the whole body
+    // for a picture (3914 px, f34547).
+    { long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
+      int t = mem[0x967C + cmb];
+      if (t == 2 && cmb == 6) t = 5;                              // CD/0113 CMP #02 / CPX #0006 / LDA #05
+      for (int run = 0; rr && run < 2; run++) {
+        long e = 0x0EF192L + (long)((t * 8) & 0xFF) + run * 4;
+        int off = CtRomByte(rr, 0x400000L, e) | (CtRomByte(rr, 0x400000L, e + 1) << 8);
+        int cnt = CtRomByte(rr, 0x400000L, e + 2) | (CtRomByte(rr, 0x400000L, e + 3) << 8);
+        for (int k = 0; k < cnt; k++) {
+          int w0 = vw + (off + k * 0x20) / 2;
+          if (w0 < vw || w0 + 16 > vw + by / 2 || w0 + 16 > 0x1000) continue;
+          for (int q = 0; q < 16; q++) { g_bObjVram[w0 + q] = 0; g_bObjVramDirty[w0 + q] = 1; }
+        }
+      } }
     g_bObjBlankGen[cmb] = CtBattleGatherGen(cmb);
     return;
   }
@@ -9289,6 +9352,12 @@ static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int 
     }
     for (int i = 0; i < 4; i++) {
       uint16_t w = cells[c].w[i]; int src = w & 0x07FF;
+      // (a type-3 combatant's tiles are the staging's, which this image does not keep -- but a word the fight wrote is
+      //  known: its dissolve's blank region, CD/010A's layout, shipped by CD/3ED2. The cells over it show what VRAM holds.)
+      { const int nm = cells[c].name + vtb[i];
+        if (g_bObjVramOn && nm >= 0 && nm < 0x100 && g_bObjVramDirty[nm * 16]) {
+          for (int k = 0; k < 16; k++) { uint16_t v = g_bObjVram[nm * 16 + k]; cellw[vtb[i]][2 * k] = (uint8_t)v; cellw[vtb[i]][2 * k + 1] = (uint8_t)(v >> 8); }
+          continue; } }
       const uint8_t* t = battleEnemySheetTile(slot, id, src);   // word 0 = blank
       if (!t) continue;
       if (w & 0x4000) for (int k = 0; k < 32; k++) cellw[vtb[i]][k] = ctAnimengRev8(t[k]);   // H-flip (C0/FD00)
@@ -12154,6 +12223,7 @@ int main(int argc, char** argv) {
   // scene record's plane, and for some scenes it is not the plane of the tile a direct `--scene N [--at X Y]` load
   // lands on (scene 19 spawns with z=0 on plane-1 tiles), so every neighbour would be solid. A real door entry
   // sets pz itself (the pendKind==1 arm); --loadstate and the door path both set pz after this point.
+  memset(g_collRam + 0x1D00, 0, 0x100);                   // C0/7F7E -> C0/7F95: the load's DMA clear of $7E:1D00-1DFF
   fieldArrivalTileMode(&f.C, px, py, f.vm);              // C0/9DC3: the arrival tile's $1D34, $0155, the PCs' pairs
   // pz mirrors $0155 (disasm/notes/field_plane_0155.md): C0/9DC3 just stored the arrival tile's plane, or 1 for a
   // plane-0 tile.
@@ -13511,6 +13581,10 @@ int main(int argc, char** argv) {
             // arrival tile.
             memset(animPlay, 0, sizeof animPlay); memset(&pPlay, 0, sizeof pPlay); memset(sidePlay, 0, sizeof sidePlay); memset(sideShown, 0, sizeof sideShown);
             pIdleCtr = 0; pBlink = 0; pAnimMode = 0;        // reset the field idle-blink timer on a scene change
+            // C0/0103 / C0/01CC JSR C0/7F7E -> 7F87-7F95: the load clears the whole page $7E:1D00-1DFF by DMA (C0/2DF1), the
+            // controller's momentum $1D2A/$1D2B with it; this host's controller page is that page (MEASURED, leg 134, loc 0F4 -> 0F5:
+            // the wind's $1D2B = 10 reached the new room's first step, the lead one pixel down).
+            memset(g_collRam + 0x1D00, 0, 0x100);
             fieldArrivalTileMode(&f.C, px, py, f.vm);       // C0/9DC3: $1D34, $0155 and the PCs' pairs from the arrival tile
                                                             //   (else a ladder's climb flag walks through the door)
             load9dc3 = ct_load_9dc3_cycles(g_collRam[0x1D58], g_collRam[0x1D6A], g_collRam[0x1D30]);   // ...and its arm's cost
@@ -19335,7 +19409,16 @@ int main(int argc, char** argv) {
       // (CtSceneLeadStepFromLocked) -- and has his next visit run that function, not B0: no step that frame.
       int atB0 = CtSceneActorAtB0(f.vm, pObj) && !CtSceneLeadInstalled(f.vm);
       double stepFromX = px, stepFromY = py;
-      fieldPlayerCollide(&f.C, f.vm, pObj, &pz, &px, &py, 0, 0, 0, atB0 ? 1 : 0, &camReqX, &camReqY);
+      // A lead not on his B0 when the frame starts (a called function still running) may return onto it within this pass:
+      // C0/881E (C0/00A7) runs before the runner (C0/00C4) with no gate on the lead's script, and his op 00's return
+      // (C0/5F74, SEC: the runner goes on with the same visit) reaches B0 -> C0/3040 -> 9E29, whose 9E53/9E5D copy this
+      // frame's `$1D32/$1D33` into `$1900/$1980,X`. So the step is computed on copies and handed to his B0 (the ticket,
+      // CtSceneLeadDeferStep), as the explore-on busy branch above does. MEASURED on the rule's cartridge, playthrough leg
+      // 93 (f26684: `$1182` 0435 and `$1882` 0C77 -> 0C57 in the same frame); the port stepped a frame later.
+      double dpx = px, dpy = py;
+      if (atB0) fieldPlayerCollide(&f.C, f.vm, pObj, &pz, &px, &py, 0, 0, 0, 1, &camReqX, &camReqY);
+      else { fieldPlayerCollide(&f.C, f.vm, pObj, &pz, &dpx, &dpy, 0, 0, 0, 1, &camReqX, &camReqY);
+             if (dpx != px || dpy != py) CtSceneLeadDeferStep(f.vm, dpx, dpy); }
       // ...and C0/881E's bytes are the scene's here too: the momentum's velocity C0/9175 leaves in $1D32/$1D33 (and the
       // intent and shape bytes) is what the lead's B0 pushes into the ring and what the followers' gap test reads (A275
       // `LDA $1D32 / ORA $1D33`: 0x18 behind a moving lead, 0x10 behind a standing one). MEASURED on the rule's cartridge,
@@ -20742,6 +20825,7 @@ int main(int argc, char** argv) {
     fieldHdmaTmRows((f.vm && !battlePhase) ? CtWramSys(fieldWram()) : NULL);   // the box text's BG3 lines (drawTbSlots)
     g_bgWinLayOn = 0;
     free(g_bgWinPic); free(g_bgWinPrio); g_bgWinPic = g_bgWinPrio = NULL;
+    free(g_bg3WinPicCov); g_bg3WinPicCov = NULL;
     if (g_bgWinOn && f.sd) {
       int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
       const int part = g_bgWinMask != 0x03;              // (one of BG1 / BG2 stands inside the window: kept for the sprites' passes)
@@ -20757,6 +20841,24 @@ int main(int argc, char** argv) {
             CtMotTag(mot, x, y, CT_MOT_BG3); }   // (BG1 and BG2 windowed off: BG3 or the backdrop)
       if (part && b3 && bw == f.W && bh == f.H) { g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; }
       else { free(b3); free(p3); }
+      free(c3);
+    }
+    // ...and window 1 on BG3 (fieldBg3WindowRows): the masked pixels are the compose without BG3, kept for the sprites'
+    // passes as the partial iris's (bgWinPart), and their layer for the colour math.
+    fieldBg3WindowRows((f.vm && !battlePhase) ? CtWramSys(fieldWram()) : NULL, cw, ch);
+    if (g_bg3WinOn && f.sd) {
+      int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
+      uint8_t* b3 = CtFieldSceneBakeLayersOffPrio(f.sd, 0x04, &bw, &bh, &c3, &p3);
+      if (b3 && bw == f.W && bh == f.H) {
+        for (int y = 0; y < ch && y < CAMH; y++)
+          for (int x = 0; x < cw && x < g_fw; x++) {
+            if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
+            const size_t bi = fieldBaseAt(&f, camx + x, camy + y);
+            memcpy(fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);
+            if (c3) { g_bgWinLay[(size_t)y * g_fw + x] = c3[bi]; g_bgWinLayOn = 1; }
+          }
+        g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; g_bg3WinPicCov = c3; c3 = NULL;
+      } else { free(b3); free(p3); g_bg3WinOn = 0; }
       free(c3);
     }
     // The colour window (fieldColWindowRows): its math needs each pixel's main layer, so while it is up the sprites stamp
@@ -21319,6 +21421,7 @@ int main(int argc, char** argv) {
           for (int x = 0; x < cw; x++) {
             size_t bo = fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]), i = (size_t)y * g_fw + x;
             if (ml[bo] != 4) continue;
+            if (g_bg3WinOn && bgWinIn(x, y)) continue;   // (BG3 windowed off the main screen here: fieldBg3WindowRows)
             if (g_objSubOn && g_objSubDone[i]) continue;
             memcpy(fb + i * 3, f.base + bo * 3, 3);
             mot->own[i] = (uint8_t)CtMotMapOwner(motCov ? motCov[bo] : 1, 1);   // the map's foreground
@@ -21327,6 +21430,21 @@ int main(int argc, char** argv) {
     }
     if (bg3Plane)                                      // the caption plane's priority-1 cells: the front layer
       for (int y = 0; y < ch; y++) fieldBg3PlaneRow(fb, y, bg3V + y, bg3H, 1, CtSceneMem7E(f.vm), NULL, 0, 0);
+    // Where window 1 took BG3 off a main screen that has no OBJ, and no other main layer is left, the pixel is the
+    // backdrop: with CGADSUB's bit 5 clear it takes no math, so no sprite of the sub screen shows through it (C0/2589's
+    // disc: TM 04, TS 13, CGADSUB 04 -- CGRAM 0).
+    if (g_bg3WinOn && g_bgWinPic && g_bg3WinPicCov && f.vm) {
+      const uint8_t* w128 = CtWramSys(fieldWram());
+      if (!(w128[0x11520] & 0x10) && !(g_colWinMath & 0x20))
+        for (int y = 0; y < ch && y < CAMH; y++)
+          for (int x = 0; x < cw && x < g_fw; x++) {
+            if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
+            const size_t bi = fieldBaseAt(&f, camx + x, camy + y);
+            if (g_bg3WinPicCov[bi]) continue;
+            memcpy(fb + ((size_t)y * g_fw + x) * 3, g_bgWinPic + bi * 3, 3);
+            if (fieldColPassOn()) colObjPal[(size_t)y * g_fw + x] = 0xFF;
+          }
+    }
     if (fieldColPassOn()) {
       int cvW = 0, cvH = 0; const uint8_t* cvs = f.sd ? CtFieldSceneCoverage(f.sd, &cvW, &cvH) : NULL;
       if (cvs && cvW > 0 && cvH > 0) fieldColWindowApply(fb, cw, ch, colObjPal, cvs, cvW, cvH, camx, camy, f.sd);

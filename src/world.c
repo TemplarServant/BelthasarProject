@@ -1565,7 +1565,8 @@ static void obSignNorm(uint8_t* B) {                // C2/1759: a negative int w
 // free-running $1B30 (C2/2336). The loaders stage the tables at $7F:E000 (RNG) / $7F:E100 (velocities).
 // A target the port does not have is reported once on stderr and skipped.
 static uint8_t obRnd(uint8_t* ram) {               // C2/2336
-  uint8_t v = ram[0x1E000 + ram[0x1B30]];
+  // (`LDA $C0FE00,X` reads the ROM: the WRAM copy at $7F:E000 is the harness's staging, which C2/27DE's packets overwrite)
+  uint8_t v = (g_owRom || CtRomViewHas(0xFE00)) ? owRB(0xFE00 + ram[0x1B30]) : ram[0x1E000 + ram[0x1B30]];
   ram[0x1B30]++;
   return v;
 }
@@ -1693,8 +1694,10 @@ static void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     obPutW(B + OWOBJ_YPOS, (uint16_t)((((c->bg2v >> 3) + 0x20) << 3)));
   } else if (addr == 0x7598) {                     // launch velocity from the ROM table
     int i = (obRnd(ram) & 0x0F) * 8;
-    const uint8_t* t = ram + 0x1E100 + i;
-    memcpy(B + OWOBJ_VELXF, t, 8);                        // velXfrac/velXint/velYfrac/velYint
+    // (C2/75A6-75BB `LDA $C6F640,X` .. read the ROM; the $7F:E100 copy is the harness's staging, as obRnd's)
+    if (g_owRom || CtRomViewHas(0x06F640)) { for (int k = 0; k < 8; k++) B[OWOBJ_VELXF + k] = owRB(0x06F640 + i + k); }
+    else { const uint8_t* t = ram + 0x1E100 + i;
+      memcpy(B + OWOBJ_VELXF, t, 8); }                    // velXfrac/velXint/velYfrac/velYint
   } else if (addr == 0x79E0) {
     // C2/79E0: a random nudge right, 0..48 px -- it spreads the attract 1F7's earth fragments (`34 E0 79`) across the
     // screen. X += the high byte of RNG * $30, rounded on the low byte's bit 7 (`LDA $4216 / BMI -> LDA $4217 / INC A`).

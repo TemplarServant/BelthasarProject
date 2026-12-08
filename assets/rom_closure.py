@@ -684,6 +684,7 @@ def world_tables(rom):
     t('world map marker tiles and palette (C6:F500 0x40, C6:F540 0x21)', C6 + 0xF500, C6 + 0xF540 + 0x21)
     t('world map zoom (C6:F560 / C6:F5A0 + k, k even < 40)', C6 + 0xF560, C6 + 0xF5A0 + 0x3E + 2)
     t('world object counts (C6:F620, C2/2D2D MVN 0x21)', C6 + 0xF620, C6 + 0xF620 + 0x21)
+    t('world object launch velocities (C6:F640, C2/75A6 8 bytes x 16)', C6 + 0xF640, C6 + 0xF640 + 0x80)
     t('time gauge nybbles (C6:F700, 0x400)', C6 + 0xF700, C6 + 0xF700 + 0x400)
     # the place names (C2/57DF with $0D = $C6:F400): the ids the banner and the map's label name, each name to its 00
     ids = place_name_ids(rom)

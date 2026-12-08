@@ -70,6 +70,13 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A fight that starts over a waving field (Death Peak's snow) keeps the field's wave still on its first pictures, and the
   fight's own sprite graphics arrive on the cartridge's frame (Mt. Woe), as on the cartridge.
 - A room's background no longer flickers with stale cells after a load (the Guardian's room).
+- In a fight, the menu's gauges, the command hand, a technique's description and the HUD digits change on the
+  cartridge's frame around an action's start and the results lines; "Can't run away" goes up on the cartridge's frame.
+- The party is no longer drawn white through Death Peak's flash, and the lead no longer stands a pixel low after a room
+  change in the wind.
+- A defeated enemy's body no longer shows for one frame as it dissolves; the Lavos scene's fixed circles mask the sky.
+- The Black Omen map's sprites show their own graphics; the lead's first step on Ozzie's way lands on the cartridge's
+  frame.
 
 ## [0.32.0-preview] - 2026-12-03
 

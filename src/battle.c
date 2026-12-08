@@ -5119,9 +5119,29 @@ static void battleTypeStepAfterPass(CtBattleHost* h) {          // 11110 `JSL CD
   gTypeStepDue = 0;
   if (h->mem[0xCD05]) battleTypewriterStep(h);
 }
+// C1/4058's third frame: C1/40A0's bare wait returns into C1/40A3 `JSR C1/10FA` -- the menu pass on `$993A` (STZ $993A /
+// STZ $E5), then C1/1110 `JSL CD0009` (the step, or CD/04C4's teardown entry) -- and only then C1/40A6 `INC $A013`. So a
+// request raised over C1/405F / C1/40A0 is consumed on the frame `$A013` rises, before the INC, and a description the
+// pass posts gets its first glyph on that frame. MEASURED on the rule's cartridge (hook rows, legs 65, 80, 100, 102, 109,
+// 138: every action open behind a close is `C1/4116 -> C1/41BA + C1/405F -> C1/40A3 (C1:1102) + C1/40A6` on three
+// frames; leg 138 f8868: C1:1102, CD:0027 A=32, CD:04DF, C1:40A6 in one stretch). gOpenStepF: the frame whose service
+// leaves its step to this pass (C1/4058 ran two services ago); battleOpenPass40A3 is called at every C1/40A6 of the port.
+static int gOpenStepF = -1;
+static void battleMenuPass(CtBattleHost* h, int masha, const char* pass);
+static void battleOpenPass40A3Pass(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  if (s[0x993A]) { s[0x993A] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }   // C1/10FA-110D
+}
+static void battleOpenPass40A3(CtBattleHost* h) {
+  battleOpenPass40A3Pass(h);
+  battleTypeStepAfterPass(h);                                  // C1/1110 JSL CD0009 -> CD/04DB -> CD/04DF
+}
 static void battleSysMsgFrame(CtBattleHost* h) {
   uint8_t* s = h->mem;
-  int opened = s[0xA0FD] && !h->typeA0fd;                      // C1/4058's INC, since this service last ran
+  // C1/4058's INC since this service last ran: any change of `$A0FD` but the head's STZ (C1/1073). Behind another action's
+  // close the head has not run, so the INC takes it 01 -> 02 (leg 65: the close's C1/4116 returns into C1/41BA and a
+  // counter's C1/4058 in one stretch).
+  int opened = s[0xA0FD] && s[0xA0FD] != h->typeA0fd;
   h->typeA0fd = s[0xA0FD];
   int held = battleTypewriterHeld(h, opened);
   if (held && getenv("CT_BATTLE_TRACE"))
@@ -5135,6 +5155,9 @@ static void battleSysMsgFrame(CtBattleHost* h) {
   if (gTdSkipStep) { gTdSkipStep = 0; return; }                // CD/0453 entered: CD/04DB is not reached this frame
   if (gTdExtraStep == 2) gTdExtraStep = 1;                     // (the teardown's last frame: its own step below)
   else if (gTdExtraStep == 1) { gTdExtraStep = 0; if (s[0xCD05]) battleTypewriterStep(h); }   // CD/3E89, then CD/04DB below
+  // C1/405F's return (held 1) with the INC still to come: the next frame is C1/40A0's, whose step is C1/40A3's (above).
+  if (opened && !s[0xA013]) gOpenStepF = (int)h->frames + 1;
+  if (!held && h->frames == gOpenStepF) { gOpenStepF = -1; gTypeStepDue = 1; return; }   // (battleOpenPass40A3)
   if (!held && battleWaitIsC110FA(h)) { gTypeStepDue = 1; return; }   // (after this frame's pass: C1/10FA)
   if (s[0xCD05] && !held) battleTypewriterStep(h);
 }
@@ -10383,6 +10406,7 @@ static void battleArrive(CtBattleHost* h, int atk) {
   if (!h->actOpenWiped) { s[0xA0FD]++; CtBattlePcLadderWipe(h); }  // C1/4058-405B at the open -- unless C1/4058 ran it
   h->actOpenWiped = 0;
   battleOpen409C(h);                                        // CC/F102 at C1/409C, before INC $A013
+  battleOpenPass40A3(h);                                    // C1/40A3 JSR C1/10FA
   s[0xAEE3] = hdr ? (uint8_t)h->mvPendAee3 : (isTech ? 0x02 : 0x01);   // (C1/8D7E's op: another enemy's eval may run in
                                                                     //   the port's think between the decode and the open;
                                                                     //   a C1/AC57-at-once turn's is its handler's: 05/07/02/10/16)
@@ -11781,6 +11805,7 @@ static void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
   if (!h->actOpenWiped) { s[0xA0FD]++; CtBattlePcLadderWipe(h); }  // C1/4058 INC $A0FD / CC/F06B at the open (C1/405B) --
   h->actOpenWiped = 0;                                              //   unless C1/4058 ran it two frames ago (battleOpenWipe)
   battleOpen409C(h);                                        // CC/F102 at C1/409C, before INC $A013
+  battleOpenPass40A3(h);                                    // C1/40A3 JSR C1/10FA
   if (!reactive) h->actTechId = 0, h->actItemId = 0;              // this path is an enemy AI action / the
                                                                   //   degenerate PC dispatch: never a PC
                                                                   //   tech or item, so clear any leftover
@@ -12070,10 +12095,11 @@ static void battleDispatchOpen(CtBattleHost* h) {
   if (!h->dispOpenPend) return;
   h->dispOpenPend = 0;
   int actor = h->dispActor, tgt = h->dispTgt, techId = h->dispTech, itemId = h->dispItem;
-  h->actActive = 1; h->actAttacker = actor; h->actTarget = tgt;
   if (!h->actOpenWiped) { s[0xA0FD]++; CtBattlePcLadderWipe(h); }   // C1/4058-405B at the open, the PC dispatch path --
   h->actOpenWiped = 0;                                         //   unless C1/4058 ran it two frames ago (battleOpenWipe)
   battleOpen409C(h);                                   // CC/F102 at C1/409C, before INC $A013
+  battleOpenPass40A3(h);                               // C1/40A3 JSR C1/10FA (before the window is the port's)
+  h->actActive = 1; h->actAttacker = actor; h->actTarget = tgt;
   if (h->actDropTech) {                                        // C1/C66A's action 7B-7D (the empty area pass): C1/40A6 on the
     battleC1ActionRoles(h);                                    //   header C1/C66A wrote -- the roles and CD/45A6[$AE93], as
     h->actAttacker = s[0xA014]; h->actTarget = (s[0xA017] & 0x80) ? -1 : s[0xA017];   // the status timers' 7F opens
@@ -12279,7 +12305,10 @@ static void battleReactiveCounterTick(CtBattleHost* h, int decodeOnly) {
     if (--h->enCounterDelay[slot] > 0) continue;                  // still counting down (about 4 render frames)
     // C1/40A3's C1/10FA -> CD/0009: the provoking action's effect program torn down inside the open (CD/0453's frames,
     // the main tick holding this loop), and `INC $A013` the frame after its last.
-    if (battleFxTeardownAtOpen(h)) { h->enCounterDelay[slot] = 1; continue; }
+    // C1/40A3's pass comes first; when CD/0009 then enters CD/0453 (CD/04C4) its CD/04DB -- the frame's step -- is not
+    // reached (leg 65 f37944's window: C1:40A3, CD:04C4, CD:0453, no CD:04DF).
+    battleOpenPass40A3Pass(h);
+    if (battleFxTeardownAtOpen(h)) { gTypeStepDue = 0; h->enCounterDelay[slot] = 1; continue; }
     battleOpenAction(h, cmb, 1);                                  // the decoded counter's window (C1/4058)
   }
 }
@@ -16011,8 +16040,10 @@ static void battleResultsTick(CtBattleHost* h, int aHeld) {
                             s[0xCCEC] = 0x10; s[0xCA24]++; return; }   // CD/028C-0291: this frame the box is asked for
   // Every frame of a line from here on is a CD/3E75 wait (CD/020A: `LDA #10` x `JSR CD/3E75`; the dwell CD/01EF): `JSR
   // CD/3E7D` then `JSL C1/0012` = C1/10E3, the menu pass on the frame service's `$993A` -- the strip's seat refresh goes on
-  // through the results.
-  if (s[0x993A]) { s[0x993A] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
+  // through the results. Not on the next line's build (resultPhase 3): its frames are the returns of CD/027F's two waits
+  // CD/0286 and CD/0289, `JSR CD/3E7D` -- the step without the pass; a request raised there waits for CD/020A's first
+  // CD/3E75 (CD/020D, the frame after `$CCEC = 10`).
+  if (h->resultPhase != 3 && s[0x993A]) { s[0x993A] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
   h->resultPhaseT++;
   switch (h->resultPhase) {
     case 0:                                                                          // 16f post-open hold
@@ -16586,7 +16617,7 @@ void CtBattleBegin(CtBattleHost* h) {
   h->ascOwnsFlash = 0;
   for (int k = 0; k < 11; k++) { h->ascHopY[k] = 0; h->ascShadow[k] = 0; }   // $A4AF / $A5D8: nothing hops or casts a shadow at boot
   gPcTileHeld[0] = gPcTileHeld[1] = gPcTileHeld[2] = -1;        // (every seat's tiles are its published pose's)
-  gTypeStepDue = 0; gTdSkipStep = 0; gTdExtraStep = 0;
+  gTypeStepDue = 0; gTdSkipStep = 0; gTdExtraStep = 0; gOpenStepF = -1;
   // $9888/$993C boot fill (battle_hurt_flash_sync.md sec. 1.1, sec. A4).
   // PCs: CC/E6F8 `LDA #0A / STA $9888 / STA $993C / INC A / INC A / STA $9889 / ... / STA $988A` -- three
   // unrolled stores, seat-indexed and unconditional, so 0x0A/0x0C/0x0E regardless of who occupies the seat.
@@ -17449,6 +17480,7 @@ static void battleForcedPhysicalStage(CtBattleHost* h, int y, int t) {
 static void battleForcedPhysicalOpen(CtBattleHost* h) {
   uint8_t* s = h->mem;
   int y = h->stForcedAtk, t = h->stForcedTgt;
+  battleOpenPass40A3(h);                                           // C1/40A3 JSR C1/10FA
   s[0xAE91] = (uint8_t)y; s[0xAE92] = 1;
   h->actActive = 1; h->actAttacker = y; h->actTarget = t;
   h->actTgtN = 1; h->actTgtList[0] = t; h->actTgtVal[0] = h->actValue; h->actTgtApply[0] = 1;
@@ -18205,6 +18237,7 @@ static void battleFleeOpenAction(CtBattleHost* h) {
 // plus C1/4138's walk of $AC5C (00 FF: a PC in the list, three more waits). No turn is taken: the close reloads no ATB.
 static void battleStatusActOpen(CtBattleHost* h) {
   uint8_t* s = h->mem;
+  battleOpenPass40A3(h);                                           // C1/40A3 JSR C1/10FA (C1/40A6 inside the roles)
   int actor = battleC1ActionRoles(h);
   h->actActive = 1; h->actAttacker = actor; h->actTarget = (s[0xA017] & 0x80) ? -1 : s[0xA017];
   h->actIsTech = 1; h->actTechId = s[0xAE93]; h->actItemId = 0; h->actPhysScript = 0;
@@ -22300,10 +22333,9 @@ int CtBattleTick(CtBattleHost* h, int endRequest, int input) {
   int r = battleTickBody(h, endRequest, input);
   if (h && h->mem) battleTypeStepAfterPass(h);                 // (a frame that left before its pass: the step all the same)
   if (h && h->mem && gDeathSfxN) battleDeathSfxFlush(h);       // (...and a death's post: this frame's, pass or no pass)
-  battleIrqFrame(h);                                           // D1/FE97, at the bottom of the frame's picture
-  // (a frame whose path made no compose of its own -- the boot, a blocked exit, a stalled main thread: the service ran
-  //  it all the same, with the state the frame leaves)
-  battleOamComposeIfNone(h);
+  // The head (below) is the main thread's: it runs before the V-IRQ D1/FE97 of the same NMI-to-NMI interval, so a band the
+  // head's flee consumer posts (C1/1099 -> CD/0332 `$CCEC = 10 / INC $CA24`) is installed by that interval's D1/FE4C when
+  // `$7C` is even (leg 102's "Can't run away": C1/1099 at line 228, D1/FE6D at line 211 of the next interval).
   if (h && h->mem && h->iterHead) {                            // frame B's tail is done: the next head, unless the tail
     h->iterHead = 0;                                           //   is inside an action (the head then waits for its end)
     // ...not once the fight is over: C1/8133's defeat and C1/817A's victory leave the loop for good (C1/8143 / C1/8186),
@@ -22315,6 +22347,10 @@ int CtBattleTick(CtBattleHost* h, int endRequest, int input) {
         && !h->fleeTriggered)
       battleIterHead(h);
   }
+  battleIrqFrame(h);                                           // D1/FE97, at the bottom of the frame's picture
+  // (a frame whose path made no compose of its own -- the boot, a blocked exit, a stalled main thread: the service ran
+  //  it all the same, with the state the frame leaves)
+  battleOamComposeIfNone(h);
   { static int pt = -1; if (pt < 0) { const char* t = getenv("CT_BATTLE_POSTRACE"); pt = (t && *t) ? 1 : 0; }
     if (pt && h && h->mvInited) {                              // debug: every combatant's live foot ($1D0C/$1D23's
       fprintf(stderr, "bpos f%d", h->frames);                  //   counterpart) at the frame's end, for the oracle's

@@ -51545,7 +51545,7 @@
         "playthrough: 99_kino DIFFERENT -- locs 12B 1AE 12E 1AE 12B | story 93 96 97 98 | party 000501 | gold 12154 | hp 237 (3) | ctrl 9 | end picture 33153 px at port +0",
         "playthrough: 100_lair_grind DIFFERENT -- locs 12B 12E 12A 131 12E 12A 12F 12A 12F 12A 130 12A 12F 12A 12F 12A 12F 12A 12F 12A 12F 12A 12F 12A 12F 12A 12F 12A 130 12A 12F 12A 12F 12A 12F 12A 12F 12A 12F 12A 12F 12A 12F 12A 12F 12A 130 | story 98 | party 000501 | gold 12154 | hp 301 (8) | ctrl 57 | end picture 54016 px at port +0",
         "playthrough: 101_ioka_rest SAME -- locs 130 12A 12E 131 12A 12E 12B 1F3 113 1F3 116 1F3 115 | story 98 | party 000501 | gold 2954 | hp 415 (2) | ctrl 9 | end picture 0 px at port -2",
-        "playthrough: 102_nizbel SAME -- locs 115 1F3 12B 12E 12A 131 12E 12A 130 | story 98 | party 000501 | gold 2954 | hp 172 (5) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 102_nizbel SAME -- locs 115 1F3 12B 12E 12A 131 12E 12A 130 | story 98 | party 000501 | gold 2954 | hp 172 (5) | ctrl 7 | end picture 0 px at port -2",
         "playthrough: 103_lever_rest SAME -- locs 130 12E 12A 12F 12A 12E 130 12A 12E 131 12A 12E 12B 1F3 12B 1F3 116 | story 98 | party 000501 | gold 2954 | hp 415 (3) | ctrl 11 | end picture 0 px at port +0",
         "playthrough: 104_black_tyrano SAME -- locs 116 1F3 12B 12E 12A 131 12E 12A 130 12E 12A 12C 12D 1F3 105 1F3 133 | story 98 99 | party 000501 000181 000105 | gold 2954 | hp 363 (5) | ctrl 9 | end picture 0 px at port +0",
         "playthrough: 105_zeal SAME -- locs 133 15F 1F4 151 1F4 161 1F5 150 1F4 162 1F4 164 1F4 160 1F5 185 1F5 185 1F5 185 1F5 185 1F5 160 1F5 185 1F5 185 1F5 185 1F5 185 1F5 185 1F5 185 1F5 185 1F5 185 1F5 191 149 191 192 148 192 191 149 191 14A 14B 14A 191 149 14C 14D 15F 133 1F2 0F1 133 | story 99 40 99 9F A2 A5 A8 40 A8 | party 000105 | gold 2954 | hp 1 (3) | ctrl 38 | end picture 0 px at port -1",
@@ -61693,6 +61693,347 @@
           "find": "if (gBgCellOut && X + 0xC0 < 0x5000 && g_ctMapVouch[X + L * 0x40]",
           "replace": "if (0 && gBgCellOut && X + 0xC0 < 0x5000 && g_ctMapVouch[X + L * 0x40]",
           "why": "no cell is vouched for: the cells come from the reconstruction"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-results-line-build-makes-no-pass-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "results-line-build-makes-no-pass"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: results-line-build-makes-no-pass leg 135 +4617 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: results-line-build-makes-no-pass "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the next results line's build (CD/0286, CD/0289: CD/3E7D) steps without the menu pass",
+      "notes": "THE NEXT RESULTS LINE'S BUILD MAKES NO PASS. CD/027F (`STA $0213 / JSL C2/0009`) then CD/0286 and CD/0289 `JSR CD/3E7D` -- a typewriter step, no `JSL C1/0012` (C1/10E3's menu pass) -- then CD/028C `$CCEC = 10`; CD/020A's 16 x CD/3E75 pass again. A `$993A` request raised over those two frames waits for CD/020D. The port consumed it on them (resultPhase 3): a seat's HUD digits a picture early (legs 91 f90747, 116 x4, 127 f31062-31629, 135 f4617, 137 f41922 f44810). battle.c battleResultsTick. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "if (h->resultPhase != 3 && s[0x993A]) {",
+          "replace": "if (s[0x993A]) {",
+          "why": "the next line's build runs the menu pass: the HUD digits change a picture early"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-flee-band-before-the-v-irq-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "flee-band-before-the-v-irq"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: flee-band-before-the-v-irq leg 102 +7289 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: flee-band-before-the-v-irq "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the iteration head runs before the same interval's V-IRQ D1/FE97: the flee band goes up on the cartridge's frame",
+      "notes": "THE HEAD RUNS BEFORE THE SAME INTERVAL'S V-IRQ. The iteration head's flee consumer (C1/1093-1099 -> CD/0332: `$CCEC = 10 / INC $CA24`) is main-thread work at line 228; D1/FE97 at line 211 of the same NMI-to-NMI interval installs the band through D1/FE4C when `$7C` is even. The port ran battleIrqFrame before the deferred battleIterHead: 'Can't run away' went up two ticks late (leg 102 f7289-7290, f8545-8546, 6144 px). battle.c CtBattleTick: head, IRQ, compose. On the cartridge's clock.",
+      "mutations": [
+        {
+          "edits": [
+           {"file": "src/battle.c", "find": "if (h && h->mem && gDeathSfxN) battleDeathSfxFlush(h);", "replace": "if (h && h->mem && gDeathSfxN) battleDeathSfxFlush(h); battleIrqFrame(h);"},
+           {"file": "src/battle.c", "find": "  battleIrqFrame(h);                                           // D1/FE97, at the bottom of the frame's picture", "replace": "  /* MUT */"}
+          ],
+          "why": "the V-IRQ runs before the head again: the flee band goes up late"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-action-open-passes-before-a013-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "action-open-passes-before-a013"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: action-open-passes-before-a013 leg 80 +1592 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: action-open-passes-before-a013 "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the action open's C1/40A3 runs the menu pass and the step before C1/40A6 INC $A013",
+      "notes": "C1/40A3 PASSES BEFORE C1/40A6. The action open is three frames: C1/4058 (`INC $A0FD`, CC/F06B) + bare wait C1/405F; C1/4062 .. C1/409C CC/F102 + bare wait C1/40A0; C1/40A3 `JSR C1/10FA` (STZ $993A / STZ $E5, the menu pass, then C1/1110 `JSL CD0009`, the step) and only then C1/40A6 `INC $A013`. The port opened without the pass: a gauge or command hand one picture late, a description two steps behind (legs 80 f1592, 100 x4, 102 f9195-9198, 109 f85593, 138 f8876-8885). battle.c battleOpenPass40A3 at every C1/40A6. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  if (s[0x993A]) { s[0x993A] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, \"frozen\"); }   // C1/10FA-110D",
+          "replace": "  (void)s;   // C1/10FA-110D",
+          "why": "no pass at C1/40A3: the gauge waits for the next pass"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-counter-open-behind-a-close-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "counter-open-behind-a-close"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: counter-open-behind-a-close leg 65 +37954 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: counter-open-behind-a-close "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "a counter's open behind a close (C1/4058: $A0FD 01 -> 02) enters CD/0453 with no step that frame",
+      "notes": "A COUNTER OPEN BEHIND A CLOSE. Behind another action's close the head's `STZ $A0FD` (C1/1073) has not run, so C1/4058's INC takes `$A0FD` 01 -> 02; on the C1/40A3 frame CD/0009 enters CD/0453 (CD/04C4) before CD/04DB: no step that frame, two on the frame CD/0453 returns. The port saw an open only on a rise from 0: the description typed two steps ahead through the teardown (leg 65 f37954-37973). battle.c battleSysMsgFrame (any change of $A0FD), battleReactiveCounterTick. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "int opened = s[0xA0FD] && s[0xA0FD] != h->typeA0fd;",
+          "replace": "int opened = s[0xA0FD] && !h->typeA0fd;",
+          "why": "only a rise from 0 is an open: the counter's description types through the teardown"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-lead-step-deferred-off-b0-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "lead-step-deferred-off-b0"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: lead-step-deferred-off-b0 leg 93 +26686 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: lead-step-deferred-off-b0 "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "off B0 the lead's collision goes to C0/3040 -> 9E29 (C0/881E before the event runner)",
+      "notes": "THE LEAD'S STEP OFF B0 GOES TO C0/3040. C0/881E runs before the event runner (C0/00C4); when the lead is not at B0 its collision result is handed to C0/3040 -> 9E29 instead of applied at once. The port applied it at once: the first step on the row where a called function returns came a frame early (leg 93 f26686-26689). field.c: off B0 the collision runs on copies and CtSceneLeadDeferStep takes the move. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "             if (dpx != px || dpy != py) CtSceneLeadDeferStep(f.vm, dpx, dpy); }",
+          "replace": "             }",
+          "why": "off B0 the lead's step is dropped: no deferred move"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-obj-sub-pixel-mixed-once-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "obj-sub-pixel-mixed-once"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: obj-sub-pixel-mixed-once leg 134 +14011 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: obj-sub-pixel-mixed-once "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "an OBJ pixel that is the sub operand under BG3 is mixed once",
+      "notes": "AN OBJ SUB OPERAND IS MIXED ONCE. Under BG3.1 an OBJ pixel that is the colour math's sub operand is mixed once; the colour window does not mix it again. The port mixed it twice: the party drawn white through Death Peak's flash (leg 134 f14011-14018). field.c fieldColWindowApply skips pixels already mixed (g_objSubDone). On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "      if (op != 0xFF && g_objSubOn && g_objSubDone[(size_t)y * g_fw + x]) continue;",
+          "replace": "      if (0 && op != 0xFF && g_objSubOn && g_objSubDone[(size_t)y * g_fw + x]) continue;",
+          "why": "the window mixes the OBJ sub pixel again: the party white"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-location-load-clears-1d00-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "location-load-clears-1d00"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: location-load-clears-1d00 leg 134 +16342 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: location-load-clears-1d00 "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the location load clears $7E:1D00-1DFF (C0/7F7E)",
+      "notes": "THE LOCATION LOAD CLEARS $7E:1D00-1DFF. C0/0103 / C0/01CC JSR C0/7F7E -> 7F87-7F95: a DMA through C0/2DF1 clears the page, the controller's momentum $1D2A/$1D2B with it. The port kept the wind's $1D2B = 10 into loc 0F5: the lead one pixel down on the room's first lit frame (leg 134 f16342-21045). field.c: the clear at the fresh load and the door arrival. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "memset(g_collRam + 0x1D00, 0, 0x100);\n            fieldArrivalTileMode(&f.C, px, py, f.vm);",
+          "replace": "(void)0;\n            fieldArrivalTileMode(&f.C, px, py, f.vm);",
+          "why": "the door arrival keeps $1D00-1DFF: the lead one pixel down"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-world-loader-ships-the-sprite-packets-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "world-loader-ships-the-sprite-packets"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: world-loader-ships-the-sprite-packets leg 150 +24084 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: world-loader-ships-the-sprite-packets "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the world loader ships the sprite packets (C2/27DE, 2826, 2854)",
+      "notes": "C2/2CC1 LOADS THE SPRITE PACKETS. The world loader calls 2768, 2B61, 27DE (seven packets of C6:FE20, ids [$ED+0..6], to $7F:9000 + k x 1000, an id with bit 7 skipped), 2826 ([$ED+8] of C6:FE20 to $7F:9000) and 2854 ([$ED+$14] of C6:FF40 to $7F:9000); the random table (C2/2336 `LDA $C0FE00,X`) and the velocities (C2/75A6 `LDA $C6F640,X`) are read from the ROM. The port lacked the packets: class-2 sprites drew stale tiles (leg 150 f24084-24087). field.c worldLoadObjFromRom, world.c obRnd and the 7598 launch. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "    if (E[k] & 0x80) continue;",
+          "replace": "    if (1) continue;",
+          "why": "no sprite packet loaded: the class-2 sprites keep stale tiles"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-death-dissolve-blanks-the-type-runs-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "death-dissolve-blanks-the-type-runs"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: death-dissolve-blanks-the-type-runs leg 137 +34547 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: death-dissolve-blanks-the-type-runs "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the death dissolve blanks the two runs of CE:F192 + type x 8 (CD/010A)",
+      "notes": "CD/010A BLANKS THE DISSOLVE TYPE'S RUNS. CD/00CA-0109 drive the death dissolve; CD/010A blanks two runs from CE:F192 + type x 8 (word offset +0, tile count +4, the second run 4 on; type 2 in combatant 6 is type 5), CD/3ED2 ships CE:F156[type] bytes to CE:F17C[cmb]. The port blanked the pose's gathered cells and its type-3 blit read the sheet: a dead enemy's body for one frame (leg 137 f34547). field.c battleObjUpload (group -2) and battleEnemyPoseBlitT (cells already in VRAM). On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "        if (g_bObjVramOn && nm >= 0 && nm < 0x100 && g_bObjVramDirty[nm * 16]) {",
+          "replace": "        if (0 && g_bObjVramOn && nm >= 0 && nm < 0x100 && g_bObjVramDirty[nm * 16]) {",
+          "why": "the type-3 blit reads the sheet: the dead body drawn for a frame"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-fixed-circle-masks-bg3-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "fixed-circle-masks-bg3"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: fixed-circle-masks-bg3 leg 137 +60196 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: fixed-circle-masks-bg3 "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "C0/2514's fixed circle masks BG3 through window 1 (W34SEL, TMW, HDMA channel 5)",
+      "notes": "THE FIXED CIRCLES MASK BG3. C0/21E1 entries 7/8 (FF 99 -> C0/2514) and 9/0A (FF 9A -> C0/2589): BG3 window 1 by W34SEL $0BDA (bit 1 enable, bit 0 invert), TMW $7F:1522 / TSW $7F:1523, the row spans from HDMA channel 5. The port drew no window (leg 137 f60196-62420, f66870-69274). field.c fieldBg3WindowRows (only $0128 bit 5, W34SEL bit 1, TMW bit 2; other cases reported, not drawn). OPEN: f66667 (2668 px, the cartridge's frame black). On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  g_bg3WinOn = 1;",
+          "replace": "  g_bg3WinOn = 0;",
+          "why": "no BG3 window: the fixed circle is not drawn"
         }
       ],
       "inputs": [

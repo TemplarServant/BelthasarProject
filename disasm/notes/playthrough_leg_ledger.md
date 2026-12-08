@@ -1320,3 +1320,15 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     (field.c g_ctMapVouch, lz.c g_ctLzMapVouch, move.c bgRec).
   Legs after it (frames that differ, full_a -> full_i8): 137 8083 -> 5235, 110 17 -> 2, 111 9 -> 0, 114 29 -> 22,
   40 315 -> 306, 135 4 -> 2, 136 3 -> 1; 93 stays 8 (the menu's BG2 buffer $7E:3E00 is not modelled).
+  **Round 2 FIXED (labs 5 and 6, 2026-12-08):**
+  - **The battle menu pass against the waits** (result_1.json's ROM map): CD/027F's two CD/3E7D waits step without
+    C1/10E3's pass (91, 116, 127, 135, 137); the head runs before the same interval's V-IRQ D1/FE97 (102's flee band);
+    C1/40A3 `JSR C1/10FA` passes and steps before C1/40A6 `INC $A013` (80, 100, 102, 109, 138); C1/4058's INC behind a
+    close takes `$A0FD` 01 -> 02 and CD/0453 is entered with no step (65). Every audited frame 0 px, no new run.
+  - **Field**: C0/881E's lead step off B0 through C0/3040 (93 f26686); the OBJ sub operand mixed once (134 f14011);
+    C0/7F7E's clear of $7E:1D00-1DFF (134 f16342-21045); C2/2CC1's sprite packets 27DE / 2826 / 2854 (150 f24084);
+    CD/010A's dissolve runs (137 f34547); the fixed circles C0/2514 / C0/2589 as BG3 window 1 (137 f60196-69274).
+    Leg 137: 8083 -> 604 frames differ, leg 134: 4821 -> 30.
+  - **Open**: 137 f66667 (the circle's last frame, black on the cartridge: not derived); 137 f26157 and 110
+    f37120 / f37127 follow one-frame shifts from a fight exit and a room load (the timing class); 107 f14761 (the faded
+    enemies leave OAM a frame early: writer not found).
