@@ -512,6 +512,8 @@ PICTURES = {
     'death-dissolve-blanks-the-type-runs': dict(leg='137_lavos_spawns_summit', at=0, frames=34547, lag=-1, own=True, clock=True),
     # Leg 137 (C0/21E1 entries 7/8, C0/2514): BG3 window 1 by W34SEL $0BDA and TMW $7F:1522, rows from HDMA channel 5.
     'fixed-circle-masks-bg3': dict(leg='137_lavos_spawns_summit', at=0, frames=60196, lag=-2, own=True, clock=True),
+    'hidden-enemies-leave-oam-a-frame-after': dict(leg='107_keepers_dome', at=0, frames=14761, lag=-1, own=True, clock=True),
+    'tape-prices-the-c7-teardown': dict(leg='121_switches_bridge', at=0, frames=24461, lag=-1, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

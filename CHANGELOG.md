@@ -10,6 +10,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Battle
+- Enemies a run-off hides leave the screen on the cartridge's frame, not one picture early (Keeper's Dome).
+
 ## [0.33.0-preview] - 2026-12-08
 
 Make the game data again: `ct_assets.dat` gains one table of the world map (the launch velocities of its objects, C6:F640).

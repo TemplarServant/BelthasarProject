@@ -2169,7 +2169,14 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   else if (cmd == 0x71)        rc = -1;                // $018B -> $C7:0755: not ported
   else                         rc = 0;                 // falls to $0192
   mb[0x00] = 0x00;                                     // $C7:0192: STZ $1E00 on every exit
-  ldRun(I_SEP + I_LDA_DP + 2 * I_SEP + 3 * I_PLX16 + I_PLP + I_PLX16 + I_PLP + 42);   // $0192 SEP / STZ $00 / REP / REP / PLY PLX PLA (16) / PLP / PLD / PLB / RTL = 304
+  // (The tape's clock prices it as well: no store follows the common exit, so the tape holds none of its time, and it
+  // is C7's own -- real under the rule. Free, a JSL whose last poll ended just short of a vblank returned before it where
+  // the cartridge's RTL is past it: leg 121's `70 01` at f24339, its driver's answer at line 225 h 1 and the RTL at h 400
+  // on the cartridge, 110 master cycles BEFORE the vblank on the tape's clock -- the fight's stager a frame early.)
+  { const int tailPriced = 1;                          // (the tape's mode: priced as a poll's time is)
+    g_tapePoll += tailPriced;
+    ldRun(I_SEP + I_LDA_DP + 2 * I_SEP + 3 * I_PLX16 + I_PLP + I_PLX16 + I_PLP + 42);   // $0192 SEP / STZ $00 / REP / REP / PLY PLX PLA (16) / PLP / PLD / PLB / RTL = 304
+    g_tapePoll -= tailPriced; }
   ldCatch(a);                                          // the SPC is level with the CPU at the RTL
   if (a->spc == SPC_BOTH) CtSndLockstepRam(a->apu);
   a->lastMaster = ld.clk; a->lastCode = ld.clk - ld.clk0; a->lastFrames = ld.nmis; a->lastEndLine = ld.vPos; a->lastPolls = ld.polls;

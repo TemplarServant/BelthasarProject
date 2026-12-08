@@ -51217,7 +51217,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "tab-data: 385 tables, 1033735 bytes identical"
+        "tab-data: 385 tables, 1033862 bytes identical"
       ],
       "pin": [
         "^tab-data: "
@@ -62034,6 +62034,74 @@
           "find": "  g_bg3WinOn = 1;",
           "replace": "  g_bg3WinOn = 0;",
           "why": "no BG3 window: the fixed circle is not drawn"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-hidden-enemies-leave-oam-a-frame-after-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "hidden-enemies-leave-oam-a-frame-after"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: hidden-enemies-leave-oam-a-frame-after leg 107 +14761 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: hidden-enemies-leave-oam-a-frame-after "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the OAM compose reads the hidden flags $9FF7 the frame before left (CD/0997 before CD/09AF): enemies a run-off hides leave on the cartridge's frame",
+      "notes": "THE COMPOSE READS THE HIDDEN FLAGS THE FRAME BEFORE LEFT. The battle NMI's CD/0997 JSL C1/000C composes the OAM (CF/E83A, vPos 225) before CD/09AF runs the background program, whose op 80 1B (CD/2A8B, INC $9FFA..$A001) hides the run-off's enemies at vPos 64: CF/EAD7 LDA $9FEB,X (and the shadow CF/EA8F, the afterimage CF/E9CB) read the flags of the frame before. The port's compose copy took $9FF7 after the runner: the enemies left a picture early (leg 107 f14761, 62 px). battle.c battleOamPrioBefore snapshots $9FF7..$A001 (gOamGateHid) at the tick head; battleOamCompose puts it in the copy. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "    memcpy(gOamCmpMem + 0x9FF7, gOamGateHid, sizeof gOamGateHid);   // (the hidden flags: the frame before's)",
+          "replace": "",
+          "why": "the compose reads the live hidden flags: the enemies leave a picture early"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-tape-prices-the-c7-teardown-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "tape-prices-the-c7-teardown"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: tape-prices-the-c7-teardown leg 121 +24461 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: tape-prices-the-c7-teardown "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the cartridge's clock prices C7/0192's teardown: leg 121's fight boot ends on the cartridge's frame",
+      "notes": "THE CARTRIDGE'S CLOCK PRICES C7/0192'S TEARDOWN (a harness fix; the game's own clock was already right). Under the rule the sound driver's code runs at real speed; in tape mode (CT_APUTAPE) the JSL clock's common exit C7/0192 (SEP / STZ / REP / pulls / RTL, ~304 master cycles) cost nothing, so the fight boot's JSL C7/0004 (C0/1BAB -> C7/08E3, the SFX upload) returned before the vblank where the cartridge's returns past it: the stager C1/0023 ran a frame early and leg 121's whole fight, its exit, the idle blink $0158 and the palette cycle after it drifted (18138 frames -> 38). audio.c prices the teardown in tape mode (tailPriced). On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/audio.c",
+          "find": "const int tailPriced = 1;",
+          "replace": "const int tailPriced = 0;",
+          "why": "the tape leaves C7/0192's teardown free: the fight boot a frame early"
         }
       ],
       "inputs": [

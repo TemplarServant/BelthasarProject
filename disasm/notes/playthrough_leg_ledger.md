@@ -1332,3 +1332,20 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - **Open**: 137 f66667 (the circle's last frame, black on the cartridge: not derived); 137 f26157 and 110
     f37120 / f37127 follow one-frame shifts from a fight exit and a room load (the timing class); 107 f14761 (the faded
     enemies leave OAM a frame early: writer not found).
+  **Round 3 (full audit full_c with 4e25800: 70189 -> 56608 differing frames over 167 legs; labs 5-8, 2026-12-08):**
+  - **FIXED 107 f14761**: the battle NMI's CD/0997 `JSL C1/000C` composes the OAM (CF/E83A, vPos 225) before
+    CD/09AF runs the background program (op 80 1B `INC $9FFA..$A001` at vPos 64): the compose reads the hidden flags
+    `$9FF7,X` the frame before left. battle.c battleOamPrioBefore snapshots them (gOamGateHid). 62 -> 0 px.
+  - **FIXED 121 (harness)**: the cartridge's clock (CT_APUTAPE) did not price C7/0192's teardown (~304 master cycles,
+    real C7 time under the rule): the fight boot's `JSL C7/0004` (C0/1BAB) returned before the vblank where the
+    cartridge's returns past it, so the stager C1/0023 ran a frame early and the whole fight and what follows drifted.
+    The game's own clock was already right. audio.c prices the teardown in tape mode. Leg 121: 18138 -> 38 frames.
+  - **Classified**: 134 f4-28 (seed on the overworld), f382 / f1207 / f11834 / f12868 (NMI-off cut), f21013 (battle exit);
+    82 f4237-4238 = the torch class (s310 prints the first 400 runs only: a removed run shifted the window).
+  - **Open, derived**: 137 f66667 = the FIRST picture of C0/2589 (`FF 9A`): its stores to `$7F:1520-1523` (TM/TS/TMW/
+    TSW, channel 4's indirect data, read live) reach the picture a pass before the tables and shadows of the same pass
+    (CGADSUB still 00): BG3 alone, black. A per-routine look-ahead fixes it (build/_pt77/fix_round1/L6_item1_option.patch)
+    but field_hdma_tables.md forbids new per-routine prediction: needs the general next-pass look-ahead of the indirect
+    bytes. 93 f54634 / f54706 / f54722 = the menu's BG2 / BG3 buffers ($7E:3E00 / $4E00 rows 32-63 / 58-63, records
+    C2:FBF8 / FC06 / FC45 / FC3E) left in the field's VRAM: being modelled (lab 8). 121 f48874-49126 (Crono's sprite
+    every 7 frames, loc 19C): not looked at.

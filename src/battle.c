@@ -22462,9 +22462,21 @@ static void battleOamReset(const CtBattleHost* h) { gOamOwner = h; gOamCmpOn = g
 // the port, which read the frame's own value, took them off a picture early (181 px). The tick's head keeps the two bytes.
 static uint8_t gOamPrio[11]; static int gOamPrioF = -1; static const CtBattleHost* gOamPrioOwner;
 static uint8_t gOamGateA013, gOamGateA0FE;
+// ...and the hidden flags `$9FF7,X` the compose reads (CF/EAD7 `LDA $9FEB,X`, the shadow's CF/EA8F, the afterimage's
+// CF/E9CB; X = cmb + $0C). Their writers all come after the compose in the cartridge's frame: a script's ops 29 / 2A /
+// 5E / 5D (C1/5844, C1/5879, C1/5D12, C1/5CF1, the main loop) and the background program's op 80 1B (CD/2A8B `INC
+// $9FFA..$A001`, the run-off's enemy hide), which the runner CD/1609 makes after the NMI's line-64 wait CD/09AA -- the
+// compose is CD/0997's `JSL C1/000C`, ahead of both. So the mirror of a frame holds the flags the frame before left.
+// MEASURED on the rule's cartridge, playthrough leg 107 (loc 0EC's run-off): `--hookpc CD2A8B` visits on f14760 at line 64
+// and `--hookpc CFE83A` at line 225 of every frame; the three hidden enemies' cells (OAM 4-27) are in the cartridge's OAM
+// to f14761 and gone on f14762. The port took the flag at its compose after the runner: the cells off a picture early
+// (62 px in front of Crono on f14761). Leg 34 (a script's op 29, `$9FFB` 01 on row f15961, the enemy still on the
+// cartridge's picture f15963) is the same law from the main loop's side.
+static uint8_t gOamGateHid[11];
 static void battleOamPrioBefore(const CtBattleHost* h) {
   memcpy(gOamPrio, h->mem + 0x99B5, sizeof gOamPrio); gOamPrioOwner = h; gOamPrioF = h->frames;
   gOamGateA013 = h->mem[0xA013]; gOamGateA0FE = h->mem[0xA0FE];
+  memcpy(gOamGateHid, h->mem + 0x9FF7, sizeof gOamGateHid);
 }
 static void battleOamCompose(CtBattleHost* h) {                    // CF/E778 JSR CF/E83A (the caller tests `$A028`)
   if (gOamOwner != h) battleOamReset(h);                           // (another host: nothing of it shipped yet)
@@ -22472,6 +22484,7 @@ static void battleOamCompose(CtBattleHost* h) {                    // CF/E778 JS
   if (gOamPrioOwner == h && gOamPrioF == h->frames) {
     memcpy(gOamCmpMem + 0x99B5, gOamPrio, sizeof gOamPrio);
     gOamCmpMem[0xA013] = gOamGateA013; gOamCmpMem[0xA0FE] = gOamGateA0FE;   // (CF/EDB8's gate: the frame before's)
+    memcpy(gOamCmpMem + 0x9FF7, gOamGateHid, sizeof gOamGateHid);   // (the hidden flags: the frame before's)
   }
 }
 // battleAdvanceAction is both halves of an action's frame: the service's engines (CF/EC78's feet, the trail, the effect
@@ -22487,7 +22500,6 @@ static void battleOamCompose(CtBattleHost* h) {                    // CF/E778 JS
 static uint8_t gOamPrePub[0x26]; static int gOamPreAscOn; static int gOamPreAscPose[11]; static int gOamPreF = -1;
 static uint8_t gOamPreShadow[11]; static CtFxPopup gOamPrePopups[CT_BATTLE_FX_POOL]; static uint8_t gOamPreX[11], gOamPreY[11];
 static int gOamPreLadder[3];
-static uint8_t gOamPreHid[11];
 static const CtBattleHost* gOamPreOwner;
 static void battleOamPosesBefore(const CtBattleHost* h) {
   if (gOamPreOwner == h && gOamPreF == h->frames) return;          // (the frame's first caller: the state its main thread found)
@@ -22498,7 +22510,6 @@ static void battleOamPosesBefore(const CtBattleHost* h) {
   memcpy(gOamPrePopups, h->popups, sizeof gOamPrePopups);
   memcpy(gOamPreX, h->mem + 0x1D0C, 11); memcpy(gOamPreY, h->mem + 0x1D23, 11); gOamPosScript = 0;
   gOamHopScript = 0;                                               // (its pre-step values: taken at the op)
-  memcpy(gOamPreHid, h->mem + 0x9FF7, sizeof gOamPreHid);          // $9FF7: the hidden flags (below)
   for (int c = 0; c < 3; c++) gOamPreLadder[c] = h->pcLadderPose[c];   // (the ladder's own copy of what it published)
   gOamPreF = h->frames;
 }
@@ -22529,12 +22540,7 @@ static void battleOamPosesKeep(const CtBattleHost* h) {
   for (int c = 0; c < 11; c++)
     if (gOamHopScript & (1 << c)) { gOamCmpHost.ascHopY[c] = gOamPreHop[c]; gOamCmpMem[0xA4AF + c] = (uint8_t)gOamPreHop[c];   // (THE SCRIPT'S HOP)
                                     gOamCmpMem[0xA4A4 + c] = gOamPreHopX[c]; }                                                     // (and op 2B's X)
-  // ...and the hidden flag `$9FF7,X` the compose reads (CF/EA8F): its writers are the main loop's -- a script's ops 29 /
-  // 2A / 5E / 5D (C1/5844, C1/5879, C1/5D12, C1/5CF1), the AI's reveal -- so a flag of row r is on picture r + 3 like a pose. MEASURED
-  // on the rule's cartridge, playthrough leg 34 (the prison's fight, slot 1's action 7D: `29 / 20 05 / 2A / 20 05 ..`):
-  // `$9FFB` 01 on row f15961 on both sides and the enemy still on the cartridge's picture f15963; the port's mirror hid
-  // it a picture early, and every blink after it (595 px on one picture in four).
-  memcpy(gOamCmpMem + 0x9FF7, gOamPreHid, sizeof gOamPreHid);      // (THE SCRIPT'S HIDE)
+  // (the hidden flags `$9FF7,X` are the tick head's, battleOamPrioBefore: a script's ops and the runner's op 80 1B alike)
 }
 static void battleOamComposeIfNone(CtBattleHost* h) {
   if (h && h->mem && !h->composeHeld && !(gOamOwner == h && gOamCmpF == h->frames)) { battleOamCompose(h); battleOamPosesKeep(h); }
