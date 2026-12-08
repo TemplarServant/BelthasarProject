@@ -61228,6 +61228,380 @@
       ]
     },
     {
+      "name": "field-picture-parts-link-reads-the-foot-of-before-the-script-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "parts-link-reads-the-foot-of-before-the-script"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: parts-link-reads-the-foot-of-before-the-script leg 35 +3630 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: parts-link-reads-the-foot-of-before-the-script "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the NMI chain's parts' link and effect-object link read the foot of before the script's store: the Dragon Tank's hull follows its master a frame later",
+      "notes": "THE NMI CHAIN READS THE FOOT OF BEFORE THE SCRIPT. The battle frame service CF/E748 runs the movers (CF/EFAF), the effect-object links (CF/ECC2, combatant arm CF/ECDB-ECEA), the parts' link (CF/F9D3: $1D0F,X = $1D0F,Y + $AA64,X) and the compose (CF/E83A) before the main loop's script; the script's foot stores inside an action are the teleport C1/5631-564A and the orbit arms C1/6D43-6D4C / C1/6DEF-6DF8 only (a scan of every store to $1D0C / $1D23). MEASURED (cartridge write-watch, leg 63 f24497): the link writes part 9 first, then C1/5634 / C1/5639 teleport the master; part 9 follows on the next frame. Leg 35 (the Dragon Tank's charge): the master's jolt steps are teleports; hull and head (slots 3, 9) and the linked effect object follow a frame later -- the port moved them in the same frame (26 frames, 94-2588 px). battle.c: battleNmiFootX/Y read by battleLinkParts and battleFxObjFollow. Full audits of legs 35 and 63: the items' frames gone, no new run. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "battleNmiFootX(h, y + 3) + s[0xAA64 + x]), ly = (uint8_t)(battleNmiFootY(h, y + 3) + s[0xAA6C + x]);",
+          "replace": "BT_LIVEX(h, y + 3) + s[0xAA64 + x]), ly = (uint8_t)(BT_LIVEY(h, y + 3) + s[0xAA6C + x]);   /* MUT */",
+          "why": "the parts' link reads the master's foot the script moved this frame: hull and head jump a frame early"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-orbit-arm-foot-is-the-next-compose-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "orbit-arm-foot-is-the-next-compose"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: orbit-arm-foot-is-the-next-compose leg 67 +2260 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: orbit-arm-foot-is-the-next-compose "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the orbit arm's foot (C1/6D43) reaches the next compose: an enemy is never drawn on the orbit's centre",
+      "notes": "THE ORBIT ARM'S FOOT IS A SCRIPT STORE. C1/6D25 (one combatant) and C1/6DCB (the $A018 list) store foot := the orbit centre $A2B0 / $A2B2 (C1/6D43-6D4C, C1/6DEF-6DF8) from the main loop, after the frame's compose; the next frame's mover (CF/EFAF, mode 3) writes the draw offsets before the compose, so the cartridge never draws the combatant on the centre with offset 0. The port drew it there for one picture (legs 67 f2260-61 f5483, 92 Flea x8, 127 f30585: 425-1633 px). battleAscOrbitCmbArm now calls battleAscFootMark like the teleport ops. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  battleAscFootMark(h, c);                                                  // (THE ORBIT ARM'S FOOT: the main loop's store)",
+          "replace": "  /* MUT */",
+          "why": "the orbit arm's foot reaches that frame's compose: the enemy is drawn on the orbit's centre for one picture"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-change-location-shows-brightness-0f-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "change-location-shows-brightness-0f"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: change-location-shows-brightness-0f leg 97 +26540 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: change-location-shows-brightness-0f "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "op E0's tail (C0/3AE7) shows brightness 0F on the op's frame",
+      "notes": "OP E0'S TAIL SETS THE BRIGHTNESS. C0/3AB7's tail C0/3AE1-3AE9 `LDA $17 / ORA #80 / STA $17 / LDA #0F / STA $19` (D = $0100: $0119) overwrites an armed fade's step (C0/1F24) on the op's frame; the NMI of that frame shows 0F, then C0/0C97 DECs. The port wrote the WRAM byte but not the picture's copy sc->bright: one frame at the fade's level (leg 97 f26540, 54016 px; leg 122 f78747). ct_vm.c: op E0 (and op E2's shared tail when $0117 bit 7 was clear) sets sc->bright = 0F. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "      sc->bright = 0x0F;                      // 3AE7 LDA #0F / 3AE9 STA $19: the NMI of this frame shows it (C0/EC4E)",
+          "replace": "      /* MUT */",
+          "why": "op E0 writes $0119 only: the picture keeps the armed fade's step for one frame"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-palette-claimed-after-the-fade-record-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "palette-claimed-after-the-fade-record"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: palette-claimed-after-the-fade-record leg 122 +2346 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: palette-claimed-after-the-fade-record "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "C0/00BF's order: the palette records before the visibility pass's upload, a claimed palette shows base colours for one picture",
+      "notes": "C0/00BF'S ORDER. The main loop runs `JSR C0/5A46` (scripts), `JSL FD/C2C1`, `JSL FD/FFF7` (the palette records FD/E39C), `JSR C0/A810` (the visibility pass: A905 `JSR C0/7170` uploads a newly visible object's OBJ palette), C0/CA76, then the draw: a palette claimed under an op 0x88 fade record is shown in its base colours for one picture. The port ran the records after the visibility pass, so the record faded the fresh upload at once (leg 122 f2346 / f63122, the gold figure, 1966 px). ct_vm.c: CtHdmaTableBuild + ctObjSlotFrame moved before the activation pass. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "          palAlloc7170(m, o);                                   // A905  JSR C0/7170  the OBJ palette allocator",
+          "replace": "          palAlloc7170(m, o); ctObjSlotFrame(sc);   /* MUT */",
+          "why": "the palette records run after the visibility pass's upload: a palette claimed under a fade is faded at once"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-ff9e-wave-and-window-circle-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "ff9e-wave-and-window-circle"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: ff9e-wave-and-window-circle leg 95 +83008 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: ff9e-wave-and-window-circle "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "FF 9E parks on C0/264F: the BG2 wave and the window circle play their 106 frames",
+      "notes": "FF 9E PARKS ON C0/264F. C0/41C8: $0139 = 0 -> 0C and park; 0D -> go on. C0/21E1's entry 0C (C0/264F) holds the main loop for 106 EC60 waits: BG1 built into the transfer buffer (C0/75E9) and uploaded to BG2, $7F:1520 = 13, $7F:1522 = 11, $1DFD = 11 (FD/C2C1's channel-2 BG2 wave), then 32 / 20 / 32 / 20 frames of a window circle grown and shrunk 2 a frame by C0/2725 (centre $0350 = 78, $0352 = 20); then $0139 = 0D. The port stepped over the op (no wave, no circle, Marle's box 108 frames early; Magus's pose loop 14 frames out of phase after it: leg 95 f82905-83208, up to ~20700 px). Ported with its picture: window 1 over part of the main screen, BG2 through channel 2's per-line table. OPEN (field_hdma_tables.md): the indirect HDMA bytes are read one pass ahead, modelled at C0/26F6-271B only. f83008 is that look-ahead frame. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "      if (v39 == 0) { w8(sc->mem, 0x7E0139, 0x0C); return 1; }",
+          "replace": "      if (v39 == 0) { s->addr = nxt; return 1; }   /* MUT */",
+          "why": "FF 9E steps over C0/264F: no wave, no window circle, the 106-frame hold skipped"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-face-target-in-the-init-pass-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "face-target-in-the-init-pass"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: face-target-in-the-init-pass leg 137 f62500 +143 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: face-target-in-the-init-pass "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "op A8 in a load's init pass computes the heading from the tiles as they stand (C0/55A0)",
+      "notes": "OP A8 IN THE INIT PASS IS C0/55A0'S BODY. C0/55A0 (A8 / A9): the target's $1100 bit 7 declines; otherwise the tile bytes $1801 / $1881 of target and self (the low bytes $1800 / $1880 when both tiles are equal) -> C0/ABA2 -> `LDA $F700,X / STA $1600,X`. Run in a load's init pass, it reads the positions as they stand. The port's init arm was a stand-in (face object 1, and only once placed): loc 1A7's frozen Marle (object 12, fn0 `A8 14` before `8C`) faced down for the whole scene where the cartridge's faces up (leg 137 f62643-65480, 268 px). On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "      if (!(r8(mem, 0x7E1100 + (uint32_t)off) & 0x80)) {",
+          "replace": "      if (0) {   /* MUT */",
+          "why": "op A8 in the init pass declines: the frozen Marle keeps facing down"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-config-value-finishes-the-latched-string-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "config-value-finishes-the-latched-string"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: config-value-finishes-the-latched-string leg 82 +165 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: config-value-finishes-the-latched-string "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the Config value restarts only when the string task is idle (C2/F988): the old string finishes first",
+      "notes": "C2/F943'S VALUE RESTART WAITS FOR AN IDLE TASK. 2F988 `LDA $00C0 / BNE -> RTS`, then 2F98D `LDA $0DCF / CMP $0D78` restarts the value only when the string task slot is idle, and the running task types the id it latched (2FA08 `STA $020C / STA $0D78`). A on Battle Mode while 'Active' types: the cartridge finishes 'Active', then 'W', 'Wa'; the port showed 'Wait' whole on the toggle frame (leg 82 f165-166). field.c: the value restart gated on the task, the step types $0D78's string. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "              CtMenuConfigBarStr(s7[0x0D78], cv2, sizeof cv2);",
+          "replace": "              ;   /* MUT */",
+          "why": "the value run types the live string: 'Wait' appears whole on the toggle's frame"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-equip-exit-slides-the-kept-clock-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "equip-exit-slides-the-kept-clock"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: equip-exit-slides-the-kept-clock leg 92 +31224 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: equip-exit-slides-the-kept-clock "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the Equip way back slides the clock cells built before (C2/A85C), not the live clock",
+      "notes": "THE EQUIP WAY BACK SLIDES THE TILEMAP BUILT BEFORE. C2/A85C (24 steps) slides the party column and the TIME / G box back; the cells are the tilemap built before the Equip panel opened, until C2/A2CD's rebuild of the member select on the landing frame. The port redrew the box from the live clock each step: 05:05 slid in where the cartridge's said 05:04 (leg 92 f31224-31229; the clock rolled 57 frames before). menu.c: the kept cells drawn on every frame without a C2/F28D call. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/menu.c",
+          "find": "  mTimeGoldOf(h, mSlideTxt, 1);",
+          "replace": "  mTimeGoldOf(h, mSlideTxt, 0);   /* MUT */",
+          "why": "the way back's TIME cells are drawn from the live clock: 05:05 slides in where the cartridge's tilemap says 05:04"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-ribbon-move-keeps-the-old-hover-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "ribbon-move-keeps-the-old-hover"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: ribbon-move-keeps-the-old-hover leg 100 +23352 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: ribbon-move-keeps-the-old-hover "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "a ribbon move keeps the old hover's tilemap until the next builder (C2/9A4D)",
+      "notes": "C2/9A4D ZEROES THE LIST'S MEMORY, NOT ITS TILEMAP. A ribbon move away from Item runs C2/9A4D-9A5F (`STZ $0415 / STZ $0416` ..) and the next option's builder draws two frames later; until then the scrolled list (top row 8) stays on screen. The port redrew the list live from $0416 = 0 for those frames (leg 100 f23352, 3240 px). field.c: the hover's cells kept at the move and drawn while the ribbon waits. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "if (hoverOld) { memcpy(hoverNow, s7 + 0x0412, 9); memcpy(s7 + 0x0412, menuHoverCells, 9); s7[0x0414] = hoverNow[2]; }",
+          "replace": "if (hoverOld) memcpy(hoverNow, s7 + 0x0412, 9);   /* MUT */",
+          "why": "the ribbon move redraws the Item list from row 0 for the two frames the cartridge keeps the scrolled list"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-menu-exit-restores-the-ring-cursors-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "menu-exit-restores-the-ring-cursors"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: menu-exit-restores-the-ring-cursors leg 156 +38033 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: menu-exit-restores-the-ring-cursors "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the menu's exit with a changed party restores the follower ring cursors (C0/1A99-1AA9)",
+      "notes": "C0/1A99-1AA9 PUT THE RING CURSORS BACK. The menu's exit with a changed party reloads (C0/01A5-0206) and reconciles (C0/1A03): C0/597D respawns the PCs (the follower arm C0/4356 zeroes $AB / $AC / $AD), then the tail restores the stashed words (C0/1A7B-1A8D) and `LDA $7F1D1B / STA $AB` .. `$7F1D1D / STA $AD`. The port had no code for the cursors: the followers walked other cells of the ring until the next room (leg 156 f38023-38971, 281-972 px). field.c: the cursors put back after the respawn. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "if (changed) { s7[0x01AB] = s7[0x11D1B]; s7[0x01AC] = s7[0x11D1C]; s7[0x01AD] = s7[0x11D1D]; }",
+          "replace": ";   /* MUT */",
+          "why": "no C0/1A99-1AA9: the respawn's zeroed ring cursors stay and the followers trail on other cells"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-world-dust-phase-is-kept-in-wram-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "world-dust-phase-is-kept-in-wram"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: world-dust-phase-is-kept-in-wram leg 134 +1267 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: world-dust-phase-is-kept-in-wram "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "the world map's dust phase is the WRAM word $7E:01E2 (C2/7759)",
+      "notes": "C2/7759'S DUST PHASE IS A WRAM WORD. 277C7 `LDA $0022,X / STA $0A / CLC / ADC #0004 / STA $0022,X` with X = $01C0: the phase is $7E:01E2, kept across the field; a second stay on the map starts where the first left it (the loaders rewrite only $01E3). The port kept it in CtWorldCam.wavePhase and never stored it back (leg 134 f1267-1370, the dust 1300-1500 px). world.c: owBg3WaveTick stores p + 4 to $01E2-01E3. On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "      if (c) owBg3WaveTick(c, ram, ram);",
+          "replace": "      if (c) owBg3WaveTick(c, ram, NULL);   /* MUT */",
+          "why": "the dust phase is not stored back to $7E:01E2: the second world stay starts from another phase"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
       "name": "field-picture-partner-hands-take-palette-1-vs-cartridge",
       "argv": [
         "python",

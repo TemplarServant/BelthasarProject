@@ -11102,14 +11102,34 @@ static void battleModeMachine3714(CtBattleHost* h, int holdCmb);   // C1/3714 (b
 // and the action's movers): `LDA $A002 / TAY`, then for X = 7..0 with `$96F8,X` set: `$1D0F,X = $1D0F,Y + $AA64,X`,
 // `$1D26,X = $1D26,Y + $AA6C,X` -- a multi-part boss's pieces (e.g. Zombor's halves) stand where the master stands,
 // plus their staged offsets.
+// THE MAIN LOOP'S FOOT WRITES AGAINST THE NMI CHAIN. A frame is its NMI chain -- CF/E748 `JSR CF/EFAF` (the movers), CF/E753
+// `JSR CF/ECC2` (the effect objects' links), CF/E761 `JSR CF/F9D3` (the parts' link), CF/E778 `JSR CF/E83A` (the compose)
+// -- and then the main loop's iteration, whose script is the only main-loop writer of a foot inside an action: C1/5631-
+// 564A (ops 19 / 1A / 1B, the teleport) and C1/6D43-6D4C / C1/6DEF-6DF8 (ops C0-C3 on a combatant, the orbit arm).
+// So every consumer in the chain reads such a foot as it stood BEFORE the write and takes the new one on the next
+// frame's pass. The port runs the script ahead of its links and its compose, so each script store marks the combatant
+// (battleAscFootMark: gOamPosScript, the foot of before in gOamPreX / gOamPreY) and the chain's consumers read through
+// battleNmiFootX / battleNmiFootY.
+static uint16_t gOamPosScript; static uint8_t gOamPreX[11], gOamPreY[11];
+static const CtBattleHost* gOamPreOwner; static int gOamPreF;
+static int battleNmiFootMarked(const CtBattleHost* h, int c) {
+  return c >= 0 && c < 11 && gOamPreOwner == h && gOamPreF == h->frames && (gOamPosScript & (1 << c));
+}
+static int battleNmiFootX(const CtBattleHost* h, int c) { return battleNmiFootMarked(h, c) ? gOamPreX[c] : h->mem[0x1D0C + c]; }
+static int battleNmiFootY(const CtBattleHost* h, int c) { return battleNmiFootMarked(h, c) ? gOamPreY[c] : h->mem[0x1D23 + c]; }
+// MEASURED on the rule's cartridge (PEEK_WRITEWATCH, playthrough leg 63, Zombor's master 3 and part 9): on f24497 `$1D15 =
+// B8 by CF/F9E9`, `$1D2C = 68 by CF/F9F3` and THEN `$1D0F = C8 by C1/5634`, `$1D26 = 90 by C1/5639`; the part takes C8 / 70
+// on f24498's link. A part the script wrote itself after the link keeps the script's foot in WRAM; the link's is what
+// the compose read.
 static void battleLinkParts(CtBattleHost* h) {
   uint8_t* s = h->mem;
   if (!s[0xAA63]) return;
   int y = s[0xA002] & 7;
   for (int x = 7; x >= 0; x--) {
     if (!s[0x96F8 + x]) continue;
-    BT_LIVEX(h, x + 3) = (uint8_t)(BT_LIVEX(h, y + 3) + s[0xAA64 + x]);
-    BT_LIVEY(h, x + 3) = (uint8_t)(BT_LIVEY(h, y + 3) + s[0xAA6C + x]);
+    uint8_t lx = (uint8_t)(battleNmiFootX(h, y + 3) + s[0xAA64 + x]), ly = (uint8_t)(battleNmiFootY(h, y + 3) + s[0xAA6C + x]);
+    if (battleNmiFootMarked(h, x + 3)) { gOamPreX[x + 3] = lx; gOamPreY[x + 3] = ly; }
+    else { BT_LIVEX(h, x + 3) = lx; BT_LIVEY(h, x + 3) = ly; }
   }
 }
 static void battleMoveStepper(CtBattleHost* h) {
@@ -13015,6 +13035,7 @@ static void battleAscOffsetMirror(CtBattleHost* h, int c) { h->ascHopY[c] = (int
 static void battleAscOrbitCmbArm(CtBattleHost* h, int c, int A, int* B, int C, int mode) {
   uint8_t* s = h->mem;
   if (*B == 0xFF) *B = s[0xA5AA + c];                                       // C1/6D34-6D3D
+  battleAscFootMark(h, c);                                                  // (THE ORBIT ARM'S FOOT: the main loop's store)
   s[0xAA74 + c] = s[0x1D0C + c] = s[0xA2B0]; s[0xAA87 + c] = s[0x1D23 + c] = s[0xA2B2];   // C1/6D40-6D55
   BT_LIVEX(h, c) = s[0xA2B0]; BT_LIVEY(h, c) = s[0xA2B2];
   int sp = s[0xA324 + c];
@@ -13573,8 +13594,8 @@ static void battleFxObjFollow(CtBattleHost* h) {
       x = s[0xA240 + 2 * k] | (s[0xA241 + 2 * k] << 8); y = s[0xA250 + 2 * k] | (s[0xA251 + 2 * k] << 8);
     } else {                                                       // CF/ECD4-ECEA
       if (link >= 11) continue;
-      x = h->mvInited ? BT_LIVEX(h, link) & 0xFF : s[0x1D0C + link];
-      y = h->mvInited ? BT_LIVEY(h, link) & 0xFF : s[0x1D23 + link];
+      x = battleNmiFootX(h, link);                                 // (the foot the chain read: before a script's store)
+      y = battleNmiFootY(h, link);
     }
     s[0xA240 + 2 * o] = (uint8_t)x; s[0xA241 + 2 * o] = (uint8_t)(x >> 8);
     s[0xA250 + 2 * o] = (uint8_t)y; s[0xA251 + 2 * o] = (uint8_t)(y >> 8);

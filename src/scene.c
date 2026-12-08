@@ -12,6 +12,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "scene.h"
+#include "field_vm.h"
 #include "lz.h"
 #include "assets.h"
 
@@ -339,7 +340,12 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
 // scroll (0 when none does), at most 16, and only where the canvas has room for it beside the screen (a canvas as wide
 // as the screen has none: its margin would be the screen's other side), so every tilemap pixel still stands at one place.
 // tall: the tilemap is 32x64 (size 2, mapRingDims): cell i's columns 32-63 are its rows 32-63 -- the same VRAM word.
-typedef struct { uint16_t w[64 * 32]; uint8_t on[64 * 32]; int n, hx, vy, mx, my, tall; } RingOv;
+// lines: the layer's scroll is one pair a screen line (CtFieldSceneSetBg2Lines) -- screen pixel (x, y) shows the tilemap's
+// pixel (x + lh[y], y + lv[y]); every known cell is the tilemap's own then (there is no one place the map would put a
+// word), and the whole screen is the tilemap's. narrow: the tilemap is 32x32 (BGnSC's size bits clear): it wraps every 256
+// pixels and its columns 32-63 are its columns 0-31.
+typedef struct { uint16_t w[64 * 32]; uint8_t on[64 * 32]; int n, hx, vy, mx, my, tall;
+                 int lines, narrow; int16_t lh[224], lv[224]; } RingOv;
 static void ring_corner(uint16_t v, int bg3, Corner* c) {      // a tilemap word, as parse_metas reads a record's
   uint16_t chip = v & 0x3FF;
   if (!bg3) chip = (chip >= 256) ? (uint16_t)(chip - 256) : 0xFFFF;
@@ -367,6 +373,26 @@ static int ring_cell_screen(const RingOv* o, int i, int* sx, int* sy) {
 static void draw_ring(uint8_t* px, uint8_t* cov, int W, int H, const RingOv* o, int ocx, int ocy, const uint8_t* chips,
                       const uint8_t* present, int nchips, uint8_t pal[128][3], int prio, uint8_t bit, uint8_t* priomask) {
   if (!o || !o->n || !chips) return;
+  if (o->lines) {                                          // a line at a time: each screen pixel asks the tilemap
+    const int wm = o->narrow ? 255 : 511;
+    for (int qy = 0; qy < 224; qy++) {
+      int py = ((ocy + qy) % H + H) % H, ty = (qy + o->lv[qy]) & 255;
+      for (int qx = 0; qx < 256; qx++) {
+        int tx = (qx + o->lh[qy]) & wm, i = (ty >> 3) * 64 + (tx >> 3); Corner c;
+        if (!o->on[i]) continue;
+        ring_corner(o->w[i], bit == BL3, &c);
+        if (c.chip >= nchips || !present[c.chip] || (int)c.prio != (prio == 1)) continue;
+        uint8_t v = chips[(size_t)c.chip * 64 + (c.fy ? 7 - (ty & 7) : (ty & 7)) * 8 + (c.fx ? 7 - (tx & 7) : (tx & 7))];
+        if (v == 0) continue;
+        int idx = py * W + ((ocx + qx) % W + W) % W;
+        memcpy(px + (size_t)idx * 3, pal[c.base + v], 3);
+        cov[idx] = bit;
+        if (gDrawLvl) gDrawLvl[idx] = BG_OBJ_LVL(bit, prio);
+        if (prio == 1 && priomask && (bit == BL1 || bit == BL2)) priomask[idx] = 1;
+      }
+    }
+    return;
+  }
   for (int i = 0; i < 64 * 32; i++) {
     int sx, sy; Corner c;
     if (!o->on[i] || !ring_cell_screen(o, i, &sx, &sy)) continue;
@@ -488,6 +514,7 @@ typedef struct {
   uint8_t* bakeMain;                       // the last bake's main screen before the colour math (CtFieldSceneMainScreen)
   uint8_t* bakeMainLvl; uint8_t* bakeSubLvl;   // ...and each screen's top BG pixel against the sprites (CtFieldSceneObjLevels)
   int16_t l3RowDx[240]; int l3RowN, l3RowY0;   // BG3's scroll a line at a time (CtFieldSceneSetBg3Rows), 0 rows = none
+  int16_t l2LineH[224], l2LineV[224]; int l2LineOn, l2Narrow;   // BG2's (CtFieldSceneSetBg2Lines): its tilemap's pixel under each line's first
   uint8_t* bakeSub; uint8_t* bakeSubCov;   // ...and its sub screen (pixels, layer bits; NULL with no sub screen) and the
   int bakeBlend, bakeSubOp, bakeHalf;      //   math the bake applied with it (CtFieldSceneScreens)
   uint8_t* bakeCov; int bakeCovW, bakeCovH; // the last CtFieldSceneBake's main-screen coverage: per pixel the layer bit
@@ -1297,6 +1324,20 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
     int ok = on && vram && known && base && scr && t && metas && present && lw > 0 && lh > 0 && W > 0 && H > 0;
     // BG3 from the VRAM image whole (the caption plane) or scrolled a line at a time is the host's own drawing
     if (L == 2 && (!sd->has_l3 || (sd->vramOff & BL3) || sd->l3RowN)) ok = 0;
+    // BG2 scrolled a line at a time (CtFieldSceneSetBg2Lines): the whole screen is its tilemap's, every known word of it
+    if (L == 1 && sd->l2LineOn && on && vram && known && base && present && W >= 256 && H >= 224 &&
+        !((sd->mapBuilt & 0x02) && lw > 0 && lh > 0 && mapRingTall(lw, lh))) {
+      ok = 0;
+      nv.lines = 1; nv.narrow = sd->l2Narrow;
+      memcpy(nv.lh, sd->l2LineH, sizeof nv.lh); memcpy(nv.lv, sd->l2LineV, sizeof nv.lv);
+      for (int i = 0; i < 64 * 32; i++) {
+        int col = i & 63, row = i >> 6;
+        if (nv.narrow && col >= 32) continue;
+        int a = base[L] + ((col & 32) ? 0x400 : 0) + row * 32 + (col & 31);
+        if (a < 0x6000 || a >= 0x7800 || !known[a - 0x6000]) continue;
+        nv.on[i] = 1; nv.w[i] = vram[a]; nv.n++;
+      }
+    }
     if (ok) {
       int mapRing = L == 1 ? (sd->mapBuilt & 0x02) != 0 : L == 2 ? (sd->mapBuilt & 0x04) != 0 : 0;
       int sox = L == 1 ? sd->l2ox : L == 2 ? sd->l3ox : 0, soy = L == 1 ? sd->l2oy : L == 2 ? sd->l3oy : 0;
@@ -1333,6 +1374,8 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
     RingOv* cur = &sd->rov[L];
     if (nv.n != cur->n) changed = 1;
     else if (nv.n && (nv.hx != cur->hx || nv.vy != cur->vy || nv.mx != cur->mx || nv.my != cur->my || nv.tall != cur->tall ||
+                      nv.lines != cur->lines || nv.narrow != cur->narrow ||
+                      memcmp(nv.lh, cur->lh, sizeof nv.lh) || memcmp(nv.lv, cur->lv, sizeof nv.lv) ||
                       memcmp(nv.on, cur->on, sizeof nv.on) ||
                       memcmp(nv.w, cur->w, sizeof nv.w))) changed = 1;
     if (nv.n || cur->n) *cur = nv;
@@ -1349,6 +1392,11 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
     if (!o->n) continue;
     if (!sd->rovMask[L] && !(sd->rovMask[L] = (uint8_t*)malloc((size_t)W * H))) { sd->rov[L].n = 0; continue; }
     memset(sd->rovMask[L], 0, (size_t)W * H);
+    if (o->lines) {                                       // (a line at a time: the screen, whole)
+      for (int qy = 0; qy < 224; qy++)
+        for (int qx = 0; qx < 256; qx++) sd->rovMask[L][(size_t)(((cy + qy) % H + H) % H) * W + ((cx + qx) % W + W) % W] = 1;
+      continue;
+    }
     for (int i = 0; i < 64 * 32; i++) {
       int sx, sy;
       if (!o->on[i] || !ring_cell_screen(o, i, &sx, &sy)) continue;
@@ -1388,6 +1436,31 @@ int CtFieldSceneSetLayerOffsets(void* h, int bg2x, int bg2y, int bg3x, int bg3y,
   return 1;
 }
 
+// BG2's scroll a line at a time, as HDMA channel 2 hands it out (field.c reads the channel's table; FD/C2C1 points it at
+// the window wave while `$1DFD` is set, hdma_table.c ch2): screen line y shows the tilemap's pixel (x + hofs[y],
+// y + vofs[y]), y < 224. narrow = the tilemap is 32x32 (BG2SC's size bits clear). The layer is then drawn from the
+// tilemap's known words alone (CtFieldSceneSetRing, called after this). hofs = NULL: one scroll for the screen, as the
+// layer offsets give it. Returns 1 when that changed (re-bake).
+int CtFieldSceneSetBg2Lines(void* h, const int16_t* hofs, const int16_t* vofs, int narrow) {
+  SceneData* sd = (SceneData*)h;
+  if (!sd) return 0;
+  if (!hofs || !vofs) { if (!sd->l2LineOn) return 0; sd->l2LineOn = 0; return 1; }
+  if (sd->l2LineOn && sd->l2Narrow == (narrow != 0) && !memcmp(sd->l2LineH, hofs, sizeof sd->l2LineH) &&
+      !memcmp(sd->l2LineV, vofs, sizeof sd->l2LineV)) return 0;
+  memcpy(sd->l2LineH, hofs, sizeof sd->l2LineH); memcpy(sd->l2LineV, vofs, sizeof sd->l2LineV);
+  sd->l2LineOn = 1; sd->l2Narrow = narrow != 0;
+  return 1;
+}
+// ...and the compose with `layersOff` taken away, with its own priority mask too (1 = a BG1 / BG2 priority tile's pixel
+// in THAT compose) -- for a window that takes one of BG1 / BG2 off and leaves the other under the sprites.
+uint8_t* CtFieldSceneBakeLayersOffPrio(void* h, int layersOff, int* outW, int* outH, uint8_t** outCov, uint8_t** outPrio) {
+  SceneData* sd = (SceneData*)h;
+  if (!sd) return NULL;
+  gSceneLayersOff = layersOff & 0x07;
+  uint8_t* out = CtComposeScene(sd, 1, 1, outW, outH, outPrio, outCov);
+  gSceneLayersOff = 0;
+  return out;
+}
 // BG3's horizontal scroll a line at a time, as HDMA channel 3 hands it out (field.c reads the channel's table): canvas
 // row y0 + r shows BG3 `dx[r]` pixels further along than its offset (CtFieldSceneSetLayerOffsets), r < n. n = 0: one
 // offset for every row. Returns 1 when that changed (re-bake).

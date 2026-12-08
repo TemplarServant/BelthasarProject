@@ -1286,3 +1286,29 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   layer is the picture there, each pixel its palette colour doubled: TM = TS = 13 (OBJ on both screens), CGWSEL 02,
   CGADSUB 17, so the orb is its own operand. The port added the map's pixel. field.c g_colObjOnSub; check
   field-picture-obj-is-its-own-sub-pixel-vs-cartridge.
+- **The full-frame audit** (build/_pt77/scratch_tools/s310_fullaudit.py: EVERY frame of a leg by picture hash, the
+  cartridge's thumbnails cached in build/_pt77/carthash; first pass build/_pt77/full_a, build e26fe41: 4,829,402 frames,
+  70,189 differ, 9,647 runs, 71 of 167 legs clean). Triage (two readers an item, build/_pt77/fix_round1/triage_result.json):
+  53 items the known classes, 4 new timing (leg 121's fight intro: the boot's upload pace; 92 f98819: the fight -> field
+  picture latency), 45 port bugs. **Round 1 FIXED (14 items, each re-derived, reviewed and re-audited; no new run in the
+  13 legs):**
+  - **Main-loop foot stores against the NMI chain** (35 x26, 63 f24498, 67 f2260-61 f5483, 92 x8, 127 f30585): the only
+    script writers of a combatant's foot inside an action are the teleport C1/5631-564A and the orbit arms C1/6D43-6D4C /
+    C1/6DEF-6DF8; every consumer in the chain (CF/ECC2's combatant arm, the parts' link CF/F9D3, the compose CF/E83A) runs
+    before them. battle.c: battleNmiFootX/Y (the foot of before a script store, gOamPosScript's mark) read by
+    battleLinkParts and battleFxObjFollow; battleAscOrbitCmbArm calls battleAscFootMark.
+  - **Op E0's brightness** (97 f26540, 122 f78747): C0/3AE7 stores 0F to $0119 over an armed fade's step; ct_vm.c sets
+    the picture's copy too (and op E2 when $0117 bit 7 was clear).
+  - **C0/00BF's order** (122 f2346, f63122): FD/C2C1 and the palette records before C0/A810 (whose C0/7170 uploads a
+    claimed palette): ct_vm.c moves CtHdmaTableBuild + ctObjSlotFrame before the activation pass.
+  - **FF 9E and C0/21E1 entry 0C** (95 f82905-83059 and the pose loop f83082-83208): C0/41C8 parks on C0/264F, 106
+    waits (BG rebuild to BG2, the channel-2 wave $1DFD = 11, a window circle grown and shrunk by C0/2725); ported with
+    its picture (window 1 over part of the main screen, BG2 per line). OPEN, recorded in field_hdma_tables.md: the
+    indirect HDMA bytes read one pass ahead, modelled at C0/26F6-271B only.
+  - **Op A8 in the init pass** (137 f62643-65480): C0/55A0's body on the tile bytes as they stand (replaces a stand-in).
+  - **Menu**: C2/F988's value restart only on an idle task slot (82 f165-166); the Equip way back's kept clock cells
+    (92 f31224-29); the ribbon move's kept hover C2/9A4D (100 f23352); C0/1A99-1AA9's ring cursors (156 f38023-38971).
+  - **World**: C2/7759's dust phase is the WRAM word $7E:01E2 (134 f1267-1370).
+  Checks: field-picture-*-vs-cartridge, one an item family. Round 2 open: the $993A menu pass's consume frame (12 items;
+  derived, build/_pt77/fix_round1/result_1.json), the fight boot over a field (snow tables, CC/E1B0's OBJ words), the
+  ring's unknown tilemap words (40, 93), nine field items (result_2.json), the circles C0/21E1 entries 7-0A.

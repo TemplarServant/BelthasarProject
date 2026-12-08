@@ -2187,10 +2187,21 @@ static void mTechMpUsed(const CtMenuHost* h, uint8_t* fb, int mpSlot, int mpUsed
 }
 // The TIME / G box (bottom left of the main screen), as C2/F28E: HH:MM from the digit pairs $0404-05 / $0402-03
 // (tens*10+units, C2/F2CC), capped at 99:59 when $0406 != 0.
-static void mTimeGold(const CtMenuHost* h, uint8_t* fb) {
+// The clock's five cells are tilemap ($7E:3390 on, BG1): they read what the LAST C2/F28D wrote. C2/F28D has four callers
+// in bank C2 (`20 8D F2`: C2/9A3A, A0B7, A238, D3AA; no JMP): the ribbon's Equip hover (C2/9A3A, a frame with no A, no B
+// and no move), the Equip tab's builder (C2/A0B7) and C2/A22F (A238: the builder's tail and the member select's own
+// frames through C2/9D58). Every other frame leaves the cells as they stand: the gear panel's way in (C2/9C4C's A frame
+// and C2/A71E's steps), its way back (C2/A85C, whose buffer build is string list BE5B and C2/A1B2, and C2/A2CD's
+// landing), the member window's scroll C2/9DAF (its loop yields inside the handler, before C2/9D58), a ribbon hover kept
+// up while the next tab builds. mClockKept = the pair the last build drew (hh * 100 + mm, -1 = none yet); `kept` draws
+// it instead of the play clock of this frame. (The port's menu keeps no BG1 tilemap: this pair stands for the cells.)
+static int mClockKept = -1;
+static void mTimeGoldOf(const CtMenuHost* h, uint8_t* fb, int kept) {
   const uint8_t* m = h->mem;
   int hh = m[0x405] * 10 + m[0x404], mm = m[0x403] * 10 + m[0x402];
   if (m[0x406]) { hh = 99; mm = 59; }                // overflow cap (C2/F290-F296 default 63/3B)
+  if (kept && mClockKept >= 0) { hh = mClockKept / 100; mm = mClockKept % 100; }
+  else mClockKept = hh * 100 + mm;
   mText(h, fb, "TIME", MT_X + 8, MT_Y + 24);         // TIME row (y 176)
   // The separator is tile 0x2D, not the charset ':' (0xE3): C2/F28E builds the clock into the tilemap and writes the
   // middle cell itself (2F2B2 `LDA $7D / AND #FF00 / ORA #002D / STA $0000,X`). The two are different glyphs.
@@ -2212,6 +2223,8 @@ static void mPanelAtkDef(const CtMenuHost* h, uint8_t* fb, int textInset, int fo
 //   1) lay the BG2 chrome for this option (marble + that option's window panels), box skipped;
 //   2) draw the option's preview content between the panels;
 //   3) redraw the ribbon box on top, with the six icons and the two arrows.
+static int mHoverClockKept;                       // (CtMenuSetHoverClockKept)
+void CtMenuSetHoverClockKept(int kept) { mHoverClockKept = kept; }
 void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   if (!h || !fb) return;
   if (menuOpt < 0) menuOpt = 0; else if (menuOpt > 5) menuOpt = 5;
@@ -2224,12 +2237,15 @@ void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   // g_charSelChar to that member.
   int selCh = (g_charSelChar >= 0) ? g_charSelChar : lead;
   switch (menuOpt) {
-    case 0: mPartyPanels(h, fb, 8, selCh); mPanelAtkDef(h, fb, 8, selCh); mTimeGold(h, fb); mDetailRight(h, fb, selCh, -1); break;  // Equip/Status
+    case 0: mPartyPanels(h, fb, 8, selCh); mPanelAtkDef(h, fb, 8, selCh); mTimeGoldOf(h, fb, mHoverClockKept); mDetailRight(h, fb, selCh, -1); break;  // Equip/Status
     case 1: mItemNoRows = h->mem && h->mem[0x0D7E];    // the confiscation gate of C2/AD50 (C2/AD93)
             CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[0x0416] <= 232) ? h->mem[0x0416] : 0, -1, 0, 0, 1, 1, 0, 0, 0);
             mItemNoRows = 0; break;   // Item preview: no cursor (not
             // entered yet), the list at its kept scroll $0416 (C2/9A4D zeroes it on a ribbon move unless $0D88, the
-            // cursor memory, is set: the ending route's e17 f29700, the list at MaidenSuit under the ribbon)
+            // cursor memory, is set: the ending route's e17 f29700, the list at MaidenSuit under the ribbon). The
+            // zeroing rebuilds nothing: the hover that stays up while the next tab builds is the list as it was BUILT
+            // (the caller draws it over the cells of before the move, field.c menuHoverCells; playthrough leg 100
+            // f23352, the list still at 'Bike Key', row 8, after the move).
     case 2: mPartyPanels(h, fb, 24, -1); mPartySprites(h, fb);
             mTechTabs(fb, (h->mem && h->mem[0x0418] < 3) ? h->mem[0x0418] : 0);   // $0418: 0 after a ribbon move (C2/9A5C),
             mTechMpUsed(h, fb, -1, -1); break;   // the screen's last tab after its B (C2/9B71 -> C2/B960 redraws no tab)
@@ -2293,7 +2309,7 @@ static void mHandCursor(const CtMenuHost* h, uint8_t* fb, int x, int y) {
 // (a) Character select (the entered Equip/Status screen): the opt0 layout without the ribbon box -- party panels,
 // ATK/DEF, TIME/G and the selected member's full right detail (element plaque, portrait, name/level, 4 equips, 7
 // stats, EXP/NEXT) -- plus the hand on the selected active-party slot (0..2). The cursor is $0054/$0412.
-void CtMenuRenderCharSelect(const CtMenuHost* h, uint8_t* fb, int selSlot, int dimSlot, int hand) {
+void CtMenuRenderCharSelect(const CtMenuHost* h, uint8_t* fb, int selSlot, int dimSlot, int hand, int kept) {
   if (!h || !fb) return;
   // the background (the BG2 chrome) is laid by the caller (CtMenuChrome)
   // selSlot / dimSlot are window ROWS ($0412): the member is the window's (mPanelRowSlot)
@@ -2303,7 +2319,11 @@ void CtMenuRenderCharSelect(const CtMenuHost* h, uint8_t* fb, int selSlot, int d
   int dimChar = (h->mem && dimSlot >= 0 && dimSlot < 3) ? mRowChar(h->mem, dimSlot, selChar) : selChar;
   mPartyPanels(h, fb, 8, dimChar);                     // $0412's member is bright, the others dim
   mPanelAtkDef(h, fb, 8, dimChar);                     // the ATK/DEF 4th panel row (Equip main screen)
-  mTimeGold(h, fb);
+  // The select's own frames end in C2/9D58 `JMP C2/A22F`, whose first call is C2/F28D: the clock of this frame. `kept`
+  // = a frame that does not get there: C2/A2CD's (C2/9C9F `JSR C2/A85C / JMP C2/A2CD`, the way back's landing; the next
+  // frame's handler draws the minute, leg 92 f31229 / f31230), the A frame (C2/9C4C -> C2/A71E's setup) and the
+  // screen's build frame (C2/9C31 -> C2/A11A).
+  mTimeGoldOf(h, fb, kept);
   mDetailRight(h, fb, selChar, -1);                    // the selected member's full detail (all equips bright)
   if (hand && selSlot >= 0 && selSlot < 3)             // the hand at (8,35) for slot 0, pitch 48
     mHandCursor(h, fb, 8, 8 + selSlot * MP_PITCH + 27);
@@ -2694,7 +2714,8 @@ void CtMenuRenderEquipMemberSlide(const CtMenuHost* h, uint8_t* fb, int oldScrol
   }
   mSlideTxtBlit(fb, d + base, 16, 160);
   mPanelScroll = keep;
-  mTimeGold(h, fb);
+  mTimeGoldOf(h, fb, 1);                                // (C2/9DAF's loop 29E06-29E3F yields inside the handler: C2/A22F
+                                                        //  is the twelfth frame's, after the loop)
   mDetailRight(h, fb, detailChar, -1);
   if (handRow >= 0 && handRow < 3) mHandCursor(h, fb, 8, 8 + handRow * MP_PITCH + 27);
 }
@@ -2747,7 +2768,7 @@ void CtMenuRenderEquipEntry(const CtMenuHost* h, uint8_t* fb, int selSlot, int d
   // the member select as it stands, without its hand
   mPartyPanels(h, fb, 8, dimChar);
   mPanelAtkDef(h, fb, 8, dimChar);
-  mTimeGold(h, fb);
+  mTimeGoldOf(h, fb, 1);                                // (C2/A71E's steps run no C2/F28D: the cells of the last select frame)
   mDetailRight(h, fb, selChar, -1);
   if (d > 0) {                                          // the party column, lines 16 .. 16+$22: its own map d lines down
     static uint16_t scratch[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
@@ -2799,7 +2820,9 @@ void CtMenuRenderEquipExit(const CtMenuHost* h, uint8_t* fb, int charId, int slo
   mSlideTxtClear();
   mPartyPanels(h, mSlideTxt, 8, selChar);
   mPanelAtkDef(h, mSlideTxt, 8, selChar);
-  mTimeGold(h, mSlideTxt);
+  mTimeGoldOf(h, mSlideTxt, 1);                         // (the cells of before the gear panel: C2/A85C runs no C2/F28D.
+                                                        //  Playthrough leg 92 f31224-31229: 05:04 slides up 57 frames
+                                                        //  after the clock's 05:05, which the landing's rebuild draws)
   mSlideTxtBlit(fb, d, 16, topA);
   // the gear column: BG2 rows 40-57, BG1 rows 41-42 = C2/A38B's copy of the label rows 9-10
   mChromeRowsTM(fb, ctMenuChromeEquipTM, 8, 25, 2, 13, topA - 64, -1, topA, CT_MENU_EQUIP_MARBLE_Y);
@@ -3621,6 +3644,12 @@ int CtMenuConfigItem(const CtMenuHost* h, int idx, char* name, int nameCap, char
   return 1;
 }
 
+int CtMenuConfigBarStr(int strIdx, char* out, int cap) {
+  if (out && cap > 0) out[0] = 0;
+  if (!out || cap <= 0 || strIdx < 0) return 0;
+  return mCfgStr(NULL, 0, strIdx, out, cap);
+}
+
 // ---- Config (screen 4), the toggle machine (disasm/notes/menu2_config_toggles.md) ----
 // A 21-cell cursor machine over 12 settings packed into three saved bytes. Every frame substate 1 (C2/BF45) runs the
 // cursor mover C2/E9E2, decodes A/B (C2/E984), and calls C2/BFD4: `LDA $54 / STA $0417 / ASL A / TAX / JSR
@@ -4100,6 +4129,11 @@ void CtMenuRenderConfig(const CtMenuHost* h, uint8_t* fb, int cell, int sub, int
       if (((unsigned)mnuRom(0x3FD562L + c * 2) | ((unsigned)mnuRom(0x3FD563L + c * 2) << 8)) == want) {
         mBlitRGBA(fb, icon[c], 16, 16, 24, 184); break; } }
   char nm[24], vl[12]; CtMenuConfigItem(h, bar, nm, sizeof nm, vl, sizeof vl);
+  // The value on the bar is the string the task LATCHED, not the setting's live one: C2/FA08 `LDA $0DCF / STA $020C /
+  // STA $0D78` at the value run's start, and C2/F988 `LDA $00C0 / BNE` restarts it for a changed $0DCF only once the
+  // task's slot is idle. A toggle while the old value is still being typed lets it finish (its last glyphs, then the
+  // terminator's pass) before the new one is cleared in and typed. valN < 0 = no task has run (the whole live value).
+  if (valN >= 0 && h->mem) CtMenuConfigBarStr(h->mem[0x0D78], vl, sizeof vl);
   // C2/F943's task types the name one character a frame and then the value (nameN / valN typed so far; -1 = whole);
   // the value's column comes from the whole name's pen ($0DC1 from $0DD2 after the name's terminator)
   int pen = MI_HX + 40 + (h->vwfWidth ? h->vwfWidth(nm) : (int)strlen(nm) * 8);

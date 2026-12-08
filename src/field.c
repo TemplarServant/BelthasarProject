@@ -30,6 +30,7 @@
 #include "assets.h"
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
+#include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
 #include "ct_cpu_infra.h"    // the oracle, linked in for CT_FIELDLOCK
 #include "ct_lake_state.h"
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
@@ -3161,6 +3162,13 @@ static void plot(uint8_t* fb, int x, int y, int r, int g, int b) {
 // is reported once and not drawn.
 static int16_t g_bgWinL[256], g_bgWinR[256];
 static int g_bgWinOn = 0;
+// The layers it takes off the main screen there (BL1 1 / BL2 2): TMW's bits 0 / 1. The iris's set is both. C0/21E1's
+// entry 0C (C0/264F, `FF 9E`; ct_vm.c ctEntry0CFrame) hands window 1 to both (W12SEL 22) and masks BG1 alone (TMW 11):
+// inside the circle BG1 is gone and BG2 -- its wave -- stands, under the sprites as the map is everywhere else. For such
+// a set the compose without the masked layer is kept for the frame: g_bgWinPic its pixels, g_bgWinPrio its own
+// priority tiles' (both as the bake: f.W x f.H; NULL with both layers off -- nothing of BG1 / BG2 is left to order).
+static int g_bgWinMask = 0;
+static uint8_t* g_bgWinPic = NULL; static uint8_t* g_bgWinPrio = NULL; static int g_bgWinPicW, g_bgWinPicH;
 // ...and inside it the layer each pixel is with BG1 and BG2 gone -- BG3, or 0 for the backdrop -- for the colour math
 // (fieldColWindowApply: the backdrop is in the math only with CGADSUB bit 5). MEASURED on the rule's cartridge,
 // playthrough leg 160 (the fair's Gate, loc 055: TM 17, TMW 17, W12SEL 22, CGADSUB 17, the fixed colour (0,0,18)): the
@@ -3215,20 +3223,25 @@ static void fillWinRowsHold(int16_t* L, int16_t* R, int hold) {
 static void fieldBgWindowRows(const uint8_t* w128) {
   g_bgWinOn = 0;
   if (!w128) return;
-  uint8_t w12 = w128[0x0BD9], tmw = w128[0x11522];
+  uint8_t w12 = w128[0x0BD9], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522);   // (ct_vm.c: TMW as this picture's lines read it)
   if (!(w128[0x0128] & 0x20) || !(w12 & 0x22) || !(tmw & 0x03)) return;
-  if ((w12 & 0x33) != 0x22 || (tmw & 0x03) != 0x03) {
+  if ((w12 & 0x33) != 0x22) {
     static int said = 0;
-    if (!said) { said = 1; fprintf(stderr, "bgwindow: W12SEL=%02X TMW=%02X -- not the iris set, not drawn\n", w12, tmw); }
+    if (!said) { said = 1; fprintf(stderr, "bgwindow: W12SEL=%02X TMW=%02X -- not window 1 on BG1 and BG2, not drawn\n", w12, tmw); }
     return;
   }
   fieldCh5Rows(w128, g_bgWinL, g_bgWinR);
-  g_bgWinOn = 1;
+  g_bgWinOn = 1; g_bgWinMask = tmw & 0x03;
 }
-static inline int bgWinAt(int x, int y) {
+static inline int bgWinIn(int x, int y) {
   x -= g_fx;                                     // (the widescreen picture's x -> the view's)
   return g_bgWinOn && y >= 0 && y < CAMH && x >= g_bgWinL[y] && x <= g_bgWinR[y];
 }
+// ...where it takes BG1 AND BG2 away: nothing of them is left for a sprite to lose to.
+static inline int bgWinAt(int x, int y) { return !g_bgWinPic && bgWinIn(x, y); }
+// ...where it takes one of them and the other stands (g_bgWinPic): the map there is that compose.
+// (W x H: the map the caller reads, which the kept compose must be)
+static inline int bgWinPart(int x, int y, int W, int H) { return g_bgWinPic && g_bgWinPicW == W && g_bgWinPicH == H && bgWinIn(x, y); }
 
 // ---- The colour window: window 1 as the colour math's window (C0/2409, ct_vm.c ctLineStep) ----
 // C0/21E1's entry 6 builds a quad into window 1's table through C3/0EFA (the buffer $0350/$0352 names, written the same
@@ -3345,7 +3358,7 @@ static void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objP
       int sx = (camx + x) % covW, sy = (camy + y) % covH; if (sx < 0) sx += covW; if (sy < 0) sy += covH;
       size_t bi = (size_t)sy * covW + sx;
       int lay = cov ? cov[bi] : 0, inside = x >= L && x <= R;
-      if (g_bgWinLayOn && y < CAMH && bgWinAt(x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)
+      if (g_bgWinLayOn && y < CAMH && bgWinIn(x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)
       uint8_t* d = fb + ((size_t)y * g_fw + x) * 3;
       if (bgSub && op == 0xFF) {                                  // a map pixel: start from the main screen before the math
         int baked = (lay & bBlend) && subCov[bi];                 //   (outside the window that is all it shows: the
@@ -4769,7 +4782,8 @@ static int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const u
           int mx = (sten->camX + px) % sten->W, my = (sten->camY + py) % sten->H;
           if (mx < 0) mx += sten->W;
           if (my < 0) my += sten->H;
-          memcpy(fb + ((size_t)py * g_fw + px) * 3, sten->base + ((size_t)my * sten->W + mx) * 3, 3);
+          // (inside a window that leaves one of BG1 / BG2: that compose's pixel, bgWinPart)
+          memcpy(fb + ((size_t)py * g_fw + px) * 3, (bgWinPart(px, py, sten->W, sten->H) ? g_bgWinPic : sten->base) + ((size_t)my * sten->W + mx) * 3, 3);
           if (front) front[(size_t)py * g_fw + px] = 0;
           CtMotTag(g_mot, px, py, g_motOwn);                         // (the map's pixel, the occluder's: it covers)
           CtMotSpriteHole(g_mot, px, py, g_motOwn);
@@ -12653,6 +12667,17 @@ int main(int argc, char** argv) {
   int menuOpt = 0, prevLBtn = 0, prevRBtn = 0, prevABtn = 0;   // the ribbon: selected option 0..5
   int menuEnterPending = 0, menuEnterFirst = 0;              // C2/9A77's screen (built next frame) / its first E984 call
   int menuOptShown = 0, menuRibbonWait = 0;                  // the hover on screen while C2/9B54 builds the new tab
+  // ...and what that hover was BUILT from: the screens' cursor cells $0412-$041A as they stood at the move, before
+  // C2/9A4D-9A62's STZs ($0415 $0416 $0412 $0413 $0417 $0418 $0419 $041A), with the port's own mirrors of them (the Equip
+  // hover's bright member, the Save hover's panel). The move rebuilds nothing of the old tab, so its picture stays as
+  // built for the builder's yields: the Item list's top row, the Tech tab, the member windows.
+  uint8_t menuHoverCells[9] = {0}; int menuHoverStat0412 = 0, menuHoverSavePanel = -1;
+  // 1 = this frame's handler reaches no C2/F28D (the clock into the tilemap, $7E:3390): the TIME cells on screen are the
+  // last build's. C2/F28D has four callers in bank C2 (9A3A, A0B7, A238, D3AA): the ribbon's Equip hover runs 9A3A only
+  // on a frame with no A (9A26 BMI), no B (9A28 BVS) and no move (9A2F BNE); the member select reaches C2/A22F (A238)
+  // only through C2/9D17-9D58, i.e. not on its A / Right frame (9C4C), its B frame (9C6D JMP C2/9A98, whose C2/9B71
+  // rebuild is C2/A101) or inside C2/9DAF's loop; the screen's build frame C2/9C31 -> C2/A11A runs none.
+  int menuClockKept = 0;
   int menuScreen = 0;                                         // $7E0067 screen id (0 ribbon; 1..6 sub)
   static CtMenuShop menuShop;                                 // the shop (screen $0C), menu.c
   int menuShopOn = 0;                                         // 1 = this menu open came from a parked op 0xC8 $80-$BF
@@ -15263,7 +15288,15 @@ int main(int argc, char** argv) {
       // The exchange's BG3 wave task (C2/CECE -> FF/F716): every second frame from P, through the close's fade and its `$2141`
       // wait, until the `11` post's JSLs hold the CPU.
       // (On the frame the close posts `11` -- the fade done, the driver free -- its JSLs come first: no step there.)
-      if (menuExchOn && menuExchWaveP >= 0 && frameNo > menuExchWaveP && !((frameNo - menuExchWaveP) & 1) &&
+      // The task is the menu's (bank C2's scheduler): after C2/82B2's RTL nothing steps it. Every frame after the RTL is
+      // the caller's -- the reload (menuPhase 5) and the resume's fade-in (menuPhase 3: C0/2824 on the field, C2/2566's
+      // on the overworld, where this block still runs and menuExchOn stays set until the fade ends) -- and `$0D0C` /
+      // `$0D0E` / `$0F10` / `$0F11` are the caller's again by then (C0/0905's restore on the field: object 6's OBJ tile
+      // base, object 7's, object 8's frame). MEASURED, playthrough leg 156 (the exchange at loc 1D0, no song to put
+      // back): the cartridge's last FF:F729 at f37912, C0:0914's restore at f37918 and `$0D0C` = 28 from there; the port
+      // stepped on through the reload, 28 -> 2C by f37944, and Ayla drew her frames four tiles off (60-160 px,
+      // f38033-f38342).
+      if (menuExchOn && (menuPhase == 2 || menuPhase == 4) && menuExchWaveP >= 0 && frameNo > menuExchWaveP && !((frameNo - menuExchWaveP) & 1) &&
           menuExchSong != 2 && !menuExchHold &&
           !(menuPhase == 4 && menuBri <= 0 && menuExchSong == 1 && !menuExchBusy())) {
         long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
@@ -15626,8 +15659,10 @@ int main(int argc, char** argv) {
           // reads no A/B -- the frame after the build.
           if (menuEnterFirst) { aHeld = bHeld = 0; menuEnterFirst = 0; }
           menuNavHandOk = !s7[0x0D9B]; s7[0x0D9B] = 0;      // C2/E954 `LDA #FF / TRB $0D9B / BNE`: the frame's nav hand
+          menuClockKept = 0;
           if (menuEnterPending) {                            // the destination's substate 0 (the build), the frame
             int dest = menuEnterPending; menuEnterPending = 0;   //   after C2/9A77: no input is read this frame
+            menuClockKept = 1;                               //   (C2/9C31 -> C2/A11A: no C2/F28D)
               menuScreen = dest;                             //   open the sub-screen (1 Equip/2 Item/3 Tech/
               if (menuScreen == 3) { menuTechTab = s7[0x0418] < 3 ? s7[0x0418] : 0;   // $0418 as it stands: only the
                                      menuTechRow = 0; menuTechScroll = 0;   //   ribbon's move (C2/9A5C) and the tab move
@@ -15873,12 +15908,16 @@ int main(int argc, char** argv) {
               if (menuOpt == 4) s7[0x0D75] = 2;              //   (the Form tab's builder: C2/CA36 LDA #02 / STA $0D75)
               if (menuOpt == 0) menuWinDim = menuWinColour;  //   (the Equip tab's builder resumes into C2/A0E2)
               menuSfx(s7, 0x00, "ribbon-tab");               //   C2/9A73 JSR C2/EAC2 (the blip); no input meanwhile
-            }
-          } else
+            } else menuClockKept = 1;                        //   (the old hover's cells; the Equip tab's builder C2/A051
+          } else                                             //    ends in C2/A0B7 and C2/A22F: its clock is this frame's)
           if (menuScreen == 0) {                             // ---- Ribbon (screen 0): L/R nav, A opens, B closes
             if ((rHeld && !prevRBtn) || (lHeld && !prevLBtn)) {    // L/R tab nav (C2/E9E5 -> $0411, wrap 0<->5)
               int optWas = menuOpt;                          // C2/9A2C LDA $54 / CMP $0411 -- the pre-move tab
               menuOpt = CtMenuRibbonStep(menuOpt, (rHeld && !prevRBtn) ? +1 : -1);
+              if (menuOpt != optWas) {                       // (the old hover as built, for C2/9B54's yields)
+                memcpy(menuHoverCells, s7 + 0x0412, 9); menuHoverStat0412 = menuStat0412; menuHoverSavePanel = menuSaveHoverPanel;
+                menuClockKept = 1;                           // C2/9A2F BNE ->9A45: no C2/9A3A
+              }
               if (menuOpt != optWas) menuSaveHoverPanel = -1;  // a moved ribbon builds its preview afresh
               if (menuOpt != optWas) s7[0x0411] = (uint8_t)menuOpt;   // C2/9A45 STA $0411
               if (!s7[0x0D88]) {                             // changing tab resets the char-select cursor to the
@@ -15904,8 +15943,10 @@ int main(int argc, char** argv) {
             }
             if (aHeld && !prevABtn) {                        // A / confirm (C2/9A77-9A81): $0067 := opt+1, $68 := 0,
               menuEnterPending = menuOpt + 1;                //   $0D17 poisoned. C2/9A77 queues no upload: this frame's
-            }                                                //   picture is the ribbon's; the screen builds next frame
+              menuClockKept = 1;                             //   picture is the ribbon's; the screen builds next frame
+            }                                                //   (C2/9A26 BMI ->9A77: past C2/9A3A)
             if (bHeld && !prevBBtn) {
+              menuClockKept = 1;                             // (C2/9A28 BVS ->9A95: past C2/9A3A)
               closeReq = 1;                                  // B on the ribbon closes the whole menu (C2/82B4)
               // The close is silent: the brightness ramp back up posts nothing, and there is no $70-resume or
               // $83-undo on the way out.
@@ -16034,6 +16075,7 @@ int main(int argc, char** argv) {
               }
               int eqGo = (aHeld && !prevABtn) || (menuScreen == 1 && rHeld && !prevRBtn);   // C2/9C3C: Right confirms too
               if (eqGo) {                                    // A confirms -> the detail (Equip slot-select / Tech list)
+                menuClockKept = 1;                           // (C2/9C4C: C2/A71E's setup, not C2/9D17 -> C2/A22F)
                 if (menuScreen == 3) {
                   // C2/B38F: A on a character whose list for this tab is empty is refused with the buzz.
                   CtMenuHost th; memset(&th, 0, sizeof th); th.mem = s7;
@@ -16069,6 +16111,7 @@ int main(int argc, char** argv) {
               }
               if (bHeld && !prevBBtn && !(menuScreen == 1 && eqGo)) {
                 menuScreen = 0;                              // B -> ribbon ($0067 1->0)
+                menuClockKept = 1;                           // (C2/9A98 -> C2/9B71 -> C2/A101: no C2/F28D)
                 menuSfx(s7, 0x00, "back-to-ribbon");         // C2/9C6D -> C2/9A98 -> C2/9AAA JMP C2/EAC2
               }
             } else if (menuStatSub == 1 && menuScreen == 3) {   // ---- Tech list (ROM substate 3, C2/B6xx)
@@ -16930,8 +16973,17 @@ int main(int argc, char** argv) {
             if (g_cfgPhase == 1) {
               if (g_cfgNameN < (int)strlen(cn)) g_cfgNameN++;
               else { g_cfgPhase = 2; s7[0x0D78] = (uint8_t)CtMenuConfigBarVal(&ch, nameId); g_cfgValN = 1; }   // 2FA0E
-            } else if (g_cfgValN < (int)strlen(cv2)) g_cfgValN++;
-            else g_cfgPhase = 0;
+            } else {
+              // The value run types the id it latched at its start (C2/FA08 `LDA $0DCF / STA $020C / STA $0D78`), not
+              // the setting's value of this frame: a toggle under a running task changes $0DCF alone, the old string
+              // goes on to its terminator, and C2/F988's `LDA $00C0 / BNE` lets the restart in on the pass after.
+              // MEASURED, playthrough leg 82 f163-168 (A on Battle Mode, 'Activ' typed): the cartridge shows Activ /
+              // Active / Active / W / Wa; the live string gave Activ / Wait (whole) / W / Wa, a picture the cartridge
+              // never draws and a frame fewer.
+              CtMenuConfigBarStr(s7[0x0D78], cv2, sizeof cv2);
+              if (g_cfgValN < (int)strlen(cv2)) g_cfgValN++;
+              else g_cfgPhase = 0;
+            }
           }
           if ((menuScreen == 1 || menuScreen == 2 || menuScreen == 3) && g_strRun) {   // C2/FAA5, the string task: one
                                                              //   C2/0009 step a frame (screen 1: the Equip list's bar),
@@ -17094,6 +17146,11 @@ int main(int argc, char** argv) {
           }
           printf("menuspr: char=%d seq=%s\n", mtSprChar, sq);
         }
+        // The hover on screen while C2/9B54 builds the next tab is drawn from the cells it was built with (menuHoverCells:
+        // $0412 $0413 $0415-$041A as they stood at the move; $0414 is not the move's), put back after the draw.
+        const int hoverOld = menuScreen == 0 && menuRibbonWait > 0;
+        uint8_t hoverNow[9];
+        if (hoverOld) { memcpy(hoverNow, s7 + 0x0412, 9); memcpy(s7 + 0x0412, menuHoverCells, 9); s7[0x0414] = hoverNow[2]; }
         { int ro = menuRibbonWait > 0 ? menuOptShown : menuOpt;   // the member window: Equip $0413, Tech $041A
           CtMenuSetPanelWindow(menuScreen == 1 || (menuScreen == 0 && ro == 0) ? s7[0x0413]
                                : menuScreen == 3 || (menuScreen == 0 && ro == 2) ? s7[0x041A] : -1); }
@@ -17119,10 +17176,11 @@ int main(int argc, char** argv) {
         if (menuScreen == 0x0C) {                                    // the shop (screen $0C)
           CtMenuRenderShop(&mh, fb, &menuShop);
         }
-        else if (menuScreen == 0) { CtMenuSetCharSel(s7, s7[0x0D5F + ((s7[0x0413] + menuStat0412) % 9)] & 7);  // opt0: $0412 + $0413's member
-                               CtMenuSetSaveHoverPanel(menuSaveHoverPanel);
-                               CtMenuRender(&mh, fb, menuRibbonWait > 0 ? menuOptShown : menuOpt); }   // (the old hover
-                                                                                     //  while C2/9B54 builds the new)
+        else if (menuScreen == 0) { CtMenuSetCharSel(s7, s7[0x0D5F + ((s7[0x0413] + (hoverOld ? menuHoverStat0412 : menuStat0412)) % 9)] & 7);  // opt0: $0412 + $0413's member
+                               CtMenuSetSaveHoverPanel(hoverOld ? menuHoverSavePanel : menuSaveHoverPanel);
+                               CtMenuSetHoverClockKept(menuClockKept); menuClockKept = 0;
+                               CtMenuRender(&mh, fb, menuRibbonWait > 0 ? menuOptShown : menuOpt);     // (the old hover
+                               if (hoverOld) memcpy(s7 + 0x0412, hoverNow, 9); }                       //  while C2/9B54 builds the new)
         else if (menuScreen == 1) {                                  // EQUIP/STATUS (screen 1, C2/9C29)
           if (menuStatSub == 0 && menuMemSlide > 0) {                // C2/9DAF: the column sliding over the old window
             CtMenuChrome(fb, 1, menuOpt, 0);
@@ -17133,7 +17191,9 @@ int main(int argc, char** argv) {
                                   CtMenuSetCharSel(s7, s7[0x0D5F + ((s7[0x0413] + menuStatDimSlot) % 9)] & 7);  //  its boxes are off-screen)
                                   CtMenuChrome(fb, 1, menuOpt, 0);    // char select: party stat-panel chrome
                                   CtMenuRenderCharSelect(&mh, fb, s7[0x0412], menuStatDimSlot,     // hand on a party panel
-                                                         menuEqExit != 26); }   // (not on C2/A2CD's frame: $0D9B)
+                                                         menuEqExit != 26,      // (not on C2/A2CD's frame: $0D9B)
+                                                         menuClockKept || menuEqExit == 26 || menuEqSlide == 0);   // no C2/A22F:
+                                  menuClockKept = 0; }       //   the build C2/9C31, the A frame C2/9C4C, C2/A2CD's landing
           else if (menuStatSub == 1 && menuEqSlide > 0 && menuEqSlide < 24) {   // C2/A7B7's steps: the member select
             CtMenuSetCharSel(s7, s7[0x0D5F + ((s7[0x0413] + menuStatDimSlot) % 9)] & 7);  //   under the offset-per-tile band
             CtMenuChrome(fb, 1, menuOpt, 0);
@@ -17744,6 +17804,20 @@ int main(int argc, char** argv) {
                        s7[0x0C01 + sv], s7[0x0C00 + sv]);
               }
             }
+            // C0/1A99-1AA9, the changed party's tail (C0/1A1B returns before it when the party is the shadow's): the
+            // follower ring's cursors come back from the open's stash, `LDA $7F1D1B / STA $AB`, `$7F1D1C -> $AC`,
+            // `$7F1D1D -> $AD`. The respawns' follower arm (C0/4356 `STZ $AB/$AC/$AD`) had zeroed them, and C0/A27D
+            // moves a follower by the gap between two of them.
+            if (changed) { s7[0x01AB] = s7[0x11D1B]; s7[0x01AC] = s7[0x11D1C]; s7[0x01AD] = s7[0x11D1D]; }
+            // Then C0/B192 (`197B` / `19F9` / the shop's `0D30 JSR C0/B192`, each right before its C0/2824): D = $1B00,
+            // `LDA $7F2000 / LDX #00 / LDY #00 / STX $00,Y / INY / INY / DEC A / BNE` -- every object's staging counter
+            // $1B00,X := 0, the 8-bit count and index as the ROM's -- and `BRL C0/E935` (the arena owners $0BC0-0BC7 :=
+            // 80). The sweep below (C0/B0E6) zeroes the counter only of an object it admits; one the respawn hid
+            // (C0/4293, $1100,X := 80) kept the 80 of before the menu and passed the draw gate. MEASURED, playthrough leg
+            // 156 (the Form screen at loc 1D0): `$1B0E` 80 -> 00 by C0:B1A7 at f37942, the port's stayed 80.
+            { uint8_t a = s7[0x12000], y = 0;
+              do { s7[0x1B00 + y] = 0; y = (uint8_t)(y + 2); } while (--a);
+              memset(s7 + 0x0BC0, 0x80, 8); }
             px = mSave.px; py = mSave.py; pz = mSave.pz; pfac = mSave.pfac;
             // C0/2824 -> C0/286C's first JSR, C0/28E1: the map came back from C0/A33B with every door closed, and the
             // list (C0/01A5 does not run C0/28AA) opens again each one opened before the menu. (The render's copy of
@@ -19378,7 +19452,8 @@ int main(int argc, char** argv) {
     // field's frames. C0/0C1A zeroes it at a load and the lead's walk / run arms C0/A171 / A18C on every step; the idle
     // chain C0/A1FD reads it (the blink at 2FF, C0/A22A's TSB #8000 and the $FE00 roll every 128 frames after). A frame
     // parked in a sound upload never reaches the wait.
-    if (f.vm && !battlePhase && !inWorld && !menuPhase && !CtSceneMainLoopParked(f.vm) && fade != 3) {   // (the load's NMI-off frames: no wait)
+    // (...but a frame inside C0/21E1's entry 0C does: C0/264F's loops are `JSR C0/00DE / JSR C0/EC60`, ct_vm.c ctEntry0CFrame)
+    if (f.vm && !battlePhase && !inWorld && !menuPhase && (!CtSceneMainLoopParked(f.vm) || CtSceneEntry0CHold(f.vm)) && fade != 3) {   // (the load's NMI-off frames: no wait)
       uint8_t* iw = CtSceneMem7E(f.vm);
       int c = ((iw[0x0158] | (iw[0x0159] << 8)) + 1) & 0x83FF;
       iw[0x0158] = (uint8_t)c; iw[0x0159] = (uint8_t)(c >> 8);
@@ -20073,6 +20148,36 @@ int main(int argc, char** argv) {
       }
       layerMoved = CtFieldSceneSetLayerOffsets(f.sd, o2x, o2y, o3x, o3y, pg[0x1D35]);
       if (CtFieldSceneSetBg3Rows(f.sd, g_bg3RowOn ? g_bg3RowDx : NULL, g_bg3RowOn ? CAMH : 0, g_bg3RowY0)) layerMoved = 1;
+      // BG2's scroll is HDMA channel 2's (FD/C1EE: DMAP 43 on $210F, BG2HOFS twice and BG2VOFS twice a line, the table
+      // $7F:102E or $7F:12E6 by `$0153` as the other channels'). FD/C2C1 gives it one entry for the screen, or -- `$1DFD`
+      // set, C0/21E1's entry 0C alone (C0/2675) -- the window wave's thirteen runs of sixteen lines (hdma_table.c ch2):
+      // then each line has its own scroll, and the layer is its tilemap's words at it (scene.c CtFieldSceneSetBg2Lines:
+      // the entry uploads BG1's picture to BG2's tilemap and clears BG2SC's size bits, `$7F:14F1`: 32x32). Picture row r
+      // shows the table's line r, and the tilemap's line under it is VOFS + 1 + r. MEASURED on the rule's cartridge,
+      // playthrough leg 95 (loc 0AC, f82904-f83009): with these the wave's 106 pictures are the cartridge's to the pixel;
+      // with the line before (BG3's law above) 569-725 px a picture, with the other set 354-361 on every second one.
+      // NOT DRAWN: the same table over a tilemap 64 rows tall (BG2SC bit 1). That is no condition of the ROM's -- the
+      // PPU scrolls any size a line at a time -- but a limit of the line mode's drawer (scene.c draw_ring wraps at 32
+      // rows): such a picture keeps one scroll for the screen and says so once. No room in hand has it (`$1DFD`'s one
+      // writer is entry 0C, C0/2675, which stores BG2SC = `$1D7F` on the same frame). disasm/notes/field_hdma_tables.md, Open.
+      { static int16_t l2h[CAMH], l2v[CAMH]; int lines = 0;
+        const int bg2sc = battlePhase ? 0x01 : CtVmHdmaAhead(pg, 0x14F1);   // (ct_vm.c: BG2SC as this picture's lines read it; a fight's `pg` is its own page: no $7F there)
+        if (!battlePhase && (pg[0x0128] & 0x04)) {
+          static HdmaHeld ch2[CAMH];
+          fieldHdmaWalk(pg + 0x10000, (pg[0x0153] & 0x0F) ? 0x12E6 : 0x102E, 4, ch2, CAMH);
+          for (int r = 0; r < CAMH; r++) {
+            l2h[r] = (int16_t)(ch2[r].b[0] | (ch2[r].b[1] << 8));
+            l2v[r] = (int16_t)((ch2[r].b[2] | (ch2[r].b[3] << 8)) + 1);
+            if (l2h[r] != l2h[0] || l2v[r] != l2v[0]) lines = 1;
+          }
+          if (lines && (bg2sc & 0x02)) {
+            static int said = 0;
+            if (!said) { said = 1; fprintf(stderr, "bg2lines: BG2SC=%02X with a per-line BG2 scroll -- a tilemap 64 rows tall, drawn with one scroll\n", bg2sc); }
+            lines = 0;
+          }
+        }
+        if (CtFieldSceneSetBg2Lines(f.sd, lines ? l2h : NULL, lines ? l2v : NULL, (bg2sc & 0x03) == 0)) layerMoved = 1;
+      }
     }
     int bgDirty = layerMoved;
     // The field's frames only: the battle's page is its own (battle.c draws its fades and flashes from it through its
@@ -20534,9 +20639,12 @@ int main(int argc, char** argv) {
     if (g_bgWinOn && !battlePhase) fillWinRowsHold(g_bgWinL, g_bgWinR, fillHold);   // (the mod's held origin: the rows move with the map)
     fieldHdmaTmRows((f.vm && !battlePhase) ? CtWramSys(fieldWram()) : NULL);   // the box text's BG3 lines (drawTbSlots)
     g_bgWinLayOn = 0;
+    free(g_bgWinPic); free(g_bgWinPrio); g_bgWinPic = g_bgWinPrio = NULL;
     if (g_bgWinOn && f.sd) {
-      int bw = 0, bh = 0; uint8_t* c3 = NULL;
-      uint8_t* b3 = CtFieldSceneBakeLayersOffCov(f.sd, 0x03, &bw, &bh, &c3);
+      int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
+      const int part = g_bgWinMask != 0x03;              // (one of BG1 / BG2 stands inside the window: kept for the sprites' passes)
+      uint8_t* b3 = part ? CtFieldSceneBakeLayersOffPrio(f.sd, g_bgWinMask, &bw, &bh, &c3, &p3)
+                         : CtFieldSceneBakeLayersOffCov(f.sd, 0x03, &bw, &bh, &c3);
       if (b3 && bw == f.W && bh == f.H)
         for (int y = 0; y < ch; y++)
           for (int x = g_bgWinL[y] + g_fx; x <= g_bgWinR[y] + g_fx && x < cw; x++) {
@@ -20545,7 +20653,9 @@ int main(int argc, char** argv) {
             memcpy(fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);
             if (c3 && y < CAMH && x < FIELD_WMAX) { g_bgWinLay[(size_t)y * g_fw + x] = c3[bi]; g_bgWinLayOn = 1; }
             CtMotTag(mot, x, y, CT_MOT_BG3); }   // (BG1 and BG2 windowed off: BG3 or the backdrop)
-      free(b3); free(c3);
+      if (part && b3 && bw == f.W && bh == f.H) { g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; }
+      else { free(b3); free(p3); }
+      free(c3);
     }
     // The colour window (fieldColWindowRows): its math needs each pixel's main layer, so while it is up the sprites stamp
     // their OBJ palette (plot's g_bObjPalMask) and the foreground pass below unstamps what it paints back.
@@ -20820,7 +20930,7 @@ int main(int argc, char** argv) {
               size_t bo = fieldBaseAt(&f, camx + px2, camy + py2);          // screen is not read OOB
               if (dbg.stenViz) { uint8_t* dd = fb + ((size_t)py2 * g_fw + px2) * 3;
                 dd[0] = 255; dd[1] = 0; dd[2] = 255; }
-              else memcpy(fb + ((size_t)py2 * g_fw + px2) * 3, f.base + bo * 3, 3);
+              else memcpy(fb + ((size_t)py2 * g_fw + px2) * 3, (bgWinPart(px2, py2, f.W, f.H) ? g_bgWinPic : f.base) + bo * 3, 3);
               front[(size_t)py2 * g_fw + px2] = 0;
               CtMotTag(mot, px2, py2, occTag ? occTag : CtMotMapOwner(motCov ? motCov[bo] : 1, 0));
               CtMotSpriteHole(mot, px2, py2, occTag);
@@ -21080,12 +21190,14 @@ int main(int argc, char** argv) {
       for (int y = 0; y < ch; y++)
         for (int x = 0; x < cw; x++) {
           size_t bo = fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]);
-          if (!f.prio[bo]) continue;
+          // (inside a window that leaves one of BG1 / BG2, bgWinPart: that layer's priority tiles, from its compose)
+          const int part = g_bgWinPrio && bgWinPart(x, y, f.W, f.H);
+          if (!(part ? g_bgWinPrio[bo] : f.prio[bo])) continue;
           if (front[(size_t)y * g_fw + x]) { fgSkipped++; continue; }  // a prio-3 sprite half is in front here
           if (bgWinAt(x, y)) continue;                     // inside the iris -> BG1/BG2 windowed off
           if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;   // the sprite under it is its sub pixel: mixed
           uint8_t* d = fb + ((size_t)y * g_fw + x) * 3;
-          if (showPrio) { d[0] = 255; d[1] = 0; d[2] = 0; } else memcpy(d, f.base + bo * 3, 3);
+          if (showPrio) { d[0] = 255; d[1] = 0; d[2] = 0; } else memcpy(d, (part ? g_bgWinPic : f.base) + bo * 3, 3);
           mot->own[(size_t)y * g_fw + x] = (uint8_t)CtMotMapOwner(motCov ? motCov[bo] : 1, 1);   // the map's foreground
           if (fieldColPassOn()) colObjPal[(size_t)y * g_fw + x] = 0xFF;   // a BG pixel again (the colour math)
         }

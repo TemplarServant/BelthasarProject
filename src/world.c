@@ -344,7 +344,14 @@ static void owBg3Tick(CtWorldCam* c, const uint8_t* ram, uint16_t cls, int dx, i
 //     (S(p + 16k) >> 2)` with the sign kept (76DB-76E4 `ORA #C000`), p = the block's +22, advanced by 1.
 // Both clear the channel ($4A bit 1, `TRB`) while `$1C` bit 7 (forced blank) is set and change nothing while
 // `$0294 & 10`. disasm/notes/ow_bg3_animator.md sec. 6.
-static void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram) {
+// C2/7759's phase is WRAM: 77C7 `LDA $0022,X` (X = $01C0, so the word $7E:01E2) / 77CC-77D0 `CLC / ADC #0004 / STA
+// $0022,X` -- read there on every visit and stored back there, so the word outlives the world: the field between two
+// stays rewrites $01E3 alone (C0/4620's sheet id) and the second stay begins at that byte over the low byte the first
+// stay left. `wr` = the host's $7E to store it in (the object pass); NULL = a read-only caller (the validators' one-call
+// frame), which steps the camera's own copy. MEASURED, the rule's cartridge, playthrough leg 134: `$01E2`/`$01E3` 18 36
+// then 18 1A on loc 0F1 (the first stay's low byte), 18 A8 on the map's first rows and 1C A8, 20 A8 .. from its first
+// visit; the port's word stayed 00 A8 (the phase in the struct, never stored), 1300-1500 px of dust for the stay.
+static void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
   uint16_t cls = 0;
   for (int b = OWOBJ_BASE; b < OWOBJ_END && !cls; b += OWOBJ_STRIDE) {
     uint16_t k = (uint16_t)(ram[b] | (ram[b + 1] << 8));
@@ -360,12 +367,14 @@ static void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram) {
   }
   uint16_t p = c->wavePhase;
   if (cls == 0x7759) {
+    if (wr) p = (uint16_t)(wr[0x01E2] | (wr[0x01E3] << 8));                 // 77C7 `LDA $0022,X`, X = $01C0
     for (int k = 0; k < 112; k++) {
       c->bg3hLine[2 * k] = c->bg3h;
       c->bg3hLine[2 * k + 1] = (uint16_t)(c->bg3h + owSine(p + k));
     }
     for (int l = 224; l < 240; l++) c->bg3hLine[l] = c->bg3h;
     c->wavePhase = (uint16_t)(p + 4);
+    if (wr) { wr[0x01E2] = (uint8_t)(p + 4); wr[0x01E3] = (uint8_t)((p + 4) >> 8); }   // 77CC-77D0 `STA $0022,X`
   } else {
     uint16_t w[64];
     for (int k = 0; k < 64; k++) {                         // 76C9-76F0
@@ -396,7 +405,7 @@ void CtWorldCamFrame(CtWorldCam* c, const uint8_t* ram, int dx, int dy) {
   }
   { uint16_t acls = owBg3AnimatorClass(ram);       // the world's own animator object, or none
     if (acls) owBg3Tick(c, ram, acls, dx, dy); }
-  owBg3WaveTick(c, ram);                           // ...then the per-line BG3 H table, from the moved $24
+  owBg3WaveTick(c, ram, NULL);                     // ...then the per-line BG3 H table, from the moved $24
 }
 
 // ---------------------------------------------------------------------------
@@ -4296,7 +4305,7 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
       continue;
     }
     if (cls == 0x7759 || cls == 0x7652) {
-      if (c) owBg3WaveTick(c, ram);
+      if (c) owBg3WaveTick(c, ram, ram);
       int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
       continue;
     }

@@ -56,6 +56,17 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   (it showed the whole line at once).
 - In a fight, the selection bracket around a character an enemy's move has just displaced follows on the next menu
   refresh, as on the cartridge (it jumped four frames early).
+- In a fight, a multi-part enemy's pieces (the Dragon Tank, Zombor) and an enemy that circles its target (Masa & Mune,
+  Flea, Dalton's ball) take a move the script makes on the next picture, as on the cartridge (they jumped a frame early).
+- After the fight with Magus, the castle's wavy background and the closing circle play for their 106 frames before
+  Marle speaks, and Magus's pose loop is back in step with the cartridge.
+- A room change during a slow fade shows full brightness on its first frame; a figure that appears under a colour fade
+  shows its own colours for one picture; the frozen Marle in the Lavos scene faces away, as on the cartridge.
+- The Config screen finishes typing the old value before the new one; the Equip screen's way back slides in the clock
+  it showed before; moving off Item on the menu ribbon keeps the scrolled list until the next screen.
+- Leaving the menu after changing the party puts the followers back on their trail, as on the cartridge (they took
+  other steps until the next room).
+- The 2300 A.D. map's drifting dust keeps its phase across a second visit, as on the cartridge.
 
 ## [0.32.0-preview] - 2026-12-03
 

@@ -463,6 +463,29 @@ PICTURES = {
     # Leg 119 (the elevator's fight, Crono's Tech list open, an enemy's spin teleports him on f18059, a request frame):
     # the loop's pass C1/40B6 runs before the tracks C1/40CB, so the bracket stays at the old foot until f18063's pass.
     'bracket-keeps-the-foot-of-before-the-script': dict(leg='119_elevator', at=0, frames=18061, own=True, clock=True),
+    # The full-frame audit's first round of fixes (2026-12-07; disasm/notes/playthrough_leg_ledger.md, 'The full-frame audit').
+    # Leg 35 (the Dragon Tank's charge): the master's teleport C1/5631 is the main loop's, after the NMI chain's parts' link CF/F9D3.
+    'parts-link-reads-the-foot-of-before-the-script': dict(leg='35_dragon_tank', at=0, frames=3630, own=True, clock=True),
+    # Leg 67 (Masa & Mune): the orbit arm C1/6D3D stores the foot from the main loop; the compose shows it a frame later.
+    'orbit-arm-foot-is-the-next-compose': dict(leg='67_masa_mune_fight', at=0, frames=2260, own=True, clock=True),
+    # Leg 97 (the Dactyl Nest's summit): op E0's tail C0/3AE7 stores 0F to $0119 over an armed fade's step.
+    'change-location-shows-brightness-0f': dict(leg='97_dactyl_nest', at=0, frames=26540, own=True, clock=True),
+    # Leg 122: C0/00BF runs the palette records (FD/FFF7) before the visibility pass C0/A810's palette upload C0/7170.
+    'palette-claimed-after-the-fade-record': dict(leg='122_golem_twins_lavos', at=0, frames=2346, own=True, clock=True),
+    # Leg 95 (Magus's castle, after the fight): FF 9E parks on C0/264F's 106 waits -- the BG2 wave and the window circle.
+    'ff9e-wave-and-window-circle': dict(leg='95_magus', at=0, frames=83008, own=True, clock=True),
+    # Leg 137 (the frozen scene, loc 1A7): op A8 in the init pass is C0/55A0's body on the tiles as they stand.
+    'face-target-in-the-init-pass': dict(leg='137_lavos_spawns_summit', at=62500, frames=143, own=True, clock=True),
+    # Leg 82 (Config, A on Battle Mode while the value types): C2/F988 restarts the value only on an idle task slot.
+    'config-value-finishes-the-latched-string': dict(leg='82_nizbel', at=0, frames=165, own=True, clock=True),
+    # Leg 92 (the Equip panel's way back C2/A85C): the TIME cells sliding in are the tilemap built before.
+    'equip-exit-slides-the-kept-clock': dict(leg='92_slash', at=0, frames=31224, own=True, clock=True),
+    # Leg 100 (the ribbon moved away from Item): C2/9A4D zeroes the list's memory, the tilemap stays two frames.
+    'ribbon-move-keeps-the-old-hover': dict(leg='100_lair_grind', at=0, frames=23352, own=True, clock=True),
+    # Leg 156 (the menu's exit with a changed party): C0/1A99-1AA9 puts the follower ring's cursors back.
+    'menu-exit-restores-the-ring-cursors': dict(leg='156_out_to_the_bucket', at=0, frames=38033, own=True, clock=True),
+    # Leg 134 (the 2300 A.D. map entered twice): C2/7759's dust phase is the WRAM word $7E:01E2.
+    'world-dust-phase-is-kept-in-wram': dict(leg='134_death_peak_wind', at=0, frames=1267, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

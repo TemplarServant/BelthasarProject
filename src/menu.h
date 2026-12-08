@@ -162,7 +162,9 @@ void CtMenuItemOrganize(uint8_t* mem);               // Organize: sort/merge/com
 //  (b) detail: the picked character's page. B -> character select.
 // CtMenuRenderCharSelect draws the three party panels, the selected char's portrait (h->portrait) and the hand on
 // `selSlot` (0..2).
-void CtMenuRenderCharSelect(const CtMenuHost* h, uint8_t* fb, int selSlot, int dimSlot, int hand);   // dimSlot = $0412 (C2/9E76)
+// `kept` = a frame whose handler runs no C2/A22F (the build, the A frame, C2/A2CD's landing): the TIME cells of the last
+// C2/F28D, not this frame's clock.
+void CtMenuRenderCharSelect(const CtMenuHost* h, uint8_t* fb, int selSlot, int dimSlot, int hand, int kept);   // dimSlot = $0412 (C2/9E76)
 // C2/A85C: the gear panel's way back, step `j` (0 = the setup frame .. 23) -- see menu.c.
 void CtMenuRenderEquipExit(const CtMenuHost* h, uint8_t* fb, int charId, int slot, int selSlot, int j);
 
@@ -308,6 +310,9 @@ int  CtMenuTechName(const uint8_t* rom, long romLen, int techId, char* out, int 
 // Decode config setting `idx` (0..11, grid order): name -> name[nameCap], value -> val[valCap], from h->rom and the
 // live $7E0D86 bytes. Returns 1 for a valid idx, else 0 (buffers cleared).
 int CtMenuConfigItem(const CtMenuHost* h, int idx, char* name, int nameCap, char* val, int valCap);
+// The bar string of index `strIdx` in the same table (a name's index is its setting, a value's is $0DCF): what C2/F943's
+// task types for the id it latched in $020C. Returns its length.
+int CtMenuConfigBarStr(int strIdx, char* out, int cap);
 
 // ---- Screen 4 input (disasm/notes/menu2_config_toggles.md) ----
 // A 21-cell cursor machine over 12 settings packed into three saved bytes. $0054 = the cell, $0068 = the substate
@@ -545,6 +550,9 @@ void CtMenuSavePromptUp(int on);
 // The ribbon's Save preview after B off the Save screen keeps that screen's summary panel (C2/D0DB redraws nothing):
 // `slot` = the slot the cursor left, -1 = a preview the ribbon built (no panel).
 void CtMenuSetSaveHoverPanel(int slot);
+// The ribbon's Equip hover on a frame that runs no C2/F28D (C2/9A3A is skipped by A, B and a move; the builder's yields
+// and a screen's B back run none): 1 = the TIME cells of the last build, 0 = this frame's clock.
+void CtMenuSetHoverClockKept(int kept);
 // Screen 6's overwrite prompt (sub-state 2, opened by C2/CF19 when A lands on an occupied slot). `sel` is $0054 over
 // the slot list's $7E:9380 node graph: 3 = Yes (OAM 184,63), 4 = No (OAM 184,79), seeded to 3; anything else draws
 // nothing. A saves only on 3.

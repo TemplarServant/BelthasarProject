@@ -183,8 +183,18 @@ teardown (`FF 9C` -> C0/23E2). Ported in ct_vm.c (ctFixedCircleFrame); graded on
 field's bake to follow the live TM / TS ($7F:1520-1521; it follows CGADSUB $0BE0 already), per-layer window masks (W12SEL /
 W34SEL with TMW), and what the words $1D8D-$1D92 drive (DP $1D00, the layer scroll engine C0/75E9). MEASURED in loc 005: the
 cartridge's entry 9 leaves the picture black but for BG3's pixels with the sub screen added; entry 7 rearranges the layers.
-Entries 0B / 0C (C0/260E / 264F, `FF 9B`, and `FF 9E`'s park in loc 0AC) are frame loops of their own (C0/264F waits in
-C0/00DE / C0/EC60; C0/260E ends in `JML C3:0000` with sequence 85): not ported.
+Entry 0B (C0/260E, `FF 9B`) is a frame loop of its own that ends in `JML C3:0000` with sequence 85: not ported.
+Entry 0C (C0/264F) and `FF 9E`'s park (C0/41C8, loc 0AC) ARE ported (2026-12-07): ct_vm.c ctEntry0CBegin / ctEntry0CFrame,
+one frame of the routine a tick from the wait the CPU stood in (C0/264F holds the main loop for 106 `JSR C0/00DE / JSR
+C0/EC60` waits: 32 standing, 20 growing the circle of C0/2725 -- centre $0350 = 78 / $0352 = 20, radius $013C +2 a frame,
+`LDA #80 / JSL C3/0008` -- 32 standing, 20 shrinking, then 26F6 sets $0139 = 0D and takes the window down). Entry 0D is
+C0/2329, an `RTS`. The picture: window 1 takes BG1 alone off the main screen (TMW $7F:1522 = 11, W12SEL $0BD9 = 22;
+field.c fieldBgWindowRows with a partial mask, the inside drawn from a bake without the masked layers), and BG2 -- to
+which the entry uploads BG1's picture, BG2SC's size bits cleared -- is scrolled a line at a time by HDMA channel 2's
+wave table (`$1DFD` = 11; field_hdma_tables.md). MEASURED on the rule's cartridge, playthrough leg 95 (f82904-f83009):
+the 106 pictures are the cartridge's to the pixel at lag -2. OPEN (docs/ROADMAP.md F19): TMW / TSW / BG2SC are indirect
+HDMA data read live, one pass ahead of the tables -- modelled at 26F6-271B alone (ct_vm.c CtVmHdmaAhead: the routine's
+last picture has no window over the last circle's tables), not on the entry's first frame, and nowhere else.
 
 ## 11. Inside the iris the backdrop is out of the colour math (2026-11-27)
 

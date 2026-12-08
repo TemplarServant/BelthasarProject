@@ -99,7 +99,26 @@ C0/264F: `$1DFD` = 11, 32 frames of C0/00DE).
   pairs. (300,000 images over three seeds, 0 differ, at the port.)
 
 ## Open
-- Nothing in the routine is open. Whether any location ever leaves $7F:0351 odd was not looked for (no state in hand has
+- **The indirect data is read live, one pass ahead of the tables (found 2026-12-07 with C0/264F; NOT solved in general).**
+  The tables this routine builds are double-buffered: a pass writes the set `$0153` names and the NMI points the channels
+  at it afterwards, so a picture's per-line window and scroll tables are the ones the pass BEFORE its own built. The DATA
+  the entries point at is not: channel 4's `64 $1520 70 $1520 00` reads `$7F:1520-1523` (TM / TS / TMW / TSW, DMAP 44 on
+  `$212C`) and channel 0's reads `$7F:14F0-14F3` (BG1SC-BG4SC, DMAP 44 on `$2107`) from the live bytes, line by line, so a
+  store to one of them shows on the very next picture -- one picture before the tables of the same pass do. The port
+  draws a picture from ONE pass's state. It models the difference at one site only: C0/26F6-271B, entry 0C's finish
+  (`$7F:1522` = `$7F:1523` = 00, `$7F:14F1` = `$1D7F | $1D85`), through ct_vm.c `CtVmHdmaAhead`, keyed on the routine's
+  own counter (`$1DFF` = 01 in the wait at 26EE: 26F1's `DEC` falls through and the stores are unconditional). MEASURED on
+  the rule's cartridge, playthrough leg 95 f83008: BG1 whole on the picture `$0139` turns 0D; without the look-ahead the
+  port kept the circle a picture longer (545 px). NOT modelled: the mirror case on C0/264F's first frame (2669-267F: TM 13,
+  TMW 11, BG2SC = `$1D7F` one picture ahead of the wave's tables; nothing else moves on that frame and no difference was
+  measured), and every other writer of `$7F:1520-1523` / `$7F:14F0-14F3`. **No further per-routine prediction of this
+  kind is to be added**: the next case is solved in the picture path (the picture takes the indirect bytes of pass N and
+  the tables of pass N-1) for all writers at once. docs/ROADMAP.md F19.
+- field.c draws BG2 a line at a time from channel 2's table only over a tilemap 32 rows tall (BG2SC bit 1 clear): a limit
+  of the drawer (scene.c draw_ring's line mode), not a condition of the ROM. A taller BG2 whose table rows differ keeps one
+  scroll and prints `bg2lines: ...` once. No room in hand has it (`$1DFD`'s one writer is C0/2675, entry 0C, which stores
+  BG2SC = `$1D7F` on the same frame, 2678).
+- Nothing in the routine itself is open. Whether any location ever leaves $7F:0351 odd was not looked for (no state in hand has
   it: every real drive above had it even); the odd path is graded on the cartridge by the poked drive and by the fuzz.
 - field_window_wipe.md ("The channel") and the comment over field.c fieldWipeWindow tie channel 7's parity to the wipe's
   counter `$0351` (C3/01E4 runs with D = $0300: that is **$7E**:0351). The builder reads **$7F**:0351, a different byte, so

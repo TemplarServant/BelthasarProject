@@ -11,6 +11,7 @@
 #include "move.h"
 #include "seq_xlat.h"      // CtXlatWipeCall: the window wipe C3/01E4 translated
 #include "ct_vm.h"
+#include "field_vm.h"
 #include "hdma_table.h"     // FD/C2C1, the field's HDMA table builder (CtHdmaTableBuild)
 #include "rom_verify.h"
 #include "objslot.h"       // FD/E39C, the palette-effect records op 0x88 arms (the battle's body)
@@ -599,6 +600,7 @@ static const uint8_t* gRomImg; static long gRomImgLen;
 void CtSceneSetRomImage(const uint8_t* rom, long len) { gRomImg = rom; gRomImgLen = len; }
 // `JSL FD/C2C1`, the field's HDMA table builder (src/hdma_table.c, disasm/notes/field_hdma_tables.md): writes one
 // of the two table sets from the WRAM and flips $0153 bit 0. With no ROM image only the flip is done.
+static int gE0CWait, gE0CAhead;                        // C0/21E1's entry 0C (C0/264F): below, with ctEntry0CFrame
 static int gHdmaBuilt;                                  // the tables in $7F are a builder's (CtScenePubCounter)
 static int gFfFadeBegan;   // this tick's pass took op 0xFF's first `DEC $19` (a static: CtScene's layout is the .state's)
 void CtHdmaTableBuild(uint8_t* wram128) {
@@ -1058,10 +1060,6 @@ static void loadMonMirror(Mem* m, int obj, uint8_t id, uint8_t op2) {
   if (gRomImg && (r8(m, X + 0x1201) & 3) == 3) CtObjStageBig(m->s, gRomImg, (int)gRomImgLen, obj * 2);
 }
 
-// op 0xA8 face toward object[op/2] (ROM C0/55A0) / 0xA9 face toward PC[op]'s object (C0/5605):
-// angle self->target via ABA2, facing = F700[angle]. PC0 = obj 1.
-#define FACE_TARGET(op_, b1) ((op_) == 0xA8 ? (b1) / 2 : (b1) + 1)
-
 // ---- The four staging sound ops, shared by the runtime step and the load's init pass ----
 // $ED/$EE are not here: they are the two wait ops (their handlers do not advance the IP while the condition
 // is unmet), and the init pass has no visit to yield, so runFunc steps over them.
@@ -1369,9 +1367,23 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       w8(mem, LOC + B[addr + 3] * 2, ty);
     }
     else if (op == 0xA8 || op == 0xA9) {               // face toward object / PC (C0/55A0/5605)
-      int t = FACE_TARGET(op, B[addr + 1]);
-      if (t >= 0 && t < nobj && actors[t].hasPos)
-        vmSetFacing(mem, a, obj, mvTables()[0x400 + mvAngle(actors[t].x - a->x, actors[t].y - a->y)]);
+      // The ROM's body, as step() runs it -- the load's init pass calls the same handler. One decline only, the target's
+      // `$1100,X` bit 7 (55A9 `LDA $1100,X / BMI ->5600`); no test that either object has been placed: the heading comes
+      // from the tile bytes `$1801/$1881` as they stand (the load fill's, C0/571A, on an object its fn0 has not placed
+      // yet), or on the same tile from the low bytes `$1800/$1880`, through C0/ABA2 and 55F0 `LDA $F700,X / STA $1600,X
+      // / STZ $1601,X`. MEASURED, the rule's cartridge, playthrough leg 137 (loc 1A7, object 12, fn0 `A8 14` before its
+      // `8C`): `$1618` = 00 two frames after the load made the object; a placed-objects test left the default 01 here and
+      // the frozen figure faced the camera for the whole scene (268 px, 2838 frames).
+      int off = (op == 0xA8) ? B[addr + 1] : vmSlotTarget(mem, op, B[addr + 1]);   // 55A4-55A8 / 5609-5610
+      if (!(r8(mem, 0x7E1100 + (uint32_t)off) & 0x80)) {
+        uint32_t T = (uint32_t)off, S = (uint32_t)obj * 2;
+        int f2 = r8(mem, 0x7E1801 + T), f3 = r8(mem, 0x7E1881 + T), f0 = r8(mem, 0x7E1801 + S), f1 = r8(mem, 0x7E1881 + S);
+        if (f1 == f3 && f0 == f2) {
+          f0 = r8(mem, 0x7E1800 + S); f1 = r8(mem, 0x7E1880 + S); f2 = r8(mem, 0x7E1800 + T); f3 = r8(mem, 0x7E1880 + T);
+        }
+        vmSetFacing(mem, a, obj, mvTables()[0x400 + mvAngle(f2 - f0, f3 - f1)]);
+        w8(mem, 0x7E1601 + S, 0);
+      }
     }
     // Op 0xE3, C0/3C05 `LDA $7F2001,X / STA $1F` (D = $0100): the byte is the op's whole effect, here as in step().
     else if (op == 0xE3) { if (explore) *explore = B[addr + 1] ? 1 : 0; w8(mem, 0x7E011F, B[addr + 1]); }
@@ -1741,8 +1753,7 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   if (op == 0xA8 || op == 0xA9) {                            // face toward object / PC (C0/55A0/5605):
     // The two handlers differ by one instruction and share a body: 0xA8 is `55A4 LDA $7F2001,X / 55A8 TAX` (the
     // operand is the object offset), 0xA9 is `5609 LDA $7F2001,X / 560D TAX / 560E LDA $97,X / 5610 TAX / BRL
-    // ->55A9` (the offset at $0197 + operand), as move.c's ctVmPartySlotTarget reads it. The init runner keeps
-    // FACE_TARGET (PC0 = obj1), the Python VM's convention.
+    // ->55A9` (the offset at $0197 + operand), as move.c's ctVmPartySlotTarget reads it. The init runner's arm is the same body.
     int off = (op == 0xA8) ? B[addr + 1] : vmSlotTarget(m, op, B[addr + 1]);
     // 55A9 `LDA $1100,X / BMI ->5600`: the target's move-mode bit 7 declines the op, for 0xA8 too (shared body).
     // Not an emptiness test: an empty slot's 0x80 makes the ROM read $7E:1180, which happens to be negative.
@@ -3058,6 +3069,14 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       w8(sc->mem, 0x7E0139, k39[B[addr + 1] - 0x98]);
     } else if (B[addr + 1] == 0x9D) {                 // C0/41DC `LDA #02 / TRB $54`: the push program's end (vmTouchPush)
       w8(sc->mem, 0x7E0154, (uint8_t)(r8(sc->mem, 0x7E0154) & ~0x02));
+    } else if (B[addr + 1] == 0x9E) {
+      // C0/41C8: `LDA $39 / BEQ ->41D6 / CMP #0D / BEQ ->41D2 / TYX / RTS` -- busy with anything else: the op stays;
+      // 41D2 `TYX / INX / INX / RTS` -- entry 0C ended in 0D: the op is over (and leaves the 0D: C0/21E1's entry 0D is the
+      // bare RTS C0/2329); 41D6 `LDA #0C / STA $39 / TYX / RTS` -- idle: request entry 0C (C0/264F, ctEntry0CFrame) and
+      // stay. The dispatcher's `400C CLC` ends the visit on every path.
+      int v39 = r8(sc->mem, 0x7E0139);
+      if (v39 == 0) { w8(sc->mem, 0x7E0139, 0x0C); return 1; }
+      if (v39 != 0x0D) return 1;
     } else if (B[addr + 1] == 0x96) {
       // C0/4181, the table's sub 6: `LDA $4210 / BPL ->4181` (the vblank-flag spin, NMI on), `JSR C0/0B4E` (SEI,
       // force blank, NMI and HDMA off), `LDX #06FF / TXS`, `JML FD/C000`, the reset vector's target ($00:FF00
@@ -3071,9 +3090,8 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // ...and it ends the visit: C0/3FAF's half is `4000 ... 4009 JSR ($400E,X) / 400C CLC / 400D RTS`, and that CLC
     // is unconditional, so the runner's `5AB4 BCC` closes the visit and the next ops wait for the next frame. (opLen
     // gives 5 for 0x90/0x97 and 2 otherwise, C0/4036's four INXs and C0/41BA's two; the parking subs 0x92-0x95 run
-    // above, ctWipeOp.) Not ported here: 0x9E (C0/41C8: `LDA $39 / BEQ` -> `LDA #0C / STA $39` and park until C0/21E1's
-    // entry 0C ends in 0D); entries 7-0D have no port (docs/ROADMAP.md F19), so parking on it would hold the scene for
-    // good. src/move.c's CtFieldRunnerOne has the whole ladder (--sweepops FF:60).
+    // above, ctWipeOp; 0x9E parks on C0/21E1's entry 0C.) src/move.c's CtFieldRunnerOne has the whole ladder
+    // (--sweepops FF:60).
     return 1;
   }
   if (op == 0xC8) {                                 // Special-Dialog (ROM C0/3757). The operand lands in
@@ -3578,6 +3596,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       w8(sc->mem, 0x7E0116, ((B[addr + 2] >> 1) & 0x0F) | (B[addr + 2] & 0x80));
       w8(sc->mem, 0x7E0117, r8(sc->mem, 0x7E0117) | 0x80);
       w8(sc->mem, 0x7E0119, 0x0F);
+      sc->bright = 0x0F;                      // 3AE7 LDA #0F / 3AE9 STA $19: the NMI of this frame shows it (C0/EC4E)
       sc->lcLoc = word & 0x01FF;              // mirror for the field consumer (read at commit time)
       sc->lcFacing = (B[addr + 2] >> 1) & 3;
       sc->lcX = B[addr + 3];
@@ -3590,7 +3609,9 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // C0/3B9E: op 0xE0 with the destination in four locals (move.c CtVmChangeLocVars). It parks like 0xE0 and the
     // same drain (C0/0C8A, top of CtSceneTick) commits $0112/$0114/$0116. Its IP delta is zero on both paths (3BA2
     // `STY $C7` saves the entry IP before the INYs, 3BFE `LDX $C7` restores it).
+    uint8_t e2was = (uint8_t)r8(sc->mem, 0x7E0117);
     CtHRet h; CtVmChangeLocVars(sc->mem->s, B - sc->header, addr + sc->header, &h);
+    if (!(e2was & 0x80)) sc->bright = 0x0F;   // the fire path's 3BFA LDA #0F / 3BFC STA $19, shown by this frame's NMI
     s->addr = h.ip - sc->header;
     return 1;                                 // CLC on both paths: park, visit ends
   }
@@ -3832,6 +3853,7 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
   // for all 63 entries before the scene's objects get 0x07. So a pause never carries into the next
   // location. `raw + 1` is the script's fn-pointer table; the fill copies each slot-0 word into $1180.
   CtObjSceneDefaults(sc->mem->s, raw + 1, sc->nobj);
+  gE0CWait = 0; gE0CAhead = 0;                        // (a scene loaded over a hold: C0/264F is the old main loop's)
   // Active party char-ids ($7E2980-82, read by op 0xD2's membership test C2/8C36) and the reserve roster
   // $2983-$2988, on a private image only. A host image holds the live party, and re-seeding it would drop
   // followers at every door. The private path uses w8() so the write mask claims these for --vmdiff.
@@ -5540,6 +5562,141 @@ static void ctXferSwapBg1(uint8_t* s) {               // 180E-1822 / 1835-184B: 
   s[0x1D7C] = s[0x1D82]; s[0x1D7D] = s[0x1D83]; s[0x1D82] = a; s[0x1D83] = b;
 }
 
+// ---- C0/21E1's entry 0C (C0/264F): the warp circle `FF 9E` waits for ----
+// A routine that does not return for 106 frames: the main loop is INSIDE it, and each of its frames is `JSR C0/00DE`
+// (FD/C2C1, FD/FFF7) and `JSR C0/EC60` (the NMI's wait) -- no head, no runner, no object pass, no drain, no draw.
+//   264F  D = $1D00 / JSR C0/75E9   BG1's tilemap built at the camera into $7E:C800
+//   265C  JSR C0/74E8 / JSR C0/74F7 BG2's and BG3's origins and counters zeroed
+//   2662  JSR C0/00DE
+//   2665  $46 = 02                  the NMI of the first wait uploads the buffer to BG2's word $1D7E (C0/EAFC): BG2 is now
+//                                   BG1's picture
+//   2669  $7F:1520 = 13 (TM: BG3 off), $7F:1522 = 11 (TMW: BG1, OBJ), $1DFD = 11 (FD/C2C1's channel 2: BG2 on the window
+//         wave), $7F:14F1 = $7F:1523 = $1D7F (BG2SC without its size bits $1D85: a 32x32 tilemap; TSW takes the same byte)
+//   2683  $1DFF = 20 / JSR C0/EC60                                                    wait 1
+//   268B  JSR C0/00DE / JSR C0/EC60 / DEC $1DFF / BNE ->268B                          32 waits: the wave alone
+//   2696  $0BD9 = 22 (W12SEL: window 1 on BG1 and BG2; TMW masks BG1 only), $0BDA = $0BDB = 00, $0350 = 78, $0352 = 20,
+//         $3C = 01, TSB $28 #20 (HDMA channel 5), $1DFF = 14
+//   26BA  JSR C0/2725 / INC $3C / INC $3C / JSR C0/00DE / JSR C0/EC60 / DEC / BNE     20 waits: the circle opens, 2 a frame
+//   26CC  $1DFF = 20
+//   26D1  JSR C0/2725 / JSR C0/00DE / JSR C0/EC60 / DEC / BNE                          32 waits: it stands
+//   26DF  $1DFF = 14
+//   26E4  JSR C0/2725 / DEC $3C / DEC $3C / JSR C0/00DE / JSR C0/EC60 / DEC / BNE     20 waits: it closes
+//   26F6  $39 = 0D, $1DFD = $7F:1522 = $7F:1523 = $0BD9 = $0BDA = $0BDB = 00, TRB $28 #20, $7F:14F1 = $1D7F | $1D85
+//   271F  JSR C0/00DE / BRL C0/EC60                                                   wait 106, whose RTS is C0/00B4's
+//   2725  $0354 = $3C, $0356 = $53 ? 17C8 : 1AC8, $0358 = 7F, LDA #80 / JSL C3/0008   the circle (C3/0077, no outside fill)
+// MEASURED on the rule's cartridge, playthrough leg 95 (loc 0AC, Magus's hall): `$1DFF` 20 on the first frame, 14 / 20 /
+// 14 at the 34th / 54th / 86th, `$013C` 03..29 and 27..01, `$0139` = 0D and `$1DFD` = 00 on the 106th, the script's
+// next op on the 107th. gE0CWait = the wait the CPU stands in (0 none; 1 = 2688, 2 = 268E, 3 = 26C4, 4 = 26D7, 5 = 26EE,
+// 6 = 2722). Not in CtScene: a savestate's layout stays (the hold is not kept across one).
+// THE PICTURE'S LIVE BYTES. TMW / TSW ($7F:1522 / 1523) and BG2SC ($7F:14F1) are indirect HDMA data (channels 4 and 0):
+// the PPU reads them line by line on the picture drawn AFTER a pass's stores, while that picture's window and scroll
+// tables are the set the pass BEFORE built (the NMI points the channels by `$0153` ahead of the pass). So 26FA-271B's
+// three stores show one picture before the tables of their own pass do: the routine's last picture has no window left
+// (TMW 00) over the last circle's tables. MEASURED on the rule's cartridge, playthrough leg 95: the picture of the frame
+// `$0139` turns 0D (f83008 there) shows BG1 whole -- the circle of `$0354` = 03 the frame before built masks nothing --
+// where the port, which draws a picture from one pass's state, kept the circle a picture longer (545 px).
+// gE0CAhead: the pass just run was 26E4's last (`$1DFF` = 01: the next DEC falls through to 26F6), so the picture drawn
+// from its state takes those three bytes as 26F6-271B leave them (CtVmHdmaAhead; the WRAM keeps the pass's own).
+int CtVmHdmaAhead(const uint8_t* w128, int off7f) {
+  if (gE0CAhead && gE0CWait == 5 && w128) {
+    if (off7f == 0x1522 || off7f == 0x1523) return 0x00;                     // 2700 / 2704
+    if (off7f == 0x14F1) return (uint8_t)(w128[0x1D7F] | w128[0x1D85]);      // 2715-271B
+  }
+  return w128 ? w128[0x10000 + (off7f & 0xFFFF)] : 0;
+}
+static void ctObjSlotFrame(CtScene* sc);
+static void ctXferReorigin(CtScene* sc, int layer);
+static void ctXferBuild(uint8_t* s, int layer);
+static void ctXferUpload(const uint8_t* s, int wordAt);
+static void ctE0C00DE(CtScene* sc) { CtHdmaTableBuild(sc->mem->s); ctObjSlotFrame(sc); }   // C0/00DE
+static void ctE0CCircle(Mem* m) {                                                          // C0/2725
+  w8(m, 0x7E0354, r8(m, 0x7E013C));
+  uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 272A LDA $53 / BEQ
+  w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
+  ctIrisCircle(m, 0x80);                                                     // 2746 LDA #80 / JSL C3/0008
+}
+static int ctE0CDec(Mem* m) {                                                // DEC $1DFF / BNE: 1 = the loop goes on
+  uint8_t v = (uint8_t)(r8(m, 0x7E1DFF) - 1);
+  w8(m, 0x7E1DFF, v);
+  return v != 0;
+}
+// 264F-2688: the entry's own frame (the main loop's head ran before it, C0/00B1).
+static void ctEntry0CBegin(CtScene* sc) {
+  Mem* m = sc->mem; uint8_t* s = m->s;
+  ctXferBuild(s, 0);                                                         // 2658 JSR C0/75E9 (D = $1D00)
+  ctXferReorigin(sc, 1);                                                     // 265C JSR C0/74E8
+  ctXferReorigin(sc, 2);                                                     // 265F JSR C0/74F7
+  ctE0C00DE(sc);                                                             // 2662
+  w8(m, 0x7E0146, 0x02);                                                     // 2665
+  w8(m, 0x7F1520, 0x13); w8(m, 0x7F1522, 0x11); w8(m, 0x7E1DFD, 0x11);       // 2669-2675
+  w8(m, 0x7F14F1, r8(m, 0x7E1D7F)); w8(m, 0x7F1523, r8(m, 0x7E1D7F));        // 2678-267F
+  w8(m, 0x7E1DFF, 0x20);                                                     // 2683
+  // 2688 JSR C0/EC60: this wait's NMI takes `$46` = 02 -- EAFC `LDX $1D7E / STX $48 / JSR C0/7F62` ($0800 bytes of the
+  // buffer to BG2's word), `STZ $46` (the next tick's, xferNmi46), EB06 `LDA $1D7D / ORA #01 / STA $7F14F0`.
+  ctXferUpload(s, 0x1D7E);
+  w8(m, 0x7F14F0, (uint8_t)(r8(m, 0x7E1D7D) | 0x01));
+  sc->xferNmi46 = 1;
+  gE0CAhead = 0;
+  gE0CWait = 1;
+}
+// One frame inside the routine, from the wait the CPU stood in to the next one. Returns 1 when 2722's wait has ended
+// (the `RTS` into C0/00B4: the iteration goes on from C0/274D).
+static int ctEntry0CFrame(CtScene* sc) {
+  Mem* m = sc->mem;
+  switch (gE0CWait) {
+  case 1: goto L268B;
+  case 2:
+    if (ctE0CDec(m)) goto L268B;                                             // 2691 DEC $1DFF / BNE ->268B
+    w8(m, 0x7E0BD9, 0x22); w8(m, 0x7E0BDA, 0x00); w8(m, 0x7E0BDB, 0x00);     // 2696-26A0
+    w8(m, 0x7E0350, 0x78); w8(m, 0x7E0352, 0x20);                            // 26A3-26AA
+    w8(m, 0x7E013C, 0x01);                                                   // 26AD
+    w8(m, 0x7E0128, (uint8_t)(r8(m, 0x7E0128) | 0x20));                      // 26B1 TSB $28
+    w8(m, 0x7E1DFF, 0x14);                                                   // 26B5
+    goto L26BA;
+  case 3:
+    if (ctE0CDec(m)) goto L26BA;                                             // 26C7 / 26CA
+    w8(m, 0x7E1DFF, 0x20);                                                   // 26CC
+    goto L26D1;
+  case 4:
+    if (ctE0CDec(m)) goto L26D1;                                             // 26DA / 26DD
+    w8(m, 0x7E1DFF, 0x14);                                                   // 26DF
+    goto L26E4;
+  case 5:
+    if (ctE0CDec(m)) goto L26E4;                                             // 26F1 / 26F4
+    w8(m, 0x7E0139, 0x0D);                                                   // 26F6
+    w8(m, 0x7E1DFD, 0x00); w8(m, 0x7F1522, 0x00); w8(m, 0x7F1523, 0x00);     // 26FA-2704
+    w8(m, 0x7E0BD9, 0x00); w8(m, 0x7E0BDA, 0x00); w8(m, 0x7E0BDB, 0x00);     // 2708-270E
+    w8(m, 0x7E0128, (uint8_t)(r8(m, 0x7E0128) & ~0x20));                     // 2711 TRB $28
+    w8(m, 0x7F14F1, (uint8_t)(r8(m, 0x7E1D7F) | r8(m, 0x7E1D85)));           // 2715-271B
+    ctE0C00DE(sc);                                                           // 271F
+    gE0CAhead = 0;
+    gE0CWait = 6; return 0;                                                  // 2722 BRL C0/EC60
+  default:
+    gE0CWait = 0; return 1;                                                  // EC60's RTS: back in the main loop
+  }
+L268B:
+  ctE0C00DE(sc);
+  gE0CWait = 2; return 0;                                                    // 268E
+L26BA:
+  ctE0CCircle(m);
+  w8(m, 0x7E013C, (uint8_t)(r8(m, 0x7E013C) + 2));                           // 26BD INC $3C / INC $3C
+  ctE0C00DE(sc);
+  gE0CWait = 3; return 0;                                                    // 26C4
+L26D1:
+  ctE0CCircle(m);
+  ctE0C00DE(sc);
+  gE0CWait = 4; return 0;                                                    // 26D7
+L26E4:
+  ctE0CCircle(m);
+  w8(m, 0x7E013C, (uint8_t)(r8(m, 0x7E013C) - 2));                           // 26E7 DEC $3C / DEC $3C
+  ctE0C00DE(sc);
+  gE0CAhead = r8(m, 0x7E1DFF) == 0x01;                                       // (26F1's DEC will leave the loop)
+  gE0CWait = 5; return 0;                                                    // 26EE
+}
+// The main loop is inside C0/264F this frame (asked before the tick, as CtSceneMainLoopParked): every such frame ends in
+// C0/EC60, unlike a sound upload's.
+int CtSceneEntry0CHold(const CtScene* sc) { return sc && gE0CWait != 0; }
+
 // The NMI of a style frame that hands a tilemap. The field NMI starts `EAD1 LDA $46 / BNE ->EAD8`: `CMP #01` / `#02` /
 // `#03` / `#04` upload $1D7C / $1D7E / $1D82 / $1D80 (C0/7F62), bit 3 C0/7F5D, bit 4 C0/7F58, and each ends `JSL FD:C1EE /
 // STZ $52 / BRL EC15`, past C0/EB79-EC13, so that NMI skips 6ECB (the text line), 712E (the CGRAM, $7E:2200 x $200 over
@@ -5662,7 +5819,10 @@ void CtSceneTick(CtScene* sc) {
   // MEASURED on the rule's cartridge (leg 11's `EA 1F`, f1569-f1609, with C0/1F24's fade armed by a poke: `$0118` bit 1,
   // target 05, rate 01): `$0119` 0E .. 0A to f1568, 0A on every frame of the park and on f1609, 09 on f1610, 05 on
   // f1618. The port's fade went on through the park (05 on f1578). song_load_freeze.md sec. 9.
-  const int parked = sc->sndPostResumeFreeze || sc->sndWait > 0;   // (THE PARK HAS NO HEAD) this tick is lost, or the return's
+  // ...and so is a frame the main loop spends inside C0/21E1's entry 0C (C0/264F, ctEntry0CFrame): its 105 frames of
+  // `JSR C0/00DE / JSR C0/EC60` and the one its RTS returns into, which goes on from C0/00B4.
+  const int e0cHold = gE0CWait != 0;
+  const int parked = sc->sndPostResumeFreeze || sc->sndWait > 0 || e0cHold;   // (THE PARK HAS NO HEAD) this tick is lost, or the return's
   if (!sc->loadFadeIn && head && !parked)
     w8(sc->mem, 0x7E0151, (uint8_t)(r8(sc->mem, 0x7E0151) | r8(sc->mem, 0x7E00F0)));   // 009A TSB $51
   // The message box machine C0/1F87, in the ROM's frame slot (C0/00AD, after the A handler and before the VM).
@@ -5703,7 +5863,7 @@ void CtSceneTick(CtScene* sc) {
   // draw -- with no head: the camera and the layers' drift do not step again. MEASURED on the rule's cartridge,
   // playthrough leg 11 (loc 008, `EA 1F` posted on f1569, back on f1609): BG3's drift remainders `$1D3F` / `$1D40` read
   // 0C 0C from f1569 to f1609 and step on f1610 (01 02); `$0153` flips on f1609 (the builder, after the runner).
-  if (!sc->sndFrozenTick && !sndResuming) CtSceneCameraTick(sc);   // (THE RESUMED ITERATION HAS NO HEAD)
+  if (!sc->sndFrozenTick && !sndResuming && !e0cHold) CtSceneCameraTick(sc);   // (THE RESUMED ITERATION HAS NO HEAD)
   // Op 0xE0 fade-change drain (C0/0C8A, before the script scheduler): while $0117 bit 7 is latched, DEC the
   // $0119 fade counter once per frame; at 0 (or negative, the ROM's BMI) commit (CtSceneExitCommit) and raise
   // locChange for the host; the new scene's memInit models the load's `STZ $17` (C0/0B96). An op 0xE0 in frame N
@@ -5769,9 +5929,15 @@ void CtSceneTick(CtScene* sc) {
   // 0B is C0/260E: its screen work (C0/75E9 with D = $1D00, C0/74D4, C0/00DE, C0/024C: the camera's and the HDMA's, which the
   // stage's common init clears from $0920 on), `$46 = 1`, two C0/EC60 waits, NMI on, `$010F = 80`, then `LDA #85 / JML
   // C3:0000`: $C3 entry 5 (seq_entry5.c; sequence_table.md sec. 17). The stage is requested here; the host prices the two
-  // waits into its opening (field.c). Not ported: entries 0C-0D (C0/264F, 2329).
+  // waits into its opening (field.c). 0C is C0/264F, a routine of 106 frames (ctEntry0CBegin / ctEntry0CFrame: the tick
+  // ends there on each of them); 0D is the bare RTS C0/2329.
+  if (e0cHold) {
+    if (!ctEntry0CFrame(sc)) { sc->sndFrozenTick = 1; return; }             // still inside C0/264F: nothing else runs
+    CtVmCaption274D(sc->mem->s, gRomImg, (int)gRomImgLen);                   // its RTS: C0/00B4 JSR C0/274D, then C0/00BF
+  }
   if (!parked && !sc->loadFadeIn && body) {
     int st39 = r8(sc->mem, 0x7E0139);
+    if (st39 == 0x0C) { ctEntry0CBegin(sc); sc->sndFrozenTick = 1; return; }   // C0/264F: the frame ends in its first wait
     if (st39 == 0x0B && !sc->seqHas) {
       // 260E-2625: BG1's tilemap rebuilt at the camera into $7E:C800 (`D = $1D00 / JSR C0/75E9`), re-origined (C0/74D4) and,
       // `$46 = 1`, uploaded by the NMI of 2625's wait to BG1's word $1D7C (C0/EADC) -- op 0xE5's style 1 (C0/17A0). The
@@ -6030,6 +6196,22 @@ void CtSceneTick(CtScene* sc) {
       sc->palRot[n].ctr = 0;                              // ROM FD/E532 cyclic-shifts span+1 colours
       sc->palRot[n].phase = (sc->palRot[n].phase + 1) % (sc->palRot[n].span + 1);
     }
+  // THE ORDER is C0/00BF's: 00C4 `JSR C0/5A46` (the runner, above), 00C7 `JSL FD/C2C1`, 00CD `JSL FD/FFF7`, and only
+  // then 00D3 `JSR C0/A810` (the activation pass, whose rising edge A905 `JSR C0/7170` uploads an object's base palette
+  // to both pages), 00D6 the drain, 00DB the draw pass. So a palette claimed under a running op 0x88 record is shown as
+  // uploaded for one picture: the record's next frame is the next iteration's. MEASURED, the rule's cartridge,
+  // playthrough leg 122 f2346 (loc 19E) and f63122 (loc 19F): the figures in their base colours for one frame where the
+  // port, with the records last in the tick, showed them already whitened (1966 / 726 px).
+  // C0/00C7 `JSL FD/C2C1`, after the runner: builds one of the two HDMA table sets ($0153 bit 0 clear -> set B,
+  // $7F:1238-14F0, through ($C2E5,X); set -> set A, $7F:0F80-11E1, through ($C2DF,X)) and flips the bit (C2CE
+  // TSB / C2DA TRB), so $0153 alternates every frame. The NMI's FD/C1EE programs the set the bit names (`AND #0F
+  // / BEQ` -> set A); the window wipe's picture depends on it (field.c fieldWipeWindow).
+  CtHdmaTableBuild(sc->mem->s);
+  // C0/00CD `JSL FD/FFF7` (-> FD/E39C): one frame of the twelve palette-effect records $0520..$05AF (op 0x88's
+  // `88 4x` fade to white, `88 5x` scale), writing the CGRAM page $7E:2200 the NMI uploads; the same body the
+  // battle's frame service ticks (src/objslot.c). Also the location's own colour animation, modes 1/2/3/8
+  // (records 0-5, FD/E292 at the load), with op 0x88's `88 20` / `88 30` rotations (field_bg_anim.md sec. 3).
+  ctObjSlotFrame(sc);
   // (The iris is WRAM: $0139..$013D and the window tables, stepped by C0/21E1 before the pass: ctIrisFrame.)
   // ---- $0F00 activation pass (C0/A810 + C0/A88D) ----
   // $0F00,X is the per-frame camera-window activation latch, not a script hide flag. The activate scan C0/1CFC
@@ -6172,16 +6354,6 @@ void CtSceneTick(CtScene* sc) {
     // In the same tick because C0/B701, the arena release, is reached only from C0/B309 inside it; without it
     // the four slots are never handed back. See CtAnimDrawPass for what it does and does not port.
     if (legsOn()) CtAnimDrawPass(m->s, NULL);
-    // C0/00C7 `JSL FD/C2C1`, after the runner: builds one of the two HDMA table sets ($0153 bit 0 clear -> set B,
-    // $7F:1238-14F0, through ($C2E5,X); set -> set A, $7F:0F80-11E1, through ($C2DF,X)) and flips the bit (C2CE
-    // TSB / C2DA TRB), so $0153 alternates every frame. The NMI's FD/C1EE programs the set the bit names (`AND #0F
-    // / BEQ` -> set A); the window wipe's picture depends on it (field.c fieldWipeWindow).
-    CtHdmaTableBuild(m->s);
-    // C0/00CD `JSL FD/FFF7` (-> FD/E39C): one frame of the twelve palette-effect records $0520..$05AF (op 0x88's
-    // `88 4x` fade to white, `88 5x` scale), writing the CGRAM page $7E:2200 the NMI uploads; the same body the
-    // battle's frame service ticks (src/objslot.c). Also the location's own colour animation, modes 1/2/3/8
-    // (records 0-5, FD/E292 at the load), with op 0x88's `88 20` / `88 30` rotations (field_bg_anim.md sec. 3).
-    ctObjSlotFrame(sc);
   }
   ctXferAfterVm(sc);
 }
@@ -7112,7 +7284,8 @@ int CtSceneOffMainLoop(const CtScene* sc) {
 // loop runs: not the player controller C0/8833 (inside the lead's visit, already spent), the A handler or the box
 // machine. That is every frame the tick loses (sndWait > 1, or the overrun's window) and the return frame
 // (sndWait == 1: the iteration resumes after the VM, at C0/A810).
-int  CtSceneMainLoopParked(const CtScene* sc) { return sc ? (sc->sndPostResumeFreeze || sc->sndWait > 0) : 0; }
+// ...and a frame inside C0/21E1's entry 0C (C0/264F, the main loop's C0/00B1), or the one its RTS returns into.
+int  CtSceneMainLoopParked(const CtScene* sc) { return sc ? (sc->sndPostResumeFreeze || sc->sndWait > 0 || gE0CWait != 0) : 0; }
 int  CtSceneFrameLegsOn(void) { return legsOn() && gRomImg != NULL; }   // the drain (C0/CA76) writes $0F01,X every tick
 // Field calls this after the player confirms a name (after CtSetName): the blocked 0xC8 op resumes the
 // script on the next tick (like CtSceneAdvance for textboxes).
