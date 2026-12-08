@@ -20584,8 +20584,8 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "    if (reachesCtl && r8(sc->mem, 0x7E011F) != 0 && sc->mode[obj] <= 2 && sc->actors[obj].animMode == 1) {   // PCs = move-mode 0/1/2 (lead + followers)",
-          "replace": "    if (reachesCtl && sc->mode[obj] <= 2 && sc->actors[obj].animMode == 1) {   /* MUT: the reclaim fires while control is LOCKED again */   // PCs = move-mode 0/1/2 (lead + followers)",
+          "find": "    if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;",
+          "replace": "    if (sc->mode[obj] <= 2 && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: a RETURN resets a PC's looping animeset even with control locked */\n    if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;",
           "why": "the RETURN-time anim reclaim stops asking whether control is active, so a cutscene's own `AA n` is thrown away by the RETURN on the very next byte -- Crono keeps the standing pose through the whole soda minigame, the reported defect"
         },
         {
@@ -24721,8 +24721,8 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "(sc->mode[obj] == 1 || sc->mode[obj] == 2) &&",
-          "replace": "(sc->mode[obj] <= 2) &&",
+          "find": "    if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;",
+          "replace": "    if (r8(sc->mem, 0x7E011F) != 0 && sc->mode[obj] <= 2 && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: a RETURN resets the lead's looping animeset too */\n    if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;",
           "why": "the RETURN arm takes the lead too: mode 0 after fn8, and fn9's step walks"
         }
       ],
@@ -47489,8 +47489,8 @@
         },
         {
           "file": "src/ct_vm.c",
-          "find": "    int reachesCtl = retTo < 0 || (retTo < blen && (B[retTo] == 0xB0 || B[retTo] == 0xAF));",
-          "replace": "    int reachesCtl = 1; (void)retTo; /* MUT */",
+          "find": "    if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;",
+          "replace": "    if (r8(sc->mem, 0x7E011F) != 0 && (sc->mode[obj] == 1 || sc->mode[obj] == 2) && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: every RETURN resets a follower's looping animeset */\n    if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;",
           "why": "The reclaim on every RETURN (the old model): fn8's RETURN over the hostage's running fn7 puts her on anim 0 with the control open -- the escape drive's $1684 / $1784 differ from f1215 and 'hostage off anim 9' reads f1215 on the port."
         }
       ]
@@ -60598,12 +60598,12 @@
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the lead's B0 keeps the animeset its script set (C0/9E84's idle chain writes nothing past 02FF)",
-      "notes": "THE LEAD'S B0 IS 9E84'S, NOT A RESET. C0/3002 sends the lead ($1100,X = 0) to 3040 -> 9E29 -> 9E84 and a follower ($1100,X = 1 / 2) to C0/A26B / C0/A2CE; 9E84's idle chain (A1E9) writes anim 00 only while the idle counter $0158 is under 02FF (A204) or on the blink roll, and nothing else (A206-A210), so a script's looping animeset holds on the B0. MEASURED on the rule's cartridge, playthrough leg 17 (loc 07A): Crono's function runs AE (f6022), AA 17 (f6026), returns to his B0 (039F) on f6090 with $0158 = 8088, $011F = 01; $1682 / $1782 stay 17 / 01 to the leg's end. The port's RETURN arm (ct_vm.c, the stand-in for the followers' 3002 arms) zeroed the lead's too: 97-103 px at f6110-f6210 (Crono's head). The arm now takes move-modes 1 / 2 only. On the cartridge's clock.",
+      "notes": "THE LEAD'S B0 IS 9E84'S, NOT A RESET. C0/3002 sends the lead ($1100,X = 0) to 3040 -> 9E29 -> 9E84 and a follower ($1100,X = 1 / 2) to C0/A26B / C0/A2CE; 9E84's idle chain (A1E9) writes anim 00 only while the idle counter $0158 is under 02FF (A204) or on the blink roll, and nothing else (A206-A210), so a script's looping animeset holds on the B0. MEASURED on the rule's cartridge, playthrough leg 17 (loc 07A): Crono's function runs AE (f6022), AA 17 (f6026), returns to his B0 (039F) on f6090 with $0158 = 8088, $011F = 01; $1682 / $1782 stay 17 / 01 to the leg's end. The port's RETURN arm (ct_vm.c, the stand-in for the followers' 3002 arms) zeroed the lead's too: 97-103 px at f6110-f6210 (Crono's head). The arm now takes move-modes 1 / 2 only. On the cartridge's clock. 2026-12-08: the RETURN arm is gone altogether (leg 121, field-picture-follower-return-keeps-the-animeset-vs-cartridge): the followers' pose after their RETURN is C0/3002's too; the mutation puts a reset of every PC back at the RETURN.",
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "(sc->mode[obj] == 1 || sc->mode[obj] == 2) &&",
-          "replace": "(sc->mode[obj] <= 2) &&",
+          "find": "    if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;",
+          "replace": "    if (r8(sc->mem, 0x7E011F) != 0 && sc->mode[obj] <= 2 && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: a RETURN resets the lead's looping animeset too */\n    if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;",
           "why": "the RETURN arm takes the lead too (the old stand-in): Crono's nod is zeroed on f6090"
         }
       ],
@@ -62116,6 +62116,40 @@
           "find": "const int tailPriced = 1;",
           "replace": "const int tailPriced = 0;",
           "why": "the tape leaves C7/0192's teardown free: the fight boot a frame early"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
+      "name": "field-picture-follower-return-keeps-the-animeset-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "follower-return-keeps-the-animeset"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: follower-return-keeps-the-animeset leg 121 +48874 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: follower-return-keeps-the-animeset "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "a follower's RETURN onto its B0 leaves its animation to C0/3002's arms: Marle's and Lucca's looping `AA 00` keeps mode 01, and the trail's walk on the bridge of switches takes its first step on the cartridge's frame",
+      "notes": "2026-12-08 (playthrough_leg_ledger.md, leg 121; anim_family_delegation.md sec. 6). ct_vm.c's RETURN carried a reclaim (op 0xAE's tail C0/2E8F -> 2E74: $1680 = $1780 = $1601 = $1681 = $7F0B01 = 0) for a follower on a looping animeset under an open control. The ROM's RETURN C0/5F74-5FB5 touches only $1C00 and $7F0580; on a PC's B0 it goes on (5FB1 SEC) to C0/3002, whose follower arms A26B / A2CE -> 9ED1 / 9F20 / 9F6F -> the idle chain C0/A1E9 (A211's CMP-guarded $1680 := 0 while $0158 < 02FF, the blink roll A22A) never write $1780. Measured on the rule's cartridge, leg 121 (loc 19C): Marle's and Lucca's `AA 00` (f48678) return to their B0 on f48736 with $1784 / $1786 = 01 and their timers $1605 / $1607 counting on to the leg's end. The reset put their idle clocks a frame late, and the walk the trail starts at f48873 lost its first step to the anim queue (C0/C9A6: the object already the tail): 95-200 px every 7th frame f48874-f49126 (180 px at f48874). On the cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "    if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;",
+          "replace": "    if (r8(sc->mem, 0x7E011F) != 0 && (sc->mode[obj] == 1 || sc->mode[obj] == 2) && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: every RETURN resets a follower's looping animeset */\n    if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;",
+          "why": "a follower's RETURN resets its looping animeset (the old stand-in): the trail's walk a step late, 180 px at f48874"
         }
       ],
       "inputs": [

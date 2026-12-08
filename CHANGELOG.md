@@ -18,6 +18,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   panels and lists): after a menu on the way to Ozzie's fort the map's left edge differs from the cartridge's in a
   one-pixel column only.
 - A scrolling column ships the map image's own words past the ones it builds, as on the cartridge.
+- A party member whose script returns to its idle keeps its looping animation: on the bridge of switches the party's
+  walk is no longer a step behind the cartridge's.
 
 ## [0.33.0-preview] - 2026-12-08
 

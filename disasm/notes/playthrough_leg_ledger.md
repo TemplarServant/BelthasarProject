@@ -1355,3 +1355,11 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     tail (C0/A33B -> $7E:B500) as known. f54706 / f54722: 88 -> 52 px, f54634 6 px; what is left is a 1-px column at
     x = 0 with every ring word right (a draw-time pairing in scene.c RingOv, not a word). A poison forgets only the spans
     of the records a writer not followed may queue ($6400-$67FF, $6F40-$6FFF); field_bg_tilemap.md sec. 7.7.
+  - **FIXED 121 f48874-49126 (2026-12-08)**: ct_vm.c's RETURN carried a reclaim (op 0xAE's tail C0/2E8F -> 2E74,
+    `$1680 = $1780 = $1601 = $1681 = $7F0B01 = 0`) for a follower on a looping animeset, a stand-in for C0/3002 the ROM
+    does not have: C0/5F74-5FB5 touches only `$1C00` / `$7F0580`, and 3002's arms (A26B / A2CE -> 9F6F -> the idle chain
+    A1E9 / A211 / A22A) never write `$1780`. Marle's and Lucca's `AA 00` returns onto their B0 (f48736) keep `$1784` /
+    `$1786` = 01 on the cartridge; the reset put their idle clocks a frame late, and the trail's walk at f48873 lost its
+    first step to the anim queue (C0/C9A6). Removed; 38 -> 0 differing frames (s310), legs 120 / 17 / 22 / 36 still 0.
+    Open: `$1A03` / `$1A05` / `$1A07` (AB10's move counts) read 00 on the cartridge and 01 on the port in this leg, not
+    in the picture.

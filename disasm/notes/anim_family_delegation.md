@@ -202,3 +202,11 @@ scene-439 candy-shop Marle is the named case, and building that check is open.
 
 ⚠ A capture taken BEFORE this fix still draws the crouch when reloaded: the wrong byte is inside the
 savestate. This fixes the writer, not saved bytes.
+
+**The reclaim is gone (2026-12-08).** The RETURN (C0/5F74-5FB5) touches only `$1C00` and `$7F0580`; the pose after
+a PC's RETURN onto its B0 / AF is C0/3002's: the lead's 3040 -> 9E29 -> 9E84, the followers' A26B / A2CE -> 9ED1 / 9F20
+/ 9F6F -> the idle chain C0/A1E9 (A211's CMP-guarded `$1680 := 0` while `$0158` < 02FF, the blink roll A22A), which the
+port already runs (move.c ctFolInline / ctAnimIdleChain). None of it writes `$1780`. Playthrough leg 121 (loc 19C)
+measured it: Marle's and Lucca's `AA 00` keep mode 01 past their RETURN to the leg's end, and the reset made the
+trail's walk a step late (95-200 px every 7 frames). This scene's check stays green without the arm. The mutations of
+the checks that guarded it now put a reset back at the RETURN.

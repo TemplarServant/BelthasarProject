@@ -81,7 +81,7 @@ switch's `05 02 28`, priority 2: `9C C0 70 / 60 70 00 12 / 00`) RETURNs over fn7
     5F74 LDX $6D / LDA $1C00,X / CMP #07 / BEQ ->5FB3        ; the idle level: TYX / CLC / RTS
     5F7D ... STA $7F0580,X (the level's slot cleared) / INC $1C00,X until a saved ip / SEC / RTS
 
-touches nothing else: fn7 goes on at 00D9 with her pose. Fix: the reclaim runs only when the RETURN leaves the object idle
+(2026-12-08: the reclaim itself is gone -- anim_family_delegation.md sec. 6; this check stays green.) touches nothing else: fn7 goes on at 00D9 with her pose. Fix: the reclaim runs only when the RETURN leaves the object idle
 (no saved slot, or the idle level's own RETURN -- the port's followers park there instead of on a B0) or resumes on a
 0xB0/0xAF.
 
