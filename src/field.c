@@ -6139,7 +6139,13 @@ static int g_ringForeign;
 // cell outside its layer's own map): none once another program has had the RAM.
 extern uint8_t g_ctMapVouch[0x5000];
 extern uint8_t* g_ctLzMapVouch;                          // (lz.c ct_lz_map_to_wram marks the cells it writes)
-static void fieldMapVouchForget(void) { memset(g_ctMapVouch, 0, sizeof g_ctMapVouch); }
+// ...and move.c's provenance of $7E:C800-$DFFF (the column tails, CtVmBgWramMark): the same writers the port does not
+// follow -- a fight (the boot), a menu (the open), the overworld, a stage -- leave it not known; the load's packets and
+// map image, and a seed, make it known again.
+void CtVmBgWramMark(int lo, int hi, int known);
+extern void (*g_ctLzMapImageHook)(int lo, int hi);
+static void fieldLzImageKnown(int lo, int hi) { CtVmBgWramMark(lo, hi, 1); }
+static void fieldMapVouchForget(void) { memset(g_ctMapVouch, 0, sizeof g_ctMapVouch); CtVmBgWramMark(0xC800, 0xE000, 0); }
 static void fieldRingForget(void) { memset(g_ringKnown, 0, sizeof g_ringKnown); }
 // THE FIELD MENU'S VRAM in the image ($6000-$77FF; C2/8000 -> C2/8096). C2/80F0 JSR C2/940D: a fixed-source DMA
 //   (channel 0, $4300 = 09 -> $2118/9, source C2:9510 = 00, count FFFF) from VMADD 0000 (C2/9469): every word becomes 0000.
@@ -6167,7 +6173,367 @@ static void fieldRingForget(void) { memset(g_ringKnown, 0, sizeof g_ringKnown); 
 static void fieldRingSpan(int lo, int hi, int known) {          // words [lo, hi]: 0000 known, or not known
   for (int a = lo; a <= hi; a++) { g_fieldVram[a] = 0; g_ringKnown[a - 0x6000] = (uint8_t)known; }
 }
-static void fieldRingMenuOpen(int exch, int loader) {
+// THE MENU'S TILEMAP BUFFERS ($7E:3E00-$4DFF BG2, $7E:4E00-$5DFF BG3; BG1's $2E00-$3DFF is not kept) as C2's writers
+// leave them, byte by byte with a known flag, and the four records that carry them into the field's second halves
+// (the halves a location's fill does not rewrite, above):
+//   C2:FBF8 `00 60 00 3E 7E 00 10` VRAM $6000 <- $7E:3E00, $1000 bytes -- its second half $6400-$67FF <- $4600-$4DFF
+//   C2:FC06 `00 64 00 46 7E 00 08` VRAM $6400 <- $7E:4600, $800 bytes
+//   C2:FC45 `40 6F 80 5C 7E 00 01` VRAM $6F40 <- $7E:5C80, $100 bytes (BG3 rows 58-61)
+//   C2:FC3E `80 6F 00 5D 7E 00 01` VRAM $6F80 <- $7E:5D00, $100 bytes (BG3 rows 60-63)
+// C2/8385 queues a record into $0C00 ($0D11 += 8); the menu's NMI drains the list (C2/8663) last-queued first, so on
+// an overlap the earliest-queued record's words stay -- each DMA with the buffer as it stands at that NMI (mbDrain,
+// at the next frame's start). The records of the first halves (FBFF, FBE3, FBEA, FC0D, FC1B, FC29, C2/FB92's) do not
+// reach a word the fill leaves; FC37 / FC4C / FC14 do ($6FC0-$6FFF, $6E00-$6FFF <- $7E:4E00 x $400, $6800-$6FFF) and
+// are not modelled: every mbPoison forgets $6400-$67FF and $6E00-$6FFF (mbForgetRecordSpans), the menu block forgets
+// FC4C's span on every frame of tab 3 / screen 4, FC14 comes only with the exchange and the loader (not this mode: the
+// open forgets $6800-$6FFF for them), and FC37 only from the other tabs' builders (which poison); a word there is known
+// again only when mbDrain's FBF8 / FC06 / FC45 / FC3E carry a word the model wrote.
+// The writers, a census of the cartridge's writes (PEEK_WRITEWATCH over $7E:3E00-$5DFF, playthrough leg 93's Equip
+// visit f28102-f28659 and menu_audit's tour): C2/968D's zero fill (C2/9819, after the font build), C2/9AAD (the ribbon's
+// box and marble), C2/ED31's programs (fills, copies, windows), C2/9E76's dim (C2/ECC2 on rows 2-19), and on BG3 rows
+// 59 / 61 C2/A051 / A71E / A7B7 / A321 / A4AF / A518 / A64D / A85C / A970 / A2CD's direct stores. C2/ED31's ops 00 / 02
+// / 04 are followed in general (any program); the routine models cover the ribbon, the Equip tab's builder (tab 0) and
+// the Equip screen; every other screen, tab and writer poisons (mbPoison: nothing known from there on). BG3 rows 0-31
+// ($7E:4E00-$55FF) are never known -- a coverage boundary, conservative: the screens' text (C2/EF7E's strings, C2/FA67 /
+// FB5E, the lists) writes there and the model does not follow it, and FC45 / FC3E read only from $5C80 up.
+#define MB_LO 0x3E00
+#define MB_N  0x2000
+static uint8_t g_mb[MB_N], g_mbK[MB_N];
+static int g_mbOn;                                               // the X path's menu (mode 1, the ribbon) is modelled
+static uint16_t g_mbQ[32]; static int g_mbQn;
+static int g_mbD24, g_mbD25, g_mbDAB;                            // C2/A71E / A85C's $0D24 / $0D25 / $0DAB
+static int g_mbStale59;                                          // mbListClose's row 59 (below)
+static int mbTrace(void) { static int t = -1; if (t < 0) t = getenv("CT_MENUBUF_TRACE") ? 1 : 0; return t; }
+static int mbKnowable(int a) { return a < 0x4E00 || a >= 0x5600; }   // (BG3 rows 0-31: the coverage boundary above)
+static int mbGet(int a, int* k) {
+  if (a < MB_LO || a >= MB_LO + MB_N) { *k = 0; return 0; }
+  *k = g_mbK[a - MB_LO]; return g_mb[a - MB_LO];
+}
+static void mbPut(int a, int v, int k) {
+  if (a < MB_LO || a >= MB_LO + MB_N) return;                    // (BG1 and the rest: not kept)
+  g_mb[a - MB_LO] = (uint8_t)v; g_mbK[a - MB_LO] = (uint8_t)(k && mbKnowable(a));
+}
+static int mbGetW(int a, int* k) { int k0, k1; int v = mbGet(a, &k0) | (mbGet(a + 1, &k1) << 8); *k = k0 && k1; return v; }
+static void mbPutW(int a, int v, int k) { mbPut(a, v & 0xFF, k); mbPut(a + 1, (v >> 8) & 0xFF, k); }
+static void mbForget(int lo, int hi) { for (int a = lo; a < hi; a++) { int k; mbPut(a, mbGet(a, &k), 0); } }   // bytes [lo, hi)
+static void mbMvn(int src, int dst, int n) {                     // `MVN $7E,$7E`: n bytes, forward, one at a time
+  for (int i = 0; i < n; i++) { int k; int v = mbGet(src + i, &k); mbPut(dst + i, v, k); }
+}
+static void mbPoison(const char* why);
+static void mbQueue(uint16_t rec) {                              // C2/8385 (only the four records above are kept)
+  if (rec != 0xFBF8 && rec != 0xFC06 && rec != 0xFC45 && rec != 0xFC3E) return;
+  if (g_mbQn + 1 < (int)(sizeof g_mbQ / sizeof g_mbQ[0])) g_mbQ[g_mbQn++] = rec;
+  else { g_mbQn = 0; mbPoison("queue wrap"); }                   // C2/8395 `ADC #08` on the 8-bit $0D11: the 32nd
+}                                                                 // record wraps it to 0 and C2/8663 drains nothing
+// (The count is of the four kept records only. The followed routines queue at most five records a frame in all --
+// a byte scan of C2/9A00-A9FF for `LDX #rec / JSR|JMP C2/8385`: 35 sites, a handful in any one frame -- so the
+// wrap is a guard; every routine not followed poisons before its records matter.)
+static void mbUpload(int vram, int src, int words) {
+  for (int i = 0; i < words; i++) {
+    int k; int v = mbGetW(src + 2 * i, &k);
+    g_fieldVram[vram + i] = k ? (uint16_t)v : 0; g_ringKnown[vram + i - 0x6000] = (uint8_t)k;
+  }
+}
+static void mbDrain(void) {                                      // C2/8663 from the menu's NMI: last queued first
+  for (int i = g_mbQn - 1; i >= 0; i--)
+    switch (g_mbQ[i]) {
+      case 0xFBF8: mbUpload(0x6400, 0x4600, 0x400); break;
+      case 0xFC06: mbUpload(0x6400, 0x4600, 0x400); break;
+      case 0xFC45: mbUpload(0x6F40, 0x5C80, 0x80); break;
+      case 0xFC3E: mbUpload(0x6F80, 0x5D00, 0x80); break;
+    }
+  if (g_mbStale59) {                                             // (mbListClose: the descent's last FC45, row 59 cells 1-12)
+    for (int a = 0x5CC2; a < 0x5CDA; a += 2) g_ringKnown[0x6F40 + (a - 0x5C80) / 2 - 0x6000] = 0;
+    g_mbStale59 = 0;
+  }
+  g_mbQn = 0;
+}
+// CT_MENUBUF_DUMP=<f>,<f>..:<prefix>: the model's bytes ($7E:3E00-$5DFF) then their known flags, at the start of
+// each menu frame named (after the drain), to <prefix><f>.bin. Parsed once.
+static void mbDumpAt(int frameNo) {
+  static int parsed, nf, fr[64]; static char pre[512];
+  if (!parsed) {
+    parsed = 1;
+    const char* e = getenv("CT_MENUBUF_DUMP"); const char* c = e ? strchr(e, ':') : NULL;
+    if (!c) return;
+    snprintf(pre, sizeof pre, "%s", c + 1);
+    for (const char* q = e; q < c && nf < 64; ) {
+      fr[nf++] = atoi(q);
+      while (q < c && *q != ',') q++;
+      if (q < c) q++;
+    }
+  }
+  for (int i = 0; i < nf; i++)
+    if (fr[i] == frameNo) {
+      char nm[600]; snprintf(nm, sizeof nm, "%s%d.bin", pre, frameNo);
+      FILE* df = fopen(nm, "wb");
+      if (df) { fwrite(g_mb, 1, sizeof g_mb, df); fwrite(g_mbK, 1, sizeof g_mbK, df); fclose(df); }
+    }
+}
+// A writer the model does not follow: nothing in the buffers is known from here, and neither are the words its own
+// records may carry into the second halves.
+// The field's second-half words a record a writer not followed may queue can reach (the record census above):
+// $6400-$67FF (FBF8's second half, FC06) and $6F40-$6FFF (FC45, FC3E, FC37). The rest of the second halves is not
+// this forget's: $6E00-$6F3F is FC4C's alone (the menu block forgets it on every frame of tab 3 / screen 4) and
+// $6B40-$6DFF FC14's (the exchange and the loader: fieldRingMenuOpen forgets it for them).
+// MEASURED: forgetting all of $6E00-$6FFF here took field-ring-menu-buffer-column from 0 to 76 px and $6B40-$6FFF to
+// 127 px (the 0000 C2/940D left there, the cartridge's VRAM, drawn from the map instead).
+static void mbForgetRecordSpans(void) {
+  for (int a = 0x6400; a <= 0x67FF; a++) g_ringKnown[a - 0x6000] = 0;
+  for (int a = 0x6F40; a <= 0x6FFF; a++)
+    if (!((a & 0x1F) == 0x1F && a >= 0x6F5F && a <= 0x6F9F)) g_ringKnown[a - 0x6000] = 0;
+}                                                                 // (but the last column of rows 26-28: fieldRingMenuOpen's
+                                                                  //  census -- C2/9819's 0000, which no screen draws)
+static void mbPoison(const char* why) {
+  if (!g_mbOn) return;
+  memset(g_mbK, 0, sizeof g_mbK);
+  for (int a = 0x5CBE; a <= 0x5D3E; a += 0x40) { mbPutW(a, 0, 1); }   // (fieldRingMenuOpen's census: C2/9819's 0000,
+  mbForgetRecordSpans();                                          //  which no screen draws -- FC45 / FC3E carry it)
+  if (mbTrace()) printf("menubuf: poisoned (%s)\n", why);
+}
+static void mbClose(void) { g_mbOn = 0; g_mbQn = 0; g_mbStale59 = 0; }            // the menu's close: nothing is followed past it
+static void mbOpen(int on) {                                     // C2/968D's tail: C2/9819 zero-fills $7E:2E00-$6DFF
+  g_mbOn = on; g_mbQn = 0; g_mbStale59 = 0;
+  memset(g_mb, 0, sizeof g_mb);
+  for (int a = MB_LO; a < MB_LO + MB_N; a++) g_mbK[a - MB_LO] = (uint8_t)mbKnowable(a);
+}
+// C2/ED31's op 04 cells (menu.c's C2/EDF6 + C2/EE7F), at C2/ED90's address of the window's corner.
+int CtMenuWindowOp04(const uint8_t* rom, long romLen, const uint8_t* a, int d8C,
+                     void (*put)(void* ctx, int c, int r, uint16_t v), void* ctx);
+static void mbWinPut(void* ctx, int c, int r, uint16_t v) { mbPutW(*(const int*)ctx + 64 * r + 2 * c, v, 1); }
+static int mbAt(int base, int x, int y) { return base + y * 64 + (x & 0x1F) * 2; }   // C2/ED90
+// The bytes op 06's string can write, [*lo, *hi): C2/EF48 points Y at $FF:(word $FF:C457[2 x idx]), X = $65 at the
+// (x, y) cell, $88 = the op's byte 4 and $87 = its low 7 bits (0 = 256 characters); C2/EF7E then walks the codes
+// (C2:EFD4): 00 ends; >= 10 a character (C2/EF97: X += 2, with the word at X - $40 for an FF while $88 bit 7 is clear;
+// $87 counts down and ends the string at 0); 01 a newline ($65 += $40 with $88 bit 7, else $80); 02 X = $65 = $61 +
+// word; 03 C2/F011 -> C2/F114's digits at X (n = ((byte ^ 80) >> 4) & 7 of the word's low byte, n + 1 cells: C2/F1DA
+// `LDA $8E / LSR / TAX`, F202 one cell a pass, F1EC the high nibble's); 04 C2/F022 a substring at its 24-bit pointer; 06 C2/F0A2 (a palette read, no write); 07 C2/F071 one
+// word at X; 08 C2/F08D n FF characters; 09 / 0A $88 / $7E; 0D-0F nothing. Returns 0 for what it cannot bound (05, 0B,
+// 0C, a substring in RAM, an 08 of 0 = 65536): the caller poisons.
+typedef struct { const uint8_t* rom; long rl; int base, x, line, c87, c88, lo, hi, steps; } MbStr;
+static void mbStrSpan(MbStr* s, int a, int b) { if (a < s->lo) s->lo = a; if (b > s->hi) s->hi = b; }
+static int mbStrWalk(MbStr* s, long p, int depth) {            // 1 = parsed to its end; 2 = $87 ran out; 0 = unbounded
+  if (depth > 4) return 0;
+  for (;;) {
+    if (++s->steps > 4096) return 0;
+    int c = CtRomByte(s->rom, s->rl, p);
+    if (c == 0) return 1;
+    p++;
+    if (c >= 0x10) {
+      if (c == 0xFF && !(s->c88 & 0x80)) mbStrSpan(s, s->x - 0x40, s->x - 0x3E);
+      mbStrSpan(s, s->x, s->x + 2); s->x += 2;
+      s->c87 = (s->c87 - 1) & 0xFF;
+      if (!s->c87) return 2;
+      continue;
+    }
+    int w = CtRomByte(s->rom, s->rl, p) | (CtRomByte(s->rom, s->rl, p + 1) << 8);
+    switch (c) {
+      case 0x01: s->line += (s->c88 & 0x80) ? 0x40 : 0x80; s->x = s->line; break;
+      case 0x02: s->line = s->x = (s->base + w) & 0xFFFF; p += 2; break;
+      case 0x03: { int n = ((CtRomByte(s->rom, s->rl, p + 2) ^ 0x80) >> 4) & 7, cells = n + 1;
+                   mbStrSpan(s, s->x, s->x + 2 * cells); s->x += 2 * cells; p += 4; break; }
+      case 0x04: { int bank = CtRomByte(s->rom, s->rl, p + 2);
+                   if (bank < 0xC0) return 0;
+                   int r = mbStrWalk(s, ((long)(bank - 0xC0) << 16) | w, depth + 1);
+                   if (!r) return 0;
+                   p += 3; break; }
+      case 0x06: p += 2; break;
+      case 0x07: mbStrSpan(s, s->x, s->x + 2); s->x += 2; s->c87 = (s->c87 - 1) & 0xFF; p += 2; break;
+      case 0x08: { int n = CtRomByte(s->rom, s->rl, p); p += 1;
+                   if (!n) return 0;
+                   for (int i = 0; i < n; i++) {
+                     if (!(s->c88 & 0x80)) mbStrSpan(s, s->x - 0x40, s->x - 0x3E);
+                     mbStrSpan(s, s->x, s->x + 2); s->x += 2;
+                   }
+                   break; }
+      case 0x09: s->c88 = CtRomByte(s->rom, s->rl, p); p += 1; break;
+      case 0x0A: p += 1; break;
+      case 0x0D: case 0x0E: case 0x0F: break;
+      default: return 0;                                          // 05 (C2/F036), 0B (C2/F0C1), 0C (C2/F0D1)
+    }
+  }
+}
+static int mbStringReach(const uint8_t* rom, long rl, int base, int at, int idx, int f5F, int* lo, int* hi) {
+  MbStr s; memset(&s, 0, sizeof s);
+  s.rom = rom; s.rl = rl; s.base = base; s.x = s.line = at; s.c87 = f5F & 0x7F; s.c88 = f5F; s.lo = 0x10000; s.hi = -1;
+  long sp = 0x3F0000L + (CtRomByte(rom, rl, 0x3FC457L + 2L * idx) | (CtRomByte(rom, rl, 0x3FC458L + 2L * idx) << 8));
+  if (!mbStrWalk(&s, sp, 0)) return 0;
+  *lo = s.lo; *hi = s.hi;
+  return 1;
+}
+// C2/ED31: the program at $FF:prog -- an op byte, then $FF:BD18[op] + 1 operand bytes MVN'd to $5B, until a byte with
+// bit 7; the handlers by C2:ED59. $61 is the base op 08 (C2/F332) sets; op 0C (C2/F337) points it at $9000+ (the HDMA
+// tables: not kept).
+static void mbProgram(const uint8_t* s7, int prog) {
+  if (!g_mbOn) return;
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  long p = 0x3F0000L + prog;
+  int base = -1;
+  if (!rom || CtRomByte(rom, rl, p) != 0x08) { mbPoison("program not readable"); return; }
+  int ended = 0;
+  for (int n = 0; n < 64; n++) {
+    int op = CtRomByte(rom, rl, p);
+    if (op & 0x80) { ended = 1; break; }
+    if ((op & 1) || op > 0x14) { mbPoison("program op"); return; }
+    int len = CtRomByte(rom, rl, 0x3FBD18L + op) + 1;
+    uint8_t g[8] = { 0 };
+    for (int i = 0; i < len && i < 8; i++) g[i] = (uint8_t)CtRomByte(rom, rl, p + 1 + i);
+    p += 1 + len;
+    if (op == 0x08) { base = g[0] | (g[1] << 8); continue; }      // C2/F332 `LDX $5B / STX $61`
+    if (op == 0x0C) { base = 0x9000 + ((g[0] & 0xF0) << 3); continue; }   // C2/F34F-F35A (the HDMA records, $9000+)
+    if (base < 0) { mbPoison("program base"); return; }
+    switch (op) {
+      case 0x00: {                                                // C2/ED77: the word at $61, MVN'd on: $5B bytes
+        int cnt = g[0] | (g[1] << 8), w = g[2] | (g[3] << 8);
+        if (cnt < 3) { mbPoison("fill count"); return; }
+        mbPutW(base, w, 1); mbMvn(base, base + 2, cnt - 2);
+        break; }
+      case 0x02: {                                                // C2/EF05: h rows of 2w bytes, $40 apart
+        int src = mbAt(base, g[0], g[1]), dst = mbAt(base, g[2], g[3]), w = g[4], h = g[5];
+        if (!w || !h) { mbPoison("copy size 0"); return; }        // (`ASL / DEC` and `DEC $8C`, 16-bit: 65536)
+        for (int r = 0; r < h; r++) mbMvn(src + 64 * r, dst + 64 * r, 2 * w);
+        break; }
+      case 0x04: {                                                // C2/EDAA: a window
+        int at = mbAt(base, g[2], g[3]);
+        if (!CtMenuWindowOp04(rom, rl, g, s7[0x0D8C], mbWinPut, &at)) { mbPoison("window"); return; }
+        break; }
+      case 0x06: {                                                // C2/EF48: a string (C2/EF7E's codes) at (x, y): its
+        int lo = 0, hi = 0;                                       //   cells are not followed -- one that can reach the
+        if (!mbStringReach(rom, rl, base, mbAt(base, g[2], g[3]), g[0] | (g[1] << 8), g[4], &lo, &hi)
+            || (lo < MB_LO + MB_N && hi > MB_LO)) { mbPoison("op06 string"); return; }   //   kept buffers poisons
+        break; }
+      case 0x0A: case 0x0E:                                       // C2/F364: n bytes (0 = 256) at $FF:<op+1>, `MVN $7E,$FF` to $61
+        mbForget(base, base + 0x100);
+        break;
+      case 0x12: case 0x14:                                       // C2/EDB0 / C2/EDB6: a window's frame / inside
+        for (int r = 0; r < (g[5] & 0x3F); r++) mbForget(mbAt(base, g[2], g[3]) + 64 * r, mbAt(base, g[2], g[3]) + 64 * r + 2 * (g[4] & 0x1F));
+        break;
+      default: mbPoison("program op 10"); return;                // C2/F378 (the Form screen's)
+    }
+  }
+  if (!ended) { mbPoison("op cap"); return; }                    // (the program's end not reached: not followed)
+  if (mbTrace()) printf("menubuf: program $FF:%04X\n", prog);
+}
+// C2/9AAD, the ribbon's base (C2/9A10, once a visit): BG3's box at $5780 / $57C0-$58BF / $58C0 and BG2's marble
+// (1FA0 1FA1 / 1FA2 1FA3 over rows 0-1, then rows 0-1 copied down to row 31), then FBF8.
+static void mbMarble(void) {
+  if (!g_mbOn) return;
+  mbPutW(0x5780, 0x3FA4, 1); mbPutW(0x5782, 0x3FA5, 1); mbMvn(0x5782, 0x5784, 0x1A); mbPutW(0x579E, 0x3FA6, 1);
+  mbPutW(0x57C0, 0x3FA7, 1); mbPutW(0x57C2, 0x3FAC, 1); mbMvn(0x57C2, 0x57C4, 0x1A); mbPutW(0x57DE, 0x3FA8, 1);
+  mbPutW(0x58C0, 0x3FA9, 1); mbPutW(0x58C2, 0x3FAA, 1); mbMvn(0x58C2, 0x58C4, 0x1A); mbPutW(0x58DE, 0x3FAB, 1);
+  mbMvn(0x57C0, 0x5800, 0xC0);
+  mbPutW(0x3E00, 0x1FA0, 1); mbPutW(0x3E02, 0x1FA1, 1); mbPutW(0x3E40, 0x1FA2, 1); mbPutW(0x3E42, 0x1FA3, 1);
+  mbMvn(0x3E00, 0x3E04, 0x3C); mbMvn(0x3E40, 0x3E44, 0x3C); mbMvn(0x3E00, 0x3E80, 0x780);
+  mbQueue(0xFBF8);
+  if (mbTrace()) printf("menubuf: C2/9AAD\n");
+}
+// C2/9E76: three panels of six rows (BG1 $2E84 + k x $180, then BG2 + $1000), twelve cells each: C2/ECC2 keeps the
+// high byte's low nibble and ORs 00 for the panel $0412 names, 10 for the others.
+static void mbTone(int r0412) {
+  if (!g_mbOn) return;
+  for (int k = 0; k < 3; k++)
+    for (int r = 0; r < 6; r++)
+      for (int c = 0; c < 12; c++) {
+        int a = 0x3E84 + k * 0x180 + r * 0x40 + 2 * c + 1, kn; int hi = mbGet(a, &kn);
+        if (kn) mbPut(a, (hi & 0x0F) | (k == r0412 ? 0x00 : 0x10), 1);
+      }
+}
+static void mbRow(int at, int v, int k) { mbPutW(at, v, k); mbMvn(at, at + 2, 0x16); }   // `STA / MVN #15`: 12 cells
+// The ribbon's tab builder C2/9B54 `JSR ($9B65,X)` by $0411 (A051 AD50 B8DA C2FF C9E5 D065), then C2/9B8F's program
+// $FF:BD2E (the hover box: BG2 (8,12) 16x6 kept at row 96, the box of rows 102-107 drawn there). Only the Equip tab's
+// C2/A051 is modelled: its first part (to C2/A0AC's yield) here, its tail (C2/A0DC's dim, 9B8F) at mbTabEnd.
+static void mbTabStart(const uint8_t* s7, int tab) {
+  if (!g_mbOn) return;
+  if (tab != 0) { mbPoison("tab builder"); return; }
+  mbProgram(s7, 0xBD74);                                          // 2A07F
+  mbRow(0x5D42, 0x61FF, 1);                                       // 2A085-2A094: BG3 row 61, cells 1-12
+  mbRow(0x5DC2, 0xFFFF, 1);                                       // 2A097-2A0A3: row 63 (A = FFFF after the MVN)
+  mbQueue(0xFC3E);                                                // 2A0A6
+}
+static void mbTabEnd(const uint8_t* s7, int tab) {
+  if (!g_mbOn) return;
+  if (tab == 0) {                                                 // 2A0DC JSR C2/9E76 with 2A06E-2A07A's $0412
+    int r = s7[0x0412]; if (r >= s7[0x0073]) r = (s7[0x0073] - 1) & 0xFF;
+    mbTone(r);
+  }
+  mbProgram(s7, 0xBD2E);                                          // 29B92
+}
+static void mbRowStep(int at, int d) {                           // C2/A7B7 / A970: ((v + d) & 1FF) | 6000, 12 cells
+  int k; int v = mbGetW(at, &k);
+  mbRow(at, (((v + d) & 0x1FF) | 0x6000), k);
+}
+// C2/9C4C's C2/A71E: $FF:BE26, FBEA / FC06, BG3 row 59 = 606F, $0DAB = 0, $0D25 = 8 x (3 - $0412); then a step a frame
+// (2A785: yield, FC45, C2/A7B7) for 24 frames, $0DAB = 6 from step $0D25 on; C2/A321 after the 24th, the same frame.
+static void mbEquipOpen(const uint8_t* s7) {
+  if (!g_mbOn) return;
+  mbProgram(s7, 0xBE26);
+  mbQueue(0xFC06);                                                // 2A73F (FBEA before it: BG1)
+  mbRow(0x5CC2, 0x606F, 1);                                       // 2A745
+  g_mbDAB = 0; g_mbD24 = 0; g_mbD25 = (8 * (3 - s7[0x0412])) & 0xFF;
+}
+static void mbEquipStep(const uint8_t* s7, int last) {
+  if (!g_mbOn) return;
+  mbQueue(0xFC45);                                                // 2A78B
+  mbRowStep(0x5CC2, 6); mbRowStep(0x5D42, g_mbDAB);               // C2/A7B7
+  g_mbD24++;
+  if (g_mbD24 >= g_mbD25 && !g_mbDAB) g_mbDAB = 6;                // 2A7A4-2A7AB
+  if (last) {                                                     // C2/A321
+    mbProgram(s7, 0xBE6D);
+    mbRow(0x5CC2, 0x40FF, 1);                                     // 2A341
+    mbQueue(0xFC45);                                              // 2A37E
+  }
+}
+// C2/9C98's C2/A85C: a yield, then $FF:BE5B (the build); a yield, then the setup -- BG3 rows 61-62 zeroed, C2/9E76,
+// row 59 = 60FF, row 61 = 6000 | ((48 x $0412 - 1) & 1FF), FC45, $0D25 = 18 ($0412 = 0) or 8 x $0412 with $0DAB = 6 --
+// then 24 steps (yield, FC45, C2/A970), $0DAB = 0 from step $0D25 on; C2/A2CD after the 24th, the same frame:
+// $FF:BDEF, row 61 = 61FF, C2/9E76.
+static void mbEquipCloseBuild(const uint8_t* s7) { if (g_mbOn) mbProgram(s7, 0xBE5B); }
+static void mbEquipCloseSetup(const uint8_t* s7) {
+  if (!g_mbOn) return;
+  int r = s7[0x0412];
+  mbPutW(0x5D40, 0, 1); mbMvn(0x5D40, 0x5D42, 0x7E);             // 2A892
+  mbTone(r);                                                      // 2A8A1
+  mbRow(0x5CC2, 0x60FF, 1);                                       // 2A8C2
+  mbRow(0x5D42, ((48 * r - 1) & 0x1FF) | 0x6000, 1);              // 2A8D4-2A8F4
+  mbQueue(0xFC45);                                                // 2A8F8
+  g_mbDAB = 0; g_mbD24 = 0;
+  if (!r) g_mbD25 = 0x18; else { g_mbD25 = (8 * r) & 0xFF; g_mbDAB = 6; }
+}
+static void mbEquipCloseStep(const uint8_t* s7, int last) {
+  if (!g_mbOn) return;
+  mbQueue(0xFC45);                                                // 2A94B
+  mbRowStep(0x5CC2, -6); mbRowStep(0x5D42, -g_mbDAB);             // C2/A970
+  g_mbD24++;
+  if (g_mbD24 >= g_mbD25) g_mbDAB = 0;                            // 2A964
+  if (last) {                                                     // C2/A2CD
+    mbProgram(s7, 0xBDEF);
+    mbRow(0x5D42, 0x61FF, 1);                                     // 2A304
+    mbTone(s7[0x0412]);                                           // 2A316
+  }
+}
+// The gear list: C2/A41A -> C2/A4AF ($FF:BEA4, row 59 = 60FF, then C2/A518's climb, which rewrites row 59 cells 1-12
+// and row 61 cells 1-28 a frame and queues FC45), then $FF:BEEC; its way out C2/A64D -> C2/A697 ($FF:BEBD, then
+// C2/A518's descent) and row 59 = 40FF. C2/A518's words are not followed: those cells are not known until C2/A85C
+// rewrites them (the gear panel's only way back to the members).
+static void mbListMoves(void) { mbForget(0x5CC2, 0x5CDA); mbForget(0x5D42, 0x5D7A); mbQueue(0xFC45); }
+static void mbListOpen(const uint8_t* s7) {
+  if (!g_mbOn) return;
+  mbProgram(s7, 0xBEA4); mbRow(0x5CC2, 0x60FF, 1); mbListMoves(); mbProgram(s7, 0xBEEC);
+}
+// The way out runs on the press frame here: C2/A64D's A22F / A216 / A3E2 (programs $FF:BE1C / BE0E and stores on BG1,
+// not kept), its C2/821E yield, C2/A697 ($FF:BEBD and C2/A518's descent, a frame a step), C2/A45D (FC1B: the first
+// half), then C2/A66A-A679 row 59 = 40FF. The descent's frames are collapsed onto the press frame: the cells it moves
+// (mbListMoves) are forgotten, and its FC45 / row 59's 40FF land with the first drain.
+// (C2/A66A's row comes after the descent's last FC45, which carried the descent's own cells: g_mbStale59 keeps that
+// upload's row-59 words not known although the buffer holds 40FF.)
+static void mbListClose(const uint8_t* s7) {
+  if (!g_mbOn) return;
+  mbProgram(s7, 0xBEBD); mbListMoves();
+  mbRow(0x5CC2, 0x40FF, 1);                                       // C2/A66A `LDA #40FF / STA $5CC2`, C2/A670-A679's MVN
+  g_mbStale59 = 1;
+}
+static void fieldRingMenuOpen(int exch, int loader, int mb) {
+  mbOpen(mb);
   fieldRingSpan(0x6000, 0x77FF, 1);                             // C2/940D
   if (menuFontC2) {                                             // C2/968D's C2:FC77
     for (int k = 0; k < 0x700; k++) {
@@ -6176,9 +6542,15 @@ static void fieldRingMenuOpen(int exch, int loader) {
     }
   } else fieldRingSpan(0x7100, 0x77FF, 0);
   fieldRingSpan(0x7000, 0x70FF, 0);                             // FC77's $4E00-$4FFF, then C2/D156's D198
-  fieldRingSpan(0x6000, 0x67FF, 0);                             // FBF8 / FBFF / FC06 / FC0D
+  fieldRingSpan(0x6000, 0x63FF, 0);                             // FBF8 / FBFF / FC0D (the first half)
   fieldRingSpan(0x6800, 0x6B3F, 0);                             // FC1B / FC29 / C2/FB92
-  fieldRingSpan(0x6F40, 0x6FFF, 0);                             // FC37 / FC3E / FC45
+  if (!mb) fieldRingSpan(0x6400, 0x67FF, 0);                    // FBF8 / FC06 (the second half)
+  if (!mb) fieldRingSpan(0x6F40, 0x6FFF, 0);                    // FC37 / FC3E / FC45
+  // (In the model's mode the second halves keep C2/940D's 0000 -- the cartridge's VRAM until a record lands there: FBF8 /
+  // FC06 / FC45 / FC3E land through mbDrain, FC4C is forgotten by the menu block on each frame of its tab, FC37 comes
+  // only from the builders that poison (mbPoison forgets $6400-$67FF and $6E00-$6FFF), FC14 never in this mode.
+  // MEASURED: forgetting $6B40-$6FFF here instead left BG2's column 33 rows 0-25 (0000 on the cartridge) to the map,
+  // playthrough leg 93 f54706: 52 -> 167 px.)
   // ...but the last column of rows 26-28 ($6F5F / $6F7F / $6F9F) is known: FC45 / FC3E carry it from $7E:5CBE / 5CFE /
   // 5D3E, which C2/968D's tail zero-fills on every entry (C2/9819 `LDX #2E00 / LDY #4000 / JSR C2/9512`: a fixed-source
   // DMA through WMDATA over $7E:2E00-$6DFF, after the font's uploads -- C2/968D-981F has no branch out) and no screen
@@ -6871,6 +7243,7 @@ static void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t*
     unsigned a = (unsigned)CtRomByte(rimg, rl, pe) | ((unsigned)CtRomByte(rimg, rl, pe + 1) << 8) | ((unsigned)CtRomByte(rimg, rl, pe + 2) << 16);
     size_t n = ct_lz_decompress_bounded(rimg, (size_t)rl, s + 0x3000, 0x10000 - 0x3000, ct_lz_hirom_offset(a));
     for (size_t k = 0; k < n && k < sizeof g_ctMapVouch; k++) g_ctMapVouch[k] = 1;
+    CtVmBgWramMark(0x3000, 0x3000 + (int)n, 1);                              // (and its bytes past $7E:C800, if any)
   }
 }
 static void fieldMapHeaderStage(uint8_t* s, int loc) {
@@ -6885,9 +7258,9 @@ static void fieldMapHeaderStage(uint8_t* s, int loc) {
     if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[0x01BB] = 1;   // (the record: romview.h)
     if (s) fieldTilePacketsWram(rimg, rl, loc, s);                             // C0/6D2F's scratch, $7E:3000
     if (s) ct_lz_load_anim_tiles(rimg, (size_t)rl, loc, s);                    // C0/6D65 / 6D97: packets 6-7 -> $7F:6000 / 7000
-    g_ctLzMapVouch = g_ctMapVouch;
+    g_ctLzMapVouch = g_ctMapVouch; g_ctLzMapImageHook = s ? fieldLzImageKnown : NULL;
     if (s) ct_lz_map_to_wram(rimg, (size_t)rl, loc, s);                         // C0/A521-A66B: the cells at $7E:3000..30C0/7000
-    g_ctLzMapVouch = NULL;
+    g_ctLzMapVouch = NULL; g_ctLzMapImageHook = NULL;
     if (s) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + 0xB000);              // C0/09DD -> $7E:B000, kept when FF: after
     if (s) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + 0xC000);             // C0/0A14 -> $7E:C000 (the BG3 assembly)
                                                                                  //   the race 1B1's fill reads the credits'
@@ -10458,7 +10831,8 @@ static void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
 static int g_resumeRebuildLoc = -1;
 static void fieldResumeRebuild(uint8_t* s, int loc, int part) {
   long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
-  if (part & 1) if (rimg) { g_ctLzMapVouch = g_ctMapVouch; ct_lz_map_to_wram(rimg, (size_t)rl, loc, s); g_ctLzMapVouch = NULL;
+  if (part & 1) if (rimg) { g_ctLzMapVouch = g_ctMapVouch; g_ctLzMapImageHook = fieldLzImageKnown;
+                            ct_lz_map_to_wram(rimg, (size_t)rl, loc, s); g_ctLzMapVouch = NULL; g_ctLzMapImageHook = NULL;
                             fieldExitPlaneWram(s, loc); }                                               // 0316 C0/A33B
   if (part & 2) if (rimg) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + 0xB000);                      // 0324 C0/09DD
   if (part & 4) if (rimg) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + 0xC000);                     // 032A C0/0A14
@@ -12281,6 +12655,7 @@ int main(int argc, char** argv) {
         // animated record shows (the seed's VRAM is not in the image); the colours follow the live page every frame.
         fieldMapFromWram(&f, CtSceneMem7E(f.vm), "loadwram");
         memset(g_ctMapVouch, 1, sizeof g_ctMapVouch);   // (the seed is the cartridge's WRAM, every byte of it)
+        CtVmBgWramMark(0xC800, 0xE000, 1);
         g_fieldVramReal = fieldSeedVramFromEnv("loadwram");   // (no VRAM with the seed: the OBJ words are not the cartridge's)
         free(wram);
       } else fprintf(stderr, "[loadwram] FAILED to find RAM block in %s\n", loadWramPath);
@@ -12847,6 +13222,11 @@ int main(int argc, char** argv) {
   // ldrRebootPend is the reboot the shell hands the field path: -1 = the new game ($0100 = 0), >= 0 = a loaded
   // slot, -2 = none.
   int menuLoaderOn = 0, ldrRebootPend = -2;
+  // The open's path, from the five flags above (the port keeps no C2/8040 `LDA $0A00` mode byte): MENU_VIA_C8 = a parked
+  // op C8's screen (C0/0CC7's fade: the shop, the save point, the naming, the loader, `C8 00`'s exchange); MENU_RIBBON =
+  // the X path's mode 1, the ribbon (neither that nor the Y path's exchange).
+#define MENU_VIA_C8() (menuShopOn || menuNameOn || menuLoaderOn || menuSavePtOn || menuExchOn == 2)
+#define MENU_RIBBON() (!MENU_VIA_C8() && !menuExchOn)
                                                                // + L/R/A edge state (edge-detected like B)
   // $0412 = the member cursor as C2/9D17 stores it after that frame's C2/9E76 (menuStat0412); the dim a frame shows is
   // the $0412 C2/9E76 read, i.e. before the store (menuStatDimSlot) -- the boxes follow the hand one frame late.
@@ -15367,7 +15747,7 @@ int main(int argc, char** argv) {
       ldrRebootPend = menuPhase == 1 ? -3 : ldrPendSlot;   // -3: C2/8000's short circuit, its RAM work still to do
       if (menuPhase == 4 && selftest) printf("loader: fade-out %d frames (C2/83CA, -2 per frame) -> blank\n", ldrFadeF);
       ldrPendSlot = -1; menuStashOw = -1;
-      menuPhase = 0; menuLoaderOn = 0; menuScreen = 0; ldrCur = -1;
+      menuPhase = 0; menuLoaderOn = 0; menuScreen = 0; ldrCur = -1; mbClose();
     }
     if (fieldResume) {                                       // C0/2824's iteration (see fieldResume): C0/2829
       menuT++;                                               // `INC $19`, and C0/00DE = `JSL FD/C2C1` ($0153 flips) /
@@ -15395,7 +15775,7 @@ int main(int argc, char** argv) {
       // iteration is `DEC $19 / JSL FD/C2C1 / JSR C0/EC60` (C0/1949-1953, $0153 flips); op C8's is `DEC $19 / JSR C0/881E
       // (with $1F = 0, as the resume's: the camera's tail, no d-pad) / JSL FD/FFF7 / JSR C0/EC60` (C0/0CD4-0CE5).
       menuT++;
-      if (!menuShopOn && !menuNameOn && !menuLoaderOn && !menuSavePtOn && menuExchOn != 2) CtHdmaTableBuild(s7);
+      if (!MENU_VIA_C8()) CtHdmaTableBuild(s7);
       else {
         CtSceneCameraRequestClear(f.vm);
         CtSceneCameraTick(f.vm);
@@ -15406,6 +15786,8 @@ int main(int argc, char** argv) {
       s7[0x0119] = (uint8_t)bri; CtSceneSyncBright(f.vm);    // C0/1949 / C0/0CD4 DEC $19
     }
     if (menuPhase && !fieldHeld) {                           // no f.vm: on the overworld there is no scene
+      if (g_mbOn) mbDrain();                               // the menu NMI's C2/8663: the records the last frame queued
+      mbDumpAt(frameNo);                                   // CT_MENUBUF_DUMP (docs/DEBUG_SURFACE.md)
       fieldPadNmi(padSerial);                              // the NMI's pad latch runs under the menu too (no other path reached this frame)
                                                              // (fieldFree ran at the hop) but the menu program is
                                                              // the same one -- s7/glb were hoisted above the
@@ -15469,7 +15851,7 @@ int main(int argc, char** argv) {
         // frame comes here on the field (the fade's own frames, the edge's included, are fieldEntry's: the field's own picture), and
         // they draw the frozen frame below; the machines' state is what the field comes back to.
         if (f.vm && menuT >= 1 && menuT <= 15) {
-          if (!menuShopOn && !menuNameOn && !menuLoaderOn && !menuSavePtOn && menuExchOn != 2) CtHdmaTableBuild(s7);
+          if (!MENU_VIA_C8()) CtHdmaTableBuild(s7);
           else fieldColourRecords(s7);
           fieldIrqTiles(f.sd, s7, frameNo);
           // ...ending in `JSR C0/EC60` (C0/1953 / C0/0CE5): the idle counter $0158 counts the fade's frames.
@@ -15525,8 +15907,10 @@ int main(int argc, char** argv) {
           // ROM $7E:0194-0196, the party shadow C0/1A1B compares against on the way out. Taken here,
           // with the rest of the C0/011B field-state save, so a Form exchange is detectable at close.
           mSave.party[0] = s7[0x2980]; mSave.party[1] = s7[0x2981]; mSave.party[2] = s7[0x2982];
-          if (inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); }   // (the overworld's image is not the field's)
-          else { fieldRingMenuOpen(menuExchOn != 0, menuLoaderOn != 0); g_ringForeign = 0; fieldMapVouchForget(); }   // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
+          if (inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); mbOpen(0); }   // (the overworld's image is not the field's)
+          else { fieldRingMenuOpen(menuExchOn != 0, menuLoaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
+                                   MENU_RIBBON() && !menuTest);   // (the ribbon's mode: mb*; not the --menutest tour)
+                 g_ringForeign = 0; fieldMapVouchForget(); }
           menuPhase = 2; menuT = 0; prevBBtn = 1; menuSprBuiltAtP = 0;   // require a fresh B press to close ($00F6 is an
                                                              // edge byte - a key held across the open must not
                                                              // instantly dismiss the screen)
@@ -15608,6 +15992,9 @@ int main(int argc, char** argv) {
           CtMenuOpenSheets(s7);                            // C2/8139 -> C2/9875: the bag cleanup + the seven sheets
           CtMenuItemOpenGate(s7, glb);                     // ... and C2/9969: the Shelter's bit on a save point only
         }
+        // The ribbon's substate 0 (C2/9A10 JSR C2/9AAD, C2/9A13 JSR C2/9B54) at S0; the tab builder's tail at P.
+        if (g_mbOn && menuScreen == 0 && menuShellF == menuShellS0) { mbMarble(); mbTabStart(s7, menuOpt); }
+        if (g_mbOn && menuScreen == 0 && menuShellF == menuShellP) mbTabEnd(s7, menuOpt);
         if (menuNameOn && menuShellF == menuShellS0 - 1) s7[0x0071] = (uint8_t)menuNameId;   // C2/806B LDA $0A01 / STA $71
         if (menuExchOn && menuShellF == menuShellS0 - 1) s7[0x0067] = 0x07;   // C2/807F, C2/808F[5] (C+15)
         if (menuLoaderOn && menuShellF == menuShellS0) {                  // S0: C2/E613 -> C2/E7C3 (C2/E7CF: the cursor on
@@ -15817,6 +16204,8 @@ int main(int argc, char** argv) {
             int dest = menuEnterPending; menuEnterPending = 0;   //   after C2/9A77: no input is read this frame
             menuClockKept = 1;                               //   (C2/9C31 -> C2/A11A: no C2/F28D)
               menuScreen = dest;                             //   open the sub-screen (1 Equip/2 Item/3 Tech/
+              if (dest == 1) mbProgram(s7, 0xBDCD);          //   (C2/9C31 -> C2/A11A's $FF:BDCD; the other screens'
+              else mbPoison("screen");                       //    builds are not modelled)
               if (menuScreen == 3) { menuTechTab = s7[0x0418] < 3 ? s7[0x0418] : 0;   // $0418 as it stands: only the
                                      menuTechRow = 0; menuTechScroll = 0;   //   ribbon's move (C2/9A5C) and the tab move
                                                                           //   (C2/B53F) write it -- not the entry
@@ -16058,6 +16447,7 @@ int main(int argc, char** argv) {
           } else
           if (menuScreen == 0 && menuRibbonWait > 0) {       // ---- Ribbon inside C2/9B54, the tab's builder: its
             if (--menuRibbonWait == 0) {                     //   yields end with the new hover uploaded, and then
+              mbTabEnd(s7, menuOpt);                         //   (the builder's tail and C2/9B8F)
               if (menuOpt == 4) s7[0x0D75] = 2;              //   (the Form tab's builder: C2/CA36 LDA #02 / STA $0D75)
               if (menuOpt == 0) menuWinDim = menuWinColour;  //   (the Equip tab's builder resumes into C2/A0E2)
               menuSfx(s7, 0x00, "ribbon-tab");               //   C2/9A73 JSR C2/EAC2 (the blip); no input meanwhile
@@ -16089,12 +16479,14 @@ int main(int argc, char** argv) {
                 for (int k = 0x0412; k <= 0x041A; k++)       //   cursor -- STZ $0415 $0416 $0412 $0413 $0417 $0418 $0419
                   if (k != 0x0414) s7[k] = 0;                //   $041A (the Tech tab too: its preview then shows tab 0)
               if (menuOpt != optWas) { s7[0x007F] = s7[0x0080] = 0; }   // C2/9A65 STZ $7F / $80
+              if (menuOpt != optWas) mbTabStart(s7, menuOpt);   // C2/9A70 JSR C2/9B54, to the builder's first yield
               if (menuOpt != optWas) { menuOptShown = optWas; menuRibbonWait = (menuOpt == 2 || menuOpt == 3) ? 1 : 2;
                                        if (menuOpt == 4) menuWinDim = menuWinColour;   // C2/CA27, before its yields
                                        if (menuOpt == 1) s7[0x0D77] = s7[0x0D78] = 0xFF; }   // C2/AD5B STA $0D77 (16-bit)
               else menuSfxSilent("ribbon-tab-nomove");
             }
             if (aHeld && !prevABtn) {                        // A / confirm (C2/9A77-9A81): $0067 := opt+1, $68 := 0,
+              mbProgram(s7, 0xBD51);                         //   (C2/9A77 `LDX #BD51 / JSR C2/ED31`: the hover box off)
               menuEnterPending = menuOpt + 1;                //   $0D17 poisoned. C2/9A77 queues no upload: this frame's
               menuClockKept = 1;                             //   picture is the ribbon's; the screen builds next frame
             }                                                //   (C2/9A26 BMI ->9A77: past C2/9A3A)
@@ -16144,6 +16536,7 @@ int main(int argc, char** argv) {
               // C2/9C39 on screen 1 is one branch a frame: Right ($5A bit 0) or A confirms, else B goes back, else C2/9D17
               // moves the cursor (and only then runs C2/9E76 and stores $0412).
               int eqKey = menuScreen == 1 && ((rHeld && !prevRBtn) || (aHeld && !prevABtn) || (bHeld && !prevBBtn));
+              if (menuScreen == 1 && !eqKey) mbTone(s7[0x0412]);   // C2/9D17 -> 9D40 JSR C2/9E76 every frame, before 9D45's store
               if (!eqKey) menuStatDimSlot = menuStat0412;    // C2/9D40 JSR C2/9E76 reads $0412 before 9D45 stores it
               if (menuScreen == 1 && !eqKey && ((uHeld && !prevUBtn) || (dHeld && !prevDBtn))) {
                 // C2/9D17 on the member window: C2/E9E2 walks FF/B71E (rows 0-1-2, an edge Up from 0 and Down from 2);
@@ -16157,6 +16550,7 @@ int main(int argc, char** argv) {
                   if (edge && dir > 0 && s7[0x0413] < fc4) s7[0x0413]++;        // 29D87 CMP $0FC4 / BCS / INC
                   else if (edge && dir < 0 && s7[0x0413] > 0) s7[0x0413]--;     // 29D61 DEC / BMI
                   if (s7[0x0413] != sc) {                                        // C2/9DAF: its first step now
+                    mbPoison("member slide");                                    //   (its C2/EF05 copies, C2/9EB0, FC06)
                     menuMemSlide = 1; menuMemDir = dir;
                     s7[0x0D22] = (uint8_t)(4 * dir); s7[0x0DAB] = s7[0x0D22];    //   ($0D22 +-4, $0D24 12 - 1)
                     s7[0x0D24] = 11; s7[0x0D95] = (uint8_t)(s7[0x0D95] + dir);   //   29E1A INC / 29E20 DEC $0D95
@@ -16250,7 +16644,8 @@ int main(int argc, char** argv) {
                     if (s7[0x0D68 + y] == menuStatSlot && s7[0x0D5F + y] != 0xFF) { s7[0x0071] = (uint8_t)y; break; }
                 menuEquipSlot = 0;                           // C2/A321 STZ $54
                 if (menuScreen == 1) { menuEqSlide = 0; menuEqKey = -1; menuEqA45D = 0;     // C2/9C4C $84 := FF; C2/9C55
-                                       s7[0x0D9A]--; }                                    //   (C2/A76C DEC $0D9A)
+                                       s7[0x0D9A]--;                                      //   (C2/A76C DEC $0D9A)
+                                       mbEquipOpen(s7); }                                 //   (C2/A71E's setup)
                                                                                           //   JSR C2/A71E: this frame is its setup
                 menuEqCount = menuEqCandidates(s7, 0, menuStatChar, menuEqCand, menuEqCnt);   // C2/9E9A
                 menuSfx(s7, 0x00, "charsel-confirm");        // C2/9C52 -> EAC2, id $00 (blip #2 is C2/9C5E's, below)
@@ -16264,6 +16659,7 @@ int main(int argc, char** argv) {
               }
               if (bHeld && !prevBBtn && !(menuScreen == 1 && eqGo)) {
                 menuScreen = 0;                              // B -> ribbon ($0067 1->0)
+                mbProgram(s7, 0xBD2E);                       // (C2/9B71's C2/9B8F; C2/A101 writes no tilemap)
                 menuClockKept = 1;                           // (C2/9A98 -> C2/9B71 -> C2/A101: no C2/F28D)
                 menuSfx(s7, 0x00, "back-to-ribbon");         // C2/9C6D -> C2/9A98 -> C2/9AAA JMP C2/EAC2
               }
@@ -16428,12 +16824,16 @@ int main(int argc, char** argv) {
             } else if (menuStatSub == 1 && menuScreen == 1 && menuEqSlide >= 0 && menuEqSlide < 25) {
               // C2/A71E's loop: C2/A7B7 once a frame, 24 steps, C2/A321's build on the 24th; then C2/9C5B's yield, and the
               // frame after runs C2/9C5E-9C67 -- the second blip and the list (C2/8953, C2/A569, FC1B). No input is read.
-              if (++menuEqSlide == 24) s7[0x0D9A]--;                            // C2/A321's build: 2A36F DEC $0D9A
+              if (++menuEqSlide <= 24) mbEquipStep(s7, menuEqSlide == 24);      // C2/A7B7 (and C2/A321 on the 24th)
+              if (menuEqSlide == 24) s7[0x0D9A]--;                              // C2/A321's build: 2A36F DEC $0D9A
               if (menuEqSlide == 25) menuSfx(s7, 0x00, "equip-panel-open");     // C2/9C5E JSR C2/EAC2
             } else if (menuStatSub == 1 && menuScreen == 1 && menuEqExit >= 0) {
               // C2/A85C: the B frame's yield, its build frame, its setup, then 24 steps (C2/A970); the 24th ends in C2/A2CD
               // (the member select rebuilt, $54 := $0412) and C2/9C39 reads input again from the frame after. None here.
               if (++menuEqExit == 2) s7[0x0D9A]--;                              // the setup frame: 2A90A DEC $0D9A
+              if (menuEqExit == 1) mbEquipCloseBuild(s7);                       // C2/A862 $FF:BE5B
+              else if (menuEqExit == 2) mbEquipCloseSetup(s7);
+              else if (menuEqExit <= 26) mbEquipCloseStep(s7, menuEqExit == 26); // C2/A970 (and C2/A2CD on the 24th)
               if (menuEqExit == 26) { menuStatSub = 0; menuStatDimSlot = menuStat0412 = s7[0x0412];   // C2/A2CD: $54 =
                                       s7[0x0071] = (uint8_t)(s7[0x0412] + s7[0x0413]);             //   $0412, $71,
                                       menuMemberScrollbar(s7, &menuSbTask); }                       //   C2/A2ED A170
@@ -16485,6 +16885,7 @@ int main(int argc, char** argv) {
                     menuStatChar = s7[0x2980 + menuStatSlot] & 7;
                     menuStat0412 = s7[0x0412];
                     menuEqLRYield = 1;                                     // 2A04C JSR C2/821E
+                    mbPoison("gear panel member");                         //   (C2/A21F's redraw: not modelled)
                   }
                 }
                 if (!menuEqLRYield) {
@@ -16501,7 +16902,8 @@ int main(int argc, char** argv) {
                 // A on a gear row: C2/9C88 `LDA $0FC6 / BNE` enters the list; C2/9C8D `JMP C2/EACC` buzzes (id $01)
                 // when the count is zero.
                 menuEqCount = menuEqCandidates(s7, menuEquipSlot, menuStatChar, menuEqCand, menuEqCnt);
-                if (menuEqCount > 0) { menuStatSub = 2; menuEqCell = 0; menuEqScroll = 0; menuEqListRise = 4;
+                if (menuEqCount > 0) { mbListOpen(s7);                       // C2/9C95 JMP C2/A41A
+                                       menuStatSub = 2; menuEqCell = 0; menuEqScroll = 0; menuEqListRise = 4;
                                        menuEqSlideDp(s7, 1, 1); menuEqSlideDp(s7, 0, 1);   // C2/A4AF's offsets, its first pass
                                        s7[0x0D9A] = 0xE5;             // C2/A41A -> C2/A4AF's first step: 2A565
                                        menuSfx(s7, 0x00, "equip-list-open"); }
@@ -16614,11 +17016,13 @@ int main(int argc, char** argv) {
                 if (menuEqCell >= menuEqCount) menuEqCell = menuEqCount ? menuEqCount - 1 : 0;
                 if (menuEqScroll > menuEqCell) menuEqScroll = menuEqCell;
                 menuEqListFall = 32;                         // both A and B go back to the gear panel through C2/A64D
+                mbListClose(s7);
                 menuEqSlideDp(s7, 1, 0);                     // C2/A64D -> C2/A697's offsets (C2/A6BE-A6CB)
               } else if (bHeld && !prevBBtn) {
                 memcpy(menuEqShowCand, menuEqCand, sizeof menuEqCand);   // (nothing moved: the same rows)
                 memcpy(menuEqShowCnt, menuEqCnt, sizeof menuEqCnt); menuEqShowCount = menuEqCount;
                 menuEqListFall = 32;                         // discard (C2/9CB4 -> C2/A64D): its hand swap, this frame
+                mbListClose(s7);
                 menuEqSlideDp(s7, 1, 0);                     // C2/A64D -> C2/A697's offsets (C2/A6BE-A6CB)
                 menuSfx(s7, 0x00, "equip-cand-back");
               }
@@ -18066,7 +18470,7 @@ int main(int argc, char** argv) {
         if (f.vm && !inWorld) { s7[0x0119] = (uint8_t)bri; CtSceneSyncBright(f.vm); }
         for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fb[i] = (uint8_t)(menuFb[i] * bri / 15);
         if (menuT >= 15) {
-          menuPhase = 0;
+          menuPhase = 0; mbClose();                          // (the menu buffers' model ends with the visit)
           s7[0x407] = 0;                                     // C0/2844 STZ $0407 (resume complete)
           if (menuShopOn || menuSavePtOn) {                  // C0/0D33-0D39: $0117 bit6 off, $0118 bit6 on -> the
             const char* what = menuSavePtOn ? "savepoint" : "shop";
@@ -18301,7 +18705,7 @@ int main(int argc, char** argv) {
     // `LDA #80 / STA $01EB` and its momentum controller (held881E below). The head C0/0097-00A4 -- the latches, C0/18D9's Y
     // flip C0/1916 and decision slot C0/1927, C0/0C76 -- ran once, on the iteration that entered the loop (the only `JSR
     // C0/18D9` is C0/00A1, the only `JSR C0/0C76` C0/00A4), so the loop's later frames have no head either.
-    const int held881E = fieldResume || (fieldEntry && (menuShopOn || menuNameOn || menuLoaderOn || menuSavePtOn || menuExchOn == 2));
+    const int held881E = fieldResume || (fieldEntry && MENU_VIA_C8());
     if (fieldHeld) mlBody = 0;
     if (fieldHeldPre) mlHead = 0;
 
@@ -21625,7 +22029,7 @@ int main(int argc, char** argv) {
     // the main loop -- the same completion the menu block runs for the overworld's return (its phase-3 branch).
     if (fieldResume && menuT >= 15) {
       uint8_t* s7r = CtSceneMem7E(f.vm);
-      menuPhase = 0;
+      menuPhase = 0; mbClose();
       s7r[0x407] = 0;                                        // C0/2844 STZ $0407 (resume complete)
       if (menuShopOn || menuSavePtOn) {                      // C0/0D33-0D39: $0117 bit6 off, $0118 bit6 on -> the
         const char* what = menuSavePtOn ? "savepoint" : "shop";

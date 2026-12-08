@@ -237,3 +237,43 @@ map-built, riding 4 lines a frame): f16100 `--hdma` channel 0 at `$7F:1238` (`64
 f16100 through the room's two holes; the tilemap words were the cartridge's all along (BG2 2048 known, none different).
 scene.c mapRingDims / mapRingCell (draw_layer, the composer's layers, CtFieldSceneSetRing) and ring_cell_screen (`tall`:
 a cell's columns 32-63 are the rows 32-63 of the same VRAM word) follow the three halves. Check field-ring-tall-tilemap-vs-cartridge.
+
+### 7.7 A column's 32 words: the tail is the buffer's (2026-12-08)
+
+The NMI's column uploaders ship 32 words whatever the builder wrote: C0/86DD sets VMAIN `$81` (increment 32) and DMA 7
+from bank `$7E`; the left edge's C0/875B (BG1) / C0/878D (BG2) / C0/87BF (BG3) send `$E1` bytes from `$7E:C880` /
+`$D080` / `$D880` to `$AB` (`$BF`, `$D3`) and `$E3` bytes from the same buffer `+ $E1` to `$AD` (`$C1`, `$D5`); the right
+edge's C0/86AB / 86F7 / 8729 the same to `$AF` / `$B1`. C0/7F9A makes `$E1 + $E3` = 64 bytes. The column builders
+(C0/77E4 / 7BA9 / 7E60, 15 metatiles from the row above the window) write 30 words from an even first chip row, 31 from
+an odd one, so words 30-31 (or 31) are whatever `$7E:C8BC-C8BF` (`$D0BC..`, `$D8BC..`) held.
+
+MEASURED, the rule's cartridge, playthrough leg 93 (loc 0B0, the tower's pan, f54634 / f54706 / f54722): BG1's words
+30/31 are `00 09 80 80` at `$7E:C8BC-C8BF` -- the tail of the location's map image, which C0/A33B's `JSL C3/0002`
+decompresses to `$7E:B500` (loc 0B0 = map `$60`, `$F2:4B34`, `$1488` bytes, to `$7E:C988`) on the load and again on every
+fight's return (C0/0316 -> A33B: C3/07BB writes them at f49533, f51736, f53925). BG2's word 31 (`$7E:D0BE` = `1C00`) is
+older: C0/7CB5's BG3 whole-layer build (its second half, C0/7D28) in the location's fill at f28682, kept through three
+fights. The port's WRAM holds the same bytes (Belthasar, f54363 and f54634: `C8BC` = `00 09 80 80`, `D0BC` = `49 0F 00 1C`).
+
+The port (move.c): a flag a word of `$7E:C800-$DFFF` (gBgKnownW, a static -- a CtScene member would break the saved
+states) says the port's WRAM is the cartridge's there; bgNmiCol counts a word known by it, all 32 alike. Known: bgPutW
+(every builder -- rows, columns, C0/75E9 / 78EC / 7CB5 with 7D28 / 7D45 -- for a cell inside the layer's map), the map
+image (lz.c ct_lz_map_to_wram through g_ctLzMapImageHook, field.c's load and C0/0316's rebuild), the load's character
+packets at `$7E:3000`, a `--loadwram` seed. Not known: after field.c fieldMapVouchForget (a fight's boot, a menu's open,
+the overworld, a stage) and the caption plane's C0/75A0 (`$C800-$CFFF`) and C0/278F (`$D800..`). With it leg 93's BG1
+words 30/31 are known and equal to the cartridge's VRAM (the ring at port f54720 against the cartridge's f54722: 0
+known-but-different words); BG2's word 31 stays not known (the fights in between).
+
+Not graded yet (2026-12-08): a build without g_ctLzMapImageHook leaves every count of field_ring_cmp's camera-columns,
+half-camera-edge, tall-tilemap and menu-clear cases and leg 93's f54634 / f54706 / f54722 pictures (6 / 52 / 52 px, the
+one-pixel column at x=0) as they are: those tail words are known with it, but no measured case draws a cell from them,
+so no check kills its removal. A case whose screen shows a column's word 30/31 from the map image would pin it.
+
+**The fights' writers -- a census, not a model.** `PEEK_WRITEWATCH=C800:1800` over leg 93 from f51600 (three fights and
+the leg's rest): 346 writer PCs -- 192 in bank CD, 112 in D1, 39 in CE, 2 in C1 (C1/58E1 / 58E7, `$CFFF`), and C3/07BB
+(the decompressor: C0/A33B's map image on each return, and the fights' own packets). Among them the effect load's fill
+(CD/1052) and block build (CD/107D) and the battle's variables `$7E:C9xx-$CExx` (CD/0348.., CD/0B5A.., D1/E7AF ..).
+The census cannot be complete: a write through WMDATA (`$2180`) or a DMA into WRAM is not a CPU store and the write
+watch does not see it -- the field's own builders write that way and none of them appears in the list over frames where
+the pan builds a column every 8 pixels. So not every writer of the fights maps to a port routine that writes the same
+bytes, and the fight's boot keeps forgetting the whole range (fieldMapVouchForget); a per-writer forget would need the
+fights' WMDATA / DMA writers measured first (an oracle hook on `$2180` and on DMA into bank `$7E`).

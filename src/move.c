@@ -2690,7 +2690,9 @@ static void vmVramDma(int word, const uint8_t* src, int bytes) { if (g_ctVramSin
 // C0/75A0 -- the caption buffer's fill: seven MVNs in a doubling ladder, 0x20 bytes from $D2:0000 into $7E:C800, then
 // each block copied onto its own tail (0x20, 0x40, 0x80, 0x100, 0x200, 0x400) until $C800-$CFFF are covered. $D2:0000-001F
 // is thirty-two zero bytes, so this is a 2048-byte zero fill, read from that source.
+void CtVmBgWramMark(int lo, int hi, int known);
 static void vmFill75A0(uint8_t* r, const uint8_t* rom, int romLen) {
+  CtVmBgWramMark(0xC800, 0xD000, 0);                            // (the caption plane's: gBgKnownW)
   for (int q = 0; q < 0x800; q++)
     r[0xC800 + q] = (rom && 0x120000 + (q & 0x1F) < romLen) ? MR(0x120000 + (q & 0x1F)) : 0;   // a dat-only live run has no ROM
 }
@@ -2730,6 +2732,7 @@ int CtVmCaption274D(uint8_t* r, const uint8_t* rom, int romLen) {
     r[0x0154] = (uint8_t)(r[0x0154] & ~0x0C);                        // 278A LDA #0C / TRB $54
     return 1;
   }
+  CtVmBgWramMark(0xD800, 0xE000, 0);                                 // (C0/278F's line: gBgKnownW)
   for (int k = 0; k < 0x40; k++)                                     // 2792-27A4: two MVNs of $20 from $D2:0000, the
     r[0xD800 + k] = (rom && 0x120000 + (k & 0x1F) < romLen) ? MR(0x120000 + (k & 0x1F)) : 0;   // second at Y = $D820
   int x = r[0x0BE1] | (r[0x0BE2] << 8), w = 0xD800;                  // 27AA-27B5 WMADD = $7E:D800, LDX $0BE1
@@ -2794,7 +2797,6 @@ int CtVmCaptionNmi(uint8_t* r) {
 static uint8_t* gBgW;                                    // $2180's cursor ($2181-$2183 = the buffer, bank $7E)
 int g_ctVramMapDma = 0;                                  // 1 while the sink is handed tilemap words built from the WRAM map,
                                                          //   2 for the words of a column's DMA past what its builder wrote
-static int gBgColWords[3];                               // the words each layer's column builder last wrote (30 or 31)
 // A word read from a cell OUTSIDE the layer's own map -- past its width or height ($0BCB / $0BCD BG1, $0BCF / $0BD1
 // BG2, $0BD3 / $0BD5 BG3, metatiles) under a mask that reaches further ($1D1E.., e.g. a 48-wide BG1 under mask $3F) --
 // is whatever earlier rooms and other routines left in $7E:3000 there, and the port's WRAM is not the cartridge's in
@@ -2802,6 +2804,22 @@ static int gBgColWords[3];                               // the words each layer
 // words of another room on the cartridge). Such words go to the image marked (g_ctVramMapDma 2), one flag a buffer word.
 static uint8_t gBgOut[0x1800 / 2];                       // per word of $7E:C800-$DFFF
 static uint8_t gBgCellOut;                               // the cell bgRec last read is outside the layer's map
+// Which words of $7E:C800-$DFFF the port's WRAM holds as the cartridge's (one flag a word, kept across rooms, fights and
+// menus -- a static, not the scene's: a CtScene member would break every saved state): 1 where the last writer was one
+// the port follows -- the field's builders (bgPutW: the rows, the columns, the whole layers C0/75E9 / 78EC / 7CB5, a
+// word read from a cell inside the layer's map), the map image C0/A33B decompresses to $7E:B500 (lz.c, through
+// field.c), the load's character packets at $7E:3000 -- and 0 where it was not: a fight, a menu, the overworld, a
+// stage, the caption plane's C0/75A0 / C0/278F (field.c fieldMapVouchForget, and below). A column's DMA ships 32
+// words, more than its builder wrote (30 or 31, by the first chip row's parity): the rest are what the buffer held
+// (MEASURED, the rule's cartridge, playthrough leg 93 f54634: BG1's words 30-31 at $7E:C8BC-C8BF are the tail of the
+// location's map image, laid again by C0/0316's C0/A33B after each fight), known exactly when this flag says so.
+static uint8_t gBgKnownW[0x1800 / 2];
+void CtVmBgWramMark(int lo, int hi, int known) {                // bytes [lo, hi) of bank $7E: a word is marked known
+  for (int a = 0xC800; a < 0xE000; a += 2) {                    //   when both its bytes are in the range, not known
+    int in = a >= lo && a + 2 <= hi, touch = a + 2 > lo && a < hi;   //   when either is
+    if (known ? in : touch) gBgKnownW[(a - 0xC800) >> 1] = (uint8_t)(known != 0);
+  }
+}
 // ...unless the host has seen every writer of that byte since a moment its WRAM was the cartridge's: one flag a byte of
 // $7E:3000-$7FFF (field.c fieldMapVouch*: a seed's whole image; the load's six character packets, which C0/6D2F
 // decompresses to $7E:3000 one over the other before C0/A33B lays the map's own cells; the cells themselves -- and none
@@ -2809,6 +2827,7 @@ static uint8_t gBgCellOut;                               // the cell bgRec last 
 uint8_t g_ctMapVouch[0x5000];
 static void bgPutW(const uint8_t* r, int a) {
   gBgOut[(gBgW - (r + 0xC800)) >> 1] = gBgCellOut;
+  gBgKnownW[(gBgW - (r + 0xC800)) >> 1] = (uint8_t)!gBgCellOut;
   *gBgW++ = r[a]; *gBgW++ = r[a + 1];
 }
 // `bytes` of the buffer at $7E:<buf> to the VRAM word `word`, the marked words apart.
@@ -2899,7 +2918,6 @@ static void bgEdgeCol(uint8_t* r, int L, int left, int half) {
   d[0x58] = own ? d[left ? 0x12 : 0x14] : d[left ? 0x0A : 0x0C];
   d[0x5C] = 0x0F;
   d[0x5A] = (uint8_t)(d[own ? 0x16 : 0x0E] - 1);
-  gBgColWords[L] = 30 + (d[0x5A] & 1);
   bgCol(r, L);
   d[left ? 0x7B : 0x7A] |= (uint8_t)(1 << L);
 }
@@ -2971,24 +2989,25 @@ void CtVmBgEdgeStream(uint8_t* r) {
 }
 
 // The NMI's twelve uploaders, C0/EB91-EC13 -> C0/8445..87BF: a row is up to three DMAs a word apart (VMAIN $80, C0/84A7),
-// a column two DMAs 32 words apart (VMAIN $81, C0/86DD). A column's 32 words are more than its builder wrote (30 or
-// 31): the rest is what the buffer held -- words the port's buffer does not vouch for (the scratch at $7E:C800 is other
-// routines' too), so they go to the image marked as such (g_ctVramMapDma 2: the host does not count them known).
+// a column two DMAs 32 words apart (VMAIN $81, C0/86DD: VRAM increment 32, BG1 $7E:C880 / BG2 D080 / BG3 D880, $E1 +
+// $E3 bytes at $AB / $AD for the left edge, C0/875B 878D 87BF). A column's 32 words are more than its builder wrote (30
+// or 31): the rest is what the buffer held, known by gBgKnownW like every word of it; a word the port does not vouch
+// for goes to the image marked as such (g_ctVramMapDma 2: the host does not count it known).
 static void bgNmiRow(const uint8_t* r, const uint8_t* d, int buf, int len, int adr) {
   int n0 = bgG16(d, len), n1 = bgG16(d, len + 2), n2 = bgG16(d, len + 4);
   if (n0) bgDma(r, bgG16(d, adr), buf, n0);
   if (n1) bgDma(r, bgG16(d, adr + 2), buf + n0, n1);
   if (n2) bgDma(r, bgG16(d, adr + 4), buf + n0 + n1, n2);
 }
-static void bgNmiCol(const uint8_t* r, const uint8_t* d, int buf, int len, int adr, int built) {
+static void bgNmiCol(const uint8_t* r, const uint8_t* d, int buf, int len, int adr) {
   int n0 = bgG16(d, len), n1 = bgG16(d, len + 2);
-  const uint8_t* o = gBgOut + ((buf - 0xC800) >> 1);
+  const uint8_t* o = gBgKnownW + ((buf - 0xC800) >> 1);
   for (int i = 0; i < n0 / 2; i++) {
-    g_ctVramMapDma = (i < built && !o[i]) ? 1 : 2;
+    g_ctVramMapDma = o[i] ? 1 : 2;
     g_ctVramSink(bgG16(d, adr) + i * 32, r + buf + i * 2, 2);
   }
   for (int i = 0; i < n1 / 2; i++) {
-    g_ctVramMapDma = (n0 / 2 + i < built && !o[n0 / 2 + i]) ? 1 : 2;
+    g_ctVramMapDma = o[n0 / 2 + i] ? 1 : 2;
     g_ctVramSink(bgG16(d, adr + 2) + i * 32, r + buf + n0 + i * 2, 2);
   }
   g_ctVramMapDma = 1;
@@ -3003,8 +3022,8 @@ void CtVmBgEdgeNmi(uint8_t* r) {
   static const int colLen[3] = { 0xE1, 0xEB, 0xF5 }, rt[3] = { 0xAF, 0xC3, 0xD7 }, lf[3] = { 0xAB, 0xBF, 0xD3 };
   for (int L = 0; L < 3; L++) if (d[0x78] & (1 << L)) bgNmiRow(r, d, 0xC800 + L * 0x800, rowLen[L], dn[L]);   // 8445 84C1 8523
   for (int L = 0; L < 3; L++) if (d[0x79] & (1 << L)) bgNmiRow(r, d, 0xC800 + L * 0x800, rowLen[L], up[L]);   // 8585 85E7 8649
-  for (int L = 0; L < 3; L++) if (d[0x7A] & (1 << L)) bgNmiCol(r, d, 0xC880 + L * 0x800, colLen[L], rt[L], gBgColWords[L]);   // 86AB 86F7 8729
-  for (int L = 0; L < 3; L++) if (d[0x7B] & (1 << L)) bgNmiCol(r, d, 0xC880 + L * 0x800, colLen[L], lf[L], gBgColWords[L]);   // 875B 878D 87BF
+  for (int L = 0; L < 3; L++) if (d[0x7A] & (1 << L)) bgNmiCol(r, d, 0xC880 + L * 0x800, colLen[L], rt[L]);   // 86AB 86F7 8729
+  for (int L = 0; L < 3; L++) if (d[0x7B] & (1 << L)) bgNmiCol(r, d, 0xC880 + L * 0x800, colLen[L], lf[L]);   // 875B 878D 87BF
   g_ctVramMapDma = 0;
   d[0x78] = d[0x79] = d[0x7A] = d[0x7B] = 0;                          // EC05 STZ $78 / EC07 STZ $7A (16 bits each)
 }

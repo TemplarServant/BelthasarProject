@@ -8307,8 +8307,8 @@
         },
         {
           "file": "src/menu.c",
-          "find": "  int x = a[2], y = a[3], w = a[4] & 0x1F, hh = a[5] & 0x3F;",
-          "replace": "  int x = a[2] + 1, y = a[3], w = a[4] & 0x1F, hh = a[5] & 0x3F;   // MUT",
+          "find": "  MRomWinTm m = { tm, a[2], a[3] };",
+          "replace": "  MRomWinTm m = { tm, a[2] + 1, a[3] };   // MUT",
           "why": "slides the window off the tile (22,2) origin the ROM's $FF:C16F display list draws it at"
         },
         {
@@ -21353,8 +21353,8 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "                if (menuEqCount > 0) { menuStatSub = 2; menuEqCell = 0; menuEqScroll = 0;",
-          "replace": "                if (0) { menuStatSub = 2; menuEqCell = 0; menuEqScroll = 0;  /* MUT: A on a gear row is a no-op again */",
+          "find": "                if (menuEqCount > 0) { mbListOpen(s7);                       // C2/9C95 JMP C2/A41A",
+          "replace": "                if (0) { mbListOpen(s7);  /* MUT: A on a gear row is a no-op again */",
           "why": "restores the old defect: A on a gear row never opens the candidate list (C2/9C88), so nothing can ever be equipped"
         },
         {
@@ -21790,12 +21790,12 @@
           "replace": "                                          menuFormPickTask = 0; }   /* MUT */",
           "why": "the exchange's first pick starts C2/8A45's blink task"
         },
-          {
-            "file": "src/field.c",
-            "find": "            if (menuHdmaOff) CtAudioSetRuleHdma(g_fieldAudio, s7, 1, 0, 0, -1);",
-            "replace": "            (void)menuHdmaOff;  /* MUT: the field's mean HDMA */",
-            "why": "the song's upload meets the field's mean HDMA: 14,746 SPC cycles longer, the cursor a frame late"
-          }
+        {
+          "file": "src/field.c",
+          "find": "            if (menuHdmaOff) CtAudioSetRuleHdma(g_fieldAudio, s7, 1, 0, 0, -1);",
+          "replace": "            (void)menuHdmaOff;  /* MUT: the field's mean HDMA */",
+          "why": "the song's upload meets the field's mean HDMA: 14,746 SPC cycles longer, the cursor a frame late"
+        }
       ],
       "note_pass": "the party exchange (menu mode 5, screen $07) is the cartridge's frame for frame: Y on the field at storyline 0x49, the song task, the cursor on the two columns, Robo picked from the reserve and swapped for Marle, the close and the field's return -- every byte the screen owns equal over 2267 frame-fields",
       "notes": "Roadmap G1a item 2 (2026-10-14). disasm/notes/menu2_form_screen.md 2.14. The recipe gato_wait on both sides (its state on the cartridge under the rule, its WRAM dump on the port with its SPC: CT_AUDIO_SEEDSTATE + CT_AUDIO_LOCKSTEP), `7F0000=49, 2982=02, 2983=03, 0126=00` poked on both. The cartridge's milestones are printed on the second line, so a recipe that changed under the check is visible. The picture is not graded here (its BG3 wave, prompt text and hooded figure are OPEN). Re-pin only with both sides read again; the 0 must stay 0. | 2026-10-18: + the BG3 wave's bytes ($0F10-$0F1D, $0D0C-$0D0F, $9240-$925F) from P: C2/CE86's FF/F677 and C2/CE9D at P, FF/F716 every second frame to the close's `11` post (menu.c CtMenuExchWaveInit / Tick); 2852 frame-fields, 0 differing. | 2026-10-18: + $0DA0, the picked hand's blink, f146-230: the exchange's pick runs the Form's slot-6 task (C2/C6B0 JMP C2/8A31 -> C2/8A45 / C2/8B6E); 2937 frame-fields. | 2026-11-20: the song task's upload runs with the menu's HDMA, which is none here (C2/8420 writes $420C = $0D13 & 7F on a frame the main thread finished and nothing inside a JSL; $0D13 = 00 from the fill to P): with the menu open's SPC time on the cartridge's (menuPreludeSpc) the field's mean HDMA made the upload 14,746 SPC cycles longer than the cartridge's 552,353 and the cursor a frame late; now within 400."
@@ -38345,8 +38345,8 @@
         },
         {
           "file": "src/menu.c",
-          "find": "      v_ = (base & 0xFF00) | ((CtRomByte(h->rom, 0x400000L, (long)(0x2EEF5L + 4 * ((r - 1) & 3) + ((c - 1) & 3))) + (base & 0xFF)) & 0xFF);",
-          "replace": "      v_ = (base & 0xFF00) | ((CtRomByte(h->rom, 0x400000L, (long)(0x2EEF5L)) + (base & 0xFF)) & 0xFF);   // MUT",
+          "find": "      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(0x2EEF5L + 4 * ((r - 1) & 3) + ((c - 1) & 3))) + (base & 0xFF)) & 0xFF);",
+          "replace": "      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(0x2EEF5L)) + (base & 0xFF)) & 0xFF);   // MUT",
           "why": "C2/EE7F's fill pattern (C2:EEF5) reduced to one tile"
         },
         {
@@ -51217,7 +51217,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "tab-data: 385 tables, 1033862 bytes identical"
+        "tab-data: 389 tables, 1034275 bytes identical"
       ],
       "pin": [
         "^tab-data: "
@@ -56294,8 +56294,8 @@
       "mutations": [
         {
           "file": "src/lz.c",
-          "find": "  { size_t k = n < (size_t)(0x10000 - 0xB500) ? n : (size_t)(0x10000 - 0xB500); memcpy(s7e + 0xB500, img, k); }",
-          "replace": "  /* MUT */",
+          "find": "  { size_t k = n < (size_t)(0x10000 - 0xB500) ? n : (size_t)(0x10000 - 0xB500); memcpy(s7e + 0xB500, img, k);",
+          "replace": "  { size_t k = 0;   /* MUT */",
           "why": "the cells only: fight 2's counter carries fight 1's count"
         }
       ]
@@ -56443,9 +56443,9 @@
         {
           "file": "src/world.c",
           "find": "    int baseC = (H >> 3) - (((H >> 3) & 1) ? 1 : 2), baseR = (V >> 3) - (((V >> 3) & 1) ? 1 : 2);",
-            "replace": "    int baseC = (H >> 3) - 15, baseR = (V >> 3) - 2;  /* MUT */",
-            "why": "the 36 columns start 15 left of the cursor, the rows whatever its parity: the old build's origin"
-          }
+          "replace": "    int baseC = (H >> 3) - 15, baseR = (V >> 3) - 2;  /* MUT */",
+          "why": "the 36 columns start 15 left of the cursor, the rows whatever its parity: the old build's origin"
+        }
       ]
     },
     {
@@ -58397,7 +58397,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldring: camera-columns leg 86 f15100 +1400 frames of the leg's pad: BG1 1374 known words, 0 not the cartridge's; BG2 1122 known words, 0 not the cartridge's",
+        "fieldring: camera-columns leg 86 f15100 +1400 frames of the leg's pad: BG1 1376 known words, 0 not the cartridge's; BG2 1122 known words, 0 not the cartridge's",
         "fieldring: camera-columns picture: 0 px differ at port -2; cells drawn from the tilemap BG1 0 BG2 38 BG3 0"
       ],
       "pin": [
@@ -58415,12 +58415,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "Loc 0A3, Mystic Mountain's cutscene: the tilemaps the port keeps ($6000 / $6800) are the cartridge's VRAM word for word wherever the port's own uploads wrote, and the picture drawn from them is the cartridge's -- BG2's columns 62-63 hold the CAMERA's chip columns (the left edge's builder C0/83E5), 38 cells on the screen's left that the map would draw otherwise",
-      "notes": "2026-11-12 (disasm/notes/field_bg_tilemap.md sec. 7; playthrough_leg_ledger.md, leg 86). A field BG is a 64x32 tilemap the ROM fills at the load (C0/0A50), rebuilds a half of on op 0xE5's styles (C0/179A) and otherwise only edits at the row or column the camera crosses (C0/93E1 -> C0/8243-8442 -> the NMI's C0/8445-87EF, flags `$1D78-$1D7B` spent by the NMI's `EC05 STZ $78 / STZ $7A`). BG2 and BG3 take the camera's window in those edits. Here op 0xE6 drifts BG1 alone 80 px, op 0xE5 rebuilds BG1 over the mountain's opening, then the three layers go 16 px left: BG2's own columns would be the map's wrap (metatile 15), the cartridge shows chip columns 9 and 8 (metatile 4) -- 269 px before the port kept the tilemaps (move.c CtVmBgEntryFill / CtVmBgEdgeStream / CtVmBgEdgeNmi, ct_vm.c's style frames, field.c g_ringKnown, scene.c RingOv). Both sides start from the cartridge's state at f15100 of leg 86, before the room's load at f15146 (the port only knows the words its own uploads wrote), and go on with the leg's own 1400 frames of pad. The state is made from the route (the leg's pad played 15100 frames on the cartridge, cached in build/_fieldpic with the route's key; about a minute the first time). Re-pin only against the cartridge: a known-word count that moves means an upload was added or lost.",
+      "notes": "2026-11-12 (disasm/notes/field_bg_tilemap.md sec. 7; playthrough_leg_ledger.md, leg 86). A field BG is a 64x32 tilemap the ROM fills at the load (C0/0A50), rebuilds a half of on op 0xE5's styles (C0/179A) and otherwise only edits at the row or column the camera crosses (C0/93E1 -> C0/8243-8442 -> the NMI's C0/8445-87EF, flags `$1D78-$1D7B` spent by the NMI's `EC05 STZ $78 / STZ $7A`). BG2 and BG3 take the camera's window in those edits. Here op 0xE6 drifts BG1 alone 80 px, op 0xE5 rebuilds BG1 over the mountain's opening, then the three layers go 16 px left: BG2's own columns would be the map's wrap (metatile 15), the cartridge shows chip columns 9 and 8 (metatile 4) -- 269 px before the port kept the tilemaps (move.c CtVmBgEntryFill / CtVmBgEdgeStream / CtVmBgEdgeNmi, ct_vm.c's style frames, field.c g_ringKnown, scene.c RingOv). Both sides start from the cartridge's state at f15100 of leg 86, before the room's load at f15146 (the port only knows the words its own uploads wrote), and go on with the leg's own 1400 frames of pad. The state is made from the route (the leg's pad played 15100 frames on the cartridge, cached in build/_fieldpic with the route's key; about a minute the first time). Re-pin only against the cartridge: a known-word count that moves means an upload was added or lost. 2026-12-08: the column DMA's tail provenance (lz.c g_ctLzMapImageHook, C0/A33B's image at $7E:B500 past the builder's 30-31 words) is not graded here: without it this count, the half-camera-edge, tall-tilemap and menu-clear counts and leg 93's f54634/54706/54722 pictures are unchanged -- no measured case reads those tail words yet.",
       "mutations": [
         {
           "file": "src/scene.c",
-          "find": "        nv.on[i] = 1; nv.w[i] = vram[a]; nv.n++;",
-          "replace": "        (void)a;   /* MUT: no cell is drawn from the tilemap */",
+          "find": "            e->prio == r.prio) continue;\n        nv.on[i] = 1; nv.w[i] = vram[a]; nv.n++;",
+          "replace": "            e->prio == r.prio) continue;\n        (void)a;   /* MUT: no cell is drawn from the tilemap */",
           "why": "without the tilemap's cells the screen's left 16 px are the map's wrap again (269 px)"
         },
         {
@@ -58446,7 +58446,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldring: half-camera-edge leg 40 +2846 frames of the leg's pad: BG1 2042 known words, 0 not the cartridge's; BG2 1793 known words, 0 not the cartridge's; BG3 2048 known words, 0 not the cartridge's",
+        "fieldring: half-camera-edge leg 40 +2846 frames of the leg's pad: BG1 2048 known words, 0 not the cartridge's; BG2 1801 known words, 0 not the cartridge's; BG3 2048 known words, 0 not the cartridge's",
         "fieldring: half-camera-edge picture: 0 px differ at port -2; cells drawn from the tilemap BG1 0 BG2 12 BG3 0"
       ],
       "pin": [
@@ -58468,8 +58468,8 @@
       "mutations": [
         {
           "file": "src/scene.c",
-          "find": "        nv.on[i] = 1; nv.w[i] = vram[a]; nv.n++;",
-          "replace": "        (void)a;   /* MUT: no cell is drawn from the tilemap */",
+          "find": "            e->prio == r.prio) continue;\n        nv.on[i] = 1; nv.w[i] = vram[a]; nv.n++;",
+          "replace": "            e->prio == r.prio) continue;\n        (void)a;   /* MUT: no cell is drawn from the tilemap */",
           "why": "without the tilemap's cells this frame is 73 px from the cartridge's"
         },
         {
@@ -59393,7 +59393,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldring: tall-tilemap leg 119 f15800 +300 frames of the leg's pad: BG1 1064 known words, 0 not the cartridge's; BG2 2048 known words, 0 not the cartridge's",
+        "fieldring: tall-tilemap leg 119 f15800 +300 frames of the leg's pad: BG1 1065 known words, 0 not the cartridge's; BG2 2048 known words, 0 not the cartridge's",
         "fieldring: tall-tilemap picture: 0 px differ at port -2; cells drawn from the tilemap BG1 0 BG2 199 BG3 0"
       ],
       "pin": [
@@ -59438,7 +59438,7 @@
         "tools/playthrough/route.txt"
       ],
       "expect": [
-        "fieldring: menu-buffer-column leg 39 f4600 +3100 frames of the leg's end and leg 40's pad: BG1 1986 known words, 0 not the cartridge's; BG2 1977 known words, 0 not the cartridge's; BG3 2048 known words, 0 not the cartridge's",
+        "fieldring: menu-buffer-column leg 39 f4600 +3100 frames of the leg's end and leg 40's pad: BG1 2017 known words, 0 not the cartridge's; BG2 2041 known words, 0 not the cartridge's; BG3 2048 known words, 0 not the cartridge's",
         "fieldring: menu-buffer-column picture: 0 px differ at port -2; cells drawn from the tilemap BG1 0 BG2 29 BG3 0"
       ],
       "pin": [
@@ -59448,13 +59448,19 @@
       "tier": "full",
       "timeout_s": 1800,
       "note_pass": "Leg 39's X menu, then leg 40 on into Arris dome (loc 0DD): BG2's column 63 rows 26-28 hold the menu's 0000 -- FC45 / FC3E carry them from $7E:5CBE / 5CFE / 5D3E, which C2/968D's tail zero-fills on every entry and no screen draws -- and the frame is the cartridge's",
-      "notes": "2026-12-04 (field.c fieldRingMenuOpen; disasm/notes/playthrough_leg_ledger.md leg 40). C2/968D-981F runs straight to C2/9819 `LDX #2E00 / LDY #4000 / JSR C2/9512` (a fixed-source DMA through WMDATA: $7E:2E00-$6DFF = 0) after the font's uploads; a CPU write watch misses it (it found only C2/9622, the font's build, then C2/ED77's op-00 fills). Census: the menu tour's 50 drives and legs 33 39 40 49 54 55 66 73 82 -- no screen writes those words, the cartridge's VRAM ends 0000 there after every drive (and after FC3E's uploads in a visit that reopened on the Config tab, where ED77 did not run). The chained run is the game's own: leg 40 seeded alone keeps its known open (field_bg_tilemap.md). Before: 14 px at port -2 (f3075-f3300 1-24 px). Re-pin only against the cartridge.",
+      "notes": "2026-12-04 (field.c fieldRingMenuOpen; disasm/notes/playthrough_leg_ledger.md leg 40). C2/968D-981F runs straight to C2/9819 `LDX #2E00 / LDY #4000 / JSR C2/9512` (a fixed-source DMA through WMDATA: $7E:2E00-$6DFF = 0) after the font's uploads; a CPU write watch misses it (it found only C2/9622, the font's build, then C2/ED77's op-00 fills). Census: the menu tour's 50 drives and legs 33 39 40 49 54 55 66 73 82 -- no screen writes those words, the cartridge's VRAM ends 0000 there after every drive (and after FC3E's uploads in a visit that reopened on the Config tab, where ED77 did not run). The chained run is the game's own: leg 40 seeded alone keeps its known open (field_bg_tilemap.md). Before: 14 px at port -2 (f3075-f3300 1-24 px). Re-pin only against the cartridge. 2026-12-08: the census of column 31 rows 26-28 (C2/9819's 0000 in $7E:5CBE / 5CFE / 5D3E, kept known through a poison: field.c mbPoison / mbForgetRecordSpans, and fieldRingMenuOpen's span outside the model) is not graded here: no poison happens in this case, and a build that forgets those words is unchanged.",
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "  for (int r = 26; r <= 28; r++) fieldRingSpan(0x6C1F + 32 * r, 0x6C1F + 32 * r, 1);",
-          "replace": "  /* MUT */",
-          "why": "the menu's entry zero-fills $7E:2E00-$6DFF (C2/9819) and no screen draws column 31 of rows 26-28: those VRAM words are 0000 after any menu, and the room's fill does not rewrite them"
+          "find": "  for (int a = 0x6F40; a <= 0x6FFF; a++)",
+          "replace": "  for (int a = 0x6E00; a <= 0x6FFF; a++)   /* MUT */",
+          "why": "a poison forgets only the spans of the records a writer not followed may queue (FBF8 / FC06 / FC45 / FC3E / FC37); $6E00-$6F3F is FC4C's, forgotten on its own frames -- forgetting it leaves C2/940D's 0000 to the map (76 px)"
+        },
+        {
+          "file": "src/field.c",
+          "find": "      case 0xFC45: mbUpload(0x6F40, 0x5C80, 0x80); break;",
+          "replace": "      case 0xFC45: break;   /* MUT */",
+          "why": "FC45 carries the model's BG3 rows 58-61 ($7E:5C80) to $6F40: without the drain the words stay what they were and the known count is not the cartridge's"
         }
       ]
     },
@@ -59467,7 +59473,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldring: menu-clear leg 66 +1422 frames of the leg's pad: BG1 1055 known words, 0 not the cartridge's; BG2 1864 known words, 0 not the cartridge's; BG3 2047 known words, 0 not the cartridge's",
+        "fieldring: menu-clear leg 66 +1422 frames of the leg's pad: BG1 1056 known words, 0 not the cartridge's; BG2 1864 known words, 0 not the cartridge's; BG3 2047 known words, 0 not the cartridge's",
         "fieldring: menu-clear picture: 0 px differ at port -1; cells drawn from the tilemap BG1 0 BG2 0 BG3 0"
       ],
       "pin": [
@@ -59487,8 +59493,8 @@
         },
         {
           "file": "src/field.c",
-          "find": "          else { fieldRingMenuOpen(menuExchOn != 0, menuLoaderOn != 0); g_ringForeign = 0; }",
-          "replace": "          else { fieldRingForget(); g_ringForeign = 1; }   /* MUT: the menu's VRAM not modelled */",
+          "find": "          else { fieldRingMenuOpen(menuExchOn != 0, menuLoaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)",
+          "replace": "          else { fieldRingForget(); g_ringForeign = 1; if (0) fieldRingMenuOpen(0, 0,   /* MUT: the menu's VRAM not modelled */",
           "why": "without the menu's clear and font in the image, BG2's and BG3's second halves are not known after the return"
         }
       ],
@@ -61758,8 +61764,16 @@
       "mutations": [
         {
           "edits": [
-           {"file": "src/battle.c", "find": "if (h && h->mem && gDeathSfxN) battleDeathSfxFlush(h);", "replace": "if (h && h->mem && gDeathSfxN) battleDeathSfxFlush(h); battleIrqFrame(h);"},
-           {"file": "src/battle.c", "find": "  battleIrqFrame(h);                                           // D1/FE97, at the bottom of the frame's picture", "replace": "  /* MUT */"}
+            {
+              "file": "src/battle.c",
+              "find": "if (h && h->mem && gDeathSfxN) battleDeathSfxFlush(h);",
+              "replace": "if (h && h->mem && gDeathSfxN) battleDeathSfxFlush(h); battleIrqFrame(h);"
+            },
+            {
+              "file": "src/battle.c",
+              "find": "  battleIrqFrame(h);                                           // D1/FE97, at the bottom of the frame's picture",
+              "replace": "  /* MUT */"
+            }
           ],
           "why": "the V-IRQ runs before the head again: the flee band goes up late"
         }

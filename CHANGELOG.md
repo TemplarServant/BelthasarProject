@@ -13,6 +13,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Battle
 - Enemies a run-off hides leave the screen on the cartridge's frame, not one picture early (Keeper's Dome).
 
+### Field
+- After the X menu the field keeps the words the menu's own screens left in its background maps (the Equip screen's
+  panels and lists): after a menu on the way to Ozzie's fort the map's left edge differs from the cartridge's in a
+  one-pixel column only.
+- A scrolling column ships the map image's own words past the ones it builds, as on the cartridge.
+
 ## [0.33.0-preview] - 2026-12-08
 
 Make the game data again: `ct_assets.dat` gains one table of the world map (the launch velocities of its objects, C6:F640).

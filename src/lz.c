@@ -900,6 +900,9 @@ int ct_lz_load_assembly3(const uint8_t* rom, size_t romLen, int loc, uint8_t* as
 // The cells this routine writes, for a host that keeps count of them (one byte a byte of $7E:3000-$7FFF, set to 1;
 // NULL = no count): field.c's g_ctMapVouch, read by move.c bgRec.
 uint8_t* g_ctLzMapVouch = NULL;
+// ...and the bytes of the image it lays at $7E:B500, [lo, hi), for a host that keeps their provenance (field.c ->
+// move.c CtVmBgWramMark: the image's tail past $7E:C800 is what a column DMA ships beyond its builder's words). NULL = none.
+void (*g_ctLzMapImageHook)(int lo, int hi) = NULL;
 #define LZV(a) do { if (g_ctLzMapVouch && (a) >= 0x3000 && (a) < 0x8000) g_ctLzMapVouch[(a) - 0x3000] = 1; } while (0)
 int ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e) {
   if (!rom || !s7e || loc < 0 || loc > 511) return 0;
@@ -919,7 +922,8 @@ int ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e) 
   // return from fight 1): C3:07BB writes $CE0F / $CA1E / $CE14 = 01 / 80 / 80 from the image (0x2775 bytes, to $DC74), and
   // fight 2 starts its strip counter $CE14 (CD/0650, the message line's half by bit 0) from that 80; the port kept the last
   // fight's count, the name typed a glyph off (43 px).
-  { size_t k = n < (size_t)(0x10000 - 0xB500) ? n : (size_t)(0x10000 - 0xB500); memcpy(s7e + 0xB500, img, k); }
+  { size_t k = n < (size_t)(0x10000 - 0xB500) ? n : (size_t)(0x10000 - 0xB500); memcpy(s7e + 0xB500, img, k);
+    if (g_ctLzMapImageHook) g_ctLzMapImageHook(0xB500, 0xB500 + (int)k); }
   unsigned b0 = img[0], b1 = img[1];
   int wA = ((b0 & 3) + 1) * 16, hA = ((b0 & 0x0C) + 4) * 4;                 /* A3D9-A3F0 */
   int wB = (b0 & 0x30) + 0x10, hB = ((b0 & 0xC0) >> 2) + 0x10;              /* A3F5-A408 */

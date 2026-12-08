@@ -376,6 +376,10 @@ def menu_tables(rom):
     # the window programs (C2/ED31) and their operand lengths ($FF:BD18, ops 00-14: C2:ED59's eleven handlers)
     t('window program operand lengths ($FF:BD18)', FF + 0xBD18, FF + 0xBD18 + 0x15)
     t('save prompt window program ($FF:C16F)', FF + 0xC16F, window_program(rom, FF + 0xC16F))
+    # the ribbon's and the Equip screen's programs, which field.c's model of the menu's tilemap buffers runs (mbProgram:
+    # a program it cannot read leaves the buffers not known)
+    for p in (0xBD2E, 0xBD51, 0xBD74, 0xBDCD, 0xBDEF, 0xBE26, 0xBE5B, 0xBE6D, 0xBEA4, 0xBEBD, 0xBEEC):
+        t('menu window program ($FF:%04X)' % p, FF + p, window_program(rom, FF + p))
     t('window cell pattern ($C2:EEF5, 4 x 4)', C2 + 0xEEF5, C2 + 0xEEF5 + 16)
     # the menus' HDMA tables: the ribbon's window ($FF:BAAA, 5-byte groups; $FF:BAE3, 2-byte) and the save screen's
     # register record ($FF:BCE6, $2123-$212F); the shop's scroll and mode tables (a count byte, then [n, value])

@@ -1349,3 +1349,9 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     bytes. 93 f54634 / f54706 / f54722 = the menu's BG2 / BG3 buffers ($7E:3E00 / $4E00 rows 32-63 / 58-63, records
     C2:FBF8 / FC06 / FC45 / FC3E) left in the field's VRAM: being modelled (lab 8). 121 f48874-49126 (Crono's sprite
     every 7 frames, loc 19C): not looked at.
+  - **93 (menu buffers, 2026-12-08)**: field.c models C2's tilemap buffers $7E:3E00-$5DFF (C2/ED31's ops 00 / 02 / 04,
+    the ribbon, the Equip tab and screen; every other writer poisons) and the four records FBF8 / FC06 / FC45 / FC3E;
+    move.c keeps a per-word provenance of $7E:C800-$DFFF (gBgKnownW) so the column DMA's 32 words ship the map image's
+    tail (C0/A33B -> $7E:B500) as known. f54706 / f54722: 88 -> 52 px, f54634 6 px; what is left is a 1-px column at
+    x = 0 with every ring word right (a draw-time pairing in scene.c RingOv, not a word). A poison forgets only the spans
+    of the records a writer not followed may queue ($6400-$67FF, $6F40-$6FFF); field_bg_tilemap.md sec. 7.7.

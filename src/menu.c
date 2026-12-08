@@ -4405,15 +4405,18 @@ int CtMenuSaveSlot(const CtMenuHost* h, int slot, CtMenuSaveSummary* out) {
 // row t, (t+1, t+2) repeated, t | 3; the sides t' / t'+1 with t' ^= 3 each row (from (t | 3) + 1); the bottom row like
 // the top from (t' | 3) + 1. C2/EE7F's fill: C2:EEF5[4 (r & 3) + (c & 3)] + the base's low byte, the pattern of four
 // rows repeated (C2/EF2B's MVN).
-static void mRomWindowCells(const CtMenuHost* h, uint16_t* tm, const uint8_t* a, int d8C) {
+// The op's cells, each handed to put(ctx, column, row, word) -- the column and row counted from the window's corner
+// (x, y), the op's own bytes 2 and 3 -- in the order C2/EDF6 and C2/EE7F write them. Returns 0 when it writes nothing.
+// (field.c's model of the menu's tilemap buffers runs it on $7E:3E00.., C2/ED31's own target.)
+int CtMenuWindowOp04(const uint8_t* rom, long romLen, const uint8_t* a, int d8C,
+                     void (*put)(void* ctx, int c, int r, uint16_t v), void* ctx) {
   int A = (a[0] & 0x80) ? a[0] : (d8C & 7);
   int a1 = (A << 2) & 0xFF;                                   // ASL / ASL / STA $00
   int a2 = (a1 << 2) & 0xFF;                                  // ASL / ASL: the second's carry-out = bit 6 of a1
   int base = (a[1] << 8) | ((a2 + a1 + ((a1 >> 6) & 1)) & 0xFF);   // ADC $00 / STA $0D47; $0D48 = a[1]
-  int x = a[2], y = a[3], w = a[4] & 0x1F, hh = a[5] & 0x3F;
-  if (w < 3 || hh < 3 || !h->rom || h->romLen < 0x2EF05L) return;
-#define WC(c, r) do { int cc_ = x + (c), rr_ = y + (r); \
-    if (cc_ >= 0 && cc_ < CT_MENU_CHROME_TMW && rr_ >= 0 && rr_ < CT_MENU_CHROME_TMH) tm[rr_ * CT_MENU_CHROME_TMW + cc_] = (uint16_t)(v_); } while (0)
+  int w = a[4] & 0x1F, hh = a[5] & 0x3F;
+  if (w < 3 || hh < 3 || !rom || romLen < 0x2EF05L) return 0;
+#define WC(c, r) put(ctx, (c), (r), (uint16_t)(v_))
   int t = base, v_;
   for (int c = 0; c < w; c++) { v_ = c == 0 ? t : c == w - 1 ? (t | 3) : ((c & 1) ? t + 1 : t + 2); WC(c, 0); }
   t = (t | 3) + 1;                                            // C2/EE23's tail: $08 = (t | 3) + 1
@@ -4425,10 +4428,21 @@ static void mRomWindowCells(const CtMenuHost* h, uint16_t* tm, const uint8_t* a,
   for (int c = 0; c < w; c++) { v_ = c == 0 ? t : c == w - 1 ? (t | 3) : ((c & 1) ? t + 1 : t + 2); WC(c, hh - 1); }
   for (int r = 1; r < hh - 1; r++)                            // C2/EE7F + C2/EF2B
     for (int c = 1; c < w - 1; c++) {
-      v_ = (base & 0xFF00) | ((CtRomByte(h->rom, 0x400000L, (long)(0x2EEF5L + 4 * ((r - 1) & 3) + ((c - 1) & 3))) + (base & 0xFF)) & 0xFF);
+      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(0x2EEF5L + 4 * ((r - 1) & 3) + ((c - 1) & 3))) + (base & 0xFF)) & 0xFF);
       WC(c, r);
     }
 #undef WC
+  return 1;
+}
+typedef struct { uint16_t* tm; int x, y; } MRomWinTm;
+static void mRomWindowPut(void* ctx, int c, int r, uint16_t v) {
+  const MRomWinTm* m = (const MRomWinTm*)ctx;
+  int cc = m->x + c, rr = m->y + r;
+  if (cc >= 0 && cc < CT_MENU_CHROME_TMW && rr >= 0 && rr < CT_MENU_CHROME_TMH) m->tm[rr * CT_MENU_CHROME_TMW + cc] = v;
+}
+static void mRomWindowCells(const CtMenuHost* h, uint16_t* tm, const uint8_t* a, int d8C) {
+  MRomWinTm m = { tm, a[2], a[3] };
+  CtMenuWindowOp04(h->rom, h->romLen, a, d8C, mRomWindowPut, &m);
 }
 static int mSavePromptOn = 0, svLastCursor = -1, mSaveHoverPanel = -1;
 void CtMenuSavePromptUp(int on) { mSavePromptOn = on; }
