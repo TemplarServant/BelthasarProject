@@ -118,6 +118,14 @@ def is_ramp(win):
         return True
     if any(seq_ok(win[:k]) and seq_ok(win[k:]) for k in range(2, len(win) - 1)):
         return True
+    # ...or a padding run, then a table of little-endian words (00 x 11, 01 00 02 00 .. 07 -- v0.33.0's false positive,
+    # an index table in the Linux binary that the world map's tables at C6:F500 also hold). The word piece is read as two
+    # interleaved byte sequences and must be at least 8 bytes long, so a short piece cannot pass by being short.
+    def words_ok(q):
+        return len(q) >= 8 and seq_ok(q[0::2]) and seq_ok(q[1::2])
+    if any((seq_ok(win[:k]) and words_ok(win[k:])) or (words_ok(win[:k]) and seq_ok(win[k:]))
+           for k in range(2, len(win) - 1)):
+        return True
     # ...or three: an index table between two padding runs (FF FF FF FF 10 11 .. 1F FF FF FF FF FF -- v0.28.0's false
     # positive, a 16-entry ramp in the APK's libmain.so that one of the last form's tilemap streams also holds)
     n = len(win)
