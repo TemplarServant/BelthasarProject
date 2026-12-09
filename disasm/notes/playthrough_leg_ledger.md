@@ -1385,10 +1385,18 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     ack, each word of $7E:C800-$DFFF that was known and that the fight left as it was (the port's battle writes that RAM
     as the cartridge's: CD/1052's fill, CD/107D's blocks). Leg 93: 4 -> 1 differing frames (f51736 left); legs 20, 100,
     139 unchanged. Pinned: field-picture-fight-leaves-bg-words-known-vs-cartridge.
-  - **Open, measured: 93 f51736** (2875 px at port -2; 37 px at -1): the first picture after a fight's exit tail (loc
-    0B0, the fog on BG3 drifting 1 px per 8 frames: `$7F:3419/341A` = 02). The cartridge's pictures 51735 / 51736 / 51737
-    are (old fog, pose 1) / (new fog, pose 1) / (new fog, pose 2); the port's at -2 are (old, 1) / (old, 1) / (new, 2):
-    51735 and 51737 0 px at -2, 51736 the fog 1 px (x and y) behind. The drift's 1-px step lands one frame later on the
-    port than the sprites' change: on the cartridge `$7F:346F/3471` go 0B20/0AD0 -> 0B21/0AD1 on frame 51735, the
-    exit tail's D1/F4F5 shows them on 51736. Not yet derived: whether the port's fight runs one drift tick fewer
-    (a fight a frame shorter, the timing class) or the tail's last store misses a tick.
+  - **93 f51736: the fight's picture alignment, not the port** (2875 px at port -2; derived 2026-12-09): the first
+    picture after a fight's exit tail with no fade (loc 0B0, the fog on BG3 drifting 1 px per 8 frames). The cartridge's
+    pictures 51735 / 51736 / 51737 are A (old fog, the fight's pose 1) / B (new fog, pose 1) / C (new fog, the field's
+    pose 2); the port's A / A / C. The WRAM is the cartridge's frame for frame (dumps at 45000 and 51734-51737:
+    `$7F:3415-3420`, `$346F-3472`, `$1D87-$1D92`, `$051D`; `$0153` / `$0158` match once the port's dump, taken
+    mid-iteration, is read one frame on): the drift's ticks, the ack and C0/0304's waits are on the same frames. B is the
+    tail's last D1/F4C0 picture (its scroll from `$2C70`, no OAM DMA); the port has no picture for it because a fight's
+    pictures align at P + 1 and the field's at P + 2 (the fight's pad a frame behind: docs/TESTING.md, "THE ALIGNMENT"): leaving the
+    fight the alignment moves a frame and the cartridge shows one picture more. Every other return hides it (the tail is
+    black). Drawing the ack's frame as the fight's (field.c, tried in lab 5) moved the difference to 51737 (12587 px).
+  **Round D (full audit of the 89 legs that differed in full_c, build 2c39b38, 2026-12-09):** 56608 -> 38464 differing
+  frames; 121 18138 -> 0, 93 4 -> 1, 137 602 -> 600, 107 4 -> 3; no leg worse, every other leg's runs as full_c's. What
+  is left is the classes above: the seed (127, 125 f4-140, 54, 92), the load clock (82, 62), the SPC / C7 pace (125
+  f182242+, 159, 60), the clock's tape (47b), the vortex (95), the fight's pace (137 f23750-24345), and single frames at
+  a load's start (the NMI-off rule's phase-0 cut, as 114 f93350's: 03 f1116 has lines 134-210 of the frame before).
