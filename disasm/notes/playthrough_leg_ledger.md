@@ -1363,3 +1363,17 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     first step to the anim queue (C0/C9A6). Removed; 38 -> 0 differing frames (s310), legs 120 / 17 / 22 / 36 still 0.
     Open: `$1A03` / `$1A05` / `$1A07` (AB10's move counts) read 00 on the cartridge and 01 on the port in this leg, not
     in the picture.
+  - **FIXED 121 `$1A03` / `$1A05` / `$1A07` (2026-12-08, L12)**: the port kept the step ticket in sc->cycles only;
+    WRAM held CtVmMoveSnap30B3's 01 (C0/30B3 writes it, C0/A810's AB0D takes it back to 00 the same frame) from
+    f2736 / f26729 / f47765 and missed the followers' 27 -> 00 countdown at f48679-48718. ct_vm.c vmTicketPublish
+    stores the ticket where the ROM does (the arm 4FD2 / 5113 / 52AD / 53FA, the snap 3092 / 30A2, the stops, the
+    integrate AB0D / AA18 / the clamp). The measurement exposed C0/ACFD's stall AF27: only `STZ $DB / $DD`, so the
+    ticket, `$7F0B00` and 98's `INC $1A80` stand and A810 counts it down at zero speed (party3_field: `$1A37` 0C -> 00
+    f64-f76, next issue f77); the port zeroed the ticket and the task. Checks leg-window-step-ticket-countdown and
+    vmdiff-wmask-party3's stall mutation; 24 legs' port pictures unchanged frame by frame. Not mirrored: the
+    prio-7 RETURN's and the PCs' B0 arms' ticket writes (WRAM only, the same frame's value matches).
+  - **Open, derived (L11): 93 f54634 / f54706 / f54722** (6 / 52 / 52 px, x = 0): BG2's stale left column holds
+    word 0000 = character 0 at VRAM $1000 (FD/C0D7 `$210B` = 11), which the fights leave holding their last OBJ
+    upload; the port keeps loc 0A7's bytes there (field.c battleObjVramLeave hands back $0000-$0FFF only) and draws
+    a BG1/BG2 character below 256 as nothing (scene.c ring_corner / parse_metas). f54634 also needs `$7E:D0BE`
+    known through a fight. A draw-only change is kept as build/_pt77/fix_round1/L11_NOT_FIXED_lowchr_draw_only.patch.

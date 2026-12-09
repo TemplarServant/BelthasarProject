@@ -13358,7 +13358,7 @@
       ],
       "expect": [
         "  [wmask] first masked divergence at frame 123; 2 address(es) over 130 frames",
-        "  [wmask] mask 420 addr / excluded 21 / oracle-changed 500 / unmodelled 370 / dropped 0"
+        "  [wmask] mask 430 addr / excluded 21 / oracle-changed 500 / unmodelled 360 / dropped 0"
       ],
       "pin": [
         "^\\s*\\[wmask\\] (no masked divergence|first masked divergence at frame)",
@@ -13371,9 +13371,15 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "    ctObjSlotFrame(sc);\n  }\n  ctXferAfterVm(sc);",
-          "replace": "    /* MUT: the field VM pass does not tick the records */\n  }\n  ctXferAfterVm(sc);",
+          "find": "  ctObjSlotFrame(sc);\n  // (The iris is WRAM",
+          "replace": "  /* MUT: the field VM pass does not tick the records */\n  // (The iris is WRAM",
           "why": "the eleven tick bytes drop back out of the mask (383 -> 372): what the new count stands for"
+        },
+        {
+          "file": "src/ct_vm.c",
+          "find": "      sc->mx[obj] = 0; sc->my[obj] = 0;",
+          "replace": "      sc->cycles[obj] = 0; sc->mx[obj] = 0; sc->my[obj] = 0; sc->hasTask[obj] = 0; mvIssueRegs(sc, obj, animLayer); return 1;   /* MUT: the AF27 stall drops the ticket (the old model) */",
+          "why": "C0/ACFD's stall AF27 only zeroes the velocity (STZ $DB / $DD): the ticket stored before it stands and C0/A810 counts it down at zero speed; dropping it puts object 27's $1A37 a step apart on f64 (ours 0D, oracle 0C)"
         }
       ]
     },
@@ -13401,7 +13407,7 @@
         "  [wmask] f74   $7E0F41 m=FF ours=FF oracle=07 seed=FF",
         "  [wmask] f74   $7E1B40 m=FF ours=00 oracle=80 seed=00",
         "  [wmask] first masked divergence at frame 2; 40 address(es) over 130 frames",
-        "  [wmask] mask 457 addr / excluded 21 / oracle-changed 509 / unmodelled 318 / dropped 0"
+        "  [wmask] mask 467 addr / excluded 21 / oracle-changed 509 / unmodelled 308 / dropped 0"
       ],
       "pin": [
         "^\\s*\\[wmask\\] f74\\s+\\$7E0F41 ",
@@ -33327,8 +33333,8 @@
         },
         {
           "file": "src/ct_vm.c",
-          "find": "    ctObjSlotFrame(sc);\n  }\n  ctXferAfterVm(sc);",
-          "replace": "    /* MUT: the field VM pass does not tick the records */\n  }\n  ctXferAfterVm(sc);",
+          "find": "  ctObjSlotFrame(sc);\n  // (The iris is WRAM",
+          "replace": "  /* MUT: the field VM pass does not tick the records */\n  // (The iris is WRAM",
           "why": "the record armed by op 0x88 but never serviced in the field (C0/00CD's JSL FD/FFF7)"
         },
         {
@@ -52059,6 +52065,40 @@
         }
       ],
       "notes": "2026-11-10, playthrough leg 118 (disasm/notes/playthrough_leg_ledger.md): the port left the Ocean Palace's hazards on the wrong side after a fight caught them past the map's left edge -- it took an object's tile from its pixel (-1) where the ROM reads the position's high byte (FF). The window starts both sides from the cartridge's state at f35190 of the leg (made from the route, cached in build/_legwin) and plays the leg's pad; the fight (cartridge f35351-f39421) is not graded, only that both come back on the same value. Re-pin only when the route's pad for leg 118 changes (the step count moves with it); a differing count is a divergence to derive, never to re-pin."
+    },
+    {
+      "name": "leg-window-step-ticket-countdown-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_window_cmp.py",
+        "step-ticket-countdown"
+      ],
+      "env": {},
+      "expect": [
+        "legwindow: step-ticket-countdown leg 121 f48670+60: 42 steps compared, 0 differing"
+      ],
+      "pin": [
+        "^legwindow: step-ticket-countdown "
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "the bridge of switches (loc 19C): the followers' scripted move counts the step ticket $1A01,X down from 27 to 00 in WRAM on the cartridge's frames; the port stores the byte where the ROM does (the op's arm, the C0/305D snap, the stops, C0/A810's integrate AB0D / AA18 / the clamp)",
+      "notes": "Before (f35046d) the port kept the ticket in sc->cycles only: WRAM held a stale 01 from CtVmMoveSnap30B3 (C0/30B3 writes 01, C0/A810 takes it back to 00 the same frame), 41 of 42 steps differed. The byte is read by the ROM at every move op's head and in C0/A810; the port reads sc->cycles there, so the difference was WRAM only, but the measurement exposed C0/ACFD's stall AF27 keeping the ticket (pinned by vmdiff-wmask-party3's mutation).",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "        vmTicketPublish(sc, n);                        // AB0C DEC A / AB0D STA $1A01,X",
+          "replace": "        /* MUT: the integrate does not store the counted ticket */",
+          "why": "AAFD's AB0D `STA $1A01,X` is the countdown the window grades: without it WRAM keeps the arm's 28 (41 of 42 steps differ)"
+        }
+      ]
     },
     {
       "name": "leg-window-menu-return-vs-cartridge",

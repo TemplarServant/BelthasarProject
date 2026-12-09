@@ -289,6 +289,11 @@ WINDOWS = {
     # (The fight's boot is not graded: the port stages the layout two frames ahead of the cartridge there, the ledger's.)
     'windows-side-follows-the-hand': dict(leg='113_', start=400, frames=2100, free=[(401, 600)],
                                           cells=[('7E00EC', 1), ('7ECA21', 2), ('7E960A', 1), ('7EA4EE', 1)]),
+    # Leg 121, the bridge of switches (loc 19C): Marle's and Lucca's scripted move counts its step ticket `$1A01,X` down
+    # (C0/A810 -> AAFD's `DEC A / STA $1A01,X` at AB0C / AB0D) from 27 to 00 on f48679-48718; the ROM stores the byte at
+    # the op's arm (4FD2 / 5113 / 52AD / 53FA), the snap (3092 / 30A2), the stops and the integrate. The cells: the
+    # three PCs' tickets.
+    'step-ticket-countdown': dict(leg='121_', start=48670, frames=60, cells=[('7E1A03', 5)]),
 }
 
 

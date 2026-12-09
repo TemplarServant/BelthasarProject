@@ -20,6 +20,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A scrolling column ships the map image's own words past the ones it builds, as on the cartridge.
 - A party member whose script returns to its idle keeps its looping animation: on the bridge of switches the party's
   walk is no longer a step behind the cartridge's.
+- A moving object that walks into a wall keeps counting down its step, as on the cartridge: its next move starts on
+  the cartridge's frame, and the game's memory holds the same step counters.
 
 ## [0.33.0-preview] - 2026-12-08
 

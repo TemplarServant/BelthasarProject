@@ -1959,6 +1959,16 @@ static int mvComp(const uint8_t* T, int M, int idx) {   // signed units/frame, t
   // must not be read here.
   return (v < 0x80) ? (M * v) >> 8 : -((M * (0x100 - v)) >> 8);  // the ROM keeps only the product's high byte
 }
+// The step ticket's byte. The live ticket is `sc->cycles`; the ROM's is `$1A01,X`, stored by the arms (4FD2 / 5113 /
+// 52AD ... `STA $1A01,X`, C0/305D's 3092 / 30A2), the stops (`STZ $1A01,X`: 3529, 32FE, 5B5C, 6034 ...) and C0/A810's
+// integrators (AA18 / AB0D the decremented ticket, AACE the jump's, AA90 / AAA0 / AAB5 / AAC3 the clamp's zero). The port's
+// logic reads `sc->cycles`, never the byte (the ROM's readers 4D0D, 4FF1, 5217, AA11, AB06 ... are ported on it); the byte
+// is published at the same stores so the WRAM holds the ROM's value on every frame. MEASURED, playthrough leg 121 (loc
+// 196, f2735-): Lucca's `95` toward a party slot snaps through C0/30B3 (`$1A07` := 01, 314B) and C0/AAFD takes it back to
+// 00 on the same frame (writer C0/AB10 on the cartridge); the port's integrate left the 01 in WRAM to the next load.
+static void vmTicketPublish(CtScene* sc, int obj) {
+  w8(sc->mem, 0x7E1A01 + (uint32_t)obj * 2, sc->cycles[obj]);
+}
 // The step issue: the velocity pair from the heading, the ticket, and the facing (`LDA $F700,X / STA $1600,X`).
 // The registers are committed later by mvIssueRegs.
 static void mvStartStep(CtScene* sc, int obj, int angle, int ticket, int setFace) {
@@ -1966,6 +1976,7 @@ static void mvStartStep(CtScene* sc, int obj, int angle, int ticket, int setFace
   sc->mx[obj] = mvComp(T, sc->mspd[obj], angle + 0x40) / 16.0;   // X: sin[a+0x40] (cosine)
   sc->my[obj] = mvComp(T, sc->mspd[obj], angle) / 16.0;          // Y: sin[a]; 16 units = 1px
   sc->cycles[obj] = ticket > 0 ? ticket : 1;
+  vmTicketPublish(sc, obj);                                      // 4FD2 / 5113 / 52AD ... STA $1A01,X
   if (setFace) vmSetFacing(sc->mem, &sc->actors[obj], obj, T[0x400 + angle]);   // 4FB5 LDA $F700,X / STA $1600,X
 }
 // The step issue's registers, committed once on the velocity ACFD finally publishes (not per attempt): $1900/$1980
@@ -2226,6 +2237,7 @@ static int mvArriveSnap305D(CtScene* sc, int obj, int anim) {
   sc->mx[obj] = dix ? (dix > 0 ? 1 : -1) : 0;    // 307B/3082
   sc->my[obj] = diy ? (diy > 0 ? 1 : -1) : 0;    // 309B/30A7, the same visit
   sc->cycles[obj] = 1; sc->hasTask[obj] = 1;     // 3092/30A2 `LDA #01 / STA $1A01,X` + SEC
+  vmTicketPublish(sc, obj);
   // ...and ops 0x96 / 0x97 / 0x9A re-select the animation on it before they yield (4F9A `BCS ->4FA5 JSR C0/5614`, 50D9
   // -> 50E4, 5028 -> 5037): a diagonal snap is 10 + 10 = $20, the selector's RUN for a character below 4 (C0/5647 /
   // 5671), a straight one $10, the walk. Ops 0xA0 / 0xA1 yield with no selector (5162 -> 516A, 51E6 -> 51EE).
@@ -2467,7 +2479,13 @@ static int moveOp(CtScene* sc, int obj, int addr, uint8_t op) {   // 1 = yield, 
     _ang = mvRandAngle(m);                                                      // AE27-AE2D: the $7E01F8 cursor,
     mvStartStep(sc, obj, _ang, _tk, 0);                                         // 8-bit -> $FE00. setFace=0: the map bounce
     if (mvCrossesSolid(sc, obj, staleX)) {                                              // sets velocity only (C0/ACFD has no
-      sc->cycles[obj] = 0; sc->mx[obj] = 0; sc->my[obj] = 0; sc->hasTask[obj] = 0; mvIssueRegs(sc, obj, animLayer); return 1;   // $1600 write). AF27 stall: zero velocity published, then 5614 -> idle.
+      // $1600 write). AF27 stall: `STZ $DB / STZ $DD` -> AF18, zero velocity published, then 5614 -> idle. That is all it
+      // writes: the ticket the op stored before ACFD (4FD2 / 5113 / 52AD / 53FA `STA $1A01,X`, $7F0B00 with it, and 0x98's
+      // 5401 `INC $1A80,X`) stands, so the step is the ticket's frames at zero velocity -- C0/A810 counts it down (AA18 /
+      // AB0D) and the op's next visit parks on it (4FF1 / 5217 / 5354 `LDA $1A01,X / BNE`). MEASURED, saves/battle_re/
+      // party3_field.state held right (CT_BTN=200): object 27's `96` walls both ways on f64, `$1836` stays 36FF while
+      // `$1A37` = 0C, 0B, .. 00 (writer C0:AA1B) and the next issue is on f77.
+      sc->mx[obj] = 0; sc->my[obj] = 0;
     }
   }
   // The step issue arms $7F0B00 with the ticket: op 0x96 C0/4FDA, op 0x97 C0/5071 (fresh, the script operand) /
@@ -2559,7 +2577,7 @@ static int gVmTick;                        // trace timestamps (and the step ori
 // runs it, not his op B0, so no 3040 arm: until his B0 arms again the locked-control step has no ticket (CtSceneLeadInstalled).
 static int g_leadInstalled, g_leadFromLocked;
 static void vmTicketStop(CtScene* sc, int o) {   // `STZ $1A80,X / STZ $1A01,X` on another object's op
-  sc->hasTask[o] = 0; sc->cycles[o] = 0;
+  sc->hasTask[o] = 0; sc->cycles[o] = 0; vmTicketPublish(sc, o);
   if (o == sc->playerObj && g_leadTk == 1) g_leadTk = 0;
   if (o == sc->playerObj) g_leadInstalled = 1;
 }
@@ -6131,6 +6149,7 @@ void CtSceneTick(CtScene* sc) {
         } }
       if (st < 3) {                                    // C0/AAFD smooth add: advance both axes unconditionally
         sc->cycles[n]--; sc->fx[n] = nfx; sc->fy[n] = nfy;
+        vmTicketPublish(sc, n);                        // AB0C DEC A / AB0D STA $1A01,X
         // C0/AAFD's 16-bit add writes $1800/$1880,X directly, so a PC-mode mover is always live in WRAM
         // (battle_entry_camera.md Part D.3; field.c's D8 staging reads $1801/$1881,X as C0/041A does).
         // Mirror both subpixel words here (the reverse of CtSceneSeedFromWram's conversion).
@@ -6150,10 +6169,12 @@ void CtSceneTick(CtScene* sc) {
         if (xc || yc) {                                // this same frame
           if (!xc) sc->fx[n] = nfx;                     // X did not cross -> advance X
           if (!yc) sc->fy[n] = nfy;                     // Y did not cross -> advance Y
-          sc->cycles[n] = 0; continue;                 // either crossing zeroes the ticket (1-tile pause)
+          sc->cycles[n] = 0; vmTicketPublish(sc, n);   // either crossing zeroes the ticket (1-tile pause):
+          continue;                                    //   AA90 / AAA0 / AAB5 / AAC3 STZ $1A01,X
         }
       }
       sc->cycles[n]--; sc->fx[n] = nfx; sc->fy[n] = nfy;   // free (mode >= 3, b != 0) or no crossing: advance both
+      vmTicketPublish(sc, n);                          // AA17 DEC A / AA18 STA $1A01,X
     }
   // ---- Position commit (C0/AB25 inside AAFD, aa07Axis inside AA07) ----
   // The ROM has one position storage: $1800/$1880,X, written by the integrate arm before A88D and the legs read it
