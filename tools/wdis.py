@@ -19,6 +19,7 @@ _spec.loader.exec_module(_dis)
 
 if __name__ == "__main__":
     _dis.ROM = open(sys.argv[1], "rb").read()
+    _dis.ROM_IS_CART = False   # (romdis names a ROM routine at its first byte; these are WRAM offsets)
     a = int(sys.argv[2], 16)
     n = int(sys.argv[3], 0)
     m = int(sys.argv[4]) if len(sys.argv) > 4 else 1

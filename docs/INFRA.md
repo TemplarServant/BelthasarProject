@@ -207,6 +207,14 @@ the bank being decoded (a `JSR $1CDA` in bank C2 prints as `C2/1CDA`); JSL/JML u
 operand's bank. It decodes linearly and does not follow branches, so the widths can
 desync after one.
 
+**`tools/chronoret.py fetch | lookup <bank/addr> | find <text>`** — names and notes from
+[ChronoRET](https://github.com/ThisIsAkill/ChronoRET) (MIT), a byte-exact matching disassembly of the US ROM with
+labelled, commented source for the code banks. `fetch` downloads one pinned commit into `build/_chronoret/` (nothing of
+it is tracked: its data banks hold the game's bytes) and indexes its routine headers; `lookup` prints the routine that
+holds an address with ChronoRET's note; romdis.py then marks each routine's first byte and names the target of a call.
+A reading aid only: the names and notes are its author's reading (some marked as guesses, under review), so every
+claim is confirmed on the ROM and the oracle before it shapes the engine.
+
 Savestate formats (there are two distinct ones — the LakeSnes emulator `.state` and
 Belthasar's own `CTFS` CtScene state) are documented in
 [`DEBUG_SURFACE.md` §3](DEBUG_SURFACE.md#3-reading-the-results--exit-code-discipline--savestate-formats).

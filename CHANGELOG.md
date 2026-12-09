@@ -17,6 +17,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - After a fight the field keeps the parts of its map the fight did not touch: a one-pixel column at the left edge in
   Ozzie's hall now matches the cartridge.
 
+### Tools
+- `tools/chronoret.py` looks up a ROM routine's name and notes in [ChronoRET](https://github.com/ThisIsAkill/ChronoRET)
+  (ThisIsAkill's matching disassembly, MIT; credited in CREDITS.md), and `tools/romdis.py` prints those names beside its
+  listings. A reading aid for reverse engineering; the ROM and the oracle stay the reference.
+
 ## [0.34.0-preview] - 2026-12-09
 
 ### Battle

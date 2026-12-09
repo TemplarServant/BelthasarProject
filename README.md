@@ -277,7 +277,7 @@ for the suite.
 The code, tools and documentation written for BelthasarProject are under the [MIT License](LICENSE). The vendored
 LakeSnes core in `snes/` keeps its own MIT license, and the libraries fetched at build time (SDL2, Dear ImGui,
 Vulkan-Headers) keep theirs. [CREDITS.md](CREDITS.md) names everyone whose work this builds on: LakeSnes, zelda3,
-CTViewer, Temporal Flux's LZ work, ctrando, the Data Crystal and Chrono Compendium communities, and others.
+CTViewer, ChronoRET, Temporal Flux's LZ work, ctrando, the Data Crystal and Chrono Compendium communities, and others.
 
 Much of the reverse engineering, the C and the documentation was written with Claude Code (Anthropic) under the
 project owner's direction. [docs/DECISIONS.md](docs/DECISIONS.md) records which choices were the owner's.

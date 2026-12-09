@@ -18,6 +18,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import disasm65816 as D
 
 ROM = _romlib.load("Chrono_Trigger_USA_SNES.sfc")
+# ChronoRET's routine names (tools/chronoret.py, a reading aid): printed at a routine's first byte and after a call to it,
+# when `python tools/chronoret.py fetch` has built the index. Names are its reading; the ROM and the oracle are the truth.
+try:
+    import chronoret as _cret
+    _CRET = (_cret.load() or {}).get("routines", {})
+except Exception:
+    _CRET = {}
+ROM_IS_CART = True   # tools/wdis.py clears it: its buffer is WRAM, whose offsets are not ROM addresses
+def _cname(a):
+    r = _CRET.get("%06X" % a)
+    return r["name"] if r else None
 
 def dis(base, n, m=1, x=1):
     p, end = base, base + n
@@ -71,6 +82,10 @@ def dis(base, n, m=1, x=1):
         elif mode == "ial":  s = "%-4s [$%04X]"    % (mnem, val)
         elif mode == "bm":   s = "%-4s $%02X,$%02X" % (mnem, ob[0], ob[1])  # dst,src banks
         else:                s = "?? %02X" % op
+        here = _cname((bank << 16) | (p & 0xFFFF)) if ROM_IS_CART else None   # (tools/wdis.py: a WRAM image)
+        if here: print("  ; ---- %s (ChronoRET)" % here)
+        if mnem in ("JSR", "JMP") and mode == "abs" and ROM_IS_CART and _cname((bank << 16) | val): s += "   ; " + _cname((bank << 16) | val)
+        elif mnem in ("JSL", "JML") and mode == "abl" and _cname(val): s += "   ; " + _cname(val)
         print("  %04X: %s" % (p, s))
         p += 1 + ln
 

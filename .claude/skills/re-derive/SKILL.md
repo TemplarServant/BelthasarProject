@@ -33,6 +33,7 @@ Never guess, never approximate, never invent.
 | View a screenshot | `python tools/ct.py fb2png out.raw out.png` (then Read the png) |
 | Save a mid-scenario state | env `PEEK_SAVE=path.state` during --peek |
 | Disassemble ROM | `python tools/romdis.py <bankaddr-hex> <len-hex> [m] [x]` e.g. `romdis.py C05A93 40` |
+| A routine's name and notes (reading aid) | `python tools/chronoret.py lookup C0/2C41` / `find <text>` (ChronoRET's labels, pinned commit; `fetch` once). romdis.py then prints the names too. Its names and notes are one reader's interpretation: confirm every claim on the ROM + oracle as below |
 | Decode an event script | `python tools/ct.py script <sceneNo>` (any scene; fn table + annotated ops) |
 | Find callers/writers of an addr | `python tools/ct.py refs <addr> [--rom PATH]` (heuristic byte scan) |
 | Object array from a state | `python tools/ct.py objs <state-or-wram>` (tile/foot/solid/draw/mode/IP/anim...) |

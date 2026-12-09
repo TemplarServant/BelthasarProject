@@ -40,6 +40,12 @@ Everything taken from these was treated as a *lead* and verified against the ROM
 - **[CTViewer](https://github.com/GitExl/CTViewer)** by GitExl (MIT) -- the data formats of scenes, tilesets, maps,
   sprites, text and scene scripts. `assets/lz.py`, `assets/script.py`, `assets/text.py` and `src/lz.c` are ports of its
   decoders (`lz_decompress.rs`, `scene_script_decoder.rs`, `text_decoder.rs`), later corrected against the ROM.
+- **[ChronoRET](https://github.com/ThisIsAkill/ChronoRET)** by ThisIsAkill (MIT) -- a byte-exact matching
+  disassembly of the US ROM with labelled, commented 65816 source, documented on its companion wiki
+  [Kajar](https://thisisakill.github.io/Kajar-site/). `tools/chronoret.py` downloads one pinned commit of it into
+  `build/` (nothing of it is tracked here) and looks up its routine names and notes by address; `tools/romdis.py`
+  prints those names beside its listings. Used as a reading aid: every name and note is confirmed on the ROM and the
+  oracle before it shapes the engine.
 - **Michael Springer ("Evil Peer")**, author of Temporal Flux -- the reverse-engineered LZ compression format.
 - **[ctrando](https://github.com/Pseudoarc/ctrando)** by Pseudoarc (MIT) -- battle data layouts (techs, attack
   animations, PC stats, memory map), used as leads.
