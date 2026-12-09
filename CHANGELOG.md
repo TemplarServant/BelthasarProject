@@ -23,6 +23,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A moving object that walks into a wall keeps counting down its step, as on the cartridge: its next move starts on
   the cartridge's frame, and the game's memory holds the same step counters.
 
+### Options
+- A room that costs more than a frame to draw on your machine now runs a little slow instead of dropping to a few
+  pictures a second: climbing Death Peak in 16:9 widescreen fell to about 3 FPS (issue #66). The game stops skipping
+  pictures when skipping does not catch up, the widescreen no longer rescans the whole room each frame for a hidden
+  background, and the frames between (60+ fps) no longer start a picture that would end after the frame's time.
+
 ## [0.33.0-preview] - 2026-12-08
 
 Make the game data again: `ct_assets.dat` gains one table of the world map (the launch velocities of its objects, C6:F640).

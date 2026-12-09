@@ -137,6 +137,7 @@ static int g_sndPaced = 0;          // a paced real-time host (not --selftest, n
 static double g_hostT0 = -1.0;          // ms (performance counter), the anchor frame k is counted from
 static long   g_hostFrames = 0;         // engine frames paced since the anchor
 static int    g_hostSkipPresent = 0;    // a whole frame behind: this pass's present is skipped
+static double g_hostSkipLate = 0.0;     // ...how late the pass that chose the skip ended
 static long   g_hostPresentSkips = 0, g_hostReanchors = 0;   // CT_AUDIO_PACE reports these
 static double g_hostDroppedMs = 0.0;
 static double hostNowMs(void) {
@@ -192,7 +193,17 @@ static void hostPaceDo(void) {
     g_hostSkipPresent = 0;
     return;
   }
+  // A skipped present that did not bring the clock closer: the passes' own work is over the frame (a room that costs more
+  // than 16.7 ms on this machine), not a hitch, so skipping cannot catch up -- it would skip every present until the
+  // stall above (about 3 pictures a second at 20 ms a pass, issue #66). Drop the debt instead and run at the work's pace.
+  if (g_hostSkipPresent && late >= g_hostSkipLate) {
+    if (tr) fprintf(stderr, "host: frame %ld late %.1f ms -- the skip did not catch up, re-anchored\n", g_hostFrames, late);
+    g_hostT0 += late; g_hostDroppedMs += late; g_hostReanchors++;
+    g_hostSkipPresent = 0;
+    return;
+  }
   g_hostSkipPresent = late >= HOST_FRAME_MS;
+  g_hostSkipLate = late;
   if (tr && g_hostSkipPresent) fprintf(stderr, "host: frame %ld late %.1f ms -- next present skipped\n", g_hostFrames, late);
 }
 // Picture placement (settings.h): fit (letterboxed), integer (the largest whole multiple of the lines) or stretched,
@@ -3049,12 +3060,17 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
   if (interp && (cur->valid || g_hostTi) && g_hostT0 >= 0) {
     const CtSettings* st = CtSettingsGet();
     double slot = g_hostT0 + (double)g_hostFrames * HOST_FRAME_MS;   // this frame's due time (hostPace's)
+    double cost = 0.0;                             // (the last frame between's draw and present)
     for (;;) {
       double t0 = hostNowMs(), tt = (t0 - slot) / HOST_FRAME_MS;
       if (tt >= 1.0 || (presents && tt > 1.0 - 60.0 / hostRefreshHz(pr) && st->vsync)) break;
+      // Not one that would end past the slot: its overrun starts the next frame late, and in a room whose own work is
+      // near the frame (Death Peak) every frame then ran late (issue #66).
+      if (presents && t0 + cost > slot + HOST_FRAME_MS) break;
       hostUploadPictureAt(pr, fb, w, tt <= 0 ? 0 : (int)(tt * 256.0), 1);
       g_interpMs += hostNowMs() - t0;
       hostDrawPicture(pr); CtPresentSwap(pr); presents++;
+      cost = hostNowMs() - t0;
       if (!st->vsync) SDL_Delay(1);
     }
   }
@@ -5214,37 +5230,51 @@ static int fieldWideBg2Dy(void) {
 // A background the room hides (widescreen, a mod): a layer that scrolls on its own ($1D35 / $1D36: one the sides would
 // carry past the room's edge) but that the room's front layers cover everywhere is no sky; the SNES shows it only
 // through a window (the Telepod's warp in 008: its BG3 swirl shows where the gate's iris takes BG1 and BG2 off). Returns
-// the bits (2 BG2, 4 BG3) of `bits` the front layers cover over the whole scroll mask, sampled every 4 pixels; kept per
-// location and bake.
+// the bits (2 BG2, 4 BG3) of `bits` the front layers cover over the whole scroll mask, sampled every 4 pixels.
+// Kept per room (location, scene, scroll mask, bits): a re-bake re-reads only what can have changed cheaply. A layer seen
+// is re-checked at the one sample that showed it (a rescan when that sample is covered now: a map still streaming in);
+// a layer hidden is kept, and rescanned every 64th bake. A room that re-bakes every frame (Death Peak 0F4/0F5, the
+// wind's tile copies) paid the whole scan each frame -- a quarter of the frame in 16:9 (issue #66).
+static int fieldHiddenCovered(const CtSceneLayers* L, int front, int mx, int my, int o2x, int o2y) {
+  static const int bitOf[6] = { 4, 2, 1, 2, 1, 4 };
+  for (int i = 0; i < 6; i++) {
+    if (!(bitOf[i] & front) || !(L->mainT & bitOf[i]) || !L->cov[i] || L->w[i] <= 0 || L->h[i] <= 0) continue;
+    int ox = bitOf[i] == 2 ? o2x : 0, oy = bitOf[i] == 2 ? o2y : 0;
+    int lx = ((mx + ox) % L->w[i] + L->w[i]) % L->w[i], ly = ((my + oy) % L->h[i] + L->h[i]) % L->h[i];
+    if (L->cov[i][(size_t)ly * L->w[i] + lx] != 0) return 1;
+  }
+  return 0;
+}
 static int fieldHiddenBg(const Field* f, int bits) {
   static const void* lastSd; static const void* lastBase; static int lastLoc = -1, lastBits = -1, lastHid;
+  static int lastMask[4], wit[2][2], age;          // (wit: per layer, the uncovered sample that showed it)
   if (!f->sd || !(bits & 6)) return 0;
-  if (f->sd == lastSd && f->base == lastBase && f->loc == lastLoc && bits == lastBits) return lastHid;   // (a re-bake: again)
+  const int sameRoom = f->sd == lastSd && f->loc == lastLoc && bits == lastBits && f->mx0 == lastMask[0]
+                       && f->mx1 == lastMask[1] && f->my0 == lastMask[2] && f->my1 == lastMask[3];
+  if (sameRoom && f->base == lastBase) return lastHid;   // (the same bake: again)
   CtSceneLayers L; int o2x, o2y, o3x, o3y;
   if (!CtFieldSceneLayers(f->sd, &L) || !CtFieldSceneLayerOffsetsBaked(f->sd, &o2x, &o2y, &o3x, &o3y)) return 0;
-  static const int bitOf[6] = { 4, 2, 1, 2, 1, 4 };
   int x0 = f->mx0, x1 = f->mx1, y0 = f->my0, y1 = f->my1;
   if (x1 - x0 > 2048) x1 = x0 + 2048;
   if (y1 - y0 > 2048) y1 = y0 + 2048;
+  const int rescanHidden = !sameRoom || (++age & 63) == 0;
   int hid = 0;
   for (int b = 2; b <= 4; b += 2) {
     if (!(bits & b)) continue;
-    const int front = b == 4 ? 3 : 1;              // (the layers in front of it on the main screen)
+    const int front = b == 4 ? 3 : 1, k = b >> 2;  // (the layers in front of it on the main screen)
+    if (sameRoom && (lastHid & b) && !rescanHidden) { hid |= b; continue; }
+    if (sameRoom && !(lastHid & b) && wit[k][0] >= 0 && !fieldHiddenCovered(&L, front, wit[k][0], wit[k][1], o2x, o2y))
+      continue;                                    // (still seen where it was)
     int covered = x1 > x0 && y1 > y0;
+    wit[k][0] = wit[k][1] = -1;
     for (int my = y0; covered && my < y1; my += 4)
-      for (int mx = x0; covered && mx < x1; mx += 4) {
-        int any = 0;
-        for (int i = 0; i < 6 && !any; i++) {
-          if (!(bitOf[i] & front) || !(L.mainT & bitOf[i]) || !L.cov[i] || L.w[i] <= 0 || L.h[i] <= 0) continue;
-          int ox = bitOf[i] == 2 ? o2x : 0, oy = bitOf[i] == 2 ? o2y : 0;
-          int lx = ((mx + ox) % L.w[i] + L.w[i]) % L.w[i], ly = ((my + oy) % L.h[i] + L.h[i]) % L.h[i];
-          any = L.cov[i][(size_t)ly * L.w[i] + lx] != 0;
-        }
-        if (!any) covered = 0;
-      }
+      for (int mx = x0; covered && mx < x1; mx += 4)
+        if (!fieldHiddenCovered(&L, front, mx, my, o2x, o2y)) { covered = 0; wit[k][0] = mx; wit[k][1] = my; }
     if (covered) hid |= b;
   }
+  if (!sameRoom) age = 0;
   lastSd = f->sd; lastBase = f->base; lastLoc = f->loc; lastBits = bits; lastHid = hid;
+  lastMask[0] = f->mx0; lastMask[1] = f->mx1; lastMask[2] = f->my0; lastMask[3] = f->my1;
   return hid;
 }
 // Where the Steam release draws over a room's background (widescreen, a mod): the locations whose background layers (the
