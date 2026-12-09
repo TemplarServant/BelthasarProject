@@ -5007,6 +5007,19 @@ static uint8_t g_bootOam[0x220]; static uint16_t g_bootVram[0x8000]; static int 
 // on f8134, the sparkle is blank on c8134-c8135 (the boot's last two pictures) and on c10851-c10857 after the fight (its
 // frame uploaded on f10858, words $18C0 / $18F0 / $1980); the port drew it on all nine (20 px).
 static uint16_t g_fieldVram[0x8000];
+// BG1 / BG2's characters 0-255 are VRAM $1000-$1FFF (FD/C0D7 `$210B` = 11): the OBJ's second name table, which the field's
+// sprite uploads, a fight's sheets (CC/E1B0, CD/3ED2), the menu (C2/94F4's clear, C2/869C's uploads) and the location's
+// window (C0/286C: C0/6E5C's tiles at $1F00, C0/6EB0 / 6EF1's maps) write. g_lowKnown[a - $1000] = 1: the image holds the
+// cartridge's word a -- a seed's VRAM, or one of the port's own writers put it there since (the field's uploads through
+// the VRAM sink, the tile machine's DMAs, a fight's sheets at its return, a stage's image handed back). 0: not known --
+// from the start, after another program that wrote VRAM the image does not follow (the overworld, the menu, a stage that
+// hands back no picture), or a WRAM seed without VRAM. The ring draws a tilemap word naming one of these characters from
+// the image only when the character's 16 words are known (scene.c ring_low_decode); else the word is not known.
+static uint8_t g_lowKnown[0x1000];
+extern const uint8_t* g_ctRingLowKnown;                         // (scene.c's: the ring reads these flags)
+static void fieldLowKnown(int lo, int n, int known) {          // words lo..lo+n-1 of the image: (not) known
+  for (int i = 0; i < n; i++) { int a = (lo + i) & 0x7FFF; if (a >= 0x1000 && a < 0x2000) g_lowKnown[a - 0x1000] = (uint8_t)known; }
+}
 static int g_bootSheetDone;
 static void fieldBootObjSheet(const uint8_t* s) {
   if (!s || g_bootSheetDone) return;
@@ -5014,6 +5027,7 @@ static void fieldBootObjSheet(const uint8_t* s) {
     uint16_t w = (uint16_t)(s[0x2D00 + 2 * k] | (s[0x2D01 + 2 * k] << 8));
     g_bootVram[0x1800 + k] = w; g_fieldVram[0x1800 + k] = w;
   }
+  fieldLowKnown(0x1800, 0x600, 1);
   g_bootSheetDone = 1;
 }
 static const uint8_t* g_oamOvOam; static const uint16_t* g_oamOvVram; static const uint8_t* g_oamOvCgram; static int g_oamOvBattle;
@@ -5594,7 +5608,7 @@ static void fieldLockInit(const char* statePath) {
 static int fieldSeedVramFromEnv(const char* tag) {
   const char* vp = fieldOamRenderOn() ? getenv("CT_SEED_VRAM") : NULL;
   FILE* vf = vp && *vp ? fopen(vp, "rb") : NULL;
-  if (!vf) return 0;
+  if (!vf) { fieldLowKnown(0x1000, 0x1000, 0); return 0; }      // (a WRAM seed alone: the image is not the cartridge's)
   static uint8_t vb[0x10000];
   size_t n = fread(vb, 1, sizeof vb, vf); fclose(vf);
   if (n >= 4 && !memcmp(vb, "CTLS", 4)) {
@@ -5603,6 +5617,7 @@ static int fieldSeedVramFromEnv(const char* tag) {
     free(pl);
   }
   for (size_t k = 0; k + 1 < n; k += 2) g_fieldVram[k / 2] = (uint16_t)(vb[k] | (vb[k + 1] << 8));
+  fieldLowKnown(0x1000, 0x1000, n >= 0x4000);                    // (the cartridge's words: BG1/BG2's characters 0-255 known)
   fprintf(stderr, "[%s] VRAM seeded from %s (%u bytes)\n", tag, vp, (unsigned)n);
   return n >= 0x2000;
 }
@@ -5631,7 +5646,8 @@ static int fieldStateLoad(CtScene* vm, const char* path, double plr[4]) {
   static uint8_t vb[0x10000]; uint8_t hdr[8];
   if (fseek(f, -(long)(8 + sizeof vb), SEEK_END) == 0 && fread(hdr, 1, 8, f) == 8 && !memcmp(hdr, "VRAM", 4)
       && (hdr[4] | (hdr[5] << 8) | (hdr[6] << 16) | ((uint32_t)hdr[7] << 24)) == sizeof vb && fread(vb, 1, sizeof vb, f) == sizeof vb)
-    for (int k = 0; k < 0x8000; k++) g_fieldVram[k] = (uint16_t)(vb[2 * k] | (vb[2 * k + 1] << 8));
+    { for (int k = 0; k < 0x8000; k++) g_fieldVram[k] = (uint16_t)(vb[2 * k] | (vb[2 * k + 1] << 8));
+      fieldLowKnown(0x1000, 0x1000, 1); }                       // (the port's own image, saved with the state)
   fclose(f);
   return r;
 }
@@ -6564,6 +6580,10 @@ static void mbListClose(const uint8_t* s7) {
 }
 static void fieldRingMenuOpen(int exch, int loader, int mb) {
   mbOpen(mb);
+  // C2/94F4 clears the whole VRAM (DMA 0, a fixed zero from C2:9510) and C2/869C ships the menu's own characters over
+  // $0000-$197F and $1E00-$1FBF ($7E:2E00.., FF:E55C): BG1/BG2's characters 0-255 are the menu's, which this image does
+  // not follow. MEASURED on the rule's cartridge (a DMA probe over playthrough leg 93: four opens, each the same four DMAs).
+  fieldLowKnown(0x1000, 0x1000, 0);
   fieldRingSpan(0x6000, 0x77FF, 1);                             // C2/940D
   if (menuFontC2) {                                             // C2/968D's C2:FC77
     for (int k = 0; k < 0x700; k++) {
@@ -6669,6 +6689,7 @@ static uint8_t g_gwWram[0x20000];
 static uint8_t g_gwPic[CAMW * CAMH * 3];
 static void stagePicOpen(void) {
   fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                  // (a stage writes VRAM of its own)
+  fieldLowKnown(0x1000, 0x1000, 0);                                             // (...until it hands its image back)
   memset(&g_stagePic, 0, sizeof g_stagePic); CtSeqPicReset(&g_stagePic.p);
   memcpy(g_stagePic.p.vram, g_fieldVram, sizeof g_stagePic.p.vram);
   if (getenv("CT_STAGEPIC_TRACE")) { long n = 0; for (int i = 0; i < 0x8000; i++) n += g_fieldVram[i] != 0;
@@ -6784,6 +6805,7 @@ static void fieldVramSink(int word, const uint8_t* src, int bytes) {
     g_fieldVram[a] = (uint16_t)(src[2 * i] | (src[2 * i + 1] << 8));
     if (a >= 0x6000 && a < 0x7800) g_ringKnown[a - 0x6000] = (uint8_t)(g_ctVramMapDma != 2);   // (2: a column's leftover words)
   }
+  fieldLowKnown(word, bytes / 2, 1);
   const uint8_t* s = CtWramSys(fieldWram());
   int map3 = s ? ((s[0x1D80] | (s[0x1D81] << 8)) & 0x7C00) : 0x7000;   // BG3's tilemap: $1D80 (C0/0A7F `LDX #7000`)
   int lo = word & 0x7FFF, hi = lo + bytes / 2;
@@ -6911,6 +6933,7 @@ static void fieldWinMapUpload(uint8_t* s, int text) {
     s[0xF000 + 2 * k] = (uint8_t)map[k]; s[0xF001 + 2 * k] = (uint8_t)(map[k] >> 8);
     g_fieldVram[vw + k] = map[k];
   }
+  fieldLowKnown(vw, n, 1);
 }
 static uint8_t g_winRom[256 * 80 * 3];
 static int g_winRomColour = -1;
@@ -6997,6 +7020,7 @@ static void fieldTileDmaCb(void* ctx, int vramWord, int bank, int src, int bytes
   if (bytes > (int)sizeof buf) bytes = (int)sizeof buf;
   for (int i = 0; i < bytes; i++) buf[i] = p[(src + i) & 0xFFFF];                // A1T7 steps inside the bank
   for (int i = 0; i < bytes / 2; i++) g_fieldVram[(vramWord + i) & 0x7FFF] = (uint16_t)(buf[2 * i] | (buf[2 * i + 1] << 8));
+  fieldLowKnown(vramWord, bytes / 2, 1);
   if (CtFieldSceneTileDma(c->sd, vramWord, buf, bytes)) c->dirty = 1;
 }
 // A fight's tile step, held a frame. The battle's IRQ makes these DMAs on line 211, under its forced blank: they are on
@@ -7022,6 +7046,7 @@ static int fieldTileDmaFlush(void* sd) {
     const uint8_t* b = g_bTileQ[k].buf;
     for (int i = 0; i < g_bTileQ[k].bytes / 2; i++)
       g_fieldVram[(g_bTileQ[k].vw + i) & 0x7FFF] = (uint16_t)(b[2 * i] | (b[2 * i + 1] << 8));
+    fieldLowKnown(g_bTileQ[k].vw, g_bTileQ[k].bytes / 2, 1);
     if (sd && CtFieldSceneTileDma(sd, g_bTileQ[k].vw, b, g_bTileQ[k].bytes)) dirty = 1;
   }
   g_bTileQn = 0;
@@ -9608,8 +9633,15 @@ static const uint8_t* battleEnemySheetTile(int slot, int id, int src) {
 // those words (VRAM $0000-$0FFF) for the fight: the field's at the entry (C0/0918's save), each upload writing the tiles
 // the shipped combatants' published poses ($9907,X) gather to, and the field's again at the return. Types 0-2 only (a
 // type-3 combatant never gathers: its tiles are the staging's). CT_BATTLE_OBJVRAM=0 draws from the sheets instead.
-static uint16_t g_bObjVram[0x1000];
-static uint8_t g_bObjVramDirty[0x1000];   // 1 = a word the fight's uploads wrote (the return gives those back)
+// ...and up to word $17FF: the effect's six OBJ sheets, CD/3ED2 shipping each from `$7E:2D00` ($400 bytes) to CD:1308's
+// word ($0C00-$1600; battle.c battleFxObjSheetPack, CD/1344). They stay in VRAM after the fight too: the field's BG1 / BG2
+// characters 0-255 are $1000-$1FFF (FD/C0D7 `$210B` = 11), so a tilemap word naming one shows the fight's last sheets.
+// MEASURED on the rule's cartridge, playthrough leg 93 (loc 0B0, the fight f50533-f51736): VRAM $1000 takes CD/3ED2's
+// sheet 2 on each action's staging (a write probe on the DMA: CD:3EB3, `$7E:2D00` -> $0C00 / $0E00 / ... / $1600, 269 sets
+// over f0-f54725) and holds the last one after the return; BG2's stale left column (word 0000, f54706 / f54722) shows its
+// character 0 at x = 0 (52 px each), where the port kept the field's pre-fight words.
+static uint16_t g_bObjVram[0x1800];
+static uint8_t g_bObjVramDirty[0x1800];   // 1 = a word the fight's uploads wrote (the return gives those back)
 static int g_bObjVramOn;
 static int g_fieldVramReal = 1;          // 0: a WRAM seed with no VRAM (CT_SEED_VRAM) -- the image is not the cartridge's
 // A corpse's dissolve dithers its own mirror away (CD/010A on CE:F166[cmb]) and ships it level by level: after the 32nd
@@ -9619,11 +9651,19 @@ static uint32_t g_bObjBlankGen[11] = { ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~
 static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
   if (!g_bObjVramOn || !mem) return;
   { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_OBJVRAMTRACE"); tr = (e && *e) ? 1 : 0; }
-    if (tr) { fprintf(stderr, "objvram %s %d pub", group == -2 ? "dissolve" : group >= 0 ? "group" : "cmb", group >= 0 ? group : cmb);
+    if (tr) { fprintf(stderr, group == -3 ? "objvram %s %04X pub" : "objvram %s %d pub", group == -3 ? "sheet" : group == -2 ? "dissolve" : group >= 0 ? "group" : "cmb", group >= 0 ? group : cmb);
               for (int c = 3; c < 11; c++) fprintf(stderr, " %02X", mem[0x9907 + c]);
               fprintf(stderr, " staged"); for (int s = 0; s < 8; s++) fprintf(stderr, "%d", mem[0x29BF + s * 12 + 6] == 0);
               fprintf(stderr, " type"); for (int c = 3; c < 11; c++) fprintf(stderr, "%d", mem[0x967C + c] & 7);
               fprintf(stderr, "\n"); } }
+  if (group == -3) {                                              // an effect sheet: CD/3ED2, $7E:2D00 -> word `cmb`
+    for (int k = 0; k < 0x200; k++) {
+      int a = cmb + k;
+      if (a < 0 || a >= 0x1800) continue;
+      g_bObjVram[a] = (uint16_t)(mem[0x2D00 + 2 * k] | (mem[0x2D01 + 2 * k] << 8)); g_bObjVramDirty[a] = 1;
+    }
+    return;
+  }
   if (group == -2) {                                              // a dissolve's end
     // CD/3ED2 ships the whole region (CE:F17C[cmb], CE:F156[type] bytes) from the mirror, but CD/010A dithered only the
     // corpse's own tiles in it: the neighbours' tiles in the same run go out as their gathers left them. MEASURED on the
@@ -9711,7 +9751,7 @@ static void battleObjVramEnter(void) {                            // C0/0918's s
 }
 static void battleObjVramLeave(void) {                            // the return: those words are the field's again
   if (!g_bObjVramOn) return;
-  for (int k = 0; k < 0x1000; k++) if (g_bObjVramDirty[k]) g_fieldVram[k] = g_bObjVram[k];
+  for (int k = 0; k < 0x1800; k++) if (g_bObjVramDirty[k]) { g_fieldVram[k] = g_bObjVram[k]; fieldLowKnown(k, 1, 1); }
   g_bObjVramOn = 0;
 }
 static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int type,
@@ -13005,7 +13045,7 @@ int main(int argc, char** argv) {
   // sprites' tiles from it. The state the harness names for the SPC holds the PPU's: its VRAM into the field's image,
   // unless the harness gave one itself (CT_SEED_VRAM). No word is marked known (the BG's picture is unchanged).
   if (seedSpc && wramSeeded && fieldOamRenderOn() && !getenv("CT_SEED_VRAM") && seedSpc->ppu) {
-    memcpy(g_fieldVram, seedSpc->ppu->vram, sizeof g_fieldVram);
+    memcpy(g_fieldVram, seedSpc->ppu->vram, sizeof g_fieldVram); fieldLowKnown(0x1000, 0x1000, 1);
     fprintf(stderr, "[seedstate] VRAM from the state (the OAM renderer)\n");
   }
   int ruleSpc = CtAudioRuleOn() && !getenv("CT_NOAUDIO") && (!wramSeeded || seedSpc);
@@ -13584,7 +13624,7 @@ int main(int argc, char** argv) {
       CtWorldTilemapBuild(&wd.stm, wd.wram, &wd.cam);
       wd.entryLatch = (uint16_t)(hw[0x1B32] | (hw[0x1B33] << 8));
       { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); if (rimg) CtWorldSetRom(rimg, rl); CtWorldSetIrisCircle(CtIrisCircleImage); }
-      g_owNoMarker = 0; inWorld = 1; worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fade = 0; fadeBri = 15; pendKind = 0;
+      g_owNoMarker = 0; inWorld = 1; worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); fade = 0; fadeBri = 15; pendKind = 0;
       fprintf(stderr, "[loadwram] a world capture: world %d entered at its own (%d,%d), camera (%d,%d)\n",
               wl - 0x1F0, wpx, wpy, wd.cam.bg1h, wd.cam.bg1v);
     }
@@ -14049,7 +14089,7 @@ int main(int argc, char** argv) {
           g_owNoMarker = ngIntro ? 1 : 0;              // era-OBJ suppression tracks cutscene mode ($027C=0):
           // 1 = the intro pan + its post-pan fade-out (non-interactive); 0 = an interactive overworld entry
           // (a normal door/world-exit), where the "1000 A.D." placard is allowed once the player idles >=84.
-          inWorld = 1; worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();
+          inWorld = 1; worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0);
           if (worldTest) { wtStage = (wtStage == 2) ? 3 : 1;
             printf("worldtest: on the OVERWORLD at (%d,%d), stage %d\n", pendWX, pendWY, wtStage); }
         }
@@ -15937,7 +15977,7 @@ int main(int argc, char** argv) {
           // ROM $7E:0194-0196, the party shadow C0/1A1B compares against on the way out. Taken here,
           // with the rest of the C0/011B field-state save, so a Form exchange is detectable at close.
           mSave.party[0] = s7[0x2980]; mSave.party[1] = s7[0x2981]; mSave.party[2] = s7[0x2982];
-          if (inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); mbOpen(0); }   // (the overworld's image is not the field's)
+          if (inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); mbOpen(0); }   // (the overworld's image is not the field's)
           else { fieldRingMenuOpen(menuExchOn != 0, menuLoaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
                                    MENU_RIBBON() && !menuTest);   // (the ribbon's mode: mb*; not the --menutest tour)
                  g_ringForeign = 0; fieldMapVouchForget(); }
@@ -20863,6 +20903,7 @@ int main(int argc, char** argv) {
             g_fieldVram[a] = (uint16_t)(bb[2 * i] | (bb[2 * i + 1] << 8));
             if (a >= 0x6000 && a < 0x7800) g_ringKnown[a - 0x6000] = 1;
           }
+          fieldLowKnown(vw, bn / 2, 1);
           if (vw >= 0x6000) bgDirty = 1; else bgDirty |= CtFieldSceneTileDma(f.sd, vw, bb, bn);
         } }
       // ...with the field's tiles still animating: the battle's IRQ D1/FE97 runs FD/E022 on an odd $7C (fieldBattleIrqTiles).
@@ -21003,7 +21044,7 @@ int main(int argc, char** argv) {
     // draws the map past the tilemap's 256 columns and keeps the map in the middle too).
     if (f.sd) {
       int ringOn = f.vm && !inWorld && (!menuPhase || fieldHeld) && !gameOver && wideW <= CAMW;
-      if (inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); }   // (another program's VRAM; the field menu's is the image's
+      if (inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); }   // (another program's VRAM; the field menu's is the image's
                                                              //  own: fieldRingMenuOpen, the menu block's FC4C mark)
       int rb[3] = { 0x6000, 0x6800, 0x7000 }, rs[6] = { 0, 0, 0, 0, 0, 0 };
       if (ringOn) {
@@ -21036,6 +21077,7 @@ int main(int argc, char** argv) {
       if (getenv("CT_RINGDBG") && atoi(getenv("CT_RINGDBG")) >= 4) {   // (every frame: what the ring is handed)
         printf("ringin: f%d on %d battle %d scroll %d,%d %d,%d %d,%d cam %d,%d\n", frameNo, ringOn, battlePhase,
                rs[0], rs[1], rs[2], rs[3], rs[4], rs[5], camx, camy); fflush(stdout); }
+      g_ctRingLowKnown = g_lowKnown;
       if (CtFieldSceneSetRing(f.sd, g_fieldVram, g_ringKnown, rb, rs, camx, camy, ringOn, ringMargin)) {
         bgDirty = 1;
         if (getenv("CT_RINGDBG")) { int rn[3]; CtFieldSceneRingCells(f.sd, rn);
@@ -22875,7 +22917,7 @@ int main(int argc, char** argv) {
       // One VRAM: what the stage left in the PPU is what the field's next load finds (sequence_table.md 11.11: the credits'
       // text tilemap under 06B's second BG1 half), so a stage that drew takes its image back to the field's.
       if (raceOn || (endOn >= 2 && endOn <= 6) || (endOn == 1 && CtEndingPicHas(w[0x0384])))
-        memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram);
+        { memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldLowKnown(0x1000, 0x1000, 1); }
       fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                          // (a stage's VRAM is not the field's tilemaps)
       printf("sequence: entry %d (native) ended after %d frames from C3:0000\n", w[0x0384] & 0x1F, frameNo - seqOpenFrame + 1);
       printf("sequence: the %s ended (%s) -> reboot into loc %03X\n", raceOn ? "race" : endOn == 2 ? "panorama" : endOn == 3 ? "fall"
@@ -22889,6 +22931,7 @@ int main(int argc, char** argv) {
       uint8_t* w = CtWramSys(fieldWram());
       memcpy(w, g_gwWram, 0x20000);                                  // the program's WRAM: the flags FD/EAB7 restored, $0100 staged
       memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();
+      fieldLowKnown(0x1000, 0x1000, 1);
       printf("gatewarp: op-0xFF %02X ran %d frames -> JML C0:0000\n", gwOp, gwN->frames);
       gwN = NULL; gwNState = 0;
       CtSceneGateWarpDone(f.vm); gwPhase = 0;

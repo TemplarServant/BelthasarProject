@@ -517,6 +517,10 @@ PICTURES = {
     # Leg 121 (loc 19C): Marle's and Lucca's `AA 00` returns onto their B0 (f48736) keep the looping mode $1780 = 01; the
     # walk the trail starts at f48873 takes its first step on the cartridge's frame (C0/3002's arms decide the pose).
     'follower-return-keeps-the-animeset': dict(leg='121_switches_bridge', at=0, frames=48874, lag=-2, own=True, clock=True),
+    # Leg 93 (Ozzie's hall, after its fights): FD/C0D7's $210B = 11 puts BG1/BG2 characters 0-127 at VRAM word $1000,
+    # where CD/3ED2 shipped the fight's last effect OBJ sheets (CD:1308's words, from $7E:2D00): a tilemap word with a
+    # character below 256 draws them (the x=0 column, 52 px at f54706).
+    'fight-sheets-are-low-bg-characters': dict(leg='93_ozzie_way', at=0, frames=54706, lag=-2, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

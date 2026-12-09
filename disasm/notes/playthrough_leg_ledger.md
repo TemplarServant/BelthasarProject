@@ -1372,8 +1372,11 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     f64-f76, next issue f77); the port zeroed the ticket and the task. Checks leg-window-step-ticket-countdown and
     vmdiff-wmask-party3's stall mutation; 24 legs' port pictures unchanged frame by frame. Not mirrored: the
     prio-7 RETURN's and the PCs' B0 arms' ticket writes (WRAM only, the same frame's value matches).
-  - **Open, derived (L11): 93 f54634 / f54706 / f54722** (6 / 52 / 52 px, x = 0): BG2's stale left column holds
-    word 0000 = character 0 at VRAM $1000 (FD/C0D7 `$210B` = 11), which the fights leave holding their last OBJ
-    upload; the port keeps loc 0A7's bytes there (field.c battleObjVramLeave hands back $0000-$0FFF only) and draws
-    a BG1/BG2 character below 256 as nothing (scene.c ring_corner / parse_metas). f54634 also needs `$7E:D0BE`
-    known through a fight. A draw-only change is kept as build/_pt77/fix_round1/L11_NOT_FIXED_lowchr_draw_only.patch.
+  - **FIXED 93 f54706 / f54722 (2026-12-09, L11b)** (52 px, x = 0): BG2's stale left column holds word 0000 =
+    character 0 at VRAM $1000 (FD/C0D7 `$210B` = 11), which on the cartridge holds the fight's last effect OBJ sheets:
+    CD/3ED2 (the NMI's CD/3EB4 -> CD/3E8E) ships them from `$7E:2D00` to CD:1308's words $0C00-$1600 (a VRAM DMA probe
+    of leg 93 found no other battle writer in $0C00-$1FFF). battle.c hands each sheet to the field's image (hook group
+    -3), battleObjVramLeave returns $0000-$17FF, and scene.c draws characters 0-255 from the image where field.c's
+    `g_lowKnown` says every word is known. Pinned: field-picture-fight-sheets-are-low-bg-characters-vs-cartridge.
+  - **Open, derived: 93 f54634** (6 px, x = 0, y 51-56): BG2 word `$7E:D0BE` = 1C00 is right in the port's WRAM but
+    forgotten at every fight's boot (fieldMapVouchForget); keeping it known needs a census of the fight's writers there.

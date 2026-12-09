@@ -62201,6 +62201,40 @@
       ]
     },
     {
+      "name": "field-picture-fight-sheets-are-low-bg-characters-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "fight-sheets-are-low-bg-characters"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: fight-sheets-are-low-bg-characters leg 93 +54706 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: fight-sheets-are-low-bg-characters "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "note_pass": "after a fight the field's BG1/BG2 characters 0-127 are the fight's last effect OBJ sheets, as on the cartridge",
+      "notes": "2026-12-09 (L11/L11b, playthrough_leg_ledger.md leg 93). FD/C0D7 stores `$210B` = 11, so BG1/BG2 characters start at VRAM word $1000, and the cartridge's $1000-$17FF keep what the fight shipped last: CD/3ED2 (run by the NMI's CD/3EB4 -> CD/3E8E) copies the six effect OBJ sheets from `$7E:2D00` x $400 bytes to CD:1308's words $0C00-$1600 (a VRAM DMA probe of leg 93 found no other battle writer there). battle.c battleFxObjSheetPack hands each sheet to the field's image (g_ctBattleObjUploadHook group -3), battleObjVramLeave returns $0000-$17FF, and scene.c's ring draws a tilemap word with a character below 256 from that image when all its words are known (field.c g_lowKnown; the overworld, the menu's C2/94F4 clear, a stage and a VRAM-less seed forget them). MEASURED: leg 93 cartridge f54706 / f54722, 52 px (the x=0 column) before, 0 at -2 after; f54634 (6 px, BG2 word `$7E:D0BE`, forgotten at a fight's boot) is still open. The mutation stops handing the sheets over.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "    if (g_ctBattleObjUploadHook) g_ctBattleObjUploadHook(s, -3, va);",
+          "replace": "    /* MUT: the fight's effect sheets are not handed to the field's image */",
+          "why": "the field keeps the pre-fight words: 52 px at x=0"
+        }
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ]
+    },
+    {
       "name": "field-picture-partner-hands-take-palette-1-vs-cartridge",
       "argv": [
         "python",

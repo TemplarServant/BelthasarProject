@@ -344,14 +344,61 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
 // pixel (x + lh[y], y + lv[y]); every known cell is the tilemap's own then (there is no one place the map would put a
 // word), and the whole screen is the tilemap's. narrow: the tilemap is 32x32 (BGnSC's size bits clear): it wraps every 256
 // pixels and its columns 32-63 are its columns 0-31.
+// low: a BG1 / BG2 word's characters 0-255. FD/C0D7 sets `$210B` = 11 (C0/0A5D's JSL), so BG1's and BG2's character t is
+// at VRAM `$1000 + 16 t`: 256 and up are the room's own characters ($2000.., the scene's chips), 0-255 are `$1000-$1FFF`,
+// the OBJ's second name table (OBSEL), whatever the sprites' uploads left there -- not a blank. The PPU draws them like any
+// other: MEASURED, the rule's cartridge, playthrough leg 93 (loc 0B0, the tower's pan, f54706 / f54722): BG2's stale left
+// column (word 0000, before its column upload lands a frame later) shows at x = 0 its character 0's pixel 7 -- rows 6-7
+// of `$1000` = colours 3 / 2 of palette 0 (scroll 391 / 383: `--hdma`, the VRAM and CGRAM rendered back); the port drew
+// the word as nothing (52 px each). lowOn: low holds those 256 characters, 4bpp decoded, as the VRAM image held them when
+// the cells were set (only when a cell uses one: the sprites' uploads change them every frame). A character whose words
+// the image does not know (g_ctRingLowKnown, the host's: another program wrote them) leaves the word not known either:
+// the map draws there, as under any word the ring does not know.
 typedef struct { uint16_t w[64 * 32]; uint8_t on[64 * 32]; int n, hx, vy, mx, my, tall;
-                 int lines, narrow; int16_t lh[224], lv[224]; } RingOv;
+                 int lines, narrow; int16_t lh[224], lv[224]; int lowOn; uint8_t low[256 * 64]; } RingOv;
 static void ring_corner(uint16_t v, int bg3, Corner* c) {      // a tilemap word, as parse_metas reads a record's
   uint16_t chip = v & 0x3FF;
   if (!bg3) chip = (chip >= 256) ? (uint16_t)(chip - 256) : 0xFFFF;
   else if (chip == 0) chip = 0xFFFF;
   c->chip = chip; c->base = (uint8_t)(((v >> 10) & 7) * (bg3 ? 4 : 16));
   c->fx = (v & 0x4000) ? 1 : 0; c->fy = (v & 0x8000) ? 1 : 0; c->prio = (v & 0x2000) ? 1 : 0;
+}
+static int ring_low(uint16_t v, int bg3) { return !bg3 && (v & 0x3FF) < 256; }   // (a character of `$1000-$1FFF`)
+// The host's flags over VRAM words $1000-$1FFF (one byte a word, 1 = the image holds the cartridge's word); NULL: none of
+// them is known. Set by field.c (g_lowKnown).
+const uint8_t* g_ctRingLowKnown = NULL;
+// The 8x8 pixels a cell's word draws (its corner in *c), or NULL: none, or not on this priority.
+static const uint8_t* ring_tile(const RingOv* o, uint16_t v, int bg3, const uint8_t* chips, const uint8_t* present,
+                                int nchips, int prio, Corner* c) {
+  ring_corner(v, bg3, c);
+  if ((int)c->prio != (prio == 1)) return NULL;
+  if (ring_low(v, bg3)) return o->lowOn ? o->low + (size_t)(v & 0xFF) * 64 : NULL;
+  if (c->chip >= nchips || !present[c->chip]) return NULL;
+  return chips + (size_t)c->chip * 64;
+}
+// Decode the VRAM image's characters 0-255 of BG1 / BG2 (`$1000-$1FFF`, 4bpp) into out[256 * 64], and ok[t] = 1 when the
+// image knows all 16 words of character t; 1 if any known character has a pixel set.
+static int ring_low_decode(const uint16_t* vram, uint8_t* out, uint8_t* ok) {
+  int any = 0;
+  for (int t = 0; t < 256; t++) {
+    ok[t] = g_ctRingLowKnown != NULL;
+    for (int k = 0; ok[t] && k < 16; k++) if (!g_ctRingLowKnown[t * 16 + k]) ok[t] = 0;
+    for (int y = 0; y < 8; y++) {
+      uint16_t p01 = vram[0x1000 + t * 16 + y], p23 = vram[0x1000 + t * 16 + 8 + y];
+      for (int x = 0; x < 8; x++) {
+        int b = 7 - x;
+        uint8_t v = (uint8_t)(((p01 >> b) & 1) | (((p01 >> (8 + b)) & 1) << 1) | (((p23 >> b) & 1) << 2) |
+                              (((p23 >> (8 + b)) & 1) << 3));
+        out[t * 64 + y * 8 + x] = v; if (ok[t]) any |= v;
+      }
+    }
+  }
+  return any != 0;
+}
+static int ring_low_blank(const uint8_t* low, uint16_t v) {      // the character draws no pixel
+  const uint8_t* p = low + (size_t)(v & 0xFF) * 64;
+  for (int k = 0; k < 64; k++) if (p[k]) return 0;
+  return 1;
 }
 // Where cell i stands on the 256x224 screen and its margin (its top-left pixel, -7.. when the edge cuts it); 0 = not on it.
 static int ring_cell_screen(const RingOv* o, int i, int* sx, int* sy) {
@@ -380,9 +427,9 @@ static void draw_ring(uint8_t* px, uint8_t* cov, int W, int H, const RingOv* o, 
       for (int qx = 0; qx < 256; qx++) {
         int tx = (qx + o->lh[qy]) & wm, i = (ty >> 3) * 64 + (tx >> 3); Corner c;
         if (!o->on[i]) continue;
-        ring_corner(o->w[i], bit == BL3, &c);
-        if (c.chip >= nchips || !present[c.chip] || (int)c.prio != (prio == 1)) continue;
-        uint8_t v = chips[(size_t)c.chip * 64 + (c.fy ? 7 - (ty & 7) : (ty & 7)) * 8 + (c.fx ? 7 - (tx & 7) : (tx & 7))];
+        const uint8_t* tile = ring_tile(o, o->w[i], bit == BL3, chips, present, nchips, prio, &c);
+        if (!tile) continue;
+        uint8_t v = tile[(c.fy ? 7 - (ty & 7) : (ty & 7)) * 8 + (c.fx ? 7 - (tx & 7) : (tx & 7))];
         if (v == 0) continue;
         int idx = py * W + ((ocx + qx) % W + W) % W;
         memcpy(px + (size_t)idx * 3, pal[c.base + v], 3);
@@ -396,9 +443,8 @@ static void draw_ring(uint8_t* px, uint8_t* cov, int W, int H, const RingOv* o, 
   for (int i = 0; i < 64 * 32; i++) {
     int sx, sy; Corner c;
     if (!o->on[i] || !ring_cell_screen(o, i, &sx, &sy)) continue;
-    ring_corner(o->w[i], bit == BL3, &c);
-    if (c.chip >= nchips || !present[c.chip] || (int)c.prio != (prio == 1)) continue;
-    const uint8_t* tile = chips + (size_t)c.chip * 64;
+    const uint8_t* tile = ring_tile(o, o->w[i], bit == BL3, chips, present, nchips, prio, &c);
+    if (!tile) continue;
     for (int y = 0; y < 8; y++) {
       int qy = sy + y; if (qy < -o->my || qy >= 224 + o->my) continue;
       int py = ((ocy + qy) % H + H) % H;
@@ -1313,7 +1359,10 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
   int CW = sd->w1 > sd->w2 ? sd->w1 : sd->w2; if (sd->has_l3 && sd->w3 > CW) CW = sd->w3;
   int CH = sd->h1 > sd->h2 ? sd->h1 : sd->h2; if (sd->has_l3 && sd->h3 > CH) CH = sd->h3;
   int W = CW * 16, H = CH * 16, changed = 0, any = 0;
-  static RingOv nv;                                       // (18 KB: not the stack's)
+  static RingOv nv;                                       // (34 KB: not the stack's)
+  static uint8_t lowNow[256 * 64], lowOk[256];             // (BG1 / BG2's characters 0-255 as the VRAM image holds them)
+  memset(lowOk, 0, sizeof lowOk);
+  int lowAny = (on && vram) ? ring_low_decode(vram, lowNow, lowOk) : 0;
   for (int L = 0; L < 3; L++) {
     memset(&nv, 0, sizeof nv);
     const uint16_t* t = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t;
@@ -1335,7 +1384,9 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
         if (nv.narrow && col >= 32) continue;
         int a = base[L] + ((col & 32) ? 0x400 : 0) + row * 32 + (col & 31);
         if (a < 0x6000 || a >= 0x7800 || !known[a - 0x6000]) continue;
+        if (ring_low(vram[a], 0) && !lowOk[vram[a] & 0xFF]) continue;   // (its character not known: nor is the word)
         nv.on[i] = 1; nv.w[i] = vram[a]; nv.n++;
+        if (lowAny && ring_low(vram[a], 0)) nv.lowOn = 1;
       }
     }
     if (ok) {
@@ -1364,17 +1415,22 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
         const Corner* e = ti < nmeta ? &metas[ti].c[k] : NULL;
         int eNone = !e || e->chip >= nchips || !present[e->chip];
         Corner r; ring_corner(vram[a], L == 2, &r);
-        int rNone = r.chip >= nchips || !present[r.chip];
+        int rLow = ring_low(vram[a], L == 2);                // (a character of `$1000-$1FFF`: the map has none such)
+        if (rLow && !lowOk[vram[a] & 0xFF]) continue;       // (its character not known: nor is the word)
+        int rNone = rLow ? ring_low_blank(lowNow, vram[a]) : r.chip >= nchips || !present[r.chip];
         if (eNone && rNone) continue;
-        if (!eNone && !rNone && e->chip == r.chip && e->base == r.base && e->fx == r.fx && e->fy == r.fy &&
+        if (!eNone && !rNone && !rLow && e->chip == r.chip && e->base == r.base && e->fx == r.fx && e->fy == r.fy &&
             e->prio == r.prio) continue;
         nv.on[i] = 1; nv.w[i] = vram[a]; nv.n++;
+        if (rLow && !rNone) nv.lowOn = 1;
       }
     }
+    if (nv.lowOn) memcpy(nv.low, lowNow, sizeof nv.low);
     RingOv* cur = &sd->rov[L];
     if (nv.n != cur->n) changed = 1;
     else if (nv.n && (nv.hx != cur->hx || nv.vy != cur->vy || nv.mx != cur->mx || nv.my != cur->my || nv.tall != cur->tall ||
-                      nv.lines != cur->lines || nv.narrow != cur->narrow ||
+                      nv.lines != cur->lines || nv.narrow != cur->narrow || nv.lowOn != cur->lowOn ||
+                      (nv.lowOn && memcmp(nv.low, cur->low, sizeof nv.low)) ||
                       memcmp(nv.lh, cur->lh, sizeof nv.lh) || memcmp(nv.lv, cur->lv, sizeof nv.lv) ||
                       memcmp(nv.on, cur->on, sizeof nv.on) ||
                       memcmp(nv.w, cur->w, sizeof nv.w))) changed = 1;

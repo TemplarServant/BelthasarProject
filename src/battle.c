@@ -605,7 +605,8 @@ int CtBattleEnemyGatherTiles(int cmb, int id, int pose, int type, int16_t* vtile
   return k;
 }
 // The NMI's OBJ uploads, for the picture's VRAM image of the fight's OBJ tiles (field.c): CF/E3F8 ships group `group`
-// (`$A4`, cmb -1), CF/E481 the one combatant `cmb` (group -1). NULL: nobody keeps the image.
+// (`$A4`, cmb -1), CF/E481 the one combatant `cmb` (group -1); a corpse's dissolve ends (group -2, cmb); CD/3ED2 ships an
+// effect OBJ sheet from `$7E:2D00` to VRAM word `cmb` (group -3, battleFxObjSheetPack). NULL: nobody keeps the image.
 void (*g_ctBattleObjUploadHook)(const uint8_t* mem, int group, int cmb) = NULL;
 // Run k (0-7) of CF/E3F8's table: group k & 3's first (k < 4) or second run -- its VRAM word (CC:F967[k]) and its byte
 // count (CC:F977[k]; 0 = no run, CF/E45B). Returns 0 when unreadable.
@@ -18393,7 +18394,10 @@ static void battleFxObjSheetPack(CtBattleHost* h) {
   battleFxObjSheetBuild(h, s[0xCACE]);                             // CD/1331-133A
   int va = CtRomByte(rom, 0x400000L, (long)(ROM_OBJSHEET_VRAM + s[0xCACF] * 2)) | (CtRomByte(rom, 0x400000L, (long)(ROM_OBJSHEET_VRAM + s[0xCACF] * 2 + 1)) << 8);
   long vb = (long)va * 2 - 0x1800;                                 // VRAM byte address, relative to fxObjChr
-  if (vb >= 0 && vb + 0x400 <= (long)sizeof h->fxObjChr) memcpy(h->fxObjChr + vb, s + 0x2D00, 0x400);   // CD/3ED2
+  if (vb >= 0 && vb + 0x400 <= (long)sizeof h->fxObjChr) {
+    memcpy(h->fxObjChr + vb, s + 0x2D00, 0x400);                   // CD/3ED2
+    if (g_ctBattleObjUploadHook) g_ctBattleObjUploadHook(s, -3, va);   // (the host's VRAM image: group -3 = a sheet at word va)
+  }
 }
 static void battleFxObjSheetsFrame(CtBattleHost* h, int t) {
   uint8_t* s = h->mem;

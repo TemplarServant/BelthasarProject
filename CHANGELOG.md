@@ -22,6 +22,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   walk is no longer a step behind the cartridge's.
 - A moving object that walks into a wall keeps counting down its step, as on the cartridge: its next move starts on
   the cartridge's frame, and the game's memory holds the same step counters.
+- After a fight the field shows the fight's last effect graphics where the map's lowest characters live, as the
+  cartridge does: the one-pixel column at the left edge in Ozzie's hall now matches.
 
 ### Options
 - A room that costs more than a frame to draw on your machine now runs a little slow instead of dropping to a few
