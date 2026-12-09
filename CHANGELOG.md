@@ -10,6 +10,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+## [0.34.0-preview] - 2026-12-09
+
 ### Battle
 - Enemies a run-off hides leave the screen on the cartridge's frame, not one picture early (Keeper's Dome).
 
@@ -227,7 +229,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.33.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.34.0-preview...HEAD
+[0.34.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.33.0-preview...v0.34.0-preview
 [0.33.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.32.0-preview...v0.33.0-preview
 [0.32.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.31.0-preview...v0.32.0-preview
 [0.31.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.30.0-preview...v0.31.0-preview
