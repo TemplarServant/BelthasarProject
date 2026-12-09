@@ -6,6 +6,7 @@
 // table when one covers it (CT_ASSET_TABLE, romview.h), else the ROM's.
 #define MR(o) CtRomByte(rom, 0x400000L, (long)(o))
 #include <stdlib.h>
+#include <string.h>      // memcpy (CtVmMoveStatics)
 #include "move.h"
 #include "oam.h"   // CtMoveDirAngle (the atan2 heading, C0/ABA2)
 #include "collision.h"   // CtCollisionActorMovable (the 5B95 actor-collision)
@@ -2814,6 +2815,18 @@ static uint8_t gBgCellOut;                               // the cell bgRec last 
 // (MEASURED, the rule's cartridge, playthrough leg 93 f54634: BG1's words 30-31 at $7E:C8BC-C8BF are the tail of the
 // location's map image, laid again by C0/0316's C0/A33B after each fight), known exactly when this flag says so.
 static uint8_t gBgKnownW[0x1800 / 2];
+// A fight: field.c forgets every word at the boot (fieldMapVouchForget) and keeps, at the ack, those the fight left as
+// they were. The port's battle writes this RAM as the cartridge's does (CD/1052's fill, CD/107D's blocks: battle.c), so
+// a word whose bytes the fight did not change holds what it held before, the cartridge's when it was known then.
+// MEASURED (the rule's cartridge, leg 93): `$7E:D0BE` = 1C00 from before f30000 to f54636 across the hall's fights,
+// whose CPU stores there are only CD/1070 / 1159 / 1189 (the effect load, on fights that run it).
+static uint8_t gBgKnownFight[0x1800 / 2], gBgWramFight[0x1800];
+void CtVmBgKnownFightEnter(const uint8_t* r) { memcpy(gBgKnownFight, gBgKnownW, sizeof gBgKnownW); memcpy(gBgWramFight, r + 0xC800, sizeof gBgWramFight); }
+void CtVmBgKnownFightLeave(const uint8_t* r) {
+  for (int i = 0; i < 0x1800 / 2; i++)
+    if (gBgKnownFight[i] && r[0xC800 + i * 2] == gBgWramFight[i * 2] && r[0xC801 + i * 2] == gBgWramFight[i * 2 + 1]) gBgKnownW[i] = 1;
+  memset(gBgKnownFight, 0, sizeof gBgKnownFight);
+}
 void CtVmBgWramMark(int lo, int hi, int known) {                // bytes [lo, hi) of bank $7E: a word is marked known
   for (int a = 0xC800; a < 0xE000; a += 2) {                    //   when both its bytes are in the range, not known
     int in = a >= lo && a + 2 <= hi, touch = a + 2 > lo && a < hi;   //   when either is
@@ -5339,6 +5352,26 @@ int CtFieldOamTag(int entry, int* obj, int* frame, int* piece) {
   if (frame) *frame = g_ctOamTagFrame[entry];
   if (piece) *piece = g_ctOamTagPiece[entry];
   return 1;
+}
+// This file's state outside the WRAM, as one block (ct_vm.c CtSceneHdmaAheadFrame: the next pass run on a copy of the WRAM
+// puts it back afterwards). save = 1 copies it into buf, 0 copies buf back; returns the block's size (buf NULL: the size only).
+size_t CtVmMoveStatics(uint8_t* buf, int save) {
+  struct { void* p; size_t n; } v[] = {
+    { &gBgW, sizeof gBgW }, { gBgOut, sizeof gBgOut }, { &gBgCellOut, sizeof gBgCellOut }, { gBgKnownW, sizeof gBgKnownW },
+    { g_ctMapVouch, sizeof g_ctMapVouch }, { &g_ctVramMapDma, sizeof g_ctVramMapDma },
+    { g_ctAnimShown, sizeof g_ctAnimShown }, { g_ctAnimShownPrio, sizeof g_ctAnimShownPrio },
+    { g_ctAnimShownOk, sizeof g_ctAnimShownOk }, { g_ctOamTagObj, sizeof g_ctOamTagObj },
+    { g_ctOamTagFrame, sizeof g_ctOamTagFrame }, { g_ctOamTagPiece, sizeof g_ctOamTagPiece },
+    { &g_ctApuPort3, sizeof g_ctApuPort3 }, { g_ctApuOut, sizeof g_ctApuOut }, { &g_ctApuPort1, sizeof g_ctApuPort1 },
+    { &gCtDrawSkipped, sizeof gCtDrawSkipped }, { &gCtDrawRunaway, sizeof gCtDrawRunaway },
+    { &gCtDrawClsMask, sizeof gCtDrawClsMask }, { &g_ctVmTraceIdx, sizeof g_ctVmTraceIdx },
+    { &g_ctVmTraceFrame, sizeof g_ctVmTraceFrame } };
+  size_t at = 0;
+  for (size_t k = 0; k < sizeof v / sizeof v[0]; k++) {
+    if (buf) { if (save) memcpy(buf + at, v[k].p, v[k].n); else memcpy(v[k].p, buf + at, v[k].n); }
+    at += v[k].n;
+  }
+  return at;
 }
 static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int hc) {
   static const int HIDST[4][6] = { { 0x4F00 },

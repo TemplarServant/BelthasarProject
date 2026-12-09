@@ -10,6 +10,13 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Field
+- The screen layers and windows a picture shows follow the game's next step, as the console's video chip reads them:
+  the last column of a curtain wipe in the opening demo, the first picture of the Lavos sequence on the summit and a
+  window over Magus's hall now match the cartridge.
+- After a fight the field keeps the parts of its map the fight did not touch: a one-pixel column at the left edge in
+  Ozzie's hall now matches the cartridge.
+
 ## [0.34.0-preview] - 2026-12-09
 
 ### Battle

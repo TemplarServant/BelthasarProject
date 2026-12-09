@@ -600,7 +600,9 @@ static const uint8_t* gRomImg; static long gRomImgLen;
 void CtSceneSetRomImage(const uint8_t* rom, long len) { gRomImg = rom; gRomImgLen = len; }
 // `JSL FD/C2C1`, the field's HDMA table builder (src/hdma_table.c, disasm/notes/field_hdma_tables.md): writes one
 // of the two table sets from the WRAM and flips $0153 bit 0. With no ROM image only the flip is done.
-static int gE0CWait, gE0CAhead;                        // C0/21E1's entry 0C (C0/264F): below, with ctEntry0CFrame
+static int gE0CWait;                                   // C0/21E1's entry 0C (C0/264F): below, with ctEntry0CFrame
+static int gAheadSpec;   // the next pass is running on a copy (CtSceneHdmaAheadFrame): no host work, no counters
+static int gAheadStop;   // ...and it met a JSL C7:0004 it cannot price (the host's SPC): the pass is taken as far as that visit
 static int gHdmaBuilt;                                  // the tables in $7F are a builder's (CtScenePubCounter)
 static int gFfFadeBegan;   // this tick's pass took op 0xFF's first `DEC $19` (a static: CtScene's layout is the .state's)
 void CtHdmaTableBuild(uint8_t* wram128) {
@@ -3851,7 +3853,7 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
   // for all 63 entries before the scene's objects get 0x07. So a pause never carries into the next
   // location. `raw + 1` is the script's fn-pointer table; the fill copies each slot-0 word into $1180.
   CtObjSceneDefaults(sc->mem->s, raw + 1, sc->nobj);
-  gE0CWait = 0; gE0CAhead = 0;                        // (a scene loaded over a hold: C0/264F is the old main loop's)
+  gE0CWait = 0;                                       // (a scene loaded over a hold: C0/264F is the old main loop's)
   // Active party char-ids ($7E2980-82, read by op 0xD2's membership test C2/8C36) and the reserve roster
   // $2983-$2988, on a private image only. A host image holds the live party, and re-seeding it would drop
   // followers at every door. The private path uses w8() so the write mask claims these for --vmdiff.
@@ -4951,7 +4953,7 @@ static void ctWipeFrame(CtScene* sc) {
     // JSL C3/000E -> C3/01E4 (wipe.c CtWipeRoutine): the first call's fill, every call's step through $C0:FE00 with
     // C3/02DD's seed, the tables at $7F:17C8 / $7F:18A8, $51's count and $50's clear on the 32nd call, $0386's update.
     // The registers it reads: X = 0004 (C0/21EA `DEC A / ASL A / TAX` of state 3) and the data bank 00 (--wipedump).
-    int xr = CtWipeRoutine(gRomImg, gRomImgLen, m->s, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB);
+    int xr = (gAheadSpec ? CtWipePeek : CtWipeRoutine)(gRomImg, gRomImgLen, m->s, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB);
     if (xr) {
       // No ROM (a harness without one): the routine cannot run. The count the op waits on is kept so the flow
       // completes; the tables are not stepped. Reported once.
@@ -5586,27 +5588,15 @@ static void ctXferSwapBg1(uint8_t* s) {               // 180E-1822 / 1835-184B: 
 // 14 at the 34th / 54th / 86th, `$013C` 03..29 and 27..01, `$0139` = 0D and `$1DFD` = 00 on the 106th, the script's
 // next op on the 107th. gE0CWait = the wait the CPU stands in (0 none; 1 = 2688, 2 = 268E, 3 = 26C4, 4 = 26D7, 5 = 26EE,
 // 6 = 2722). Not in CtScene: a savestate's layout stays (the hold is not kept across one).
-// THE PICTURE'S LIVE BYTES. TMW / TSW ($7F:1522 / 1523) and BG2SC ($7F:14F1) are indirect HDMA data (channels 4 and 0):
-// the PPU reads them line by line on the picture drawn AFTER a pass's stores, while that picture's window and scroll
-// tables are the set the pass BEFORE built (the NMI points the channels by `$0153` ahead of the pass). So 26FA-271B's
-// three stores show one picture before the tables of their own pass do: the routine's last picture has no window left
-// (TMW 00) over the last circle's tables. MEASURED on the rule's cartridge, playthrough leg 95: the picture of the frame
-// `$0139` turns 0D (f83008 there) shows BG1 whole -- the circle of `$0354` = 03 the frame before built masks nothing --
-// where the port, which draws a picture from one pass's state, kept the circle a picture longer (545 px).
-// gE0CAhead: the pass just run was 26E4's last (`$1DFF` = 01: the next DEC falls through to 26F6), so the picture drawn
-// from its state takes those three bytes as 26F6-271B leave them (CtVmHdmaAhead; the WRAM keeps the pass's own).
-int CtVmHdmaAhead(const uint8_t* w128, int off7f) {
-  if (gE0CAhead && gE0CWait == 5 && w128) {
-    if (off7f == 0x1522 || off7f == 0x1523) return 0x00;                     // 2700 / 2704
-    if (off7f == 0x14F1) return (uint8_t)(w128[0x1D7F] | w128[0x1D85]);      // 2715-271B
-  }
-  return w128 ? w128[0x10000 + (off7f & 0xFFFF)] : 0;
-}
+// THE PICTURE'S LIVE BYTES: CtVmHdmaAhead / CtSceneHdmaAheadFrame, below CtSceneTick.
 static void ctObjSlotFrame(CtScene* sc);
 static void ctXferReorigin(CtScene* sc, int layer);
 static void ctXferBuild(uint8_t* s, int layer);
 static void ctXferUpload(const uint8_t* s, int wordAt);
-static void ctE0C00DE(CtScene* sc) { CtHdmaTableBuild(sc->mem->s); ctObjSlotFrame(sc); }   // C0/00DE
+static void ctE0C00DE(CtScene* sc) {                                                       // C0/00DE
+  if (gAheadSpec) return;          // (the look-ahead's copy: FD/C2C1 and FD/E39C write no byte it reads; their statics stay)
+  CtHdmaTableBuild(sc->mem->s); ctObjSlotFrame(sc);
+}
 static void ctE0CCircle(Mem* m) {                                                          // C0/2725
   w8(m, 0x7E0354, r8(m, 0x7E013C));
   uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 272A LDA $53 / BEQ
@@ -5621,21 +5611,23 @@ static int ctE0CDec(Mem* m) {                                                // 
 // 264F-2688: the entry's own frame (the main loop's head ran before it, C0/00B1).
 static void ctEntry0CBegin(CtScene* sc) {
   Mem* m = sc->mem; uint8_t* s = m->s;
-  ctXferBuild(s, 0);                                                         // 2658 JSR C0/75E9 (D = $1D00)
-  ctXferReorigin(sc, 1);                                                     // 265C JSR C0/74E8
-  ctXferReorigin(sc, 2);                                                     // 265F JSR C0/74F7
+  if (!gAheadSpec) {               // (the look-ahead's copy: the builds write no byte it reads, and the NMI's upload is not the pass)
+    ctXferBuild(s, 0);                                                       // 2658 JSR C0/75E9 (D = $1D00)
+    ctXferReorigin(sc, 1);                                                   // 265C JSR C0/74E8
+    ctXferReorigin(sc, 2);                                                   // 265F JSR C0/74F7
+  }
   ctE0C00DE(sc);                                                             // 2662
   w8(m, 0x7E0146, 0x02);                                                     // 2665
   w8(m, 0x7F1520, 0x13); w8(m, 0x7F1522, 0x11); w8(m, 0x7E1DFD, 0x11);       // 2669-2675
   w8(m, 0x7F14F1, r8(m, 0x7E1D7F)); w8(m, 0x7F1523, r8(m, 0x7E1D7F));        // 2678-267F
   w8(m, 0x7E1DFF, 0x20);                                                     // 2683
+  gE0CWait = 1;
+  if (gAheadSpec) return;          // (the pass ends in 2688's wait: what its NMI does below is not the pass's)
   // 2688 JSR C0/EC60: this wait's NMI takes `$46` = 02 -- EAFC `LDX $1D7E / STX $48 / JSR C0/7F62` ($0800 bytes of the
   // buffer to BG2's word), `STZ $46` (the next tick's, xferNmi46), EB06 `LDA $1D7D / ORA #01 / STA $7F14F0`.
   ctXferUpload(s, 0x1D7E);
   w8(m, 0x7F14F0, (uint8_t)(r8(m, 0x7E1D7D) | 0x01));
   sc->xferNmi46 = 1;
-  gE0CAhead = 0;
-  gE0CWait = 1;
 }
 // One frame inside the routine, from the wait the CPU stood in to the next one. Returns 1 when 2722's wait has ended
 // (the `RTS` into C0/00B4: the iteration goes on from C0/274D).
@@ -5667,7 +5659,6 @@ static int ctEntry0CFrame(CtScene* sc) {
     w8(m, 0x7E0128, (uint8_t)(r8(m, 0x7E0128) & ~0x20));                     // 2711 TRB $28
     w8(m, 0x7F14F1, (uint8_t)(r8(m, 0x7E1D7F) | r8(m, 0x7E1D85)));           // 2715-271B
     ctE0C00DE(sc);                                                           // 271F
-    gE0CAhead = 0;
     gE0CWait = 6; return 0;                                                  // 2722 BRL C0/EC60
   default:
     gE0CWait = 0; return 1;                                                  // EC60's RTS: back in the main loop
@@ -5688,7 +5679,6 @@ L26E4:
   ctE0CCircle(m);
   w8(m, 0x7E013C, (uint8_t)(r8(m, 0x7E013C) - 2));                           // 26E7 DEC $3C / DEC $3C
   ctE0C00DE(sc);
-  gE0CAhead = r8(m, 0x7E1DFF) == 0x01;                                       // (26F1's DEC will leave the loop)
   gE0CWait = 5; return 0;                                                    // 26EE
 }
 // The main loop is inside C0/264F this frame (asked before the tick, as CtSceneMainLoopParked): every such frame ends in
@@ -5787,6 +5777,14 @@ static int vmRuleIfast(void) {
   return g_vmRuleIfast;
 }
 static void ctFolInline(CtScene* sc, int n);
+// C0/21E1's entries that run inside the pass and return to it (0B and 0C, with frame loops of their own, are the tick's).
+static void ct21E1Entry(CtScene* sc, int st39) {
+  if (st39 == 1 || st39 == 2) ctIrisFrame(sc);
+  else if (st39 == 4 || st39 == 5) ctColCircleFrame(sc);
+  else if (st39 >= 7 && st39 <= 0x0A) ctFixedCircleFrame(sc);
+  else if (st39 == 6 || st39 == 0x0E) ctLineFrame(sc);
+  else ctWipeFrame(sc);
+}
 void CtSceneTick(CtScene* sc) {
   // An op 0xDF/0xE1 has run: the ROM is spinning inside C0/3B71 until the vblank and then reboots, so no leg of
   // the main loop happens again in this scene (only the NMI, which is the host's).
@@ -5949,11 +5947,7 @@ void CtSceneTick(CtScene* sc) {
       // (263D `LDA #80 / STA $00010F` comes after the waits: the host writes it on the last one, field.c e5FieldWaits)
       sc->seqReq = 0x85; sc->seqHas = 1;                                     // 2649 LDA #85 / JML C3:0000
     }
-    if (st39 == 1 || st39 == 2) ctIrisFrame(sc);
-    else if (st39 == 4 || st39 == 5) ctColCircleFrame(sc);
-    else if (st39 >= 7 && st39 <= 0x0A) ctFixedCircleFrame(sc);
-    else if (st39 == 6 || st39 == 0x0E) ctLineFrame(sc);
-    else ctWipeFrame(sc);
+    ct21E1Entry(sc, st39);
     // C0/00B4 JSR C0/274D: the caption requests in $0154 bits 2/3/4 and, with none of them, bit 5's C0/2758: a chest's box
     // closed (`$29 = 0D`) when its tile $015D/$015E (field.c's probe, C0/1E52) leaves the camera (move.c CtVmCaption274D).
     CtVmCaption274D(sc->mem->s, gRomImg, (int)gRomImgLen);
@@ -6050,6 +6044,7 @@ void CtSceneTick(CtScene* sc) {
       w8(sc->mem, 0x7E1180 + (uint32_t)n * 2, ipw & 0xFF);
       w8(sc->mem, 0x7E1181 + (uint32_t)n * 2, (ipw >> 8) & 0xFF); }
     if (sc->rebootReq) return;                          // op 0xDF/0xE1 never returned to the runner (C0/3B71)
+    if (gAheadStop) return;                             // (the look-ahead's copy met a sound JSL: CtSceneHdmaAheadFrame)
     if (sc->sndPosted) {                                // this visit's JSL $C7:0004 was priced
       sc->sndPosted = 0;
       if (sc->sndFreezeFrames > 0) {                    // frames lost: suspend here, resume on the return frame
@@ -6065,6 +6060,9 @@ void CtSceneTick(CtScene* sc) {
       if (!vmRuleIfast() && sc->rasterLine + SND_TAIL_LINES >= 225) sc->sndPostResumeFreeze = 1;   // same frame, but the tail will overrun the NMI
     }
   }
+  // The look-ahead's copy ends with the runner (CtSceneHdmaAheadFrame): what follows -- FD/C2C1, FD/FFF7, C0/A810, the drain,
+  // the draw -- writes none of the shared indirect bytes.
+  if (gAheadSpec) return;
   // A visit that began op 0xFF's own fade (C0/3FBB, `< $90`: a $C3 sequence or the $FD warp) never returns: its loop
   // `3FC1 DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60` holds the CPU until the jump, so nothing after the runner
   // runs in that iteration -- not C0/00C7's FD/C2C1 (the table set and its `$0153` flip), not the drain, not the draw --
@@ -6357,6 +6355,176 @@ void CtSceneTick(CtScene* sc) {
     if (legsOn()) CtAnimDrawPass(m->s, NULL);
   }
   ctXferAfterVm(sc);
+}
+
+// THE PICTURE'S LIVE BYTES. The field's HDMA tables are double-buffered (FD/C2C1 writes the set `$0153` names, and the NMI
+// after the pass, FD/C1EE, points the channels at it), but the DATA an indirect entry points at is read by the PPU line by
+// line while the picture is drawn. Every set's channel 4 reads `$7F:1520-1523` (TM / TS / TMW / TSW, DMAP 44 on $212C) and
+// channel 0 `$7F:14F0-14F3` (BG1SC-BG4SC, DMAP 44 on $2107) -- the same bytes for both sets (field_hdma_tables.md), unlike
+// the per-set data ($1508-$151F, $152C-$1537, the window buffers), which the next pass writes in the OTHER set. Under the
+// rule's infinitely fast CPU the main loop's next pass runs whole at the top of vblank, before the picture's lines, so the
+// picture that shows pass N's tables and shadows (the port's picture of tick N) reads those shared bytes as pass N+1 leaves
+// them. Pass N+1 writes them in the ROM's order: C0/21E1's entries at C0/00B1 (C0/2216-271B), then the event runner at
+// C0/00C4 -- the window wipe's completion C0/4070 / C0/4102 (op FF 92 / 93), and any script op that stores to them; nothing
+// after the runner does (FD/C2C1, FD/FFF7, C0/A810, the drain and the draw store none of them). The wipe's completion is
+// NOT preceded by a clear of its own: in the pass of C3/01E4's 32nd call C0/22D8 still takes its 22DD arm (TMW / TSW 17),
+// C3/023F clears `$0350` inside that call, and the op's visit then stores 00 -- MEASURED on the rule's cartridge, the
+// attract's loc 01C (`ct.exe --monitor 7F1522:2,7E0350:1,7E0139:1 --from saves/attract_cena_inicial_rule.state --diff
+// --writer`): `$7F:1522` = 1717 by C0:22E7 from f767, 0000 by C0:410A on f798, the frame C3:023F clears `$0350` and C0:4100
+// `$0139`. So the picture takes the bytes from the next pass itself: CtSceneTick run on a copy of this WRAM and scene, from
+// its head to the runner's end. What the copy cannot run is the host's: the joypad latch (C2/84EC, the NMI's) is taken with
+// the held pad unchanged, so `$00F0`/`$00F1` (`(held ^ previous) & held`) and their mapped `$00F6`/`$00F7` (C2/8555) read 0
+// -- the next frame's pad is not known when this picture is composed; no VRAM DMA (g_ctVramSink); and no SPC: a staged
+// `JSL C7:0004` is not posted, and the copy's pass ends with that visit (only the host's SPC can price it, and a post that
+// parks the cartridge's CPU is where the picture's lines begin). The module state the tick keeps outside the WRAM is put back
+// afterwards (ctAheadStatics, move.c CtVmMoveStatics), so the live tick never sees the copy's. The host's own legs before
+// the next tick (C0/881E's step and touch scan, the camera's request) are this frame's on the copy. MEASURED on the rule's
+// cartridge: playthrough leg 95 (loc 0AC, Magus's hall), the picture of the frame `$0139` turns 0D (f83008 there) shows BG1
+// whole -- 26FA-271B's TMW 00 over the last circle's tables (479 px at lag -1 when the port kept the circle a picture
+// longer); leg 137 (loc 1AD), the first picture of C0/2589 (f66667) is BG3 alone on black -- 25B1-25BF's TM 04 / TS 13 and
+// TMW 17 / TSW 00 while that picture's CGADSUB (channel 6's data, the set the pass built) is still 00; the attract's five
+// wipe completions (op 93 at cartridge f798 / f5399, op 92 at f2458 / f3468 / f7028): the next picture shows no window
+// column (211 px each, x 0 or 255, without the look-ahead; f2459 / f3469 / f5400 also when the copy stops before the runner).
+static Mem gAheadMem;                 // the copy the next pass ran on
+static CtScene gAheadSc;              // (its scene: the pass writes C mirrors too, kept off the live one)
+static const uint8_t* gAheadOf;       // the WRAM image gAheadMem was taken from this frame (NULL: none)
+size_t CtVmMoveStatics(uint8_t* buf, int save);   // move.c
+// This file's state outside the WRAM and the scene that a tick writes (the per-pass latches, the lead's step bookkeeping,
+// the counters), saved before the copy's pass and put back after it.
+static size_t ctAheadStatics(uint8_t* buf, int save) {
+  struct { void* p; size_t n; } v[] = {
+#define AV(x) { (void*)&(x), sizeof(x) }
+    AV(gLoadPostMode), AV(gLoadPostOn), AV(gLoadPostN), AV(gLoadPostDone), AV(gLoadPost), AV(gLoadPostCyc),
+    AV(gLoadPostObjsLeft), AV(g_ctVmItemOps), AV(g_ctVmAnimOps), AV(g_ctVmPartyOps), AV(gWmDropped), AV(gSlotSeen),
+    AV(gSlotSeenN), AV(gE0CWait), AV(gHdmaBuilt), AV(gFfFadeBegan), AV(g_initLastOp), AV(g_leadPlaceSeq), AV(gOpCostSum),
+    AV(gOpCostN), AV(g_ranB0), AV(g_landedB0), AV(gMvaCalls), AV(gMvaGated), AV(gSolidHit), AV(gUnplMover), AV(g_leadTk),
+    AV(g_folPushed), AV(g_folInl), AV(g_folVx), AV(g_folVy), AV(g_daRingPend), AV(g_daObj), AV(g_daPreAC), AV(g_daPreAD),
+    AV(g_daSaveIdx), AV(g_daSave), AV(g_leadDefer), AV(g_leadDeferTick), AV(g_leadDeferX), AV(g_leadDeferY),
+    AV(g_leadFromOk), AV(g_leadFromTick), AV(g_leadFromX), AV(g_leadFromY), AV(gVmTick), AV(g_leadInstalled),
+    AV(g_leadFromLocked), AV(g_leadAnimPend), AV(g_leadAnimPendTick), AV(g_vmBodyLeg), AV(g_leadAnimRanTick),
+    AV(g_leadHostTick), AV(g_leadHostGateOff), AV(g_leadTakenTick), AV(g_carrySong), AV(g_loadSongPrice), AV(gDrawGraded),
+    AV(gDrawTotal), AV(gTbResumeArmed), AV(gObjSlotCalls), AV(g_ctLzSpriteCycles)
+#undef AV
+  };
+  size_t at = 0;
+  for (size_t k = 0; k < sizeof v / sizeof v[0]; k++) {
+    if (buf) { if (save) memcpy(buf + at, v[k].p, v[k].n); else memcpy(v[k].p, buf + at, v[k].n); }
+    at += v[k].n;
+  }
+  return at;
+}
+static uint8_t gAheadKeep[4096], *gAheadKeepMv;
+// CT_HDMAAHEADTRACE=1: one line per frame whose look-ahead handed a shared byte other than the live one, and one per frame
+// whose real next tick left them other than the copy did (a host input the copy did not have, or a sound JSL it stopped at).
+static int gAheadTr = -1, gAheadTrN;
+// The copy's debug output. A trace switch (any environment name with TRACE in it) prints from inside CtSceneTick, and
+// the copy is not the game: its lines would read as work the real pass never did (a wipe line twice, a sound post the
+// copy never makes). While a trace is on, stdout and stderr go to the null device for the copy's pass.
+#ifdef _WIN32
+#include <io.h>
+#define CT_DUP _dup
+#define CT_DUP2 _dup2
+#define CT_CLOSE _close
+#define CT_NULLDEV "NUL"
+#else
+#include <unistd.h>
+#define CT_DUP dup
+#define CT_DUP2 dup2
+#define CT_CLOSE close
+#define CT_NULLDEV "/dev/null"
+#endif
+extern char** environ;
+static int gAheadMuteOn = -1, gAheadMuteFd[2] = { -1, -1 };
+static FILE* gAheadNull;
+static void ctAheadMute(int on) {
+  if (gAheadMuteOn < 0) {
+    gAheadMuteOn = 0;
+    for (char** e = environ; e && *e && !gAheadMuteOn; e++) {
+      char name[96]; size_t n = 0;
+      while ((*e)[n] && (*e)[n] != '=' && n < sizeof name - 1) { name[n] = (*e)[n]; n++; }
+      name[n] = 0;
+      if (strstr(name, "TRACE")) gAheadMuteOn = 1;
+    }
+    if (gAheadMuteOn && !(gAheadNull = fopen(CT_NULLDEV, "w"))) gAheadMuteOn = 0;
+  }
+  if (!gAheadMuteOn) return;
+  fflush(stdout); fflush(stderr);
+  if (on) {
+    gAheadMuteFd[0] = CT_DUP(fileno(stdout)); gAheadMuteFd[1] = CT_DUP(fileno(stderr));
+    CT_DUP2(fileno(gAheadNull), fileno(stdout)); CT_DUP2(fileno(gAheadNull), fileno(stderr));
+  } else {
+    if (gAheadMuteFd[0] >= 0) { CT_DUP2(gAheadMuteFd[0], fileno(stdout)); CT_CLOSE(gAheadMuteFd[0]); }
+    if (gAheadMuteFd[1] >= 0) { CT_DUP2(gAheadMuteFd[1], fileno(stderr)); CT_CLOSE(gAheadMuteFd[1]); }
+    gAheadMuteFd[0] = gAheadMuteFd[1] = -1;
+  }
+}
+static uint8_t gAheadPred[8], gAheadPredOk;
+static const uint16_t kAheadBytes[8] = { 0x1520, 0x1521, 0x1522, 0x1523, 0x14F0, 0x14F1, 0x14F2, 0x14F3 };
+void CtSceneHdmaAheadFrame(CtScene* sc) {
+  if (gAheadTr < 0) { const char* e = getenv("CT_HDMAAHEADTRACE"); gAheadTr = (e && *e && *e != '0'); }
+  if (gAheadTr && gAheadPredOk && sc && sc->mem) {          // the real tick after the last look-ahead, against it
+    char b[96]; int n = 0, d = 0;
+    for (int k = 0; k < 8; k++) {
+      uint8_t live = sc->mem->hi[0x10000 + kAheadBytes[k] - 0x10400];
+      if (live != gAheadPred[k]) d = 1;
+      n += snprintf(b + n, sizeof b - (size_t)n, " %02X/%02X", gAheadPred[k], live);
+    }
+    if (d) fprintf(stderr, "hdmaahead t%d MISS (pred/real TM TS TMW TSW SC0-3):%s\n", gAheadTrN, b);
+  }
+  gAheadPredOk = 0;
+  gAheadOf = NULL;
+  gAheadTrN++;
+  if (!sc || !sc->mem || sc->rebootReq || sc->exitCommitted) return;   // no pass follows (CtSceneTick's own early outs)
+  Mem* m = sc->mem;
+  if (CtSceneXferFrame(sc) == CT_XF_STYLE) return;           // C0/179A's frame: C0/00DE and the NMI, no writer of them
+  memcpy(&gAheadMem, m, sizeof gAheadMem);
+  memcpy(&gAheadSc, sc, sizeof gAheadSc);
+  gAheadSc.mem = &gAheadMem; gAheadSc.ownMem = 0;
+  gAheadMem.s[0x00F0] = 0; gAheadMem.s[0x00F1] = 0;          // C2/84EC with the held pad unchanged: no new press
+  gAheadMem.s[0x00F6] = 0; gAheadMem.s[0x00F7] = 0;          //   (and C2/8555's mapping of it)
+  if (ctAheadStatics(NULL, 0) > sizeof gAheadKeep) return;
+  ctAheadStatics(gAheadKeep, 1);
+  if (!gAheadKeepMv) gAheadKeepMv = (uint8_t*)malloc(CtVmMoveStatics(NULL, 0));
+  if (!gAheadKeepMv) return;
+  CtVmMoveStatics(gAheadKeepMv, 1);
+  CtVramSinkFn vs = g_ctVramSink; g_ctVramSink = NULL;
+  const int keepWm = gWm;
+  // The copy shares the script heap `raw` with the live scene; the one store into it (vmTouchPush's `$7F:3781/3782`
+  // mirror) is put back after the pass.
+  uint8_t rawKeep[2] = { 0, 0 };
+  if (sc->raw) { rawKeep[0] = sc->raw[0x1781]; rawKeep[1] = sc->raw[0x1782]; }
+  ctAheadMute(1);
+  gWm = 0; gAheadSpec = 1; gAheadStop = 0;
+  CtSceneTick(&gAheadSc);
+  const int stopped = gAheadStop;
+  gAheadSpec = 0; gAheadStop = 0; gWm = keepWm; g_ctVramSink = vs;
+  ctAheadMute(0);
+  if (sc->raw) { sc->raw[0x1781] = rawKeep[0]; sc->raw[0x1782] = rawKeep[1]; }
+  CtVmMoveStatics(gAheadKeepMv, 0);
+  ctAheadStatics(gAheadKeep, 0);
+  gAheadOf = m->s;
+  if (gAheadTr) {
+    char b[96]; int n = 0, d = 0;
+    for (int k = 0; k < 8; k++) {
+      uint8_t live = m->hi[0x10000 + kAheadBytes[k] - 0x10400], a = gAheadMem.hi[0x10000 + kAheadBytes[k] - 0x10400];
+      gAheadPred[k] = a; if (a != live) d = 1;
+      n += snprintf(b + n, sizeof b - (size_t)n, " %02X/%02X", live, a);
+    }
+    gAheadPredOk = 1;
+    if (d || stopped) fprintf(stderr, "hdmaahead t%d%s (live/ahead TM TS TMW TSW SC0-3):%s\n", gAheadTrN,
+                              stopped ? " STOP-SND" : "", b);
+  }
+}
+// One shared indirect byte of bank $7F as this picture's lines read it.
+int CtVmHdmaAhead(const uint8_t* w128, int off7f) {
+  if (!w128) return 0;
+  if (gAheadOf && w128 == gAheadOf) return ((const uint8_t*)&gAheadMem)[0x10000 + (off7f & 0xFFFF)];
+  return w128[0x10000 + (off7f & 0xFFFF)];
+}
+// ...and the whole bank $7F so (the tables and their data, for a walk of a channel's lines).
+const uint8_t* CtVmHdmaAheadBank(const uint8_t* w128) {
+  if (gAheadOf && w128 == gAheadOf) return (const uint8_t*)&gAheadMem + 0x10000;
+  return w128 + 0x10000;
 }
 
 int CtSceneActorCount(const CtScene* sc) { return sc->nobj; }
@@ -7644,6 +7812,9 @@ static int vmSoundPostMem(Mem* mem, int blen, int startLine) {   // the `JSL $C7
               fprintf(stderr, "[snd] blen=%-4d rawloc=%-3d cmd=%02X p1=%02X p2=%02X p3=%02X sink=%d\n",
                       blen, L[0] | (L[1] << 8), m[0], m[1], m[2], m[3], gSoundSink.post ? 1 : 0); } }
   int rr = -1;
+  // The look-ahead's copy (CtSceneHdmaAheadFrame): the SPC is the host's, so the JSL is neither posted nor priced. A staged
+  // command stops the copy's pass after this visit; the teardown below is the routine's own.
+  if (gAheadSpec) { if (mem->s[0x1E00]) gAheadStop = 1; w8(mem, 0x7E1E00, 0x00); return -1; }
   if (gLoadPostOn && gSoundSink.post && mem->s[0x1E00]) {      // the load's last JSLs: queued for its last frame (above)
     if (gLoadPostN < 32) { gLoadPostCyc[gLoadPostN] = g_ctLzSpriteCycles - LOAD_POST_HEAD * gLoadPostObjsLeft - LOAD_POST_TAIL_FIXED;
                            memcpy(gLoadPost[gLoadPostN++], mem->s + 0x1E00, 4); }

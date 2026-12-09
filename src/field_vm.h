@@ -7,9 +7,13 @@
 #include "ct_vm.h"
 
 int  CtSceneEntry0CHold(const CtScene* sc);      // before the tick: the main loop is inside C0/264F (C0/21E1's entry 0C) this frame
-// An indirect HDMA byte ($7F:`off7f`: TMW / TSW $7F:1522 / 1523, BG2SC $7F:14F1) as the picture drawn from the pass just
-// run reads it. The one modelled case is C0/26F6-271B; the general mechanism is OPEN (docs/ROADMAP.md F19).
+// A bank-$7F byte the PPU's HDMA reads while the picture drawn from the pass just run is shown ($7F:`off7f`: channel 4's
+// TM / TS / TMW / TSW $7F:1520-1523, channel 0's BG1SC-BG4SC $7F:14F0-14F3, any table or data byte), as the next pass
+// leaves it: CtSceneHdmaAheadFrame runs that pass (CtSceneTick) on a copy, once a field frame that ticked, before the
+// picture; the live byte when no copy was taken or the pass does not change it.
+void CtSceneHdmaAheadFrame(CtScene* sc);
 int  CtVmHdmaAhead(const uint8_t* w128, int off7f);
+const uint8_t* CtVmHdmaAheadBank(const uint8_t* w128);   // the whole bank $7F so (its +0 is $7F:0000)
 uint8_t* CtFieldSceneBakeLayersOffPrio(void* h, int layersOff, int* outW, int* outH, uint8_t** outCov, uint8_t** outPrio);   // the bake without BL bits, with that compose's own priority mask
 int   CtFieldSceneSetBg2Lines(void* h, const int16_t* hofs, const int16_t* vofs, int narrow);   // BG2's scroll, a pair a line (HDMA channel 2); NULL = one scroll
 

@@ -521,6 +521,14 @@ PICTURES = {
     # where CD/3ED2 shipped the fight's last effect OBJ sheets (CD:1308's words, from $7E:2D00): a tilemap word with a
     # character below 256 draws them (the x=0 column, 52 px at f54706).
     'fight-sheets-are-low-bg-characters': dict(leg='93_ozzie_way', at=0, frames=54706, lag=-2, own=True, clock=True),
+    # Leg 93 (Ozzie's hall, after its fights): BG2's word $7E:D0BE = 1C00, the tail of a column's 32-word DMA, holds from
+    # before the fights on; the hall's fights leave it as it was, so it stays known (move.c CtVmBgKnownFightLeave).
+    'fight-leaves-bg-words-known': dict(leg='93_ozzie_way', at=0, frames=54634, lag=-2, own=True, clock=True),
+    # The shared indirect HDMA bytes ($7F:1520-1523 TM/TS/TMW/TSW, $7F:14F0-14F3) are read live by the PPU, so picture N
+    # shows them as pass N+1 leaves them (ct_vm.c CtSceneHdmaAheadFrame: the whole next pass on a copy). Leg 137: the
+    # first picture after the FF 9A store (a box x97-159 y59-187, 2668 px); leg 95: a window box (x74-165 y7-109).
+    'ff9a-first-picture-reads-the-next-pass': dict(leg='137_lavos_spawns_summit', at=0, frames=66667, lag=-2, own=True, clock=True),
+    'window-box-reads-the-next-pass': dict(leg='95_magus', at=0, frames=83008, lag=-2, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),

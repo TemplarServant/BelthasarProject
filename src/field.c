@@ -122,6 +122,7 @@ static struct {
 static int g_noPace = 0;            // CT_NOPACE: no 60fps governor / vsync (headless drives)
 static int g_ruleAudio = 0;         // the rule (CtAudioRuleOn) applies to this run's SPC: it stands for the cartridge's
                                     //   (not a WRAM-seeded run without the oracle's SPC); set in main()
+static int g_vmTickedFrame;         // this frame ran the event VM's tick (CtSceneTick): the look-ahead follows it
 static int g_fieldIrqLine = -1;     // the field's V-IRQ line this frame (211, or -1): the line a field script's JSL meets
 static int g_sndPaced = 0;          // a paced real-time host (not --selftest, not CT_NOPACE): the SPC runs one frame per
                                     //   engine frame (hostPace), so the driver answers a post as the console's does
@@ -3087,6 +3088,17 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
 // halves) the sprite's colour to it in 5 bits, as ppu_handlePixel does with the sub pixel the sprite is. Example: the
 // Manoria cathedral (loc 081, header $B4: TM BG3, TS BG1 BG2 OBJ, CGADSUB $24), whose sunbeams brighten the sprites under them.
 static uint8_t g_objSubOn, g_objSubSub, g_objSubHalf;
+// ...and OBJ on NO screen that reaches the picture: TM without OBJ (bit 4, as channel 4 ships it to this picture), and no
+// sub screen OBJ the math can show -- TS without OBJ, CGWSEL not adding the sub screen, or CGADSUB with no layer in the math
+// (the PPU's main pixel takes the sub pixel only where its own layer has the math: snes/ppu.c ppu_handlePixel). The sprites
+// draw nothing then. MEASURED on the rule's cartridge, playthrough leg 137 (loc 1AD): the first picture of C0/2589 (f66667:
+// TM 04 / TS 13, CGWSEL 02, CGADSUB 00 as channel 6 ships it) is all black, Crono's sprite too (406 px in the port).
+// The PPU decides it a line at a time: TM / TS are channel 4's data and CGADSUB channel 6's, both per line in a text box's
+// modes (FD/C2C1 modes 1 / 2: ch4 reads $1524 / $1528 on the box's lines, ch6 the box's gradient records $1538 / $1600 --
+// CGADSUB 01 / 81, BG1's math -- field_hdma_tables.md), and CGWSEL ($0BDE) is the picture's. So the rule is kept per line
+// (g_objNoScreenRow, from the tables the picture's set holds: fieldHdmaWalk); g_objNoScreen = some line has it.
+static int g_objNoScreen;
+static uint8_t g_objNoScreenRow[CAMH];
 static uint8_t g_objSubMask[FIELD_WMAX * CAMH], g_objSubRgb[FIELD_WMAX * CAMH * 3];
 // g_objSubMask is a level: a sprite pixel of priority p is the sub pixel there when p < the mask (the main pixel is
 // a BG's that beats it and has the math) and p >= g_objSubTop (it wins the sub screen's own BG pixel). OBJ on the sub
@@ -3279,12 +3291,13 @@ static inline int bgWinIn(int x, int y) {
 static void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
   g_bg3WinOn = 0;
   if (!w128 || g_bgWinOn) return;
-  const uint8_t w34 = w128[0x0BDA], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522), tsw = w128[0x11523];
+  const uint8_t w34 = w128[0x0BDA], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522), tsw = (uint8_t)CtVmHdmaAhead(w128, 0x1523);
+  const uint8_t ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);
   if (!(w128[0x0128] & 0x20) || !(w34 & 0x02) || !(tmw & 0x04)) return;   // channel 5 off, BG3 not in window 1, or TMW keeps it
-  if ((w34 & 0x08) || ((w128[0x11521] & 0x04) && !(tsw & 0x04))) {       // (window 2 too, or BG3 kept on the sub screen)
+  if ((w34 & 0x08) || ((ts & 0x04) && !(tsw & 0x04))) {                   // (window 2 too, or BG3 kept on the sub screen)
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "bg3window: W34SEL=%02X TS=%02X TSW=%02X -- not window 1 alone on both screens, not drawn\n",
-                                   w34, w128[0x11521], tsw); }
+                                   w34, ts, tsw); }
     return;
   }
   int16_t L[256], Rr[256];
@@ -3364,13 +3377,14 @@ static uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix) {
 static void fieldColWindowRows(const uint8_t* w128) {
   g_colWinOn = 0; g_colObjMath = 0; g_colFixMap = 0; g_colObjOnSub = 0;
   if (!w128) return;
-  g_colObjOnSub = (w128[0x11521] & 0x10) && !(w128[0x11521] & ~w128[0x11520] & 0x0F);
+  const uint8_t tm = (uint8_t)CtVmHdmaAhead(w128, 0x1520), ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);   // (channel 4's, live)
+  g_colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);
   uint8_t wobj = w128[0x0BDB], cgw = w128[0x0BDE];
   g_colWinMath = fieldShippedMath(w128, g_colWinFix);             // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
   g_colWinHalf = (g_colWinMath & 0x40) && !(cgw & 0x02);
-  g_colWinAddSub = (cgw & 0x02) && w128[0x11521] != 0;            // CGWSEL bit 1 with a sub screen: the sub pixel is added
+  g_colWinAddSub = (cgw & 0x02) && ts != 0;                       // CGWSEL bit 1 with a sub screen: the sub pixel is added
   g_colWinPrevent = (cgw >> 4) & 3;                               //   (and the prevent mode: 0 never, 1 outside, 2 inside, 3 always)
-  g_colObjMath = (w128[0x11520] & 0x10) && (g_colWinMath & 0x10) && (cgw & 0xC0) == 0;   // OBJ on the main screen, with math
+  g_colObjMath = (tm & 0x10) && (g_colWinMath & 0x10) && (cgw & 0xC0) == 0;   // OBJ on the main screen, with math
   // (no clip, never prevented -- CGWSEL's high nibble clear -- and something to do: a fixed colour, or the half it takes
   //  when CGWSEL does not add the sub screen)
   g_colFixMap = (g_colWinMath & 0x27) && (cgw & 0xF0) == 0 &&
@@ -4857,6 +4871,7 @@ static int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const u
         continue;
       }
       if (winClip && !win) continue;                       // clip-only (no stencil): just not drawn here
+      if (g_objNoScreen && py >= 0 && py < CAMH && g_objNoScreenRow[py]) continue;   // OBJ on no screen that shows on this line
       if (g_objSubOn && px >= 0 && px < g_fw && py >= 0 && py < CAMH) g_objSubDone[(size_t)py * g_fw + px] = 0;
       if (g_objSubOn && px >= 0 && px < g_fw && py >= 0 && py < CAMH && p < g_objSubMask[(size_t)py * g_fw + px] &&
           p >= g_objSubTop[(size_t)py * g_fw + px]) {
@@ -6189,6 +6204,7 @@ extern uint8_t* g_ctLzMapVouch;                          // (lz.c ct_lz_map_to_w
 // follow -- a fight (the boot), a menu (the open), the overworld, a stage -- leave it not known; the load's packets and
 // map image, and a seed, make it known again.
 void CtVmBgWramMark(int lo, int hi, int known);
+void CtVmBgKnownFightEnter(const uint8_t* r); void CtVmBgKnownFightLeave(const uint8_t* r);
 extern void (*g_ctLzMapImageHook)(int lo, int hi);
 static void fieldLzImageKnown(int lo, int hi) { CtVmBgWramMark(lo, hi, 1); }
 static void fieldMapVouchForget(void) { memset(g_ctMapVouch, 0, sizeof g_ctMapVouch); CtVmBgWramMark(0xC800, 0xE000, 0); }
@@ -6817,7 +6833,7 @@ static void fieldVramSink(int word, const uint8_t* src, int bytes) {
 // from the CGRAM image (palette p = CGRAM 4p..4p+3). `cov` (NULL = every pixel) limits it to the bake's backdrop.
 static void fieldBg3PlaneRow(uint8_t* fb, int y, int line, int hofs, int pr, const uint8_t* s,
                              const uint8_t* covRow, int covW, int covX0) {
-  int sc = s[0x114F2], base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;   // $7F:14F2 (FD/C13F)
+  int sc = CtVmHdmaAhead(s, 0x14F2), base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;   // $7F:14F2 (FD/C13F)
   int ty = (line >> 3) & (high ? 63 : 31), fine = line & 7;
   for (int x = g_fx; x < g_fx + CAMW && x < g_fw; x++) {   // (the view's columns: the plane is 256 wide and wraps)
     if (covRow) { int cx = (covX0 + x) % covW; if (cx < 0) cx += covW; if (covRow[cx]) continue; }
@@ -6842,7 +6858,7 @@ static void fieldBg3PlaneRow(uint8_t* fb, int y, int line, int hofs, int pr, con
 // The caption plane's whole picture for the native frames between (fieldnative.h CtFieldNativeFx): one period of its map,
 // each priority apart -- fieldBg3PlaneRow's sample at every pixel.
 static void fieldCaptionPlaneImage(const uint8_t* s, CtFieldNativeFx* fx) {
-  int sc = s[0x114F2], base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;
+  int sc = CtVmHdmaAhead(s, 0x14F2), base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;
   int W = wide ? 512 : 256, H = high ? 512 : 256;
   if (fx->capW != W || fx->capH != H || !fx->capRgb[0]) {
     for (int p = 0; p < 2; p++) { free(fx->capRgb[p]); free(fx->capOpq[p]);
@@ -10775,6 +10791,7 @@ static void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
   s[0x0701] = s[0x0705] = s[0x0709] = s[0x070D] = 0xE0;
   memcpy(g_battleEndFeet, s + 0x1D0C, sizeof g_battleEndFeet); g_battleEndFeetOn = 1;   // (the picture after the ack, above)
   if (g_battleObjSaved) { memcpy(s + 0x0920, s + 0x12000, 0x14E0); g_battleObjSaved = 0; }   // C0/0905: $7F:2000 -> $0920
+  CtVmBgKnownFightLeave(s);                               // (the words of $7E:C800-$DFFF the fight left as they were)
   int outcome = h->glb[0x1EC];
   // ---- C1/B3BB: the end-of-battle staging teardown, unconditional (battle_end_teardown_survivor.md) ----
   //   1B3BB TDC / TAX / TAY
@@ -11241,6 +11258,7 @@ static void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
   memcpy(s + 0x12000, s + 0x0920, 0x14E0); g_battleObjSaved = 1; g_battleEndFeetOn = 0;
   // ...and what the field's NMI last shipped to the PPU, which the boot's pictures keep (fieldOamDraw's g_oamOv*)
   memcpy(g_bootOam, s + 0x0700, sizeof g_bootOam); memcpy(g_bootVram, g_fieldVram, sizeof g_bootVram);
+  CtVmBgKnownFightEnter(s);                               // (what the fight leaves of $7E:C800-$DFFF stays known: move.c)
   g_bootHave = 1; g_ringForeign = 1; fieldMapVouchForget();                      // (a fight's programs write VRAM the image does not follow)
   g_bootSheetDone = 0;                                    // (CC/E1B0's upload is this boot's: fieldBootObjSheet)
   // MEASURED on the rule's cartridge, playthrough leg 117 (Kajar, the fight from f18437): the statue's OBJ palette 2,
@@ -11352,7 +11370,7 @@ static int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, in
   // from C0/22D8's else arm, only for `$013C < 2`). The closing ones (94/95, `$013C` 3 and 2) do not: their completion
   // writes `$19 = 0` and `$0139 = 0` and leaves TMW at $17 with the edge fully closed, so the screen stays black after
   // the curtain shuts.
-  if (!wram || !(wram[0x11522] & 0x17)) return 0;
+  if (!wram || !(CtVmHdmaAhead(wram, 0x1522) & 0x17)) return 0;   // (TMW as this picture's lines read it: ct_vm.c CtVmHdmaAhead)
   // ...and only window 2's. The wipe hands window 2 to every layer (C0/22D8: $0BD9/$0BDA/$0BDB = $88); the iris (C0/2214)
   // arms TMW = $17 too, but with W12SEL = $22 (window 1 on BG1/BG2) and tables of (left, right) pairs.
   if (!(wram[0x0BD9] & 0x88)) return 0;
@@ -20078,7 +20096,7 @@ int main(int argc, char** argv) {
     else if (!battlePhase && !inWorld && f.vm && !loadFadeEntry && fade != 3 && !coldResetHold && !fieldHeld &&
         !gameOver && CtSceneSequence(f.vm) < 0 && !rebootReq && ffPro != 1 && ffPro != 2) {   // (op 0xFF's own fade: the
       if (g_fieldAudio) CtAudioPorts(g_fieldAudio, NULL, g_ctApuOut);   // what a script's pointer read of $2140-3 finds
-        CtSceneTick(f.vm); }   // the event VM: frozen in battle and on the overworld      //  scheduler is inside its visit)
+        CtSceneTick(f.vm); g_vmTickedFrame = 1; }   // the event VM: frozen in battle and on the overworld      //  scheduler is inside its visit)
     else if (gameOver && !battlePhase && f.vm) {      // ...what the defeat's passes DO run: C0/02A0's `JSR C0/00EB` (the camera,
       if (goPhase == 2) CtSceneDefeatFadeFrame(f.vm);  //   FD/C2C1, FD/E39C -- the room's colour animation goes on) and the fade's
       else CtSceneReturnWaitFrame(f.vm);               //   C0/881E + FD/FFF7
@@ -20728,6 +20746,23 @@ int main(int argc, char** argv) {
     // every frame beside the camera's; a layer that has moved away from BG1 is re-baked sampled at its offset, because
     // the field crops one canvas at the camera (e.g. the Blackbird's parallax clouds, loc 16E; Zeal's starfield, 0AD).
     int layerMoved = 0;
+    // The shared indirect HDMA bytes this picture's lines read ($7F:1520-1523, $7F:14F0-14F3): the next pass, run on a copy
+    // of this WRAM and scene (ct_vm.c CtSceneHdmaAheadFrame; CtVmHdmaAhead reads them). The field's frames only, as fieldNmi
+    // below, and only after a frame whose main loop ran (g_vmTickedFrame): a frame the field stands still in (a fight's
+    // return, a menu over the field, a stage, a load) has no pass the next one would go on from.
+    // The copy runs the NEXT pass, so it takes the next frame's C0/2848 test, not this one's: the ramp's 2860 `CMP #0F` (and
+    // its other ends above: a sequence or a gate warp staged, the $011E skip) reads what this pass left, and the frame that
+    // finds the ramp done is a main-loop frame -- C0/21E1 runs on it. MEASURED, playthrough leg 86 (the cartridge's f15185,
+    // the first C0:2439 store of `$7F:1522` = 17 on the frame after the ramp's $0F iteration): a copy that kept this
+    // frame's ramp skipped C0/21E1 and saw 00.
+    if (f.vm && inLoadFade && fade == 2 && loadRamp) {
+      const uint8_t* rwn = CtWramSys(fieldWram());
+      int nextLF = !(CtSceneSequence(f.vm) >= 0 || CtSceneGateWarp(f.vm) >= 0 || loadRampSkip || (rwn && rwn[0x0119] >= 0x0F));
+      CtSceneSetLoadFadeIn(f.vm, nextLF);
+    }
+    CtSceneHdmaAheadFrame((f.sd && f.vm && !battlePhase && !inWorld && (!menuPhase || fieldHeld) && g_vmTickedFrame) ? f.vm : NULL);
+    if (f.vm) CtSceneSetLoadFadeIn(f.vm, inLoadFade);  // (the live scene keeps this frame's until the next tick sets it)
+    g_vmTickedFrame = 0;
     static int g_bDriftAdj[4];                       // a fight's drifting layers: the records' counter less the live one
     if (f.sd && f.vm) {
       // Under a battle the field's page is the copy C0/0918 left at $7F:2000, which C0/2C41 drifts every frame (the
@@ -20952,7 +20987,7 @@ int main(int argc, char** argv) {
     // header into $0BD7 / $0BD8 = 13 / 00 (C0/0914, C0/A429-A459, f67797) while `$7F:1520` keeps 12 -- TM 12 on every
     // line (`ct.exe --hdma`): BG1, the boss's body, is off the screen; the port drew it from $0BD7 (38436 px on f67950).
     if (fieldNmi && f.sd && f.vm)
-      bgDirty |= CtFieldSceneSetScreenLive(f.sd, CtSceneMem7E(f.vm)[0x11520], CtSceneMem7E(f.vm)[0x11521]);
+      bgDirty |= CtFieldSceneSetScreenLive(f.sd, CtVmHdmaAhead(CtSceneMem7E(f.vm), 0x1520), CtVmHdmaAhead(CtSceneMem7E(f.vm), 0x1521));
     // The caption plane (fieldVramSink): op 0xE5's style 4 rebuilds BG3 from the map and this NMI uploads it to $1D80
     // (C0/EB2F `CMP #04` -> C0/7F62), so BG3's tilemap is the map's again; while the plane holds, the bake leaves BG3 out.
     if (fieldNmi && f.vm && CtSceneMem7E(f.vm)[0x0146] == 4) g_bg3Plane = 0;
@@ -21236,6 +21271,27 @@ int main(int argc, char** argv) {
       const uint8_t* mlvl = NULL; const uint8_t* slvl = NULL;   // OBJ on both screens: under the BG pixels that beat it
       if (mainPre && both && !CtFieldSceneObjLevels(f.sd, &mlvl, &slvl)) mainPre = NULL;
       g_objSubOn = mainPre && mcov && mw == f.W && mh == f.H;
+      g_objNoScreen = 0;
+      if (fieldNmi && !battlePhase) {
+        // (per line: TM / TS from channel 4 of the set the picture draws, CGADSUB from channel 6, read as the PPU's HDMA reads
+        //  them while the picture is drawn -- as the next pass leaves them, CtVmHdmaAheadBank; an empty table or a channel
+        //  off: the one value channel 4's $1520 / fieldShippedMath give the whole picture)
+        const uint8_t* ow = CtSceneMem7E(f.vm); uint8_t ofx[3];
+        const uint8_t* a7f = CtVmHdmaAheadBank(ow);
+        static HdmaHeld o4[CAMH], o6[CAMH];
+        const int sb = (ow[0x0153] & 0x0F) != 0;                    // (the set: fieldHdmaTmRows / fieldShippedMath's test)
+        const int on4 = (ow[0x0128] & 0x10) != 0, on6 = (ow[0x0128] & 0x40) != 0;
+        if (on4) fieldHdmaWalk(a7f, sb ? 0x1394 : 0x10DC, 4, o4, CAMH);
+        if (on6) fieldHdmaWalk(a7f, sb ? 0x1442 : 0x118A, 2, o6, CAMH);
+        const uint8_t tm0 = (uint8_t)CtVmHdmaAhead(ow, 0x1520), ts0 = (uint8_t)CtVmHdmaAhead(ow, 0x1521);
+        const uint8_t cg0 = fieldShippedMath(ow, ofx);
+        for (int y = 0; y < CAMH; y++) {
+          const int u4 = on4 && o4[0].live, u6 = on6 && o6[0].live;
+          const uint8_t tm = u4 ? o4[y].b[0] : tm0, ts = u4 ? o4[y].b[1] : ts0, cg = u6 ? o6[y].b[0] : cg0;
+          g_objNoScreenRow[y] = (uint8_t)(!(tm & 0x10) && !((ts & 0x10) && (ow[0x0BDE] & 0x02) && (cg & 0x27)));
+          g_objNoScreen |= g_objNoScreenRow[y];
+        }
+      }
       g_objSubBoth = (uint8_t)(g_objSubOn && both);
       g_objSubMixed = 0;
       if (g_objSubOn) {
@@ -21272,7 +21328,7 @@ int main(int argc, char** argv) {
       int mt = 0, st = 0, me = 0;
       CtFieldSceneScreenLayers(f.sd, &mt, &st, &me);
       const uint8_t* s7p = CtSceneMem7E(f.vm);
-      mt = s7p[0x11520]; st = s7p[0x11521];              // TM / TS as channel 4 ships them (FD/C1AD), not the map's flags
+      mt = CtVmHdmaAhead(s7p, 0x1520); st = CtVmHdmaAhead(s7p, 0x1521);   // TM / TS as channel 4 ships them (FD/C1AD), not the map's flags
       if (mt & 0x04) {
         int o2x, o2y, o3x, o3y; CtSceneLayerOffsets(f.vm, &o2x, &o2y, &o3x, &o3y);
         bg3Plane = 1; bg3H = camx + o3x; bg3V = camy + o3y;            // (camy already carries the +1 line)
@@ -21911,7 +21967,7 @@ int main(int argc, char** argv) {
     // disc: TM 04, TS 13, CGADSUB 04 -- CGRAM 0).
     if (g_bg3WinOn && g_bgWinPic && g_bg3WinPicCov && f.vm) {
       const uint8_t* w128 = CtWramSys(fieldWram());
-      if (!(w128[0x11520] & 0x10) && !(g_colWinMath & 0x20))
+      if (!(CtVmHdmaAhead(w128, 0x1520) & 0x10) && !(g_colWinMath & 0x20))
         for (int y = 0; y < ch && y < CAMH; y++)
           for (int x = 0; x < cw && x < g_fw; x++) {
             if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;

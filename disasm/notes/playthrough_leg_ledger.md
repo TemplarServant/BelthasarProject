@@ -1378,5 +1378,10 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     of leg 93 found no other battle writer in $0C00-$1FFF). battle.c hands each sheet to the field's image (hook group
     -3), battleObjVramLeave returns $0000-$17FF, and scene.c draws characters 0-255 from the image where field.c's
     `g_lowKnown` says every word is known. Pinned: field-picture-fight-sheets-are-low-bg-characters-vs-cartridge.
-  - **Open, derived: 93 f54634** (6 px, x = 0, y 51-56): BG2 word `$7E:D0BE` = 1C00 is right in the port's WRAM but
-    forgotten at every fight's boot (fieldMapVouchForget); keeping it known needs a census of the fight's writers there.
+  - **FIXED 93 f54634 (2026-12-09)** (6 px, x = 0, y 51-56): BG2 word `$7E:D0BE` = 1C00 (a column DMA's tail) was right
+    in the port's WRAM but forgotten at every fight's boot (fieldMapVouchForget). MEASURED on the rule's cartridge
+    (PEEK_WRITEWATCH=D0BE:2, leg 93): its CPU writers are C3/07BB and the effect load CD/1070 / 1159 / 1189 only, and it
+    holds 1C00 from before f30000 to f54636 across the hall's fights. move.c CtVmBgKnownFightEnter / Leave keep, at the
+    ack, each word of $7E:C800-$DFFF that was known and that the fight left as it was (the port's battle writes that RAM
+    as the cartridge's: CD/1052's fill, CD/107D's blocks). Leg 93: 4 -> 1 differing frames (f51736 left); legs 20, 100,
+    139 unchanged. Pinned: field-picture-fight-leaves-bg-words-known-vs-cartridge.

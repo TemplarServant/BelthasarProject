@@ -99,21 +99,56 @@ C0/264F: `$1DFD` = 11, 32 frames of C0/00DE).
   pairs. (300,000 images over three seeds, 0 differ, at the port.)
 
 ## Open
-- **The indirect data is read live, one pass ahead of the tables (found 2026-12-07 with C0/264F; NOT solved in general).**
-  The tables this routine builds are double-buffered: a pass writes the set `$0153` names and the NMI points the channels
-  at it afterwards, so a picture's per-line window and scroll tables are the ones the pass BEFORE its own built. The DATA
-  the entries point at is not: channel 4's `64 $1520 70 $1520 00` reads `$7F:1520-1523` (TM / TS / TMW / TSW, DMAP 44 on
-  `$212C`) and channel 0's reads `$7F:14F0-14F3` (BG1SC-BG4SC, DMAP 44 on `$2107`) from the live bytes, line by line, so a
-  store to one of them shows on the very next picture -- one picture before the tables of the same pass do. The port
-  draws a picture from ONE pass's state. It models the difference at one site only: C0/26F6-271B, entry 0C's finish
-  (`$7F:1522` = `$7F:1523` = 00, `$7F:14F1` = `$1D7F | $1D85`), through ct_vm.c `CtVmHdmaAhead`, keyed on the routine's
-  own counter (`$1DFF` = 01 in the wait at 26EE: 26F1's `DEC` falls through and the stores are unconditional). MEASURED on
-  the rule's cartridge, playthrough leg 95 f83008: BG1 whole on the picture `$0139` turns 0D; without the look-ahead the
-  port kept the circle a picture longer (545 px). NOT modelled: the mirror case on C0/264F's first frame (2669-267F: TM 13,
-  TMW 11, BG2SC = `$1D7F` one picture ahead of the wave's tables; nothing else moves on that frame and no difference was
-  measured), and every other writer of `$7F:1520-1523` / `$7F:14F0-14F3`. **No further per-routine prediction of this
-  kind is to be added**: the next case is solved in the picture path (the picture takes the indirect bytes of pass N and
-  the tables of pass N-1) for all writers at once. docs/ROADMAP.md F19.
+- **The indirect data is read live, one pass ahead of the tables (found 2026-12-07 with C0/264F; modelled in general
+  2026-12-08).** The tables this routine builds are double-buffered: a pass writes the set `$0153` names and the NMI after it
+  (FD/C1EE) points the channels at that set, so the picture drawn after that NMI has the pass's tables and shadows. The DATA
+  an indirect entry points at is read line by line while that picture is drawn, and under the rule's infinitely fast CPU
+  the NEXT pass runs whole at the top of vblank, before the picture's lines. The per-set data (ch1-3 `$1508-$151F`, ch6
+  `$152C-$1537`, the window buffers) is the next pass's other set, untouched; the data both sets share is not: channel 4's
+  `64 $1520 70 $1520 00` (TM / TS / TMW / TSW, DMAP 44 on `$212C`) and channel 0's `$7F:14F0-14F3` (BG1SC-BG4SC, DMAP 44
+  on `$2107`). So the port's picture of pass N (its tables, its shadows) reads those bytes as pass N+1 leaves them. Their
+  main-thread writers (a byte scan of every `STA $7F152x` / `$7F14Fx`): C0/21E1's entries (C0/2216-271B) at C0/00B1, the
+  wipe op's completion C0/4070 / C0/4102 (ops FF 92 / 93) in the event runner at C0/00C4, the NMI's style arms C0/EAEB /
+  EB0B (the NMI's, not a pass's), FD/C124 (the load) and CD/007E (the fight's). The completion is NOT preceded by a clear of
+  its own in the same pass: in the pass of C3/01E4's 32nd call C0/22D8 still takes its 22DD arm (TMW / TSW 17), C3/023F
+  clears `$0350` inside that call, and the op's visit stores 00 after it. MEASURED on the rule's cartridge, the attract's
+  loc 01C (`ct.exe --monitor 7F1522:2,7E0350:1,7E0139:1 --from saves/attract_cena_inicial_rule.state --diff --writer`):
+  `$7F:1522` = 1717 by C0:22E7 from f767, 0000 by C0:410A on f798; the attract has five such completions (f798 and f5399 op
+  93, C0:410A; f2458, f3468, f7028 op 92, C0:4078), and the port's picture after each (cartridge f799 / f2459 / f3469 /
+  f5400 / f7029) kept the wipe's last window column, 211 px (x 0 or 255, lines 0-210), without a look-ahead and with the
+  C0/21E1-only one -- 0 px now. (In the story's iris wipes -- legs 54, 62, 71, 83, 85, 106 -- the 00 is C0/22C8's, C0/21E1's entry 2: there
+  the op's own stores rewrite a 00 and change nothing; legs 71 f8884-8887 / f10328-10331 and 83 f9462-9465 are 0 px at -2
+  with and without the look-ahead.) So the
+  look-ahead is the next pass itself: ct_vm.c `CtSceneHdmaAheadFrame` runs `CtSceneTick` on a copy of the WRAM and the
+  scene, from its head to the runner's end (nothing after the runner stores these bytes), once a field frame that ticked;
+  `CtVmHdmaAhead` hands the picture's readers (field.c: TM / TS for the bake and the colour passes, TMW / TSW for the
+  windows, BG2SC / BG3SC, and the per-line OBJ rule's tables) the copy's bytes, which are the live ones wherever that pass
+  does not write. What the copy cannot have is the host's: the next frame's joypad (the copy's `$00F0`/`$00F1` and C2/8555's
+  `$00F6`/`$00F7` read 0: the held pad unchanged), the VRAM DMA (none), and the SPC: a staged `JSL C7:0004` is not posted
+  and the copy's pass ends at that visit (`CT_HDMAAHEADTRACE=1` prints `STOP-SND` for such a frame and `MISS` when the real
+  next tick left the bytes other than the copy). The module state a tick keeps outside the WRAM is put back afterwards
+  (ct_vm.c ctAheadStatics, move.c CtVmMoveStatics). The host state set before a tick is the next frame's on the copy: C0/2848's ramp test (2860
+  `CMP #0F`, the sequence / gate-warp ends, the `$011E` skip) reads what this pass left, so field.c hands the copy the next
+  frame's `loadFadeIn` -- a copy that kept this frame's skipped C0/21E1 on the frame after the ramp's `$0F` iteration
+  (leg 86, cartridge f15185, C0:2439's first `$7F:1522` = 17: one MISS before, none now). The copy's one store into the
+  shared script heap (vmTouchPush's `$7F:3781/3782` mirror) is put back, and while any `*TRACE*` switch is set its stdout
+  and stderr go to the null device (its lines are not the game's). Still open, none seen in a picture: (1) the copy's pass
+  ends at a staged sound JSL (`STOP-SND`: 56 frames on leg 86), though under the rule a post that does not park the CPU
+  finishes its pass before line 0 -- a wipe completion after a sound visit in the same pass would be missed; (2) the copy
+  latches no pad (`$F4`/`$F5`, `$FD`/`$FE` keep this frame's): no reader of them writes these bytes; (3) the look-ahead
+  runs after a frame that ticked, not before a frame that will (a field's first frame after a hold reads the live bytes);
+  (4) the NMI's style arms C0/EAEB / EB0B store `$7F:14F0` between the passes, and C0/179A's style frames take no
+  look-ahead: the picture reads no 14F0 byte through it. MEASURED on the rule's cartridge, 0 px at the field's -2: leg 95's
+  f83005-83010 (f83008, the frame `$0139` turns 0D: 26FA-271B's TMW 00 over the last circle -- 479 px at lag -1 when the
+  port keeps the circle a picture longer) and leg 137's f66664-66670 (f66667, the first picture of C0/2589: TM 04 / TS 13 /
+  TMW 17 while that picture's CGADSUB, channel 6's per-set data, is still 00 -- BG3 alone, black, and no sprite: field.c
+  `g_objNoScreen`, OBJ on no screen that shows). The OBJ rule is decided a line at a time (`g_objNoScreenRow`): TM / TS are
+  channel 4's per-line data and CGADSUB channel 6's, both per line under a text box (modes 1 / 2 above). Leg 160's
+  pictures are byte-identical with and without the OBJ rule (its f15610-f20402 draw no sprite either way): it is no
+  evidence for the rule. Every picture with a box open has lines without OBJ (FD/C1C3-C1E4: the box's lines take `$1524` =
+  05 / `$1528` = 01 as TM, 00 as TS); on legs 03, 06, 08 and 17 (12,921 frames) the per-line rule and the frame-wide one
+  give the same port picture on every frame, the cartridge's. Not measured: a picture where the per-line decision changes
+  a pixel (a sprite on the box's lines outside the box's own pixels) -- none was found.
 - field.c draws BG2 a line at a time from channel 2's table only over a tilemap 32 rows tall (BG2SC bit 1 clear): a limit
   of the drawer (scene.c draw_ring's line mode), not a condition of the ROM. A taller BG2 whose table rows differ keeps one
   scroll and prints `bg2lines: ...` once. No room in hand has it (`$1DFD`'s one writer is C0/2675, entry 0C, which stores
