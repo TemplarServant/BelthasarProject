@@ -21,6 +21,11 @@ if [ ! -f third_party/imgui/imgui.h ]; then
   python3 tools/get_imgui.py >/dev/null 2>&1 || echo "session-start: Dear ImGui did not fetch -- Belthasar builds without the overlay"
 fi
 
+# The Vulkan headers (Belthasar's Vulkan backend compiles only with them); the same fallback.
+if [ ! -f third_party/vulkan/include/vulkan/vulkan.h ]; then
+  python3 tools/get_vulkan_headers.py >/dev/null 2>&1 || echo "session-start: the Vulkan headers did not fetch -- Belthasar builds without that backend"
+fi
+
 # The public battery saves (verified by SHA-256). Some hosts may be outside the environment's network policy.
 python3 tools/fetch_saves.py 2>&1 | tail -1 || true
 

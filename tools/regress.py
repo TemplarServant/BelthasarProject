@@ -85,6 +85,79 @@ def missing_inputs(check, root=ROOT):
             if not os.path.exists(os.path.join(root, p))]
 
 
+# Where a missing input comes from, and the command that makes it: (key, title, command). A SKIP's note names the files;
+# the section after the table (skip_advice) says what to run for them, so a recipe-made state does not read like a
+# capture nobody else has.
+ORIGINS = (
+    ("rom", "made from the ROM", "python tools/setup.py --rom <your ROM>"),
+    ("recipe", "states made by a recipe", "python tools/fixtures.py make all"),
+    ("third-party", "public battery saves", "python tools/fetch_saves.py"),
+    ("private", "the owner's captures, no recipe yet (tools/private_captures.json)", None),
+    ("unknown", "from none of the above", None),
+)
+ROM_MADE = ("Chrono_Trigger_USA_SNES.sfc", "ct_assets.dat", "ct_tables.dat")
+_origins = None
+
+
+def input_origin(path):
+    """'rom' / 'recipe' / 'third-party' / 'private' / 'unknown' for a check's input (tools/input_provenance.py's
+    classes, plus the ROM and what the setup makes from it)."""
+    global _origins
+    if _origins is None:
+        def jl(*rel):
+            try:
+                with open(os.path.join(ROOT, *rel), encoding="utf-8") as f:
+                    return json.load(f)
+            except (OSError, ValueError):
+                return {}
+        recipe, third = set(), set()
+        fdir = os.path.join(ROOT, "tools", "fixtures")
+        for n in sorted(os.listdir(fdir)) if os.path.isdir(fdir) else []:
+            if n.endswith(".json"):
+                recipe |= {f["path"] for f in jl("tools", "fixtures", n).get("fixtures", [])}
+        for f in jl("tools", "third_party_saves.json").get("files", []):
+            third.add(f["path"])
+            third |= {e["path"] for e in f.get("extract", [])}
+        private = {e["path"] for e in jl("tools", "private_captures.json").get("captures", [])}
+        _origins = (recipe, third, private)
+    recipe, third, private = _origins
+    path = path.replace("\\", "/")
+    base = re.sub(r"\.(wram|vram|oam)$", "", path)   # a `peek` fixture's sidecars: the origin of its path
+    if path in ROM_MADE or path.startswith(("src/data/", "src/xlat/")):
+        return "rom"
+    if path in recipe or base in recipe:
+        return "recipe"
+    if path in third:
+        return "third-party"
+    if path in private or base in private:
+        return "private"
+    return "unknown"
+
+
+def skip_advice(missing):
+    """Lines for the end of a run. missing: {input path: number of checks that SKIPped on it}."""
+    by = {}
+    for p, n in missing.items():
+        by.setdefault(input_origin(p), []).append((p, n))
+    if not by:
+        return []
+    out = ["", "The SKIPs' missing inputs, by where each comes from:"]
+    for key, title, cmd in ORIGINS:
+        files = sorted(by.get(key, []))
+        if not files:
+            continue
+        out.append("  %s: %d file(s)%s" % (title, len(files), "  ->  " + cmd if cmd else ""))
+        for p, n in files[:6]:
+            out.append("      %s  (%d check%s)" % (p, n, "" if n == 1 else "s"))
+        if len(files) > 6:
+            out.append("      ... and %d more" % (len(files) - 6))
+        if key == "recipe" and len(files) <= 6:
+            out.append("      one alone: python tools/fixtures.py make <path>")
+    if "rom" in by and len(by) > 1:
+        out.append("  (the recipes and the saves' states are made with the ROM: set it up first)")
+    return out
+
+
 def run_check(check, root=ROOT):
     """Returns dict: status PASS/FAIL/SKIP/ERROR, secs, note, out, first_miss.
     root: the tree the check runs in -- the repo, or a mutation lab (tools/ctlib/mutlabs.py), a copy of it."""
@@ -951,6 +1024,13 @@ def main():
     npass = sum(1 for r in results.values() if r["status"] == "PASS")
     nfail = sum(1 for r in results.values() if r["status"] in ("FAIL", "ERROR"))
     nskip = sum(1 for r in results.values() if r["status"] == "SKIP")
+    missing = {}
+    for c in checks:
+        if results[c["name"]]["status"] == "SKIP":
+            for p in missing_inputs(c):
+                missing[p] = missing.get(p, 0) + 1
+    for line in skip_advice(missing):
+        print(line)
     print("regress: %d pass, %d fail, %d skip in %.1fs" % (npass, nfail, nskip, total))
     sys.exit(1 if nfail else 0)
 
