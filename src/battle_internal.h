@@ -179,4 +179,27 @@ int battleFightNmiOn(const CtBattleHost* h);
 void battleStripNmiUpload(CtBattleHost* h);
 void battleStripBoot(CtBattleHost* h);
 
+// ---- shared with battle_script.c ----
+#define ROM_CE_SUPER_TBL 0x0E0000u   /* CE/0000[ss*2] = the `1E ss` super table (C1/56CC)  */
+
+extern uint32_t gGatherGen[11];
+extern int gBattleSndOn;
+extern int gPcTileHeld[3];
+extern int gPcTileHeld[3];
+extern uint8_t gOamPreShadow[11];
+extern CtFxPopup gOamPrePopups[CT_BATTLE_FX_POOL];
+extern uint8_t gOamPreX[11], gOamPreY[11];
+
+int battleSfxPostScript(CtBattleHost* h, uint8_t cmd, uint8_t id, uint8_t pan);
+void battleSpawnActionPopups(CtBattleHost* h, int set);
+void battlePcWalkArm(CtBattleHost* h, int cmb, int gx, int gy);
+int battlePcWalkTick(CtBattleHost* h);
+int battleSlideArmSteps(int lx, int ly, int gx, int gy, int speed, int* stepX, int* stepY);
+int battleAnimOpHandler(const uint8_t* rom, long romLen, int op);
+int battleAnimOpLenAt(const uint8_t* rom, long romLen, long ip);
+// Opcode class by handler address (opcodes sharing a handler share a class).
+enum { ANIM_PASS = 0, ANIM_PAUSE, ANIM_WAIT, ANIM_PLAY, ANIM_SUPER, ANIM_SHOWDMG, ANIM_SYNC,
+       ANIM_TRACKEND, ANIM_ENDACT };
+int battleAnimOpClass(const uint8_t* rom, long romLen, int op);
+
 #endif
