@@ -4944,7 +4944,7 @@ static void battleMenuPassTail(CtBattleHost* h, const CtBattleOamEntry* b1115) {
 //     JSR CD/025E                                         STA $020C (the id) / STZ $CCED / STZ $02A1 / $0212 / STZ $0214 /
 //                                                         JSR CD/0239 (clears the box's tile buffer) / JSL C2/0003 (draws)
 //     LDA #10 / STA $CCEC / INC $CA24 / LDA #01 / STA $CD05    the window band preset, the band request, the box tick armed
-// The port's C2/0003 is the results-window renderer (field.c battleResultsRender) drawing the decoded string for $020C
+// The port's C2/0003 is the results-window renderer (battle_draw.c battleResultsRender) drawing the decoded string for $020C
 // while $CCEC = $10.
 // CD/025E, the post's common tail: `STA $020C / STZ $CCED / STZ $02A1 / $0210-12 := 7E:B400 / STZ $0214 / JSR CD/0239`
 // (the box's tile buffer $B400-$B7FF cleared) / JSL C2/0003.
@@ -5931,7 +5931,7 @@ int CtBattleHitSet(CtBattleHost* h, int group, int primary, int* out, int cap) {
 }
 int CtBattleGroupPcSide(int grp) { return battleGroupPcSide(grp); }
 // The target hand's actors, C1/1979's `$A62D` (battle_multitarget_cursor.md sec. 2), shared by the menu pass's rebuild
-// (battleMenuPassTail) and the renderer (field.c battleTargetCursorRender).
+// (battleMenuPassTail) and the renderer (battle_draw.c battleTargetCursorRender).
 //   PC-side group (C1/1FF8[grp & 7F] = 00/01/03/04; bit 7 only picks the starting side): no side test; the hand sits
 //   on the actors the group handler published in $A62D (battlePcTargetPublish: C1/203A, C1/209A, Revive's C1/20E0).
 //   Radius around a party member (C1/224B / C1/22A4 / C1/22D3 -> C1/27E8): the select published the whole set.
@@ -9716,7 +9716,7 @@ static void battleSkeleton(CtBattleHost* h, int rel) {
   h->fxAtkPal = 5;
   h->fxAtkPose = ctCronoAttackTraj[idx].poseId;                 // -1 idle / 0..5 pose (A1..A6)
   // battle_anim_polish2.md item 4: Crono's crit anim ($9877=0x01, span 177) plays its own 8-pose double-slash ladder
-  // (field.c battleAttackRender, rel -> E3 idx). The flag keeps the "Crono is attacking" gates (battleStanceRender /
+  // (battle_draw.c battleAttackRender, rel -> E3 idx). The flag keeps the "Crono is attacking" gates (battleStanceRender /
   // battleCronoIdleRender and battleAttackRender's draw) for the whole crit span: the normal swing table clamps
   // fxAtkPose to -1 past rel 79. The crit ladder is rel-driven, so fxAtkPose's value is unused for it.
   if (h->actCrit && h->mem[0x9877] == 0x01) h->critAnim = 1;
@@ -22889,7 +22889,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // ...and the always-front flags the same CF/E83A builds its draw list from (CF/E855 `LDA $A5C1,Y / STA $1D39,Y / BEQ`,
   // $A5C1 + object = $A5CD + cmb, after CF/E84A took the sort key from `$1D17,Y`, the foot the movers left this frame).
   // Ops 27/28 write them from the script, so the list sees a write one frame later, while it sorts the feet of its own
-  // frame: field.c battleObjOrder draws the live feet and these flags.
+  // frame: battle_draw.c battleObjOrder draws the live feet and these flags.
   if (!h->composeHeld) memcpy(h->frontCmp, h->mem + 0xA5CD, sizeof h->frontCmp);
   // ...and the presence bytes it gates each combatant on (CF/E845 `LDA $96E9,Y / BEQ`, Y = $0C + cmb: $96F5 + cmb). A
   // combatant the main loop makes present is in the list of the next frame's compose and on the picture after its upload.

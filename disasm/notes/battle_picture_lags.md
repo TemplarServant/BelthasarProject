@@ -157,7 +157,7 @@ frames where the singer's cell led the spotlight.
   f69711 / f80718 / f80872 / f80966): the fade lattice of battle_exit_fade_poll.md, the class closed as timing on
   2026-11-07 (playthrough_leg_ledger.md, leg 65). The entry before these fixes:
   GATO's fight left alone, f230-f1600 at one lag: 1184 of 1371 (918 of the 1171 to f1400 before the boot's fixes and
-  the ladders' gate, field.c battleGatoRender: a scripted action shows the published pose only -- check
+  the ladders' gate, battle_draw.c battleGatoRender: a scripted action shows the published pose only -- check
   `battle-picture-seq-gato-first-attack-vs-cartridge`). Left: one frame of the song's pre-roll, f1018 (436 px, not
   looked at), and the song's lit window f1049-f1230, 443 px a picture at the cone's top -- lines 0-14 between
   x 150 and 185, where the cartridge's beam reaches the top of the screen and tints the tent's edge and the port's
@@ -195,7 +195,7 @@ frames where the singer's cell led the spotlight.
   f14190 and nothing clears it), on the floor's BG priority tiles. The port laid every shadow beneath every combatant
   and recorded no OBJ priority for its pixels, so the pass that repaints the arena's priority tiles over the lower
   sprites painted the floor over Magus's shadow: 42 px on every picture of his fight from there (the audit's 235
-  differing samples of that leg). field.c battleShadowEntry lays each shadow in its entry of the walk with the
+  differing samples of that leg). battle_draw.c battleShadowEntry lays each shadow in its entry of the walk with the
   attribute's priority; check `field-picture-shadow-over-the-priority-floor-vs-cartridge`. No measured picture has
   a shadow over a combatant behind it (the order's other consequence).
 * CD/088D's gates on the OAM upload (`$CE0F`, `$CD02`) are the strip upload's own; no measured frame has them set
@@ -219,7 +219,7 @@ cartridge's at the fight's lag. What the other 52 were:
   so the number's row is the entry's FIRST OAM: in front of its own combatant, behind every combatant the list has
   before it. OAM at f448 (Crono's first hit): Crono's cells 4-7, Marle's 8-11, the row 12-15 (`1` `7`: tiles 191 /
   197, attribute 31), GATO's 16-27 -- Crono stands in front of GATO for the swing and covers the number. The port
-  drew every number over every combatant (f448-f456, f1468-f1478, f1947). field.c battleFxPopupRender, called from
+  drew every number over every combatant (f448-f456, f1468-f1478, f1947). battle_draw.c battleFxPopupRender, called from
   battleCombatantsRender's walk (battleFxPopupEntry).
 
 * **A script's point on an effect object is a picture after a mover's.** Marle's bolt is effect object 0. Its point
@@ -434,7 +434,7 @@ the next frame. So an un-uploaded pose is on the screen as the OLD tiles at the 
     OAM 4-7 on f1800   (186,136) (170,132) (168,162) (169,148)
     the port           the 62 whole: 279 px of her (the audit's sample went from 85 px to 343 with 5372dbb)
 
-field.c ctAnimengPcBlitOn takes the tiles' record and the offsets' record apart. Check
+battle_draw.c ctAnimengPcBlitOn takes the tiles' record and the offsets' record apart. Check
 `field-picture-held-tiles-stand-on-the-new-cells-vs-cartridge` (f1800); sec. 6's own check stands.
 
 ## A script's hop is a main-loop value (2026-11-15)
@@ -459,7 +459,7 @@ LDA $A0FE / BNE skip / JMP CF/EE2C`. The compose runs before the frame's main lo
 action's open) on row r is in the compose of the frame after and the icons leave picture r + 3 -- a pose's distance (sec. 1).
 MEASURED on the rule's cartridge, playthrough leg 92 (the Flea fight): `$A013` 00 -> 01 on row f80398 on both sides; the icons
 (Frog's poison bubbles, Marle's star, Crono's face) are on the cartridge's picture f80400 and gone from f80401. The port's icon
-renderer (field.c battleStatusIconRender) reads the compose's copy, which took the frame's own `$A013`: the icons left a picture
+renderer (battle_draw.c battleStatusIconRender) reads the compose's copy, which took the frame's own `$A013`: the icons left a picture
 early (181 px). battle.c keeps `$A013` / `$A0FE` at the tick's head with the priority row (battleOamPrioBefore) and puts them into
 the compose's copy; f80400 0 px. (battleIconBuildFrame, the icon cursor's step, still reads the live bytes: its counters match
 the cartridge's WRAM.) Found by the picture-audit triage workflow.
@@ -472,7 +472,7 @@ inside the cells' routine, and by the shadow (CF/EA8F) and the afterimage (CF/E9
 every `LDA $9FEB,X` / `$9FF7,X` in bank CF; the CF/FE28 read is the removal routine's palette part). MEASURED, playthrough leg 127:
 op 29 hides the Golem Boss (`$9FFA` = 01 from f17159) and its attached object 0 (`$A3DF..E2` = 00 00 00 80, `$A1D8` = 01) draws
 the smoke cloud (tiles 0C2/0C4/0E2/0E4, then 0C6/0C8/0E6/0E8) through f17173; the port skipped the hidden combatant's whole entry
-(817 / 451 px at f17165 / f17171). field.c battleCombatantsRender keeps the objects' passes for a hidden combatant now. Check
+(817 / 451 px at f17165 / f17171). battle_draw.c battleCombatantsRender keeps the objects' passes for a hidden combatant now. Check
 field-picture-hidden-boss-keeps-its-smoke-vs-cartridge.
 
 ## The boot shows the field's last OAM upload, drawn from it (2026-11-18)

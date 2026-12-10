@@ -13,7 +13,7 @@ the frame through the line's colour math and the text in CGRAM 9-11. The cartrid
     $0200-$023F      the engine's block and state (the id, the table, the pen, the cursors)
 
 and the port keeps the same bytes (battle.c battleMsgWindowImage, battleMsgVwfBegin / battleMsgVwfRun on src/vwf.c) and
-draws the window from them (field.c battleMsgWindowDraw; the rows from battle.c CtBattleMsgWindowRows, what VRAM holds).
+draws the window from them (battle_draw.c battleMsgWindowDraw; the rows from battle.c CtBattleMsgWindowRows, what VRAM holds).
 disasm/notes/battle_message_window.md. The image is compared where the fight has not reused it yet (`image=True`).
 
 Both sides start from one cartridge state cut inside a playthrough leg BEFORE the fight (the port boots the fight

@@ -311,14 +311,14 @@ carried on by mechanisms that quantise time:
 - **Leg 137, the summit's fight (2026-11-15).** Two picture bugs: action 84's purple disc (BG3 in front, the sprites
   alone on the sub screen and added into it, f4585-f4715, up to 6353 px) was not drawn, and slot 0's corpse showed its
   dither level whole where the cartridge ships it packet by packet (33-44 px, f8972-f9100). Both fixed (battle.c
-  battleFxSubObjOnly, field.c battleDissolveBlitCells); the leg's audit samples f4400-f9300 are 0 px at the fight's lag.
+  battleFxSubObjOnly, battle_draw.c battleDissolveBlitCells); the leg's audit samples f4400-f9300 are 0 px at the fight's lag.
 - **Leg 91, the enemy's afterimage (2026-11-15).** The picture audit's f62700-f92100 samples (103-1005 px) are cmb 3's jump
   in action 7B: the cartridge draws four afterimage copies behind it (`A4`, CF/E92C), the port drew them for PCs only.
-  Fixed (field.c battleEnemyTrail): f69860-f69970 is 0 px but for the record/draw coincidence frames (every sixth, up to
+  Fixed (battle_draw.c battleEnemyTrail): f69860-f69970 is 0 px but for the record/draw coincidence frames (every sixth, up to
   415 px, open in battle_afterimage.md) and the landing (f69962-f69970, 197 px, not yet read).
 - **Leg 95, Magus's shadow in palette 5 (2026-11-15).** During action 9F `$9F46` bit 3 is set (CD/1B8B) and the
   shadow's attribute is 3A: palette 5's colour 15 on the cartridge (f14400, 58 px). The port drew it in palette 1 only;
-  fixed (field.c battleShadowRender). The leg's f14300 (10 px), f15400 (799 px), f16100 (1 px), f17100 (3 px) and
+  fixed (battle_draw.c battleShadowRender). The leg's f14300 (10 px), f15400 (799 px), f16100 (1 px), f17100 (3 px) and
   f17400 (489 px) are other, not yet read.
 - **Leg 93 f38400-f38700, open (2026-11-15).** The target hand at (184-199, 33-44) is dimmed on the cartridge: lines
   33-160 run TM 17 TS 13 CGADSUB 44 (BG3 math, half, the sub screen added) with BG3 at map $7000 / chr $5000 -- the
@@ -787,7 +787,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - Leg 114 f63096 (3116 px: Giga Gaia's hands drawn as they came back): the draw list CF/E83F gates a combatant on
     `$96F5 + cmb` as the compose read it -- the previous main loop's byte, shipped by the next NMI: `$96F5` 7 / 9 rise
     on f63095, the hands' cells are at y 240 in OAM through f63096 and at their feet from f63097. battle.c presCmp,
-    field.c battleObjOrder. Check field-picture-presence-is-the-composes-vs-cartridge.
+    battle_draw.c battleObjOrder. Check field-picture-presence-is-the-composes-vs-cartridge.
   - Leg 104 f55303-f55342 (729 px falling to 17: Azala's death dissolve in another pose): the death routine dithers the
     corpse's own mirror (CD/010A) and ships it, and the compose lays it out from `$9907`; `$9907` is the same on both
     sides there, and the port dissolved the pose it latched at the death (idleDeathPose). With the fight's OBJ VRAM image
@@ -937,7 +937,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     - **Leg 116 f119156-f119181** (156-414 px, the target hands and the bracket lavender instead of white): CF/E6AA-E6D3
       rewrites OAM entries 0-3's attribute every service pass (`AND #F1 / ORA $9F46`); op C9's `$9F46` bit 3 puts them on
       palette 5, and a hand the main loop rebuilt (C1/1992's 32) shows palette 1 for one picture of four. battle.c's
-      bank-CF pass; the hand's attribute (battle.h handOam.attr) drawn by field.c battleTargetCursorRender.
+      bank-CF pass; the hand's attribute (battle.h handOam.attr) drawn by battle_draw.c battleTargetCursorRender.
     - **Legs 156 f41924-f41937, 144 f46468-f46481, 142 f33675** (5101-7016 px, a menu's entry fade): the field's NMI
       ships the live page `$7E:2200` under C0/0CCE's / C0/1949's fade loop, so the colour records' steps reach the
       picture; the port scaled the frame the open froze. field.c fieldEntry: the fade's frames 1-15 are the field's own

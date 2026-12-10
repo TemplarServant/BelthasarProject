@@ -596,7 +596,7 @@ Note `CtBattlePcWinPose(charId, winOff, entry, facing)` (line 290) is **already*
 the sleep window needs no new accessor at all: `CtBattlePcWinPose(charId, 0x68, cursor, facing)`.
 **Risk: low** — every existing caller passes `cls = 3` ⇒ identical bytes.
 
-**S4 — `src/field.c:pcStanceIdx` (line 2122) + `battleStanceRender` (line 2134): the pose override.**
+**S4 — `src/battle_draw.c:pcStanceIdx` (line 2122) + `battleStanceRender` (line 2134): the pose override.**
 In the per-seat loop, before `pcStanceIdx`, call `CtBattleStatusScan(mem, seat, &cls, &icon)`.
 If `cls == 3` keep today's exact `pcStanceIdx(charId, facing)` path (win[0]/win[1], the pinned static
 stance). If `cls != 3`, take `poseIdx = CtBattlePcWinPose(charId, cls*4, cursor, facing)` with

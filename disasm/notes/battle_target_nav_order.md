@@ -111,7 +111,7 @@ identical; the original five cases unchanged (15/15). Pinned: regress check
 
 The port (src/battle.c): battleEnemyList is C1/2045 for X = 3..0A with its four gates (the list no longer comes from
 `$AF02`); battleEnemyCursor = `$99C0[$9614]` (-1 past the end), exported as CtBattleEnemyCursor for
-src/field.c battleTargetCursorRender; battleTargetNav is C1/176C / 1786's wrap (0B -> 0, FF -> 0A, skip FF) over it;
+src/battle_draw.c battleTargetCursorRender; battleTargetNav is C1/176C / 1786's wrap (0B -> 0, FF -> 0A, skip FF) over it;
 battleSelectedEnemy reads the cursor (the first entry when the index is past the list -- a defensive fallback, kept);
 battleEnemyTargetPass / battleCasterRadiusBuild / battlePcTargetPublish write `$9613` (battleTargetLitFlag);
 battleEnemyTargetEmpty is C1/1564 on the Att's and the tech's pass; the tech's open takes C1/137C's veto; the openers'

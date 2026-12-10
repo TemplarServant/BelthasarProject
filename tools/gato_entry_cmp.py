@@ -4,7 +4,7 @@ r"""GATO through the battle's boot, port against the rule's cartridge: his box, 
     python tools/gato_entry_cmp.py
 
 From op D8's trigger ($0117 = 21, f218) to the battle's first OAM (c296) the cartridge's picture keeps GATO as he
-stood; the port draws him from the engine (field.c battleGatoRender) from the first frame, and this checks that his
+stood; the port draws him from the engine (battle_draw.c battleGatoRender) from the first frame, and this checks that his
 box does not move. Regression check: battle-gato-entry-stands-still-vs-rule-cartridge.
 
 The cartridge: saves/battle_re/gato_wait.state under the rule, A held on f0-7, `--peek` k + 2 (the alignment P + 2).

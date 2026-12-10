@@ -260,7 +260,7 @@ corpse at combatant 6, `$CCFE` a level every two frames, `$CA27` at the base and
 tiles whose pixels change are 3 5 7 19 21 23 24-27 31 on f12598, 34 36 37 39 40-43 45 47 50-53 55 on f12599, 0 2 4 16
 18 20 24 28-31 on f12600, and so on. The port laid every corpse's cells in combatant 3's raster -- cell c at (c % 8) *
 2 + 0x20 * (c / 8) -- so cells 4-7 were whole in the first packet and a level ahead on the frame between the two
-(9-10 px a picture). field.c battleDissolveRender takes the tile from the cell's name now.
+(9-10 px a picture). battle_draw.c battleDissolveRender takes the tile from the cell's name now.
 
 
 ## The PPU's line limits (2026-11-27)

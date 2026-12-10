@@ -401,7 +401,7 @@ leg-window-doomed-pc-pose-vs-cartridge.
 
 Between the close's wipe (CC/F06B, C1/4119) and `STZ $A013` (C1/41BA) no script is live and the action is still open.
 The actor's picture there is `$9907,X` as its script left it. The port's baked trajectory of Marle's crossbow
-(ctMarleAtkTraj, 79 frames captured from GATO's fight; field.c battleMarleAtkPose / battleMarleAttackRender) was gated
+(ctMarleAtkTraj, 79 frames captured from GATO's fight; battle_draw.c battleMarleAtkPose / battleMarleAttackRender) was gated
 on a live script only: in the tail of every action of hers it drew the trajectory's last pose (D9) at seat 1's anchor
 -- her own seat in GATO's fight, where the pose is also the one her script publishes, so nothing showed there.
 MEASURED on the rule's cartridge, playthrough leg 29 (Marle in seat 2 uses a Revive on Lucca in seat 1): f2116-f2119,

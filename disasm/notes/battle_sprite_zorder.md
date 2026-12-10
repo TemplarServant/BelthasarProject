@@ -161,7 +161,7 @@ The pictures f590-f643 keep OAM 28-43 = objs 12, 11, 10, 9 (the saved list's buc
 compose's order: 3, 4, 5, 6 (a tie keeps the lower object in front). The port's band seed is on the same row (f642).
 
 The port composed from the fight's first frame, so its boot showed the compose's order (162 px a picture where the four
-reptites overlap, 54 pictures). field.c battleFieldOamOrder: while the compose shown is older than the band's arm frame
+reptites overlap, 54 pictures). battle_draw.c battleFieldOamOrder: while the compose shown is older than the band's arm frame
 (CtBattleBootArmFrame), the combatants are ordered by the saved list's walk (the page C0/0918 copied to $7F:2000, the
 priority group `$0F80 & 0C` first), each object mapped to its combatant by `$0197/$0199/$019B` and `$01A3+slot`. A
 malformed chain keeps the compose's sort (a port-side guard).
@@ -184,7 +184,7 @@ MEASURED on the rule's cartridge, playthrough leg 61 (Truce Canyon, the fight fr
     OAM on f2387 .. f2447: entries 44-51 tiles 040-04E with attribute 22; on f2448 entries 4-11, the same tiles, 32
 
 So for 60 pictures the upper enemy's wing is behind the foliage's priority tiles (OBJ 2 under BG1 / BG2 priority), and in
-front from f2448. The port drew it in front from the fight's first picture (62 px each). field.c battleCmbObjPrio: inside
+front from f2448. The port drew it in front from the fight's first picture (62 px each). battle_draw.c battleCmbObjPrio: inside
 the field-OAM window a combatant's priority is the pair its field object's last template took (the saved page's
 `$0C00,X` where no template is on record). Check field-picture-fight-boot-keeps-the-fields-priority-vs-cartridge.
 Not measured: two halves of one object at different priorities through a boot.

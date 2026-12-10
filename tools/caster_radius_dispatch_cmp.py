@@ -74,7 +74,7 @@ CMBS = range(3, 7)
 
 def main():
     os.chdir(ROOT)
-    os.environ['CT_BATTLE_HANDTRACE'] = '1'                # the port's hand sprites (src/field.c battleTargetCursorRender)
+    os.environ['CT_BATTLE_HANDTRACE'] = '1'                # the port's hand sprites (src/battle_draw.c battleTargetCursorRender)
     regs = [(0xAE93, 1), (0xA013, 1), (0x9604, 5), (0x99C0, 3), (0xAD8D, 5), (0x9609, 1), (0x960C, 1), (0xA62D, 4),
             (0x0700, 16), (0x0900, 1), (0xAE91, 2), (0xAE96, 1), (0xAF23, 1), (0x5E34, 2), (0xAFAB, 1)] + \
         [(bs.cmb_base(c) + 3, 2) for c in CMBS]

@@ -39,7 +39,7 @@ the record phase against the cartridge — the tech's own timing residual, the ~
 f42586), the enemy's action `$9877` 7B (script CD/8D1F) arms the afterimage on cmb 3 (record period `$AB6A` 3, draw period
 `$AB80` 2): on f69901 OAM 24-55 are four more copies of its cells 40-4E at (128,13), (122,25), (116,38), (110,53) behind
 the body's 16-23 at (130,10), every other frame, through the jump (f69882-f69960). The history `$AB96..` / `$ABA1..` is the
-port's frame for frame. field.c battleEnemyTrail draws them for the generic enemy renderer as battleStanceRender does for
+port's frame for frame. battle_draw.c battleEnemyTrail draws them for the generic enemy renderer as battleStanceRender does for
 the PCs (before the body, oldest first). Check field-picture-enemy-afterimage-is-drawn-vs-cartridge.
 
 Open, the same for both: on the frames where a record and a draw land together (every sixth frame here, `rr` 3 and `dd`

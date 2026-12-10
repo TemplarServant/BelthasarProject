@@ -417,7 +417,7 @@ after page 0, 0 after page 3. MEASURED, the rule's cartridge (the fixture above,
 hand on B8,77 58,67 98,97. Four Hetakes out of radius² 10: `$9609` never rises, `$A62D` all FF, no dispatch.
 Ported: battle.c battleCasterRadiusBuild (the open with its veto and the per-pass rebuild with its cancel in
 battleTechSubmenu, `$960C` cleared by the other C1/1F79 builds the port has: the Att open, battlePcTargetPublish), the
-confirm's target `$A62D[0]` (battleCommitPcAction), and field.c battleTargetCursorRender reads `$A62D` for these groups
+confirm's target `$A62D[0]` (battleCommitPcAction), and battle_draw.c battleTargetCursorRender reads `$A62D` for these groups
 (CtBattleGroupCasterRadius). tools/caster_radius_dispatch_cmp.py grades the select's `$9609 $960C $A62D` frame by frame,
 the hand's positions (the cartridge's shown OAM entries against CT_BATTLE_HANDTRACE) and `$9606`: 43/43.
 

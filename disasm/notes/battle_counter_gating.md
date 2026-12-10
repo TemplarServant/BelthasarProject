@@ -419,7 +419,7 @@ frame after its last.
 counter; `$AF02` stays F0 from f33095 to f33437 on both sides. Meanwhile the compose draws it as any live combatant:
 `$990A` (its published pose) 05 on f33160, 07 on f33207, 00 on f33355, and the VRAM tiles 40-57 hold pose 05's record
 words (DD:23F0 + 5 * 28) on f33200. The port queued the corpse at the kill (dissolveActive) and drew it -- the pose at
-death, 00 -- over the live renderer's (632-660 px). field.c battleDissolveRender skips a corpse while `$AF02` lists it.
+death, 00 -- over the live renderer's (632-660 px). battle_draw.c battleDissolveRender skips a corpse while `$AF02` lists it.
 
 Checks: field-picture-counter-box-before-the-teardown-vs-cartridge, field-picture-fallen-counterer-keeps-its-live-pose-
 vs-cartridge. Leg 92's Flea? fight is 0 px from f33080 to f33600.

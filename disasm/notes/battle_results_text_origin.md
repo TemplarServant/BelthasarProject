@@ -73,7 +73,7 @@ from x = 18 that is the 167 the port drew.
 
 ## 4. What the port does now
 
-`src/field.c battleResultsRender`:
+`src/battle_draw.c battleResultsRender`:
 
 ```c
 int x = TB_X0, y = boxTop + CT_BRESULT_TEXT_DY;         /* 8, band row 6 */

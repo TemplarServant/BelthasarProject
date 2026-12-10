@@ -247,7 +247,7 @@ Oracle, the rule (saves/battle_re/forest_battle_3hetake.state, A mashed, `--moni
 the end state is the old `ctDissolvePal4Forest`. The Roly Rider (saves/battle_re/roly_rider_battle.state) does the same
 from its own palette (`A508 FF7F B957 4F3E ..` at f324): it ends `BE08 FF7F BE57 5E3E ..`, not the Hetake's colours.
 
-**Port** (src/battle.c battleDeathPalCopy + battleDeathSfxTick; src/field.c battleDissolveLivePal): the copy runs at
+**Port** (src/battle.c battleDeathPalCopy + battleDeathSfxTick; src/battle_draw.c battleDissolveLivePal): the copy runs at
 the corpse's routine start (the frame before its #95 post), the record is staged at the post, and the existing commit
 and objslot service fade the live page; the dissolve draws with the palette its `$993C` names, read from the CGRAM
 the NMI uploaded (`h->fxCgram`). The forest fixture (`--battletest forest_pre.raw.wram`, mash A) and the Roly

@@ -337,7 +337,7 @@ clears it). So while a level is under way the shipped packets' tiles show it and
 the rule's cartridge, playthrough leg 137 (the summit's fight): slot 0's corpse (type 3: $1000 bytes, four packets)
 steps `$CCFE` every four frames from f8974; on f9000 its cells 40-4E (tiles 40-5F, the first packet) have the dither-11
 pixels cleared and the others not. The port drew the corpse at the level the last packet completed (33-44 px a picture,
-f8972-f9100); field.c battleDissolveBlitCells now takes the packets the NMI shipped (h->dissolvePktShown). Check
+f8972-f9100); battle_draw.c battleDissolveBlitCells now takes the packets the NMI shipped (h->dissolvePktShown). Check
 field-picture-corpse-level-ships-in-packets-vs-cartridge.
 
 ## C1/B762: the death scan before the counters (2026-11-21)

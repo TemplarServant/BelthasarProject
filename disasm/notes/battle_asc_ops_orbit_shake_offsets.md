@@ -161,7 +161,7 @@ of `-` when `$AA35` (9A/9B); `DEC $AC09`, zero -> done. Oracle tech 23 slot 0: h
    also BRA backwards into a neighbour's body; their scans return the neighbour's `1`, which is right only by coincidence
    (true tails C1/583B and C1/5874 are `LDA #01` too) -- put them in the same override list.
 2. **Op C3 has no length** (the census's only STOP): `case 0x6F75: return 4;` (`$8E = 4` at C1/6F90; three `INY` fetches).
-3. **Two stores for $A4AF, none for $A4A4.** The render adds `ascHopY[c]` (field.c battleHopY, five sites) and never an X
+3. **Two stores for $A4AF, none for $A4A4.** The render adds `ascHopY[c]` (battle_draw.c battleHopY, five sites) and never an X
    offset; the mode-1 hop (battleAscHopTick) writes only `ascHopY`, the mode-4 loop both, the trail recorder reads WRAM. The
    new ops read AND write the offsets (C4 compares, D8/C0-C3 write both axes), so: make WRAM `$A4A4/$A4AF` the store (mirror
    `ascHopY[c] = (int8)s[0xA4AF+c]` after every writer, and have battleAscHopTick write the WRAM byte too), and add an X

@@ -447,7 +447,7 @@ The §10e "PC attack route" open closed end-to-end. Oracle base: gato_press_acti
 
 mvLive[0] is now the SINGLE SOURCE for the whole route: the op-18 walker (BFS+backtrace+segment
 machine reading the CC/F4xx tables from ROM), the crit leap (same trig sim, now writing live), the
-op-98 accumulator return, the op-1B snap. field.c battleAttackRender reads the live foot directly —
+op-98 accumulator return, the op-1B snap. battle_draw.c battleAttackRender reads the live foot directly —
 the pcAtkMvOff/Goal/Step offset model is DELETED. The walker's facing stamps ride CC/F434; the
 strike aim + the settle re-stamp keep their laws. Validated: our route trace (CT_BATTLE_ROUTETRACE)
 reproduces the oracle shape byte-for-byte modulo the known +1px staged start: arm → track-0 choice →
@@ -588,7 +588,7 @@ BG1 4bpp chrome + BG3 2bpp text, text cells = tile 0x100 + CT text code; per _ge
   chrome — the re-bake is the documented follow-up; this pass draws the panel text over the phase-1
   command chrome, so the per-box bevels + cmd HP/MP headers remain visible = the known residual).
 
-PORTED (field.c CtBattleHudRender): subPanel gate ($95DB 1/2 && $9609==0) suppresses the command
+PORTED (battle_draw.c CtBattleHudRender): subPanel gate ($95DB 1/2 && $9609==0) suppresses the command
 labels/party rows/box2/cmd-hand and draws the derived panel from the ORACLE-CANONICAL WRAM ($94D0 /
 $1580 / $95DF (mirror added) / $95E5 / staged MP blocks) + ROM name tables (CtMenuTechName/ItemName,
 MP cost CC/253B). Pinned: field-battle-techmenu-panel / -itemmenu-panel (the poked fixture

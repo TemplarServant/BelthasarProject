@@ -21,7 +21,7 @@ the $960A gates. A residual cell at cols 26..29 is a running ATB gauge -- the ca
 rebuild, a few frames old. (disasm/notes/battle_hud_command_windows.md.)
 
 --colours runs COLOURS below: the strip in the player's Window Color ($2991 & 7). The fight draws the field window's tiles
-and colours, which the location load put in VRAM and CGRAM (C0/6E5C, C0/70E9; field.c battleHudRenderStrip), so each
+and colours, which the location load put in VRAM and CGRAM (C0/6E5C, C0/70E9; battle_draw.c battleHudRenderStrip), so each
 state is the Dragon Tank's fight (loc 01C) after a load in that colour. The fixtures are local (saves/ is not committed);
 remake them with the rule's oracle (CT_ORACLE_LOGICAL=1):
     colour 6: saves/field_re/tank/tele01c.state ($2991 = 86) as it is;

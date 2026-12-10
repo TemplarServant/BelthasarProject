@@ -956,7 +956,7 @@ four-way publish rule, `pcPub` = `$9907,X`. The other publishers the port models
 ladder (fallen / victory), the anim script's PC publishes (`ascPmPose`), and the PC attack's `retEnd+19` idle
 re-arm (entry 0). `battleCombatStart` seeds `pcPub` with the entrance window's entry 3 — the port's entrance is a
 baked morph layer; the ladder machine `CtBattlePcLadderTick` sits after the intro gate and never steps
-pre-combat (found today; recorded, not changed). `field.c battleStanceRender` draws `pcPub` for every seat once
+pre-combat (found today; recorded, not changed). `battle_draw.c battleStanceRender` draws `pcPub` for every seat once
 `$A103` is latched (the seed path: the seed's own `$9907` when its `$A103` is non-zero); the Crono-only bob layer
 `battleCronoIdleRender` and its 105-frame captured fixture `ctCronoIdleBob` (state runs 4,13,7,13,7,13 — the walk's
 13/7 visit gaps — then a 13/35 tail where the capture paused for actions, replayed mod 105) are retired.

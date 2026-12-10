@@ -766,7 +766,7 @@ colour 6 draws near-black windows on the cartridge, the port drew grey).
 * **The rule reproduces every capture**: the old colour-0 table (src/data/battle_hud_chrome.h) on all 7680 (tile, line,
   x) samples with v = 0 and that ramp; and the cartridge's strip outside the BG3 glyph ink on GATO's p600 (colour 0) and
   the tank's fight in colours 2, 4 and 6 (the last two made by re-running the ROM's load with `PEEK_POKE=2991=8v`).
-* **The port** (field.c battleHudRenderStrip): the frame tiles from FF/9E10 + ($2991 & 7) * 0x280, the colours from the
+* **The port** (battle_draw.c battleHudRenderStrip): the frame tiles from FF/9E10 + ($2991 & 7) * 0x280, the colours from the
   live page $2200 in the battle's WRAM, channel 5 walked from line 0 the way the HDMA does (a repeat entry transfers a
   record a line, a plain one once). The band's open/close moves the ramp with $C94F (CD/053C / CD/0577), which the
   per-line bake could not. The BG3 text palettes (CGRAM 8-15, the battle's own) stay baked. Pinned:

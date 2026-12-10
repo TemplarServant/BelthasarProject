@@ -7,7 +7,7 @@ C1/17DD -> C1/1979: with a second actor lit (`$A62E` not FF) the multi arm C1/1A
 sprites 1-3 on the page of $A62D starting at `$960B` (C1/1AA2-1AF8), then stores the next page: 3 after page 0, 0 after
 page 3. Only that rebuild writes $960B, once per menu pass (the $993A request, every 4th frame), and nothing resets it.
 The port keeps the byte in WRAM (src/battle.c battleMenuPassTail) and draws the page the pass started at, as the NMI
-shipped it (h->handPageShown, src/field.c battleTargetCursorRender).
+shipped it (h->handPageShown, src/battle_draw.c battleTargetCursorRender).
 
 The fixture is tools/caster_radius_dispatch_cmp.py's: gato_wait staged with four Hetakes (tools/battle_sim.py, op 0x83)
 at cells cmb3 12,8 / cmb4 6,7 / cmb5 8,3 / cmb6 10,10 around seat 0's 8,9, each tech the caster's own drive

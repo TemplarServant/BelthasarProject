@@ -51,7 +51,7 @@ in `cmd_inbattle` ($95D5=0=Crono) Crono's name row is pal **0x29** (white/pal2),
 
 ### A2. Our render reads it correctly, but the baked reference name is SKIPPED
 
-`src/field.c CtBattleHudRender` (party-row loop, ~line 1655) reads the name correctly, stride 6, with
+`src/battle_draw.c CtBattleHudRender` (party-row loop, ~line 1655) reads the name correctly, stride 6, with
 the terminator break:
 ```c
 for (int i = 0; i < 5; i++) {

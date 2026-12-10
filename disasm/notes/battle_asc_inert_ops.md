@@ -67,7 +67,7 @@ rel 37 / 211. At those two edges Crono stands at home (Y 147, in front of GATO's
 the frame; the list can.
 
 Ported: `CtBattleHost.frontCmp[11]`, taken in battleTickBody beside `objPalCmp` under the same `$A028` gate, seeded from
-the loaders' `$A5CD` at CtBattleBegin; field.c battleObjOrder reads it on a live host (`mvInited`), the seed's byte
+the loaders' `$A5CD` at CtBattleBegin; battle_draw.c battleObjOrder reads it on a live host (`mvInited`), the seed's byte
 otherwise.
 
 ## 2. Op 43 -- store a point at an offset (`python tools/romdis.py 15A0C 0x32 1 1`)

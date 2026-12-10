@@ -228,7 +228,7 @@ WRAM, per post (all three party posts; the ROM's bytes, nothing host-side except
    latch[half] := empty. `$CE14` stays in WRAM and is never reset at the boot.
 6. **IRQ band gate**: install the `$CA24` request (D1/FE4C) only on frames whose `$7C` (after the NMI's INC) is
    even; odd frames run FD/E022 instead (memory: ct-field-anim-under-battle). Applies to every box and the strip.
-7. **Draw** (field.c battleResultsRender): generalise the `CC:3A09` branch to decode any `$020C` (fieldCtDecodeAt
+7. **Draw** (battle_draw.c battleResultsRender): generalise the `CC:3A09` branch to decode any `$020C` (fieldCtDecodeAt
    over CC:3A09; drop the literal "Can't run away"); add a `CE:EF11` 0B/0C branch (name from ROM_ENEMY_NAMES
    + 11*`$0200`, 11 glyphs with the EF padding as 4-px spaces, then for 0B " " + digits of `$0201-02` "/" digits
    of `$0203-04`). Render the line once per latch: pixels x < 128 from the LEFT latch's prefix, x >= 128 from the
@@ -251,7 +251,7 @@ not. What the port reads now, against the rule's oracle:
 * **The HUD strip under an open box.** With `$CCEC = 10` the presets carry TWO `$BE9B` entries (the window uses the
   strip's BG3 register block): oracle f660 `08 85 BC | 18 9B BE | 30 85 BC | 50 85 BC | 30 9B BE | 04 85 BC`. The
   port's strip reader took the first, the window's band, and drew no strip while a description was up; it now takes
-  the entry inside the strip's own rows (field.c ctBattleHudBand).
+  the entry inside the strip's own rows (battle_draw.c ctBattleHudBand).
 * The Att picker's name box (0B/0C) and the Att confirm's FF reset are wired; the boot bytes `$A0DB`, `$9F34`,
   `$9F2C+k` are set.
 

@@ -133,7 +133,7 @@ Crono's crit (`$9877`=0x01) fires **TWO** whole-screen BG→white flashes, relat
 1. **Flash 1 — primary strike:** onset **rel +50**, peak ~**26 %** lerp-to-white, **linear fade ~7 f**.
 2. **Flash 2 — second slash:** onset **rel +91**, peak ~**25 %** lerp-to-white, **linear fade ~15 f**.
 
-Implementation options (`battle.c battleAdvanceAction` + `field.c battleCritFlashRender`):
+Implementation options (`battle.c battleAdvanceAction` + `battle_draw.c battleCritFlashRender`):
 - **Faithful:** add a `CT_CRONO_CRIT_STRIKE2=91` and fire the flash at BOTH rel-50 and rel-91 (two `critFlashLeft`
   re-arms; give Flash 1 a shorter fade ≈7f, e.g. a separate `CT_CRIT_FLASH_DUR1`). This reproduces the double
   pulse the ROM plays. Keep `CT_CRIT_FLASH_PEAK≈26-28%` (already correct).
