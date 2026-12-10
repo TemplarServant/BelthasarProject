@@ -1121,13 +1121,16 @@ static int runTabAssets(int argc, char** argv, int i) {
 #endif
 
 static void dumpWram(const Snes* s) {
-  FILE* f = fopen("dump.bin", "wb");
+  // under build/ (the tree's root stays clean, docs/ROADMAP.md T6); the current directory when there is no build/
+  const char* path = "build/dump.bin";
+  FILE* f = fopen(path, "wb");
+  if (!f) { path = "dump.bin"; f = fopen(path, "wb"); }
   if (!f) { printf("    (could not open dump.bin)\n"); return; }
   fwrite(s->ram, CT_WRAM_SIZE, 1, f);
   fwrite(s->ppu->vram, CT_VRAM_SIZE, 1, f);
   fwrite(s->ppu->cgram, CT_CGRAM_SIZE, 1, f);
   fclose(f);
-  printf("    wrote dump.bin (WRAM+VRAM+CGRAM)\n");
+  printf("    wrote %s (WRAM+VRAM+CGRAM)\n", path);
 }
 
 // Capture buffer for the C port's register writes during --portcheck.

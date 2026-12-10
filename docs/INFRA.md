@@ -52,7 +52,12 @@ never the banner.
 **Linux and macOS (gcc/clang) — not the reference build.** `python3 tools/build.py`
 works there too: it takes `cmake` and `ninja` from the PATH and the system SDL2 (install
 `libsdl2-dev` on Linux; the SDL2 targets fall back to it when `third_party/SDL2` is
-absent), and `python3 tools/get_imgui.py` fetches Dear ImGui. The binaries keep their
+absent), `python3 tools/get_imgui.py` fetches Dear ImGui and `python3
+tools/get_vulkan_headers.py` the Vulkan headers (the same two steps on Windows; only
+`get_sdl2.ps1` is Windows-only, because it fetches the Visual C++ SDL2 libraries). With
+gcc the option pictures draw on every core as under MSVC: `libgomp` is linked statically
+and `src/omp_policy.c` parks its threads between pictures (`-DCT_OPENMP=OFF` turns it
+off; clang builds draw them on one core). The binaries keep their
 Unix names, and CMake adds `build/<target>.exe` aliases beside them, so
 `regress_checks.json`'s `build/ct*.exe` and the tools run unchanged. Without the ROM and
 `ct_assets.dat` nearly every check SKIPs. gcc is stricter than MSVC

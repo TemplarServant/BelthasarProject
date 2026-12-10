@@ -61,8 +61,10 @@ set(CT_FIELD_SRC src/field.c src/battle_draw.c src/host_world.c src/host_text.c 
                  src/title_intro.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
                  src/touchpad.c ${SNES_SRC})
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
-# wide picture): drawn on every core -- MSVC's /openmp below, Android's -fopenmp (android/CMakeLists.cmake).
-set(CT_OMP_SRC src/title_intro.c src/fieldnative.c src/field.c src/seq_pic.c)
+# wide picture): drawn on every core -- MSVC's /openmp and gcc's -fopenmp below, Android's -fopenmp
+# (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_intro.c includes title_intro_mods.c),
+# and field.c for main()'s OMP_WAIT_POLICY.
+set(CT_OMP_SRC src/title_intro.c src/fieldnative.c src/field.c src/seq_pic.c src/host_world.c)
 
 # THE F1 OPTIONS OVERLAY's library (Dear ImGui -- tools/get_imgui.ps1 puts it in third_party/imgui, git-ignored like
 # SDL2): its core and the SDL / SDL_Renderer / OpenGL backends, the same on the desktop and on Android.
@@ -234,7 +236,7 @@ if(CT_SDL_INC)
   endif()
   # THE F1 OPTIONS OVERLAY (src/overlay.cpp on ct_imgui, CT_IMGUI_SRC above). Without Dear ImGui Belthasar builds the
   # stub and has no overlay; nothing else changes.
-  # THE VULKAN BACKEND (src/present_vk.c): the Khronos headers only (tools/get_vulkan_headers.ps1 -> third_party/vulkan,
+  # THE VULKAN BACKEND (src/present_vk.c): the Khronos headers only (tools/get_vulkan_headers.py -> third_party/vulkan,
   # git-ignored); nothing is linked -- the driver's vulkan-1 is loaded at run time through SDL.
   set(VULKAN_INC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vulkan/include)
   if(EXISTS ${VULKAN_INC}/vulkan/vulkan.h)
@@ -300,4 +302,38 @@ if(UNIX)
                     "$<TARGET_FILE_DIR:${target}>/${target}.exe")
         endif()
     endforeach()
+endif()
+
+# gcc (Linux): the same pictures on every core, with libgomp linked STATICALLY. libgomp reads OMP_WAIT_POLICY in its own
+# constructor, before main(): main()'s setenv comes too late for it, and its workers then spin after every region (issue
+# #6 again; measured 2026-12-10, one region per 16 ms on 4 cores: 5.4 s of CPU in 4.8 s, 0.06 s passive). Inside the
+# executable, src/omp_policy.c's constructor runs before libgomp's and sets the policy; a shared libgomp would be
+# initialised before any code of ours. Static also means the player installs nothing more. A source file's -fopenmp holds
+# in every target that compiles it (seq_pic.c is in ct too), so every such target links the runtime, not only Belthasar.
+# No libgomp.a (or -DCT_OPENMP=OFF): the pictures draw on one core, as before.
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND NOT ANDROID)
+  option(CT_OPENMP "Draw the option pictures on every core (gcc: static libgomp)" ON)
+  execute_process(COMMAND ${CMAKE_C_COMPILER} -print-file-name=libgomp.a
+                  OUTPUT_VARIABLE CT_LIBGOMP_A OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(CT_OPENMP AND IS_ABSOLUTE "${CT_LIBGOMP_A}" AND EXISTS "${CT_LIBGOMP_A}")
+    find_package(Threads REQUIRED)
+    set_source_files_properties(${CT_OMP_SRC} PROPERTIES COMPILE_OPTIONS "-fopenmp")
+    get_property(ct_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(t ${ct_targets})
+      get_target_property(ct_type ${t} TYPE)
+      get_target_property(ct_srcs ${t} SOURCES)
+      if(ct_type STREQUAL "EXECUTABLE" AND ct_srcs)
+        foreach(f ${CT_OMP_SRC})
+          if(f IN_LIST ct_srcs)
+            target_sources(${t} PRIVATE src/omp_policy.c)
+            target_link_libraries(${t} ${CT_LIBGOMP_A} Threads::Threads ${CMAKE_DL_LIBS})
+            break()
+          endif()
+        endforeach()
+      endif()
+    endforeach()
+    message(STATUS "OpenMP: static libgomp (${CT_LIBGOMP_A})")
+  else()
+    message(STATUS "OpenMP: off (CT_OPENMP=${CT_OPENMP}, libgomp.a: '${CT_LIBGOMP_A}') -- the option pictures draw on one core")
+  endif()
 endif()

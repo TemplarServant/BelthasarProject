@@ -139,7 +139,12 @@ or RE capture recipe). After intentionally replacing a pinned file, re-hash with
 `--refresh-input-hashes` and commit the updated `regress_inputs.json`.
 
 A check whose declared `inputs` are missing is reported as **SKIP with the missing
-file named** — it stays in the suite so the needed capture stays discoverable.
+file named** — it stays in the suite so the needed capture stays discoverable. After
+the table the run lists those files by where each comes from, with the command that
+makes it (`regress.py` `skip_advice`): made from the ROM (`tools/setup.py --rom`), a
+recipe's state (`tools/fixtures.py make all`, or `make <path>` for one), a public
+battery save (`tools/fetch_saves.py`), or one of the owner's captures that no recipe
+makes yet — so a state anyone can make does not read like a file only one machine has.
 
 **An oracle state a tool makes belongs to the oracle that made it.** A tool that saves
 its own state (`PEEK_SAVE=… ct.exe --peek …`) makes it on every run when that is cheap
