@@ -202,4 +202,21 @@ enum { ANIM_PASS = 0, ANIM_PAUSE, ANIM_WAIT, ANIM_PLAY, ANIM_SUPER, ANIM_SHOWDMG
        ANIM_TRACKEND, ANIM_ENDACT };
 int battleAnimOpClass(const uint8_t* rom, long romLen, int op);
 
+// ---- shared with battle_command.c ----
+void battleUiBlip(CtBattleHost* h, const char* romSite, const char* pass);
+void battleUiBlipDispatch(CtBattleHost* h, int aE, int bE, int upE, int dnE, int lE, int rE, const char* pass);
+int battleFirstEnemy(const uint8_t* s);
+int battleEnemyList(const uint8_t* s, int* list);
+int battleEnemyCursor(const uint8_t* s);
+void battleTargetNav(uint8_t* s, int dir);
+int battleQueueHead(const uint8_t* s);
+void battleQueueBoxMove(uint8_t* s);
+void battleCursorCycle(uint8_t* s, int dir);
+void battleQueueRemove(uint8_t* s, int seat);
+void battleNav(CtBattleHost* h, int seat, int upE, int dnE, int upH, int dnH);
+char battleScriptBtn(int p);
+void battleItemTrace(CtBattleHost* h, const char* ev);
+void battleOpenAction(CtBattleHost* h, int atk, int reactive);
+int battleBootIntro(const CtBattleHost* h);
+
 #endif
