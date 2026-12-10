@@ -120,3 +120,12 @@ shape and advance (tools/menu_audit_cmp.py itemtab, f117-f252). tools/_gen_menud
 `namesub=True` (text.py keeps 0xE2 as U+201D there; no description holds a name or number code -- asserted) and bakes it
 as the raw byte 0xE2, which the VWF's `cGlyph` renders as the font's own glyph (codes 0xA0-0xF3). `--desctest` prints a
 raw code as `{E2}`, so menu-item-descriptions-from-rom grades it.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (the description line's state).
+
+* **$0D77 / $0D78 live in WRAM like the ROM's.** The string task's C2/0009 step types $0DC9 decoded characters a frame
+  (1 for the two descriptions, 10 for the tab name) from the frame the task starts on (g_strN, stepped after the
+  handler). C2/940D's fill zeroes the two bytes at the open, the ribbon's Item tab builder (C2/AD50) sets both to FF
+  (C2:AD61), C2/AAB0 and C2/B39C DEC $0D78, C2/AA79 and C2/B98F store FF in it.

@@ -181,3 +181,13 @@ Tracing: `CT_XFERTRACE=1` prints `xfer: t<tick> C0/1790 AF4E <rect> mask <m> sty
   a BG animation machine (FD/E022 or FD/E39C) that runs, or pauses, differently during C0/179A's hold. That is a
   HYPOTHESIS. Repro: CT_SHOTS_THUMBS on `Belthasar --scene 236 --loadwram saves/field_re/s236_lever.lakewram --walkscript
   n:11,a:4,n:100,a:4,n:130` against PEEK_THUMBS on the oracle with `--btnscript 0:10,100:4,0:100,100:4,0:130`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The main loop's legs under C0/1770 (`src/field.c`, xferKind).** The $0117 bit-5 service (ct_vm.c,
+  CtSceneXferFrame): while C0/1770 holds the main loop -- the frame after an op 0xE5 or D8 (ENTER), the align loop
+  (ALIGN), the style branch (STYLE) -- the legs C0/00A7-00B4 do not run: no player controller (881E, and the exits and
+  doors it reaches), no A handler (1AAC), no box machine (1F87, whose state 6 is the typewriter). C0/0097-00A4 (the
+  decision cursor's C0/1927 slot inside 18D9) run on the dispatch's own frame but not on the one the branch returns
+  into (RESUME: C0/00A7 on). The kind is known before the frame's legs because the ROM dispatches $0117 at C0/00A4,
+  ahead of 881E.

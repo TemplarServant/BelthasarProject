@@ -334,3 +334,29 @@ Detail that stood as comments in `src/host_world.c`; the code keeps the ROM refe
   BRA ->35B3). MEASURED on the rule's cartridge, playthrough leg 76 (world 1F3, A on an entrance on f593): `$027C` 01 ->
   03 on f593, the followers' Y `$0D88` / `$0DC8` 02B6 / 02A6 from f592 on and their +28 01 with the stand's script
   (`$0D7B` = C3:E14C) on f593. The port stored the 3 after the pass: a pixel more and the walk's pose on that frame.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+
+* **The host's `$0104` and `$027C` on the overworld** (`src/field.c`, above `if (!menuPhase && !owBootstrapObjects()) wr[0x027C] = (uint8_t)(g_owNoMarker ? 0`).
+  ...but not $0104. Walking writes no $0104 on the cartridge: its thirteen C2 writers are all transitions (the
+  exits' `AND #FC / ORA $0028,X`, 44B4 4596 464F 4EAB 4F13 480C; the special arrivals' `LDA #01`, 34F0 478F 47B9;
+  the scripts', 1141 24B6). It is the arrival byte C2/3533 reads into +28 at the lead's init, so a save on the
+  map keeps the arrival byte, as the ROM does.
+  $027C is the overworld module state, and the menu's entry gate reads it (C2/356A CMP #01). Under the bootstrap
+  (the cartridge's model) the world load zeroes it (C2/2C1D's `STZ $027C / $027D / $47 / $48 / $49 /
+  $0280..$0282`) and the world's own script raises it with op $13 (`13 7C 02 01`; world 0's at $7F:0468, the
+  store at C2/12C8): cutscene is the default and interactivity is opted into, so the attract's flyover never
+  runs that op. A replayed snapshot (no bootstrap) would never raise it, so this writes the settled value:
+  1 = free roam, 0 = cutscene (what g_owNoMarker tracks). Not written while the menu owns the module (C2/35F3
+  set it to 5). Both values are inside the music object's {0,1,7} gate (C2/2FDA).
+* **The entrance latch is `$1B32` (the scanner, class $3264)** (`src/field.c`, above `if (!(wd.wram && CtWorldHasObjClass(wd.wram, OWOBJ_CLASS_ENTRYSCAN))) wd.entryLa`).
+  $1B32 has one per-frame writer, the entrance scanner (class $3264, C2/3264: the cell of $0283/$0285 through
+  C2/32CD, forced to $FFFF while $0282 bit 1 is clear), and the bootstrap spawns it on the interactive branch
+  only. With no scanner the latch keeps the world load's value (C2/2C44 `LDX #FFFF / STX $1B32`), and so does
+  $1B58, the name the banner object shows (C2/2C32 `STZ $1B58`; C2/3349 -> C2/6263 is its only writer).
+  With one, C2/35E5 reads what it wrote: the latch is `$1B32`. (A stand-in here re-scanned the mover's cell on every
+  boundary frame from its top pair's bit 2; the scanner only looks when `$0282` bit 0 says the lead arrived -- C2/3550's
+  lead init or C2/375F's step, CtWorldLeadArrive -- so a lead set down on an entrance another way, the Epoch's party off
+  at Death Peak (props 8 / 0 above it, `$0282` = 02, `$1B32` = 007E), kept the cartridge's latch and lost the port's.)

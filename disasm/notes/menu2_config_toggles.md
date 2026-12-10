@@ -1726,3 +1726,12 @@ commit, Dash re-assigned, the exit; then the 3-option row entered, stepped, left
 carry cell 5's word 1538 (the speed icon). The port drew no icon for a bar >= 10. `tools/menu_audit_cmp.py cfgall`
 (every cell toggled, both strips stepped, the colour edit) 0 of 801 frames differ and `$2990-92` after the close the
 cartridge's (regress `menu-config-every-cell-vs-oracle`).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The config bar's value run (`src/field.c`, C2/F9B2's task).** The value run types the id it latched at its start
+  (C2/FA08 `LDA $0DCF / STA $020C / STA $0D78`), not the setting's value of this frame: a toggle under a running task
+  changes $0DCF alone, the old string goes on to its terminator, and C2/F988's `LDA $00C0 / BNE` lets the restart in
+  on the pass after. MEASURED, playthrough leg 82 f163-168 (A on Battle Mode, 'Activ' typed): the cartridge shows
+  Activ / Active / Active / W / Wa; the live string gave Activ / Wait (whole) / W / Wa, a picture the cartridge never
+  draws and a frame fewer.

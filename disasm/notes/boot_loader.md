@@ -829,3 +829,16 @@ its own: 10F 22 frames early on leg 00. With the bootstrap the port's pan matche
 (newgame-pan-camera-vs-oracle, aligned on the capture's first frame: 22 frames after the entry) and leg 00 reaches 10F on
 f2447 and control on f2459 on both sides. The WRAM cells `$E3`/`$E7` must follow the camera the entry placed: left at the
 zero-fill, the port's script-camera poll read them as a move to tile (0,0).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **`--scene 433` from cold: the attract as the power-on reaches it** (`src/field.c`). A cold `--scene` start (no
+  seed, snapshot, placement or test harness) into the attract (loc 1B1) plays the power-on that enters it: a blank
+  cart's reset (C0/000E) with its driver upload, scene 0's boot script (whose 0x001B arm, glb[0x60] == 0, routes
+  there) and 1B1's load with its sound posts (C0/1B73 / C0/1B8B), so the SPC driver's phase is the cartridge's. Frames
+  are numbered from the title's first tick: the 91 before it (reset, scene 0, 1B1's load, the title's opening) are
+  -91..-1. The cart is blank (as CT_SRAM_FRESH), whatever ct.srm holds.
+* **--boot: the game's own cold entry (sec. 1).** After the sound driver is up, the reset (C0/000E) runs C0/0057 `LDA
+  #09 / JSL $C2:8004`, the SRAM scan C2/8D6A (FF/F9C4 over slots 0..2): a valid slot -> the light wipe C2/95BB and
+  $7F0061 = 2, none -> the new-game wipe C2/956E and $7F0061 = 0. $0100 is zero on a cold cart, so scene 0's boot
+  script runs and routes on those values. `--newgame` pre-answers it with glb[0x61] = 1.

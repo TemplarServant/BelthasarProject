@@ -90,3 +90,40 @@ objects $1A and $1C, both at X $0D80 / Y $24FF, slots 2 and 3:
 
 Checks: leg-window-hidden-enemy-staged-record-vs-cartridge, field-picture-hidden-enemy-dissolves-in-its-own-palette-
 vs-cartridge. Not measured: a class-3 enemy with `$1201,Y` bit 2 set (the `& 03` against the port's old `& 07`).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/field.c` (the $0117 consumer and the staging).
+
+* **The $0117 transfer-request consumer, C0/1770-18D6.** Run once per frame right after the VM pass (the ROM polls it
+  in the field main loop after C0/00BF). Op 0xD8 (ct_vm.c) sets bits 0 and 5: bit 5 = the screen-effect / battle-intro
+  pulse, bit 0 = the battle handoff (C0/024C staging -> JSL C1/0000 -> ack + C0/0283 outcome dispatch). Inert unless
+  the VM set $0117. `interactive` = drive the battle one frame per outer-loop iteration (CtBattleBegin in the
+  consumer; the main loop runs CtBattleTick + fieldBattleFinish, field frozen). Headless (0) = the synchronous
+  CtBattleRun + fieldBattleFinish. On interactive entry *entered is set to 1.
+* **Bit 0 after bit 5.** C0/1770-188B's bit-5 half (the align loop, C0/1790's AF4E, the style branch) is the VM's own
+  machine (ct_vm.c, the $0117 bit-5 service at the top of CtSceneTick), shared with op 0xE5. What is left to the
+  consumer is C0/188C: bit 0 is reached only by a dispatch that finds bit 5 clear, i.e. at the start of a normal frame
+  -- not the frame after op D8 (C0/1770 takes bit 5 first), not the frame the style branch returns into (C0/00A7 on,
+  no C0/0C76), and never behind bit 7 or bit 6 (0C8F / 0CC7 dispatch first). The consumer runs at the end of a frame,
+  so it asks what the next frame is.
+* **The collision-plane windows (battle_ai_interp.md sec. 9, C0/03A4-0407).** The field transfer copies the 16x16
+  camera window of the field's collision planes into $2A23 ($7E7000 plane) and $2B23 ($7E7040, the mover-solid
+  plane); the battle boot merges them into the arena grid $7BFD (bit 7 of $2B23 >> 1 = the grid's solid bit 6;
+  $7E7000's bit 7 walls become 0x80 cells). C0/039B-03A2 / C0/03A4-03AB: the window's origin is `($1D0A >> 1) & $1D1E`
+  / `($1D0E >> 1) & $1D1F` (8-bit), and C0/03AD-03D7 / C0/03DB-0407 copy 16 rows of 16 bytes with MVN from $7E:7000 /
+  $7E:7040 + (row << 8 | col), the row stepping +$100: the planes as the load and the scripted copies left them.
+  (C0/0409, the same routine's tail -- the base palette page onto the live page -- is on the module's tick 1, where
+  the cartridge's staging iteration is: battle.c CtBattleTick.)
+* **C0/0268 JSR C0/0918.** `LDX #0920 / LDY #2000 / LDA #14DF / MVN $7F,$00` saves the whole object page $0920..$1DFF
+  (14E0 bytes) to $7F:2000 before the module runs, and C0/0283's `JSR C0/0905` (the reverse MVN) puts it back on the
+  return. The battle clobbers that page (C1/CE04 clears $1580 for its item list, battleItemBuildList). The copy
+  overwrites the script image, which C0/0304's C0/56D4 writes back (fieldBattleResume, CtSceneScriptImage). The
+  battle's NMI reads the copy at $7F:2000: D1/E7E3 `JSL CD/0C89` -> C0/0002 -> C0/2C41 (battle.c
+  battleFieldScrollTick) keeps the field's layer scroll running under the fight from the copied $1D35/$1D37-$1D40/
+  $1D8B-$1D92. Before it, C0/038F's C0/EC60 frame waits (not ported in the consumer): the field NMI they wait on ships
+  the OBJ upload queue the last drain filled (C0/EB8C JSR C0/B1B2, `B201 STZ $A0`), so the page C0/0918 saves holds
+  `$09A0 = 0` and C0/0905 puts back no stale upload on the return. MEASURED (the attract's 087 fight, cartridge
+  f7201-f7202): the drain appends `[0200<-7F:3800 | 0300<-7F:3900]`, the NMI's B203 zeroes the queue, then C0/0927's
+  MVN saves `$7F:2080 = 00`; the port saved 01 and its return uploaded the pre-fight pose over the fight's last one
+  (Lucca, 11 frames, 575 px).

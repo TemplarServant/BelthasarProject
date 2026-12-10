@@ -109,3 +109,13 @@ The fix is the ROM's own discriminator, not a debounce and not a scene gate: the
 the box **iff the box is in its wait state** (`$0129 == 7` / `$0134 == FFFF`), whose host equivalent
 is `tbActive && tbAnim >= 40 && !tbScroll && tbReveal >= tbLimit`. Anything else falls through to
 the probe, exactly as C0/1AAC does.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The spent press (`src/field.c`, pressSpent).** 1ABD `INX / STX $34`: spent, and not gated on $0162 (C0/1AAC is a
+  different routine from the cursor arm's caller C0/1927). With $0162 == 2 state 7 never reads the latch (C0/20A4
+  RTL), but the byte is the ROM's and is zeroed on the confirm frame too. The spend is not the box's: 1AB4 tests $0134
+  alone, so a latch a box left at FFFF when it closed without its press swallows the next A wherever it falls -- no
+  object probe, no chest probe (1AC0 RTS). Leg 100's 12F lever: the cartridge's first A (f12394) is spent this way and
+  only the second one pulls it. (Only from the field's main loop: in a fight the cartridge runs bank CD, not C0/0097,
+  and the latch stands.)

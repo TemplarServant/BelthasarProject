@@ -292,3 +292,12 @@ more with more objects). A positional exit reached the same frames only through 
 run on that ONE accounting, and what it leaves is named, per location: 468's price over-rounds (30.46 -> 31) and the
 second and third flights read +1/+2; the world-0 REST was fitted on the Truce market's positional exit and reads +1
 there. Closing both = pricing the object/script load exactly, then charging every load from its commit.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **C0/28E1's sites, as the host runs them** (`src/field.c`, fieldDoorListPrint): C0/286C's first JSR (a location
+  load's C0/2848; the menu's, the shop's and the naming screen's reload through C0/2824) and C0/18C4 after a battle.
+  Each follows a fresh map in WRAM -- fieldMapHeaderStage in the port, C0/A33B on the cartridge -- so the listed doors
+  are closed in it until this runs. CT_DOORLIST=1: one line per call, `doorlist: f<N> C0/28E1 <site> list <words|->
+  reopened <n>` (the list as it stands; n = entries whose arm ran), and the door consumer's `doorlist: f<N> C0/28C0
+  tile <XXXX> list <words>` after each append.

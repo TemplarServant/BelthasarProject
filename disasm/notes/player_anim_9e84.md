@@ -296,3 +296,59 @@ and the ack frame's C0/00EB (`JSR C0/881E / JSR C0/00DE / BRL C0/EC60`). MEASURE
 (its count runs only on field frames), so after each fight the idle rolls came 2 frames late: Marle's blink at f29400, the
 third member's at f99900. battle.c battleNmiTail's tick 1 and field.c's ack now count them
 (field-picture-idle-counter-counts-the-fights-waits-vs-cartridge).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The host's call of C0/9E84** (`src/field.c`). The lead's facing is C0/9E84's arm, not an axis priority. C0/9E84 is
+  reached from op 0xB0's state-0 arm through C0/9E29's opening `JSR C0/9E84`, right after C0/881E published the intent
+  pair. It folds $1D2C/$1D2D into an even index and dispatches `JSR ($9FF7,X)`. The cardinal slots ($A079-$A0C8,
+  stride $0A) store a facing unconditionally; the diagonal slots ($A0C9-$A170, stride $15) are `LDA $1600,X / CMP #a /
+  BEQ / CMP #b / BEQ / LDA #a / STA $1600,X`: they keep a facing that already matches either axis of the diagonal and
+  force the horizontal one otherwise. Walking takes $A0C9 (deltas +-$10), running $A11D (+-$20). CtPlayerAnimSelect is
+  C0/9E84 (move.c, checked by --sweepanim), reading the handler operands from the ROM. It runs on the page C0/881E
+  just wrote ($1D2C/$1D2D/$1D32/$1D33/$1D34 and the slot index $0197 live in g_collRam, this host's player-controller
+  RAM); its `LDA $1600,X` input is seeded from the host's mirror. Only a visit of the lead's B0 runs 9E84 (C0/3040): a
+  lead whose script is elsewhere (a called function's loop) keeps his facing however the d-pad points. MEASURED on the
+  rule's cartridge, playthrough leg 107 (the gate, loc 0E3): the pilot's 90 pad f3968-f3979 publishes the intent 10F0
+  (C0/881E, `$011F` = 01) while the lead runs ops 11 / 12 at priority 7; no 3040 visit (`$1A03` not written
+  f3955-f3996), `$1602` stays 01. The port took the routine's facing 03 for 28 frames (353 px).
+* **The facing 9E84 starts from** (`src/field.c`). X = $0197 = 02, this host's player slot. The facing the routine
+  starts from is the lead's own `$1600,X` (the diagonal arms keep it when it is one of their two: C0/A108 `LDA $1600,X
+  / CMP #03 / BEQ / CMP #00 / BEQ`), which a script may have turned since the host last took it. MEASURED on the
+  rule's cartridge, playthrough leg 106 (f11601, the pad 90 from a lead the arrival's script turned down, `$1602` =
+  01): A108 stores 03; the port's mirror still held 00 and the arm kept it (349-417 px over f11603-f11651).
+* **The lead's animation bytes** (`src/field.c`). ...and its animation, on the lead's own bytes. The same routine's
+  tails pick the lead's anim mode (A171 walk, A18C run / head-shake, A1E9 idle and blink, A254 ladder) into $1680,X
+  and zero $1681,X / $1601,X when it changes (A175): the bytes the anim drain (C0/C98A, C0/CA76 -> CAD9) steps into
+  the $0F01,X the lead is drawn from. They are the VM's WRAM, so they are seeded into this page and copied back, and
+  only on a visit that reaches 9E84 (op 0xB0's, C0/3002 -> 3040 -> 9E29): a lead whose script is still running its own
+  ops (e.g. an arrival's `AA 2A` hold) keeps its mode.
+* **`$0197` for the call** (`src/field.c`). ...and `$0197`: 9E84 runs with Y = the lead's own index and its tails test
+  `CPY $97` (A19A the run's head-shake, A1E9 the idle's decision pose), so on this page, where the lead is slot 2,
+  `$97` is 02 for the call (the page holds the scene's for C0/9923's collision). MEASURED on the rule's cartridge,
+  playthrough leg 134 (Death Peak's wind, loc 0F4): with Ayla leading (`$0197` = 06) the wind stops her and she plays
+  the head-shake, `$1686` 17 01/02/03/00 f13733-f13802; the scene's 06 never matched Y = 2 here and the port kept the
+  run (anim 06, 411 px).
+* **9E84 on a B0 the lead returns onto** (`src/field.c`). ...and his animation: 3040's `JSR C0/9E29` opens with 9E84
+  on every B0 visit of the lead, so a function that returns onto his B0 this pass runs the facing / anim arm there,
+  d-pad or not. MEASURED on the rule's cartridge, playthrough leg 130 (the End of Time, f19518; derived by a
+  subagent): obj 0's `65 00 D8` clears loc[6], the lead's fn4 loop (`12 06 00 01 04 / B1 / 11 07`) sees it and returns
+  onto his B0 (C0/5FA3, `$1C04` 5 -> 7), and in that visit 9E84's idle tail (A211: A21C / A221 / A226) zeroes `$1684`
+  / `$1685` / `$1605` -- the port reset them a pass later, so the lead's 5-frame animation ran a frame behind and the
+  anim drain's two visits a pass (C0/CA76) took another object first: obj 13's sparkles a step apart one frame in 40
+  (25-53 px, f19600-f20840).
+* **The idle counter $0158 in C0/EC60** (`src/field.c`). C0/EC60, the field frame's wait, opens with `REP #20 / LDA
+  $0158 / INC A / AND #83FF / STA $0158`: every loop of the field (the main loop's C0/00BA, the fades', the return's,
+  the styles') ends its frame there, so $0158 counts the field's frames. C0/0C1A zeroes it at a load and the lead's
+  walk / run arms C0/A171 / A18C on every step; the idle chain C0/A1FD reads it (the blink at 2FF, C0/A22A's TSB #8000
+  and the $FE00 roll every 128 frames after). A frame parked in a sound upload never reaches the wait. (...but a frame
+  inside C0/21E1's entry 0C does: C0/264F's loops are `JSR C0/00DE / JSR C0/EC60`, ct_vm.c ctEntry0CFrame)
+* **The host's anim mode for the lead** (`src/field.c`). Player field anim mode (the ROM's $1680 anim mode for the
+  lead PC). The collision clamp C0/8A6D only zeroes the velocity accumulator ($1D2E/$1D30) on a wall; it never touches
+  the anim state, and the phase advance C0/C98A cycles on the state class $1100 + timer $1601, not on whether the
+  position changed. The mode: 0    idle (static)                            -- no input 1    walk          (C0/5614)
+  -- a direction held (moving or blocked: a walk into a wall keeps the walk cycle) 6    run           (C0/5614, $00F8
+  bit1 set)  -- a direction held + run, moving 0x17 run-into-wall head-shake (C0/A246 0x17)  -- run held but blocked
+  0x21 idle blink    (C0/A1F7 0x21)             -- idle past the random idle timer These anim indices live in the
+  sprite's anim-set (sprites.py: 0/1/6/0x17/0x21 all present); mode 1 below plays the chosen anim by index (its real
+  ROM frames + delays).

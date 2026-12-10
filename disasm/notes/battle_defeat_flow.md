@@ -153,3 +153,13 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
                `$5DDE = 1` (the defeat arm of the pose ladder), and C1/35DD: the copier, 64 frames   (D+17 .. D+81)
     8164       JMP C1/8423: the end tail (C1/EAE8, C1/B442's writeback, `$29AD`)      (D+81)
   ```
+
+* **The host's battle compose and the defeat's picture** (`src/field.c`). Battle compose: in battle the field object
+  layer is replaced by the combatant stance; the module wipes the field object arrays at boot (C1:CE04), so no field
+  sprite survives in battle (battle_stance.md addendum (1)). So skip the field sprite draw and the occluder stencil
+  pass and draw the stance instead (below). True in the interactive battlePhase and on the headless --battletest
+  CT_BATTLESHOT frame (battlePhase is 0 there; btBattleFrame == the resolve/shot frame). The map/BG is unaffected. The
+  defeat sequence C0/02A0 shows the fight's last sprites. Its passes draw nothing of the field's (no C0/00BF: no
+  C0/A810, no drain, no draw pass), so the OAM the NMI keeps uploading is the battle's last, less the four entries
+  C0/18C1's C0/B262 hides: the fallen party and the enemy as the fight left them, over the field C0/0905 restored. So
+  in the wait the port draws the combatants and none of the field's objects, effect layers, cursors, numbers or HUD.

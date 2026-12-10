@@ -91,3 +91,11 @@ The X-menu is NOT a scene/loc transition: the field mainloop itself (C0/18D9 bra
 - F2/75D0 'JSL C2/8000' ROM hit sits inside data-looking bytes — probable false positive, unverified
 - Menu sub-screens (Item/Tech/Status/save) and their VRAM DMA sources (which ROM banks feed font/chrome/portrait tiles) not traced — only the top-level screen was profiled
 - Menu modes 2/3/4/6 (screens 0C/0D/0F/0B) reachable via C0/0D09 (A=($25 rotated)&3) — call contexts unidentified
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The X-menu resume snapshot (--menutest): everything the menu must not perturb** (`src/field.c`). Sec. 4: after B
+  the field resumes with the 3 PC positions and the camera restored and the NPC/event-VM state kept live. The engine
+  freezes the whole field across the menu (the ROM's entry fade C0/193E and resume fade C0/2824 are synchronous EC60
+  loops; the field main loop does not run), so the state at the press must equal the state at the resume: player,
+  camera, every actor's position/facing, every VM IP, party.

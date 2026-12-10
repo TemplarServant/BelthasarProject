@@ -381,3 +381,21 @@ now reads (px, py) -- and the frame's start the camera (C0/99DE) and the door te
 run-time 8B / 8C / 8D placed the lead since its last step (ct_vm.c CtSceneLeadPlaceSeq; not under --at, the harness's own
 placement, so the lockstep's injected lead and the harness keep the host's copy).
 Check field-picture-lead-steps-from-its-own-words-vs-cartridge.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (fieldCollFromWramRect, fieldNpcTileSolid, fieldArrivalTileMode).
+
+* **The planes as WRAM holds them.** prop0 at $7E:30C0, prop1 at $7E:7000 and prop2 at $7E:7040, tile (row << 8) | col,
+  which the location load streams (C0/A630) and ops E4/E5 move (C0/AF4E: flag bit 3 = $30C0, bit 4 = $7000, bit 5 =
+  $7040). The host keeps them packed per cell (pack_collision / maps.scene_props: shp = prop0 >> 2 & 1F; zb = prop2 & 3 |
+  zflags << 2; mv = prop2 bit 7 | prop2 bit 4 >> 3), so a state whose map differs from the load (a door a script opened)
+  and each scripted copy re-read the cells from WRAM.
+* **The mover plane.** The ROM's mover test at C0/ACFD (also C0/31E5 and op 0x96's C0/4FE0), `LDA $7E7040,X / BMI`:
+  prop2 bit 7 = mover-solid; in the asset that is the mover plane c->mv (CT_ASSET_COLLISION's third plane,
+  extract_assets.pack_collision). The player path (C0/9C5C) reads the shape plane instead, so a wall can block an NPC
+  while the player still climbs the stairs beside it. c->zb bit 7 is prop1 & 0x40 (an OAM priority flag), unrelated to
+  this. An asset without the mover plane (mv == NULL) is never solid.
+* **C0/9DDE, the arrival tile.** Its other outputs, the plane $0155 and the three PCs' OAM priority pairs $0C00/$0C01 at
+  $0197/$0199/$019B, go to the scene's WRAM through CtSceneArrivalPriorities (ct_vm.c). With no collision plane the ROM's
+  off-map path (9AC8's solid sentinel) never reaches the 9E20 store, so $1D34 stays clear.

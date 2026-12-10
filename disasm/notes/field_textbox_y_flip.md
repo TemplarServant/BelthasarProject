@@ -114,3 +114,19 @@ known here). With this change the port does all three as the cartridge does (sec
 * **Menu round trip timing**: from the B press to state 2 the cartridge takes 46 frames (f188 -> f234) and the port 45
   (f180 -> f225) in the drives above (different fixtures, the input conventions of each side not aligned) -- not
   measured further; the menu shell's close is not this change.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The Y flip's and the decision arm's slots in C0/18D9** (`src/field.c`). C0/1927's slot: `LDA $62 / BEQ ->192E /
+  JSR C0/1ADF / RTS`. While $0162 != 0 the decision box's cursor arm is the input frame (the ordinary path bails on
+  the same byte at C0/1934), so it runs every frame: its $0162 == 3 leg (C0/1AFE) publishes the confirmed line into
+  $0166 and retires $0163 on the frame after the confirm. Note: it runs after the press block. Its 1B0C leg spends
+  $0134, which the host's page turn above still reads (state 7's own $0134 reader, C0/2056 -> 20A5, is not ported; the
+  host owns the page/close decision). C0/1916's slot, one leg ahead of 1927 in the same C0/18D9: `LDA $00F6 / BIT #01
+  / BEQ ->1923 / JSR C0/1985`. $00F6 bit 0 is the pad latch's config-remapped new press of the button in $2998
+  (C2/8555) -- Y on the default config `80 08 40 08 02 04 10 20` at $2993. C0/1985: 1985 LDA $26 / BEQ ->198E        ;
+  a window exists (1 = top, 2 = bottom) ... 1989 EOR #03 / STA $26 / RTS      ; ... -> it moves to the other side. No
+  other gate: not $011F, not $0162, ;     not the box state -- C0/18D9 runs on every main-loop iteration. 198E LDA
+  $7F0000 / SBC #49 / BCS  ; no window: storyline >= 0x49 -> $011F/$0162/$0110 gates, the fade and ;     C0/19CE `LDA
+  #05 / JSL C2/8000` (the exchange screen). Not ported here. The window is drawn from $0126 (tbTop below), so the flip
+  is what the screen shows.

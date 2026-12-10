@@ -1066,3 +1066,25 @@ C2/A2CD's rebuild.
 
 Oracle reading (tour, logical oracle): $5CC2 = 60FF on the setup frame, 60F9 .. 606F over the next 24; OAM $0770
 parked (Y E0) from the setup frame on.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The party reconcile C0/1A03 (`src/field.c`).** The party reconcile, C0/1A03. C0/1A1B compares $2980-82 with the
+  shadow $0194-0196. Equal: only the positions are put back. Changed: every PC object is respawned (its fn0 re-run,
+  C0/597D) so its PC loader re-reads $2980 and picks its slot and sprite; then the saved positions go by slot into the
+  objects the new $0197/$0199/$019B name. This is the general post-menu / post-battle reconcile, so a Form exchange
+  shows without a scene reload. The shadow is the one the location's load wrote (C0/0C34-0C44) and the last reconcile
+  refreshed (C0/1A5D-1A6D), not the party at the menu's open: a scene that changed the party before the menu leaves it
+  for the menu's exit.
+* **The positions' restore C0/1A6F-1A97 (`src/field.c`).** C0/1A6F-1A97, by slot X = 0, 2, 4: `LDA $97,X / BMI skip /
+  TAY`, then the three WORDS the open stashed go into the object the table names NOW: $7F1D09,X -> $1800,Y, $7F1D0F,X
+  -> $1880,Y, $7F1D15,X -> $0C00,Y. The whole 1/16 px word comes back, its sub-pixel nibble with it: a respawned
+  object (placed by its arrival arm) takes the slot's old position exactly, 0x0DFF and not 0x0DF0. An object whose
+  words still read the stash (no exchange: the menu moves nobody) is left as it stands -- the store writes the words
+  it has -- unless it has no position of its own yet (a respawned object whose arrival arm wrote the same words).
+* **C0/B192 at the menu's exit (`src/field.c`).** Then C0/B192 (`197B` / `19F9` / the shop's `0D30 JSR C0/B192`, each
+  right before its C0/2824): D = $1B00, `LDA $7F2000 / LDX #00 / LDY #00 / STX $00,Y / INY / INY / DEC A / BNE` --
+  every object's staging counter $1B00,X := 0, the 8-bit count and index as the ROM's -- and `BRL C0/E935` (the arena
+  owners $0BC0-0BC7 := 80). The sweep below (C0/B0E6) zeroes the counter only of an object it admits; one the respawn
+  hid (C0/4293, $1100,X := 80) kept the 80 of before the menu and passed the draw gate. MEASURED, playthrough leg 156
+  (the Form screen at loc 1D0): `$1B0E` 80 -> 00 by C0:B1A7 at f37942, the port's stayed 80.

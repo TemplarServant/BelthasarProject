@@ -212,3 +212,17 @@ A trap met on the way: the oracle state's ARAM does not belong to its WRAM. `sav
 from its first frame, instruments $32 / $04+1332 / $1F+2313 at $4901 / $6626 / $79DF while its own loader page
 ($7E:1E20) says song $18's $2C / $09 / $27 are resident there (the port's ARAM agrees with the page). The cartridge's
 MUSIC in that state is therefore not the real game's; its SFX (sources 00-1F, resident) are.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+
+* **How many SPC frames a host pass runs** (`src/field.c`, above `{ static long paceTicks = 0, paceQueued = 0, paceSkipped = 0, paceMaxQ = 0, pace`).
+  ---- how many SPC frames this pass runs ----
+  Note: a host mechanism, not a ROM one (the host clock at the top of the file). The SPC runs one frame per
+  engine frame, as on the console and in the LakeSnes reference (playAudio after each snes_runFrame). On a paced
+  host hostPace paces the engine's frames to real time and pays late passes back, so the picture and the song
+  are one counter and cannot drift apart, whatever the refresh rate. An unpaced run (CT_NOPACE, --selftest with
+  CT_AUDIO_FORCE) runs the same, so nothing depends on the machine's speed. The level gate below bounds the
+  queue. (Which posts are priced is separate: a paced host, the rule's audio or CT_AUDIO_LOCKSTEP --
+  fieldBattleSndPost.)

@@ -81,3 +81,12 @@ placement's 20 30, and loc 01B's fade frame lost 96 px). The lead at scene 5's b
   port path that MOVES an object without an op issue (the C-hosted followers, the cat's chase mover) also reaches a
   pair writer as the ROM's does.
 * `$1D1A-$1D1D` (C0/7477-74A0) stay the camera's own; the collision image keeps its measured masks.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The lead's pair as his template took it** (`src/field.c`). ...as the lead's template took them, like every
+  object's below (move.c CtAnimShownPrio): the step commit's store (C0/9D62) is on the screen only from his next
+  template. MEASURED on the rule's cartridge, playthrough leg 26 (walking up into a door; from the state cut on
+  f7200): `$0C02` / `$0C03` = 20 20 on f7270 while his four pieces, OAM 36-39, still carry attribute 3A -- priority 3,
+  in front of the door frame's priority tiles (words 71xx / 31xx) -- on pictures f7272-f7275; the port put him behind
+  them (23 px each).

@@ -1258,3 +1258,10 @@ the cast: no overlay, no pose, no number, and the MP spent at the heal.
 
 **Open:** a Dual / Triple partner's panel sprite in the list (not traced: none drawn); the overlay's B back to the list
 (C2/B49C) is graded only by the same drive's return frames.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **--techtest** (`src/field.c`): print C2/8ECC's amount for a fixed sweep of ($0DBF, $0DC0, $7E:0D00). The regression
+  check holds the expected numbers, taken from the cartridge (`--callrom C2/8ECC`, AV.1). Cases: the ordinary Aura
+  shape, two cursors 1 apart (the six rolls are consumed in reverse, so a cursor step shifts the window), the 99-magic
+  ceiling, and cursors 0xFB..0xFF, where the ROM's unmasked index reads past the 256-byte table.

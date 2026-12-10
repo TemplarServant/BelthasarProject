@@ -327,3 +327,23 @@ session log. All monitor commands inline in PART F.
 C0/7477 writes `$1D1A-$1D1D` before the init runner C0/5709, and fn0's ops may write the page after it: loc 1A0's `4A 1C 1D 7E 05 / 4A 1D 1D 7E 10`
 limits its camera to rows 05-10. The host seeded the record's bounds after the init and undid them, so the camera entered 6 rows off and the
 script's `E7 00 05` pan took 21 frames instead of 36. The seed now precedes `CtSceneCreateIn`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **Camera bounds = the scroll mask** (`src/field.c`, header bytes 10-13, metatiles, inclusive): cam = clamp(pos -
+  (128,112), mask), pinned at the mask origin on axes where the room is one screen or smaller (--checkfieldcam). As
+  C0/7477-74A5 sets them, nothing clamped: `LDA $F6000A,X / BMI` -- bit 7 of byte 10 selects the whole map, $1A = $1C
+  = 0 and $1B / $1D = $0BCB - 1 / $0BCD - 1 (BG1's size); otherwise bytes 10, 12, 11, 13 go to $1A, $1B, $1C, $1D as
+  they are. A record may name rows past the map (loc 1B0: y1 = $3F on a 32-row map); they are the map again (C0/7612
+  `AND $1F`), and the host's frame crop wraps instead of clamping.
+* **The seed into the VM.** The scroll-mask bounds go into the VM ($1D1A-$1D1D, 16 px tiles) so the unified camera
+  tick's 99DE edge test + the C0/7506 entry law can read them. A WRAM/state seed overwrites the whole $1D page
+  afterwards (its live mask == this one); the entry init (field main) reads these. The seed runs before the init, as
+  C0/7477 is: fn0's ops may write the page (loc 1A0's `4A 1C 1D 7E 05 / 4A 1D 1D 7E 10`, its camera's rows 05-10;
+  MEASURED, leg 119: written after the init, the 00-1F of the record undid them and the pan `E7` started 6 rows off).
+
+* **The host's camera input** (`src/field.c`). field_camera_unification.md G.1.2: the lead's start-of-frame foot and
+  this frame's post-collision scroll request, both handed to the VM camera tick (CtSceneCameraInput) before
+  CtSceneTick. The request flows even while the lead is script-locked (the knockdown fall-pan); the move stays gated
+  on !ctlLocked. leadStart is px/py, synced to the lead actor every frame (the actor's $1800 lags a frame and is (0,0)
+  before the first SetActorPos).

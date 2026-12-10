@@ -503,3 +503,22 @@ SAME after all three.
    - 55F0-55F8 do `LDA $F700,X / STA $1600,X / STZ $1601,X`.
    - So a resident looping `A9 00 / B1 / 11 04` (obj14) has `$161D` zeroed on every visit, by C0:55FB from f1773.
    - The port used the C positions' pixel delta and left `$1601` running, so the pose drifted out of phase.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **C0/881E with explore off** (`src/field.c`). C0/881E runs with explore off. `8833 LDA $0162 / BNE / LDA $011F / BEQ
+  ->8840` skips only the d-pad (C0/88EE); `8840 LDA $0120 / BEQ ->884C / JSR C0/8A6D` runs the collision on $0120
+  alone, and its head C0/88E5 copies the momentum $1D2A/$1D2B into the scroll request $2E/$30 every frame. A conveyor
+  tile keeps that momentum up (C0/9DB1 `$1D2B = 20` on loc 083's stairs), so the camera follows a fall the script runs
+  with $011F = 0. The lead takes the controller's velocity only through its own script's op B0: C0/9E3F-9E60 copies
+  $1D32/$1D33 into $1900/$1980 of the lead, which the object mover C0/AB10-AB42 integrates. C0/8A6D works on the
+  lead's own words $1800/$1880,X, and (px, py) is their copy, which a script op that places the lead (8B, C0/5709's
+  family) does not update, so read them back first (e.g. Last Village 182's obj1 loop `16 6A 01 06 04 / 8B FF FF / B0`
+  with $011F = 0 parks the lead off-map).
+* **The explore-off step of a lead not on his B0** (`src/field.c`). A lead not on his B0 when the frame starts (a
+  called function still running) may return onto it within this pass: C0/881E (C0/00A7) runs before the runner
+  (C0/00C4) with no gate on the lead's script, and his op 00's return (C0/5F74, SEC: the runner goes on with the same
+  visit) reaches B0 -> C0/3040 -> 9E29, whose 9E53/9E5D copy this frame's `$1D32/$1D33` into `$1900/$1980,X`. So the
+  step is computed on copies and handed to his B0 (the ticket, CtSceneLeadDeferStep), as the explore-on busy branch
+  above does. MEASURED on the rule's cartridge, playthrough leg 93 (f26684: `$1182` 0435 and `$1882` 0C77 -> 0C57 in
+  the same frame); the port stepped a frame later.

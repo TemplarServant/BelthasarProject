@@ -4167,3 +4167,4173 @@ Above `if (!gEarlyScan) for (int k = 0; k < 8; k++) if (h->dissolveActive[k]) { 
 // ending's leg e13 (1D3, the fourth replica fight, f13782): C1/881C and C1/AC75 on the kill's close, C1/8C09 only on
 // f13845, after the dissolve, with its draw on `$26`; the port evaluated on the close's frame.
 ```
+
+## src/field.c (rc_field_1.py)
+
+Above `#define HOST_FRAME_MS (1000.0 / 60.0)   // the frame the SPC's 17088 cycles are defined at (32040*32/60)`:
+
+```
+// ---- Host clock: one clock for the picture and the sound ----
+// A host mechanism, not a ROM one, shaped like the vendored LakeSnes loop (_vendor_LakeSnes/main.c:278-297): frame k
+// is due at T0 + k/60 s and the SPC runs one frame (17088 APU cycles) per engine frame, so sound and picture cannot
+// drift apart. Ahead -> sleep to the deadline. Behind -> no sleep and no present (it would block on vsync) until
+// caught up, so an oversleep (a minimised window's 15.6 ms timer) is paid back. A stall over HOST_STALL_MS (a window
+// drag, a breakpoint) is dropped for both at once. disasm/notes/audio_output_pacing.md.
+```
+
+Above `static void seqCommonInitWram(uint8_t* w, uint8_t seq) {`:
+
+```
+// The sequence overlay's common init, its WRAM half. Every `JML $C3:0000` decompresses the overlay to $7E:3000, whose first
+// instruction is `JSR $3063` (then `LDA $0384 / AND #1F / ... / JSR ($3043,X)`):
+//   3063 LDA #04 / STA $038E / STA $038F / STZ $0380 $0381 $0390 $0392 $0394 $0391 $0393 $0395 $0396 $0388 $038D $038C $0366
+//   3092 PEA $4300 / PLD / M7A = M7B = 0 (MPYL reads 0) / DMAP7 $80, BBAD7 $34, A1T7 $0000 bank 0, DAS7 $0100 / MDMAEN $80
+//        -> $0000-$00FF zeroed
+//   30BD LDA $0384 / BIT #80 / BEQ: set -> A1T7 $0920, DAS7 $14E0, fire, RTS      clear -> A1T7 $0900, DAS7 $1500, fire, and on:
+//   30E9 BIT #20 / BNE: clear -> STZ $038A / JSR $3177 (the driver's reset commands $85 $89 $F2 $81; not made here)
+//   30F6 JSR $3843: M7A = $0001, M7B = $E0 (MPYL reads E0), A1T7 $0700 bank 0, DAS7 $0200, fire -> $0700-$08FF = E0
+//   30F9 LDX #0900 / STX $13, then the PPU reset through DP $2100
+// The translated entries (the race, entry 3) run this themselves; this is the host image's copy for the native ones (the
+// title, the credits). Among others it clears $1BF6, whose fade-out bit world 7's `28 00` leaves set (C2/20D1) and the
+// next world's `29 01` fade-in object tests (C2/2116 `LDA $1BF6 / BNE`).
+// Note: $3177's four sound commands belong to the title's sound model (title_intro.c, audio.c) and are not posted here.
+```
+
+Above `#ifndef CT_OW_2C93_REST`:
+
+```
+// C2/03EF + C2/2C93, the world rebuilt after a screen of its own (the time gauge's C2/2665, the world map's C2/25F0): C2/03EF's
+// 7,338 cycles (`--callrom`), C2/2C93's decompressions by ct_lz_world_return_cost, and the rest of C2/2C93 as measured on
+// world 0 (`--callrom C2/2C93`: 11,766,764 cycles less 345,080 of refresh and 9,688,210 of decompression), less C2/2D91's
+// 303,976 (owBlackOmenArt's price): that state (saves/epoch_re/epoch_user.state) is 1F0 at story D6, so its rebuild ran the
+// Black Omen's packets, which the callers now add for the worlds and stories that run them (owBlackOmenCyc).
+```
+
+Above `#ifndef OW_MAP_FIXLINE`:
+
+```
+// The world map's picture (C2/631F: BGMODE 7, OBSEL 63). BG1 is the mode-7 plane C2/63DF built (the map in the 32 x 32 corner,
+// one pixel a cell), the matrix the controller's shadows $2C-$33 (no HDMA), the centre $34 / $36 and the scroll $20 / $26, the
+// field repeating; BG1 under the mosaic of `$1F` (the zoom's C2:69F8 / 69FF). The markers and the label are OBJ (16 / 32, word
+// $6000). The backdrop is CGRAM 0 (= 0) with the fixed colour added (CGWSEL 00, CGADSUB 20): channel 1 writes its blue a line at
+// a time (DMAP 40 to $2132, C2/68F4's ramp), the red and green the NMI's $48 / $49.
+```
+
+Above `static int fieldCollFromWramRect(Coll* c, const uint8_t* s, int x0, int y0, int x1, int y1) {`:
+
+```
+// The planes as WRAM holds them: the ROM's collision reads prop0 at $7E:30C0, prop1 at $7E:7000 and prop2 at $7E:7040,
+// tile (row << 8) | col, which the location load streams (C0/A630) and ops E4/E5 move (C0/AF4E: flag bit 3 = $30C0,
+// bit 4 = $7000, bit 5 = $7040). The host keeps them packed per cell (pack_collision / maps.scene_props: shp =
+// prop0 >> 2 & 1F; zb = prop2 & 3 | zflags << 2; mv = prop2 bit 7 | prop2 bit 4 >> 3), so a state whose map differs
+// from the load (a door a script opened) and each scripted copy re-read the cells from WRAM.
+// Returns the number of cells that changed.
+```
+
+Above `static int fieldNpcTileSolid(void* ctx, int tx, int ty) {`:
+
+```
+// NPC/mover map-collision hook for the VM (CtSceneSetTileSolid): the ROM's mover test at C0/ACFD (also C0/31E5 and
+// op 0x96's C0/4FE0), `LDA $7E7040,X / BMI`: prop2 bit 7 = mover-solid. In the asset that is the mover plane c->mv
+// (CT_ASSET_COLLISION's third plane, extract_assets.pack_collision). The player path (C0/9C5C) reads the shape plane
+// instead, so a wall can block an NPC while the player still climbs the stairs beside it.
+// Note: c->zb bit 7 is prop1 & 0x40 (an OAM priority flag), unrelated to this. An asset without the mover plane
+// (mv == NULL) is never solid here.
+```
+
+Above `static int fieldMenuFadeT0(CtScene* vm, int inWorld) {`:
+
+```
+// C0/1943-1956 / C0/0CCE-0CE8, the menu entry's fade: `LDA $19 / BEQ / BMI -> the switch, else DEC $19` once a frame, so
+// it runs from the brightness the field has (a script that already faded to black opens the screen at once: leg 97's
+// exchange screen). menuT counts the fade as if from 15: its start is 15 - $0119. The world's fade is its own (0).
+// The brightness is the scene's (CtSceneBright: $0119's low nibble as the VM keeps it, the value the picture shows) --
+// a --scene seed may carry a stale $0119 byte under a lit field. --menutest (a battle capture opened straight into the
+// menu, never faded in) keeps the whole 15-step fade it was pinned with: vm = NULL.
+```
+
+Above `static void fieldArrivalTileMode(const Coll* c, double px, double py, CtScene* vm) {`:
+
+```
+// C0/9DDE, the location-arrival tile evaluation: on every location load the ROM reads the tile from $0102 (C0/9AC8),
+// pins the sub-tile probe at $66=$80 / $68=$FF (centre X, foot Y), runs the shape decode C0/9AD3 and copies $5E into
+// $1D34 (9E20/9E22), so a tile mode such as a ladder's does not survive a door. Its other outputs, the plane $0155 and
+// the three PCs' OAM priority pairs $0C00/$0C01 at $0197/$0199/$019B, go to the scene's WRAM through
+// CtSceneArrivalPriorities (ct_vm.c). With no collision plane the ROM's off-map path (9AC8's solid sentinel) never
+// reaches the 9E20 store, so $1D34 stays clear.
+```
+
+Above `{ const uint8_t* vw = vm ? CtSceneMem7E(vm) : NULL;`:
+
+```
+// The plane is the scene's $0155, not a host copy. The ROM has three writers: the location load (C0/0C4C
+// `LDA #01 / STA $55`), the arrival-tile evaluation (C0/9DC3 -> 9DFE, the tile's plane or 1) and the step commit
+// (C0/9D54-9D5A, unless the tile is IGNORE_Z). The VM's WRAM carries all three, so the probe reads that byte; `*pz`
+// is only this host's mirror (the world map, with no scene, hands its own in). A plane re-derived from the tile
+// under a script-moved lead is wrong: disasm/notes/field_plane_0155.md.
+```
+
+Above `int X = ((int)(*px * 16.0 + 0.5)) & 0xFFFF, Y = ((int)(*py * 16.0 + 0.5)) & 0xFFFF;`:
+
+```
+// The lead's own words: C0/8AB5.. load `$1800,X` / `$1880,X` into $62/$64, and C0/9C5E-9C85 build the step's
+// destination cell and the door cell ($70/$72, C0/9D35) from them, so the probe must see the word itself.
+// (px, py) is that word / 16, the storage this host shares with the VM (CtSceneSetActorPosF, the A810 commit,
+// a --loadwram seed). No foot-anchor offset: a probe one sub-pixel off reaches a door's row a step early.
+// disasm/notes/field_door_list.md sec. 5.
+```
+
+Above `if (applyMove && vm) {`:
+
+```
+// The touch, from the ROM's own scan: C0/9923 records the overlapped object in $01EB (0x80 = none) and the eight
+// directional callers in C0/8A6D-C0/90BF re-arm it on every entry, so this is the last probe's verdict, which op
+// 0xB0's lead branch (C0/3054 -> C0/3154) consumes. It runs before the `!vx && !vy` return below: pressing into a
+// solid actor zeroes the velocity and must still fire the touch. The scan runs on the scene's own indices (above),
+// so the object behind the latch is X / 2.
+```
+
+Above `static int g_objNoScreen;`:
+
+```
+// ...and OBJ on NO screen that reaches the picture: TM without OBJ (bit 4, as channel 4 ships it to this picture), and no
+// sub screen OBJ the math can show -- TS without OBJ, CGWSEL not adding the sub screen, or CGADSUB with no layer in the math
+// (the PPU's main pixel takes the sub pixel only where its own layer has the math: snes/ppu.c ppu_handlePixel). The sprites
+// draw nothing then. MEASURED on the rule's cartridge, playthrough leg 137 (loc 1AD): the first picture of C0/2589 (f66667:
+// TM 04 / TS 13, CGWSEL 02, CGADSUB 00 as channel 6 ships it) is all black, Crono's sprite too (406 px in the port).
+// The PPU decides it a line at a time: TM / TS are channel 4's data and CGADSUB channel 6's, both per line in a text box's
+// modes (FD/C2C1 modes 1 / 2: ch4 reads $1524 / $1528 on the box's lines, ch6 the box's gradient records $1538 / $1600 --
+// CGADSUB 01 / 81, BG1's math -- field_hdma_tables.md), and CGWSEL ($0BDE) is the picture's. So the rule is kept per line
+// (g_objNoScreenRow, from the tables the picture's set holds: fieldHdmaWalk); g_objNoScreen = some line has it.
+```
+
+Above `int g_bObjSubPrio = -1;`:
+
+```
+// ...and a fight's sprites are the same OBJ layer under the same screens (the field's TM / TS / CGADSUB stand through a
+// fight outside the HUD's lines): g_bObjSubPrio is the OBJ priority of the battle sprite being drawn (its attribute's bits
+// 4-5; -1: not one), and plot() makes its pixel the sub pixel of a main-screen BG pixel that beats it and has the math, as
+// drawSprite does for the field's. MEASURED, the rule's cartridge, Magus's castle loc 1BF (playthrough leg 95: TM 1D, TS 19,
+// half-add of the sub screen): the Vamps and Marle's head are seen THROUGH the mist, BG3's priority tiles.
+```
+
+Above `static struct { int16_t x, y; uint8_t size; } g_bCell[256];`:
+
+```
+// THE PPU'S PER-LINE OBJ LIMITS IN A FIGHT (snes/ppu.c ppu_evaluateSprites, the oracle's; the field's pass is
+// fieldOamDraw's): on each line the first 32 entries in range from index 0 are kept, and their 8-pixel slivers are
+// fetched from the last kept entry back to the first, at most 34 -- on a crowded line the lowest-index sprites, the
+// ones in front, lose their slivers. The fight's painter draws its OAM entries back to front through five primitives
+// (battleBlitCell, battleDissolveBlitCells, battleFxBlitTile, battleFxDrawOam, the target hand), so a first walk of the
+// same calls only lists the entries (mode 1: the list's last is OAM's first), battleObjCellLimits works out the slivers
+// each keeps, and the drawing walk (mode 2) plots those. MEASURED on the rule's cartridge, playthrough leg 153 f16200
+// (the Black Omen, two Synchrites and a smoke over Magus): lines 50-61 hold 18 entries, 36 slivers; entry 12, the
+// front enemy's first cell at x 207, loses both and the arena shows there (53 px the port drew; leg 139 f23100 the same).
+```
+
+Above `static int g_bgWinMask = 0;`:
+
+```
+// The layers it takes off the main screen there (BL1 1 / BL2 2): TMW's bits 0 / 1. The iris's set is both. C0/21E1's
+// entry 0C (C0/264F, `FF 9E`; ct_vm.c ctEntry0CFrame) hands window 1 to both (W12SEL 22) and masks BG1 alone (TMW 11):
+// inside the circle BG1 is gone and BG2 -- its wave -- stands, under the sprites as the map is everywhere else. For such
+// a set the compose without the masked layer is kept for the frame: g_bgWinPic its pixels, g_bgWinPrio its own
+// priority tiles' (both as the bake: f.W x f.H; NULL with both layers off -- nothing of BG1 / BG2 is left to order).
+```
+
+Above `static uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; static int g_bgWinLayOn;`:
+
+```
+// ...and inside it the layer each pixel is with BG1 and BG2 gone -- BG3, or 0 for the backdrop -- for the colour math
+// (fieldColWindowApply: the backdrop is in the math only with CGADSUB bit 5). MEASURED on the rule's cartridge,
+// playthrough leg 160 (the fair's Gate, loc 055: TM 17, TMW 17, W12SEL 22, CGADSUB 17, the fixed colour (0,0,18)): the
+// rim of the disc the swirl's sprite leaves bare is CGRAM 0, black (0,0,0); the port added the fixed colour as to the
+// BG1 / BG2 pixel the map has there ((0,0,148): 82 px a picture).
+```
+
+Above `int g_fillBoxOn;`:
+
+```
+// Window 1's edges as HDMA channel 5 hands them out: the channel's table in the set FD/C2C1 built this frame -- `$0153` bit 0
+// clear after it = set A ($7F:1133), set = set B ($7F:13EB) (field_hdma_tables.md: the builder flips the bit after each set,
+// and the window routines write the buffer of the set built next: `LDA $53 / BEQ` -> $17C8 (set A) / $1AC8 (set B)). DMAP 41,
+// indirect: `<count> <addr16>` entries, a count above $80 one word (WH0, WH1) a line for count - $80 lines, else one word
+// held for count lines, 00 the end (the edges hold). Screen row y takes the table's line y (the window measured with the
+// iris: the displayed window is the table written in the same frame). Mode 0's table is `E4 <buf> F0 <buf+C8*2> 00`, so
+// this reads 212 lines of one buffer; a text box's modes 1 / 2 add their own runs.
+// The bottom lines drawn (a mod, settings.h fillBottomLines; fillBoxBegin below): g_fillBoxOn this frame, Dy the box being
+// drawn's (drawCtWindow's screen-fixed rows).
+```
+
+Above `static int g_bg3WinOn = 0;`:
+
+```
+// ...and window 1 on BG3 (W34SEL $0BDA's low nibble), C0/21E1's fixed circles (C0/2514 / 2589): it takes BG3 off the main
+// screen where TMW ($7F:1522) has bit 2, inside the circle or -- inverted, W34SEL bit 0 -- outside it. Entry 7 (W34SEL 03,
+// TM 17 / TS 00): BG3 stands only inside the circle; entry 9 (W34SEL 02, TM 04 / TS 13): inside it the main screen is the
+// backdrop. The map there is the compose without BG3 (g_bgWinPic, as the partial iris's), per picture pixel g_bg3WinM.
+// MEASURED on the rule's cartridge, playthrough leg 137 (loc 109 after `FF 99`, f60196: the moon only inside the circle,
+// 2866 px; loc 1AD after `FF 9A`, f66667 on: the black disc over the sun, 2922 px).
+```
+
+Above `static int16_t g_colWinL[256], g_colWinR[256];`:
+
+```
+// ---- The colour window: window 1 as the colour math's window (C0/2409, ct_vm.c ctLineStep) ----
+// C0/21E1's entry 6 builds a quad into window 1's table through C3/0EFA (the buffer $0350/$0352 names, written the same
+// frame, as the iris's) and makes it the colour window: WOBJSEL $0BDB = $20 (window 1, not inverted), CGWSEL $0BDE = $12
+// (math only inside it). The fixed colour is COLDATA $0121's channels at its intensity; with a sub screen (`FF 97`'s
+// circle) the main layers inside take the sub pixel instead and the outside shows the main screen alone.
+// disasm/notes/field_quad_window.md sec. 2 and "The colour window with a sub screen". The set this draws: window 1 for
+// colour, math only inside, no clip; any other colour-window set is reported once and not drawn.
+```
+
+Above `static int g_colFixMap = 0;`:
+
+```
+// The map's own pixels against the FIXED colour, with no colour window. Channel 6's rows carry `$0BE0` / `$0121` on every
+// map line (FD/C6E7 `LDA $21 / STA $152D / LDA $000BE0 / STA $152C / STA $1530`; the NMI's own write is `E0` then `$0121`,
+// C0/EC3D-EC45), and the PPU's operand for a main pixel with its math bit set is the sub pixel only where CGWSEL adds the
+// sub screen AND a sub layer covers it -- everywhere else the fixed colour (snes/ppu.c ppu_handlePixel: `secondLayer != 5`),
+// halved only when CGWSEL does not add the sub screen. The bake does the pixels a sub layer covers; these are the others.
+// MEASURED, the rule's cartridge, loc 19F (the Ocean Palace's throne room, playthrough leg 122 f61500 + 24): `$0BE0` = 97
+// (subtract; BG1, BG2, BG3, OBJ), TS = 00, CGWSEL 02, `$0121` walking 23..21 / 61..64 (op 0xF1's fade, C0/1F5A) -- every
+// BG pixel is its colour less the fixed (2, 2, 0), the sprites of palettes 0-3 untouched. The port drew no math there.
+```
+
+Above `static int g_colObjOnSub = 0;`:
+
+```
+// The OBJ on the sub screen too: with TS holding OBJ and no BG that TM does not hold, the layer that wins a main pixel wins
+// the sub pixel as well -- an OBJ pixel of palettes 4-7 is its own operand (snes/ppu.c ppu_handlePixel: `secondLayer` = 4,
+// not the backdrop, so CGADSUB's half applies). MEASURED on the rule's cartridge, playthrough leg 85 (loc 0CC, the orb at
+// (188, 75): OAM 40 / 41, attribute 29): TM = TS = 13, CGWSEL 02, CGADSUB 17 -- every pixel is the palette colour doubled
+// and clamped ((8, 8, 10) -> (16, 16, 20); white stays white, at the frame's brightness 13), where the port added the
+// map's pixel under it (28-43 px, f21246-f21360).
+```
+
+Above `static uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix) {`:
+
+```
+// The map lines' CGADSUB and fixed colour as the PPU takes them: channel 6's map run of the table set the NMI ships
+// (FD/C1EE: `$0153 & 0F` clear -> set A, its data `$7F:152C` CGADSUB / `$152D` COLDATA; set -> set B, `$152E` / `$152F`),
+// over the NMI's own COLDATA writes (`E0` then `$0121`, C0/EC3D-EC45). The builder FD/C2C1 copies `$0BE0` / `$0121` into
+// those rows once a main-loop pass (C0/00C7, after the runner; FD/C6E5 / C835), so they are the live bytes except while
+// the main loop is held: a song upload's `JSL C7/0004` inside a visit parks it for the frames the SPC needs and the NMI
+// ships the last set built. MEASURED on the rule's cartridge, playthrough leg 104 (loc 12B's bridge): op 0xF1 sets
+// `$0121` = 3F / `$0BE0` = 17 on f89490 (the screen goes red on f89492) and puts E0 / 00 back on f89506, in the visit
+// whose song command parks the main loop in C7/09E3 until f89543 (no `$0153` flip f89506-89542); set B keeps 17 / 3F
+// and the screen stays red until f89544 (53052 px a picture, f89525-89542). Channel 6 off: the NMI's registers.
+```
+
+Above `typedef struct { uint8_t b[4]; uint16_t adr; uint8_t live; } HdmaHeld;   // live: the table not yet ended`:
+
+```
+// The window's text is four VRAM line slots: slot k shows the first n[k] typed characters of the line that starts at
+// string offset pos[k] (-1 = blank), on the window's k-th text row, clipped by the window band like the window itself.
+// The field NMI is the slots' only writer (see the upload beside fieldPadNmi); the typewriter only fills the buffer.
+// The text's lines are the ones HDMA channel 4 puts BG3 on. The window is BG1 (its gradient the fixed colour, channel 6)
+// and the text BG3; FD/C2C1 builds channel 4's TM per line from $0127, and only the band's inner lines carry BG3 (TM 05,
+// the edges 01), an inset the builder decides (disasm/notes/field_hdma_tables.md). So a line whose glyph rows sit in the
+// band's edge vanishes while the window still stands. This walks channel 4 as dma_doHdma does -- the set FD/C1EE
+// programs ($0153 & 0F: 0 -> $7F:10DC, else $7F:1394; DMAP 44, mode 4 indirect, bank $7F) -- and keeps, per fb row
+// (PPU line row+1, after the transfers of lines 0..row, as btFxCompose reads its channels), whether BG3 is on.
+// One INDIRECT HDMA channel over the visible lines, as dma_doHdma runs it -- the table and its data in bank $7F: per
+// transfer k (fb row k, as below), the `unit` bytes the channel last wrote (held over the lines it writes nothing) and the
+// address they came from.
+```
+
+Above `static int g_menuSfxPosts = 0, g_menuSfxMoves = 0;`:
+
+```
+// The new-game ATB battle-mode (Active/Wait) selector, before the Crono naming step (the same ROM mode-3 screen 0x0D,
+// sequenced ATB-select -> naming; battle_atbmode.md S1.1). It has two static oracle-captured states (cursor row 0
+// ACTIVE, row 1 WAIT) baked as indexed full frames (src/atbsel.h); row 1 = row 0 with a small override patch (the
+// description text and the hand cursor). `row` selects which; `fade` (0..16) ramps the modal from/to black, like
+// drawNameScreen.
+// C2/EB03, the menu's sound-effect stager, whole:
+//     EB03  LDX #18 / STX $1E00      cmd $18 = play SFX
+//     EB08  STA $1E01                the id (A, from the caller)
+//     EB0B  LDA $0D76 / BNE ->EB1E   throttle: non-zero -> operands written, post skipped
+//     EB10  LDA #03 / STA $0D76      an accepted post re-arms it to 3
+//     EB15  LDA #80 / STA $1E02      pan $80
+//     EB1A  JSL $C7:0004             post
+// $0D76 is decremented once per frame by the menu frame handler (C2/845E `LDA $0D76 / BEQ` +
+// C2/8463 `DEC $0D76`), so at most one menu blip every 3 frames.
+// The id is the caller's: C2/EAC2 (`LDA #00 / JSR EB03`, 89 call sites) is the generic cursor blip. On this screen the
+// row change is the only sound; A-confirm only writes $2990 (C2:E256).
+// Tallies for CT_MENUSFX_COUNT, printed as one summary line at the end of the run with both numbers (a running count
+// per post would let a substring-matching check pass with the throttle removed).
+```
+
+Above `static int g_fieldSfxPosts = 0;`:
+
+```
+// ---- The field's own SFX poster: C0/1B90, and its one-instruction sibling C0/1BA7 ----
+//    1B90 LDA $FC        (or 1BA7 LDA $FB / BRA ->1B92)   the sound id
+//    1B92 STA $1E01
+//    1B95 LDY $97        the lead PC's object offset, from the party-slot table $0197
+//    1B97 LDA $0A00,Y    that object's screen X low byte = the pan
+//    1B9A STA $1E02
+//    1B9D LDA #19 / 1B9F STA $1E00       command byte last, as everywhere else
+//    1BA2 JSL $C7:0004 / 1BA6 RTS
+// Note: this is not the menu path. C0/1B90 is unthrottled and never touches $0D76 (C2/EAF9 clears it, C2/EB0E can
+// swallow a post), so it does not go through fieldMenuSfx*.
+// The two ids are the ones cold init seeds at C0/0C50-0C5A (ct_vm.c memBoot): $01FC = 0x53 (door), $01FB = 0x65
+// (chest), read live from those addresses as the ROM does.
+```
+
+Above `typedef struct CtMenuRepeat { int prev, ctr, idx; } CtMenuRepeat;`:
+
+```
+// The menu d-pad repeats; all 37 `JSR C2/E984` sites share the machine. C2/84EC-C2/8544 builds three joypad words a
+// frame: $00F0/$00F1 = the edge (held & ~prev), $00F2/$00F3 = held, and $00F4/$00F5 = that edge OR the whole held mask
+// on the frames a countdown expires (`TSB $F4` at C2/853E). The countdown $FD reloads from $FC = C2/84D0[$19] =
+// { 05, 20 }, and $19 (1 while nothing is held) is decremented (floor 0) each time $F4 fires (C2/8473). The cursor
+// mover C2/E9E2 reads $F5 and the config cycle C2/C164 its copy $5A, so directions repeat; the action decode C2/E984
+// reads $F0, so Confirm/Cancel do not. On the oracle: the press, the next step 32 frames later, then every 5.
+```
+
+Above `static int g_nameSfxPosts = 0, g_nameSfxEvents = 0, g_nameSfxSilent = 0, g_nameSfxSeen = 0;`:
+
+```
+// ---- The name-entry screen's sound (disasm/notes/naming_screen_sfx.md) ----
+// The naming keyboard is sub-state $68=1 of the same ROM mode-3 screen $0D as the ATB selector (screen table C2/8292
+// index $0D -> the sub-state table C2/E1E3), so it uses the same stager and the same $0D76 throttle. Four events reach
+// C2/EAC2 (id $00) and one reaches C2/EACC (id $01); the accept is silent. Every call site carries its ROM address.
+// The counters are separate from the ATB ones (`menusfx-count` is pinned by two checks whose wording is row-specific),
+// and silent attempts are counted too, so a check that asserts "0 posts" also sees that the arm ran.
+```
+
+Above `static void menuEqSlideDp(uint8_t* m, int init, int climb) {`:
+
+```
+// The candidate list's slide keeps its offsets in the direct page: C2/A4AF (the climb) `$22 := 60FF, $24 := 402F,
+// $26 := 0004`, C2/A697 (the descent) `$22 := 611F, $24 := 404F, $26 := FFFC`, and each pass C2/A518 `$22 += $26`,
+// `$24 += $26` (16-bit). They stay there when the menu closes: `$27` is the battle's iteration counter (C1/8121
+// `INC $0027`), so the next fight starts counting from the byte the last slide left (FF after a descent, 00 after a
+// climb), and the parity the cursor pass tests (C1/82A2: the enqueue measured on an even `$0027` on both sides) puts
+// its first PC's box on one menu pass or the next
+// (playthrough leg 93: C2:A6CD left FF at f28546, the cartridge's first window came at f29431, the port's at f29427).
+```
+
+Above `static int g_strN = 0, g_strRun = 0, g_strKind = 0, g_strX = 24, g_strPer = 1;`:
+
+```
+// C2/F2F3 (the item description), C2/BE16 (the Tech tab name) and C2/BE33 (the tech description) -- one tail: the line
+// is redrawn only when the id differs from the last one ($0D77) or a redraw is forced ($0D78 bit 7); then C2/FA49 clears
+// it and starts the string task (C2/FAA5), whose C2/0009 step types $0DC9 decoded characters a frame (1 for the two
+// descriptions, 10 for the tab name) from this frame on (g_strN, stepped after the handler). `kind` = the string table
+// (0 = $CC:2EB1, 1 = $CC:3A09), `x` = where the line starts ($0DC5). The two bytes live in WRAM like the ROM's: C2/940D's
+// fill zeroes them at the open, the ribbon's Item tab builder (C2/AD50) sets both to FF (C2:AD61), C2/AAB0 and C2/B39C
+// DEC $0D78, C2/AA79 and C2/B98F store FF in it.
+```
+
+Above `#define MENU_PRELUDE_SPC_LEAD 263500L`:
+
+```
+// The mode-3 open prelude: C2/8096, the five mailbox commands the shell posts before any screen appears, in order:
+//    C2/80AA  LDA #70 / STA $1E00 / STZ $1E01                / JSL  ($1E02 not written)
+//    C2/80B6  LDA #18 / STA $1E00 / LDA #FF / STA $1E01 / LDA #80 / STA $1E02 / JSL
+//    C2/80C9  LDA #19 / STA $1E00                            / JSL  (operands carried)
+//    C2/80D2  LDA #82 / STA $1E00 / LDA #01 / STA $1E01 / LDA #FF / STA $1E02 / JSL
+//    C2/80E5  LDA #83 / STA $1E00                            / JSL  (operands carried)
+// None goes through C2/EB03, so none is throttled or arms $0D76: they are direct stores plus a JSL. The $70 is a music
+// resume ($1E01 = 0), normally a no-op (C7/08ED CMP $11 / BEQ exits without touching $2140 when the pause shadow
+// matches). $18 id $FF is stop-all-SFX (audio_commands.md). Not derived: what $82/$83 (raw Akao commands) do; they
+// change no DSP master/echo volume and no voice count. The prelude belongs to the shell: the naming screen opens through
+// the same `JSL $C2:8000` (op 0xC8 -> C0/0CF2 -> C2/8000), so both callers use this function.
+// The prelude's place in SPC time. The shell opens with the NMI off (C0/0B5D, 4,126 master cycles into its frame) and
+// works 251,806 cycles before C2/80AA's JSL reaches its first poll: the prelude's first store stands 263,564 master
+// cycles past the vblank (line 156 h 312), not at the frame's start. And the open's frame is two of the SPC's: the
+// cartridge's iteration there runs through two vblanks before it waits again -- MEASURED on the rule's cartridge, route
+// leg 55 (the End of Time, an A on the save point at f2860; CT_ORACLE_LOGICAL_TRACE, PEEK_APUTRACE's END lines): the
+// three iterations f2890-f2892 end on line 47, line 139 and line 225 and take 39,696 / 23,058 / 5,595 SPC cycles, four
+// frames' worth, where the iterations before and after take 17,088 each. The port posted the prelude at its frame's
+// start and gave the open three frames of SPC, so every sound after a menu came a frame early by the SPC's clock (and
+// the driver's fade lattice stood a frame off for the rest of the room). menuPreludeSpc: the lead before the posts
+// (owed by the frame's slice, CtAudioAdvance), one more frame of SPC after them.
+```
+
+Above `#define ATBSEL_LINE1_Y 161   // the band split, measured: line 0 inks y146..159, line 1 y162..173`:
+
+```
+// The description typewriter. `step` = drawn frames since the row changed; < 0 = settled (draw it all). The ROM
+// redraws this text 2 characters per frame on every row change (C2/E5D3 stages it at C2/E239; $0DC9 = 2 is an
+// immediate at C2/E5FB; the task yield C2/821E paces one frame per pair), and a line ends with one frame that draws
+// nothing: the newline 0x05 and the terminator 0x00 both return early from C2/58B2 without spending the budget.
+// The baked screen can do this because the reveal is a clean left-of-pen prefix: frame N is the settled bitmap where
+// x < TEXT_X + pen and the empty box where x >= it. The pens are ROM data (the $C2:60E6 width table over the $FF:CF3B
+// string, from the $0DD2 = 8 indent).
+// Returns the number of drawn frames a full reveal takes, so the caller knows when it is over.
+// Both in the bake's rows (the oracle frame's lines, NS_HEAD below the picture's):
+```
+
+Above `if (step >= 0 && x >= CT_ATBSEL_EMPTY_X && x < CT_ATBSEL_EMPTY_X + CT_ATBSEL_EMPTY_W &&`:
+
+```
+// mid-reveal: right of the write head the line still shows the empty box, inside the description window only.
+// The typewriter's text is BG1 in that window ($FF:C429, C2/E576's display list: op 04 at tile (2,16), 28 x 10;
+// BG1/BG2 V scroll 1023: the picture's lines 128-207, the bake's rows 136-215); the hand is a sprite above it,
+// which the typewriter never touches. (The empty-box bake spans the patch rect y93-173 with the hand on WAIT, so
+// it is used from row 128.)
+```
+
+Above `if (g_bObjSubPrio >= 0) { plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]); }`:
+
+```
+// A fight's boot draw (fieldOamDraw's g_oamOvBattle: g_bObjSubPrio is the entry's priority) is a battle sprite's
+// pixel to plot(), which makes it the sub pixel itself: the PPU mixes a pixel once. Mixed here too, the sprite
+// under BG3's priority tiles took the main pixel twice -- (BG3 + (BG3 + OBJ) / 2) / 2. MEASURED on the rule's
+// cartridge, playthrough leg 65 (loc 091's ambush, the upload f253-f312): the girl's cells (OAM 28 / 30, palette
+// 6, priority 2) under the mist are (OBJ + BG3) / 2 -- (90, 41, 24) at (125, 150) from OBJ (132, 24, 0) and BG3
+// (49, 57, 57) -- where the port drew (66, 49, 41); Lucca's cells the same (342 px a picture through the boot).
+```
+
+Above `int fromShadow = shadowRow != NULL;                // (A ZEROED ROW IS BLACK)`:
+
+```
+// The sprite's colours are its OBJ palette slot in the CGRAM shadow, not the asset's baked 48 bytes. The ROM draws
+// OBJs with CGRAM, fed from the WRAM shadow (OBJ palette `slot` = 16 BGR555 words). Every writer meets there: the
+// allocator's 24-byte claim/share upload (C0/71BC/724B/72E3, colours 1-12 = the $E4:0000 record the asset was baked
+// from), op 0x88's inline blob (C0/49F8, any colour index: Manoria's flame blue at 2-6, Frog's weapon row at 13-15),
+// the $C2 party epilogue's weapon rows (C2/8358 -> $21BA/$21DA/$21FA). The baked palette carries only the record's 12
+// colours and pads 13-15 black. `shadowRow` = the 32-byte row for the object's slot ($0F81,X >> 1) on the live page
+// $7E:2300 (+ slot*32), the one the NMI uploads: the per-frame effect records (FD/E39C, src/objslot.c: op 0x88's
+// fades, scales and the FD/E532 rotation) write only that page; every other writer puts the same bytes on both pages
+// (the allocator's two MVNs, the blob's two, C0/48C0's restore, C0/70E9's whole-page copy at the load). Colour 0 is
+// transparent regardless.
+// A ROW OF ZEROS IS THE ROW: fifteen black colours. A colour record's fade-in starts there -- MEASURED on the rule's
+// cartridge, playthrough leg 127 (the Blackbird's wing, loc 16B, the Golem Boss, object $2A): the allocator uploads
+// its row `$2340-$235F` on f406 (C0:730D), the record zeroes all of it on f410 (FD:E699) and takes its first step on
+// f413 (`$2344` = 2104); the pictures show the black circle it stands on, and nothing of it, until then. The drawer
+// used to keep the sheet's baked colours for a row with colours 1-15 all zero (`no image to upload from`): the boss in
+// full colour for three pictures before its fade from black (1676 px each). Only a caller with no row keeps the sheet's.
+```
+
+Above `uint16_t g_fieldVram[0x8000];   // (defined below with the VRAM sink: the field's VRAM image)`:
+
+```
+// STAGE 2 of the OAM renderer (the user's decision, 2026-11-17; disasm/notes/oam.md): CT_OAMRENDER=1 draws the field's
+// sprites from what the PPU draws them from -- the OAM mirror the draw pass builds ($7E:0700-$091F, move.c
+// ctOamStage2Copy), the OBJ tiles in the VRAM image (g_fieldVram; OBSEL 00: 8 / 16 pixel sprites, names from word 0,
+// tile t at word t * 16) and the OBJ palettes in CGRAM (g_fieldCgram, row 8 + the attribute's bits 1-3) -- instead of the
+// sprite sheets' frames. Entries go from 127 to 0 (a lower index is in front); each pixel then meets the BG by its
+// entry's priority (bits 4-5) through spritePixels, as drawSprite's do. Each entry's tag (move.c CtFieldOamTag) names
+// the object, so the frames between keep their object (CtMotSprite) and the window clip its object's rule. On by
+// default (2026-11-17); CT_OAMRENDER=0 draws from the sprite sheets instead.
+// THE PER-LINE LIMITS (the PPU's sprite evaluation, snes/ppu.c ppu_evaluateSprites, the oracle's): on each line the
+// first 32 entries in range from index 0 are kept (range over: the rest are not drawn there), and their 8-pixel slivers
+// are fetched from the LAST kept entry back to the first, each entry's left to right, at most 34 -- so on a crowded
+// line the lowest-index sprites lose their slivers first. MEASURED on the rule's cartridge, playthrough leg 12 (the
+// Gate's room, the five sparkles): line 51 holds 18 entries and 36 slivers on f2100-f2101; entry 6's two are dropped
+// and the sprite under it shows (the cartridge's OBJ layer alone: 212184 at (126,51) on f2101, EFE742 at (133,51) on
+// f2102) -- 2 px the asset drawer and this pass drew from entry 6 before the limit.
+```
+
+Above `static uint8_t g_bootOam[0x220]; static uint16_t g_bootVram[0x8000]; static int g_bootHave;`:
+
+```
+// A FIGHT'S BOOT SHOWS THE FIELD'S LAST OAM UPLOAD. The boot's NMI uploads no OAM (`$7E` = 0, CD/09F1) until the band's
+// seed (CF:EB60's first store of the battle's mirror), so the PPU keeps the OAM, the OBJ tiles and the OBJ palettes the field's
+// NMI last shipped. The fight's entry keeps them (fieldBootOamSnapshot, at C0/0918's save -- after the queue's flush) and
+// the boot's pictures draw them through this same pass (g_oamOv*): the objects in the poses the field last showed. MEASURED
+// on the rule's cartridge, playthrough leg 35 (the Dragon Tank's fight): f1711-f1727 keep the field's picture of the tank's
+// head (obj 14) and the Grinder wheel (obj 15), the first battle picture is f1728; the port drew the combatants' staged
+// first fight poses through the boot (631 px a picture). A battle-boot draw stamps each entry's OBJ priority for the fight's
+// own foreground pass (g_bObjSubPrio -> plot's g_bObjPrioMask) instead of the field's stencil.
+```
+
+Above `uint16_t g_fieldVram[0x8000];`:
+
+```
+// ...but the OBJ tiles 180-1DF: the boot NMI's step machine (`$98CA`, CC/E000) ships the fight's common OBJ sheet in its
+// step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 (battle.c battleBootPalettes: CC/EE8C fills the mirror) -- on
+// the NMI at the head of the frame before the band's arm, while the field's OAM still stands. A field sprite on those
+// names shows the sheet's tiles from there (blank ones, mostly), and after the fight too until the field's drain uploads
+// its frame again (C0/CC78 -> C0/B1B2): the words stay in the field's VRAM. MEASURED on the rule's cartridge, playthrough
+// leg 111 (Mt. Woe, loc 189's sparkle on tiles 18C / 18E; the fight booted on f8131): VRAM $1800-$1DFF takes $7E:2D00..
+// on f8134, the sparkle is blank on c8134-c8135 (the boot's last two pictures) and on c10851-c10857 after the fight (its
+// frame uploaded on f10858, words $18C0 / $18F0 / $1980); the port drew it on all nine (20 px).
+```
+
+Above `static uint8_t g_lowKnown[0x1000];`:
+
+```
+// BG1 / BG2's characters 0-255 are VRAM $1000-$1FFF (FD/C0D7 `$210B` = 11): the OBJ's second name table, which the field's
+// sprite uploads, a fight's sheets (CC/E1B0, CD/3ED2), the menu (C2/94F4's clear, C2/869C's uploads) and the location's
+// window (C0/286C: C0/6E5C's tiles at $1F00, C0/6EB0 / 6EF1's maps) write. g_lowKnown[a - $1000] = 1: the image holds the
+// cartridge's word a -- a seed's VRAM, or one of the port's own writers put it there since (the field's uploads through
+// the VRAM sink, the tile machine's DMAs, a fight's sheets at its return, a stage's image handed back). 0: not known --
+// from the start, after another program that wrote VRAM the image does not follow (the overworld, the menu, a stage that
+// hands back no picture), or a WRAM seed without VRAM. The ring draws a tilemap word naming one of these characters from
+// the image only when the character's 16 words are known (scene.c ring_low_decode); else the word is not known.
+```
+
+Above `#define CT_SRAM_BYTES 0x2000`:
+
+```
+// ---- The cart's SRAM: 8 KB at $30:6000-7FFF, where the save files live ----
+// CT is a HiROM cart with 8 KB of battery-backed SRAM mapped at $30-$3F:6000-7FFF, so the image offset of an address
+// in that window is (addr - 0x6000): the slot bases $6000/$6A00/$7400 land at 0x0000/0x0A00/0x1400, and the
+// signature/checksum tables $30:7FF8/$7FF0 at 0x1FF8/0x1FF0.
+// Note: a fresh cart reads $FF, and the checksum FF/FBE7 spans the whole $0A00 slot, so the 0x1CC bytes of tail past
+// the 0x834 payload are part of the sum (a ROM-made save has $FF there and in both unwritten slots).
+// It persists to a file so a save survives the process, as the battery does. CT_SRAM overrides the path (a headless
+// check saves into build/).
+```
+
+Above `static const struct { uint32_t off; const char* tag; int cleared; } kWramLifeProbe[] = {`:
+
+```
+// CT_WRAMLIFE=1 -- pins the lifetime rule itself. On the first location load it stamps a sentinel into probe addresses
+// drawn from the write census; on every later load it reports, per address, whether the byte survived. The expected
+// pattern is the derivation (wram_load_census.md sec. 1): dead inside the four windows the ROM clears, alive elsewhere.
+// Note: every address here must also survive a world load, because the check's driver crosses the overworld, which
+// writes the object array $0B30-$1B30 and the entry records from $7E:7E00 (past $8000). The survivors live in
+// [$1BAB, $3000), between the $1B9B song table and the map grids.
+```
+
+Above `CtAudio* g_fieldAudio = NULL;`:
+
+```
+// ---- C0/1B53: the location song (disasm/notes/audio_commands.md sec. 7) ----
+// The ROM's loader chain is C0/00F4 = 092B (X = loc*14) -> 1B53 (the song) -> 0960 (tileset/palette/map/script), so
+// the song is committed before the scene script exists, and a scene whose init carries op 0xEA overrides it. This runs
+// before CtSceneCreate and hands the result over as a carry the VM lays down ahead of its init pass.
+// It does not depend on an APU: the ROM stages $1E00-$1E03 and stores $7E29AE with plain writes (C0/1B5F-1B86); only
+// the JSL $C7:0004 is the sound hardware's side, so a run without audio writes the same WRAM.
+// Returns the song id, or -1 when the record's bit7 is set: the location declines to set a song (C0/1B7D's BMI skips
+// both the store and the play), as the bedroom (loc 2) does, whose $29AE comes from op $EA.
+```
+
+Above `static Snes*    g_lockOracle = NULL;`:
+
+```
+// The VM's `JSL $C7:0004` and its two APU out-port polls ($ED waits on $2141, $EE on $2143), routed to the sound
+// module. ct_vm.c stages the mailbox in its own WRAM and knows nothing about audio; with no sink installed the polls
+// read 0, so a headless run never waits on an absent APU.
+// ---- CT_FIELDLOCK: the oracle, running inside Belthasar ----
+// Both the oracle (the LakeSnes core) and the engine sit in one binary, which grades the WRAM --vmdiff cannot see: the
+// battle staging ($019D/$01A3, field.c), the battle boot ($AEC6, battle.c) and field.c's own per-frame stores. The
+// comparator is --vmdiff's write mask (ct_vm.h): every byte the port claims, taken as w8 stores union a per-frame
+// shadow diff (field.c writes through the raw CtSceneMem7E pointer, which no w8 hook sees).
+// The lead is synced from the oracle at the ROM's phase: the ROM's frame is velocity (C0/881E) -> event VM (C0/5A46)
+// -> position commit (C0/A810 -> AAFD -> AB25; writer C0:AB28), so the VM reads $1801 as of the end of the previous
+// frame. The oracle frame runs first, so its live $1800 is already this frame's: the previous frame's is injected.
+```
+
+Above `static int fieldSeedVramFromEnv(const char* tag) {`:
+
+```
+// CT_AUDIO_SEEDSTATE=<lake .state>: the SPC half of the lockstep alone. A run from a WRAM image carries no SPC (main, the
+// audio bring-up); under the rule a harness whose image IS a state's WRAM hands the port that state's own SPC, DSP and
+// ARAM here, without running the oracle beside it. Loads the state into a scratch oracle and returns it (its ->apu).
+// TEST SURFACE (opt-in): CT_SEED_VRAM=<a cartridge's .vram, 64 KB, or the oracle state (CTLS) the WRAM image was cut
+// from> -- the seed's VRAM, which a WRAM image does not carry, into the field's VRAM image: the tiles the sprites drawn
+// from OAM (CT_OAMRENDER=1) take, so it is read only while that renderer is on. A state's VRAM is its payload's 0x10000
+// bytes at 131537 (69 + the WRAM + the CPU's and the DMA's blocks; tools/ctlib/lake.py VRAM_OFF, byte-equal to the
+// oracle's --peek .vram). No word is marked known (g_ringKnown), so the BG's picture is unchanged. --loadwram and
+// --battletest (the two WRAM seeds) call it.
+```
+
+Above `static uint16_t g_padAutoRead = 0;   // the battle's $4218 | $4219 << 8: the previous frame's controller`:
+
+```
+// C2/84D2 (`JSL C2/8002`), the pad latch, called from all three modules' NMI (field C0/EC15, overworld C2/031B,
+// battle CD/091A / CD/09C6). It is C2/84EC (auto-joypad $4218/$4219 -> held $F2/$F3, previous $FE/$FF, new presses
+// $F0/$F4, autorepeat), C2/8545 (three passes through the button config $2993-$299A -> $F6-$FB) and C2/85AE (the play
+// clock, ticked at its own call site, CtMenuClockTick). player.c CtJoypadPoll is the first two. Readers include field
+// op 0x2D (C0/66A5) and overworld op 0x23 (C2/148B, the attract's "a button aborts the demo").
+// Phase, a convention of this host: the console's input reaches the game one frame after the press, but the field and
+// overworld ticks take the input of their own frame, and the lockstep compares around that. The pad latch follows the
+// same convention (built from this frame's word, before the tick) so its readers stay in step with the other inputs.
+// The battle keeps the previous frame's word (g_padAutoRead): it counts its frames against the cartridge's battle
+// states, and its run-away counter reads $4218 a frame late (battle.c).
+```
+
+Above `static int fieldTapeNext(const char* env, int frame) {`:
+
+```
+// CT_LITTAPE=<file> (tools/playthrough.py cmp --clock): the cartridge's lit frames, one decimal a line, ascending.
+// CT_CLKTAPE=<file> (the same harness mode): the frames the cartridge's play clock `$0400` ticks again after a pause of
+// two frames or more -- where an NMI-off load ends. A room entered by op DE / DF / E1 (`$011E` = 1) runs no loader ramp
+// and lights itself from its script, so its lit frame is not its load's end (route leg 122's reboot into 1A9: the
+// cartridge's clock pauses f82353-82381, its `$0119` leaves 00 at f82387); the clock's resume is.
+```
+
+Above `#define STAGE_OPEN_RESET_LEAD (TITLE_OPEN_AT + TITLE_RESET_LEAD - LD_FRAME_MASTER)`:
+
+```
+// A $C3 stage's opening is one NMI-off stretch from C3:0014, and its driver reset ($7E:3177, the first $7E:377E) comes
+// after the overlay's decompression and the common init: TITLE_RESET_LEAD master cycles from C3:0014, itself
+// TITLE_OPEN_AT past the vblank -- the same code for every entry (the title's constants, measured there with --cputrace;
+// MEASURED again on the rule's cartridge for the race, route leg 47: `$0384 = 00 by C3/003B` on f337 and the reset's
+// first store `$2143 = FF at 7E/3789` on f353, 5,950,345 master past f337's vblank by the SPC's cycle count). The port
+// makes the stage's posts when it opens it, with the iteration's SPC slice already run: the SPC first runs what is left
+// of that lead (owed by the black frames that follow, CtAudioAdvance), so the song the field left plays on through the
+// decompression and the new one starts where the cartridge's does -- it started sixteen frames early.
+```
+
+Above `static int g_ringForeign;`:
+
+```
+// THE IMAGE OUTLIVES A ROOM'S LOAD. A location's fill (C0/0A96-0AF3) writes each camera-built layer's first 32x32 half
+// (C0/7F62) and C0/87F1's one column; the other half keeps what VRAM held -- the room before's words. Only a program
+// the image does not follow (a fight's boot, the overworld, a stage) makes the next fill forget it; the field menu's
+// VRAM is the image's own (fieldRingMenuOpen). MEASURED on the rule's cartridge, playthrough leg 40: BG2's tilemap column 63
+// ($6C1F + 32r, half b) keeps loc 0D6's 0100 words through 0D8's and 0DD's fills; the port forgot them at every
+// fill and drew the map's cells in screen column 0 (f3075-f3275). Derived by a workflow (an RE agent, skeptics).
+```
+
+Above `static void fieldRingSpan(int lo, int hi, int known) {          // words [lo, hi]: 0000 known, or not known`:
+
+```
+// THE FIELD MENU'S VRAM in the image ($6000-$77FF; C2/8000 -> C2/8096). C2/80F0 JSR C2/940D: a fixed-source DMA
+//   (channel 0, $4300 = 09 -> $2118/9, source C2:9510 = 00, count FFFF) from VMADD 0000 (C2/9469): every word becomes 0000.
+//   C2/8124 JSR C2/968D: C2/9542 DMAs FF/8E60 ($E00 bytes) to $7E:5000 and FF/C9FC ($100) to $7E:5100; the queue's first
+//     record C2:FC77 (MVN from C2:FC6F) = VRAM $7000 <- $7E:4E00, $1000 bytes, drained at C2/96EB JSR C2/8663: words
+//     $7100-$77FF = the menu font from tile 0x20 (menuFontC2Buf + 0x200: CT_ASSET_MENUFONT is FF/8C60 by char code,
+//     C9FC laid at tile 0x30); $7000-$70FF = $7E:4E00-$4FFF, which the port does not keep.
+//   C2/8127 JSR C2/D156 (every entry): C2/D190 `LDX #D198` = VRAM $7000 <- $7E:6E00, $200 bytes (the slots' text): not kept.
+//   The screens' records into $6000-$77FF (C2/8385 templates, C2/838E records; drained by C2/8663 from the menu's NMI):
+//     FBF8 $6000-$67FF, FBFF $6040-$637F, FC06 $6400-$67FF, FC0D $6040-$61BF (the menu's BG2 map, $7E:3E00..);
+//     FC1B $6800-$6B3F, FC29 $6860-$6A7F, C2/FB92's ($0DCC = $6840 / $6900 / $6A20 / $6AA0, at most $200 bytes);
+//     FC37 $6FC0-$6FFF, FC3E $6F80-$6FFF, FC45 $6F40-$6FBF (the menu's BG3 map, $7E:4E00..) -- from many screens; the
+//     port's menu keeps none of these buffers, so those words are not known after any menu;
+//     FC14 $6800-$6FFF only at C2/CE90 (C2/CE86 <- C2/C7C8, screen $07's substate 0) and C2/E839 (C2/E7C3 <- C2/E613,
+//     screen $0E's); CE96 $7000-$72FF <- $7E:B000 (screen $07, right after FF/F677 decompressed FF/E8DC there);
+//     E88A $7108-$7407 (C2/E87C, screen $0E's); FC4C $6E00-$6FFF (C2/C32E in C2/C2FF, the ribbon's panel for tab 3:
+//     C2/9B54 `JSR ($9B65,X)`, the table A051 AD50 B8DA C2FF C9E5 D065 -- the menu block's per-frame mark).
+//   ($67 is written only at C2/807D (the mode's first screen, table C2/808F), C2/9A81 (the ribbon's pick + 1) and STZs:
+//     screen $07 comes only with mode 5, $0E only with mode 0.)
+//   The census is a byte search of bank C2 (every LDX #rec + JSR/JMP C2/8385 and C2/838E caller). MEASURED (a workflow:
+//   an RE agent, two skeptics): playthrough legs 39, 40 (chained from 39), 54, 33, 82, 49, 73, 55 (the exchange) and 66
+//   and menu_audit's tour -- every known word equals the cartridge's VRAM; leg 40 f3075-f3300 141 -> 14 px -> 0 (the
+//   last: column 63 rows 26-28, FC45's words, known since 2026-12-04, below). The OBJ / BG character words of the clear
+//   are not modelled.
+```
+
+Above `#define MB_LO 0x3E00`:
+
+```
+// THE MENU'S TILEMAP BUFFERS ($7E:3E00-$4DFF BG2, $7E:4E00-$5DFF BG3; BG1's $2E00-$3DFF is not kept) as C2's writers
+// leave them, byte by byte with a known flag, and the four records that carry them into the field's second halves
+// (the halves a location's fill does not rewrite, above):
+//   C2:FBF8 `00 60 00 3E 7E 00 10` VRAM $6000 <- $7E:3E00, $1000 bytes -- its second half $6400-$67FF <- $4600-$4DFF
+//   C2:FC06 `00 64 00 46 7E 00 08` VRAM $6400 <- $7E:4600, $800 bytes
+//   C2:FC45 `40 6F 80 5C 7E 00 01` VRAM $6F40 <- $7E:5C80, $100 bytes (BG3 rows 58-61)
+//   C2:FC3E `80 6F 00 5D 7E 00 01` VRAM $6F80 <- $7E:5D00, $100 bytes (BG3 rows 60-63)
+// C2/8385 queues a record into $0C00 ($0D11 += 8); the menu's NMI drains the list (C2/8663) last-queued first, so on
+// an overlap the earliest-queued record's words stay -- each DMA with the buffer as it stands at that NMI (mbDrain,
+// at the next frame's start). The records of the first halves (FBFF, FBE3, FBEA, FC0D, FC1B, FC29, C2/FB92's) do not
+// reach a word the fill leaves; FC37 / FC4C / FC14 do ($6FC0-$6FFF, $6E00-$6FFF <- $7E:4E00 x $400, $6800-$6FFF) and
+// are not modelled: every mbPoison forgets $6400-$67FF and $6E00-$6FFF (mbForgetRecordSpans), the menu block forgets
+// FC4C's span on every frame of tab 3 / screen 4, FC14 comes only with the exchange and the loader (not this mode: the
+// open forgets $6800-$6FFF for them), and FC37 only from the other tabs' builders (which poison); a word there is known
+// again only when mbDrain's FBF8 / FC06 / FC45 / FC3E carry a word the model wrote.
+// The writers, a census of the cartridge's writes (PEEK_WRITEWATCH over $7E:3E00-$5DFF, playthrough leg 93's Equip
+// visit f28102-f28659 and menu_audit's tour): C2/968D's zero fill (C2/9819, after the font build), C2/9AAD (the ribbon's
+// box and marble), C2/ED31's programs (fills, copies, windows), C2/9E76's dim (C2/ECC2 on rows 2-19), and on BG3 rows
+// 59 / 61 C2/A051 / A71E / A7B7 / A321 / A4AF / A518 / A64D / A85C / A970 / A2CD's direct stores. C2/ED31's ops 00 / 02
+// / 04 are followed in general (any program); the routine models cover the ribbon, the Equip tab's builder (tab 0) and
+// the Equip screen; every other screen, tab and writer poisons (mbPoison: nothing known from there on). BG3 rows 0-31
+// ($7E:4E00-$55FF) are never known -- a coverage boundary, conservative: the screens' text (C2/EF7E's strings, C2/FA67 /
+// FB5E, the lists) writes there and the model does not follow it, and FC45 / FC3E read only from $5C80 up.
+```
+
+## src/field.c (rc_field_2.py)
+
+Above `static void mbForgetRecordSpans(void) {`:
+
+```
+// A writer the model does not follow: nothing in the buffers is known from here, and neither are the words its own
+// records may carry into the second halves.
+// The field's second-half words a record a writer not followed may queue can reach (the record census above):
+// $6400-$67FF (FBF8's second half, FC06) and $6F40-$6FFF (FC45, FC3E, FC37). The rest of the second halves is not
+// this forget's: $6E00-$6F3F is FC4C's alone (the menu block forgets it on every frame of tab 3 / screen 4) and
+// $6B40-$6DFF FC14's (the exchange and the loader: fieldRingMenuOpen forgets it for them).
+// MEASURED: forgetting all of $6E00-$6FFF here took field-ring-menu-buffer-column from 0 to 76 px and $6B40-$6FFF to
+// 127 px (the 0000 C2/940D left there, the cartridge's VRAM, drawn from the map instead).
+```
+
+Above `typedef struct { const uint8_t* rom; long rl; int base, x, line, c87, c88, lo, hi, steps; } MbStr;`:
+
+```
+// The bytes op 06's string can write, [*lo, *hi): C2/EF48 points Y at $FF:(word $FF:C457[2 x idx]), X = $65 at the
+// (x, y) cell, $88 = the op's byte 4 and $87 = its low 7 bits (0 = 256 characters); C2/EF7E then walks the codes
+// (C2:EFD4): 00 ends; >= 10 a character (C2/EF97: X += 2, with the word at X - $40 for an FF while $88 bit 7 is clear;
+// $87 counts down and ends the string at 0); 01 a newline ($65 += $40 with $88 bit 7, else $80); 02 X = $65 = $61 +
+// word; 03 C2/F011 -> C2/F114's digits at X (n = ((byte ^ 80) >> 4) & 7 of the word's low byte, n + 1 cells: C2/F1DA
+// `LDA $8E / LSR / TAX`, F202 one cell a pass, F1EC the high nibble's); 04 C2/F022 a substring at its 24-bit pointer; 06 C2/F0A2 (a palette read, no write); 07 C2/F071 one
+// word at X; 08 C2/F08D n FF characters; 09 / 0A $88 / $7E; 0D-0F nothing. Returns 0 for what it cannot bound (05, 0B,
+// 0C, a substring in RAM, an 08 of 0 = 65536): the caller poisons.
+```
+
+Above `static void mbListClose(const uint8_t* s7) {`:
+
+```
+// The way out runs on the press frame here: C2/A64D's A22F / A216 / A3E2 (programs $FF:BE1C / BE0E and stores on BG1,
+// not kept), its C2/821E yield, C2/A697 ($FF:BEBD and C2/A518's descent, a frame a step), C2/A45D (FC1B: the first
+// half), then C2/A66A-A679 row 59 = 40FF. The descent's frames are collapsed onto the press frame: the cells it moves
+// (mbListMoves) are forgotten, and its FC45 / row 59's 40FF land with the first drain.
+// (C2/A66A's row comes after the descent's last FC45, which carried the descent's own cells: g_mbStale59 keeps that
+// upload's row-59 words not known although the buffer holds 40FF.)
+```
+
+Above `for (int r = 26; r <= 28; r++) fieldRingSpan(0x6C1F + 32 * r, 0x6C1F + 32 * r, 1);`:
+
+```
+// (In the model's mode the second halves keep C2/940D's 0000 -- the cartridge's VRAM until a record lands there: FBF8 /
+// FC06 / FC45 / FC3E land through mbDrain, FC4C is forgotten by the menu block on each frame of its tab, FC37 comes
+// only from the builders that poison (mbPoison forgets $6400-$67FF and $6E00-$6FFF), FC14 never in this mode.
+// MEASURED: forgetting $6B40-$6FFF here instead left BG2's column 33 rows 0-25 (0000 on the cartridge) to the map,
+// playthrough leg 93 f54706: 52 -> 167 px.)
+// ...but the last column of rows 26-28 ($6F5F / $6F7F / $6F9F) is known: FC45 / FC3E carry it from $7E:5CBE / 5CFE /
+// 5D3E, which C2/968D's tail zero-fills on every entry (C2/9819 `LDX #2E00 / LDY #4000 / JSR C2/9512`: a fixed-source
+// DMA through WMDATA over $7E:2E00-$6DFF, after the font's uploads -- C2/968D-981F has no branch out) and no screen
+// draws (a write watch over the menu tour's 50 drives and legs 33 39 40 49 54 55 66 73 82: the buffer's only writers
+// there are C2/9622, the font's build before that clear, and C2/ED77's op-00 fills of 0000; the cartridge's VRAM ends
+// 0000 there after every drive, and after FC3E's uploads in a visit that reopened on the Config tab).
+```
+
+Above `static int fieldChestBump(uint8_t* w7, int ci) {`:
+
+```
+// The chest handler's own half, C0/16F0-176F, and the IRQ arm it requests (`$015F` bit 1, C0/EFD6-F05D):
+//   16F0 LDA $7E3000,X / CMP #FE / BEQ / INC $61 / CMP #E0 / BEQ   ; the lid's family: $0161 = 0 ($FE) or 1 ($E0)
+//   1700 INC A / STA $7E3000,X                                     ; the WRAM map's cell is the open lid's
+//   1705-1767 four tilemap words into $09B2 / $09B4 / $09B6 / $09B8: the cell at column (2 x col - $1D0A + $1D99) & 3F,
+//        row (2 x row - $1D0E + $1D9A) & 1F (C0/1B36: row x 32 + column, + $400 from column 32, + $1D7C), then the one
+//        to its right, the one below, and the one below right; 176C `LDA #02 / TSB $5F`
+//   EFD6 LDA $61 / BNE ->F01C: the four words of $7E:BFF8 (metatile $1FF) or $7E:BF08 ($1E1) to those addresses.
+// The WRAM cell matters to the edge streamer, which builds from $7E:3000: with the cell left closed a row or column
+// streamed over the chest laid the closed lid back into the tilemap (MEASURED: loc 048, playthrough leg 33 f1239 --
+// 118 px, the cartridge shows the open one).
+// The handler's half (16E5 `STZ $61`, 16F0-1701): the family into $0161 and the WRAM cell bumped. Returns the family, -1
+// for a cell that is no lid (16FE BRA ->1770: no request).
+```
+
+Above `static int g_fieldVramFillPending = 0;`:
+
+```
+// One `JSL $C7:0004` of the battle's two field-side sound routines, C0/1BAB (enter) and C0/1BE6 (exit).
+// CT_SNDTRACE=1 prints it like the VM's own posts, to read beside an oracle PEEK_WRITEWATCH=1E00:4 run.
+// C0/A415-A456, in the map build: `LDA $7EB504 / STA $50` (byte 4 of the map image C0/A33B put at $7E:B500), then
+// `$0BD7 = ($50 & 07) | (($50 & 08) << 1)` and `$0BD8 = (($50 & 70) >> 4) | (($50 & 80) >> 3)`, each `AND #13` when
+// `$01BB` is set. The battle staging copies them to $2C66/$2C67 (C0/0691) and the effect load reads bit 2 of their OR
+// to run a fifteen-packet clear (CD/0F16-0F25): loc 07D has it (byte 4 = 4B -> $0BD8 = 04), loc 0AD does not (0B -> 00).
+// The field's VRAM image (sequence_table.md 11.11). The port's field draws from its own data, but a translated stage
+// inherits the PPU as the field left it: entry 3 DMA-reads BG1's tilemap rows at $6140 and keeps the characters at
+// $2000-$37FF. So the load writes what C0/0960/6D2F/6DCF upload (the tileset's packets, the BG3 tileset) into this image
+// and keeps the assembly C0/09DD put at $7E:B000 (a tileset-less location, e.g. 1B1, keeps the previous one). The entry's
+// tilemap fill (C0/794E and its twins) runs on the first field frame after the first VM tick, after the init scripts,
+// so 06B's `FF 63` hands entry 3 a tilemap still holding 1B1's fill.
+// Not modelled: the sprite sheets ($0000-$1FFF, $4FC0) and the streamer's rows; the stage rewrites what it draws with.
+```
+
+Above `static uint8_t g_fieldCgram[0x200];   // (defined below with its story: what C0/712E last uploaded)`:
+
+```
+// ---- Caption plane (disasm/notes/field_caption_plane.md) ----
+// The endings' staff roll writes BG3 through WRAM, not through the map: ops 0x2A/0x2B have C0/274D zero $7E:C800 (C0/75A0)
+// and the NMI upload it over BG3's tilemap halves (C0/7F5D VRAM $7000, C0/7F58 $7400); op 0x32 has C0/278F write a line
+// of the ASCII credits $FD:A000 into $7E:D800 and the NMI's C0/EC77 upload it at $0BE5 (move.c CtVmCaption274D /
+// CtVmCaptionNmi); op 0x29 DMAs the caption font to the BG3 characters at $5000. From the first such upload into BG3's
+// map the port's bake leaves BG3 out (CtFieldSceneSetVramLayers) and the compose draws it from this image
+// (fieldBg3PlaneRow), until a build from the map replaces it (the entry fill C0/0AD8, fieldEntryTilemapFill; op 0xE5's
+// style 4, the NMI's EB2F arm).
+```
+
+Above `static void fieldWin29F7(uint16_t* map) {`:
+
+```
+// The palette pages (C0/7084, C0/70E9). The load puts the location's BG palette (`$F6:24C0 + rec[3] * $D2`, seven rows
+// of thirty bytes) at $7E:2022/2042/../20E2 (colours 1-15 of rows 1-7) by seven MVNs; C0/70E9 puts the text palette
+// `$FF:B210 + ($2991 & 7) * 16 + 2` (thirty bytes) at $2002, the three fixed words $0C63 / $18C6 / $739C at
+// $2012/$2014/$2016, and copies the base page $2000 onto the live page $2200 that the NMI uploads. A translated stage
+// inherits this CGRAM (entry 3 keeps rows 0/1 and 8-12). Rows 8-15 (the sprite palettes) are the object pass's.
+// The field window, from the ROM, in the saved colour v = $2991 & 7. C0/6E5C uploads the 20 tiles FF/(9E10 + v * 0x280)
+// (the first 0x200 bytes to VRAM $1F00, tiles 0x0F0-0x0FF; the last 0x80 to $4FC0, tiles 0x3FC-0x3FF) with their plane 3
+// as stored; C0/70E9 (fieldPaletteText) puts FF/B210 + v * 16 + 2 on CGRAM colours 1-15 of row 0; C0/29F7 writes the ten
+// map rows through the WRAM port ($7E:F000, uploaded to $1D00 by C0/6EB0): a top border F0 (F1 F2)x15 F3, twice four
+// weave rows (F4 / F6 edges round FC FD / FE FF pairs whose attribute alternates 20 and 23, F5 / F7) and a bottom border
+// F8 (F9 FA)x15 FB. The band's colour math adds 8..1 over its first 40 lines and subtracts 0..7 over the next 39, five
+// lines a step (FD/D52D), none on the last.
+// C0/29F7's ten map rows (320 words through the WRAM port into $7E:F000), write for write.
+```
+
+Above `static void fieldWinMapUpload(uint8_t* s, int text) {`:
+
+```
+// The window's two map uploads of the field NMI, C0/EA92's `$47` bits: bit 0 -> C0/6EB0, `$7E:F000` x $0280 to VRAM
+// word $1D00 (C0/29F7's rows); bit 1 -> C0/6EF1, `$7E:F000` x $0200 to VRAM word $1C00 (C0/2B78's text map). A fight's
+// return makes both again (C0/031C `JSL C0/29F7` + `LDA #09 / TSB $47`, C0/0343 `JSL C0/2B78` + `LDA #02 / TSB $47`):
+// the fight's boot wrote its OBJ sheet over those words (fieldBootObjSheet). MEASURED on the rule's cartridge,
+// playthrough leg 111 (the return from f10850): VRAM $1D00-$1DFF rewritten on f10852 and $1C00-$1CFF on f10854, both
+// to what they held before the fight; `$7E:F000` holds 29F7's rows on f10852-f10853 and 2B78's map from f10854.
+```
+
+Above `#define FR(o) CtRomByte(rom, rl, (long)(o))`:
+
+```
+// C0/7084 and C0/70E9 are two steps, and the location's scripts run between them. C0/7084 is the load's C0/00F4 leg
+// (0100 JSR, and the menu reload's 01C9); C0/70E9 (the text palette, the fixed words and the copy to the live page) is
+// C0/286C's (2887 JSR), after C0/008E's object init and obj0's slot 1. What those scripts write into the base page
+// reaches the screen only through that copy: e.g. loc 071's obj0 fn1 `4E 3A 20 7E 08 00 FF 7F 50 7F AA 74` puts BG3's
+// palette 7 (the gate's cloud colours) at $7E:203A.
+// A byte of the location's ROM tables (records, palettes, exits, treasure): the container's named table when one covers
+// it (CT_ASSET_TABLE, romview.h), else the ROM's. (Each user has `rom` / `rl` from CtBattleRom.)
+```
+
+Above `static struct { int vw, bytes; uint8_t buf[0x100]; } g_bTileQ[16];`:
+
+```
+// A fight's tile step, held a frame. The battle's IRQ makes these DMAs on line 211, under its forced blank: they are on
+// the screen in the NEXT frame, like everything else a fight uploads (disasm/notes/battle_picture_lags.md). The DMAs are
+// kept as issued (the bytes of that frame) and reach the port's VRAM image and the scene's characters at the head of the
+// next battle frame (fieldTileDmaFlush). Holding only the re-bake did not do: a frame that re-bakes the arena for
+// another reason -- a CGRAM step of a fade -- drew the stepped tiles at once. Measured on the rule's cartridge, GATO's
+// song (gato_wait): the fair's pennants step on the frames the song's records fade the page, and each such step was a
+// picture early (f1050, f1058, f1066, f1082 ..: 399-441 px).
+```
+
+Above `static int fieldPicWindow(const uint8_t* pg, int L, int win[4], int* cmx, int* cmy) {`:
+
+```
+// ---- The picture follows the ROM's tilemap uploads, not the WRAM map (disasm/notes/field_tile_copy_e4.md) ----
+// Op 0xE4 (C0/3D97) copies a rect in the WRAM map ($7E:3000..) and schedules no upload: the VRAM keeps what it had until
+// the load's fill (C0/0A50), an op-0xE5 style rebuild (C0/179A), the camera streamer's edges or a door / chest handler
+// rewrites it. The streamer (C0/93E1 -> C0/979B-9918 -> the builders C0/8243-8442, the NMI's C0/EB91 DMAs) builds each
+// chip line that enters the window (BG1 chip columns $1D0A..$1D0C = $1D0A + 32, rows $1D0E..$1D10 = $1D0E + 28; a column
+// spans rows $1D0E-1..+29, a row columns $1D0A-1..+34) from the WRAM of that frame's camera tick, before the VM pass.
+// BG2 and BG3 built from the camera use BG1's window (BG2's half-camera mode, `$0BC9` bit 7, its own $1D12-$1D18); a
+// layer built from the map (`$1D35` bit 1 / 2) is never streamed (C0/87F1, 8803 / 8814). A battle leaves the three
+// tilemaps in VRAM as they were.
+// The layer's streamed window (chips, inclusive) from the field page `pg` (the battle's saved copy during a fight), and its
+// map's chip masks ($1D1E.. are metatile masks: C0/7612 `LSR / AND $1E`); 0 = built from the map, nothing streams it.
+```
+
+Above `static int fieldTileAnimRun(void* sd, uint8_t* w, int frameNo);`:
+
+```
+// The field's IRQ, C0/ECCC: under its forced blank, on a frame whose main-loop work left $0153 bit 0 set, C0/ED08
+// `JSL FD/FFFD` -> FD/E022 (else C0/ED15, the other uploads); nothing while $010F bit 7 is set (C0/ECD5, the C3
+// sequences' C0/263F). It fires on every frame the field's interrupt runs, the main loop's and the synchronous fades'
+// (C0/193E, C0/0CCE, C0/2824), so the tiles keep stepping under the menu's fades. Returns 1 when a character changed.
+// CT_TILEANIMTRACE=1: one line per call.
+```
+
+Above `static int g_dlgHandRow = -1;`:
+
+```
+// The decision box's hand, C0/ED15's first job: `LDA $63 / BMI ->ED24 / JSR C0/F05E`. F05E (DP = $2100, VMAIN = 80) puts
+// the pointing hand into BG3 at the window line $0163 names (0 -> F08B, 1 -> F0F0, 2 -> F0D0, 3 -> F0AB, each clearing
+// the other lines' cells); any other value (C0/1AFE retires the confirmed cursor to 4) clears all four (F079-F082) and
+// sets $0163 = 80 (F086-F088), after which the routine idles. It runs only on a frame whose $0153 bit 0 is clear
+// (C0/ECFC-ED03). The renderer draws the hand from g_dlgHandRow, the line F05E last wrote (-1: none); the other lines'
+// cells back to the text map are C0/F110 (line 3) / C0/F12B (line 2) / F142 / F159.
+```
+
+Above `static int g_irqDoorIdx = -1, g_irqChestIdx = -1, g_irqMapDirty;`:
+
+```
+// C0/ED15's map jobs, after the hand: `ED24 LDA $5F / BIT #10` -- a door's block, the words of the kind in $0160 to the
+// addresses the handler left in $09CA.., then `EFCC LDA #10 / TRB $5F / RTS` -- else `EFD1 BIT #02` -- a chest's lid, the
+// four words of EFD6 (above), `F059 LDA #02 / TRB $5F`. The main loop's handlers only ASK: each door handler ends `LDA #10
+// / TSB $5F` (C0/0E58, 100D, 11C2, 144D, 16D8) and the chest's `176C LDA #02 / TSB $5F`. So the block is on the screen
+// from the first IRQ at or after the request that finds $0153 bit 0 clear (C0/ECFC: the other parity is the tile
+// animation's) -- the request's own frame or the next -- and a chest asked for with a door waits for the IRQ after.
+// MEASURED on the rule's cartridge, playthrough leg 26 (the door before loc 0C6: column 07, row 26; from the state cut on
+// f7200): the latch `$0117` = 10 on f7245 (C0:9D52), the metatiles `$7E:5607..` FA FC -> FB FD on f7246 (C0:11D8..1212)
+// with `$0153` = 01 after that frame's flip, VRAM `$608F-$6131` (22 words) on f7247 (`$0153` = 00), the open door on
+// picture f7249. The port released the block in the handler: open on its picture f7246, the cartridge's f7248 (568 px).
+// The cells the two requests name are the port's (`$09CA..` / `$09B2..` are not kept); a state loaded between a request
+// and its IRQ falls back on $015B / $015D.
+```
+
+Above `static int fieldBattleIrqTiles(void* sd, uint8_t* w, int frameNo) {`:
+
+```
+// The battle's IRQ, D1/FE97: D1/F1B0 installs it with the fight's NMI (D1/E77C), CD/0418 keeps it beside the exit tail's
+// NMI (D1/F4C0), and the ack gives the field its own back. After the same H-blank force blank (FEB8-FEC1): `LDA $7C /
+// AND #01 / BNE ->FED3` -- an even $7C runs D1/FE4C (the band's preset service), an odd one `LDA $7E:CD02 / BNE / JSL
+// FD/FFFD`: the field's tile animation FD/E022, without the field IRQ's $0153 gate. $7C is the count the fight's NMI steps
+// (D1/E7E7), zeroed at the install (D1/F253), so the arena animates on every other frame of the fight and, the tail's NMI
+// leaving $7C alone, on every frame of the tail or none.
+```
+
+Above `static void fieldDoorListPrint(void) {`:
+
+```
+// C0/28E1 at one of its sites: C0/286C's first JSR (a location load's C0/2848; the menu's, the shop's and the naming
+// screen's reload through C0/2824) and C0/18C4 after a battle. Each follows a fresh map in WRAM -- fieldMapHeaderStage
+// here, C0/A33B there -- so the listed doors are closed in it until this runs. CT_DOORLIST=1: one line per call,
+// `doorlist: f<N> C0/28E1 <site> list <words|-> reopened <n>` (the list as it stands; n = entries whose arm ran), and
+// the door consumer's `doorlist: f<N> C0/28C0 tile <XXXX> list <words>` after each append.
+```
+
+Above `static void menuItemPanelPoses(const uint8_t* s7) {`:
+
+```
+// C2/AFED's panel loop, `B02B LDA $0D5D / BEQ / LDA #12 / B032 STA $1811,Y` (Y = C2/F626's block of the member; the member
+// is C2/8820's `LDA $0D5F,X` with X = $71 the panel, the menu's compacted party (C2/8115), and the loop ends on an empty
+// entry, C2/8839's `BMI` -> B000 `BNE ->B03D`): the member's sprite asks for the weak pose 12 when
+// C2/A1EF set $0D5D -- `LDA $0D38,X / CMP $9A93 / BCC`: the HP bar's scale (C2/813C, max / 10) >= the current HP -- and
+// for 00 otherwise. The Item overlay's build and C2/B34F's rebuild after a use run it. MEASURED, playthrough leg 93 (a Mid
+// Tonic on Marle at 1/242 HP): `$1851` = 12 at f27720 (C2:B035), the kneeling pair on screen, 00 at f27909 after the use.
+```
+
+Above `static void menuTechPanelPoses(const uint8_t* s7) {`:
+
+```
+// C2/BEDC's panel loop (the Tech screen's target overlay), `BF11 LDA $0D38,X / CMP $9A93 / SEP #20 / LDA #00 / STA
+// $1818,Y / BCC / LDA #12 / BF22 STA $1811,Y`: as C2/AFED's, except that X is still BEFE's `LDA $71 / ASL A / TAX` -- the
+// PANEL's index, not the member's -- so the scale compared is the one of the character whose id equals the row (C2/A1EF
+// reads $0D38 by $9A90 for the HP's colour; this loop does not). MEASURED, the ending route's e02 f13200 (Marle at
+// 50/718 in row 0, $0D38[0] = Crono's 79): the kneeling Marle beside the hand.
+```
+
+Above `static void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t* s) {`:
+
+```
+// C0/0960's six character packets in WRAM. C0/099E-09D5 call C0/6D2F for the tileset's list bytes 0-5 (`$F6:1C00` + 8 x
+// the record's byte +1): `LDA [$D6] / CMP #FF / BEQ` skips an empty one; else `$0300-$0302` = the packet's address
+// (`$F6:2220` + 3 x the byte), 6D49 `LDA #3000 / STA $0303`, 6D58 `LDA #7E / STA $0305`, `JSL C3/0002` and C0/2DC8's DMA
+// of `$7E:3000` to VRAM. Every packet lands at $7E:3000 over the one before, and C0/A33B (A521..) then writes the map's
+// own cells only: what is left of the packets stays in the cells past each layer's width, where a mask that reaches
+// further reads them (move.c bgRec). MEASURED on the rule's cartridge, playthrough leg 40 (the load of loc 0DD at
+// f1957; BG1 and BG2 `$20` wide): PEEK_WRITEWATCH=3020:8 -- C3:0636 on f1957-f1958 and no C0:A54F after it;
+// `$7E:3020..` = D1 2E C1 3E.. on f2910, where the port kept loc 0D8's cells (1346 bytes of $7E:3000-$3FFF).
+```
+
+Above `static void fieldWindowGradientD52D(uint8_t* w7) {`:
+
+```
+// The entry's tilemap fill, C0/0A50-0AC0: after the load's object pass (C0/5709-58AA) and the camera entry (C0/74A6)
+// the entry sets $1D7C/$1D7E/$1D80 = $6000/$6800/$7000, builds each layer's 32x32 tilemap in $7E:C800 (C0/75E9,
+// C0/78EC, C0/794E) and DMAs it to VRAM (C0/7F62 = one half, C0/7F77 = both when $1D35 bit 1). It runs before the main
+// loop's first tick, so a stage that tick hands the PPU (06B's `FF 63`) gets the filled tilemaps.
+// FD/C124's tail, `STZ $27 / JSR FD/D52D`, D = $0100, B = $7F: the window's gradient records, two bytes a line (CGADSUB
+// then COLDATA), which HDMA channel 6 (DMAP 41 -> $2131/$2132, FD/C1EE) reads for the box's lines. $28 / 8 through the
+// divider ($4204-$4206): five lines a step, remainder 0. Add ($01, BG1) at E8..E1 (intensity 8..1 on all three
+// channels), five lines each, then subtract ($81) at E0..E9; 90 records, $7F:1538..$15EB. Then `MVN $7F,$7F` copies
+// $1538..$1637 onto $1600..$16FF ascending, so the source's last $38 bytes are read after the copy rewrote them. The
+// scratch $DB/$DD/$DF/$E1 (direct page, $7E:01DB..) is left as the routine leaves it.
+```
+
+Above `w7[0x1D99] = w7[0x1D9A] = w7[0x1D9B] = w7[0x1D9C] = w7[0x1D9D] = w7[0x1D9E] = 0;`:
+
+```
+// C0/0A96-0AF3, the ROM's own fill from the WRAM map (move.c CtVmBgEntryFill): each layer's 32x32 window at the
+// camera -- both halves for a layer built from the map -- DMA'd through fieldVramSink, then C0/87F1's right columns.
+// (Its scratch -- $7E:C800.., the builders' direct page -- is the VM's WRAM, as on the cartridge.)
+// C0/74C7-74D1, the tail of the entry's C0/74A6 (after the camera's window): `REP #20 / STZ $99 / STZ $9B / STZ $9D /
+// SEP #20 / BRL 7F9A` -- each tilemap's origin back at column 0, row 0 (87F1's 7F9A below names the addresses).
+```
+
+Above `w7[0x114F0]= (uint8_t)(s7[0x1D7D] | s7[0x1D84]);            // C129-C131 BG1SC`:
+
+```
+// C0/286C's tail, the same straight-line run after this fill (no script between): C0/28A1 JSR C0/0B28 -> JSL FD/C124,
+// the HDMA tables' records. The caption plane draws with FD/C13F-C147 `$7F:14F2 = $1D81 | $1D86` (BG3SC, channel 0's
+// $2109) and FD/C1AD-C1B8 `$7F:1520 = $0BD7 / $1521 = $0BD8` (TM / TS, channel 4's $212C/$212D), so a script's TM
+// written before the load ends counts (e.g. 05C's obj0 slot 1 `4A D7 0B 7E 14`).
+// ...and every other record FD/C124 writes there (B = $7F), the text box's among them: channel 4's two window blocks
+// `$1524` = 05 00 00 00 (BG1 + BG3: the text's lines) and `$1528` = 01 00 00 00 (BG1 alone: the band's edges), which
+// the tables FD/C2C1 builds point the box's lines at. The tail `STZ $27 / JSR FD/D52D` is fieldWindowGradientD52D.
+```
+
+Above `static void fieldStageExit(int sceneNo, int idx) {`:
+
+```
+// C0/9CF5-9D29: the lead steps onto an exit tile. The ROM calls no change-location routine: it stages the destination
+// into $0112..$0116 and sets the $0117 bit 7 latch, and the generic commit (C0/0C9A, in CtSceneTick) copies the staged
+// trio into $0100/$0102/$0104 once the $0119 counter drains.
+// The bytes come from the ROM's own table (@0x250000: 512 u16 local pointers, then 7-byte records), not from the baked
+// exit asset, whose derived fields cannot rebuild $0114-$0116. Record layout (assets/maps.py): +3/+4 = dest |
+// facing<<9 | shift bits, +5/+6 = the arrival cell raw (8 px cells for a world exit, tiles for a door; the loader scales).
+```
+
+Above `#define CT_TREAS_TAB   0x35F000L          /* $F5:F000 -- 513 u16 local pointers, then the records */`:
+
+```
+// ---- Treasure chests (disasm/notes/field_treasure_chests.md) ----
+// A chest is not an event object but its own engine subsystem (DP = $0100 in the ROM):
+//  1. The data: $F5:F000, 513 u16 local pointers (ptr[0] is also the global record base $1D06), then four-byte records:
+//     u16 tile = (tileY << 8) | tileX, u16 payload (bit 15: gold = payload << 1; else bit 14: nothing; else item =
+//     payload & 0x1FF). A record with word0 == 0 is an alias: word1 names the location whose records to use.
+//  2. The plane, C0/A712: at every load $7E:70C0 is filled with $80 and each record's slot is stored at its tile, which
+//     C0/9AA1 then treats as solid. C0/A782 pre-bumps an already opened chest's metatile.
+//  3. The probe, C0/1DF4, the A-button handler's fall-through (C0/1ADC), so it runs on every A press after the object
+//     probe. Gates: $0129 == 0 and $011F != 0. It dispatches on the facing through ($1E92,X); up probes two tiles ahead,
+//     the other facings one.
+//  4. The award, C0/1E0C: the opened bit is $7F:0001 + (idx >> 3), bit idx & 7. Already set -> result 2. Else it sets
+//     the bit, raises $0117 bit 1 with the tile in $015D (the C0/16DC bump) and awards through JSL C1/8003 (A=1 item,
+//     A=4 gold), the leaf the script ops 0xCA/0xCD use.
+// The box is C0/1F87's machine with $0154 bit 5 set; its strings are the $DE:FF00 table ("Got 1 {item}!", "Found
+// {num}G!", "Empty!"), drawn through the field's own window. Not ported: the C2/0003 message-box renderer. The box takes
+// no control lock: the player can walk while it is up.
+```
+
+Above `static void fieldExitPlaneWram(uint8_t* s, int loc) {`:
+
+```
+// C0/A66B-A70F, the exit plane, the last leg of C0/A33B's map build (on a load and on C0/0304's rebuild after a battle):
+// `$7E:7080` filled with $80 (64 rows of $40 at stride $100, A66B-A693), then each of the location's exit records ($E5:0000,
+// the table fieldStageExit reads, seven bytes each) stores its index ($54, from 0) into its cells: the tile word & `$1E`
+// (`$1D1E`/`$1D1F`, C0/7399's masks) and `+2`'s count. Bit 7 clear: a row of count + 1 cells (A6BE-A6DA: the first AND
+// 16-bit, then `INX / TXA / AND $1E` with an 8-bit A, so the column wraps inside the row); set: a column of
+// (count & 7F) + 1 (A6DC-A6FF: `+$100` and the 16-bit AND every step).
+```
+
+Above `static int fieldChestPrebumpWram(uint8_t* s, const uint8_t* glb, int loc, int cw, int ch) {`:
+
+```
+// C0/A712-A7A8, inside C0/A712's walk of the location's $F5:F000 records (it runs right after C0/A33B's map build, on a
+// load and on every reload). First the plane in the WRAM image (A712-A77E): `$7E:70C0` filled with $80 (64 rows of $40
+// at stride $100: the first row by STA, then 63 MVNs) and each record's slot (the walk's count $54) at `$7E:70C0 +
+// (tile & $1E)`. The port's collision keeps its own copy (fieldLoad's g_collRam); this is the image the ROM's readers
+// and a battle's return see. Then the pre-bump of an opened chest (A782-A7A8): `A782 JSR C0/A7BC / BCC` (the record's
+// bit in the live $7F:0001+), `A787 LDA $7E30C0,X / BIT #01 / BEQ`, then `A78F LDA $7E3000,X / CMP #FE / BEQ -> LDA #FF`
+// or `CMP #E0 / BNE -> LDA #E1`, `STA $7E3000,X`. X = the record's tile & the map's masks $1D1E/$1D1F (C0/7399).
+// The render's copy of the map takes the same bump in fieldLoad. The ROM's order is C0/286C's: `JSR C0/28E1` (the
+// opened doors), then C0/0A50 -> C0/A712, so the port runs it right after fieldDoorListApply at those sites.
+```
+
+Above `#define CT_TREAS_MSGTAB 0x1EFF00L                                  /* $DE:FF00 */`:
+
+```
+// ---- Treasure message ----
+// $DE:FF00 is a 5-entry u16 pointer table into bank $DE; C0/20F2 hands C2/0003 the result code $012A as the index
+// ($020C) with that table ($020D = $FF00, $020F = $DE, selected by the $0154 bit 5 set at C0/1F0E). Entry 0 = "Got 1
+// {item}!", 1 = "Found {num}G!", 2 = "Empty!", decoded with the dialogue's token rules (assets/text.py): 0x06 = newline
+// + 3 spaces, 0xEF = space, 0x21-0x9F = a dictionary substring ($DE:FA00, 128 u16 pointers then [len][tokens]), 0xA0+ =
+// a character, 0x1F = the item name, 0x0E = the number. The leading spaces are the ROM's centring, and the leading 0x06
+// puts the text on the window's second line.
+```
+
+Above `const uint8_t* tflags = gmem ? gmem : CtWramGlb(fieldWram());`:
+
+```
+// C0/A782-A7A8: the plane builder bumps an already opened chest's metatile as it walks this location's records. It
+// runs before the bake here, as before the map upload there: the bumped id is what the tiles are drawn from.
+// Note: its one gate is not portable. A78B tests $7E30C0,X bit 0, which the packed collision asset drops (b0 is kept
+// as `shp << 2`). Every shipped chest tile has it set, so the id test C0/16F4 alone selects the same tiles; re-derive
+// from a b0 plane if one is ever packed.
+// The flags are the live $7F:0001+ (C0/A7BC), not a copy: a door or exit hands fieldLoad no flags image.
+```
+
+Above `f->mx0 = 0; f->my0 = 0; f->mx1 = f->W; f->my1 = f->H;`:
+
+```
+// Camera bounds = the scroll mask (header bytes 10-13, metatiles, inclusive): cam = clamp(pos-(128,112), mask), pinned
+// at the mask origin on axes where the room is one screen or smaller (--checkfieldcam). As C0/7477-74A5 sets them,
+// nothing clamped: `LDA $F6000A,X / BMI` -- bit 7 of byte 10 selects the whole map, $1A = $1C = 0 and $1B / $1D =
+// $0BCB - 1 / $0BCD - 1 (BG1's size); otherwise bytes 10, 12, 11, 13 go to $1A, $1B, $1C, $1D as they are. A record
+// may name rows past the map (loc 1B0: y1 = $3F on a 32-row map); they are the map again (C0/7612 `AND $1F`), and the
+// frame crop below wraps instead of clamping.
+```
+
+Above `fieldMaskBounds7477(f, CtWramSys(fieldWram()));`:
+
+```
+// field_camera_unification.md: seed the scroll-mask bounds into the VM ($1D1A-$1D1D, 16 px tiles) so the
+// unified camera tick's 99DE edge test + the C0/7506 entry law can read them. A WRAM/state seed overwrites
+// the whole $1D page afterwards (its live mask == this one); the entry init (field main) reads these.
+// Before the init, as C0/7477 is: fn0's ops may write the page (loc 1A0's `4A 1C 1D 7E 05 / 4A 1D 1D 7E 10`, its camera's rows
+// 05-10; MEASURED, leg 119: written after the init, the 00-1F of the record undid them and the pan `E7` started 6 rows off).
+```
+
+Above `if (f->vm) {`:
+
+```
+// Character-sheet init ($7E2600). The ROM seeds the 8 char records once at new game (C2/956E: `LDX #0; LDY #2600;
+// LDA #027F; MVN $7E,$CC` copies $CC:0000..0280 -> $7E:2600); they then live in $2600 across every scene and battle
+// (the battle writes post-fight HP/MP back at C1/B442; see fieldBattleFinish). The source is the baked ctCharBase
+// table (tools/_gen_charbase.py), so no runtime ROM is needed. Seeded once: a location load does not touch $2600, and
+// re-seeding per load would wipe live HP. A --loadwram/--menutest seed or a state load still overwrites $2600 after.
+```
+
+Above `if (getenv("CT_ITEMDEMO") || g_itemDemo) {   // debug: a testable item-menu scenario, overlaid on a normal`:
+
+```
+// No name or gold seed. The eight name records ($7E:2C23, 6 bytes each) and the starting gold ($7E:2C53 = 400) are
+// written by the new-game event script's own `4E 23 2C 7E 32 00 <48 bytes>` and `4E 53 2C 7E 05 00 90 01 00` (op
+// 0x4E), by each naming screen (C2/E489 over $2C23 + id * 6) and by a save load. C2/956E, the boot wipe, leaves both
+// alone, so a machine that never started a game holds zeros there (the attract's demo battle HUD draws an empty name
+// column), and a `--scene` entry that skips the new game starts with those zeros too.
+```
+
+Above `if (getenv("CT_TECHDEMO")) {`:
+
+```
+// CT_EQUIPDEMO: the same for the equip screen, which needs spare gear no shipped state carries. The ids are those of
+// saves/eq_spare.state (spliced into com_jogo_salvo): Crono-only swords, armours, helms and accessories, all with
+// $7A00 masks that let Crono wear them.
+// CT_TECHDEMO: the tech screen's counterpart, the only way to see a Dual list. It mirrors saves/tech_double.state:
+// party Crono+Marle+Lucca, $7E:2837[1] bit 7 = Marle knows Aura (one of FF/F82E's nine field-usable techs) and
+// $2837[7] bit 7 = the Crono+Marle pair knows Aura Whirl (CC/2963[7] = 0xC0), plus MP for Marle to cast with.
+```
+
+Above `static int g_battleObjSaved = 0;          // C0/0918 copied $0920..$1DFF to $7F:2000 at the entry (see the sta`:
+
+```
+// The battle tail: the C0/18B9 ack (TRB $17 bit 0 + TSB $18 bit 0) and the C0/0283 outcome dispatch on $7F01EC. It runs
+// on the frame the battle ends: headless right after the synchronous CtBattleRun, interactive at the consumer call site
+// the instant CtBattleTick reports the end (so the parked op 0xD8 sees the $0118 ack on its next VM visit with no VM
+// tick between). `outcome` comes from the host's $7F01EC.
+```
+
+Above `static uint8_t g_battleEndFeet[0x1D2E - 0x1D0C];`:
+
+```
+// The fight's last feet, $1D0C-$1D2D as the module left them at the ack. The page is the field's again from C0/0905 on
+// (the field's camera and collision cells live at $1D0A-$1D34 too), but what the screen shows after the ack (C0/02A0's
+// defeat wait, the headless fight's post-resolve compositions) is the battle's last OAM, which the cartridge keeps
+// uploading without recomputing it (C0/02A0 runs no draw pass). The port composes that picture from the battle's state,
+// so it reads these feet. Valid from the ack to the next battle's entry.
+```
+
+Above `static void fieldEpilogueFrame(uint8_t* s, int X, const uint8_t* r) {`:
+
+```
+// C0/0837-086E (a surviving enemy) and C0/08CB-0902 (a PC), after the position: the field object takes the frame the
+// battle last showed and goes back on the draw list.
+//   LDA +4 / STA $0F01,Y        the record's pose -- $9907 as the battle's exit left it (CF/FC2D / CF/FC63)
+//   (+0 << 4 | +2) -> $0A00,Y   the screen position; $0A80 picks the draw list's bucket
+//   (+1 << 4 | +3) -> $0A80,Y
+//   STZ $1601,Y                 the anim timer restarts
+//   STY $6D / JSR C0/A9CD       LINK (the caller unlinked it with C0/A98A under the old $0A80)
+//   BRL C0/CB0A                 the drain's twin: its gates, then CDC8 / D124 / DD28 rebuild the OAM records of this $0F01
+//                               into $7F4BC0 + $1700,X and stamp $1B00,X = $80 (anim_drain_cad9.md; move.c CtObjRebuildLive)
+```
+
+Above `for (int slot = 0; slot < 8; slot++) {                     // 1B3C6 CPX #0008`:
+
+```
+// ---- C1/B3BB: the end-of-battle staging teardown, unconditional (battle_end_teardown_survivor.md) ----
+//   1B3BB TDC / TAX / TAY
+//   1B3BE LDA $29C6,Y / AND #40 / STA $29C6,Y
+//   1B3C6 TYA / CLC / ADC #000C / TAY / INX / CPX #0008 / BCC ->1B3BE
+// Its four call sites (C1/813A defeat, C1/8176 victory, C1/821B and C1/83A3 flee) are every exit that hands control
+// back to the field. Its twin C1/B3D2 (the `$2989` bit 5 scripted branch, reached only from C1/83B8) forces `| 0x40`
+// instead. Bit 6 of $29C6 + 12*slot is set at staging by C0/05B2-05C2 (`LDA $1100,Y / CMP #06 / BNE / ... ORA #40`):
+// the field object's move mode is 6. After this clear the byte is 0x40 for a mode-6 object and 0x00 for every other,
+// and the field epilogue below keeps exactly the former.
+```
+
+Above `const int cont0304 = outcome == 0 || (outcome == 1 && (s[0x2A1F] & 0x20));`:
+
+```
+// ---- Module epilogue (battle_forest_return.md AD.5) ----
+// On a victory return (outcome 0), the epilogue (C0/07C3, the ack frame): per bound enemy slot, the survivor byte
+// ($7E29C6,X, masked above) either removes the field object ($1000,obj |= bit 7) or restores its field position from
+// the staging ($29BF+X + the arena origin $F0/$F1). The slot -> object back-map is $01A3+slot (set at staging,
+// C0/0557). Then each present PC seat's field position is re-derived from its staging tile ($29B0+5*seat, C0/08A0).
+// The regroup (C0/0330 -> C0/5B1F) is fieldBattleResume's.
+// EVERY outcome that reaches C0/0304 runs it: C0/0289-029E send `$7F01EC` = 0 there and = 1 (the party fell) too when
+// `$2A1F` bit 5 says the fight is one the story loses (`BIT #20 / BNE ->0304`); C0/0313 `JSR C0/0715` is the tail's first
+// call either way, and its own outcome test comes after the three (C0/072E). MEASURED, the rule's cartridge: Dalton's
+// Golem on the Blackbird (playthrough leg 105 f43200): the Golem's object dead-marked and the party back on its battle
+// cells in its last battle frames, where the port (the epilogue on a win only) kept the Golem and the field's poses.
+```
+
+Above `s[0x017B] = 0xA0; s[0x017C] = 0x08; s[0x017D] = 0x00; s[0x017E] = 0x09; s[0x017F] = 0x70; s[0x0180] = 0x07;`:
+
+```
+// C0/0304-0311 (`LDX #0900 / STX $7D`, `#0770 / $7F`, `#08A0 / $7B`): the draw pass's three stale marks set to their
+// groups' ends, so the pass hides every entry the fight left in the OAM mirror; and C0/072B `JSR C0/B271`, the pass
+// itself, after the two epilogues (C0/0715 = 0723 JSR C0/076B / 0726 JSR C0/0871 / 072B JSR C0/B271): the mirror is the
+// field's again from the return's first frame, the objects on the frames the epilogue gave them. MEASURED on the rule's
+// cartridge, the attract after its 07D fight (the oracle's f5087): the mirror's default group holds the field's Hench
+// and party (tiles 40-4E, attribute 24); the port's still held the fight's own (tiles C0-CE, attribute 30) until its main
+// loop's first pass. (THE RETURN'S DRAW PASS)
+```
+
+Above `printf("battle: GAME OVER (party defeated, $2A1F bit5 clear) -- C0/02A0 defeat sequence\n");`:
+
+```
+// Game over: the defeat path C0/02A0 (disasm/notes/battle_gameover_reboot.md). The ROM keeps ticking the world one
+// frame at a time (JSR C0/00EB = JSR C0/881E + JSR C0/00DE) while waiting for any button edge on $00F6/$00F0; then
+// it ramps the screen brightness down one step per frame (DEC $19 + JSR C0/881E + JSL FD/FFF7 + JSR C0/EC60; the
+// player controller still runs); then C0/0B4E quiesces the PPU/IRQ, SP := $06FF, and BRL ->000E reboots into the
+// reset-time init. Stages (a) and (b) are ported in the main loop below (goPhase); (c)'s gap is noted there.
+```
+
+Above `static int g_resumeRebuildLoc = -1;`:
+
+```
+// ---- C0/0304-038C: the field resume tail every continuing outcome reaches (after fieldBattleFinish) ----
+// The dispatch C0/0289-0295: `$7F01EC` 0 -> BRL 0304; 1 -> 0298 `BIT #20` of $2A1F, SET -> BNE 0304 (the
+// scripted-loss continue), clear -> the game over; 2 -> 02CD (vestigial, not modelled); >= 3 -> BRL 0304.
+// The tail: 0313 C0/0715, A33B, 00EB, 29F7, 09DD, 00EB, 0A14, 56D4 (the script image re-decompressed), then
+//   0330 JSR C0/595C       obj0's slot 1 to its terminator (CtSceneRunObj0Slot1)
+//   0333 PHD / DP=$1D00 / JSR C0/A712 / PLD / JSR C0/00EB / JSL C0/2B78 / TSB $47#02
+//   034B the regroup: C0/5B1F on each follower, or $011F = 1 directly (CtSceneBattleReturn)
+// obj0's slot 1 re-applies the location's song, HIDE/SHOW and E4 copies over the rebuilt field. It is called after the
+// host's C0/1BE6 sound chain so the mailbox keeps the cartridge's order.
+// Under the rule the tail runs on the chain's own waits (`stage` = the C0/00EB the frame follows, battleReturnWait;
+// -1 = the whole tail at once): 0 the ack's frame -- C0/0316 C0/A33B; 1 after C0/0319 -- C0/031C-0324 (C0/09DD); 2 after
+// C0/0327 -- C0/032A-033F (C0/0A14, C0/56D4, C0/595C, C0/A712); 3 after C0/0340 -- C0/0343-0365/038C (the regroup); 4 after
+// the gate's `BRL C0/00EB` -- C0/18C4 C0/28E1 (the doors).
+// For stage -1 (a headless fight, which resolves inside one field frame) the tail's WRAM half (C0/A33B's cells and exit
+// plane, C0/09DD / C0/0A14's assemblies, C0/A712's plane and bump, C0/18C4's doors) runs at the start of the next field
+// frame (fieldResumeRebuildRun), after this frame's post-resolve test compositions (--battletest's CT_BATTLESHOT /
+// pcblit / battlehud, which read the fight's staging from WRAM) and before the VM's first tick.
+```
+
+Above `int loc = (s[0x0100] | (s[0x0101] << 8)) & 0x1FF;`:
+
+```
+// The map in WRAM, built again (the fight used $7E:3000-$CFFF for its own). C0/0316 JSR C0/A33B: the cells (C0/A521)
+// and the exit plane (C0/A66B; its masks `$1D1E/$1D1F` are the field page C0/0905 restored); C0/0324 JSR C0/09DD and
+// C0/032A JSR C0/0A14: the two assemblies at $7E:B000 / $7E:C000; and C0/0333 JSR C0/A712: the treasure plane and the
+// opened chests' bump. (A33B's header staging writes what the restored page already holds; its decompressed image at
+// $7E:B500 is overwritten by C0/09DD's and C0/0A14's on the way, as on a load -- not kept.)
+```
+
+Above `typedef struct { CtScene* vm; CtBattleHost* h; int target, fired; const char* path;`:
+
+```
+// ---- CT_BATTLESHOT_AT=<frame> (battle_actionfx.md V2/V3) ----
+// A --battletest fight (CT_BATTLE_MASHA/SCRIPT) runs the whole battle inside one CtBattleRun call, so the plain
+// CT_BATTLESHOT captures only the post-resolve frame. This rides the host's per-module-frame h->frame callback to
+// snapshot the combatant and action-feedback layers (no field BG) at a chosen liveHost.frames value, in the same
+// [u32 w][u32 h][RGB] CT_BATTLESHOT format. Inert unless both CT_BATTLESHOT and CT_BATTLESHOT_AT (or _ON) are set.
+```
+
+Above `static int battleShotOnDue(BattleShotAtCtx* c) {`:
+
+```
+// CT_BATTLESHOT_ON=<event>[#N][+F]: take the shot F frames after the Nth occurrence of a named battleTrace event
+// (default N=1, F=0) instead of at a fixed frame, so the shot follows the moment when a fight's timing moves.
+//   CT_BATTLESHOT_ON=strike+18     18f after the first strike
+//   CT_BATTLESHOT_ON=act-end#3     the third action's end
+// The vocabulary is battleTrace's own: strike, act-end, death, enemy-arrive, enemy-think, victory, target-select,
+// end-teardown, ... N counts occurrences, and battleTrace counts them itself (h->watchSeen): one frame may fire several
+// events, so polling the last event once per frame would miss some.
+```
+
+Above `static int fieldEnemyList0617(CtScene* vm, uint8_t list[13]) {`:
+
+```
+// The $0117 transfer-request consumer, C0/1770-18D6, run once per frame right after the VM pass (the ROM polls it in
+// the field main loop after C0/00BF). Op 0xD8 (ct_vm.c) sets bits 0 and 5: bit 5 = the screen-effect / battle-intro
+// pulse, bit 0 = the battle handoff (C0/024C staging -> JSL C1/0000 -> ack + C0/0283 outcome dispatch). Inert unless
+// the VM set $0117.
+// `interactive` = drive the battle one frame per outer-loop iteration (CtBattleBegin here; the main loop runs
+// CtBattleTick + fieldBattleFinish, field frozen). Headless (0) = the synchronous CtBattleRun + fieldBattleFinish. On
+// interactive entry *entered is set to 1.
+// C0/0617 (C0/024C's first call): the eligible-enemy list at $019D. Returns its length; `list` takes it (12 at most).
+```
+
+Above `if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[0x117] & 0xC0)) return;`:
+
+```
+// C0/1770-188B's bit-5 half (the align loop, C0/1790's AF4E, the style branch) is the VM's own machine (ct_vm.c, the
+// $0117 bit-5 service at the top of CtSceneTick), shared with op 0xE5. What is left here is C0/188C: bit 0 is reached
+// only by a dispatch that finds bit 5 clear, i.e. at the start of a normal frame -- not the frame after op D8 (C0/1770
+// takes bit 5 first), not the frame the style branch returns into (C0/00A7 on, no C0/0C76), and never behind bit 7 or
+// bit 6 (0C8F / 0CC7 dispatch first). This consumer runs at the end of a frame, so it asks what the next frame is.
+```
+
+Above `{ int nsol = 0;`:
+
+```
+// The collision-plane windows (battle_ai_interp.md sec. 9, C0/03A4-0407): the field transfer copies the 16x16 camera
+// window of the field's collision planes into $2A23 ($7E7000 plane) and $2B23 ($7E7040, the mover-solid plane); the
+// battle boot merges them into the arena grid $7BFD (bit 7 of $2B23 >> 1 = the grid's solid bit 6; $7E7000's bit 7
+// walls become 0x80 cells). C0/039B-03A2 / C0/03A4-03AB: the window's origin is `($1D0A >> 1) & $1D1E` /
+// `($1D0E >> 1) & $1D1F` (8-bit), and C0/03AD-03D7 / C0/03DB-0407 copy 16 rows of 16 bytes with MVN from $7E:7000 /
+// $7E:7040 + (row << 8 | col), the row stepping +$100: the planes as the load and the scripted copies left them.
+// (C0/0409, the same routine's tail -- the base palette page onto the live page -- is on the module's tick 1, where the
+//  cartridge's staging iteration is: battle.c CtBattleTick.)
+```
+
+Above `if (CtSceneFrameLegsOn()) CtAnimUploadFlush(s, NULL);`:
+
+```
+// ---- C0/0268 JSR C0/0918: `LDX #0920 / LDY #2000 / LDA #14DF / MVN $7F,$00` saves the whole object page
+// $0920..$1DFF (14E0 bytes) to $7F:2000 before the module runs, and C0/0283's `JSR C0/0905` (the reverse MVN) puts it
+// back on the return. The battle clobbers that page (C1/CE04 clears $1580 for its item list, battleItemBuildList).
+// The copy overwrites the script image, which C0/0304's C0/56D4 writes back (fieldBattleResume, CtSceneScriptImage).
+// The battle's NMI reads the copy at $7F:2000: D1/E7E3 `JSL CD/0C89` -> C0/0002 -> C0/2C41 (battle.c
+// battleFieldScrollTick) keeps the field's layer scroll running under the fight from the copied $1D35/$1D37-$1D40/
+// $1D8B-$1D92.
+// ...and before it, C0/038F's C0/EC60 frame waits (not ported above): the field NMI they wait on ships the OBJ upload
+// queue the last drain filled (C0/EB8C JSR C0/B1B2, `B201 STZ $A0`), so the page C0/0918 saves holds `$09A0 = 0` and
+// C0/0905 puts back no stale upload on the return. MEASURED (the attract's 087 fight, cartridge f7201-f7202): the drain
+// appends `[0200<-7F:3800 | 0300<-7F:3900]`, the NMI's B203 zeroes the queue, then C0/0927's MVN saves `$7F:2080 = 00`;
+// the port saved 01 and its return uploaded the pre-fight pose over the fight's last one (Lucca, 11 frames, 575 px).
+```
+
+Above `memset(h, 0, sizeof *h);`:
+
+```
+// ---- JSL C1/0000 (C0/18A7): the battle module ----
+// The module starts from its own init on every fight (its work state cleared -- CtBattleBegin's clears stand in for
+// the parts of that init the WRAM staging lacks); the host is the port's half of that per-fight state, so it starts
+// fresh here too. Kept from one fight to the next, the Dragon Tank's script interpreter ($asc*, anim*, the pending
+// targets) froze the next fight of the same process (Lab 16: no command window after the first, leg 38 played from
+// leg 35) while a fresh process won it. (The main loop sets the frame's pad and the boot's post after this call.)
+```
+
+Above `typedef struct {`:
+
+```
+// ---- X-menu resume snapshot (--menutest): everything the menu must not perturb ----
+// menu_entry.md sec. 4: after B the field resumes with the 3 PC positions and the camera restored and the NPC/event-VM
+// state kept live. The engine freezes the whole field across the menu (the ROM's entry fade C0/193E and resume fade
+// C0/2824 are synchronous EC60 loops; the field main loop does not run), so the state at the press must equal the
+// state at the resume: player, camera, every actor's position/facing, every VM IP, party.
+```
+
+Above `static int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line, int* l, int* r) {`:
+
+```
+// ---- the window wipe's per-line window 2 (field_window_wipe.md sec. 5) ---------------------------------------------------
+// The edge HDMA channel 7 hands line `line` (1..224) while a wipe's shadows are armed, from the host's 128 KB WRAM:
+// FD/C477 builds the channel's table as `E4 <T> F0 <T+64> 00` (indirect repeat, 100 lines then 112, then the channel ends
+// and the register keeps its last value) with T = $7F:17C8 when `$0351` bit 0 is clear, $7F:18A8 when set; the data bytes
+// are what C3/01E4 wrote. Returns the window's [l, r] on that line and 1, or 0 when nothing is masked: TMW ($7F:1522)
+// clear, or no wipe ($0350 = 0).
+```
+
+Above `if (!wram || !(CtVmHdmaAhead(wram, 0x1522) & 0x17)) return 0;   // (TMW as this picture's lines read it: ct_vm`:
+
+```
+// The mask outlives the wipe. The window registers keep the last value HDMA channel 7 gave them when the channel stops,
+// and TMW ($7F:1522) decides whether the layers are windowed at all. The opening wipes tear it down themselves
+// (`C0/406C` (op 92) / `C0/40FE` (93): `STZ $39`, `$7F1522 = $7F1523 = 0`, `$0BD9/DA/DB/DD = 0`; C0/2307 does the same
+// from C0/22D8's else arm, only for `$013C < 2`). The closing ones (94/95, `$013C` 3 and 2) do not: their completion
+// writes `$19 = 0` and `$0139 = 0` and leaves TMW at $17 with the edge fully closed, so the screen stays black after
+// the curtain shuts.
+```
+
+Above `const uint8_t* t = tab + 0x10000 + (setA ? 0x18A8 : 0x17C8);`:
+
+```
+// Which table the channel reads this frame. The NMI before the frame's call (FD/C1EE) programmed the set $0153 bit 0
+// named then (clear -> set A $11E1, set -> set B $1499), and C2C1 flipped the bit after building; read here after this
+// frame's C0/00C7 (ct_vm.c CtSceneTick), the bit is flipped once more, so bit set -> set A. The sets' pointers never
+// move (`$7F:11E1 = E4 A8 18 F0 0C 19`: $18A8, then $190C; `$7F:1499 = E4 C8 17 F0 2C 18`: $17C8, then $182C), while
+// the calls write their window into $17C8 (odd $0351) and $18A8 (even) and $0153 flips every frame, so the channel
+// shows each call's table one frame later, a new step every frame.
+```
+
+Above `static uint8_t g_wipeNext[0x20000];`:
+
+```
+// What the frame after this one's NMI shows: the picture the port presents for this frame (the field's logic frame P is
+// the cartridge's picture P+2). That NMI programs channel 7 with the set $0153 names now (C2C1 flipped it this frame:
+// clear -> set A, data $18A8; set -> set B, $17C8), and the channel reads the set's data live while the next iteration
+// runs. C0/00B1's C0/22D8 call is at its head, before the lines are drawn, so the data is the buffer after the next call
+// (which writes $17C8 on an odd $0351, $18A8 on an even one). The shadows the gates read (TMW, $0BD9, the fixed edges)
+// are the ones that NMI uploads: this frame's. field_window_wipe.md; gate_warp_fd_family.md sec. 10.
+```
+
+Above `static const struct { int dbf, dc0; unsigned cur; } kCase[] = {`:
+
+```
+// --techtest: print C2/8ECC's amount for a fixed sweep of ($0DBF, $0DC0, $7E:0D00). The regression check
+// holds the expected numbers, taken from the cartridge (`--callrom C2/8ECC`, menu2_tech_effect.md AV.1).
+// Cases: the ordinary Aura shape, two cursors 1 apart (the six rolls are consumed in reverse, so a cursor
+// step shifts the window), the 99-magic ceiling, and cursors 0xFB..0xFF, where the ROM's unmasked index
+// reads past the 256-byte table.
+```
+
+Above `int files = 0, sheets = 0, okSheets = 0, badBytes = 0;`:
+
+```
+// --equiptest <wram> [<wram2> ...]: compare the equip recompute with the ROM's output. Each argument is a
+// 128 KB oracle WRAM image, so every char sheet holds the derived block C2/916E/C2/9137 wrote at +0x36..+0x40;
+// the port recomputes it from the same sheet. That covers the four equipment passes, the $7B00 bonus sets
+// (walked from bit 7), the per-k caps (indexed by k, not by stat offset), the per-class attack divide,
+// Def = Stamina + armour, the accessory max-HP scaling and the Third Eye evade doubling.
+```
+
+Above `int vehicleFrameBase = 0;`:
+
+```
+// ---- `--scene 433` from cold: the attract as the power-on reaches it ----
+// A cold `--scene` start (no seed, snapshot, placement or test harness) into the attract (loc 1B1) plays the
+// power-on that enters it: a blank cart's reset (C0/000E) with its driver upload, scene 0's boot script (whose
+// 0x001B arm, glb[0x60] == 0, routes there) and 1B1's load with its sound posts (C0/1B73 / C0/1B8B), so the SPC
+// driver's phase is the cartridge's. Frames are numbered from the title's first tick: the 91 before it (reset,
+// scene 0, 1B1's load, the title's opening) are -91..-1. The cart is blank (as CT_SRAM_FRESH), whatever ct.srm holds.
+```
+
+Above `if (bootNatural) {`:
+
+```
+// ---- --boot: the game's own cold entry (disasm/notes/boot_loader.md sec. 1) ----
+// After the sound driver is up, the reset (C0/000E) runs C0/0057 `LDA #09 / JSL $C2:8004`, the SRAM scan C2/8D6A
+// (FF/F9C4 over slots 0..2): a valid slot -> the light wipe C2/95BB and $7F0061 = 2, none -> the new-game wipe
+// C2/956E and $7F0061 = 0. $0100 is zero on a cold cart, so scene 0's boot script runs and routes on those values.
+// `--newgame` pre-answers it with glb[0x61] = 1.
+```
+
+Above `{ const char* rw = getenv("CT_BATTLE_RENDERWRAM");`:
+
+```
+// ---- CT_BATTLE_RENDERWRAM=<128KB wram>: render the three-PC battle surface (idle stances, active-PC bracket,
+// HUD strip) from a mid-battle WRAM seed, print a signature line and dump the frame. Mid-command captures
+// (battle_3pc_lucca_frog.md sec. 7) have no D8 to re-fire for --battletest, so they render here through the same
+// battleStanceRender / battleBracketRender / CtBattleHudRender the interactive compose calls, with the seed's
+// WRAM and a synthetic host (frames past every render gate). Env: CT_BATTLEHUD_PHASE overrides the phase;
+// CT_BATTLE_RENDER_SETACT=<seat> patches $95D5/$95DC/$A6D9 to make that seat active and queued (in play,
+// battle.c's L/R cycle reaches that state); CT_BATTLE_RENDEROUT=<raw> dumps the [u32 w][u32 h][RGB] frame.
+```
+
+Above `if (getenv("CT_BATTLE_IDLETRACE")) {`:
+
+```
+// CT_BATTLE_IDLETRACE: before the render, run the idle-tick cursor walk (battle.c battleIdleWalk) from the
+// seed's own walk state ($A4, $9694, $969C, $9907, $9925, the $97D9/$9799 rows, $974A/$5E0D, $96DE/$96E9)
+// for CT_BATTLE_IDLESWEEP frames (default 682); CT_BATTLE_WALKTRACE prints every commit/tick/defer. The seed
+// is the oracle's f0, so the output compares line by line with the oracle's $9907/$969C/$9694 diff on the
+// same capture, up to the first mover-driven facing change (this host runs no mover). The phase is the
+// seed's $E5 (1 = the CPU in the idle tick's first wait, 0 = its second).
+```
+
+## src/field.c (rc_field_3.py)
+
+Above `for (int slot = 0; slot < 8; slot++) {`:
+
+```
+// Enemy staging (battle_3pc_lucca_frog.md sec. 3): dump each staged slot's record ($29BF + 12*slot: rel, prio,
+// id) and its id-indexed ROM facts (CC/4700 stats and HP, CC/5E00 reward, CC/8B08 AI, CC/6500 name, E4/F600
+// anim set). The enemy pose staging is ROM-derived (battle_pose_staging.md, CtBattleEnemyPoseStage/IdleRest;
+// check field-battle-enemy-stage-idle): $9907 can hold the built cache mid-action, while the pose script $97D9
+// carries the idle. The enemy pose is not drawn into this frame. Anim-set byte +4 = the stand/dissolve class
+// (0x00 = wild -> dissolve; fieldBattleFinish gates on it). AI first bytes = the FD/BA4A melee template.
+```
+
+Above `{ uint8_t* w0 = CtWramSys(fieldWram());`:
+
+```
+// Seed $0100..$0104 for a debug entry. In the ROM only the location-change commit C0/0C9D-0CBE
+// (CtWramCommitLocation) writes these five bytes, so in play they name the running location. A cold `--scene N`
+// (or --battletest/--menutest) start skips the commit and would leave them zero, yet they are record 3 of a save
+// (boot_loader.md S6), so a save taken then would load into scene 0. This writes what the commit would: the
+// location asked for and the lead's spawn tile. A real transition overwrites them.
+```
+
+Above `if (f.sd && fieldTileAnimSeedShown(f.sd, CtSceneMem7E(f.vm))) {`:
+
+```
+// The arena is the field's BG as the IRQ last left it: a battle keeps the tile machine's records, its step tables
+// and the $7F:6000 characters (gato_t0: loc 006, acc FA00, $7F:6000-7FFF equal to the fair's), so what each
+// animated record shows is read from them as for a --loadwram seed. (The map at $7E:3000 is not taken: nothing
+// has checked it survives a battle.)
+```
+
+Above `int arrTX = (int)px / 16, arrTY = (int)py / 16;`:
+
+```
+// The ROM's order (objpal_allocator.md sec 8): the scene load (C0/56B0) places every object through its
+// script-init runner C0/5709, and only then does the location entry (C0/286C) set the camera (0A50 -> 74A6 ->
+// 7506/7553) and sweep the palette slots (2881 -> C0/B0E6). Script-placed objects are positioned when
+// CtSceneCreate returns, but the lead is not, so it is placed here first, as C0/5709 does...
+// ...unless the lead's own fn0 placed it after that arm: C0/42B8 writes the arrival into $1800/$1880 when the
+// load op runs, and a later `8B`/`8D` in the same fn0 writes over it (ct_vm.c pcLeadInitArm). The camera
+// below still takes the arrival tile (C0/7553 reads $0103); only the lead moves.
+```
+
+Above `if (getenv("CT_DUMPOBJROW") && f.vm && !getenv("CT_DUMPOBJROW_AT")) fieldDumpObjRow(f.vm, atoi(getenv("CT_DUMP`:
+
+```
+// CT_DUMPOBJROW: the object row for oracle fresh-load comparison, sampled after the location entry: the palette
+// slots are claimed at C0/2881, not by the scene load (C0/56B0 runs C0/7155 and the placement runner C0/5709 but
+// not the sweep). A settled loc 6 reads $0B80 = 80 10 80 80 80 02 04 80 with GATO's $0F81 = 0x02.
+// CT_DUMPOBJROW_AT=<frame>: print the row at that field frame instead, for ops that run later (scene 5's fair
+// racers set their solidity with op 0x84, C0/4867 `STA $1B01,X`, in a runtime function).
+```
+
+Above `if (getenv("CT_OWBOOTSTRAP") && haveWorld) {`:
+
+```
+// headless verify: CT_OWBOAT_SHOT=<out.raw> -> enter the overworld next to the coastal boat,
+// run the ambient VM a couple of seconds, and write the composed 256x224 view (the boat renders and
+// bobs). Player is placed offset from the boat so it doesn't sit on top of it.
+// CT_OWBOOTSTRAP=<world>: diagnostic for sequence_table.md 9.4. On an overworld entry the ROM spawns one object
+// (class $0F63, script $7F:0400; `--monitor 7E0C37:3 --writer` shows C2/04F7 install pointer $0400 first) and
+// that script's op $09s spawn the rest (`09 DB 04 7F / 09 00 05 7F / 09 C3 04 7F` at the head of the blob). This
+// runs the bootstrap on the port's VM and compares what it builds with the capture.
+```
+
+Above `#define OWBOOT_CYCLE(c) ((c) == 0x1DD4 || (c) == 0x1E38)`:
+
+```
+// Compared with the oracle: objSnap is the capture the world asset was packed from (`ct.exe --owforce` +
+// `--peek`), so its class per slot is what the cartridge built for the same entry. The bootstrap slot $0C30 is
+// skipped: in the capture it already holds what the bootstrap object turned into.
+// The palette-row classes $1DD4 (alive two frames in eight or ten, op 0x04 in a looping script) and $1E38
+// (thirty-two steps) depend on where in their cycle the capture was taken, so they print as `cycle` and stay
+// out of the counts and the set; CT_OWPALTRACE checks them against the oracle.
+```
+
+Above `int wramSeeded = (loadWramPath || btWram || loadStatePath) ? 1 : 0;`:
+
+```
+// CT_AUDIO_FORCE=1 brings audio up even under --selftest (headless checks are silent by default so CI never depends
+// on a sound device), so a check can exercise the audio path across a scene change.
+// Under the rule (CtAudioRuleOn: CT_ORACLE_NMION_HOLD=1 + CT_ORACLE_IFAST=1, CLAUDE.md "The SPC under the rule") the
+// SPC is part of the game's timing (every `JSL C7/0004` costs the frames its SPC needs), so it runs headless too: no
+// device means no output, not no SPC (`ruleSpc` below). A run that starts from a WRAM image (--loadwram,
+// --battletest, --menutest, --loadstate) carries no SPC, and a cold port driver does not stand for the cartridge's
+// (the driver's state at a post is part of its price; oracle_logical_frames.md, the boot's song upload in a WRAM
+// run). Such a run brings its SPC up only when the lockstep oracle (CT_FIELDLOCK) hands it the state's SPC, DSP and
+// ARAM (CtAudioSeedFromApu, as --vmdiff does, keeping the image's driver page), or when the harness names the state
+// the image came from (CT_AUDIO_SEEDSTATE, fieldSeedStateLoad); otherwise it stays silent.
+```
+
+Above `int owMainStall = 0, owExit3Pend = 0;`:
+
+```
+// The world's MAIN LOOP inside C2/0462's `JSL C7/0004` (a song the request queue uploads): the NMIs go on -- the object
+// pass, the lead -- but nothing of the main loop does: `$1BEC` stands at FF (C2/045D), so C2/2ED9 refuses every request
+// (C2/2EDE BMI), and a `$027C` = 3 the pass sets (C2/35E5) is taken up, with its fade object and its eighteen NMIs, only
+// when the JSL returns. MEASURED, the rule's cartridge, playthrough leg 72 (1F0, the walk into loc 024): `10 3C` posted
+// on f577 and `$1E00` cleared on f599; the script's next request `81 00 FF FF` staged on f600 (C2/2EEE) and never
+// posted; the exit's `82` / `83` on f618 = f600 + 18. The port posted `81 00` on f578 and left on f603.
+```
+
+Above `int battlePhase = 0; CtBattleHost liveHost; memset(&liveHost, 0, sizeof liveHost);`:
+
+```
+// ---- Battle phase (op-0xD8 handoff -> JSL C1/0000) ----
+// While battlePhase != 0 the field is frozen: the per-frame field pipeline is skipped (player input, CtSceneTick,
+// CtMenuClockTick, camera/scroll, door/exit, the X-menu check). Unlike the menu, compose/present still runs every
+// frame over the frozen field, because the ROM battle plays on the live field map. The battle advances one
+// CtBattleTick per frame at the consumer call site; on the end frame fieldBattleFinish runs there (ack + C0/0283),
+// so the parked op 0xD8 sees $0118 with no VM tick in between. Closing the window (SDL_QUIT) during a battle just
+// quits (no ack/outcome); F8 = the ROM's controller-2 debug instant end (C1/8357).
+```
+
+Above `int menuPhase = 0, menuT = 0, prevXBtn = 0, prevBBtn = 0;`:
+
+```
+// ---- X-button menu (C0/1920 X edge -> C0/192F gates -> JSL C2/8000 A=1 at C0/1960; exit C2/82B4 RTL -> resume
+// C0/1964-1984) ----
+// menuPhase: 0 off; 1 = entry fade (15 frames, C0/1949 DEC $19 1/frame: the ROM fades the music $0119 while the
+// screen hard-cuts at force-blank; the same 15-step ramp drives the screen brightness here, as op 0xF0's fade);
+// 2 = the menu screen (the module owns the frame); 3 = resume fade-in (C0/2824, 15 frames). During phases 1 and
+// 3 the field is frozen (both ROM fades are synchronous EC60 loops), so the frozen pre-menu frame (menuFb) is
+// re-presented under the ramp.
+```
+
+Above `int menuShellF = 0, menuShellP = 0, menuBri = 15, menuBriPic = 15, menuReloadW = 0, menuReloadT = 0;`:
+
+```
+// The menu shell's clock (disasm/notes/menu_shell_timing.md). menuShellF counts the frames since the switch C
+// (C0/1960 / C0/0D18 / C2/2552 `JSL $C2:8000`, the black frame the caller's fade ends on): C..C+15 are the init chain
+// with the NMI off (black, no clock, no input -- C2/800E..808C, C2/940D's VRAM clear is the bulk), S0 = C+16 is the
+// first scheduler scan (substate 0 builds the screen), P = S0 + the screen's own yields is where C2/83B2 spawns the
+// fade-in, the screen's input handler first runs at P+1, and $0D10 climbs 2,4..14,15 over P+2..P+9 (C2/83D0). The
+// close is phases 4 (C2/83CA's fade-out over the frozen image, -2 a frame, RTL the frame after it reaches 0) and 5
+// (the field's reload, C0/01A5 .. C0/286C, black). menuBri = $0D10; the picture shows the previous frame's value
+// (the NMI writes it to INIDISP at the start of the next frame, C2/8455), menuBriPic.
+```
+
+Above `static const struct { uint16_t at, len; } kOwStash[6] = {`:
+
+```
+// The caller's RAM, put aside for the menu and put back after it. The menu program owns WRAM while it runs (its init
+// fills $0C00-1DFF / $2E00-FFFF / $0000-00FF, its screens keep their variables in $0Dxx, $10xx, $18xx ...), so both
+// callers save their own first and restore it on the way back:
+//   the field  C0/011B (C0/195B / C0/0CEA) `$7E:0920-1DFF -> $7F:2000` (0x14E0 bytes), C0/01A5 -> C0/0905 the reverse,
+//              before the reload's legs and the party reconcile C0/1A03;
+//   the overworld C2/2E23 six blocks -- $0000-00EF, $0700-1DFF, $B000-B507, $4000-6FFF, $7200-7DFF, $7E00-85FF --
+//              and C2/2E72 the reverse, right after the RTL.
+// The copies live here, not at the ROM's $7F addresses: the field's $7F:2000 is its event script, which the cartridge
+// decompresses again on the way back (C0/56D4) and this port keeps live.
+```
+
+Above `int menuClockKept = 0;`:
+
+```
+// 1 = this frame's handler reaches no C2/F28D (the clock into the tilemap, $7E:3390): the TIME cells on screen are the
+// last build's. C2/F28D has four callers in bank C2 (9A3A, A0B7, A238, D3AA): the ribbon's Equip hover runs 9A3A only
+// on a frame with no A (9A26 BMI), no B (9A28 BVS) and no move (9A2F BNE); the member select reaches C2/A22F (A238)
+// only through C2/9D17-9D58, i.e. not on its A / Right frame (9C4C), its B frame (9C6D JMP C2/9A98, whose C2/9B71
+// rebuild is C2/A101) or inside C2/9DAF's loop; the screen's build frame C2/9C31 -> C2/A11A runs none.
+```
+
+Above `static uint8_t menuSaveShowSram[0x2000];`:
+
+```
+// C2/CF37 = the write, `JSR C2/821E` (a frame), C2/D19F, `JMP C2/821E` (another); then C2/CF21 queues the rows' BG2 /
+// BG3 uploads and C2/D32C redraws the summary panel (a frame later on screen). So after a save the screen shows the
+// old rows for two more frames and the old panel for three, and a Yes keeps the prompt up through the two yields
+// (C2/CF7B -> C2/CF37, then C2/D4D5).
+```
+
+Above `#define CT_LOAD_FRAME_CYCLES 346888`:
+
+```
+// scene-transition fade (SNES INIDISP model, like op 0xF0): 0 = none, 1 = fading out, 2 = fading in,
+// 3 = the load's own black window (see loadHold); fadeBri 0..15 scales the final frame. A door captures its
+// destination, fades to black, swaps the scene at brightness 0, then fades back in. FADE_STEP = brightness
+// levels per frame (1 -> ~15 frames each way).
+// A frame of the load hands the CPU 357368 - 10480 (DRAM refresh) master cycles, as the oracle's buckets
+// show over a load window (nmi=0, hdma=0, main=346894).
+```
+
+Above `int loadRamp = 0;`:
+
+```
+// Whose fade-in `fade == 2` is. C0/2848's ramp belongs to the location load and is clocked by the ROM's $0119;
+// the naming screen and the ATB selector also fade the field back in when they close, through a different routine
+// with no $0119 ramp behind it (mid-game $0119 is already $0F, so reading it would leave the screen black).
+// (The brightness is this frame's $0119, as the sprites and the palette are: the NMI after the frame uploads
+// INIDISP, OAM and CGRAM together. The wipe's first frame also takes the window the next C0/22D8 call writes,
+// which the channel reads live: fieldWipeMask.)
+```
+
+Above `{ const char* sl = getenv("CT_SEED_LOADFADE");`:
+
+```
+// A WRAM seed taken INSIDE that ramp (`--loadwram` of a cartridge state whose CPU stands in the loop C0/284D-2864,
+// `$0119` between 01 and 0E): no byte of WRAM says so -- the loop is the program counter -- so the harness that made
+// the seed says it, CT_SEED_LOADFADE=1 (tools/playthrough.py asks the cartridge: the state's first frame writes
+// `$0119` at C0:284F). The ramp goes on from the seed's `$0119`: one INC a frame, the input dead, the scheduler
+// under C0/00BF, the main loop back on the frame after the $0F iteration. Without it the port's main loop ran from
+// the seed's first frame at the seed's brightness (playthrough legs 119 and 121: eleven frames ahead, the screen at
+// 4/15 until the next load).
+```
+
+Above `uint8_t nmCt[6] = {0};`:
+
+```
+// nmCt = the ROM's working buffer $0F00..$0F05 in its own encoding: prefilled by a 6-byte MVN of the character's
+// name record (C2/E489-E49A); a typed key stores the raw grid byte (C2/E33D), a backspace the sentinel $FF
+// (C2/E302). The commit's trim and the duplicate validator read this, not the ASCII display copy: they compare CT
+// glyph codes with the $7E:2C23 records, and the trim treats $FF (erased) and $EF (a typed space) differently.
+```
+
+Above `if (loadWramPath && g_owObjFromCapture && haveWorld && f.vm) {`:
+
+```
+// ---- A world-map capture as the start: `--loadwram` of a state whose $0100 is a world (>= 0x1F0) ----
+// The capture is the world in progress: its party at $0283/$0285, its camera ($20 / $26 = the position less
+// (128,112), CtWorldEnter's entry law), its object blocks, its direct page, its song on the seeded SPC. The world
+// loads (worldInit: maps, chars, tables), the loader's placement runs on the capture's position (worldEnterAt, for
+// the host's C-side mirrors: mover, camera, streaming, sprites in VRAM) without the entry's song post, and the
+// capture's WRAM goes back over what the placement rebuilt. No fade: the capture's screen is lit. Harness only.
+```
+
+Above `g_owObjFromCapture = 0;`:
+
+```
+// The capture's objects are its entry's only. Its world runs the cartridge's own object blocks (the scripts that
+// raise $027C and light $1C/$1D, which the blob snapshot's bridges stand in for in owBootstrapObjects' callers),
+// and every later world entry is the ROM's (C2/2C1D's clear and the bootstrap script). Note: left set, the bridges
+// would hold $1C/$1D lit under the exit's fade-out object, which then never reaches C2/2103 (`STZ $1BF6`), and the
+// next world's fade-in dies on the bit (C2/2116).
+```
+
+Above `{ static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }`:
+
+```
+// The mailbox is serviced unconditionally, scene or no scene: $7E belongs to the host for the whole run
+// (fieldWram), as it belongs to the CPU in the ROM, where a location change never wipes the page
+// (wram_lifetime.md 1-2). The overworld's own song change (C2/2F25 -> $02AE, C2/3009's region compare) is
+// world.c's (overworld_music.md).
+// CT_MAILTRACE: the mailbox at the moment it is serviced (the other half of the world.c/worldEnterSong
+// traces). A staged command that never appears here was overwritten between staging and the service.
+```
+
+Above `if (!gwN && !menuPhase)`:
+
+```
+// C2/0454: the overworld post is gated on $1BEC:
+//     20458: LDA $1BEC / BEQ ->20469     nothing pending -> do not post
+//     2045D: LDA #FF / STA $1BEC         mark "being posted"
+//     20462: JSL C7/0004                 the post
+//     20466: STZ $1BEC                   clear the pending flag
+// CtWorldSoundRequest (C2/2ED9) sets $1BEC = 1. Off the overworld there is no such queue (the field VM's ops and
+// the scene-load staging each do their own JSL; this per-frame call is the catch-all), so the gate applies only
+// while inWorld.
+// Not while a stage program owns the SPC (gwN, the gate warp): as in the ROM, no field code runs to post.
+// Nor while the menu program runs (menuPhase: the shell, its screens, the shop, the naming, the loader, their
+// fades; C0/0CEA's `JSL $C2:8000` holds the field main loop). Its posts are inline (C2/EB03 ships with its own
+// `JSL C7/0004`, C2/EB1A) and its NMI only drains the throttle (C2/845E DEC $0D76); nothing services the mailbox
+// once a frame, so a throttled post (C2/EB0E BNE) leaves `18 <id>` staged in $1E00/$1E01 and ships nothing (a
+// shop trade's tail blip `18 00` stays unconsumed and the trade's sample keys twice).
+```
+
+Above `{ static long paceTicks = 0, paceQueued = 0, paceSkipped = 0, paceMaxQ = 0, paceIrregular = 0;`:
+
+```
+// ---- how many SPC frames this pass runs ----
+// Note: a host mechanism, not a ROM one (the host clock at the top of the file). The SPC runs one frame per
+// engine frame, as on the console and in the LakeSnes reference (playAudio after each snes_runFrame). On a paced
+// host hostPace paces the engine's frames to real time and pays late passes back, so the picture and the song
+// are one counter and cannot drift apart, whatever the refresh rate. An unpaced run (CT_NOPACE, --selftest with
+// CT_AUDIO_FORCE) runs the same, so nothing depends on the machine's speed. The level gate below bounds the
+// queue. (Which posts are priced is separate: a paced host, the rule's audio or CT_AUDIO_LOCKSTEP --
+// fieldBattleSndPost.)
+```
+
+Above `{ static int owed = 0;`:
+
+```
+// The load's sound posts come before this frame's SPC (field_load_cost.md sec. 11). The cartridge's load (NMI
+// off, phase 0) reaches C0/1B73's `JSL C7/0004` (the $81, then C0/1B8B's $10) about 8,800 master cycles past
+// the vblank after its commit, and the driver answers by where it stands in its own loop. So the iteration that
+// loads a location runs its slice after the load: the posts start where the cartridge's do (CtAudioAdvance, the
+// CPU work before the JSL) and the slice is owed to the next iteration. A change C0/0C9A commits ($0117 bit 7)
+// leads by LOAD_SPC_LEAD from the vblank; a load from the world (pendKind 3: C2's $82/$83, owExitSoundPosts,
+// then C0:0000, whose load reaches C0/1B73 3,868 master cycles past the $83's RTL) and ops DF / E1's reboot
+// (REBOOT_SPC_LEAD) the same. C3's `JML C0:0000` and a world-to-world exit (pendKind 2) are not measured and
+// keep the plain order.
+```
+
+Above `{ static int paceAt = -2, paceDone = 0, paceWarm = 0;`:
+
+```
+// CT_AUDIO_PACE=<iterations>: the pacing signature over the window from pass 60 (past the boot's loads) to
+// <iterations>. A crackle or a song that ends early is clock drift, measurable in one run:
+//   frames    engine frames in the window, against expect = the 1/60 s of wall clock that passed (less any
+//             stall hostPace dropped, reported as `reanchors`/`droppedMs`);
+//   ticks     SPC frames in the window, which must equal frames, and `irregular` the passes that ran other
+//             than one.
+// verdict=OK iff |frames - expect| < 2, ticks == frames and irregular == 0.
+```
+
+Above `int romFade = 0;`:
+
+```
+// ---- Scene-transition fade machine (runs in both field and overworld modes) ----
+// A door/entry captures its destination (pendKind) and sets fade=1. Here the frame brightness ramps out, the
+// transition runs at black, then the brightness ramps in. fadeBri is MIN'd with the scene brightness at render so
+// the two fades never compound. Input is frozen while fade != 0.
+// One clock: $0119 is the ROM's INIDISP brightness shadow (C0/EC55 `LDA $0119 / BNE +2 / LDA #$80 / STA $2100`:
+// 0x0F is full brightness, 0 forces blank), and the pending-change drain (C0/0C91-0C9A, in CtSceneTick) fades it
+// one step per frame and commits at 0. The fade and the commit are one counter, so while a change is latched the
+// host reads the ROM's instead of running its own. Gated !inWorld: the latch is never cleared (nor in the ROM)
+// and CtSceneTick does not run on the overworld.
+```
+
+Above `{ uint8_t* rl2 = CtWramSys(fieldWram());`:
+
+```
+// Apply the ROM's pending location change (C0/0C9A's commit). This block is C0/0C76's head for the change: the
+// frame on which it reads $0119 = 0 is the iteration whose `0C91 LDA $19 / BEQ ->0C9A` commits (the drain's DECs
+// ran in the ticks before, from the frame after the stage). It commits once, through the VM's C0/0C9A
+// (CtSceneExitCommit); the frame's tick then returns at once, as the ROM's main loop is left (a second commit's
+// `$0105 = $0100` would file the destination as the place the party came from). The load follows on the next
+// frame (see the load's price below).
+// Guarded on the staged change not having landed ($0100 != $0112), and not when the transition leaves the
+// overworld: the world exit is C2/1100, which writes $0100-$0104 and the return $0105-$0108 itself and reboots
+// into the field, so the latch here is the stale one from the hop into the world (the ROM never clears $0117).
+```
+
+Above `if (f.vm) { int L = CtScenePlayerObj(f.vm);`:
+
+```
+// The lead starts where its fn0 last wrote $1800/$1880: C0/42B8's arrival, or a later `8B`/`8D` in the same
+// fn0 (ct_vm.c pcLeadInitArm). The plane and $1D34 above stay the arrival tile's (C0/9DDE reads $0102/$0103).
+// When the fn0 did not place it, the arrival is its position: C0/42B8 stores it into $1800/$1880 as the load
+// op runs (pcLeadInitArm leaves that write to the host), as the fresh-entry path above does with
+// `CtSceneSetActorPosF` (C0/5709). In a cutscene no explore-mode sync would place it.
+```
+
+Above `entrySweepPend = f.vm != NULL;`:
+
+```
+// ...and C0/2881 -> C0/B0E6, the entry's sweep: every location load runs C0/286C, so the objects in the
+// window are latched ($0F00,X = 80, C0:B175) before any script's first visit; an object that dies on its
+// first visit then gets C0/A910's falling edge and its box is cancelled. It runs where C0/286C does, C0/2848's
+// first JSR, on the first frame of the entry ramp (fade 2, the first scheduler pass): the port builds the
+// location at the commit and holds the black after it.
+```
+
+Above `#define CT_OW_LOAD_REST  3087224L   /* 8.90 load frames, measured on world 0 */`:
+
+```
+// Arrive only once a destination has been captured: the commit lands at black and the destination is known only
+// after the poll further down, so this block re-enters next frame (fadeBri stays 0) and loads then.
+// Arrived -> the load's own fade-in. This frame is C0/2848's entry frame (`JSR C0/286C`, one pipeline frame at
+// brightness 0 with no C0/00BF in it), so the ramp's first INC lands on the next frame and this one runs no VM
+// tick (loadFadeEntry).
+// The load costs time. C0/000E's load runs force-blanked with nothing else (no main loop, no scheduler, nmi=0
+// hdma=0), so a frame of it gives the CPU 357368 - 10480 (DRAM refresh) = 346888 cycles. The port loads at once
+// and owes those frames back, priced from the ROM's work for this location (disasm/notes/field_load_cost.md;
+// sec. 7 names what is not charged). The overworld loader (bank C2, 24 `JSL C3/0002` calls) is priced the same
+// way (sec. 10, ct_lz_world_load_cycles); CT_OW_LOAD_REST is only the fallback for the rest of C2's window
+// (setup, DMA, palettes), measured on world 0.
+```
+
+Above `const int fromReset = coldResetCyc != 0;      // this load is the reset's C0:0066`:
+
+```
+// Rounded up, as the ROM's arithmetic is: the window ends inside C0/286C at `JSR C0/EC60`, a wait for the
+// next vblank, so the leftover fraction of a frame is spent waiting (scene 468: the load starts at f20 line 242
+// and the ramp's first INC lands at f52 line 242).
+// Two kinds of time: lcCyc/lcDma are CPU and DMA work, of which a load frame hands 346888 cycles; the JSLs are
+// priced on the loader clock, which already walked the raster through the DRAM refresh (wall time, 357368 a
+// frame), so they must not be divided by the CPU share.
+```
+
+Above `long W = lcCyc + (long)((double)lcWall * (double)CT_LOAD_FRAME_CYCLES / 357368.0);`:
+
+```
+// The ROM's frames (CLAUDE.md, NMI-off loads): the stretch from C0/0B5A starts at phase 0, so its CPU work W
+// crosses floor(W / F) boundaries before C0/0B38's `LDA $4210 / BPL` -- which falls through inside the vblank's
+// first 37 lines and waits a frame more past them (ct_nmi_wait_frames) -- and C0/0B3F's NMI is followed by
+// C0/EC60's wait: the first `INC $19` is ct_nmi_wait_frames(W) + 1 frames after the commit. The port loads one
+// iteration after the commit and ramps the frame after its last black one: loadHold + 2 frames.
+```
+
+Above `if (powerOnLoad) loadHold++;`:
+
+```
+// A load's window begins on the frame the load runs (scene 468: load f20 line 242, first ramp INC f52 = the
+// 31 black frames plus the load frame). A reset's window begins on the reset's frame (C0/000E at f35 line 255),
+// and the port loads one iteration after it -- that iteration is the window's second frame, not its first.
+// The power-on's stretch starts on frame 0 at c 0 and the port loads in that same iteration -- where a load's hold
+// (ct_nmi_wait_frames - 1) counts from the iteration after the cartridge's stretch began: one frame more.
+```
+
+Above `const char* owWhy = NULL;`:
+
+```
+// Walked (ct_lz_world_load_cycles): the whole stretch from C0/0B5A to C2/23CC's `STA $4200`, priced over the
+// world's packets and the camera's cells ($E3/$E7 = the camera >> 3, as world.c seeds them). It starts at
+// phase 0 (CLAUDE.md, NMI-off loads) and C2/23CC turns the NMI on: inside the vblank's 37 lines RDNMI is still
+// up and the NMI is taken at once, past them at the next vblank (the same edge as the field's C0/0B38 poll),
+// so the first world NMI is ct_nmi_wait_frames(W) frames after the commit's and the port's black frames are
+// one less. The measured remainder (CT_OW_LOAD_REST) stays only for a world the walk refuses.
+```
+
+Above `if (fieldRuleNmiOnHold() && loadHold > 0) loadHold--;`:
+
+```
+// Under the rule (NMI-on work never costs frames; CLAUDE.md, see docs/DECISIONS.md) the window's last frame
+// is not the load's: C2's loader turns the NMI on at C2/23CC (`LDA #81 / STA $4200`) and waits (C2/23CF JSR
+// C2/046E -> C2/0346), and the first NMI's object pass builds the screen's tilemap (C2/0A5A / C2/0A8D), NMI-on
+// work the rule holds. CT_OW_LOAD_REST was measured without the rule (the one-frame valve), so it carries
+// that frame.
+```
+
+Above `owEnterCd = 20; pendKind = 0; loadFadeF0 = frameNo;`:
+
+```
+// ...and the port loads one iteration after the commit. C0/0C9A commits and then `LDX #06FF / TXS / BRL
+// C0/0000`, so the cartridge's window starts in the commit's iteration; the port learns the destination from the
+// tick's poll and loads on the next. A load the walk covers (`walked` above) counts its frames from the commit,
+// the ROM's way. A load the walk refuses, and the world, keep the one-iteration-late accounting, whose price
+// leaves the object/script load (C0/0A14, 56D4, B192, 56A6, 28AA) unpriced: field_load_cost.md sections 7 and 9.
+```
+
+Above `if (loadRamp && !inWorld && f.vm && (CtSceneSequence(f.vm) >= 0 || CtSceneGateWarp(f.vm) >= 0)) {`:
+
+```
+// C0/2848, the load's own ramp, is a loop inside the loader, not a state of the main loop. C0/0094 calls it
+// once, between the location load and the first C0/0097 frame:
+//     2848 JSR C0/286C / BNE ->2866        ; one pipeline frame; $011E != 0 skips the whole ramp
+//     284D INC $19                          ; brightness, one step per frame
+//          LDA $1F / PHA / STZ $1F / JSR C0/881E / PLA / STA $1F      ; controller, input dead
+//          JSR C0/00BF / JSR C0/EC60                                  ; scheduler+anim, vblank
+//     2860 LDA $19 / CMP #0F / BMI ->284D    ; loop while $0119 < $0F
+//     2866 STZ $1E / STZ $0407
+// So the counter is $0119 itself (the byte the fade-out drain counts down), the iteration that reaches $0F runs
+// in full, and the main loop resumes on the frame after it (scene 468: $0119 = 01..0F over f52-f66 with C0/59D9
+// running in each, first main-loop frame f67).
+// ...unless the scripts it ran met op 0xFF < $90 (C0/3FAF): that op's own fade loop runs inside the C0/00BF call,
+// so the ramp never gets back to 284D / 2860 and its tail 2866 never runs -- $0119 is the op's from its frame on
+// (see ffPro). A `DE` staged by the same scripts keeps $011E = 1 for the location the target reboots into.
+```
+
+Above `else if (CtSceneMainLoopParked(f.vm)) { }       // (still inside that iteration's C0/00BF: no INC)`:
+
+```
+// The loop's C0/00BF can make a script's `JSL $C7:0004` whose handshake holds the CPU in C7's poll for frames: the
+// iteration has not come back round to 284D. MEASURED, route leg 00 (power-on, the title's exit into loc 000): the
+// ramp's first pass re-posts song `10 00` (C0/3C3C-3C41) while the SPC still takes the load's own, and the CPU sits
+// in C7/0A74-0A77 three frames -- `$0119` 01 at f324, 02 at f328. The port stepped every frame.
+// ...and on the frame it returns C0/EC60 still waits (`INC $0152`, the NMI clears it): 284D is the next frame's.
+```
+
+Above `if (loadFadeEntry && !inWorld && f.vm) { uint8_t* rw = CtWramSys(fieldWram()); if (rw) CtHdmaTableBuild(rw); }`:
+
+```
+// This frame belongs to C0/2848, not to C0/0097: no joypad reaches the controller (the ramp calls
+// C0/881E with $011F forced to 0), no box machine, no menu check, no C0/0C76. The entry frame runs
+// no C0/00BF either. Everything else -- the scheduler, the anim drain, the camera, the draw -- runs.
+// C0/2848's entry frame flips the table-set bit once. Its `JSR C0/286C` (one pipeline frame, run before the $011E
+// test, so also on a skipped ramp) ends in C0/0B28: `JSL FD/C124 / JSL FD/C2C1 / JSL FD/C1EE` and a vblank wait,
+// and FD/C2C1 is the builder that flips $0153 bit 0 (C2CE TSB / C2DA TRB). The loop then goes back to C0/284D, so
+// the entry is the only such call; every later flip is the main loop's C0/00C7. On the oracle the first flip after
+// each load (C0:0BD4 zeroes the bit) comes with $0119 still 00 (FD:C2D2).
+```
+
+Above `if (f.vm && CtSceneLoadPostsPending() && fade == 3 && loadW > 0 && g_loadSpcBaseOn && audio) {`:
+
+```
+// The load's last JSLs (its init runner's and obj0's slot 1's sound commands, ct_vm.c gLoadPost) reach the SPC where
+// the cartridge's CPU reaches them: as many frames before the load's last one (the one C0/2848 begins in) as the
+// object pass's work after each takes (the later objects' sprite loads, CT_LOAD_FRAME_CYCLES a frame). The port runs
+// the load in its first frame and holds the black after.
+// On a walked field load each one lands inside its frame: the SPC runs up to the cycle where the cartridge's CPU
+// reaches the JSL (the vblank, LOAD_NMIOFF_AT, then the walk's work before it, W less the work after it, on the wall
+// clock) and the post goes there, since the driver answers by the state it is in (field_load_cost.md sec. 17).
+```
+
+Above `int fieldResume = (menuPhase == 3 && !inWorld && f.vm != NULL);`:
+
+```
+// C0/2824, the field's fade-in after a menu, is drawn from the reloaded field, not the frame the menu froze at its
+// open: C0/01A5 rebuilt the map, C0/7506/7553 the camera from the arrival tile $0102/$0103, and C0/286C drew every
+// object again; each iteration (`INC $19 / JSR C0/881E / JSR C0/00DE / JSR C0/EC60`) lets the NMI show that state.
+// So these frames run the field's own frame with what C0/2824 does not run frozen (no scheduler, no C0/59D9; no
+// movement, as C0/881E with $1F = 0 passes no d-pad; no input) and the ramp as the brightness.
+```
+
+Above `int fieldEntry = (menuPhase == 1 && menuT < 15 && !inWorld && f.vm != NULL);`:
+
+```
+// ...and the entry fade into a menu the same way (C0/0CCE's `DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60` for
+// op C8's shop, exchange, save point, loader and naming; C0/1949's `DEC $19 / JSL FD/C2C1 / JSR C0/EC60` for X and Y):
+// the main loop halts in that loop, but the field's NMI goes on shipping the live page `$7E:2200` to CGRAM and its
+// IRQ steps the tiles on `$0153`, so the picture is the field's own frame with the objects standing and the ramp as the
+// brightness -- not the frame the open froze. MEASURED on the rule's cartridge: playthrough leg 156 (loc 1AA, the
+// `C8 00` exchange, f41922-f41936): the colour records step palettes 1-3 at f41922 / f41924 / f41932 and the PPU shows
+// them two frames later; leg 144 (f46466-f46481, a shop): CGRAM follows `$7E:2200` a frame later, VRAM and OAM stand.
+// The port had scaled the frozen frame (5101-7016 px a picture). The edge frame (menuT's first) joins them after
+// the arms below, which only learn of the open there.
+```
+
+Above `static int wsEv = -1;`:
+
+```
+// Scripted per-frame input: u/d/l/r walk, a = talk. Not gated on --selftest: a scripted walk is just input, and
+// the checks that walk into a scene's own battle trigger (the engine's full battle entry) run in the
+// interactive/probe path. Without --walkscript this block is inert.
+// An event-anchored script (tools/playthrough_events.py): `W<addr>=<val>` / `W<addr>!<val>` (hex; a $7F byte as
+// 1xxxx) holds the script until the byte reads (or no longer reads) the value -- the fight's WRAM in a battle, the
+// scene's otherwise -- and the tokens after it run from that frame. A cartridge pad replayed so stays on the game's
+// own moments (a command window, the control handed back) when the port reaches them a frame or two off. A script
+// with no `W` keeps the absolute frames below.
+```
+
+Above `if (inLoadFade || fieldHeld) {`:
+
+```
+// C0/284F/2858 -- the ramp calls the player controller as `LDA $1F / PHA / STZ $1F / JSR C0/881E /
+// PLA / STA $1F`, so C0/8838's d-pad gate (`LDA $011F / BEQ`) fails and C0/88EE never runs: no lead
+// velocity, no camera scroll request. The ramp is not in the main loop at all, so the A/B/Start/X
+// edges the main loop consumes (C0/0097's latch, C0/18D9's menu poll, C0/1F87's box) get no frame
+// either. One place, because every consumer below reads these. (The restore lands before C0/00BF,
+// so a script op-0xE3 running in the ramp's own scheduler still takes effect -- that is why this
+// zeroes the host's input and not the scene's $011F.)
+```
+
+Above `uint8_t* s7 = CtWramSys(fieldWram());`:
+
+```
+// ---- X-button menu entry: two polls, one menu program (`JSL $C2:8000` with A = 1; C2/808F[mode] picks the
+// opening screen) ----
+//   Field (disasm/notes/menu_entry.md): C0/1920 `LDA $00F6 BIT #40`, the X edge, -> C0/192F-193D gates $011F != 0
+//     (explore, CtSceneExplore), $0162 == 0 (the cutscene lock) and $0110 == 0 (meaning not derived; 00 in every
+//     test state) -> C0/1946 $0407=FF -> C0/1949 fade. The gate also refuses during a fade, where the ROM's loader
+//     never polls the handler; gameOver mirrors the C0/02A0 freeze. C0/00A1 is the only `JSR C0/18D9`, so the poll
+//     runs only inside the main loop C0/0097..00BD, which a parked op 0xC8, op 0xFF < $90 or op 0xDF/0xE1 has left
+//     (CtSceneOffMainLoop).
+//   Overworld (disasm/notes/menu2_overworld_entry.md): the player-object handler's substate 1, C2/3567, gated on
+//     `$027C == 1`, reads the held word $00F8 (`BIT #$0040`) -> C2/35F3 `STA $027C` = 5 -> C2/251E's `JSL C2/8000`.
+//     Held, so a held X re-opens the menu one frame after the close; the field's edge poll does not.
+// The $7E image is the host's on both sides (worldInit does `w->wram = keepWram`), so s7/glb below serve the
+// overworld too (f.vm is NULL out there).
+```
+
+Above `if (menuTest) mtSnapshot(f.vm, px, py, pz, pfac, &mtPre);`:
+
+```
+// The overworld fade is not synchronous -- its 17
+// frames (C2/252F `LDX #0011 / JSR C2/0454`) run the
+// object array live, so that path keeps rendering
+// the world instead of replaying a frozen frame.
+```
+
+Above `if (inWorld && s7[0x027C] == 9 && menuPhase == 0 && !battlePhase && !gameOver && menuFb && !fade && !pendKind)`:
+
+```
+// ---- The Y button: the party exchange (C0/18D9's C0/1916 `LDA $00F6 / BIT #01` -> C0/1985) ----
+// With a message window up C0/1985 only moves it to the other side (the flip below, at C0/1916's slot in the field
+// tick); with none, C0/198E-19A5's gates (the storyline $7F0000 >= 0x49 (SBC #49 / BCS), $011F != 0, $0162 == 0,
+// $0110 == 0), then C0/19A7-19BF, the X path's own fade (`$0407 = FF`, DEC $19 / JSL FD/C2C1 / C0/EC60), C0/19C1 JSR
+// C0/0B4E, C0/19C4 JSR C0/011B and C0/19C7-19CE `LDX #0000 / TDC / XBA / LDA #05 / JSL C2/8000`: mode 5, screen $07,
+// with the X path's conventions (the press on its own frame, the fade's first DEC on it).
+// On the overworld the lead's poll writes `$027C = 9` instead (C2/3605-3614, in the world's frame below), and the main
+// loop's dispatch C2/23DB sends 9 to C2/251E, the X menu's own block, whose C2/2545-2552 picks mode 5 for it
+// (`$027C == 5 ? 1 : 5`): the overworld's fade and stash, no C0/011B and no $0407 (menuExchOn 3).
+```
+
+Above `if (menuPhase == 0 && !battlePhase && !inWorld && !gameOver && menuFb && f.vm && CtSceneShop(f.vm) >= 0`:
+
+```
+// ---- The shop (op 0xC8 $80-$BF, parked by the VM: C0/3757 armed $0117 bit 6) ----
+// The main loop's C0/0CC7 arm fades (C0/0CCE: DEC $19 per frame with only C0/881E ($1F = 0), FD/E39C and the NMI
+// wait; the field picture is frozen, as under the X menu's C0/193E), then C0/0CEA saves the field state (C0/011B)
+// and C0/0D18 `JSL $C2:8000` with A = 2 (mode 2 -> screen $0C, C2/808F) and X = operand & $3F. Unlike the X path
+// there is no $0407 = FF write. Both C8 arms are C0/0C76's, a call of the main loop (C0/00A4), so neither runs on
+// a C0/2848 ramp frame (whose loop calls C0/00BF alone): an op parked inside a fade-in waits for its end.
+```
+
+Above `if (menuPhase == 0 && !battlePhase && !inWorld && !gameOver && menuFb && f.vm && CtSceneSavePoint(f.vm) >= 0`:
+
+```
+// ---- The save point's save (op 0xC8, an even operand: C0/0CFC `LDA #06` -> mode 6 -> screen $0B, C2/808F) ----
+// The shop's launcher: C0/0CC7's fade, C0/0CEA's save, C0/0D18's JSL, C0/0D1C's reload, C0/0D33's handshake.
+// Screen $0B (C2/D4F0) is the Save screen without the ribbon: substate 0 C2/D4F8 `JSR C2/9AAD / JSR C2/D065 / JSR
+// C2/D0E5 / INC $68 / JMP C2/83B2` (no C2/CEDC gate: on the save tile the save is allowed), substate 1 C2/D506 the
+// Save screen's loop with B -> C2/82B2 (the menu closes, back to the field) where screen 6's goes to the ribbon
+// (C2/9A98), substates 2/3 the Save screen's own C2/CF61 / C2/CF92.
+```
+
+Above `if (!fieldHeld && menuPhase == 1 && menuT < 15 && !inWorld && f.vm != NULL) { fieldEntry = 1; fieldHeld = 1; }`:
+
+```
+// ...and the arm's own frame is the fade's first iteration: C0/0C76 -> C0/0CCE (op C8) and C0/1946 -> C0/1949 (X, Y) run
+// their first `DEC $19` and FD/FFF7 / FD/C2C1 at this frame's head, and the field's NMI ships the live page $7E:2200 at
+// its end, so its picture is the field's own frame as the fade's later ones (fieldEntry), not the frame the open froze.
+// MEASURED on the rule's cartridge, playthrough leg 138 (loc 1AA, a shop): the colour records' mode-8 step FD/E4D8 writes
+// colours 33-37 / 49-53 at f6499, the frame of the first DEC ($0119 0F -> 0E), CGRAM has them at f6500 and the PPU
+// shows them on that frame; the port drew the frozen frame there (5101 px).
+```
+
+Above `if (!selftest && !f.vm) {`:
+
+```
+// ...and the same keys with no scene. On the overworld fieldFree() has run, so `f.vm` is NULL and there is no
+// CtScene to serialize; F5 writes the 128 KB WRAM image in the format --menutest / --loadwram read (64 KB of $7E,
+// then 64 KB whose head is the $7F:0000 story page), plus the 8 KB SRAM the save screen's slot rows are drawn
+// from. Reproduce a captured save screen with
+//   build/Belthasar.exe --assets ct_assets.dat --menutest ct_debug.wram   (CT_MENUSCREEN=6)
+// and CT_SRAM=ct_debug.srm for the slots.
+```
+
+Above `if (inWorld && menuPhase != 2 && menuPhase != 4 && menuPhase != 5) {`:
+
+```
+// ---- Overworld mode: the M3 engine drives until a location entry ----
+// menuPhase != 2: the menu is one machine for both modules (one C2/8000 program). On the overworld only the menu
+// screen itself (phase 2) takes the frame away from the world. The field's fades are a synchronous C0/EC60 loop
+// with the field halted (that path replays a frozen menuFb); the overworld's are `LDX #0011 / JSR C2/0454` at
+// C2/252F (entry) and C2/257F (exit) = 17 real frames with the NMI and the object array C2/0333 running, so
+// phases 1 and 3 run the world live under a brightness ramp here.
+// (Phase 5 -- the return's C2/2E72 restore and C2/2C93 rebuild -- is NMI-off work with the world stopped: the menu
+//  block below keeps it black and counts it, and hands the next frame's phase 3 to this block's fade-in.)
+```
+
+Above `int owPassFrozen = 0;`:
+
+```
+// The world's frame is its NMI (C2/0318-0344): the pad latch (C2/031B), INIDISP = `$1C | $1D` (C2/031F), the draw
+// list and the object pass (C2/032B-0333), the OAM build (C2/0336). Bank C2's loader runs with NMITIMEN = 0, so
+// while its window is held (fade 3) none of it happens -- the objects, the scripts and the fades start on the
+// first NMI after it, as the cartridge's do. INIDISP is taken before this frame's pass, in the NMI's own order.
+// ...and while its pass stands in an inline JSL (world.c obNative, C2/2F0F): every NMI meanwhile is C2/0178's
+// `INC $4B / RTI`, nothing of the world runs, the picture holds. The frame the JSL returns runs the rest of that
+// pass (owPassResume): no pad latch, no draw-list reset -- the NMI that began it already did those -- and the lead's
+// visit only if the pass had not reached its slot (owLeadSlotVisit, with the pad that NMI latched).
+```
+
+Above `if (!owLoading && wd.wram) {`:
+
+```
+// The NMI's CGRAM half, in the same order: C2/0172 `LDA $4C / BIT #01` (the last pass completed) takes the full path,
+// where C2/01A6 `BIT #02` DMAs the shadow $7E:0920 to CGRAM -- the palette rows' request (world.c obPalRow) -- and
+// C2/01CC `STZ $4C`; C2/033B `LDA #01 / TSB $4C` closes the pass below. The palette composed this frame is the upload.
+// ...and its scroll half, which comes first in the same NMI: C2/01DA-0211 `LDA $20 / STA $210D / LDA $21 / STA
+// $210D` and on through $2112, the BG1/BG2/BG3 offsets from the shadows the last pass wrote. So the picture's
+// camera is one pass behind the WRAM camera, like its brightness, its OAM and its palette (tools/attract_bg_cmp.py
+// compares it with the cartridge). The lead's position rides with it: its OAM is built in the same pass.
+```
+
+Above `CtWorldStreamFrame(&wd.stm, &wd.cam, wd.wram, 0, 0);`:
+
+```
+// The cutscene's own scripts move the camera: on the cartridge the pan is object code (the C2/066C / C2/0568
+// steppers, op 0x32, world.c obScroll), and the script itself asks for loc $10F at the pan's frame 1533
+// (C2/1100, `$0100 = 010F` C2:1150, `$027C = 02` C2:1163), the frame NG_PAN_END names. This branch does the
+// NMI's part per frame: CtWorldStreamFrame flushes the columns/rows the steppers staged and runs the BG3
+// tick (C2/75C3).
+```
+
+Above `if (owEventModule && wd.wram) {              // ...and after an event the mover restarts where its script left`:
+
+```
+// (No lead block: a cutscene world, the frame before the bootstrap spawns the lead -- whose visit is then the
+// pass's, in the slot -- or a replayed snapshot, whose lead is this branch's.)
+// Stepping out of a vehicle: the frame `$027E` comes back to 0 the lead's phase is 0 (C2/34AD, and C2/340E's compare
+// against `$027F`), so its handler runs the init C2/34F8 from the spot C2/34AD left in `$0283` / `$0285`. The host's
+// mover is that handler's module 0: it restarts there, at rest, on the cell boundary.
+```
+
+Above `if (ph0 == 1 && wd.wram[0x027C] == 1 && !fade && !menuPhase && !owExitWait) {`:
+
+```
+// C2/3567's other arms (disasm/notes/menu2_overworld_entry.md sec. 2.3): on the input frame (the mover's phase 1)
+// of free roam the lead reads the held remapped word $00F8 -- A (0x0080, unless `$1B32` is negative: C2/35E5) and
+// X (0x0040, C2/35F3: the menu poll above) first, then Y (0x0001) with the storyline >= 0x49 -> `$027C = 9`
+// (C2/3605-3614, the exchange), then Select (0x0004) -> `$027C = 6` (C2/35FC, the world map), then the d-pad.
+// Both stores branch to the idle path C2/35B3, so the lead takes no step that frame.
+```
+
+Above `if (aArm) owEnterReq = 1;`:
+
+```
+// C2/35EA-35F1 `LDA #03 / STA $027C`: the entrance is taken HERE, on the lead's input frame, with A HELD in $00F8
+// (the level, not a fresh press). MEASURED, the rule's cartridge, playthrough leg 105 (Zeal, world 1F5): A held
+// from f8783 while the lead walks up onto the skyway's cell (C2:3742, arrives f8785); the input frame after the
+// step takes it (state 3's eighteen NMIs, `$0100` = 185 at f8804, C2:24AF). The port entered on A's first frame
+// only, which fell inside the step, and walked on: the third skyway was taken 800 frames later.
+```
+
+Above `{ uint8_t* wr = wd.wram;`:
+
+```
+// ---- Feed the music-zone object (C2/2F94) the state it reads, then run the object array ----
+// It is dispatched inside CtWorldAmbientFrame on its class word, but reads state the port keeps elsewhere.
+// $0283/$0285 are the player's world position mirrored into WRAM, as the ROM does (they track $0D84/$0D88 frame
+// for frame); this runs after the mover above, so the position is this frame's. $027C = 0 (C2/2C20, the world
+// load) and 1 (the init script's op $13, C2/12C8) are both inside the handler's {0,1,7} gate.
+```
+
+Above `wr[0x0102] = (uint8_t)(wd.mv.posX >> 3);`:
+
+```
+// ...and C2/3ACB, the other half of that mirror, which the save reads. All five of the world mover's commit
+// arms (C2/34F3, 352D, 3742, 384F, 38EF) store the live position into $0283/$0285 as the two lines above do,
+// then `JSR C2/3ACB`:
+//     3ACB REP #20 / LDA $0283 / LSR A x3 / STA $0102
+//     3AD6 LDA $0285 / LSR A x3 / SEP #20 / STA $0103 / RTS
+// i.e. the position in 8-pixel cells (the 16-bit STA covers $0102-$0103 and the 8-bit one overwrites $0103,
+// so one byte per axis). $0102/$0103 are in the save record {$0100, bank 00, 16 bytes} (menu.c
+// CT_SAVE_RECS), and the load's overworld arm is the inverse (`pendWX = rtx * 8`).
+```
+
+Above `if (!menuPhase && !owBootstrapObjects()) wr[0x027C] = (uint8_t)(g_owNoMarker ? 0 : 1);`:
+
+```
+// ...but not $0104. Walking writes no $0104 on the cartridge: its thirteen C2 writers are all transitions (the
+// exits' `AND #FC / ORA $0028,X`, 44B4 4596 464F 4EAB 4F13 480C; the special arrivals' `LDA #01`, 34F0 478F 47B9;
+// the scripts', 1141 24B6). It is the arrival byte C2/3533 reads into +28 at the lead's init, so a save on the
+// map keeps the arrival byte, as the ROM does.
+// $027C is the overworld module state, and the menu's entry gate reads it (C2/356A CMP #01). Under the bootstrap
+// (the cartridge's model) the world load zeroes it (C2/2C1D's `STZ $027C / $027D / $47 / $48 / $49 /
+// $0280..$0282`) and the world's own script raises it with op $13 (`13 7C 02 01`; world 0's at $7F:0468, the
+// store at C2/12C8): cutscene is the default and interactivity is opted into, so the attract's flyover never
+// runs that op. A replayed snapshot (no bootstrap) would never raise it, so this writes the settled value:
+// 1 = free roam, 0 = cutscene (what g_owNoMarker tracks). Not written while the menu owns the module (C2/35F3
+// set it to 5). Both values are inside the music object's {0,1,7} gate (C2/2FDA).
+```
+
+Above `{ static uint8_t f1c = 0xFF, f1d = 0xFF, fb6 = 0xFF;   // CT_OWFADETRACE: the fade objects' three bytes, on ch`:
+
+```
+// ($027E is the lead's module -- C2/3404's table -- and the boarding manager $309E moves it: no pin.)
+// $29AE, $02AE, $7F01ED and the mailbox all live in this one image, as in the ROM. The mailbox is not cleared
+// here: the ROM gates the overworld post on $1BEC (C2/0454, at the CtAudioService call above), which makes a
+// stale $1E00 harmless, while a clear would eat a command staged after this frame's service (worldEnterSong
+// stages the entry song from the transition handler).
+```
+
+Above `#ifndef CT_OW_631F_REST`:
+
+```
+// C2/25A4-25CF, NMI off: HDMA off (`$4A = 0`), $0000-00EF and the object array $0B30-1B2F stashed in $7F (MVN), C2/631F
+// up to its NMI on. Priced as the ROM's: the MVNs' 0x10F0 bytes at 46 master cycles, C2/27DE's seven decompressions by
+// the decompressor's model (owMapLzCycles), and the rest of C2/631F measured (`--callrom C2/631F` from
+// build/_epoch/map_s32.state, 1F0, to the wait loop's entry: 25,345,038 cycles, 743,280 of them refresh, less world
+// 0's 4,235,520 of decompression).
+```
+
+Above `if (owBootstrapObjects()) {`:
+
+```
+// (The ambient pass includes the spawner -- natives 754D/7598 + RNG -- and the music object.)
+// ...and one of its opcodes can ask to leave: C2/1100 (object-VM op $05) writes the destination into
+// $0100-$0104 and then `LDA #02 / STA $027C`. That is how the attract advances (its overworld leg is a flyover
+// with no player, mover or input; sequence_table.md 9). Polled below, right after the VM ran and before the
+// next frame's `$027C = 0/1` housekeeping, it feeds the same transition the A-press path builds.
+// A script can also move the camera: on the cartridge $00E3/$00E7 are the camera (the attract's flyover jumps
+// from tile (185,123) to (96,42) with a plain `13 E3 00 60`, stored at C2/12C8). Note: read back here, right
+// after the VM ran (the mirror further down writes these cells from wd.cam), on change only and only the tile
+// part (wd.cam carries sub-tile pixels the cells do not).
+```
+
+Above `if (!(wd.wram && CtWorldHasObjClass(wd.wram, OWOBJ_CLASS_ENTRYSCAN))) wd.entryLatch = 0xFFFF;`:
+
+```
+// $1B32 has one per-frame writer, the entrance scanner (class $3264, C2/3264: the cell of $0283/$0285 through
+// C2/32CD, forced to $FFFF while $0282 bit 1 is clear), and the bootstrap spawns it on the interactive branch
+// only. With no scanner the latch keeps the world load's value (C2/2C44 `LDX #FFFF / STX $1B32`), and so does
+// $1B58, the name the banner object shows (C2/2C32 `STZ $1B58`; C2/3349 -> C2/6263 is its only writer).
+// With one, C2/35E5 reads what it wrote: the latch is `$1B32`. (A stand-in here re-scanned the mover's cell on every
+// boundary frame from its top pair's bit 2; the scanner only looks when `$0282` bit 0 says the lead arrived -- C2/3550's
+// lead init or C2/375F's step, CtWorldLeadArrive -- so a lead set down on an entrance another way, the Epoch's party off
+// at Death Peak (props 8 / 0 above it, `$0282` = 02, `$1B32` = 007E), kept the cartridge's latch and lost the port's.)
+```
+
+Above `CtWorldEntry en;`:
+
+```
+// The request is the lead's alone (C2/3577 -> C2/35E5, on his input frame, phase 1: owLeadSlotVisit / the host-run
+// arm). C2/35EC is the only `LDA #03 / STA $027C` of bank C2, and the step C2/36ED reads no pad: an A whose first
+// frame is a step's arrival is taken on the next visit. MEASURED on the rule's cartridge, playthrough leg 107 (world
+// 1F2): the lead's `$0DF2` 02 -> 01 and `$00F8` = 0080 on f13456, `$027C` = 03 on f13457, `$1BF6` 02 on f13458, `$1D`
+// 0E on f13459. An arm on the harness's A edge took it on the arrival frame: the exit's fade a frame early.
+// C2/35E5 `$027C = 3`, and the main loop's state 3 is the whole exit (C2/2402):
+//   2452 LDA #C2 / LDX #2EC1 / JSR C2/04D9     a VM object on $C2:2EC1 = `28 01 52` (fade out at rate 1, die)
+//   245C NMITIMEN $81 / LDX #0012 / JSR C2/0346 x18   eighteen NMIs -- the object pass runs the fade in them
+//   246C .. 24D2  $0105/$04FC, $0107/$04FE, $0108/$04FF, $0100/$0104/$0102/$0103 from the entrance record,
+//                 $0109 -- C2/1100's body over `$7E:7E03,X`   ...and on into state 2 (C2/24D5, JML $C0:0000)
+// (The record's `$1FF` arm, which re-arms free roam, is not taken here.)
+```
+
+Above `{`:
+
+```
+// ---- The era placard (disasm/notes/ow_era_placard.md) ----
+// An ordinary ambient-VM object (class $0F63, attr $31) parked at (8,192) in screen space, whose per-world script
+// does `op 0x30 <era id>`; op 0x30 indexes $C3:E000, whose entry points at a one-op `04 <descriptor> 00` anim
+// script whose descriptor is the piece list. So the port reads the id the object's own script selected, out of
+// its anim pointer, through the ROM's table. Worlds 1 and 2 carry two arms (`30 7B`, the "?" placard, then a
+// WRAM-gated `30 76` / `30 77`), so 600 A.D. shows "?" until the story opens it.
+```
+
+Above `if (!CtWorldObjShown(b)) continue;`:
+
+```
+// The show gate is the placard script's counter, not the anim pointer. The script loops (world 0, $7F:0699;
+// world 1's is the same shape at $06DF):
+//     0699  4C F7 1B 78 0A            if $1BF7 < $78 -> pc += 10  (to the hide arm)
+//     069E  39 01 / 1A 98 06          show arm: wait 1 with the C2/0E1D tick, loop
+//     06A3  38 01 / 11 F7 1B / 1A 98 06   hide arm: wait 1 without it, INC $1BF7, loop
+// C2/36E7 zeroes $1BF7 on every player move. Only the show arm reaches the anim sub-VM's op 4, so only it
+// enqueues the object onto the frame's draw list (C2/0B53); the hide arm emits no OAM, with the same anim
+// pointer.
+```
+
+Above `int lo = 9999, hi = -9999, np = 0, pdx, pdy, pnm, pfl;`:
+
+```
+// Note: the baked stamp (CT_OW_ATLAS, below) draws after worldCompose, outside the world's colour math, so on
+// a world whose math touches the OBJ layer (world 1, cgadsub=04) its colours differ (ow_era_placard.md).
+// Geometry from the ROM: walk the descriptor's piece list and take the span it covers. Base is the object's
+// own X ($0008 = 8, screen space) and every shipped piece has dY = 0. A piece at dX -12 puts the strip at
+// screen -4, which the PPU clips, so the left edge is clamped as the hardware does. The baked row carries the
+// same numbers and is checked against these below, so a descriptor that disagrees with its bake is caught.
+```
+
+Above `owBri = (menuPhase == 1) ? (16 - menuT) : (menuT - 1);`:
+
+```
+// The two fade objects. Entry = script C2/2EC1 (`28 01 52`) -> op 0x28 -> native handler C2/20A2: it claims
+// $1BF6 bit 1, then DECs $001D (brightness) one step per frame from 0x0F and, at 0, sets $001C = 0x80 = force
+// blank (C2/20FA). Exit = C2/2EC4 (`29 01 52`) -> op 0x29 -> C2/2105: state 1 clears $001C and sets $001D = 1
+// (C2/2152), state 2 INCs $001D each frame until 0x0F (C2/216F). Both sit inside a `LDX #0011 / JSR C2/0454`
+// wait = 17 frames (menu2_overworld_entry.md sec. 4.4): relative to menuT = 1 (the frame after the poll fired)
+// the entry shows 16 - menuT and the exit menuT - 1.
+```
+
+Above `{ static const char* od = (const char*)1; static int odAt, odTo;`:
+
+```
+// CT_OWDUMP=<path> + CT_OWDUMP_AT=<frame>: the world's own state at that presented frame -- 128 KB
+// wram, 64 KB vram, both 64x32 streamed tilemaps (little-endian words) and the eight scroll words
+// ($20 $22 $26 $28 $24 $2A order) -- so the composer's inputs can be set beside an oracle --peek
+// (.wram/.vram). CT_DUMPWRAM cannot do this: it reads the field's view, where the world tables are 0.
+// CT_OWDUMP_AT=<a>-<b>: every frame of the range, each to <path>_f<frame>.
+```
+
+Above `printf("selftest-ow-placard: era=$%02X x=%d w=%d px=%d\n", g_placardEra & 0xFF, g_placardX, g_placardW, g_plac`:
+
+```
+// cgadsub + a whole-frame fnv: the world colour math is per-world state ($0046, blob fmt 5). menu/$027C are
+// the overworld module state: $027C is the byte the menu poll gates on (C2/356A) and C2/2585 restores to 1
+// after the menu; menuPhase 0 = free roam, 1/3 = the two 17-frame menu fades. Fields are appended, never
+// inserted, so the older `selftest-ow: world 0 ...` substring checks keep matching.
+// The era placard, named rather than hashed: which era id the object script selected (op 0x30's operand),
+// where the descriptor put it, and how many pixels it plotted.
+```
+
+Above `if (menuLoaderOn && ((menuPhase == 1 && menuT == 15 && !glb[0x61]) || (menuPhase == 4 && menuBri <= 0))) {`:
+
+```
+// ---- the menu phase machine (field frozen throughout - see the menuPhase state comment) ----
+// The load shell's exits are reboots, and the frame of the reboot is the field path's: C2/832F (`$2100 = 80`, NMI
+// off, `JML $C0:0000`) runs in the frame C2/8000 decides (C on a blank cart: 2803D / 28042 / 28048 .. 28061, after
+// C0/0CCE's fifteenth DEC) or the frame after C2/83CA reached 0 on the list (C2/8320; menu_shell_timing.md 3.1).
+// The shell is left before its own frame work, and the field path's consumer (ldrRebootPend) raises the reboot in
+// this same frame; nothing of the caller comes back.
+```
+
+Above `CtSceneSyncBright(f.vm);                               // (C0/2829's byte is the scene's brightness)`:
+
+```
+// The byte is the scene's brightness from here (sc->bright, which the next menu's entry fade starts from:
+// fieldMenuFadeT0). MEASURED on the rule's cartridge, playthrough leg 130: Magus's naming closes and its resume
+// lights the field 01 .. 0F (f11288-f11302); the `C8 00` exchange after it fades 0E .. 00 over f11307-f11321 and
+// switches on f11322. The port's sc->bright had stayed 0, so the exchange opened at once, fifteen frames early
+// (its wave fifteen frames ahead, 7000 px a picture).
+```
+
+Above `if (menuExchOn && (menuPhase == 2 || menuPhase == 4) && menuExchWaveP >= 0 && frameNo > menuExchWaveP && !((fr`:
+
+```
+// The exchange's BG3 wave task (C2/CECE -> FF/F716): every second frame from P, through the close's fade and its `$2141`
+// wait, until the `11` post's JSLs hold the CPU.
+// (On the frame the close posts `11` -- the fade done, the driver free -- its JSLs come first: no step there.)
+// The task is the menu's (bank C2's scheduler): after C2/82B2's RTL nothing steps it. Every frame after the RTL is
+// the caller's -- the reload (menuPhase 5) and the resume's fade-in (menuPhase 3: C0/2824 on the field, C2/2566's
+// on the overworld, where this block still runs and menuExchOn stays set until the fade ends) -- and `$0D0C` /
+// `$0D0E` / `$0F10` / `$0F11` are the caller's again by then (C0/0905's restore on the field: object 6's OBJ tile
+// base, object 7's, object 8's frame). MEASURED, playthrough leg 156 (the exchange at loc 1D0, no song to put
+// back): the cartridge's last FF:F729 at f37912, C0:0914's restore at f37918 and `$0D0C` = 28 from there; the port
+// stepped on through the reload, 28 -> 2C by f37944, and Ayla drew her frames four tiles off (60-160 px,
+// f38033-f38342).
+```
+
+Above `menuT++;`:
+
+```
+// menuT = k on the frame of the k-th `DEC $19` ($0119 = 15 - k): the X path's first DEC is the edge frame
+// itself (C0/193E), the shop's is the next main-loop iteration (C0/0C76 -> C0/0CCE). The field NMI writes $0119
+// to INIDISP after the frame's logic, with every other change of that frame, so the frame's picture is $0119 =
+// 15 - k, like its tiles (a frame's picture is the cartridge's display of the next frame; tools/menu_audit_cmp.py
+// aligns at P+2). The switch C (C0/1958 force blank + `JSL $C2:8000`) is the frame after the 15th DEC, k = 16
+// (menu_shell_timing.md sec. 4.1/4.2).
+```
+
+Above `if (f.vm && menuT >= 1 && menuT <= 15) {`:
+
+```
+// ...and the fade's own frame work, which is not nothing: the X path's iteration is `DEC $19 / JSL FD/C2C1 /
+// JSR C0/EC60` (C0/1949-1953, $0153 flips), the shop's `DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60`
+// (C0/0CD4-0CE5, the colour records tick), and under both the field's IRQ steps the tiles. Only the switch's
+// frame comes here on the field (the fade's own frames, the edge's included, are fieldEntry's: the field's own picture), and
+// they draw the frozen frame below; the machines' state is what the field comes back to.
+```
+
+Above `if (f.vm && s7[0x0129]) { s7[0x0129] = 1; s7[0x0126] = 0; s7[0x0127] = 0; tbLastIdx = -1; }`:
+
+```
+// C0/011B field-state save at black: $0102-4 lead tile/facing + the $7F1D09-26 block mirrored on the live
+// values (PC pixel pos + $0C00 prio pairs + camera; see the mSave declaration).
+// Its head re-requests an open message box: `011B LDA $29 / BEQ ->0129 | LDA #01 / STA $29 | LDA #00 / STA $26 |
+// STZ $27`. The window is gone ($0126 = 0, height 0) and the machine is back at state 1, so after the menu
+// C0/1F87 walks 1..5 again and C0/1FCD creates the window anew: the side re-resolved by the speaker rule (a Y
+// flip is undone) and C0/1FF4 JSR C0/20F2 -> JSL C2/0003 restarts the string's decoder at its first character.
+// The host's typewriter is C2/0003's model, so a re-requested box is laid out again from its start.
+```
+
+Above `for (int x = 0; x < 6; x += 2) {`:
+
+```
+// C0/013D-01A4, the rest of the save, into the WRAM where C0/01A5's reload reads it back: each party slot's
+// ($0197,X >= 0) position words $1800 / $1880 and its $0C00 word to $7F:1D09 / 1D0F / 1D15 + X, $01AB-$01AD to
+// $7F:1D1B-1D1D, the four words $7F:3728 / 3748 / 3768 / 3781 to $7F:1D1E-1D25 and the window wave's $1DF9 to
+// $7F:1D26 (C0/01FF puts it back; the reload walk reads it). (C0/0918's MVN of the page $0920-$1DFF to $7F:2000
+// is not made: the port keeps the field's page live under the menu.)
+```
+
+Above `{ long rl = 0; const uint8_t* rom = CtBattleRom(&rl);`:
+
+```
+// P = S0 + the screen's substate 0 (menu_shell_timing.md sec. 2.3, on the logical oracle): the ribbon's tab
+// builder yields twice on tabs 0/1/4/5 and once on 2/3 (C2/A0AC / A0BD); the shop's C2/DACA is CPU work the
+// logical oracle without the rule rolls into 4 frames.
+// S0 = C + the boundaries the init's NMI-off stretch crosses (menu_cost.h): C0/011B over the PC slots, the
+// caller's arm, C2/8000's mode test, C2/D156 over the battery (a save's title and checksum are 0.83 of a
+// frame), C2/816A over the roster: 16 with no save, 17 with one, 19 with three.
+```
+
+## src/field.c (rc_field_4.py)
+
+Above `memcpy(menuStash, s7 + 0x0920, 0x14E0); menuStashOw = 0;   // C0/011B, before C0/1960 'JSL $C2:8000'`:
+
+```
+// The mode-3 shell is up: C0/1958 -> C0/1960 JSL $C2:8000 -> C2/8040 BNE -> C2/8064 -> C2/8068 JSR C2/8096,
+// the five-command prelude, all in one frame. The C0/1943 fade before it is silent (bank $FD holds no
+// JSL $C7:0004 site), so this is the open's first sound.
+// C2/8133, inside the mode-1 open: the packed config $2990-92 is unpacked into the twelve working bytes
+// $0D86..$0D91, and the screen build C2/C3B5 / C2/C43A lays the 21-cell nav table at $7E:9380 plus the
+// checkbox mirror (both menu-lifetime state).
+```
+
+Above `if (menuShellF == menuShellP) menuFadeLive = 1;   // C2/83B2: the fade-in task, spawned at P`:
+
+```
+// The init chain's RAM, in its own order (menu_shell_timing.md section 2.2): C2/940D's WRAM fill zeroes
+// $0C00-1DFF on C+1; C2/8133 unpacks the config and C2/8139 -> C2/9875 cleans the bag and rewrites the seven
+// sheets at C+15; the shop's substate 0, C2/D52B -> C2/DACA, runs at S0. $0C00-1DFF is safe to fill because
+// both callers put their own block back at the RTL (menuStash).
+// The same fill zeroes the direct page (C2/9503 `LDX #0000 / LDY #0100 / JSR C2/9512`), and nothing puts it
+// back for the field: the field program never writes $0000-$00FF (its direct page is elsewhere) and its
+// stash is $0920-$1DFF only, so the menu's leftovers stay there until the next menu, battle or overworld
+// module writes them. The battle reads one without initialising it: $0027, its main loop's iteration count
+// (C1/8121 INC $0027), whose parity picks the iterations of the cursor pass and the handlers (C1/82A2,
+// C1/8313). The overworld gets $0000-$00EF back from its own stash (C2/2E72, kOwStash[0]).
+// Not modelled: the pad block $00F0-$00FF, which the fill zeroes too and the menu's NMI (C2/8473) rebuilds
+// from S0 with its own repeat reload $FC -- the port's latch runs through the chain and keeps its bytes;
+// and the fill's last range ($2E00-FFFF), which the cartridge's reload rebuilds and the port keeps live.
+```
+
+Above `memcpy(nmCt, s7 + 0x2C23 + menuNameId * 6, 6);`:
+
+```
+// C2/E201 -> C2/E40E's RAM as it stands when the build returns: the character's record prefilled into $0F00
+// (C2/E47B-E49A: $0F0C = $2C23 + $71 x 6, MVN six bytes), $0F06 = 0 (the cursor home), the grid cursor $0F08/09
+// from $51 (the fill's zero), and the prompt's gate: C2/E528 `LDA #1D / LDX $299F / BNE ->E534`, zero (the
+// selector's flow: the game's first naming) -> `DEC $0D9A / LDA #7F` -- the prompt's windows -- then
+// C2/E534 $0D13 := it and $299F := it. Then C2/E204 `INC $68` (0 -> 1 the keyboard, 3 -> 4 the prompt) and
+// C2/83B2's fade-in spawn (P).
+```
+
+Above `const int menuHdmaOff = g_ruleAudio && g_fieldAudio && !(s7[0x0D13] & 0x7F);`:
+
+```
+// The background the two JSLs meet is the menu's, not the field's: the menu NMI C2/8420 writes $420C = $0D13 &
+// 7F on a frame the main thread finished ($0D01 >= 0, C2/843C-8446) and nothing when it did not ($0D01 = FF:
+// C2/8436 BPL not taken, as inside a JSL), so the upload runs with the HDMA the last full NMI left. MEASURED on
+// the rule's cartridge (recipe gato_wait, Y at f20: --monitor 7E0D13 / 7E0D01): $0D13 = 00 from C2/940D's fill
+// (f37) to C2/CE86 at P (f86, 11), $0D01 = FF f52-f83 -- no HDMA through the upload, where the field's mean
+// (14,310 master a frame) made it 14,746 SPC cycles longer than the cartridge's 552,353. Not derived: the
+// cost of a menu's own channels ($0D13 != 0); the field's mean stands for them.
+```
+
+Above `{ CtMenuHost sh; memset(&sh, 0, sizeof sh); sh.mem = s7;`:
+
+```
+// The build's C2/CB74 JSR C2/C805 -> C2/C973 asks the cursor's member to walk, and C2/F643's task -- spawned by
+// the init chain, a walk of the blocks every frame -- plays the request in this same frame's scan. MEASURED on
+// the rule's cartridge, playthrough leg 130 (the exchange after Magus's naming): Marle's block `$1851` = 01 01
+// with its count 06 on P (f11363), the first step on f11370, every seventh frame from there. The port played
+// it from P + 1 (the main screen's first frame, where the blocks were also built), a frame behind on every
+// step: one picture in seven differed (Marle's pose, 233-297 px).
+```
+
+Above `if (menuOpt != optWas && !s7[0x0D88])          // C2/9A48: unless $0D88, the move forgets every screen's`:
+
+```
+// C2/9A2F BNE ->9A45 / C2/9A45 STA $0411 / C2/9A73 JSR C2/EAC2: the blip belongs to the tab changing,
+// not to the press. Up/Down are silent here by data: the ROM's 6-byte nav records at $7E:9382 name the
+// record itself as its own up/down neighbour, so $54 never differs from $0411.
+// C2/9A70 JSR C2/9B54 builds the new tab's hover with yields (2 for tabs 0/1/4/5, 1 for 2/3, the shell's
+// own P, menu_shell_timing.md), and the picture keeps the old hover until it completes. The blip follows
+// the builder.
+```
+
+Above `int down = dHeld && !prevDBtn, rows = tn < 8 ? tn : 8, smax = tn > 8 ? tn - 8 : 0;`:
+
+```
+// C2/BB66-BB70: `STZ $0DDB / LDA #08 / STA $00 / LDY $0F49 / JSR C2/EA81` -- a page of 8 rows, so `$57` =
+// max(0, n - 8) and `$0DDC` = min(n, 8) - 1. The cell `$54` steps over rows 0-7 (the ends an edge), then
+// C2/B70A JSR C2/EA53: with no scroll range an edge wraps (Down -> `$0DDB`, Up -> `$0DDC`) and a cell past
+// `$0DDC` returns to `$0DDB`; with one, C2/B72F scrolls `$0F4A` by a row and stops at its ends. MEASURED on
+// the rule's cartridge, playthrough leg 144 (f34134, Marle's 8 techs, cursor on the last): Down -> `$54` =
+// 00, the blip on f34136. The port had clamped there.
+```
+
+Above `if (menuTechOvFirst && g_strRun) g_strWait++;`:
+
+```
+// C2/BE79's second half, after its yield (C2/BE98): C2/BEDC lays the party's panels with the HP/MP they
+// hold now and places the sprites (C2:BF2F), $0D75 = 3 (C2/BEAF), and queues BECE/BED5/FC3E. No input.
+// This is the frame after the list's A or the popup's end.
+// The list's A alone goes on to C2/B48B `INC $C1` when C2/BE79 returns, i.e. here: the string task's
+// count (slot $10, after this handler's slot 8 in the pass) goes 1 -> 2, so the pass skips it once and
+// the bar's line holds a frame. (A finished task's count is dead: C2/8249 rewrites it at the next spawn.)
+```
+
+Above `menuStrF2F3(s7, s7[0x0F25], 0, 24, 1);`:
+
+```
+// C2/A44D-A45A, the climb's end: `INC $00C1 / LDA #DF / STA
+// $0D13 / LDA #04 / STA $54 / PLP / JMP C2/EAC2` -- the list
+// is live and blips (the cartridge's second `18 00` of every
+// list opened, seven frames after C2/9C90's)
+// Before them C2/A441-A44D: `LDX #0025 / STX $9698 / LDA
+// $0F00,X / JSR C2/F2F3 / INC $00C1` -- the bar takes the
+// list's byte $25 (0 past a short list's end: a blank
+// line unless $0D77 is that already), and the string
+// task, if one runs, waits a pass more.
+```
+
+Above `if (menuItemScroll > 232) menuItemScroll = 232;`:
+
+```
+// Interactive item menu (see ct-field-item-menu-use). The $54 cursor is unified: list rows
+// (menuItemRow/Scroll), the Use/Move & Organize labels (menuItemLabel) and the Use target members
+// (menuItemTgt). The list is direct-indexed (holes kept, C2/AE43): a fixed 10-row window over all 242
+// slots (ROM C2/ADF6 LDY #$00F2), so the cursor can traverse empty slots past the last item; scroll
+// $0416 clamps to [0..232], row $54 to [0..9].
+```
+
+Above `int dir = ((rHeld && !prevRBtn) ? 1 : 0) | ((lHeld && !prevLBtn) ? 2 : 0)`:
+
+```
+// C2/E984 decodes A and B on their edge ($00F0); C2/E9E2 walks the graph on $F5, the d-pad's repeat byte (R, L,
+// D, U: the first set bit). The picker C2/C7E0: A -> C2/C7F7 (refused on a locked entry) -> C2/C674, the first
+// pick, `INC $68`; B -> C2/C7FF `JSR C2/CC0E / JMP C2/82B2`, the menu closes (no ribbon in mode 5); else C2/C805
+// and the blip when $54 moved. The second pick C2/C6B9 (the Form's): A -> C2/C6D0 (the swap, unless locked), B ->
+// the cancel, both C2/C6DE's one blip and `DEC $68`; else the same move.
+```
+
+Above `if (!(fpan[menuFormSlot] & 0x40) && menuFormPick != menuFormSlot)`:
+
+```
+// C2/C6D0 `BIT $0F0D / BVS` refuses the second pick on a locked panel (bit 6), not on slot
+// equality; either way C2/C6DE falls through into C2/C6E7, which clears the picks, stays in the
+// picker and blips once. C2/C70C swaps the two picked entries, not the cursor cells: C2/C6A8 and
+// C2/C6D5 store $0F0D (the panel entry under the cursor) into $0F00/$0F01, and C2/C70F loads X/Y
+// from them. After C2/CD2B's compaction a cell and its roster slot differ once a slot ahead is empty.
+```
+
+Above `printf("savewrite: slot=%d %s bytes=0x%04X sig=%04X save#=%u loc=%03X cell=(%d,%d) fac=%d play#=%02X snap=%02X`:
+
+```
+// The arrival trio from the same record: +0x05F5/+0x05F6 = $0102/$0103 and +0x05F7 = $0104.
+// On the overworld they are the live position in 8-px cells and the facing (C2/3ACB, from
+// the world mover); the load reboot turns them back into `pendWX = tile * 8`.
+// `play#`/`snap` are FF/FA6B's pair: $30:7FE1 is a playthrough counter and $299E the
+// snapshot the loader's New Game row took of it; the save advances the counter only while
+// the two match. A second save tells the guard apart (check field-menu-save-overwrite-yes).
+```
+
+Above `if (menuScreen == 4 && g_cfgPhase) {              // C2/F9B2's task: one C2/0009 step a frame`:
+
+```
+// C2/8BB8, the scrollbar task (slot 4): after the handler, every frame it lives -- `$0D96 &= 7 / DEC`, and on the
+// wrap `$0D97 ^= 1` -- its arrows show while $0D97 bit0 is set (and $0D9A is 0). It is spawned by C2/8B93 from
+// the gear panel's list build (C2/A45D / A463), the Item build (C2/AE02) and the Tech build (C2/B9DA) -- also by
+// C2/A170 when $0FC4 (a roster over three, not modelled here) and by the Form build when $0F0C >= 5 (never in
+// the X menu: $0D36 skips the reserve scan) -- and killed by the $74 masks of the back-to-ribbon C2/9A98 and the
+// tab change C2/9A45, and by C2/9CF7 (#10). The two bytes start at 0 (C2/940D's fill) and hold while no task
+// runs, so the Item screen's blink carries over every frame the Equip panel ran it.
+```
+
+Above `CtMenuConfigBarStr(s7[0x0D78], cv2, sizeof cv2);`:
+
+```
+// The value run types the id it latched at its start (C2/FA08 `LDA $0DCF / STA $020C / STA $0D78`), not
+// the setting's value of this frame: a toggle under a running task changes $0DCF alone, the old string
+// goes on to its terminator, and C2/F988's `LDA $00C0 / BNE` lets the restart in on the pass after.
+// MEASURED, playthrough leg 82 f163-168 (A on Battle Mode, 'Activ' typed): the cartridge shows Activ /
+// Active / Active / W / Wa; the live string gave Activ / Wait (whole) / W / Wa, a picture the cartridge
+// never draws and a frame fewer.
+```
+
+Above `{ static uint8_t fpd[9]; CtMenuFormPanels(s7, glb, fpd);`:
+
+```
+// ---- Menu sprite animator (C2/F643's task): one tick per menu frame over all seven blocks; only
+// the Form screen asks anyone to move (C2/C973), so the other screens keep the standing pose.
+// C2/CC4F: the Form views' per-panel dim follows the live roster, not the one the chrome tilemap was
+// captured on. The ribbon tests the hover on screen: while the next tab's builder yields, the Form
+// hover stays up with C2/CC4F's map.
+```
+
+Above `{ const char* mg = getenv("CT_MENUGEOM");`:
+
+```
+// Debug/check: CT_MENUGEOM=1 profiles the composed equip frame with two scans, matched against the
+// oracle's renders (disasm/notes/menu2_equip_change.md F.3):
+//   `rules` = the horizontal chrome edges in x118..132, a column no list name or count reaches. It
+//     does not depend on the save's data and shows what the two substates differ in: the gear-row
+//     hand (y82-86, substate 2 only), the EXP/NEXT rows (y184-198, masked in substate 3) and the
+//     description bar (y176-179, substate 3 only).
+//   `rows` = the first scanline of every text band in the left box (x22..112, y64..176): the
+//     slot-type label + the candidate rows. Substate 2: 80,108,120,132. Substate 3: 76,88,100.
+```
+
+Above `if (menuT == 84) menuOpt = CtMenuRibbonStep(menuOpt, +1);   // Right: opt 4 -> 5 (Save)`:
+
+```
+// Scripted Save drive (menu_open_items.md 4.1). On a field map without a save point the ROM refuses
+// screen 6: its substate-0 handler C2/CEDC tests bit 6 of ($0D34|$0294|$0299|$029E), and C2/9875 set
+// $0D34 = 0xFFFF at the open because $0100 < 0x1F0 and $7F01CE bit 15 is clear. The drive asserts
+// the refusal through the A-handler's gate and tests the slot reader CtMenuSaveSlot (FF/F9C4
+// signature + C2/D19F summary) as a direct call. The opened screen is pinned on saves/ow_w0.state.
+```
+
+Above `if (menuExchOn && menuExchMhOk) {`:
+
+```
+// Screen $07's close is C2/CC0E's own fade (C2/83CA), not C2/82B2's: no task is killed until the song is back,
+// so BG3's wave (FF/F716, stepped above) and C2/F643's sprite blocks go on under the fade. MEASURED on the
+// rule's cartridge, playthrough leg 130 (B on f11752): `$0D10` 0D .. 00 over f11753-f11760 while `$0F10/$0F11`
+// step every second frame and Lucca's block `$1891` counts on (its frame wrapping on f11754). The port faded
+// the frozen image: the wave stood still under the fade (818-1797 px, f11756-f11761).
+```
+
+Above `menuExchTail = 1;`:
+
+```
+// Screen $07's close with no song to put back ($0F0F = 0): C2/C7FF `JSR C2/CC0E / JMP C2/82B2`. C2/CC0E's
+// C2/83CA ended on 0 (C2/8403 JMP C2/821E, the frame before this one), C2/CC23 finds $0F0F = 0 and returns, and
+// C2/82B2 runs C2/83CA again on $0D10 = 0: 0 + FE is negative, C2/8403 -> C2/821E, one more NMI-on frame before
+// C2/82C1's $2100 = 80 and the RTL. (The song path has the same wait: its RTL is the frame after the posts'.)
+// MEASURED, playthrough leg 55 (loc 1D0, `C8 00`): $0D10 0D .. 00 over f2944-f2951 on both sides, C0/0905's
+// restore at f2953 on the cartridge, f2952 in the port without this frame.
+```
+
+Above `CtHdmaTableBuild(s7);`:
+
+```
+// C0/01A5's rebuild legs before its C0/0206: `01C3 JSR C0/0960 / 01C6 C0/6DCF / 01C9 C0/7084 / 01CF C0/A33B
+// (the map decompressed into $7E:3000..) / 01D2 C0/09DD / 01D5 C0/0A14`: the palettes, the tiles, the WRAM
+// map and the two assemblies (fieldMapHeaderStage), all ahead of the slot-1 run below, so a tile copy that
+// run makes lands on the fresh map and stays.
+// Between the rows and the map, `01CC JSR C0/7F7E`: $14B = $1D00, $14E = $0100, $14D = 0, then C0/7F95's
+// C0/2DF1 zeroes M7A / M7B and DMAs channel 7 from B-bus $2134 (the product, 0) into $00:1D00 for $0100 bytes:
+// the whole $1D page, as the location load's C0/0103 clears it. Everything the page held before the menu goes,
+// the BG3 wave's phase $1DFB with it (the reload's builds count it again from 0; MEASURED, playthrough leg 55 at
+// loc 1D0: the cartridge's $1DFB reads 0F, 00 at the clear, 01 at C0/0B28's build, the port's kept the stash's 12).
+// Then C0/A33B's layer-scroll decode (A385-A4FB) over the cleared page, and `01FF LDA $7F1D26 / STA $1DF9`: the
+// wave's switch the open stashed (C0/0138), back before the slot-1 run, whose ops may write the page again.
+// (Before them, right after C0/0905's restore: `01AA JSL FD/C2C1` -- a table build, the set bit flipped, the wave's
+// phase stepped; C0/0B28's tail makes the second. MEASURED, the X menu on party3_field (loc 082): `$0153` 00 by
+// FD:C2DE at the RTL frame f69, 01 by FD:C2D2 at f107, the first INC $19 at f109.)
+```
+
+Above `if (f.sd) { static uint8_t vb[0x6000];`:
+
+```
+// 01C3 C0/0960 -> C0/6D2F: the location's BG1/BG2 characters DMA'd to VRAM $2000 again (the menu wrote over
+// them), the animated records' slots with them: until each record's next step (FD/E022) the picture shows the
+// tileset's own graphics there, not the frame the anim stood on at the open. The scene's characters are the
+// VRAM image's again. MEASURED, playthrough leg 07 (the shop on loc 005): VRAM $30C0/$3290/$3390/$4600 hold
+// the anim's frame at the open (f876), the tileset's at f1050 after the reload; the fountain changes at f1077.
+```
+
+Above `int changed = (s7[0x0194] != s7[0x2980] || s7[0x0195] != s7[0x2981] || s7[0x0196] != s7[0x2982]);`:
+
+```
+// The party reconcile, C0/1A03. C0/1A1B compares $2980-82 with the shadow $0194-0196. Equal: only
+// the positions are put back. Changed: every PC object is respawned (its fn0 re-run, C0/597D) so its
+// PC loader re-reads $2980 and picks its slot and sprite; then the saved positions go by slot into
+// the objects the new $0197/$0199/$019B name. This is the general post-menu / post-battle
+// reconcile, so a Form exchange shows without a scene reload. The shadow is the one the location's
+// load wrote (C0/0C34-0C44) and the last reconcile refreshed (C0/1A5D-1A6D), not the party at the
+// menu's open: a scene that changed the party before the menu leaves it for the menu's exit.
+```
+
+Above `for (int x = 0; x < 6; x += 2) {`:
+
+```
+// C0/1A6F-1A97, by slot X = 0, 2, 4: `LDA $97,X / BMI skip / TAY`, then the three WORDS the open stashed go
+// into the object the table names NOW: $7F1D09,X -> $1800,Y, $7F1D0F,X -> $1880,Y, $7F1D15,X -> $0C00,Y. The
+// whole 1/16 px word comes back, its sub-pixel nibble with it: a respawned object (placed by its arrival arm)
+// takes the slot's old position exactly, 0x0DFF and not 0x0DF0. An object whose words still read the stash
+// (no exchange: the menu moves nobody) is left as it stands -- the store writes the words it has -- unless it
+// has no position of its own yet (a respawned object whose arrival arm wrote the same words).
+```
+
+Above `{ uint8_t a = s7[0x12000], y = 0;`:
+
+```
+// Then C0/B192 (`197B` / `19F9` / the shop's `0D30 JSR C0/B192`, each right before its C0/2824): D = $1B00,
+// `LDA $7F2000 / LDX #00 / LDY #00 / STX $00,Y / INY / INY / DEC A / BNE` -- every object's staging counter
+// $1B00,X := 0, the 8-bit count and index as the ROM's -- and `BRL C0/E935` (the arena owners $0BC0-0BC7 :=
+// 80). The sweep below (C0/B0E6) zeroes the counter only of an object it admits; one the respawn hid
+// (C0/4293, $1100,X := 80) kept the 80 of before the menu and passed the draw gate. MEASURED, playthrough leg
+// 156 (the Form screen at loc 1D0): `$1B0E` 80 -> 00 by C0:B1A7 at f37942, the port's stayed 80.
+```
+
+Above `#define CT_OW_RETURN_REST 964078L`:
+
+```
+// The overworld's return (C2/2556 -> C2/2E72 -> C2/03EF -> C2/2C93 -> C2/2566, menu_shell_timing.md 3.3), NMI
+// off: C2/2E72 MVNs the six blocks back (0x60F8 bytes at 46 master cycles, as the stash), C2/2C93 rebuilds
+// the world (ct_lz_world_return_cost prices its twenty decompressions), and the rest of that window (setup,
+// DMA, palettes) is the measured remainder CT_OW_RETURN_REST (derived like CT_OW_LOAD_REST: on world 0 the
+// whole window minus the priced cycles); then C2/2566's fade-in object.
+```
+
+Above `long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);`:
+
+```
+// The field's reload (C0/01A5 .. C0/286C, menu_shell_timing.md section 10): one NMI-off stretch from
+// C0/0B4E's C0/0B5D to C0/0B28's vblank wait C0/0B38, priced over the state just restored (field_cost.c:
+// the location's packets, C0/01A5's legs, the obj0 slot-1 run, C0/286C's pass with its per-object draw).
+// Under the NMI-off rule the stretch starts at phase 0, so W = floor(C / F) black frames follow the RTL's,
+// + 1 when the wait's `LDA $4210` lands past that vblank's 37 lines (ct_nmi_wait_frames); C0/2824's first
+// `INC $19` is the frame after. Not ported: a leg the walk does not cover (a layer or HDMA configuration
+// no trace ran; obj0's slot-1 run is the VM's own, priced op by op as it ran) falls back to the location-load estimate
+// and says so.
+```
+
+Above `{ static const char* pl; static int plRead; if (!plRead) { plRead = 1; pl = getenv("CT_POKEWRAM_LIST"); }`:
+
+```
+// CT_POKEWRAM="ADDR=HH,...": WRAM bytes written once, on the first frame of a run (--selftest or the interactive path
+// a battle drive needs) -- ct.exe's PEEK_POKE grammar (flat offsets, a 7E/7F bank folded). The port's side of a state
+// no drive reaches cheaply: e.g. $7F01EC, the lost-battle byte scene 0AC's `48 EC 01 7F 19` reads before its op FF 96,
+// or a learned-tech seed $2837+char before a fight boots. CT_POKEWRAM_AT=<frame> writes them on that frame instead.
+// CT_POKEWRAM_LIST="N:ADDR=HH,...[;M:ADDR=HH,...]": the same pokes on several frames (ct.exe PEEK_POKE_AT's grammar).
+```
+
+Above `if (!(seqOpen > 0 && (raceOn || endOn)))`:
+
+```
+// C0/EC15's pad latch: after the compare, before the field's tick -- the field's NMI. A native $C3 stage has its own
+// (C3/08D0: the pad into `$02` alone, C3/0A99), so while one is open the field's latch does not run and `$00F0-$00FF`
+// are the stage's scratch: entry 5's RNG C3/02DD folds `$F0` / `$F2` / `$F4` in, which its records' step $77E7 and its
+// setup's $5872 leave there. MEASURED on the rule's cartridge, playthrough leg 95: `$F0-$F5` 00 00 F0 00 B0 AF on row
+// f84226, where the port's latch had zeroed them every frame and the vortex's flashes were other draws.
+```
+
+Above `int xferKind = f.vm ? CtSceneXferFrame(f.vm) : CT_XF_NORMAL;`:
+
+```
+// The $0117 bit-5 service (ct_vm.c, CtSceneXferFrame): while C0/1770 holds the main loop -- the frame after an op 0xE5
+// or D8 (ENTER), the align loop (ALIGN), the style branch (STYLE) -- the legs C0/00A7-00B4 do not run: no player
+// controller (881E, and the exits and doors it reaches), no A handler (1AAC), no box machine (1F87, whose state 6 is
+// the typewriter). C0/0097-00A4 (the decision cursor's C0/1927 slot inside 18D9) run on the dispatch's own frame but
+// not on the one the branch returns into (RESUME: C0/00A7 on). The kind is known before the frame's legs because the
+// ROM dispatches $0117 at C0/00A4, ahead of 881E.
+```
+
+Above `if (battleReturnHold > 0) { mlHead = 0; mlBody = 0; }`:
+
+```
+// ...and on the waits of a battle's return (C0/0304's chain, battleReturnHold below): each is `JSR C0/00EB` --
+// C0/881E, C0/00DE, the NMI wait -- inside C0/0283, so none of the loop's legs C0/0097-00B4 runs and no event pass
+// either: the lead's B0 (C0/3040 -> 9E29 -> 9E84, his walk and its step) waits for the iteration after the last.
+// MEASURED on the rule's cartridge, playthrough leg 14 (Truce Canyon, after a fight, the d-pad held left): the regroup
+// stores `$011F` = 01 on f1598 (C0/035B), C0/00EB runs on f1598 and f1599, and the runner C0/5A93 first on f1600, where
+// 9E84 starts the walk (`$1682` 01, C0/A181); the port walked from f1599, a step ahead to the walk's end (275-359 px,
+// f1605-f1705).
+```
+
+Above `const int held881E = fieldResume || (fieldEntry && MENU_VIA_C8());`:
+
+```
+// ...and on the frames a fade into or out of a menu holds the loop (fieldHeld: C0/0CCE for op C8's screens, C0/1949 for X
+// and Y, C0/2824's resume): the iteration is the fade's own, so the box machine's typewriter (C0/1F87 state 6) types
+// nothing. MEASURED on the rule's cartridge, playthrough leg 113 (`Got 1 Lapis!` and a shop): C0/00C7 has no visit on
+// f47022-f47036 and the box stands at `Got 1 La` through the fade; the port typed on (140 px at f47030).
+// Of the body only C0/881E is in two of the loops, with `$1F` zeroed (C0/0CDB, C0/2830; C0/1949 has none): its head's
+// `LDA #80 / STA $01EB` and its momentum controller (held881E below). The head C0/0097-00A4 -- the latches, C0/18D9's Y
+// flip C0/1916 and decision slot C0/1927, C0/0C76 -- ran once, on the iteration that entered the loop (the only `JSR
+// C0/18D9` is C0/00A1, the only `JSR C0/0C76` C0/00A4), so the loop's later frames have no head either.
+```
+
+Above `if (gameOver) {`:
+
+```
+// ---- The defeat sequence, C0/02A0 (disasm/notes/battle_gameover_reboot.md) ----
+//   (a) C0/02A0-02AD  LDA $00F6 / BNE ; LDA $00F0 / BNE ; JSR C0/00EB ; BRA: spin on any button edge (the
+//       pad latch's decoded and raw new-press bytes; the d-pad is in neither), one full game frame per pass.
+//   (b) C0/02AF-02C1  LDA $19 / BEQ / BMI / DEC $19 ; JSR C0/881E ; JSL FD/FFF7 ; JSR C0/EC60: the brightness
+//       down one step per frame, controller still running; the edge's own pass takes the first step (02A3).
+//   (c) C0/02C3-02CA  JSR C0/0B4E (quiesce) ; LDX #$06FF / TXS ; BRL ->000E: the cold init, the same the
+//       demo battle's reset reaches (boot_loader.md 8); performed below the battle block.
+// It runs after the pad latch because (a) reads the bytes this frame's NMI wrote.
+```
+
+Above `int ldrArg = f.vm ? CtSceneLoader(f.vm) : -1;`:
+
+```
+// ---- The load / new-game shell, menu mode 0 (disasm/notes/boot_loader.md) ----
+// Scene 0's boot script reaches `C8 41` and the launcher's odd-operand arm (C0/0CF8 -> C0/0D00) opens menu
+// mode 0. C2/8000's prologue decides (2803D-28061): mode != 0 or a game exists ($7F0061) -> run the menu
+// (screen $0E, the load list); otherwise the new-game wipe C2/956E, $7F0061 = 1, $30:7FE2/7FE1 = 0, $29AD =
+// $0D00, and the reboot C2/832F. So on a blank cart the loader draws nothing, and scene 0's 0x0014 test takes
+// the new-game arm: the title goes straight to the Battle Mode selector.
+// The load shell itself is the menu's (screen $0E); what reaches here is its exit, C2/832F's `JML $C0:0000`,
+// handed over by the shell (ldrRebootPend). The interrupted script is gone, so the loader request is never
+// cleared: it keeps the VM parked and the pending-change poll gated until the transition frees the scene
+// (otherwise scene 0's staged `DD 00 00 00 00` would commit first).
+```
+
+Above `if (f.vm && CtSceneReboot(f.vm) && !rebootReq) {`:
+
+```
+// ---- The $C3 special sequences (event op 0xFF, operand < $90; disasm/notes/sequence_table.md) ----
+// C0/3FBB fades to black, C0/3FD6 resets the stack and C0/3FE0 `JML $C3:0000` hands the operand over:
+// $C3:0038 stores it at $0384, $C3:0056-306F LZ-decompresses $C3:1313 (34175 bytes) into $7E:3000 and
+// jumps there, and $7E:3003 dispatches `$0384 & 1F` through the table at $7E:3043 (entry 2 = $7E:5978, the
+// title; the attract's `FF 60`, `FF 61` are other entries). Every sequence ends with $7E:303B `LDX #06FF /
+// TXS / JML $C0:0000`, so the field re-enters at C0/0066 and the location's script runs from the top.
+// ---- op 0xFF operand $80-$8F: the gate warp (bank $FD; disasm/notes/gate_warp_fd_family.md) ----
+// C0/3FAF's `< $90` half never returns: 3FBB ramps $0119 to black one step per frame, 3FD3 quiesces (JSR
+// C0/0B4E), 3FD6 drops the stack, and 3FE8/3FF0/3FF8/3FFC JML into FD/DA00 / DA5F / DABE / DB1D. All four:
+//   JSR FD/DB97    setup with NMI off: mode 7, VRAM cleared, three graphics sets decompressed, and FD/EAA6
+//                  saves the 0x200 story flags to $7F74B3 ($7F0000 is scratch); GW_SETUP frames, black
+//   loop           one NMI per iteration, counter $1B (DP $0500 -> $7E051B) running 0 .. END:
+//                  #02FF DA00 / #00FF DA5F / #009F DABE / #02FF DB1D  (767 / 255 / 159 / 767)
+//   JSR FD/EAC8    force blank + NMI off;   JSR FD/EAB7  flags restored from $7F74B3
+//   JML $C0:0000   the reboot: C0/0066 `LDX $0100` loads what the preceding DD/DE staged
+// The native program (src/seq_gwarp.c, below) draws the tunnel; CT_GWARP_FLOWONLY=1 keeps the flow-only
+// machine here, black for the ROM's duration.
+// ---- The DF/E1 reboot (event op 0xDF = C0/3B98, 0xE1 = C0/3B4B) ----
+// The op staged $0112/$0114/$0116 on an earlier tick and then spun on `LDA $4210 / BPL`, a flag the vblank
+// sets and the field NMI's read (C0/EA70) clears. On the cartridge whether the spin sees the next vblank is
+// a race on the CPU's cycle phase; under the rule (see docs/DECISIONS.md, disasm/notes/oracle_rdnmi_rule.md)
+// the vblank that rises while the spin waits is seen, so $0100 is stored one frame after the visit: this
+// block, at the head of the next iteration. (The vblank that began the visit's own iteration was acked by
+// C0/EA70 before the op ran.) Then C0/0B4E (force blank), the location being left into $0105..$0109, the
+// staged one into $0100..$0104, and `LDX #06FF / TXS / BRL ->0000`, the reboot a sequence exit takes.
+```
+
+Above `int ffGo = 1;`:
+
+```
+// ---- op 0xFF < $90's own fade, ahead of either target (C0/3FBB-3FD1; the $C3 sequence and the $FD warp split
+// after it, at 3FDC; disasm/notes/attract_leg_clock.md sec. 6). The op took its first `DEC $19` in its own frame
+// (CtSceneFfFading) when $0119 was lit; the loop then runs at the head of each frame, where C0/EC60 returns:
+// `3FCD LDA $19 / CMP #01 / BPL ->3FC1`, `3FC1 DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60`: a DEC and the
+// colour records only (the scheduler is inside the op's visit, so no script, drain or camera). The frame whose
+// head finds $19 = 0 is the jump's own (3FD3 `JSR C0/0B4E`, force blank), and the target opens on the frame
+// after it, as when the op found the screen already black and jumped inside its own frame.
+```
+
+Above `long xrl = 0; const uint8_t* xrb = CtBattleRom(&xrl);`:
+
+```
+// The warp runs native (src/seq_gwarp.c, gate_warp_fd_family.md sec. 11): C0/3FD3's quiesce and `LDX #06FF / TXS`,
+// then C0/3FE8.. `JML $FD:FFF1..` -- FD/DB97's setup, the mode-7 tunnel, its own NMI, the flags' save and restore, and
+// the `JML $C0:0000` that ends it -- over a copy of the field's WRAM (the program owns the machine until the reboot:
+// nothing of the field touches it, and its image is what the reboot gets), its picture through the native compositor
+// (g_stagePic: the field's VRAM, the CGRAM its $7E:2200 shadow -- the console's do not change hands). It never talks to
+// the SPC: the music plays on. CT_GWARP_FLOWONLY=1 keeps the flow-only machine below (black for the ROM's duration).
+```
+
+Above `if (loadRamp) { loadRamp = 0; fade = 0; }`:
+
+```
+// C0/3FD6 `LDX #06FF / TXS` throws away whatever the field was inside, and the op can run inside C0/2848's
+// ramp (its C0/00BF runs the scripts every iteration). The loop never resumes, so its tail `2866 STZ $1E / STZ
+// $0407` never runs, and a `DE` staged by the same scripts leaves $011E = 1 for the location the sequence reboots
+// into, whose load skips its ramp (284B) and stays at $0119 = 0 until its own wipe (disasm/notes/load_ramp_gate.md).
+// The ramp stops itself on the frame after the op (C0/2848's branch above); this is the same stop for a request
+// that meets no ramp.
+```
+
+Above `{ static int ls = -1; if (ls < 0) ls = getenv("CT_AUDIO_LOCKSTEP") ? 1 : 0;`:
+
+```
+// ...and the hold is the setup's own waits, not a constant. $3775 `JSL $C7:0004` is synchronous (the loader
+// keeps the CPU until the driver has the song, song_load_freeze.md) and $5AAA then spins on $2143, both with the
+// NMI off, so the animation starts U + S frames after the post; U depends on what the driver already holds (at
+// power-on far more than after the demo; title_intro.md). The loader clock prices them where the SPC's state at
+// the post is the console's (lockstep or a paced host, fieldBattleSndPost's gate); an unpaced run keeps the
+// power-on figure.
+```
+
+Above `if (seqId != 2 && !seqOpen && (seqEntry == 0 || seqEntry == 9)) {`:
+
+```
+// The race. `FF 00` / `FF 09` (entries 0 and 9 are one routine, $7E:3B48) and the attract's `FF 60` ($0384 bit 6: the
+// setup's 3C54 arm, a fixed camera's two runs in turn, the curtain task $3D72, the button $424D): seq_race.c runs the
+// whole stage over the host's WRAM (C3:0000's overlay, the common init, the setup, the NMI with the player's pad) and
+// ends in the teardown's reboot into the location the script staged (Johnny's `CHANGELOC 10F`). Its opening is priced
+// like the other entries': the overlay's C3/0557 cycles, the init's DMAs and the setup's own (CtRaceStageSetupCycles,
+// by arm; sequence_table.md sec. 12). Its picture (stage 2) is drawn from g_stagePic (check race-picture-native-vs-oracle).
+```
+
+Above `if (seqId != 2 && !seqOpen && CtEndingStageHas((uint8_t)seqId)) {`:
+
+```
+// The ending (stage 1: its logic). Entries 10, 11, 14, 15 (`FF 2A` / `FF 2B` in scene 81, `FF 2E` / `FF 2F` in scene 90)
+// are one setup, $7E:8538: seq_ending.c runs the stage over the host's WRAM, its scripts keeping time with the song the
+// field left playing (bit 5: no driver reset). `FF 2B` ends on its own fade and the teardown reboots into the location
+// obj10 staged (`CHANGELOC 02D`); `FF 2E` / `FF 2F` stay on "The End" until the soft reset. The opening is priced like
+// the race's, per entry (CtEndingStageSetupCycles; sequence_table.md sec. 13).
+// Its picture is native (seq_endingpic.c) for entries 11, 14 and 15. Not ported: entry 10's picture (black).
+```
+
+Above `if (seqId != 2 && !seqOpen && CtEntry3StageHas((uint8_t)seqId)) {`:
+
+```
+// Entry 3 from the story (stage 1: its logic). `FF 23` in scenes 102-107, after the Blackbird (their controller's
+// story arm, storyline D3: `DD F6 03 91 35 / FF 23`): the night panorama's two scripts run to their end and the
+// teardown reboots into the Epoch's world 1F6. The attract's `FF 63` (bit 6) is the same stage on its other arm (the
+// curtain task $6844, the button $424D, the chain's patched operands). Priced like the others: the overlay's C3/0557
+// cycles, the init's DMAs, the setup's own (sequence_table.md sec. 14).
+```
+
+Above `if (seqId != 2 && !seqOpen && CtEntry5StageHas((uint8_t)seqId)) {`:
+
+```
+// Entry 5 (stage 1: its logic). Not an `FF` op: scene 0AC's `FF 9B` after Magus's fight sets `$0139 = 0B`, C0/21E1's
+// entry 0B (C0/260E, ct_vm.c) requests A = 85 -- the vortex: the two scripts to their END, the teardown's reboot into the
+// 10F the script's `DD` staged. Its picture is seq_entry5pic.c's. Its opening is NOT the others' NMI-off load: C3:003B
+// `BIT #80` (A = 85) turns the NMI back on before the overlay's C3/0557 (`$4200 = A1`, INIDISP 0F, CLI), so the
+// decompression and the setup cost no frames (CLAUDE.md, NMI-on work); the frames are the waits alone: C0/260E's two
+// C0/EC60 before its JML, the setup's and the common init's `JSR $31B0` (sequence_table.md sec. 17).
+```
+
+Above `seqHold = 2 + (e5Enemies == 0 ? 1 : 0) + 2;`:
+
+```
+// 260E's two EC60, then 710F and 3010 JSR $31B0 -- and between the two EC60, C0/2628 `JSR C0/024C`: C0/0617
+// finds no enemy (`$019D` = 80), so 0253 `LDA $9D / BMI` takes C0/034B, the regroup, whose tail `BRL C0/00EB`
+// waits a frame. MEASURED on the rule's cartridge, playthrough leg 95: C0/2628 -> 262B spans a frame (406878
+// master cycles, 027E -> 0281 404532 of them), `$46 = 1` on row f83981 and the stage's `$08 = 2` on f83987; the
+// port's was on f83986. (With an enemy the call stages the fight and returns at once: 0257-027D.)
+```
+
+Above `if (seqOpen > 0) { long orl = 0; const uint8_t* orb = CtBattleRom(&orl);`:
+
+```
+// ...and its opening costs frames. C3/0014 sets the vectors, `LDA #01 / STA $4200` (no NMI), and C3/0056-006F
+// decompress the overlay from `$C3:[$FE:0003]` into $7E:3000 (JSL C3/0557) before `JML $7E:3000` runs the common
+// init ($3063), the entry's setup ($3043 table) and enables the NMI, all of it black. The price: the
+// decompression's cycles (ct_lz_rom_cycles), the setup's (CtTitleIntroStageSetupCycles) and the common init's
+// three DMAs at eight cycles a byte, over a frame of the quiesced CPU (CT_LOAD_FRAME_CYCLES), the clock the
+// location loads are priced on.
+```
+
+Above `int nameId = -1, atbGate = 0;                      // (the field's own gates: the screen never shares their fr`:
+
+```
+// ---- The naming screen is the shell's: op 0xC8 $C0-$FF opens screen $0D through C0/0CC7, like the shop (the menu
+// block). Test-harness bypass for headless runs that do not grade the screen: CT_NAMEAS under --selftest commits the
+// name at the park and steps over the screen with the RAM it would have left (the router's selector, $2990 bit 6
+// from CT_ATBSEL, 0 = Active, when $299F | id is zero; C2/E40E's $299F; the record). Nothing is drawn and no time
+// passes (tools/naming_cmp.py grades the real screen).
+```
+
+Above `if (f.vm) CtSceneHeadLatch(f.vm);                // the same head's $0117 for the tick's exit drain (C0/0C8A)`:
+
+```
+// ---- C0/0C76, the main loop's request consumer (C0/00A4): its door and chest arms. The loop is C0/0097
+// `18D9 / 0C76 / 881E / 1AAC / ..`: C0/0C76 runs at the head of an iteration, before the player controller C0/881E
+// (whose collision commit raises the door request, C0/9D35) and the A handler C0/1AAC (whose treasure probe raises
+// the chest request, C0/1E4C), so a request is consumed by the next iteration, never by the one that raised it.
+// The chain's guards, `0C8A LDA $17 / BNE / RTS` then `0C8F BPL ->0CC7`: while bit 7 is up (a staged exit) the
+// iteration takes the exit arm and never reaches 0D3E, and C0/0B96's `STZ $17` on the load drops the request
+// (fieldLoad); bit 6 (the shop, parked as CtSceneShop) goes to 0CC7's fade instead. The main loop does not run in a
+// battle, on the overworld, under a menu or on a C0/2848 ramp frame (it calls C0/00BF alone), and C0/00A4 not while
+// C0/1770 holds the loop (mlHead: the ALIGN and STYLE frames, and the RESUME frame that re-enters at C0/00A7). On
+// the ENTER frame it does run, and 0D3E's door arm sits ahead of 16DC -> 1770.
+```
+
+Above `if (g_collRam[0x0117] & 0x10) {`:
+
+```
+// The door machine, C0/0D3E. The player-collision commit raises $0117 bit 4 with the tile index in
+// $015B when the tile being stepped into has prop1 bit 4 (C0/9D35, collision.c). The consumer clears
+// the bit, looks the L1 metatile up and bumps the door's block (CtWramDoorOpen = the five
+// C0/0D78..1454 handlers). The re-bake is shared with the scripted tile copies. `dirty` only when the
+// metatile was a door, so a second step onto an open door re-bakes nothing (the ROM's 16DC fall-through).
+```
+
+Above `const uint8_t* bx = f.vm ? CtSceneMem7E(f.vm) : NULL;`:
+
+```
+// ---- The A press is the box's only in its wait state ($0129 == 7 / $0134 == $FFFF) ----
+// disasm/notes/field_textbox_a_press.md. C0/1AAC, the A handler, runs every frame at C0/00AA, before the box
+// machine C0/1F87 at 00AD, and has one box-shaped gate:
+//   1AB4 LDX $34 / BEQ ->1AC1        ; $0134 == 0    -> fall through to the probe
+//   1AB8 CPX #FFFF / BNE ->1AC1      ; a countdown   -> fall through to the probe
+//   1ABD INX / STX $34 / RTS         ; $0134 == FFFF -> $0134 = 0 and return (press spent)
+// $0134's only reader is state 7 (C0/201C -> 2056 -> 20A5 `LDX $34 / BEQ ->2058` = advance now). Every
+// other state ignores the buttons (state 6, the typewriter, is all of `2018 JSR C0/2126 / RTL`), so A does
+// not skip the typewriter. The wait state is the machine's bytes: state 7 with $0134 = FFFF (C0/21D8 + 21C2).
+```
+
+Above `int pressSpent = !battlePhase && bx && bx[0x0134] == 0xFF && bx[0x0135] == 0xFF;`:
+
+```
+// 1ABD `INX / STX $34`: spent, and not gated on $0162 (C0/1AAC is a different routine from the cursor
+// arm's caller C0/1927). With $0162 == 2 state 7 never reads the latch (C0/20A4 RTL), but the byte is
+// the ROM's and is zeroed on the confirm frame too.
+// The spend is not the box's: 1AB4 tests $0134 alone, so a latch a box left at FFFF when it closed without
+// its press swallows the next A wherever it falls -- no object probe, no chest probe (1AC0 RTS). Leg 100's
+// 12F lever: the cartridge's first A (f12394) is spent this way and only the second one pulls it.
+// (Only from the field's main loop: in a fight the cartridge runs bank CD, not C0/0097, and the latch stands.)
+```
+
+Above `int nact = CtSceneActorCount(f.vm);`:
+
+```
+// C0/1AC1 `LDA $1F / BNE ->1AC6 / RTS`: with $011F == 0 (op 0xE3 00, a cutscene's control lock) the
+// handler returns here, before the object probe and the treasure probe.
+// With $0134 == 0 the press was never the box's (1AB4/1AB8): the handler probes even with a box on
+// screen (the box takes no control lock). What stops the dialogue restarting is C0/5AC5's `LDA $1C00,X /
+// CMP #02 / BCC ->5B1E`: the object running the box is at priority 1 and declines the invoke.
+// The action probe is C0/1CFC (ct_vm.c CtSceneActionProbe): a directional, asymmetric box (28 px along
+// the faced axis, 12 px to either side: #01C0 / #00C0 in 12.4), scanning objects from the highest index
+// down and taking the first hit, not the nearest. 28 px reaches across a counter.
+```
+
+## src/field.c (rc_field_5.py)
+
+Above `if (f.vm && nameId < 0 && !atbGate && !gameOver && mlHead) {`:
+
+```
+// C0/1927's slot: `LDA $62 / BEQ ->192E / JSR C0/1ADF / RTS`. While $0162 != 0 the decision box's cursor arm
+// is the input frame (the ordinary path bails on the same byte at C0/1934), so it runs every frame: its
+// $0162 == 3 leg (C0/1AFE) publishes the confirmed line into $0166 and retires $0163 on the frame after the confirm.
+// Note: it runs after the press block. Its 1B0C leg spends $0134, which the host's page turn above still reads
+// (state 7's own $0134 reader, C0/2056 -> 20A5, is not ported; the host owns the page/close decision).
+// C0/1916's slot, one leg ahead of 1927 in the same C0/18D9: `LDA $00F6 / BIT #01 / BEQ ->1923 / JSR C0/1985`.
+// $00F6 bit 0 is the pad latch's config-remapped new press of the button in $2998 (C2/8555) -- Y on the default
+// config `80 08 40 08 02 04 10 20` at $2993. C0/1985:
+//   1985 LDA $26 / BEQ ->198E        ; a window exists (1 = top, 2 = bottom) ...
+//   1989 EOR #03 / STA $26 / RTS      ; ... -> it moves to the other side. No other gate: not $011F, not $0162,
+//                                     ;     not the box state -- C0/18D9 runs on every main-loop iteration.
+//   198E LDA $7F0000 / SBC #49 / BCS  ; no window: storyline >= 0x49 -> $011F/$0162/$0110 gates, the fade and
+//                                     ;     C0/19CE `LDA #05 / JSL C2/8000` (the exchange screen). Not ported here.
+// The window is drawn from $0126 (tbTop below), so the flip is what the screen shows.
+```
+
+Above `tbAnim = bx ? bx[0x0127] : 40;`:
+
+```
+// ---- The window ramp, both directions (C0/1FF8 open, C0/2032 close; counter $0127, target 0x28).
+// Each ROM block is four steps with an early-exit compare between them: `[CMP $27 / BEQ / INC $27] x4`
+// opening and `[DEC $27 / BEQ] x4` closing, so 4 per frame. The A press sets $0129 = 0x0D (C0/2085), the
+// closing state, and only when $0127 reaches 0 does C0/204D clear $0129/$0126 and TRB $54 bit 5.
+// Both ramps are the machine's own $0127 (tbMachineTick, ct_vm.c): 0..$28 is the half-band height in the
+// renderer's units, and $0129 = 0D is the close in flight.
+```
+
+Above `int leadBusy = f.vm && CtSceneActorScripted(f.vm, pObj);`:
+
+```
+// Field movement gate (player controller C0/8833): the d-pad moves the lead iff $0162 == 0 && $011F != 0
+// (`LDA $0162 / BNE skip / LDA $011F / BEQ skip / JSR $88EE`). It does not test the textbox flag, so a box
+// alone does not lock the player. $0162 is a cutscene lock set only outside the field banks (C4/D9), so in
+// the field the gate is $011F (op 0xE3, handler C0/3C05; CtSceneExplore mirrors it). A script that locks the
+// player during its dialogue wraps it in E3 00 ... E3 01; an ambient barker's box (bare BB ops) leaves the
+// player walking. A decision box still holds, since the field reads up/down for its cursor.
+// The controller (C0/8833 -> 88EE) runs inside the lead PC's control-loop function; while the lead runs its
+// own event function (a scripted move or knockdown) that loop is not reached, so input is ignored until the
+// function returns, even after $011F unlocks. An idle lead (addr < 0, ip = FFFF) is not scripted and walks.
+```
+
+Above `{ const uint8_t* pl = CtSceneMem7E(f.vm); crun = pl && (pl[0x00F8] & 0x02) != 0; }`:
+
+```
+// The run is the Dash row of the button map, read from the latch. C0/8925 `LDA $00F8 / BIT #02` (the d-pad
+// dispatch's run test, delta 0x20 instead of 0x10): $00F8 is the held byte C2/8545's second pass decodes from
+// $00F2 through the map, and its bit 1 is C2/8555's `AND $2996 / CMP $2996 / ROR`, the Dash row (C2/C2E8;
+// factory map C2/FCA9 = B, the same button as Cancel). fieldPadNmi wrote it this frame from the controller
+// word, so the keyboard and a drive's held B (CT_RUN) arrive through whatever Config mapped Dash to.
+```
+
+Above `int camReqX = 0, camReqY = 0, leadStartX = (int)px, leadStartY = (int)py;`:
+
+```
+// field_camera_unification.md G.1.2: the lead's start-of-frame foot and this frame's post-collision scroll
+// request, both handed to the VM camera tick (CtSceneCameraInput) before CtSceneTick. The request flows even
+// while the lead is script-locked (the knockdown fall-pan); the move stays gated on !ctlLocked. leadStart is
+// px/py, synced to the lead actor every frame (the actor's $1800 lags a frame and is (0,0) before the first
+// SetActorPos).
+```
+
+Above `if (f.vm && !CtSceneMainLoopParked(f.vm)) { uint8_t* lw0 = CtSceneMem7E(f.vm); lw0[0x1D32] = lw0[0x1D33] = 0; `:
+
+```
+// The party ring's input (disasm/notes/party_follower_ring.md). C0/9E3F pushes the lead's velocity
+// $1D32/$1D33, and C0/A26B tests those two bytes to decide whether the lead is moving. Only the player
+// controller C0/881E writes them, so a frame without it (a cutscene lock, a textbox, a battle) must show
+// zero. Clear first; the movement branch below writes the real bytes back. Not while a script's `JSL C7/0004` holds
+// the loop (CtSceneMainLoopParked): C0/881E does not run there and the bytes keep what it last wrote -- which the
+// lead's B0 pushed before the wait and what the followers test after it (playthrough leg 95, 1BF: $1D32 stays F0
+// from f38 to f48 on the cartridge through a ten-frame song wait). (The other frames without C0/881E -- a load's,
+// the $0117 transfer's -- keep the clear: not measured, and this host moves the lead itself; leg 113 parted when they
+// kept the bytes too.)
+```
+
+Above `{ static int leadSeqSeen = 0; const int q = CtSceneLeadPlaceSeq();`:
+
+```
+// C0/881E -> C0/8A6D steps from the lead's own words $1800/$1880,X, the only place the ROM keeps his position, so a
+// script op that placed him since the last step (8B / 8C / 8D, CtSceneLeadPlaceSeq) is where this step starts --
+// (px, py) is their copy, read back as the explore-off arm below does. MEASURED on the rule's cartridge, playthrough
+// leg 131 (loc 1D9, the Epoch's dock after the time trip): Marle's fn0 `8D` puts her on the pilot seat, $1804/$1884 =
+// 07F0/09B0 (C0:4C34 / 4C40) on C0/2848's first ramp frame f3784, and she stays there; the port stepped from its copy,
+// the arrival 0780/08FF, and wrote it back a frame later (485 px a picture, f3786-f4651). (--at is the harness's
+// placement and keeps winning.)
+```
+
+Above `int leadRan9E84 = 1;`:
+
+```
+// The lead's facing is C0/9E84's arm, not an axis priority. C0/9E84 is reached from op 0xB0's state-0 arm
+// through C0/9E29's opening `JSR C0/9E84`, right after C0/881E published the intent pair. It folds
+// $1D2C/$1D2D into an even index and dispatches `JSR ($9FF7,X)`. The cardinal slots ($A079-$A0C8, stride
+// $0A) store a facing unconditionally; the diagonal slots ($A0C9-$A170, stride $15) are `LDA $1600,X / CMP #a
+// / BEQ / CMP #b / BEQ / LDA #a / STA $1600,X`: they keep a facing that already matches either axis of the
+// diagonal and force the horizontal one otherwise. Walking takes $A0C9 (deltas +-$10), running $A11D (+-$20).
+// CtPlayerAnimSelect is C0/9E84 (move.c, checked by --sweepanim), reading the handler operands from the ROM.
+// It runs on the page C0/881E just wrote ($1D2C/$1D2D/$1D32/$1D33/$1D34 and the slot index $0197 live in
+// g_collRam, this host's player-controller RAM); its `LDA $1600,X` input is seeded from the host's mirror.
+// Only a visit of the lead's B0 runs 9E84 (C0/3040): a lead whose script is elsewhere (a called function's loop)
+// keeps his facing however the d-pad points. MEASURED on the rule's cartridge, playthrough leg 107 (the gate,
+// loc 0E3): the pilot's 90 pad f3968-f3979 publishes the intent 10F0 (C0/881E, `$011F` = 01) while the lead runs
+// ops 11 / 12 at priority 7; no 3040 visit (`$1A03` not written f3955-f3996), `$1602` stays 01. The port took
+// the routine's facing 03 for 28 frames (353 px).
+```
+
+Above `if (f.vm) pfac = CtSceneMem7E(f.vm)[0x1600 + pObj * 2] & 3;`:
+
+```
+// X = $0197 = 02, this host's player slot. The facing the routine starts from is the lead's own `$1600,X` (the
+// diagonal arms keep it when it is one of their two: C0/A108 `LDA $1600,X / CMP #03 / BEQ / CMP #00 / BEQ`),
+// which a script may have turned since the host last took it. MEASURED on the rule's cartridge, playthrough
+// leg 106 (f11601, the pad 90 from a lead the arrival's script turned down, `$1602` = 01): A108 stores 03; the
+// port's mirror still held 00 and the arm kept it (349-417 px over f11603-f11651).
+```
+
+Above `uint8_t* ls = (f.vm && CtSceneActorAtB0(f.vm, pObj)) ? CtSceneMem7E(f.vm) : NULL;`:
+
+```
+// ...and its animation, on the lead's own bytes. The same routine's tails pick the lead's anim mode (A171 walk,
+// A18C run / head-shake, A1E9 idle and blink, A254 ladder) into $1680,X and zero $1681,X / $1601,X when it
+// changes (A175): the bytes the anim drain (C0/C98A, C0/CA76 -> CAD9) steps into the $0F01,X the lead is drawn
+// from. They are the VM's WRAM, so they are seeded into this page and copied back, and only on a visit that
+// reaches 9E84 (op 0xB0's, C0/3002 -> 3040 -> 9E29): a lead whose script is still running its own ops (e.g.
+// an arrival's `AA 2A` hold) keeps its mode.
+```
+
+Above `{ const uint8_t lead97 = g_collRam[0x0197]; g_collRam[0x0197] = 2;`:
+
+```
+// ...and `$0197`: 9E84 runs with Y = the lead's own index and its tails test `CPY $97` (A19A the run's head-shake,
+// A1E9 the idle's decision pose), so on this page, where the lead is slot 2, `$97` is 02 for the call (the page
+// holds the scene's for C0/9923's collision). MEASURED on the rule's cartridge, playthrough leg 134 (Death Peak's
+// wind, loc 0F4): with Ayla leading (`$0197` = 06) the wind stops her and she plays the head-shake, `$1686` 17
+// 01/02/03/00 f13733-f13802; the scene's 06 never matched Y = 2 here and the port kept the run (anim 06, 411 px).
+```
+
+Above `if (f.vm && fade) CtSceneSetTouchHit(f.vm, -1);`:
+
+```
+// Touch: the scan is C0/9923, run inside fieldPlayerCollide by CtPlayerControl; it records the object
+// in $01EB, which op 0xB0's lead branch (C0/3054 -> C0/3154) consumes in the VM.
+// Note: the fade suppression is the port's, not a ROM mechanism: the player may walk during a
+// transition, but it should not start a battle.
+```
+
+Above `if (!fieldHeld) {`:
+
+```
+// Camera pan while the lead is script-locked (leadBusy): the request is computed without moving the lead
+// (the knockdown fall-pan). The VM camera tick's 99DE deadzone decides whether the d-pad scrolls, from the
+// lead's on-screen foot.
+// ...and the step, handed to his B0. C0/881E runs whatever the lead's script is doing; only his op B0 publishes the
+// step (C0/3040 -> 9E29), and his running function may return onto it within the pass (ct_vm.c, CtSceneLeadDeferStep).
+// So the step is computed as the free branch computes it, on copies, with the collision's WRAM bytes (the commit's
+// plane and the intent C0/881E leaves, $1D2C-$1D34) published as there; the VM takes it at his B0 or drops it.
+```
+
+Above `CtSceneLeadAnimPend(f.vm);`:
+
+```
+// ...and his animation: 3040's `JSR C0/9E29` opens with 9E84 on every B0 visit of the lead, so a function that
+// returns onto his B0 this pass runs the facing / anim arm there, d-pad or not. MEASURED on the rule's cartridge,
+// playthrough leg 130 (the End of Time, f19518; derived by a subagent): obj 0's `65 00 D8` clears loc[6], the
+// lead's fn4 loop (`12 06 00 01 04 / B1 / 11 07`) sees it and returns onto his B0 (C0/5FA3, `$1C04` 5 -> 7), and in
+// that visit 9E84's idle tail (A211: A21C / A221 / A226) zeroes `$1684` / `$1685` / `$1605` -- the port reset them
+// a pass later, so the lead's 5-frame animation ran a frame behind and the anim drain's two visits a pass (C0/CA76)
+// took another object first: obj 13's sparkles a step apart one frame in 40 (25-53 px, f19600-f20840).
+```
+
+Above `{ const uint8_t* lw = CtSceneMem7E(f.vm);`:
+
+```
+// C0/881E runs with explore off. `8833 LDA $0162 / BNE / LDA $011F / BEQ ->8840` skips only the d-pad (C0/88EE);
+// `8840 LDA $0120 / BEQ ->884C / JSR C0/8A6D` runs the collision on $0120 alone, and its head C0/88E5 copies the
+// momentum $1D2A/$1D2B into the scroll request $2E/$30 every frame. A conveyor tile keeps that momentum up (C0/9DB1
+// `$1D2B = 20` on loc 083's stairs), so the camera follows a fall the script runs with $011F = 0.
+// The lead takes the controller's velocity only through its own script's op B0: C0/9E3F-9E60 copies $1D32/$1D33
+// into $1900/$1980 of the lead, which the object mover C0/AB10-AB42 integrates.
+// C0/8A6D works on the lead's own words $1800/$1880,X, and (px, py) is their copy, which a script op that places
+// the lead (8B, C0/5709's family) does not update, so read them back first (e.g. Last Village 182's obj1 loop
+// `16 6A 01 06 04 / 8B FF FF / B0` with $011F = 0 parks the lead off-map).
+```
+
+Above `double dpx = px, dpy = py;`:
+
+```
+// A lead not on his B0 when the frame starts (a called function still running) may return onto it within this pass:
+// C0/881E (C0/00A7) runs before the runner (C0/00C4) with no gate on the lead's script, and his op 00's return
+// (C0/5F74, SEC: the runner goes on with the same visit) reaches B0 -> C0/3040 -> 9E29, whose 9E53/9E5D copy this
+// frame's `$1D32/$1D33` into `$1900/$1980,X`. So the step is computed on copies and handed to his B0 (the ticket,
+// CtSceneLeadDeferStep), as the explore-on busy branch above does. MEASURED on the rule's cartridge, playthrough leg
+// 93 (f26684: `$1182` 0435 and `$1882` 0C77 -> 0C57 in the same frame); the port stepped a frame later.
+```
+
+Above `{ uint8_t* lw = CtSceneMem7E(f.vm);`:
+
+```
+// ...and C0/881E's bytes are the scene's here too: the momentum's velocity C0/9175 leaves in $1D32/$1D33 (and the
+// intent and shape bytes) is what the lead's B0 pushes into the ring and what the followers' gap test reads (A275
+// `LDA $1D32 / ORA $1D33`: 0x18 behind a moving lead, 0x10 behind a standing one). MEASURED on the rule's cartridge,
+// playthrough leg 125 (171, the Blackbird): on f183147 a script takes the control and the lead goes on 2 px down on
+// his momentum, `$1D33` 20 and the head `$01AB` 75 -> 76; Lucca's cursor `$01AC` holds and she stands a frame. The
+// port moved the lead with `$1D33` left 00: no push, the 0x10 gap, Lucca took an entry a frame early -- and the
+// followers stopped 2-3 px short (Lucca 1B0E for 1B30), Marle drawn in front where Lucca is (419 px to f195000).
+```
+
+Above `pRng = pRng * 1103515245u + 12345u;`:
+
+```
+// Field idle-blink timer (C0/A1F7): the idle counter ($58) climbs while the player stands still; from
+// 0x2FF on, the routine re-rolls at every 0x80-frame boundary ((ctr & 0x7F) == 0x7F): C0/A232 reads
+// $FE00[$F8++], < 8 arms the blink anim 0x21 (C0/A246), >= 8 stops it (C0/A211 clears $1680 to static
+// idle). So a blink runs ~128 frames and usually ends. Any input (or a cutscene/textbox/fade) resets it.
+// The PRNG advances every frame, so the timing varies with play history.
+```
+
+Above `{ const uint8_t* w17 = f.vm ? CtSceneMem7E(f.vm) : NULL;`:
+
+```
+// doors: walk onto an exit -> a scene exit reloads the dest (flags carried forward);
+// a world exit (kind 0) switches to the overworld engine at the exit's world pixels.
+// The guard is C0/9CA1's (disasm/notes/field_exit_scan_guard.md). In the ROM the door test is not a per-frame
+// scan: C0/9C5C computes the step's destination cell and only an accepted step reaches the test (`9C93 JSR
+// C0/9C37 / 9C96 BCC ->9CA1`; the blocked arm at 9C98 zeroes the velocity and returns). 9CA1's one guard is the
+// pending-transfer latch: `LDA $0117 / BIT #80 / BEQ ->9CAB / BRL ->9D2C`.
+// The port scans the foot tile on a frame the player's own step moved the lead (C0/8A6D dispatches on the velocity and
+// reaches 9C5C only on an accepted step): a lead the load set down on an exit tile tests nothing until it steps, and a
+// move that is not the player's (a script's, the load ramp's, which runs C0/881E with $1F = 0) never tests (leg 134:
+// 0F4's gust lands the party on 0F5's arrival tile above exit 0, and a 1-px settle in the ramp sent the port back to
+// 0F4). Not ported: the test against the step's destination cell rather than the foot's. The latch stops the
+// re-trigger. (--worldtest starts the lead ON the house's door, so its script steps off it: stage 0's walk below.)
+```
+
+Above `if (!battlePhase && !ctlLocked && seqOpen <= 0 && !(w17 && (w17[0x0117] & 0x80)) && mlBody && (dx || dy) && (p`:
+
+```
+// A textbox does not block the door: C0/9CA1 tests only the latch, and a plain box never touches the d-pad
+// gate ($0162 stays 0 for op 0xBB; only a decision raises it), so the player can walk out while an NPC talks.
+// `battlePhase` stands in for "the field main loop is not running" (C0/9C5C is unreachable during a fight),
+// and `ctlLocked` for "the player controller is not running": C0/9C5C is reached from the player's own step
+// (C0/881E -> 8A6D -> 9C5C), closed whenever the d-pad gate is ($011F / $0162 / $0138, or the lead's own fn
+// running). A lead the script walks is moved by the VM mover (op 0x96 -> C0/A810), which never tests a door.
+// (...and no $C3 stage: a stage runs instead of the field's main loop -- the race's bikes cross 10F's exit cells, MEASURED
+// on route leg 47b, and the cartridge stays in the race.)
+```
+
+Above `{ uint8_t* s7x = CtWramSys(fieldWram()); long rl = 0; const uint8_t* rom = CtBattleRom(&rl);`:
+
+```
+// 9CAB-9CE3: the step's cell in the exit plane C0/A66B built ($7E:7080, the tile word & the map's masks $1D1E/$1D1F),
+// bit 7 = no exit; then the record ($E5, seven bytes) is taken when its x is the cell's x (and its y within 3F,
+// 9CE5-9CF3) or else its y is the cell's y (9CDB-9CE1). The compares are against the UNMASKED cell, the plane's index
+// against the masked one: on a map narrower than the record's coordinate (loc 134, 16 wide, the bottom exit at
+// record x 27 = masked 07-08) only the y compare takes it. MEASURED, the ending's route (e10, loc 134 -> 1C1): the
+// lead steps into row 2F on f9713 and the cartridge's `$0117` rises there; the port compared the asset's unmasked
+// span (tiles 39-40) and never left.
+```
+
+Above `const int e5Tick = e5FieldWaits > 0 && seqOpen > 0;`:
+
+```
+// The play clock, C2/85AE: the third routine of the pad latch C2/84D2 (`JSR 84EC / JSR 8545 / JSR 85AE`), run by
+// every NMI that reaches `JSL C2/8002`: the field's (C0/EC15), the world's (C2/031B) and the fight's (CD/091A /
+// CD/09C6 inside CD/088D, battle.c battleNmiTail). A frame with no NMI has no tick, and neither does a stage with an
+// NMI of its own (disasm/notes/field_f8_cursor_play_clock.md). The tick here is the vblank at the head of this frame
+// (the NMI that ended the previous one), and two heads have none although the gates above read open:
+//  - C0/2848's entry frame (loadFadeEntry). C0/286C ends in `JSR C0/0B28` = `LDA $4210 / BPL ->0B38` (the NMI still
+//    disabled from the load) and only then `LDA #81 / STA $4200`, `JSR C0/EC60`, so the first tick after a load is
+//    the one before the ramp's first INC.
+//  - the reboot out of a $C3 stage or a gate warp (stageExit). The stage's last frame ended in its own NMI (no
+//    C2/8002), and `JML $C0:0000` -> C0/005D `JSR C0/0B4E` (`SEI / STZ $4200`) leaves the NMI off until 286C's.
+//    seqOpen / gwPhase are already cleared on this frame, so they cannot say it.
+// (The warp opens on the jump's own frame -- C0/3FD3's quiesce and FD/DB97 run in the frame whose head found `$19` at
+// 0 -- and that head's NMI was the field's: it ticks. MEASURED on the rule's cartridge, route leg 84 (the End of Time's
+// Gate, `--monitor 7E0400:1,7E0119:1,7F74B3:1`): `$0119` = 00 at f372 with `$0400` = 38, `$0400` = 39 at f373, the
+// frame FD/EAA6 saves the flags in. The port stopped at 38, the next load's C0/0C70 seeded `$01F8` one short and the
+// lead's idle blink (C0/A22A's roll) fell to another PC 8,500 frames later.)
+// (...and C0/260E's waits before entry 5's JML -- two C0/EC60 and C0/024C's regroup C0/00EB -- are the field's frames:
+// its NMI and so its tick, the port's first seqHold frames. MEASURED on the rule's cartridge, route leg 95 (scene 0AC's
+// `FF 9B` after Magus): `$0400` 11 -> 12 / 13 / 14 on f83982-f83984, `$010F` = 80 and `$0384` = 85 on f83984; the port's
+// clock stopped at 11 on the open and every later load seeded `$01F8` three short (the leg's last picture, a blink).)
+```
+
+Above `if (audio) CtAudioSetEngineMode(audio, battlePhase ? 1 : 0);   // the loader clock's per-frame background: fie`:
+
+```
+// The field's legs do not run on the overworld (the CPU spends the frame in bank $C2, the world's engine).
+// The VM tick below is gated rather than the world relocated: the overworld owns $7E:0B30..$1B2F (its 64
+// object blocks), which contains the field's $0E00..$0EFF draw list, and the ROM never runs the field engine
+// while the world owns that RAM. (During a field->world fade inWorld is still 0; worldInit writes the
+// blocks at worldEnterAt, as the ROM does, one frame after the location flip.)
+```
+
+Above `if (fieldRuleNmiOnHold() && f.vm && battleReturnWait >= 0) {`:
+
+```
+// (under the rule each of these frames is one of the chain's C0/00EB waits: CtSceneReturnWaitFrame, see the ack)
+// A segment whose sound post waits on the SPC (C0/0330's C0/595C: obj0's slot 1 re-posts the room's song, `EC 11 ..`,
+// C7/0A5A's counted poll) holds the chain there: no C0/00EB ends those frames, so no leg advances and no wait's work
+// (C0/881E, C0/00DE's flip) runs. MEASURED on the rule's cartridge, playthrough leg 58 (Heckran's cave, the return
+// from fight 1): the ack and `$051D`'s step at f3010, C0/032D / C0/0330 and the JSL C7/0004 (cmd 11) at f3012, the poll
+// to f3014 and the next tile step there -- the port ran the rest of the chain two frames early (the torches a step off,
+// then obj0's ambush and the fight's places 1-2 px). The poll is INSIDE the segment, before its C0/00EB: the
+// cartridge's `$0153` stays 00 on f3012-f3013 (no C0/00DE flip, no tile step) and the wait ends the segment on f3014.
+```
+
+Above `if (f.vm && !battlePhase && !inWorld && !menuPhase && (!CtSceneMainLoopParked(f.vm) || CtSceneEntry0CHold(f.vm`:
+
+```
+// C0/EC60, the field frame's wait, opens with `REP #20 / LDA $0158 / INC A / AND #83FF / STA $0158`: every loop of the
+// field (the main loop's C0/00BA, the fades', the return's, the styles') ends its frame there, so $0158 counts the
+// field's frames. C0/0C1A zeroes it at a load and the lead's walk / run arms C0/A171 / A18C on every step; the idle
+// chain C0/A1FD reads it (the blink at 2FF, C0/A22A's TSB #8000 and the $FE00 roll every 128 frames after). A frame
+// parked in a sound upload never reaches the wait.
+// (...but a frame inside C0/21E1's entry 0C does: C0/264F's loops are `JSR C0/00DE / JSR C0/EC60`, ct_vm.c ctEntry0CFrame)
+```
+
+Above `if (tbActive && f.vm && tbStr && tbReveal <= tbLimit && mlBody) {`:
+
+```
+// The typewriter, C0/2126 (disasm/notes/textbox.md): one iteration per frame while the machine is in state 6
+// (C0/2018), the first in the frame the open ramp completes (2045 `LDA #06 / STA $29 / JSR C0/2126`) or a page ramp
+// does (1FC5), and every iteration renders (216D JSL $C2:0009); the first character is typed on that frame. A break
+// costs its own iteration: the render returns the code and draws nothing, and the next iteration's head (215B) steps
+// $0131 and clears the line buffer before it types. The end of a window costs one too: the render meets the code
+// that ends it (0 / a page code / a line code on a full window) and 21C2-21D8 leave for state 7.
+```
+
+Above `if (f.vm) {                                       // (the NMI does it whatever the frame holds -- unless a sty`:
+
+```
+// C0/EB79, the field NMI's text upload: `LDA $36 / BEQ` skip; `BPL` -> JSR C0/6ECB; bit 7 (21D8's $81) -> EB7F
+// STZ $36 first. C0/6ECB DMAs $400 bytes of the line buffer $7E:F000 to VRAM $5800 + $31 * $200 (channel 7, C0/2DC8),
+// the window line the typewriter is on. It is the NMI that ends this frame, so it runs here, after the box machine
+// and the typewriter: it uploads this frame's picture, like the OAM and CGRAM the same NMI ships (the picture of
+// logic frame P is the logical cartridge's peek P+2). A page's old lines leave one per frame, as the ramp walks
+// $31 0..3 with a cleared buffer (1FB4 / 1FC0).
+```
+
+Above `const uint16_t bkp = (uint16_t)(fieldKeyPad() | wsMask);`:
+
+```
+// ---- subsequent battle frame: field frozen above, compose still runs below. Advance the live
+// host one module frame; battleEndReq = F8 (C1/8357 controller-2 debug instant-end). SDL_QUIT
+// never reaches here as an end (it only sets running=0), so closing the window can't resolve the battle.
+// The A key (Z/Space) is the command edge into the loop; the field talk/menu pipeline is frozen in
+// battle, so A only feeds the battle here (CT_BATTLE_MASHA also auto-A's inside).
+// A route's raw pad (the walkscript's `H` token) also reaches the fight, so a playthrough route drives it as it
+// drives the field. The letter tokens stay field-only (headless fights use CT_BATTLE_MASHA / CT_BATTLE_SCRIPT).
+```
+
+Above `{ long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); uint8_t* bs = CtSceneMem7E(f.vm);`:
+
+```
+// ...and the reload is not free (sequence_table.md 11.10): C0/18C1 -> C0/0283 -> C0/0304: C0/A33B (the map,
+// decompressed and built again), C0/00EB, C0/09DD, C0/00EB, C0/0A14, C0/56D4, C0/0330 (C0/595C), C0/A712,
+// C0/00EB. The work is priced on the load's clock (ct_lz_return_cost) and the four counted frames (three
+// C0/00EB, C0/0330's own) are added; the event VM does not tick until it is paid. Not ported on this
+// (non-rule) path: the camera steps of the C0/00EB ticks inside it.
+```
+
+Above `int ruleReturn = fieldRuleNmiOnHold() &&`:
+
+```
+// Under the rule (NMI-on work never costs frames; see docs/DECISIONS.md): C0/0304's reload is CPU work with
+// the NMI on, and what is left of the return is the chain's own waits. C0/18B9 (the ack) `JSR C0/0283` ->
+// C0/0304 calls C0/00EB four times (C0/0319, C0/0327, C0/0340 and the gate's `BRL C0/00EB`: C0/0365 for a
+// scripted battle, C0/038C after the regroup; C0/5B1F has no wait) and C0/18C1's tail a fifth (C0/18CA,
+// after C0/28E1 and C0/E935); each is `JSR C0/881E / JSR C0/00DE / BRL C0/EC60`: the camera's step,
+// FD/C2C1's $0153 flip and FD/E39C, then the NMI wait. Its RTS returns into C0/00A7, so the runner C0/5A46
+// runs in the iteration after the fifth wait: the ack's frame carries the first C0/00EB and the VM stands
+// still four frames. (C0/0283's other arms, the game over C0/0298 and the run-off's reload C0/02CD, do not
+// reach C0/0304 and keep the count above.)
+```
+
+Above `if (ruleReturn) { battleReturnHold = 5 - 1; battleReturnWait = 0; fieldIrqPreFlip = !fieldRuleIfast();`:
+
+```
+// ...and the field's IRQ (C0/ECCC at line 211: FD/E022's tile step when $0153 bit 0 is set) lands before a
+// wait's C0/00DE flip in the three segments that carry the reload's heavy work (the ack's: C0/0905, C0/A33B;
+// C0/0327's: C0/09DD; C0/0340's: C0/56D4 + C0/595C + C0/A712), each past line 211's ~288k cycles from its
+// frame's start, and after it in the gate's (C0/2B78) and C0/18CA's (C0/28E1 + C0/E935): the cycles of
+// sequence_table.md 11.10.
+// (That is the CPU's time against the beam. Under the infinitely fast CPU the segments cost none: every
+// flip lands before line 211 and the IRQ steps the tiles on each wait whose flip sets the bit. MEASURED,
+// leg 95's return: `$0153` 01 / 00 / 01 / 00 / 01 on f1315-f1319 and `$051D` stepping on f1315, f1317, f1319.)
+// The ack frame's C0/00EB ends in `BRL C0/EC60` like the others, so it counts the idle counter $0158 too (MEASURED,
+// leg 125: 5D -> 5E at f1675, the $0117 ack's frame; the port counted from the frame after).
+```
+
+Above `{ uint8_t* bs = CtSceneMem7E(f.vm);`:
+
+```
+// The driver mode back to field: C0/1BE6's three arms. The restore chain opens with `81 00 00 FF`
+// (master volume to 0) and later `81 40 FF FF` (a fade back up); a location with $2A1F bit 6 (the
+// attract's demo battle) skips it. The dispatch:
+//   1BF2  LDA $7F01EC / BEQ ->1C09 / DEC A / BEQ ->1BFE / DEC A / BRA ->1C09
+//   1BFE  LDA $7E2A1F / BIT #20 / BNE ->1C09 / BRL ->1C90       ; $7F01EC == 1, bit5 clear
+//   1C09  LDA $7E2A1F / BIT #40 / BNE ->1C7F                     ; bit6: only `70 00` (C0/1C7F)
+//   1C11  the restore chain below                                ; otherwise
+//   1C90  $1E10 = 0; 81(00,00,FF); 14 26; 81(80,FF,FF); 82(00,FF); 83(00,FF)
+```
+
+Above `if (g_ruleAudio) CtAudioSetRuleHdma(audio, bs, 1, 0, 1, FIGHT_IRQ_LINE);`:
+
+```
+// The tail's HDMA. D1/F4C0 clears HDMA with `STA $00420C` and, after C0/0005 (C0/0AFF: the field's tables built,
+// FD/C1EE's channels), writes `$0128` with `STA $420C`, absolute, through the interrupted code's bank: the
+// battle's exit poll runs with DB = $7E, so before the chain the write lands in WRAM $7E:420C and HDMA stays off;
+// an NMI that comes while the CPU is inside C7 (DB = 0) turns the field's channels on, and the fight's V-IRQ
+// D1/FE97 (`TDC / PHA / PLB / STA $420C`) turns them off at line 211 (battle_ai_interp.md sec. 25.3).
+```
+
+Above `battlePhase = 0; liveHost.resetReq = 0;`:
+
+```
+// CF/E702 `JML C0:FF00`: SEI / CLC / XCE / JML FD:C000 (the hardware registers: $4200 = 0 -- no NMI, no
+// auto-read -- $420C = 0, INIDISP $80) / JML C0:000E, the cold init the power-on runs:
+//   C0/0012-0020  JSR C0/0B64 / C0/0B75 / TCD $0100 / C0/0B4E        the PPU and IRQ quiesced
+//   C0/0023-0050  C0/2DF1 x3: a fixed-source DMA out of MPYL (C0/2DF1 writes 0 to both multiplier
+//                 operands) over $7E:0000 x $0500, $7E:0700 x $E900 and $7F:5080 x $5080 -- the stack
+//                 page $0500-$06FF, the story flags and the script locals ($7F:0000-507F) survive
+//   C0/0053       JSL C7:0000 -- the whole driver again, on the running SPC (CtAudioColdBoot)
+//   C0/0057       LDA #09 / JSL C2:8004 -- the SRAM scan, $7F0061
+//   C0/005D-0066  JSR C0/0B4E / 0B64 / 0B75 ; LDX $0100 (now 0) -> the location load
+// After the demo battle's reset, loc 1B1 reads $7F0062 = 0 (cleared by the scan's wipe) as "the title".
+```
+
+Above `battlePhase = 1;`:
+
+```
+// Entry cut (battle_stance.md addendum 7, T3a): the field->battle position change is an instantaneous
+// cut, not a walk: the module rebuilds the OAM from the battle-formation staging (field arrays cleared
+// C1:CE04) at entry, as this call does (stageAll + CtBattleBegin upstream). In the game the jump is
+// masked by the CD/0000 boot transition (swirl/mosaic) before the first HUD pixels (battle_hud_render.md
+// Q6). Not ported: that masking visual.
+```
+
+Above `if (fieldRuleNmiOnHold()) { battleBootPostAt = frameNo + 2; liveHost.bootPostPending = 1; liveHost.bootApuFram`:
+
+```
+// The SPC driver mode (disasm/notes/audio_driver_mode.md; C0/1BAB, reached from the battle-intro path the D8
+// handler arms via $0117 bit 5): $1E10 and the battle sample set C7_SFXSET_B (uploaded by CtAudioLoadSong's
+// $C7:04C0 swap). Gated on $2A1F bit 6 as C0/1BB7 gates it (D8's operand 2): bit 6 set takes C0/1BD5 instead,
+// `70 01`, the battle SFX set with no battle song (C7/08E3), so the attract's demo battle keeps its song.
+// Under the rule the post is C1/0000's, two frames on: the consumer C0/177D (the align loop) waits, C0/1790-1797
+// waits, C0/179A's transition dispatch returns, and C0/188C (C0/024C, C0/2C41, C0/00DE) waits once more before
+// C0/18A7 `JSL C1:0000` -> C0/1BAB. The boot's arm already counts them (battleBootBandArm's `2 + apu + 3 + 1`).
+```
+
+Above `for (int slot = 0; slot < 3; slot++) {`:
+
+```
+// Byte +4 is excluded from the compare. It is $0F01,X, the animation frame (the stager's
+// `r[4] = ... : s[0x0F01 + X]`), committed by a FIFO pop in C0/CA76's drain, which the port runs
+// to completion where the ROM's raster deadline stops it; the one-frame lead is an
+// accepted scope limit (frame_wiring.md). The other eleven bytes are compared, and +4's values are
+// printed below so the byte stays pinned.
+// (+0..+4 from the staging snapshot: the exit's CF/FC08 has rewritten them by now -- see g_stagedRecs.)
+```
+
+Above `int want = kSlot3[bi], got = (bi < 5) ? g_stagedRecs[0x29E3 - 0x29B0 + bi] : s[0x29E3 + bi];`:
+
+```
+// +7 has two correct values, and this harness samples after the run: the staging holds 0x42
+// (bit 6 = the field object's move-mode 6, bit 1 = $1201 & 3) and C1/B3BB masks it to 0x40 at
+// every battle exit (writer C1:B3C6). So a pre-combat end (CT_BATTLE_DEBUGEND) reads 0x42 and a
+// fought-out victory reads 0x40.
+// (+0..+4 from the staging snapshot: the exit's CF/FC08 rewrites them before this samples.)
+```
+
+Above `if (f.vm && (!fade || fadeBri <= 0) &&`:
+
+```
+// Reachable at black as well as when idle: a deferred change commits when the screen reaches 0,
+// and this is the frame that must hear about it.
+// ...but not while an op-0xC8 menu request or an op-0xFF sequence is parked. Both leave the field main
+// loop in the ROM (C0/0CEA `JSR C0/0B4E` + `LDX #06FF / TXS` before `JSL $C2:8000`, and C0/3FD3-3FE0 the
+// same before `JML $C3:0000`), so the pending change's drain never runs again, and whatever the shell or
+// sequence leaves in $0100 is what the C0/0000 reboot reads. (Op 0xDD only writes $0100-$0104, as C0/3B1B
+// does; the poll hears the commit alone.)
+```
+
+Above `{ const uint8_t* w7e = CtWramSys(fieldWram()); int la = w7e[0x0104];`:
+
+```
+// Arrival placement = C0/42B8-430F, the lead PC's slot-0 arm of the location loader. The arrival tile
+// is the high byte of each 16-bit coordinate ($1801/$1881) and the low byte is picked from two flag
+// bits of $0104, the same byte whose bits 0-1 are the facing:
+//   C0/42EA BIT #08 -> $1880 = $7F (bit set, y = tile*16 + 7.9375) else $FF (+15.9375)
+//   C0/42FC BIT #04 -> $1800 = $00 (bit set, x = tile*16 + 0)      else $80 (+8)
+// (This differs from op 0x8B's SETCOORD convention, a different routine.) (px, py) = the words / 16
+// on both axes, the one storage the host shares with the VM.
+```
+
+Above `int layerMoved = 0;`:
+
+```
+// ---- The BG animation, the ROM's machines in WRAM (disasm/notes/field_bg_anim.md). Tiles: the field's IRQ (C0/ECCC)
+// blanks the screen and, on a frame the main loop left $0153 bit 0 set (FD/C2C1 flips it every iteration, the VM
+// pass above), calls FD/E022 (C0/ED08 `JSL FD/FFFD`): half the records step their accumulators and DMA their
+// frame's characters out of $7F:6000.., unless $010F bit 7 (C0/263F, on the way to the C3 sequences). Colours:
+// FD/E39C already ran in the VM pass and wrote the live page $7E:2200, which the NMI uploads to CGRAM; the bake reads
+// the BG rows from it. Re-bake only when a character or a colour changed. CT_NOANIM stops the tiles (debug). ----
+// ---- BG2/BG3 own scroll (C0/9252/928E, driven by the map header's md[1..3]): the VM steps each layer's counter
+// every frame beside the camera's; a layer that has moved away from BG1 is re-baked sampled at its offset, because
+// the field crops one canvas at the camera (e.g. the Blackbird's parallax clouds, loc 16E; Zeal's starfield, 0AD).
+```
+
+Above `if (f.vm && inLoadFade && fade == 2 && loadRamp) {`:
+
+```
+// The shared indirect HDMA bytes this picture's lines read ($7F:1520-1523, $7F:14F0-14F3): the next pass, run on a copy
+// of this WRAM and scene (ct_vm.c CtSceneHdmaAheadFrame; CtVmHdmaAhead reads them). The field's frames only, as fieldNmi
+// below, and only after a frame whose main loop ran (g_vmTickedFrame): a frame the field stands still in (a fight's
+// return, a menu over the field, a stage, a load) has no pass the next one would go on from.
+// The copy runs the NEXT pass, so it takes the next frame's C0/2848 test, not this one's: the ramp's 2860 `CMP #0F` (and
+// its other ends above: a sequence or a gate warp staged, the $011E skip) reads what this pass left, and the frame that
+// finds the ramp done is a main-loop frame -- C0/21E1 runs on it. MEASURED, playthrough leg 86 (the cartridge's f15185,
+// the first C0:2439 store of `$7F:1522` = 17 on the frame after the ramp's $0F iteration): a copy that kept this
+// frame's ramp skipped C0/21E1 and saw 00.
+```
+
+Above `g_bg3RowOn = 0;`:
+
+```
+// BG3's scroll is HDMA channel 3's, a line at a time (FD/C1EE programs it DMAP 43 on $2111: BG3HOFS twice, BG3VOFS
+// twice, bank $7F, the table $7F:1085 or $7F:133D with $0153 as the other channels; FD/C2C1 builds it). A room
+// with the window wave ($1DF9, a location property: Death Peak's snow, loc 0F6, and the End of Time's sky, loc
+// 1D0) swings BG3 +-5 px over 16 lines (the rule's cartridge, `--hdma` with HDMA_TRACE_BG, loc 0F6: lines 1.. =
+// 985 986 985 984 982 980 978 977 976 975 976 977 979 981 982 984 ..., BG3VOFS one value). Where the lines differ
+// the layer takes the table's words: the first line's as its offset, the others' differences from it row by row.
+// A scroll written in a line's H-blank is the next line's: picture row r shows transfer r - 1 (row 0 the first
+// one's too). The lines of an open text box are the box's (the plain entry at $14FC / $1504, another BG3VOFS):
+// they are not the layer's and take no shift. MEASURED: from the cartridge's state at the end of playthrough leg
+// 134, idle, the port's picture is the cartridge's two frames on to the pixel (0 of 57344 differing at +12, +40
+// and +133 frames; with row r on transfer r, 43 rows of 224 equal); the End of Time's (leg 130's end) the same.
+```
+
+Above `const uint8_t* rw = CtSceneMem7E(f.vm);`:
+
+```
+// Under a fight's boot the tables are still the field's: the fight's NMI and IRQ come on the module's third tick
+// (battle.c battleFightNmiOn; D1/F1B0), and until then the field's NMI C0/EA63 runs FD/C1EE on the set $0153 names --
+// the entry's build C0/1899-18A2 (FD/C2C1 under $53 bit 7: the battle tail, no wave step) is one of them. The page
+// ($1D87-$1D92) is C0/0918's copy; $0128, $0153 and the tables in $7F are where they always are. MEASURED on the
+// rule's cartridge, playthrough leg 136 (Death Peak's snow, the fight from f804): c805 is set A as f803 built it
+// (the wave at $1DFB AD) and c806 set B, whose wave words are still f802's -- c804's picture to the pixel; the port
+// drew the boot's pictures with no line wave at all (19240 px).
+```
+
+Above `{ static int16_t l2h[CAMH], l2v[CAMH]; int lines = 0;`:
+
+```
+// BG2's scroll is HDMA channel 2's (FD/C1EE: DMAP 43 on $210F, BG2HOFS twice and BG2VOFS twice a line, the table
+// $7F:102E or $7F:12E6 by `$0153` as the other channels'). FD/C2C1 gives it one entry for the screen, or -- `$1DFD`
+// set, C0/21E1's entry 0C alone (C0/2675) -- the window wave's thirteen runs of sixteen lines (hdma_table.c ch2):
+// then each line has its own scroll, and the layer is its tilemap's words at it (scene.c CtFieldSceneSetBg2Lines:
+// the entry uploads BG1's picture to BG2's tilemap and clears BG2SC's size bits, `$7F:14F1`: 32x32). Picture row r
+// shows the table's line r, and the tilemap's line under it is VOFS + 1 + r. MEASURED on the rule's cartridge,
+// playthrough leg 95 (loc 0AC, f82904-f83009): with these the wave's 106 pictures are the cartridge's to the pixel;
+// with the line before (BG3's law above) 569-725 px a picture, with the other set 354-361 on every second one.
+// NOT DRAWN: the same table over a tilemap 64 rows tall (BG2SC bit 1). That is no condition of the ROM's -- the
+// PPU scrolls any size a line at a time -- but a limit of the line mode's drawer (scene.c draw_ring wraps at 32
+// rows): such a picture keeps one scroll for the screen and says so once. No room in hand has it (`$1DFD`'s one
+// writer is entry 0C, C0/2675, which stores BG2SC = `$1D7F` on the same frame). disasm/notes/field_hdma_tables.md, Open.
+```
+
+Above `if (battlePhase && !CtBattleFightNmiOn(&liveHost)) memcpy(liveHost.fxCgram, liveHost.frames ? cgBefore : g_fie`:
+
+```
+// ...and the frames of a fight's entry before the module's own NMI is installed (battle.c battleFightNmiOn: the
+// frame op D8 ran in, C0/1895-18A4's, C1/0000's first) end in that same NMI, C0/EA63 -> EB86 `JSR C0/712E`: the
+// page as each frame's main thread left it -- a colour record's step (FD/E39C: the main loop's C0/00CD, and
+// C0/00E6 inside the entry's C0/189D `JSR C0/00DE`) is on the screen from the frame after its store. The frame
+// op D8 ran in is still a field picture (this frame's page, like any field frame's); the two after it are
+// drawn a frame nearer the cartridge's (a fight's pictures are), so they take the page the NMI BEFORE this
+// frame shipped. MEASURED on the rule's cartridge. Playthrough leg 137 (Death Peak; op D8 on f20897, C0/189D's
+// build on f20898): FD:E563 turns `$2254-$225D` on f20897 and c20898 shows them; the port's boot kept the copy
+// of the frame before for one more picture (168 px of the snow's cycling colours). Leg 125 (the Blackbird, loc
+// 170; C0/189D's build on f90636: `$0153` 01 -> 00, `$0158` 14 -> 15): `$229A` 386A -> 7C1F on f90636 itself,
+// c90636 still shows 386A and c90637 the new colour (27 px with this frame's page on both pictures).
+```
+
+Above `const int irqLoad = (fade == 3) || fieldIrqCommit;`:
+
+```
+// The line-211 IRQ is the NMI's to arm -- C0/EA70 re-arms it on every field NMI -- and a location load runs with
+// both off (C0/00F4): none fires on a frame of the load, the commit's included (under the infinitely fast CPU the
+// load's `STZ $4200` lands before line 211), nor on the first frame after it, whose vblank has armed none yet.
+// MEASURED, the rule's cartridge: leg 130's load at f1108 (`$0153` 01 on f1107 with `$051D` B0 -> B1; no step on
+// f1108, nor on f1147 with the bit set again; B2 on f1149), leg 95's at f1766 (3A to f1791, 3B on f1792).
+```
+
+Above `const int irqStage = (seqOpen > 0 && e5TickFrame != frameNo) || gwPhase == 3 || ffPro == 2 || stageExit;`:
+
+```
+// (Not while a $C3 program or the warp owns the machine: their vectors are their own, and the field's C0/ECCC never
+// runs -- `$051D` stands still on the cartridge through the attract's stages. Until op 0xFF's own fade kept `$0153`
+// as the frame before left it, the bit was 0 there and the question never came up. C0/260E's waits before entry 5's
+// JML are the field's frames.)
+// The jump's own frame (ffPro 2: C0/3FD3's C0/0B4E and the JML land before line 211) and a stage's reboot frame
+// (`JML $C0:0000` -> C0/005D's C0/0B4E) have none either. MEASURED from power-on on the rule's cartridge: the title's
+// `FF 02` fades f61-f65 with `$051D` 0B..0F one a frame, and 0F stands from f66 through the title.)
+```
+
+Above `if (!dbg.noAnim) {`:
+
+```
+// ...with the field's tiles still animating: the battle's IRQ D1/FE97 runs FD/E022 on an odd $7C (fieldBattleIrqTiles).
+// Except on the module's tick 1 under the infinitely fast CPU: that frame is still the field's (C0/1895-18A4, its NMI
+// and its IRQ C0/ECCC; battle.c battleNmiTail), and C0:18A4's $0153 flip, free CPU after the frame's last wait, lands
+// before line 211, so the field's IRQ finds bit 0 set and steps the tiles (C0/ECDB `LDA $0153 / AND #01 / BNE` ->
+// C0/ED08 JSL FD/FFFD).
+```
+
+Above `bgDirty |= fieldTileDmaFlush(f.sd);`:
+
+```
+// ...and the frame the fight is called in (the module's tick 0: op D8 ran in this frame's VM pass) is the field's
+// whole: its main loop's C0/00C7 flip, its NMI and its IRQ. MEASURED, the rule's cartridge, playthrough leg 95
+// (loc 1BF, the transfer at f641): `$0153` 01 and `$051D` 11 -> 12 on f641, 00 and no step on f642.
+// The step's tiles are DMA'd by the IRQ on line 211 and are on the screen in the next frame, like everything else a
+// fight uploads (disasm/notes/battle_picture_lags.md): the DMAs of the frame before reach the scene now, this
+// frame's are held (fieldTileDmaHoldCb).
+```
+
+Above `if (liveHost.frames > 0) { const uint8_t* bm = CtSceneMem7E(f.vm);`:
+
+```
+// ...and with the battle's colour math, not the map header's: the arena's lines take CGWSEL/CGADSUB from the shadow
+// block the battle's NMI ships ($BE95 CGWSEL CGADSUB COLDATA SETINI, D1/E7BB: HDMA channel 3, CtBattleFxLayerCompose).
+// They are the field's until an effect changes them: e.g. the Frog Squash's load clears CGWSEL (CD:0F3F -> 00, the
+// sub screen no longer added) and CD/0CF6 puts 02 03 back at its teardown, so a sub-screen glow vanishes through
+// the tech. Only once the battle's NMI has shipped them (its first frame still has the field's registers).
+// ...and the layer designations: TM/TS from the same HDMA's channel 4 ($BE8D TM TS TMW TSW, D1/E7AF's commit of
+// $BE89) and BG3's tilemap from channel 0 ($BC85: BG1SC BG2SC BG3SC BG4SC). An effect's load can rewrite both (Fire
+// Whirl, 3C: `$BE8D` 04 13 -> 13 13, `$BC87` 71 -> 7C, CD/0F42..: BG3 to the effect's map), so BG1/BG2 move from
+// the sub screen to the main one. BG3 on the effect's tilemap ($7C00 on: battleFxBg3PixelP's window) is the
+// compositor's, so the bake leaves it out.
+```
+
+Above `if (fieldNmi && f.sd && f.vm)`:
+
+```
+// ...and screens: TM / TS as channel 4 ships them every frame, `$7F:1520` / `$7F:1521` -- FD/C1AD copies $0BD7 / $0BD8
+// there only inside FD/C124 (the load's C0/28A1), so a later write of the shadows alone is not on the screen. MEASURED
+// on the rule's cartridge, playthrough leg 114 (Mt. Woe's summit after Giga Gaia): the fight's return re-decodes the
+// header into $0BD7 / $0BD8 = 13 / 00 (C0/0914, C0/A429-A459, f67797) while `$7F:1520` keeps 12 -- TM 12 on every
+// line (`ct.exe --hdma`): BG1, the boss's body, is off the screen; the port drew it from $0BD7 (38436 px on f67950).
+```
+
+Above `int camx = 0, camy = 0;`:
+
+```
+// ---- compose: camera crop + Y-sorted live NPCs (animated) + the player ----
+// field_camera_unification.md part G.2: the render camera is a read of the one VM camera, every frame, in
+// every mode: camPx = $1D0A*8 + ($1D93&7), camPy = $1D0E*8 + ($1D96&7). The VM (CtSceneCameraTick) maintains
+// it (walk with the one-sided deadzone (128,136) + camera edges, the C0/7506 entry rule, the op-0xE7 seek
+// at 1 px/f, op-0xE6 drift) from the post-collision request field.c hands it (CtSceneCameraInput). During
+// battle the field VM is frozen, so the camera holds at the D8 origin and the terrain and the arena-relative
+// combatants share one camera (dossier A.5). The ROM camera never follows a scripted lead move: a scene that
+// seems to need it is missing its op-0xE6/E7 effect.
+```
+
+Above `int sprDX = 0, sprDY = 0;`:
+
+```
+// (No clamp to the canvas: the VM's camera is the ROM's, bounded by the scroll mask the location record gives, and a
+//  mask may run past the map -- loc 1B0's record says 64 rows on a 32-row map. What shows there is the map again;
+//  fieldBaseAt wraps every canvas read below.)
+// The picture's scroll is the HDMA table's word, not the live camera: BG1's HOFS / VOFS reach the PPU through channels
+// 1 / 2, whose data FD/C2C1's tail (C5A7 / C6F7) copies from $1D87 / $1D89 into the set it builds ($7F:1508 / 150A, set
+// B +4; `$0153` bit 0 set after it = set B built last). A frame whose main loop never reaches C0/00C7 (e.g. a sound
+// post holding the CPU in C7/09E5) keeps the last set on screen while the camera code before it already stepped.
+// The camera is drawn where the shown word puts it.
+```
+
+Above `int fillHold = 0;                                 // (the lines the picture's origin moved up)`:
+
+```
+// The bottom lines drawn (a mod, settings.h fillBottomLines): with the ROM's camera at a room's bottom, the last
+// line would show the map row just past the room (the next room, or the map wrapping to its top); the SNES never
+// shows it (its V-IRQ blanks 211-223). The mod holds the picture's origin instead: the room's last row stays on the
+// last line, and the camera's last step down moves the picture no further (the objects, drawn from the same origin,
+// move on the screen instead). Only when that row would be one of the mod's lines, and never above the room's top.
+// Fights too: their arena is this picture at the camera the fight began on, so the fight draws its screen-placed
+// sprites, effects and cursors over the arena raised by the same lines and lowers it back (bRaise, below).
+```
+
+Above `{ int be = 0, so = 0, hf = 0, both = 0, mt = 0, st = 0, me = 0;`:
+
+```
+// ...unless the room is BG1 over BG2 with BG1's math against a sub screen of BG2 alone (the one setup measured): then a
+// row is BG2's pixel at BG2's place and BG1's own pixel (the main screen before its math) at BG1's, mixed here
+// (the base draw below). MEASURED on the rule's cartridge, the ending route's e17 f62999 (loc 1DF, Lavos's
+// Core): TM 13 TS 02 CGADSUB 01, BG1 at (0,0) on every line while BG2's records wave by -2..2 in both axes
+// (`--hdma`); the port kept such rows still (3771 px a picture). BG2 on the sub screen alone (TM 11) is the same mix:
+// a layer is scrolled by its own line records whichever screen it is on, and it is the sub pixel of BG1's math.
+// MEASURED on the rule's cartridge, playthrough leg 159 (the Core's collapse, f103960-f104360): TM 11 TS 02 CGADSUB
+// 01, BG1 the vortex at (0,0), BG2's records the effect program's sines; the port drew BG2 unwaved (6851 px).
+```
+
+Above `if (both) { if (mlvl[bi] < (battlePhase ? 1 : 3)) continue; g_objSubMask[i] = mlvl[bi]; g_objSubTop[i] = slvl[`:
+
+```
+// (OBJ on both screens: the priority-1 pixels -- BG3's, above every OBJ, and BG1's / BG2's, above an OBJ of
+// priority 2 or less. A priority-0 pixel over an OBJ of priority 0 / 1 stays the stencil's, drawSprite --
+// on the field. A fight's sprites are plot()'s, each with its cells' own priority (`$99B5 + cmb`), and every
+// BG pixel that beats one is in the mask. MEASURED on the rule's cartridge, playthrough leg 67 (Masa & Mune's
+// tornado, f32382 on): TM 13, TS 10, CGWSEL 02, CGADSUB 07 on the arena's lines, and the enemy's twelve OAM
+// entries go from attribute 38 to 08 -- priority 0, under BG1 and BG2 at either priority; it shows as the sub
+// pixel added to the cave's, where the port drew it opaque on top (1474-2066 px a picture).)
+```
+
+Above `int bg3Plane = 0, bg3H = 0, bg3V = 0;`:
+
+```
+// The caption plane (fieldVramSink, fieldBg3PlaneRow): BG3 from the VRAM image while its tilemap is the WRAM the NMI
+// uploaded. Its scroll is the one the bake samples BG3 at (CtSceneLayerOffsets: canvas pixel p shows BG3 pixel p + o3,
+// so HOFS = camx + o3x -- for a detached BG3, which op 0x29 makes it, the step counter $1D8F itself). The field runs mode
+// 1 with BG3's priority bit ($2105 = 09, `--hdma` bg3prio=1 in scene 05B): priority-0 cells are the back layer, drawn
+// here where the bake left the backdrop; priority-1 cells are the front of everything, drawn after the sprites below.
+```
+
+Above `if (CtSceneFrameLegsOn() && i != pObj && (CtSceneMem7E(f.vm)[0x1201 + i * 2] & 3) == 3) { actorAf[i] = 0; cont`:
+
+```
+// Render from $0F01,X. The ROM's anim drain (C0/CA76 -> C0/CAD9, in CtSceneTick's frame legs) writes each
+// object's current OAM assembly frame to $0F01,X every tick, and the OAM builder (oam.c
+// CtDecodeSpriteAssembly) reads that byte. With the legs live the NPC frame is the drain's; the host ticker
+// (animTickActor, a C model of C0/C98A/CA0F) is the fallback for hosts without the ROM image. (The lead PC is
+// drawn from the same byte in its own block below.) $FF is CAD9's "no frame yet" sentinel.
+// Class 3 shows what C0/E12A staged: frame 0. A sprite of 24 pieces ($1201,X & 3 = 3) never goes through the
+// drain (C0/CAD9's class dispatch rejects it, and so does the CB0A twin at CB2F). Its picture is staged once, when
+// op 0x83 loads it (C0/47DC `LDA $1201,X / AND #03 / CMP #03` -> 47E9 JSR C0/E12A, and the reload chain's
+// C0/0212): E12A stages the assembly's first frame (`LDA #00 / STA $0F01,X` at E14A, the 0x60 chips from
+// `[$1380,X]` at Y = 0 into the $7F:3800 slot and VRAM, the live OAM records $7F:4BC2.. from the offsets at
+// Y = $C0, E1CF). The camera-window latch C0/A88D later writes its $FF sentinel to $0F01,X (A902) without
+// re-staging, so the cartridge keeps drawing frame 0 under that $FF (e.g. the Dragon Tank's body, loc 01C).
+```
+
+Above `if (CtSceneFrameLegsOn() && i != pObj && !(CtSceneMem7E(f.vm)[0x1B00 + i * 2] & 0x80)) { actorAf[i] = -1; cont`:
+
+```
+// THE DRAW GATE. The draw pass draws an object on C0/B701's carry alone (C0/B309 `JSR C0/B701 / BCC -> draw / RTS`):
+// with n = `$1B00,X` and T = the class's arity, `(n & 7F) < T` with bit 7 clear is SEC -- nothing staged since the
+// latch C0/A88D zeroed the counter (A8FD) -- and every drawing arm leaves bit 7 set (the instantiate arm stores 80,
+// the reposition arm needs it). So after the tick's draw pass (move.c CtAnimDrawPass) bit 7 is "on the screen".
+// `$0F01,X` is the drain's own byte (its $FF is the latch's "no frame yet", which the commit's equality guard
+// CC04 / CF24 / D54C reads, and the battle's staging C0/05E4 copies): the host writes nothing there.
+```
+
+Above `const uint8_t* w7o = CtSceneMem7E(f.vm);`:
+
+```
+// An occluder is an ordinary OBJ that loses to the BG; it keeps its place in the OAM order. On hardware
+// OBJ-vs-OBJ is settled first, by OAM index, and only the winning pixel's priority is weighed against the
+// BGs. So a $0F80 prio-0/1 sprite blanks a sprite pixel only where it is in front of it, by the same
+// (group, Y) key the draw list is sorted by: it cuts at its own turn in that list; everything painted
+// before it is behind it (and gets cut), everything after paints back over the hole.
+// The test reads the stored pair, as the anim drain does (C0/CD47..: each unit's attr ORs $0C00,X or $0C01,X), not
+// the op-0x8E byte: both bytes below priority 2, and a sprite whose class reads them at all (class 3 takes a fixed
+// 2, C0/E4D1). An object with only one such half is drawn below and drawSprite stencils that half's units.
+```
+
+Above `if (pl) { order[n] = i; oy[n] = ay; lay[n] = fieldPrioLayer(pv); sten[n] = 0; n++; }`:
+
+```
+// `pl` is already the ROM's camera-window test; do not add a second one. CtSceneActor's `placed` is
+// $0F00,X, the latch C0/A810 maintains through C0/A88D (and C0/A947 for class 7), and C0/B127, the
+// draw-list gate, runs the same four compares: $C3 = $1D0A-4, $C4 = $1D0C+4, $C5 = $1D0E, $C6 = $1D10+5,
+// against the object's tile doubled. In pixels: camX-32..camX+CAMW+31 and camY-16..camY+CAMH+47, so an
+// NPC entering from below shows its head first.
+```
+
+Above `if (f.vm && !CtScenePlayerLoaded(f.vm)) { /* $0197 == 0x80: none */ }`:
+
+```
+// The player (lead PC) is drawn unless a script hides him (op 0x91, e.g. the Telepod demo hides Crono as the
+// sparkles appear). Use CtSceneActorHidden (a positioned sprite with draw != 0), not placed: scene 1's sleeping
+// Crono is drawn by the field engine at px/py while its VM proxy obj2 has hasPos=0 (placed=0).
+// A scene with no PC loaded draws no player: the ROM leaves the 0x80 "none" sentinel in $0197 when nothing loads
+// a PC (e.g. the pure LOADMON cutscene maps 92 and 240, and scenes 0, 11, 82).
+// Note: the gate must not carry an object-count term (`CtSceneActorCount(f.vm) > 1`, used elsewhere in this
+// file): scene 0, the boot script, has a single object, and the New Game exit reboots into it.
+```
+
+Above `if (CtSceneFrameLegsOn() && f.vm && n > 1 && !(dbg.drawListOff && *dbg.drawListOff == '0')) {   // CT_DRAWLIST`:
+
+```
+// The depth is the ROM's draw list, not a Y sort (disasm/notes/field_draw_list_order.md). C0/B2A5-B2C0 walks the
+// bucket heads $0E00,Y from $7E down and each chain through $0E81,X, and C0/B334 streams every object into its
+// priority group's OAM run, so inside a group the first object walked takes the lowest slot and is in front. The
+// bucket is `($0A80,X >> 1) & FE` (C0/A9D6), a four-scanline band of the screen Y, and inside a band the order is
+// the chain's: C0/A9CD links at the head, and C0/A810 relinks every live object in index order (A832-A83B) and then
+// the party tail, $0199 then $0197 (A846-A867); the last relinked is in front, whatever its exact Y. The VM keeps
+// that list while the frame legs run (ct_vm.c, C0/A810's legs), so the key below is the list's own walk. An object
+// the list does not hold is not drawn (below). A port-side guard, not the ROM: a malformed chain keeps the frame on
+// the Y sort (CT_DRAWLISTDBG names both).
+```
+
+Above `int defeatHold = gameOver && !battlePhase && f.vm;`:
+
+```
+// Battle compose: in battle the field object layer is replaced by the combatant stance; the module wipes the field
+// object arrays at boot (C1:CE04), so no field sprite survives in battle (battle_stance.md addendum (1)). So skip the
+// field sprite draw and the occluder stencil pass and draw the stance instead (below). True in the interactive
+// battlePhase and on the headless --battletest CT_BATTLESHOT frame (battlePhase is 0 there; btBattleFrame == the
+// resolve/shot frame). The map/BG is unaffected.
+// The defeat sequence C0/02A0 shows the fight's last sprites. Its passes draw nothing of the field's (no C0/00BF: no
+// C0/A810, no drain, no draw pass), so the OAM the NMI keeps uploading is the battle's last, less the four entries
+// C0/18C1's C0/B262 hides: the fallen party and the enemy as the fight left them, over the field C0/0905 restored.
+// So in the wait the port draws the combatants and none of the field's objects, effect layers, cursors, numbers or HUD.
+```
+
+Above `if (wideW > CAMW && f.vm && !battleCompose)`:
+
+```
+// The widescreen's own objects (a mod). The ROM latches an object ($0F00, C0/A88D) only inside the camera's window
+// plus two tiles each side; one outside it is not drawn, not animated and holds no palette or OBJ slot. Wider sides
+// would have objects pop in at the window's edge, so an object that is live ($1100 bit 7 clear, $1A81 shown: A88D's
+// two gates) and stands only in the extra columns is drawn here, behind the ROM's own, in the sprite's own colours
+// (no slot to read). It animates by the port's model of the ROM's ticker (animTickActor) on a play state of its
+// own. Picture only: nothing is written (no $0F01, no "anim finished"). Gated on the wide picture, not on the
+// view's place in it (at a room's edge the camera clamp stands the view at x 0).
+```
+
+Above `if (sx > wideX - 24 && sx < wideX + CAMW + 24 && !shown) continue;`:
+
+```
+// The window's own band is the ROM's decision, but by its latch, not this pixel test: C0/B127 latches by tiles
+// and a frame after an object walking in from the sides crosses into the band, so one the sides drew last frame
+// stays theirs until the ROM latches it. An object the ROM has not latched, whose sprite cannot reach the 256
+// view (24 px either side of its foot), is the sides' whatever the band says (the ROM's two tiles end short of
+// 32 px).
+```
+
+Above `if (!winOn) continue;`:
+
+```
+// An occluder only loses where BG1/BG2 are on screen, and a window can take them off it. The PPU's
+// layer order is a list of (layer, priority) slots; the field's is mode 1 with BG3's priority bit (BGMODE 09,
+// C0/EA7D; snes/ppu.c's actMode 8): BG3.1, OBJ3, BG1.1, BG2.1, OBJ2, BG1.0, BG2.0, OBJ1, BG3.0, OBJ0,
+// backdrop, so an OBJ priority-0 pixel is beaten by BG1/BG2 at either priority and by BG3 at either too
+// (BG3.1 by the foreground pass; under BG3.0 it is still drawn here -- no case measured). A layer a window
+// masks off this pixel is not in the list at all, so inside the Telepod iris (W12SEL=0x22 hands window 1
+// to BG1 and BG2) the priority-0 swirl wins and the gate shows. So: stencil the pixels the BG still owns
+// (above), and draw the ones the window took from it; the clip below is that same window, which is why
+// the occluder falls through into the ordinary sprite path.
+```
+
+Above `int am = 0, ai = 0, ail = 0, alp = 0, ast = 0, agen = 0, pfa = pfac, pmv = (dx != 0 || dy != 0);`:
+
+```
+// Player field anim mode (the ROM's $1680 anim mode for the lead PC). The collision clamp C0/8A6D
+// only zeroes the velocity accumulator ($1D2E/$1D30) on a wall; it never touches the anim state,
+// and the phase advance C0/C98A cycles on the state class $1100 + timer $1601, not on whether the
+// position changed. The mode:
+//   0    idle (static)                            -- no input
+//   1    walk          (C0/5614)                  -- a direction held (moving or blocked: a
+//                                                     walk into a wall keeps the walk cycle)
+//   6    run           (C0/5614, $00F8 bit1 set)  -- a direction held + run, moving
+//   0x17 run-into-wall head-shake (C0/A246 0x17)  -- run held but blocked
+//   0x21 idle blink    (C0/A1F7 0x21)             -- idle past the random idle timer
+// These anim indices live in the sprite's anim-set (sprites.py: 0/1/6/0x17/0x21 all present);
+// mode 1 below plays the chosen anim by index (its real ROM frames + delays).
+```
+
+Above `if (f.vm && ctlLocked && CtSceneActorCount(f.vm) > 1) {`:
+
+```
+// Use the script's anim for the lead PC whenever control is locked (a cutscene). The ROM's rule is
+// $011F alone: the player controller (C0/8833) drives the lead's $1680 anim only when control is
+// active; while locked it does not run, so the script's last-set anim mode/frame holds, even between
+// script beats (no fn executing; e.g. a pose set by a fn that returns at once). Unlocking (E3 01)
+// hands the anim back to the controller.
+```
+
+Above `int d34 = g_collRam[0x1D34];                    // 9E88 LDA $1D34 / 9E8B BEQ ->9EAF`:
+
+```
+// C0/9E84's first arm (9E88-9EA3), ahead of the $9FF7 direction table: the tile-mode override
+// (disasm/notes/field_ladder_anim.md). `$1D34` is the tile side-channel the collision commit hands out
+// (C0/9D6A `LDA $5E / STA $34`, DP=$1D00): C0/9BDD sets `$5E = 4` for collision shape 30, the ladder
+// (and clamps that frame's step to +/-$10), and C0/9D8C ORs in `$08` for a conveyor tile.
+// `LDA $1D34 / BEQ ->9EAF` skips the arm on a plain tile; `BIT #04 / BNE ->9E95` splits it:
+//   bit 2 set (ladder) -> `LDA $1D2D / BEQ ->9EA4`. With vertical intent the BRL at 9EA1 takes the
+//     A254 tail = anim mode $1B, the climb. Without, 9EA4 zeroes the phase $1681,Y and timer $1601,Y
+//     and leaves $1680 alone, so the ticker re-advances to step 1 every frame and the pose pins there.
+//   bit 2 clear (conveyor) -> `INC $E5` (9E91) and fall into the table; $E5 is the term the run tail
+//     C0/A18C reads to pick run over the head-shake. Not reachable in this host: fieldTileFetch
+//     rebuilds prop1 from the packed collision plane with bits 4 and 6 only, so 9D6E's conveyor
+//     selector `$5A & 0x0C` is always 0 and $1D34 never gets bit 3 (an asset gap).
+```
+
+Above `int leadSpr = 0;`:
+
+```
+// The sleeping player draws as his animated sprite (the toss anim AA 17);
+// the blanket/headboard BG hides his body per-pixel via foreground priority (the
+// SNES Mode-1 rule: BG1/BG2 prio-1 tiles draw over OBJ-priority-2 sprites), and
+// the hair shows through the BG gap. No display override -- that froze the toss.
+// The lead is the object $0197 names, an object like any other: the ROM draws it with the graphics its own
+// character's load put in its record (the sheet of $1101,X), not with Crono's. After his fall the lead is
+// another character's object -- playthrough legs 123-136, Marle's object 2 -- and the sheet and the anim set
+// are hers (the cartridge's end pictures of legs 132 and 136; the port drew Crono's frames in her palette).
+```
+
+Above `int tf, bf, tp, bp;                               // tp/bp = the OBJ priority 0-3 of each byte`:
+
+```
+// The lead's OAM priority is its stored pair, $0C00/$0C01,X (X = the lead's obj * 2), as the OAM builder reads it
+// (C0/CE84 / CE8F; src/oam.c). Its writers are the ROM's: the loader's 2020 (C0/453B), op 0x8E (C0/4C74: its
+// nibbles, or the tile when auto), the placement ops (C0/4B98..), C0/9DC3 at the load (the arrival tile, for all
+// three PCs), the step commit C0/9D62 (the tile each step lands on), the mover's tile change (C0/ADB6) and the
+// restores (C0/A2BD). The top half comes from bits 0-1 of op 0x8E's byte (C0/4CB7-4CC8). Priority 3 ($30) = in
+// front of the BG priority-1 foreground; below it, behind.
+```
+
+Above `{ uint8_t lp0, lp1;`:
+
+```
+// ...as the lead's template took them, like every object's below (move.c CtAnimShownPrio): the step commit's
+// store (C0/9D62) is on the screen only from his next template. MEASURED on the rule's cartridge, playthrough
+// leg 26 (walking up into a door; from the state cut on f7200): `$0C02` / `$0C03` = 20 20 on f7270 while his
+// four pieces, OAM 36-39, still carry attribute 3A -- priority 3, in front of the door frame's priority tiles
+// (words 71xx / 31xx) -- on pictures f7272-f7275; the port put him behind them (23 px each).
+```
+
+Above `int pPv = (f.vm && CtSceneActorCount(f.vm) > 1) ? CtSceneActorPrio(f.vm, pObj) : 0x80;`:
+
+```
+// The lead PC is not exempt from his own priority pair: the ROM parks the PC at OBJ priority 0 and lets the
+// window decide, as it does for the swirl (the occluder rule at the draw list). Around the Telepod, the
+// departing and the arriving lead are set to $0F80 = 00 / $0C00/$0C01 = 00/00, so the iris reveals the
+// arriving PC as it opens, and the script promotes him to priority 3 ($0F80 33, pair 30/30) after.
+// The pair is read per unit: drawSprite stencils a priority-0/1 pixel back to the map wherever the window has
+// not taken BG1/BG2 off it. pOccl is the trace's "both halves".
+```
+
+Above `double dpx = px, dpy = py;`:
+
+```
+// A frame whose main loop stops in a sound upload never reaches its integrate: C0/881E (the controller, the
+// camera's step) runs before the event pass, the lead's `$1800/$1880 += velocity` (C0/AAFD, from C0/A810 at
+// C0/00D3) after it, and a script's `JSL C7/0004` inside the pass holds the CPU until the upload ends (then
+// FD/C2C1, then A810). The host's (px, py) takes the step on the first frame and the VM commits it on the
+// resume, so the picture is drawn from the words.
+```
+
+Above `int tp, bp;                                            // each byte's OBJ priority 0-3 (drawSprite, per unit)`:
+
+```
+// The op-0x8E byte is the auto switch: $0F80 bit 7 chooses which of two sources fills $0C00/$0C01, in each of
+// the three routines that write the pair:
+//   C0/4C74 (the op-0x8E handler itself)  `STA $0F80,X / BIT #80 / BEQ ->4CB7`
+//   C0/4C42 (the loader's re-derive)      `LDA $0F80,X / BPL ->4C6F` (skip = keep the byte's)
+//   C0/AD90 + C0/ADFA (the mover's)       `LDA $0F80,Y / BPL ->ADD7`
+// bit 7 set   -> auto: the foot tile's prop1/prop2 bit 6 (C0/4C8B-4CA8: 0x20 | (prop & 0x40) >> 2).
+// bit 7 clear -> fixed, from the byte's own nibbles (C0/4CB7-4CC8, C0/ADD7-ADE8):
+//     $0C01 (bottom half) = pv & 0x30        $0C00 (top half) = (pv << 4) & 0x30
+//   i.e. the low nibble is the top half's priority and the high nibble the bottom half's;
+//   value 3 (-> 0x30) = OAM priority 3 = in front of BG prio-1 foreground tiles, 2 = behind.
+// The render reads the stored pair ($0C00 top, $0C01 bottom), as the lead's does above, since other writers
+// (C0/9DC3, the restores) can change it after these.
+```
+
+Above `int fgSkipped = 0;`:
+
+```
+// (In a fight the pixel under a screen position is the map's at that row's scroll records -- arenaD, the shake: the
+//  map above is drawn through it, and the priority tiles are the same layers' on the same lines. MEASURED on the
+//  rule's cartridge, playthrough leg 102 (the Tyrano Lair's hall, loc 12A, a fight whose arena shakes: the records
+//  `$BC89..` / `$BD09..` are (00B0, 0040 + 0..7), a new amount every two to four frames): the skull door at the top of the
+//  hall, priority tiles, moves with the floor on every picture; the port's stood still -- 132-624 px a picture.)
+```
+
+Above `{ int lw = 0, lh = 0; const uint8_t* ml = NULL; const uint8_t* sl = NULL;`:
+
+```
+// BG3's priority-1 pixels are above EVERY sprite: the field's BGMODE is 09 on every frame (the NMI's C0/EA7D `LDA
+// #09 / STA $2105`, the only BGMODE write in bank C0: mode 1 with BG3's priority bit), so BG3.1 > OBJ3. They are
+// re-drawn from the base over the sprites, the front (priority-3) ones too -- but for a pixel a sprite was mixed
+// into as its sub pixel (g_objSubDone), in either setup: OBJ on both screens, or on the sub screen alone (the
+// 2300 A.D. rooms' dust, TM 04 / TS 13 / CGADSUB 44, and Manoria: the whole room is seen through BG3, and the
+// sprites with it). MEASURED, the rule's cartridge, Magus's lair (loc 0A5, playthrough legs 87
+// / 88: TM 17, TS 00, CGADSUB 00): the bats are OBJ of priority 3 (OAM 16-23, 40-71) behind the dead trees'
+// silhouettes, BG3 priority-1 tiles, and show only where a tree lets them; the port drew them whole over the trees
+// (299 px from either leg's end state, at every lag).
+```
+
+Above `if (f.vm) tbAnim = CtSceneMem7E(f.vm)[0x0127];`:
+
+```
+// ---- dialogue box overlay: decision box (cursor) or line-scrolled text (typewriter) ----
+// The band is this iteration's $0127. The window is HDMA (textbox.md, "Window geometry"), and the tables are built
+// by C0/00C7's `JSL FD/C2C1` (FD/CFCF or FD/D27E by $0153's table set, both `LDA $0127`) after C0/00A4's box machine
+// has stepped the ramp in the same main-loop iteration (C0/1FFF `INC $27`, C0/2036 `DEC $27`). tbAnim was read above,
+// before CtSceneTick ran this frame's machine, so it is read again here.
+```
+
+Above `uint8_t endFeetField[sizeof g_battleEndFeet];`:
+
+```
+// ---- Battle combatant stance: draw the combatant OBJs over the frozen field BG, replacing the suppressed
+// field sprite layer (battle_stance.md part 2). Drawn after the brightness fade so the pixels are emitted
+// as they are; the HUD strip (below) then draws over its bottom region. Same $7E image the shot/HUD read.
+// Present for the whole battle (the strip's 82-frame settle gate is its own slide-in, not the stance's).
+// Not ported here: the entrance morph and attack anims (S5). liveHost carries the action-feedback state
+// (battle_actionfx.md): the attacker skeleton offset and the target hurt-flash swap (read inside
+// battleStanceRender); the damage-number popups (battleFxPopupsRender) draw above the stance and below the HUD.
+// After the ack the page is the field's: the composition reads the fight's last feet (g_battleEndFeet) for its span.
+```
+
+Above `if (g_objSubOn && f.sd) {`:
+
+```
+// ...and the BG pixel a sprite is the sub pixel of (g_objSubMask, built above from each pixel's own place) is
+// the block's too: the PPU applies the mosaic per BG before priority, so the pixel on top of a block's every
+// column is its first column's on the anchored row -- its layer, its priority, its colour. MEASURED on the
+// rule's cartridge, playthrough leg 65 (Denadoro, loc 092: a room under BG3's mist, TM 17, TS 13, CGWSEL 02,
+// CGADSUB 64 on the arena's lines; the party runs from a fight): from f28120 the block over Marle's back is
+// BG3's priority pixel and she is its sub pixel, half the colour -- (110,56) 16,3,0 -> 8,1,0 with the mist faded
+// to black -- where her own place has no mist and the port drew her whole (101-400 px a picture, f28060-f28229).
+```
+
+Above `if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;`:
+
+```
+// (the sprite under it is its sub pixel, mixed -- with OBJ on BOTH screens: the tile is the main screen's and
+//  the sprite showed through it. With OBJ on the sub screen ALONE the tile is on the sub screen with the
+//  sprite and beats it there like anywhere: the sub pixel is the tile's. MEASURED on the rule's cartridge,
+//  playthrough leg 43 (Arris Dome's info centre: TM 04, TS 13, CGWSEL 02, CGADSUB 44, the room seen through
+//  BG3): Marle fallen, OAM 4-7 at y 159, attribute 2E, over BG1 tiles of priority 1 -- not on the picture,
+//  where the port showed her whole: 391 px on f600, 231 on f620.)
+```
+
+Above `memcpy(fb + ((size_t)y * CAMW + x) * 3, bArenaFb + ((size_t)y * CAMW + x) * 3, 3);`:
+
+```
+// The tile's pixel is the arena's as composed, not the raw tile: a priority tile is a BG1 / BG2 pixel
+// like any other to the rows' colour math. Measured on the rule's cartridge, GATO's song (gato_wait,
+// f1049-f1230): the beam -- BG3 on the sub screen added to BG1 / BG2, CGADSUB 03 -- tints the tree's
+// canopy and the tent's edge at the top of the cone, where the raw tiles left 443 px a picture
+// (lines 0-14, x 150-185) untinted. The port's BG3 map and tiles are the cartridge's VRAM word for word.
+```
+
+Above `{ int lw = 0, lh = 0; const uint8_t* lcov = (f.sd && !dbg.noFg) ? CtFieldSceneCoverage(f.sd, &lw, &lh) : NULL;`:
+
+```
+// ...and a cell of OBJ priority 0 or 1 is behind EVERY BG1 / BG2 pixel, the low-priority tiles' too (mode 1: OBJ3 >
+// BG1H > BG2H > OBJ2 > BG1L > BG2L > OBJ1 > BG3H > OBJ0 > BG3L): it shows only where the main screen has neither --
+// the backdrop, BG3, or where a window took the layers away. MEASURED on the rule's cartridge, playthrough leg 159
+// (the Lavos Core calls its bits back): `$99B8` / `$99BC` 00 from f65310 -- the two enemies' attribute 08, OBJ
+// priority 0 -- with TM 11 and no window until f65408: they are not on the picture until the discs open on the
+// backdrop; the port drew them over BG1 (1822 px on f65400).
+// With OBJ on the sub screen ALONE (TM without OBJ, the math on) the cell is a sub-screen pixel, so it is the SUB
+// screen's BG pixel that beats it: an OBJ of priority p loses where the sub screen's top BG pixel is above it
+// (CtFieldSceneObjLevels' level > p). MEASURED on the rule's cartridge, playthrough leg 22 (Manoria's cathedral,
+// the fight's boot f1143-f1195: the field's last OAM): TM 04, TS 13, CGWSEL 02, CGADSUB 24 -- object 10's cells
+// (OAM 104 / 106, attribute 03: priority 0, the Naga-ette parked under the right-hand nun) are under BG1's carpet
+// on the sub screen and not on the picture; the main screen has only BG3 there, and the port drew them (34 px).
+```
+
+Above `if (battlePhase) {`:
+
+```
+// ---- Battle HUD strip overlay (interactive): drawn over the composed (frozen) field from the frame the strip's
+// iris arms (battle_hud_band_anim.md): CtBattleHudRender clips to the band $CA1E/$CA1F describe; the ROM shrinks
+// the gap above and the gap below by one line each per step, so the strip irises about its centre. Before the
+// arm installs the animator's preset, the boot's preset 08 has no strip entry and CtBattleHudRender draws nothing.
+// Phase 1 (command) is state-driven below; CT_BATTLEHUD_PHASE overrides. Never drawn outside battlePhase.
+```
+
+Above `{ const char* fp = getenv("CT_BATTLESHOT_FIELD");`:
+
+```
+// battle_entry_camera.md D.1 test surface (opt-in): a plain --battletest run resolves the whole fight
+// synchronously (CtBattleRun, battlePhase stays 0; fieldBattleConsumer's `interactive` branch), so it never
+// exercises the arena-origin camera above; only an interactive entry (no --battletest/--selftest, e.g.
+// --loadwram at a pre-D8 frame) sets battlePhase=1 and reaches here. `fb` is the normal per-frame compose
+// (field bg at camx/camy, then the combatants). Independent of the headless battleShotAtCb/CT_BATTLESHOT_AT
+// hook. CT_BATTLESHOT_FIELD=<path> [+ CT_BATTLESHOT_FIELD_AT=<frame>, default: every armed frame, last write
+// wins] dumps this composed frame.
+```
+
+Above `{ const char* rp = getenv("CT_RETURN_PROBE_AT");   // frames after the battle resolves (robust to fight length`:
+
+```
+// ---- Post-victory return probe (battle_forest_return.md AD.5 step 6): after an interactive battle hands
+// back (battleResolved) and the field has resumed and the follower regroup has run, snapshot the return
+// state CT_RETURN_PROBE_AT frames past the resolve: control restored (CtSceneExplore = $011F), enemies gone
+// (placed actors counted), clean exit (reaching here = no hang). Env-gated and exits (the interactive mode
+// has no --frames cap); the --battletest path does not see the interactive resume.
+```
+
+Above `if (battleTest && btBattleFrame && btBattleFrame == frameNo) {`:
+
+```
+// ---- --battletest: CT_BATTLESHOT=<out.raw> dumps the composed battle-mode frame (CT_MENUSHOT's
+// [u32 w][u32 h][RGB] format) on the frame the battle resolves (the staged WRAM at $29BF/$2980/$5E2D+ is
+// still valid after the module). Phase from CT_BATTLEHUD_PHASE (default 0). Gated on the env being set;
+// frameNo is monotonic, so this fires once. btBattleFrame's "not yet" sentinel is 0, so frame 0 is
+// excluded explicitly (as the site that sets it does with `frameNo ? frameNo : 1`).
+```
+
+Above `uint8_t* bs3 = CtSceneMem7E(f.vm);`:
+
+```
+// State-driven phase, keyed on $95D5 != 0xFF (battle_hud_render.md addendum 3 sec. D + addendum 4 sec. H:
+// neither gate references $A013, and the layout is the command 3-box including during target-select), as
+// the live-overlay site above. At the DEBUGEND=60 resolve the intro (80) has not finished, so $95D5=0xFF ->
+// phase 0; a real HP-kill victory also leaves $95D5=0xFF -> phase 0; a held no-input command leaves $95D5 =
+// a PC -> phase 1. CT_BATTLEHUD_PHASE overrides.
+```
+
+Above `if (!inWorld && (seqId < 0 || !seqOpen) && ldrCur < 0 && nameId < 0 && !atbGate &&`:
+
+```
+// ...and so is the load screen (menu mode 0 / screen $0E): the ROM's shell blanks the field and runs its own
+// program (C2/8000 forces INIDISP $80 at 28023 before it draws anything), so it is a full-frame modal, not an
+// overlay. A parked $C3 sequence is a full-screen modal too: C0/3FBB has already ramped the field to black and
+// C0/3FD6 reset the stack before the overlay took over, so nothing of the field shows behind it.
+// ---- The field's V-IRQ force blank: scanlines 211..223 are black on hardware ----
+// C0/0B44 `LDA #00D3 / STA $4209` sets VTIME = 211 at the field's init and every NMI re-arms the V-IRQ
+// (C0/EA78 `LDA #A1 / STA $4200`). The handler C0/ECCC waits for that line's H-blank (`LDA $4212 / BIT
+// #40 / BEQ`) and writes INIDISP := $80 (ECF2-ECF4), force blank, unless $010F bit 7 is set (ECD5
+// `LDA $00010F / BMI ->ED0C`); the NMI restores the brightness $0119 at vblank (EC4E-EC55). The battle's
+// own IRQ D1/FE97 does the same (FEB8 waits for H-blank, FEC1 `STA $2100` with #80; VTIME is never
+// rewritten). The ROM uses those 13 blanked lines for its VRAM work (ED15 / FD:FFFD). The overworld and the
+// C2 program's screens (naming, the ATB selector, the menu) have no such IRQ and show all 224 lines.
+// Applied after the whole composition and before the overlays that replace the buffer (the $FD sequences,
+// the loader screen), so the selftest hash and the on-screen frame carry it alike.
+// (A mod, settings.h fillBottomLines: the player may have those lines drawn like the rest. Interactive runs
+//  only: the suite never reads the settings.)
+// (A $C3 sequence's op 0xFF ramps $0119 down inside the field's program first, C0/3FC1 `DEC $19 / ... / JSR C0/EC60`:
+// the NMI re-arms the V-IRQ on each of those frames, so the blank stands until the sequence opens. MEASURED on the
+// rule's cartridge, playthrough leg 47 (Lab 32, f321-f335): lines 211-223 black under the ramp; the port drew them.)
+```
+
+Above `const uint8_t* v = fb + (size_t)y * CAMW * 3; const uint8_t* wv = g_bWorld + (size_t)y * CAMW * 3;`:
+
+```
+// (the camera stopped at the room's edge: the world -- the arena, the fighters -- where it stands, the boxes and
+//  the HUD at the middle; under a box the world is the view before the boxes)
+// (the HUD band's rows: the view drew its arena there unmoved -- the HUD covers it in the 256 picture -- but beside
+//  the HUD it shows, so where nothing was drawn over that arena (the world still the canvas before the combatants)
+//  the world is the wide arena's, which moves with the shake: g_bwBand)
+```
+
+Above `if (f.vm && getenv("CT_OBJDUMP")) {`:
+
+```
+// CT_BAGDUMP: the shared inventory + the purse, the output of the seven script opcodes that call
+// $C1:8003 (0xC7/0xC9/0xCA/0xCB items, 0xCC/0xCD/0xCE gold; move.c CtVmItemFamily). $7E:2400 is the
+// id array and $7E:2500 the parallel counts (C1/D005), $7E:2C53 the 24-bit LE gold (C1/D0A2). A
+// script's item grant has no other headless signature; famops counts the ops that ran.
+// CT_OBJDUMP=<n>: the per-object facing + tile from the ROM's arrays: $7E:1600,X (facing),
+// $7E:1801,X / $7E:1881,X (tile x/y), obj*2 strided. This is what the face-toward ops 0xA8/0xA9 and
+// the party-slot table $0197 produce; a facing is not in the frame fnv unless the sprite is on screen,
+// and `selftest: playeranim` reports the lead only.
+```

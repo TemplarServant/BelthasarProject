@@ -305,3 +305,35 @@ the comment as it stood.
       ($1D0C-8, $1D23-4), name $02, attribute $A5E3 | $9F46 (priority 3, OBJ palette 1). VRAM names $02/$03 match
       D1/5E82 (32 bytes each), found by byte search on a capture; the upload routine is not derived. Names
       $12/$13 are blank. OBJ palette 1's colours 13-15 come from the boot's copy CC/E6D5 (FF:9E0A -> $213A).
+
+* **OBJ on both screens: the sub-pixel mask (the host's compose)** (`src/field.c`). (OBJ on both screens: the
+  priority-1 pixels -- BG3's, above every OBJ, and BG1's / BG2's, above an OBJ of priority 2 or less. A priority-0
+  pixel over an OBJ of priority 0 / 1 stays the stencil's, drawSprite -- on the field. A fight's sprites are plot()'s,
+  each with its cells' own priority (`$99B5 + cmb`), and every BG pixel that beats one is in the mask. MEASURED on the
+  rule's cartridge, playthrough leg 67 (Masa & Mune's tornado, f32382 on): TM 13, TS 10, CGWSEL 02, CGADSUB 07 on the
+  arena's lines, and the enemy's twelve OAM entries go from attribute 38 to 08 -- priority 0, under BG1 and BG2 at
+  either priority; it shows as the sub pixel added to the cave's, where the port drew it opaque on top (1474-2066 px a
+  picture).)
+* **A priority tile over a sprite that is the sub pixel** (`src/field.c`). (the sprite under it is its sub pixel,
+  mixed -- with OBJ on BOTH screens: the tile is the main screen's and the sprite showed through it. With OBJ on the
+  sub screen ALONE the tile is on the sub screen with the sprite and beats it there like anywhere: the sub pixel is
+  the tile's. MEASURED on the rule's cartridge, playthrough leg 43 (Arris Dome's info centre: TM 04, TS 13, CGWSEL 02,
+  CGADSUB 44, the room seen through BG3): Marle fallen, OAM 4-7 at y 159, attribute 2E, over BG1 tiles of priority 1
+  -- not on the picture, where the port showed her whole: 391 px on f600, 231 on f620.)
+* **A priority tile's pixel is the composed arena's** (`src/field.c`). The tile's pixel is the arena's as composed,
+  not the raw tile: a priority tile is a BG1 / BG2 pixel like any other to the rows' colour math. Measured on the
+  rule's cartridge, GATO's song (gato_wait, f1049-f1230): the beam -- BG3 on the sub screen added to BG1 / BG2,
+  CGADSUB 03 -- tints the tree's canopy and the tent's edge at the top of the cone, where the raw tiles left 443 px a
+  picture (lines 0-14, x 150-185) untinted. The port's BG3 map and tiles are the cartridge's VRAM word for word.
+* **Cells of OBJ priority 0 / 1 under the arena's layers** (`src/field.c`). ...and a cell of OBJ priority 0 or 1 is
+  behind EVERY BG1 / BG2 pixel, the low-priority tiles' too (mode 1: OBJ3 > BG1H > BG2H > OBJ2 > BG1L > BG2L > OBJ1 >
+  BG3H > OBJ0 > BG3L): it shows only where the main screen has neither -- the backdrop, BG3, or where a window took
+  the layers away. MEASURED on the rule's cartridge, playthrough leg 159 (the Lavos Core calls its bits back): `$99B8`
+  / `$99BC` 00 from f65310 -- the two enemies' attribute 08, OBJ priority 0 -- with TM 11 and no window until f65408:
+  they are not on the picture until the discs open on the backdrop; the port drew them over BG1 (1822 px on f65400).
+  With OBJ on the sub screen ALONE (TM without OBJ, the math on) the cell is a sub-screen pixel, so it is the SUB
+  screen's BG pixel that beats it: an OBJ of priority p loses where the sub screen's top BG pixel is above it
+  (CtFieldSceneObjLevels' level > p). MEASURED on the rule's cartridge, playthrough leg 22 (Manoria's cathedral, the
+  fight's boot f1143-f1195: the field's last OAM): TM 04, TS 13, CGWSEL 02, CGADSUB 24 -- object 10's cells (OAM 104 /
+  106, attribute 03: priority 0, the Naga-ette parked under the right-hand nun) are under BG1's carpet on the sub
+  screen and not on the picture; the main screen has only BG3 there, and the port drew them (34 px).

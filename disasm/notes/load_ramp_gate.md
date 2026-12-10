@@ -103,3 +103,29 @@ real-time numbering; f3294-3306 on the logical oracle) was measured here and nev
 the frame after the op, so 0A5 and 0E6 came 13 and 15 frames early. It is the op's own loop now (the first DEC in the op's
 frame, the rest at the head of each frame, the target on the frame after the jump's) and the ramp stops on the frame
 after the op instead of where the request is taken -- gate_warp_fd_family.md (the 2026-09-28 paragraph under "The host").
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+
+* **C0/2848's loop as the host runs it** (`src/field.c`, above `if (loadRamp && !inWorld && f.vm && (CtSceneSequence(f.vm) >= 0 || CtSceneGateWa`).
+  C0/2848, the load's own ramp, is a loop inside the loader, not a state of the main loop. C0/0094 calls it
+  once, between the location load and the first C0/0097 frame:
+  2848 JSR C0/286C / BNE ->2866        ; one pipeline frame; $011E != 0 skips the whole ramp
+  284D INC $19                          ; brightness, one step per frame
+  LDA $1F / PHA / STZ $1F / JSR C0/881E / PLA / STA $1F      ; controller, input dead
+  JSR C0/00BF / JSR C0/EC60                                  ; scheduler+anim, vblank
+  2860 LDA $19 / CMP #0F / BMI ->284D    ; loop while $0119 < $0F
+  2866 STZ $1E / STZ $0407
+  So the counter is $0119 itself (the byte the fade-out drain counts down), the iteration that reaches $0F runs
+  in full, and the main loop resumes on the frame after it (scene 468: $0119 = 01..0F over f52-f66 with C0/59D9
+  running in each, first main-loop frame f67).
+  ...unless the scripts it ran met op 0xFF < $90 (C0/3FAF): that op's own fade loop runs inside the C0/00BF call,
+  so the ramp never gets back to 284D / 2860 and its tail 2866 never runs -- $0119 is the op's from its frame on
+  (see ffPro). A `DE` staged by the same scripts keeps $011E = 1 for the location the target reboots into.
+* **A sound handshake inside the ramp's C0/00BF (route leg 00)** (`src/field.c`, above `else if (CtSceneMainLoopParked(f.vm)) { }       // (still inside that iteration'`).
+  The loop's C0/00BF can make a script's `JSL $C7:0004` whose handshake holds the CPU in C7's poll for frames: the
+  iteration has not come back round to 284D. MEASURED, route leg 00 (power-on, the title's exit into loc 000): the
+  ramp's first pass re-posts song `10 00` (C0/3C3C-3C41) while the SPC still takes the load's own, and the CPU sits
+  in C7/0A74-0A77 three frames -- `$0119` 01 at f324, 02 at f328. The port stepped every frame.
+  ...and on the frame it returns C0/EC60 still waits (`INC $0152`, the NMI clears it): 284D is the next frame's.

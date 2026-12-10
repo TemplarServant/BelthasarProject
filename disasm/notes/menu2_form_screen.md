@@ -1564,3 +1564,26 @@ closes with B. Four port differences, each measured on the rule's cartridge and 
 What stays: the close's song handshakes (the `$2141` wait, `11 4B`, `81 10 FF`) take f11761-f11773 on the cartridge and
 end a frame earlier in the port, so the RTL is f11773 for f11774 and the field's resume a frame early (f11798 for
 f11799) -- the SPC/C7 pace, the timing class closed on 2026-11-07.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The exchange screen's input (`src/field.c`, screen $07).** C2/E984 decodes A and B on their edge ($00F0); C2/E9E2
+  walks the graph on $F5, the d-pad's repeat byte (R, L, D, U: the first set bit). The picker C2/C7E0: A -> C2/C7F7
+  (refused on a locked entry) -> C2/C674, the first pick, `INC $68`; B -> C2/C7FF `JSR C2/CC0E / JMP C2/82B2`, the
+  menu closes (no ribbon in mode 5); else C2/C805 and the blip when $54 moved. The second pick C2/C6B9 (the Form's): A
+  -> C2/C6D0 (the swap, unless locked), B -> the cancel, both C2/C6DE's one blip and `DEC $68`; else the same move.
+* **The second pick and the swap (`src/field.c`, the Form screen).** C2/C6D0 `BIT $0F0D / BVS` refuses the second pick
+  on a locked panel (bit 6), not on slot equality; either way C2/C6DE falls through into C2/C6E7, which clears the
+  picks, stays in the picker and blips once. C2/C70C swaps the two picked entries, not the cursor cells: C2/C6A8 and
+  C2/C6D5 store $0F0D (the panel entry under the cursor) into $0F00/$0F01, and C2/C70F loads X/Y from them. After
+  C2/CD2B's compaction a cell and its roster slot differ once a slot ahead is empty.
+* **The sprite animator and the Form hover's dim (`src/field.c`).** Menu sprite animator (C2/F643's task): one tick
+  per menu frame over all seven blocks; only the Form screen asks anyone to move (C2/C973), so the other screens keep
+  the standing pose. C2/CC4F: the Form views' per-panel dim follows the live roster, not the one the chrome tilemap
+  was captured on. The ribbon tests the hover on screen: while the next tab's builder yields, the Form hover stays up
+  with C2/CC4F's map.
+* **Screen $07's close fade (`src/field.c`).** Screen $07's close is C2/CC0E's own fade (C2/83CA), not C2/82B2's: no
+  task is killed until the song is back, so BG3's wave (FF/F716, stepped above) and C2/F643's sprite blocks go on
+  under the fade. MEASURED on the rule's cartridge, playthrough leg 130 (B on f11752): `$0D10` 0D .. 00 over
+  f11753-f11760 while `$0F10/$0F11` step every second frame and Lucca's block `$1891` counts on (its frame wrapping on
+  f11754). The port faded the frozen image: the wave stood still under the fade (818-1797 px, f11756-f11761).

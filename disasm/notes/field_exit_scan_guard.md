@@ -69,3 +69,39 @@ spans, unmasked: on a map narrower than a record's coordinate it never matched. 
 qTHE_END, leg e10): loc 134 is 16 wide and its bottom exit's record is x 27, y 2F (masked cells 07-08); the lead steps into
 row 2F at f9713 and the cartridge's `$0117` rises there; the port walked on. field.c now reads the plane and the record.
 A $C3 stage (the race on 10F, route leg 47b) runs instead of the field's main loop, so no door is tested while one is open.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **C0/9CF5-9D29: the lead steps onto an exit tile** (`src/field.c`, fieldStageExit). The ROM calls no change-location
+  routine: it stages the destination into $0112..$0116 and sets the $0117 bit 7 latch, and the generic commit (C0/0C9A,
+  in CtSceneTick) copies the staged trio into $0100/$0102/$0104 once the $0119 counter drains. The bytes come from the
+  ROM's own table (@0x250000: 512 u16 local pointers, then 7-byte records), not from the baked exit asset, whose
+  derived fields cannot rebuild $0114-$0116. Record layout (assets/maps.py): +3/+4 = dest | facing<<9 | shift bits,
+  +5/+6 = the arrival cell raw (8 px cells for a world exit, tiles for a door; the loader scales).
+* **C0/A66B-A70F, the exit plane** (fieldExitPlaneWram), the last leg of C0/A33B's map build (on a load and on
+  C0/0304's rebuild after a battle): `$7E:7080` filled with $80 (64 rows of $40 at stride $100, A66B-A693), then each
+  of the location's exit records ($E5:0000, the table fieldStageExit reads, seven bytes each) stores its index ($54,
+  from 0) into its cells: the tile word & `$1E` (`$1D1E`/`$1D1F`, C0/7399's masks) and `+2`'s count. Bit 7 clear: a row
+  of count + 1 cells (A6BE-A6DA: the first AND 16-bit, then `INX / TXA / AND $1E` with an 8-bit A, so the column wraps
+  inside the row); set: a column of (count & 7F) + 1 (A6DC-A6FF: `+$100` and the 16-bit AND every step).
+
+* **The host's door test** (`src/field.c`). doors: walk onto an exit -> a scene exit reloads the dest (flags carried
+  forward); a world exit (kind 0) switches to the overworld engine at the exit's world pixels. The guard is C0/9CA1's
+  (disasm/notes/field_exit_scan_guard.md). In the ROM the door test is not a per-frame scan: C0/9C5C computes the
+  step's destination cell and only an accepted step reaches the test (`9C93 JSR C0/9C37 / 9C96 BCC ->9CA1`; the
+  blocked arm at 9C98 zeroes the velocity and returns). 9CA1's one guard is the pending-transfer latch: `LDA $0117 /
+  BIT #80 / BEQ ->9CAB / BRL ->9D2C`. The port scans the foot tile on a frame the player's own step moved the lead
+  (C0/8A6D dispatches on the velocity and reaches 9C5C only on an accepted step): a lead the load set down on an exit
+  tile tests nothing until it steps, and a move that is not the player's (a script's, the load ramp's, which runs
+  C0/881E with $1F = 0) never tests (leg 134: 0F4's gust lands the party on 0F5's arrival tile above exit 0, and a
+  1-px settle in the ramp sent the port back to 0F4). Not ported: the test against the step's destination cell rather
+  than the foot's. The latch stops the re-trigger. (--worldtest starts the lead ON the house's door, so its script
+  steps off it: stage 0's walk below.)
+* **The door test's gates** (`src/field.c`). A textbox does not block the door: C0/9CA1 tests only the latch, and a
+  plain box never touches the d-pad gate ($0162 stays 0 for op 0xBB; only a decision raises it), so the player can
+  walk out while an NPC talks. `battlePhase` stands in for "the field main loop is not running" (C0/9C5C is
+  unreachable during a fight), and `ctlLocked` for "the player controller is not running": C0/9C5C is reached from the
+  player's own step (C0/881E -> 8A6D -> 9C5C), closed whenever the d-pad gate is ($011F / $0162 / $0138, or the lead's
+  own fn running). A lead the script walks is moved by the VM mover (op 0x96 -> C0/A810), which never tests a door.
+  (...and no $C3 stage: a stage runs instead of the field's main loop -- the race's bikes cross 10F's exit cells,
+  MEASURED on route leg 47b, and the cartridge stays in the race.)

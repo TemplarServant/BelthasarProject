@@ -133,3 +133,17 @@ src/field.c: `g_colFixMap` (CGADSUB has a BG or backdrop bit, CGWSEL's high nibb
 half to apply) lets `fieldColWindowApply` run over the map's pixels with no window; a pixel the bake already gave its
 sub pixel is left alone. The frames-between drawer falls back to reprojection on such frames. Check:
 `field-picture-fixed-colour-over-the-map-vs-cartridge`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (the colour pass).
+
+* **The OBJ on the sub screen too (`g_colObjOnSub`).** With TS holding OBJ and no BG that TM does not hold, the layer
+  that wins a main pixel wins the sub pixel as well -- an OBJ pixel of palettes 4-7 is its own operand (snes/ppu.c
+  ppu_handlePixel: `secondLayer` = 4, not the backdrop, so CGADSUB's half applies). MEASURED on the rule's cartridge,
+  playthrough leg 85 (loc 0CC, the orb at (188, 75): OAM 40 / 41, attribute 29): TM = TS = 13, CGWSEL 02, CGADSUB 17 --
+  every pixel is the palette colour doubled and clamped ((8, 8, 10) -> (16, 16, 20); white stays white, at the frame's
+  brightness 13), where the port added the map's pixel under it (28-43 px, f21246-f21360).
+* **The fixed colour on the map (`g_colFixMap`), the writes.** FD/C6E7 `LDA $21 / STA $152D / LDA $000BE0 / STA $152C /
+  STA $1530`; the NMI's own write is `E0` then `$0121`, C0/EC3D-EC45. On loc 19F (leg 122 f61500 + 24) `$0121` walks
+  23..21 / 61..64 (op 0xF1's fade, C0/1F5A); the port drew no math there before.

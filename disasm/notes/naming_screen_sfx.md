@@ -763,3 +763,17 @@ Measured: playthrough leg 130, Magus's name typed in full (the screen up f9500-f
 the fifth letter; the port drew them at index 5, one letter further right: 292 px a picture. host_text.c drawNameScreen now
 clamps the index the same way. Check `field-picture-full-name-keeps-the-arrows-on-its-last-letter-vs-cartridge` (0 px,
 292 without the clamp).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **C2/E40E's RAM at the build's return (`src/field.c`, the naming screen).** C2/E201 -> C2/E40E's RAM as it stands
+  when the build returns: the character's record prefilled into $0F00 (C2/E47B-E49A: $0F0C = $2C23 + $71 x 6, MVN six
+  bytes), $0F06 = 0 (the cursor home), the grid cursor $0F08/09 from $51 (the fill's zero), and the prompt's gate:
+  C2/E528 `LDA #1D / LDX $299F / BNE ->E534`, zero (the selector's flow: the game's first naming) -> `DEC $0D9A / LDA
+  #7F` -- the prompt's windows -- then C2/E534 $0D13 := it and $299F := it. Then C2/E204 `INC $68` (0 -> 1 the
+  keyboard, 3 -> 4 the prompt) and C2/83B2's fade-in spawn (P).
+* **CT_NAMEAS, the headless bypass (`src/field.c`).** The naming screen is the shell's: op 0xC8 $C0-$FF opens screen
+  $0D through C0/0CC7, like the shop (the menu block). Test-harness bypass for headless runs that do not grade the
+  screen: CT_NAMEAS under --selftest commits the name at the park and steps over the screen with the RAM it would have
+  left (the router's selector, $2990 bit 6 from CT_ATBSEL, 0 = Active, when $299F | id is zero; C2/E40E's $299F; the
+  record). Nothing is drawn and no time passes (tools/naming_cmp.py grades the real screen).

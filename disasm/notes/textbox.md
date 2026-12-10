@@ -705,3 +705,45 @@ Detail that stood as comments in `src/host_text.c`; the code keeps the ROM refer
   0C63 / 18C6 / 739C, or what a fight's CC/E6B7 left there until the next load. Measured on the rule's cartridge,
   playthrough leg 57 (the Medina inn, f4815-f4915, after a fight with no load since): CGRAM 9-11 = 1483 / 4A51 / 7FFF and
   the hand drawn in them; the port's fixed image (the load's colours, lifted from another frame) was 115 px apart.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/field.c` (the field's palette pages, the window's tiles, map and gradient).
+
+* **The palette pages (C0/7084, C0/70E9).** The load puts the location's BG palette (`$F6:24C0 + rec[3] * $D2`, seven
+  rows of thirty bytes) at $7E:2022/2042/../20E2 (colours 1-15 of rows 1-7) by seven MVNs; C0/70E9 puts the text
+  palette `$FF:B210 + ($2991 & 7) * 16 + 2` (thirty bytes) at $2002, the three fixed words $0C63 / $18C6 / $739C at
+  $2012/$2014/$2016, and copies the base page $2000 onto the live page $2200 that the NMI uploads. A translated stage
+  inherits this CGRAM (entry 3 keeps rows 0/1 and 8-12). Rows 8-15 (the sprite palettes) are the object pass's.
+* **The two are separate steps, and the location's scripts run between them.** C0/7084 is the load's C0/00F4 leg (0100
+  JSR, and the menu reload's 01C9); C0/70E9 (the text palette, the fixed words and the copy to the live page) is
+  C0/286C's (2887 JSR), after C0/008E's object init and obj0's slot 1. What those scripts write into the base page
+  reaches the screen only through that copy: e.g. loc 071's obj0 fn1 `4E 3A 20 7E 08 00 FF 7F 50 7F AA 74` puts BG3's
+  palette 7 (the gate's cloud colours) at $7E:203A.
+* **The field window, from the ROM, in the saved colour v = $2991 & 7.** C0/6E5C uploads the 20 tiles FF/(9E10 + v *
+  0x280) (the first 0x200 bytes to VRAM $1F00, tiles 0x0F0-0x0FF; the last 0x80 to $4FC0, tiles 0x3FC-0x3FF) with
+  their plane 3 as stored; C0/70E9 (fieldPaletteText) puts FF/B210 + v * 16 + 2 on CGRAM colours 1-15 of row 0;
+  C0/29F7 writes the ten map rows through the WRAM port ($7E:F000, uploaded to $1D00 by C0/6EB0; 320 words): a top
+  border F0 (F1 F2)x15 F3, twice four weave rows (F4 / F6 edges round FC FD / FE FF pairs whose attribute alternates
+  20 and 23, F5 / F7) and a bottom border F8 (F9 FA)x15 FB. The band's colour math adds 8..1 over its first 40 lines
+  and subtracts 0..7 over the next 39, five lines a step (FD/D52D), none on the last.
+* **The window's two map uploads of the field NMI, C0/EA92's `$47` bits.** Bit 0 -> C0/6EB0, `$7E:F000` x $0280 to
+  VRAM word $1D00 (C0/29F7's rows); bit 1 -> C0/6EF1, `$7E:F000` x $0200 to VRAM word $1C00 (C0/2B78's text map). A
+  fight's return makes both again (C0/031C `JSL C0/29F7` + `LDA #09 / TSB $47`, C0/0343 `JSL C0/2B78` + `LDA #02 / TSB
+  $47`): the fight's boot wrote its OBJ sheet over those words (fieldBootObjSheet). MEASURED on the rule's cartridge,
+  playthrough leg 111 (the return from f10850): VRAM $1D00-$1DFF rewritten on f10852 and $1C00-$1CFF on f10854, both
+  to what they held before the fight; `$7E:F000` holds 29F7's rows on f10852-f10853 and 2B78's map from f10854.
+* **FD/C124's tail, `STZ $27 / JSR FD/D52D`, D = $0100, B = $7F (`fieldWindowGradientD52D`).** The window's gradient
+  records, two bytes a line (CGADSUB then COLDATA), which HDMA channel 6 (DMAP 41 -> $2131/$2132, FD/C1EE) reads for
+  the box's lines. $28 / 8 through the divider ($4204-$4206): five lines a step, remainder 0. Add ($01, BG1) at E8..E1
+  (intensity 8..1 on all three channels), five lines each, then subtract ($81) at E0..E9; 90 records,
+  $7F:1538..$15EB. Then `MVN $7F,$7F` copies $1538..$1637 onto $1600..$16FF ascending, so the source's last $38 bytes
+  are read after the copy rewrote them. The scratch $DB/$DD/$DF/$E1 (direct page, $7E:01DB..) is left as the routine
+  leaves it.
+* **C0/286C's tail, the same straight-line run after the entry fill (no script between).** C0/28A1 JSR C0/0B28 -> JSL
+  FD/C124, the HDMA tables' records. The caption plane draws with FD/C13F-C147 `$7F:14F2 = $1D81 | $1D86` (BG3SC,
+  channel 0's $2109) and FD/C1AD-C1B8 `$7F:1520 = $0BD7 / $1521 = $0BD8` (TM / TS, channel 4's $212C/$212D), so a
+  script's TM written before the load ends counts (e.g. 05C's obj0 slot 1 `4A D7 0B 7E 14`). The host writes every
+  other record FD/C124 writes there too (B = $7F), the text box's among them: channel 4's two window blocks `$1524` =
+  05 00 00 00 (BG1 + BG3: the text's lines) and `$1528` = 01 00 00 00 (BG1 alone: the band's edges), which the tables
+  FD/C2C1 builds point the box's lines at.

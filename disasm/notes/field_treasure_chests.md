@@ -261,3 +261,54 @@ C0/286C (`JSR C0/28E1`, then C0/0A50 -> C0/A712). The battle return does not re-
 its WRAM keeps the bump. `CT_CHESTDBG` prints `chestload:` for both halves; check
 `field-chest-preopened-after-door` (a CT_CHANGELOC entry into loc 26 with chest 6's flag set; 2 mutations killed).
 The §193 caveat stands for the render's half only (its asset has no b0 plane); the WRAM half reads the real bit.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/field.c`.
+
+* **The chest handler's own half, C0/16F0-176F, and the IRQ arm it requests (`$015F` bit 1, C0/EFD6-F05D).**
+
+      16F0 LDA $7E3000,X / CMP #FE / BEQ / INC $61 / CMP #E0 / BEQ   ; the lid's family: $0161 = 0 ($FE) or 1 ($E0)
+      1700 INC A / STA $7E3000,X                                     ; the WRAM map's cell is the open lid's
+      1705-1767 four tilemap words into $09B2 / $09B4 / $09B6 / $09B8: the cell at column (2 x col - $1D0A + $1D99) & 3F,
+           row (2 x row - $1D0E + $1D9A) & 1F (C0/1B36: row x 32 + column, + $400 from column 32, + $1D7C), then the one
+           to its right, the one below, and the one below right; 176C `LDA #02 / TSB $5F`
+      EFD6 LDA $61 / BNE ->F01C: the four words of $7E:BFF8 (metatile $1FF) or $7E:BF08 ($1E1) to those addresses.
+
+  The WRAM cell matters to the edge streamer, which builds from $7E:3000: with the cell left closed a row or column
+  streamed over the chest laid the closed lid back into the tilemap (MEASURED: loc 048, playthrough leg 33 f1239 --
+  118 px, the cartridge shows the open one). The handler's half (16E5 `STZ $61`, 16F0-1701): the family into $0161 and
+  the WRAM cell bumped; -1 for a cell that is no lid (16FE BRA ->1770: no request).
+* **The subsystem in four parts** (DP = $0100 in the ROM; a chest is not an event object). 1. The data: $F5:F000, 513
+  u16 local pointers (ptr[0] is also the global record base $1D06), then four-byte records: u16 tile = (tileY << 8) |
+  tileX, u16 payload (bit 15: gold = payload << 1; else bit 14: nothing; else item = payload & 0x1FF). A record with
+  word0 == 0 is an alias: word1 names the location whose records to use. 2. The plane, C0/A712: at every load $7E:70C0
+  is filled with $80 and each record's slot is stored at its tile, which C0/9AA1 then treats as solid. C0/A782
+  pre-bumps an already opened chest's metatile. 3. The probe, C0/1DF4, the A-button handler's fall-through (C0/1ADC),
+  so it runs on every A press after the object probe. Gates: $0129 == 0 and $011F != 0. It dispatches on the facing
+  through ($1E92,X); up probes two tiles ahead, the other facings one. 4. The award, C0/1E0C: the opened bit is
+  $7F:0001 + (idx >> 3), bit idx & 7. Already set -> result 2. Else it sets the bit, raises $0117 bit 1 with the tile
+  in $015D (the C0/16DC bump) and awards through JSL C1/8003 (A=1 item, A=4 gold), the leaf the script ops 0xCA/0xCD
+  use. The box is C0/1F87's machine with $0154 bit 5 set; its strings are the $DE:FF00 table ("Got 1 {item}!", "Found
+  {num}G!", "Empty!"), drawn through the field's own window. Not ported: the C2/0003 message-box renderer. The box
+  takes no control lock: the player can walk while it is up.
+* **C0/A712-A7A8 in the WRAM image (`fieldChestPrebumpWram`).** Inside C0/A712's walk of the location's $F5:F000
+  records (it runs right after C0/A33B's map build, on a load and on every reload). First the plane (A712-A77E):
+  `$7E:70C0` filled with $80 (64 rows of $40 at stride $100: the first row by STA, then 63 MVNs) and each record's slot
+  (the walk's count $54) at `$7E:70C0 + (tile & $1E)`. The port's collision keeps its own copy (fieldLoad's
+  g_collRam); this is the image the ROM's readers and a battle's return see. Then the pre-bump of an opened chest
+  (A782-A7A8): `A782 JSR C0/A7BC / BCC` (the record's bit in the live $7F:0001+), `A787 LDA $7E30C0,X / BIT #01 / BEQ`,
+  then `A78F LDA $7E3000,X / CMP #FE / BEQ -> LDA #FF` or `CMP #E0 / BNE -> LDA #E1`, `STA $7E3000,X`. X = the record's
+  tile & the map's masks $1D1E/$1D1F (C0/7399). The render's copy of the map takes the same bump in fieldLoad. The
+  ROM's order is C0/286C's: `JSR C0/28E1` (the opened doors), then C0/0A50 -> C0/A712, so the port runs it right after
+  fieldDoorListApply at those sites.
+* **The pre-bump in fieldLoad.** It runs before the bake, as before the map upload on the cartridge: the bumped id is
+  what the tiles are drawn from. Its one gate is not portable: A78B tests $7E30C0,X bit 0, which the packed collision
+  asset drops (b0 is kept as `shp << 2`). Every shipped chest tile has it set, so the id test C0/16F4 alone selects
+  the same tiles; re-derive from a b0 plane if one is ever packed.
+* **The treasure message.** $DE:FF00 is a 5-entry u16 pointer table into bank $DE; C0/20F2 hands C2/0003 the result
+  code $012A as the index ($020C) with that table ($020D = $FF00, $020F = $DE, selected by the $0154 bit 5 set at
+  C0/1F0E). Entry 0 = "Got 1 {item}!", 1 = "Found {num}G!", 2 = "Empty!", decoded with the dialogue's token rules
+  (assets/text.py): 0x06 = newline + 3 spaces, 0xEF = space, 0x21-0x9F = a dictionary substring ($DE:FA00, 128 u16
+  pointers then [len][tokens]), 0xA0+ = a character, 0x1F = the item name, 0x0E = the number. The leading spaces are
+  the ROM's centring, and the leading 0x06 puts the text on the window's second line.

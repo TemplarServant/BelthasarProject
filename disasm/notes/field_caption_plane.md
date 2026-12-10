@@ -219,3 +219,13 @@ WRAM was the cartridge's on every frame; its picture was not:
 
 tools/chest_box_close_cmp.py: 188 -> 230 of 320 frames identical (f203-245 exact); the rest are the chest box's typewriter
 residuals pinned before.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* The endings' staff roll writes BG3 through WRAM, not through the map: ops 0x2A/0x2B have C0/274D zero $7E:C800
+  (C0/75A0) and the NMI upload it over BG3's tilemap halves (C0/7F5D VRAM $7000, C0/7F58 $7400); op 0x32 has C0/278F
+  write a line of the ASCII credits $FD:A000 into $7E:D800 and the NMI's C0/EC77 upload it at $0BE5 (move.c
+  CtVmCaption274D / CtVmCaptionNmi); op 0x29 DMAs the caption font to the BG3 characters at $5000. From the first such
+  upload into BG3's map the port's bake leaves BG3 out (CtFieldSceneSetVramLayers) and the compose draws it from the
+  host's VRAM image (fieldBg3PlaneRow), until a build from the map replaces it (the entry fill C0/0AD8,
+  fieldEntryTilemapFill; op 0xE5's style 4, the NMI's EB2F arm).

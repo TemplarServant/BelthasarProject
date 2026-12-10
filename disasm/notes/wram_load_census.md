@@ -573,3 +573,14 @@ arm, where it spawned one object and died instead of building the world
 The other four ($0104, $1BA7, $1BA8, $1BAA) are UNTOUCHED: no measurement was taken for them here
 and none of them has a demonstrated effect yet. $1BA7 is load-written anyway (the init runner's
 16-bit `58F0 STZ $1B80,X` clears the $1BA6/$1BA7 pair), so its seed only survives to the first load.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (kWramLifeProbe).
+
+* **CT_WRAMLIFE=1 pins the lifetime rule itself.** On the first location load it stamps a sentinel into probe addresses
+  drawn from the write census; on every later load it reports, per address, whether the byte survived. The expected
+  pattern is the derivation (sec. 1): dead inside the four windows the ROM clears, alive elsewhere. Every probe address
+  must also survive a world load, because the check's driver crosses the overworld, which writes the object array
+  $0B30-$1B30 and the entry records from $7E:7E00 (past $8000). The survivors live in [$1BAB, $3000), between the $1B9B
+  song table and the map grids.

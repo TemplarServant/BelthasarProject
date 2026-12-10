@@ -602,3 +602,26 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   C1/55FE (`STZ $A15B,X`) -> C1/5603 (`LDA $A4F0,X`, the op's length) and lets the thread go on. So the CT_PC_ACT_*
   constants count from the arrival, except the first three (from dispatch). They are observed constants; the dossier
   has the captures.
+
+* **CT_BATTLESHOT_AT=<frame> (V2/V3)** (`src/field.c`). A --battletest fight (CT_BATTLE_MASHA/SCRIPT) runs the whole
+  battle inside one CtBattleRun call, so the plain CT_BATTLESHOT captures only the post-resolve frame. This rides the
+  host's per-module-frame h->frame callback to snapshot the combatant and action-feedback layers (no field BG) at a
+  chosen liveHost.frames value, in the same [u32 w][u32 h][RGB] CT_BATTLESHOT format. Inert unless both CT_BATTLESHOT
+  and CT_BATTLESHOT_AT (or _ON) are set.
+* **CT_BATTLESHOT_ON=<event>[#N][+F]**: take the shot F frames after the Nth occurrence of a named battleTrace event
+  (default N=1, F=0) instead of at a fixed frame, so the shot follows the moment when a fight's timing moves.
+  `CT_BATTLESHOT_ON=strike+18` = 18f after the first strike; `CT_BATTLESHOT_ON=act-end#3` = the third action's end.
+  The vocabulary is battleTrace's own: strike, act-end, death, enemy-arrive, enemy-think, victory, target-select,
+  end-teardown, ... N counts occurrences, and battleTrace counts them itself (h->watchSeen): one frame may fire
+  several events, so polling the last event once per frame would miss some.
+
+* **The arena's colour math and screens (the host's bake)** (`src/field.c`). ...and with the battle's colour math, not
+  the map header's: the arena's lines take CGWSEL/CGADSUB from the shadow block the battle's NMI ships ($BE95 CGWSEL
+  CGADSUB COLDATA SETINI, D1/E7BB: HDMA channel 3, CtBattleFxLayerCompose). They are the field's until an effect
+  changes them: e.g. the Frog Squash's load clears CGWSEL (CD:0F3F -> 00, the sub screen no longer added) and CD/0CF6
+  puts 02 03 back at its teardown, so a sub-screen glow vanishes through the tech. Only once the battle's NMI has
+  shipped them (its first frame still has the field's registers). ...and the layer designations: TM/TS from the same
+  HDMA's channel 4 ($BE8D TM TS TMW TSW, D1/E7AF's commit of $BE89) and BG3's tilemap from channel 0 ($BC85: BG1SC
+  BG2SC BG3SC BG4SC). An effect's load can rewrite both (Fire Whirl, 3C: `$BE8D` 04 13 -> 13 13, `$BC87` 71 -> 7C,
+  CD/0F42..: BG3 to the effect's map), so BG1/BG2 move from the sub screen to the main one. BG3 on the effect's
+  tilemap ($7C00 on: battleFxBg3PixelP's window) is the compositor's, so the bake leaves it out.

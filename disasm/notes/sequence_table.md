@@ -2913,3 +2913,51 @@ sides, the stage's `$08`, `$038D` and END f85144 included). Every 20th picture f
 maps coincide 422-777 px -- the room's torch and candle flames, a tile-animation phase the field had before the vortex
 (f83980, at its best lag -3: 678 px at the same place) -- and 7000-25000 px elsewhere: the warp's pace and, with it, the
 flash's blocks.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **C0/A415-A456, in the map build** (`src/field.c`): `LDA $7EB504 / STA $50` (byte 4 of the map image C0/A33B put at
+  $7E:B500), then `$0BD7 = ($50 & 07) | (($50 & 08) << 1)` and `$0BD8 = (($50 & 70) >> 4) | (($50 & 80) >> 3)`, each
+  `AND #13` when `$01BB` is set. The battle staging copies them to $2C66/$2C67 (C0/0691) and the effect load reads bit
+  2 of their OR to run a fifteen-packet clear (CD/0F16-0F25): loc 07D has it (byte 4 = 4B -> $0BD8 = 04), loc 0AD does
+  not (0B -> 00).
+* **The field's VRAM image (sec. 11.11).** The port's field draws from its own data, but a translated stage inherits
+  the PPU as the field left it: entry 3 DMA-reads BG1's tilemap rows at $6140 and keeps the characters at $2000-$37FF.
+  So the load writes what C0/0960/6D2F/6DCF upload (the tileset's packets, the BG3 tileset) into this image and keeps
+  the assembly C0/09DD put at $7E:B000 (a tileset-less location, e.g. 1B1, keeps the previous one). The entry's
+  tilemap fill (C0/794E and its twins) runs on the first field frame after the first VM tick, after the init scripts,
+  so 06B's `FF 63` hands entry 3 a tilemap still holding 1B1's fill. Not modelled: the sprite sheets ($0000-$1FFF,
+  $4FC0) and the streamer's rows; the stage rewrites what it draws with.
+* **The battle's field-side sound routines.** C0/1BAB (enter) and C0/1BE6 (exit) each make `JSL $C7:0004` posts;
+  CT_SNDTRACE=1 prints one like the VM's own posts, to read beside an oracle PEEK_WRITEWATCH=1E00:4 run.
+
+Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+
+* **CT_OWBOAT_SHOT / CT_OWBOOTSTRAP (the overworld bootstrap diagnostic, sec. 9.4)** (`src/field.c`, above `if (getenv("CT_OWBOOTSTRAP") && haveWorld) {`).
+  headless verify: CT_OWBOAT_SHOT=<out.raw> -> enter the overworld next to the coastal boat,
+  run the ambient VM a couple of seconds, and write the composed 256x224 view (the boat renders and
+  bobs). Player is placed offset from the boat so it doesn't sit on top of it.
+  CT_OWBOOTSTRAP=<world>: diagnostic for sequence_table.md 9.4. On an overworld entry the ROM spawns one object
+  (class $0F63, script $7F:0400; `--monitor 7E0C37:3 --writer` shows C2/04F7 install pointer $0400 first) and
+  that script's op $09s spawn the rest (`09 DB 04 7F / 09 00 05 7F / 09 C3 04 7F` at the head of the blob). This
+  runs the bootstrap on the port's VM and compares what it builds with the capture.
+
+* **The pad latch under a native $C3 stage (`src/field.c`).** C0/EC15's pad latch: after the compare, before the
+  field's tick -- the field's NMI. A native $C3 stage has its own (C3/08D0: the pad into `$02` alone, C3/0A99), so
+  while one is open the field's latch does not run and `$00F0-$00FF` are the stage's scratch: entry 5's RNG C3/02DD
+  folds `$F0` / `$F2` / `$F4` in, which its records' step $77E7 and its setup's $5872 leave there. MEASURED on the
+  rule's cartridge, playthrough leg 95: `$F0-$F5` 00 00 F0 00 B0 AF on row f84226, where the port's latch had zeroed
+  them every frame and the vortex's flashes were other draws.
+* **The $C3 sequences' hand-over (`src/field.c`).** The $C3 special sequences (event op 0xFF, operand < $90;
+  disasm/notes/sequence_table.md) C0/3FBB fades to black, C0/3FD6 resets the stack and C0/3FE0 `JML $C3:0000` hands
+  the operand over: $C3:0038 stores it at $0384, $C3:0056-306F LZ-decompresses $C3:1313 (34175 bytes) into $7E:3000
+  and jumps there, and $7E:3003 dispatches `$0384 & 1F` through the table at $7E:3043 (entry 2 = $7E:5978, the title;
+  the attract's `FF 60`, `FF 61` are other entries). Every sequence ends with $7E:303B `LDX #06FF / TXS / JML
+  $C0:0000`, so the field re-enters at C0/0066 and the location's script runs from the top.
+* **The ending in the host (`src/field.c`).** The ending (stage 1: its logic). Entries 10, 11, 14, 15 (`FF 2A` / `FF
+  2B` in scene 81, `FF 2E` / `FF 2F` in scene 90) are one setup, $7E:8538: seq_ending.c runs the stage over the host's
+  WRAM, its scripts keeping time with the song the field left playing (bit 5: no driver reset). `FF 2B` ends on its
+  own fade and the teardown reboots into the location obj10 staged (`CHANGELOC 02D`); `FF 2E` / `FF 2F` stay on "The
+  End" until the soft reset. The opening is priced like the race's, per entry (CtEndingStageSetupCycles;
+  sequence_table.md sec. 13). Its picture is native (seq_endingpic.c) for entries 11, 14 and 15. Not ported: entry
+  10's picture (black).

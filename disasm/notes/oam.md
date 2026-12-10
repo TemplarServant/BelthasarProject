@@ -550,3 +550,49 @@ field-gate-lead-pc-obeys-its-priority-byte) run it explicitly (CT_OAMRENDER=0) -
 the Telepod are graded by the transition and arrival checks against the cartridge; rom-free-no-dump-gate pins the
 demo's picture hash, which changes at the flip (f4217); the playthrough legs with the switch on: every leg read so far
 equals its pin.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (the sprite drawers).
+
+* **A fight's sprites as sub pixels (`g_bObjSubPrio`).** The field's TM / TS / CGADSUB stand through a fight outside the
+  HUD's lines, so a fight's sprites are the same OBJ layer under the same screens. MEASURED, the rule's cartridge,
+  Magus's castle loc 1BF (playthrough leg 95: TM 1D, TS 19, half-add of the sub screen): the Vamps and Marle's head are
+  seen THROUGH the mist, BG3's priority tiles.
+* **A fight's boot draw is mixed once.** A boot draw's pixel (fieldOamDraw's `g_oamOvBattle`) goes to plot(), which makes
+  it the sub pixel itself. Mixed in spritePixels too, the sprite under BG3's priority tiles took the main pixel twice --
+  (BG3 + (BG3 + OBJ) / 2) / 2. MEASURED on the rule's cartridge, playthrough leg 65 (loc 091's ambush, the upload
+  f253-f312): the girl's cells (OAM 28 / 30, palette 6, priority 2) under the mist are (OBJ + BG3) / 2 -- (90, 41, 24) at
+  (125, 150) from OBJ (132, 24, 0) and BG3 (49, 57, 57) -- where the port drew (66, 49, 41); Lucca's cells the same (342
+  px a picture through the boot).
+* **drawSprite's colours (`shadowRow`).** The ROM draws OBJs with CGRAM, fed from the WRAM shadow (OBJ palette `slot` =
+  16 BGR555 words). Every writer meets there: the allocator's 24-byte claim/share upload (C0/71BC/724B/72E3, colours
+  1-12 = the $E4:0000 record the asset was baked from), op 0x88's inline blob (C0/49F8, any colour index: Manoria's flame
+  blue at 2-6, Frog's weapon row at 13-15), the $C2 party epilogue's weapon rows (C2/8358 -> $21BA/$21DA/$21FA). The
+  baked palette carries only the record's 12 colours and pads 13-15 black. `shadowRow` = the 32-byte row for the object's
+  slot ($0F81,X >> 1) on the live page $7E:2300 (+ slot*32), the one the NMI uploads: the per-frame effect records
+  (FD/E39C, src/objslot.c: op 0x88's fades, scales and the FD/E532 rotation) write only that page; every other writer
+  puts the same bytes on both pages (the allocator's two MVNs, the blob's two, C0/48C0's restore, C0/70E9's whole-page
+  copy at the load). Colour 0 is transparent regardless.
+* **A row of zeros is the row: fifteen black colours.** A colour record's fade-in starts there -- MEASURED on the rule's
+  cartridge, playthrough leg 127 (the Blackbird's wing, loc 16B, the Golem Boss, object $2A): the allocator uploads its
+  row `$2340-$235F` on f406 (C0:730D), the record zeroes all of it on f410 (FD:E699) and takes its first step on f413
+  (`$2344` = 2104); the pictures show the black circle it stands on, and nothing of it, until then. The drawer used to
+  keep the sheet's baked colours for a row with colours 1-15 all zero (`no image to upload from`): the boss in full
+  colour for three pictures before its fade from black (1676 px each). Only a caller with no row keeps the sheet's.
+* **Stage 2, the per-line limits (fieldOamDraw).** Stage 2 was the user's decision of 2026-11-17 and is on by default
+  since then (the default flips once the pictures are the cartridge's wherever the sheet drawer's were -- the suite, the
+  140 playthrough legs and the demo). Each entry's tag keeps the frames between on their object (CtMotSprite) and the
+  window clip on its object's rule. The limits: a range over means the rest are not drawn there; the slivers are fetched
+  each entry's left to right. MEASURED on the rule's cartridge, playthrough leg 12 (the Gate's room, the five sparkles):
+  line 51 holds 18 entries and 36 slivers on f2100-f2101; entry 6's two are dropped and the sprite under it shows (the
+  cartridge's OBJ layer alone: 212184 at (126,51) on f2101, EFE742 at (133,51) on f2102) -- 2 px the asset drawer and
+  this pass drew from entry 6 before the limit.
+
+* **The return's draw pass, as the host comments had it** (`src/field.c`). C0/0304-0311 (`LDX #0900 / STX $7D`, `#0770
+  / $7F`, `#08A0 / $7B`): the draw pass's three stale marks set to their groups' ends, so the pass hides every entry
+  the fight left in the OAM mirror; and C0/072B `JSR C0/B271`, the pass itself, after the two epilogues (C0/0715 =
+  0723 JSR C0/076B / 0726 JSR C0/0871 / 072B JSR C0/B271): the mirror is the field's again from the return's first
+  frame, the objects on the frames the epilogue gave them. MEASURED on the rule's cartridge, the attract after its 07D
+  fight (the oracle's f5087): the mirror's default group holds the field's Hench and party (tiles 40-4E, attribute
+  24); the port's still held the fight's own (tiles C0-CE, attribute 30) until its main loop's first pass.

@@ -463,3 +463,19 @@ lucca-idle` (Lucca idle 0x31 + selector 0x05 + Naga staging ×4), `field-battle-
 34/48/128, pals {2,3,3}, Frog 3-digit HP, selector, Diablos staging ×3), `field-battle-bat9-frog-bracket`
 (the §2.4 corners + box2), `field-battle-bat9-return` (SKIP-pending). Quick 67/0/1, FULL 89/0/3 (baseline
 +4 green +1 skip, ZERO regressions).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **CT_BATTLE_RENDERWRAM=<128KB wram>** (`src/field.c`): render the three-PC battle surface (idle stances, active-PC
+  bracket, HUD strip) from a mid-battle WRAM seed, print a signature line and dump the frame. Mid-command captures
+  (sec. 7) have no D8 to re-fire for --battletest, so they render through the same battleStanceRender /
+  battleBracketRender / CtBattleHudRender the interactive compose calls, with the seed's WRAM and a synthetic host
+  (frames past every render gate). Env: CT_BATTLEHUD_PHASE overrides the phase; CT_BATTLE_RENDER_SETACT=<seat> patches
+  $95D5/$95DC/$A6D9 to make that seat active and queued (in play, battle.c's L/R cycle reaches that state);
+  CT_BATTLE_RENDEROUT=<raw> dumps the [u32 w][u32 h][RGB] frame.
+* **CT_BATTLE_IDLETRACE**: before the render, run the idle-tick cursor walk (battle.c battleIdleWalk) from the seed's
+  own walk state ($A4, $9694, $969C, $9907, $9925, the $97D9/$9799 rows, $974A/$5E0D, $96DE/$96E9) for
+  CT_BATTLE_IDLESWEEP frames (default 682); CT_BATTLE_WALKTRACE prints every commit/tick/defer. The seed is the
+  oracle's f0, so the output compares line by line with the oracle's $9907/$969C/$9694 diff on the same capture, up to
+  the first mover-driven facing change (this host runs no mover). The phase is the seed's $E5 (1 = the CPU in the
+  idle tick's first wait, 0 = its second).

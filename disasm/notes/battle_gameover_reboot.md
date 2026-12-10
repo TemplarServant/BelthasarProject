@@ -154,3 +154,10 @@ both. Port, the same fight from `forest_pre_wrapped` with `CT_BATTLE_PCHP=1`: pr
 (press + 16, the cartridge's) -> 1B1 at f1081 = reset + 65 against the cartridge's 64 real frames. Check
 `field-gameover-reboots-to-title`.
 
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The defeat path C0/02A0, as the host comment had it** (`src/field.c`). The ROM keeps ticking the world one frame
+  at a time (JSR C0/00EB = JSR C0/881E + JSR C0/00DE) while waiting for any button edge on $00F6/$00F0; then it ramps
+  the screen brightness down one step per frame (DEC $19 + JSR C0/881E + JSL FD/FFF7 + JSR C0/EC60; the player
+  controller still runs); then C0/0B4E quiesces the PPU/IRQ, SP := $06FF, and BRL ->000E reboots into the reset-time
+  init. Stages (a) and (b) are ported in the host's main loop (goPhase); (c)'s gap is noted there.

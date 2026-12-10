@@ -384,3 +384,23 @@ tools/_gen_atbsel.py --verify` (0/57344).
 * The typewriter's empty-box bake is applied inside the description window only ($FF:C429 op 04 at tile (2,16), 28 x
   10; BG1/BG2 V scroll 1023): it used to cover the whole patch rect and put the WAIT hand on ACTIVE for the pen's first
   steps.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (the ATB selector's host drawing).
+
+* **The baked screen.** Two static oracle-captured states (cursor row 0 ACTIVE, row 1 WAIT) baked as indexed full
+  frames (src/atbsel.h); row 1 = row 0 with a small override patch (the description text and the hand cursor). `row`
+  selects which; `fade` (0..16) ramps the modal from/to black, like drawNameScreen. The bake is the oracle's frame, its
+  rows NS_HEAD below the picture's lines.
+* **The description typewriter.** The ROM redraws the text 2 characters per frame on every row change (C2/E5D3 stages
+  it at C2/E239; $0DC9 = 2 is an immediate at C2/E5FB; the task yield C2/821E paces one frame per pair), and a line ends
+  with one frame that draws nothing: the newline 0x05 and the terminator 0x00 both return early from C2/58B2 without
+  spending the budget. The baked screen can do this because the reveal is a clean left-of-pen prefix: frame N is the
+  settled bitmap where x < TEXT_X + pen and the empty box where x >= it. The pens are ROM data (the $C2:60E6 width table
+  over the $FF:CF3B string, from the $0DD2 = 8 indent). atbSelRevealFrames returns the number of drawn frames a full
+  reveal takes, so the caller knows when it is over.
+* **Mid-reveal.** Right of the write head the line still shows the empty box, inside the description window only. The
+  typewriter's text is BG1 in that window ($FF:C429, C2/E576's display list: op 04 at tile (2,16), 28 x 10; BG1/BG2 V
+  scroll 1023: the picture's lines 128-207, the bake's rows 136-215); the hand is a sprite above it, which the typewriter
+  never touches. (The empty-box bake spans the patch rect y93-173 with the hand on WAIT, so it is used from row 128.)

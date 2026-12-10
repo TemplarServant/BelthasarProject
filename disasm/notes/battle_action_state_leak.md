@@ -137,3 +137,10 @@ pinned by `field-battle-slot3-enemy-renders` on a one-byte variant of the forest
   DEX / BPL` = `$5D80..$5E0C` (the interpreter's `$5D80` store file -- `$5D9B` is the background program's run flag --
   and the ladder's own bytes), `LDX #0A / LDA #FF / STA $A014,X / STZ $A3D4,X / STZ $A4A4,X / STZ $A4AF,X / STZ
   $A0DC,X / DEX / BPL` (the eleven roles to FF), and `STZ $9876` (the script's end-action count).
+
+* **JSL C1/0000 (C0/18A7): the host starts fresh on every fight** (`src/field.c`, the `memset(h, 0, sizeof *h)` before
+  CtBattleBegin). The module starts from its own init on every fight (its work state cleared -- CtBattleBegin's clears
+  stand in for the parts of that init the WRAM staging lacks); the host is the port's half of that per-fight state, so
+  it starts fresh there too. Kept from one fight to the next, the Dragon Tank's script interpreter ($asc*, anim*, the
+  pending targets) froze the next fight of the same process (Lab 16: no command window after the first, leg 38 played
+  from leg 35) while a fresh process won it. (The main loop sets the frame's pad and the boot's post after that call.)

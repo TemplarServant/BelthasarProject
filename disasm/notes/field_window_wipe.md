@@ -457,3 +457,32 @@ field, 3 + 96 world, 379 + 281 stage) and finds all 1015 identical (check wipe-n
 Not covered by a cartridge call: the 2300 A.D. haze (C6/E27E from the world map, not in the attract). It runs the same
 routine through the same entry; its `$50` mode is whatever its object's +$22 holds, and the native code follows the ROM for
 any mode (`CMP #01` for the fill byte, `CMP #02` for the walk's direction and first carry).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/field.c` (fieldWipeWindow and the picture's table).
+
+* **The window wipe's per-line window 2 (sec. 5).** The edge HDMA channel 7 hands line `line` (1..224) while a wipe's
+  shadows are armed, from the host's 128 KB WRAM: FD/C477 builds the channel's table as `E4 <T> F0 <T+64> 00` (indirect
+  repeat, 100 lines then 112, then the channel ends and the register keeps its last value) with T = $7F:17C8 when
+  `$0351` bit 0 is clear, $7F:18A8 when set; the data bytes are what C3/01E4 wrote. The host returns the window's
+  [l, r] on that line and 1, or 0 when nothing is masked: TMW ($7F:1522) clear, or no wipe ($0350 = 0).
+* **The mask outlives the wipe.** The window registers keep the last value HDMA channel 7 gave them when the channel
+  stops, and TMW ($7F:1522) decides whether the layers are windowed at all. The opening wipes tear it down themselves
+  (`C0/406C` (op 92) / `C0/40FE` (93): `STZ $39`, `$7F1522 = $7F1523 = 0`, `$0BD9/DA/DB/DD = 0`; C0/2307 does the same
+  from C0/22D8's else arm, only for `$013C < 2`). The closing ones (94/95, `$013C` 3 and 2) do not: their completion
+  writes `$19 = 0` and `$0139 = 0` and leaves TMW at $17 with the edge fully closed, so the screen stays black after
+  the curtain shuts.
+* **Which table the channel reads this frame.** The NMI before the frame's call (FD/C1EE) programmed the set $0153
+  bit 0 named then (clear -> set A $11E1, set -> set B $1499), and C2C1 flipped the bit after building; read by the
+  host after this frame's C0/00C7 (ct_vm.c CtSceneTick), the bit is flipped once more, so bit set -> set A. The sets'
+  pointers never move (`$7F:11E1 = E4 A8 18 F0 0C 19`: $18A8, then $190C; `$7F:1499 = E4 C8 17 F0 2C 18`: $17C8, then
+  $182C), while the calls write their window into $17C8 (odd $0351) and $18A8 (even) and $0153 flips every frame, so
+  the channel shows each call's table one frame later, a new step every frame.
+* **What the frame after this one's NMI shows (`g_wipeNext`):** the picture the port presents for this frame (the
+  field's logic frame P is the cartridge's picture P+2). That NMI programs channel 7 with the set $0153 names now
+  (C2C1 flipped it this frame: clear -> set A, data $18A8; set -> set B, $17C8), and the channel reads the set's data
+  live while the next iteration runs. C0/00B1's C0/22D8 call is at its head, before the lines are drawn, so the data
+  is the buffer after the next call (which writes $17C8 on an odd $0351, $18A8 on an even one). The shadows the gates
+  read (TMW, $0BD9, the fixed edges) are the ones that NMI uploads: this frame's. See also gate_warp_fd_family.md
+  sec. 10.

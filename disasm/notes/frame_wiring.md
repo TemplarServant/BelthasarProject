@@ -3344,3 +3344,15 @@ in the queue; the port's `dead` never cleared. A killed object is skipped at `5A
 the runner (`5A66`) runs whatever was queued with no look at `$1100`
 (`attract-kill-revive-and-pc-arms-112-vs-logical-oracle`; the Manoria nuns lockstep lost seven divergent
 counts with it).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (fieldPadNmi).
+
+* **The pad latch C2/84D2 (`JSL C2/8002`) and this host's phase.** Called from all three modules' NMI (field C0/EC15,
+  overworld C2/031B, battle CD/091A / CD/09C6). Readers include field op 0x2D (C0/66A5) and overworld op 0x23 (C2/148B,
+  the attract's "a button aborts the demo"). Phase, a convention of this host: the console's input reaches the game one
+  frame after the press, but the field and overworld ticks take the input of their own frame, and the lockstep compares
+  around that. The pad latch follows the same convention (built from this frame's word, before the tick) so its readers
+  stay in step with the other inputs. The battle keeps the previous frame's word (g_padAutoRead): it counts its frames
+  against the cartridge's battle states, and its run-away counter reads $4218 a frame late (battle.c).

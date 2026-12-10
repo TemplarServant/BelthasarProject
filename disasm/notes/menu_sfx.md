@@ -430,3 +430,35 @@ Common `env`: `SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`, `CT_AUDIO_FORCE=
 
 **Anchor every check on the EVENT (posts/events/silences), never on a frame number** — the repo has
 already had a frame-pinned SFX check rot green with its mutation alive.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (the menu's sound posts).
+
+* **C2/EB03, the stager, whole.** EB03 `LDX #18 / STX $1E00` (cmd $18 = play SFX); EB08 `STA $1E01` (the id, A from the
+  caller); EB0B `LDA $0D76 / BNE ->EB1E` (throttle: non-zero -> operands written, post skipped); EB10 `LDA #03 / STA
+  $0D76` (an accepted post re-arms it to 3); EB15 `LDA #80 / STA $1E02` (pan $80); EB1A `JSL $C7:0004`. $0D76 is
+  decremented once per frame by the menu frame handler (C2/845E `LDA $0D76 / BEQ` + C2/8463 `DEC $0D76`), so at most one
+  menu blip every 3 frames. C2/EAC2 (`LDA #00 / JSR EB03`, 89 call sites) is the generic cursor blip. On the ATB screen
+  the row change is the only sound; A-confirm only writes $2990 (C2:E256). CT_MENUSFX_COUNT's tallies are printed as one
+  summary line at the end of the run with both numbers (a running count per post would let a substring-matching check
+  pass with the throttle removed).
+* **The mode-3 open prelude, C2/8096.** C2/80AA `LDA #70 / STA $1E00 / STZ $1E01 / JSL` ($1E02 not written); C2/80B6
+  `LDA #18 / STA $1E00 / LDA #FF / STA $1E01 / LDA #80 / STA $1E02 / JSL`; C2/80C9 `LDA #19 / STA $1E00 / JSL` (operands
+  carried); C2/80D2 `LDA #82 / STA $1E00 / LDA #01 / STA $1E01 / LDA #FF / STA $1E02 / JSL`; C2/80E5 `LDA #83 / STA $1E00
+  / JSL` (operands carried). None goes through C2/EB03: direct stores plus a JSL. The $70 is a music resume ($1E01 = 0),
+  normally a no-op (C7/08ED CMP $11 / BEQ exits without touching $2140 when the pause shadow matches). $18 id $FF is
+  stop-all-SFX (audio_commands.md). Not derived: what $82/$83 (raw Akao commands) do; they change no DSP master/echo
+  volume and no voice count. The naming screen opens through the same `JSL $C2:8000` (op 0xC8 -> C0/0CF2 -> C2/8000).
+* **The prelude's place in SPC time.** The shell opens with the NMI off (C0/0B5D, 4,126 master cycles into its frame)
+  and works 251,806 cycles before C2/80AA's JSL reaches its first poll: the prelude's first store stands 263,564 master
+  cycles past the vblank (line 156 h 312), not at the frame's start. And the open's frame is two of the SPC's: the
+  cartridge's iteration there runs through two vblanks before it waits again -- MEASURED on the rule's cartridge, route
+  leg 55 (the End of Time, an A on the save point at f2860; CT_ORACLE_LOGICAL_TRACE, PEEK_APUTRACE's END lines): the
+  three iterations f2890-f2892 end on line 47, line 139 and line 225 and take 39,696 / 23,058 / 5,595 SPC cycles, four
+  frames' worth, where the iterations before and after take 17,088 each. The port posted the prelude at its frame's start
+  and gave the open three frames of SPC, so every sound after a menu came a frame early by the SPC's clock (and the
+  driver's fade lattice stood a frame off for the rest of the room). menuPreludeSpc: the lead before the posts (owed by
+  the frame's slice, CtAudioAdvance), one more frame of SPC after them.
+* **The menu d-pad repeat.** `$19` (1 while nothing is held) is decremented (floor 0) each time $F4 fires (C2/8473); the
+  config cycle C2/C164 reads $F5's copy $5A. On the oracle: the press, the next step 32 frames later, then every 5.

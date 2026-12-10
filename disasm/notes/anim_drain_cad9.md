@@ -1057,3 +1057,18 @@ nothing there now.
 Checks: field-picture-latched-object-waits-for-its-template-vs-cartridge, field-picture-staged-objects-show-one-by-one-
 vs-cartridge (the state cut on f1530; `lag=-2`; one mutation, shared). Not done: the LEAD and the widescreen's side
 sprites, which the host draws apart from this loop.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The host's read of $0F01,X; class 3** (`src/field.c`). Render from $0F01,X. The ROM's anim drain (C0/CA76 ->
+  C0/CAD9, in CtSceneTick's frame legs) writes each object's current OAM assembly frame to $0F01,X every tick, and the
+  OAM builder (oam.c CtDecodeSpriteAssembly) reads that byte. With the legs live the NPC frame is the drain's; the
+  host ticker (animTickActor, a C model of C0/C98A/CA0F) is the fallback for hosts without the ROM image. (The lead PC
+  is drawn from the same byte in its own block below.) $FF is CAD9's "no frame yet" sentinel. Class 3 shows what
+  C0/E12A staged: frame 0. A sprite of 24 pieces ($1201,X & 3 = 3) never goes through the drain (C0/CAD9's class
+  dispatch rejects it, and so does the CB0A twin at CB2F). Its picture is staged once, when op 0x83 loads it (C0/47DC
+  `LDA $1201,X / AND #03 / CMP #03` -> 47E9 JSR C0/E12A, and the reload chain's C0/0212): E12A stages the assembly's
+  first frame (`LDA #00 / STA $0F01,X` at E14A, the 0x60 chips from `[$1380,X]` at Y = 0 into the $7F:3800 slot and
+  VRAM, the live OAM records $7F:4BC2.. from the offsets at Y = $C0, E1CF). The camera-window latch C0/A88D later
+  writes its $FF sentinel to $0F01,X (A902) without re-staging, so the cartridge keeps drawing frame 0 under that $FF
+  (e.g. the Dragon Tank's body, loc 01C).

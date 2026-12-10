@@ -665,3 +665,21 @@ the comment as it stood.
       `LDA #95 / JSR CD/3B71` that follows comes after that frame's pass and its blip. MEASURED on the rule's cartridge,
       route leg 100 (the Lair's grind, the fight of f28753): `19 00 80` and then `18 95 A1` in one frame; the port's death
       tick runs with the frame's service, ahead of the pass, and posted the 95 first.
+
+Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+
+* **The host's per-frame mailbox service and its gates (C2/0454's `$1BEC`, the gate warp, the menu)** (`src/field.c`, above `if (!gwN && !menuPhase)`).
+  C2/0454: the overworld post is gated on $1BEC:
+  20458: LDA $1BEC / BEQ ->20469     nothing pending -> do not post
+  2045D: LDA #FF / STA $1BEC         mark "being posted"
+  20462: JSL C7/0004                 the post
+  20466: STZ $1BEC                   clear the pending flag
+  CtWorldSoundRequest (C2/2ED9) sets $1BEC = 1. Off the overworld there is no such queue (the field VM's ops and
+  the scene-load staging each do their own JSL; this per-frame call is the catch-all), so the gate applies only
+  while inWorld.
+  Not while a stage program owns the SPC (gwN, the gate warp): as in the ROM, no field code runs to post.
+  Nor while the menu program runs (menuPhase: the shell, its screens, the shop, the naming, the loader, their
+  fades; C0/0CEA's `JSL $C2:8000` holds the field main loop). Its posts are inline (C2/EB03 ships with its own
+  `JSL C7/0004`, C2/EB1A) and its NMI only drains the throttle (C2/845E DEC $0D76); nothing services the mailbox
+  once a frame, so a throttled post (C2/EB0E BNE) leaves `18 <id>` staged in $1E00/$1E01 and ships nothing (a
+  shop trade's tail blip `18 00` stays unconsumed and the trade's sample keys twice).

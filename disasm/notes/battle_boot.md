@@ -375,3 +375,14 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   on f581, `$229E` F106 (the record's, FD:E475) on f582 and B607 -- the base's -- on f584 by C0:0416, the frame before
   the module's init (`$7C` = 00 on f585); the record's next write is f586. The port had no such copy: the boot's own,
   CC/E6EC (battleBootPalettes), stood in for it at the entry.
+
+From `src/field.c` (the boot's OBJ sheet over the field's sprites).
+
+* **OBJ tiles 180-1DF through a fight's boot.** CC/E1B0 ships `$7E:2D00` x $0C00 to VRAM word $1800 (battle.c
+  battleBootPalettes: CC/EE8C fills the mirror) on the NMI at the head of the frame before the band's arm, while the
+  field's OAM still stands. A field sprite on those names shows the sheet's tiles from there (blank ones, mostly), and
+  after the fight too until the field's drain uploads its frame again (C0/CC78 -> C0/B1B2): the words stay in the field's
+  VRAM. MEASURED on the rule's cartridge, playthrough leg 111 (Mt. Woe, loc 189's sparkle on tiles 18C / 18E; the fight
+  booted on f8131): VRAM $1800-$1DFF takes $7E:2D00.. on f8134, the sparkle is blank on c8134-c8135 (the boot's last two
+  pictures) and on c10851-c10857 after the fight (its frame uploaded on f10858, words $18C0 / $18F0 / $1980); the port
+  drew it on all nine (20 px).

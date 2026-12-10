@@ -1395,3 +1395,24 @@ fallback (for a ROM that is no longer needed: the names are baked) printed text 
 `tools/menu_audit_cmp.py itemscroll` (weapons 02-1D with a Tonic, an Ether and a Heal where the pages leave the cursor)
 0 of 641 frames, `itemscrollpick` (a pick carried through two slides each way) 0 of 591 (regress
 `menu-item-list-slide-and-page-vs-oracle`, `menu-item-list-slide-with-a-pick-vs-oracle`).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **C2/AFED's panel loop** (`src/field.c`, menuItemPanelPoses): `B02B LDA $0D5D / BEQ / LDA #12 / B032 STA $1811,Y`
+  (Y = C2/F626's block of the member; the member is C2/8820's `LDA $0D5F,X` with X = $71 the panel, the menu's
+  compacted party (C2/8115), and the loop ends on an empty entry, C2/8839's `BMI` -> B000 `BNE ->B03D`): the member's
+  sprite asks for the weak pose 12 when C2/A1EF set $0D5D -- `LDA $0D38,X / CMP $9A93 / BCC`: the HP bar's scale
+  (C2/813C, max / 10) >= the current HP -- and for 00 otherwise. The Item overlay's build and C2/B34F's rebuild after
+  a use run it. MEASURED, playthrough leg 93 (a Mid Tonic on Marle at 1/242 HP): `$1851` = 12 at f27720 (C2:B035), the
+  kneeling pair on screen, 00 at f27909 after the use.
+* **C2/BEDC's panel loop (the Tech screen's target overlay)** (menuTechPanelPoses): `BF11 LDA $0D38,X / CMP $9A93 /
+  SEP #20 / LDA #00 / STA $1818,Y / BCC / LDA #12 / BF22 STA $1811,Y`: as C2/AFED's, except that X is still BEFE's
+  `LDA $71 / ASL A / TAX` -- the PANEL's index, not the member's -- so the scale compared is the one of the character
+  whose id equals the row (C2/A1EF reads $0D38 by $9A90 for the HP's colour; this loop does not). MEASURED, the ending
+  route's e02 f13200 (Marle at 50/718 in row 0, $0D38[0] = Crono's 79): the kneeling Marle beside the hand.
+
+* **The interactive item menu's cursor (`src/field.c`, screen 2).** Interactive item menu (see
+  ct-field-item-menu-use). The $54 cursor is unified: list rows (menuItemRow/Scroll), the Use/Move & Organize labels
+  (menuItemLabel) and the Use target members (menuItemTgt). The list is direct-indexed (holes kept, C2/AE43): a fixed
+  10-row window over all 242 slots (ROM C2/ADF6 LDY #$00F2), so the cursor can traverse empty slots past the last
+  item; scroll $0416 clamps to [0..232], row $54 to [0..9].

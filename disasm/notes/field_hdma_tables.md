@@ -160,3 +160,67 @@ C0/264F: `$1DFD` = 11, 32 frames of C0/00DE).
   the two channel-7 pointer pairs never move with the wipe -- set A $18A8/$190C, set B $17C8/$182C -- which is what
   fieldWipeWindow's code already does (its "the two sets' POINTERS never move", measured). Only the prose is off; not
   changed here (field.c belongs to another stream of work).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (the HDMA walks).
+
+* **Channel 5's table as the host reads it (fieldCh5Rows).** `$0153` bit 0 clear after the build = set A ($7F:1133),
+  set = set B ($7F:13EB): the builder flips the bit after each set, and the window routines write the buffer of the set
+  built next: `LDA $53 / BEQ` -> $17C8 (set A) / $1AC8 (set B). DMAP 41, indirect: `<count> <addr16>` entries, a count
+  above $80 one word (WH0, WH1) a line for count - $80 lines, else one word held for count lines, 00 the end (the edges
+  hold). Screen row y takes the table's line y (the window measured with the iris: the displayed window is the table
+  written in the same frame). Mode 0's table is `E4 <buf> F0 <buf+C8*2> 00`, so this reads 212 lines of one buffer; a text
+  box's modes 1 / 2 add their own runs.
+* **The mod "fill the bottom lines" on channel 5.** A text box's lines take one word for all its 2n lines -- mode 1's /
+  mode 2's `2n $1534`, set B's $1536 -- the box's own window, which takes BG1 and BG2 off the whole line under the box. A
+  lowered box (fillBoxBegin) leaves the top of its band to the picture, so with the mod on those lines take the picture's
+  window there: the line's own word of the buffer the table's first run hands out (`E4 $17C8 | 9D $1890 | .. $18CA`), as
+  every line of mode 0's table does.
+* **OBJ on no screen, per line.** TM / TS are channel 4's data and CGADSUB channel 6's, both per line in a text box's
+  modes (FD/C2C1 modes 1 / 2: ch4 reads $1524 / $1528 on the box's lines, ch6 the box's gradient records $1538 / $1600 --
+  CGADSUB 01 / 81, BG1's math), and CGWSEL ($0BDE) is the picture's. MEASURED on the rule's cartridge, playthrough leg
+  137 (loc 1AD): the first picture of C0/2589 (f66667: TM 04 / TS 13, CGWSEL 02, CGADSUB 00 as channel 6 ships it) is
+  all black, Crono's sprite too (406 px in the port).
+* **The map lines' CGADSUB / COLDATA while the main loop is held (fieldShippedMath).** The builder FD/C2C1 copies `$0BE0`
+  / `$0121` into the rows once a main-loop pass (C0/00C7, after the runner; FD/C6E5 / C835), so they are the live bytes
+  except while the main loop is held: a song upload's `JSL C7/0004` inside a visit parks it for the frames the SPC needs
+  and the NMI ships the last set built. MEASURED on the rule's cartridge, playthrough leg 104 (loc 12B's bridge): op 0xF1
+  sets `$0121` = 3F / `$0BE0` = 17 on f89490 (the screen goes red on f89492) and puts E0 / 00 back on f89506, in the
+  visit whose song command parks the main loop in C7/09E3 until f89543 (no `$0153` flip f89506-89542); set B keeps 17 /
+  3F and the screen stays red until f89544 (53052 px a picture, f89525-89542).
+* **The text's lines are the ones channel 4 puts BG3 on.** The window is BG1 (its gradient the fixed colour, channel 6)
+  and the text BG3; FD/C2C1 builds channel 4's TM per line from $0127, and only the band's inner lines carry BG3 (TM 05,
+  the edges 01), an inset the builder decides. So a line whose glyph rows sit in the band's edge vanishes while the
+  window still stands. The host walks channel 4 as dma_doHdma does -- the set FD/C1EE programs ($0153 & 0F: 0 ->
+  $7F:10DC, else $7F:1394; DMAP 44, mode 4 indirect, bank $7F) -- and keeps, per fb row (PPU line row+1, after the
+  transfers of lines 0..row, as btFxCompose reads its channels), whether BG3 is on. The text is clipped by the window
+  band like the window itself; the typewriter only fills the buffer (the upload beside fieldPadNmi).
+
+* **The host's BG2 line scroll** (`src/field.c`). BG2's scroll is HDMA channel 2's (FD/C1EE: DMAP 43 on $210F, BG2HOFS
+  twice and BG2VOFS twice a line, the table $7F:102E or $7F:12E6 by `$0153` as the other channels'). FD/C2C1 gives it
+  one entry for the screen, or -- `$1DFD` set, C0/21E1's entry 0C alone (C0/2675) -- the window wave's thirteen runs
+  of sixteen lines (hdma_table.c ch2): then each line has its own scroll, and the layer is its tilemap's words at it
+  (scene.c CtFieldSceneSetBg2Lines: the entry uploads BG1's picture to BG2's tilemap and clears BG2SC's size bits,
+  `$7F:14F1`: 32x32). Picture row r shows the table's line r, and the tilemap's line under it is VOFS + 1 + r.
+  MEASURED on the rule's cartridge, playthrough leg 95 (loc 0AC, f82904-f83009): with these the wave's 106 pictures
+  are the cartridge's to the pixel; with the line before (BG3's law above) 569-725 px a picture, with the other set
+  354-361 on every second one. NOT DRAWN: the same table over a tilemap 64 rows tall (BG2SC bit 1). That is no
+  condition of the ROM's -- the PPU scrolls any size a line at a time -- but a limit of the line mode's drawer
+  (scene.c draw_ring wraps at 32 rows): such a picture keeps one scroll for the screen and says so once. No room in
+  hand has it (`$1DFD`'s one writer is entry 0C, C0/2675, which stores BG2SC = `$1D7F` on the same frame).
+  disasm/notes/field_hdma_tables.md, Open.
+* **TM / TS as channel 4 ships them** (`src/field.c`). ...and screens: TM / TS as channel 4 ships them every frame,
+  `$7F:1520` / `$7F:1521` -- FD/C1AD copies $0BD7 / $0BD8 there only inside FD/C124 (the load's C0/28A1), so a later
+  write of the shadows alone is not on the screen. MEASURED on the rule's cartridge, playthrough leg 114 (Mt. Woe's
+  summit after Giga Gaia): the fight's return re-decodes the header into $0BD7 / $0BD8 = 13 / 00 (C0/0914,
+  C0/A429-A459, f67797) while `$7F:1520` keeps 12 -- TM 12 on every line (`ct.exe --hdma`): BG1, the boss's body, is
+  off the screen; the port drew it from $0BD7 (38436 px on f67950).
+* **The picture's scroll is the shown set's word** (`src/field.c`). (No clamp to the canvas: the VM's camera is the
+  ROM's, bounded by the scroll mask the location record gives, and a mask may run past the map -- loc 1B0's record
+  says 64 rows on a 32-row map. What shows there is the map again; fieldBaseAt wraps every canvas read below.) The
+  picture's scroll is the HDMA table's word, not the live camera: BG1's HOFS / VOFS reach the PPU through channels 1 /
+  2, whose data FD/C2C1's tail (C5A7 / C6F7) copies from $1D87 / $1D89 into the set it builds ($7F:1508 / 150A, set B
+  +4; `$0153` bit 0 set after it = set B built last). A frame whose main loop never reaches C0/00C7 (e.g. a sound post
+  holding the CPU in C7/09E5) keeps the last set on screen while the camera code before it already stepped. The camera
+  is drawn where the shown word puts it.

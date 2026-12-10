@@ -1448,3 +1448,25 @@ block 7 in his cast pose, OAM 93 at (16,8) for Marle's `Heal`: the six rows of h
 picture. The port plotted them (20 px; leg 143 f55500, 16 px). menu.c mTechObjRows reads the record through the ROM
 view (the pack's table `tech screen TM lines`) and CtMenuRenderTechTarget plots its sprites on the rows whose TM has
 bit 4. The record after it, FF/BBE6 (`18 02 | 70 17 | 10 17 | 38 06 | 10 02 | 00`), is another screen's and not read.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **CT_EQUIPDEMO** (`src/field.c`): CT_ITEMDEMO's counterpart for the equip screen, which needs spare gear no shipped
+  state carries. The ids are those of saves/eq_spare.state (spliced into com_jogo_salvo): Crono-only swords, armours,
+  helms and accessories, all with $7A00 masks that let Crono wear them.
+* **CT_TECHDEMO**: the tech screen's counterpart, the only way to see a Dual list. It mirrors saves/tech_double.state:
+  party Crono+Marle+Lucca, $7E:2837[1] bit 7 = Marle knows Aura (one of FF/F82E's nine field-usable techs) and
+  $2837[7] bit 7 = the Crono+Marle pair knows Aura Whirl (CC/2963[7] = 0xC0), plus MP for Marle to cast with.
+
+* **The tech list's page and its edges (`src/field.c`, the Tech screen).** C2/BB66-BB70: `STZ $0DDB / LDA #08 / STA
+  $00 / LDY $0F49 / JSR C2/EA81` -- a page of 8 rows, so `$57` = max(0, n - 8) and `$0DDC` = min(n, 8) - 1. The cell
+  `$54` steps over rows 0-7 (the ends an edge), then C2/B70A JSR C2/EA53: with no scroll range an edge wraps (Down ->
+  `$0DDB`, Up -> `$0DDC`) and a cell past `$0DDC` returns to `$0DDB`; with one, C2/B72F scrolls `$0F4A` by a row and
+  stops at its ends. MEASURED on the rule's cartridge, playthrough leg 144 (f34134, Marle's 8 techs, cursor on the
+  last): Down -> `$54` = 00, the blip on f34136. The port had clamped there.
+* **C2/BE79's second half (`src/field.c`, menuTechOvBuild).** C2/BE79's second half, after its yield (C2/BE98):
+  C2/BEDC lays the party's panels with the HP/MP they hold now and places the sprites (C2:BF2F), $0D75 = 3 (C2/BEAF),
+  and queues BECE/BED5/FC3E. No input. This is the frame after the list's A or the popup's end. The list's A alone
+  goes on to C2/B48B `INC $C1` when C2/BE79 returns, i.e. here: the string task's count (slot $10, after this
+  handler's slot 8 in the pass) goes 1 -> 2, so the pass skips it once and the bar's line holds a frame. (A finished
+  task's count is dead: C2/8249 rewrites it at the next spawn.)

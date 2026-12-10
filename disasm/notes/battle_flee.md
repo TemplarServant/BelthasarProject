@@ -589,3 +589,12 @@ the comment as it stood.
       (CF/E6E0) does: h->joyAutoRead, the previous frame's word (on a route drive under CT_WS_BATTLE_LEAD the frame's
       own, which is the cartridge's previous one). CT_HOLDBTN (battle frames, headless) keeps its frame of history.
       The hold / release trace follows this frame's pad level; the count follows the register.
+
+* **The run-off's mosaic and a sprite's sub pixel (the host's compose)** (`src/field.c`). ...and the BG pixel a sprite
+  is the sub pixel of (g_objSubMask, built above from each pixel's own place) is the block's too: the PPU applies the
+  mosaic per BG before priority, so the pixel on top of a block's every column is its first column's on the anchored
+  row -- its layer, its priority, its colour. MEASURED on the rule's cartridge, playthrough leg 65 (Denadoro, loc 092:
+  a room under BG3's mist, TM 17, TS 13, CGWSEL 02, CGADSUB 64 on the arena's lines; the party runs from a fight):
+  from f28120 the block over Marle's back is BG3's priority pixel and she is its sub pixel, half the colour --
+  (110,56) 16,3,0 -> 8,1,0 with the mist faded to black -- where her own place has no mist and the port drew her whole
+  (101-400 px a picture, f28060-f28229).

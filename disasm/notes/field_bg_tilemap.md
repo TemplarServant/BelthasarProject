@@ -277,3 +277,134 @@ watch does not see it -- the field's own builders write that way and none of the
 the pan builds a column every 8 pixels. So not every writer of the fights maps to a port routine that writes the same
 bytes, and the fight's boot keeps forgetting the whole range (fieldMapVouchForget); a per-writer forget would need the
 fights' WMDATA / DMA writers measured first (an oracle hook on `$2180` and on DMA into bank `$7E`).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (the VRAM image and the ring's known flags).
+
+* **`g_lowKnown`: BG1 / BG2's characters 0-255, VRAM $1000-$1FFF (FD/C0D7 `$210B` = 11).** The OBJ's second name table,
+  which the field's sprite uploads, a fight's sheets (CC/E1B0, CD/3ED2), the menu (C2/94F4's clear, C2/869C's uploads)
+  and the location's window (C0/286C: C0/6E5C's tiles at $1F00, C0/6EB0 / 6EF1's maps) write. 1: the image holds the
+  cartridge's word a -- a seed's VRAM, or one of the port's own writers put it there since (the field's uploads through
+  the VRAM sink, the tile machine's DMAs, a fight's sheets at its return, a stage's image handed back). 0: not known --
+  from the start, after another program that wrote VRAM the image does not follow (the overworld, the menu, a stage that
+  hands back no picture), or a WRAM seed without VRAM. The ring draws a tilemap word naming one of these characters from
+  the image only when the character's 16 words are known (scene.c ring_low_decode); else the word is not known.
+* **The image outlives a room's load.** A location's fill (C0/0A96-0AF3) writes each camera-built layer's first 32x32
+  half (C0/7F62) and C0/87F1's one column; the other half keeps what VRAM held -- the room before's words. Only a program
+  the image does not follow (a fight's boot, the overworld, a stage) makes the next fill forget it; the field menu's VRAM
+  is the image's own (fieldRingMenuOpen). MEASURED on the rule's cartridge, playthrough leg 40: BG2's tilemap column 63
+  ($6C1F + 32r, half b) keeps loc 0D6's 0100 words through 0D8's and 0DD's fills; the port forgot them at every fill and
+  drew the map's cells in screen column 0 (f3075-f3275). Derived by a workflow (an RE agent, skeptics).
+* **The field menu's VRAM in the image ($6000-$77FF; C2/8000 -> C2/8096).**
+  - C2/80F0 JSR C2/940D: a fixed-source DMA (channel 0, $4300 = 09 -> $2118/9, source C2:9510 = 00, count FFFF) from
+    VMADD 0000 (C2/9469): every word becomes 0000.
+  - C2/8124 JSR C2/968D: C2/9542 DMAs FF/8E60 ($E00 bytes) to $7E:5000 and FF/C9FC ($100) to $7E:5100; the queue's first
+    record C2:FC77 (MVN from C2:FC6F) = VRAM $7000 <- $7E:4E00, $1000 bytes, drained at C2/96EB JSR C2/8663: words
+    $7100-$77FF = the menu font from tile 0x20 (menuFontC2Buf + 0x200: CT_ASSET_MENUFONT is FF/8C60 by char code, C9FC
+    laid at tile 0x30); $7000-$70FF = $7E:4E00-$4FFF, which the port does not keep.
+  - C2/8127 JSR C2/D156 (every entry): C2/D190 `LDX #D198` = VRAM $7000 <- $7E:6E00, $200 bytes (the slots' text): not
+    kept.
+  - The screens' records into $6000-$77FF (C2/8385 templates, C2/838E records; drained by C2/8663 from the menu's NMI):
+    FBF8 $6000-$67FF, FBFF $6040-$637F, FC06 $6400-$67FF, FC0D $6040-$61BF (the menu's BG2 map, $7E:3E00..); FC1B
+    $6800-$6B3F, FC29 $6860-$6A7F, C2/FB92's ($0DCC = $6840 / $6900 / $6A20 / $6AA0, at most $200 bytes); FC37
+    $6FC0-$6FFF, FC3E $6F80-$6FFF, FC45 $6F40-$6FBF (the menu's BG3 map, $7E:4E00..) -- from many screens; the port's
+    menu keeps none of these buffers, so those words are not known after any menu; FC14 $6800-$6FFF only at C2/CE90
+    (C2/CE86 <- C2/C7C8, screen $07's substate 0) and C2/E839 (C2/E7C3 <- C2/E613, screen $0E's); CE96 $7000-$72FF <-
+    $7E:B000 (screen $07, right after FF/F677 decompressed FF/E8DC there); E88A $7108-$7407 (C2/E87C, screen $0E's); FC4C
+    $6E00-$6FFF (C2/C32E in C2/C2FF, the ribbon's panel for tab 3: C2/9B54 `JSR ($9B65,X)`, the table A051 AD50 B8DA C2FF
+    C9E5 D065 -- the menu block's per-frame mark).
+  - ($67 is written only at C2/807D (the mode's first screen, table C2/808F), C2/9A81 (the ribbon's pick + 1) and STZs:
+    screen $07 comes only with mode 5, $0E only with mode 0.)
+  - The census is a byte search of bank C2 (every LDX #rec + JSR/JMP C2/8385 and C2/838E caller). MEASURED (a workflow:
+    an RE agent, two skeptics): playthrough legs 39, 40 (chained from 39), 54, 33, 82, 49, 73, 55 (the exchange) and 66
+    and menu_audit's tour -- every known word equals the cartridge's VRAM; leg 40 f3075-f3300 141 -> 14 px -> 0 (the last:
+    column 63 rows 26-28, FC45's words, known since 2026-12-04). The OBJ / BG character words of the clear are not
+    modelled.
+* **The menu's tilemap buffers ($7E:3E00-$4DFF BG2, $7E:4E00-$5DFF BG3; BG1's $2E00-$3DFF is not kept)** as C2's writers
+  leave them, byte by byte with a known flag, and the four records that carry them into the field's second halves (the
+  halves a location's fill does not rewrite):
+  - C2:FBF8 `00 60 00 3E 7E 00 10` VRAM $6000 <- $7E:3E00, $1000 bytes -- its second half $6400-$67FF <- $4600-$4DFF
+  - C2:FC06 `00 64 00 46 7E 00 08` VRAM $6400 <- $7E:4600, $800 bytes
+  - C2:FC45 `40 6F 80 5C 7E 00 01` VRAM $6F40 <- $7E:5C80, $100 bytes (BG3 rows 58-61)
+  - C2:FC3E `80 6F 00 5D 7E 00 01` VRAM $6F80 <- $7E:5D00, $100 bytes (BG3 rows 60-63)
+  - C2/8385 queues a record into $0C00 ($0D11 += 8); the menu's NMI drains the list (C2/8663) last-queued first, so on
+    an overlap the earliest-queued record's words stay -- each DMA with the buffer as it stands at that NMI (mbDrain, at
+    the next frame's start). The records of the first halves (FBFF, FBE3, FBEA, FC0D, FC1B, FC29, C2/FB92's) do not reach
+    a word the fill leaves; FC37 / FC4C / FC14 do ($6FC0-$6FFF, $6E00-$6FFF <- $7E:4E00 x $400, $6800-$6FFF) and are not
+    modelled: every mbPoison forgets $6400-$67FF and $6E00-$6FFF (mbForgetRecordSpans), the menu block forgets FC4C's
+    span on every frame of tab 3 / screen 4, FC14 comes only with the exchange and the loader (not this mode: the open
+    forgets $6800-$6FFF for them), and FC37 only from the other tabs' builders (which poison); a word there is known
+    again only when mbDrain's FBF8 / FC06 / FC45 / FC3E carry a word the model wrote.
+  - The writers, a census of the cartridge's writes (PEEK_WRITEWATCH over $7E:3E00-$5DFF, playthrough leg 93's Equip
+    visit f28102-f28659 and menu_audit's tour): C2/968D's zero fill (C2/9819, after the font build), C2/9AAD (the
+    ribbon's box and marble), C2/ED31's programs (fills, copies, windows), C2/9E76's dim (C2/ECC2 on rows 2-19), and on
+    BG3 rows 59 / 61 C2/A051 / A71E / A7B7 / A321 / A4AF / A518 / A64D / A85C / A970 / A2CD's direct stores. C2/ED31's
+    ops 00 / 02 / 04 are followed in general (any program); the routine models cover the ribbon, the Equip tab's builder
+    (tab 0) and the Equip screen; every other screen, tab and writer poisons (mbPoison: nothing known from there on). BG3
+    rows 0-31 ($7E:4E00-$55FF) are never known -- a coverage boundary, conservative: the screens' text (C2/EF7E's
+    strings, C2/FA67 / FB5E, the lists) writes there and the model does not follow it, and FC45 / FC3E read only from
+    $5C80 up.
+
+Detail that stood as comments in `src/field.c` (the menu-buffer model, the picture's streamed window, the load's
+packets); the code keeps the ROM reference and points here.
+
+* **`mbForgetRecordSpans` (a writer the model does not follow).** Nothing in the buffers is known from there, and
+  neither are the words its own records may carry into the second halves. The field's second-half words a record a
+  writer not followed may queue can reach (the record census): $6400-$67FF (FBF8's second half, FC06) and $6F40-$6FFF
+  (FC45, FC3E, FC37). The rest of the second halves is not this forget's: $6E00-$6F3F is FC4C's alone (the menu block
+  forgets it on every frame of tab 3 / screen 4) and $6B40-$6DFF FC14's (the exchange and the loader:
+  fieldRingMenuOpen forgets it for them). MEASURED: forgetting all of $6E00-$6FFF here took
+  field-ring-menu-buffer-column from 0 to 76 px and $6B40-$6FFF to 127 px (the 0000 C2/940D left there, the
+  cartridge's VRAM, drawn from the map instead).
+* **The bytes op 06's string can write (`MbStr`).** C2/EF48 points Y at $FF:(word $FF:C457[2 x idx]), X = $65 at the
+  (x, y) cell, $88 = the op's byte 4 and $87 = its low 7 bits (0 = 256 characters); C2/EF7E then walks the codes
+  (C2:EFD4): 00 ends; >= 10 a character (C2/EF97: X += 2, with the word at X - $40 for an FF while $88 bit 7 is clear;
+  $87 counts down and ends the string at 0); 01 a newline ($65 += $40 with $88 bit 7, else $80); 02 X = $65 = $61 +
+  word; 03 C2/F011 -> C2/F114's digits at X (n = ((byte ^ 80) >> 4) & 7 of the word's low byte, n + 1 cells: C2/F1DA
+  `LDA $8E / LSR / TAX`, F202 one cell a pass, F1EC the high nibble's); 04 C2/F022 a substring at its 24-bit pointer;
+  06 C2/F0A2 (a palette read, no write); 07 C2/F071 one word at X; 08 C2/F08D n FF characters; 09 / 0A $88 / $7E;
+  0D-0F nothing. The model returns 0 for what it cannot bound (05, 0B, 0C, a substring in RAM, an 08 of 0 = 65536):
+  the caller poisons.
+* **The list's way out (`mbListClose`).** It runs on the press frame in the model: C2/A64D's A22F / A216 / A3E2
+  (programs $FF:BE1C / BE0E and stores on BG1, not kept), its C2/821E yield, C2/A697 ($FF:BEBD and C2/A518's descent,
+  a frame a step), C2/A45D (FC1B: the first half), then C2/A66A-A679 row 59 = 40FF. The descent's frames are collapsed
+  onto the press frame: the cells it moves (mbListMoves) are forgotten, and its FC45 / row 59's 40FF land with the
+  first drain. C2/A66A's row comes after the descent's last FC45, which carried the descent's own cells: g_mbStale59
+  keeps that upload's row-59 words not known although the buffer holds 40FF.
+* **The second halves in the model's mode.** They keep C2/940D's 0000 -- the cartridge's VRAM until a record lands
+  there: FBF8 / FC06 / FC45 / FC3E land through mbDrain, FC4C is forgotten by the menu block on each frame of its tab,
+  FC37 comes only from the builders that poison (mbPoison forgets $6400-$67FF and $6E00-$6FFF), FC14 never in this
+  mode. MEASURED: forgetting $6B40-$6FFF there instead left BG2's column 33 rows 0-25 (0000 on the cartridge) to the
+  map, playthrough leg 93 f54706: 52 -> 167 px. The last column of rows 26-28 ($6F5F / $6F7F / $6F9F) is known: FC45 /
+  FC3E carry it from $7E:5CBE / 5CFE / 5D3E, which C2/968D's tail zero-fills on every entry (C2/9819 `LDX #2E00 / LDY
+  #4000 / JSR C2/9512`: a fixed-source DMA through WMDATA over $7E:2E00-$6DFF, after the font's uploads --
+  C2/968D-981F has no branch out) and no screen draws (a write watch over the menu tour's 50 drives and legs 33 39 40
+  49 54 55 66 73 82: the buffer's only writers there are C2/9622, the font's build before that clear, and C2/ED77's
+  op-00 fills of 0000; the cartridge's VRAM ends 0000 there after every drive, and after FC3E's uploads in a visit
+  that reopened on the Config tab).
+* **The picture follows the uploads (`fieldPicWindow`).** Op 0xE4 (C0/3D97) copies a rect in the WRAM map ($7E:3000..)
+  and schedules no upload: the VRAM keeps what it had until the load's fill (C0/0A50), an op-0xE5 style rebuild
+  (C0/179A), the camera streamer's edges or a door / chest handler rewrites it. The streamer (C0/93E1 -> C0/979B-9918
+  -> the builders C0/8243-8442, the NMI's C0/EB91 DMAs) builds each chip line that enters the window (BG1 chip columns
+  $1D0A..$1D0C = $1D0A + 32, rows $1D0E..$1D10 = $1D0E + 28; a column spans rows $1D0E-1..+29, a row columns
+  $1D0A-1..+34) from the WRAM of that frame's camera tick, before the VM pass. BG2 and BG3 built from the camera use
+  BG1's window (BG2's half-camera mode, `$0BC9` bit 7, its own $1D12-$1D18); a layer built from the map (`$1D35` bit
+  1 / 2) is never streamed (C0/87F1, 8803 / 8814). A battle leaves the three tilemaps in VRAM as they were (the window
+  is read from the battle's saved copy of the field page during a fight).
+* **C0/0960's six character packets in WRAM (`fieldTilePacketsWram`).** C0/099E-09D5 call C0/6D2F for the tileset's
+  list bytes 0-5 (`$F6:1C00` + 8 x the record's byte +1): `LDA [$D6] / CMP #FF / BEQ` skips an empty one; else
+  `$0300-$0302` = the packet's address (`$F6:2220` + 3 x the byte), 6D49 `LDA #3000 / STA $0303`, 6D58 `LDA #7E / STA
+  $0305`, `JSL C3/0002` and C0/2DC8's DMA of `$7E:3000` to VRAM. Every packet lands at $7E:3000 over the one before,
+  and C0/A33B (A521..) then writes the map's own cells only: what is left of the packets stays in the cells past each
+  layer's width, where a mask that reaches further reads them (move.c bgRec). MEASURED on the rule's cartridge,
+  playthrough leg 40 (the load of loc 0DD at f1957; BG1 and BG2 `$20` wide): PEEK_WRITEWATCH=3020:8 -- C3:0636 on
+  f1957-f1958 and no C0:A54F after it; `$7E:3020..` = D1 2E C1 3E.. on f2910, where the port kept loc 0D8's cells
+  (1346 bytes of $7E:3000-$3FFF).
+* **The entry's tilemap fill, C0/0A50-0AC0.** After the load's object pass (C0/5709-58AA) and the camera entry
+  (C0/74A6) the entry sets $1D7C/$1D7E/$1D80 = $6000/$6800/$7000, builds each layer's 32x32 tilemap in $7E:C800
+  (C0/75E9, C0/78EC, C0/794E) and DMAs it to VRAM (C0/7F62 = one half, C0/7F77 = both when $1D35 bit 1). It runs
+  before the main loop's first tick, so a stage that tick hands the PPU (06B's `FF 63`) gets the filled tilemaps. The
+  fill's scratch -- $7E:C800.., the builders' direct page -- is the VM's WRAM, as on the cartridge. C0/74C7-74D1, the
+  tail of the entry's C0/74A6 (after the camera's window): `REP #20 / STZ $99 / STZ $9B / STZ $9D / SEP #20 / BRL
+  7F9A` -- each tilemap's origin back at column 0, row 0 (87F1's 7F9A names the addresses).

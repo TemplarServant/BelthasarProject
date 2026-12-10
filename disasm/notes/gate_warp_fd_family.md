@@ -463,3 +463,13 @@ C0/3FBB's fade loop (`3FC1 DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60`) i
 that began it never reaches C0/00C7, so FD/C2C1 does not flip `$0153` and the field IRQ steps the tile animation on every
 frame of the fade (leg 54: `$051D` BD -> CC over f30829-f30843, `$0153` = 01 throughout). ct_vm.c CtSceneTick ends after the
 runner on that tick (FD/FFF7 only). Check: `leg-window-op-ff-fade-keeps-the-table-set-vs-cartridge`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The native warp's hand-over (`src/field.c`).** The warp runs native (src/seq_gwarp.c, gate_warp_fd_family.md sec.
+  11): C0/3FD3's quiesce and `LDX #06FF / TXS`, then C0/3FE8.. `JML $FD:FFF1..` -- FD/DB97's setup, the mode-7 tunnel,
+  its own NMI, the flags' save and restore, and the `JML $C0:0000` that ends it -- over a copy of the field's WRAM
+  (the program owns the machine until the reboot: nothing of the field touches it, and its image is what the reboot
+  gets), its picture through the native compositor (g_stagePic: the field's VRAM, the CGRAM its $7E:2200 shadow -- the
+  console's do not change hands). It never talks to the SPC: the music plays on. CT_GWARP_FLOWONLY=1 keeps the
+  flow-only machine below (black for the ROM's duration).

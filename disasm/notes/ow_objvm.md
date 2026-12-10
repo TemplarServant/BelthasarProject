@@ -325,3 +325,15 @@ field's bytes $0B35-$0B6F, then takes its pc ($7F:0400), bank and `STZ $000A,X`;
 Unallocated blocks keep the field's bytes, and the field's tables that share the page ($1600 facing, ...) come back
 as the world left them. The port zeroed the whole area (leg 84: `$1608` / `$160A` 01 -> 00 across the 1F0 visit).
 Check leg-cells-world-entry-zeroes-class-words-only-vs-cartridge. Found with it: op 00 (C2/1039-108A) zeroes +0E / +0F too (`STZ $000E,X`, 16-bit) -- the port left the attribute +0F, which the bootstrap now inherits from the field (40 on leg 44: every child of 1F7 drawn flipped).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+
+* **CT_OWBOOTSTRAP's comparison with the capture** (`src/field.c`, above `#define OWBOOT_CYCLE(c) ((c) == 0x1DD4 || (c) == 0x1E38)`).
+  Compared with the oracle: objSnap is the capture the world asset was packed from (`ct.exe --owforce` +
+  `--peek`), so its class per slot is what the cartridge built for the same entry. The bootstrap slot $0C30 is
+  skipped: in the capture it already holds what the bootstrap object turned into.
+  The palette-row classes $1DD4 (alive two frames in eight or ten, op 0x04 in a looping script) and $1E38
+  (thirty-two steps) depend on where in their cycle the capture was taken, so they print as `cycle` and stay
+  out of the counts and the set; CT_OWPALTRACE checks them against the oracle.

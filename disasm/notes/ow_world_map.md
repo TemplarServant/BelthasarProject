@@ -95,3 +95,14 @@ thirteen, so its label is `65000000 B.C` on the cartridge (the port draws the sa
 
 - C2/631F's rest is measured on world 0 and graded on 1F6 only; C2/6965's share (the text: ten glyphs on 1F6, nine on 1F0)
   moves with the label's length and is not priced apart.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+
+* **CT_OW_631F_REST: the price of the world map's NMI-off open (C2/25A4-25CF)** (`src/field.c`, above `#ifndef CT_OW_631F_REST`).
+  C2/25A4-25CF, NMI off: HDMA off (`$4A = 0`), $0000-00EF and the object array $0B30-1B2F stashed in $7F (MVN), C2/631F
+  up to its NMI on. Priced as the ROM's: the MVNs' 0x10F0 bytes at 46 master cycles, C2/27DE's seven decompressions by
+  the decompressor's model (owMapLzCycles), and the rest of C2/631F measured (`--callrom C2/631F` from
+  build/_epoch/map_s32.state, 1F0, to the wait loop's entry: 25,345,038 cycles, 743,280 of them refresh, less world
+  0's 4,235,520 of decompression).

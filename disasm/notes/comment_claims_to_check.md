@@ -44,3 +44,30 @@ finding. Line numbers are battle.c's before the pass; the originals are in `sour
 
 * **The combatant pass's hide flag** -- the `CF/FE28` citation was dropped from the short comment because the later
   "hidden combatant" block says that citation was wrong; the original wording is in `battle_sprite_zorder.md`.
+
+## field.c
+
+Comments the earlier file cuts left over code they do not describe (to move or delete after a look):
+
+* the C2/2C93 costs block sits over an empty `#ifndef CT_OW_2C93_REST / #endif`;
+* the world map's picture block sits over an empty `#ifndef OW_MAP_FIXLINE / #endif`;
+* a block opening with the ATB selector's drawing sits over the menu SFX tallies;
+* the C0/1B53 location-song block ("Returns the song id") sits over `g_fieldAudio` / `menuPreludeSpc`;
+* the VM's JSL sink lines are fused with the CT_FIELDLOCK header;
+* the CT_AUDIO_SEEDSTATE block ("returns it") is fused with CT_SEED_VRAM over `fieldSeedVramFromEnv`;
+* the `JSL $C7:0004` sound routines / C0/A415 paragraph sits above `static int g_fieldVramFillPending`;
+* the CT_EQUIPDEMO paragraph sits directly above the `if (getenv("CT_TECHDEMO"))` code;
+* the CT_BAGDUMP description sits above the CT_OBJDUMP code;
+* a block whose second half (C2/8133, the config unpack, the nav table at `$7E:9380`) sits above the `menuStash` memcpy.
+
+Claims:
+
+* The origin code is cited as `C0/03A4-0407` in a header whose body starts it at `C0/039B`.
+* The `$0117` handler's half is `C0/16F0-176F` in the header and `16E5 STZ $61, 16F0-1701` in its last sentence.
+* The menu's entry and resume fades: two blocks (menuPhase, the shop) say the field picture is frozen; later blocks say
+  those frames are drawn from the live field (`fieldResume` / `fieldEntry`).
+* The shop fade's colour-record call is FD/E39C in one block and `JSL FD/FFF7` in two others (vector and target?).
+* A block describes C0/1927's slot first and C0/1916's second while the code runs the 1916 Y-flip first.
+
+Code, not comments: `g_fieldVram[0x8000]` is declared three times and `g_mot` twice at file scope (tentative
+definitions of one variable); the still-long widescreen / frames-between / map-edit blocks belong in `docs/WIDESCREEN.md`.

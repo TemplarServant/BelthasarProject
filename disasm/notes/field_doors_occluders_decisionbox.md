@@ -259,3 +259,36 @@ are not kept (the port names the cell).
 
 Checks: field-picture-door-opens-on-the-irqs-frame-vs-cartridge,
 field-picture-chest-lid-opens-on-the-irqs-frame-vs-cartridge.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The decision box's hand, C0/ED15's first job** (`src/field.c`, g_dlgHandRow): `LDA $63 / BMI ->ED24 / JSR
+  C0/F05E`. F05E (DP = $2100, VMAIN = 80) puts the pointing hand into BG3 at the window line $0163 names (0 -> F08B,
+  1 -> F0F0, 2 -> F0D0, 3 -> F0AB, each clearing the other lines' cells); any other value (C0/1AFE retires the
+  confirmed cursor to 4) clears all four (F079-F082) and sets $0163 = 80 (F086-F088), after which the routine idles.
+  It runs only on a frame whose $0153 bit 0 is clear (C0/ECFC-ED03). The renderer draws the hand from the line F05E
+  last wrote (-1: none); the other lines' cells back to the text map are C0/F110 (line 3) / C0/F12B (line 2) / F142 /
+  F159.
+* **C0/ED15's map jobs, after the hand.** `ED24 LDA $5F / BIT #10` -- a door's block, the words of the kind in $0160
+  to the addresses the handler left in $09CA.., then `EFCC LDA #10 / TRB $5F / RTS` -- else `EFD1 BIT #02` -- a
+  chest's lid, the four words of EFD6, `F059 LDA #02 / TRB $5F`. The main loop's handlers only ASK: each door handler
+  ends `LDA #10 / TSB $5F` (C0/0E58, 100D, 11C2, 144D, 16D8) and the chest's `176C LDA #02 / TSB $5F`. So the block is
+  on the screen from the first IRQ at or after the request that finds $0153 bit 0 clear (C0/ECFC: the other parity is
+  the tile animation's) -- the request's own frame or the next -- and a chest asked for with a door waits for the IRQ
+  after. MEASURED on the rule's cartridge, playthrough leg 26 (the door before loc 0C6: column 07, row 26; from the
+  state cut on f7200): the latch `$0117` = 10 on f7245 (C0:9D52), the metatiles `$7E:5607..` FA FC -> FB FD on f7246
+  (C0:11D8..1212) with `$0153` = 01 after that frame's flip, VRAM `$608F-$6131` (22 words) on f7247 (`$0153` = 00),
+  the open door on picture f7249. The port released the block in the handler: open on its picture f7246, the
+  cartridge's f7248 (568 px). The cells the two requests name are the port's (`$09CA..` / `$09B2..` are not kept); a
+  state loaded between a request and its IRQ falls back on $015B / $015D.
+
+* **C0/0C76, the request consumer, in the host (`src/field.c`).** C0/0C76, the main loop's request consumer (C0/00A4):
+  its door and chest arms. The loop is C0/0097 `18D9 / 0C76 / 881E / 1AAC / ..`: C0/0C76 runs at the head of an
+  iteration, before the player controller C0/881E (whose collision commit raises the door request, C0/9D35) and the A
+  handler C0/1AAC (whose treasure probe raises the chest request, C0/1E4C), so a request is consumed by the next
+  iteration, never by the one that raised it. The chain's guards, `0C8A LDA $17 / BNE / RTS` then `0C8F BPL ->0CC7`:
+  while bit 7 is up (a staged exit) the iteration takes the exit arm and never reaches 0D3E, and C0/0B96's `STZ $17`
+  on the load drops the request (fieldLoad); bit 6 (the shop, parked as CtSceneShop) goes to 0CC7's fade instead. The
+  main loop does not run in a battle, on the overworld, under a menu or on a C0/2848 ramp frame (it calls C0/00BF
+  alone), and C0/00A4 not while C0/1770 holds the loop (mlHead: the ALIGN and STYLE frames, and the RESUME frame that
+  re-enters at C0/00A7). On the ENTER frame it does run, and 0D3E's door arm sits ahead of 16DC -> 1770.

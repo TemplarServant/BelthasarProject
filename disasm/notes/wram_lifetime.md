@@ -265,3 +265,17 @@ overworld→field entry: `C0 83 → 20 89` and `C0 83 → E0 9B`; the port never
   `C0/1B7D`). All four sampled transitions are 1000 A.D. doors, and in three of them the song id
   happened not to change.
 - Whether `$7E:1E00-1EFF` is wiped and exactly restored *within* a single frame (§2).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **Character-sheet init ($7E2600)** (`src/field.c`). The ROM seeds the 8 char records once at new game (C2/956E: `LDX
+  #0; LDY #2600; LDA #027F; MVN $7E,$CC` copies $CC:0000..0280 -> $7E:2600); they then live in $2600 across every
+  scene and battle (the battle writes post-fight HP/MP back at C1/B442; see fieldBattleFinish). The port's source is
+  the baked ctCharBase table (tools/_gen_charbase.py), so no runtime ROM is needed. Seeded once: a location load does
+  not touch $2600, and re-seeding per load would wipe live HP. A --loadwram/--menutest seed or a state load still
+  overwrites $2600 after.
+* **No name or gold seed.** The eight name records ($7E:2C23, 6 bytes each) and the starting gold ($7E:2C53 = 400) are
+  written by the new-game event script's own `4E 23 2C 7E 32 00 <48 bytes>` and `4E 53 2C 7E 05 00 90 01 00` (op
+  0x4E), by each naming screen (C2/E489 over $2C23 + id * 6) and by a save load. C2/956E, the boot wipe, leaves both
+  alone, so a machine that never started a game holds zeros there (the attract's demo battle HUD draws an empty name
+  column), and a `--scene` entry that skips the new game starts with those zeros too.

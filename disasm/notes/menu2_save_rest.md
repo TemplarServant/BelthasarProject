@@ -1405,3 +1405,12 @@ Yes -- f100-f730 0 differ); checks `menu-save-slot-colours-and-post-save-frames-
   oracle's own battery after the owsavecol drive, cut out of its PEEK_SAVE state) booted on the cartridge with
   CT_ORACLE_SRAM reads $0D79 = 03 00 00 and the bricks; tools/boot_loader_cmp.py grades the whole screen 57344 / 57344
   (and saves/ct_real_save.srm, colour 0, too). Check menu-boot-loader-slot-colours-vs-oracle.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The `savewrite:` line's fields (`src/field.c`, the Save screen).** The arrival trio from the same record:
+  +0x05F5/+0x05F6 = $0102/$0103 and +0x05F7 = $0104. On the overworld they are the live position in 8-px cells and the
+  facing (C2/3ACB, from the world mover); the load reboot turns them back into `pendWX = tile * 8`. `play#`/`snap` are
+  FF/FA6B's pair: $30:7FE1 is a playthrough counter and $299E the snapshot the loader's New Game row took of it; the
+  save advances the counter only while the two match. A second save tells the guard apart (check
+  field-menu-save-overwrite-yes).

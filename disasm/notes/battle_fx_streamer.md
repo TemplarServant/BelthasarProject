@@ -521,3 +521,21 @@ Dir: `%TEMP%/claude/C--Users-…-9e84b785-…/scratchpad/`
   `0x16034`), 98 `0x16299`(+helper `0x1762E` `JSR ($79D3,X)`), 1E `0x156CC` (`CE/0000[ss*2]`), 1F `0x156FB`,
   49 `0x15A70`, A8 `0x169C3`(+effect `0x16A99`), 85 `0x16258`, 6C `0x15F13`; assembly dispatch `C1/75CC`
   (`($79A1,X)`). ROM: Cyclone script `CE/0909`; super table `CE/0000`; supers `CE/D612`/`D617`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **Arena rows whose two layers move apart (the host's compose)** (`src/field.c`). ...unless the room is BG1 over BG2
+  with BG1's math against a sub screen of BG2 alone (the one setup measured): then a row is BG2's pixel at BG2's place
+  and BG1's own pixel (the main screen before its math) at BG1's, mixed here (the base draw below). MEASURED on the
+  rule's cartridge, the ending route's e17 f62999 (loc 1DF, Lavos's Core): TM 13 TS 02 CGADSUB 01, BG1 at (0,0) on
+  every line while BG2's records wave by -2..2 in both axes (`--hdma`); the port kept such rows still (3771 px a
+  picture). BG2 on the sub screen alone (TM 11) is the same mix: a layer is scrolled by its own line records whichever
+  screen it is on, and it is the sub pixel of BG1's math. MEASURED on the rule's cartridge, playthrough leg 159 (the
+  Core's collapse, f103960-f104360): TM 11 TS 02 CGADSUB 01, BG1 the vortex at (0,0), BG2's records the effect
+  program's sines; the port drew BG2 unwaved (6851 px).
+* **The priority tiles under an arena shake (the host's compose)** (`src/field.c`). (In a fight the pixel under a
+  screen position is the map's at that row's scroll records -- arenaD, the shake: the map above is drawn through it,
+  and the priority tiles are the same layers' on the same lines. MEASURED on the rule's cartridge, playthrough leg 102
+  (the Tyrano Lair's hall, loc 12A, a fight whose arena shakes: the records `$BC89..` / `$BD09..` are (00B0, 0040 +
+  0..7), a new amount every two to four frames): the skull door at the top of the hall, priority tiles, moves with the
+  floor on every picture; the port's stood still -- 132-624 px a picture.)

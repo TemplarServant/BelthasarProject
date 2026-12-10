@@ -450,3 +450,15 @@ cartridge's places: on f184200 Lucca's `$1884` 1B0E and Ayla's `$188A` 1B07 wher
 1B00 on both. The three stand almost on one spot, and that is enough to change who is drawn in front: Lucca on the
 cartridge, Marle in the port (419 px a picture f183300-f195000). With the bytes published, `$01AB-$01AD`, `$1D32/$1D33` and the three positions are the cartridge's on
 every row f183140-f183160. Check `field-picture-momentum-step-is-a-moving-lead-vs-cartridge`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The host's clear of $1D32/$1D33** (`src/field.c`). The party ring's input (disasm/notes/party_follower_ring.md).
+  C0/9E3F pushes the lead's velocity $1D32/$1D33, and C0/A26B tests those two bytes to decide whether the lead is
+  moving. Only the player controller C0/881E writes them, so a frame without it (a cutscene lock, a textbox, a battle)
+  must show zero. Clear first; the movement branch below writes the real bytes back. Not while a script's `JSL
+  C7/0004` holds the loop (CtSceneMainLoopParked): C0/881E does not run there and the bytes keep what it last wrote --
+  which the lead's B0 pushed before the wait and what the followers test after it (playthrough leg 95, 1BF: $1D32
+  stays F0 from f38 to f48 on the cartridge through a ten-frame song wait). (The other frames without C0/881E -- a
+  load's, the $0117 transfer's -- keep the clear: not measured, and this host moves the lead itself; leg 113 parted
+  when they kept the bytes too.)

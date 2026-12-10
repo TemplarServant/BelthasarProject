@@ -844,3 +844,12 @@ runs that pass through the title -- walkscripts with presses on fixed frames int
 Jackie's saves booted through the loader, and every attract check whose tool carries a port-cartridge offset. These
 are black frames of an NMI-off decompression, which change nothing the player does (the user's rule of 2026-10-09);
 applying it is a re-timing of about a hundred checks. The patch is kept at build/_wip_title_opening.patch.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The title's opening hold (`src/field.c`).** ...and the hold is the setup's own waits, not a constant. $3775 `JSL
+  $C7:0004` is synchronous (the loader keeps the CPU until the driver has the song, song_load_freeze.md) and $5AAA
+  then spins on $2143, both with the NMI off, so the animation starts U + S frames after the post; U depends on what
+  the driver already holds (at power-on far more than after the demo; title_intro.md). The loader clock prices them
+  where the SPC's state at the post is the console's (lockstep or a paced host, fieldBattleSndPost's gate); an unpaced
+  run keeps the power-on figure.

@@ -123,3 +123,14 @@ CT_ORACLE_LOGICAL=1 build/ct.exe --hookpc 0B38 --from saves/field_re/s5b_roll_f2
 CT_ORACLE_LOGICAL=1 PEEK_SAVE=ad_f1405.state build/ct.exe --peek saves/attract_cena_inicial.state x.raw --btnscript 0:1405
 CT_ORACLE_LOGICAL=1 CPUTRACE_BEAM=1 build/ct.exe --cputrace ad_f1405.state 35 ad.txt      (C0:0B5D, the C7 calls from C0:3C43, 0B28 / 0B38 / 0B3F)
 ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The DF/E1 reboot in the host (`src/field.c`).** The DF/E1 reboot (event op 0xDF = C0/3B98, 0xE1 = C0/3B4B) The op
+  staged $0112/$0114/$0116 on an earlier tick and then spun on `LDA $4210 / BPL`, a flag the vblank sets and the field
+  NMI's read (C0/EA70) clears. On the cartridge whether the spin sees the next vblank is a race on the CPU's cycle
+  phase; under the rule (see docs/DECISIONS.md, disasm/notes/oracle_rdnmi_rule.md) the vblank that rises while the
+  spin waits is seen, so $0100 is stored one frame after the visit: this block, at the head of the next iteration.
+  (The vblank that began the visit's own iteration was acked by C0/EA70 before the op ran.) Then C0/0B4E (force
+  blank), the location being left into $0105..$0109, the staged one into $0100..$0104, and `LDX #06FF / TXS / BRL
+  ->0000`, the reboot a sequence exit takes.

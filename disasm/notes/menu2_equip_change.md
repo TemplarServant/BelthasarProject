@@ -1805,3 +1805,42 @@ the Tech screen keeps the three active slots -- its own window `$0419` / `$041A`
 `$2980` slot of `$71`), C2/9E76's bright box by the window's row (`mCharSelSlot`), `CtMenuRenderEquipMemberSlide`.
 `tools/menu_audit_cmp.py equiproster` 0 of 477 frames and `equiproster2` (down a member and back up) 0 of 377 (regress
 `menu-equip-whole-roster-member-select-vs-oracle`, `menu-equip-member-scroll-both-ways-vs-oracle`).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (menuEqSlideDp).
+
+* **The slide's direct-page words outlive the menu.** C2/A4AF (the climb) `$22 := 60FF, $24 := 402F, $26 := 0004`,
+  C2/A697 (the descent) `$22 := 611F, $24 := 404F, $26 := FFFC`, and each pass C2/A518 `$22 += $26`, `$24 += $26`
+  (16-bit). They stay there when the menu closes: `$27` is the battle's iteration counter (C1/8121 `INC $0027`), so the
+  next fight starts counting from the byte the last slide left (FF after a descent, 00 after a climb), and the parity the
+  cursor pass tests (C1/82A2: the enqueue measured on an even `$0027` on both sides) puts its first PC's box on one menu
+  pass or the next (playthrough leg 93: C2:A6CD left FF at f28546, the cartridge's first window came at f29431, the
+  port's at f29427).
+
+* **--equiptest <wram> [<wram2> ...]** (`src/field.c`): compare the equip recompute with the ROM's output. Each
+  argument is a 128 KB oracle WRAM image, so every char sheet holds the derived block C2/916E/C2/9137 wrote at
+  +0x36..+0x40; the port recomputes it from the same sheet. That covers the four equipment passes, the $7B00 bonus
+  sets (walked from bit 7), the per-k caps (indexed by k, not by stat offset), the per-class attack divide, Def =
+  Stamina + armour, the accessory max-HP scaling and the Third Eye evade doubling.
+
+* **The gear list's climb end, C2/A441-A45A (`src/field.c`, the Equip screen).** C2/A44D-A45A, the climb's end: `INC
+  $00C1 / LDA #DF / STA $0D13 / LDA #04 / STA $54 / PLP / JMP C2/EAC2` -- the list is live and blips (the cartridge's
+  second `18 00` of every list opened, seven frames after C2/9C90's) Before them C2/A441-A44D: `LDX #0025 / STX $9698
+  / LDA $0F00,X / JSR C2/F2F3 / INC $00C1` -- the bar takes the list's byte $25 (0 past a short list's end: a blank
+  line unless $0D77 is that already), and the string task, if one runs, waits a pass more.
+* **The scrollbar task C2/8BB8 (`src/field.c`, the menu frame's tail).** C2/8BB8, the scrollbar task (slot 4): after
+  the handler, every frame it lives -- `$0D96 &= 7 / DEC`, and on the wrap `$0D97 ^= 1` -- its arrows show while $0D97
+  bit0 is set (and $0D9A is 0). It is spawned by C2/8B93 from the gear panel's list build (C2/A45D / A463), the Item
+  build (C2/AE02) and the Tech build (C2/B9DA) -- also by C2/A170 when $0FC4 (a roster over three, not modelled here)
+  and by the Form build when $0F0C >= 5 (never in the X menu: $0D36 skips the reserve scan) -- and killed by the $74
+  masks of the back-to-ribbon C2/9A98 and the tab change C2/9A45, and by C2/9CF7 (#10). The two bytes start at 0
+  (C2/940D's fill) and hold while no task runs, so the Item screen's blink carries over every frame the Equip panel
+  ran it.
+* **CT_MENUGEOM's two scans (`src/field.c`).** Debug/check: CT_MENUGEOM=1 profiles the composed equip frame with two
+  scans, matched against the oracle's renders (disasm/notes/menu2_equip_change.md F.3): `rules` = the horizontal
+  chrome edges in x118..132, a column no list name or count reaches. It does not depend on the save's data and shows
+  what the two substates differ in: the gear-row hand (y82-86, substate 2 only), the EXP/NEXT rows (y184-198, masked
+  in substate 3) and the description bar (y176-179, substate 3 only). `rows` = the first scanline of every text band
+  in the left box (x22..112, y64..176): the slot-type label + the candidate rows. Substate 2: 80,108,120,132. Substate
+  3: 76,88,100.

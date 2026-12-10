@@ -84,3 +84,25 @@ auto-scroll (`$01BC` armed) steps the camera from `$0400`'s bits.
   1C vs 32 at 0E6). Every attract check runs that vehicle; only the `--boot` route is the cartridge's.
 * Frame-only residuals seen on the way (no tick moves): the 07D fight's `70 01` / `70 00` uploads one frame longer
   in the port (entry stall 15 vs 14, exit 15 vs 14); the load windows' lengths (attract_leg_clock.md sec. 7).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The host's play-clock tick** (`src/field.c`). The play clock, C2/85AE: the third routine of the pad latch C2/84D2
+  (`JSR 84EC / JSR 8545 / JSR 85AE`), run by every NMI that reaches `JSL C2/8002`: the field's (C0/EC15), the world's
+  (C2/031B) and the fight's (CD/091A / CD/09C6 inside CD/088D, battle.c battleNmiTail). A frame with no NMI has no
+  tick, and neither does a stage with an NMI of its own (disasm/notes/field_f8_cursor_play_clock.md). The tick here is
+  the vblank at the head of this frame (the NMI that ended the previous one), and two heads have none although the
+  gates above read open: - C0/2848's entry frame (loadFadeEntry). C0/286C ends in `JSR C0/0B28` = `LDA $4210 / BPL
+  ->0B38` (the NMI still disabled from the load) and only then `LDA #81 / STA $4200`, `JSR C0/EC60`, so the first tick
+  after a load is the one before the ramp's first INC. - the reboot out of a $C3 stage or a gate warp (stageExit). The
+  stage's last frame ended in its own NMI (no C2/8002), and `JML $C0:0000` -> C0/005D `JSR C0/0B4E` (`SEI / STZ
+  $4200`) leaves the NMI off until 286C's. seqOpen / gwPhase are already cleared on this frame, so they cannot say it.
+  (The warp opens on the jump's own frame -- C0/3FD3's quiesce and FD/DB97 run in the frame whose head found `$19` at
+  0 -- and that head's NMI was the field's: it ticks. MEASURED on the rule's cartridge, route leg 84 (the End of
+  Time's Gate, `--monitor 7E0400:1,7E0119:1,7F74B3:1`): `$0119` = 00 at f372 with `$0400` = 38, `$0400` = 39 at f373,
+  the frame FD/EAA6 saves the flags in. The port stopped at 38, the next load's C0/0C70 seeded `$01F8` one short and
+  the lead's idle blink (C0/A22A's roll) fell to another PC 8,500 frames later.) (...and C0/260E's waits before entry
+  5's JML -- two C0/EC60 and C0/024C's regroup C0/00EB -- are the field's frames: its NMI and so its tick, the port's
+  first seqHold frames. MEASURED on the rule's cartridge, route leg 95 (scene 0AC's `FF 9B` after Magus): `$0400` 11
+  -> 12 / 13 / 14 on f83982-f83984, `$010F` = 80 and `$0384` = 85 on f83984; the port's clock stopped at 11 on the
+  open and every later load seeded `$01F8` three short (the leg's last picture, a blink).)

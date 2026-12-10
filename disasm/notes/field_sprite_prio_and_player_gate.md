@@ -328,3 +328,15 @@ the round trip, two mutations).
 - `footPrio` maps zb bit7 → the TOP half and bit6 → the BOTTOM half (the AD90 assignment).
   C0/4C8B assigns them the other way round. Only the AUTO arm is affected and no reported
   symptom depends on it, but the two arms should be measured against each other.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The movement gate C0/8833** (`src/field.c`). Field movement gate (player controller C0/8833): the d-pad moves the
+  lead iff $0162 == 0 && $011F != 0 (`LDA $0162 / BNE skip / LDA $011F / BEQ skip / JSR $88EE`). It does not test the
+  textbox flag, so a box alone does not lock the player. $0162 is a cutscene lock set only outside the field banks
+  (C4/D9), so in the field the gate is $011F (op 0xE3, handler C0/3C05; CtSceneExplore mirrors it). A script that
+  locks the player during its dialogue wraps it in E3 00 ... E3 01; an ambient barker's box (bare BB ops) leaves the
+  player walking. A decision box still holds, since the field reads up/down for its cursor. The controller (C0/8833 ->
+  88EE) runs inside the lead PC's control-loop function; while the lead runs its own event function (a scripted move
+  or knockdown) that loop is not reached, so input is ignored until the function returns, even after $011F unlocks. An
+  idle lead (addr < 0, ip = FFFF) is not scripted and walks.

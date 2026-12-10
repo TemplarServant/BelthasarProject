@@ -178,3 +178,13 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
     E4:2300 + 3*E4:F601,T (three bytes), and with P = E4:F603,T: `$1CA2,Y = E4:2600 + 2P`, `$1CC3,Y = E4:2800 + 2P` (bank
     E4), `$966E / $A2C8,($80+3)` = (E4:2600 + 2P+2 - E4:2600 + 2P) >> 2.
   ```
+
+Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+
+* **The staged-enemy dump of `--renderwram`** (`src/field.c`, above `for (int slot = 0; slot < 8; slot++) {`).
+  Enemy staging (battle_3pc_lucca_frog.md sec. 3): dump each staged slot's record ($29BF + 12*slot: rel, prio,
+  id) and its id-indexed ROM facts (CC/4700 stats and HP, CC/5E00 reward, CC/8B08 AI, CC/6500 name, E4/F600
+  anim set). The enemy pose staging is ROM-derived (battle_pose_staging.md, CtBattleEnemyPoseStage/IdleRest;
+  check field-battle-enemy-stage-idle): $9907 can hold the built cache mid-action, while the pose script $97D9
+  carries the idle. The enemy pose is not drawn into this frame. Anim-set byte +4 = the stand/dissolve class
+  (0x00 = wild -> dissolve; fieldBattleFinish gates on it). AI first bytes = the FD/BA4A melee template.

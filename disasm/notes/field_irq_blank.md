@@ -72,3 +72,23 @@ when the open completes and the radius stays), `$013A/$013B` (the centre in scre
 closing) and `$013D` (the target, $20). Measured on marle_teleportation: f193 `$0139 = 1`, centre
 (135,55), target 32; `$013C` 1..32 over f194-f225; f226 `$0139 = 0` with `$013C = 32`. The seed reads
 those now; the tent, the fair and the pod states all carry zeros there.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The host's force blank** (`src/field.c`). ...and so is the load screen (menu mode 0 / screen $0E): the ROM's shell
+  blanks the field and runs its own program (C2/8000 forces INIDISP $80 at 28023 before it draws anything), so it is a
+  full-frame modal, not an overlay. A parked $C3 sequence is a full-screen modal too: C0/3FBB has already ramped the
+  field to black and C0/3FD6 reset the stack before the overlay took over, so nothing of the field shows behind it.
+  ---- The field's V-IRQ force blank: scanlines 211..223 are black on hardware ---- C0/0B44 `LDA #00D3 / STA $4209`
+  sets VTIME = 211 at the field's init and every NMI re-arms the V-IRQ (C0/EA78 `LDA #A1 / STA $4200`). The handler
+  C0/ECCC waits for that line's H-blank (`LDA $4212 / BIT #40 / BEQ`) and writes INIDISP := $80 (ECF2-ECF4), force
+  blank, unless $010F bit 7 is set (ECD5 `LDA $00010F / BMI ->ED0C`); the NMI restores the brightness $0119 at vblank
+  (EC4E-EC55). The battle's own IRQ D1/FE97 does the same (FEB8 waits for H-blank, FEC1 `STA $2100` with #80; VTIME is
+  never rewritten). The ROM uses those 13 blanked lines for its VRAM work (ED15 / FD:FFFD). The overworld and the C2
+  program's screens (naming, the ATB selector, the menu) have no such IRQ and show all 224 lines. Applied after the
+  whole composition and before the overlays that replace the buffer (the $FD sequences, the loader screen), so the
+  selftest hash and the on-screen frame carry it alike. (A mod, settings.h fillBottomLines: the player may have those
+  lines drawn like the rest. Interactive runs only: the suite never reads the settings.) (A $C3 sequence's op 0xFF
+  ramps $0119 down inside the field's program first, C0/3FC1 `DEC $19 / ... / JSR C0/EC60`: the NMI re-arms the V-IRQ
+  on each of those frames, so the blank stands until the sequence opens. MEASURED on the rule's cartridge, playthrough
+  leg 47 (Lab 32, f321-f335): lines 211-223 black under the ramp; the port drew them.)

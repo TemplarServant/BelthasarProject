@@ -104,3 +104,13 @@ C0/4FEA reads `LDA $7F2001,X` twice into `$F2`/`$F3` and compares with `$1801,X`
 The port read them through the scene variables, as 0x97's. MEASURED, the rule's cartridge, playthrough leg 116 (loc 195's guards,
 `9A 23 1E 04` on an object placed by `8B 23 1E`): the object is already there and stays at (2380, 1EFF); the port's walked to the tile
 its locals held (5, 0C), so the guard that stops the lead at f23973 was not there and the scene's event never came.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The lead's step starts from his own words** (`src/field.c`). C0/881E -> C0/8A6D steps from the lead's own words
+  $1800/$1880,X, the only place the ROM keeps his position, so a script op that placed him since the last step (8B /
+  8C / 8D, CtSceneLeadPlaceSeq) is where this step starts -- (px, py) is their copy, read back as the explore-off arm
+  below does. MEASURED on the rule's cartridge, playthrough leg 131 (loc 1D9, the Epoch's dock after the time trip):
+  Marle's fn0 `8D` puts her on the pilot seat, $1804/$1884 = 07F0/09B0 (C0:4C34 / 4C40) on C0/2848's first ramp frame
+  f3784, and she stays there; the port stepped from its copy, the arrival 0780/08FF, and wrote it back a frame later
+  (485 px a picture, f3786-f4651). (--at is the harness's placement and keeps winning.)

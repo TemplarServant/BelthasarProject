@@ -107,3 +107,14 @@ That is the documented stickiness of the mailbox tail; a port must not zero them
   three user-visible regressions.
 - `$7F01EC` (the field-arm selector) is not derived.
 - Whether `$7E2A1F` bit6 is ever set in practice is not measured (it was 0 throughout the run above).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The battle entry's post C0/1BAB** (`src/field.c`). The SPC driver mode (disasm/notes/audio_driver_mode.md;
+  C0/1BAB, reached from the battle-intro path the D8 handler arms via $0117 bit 5): $1E10 and the battle sample set
+  C7_SFXSET_B (uploaded by CtAudioLoadSong's $C7:04C0 swap). Gated on $2A1F bit 6 as C0/1BB7 gates it (D8's operand
+  2): bit 6 set takes C0/1BD5 instead, `70 01`, the battle SFX set with no battle song (C7/08E3), so the attract's
+  demo battle keeps its song. Under the rule the post is C1/0000's, two frames on: the consumer C0/177D (the align
+  loop) waits, C0/1790-1797 waits, C0/179A's transition dispatch returns, and C0/188C (C0/024C, C0/2C41, C0/00DE)
+  waits once more before C0/18A7 `JSL C1:0000` -> C0/1BAB. The boot's arm already counts them (battleBootBandArm's `2
+  + apu + 3 + 1`).

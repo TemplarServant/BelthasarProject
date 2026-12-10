@@ -31133,8 +31133,8 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "    // No name or gold seed. The eight name records ($7E:2C23, 6 bytes each) and the starting gold ($7E:2C53 = 400) are",
-          "replace": "    s7[0x2C23] = 0xA2; s7[0x2C53] = 0x90;   /* MUT: a load-time seed back */\n    // No name or gold seed. The eight name records ($7E:2C23, 6 bytes each) and the starting gold ($7E:2C53 = 400) are",
+          "find": "    // No name or gold seed: the names ($7E:2C23, 6 bytes each) and the gold ($7E:2C53) are written by the new-game",
+          "replace": "    s7[0x2C23] = 0xA2; s7[0x2C53] = 0x90;   /* MUT: a load-time seed back */\n    // No name or gold seed: the names ($7E:2C23, 6 bytes each) and the gold ($7E:2C53) are written by the new-game",
           "why": "Any load-time seed puts a name and gold into the attract, where the cartridge holds zeros and the demo HUD draws no names."
         }
       ],

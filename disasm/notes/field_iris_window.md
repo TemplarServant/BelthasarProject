@@ -206,3 +206,17 @@ the left, 44-82 on the right, 82 px -- where the port had (0,0,148): its colour 
 a BG1 / BG2 pixel there. The pass now takes the layer of the compose with BG1 / BG2 off
 (scene.c CtFieldSceneBakeLayersOffCov, field.c g_bgWinLay). Legs 11 f3300 and 12 f2100, "the Gate's window edge" of the
 first audit (3-31 px), are this rim: 0 px.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (the window rows).
+
+* **A partial iris (entry 0C).** C0/21E1's entry 0C (C0/264F, `FF 9E`; ct_vm.c ctEntry0CFrame) hands window 1 to both
+  layers (W12SEL 22) and masks BG1 alone (TMW 11): inside the circle BG1 is gone and BG2 -- its wave -- stands, under the
+  sprites as the map is everywhere else. The host keeps the compose without the masked layer for the frame: `g_bgWinPic`
+  its pixels, `g_bgWinPrio` its own priority tiles' (both as the bake: f.W x f.H; NULL with both layers off -- nothing of
+  BG1 / BG2 is left to order).
+* **Window 1 on BG3 (W34SEL $0BDA's low nibble), C0/21E1's fixed circles (C0/2514 / 2589).** Entry 7 (W34SEL 03, TM 17 /
+  TS 00): BG3 stands only inside the circle; entry 9 (W34SEL 02, TM 04 / TS 13): inside it the main screen is the
+  backdrop. MEASURED on the rule's cartridge, playthrough leg 137 (loc 109 after `FF 99`, f60196: the moon only inside
+  the circle, 2866 px; loc 1AD after `FF 9A`, f66667 on: the black disc over the sun, 2922 px).

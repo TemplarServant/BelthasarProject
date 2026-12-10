@@ -211,3 +211,41 @@ everything else the load writes -- the port loads one iteration after the commit
 Checks: `leg-window-tile-animation-across-a-fight-vs-cartridge`, `leg-window-tile-animation-across-a-load-vs-cartridge`.
 CT_TILEANIMTRACE prints `tileanim battle f<N> tick <k> ...` for a fight's first ticks and `tileanim irq off f<N> ...`
 for a frame the IRQ is off on; `=2` adds the fade state of every frame.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **The field's IRQ, C0/ECCC (`fieldTileAnimRun`).** Under its forced blank, on a frame whose main-loop work left
+  $0153 bit 0 set, C0/ED08 `JSL FD/FFFD` -> FD/E022 (else C0/ED15, the other uploads); nothing while $010F bit 7 is
+  set (C0/ECD5, the C3 sequences' C0/263F). It fires on every frame the field's interrupt runs, the main loop's and
+  the synchronous fades' (C0/193E, C0/0CCE, C0/2824), so the tiles keep stepping under the menu's fades.
+* **The battle's IRQ, D1/FE97 (`fieldBattleIrqTiles`).** D1/F1B0 installs it with the fight's NMI (D1/E77C), CD/0418
+  keeps it beside the exit tail's NMI (D1/F4C0), and the ack gives the field its own back. After the same H-blank
+  force blank (FEB8-FEC1): `LDA $7C / AND #01 / BNE ->FED3` -- an even $7C runs D1/FE4C (the band's preset service),
+  an odd one `LDA $7E:CD02 / BNE / JSL FD/FFFD`: the field's tile animation FD/E022, without the field IRQ's $0153
+  gate. $7C is the count the fight's NMI steps (D1/E7E7), zeroed at the install (D1/F253), so the arena animates on
+  every other frame of the fight and, the tail's NMI leaving $7C alone, on every frame of the tail or none.
+
+Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+
+* **The arena's tile animation under a `--battletest` seed** (`src/field.c`, above `if (f.sd && fieldTileAnimSeedShown(f.sd, CtSceneMem7E(f.vm))) {`).
+  The arena is the field's BG as the IRQ last left it: a battle keeps the tile machine's records, its step tables
+  and the $7F:6000 characters (gato_t0: loc 006, acc FA00, $7F:6000-7FFF equal to the fair's), so what each
+  animated record shows is read from them as for a --loadwram seed. (The map at $7E:3000 is not taken: nothing
+  has checked it survives a battle.)
+
+* **The host's BG animation and layer scroll** (`src/field.c`). ---- The BG animation, the ROM's machines in WRAM
+  (disasm/notes/field_bg_anim.md). Tiles: the field's IRQ (C0/ECCC) blanks the screen and, on a frame the main loop
+  left $0153 bit 0 set (FD/C2C1 flips it every iteration, the VM pass above), calls FD/E022 (C0/ED08 `JSL FD/FFFD`):
+  half the records step their accumulators and DMA their frame's characters out of $7F:6000.., unless $010F bit 7
+  (C0/263F, on the way to the C3 sequences). Colours: FD/E39C already ran in the VM pass and wrote the live page
+  $7E:2200, which the NMI uploads to CGRAM; the bake reads the BG rows from it. Re-bake only when a character or a
+  colour changed. CT_NOANIM stops the tiles (debug). ---- ---- BG2/BG3 own scroll (C0/9252/928E, driven by the map
+  header's md[1..3]): the VM steps each layer's counter every frame beside the camera's; a layer that has moved away
+  from BG1 is re-baked sampled at its offset, because the field crops one canvas at the camera (e.g. the Blackbird's
+  parallax clouds, loc 16E; Zeal's starfield, 0AD).
+* **No tile IRQ on a load's frames** (`src/field.c`). The line-211 IRQ is the NMI's to arm -- C0/EA70 re-arms it on
+  every field NMI -- and a location load runs with both off (C0/00F4): none fires on a frame of the load, the commit's
+  included (under the infinitely fast CPU the load's `STZ $4200` lands before line 211), nor on the first frame after
+  it, whose vblank has armed none yet. MEASURED, the rule's cartridge: leg 130's load at f1108 (`$0153` 01 on f1107
+  with `$051D` B0 -> B1; no step on f1108, nor on f1147 with the bit set again; B2 on f1149), leg 95's at f1766 (3A to
+  f1791, 3B on f1792).

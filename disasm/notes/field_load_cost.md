@@ -1047,3 +1047,40 @@ once the menu open's SPC time was the cartridge's (sec. 21), ended a vblank late
 HDMA the port's block markers stand 7 to 385 cycles from the cartridge's over the 66 blocks. Not derived: the cost of a
 menu's own channels (`$0D13` != 0, the exchange's 11 after P); the field's mean stands for them. Check:
 `menu-exchange-vs-oracle` (one mutation).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (fieldTapeNext).
+
+* **CT_CLKTAPE: the clock's resume, not the lit frame.** The tape holds the frames the cartridge's play clock `$0400`
+  ticks again after a pause of two frames or more -- where an NMI-off load ends. A room entered by op DE / DF / E1
+  (`$011E` = 1) runs no loader ramp and lights itself from its script, so its lit frame is not its load's end (route leg
+  122's reboot into 1A9: the cartridge's clock pauses f82353-82381, its `$0119` leaves 00 at f82387); the clock's resume
+  is.
+* **A $C3 stage's opening (stageOpenSpcLead).** The constants are the title's, measured there with --cputrace; MEASURED
+  again on the rule's cartridge for the race, route leg 47: `$0384 = 00 by C3/003B` on f337 and the reset's first store
+  `$2143 = FF at 7E/3789` on f353, 5,950,345 master past f337's vblank by the SPC's cycle count. The port makes the
+  stage's posts when it opens it, with the iteration's SPC slice already run: the SPC first runs what is left of that
+  lead (owed by the black frames that follow, CtAudioAdvance), so the song the field left plays on through the
+  decompression and the new one starts where the cartridge's does -- it started sixteen frames early.
+
+Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+
+* **The load's sound posts before the frame's SPC slice (sec. 11)** (`src/field.c`, above `{ static int owed = 0;`).
+  The load's sound posts come before this frame's SPC (field_load_cost.md sec. 11). The cartridge's load (NMI
+  off, phase 0) reaches C0/1B73's `JSL C7/0004` (the $81, then C0/1B8B's $10) about 8,800 master cycles past
+  the vblank after its commit, and the driver answers by where it stands in its own loop. So the iteration that
+  loads a location runs its slice after the load: the posts start where the cartridge's do (CtAudioAdvance, the
+  CPU work before the JSL) and the slice is owed to the next iteration. A change C0/0C9A commits ($0117 bit 7)
+  leads by LOAD_SPC_LEAD from the vblank; a load from the world (pendKind 3: C2's $82/$83, owExitSoundPosts,
+  then C0:0000, whose load reaches C0/1B73 3,868 master cycles past the $83's RTL) and ops DF / E1's reboot
+  (REBOOT_SPC_LEAD) the same. C3's `JML C0:0000` and a world-to-world exit (pendKind 2) are not measured and
+  keep the plain order.
+
+* **The HDMA under a menu's song upload (`src/field.c`, menuHdmaOff).** The background the two JSLs meet is the
+  menu's, not the field's: the menu NMI C2/8420 writes $420C = $0D13 & 7F on a frame the main thread finished ($0D01
+  >= 0, C2/843C-8446) and nothing when it did not ($0D01 = FF: C2/8436 BPL not taken, as inside a JSL), so the upload
+  runs with the HDMA the last full NMI left. MEASURED on the rule's cartridge (recipe gato_wait, Y at f20: --monitor
+  7E0D13 / 7E0D01): $0D13 = 00 from C2/940D's fill (f37) to C2/CE86 at P (f86, 11), $0D01 = FF f52-f83 -- no HDMA
+  through the upload, where the field's mean (14,310 master a frame) made it 14,746 SPC cycles longer than the
+  cartridge's 552,353. Not derived: the cost of a menu's own channels ($0D13 != 0); the field's mean stands for them.

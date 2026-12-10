@@ -1455,3 +1455,14 @@ this audit; a new one found later is a port bug until it is shown to belong to o
   (02): `$AD8E` 02 by C1:8DFB, `$AECC` 02 by C1:8DFF, `$AE95` 0020 by C1:AD31, so `$A017` is 02 and the ball rolls to
   her. The port kept `$AECC` 01 and `$AE95` 0040 -- the script's target the fallen Lucca, the ball rolled the other
   way (up to 1378 px, f1724-f1800) though the hit landed on Marle.
+
+Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+
+* **CT_SEED_LOADFADE: a WRAM seed taken inside C0/2848's ramp (legs 119, 121)** (`src/field.c`, above `{ const char* sl = getenv("CT_SEED_LOADFADE");`).
+  A WRAM seed taken INSIDE that ramp (`--loadwram` of a cartridge state whose CPU stands in the loop C0/284D-2864,
+  `$0119` between 01 and 0E): no byte of WRAM says so -- the loop is the program counter -- so the harness that made
+  the seed says it, CT_SEED_LOADFADE=1 (tools/playthrough.py asks the cartridge: the state's first frame writes
+  `$0119` at C0:284F). The ramp goes on from the seed's `$0119`: one INC a frame, the input dead, the scheduler
+  under C0/00BF, the main loop back on the frame after the $0F iteration. Without it the port's main loop ran from
+  the seed's first frame at the seed's brightness (playthrough legs 119 and 121: eleven frames ahead, the screen at
+  4/15 until the next load).

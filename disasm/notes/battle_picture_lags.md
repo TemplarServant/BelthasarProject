@@ -683,3 +683,29 @@ Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM ref
   BEFORE the write and takes the new one on the next frame's pass. The port runs the script ahead of its links and its
   compose, so each script store marks the combatant (battleAscFootMark: gOamPosScript, the foot of before in gOamPreX
   / gOamPreY) and the chain's consumers read through battleNmiFootX / battleNmiFootY.
+
+* **A fight's tile step, held a frame (`src/field.c`, `g_bTileQ` / fieldTileDmaFlush).** The battle's IRQ makes these
+  DMAs on line 211, under its forced blank: they are on the screen in the NEXT frame, like everything else a fight
+  uploads. The DMAs are kept as issued (the bytes of that frame) and reach the port's VRAM image and the scene's
+  characters at the head of the next battle frame. Holding only the re-bake did not do: a frame that re-bakes the
+  arena for another reason -- a CGRAM step of a fade -- drew the stepped tiles at once. Measured on the rule's
+  cartridge, GATO's song (gato_wait): the fair's pennants step on the frames the song's records fade the page, and
+  each such step was a picture early (f1050, f1058, f1066, f1082 ..: 399-441 px).
+
+* **The CGRAM page of a fight's entry frames** (`src/field.c`). ...and the frames of a fight's entry before the
+  module's own NMI is installed (battle.c battleFightNmiOn: the frame op D8 ran in, C0/1895-18A4's, C1/0000's first)
+  end in that same NMI, C0/EA63 -> EB86 `JSR C0/712E`: the page as each frame's main thread left it -- a colour
+  record's step (FD/E39C: the main loop's C0/00CD, and C0/00E6 inside the entry's C0/189D `JSR C0/00DE`) is on the
+  screen from the frame after its store. The frame op D8 ran in is still a field picture (this frame's page, like any
+  field frame's); the two after it are drawn a frame nearer the cartridge's (a fight's pictures are), so they take the
+  page the NMI BEFORE this frame shipped. MEASURED on the rule's cartridge. Playthrough leg 137 (Death Peak; op D8 on
+  f20897, C0/189D's build on f20898): FD:E563 turns `$2254-$225D` on f20897 and c20898 shows them; the port's boot
+  kept the copy of the frame before for one more picture (168 px of the snow's cycling colours). Leg 125 (the
+  Blackbird, loc 170; C0/189D's build on f90636: `$0153` 01 -> 00, `$0158` 14 -> 15): `$229A` 386A -> 7C1F on f90636
+  itself, c90636 still shows 386A and c90637 the new colour (27 px with this frame's page on both pictures).
+* **The tile step of the frame a fight is called in** (`src/field.c`). ...and the frame the fight is called in (the
+  module's tick 0: op D8 ran in this frame's VM pass) is the field's whole: its main loop's C0/00C7 flip, its NMI and
+  its IRQ. MEASURED, the rule's cartridge, playthrough leg 95 (loc 1BF, the transfer at f641): `$0153` 01 and `$051D`
+  11 -> 12 on f641, 00 and no step on f642. The step's tiles are DMA'd by the IRQ on line 211 and are on the screen in
+  the next frame, like everything else a fight uploads (disasm/notes/battle_picture_lags.md): the DMAs of the frame
+  before reach the scene now, this frame's are held (fieldTileDmaHoldCb).

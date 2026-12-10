@@ -103,3 +103,14 @@ palette cycle C2:1FBB steps every 12 frames (`$0920` 2929 -> 0825 on f8590): on 
 geometry under the next palette (33000 px), and the last line read past the 224-line table (158-201 px). With entry y every
 picture of the gauge is the cartridge's at P + 1 -- the world module's pairing (epoch_board_cmp.py), which the gauge's
 P + 2 had only seemed to break: ow-epoch-time-gauge-vs-oracle's five pictures are 0 px, the last line too.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+From `src/field.c` (the world's rebuild price, CT_OW_2C93_REST).
+
+* **C2/03EF + C2/2C93, the world rebuilt after a screen of its own** (the time gauge's C2/2665, the world map's
+  C2/25F0): C2/03EF's 7,338 cycles (`--callrom`), C2/2C93's decompressions by ct_lz_world_return_cost, and the rest of
+  C2/2C93 as measured on world 0 (`--callrom C2/2C93`: 11,766,764 cycles less 345,080 of refresh and 9,688,210 of
+  decompression), less C2/2D91's 303,976 (owBlackOmenArt's price): that state (saves/epoch_re/epoch_user.state) is 1F0
+  at story D6, so its rebuild ran the Black Omen's packets, which the callers now add for the worlds and stories that
+  run them (owBlackOmenCyc).

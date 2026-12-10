@@ -580,3 +580,63 @@ epilogue, are called at priority 4 on f18861 (`$1C20` 04), `$1A81` 01 by C0:4CDC
 and the cartridge's OAM 48-55 draws them rising from the pits. The port's CtSceneBattleRemoveObj set its `dead` too
 (`$1100` bit 7's flag, op 0x0A's kill), which `placed` reads, so they never came back; it now writes only the two
 bytes. Check field-picture-removed-enemy-shown-again-is-drawn-vs-cartridge.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/field.c` (the battle's return to the field).
+
+* **The battle tail.** The C0/18B9 ack (TRB $17 bit 0 + TSB $18 bit 0) and the C0/0283 outcome dispatch on $7F01EC. It
+  runs on the frame the battle ends: headless right after the synchronous CtBattleRun, interactive at the consumer
+  call site the instant CtBattleTick reports the end (so the parked op 0xD8 sees the $0118 ack on its next VM visit
+  with no VM tick between). `outcome` comes from the host's $7F01EC.
+* **The fight's last feet (`g_battleEndFeet`), $1D0C-$1D2D as the module left them at the ack.** The page is the
+  field's again from C0/0905 on (the field's camera and collision cells live at $1D0A-$1D34 too), but what the screen
+  shows after the ack (C0/02A0's defeat wait, the headless fight's post-resolve compositions) is the battle's last
+  OAM, which the cartridge keeps uploading without recomputing it (C0/02A0 runs no draw pass). The port composes that
+  picture from the battle's state, so it reads these feet. Valid from the ack to the next battle's entry.
+* **C0/0837-086E (a surviving enemy) and C0/08CB-0902 (a PC), after the position (`fieldEpilogueFrame`):** the field
+  object takes the frame the battle last showed and goes back on the draw list.
+
+      LDA +4 / STA $0F01,Y        the record's pose -- $9907 as the battle's exit left it (CF/FC2D / CF/FC63)
+      (+0 << 4 | +2) -> $0A00,Y   the screen position; $0A80 picks the draw list's bucket
+      (+1 << 4 | +3) -> $0A80,Y
+      STZ $1601,Y                 the anim timer restarts
+      STY $6D / JSR C0/A9CD       LINK (the caller unlinked it with C0/A98A under the old $0A80)
+      BRL C0/CB0A                 the drain's twin: its gates, then CDC8 / D124 / DD28 rebuild the OAM records of this
+                                  $0F01 into $7F4BC0 + $1700,X and stamp $1B00,X = $80 (anim_drain_cad9.md; move.c
+                                  CtObjRebuildLive)
+
+* **The module epilogue (AD.5).** On a victory return (outcome 0), the epilogue (C0/07C3, the ack frame): per bound
+  enemy slot, the survivor byte ($7E29C6,X, masked by C1/B3BB) either removes the field object ($1000,obj |= bit 7) or
+  restores its field position from the staging ($29BF+X + the arena origin $F0/$F1). The slot -> object back-map is
+  $01A3+slot (set at staging, C0/0557). Then each present PC seat's field position is re-derived from its staging tile
+  ($29B0+5*seat, C0/08A0). The regroup (C0/0330 -> C0/5B1F) is fieldBattleResume's. EVERY outcome that reaches C0/0304
+  runs it: C0/0289-029E send `$7F01EC` = 0 there and = 1 (the party fell) too when `$2A1F` bit 5 says the fight is one
+  the story loses (`BIT #20 / BNE ->0304`); C0/0313 `JSR C0/0715` is the tail's first call either way, and its own
+  outcome test comes after the three (C0/072E). MEASURED, the rule's cartridge: Dalton's Golem on the Blackbird
+  (playthrough leg 105 f43200): the Golem's object dead-marked and the party back on its battle cells in its last
+  battle frames, where the port (the epilogue on a win only) kept the Golem and the field's poses.
+* **C0/0304-038C: the field resume tail every continuing outcome reaches (after fieldBattleFinish).** The dispatch
+  C0/0289-0295: `$7F01EC` 0 -> BRL 0304; 1 -> 0298 `BIT #20` of $2A1F, SET -> BNE 0304 (the scripted-loss continue),
+  clear -> the game over; 2 -> 02CD (vestigial, not modelled); >= 3 -> BRL 0304. The tail: 0313 C0/0715, A33B, 00EB,
+  29F7, 09DD, 00EB, 0A14, 56D4 (the script image re-decompressed), then
+
+      0330 JSR C0/595C       obj0's slot 1 to its terminator (CtSceneRunObj0Slot1)
+      0333 PHD / DP=$1D00 / JSR C0/A712 / PLD / JSR C0/00EB / JSL C0/2B78 / TSB $47#02
+      034B the regroup: C0/5B1F on each follower, or $011F = 1 directly (CtSceneBattleReturn)
+
+  obj0's slot 1 re-applies the location's song, HIDE/SHOW and E4 copies over the rebuilt field. It is called after the
+  host's C0/1BE6 sound chain so the mailbox keeps the cartridge's order. Under the rule the tail runs on the chain's
+  own waits (`stage` = the C0/00EB the frame follows, battleReturnWait; -1 = the whole tail at once): 0 the ack's
+  frame -- C0/0316 C0/A33B; 1 after C0/0319 -- C0/031C-0324 (C0/09DD); 2 after C0/0327 -- C0/032A-033F (C0/0A14,
+  C0/56D4, C0/595C, C0/A712); 3 after C0/0340 -- C0/0343-0365/038C (the regroup); 4 after the gate's `BRL C0/00EB` --
+  C0/18C4 C0/28E1 (the doors). For stage -1 (a headless fight, which resolves inside one field frame) the tail's WRAM
+  half (C0/A33B's cells and exit plane, C0/09DD / C0/0A14's assemblies, C0/A712's plane and bump, C0/18C4's doors)
+  runs at the start of the next field frame (fieldResumeRebuildRun), after this frame's post-resolve test compositions
+  (--battletest's CT_BATTLESHOT / pcblit / battlehud, which read the fight's staging from WRAM) and before the VM's
+  first tick.
+* **The map in WRAM, built again** (the fight used $7E:3000-$CFFF for its own). C0/0316 JSR C0/A33B: the cells
+  (C0/A521) and the exit plane (C0/A66B; its masks `$1D1E/$1D1F` are the field page C0/0905 restored); C0/0324 JSR
+  C0/09DD and C0/032A JSR C0/0A14: the two assemblies at $7E:B000 / $7E:C000; and C0/0333 JSR C0/A712: the treasure
+  plane and the opened chests' bump. (A33B's header staging writes what the restored page already holds; its
+  decompressed image at $7E:B500 is overwritten by C0/09DD's and C0/0A14's on the way, as on a load -- not kept.)

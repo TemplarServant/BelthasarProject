@@ -169,3 +169,17 @@ that frame over the lead's `$0F01` every frame, so the lead shows its pre-battle
 the battle's last pose until the drain re-commits (07D: Crono's sword-up at p7190-p7219 against c7290-c7319's
 standing pose, ~500 px). The ROM treats the lead's `$0F01` like any object's; closing it means putting the lead on
 the drain's legs, not a hold in `pPlay`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+* **C1/B3BB as the host runs it** (`src/field.c`):
+
+      1B3BB TDC / TAX / TAY
+      1B3BE LDA $29C6,Y / AND #40 / STA $29C6,Y
+      1B3C6 TYA / CLC / ADC #000C / TAY / INX / CPX #0008 / BCC ->1B3BE
+
+  Its four call sites (C1/813A defeat, C1/8176 victory, C1/821B and C1/83A3 flee) are every exit that hands control
+  back to the field. Its twin C1/B3D2 (the `$2989` bit 5 scripted branch, reached only from C1/83B8) forces `| 0x40`
+  instead. Bit 6 of $29C6 + 12*slot is set at staging by C0/05B2-05C2 (`LDA $1100,Y / CMP #06 / BNE / ... ORA #40`):
+  the field object's move mode is 6. After this clear the byte is 0x40 for a mode-6 object and 0x00 for every other,
+  and the field epilogue keeps exactly the former.
