@@ -1406,5 +1406,10 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   19 px in column 0 (lines 147-170: the tilemap's column 511 holds words written before leg 39's start, the provenance
   limit above); 127 f17299 and f32040, the ack frames of two fights whose screen stays lit (`$0119` 0F, the NMI D1/F4C0
   -> C0/EA63 on that frame): the fight -> field alignment of 93 f51736 (the clouds a step apart, 4052 / 31285 px). A seed
-  inside a leg (state_at) breaks the clock's tape (`aputape: MISMATCH at store 0`), so a join starts at a leg's start;
-  91 + 92 (39099 characters of pad) does not fit Windows' command line.
+  inside a leg (state_at) breaks the clock's tape (`aputape: MISMATCH at store 0`), so a join starts at a leg's start.
+  91 + 92 (39099 characters of pad, past Windows' command line) runs with `J_CONCAT=1`: the cartridge's side is the two
+  legs' own runs one after the other (leg i starts from the state leg j leaves; the clock tape's APU cycle is absolute,
+  91 ends at 1658398319 and 92 begins at 1664789446), the port's pad goes by `--walkfile`. Checked against a true join:
+  53 + 54 gives f26897 alone either way. 92: 6 frames (f4-150 gone). f1996, f5623, f23130, f23954, f27854 are the
+  NMI-off cut (the dark frame entering loc 1F1, `$0119` 00, the NMI C0/EA63 -> 015E: the cartridge holds lines 134-210
+  of the frame before, 19712 px; the port is black); f98819 is a lit fight's ack frame (`$0119` 0F, D1/F4C0 -> C0/EA63).
