@@ -19638,7 +19638,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
       btFxRowPixels(fb, W, cov, h, x0, wide, line, &wideRegs[best]);
     }
   // The band rows the view shows as arena (a mod: a lowered HUD or message window leaves the top of its band to the
-  // arena, field.c fillBoxArenaRows): the same rule as the widescreen's sides of the band, and the sprites there take
+  // arena, host_text.c fillBoxArenaRows): the same rule as the widescreen's sides of the band, and the sprites there take
   // that row's math too.
   if (!wide && arenaRows)
     for (int line = 0; line < H && line < 256; line++) {

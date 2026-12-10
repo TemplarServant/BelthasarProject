@@ -976,7 +976,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
       (palette 2) at map $1C02 + $40·line, characters FC-FF at $57E0 from C0/6F5E's `$FF:9260` (the menu font's
       0x60-0x63); the hand's colours are CGRAM 9-11, which a fight's CC/E6B7 leaves at 1483 / 4A51 / 7FFF until the next
       load. The port drew a fixed oracle-lifted image in the load's colours (src/data/dlg_cursor.h, no longer used by
-      the field); field.c drawChoiceBox draws the four cells. Leg 21 f160 stays 0 px.
+      the field); host_text.c drawChoiceBox draws the four cells. Leg 21 f160 stays 0 px.
       `field-picture-decision-hand-takes-the-text-palette-vs-cartridge`.
     - **Leg 159 f104175** (6851 px, BG2 on the sub screen unwaved, TM 11 TS 02 CGADSUB 01, FIXED 2026-12-03): the
       PPU scrolls BG2 by its own line records (the effect program's sines) whichever screen it is on. The port's

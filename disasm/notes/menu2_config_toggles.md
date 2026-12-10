@@ -1712,7 +1712,7 @@ commit, Dash re-assigned, the exit; then the 3-option row entered, stepped, left
   `$7E:5100` = tiles 0x30-0x3F** -- `C2/9542` is a plain DMA from bank FF into WRAM (`$4302/$2181/$4305`, B-bus
   `$2180`), not a decompressor. MEASURED: the oracle's menu VRAM (BG3 2bpp at `$E000`, BG1 4bpp at 0) holds FF/C9FC
   at tiles 0x30-0x3F, FF/8C60 everywhere else from 0x20; the battle HUD's VRAM is the plain FF/8C60. The port's menu
-  hosts now draw with that font (`field.c` `menuFontC2`; `CtMenuFontOverlayC9FC`), the battle HUD keeps the plain one.
+  hosts now draw with that font (`host_text.c` `menuFontC2`; `CtMenuFontOverlayC9FC`), the battle HUD keeps the plain one.
 * **The checkboxes are drawn state.** `C2/C3E4` (the ten 2x2 blocks at `C2:C41B[i]`, tile `$1530 + 4 x ((C2:C42F[i] ^
   $0F09[i]) & 1)`) runs from `C2/BFD4` after the cell's handler and from the build (`C2/C340`) -- never from the
   substate-3 / substate-2 handlers. So `C2/BFC5`'s `STZ $0F0D` (leaving the 3-option row) leaves cell 7's mark on

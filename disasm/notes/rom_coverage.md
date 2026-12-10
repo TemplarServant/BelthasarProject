@@ -42,7 +42,7 @@ each screen's fixed base, and two with no 1:1 counterpart:
 
 - **C0/2C32** (C0/2B78's text tilemap at `$7E:F000`, 16 runs of tile 1xx / attribute 29 in the VWF's 16x16 order,
   uploaded by C0/6EF1): the port draws the text box's glyphs directly. Same picture; `$7E:F000-F1FF` differs in a WRAM
-  compare after a load. Documented at field.c drawTbSlots.
+  compare after a load. Documented at host_text.c drawTbSlots.
 - **C2/ECAC** (an attribute byte painted over n cells on two rows): done per screen by the menu's renderers (the detail
   panel C2/A3E2, the Tech tabs C2/B6AC); the config screen's callers C2/C470 / C495 not located. Left uncited.
 - **C2/86A9** (above): the port's menu draws with the live palette; every one of the 24 palette writes in the menu

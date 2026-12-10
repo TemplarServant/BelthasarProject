@@ -707,7 +707,7 @@ wait C2/81CA `LDA $0D01 / BEQ` back to it. The "four frames" above were the old 
 time (the valve oracle's trace: four ROLLED BACK frames at C2/EExx, C2/5Exx, then a held one; stretch-end C2/81CD ->
 C2/81CA C=3.46M with the rollbacks' re-runs). Under the rule the whole build ends in the frame it began (stretch-end
 C2/81CD -> C2/81CE, the vblank held 1,678,102 cycles, 0 rollbacks), so C2/E201's pass spawns the fade-in: P = S0 on a
-direct open and P' = Z + 2 after the selector (src/field.c nameBuildFrames(): 4 under the valve, 0 under the rule).
+direct open and P' = Z + 2 after the selector (src/host_text.c nameBuildFrames(): 4 under the valve, 0 under the rule).
 MEASURED, rule oracle vs valve oracle, same drive: Marle's $00BE = 01 at f596 against f600 with everything before it
 identical; the boot drive's $0D10 = 00 (Z) at f358 in both, $00BE = 04 / $0D13 = 7F at f360 against f364. The new
 game's boot is also two frames shorter BEFORE the naming's park (C8 C0 at f215 against f217; the loader's C8 41 at f166
@@ -760,6 +760,6 @@ The two arrows above and below the name take their x (`$0880` / `$0884`) from C2
 The arrows take min(`$0F06`, 4): over a full name they stay on its last letter.
 
 Measured: playthrough leg 130, Magus's name typed in full (the screen up f9500-f10800). The cartridge's arrows stand over
-the fifth letter; the port drew them at index 5, one letter further right: 292 px a picture. field.c drawNameScreen now
+the fifth letter; the port drew them at index 5, one letter further right: 292 px a picture. host_text.c drawNameScreen now
 clamps the index the same way. Check `field-picture-full-name-keeps-the-arrows-on-its-last-letter-vs-cartridge` (0 px,
 292 without the clamp).

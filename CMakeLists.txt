@@ -57,7 +57,7 @@ set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.
 # The link order is the order below (it lays out the image): the files between the lists (move.c, title_intro.c,
 # seq_ppu.c, seq_xlat.c, hdma_table.c, wipe.c, touchpad.c) stand where they always stood, outside the named lists, so
 # grouping them by subsystem would move code in the image.
-set(CT_FIELD_SRC src/field.c src/battle_draw.c src/host_world.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
+set(CT_FIELD_SRC src/field.c src/battle_draw.c src/host_world.c src/host_text.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
                  src/title_intro.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
                  src/touchpad.c ${SNES_SRC})
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's

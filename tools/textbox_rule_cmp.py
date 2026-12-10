@@ -16,7 +16,7 @@ whole picture (the cathedral's: Lucca, Crono and the Naga-ette under BG3's sunbe
 adds to them -- CtFieldSceneMainScreen):
     textbox-rule: <drive> <F> frames, <N> differ (<frames>)
     textbox-rule: <drive> whole picture <N> differ (<frames>)
-The window is drawn as the PPU draws it (field.c drawCtWindowPpu): BG1's pixels in CGRAM's colours and HDMA channel 6's
+The window is drawn as the PPU draws it (host_text.c drawCtWindowPpu): BG1's pixels in CGRAM's colours and HDMA channel 6's
 per-line colour math (FD/D52D's records); the band's last line is the map's record, the window's raw colour.
 """
 import os

@@ -30,4 +30,11 @@ int hostWideW(void);
 CtWram* fieldWram(void);
 void fieldSoundFlush(uint8_t* mem7E);
 
+// ---- shared with host_text.c ----
+extern int g_overscanCutBottom;
+extern CtMotFrame g_motBuf[2];
+extern int g_motIdx;
+extern int g_motViewX;
+extern int g_fillBoxOn;
+
 #endif

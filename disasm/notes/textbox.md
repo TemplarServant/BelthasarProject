@@ -565,7 +565,7 @@ in the picture with the press ALIGNED (the standalone walkscript's one-frame-ear
 re-decode. **The screen is fed by the field NMI**: `C0/EB79 LDA $36 / BEQ` skip, `BPL` -> `JSR C0/6ECB`, bit 7 ->
 `EB7F STZ $36` first; `C0/6ECB` DMAs `$400` bytes of `$7E:F000` to VRAM `$5800 + $31 * $200` on channel 7
 (`C0/2DC8`: `$48` dest, `$4A` mode, `$4B` source, `$4D` bank, `$4E` size). `$0136`'s writers: `1FBB` = 1, `1FF2` = 0,
-`21A3` = 1, `21DC` = `$81` (one last upload). So the window is FOUR VRAM LINE SLOTS (field.c `drawTbSlots`): a
+`21A3` = 1, `21DC` = `$81` (one last upload). So the window is FOUR VRAM LINE SLOTS (host_text.c `drawTbSlots`): a
 character typed in frame f is on screen from f+1, and a page's old lines leave ONE PER FRAME while the ramp walks
 `$31` 0..3 with a cleared buffer -- measured at 0 px on s439's page turn (f102..f106).
 
