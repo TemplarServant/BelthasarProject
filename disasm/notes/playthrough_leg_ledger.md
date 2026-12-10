@@ -1434,3 +1434,13 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   where the cartridge's clock resumes at f35693 and the port's at f35694 -- the load ends a frame later on the port,
   and every NMI-on counter (the clock, the palette animation) stays a step behind for the rest of the room. The class
   the user closed on 2026-10-13 (CLAUDE.md: NMI-off loads); 110 leaves the open list.
+
+## The audit of the legs: CLOSED (user decision 2026-12-10)
+
+Every differing frame of the whole-route audit has a class, and the user kept both timing decisions: the NMI-off load
+clock (2026-10-13) and the sound's pace / SPC fade lattice and the rolls it moves (2026-11-07) stay timing, not
+reproduced. The classes, for the record: CUT (207 frames, the NMI-off cut at a load's start under the phase-0 rule),
+LITEXIT (29 frames, a fight's ack with the screen lit), the per-leg seed cut (legs 125, 127, 54, 92, 40, 134: gone
+when played on from the leg before), the load clock (62, 82, 110), the sound's pace and song parks (60, 89, 61, 94,
+159, 125 from f182242), the clock tape (47b), the vortex (95) and a fight's pace (137). No difference is left open in
+this audit; a new one found later is a port bug until it is shown to belong to one of these classes.
