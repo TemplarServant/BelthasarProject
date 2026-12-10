@@ -18,6 +18,8 @@ struct BattleLastEnd { int on, which, ph, t, sw, tdw; };
 extern struct BattleLastEnd gLastEnd;
 extern int gBattleLineCutOn, gBattleLineAt;
 extern int gBattleFxCutN;
+extern uint8_t gArenaFillWords[12];        // the fill's words (battleScrollFill), also staged by the boot
+extern const uint8_t* gArenaFillMem;
 
 void battleFxStageCfg(CtBattleHost* h);
 void battleFxActionLoad(CtBattleHost* h, int fx);

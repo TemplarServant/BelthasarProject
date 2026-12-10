@@ -285,8 +285,8 @@ static void battleShakeFrame(CtBattleHost* h) {
 // starfield one step (2,1) ahead of the sprites, 4362 px on every picture of that fight at the fight's lag.
 // CtBattleArenaFillWords hands the fill's words to the picture (field.c: the tilemap ring's scroll and the map's
 // offsets) and to CtBattleArenaScrollDelta's base (the step is not a shake).
-static uint8_t gArenaFillWords[12];
-static const uint8_t* gArenaFillMem;
+uint8_t gArenaFillWords[12];
+const uint8_t* gArenaFillMem;
 const uint8_t* CtBattleArenaFillWords(const uint8_t* mem) { return (mem && mem == gArenaFillMem) ? gArenaFillWords : NULL; }
 void battleScrollFill(CtBattleHost* h) {
   uint8_t* s = h->mem;

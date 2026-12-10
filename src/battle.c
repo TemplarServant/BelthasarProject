@@ -13999,8 +13999,6 @@ static void battleBootPalettes(CtBattleHost* h) {
 }
 // Boot head: stage the battle data (stageAll), then set up the ATB loop state.
 static void battleOamReset(const CtBattleHost* h);              // (below, with the combatants' OAM mirror)
-static uint8_t gArenaFillWords[12];                                // (battleScrollFill's, below)
-static const uint8_t* gArenaFillMem;
 static int gPcTileHeld[3];                                         // (the ladder's, below)
 void CtBattleBegin(CtBattleHost* h) {
   if (!h || !h->mem || !h->glb) return;
