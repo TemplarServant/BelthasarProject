@@ -1089,7 +1089,7 @@ from the caller alone, which is how both got missed the first time.
 
 ## I.3 Ported and graded
 
-`src/battle.c` `battleAiTargetRequest` / `battleAiTargetClear`, exported as `CtBattleAiTargetRequest`.
+`src/battle_ai.c` `battleAiTargetRequest` / `battleAiTargetClear`, exported as `CtBattleAiTargetRequest`.
 `--sweepaitarget` phase 2: **1335/1335 byte-exact**, over `$AECC[0..$10]`, `$AD8E[0..$10]`, `$B2AE`,
 the `$B1D2` cursor and the resolver's own outputs — all poisoned first, so a write the port MISSES is
 as loud as a wrong one. `C1/AC14` is micro-executed **whole**, so the resolver runs inside the

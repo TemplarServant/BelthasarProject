@@ -784,7 +784,7 @@ Until now `battleAiEval` was a C loop over sections that evaluated three conditi
 other one. Two reasons to port it whole: 139 enemy ids use other conditions (their AI simply never took those
 sections), and C3/02DD's seed after a battle reads the `$0008` the walk left (the attract's seed call 93: `$0008` = 00
 from C1/8F1E, condition 02's `STA $08`, in the 0AD demo battle -- sequence_table.md 11.13). The walk is a machine over
-WRAM, so it is ported as that machine (battle.c `aiWalk` / `aiCond` / `aiCommit` / `aiEvalOp`, the `BtAi` context).
+WRAM, so it is ported as that machine (battle_ai.c `aiWalk` / `aiCond` / `aiCommit` / `aiEvalOp`, the `BtAi` context).
 
 ### 19.1 The walk (C1/AFD2, A = the id)
 
@@ -869,7 +869,7 @@ ALL of WRAM but the stack page.
 | 2 | each handler alone, the cursor on every 1/40th occurrence of its byte in bank $CC, `$B1CF` 0/1/80 | 6925/6925 (all 35 ported handlers) |
 | 3 | C1/8C3E + the eval handler, a real section, `$B263`/`$B26B`/`$B1D4`/`$B2C0` varied | 1208/1208 |
 
-2026-10-11: C1/2986's simple sub-modes are ported (battle.c `aiPos2986`: the head's mirror copy, 04/0E with C1/0089's
+2026-10-11: C1/2986's simple sub-modes are ported (battle_ai.c `aiPos2986`: the head's mirror copy, 04/0E with C1/0089's
 scratch -- `$77`/`$78`, `$80`, `$82`, `$AD`-`$B0`, `$9893` --, 05-07, 09-0C), so 0C, 0D, 0E, 10 and 1F are graded: the ROM
 runs C1/0003 entry 5 when its sub-mode is one of those, and the feet are fuzzed on a stream of their own. Phase 2:
 0C 159, 0D 165, 0E 156, 10 200, 1F 194 cases, byte-exact. The census of CC/8B08: 0C in 66's and 6A's counters
@@ -905,7 +905,7 @@ Found through Yakra (disasm/notes/battle_yakra.md): his attack 1 on target 07 hi
 | 16 | C1/A6ED | every living enemy seat 3..10 |
 | 17 | C1/A709 | C1/2986 sub-mode 2 (C1/2A43): the NEAREST other enemy (seats 3..10, the actor skipped before `$9870` is written); `$9873 == $986F` -> `$AECC = FF`, `$AECB = 0` |
 
-C1/2986 is ported once (battle.c `battleAiPosScan`) for 06/07/17: the mirror `$A039/$A050` of the actor and of `$9870`
+C1/2986 is ported once (battle_ai.c `battleAiPosScan`) for 06/07/17: the mirror `$A039/$A050` of the actor and of `$9870`
 refreshed from the live feet, then C1/2B37 on the MIRROR -- `|dx|^2 + |dy|^2` summed in 16 bits (a far pair wraps),
 `$9872 = FF` beyond `$9893 = 0x0400` -- and ties to the later seat in all three sub-modes; `$9873` is never reset (no
 candidate: its old value). 06 moved onto it with no check moving (683/683). `ct --sweepaieval` micro-executes 08, 09 and
@@ -968,7 +968,7 @@ and resolvers 18-38; HP value differences (14).
 ## 23. 2026-10-02 -- THE TURN HANDLERS (C1/B88D, ops 00-16) AND THE RESOLVERS 18-38 (C1/B8BB) PORTED; the message box holds the turn
 
 The two tables the port still skipped (`ai-unknown-turn` / `ai-unknown-resolver`). Every entry of both is ported as the
-ROM runs it on WRAM (battle.c `aiTurnOp`, `battleAiResolveList`, `battleAiScanEnemies`, `battleAiLowestHpEnemy`,
+ROM runs it on WRAM (battle_ai.c `aiTurnOp`, `battleAiResolveList`, `battleAiScanEnemies`, `battleAiLowestHpEnemy`,
 `aiFDB438`, `aiReviveLoop`) and graded by micro-execution (`ct --sweepaieval` phases 4 and 5, below).
 
 ### 23.1 The census of bank $CC (every condition's and entry's targeting byte, every entry's op)

@@ -86,6 +86,7 @@ ambient-object block layout), `seq_wram.h` (the `$C3` stages' 16-bit WRAM access
 | `field_cost.c` | What the field's reload after a menu costs, priced from the ROM's control flow (`C0/01A5`, `C0/286C`). |
 | `world.c` | The overworld: camera and scroll engine (bank `$C2`), mover, tilemap streaming, the ambient-object VM, party followers. |
 | `battle.c` | The battle module: boot and staging, the ATB and menu pass, the action pipeline, techs and items, the enemy AI, status, effects, rewards, the exit back to the field. The battle's picture (combatants, HUD strip, results box, popups) is drawn in `battle_draw.c`. |
+| `battle_ai.c` | The enemy AI interpreter (CC/8B08's scripts: conditions, the action cursor, targeting and its redirects, the counter turn). `battle_ai.h` is what `battle.c` calls; `battle_internal.h` is what the module's files use of `battle.c`; `battle_rom.h` holds the offsets of the ROM tables the module reads. |
 | `menu.c` | The X-menu screens, shops and the load screen; the save write and load (`FF/FA..`). |
 | `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
 | `title_intro.c` | The title sequence as the overlay's own machine (the `$C3` script interpreter and its NMI hooks), not a recording. |

@@ -312,7 +312,7 @@ confirmed during Yakra's attack, then Frog's Slurp on himself (its PC select wri
 Fire Whirl dispatches: f937 `$B2AE = 03` (C1:BB88), `$99CC = 01` (C1:C746), `$99C0 = 03` (C1:27C5), `$AD8E = 03`.
 The port held the select's table to the dispatch (`hitSetHeld`, from the 2026-10-09 Cyclone report, whose cause was
 the `$B1FC` latch below): Fire Whirl struck Frog, Crono and Lucca (the user, 2026-10-15). It now runs the same pass
-(battle.c battleAreaC586 + battleAreaRadius2701); tools/radius_dispatch_cmp.py, check
+(battle_ai.c battleAreaC586 + battleAreaRadius2701); tools/radius_dispatch_cmp.py, check
 battle-radius-tech-victims-rebuilt-at-dispatch-vs-rule-cartridge. The radius around the CASTER (C1/C78D + routine 1:
 areas 02 / 0A -- techs 1F, 2E, 37, 40, 6A) is measured and ported since: section 11.
 
@@ -361,7 +361,7 @@ the select (f767); a Down: `00 01 04 02 01`, `04` (f775); the dispatch `$AD8E = 
 16 timings x 4 targets: always one victim -- these Naga-ettes stand > 16 px off every Lucca-target line (the nearest,
 cmb5 behind cmb4: 21 px).
 
-**Ported**: battle.c battleAreaC586 (the enemies' C1/C586, now with the PC arm: C1/C78D for `fn` 0) at the tech
+**Ported**: battle_ai.c battleAreaC586 (the enemies' C1/C586, now with the PC arm: C1/C78D for `fn` 0) at the tech
 dispatch; battleBuildHitSet's groups 0B / 0C for the cursor (the band's bytes put back: the renderer calls it every
 frame). The band itself is graded by `ct.exe --sweepband25a3` (8000/8000 byte-exact; 955 cases with $9608 non-zero and
 two victims or more) -- before, only the enemies' area 08 ($9608 = 0) had reached it. Checks sweep-band-25a3 and

@@ -78,7 +78,7 @@ static int hitRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long r
   return CT_SH_RETURNS;
 }
 
-// The enemy AI (battle.c aiWalk / aiCond / aiCommit; --sweepaieval). The walk C1/AFD2 is entered with A = the AI id
+// The enemy AI (battle_ai.c aiWalk / aiCond / aiCommit; --sweepaieval). The walk C1/AFD2 is entered with A = the AI id
 // (B = 0); each condition handler via `ASL A / TAX / JSR ($B80D,X)` (B006 / B021) with X = the op doubled and the
 // cursor $B1D2 on its op byte; the commit C1/8C3E is a condition's JSR. The sweep stops inside the commit (C1/8C53),
 // but the cartridge's calls return, so the shadow runs the *Whole entry points, commit included.

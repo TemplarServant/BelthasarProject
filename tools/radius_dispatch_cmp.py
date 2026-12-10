@@ -8,7 +8,7 @@ The victims must not be the $99C0 the radius tech's target select left: a PC-sid
 C1/203A lists the caster first) rewrites $99C0 to `02 00 01`, and Fire Whirl would strike Frog, Crono and Lucca.
 The cartridge's dispatch runs the area pass C1/C586 (area 03 = CC/2B1C `01 / 01 01 09`): C1/C7A7
 centres the radius on the action's target ($9605 = $06, $9607 = 09) and C1/1FDD routine 1 = C1/2701 rebuilds $99C0
-before C1/C600 copies it into $AD8E (battle.c battleAreaC586 / battleAreaRadius2701).
+before C1/C600 copies it into $AD8E (battle_ai.c battleAreaC586 / battleAreaRadius2701).
 
 The fixture: gato_wait staged with Yakra (tools/battle_sim.py, op 0x83 on a fresh object), the party Crono / Lucca /
 Frog with every tech learned and Crono + Lucca's duals ($283F = E0), ACTIVE mode ($2990 = C4). Crono's Tech list,
