@@ -3794,9 +3794,9 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "  if (!fb || !mem || !h) return;                       // (from the battle's first frame: the baked stance is retired)",
-          "replace": "  if (!fb || !mem || !h || CtBattleRenderClock(h) < CT_BATTLE_COMBAT_LIVE_F) return;   // MUT: the engine waits 82 frames again",
-          "why": "GATO is not drawn by the engine for the boot's 82 frames (the retired bake drew him there, 8 px low)"
+          "find": "    const int etype = mem[0x967C + 3 + slot] & 7;\n",
+          "replace": "    const int etype = mem[0x967C + 3 + slot] & 7;\n    if (CtBattleRenderClock(h) < CT_BATTLE_COMBAT_LIVE_F) continue;   // MUT: the engine waits 82 frames again\n",
+          "why": "GATO is not drawn by the engine for the boot's 82 frames (the retired bake drew him there, 8 px low; the generic renderer draws every enemy from the fight's first frame)"
         }
       ]
     },
@@ -4516,15 +4516,15 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "#define CT_GATO_FOOT_Y 111",
-          "replace": "#define CT_GATO_FOOT_Y 118   /* MUT: the retired second base returns */",
-          "why": "the 7px-low base is back -> both feet read (135,92), not the oracle's (135,85)"
+          "find": "        gx = 16 * rec[0] + rec[2]; gy = 16 * rec[1] + rec[3];\n",
+          "replace": "        gx = 16 * rec[0] + rec[2]; gy = 16 * rec[1] + rec[3] + 7;   /* MUT: the retired second base returns */\n",
+          "why": "the 7px-low base is back under the script's pose -> f924's foot reads (135,92), not the oracle's (135,85)"
         },
         {
           "file": "src/battle_draw.c",
-          "find": "  int livePose = (h->ascOn && h->ascPmPose[6] >= 0 && !h->deadStanding[3]) ? h->ascPmPose[6] : -1;",
-          "replace": "  int livePose = -1;   /* MUT: ignore what the script publishes; fall back to the rel ladders */",
-          "why": "the renderer stops reading the pose engine -> f1060 is drawn by the song LADDER, not `asc`"
+          "find": "    if (etype != 3 && h->ascOn && h->ascPmPose[3 + slot] >= 0) {\n",
+          "replace": "    if (0) {   /* MUT: ignore what the script publishes; the idle walk's pose through the action */\n",
+          "why": "the renderer stops reading the pose engine -> f924 is drawn as `idle`, not `asc`"
         }
       ]
     },
@@ -19064,9 +19064,9 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "  if (mem[0x5FAD + 3 * 0x80 + 0] != 0x92) return;      // the slot-3 enemy id (block+0) must be GATO",
-          "replace": "  /* MUT: no id gate -- any slot-3 enemy is drawn as GATO */",
-          "why": "a slot-3 enemy that is not GATO is drawn as GATO (the retired bake's defect, now guarded by battleGatoRender's id gate)"
+          "find": "    int id = mem[0x5FAD + slot * 0x80 + 0];                      // enemy block+0 = id (stageAll)\n",
+          "replace": "    int id = slot == 3 ? 0x92 : mem[0x5FAD + slot * 0x80 + 0];   /* MUT: any slot-3 enemy is drawn as GATO */\n",
+          "why": "a slot-3 enemy that is not GATO is drawn as GATO (the retired bake's defect; the renderer reads the id of the slot's own block)"
         }
       ]
     },
@@ -19104,8 +19104,8 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "  if (!fb || !mem || !h) return;                       // (from the battle's first frame: the baked stance is retired)",
-          "replace": "  if (!fb || !mem || !h || CtBattleRenderClock(h) < CT_BATTLE_COMBAT_LIVE_F) return;   // MUT: the engine waits 82 frames again",
+          "find": "    const int etype = mem[0x967C + 3 + slot] & 7;\n",
+          "replace": "    const int etype = mem[0x967C + 3 + slot] & 7;\n    if (CtBattleRenderClock(h) < CT_BATTLE_COMBAT_LIVE_F) continue;   // MUT: the engine waits 82 frames again\n",
           "why": "GATO's own fight loses GATO before frame 82 (the engine waits for the retired bake's hand-over)"
         },
         {
@@ -19152,8 +19152,8 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "    if (id == 0x92 && slot == 3) continue;                       // battleGatoRender owns slot 3 only",
-          "replace": "    if (id == 0x92 && slot == 3) continue;                       // battleGatoRender owns slot 3 only\n    if (id == 0x5E && slot >= 3) continue;   // MUT: a Hetake outside slots 0-2 is drawn by nobody",
+          "find": "    const int etype = mem[0x967C + 3 + slot] & 7;\n",
+          "replace": "    const int etype = mem[0x967C + 3 + slot] & 7;\n    if (id == 0x5E && slot >= 3) continue;   // MUT: a Hetake outside slots 0-2 is drawn by nobody\n",
           "why": "the slot-3 Hetake disappears again: two enemies on screen where the formation stages three"
         }
       ]
@@ -58123,9 +58123,9 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "  if (h->fxEnemyRearup && !h->ascOwnsFlash) {          // enemy action rear-up/strike animation phase\n",
-          "replace": "  if (h->fxEnemyRearup) {   /* MUT: the rear-up ladder under a live script */\n",
-          "why": "the picture is the published pose `$9907 + 6`: before the script's first playAnim the ROM holds the previous publish -- GATO's idle cell through picture f460, not the reconstructed rear-up from the action's first frame"
+          "find": "    if (etype != 3 && h->ascOn && h->ascPmPose[3 + slot] >= 0) {\n",
+          "replace": "    if (0) {   /* MUT: ignore what the script publishes; the idle walk's pose through the action */\n",
+          "why": "the picture is the published pose: once the script plays, GATO's attack cells -- not the idle walk's pose through the whole action (the rear-up ladder this mutation used to bring back went with GATO's own renderer, 2026-12-10)"
         }
       ]
     },
@@ -58169,9 +58169,9 @@
         },
         {
           "file": "src/battle_draw.c",
-          "find": "  if (battleGatoSinging(mem, h) && !h->deadStanding[3] && !h->ascOwnsFlash) {   // (a host with no live script: see the rear-up's gate below)\n",
-          "replace": "  if (battleGatoSinging(mem, h) && !h->deadStanding[3]) {   /* MUT: the song's ladder under a live script */\n",
-          "why": "before the song's first playAnim the ROM holds the previous publish: the idle cell through picture f1048, not the ladder's arms-out cell from f1009"
+          "find": "    if (etype != 3 && h->ascOn && h->ascPmPose[3 + slot] >= 0) {\n",
+          "replace": "    if (0) {   /* MUT: ignore what the script publishes; the idle walk's pose through the action */\n",
+          "why": "the picture is the published pose: once the song's script plays, its cells -- not the idle walk's pose through the song (the song ladder this mutation used to bring back went with GATO's own renderer, 2026-12-10)"
         }
       ]
     },
