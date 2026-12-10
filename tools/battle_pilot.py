@@ -6,34 +6,39 @@ WRAM when a PC's command window opens, and prints the pad it pressed (the playth
 
 Each step reads the cartridge's WRAM and, when a PC's window is open and idle -- `$95D5` the seat (0..2; 80 off the
 fight), `$95DB` = 0 (the command row, not a submenu), `$9609` = 0 (no target select) -- picks:
-  * an ITEM (a Tonic, or a Mid Tonic for a deficit over 100 or when no Tonic is left) on the living PC with the lowest
+  * an item (a Tonic, or a Mid Tonic for a deficit over 100 or when no Tonic is left) on the living PC with the lowest
     HP ratio, when that ratio is under --heal (default 35%) and the bag holds one: the command row `$95DC + seat`
     walked to row 2 (Item), A; then, on the next steps, the menus' own cursors: the list's (`$95E6 + $95E5` over the
     records `$1580`, five bytes each -- remembered between turns when the Config's `$A0D5` says so: the prison's guards
     met it at row 2) walked to the item, A, and the ally select's `$9614` (an index into `$99C0`) walked to that PC, A;
-  * otherwise ATTACK: row 0, A, A (the default target) -- or, with PILOT_TARGETS (enemy ids in hex, in order), row 0, A
-    and the target select walked to the first living one; PILOT_TECH (seats, `0,1`) takes the seat's first tech instead
-    of the attack while its MP holds 2 (PILOT_TECHROW, `seat:row`: another row of the seat's list, walked down from its
-    top; PILOT_TECHON, enemy ids in hex: only on those targets, an attack on the others); PILOT_DUAL (`a:b:row:mpA:mpB`,
-    comma-separated) takes a double tech from seat
-    a's window when seat b is ready (gauge 0, no command given) and both MPs hold -- Tech, the list `row` rows from its top -- and
-    idles the window (at most 400 frames) while b's gauge still runs; PILOT_HEAL (percent) moves the heal
-    threshold; PILOT_HEALTECH (`seat:row`) heals the lowest PC under it with that row of the seat's tech list (Aura)
-    before any item; PILOT_ETHER (MP) gives an Ether to the PC whose MP falls under it; PILOT_HOLD (`addr:val`, hex)
-    holds every attack while that WRAM byte reads the value (a counter stance) -- heals still go; PILOT_PRIO
-    (`seat:row:addr:val`, addr/val hex) has the seat take that tech row on the target while the byte reads the value, before
-    the heals; PILOT_HOLDHEAL (percent) turns the hold into a heal threshold while the byte reads the value (a window
-    with nobody under it attacks: an idled window keeps the next seat's from opening), PILOT_HOLDITEM (item id, hex) spends
-    such a window on that item on its own PC instead; PILOT_RUN holds L+R the
-    whole fight (the party runs away) and picks nothing -- in a fight that allows it ($2989 bit 7 clear; otherwise it is
-    fought).
+  * otherwise attack: row 0, A, A (the default target) -- or, with PILOT_TARGETS (enemy ids in hex, in order), row 0, A
+    and the target select walked to the first living one. Options:
+      PILOT_TECH (seats, `0,1`): the seat's first tech instead of the attack while its MP holds 2;
+      PILOT_TECHROW (`seat:row`): another row of the seat's list, walked down from its top;
+      PILOT_TECHON (enemy ids in hex): the tech only on those targets, an attack on the others;
+      PILOT_DUAL (`a:b:row:mpA:mpB`, comma-separated): a double tech from seat a's window when seat b is ready (gauge 0,
+        no command given) and both MPs hold -- Tech, the list `row` rows from its top -- idling the window (at most 400
+        frames) while b's gauge still runs;
+      PILOT_HEAL (percent): moves the heal threshold;
+      PILOT_HEALTECH (`seat:row`): heals the lowest PC under it with that row of the seat's tech list (Aura) before any
+        item;
+      PILOT_ETHER (MP): an Ether to the PC whose MP falls under it;
+      PILOT_HOLD (`addr:val`, hex): holds every attack while that WRAM byte reads the value (a counter stance); heals
+        still go;
+      PILOT_PRIO (`seat:row:addr:val`, addr/val hex): the seat takes that tech row on the target while the byte reads the
+        value, before the heals;
+      PILOT_HOLDHEAL (percent): turns the hold into a heal threshold while the byte reads the value (a window with nobody
+        under it attacks: an idled window keeps the next seat's from opening);
+      PILOT_HOLDITEM (item id, hex): spends such a window on that item on its own PC instead;
+      PILOT_RUN: holds L+R the whole fight (the party runs away) and picks nothing -- in a fight that allows it ($2989
+        bit 7 clear; otherwise it is fought).
 Presses are 2 frames with 10-frame gaps (the menu reads one key per 4-frame pass). A submenu or target select still open
 after 12 steps (a press that missed its pass) is backed out with B. Between decisions it idles 4 frames; it stops when
 control is back on the field ($011F != 0) or after --max frames. Combatant blocks: `$5E2D + c * 0x80`, the current HP at
 +3, the max at +5. The bag: `$2400` ids / `$2500` counts; the battle's list shows the usable items in bag order (the
 Pendant is not one).
 
-This is an AUTHORING tool: the route it writes is the cartridge's own play, compared with the port like any other leg.
+This is an authoring tool: the route it writes is the cartridge's own play, compared with the port like any other leg.
 playthrough.py's route_walk uses Pilot for the fights it meets.
 """
 import os
@@ -201,11 +206,10 @@ class Pilot:
             # the window idles (the battle runs on, Active)
             return 'wait', [(0, 4)]
         for d in self.duals:
-            # PILOT_DUAL (`a:b:row:mpA:mpB`, comma-separated): seat a's window with seat b alive and both MPs held -- b READY
+            # PILOT_DUAL (`a:b:row:mpA:mpB`, comma-separated): seat a's window with seat b alive and both MPs held -- b ready
             # (its gauge `$AFAB + b` at 0) and given no command yet: row 1 (Tech), A, the list's cursor up to its top and down
             # `row` rows (past a's single techs and the header onto the double), A, the target select next as an attack's;
-            # b still charging: the window
-            # idles (the battle runs on, Active), at most 400 frames
+            # b still charging: the window idles (the battle runs on, Active), at most 400 frames
             if seat != d[0]:
                 continue
             dualon = [int(x, 16) for x in os.environ.get('PILOT_DUALON', '').split(',') if x]

@@ -117,6 +117,24 @@ def chains(tl):
         elif v == 'FF' and menu and menu[-1][2] != 'FF':
             menu[-1] = menu[-1][:2] + ('FF',)
     ch['menu'] = [(f, v) for f, v, _ in menu]
+    # `wmove`: on a world map (loc 1F0-1F7) the first frame the walker's position ($0283/$0285) moves after each arrival.
+    # A world's load gives control a few frames apart on the two sides (the world-load length class: leg 107's 1F2 hands
+    # the pad over 3 frames later on the port, its loc change only 2), so the walk's keys re-anchor there. Warp-only.
+    # The first change after the arrival is the load placing the walker (the port fills its world WRAM later than the
+    # cartridge: 1F2 at +33); the second is the walk.
+    wm, last, armed, prev, seen = [], None, False, None, 0
+    for f, kv in tl:
+        loc = int(P.loc_of(kv['loc']), 16) if len(kv.get('loc', '')) == 4 else None
+        pos = (kv.get('wx'), kv.get('wy'))
+        if loc != last:
+            last, armed, prev, seen = loc, loc is not None and 0x1F0 <= loc <= 0x1F7, pos, 0
+        elif armed and None not in pos:
+            if pos != prev:
+                seen += 1
+                if seen == 2:
+                    wm.append((f, '%03X' % loc)); armed = False
+            prev = pos
+    ch['wmove'] = wm
     return ch
 
 
@@ -126,7 +144,7 @@ def chains(tl):
 # timer runs that much off the pad, and the leg parts at the first menu whose key lands before it opened. The opening
 # re-anchors the keys the way a player would answer it. It is never graded by itself: a seat that differs ends the
 # chain (the graded chains -- HP above all -- say whether the fight went another way).
-AMON = P.MON + [('menu', '7E95D5', '95D5', 1)]
+AMON = P.MON + [('menu', '7E95D5', '95D5', 1), ('wx', '7E0283', '0283', 2), ('wy', '7E0285', '0285', 2)]
 
 
 DARK_TOL = 240
@@ -169,12 +187,13 @@ def first_mismatch(o, p, warps, end):
             q = po[i] if i < len(po) else None
             if c and q and c[1] == q[1] and to_port(c[0], warps) == q[0]:
                 continue
-            if k == 'menu' and not (c and q and c[1] == q[1] and abs(q[0] - to_port(c[0], warps)) <= TOL):
+            if k in ('menu', 'wmove') and not (c and q and c[1] == q[1] and abs(q[0] - to_port(c[0], warps)) <= TOL):
                 break                                       # warp-only: a seat that differs ends the chain
             # The same change made on a black screen on both sides is a load's inside (an NMI-off stretch: the
             # cartridge's CPU time, which the port spends at once -- CLAUDE.md): equal, and no warp -- the load's end
             # (the `lit` rise after it) is where the two meet again.
-            if c and q and c[1] == q[1] and dark(o, c[0]) and dark(p, q[0]) and abs(q[0] - to_port(c[0], warps)) <= DARK_TOL:
+            # (Not `wmove`: a world map keeps $0119 at 0, so its walk always looks like a load's inside.)
+            if k != 'wmove' and c and q and c[1] == q[1] and dark(o, c[0]) and dark(p, q[0]) and abs(q[0] - to_port(c[0], warps)) <= DARK_TOL:
                 continue
             if c is None and q is not None and q[0] > to_port(end, warps):
                 break                                       # a change past the leg's (warped) end: not graded
