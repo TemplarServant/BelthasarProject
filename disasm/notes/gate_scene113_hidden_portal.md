@@ -409,3 +409,30 @@ Frame timeline (from `saves/jogo_trava_lake.state`, `--teleport 113`):
 6. The fix cannot be validated in this pass: this was a read-only engine audit (no `src/`
    edits, no build, no `regress.py`). The prediction is that deleting the three `a->draw = 0`
    writes makes obj11 `$1A81 = 0x00 -> $0F00 = 0 -> placed = 0`, byte-matching the oracle.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The loaders, $1A81 and `dead`** (`src/ct_vm.c`, above `else if (op == 0x81) { a->sprite = B[addr + 1]; a->defined = 1; a->solid = 1; a-`):
+
+  ```
+  Note: the NPC/monster loaders (C0/4476, C0/4559+4590, C0/46DF) do not touch the visibility byte $1A81;
+  its only indexed writers are the PC loader's in-party arms (C0/42A6/431A/43CD), C0/4CD9 (the
+  0x90/0x91/0x7E/0x7C/0x7D tail) and C0/6264 (op 0x0A). So a preceding hide (op 0x91) stands.
+  They do rewrite $1100, which is all op 0x0A's kill changes besides $1A81 (C0/6254: $1100 = 80, $1A81 = 00),
+  so a load op after a kill puts the object back in the queue, still hidden. `dead` is the port's name for
+  that $1100 bit 7, so every load op clears it.
+  ```
+
+* **SHOW / HIDE / REMOVE, the C0/4CD9 tail** (`src/ct_vm.c`, above `else if (op == 0x90 || op == 0x91 || op == 0x7E) {`):
+
+  ```
+  SHOW / HIDE / REMOVE share one tail, C0/4CD9, which writes $1A81,X:
+    op 0x90 SHOW   C0/4CD5: LDX $6D / LDA #01 / STA $1A81,X / TYX / INX / CLC / RTS
+    op 0x91 HIDE   C0/4CE0: LDX $6D / LDA #00 / BRA ->4CD9
+    op 0x7E REMOVE C0/4CE6: LDX $6D / LDA #80 / BRA ->4CD9
+  $1A81 is the script visibility flag that the activation pass tests (C0/A894 `LDA $1A81,X / BEQ ->A910 /
+  BMI ->A910`: hidden or removed -> not activated). $0F00 is the per-frame latch A810 derives from it and the
+  camera window. The port's `draw` holds the same three states (0 shown / 1 hidden / 2 removed).
+  ```

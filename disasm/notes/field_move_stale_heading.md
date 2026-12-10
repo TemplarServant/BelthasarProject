@@ -573,3 +573,29 @@ Should NOT move (they exercise `src/move.c` / the packed-actor path, not `ct_vm.
 
 **Reviewer's verdict: mechanism CONFIRMED, proposed fix REJECTED (wrong site: it leaves two ROM
 stores un-ported and the facing leak unfixed), "reproduced" DOWNGRADED to `partially`.**
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **mvAngle, the second port of C0/ABA2** (`src/ct_vm.c`, above `static int mvAngle(int dx, int dy) {               // C0/ABA2: quadrant split + `):
+
+  ```
+  Note: a second port of C0/ABA2. The other, CtMoveDirAngle (src/oam.c), is what move.c calls and what
+  --sweepaba2 checks: it reads the bytes the callers stage at $01F0-$01F3, models the routine's WRAM side
+  effects and branches on an unsigned borrow. This one takes deltas already computed in the tile domain
+  (`tgtTile - curTile`, see the op-0xA0 arm). The suite covers it indirectly; no check compares the two ports.
+  The deltas must be differences of the tile BYTES (vmTileByte): ABA2 subtracts 8-bit values and branches on the
+  borrow (`LDA $F3 / SEC / SBC $F1 / BCC`, `LDA $F2 / SEC / SBC $F0 / BCC`), so an object past the coordinate's wrap
+  (tile FC) aims at tile 03 the long way round -- 03 - FC borrows, |dx| = F9 -- and not 7 tiles to the right.
+  ```
+
+* **The movers work on the tile bytes (leg 118)** (`src/ct_vm.c`, above `int atx = vmTileByte(sc->fx[obj]), aty = vmTileByte(sc->fy[obj]);`):
+
+  ```
+  4F7C `LDA $1801,X / STA $F0 / LDA $1881,X / STA $F1` (0x96; the same in 50B9, 5006, 5144, 51C8 and the pair's
+  5237): the mover's own tile BYTES. Arrival (`CMP $F3` / `CMP $F2`), the adjacency and ABA2's heading all work on
+  them. MEASURED, playthrough leg 118 (loc 199, cart f39461 on): objects 11 and 12 fly past the left edge on a paused
+  ticket ($1816 = FF2B), and their next issue of `97 11 12` toward tile (03, 4C) takes the heading 03 - FB -> left;
+  they cross the whole 256-tile coordinate before arriving (about 880 frames, the fight's script waits on them).
+  ```

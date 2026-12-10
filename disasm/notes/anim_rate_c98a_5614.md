@@ -813,3 +813,20 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
     else   -> $7F0B01 = v - 2, $1681 = 0 (CA59/CA5D)
   So the sequence plays forward to its $FF sentinel and then reverses instead of restarting.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The step issue's registers and ACFD's priority pair (mvIssuePrio)** (`src/ct_vm.c`, above `static void mvIssuePrio(CtScene* sc, int obj, int vx, int vy) {`):
+
+  ```
+  The step issue's registers, committed once on the velocity ACFD finally publishes (not per attempt): $1900/$1980
+  (C0/AF1F/AF24; a walled step stores zero), then the op's `JSR C0/5614`, the idle/walk/run selector on
+  |$1900|+|$1980| that every move op runs after ACFD (13 sites: 4EC0 4FA5 4FE3 5037 507D 50E4 5122 527B 52B9
+  53C4 5409 54B0 54EE). It writes $1680 = 1 (walk) with $1681 = $1601 = 0 unless already walking, or $1680 = 0
+  when the velocity is zero. `anim` = 0 for op 0xA0, whose issue path has no 5614.
+  mvIssuePrio: ACFD's OAM priority pair (AD85-ADE8 / AE06-AE25 / AED5-AF15) on the published velocity: the cell of
+  the tentative position ($1800 + $DD, $1880 + $DB, the high bytes, `AND $1D1E` 16-bit), then with $0F80 bit 7 (AUTO)
+  the two property planes -- not crossed like the placement ops': $0C01 from $7E7040, $0C00 from $7E7000
+  (ADBD-ADD2) -- else the byte's nibbles ($0C01 = p & 30, $0C00 = (p << 4) & 30, ADD7-ADE8). A zero velocity never
+  reaches the block (AD73 BEQ ->ADEB) and a walled one stores zero past it (AF27).
+  ```

@@ -421,3 +421,72 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
     62A2 BRA ->62B1 = TYX / INX / SEC / RTS
   $1C80 bit 0 is what C0/ACFD tests (ADA1-ADA6) to decide whether the bounce arm exists.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **C0/5B95, the object-solid test: the gates** (`src/ct_vm.c`, above `int CtVmSolidMoverGate(const uint8_t* ram, int mover2) {`):
+
+  ```
+  ---- C0/5B95, the object-solid test (objects only; it reads no map tile) ----
+  A mover with collision enabled ($1C80 bit1) is blocked when another solid object sits in the box ahead.
+  The gates are exported because --sweepsolid checks C0/5B95 against these functions.
+    5B95: STZ $EA / LDX $6D
+    5B99: LDA $0F00,X / BNE ->5BA0      the mover's activation latch; 0 -> 5B9E CLC / RTS
+    5BA0: LDA $1C80,X / BIT #02 / BEQ   the object-collision bit; clear -> the same CLC / RTS
+    5BA9: LDA $1600,X / ASL A / STA $D9 the heading, from the facing byte
+    5BBD: LDA $7F2000 / ASL A / TAX     the scan starts at the last object and walks down
+    5BC3: LDA $0F00,X / BNE ->5BD2      the candidate's activation latch
+    5BD5: LDA $1100,X / BMI ->5BC8      class bit7 = an unloaded slot
+    5BD7: CPX $6D / BEQ ->5BC8          itself
+    5BDB: LDA $1B01,X / BIT #01 / BEQ   not solid
+    5BE6: JSR ($5BF2,X)                 the per-heading distance box; carry set = blocked
+  ```
+
+* **C0/5BFA / 5C20 / 5C47 / 5C6D, the per-heading distance box (CtVmSolidBoxAt)** (`src/ct_vm.c`, above `int CtVmSolidBoxAt(int mx, int my, int cx, int cy, int carry0, int heading) {`):
+
+  ```
+  C0/5BFA / 5C20 / 5C47 / 5C6D, the per-heading distance box. `5BE6 JSR ($5BF2,X)` picks one of the four by
+  `$1600,X * 2` (the facing byte, not the move angle). `$DB`/`$DD` hold the mover's $1800/$1880, latched
+  16-bit at 5BB1/5BB6.
+
+    5BFA up     LDA $1880,X / SBC $DD / BPL rej / EOR #FFFF / CMP #0100 / BCS rej   then the X axis
+    5C20 down   LDA $1880,X / SBC $DD / BMI rej /             CMP #0100 / BCS rej   then the X axis
+    5C47 left   LDA $1800,X / SBC $DB / BPL rej / EOR #FFFF / CMP #0100 / BCS rej   then the Y axis
+    5C6D right  LDA $1800,X / SBC $DB / BMI rej /             CMP #0100 / BCS rej   then the Y axis
+    cross axis  LDA .. / SBC .. / BPL +3 / EOR #FFFF / CMP #0100 / BCS rej
+    5C43 rej    SEP #20 / CLC / RTS        accept: SEP #20 / SEC / RTS
+
+  Three asymmetries, kept as the ROM has them:
+   (1) The primary axis is half-open and the two halves differ by one. On the up/left arms the reject is
+       `EOR #FFFF` -> `CMP #0100`, and ~A = |A|-1, so it accepts |d| <= 0x100; on down/right there is no EOR
+       and it accepts d <= 0x00FF. The cross axis has the same split from its own `BPL +3 / EOR`.
+   (2) The first SBC runs on the carry left by `5BD7 CPX $6D` (nothing between touches C), so C = (cand >
+       mover): a lower-index candidate measures one subpixel further away.
+   (3) The second SBC always runs with C = 0 (the last flag-setter is the primary axis's `CMP #0100` with its
+       BCS not taken), so the cross-axis delta is always -1.
+  $1800/$1880 are 12.4 fixed point: #0100 = 16.0 px. The core takes the coordinates and the carry, so the live
+  mover can pass its own position and --sweepsolid the ROM's $1800/$1880, through one copy of the rule.
+  ```
+
+* **C0/5B95's scan loop (CtVmSolidScan)** (`src/ct_vm.c`, above `int CtVmSolidScan(const uint8_t* ram, int nobj, int mover2, int heading,`):
+
+  ```
+  ---- C0/5B95's scan loop ----
+    5BBD: LDA $7F2000 / ASL A / TAX      X starts at nobj*2, one past the last object
+    5BC3: LDA $0F00,X / BNE ->5BD2       the candidate gates (CtVmSolidCandGate)
+    5BC8: DEX / DEX / BNE ->5BC3         ...and the loop exits at zero
+    5BCC: REP #10 / LDY $C7 / CLC / RTS  nothing blocks
+  So the ROM probes the slot one past the array (a real read of live WRAM) and never tests index 0 (the
+  controller object), which can never block a mover.
+  `pos` supplies positions; NULL reads the ROM's $1800/$1880 (what --sweepsolid and npcSolidTile use).
+  ```
+
+* **npcSolidTile reads the committed positions** (`src/ct_vm.c`, above `static int npcSolidTile(const CtScene* sc, int obj, int heading) {`):
+
+  ```
+  Note: the positions are the committed $1800/$1880, not the live sc->fx/fy. The ROM's nine `JSR C0/5B95`
+  sites sit in the move-op bodies, inside the event VM at C0/00C4, while $1800/$1880 are written only by
+  C0/A810's integrate arms, later, at C0/00D3 (C0/ACFD writes velocity and the ticket, never the position).
+  So the test reads the previous frame's committed positions for every object. CtSceneTick runs the scheduler
+  before the integrate and the commit, so the bytes hold what the ROM has there.
+  ```

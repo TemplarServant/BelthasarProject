@@ -474,3 +474,15 @@ and points here.
   (sndWait == 1: the iteration resumes after the VM, at C0/A810).
   ...and a frame inside C0/21E1's entry 0C (C0/264F, the main loop's C0/00B1), or the one its RTS returns into.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The song-upload freeze (CtScene sndWait)** (`src/ct_vm.c`, above `int sndWait;                 // frames still to lose before the resume tick`):
+
+  ```
+  The song-upload freeze (song_load_freeze.md sec. 6). A sound op's `JSL $C7:0004` is synchronous: the main
+  loop parks until the SPC has echoed the last unit, while the NMI keeps counting frames. The sink prices the
+  JSL; the tick then suspends after the posting visit and resumes in the frame the JSL returns in, with the same
+  queue (the ROM's queue was built before the JSL). The runner's raster gate C0/5A5D (`CMP $69`) reads the fixed
+  virtual beam V = 0 (see docs/DECISIONS.md, the zelda3 model), so the return frame runs the rest of the queue.
+  ```

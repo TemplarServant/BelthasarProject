@@ -210,3 +210,27 @@ and points here.
   re-points BG1 at $1D7D: style 3 builds BG1 into the back buffer $1D82, swaps it in with BG2's upload (the 2nd frame,
   the one change the picture shows), then rebuilds the front one and swaps back. Styles 1/2/4 show on the 1st.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The $0117 bit-5 service's state (CtScene xfer)** (`src/ct_vm.c`, above `int xfer, xferStyle, xferStep;`):
+
+  ```
+  The $0117 bit-5 service, C0/1770-188B (disasm/notes/field_tile_copy_e5.md). C0/0C76 -> C0/16DC -> C0/1770 takes
+  a bit-5 request (op 0xE5's, or op 0xD8's with bit 0) at the start of the frame after the op and holds the main
+  loop for several frames in its own EC60 waits, so no WRAM byte records where it is; the port keeps it here:
+  1 = the align loop C0/1781-178E (885A + a whole event frame per step until $0138 clears; that frame then runs
+  `1790 JSR C0/AF4E` and FD/FFF7), 2 = the style branch's frames (C0/179A on $0145: only C0/00DE runs), 3 = the
+  frame the branch returns into (C0/00A7 on: 881E .. 00BF, without C0/0097, C0/18D9 and C0/0C76).
+  ```
+
+* **The align loop's pass has no C0/881E (g_vmBodyLeg)** (`src/ct_vm.c`, above `static int g_vmBodyLeg = 1;`):
+
+  ```
+  Whether this tick's frame runs C0/00A7's leg (C0/881E among it): set by CtSceneTick before its event pass. The align
+  loop of the $0117 bit-5 service (C0/1781 `JSR 885A / JSR 00BF`) runs the pass with no 881E, so op B0's lead visit there
+  reads the intent the last 881E left in $1D2C/$1D2D. MEASURED on the rule's cartridge: playthrough leg 100 (f105660-
+  f105674, $0138 = 02 then 88D8's STZ; `$1D2C/$1D2D` stay 00 F0 until C0/8831 on f105675, and the lead's B0 visit on
+  f105672 keeps the walk, `$1682` = 01) and leg 93 (f88250, the same: the stand one frame later, and with it the anim
+  drain's budget, so the Roly's tiles stay in the FIFO when the fight boots).
+  ```

@@ -282,3 +282,56 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   `yIn` is Y at the JSR. 4490 does one INY and 4496 STY $C7 spills it; 4552 LDY $C7 restores it, so op 0x80's arms
   end TYX / SEC. Op 0x80 arrives with yIn = ip+1 (421E INY: two bytes), its seven siblings with yIn = ip (one byte).
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The PC loader C0/448D and the party arms' common prologue (pcSlotArmCommon)** (`src/ct_vm.c`, above `static void pcSlotArmCommon(Mem* m, int obj, CtVmActor* a) {`):
+
+  ```
+  The PC loader C0/448D (ops 0x57/0x5C/0x62/0x6A/0x68/0x6C/0x6D via C0/41E4-4214, and op 0x80's three in-party
+  arms C0/42B5 / 4329 / 43DC): the same descriptor walk as the NPC loader over the seven PC records at
+  $E4:F000 + id*5 (move.c's ctPcLoad shares ctLoaderWalk with CtObjLoad), then its own tail: the graphics
+  pointer comes straight from the 3-byte table ([$AF],Y at C0/4529; a PC's sheet is resident, so no C0/5C90 and
+  no decompress), and C0/453B-454D store $0C00/$0C01 = $20, $1680 = 0, $1681 = 0, $1600 = 1. It does not write
+  $1B01 (three NOPs at 4498-449A); the party arms set that byte. The frame legs read these tables.
+  C0/42A1-42AD (slot 0) / C0/4315-4321 (slot 1) / C0/43C8-43D4 (slot 2): the three party arms' common prologue,
+  the same three stores, run before the shared `JSR C0/448D` tail on every PC load:
+    42A1 STZ  $1C80,X            object (bit1) and map (bit0) collision off for a party member
+    42A6 LDA #01 / STA $1A81,X   the script visibility byte
+    42AB LDA #01 / STA $1B01,X   solid = 1 (a PC blocks other movers' C0/5B95 scan)
+  ```
+
+* **The two stores before the party test (pcLoaderIdStores)** (`src/ct_vm.c`, above `static void pcLoaderIdStores(Mem* m, int obj, int id) {`):
+
+  ```
+  The two stores every PC load makes before its party test (move.c's ctVmPcLoad has both):
+    41E4/41EC/.../4214 `LDA $6D / STA $8D+id` (the fixed-char ops) and 422A-4268 the same through op 0x80's
+    seven-way `CMP #n` chain (no default arm: an id > 6 stores nowhere)
+      -> $018D+id = this object's X, the char -> object table op 0xD3 reads (C0/3933 `LDX $D9 / LDA $8D,X`);
+    4295 (not in the party) / 42B0 / 4324 / 43D7 (slots 0-2) `LDA $D9 / STA $1101,X`
+      -> the object's char id, which op 0xD4 (C0/394E) compares for each party-object slot.
+  ```
+
+* **The follower arm's tail C0/4356-4386 and the slot's own block (pcFollowerSlotArm)** (`src/ct_vm.c`, above `static void pcFollowerSlotArm(Mem* m, int obj, CtVmActor* a) {`):
+
+  ```
+  C0/4356-4386: the follower arm's tail of the PC loader, run by the slot-1 (C0/4310) and slot-2 (C0/43C3)
+  branches after the C0/448D tables, where the lead's branch runs its arrival arm:
+    4356 STZ $AB / 4358 STZ $AC / 435A STZ $AD      the three party ring cursors ($01AB head, $01AC and
+                                                    $01AD the two follower reads): the velocity ring
+                                                    restarts empty on every PC load
+    435C LDA $97 / 435E BMI ->438A                  no leader ($0197 bit7) -> the default placement arm
+    4360 REP #20 / AND #00FF / TAX / 4366 LDA $1800,X / 4369 LDX $99 / 436B STA $1800,X
+    436E LDX $97 / 4370 LDA $1880,X / 4373 LDX $99 / 4375 STA $1880,X
+    4378 STZ $1900,X                                 (16-bit: $1900 AND $1901)
+    437D LDX $97 / 437F LDA $1600,X / 4382 LDX $99 / 4384 STA $1600,X    the lead's facing, 8-bit
+  So a follower is loaded on the leader's tile, facing the leader's way, with no velocity and an empty trail.
+  The 16-bit `LDX $97` reads at 436E/437D are taken as the byte $0197 (as move.c ctPcLoadSlot does): $0198 is
+  0 in every state the engine can produce.
+  Before that tail, between C0/448D's tables and 4356, the slot's own block; the two slots differ only in their
+  constants (move.c ctVmPcLoad's PS[] table is the --sweepops-graded copy):
+    432C LDX $6D / LDA $78 / BEQ / LDA #02 / STA $78 / STZ $1601,X          (43DF, the same)
+    4339 STX $0B8A                        slot 2: 43EC STX $0B8B (16-bit: the next byte is zeroed too)
+    433C REP / LDA #0020 / STA $0D00,X / LDA #0020 / STA $1700,X            slot 2: 0028 / 0040
+    434C LDA $1000,X / AND #80 / ORA #01 / STA $1000,X                      the period 1, the pause bit kept
+  ```

@@ -111,3 +111,24 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
     phase >= 4   -> the completion check, the only path that consumes the seven bytes
   The phase reaches 4 elsewhere (the drain that finishes the walk-off).
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0xD9, MOVEPARTY (C0/326C) in the VM** (`src/ct_vm.c`, above `Mem* m = sc->mem;`):
+
+  ```
+  The ROM does not walk the party itself. The first visit ($7F03FC == 0, 32C8) releases each party slot onto
+  the walk program C0/5CEC copied to $7F3720 / 3740 / 3760 -- the C0/32C8 release op 0xDA also uses:
+    32C8  STZ $1F                                        control off
+    32CA  LDX $97 (16-bit) / $1C00,X * $80 + X /         the slot's IP pushed at its OWN priority level
+          STA $7F0580,X ; $1180,X := 171F ; $1C00,X := 0  and repointed to its walk program, priority 0
+    32FB  STZ $1A80,X / STZ $1A01,X / STZ $1001,X        no velocity, no ticket, eligible at once
+    3306  the pair -> $7F3728/29 (& 7F), its sign bits -> $7F372B  = the program's `96 x y` / `A6 f`
+  Slot 0 unconditionally; slot 1 ($0199, 3344 BPL) and slot 2 ($019B, 33CB) only when present -- an absent one
+  ends the op with $7F03FC = 3 / 2, all three with 1. Each program is `E3 00 / 89 40 / 0D 00 / AE / 96 x y /
+  A6 f / 71 FE / 12 FE 04 04 04 ... 11 09 / E3 00 / 00`: walk (op 0x96, the MOVETO every script uses), face,
+  count the arrival in var FE = $7F03FC, wait for 4, RETURN to the pushed IP. The op parks (`LDX $C7 / CLC`);
+  a later visit (326E) parks while $7F03FC < 4, resets the party ring (327B-3296), parks while a present slot
+  still runs at priority 0 (329A-32B6), then $7F03FC := 0 and `INY x7 / TYX / CLC`: IP += 7, visit over
+  (disasm/notes/field_op8c_place_from_vars.md sec. 7).
+  ```

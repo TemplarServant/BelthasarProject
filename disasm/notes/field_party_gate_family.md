@@ -210,3 +210,32 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   The carry is the last CMP $D9 that ran (or the entry 0): the gate's PHP/PLP keeps it and 39DE LDX $C7 /
   RTS follows. The found path therefore continues (CMP sets carry on equality).
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The $C2 party / roster family in the VM** (`src/ct_vm.c`, above `CtHRet pg; pg.ip = addr + sc->header; pg.carry = 1; pg.ok = 0;     // the ROM's `):
+
+  ```
+  ---- The $C2 party / roster family: C0/388D (0xCF has-character; jumps when the leaf returns nonzero),
+  C0/38BE (0xD0 add to the reserve roster), C0/38D3 (0xD1 remove from it), C0/3919 (0xD3 join), C0/394E (0xD4
+  leave), C0/3A68 (0xD5 equip, leaf 10), C0/37F9 (0xD7 count an item into a local), C0/3E5C/3E6E/3E75 (0xF8/0xF9/0xFA heal the party); move.c's
+  CtVmPartyGateFamily. With no ROM image every ROM read inside the gate is bounds-checked, so it takes the
+  routine's own zero-fill arm.
+  0xD3 is leaf 1 (C2/8C79) whole: `JSR C2/8CF7` first (the joiner's reserve entry marked empty, `| 80`), eviction
+  into the reserve when the three slots are full (8C88-8CCC), and C0/392F-3949 ($78, the object into $0199/$019B).
+  0xD4 compares `$1101,X` for X = $0197/$0199/$019B (the objects, not the roster $2980), and the carry that
+  decides the visit is the last `CMP $D9` that ran; with every slot empty (`3998 BMI ->39B1`) it stays the entry
+  0 and each D4 ends its visit.
+  0xD2 is not routed here: it has its own arm below.
+  ```
+
+* **The C mirror of $1100,X follows the family (leg 104)** (`src/ct_vm.c`, above `for (int n = 0; n < sc->nobj && n < 64; n++)`):
+
+  ```
+  ...and the C mirror of `$1100,X` follows every move mode the family wrote: 0xD4 / 0xD6's leaver (C0/39CA and C0/3A07s arm,
+  `LDA #03 / STA $1100,X`) is no longer a follower to the conga (CtSceneUpdateFollowers picks members by sc->mode),
+  as C0/3002 sees it (`300F LDA $1100,X`: 3 and up return). MEASURED on the rule's cartridge, playthrough leg 104
+  (the dactyls' flight, loc 12D): object 6 leaves the party on f89037 (`$110C` 01 -> 03) and keeps the static
+  pose `AC 6A` gives it (`$168C` = FF); the port ran the follower's hold arm on it (C0/9F6F -> A1E9 -> A211: 00), its
+  animation timer a frame behind from f89263 -- the carried dactyl's wings another frame (1411 px on f91200).
+  ```

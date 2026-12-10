@@ -3425,3 +3425,53 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   ct_vm.c has an equivalent predicate for the live VM, which reads the position from sc->fx[] floats instead of
   $1801/$1881.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **CT_WATCH, the WRAM write watch** (`src/ct_vm.c`, above `#include <windows.h>`):
+
+  ```
+  ---- CT_WATCH: a write watch on one WRAM byte (hex offset into the flat image) ----
+  The byte's page is set read-only; a vectored exception handler lets each store through with a single
+  step and reports the ones that change the byte, with function + file:line (dbghelp) and the callers.
+  Inert unless CT_WATCH is set (the WRAM is then page-aligned). Note: single-threaded; a store from another
+  thread during the step window is missed. Example: `CT_WATCH=0E81 Belthasar --scene 1 --worldtest`.
+  ```
+
+* **The frame legs switch (legsOn)** (`src/ct_vm.c`, above `static int gLegs = -1;`):
+
+  ```
+  ---- Frame legs switch (disasm/notes/frame_wiring.md) ----
+  C0/A810's four per-object legs (C98A / A98A / AB45 / A9CD), the A88D edges' setup and teardown, C0/CA76's
+  drain and C0/B271's draw pass are wired in CtSceneTick and gated here. They are one chain (the legs stage a
+  frame into the four-slot arena, the drain commits it, C0/B701 in the draw pass frees the slot), so they go
+  on together or not at all. On by default; `CT_FRAMELEGS=0` turns them off (`vmdiff-wmask-party3` grades
+  that baseline). The field frame does not run while the overworld owns $7E:0B30-1B2F (`!inWorld`).
+  The drain's raster deadline and the --vmdiff residual families (pinned by `vmdiff-framelegs-party3`) are
+  in frame_wiring.md.
+  ```
+
+* **$1001,X, the cadence countdown (ctSetDc)** (`src/ct_vm.c`, above `static void ctSetDc(CtScene* sc, int obj, int v) {`):
+
+  ```
+  $1001,X, the cadence countdown. The queue build tests and decrements it (C0/59F0-59F6), every enqueue arm
+  reloads it from the period $1000,X (C0/5A1F / 5A2B / 5A40), op 0x87 re-arms it (C0/488B) and nine routines
+  STZ it (C0/31AA, 3264, 3301, 3386, 340D, 34D9, 352C, 5B1B, 5B5F) to mean "eligible next build". `st[].dc`
+  shadows it.
+  Not closed: the period lives in `moveAnim`, not in $1000; the fresh-spawn default 4 is never stored, so
+  $1000 is authoritative only on a WRAM-seeded scene.
+  ```
+
+* **Op 0x87, script speed, C0/4876** (`src/ct_vm.c`, above `if (op == 0x87) {`):
+
+  ```
+  Op 0x87, script speed, C0/4876 (m=1 x=0):
+    4876: INY / TYX / LDA $7F2001,X      ; the operand
+    487C: LDX $6D / INC A / STA $D9      ; $D9 = operand + 1, in 8-bit (0xFF wraps to 0)
+    4881: LDA $1000,X / AND #80          ; keep only the pause bit
+    4886: ORA $D9 / STA $1000,X / STA $1001,X
+    488E: TYX / INX / SEC / RTS          ; IP +2, SEC = the runner keeps going
+  The second store (C0/488B) re-arms the live countdown: the queue build (C0/00C1) runs before the runner
+  (C0/00C4), so the countdown was already reloaded from the old period this frame and the new one must
+  replace it. A carries the pause bit into both stores, unmasked, as in the ROM.
+  ```

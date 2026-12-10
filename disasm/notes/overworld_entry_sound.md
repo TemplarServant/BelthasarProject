@@ -446,3 +446,18 @@ sprite loads are the bulk of the load's end (the attract's 0A5: `10 18` at f4220
 door list's clear, cheap). Each queued JSL keeps the object pass's decompression cycles priced so far (g_ctLzSpriteCycles), and
 field.c posts it (total - those) / CT_LOAD_FRAME_CYCLES frames before the load's end: 0A5's at its end-offset (port +1671, the
 load end +1670; at the end it was +1684), 01B's two `10 18` at +2075 / +2074 (end +2073).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The load's last sound JSLs (gLoadPost)** (`src/ct_vm.c`, above `static int gLoadPostMode = 0, gLoadPostOn = 0, gLoadPostN = 0, gLoadPostDone = 0`):
+
+  ```
+  The load's last sound JSLs. A location load runs its scripts' init (C0/5709) and obj0's slot 1 (C0/56C8 -> C0/595C)
+  at its end with the NMI off, so their sound commands reach the SPC in the load's last frame. The port runs the load in
+  its first frame; with CtSceneLoadPostsMode on, those JSLs are queued here (the mailbox as each left it, $1E03
+  included) and CtSceneLoadPostsFlush posts them later. Each keeps the object pass's cycles priced so far, so the host
+  can post it as many frames before the load's end as the work after it takes (CtSceneLoadPostCycles). The load's own
+  song post (C0/1B8B) is not queued. disasm/notes/overworld_entry_sound.md, field_load_cost.md.
+  ```

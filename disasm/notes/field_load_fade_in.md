@@ -149,3 +149,15 @@ and points here.
   So rate r steps every r+1 frames. sc->bright stands for $0119's low nibble. It is part of C0/0C76, so it
   waits out the $0117 bit 5 service with the rest of the head (`head`).
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The load's fade-in ramp C0/2848 (CtScene loadFadeIn)** (`src/ct_vm.c`, above `int locChange;               // the pending change committed (C0/0C9A, CtSceneEx`):
+
+  ```
+  from C0/0094, between the load and the first main-loop frame). Its body is
+  `INC $19 / [STZ $1F] C0/881E / C0/00BF / C0/EC60`: it runs the 00BF legs
+  (scheduler C0/59D9, C0/5A46, camera C0/A810, anim drain C0/CA76) and none of
+  the main loop's own: no joypad latch (C0/0097), no box machine (C0/1F87),
+  no C0/0C76 (so no $0119 fade ramp and no $0117 drain).
+  ```

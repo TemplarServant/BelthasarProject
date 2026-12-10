@@ -127,3 +127,16 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Note: it does not write $1800,X. Op 0x8B has LDA #80 / STA $1800,X there; op 0x8C goes straight to the INY
   at 4BDD. $1880,X still gets $FF.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0x8C and the placement ops' OAM priority pair (vmPlacePrio)** (`src/ct_vm.c`, above `static void vmPlacePrio(Mem* m, int obj, int tx, int ty) {`):
+
+  ```
+  Op 0x8C = C0/4BC3, op 0x8B's indirect twin: both operands index the locals $7F0200 (stride 2) and the low byte
+  of each slot is the tile (`SEP #20 / LDA $7F0200,X`). It stores $1801,X / $1881,X and `$1880,X = FF`; $1800,X
+  is not written, so X keeps its sub-position (tile*256 + the old $1800). No zero guard: tile (0,0) is placed.
+  The placement ops' OAM priority pair (C0/4B98-4BBC op 0x8B, C0/4BFC-4C20 op 0x8C, C0/4C42-4C6C op 0x8D): with
+  $0F80,X bit 7 (AUTO) the new tile's property planes give it (`LDA $7E7000,X / AND #40 / LSR / LSR / ORA #20`
+  -> $D9 -> $0C01, the $7E7040 one -> $0C00; X = (y << 8) | x); without it the pair is left as it was.
+  ```

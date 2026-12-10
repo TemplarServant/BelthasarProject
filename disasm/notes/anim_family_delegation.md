@@ -256,3 +256,44 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   with INY for its operand (ip+2); 0xB3 (2E87) and 0xB4 (2E8B) leave Y alone (ip+1, carry set). 2E8D `80 DE`
   targets 2E6D. No operand.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The renderer's view of a scripted animation (ctAnimSyncActor)** (`src/ct_vm.c`, above `static void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x) {`):
+
+  ```
+  The renderer's view of an object's scripted animation, derived from the bytes the anim family writes
+  ($1780/$1781/$1680/$1681/$1301,X and $7F0B01,X); used by the WRAM seed and after every anim op, so the C
+  fields always agree with the image. The mode is $1780,X alone, as the ROM's consumers branch: C0/CB3A picks
+  $1781 when it is 2, else $1680; C0/CBF2 short-circuits mode 3 to $1301 (anim_drain_cad9.md sec. 4).
+  $1680 = $FF is the 'no anim' marker C0/2F87 writes, surfaced as -1. animBusy is for C-side readers only; the
+  VM's completion test is the byte, in CtVmAnimFamily (C0/2EA2).
+  ```
+
+* **A RETURN leaves the animation alone (leg 121)** (`src/ct_vm.c`, above `if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;`):
+
+  ```
+  A RETURN to idle clears the object's move state (hasTask/cycles), so its next function starts its moves
+  fresh. A RETURN that resumes a lower priority keeps it.
+  It leaves the animation alone. A PC's RETURN onto its op 0xB0 / 0xAF goes on in the same visit (5FB1 SEC) to
+  C0/3002, whose arms decide the pose: the lead's 3040 -> 9E29 -> 9E84 (CtPlayerAnimSelect), the followers'
+  A26B / A2CE -> 9ED1 / 9F20 / 9F6F -> ($9FF7) (ctFolInline). On a hold the followers' arm is the idle chain
+  C0/A1E9: with `$011F` set, A211's CMP-guarded `$1680 := 0` (and $1681 / $1601) while `$0158` < 02FF, the
+  blink roll A22A at 02FF and on every `& 7F` = 7F past it, nothing on the other frames past it. None of it
+  writes $1780, so a looping animeset's mode 1 stays. MEASURED on the rule's cartridge, playthrough leg 121
+  (loc 19C): Marle's and Lucca's `AA 00` (C0/2E74, f48678) return to their B0 on f48736 with `$1784` / `$1786`
+  = 01 and their timers `$1605` / `$1607` counting on (05 -> 04) to the leg's end; a reset to auto here put
+  their idle clocks a frame late, and the walk the trail starts at f48873 lost its first step to the anim
+  queue (C0/C9A6: the object already the tail), one frame behind for the rest of the leg (95-200 px every 7).
+  ```
+
+* **The animation family in the VM** (`src/ct_vm.c`, above `uint8_t* W = (uint8_t*)sc->mem; int X = obj * 2;`):
+
+  ```
+  ---- The animation family: C0/2E67 (0xAA), 2E9A (0xAB), 2F71 (0xAC), 2E8F (0xAE), 2E87 (0xB3), 2E8B (0xB4),
+  2F01 (0xB7); move.c's CtVmAnimFamily. A blocking 0xAB/0xB7 ends on one byte: C0/2E9C `LDA $7F0B01,X` / 2EA2
+  `DEC A / BEQ` (2 while the step ticker plays, 1 = complete on the next visit), driven 2 -> 1 by the frame legs
+  (CtAnimTimerTick's CA4F arm, CtFieldFrameLookup's CBA4 arm) and forced back to 2 off camera by A934.
+  The renderer's C fields are derived from the bytes (ctAnimSyncActor). The carry is the handler's: set for the
+  animeset family (continue), clear for 0xAC (2F94) and for the arm/park visits of 0xAB/0xB7.
+  ```

@@ -307,3 +307,20 @@ handoff is pixel-continuous (modulo the pose-bake open item) in BOTH fights.
 - Screenshots: `for_pre.png` / `for_seek.png` / `forbat.png` (forest pan + settled battle), `gatobat.png`.
 - OAM decode: `t1detail.py <peek>.wram <label>`; anchor proof `t1proof.py`.
 - Camera trace commands are inline in A.3 (GATO/forest `--monitor … --diff --writer`).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0xE7, scroll-to (C0/3E30) in the VM** (`src/ct_vm.c`, above `Mem* me = sc->mem;`):
+
+  ```
+  (the scroll target, 8 px units); the camera then seeks $1D0A/$1D0E toward it while the op blocks on $1D00
+  (the pre-battle pan, battle_entry_camera.md A.2). Handler C0/3E30 (DP = $1D00):
+    $1D00==0 -> arm (3E41): $1D02=op1<<1, $1D03=op2<<1, INC $1D00 (=1), STZ $1F ($011F control off),
+                then 3E59 CLC RTS = block this visit (the seek has not started yet).
+    $1D00==1 -> re-entry (3E35 DEC A / BEQ 3E59): CLC RTS = still blocking (IP parked here).
+    $1D00==2 -> seek done (3E38): STZ $1D00, SEC RTS = advance (IP += 3, run the next op).
+  The stepper that drives $1D0A/$1D0E and flips $1D00 1->2 is CtSceneCameraSeekTick (C0/91AC), run once per
+  frame at the top of CtSceneTick, so every host that ticks the VM (headless ones included) advances it.
+  ```

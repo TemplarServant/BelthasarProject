@@ -587,3 +587,15 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
       buffer line y), entries 13-28 = 216F (C2/DF8C: STA $5D5A + a 30-byte MVN) while the quantity window is up
       (C2/DF76; C2/DFCF zeroes them): the window is buffer rows 55-61 brought over the list.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0xC8 mode 2, the shop's handshake (C0/3757)** (`src/ct_vm.c`, above `if (arg >= 0x80 && arg < 0xC0) {`):
+
+  ```
+  Mode 2 = the shop (screen $0C; C2/808F[2]). C0/0D09: X = operand & $3F -> $0A01 = the shop number, which the
+  screen's init C2/DACA indexes the list table $CC:2C6D with. The op is C0/3757's handshake: the first visit stores
+  the operand in $0125 and arms $0117 bit6 (park, CLC); the main loop fades (C0/0CCE) and launches; on the menu's
+  return C0/0D33-0D39 clears $0117 bit6 and sets $0118 bit6, and the next visit consumes that (`3774 TRB $18`),
+  steps over the operand and continues (SEC). The host clears sc->shop when the shop has closed.
+  ```

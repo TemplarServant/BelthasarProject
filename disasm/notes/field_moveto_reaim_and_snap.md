@@ -328,3 +328,94 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   STY $E3 is 16-bit ($01E3 and $01E4). LDX $E3 discards the inner handler's IP (hence perpetual), but its
   writes stand. 0xB5 has a CLC before its RTS and always yields; 0xB6 passes the inner carry through.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The step ticket's byte (vmTicketPublish)** (`src/ct_vm.c`, above `static void vmTicketPublish(CtScene* sc, int obj) {`):
+
+  ```
+  The step ticket's byte. The live ticket is `sc->cycles`; the ROM's is `$1A01,X`, stored by the arms (4FD2 / 5113 /
+  52AD ... `STA $1A01,X`, C0/305D's 3092 / 30A2), the stops (`STZ $1A01,X`: 3529, 32FE, 5B5C, 6034 ...) and C0/A810's
+  integrators (AA18 / AB0D the decremented ticket, AACE the jump's, AA90 / AAA0 / AAB5 / AAC3 the clamp's zero). The port's
+  logic reads `sc->cycles`, never the byte (the ROM's readers 4D0D, 4FF1, 5217, AA11, AB06 ... are ported on it); the byte
+  is published at the same stores so the WRAM holds the ROM's value on every frame. MEASURED, playthrough leg 121 (loc
+  196, f2735-): Lucca's `95` toward a party slot snaps through C0/30B3 (`$1A07` := 01, 314B) and C0/AAFD takes it back to
+  00 on the same frame (writer C0/AB10 on the cartridge); the port's integrate left the 01 in WRAM to the next load.
+  ```
+
+* **The $1C81 snaps: C0/30B3 (bit 1) and C0/305D (bit 0)** (`src/ct_vm.c`, above `static int mvArriveSnap305D(CtScene* sc, int obj, int anim) {`):
+
+  ```
+  C0/5265-5271 + C0/527B: the `$1C81,X` bit-1 arm of the move-toward-actor body (C0/5228), shared by ops
+  0x94/0x95 and, through C0/354F/5410, by 0xB5/0xB6. Reached only once the mover is adjacent: instead of
+  stopping a tile short (the 5273 `JSR C0/568B` arrive path) the ROM calls C0/30B3, which steps one pixel on
+  both axes at once toward the target's exact pixel and arms `$1A01` = `$7F0B00` = 1, and on its SEC return
+  runs `527B JSR C0/5614` (the idle/walk/run selector) before yielding with the IP unchanged.
+  Returns 1 = still snapping (yield, IP unchanged), 0 = aligned (the caller takes the 5273 arrive arm).
+  Note: the live ticket is `sc->cycles`; the $1A01,X that 30B3 stores is read back here and not maintained
+  afterwards.
+  C0/305D, the $1C81 bit-0 arrival snap. One gate, five handlers: `LDA $1C81,X / BIT #01 / BEQ / JSR C0/305D / BCS`
+  at C0/4F90 (0x96), C0/50CF (0x97), C0/501E (0x9A), C0/5158 (0xA0) and C0/51DC (0xA1). It tests the sub-tile nibbles
+  and sets both velocities in one call:
+    305F STZ $1900,X / STZ $1980,X          ; clear both
+    3065 LDA $1800,X / AND #F0 / CMP #80    ; X sub-tile at the centre?
+    306E   (yes) LDA $1880,X / AND #F0 / CMP #F0 -> equal: CLC RTS = snap complete
+    3079   (no)  BCS -> 3082 LDA #F0 (-1px) else 307B LDA #10 (+1px) -> $1900,X
+    3089        then the same Y test -- 309B $1980,X = +10 / 30A7 = -10
+    3092/30A2   LDA #01 / STA $1A01,X / SEC RTS   ; ticket 1, carry set = keep snapping
+  So the step is diagonal: X and Y correct together on one visit. Returns 1 = stepped (the handler yields, IP
+  parked), 0 = on the tile's centre-bottom (the handler completes). After the SEC, 0x96/0x97 re-anim (JSR C0/5614)
+  before `TYX / CLC`; 0xA0 goes straight to `516A TYX / CLC / RTS`.
+  ```
+
+* **Op 0x8F, C0/5429** (`src/ct_vm.c`, above `if (adj) { sc->hasTask[obj] = 0; mvForceIdle(sc, obj); return 0; }`):
+
+  ```
+  C0/5429: toward a party member until adjacent or inside the camera window (as move.c has it).
+  The only member with no $1C81 test and no snap: 5462-547A the same wrap-exact adjacency, then 547C-5486 the
+  camera's low bytes halved into tiles and the asymmetric box op 0x28 uses (548D-54A4); either ends in 54A6/54A8
+  `LDX $6D / JSR C0/568B` and IP += 2. Otherwise 54B6-54EE issue a step like 0x94's: heading, facing, the solid
+  test with its second facing write, $1000 into $1A01 and $7F0B00, ACFD, C0/5614.
+  ```
+
+* **Op 0x96/0x97, the first visit of a move** (`src/ct_vm.c`, above `if ((op == 0x96 || op == 0x97 || op == 0x9A) && !sc->hasTask[obj]) {`):
+
+  ```
+  Op 0x96/0x97 (C0/4F61), first visit of a move: the not-arrived path sets the facing, arms and issues on the
+  same visit:
+    4FAB: JSR C0/ABA2            ; heading -> $EE
+    4FB5: LDA $F700,X / STA $1600,X   ; facing, from the heading
+    4FBD: JSR C0/5B95 / (+0x30 sidestep at 4FC2-4FCF)
+    4FD2: LDA $1000,X / STA $1A01,X / STA $7F0B00,X   ; arm the ticket
+    4FE0: JSR C0/ACFD            ; issue the velocity, same visit
+    4FE3: JSR C0/5614            ; re-anim (walk)
+    4FE8: CLC / RTS              ; yield, IP parked (X = Y = the entry IP)
+  The integration loop runs after the runner in the same CtSceneTick (C0/00C4 -> C0/00D3), so the first step
+  integrates this frame. hasTask == 0 marks the first visit of this move.
+  ```
+
+* **ACFD's per-step velocity decision; op 0x96 re-aims every issue** (`src/ct_vm.c`, above `int _ang;`):
+
+  ```
+  ACFD's per-step velocity decision: aim at the target; if that crosses into a wall, try one random angle (AE27,
+  $FE00 via $F8); if that also walls, stall this step (AF27). The direct heading is retried first every step
+  (object collision's +0x30 nudge, C0/5281, applies to it).
+  Op 0x96 re-aims on every step issue, from the tile delta; C0/4F61 caches no heading:
+    4F7C LDA $1801,X -> $F0 / 4F81 LDA $1881,X -> $F1     ; the actor's current tile (position high byte)
+    4F6D/4F74 the two operands -> $F2/$F3                 ; the target tile
+    4F86 CMP $F3 / 4F8C CMP $F2 -> equal = arrived (snap/finish), else
+    4FAB JSR C0/ABA2                                       ; heading from ($F2-$F0, $F3-$F1)
+    4FD2 LDA $1000,X / STA $1A01,X / 4FE0 JSR C0/ACFD      ; ticket + issue the velocity
+  and the block runs on every visit whose ticket has expired.
+  ```
+
+* **The step issue arms $7F0B00** (`src/ct_vm.c`, above `sc->b00[obj] = (op == 0x94 || op == 0x95 || op == 0x96 || op == 0x97 || op == 0x`):
+
+  ```
+  The step issue arms $7F0B00 with the ticket: op 0x96 C0/4FDA, op 0x97 C0/5071 (fresh, the script operand) /
+  C0/5119 (re-issue, $1000,X), op 0x94 (shared body), the chase ops 0xB5/0xB6 C0/52B0/54E5 -- all load $1000,X
+  into both $1A01 and $7F0B00. Positive = AA07 free-integrates the issue frame (crossing at most one tile), then
+  clears $7F0B00 to 0, so the following frames clamp at the next tile edge: the mover advances tile by tile and
+  rests on the sub-tile where its velocity lands (the centre snap is the separate $1C81 path). Whether the clamp
+  applies is the object's $1100 move mode (sc->mode[], dispatched in run_tasks), not who issued the move.
+  ```

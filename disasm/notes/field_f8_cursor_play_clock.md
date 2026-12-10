@@ -106,3 +106,19 @@ auto-scroll (`$01BC` armed) steps the camera from `$0400`'s bits.
   first seqHold frames. MEASURED on the rule's cartridge, route leg 95 (scene 0AC's `FF 9B` after Magus): `$0400` 11
   -> 12 / 13 / 14 on f83982-f83984, `$010F` = 80 and `$0384` = 85 on f83984; the port's clock stopped at 11 on the
   open and every later load seeded `$01F8` three short (the leg's last picture, a blink).)
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **C0/FE00, the random angle table (mvRandAngle)** (`src/ct_vm.c`, above `static int mvRandAngle(Mem* m) {`):
+
+  ```
+  C0/FE00 (all 256 bytes): the random angle table ACFD reads when a mover hits a solid map tile, its random
+  bounce off walls (AE27). AE2B `LDX $F8` under SEP #$10 indexes all 256 entries.
+  The cursor `$F8` is $7E01F8 (DP = $0100 in the field engine, as for $0168 and $0171):
+    AE27  SEP #10
+    AE29  INC $F8          <- the cursor advances first
+    AE2B  LDX $F8
+    AE2D  LDA $FE00,X      <- so the index is the post-increment value
+  A never-reset global shared by the C0/ACFD wall bounce and op 0x7F (C0/6D09), seeded at each load from the
+  play clock (C0/0C70), so it lives in the WRAM image.
+  ```

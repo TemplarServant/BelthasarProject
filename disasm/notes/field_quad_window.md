@@ -162,3 +162,15 @@ and points here.
     1F62/1F72 LDA $24 / BEQ / DEC $24 / RTS               the countdown, then
     1F69/1F79 LDA $23 / STA $24 / INC $21 (DEC $21)       reload it and step
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0x7A, C0/4D06** (`src/ct_vm.c`, above `uint32_t X = (uint32_t)obj * 2;`):
+
+  ```
+  ---- Op 0x7A, C0/4D06: the jump toward a tile; move.c's CtVmOp7A. Its two mirrors are this runner's mover pair:
+  $1A80,X = hasTask (the 4D08 armed test) and $1A01,X = cycles (the 4D0D ticket). Armed and running -> park (4D12
+  CLC); armed and spent -> `STZ $1A80 / STZ $1B80`, ip + 4, SEC (4D15-4D20); not armed -> the arm on the WRAM bytes
+  ($1A00 the speed, $1801/$1881 the tile, the committed position) and park (4E21 LDX $C7 / CLC). The motion is
+  C0/AAC7's, in the integration pass (the $1B80 arm there).
+  ```

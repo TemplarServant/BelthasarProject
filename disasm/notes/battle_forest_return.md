@@ -668,3 +668,20 @@ and points here.
   the next battle's eligibility scan C0/0623-0635 reads `LDA $1A81,X / BMI ->063F` (mirrored in field.c), so
   0x80 would make a defeated enemy eligible again. Derived from the scan; not yet checked on a two-battle capture.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The engine's own programs in the script image (C0/5CEC)** (`src/ct_vm.c`, above `size_t sysHi = 0x1786, cap = ((size_t)rawLen + 8 > sysHi ? (size_t)rawLen + 8 : `):
+
+  ```
+  The engine's own programs in the script image at their ROM addresses. After the script is decompressed
+  to $7F:2000 (C0/56D4), C0/5CEC copies templates in with MVN (disasm/notes/battle_forest_return.md AD.3a):
+    5CEE  C0:5D37 -> $7F3700, $20 bytes   the battle-return regroup (IP 16FF: op 0xDA / C0/5B1F)
+    5CFC  C0:5D50 -> $7F3720, $20 bytes   op 0xD9's walk program, party slot 0 (IP 171F)
+    5D0A  C0:5D50 -> $7F3740, $20 bytes   ... slot 1 (IP 173F)
+    5D18  C0:5D50 -> $7F3760, $20 bytes   ... slot 2 (IP 175F)
+    5D26  C0:5D68 -> $7F3780, $06 bytes
+  $7F2000 + k is raw[k] (an IP is an offset from $7F2001), so they land at raw[0x1700..0x1785]. The largest
+  shipped script is 0x16FA bytes. rawLen stays the script's own length. The gap reads 0 (op 0x00, Return),
+  which also covers opLen's over-read of up to b[o+5] past a truncated script.
+  ```

@@ -713,3 +713,16 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   returns, so no WRAM sweep can check it; src/ct_vm.c's live path exercises it (--vmdiff, --audiotest).
   $1E03 is sticky: only 0xEB writes it, and $C7:061C sends whatever the previous command left there.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The location song staged before the init pass; the held song** (`src/ct_vm.c`, above `g_loadSongPrice = -1;`):
+
+  ```
+  The location song, staged before the init pass (see g_carrySong; audio_commands.md sec. 7). C0/1B5F-1B73
+  stages the $81 (00,FF,FF) stop in $1E00-$1E03; C0/1B7F-1B86 commits the shadow and the $10 play command.
+  This is plain WRAM and runs with or without an APU, so a CT_NOAUDIO run has the same WRAM.
+  A held song: C0/1B53 `LDA $7F01ED / BEQ`; non-zero takes C0/1B59 (`LDA $7E29AE / BRA ->1B83`): no stop,
+  no $F6 record, and the current song is re-posted. C2/2F0F and C2/18F1 test the same byte. The attract
+  sets it with its first op (`56 01 ED 01`) and never clears it, so all its scenes keep song $18.
+  ```

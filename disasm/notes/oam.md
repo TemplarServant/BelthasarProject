@@ -638,3 +638,15 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   ($4F00/$4F01/$4B40) and $30; class 3 (B5CB) six ($4F00/$4F01/$4B40/$4B41/$4F80/$4F81, as C0/C73A) and $60
   on all three priority arms (B619 / B6A1 / B6F8). So the entry count is 1/2/3/6 by class.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The load hides OAM entries 0-3 (THE LOAD HIDES ENTRIES 0-3)** (`src/ct_vm.c`, above `void CtSceneOamHideLow(CtScene* sc) {`):
+
+  ```
+  C0/B262, in C0/286C after the sweep (289B JSR C0/B262): `LDA #E0 / STA $0701 / $0705 / $0709 / $070D` -- OAM entries 0-3
+  off the screen. The field's draw pass never writes them (its group cursors start at $0710 / $0770 / $08A0); the
+  overworld's (C2/0DD3) and a fight's do. MEASURED on the rule's cartridge, playthrough leg 63 (`--monitor 7E0701:1
+  --writer`): the overworld writes `$0701` from f74 (5F / 5E); the location load into loc 087 hides it on f586 (C0:B267);
+  the port left the overworld's entry 0 in its mirror (tools/field_objdata_cmp.py: f700 on). (THE LOAD HIDES ENTRIES 0-3)
+  ```

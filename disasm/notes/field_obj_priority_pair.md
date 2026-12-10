@@ -105,3 +105,16 @@ and points here.
     9E01-9E0B  the lead ($0197): $0C00,X = $6E, $0C01,X = $6F
     9E0E-9E1D  the other two ($0199, $019B): both halves = $6F
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0x8E, the sprite-priority byte (vmOp8E)** (`src/ct_vm.c`, above `static void vmOp8E(Mem* m, CtVmActor* a, int obj, uint8_t v) {`):
+
+  ```
+  Op 0x8E (C0/4C74): the sprite-priority byte. `4C7C STA $0F80,X` stores the operand, then BIT #80 picks the
+  arm. AUTO (bit 7, C0/4C83-4CB6): X = ($1881,X << 8) | $1801,X, the foot tile's index into the property planes;
+  $0C01,X := (($7E7000,X & #40) >> 2) | #20 (via $D9, 4CA8) and $0C00,X := (($7E7040,X & #40) >> 2) | #20 (4CA3).
+  FIXED (C0/4CB7-4CD4): $0C01,X := op & #30 (4CBB); $0C00,X := (op << 4) & #30 (4CC6). Both arms end
+  `$0F01,X := #FF / STZ $1601,X`. $0F80 bits 2-3 pick the OAM write group (C0/B334), $0C00/$0C01 the two halves'
+  OBJ priority (C0/CE84/CE8F); src/oam.c reads those bytes.
+  ```

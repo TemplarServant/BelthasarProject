@@ -115,3 +115,17 @@ bytes are not copied here); its idle code after that 00 tests `$7F0154` bit 1. A
 47_race) the cartridge's load writes `$1180` = 0208 (C0:591E, 45 frames into the load), the runner tests `$7F0154`
 bit 1 (set by 10F's script), clears it (C0:6BCE) and takes control for Johnny's lines. The port's obj0 parked at the
 00 and the scene never ran; with B1 a step the leg is SAME.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **vmSharedOp, the shared bodies' dispatch** (`src/ct_vm.c`, above `static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHR`):
+
+  ```
+  The shared bodies with no C mirror, one dispatch for both runners of this file (step() and the init pass runFunc).
+  Each is move.c's body (CtFieldRunnerOne calls the same function; --sweepops checks it against the ROM). The init
+  runner C0/58ED dispatches through the same table C0/5D6E as the event runner and ignores the carry, so runFunc
+  takes the same bodies (disasm/notes/live_vm_op_gaps.md). `B` is the body, `hdr` its header length (the ROM's IP
+  is body offset + header). Returns 1 if the op was one of them (*h = IP, carry).
+  ```

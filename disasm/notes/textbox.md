@@ -772,3 +772,17 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   3574 LDX #$7FE0 (16-bit immediate) / 3577 BRL C0/2E1E: forced blank, NMI and IRQ off, CGRAM painted from
   X, then BRA -2 forever, a fatal-error hang. $012D is a required precondition; the port traps.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The decision request's three bytes (C0/3683-3697)** (`src/ct_vm.c`, above `if (sc->tbChoice) {`):
+
+  ```
+  ...and their request writes the cursor machine's three bytes, C0/3683-3697 `LDA $7F2001,X /
+  STA $D9 / AND #03 / STA $65 / LDA $D9 / LSR / LSR / AND #03 / STA $64 / LDA #01 / STA $62`:
+    $0165 = last option line = operand2 & 3
+    $0164 = first option line = (operand2 >> 2) & 3
+    $0162 = 1 = a decision is up, cursor not yet armed
+  The input frame turns on $0162 while a decision box is open (C0/1927, C0/201C;
+  disasm/notes/textbox.md).
+  ```

@@ -134,3 +134,15 @@ CT_ORACLE_LOGICAL=1 CPUTRACE_BEAM=1 build/ct.exe --cputrace ad_f1405.state 35 ad
   (The vblank that began the visit's own iteration was acked by C0/EA70 before the op ran.) Then C0/0B4E (force
   blank), the location being left into $0105..$0109, the staged one into $0100..$0104, and `LDX #06FF / TXS / BRL
   ->0000`, the reboot a sequence exit takes.
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op FF 96, C0/4181: the cold reboot** (`src/ct_vm.c`, above `sc->rebootReq = 3;`):
+
+  ```
+  C0/4181, the table's sub 6: `LDA $4210 / BPL ->4181` (the vblank-flag spin, NMI on), `JSR C0/0B4E` (SEI,
+  force blank, NMI and HDMA off), `LDX #06FF / TXS`, `JML FD/C000`, the reset vector's target ($00:FF00
+  `SEI / CLC / XCE / JML FD:C000`): a cold reboot. It never returns to the runner. (One site: scene 0AC's obj9
+  fn1, taken when $7F01EC is non-zero, the byte C1:8143 sets when the party loses.) The visit parks on the op
+  and the host performs the spin and the cold init at the vblank, as for 0xDF/0xE1 (field.c).
+  ```

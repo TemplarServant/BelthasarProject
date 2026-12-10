@@ -571,3 +571,46 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
           handler would move the object with a stale velocity).
     301A  >= 3 -> nothing
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0xA0's arrival (C0/5129)** (`src/ct_vm.c`, above `double cx = dtx * 16 + 8, cy = dty * 16 + 8;`):
+
+  ```
+  Arrival is tile-index equality (C0/5129, disasm/notes/field_touch_preempt.md sec. 2):
+    5144: LDA $1801,X -> $F0 / 5149: LDA $1881,X -> $F1     ; the high bytes of the 1/16-px
+    514E: CMP $F3 / BNE ->516D / 5152: LDA $F0 / CMP $F2     ; position, i.e. the tile index
+    5158: LDA $1C81,X / BIT #01 / BEQ ->5164                 ; bit0 clear (the default) ->
+    5164: TYX / INX / INX / INX / SEC / RTS                  ;   complete, IP += 3
+  `dxr`/`dyr` above are that compare (`fx >> 4` is the high byte the ROM reads). With $1C81 bit 0 the arrival
+  does not complete at once: 515F JSR C0/305D steps the object onto the tile's centre-bottom a visit at a time
+  (`5162 BCS ->516A TYX / CLC / RTS`, no re-anim), and only the aligned object takes 5164's `INX x3 / SEC`.
+  ```
+
+* **The touch pre-empt and the lead's B0 visit (ops 0xB0 / 0xAF)** (`src/ct_vm.c`, above `int leadDefer = op != 0xB2 && r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((co`):
+
+  ```
+  The touch pre-empt (C0/3002, disasm/notes/field_touch_preempt.md sec. 3): op 0xB0 is where a walked-into
+  object is pulled out of its own script (a pacing NPC's closed loop never reaches its touch function).
+    3002: LDA $38 / BEQ ->3009 / TYX / CLC / RTS      ; global early-out while $0138 != 0
+    300F: LDA $1100,X / BEQ ->3040 (lead) / DEC BEQ ->3030 / DEC BEQ ->3020 (followers)
+    3040: LDA #01 / STA $1A01,X / JSR C0/9E29         ; lead body
+    304C: LDA $1600,X / JSR C0/5B8D                   ; carry set iff $01EB bit7 clear
+    3052: BCC ->3057
+    3054: JSR C0/3154                                 ; <-- the only touch invoke in the ROM
+
+  Only the state-0 (lead PC) branch carries the probe (C0/3054 is C0/3154's sole caller), so a follower or an NPC
+  on op 0xB0 fires nothing. `$01EB` is the hit latch: C0/881E resets it to 0x80 every frame and the proximity scan
+  C0/9923 stores the hit actor's index; the main loop runs the player (00A7) before the event VM (00C4), so the VM
+  reads an index produced earlier the same frame. The host supplies it via CtSceneSetTouchHit; -1 = 0x80.
+  The lead's animation: 3040's `JSR C0/9E29` opens with `JSR C0/9E84`, the facing/anim arm, on every visit of the
+  parked lead. Free, the host's controller runs it (field.c, CtPlayerAnimSelect after C0/881E); every other visit runs
+  it here (CtSceneLeadAnimRan, below). C0/8833 `LDA $0162 / BNE ->8840 / LDA $011F / BEQ ->8840 / JSR C0/88EE`: with $011F = 0
+  or a decision box up ($0162 = 1..3) C0/881E zeroes the intent ($1D2C/$1D2D, 882F/8831) and skips the d-pad, so
+  9E84 takes slot 0 -> the idle chain C0/A1E9: `LDA $1F / BEQ ->A211` puts $1680 back to 0 (with $1681, $1601),
+  and the `LDA $62 / CMP #02 / CPY $97` arm (A1E9-A1F5 -> A1D2) sets the decision pose $1680 = 19.
+  (C0/9E29's tail, the trail push and 3040's `STA $1A01,X`, is not part of this.)
+  Op 0xAF is the same body: C0/2FFD is `JSR C0/3002 / INX / RTS`, so everything 3002 does runs for 0xAF too and
+  the INX steps past it (a control op with an exit).
+  A busy lead's step (CtSceneLeadDeferStep) lands here if his function returns onto his B0 within this pass.
+  ```

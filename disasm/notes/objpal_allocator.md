@@ -336,3 +336,47 @@ its box opened and waited for A, and obj4's "Phew" parked behind it (`$0129 = 07
 Check field-gate-return-008-dead-npc-box-cancelled-vs-rule-cartridge. Re-pinned (port-only): render-scene1/5-snapshot,
 field-scene8-objpal-sweep-demo-sparkle (`$0D00` of the sparkle 88 -> 40: the entry now takes the OBJ slots in the ROM's
 order), ow-600ad-motion-owners-under-the-mist. Every vs-oracle check holds; suite 841/841.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The allocator's RAM map and dispatch table** (`src/ct_vm.c`, above `static const struct { int kind, a, b; } kPalDispatch[12] = {   // kind 0 = fixed`):
+
+  ```
+  ---- OBJ palette allocator, C0/7170 / C0/734C (disasm/notes/objpal_allocator.md) ----
+  RAM map (obj-indexed tables are obj*2 strided):
+    $0B80..$0B87  8 slot owners; 0x80 = free, else the newest chain member's obj*2 (init C0/7155).
+    $0B00,X       sharer link PREV (toward the original claimer); 0x80 = nil. Never initialised
+    $0B01,X       sharer link NEXT (toward the newest joiner);    0x80 = nil. by the ROM.
+    $0F81,X       OAM palette attribute = (slot<<1)&0x0E. Not cleared on release: the release reads the
+                  slot back from it (C0/7361, C0/7373).
+    $1400,X       16-bit share key = paletteId*24.
+    $0154 bit7    the script owns the palette table: aborts both allocate and release. Cleared by C0/0BF2 on
+                  every location entry; set by op 0x33 (C0/3711), which the port does not implement.
+  The dispatch is the 12-entry table at $7181..$7198:
+    99 71 | 12 72 | 17 72 | 1C 72 | 1C 72 | B4 72 | B4 72 | 1C 72 | 1C 72 | 1C 72 | 1C 72 | 1C 72
+  The ROM has no bounds check (C0/717B ASL/TAX/JSR); class >= 12 would dispatch through the word at $7199.
+  The port only emits {0..7, 0x80}, so that case is a tripwire below rather than a clamp.
+  ```
+
+* **The scene-entry sweep C0/B0E6 -> C0/B127 (palSweepB0E6)** (`src/ct_vm.c`, above `static void palSweepB0E6(CtScene* sc) {`):
+
+  ```
+  The scene-entry sweep, C0/B0E6 -> C0/B127. Not the per-frame pass, and not to be unified with it: the two
+  boxes differ on three terms. C0/B127 does
+    $C3 = $1D0A - 4, clamped to 0 on a negative result   (B12E-B138, same as A88D)
+    $C4 = $1D0C + 4, with NO 0xFF clamp                  (B13A-B140; A88D clamps)
+    $C5 = $1D0E,     with NO -2 at all                   (B142-B149; A88D subtracts 2)
+    $C6 = $1D10 + 5, with no clamp                       (B14B-B151; A88D clamps)
+  and its caller admits class 8, which the per-frame loop skips (B0F8 tests only #07, where A822/A826 test both),
+  so a class-8 object can hold a slot from scene entry until the next C0/7155.
+  On a pass (B16D-B18F) the ROM makes the per-frame pass's rising edge (A8EA-A90B) for that object: `$0E80 / $0E81 /
+  $0F00 := 80`, `$1681 / $1601 / $1B00 := 0`, `$0F01 := FF`, C0/7170 (the palette) and C0/6F9A (the OBJ slot); back in
+  the loop (B101-B117) C0/AB45 (its screen position), C0/A9CD (the draw list), `STZ $79`, C0/CAD9 until it pops it,
+  C0/B1B2 (the upload) and C0/EA42 (the arena run); the sweep ends `BRL C0/B271`, the draw pass. On a fail nothing
+  (B190 CLC). With the legs off (legsOn) the port keeps the latch and the palette only, as the per-frame pass does.
+  Call site (objpal_allocator.md sec. 8): the ROM runs the load first (C0/56B0; C0/5709 places every object), then the
+  location entry (C0/286C), which sets the camera (0A50 -> 74A6 -> 7506/7553) and then sweeps (2881). So this needs both
+  the camera and the placed objects; field.c calls it from its fresh-entry branch, after both.
+  ```

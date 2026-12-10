@@ -1657,3 +1657,28 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   72 (tile col 9) on every panel (inset 56); the hand (x 56..71, the $7E:9380 nav column) sits left of it. The dim is
   per panel: C2/CC4F loops $0F02,X for X = 0..2 and acts only where `AND #00C0` is non-zero, locked (bit 6) or empty
   (bit 7). The panel array is compacted (C2/CD2B), so row r shows roster slot panel9[r] & 0x3F.
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0xC8: the launcher dispatch C0/0CF2-0D18** (`src/ct_vm.c`, above `if (arg >= 0xC0 && arg <= 0xC7) {               // mode 3 -> screen $0D: the ATB`):
+
+  ```
+    0CF4  BEQ ->0D04        operand $00        -> mode 5   (BRL C0/19C7)
+    0CF6  BMI ->0D09        operand >= $80     -> mode = (operand ROL x3) & 3  ($C0+id = 3)
+    0CF8  BIT #01 / BNE     operand odd        -> C0/0D00 `LDA #00` = mode 0, the loader
+    0CFC  LDA #06           operand even       -> mode 6 (screen $0B, the save point's save: its substate
+                                                   table C2/D4F0 reuses the Save screen's CF61/CF92; `C8 40`)
+    (a >= $80 operand below $C0 is mode 2 = screen $0C, the shop; see the arm further down)
+  ```
+
+* **Op 0xC8 modes 6 and 5 (the save point, the party exchange)** (`src/ct_vm.c`, above `if (!(arg & 1) && arg < 0x80) {`):
+
+  ```
+  Mode 6 = the save point's save (screen $0B; C2/808F[6]): an even operand (`C8 40`, C0/0CFC `LDA #06`) in the
+  save-point object of every location with one. The same C0/3757 handshake as the shop's, so it parks in the
+  shop's fields (CtSceneShop; the host tells them apart by the operand's bit 7, CtSceneSavePoint).
+  Mode 5 = the party exchange (operand $00: C0/0CF4 `BEQ ->0D04`, `LDA #05 / BRL C0/19C7`, the Y button's own
+  `LDX #0000 / ... / JSL C2/8000`, so screen $07 with $71 = 0, and the Y path's return C0/19D2, whose `$0117 bit6 ->
+  $0118 bit6` is this op's handshake). Parked in the shop's fields with operand 0 (CtSceneExchange); the host clears
+  sc->shop when the screen has closed.
+  ```

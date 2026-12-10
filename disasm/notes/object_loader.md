@@ -315,3 +315,64 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   the only parameters: $E4:F023 for NPCs (past the seven PC records), $E4:F000 for PCs, $E4:F600 for op 0x83.
   Returns the record's flat ROM offset (the NPC tail's dedup key).
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Ops 0x81/0x82/0x83: the per-object WRAM the loaders write** (`src/ct_vm.c`, above `static const uint8_t* gEnemyRecTab; static int gEnemyRecLen;`):
+
+  ```
+  ---- Ops 0x81/0x82/0x83: the per-object WRAM the loaders write (C0/4476 / C0/4590 / C0/46DF, shared
+  C0/4557) and the sprite gfx/palette allocators they feed. The battle staging (C0/0557) reads these bytes
+  from the $7E image:
+    $1101,X = enemy id (C0/4564)          $1200,X = 0x7F constant (C0/4579; gfx bank)
+    $1201,X = header size byte (C0/476A)  $0C00/$0C01,X = 0x20 (C0/4571, word 0x2020)
+    $1B01,X = 1 solid marker (C0/46EF)    $1100,X = operand2 bit7 ? 6 : 5 (C0/47EC-47F4)
+    $0D00,X = ((slot&0xFE)<<4)|((slot&1)<<3), slot = (operand2&0x7F)+1 (C0/47AC-47C6), a 16-bit store; the low
+              byte is what C0/0557's screen-Y slot formula reads.
+  All three consume a 5-byte sprite header [gfx, assembly, palette, anim, size]: op 0x81 -> $E4:F000 + id*5,
+  op 0x82 -> $E4:F000 + (id+7)*5, op 0x83 -> the field enemy record $E4:F600 + id*10, bytes 0-4. From it:
+    $1380/$1381,X + $1300,X = asmPtrTable[byte1], addr16 + bank (C0/470C-4715)
+    $1400,X (word)          = byte2 * 24, the $E4-bank palette offset (C0/471A-4734; the CGRAM upload source)
+    $1480/$1500/$1580,X     = anim set byte3: (fp[i+1]-fp[i])>>2 / fp[i] / dp[i] (C0/473B-475D)
+    $1201,X                 = byte4 (size flags)
+  Gfx allocator (C0/5C90 over $0920 set id / $0930 owner objX, heap cursor $71 from 0x8000): a slot already
+  holding byte0 shares the owner's $1280 word (C0/478F); otherwise the first 0xFF slot is claimed, $1280,X
+  keeps the cursor before the decompress (C0/4557), and the cursor advances by the LZ size of
+  gfxPtrTable[byte0] (C0/47FE-4831). Monster ids >= 0xF8 skip the allocator and read $1280/$1200 straight from
+  the gfx table (C0/477A -> C0/4845). Palette allocator: palAlloc7170 / palRelease734C below.
+  Without a ROM image (CtSceneSetRomImage) fresh loads leave these bytes 0.
+  ```
+
+* **The sheet in the heap (THE SHEET IN THE HEAP)** (`src/ct_vm.c`, above `{ uint8_t* heap = (uint8_t*)m + 0x10000;`):
+
+  ```
+  ...and the sheet itself, where the JSL writes it (`$0303` = the cursor, `$0305` = 7F): the drain's blit reads the
+  object's chips from `$1200,X` : `$1280,X` (C0/E687 for bank $7F), so a heap left empty hands the OBJ upload queue
+  zeros or another room's bytes. MEASURED on the rule's cartridge, playthrough leg 63 (loc 087 after the overworld):
+  `$7F:8020-E9BF` holds the room's sheets on the cartridge and was all zero in the port; the chips the drain staged
+  at `$7F:3800` and the tiles C0/B1B2 uploaded from them (VRAM words 1400-17FF) differed accordingly
+  (tools/field_objdata_cmp.py). The ROM's heap ends at $FFFF (C0/46CA: past it the machine halts). (THE SHEET IN THE HEAP)
+  ```
+
+* **Ops 0x81/0x82 and the placement ops' position words (vmPosWordsMirror)** (`src/ct_vm.c`, above `static void vmPosWordsMirror(Mem* m, int obj, int px16, int py16) {`):
+
+  ```
+  Ops 0x81/0x82, the NPC loaders: the same header consumption over the NPC header table. The claims matter for
+  a later monster load (NPC palette slots 0..4 overlap the monster range 1..3; op-0x82 gfx sets take $0920
+  slots and heap). 0x81 (C0/4476) is always ROM-direct: $1280/$1200 = the gfx table entry (C0/4518-4536; raw
+  banks D2/D3, no allocator). 0x82 (C0/4590) allocates (JSR C0/5C90 at C0/4626 and the $71 advance).
+  The position words a placement op stores ($1800/$1801 = X sub-pixel/tile, $1880/$1881 = Y): C0/4B74 (op 0x8B,
+  X := tile*256 + $80, Y := tile*256 + $FF), C0/4C27 (op 0x8D, the script's raw words), op 0x8C (two locals).
+  The init runner C0/5709 runs these ops at the load, so C0/B0E6's palette sweep (`LDA $1801,X / ASL`) sees
+  every placed object's tile byte. Written here at the prescan, once, as the handlers do.
+  ```
+
+* **The slot is a word (THE SLOT IS A WORD)** (`src/ct_vm.c`, above `w16(m, X + 0x0D00, (uint16_t)(((slot & 0xFE) << 4) | ((slot & 1) << 3)));`):
+
+  ```
+  47AD REP #20 .. 47C6 STA $0D00,X: a WORD -- `$0D01,X` is the attribute half the template ORs into every piece (C0/CD47
+  `$0F81,Y | $0D01,Y`): the name table bit and the flips. MEASURED on the rule's cartridge, playthrough leg 45 (loc 0D9,
+  objects 18 and 19 after the load on f50): `$0D25` / `$0D27` read 00 on the cartridge; the port stored the low byte
+  only and kept the last room's 80 / 7E -- object 18 drawn upside down in the OAM mirror (attribute B2 for 32,
+  tools/field_objdata_cmp.py). (THE SLOT IS A WORD)
+  ```

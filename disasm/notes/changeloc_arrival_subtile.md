@@ -590,3 +590,27 @@ Crono stood at 0008/FF1C on the load and jumped to 8008/F01C at the port's f151,
 (saves/field_re/catedral_world.state, Up 8 then A) keeps both at 0008/FF1C, as the user's own capture
 (saves/field_re/catedral_user.state) shows. The world exit now stages by the law; pinned by
 `field-world-exit-places-the-lead-by-the-arrival-law-vs-oracle`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The lead PC's arrival arm C0/42B8-430F (pcPlaceDefault)** (`src/ct_vm.c`, above `static void pcPlaceDefault(Mem* m, int obj, CtVmActor* a) {`):
+
+  ```
+  C0/42B8-430F: the lead PC's arrival arm, run by the slot-0 branch of the PC loader after the C0/448D tables.
+  It places the lead on the location loader's arrival bytes and finally overwrites the tail's `$1600 = 1`
+  with the arrival facing:
+    42B8 LDX $6D / LDA $02 / STA $1801,X / LDA $03 / STA $1881,X   the arrival tile ($0102/$0103)
+    42C4 STX $0B89                                                    the lead's object offset
+    42C7 REP / LDA #0008 / STA $0D00,X / LDA #0000 / STA $1700,X
+    42D7 LDA $1000,X / AND #80 / ORA #01 / STA $1000,X               cadence 1, pause bit kept
+    42E1 LDA $04 / AND #03 / STA $1600,X                             facing = $0104 bits 0-1
+    42E8 LDA $04 / BIT #08 / BNE -> $1880,X = $7F  else $FF           Y half-tile
+    42FA LDA $04 / BIT #04 / BNE -> $1800,X = $00  else $80           X half-tile
+  The host derives the arrival pixel from the same $0104 bits (field.c, the pendKind path).
+  pcPlaceDefault: the five stores of the default placement from the arrival bytes. The ROM has them twice: in
+  the lead's arm (C0/42BA/42C1/42E1/42E8/42FA) and in the follower arm's no-leader branch (C0/438A-43BD).
+  $0102/$0103 are the arrival tile (the high bytes of the 12.4 words), $0104 bits 0-1 the facing, bit 3 the
+  Y half-tile and bit 2 the X.
+  ```

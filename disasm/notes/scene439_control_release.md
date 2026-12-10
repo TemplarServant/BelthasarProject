@@ -380,3 +380,25 @@ DA` leaves `$0197/$0199/$019B` = `02 06 8A` (Frog's slot emptied) on both sides;
 back at f659 -- and every press of the leg after that missed. Both now read the slots (src/ct_vm.c ctPartyFollowers):
 control at f602, and legs 01-26 unchanged. The solo-party arm of sec. 8 is the same read: with `$0199` = 80 the DA steps
 over itself.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0xDA = C0/345A in the VM** (`src/ct_vm.c`, above `Mem* m = sc->mem;`):
+
+  ```
+  Op 0xDA = C0/345A, "hand back to the player": a blocking, follower-releasing op
+  (disasm/notes/scene439_control_release.md). Its latch is $7E0154 bit0, its own re-entry flag:
+    345F: LDA $99  / BPL       -- no follower in party slot 1 -> IP+1, wholly inert
+    3466: LDA $54  / BIT #01   -- the re-entry latch
+    346C: LDA $7F03FE / CMP #03 / BCC -> TYX/CLC/RTS   -- phase < 3: park, IP unchanged
+    3477: TRB $54  ... 349A LDX $C7 / INX / SEC        -- phase >= 3: drop the latch, IP += 1
+    349F: release slot 1 (C0/32C8 copy), 34E2 slot 2 if present
+    34E6/3533: $7F03FE := 2 (slot 2 absent) or 1 (both) ; 34F0/353B TSB $54 ; CLC/RTS = park
+
+  The released follower's IP is set to $16FF, the shared block C0/5CEC copies to $7F3700 (sc->rgBase,
+  ct_regroup.h). It walks the follower back to the lead (`95 00`), counts arrivals (`71 FF` + the `12 FF 03 04 04`
+  barrier), and the last arriver's `E3 01` restores control. The barrier seed is `3 - nFollowers`, as in
+  CtSceneBattleReturn.
+  ```

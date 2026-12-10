@@ -1084,3 +1084,15 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   7E0D13 / 7E0D01): $0D13 = 00 from C2/940D's fill (f37) to C2/CE86 at P (f86, 11), $0D01 = FF f52-f83 -- no HDMA
   through the upload, where the field's mean (14,310 master a frame) made it 14,746 SPC cycles longer than the
   cartridge's 552,353. Not derived: the cost of a menu's own channels ($0D13 != 0); the field's mean stands for them.
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The object pass's CPU time (gOpCostOn)** (`src/ct_vm.c`, above `static int gOpCostOn = 0, gOpCostMode = 0;`):
+
+  ```
+  The object pass's CPU time. While a location load runs its scripts' init (C0/5709) and obj0's slot 1 (C0/595C),
+  every op they dispatch is priced as the ROM runs it -- the runner's dispatch (CT_VM_DISPATCH) and the handler's arm
+  on the WRAM it reads (field_cost.c ct_vm_op_cycles) -- into g_ctLzSpriteCycles, the load's object-pass clock.
+  gOpCostWhy names the first op priced on a path the walk does not decide. The host turns pricing on
+  (CtSceneLoadOpsPriced), independently of the sound sink: the ops are CPU work whether or not an SPC listens.
+  ```

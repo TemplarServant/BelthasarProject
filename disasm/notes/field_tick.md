@@ -667,3 +667,86 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   zero divisor.
   All three arms adjust $1980 (the Y velocity): 4D97, 4DEA and 4E11 are the same ADC $1980,X.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0x16 = C0/63E6** (`src/ct_vm.c`, above `else if (op == 0x16) { int li = B[addr + 1]; if (B[addr + 3] & 0x80) li += 0x100`):
+
+  ```
+  Op 0x16 = C0/63E6, five bytes `16 [idx] [val] [mode] [skip]`:
+    63E8 LDA $7F2001,X -> $D9   the flag index          63EF -> $DB   the value/mask
+    63F6 operand 3 = the mode; 63FA BPL picks the arm, and bit 7 set does 640A ORA #0100, so the flag
+         comes from $7F:0100+idx instead of $7F:0000+idx.
+    6433 JSR ($6467,X) with X = mode*2: eight comparators, CLC = holds / SEC = jump --
+         6487 ==, 648F !=, 6497 >, 64A1 <, 64A9 >=, 64B5 <=, 64BF AND, 64C7 OR (C0/64B3 = CLC).
+    6349, the jump arm, counts the skip from the skip byte: the target is addr+4+skip.
+  ```
+
+* **Ops 0xA8/0xA9, face toward an object (C0/55A0 / 5605)** (`src/ct_vm.c`, above `int off = (op == 0xA8) ? B[addr + 1] : vmSlotTarget(mem, op, B[addr + 1]);   // `):
+
+  ```
+  The ROM's body, as step() runs it -- the load's init pass calls the same handler. One decline only, the target's
+  `$1100,X` bit 7 (55A9 `LDA $1100,X / BMI ->5600`); no test that either object has been placed: the heading comes
+  from the tile bytes `$1801/$1881` as they stand (the load fill's, C0/571A, on an object its fn0 has not placed
+  yet), or on the same tile from the low bytes `$1800/$1880`, through C0/ABA2 and 55F0 `LDA $F700,X / STA $1600,X
+  / STZ $1601,X`. MEASURED, the rule's cartridge, playthrough leg 137 (loc 1A7, object 12, fn0 `A8 14` before its
+  `8C`): `$1618` = 00 two frames after the load made the object; a placed-objects test left the default 01 here and
+  the frozen figure faced the camera for the whole scene (268 px, 2838 frames).
+  ```
+
+* **The mover's units** (`src/ct_vm.c`, above `static const uint8_t* mvTab;                       // [0x400 atan32x32][0x100 fa`):
+
+  ```
+  ---- Mover (C0/4E73-5215 handlers, C0/ABA2 angle, C0/ACFD step) ----
+  Position units: 1/256 tile (16 units = 1 px). A step lasts $1A01 frames (the ticket), each frame adding
+  (mspd * comp[angle]) / 256 units per axis, comp = the C0/F800 sine table (signed, |127|; X reads
+  sin[(angle+0x40) & 0xFF], see mvComp). Target-tile ops re-aim and start a new step each script visit with
+  ticket = the actor's $1000 script speed; 92/9C take the ticket from the operand.
+  ```
+
+* **The pad branches (CtVmPadBranchFamily)** (`src/ct_vm.c`, above `if (op == 0xAD || op == 0xB9 || op == 0xBA || op == 0xBC || op == 0xBD) {`):
+
+  ```
+  The pad branches 0x30/0x31/0x34-0x39/0x3B/0x3C/0x3F-0x44 (C0/66B2..6782) and 0x47 (C0/6788) run move.c's
+  CtVmPadBranchFamily through vmSharedOp above: the held pair $00F2 (34=A 35=B 36=X 37=Y 38=L 39=R), the dash byte
+  $00F8 (30 bit 1, 31 bit 7), and the edge latches $0150 (3B/3C) / $0151 (3F-44, the same masks as 34-39), which
+  C0/0097 `LDA $00F0 / TSB $51` accumulates every frame and only a taken branch's TRB clears. Not taken = jump by
+  the operand from its own address (66D0).
+  ```
+
+* **Op 0xFF >= $90 ends the visit** (`src/ct_vm.c`, above `return 1;`):
+
+  ```
+  ...and it ends the visit: C0/3FAF's half is `4000 ... 4009 JSR ($400E,X) / 400C CLC / 400D RTS`, and that CLC
+  is unconditional, so the runner's `5AB4 BCC` closes the visit and the next ops wait for the next frame. (opLen
+  gives 5 for 0x90/0x97 and 2 otherwise, C0/4036's four INXs and C0/41BA's two; the parking subs 0x92-0x95 run
+  above, ctWipeOp; 0x9E parks on C0/21E1's entry 0C.) src/move.c's CtFieldRunnerOne has the whole ladder
+  (--sweepops FF:60).
+  ```
+
+* **The CLC-only ops** (`src/ct_vm.c`, above `if (op == 0x90 || op == 0x91 || op == 0x7C || op == 0x7D || op == 0x7E ||   // C`):
+
+  ```
+  The CLC-only ops: they advance the IP and end the visit. Each handler below was traced from its C0/5D6E entry
+  to its RTS and ends CLC with no SEC verdict (an arithmetic SEC, as in 0xFE's 3F54 `SEC / SBC $F0`, is not one).
+  Confirm a new op the same way before adding it. Ops with their own earlier returns (the parks, the chase,
+  0xD8/0xE0/0xE2, 0xD9, 0xEB) keep their own semantics. The list:
+    0x7C C0/4CEC  0x7D C0/4CF9  0x7E C0/4CE6  0x90 C0/4CD5  0x91 C0/4CE0   (the shared 4CD9 tail)
+    0x2A C0/3ED6  0x2C C0/3EE6  0xA6 C0/5545  0xAC C0/2F71
+    0xE4 C0/3D97  0xE5 C0/3DC5  0xE8 C0/3C11  0xEA C0/3C2F  0xEC C0/3C98
+    0xED C0/3CBC  0xEE C0/3CC5  0xF0 C0/3CD0  0xF2 C0/3CFD  0xF3 C0/3D7A
+    and below: 0x2B / 0x32 / 0xFE, and the ten ops of the C0/554B tail.
+  ```
+
+* **The C0/554B family** (`src/ct_vm.c`, above `op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D ||`):
+
+  ```
+  The C0/554B family, all ten, one ROM mechanism; every one exits through the same tail:
+      5545: INY / TYX / LDA $7F2001,X          <- 0xA6 enters here
+      554B: LDX $6D                            <- 0x0F/0x17/0x1B/0x1D/0xA7 BRA here (self)
+      554D: STA $1600,X / STZ $1601,X          <- 0x1E/0x1F/0x25/0x26 BRA here (cross-object:
+      5553: TYX / INX / CLC / RTS                 X is still the operand, so the write targets
+                                                  another object)
+  IP deltas +1 (0x0F/0x17/0x1B/0x1D) and +2 (the rest), as in OPLEN. The effect is move.c's CtVmFacingFamily
+  (applyEffect and the init pass call it): the facing and the tail's `STZ $1601,X`, the walk-anim timer.
+  ```

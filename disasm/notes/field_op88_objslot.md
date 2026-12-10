@@ -139,3 +139,27 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   371C STX $C7 spills ip+2 with X 16-bit ($01C7 and $01C8) and 3753 reloads it, so the length is 2. X is
   16-bit on entry from the runner, so idx is a full index for $0F81,X and $1400,X.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0x88's blob arm (C0/49F8-4A43)** (`src/ct_vm.c`, above `int start = c & 0x0F, len = B[addr + 2] | (B[addr + 3] << 8), nbytes = len - 2;`):
+
+  ```
+  The blob is a CGRAM-shadow write per palette slot, for any object. C0/49F8: $DB = 0x80 + ($0F81,X >> 1) * 16
+  (the slot's first CGRAM entry), $DD = 2 * ($DB | (cmd & 0x0F)); the script word at ip+2 minus 2 = the byte
+  count; MVN copies the bytes from the script (ip+4) to $7E:2200+$DD (4A25-4A34) and again to $7E:2000+$DD
+  (4A35-4A43). Every object sharing the slot sees the colours. The two MVNs are the shared body's (move.c
+  CtVmColorFx); this arm keeps the C mirror.
+  ```
+
+* **Op 0x88, C0/4892, in the VM** (`src/ct_vm.c`, above `CtHRet cf; cf.ip = nxt + sc->header; cf.carry = 1; cf.ok = 0;`):
+
+  ```
+  ---- C0/4892, the per-object colour effect: move.c's CtVmColorFx. The record lands in $0520 and the VM pass
+  ticks it (CtObjSlotService, src/objslot.c, the battle's body: `88 4x` fade to white FD/E82C, `88 5x` scale
+  FD/E5A4). The C mirrors stay (applyEffect below): the renderer draws the rotation (modes 2/3, FD/E532, not
+  ported into the page) from palRot. Carry: the two allocating arms exit CLC when the eight slots are taken
+  (C0/491E / C0/4975): the op is consumed and the visit ends.
+  The IP is the ROM's: `4892 STY $C7` spills it into $01C7/$01C8, counted from $7F:2001, i.e. including the
+  pointer table (sc->header bytes), so the shared body gets `B - header` and `addr + header`.
+  ```

@@ -226,3 +226,44 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Example: the inn at loc 00C leaves the way back in $7F0166..016C; loc 10F's obj0 copies it into locals 0A-0D and
   leaves with `E2 0C 0A 0B 0D`. Shared with the live VM (ct_vm.c step()). `script` = the $7F:2001 base.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0xE0 in the VM** (`src/ct_vm.c`, above `if (!(r8(sc->mem, 0x7E0117) & 0x80)) {`):
+
+  ```
+  ChangeLocation with fade (C0/3AB7, D = $0100). `LDA $17 / BMI park`: $0117 bit7 = a fade-change is already
+  pending. Fire path: the loc word -> $0112/$0113 (&0x1FF), tile x/y -> $0114/$0115, facing ((hi>>1)&0x0F |
+  hi&0x80 via TSB) -> $0116, $0117 |= 0x80, the fade counter $0119 = 0x0F, then TYX/CLC/RTS: the visit ends with
+  the IP on this op. The skip path (C0/3AEE) parks the same way, so the object revisits the op every frame until
+  the load tears the scene down; that park is the ROM's replay guard. The commit is the field frame's (C0/0C8A,
+  top of CtSceneTick): it drains $0119 one per frame while $0117 bit7 is set and reloads at 0; the load's init
+  clears the latch (C0/0B96 STZ $17, memLoadInit0B86).
+  ```
+
+* **Ops 0xDF / 0xE1, the non-returning half (C0/3B4B)** (`src/ct_vm.c`, above `if (sc->rebootReq) return 1;                    // (a dead main loop never gets `):
+
+  ```
+  The non-returning half of the family. 0xE1 = C0/3B4B, 0xDF = C0/3B98 (`LDA #01 / STA $1E / BRA ->3B4B`):
+    3B4D REP #20 / LDA $7F2001,X / STA $D9 / AND #01FF / STA $12     the word, and the location into $0112
+    3B5C LDA $7F2001,X / STA $14                                      the tile pair into $0114
+    3B62 SEP #20 / LDA $DA / LSR / AND #0F / STA $16 / LDA $DA / AND #80 / TSB $16
+    3B71 LDA $4210 / BPL ->3B71                                       spin until the vblank's NMI flag
+    3B76 JSR C0/0B4E                                                  SEI, INIDISP $80, NMITIMEN/HDMAEN 0
+    3B79 LDX $00 / STX $05 / LDX $02 / STX $07 / LDA $04 / STA $09    the location being left -> $0105..$0109
+    3B85 LDX $12 / STX $00 / LDX $14 / STX $02 / LDA $16 / STA $04    the staged one -> $0100..$0104
+    3B91 LDX #06FF / TXS / BRL ->0000                                 the stack thrown away: the reboot
+  It never returns to the runner, so nothing after it runs (not the rest of this visit, not the next object, not
+  the next frame's main loop). Here the stores are made, the visit parks on the op, and the host performs the
+  rest at the vblank (field.c, 'THE DF/E1 REBOOT').
+  ```
+
+* **Ops 0xDD / 0xDE, the returning members** (`src/ct_vm.c`, above `int word = B[addr + 1] | (B[addr + 2] << 8);`):
+
+  ```
+  Unconditional ChangeLocation, the returning members: 0xDD C0/3B1B, 0xDE C0/3B45 (`LDA #01 / STA $1E / BRA
+  ->3B1B`). Operands: the location word (bits 0-8 = loc id; the high byte carries the facing and the arrival
+  flags), then tile X, tile Y. The handler is these stores and `SEC / RTS`; it moves nobody. No latch ($0117 is
+  op 0xE0's), no fade, no load: C0/0066 reads $0100 only when something reboots the field, which in the shipped
+  scripts always follows (a gate warp `FF 80-83`, a $C3 sequence, the loader, or a later `DF`).
+  ```

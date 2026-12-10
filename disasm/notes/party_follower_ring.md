@@ -508,3 +508,27 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
       non-zero arm: a stationary frame records nothing.
   9E29 calls C0/9E84 first (CtPlayerAnimSelect); it does not touch the velocity, so it is not called here.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The ring's rows (CtScene, the party conga line)** (`src/ct_vm.c`, above `int folLeadP[2], folLeadSeen;               // the lead's last-pushed 12.4 posit`):
+
+  ```
+  Party conga line: the ROM's velocity ring (disasm/notes/party_follower_ring.md), kept at the ROM's addresses:
+  $7F:0C00 (velX) / 0C80 (velY) / 0D00 + 0D80 (the pre-adjust velocity pair, which picks the facing) / 0E00 +
+  0E80 (the two OAM priority flags) / 0F00 (the terrain-shape byte), 0x80 entries. Write head $7E:01AB, read
+  cursors $7E:01AC (member 2) and $7E:01AD (member 3), chained: member 3's gap is measured against member 2's
+  cursor. The PC loader clears all three. The host fields below are what the ROM keeps elsewhere or render state:
+  ```
+
+* **Op 0xDA's ring reset, 347D-3496** (`src/ct_vm.c`, above `ctRingReset(m, obj);`):
+
+  ```
+  347D-3496 reset the party velocity ring ($7F:0C00/0D00/0F00 = velX / pre-adjust-X / shape rows, $AB/$AC/$AD
+  its head and two cursors; party_follower_ring.md):
+    347D  LDA $AB / STA $AC / STA $AD        both cursors := the head  -> every gap is 0
+    3483  TAX / LDA #00                      (TDC/XBA above cleared the high byte: X = $AB, 8-bit)
+    3486  STA $7F0C00,X / 348A STA $7F0C00,X  raw bytes 9F 00 0C 7F twice: the velX row, not 0C80
+    348E  STA $7F0D00,X / 3492 STA $7F0D00,X  raw bytes 9F 00 0D 7F twice: the preX row, not 0D80
+    3496  STA $7F0F00,X                      the shape row
+  ```

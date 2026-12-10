@@ -58,3 +58,52 @@ alone).
   cartridge, whatever the load left there; the host's hook answers "free" for it.
 - The room's reload at leg frame 245 leaves the object arrays zero in the port for two frames (257-258) where the
   cartridge has the new values.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **ACFD's solid-tile test (mvCrossesSolid)** (`src/ct_vm.c`, above `static int mvCrossesSolid(const CtScene* sc, int obj, double staleX) {`):
+
+  ```
+  Does the current step land on a solid map tile (ACFD's $7E7040 bit-7 test)? C0/AD81-ADB4: `$DF = $1800,X + $DD`,
+  `$1880,X + $DB`, the position the step would reach, and the tile under it, `(Y high << 8 | $E0) & $1D1E`, read
+  `LDA $7E7040,X / BMI ->AE27`; the random angle's retry tests its own landing the same way (AEB7-AEE1 -> AF27). The
+  test runs on every issue, the object's own tile included (no "did the step change tiles" gate). Only a step with
+  no velocity skips it (AD5F-AD73: $DD = 0 and $DB = 0 -> ADEB).
+  Note the retry's stale high byte: the first test sign-extends dx into $DE on both arms (AD63-AD6F), the retry only
+  for a nonzero dx (AE97-AEA5). A zero dx goes AEA7 `LDA $DB / BEQ` -> AEAB with $DE untouched, and AEBF's 16-bit
+  `ADC $DD` adds the first heading's sign: FF00 when that dx was negative, so the probe lands a whole tile left of
+  the step. `staleX` carries it (-16 px or 0).
+  The cell is the landing position's two tile bytes under the map's masks, AD93-AD9E: `SEP #20 / LDA $E0 / REP #30 /
+  AND $1D1E / SEP #20 / TAX` -- A's low byte the new X's tile, its high byte still the new Y's, the 16-bit AND with $1D1E
+  (the columns' mask) and $1D1F (the rows'). So a mover outside the map tests the cell its coordinates wrap to: the
+  kitchen's hidden cat stands at tile (FF, FF), which is the 64x64 map's solid corner (3F, 3F) -- every visit of its chase
+  walls, draws a random angle (AE27 `INC $F8`) and stalls, four frames apart, and the room's other movers get later
+  entries of the noise table for it. MEASURED, playthrough leg 03 (loc 001): `$01F8` 1D 1F 20 21 .. on the cartridge.
+  (An image with no masks -- a host that never ran the load -- keeps the cell as it is.)
+  ```
+
+* **The unplaced mover (gUnplMover)** (`src/ct_vm.c`, above `static uint8_t gUnplMover[64];`):
+
+  ```
+  An object no script placed still has the position its init gave it -- `$1800,X` / `$1880,X` = FF00 (C0/57CE's fill) --
+  and the ROM's movers have no "not placed" exit: the chase ops B5 / B6 (C0/3546 / 354F, perpetual: `CLC` after the
+  call) run C0/5215 on it like on any other. MEASURED, the rule's cartridge: Crono's kitchen (loc 001, playthrough leg
+  133 from f44864), object 10 -- a cat not yet won, `B5 12`, cadence `$1000` = 04, at (FF00, FF00) for the whole visit:
+  every fourth frame its issue finds a wall both ways at tile (FF, FF), C0/AE27 draws (`INC $F8`, C0:AE2B writes `$01F8`
+  14 on f44902, 15 on f44906, ..) and the step stalls. The port completed the op at once and drew nothing, so every
+  later roll of the room came from another place of the table. gUnplMover marks such a mover for the integrator (the
+  ticket's countdown); it is drawn, touched and collided as before: not at all.
+  ```
+
+* **The AF27 stall keeps the ticket** (`src/ct_vm.c`, above `sc->mx[obj] = 0; sc->my[obj] = 0;`):
+
+  ```
+  $1600 write). AF27 stall: `STZ $DB / STZ $DD` -> AF18, zero velocity published, then 5614 -> idle. That is all it
+  writes: the ticket the op stored before ACFD (4FD2 / 5113 / 52AD / 53FA `STA $1A01,X`, $7F0B00 with it, and 0x98's
+  5401 `INC $1A80,X`) stands, so the step is the ticket's frames at zero velocity -- C0/A810 counts it down (AA18 /
+  AB0D) and the op's next visit parks on it (4FF1 / 5217 / 5354 `LDA $1A01,X / BNE`). MEASURED, saves/battle_re/
+  party3_field.state held right (CT_BTN=200): object 27's `96` walls both ways on f64, `$1836` stays 36FF while
+  `$1A37` = 0C, 0B, .. 00 (writer C0:AA1B) and the next issue is on f77.
+  ```

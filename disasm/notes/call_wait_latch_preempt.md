@@ -205,3 +205,92 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Y is ip at the join (607E TYX/INX, no INY): operand 2 is at ip+2; the exits are 6100 TYX/INX/INX/INX/SEC
   -> ip+3 and 6106 TYX/CLC -> ip.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The caller's wait latch (ssParked)** (`src/ct_vm.c`, above `static int ssParked(const CtSS* s) { return s->waitObj >= 0 && s->callAddr >= 0 `):
+
+  ```
+  The caller's wait latch is $7F0980,X, one byte per object, read only by op 0x04/0x07 (C0/6109 `LDX $6D / LDA
+  $7F0980,X / BEQ ->611A` the fresh arm, else BRL ->61A7 the poll arm). The install parks $1180 on the call's own
+  byte (61A4 `TYX / CLC`), so the poll runs only while the IP sits there. A higher-priority call that pre-empts the
+  waiter (C0/6168-616D: `$7F0580,X` := $1180) runs its function with the latch still 1; the RETURN lands back on the
+  04, which polls again. waitObj is the port's latch; "parked" = the IP is just past the call (the port advances
+  past it), so a pre-empted waiter runs its new function and polls only after coming back.
+  ```
+
+* **The call ops' direct-page scratch (reqScratch)** (`src/ct_vm.c`, above `static void reqScratch(CtScene* sc, int op, int tgt, int pr) {`):
+
+  ```
+  The call ops' direct-page scratch (D = $0100). Every body that installs or queues a call computes the target's
+  $7F0580 slot with the hardware multiplier and leaves it in $E1, and the function's pointer index in $E3:
+    op 02 / 05 (C0/5FB6): the accept arm (new priority $DF < the target's $1C00 = $D9) C0/5FEB-6015 `$E1 = $D9 * $80 + $DB`,
+      `$E3 = $DB << 4`; the defer arm ($DF > $D9) C0/603E-6062 `$E1 = $DF * $80 + $DB`, and `$E3` only when that slot is
+      free (C0/6053 `LDA $7F0580,X / BNE`);
+    op 03 / 06 (C0/607E) and 04 / 07 (C0/611A): the accept arm alone (C0/60B4-60DE, C0/6150-617A); their wait arms
+      (equal or less urgent) write nothing.
+  Every body exits first, writing nothing, on `$1C01,X` (op 08's wait), `$1100,X` bit 7 or `$1000,X` bit 7, and on an
+  equal priority. $DB = the target * 2. Nothing in the field reads them back, but the overworld does: the 2300 A.D.
+  fog's class $7759 takes its wave phase from the word at $01E2 (world.c owBg3WaveTick).
+  ```
+
+* **The lead's step ticket (g_leadTk)** (`src/ct_vm.c`, above `static int g_leadTk = -1;                  // -1 = the lead's 3040 arm has not r`):
+
+  ```
+  ---- The lead's step ticket (C0/3040 arms it; a later `STZ $1A01,X` in the same pass drops it) ----
+  The ROM moves the lead in C0/A810's integrate (AB06 `LDA $1A01,X / BEQ` -> AB10-AB3F `$1800 += $1900`), after the event
+  pass: C0/881E computes the step ($1D32/$1D33) before the VM, the lead's own op B0 arms it (3040 `LDA #01 / STA $1A01,X`,
+  9E29 -> 9E53/9E5D copy the velocity into $1900/$1980), and any invoke later in the same pass that installs a function on
+  the lead ends `STZ $1A01,X` (op 0x02-0x07 C0/6034 / 60FD / 6199, op D9 32FE, ...), so A810 does not move him that
+  frame. The host (field.c) moves the lead before the tick; it hands the step's origin here (CtSceneLeadStepFrom) and
+  the integrate leg takes it back when no ticket stands (vmLeadStepAtA810: never armed, or dropped). Transient per-frame
+  state: statics, not CtScene members (a member breaks every --loadstate .state).
+  ```
+
+* **C0/A810 for the lead's host step (vmLeadStepAtA810)** (`src/ct_vm.c`, above `static void vmLeadStepAtA810(CtScene* sc, int dropped) {`):
+
+  ```
+  C0/A810 for the lead's host step, at the integrate leg (CtSceneTick, around the party trail).
+    unarmed  (-1): the lead's op B0 did not run this pass -- he sat on B2 (C0/3543 `TYX / CLC`) or another op, or the
+                   queue build left him out (C0/59F0: his countdown $1001 not expired) -- so $1A01 is 0 and AB06's BEQ
+                   skips him. Taken back before the party trail: with no 9E29 there is no ring push either.
+    dropped   (0): an invoke after his B0 zeroed $1A01 (vmTicketStop). Taken back after the trail: 9E29 pushed.
+  ```
+
+* **The poll's verdict (ssCallBusy)** (`src/ct_vm.c`, above `static int ssCallBusy(const CtScene* sc, int tgt, int pr) {`):
+
+  ```
+  The poll's verdict (C0/61B4-61D6, see step()): 1 = keep waiting on `tgt` for a call made at priority `pr`, 0 =
+  released. One body for the parked poll and for a 04/07 met with the latch already set. The release tests are the
+  ROM's two bytes, not the port's `dead`: `61B4 LDA $1100,X / BMI` (op 0x0A's kill) and `61B9 LDA $1000,X / BMI` (the
+  cadence pause: op 0x0B, a battle's dead-mark C0/07F3). A defeated enemy stays `dead` in the port, but op 0x0C
+  (C0/6282) clears its $1000 bit 7 and the ROM then calls and waits on it like any other.
+  ```
+
+* **Ops 0x05-0x07 and the poll of a 04/07 met with the latch set** (`src/ct_vm.c`, above `if ((op == 0x04 || op == 0x07) && s->waitObj >= 0) {`):
+
+  ```
+  0x05-0x07 (C0/61E9 / 61FE / 6214) are 0x02-0x04 with the target read from the party-slot table: `LDA
+  $7F2001,X (the slot byte) / TAX / LDA $97,X` = $0197 + slot, the object hosting that member (obj * 2), then
+  `BRL` into the parent's body. An empty slot (`BMI`, 0x80) skips the op: ip + 3, SEC.
+  A 04/07 met with the latch already set polls on its own operands and installs nothing. The latch $7F0980,X
+  (s->waitObj >= 0) is read first: C0/6109 `LDX $6D / LDA $7F0980,X / BEQ ->611A (install) / BRL ->61A7`, and
+  0x07's C0/6214 `BNE ->6232` -> 6236 `LDA $7F2001,X / TAX / LDA $97,X` (no empty-slot test) -> `BRL 61AF`. The
+  poll (61A7-61E8) waits (61E6 `TYX / CLC`, the IP on the op) while the op's priority >= the target's $1C00, and
+  on release clears the latch (61D8-61DC) and steps past the op (61E0 `INX x3 / SEC`). The latch is still set
+  here when a higher-priority function pre-empted a parked waiter and this op belongs to the new function
+  (disasm/notes/call_wait_latch_preempt.md sec. 4).
+  ```
+
+* **How ops 0x03/0x04 refuse (C0/6086-60B2, C0/6122-614E)** (`src/ct_vm.c`, above `if (op == 0x03 || op == 0x04 || op == 0x06 || op == 0x07) {`):
+
+  ```
+  0x03/0x04 (and 0x06/0x07, which BRL into their bodies) retry until the target takes the call; only 0x02/0x05
+  queue or drop it (reqOp). Both bodies refuse the same way, C0/6086-60B2 and C0/6122-614E:
+    LDA $1C01,X / BNE      -> 6106 / 61A4  `TYX / CLC`  the IP stays ON the op and the visit ends
+    LDA $1100,X / BMI      -> 6100 / 6114  `INX x3 / SEC`  skipped (an inactive target)
+    LDA $1000,X / BMI      -> the same skip (a paused cadence)
+    new prio CMP $1C00,X / BEQ / BCS  -> 6106 / 61A4: equal or less urgent than what the target runs now = wait
+  and op 0x02 (C0/5FB6) is the one that skips an equal priority (5FE7 BEQ ->603A) or queues a lesser one in
+  $7F0580 (5FE9 BCS ->603E).
+  ```

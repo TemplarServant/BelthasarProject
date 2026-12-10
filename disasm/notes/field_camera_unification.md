@@ -388,3 +388,16 @@ and points here.
   A layer built from the map ($1D35's bit) steps its phase and flags nothing. BG1's committers below STORE their
   flag (`LDA #01 / STA $76`) and run first in the ROM, so these bits are OR'ed in after them (bg74..bg77).
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **The camera's per-frame input (CtScene camReq / camLead)** (`src/ct_vm.c`, above `int camReqX, camReqY, camLeadX, camLeadY, camHaveLead;`):
+
+  ```
+  The camera (field_camera_unification.md part G). The VM keeps the DP=$1D00 scroll ($1D0A/$1D0E coarse +
+  $1D93/$1D96 phase = camPx) every frame via CtSceneCameraTick (99DE gate -> 91AC seek/auto -> 93E1 commit).
+  These are this frame's input from field.c, set via CtSceneCameraInput before CtSceneTick: camReqX/Y = the
+  post-collision scroll request (1/16 px signed, 881E's $1D2E/$1D30 after 88EE+8A6D), 0 when not exploring or
+  blocked; camLeadX/Y = the lead's foot world position (px) at the start of the frame, before the host moves
+  it (the 99DE deadzone reads these).
+  ```

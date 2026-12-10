@@ -2961,3 +2961,36 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   End" until the soft reset. The opening is priced like the race's, per entry (CtEndingStageSetupCycles;
   sequence_table.md sec. 13). Its picture is native (seq_endingpic.c) for entries 11, 14 and 15. Not ported: entry
   10's picture (black).
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0xFF below $90: the fade and the jump out of the field (C0/3FB7-3FE4)** (`src/ct_vm.c`, above `if (B[addr + 1] < 0x90 && !sc->seqHas && !sc->warpReq) {`):
+
+  ```
+  The operand splits the opcode at $90 (C0/3FB7 `CMP #90 / BCS ->4000`). Only the >= $90 half is the
+  screen-effect jump table below. The < $90 half leaves the field engine: C0/3FBB ramps $19 (the INIDISP
+  shadow) to black, C0/3FD3 quiesces (JSR C0/0B4E), C0/3FD6 resets the stack (`LDX #06FF / TXS`), and C0/3FDC
+  `LDA $DF / BMI ->3FE4` splits it again: < $80 does C0/3FE0 `JML $C3:0000` with the operand in A (the $C3
+  special sequences, sequence_table.md: $C3:0000 stores A at $0384 and runs the overlay; entry 2 is the title; a sequence
+  ends with `JML $C0:0000`, so the field re-enters at C0/0066 with $0100 unchanged); >= $80 JMLs through
+  $FD:FFF1 / FFEB / FFE8 / FFE5 into FD/DA00 / DA5F / DABE / DB1D, the time-travel effect, which reboots into the
+  $0100 the preceding DD/DE staged (disasm/notes/gate_warp_fd_family.md). Both park the visit here and the host
+  runs them; the script never resumes.
+  The fade before the jump is the op's own, and its first pass runs here, in the op's frame: `3FBB LDA $19 / BEQ
+  ->3FD3 / BMI ->3FD3` (black already: jump now), else `3FC1 DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60`
+  and `3FCD LDA $19 / CMP #01 / BPL ->3FC1`, one DEC a frame until $19 is 0, the jump on the frame after. Nothing
+  else of the field runs meanwhile (the scheduler is inside this visit). Only the op's first visit takes the DEC.
+  ```
+
+* **Op 0x2D, C0/66A5** (`src/ct_vm.c`, above `if (r8(sc->mem, 0x7E00F8) || r8(sc->mem, 0x7E00F9)) s->addr = nxt;    // 6701`):
+
+  ```
+  C0/66A5: skip unless something is held. $00F8 is the button latch, $00F9 the direction
+  latch; either one non-zero falls through into the guarded block, both zero takes the jump.
+    66A6 LDA $00F8 / 66A9 BNE ->6701     (6701: INY / TYX / SEC / RTS -- fall through)
+    66AB LDA $00F9 / 66AE BEQ ->66D0     (66D0: TYX / LDA $7F2001,X / TXA / CLC / ADC -- jump)
+    66B0 BRA ->6701
+  Note: the jump base is addr+1, not addr+2: C0/66D0 is a bare `BB TYX` with no `E8 INX` (ops 0x27/0x28 do
+  `TYX / INX`), which is also why this op is two bytes where they are three. (The attract's demo-abort
+  handler is guarded by this op.)
+  ```

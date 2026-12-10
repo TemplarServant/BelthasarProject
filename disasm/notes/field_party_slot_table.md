@@ -163,3 +163,17 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   index $80.
   The carry differs by arm: an inactive target exits SEC at 5603 (keep running); the turn exits CLC at 55FE.
   ```
+
+Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+
+* **Op 0x22, GetObjCoords of a party slot (C0/65EB)** (`src/ct_vm.c`, above `int po = vmSlotTarget(m, op, B[addr + 1]) / 2;            // tile x/y -> op2/op3`):
+
+  ```
+  The operand is a party slot into $0197. C0/65EB is op 0x21's handler with one instruction inserted:
+  `65EF LDA $7F2001,X / 65F3 TAX / 65F4 LDA $97,X / 65F6 BRA ->65B2`, where 65B2 is 0x21's `TAX / LDA
+  $1801,X`. So 0x21 takes a raw object offset and 0x22 the offset at $0197 + operand (DP = $0100); the
+  party objects need not be consecutive. The operand is the already-doubled slot index.
+  The tile is the high byte of the words as the pass finds them (C0/65B2-65BA), i.e. last frame's commit:
+  the frame's own step lands later, at C0/A810 (C0/00D3). The host's new position goes to fx/fy before the
+  tick and reaches the WRAM words only at the tick's A810 mirror, so these bytes match the ROM's.
+  ```
