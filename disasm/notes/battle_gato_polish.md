@@ -55,7 +55,7 @@ Crono (the return target) sits at (134,147). GATO curves up-and-around and **set
 party** at the rest/song spot (135,85). Cross-checked cycle 2: song dispatched facing 01/02 — always **toward the
 party (down/left/right), NEVER UP (away)**.
 
-## 1.3 OURS — the divergence (battle.c `battleMoveReturn`, verified by running our engine)
+## 1.3 OURS — the divergence (battle_move.c `battleMoveReturn`, verified by running our engine)
 
 `battleMoveReturn` (battle.c:1474-1493) computes ONE away bearing `away = atan2(Crono→GATO) ≈ UP (0xC0)`, sets
 `mvFacing = ctBattleFaceTab[away] = 0 (UP)`, and walks GATO straight up to the ref. The two settle exits —

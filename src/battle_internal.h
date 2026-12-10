@@ -109,4 +109,29 @@ void battleFxAnimTableLoad(CtBattleHost* h);
 int battleFleeProgTraceOn(void);
 void battleFxSheetBuild(CtBattleHost* h, int X);
 
+// ---- shared with battle_move.c ----
+// ---- Sound wire (battle_sfx_ops.md sec. 4). Module-scoped like ct_vm.c's VM sink: battle.c stages the
+// $1E00 mailbox and the host performs the `JSL $C7:0004`. ----
+#define CT_BATTLE_NL "\n"   /* one place for the trace newline */
+
+extern int gTailPend;
+extern int gEarlyDeath[8], gEarlyScan, gCtrStashed;
+
+int battlePresent(const uint8_t* s, int idx);
+void battleAtbRearm(uint8_t* s, int idx);
+void battleAtbLoad(uint8_t* s, int x);
+void battleOpen409C(CtBattleHost* h);
+void battleOpenPass40A3(CtBattleHost* h);
+void battleTrace(CtBattleHost* h, const char* ev);
+void battleEnemyExecute(CtBattleHost* h, int atk, int n, const int* list);
+void battleShowRecordsClear(uint8_t* s);
+void battleRolesAtOpen(uint8_t* s);
+void battlePcAtkArm(CtBattleHost* h);
+int battleActionSpan(CtBattleHost* h, int atk, int isTech);
+int battleSlotStaged(const uint8_t* s, int slot);
+extern uint16_t gOamPosScript;
+extern uint8_t gOamPreX[11], gOamPreY[11];   // the feet the compose's copy keeps
+extern const CtBattleHost* gOamPreOwner;
+extern int gOamPreF;
+
 #endif

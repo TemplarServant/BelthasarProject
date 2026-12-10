@@ -1295,7 +1295,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - **Main-loop foot stores against the NMI chain** (35 x26, 63 f24498, 67 f2260-61 f5483, 92 x8, 127 f30585): the only
     script writers of a combatant's foot inside an action are the teleport C1/5631-564A and the orbit arms C1/6D43-6D4C /
     C1/6DEF-6DF8; every consumer in the chain (CF/ECC2's combatant arm, the parts' link CF/F9D3, the compose CF/E83A) runs
-    before them. battle.c: battleNmiFootX/Y (the foot of before a script store, gOamPosScript's mark) read by
+    before them. battle_move.c: battleNmiFootX/Y (the foot of before a script store, gOamPosScript's mark) read by
     battleLinkParts and battleFxObjFollow; battleAscOrbitCmbArm calls battleAscFootMark.
   - **Op E0's brightness** (97 f26540, 122 f78747): C0/3AE7 stores 0F to $0119 over an armed fade's step; ct_vm.c sets
     the picture's copy too (and op E2 when $0117 bit 7 was clear).

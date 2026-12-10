@@ -266,7 +266,7 @@ static int idleWalkRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, l
   return CtBattleIdleWalkProbe(w) < 0 ? CT_SH_UNPORTED : CT_SH_RETURNS;
 }
 
-// C1/3714, the mode machine (battle.c battleModeMachine3714 via CtBattleModeMachineProbe): per enemy slot the cadence
+// C1/3714, the mode machine (battle_move.c battleModeMachine3714 via CtBattleModeMachineProbe): per enemy slot the cadence
 // $9897, the requested target $5E15 -> $9752 and the class handler C1/3760[CC/FBAB[mode]]; from C1/10B5 and C1/10DC.
 static int modeMachineRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long romLen, const CtShadowRegs* in,
                           CtShadowRegs* out) {

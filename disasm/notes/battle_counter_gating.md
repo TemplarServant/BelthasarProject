@@ -378,7 +378,7 @@ MEASURED (the playthrough's leg 100, 100_lair_grind, `--monitor 7EAD8E:4 --write
 05 06; f112695 C1/AC50 (the tail of that action's pass) writes FF FF FF FF; f112699 the attack C1/D68E writes 05 -- the
 cartridge's `$B3AC` at the close (f112859) is 05 FF FF FF. The port kept 05 05 06, armed a counter for slot 6 (k2), ran its
 block 2 at the attack's close (`$5E10` = 05 at port f112884) and its walk moved the enemy 32 px: the next tech's slide
-(op 12 0C) aimed 32 px short and the action ran 4 frames short. battle.c battleTail881C: the eval and the clear, at every
+(op 12 0C) aimed 32 px short and the action ran 4 frames short. battle_move.c battleTail881C: the eval and the clear, at every
 place the port reaches C1/881C (an enemy's span end, the handler's tail, the counter loop's end).
 
 ### 8.7 A decoded counter runs C1/4058 on its decode frame (2026-11-09)
