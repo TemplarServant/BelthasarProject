@@ -1400,3 +1400,11 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   is left is the classes above: the seed (127, 125 f4-140, 54, 92), the load clock (82, 62), the SPC / C7 pace (125
   f182242+, 159, 60), the clock's tape (47b), the vortex (95), the fight's pace (137 f23750-24345), and single frames at
   a load's start (the NMI-off rule's phase-0 cut, as 114 f93350's: 03 f1116 has lines 134-210 of the frame before).
+  **The seed class is the per-leg cut (2026-12-09):** a leg played on from the previous leg's start, one pad (the
+  audit's port seeded one leg earlier; build/_pt77/scratch_tools/s310j_joined.py): 127 17368 -> 2 (from 126), 54 310 -> 1
+  (from 53), 40 306 -> 9 (from 39), 125 5878 -> 5741 (from 124: f4-140 gone; f182242+ is the SPC / C7 pace). What is left: 54 f26897 the NMI-off cut (19712 px); 40 f2910-f3054 every 16 frames,
+  19 px in column 0 (lines 147-170: the tilemap's column 511 holds words written before leg 39's start, the provenance
+  limit above); 127 f17299 and f32040, the ack frames of two fights whose screen stays lit (`$0119` 0F, the NMI D1/F4C0
+  -> C0/EA63 on that frame): the fight -> field alignment of 93 f51736 (the clouds a step apart, 4052 / 31285 px). A seed
+  inside a leg (state_at) breaks the clock's tape (`aputape: MISMATCH at store 0`), so a join starts at a leg's start;
+  91 + 92 (39099 characters of pad) does not fit Windows' command line.
