@@ -242,4 +242,9 @@ void battleTurnHandler12(CtBattleHost* h);
 // Who called the dead-flag sweep C1/B223, i.e. what runs once a lifeline revive it stopped on is over:
 enum { LL_CONT_BOOT = 0, LL_CONT_ITER = 1, LL_CONT_H12 = 2, LL_CONT_DISPATCH = 3 };
 
+// ---- shared with battle_victory.c ----
+extern const uint16_t kPcBlock[3];
+
+void battleModuleTail(CtBattleHost* h, int path);
+
 #endif
