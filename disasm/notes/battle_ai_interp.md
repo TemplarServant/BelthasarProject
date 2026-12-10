@@ -1432,3 +1432,356 @@ Readers, both "absent? follow the pointer":
 
 In ordinary fights the table stays the identity, so C1/C8F7 is the identity function; `ct.exe --sweepredirect`
 exercises the non-identity arm against the oracle.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_ai.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **C1/B8BB list resolvers and the candidate filter C1/AE70 (`battleAiCandidate`).**
+
+  ```
+  C1/B8BB's resolver family, the list form (battle_enemy_move_target.md sec. G). These fill `$AECC[0..]` and
+  put the count in `$AECB` rather than return one target: value 01 is all living PCs, value 02 all living
+  combatants.
+  Note: X is 16 bits in this block (`CPY #0003`, `LDX #0002`), DB = $7E and DP = 0; disassemble it with
+  16-bit X (`tools/romdis.py <addr> <len> 1 0`), or it decodes as garbage.
+
+  C1/AE70 -- the candidate filter that values 0A..10 are built from. `x` is the seat*2 the callers pass in X;
+  the seat number is in $AF1E, and the two selectors are $0A (a block offset) and $AF1F (a bit mask).
+  Returns the accumulator's low byte at the RTS, which resolver 1F's `STA $0E` (C1/A8E9) stores (see
+  battleAiScanEnemies). `LDA $001D,X` / `LDA $0020,X` are DB = $7E reads that carry into $7F past $FFFF (a
+  block base only gets there through 1F's X).
+  ```
+* **C1/A7A9 .. C1/AA25, resolvers 1A-25 (`battleAiScanEnemies`).**
+
+  ```
+  C1/A7A9 .. C1/AA25 -- resolvers 1A-25, the same sweep over the eight enemy seats 3..10, inlined twelve times:
+    STZ $AECB / STZ $AF20 / STZ $AF21
+    TDC / LDA #06 / TAX / STX $0E          X = 6 = seat 3 * 2, and $0E/$0F = 0006 (16-bit)
+    LDA #off / STA $0A                     8-bit: $0B is C1/AE70's (STZ on entry)
+    LDA #mask / STA $AF1F / LDA #03 / STA $AF1E
+    loop: [LDA $AF1E / CMP $B18B / BEQ skip]   the actor left out (`excl`) -- $B18B, not $B252 + 3
+          JSR C1/AE70                      with X as it stands: 6 on the first pass, `$0E` after
+    skip: LDX $0E / INX / INX / STX $0E / INC $AF1E / LDA $AF1E / CMP #0B / BCC loop
+    JSR C1/ADA1
+  Note: resolver 1F (C1/A8C5) stores `STA $0E` where the others `STX $0E` (C1/A8E9, bytes `85 0E`): $0E takes
+  C1/AE70's accumulator, so from the third seat on the X it hands C1/AE70 is that byte + 2 and the block base
+  comes from wherever FD/A80B + X lands. `stxBug` keeps the ROM's behaviour. No script in bank $CC uses 1F
+  (battle_ai_interp.md sec. 23).
+  ```
+* **C1/A765 / C1/AA61, the lowest-HP enemy (`battleAiLowestHpEnemy`).**
+
+  ```
+  C1/A765 (19) / C1/AA61 (26) -- the living enemy with the lowest HP (26: other than the actor $B18B). C1/A508's walk
+  over seats 3..10 with every seat in the race (08 leaves seat 0 out):
+    LDY #FFFF / STY $02 / TDC / LDA #03 / STA $0E (8-bit: $0F stands)
+    loop: LDA $0E / TAX / LDA $AEFF,X / CMP #FF / BEQ next
+          [26: TXA / CMP $B18B / BEQ next]
+          LDA $0E / ASL / TAX / REP #20 / LDA $FDA80B,X / TAX / LDY $0003,X / BEQ next / CPY $02 / BCS next
+          STY $02 / SEP #20 / LDA $0E / STA $AECC        a strictly lower living HP takes the seat
+    next: SEP #20 / TDC / INC $0E / LDA $0E / CMP #0B / BCC loop
+    LDA #01 / STA $AECB / STZ $03                        the count is 1 even when no seat qualified ($AECC as found)
+  ```
+* **C1/AC14, the targeting request.**
+
+  ```
+  C1/AC14 -- the targeting request: turns a resolver's list into what callers use.
+
+    AC14  20 46 AC               JSR C1/AC46      clear both lists to $FF (battleAiTargetClear)
+    AC17  AE D2 B1 / E8          LDX $B1D2 / INX  the bank-CC script cursor, X 16 bits
+    AC1B  8E D2 B1               STX $B1D2        consumed before the value is read
+    AC1E  BF 00 00 CC            LDA $CC0000,X    the targeting value, from the script
+    AC22  10 08                  BPL ->AC2C       bit 7 clear -> a resolver index
+    AC24  AD D8 AE / 8D CC AE    LDA $AED8 / STA $AECC     bit 7 set -> a literal target...
+    AC2A  80 13                  BRA ->AC3F                ...and the $AD8E copy is skipped
+    AC2C  0A / AA                ASL A / TAX      value*2
+    AC2D  FC BB B8               JSR ($B8BB,X)    the resolver -- table in the program bank
+    AC31  7B AA                  TDC / TAX
+    AC33  BD CC AE / 9D 8E AD / E8 / E0 0B 00 / 90 F4   copy $AECC[0..$0A] -> $AD8E[0..$0A]
+    AC3F  AD CC AE / 8D AE B2    LDA $AECC / STA $B2AE
+
+  The single target $B2AE is the list's first entry; the whole list is mirrored into $AD8E, which bank $C1
+  reads from 42 sites. "No target" is $FF: the clear leaves $AECC[0] = $B2AE = $FF when a resolver appends
+  nothing. On the literal path $AD8E stays all $FF; $AED8's one writer is C1/AF0E (`LDA $AECC / AND #0F /
+  STA $AED8`), so it replays the low nibble of a previous resolution.
+  Note: the `TDC` inside C1/AC46 zeroes the accumulator's high byte, which AC2D's `ASL A / TAX` (16-bit X)
+  relies on to index the handler table.
+  ```
+* **C1/B8BB values 05/06, the position machine C1/2986 and its metric C1/2B37 (`battleAiTarget`, `battlePosMetric`).**
+
+  ```
+  Targeting-table resolver for battleAiTarget (C1/B8BB[value*2], 24 entries; battle_enemy_move_target.md sec. C).
+  Used for both an attack (01) and a tech (02); the targeting byte is the entry's byte[2] ($AEE5).
+  value 05 (C1/A452) = random living PC: per-seat eligibility (C1/B279: curHP 0 -> $AEFF,Y = FF), then
+  rand(0..99) on the main stream split in thirds (< 0x21 seat 0, < 0x42 seat 1, else seat 2, C1/A48D-A49D),
+  re-rolled while the chosen seat is dead or absent (C1/A49F BMI), extra $26 draws included. Not ported: the
+  cond-2A handler's last-target $B23A scan (C1/984C).
+  value 06 (C1/A4AF) = nearest living PC (the C1/2986 walk, below).
+  A value it does not resolve falls back to the lead PC. That is a port decision: the ROM leaves $B2AE = $FF
+  (see battleAiTargetRequest and sec. I of the dossier).
+  C1/2986 (C1/0003 entry 5) with sub-mode $986E = 0 (C1/29B2, the nearest PC -- resolver 06) or 1 (C1/29FB, the
+  farthest -- resolver 07, C1/A4E0), self = $986F = $B252 + 3:
+    C1/2986  the mirror $A039/$A050 of $986F and of $9870 (as it stands) := their live feet; STZ $9872
+    loop $84 = 0..2 (the three PC seats): $9870 = $84; skip absent ($96F5,X), hidden ($9FF7,X bit 7), dead ($5E4A[..]
+             bit 7); JSR C1/2B37 = |dx|^2 + |dy|^2 over the MIRROR, summed in 16 bits (the carry is dropped: a far pair
+             wraps), `$9872 = FF` when it exceeds $9893 = 0x0400;
+             sub-mode 0: `LDA $86 / CMP $AF / BCC keep` from $86 = FFFF -- the new one wins on <= ;
+             sub-mode 1: `LDA $AF / CMP $86 / BCC keep` from $86 = 0     -- the new one wins on >= : ties take the later
+             seat both ways; the winner into $9873, which nobody resets (no candidate: its old value stands).
+  The presence / hidden gates are battlePresent / battleAlive's stand-ins (see battleAiTarget), the mirror is mvMirX/Y.
+  Returns $9873.
+  Sub-mode 2 (C1/2A43, resolver 17) is sub-mode 0 over the enemy seats 3..10 without the actor: `LDA $84 / CMP $8A /
+  BEQ skip` before `$9870` is written, the rest the same.
+  Sub-mode 3 (C1/2A98, resolver 18) is sub-mode 1 over the enemy seats 3..10 -- `TDC / TAX / STX $86`, `LDA $AF / CMP $86
+  / BCC keep` -- and it does not skip the actor: its own distance (0) takes the seat while nothing farther has.
+  C1/2B37, the metric: $9893/$9894 = 0400; $80/$82 the two mirror X (zero-extended), |dx| into $AD (16-bit) and $AE = its low
+  byte; $80/$82 the two mirror Y, |dy| into $80 (16-bit); C1/0089 ($77/$78 the operands, $AF/$B0 the product) squares
+  |dx| and, after `LDX $AF / STX $82` and $AD = $AE = |dy|, |dy|; $AF = the sum in sixteen bits, $9872 = FF above $9893.
+  ```
+* **C1/AC14 one step in, and resolver 05 C1/A452 (`battleAiResolve05`).**
+
+  ```
+  C1/AC14 for the values the live engine uses, 05 and 06, whose tails store the seat battleAiTarget computes:
+    05  C1/A4A5-A4AB   TYA / STA $AECC / LDA #01 / STA $AECB
+    06  C1/A4D1-A4DC   LDA $9873 / STA $AECC / LDA #01 / STA $AECB / STA $AD8D
+  Note: the port's callers enter one step in. AC17-AC1E advance the cursor $B1D2 and fetch the targeting
+  value; the callers already hold that value, so only the clear, the dispatch, the $AD8E mirror and $B2AE
+  run here.
+  C1/A452 -- resolver 05, a random living PC, as the ROM runs it:
+    A452  STZ $AECB / LDA $0024 / BNE ->A4AE          the all-PCs-dead latch: no target
+    A45A  JSR C1/B279 x3 (X = 0/80/100, Y = 0/1/2)     each PC's dead flag re-derived, its $AEFF republished
+    A475  $AEFF / $AF00 / $AF01 all bit 7 -> A4AE       nobody to pick
+    A486  TDC / TAX / LDA #63 / JSR C1/AF22             rand(0..98), base 0
+    A48D  < 21 -> seat 0, < 42 -> seat 1, else seat 2
+    A49F  TAY / LDA $AEFF,Y / BMI ->A45A                a dead seat: all of it again, the three B279 included
+    A4A5  TYA / STA $AECC / LDA #01 / STA $AECB
+  Returns 0, -1 when a C1/B279 met a fallen PC's lifeline (C1/B30F: the ROM would run the revive's action 7A inside
+  this resolver; the port leaves it for the next sweep), -2 on the ROM's own endless retry (in a demo battle AF22
+  answers its base, 0, with seat 0 dead).
+  ```
+* **$AE6D, the per-seat forwarding table (`battleRedirectInit`).**
+
+  ```
+  $AE6D -- the per-seat forwarding table, $AE6D..$AE77: "who took this seat's place", so a target locked onto
+  a combatant that leaves mid-battle (a transformation) follows its replacement. FD/B223 seeds the identity;
+  the transformation handler C1/9B8D swaps two entries (C1/9C0A-9C17); C1/C8F7 and C1/D63F read it.
+  battle_ai_interp.md "The per-seat forwarding table $AE6D"; `ct.exe --sweepredirect` checks the swap arm.
+  ```
+* **C1/C8F7 (`battleTargetRedirect`).**
+
+  ```
+  C1/C8F7:
+    C8F7  CMP #FF / BEQ ->C90A      $FF propagates unchanged
+    C8FB  TAX / LDA $AEFF,X         the seat's roster byte
+    C8FF  CMP #FF / BNE ->C909      present -> keep the seat
+    C903  LDA $AE6D,X / TAX         absent -> follow the forwarding table
+    C909  TXA / C90A RTS
+  ```
+* **C1/AD09, the target bitmask (`battleTargetMask`).**
+
+  ```
+  C1/AD09 -- the target bitmask: $AE95 is a 16-bit word with bit (15 - seat) set. Its reader is the
+  C1/CF18A-CF198 decode in battleActorPublish, which inverts `$8000 >> seat`.
+
+    AD09  TDC / TAX / STX $AE95      the word cleared (STX is 16-bit: $AE95 and $AE96)
+    AD0E  LDA $AECB / BEQ ->AD34     an empty list leaves the mask at zero
+    AD13  LDA $AECC / CMP #FF / BEQ  and so does "no target"
+    AD1A  TAX / STX $00              the seat, into the direct-page scratch (16-bit: $00 and $01)
+    AD1D  REP #20 / LDA #8000
+    AD22  LDX $00 / BEQ ->AD2B / LSR A / DEC $00 / BRA   shift right `seat` times, counting down in $00
+    AD2B  ORA $AE95 / STA $AE95
+  The $00/$01 scratch writes are kept: the sweep compares the whole image.
+  ```
+* **C1/D63F-D68E, the target re-validation (`battleTargetRevalidate`).**
+
+  ```
+  C1/D63F-D68E -- the target re-validation, the second reader of the $AE6D forwarding table: where C1/C8F7
+  hops once, this one checks the landing and rerolls.
+
+    D63F  LDA $AE92 / CMP #02 / BEQ ->D691    mode 2 skips the whole thing
+    D646  LDX #0003
+    D649  LDA $AEFF,X / CMP #FF / BNE ->D65C  is any seat in 3..$0A alive?
+    D650  INX / CPX #000B / BCC ->D649
+    D656  INC $AF23 / JMP C1/D742             none -> bump the counter and bail out of the routine
+    D65C  TXY                                 (the first living seat, parked in Y)
+    D65D  LDA $AECC / CMP #FF / BEQ ->D677    no target at all -> roll one
+    D664  TAX / LDA $AEFF,X / CMP #FF / BNE ->D687      present -> keep it
+    D66C  LDA $AE6D,X / TAX                   absent -> follow the forwarding table
+    D670  LDA $AEFF,X / CMP #FF / BNE ->D687  replacement present -> keep that
+    D677  LDX #0003 / LDA #0B / JSR C1/AF22   still nothing -> a random seat in [3, $0B)
+    D67F  TAX / LDA $AEFF,X / CMP #FF / BEQ ->D677      rerolled until it lands on a living one
+    D687  TXA / STA $AECC / STA $AD8E / JSR C1/AD09
+  The pre-loop at D646 guarantees a living seat in 3..$0A, the span the draw covers, so the unbounded retry
+  at D685 always ends. `LDX #0003 / LDA #0B` is base 3 over a span of 8: the enemy seats.
+  Returns 1 when it published a target, 0 on the mode-2 skip, -1 on the D656 bail.
+  ```
+* **The per-enemy action pointer $B1D4 / $B1E4 / $B26B / $B2B6.**
+
+  ```
+  The per-enemy action pointer -- one per enemy, not one per section (C1/8C3E, C1/8CF9, C1/8E4A;
+  battle_ai_interp.md sec. 17):
+    $B1D4,Y (u16, bank $CC)  the entry this enemy's next turn executes            Y = slot * 2
+    $B1E4,Y (u16)            the entry the last eval committed (C1/8C9D, C1/8CC3)
+    $B26B,X                  the section the last eval chose (FF from the boot, FD:B7DB)
+    $B2B6,X                  1 = evaluated since this enemy's last turn (C1/8CF3); the turn clears it (C1/8E7D)
+  The eval never moves $B1D4 forward (C1/9810 and C1/983A step only the scratch pointer $B1D2). The turn does,
+  once, by the entry's FD/BA4A length (C1/8E5D-8E72), so every entry costs one turn and an op 00 (a move) is
+  a turn with no action.
+  ```
+* **C1/2986 for the conditions' sub-modes (`aiFoot` and the position machine).**
+
+  ```
+  C1/0003 entry 5 = C1/2986, the position machine, for the sub-modes the conditions ask for (0C 0D 0E 10 1F). The feet are
+  the live host's (mvLiveX/Y, the mirror mvMirX/Y) in a battle and the WRAM's ($1D0C/$1D23, $A039/$A050) under
+  --sweepaieval, which then checks them, scratch bytes included.
+    C1/2986  the mirror of $986F (X) and $9870 (Y) := their feet; STZ $9872; JSR ($2D81 + $986E*2)
+    04 C1/2B37 / 0E C1/2B2B  $9893 = 0400 / 0900; |dx| and |dy| of the mirror (16-bit SBC of zero-extended bytes), each
+             squared by C1/0089 ($AD x $AE through $4202/$4203: $77/$78 the operands, $AF the product); the sum in sixteen
+             bits (the carry dropped) > $9893 -> $9872 = FF, else 00. Left behind: $80 = |dy| (16-bit), $82 = dx^2,
+             $AD = $AE = $77 = $78 = |dy|, $AF = the sum.
+    05 C1/2BBC  |$1D23,X - $1D23,Y| in eight bits (`BPL` on the difference's bit 7) > 20 -> DEC $9872
+    06 C1/2BDA / 07 C1/2BEE  $1D23,X (Y) / $1D0C,X (X) >= Y's -> DEC $9872
+    09 / 0A C1/2CA7 / 2CBA  $1D23,X >> 4 < 8 / >= 8 -> DEC;  0B / 0C C1/2CCD / 2CE0  $1D0C,X >> 4 < 0B / >= 5 -> DEC
+    08 C1/2C02 (a path test through C1/0222, C1/01F9, C1/2AEF and the body box C1/285A / 2926 / 28B0), 0D and the
+       table's tail are not ported: returns 0 and the caller flags the case.
+  ```
+* **Condition 0C, the distance test.**
+
+  ```
+  `JSR C1/AC14` (the target by the script's +1 byte), none -> fail; $986F = this enemy ($B252 + 3), $9870 = $AECC,
+  $986E = 04 (C1/2B37, $9893 = 0400) or 0E (C1/2B2B, 0900): the Euclidean dist^2 between their feet; the polarity
+  the +2 byte (`LDA $CC0001,X`, the cursor on +1): 00 -> pass when within ($9872 = 0). Pass: `$AECB = 1`, C1/8C3E
+  (no C1/AEFD). The threshold: battle_counter_gating.md sec. 1. Two scripts use 0C, both counters: 66's
+  `0C 06 00 00` and 6A's `0C 17 01 00`.
+  ```
+* **The turn C1/8CF9 and the action record's header FD/AB01 / FD/AAD2 (`battleAiRecordHeader`).**
+
+  ```
+  The turn (C1/8CF9 with $B2C0 = 0, from handler 12's C1/84D6). One entry per turn:
+    * no section chosen yet ($B26B = FF, C1/8D34) -> nothing;
+    * $B1D4 != $B1E4, a pointer the eval did not commit (C1/8D6B) -> step over it, no action (C1/8D70 -> 8E4A);
+    * else $AEE3 = the op (C1/8D7E) and its turn handler (C1/8D88 JSR ($B88D,X), aiTurnOp above -- every op of the
+      table but 05, battle_ai_interp.md sec. 23) decides through $B3B8: 0 -> the action (C1/8DA4); 1 -> C1/AC57 at once
+      on the handler's own header (07's arrival, 09, 0A, 10, 16); else the step alone -- held by CD/0295's box when the
+      handler posted a message (0B-0D 0F 11 14); and $AF24 != 0 -> no action, no step (07's miss, C1/C1DD's $AF23).
+      An action runs synchronously inside the turn (C1/8E47 JSR C1/AC57) and the pointer steps over its entry when
+      it returns -- at the span's end, battleSpanEndArm.
+    * C1/8E78-8E7D: $B2B6 = 0, so C1/881C's eval runs for this enemy.
+  The turn draws no target (the eval's stands); its only draws are the damage pipeline's (C1/DC94, C1/E2CA,
+  C1/E4AE). A tech's co-targets +3 / +4 do resolve here, through C1/AC14.
+  Not ported: C1/8E23-8E45's gates (no target / actor status: no action, no step); 05 (C1/9B48).
+  Returns the op of an action (01/02, BT_AI_ACT_HDR) with *tgt, else 0.
+  FD/AB01 (op 01's C1/9A25) / FD/AAD2 (op 02's C1/9B1C): the action record's header, `$B2C3 = $B18C * 11`, then
+  `$B18E = record+1`, `$B18F = $B18C`, `$B190 = record+2` (the element the extra effect C1/EF39 reads), `STZ $B191` --
+  over CC/88CA (an enemy attack) or CC/6FCA (an enemy tech).
+  ```
+* **C1/C1DD for an enemy attacker, and the band C1/25A3.**
+
+  ```
+  C1/C1DD for an enemy attacker ($B18B >= 3), run by op 02's decode at C1/9AEB -- the tech's victims from its group,
+  CC/86C9[$B18C * 2] (and the area byte CC/86CA[..], $0C), into $AD8E / $AD8D. The head: C1/CB93 on $B18C (the PC tech
+  table's participants, read with the enemy's id as it is) and the attacker's gates -- +1D bit 7 (unless $AEB0,Y),
+  +1E & 86, +1F & 18, (+21|+26) & 80 -> `$AF23 = 1` (C1/C72B): op 02 then takes C1/9B3B (`$AF24 = 2`, no name).
+  The groups an enemy's table holds (00, 01, 02, 07, 08, and 0B/11/32 with $0C = 08):
+    08 (C1/C437 -> C1/C38F)   every PC whose $AEFF is not FF, in seat order ($3A = 1)
+    01 (C1/C37B -> C1/C44B)   every enemy (3..A) whose $AEFF is not FF ($3A = 1)
+    04 (C1/C3B8)              the three seats, whatever $AEFF holds ($3A = 5)
+    00 05 06 (C1/C348)        $B2AE through C1/C8F7, alive (+1D bit 7 clear) or C1/C72B; one ($3A = 0)
+    03 (C1/C3DD)              the same, but fallen or C1/C72B ($3A = 5)
+    07 (C1/C423 -> C1/C8A8)   no PC left -> C1/C72B; $B2AE's $AEFF FF -> a PC at random (`LDA #03 / JSR C1/AF22` until
+                              present) into $B2AE / $AD8E, $AD8D = 1 ($3A = 0)
+    anything else             the decode's one ($3A = 0)
+  then C1/C55F: $3A 0 or 2 -> `$AD8E = C1/C8F7($B2AE)`; and $0C != 0 -> the area pass (C1/C586: CC/2AB0[$0C]).
+  C1/25A3 -- C1/1FDD's routine 0 (and 4): the band. The victims are the combatants of one side inside a strip that runs
+  from the attacker ($9605) toward the target ($9606), its half-width $AE = $9607 * 8 px:
+    $DB = C1/0222's bearing from the target to the attacker; C1/01F9 (scale $AE) at $DB, $DB+C0, $DB+80, $DB+40;
+    P1 = the attacker + (s($DB), s($DB+C0)); P2 = (the attacker, $9608 = 0 | the target, else) + (s($DB+80), s($DB+40));
+    the window at P1 is [$DB, $DB+40] and at P2 [$DB+C0, $DB] ($9608 = 0) or [$DB+80, $DB+C0] -- a candidate's bearing
+    from each point must lie in its window ($8C / $8D: the window wraps past 00 when its low end is >= C0).
+  Candidates ($9604 != 0: the PCs 0..2, else the enemies 3..A) pass $96F5 (present), $9FF7 bit 7 clear, $A0A8 = 0,
+  $A09B = 0, and are not the target; they go to $99C1.. in seat order (C1/27D9 FF-fills $99C0/$A62D first). C1/27AD then
+  puts the target in $99C0 when it is on that side, and C1/27C5 closes the hole when it is not.
+  ```
+* **C1/2701, the radius (`battleAreaRadius2701`).**
+
+  ```
+  C1/2701 -- C1/1FDD's routines 1 and 2: the radius. The victims are the combatants of one side whose feet, each scaled
+  >>4 (C1/011A), lie within the radius of the centre $9605's: CC/FB6F[|dx|] + CC/FB6F[|dy|] (the squares, an 8-bit ADC
+  that wraps) <= $9607 (C1/2784-279C). Candidates ($9604 != 0: the PCs 0..2, else the enemies 3..A) pass the band's own
+  gates and are not the centre; they go to $99C1.. in seat order after C1/27D9's FF-fill, C1/27AD puts the centre in
+  $99C0 when it is on that side and C1/27C5 closes the hole when it is not -- the band's tail (C1/25A3 jumps to it).
+  ```
+* **C1/C586-C730, the area pass, and the row C1/2332 (`battleAreaRow2332`).**
+
+  ```
+  C1/C586-C730 -- the area pass of C1/C1DD (battle_ai_interp.md sec. 24), for an enemy attacker ($0C = CC/86CA[$B18C * 2],
+  the tech's area byte). The
+  record CC/2AB0[$0C] (bank CC) is a count and 3-byte entries `$3D, $04, $08 | $0E << 7`; for each, C1/C95C[$04 & 7F]
+  stages $9604-$9608 and $04 bit 7 picks C1/2986 ($986E = $3D, the position machine: no list) or C1/1FDD ($99CC = $3D,
+  the shape), whose list $99C0 is copied over $AD8E / $AECC (an enemy whose $AF12 bit 7 is set left out), the count of
+  the non-FF entries into $AECB / $AD8D. C1/C74C staged, for an enemy: $06 = $B2AE, $0C = $B18B ($0A = 1, C1/C27B).
+  Then C659-C72B by $3A: no list at all ($99C0/$99C1 both FF, $3A != 4) -> C1/C72B; $3A = 4 appends $B2AE; unless $3A = 5
+  the absent combatants ($AEFF FF) are squeezed out; $AD8D = the index of the first FF (none -> C1/C72B).
+  Every enemy tech with an area byte has 08: CC/2B30 = `01 / 00 06 02` -- C1/C813 ($9604 = $0A, $9605 = $0C, $9606 = $06,
+  $9607 = 02, $9608 = 0) and C1/1FDD routine 0, the band C1/25A3.
+  A PC's tech takes the same pass (C1/C1DD's PC arm C23E-C257: `STZ $0A` -- the band's candidates are the enemies -- and
+  $0C = CC/1ACC[id * 2], the whole byte). C1/C74C stages $00 = participant 0's seat (`LDA $B2EA / TAX / LDA $B1BE,X`),
+  $06 = $B2AE, $0C = $B18B. Lucca's Flame Toss (11, group 0C, area 05) is CC/2B24 = `01 / 00 00 82`: C1/C78D ($9605 = $00,
+  the caster, `$9608 = 1`) and the band; Slash (02, area 01) is `01 / 00 00 02`. ct.exe --sweepband25a3 checks the band.
+  pcAtk < 0: an enemy's tech; else the PC caster's seat and pcTgt the target. Not ported: other shapes (traced,
+  nothing written). Returns 0 for C1/C72B, 2 when a shape is not ported (the caller keeps its list), else 1.
+  C1/2332 -- C1/1FDD's routine 6: the row. The victims are the combatants of one side whose feet's y ($1D23) lies within
+  $20 of the centre $9605's (2338-234D: the bounds clamped to 00 / FF), not the centre itself; they go to $99C1.. in seat
+  order after C1/27D9's FF-fill ($9604 != 0: the PCs 0..2, else the enemies 3..A, under the band's gates) and the centre
+  to $99C0 (239E-23A0), whichever side it is on. Area 0B (`06 01 ..`: the dual techs 47 Ayla+Crono and 64 Frog+Lucca).
+  ```
+* **C1/8D88 JSR ($B88D,X), the turn handlers.**
+
+  ```
+  C1/8D88 JSR ($B88D,X) -- the turn handlers, C1/B88D[op] for ops 00-16, as the ROM runs them on WRAM
+  (battle_ai_interp.md sec. 23; `ct --sweepaieval` phase 4 checks them). Entry state, C1/8D61-8D88: $B1D2 = the
+  entry (C1/8D77 STX), B = 0 (C1/8D74 TDC), $AEC8 = the slot (C1/84D3,
+  the scanner's, just before its JSR C1/8CF9), $B18B = the combatant (C1/8D07), $B252 = the slot (C1/8D01).
+  A handler leaves its verdict in WRAM: $B3B8 = 0 -> C1/8DA4 (C1/ACF2, the target re-check, C1/D7C4 when $AEE3 = 02 else
+  C1/D8D1, then C1/AC57), 1 -> C1/8E47 JSR C1/AC57 at once on the header the handler wrote itself, anything else -> the
+  step alone (C1/8E4A); a non-zero $AF24 (C1/8D8B-8D90 -> 8E78) is no action and no step. c->msg is a JSL CD/0033's A
+  (the message, or a tech's name: CD/0295's box, posted by the caller), which the sweep's ROM side stubs.
+  Addresses below are bank $C1 unless marked; `+n` = the script byte n past the entry's op.
+  ```
+* **FD/B438, an enemy slot's block from its record (`aiFDB438`).**
+
+  ```
+  FD/B438 -- an enemy slot's block loaded from its record, CC/4700 + id * 23 (id = $AF0D,X, X = the slot; $02 = the slot,
+  the caller's STX). Called by op 07's arrival (C1/9C30) and the revive loop (C1/9EDA, FD/AA2E).
+    TDC / TAY / STY $04 / LDA $AF0D,X / STA $04 / REP #20 / ASL x3 / STA $00 / ASL / ADC $00 / SBC $04 / TAX   X = id*23
+    LDA $02 / XBA / LSR / TAY                          Y = $02 * $80 (the block $5FAD,Y)
+    JSR FD/B4D6                                        the block's $80 bytes zeroed
+    +0 = id; +3/+5 = rec[0], +4/+6 = rec[1]; +$12 = rec[2] (stored twice); $00 = 0, +$1D/+$1E/+$1F = 0;
+    +$22..+$26 = rec[3..7] ($00 counting to 5); +$20 = +$25, +$21 = +$26; +$37..+$42 = rec[8..19] ($00 to $0C);
+    +$19..+$1B = rec[20..22] ($00 to 3)                RTL
+  The direct page it leaves: $00 = 3 and $01 = (id * 8) >> 8 (the 16-bit STA $00), $04 = id, $05 = 0.
+  ```
+* **C1/9E98-9F28 = FD/A9EC-AA7A, the revive loop (`aiReviveLoop`).**
+
+  ```
+  C1/9E98-9F28 (op 10) = FD/A9EC-AA7A (op 16's FD/A990) -- the revive loop over the eight enemy slots: one whose formation id
+  ($AF0D) is set, that is gone ($AF02 = FF) and not hidden ($AF15 bit 7) comes back -- its seat appended to $AECC by $0C,
+  `$AF02 = $AF0D`, `$AFAE = $B15B` (its ATB reloaded), `$B26B = FF` (no section chosen), `$AE6D,X = X` (the slot, not the
+  seat), `$AE85 = 0`, `STX $02` and FD/B438 (the block from its record), then the HP by the mode $0E: 1 -> max/2,
+  2 -> max/4, 3 -> 1 (16-bit). $10/$11 the slot, $0C/$0D the count (both 16-bit STX 0 at the start).
+  ```
+* **C1/8686-87FB, the counter's walk and turn (`battleCounterTurn`).**
+
+  ```
+  The counter's walk and turn, C1/8686-87FB, for one victim `v` (an enemy) of the action `by` ran, `k` its place in the
+  list ($B315). C1/B488 puts $B1D2 on its block 2 (C1/B4AA's script swap first; past block 1's FF), $B273 = $B1D0 = it,
+  `$B2D5 = $5E0D,X` (its move request, put back at the end, C1/87FE). Per section: `$B1CF = $AF24 = 0`, `$AEBB =
+  $B16E,X`, `$B16E,X = $B3B7` (the eval's stored target: the one that hit it), `$B239` = the condition, `$B1CF = 1` when a
+  second follows, `$B3CA = $B1D4[k * 2]` (the slot k's pointer, as the ROM indexes it), the condition handler(s) -- the
+  walk's own (C1/B80D) -- and when one commits (`$AF24 = 0`; C1/8C3E's 8C64 arm puts $B1D2 on the entry, $B2C0 set):
+  `$B16E,X = $B3B7`, C1/8CF9 (battleAiTurn's $B2C0 branch: the entry at $B273, no step), `$B1D4[k * 2] = $B3CA`, `$B24A[k]
+  = $AF24`, $AF24 = 2 -> `$B2B6[k] = 0`. A section that failed (or a turn that took no action) moves on: past its
+  conditions unless $AF24 = 2, past its entries; an FF ends the block; `$B263[k]++`, `$B16E,X = $AEBB`.
+  Returns the turn's act (0 = no counter) and its target, as battleAiTurn does. (C1/B223's sweep after the turn and C1/B575
+  at C1/8809 are the action's own tail here.)
+  ```

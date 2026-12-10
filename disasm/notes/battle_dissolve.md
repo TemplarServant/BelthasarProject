@@ -262,3 +262,37 @@ for a **non-last** death (an enemy dying while the fight continues, e.g. a Hetak
 "should be red" the user sees is our engine WRONGLY dissolving with the green artifact; the canonical red belongs
 to the mid-fight dissolve, and the fight-ending enemy is not dissolved at all (a `battle_end`/victory-render
 concern, its own boundary). This corrects PART 1 S2's "removed 221-225" framing for the LAST enemy specifically.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **The OBJ VRAM image: a corpse's tiles**
+
+  ```
+  ...and the corpse's own tiles are a fixed layout of its type, not its pose's gather: CD/010A (twice a level, 32
+  levels) ANDs one pixel row's bit of every tile of two runs, CE:F192 + type * 8 (+0 / +4: the mirror offset from
+  CE:F166[cmb] and the count of $20-byte tiles; type 2 in cmb 6 takes type 5's, CD/0113-011C), with `$CCFF` stepping
+  by an odd CE:EFEA[$CD01 & 7] -- the 64 calls clear every bit, so after the last level those tiles are zero in the
+  mirror, and CD/3ED2 ships them to CE:F17C[cmb] + offset / 2. MEASURED on the rule's cartridge, playthrough leg 137
+  (the second Lavos Spawn, cmb 3): the dissolve's last level is shipped on f34545 and the corpse's cells stand two
+  more pictures over blank tiles; the port blanked only the tiles of the pose `$9907` names and drew the whole body
+  for a picture (3914 px, f34547).
+  ```
+
+* **`battleDissolveBlitCells`**
+
+  ```
+  Generic death-dissolve compositor (battle_dissolve.md part 2, src/battle_dissolve.h): draws the dying combatant's
+  last-alive pose cells in the corpse's palette `pal4` (battleDissolveLivePal), each pixel gated on
+  ctBattleDissolveDither[y][x] >= step (the matrix is tile-local, repeating every 8). A negative step (the hold) draws
+  the whole sprite; 0..31 thins it (the caller invokes this only while dissolveActive). Cells, tiles and palette come
+  from the caller, so it serves any enemy.
+  A level ships in packets, one an NMI (CD/3ED2: `$CA27` += the packet, `$CA2A` += its words, from the combatant's own
+  tile base CE:F17C[cmb]): while a level is under way the tiles of the `pkt` packets shipped already show it, the others
+  the level before. `pktTiles` = a packet's tiles (CE0F clear: $400 bytes = 32; set: $1000 = 128); `tiles` index the
+  combatant's VRAM from its base. MEASURED on the rule's cartridge, playthrough leg 137 (the summit's fight): slot 0's
+  corpse (type 3, `$967C` 03: $1000 bytes, four packets) steps `$CCFE` every four frames from f8974, and its picture
+  has cells 40-4E (tiles 40-5F, the first packet) a level ahead of the rest -- dither 11 cleared there only on f9000;
+  the port drew the whole corpse at one level (33-44 px a picture, f8972-f9100).
+  ```

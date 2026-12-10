@@ -188,3 +188,107 @@ front from f2448. The port drew it in front from the fight's first picture (62 p
 the field-OAM window a combatant's priority is the pair its field object's last template took (the saved page's
 `$0C00,X` where no template is on record). Check field-picture-fight-boot-keeps-the-fields-priority-vs-cartridge.
 Not measured: two halves of one object at different priorities through a boot.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **The sprite z-order (section header)**
+
+  ```
+  ---- Battle sprite z-order (disasm/notes/battle_sprite_zorder.md) ----
+  CF/E83F-E8B2 sorts the render objects by screen Y every frame. Objects 0x0C..0x16 (combatants 0..10) that are present
+  (FE845 `LDA $96E9,Y` = $96F5[cmb], set by the boot's CC/E63D) get a body entry keyed by $1D17,obj = $1D23+cmb, the
+  live screen Y (id | 0x40). A combatant whose $A5C1/$A5CD byte is set (an airborne or upper-body enemy, record
+  E4:F600 +4 bit 7) gets a second entry keyed FE, always frontmost (id without bit 6). FE87B's selection sort puts the
+  largest key first (ties keep the lower object in front; an absent object is not in the list at all), and the OAM
+  cursor starts at entry 4 (FE8AF; 0-3 are the hand/bracket). Lower OAM index is in front, so PCs and enemies
+  interleave by Y.
+  The compose (CF/E8B4) walks the list front-first: the FE entry draws the cells and their effect objects (CF/EDB8 /
+  CF/EDF7) and marks the object drawn ($1D39 = 80); the body entry then draws only the shadow (CF/EA8A) and, with
+  bit 6, the afterimages (FE912).
+  ```
+
+* **`g_bFieldOam`: the boot shows the field OAM**
+
+  ```
+  Until the fight's first compose is on the screen the OAM is the FIELD's. The boot's NMI uploads no OAM (`$7E` = 0,
+  CD/09F1) and the frame service's compose first runs on the frame of the band's arm (CF:EB60's first store of the
+  mirror `$0700`, the row `$CA1E/$CA1F` take FF / 17), so the pictures of the boot show the field's last upload: the
+  sprites in the order C0/B2A5 walked the draw list -- the bucket heads `$0E00,Y` from $7E down, each chain through
+  `$0E81,X`, the priority group first (`$0F80 & 0C`, C0/B334) -- as C0/0918 saved the object page to $7F:2000 at the
+  entry. MEASURED on the rule's cartridge, playthrough leg 74 (the fight from f589, four reptites on one foot line):
+  the mirror's last field store is on f587, `$98CA` runs 01-04 on f638-f641, the compose's first store and the band's
+  seed are on f642; the pictures f590-f643 keep OAM 28-43 = objs 12, 11, 10, 9 (the saved list's bucket 5E; slots 3, 2,
+  1, 0 by `$01A3+slot`), then the party 1, 2, 3 (bucket 46) -- cmb 6 in front of 5, 4, 3 -- and from f644 the compose's
+  (a tie keeps the lower object in front: 3, 4, 5, 6). The port drew the boot with the compose's sort (162 px a picture).
+  The port draws the combatants at their staged places with their staged poses, which are the field's; an object of the
+  field's list that is no combatant is not drawn (not measured: no such fight read yet).
+  g_bFieldOam = the live page ($7E, with the save at +$12000) while the picture's sprites are the field's, else NULL.
+  ```
+
+* **`battleCmbObjPrio`**
+
+  ```
+  ...and the cells' OBJ PRIORITY in those pictures is the field's too. The fight's own -- `$99B5 + cmb`, CC/E3F9's copy of
+  `$A5E3 = ($2989 & 10) | 20` (CF/FBAE) -- reaches OAM only through the compose (CF/EB46 `AND #C1FF / ORA $36`), so until
+  its first upload every cell keeps the attribute its field object's template gave it (C0/CD47..: `$0C00,X` / `$0C01,X`).
+  MEASURED on the rule's cartridge, playthrough leg 61 (Truce Canyon's fight from f2387): OAM 44-51, object 11's cells,
+  read attribute 22 (priority 2) on f2387-f2447 and the same tiles at entries 4-11 read 32 on f2448, the picture after
+  the compose's first store (CF:EB60, f2446); `$A5E3` / `$99B5..` take 30 on f2442. The enemy's wing stays behind the
+  foliage's priority tiles for the boot's 60 pictures; the port drew it in front (62 px a picture).
+  One priority a combatant: the pair's first byte. NOT MEASURED: an object whose two halves differ through a boot.
+  ```
+
+* **The combatant pass / `battleHiddenObj`**
+
+  ```
+  ---- Combatant pass, in the ROM's OAM order (battleObjOrder = CF/E83F's Y sort) ----
+  One walk over the sorted list, front-first, painted back-first (the compositor puts the last blit on top; the SNES
+  puts the lowest OAM index on top). Every per-combatant layer is offered each combatant in turn and filters itself on
+  BATTLE_ZSKIP, so PCs and enemies interleave by screen Y. Inside one iteration the layers of the same combatant keep
+  their order (stance -> entrance -> idle -> swing -> victory).
+  CF/FE28 `LDA $9FF7,X / BNE skip`: a combatant whose hide flag is set builds no OAM at all (the run-off program's
+  CD/2A8B increments the eight enemy flags). Read in a live fight only (the boot wipe CF/FB92 has zeroed a seed's
+  leftovers there; the static WRAM render has no such wipe). The first frame an object drops is traced (CT_BATTLE_TRACE).
+  ```
+
+* **`battleShadowRender`**
+
+  ```
+  The ground shadow, CF/EA8A: `LDA $A5CC,X / BEQ none / LDA $9FEB,X / BNE none` (X = combatant + 0x0C, so $A5D8 and
+  $9FF7 per combatant), then one large OAM entry at ($1D0C - 8, $1D23 - 4) (the bare foot, no $A4AF), name $02,
+  attribute $A5E3 | $9F46. The script's `D0` sets the byte and `D1` clears it (battle.c). Its OAM slots come after
+  every combatant's cells, so the shadows lie beneath every sprite; between themselves the later slot is the lower,
+  the front combatant's, drawn first here.
+  Not derived: OBJ palettes other than 1 (FF:9E0A, colours 13-15); with another (CD/1B90's `EOR #08`) nothing is drawn.
+  ```
+
+* **`battleShadowRender`, the attribute's palette**
+
+  ```
+  The attribute's palette: `$A5E3 | $9F46`, 1 from the boot (CC/E37D `$9F46` = 02) -- and 5 while CD/1B8B's `EOR #08`
+  holds bit 3 of `$9F46`. MEASURED on the rule's cartridge, playthrough leg 95 (Magus's fight, action `$9877` 9F): OAM 20,
+  Magus's shadow (`$A5DB` 01), is tile 002 at (120,124) attribute 3A, its pixels palette 5's colour 15 (CGRAM DF,
+  (5,5,5)) on f14400 and through the holes of his robe on f17100; the port drew the shadow in palette 1 only and left it
+  out (58 px / 3 px). Palette 1 is FF:9E0A's tail as before; another is read from the page the NMI uploaded.
+  The attribute is the one the compose wrote, as the cells' (h->shadowAttrShown): program op C9 flips `$9F46` bit 3 on
+  one frame and E1 swaps the palette rows 1-3 / 5-7 on the next, after that frame's compose and before its upload --
+  read live, the shadow was a frame ahead of its colours. MEASURED on the rule's cartridge, a Lavos replica fight
+  (the end's leg, f1198-f1200): `$9F46` 0A from f1199 (CD/1B93), the page's `$23BE` 14A5 from f1200 (D1/E72E), OAM 16
+  attribute 32 on f1199 and 3A on f1200; the port drew 3A with the unswapped row for a frame (36 px).
+  ```
+
+* **`battleShadowEntry`**
+
+  ```
+  A combatant's ground shadow inside the walk. CF/EA8A is the LAST thing of a combatant's entry (CF/E906, after its
+  cells): one OAM entry behind its own combatant and in front of every entry after it -- and an OBJ like any other to
+  the screens: its attribute `$A5E3 | $9F46` carries the fight's OBJ priority, so with priority 3 it is in front of the
+  arena's BG1 / BG2 priority tiles (the foreground pass below reads g_bObjPrioMask). MEASURED on the rule's cartridge:
+  GATO's won fight f458, the OAM is Crono's cells 4-7, his shadow 8 (tile 002 at (126,136)), Marle's cells 12-15, a
+  number's row 16-19, GATO's 20-31; playthrough leg 95 f15000 (Magus's fight, `$A5E3` 30; his script's D0 sets `$A5DB`
+  on row f14190 and nothing clears it), Magus's cells 16-19 and his shadow 20, tile 002 at (112,107) attribute 32 -- on
+  the floor's priority tiles. The port laid every shadow beneath every combatant and left its pixels unmarked: the
+  foreground pass painted the floor over Magus's (42 px on every picture of the fight from there).
+  ```

@@ -661,3 +661,47 @@ Playthrough leg 93, a chest's "Got 1 Dark Mail!". `$DE:FF00` entry 0 (at `$DE:FF
 
 The box's frames are now the cartridge's (f26045-f26108). The pendulums above the party there run a frame or two apart
 (the leg's carried timing).
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/host_text.c`; the code keeps the ROM reference and points here.
+
+* **The box's look.** Sampled from the oracle (Mom's allowance box): full-width window, 72 px tall, top (y = 8) or bottom
+  (y = CAMH - 80) per the script opcode (0xC1/C3 top, 0xC2/C4 bottom, 0xBB/C0 by the player's screen half); double light
+  frame (173,181,181 / white / dark gap) with rounded corners; the default grey scheme's blue-grey gradient
+  (115,123,132) -> (0,8,16) with a diamond weave; white text with a dark shadow; 16 px line height. The Options menu
+  offers 8 window colour schemes; grey is the default.
+* **Four lines a page, no scroll.** The typewriter C0/2126 keeps the line cursor `$0131`: a line code (05-08) steps it at
+  215B (`CMP #03 / BNE INC`, 3 wraps to 0), a page code (09-0C) zeroes it at 2161, and a line code met on line 3 goes to
+  21D8 = state 7, whose advance (2058) is state 8, the page ramp 1FB4/1FC0 that clears the window (JSR C0/20B2) and
+  restarts the cursor.
+* **The pause markers.** `tbStripPauses` takes TB_PAUSE / TB_AUTOEND out after the names are resolved and keeps where
+  each pause stood (`CtSceneTextboxPause`).
+* **The text's colours (`g_tbTextCgram`).** Glyph colours 1-3 are CGRAM words 9, 10, 11 of the page C0/712E uploads (the
+  field's `$7E:2200`). Most locations leave them 0C63 18C6 739C (24 / 49 / 231, `cDrawGlyph`'s default tones), but a
+  battle's return can change them (after the Naga-ette fight in the Manoria cathedral: 1483 4A51 7FFF). Set by the
+  field's two box draws (the plain box and the decision box) to the uploaded page.
+* **`drawCtWindowPpu`.** The window is BG1 (vscroll 956 on every box line: the rows map 1:1 onto the window's tilemap
+  rows, also while the band ramps -- the band only clips). A BG1 pixel takes the math when CGADSUB bit 0 is set, the
+  backdrop when bit 5 is; the operand is the fixed colour (the box's lines have TS 00, so the half does not apply when
+  CGWSEL adds the sub screen), subtracted when bit 7 is set; clipped to 0..31 per channel. The box's lines point channel
+  6 at FD/D52D's records (ADD 8..1, SUBTRACT 0..7, five lines a step), except the band's last line, which carries the
+  map's record while channel 4 still shows the window (CGADSUB 24 with TM 01: the window's raw colour). The bitmap
+  (`g_winRom`, the menus' source and this one's fallback) has the full-open gradient in every row.
+* **The colour window on the box.** WOBJSEL bits 4-5 (window 1 on, inverted) with channel 5's edges a line (WH0 / WH1,
+  DMAP 41). Measured on the rule's cartridge, playthrough leg 122 (f72975, the box's band in Lavos's room): WOBJSEL 20,
+  CGWSEL 12 (prevent outside the window), W1 00..FF on the band's lines, so its last line takes its own record (CGADSUB
+  17, COLDATA 0: the raw colours); the bitmap's full-open gradient was 4 steps darker there.
+* **The mod "fill the bottom lines".** A screen-fixed box -- the dialogue window, the fight's HUD strip and its message
+  window -- keeps the share of the free height above it, so a box at the top moves a line at most and one at the bottom
+  keeps its bottom margin (the bottom dialogue window 131..210 -> 144..223). Off, nothing of it runs (the interactive
+  run with the mod on is where the V-IRQ would have blanked the lines).
+* **The decision box.** The same geometry on every page (oracle, Norstein Bekkler's lab, loc 1B2, `C0 40 03`): the
+  prompt page and the option page occupy the same rows, and the window texture's 80 rows map 1:1 onto them.
+* **The decision's hand.** C0/F05E writes `28FC 28FD` at `$1C02 + $40*line` and `28FE 28FF` at `$1C22 + $40*line`
+  (F094 / F0F9 / F0D9 / F0B4 and +$20; line = `$0163`): priority 1, palette 2, no flip. Characters FC-FF at BG3's base
+  `$5000` hold what C0/6F5E ships to `$57E0` at every load (C0/289E) and from the NMI (C0/EAC8): `$FF:9260`, $40 bytes
+  -- the menu font's characters 0x60-0x63 (CT_ASSET_MENUFONT is FF/8C60 by char code). Palette 2 is CGRAM 8-11: C0/70E9's
+  0C63 / 18C6 / 739C, or what a fight's CC/E6B7 left there until the next load. Measured on the rule's cartridge,
+  playthrough leg 57 (the Medina inn, f4815-f4915, after a fight with no load since): CGRAM 9-11 = 1483 / 4A51 / 7FFF and
+  the hand drawn in them; the port's fixed image (the load's colours, lifted from another frame) was 115 px apart.

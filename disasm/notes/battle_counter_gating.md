@@ -423,3 +423,18 @@ death, 00 -- over the live renderer's (632-660 px). battle_draw.c battleDissolve
 
 Checks: field-picture-counter-box-before-the-teardown-vs-cartridge, field-picture-fallen-counterer-keeps-its-live-pose-
 vs-cartridge. Leg 92's Flea? fight is 0 px from f33080 to f33600.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleDissolveRender`, a fallen enemy listed again**
+
+  ```
+  A fallen enemy listed again is the combatant, not a corpse: C1/86BC-86C3 `$AF02,X := $AF0D,X` relists it for its
+  block-2 counter, and until the delist after the counters the compose draws it with its live pose -- the counter's
+  own script poses (battleEnemyGenRender). MEASURED on the rule's cartridge, playthrough leg 92 (Flea? killed by
+  Crono's tech on f33095, its death counter "MP Buster"): `$AF02` F0 from f33095 to f33437 on both sides, the
+  published pose `$990A` 05 on f33160, 07 on f33207, 00 on f33355, and the cartridge's VRAM tiles 40-57 are pose 05's
+  words on f33200. The port drew the corpse's pose at death (00) over the live one (632 px a picture, f33164-f33356).
+  ```

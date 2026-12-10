@@ -101,3 +101,19 @@ GRADED:
 * The idle state's consumption lag (0-2 frames) is not modelled.
 * C1/1561 (the target-select path of C1/1153) and the combo tech's partner hands (C1/180F) are not drawn by the port;
   only their effect on the bracket (hidden) is.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleBracketRender`**
+
+  ```
+  The selection bracket (disasm/notes/battle_bracket.md). The picture is OAM entries 0-3 as the menu-sprite rebuild
+  last wrote them (C1/1115 via C1/1153, battle.c CtBattleBracketBuild), shipped by the next NMI: four large sprites of
+  the boot's UI tiles 06/07/16/17 (D1/5EC2, D1/5F02, CtBattleUiObjTile) at the chooser's live foot + CC:F604's
+  (-12,-36) (-4,-36) (-12,-12) (-4,-12), flipped by attribute bits 6/7, coloured by the OBJ palette in their attribute
+  from the uploaded CGRAM (colour 14 is the pulse CF/E5AA writes from D1:5980, 13 and 15 the boot's FF:9E0A). A live
+  battle draws the host's latch (it moves when the rebuild runs, not when the foot does); the WRAM render host rebuilds
+  from the seed's own $95D5, feet and CGRAM page.
+  ```

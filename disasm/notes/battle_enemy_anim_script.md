@@ -1068,3 +1068,21 @@ cartridge publishes 00/01/02/01 from f17066 (`$A127` 02, the cursor `$A13D` 00-0
 named the tables by `$AF0D` and stopped (its folded idle, 1652-2057 px f17069-f17125); it names them by the slot's stat block id
 (block+0, the id battleEnemyGenRender draws with) now, and stops only for a slot no enemy was staged into (`$29BF + 12k` +6).
 Check field-picture-golem-boss-exit-poses-vs-cartridge.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleStanceRender`, the victim flinch**
+
+  ```
+  ---- Victim flinch (disasm/notes/battle_enemy_anim_script.md sec. 7.2) ----
+  An enemy action's strike super arms the victim's own pose window (the Hetake's `1E 44` -> CE/DB10 carries `06 05`;
+  GATO's scripts arm anim 9); the pose engine publishes it, and the victim holds the flinch until the idle stepper
+  re-publishes at the window's end (C1/2E89). ascPmPose[seat] is that published index (facing-resolved) and ascOn
+  bounds it to the action window, so the publish, when present, owns the seat. The same publish carries a PC tech's
+  caster and co-actor poses (battleAscSetPos has no PC gate: C1/5135/C1/6299 split on the track only). A PC
+  physical arms no script, so its swing reaches battleAttackRender through cronoAtk above.
+  (a pose the ladder published on its last pass is not in VRAM yet: battle.c CtBattlePcTileHeld)
+  (...its TILES: the cells stand where the published record puts them, ctAnimengPcBlitOn)
+  ```

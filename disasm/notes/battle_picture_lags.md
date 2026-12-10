@@ -487,3 +487,74 @@ poses through the boot (631 px a picture, both sprite drawers). With the field d
 VRAM image and CGRAM at C0/0918's save (after the queue's flush) and the boot's pictures draw them through fieldOamDraw, each
 entry's OBJ priority stamped for the fight's own foreground pass. Leg 35 f1720 0 px at every offset; the boots already exact
 (legs 74, 61) stay so. (The widescreen keeps the old path.) Check field-picture-boot-shows-the-fields-last-oam-vs-cartridge.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
+stood (the "port left / drew" sentences are the history of the fix the block documented).
+
+* **A preset is on the screen a frame after its install (gPresetOld, battlePresetKeepOld).**
+
+  ```
+  A preset is on the screen a frame after its install: D1/FE4C is the V-IRQ's, at the bottom of the picture
+  (battleIrqFrame). Both of its arms -- a pending `$CA24` (the band animator's, a system box's) and the layout's other
+  side, `LDA $CA21 / CMP $CA22 / BEQ` (the windows moved by the player's Y or by the target hand, C1/1A53): measured,
+  `$CA22` of row r and the strip on the other side from picture r + 2, one picture after the mosaic of the same row.
+  The picture of the install's own frame is drawn from the nine tables and the `$CA22` the install replaced:
+  battlePresetKeepOld saves them, and CtBattlePictureTables swaps them into the page and into that frame's line-cut
+  copies around the compose (the tick's entry swaps back whatever a compose left).
+  ```
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`g_bOamHost` / `g_bStripShown`**
+
+  ```
+  The fight's sprites and strip as the NMI uploaded them (disasm/notes/battle_picture_lags.md): what a frame computes
+  for them is on the screen a frame later -- the OAM mirror the frame service's compose built (battle.c
+  CtBattleOamShown) and the strip's posted image (CF/E334-E3C0: g_bStripShown, the image as the frame before left it,
+  copied before the frame's tick on CD/088D's gates) -- while the registers HDMA feeds from the shadows the service
+  writes on line 64 (the mosaic, the bands, the effect layer's) are read in the frame itself.
+  ```
+
+* **`ctAnimengPcRecOf` / the PC pose blit and its `lay` record**
+
+  ```
+  Blit a PC pose (4 cells) at the live foot, dispatched on charId (the palette is the caller's `palw`). idx = an E3
+  assembly index (idle cycle or attack ladder); the 4 cells' top-left tiles are vt0 + {0,2,4,6}. The record and tiles
+  come from the sparse bakes first, then from the ROM (battle_facing_engine.md sec. 3.1: the bakes hold the ROM's
+  bytes; the ROM path serves the per-facing poses the bakes do not hold). Nothing is drawn only if both are absent.
+  (`lay`: the record whose cell OFFSETS the four entries take, when it is not the tiles' own -- a seat whose VRAM still
+   holds the pose before: the builder C1/1C4A stores the new record's dx,dy at once (`$9F47..`, what the compose reads
+   on the next frame) and its tiles only into the seat's buffer, which the NMI's group upload ships later or, after the
+   ladder's last pass, not at all. MEASURED on the rule's cartridge, playthrough leg 43's victory: Marle's `$9909` is 62
+   on row f1403 and 63 on f1407, the ladder's last pass; VRAM words $0281-$03FE change between f1404 and f1406 and not
+   again to f1500; her four OAM entries stand where record 63 puts them, with the tiles of 62.)
+  ```
+
+* **A number's place in the OAM order (`g_bNoPopups`)**
+
+  ```
+  One number is one combatant's (the pool's slot is the combatant, battle.h): the compose lays its row at the head of
+  that combatant's entry -- CF/E8D4 `JSR CF/EDB8`, which with `$A3D1` set is `JMP CF/EE9F`: `LDA $A3D4,X / BEQ none`,
+  the size bits `$92DD,X` and the four OAM entries of `$922D + 16 * cmb`, ahead of the entry's cells (CF/E8F1). So a
+  number is in front of its own combatant and BEHIND every combatant the sorted list has before it (the ones nearer
+  the screen). MEASURED on the rule's cartridge, the fair's recipe, Crono's first hit on GATO (A mashed): the OAM at
+  f448 is Crono's cells 4-7, Marle's 8-11, the number's row 12-15 (`1` `7`: tiles 191 / 197, attribute 31), GATO's
+  16-27 -- Crono, standing in front of GATO, covers the number (pictures f448-f456). The port drew every number over
+  every combatant. battleCombatantsRender calls this from its walk, one slot at a time.
+  ```
+
+* **`battleCombatantsRender`, a hidden combatant**
+
+  ```
+  A HIDDEN combatant (`$9FF7,X`, op 29) loses its CELLS only: the compose's entry CF/E8D4 runs CF/EDB8 (the effect
+  objects in front), CF/EAC5 (the cells, whose CF/EAD7 `LDA $9FEB,X / BEQ / RTS` with X = cmb + $0C is the only
+  hidden gate of the three) and CF/EDF7 (the objects behind); the shadow (CF/EA8F) and the afterimage (CF/E9CB) read it
+  too. MEASURED on the rule's cartridge, playthrough leg 127 (the Golem Boss's exit from the wing): op 29 hides the
+  boss (`$9FFA` = 01 from f17159) and its attached object 0 (`$A3DF..E2` = 00 00 00 80, `$A1D8` = 01) draws its smoke
+  cloud through f17173 (817 / 451 px the port lacked, which skipped the hidden combatant's whole entry). (The CF/FE28
+  read the old comment cited is the removal routine's palette part, not the compose.)
+  ```

@@ -504,3 +504,80 @@ spark E0 0x12E 15/15 · E1 0x108 148/148 · E2 0x10C 132/132 · E3 0x10E 60/60
 - **Multi-enemy targeting / other PCs' ranged attacks** — only Marle-vs-GATO captured; the aim→fire→spark
   ladder + the pal0-spark mechanism generalize but need per-target captures.
 - **Anim-script CD/7164 per-opcode decode** (the effect track CD/960E timing) — the standing anim-engine boundary.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleEnemyFlashing`**
+
+  ```
+  The hurt flash's pal4 white swap (battle_actionfx.md P3) for the enemy layers: the combat-live enemy is drawn by
+  battleGatoRender/battleHetakeRender, not battleStanceRender, so the swap is applied there too. Per combatant:
+  h->flashTarget is the combatant index (battle.c battleAdvanceAction) and h->fxFlashPal >= 0 marks the window live, so
+  only the struck enemy flashes. A tech may pulse its whole hit set (battle_tech_cyclone_fx.md: Cyclone blinks every
+  victim its radius selected, 4f on / 5f off), which battle.c publishes as the per-combatant fxScriptFlashMask.
+  ```
+
+* **GATO's combat animation and the crit screen flash (`CT_CRIT_FLASH_PEAK`)**
+
+  ```
+  GATO combat animation (battle_stance.md ADD5 A5.2 idle; battle_actionfx.md A4 claw swipe). Replaces GATO's static
+  stance once combat is live; pre-combat GATO is static, a dead GATO is not drawn (alive-list FF). Draws either:
+   - the 3-frame claw swipe while GATO's own action window animates (A4: fixed rear-up OAM ctGatoSwipeObj, tiles
+     0x80-0x9F streamed in GS1/GS2/GS3 by rel = frame - dispatch; the GS2 strike at rel 27 = CT_GATO_STRIKE), or
+   - the idle cycle (A5.2, ctGatoIdleTrajV2): a steady +-1 px body bob, no feet (footDY = 0), alternating
+     I0_armsRest (kf6) / I1_armsSwap (kf7) by the trajectory's `arm` bit; the 12-cell body bobs together (S4.3).
+  battle_crit.md sec. C: the Crono crit screen flash. The background washes toward white while the sprites stay normal
+  (BG palettes brighten, OBJ untouched), so the framebuffer is brightened after the field BG is composited and before
+  the combatant sprites are drawn (the call site). Sharp onset at the crit strike, then a linear fade over the slash's
+  duration; intensity = critFlashLeft / duration. Marle's crits never set critFlashLeft.
+  ```
+
+* **`battleAttackRender`**
+
+  ```
+  Crono's attack swing (battle_actionfx.md ADDENDUM A2). While Crono's window animates, battle.c publishes the pose
+  selection (fxAtkPose 0..5 = A1..A6, or the ROM window/entry fxAtkWin/fxAtkEnt); he is drawn on top of GATO (Crono's
+  OAM oidx 4-7 < GATO's 8+), and battleStanceRender skips him meanwhile. A crit (h->critAnim, $9877 = 0x01) plays the
+  double-slash ladder over its whole span instead (battle_anim_polish2.md item 4).
+  Not ported: the within-pose sword-arc tile stream (each pose's rep-frame tiles are baked).
+  ```
+
+* **`battleMarleAttackRender`**
+
+  ```
+  Marle's crossbow attack render (battle_actionfx.md ADDENDUM MA, src/battle_marleatk.h), mirroring battleAttackRender:
+  while her attack owns her (battleMarleAtkPose >= 0: no script is posing her) she is drawn in her pal6 pose, planted
+  (MA.2). The stance layer skips her while this owns her.
+  The shot's spark and its impact rings are NOT drawn here: they are the action script's effect objects (the records
+  `$A1B0 / $A1D8 / $A240..`, battleFxObjRender), like any other action's. A baked copy used to be drawn beside them --
+  the tiles 12E / 108 / 10C / 10E of one capture on a schedule of the action's frames (rel 50-66), at GATO's anchor +
+  (38,-8) -- so every shot showed a second spark and ring the cartridge does not have. MEASURED, the fair's recipe with
+  A mashed (GATO's fight won; her last shot from row f1904): the cartridge's OAM at f1920 holds ONE effect sprite, tile
+  108 at (120,68), and none at f1926; the port's records equal the cartridge's on every row (`$A1B0` 05 04 03 02 01 ..
+  to 00 on f1922) and its picture had a streak and then a ball at (150,62), f1917-f1931 (15-148 px a picture).
+  ```
+
+* **`battleMarleAttackRender`, her poses**
+
+  ```
+  Anim engine, stage 3: her poses come from the PC engine. battleMarleAtkPose keeps the selection (ctMarleAtkTraj's
+  timing); ctAnimengMarleAtkByPose (MA1 0x37 / MA2 0x8C / MA3 0x8D / MA4 0xD9) is the ROM-free fallback. She is
+  planted (corpus MA.2) at her home foot plus the anchor delta. battle_polish3.md item 3: this is her far (ranged)
+  crossbow ladder (selector 0x02); her close melee (0x03, span 125) is a distinct ladder (below), and both deal the
+  same damage (sec. 3.4). Without the ROM the close melee falls back to the crossbow poses.
+  ```
+
+* **The damage-number popup / `battleFxBlitTile`**
+
+  ```
+  Action feedback: the rising damage-number popup (battle_actionfx.md item 2 + part 2). One 8x8 OBJ per digit (baked
+  src/battle_fx.h: ctBattleFxDigitTile '0'..'9', palette 0, prio 3), no leading zeros, columns CT_FX_DIGIT_W apart,
+  centred on the target's origin (battle.c battlePopupOrigin, P1.3/P1.6); y = restY + the popup's `rise`, the popup
+  animator CF/E781's steps so far (battle.c battlePopupRise: D1/5E10, or D1/5E49 on a row whose $A0DC is set, 18 px
+  higher at rest), until battle.c kills the popup at CT_FX_LIFETIME. Drawn after the stance (above the combatants) and
+  before the HUD strip (below it).
+  One 8x8 4bpp OBJ tile blit at (x,y), palette = ctBattleFxDigitPal (OBJ pal0, shared by the damage digits and the
+  "MISS" glyph, battle_actionfx.md P1.1 / battle_miss_evade.md sec. 2). idx 0 = clear.
+  ```

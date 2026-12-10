@@ -193,3 +193,86 @@ Still open, not ported or not graded:
 * the facing-group product and op D9 have no fixture whose picture depends on them;
 * the Ice has no oracle capture in the repo (ice_precast.state is not committed), so its shards are drawn by the
   machine but not graded.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
+stood (the "port left / drew" sentences are the history of the fix the block documented).
+
+* **The staging's seven bytes (battleFxStageCfg).**
+
+  ```
+  ---- The effect's sprites: the OBJ sheets (CD/1323, CD/1314 -> CD/1368) and the frame table $7E:4500 (C1/486A) ----
+  (disasm/notes/battle_fx_sprites.md.) C1/45BB (PC tech, CD/45A6[$AE93*7]), C1/4693 (enemy tech, CD/5526[$AE93*7]) and
+  C1/476F (item, CD/5C26[($AE93-BC)*7]) stage the same seven bytes ($9877 $987A $987B $987E $9881 $9884 $987C) and the
+  three words they index ($987F = D1:0060[$987E*2], $9882 = CD:692C / CD:6A2C / CD:6C2C [$9881*2], $9885 = CD:656E /
+  CD:666E / CD:656E [$9884*2]), then JMP C1/4833. $9877 and the script word are battleActionSpan's and battleAscArm's.
+  ```
+
+* **CD/1368, one OBJ sheet (battleFxObjSheetBuild).**
+
+  ```
+  CD/1368 with X = sheet: 32 OBJ tiles (32 bytes each) into $7E:2D00..$30FF from the words at CF:A000 + X*64. The
+  palette-quadrant word CF:E000[X*2] picks, per tile pair, the plane mask CD:1300[q]. Each word w names a pool tile
+  D0:0000 + ((w & 1FFF) << 3) (CD/1488: planes 0/1, then the masked planes 2/3); w bit 13 clear adds a third plane
+  (CD/1525); bits 15-14 pick plain, H-flip (C0:FD00), V-flip of both halves, or both (CD:13E6).
+  disasm/notes/battle_fx_sprites.md sec. 2.
+  ```
+
+* **The caster's sheets on their frames (battleFxObjSheetPack).**
+
+  ```
+  C1/4833 `LDA $987A / JSL CD0015` (CD/1323: $CACE = A, $CACF = 0, $CAD0 = 4) and C1/483A `LDA $987B / JSL CD002A`
+  (CD/1314: $CACF = 4, $CAD0 = 6): per sheet CD/1368, then the $400-byte packet $7E:2D00 -> VRAM CD:1308[$CACF*2]
+  (CD/3ED2, one frame each), `INC $CACE / INC $CACF` until $CACF == $CAD0.
+  One frame of it, t = 0..8 from the action's $A013 rise (each frame one CD/3E75 wait): CD/1323 at t 0, a sheet on
+  each of t 1-4, CD/1314 on t 5, sheets 4 and 5 on t 6 and 7, the last INC pair and C1/4841's wait on t 8.
+  ```
+
+* **C1/486A, the frame table's pieces (battleFxFramesLz).**
+
+  ```
+  C1/486A: the effect's LZ packet D1:$987F -> $7E:2D00 (JSL C3/0002; C3/08A6 leaves the length in $0306), two zero bytes
+  after it, `$A650 = $A652 = 0`, and eight JSR C1/4943 (one frame each), each building up to four frames of the table
+  $4500 from the stream's row masks and cells; C1/48B3 then fills the sixteen one-cell records $5D00 + i*8
+  (disasm/notes/battle_fx_sprites.md sec. 3). Each piece runs on its own frame of the staging
+  (battleFxActionLoadFrame); battleFxFramesBuild runs them in one step for the run-off's path.
+  ```
+
+* **CD/2C16, the sprite cloud's sixteen records (op 80 09).**
+
+  ```
+  2C16: the slot's point ($45 = $CA5A,X + $CA5E,X, $47 = $CA5C,X + $CA60,X: the anchor plus the offset op 0x82
+  steps), then sixteen 4-byte records from the template at $7E:4500 with that point added, into $0710:
+    $0710,X = $45 + $4500,X (the low byte; its carry is dropped by the CLC)
+    $0711,X = $47 + $4501,X, and `LDA $48 / ADC #00 / AND #01` takes the high byte plus that add's carry:
+      odd -> below F0 becomes F0 (2C49: off the bottom of the screen); even -> D5 or more becomes F0 (2C57)
+    $0712,X = $4502,X        $0713,X = $4503,X | 30
+  ```
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleFxDrawOam`**
+
+  ```
+  One OBJ entry as ppu.c's ppu_evaluateSprites draws it: `x` already sign-folded (x9 > 255 -> -512), the row the
+  framebuffer row wrapping at 256 (`line - y`), name = tile | attr bit 0 << 8 (the page), palette = attr bits 1-3 of the
+  uploaded CGRAM (h->fxCgram), H/V flip = attr bits 6/7, the cells through ppu.c's usedTile rule, pixels from the
+  effect's OBJ sheets (h->fxObjChr = VRAM words $0C00-$17FF); a name outside them is not the effect's and draws nothing.
+  A program's sprite cloud (battle.c, program op 80 09 = CD/2BFC) is OAM entries 4-19 as the NMI uploaded them
+  (h->fxOamCloud, valid when h->fxOamCloudOn), each drawn this way (CD/2C75 writes the high table AA: large, which is
+  16 in a battle); the lower entry is in front, so entry 19 is drawn first (battleFxCloudRender).
+  ```
+
+* **The effect objects of a combatant (`ROM_FXFRAME_BASE_F`)**
+
+  ```
+  The effect objects attached to combatant `cmb` (battle.c's uploaded matrix: h->fxObjMatShown[o*11 + cmb]). The ROM's
+  compose walks the combatants front to back and, for each, CF/EDB8 puts the objects marked 80 before its cells (in
+  front of it) and CF/EDF7 the ones marked 40 after them (behind it), object 0 first; CF/EEEB lays an object's frame
+  ($A2C0 & 3F -> CC:F7C0[f*2] into $7E:4500, $A05B[f] cells) at its point ($A240+$A260, $A250+$A270, 16-bit), attribute
+  ($4503 & CF) | $AB5F, and the X-msb bit when the point is off the screen (CF/EF70-EF8A). This painter goes back to
+  front, so objects 7..0 and each frame's cells last to first; `bit` = 0x40 (behind) or 0x80 (in front).
+  ```

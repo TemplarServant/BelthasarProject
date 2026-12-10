@@ -80,10 +80,8 @@ int tbWinGen = 0;                           // bumped whenever tbWinPx's picture
 // interactive compose does. Set once with the other CT_ASSET_* lifts; NULL until then.
 const uint8_t* g_font = NULL;
 int tbCream = 0;                            // 1 = textbox palette (white text on the grey window)
-// The field box's text is BG3 palette 2: its glyph colours 1-3 are CGRAM words 9, 10, 11 of the page C0/712E uploads (the
-// field's $7E:2200). Most locations leave them 0C63 18C6 739C (24 / 49 / 231, cDrawGlyph's default tones), but a battle's
-// return can change them (after the Naga-ette fight in the Manoria cathedral: 1483 4A51 7FFF). Set by the field's two box
-// draws (the plain box and the decision box) to the uploaded page; NULL elsewhere (the battle's and the menus' text).
+// The field box's text colours: CGRAM words 9-11 (BG3 palette 2) of the page C0/712E uploads. NULL = the default
+// tones (the battle's and the menus' text). textbox.md, "Host drawing notes".
 const uint8_t* g_tbTextCgram = NULL;
 // CT_TBTRACE census: one box op produces one window (C0/1FCD creates it, C0/204D-204F destroys it, and the op's
 // completion arm C0/3635 never re-creates it; see CtSceneTextboxUnparking).
@@ -131,14 +129,8 @@ static int cDrawGlyph(uint8_t* fb, const uint8_t* font, int gi, int x, int y) {
 static int wordW(const uint8_t* font, const char* s, int i, int j) {
   int w = 0; for (int k = i; k < j; k++) { int g = cGlyph((unsigned char)s[k]); w += g < 0 ? 5 : cGlyphW(font, g); } return w;
 }
-// Dialogue box geometry and look, sampled from the oracle (Mom's allowance box): full-width window, 72px tall, top (y=8)
-// or bottom (y=CAMH-80) per the script opcode (0xC1/C3 top, 0xC2/C4 bottom, 0xBB/C0 by the player's screen half); double
-// light frame with rounded corners; the default grey scheme's blue-grey gradient (115,123,132)->(0,8,16) with a diamond
-// weave; white text with a dark shadow; 16px line height.
-// Four lines a page, and a page clears; there is no scroll. The typewriter C0/2126 keeps the line cursor $0131: a line
-// code (05-08) steps it at 215B (`CMP #03 / BNE INC`, 3 wraps to 0), a page code (09-0C) zeroes it at 2161, and a line
-// code met on line 3 goes to 21D8 = state 7, whose advance (2058) is state 8, the page ramp 1FB4/1FC0 that clears the
-// window (JSR C0/20B2) and restarts the cursor. disasm/notes/textbox.md.
+// The dialogue box: full width, 72 px tall, at the top or the bottom by the script's opcode; four 16 px lines a page,
+// and a page clears (the typewriter C0/2126, line cursor $0131). disasm/notes/textbox.md.
 const uint8_t* menuFont;   // (CT_ASSET_MENUFONT, below: the decision hand's characters, drawChoiceBox)
 #define TB_X0    8
 #define TB_LINEH 16
@@ -147,10 +139,8 @@ const uint8_t* menuFont;   // (CT_ASSET_MENUFONT, below: the decision hand's cha
 // tent keeper's bottom box and Marle's top box).
 #define TB_TEXTY 10
 
-// The pause and the self-closing end -- the dialogue's code 03 (C2/5945: one argument byte). The packer (assets/text.py)
-// emits `03 n` as TB_PAUSE + two letters ('A' + n >> 4, 'A' + n & 15) and `03 00` as TB_AUTOEND, the string's end. Neither
-// is drawn: tbStripPauses takes them out after the names are resolved and keeps where each pause stood, and the typewriter
-// spends one iteration on each (C0/2176 -> 21A8, CtSceneTextboxPause).
+// The dialogue's code 03 (C2/5945), as the packer (assets/text.py) emits it: `03 n` = TB_PAUSE + two letters,
+// `03 00` = TB_AUTOEND. Neither is drawn; the typewriter spends one iteration on each (C0/2176 -> 21A8).
 #define TB_PAUSE   '\x03'
 #define TB_AUTOEND '\x04'
 
@@ -170,14 +160,11 @@ int tbStripPauses(char* s, int len, int* pausePos, int* pauseArg, int* nPause, i
   s[o] = 0;
   return o;
 }
-// The window's default grey scheme, resampled from the oracle: full width, double light frame (173,181,181 / white /
-// dark gap) with rounded corners, a blue-grey gradient fill (115,123,132)->(0,8,16) with a faint diamond weave. (The
-// Options menu offers 8 window colour schemes; grey is the default.)
 int tbAnimBand = 1 << 20;                   // half-height of the visible band (px)
 uint8_t g_tbBg3Row[CAMH], g_tbBoxRow[CAMH];   // per fb row: BG3 on / a line of the box (not the map's block)
 int g_tbBg3On = 0;
-// Per fb row, what HDMA channel 6 ($2131 CGADSUB, $2132 COLDATA) and channel 4's TS leave for that line (fieldHdmaTmRows),
-// with CGWSEL / WOBJSEL as the field NMI pushes them ($0BDE / $0BDB, C0/EC25 / EC37). g_tbMathOn = channel 6 was walked.
+// Per fb row: channel 6's CGADSUB / COLDATA and channel 4's TS (fieldHdmaTmRows); CGWSEL / WOBJSEL as the field NMI
+// pushes them ($0BDE / $0BDB). g_tbMathOn = channel 6 was walked.
 uint8_t g_tbMath[CAMH], g_tbTs[CAMH], g_tbFix[CAMH][3];
 uint8_t g_tbCgwsel = 0, g_tbWobjsel = 0;
 int16_t g_tbWinL[256], g_tbWinR[256];        // channel 5's window 1 edges per line ($2126 / $2127), when on
@@ -187,23 +174,13 @@ int g_tbMathOn = 0;
 // from the tiles, map and attributes fieldWindowFromRom builds (C0/6E5C, C0/29F7). g_winIdxOk once built.
 uint8_t g_winIdx[256 * 80];
 int g_winIdxOk = 0;
-// The field box as the PPU draws it. The window is BG1 (vscroll 956 on every box line: the rows map 1:1 onto the window's
-// tilemap rows, also while the band ramps -- the band only clips), its colours CGRAM's (g_tbTextCgram), and its gradient
-// each line's colour math: channel 6's CGADSUB and fixed colour under ppu_handlePixel's rule. A BG1 pixel takes the math
-// when CGADSUB bit 0 is set, the backdrop when bit 5 is; the operand is the fixed colour (the box's lines have TS 00, so
-// the half does not apply when CGWSEL adds the sub screen), subtracted when bit 7 is set; clipped to 0..31 per channel.
-// The box's lines point channel 6 at FD/D52D's records (ADD 8..1, SUBTRACT 0..7, five lines a step), except the band's
-// last line, which carries the map's record while channel 4 still shows the window (CGADSUB 24 with TM 01: the window's
-// raw colour). The bitmap (g_winRom, the menus' source and this one's fallback) has the full-open gradient in every row.
-// Returns 0 when the line state is not one this models (the caller keeps the bitmap): a colour window with a clip or
-// prevent mode, or a sub screen on a line the math adds it to.
+// The field box as the PPU draws it: the window's BG1 pixels in the uploaded CGRAM, under each line's colour math
+// (channel 6, FD/D52D's records). Returns 0 when the line state is one it does not model -- a colour window with a
+// clip or prevent mode, a sub screen the math adds -- and the caller keeps the bitmap. textbox.md.
 static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c) {
   if (!g_winIdxOk || !g_tbMathOn || !g_tbTextCgram) return 0;
   int clip = (g_tbCgwsel >> 6) & 3, prev = (g_tbCgwsel >> 4) & 3, addSub = (g_tbCgwsel & 0x02) != 0;
-  // The colour window decides per pixel: WOBJSEL bits 4-5 (window 1 on, inverted) with channel 5's edges a line (WH0 /
-  // WH1, DMAP 41). MEASURED on the rule's cartridge, playthrough leg 122 (f72975, the box's band in Lavos's room):
-  // WOBJSEL 20, CGWSEL 12 (prevent outside the window), W1 00..FF on the band's lines, so its last line takes its own
-  // record (CGADSUB 17, COLDATA 0: the raw colours); the bitmap's full-open gradient was 4 steps darker there.
+  // The colour window, per pixel: WOBJSEL bits 4-5 with channel 5's edges (textbox.md, "Host drawing notes").
   const int colWin = (g_tbWobjsel & 0x20) != 0, colInv = (g_tbWobjsel & 0x10) != 0;
   if ((g_tbWobjsel & 0xA0) && (clip || prev) && (!g_tbWinOn || (g_tbWobjsel & 0x80))) {   // (window 2: WOBJLOG, not here)
     static int said = 0;
@@ -249,13 +226,9 @@ static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c) {
   }
   return 1;
 }
-// The boxes with the bottom lines drawn (a mod, settings.h fillBottomLines): the picture is 224 lines tall instead of the
-// SNES's 211, and a screen-fixed box -- the dialogue window, the fight's HUD strip and its message window -- keeps its place
-// in it in proportion: the share of the free height above it stays what it was, so a box at the top moves a line at most
-// and one at the bottom keeps its bottom margin (the bottom dialogue window 131..210 -> 144..223). The box is drawn as
-// ever, at its own lines and with the per-line tables those lines carry, over the picture raised by the shift; lowering it
-// back puts the picture where it was and the box `dy` lines down. g_fillBoxOn is set per frame by the compose (the
-// interactive run with the mod on, where the V-IRQ would have blanked the lines); off, nothing here runs.
+// The mod "fill the bottom lines" (settings.h fillBottomLines): the picture is 224 lines instead of 211 and a
+// screen-fixed box keeps its place in proportion. The box is drawn at its own lines over the picture raised by `dy`,
+// then both are lowered back. g_fillBoxOn is set per frame by the compose.
 static uint8_t g_fillBoxSave[CAMW * CAMH * 3];
 // The overscan scale (hostDstRect) cuts lines off the bottom: the boxes then share only the 13 lines less the cut, so a
 // box at the bottom ends on the last line shown.
@@ -420,9 +393,7 @@ int choiceOptions(const char* s, int start, int end) {
 }
 // Draw one decision-box page [start,end): the prompt + option lines typed out (reveal) and
 // the ROM's pointing-hand cursor on the selected option (when full). result = option idx.
-// A decision box is the ordinary dialogue window, the same geometry on every page (oracle, Norstein Bekkler's lab,
-// loc 1B2, `C0 40 03`): the prompt page and the option page occupy the same rows, and the window texture's 80 rows
-// map 1:1 onto them. disasm/notes/field_doors_occluders_decisionbox.md.
+// A decision box is the ordinary dialogue window (disasm/notes/field_doors_occluders_decisionbox.md).
 void drawChoiceBox(uint8_t* fb, const uint8_t* font, const char* s, int len, const int* slotPos, const int* slotN,
                           int start, int end, int sel, int full, int atTop, int optFirst) {
   int nlines = 1; for (int i = start; i < end; i++) if (s[i] == '\n') nlines++;
@@ -442,15 +413,9 @@ void drawChoiceBox(uint8_t* fb, const uint8_t* font, const char* s, int len, con
   drawTbSlots(fb, font, s, len, slotPos, slotN, top);          // the page's text: what VRAM holds
   int handOn = tbBg3Clip(top);                                  // (drawTbSlots released the clip; the hand is BG3 too)
   if (handOn && full && optFirst >= 0) {
-    // The cursor is the ROM's pointing hand, four BG3 cells of the window's map (no OBJ): C0/F05E writes `28FC 28FD` at
-    // $1C02 + $40*line and `28FE 28FF` at $1C22 + $40*line (F094 / F0F9 / F0D9 / F0B4 and +$20; line = $0163): columns
-    // 2-3, the line's two map rows, priority 1, palette 2, no flip. Characters FC-FF at BG3's base $5000 hold what
-    // C0/6F5E ships to $57E0 at every load (C0/289E) and from the NMI (C0/EAC8): `$FF:9260`, $40 bytes -- the menu
-    // font's characters 0x60-0x63 (CT_ASSET_MENUFONT is FF/8C60 by char code). Palette 2 is CGRAM 8-11, the text's
-    // (g_tbTextCgram): C0/70E9's 0C63 / 18C6 / 739C, or what a fight's CC/E6B7 left there until the next load. MEASURED
-    // on the rule's cartridge, playthrough leg 57 (the Medina inn, f4815-f4915, after a fight with no load since):
-    // CGRAM 9-11 = 1483 / 4A51 / 7FFF and the hand drawn in them; the port's fixed image (the load's colours, lifted
-    // from another frame) was 115 px apart. The line's map rows start 4 px above its glyph row.
+    // The cursor is the ROM's pointing hand, four BG3 cells of the window's map (C0/F05E: `28FC 28FD` / `28FE 28FF`,
+    // columns 2-3 of the line's two map rows): the menu font's characters 0x60-0x63 in palette 2, the text's colours.
+    // The line's map rows start 4 px above its glyph row. textbox.md, "Host drawing notes".
     static const uint16_t hw[4] = { 0x28FC, 0x28FD, 0x28FE, 0x28FF };
     static const uint16_t dflt[4] = { 0, 0x0C63, 0x18C6, 0x739C };           // C0/70E9's, when no page is handed
     int rowY = y0 + (optFirst + sel) * TB_LINEH - 4;

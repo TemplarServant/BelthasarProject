@@ -281,3 +281,33 @@ install's own frame keeps the tables it replaced (`battlePresetKeepOld`, `CtBatt
 
 The odd frame's `JSL FD/FFFD` = `JMP FD/E022` is the room's tile animation (the field IRQ's own service, without its
 `$0153` gate): field.c runs it on that parity (fieldBattleIrqTiles) and holds its DMAs a frame (fieldTileDmaHoldCb).
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`ctBattleHudBand`**
+
+  ```
+  ---- Strip's visible band (disasm/notes/battle_hud_band_anim.md) ----
+  The strip is revealed and hidden by a 23-step centred iris, kept in the table HDMA channel 0 reads, $7E:C867 (ch0 ->
+  $2107, the BG tilemap bases). Every preset CE/EE6E installs puts the strip's register block $BE9B behind one entry of
+  it, which CD/053C / CD/0577 step by two lines (its neighbours by one); a preset with no such entry (08, the boot's
+  D1/F3F4; 0E, the close's end CD/03E3) has no strip on screen. So the band is read from the table, not inferred from
+  the animator's mode (the close's last step leaves $CA1E = 00 while the band is still two lines).
+  HDMA applies entry k from the line after its counter loads, so the entry's first line is the fb row `acc`. Returns 0
+  when no entry points at $BE9B.
+  The message window shares the block: the presets that carry the top box ($CCEC = $10 added to the id, D1/FE5E) put it
+  behind a second $BE9B entry on the side opposite the strip. So the strip's entry is the one inside the strip's own
+  rows (y0..y0+47, the side $2989 bit 1 picks).
+  ```
+
+* **`CtBattleHudRender`**
+
+  ```
+  The strip drawn through the iris band. The passes above write at absolute framebuffer positions; the band is applied
+  by restoring the rows it does not cover, as the HDMA leaves the frame underneath outside the band. A full band
+  touches nothing.
+  `vram` is the strip's VRAM image (CtBattleStripVram of the live host); NULL for a WRAM-only fixture, whose image is
+  then what the NMI would upload from it (CtBattleStripVramSeed).
+  ```

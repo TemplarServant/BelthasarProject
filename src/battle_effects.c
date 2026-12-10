@@ -13,10 +13,8 @@
 #include "battle_effects.h"
 
 // ---- The effect's sprites: the OBJ sheets (CD/1323, CD/1314 -> CD/1368) and the frame table $7E:4500 (C1/486A) ----
-// (disasm/notes/battle_fx_sprites.md.) C1/45BB (PC tech, CD/45A6[$AE93*7]), C1/4693 (enemy tech, CD/5526[$AE93*7]) and
-// C1/476F (item, CD/5C26[($AE93-BC)*7]) stage the same seven bytes ($9877 $987A $987B $987E $9881 $9884 $987C) and the
-// three words they index ($987F = D1:0060[$987E*2], $9882 = CD:692C / CD:6A2C / CD:6C2C [$9881*2], $9885 = CD:656E /
-// CD:666E / CD:656E [$9884*2]), then JMP C1/4833. $9877 and the script word are battleActionSpan's and battleAscArm's.
+// C1/45BB (PC tech), C1/4693 (enemy tech) and C1/476F (item) stage the same seven bytes and the three words they
+// index, then JMP C1/4833. disasm/notes/battle_fx_sprites.md.
 void battleFxStageCfg(CtBattleHost* h) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom || !s || h->actAttacker < 0 || h->actAttacker >= 11) return;
@@ -69,11 +67,8 @@ void battleFxStageCfg(CtBattleHost* h) {
   a = (long)t2 + s[0x9881] * 2;                         s[0x9882] = CtRomByte(rom, 0x400000L, (long)(a)); s[0x9883] = CtRomByte(rom, 0x400000L, (long)(a + 1));
   a = (long)t3 + s[0x9884] * 2;                         s[0x9885] = CtRomByte(rom, 0x400000L, (long)(a)); s[0x9886] = CtRomByte(rom, 0x400000L, (long)(a + 1));
 }
-// CD/1368 with X = sheet: 32 OBJ tiles (32 bytes each) into $7E:2D00..$30FF from the words at CF:A000 + X*64. The
-// palette-quadrant word CF:E000[X*2] picks, per tile pair, the plane mask CD:1300[q]. Each word w names a pool tile
-// D0:0000 + ((w & 1FFF) << 3) (CD/1488: planes 0/1, then the masked planes 2/3); w bit 13 clear adds a third plane
-// (CD/1525); bits 15-14 pick plain, H-flip (C0:FD00), V-flip of both halves, or both (CD:13E6).
-// disasm/notes/battle_fx_sprites.md sec. 2.
+// CD/1368 with X = sheet: 32 OBJ tiles into $7E:2D00..$30FF from the words at CF:A000 + X*64, each naming a pool tile
+// at D0:0000 (planes by CF:E000 / CD:1300, flips by bits 15-14). disasm/notes/battle_fx_sprites.md sec. 2.
 static void battleFxObjSheetBuild(CtBattleHost* h, int X) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
@@ -115,11 +110,9 @@ static void battleFxObjSheetBuild(CtBattleHost* h, int X) {
   }
   #undef OSW
 }
-// C1/4833 `LDA $987A / JSL CD0015` (CD/1323: $CACE = A, $CACF = 0, $CAD0 = 4) and C1/483A `LDA $987B / JSL CD002A`
-// (CD/1314: $CACF = 4, $CAD0 = 6): per sheet CD/1368, then the $400-byte packet $7E:2D00 -> VRAM CD:1308[$CACF*2]
-// (CD/3ED2, one frame each), `INC $CACE / INC $CACF` until $CACF == $CAD0.
-// One frame of it, t = 0..8 from the action's $A013 rise (each frame one CD/3E75 wait): CD/1323 at t 0, a sheet on
-// each of t 1-4, CD/1314 on t 5, sheets 4 and 5 on t 6 and 7, the last INC pair and C1/4841's wait on t 8.
+// C1/4833 `LDA $987A / JSL CD0015` (CD/1323) and C1/483A `LDA $987B / JSL CD002A` (CD/1314): per sheet CD/1368, then
+// the $400-byte packet $7E:2D00 -> VRAM CD:1308[$CACF*2] (CD/3ED2). One frame of it, t = 0..8 from the action's $A013
+// rise. disasm/notes/battle_fx_sprites.md, source notes.
 static void battleFxObjSheetPack(CtBattleHost* h) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
@@ -142,11 +135,9 @@ static void battleFxObjSheetsFrame(CtBattleHost* h, int t) {
 static void battleFxObjSheets(CtBattleHost* h) {                   // the nine frames in one step (the run-off's path)
   for (int t = 0; t <= 8; t++) battleFxObjSheetsFrame(h, t);
 }
-// C1/486A: the effect's LZ packet D1:$987F -> $7E:2D00 (JSL C3/0002; C3/08A6 leaves the length in $0306), two zero bytes
-// after it, `$A650 = $A652 = 0`, and eight JSR C1/4943 (one frame each), each building up to four frames of the table
-// $4500 from the stream's row masks and cells; C1/48B3 then fills the sixteen one-cell records $5D00 + i*8
-// (disasm/notes/battle_fx_sprites.md sec. 3). Each piece runs on its own frame of the staging
-// (battleFxActionLoadFrame); battleFxFramesBuild runs them in one step for the run-off's path.
+// C1/486A: the effect's LZ packet D1:$987F -> $7E:2D00 (JSL C3/0002), then eight JSR C1/4943 building the table $4500
+// and C1/48B3's sixteen records $5D00 + i*8. Each piece is one frame of the staging (battleFxActionLoadFrame);
+// battleFxFramesBuild runs them in one step. disasm/notes/battle_fx_sprites.md sec. 3.
 static void battleFxFramesLz(CtBattleHost* h) {                    // C1/486A-488A
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
@@ -214,10 +205,8 @@ void battleFxActionLoad(CtBattleHost* h, int fx) {
   battleFxFramesBuild(h);
 }
 // ---- The screen shake (a `80 4n` / `80 5n` request, D1/F67A's handlers 4 and 5, and the NMI's CD/0B51) ----
-// disasm/notes/battle_effect_orbit.md sec. 8.2. D1/F692 stops it (`STZ $CCB0 / STZ $CCB8 / STZ $CCC0`); D1/F6B4 stops
-// it and re-arms both axes from $54..$57: per axis the re-roll period, the amplitude step period, the amplitude and its
-// target, and on/off; $CCC0 (D1:F6AC | D1:F6B0) says which layers take them (bits 7..2 = BG1 X, BG1 Y, BG2 X, BG2 Y,
-// BG3 X, BG3 Y). Every counter ($CCB2 $CCB4 $CCBA $CCBC) is zeroed.
+// D1/F692 stops it (`STZ $CCB0 / STZ $CCB8 / STZ $CCC0`); D1/F6B4 stops it and re-arms both axes from $54..$57, $CCC0 =
+// the layers that take them. disasm/notes/battle_effect_orbit.md sec. 8.2.
 #define ROM_SHAKE_PERIOD_TBL 0x11F69Cu   /* D1:F69C  01 02 03 04 08 10 20 40 */
 #define ROM_SHAKE_STEP_TBL   0x11F6A4u   /* D1:F6A4  01 02 04 08 10 20 40 80 */
 #define ROM_SHAKE_XMASK_TBL  0x11F6ACu   /* D1:F6AC  00 28 A0 A8 */
@@ -235,11 +224,9 @@ static void battleShakeArm(uint8_t* s, const uint8_t* rom) {
   s[0xCCC0] = (uint8_t)(CtRomByte(rom, 0x400000L, (long)(ROM_SHAKE_YMASK_TBL + (a56 & 3))) | CtRomByte(rom, 0x400000L, (long)(ROM_SHAKE_XMASK_TBL + (a54 & 3))));   // D1/F725-F73B
   s[0xCCB0] = (uint8_t)(a54 & 3); s[0xCCB8] = (uint8_t)(a56 & 3);               // D1/F73E-F749
 }
-// One axis of CD/0B64-0BB2 (X: $CCB0..$CCB7) / CD/0BC7-0C17 (Y: $CCB8..$CCBF), `o` = the axis base:
-//   INC o+2; o+2 >= o+3 -> o+2 = 0 and o+1 = C0:FE00[A + $7C + 1] (CD/0B16; the carry is the CMP's, set; A = o+2 before
-//   its STZ for X, #40 for Y, CD/0BD5)
-//   $4202 = o+1; INC o+4; o+4 >= o+5 -> o+4 = 0 and o+6 steps toward o+7 (a DEC that reaches 0 turns the axis off)
-//   $4203 = o+6; the offset = the product's high byte ($4217)
+// One axis of CD/0B64-0BB2 (X: $CCB0..$CCB7) / CD/0BC7-0C17 (Y: $CCB8..$CCBF), `o` = the axis base: the re-roll
+// (CD/0B16, C0:FE00), the amplitude's step toward its target, the offset = the product's high byte ($4217).
+// disasm/notes/battle_effect_orbit.md sec. 8.2.
 static int battleShakeAxis(uint8_t* s, const uint8_t* rom, int o, int seed) {
   s[o + 2]++;
   if (s[o + 2] >= s[o + 3]) {
@@ -271,20 +258,9 @@ static void battleShakeFrame(CtBattleHost* h) {
     if (c0 & (0x80 >> k)) { s[0xCCA4 + k * 2] = (uint8_t)((k & 1) ? y : x); s[0xCCA5 + k * 2] = 0; }
 }
 // ---- CD/06B4 (the NMI, CD/0929): the three BG layers' per-line scroll records the HDMA channels read ----
-// Refilled every frame through `LDA $CA92 / ASL / TAX / JMP ($06BC,X)` (A 16-bit, X 8-bit); battle_effect_orbit.md
-// sec. 8.3. Variant 0: the arena's scroll ($2C70..) plus the shake (BG1 also + $BB01/$BB03); 1: BG3 from program slot
-// 0's anchor + offset ($CA5A + $CA5E / $CA5C + $CA60) plus the shake; then 32 records per layer ($BC89 BG1, $BD09 BG2,
-// $BD89 BG3). 2: as 1, plus a per-record line wave $0A00,X on the H scroll of each layer whose $CC91/$CC93/$CC95 is set;
-// 3: as 2, then BG3's records 32..63 too. $CA92 is the runner's (CD/161A, 0 or 1) or a program op's (CD/1880, 25BC, 262D).
-// The arena's scroll words as the records were last filled from them. The layers' own drift (the field's C0/2C41, still
-// running under the battle: D1/E7E3 `JSL CD/0C89`) steps `$7F:346B..` and stores them in `$2C74..$2C7A` AFTER this fill
-// in the same NMI, so the records -- what HDMA shows -- hold the counters of the frame before: a drifting layer stands
-// one step behind its live counter. MEASURED on the rule's cartridge, playthrough leg 92 (Flea's fight, loc 0AD's
-// starfield on BG2): `$2C74` 0DE4 / 0DE6 / 0DE8 on rows f37196-98 (C0:2C88) and the record `$BD09` 0DE2 / 0DE4 / 0DE6
-// on the same rows. The port's rows are the same; its picture took the layers' places from the live counters -- the
-// starfield one step (2,1) ahead of the sprites, 4362 px on every picture of that fight at the fight's lag.
-// CtBattleArenaFillWords hands the fill's words to the picture (field.c: the tilemap ring's scroll and the map's
-// offsets) and to CtBattleArenaScrollDelta's base (the step is not a shake).
+// Refilled every frame through `LDA $CA92 / ASL / TAX / JMP ($06BC,X)`: variants 0-3 (battle_effect_orbit.md sec. 8.3).
+// gArenaFillWords = the arena's scroll words as the records were last filled: the field's drift C0/2C41 stores
+// `$2C74..$2C7A` after the fill in the same NMI, so the picture takes the layers' places from these.
 uint8_t gArenaFillWords[12];
 const uint8_t* gArenaFillMem;
 const uint8_t* CtBattleArenaFillWords(const uint8_t* mem) { return (mem && mem == gArenaFillMem) ? gArenaFillWords : NULL; }
@@ -363,11 +339,9 @@ void battleShakeTrace(CtBattleHost* h) {
   fprintf(stderr, "%s\n", b);
 }
 // ---- The palette-fade request: script op `80 nn ..` (C1/621B) ----
-// It copies nn (the first operand's low nibble) operand bytes to $53.. and calls CD/001B -> CD/003E -> D1/F67A, which
-// dispatches on $53's high nibble through D1:F686 (0-3 F74D, 4 F6B4 the shake arm, 5 F692 the shake stop). D1/F74D
-// stages two objslot records in $CCC1 / $CCCD from CE:F0E6[$53&F0] / CE:F0EE, shapes them from $54 (mode 40, | 10 with
-// bit 6; sub-mode, tick/period, step; bit 7 normalises acc/limit, bit 6 swaps them) and does `INC $CCE5`. The NMI's
-// CD/0C48 copies the pair into records 8/9 ($0580) and FD/E39C fades them (battle_effect_orbit.md sec. 8.1).
+// nn operand bytes to $53.., then CD/001B -> CD/003E -> D1/F67A (dispatch on $53's high nibble, D1:F686). D1/F74D
+// stages two objslot records in $CCC1 / $CCCD and does `INC $CCE5`; the NMI's CD/0C48 publishes them.
+// battle_effect_orbit.md sec. 8.1.
 void battleFxPalStage(CtBattleHost* h, const uint8_t* arg, int n) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   (void)arg;
@@ -413,12 +387,9 @@ staged:
             h->frames, a53, a54, s[0xCCC1], s[0xCCC2], s[0xCCC3], s[0xCCC4], s[0xCCC5], s[0xCCC6], s[0xCCC7], s[0xCCC8], s[0xCCC9],
             s[0xCCCD], s[0xCCCE], s[0xCCCF], s[0xCCD0], s[0xCCD1], s[0xCCD2], s[0xCCD3], s[0xCCD4], s[0xCCD5]);
 }
-// CD/0B51 (NMI, D092C): the shake's two axes and $CCC0 (battleShakeFrame), then CD/0C48: `LDA $CCE5 / BEQ rts / BPL`
-// -> bit 0: MVN $CCC1 x18 -> $0580 (records 8/9), `$CCE5 &= FE`; bit 7: MVN $CCD9 x12 -> $0598 (records 10/11),
-// `$CCE5 &= 7F`.
-// Note: a record the main loop's CD/0009 arms (CD/0453's t 4, CD/0E61) is staged after the frame's NMI (C1/10A0 calls
-// CD/0009 once C1/109D's wait has returned), so the NMI that publishes it is the next frame's. The port's tick runs
-// that CD/0009 (battleFxTeardown) ahead of its NMI section, so the record it arms waits for the next tick's commit.
+// CD/0B51 (NMI, D092C): the shake's two axes and $CCC0 (battleShakeFrame), then CD/0C48: $CCE5 bit 0 -> $CCC1 x18 to
+// $0580 (records 8/9), bit 7 -> $CCD9 x12 to $0598 (records 10/11). A record the main loop's CD/0009 arms is staged
+// after the frame's NMI, so it waits for the next tick's commit (battle_effect_orbit.md, source notes).
 int g_fxTeardownPreNmi, g_fxPalArmedPreNmi;
 int g_fxShadowStageDue;                                    // CD/048F's stage, owed after this tick's NMI head
 int g_fxTdTailDue;                                         // CD/0497-04A1, owed after this tick's NMI (its tail)
@@ -435,12 +406,9 @@ void battleFxPalCommit(CtBattleHost* h) {
   else          { memmove(s + 0x0580, s + 0xCCC1, 0x18); s[0xCCE5] = (uint8_t)((e & 0xFE) | held); }   // CD/0C69-0C7F
   if (battleFleeProgTraceOn()) fprintf(stderr, "fxpal f%d commit CCE5=%02X -> %02X\n", h->frames, e, s[0xCCE5]);
 }
-// CD/092F-0972 (the NMI, after CD/092C): the battle windows' side. On even $7C, with no layout open ($CA1E == 0): a side
-// byte $EC that differs from the layout's $CA21 takes the next layout (CD/093A-094A); then the held remapped pad $00F8
-// bit 0 (Y on the default config) toggles $CA21 and $EC between 0 and 1, once per press ($CA23 latches it until the
-// button is let go or $CD27 bit 5 is set). D1/FE4C installs the changed $CA21 (battleHdmaPreset) into $CA22.
-// The pad is the previous frame's latch: the battle NMI's own `JSL C2/8002` (C2/84D2) comes after, at CD/09C6, while the
-// port's latch (field.c fieldPadNmi) runs before the tick -- so the tick keeps each frame's $00F8 for the next (padF8Prev).
+// CD/092F-0972 (the NMI, after CD/092C): the battle windows' side. On even $7C with no layout open ($CA1E == 0), $EC
+// against $CA21, then the held pad $00F8 bit 0 toggles $CA21 / $EC once per press ($CA23). The pad is the previous
+// frame's latch (the NMI's `JSL C2/8002` comes after, CD/09C6): padF8Prev. battle_effect_orbit.md, source notes.
 void battleWindowSideFrame(CtBattleHost* h) {
   uint8_t* s = h->mem;
   if ((s[0x007C] & 1) || s[0xCA1E]) return;                       // CD/092F-0938
@@ -465,12 +433,9 @@ void battleFxPalClamp(CtBattleHost* h) {
 }
 // CD/0E9D: carry clear (0) for the effects that load no graphics -- $CCA2 in {86, 7B..7F} -- set (1) for the rest.
 int battleFxHasGraphics(int fx) { return !(fx == 0x86 || (fx >= 0x7B && fx <= 0x7F)); }
-// CD/107D: the effect's BG3 tile blocks, 16 x $CA01 tiles each, built into $7E:D000 + 0x200 per block. Each block's
-// layout (D1:A575[$C9FE]) is a stride byte ($CAAB), $CA01*2 presence-mask bytes and a tile stream; a present tile takes
-// the stream byte t at $53 (then $53 += stride, or with stride bit 7 one byte per tile cycling every 32 tiles), and
-// writes the word  lo = ((t & 38) << 2) + ((t & 7) << 1),  hi = (t & C0) | 38 | (CF:E200[$73 + lo>>4] & CE:F03E[lo>>1 & 7]
-// ? 04 : 00)  at row*32 + CE:F046[col] of the block. $73 = X on entry (the sheet base of CD/0F75); only its low byte
-// reaches CD/1169's 8-bit ADC.
+// CD/107D: the effect's BG3 tile blocks, 16 x $CA01 tiles each, built into $7E:D000 + 0x200 per block from the layout
+// D1:A575[$C9FE] (a stride byte, presence masks, a tile stream). $73 = X on entry; only its low byte reaches CD/1169's
+// 8-bit ADC. battle_fx_program_census.md, source notes.
 static void battleFxBlocksBuild(CtBattleHost* h, int x73) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
@@ -512,13 +477,10 @@ static void battleFxBlocksBuild(CtBattleHost* h, int x73) {
     if (--s[0xC9FC] == 0) break;                                   // CD/11AF DEC $C9FC / BEQ
   }
 }
-// The effect load: JSL CD/0018 -> CD/0D28 `STZ $5D9B / JSR CD/0EBD / JSR CD/0D33` (fx, the BG regs, D1:6240's program
-// and palette ids, D1:A233's layout row, four sheets CD/11E4 -> VRAM 5000..5600, CD/1052's fill, CD/107D's blocks, the
-// palettes). The frames it spreads over are battleFxActionLoadFrame's (disasm/notes/battle_fx_program_census.md
-// sec. 8.1).
-// CD/1004-1051 (battleFxPalReload): three words of D1:6002[id*8] for $CA95 into $2032,Y and $2232,Y (the base page and
-// the live one), the same for $CA96 at $203A / $223A; FF skips. The load falls into it (CD/1001 -> CD/1004); program
-// ops D2 (CD/1AB2-1ABB, `$CA95 = $CA96 := $5D8A`) and B9 (CD/1F3C, `:= b`) JMP to it mid-program.
+// The effect load: JSL CD/0018 -> CD/0D28 `STZ $5D9B / JSR CD/0EBD / JSR CD/0D33`; its frames are
+// battleFxActionLoadFrame's (disasm/notes/battle_fx_program_census.md sec. 8.1).
+// CD/1004-1051 (battleFxPalReload): D1:6002[id*8]'s words for $CA95 / $CA96 into the base page and the live one; FF
+// skips. The load falls into it; program ops D2 (CD/1AB2) and B9 (CD/1F3C) JMP to it.
 static void battleFxPalReload(CtBattleHost* h) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
@@ -532,19 +494,9 @@ static void battleFxPalReload(CtBattleHost* h) {
     }
   }
 }
-// The load on its frames (the rule's machine: every CD/3E75 wait is one frame). f = frames from the load's start (the
-// frame C1/4841's wait returns in), w = the palette wait (battleActLoadWait: 0, 15 or 31; the palette arm itself is
-// battleFxLoadPalArm on f 0):
-//   f 0      CD/0D28 `STZ $5D9B`, CD/0EBD-0EF5 (battleFxLoadBegin); with no graphics (CD/0E9D clear) the whole load
-//   f w      CD/0F0C / CD/0F28 $BE89, CD/0F2D $BE8B := 0000, then CD/0F33's wait (battleFxLoadRegs)
-//   f w+1    CD/0F36-0F3C $BE93 := $BE91 := 0000, then CD/0F3F's wait (battleFxLoadRegs2)
-//   f w+2    CD/0F42-0FA4 (battleFxLoadHead), then sheet 0 and its packet's wait (battleFxLoadSheet)
-//   f w+3..5 CD/0FDD-0FE3 (`INC $CD0C / INC $CACE`), sheets 1..3 and their packets
-//   f w+6    the fourth INC pair, CD/1052's fill, the map's first $400 packet (battleFxLoadFill)
-//   f w+7    the map's second packet (battleFxLoadMap2)
-//   f w+8    CD/1000-1051: the blocks and the palette (battleFxLoadEnd), then CD/0D33's arm (battleFxArmSlots)
-// Not ported: the frames the CPU work of CD/107D (f w+8) and CD/1052 (f w+6) can spill over
-// (battle_fx_program_census.md sec. 8.2).
+// The load on its frames (every CD/3E75 wait is one frame): f = frames from the load's start, w = the palette wait
+// (battleActLoadWait). f 0 begin, f w / w+1 the regs, f w+2..w+5 the head and the four sheets, f w+6 the fill, f w+7
+// the map's second packet, f w+8 the blocks, the palette and CD/0D33's arm. battle_fx_program_census.md sec. 8.1.
 int battleFxLoadRemap(const uint8_t* s, int fx) {           // CD/0EBD-0EDA: effect 88 is one of three
   if (fx != 0x88) return fx;
   if (s[0xA018] == 7) return 0x88;                                 // CD/0EC2-0EC7
@@ -648,12 +600,9 @@ void battleFxArmSlots(CtBattleHost* h, int fx) {
       fprintf(stderr, "fleeprog f%d slot%d arm id=%02X ptr=D1/%04X div=%d fx=%02X\n", h->frames, slot, id, ptr + 1, s[0xCA38 + X], fx);
   }
 }
-// The action's staging, frame by frame: C1/4833-48EB on the rule's machine, one wait per frame, anchored where the
-// port's pre-roll puts the arm (A = pr - CT_FX_LOAD_TO_FIRST_OP). The caster's sheets on rel 0-8 from the $A013 rise,
-// the effect load from rel 9 (A = its f w+8), the animation table at A+1, the frame LZ at A+2, `$A650 = $A652 = 0` at
-// A+3, C1/4943's eight calls at A+4..A+11 (C1/48B3 with the eighth), the script's first op at A+12
-// (battle_fx_program_census.md sec. 8.1). A no-graphics effect (86, 7B..7F) is the one-step load on A = rel 9, the
-// frame C1/4857 makes the JSL in (CD/0EFB BCC: no wait).
+// The action's staging, frame by frame: C1/4833-48EB, one wait per frame, anchored at A = pr - CT_FX_LOAD_TO_FIRST_OP.
+// The caster's sheets on rel 0-8, the effect load from rel 9, the tables at A+1..A+11, the script's first op at A+12; a
+// no-graphics effect is the one-step load on rel 9 (CD/0EFB BCC). battle_fx_program_census.md sec. 8.1.
 void battleFxActionLoadFrame(CtBattleHost* h, int rel) {
   int pr = battleActPreroll(h), A = pr - CT_FX_LOAD_TO_FIRST_OP, fx = battleActStage3(h);
   int gfx = fx != 0xFF && battleFxHasGraphics(battleFxLoadRemap(h->mem, fx));
@@ -679,13 +628,9 @@ void battleFxActionLoadFrame(CtBattleHost* h, int rel) {
   if (rel == A + 11) battleFxOneCells(h);                           // C1/48B3-48E9
 }
 // ---- The window rasterizer (program op D9, CD/19B1) ----
-// The effect draws its shapes with the two PPU windows: HDMA channel 7 writes $2126-$2129 on every line from a
-// 4-byte-per-line buffer, and the program fills the buffer the display is not reading (`$7C & 1` picks the pair,
-// CD/0AEE / CD/38B6) so the flip at the next NMI shows it whole. Buffer A = $7E:C161.. (shown while $7C is odd),
-// buffer B = $7E:C4E1.. (while $7C is even); line record = [W1L W1R W2L W2R]; `D9 n k` writes window W1 for n even,
-// W2 for n odd.
-// CD/3C00 (CD/3BFD = the same after `CLC / ADC #40`): the signed product of CE:F48E[a] and w = $5D8E: the high byte
-// of the 8x8 product of the magnitudes, negated when exactly one of a >= 80 and w < 0 holds.
+// HDMA channel 7 writes $2126-$2129 on every line from a 4-byte-per-line buffer [W1L W1R W2L W2R]; the program fills
+// the one the display is not reading (`$7C & 1`, CD/0AEE / CD/38B6): A = $7E:C161.., B = $7E:C4E1.. .
+// CD/3C00 (CD/3BFD = the same after `CLC / ADC #40`): the signed product of CE:F48E[a] and w = $5D8E.
 static int battleFxTrig(const uint8_t* rom, int a, int w) {
   int t = CtRomByte(rom, 0x400000L, (long)(ROM_FX_TRIG_TBL + (a & 0xFF)));
   int wm = (w & 0x80) ? ((-w) & 0xFF) : (w & 0xFF);                // D3C0E-3C10 / D3C37-3C39 `EOR #FF / INC A`
@@ -816,17 +761,9 @@ static void battleFxLine(CtBattleHost* h, int n, int k) {
   battleFxQuadTail(h, n, X);                                       // CD/19BF JMP CD/2466
 }
 // ---- The battle effect layer: BG3 through the two windows, and colour math, per scanline ----
-// (disasm/notes/battle_effect_orbit.md sec. 8.4, 9, 10.) Evaluated from the ROM's own HDMA tables (battleNmiHead and the
-// program runner keep them) with the oracle's HDMA rules (snes/dma.c): line L renders with the transfers of lines
-// 0..L-1, so fb row y takes transfers 0..y. Channels: 0 $C867 BGxSC, 3 $C8EE BG3 scroll, 4 $C91B TM TS TMW TSW,
-// 5 $C948 CGWSEL CGADSUB COLDATA SETINI, 6 $C975 BGMODE MOSAIC, 7 = h->fxWinTbl W1L W1R W2L W2R; $2123-$212B are
-// CD/08B8's latch (h->fxWinSel), the palette is this frame's CF/E3C0 page (h->fxCgram), BG3's character base is VRAM
-// word $5000. The pixel rule mirrors ppu_handlePixel / ppu_getPixel / ppu_getPixelForBgLayer.
-// `cov` is the arena composite's main-screen layer per pixel (scene.c: L1 1, L2 2, L3 4, 0 = backdrop). A line whose
-// sub screen carries BG1/BG2/OBJ, or direct colour, is not modelled (the port has no separate sub-screen arena) and
-// gBattleFxRowModelled[] says so, except when the sub screen is the main screen less BG3 (`subRest`, the Ice sword's
-// crystal, sec. 10): such a pixel is marked 2 in gBattleFxFront with its colour and math (gBattleFxFrontMath), and
-// CtBattleFxFrontApply finishes it once the sprites are drawn.
+// Evaluated from the ROM's own HDMA tables (channels 0, 3-7: $C867 $C8EE $C91B $C948 $C975, h->fxWinTbl); fb row y
+// takes transfers 0..y. `cov` = the arena composite's main-screen layer per pixel; gBattleFxRowModelled[] marks the
+// lines whose sub screen is modelled. disasm/notes/battle_effect_orbit.md sec. 8.4, 9, 10.
 typedef struct { const uint8_t* mem; uint16_t tbl; int unit; uint16_t ind, base; uint8_t rep; int doT, term; } BtHdmaCh;
 static int battleFxBg3PixelP(const CtBattleHost* h, int x, int line, int bg3sc, int hs, int vs, int big, int* pri);
 static int battleFxBg3Pixel(const CtBattleHost* h, int x, int line, int bg3sc, int hs, int vs, int big) {
@@ -867,22 +804,16 @@ static int battleFxWinState(int en1, int inv1, int en2, int inv2, int logic, int
 }
 uint8_t gBattleFxRowModelled[256];                                 // per row: 1 = this compositor's model covers it
 uint8_t gBattleFxArenaRows[256];                                   // (a mod's: the band rows the view shows as arena, battle.h)
-// The line cuts (see docs/DECISIONS.md, 2026-09-30): every raster wait of the NMI's service (CD/3B82: the line-64 wait
-// CD/09AA and the background program's op C1, CD/1D93) ends at a line, and the service's writes after it land on that
-// line. Cut k keeps WRAM as it stood at its wait's exit: the HDMA runs above cut 0 and those between cut k-1 and cut k
-// read copy k, the runs from the last cut on read the live WRAM (the port's copies, battleLineCut, or the oracle's own
-// for --sweepfxcompose). gBattleFxCutN = 0: no cut.
+// The line cuts (docs/DECISIONS.md): every raster wait of the NMI's service (CD/3B82: CD/09AA's line 64, op C1's
+// CD/1D93) ends at a line. Cut k keeps WRAM as it stood at its wait's exit; the HDMA runs above it read that copy, the
+// runs from the last cut on the live WRAM. gBattleFxCutN = 0: no cut.
 #define BT_LINE_CUTS 4
 static uint8_t gBattleLineCutRam[BT_LINE_CUTS][0x10000];
 const uint8_t* gBattleFxCutSnap[BT_LINE_CUTS];
 int gBattleFxCutLine[BT_LINE_CUTS], gBattleFxCutN = 0;
 // A preset is on the screen a frame after its install: D1/FE4C is the V-IRQ's, at the bottom of the picture
-// (battleIrqFrame). Both of its arms -- a pending `$CA24` (the band animator's, a system box's) and the layout's other
-// side, `LDA $CA21 / CMP $CA22 / BEQ` (the windows moved by the player's Y or by the target hand, C1/1A53): measured,
-// `$CA22` of row r and the strip on the other side from picture r + 2, one picture after the mosaic of the same row.
-// The picture of the install's own frame is drawn from the nine tables and the `$CA22` the install replaced:
-// battlePresetKeepOld saves them, and CtBattlePictureTables swaps them into the page and into that frame's line-cut
-// copies around the compose (the tick's entry swaps back whatever a compose left).
+// (battleIrqFrame). battlePresetKeepOld saves the nine tables and the `$CA22` the install replaced;
+// CtBattlePictureTables swaps them in around the compose. battle_picture_lags.md, source notes.
 static uint8_t gPresetOld[0xC9ED - 0xC867], gPresetOldSide;
 static uint8_t gPresetNew[1 + BT_LINE_CUTS][0xC9ED - 0xC867], gPresetNewSide[1 + BT_LINE_CUTS];
 static const CtBattleHost* gPresetOldH; static int gPresetOldF = -1, gPresetSwapped, gPresetSwapN;
@@ -915,18 +846,11 @@ void CtBattlePictureTables(CtBattleHost* h, int begin) {
 // the previous frame's last run (HDMA runs on lines 0..224). The compose walks channel 3 to line 224 and leaves its
 // components here for the next compose (--sweepfxcompose sets them from the oracle's PPU). R | G << 5 | B << 10.
 int gBattleFxFixCarry = 0;
-// The MOSAIC register row by row. $2106 has no CPU store in the battle code: HDMA channel 6 feeds it (CD/0A91-0A9B: `$4360
-// = 41`, mode 1 indirect -> $2105 / $2106, table $7E:C975 -- battle_flee.md, "The MOSAIC"). The installed table is `50
-// [BE99] / 50 [BE99] / 30 [C14F] / 04 [BE99] / 00`: the arena's lines take the shadow `$BE9A` on the runs of lines 0, 80
-// and 208, the band's lines `$C150`. A run on line L sets the register for the lines after it, and the oracle's PPU
-// anchors the blocks' rows on that line (snes/ppu.c:953 `mosaicStartLine = vPos`, :425 `ly -= (ly - mosaicStartLine) %
-// mosaicSize`): the first row of blocks after a run is the BG line the run was made on -- one line short on the screen
-// for the run of line 0, whose BG line is the one above the picture. The runs above a line cut read that cut's copy: the
-// service's op 90 (CD/2EF7) writes `$BE9A` on line 64, so the run of line 0 reads the size the frame began with and the
-// run of line 80 the new one (the forest flee, cartridge picture f1000: 9-line blocks down to row 79, 10-line blocks
-// from row 80).
-// size[r]: the block size on fb row r (PPU line r + 1), 1 = no mosaic; src[r]: the fb row its BG pixels are taken from
-// (-1 = the line above the picture). Returns the number of rows with a mosaic.
+// The MOSAIC register row by row: HDMA channel 6 feeds $2106 (CD/0A91-0A9B, table $7E:C975; the shadows `$BE9A` /
+// `$C150`). A run on line L sets the lines after it and anchors the blocks' rows there; runs above a line cut read that
+// cut's copy. battle_flee.md, "The MOSAIC" and its source notes.
+// size[r]: the block size on fb row r (1 = no mosaic); src[r]: the fb row its BG pixels come from (-1 = the line above
+// the picture). Returns the number of rows with a mosaic.
 int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src) {
   int n = 0, val = 0, start = 0, term = 0, doT = 1;
   for (int r = 0; r < H; r++) { size[r] = 1; src[r] = (int16_t)r; }
@@ -988,42 +912,18 @@ void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, c
   gBattleFxFixCarry = keepCarry;
 }
 // A line whose colour math adds a sub screen of the sprites alone (TS = OBJ, CGWSEL bit 1) to BG3 and nothing else
-// (CGADSUB bits 0-1, 3-5 clear), with no OBJ window on that sub screen. ppu_getPixel(sub) is then the sprite under the
-// pixel, or the backdrop -- the fixed colour, unhalved (ppu_handlePixel). MEASURED on the rule's cartridge, playthrough
-// leg 137 (the summit's fight), action `$9877` 84: lines 65-153 run TM 17 TS 10 CGWSEL 02 CGADSUB 04 BGMODE 49 with
-// W34SEL 0F on op 8B's circle, and the cartridge shows BG3's purple disc over the party, each sprite added into it
-// (f4585-f4715); the port left such lines out of the compose and drew no disc (up to 6353 px a picture).
-// The sub screen is the main screen less BG3 (the Ice sword's crystal, battle_effect_orbit.md sec. 10): the same layers
-// on both (`TS & 1B` = `TM & 1B`, BG3 on the main one only), BG3's math alone (CGADSUB bits 0-1, 3-5 clear) adding the sub
-// screen -- and the two screens windowed alike. A layer's TMW / TSW bit masks it only where one of its windows is on
-// (ppu_getWindowState: W12SEL's enables for BG1 / BG2, W34SEL's for BG4, WOBJSEL's for OBJ; none -> never inside), so the
-// bits compared are those layers' alone. MEASURED on the rule's cartridge, playthrough leg 95 (Magus's fire, f17340-f17406):
-// lines 0-160 run TM 17 TS 13 TMW 17 TSW 00 CGWSEL 02 CGADSUB 04 with W12SEL / W34SEL / WOBJSEL all 00, and BG3's bursts
-// are added over the hall and the party; comparing the raw masks, the port left those lines out (up to 11171 px a
-// picture, 34 pictures).
+// (battle_effect_orbit.md sec. 12); and one whose sub screen is the main screen less BG3 (sec. 10), the two screens
+// windowed alike: a layer's TMW / TSW bit counts only where one of its windows is on (ppu_getWindowState).
 static int battleFxSubRest(int TM, int TS, int TMW, int TSW, int cgwsel, int cgadsub, const uint8_t* ws) {
   const int won = ((ws[0] & 0x0A) ? 0x01 : 0) | ((ws[0] & 0xA0) ? 0x02 : 0) | ((ws[1] & 0xA0) ? 0x08 : 0)
                 | ((ws[2] & 0x0A) ? 0x10 : 0);                    // (THE LAYERS A WINDOW IS ON)
   return (cgwsel & 0x02) && (TS & 0x1B) && !(TS & 0x04) && (TS & 0x1B) == (TM & 0x1B) && !((TSW ^ TMW) & 0x1B & won)
          && !(cgadsub & 0x3B);
 }
-// The sub screen is the arena alone: BG1 / BG2 as the main screen has them and no sprite (`TS & 1F` = `TM & 03`), BG3's
-// math alone adding it, the two screens windowed alike for those layers. A BG3 pixel on top of the main screen then takes
-// the arena's pixel under it -- whatever sprite stands there, the sprites are not on the sub screen -- or the fixed
-// colour, unhalved, over the backdrop. MEASURED on the rule's cartridge, the ending route's e17 f1199 (Lavos's Dark
-// Plasma, effect 72): lines 57-184 run TM 17 TS 03 TMW 17 TSW 17 CGWSEL 02 CGADSUB 04, no window enabled, and the bolts
-// on BG3 are added over the sea; the port left those lines out and drew no bolt (583 px a picture).
-// The sub screen is the main screen less BG3 and with one more BG layer: BG1 or BG2 on the sub screen alone (`TS & 3 &
-// ~TM`), the other layers and the sprites on both, BG3's math alone adding the sub screen, the screens windowed alike for
-// the shared layers and no window on the extra one. A BG3 pixel then takes the sub screen's pixel under it: the sprite
-// there, or the arena's -- the extra layer's where it beats what the main screen shows (mode 1: BG1.1 BG2.1 BG1.0 BG2.0,
-// the sprites by their priority among them). The extra layer's pixels are the field's to hand in (CtBattleFxLayerAlone:
-// per pixel of the 256-wide view R G B and bit 0 = it has a pixel, 1 = a priority tile's, 2 = the main screen has a
-// BG pixel there, 3 = that one a priority tile's, 4 = the extra layer is BG1); without them the lines stay unmodelled.
-// MEASURED on the rule's cartridge, the end's fight (the Lavos Core's speed-line attack, effect 75, the end's route
-// f67200): lines 1-160 run TM 15 TS 13 TMW 17 TSW 17 CGADSUB 04 with no window enabled and BG3's scroll a record a line
-// (`$2111` 137..982, `$2112` 41-47): BG3's streaks added over the vortex and the party; the port left the lines out
-// and drew no streak (7382 px a picture).
+// The sub screen is the arena alone (`TS & 1F` = `TM & 03`): a BG3 pixel takes the arena's pixel under it, or the fixed
+// colour over the backdrop. And the main screen less BG3 with one more BG layer (`TS & 3 & ~TM`): the extra layer's
+// pixels are the field's to hand in (CtBattleFxLayerAlone: R G B and flag bits 0-4). battle_effect_orbit.md,
+// "The sub screen with one more BG layer" and source notes.
 static const uint8_t* gBattleFxAlone[2]; static const uint8_t* gBattleFxSubEObjPrio;   // BG1's, BG2's own picture
 void CtBattleFxLayerAlone(int layer, const uint8_t* rgbf) { if (layer == 1 || layer == 2) gBattleFxAlone[layer - 1] = rgbf; }
 void CtBattleFxObjPrio(const uint8_t* objPrio) { gBattleFxSubEObjPrio = objPrio; }
@@ -1054,11 +954,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
     int subArena = battleFxSubArena(TM, TS, TMW, TSW, cgwsel, cgadsub, ws);   // ...or the arena alone
     int subMore = battleFxSubMore(TM, TS, TMW, TSW, cgwsel, cgadsub, ws);     // ...or the main screen's and one more BG
     // ...the arena's layers the main screen carries (`TM & 3`), every one of them behind a window (its TMW bit and an
-    // enable in W12SEL): where they are all inside, the pixel is the backdrop's. BG1 and BG2 both, or the one of them
-    // the main screen has. MEASURED on the rule's cartridge, the end's fight (the Core's bits called back, the end's
-    // route f85200): lines 43-150 run TM 15 TS 10 TMW 17 with W12SEL's two windows on BG1 alone -- BG2 is not on the
-    // main screen -- and two discs open on the backdrop and BG3's stars; the port, asking for both layers' windows, kept
-    // the vortex there (8234 px a picture).
+    // enable in W12SEL): where they are all inside, the pixel is the backdrop's. battle_effect_orbit.md, source notes.
     const int tmA = TM & 0x03;
     const int arenaWin = tmA && (!(tmA & 1) || ((TMW & 1) && (ws[0] & 0x0A))) && (!(tmA & 2) || ((TMW & 2) && (ws[0] & 0xA0)));
     const int oneWin = tmA == 3 && !arenaWin && (((TMW & 1) && (ws[0] & 0x0A)) || ((TMW & 2) && (ws[0] & 0xA0)))
@@ -1080,17 +976,9 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
       int r = d[0] >> 3, g = d[1] >> 3, b = d[2] >> 3;
       const int ar = r, ag = g, ab = b;                            // (the arena's own pixel: the sides' sub screen below)
       int w3 = -1, px3 = -1, front = 0, low3 = 0, r3 = 0, g3 = 0, b3 = 0;
-      // The arena's own layers through the windows (ppu_getPixel: a layer whose TMW bit is set is off the main screen
-      // where its windows are on): W12SEL enables them for BG1 (bits 0-3) and BG2 (bits 4-7), WBGLOG combines the two.
-      // With both taken away the pixel is the backdrop's (BG3, below, shows over it); one of them alone would uncover
-      // the other's pixel, which the arena's composite does not keep -- left as it is. MEASURED on the rule's cartridge,
-      // the ending route's e11 f4199 (Spekkio's practice fight): TM 17 TMW 17 with W12SEL's windows on BG1 and BG2 and a
-      // disc growing on lines 57-169 -- black inside it but for BG3's streaks, where the port kept the room's floor
-      // (8212 px a picture).
-      // ...and one of the two alone: inside its window the pixel is the other layer's own (the field's to hand in,
-      // CtBattleFxLayerAlone), or the backdrop's. MEASURED on the rule's cartridge, the end's fight (the Core's collapse,
-      // the end's route f105000): TM 13 TS 02 TMW 17, CGADSUB 00, W12SEL's window 1 on BG1 alone, a disc that grows from
-      // the middle -- BG2's green vortex inside it, BG1 around it; the port kept BG1 everywhere (18347 px a picture).
+      // The arena's own layers through the windows (ppu_getPixel: TMW with W12SEL's enables, WBGLOG combining): both taken
+      // away -> the backdrop's pixel; one of the two alone -> inside its window the other layer's own
+      // (CtBattleFxLayerAlone) or the backdrop's. battle_effect_orbit.md, "one arena layer behind a window".
       if (layer < 2 && oneWin && !wide && xs >= 0 && xs < 256 && line < 256) {
         const int wl = ((TMW & 1) && (ws[0] & 0x0A)) ? 1 : 2;      // the layer its window takes away
         const int in = wl == 1 ? battleFxWinState((ws[0] >> 1) & 1, ws[0] & 1, (ws[0] >> 3) & 1, (ws[0] >> 2) & 1, ws[3] & 3, xw, w1l, w1r, w2l, w2r)
@@ -1205,11 +1093,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
       }
       // Mode 1 without BGMODE bit 3 puts BG3's priority tiles between the sprites of OBJ priority 1 and 0: a sprite of
       // priority 0 drawn later is BEHIND this pixel, and BG3's math takes it as the sub pixel when the sub screen is the
-      // sprites (CtBattleFxFrontApply marks 6-8: no math, the fixed colour, the sprite). MEASURED on the rule's
-      // cartridge, the end's fight (the Core's bits called back, the end's route f85200): the two enemies' cells carry
-      // attribute 08 -- `$993C` 08 over `$99B5` 00, OBJ priority 0 -- under BG3's haze (TM 15 TS 10 CGADSUB 04, BGMODE
-      // 09 without bit 3): every pixel of theirs is the fading row's colour plus the haze's (0,0,3); the port drew the
-      // sprites over the haze (1822 px a picture).
+      // sprites (CtBattleFxFrontApply marks 6-8). battle_effect_orbit.md, source notes.
       if (low3 && layer == 2 && (!math || !addSub || !(TS & 0x1B) || subObj)) {
         const int toObj = math && addSub && subObj;
         gBattleFxFront[line * W + x] = (uint8_t)(!math ? 6 : toObj ? 8 : 7);
@@ -1242,13 +1126,9 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
     c->doT = 1;
   }
   uint8_t reg[0x40]; memset(reg, 0, sizeof reg);
-  // The entry each channel's registers came from (its base, at the last transfer): the table steps to its NEXT entry in
-  // the update of an entry's last line, a line before that entry's first transfer, so `ch[i].base` on the last row of a
-  // band is already the next band's. MEASURED on the rule's cartridge, the attract's fight in Magus's castle (cartridge
-  // f4828, the top HUD up, an effect's BG3 and a shake): channel 4 is `08->BE8D 30->C02B ..`, channel 5 `88->BB05
-  // B0->C02F ..`; row 7, the last above the HUD, is rendered with the transfers of lines 0-7 -- the arena's TM and the
-  // eighth colour record -- and shows the effect's layer like rows 0-6 (the green of BG3 + the ramp: (0,14,0) on row 6,
-  // (0,16,0) on row 7 at x 38). The port took row 7 for the HUD's and left it out of the compose: 112-134 px of that row.
+  // The entry each channel's registers came from (its base, at the last transfer): the table steps to its NEXT entry a
+  // line before that entry's first transfer, so `ch[i].base` on a band's last row is already the next band's.
+  // battle_effect_orbit.md, source notes.
   uint16_t from[6]; for (int i = 0; i < 6; i++) from[i] = ch[i].base;
   int hs3 = 0, vs3 = 0, sp = 0, sp2 = 0;
   const uint8_t* ws = h->fxWinSel;                                 // $2123 $2124 $2125 $212A $212B
@@ -1298,11 +1178,9 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
              ws[0], ws[1], ws[2], ws[3], ws[4]);
     int bg3Main = (TM & 0x04) != 0, addSub = (cgwsel & 0x02) != 0;
     int subRest = battleFxSubRest(TM, TS, TMW, TSW, cgwsel, cgadsub, ws);   // the sub screen = the main screen less BG3
-    // Whose line this is: the effect's own registers reach a line only through the shadow blocks the programs write:
-    // channel 4's entry at $BE8D (D1/E7AF's TM TS TMW TSW) and channel 5's at $BE95 (CGWSEL CGADSUB COLDATA SETINI), or
-    // for a per-line colour ramp the records a program's `80 00` / `80 10` writes at $BB05..$BC84 (four bytes a line,
-    // cleared by CD/0CF7; the 07D Frog Squash tints the frog through them). The HUD band's lines point at its own
-    // blocks ($C02B / $C02F) and are drawn by CtBattleHudRender.
+    // Whose line this is: the effect's registers reach a line only through the shadow blocks: channel 4's entry at $BE8D
+    // (D1/E7AF) and channel 5's at $BE95, or a per-line colour ramp's records $BB05..$BC84 (`80 00` / `80 10`, cleared by
+    // CD/0CF7). The HUD band's lines ($C02B / $C02F) are CtBattleHudRender's. battle_effect_orbit.md sec. 9.
     gBattleFxRowModelled[line] = from[2] == 0xBE8D && (from[3] == 0xBE95 || (from[3] >= 0xBB05 && from[3] < 0xBB05 + 0x180))
                                  && !(cgwsel & 0x01) && (!(addSub && (TS & 0x1B) && (cgadsub & 0x3F)) || subRest
                                                          || battleFxSubObjOnly(TS, TSW, cgwsel, cgadsub, ws)
@@ -1467,15 +1345,9 @@ void CtBattleFxFrontApply(uint8_t* fb, int W, int H, const uint8_t* atCompose, c
   }
 }
 // ---- The sprites under the colour math (disasm/notes/battle_effect_orbit.md sec. 11) ----
-// ppu_handlePixel runs on whatever the main screen shows, OBJ included, but the port draws the sprites after the
-// compositor. The PPU's rule for an OBJ pixel: the clip (CGWSEL bits 6-7 against the colour window) blacks it like any
-// main pixel; the math applies to an OBJ pixel of palette 4-7 (palettes 0-3 are layer 6, which has no CGADSUB bit) when
-// CGADSUB bit 4 is set and CGWSEL bits 4-5 do not prevent it, adding (bit 7: subtracting) the sub-screen pixel when
-// CGWSEL bit 1 is set and the sub screen is not the backdrop there, else the fixed colour (then no halving); bit 6
-// halves. On a compositor row the sub screen is BG3 alone or nothing, so the sub-screen pixel is BG3's through its TSW
-// window, else the fixed colour.
-// `objPal` = per pixel the OBJ palette (0-7) of the sprite the port drew on top (field.c's sprite pass), 0xFF = none;
-// pixels BG3 took back in front (gBattleFxFront) are not the sprite's. Returns the pixels it changed.
+// ppu_handlePixel's rule for an OBJ pixel (clip, math for palettes 4-7 with CGADSUB bit 4, sub pixel or fixed colour),
+// applied after the port's sprite pass. `objPal` = per pixel the OBJ palette (0-7) of the sprite drawn on top, 0xFF =
+// none; pixels BG3 took back in front (gBattleFxFront) are not the sprite's. Returns the pixels it changed.
 long CtBattleFxObjMath(uint8_t* fb, int W, int H, const uint8_t* objPal, const CtBattleHost* h) {
   if (!fb || !objPal || !h || W <= 0 || H <= 0 || W > 256 || H > 256) return 0;
   const uint8_t* ws = h->fxWinSel;                                 // $2123 $2124 $2125 $212A $212B
@@ -1531,13 +1403,9 @@ int CtBattleFxRowRegs(int y, uint8_t* cgwsel, uint8_t* cgadsub, uint16_t* fix) {
   return 1;
 }
 // ct --sweepfxline: battleFxLine on a bare $7E page (it reads nothing of the host but `mem` and the ROM).
-// The arena's BG1/BG2 scroll, line by line. The NMI's CD/09F1 points HDMA channel 1 at $210D (table $7E:C894) and
-// channel 2 at $210F ($C8C1): indirect, four bytes a line, each scroll register written twice, so after a transfer the
-// register holds the record's 10-bit word. The port draws the arena at the values it was staged with ($2C70..$2C76,
-// what CD/0CC2 writes into every record); this gives, for each fb row, each layer's (H, V) minus those: the shake and
-// a line wave, if any. Row `y` renders with the transfers of lines 0..y.
-// `arena` (optional): per row, bit 0 = BG1's last transfer came from the records CD/06B4 fills ($BC89..$BD08), bit 1 =
-// BG2's ($BD09..$BD88), i.e. the rows that are the arena's.
+// The arena's BG1/BG2 scroll, line by line (HDMA channels 1 / 2, tables $7E:C894 / $C8C1, set up by CD/09F1): per fb
+// row each layer's (H, V) minus the staged $2C70..$2C76 -- the shake and a line wave. `arena` (optional): per row, bit
+// 0 / 1 = BG1's / BG2's last transfer came from CD/06B4's records ($BC89.. / $BD09..). battle_effect_orbit.md sec. 8.3.
 void CtBattleArenaScrollDelta(const uint8_t* mem, int H, int16_t* d, uint8_t* arena) {
   static const uint16_t tbl[2] = { 0xC894, 0xC8C1 };
   #define W16(a) ((int)(mem[(uint16_t)(a)] | (mem[(uint16_t)((a) + 1)] << 8)))
@@ -1612,10 +1480,8 @@ static void battleFxWinCarry(uint8_t* s, int k) {
     }
 }
 // ---- The shape window: program ops 8A (set), 89 (step), AB (centre on a bound point) and 8B (draw) ----
-// Two shape records k = 0 / 1 (centre $CAA6+k / $CAA8+k, radius $CAA4+k, shape $CAD1+k, 0..5); op 8B k draws record k's
-// shape into window k&1's pair of the buffer not on screen, the same double buffer op D9's quads land in. Handlers run
-// with M = 8, X = 16 and B = 0, so `LDA [$40] / TAX` is the whole operand byte. Routine by routine:
-// disasm/notes/battle_fx_program_census.md, "The window-shape routines in detail".
+// Two shape records k = 0 / 1 (centre $CAA6+k / $CAA8+k, radius $CAA4+k, shape $CAD1+k); op 8B draws record k into
+// window k&1's pair of the buffer not on screen. battle_fx_program_census.md, "The window-shape routines in detail".
 // Op 8A b0 b1 b2 b3 (CD/2FED): X = b0 & 1, the shape b0 >> 4, then x, y and the radius; five bytes with the runner's INY.
 static void battleFxShapeSet(uint8_t* s, int b0, int b1, int b2, int b3) {
   int X = b0 & 1;                                                  // D2FED-2FF1
@@ -1797,13 +1663,9 @@ static uint32_t battleFxOpB7(CtBattleHost* h, const uint8_t* rom, uint32_t p) {
   h->mem[0xCA16] = FXPB(0);
   return p;
 }
-// 8F b0 b1 b2 (CD/253B): the line wave. $45 = b1 (the amplitude), $47 = b0 & 1F (the rate mask). The phase $CC90 steps
-// when ($7C & $47) == 0, by b2 & 7F (b2 bit 7) or by b2. Then from X = $CC90 one record per line group: CE:F48E[X] *
-// amplitude >> 8, negated when X >= 80, stored sign-extended at $0A00,Y. b2 bit 7: 64 records (Y 0..FC by 4), X += 4,
-// $CA92 := 3; else 32 records, X += 8, $CA92 := 2. $CA92 picks CD/06B4's variant the next frame (battleScrollFill); the
-// runner puts it back every frame (CD/161A), so a wave lasts while its op keeps running. CD/2630-2648: the layers the
-// wave moves from b0 (bit 7 BG3, bit 6 BG2, bit 5 BG1) into $CC95 / $CC93 / $CC91; `$99D2 & 7F == 1` takes BG1's back
-// (CD/2651-265C). `$40 += 2`.
+// 8F b0 b1 b2 (CD/253B): the line wave. Amplitude b1, rate mask b0 & 1F, phase $CC90 stepped by b2; one record per
+// line group at $0A00,Y (64 with b2 bit 7, $CA92 := 3; else 32, $CA92 := 2 -- CD/06B4's variant). CD/2630-2648: the
+// layers from b0 into $CC95 / $CC93 / $CC91. `$40 += 2`. battle_fx_program_census.md, source notes.
 static uint32_t battleFxOp8F(CtBattleHost* h, const uint8_t* rom, uint32_t p) {
   uint8_t* s = h->mem;
   int b0 = FXPB(0), amp = FXPB(1), b2 = FXPB(2), mask = b0 & 0x1F;
@@ -1918,11 +1780,9 @@ static uint32_t battleFxOpE1(CtBattleHost* h, uint32_t p) {
 }
 
 // ---- Program ops 85 86 A1 A3 A4 AC BD C3 D2 DA E0 (battleFxOpsQuadTri) ----
-// Each takes its operand bytes `b` (the bytes at $40 on entry) and moves *pp as the handler moves $40; ct --sweepfxquad
-// grades them against the ROM's handlers.
-// CD/1B1F with X = 4 (ops AC and DA): `JSR CD/2436` clamps bound points 0 and 1 in place (x 08..F8, y 08..D4) whatever
-// the op's operands, then CD/1B22 on X = 4: the angle CE/E7CF of pair 1 ($5DA4,$5DA5 -> $5DA6,$5DA7), unclamped,
-// into $CD08.
+// Each takes its operand bytes `b` and moves *pp as the handler moves $40; ct --sweepfxquad grades them.
+// CD/1B1F with X = 4 (ops AC and DA): `JSR CD/2436` clamps bound points 0 and 1 in place (x 08..F8, y 08..D4), then
+// CD/1B22: the angle CE/E7CF of pair 1 ($5DA4,$5DA5 -> $5DA6,$5DA7), unclamped, into $CD08.
 static void battleFxAnglePair1(CtBattleHost* h) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
@@ -1940,10 +1800,7 @@ static int battleFxTriSlope(int xend, int xstart, int dy, int* neg) {
   return battleFxSlope(xend & 0xFF, xstart & 0xFF, dy & 0xFF);
 }
 // CD/3685 (JSR from CD/367C): fill the window pair `$CC64 & 1` of the buffer being drawn with the triangle v = $12..$17
-// = x0 y0 x1 y1 x2 y2: sort the points by y, then one or two sections of lines, each walking two 8.8 edges X and Y
-// with the carry chained through the ADCs after one CLC. `wedge` = CD/3952 (op B8's fill): point 2 replaced by the
-// corner of points 0 and 1, no y2 < y1 arm, and the band above the apex filled from line 0. The case analysis and the
-// direct-page words it leaves ($45, $47): battle_fx_program_census.md, "The triangle fill".
+// (x0 y0 x1 y1 x2 y2). `wedge` = CD/3952 (op B8's fill). battle_fx_program_census.md, "The triangle fill".
 static void battleFxTriRasterV(CtBattleHost* h, uint8_t v[6], int wedge) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
@@ -2116,11 +1973,9 @@ int CtBattleFxOpMem(uint8_t* mem, int X, int op, const uint8_t* b) {
   return p & 0xFFFF;
 }
 // ---- Ops 88.01 / 88.02, 80.13, C4 / C5, A2 A5 A6 A7 B1 B9, D7, EA (the helpers the switch below calls) ----
-// Every handler is entered as CD/16AF's `JSR ($16B5,X)` leaves it: M 8-bit, X/Y 16-bit, DB = $7E, DP = 0, B = 0,
-// $43 = the slot (0 / $10), $40-$42 = the long pointer at the first operand, and the carry = 1 (the runner's `ASL A`
-// of the opcode, CD/16A8; every negative op has bit 7 set).
-// Program op 88 01 / 88 02 (CD/29DA -> D1/FBD2[1] = D1/FC38, [2] = D1/FC96): one window's pair of the buffer being drawn
-// emptied, `FF 00` on lines 0-223 (W?L > W?R: nothing inside); pair 0 = W1, pair 1 = W2.
+// Handlers are entered as CD/16AF's `JSR ($16B5,X)` leaves them: M 8-bit, X/Y 16-bit, DB = $7E, DP = 0, B = 0, $43 = the
+// slot, $40-$42 = the pointer at the first operand, carry = 1 (CD/16A8's `ASL A`).
+// Op 88 01 / 88 02 (CD/29DA -> D1/FC38 / D1/FC96): one window's pair of the drawn buffer emptied, `FF 00` on lines 0-223.
 static void battleFxWinPairOff(uint8_t* s, int pair) {
   long b = ((s[0x7C] & 1) ? 0xC4E1 : 0xC161) + pair * 2;
   for (long x = 0; x < 0x380; x += 4) { s[b + x] = 0xFF; s[b + x + 1] = 0x00; }
@@ -2162,12 +2017,9 @@ static void battleFxColRamp(uint8_t* s, int a45) {
     if (!half) x = (x - 2) & 0xFF;                                 // CD/2D94 DEX / DEX
   }
 }
-// CD/1CD5-1D4C, the anchor wobble's body (C4 / C5): three angles of the slot step (`$CA81,X += 6`, `$CA80,X += 5`,
-// `$CA7F,X += 2`, 8-bit), then CD/3BFD / CD/3C00 (battleFxTrig) with the amplitudes $49 $4A $4B $4C:
-//   $45 = trig($CA7F + 40, $49)   $47 = trig($CA7F, $4A)
-//   $CA5A,X = -((trig($CA81 + 40, $4B) + $4D + $45) & FF)   16-bit negate of B:A with B = 0 (CD/1CF2's TDC)
-//   $CA5C,X = -((trig($CA80,      $4C) + $4E + $47) & FF)
-// The anchor is what CD/06B4 scrolls BG3 by (battleScrollFill).
+// CD/1CD5-1D4C, the anchor wobble's body (C4 / C5): the slot's three angles step ($CA81 += 6, $CA80 += 5, $CA7F += 2),
+// then battleFxTrig (CD/3BFD / CD/3C00) with the amplitudes $49-$4C gives the anchor $CA5A,X / $CA5C,X, negated -- what
+// CD/06B4 scrolls BG3 by. battle_fx_program_census.md, source notes.
 static void battleFxWobbleBody(uint8_t* s, const uint8_t* rom, int X, int a49, int a4A, int a4B, int a4C, int a4D, int a4E) {
   s[0xCA81 + X] = (uint8_t)(s[0xCA81 + X] + 6);                    // CD/1CD7-1CDD
   s[0xCA80 + X] = (uint8_t)(s[0xCA80 + X] + 5);                    // CD/1CE0-1CE6
@@ -2247,13 +2099,9 @@ static void battleFxOpA7(uint8_t* s, int o, int a, int b, int c) {
   s[0xCAD8 + o] = 0;                                               // CD/2677
   s[0xCAFC + o] = 0xFF;                                            // CD/267A-267C
 }
-// Program op D7 b (CD/19E5): the slot's point stepped by its own random steps.
-//   b bit 7: six random bytes (CD/0B16 `ADC $7C / TAX / LDA $C0FE00,X`, AND #1F) into $CA7A..$CA7F,X. The ADC takes the
-//     A and carry the previous one left: first A = b and C = 1 (the runner's ASL), then the byte just stored.
-//   else: i = (b & 0B) + $43, `$45 := $CA7A,i`, and b bit 6: `$CA60,X += $45`, `$45 := $CA7D,i`, `$CA5E,X += $45`
-//     (X = $43, 16-bit); else the same with subtracts.
-//   Note: the 16-bit reads of $45 take $46 as their high byte; D7 stores only $45, so $46 is whatever the last writer
-//   of the direct page left there (read here from the WRAM image). Two bytes.
+// Program op D7 b (CD/19E5): the slot's point stepped by its own random steps. b bit 7: six random bytes (CD/0B16)
+// into $CA7A..$CA7F,X; else $CA60,X / $CA5E,X stepped by $CA7A,i / $CA7D,i (bit 6: add). The 16-bit reads of $45 take
+// $46 from the WRAM image (D7 stores only $45). Two bytes. battle_fx_program_census.md, source notes.
 static void battleFxOpD7(CtBattleHost* h, int X, int b) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   if (!rom) return;
@@ -2401,13 +2249,9 @@ static void battleFxOpBE(CtBattleHost* h, int b) {
   battleFxSpin(h, b, b);
 }
 // ---- Program ops D0 D1 D3 D4 D5 D6 DF E7 E8 E9 EE F0 F4 ----
-// (romdis.py 0D1A51-0D1AE0, 0D1805-0D18C1, 0D1913 + 11F474-11F4BF, 11FB68-11FBCD, 11EDCD-11EE98, 11EBFF-11EC5E.) Entered as
-// CD/16A6 leaves them (M 8-bit, X/Y 16-bit, B = 0, DB = $7E, carry = 1 from CD/16A8's ASL); `p` = $40 = the first
-// operand. ct --sweepfxmisc grades them against the ROM's handlers at every site the 148 programs hold. The
-// direct-page locals $45-$4A they leave are written too: the NMI restores only $00-$2A, so these outlive the frame, and
-// op D7's 16-bit step reads $46.
-// CD/1A51, the branch back of D5 / D6 (op A9's CD/2520 is the same code): `$45 := d`, `$46 := 0` (16-bit), then
-// `$40 -= $45`: the post-INY lands on op + 2 - d.
+// Entered as CD/16A6 leaves them; `p` = $40 = the first operand. ct --sweepfxmisc grades them. The direct-page locals
+// $45-$4A they leave are written too (the NMI restores only $00-$2A; op D7 reads $46).
+// CD/1A51, the branch back of D5 / D6 (op A9's CD/2520 is the same code): `$45 := d`, `$46 := 0`, `$40 -= $45`.
 static uint32_t battleFxBranchBack(uint8_t* s, int d, uint32_t p) {
   s[0x45] = (uint8_t)d; s[0x46] = 0;
   return (p - (uint32_t)d) & 0xFFFFu;
@@ -2447,11 +2291,9 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
     case 0xF0: s[0xCAA4 + MB(0)] = s[0x5D8F]; return 0;            // CD/182A: X = b; `LDA $5D8F / STA $CAA4,X`
     case 0xE9: s[0xCD39] = (uint8_t)(s[0xCD39] + MB(0)); return 0; // CD/1879 -> D1/FB68: `$CD39 += [$40]`
     case 0xEB: {
-      // CD/185F -> D1/EFE3: a ring of 106 point pairs around point 0 + its offset, into the line records $C15D.. (8 bytes a
-      // step: x at +0 / +4, y at +2 / +6, 16-bit). `$CD3A += [$40]`, the radius $4B = $4D = 60 - $CD3A; the centre $4F =
-      // $CA5A + $CA5E, $51 = $CA5C + $CA60. The angles start at $47 = $7C * 2 (x) and $45 = $7C * 4 (y), one step a pair:
-      // CE:F48E[angle] * radius >> 8, negated for an angle >= 80, sign-extended before the centre is added. $48 / $46 take
-      // the accumulator's hidden byte (`TAX / STX`), 00 here.
+      // CD/185F -> D1/EFE3: a ring of 106 point pairs around point 0 + its offset, into the line records $C15D.. (8 bytes
+      // a step). `$CD3A += [$40]`, the radius 60 - $CD3A; angles from $7C * 2 (x) and $7C * 4 (y), CE:F48E[angle] *
+      // radius >> 8. battle_fx_program_census.md, source notes.
       int r = 0;
       s[0x47] = (uint8_t)(s[0x7C] << 1); s[0x48] = 0;              // D1/EFE3-EFE7 LDA $7C / ASL A / TAX / STX $47
       s[0x45] = (uint8_t)(s[0x7C] << 2); s[0x46] = 0;              // D1/EFE9-EFEB ASL A / TAX / STX $45
@@ -2523,11 +2365,9 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       *pp = (int)p + 2;                                            // D1/F4B9-F4BD
       return 0; }
     case 0xEE: {
-      // CD/1850 -> D1/EDCD: the window around point 0, growing a pixel a call.
-      //   b == 0: W1 = [$5DA0 - $CD3A, $5DA0 + $CD3A] (clamped 0..FF) on lines 0..211 of the drawn buffer; `INC $CD3A`
-      //           while < 8.
-      //   b != 0: lines $5DA1 - $CD3B .. $5DA1 + $CD3B (clamped 0..D4) get W2 = full width (FF00); `INC $CD3B` while < 9.
-      //           The same 16-bit index round through $7F as op E8 when the start is past the end.
+      // CD/1850 -> D1/EDCD: the window around point 0, growing a pixel a call. b == 0: W1 = $5DA0 -+ $CD3A on lines
+      // 0..211 (`INC $CD3A` while < 8); b != 0: lines $5DA1 -+ $CD3B get W2 = full width (`INC $CD3B` while < 9).
+      // battle_fx_program_census.md, source notes.
       long odd = s[0x7C] & 1;
       if (MB(0) == 0) {
         int l = s[0x5DA0] - s[0xCD3A], r = s[0x5DA0] + s[0xCD3A];  // D1/EDD1-EDE8
@@ -2571,13 +2411,9 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
   #undef MB
   return 1;
 }
-// ---- Ops 80.04 80.05 80.12, AF, B3, B8, E3 (entry state as above: M 8-bit, X/Y 16-bit, B = 0, DB = $7E) ----
-// None moves $40: every one is two bytes (the runner's INY pair), 80's sub-op included.
-// Op 80 04 (CD/2A4A -> CD:2A51[4] = CD/2CDC): the $380 bytes $C15D..$C4DC (buffer A's line records from the one before
-// line 0, the table op B3 writes) zeroed, then `STZ $CC90` (op 8F's wave phase).
-// Op 80 05 (CD/2CB3): object 0's triangle rotated one vertex (8-bit, absolute: object 1's bytes stay): (x2,y2) :=
-// (x1,y1), (x1,y1) := (x0,y0), (x0,y0) := the old (x2,y2).
-// Op 80 12 (CD/2B12): bound point 0's y clamped to 31..D4.
+// ---- Ops 80.04 80.05 80.12, AF, B3, B8, E3 (entry state as above; none moves $40: every one is two bytes) ----
+// Op 80 04 (CD/2CDC): the $380 bytes $C15D..$C4DC zeroed, then `STZ $CC90`. Op 80 05 (CD/2CB3): object 0's triangle
+// rotated one vertex. Op 80 12 (CD/2B12): bound point 0's y clamped to 31..D4.
 static void battleFxOp80Tri(uint8_t* s, int sub) {
   if (sub == 0x04) {
     memset(s + 0xC15D, 0, 0x380);                                  // CD/2CDC-2CED
@@ -2618,13 +2454,9 @@ static void battleFxOpB8(CtBattleHost* h, int o) {
   uint8_t v[6] = { s[0xCAEA + o], s[0xCAEC + o], s[0xCAEE + o], s[0xCAF0 + o], s[0xCAF2 + o], s[0xCAF4 + o] };   // CD/392B-3947
   battleFxTriRasterV(h, v, 1);                                     // CD/394D JSR CD/3952
 }
-// Program op B3 b (CD/1FC8): a per-line scroll table in buffer A's records, two lines a pass. The operand is read and
-// lost (`STA $45` is overwritten by `STX $45` before anything reads it). $49 := $CA5C + $CA60 (slot 0's anchor y +
-// offset y), $45 := $7C, $47 := ($7C << 2) & FF; 106 passes (Y = 0..$350 by 8):
-//   $C15D,Y = $C161,Y := CE:F48E[$47] * 32 >> 8, negated when $47 >= 80, sign-extended
-//   $C15F,Y = $C163,Y := (CE:F48E[$45] * 0F >> 8, negated when $45 >= 80) + 20, sign-extended, + $49
-//   `INC $45 / INC $47` (8-bit)
-// The words are what HDMA channel 3 ($2111/$2112, BG3 H/V scroll) reads when the preset 87 0A points it at $C161.
+// Program op B3 b (CD/1FC8): a per-line scroll table in buffer A's records ($C15D.. / $C161.., 106 passes of two
+// lines), two sines of CE:F48E from $7C around slot 0's anchor y; the operand is read and lost. HDMA channel 3
+// ($2111/$2112) reads it under preset 87 0A. battle_fx_program_census.md, source notes.
 static void battleFxOpB3(CtBattleHost* h) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   if (!rom) return;
@@ -2646,18 +2478,10 @@ static void battleFxOpB3(CtBattleHost* h) {
   }
   s[0x45] = (uint8_t)a45; s[0x47] = (uint8_t)a47;
 }
-// One negative op of a program slot (CD/16A6 -> the CD/16B5 table). `p` = $40 after the runner's pre-INY (the first
-// operand); a handler that consumes operands moves it, and the runner's post-INY follows. Returns 1 to stop on an op
-// the port has not derived (nothing is guessed).
-// The era background a program asks for (op F2, CD/180A: `$CD45 = n / INC $CD44`), served by the main thread's CD/04AA
-// (CD/04C7-04D8: `$CD44 != 0`, `$CD43 == 0` -> `LDA $CD45 / JSL D1ECF3 / STZ $CD44`; all of it behind CD/04B5's `$CE11`).
-// D1/ECF3: `INC $CD43`, `$CD42 = n`; four packets F6:2220[D1:ECDB[n*4+k]] (FF: none) decompressed to $7E:D000 (C3/0002)
-// and shipped by CD/3ECE, $1000 bytes each to VRAM $2000 + k*$800; the 0x60 bytes D0:FA00[D1:ECCF[n*2]..] to $2040;
-// the packet D0:E000[n*3] to $7E:D000 and its $800 bytes to VRAM $6800; `STZ $CD43`.
-// CD/3ED2 ships a packet in chunks of $400 (`$CE0F` clear) or $1000 (set), `INC $CA26` and a frame (CD/3E75) until the
-// NMI's DMA clears it: a chunk a frame, each on the screen from the NMI that ships it. `$CE11` is 1 inside CD/3ED2.
-// MEASURED on the rule's cartridge (Lavos's last form, n = 3): `$CD43`/`$CD44` 01 for 18 frames, $2040 on the 17th.
-// (Transient: a state saved inside the 18 frames resumes without the rest of the swap.)
+// One negative op of a program slot (CD/16A6 -> the CD/16B5 table). `p` = $40 after the runner's pre-INY; a handler
+// that consumes operands moves it. Returns 1 to stop on an op the port has not derived (nothing is guessed).
+// gBgSwap: the era background op F2 asks for (CD/180A `$CD45 = n / INC $CD44`), served by CD/04AA -> D1/ECF3, a chunk
+// a frame through CD/3ED2 (transient: not in a saved state). battle_fx_program_census.md, source notes.
 struct BattleBgSwap gBgSwap;
 static uint8_t gBgSwapPkt[5][0x1000];
 static struct { int vw, n; const uint8_t* b; } gBgDmaQ[4];
@@ -2724,19 +2548,9 @@ void battleBgSwapFrame(CtBattleHost* h) {
   }
   s[0xCE11] = 0; s[0xCD43] = 0; s[0xCD44] = 0; gBgSwap.on = 0;     // CD/3F9A, D1/EDC9, CD/04D8
 }
-// The last form's two NMI machines, CD/0973-0985: with `$2A21` bit 0, `JSL CEE18E` every frame and, on the frames
-// `$7C & $CE13` is 0, `JSL D1EA4B`.
-// CE/E18E: `$CDC8` set -> the 0x80 bytes at $CD47 cleared; else the 0x80 bytes at CE:E08E + ((`$CDC7` >> 2) & 1F) * 4
-// copied there (`MVN`, A = 007F), `INC $CDC7`.
-// D1/EA4B: nothing while a program runs or one of the records $0580 / $058C / $0598 / $05A4 is live. Idle (`$CE0A` 0,
-// D1/EB4C): the stage X = 1 + the eighths of the first enemy's max HP ($5FB2 >> 3) its HP ($5FB0) has reached, capped at
-// 8, or `$CE0E & 7F` when `$CE0E` bit 7 forces one; `$CE0B = X`; a stage other than `$CE0C` starts a fade: `INC $CE0A`,
-// `$CE0D = 20`, the 0x1C bytes D0:FBE2[D1:E9EF[old $CE0C * 2]..] into $CDCC, and `$CE0C` steps one toward X (or jumps,
-// forced), `$CE0B = $CE0C`. Fading (D1/EA65): each of the 14 colours steps one toward D0:FBE2[D1:E9EF[$CE0B * 2]..] --
-// red on the low byte (+-1), green on the word (+-0020), blue on the high byte (+-4) -- `DEC $CE0D` (0: `STZ $CE0A`),
-// $CDCC copied behind itself at $CDE8, and three rows of 14 words go to $20A2 / $22A2, + 0, 20, 40, each from $CDCC +
-// 2 * r, r = the row's table byte D1:EA21 / EA2F / EA3D[`$CDC9`] (`$CE10` set) or 0E minus it.
-// CD/0ADE, the service's tail (CD/09C3, every fight): `$0524` 0 -> `DEC $CDC9`, 0D after 0.
+// The last form's two NMI machines, CD/0973-0985: with `$2A21` bit 0, `JSL CEE18E` every frame ($CD47's 0x80 bytes
+// from CE:E08E by `$CDC7`) and, on the frames `$7C & $CE13` is 0, `JSL D1EA4B` (the palette's HP stages, $CE0A-$CE0E,
+// $CDCC). CD/0ADE, the service's tail: `$0524` 0 -> `DEC $CDC9`, 0D after 0. battle_fx_program_census.md, source notes.
 void battleLastFormNmi(uint8_t* s) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!(s[0x2A21] & 1) || !rom) return;
@@ -2809,11 +2623,9 @@ int CtBattleFxProgOpMem(uint8_t* mem, int X, int opAddr) {
   if (battleFleeProgOp(&scratch, X, CtRomByte(rom, 0x400000L, (long)(ROM_BANK_D1 + (opAddr & 0xFFFF))), &p)) return -1;
   return p & 0xFFFF;
 }
-// D1/F108 (program op 80's subop 0D, CD/2B64 `JSL D1F108`): the wave subop 0C built at $0A00 (D = $0A00) added into the
-// window records of the buffer the display is not reading -- `$7C` odd: $C5A1.. and $C6A1.. with the second pair from $0A40+X,
-// even: $C221.. and $C321.. with it from $0A20+X; per line (Y += 4, 64 lines) W1L/W1R += $0A00+X, W2L/W2R += the second,
-// in both blocks; X += 1. Every add is `ADC` with no CLC: the carry runs on from one add to the next, from 0 (the subop's
-// `ASL` cleared it at CD/2A4C).
+// D1/F108 (program op 80's subop 0D, CD/2B64 `JSL D1F108`): the wave subop 0C built at $0A00 added into the window
+// records of the buffer the display is not reading, 64 lines. Every add is `ADC` with no CLC: the carry runs on from
+// one add to the next, from 0 (CD/2A4C's `ASL`). battle_fx_program_census.md, source notes.
 static void battleFxWaveAdd(uint8_t* s) {
   int odd = s[0x7C] & 1;
   unsigned b0 = odd ? 0xC5A1u : 0xC221u, b1 = odd ? 0xC6A1u : 0xC321u, w2 = odd ? 0x40u : 0x20u;
@@ -2828,13 +2640,9 @@ static void battleFxWaveAdd(uint8_t* s) {
       }
   }
 }
-// D1/EEC4 (op ED), D1/EFD0 (op F3) and D1/EFE3 (op EB): the per-line scroll records $C15D.. bent by two sines, 106
-// lines (Y += 8 to $0350). `$CD3A += [$40]`, the amplitude `$4B = 60 - $CD3A`; per line the magnitude CE:F48E[i] times
-// the amplitude ($4217, the product's high byte), negated for an index with bit 7, sign-extended by its own bit 7 and
-// added to a base word: the first (index $47, amplitude $4B) into $C15D,Y and $C161,Y, the second (index $45, amplitude
-// $4D) into $C15F,Y and $C163,Y; both indices step a line. ED: indices $7C*2 / $7C*4, `$4D = $4B >> 1`, the first base
-// the line's own word $E500,Y; F3: indices from `$CD3B + A8` (`INC $CD3B`), EB: from $7C; `$4D = $4B`, the first base
-// `$CA5A + $CA5E`; the second base is `$CA5C + $CA60` in all three.
+// D1/EEC4 (op ED), D1/EFD0 (op F3) and D1/EFE3 (op EB): the per-line scroll records $C15D.. bent by two sines of
+// CE:F48E, 106 lines. `$CD3A += [$40]`, the amplitude `$4B = 60 - $CD3A`; the ops differ in the indices, `$4D` and the
+// first base. battle_fx_program_census.md, source notes.
 static void battleFxScrollSines(uint8_t* s, int op, int arg) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   int i47, i45;
@@ -2964,12 +2772,9 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
         // Two descending MVPs inside $7E first: the trail's history slides down by $40 bytes, oldest first.
         for (int k = 0; k <= 0x1AF; k++) s[0x08FF - k] = s[0x08BF - k];
         for (int k = 0; k <= 0x01A; k++) s[0x091F - k] = s[0x091B - k];
-        // 2C16: the slot's point ($45 = $CA5A,X + $CA5E,X, $47 = $CA5C,X + $CA60,X: the anchor plus the offset op 0x82
-        // steps), then sixteen 4-byte records from the template at $7E:4500 with that point added, into $0710:
-        //   $0710,X = $45 + $4500,X (the low byte; its carry is dropped by the CLC)
-        //   $0711,X = $47 + $4501,X, and `LDA $48 / ADC #00 / AND #01` takes the high byte plus that add's carry:
-        //     odd -> below F0 becomes F0 (2C49: off the bottom of the screen); even -> D5 or more becomes F0 (2C57)
-        //   $0712,X = $4502,X        $0713,X = $4503,X | 30
+        // 2C16: the slot's point ($CA5A,X + $CA5E,X, $CA5C,X + $CA60,X), then sixteen 4-byte records from the template at
+        // $7E:4500 with that point added, into $0710; a Y off the screen becomes F0 (2C49 / 2C57), attributes | 30.
+        // battle_fx_sprites.md sec. 5 and source notes.
         int px = (s[0xCA5A + X] | (s[0xCA5B + X] << 8)) + (s[0xCA5E + X] | (s[0xCA5F + X] << 8));
         int py = (s[0xCA5C + X] | (s[0xCA5D + X] << 8)) + (s[0xCA60 + X] | (s[0xCA61 + X] << 8));
         for (int k = 0; k < 0x40; k += 4) {
@@ -2989,11 +2794,9 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
       return 1;
     case 0x81: s[0xCA38 + X] = s[0xCA39 + X] = PB(0); break;       // CD/2DCB: the slot's divider, reloaded now
     case 0x82: {                                                   // CD/2DD6: step the slot's point in one of eight
-      // directions. One operand carries both: `AND #1F / INC A / STX $45` is the step s (1..32) and `AND #E0 / LSR A x4
-      // / TAX / JMP ($2DEA,X)` picks the arm; each arm makes 16-bit adds on the slot's pair $CA5E,X (X) and $CA60,X (Y):
-      //   0 2E89  X += s, Y -= s      1 2E78  Y -= s            2 2E5E  Y -= s, X -= s   3 2E4D  X += s
-      //   4 2E3C  X -= s              5 2E23  Y += s, X += s    6 2E13  Y += s           7 2DFA  Y += s, X -= s
-      // (`REP #21` clears the carry before each ADC and every SBC follows a SEC, so both are plain.)
+      // directions. `AND #1F / INC A` is the step s (1..32) and `AND #E0 / LSR A x4 / TAX / JMP ($2DEA,X)` picks the arm:
+      // 16-bit adds on the slot's pair $CA5E,X (X) and $CA60,X (Y), all plain (REP #21 / SEC).
+      // battle_fx_program_census.md, source notes.
       int st = (PB(0) & 0x1F) + 1, dir = (PB(0) & 0xE0) >> 5;
       s[0x45] = (uint8_t)st; s[0x46] = 0;                          // CD/2DDC STX $45 (16-bit: op D7 reads $46 after it)
       int x = s[0xCA5E + X] | (s[0xCA5F + X] << 8), y = s[0xCA60 + X] | (s[0xCA61 + X] << 8);
@@ -3066,11 +2869,8 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
       s[0x5D80 + PB(0)]++; break;                                  //   flag the op-0xA9 / 0xBF loops wait on
     case 0xCE: {                                                   // CD/1AE6 `JSL D1/F559`: one step of the eased drop
       // D1/F559, a 32-bit integrator with a two-phase ramp: $CA52,X the phase, $CA7A,X the speed, $CA7C,X the increment
-      // op 0xCD armed, $CA80:$CA7E,X the distance and $CA54,X the starting Y.
-      //   phase != 0:  speed += inc (a carry -> phase = 0 and the speed is not stored); dist -= speed (32-bit)
-      //   phase == 0:  speed -= inc (a borrow -> phase++ and the speed is not stored); dist += speed (32-bit)
-      //   then `CPX #0010`: the slot at $10 takes `$CA60,X = $CA54,X - $CA80,X`, every other one adds.
-      // It reads no operand of its own; the runner's INY pair moves past a byte either way.
+      // op 0xCD armed, $CA80:$CA7E,X the distance, $CA54,X the starting Y; the slot at $10 subtracts, every other adds.
+      // It reads no operand. battle_fx_program_census.md, source notes.
       int ph  = s[0xCA52 + X] | (s[0xCA53 + X] << 8);
       int spd = s[0xCA7A + X] | (s[0xCA7B + X] << 8);
       int inc = s[0xCA7C + X] | (s[0xCA7D + X] << 8);

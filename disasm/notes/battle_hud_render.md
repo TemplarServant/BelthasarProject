@@ -773,3 +773,51 @@ colour 6 draws near-black windows on the cartridge, the port drew grey).
   battle-hud-window-colour-vs-oracle (12288/12288 px at colours 2, 4, 6); colour 0 stays
   battle-hud-strip-command-windows-vs-oracle's.
 * Not modelled: a band record with CGWSEL bit 1 (sub-screen addition) -- none measured.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **The HUD strip (file header of the strip section)**
+
+  ```
+  ---- Battle HUD strip ----
+  Drawn over the composed field at renderY CT_BHUD_Y0..+CT_BHUD_H (160..207, or 8..55 for a top strip) from the strip's
+  VRAM image (battle.c CtBattleStripVram; disasm/notes/battle_hud_upload_pipeline.md): the tilemap at word $7800 as the
+  ROM's NMI last uploaded it (BG1 rows 16..21 the window frames, BG3 rows 0..8 the text), never the live state, so
+  every change shows on the frame the cartridge shows it.
+  The whole strip chrome (window bodies with the per-line COLDATA gradient, ch5 HDMA $2132 add on lines 160-183 and
+  subtract on 184-206, the dither in the BG1 4bpp tiles at char word 0x1000; the bevel frames, separators and outer
+  frame) is the opaque BG1 layer. The subscreen is BG1+BG3 and CGWSEL=0, so the field never shows through. Its tiles
+  and colours are the field window's in the player's Window Color, $2991 & 7 (battleHudRenderStrip); the BG3 text is
+  drawn on top.
+  ```
+
+* **`battleHudRenderStrip`, pass 1 (BG1)**
+
+  ```
+  1. BG1, the frame rows 16..21 of the tilemap at $7800, from what the NMI last uploaded there (CF/E384 `$99E2`; the
+     boot's CC/E1B0). The layer is opaque. Details: disasm/notes/battle_hud_render.md.
+     The window is the field's, in the player's Window Color: the frame words name tiles F0..FF and 3FC..3FF of the
+     $1000 char base, palette 0, which no battle code loads (the location load's C0/6E5C and C0/70E9 put them there;
+     fieldWindowFromRom, fieldPaletteText), and CC/E6EC keeps row 0's colours. A pixel is the tile's 4bpp colour p,
+     coloured CGRAM[pal * 16 + p] from the live page $2200, then the line's colour math. A tile outside the two runs
+     is black.
+     The gradient is channel 5's colour math ($C948: CGWSEL CGADSUB COLDATA SETINI), walked from line 0 as the HDMA
+     walks it (btFxCompose): a repeat entry transfers its next record every line, a plain one once; COLDATA sets the
+     components its bits 5-7 name. Only the fixed colour is modelled (CGWSEL bit 1 clear in every band record);
+     CGADSUB bit 0 applies it to BG1, bit 5 to the backdrop, bit 7 subtracts, bit 6 halves.
+  ```
+
+* **`battleHudRenderStrip`, pass 2 (BG3)**
+
+  ```
+  2. BG3, the text rows of the same tilemap, from what the NMI last uploaded (CF/E338: the posted $0CC0 command level,
+     $A6E1 tech list or $0E80 item list into rows 1..6; rows 0 and 7..8 the boot's CC/E0AF), every cell as its word
+     says: tile w & 3FF, palette (w >> 10) & 7, V-flip bit 15, H-flip bit 14.
+     Which line: per strip line the HDMA's BG3 scroll record, 4 bytes from $BEAB (top strip) or $BF6B (bottom), staged
+     by D1/F388-F3C2 at the boot, so scanline S = renderY + 1 shows BG3 line (S + VOFS) & FF.
+     Which cells draw: mode 1 with BG3's priority bit ($2105 bit 3): a word with the priority bit (13) is the front
+     layer; one without it is the back layer, hidden under BG1's opaque window. Every glyph word the ROM writes has it
+     (font tile 0x100 + code; the battle VRAM's char base $A000 holds CT_ASSET_MENUFONT); cleared cells do not.
+  ```

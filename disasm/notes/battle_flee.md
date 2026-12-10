@@ -483,3 +483,68 @@ block's anchor, as the foreground pass reads its priority tiles. f28050-f28230, 
 
 Check: `field-picture-mosaic-block-makes-the-sprite-its-sub-pixel-vs-cartridge` (one mutation: the mask at the pixel's
 own place).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
+stood (the "port left / drew" sentences are the history of the fix the block documented).
+
+* **The MOSAIC register row by row (CtBattleMosaicRows).**
+
+  ```
+  The MOSAIC register row by row. $2106 has no CPU store in the battle code: HDMA channel 6 feeds it (CD/0A91-0A9B: `$4360
+  = 41`, mode 1 indirect -> $2105 / $2106, table $7E:C975 -- battle_flee.md, "The MOSAIC"). The installed table is `50
+  [BE99] / 50 [BE99] / 30 [C14F] / 04 [BE99] / 00`: the arena's lines take the shadow `$BE9A` on the runs of lines 0, 80
+  and 208, the band's lines `$C150`. A run on line L sets the register for the lines after it, and the oracle's PPU
+  anchors the blocks' rows on that line (snes/ppu.c:953 `mosaicStartLine = vPos`, :425 `ly -= (ly - mosaicStartLine) %
+  mosaicSize`): the first row of blocks after a run is the BG line the run was made on -- one line short on the screen
+  for the run of line 0, whose BG line is the one above the picture. The runs above a line cut read that cut's copy: the
+  service's op 90 (CD/2EF7) writes `$BE9A` on line 64, so the run of line 0 reads the size the frame began with and the
+  run of line 80 the new one (the forest flee, cartridge picture f1000: 9-line blocks down to row 79, 10-line blocks
+  from row 80).
+  size[r]: the block size on fb row r (PPU line r + 1), 1 = no mosaic; src[r]: the fb row its BG pixels are taken from
+  (-1 = the line above the picture). Returns the number of rows with a mosaic.
+  ```
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleFleePalK`**
+
+  ```
+  ---- Run-off's live CGRAM page (battle_flee.md 5.2; battle.c battleObjSlotMode5) ----
+  FD/E5A4 writes the words
+  [dst, dst+cnt) of the live page $7E2200 from the base page $7E2000 as (acc * c) >> 8 per 5-bit component
+  (FD/E64F: `STA $4202` = acc, `STA $4203` = the component, `LDA $4217` = the product's high byte; B and G are
+  shifted into the byte first and masked back). battle.c keeps that page as one factor per 16-word palette
+  (h->palK: -1 = the base page, else the acc); the draws below apply it -- the enemies' OBJ palettes 1-3 and the
+  arena's BG palettes 1-7 fade to black while OBJ palette 0/5-7 (the PCs) and BG palette 0 (the HUD) hold.
+  ```
+
+* **`battleEnemyPalTail` / the live OBJ palette**
+
+  ```
+  Combatant `cmb`'s OBJ palette (its OAM attribute bits 1-3, $993C,X: BT_OBJPAL) through the live page: `src` untouched
+  while the page is the base one, else the scaled copy written into `tmp`.
+  An enemy's colours 13-15: E4/0000's record holds twelve (1-12, CtBattleEnemyPalRom); the row's last three are whatever
+  the OBJ page holds -- on the cartridge 7FFF, CF/E5AA's pulsing grey and 14A5 (FF:9E0A) -- and a sheet may index them:
+  Magus's cells 042 / 044 use colour 15 (playthrough leg 95 f17100 / f51300 / f78000, drawn black from the zeroed entry).
+  ```
+
+* **The run-off mosaic (`g_bMosSize` / `g_bMosSrc`)**
+
+  ```
+  The BG-side effect of the run-off, drawn on the arena composite before the sprites (like the song and Cyclone
+  darkens beside it in the compose). The BG palettes' live page (the objslot record $05A4 over CGRAM $10..$7F) is not
+  drawn here: the arena is baked with the battle's CGRAM itself, word by word (main's `battlePhase` leg:
+  CtFieldSceneSetCgram(liveHost.fxCgram)).
+    Mosaic: the program's op 90 (CD/2EF7) keeps $BE9A, the $2106 shadow (size-1 in the high nibble, the BG enables in
+    the low one), and HDMA channel 6 feeds the register from it on the arena's lines (CtBattleMosaicRows: the size and
+    the anchor row of each fb row, g_bMosSize / g_bMosSrc). The PPU applies it per BG before priority: every BG pixel of
+    a block is the block's first column's on the anchored row. Every value the programs write enables BG1, BG2 and BG3
+    together (x7, xF), so the blocks are the composite's -- and a block's priority tile covers the sprites over the
+    whole block (the compose's foreground pass reads the same rows). The HUD's lines read their own shadow.
+    `fb` is W wide, the view's column 0 at its column vx (the blocks' columns are the view's); `above` = the composite's
+    line above the picture (the run of line 0 anchors its first blocks there), NULL: the top row stands in for it.
+  ```

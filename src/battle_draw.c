@@ -45,15 +45,9 @@
 #include "battle_draw.h"
 
 // ---- Battle HUD strip ----
-// Drawn over the composed field at renderY CT_BHUD_Y0..+CT_BHUD_H (160..207, or 8..55 for a top strip) from the strip's
-// VRAM image (battle.c CtBattleStripVram; disasm/notes/battle_hud_upload_pipeline.md): the tilemap at word $7800 as the
-// ROM's NMI last uploaded it (BG1 rows 16..21 the window frames, BG3 rows 0..8 the text), never the live state, so
-// every change shows on the frame the cartridge shows it.
-// The whole strip chrome (window bodies with the per-line COLDATA gradient, ch5 HDMA $2132 add on lines 160-183 and
-// subtract on 184-206, the dither in the BG1 4bpp tiles at char word 0x1000; the bevel frames, separators and outer
-// frame) is the opaque BG1 layer. The subscreen is BG1+BG3 and CGWSEL=0, so the field never shows through. Its tiles
-// and colours are the field window's in the player's Window Color, $2991 & 7 (battleHudRenderStrip); the BG3 text is
-// drawn on top.
+// Drawn over the composed field at renderY CT_BHUD_Y0..+CT_BHUD_H from the strip's VRAM image (battle.c
+// CtBattleStripVram): the tilemap at word $7800 as the NMI last uploaded it. BG1 is the opaque window chrome, BG3 the
+// text on top. disasm/notes/battle_hud_render.md, battle_hud_upload_pipeline.md.
 static int g_bhudStripDy;         // the strip's Y origin (0 = the bottom layout, -152 = top), set by battleHudRenderStrip
 char g_bhudShotBand[32];   // the iris band measured on the live compose (CT_BATTLESHOT_FIELD)
 // ASCII -> CT textcode: the inverse of battle.c's ctChar() (battle_boot.md Section 4):
@@ -78,16 +72,9 @@ void battleHudSeedName7E(uint8_t* s7, int id, const char* nm) {
   if (i < 6) s7[0x2C23 + id * 6 + i] = 0x00;   // terminator (record width 6 = <=5 codes + $00)
 }
 // ---- Strip's visible band (disasm/notes/battle_hud_band_anim.md) ----
-// The strip is revealed and hidden by a 23-step centred iris, kept in the table HDMA channel 0 reads, $7E:C867 (ch0 ->
-// $2107, the BG tilemap bases). Every preset CE/EE6E installs puts the strip's register block $BE9B behind one entry of
-// it, which CD/053C / CD/0577 step by two lines (its neighbours by one); a preset with no such entry (08, the boot's
-// D1/F3F4; 0E, the close's end CD/03E3) has no strip on screen. So the band is read from the table, not inferred from
-// the animator's mode (the close's last step leaves $CA1E = 00 while the band is still two lines).
-// HDMA applies entry k from the line after its counter loads, so the entry's first line is the fb row `acc`. Returns 0
-// when no entry points at $BE9B.
-// The message window shares the block: the presets that carry the top box ($CCEC = $10 added to the id, D1/FE5E) put it
-// behind a second $BE9B entry on the side opposite the strip. So the strip's entry is the one inside the strip's own
-// rows (y0..y0+47, the side $2989 bit 1 picks).
+// The band is read from the table HDMA channel 0 reads, $7E:C867: the entry that points at the strip's block $BE9B
+// and lies inside the strip's own rows (the message window's second $BE9B entry sits on the opposite side). The
+// entry's first line is the fb row `acc`. Returns 0 when no entry points at $BE9B.
 static int ctBattleHudBand(const uint8_t* mem, int* top, int* lines) {
   int acc = 0;
   int y0 = CT_BHUD_Y0 + (battleWindowsBottom(mem) ? 0 : (CT_BHUD_Y0_TOP - CT_BHUD_Y0));
@@ -105,26 +92,16 @@ static int ctBattleHudBand(const uint8_t* mem, int* top, int* lines) {
 static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t* vram) {
   if (!mem || !vram || !menuFont) return;
   // ---- Strip origin (disasm/notes/battle_hud_strip_position.md) ----
-  // The HUD has two resting positions and each battle picks one: CF/FB86 `LDA $2989 / AND #02 / LSR A / STA $EC`
-  // ($2989 = field op 0xD8's first immediate, the battle's flags byte), D1/F1DF latches it into $CA22, and D1/FE4C /
-  // CD/05D7 add $CA22 to the HDMA band preset id CE/EE6E installs. $CA22 = 1 -> renderY 160..207, 0 -> renderY 8..55:
-  // the battle's start side (the op-0xD8 operand), then Y flips it (CD/092F); the strip is only translated.
+  // CF/FB86 `LDA $2989 / AND #02 / LSR A / STA $EC`, latched into $CA22 (D1/F1DF): 1 -> renderY 160..207, 0 -> 8..55.
+  // Y flips it (CD/092F); the strip is only translated.
   int bottom = battleWindowsBottom(mem);
   g_bhudStripDy = bottom ? 0 : (CT_BHUD_Y0_TOP - CT_BHUD_Y0);
   // The palettes the strip's BG3 words name (2 = 29xx white, 3 = 2Dxx grey): CGRAM 8..15 as baked (the two phase
   // captures carry the same bytes).
   const uint8_t (*pal8)[4][3] = ctBattleHudPalCmd;
-  // 1. BG1, the frame rows 16..21 of the tilemap at $7800, from what the NMI last uploaded there (CF/E384 `$99E2`; the
-  //    boot's CC/E1B0). The layer is opaque. Details: disasm/notes/battle_hud_render.md.
-  //    The window is the field's, in the player's Window Color: the frame words name tiles F0..FF and 3FC..3FF of the
-  //    $1000 char base, palette 0, which no battle code loads (the location load's C0/6E5C and C0/70E9 put them there;
-  //    fieldWindowFromRom, fieldPaletteText), and CC/E6EC keeps row 0's colours. A pixel is the tile's 4bpp colour p,
-  //    coloured CGRAM[pal * 16 + p] from the live page $2200, then the line's colour math. A tile outside the two runs
-  //    is black.
-  //    The gradient is channel 5's colour math ($C948: CGWSEL CGADSUB COLDATA SETINI), walked from line 0 as the HDMA
-  //    walks it (btFxCompose): a repeat entry transfers its next record every line, a plain one once; COLDATA sets the
-  //    components its bits 5-7 name. Only the fixed colour is modelled (CGWSEL bit 1 clear in every band record);
-  //    CGADSUB bit 0 applies it to BG1, bit 5 to the backdrop, bit 7 subtracts, bit 6 halves.
+  // 1. BG1, the frame rows 16..21 of the tilemap at $7800 as the NMI last uploaded them (CF/E384 `$99E2`; the boot's
+  //    CC/E1B0). The tiles are the field window's (F0..FF and 3FC..3FF of the $1000 char base, palette 0), coloured
+  //    from the live page $2200, then channel 5's colour math ($C948). disasm/notes/battle_hud_render.md.
   long romLen = 0; const uint8_t* rom = CtBattleRom(&romLen);
   const uint8_t* winTiles = CtRomPtr(rom, romLen, 0x3F9E10L + (long)(mem[0x2991] & 7) * 0x280, 0x280);   // C0/6E5C's source
   uint8_t mathOp[CT_BHUD_H], mathFix[CT_BHUD_H][3];
@@ -176,14 +153,9 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
       }
     }
   }
-  // 2. BG3, the text rows of the same tilemap, from what the NMI last uploaded (CF/E338: the posted $0CC0 command level,
-  //    $A6E1 tech list or $0E80 item list into rows 1..6; rows 0 and 7..8 the boot's CC/E0AF), every cell as its word
-  //    says: tile w & 3FF, palette (w >> 10) & 7, V-flip bit 15, H-flip bit 14.
-  //    Which line: per strip line the HDMA's BG3 scroll record, 4 bytes from $BEAB (top strip) or $BF6B (bottom), staged
-  //    by D1/F388-F3C2 at the boot, so scanline S = renderY + 1 shows BG3 line (S + VOFS) & FF.
-  //    Which cells draw: mode 1 with BG3's priority bit ($2105 bit 3): a word with the priority bit (13) is the front
-  //    layer; one without it is the back layer, hidden under BG1's opaque window. Every glyph word the ROM writes has it
-  //    (font tile 0x100 + code; the battle VRAM's char base $A000 holds CT_ASSET_MENUFONT); cleared cells do not.
+  // 2. BG3, the text rows of the same tilemap (CF/E338's upload). Per strip line the HDMA's BG3 scroll record, 4 bytes
+  //    from $BEAB (top strip) or $BF6B (bottom), picks the line; only words with the priority bit (13) show, the others
+  //    lie under BG1's opaque window ($2105 bit 3). disasm/notes/battle_hud_render.md.
   int tbl = bottom ? 0xBF6B : 0xBEAB;
   for (int ry = 0; ry < CT_BHUD_H; ry++) {
     int y = CT_BHUD_Y0 + g_bhudStripDy + ry;
@@ -206,11 +178,9 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
     }
   }
 }
-// The strip drawn through the iris band. The passes above write at absolute framebuffer positions; the band is applied
-// by restoring the rows it does not cover, as the HDMA leaves the frame underneath outside the band. A full band
-// touches nothing.
+// The strip drawn through the iris band: the rows the band does not cover are restored (battle_hud_band_anim.md).
 // `vram` is the strip's VRAM image (CtBattleStripVram of the live host); NULL for a WRAM-only fixture, whose image is
-// then what the NMI would upload from it (CtBattleStripVramSeed).
+// what the NMI would upload from it (CtBattleStripVramSeed).
 void CtBattleHudRender(uint8_t* fb, const uint8_t* mem, const uint8_t* vram) {
   if (!mem) return;
   static uint8_t seed[CT_BSTRIP_VRAM_SIZE];
@@ -232,18 +202,10 @@ void CtBattleHudRender(uint8_t* fb, const uint8_t* mem, const uint8_t* vram) {
 }
 
 // ---- Battle entry stance (disasm/notes/battle_stance.md part 2) ----
-// The battle module clears the field object arrays at boot (C1:CE04) and builds its own OAM $7E0700 of combatant sprites
-// only, so the field object layer is suppressed in the battle compose (the caller) and the combatants are drawn here
-// over the field BG; the HUD strip draws over them. Geometry, tiles and palettes: src/battle_stance.h
-// (tools/_gen_battlestance.py). Each OBJ is a 16x16 cell of 8x8 sub-tiles T, T+1, T+0x10, T+0x11 (4bpp, colour 0
-// transparent), drawn highest OAM index first so index 0 ends on top; the engine buffer already carries the +8 top
-// overscan. A dead combatant is not drawn (enemy alive-list $AF02[slot] == 0xFF, writer C1:B2C3; dead flag block+0x1D
-// bit 7, C1/ED04).
-// Not ported: the idle bob of the settled stance, and the diagonal slash effect (OBJ tiles 0x0C0-0x0DF, pal0;
-// battle_actionfx.md P3), which has no baked tiles; only the flash palette swap and the damage popups are drawn.
-// The entrance is the ROM's own pose ladder, published into $9907 (pcPub) and drawn by battleStanceRender.
-// CT_BATTLE_COMBAT_LIVE_F: the frames after the module boot at which the HUD and stance have settled (the HUD's own gate
-// too). It is distinct from battle.c CT_BATTLE_INTRO, the ATB combat start: the combatants idle between the two.
+// The battle builds its own OAM $7E0700 of combatant sprites (the boot clears the field object arrays, C1:CE04),
+// drawn here over the field BG and under the HUD strip. A dead combatant is not drawn ($AF02[slot] == 0xFF, writer
+// C1:B2C3; dead flag block+0x1D bit 7, C1/ED04).
+// CT_BATTLE_COMBAT_LIVE_F: the frames after the module boot at which the HUD and stance have settled.
 #define CT_BATTLE_COMBAT_LIVE_F 82
 
 // The enemy idle animation is clocked in battle.c: the $A4 group scheduler (three advances every five frames) and the
@@ -253,34 +215,17 @@ void CtBattleHudRender(uint8_t* fb, const uint8_t* mem, const uint8_t* vram) {
 #define CT_BATTLE_IDLE_DWELL_F 10   /* no reader: the mean of the group scheduler's 13/7 visit gaps */
 
 // ---- Battle sprite z-order (disasm/notes/battle_sprite_zorder.md) ----
-// CF/E83F-E8B2 sorts the render objects by screen Y every frame. Objects 0x0C..0x16 (combatants 0..10) that are present
-// (FE845 `LDA $96E9,Y` = $96F5[cmb], set by the boot's CC/E63D) get a body entry keyed by $1D17,obj = $1D23+cmb, the
-// live screen Y (id | 0x40). A combatant whose $A5C1/$A5CD byte is set (an airborne or upper-body enemy, record
-// E4:F600 +4 bit 7) gets a second entry keyed FE, always frontmost (id without bit 6). FE87B's selection sort puts the
-// largest key first (ties keep the lower object in front; an absent object is not in the list at all), and the OAM
-// cursor starts at entry 4 (FE8AF; 0-3 are the hand/bracket). Lower OAM index is in front, so PCs and enemies
-// interleave by Y.
-// The compose (CF/E8B4) walks the list front-first: the FE entry draws the cells and their effect objects (CF/EDB8 /
-// CF/EDF7) and marks the object drawn ($1D39 = 80); the body entry then draws only the shadow (CF/EA8A) and, with
-// bit 6, the afterimages (FE912).
+// CF/E83F-E8B2 sorts the present render objects by screen Y every frame ($1D23+cmb; an $A5C1/$A5CD combatant gets a
+// second entry keyed FE, always frontmost); the compose CF/E8B4 walks the list front-first, lower OAM index in front.
 static int g_bDrawOnly = -1;      // -1 = draw everyone; else only this combatant (the sorted walk's filter)
 // Per screen pixel of a CAMW x CAMH frame: the OBJ PRIORITY (0-3) of the combatant whose cells won it in
 // battleCombatantsRender, 0xFF where none drew. NULL = not recorded (the headless vehicles). See the battle compose.
 /* g_bObjPrioMask: declared with plot(), which stamps it */
 #define BATTLE_ZSKIP(cmb) (g_bDrawOnly >= 0 && (cmb) != (g_bDrawOnly))
-// Until the fight's first compose is on the screen the OAM is the FIELD's. The boot's NMI uploads no OAM (`$7E` = 0,
-// CD/09F1) and the frame service's compose first runs on the frame of the band's arm (CF:EB60's first store of the
-// mirror `$0700`, the row `$CA1E/$CA1F` take FF / 17), so the pictures of the boot show the field's last upload: the
-// sprites in the order C0/B2A5 walked the draw list -- the bucket heads `$0E00,Y` from $7E down, each chain through
-// `$0E81,X`, the priority group first (`$0F80 & 0C`, C0/B334) -- as C0/0918 saved the object page to $7F:2000 at the
-// entry. MEASURED on the rule's cartridge, playthrough leg 74 (the fight from f589, four reptites on one foot line):
-// the mirror's last field store is on f587, `$98CA` runs 01-04 on f638-f641, the compose's first store and the band's
-// seed are on f642; the pictures f590-f643 keep OAM 28-43 = objs 12, 11, 10, 9 (the saved list's bucket 5E; slots 3, 2,
-// 1, 0 by `$01A3+slot`), then the party 1, 2, 3 (bucket 46) -- cmb 6 in front of 5, 4, 3 -- and from f644 the compose's
-// (a tie keeps the lower object in front: 3, 4, 5, 6). The port drew the boot with the compose's sort (162 px a picture).
-// The port draws the combatants at their staged places with their staged poses, which are the field's; an object of the
-// field's list that is no combatant is not drawn (not measured: no such fight read yet).
-// g_bFieldOam = the live page ($7E, with the save at +$12000) while the picture's sprites are the field's, else NULL.
+// Until the fight's first compose is on the screen (CF:EB60's first store of the mirror `$0700`) the OAM is the
+// field's last upload, in the order C0/B2A5 walked the draw list as C0/0918 saved it to $7F:2000. g_bFieldOam = the
+// live page ($7E, with the save at +$12000) while the picture's sprites are the field's, else NULL.
+// battle_sprite_zorder.md, Host drawing notes.
 const uint8_t* g_bFieldOam;
 static int battleFieldOamOrder(const uint8_t* live, const uint8_t* mem, int* out) {
   const uint8_t* sv = live + 0x12000 - 0x0920;               // the saved page: $0920..$1DFF at $7F:2000
@@ -308,14 +253,9 @@ static int battleFieldOamOrder(const uint8_t* live, const uint8_t* mem, int* out
   }
   return n;
 }
-// ...and the cells' OBJ PRIORITY in those pictures is the field's too. The fight's own -- `$99B5 + cmb`, CC/E3F9's copy of
-// `$A5E3 = ($2989 & 10) | 20` (CF/FBAE) -- reaches OAM only through the compose (CF/EB46 `AND #C1FF / ORA $36`), so until
-// its first upload every cell keeps the attribute its field object's template gave it (C0/CD47..: `$0C00,X` / `$0C01,X`).
-// MEASURED on the rule's cartridge, playthrough leg 61 (Truce Canyon's fight from f2387): OAM 44-51, object 11's cells,
-// read attribute 22 (priority 2) on f2387-f2447 and the same tiles at entries 4-11 read 32 on f2448, the picture after
-// the compose's first store (CF:EB60, f2446); `$A5E3` / `$99B5..` take 30 on f2442. The enemy's wing stays behind the
-// foliage's priority tiles for the boot's 60 pictures; the port drew it in front (62 px a picture).
-// One priority a combatant: the pair's first byte. NOT MEASURED: an object whose two halves differ through a boot.
+// ...and the cells' OBJ priority in those pictures is the field's too: the fight's own (`$99B5 + cmb`, CC/E3F9's copy
+// of `$A5E3`) reaches OAM only through the compose (CF/EB46). One priority a combatant: the pair's first byte
+// (`$0C00,X`). battle_sprite_zorder.md, Host drawing notes.
 static int battleCmbObjPrio(const uint8_t* mem, int cmb) {
   if (g_bFieldOam && cmb >= 0 && cmb < 11) {
     const uint8_t* live = g_bFieldOam; const uint8_t* sv = live + 0x12000 - 0x0920;   // the saved page ($7F:2000)
@@ -360,12 +300,8 @@ static const uint16_t* battleFlashPalFor(const CtBattleHost* h, int idx) {
 }
 
 // ---- Run-off's live CGRAM page (battle_flee.md 5.2; battle.c battleObjSlotMode5) ----
-// FD/E5A4 writes the words
-// [dst, dst+cnt) of the live page $7E2200 from the base page $7E2000 as (acc * c) >> 8 per 5-bit component
-// (FD/E64F: `STA $4202` = acc, `STA $4203` = the component, `LDA $4217` = the product's high byte; B and G are
-// shifted into the byte first and masked back). battle.c keeps that page as one factor per 16-word palette
-// (h->palK: -1 = the base page, else the acc); the draws below apply it -- the enemies' OBJ palettes 1-3 and the
-// arena's BG palettes 1-7 fade to black while OBJ palette 0/5-7 (the PCs) and BG palette 0 (the HUD) hold.
+// FD/E5A4 writes the live page $7E2200 from the base page $7E2000 as (acc * c) >> 8 per 5-bit component (FD/E64F).
+// battle.c keeps one factor per 16-word palette (h->palK: -1 = the base page, else the acc); the draws apply it.
 static int battleFleePalK(const CtBattleHost* h, int cgramPal) {
   return (h && cgramPal >= 0 && cgramPal < 16) ? h->palK[cgramPal] : -1;
 }
@@ -383,11 +319,9 @@ static uint16_t battleFleePalWord(uint16_t w, int k, int kind) {
   if (mask & 4) b = battleFleePalC(b, k, kind);
   return (uint16_t)(r | (g << 5) | (b << 10));
 }
-// Combatant `cmb`'s OBJ palette (its OAM attribute bits 1-3, $993C,X: BT_OBJPAL) through the live page: `src` untouched
-// while the page is the base one, else the scaled copy written into `tmp`.
-// An enemy's colours 13-15: E4/0000's record holds twelve (1-12, CtBattleEnemyPalRom); the row's last three are whatever
-// the OBJ page holds -- on the cartridge 7FFF, CF/E5AA's pulsing grey and 14A5 (FF:9E0A) -- and a sheet may index them:
-// Magus's cells 042 / 044 use colour 15 (playthrough leg 95 f17100 / f51300 / f78000, drawn black from the zeroed entry).
+// Combatant `cmb`'s OBJ palette ($993C,X: BT_OBJPAL) through the live page: `src` untouched while the page is the
+// base one, else the scaled copy in `tmp`. An enemy's colours 13-15 are the OBJ page's, not E4/0000's record (which
+// holds 1-12, CtBattleEnemyPalRom). battle_flee.md, Host drawing notes.
 static void battleEnemyPalTail(const CtBattleHost* h, int cmb, uint16_t* pal) {
   if (!h || cmb < 0 || cmb >= 11) return;
   const uint8_t* row = (const uint8_t*)h->fxCgram + (8 + ((BT_OBJPAL(h, cmb) >> 1) & 7)) * 32;
@@ -400,24 +334,13 @@ static const uint16_t* battleFleeObjPal(const CtBattleHost* h, int cmb, const ui
   for (int i = 0; i < 16; i++) tmp[i] = battleFleePalWord(src[i], k, kind);
   return tmp;
 }
-// The BG-side effect of the run-off, drawn on the arena composite before the sprites (like the song and Cyclone
-// darkens beside it in the compose). The BG palettes' live page (the objslot record $05A4 over CGRAM $10..$7F) is not
-// drawn here: the arena is baked with the battle's CGRAM itself, word by word (main's `battlePhase` leg:
-// CtFieldSceneSetCgram(liveHost.fxCgram)).
-//   Mosaic: the program's op 90 (CD/2EF7) keeps $BE9A, the $2106 shadow (size-1 in the high nibble, the BG enables in
-//   the low one), and HDMA channel 6 feeds the register from it on the arena's lines (CtBattleMosaicRows: the size and
-//   the anchor row of each fb row, g_bMosSize / g_bMosSrc). The PPU applies it per BG before priority: every BG pixel of
-//   a block is the block's first column's on the anchored row. Every value the programs write enables BG1, BG2 and BG3
-//   together (x7, xF), so the blocks are the composite's -- and a block's priority tile covers the sprites over the
-//   whole block (the compose's foreground pass reads the same rows). The HUD's lines read their own shadow.
-//   `fb` is W wide, the view's column 0 at its column vx (the blocks' columns are the view's); `above` = the composite's
-//   line above the picture (the run of line 0 anchors its first blocks there), NULL: the top row stands in for it.
+// The run-off's mosaic on the arena composite, before the sprites: program op 90 (CD/2EF7) keeps $BE9A, the $2106
+// shadow, and HDMA channel 6 feeds it on the arena's lines (CtBattleMosaicRows -> g_bMosSize / g_bMosSrc). `fb` is W
+// wide with the view's column 0 at vx; `above` = the composite's line above the picture, or NULL. battle_flee.md.
 uint8_t g_bMosSize[CAMH]; int16_t g_bMosSrc[CAMH]; int g_bMosOn;
-// The fight's sprites and strip as the NMI uploaded them (disasm/notes/battle_picture_lags.md): what a frame computes
-// for them is on the screen a frame later -- the OAM mirror the frame service's compose built (battle.c
-// CtBattleOamShown) and the strip's posted image (CF/E334-E3C0: g_bStripShown, the image as the frame before left it,
-// copied before the frame's tick on CD/088D's gates) -- while the registers HDMA feeds from the shadows the service
-// writes on line 64 (the mosaic, the bands, the effect layer's) are read in the frame itself.
+// The fight's sprites and strip as the NMI uploaded them, a frame after they were computed: the compose's OAM mirror
+// (battle.c CtBattleOamShown) and the strip's posted image (CF/E334-E3C0: g_bStripShown). The registers HDMA feeds
+// from the line-64 shadows are read in the frame itself. disasm/notes/battle_picture_lags.md.
 CtBattleHost g_bOamHost; uint8_t g_bStripShown[sizeof ((CtBattleHost*)0)->stripVram]; int g_bStripOn;
 void battleMosaicApply(uint8_t* fb, int W, int vx, const uint8_t* above, uint8_t* pre) {
   memcpy(pre, fb, (size_t)W * CAMH * 3);
@@ -434,12 +357,9 @@ void battleMosaicApply(uint8_t* fb, int W, int vx, const uint8_t* above, uint8_t
 }
 
 // ---- Computed formation anchor (battle_stance.md ADDENDUM 8, A8.1/A8.3) ----
-// A combatant's screen anchor is computed from its live staged record, so each enemy renders at its own position:
-//   footScreen = (16*relX + fineX, 16*relY + fineY)   (the camera is folded into `rel` at staging, A8.2's $1D0A/$1D0E)
-//   anchor (min-corner) = footScreen + extent[sprite]  (the per-sprite art reach)
-// Enemy record = $29BF + 12*slot: +0 relX, +1 relY, +2 fineX, +3 fineY, +6 == 0 valid. The extents are A8.1's table.
-// Returns the render delta = computed anchor - `baked` reference anchor (added to every baked cell/cursor/popup
-// position): 0 when the staged record reproduces the bake or is invalid, the live offset otherwise.
+// footScreen = (16*relX + fineX, 16*relY + fineY) from the staged record $29BF + 12*slot (+0 relX, +1 relY, +2 fineX,
+// +3 fineY, +6 == 0 valid); anchor = footScreen + extent[sprite]. Returns the delta from the `baked` anchor (0 when
+// the record reproduces the bake or is invalid).
 static void battleEnemyAnchorDelta(const uint8_t* mem, int slot, int extX, int extY,
                                    int bakedX, int bakedY, int* dx, int* dy) {
   const uint8_t* r = mem + 0x29BF + slot * 12;
@@ -507,12 +427,9 @@ static int battleMarleAtkPose(const uint8_t* mem, const CtBattleHost* h, int* md
   if (mdx) *mdx = 0; if (mdy) *mdy = 0;
   if (!h || !h->actActive) return -1;
   if (h->ascOn) return -1;                                        // a running script poses her (the pose engine)
-  // ...and so does an action that HAS a script, to its last frame: a tech, a physical running its own, an item (battle.c
-  // battleSkeleton's three gates for Crono's baked swing). After the close's wipe (CC/F06B, C1/4119) no script is live
-  // and the action is still open for the walk of the victims (C1/4138-41BA); her picture is the pose it published,
-  // `$9907,X`. MEASURED on the rule's cartridge, playthrough leg 29 (Marle, seat 2, uses a Revive on Lucca, seat 1): on
-  // f2116-f2119, the close's four frames, Lucca stands and Marle stands at her own place with her pose D9; the port drew
-  // the baked trajectory's last pose at seat 1's anchor -- Marle on Lucca's spot -- and no Marle at hers (837 px each).
+  // ...and so does an action that has a script (a tech, a physical running its own, an item), to its last frame: after
+  // the close's wipe (CC/F06B, C1/4119) the picture is the pose it published, `$9907,X`.
+  // battle_stance.md, Host drawing notes.
   if (h->actTechId > 0 || h->actPhysScript || h->actItemId > 0) return -1;   // (THE SCRIPT'S ACTION)
   int atk = h->actAttacker;
   if (atk < 0 || atk >= 3 || mem[0x2980 + atk] != 1) return -1;   // not Marle (PC seat, char id 1)
@@ -535,12 +452,9 @@ static void battleBlitCell(uint8_t* fb, const uint8_t (*tiles)[32], int ntile, i
                            int bx, int by, const uint16_t* palw, int hf, int vf);   // fwd (defined below)
 
 // ---- Status icon OBJ (battle_status_render.md sections 3/6) ----
-// Drawn from the ROM's record table at the combatant's live foot + the record's (dx,dy). The icon is what the machine
-// holds: $A48E armed, $A4D0 the group, $A4DB the cursor the OAM builder advances every $A4C5 frames (battle.c
-// battleIconBuildFrame / battleIconDispatch), cycling the group's 4 records; for sleep a 2-frame tile swap
-// 0x1A6 <-> 0x1C6 at a 10-frame dwell, dx/dy constant at (-8,-48).
-// Not verified against an oracle frame: no pinned fight reaches a slept combatant (stageAll zeroes the status bytes);
-// that needs the sleeppatch ROM copy of battle_status_render.md section 8.
+// Drawn from the ROM's record table at the combatant's live foot + the record's (dx,dy): $A48E armed, $A4D0 the
+// group, $A4DB the cursor the OAM builder advances every $A4C5 frames (battle.c battleIconBuildFrame).
+// Not verified against an oracle frame (no pinned fight reaches a slept combatant).
 static void battleStatusIconRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h,
                                    int cmb, int footX, int footY) {
   if (!fb || !mem || cmb < 0 || cmb > 10) return;
@@ -568,11 +482,9 @@ static void battleStatusIconRender(uint8_t* fb, const uint8_t* mem, const CtBatt
   g_bObjPalCur = keepPal;
 }
 
-// Song flinch (battle_gato_polish.md item 3): during an enemy song's effect window its target PC plays its react pose.
-// The live pose engine draws it: the song's script CD/61F0[0x10] = CD/9EDA arms the victim's window from its track 3
-// (anim 9: Crono 6E/6E/6F/70, Marle 5A/5A/5B/5C by facing), published facing-resolved and drawn by battleStanceRender's
-// ascPmPose branch. This keeps the gate (rel 42-236, selector $9877 == 0x10, an enemy action) and returns -1 (draw the
-// idle stance), also for a host with no live script (the RENDERWRAM synthetic render).
+// Song flinch (battle_gato_polish.md item 3): the gate only (rel 42-236, selector $9877 == 0x10, an enemy action).
+// The live pose engine draws the flinch (CD/61F0[0x10] = CD/9EDA arms the victim's window); this returns -1 (the
+// idle stance).
 static int battleSongFlinchPose(const uint8_t* mem, const CtBattleHost* h, int who) {
   if (!mem || !h || !h->actActive || h->actAttacker < 3) return -1;   // an enemy action must be live
   if (mem[0x9877] != 0x10) return -1;                                 // the SONG tech selector only (C1/469A)
@@ -616,15 +528,9 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
     // The pose-window ladder owns the seat whenever it has published (the victory celebration, or the one-shot fallen
     // pose): the ROM's machine, one per-charId window read out of E4:ptrA/ptrB.
     int ladderPose = CtBattlePcLadderPose(h, seat);
-    // The celebration never blanks a seat. The victory stager C1/356D and its copier C1/35DD write $5DF1 (the +$28
-    // window), $922D (dwells), $9245 (poses) and $5DBD/$5DC1, never $9907,X, the published pose C1/1C66 builds the
-    // seat's cells from. The first publish lands only on the stepper's second call (C1/369A `LDA $E5 / BNE / INC $E5 /
-    // RTS`), staggered by the per-seat dwell 1+seat, and until then the ROM keeps drawing what the seat showed. -1 means
-    // "the ladder is not the drawing owner": the seat falls through to its idle stance (pcPub), as the ROM's OAM
-    // stager reads $9907 every frame, and $9907 holds a pose for a present seat from the boot's first publish on
-    // (CtBattleBegin, C1/34A7), a dead seat included.
-    // A published ladder pose owns the seat, so none of the hand-offs below apply while it is up: in the ROM the idle
-    // stepper does not run again until the window ends.
+    // The celebration never blanks a seat: the victory stager C1/356D and its copier C1/35DD never write $9907,X, and
+    // the first publish lands on the stepper's second call (C1/369A). -1 = the ladder is not the drawing owner: the seat
+    // falls through to its idle stance (pcPub). A published ladder pose owns the seat. battle_pc_pose_ladder.md.
     if (ladderPose < 0 && charId == 0 && cronoAtk) continue;   // Crono mid-swing -> battleAttackRender
     if (ladderPose < 0 && charId == 1 && marleAtk) continue;   // Marle crossbow -> battleMarleAttackRender
     const uint8_t* r = mem + 0x29B0 + seat * 5;            // staged foot = 16*rel + fine (the anchor identity)
@@ -633,12 +539,9 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
     // record above is that foot until something moves it (the victim track's A9 recoil does); enemies draw at their
     // live foot too (battleEnemyLiveDelta).
     if (h && h->mvInited && seat >= 0 && seat < 3) { footX = BT_LIVEX(h, seat); footY = BT_LIVEY(h, seat); }
-    // The colours are the seat slot's CGRAM row, not a per-character table. CC/E6F8 gives seats 0/1/2 OBJ palettes
-    // 5/6/7 ($9888 = 0A/0C/0E) and CF/E3C0 uploads the live page every NMI; the rows hold the field's own palette for
-    // whoever sits there (CC/E6EC copies the base page) plus the weapon colours CC/E739 writes. The row is the OAM
-    // attribute's palette field, $993C as the compose read it (h->objPalShown): $9888's value until program op C9
-    // (CD/1B78) moves the combatants to palette n^4 and op E1 (D1/E70A) swaps the page's rows 1-3 and 5-7. A seed
-    // render (no live host) keeps the staged byte.
+    // The colours are the seat slot's CGRAM row: CC/E6F8 gives seats 0/1/2 OBJ palettes 5/6/7 ($9888 = 0A/0C/0E). The
+    // row is the OAM attribute's palette field, $993C as the compose read it (h->objPalShown); a seed render (no live
+    // host) keeps the staged byte. battle_stance.md, Host drawing notes.
     uint16_t livePal[16];
     { int slot = (h ? (h->mvInited ? h->objPalShown[seat] : BT_OBJPALDEF(h, seat)) : (0x0A + 2 * seat)) >> 1 & 7;
       const uint8_t* src = h ? h->fxCgram + (128 + slot * 16) * 2 : mem + 0x2300 + slot * 32;
@@ -674,14 +577,10 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
       } }
     int poseIdx;
     // ---- Victim flinch (disasm/notes/battle_enemy_anim_script.md sec. 7.2) ----
-    // An enemy action's strike super arms the victim's own pose window (the Hetake's `1E 44` -> CE/DB10 carries `06 05`;
-    // GATO's scripts arm anim 9); the pose engine publishes it, and the victim holds the flinch until the idle stepper
-    // re-publishes at the window's end (C1/2E89). ascPmPose[seat] is that published index (facing-resolved) and ascOn
-    // bounds it to the action window, so the publish, when present, owns the seat. The same publish carries a PC tech's
-    // caster and co-actor poses (battleAscSetPos has no PC gate: C1/5135/C1/6299 split on the track only). A PC
-    // physical arms no script, so its swing reaches battleAttackRender through cronoAtk above.
-    // (a pose the ladder published on its last pass is not in VRAM yet: battle.c CtBattlePcTileHeld)
-    // (...its TILES: the cells stand where the published record puts them, ctAnimengPcBlitOn)
+    // The pose engine's publish (ascPmPose[seat], bounded by ascOn) owns the seat when present: a victim's flinch until
+    // the idle stepper re-publishes (C1/2E89), a PC tech's caster and co-actor poses alike.
+    // (a pose the ladder published on its last pass is not in VRAM yet: battle.c CtBattlePcTileHeld; the cells stand
+    // where the published record puts them, ctAnimengPcBlitOn)
     const int tileHeld = (h && h->mvInited && !(h->ascOn && h->ascPmPose[seat] >= 0) && flinch < 0) ? CtBattlePcTileHeld(seat) : -1;
     if (ladderPose >= 0) poseIdx = ladderPose;             // the ladder wins: it only publishes while
                                                            //   the seat is celebrating or fallen
@@ -760,27 +659,19 @@ static void battleBlitCell(uint8_t* fb, const uint8_t (*tiles)[32], int ntile, i
   battleObjCellEnd();
 }
 
-// The hurt flash's pal4 white swap (battle_actionfx.md P3) for the enemy layers: the combat-live enemy is drawn by
-// battleGatoRender/battleHetakeRender, not battleStanceRender, so the swap is applied there too. Per combatant:
-// h->flashTarget is the combatant index (battle.c battleAdvanceAction) and h->fxFlashPal >= 0 marks the window live, so
-// only the struck enemy flashes. A tech may pulse its whole hit set (battle_tech_cyclone_fx.md: Cyclone blinks every
-// victim its radius selected, 4f on / 5f off), which battle.c publishes as the per-combatant fxScriptFlashMask.
+// The hurt flash's pal4 white swap for the enemy layers (battle_actionfx.md P3): h->flashTarget is the struck
+// combatant while h->fxFlashPal >= 0; a tech's whole hit set pulses through fxScriptFlashMask
+// (battle_tech_cyclone_fx.md).
 static int battleEnemyFlashing(const CtBattleHost* h, int idx) {
   if (!h || idx < 0 || idx >= 11) return 0;
   if (h->fxScriptFlashMask & (1 << idx)) return 1;
   return h->fxFlashPal >= 0 && h->flashTarget == idx;
 }
 
-// GATO combat animation (battle_stance.md ADD5 A5.2 idle; battle_actionfx.md A4 claw swipe). Replaces GATO's static
-// stance once combat is live; pre-combat GATO is static, a dead GATO is not drawn (alive-list FF). Draws either:
-//  - the 3-frame claw swipe while GATO's own action window animates (A4: fixed rear-up OAM ctGatoSwipeObj, tiles
-//    0x80-0x9F streamed in GS1/GS2/GS3 by rel = frame - dispatch; the GS2 strike at rel 27 = CT_GATO_STRIKE), or
-//  - the idle cycle (A5.2, ctGatoIdleTrajV2): a steady +-1 px body bob, no feet (footDY = 0), alternating
-//    I0_armsRest (kf6) / I1_armsSwap (kf7) by the trajectory's `arm` bit; the 12-cell body bobs together (S4.3).
-// battle_crit.md sec. C: the Crono crit screen flash. The background washes toward white while the sprites stay normal
-// (BG palettes brighten, OBJ untouched), so the framebuffer is brightened after the field BG is composited and before
-// the combatant sprites are drawn (the call site). Sharp onset at the crit strike, then a linear fade over the slash's
-// duration; intensity = critFlashLeft / duration. Marle's crits never set critFlashLeft.
+// GATO combat animation (battle_stance.md ADD5 A5.2 idle; battle_actionfx.md A4 claw swipe): the 3-frame claw swipe
+// while GATO's own action window animates, else the idle cycle (ctGatoIdleTrajV2).
+// The Crono crit screen flash (battle_crit.md sec. C): the BG washes toward white before the sprites are drawn, a
+// sharp onset then a linear fade; intensity = critFlashLeft / duration.
 #define CT_CRIT_FLASH_PEAK 28   // peak lerp-toward-white % (battle_crit.md sec. C.2: fb-mean 80->~126 = ~+0.28)
 void battleCritFlashRenderN(uint8_t* fb, size_t npx, const CtBattleHost* h);
 void battleCritFlashRender(uint8_t* fb, const CtBattleHost* h) { battleCritFlashRenderN(fb, (size_t)CAMW * CAMH, h); }
@@ -803,22 +694,11 @@ static int battleGatoSinging(const uint8_t* mem, const CtBattleHost* h) {
 // battleFxPalStage), drawn through the live page (the arena baked with the battle's CGRAM), as the run-off's fade and
 // X-Strike's `80 02 C0`.
 
-// The song's spotlight is the arena's own colour math (CtBattleFxLayerCompose): its program's BG3 beam on the sub
-// screen (TS = 04) added to BG1/BG2 (CGADSUB = 03, no half) over lines 0-160, with the room's palettes faded down under
-// it.
-// The battle's message window, as the cartridge shows it (disasm/notes/battle_message_window.md): 24 lines of the band
-// preset the open window selects ($CCEC = $10 added to the id, D1/FE5E) with BG1 and BG3 on the main screen (ch4, TM = 05),
-// both reading the tilemap at VRAM $7800 (ch0's block $BE9B), each at its own scroll:
-//   BG1  ch1's record $CA02 (the window below: vofs FF27, D1/F35F) or $CA06 (above: 00D7): its lines 224-247, the frame
-//        rows 28-30. The tiles are the field window's (FF/9E10 + colour * $280: F0-FF and 3FC-3FF, as the strip's
-//        frames), coloured from the live page $2200 and through the line's colour math -- ch5's records $C0EF + 4 * line
-//        (CGWSEL CGADSUB COLDATA SETINI, built by D1/F88C: add 8..1, subtract 0..7, none on the last line).
-//   BG3  ch3's record $CA0E (below: 000D) or $CA12 (above: 00BD): its lines 198-221, the text rows 24-27. The tiles are the
-//        strip the text engine drew at $7E:B400 (C2/0003 / C2/0009, battle.c battleMsgVwfBegin / battleMsgVwfRun): tiles
-//        100-11F at $B400 and 130-14F at $B600, 2 bpp, the palette the word names (2: CGRAM 8-11). A word without the
-//        priority bit lies under BG1's opaque window ($2105 = 09, ch6's $C14F); the blank tile 1FF draws nothing.
-// The rows are the boot's image (CC/E4FC-E563 builds it at $7E:7FFD and uploads it; battle.c CtBattleMsgWindowRows):
-// twelve rows from row 24. WRAM's copy does not last the fight, VRAM's does.
+// The song's spotlight is the arena's own colour math (CtBattleFxLayerCompose).
+// The battle's message window (disasm/notes/battle_message_window.md): 24 lines of the band preset with BG1 and BG3
+// reading the tilemap at VRAM $7800 -- BG1 at ch1's record $CA02 / $CA06 (the frame rows 28-30), BG3 at ch3's $CA0E /
+// $CA12 (the text rows 24-27, the strip the text engine drew at $7E:B400). The rows are the boot's image
+// (CC/E4FC-E563; battle.c CtBattleMsgWindowRows).
 static uint16_t battleMsgWindowWord(int row, int col) {
   if (row < 24 || row >= 36) return 0;
   const uint8_t* b = CtBattleMsgWindowRows() + (row - 24) * 0x40 + (col & 31) * 2;
@@ -876,18 +756,9 @@ static void battleMsgWindowDraw(uint8_t* fb, const uint8_t* mem, const uint8_t* 
     }
   }
 }
-// The window is up while its band preset is: `$CCEC = $10` (CD/028C, CD/0302, CD/0332; cleared by CD/01FD and the dwell
-// service D1/E7EC), whatever the message -- the strip holds what the engine drew for it, typed or whole. The victory's
-// lines keep their box in the results machine's phases instead (battle.c battleResultsTick: up in a line's phases 0 and
-// 1, from the end of the 3+64+7 hold -- less the 64 when C1/35A9 returned early, $2989 bit 0); their text is the strip's
-// too (battleResultLinePost).
-// The window sits opposite the HUD strip: both are placed by the same band presets (battle_hud_strip_position.md) --
-// preset $12 the strip at renderY 8..55 and the window at 184..207, preset $13 the window at 8..31 and the strip at
-// 160..207.
-// The window's band is the installed table's: the presets with `$CCEC` = $10 in their id (D1/FE5E) put a second $BE9B
-// entry in $7E:C867, outside the strip's rows (ctBattleHudBand). D1/FE70 installs a preset on the NMI after its request
-// (`INC $CA24`), so the band opens and closes a frame after `$CCEC` changes -- while the text tiles follow the strip a
-// half a frame (battle.c battleMsgStripUpload). Returns the entry's lines (0: no window on screen), *top its first row.
+// The window is up while its band preset is (`$CCEC = $10`), opposite the HUD strip: the preset's second $BE9B entry
+// in $7E:C867, outside the strip's rows (ctBattleHudBand). Returns the entry's lines (0: no window on screen), *top
+// its first row. disasm/notes/battle_message_window.md.
 static int ctBattleMsgBand(const uint8_t* mem, int* top) {
   int acc = 0;
   int y0 = CT_BHUD_Y0 + (battleWindowsBottom(mem) ? 0 : (CT_BHUD_Y0_TOP - CT_BHUD_Y0));
@@ -997,10 +868,9 @@ static void ctAnimengGatoBlit(uint8_t* fb, int idx, int footX, int footY, const 
 }
 
 // ---- Anim engine, stage 3: the PC pose engine, parallel to GATO's above ----
-// The same builder and compose (builder sec. 6: C1/1C4A's 7 callers cover both PCs and enemies); only the tick source
-// (the PC tick C1/2E00) and the 4-cell record form differ. The PC records (animeng_e3_pc.h) carry the 4 (dx,dy) OAM
-// positions and the 16 cell-words that gather the pose tiles from the ROM sheet (animeng_sheet_pc.h); the windows
-// (animeng_e4_pc.h) select the E3 index per idle state / attack pose. Poses are foot-relative (the mover owns travel).
+// The same builder and compose (C1/1C4A); the tick source (C1/2E00) and the 4-cell record form differ. Records:
+// animeng_e3_pc.h, tiles: animeng_sheet_pc.h, windows: animeng_e4_pc.h. Poses are foot-relative.
+// battle_animeng_builder.md.
 static const CtAnimengPcRec* ctAnimengPcRec(const CtAnimengPcRec* t, int n, int idx) {
   for (int i = 0; i < n; i++) if (t[i].idx == idx) return &t[i];   // sparse idx -> record (~10 entries)
   return 0;
@@ -1036,16 +906,10 @@ static int ctPcPoseBind(int charId, CtPcPoseBind* b) {
     default: return 0;   // Robo/Ayla/Magus (3/5/6): no baked E3 base/sheet (the ROM path serves them)
   }
 }
-// Blit a PC pose (4 cells) at the live foot, dispatched on charId (the palette is the caller's `palw`). idx = an E3
-// assembly index (idle cycle or attack ladder); the 4 cells' top-left tiles are vt0 + {0,2,4,6}. The record and tiles
-// come from the sparse bakes first, then from the ROM (battle_facing_engine.md sec. 3.1: the bakes hold the ROM's
-// bytes; the ROM path serves the per-facing poses the bakes do not hold). Nothing is drawn only if both are absent.
-// (`lay`: the record whose cell OFFSETS the four entries take, when it is not the tiles' own -- a seat whose VRAM still
-//  holds the pose before: the builder C1/1C4A stores the new record's dx,dy at once (`$9F47..`, what the compose reads
-//  on the next frame) and its tiles only into the seat's buffer, which the NMI's group upload ships later or, after the
-//  ladder's last pass, not at all. MEASURED on the rule's cartridge, playthrough leg 43's victory: Marle's `$9909` is 62
-//  on row f1403 and 63 on f1407, the ladder's last pass; VRAM words $0281-$03FE change between f1404 and f1406 and not
-//  again to f1500; her four OAM entries stand where record 63 puts them, with the tiles of 62.)
+// Blit a PC pose (4 cells) at the live foot. idx = an E3 assembly index; the cells' top-left tiles are vt0 +
+// {0,2,4,6}. Record and tiles come from the sparse bakes first, then the ROM (battle_facing_engine.md sec. 3.1).
+// `lay`: the record whose cell offsets the entries take when it is not the tiles' own -- the builder C1/1C4A stores
+// the new dx,dy at once and its tiles reach VRAM later or not at all. battle_picture_lags.md.
 static const CtAnimengPcRec* ctAnimengPcRecOf(const CtPcPoseBind* b, int charId, int idx, CtAnimengPcRec* romRec) {
   const CtAnimengPcRec* r = ctAnimengPcRec(b->e3, b->e3n, idx);
   if (r) return r;
@@ -1259,13 +1123,9 @@ int ctEnemyStageSelfcheck(void) {
   printf("%s -> %s\n", il, iall ? "BYTE-EXACT" : "MISMATCH");
   return (all && iall) ? 0 : 1;
 }
-// GATO's render foot. The E3 assembly positions are offsets from the combatant's live foot ($1D0C,X / $1D23,X), not a
-// per-pose base: the oracle's OAM minus one E3 record's offsets collapses to a single point equal to $1D0C/$1D23, for
-// the walk poses, the front idle rest and the song sway alike. 136/111 is `16*rec[0]+rec[2]` / `16*rec[1]+rec[3]` off
-// the staged record at $29BF+slot*12 (the staged-foot expression battleEnemyPoseBlit uses), and battleEnemyAnchorDelta
-// carries it to the live foot.
-// Not derived: the ROM origin of the constant 26 between the staged Y (111) and the live Y (85); the anchor chain
-// reproduces it algebraically.
+// GATO's render foot: the E3 assembly positions are offsets from the combatant's live foot ($1D0C,X / $1D23,X).
+// 136/111 is the staged foot off the record at $29BF+slot*12; battleEnemyAnchorDelta carries it to the live foot.
+// battle_stance.md, Host drawing notes.
 #define CT_GATO_FOOT_X 136
 #define CT_GATO_FOOT_Y 111
 static void battleGatoRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
@@ -1284,17 +1144,10 @@ static void battleGatoRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost
                                        ctBattleStanceActor[2].anchorX, ctBattleStanceActor[2].anchorY, &gdx, &gdy);
   int glx, gly; battleEnemyLiveDelta(mem, h, 3, &glx, &gly);   // walk displacement (0 at his home rest spot)
   gdx += glx + battleHopX(h, 6); gdy += gly + battleHopY(h, 6);                   //   (battle_enemy_move_target.md sec. A: GATO approaches/returns)
-  // battle_anim_polish2.md item 1: GATO's hurt/recoil pose is E3 assembly 0x0C (arms up, its anchor raised ~12 px, its
-  // own 0x100-0x126 tiles). While GATO is the struck victim (the ~15-frame window armed at the incoming PC strike,
-  // hurtPoseTgt == 6) 0x0C is held at his stationary live foot: the pose's raised anchor supplies the recoil, so there
-  // is no foot knockback. It is facing-invariant, fires at rest and mid-walk, and is checked first (GATO is never the
-  // victim of his own action).
-  // ---- Live pose (disasm/notes/battle_enemy_anim_script.md 7.6) ----
-  // GATO's own action script arms the pose engine (C1/423A + C1/424C) as the Hetake's does, and it publishes GATO's
-  // assembly indices (the song's 0D/0E/0F/0E cycle with the ROM's dwells, the physical's 15 -> 16 -> 17, the idle rest
-  // window's 04). The ladders below (the song's sway, the flurry, the front swing's windows, the directional strike)
-  // reconstruct what the engine produces; they remain only as the fallback before the script's first playAnim (where
-  // the ROM holds the previous publish) and for a host with no live script.
+  // The hurt pose (battle_anim_polish2.md item 1): E3 assembly 0x0C, held at his stationary foot while GATO is the
+  // struck victim (hurtPoseTgt == 6); checked first.
+  // The live pose (battle_enemy_anim_script.md 7.6): GATO's action script publishes his assembly indices; the ladders
+  // below are the fallback before the script's first playAnim and for a host with no live script.
   int livePose = (h->ascOn && h->ascPmPose[6] >= 0 && !h->deadStanding[3]) ? h->ascPmPose[6] : -1;
   if (livePose >= 0) {
     ctAnimengGatoTrace(h, "asc", h->mvFacing[3], livePose, CT_GATO_FOOT_X + gdx, CT_GATO_FOOT_Y + gdy);
@@ -1324,11 +1177,9 @@ static void battleGatoRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost
     ctAnimengGatoBlit(fb, idx, footX, footY, palw);
     return;
   }
-  // battle_anim_polish2.md item 2: the attack-B flurry ($9877 = 0x34) spans GATO's whole action (like the song), not
-  // only fxEnemyRearup's 49-frame window. Facing-dispatched: front (fac 1) 0x16 <-> 0x17, right (fac 3) 0x1E <-> 0x1F.
-  // Cadence: windup (the facing's idle rest) rel 0..25, then 6 cycles of fist (8f) / retract (8f) over rel +26..+121,
-  // then idle rest to the span's end (dossier 2.1). Up/left (fac 0/2) fall through to the fxEnemyRearup directional
-  // rear -> strike. Attack-A ($9877 = 0x31) is unaffected.
+  // The attack-B flurry ($9877 = 0x34; battle_anim_polish2.md item 2) spans GATO's whole action: front (fac 1) 0x16 <->
+  // 0x17, right (fac 3) 0x1E <-> 0x1F; windup rel 0..25, six fist/retract cycles of 8f + 8f over rel +26..+121, then
+  // idle rest. Up/left fall through to the directional rear -> strike.
   if (h->actActive && h->actAttacker >= 3 && mem[0x9877] == 0x34 && !h->deadStanding[3] && !h->ascOwnsFlash) {
     int fac = h->mvFacing[3];                          // GATO faces his target (front=Crono, right=Marle)
     if (fac == 1 || fac == 3) {
@@ -1351,15 +1202,8 @@ static void battleGatoRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost
       return;
     }
   }
-  // The walking GATO's leg poses come from the E3 leg-cycle assemblies (idx06-0B, the per-facing window in the idle
-  // branch below).
-  // The three ladders (the song's, the flurry's above, the rear-up here) are for a host with no live script. While
-  // the action's own script drives (h->ascOwnsFlash = the parsed script, battle.c) the picture is the published
-  // pose only: before the script's first playAnim the ROM holds the previous publish. Measured on the rule's
-  // cartridge, GATO's fight left alone (gato_wait, A on f0-7): his first attack shows the idle cell through picture
-  // f460 and the script's first pose on f461 -- the rear-up ladder stood there from f438, the action's whole
-  // pre-roll (1741 px a picture); his song the idle cell through f1048 where the song's ladder had its arms-out
-  // cell from f1009 (1156 px).
+  // The rear-up ladder, for a host with no live script: while the action's own script drives (h->ascOwnsFlash) the
+  // picture is the published pose only. battle_gato_polish.md, Host drawing notes.
   if (h->fxEnemyRearup && !h->ascOwnsFlash) {          // enemy action rear-up/strike animation phase
     // Anim engine, stage 2 (battle_anim_engine.md sec. B.2): GATO's directional attack (all four facings) and the
     // attack-A claw swipe from the E3 engine. The CD action script's selector ($9877 / the walk-arrival facing
@@ -1413,21 +1257,13 @@ static void battleGatoRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost
 // (E4:F600 -> the E3 record -> the LZ sheet, the published pose, the live foot + $A4A4/$A4AF) is what the cartridge
 // draws for any id (tools/enemy_cells_cmp.py).
 
-// General enemy idle render (battle_facing_engine.md sec. 5): the ROM-driven render for every staged enemy id without
-// a dedicated renderer (GATO 0x92 in slot 3 = battleGatoRender). Per staged slot: the pose (the idle window's cursor-0
-// rest, ptrA[classbase(CC/FB91[$5E0D mode]) + facing*stride], the oracle-staged $97D9[slot*8] law) -> the E3 record
-// (type = staged rec +7 & 7: 0 = 4-cell, 2 = 12-cell, staging CEA70-75) -> tiles gathered from the enemy's CT-LZ ROM
-// sheet (battle_sheet_decomp.md) -> blit at the live foot with the ROM palette E4:0000 + rec[+2]*24 (colours 1-12).
-// Open in the dossier: the window's cycling (ptrB dwells). Draw order inside a slot: high cell first (SNES low oidx on
-// top). Below: blit one enemy E3 pose at the live foot from the per-slot decompressed ROM sheet.
-// (A cell word names a sheet tile in 11 bits, C1/1D4A: a sheet may hold 0x800 tiles = 0x10000 bytes. The Lavos Core's
-// is 0x5CE0 bytes; with room for 0x200 tiles only, its face cell -- tiles 2DF-2E6 -- was drawn blank.)
+// General enemy idle render (battle_facing_engine.md sec. 5), for every staged enemy id without a dedicated
+// renderer: the published pose -> the E3 record -> tiles from the enemy's CT-LZ ROM sheet (battle_sheet_decomp.md) ->
+// blit at the live foot with the ROM palette E4:0000 + rec[+2]*24. A cell word names a sheet tile in 11 bits
+// (C1/1D4A), so a sheet may hold 0x800 tiles = 0x10000 bytes. battle_enemy_cells.md, Host drawing notes.
 static struct { int id; int nbytes; uint8_t px[0x10000]; } ctEnemyShCache[8];   // per-slot ROM sheet
-// The tile raster is per type: C1/1CBE `JSR C1/0089` = type * $0E indexes a 14-byte block at CC:F3B6 (six row offsets,
-// then +$0C = the words per row ($80) and +$0D = the rows ($85)); C1/1CE7 copies the record's words row by row into the
-// combatant's tile buffer. Type 0 = `.. 08 02` (two rows of 8), type 1 = `.. 10 02` (two rows of 16); a cell c covers
-// tiles (2c, 2c+1) on both rows, words {2c, 2c+1, W+2c, W+2c+1} with W = words/row. The cells come from
-// CtBattleEnemyCells, the ROM's own gather / upload / OAM-template law, which also draws types 2 and 3.
+// The tile raster is per type: C1/1CBE indexes a 14-byte block at CC:F3B6 by type * $0E (+$0C = the words per row,
+// +$0D = the rows). The cells come from CtBattleEnemyCells (battle_enemy_cells.md).
 // The tile `src` of the enemy in `slot`: through the combatant's own sheet pointer when it names the ROM (battle.c
 // CtBattleCmbRawSheetTile), else from the id's decompressed sheet. NULL: blank, or past the sheet.
 static const uint8_t* g_bEnemyMem;                               // the page the enemies are being drawn from
@@ -1442,26 +1278,10 @@ static const uint8_t* battleEnemySheetTile(int slot, int id, int src) {
   if (src >= ctEnemyShCache[slot].nbytes / 32) return NULL;
   return ctEnemyShCache[slot].px + src * 32;
 }
-// AN ENEMY'S TILES ARE WHAT VRAM HOLDS. The gather C1/1C4A builds a pose's tiles into the $7E OBJ mirror; only the NMI
-// puts them into VRAM -- CF/E3F8 one group a call on `$A4` (two runs, CC:F957 / F967 / F977) and CF/E481 the combatant
-// `$9679` an anim script published (`$A012` 1) -- and the sprites show VRAM's tiles by their OAM names. The fight's boot
-// uploads none of the enemies' (CD/09F1's NMI ships no OBJ; the entrance ladder C1/3686 keeps `$A4` at 0, group 0 alone),
-// so until a group is first shipped its enemies show what the field and the fights before it left in those words.
-// MEASURED on the rule's cartridge, playthrough leg 107 (the Keepers' Dome's mutants, the fight booted on f9823): the boot
-// gathers six poses on f9825 (C1:1C66, cmb 0-2, 3, 7, 9 -- `$9912` counts them to 06, and no walk's C1/2DA2 resets it),
-// the ladder uploads group 0 on every other frame from f9840, the walks start on f9904; over f9818-f9845 the VRAM of the
-// enemies' cells (bytes $0800-$1BFF) does not change, and cmb 7's tiles 6 and 29 (the eye) are not the gather's on f9854:
-// the mutant's eye is shut on the cartridge to f9904 where the port drew the pose's (25 px, f9832-f9904). This image is
-// those words (VRAM $0000-$0FFF) for the fight: the field's at the entry (C0/0918's save), each upload writing the tiles
-// the shipped combatants' published poses ($9907,X) gather to, and the field's again at the return. Types 0-2 only (a
-// type-3 combatant never gathers: its tiles are the staging's). CT_BATTLE_OBJVRAM=0 draws from the sheets instead.
-// ...and up to word $17FF: the effect's six OBJ sheets, CD/3ED2 shipping each from `$7E:2D00` ($400 bytes) to CD:1308's
-// word ($0C00-$1600; battle_effects.c battleFxObjSheetPack, CD/1344). They stay in VRAM after the fight too: the field's BG1 / BG2
-// characters 0-255 are $1000-$1FFF (FD/C0D7 `$210B` = 11), so a tilemap word naming one shows the fight's last sheets.
-// MEASURED on the rule's cartridge, playthrough leg 93 (loc 0B0, the fight f50533-f51736): VRAM $1000 takes CD/3ED2's
-// sheet 2 on each action's staging (a write probe on the DMA: CD:3EB3, `$7E:2D00` -> $0C00 / $0E00 / ... / $1600, 269 sets
-// over f0-f54725) and holds the last one after the return; BG2's stale left column (word 0000, f54706 / f54722) shows its
-// character 0 at x = 0 (52 px each), where the port kept the field's pre-fight words.
+// An enemy's tiles are what VRAM holds: the gather C1/1C4A builds a pose's tiles into the $7E OBJ mirror and only
+// the NMI ships them (CF/E3F8 one group a call on `$A4`, CF/E481 the combatant `$9679`). This image is VRAM words
+// $0000-$17FF for the fight: the field's at the entry, each upload's tiles, the effect's six OBJ sheets (CD/3ED2 to
+// CD:1308's word). CT_BATTLE_OBJVRAM=0 draws from the sheets instead. battle_enemy_cells.md, Host drawing notes.
 static uint16_t g_bObjVram[0x1800];
 static uint8_t g_bObjVramDirty[0x1800];   // 1 = a word the fight's uploads wrote (the return gives those back)
 static int g_bObjVramOn;
@@ -1493,14 +1313,9 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
     // from $0480; cmb 3 dissolves on f12061-f12125 and cmb 4, alive, is on every picture after it (553 px, f12300).
     int vw = 0, by = 0;
     if (cmb < 3 || cmb >= 11 || !CtBattleDissolveRegion(cmb, mem[0x967C + cmb] & 7, &vw, &by)) return;
-    // ...and the corpse's own tiles are a fixed layout of its type, not its pose's gather: CD/010A (twice a level, 32
-    // levels) ANDs one pixel row's bit of every tile of two runs, CE:F192 + type * 8 (+0 / +4: the mirror offset from
-    // CE:F166[cmb] and the count of $20-byte tiles; type 2 in cmb 6 takes type 5's, CD/0113-011C), with `$CCFF` stepping
-    // by an odd CE:EFEA[$CD01 & 7] -- the 64 calls clear every bit, so after the last level those tiles are zero in the
-    // mirror, and CD/3ED2 ships them to CE:F17C[cmb] + offset / 2. MEASURED on the rule's cartridge, playthrough leg 137
-    // (the second Lavos Spawn, cmb 3): the dissolve's last level is shipped on f34545 and the corpse's cells stand two
-    // more pictures over blank tiles; the port blanked only the tiles of the pose `$9907` names and drew the whole body
-    // for a picture (3914 px, f34547).
+    // ...and the corpse's own tiles are a fixed layout of its type: CD/010A clears the tiles of two runs, CE:F192 +
+    // type * 8 (the mirror offset from CE:F166[cmb]; type 2 in cmb 6 takes type 5's, CD/0113-011C), shipped by CD/3ED2
+    // to CE:F17C[cmb] + offset / 2. battle_dissolve.md, Host drawing notes.
     { long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
       int t = mem[0x967C + cmb];
       if (t == 2 && cmb == 6) t = 5;                              // CD/0113 CMP #02 / CPX #0006 / LDA #05
@@ -1522,15 +1337,9 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
     int vw = 0, by = 0;
     if (CtBattleObjUploadRun(k, &vw, &by) && by > 0) { lo[nr] = vw * 2; hi[nr] = vw * 2 + by; nr++; }
   }
-  // CF/E3F8 ships its runs WHOLE from the mirror, and the fight's boot zeroed the mirror (CF/FB92-FB9C `STZ $2D00,X` over
-  // $7E:2D01-$ACEC): a word no gather wrote since goes out as 0 -- the slots of combatants this fight has not got
-  // included. Groups 1-3 are the enemies' runs alone ($0400-$0BFF, combatants 3-10 at CE:F17C); group 0 is the PC seats',
-  // whose gathers this image does not keep, so its words stay as they were; and a staged type-3 combatant's tiles are the
-  // staging's, not modelled here either -- with one in the fight the runs are left as they were. MEASURED on the rule's
-  // cartridge, playthrough leg 125 (the Blackbird, a fight of two enemies from f90640): CF:FB9A zeroes the mirror of tiles
-  // 88-9F on f90647, group 2's run B ($72AD -> words $0780-$09FF) ships those zeros every 8 frames (CF:E479, from f90734);
-  // after the fight the wing's robot (OAM 28-31, tiles 88-8E) is blank on the cartridge's pictures until the field drain
-  // uploads its next frame (C0/CC78 -> C0/B1B2, f92253), where the port drew its pre-fight tiles (286-290 px, f92237-f92252).
+  // CF/E3F8 ships its runs whole from the mirror, which the boot zeroed (CF/FB92-FB9C): a word no gather wrote goes
+  // out as 0. Groups 1-3 are the enemies' runs alone ($0400-$0BFF, CE:F17C); group 0 (the PC seats) and a fight with a
+  // staged type-3 combatant are left as they were. battle_enemy_cells.md, Host drawing notes.
   if (group >= 1) {
     int t3 = 0;
     for (int c = 3; c < 11; c++) if (mem[0x29BF + (c - 3) * 12 + 6] == 0 && (mem[0x967C + c] & 7) == 3) t3 = 1;
@@ -1632,20 +1441,13 @@ static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int 
   }
   return 1;
 }
-// The afterimage's copies are the LAST OAM of their combatant's entry: the compose runs CF/EDB8 (the objects in front),
-// CF/EAC5 (the cells), CF/EDF7 (the objects behind), CF/EA8A (the shadow) and then CF/E909 -> CF/E92C (the copies). The
-// combatant pass paints them first, in a pass of their own (g_bTrailMode 1: the copies alone; 2: everything but them;
-// 0: both, for a caller outside that pass). MEASURED on the rule's cartridge, playthrough leg 159 (the Core's fight,
-// f82350): a front enemy's body at OAM 4-7 (its FE entry), three other entries at 8-19 (the last, attribute 38, white)
-// and its copies at 20-35 -- its own entry's, behind the white; the port painted the copies over it (24 px).
+// The afterimage's copies are the last OAM of their combatant's entry (CF/E909 -> CF/E92C, after the shadow
+// CF/EA8A). g_bTrailMode 1: the copies alone; 2: everything but them; 0: both. battle_afterimage.md, Host drawing
+// notes.
 static int g_bTrailMode;
-// The afterimage of an enemy (CF/E92C, battle.c battleTrailCompose), as the PCs' (battleStanceRender): on the frames its
-// countdown lands the compose puts the combatant's current cells down four more times at the recorded points (the foot +
-// `$A4A4` / `$A4AF` as CF/ED18 kept them), in OAM after the body -- behind it -- newest first, so painted oldest first.
-// The arm `A4 rr dd` (C1/691B) serves any combatant. MEASURED on the rule's cartridge, playthrough leg 91 (loc 0A9's
-// fight), the enemy's action `$9877` 7B: on f69901 OAM 24-55 are four more copies of cmb 3's cells 40-4E at (128,13),
-// (122,25), (116,38), (110,53) behind the body's 16-23 at (130,10), every other frame (`$AB7D` 2) -- a column of the
-// jumper's images the port did not draw (up to 1457 px a picture, f69882-f69960).
+// The afterimage of an enemy (CF/E92C, battle.c battleTrailCompose), as the PCs': the combatant's current cells four
+// more times at the recorded points (the foot + `$A4A4` / `$A4AF`), behind the body, painted oldest first. The arm
+// `A4 rr dd` (C1/691B) serves any combatant. battle_afterimage.md.
 static void battleEnemyTrail(uint8_t* fb, const CtBattleHost* h, int slot, int id, int pose, int etype, const uint16_t* pal) {
   const int c = 3 + slot;
   if (!h || !h->trailShown[c] || g_bTrailMode == 2) return;
@@ -1673,22 +1475,14 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
               BT_OBJPAL(h, 3 + slot), battleEnemyFlashing(h, 3 + slot),
               h->fxCgram[(128 + 64 + 1) * 2] | (h->fxCgram[(128 + 64 + 1) * 2 + 1] << 8));
     if (id == 0x92 && slot == 3) continue;                       // battleGatoRender owns slot 3 only
-    // A corpse is the dissolve's (battleDissolveRender, from the kill to CF/FE7B's `STZ $96F5,X`). Anything else that is
-    // PRESENT is drawn, on the alive list or off it: the compose's gate is the presence byte alone (FE845 `LDA $96E9,Y /
-    // BEQ`, the sorted walk's), and `$AF02` is the target lists'. MEASURED on the rule's cartridge, playthrough leg 34 (the
-    // prison's fight, ids 3E 3E 3F 3F): slot 1 leaves the list on f15935 (`$AF03` = FF, `$96F9` still 01), runs action 7D
-    // from f15937 and is on every picture to f15962; the port dropped it with the list (595 px, 25 pictures). A corpse
-    // that stands (the fight's last kill) or died with no death command has no dissolve and is drawn here as before.
+    // A dissolving corpse is battleDissolveRender's. Anything else that is present is drawn, on the alive list or off
+    // it: the compose's gate is the presence byte alone (FE845 `LDA $96E9,Y / BEQ`); `$AF02` is the target lists'.
+    // battle_enemy_cells.md, Host drawing notes.
     if (mem[0xAF02 + slot] == 0xFF && h->dissolveActive[slot]) continue;   // (OFF THE LIST, STILL THERE)
-    // The pose on screen is the published one, $9907+cmb (C1/1C66). Its writers are the idle-tick cursor walk (battle.c
-    // battleIdleWalk: C1/3407-3489, one enemy group per dispatch, the dwell timer $9694 decremented once per visit,
-    // cursor $969C, the window rows $97D9/$9799 rebuilt at the $5E0D->$974A commit) and the boot publish (C1/34BA, $A4DC
-    // = record +4). A live battle reads the host's walk state; a raw WRAM seed render (mvInited = 0) reads the seed's
-    // own $9907.
-    // A type-3 combatant never changes pose: the builder's first test is `C1/1C4A LDX $9679 / LDA $967C,X / CMP #03 /
-    // BEQ RTS`, ahead of the $9907 publish (1C66), the tile upload and the dx,dy template (1F3C), so neither the idle
-    // walk (C1/345D) nor an anim script's pose (C1/2F10 / 3702 / 4307) reaches the picture: it stays the pose the staging
-    // published (CC:E366, $9907,X = 00).
+    // The pose on screen is the published one, $9907+cmb (C1/1C66): the idle walk's (battle.c battleIdleWalk) or the
+    // boot's (C1/34BA); a raw WRAM seed render (mvInited = 0) reads the seed's own $9907. A type-3 combatant never
+    // changes pose (C1/1C4A `LDA $967C,X / CMP #03 / BEQ RTS`): it stays the staging's (CC:E366, $9907,X = 00).
+    // battle_enemy_cells.md, Host drawing notes.
     int pub = mem[0x9907 + 3 + slot];
     int rest = etype == 3 ? pub : h->mvInited ? BT_IDLEPUB(h, slot) : pub;
     // The acting enemy's cells come from the live anim script (battle_enemy_anim_script.md), so an enemy with no
@@ -1729,13 +1523,9 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
 // GATO's 12 independent stance OBJs and a Hetake's 4 anchor-relative idle cells normalize to this).
 typedef struct { int16_t x; uint8_t y; uint16_t tile; } CtDissolveCell;
 
-// The death recolor is the live OBJ palette the corpse's $993C names (battle_death_dissolve_gate.md part 5). CF/FE20
-// moves the dying enemy to OBJ palette 4 with its own colours 1-12 copied there (battle.c battleDeathPalCopy), and
-// CD/00A5's record pulls each colour's red toward 31 over 16 frames (FD:E989, the objslot service on the live page).
-// The compositor reads that palette from the CGRAM the NMI uploaded (h->fxCgram), for every dissolving enemy alike.
-// The row is the attribute the picture carries, $993C as the compose read it (h->objPalShown), not the live byte:
-// CF/FE57 writes `$993C = 08` and CF/FE61-FE72 copy the colours in the same main-loop pass, that frame's NMI uploads
-// the page, and the OAM attribute follows a frame later (the compose CF/EA11, then the next NMI).
+// The death recolor is the live OBJ palette the corpse's $993C names (battle_death_dissolve_gate.md part 5): CF/FE20
+// moves the enemy to OBJ palette 4 and CD/00A5's record reddens it (FD:E989). Read from the uploaded CGRAM
+// (h->fxCgram), the row from $993C as the compose read it (h->objPalShown).
 static void battleDissolveLivePal(const CtBattleHost* h, int cmb, uint16_t* out) {
   int row = ((h->mvInited ? h->objPalShown[cmb] : BT_OBJPAL(h, cmb)) >> 1) & 7;   // $993C,X as shown (palette bits x2)
   for (int i = 0; i < 16; i++) {
@@ -1744,18 +1534,10 @@ static void battleDissolveLivePal(const CtBattleHost* h, int cmb, uint16_t* out)
   }
 }
 
-// Generic death-dissolve compositor (battle_dissolve.md part 2, src/battle_dissolve.h): draws the dying combatant's
-// last-alive pose cells in the corpse's palette `pal4` (battleDissolveLivePal), each pixel gated on
-// ctBattleDissolveDither[y][x] >= step (the matrix is tile-local, repeating every 8). A negative step (the hold) draws
-// the whole sprite; 0..31 thins it (the caller invokes this only while dissolveActive). Cells, tiles and palette come
-// from the caller, so it serves any enemy.
-// A level ships in packets, one an NMI (CD/3ED2: `$CA27` += the packet, `$CA2A` += its words, from the combatant's own
-// tile base CE:F17C[cmb]): while a level is under way the tiles of the `pkt` packets shipped already show it, the others
-// the level before. `pktTiles` = a packet's tiles (CE0F clear: $400 bytes = 32; set: $1000 = 128); `tiles` index the
-// combatant's VRAM from its base. MEASURED on the rule's cartridge, playthrough leg 137 (the summit's fight): slot 0's
-// corpse (type 3, `$967C` 03: $1000 bytes, four packets) steps `$CCFE` every four frames from f8974, and its picture
-// has cells 40-4E (tiles 40-5F, the first packet) a level ahead of the rest -- dither 11 cleared there only on f9000;
-// the port drew the whole corpse at one level (33-44 px a picture, f8972-f9100).
+// Generic death-dissolve compositor (battle_dissolve.md part 2, src/battle_dissolve.h): the last-alive pose cells in
+// the corpse's palette `pal4`, each pixel gated on ctBattleDissolveDither[y][x] >= step (negative = the whole sprite).
+// A level ships in packets, one an NMI (CD/3ED2): the tiles of the `pkt` packets already shipped show it, the others
+// the level before; `pktTiles` = a packet's tiles (32 or 128).
 static void battleDissolveBlitCells(uint8_t* fb, const CtDissolveCell* cells, int ncell, int step,
                                     const uint8_t (*tiles)[32], int ntile, const uint16_t* pal4, int pkt, int pktTiles) {
   for (int c = 0; c < ncell; c++) {
@@ -1794,11 +1576,7 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     if (BATTLE_ZSKIP(3 + slot)) continue;                 // Z-sorted walk (slot -> cmb 3+slot)
     if (!h->dissolveActive[slot]) continue;
     // A fallen enemy listed again is the combatant, not a corpse: C1/86BC-86C3 `$AF02,X := $AF0D,X` relists it for its
-    // block-2 counter, and until the delist after the counters the compose draws it with its live pose -- the counter's
-    // own script poses (battleEnemyGenRender). MEASURED on the rule's cartridge, playthrough leg 92 (Flea? killed by
-    // Crono's tech on f33095, its death counter "MP Buster"): `$AF02` F0 from f33095 to f33437 on both sides, the
-    // published pose `$990A` 05 on f33160, 07 on f33207, 00 on f33355, and the cartridge's VRAM tiles 40-57 are pose 05's
-    // words on f33200. The port drew the corpse's pose at death (00) over the live one (632 px a picture, f33164-f33356).
+    // block-2 counter, and the compose draws its live pose (battleEnemyGenRender). battle_counter_gating.md.
     if (mem[0xAF02 + slot] != 0xFF) continue;
     int step = h->dissolveStepShown[slot];          // the level the NMI uploaded (CD/3ED2), not the routine's live one
     uint8_t id = mem[CT_ENEMY_BLOCK(slot) + 0];
@@ -1835,14 +1613,8 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
         if (ctEnemyShCache[slot].nbytes <= 0) continue;
       }
       // scratch sheet in the combatant's own VRAM raster: cell c's tiles are N, N+1, N+0x10, N+0x11 for its OAM name N
-      // (CC:FAF3 through CF/EB94), counted from the combatant's first name -- its tile base, CC:F941. A big enemy's
-      // cells run on into the next combatants' names, so for a type 2 outside combatant 3 (names +00..+06, +18..+1E,
-      // +20..+26) cells 4-7 have their top halves in tiles 24-31 and their bottom halves in 40-47: the SECOND $400
-      // packet of a level. MEASURED on the rule's cartridge, playthrough leg 143 (a type-2 corpse at combatant 6,
-      // `$CCFE` a level every two frames): the VRAM tiles that change are 0-31 on one frame and 32-55 on the next
-      // (f12598 3 5 7 19 21 23 24-27 31; f12599 34 36 37 39 40-43 45 47 50-53 55). The port laid cell c at
-      // (c % 8) * 2 + 0x20 * (c / 8) -- combatant 3's raster -- and showed cells 4-7 whole a level ahead on the frames
-      // between the two packets (9-10 px a picture).
+      // (CC:FAF3 through CF/EB94), counted from its tile base CC:F941, so a big enemy's cells run on into the next
+      // combatants' names and split over a level's packets. battle_enemy_cells.md, Host drawing notes.
       static uint8_t scratch[0x60][32];
       memset(scratch, 0, sizeof scratch);
       static const int vtb[4] = { 0x00, 0x01, 0x10, 0x11 };        // TL TR / BL BR (battleEnemyPoseBlitT's order)
@@ -1888,11 +1660,9 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
   }
 }
 
-// Crono's crit ($9877 = 0x01) double-slash ladder (battle_crit_timeline.md sec. 5.3). It is three-anchored: the crit
-// base script CE/03CC parks on its leap (`1E 2B` -> `98 02 28`) as the melee parks on op 18, so the five slash poses
-// hang off the leap arrival A and the settle/bob off the last return-travel frame R; idle/windup are dispatch-relative.
-// The offsets are the 2-of-3-capture values: the ladder's shape (+0/+15/+28/+40/+55 from the first publication) is
-// rigid, but the first publication rides an undecoded 2-frame lattice (A+4 or A+5).
+// Crono's crit ($9877 = 0x01) double-slash ladder (battle_crit_timeline.md sec. 5.3), three-anchored: the crit base
+// script CE/03CC parks on its leap (`1E 2B` -> `98 02 28`), so the slash poses hang off the leap arrival A, the
+// settle/bob off the last return-travel frame R, idle/windup off the dispatch.
 typedef struct { int anchor; int off; uint8_t idx; } CtCronoCritStep;   // anchor 0 = dispatch, 1 = A, 2 = R
 static const CtCronoCritStep ctCronoCritLadder[] = {
   { 0,   0, 0xC7 },   // idle hold (pre-leap)
@@ -1917,11 +1687,9 @@ static int ctAnimengCronoCritPose(int rel, int arrRel, int retEndRel) {
   }
   return idx;
 }
-// Crono's attack swing (battle_actionfx.md ADDENDUM A2). While Crono's window animates, battle.c publishes the pose
-// selection (fxAtkPose 0..5 = A1..A6, or the ROM window/entry fxAtkWin/fxAtkEnt); he is drawn on top of GATO (Crono's
-// OAM oidx 4-7 < GATO's 8+), and battleStanceRender skips him meanwhile. A crit (h->critAnim, $9877 = 0x01) plays the
-// double-slash ladder over its whole span instead (battle_anim_polish2.md item 4).
-// Not ported: the within-pose sword-arc tile stream (each pose's rep-frame tiles are baked).
+// Crono's attack swing (battle_actionfx.md ADDENDUM A2): battle.c publishes the pose selection (fxAtkPose 0..5 =
+// A1..A6, or fxAtkWin/fxAtkEnt) and battleStanceRender skips him meanwhile. A crit (h->critAnim, $9877 = 0x01) plays
+// the double-slash ladder instead (battle_anim_polish2.md item 4). Not ported: the within-pose sword-arc tile stream.
 static void battleAttackRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
   if (!fb || !h) return;
   if (BATTLE_ZSKIP(0)) return;                           // Z-sorted walk: Crono = combatant 0
@@ -2005,26 +1773,17 @@ static void battleAttackRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
   ctAnimengPcBlit(fb, 0, e3, footX, footY, ctBattleAnimPal[5]);
 }
 
-// Marle's crossbow attack render (battle_actionfx.md ADDENDUM MA, src/battle_marleatk.h), mirroring battleAttackRender:
-// while her attack owns her (battleMarleAtkPose >= 0: no script is posing her) she is drawn in her pal6 pose, planted
-// (MA.2). The stance layer skips her while this owns her.
-// The shot's spark and its impact rings are NOT drawn here: they are the action script's effect objects (the records
-// `$A1B0 / $A1D8 / $A240..`, battleFxObjRender), like any other action's. A baked copy used to be drawn beside them --
-// the tiles 12E / 108 / 10C / 10E of one capture on a schedule of the action's frames (rel 50-66), at GATO's anchor +
-// (38,-8) -- so every shot showed a second spark and ring the cartridge does not have. MEASURED, the fair's recipe with
-// A mashed (GATO's fight won; her last shot from row f1904): the cartridge's OAM at f1920 holds ONE effect sprite, tile
-// 108 at (120,68), and none at f1926; the port's records equal the cartridge's on every row (`$A1B0` 05 04 03 02 01 ..
-// to 00 on f1922) and its picture had a streak and then a ball at (150,62), f1917-f1931 (15-148 px a picture).
+// Marle's crossbow attack render (battle_actionfx.md ADDENDUM MA, src/battle_marleatk.h): while her attack owns her
+// (battleMarleAtkPose >= 0) she is drawn in her pal6 pose, planted (MA.2). The shot's spark and impact rings are the
+// action script's effect objects (`$A1B0 / $A1D8 / $A240..`, battleFxObjRender), not drawn here.
 static void battleMarleAttackRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
   if (!fb || !mem || !h) return;
   if (BATTLE_ZSKIP(1)) return;                               // Z-sorted walk: Marle = combatant 1
   int pose = battleMarleAtkPose(mem, h, NULL, NULL);
   if (pose >= 0) {                                           // her crossbow pose (pal6), 4 cells
-    // Anim engine, stage 3: her poses come from the PC engine. battleMarleAtkPose keeps the selection (ctMarleAtkTraj's
-    // timing); ctAnimengMarleAtkByPose (MA1 0x37 / MA2 0x8C / MA3 0x8D / MA4 0xD9) is the ROM-free fallback. She is
-    // planted (corpus MA.2) at her home foot plus the anchor delta. battle_polish3.md item 3: this is her far (ranged)
-    // crossbow ladder (selector 0x02); her close melee (0x03, span 125) is a distinct ladder (below), and both deal the
-    // same damage (sec. 3.4). Without the ROM the close melee falls back to the crossbow poses.
+    // Her poses come from the PC engine: battleMarleAtkPose keeps the selection, ctAnimengMarleAtkByPose (MA1 0x37 / MA2
+    // 0x8C / MA3 0x8D / MA4 0xD9) is the ROM-free fallback. This is her far crossbow ladder (selector 0x02); her close
+    // melee (0x03, span 125) is the ladder below (battle_polish3.md item 3).
     int pdx = 0, pdy = 0;                                    // D.2: computed Marle anchor delta (0 for GATO)
     battlePcAnchorDelta(mem, 1, CT_EXT_MARLE_X, CT_EXT_MARLE_Y,
                         ctBattleStanceActor[1].anchorX, ctBattleStanceActor[1].anchorY, &pdx, &pdy);
@@ -2065,14 +1824,10 @@ static void battleMarleAttackRender(uint8_t* fb, const uint8_t* mem, const CtBat
   }
 }
 
-// Action feedback: the rising damage-number popup (battle_actionfx.md item 2 + part 2). One 8x8 OBJ per digit (baked
-// src/battle_fx.h: ctBattleFxDigitTile '0'..'9', palette 0, prio 3), no leading zeros, columns CT_FX_DIGIT_W apart,
-// centred on the target's origin (battle.c battlePopupOrigin, P1.3/P1.6); y = restY + the popup's `rise`, the popup
-// animator CF/E781's steps so far (battle.c battlePopupRise: D1/5E10, or D1/5E49 on a row whose $A0DC is set, 18 px
-// higher at rest), until battle.c kills the popup at CT_FX_LIFETIME. Drawn after the stance (above the combatants) and
-// before the HUD strip (below it).
-// One 8x8 4bpp OBJ tile blit at (x,y), palette = ctBattleFxDigitPal (OBJ pal0, shared by the damage digits and the
-// "MISS" glyph, battle_actionfx.md P1.1 / battle_miss_evade.md sec. 2). idx 0 = clear.
+// The rising damage-number popup (battle_actionfx.md item 2 + part 2): one 8x8 OBJ per digit, centred on the target's
+// origin (battle.c battlePopupOrigin), y = restY + the popup animator CF/E781's rise (battle.c battlePopupRise).
+// One 8x8 4bpp OBJ tile blit at (x,y), palette = ctBattleFxDigitPal (OBJ pal0; battle_miss_evade.md sec. 2). idx 0 =
+// clear.
 static void battleFxBlitTile(uint8_t* fb, const uint8_t* t, int x, int y, const uint16_t* pal) {
   if (!battleObjCellBegin(x, y, 8)) return;
   for (int yy = 0; yy < 8; yy++) {
@@ -2090,14 +1845,9 @@ static void battleFxBlitTile(uint8_t* fb, const uint8_t* t, int x, int y, const 
   }
   battleObjCellEnd();
 }
-// One number is one combatant's (the pool's slot is the combatant, battle.h): the compose lays its row at the head of
-// that combatant's entry -- CF/E8D4 `JSR CF/EDB8`, which with `$A3D1` set is `JMP CF/EE9F`: `LDA $A3D4,X / BEQ none`,
-// the size bits `$92DD,X` and the four OAM entries of `$922D + 16 * cmb`, ahead of the entry's cells (CF/E8F1). So a
-// number is in front of its own combatant and BEHIND every combatant the sorted list has before it (the ones nearer
-// the screen). MEASURED on the rule's cartridge, the fair's recipe, Crono's first hit on GATO (A mashed): the OAM at
-// f448 is Crono's cells 4-7, Marle's 8-11, the number's row 12-15 (`1` `7`: tiles 191 / 197, attribute 31), GATO's
-// 16-27 -- Crono, standing in front of GATO, covers the number (pictures f448-f456). The port drew every number over
-// every combatant. battleCombatantsRender calls this from its walk, one slot at a time.
+// One number is one combatant's: the compose lays its row at the head of that combatant's entry (CF/E8D4 `JSR
+// CF/EDB8` -> CF/EE9F, the four OAM entries of `$922D + 16 * cmb`), in front of its own combatant and behind every
+// one before it in the sorted list. battleCombatantsRender calls this one slot at a time. battle_picture_lags.md.
 int g_bNoPopups;                                  // (the defeat's hold draws none)
 static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
   if (!h || i < 0 || i >= CT_BATTLE_FX_POOL || g_bNoPopups) return;
@@ -2144,13 +1894,10 @@ static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
   g_motOwn = CT_MOT_FIXED;
 }
 
-// One OBJ entry as ppu.c's ppu_evaluateSprites draws it: `x` already sign-folded (x9 > 255 -> -512), the row the
-// framebuffer row wrapping at 256 (`line - y`), name = tile | attr bit 0 << 8 (the page), palette = attr bits 1-3 of the
-// uploaded CGRAM (h->fxCgram), H/V flip = attr bits 6/7, the cells through ppu.c's usedTile rule, pixels from the
-// effect's OBJ sheets (h->fxObjChr = VRAM words $0C00-$17FF); a name outside them is not the effect's and draws nothing.
-// A program's sprite cloud (battle.c, program op 80 09 = CD/2BFC) is OAM entries 4-19 as the NMI uploaded them
-// (h->fxOamCloud, valid when h->fxOamCloudOn), each drawn this way (CD/2C75 writes the high table AA: large, which is
-// 16 in a battle); the lower entry is in front, so entry 19 is drawn first (battleFxCloudRender).
+// One OBJ entry as the PPU draws it: `x` sign-folded, name = tile | attr bit 0 << 8, palette = attr bits 1-3 of the
+// uploaded CGRAM (h->fxCgram), H/V flip = attr bits 6/7, pixels from the effect's OBJ sheets (h->fxObjChr = VRAM words
+// $0C00-$17FF). A program's sprite cloud (op 80 09 = CD/2BFC) is OAM entries 4-19 drawn this way, entry 19 first.
+// battle_fx_sprites.md.
 static void battleFxDrawOam(uint8_t* fb, const CtBattleHost* h, int x, int y, int tile, int attr, int size) {
   int pal = (attr >> 1) & 7, page = attr & 1;
   int hf = (attr & 0x40) != 0, vf = (attr & 0x80) != 0;
@@ -2188,12 +1935,9 @@ static void battleFxDrawOam(uint8_t* fb, const CtBattleHost* h, int x, int y, in
   g_bObjPalCur = keepPal; g_bObjSubPrio = keepPr;
   battleObjCellEnd();
 }
-// The effect objects attached to combatant `cmb` (battle.c's uploaded matrix: h->fxObjMatShown[o*11 + cmb]). The ROM's
-// compose walks the combatants front to back and, for each, CF/EDB8 puts the objects marked 80 before its cells (in
-// front of it) and CF/EDF7 the ones marked 40 after them (behind it), object 0 first; CF/EEEB lays an object's frame
-// ($A2C0 & 3F -> CC:F7C0[f*2] into $7E:4500, $A05B[f] cells) at its point ($A240+$A260, $A250+$A270, 16-bit), attribute
-// ($4503 & CF) | $AB5F, and the X-msb bit when the point is off the screen (CF/EF70-EF8A). This painter goes back to
-// front, so objects 7..0 and each frame's cells last to first; `bit` = 0x40 (behind) or 0x80 (in front).
+// The effect objects attached to combatant `cmb` (h->fxObjMatShown[o*11 + cmb]): CF/EDB8 puts the objects marked 80
+// in front of its cells, CF/EDF7 the ones marked 40 behind; CF/EEEB lays an object's frame ($A2C0 & 3F ->
+// CC:F7C0[f*2]) at its point. Painted back to front; `bit` = 0x40 or 0x80. battle_fx_sprites.md.
 #define ROM_FXFRAME_BASE_F 0x0CF7C0u   /* CC:F7C0[f*2] (C1/4952, CF/EF2E) */
 static void battleFxObjRender(uint8_t* fb, const CtBattleHost* h, int cmb, int bit) {
   if (!fb || !h || !h->mem || cmb < 0 || cmb >= 11) return;
@@ -2243,13 +1987,9 @@ void battleFxCloudRender(uint8_t* fb, const CtBattleHost* h) {
 }
 
 // ---- Combatant pass, in the ROM's OAM order (battleObjOrder = CF/E83F's Y sort) ----
-// One walk over the sorted list, front-first, painted back-first (the compositor puts the last blit on top; the SNES
-// puts the lowest OAM index on top). Every per-combatant layer is offered each combatant in turn and filters itself on
-// BATTLE_ZSKIP, so PCs and enemies interleave by screen Y. Inside one iteration the layers of the same combatant keep
-// their order (stance -> entrance -> idle -> swing -> victory).
-// CF/FE28 `LDA $9FF7,X / BNE skip`: a combatant whose hide flag is set builds no OAM at all (the run-off program's
-// CD/2A8B increments the eight enemy flags). Read in a live fight only (the boot wipe CF/FB92 has zeroed a seed's
-// leftovers there; the static WRAM render has no such wipe). The first frame an object drops is traced (CT_BATTLE_TRACE).
+// One walk over the sorted list, painted back-first; every per-combatant layer filters itself on BATTLE_ZSKIP.
+// A combatant's hide flag `$9FF7,X` (the run-off program's CD/2A8B sets the eight enemy flags), read in a live fight
+// only. battle_sprite_zorder.md, Host drawing notes.
 static int battleHiddenObj(const uint8_t* mem, const CtBattleHost* h, int cmb) {
   static uint8_t hidPrev[11];
   if (!mem || !h || !h->mvInited || cmb < 0 || cmb >= 11) return 0;
@@ -2258,25 +1998,15 @@ static int battleHiddenObj(const uint8_t* mem, const CtBattleHost* h, int cmb) {
   hidPrev[cmb] = 1;
   return 1;
 }
-// The ground shadow, CF/EA8A: `LDA $A5CC,X / BEQ none / LDA $9FEB,X / BNE none` (X = combatant + 0x0C, so $A5D8 and
-// $9FF7 per combatant), then one large OAM entry at ($1D0C - 8, $1D23 - 4) (the bare foot, no $A4AF), name $02,
-// attribute $A5E3 | $9F46. The script's `D0` sets the byte and `D1` clears it (battle.c). Its OAM slots come after
-// every combatant's cells, so the shadows lie beneath every sprite; between themselves the later slot is the lower,
-// the front combatant's, drawn first here.
-// Not derived: OBJ palettes other than 1 (FF:9E0A, colours 13-15); with another (CD/1B90's `EOR #08`) nothing is drawn.
+// The ground shadow, CF/EA8A: `LDA $A5CC,X / BEQ none / LDA $9FEB,X / BNE none` (X = combatant + 0x0C), then one
+// large OAM entry at ($1D0C - 8, $1D23 - 4), name $02, attribute $A5E3 | $9F46. The script's `D0` sets the byte and
+// `D1` clears it. battle_sprite_zorder.md, Host drawing notes.
 static void battleShadowRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h, int cmb) {
   if (!fb || !mem || !h || !h->mvInited || cmb < 0 || cmb >= 11 || !h->ascShadow[cmb]) return;
   if (mem[0x9FF7 + cmb]) return;                                         // CF/EA8F
-  // The attribute's palette: `$A5E3 | $9F46`, 1 from the boot (CC/E37D `$9F46` = 02) -- and 5 while CD/1B8B's `EOR #08`
-  // holds bit 3 of `$9F46`. MEASURED on the rule's cartridge, playthrough leg 95 (Magus's fight, action `$9877` 9F): OAM 20,
-  // Magus's shadow (`$A5DB` 01), is tile 002 at (120,124) attribute 3A, its pixels palette 5's colour 15 (CGRAM DF,
-  // (5,5,5)) on f14400 and through the holes of his robe on f17100; the port drew the shadow in palette 1 only and left it
-  // out (58 px / 3 px). Palette 1 is FF:9E0A's tail as before; another is read from the page the NMI uploaded.
-  // The attribute is the one the compose wrote, as the cells' (h->shadowAttrShown): program op C9 flips `$9F46` bit 3 on
-  // one frame and E1 swaps the palette rows 1-3 / 5-7 on the next, after that frame's compose and before its upload --
-  // read live, the shadow was a frame ahead of its colours. MEASURED on the rule's cartridge, a Lavos replica fight
-  // (the end's leg, f1198-f1200): `$9F46` 0A from f1199 (CD/1B93), the page's `$23BE` 14A5 from f1200 (D1/E72E), OAM 16
-  // attribute 32 on f1199 and 3A on f1200; the port drew 3A with the unswapped row for a frame (36 px).
+  // The attribute's palette, `$A5E3 | $9F46`: 1 from the boot (CC/E37D), 5 while CD/1B8B's `EOR #08` holds bit 3.
+  // Palette 1 is FF:9E0A's tail; another is read from the uploaded page. The attribute is the one the compose wrote
+  // (h->shadowAttrShown), a frame behind `$9F46`. battle_sprite_zorder.md, Host drawing notes.
   const int sattr = h->shadowAttrShown;
   const int spal = (sattr >> 1) & 7;
   uint16_t palw[16];
@@ -2323,15 +2053,9 @@ static void battleFxPopupEntry(uint8_t* fb, const CtBattleHost* h, int cmb, uint
     for (int p = 0; p < CAMW * CAMH; p++)
       if (memcmp(prevFb + p * 3, fb + p * 3, 3)) g_bObjPrioMask[p] = 3;
 }
-// A combatant's ground shadow inside the walk. CF/EA8A is the LAST thing of a combatant's entry (CF/E906, after its
-// cells): one OAM entry behind its own combatant and in front of every entry after it -- and an OBJ like any other to
-// the screens: its attribute `$A5E3 | $9F46` carries the fight's OBJ priority, so with priority 3 it is in front of the
-// arena's BG1 / BG2 priority tiles (the foreground pass below reads g_bObjPrioMask). MEASURED on the rule's cartridge:
-// GATO's won fight f458, the OAM is Crono's cells 4-7, his shadow 8 (tile 002 at (126,136)), Marle's cells 12-15, a
-// number's row 16-19, GATO's 20-31; playthrough leg 95 f15000 (Magus's fight, `$A5E3` 30; his script's D0 sets `$A5DB`
-// on row f14190 and nothing clears it), Magus's cells 16-19 and his shadow 20, tile 002 at (112,107) attribute 32 -- on
-// the floor's priority tiles. The port laid every shadow beneath every combatant and left its pixels unmarked: the
-// foreground pass painted the floor over Magus's (42 px on every picture of the fight from there).
+// A combatant's ground shadow inside the walk: CF/EA8A is the last thing of a combatant's entry (CF/E906), behind
+// its own combatant and in front of every entry after it, and its attribute carries the fight's OBJ priority (the
+// foreground pass reads g_bObjPrioMask). battle_sprite_zorder.md, Host drawing notes.
 static void battleShadowEntry(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h, int cmb, uint8_t* prevFb) {
   if (!mem || !h || cmb < 0 || cmb >= 11 || !h->ascShadow[cmb]) return;
   if (g_bObjPrioMask) memcpy(prevFb, fb, (size_t)CAMW * CAMH * 3);
@@ -2381,13 +2105,9 @@ void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost*
                                                                              //   (the FE entry has none: FE904 BRA)
     if ((ord[i] & 0x40) && (front & (1 << g_bDrawOnly))) continue;   // FE8C2 BMI: its cells are the FE entry's
     const int pop =h && g_bDrawOnly < CT_BATTLE_FX_POOL && h->popups[g_bDrawOnly].active && !g_bNoPopups;
-    // A HIDDEN combatant (`$9FF7,X`, op 29) loses its CELLS only: the compose's entry CF/E8D4 runs CF/EDB8 (the effect
-    // objects in front), CF/EAC5 (the cells, whose CF/EAD7 `LDA $9FEB,X / BEQ / RTS` with X = cmb + $0C is the only
-    // hidden gate of the three) and CF/EDF7 (the objects behind); the shadow (CF/EA8F) and the afterimage (CF/E9CB) read it
-    // too. MEASURED on the rule's cartridge, playthrough leg 127 (the Golem Boss's exit from the wing): op 29 hides the
-    // boss (`$9FFA` = 01 from f17159) and its attached object 0 (`$A3DF..E2` = 00 00 00 80, `$A1D8` = 01) draws its smoke
-    // cloud through f17173 (817 / 451 px the port lacked, which skipped the hidden combatant's whole entry). (The CF/FE28
-    // read the old comment cited is the removal routine's palette part, not the compose.)
+    // A hidden combatant (`$9FF7,X`, op 29) loses its cells only: of the entry's CF/EDB8, CF/EAC5 and CF/EDF7 only the
+    // cells' CF/EAD7 `LDA $9FEB,X / BEQ / RTS` is gated; the shadow (CF/EA8F) and the afterimage (CF/E9CB) read it too.
+    // battle_picture_lags.md.
     const int hidden = battleHiddenObj(mem, h, g_bDrawOnly);
     g_motOwn = battleMotOwn(h, g_bDrawOnly);
     g_bObjSubPrio = (g_bObjPrioMask && mem)                // its cells' OBJ priority (below), for the screens' math
@@ -2427,13 +2147,9 @@ void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost*
   g_motOwn = CT_MOT_FIXED;
 }
 
-// The selection bracket (disasm/notes/battle_bracket.md). The picture is OAM entries 0-3 as the menu-sprite rebuild
-// last wrote them (C1/1115 via C1/1153, battle.c CtBattleBracketBuild), shipped by the next NMI: four large sprites of
-// the boot's UI tiles 06/07/16/17 (D1/5EC2, D1/5F02, CtBattleUiObjTile) at the chooser's live foot + CC:F604's
-// (-12,-36) (-4,-36) (-12,-12) (-4,-12), flipped by attribute bits 6/7, coloured by the OBJ palette in their attribute
-// from the uploaded CGRAM (colour 14 is the pulse CF/E5AA writes from D1:5980, 13 and 15 the boot's FF:9E0A). A live
-// battle draws the host's latch (it moves when the rebuild runs, not when the foot does); the WRAM render host rebuilds
-// from the seed's own $95D5, feet and CGRAM page.
+// The selection bracket (disasm/notes/battle_bracket.md): OAM entries 0-3 as the menu-sprite rebuild last wrote them
+// (C1/1115 via C1/1153, battle.c CtBattleBracketBuild) -- the UI tiles 06/07/16/17 at the chooser's foot + CC:F604's
+// offsets, in the uploaded CGRAM. A live battle draws the host's latch; the WRAM render host rebuilds from the seed.
 void battleBracketRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
   if (!fb || !mem || !h) return;
   CtBattleOamEntry e[4];
@@ -2470,21 +2186,9 @@ void battleBracketRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h)
   }
 }
 
-// Battle target cursor (disasm/notes/battle_multitarget_cursor.md). The hand is four OAM sprites (shadow entries 0-3 of
-// $7E0700/$7E0900), all tile 0x000, attr 0x32 (pal1, prio 3), 16x16, built by C1/1979 and dispatched by C1/17DD while
-// $9609 != 0:
-//  (a) Origin: for the actor index A in the highlight table $A62D, OAM.x = ($1D0C,A + $9708,A - 0x10) & 0xFF and
-//      OAM.y = ($1D23,A + $9713,A) & 0xFF (C1/19C0-19D4 single / C1/1ABA-1ACE multi). $1D0C/$1D23 = mvLiveX/mvLiveY;
-//      $9708/$9713 = CtBattleCursorOfs (PC (0,-16) from CC/E3C7+E3CA; enemy = the E4/F604+id*10 record).
-//  (b) The set: $A62D holds the whole hit set when the group handler set $960C = 0x80 (the AoE/all groups, C1/207E),
-//      otherwise only the cursor entry (C1/208D): CtBattleHitSet($960D & 0x7F).
-//  (c) The blink: sprite 0 is always $A62D[0] (the primary, C1/1A7B); sprites 1-3 are a 3-entry page window whose
-//      start $960B toggles 0 <-> 3 on every multi-arm rebuild (C1/1AA2-1AF8), requested every 4th battle frame
-//      (CF/E73B: INC $9931 / AND #03 / BNE / INC $993A), so the secondary hands blink 4 frames on / 4 off.
-// The picture is OAM entries 0-3 as the menu pass's C1/17DD last placed them and the next NMI shipped them, like the
-// bracket's (battle.c battleMenuPassTail -> h->handOam / handVis, battleNmiHead -> handOamShown / handVisShown): the
-// hand appears a frame after the pass that opens the select and stays until a pass parks it (C1/1AFE) or the bracket
-// takes the entries back (C1/1115), not on the live $9609 / $95D5.
+// Battle target cursor (disasm/notes/battle_multitarget_cursor.md): four OAM sprites (entries 0-3), tile 0x000, attr
+// 0x32, built by C1/1979 and dispatched by C1/17DD while $9609 != 0. The picture is the entries as the menu pass last
+// placed them and the next NMI shipped them (h->handOamShown / handVisShown), not the live $9609 / $95D5.
 void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, CtBattleHost* h) {
   if (!fb || !mem || !h || !h->mvInited || !h->handVisShown) return;
   // The hand's attribute is 32 (C1/19D8 / C1/1AD2 `LDA #32 / STA $0703,X`): OBJ palette 1, colours 13-15 only (the
@@ -2497,13 +2201,9 @@ void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, CtBattleHost* h) 
         printf("battlehand: sprite%d cmb=%d oam=%02X,%02X grp=%02X a62d=%02X%02X%02X page=%d\n", d, h->handOamShown[d].cmb,
                h->handOamShown[d].x, h->handOamShown[d].y, mem[0x960D], mem[0xA62D], mem[0xA62E], mem[0xA62F],
                h->handPageShown == 0xFF ? -1 : h->handPageShown);
-  // The entry's palette is its attribute's (the sprites' colour math): 32 = OBJ palette 1, 3A = palette 5 (CF/E6AA).
-  // ...and OBJ priority 3, the attribute's bits 4-5, for the screens' math like every battle sprite (the bracket above):
-  // under a room whose BG3 has the colour math the hand is the SUB pixel of BG3's priority tiles. MEASURED on the rule's
-  // cartridge, playthrough leg 65 (Denadoro, TM 11101 / TS 11001, half-add; fights from the states cut on f30300 and
-  // f36900): at (192,88) on f37621-f37638 the layers are OBJ FFFFFF, BG3 313939 and the picture 949C9C -- BG3 + the hand,
-  // halved. The port drew the hand opaque (FFFFFF): 131-138 px on every picture of a target select (f32988-f33005,
-  // f37621-f37638). Found by a triage subagent, confirmed here.
+  // The entry's palette is its attribute's: 32 = OBJ palette 1, 3A = palette 5 (CF/E6AA); and its OBJ priority 3
+  // (bits 4-5) goes through the screens' colour math like every battle sprite. battle_multitarget_cursor.md, Host
+  // drawing notes.
   for (int d = 3; d >= 0; d--) {                            // entry 0 over 1 over 2 over 3 (the lower OAM index in front)
     if (!((h->handVisShown >> d) & 1)) continue;
     int attr = h->handOamShown[d].attr, pal = (attr >> 1) & 7;

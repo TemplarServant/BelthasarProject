@@ -803,3 +803,19 @@ Measured on the rule's cartridge, playthrough leg 95 (Magus; a status lands on M
 f69395 with `$A013` still 01, and `$A013` clears on f69398; the port had both on f69398. The audit's samples of the
 fight from there on differ (f69600-f76500, most of them by 142 px). battle.c: `battleStatusCloseService` is called with
 `CtBattlePcLadderWipe`, in both of the close's arms; f69600 and f72300 of the leg are 0 px.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleStatusIconRender`**
+
+  ```
+  ---- Status icon OBJ (battle_status_render.md sections 3/6) ----
+  Drawn from the ROM's record table at the combatant's live foot + the record's (dx,dy). The icon is what the machine
+  holds: $A48E armed, $A4D0 the group, $A4DB the cursor the OAM builder advances every $A4C5 frames (battle.c
+  battleIconBuildFrame / battleIconDispatch), cycling the group's 4 records; for sleep a 2-frame tile swap
+  0x1A6 <-> 0x1C6 at a 10-frame dwell, dx/dy constant at (-8,-48).
+  Not verified against an oracle frame: no pinned fight reaches a slept combatant (stageAll zeroes the status bytes);
+  that needs the sleeppatch ROM copy of battle_status_render.md section 8.
+  ```

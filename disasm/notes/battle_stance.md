@@ -621,3 +621,71 @@ the oracle **120/120**. `src/field.c` needs **no edit** — it reads `CT_GATO_ID
   (`$0520+n*0xC`, `FD:E3A9`); V2 replays the observed 120-f period (measured, not derived-from-phase).
 - **Settle-tail phase** (the ~67-f rise 58→63 at combat-entry) — the entrance→idle handoff; the loop starts at
   the arm-A rest phase (gi 0), which is a valid idle phase; the exact entry phase is the S3 formation boundary.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **The battle entry stance (section header)**
+
+  ```
+  ---- Battle entry stance (disasm/notes/battle_stance.md part 2) ----
+  The battle module clears the field object arrays at boot (C1:CE04) and builds its own OAM $7E0700 of combatant sprites
+  only, so the field object layer is suppressed in the battle compose (the caller) and the combatants are drawn here
+  over the field BG; the HUD strip draws over them. Geometry, tiles and palettes: src/battle_stance.h
+  (tools/_gen_battlestance.py). Each OBJ is a 16x16 cell of 8x8 sub-tiles T, T+1, T+0x10, T+0x11 (4bpp, colour 0
+  transparent), drawn highest OAM index first so index 0 ends on top; the engine buffer already carries the +8 top
+  overscan. A dead combatant is not drawn (enemy alive-list $AF02[slot] == 0xFF, writer C1:B2C3; dead flag block+0x1D
+  bit 7, C1/ED04).
+  Not ported: the idle bob of the settled stance, and the diagonal slash effect (OBJ tiles 0x0C0-0x0DF, pal0;
+  battle_actionfx.md P3), which has no baked tiles; only the flash palette swap and the damage popups are drawn.
+  The entrance is the ROM's own pose ladder, published into $9907 (pcPub) and drawn by battleStanceRender.
+  CT_BATTLE_COMBAT_LIVE_F: the frames after the module boot at which the HUD and stance have settled (the HUD's own gate
+  too). It is distinct from battle.c CT_BATTLE_INTRO, the ATB combat start: the combatants idle between the two.
+  ```
+
+* **`battleEnemyAnchorDelta`**
+
+  ```
+  ---- Computed formation anchor (battle_stance.md ADDENDUM 8, A8.1/A8.3) ----
+  A combatant's screen anchor is computed from its live staged record, so each enemy renders at its own position:
+    footScreen = (16*relX + fineX, 16*relY + fineY)   (the camera is folded into `rel` at staging, A8.2's $1D0A/$1D0E)
+    anchor (min-corner) = footScreen + extent[sprite]  (the per-sprite art reach)
+  Enemy record = $29BF + 12*slot: +0 relX, +1 relY, +2 fineX, +3 fineY, +6 == 0 valid. The extents are A8.1's table.
+  Returns the render delta = computed anchor - `baked` reference anchor (added to every baked cell/cursor/popup
+  position): 0 when the staged record reproduces the bake or is invalid, the live offset otherwise.
+  ```
+
+* **`battleMarleAtkPose`, the script's action**
+
+  ```
+  ...and so does an action that HAS a script, to its last frame: a tech, a physical running its own, an item (battle.c
+  battleSkeleton's three gates for Crono's baked swing). After the close's wipe (CC/F06B, C1/4119) no script is live
+  and the action is still open for the walk of the victims (C1/4138-41BA); her picture is the pose it published,
+  `$9907,X`. MEASURED on the rule's cartridge, playthrough leg 29 (Marle, seat 2, uses a Revive on Lucca, seat 1): on
+  f2116-f2119, the close's four frames, Lucca stands and Marle stands at her own place with her pose D9; the port drew
+  the baked trajectory's last pose at seat 1's anchor -- Marle on Lucca's spot -- and no Marle at hers (837 px each).
+  ```
+
+* **`battleStanceRender`, the seat's palette row**
+
+  ```
+  The colours are the seat slot's CGRAM row, not a per-character table. CC/E6F8 gives seats 0/1/2 OBJ palettes
+  5/6/7 ($9888 = 0A/0C/0E) and CF/E3C0 uploads the live page every NMI; the rows hold the field's own palette for
+  whoever sits there (CC/E6EC copies the base page) plus the weapon colours CC/E739 writes. The row is the OAM
+  attribute's palette field, $993C as the compose read it (h->objPalShown): $9888's value until program op C9
+  (CD/1B78) moves the combatants to palette n^4 and op E1 (D1/E70A) swaps the page's rows 1-3 and 5-7. A seed
+  render (no live host) keeps the staged byte.
+  ```
+
+* **`CT_GATO_FOOT_X`: GATO's render foot**
+
+  ```
+  GATO's render foot. The E3 assembly positions are offsets from the combatant's live foot ($1D0C,X / $1D23,X), not a
+  per-pose base: the oracle's OAM minus one E3 record's offsets collapses to a single point equal to $1D0C/$1D23, for
+  the walk poses, the front idle rest and the song sway alike. 136/111 is `16*rec[0]+rec[2]` / `16*rec[1]+rec[3]` off
+  the staged record at $29BF+slot*12 (the staged-foot expression battleEnemyPoseBlit uses), and battleEnemyAnchorDelta
+  carries it to the live foot.
+  Not derived: the ROM origin of the constant 26 between the staged Y (111) and the live Y (85); the anchor chain
+  reproduces it algebraically.
+  ```

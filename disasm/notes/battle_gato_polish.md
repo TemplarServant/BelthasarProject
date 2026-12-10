@@ -250,3 +250,31 @@ Dir `%TEMP%/claude/…/e5608df4-…/scratchpad/polish/`:
   --battletest --assets ct_assets.dat`. item2 `CT_BATTLESHOT_AT=1150 CT_BATTLESHOT=out.raw` +
   `ct_ae.exe --peek … --btnscript "100:8,0:1282"`. item3 `--peek … "100:8,0:<f>"` + OAM decode (tools/ctlib/oam).
   item4 `CT_BATTLE_MASHA=1` (fires) vs `CT_BATTLE_SCRIPT="n:1000,a:8,n:24,…"` (suppressed).
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleSongFlinchPose`**
+
+  ```
+  Song flinch (battle_gato_polish.md item 3): during an enemy song's effect window its target PC plays its react pose.
+  The live pose engine draws it: the song's script CD/61F0[0x10] = CD/9EDA arms the victim's window from its track 3
+  (anim 9: Crono 6E/6E/6F/70, Marle 5A/5A/5B/5C by facing), published facing-resolved and drawn by battleStanceRender's
+  ascPmPose branch. This keeps the gate (rel 42-236, selector $9877 == 0x10, an enemy action) and returns -1 (draw the
+  idle stance), also for a host with no live script (the RENDERWRAM synthetic render).
+  ```
+
+* **`battleGatoRender`, the rear-up ladder**
+
+  ```
+  The walking GATO's leg poses come from the E3 leg-cycle assemblies (idx06-0B, the per-facing window in the idle
+  branch below).
+  The three ladders (the song's, the flurry's above, the rear-up here) are for a host with no live script. While
+  the action's own script drives (h->ascOwnsFlash = the parsed script, battle.c) the picture is the published
+  pose only: before the script's first playAnim the ROM holds the previous publish. Measured on the rule's
+  cartridge, GATO's fight left alone (gato_wait, A on f0-7): his first attack shows the idle cell through picture
+  f460 and the script's first pose on f461 -- the rear-up ladder stood there from f438, the action's whole
+  pre-roll (1741 px a picture); his song the idle cell through f1048 where the song's ladder had its arms-out
+  cell from f1009 (1156 px).
+  ```

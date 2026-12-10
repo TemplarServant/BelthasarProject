@@ -409,3 +409,21 @@ Lucca standing and Marle at her own place; the port drew Marle on Lucca's spot a
 picture more at f3026, f4574 and f5575, her other actions). The gate is now battleSkeleton's three for Crono's baked
 swing: a tech, a physical running its script, an item -- every action a ROM-backed fight opens. Check
 field-picture-marle-keeps-her-published-pose-in-the-close-vs-cartridge.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleStanceRender`, the ladder pose**
+
+  ```
+  The celebration never blanks a seat. The victory stager C1/356D and its copier C1/35DD write $5DF1 (the +$28
+  window), $922D (dwells), $9245 (poses) and $5DBD/$5DC1, never $9907,X, the published pose C1/1C66 builds the
+  seat's cells from. The first publish lands only on the stepper's second call (C1/369A `LDA $E5 / BNE / INC $E5 /
+  RTS`), staggered by the per-seat dwell 1+seat, and until then the ROM keeps drawing what the seat showed. -1 means
+  "the ladder is not the drawing owner": the seat falls through to its idle stance (pcPub), as the ROM's OAM
+  stager reads $9907 every frame, and $9907 holds a pose for a present seat from the boot's first publish on
+  (CtBattleBegin, C1/34A7), a dead seat included.
+  A published ladder pose owns the seat, so none of the hand-offs below apply while it is up: in the ROM the idle
+  stepper does not run again until the window ends.
+  ```

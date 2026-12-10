@@ -278,3 +278,111 @@ battleFxDrawOam, the target hand), one OAM entry a call. A first walk of the sam
 (battleObjCellBegin, mode 1; the list's last is OAM's first: the combatants' walk, then the cloud 4-19, then the bracket
 or the hand 0-3), battleObjCellLimits applies the rule and the drawing walk plots the slivers kept.
 `CT_BATTLE_OBJLINETRACE=1` prints the list. The WRAM render hosts (`CT_BATTLE_RENDERWRAM`) draw without it.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **The general enemy render (`ctEnemyShCache`)**
+
+  ```
+  General enemy idle render (battle_facing_engine.md sec. 5): the ROM-driven render for every staged enemy id without
+  a dedicated renderer (GATO 0x92 in slot 3 = battleGatoRender). Per staged slot: the pose (the idle window's cursor-0
+  rest, ptrA[classbase(CC/FB91[$5E0D mode]) + facing*stride], the oracle-staged $97D9[slot*8] law) -> the E3 record
+  (type = staged rec +7 & 7: 0 = 4-cell, 2 = 12-cell, staging CEA70-75) -> tiles gathered from the enemy's CT-LZ ROM
+  sheet (battle_sheet_decomp.md) -> blit at the live foot with the ROM palette E4:0000 + rec[+2]*24 (colours 1-12).
+  Open in the dossier: the window's cycling (ptrB dwells). Draw order inside a slot: high cell first (SNES low oidx on
+  top). Below: blit one enemy E3 pose at the live foot from the per-slot decompressed ROM sheet.
+  (A cell word names a sheet tile in 11 bits, C1/1D4A: a sheet may hold 0x800 tiles = 0x10000 bytes. The Lavos Core's
+  is 0x5CE0 bytes; with room for 0x200 tiles only, its face cell -- tiles 2DF-2E6 -- was drawn blank.)
+  ```
+
+* **The tile raster per type / `battleEnemySheetTile`**
+
+  ```
+  The tile raster is per type: C1/1CBE `JSR C1/0089` = type * $0E indexes a 14-byte block at CC:F3B6 (six row offsets,
+  then +$0C = the words per row ($80) and +$0D = the rows ($85)); C1/1CE7 copies the record's words row by row into the
+  combatant's tile buffer. Type 0 = `.. 08 02` (two rows of 8), type 1 = `.. 10 02` (two rows of 16); a cell c covers
+  tiles (2c, 2c+1) on both rows, words {2c, 2c+1, W+2c, W+2c+1} with W = words/row. The cells come from
+  CtBattleEnemyCells, the ROM's own gather / upload / OAM-template law, which also draws types 2 and 3.
+  The tile `src` of the enemy in `slot`: through the combatant's own sheet pointer when it names the ROM (battle.c
+  CtBattleCmbRawSheetTile), else from the id's decompressed sheet. NULL: blank, or past the sheet.
+  ```
+
+* **`g_bObjVram`: an enemy's tiles are what VRAM holds**
+
+  ```
+  AN ENEMY'S TILES ARE WHAT VRAM HOLDS. The gather C1/1C4A builds a pose's tiles into the $7E OBJ mirror; only the NMI
+  puts them into VRAM -- CF/E3F8 one group a call on `$A4` (two runs, CC:F957 / F967 / F977) and CF/E481 the combatant
+  `$9679` an anim script published (`$A012` 1) -- and the sprites show VRAM's tiles by their OAM names. The fight's boot
+  uploads none of the enemies' (CD/09F1's NMI ships no OBJ; the entrance ladder C1/3686 keeps `$A4` at 0, group 0 alone),
+  so until a group is first shipped its enemies show what the field and the fights before it left in those words.
+  MEASURED on the rule's cartridge, playthrough leg 107 (the Keepers' Dome's mutants, the fight booted on f9823): the boot
+  gathers six poses on f9825 (C1:1C66, cmb 0-2, 3, 7, 9 -- `$9912` counts them to 06, and no walk's C1/2DA2 resets it),
+  the ladder uploads group 0 on every other frame from f9840, the walks start on f9904; over f9818-f9845 the VRAM of the
+  enemies' cells (bytes $0800-$1BFF) does not change, and cmb 7's tiles 6 and 29 (the eye) are not the gather's on f9854:
+  the mutant's eye is shut on the cartridge to f9904 where the port drew the pose's (25 px, f9832-f9904). This image is
+  those words (VRAM $0000-$0FFF) for the fight: the field's at the entry (C0/0918's save), each upload writing the tiles
+  the shipped combatants' published poses ($9907,X) gather to, and the field's again at the return. Types 0-2 only (a
+  type-3 combatant never gathers: its tiles are the staging's). CT_BATTLE_OBJVRAM=0 draws from the sheets instead.
+  ...and up to word $17FF: the effect's six OBJ sheets, CD/3ED2 shipping each from `$7E:2D00` ($400 bytes) to CD:1308's
+  word ($0C00-$1600; battle_effects.c battleFxObjSheetPack, CD/1344). They stay in VRAM after the fight too: the field's BG1 / BG2
+  characters 0-255 are $1000-$1FFF (FD/C0D7 `$210B` = 11), so a tilemap word naming one shows the fight's last sheets.
+  MEASURED on the rule's cartridge, playthrough leg 93 (loc 0B0, the fight f50533-f51736): VRAM $1000 takes CD/3ED2's
+  sheet 2 on each action's staging (a write probe on the DMA: CD:3EB3, `$7E:2D00` -> $0C00 / $0E00 / ... / $1600, 269 sets
+  over f0-f54725) and holds the last one after the return; BG2's stale left column (word 0000, f54706 / f54722) shows its
+  character 0 at x = 0 (52 px each), where the port kept the field's pre-fight words.
+  ```
+
+* **The OBJ VRAM image: a group upload ships the whole run**
+
+  ```
+  CF/E3F8 ships its runs WHOLE from the mirror, and the fight's boot zeroed the mirror (CF/FB92-FB9C `STZ $2D00,X` over
+  $7E:2D01-$ACEC): a word no gather wrote since goes out as 0 -- the slots of combatants this fight has not got
+  included. Groups 1-3 are the enemies' runs alone ($0400-$0BFF, combatants 3-10 at CE:F17C); group 0 is the PC seats',
+  whose gathers this image does not keep, so its words stay as they were; and a staged type-3 combatant's tiles are the
+  staging's, not modelled here either -- with one in the fight the runs are left as they were. MEASURED on the rule's
+  cartridge, playthrough leg 125 (the Blackbird, a fight of two enemies from f90640): CF:FB9A zeroes the mirror of tiles
+  88-9F on f90647, group 2's run B ($72AD -> words $0780-$09FF) ships those zeros every 8 frames (CF:E479, from f90734);
+  after the fight the wing's robot (OAM 28-31, tiles 88-8E) is blank on the cartridge's pictures until the field drain
+  uploads its next frame (C0/CC78 -> C0/B1B2, f92253), where the port drew its pre-fight tiles (286-290 px, f92237-f92252).
+  ```
+
+* **`battleEnemyGenRender`, present but off the alive list**
+
+  ```
+  A corpse is the dissolve's (battleDissolveRender, from the kill to CF/FE7B's `STZ $96F5,X`). Anything else that is
+  PRESENT is drawn, on the alive list or off it: the compose's gate is the presence byte alone (FE845 `LDA $96E9,Y /
+  BEQ`, the sorted walk's), and `$AF02` is the target lists'. MEASURED on the rule's cartridge, playthrough leg 34 (the
+  prison's fight, ids 3E 3E 3F 3F): slot 1 leaves the list on f15935 (`$AF03` = FF, `$96F9` still 01), runs action 7D
+  from f15937 and is on every picture to f15962; the port dropped it with the list (595 px, 25 pictures). A corpse
+  that stands (the fight's last kill) or died with no death command has no dissolve and is drawn here as before.
+  ```
+
+* **`battleEnemyGenRender`, the published pose**
+
+  ```
+  The pose on screen is the published one, $9907+cmb (C1/1C66). Its writers are the idle-tick cursor walk (battle.c
+  battleIdleWalk: C1/3407-3489, one enemy group per dispatch, the dwell timer $9694 decremented once per visit,
+  cursor $969C, the window rows $97D9/$9799 rebuilt at the $5E0D->$974A commit) and the boot publish (C1/34BA, $A4DC
+  = record +4). A live battle reads the host's walk state; a raw WRAM seed render (mvInited = 0) reads the seed's
+  own $9907.
+  A type-3 combatant never changes pose: the builder's first test is `C1/1C4A LDX $9679 / LDA $967C,X / CMP #03 /
+  BEQ RTS`, ahead of the $9907 publish (1C66), the tile upload and the dx,dy template (1F3C), so neither the idle
+  walk (C1/345D) nor an anim script's pose (C1/2F10 / 3702 / 4307) reaches the picture: it stays the pose the staging
+  published (CC:E366, $9907,X = 00).
+  ```
+
+* **`battleDissolveRender`, the scratch sheet's raster**
+
+  ```
+  scratch sheet in the combatant's own VRAM raster: cell c's tiles are N, N+1, N+0x10, N+0x11 for its OAM name N
+  (CC:FAF3 through CF/EB94), counted from the combatant's first name -- its tile base, CC:F941. A big enemy's
+  cells run on into the next combatants' names, so for a type 2 outside combatant 3 (names +00..+06, +18..+1E,
+  +20..+26) cells 4-7 have their top halves in tiles 24-31 and their bottom halves in 40-47: the SECOND $400
+  packet of a level. MEASURED on the rule's cartridge, playthrough leg 143 (a type-2 corpse at combatant 6,
+  `$CCFE` a level every two frames): the VRAM tiles that change are 0-31 on one frame and 32-55 on the next
+  (f12598 3 5 7 19 21 23 24-27 31; f12599 34 36 37 39 40-43 45 47 50-53 55). The port laid cell c at
+  (c % 8) * 2 + 0x20 * (c / 8) -- combatant 3's raster -- and showed cells 4-7 whole a level ahead on the frames
+  between the two packets (9-10 px a picture).
+  ```

@@ -715,3 +715,286 @@ ran apart from there (the party fell at f46719 on the port only).
 - `C2 a b c0 c1 c2` (CD/1D56, X = a): object a's three radii `$CADA/$CADC/$CADE` += c0/c1/c2 (8-bit), each kept only below the
   cap b (`CMP $45 / BCS`); six bytes.
 With them the program runs to its end on the port (`$CA32` 00 within a frame of the cartridge's).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
+stood (the "port left / drew" sentences are the history of the fix the block documented).
+
+* **CD/107D, the effect's BG3 tile blocks (battleFxBlocksBuild).**
+
+  ```
+  CD/107D: the effect's BG3 tile blocks, 16 x $CA01 tiles each, built into $7E:D000 + 0x200 per block. Each block's
+  layout (D1:A575[$C9FE]) is a stride byte ($CAAB), $CA01*2 presence-mask bytes and a tile stream; a present tile takes
+  the stream byte t at $53 (then $53 += stride, or with stride bit 7 one byte per tile cycling every 32 tiles), and
+  writes the word  lo = ((t & 38) << 2) + ((t & 7) << 1),  hi = (t & C0) | 38 | (CF:E200[$73 + lo>>4] & CE:F03E[lo>>1 & 7]
+  ? 04 : 00)  at row*32 + CE:F046[col] of the block. $73 = X on entry (the sheet base of CD/0F75); only its low byte
+  reaches CD/1169's 8-bit ADC.
+  ```
+
+* **The effect load and CD/1004-1051 (battleFxPalReload).**
+
+  ```
+  The effect load: JSL CD/0018 -> CD/0D28 `STZ $5D9B / JSR CD/0EBD / JSR CD/0D33` (fx, the BG regs, D1:6240's program
+  and palette ids, D1:A233's layout row, four sheets CD/11E4 -> VRAM 5000..5600, CD/1052's fill, CD/107D's blocks, the
+  palettes). The frames it spreads over are battleFxActionLoadFrame's (disasm/notes/battle_fx_program_census.md
+  sec. 8.1).
+  CD/1004-1051 (battleFxPalReload): three words of D1:6002[id*8] for $CA95 into $2032,Y and $2232,Y (the base page and
+  the live one), the same for $CA96 at $203A / $223A; FF skips. The load falls into it (CD/1001 -> CD/1004); program
+  ops D2 (CD/1AB2-1ABB, `$CA95 = $CA96 := $5D8A`) and B9 (CD/1F3C, `:= b`) JMP to it mid-program.
+  ```
+
+* **The load on its frames, f 0 .. f w+8.**
+
+  ```
+  The load on its frames (the rule's machine: every CD/3E75 wait is one frame). f = frames from the load's start (the
+  frame C1/4841's wait returns in), w = the palette wait (battleActLoadWait: 0, 15 or 31; the palette arm itself is
+  battleFxLoadPalArm on f 0):
+    f 0      CD/0D28 `STZ $5D9B`, CD/0EBD-0EF5 (battleFxLoadBegin); with no graphics (CD/0E9D clear) the whole load
+    f w      CD/0F0C / CD/0F28 $BE89, CD/0F2D $BE8B := 0000, then CD/0F33's wait (battleFxLoadRegs)
+    f w+1    CD/0F36-0F3C $BE93 := $BE91 := 0000, then CD/0F3F's wait (battleFxLoadRegs2)
+    f w+2    CD/0F42-0FA4 (battleFxLoadHead), then sheet 0 and its packet's wait (battleFxLoadSheet)
+    f w+3..5 CD/0FDD-0FE3 (`INC $CD0C / INC $CACE`), sheets 1..3 and their packets
+    f w+6    the fourth INC pair, CD/1052's fill, the map's first $400 packet (battleFxLoadFill)
+    f w+7    the map's second packet (battleFxLoadMap2)
+    f w+8    CD/1000-1051: the blocks and the palette (battleFxLoadEnd), then CD/0D33's arm (battleFxArmSlots)
+  Not ported: the frames the CPU work of CD/107D (f w+8) and CD/1052 (f w+6) can spill over
+  (battle_fx_program_census.md sec. 8.2).
+  ```
+
+* **The action's staging, frame by frame (battleFxActionLoadFrame).**
+
+  ```
+  The action's staging, frame by frame: C1/4833-48EB on the rule's machine, one wait per frame, anchored where the
+  port's pre-roll puts the arm (A = pr - CT_FX_LOAD_TO_FIRST_OP). The caster's sheets on rel 0-8 from the $A013 rise,
+  the effect load from rel 9 (A = its f w+8), the animation table at A+1, the frame LZ at A+2, `$A650 = $A652 = 0` at
+  A+3, C1/4943's eight calls at A+4..A+11 (C1/48B3 with the eighth), the script's first op at A+12
+  (battle_fx_program_census.md sec. 8.1). A no-graphics effect (86, 7B..7F) is the one-step load on A = rel 9, the
+  frame C1/4857 makes the JSL in (CD/0EFB BCC: no wait).
+  ```
+
+* **The window rasterizer's double buffer (op D9) and CD/3C00 (battleFxTrig).**
+
+  ```
+  ---- The window rasterizer (program op D9, CD/19B1) ----
+  The effect draws its shapes with the two PPU windows: HDMA channel 7 writes $2126-$2129 on every line from a
+  4-byte-per-line buffer, and the program fills the buffer the display is not reading (`$7C & 1` picks the pair,
+  CD/0AEE / CD/38B6) so the flip at the next NMI shows it whole. Buffer A = $7E:C161.. (shown while $7C is odd),
+  buffer B = $7E:C4E1.. (while $7C is even); line record = [W1L W1R W2L W2R]; `D9 n k` writes window W1 for n even,
+  W2 for n odd.
+  CD/3C00 (CD/3BFD = the same after `CLC / ADC #40`): the signed product of CE:F48E[a] and w = $5D8E: the high byte
+  of the 8x8 product of the magnitudes, negated when exactly one of a >= 80 and w < 0 holds.
+  ```
+
+* **The shape window's records and op 8A (battleFxShapeSet).**
+
+  ```
+  ---- The shape window: program ops 8A (set), 89 (step), AB (centre on a bound point) and 8B (draw) ----
+  Two shape records k = 0 / 1 (centre $CAA6+k / $CAA8+k, radius $CAA4+k, shape $CAD1+k, 0..5); op 8B k draws record k's
+  shape into window k&1's pair of the buffer not on screen, the same double buffer op D9's quads land in. Handlers run
+  with M = 8, X = 16 and B = 0, so `LDA [$40] / TAX` is the whole operand byte. Routine by routine:
+  disasm/notes/battle_fx_program_census.md, "The window-shape routines in detail".
+  Op 8A b0 b1 b2 b3 (CD/2FED): X = b0 & 1, the shape b0 >> 4, then x, y and the radius; five bytes with the runner's INY.
+  ```
+
+* **Op 8F, the line wave (battleFxOp8F).**
+
+  ```
+  8F b0 b1 b2 (CD/253B): the line wave. $45 = b1 (the amplitude), $47 = b0 & 1F (the rate mask). The phase $CC90 steps
+  when ($7C & $47) == 0, by b2 & 7F (b2 bit 7) or by b2. Then from X = $CC90 one record per line group: CE:F48E[X] *
+  amplitude >> 8, negated when X >= 80, stored sign-extended at $0A00,Y. b2 bit 7: 64 records (Y 0..FC by 4), X += 4,
+  $CA92 := 3; else 32 records, X += 8, $CA92 := 2. $CA92 picks CD/06B4's variant the next frame (battleScrollFill); the
+  runner puts it back every frame (CD/161A), so a wave lasts while its op keeps running. CD/2630-2648: the layers the
+  wave moves from b0 (bit 7 BG3, bit 6 BG2, bit 5 BG1) into $CC95 / $CC93 / $CC91; `$99D2 & 7F == 1` takes BG1's back
+  (CD/2651-265C). `$40 += 2`.
+  ```
+
+* **Ops 85 86 A1 A3 A4 AC BD C3 D2 DA E0 and CD/1B1F (battleFxAnglePair1).**
+
+  ```
+  ---- Program ops 85 86 A1 A3 A4 AC BD C3 D2 DA E0 (battleFxOpsQuadTri) ----
+  Each takes its operand bytes `b` (the bytes at $40 on entry) and moves *pp as the handler moves $40; ct --sweepfxquad
+  grades them against the ROM's handlers.
+  CD/1B1F with X = 4 (ops AC and DA): `JSR CD/2436` clamps bound points 0 and 1 in place (x 08..F8, y 08..D4) whatever
+  the op's operands, then CD/1B22 on X = 4: the angle CE/E7CF of pair 1 ($5DA4,$5DA5 -> $5DA6,$5DA7), unclamped,
+  into $CD08.
+  ```
+
+* **CD/3685, the triangle fill (battleFxTriRasterV).**
+
+  ```
+  CD/3685 (JSR from CD/367C): fill the window pair `$CC64 & 1` of the buffer being drawn with the triangle v = $12..$17
+  = x0 y0 x1 y1 x2 y2: sort the points by y, then one or two sections of lines, each walking two 8.8 edges X and Y
+  with the carry chained through the ADCs after one CLC. `wedge` = CD/3952 (op B8's fill): point 2 replaced by the
+  corner of points 0 and 1, no y2 < y1 arm, and the band above the apex filled from line 0. The case analysis and the
+  direct-page words it leaves ($45, $47): battle_fx_program_census.md, "The triangle fill".
+  ```
+
+* **The handlers' entry state, and ops 88 01 / 88 02 (battleFxWinPairOff).**
+
+  ```
+  ---- Ops 88.01 / 88.02, 80.13, C4 / C5, A2 A5 A6 A7 B1 B9, D7, EA (the helpers the switch below calls) ----
+  Every handler is entered as CD/16AF's `JSR ($16B5,X)` leaves it: M 8-bit, X/Y 16-bit, DB = $7E, DP = 0, B = 0,
+  $43 = the slot (0 / $10), $40-$42 = the long pointer at the first operand, and the carry = 1 (the runner's `ASL A`
+  of the opcode, CD/16A8; every negative op has bit 7 set).
+  Program op 88 01 / 88 02 (CD/29DA -> D1/FBD2[1] = D1/FC38, [2] = D1/FC96): one window's pair of the buffer being drawn
+  emptied, `FF 00` on lines 0-223 (W?L > W?R: nothing inside); pair 0 = W1, pair 1 = W2.
+  ```
+
+* **CD/1CD5-1D4C, the anchor wobble's body (battleFxWobbleBody).**
+
+  ```
+  CD/1CD5-1D4C, the anchor wobble's body (C4 / C5): three angles of the slot step (`$CA81,X += 6`, `$CA80,X += 5`,
+  `$CA7F,X += 2`, 8-bit), then CD/3BFD / CD/3C00 (battleFxTrig) with the amplitudes $49 $4A $4B $4C:
+    $45 = trig($CA7F + 40, $49)   $47 = trig($CA7F, $4A)
+    $CA5A,X = -((trig($CA81 + 40, $4B) + $4D + $45) & FF)   16-bit negate of B:A with B = 0 (CD/1CF2's TDC)
+    $CA5C,X = -((trig($CA80,      $4C) + $4E + $47) & FF)
+  The anchor is what CD/06B4 scrolls BG3 by (battleScrollFill).
+  ```
+
+* **Op D7 (battleFxOpD7).**
+
+  ```
+  Program op D7 b (CD/19E5): the slot's point stepped by its own random steps.
+    b bit 7: six random bytes (CD/0B16 `ADC $7C / TAX / LDA $C0FE00,X`, AND #1F) into $CA7A..$CA7F,X. The ADC takes the
+      A and carry the previous one left: first A = b and C = 1 (the runner's ASL), then the byte just stored.
+    else: i = (b & 0B) + $43, `$45 := $CA7A,i`, and b bit 6: `$CA60,X += $45`, `$45 := $CA7D,i`, `$CA5E,X += $45`
+      (X = $43, 16-bit); else the same with subtracts.
+    Note: the 16-bit reads of $45 take $46 as their high byte; D7 stores only $45, so $46 is whatever the last writer
+    of the direct page left there (read here from the WRAM image). Two bytes.
+  ```
+
+* **Ops D0 D1 D3 D4 D5 D6 DF E7 E8 E9 EE F0 F4 and CD/1A51 (battleFxBranchBack).**
+
+  ```
+  ---- Program ops D0 D1 D3 D4 D5 D6 DF E7 E8 E9 EE F0 F4 ----
+  (romdis.py 0D1A51-0D1AE0, 0D1805-0D18C1, 0D1913 + 11F474-11F4BF, 11FB68-11FBCD, 11EDCD-11EE98, 11EBFF-11EC5E.) Entered as
+  CD/16A6 leaves them (M 8-bit, X/Y 16-bit, B = 0, DB = $7E, carry = 1 from CD/16A8's ASL); `p` = $40 = the first
+  operand. ct --sweepfxmisc grades them against the ROM's handlers at every site the 148 programs hold. The
+  direct-page locals $45-$4A they leave are written too: the NMI restores only $00-$2A, so these outlive the frame, and
+  op D7's 16-bit step reads $46.
+  CD/1A51, the branch back of D5 / D6 (op A9's CD/2520 is the same code): `$45 := d`, `$46 := 0` (16-bit), then
+  `$40 -= $45`: the post-INY lands on op + 2 - d.
+  ```
+
+* **Op EB, CD/185F -> D1/EFE3: the ring.**
+
+  ```
+  CD/185F -> D1/EFE3: a ring of 106 point pairs around point 0 + its offset, into the line records $C15D.. (8 bytes a
+  step: x at +0 / +4, y at +2 / +6, 16-bit). `$CD3A += [$40]`, the radius $4B = $4D = 60 - $CD3A; the centre $4F =
+  $CA5A + $CA5E, $51 = $CA5C + $CA60. The angles start at $47 = $7C * 2 (x) and $45 = $7C * 4 (y), one step a pair:
+  CE:F48E[angle] * radius >> 8, negated for an angle >= 80, sign-extended before the centre is added. $48 / $46 take
+  the accumulator's hidden byte (`TAX / STX`), 00 here.
+  ```
+
+* **Op EE, CD/1850 -> D1/EDCD: the window around point 0.**
+
+  ```
+  CD/1850 -> D1/EDCD: the window around point 0, growing a pixel a call.
+    b == 0: W1 = [$5DA0 - $CD3A, $5DA0 + $CD3A] (clamped 0..FF) on lines 0..211 of the drawn buffer; `INC $CD3A`
+            while < 8.
+    b != 0: lines $5DA1 - $CD3B .. $5DA1 + $CD3B (clamped 0..D4) get W2 = full width (FF00); `INC $CD3B` while < 9.
+            The same 16-bit index round through $7F as op E8 when the start is past the end.
+  ```
+
+* **Ops 80 04 / 80 05 / 80 12 (battleFxOp80Tri).**
+
+  ```
+  ---- Ops 80.04 80.05 80.12, AF, B3, B8, E3 (entry state as above: M 8-bit, X/Y 16-bit, B = 0, DB = $7E) ----
+  None moves $40: every one is two bytes (the runner's INY pair), 80's sub-op included.
+  Op 80 04 (CD/2A4A -> CD:2A51[4] = CD/2CDC): the $380 bytes $C15D..$C4DC (buffer A's line records from the one before
+  line 0, the table op B3 writes) zeroed, then `STZ $CC90` (op 8F's wave phase).
+  Op 80 05 (CD/2CB3): object 0's triangle rotated one vertex (8-bit, absolute: object 1's bytes stay): (x2,y2) :=
+  (x1,y1), (x1,y1) := (x0,y0), (x0,y0) := the old (x2,y2).
+  Op 80 12 (CD/2B12): bound point 0's y clamped to 31..D4.
+  ```
+
+* **Op B3 (battleFxOpB3).**
+
+  ```
+  Program op B3 b (CD/1FC8): a per-line scroll table in buffer A's records, two lines a pass. The operand is read and
+  lost (`STA $45` is overwritten by `STX $45` before anything reads it). $49 := $CA5C + $CA60 (slot 0's anchor y +
+  offset y), $45 := $7C, $47 := ($7C << 2) & FF; 106 passes (Y = 0..$350 by 8):
+    $C15D,Y = $C161,Y := CE:F48E[$47] * 32 >> 8, negated when $47 >= 80, sign-extended
+    $C15F,Y = $C163,Y := (CE:F48E[$45] * 0F >> 8, negated when $45 >= 80) + 20, sign-extended, + $49
+    `INC $45 / INC $47` (8-bit)
+  The words are what HDMA channel 3 ($2111/$2112, BG3 H/V scroll) reads when the preset 87 0A points it at $C161.
+  ```
+
+* **One negative op of a slot; op F2's era background swap (gBgSwap, D1/ECF3).**
+
+  ```
+  One negative op of a program slot (CD/16A6 -> the CD/16B5 table). `p` = $40 after the runner's pre-INY (the first
+  operand); a handler that consumes operands moves it, and the runner's post-INY follows. Returns 1 to stop on an op
+  the port has not derived (nothing is guessed).
+  The era background a program asks for (op F2, CD/180A: `$CD45 = n / INC $CD44`), served by the main thread's CD/04AA
+  (CD/04C7-04D8: `$CD44 != 0`, `$CD43 == 0` -> `LDA $CD45 / JSL D1ECF3 / STZ $CD44`; all of it behind CD/04B5's `$CE11`).
+  D1/ECF3: `INC $CD43`, `$CD42 = n`; four packets F6:2220[D1:ECDB[n*4+k]] (FF: none) decompressed to $7E:D000 (C3/0002)
+  and shipped by CD/3ECE, $1000 bytes each to VRAM $2000 + k*$800; the 0x60 bytes D0:FA00[D1:ECCF[n*2]..] to $2040;
+  the packet D0:E000[n*3] to $7E:D000 and its $800 bytes to VRAM $6800; `STZ $CD43`.
+  CD/3ED2 ships a packet in chunks of $400 (`$CE0F` clear) or $1000 (set), `INC $CA26` and a frame (CD/3E75) until the
+  NMI's DMA clears it: a chunk a frame, each on the screen from the NMI that ships it. `$CE11` is 1 inside CD/3ED2.
+  MEASURED on the rule's cartridge (Lavos's last form, n = 3): `$CD43`/`$CD44` 01 for 18 frames, $2040 on the 17th.
+  (Transient: a state saved inside the 18 frames resumes without the rest of the swap.)
+  ```
+
+* **The last form's two NMI machines, CE/E18E and D1/EA4B (battleLastFormNmi).**
+
+  ```
+  The last form's two NMI machines, CD/0973-0985: with `$2A21` bit 0, `JSL CEE18E` every frame and, on the frames
+  `$7C & $CE13` is 0, `JSL D1EA4B`.
+  CE/E18E: `$CDC8` set -> the 0x80 bytes at $CD47 cleared; else the 0x80 bytes at CE:E08E + ((`$CDC7` >> 2) & 1F) * 4
+  copied there (`MVN`, A = 007F), `INC $CDC7`.
+  D1/EA4B: nothing while a program runs or one of the records $0580 / $058C / $0598 / $05A4 is live. Idle (`$CE0A` 0,
+  D1/EB4C): the stage X = 1 + the eighths of the first enemy's max HP ($5FB2 >> 3) its HP ($5FB0) has reached, capped at
+  8, or `$CE0E & 7F` when `$CE0E` bit 7 forces one; `$CE0B = X`; a stage other than `$CE0C` starts a fade: `INC $CE0A`,
+  `$CE0D = 20`, the 0x1C bytes D0:FBE2[D1:E9EF[old $CE0C * 2]..] into $CDCC, and `$CE0C` steps one toward X (or jumps,
+  forced), `$CE0B = $CE0C`. Fading (D1/EA65): each of the 14 colours steps one toward D0:FBE2[D1:E9EF[$CE0B * 2]..] --
+  red on the low byte (+-1), green on the word (+-0020), blue on the high byte (+-4) -- `DEC $CE0D` (0: `STZ $CE0A`),
+  $CDCC copied behind itself at $CDE8, and three rows of 14 words go to $20A2 / $22A2, + 0, 20, 40, each from $CDCC +
+  2 * r, r = the row's table byte D1:EA21 / EA2F / EA3D[`$CDC9`] (`$CE10` set) or 0E minus it.
+  CD/0ADE, the service's tail (CD/09C3, every fight): `$0524` 0 -> `DEC $CDC9`, 0D after 0.
+  ```
+
+* **D1/F108, op 80's subop 0D (battleFxWaveAdd).**
+
+  ```
+  D1/F108 (program op 80's subop 0D, CD/2B64 `JSL D1F108`): the wave subop 0C built at $0A00 (D = $0A00) added into the
+  window records of the buffer the display is not reading -- `$7C` odd: $C5A1.. and $C6A1.. with the second pair from $0A40+X,
+  even: $C221.. and $C321.. with it from $0A20+X; per line (Y += 4, 64 lines) W1L/W1R += $0A00+X, W2L/W2R += the second,
+  in both blocks; X += 1. Every add is `ADC` with no CLC: the carry runs on from one add to the next, from 0 (the subop's
+  `ASL` cleared it at CD/2A4C).
+  ```
+
+* **D1/EEC4, D1/EFD0, D1/EFE3: ops ED / F3 / EB (battleFxScrollSines).**
+
+  ```
+  D1/EEC4 (op ED), D1/EFD0 (op F3) and D1/EFE3 (op EB): the per-line scroll records $C15D.. bent by two sines, 106
+  lines (Y += 8 to $0350). `$CD3A += [$40]`, the amplitude `$4B = 60 - $CD3A`; per line the magnitude CE:F48E[i] times
+  the amplitude ($4217, the product's high byte), negated for an index with bit 7, sign-extended by its own bit 7 and
+  added to a base word: the first (index $47, amplitude $4B) into $C15D,Y and $C161,Y, the second (index $45, amplitude
+  $4D) into $C15F,Y and $C163,Y; both indices step a line. ED: indices $7C*2 / $7C*4, `$4D = $4B >> 1`, the first base
+  the line's own word $E500,Y; F3: indices from `$CD3B + A8` (`INC $CD3B`), EB: from $7C; `$4D = $4B`, the first base
+  `$CA5A + $CA5E`; the second base is `$CA5C + $CA60` in all three.
+  ```
+
+* **Op 82 (CD/2DD6): step the slot's point in one of eight directions -- the arms.**
+
+  ```
+  directions. One operand carries both: `AND #1F / INC A / STX $45` is the step s (1..32) and `AND #E0 / LSR A x4
+  / TAX / JMP ($2DEA,X)` picks the arm; each arm makes 16-bit adds on the slot's pair $CA5E,X (X) and $CA60,X (Y):
+    0 2E89  X += s, Y -= s      1 2E78  Y -= s            2 2E5E  Y -= s, X -= s   3 2E4D  X += s
+    4 2E3C  X -= s              5 2E23  Y += s, X += s    6 2E13  Y += s           7 2DFA  Y += s, X -= s
+  (`REP #21` clears the carry before each ADC and every SBC follows a SEC, so both are plain.)
+  ```
+
+* **Op CE, D1/F559: the eased drop's integrator.**
+
+  ```
+  D1/F559, a 32-bit integrator with a two-phase ramp: $CA52,X the phase, $CA7A,X the speed, $CA7C,X the increment
+  op 0xCD armed, $CA80:$CA7E,X the distance and $CA54,X the starting Y.
+    phase != 0:  speed += inc (a carry -> phase = 0 and the speed is not stored); dist -= speed (32-bit)
+    phase == 0:  speed -= inc (a borrow -> phase++ and the speed is not stored); dist += speed (32-bit)
+    then `CPX #0010`: the slot at $10 takes `$CA60,X = $CA54,X - $CA80,X`, every other one adds.
+  It reads no operand of its own; the runner's INY pair moves past a byte either way.
+  ```

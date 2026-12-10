@@ -276,3 +276,33 @@ Captures: `hit2.txt`/`hit1.txt` (item1 clean hit), `gflinch/gidle/gpost.raw.oam`
 # item3: ct_ae --monitor "AFB1:1,9877:1,A013:1,1D29:1,974A:8" --from gato_moving_lake.state --btnscript "0:400" --diff
 # item4: ct_ae --monitor "9907:12,9877:1,A013:1,AE9B:1" --from crono_crit_ready.state --btnscript "100:5,0:6,100:5,0:6,100:5,0:6,100:5,0:6,0:230" --diff  (dispatch f26, span 177)
 ```
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleGatoRender`, the hurt pose and the live pose**
+
+  ```
+  battle_anim_polish2.md item 1: GATO's hurt/recoil pose is E3 assembly 0x0C (arms up, its anchor raised ~12 px, its
+  own 0x100-0x126 tiles). While GATO is the struck victim (the ~15-frame window armed at the incoming PC strike,
+  hurtPoseTgt == 6) 0x0C is held at his stationary live foot: the pose's raised anchor supplies the recoil, so there
+  is no foot knockback. It is facing-invariant, fires at rest and mid-walk, and is checked first (GATO is never the
+  victim of his own action).
+  ---- Live pose (disasm/notes/battle_enemy_anim_script.md 7.6) ----
+  GATO's own action script arms the pose engine (C1/423A + C1/424C) as the Hetake's does, and it publishes GATO's
+  assembly indices (the song's 0D/0E/0F/0E cycle with the ROM's dwells, the physical's 15 -> 16 -> 17, the idle rest
+  window's 04). The ladders below (the song's sway, the flurry, the front swing's windows, the directional strike)
+  reconstruct what the engine produces; they remain only as the fallback before the script's first playAnim (where
+  the ROM holds the previous publish) and for a host with no live script.
+  ```
+
+* **`battleGatoRender`, the attack-B flurry**
+
+  ```
+  battle_anim_polish2.md item 2: the attack-B flurry ($9877 = 0x34) spans GATO's whole action (like the song), not
+  only fxEnemyRearup's 49-frame window. Facing-dispatched: front (fac 1) 0x16 <-> 0x17, right (fac 3) 0x1E <-> 0x1F.
+  Cadence: windup (the facing's idle rest) rel 0..25, then 6 cycles of fist (8f) / retract (8f) over rel +26..+121,
+  then idle rest to the span's end (dossier 2.1). Up/left (fac 0/2) fall through to the fxEnemyRearup directional
+  rear -> strike. Attack-A ($9877 = 0x31) is unaffected.
+  ```

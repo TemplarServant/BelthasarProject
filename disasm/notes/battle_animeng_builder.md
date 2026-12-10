@@ -262,3 +262,17 @@ Dir: `%TEMP%/claude/C--Users-…-e5608df4-…/scratchpad/`
 - Key addresses: builder **C1/1C4A** (`$9907` cache, `$BA=$1C78[pidx]+$967B*stride`, pos pass `11F5F`);
   compose **CF/EAC5=EB60** (`$0700,X=$9F47[dx]+$1D0C+cmb`; stores EB58/EB5D/EB53; high-OAM EB70); copy
   **CF/EEC3** (`$922D`→`$0700`); `$922D` assembler **CF/E6D6..E7C3**; OAM DMA setup **C2/01A6**.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`ctAnimengPcRec`, the PC pose engine**
+
+  ```
+  ---- Anim engine, stage 3: the PC pose engine, parallel to GATO's above ----
+  The same builder and compose (builder sec. 6: C1/1C4A's 7 callers cover both PCs and enemies); only the tick source
+  (the PC tick C1/2E00) and the 4-cell record form differ. The PC records (animeng_e3_pc.h) carry the 4 (dx,dy) OAM
+  positions and the 16 cell-words that gather the pose tiles from the ROM sheet (animeng_sheet_pc.h); the windows
+  (animeng_e4_pc.h) select the E3 index per idle state / attack pose. Poses are foot-relative (the mover owns travel).
+  ```

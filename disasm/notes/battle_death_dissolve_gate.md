@@ -326,3 +326,19 @@ Dir: `%TEMP%/claude/…/e5608df4-…/scratchpad/`
 - Patched ROMs (experiments): `gato_hp8_flags.sfc` (CC/4700 +4/+22 cleared — GATO still stood),
   `gato_animset0.sfc`/`hetake_animset2.sfc`/`gato_as_hetake.sfc` (E4/F600 — staging-blocked).
 - `ct_probe.exe` (oracle copy of build/ct.exe).
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleDissolveLivePal`**
+
+  ```
+  The death recolor is the live OBJ palette the corpse's $993C names (battle_death_dissolve_gate.md part 5). CF/FE20
+  moves the dying enemy to OBJ palette 4 with its own colours 1-12 copied there (battle.c battleDeathPalCopy), and
+  CD/00A5's record pulls each colour's red toward 31 over 16 frames (FD:E989, the objslot service on the live page).
+  The compositor reads that palette from the CGRAM the NMI uploaded (h->fxCgram), for every dissolving enemy alike.
+  The row is the attribute the picture carries, $993C as the compose read it (h->objPalShown), not the live byte:
+  CF/FE57 writes `$993C = 08` and CF/FE61-FE72 copy the colours in the same main-loop pass, that frame's NMI uploads
+  the page, and the OAM attribute follows a frame later (the compose CF/EA11, then the next NMI).
+  ```

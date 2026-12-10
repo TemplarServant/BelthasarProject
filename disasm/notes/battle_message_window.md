@@ -260,3 +260,45 @@ effect load before it are CD/3E75's), and battleTickBody makes it after that fra
 
 Not looked at: the open's C1/40A3 (`JSR C1/10FA` after C1/40A0's wait, the frame `$A013` rises on) -- the port's pass
 of that frame is not the freeze's, and no picture of it was measured.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleMsgWindowWord` (and the song's spotlight)**
+
+  ```
+  The song's spotlight is the arena's own colour math (CtBattleFxLayerCompose): its program's BG3 beam on the sub
+  screen (TS = 04) added to BG1/BG2 (CGADSUB = 03, no half) over lines 0-160, with the room's palettes faded down under
+  it.
+  The battle's message window, as the cartridge shows it (disasm/notes/battle_message_window.md): 24 lines of the band
+  preset the open window selects ($CCEC = $10 added to the id, D1/FE5E) with BG1 and BG3 on the main screen (ch4, TM = 05),
+  both reading the tilemap at VRAM $7800 (ch0's block $BE9B), each at its own scroll:
+    BG1  ch1's record $CA02 (the window below: vofs FF27, D1/F35F) or $CA06 (above: 00D7): its lines 224-247, the frame
+         rows 28-30. The tiles are the field window's (FF/9E10 + colour * $280: F0-FF and 3FC-3FF, as the strip's
+         frames), coloured from the live page $2200 and through the line's colour math -- ch5's records $C0EF + 4 * line
+         (CGWSEL CGADSUB COLDATA SETINI, built by D1/F88C: add 8..1, subtract 0..7, none on the last line).
+    BG3  ch3's record $CA0E (below: 000D) or $CA12 (above: 00BD): its lines 198-221, the text rows 24-27. The tiles are the
+         strip the text engine drew at $7E:B400 (C2/0003 / C2/0009, battle.c battleMsgVwfBegin / battleMsgVwfRun): tiles
+         100-11F at $B400 and 130-14F at $B600, 2 bpp, the palette the word names (2: CGRAM 8-11). A word without the
+         priority bit lies under BG1's opaque window ($2105 = 09, ch6's $C14F); the blank tile 1FF draws nothing.
+  The rows are the boot's image (CC/E4FC-E563 builds it at $7E:7FFD and uploads it; battle.c CtBattleMsgWindowRows):
+  twelve rows from row 24. WRAM's copy does not last the fight, VRAM's does.
+  ```
+
+* **`ctBattleMsgBand`**
+
+  ```
+  The window is up while its band preset is: `$CCEC = $10` (CD/028C, CD/0302, CD/0332; cleared by CD/01FD and the dwell
+  service D1/E7EC), whatever the message -- the strip holds what the engine drew for it, typed or whole. The victory's
+  lines keep their box in the results machine's phases instead (battle.c battleResultsTick: up in a line's phases 0 and
+  1, from the end of the 3+64+7 hold -- less the 64 when C1/35A9 returned early, $2989 bit 0); their text is the strip's
+  too (battleResultLinePost).
+  The window sits opposite the HUD strip: both are placed by the same band presets (battle_hud_strip_position.md) --
+  preset $12 the strip at renderY 8..55 and the window at 184..207, preset $13 the window at 8..31 and the strip at
+  160..207.
+  The window's band is the installed table's: the presets with `$CCEC` = $10 in their id (D1/FE5E) put a second $BE9B
+  entry in $7E:C867, outside the strip's rows (ctBattleHudBand). D1/FE70 installs a preset on the NMI after its request
+  (`INC $CA24`), so the band opens and closes a frame after `$CCEC` changes -- while the text tiles follow the strip a
+  half a frame (battle.c battleMsgStripUpload). Returns the entry's lines (0: no window on screen), *top its first row.
+  ```

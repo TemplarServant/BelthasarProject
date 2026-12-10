@@ -719,3 +719,39 @@ picture: 0 px.
 
 Check: `field-picture-combo-tech-shows-its-partners-hands-vs-cartridge` (f11648, the frame the second hand has just
 moved from seat 2 to seat 1; one mutation).
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleTargetCursorRender`**
+
+  ```
+  Battle target cursor (disasm/notes/battle_multitarget_cursor.md). The hand is four OAM sprites (shadow entries 0-3 of
+  $7E0700/$7E0900), all tile 0x000, attr 0x32 (pal1, prio 3), 16x16, built by C1/1979 and dispatched by C1/17DD while
+  $9609 != 0:
+   (a) Origin: for the actor index A in the highlight table $A62D, OAM.x = ($1D0C,A + $9708,A - 0x10) & 0xFF and
+       OAM.y = ($1D23,A + $9713,A) & 0xFF (C1/19C0-19D4 single / C1/1ABA-1ACE multi). $1D0C/$1D23 = mvLiveX/mvLiveY;
+       $9708/$9713 = CtBattleCursorOfs (PC (0,-16) from CC/E3C7+E3CA; enemy = the E4/F604+id*10 record).
+   (b) The set: $A62D holds the whole hit set when the group handler set $960C = 0x80 (the AoE/all groups, C1/207E),
+       otherwise only the cursor entry (C1/208D): CtBattleHitSet($960D & 0x7F).
+   (c) The blink: sprite 0 is always $A62D[0] (the primary, C1/1A7B); sprites 1-3 are a 3-entry page window whose
+       start $960B toggles 0 <-> 3 on every multi-arm rebuild (C1/1AA2-1AF8), requested every 4th battle frame
+       (CF/E73B: INC $9931 / AND #03 / BNE / INC $993A), so the secondary hands blink 4 frames on / 4 off.
+  The picture is OAM entries 0-3 as the menu pass's C1/17DD last placed them and the next NMI shipped them, like the
+  bracket's (battle.c battleMenuPassTail -> h->handOam / handVis, battleNmiHead -> handOamShown / handVisShown): the
+  hand appears a frame after the pass that opens the select and stays until a pass parks it (C1/1AFE) or the bracket
+  takes the entries back (C1/1115), not on the live $9609 / $95D5.
+  ```
+
+* **`battleTargetCursorRender`, the hand's palette and priority**
+
+  ```
+  The entry's palette is its attribute's (the sprites' colour math): 32 = OBJ palette 1, 3A = palette 5 (CF/E6AA).
+  ...and OBJ priority 3, the attribute's bits 4-5, for the screens' math like every battle sprite (the bracket above):
+  under a room whose BG3 has the colour math the hand is the SUB pixel of BG3's priority tiles. MEASURED on the rule's
+  cartridge, playthrough leg 65 (Denadoro, TM 11101 / TS 11001, half-add; fights from the states cut on f30300 and
+  f36900): at (192,88) on f37621-f37638 the layers are OBJ FFFFFF, BG3 313939 and the picture 949C9C -- BG3 + the hand,
+  halved. The port drew the hand opaque (FFFFFF): 131-138 px on every picture of a target select (f32988-f33005,
+  f37621-f37638). Found by a triage subagent, confirmed here.
+  ```

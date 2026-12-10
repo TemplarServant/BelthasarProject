@@ -521,3 +521,238 @@ cartridge:
   a step's point shows its depth. f27600: object 1's first step, `$A3EB` = 41, OAM entry 13 at (111,63) behind Magus's
   8-11; the picture before, entry 8 at (111,71) in front. The port latched the matrix at the tick's head: one more
   picture in front (13 px). The mover writes the compose's copy too.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
+stood (the "port left / drew" sentences are the history of the fix the block documented).
+
+* **The screen shake's arm (D1/F692, D1/F6B4).**
+
+  ```
+  ---- The screen shake (a `80 4n` / `80 5n` request, D1/F67A's handlers 4 and 5, and the NMI's CD/0B51) ----
+  disasm/notes/battle_effect_orbit.md sec. 8.2. D1/F692 stops it (`STZ $CCB0 / STZ $CCB8 / STZ $CCC0`); D1/F6B4 stops
+  it and re-arms both axes from $54..$57: per axis the re-roll period, the amplitude step period, the amplitude and its
+  target, and on/off; $CCC0 (D1:F6AC | D1:F6B0) says which layers take them (bits 7..2 = BG1 X, BG1 Y, BG2 X, BG2 Y,
+  BG3 X, BG3 Y). Every counter ($CCB2 $CCB4 $CCBA $CCBC) is zeroed.
+  ```
+
+* **One shake axis, step by step (battleShakeAxis).**
+
+  ```
+  One axis of CD/0B64-0BB2 (X: $CCB0..$CCB7) / CD/0BC7-0C17 (Y: $CCB8..$CCBF), `o` = the axis base:
+    INC o+2; o+2 >= o+3 -> o+2 = 0 and o+1 = C0:FE00[A + $7C + 1] (CD/0B16; the carry is the CMP's, set; A = o+2 before
+    its STZ for X, #40 for Y, CD/0BD5)
+    $4202 = o+1; INC o+4; o+4 >= o+5 -> o+4 = 0 and o+6 steps toward o+7 (a DEC that reaches 0 turns the axis off)
+    $4203 = o+6; the offset = the product's high byte ($4217)
+  ```
+
+* **CD/06B4's variants, and the arena's scroll words as the records were last filled (gArenaFillWords).**
+
+  ```
+  ---- CD/06B4 (the NMI, CD/0929): the three BG layers' per-line scroll records the HDMA channels read ----
+  Refilled every frame through `LDA $CA92 / ASL / TAX / JMP ($06BC,X)` (A 16-bit, X 8-bit); battle_effect_orbit.md
+  sec. 8.3. Variant 0: the arena's scroll ($2C70..) plus the shake (BG1 also + $BB01/$BB03); 1: BG3 from program slot
+  0's anchor + offset ($CA5A + $CA5E / $CA5C + $CA60) plus the shake; then 32 records per layer ($BC89 BG1, $BD09 BG2,
+  $BD89 BG3). 2: as 1, plus a per-record line wave $0A00,X on the H scroll of each layer whose $CC91/$CC93/$CC95 is set;
+  3: as 2, then BG3's records 32..63 too. $CA92 is the runner's (CD/161A, 0 or 1) or a program op's (CD/1880, 25BC, 262D).
+  The arena's scroll words as the records were last filled from them. The layers' own drift (the field's C0/2C41, still
+  running under the battle: D1/E7E3 `JSL CD/0C89`) steps `$7F:346B..` and stores them in `$2C74..$2C7A` AFTER this fill
+  in the same NMI, so the records -- what HDMA shows -- hold the counters of the frame before: a drifting layer stands
+  one step behind its live counter. MEASURED on the rule's cartridge, playthrough leg 92 (Flea's fight, loc 0AD's
+  starfield on BG2): `$2C74` 0DE4 / 0DE6 / 0DE8 on rows f37196-98 (C0:2C88) and the record `$BD09` 0DE2 / 0DE4 / 0DE6
+  on the same rows. The port's rows are the same; its picture took the layers' places from the live counters -- the
+  starfield one step (2,1) ahead of the sprites, 4362 px on every picture of that fight at the fight's lag.
+  CtBattleArenaFillWords hands the fill's words to the picture (field.c: the tilemap ring's scroll and the map's
+  offsets) and to CtBattleArenaScrollDelta's base (the step is not a shake).
+  ```
+
+* **The palette-fade request (battleFxPalStage).**
+
+  ```
+  ---- The palette-fade request: script op `80 nn ..` (C1/621B) ----
+  It copies nn (the first operand's low nibble) operand bytes to $53.. and calls CD/001B -> CD/003E -> D1/F67A, which
+  dispatches on $53's high nibble through D1:F686 (0-3 F74D, 4 F6B4 the shake arm, 5 F692 the shake stop). D1/F74D
+  stages two objslot records in $CCC1 / $CCCD from CE:F0E6[$53&F0] / CE:F0EE, shapes them from $54 (mode 40, | 10 with
+  bit 6; sub-mode, tick/period, step; bit 7 normalises acc/limit, bit 6 swaps them) and does `INC $CCE5`. The NMI's
+  CD/0C48 copies the pair into records 8/9 ($0580) and FD/E39C fades them (battle_effect_orbit.md sec. 8.1).
+  ```
+
+* **CD/0B51 / CD/0C48 in the NMI, and a record armed by the main loop's CD/0009.**
+
+  ```
+  CD/0B51 (NMI, D092C): the shake's two axes and $CCC0 (battleShakeFrame), then CD/0C48: `LDA $CCE5 / BEQ rts / BPL`
+  -> bit 0: MVN $CCC1 x18 -> $0580 (records 8/9), `$CCE5 &= FE`; bit 7: MVN $CCD9 x12 -> $0598 (records 10/11),
+  `$CCE5 &= 7F`.
+  Note: a record the main loop's CD/0009 arms (CD/0453's t 4, CD/0E61) is staged after the frame's NMI (C1/10A0 calls
+  CD/0009 once C1/109D's wait has returned), so the NMI that publishes it is the next frame's. The port's tick runs
+  that CD/0009 (battleFxTeardown) ahead of its NMI section, so the record it arms waits for the next tick's commit.
+  ```
+
+* **CD/092F-0972, the battle windows' side (battleWindowSideFrame).**
+
+  ```
+  CD/092F-0972 (the NMI, after CD/092C): the battle windows' side. On even $7C, with no layout open ($CA1E == 0): a side
+  byte $EC that differs from the layout's $CA21 takes the next layout (CD/093A-094A); then the held remapped pad $00F8
+  bit 0 (Y on the default config) toggles $CA21 and $EC between 0 and 1, once per press ($CA23 latches it until the
+  button is let go or $CD27 bit 5 is set). D1/FE4C installs the changed $CA21 (battleHdmaPreset) into $CA22.
+  The pad is the previous frame's latch: the battle NMI's own `JSL C2/8002` (C2/84D2) comes after, at CD/09C6, while the
+  port's latch (field.c fieldPadNmi) runs before the tick -- so the tick keeps each frame's $00F8 for the next (padF8Prev).
+  ```
+
+* **The effect layer's compositor: its inputs and what it models.**
+
+  ```
+  ---- The battle effect layer: BG3 through the two windows, and colour math, per scanline ----
+  (disasm/notes/battle_effect_orbit.md sec. 8.4, 9, 10.) Evaluated from the ROM's own HDMA tables (battleNmiHead and the
+  program runner keep them) with the oracle's HDMA rules (snes/dma.c): line L renders with the transfers of lines
+  0..L-1, so fb row y takes transfers 0..y. Channels: 0 $C867 BGxSC, 3 $C8EE BG3 scroll, 4 $C91B TM TS TMW TSW,
+  5 $C948 CGWSEL CGADSUB COLDATA SETINI, 6 $C975 BGMODE MOSAIC, 7 = h->fxWinTbl W1L W1R W2L W2R; $2123-$212B are
+  CD/08B8's latch (h->fxWinSel), the palette is this frame's CF/E3C0 page (h->fxCgram), BG3's character base is VRAM
+  word $5000. The pixel rule mirrors ppu_handlePixel / ppu_getPixel / ppu_getPixelForBgLayer.
+  `cov` is the arena composite's main-screen layer per pixel (scene.c: L1 1, L2 2, L3 4, 0 = backdrop). A line whose
+  sub screen carries BG1/BG2/OBJ, or direct colour, is not modelled (the port has no separate sub-screen arena) and
+  gBattleFxRowModelled[] says so, except when the sub screen is the main screen less BG3 (`subRest`, the Ice sword's
+  crystal, sec. 10): such a pixel is marked 2 in gBattleFxFront with its colour and math (gBattleFxFrontMath), and
+  CtBattleFxFrontApply finishes it once the sprites are drawn.
+  ```
+
+* **The line cuts (BT_LINE_CUTS, gBattleFxCutN).**
+
+  ```
+  The line cuts (see docs/DECISIONS.md, 2026-09-30): every raster wait of the NMI's service (CD/3B82: the line-64 wait
+  CD/09AA and the background program's op C1, CD/1D93) ends at a line, and the service's writes after it land on that
+  line. Cut k keeps WRAM as it stood at its wait's exit: the HDMA runs above cut 0 and those between cut k-1 and cut k
+  read copy k, the runs from the last cut on read the live WRAM (the port's copies, battleLineCut, or the oracle's own
+  for --sweepfxcompose). gBattleFxCutN = 0: no cut.
+  ```
+
+* **The sub screen of the sprites alone; the main screen less BG3 (battleFxSubObjOnly, battleFxSubRest).**
+
+  ```
+  A line whose colour math adds a sub screen of the sprites alone (TS = OBJ, CGWSEL bit 1) to BG3 and nothing else
+  (CGADSUB bits 0-1, 3-5 clear), with no OBJ window on that sub screen. ppu_getPixel(sub) is then the sprite under the
+  pixel, or the backdrop -- the fixed colour, unhalved (ppu_handlePixel). MEASURED on the rule's cartridge, playthrough
+  leg 137 (the summit's fight), action `$9877` 84: lines 65-153 run TM 17 TS 10 CGWSEL 02 CGADSUB 04 BGMODE 49 with
+  W34SEL 0F on op 8B's circle, and the cartridge shows BG3's purple disc over the party, each sprite added into it
+  (f4585-f4715); the port left such lines out of the compose and drew no disc (up to 6353 px a picture).
+  The sub screen is the main screen less BG3 (the Ice sword's crystal, battle_effect_orbit.md sec. 10): the same layers
+  on both (`TS & 1B` = `TM & 1B`, BG3 on the main one only), BG3's math alone (CGADSUB bits 0-1, 3-5 clear) adding the sub
+  screen -- and the two screens windowed alike. A layer's TMW / TSW bit masks it only where one of its windows is on
+  (ppu_getWindowState: W12SEL's enables for BG1 / BG2, W34SEL's for BG4, WOBJSEL's for OBJ; none -> never inside), so the
+  bits compared are those layers' alone. MEASURED on the rule's cartridge, playthrough leg 95 (Magus's fire, f17340-f17406):
+  lines 0-160 run TM 17 TS 13 TMW 17 TSW 00 CGWSEL 02 CGADSUB 04 with W12SEL / W34SEL / WOBJSEL all 00, and BG3's bursts
+  are added over the hall and the party; comparing the raw masks, the port left those lines out (up to 11171 px a
+  picture, 34 pictures).
+  ```
+
+* **The sub screen is the arena alone; the sub screen with one more BG layer (battleFxSubArena, battleFxSubMore).**
+
+  ```
+  The sub screen is the arena alone: BG1 / BG2 as the main screen has them and no sprite (`TS & 1F` = `TM & 03`), BG3's
+  math alone adding it, the two screens windowed alike for those layers. A BG3 pixel on top of the main screen then takes
+  the arena's pixel under it -- whatever sprite stands there, the sprites are not on the sub screen -- or the fixed
+  colour, unhalved, over the backdrop. MEASURED on the rule's cartridge, the ending route's e17 f1199 (Lavos's Dark
+  Plasma, effect 72): lines 57-184 run TM 17 TS 03 TMW 17 TSW 17 CGWSEL 02 CGADSUB 04, no window enabled, and the bolts
+  on BG3 are added over the sea; the port left those lines out and drew no bolt (583 px a picture).
+  The sub screen is the main screen less BG3 and with one more BG layer: BG1 or BG2 on the sub screen alone (`TS & 3 &
+  ~TM`), the other layers and the sprites on both, BG3's math alone adding the sub screen, the screens windowed alike for
+  the shared layers and no window on the extra one. A BG3 pixel then takes the sub screen's pixel under it: the sprite
+  there, or the arena's -- the extra layer's where it beats what the main screen shows (mode 1: BG1.1 BG2.1 BG1.0 BG2.0,
+  the sprites by their priority among them). The extra layer's pixels are the field's to hand in (CtBattleFxLayerAlone:
+  per pixel of the 256-wide view R G B and bit 0 = it has a pixel, 1 = a priority tile's, 2 = the main screen has a
+  BG pixel there, 3 = that one a priority tile's, 4 = the extra layer is BG1); without them the lines stay unmodelled.
+  MEASURED on the rule's cartridge, the end's fight (the Lavos Core's speed-line attack, effect 75, the end's route
+  f67200): lines 1-160 run TM 15 TS 13 TMW 17 TSW 17 CGADSUB 04 with no window enabled and BG3's scroll a record a line
+  (`$2111` 137..982, `$2112` 41-47): BG3's streaks added over the vortex and the party; the port left the lines out
+  and drew no streak (7382 px a picture).
+  ```
+
+* **The arena's layers of the main screen, every one behind a window.**
+
+  ```
+  ...the arena's layers the main screen carries (`TM & 3`), every one of them behind a window (its TMW bit and an
+  enable in W12SEL): where they are all inside, the pixel is the backdrop's. BG1 and BG2 both, or the one of them
+  the main screen has. MEASURED on the rule's cartridge, the end's fight (the Core's bits called back, the end's
+  route f85200): lines 43-150 run TM 15 TS 10 TMW 17 with W12SEL's two windows on BG1 alone -- BG2 is not on the
+  main screen -- and two discs open on the backdrop and BG3's stars; the port, asking for both layers' windows, kept
+  the vortex there (8234 px a picture).
+  ```
+
+* **The arena's own layers through the windows (both, and one of the two alone).**
+
+  ```
+  The arena's own layers through the windows (ppu_getPixel: a layer whose TMW bit is set is off the main screen
+  where its windows are on): W12SEL enables them for BG1 (bits 0-3) and BG2 (bits 4-7), WBGLOG combines the two.
+  With both taken away the pixel is the backdrop's (BG3, below, shows over it); one of them alone would uncover
+  the other's pixel, which the arena's composite does not keep -- left as it is. MEASURED on the rule's cartridge,
+  the ending route's e11 f4199 (Spekkio's practice fight): TM 17 TMW 17 with W12SEL's windows on BG1 and BG2 and a
+  disc growing on lines 57-169 -- black inside it but for BG3's streaks, where the port kept the room's floor
+  (8212 px a picture).
+  ...and one of the two alone: inside its window the pixel is the other layer's own (the field's to hand in,
+  CtBattleFxLayerAlone), or the backdrop's. MEASURED on the rule's cartridge, the end's fight (the Core's collapse,
+  the end's route f105000): TM 13 TS 02 TMW 17, CGADSUB 00, W12SEL's window 1 on BG1 alone, a disc that grows from
+  the middle -- BG2's green vortex inside it, BG1 around it; the port kept BG1 everywhere (18347 px a picture).
+  ```
+
+* **BG3's priority tiles against the sprites of OBJ priority 0.**
+
+  ```
+  Mode 1 without BGMODE bit 3 puts BG3's priority tiles between the sprites of OBJ priority 1 and 0: a sprite of
+  priority 0 drawn later is BEHIND this pixel, and BG3's math takes it as the sub pixel when the sub screen is the
+  sprites (CtBattleFxFrontApply marks 6-8: no math, the fixed colour, the sprite). MEASURED on the rule's
+  cartridge, the end's fight (the Core's bits called back, the end's route f85200): the two enemies' cells carry
+  attribute 08 -- `$993C` 08 over `$99B5` 00, OBJ priority 0 -- under BG3's haze (TM 15 TS 10 CGADSUB 04, BGMODE
+  09 without bit 3): every pixel of theirs is the fading row's colour plus the haze's (0,0,3); the port drew the
+  sprites over the haze (1822 px a picture).
+  ```
+
+* **The entry each channel's registers came from (`from[]`).**
+
+  ```
+  The entry each channel's registers came from (its base, at the last transfer): the table steps to its NEXT entry in
+  the update of an entry's last line, a line before that entry's first transfer, so `ch[i].base` on the last row of a
+  band is already the next band's. MEASURED on the rule's cartridge, the attract's fight in Magus's castle (cartridge
+  f4828, the top HUD up, an effect's BG3 and a shake): channel 4 is `08->BE8D 30->C02B ..`, channel 5 `88->BB05
+  B0->C02F ..`; row 7, the last above the HUD, is rendered with the transfers of lines 0-7 -- the arena's TM and the
+  eighth colour record -- and shows the effect's layer like rows 0-6 (the green of BG3 + the ramp: (0,14,0) on row 6,
+  (0,16,0) on row 7 at x 38). The port took row 7 for the HUD's and left it out of the compose: 112-134 px of that row.
+  ```
+
+* **Whose line this is (gBattleFxRowModelled).**
+
+  ```
+  Whose line this is: the effect's own registers reach a line only through the shadow blocks the programs write:
+  channel 4's entry at $BE8D (D1/E7AF's TM TS TMW TSW) and channel 5's at $BE95 (CGWSEL CGADSUB COLDATA SETINI), or
+  for a per-line colour ramp the records a program's `80 00` / `80 10` writes at $BB05..$BC84 (four bytes a line,
+  cleared by CD/0CF7; the 07D Frog Squash tints the frog through them). The HUD band's lines point at its own
+  blocks ($C02B / $C02F) and are drawn by CtBattleHudRender.
+  ```
+
+* **The sprites under the colour math (CtBattleFxObjMath).**
+
+  ```
+  ---- The sprites under the colour math (disasm/notes/battle_effect_orbit.md sec. 11) ----
+  ppu_handlePixel runs on whatever the main screen shows, OBJ included, but the port draws the sprites after the
+  compositor. The PPU's rule for an OBJ pixel: the clip (CGWSEL bits 6-7 against the colour window) blacks it like any
+  main pixel; the math applies to an OBJ pixel of palette 4-7 (palettes 0-3 are layer 6, which has no CGADSUB bit) when
+  CGADSUB bit 4 is set and CGWSEL bits 4-5 do not prevent it, adding (bit 7: subtracting) the sub-screen pixel when
+  CGWSEL bit 1 is set and the sub screen is not the backdrop there, else the fixed colour (then no halving); bit 6
+  halves. On a compositor row the sub screen is BG3 alone or nothing, so the sub-screen pixel is BG3's through its TSW
+  window, else the fixed colour.
+  `objPal` = per pixel the OBJ palette (0-7) of the sprite the port drew on top (field.c's sprite pass), 0xFF = none;
+  pixels BG3 took back in front (gBattleFxFront) are not the sprite's. Returns the pixels it changed.
+  ```
+
+* **The arena's BG1/BG2 scroll, line by line (CtBattleArenaScrollDelta).**
+
+  ```
+  ct --sweepfxline: battleFxLine on a bare $7E page (it reads nothing of the host but `mem` and the ROM).
+  The arena's BG1/BG2 scroll, line by line. The NMI's CD/09F1 points HDMA channel 1 at $210D (table $7E:C894) and
+  channel 2 at $210F ($C8C1): indirect, four bytes a line, each scroll register written twice, so after a transfer the
+  register holds the record's 10-bit word. The port draws the arena at the values it was staged with ($2C70..$2C76,
+  what CD/0CC2 writes into every record); this gives, for each fb row, each layer's (H, V) minus those: the shake and
+  a line wave, if any. Row `y` renders with the transfers of lines 0..y.
+  `arena` (optional): per row, bit 0 = BG1's last transfer came from the records CD/06B4 fills ($BC89..$BD08), bit 1 =
+  BG2's ($BD09..$BD88), i.e. the rows that are the arena's.
+  ```

@@ -68,3 +68,30 @@ the cartridge's clock: 86 of 86 pictures at 0 px (11 of 78 before; the coinciden
 Ice Sword (Crono, `A4 05 03`), c7490-c7545 every frame: 56 of 56 identical in the dash's box (c7504 372 px and c7519
 278 px before). Checks attract-087-ice-sword-afterimage-vs-oracle (the two frames added, with a mutation) and
 field-picture-enemy-afterimage-is-drawn-vs-cartridge.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`g_bTrailMode`**
+
+  ```
+  The afterimage's copies are the LAST OAM of their combatant's entry: the compose runs CF/EDB8 (the objects in front),
+  CF/EAC5 (the cells), CF/EDF7 (the objects behind), CF/EA8A (the shadow) and then CF/E909 -> CF/E92C (the copies). The
+  combatant pass paints them first, in a pass of their own (g_bTrailMode 1: the copies alone; 2: everything but them;
+  0: both, for a caller outside that pass). MEASURED on the rule's cartridge, playthrough leg 159 (the Core's fight,
+  f82350): a front enemy's body at OAM 4-7 (its FE entry), three other entries at 8-19 (the last, attribute 38, white)
+  and its copies at 20-35 -- its own entry's, behind the white; the port painted the copies over it (24 px).
+  ```
+
+* **`battleEnemyTrail`**
+
+  ```
+  The afterimage of an enemy (CF/E92C, battle.c battleTrailCompose), as the PCs' (battleStanceRender): on the frames its
+  countdown lands the compose puts the combatant's current cells down four more times at the recorded points (the foot +
+  `$A4A4` / `$A4AF` as CF/ED18 kept them), in OAM after the body -- behind it -- newest first, so painted oldest first.
+  The arm `A4 rr dd` (C1/691B) serves any combatant. MEASURED on the rule's cartridge, playthrough leg 91 (loc 0A9's
+  fight), the enemy's action `$9877` 7B: on f69901 OAM 24-55 are four more copies of cmb 3's cells 40-4E at (128,13),
+  (122,25), (116,38), (110,53) behind the body's 16-23 at (130,10), every other frame (`$AB7D` 2) -- a column of the
+  jumper's images the port did not draw (up to 1457 px a picture, f69882-f69960).
+  ```

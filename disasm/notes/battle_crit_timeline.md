@@ -528,3 +528,17 @@ capture in this dossier has the victim ALIVE at beat B — which the existing ga
 would change is the DEAD victim, and that is the one bat3crit actually measured (f202-212 all pal1, no
 pulse) and that `field-battle-crit-beatB-dead-suppressed` pins. Removing it would contradict the only
 oracle evidence that exists for it.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`CtCronoCritStep`**
+
+  ```
+  Crono's crit ($9877 = 0x01) double-slash ladder (battle_crit_timeline.md sec. 5.3). It is three-anchored: the crit
+  base script CE/03CC parks on its leap (`1E 2B` -> `98 02 28`) as the melee parks on op 18, so the five slash poses
+  hang off the leap arrival A and the settle/bob off the last return-travel frame R; idle/windup are dispatch-relative.
+  The offsets are the 2-of-3-capture values: the ladder's shape (+0/+15/+28/+40/+55 from the first publication) is
+  rigid, but the first publication rides an undecoded 2-frame lattice (A+4 or A+5).
+  ```

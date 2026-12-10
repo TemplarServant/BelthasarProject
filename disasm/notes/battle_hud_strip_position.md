@@ -173,3 +173,17 @@ written 00 by the port's battlePcTargetPublish -- its tick asks the group instea
 has been measured.
 
 Check: `leg-window-windows-side-follows-the-hand-vs-cartridge`.
+
+## Host drawing notes (moved out of the source, 2026-12-10)
+
+Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **`battleHudRenderStrip`, the strip origin**
+
+  ```
+  ---- Strip origin (disasm/notes/battle_hud_strip_position.md) ----
+  The HUD has two resting positions and each battle picks one: CF/FB86 `LDA $2989 / AND #02 / LSR A / STA $EC`
+  ($2989 = field op 0xD8's first immediate, the battle's flags byte), D1/F1DF latches it into $CA22, and D1/FE4C /
+  CD/05D7 add $CA22 to the HDMA band preset id CE/EE6E installs. $CA22 = 1 -> renderY 160..207, 0 -> renderY 8..55:
+  the battle's start side (the op-0xD8 operand), then Y flips it (CD/092F); the strip is only translated.
+  ```
