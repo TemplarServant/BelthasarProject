@@ -222,7 +222,7 @@ static int techPassRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, l
   (void)e; (void)romLen; (void)in; (void)out; CtBattleTechPass(w, rom, w[0x101E0]); return CT_SH_RETURNS;
 }
 
-// CD/16A6, the battle effect program's per-op dispatch (battle.c CtBattleFxProgOpMem; --sweepfxops/fx80/fxmisc/fx3d):
+// CD/16A6, the battle effect program's per-op dispatch (battle_effects.c CtBattleFxProgOpMem; --sweepfxops/fx80/fxmisc/fx3d):
 // `STX $43 / ASL / TAX / LDY $40 / INY / STY $40 / JSR ($16B5,X) / LDX $43 / RTS`, with A = the op and $40-$42 its
 // address in bank $D1. The adapter stores the returned $40 and $43/$44 = the slot, as the dispatch does. An op the C
 // does not port (a STOP) is `unported`. Needs the battle ROM loaded (CtBattleLoadRom).

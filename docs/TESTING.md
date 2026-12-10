@@ -2516,10 +2516,10 @@ the line changes then, and that re-pin is legitimate. A mismatch on an op alread
 
 Op 88's four sub-ops through D1/FBCE's own table (X = sub * 2, as CD/29DA enters it): 00 D1/FCF4, 01 FC38, 02 FC96 and
 03 D1/FBDA -- the one no program reaches, so no site-based line can grade it -- on 64 seeded whole-WRAM fills each (both
-`$7C` parities), all 128 KB but the stack against battle.c `CtBattleFxOp88Mem`. Its own seed: the first line stands.
+`$7C` parities), all 128 KB but the stack against battle_effects.c `CtBattleFxOp88Mem`. Its own seed: the first line stands.
 ### battle-fx-obj-colour-math-{lightning2,heal}-vs-oracle (`ct --sweepfxcompose`, its second line `sweepfxcompose-obj:`)
 
-The sprites' share of the effect rows' colour math (battle.c `CtBattleFxObjMath`): the real frame's main layer and CGRAM
+The sprites' share of the effect rows' colour math (battle_effects.c `CtBattleFxObjMath`): the real frame's main layer and CGRAM
 index per pixel (snes/ppu.c `g_ppuMainPix`) stand in for the port's sprite pass -- the OBJ colour pasted raw, then
 FrontApply and ObjMath as field.c runs them -- and every OBJ pixel of a modelled row must equal the real frame. The line
 also carries the non-sprite grade outside the battle V-IRQ's forced blank (lines 212.., drawn by nobody; the first line
@@ -2559,7 +2559,7 @@ Byte-exact against the ROM, no capture needed: the same harness as the sweep abo
 all of WRAM except `$0000-$002A` -- the direct page the battle NMI saves and restores around the runner (D1/E7A9 /
 D1/E885), where B8/A1's slope scratch `$00-$17` and CD/3924's `STZ $0020` die -- so the DP words above it the handlers
 leave ($45-$4A: B3's counters and $49, CD/38B6's / CD/3B10's `$45` `$47`) are graded. A1 rides it because B8's fill
-CD/3952 is the parametrized CD/3685 (battle.c `battleFxTriRasterV`). Five mutations kill it (the wedge's corner, the
+CD/3952 is the parametrized CD/3685 (battle_effects.c `battleFxTriRasterV`). Five mutations kill it (the wedge's corner, the
 band loop's $45, CD/38B6's `STA $45`, B3's 16-bit `STX` high bytes, 80.12's D4). A new site or op changes the line
 legitimately; a mismatch on a listed one is a port bug, never a re-pin.
 

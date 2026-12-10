@@ -962,7 +962,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
       f8915-f8936: 22 of 22 at 0 px.
     - **Leg 159 f64125** (33912 px, the Core's scene un-faded for one picture): CD/0453's CD/048F stages the arena's
       shadows after CD/048C's wait, so D1/E7AF copies them into the live records a frame later; the port's teardown step
-      ran ahead of its NMI head and the copy came at once. battle.c g_fxShadowStageDue.
+      ran ahead of its NMI head and the copy came at once. battle_effects.c g_fxShadowStageDue.
       `field-picture-teardown-stages-the-shadows-after-its-wait-vs-cartridge`.
     - **Leg 122 f69967-f69986** (12512 px, Lavos's water a line off under a park): the window wave's BG3 sits on the
       camera the shown HDMA set holds (`$7F:150A`), as the crop does, not the live one a line on. field.c, the BG3 row
@@ -1094,7 +1094,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - **Leg 57 f2275 FIXED** (the third audit's "4 px" OPEN item was the best offset at the wrong alignment: 455 px at the
     fight's -1, the room's BG3 light; derived by a subagent): the effect teardown's CD/0497-04A1 (CD/0E23's colours 24-31)
     follow CD/0492-0494's wait and run after that frame's NMI (CF/E3C3's upload, then `$2234 = 44 by CD/0E2E`); the port
-    ran them ahead of its NMI head. battle.c g_fxTdTailDue, as CD/048F's g_fxShadowStageDue.
+    ran them ahead of its NMI head. battle_effects.c g_fxTdTailDue, as CD/048F's g_fxShadowStageDue.
     `field-picture-teardown-tail-after-the-nmi-upload-vs-cartridge`.
   - TIMING / known classes, as the third audit's: 121, 125 f100 (seed) and f182350+ (the SPC / C7 pace), 127 (seed), 134
     and 137 (the fight's pace), 149 f41500 (the lag: 82 px at -3), 156 (load ramps), 159 f111850+ (song `$48`'s park), 40

@@ -23,4 +23,90 @@ int battleTrigMul(int angle, int scale);
 void battleMoveArm(CtBattleHost* h, int slot, int mode, int tgtCmb);
 int battleDeadFlagOne(uint8_t* s, int i, int lifeline);
 
+// ---- shared with battle_fx.c ----
+// ---- PC tech moves ----
+// A PC tech's moves are battleAscTick's, as an enemy's are: the ROM's move ops split on the track, never on who
+// the combatant is (C1/5135, C1/6299), so a PC caster and a co-actor move exactly as an enemy does.
+#define ROM_CE_BASE      0x0E0000u   /* bank CE, flat file offset */
+
+// ...and the frame the effect load stages its background programs (CD/0F2C -> CD/0D53 -> CD/15D5, `$CA32 = 1`).
+// It is counted from the other end: the load is C1/4857's `JSL CD0018`, and between its return and the script's
+// first op the prologue spends twelve C1/007E waits -- C1/485B, C1/4864, C1/488D, the eight `JSR C1/4943` at
+// C1/489B..48B0 and the loop entry C1/40B0 (the waits the pre-roll comment above counts). So the arm lands at
+// pre-roll - 12 for every action whose config asks for the load ($987C != FF, C1/4850).
+#define CT_FX_LOAD_TO_FIRST_OP 12
+
+#define ROM_FX_PROGRAM_TBL     0x116240u   /* D1:6240[fx*4]: two background-program ids + two palette ids (CD/0F4F, CD/1006) */
+
+#define ROM_FX_LAYOUT_ROW      0x11A233u   /* D1:A233[fx*6]: $C9FC..$CA01 -- block count/flags, sheet base, layout index, rows (CD/11B8) */
+
+#define ROM_FX_LAYOUT_PTR      0x11A575u   /* D1:A575[i*2]: a tile-block layout's bank-D1 pointer (CD/10AB) */
+
+#define ROM_FX_COL_TBL         0x0EF046u   /* CE:F046[col]: a block column's byte offset in its row (CD/10FE) */
+
+#define ROM_FX_BIT_TBL         0x0EF03Eu   /* CE:F03E[b]: the single-bit masks of CD/115E */
+
+#define ROM_FX_TILEATTR_TBL    0x0FE200u   /* CF:E200[$73 + tile>>4]: the sheet's per-tile palette-bit masks (CD/116C) */
+
+#define ROM_FX_PAL_TBL         0x116002u   /* D1:6002[id*8]: three CGRAM words (CD/1013, CD/103B) */
+
+#define ROM_FX_SHEET_VRAM      0x0EEFF2u   /* CE:EFF2[i*2]: the four sheets' VRAM word addresses 5000..5600 (CD/0FC8) */
+
+#define ROM_FX_ATAN_TBL        0x00F300u   /* C0:F300[(|dy|&~7)*4 + |dx|>>3]: the angle table of CE/E85B */
+
+#define ROM_FX_TRIG_TBL        0x0EF48Eu   /* CE:F48E[a]: the magnitude table of CD/3BFD */
+
+#define ROM_FX_PALREC_A        0x0EF0E6u   /* CE:F0E6[$53&F0]: fade record A's bytes 1-8 (D1/F754) */
+
+#define ROM_FX_PALREC_B        0x0EF0EEu   /* CE:F0EE[$53&F0]: fade record B's bytes 1-8 (D1/F75B) */
+
+#define ROM_FX_PALTICK_TBL     0x0EF126u   /* CE:F126[($54&38)>>1]: A tick, A period, B tick, B period (D1/F789) */
+
+#define ROM_FX_PALSTEP_TBL     0x0EF146u   /* CE:F146[($54&38)>>2]: A step, B step (D1/F7AC) */
+
+#define ROM_FX_WINPORT_TBL     0x0D38AAu   /* CD:38AA: the four window-buffer line bases C161 C163 C4E1 C4E3 (CD/38D1) */
+
+#define ROM_FX_PROGRAM_PTR     0x11646Cu   /* D1:646C[id*2]: a program's bank-D1 pointer (CD/15DC) */
+
+#define ROM_FX_OBJSLOT_TBL     0x0D2A42u   /* CD/2A42[k]: the objslot record offsets from $0550 (op 8E, CD/29ED) */
+
+#define ROM_D1_ANIM_WORD_TBL   0x110060u   /* D1:0060[$987E*2] -> $987F (C1/45F3) */
+
+#define ROM_CD_ANIM_WORD_TBL2  0x0D692Cu   /* CD/692C[$9881*2] -> $9882 (C1/45FF) */
+
+#define ROM_CD_ANIM_WORD_TBL3  0x0D656Eu   /* CD/656E[$9884*2] -> $9885 (C1/460B) */
+
+#define ROM_BANK_D1            0x110000u
+
+#define ROM_OBJSHEET_WORDS     0x0FA000u   /* CF:A000[X*64 + t*2]: an OBJ effect sheet's 32 tile words (CD/137C, CD/13AD) */
+
+#define ROM_OBJSHEET_PALQ      0x0FE000u   /* CF:E000[X*2]: the sheet's palette-quadrant word (CD/1383 -> $CC9D/$CC9F) */
+
+#define ROM_OBJSHEET_POOL      0x100000u   /* D0:0000 + ((w & 1FFF) << 3): a pool tile, 16 or 24 bytes (CD/1488, CD/152E) */
+
+#define ROM_OBJSHEET_MASK      0x0D1300u   /* CD:1300[q*2]: 0000 00FF FF00 FFFF, the plane 2/3 masks (CD/13A7) */
+
+#define ROM_OBJSHEET_VRAM      0x0D1308u   /* CD:1308[i*2]: the six sheets' VRAM word addresses 0C00..1600 (CD/1344) */
+
+#define ROM_FXFRAME_BASE       0x0CF7C0u   /* CC:F7C0[f*2]: frame f's offset in $7E:4500, C0 bytes a frame (C1/4952) */
+
+#define ROM_FXFRAME_GRID       0x0CF820u   /* CC:F820[i]: 00 10 .. 70, a cell's x (its column) and y (its row) (C1/49B6) */
+
+#define ROM_FXFRAME_ONECELL    0x1150A2u   /* D1:50A2[i*6]: the tile and attribute of the one-cell records $5D00 (C1/48C5) */
+
+#define ROM_ENEMY_TEC_WORD_TBL2 0x0D6A2Cu  /* CD/6A2C[$9881*2] -> $9882 for an enemy tech (C1/46D7) */
+
+#define ROM_ENEMY_TEC_WORD_TBL3 0x0D666Eu  /* CD/666E[$9884*2] -> $9885 for an enemy tech (C1/46E3) */
+
+#define ROM_ITEM_WORD_TBL2     0x0D6C2Cu   /* CD/6C2C[$9881*2] -> $9882 for an item (C1/47B3) */
+
+void battleNmiWaitLine(int b);
+int battleIsPc(int idx);
+int battleActStage3(CtBattleHost* h);
+int battleActLoadWait(CtBattleHost* h);
+int battleActPreroll(CtBattleHost* h);
+void battleFxAnimTableLoad(CtBattleHost* h);
+int battleFleeProgTraceOn(void);
+void battleFxSheetBuild(CtBattleHost* h, int X);
+
 #endif

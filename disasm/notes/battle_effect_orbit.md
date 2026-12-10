@@ -434,7 +434,7 @@ cartridge, playthrough leg 137 (the summit's fight), action `$9877` 84 (script C
 17 TSW 17 CGWSEL 02 CGADSUB 04 BGMODE 49, W34SEL 0F, WBGLOG 30, window 1 = op 8B's circle (CD/31AA). BG3's priority tiles
 are in front of everything (sec. 9) and inside the circle each sprite is added into the purple disc (f4585-f4715). The
 compositor left every line with BG1/BG2/OBJ on the sub screen out (gBattleFxRowModelled) unless the sub screen was the
-main screen less BG3 (sec. 10), so the port drew no disc (up to 6353 px). battle.c battleFxSubObjOnly admits the OBJ-alone
+main screen less BG3 (sec. 10), so the port drew no disc (up to 6353 px). battle_effects.c battleFxSubObjOnly admits the OBJ-alone
 case (CGADSUB on BG3 only, no OBJ window on the sub screen): a front pixel is marked 3 in gBattleFxFront and
 CtBattleFxFrontApply adds the sprite field.c drew there (objPal), or the fixed colour. Check
 field-picture-bg3-disc-adds-the-sprites-under-it-vs-cartridge.
@@ -447,7 +447,7 @@ A TMW / TSW bit masks its layer only inside the layer's window, and a layer with
 on the rule's cartridge, playthrough leg 95, Magus's fire (f17340-f17406): lines 0-160 are TM 17 TS 13 TMW 17 TSW 00
 CGWSEL 02 CGADSUB 04, W12SEL / W34SEL / WOBJSEL 00 -- the masks differ and mask nothing; BG3's bursts are added over
 the hall and the party. The port gave the shortcut up and left the lines unadded (up to 11171 px a picture, 34
-pictures). battle.c battleFxSubRest compares the masks of the layers a window is on. Check
+pictures). battle_effects.c battleFxSubRest compares the masks of the layers a window is on. Check
 field-picture-fire-adds-where-no-window-is-on-vs-cartridge.
 
 ## Addendum 2026-11-26 -- two more line setups of the effect layer (the ending's audit)
@@ -476,7 +476,7 @@ with `--hdma` on a state of the frame (the end's route, leg e17):
   enabled, BG3's scroll a record a line on channel 3 (`$2111` 137..982, `$2112` 41-47). BG2 is on the sub screen only.
   BG3's priority tiles (BGMODE bit 3) add the sub screen's pixel: the sprite there, else the arena's -- BG1's or,
   where it wins (mode 1's BG1.1 BG2.1 BG1.0 BG2.0), BG2's. `battleFxSubMore`; the extra layer's own picture is the
-  field's (scene.c `CtFieldSceneBakeLayerAlone` -> battle.c `CtBattleFxLayerAlone`), at that layer's own line records'
+  field's (scene.c `CtFieldSceneBakeLayerAlone` -> battle_effects.c `CtBattleFxLayerAlone`), at that layer's own line records'
   place. 7382 px a picture before.
 * **f85200, the bits called back.** Lines 43-150: TM 15 TS 10 TMW 17, W12SEL's two windows on BG1 alone (`$2123` low
   nibble), two discs. BG2 is not on the main screen, so inside them the pixel is the backdrop's and BG3's stars show:

@@ -266,7 +266,7 @@ the sound machine, the native stages) but not field.c; `Belthasar.exe` links fie
 | `CT_ORACLE_RDNMI` | ON by default since 2026-10-09 (`0` turns it off: measurement only) -- under the infinitely fast CPU, a vblank that rises while the main thread polls `$4210` (its last depth-0 read came back clear) is seen by its next read even when the field NMI's ack came first, so the NMI-on spins C0/3B71 (ops DF/E1) and C0/4181 (FF 96) leave on the first vblank after they began -- one frame after the visit -- instead of racing the CPU's cycle phase (1-6 frames). The vblank before the spin (acked by C0/EA70 before the op ran) is never seen: disasm/notes/oracle_rdnmi_rule.md. | snes/snes.c (`lfRdnmiMain`) -- ct.exe | |
 | `CT_ORACLE_APUPOLL` / `CT_ORACLE_HOLDAPU` | measurement switches of the rule's APU semantics (with CT_ORACLE_NMION_HOLD=1): `CT_ORACLE_APUPOLL=0` takes a counted poll of a busy APU (C7/0A5A) as CPU work again instead of a wait; `CT_ORACLE_HOLDAPU=1` runs the SPC through every hold again instead of standing it with the beam. The four combinations on GATO's fight (tools/gato_logical_cmp.py): both off-by-default ways = A013 aligned to f1695, $A4 phase one off; APUPOLL=0 + HOLDAPU=1 = identical on 1564 frames; either alone = the port a frame early. disasm/notes/oracle_logical_frames.md. | snes/snes.c -- ct.exe |
 | `CT_ORACLE_RASTER_TRACE` | with CT_ORACLE_LOGICAL: one stderr line per entry to and exit from the battle's raster wait CD/3B82 (`raster: f<F> CD3B82|CD3BAA A=<line> V=<v> H=<h> depth=<interrupt depth> hold=<the line hold> ret=<caller>`) -- the NMI's line-64 wait (ret 09AE) and the background program's op C1 (ret 16B1); what found the Frog Squash's line-128 wait inside the held service. | snes/snes.c -- ct.exe |
-| `CT_BATTLE_LINECUT` | the line cuts (CLAUDE.md, the battle NMI's line wait): Belthasar prints `linecut f<F> line <L> (A=<b>)` for each cut its NMI service takes (battle.c battleLineCut), ct --sweepfxcompose `linecut f<F> line <L> (oracle)` for each of the oracle's holds. | src/battle.c, src/main.c |
+| `CT_BATTLE_LINECUT` | the line cuts (CLAUDE.md, the battle NMI's line wait): Belthasar prints `linecut f<F> line <L> (A=<b>)` for each cut its NMI service takes (battle_effects.c battleLineCut), ct --sweepfxcompose `linecut f<F> line <L> (oracle)` for each of the oracle's holds. | src/battle.c, src/main.c |
 | `CT_ORACLE_LOGICAL_TRACE` | with CT_ORACLE_LOGICAL: one stderr line per hold (`logical-frame: frame F held N cycles, released at K:PPPP`) and per rollback (`... no wait after N cycles at K:PPPP -- ROLLED BACK, real time`) -- the wait PC each iteration ended in (CD:3E48 in battle, C0:EC75 in the field, C7:09E1 in the audio poll). Also each NMI-off stretch: `logical-frame: frame F (call N) NMI off at K:PPPP, C cycles into the frame -> phase hold` and, when the NMI comes back, `... NMI on at K:PPPP (V= H= inNmi=), C cycles since it went off (R refresh)` -- the stretch's length to price its port twin, and whether the write raised the NMI at once (inNmi=1 inside the vblank). `call N` is the harness frame (snes_runFrame's call count; the `--monitor` index is N - 1). | snes/snes.c -- ct.exe |
 | `CT_ORACLE_RUNFRAME_TRACE` | any oracle run: a stderr line for each snes_runFrame call that ran over a frame boundary -- `runframe: call N ran frames A-B (to V=v) at K:PPPP` -- one opcode (a long DMA) past both a vblank and line 0. With V >= 225 the call ended inside the next vblank: two frames, ONE picture, the harness a frame behind the console from there (C2/26A8's 64 KB clear in the world map's set-up; tools/epoch_board_cmp.py --map reads it). | snes/snes.c -- ct.exe |
 | `CT_SONGLOAD_SEEDAPU` | --songload --from: adopt the state's SPC/DSP/ARAM (CtAudioSeedFromApu) so the clocked load runs the transfer the oracle is about to run. | src/main.c -- ct.exe |
@@ -1161,13 +1161,13 @@ the oracle's `$0700` mirror entry byte for byte (`--monitor "7E0770:4,7E0780:4" 
   (3000 cases, the list and the map span $7E:3000-$7F:2FFF); rows 0/1 wrap a block into bank $7F and the E6 handler's
   16-bit INC is seeded to carry. Prints `sweepdoorlist: ... -> 3000/3000 ...; ... -> 2000/2000 ...; ... -> 3000/3000
   ...` and a liveness line.
-- `ct --sweepshake` — micro-executes the battle NMI's CD/06B4 (the per-line scroll records, four variants by `$CA92`) and CD/0B51 (the screen shake, then CD/0C48's commit) on 6000 seeded states against battle.c `battleScrollFill` + `battleFxPalCommit`; prints `sweepshake: ... -> 6000/6000 byte-exact ...; liveness: ...`.
-- `ct --sweeparenascroll <state> <f0> <f1>` — for each frame steps the oracle and samples the PPU's BG1/BG2 hScroll/vScroll on every new line, then feeds the frame's end-of-frame WRAM to battle.c `CtBattleArenaScrollDelta` (HDMA channels 1/2 minus the staged `$2C70..$2C76`); prints `sweeparenascroll: fA..fB, N rows -> bg1 H .., V .., bg2 H .., V .. identical; liveness: K rows shifted`.
+- `ct --sweepshake` — micro-executes the battle NMI's CD/06B4 (the per-line scroll records, four variants by `$CA92`) and CD/0B51 (the screen shake, then CD/0C48's commit) on 6000 seeded states against battle_effects.c `battleScrollFill` + `battleFxPalCommit`; prints `sweepshake: ... -> 6000/6000 byte-exact ...; liveness: ...`.
+- `ct --sweeparenascroll <state> <f0> <f1>` — for each frame steps the oracle and samples the PPU's BG1/BG2 hScroll/vScroll on every new line, then feeds the frame's end-of-frame WRAM to battle_effects.c `CtBattleArenaScrollDelta` (HDMA channels 1/2 minus the staged `$2C70..$2C76`); prints `sweeparenascroll: fA..fB, N rows -> bg1 H .., V .., bg2 H .., V .. identical; liveness: K rows shifted`.
 - `ct --sweepfxline` — micro-executes program op D9 (CD/19B1 + D1/F9AF, the window rasterizer) on 6000 seeded cases
-  against battle.c `battleFxLine` and prints `sweepfxline: ... -> 6000/6000 byte-exact ...; liveness: ...`.
+  against battle_effects.c `battleFxLine` and prints `sweepfxline: ... -> 6000/6000 byte-exact ...; liveness: ...`.
 - `ct --sweepfxshape` — micro-executes the shape-window program ops 8A / 89 / AB / 8B (CD/2FED, CD/2FBC, CD/24F3,
   CD/2FB7: the half-chord circle CD/31AA and the six shapes of CD:319E, their table builders, placers and the unrolled
-  copy CE/E1C7-E7C7) on 8000 seeded cases against battle.c `CtBattleFxShapeOpMem`, the whole 128 KB image from $0200
+  copy CE/E1C7-E7C7) on 8000 seeded cases against battle_effects.c `CtBattleFxShapeOpMem`, the whole 128 KB image from $0200
   compared; prints `sweepfxshape: ... -> N/N byte-exact (0 mismatched, 0 lost, R refused); ...; 8B drew shapes 0-5: ...`
   (refused = the port's STOP where the ROM would enter the copy outside its block). Check battle-fx-shape-window-sweep.
 - `ct --sweepfxquad` — micro-executes effect-program ops 85 86 A1 A3 A4 AC BD C3 D2 DA E0 (each ROM handler taken from the
@@ -1182,12 +1182,12 @@ the oracle's `$0700` mirror entry byte for byte (`--monitor "7E0770:4,7E0780:4" 
   `CT_HOOK_DUMPWRAM`, dumped at the handler's first visit: its `$40` - 1 is the site, `$43` the slot).
 - `ct --sweepfx3d` — the same dispatch for the 3-D object ops A8 BA BC BE (the rotation CD/3C8F, A8's projection
   CD/2843, the spin models D1:EC5F + CD/1EAA, CD/2173's scale CD/211B and the triangle fill CD/3685) at all 68 sites the
-  programs hold them, 64 seeded whole-WRAM fills each, against battle.c `battleFleeProgOp`: every WRAM byte but
+  programs hold them, 64 seeded whole-WRAM fills each, against battle_effects.c `battleFleeProgOp`: every WRAM byte but
   `$00-$2A` (the battle NMI's scratch), `$40-$44` and the stack, and the op's length. Prints `sweepfx3d: 68 sites x 64
   cases -> K/K byte-exact (...); per op: A8 .. BA .. BC .. BE ..; BA/BE filled a window line in N cases`.
   `CT_SWEEPFX3D_REPS=<n>` (default 64); `CT_SWEEPFX3D_SEED=<128 KB WRAM dump>` replays one cartridge visit (as
   `CT_SWEEPFXOPS_SEED`: `ct --hookpc CD27CA|CD1E91|CD1E45|CD1E27` with `CT_HOOK_DUMPWRAM`).
-- `ct --sweepfxmisc` — the same for ops D0 D1 D3 D4 D5 D6 DF E7 E8 E9 EE F0 F4 (battle.c `battleFxOpsMisc`) at their 23
+- `ct --sweepfxmisc` — the same for ops D0 D1 D3 D4 D5 D6 DF E7 E8 E9 EE F0 F4 (battle_effects.c `battleFxOpsMisc`) at their 23
   distinct D1 sites, 256 seeded fills each (a quarter steered to the branch splits); every WRAM byte but `$40-$44`/the
   stack (for F4 also `$00-$2A`, D1/F9AF's NMI-restored scratch), the direct-page locals included, and `$40`. Prints
   `sweepfxmisc: N sites x R cases -> K/K byte-exact (...); per op (exact/cases, $40 back|on): ..` (back = `$40` left at
@@ -1195,7 +1195,7 @@ the oracle's `$0700` mirror entry byte for byte (`--monitor "7E0770:4,7E0780:4" 
   replays one cartridge visit (`ct --hookpc <handler pc>` + `CT_HOOK_DUMPWRAM`, with `CT_HOOK_DUMPWRAM_AT=<n>` for a
   later visit).
 - `ct --sweepfx80` — the same harness for ops 80.04 80.05 80.12 AF B3 B8 E3 and A1 (the triangle raster B8 shares,
-  battle.c `battleFxTriRasterV`): 9 real sites x 256 seeded fills (a quarter of the triangle cases each with y0 = y1, an
+  battle_effects.c `battleFxTriRasterV`): 9 real sites x 256 seeded fills (a quarter of the triangle cases each with y0 = y1, an
   apex on line 0, x0 = x1), every WRAM byte but `$0000-$002A` (the direct page the battle NMI saves/restores around the
   runner, D1/E7A9 / D1/E885), `$40-$44` and the stack, and the op's length. Prints `sweepfx80: 9 sites x 256 cases ->
   2304/2304 byte-exact (...); per op: ..`. `CT_SWEEPFX80_REPS=<n>` (default 256); `CT_SWEEPFX80_SEED=<128 KB WRAM>`
@@ -1214,7 +1214,7 @@ the oracle's `$0700` mirror entry byte for byte (`--monitor "7E0770:4,7E0780:4" 
 - `CT_BATTLE_OBJMATHTRACE=1` (Belthasar) — per battle frame, the pixels `CtBattleFxObjMath` changed (`battleobjmath fN K px`).
 - `ct --sweepbganim` also prints `sweepbganim-white: ...`: FD/E82C's toward-white sub-modes 0-6 (mode 4) on 4000 seeded
   record tables against objslot.c. `ct --sweepfxops` also prints `sweepfxops-88: ...`: op 88's four sub-ops through
-  D1/FBCE's table (88 03 = D1/FBDA included) on seeded WRAM against battle.c `CtBattleFxOp88Mem`.
+  D1/FBCE's table (88 03 = D1/FBDA included) on seeded WRAM against battle_effects.c `CtBattleFxOp88Mem`.
 
 `CT_BATTLE_ASCIP=1` adds every track's SCRIPT CURSOR on the frames it moves — `ascip f296 rel=103 t1 3CFD` —
 the port's side of the oracle's `--monitor "7E5DBD:16" --diff --writer` ($5DBD + 4*track, written by

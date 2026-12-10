@@ -247,7 +247,7 @@ programs, how many contain it; `PC acts` = of the 79 PC actions that run program
 Op 88's sub-ops (D1:FBD2): 00 D1/FCF4 both window pairs `FF 00` (ported) | 01 D1/FC38 the W1 pair `FF 00` |
 02 D1/FC96 the W2 pair `FF 00` | 03 D1/FBDA the W1 pair `00 FF` (full line) -- all on the buffer not shown (`$7C & 1`).
 88.01 is reached by 2 PC actions (T49 T71), 88.02 by 3 (T34 T37 T3C), 88.03 by none. All four are ported (88.03 on
-2026-09-30, battle.c battleFxWinPairFull) and graded through the table itself, D1/FBCE with X = sub * 2, by the
+2026-09-30, battle_effects.c battleFxWinPairFull) and graded through the table itself, D1/FBCE with X = sub * 2, by the
 `sweepfxops-88` line of `ct --sweepfxops` (64/64 each on seeded WRAM, both `$7C` parities).
 Op 8B's six shapes (CD:319E[`$CAD1,X`] = CD/33B5 33BB 33C1 33C7 33CD 33D3): the PC programs select all six
 (8A/BD operand >> 4: shape 0 x7, 1 x8, 2 x9, 3 x4, 4 x16, 5 x16 sites) -- 8B is one op but six routines.
@@ -429,7 +429,7 @@ request f826 (`$CA35` CD:1689), last op f943, `$5D9B = 0` / `$CCEA = 1` f944 (CD
 
 ## 8. The load's frames, and the frames its CPU work spills over (2026-09-30)
 
-### 8.1 The frames (ported: src/battle.c battleFxActionLoadFrame)
+### 8.1 The frames (ported: src/battle_effects.c battleFxActionLoadFrame)
 
 C1/4833-48EB on the rule's machine is one wait per frame (a CD/3E75 packet or a C1/007E), rel from the action's
 `$A013` rise, A = the arm frame, w = the palette wait (0 / 15 / 31):

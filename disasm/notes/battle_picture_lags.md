@@ -104,7 +104,7 @@ field.c draws from it:
   `CtBattleNmiUploads` -- not the boot's NMI, not with `$CE0F`, not under the pause);
 * the room's animated tiles a frame after their step (`g_bTileStepPend`: the arena is re-baked with a fight's tile
   step on the next frame);
-* a layout's other side a frame after its install (battle.c `CtBattlePictureTables`: the nine tables and the `$CA22`
+* a layout's other side a frame after its install (battle_effects.c `CtBattlePictureTables`: the nine tables and the `$CA22`
   that D1/FE4C's `$CA21 != $CA22` branch replaced are swapped into the page, and into that frame's line-cut copies,
   around the compose of the install's own frame -- battle_hud_band_anim.md sec. 5's law, "installed on N + 1, on
   screen at N + 2").
@@ -176,7 +176,7 @@ frames where the singer's cell led the spotlight.
   where a lag further only Flea differed (442 px). The layer is drawn by the TILEMAP RING (scene.c RingOv: its
   scroll is the counter field.c hands CtFieldSceneSetRing), not by the map's offsets -- moving those alone moves a
   sparse under-layer of 283 px and nothing else, which cost a wrong turn. Both take the counter the records were
-  filled from now (battle.c CtBattleArenaFillWords, field.c g_bDriftAdj; the same words are
+  filled from now (battle_effects.c CtBattleArenaFillWords, field.c g_bDriftAdj; the same words are
   CtBattleArenaScrollDelta's base, so a drift's step is not read as a shake): f37200 is 0 px at the fight's lag.
   The exit's tail is not the fight's diagonal: its NMI D1/F4C0 writes the six scroll registers from the words
   themselves (D1/F4F5-F545) and then drifts, and its pictures are the field's (CtBattleTailFrame drops the fill's
@@ -286,7 +286,7 @@ Not modelled: the enemies' groups (1-3; an enemy's buffer can straddle two group
 
 In a fight BG1's and BG2's scroll is the battle HDMA's (channels 1 / 2, tables `$C894` / `$C8C1`, indirect, a record a
 line): CD/06B4 fills the records `$BC89..` (BG1) and `$BD09..` (BG2) from the arena's words `$2C70..` and the shake.
-The port draws the map through each row's record less the staged scroll (battle.c CtBattleArenaScrollDelta, field.c
+The port draws the map through each row's record less the staged scroll (battle_effects.c CtBattleArenaScrollDelta, field.c
 arenaD). The pass that re-draws the map's priority-1 pixels over the sprites -- and the one for BG3's -- sampled the
 canvas at the unshaken place, so under a shake the priority tiles stood still while the rest of their layer moved.
 
@@ -321,7 +321,7 @@ channel to its next entry in the update of the entry's last line (snes/dma.c dma
 after; a row is rendered with the transfers of lines 0..row (snes.c: the line at h 512, the HDMA at h 1104). So on the
 last row of a band the table pointer is already the next band's and the registers are still this band's.
 
-battle.c btFxCompose asked the pointer (`ch[i].base`) whose row it was: the last arena row above the top HUD read as
+battle_effects.c btFxCompose asked the pointer (`ch[i].base`) whose row it was: the last arena row above the top HUD read as
 the HUD's and was left out of the effect's compose (and the HUD's own last row read as the arena's, where the strip's
 renderer covers it). It keeps the base of each channel's last transfer now (`from[]`).
 

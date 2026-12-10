@@ -1456,7 +1456,7 @@ static const uint8_t* battleEnemySheetTile(int slot, int id, int src) {
 // the shipped combatants' published poses ($9907,X) gather to, and the field's again at the return. Types 0-2 only (a
 // type-3 combatant never gathers: its tiles are the staging's). CT_BATTLE_OBJVRAM=0 draws from the sheets instead.
 // ...and up to word $17FF: the effect's six OBJ sheets, CD/3ED2 shipping each from `$7E:2D00` ($400 bytes) to CD:1308's
-// word ($0C00-$1600; battle.c battleFxObjSheetPack, CD/1344). They stay in VRAM after the fight too: the field's BG1 / BG2
+// word ($0C00-$1600; battle_effects.c battleFxObjSheetPack, CD/1344). They stay in VRAM after the fight too: the field's BG1 / BG2
 // characters 0-255 are $1000-$1FFF (FD/C0D7 `$210B` = 11), so a tilemap word naming one shows the fight's last sheets.
 // MEASURED on the rule's cartridge, playthrough leg 93 (loc 0B0, the fight f50533-f51736): VRAM $1000 takes CD/3ED2's
 // sheet 2 on each action's staging (a write probe on the DMA: CD:3EB3, `$7E:2D00` -> $0C00 / $0E00 / ... / $1600, 269 sets

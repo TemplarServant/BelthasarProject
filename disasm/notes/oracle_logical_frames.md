@@ -238,7 +238,7 @@ gato_wait (CT_ORACLE_RASTER_TRACE=1, no hold): 256 NMIs enter it at V=66 with A=
 never reached an HBlank edge -- the oracle hung (the safety's WARNING at CD:3B90 / 3B92). The wait is the ROM's, so the
 beam runs through it: the hold lets go at CD/3B82's entry and takes hold again at its exit, a NEW CUT at that line. Each
 cut keeps bank 7E as it stood at its exit; the HDMA runs below cut 0 and between cut k-1 and cut k read copy k, the runs
-from the last cut on the live WRAM (snes.c g_ctLineCut*, battle.c battleLineCut: a wait entered on line L ends on
+from the last cut on the live WRAM (snes.c g_ctLineCut*, battle_effects.c battleLineCut: a wait entered on line L ends on
 max(b, L + 1), the service starting at 0). Frog Squash (fx_frog_squash_c750 = battle_ab tech 4 7's drive under both
 switches, --sweepfxcompose f0-500): non-sprite px 1,458,126 -> 109,370, rows' registers 32,587 -> 1,073 (cuts: line 64
 x472, line 128 x256).

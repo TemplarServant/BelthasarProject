@@ -825,7 +825,7 @@ static int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz
   return applyMove ? 1 : 0;
 }
 
-// The battle's OBJ palette per pixel (the sprites' colour math, battle.c CtBattleFxObjMath). While the battle compose
+// The battle's OBJ palette per pixel (the sprites' colour math, battle_effects.c CtBattleFxObjMath). While the battle compose
 // records it (g_bObjPalMask != NULL), every plot stamps its pixel with the OBJ palette the drawer is plotting with --
 // g_bObjPalCur, the palette field (bits 1-3) of the OAM attribute the ROM gives those cells -- or 0xFF when the drawer is
 // not a sprite (g_bObjPalCur < 0), so a pixel something else painted over is no sprite's any more.
@@ -15374,7 +15374,7 @@ int main(int argc, char** argv) {
       if (battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
       int o2x, o2y, o3x, o3y; CtSceneLayerOffsetsOf(f.vm, pg, &o2x, &o2y, &o3x, &o3y);
       // ...and the picture's counters are the ones the fight's scroll records were filled from (CD/06B4), a step behind
-      // the live ones: the drift runs after the fill in the same NMI (battle.c CtBattleArenaFillWords).
+      // the live ones: the drift runs after the fill in the same NMI (battle_effects.c CtBattleArenaFillWords).
       g_bDriftAdj[0] = g_bDriftAdj[1] = g_bDriftAdj[2] = g_bDriftAdj[3] = 0;
       if (battlePhase && g_battleObjSaved) {
         const uint8_t* m7 = CtSceneMem7E(f.vm); const uint8_t* fw = CtBattleArenaFillWords(m7);
@@ -15533,7 +15533,7 @@ int main(int argc, char** argv) {
       // FD/E39C runs writes the page word by word (src/objslot.c), so a fade over CGRAM $10-$1F (CD/0E61's `50 10 10`
       // after the Frog Squash / the Ice Sword) lights only those colours from black, as on the cartridge.
       bgDirty |= CtFieldSceneSetCgram(f.sd, liveHost.fxCgram);
-      // ...and the characters and the tilemap a program's background swap ships (D1/ECF3, battle.c battleBgSwapFrame).
+      // ...and the characters and the tilemap a program's background swap ships (D1/ECF3, battle_effects.c battleBgSwapFrame).
       { int vw, bn; const uint8_t* bb;
         while (CtBattleBgDmaTake(&vw, &bb, &bn)) {
           for (int i = 0; i < bn / 2; i++) {
@@ -16857,7 +16857,7 @@ int main(int argc, char** argv) {
         }
       }
       // An arena layer's own picture under the view, at its own line records' place, with what the main screen has
-      // there (battle.c CtBattleFxLayerAlone): the layer the sub screen carries and the main screen does not -- the
+      // there (battle_effects.c CtBattleFxLayerAlone): the layer the sub screen carries and the main screen does not -- the
       // sub pixel a BG3 pixel of the effect's layer adds (battleFxSubMore) -- and the one left where a window takes
       // the other of the two away (W12SEL as CD/08B8 latched it). One layer's bake a frame, only while it is so.
       static uint8_t bAlone[2][CAMW * CAMH * 4]; int bAloneOn = 0;
