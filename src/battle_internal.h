@@ -134,4 +134,34 @@ extern uint8_t gOamPreX[11], gOamPreY[11];   // the feet the compose's copy keep
 extern const CtBattleHost* gOamPreOwner;
 extern int gOamPreF;
 
+// ---- shared with battle_formula.c ----
+extern uint8_t gDeathScanPend[11];
+
+int battlePcAtkRecord(const uint8_t* s, const uint8_t* rom, int atkCmb, int* type, int* pow);
+int battleRngCrit(uint8_t* s, const uint8_t* rom, int maxv);
+void battleTypewriterStep(CtBattleHost* h);
+void battleIterHead(CtBattleHost* h);
+void battleTechTrace(CtBattleHost* h, const char* ev, int seat);
+int battleTechCostScale(int acc, int c);
+int battleTechCostK(const uint8_t* rom, int id, int k);
+void battleMenuPass(CtBattleHost* h, int masha, const char* pass);
+int battleDamageFloor(int dmg);
+int battleEnemyBonusScale(int stat);
+void battleReactiveCounterTick(CtBattleHost* h, int decodeOnly);
+void battleRoleVictims(uint8_t* s);
+void battleKilledLatchAC5E(uint8_t* s);
+void battleDeathScanStores(CtBattleHost* h, int cmb);
+void battleDeathPalCopy(CtBattleHost* h, int slot);
+void battleRollDrop(CtBattleHost* h, int id);
+uint16_t battleW16(const uint8_t* s, int a);
+void battlePutW16(uint8_t* s, int a, int v);
+int battleRecIndexE89F(uint8_t* s, int y);
+void battleStatusStageEBF8(uint8_t* s, int y);
+void battleApplySlotsEC7F(CtBattleHost* h);
+void battleFxLoadPalArm(uint8_t* s);
+int battleFxTeardownDue(const CtBattleHost* h);
+int battleFxTeardown(CtBattleHost* h);
+int battleFxTeardownAtOpen(CtBattleHost* h);
+int battleRuleNmiOnHold(void);
+
 #endif
