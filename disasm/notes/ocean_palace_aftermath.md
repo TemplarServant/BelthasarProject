@@ -61,11 +61,11 @@ after 1EE, f2019-2447.)
   the beam's last rows come from the odd address (measured at cartridge f1038: without it the bottom rows were one off).
 * **The colour window**: CGWSEL `$45` = 10 (prevent 1: math only inside), WOBJSEL `$3A` names window 1 / 2 for it,
   WOBJLOG `$40` bits 2-3 join them; CGADSUB 11 / 13 adds the fixed colour there. With the window empty (`1..0`) the clouds
-  are grey -- the port drew them yellow before it modelled the window (field.c owColorWin).
+  are grey -- the port drew them yellow before it modelled the window (host_world.c owColorWin).
 * **The C2/2BFB clear**: the world's loader (C2/2C7A) and the rebuild after a screen of its own (C2/2C96) zero
   `$7E:8621-8E20` through WMDATA (`LDX #8621 / STX $2181`, 512 x four `STA $2180`): every effect's pointers, tables and
   window buffers. The port kept the field's bytes there (`$8DF6` = 80s until the light wrote it).
-* **The line index**: a repeat-mode HDMA table's unit y is on screen row y (field.c OW_HDMA_LINE = 0). MEASURED: the
+* **The line index**: a repeat-mode HDMA table's unit y is on screen row y (host_world.c OW_HDMA_LINE = 0). MEASURED: the
   cartridge's `--hdma` trace of peek f1120 against the port's buffers -- scanline s takes unit s - 1 of `$9A36` written at
   the port's f1125, 0 lines differ, every other buffer and shift 191 or more. Both this wave and the Black Omen's move a
   line a frame, so a one-line index error looks like a one-frame lag: the Black Omen's check had graded y + 1 at port

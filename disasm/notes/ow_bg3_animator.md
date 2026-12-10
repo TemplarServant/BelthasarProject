@@ -62,7 +62,7 @@ reset at the entry too, so the clear is not observable in the scroll on its own 
 
 * src/world.c: `owBg3AnimatorClass` (scan the object blocks for $75C3 / $75FD) gates `owBg3Tick`, which now takes the
   class and the `$0294 & 10` skip; `CtWorldCamFrame` takes the WRAM for the same reason.
-* src/field.c `worldEnterAt`: C2/012F's clear and stores.
+* src/host_world.c `worldEnterAt`: C2/012F's clear and stores.
 
 GRADED:
 
@@ -102,7 +102,7 @@ every world ran world 0's law). Located by the attract audit (build/_divergence/
   copied to $A9A5 (MVN, unread by the table).
 * S = C2/225E: `C0:F900[i & 3FF]`, negated for i >= $200.
 
-The port draws BG3 per line from the table (field.c owBg3HLine, row y = scanline y + 1). CHECKED against the
+The port draws BG3 per line from the table (host_world.h owBg3HLine, row y = scanline y + 1). CHECKED against the
 cartridge's own WRAM table at c5951: lines 0-7 FEA2 FF4A FEA2 FF49 FEA2 FF48 FEA2 FF46; the port's FEA2 FF49 FEA2 FF48 FEA2
 FF46 FEA2 FF45 -- the even lines exact, the odd ones ONE SINE STEP ahead: C2/7759's phase is `$01E2`, a field scratch
 byte, and the cartridge's value (E003) was left by op 02's handler (C0/5FFF `STA $E1` = `$D9 * $80 + $DB`, C0/6015
@@ -182,7 +182,7 @@ the WRAM of the same frames):
   pass's, with that pass's phase. Only the channel's enable (`$4A` bit 1) and C2/7652's entry address (`$7E:A916`,
   copied into the table by the NMI) are the latch's.
 
-**The port** drew the latch's own table and gave row y the word y + 1. field.c `owBg3HLine(cs, live, y)`: the enable
+**The port** drew the latch's own table and gave row y the word y + 1. host_world.h `owBg3HLine(cs, live, y)`: the enable
 and C2/7652's top from the latch, the words from the live camera, word y. Results: leg 131's end picture 3,648 -> 0
 px, leg 68's (the 600 A.D. mist) 7,749 -> 0; the 1000 A.D. map's legs stay at 0. Checks
 `playthrough-leg-131-map-dust-line-table-vs-cartridge` and `playthrough-leg-68-map-mist-line-table-vs-cartridge`, two

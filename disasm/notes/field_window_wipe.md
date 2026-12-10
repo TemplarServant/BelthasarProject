@@ -139,7 +139,7 @@ C6/E27E  JSL C3000E                                                    = C3/01E4
 
 Translated with the same generator (`--from C6:E241 --from C6:E27E --stop C2:1830`, tools/gen/xlat.py now takes several
 entries) into src/xlat/owwin_c6.c, 191 instructions; `XLATCMP_PROG=owwin` lockstep from `XLATCMP_AT=C6E241`: IDENTICAL.
-Called from world.c's op 4E through a host hook (field.c owWindowCallHook -> seq_xlat.c CtXlatOwWindowCall) with what
+Called from world.c's op 4E through a host hook (host_world.c owWindowCallHook -> seq_xlat.c CtXlatOwWindowCall) with what
 C2/181C leaves: A = the target word's high byte over its bank (E2C6), X = $9C, Y = 3, S = $06E7 with `C2 18 2F` pushed,
 D = 0, B = 0, I = 1, N/Z from the bank byte's LDA. MEASURED with `ct.exe --calldump <state> <k> <entry> C21830 in out`
 (the generalised --wipedump: the registers, the beam, the latch toggles and PPU2's open bus at the call, the WRAM
@@ -154,7 +154,7 @@ before and after, window 1/2 on the visible lines that follow):
   resets the toggle: the first call after the world's load); the harness feeds the measured ones (`--owwincall ... hSecond
   bus2`). Without the open bus the per-frame call's seed is 30 where the cartridge's is 14.
 
-**The channel** (field.c owWin1Line / owWindow1Pass; world.c CtWorldAmbientFrame). Channel 2 is indirect: line i reads
+**The channel** (host_world.c owWin1Line / owWindow1Pass; world.c CtWorldAmbientFrame). Channel 2 is indirect: line i reads
 p1[i-1] for i <= 112, p2[i-113] after, then holds; p1/p2 are the entries at $8A43/$8A46, which the NMI's C2/02C2 copies
 from $8A25/$8A27 every frame (`LDA $7E8A25 / STA $7E8A43 / LDA $7E8A27 / STA $7E8A46`, 16-bit) -- so a frame draws the
 half the PREVIOUS call wrote. The port copies them at the start of its object pass and there latches HDMAEN / WH0 / WH1

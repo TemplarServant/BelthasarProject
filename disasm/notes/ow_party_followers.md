@@ -131,7 +131,7 @@ than the cartridge's.
 
 **Port, now:**
 - `obNative(0x2F0F)` zones (or takes `$29AE` when `$7F01ED != 0`), stages `$1E00 = 10 song FF 80` and posts through
-  the host's priced JSL (field.c owSoundJsl: under the rule it starts at the vblank and the NMIs met wait for nothing).
+  the host's priced JSL (host_world.c owSoundJsl: under the rule it starts at the vblank and the NMIs met wait for nothing).
   A positive count suspends the pass after the native (obRun returns 2, CtWorldAmbientFrame remembers the block).
 - The host holds the world that many frames less one (owPassHold: nothing of the world runs, no C2/0454 post), then
   runs the rest of the pass on the return frame (owPassResume: no pad latch, no draw-list reset, no lead; the OAM
@@ -196,7 +196,7 @@ MEASURED on the rule's cartridge, playthrough leg 76 (world 1F3: the lead $0D30,
 phase 3): `$027C` 01 -> 03 on f593; `$0D88` / `$0DC8` 02B4 / 02A4, 02B5 / 02A5, 02B6 / 02A6 on f590-f592 and 02B6 /
 02A6 from there; +28 81 -> 01 and the script `$0D7B` C3:E160 -> C3:E14C on f593. The port's visit only recorded the
 request and the main loop stored the 3 after the pass: 02B7 / 02A7, the walk's pose a frame longer (192 px on every
-picture of the fade). field.c owLeadSlotVisit stores it when the main loop will take the entrance (the record decodes
+picture of the fade). host_world.c owLeadSlotVisit stores it when the main loop will take the entrance (the record decodes
 to a location and the host's own debounce is over).
 
 Checks: leg-window-overworld-exit-stops-the-followers-vs-cartridge,

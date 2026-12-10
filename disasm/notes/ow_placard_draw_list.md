@@ -158,13 +158,13 @@ end to end, graded by `ow-objlayer-2300ad-walkers-vs-oracle` (tools/ow_objlayer_
    base bit 14). world.c `CtWorldOamBuild`.
 3. **The raster shows the PREVIOUS build** (`C2/0184` DMAs `$0700` at the top of the next NMI), so field.c copies the shadow
    into `World.oamShow` before building the next one -- the lag §4 measured, now structural.
-4. **Graphics and palettes from the ROM, for the party** (field.c `worldLoadObjFromRom`, at world entry): `C2/2768` four
+4. **Graphics and palettes from the ROM, for the party** (host_world.c `worldLoadObjFromRom`, at world entry): `C2/2768` four
    packets (`$C6:FDF0`, ids `[$ED+$0C..$0F]`, bit 7 = keep) into `$7F:9000-$CFFF` and `$4000` bytes to VRAM 0; `C2/2B61`
    packet 0 into `$7F:9000` then each member's `$400` block (`$9000 + id<<10`, a 16-bit MVN: an empty `$80` slot wraps) and
    two `$40` strips to `$7F:B000..`, `$1000` bytes to VRAM `$2000`; `C2/2882` the world palette (`$C6:FEA0`, id `[$ED+$0A]`)
    into `$7F:8C00` and the characters' into `$7F:8E00`, `C2/28ED` each member's first 8 colours into OBJ palettes 4/5/6,
    `C2/2D13` OBJ palette 0's first four. The captured world-2 blob had other members in palettes 5 and 6.
-5. **The picture:** field.c `worldObjLine` is `snes/ppu.c ppu_evaluateSprites` (32 in range, then backwards, 34 slivers,
+5. **The picture:** host_world.c `worldObjLine` is `snes/ppu.c ppu_evaluateSprites` (32 in range, then backwards, 34 slivers,
    lowest index in front) over OBSEL `$60` (`C2/0048`), composited by `ppu.c layersPerMode[8]` (mode 1 + BG3 priority,
    `$1E = $09`): OBJ3 over BG1p1/BG2p1, OBJ2 under them, OBJ1/OBJ0 under every BG1/BG2 pixel, BG3's priority-1 clouds on
    top. Row phase: this compositor draws BG row y+V at fb row y where `ppu_runLine(L)` draws L+V at row L-1, so the OBJ

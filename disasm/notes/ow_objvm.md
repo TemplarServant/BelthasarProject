@@ -44,7 +44,7 @@ guess from the '39' park), **water SPARKLE @06BA** (+0F=B6, '39 00' park; a 16x1
 68/6A/6C -- NOT a boat, also a wrong early guess), west-edge @069E (frame counter loop INC $1BF7).
 Registered fly-by scripts (0ECA/0F07/0F44/...) = per-region bird behaviors consumed by a native
 spawner (UNPORTED -- birds deplete as they die; respawn system is the next layer).
-The boat is RENDERED (field.c worldCompose, +0F==0xB4 -> CT_ASSET_WORLDSPR id 2, frame from the
+The boat is RENDERED (host_world.c worldCompose, +0F==0xB4 -> CT_ASSET_WORLDSPR id 2, frame from the
 +3E anim counter); sprite captured navigation-free by ct.exe --owboat (anim sub-VM bytecode in
 bank C3 + resident OBJ VRAM). Sparkle/west-edge visuals still unported.
 
@@ -157,7 +157,7 @@ They are the ONLY thing that moves the overworld's brightness: the NMI (C2/015E,
 is freed). $1BF6 is their mutex: bit 1 = fade-out running, bit 0 = fade-in running. The world loader frees it: C2/23A8's
 C2/23B4 `STZ $1BEC` / C2/23B7 `STZ $1BF6` (after C2/0471, before C2/26D6) -- a field menu's code leaves it set (7E:70BB, leg
 95), and without the store the next world's fade-in dies in state 0 (leg 96, 1F3 black; the port stores it since
-2026-11-18, field.c worldEnterAt; check field-picture-world-load-frees-the-fade-mutex-vs-cartridge).
+2026-11-18, host_world.c worldEnterAt; check field-picture-world-load-frees-the-fade-mutex-vs-cartridge).
 
 * C2/20A2 fade OUT (table C2/20AB: 20AF, 20DF). State 0: bit 1 busy -> SEC; else set it, +2++, rate 0 -> `$1C = 80, $1D = 0`
   SEC (a cut); else +0A = rate, +3 = 0 and on into state 1. State 1: wait while +3 < rate; +3 = 0; DEC $1D; at 0 -> `$1C = 80`,

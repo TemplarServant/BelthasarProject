@@ -8,7 +8,7 @@ cartridge, on the cartridge's own inputs (field_window_wipe.md sec. 6):
     runs to the far call's landing C2/1830 and dumps again, then samples window 1 on every visible line that follows;
   * `Belthasar --owwincall in <entry> port` runs the port's native routine (src/wipe.c CtOwWindowObject, the call the
     world's op 4E makes) on that WRAM;
-  * `Belthasar --owwinmask out <ch2 on> <wh0> <wh1>` walks the port's channel-2 model (field.c owWin1Line) over the WRAM
+  * `Belthasar --owwinmask out <ch2 on> <wh0> <wh1>` walks the port's channel-2 model (host_world.c owWin1Line) over the WRAM
     after the call, with the channel's state and WH0/WH1 as the last NMI pushed them (--calldump's `regs now` line: the
     shadows at the call are already the script's next values, and a channel the call enables starts at the next NMI).
 

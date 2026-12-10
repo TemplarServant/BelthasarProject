@@ -1,0 +1,33 @@
+// field_host.h - state and helpers of the host (field.c) that its parts in other files use. Private to the Belthasar
+// program; the engine does not include it.
+#ifndef CT_FIELD_HOST_H
+#define CT_FIELD_HOST_H
+#include <stdio.h>
+#include <stdint.h>
+#include "field_canvas.h"
+
+// Debug env vars, read once at main() entry so the hot loops do not call getenv (NULL = unset).
+// One-shot startup probes still call getenv directly.
+typedef struct {
+  const char *fadeTrace, *owIdleShot, *owDbg, *worldDbg, *panShot, *bg3Dbg, *playerObj,
+      *saveStateAt, *saveState, *stateRound, *talkAt, *touchAt, *activate, *callFn, *testFollow, *tbText, *nameAs,
+      *actDbg, *drawListDbg, *drawListOff, *tbAutoAdv, *run, *touchDbg, *ngSkip, *trigDbg, *changeLoc, *catTrace,
+      *storyDbg, *storyObj, *dumpAll, *dumpMapAt, *noAnim, *camInfo, *posAll, *noNpc, *hideObj,
+      *stenDbg, *pdbg, *drawDbg, *noSten, *stenDx, *stenDy, *stenViz, *noFg,
+      *atbSel, *atbSelShot, *atbSelShotAt, *tbTrace;
+} HostDbg;
+extern HostDbg dbg;
+extern int g_ruleAudio;
+extern int g_hostInteractive;
+extern uint8_t g_wipeOn[CAMH], g_wipeBd[3];
+extern int16_t g_wipeL[CAMH], g_wipeR[CAMH];
+extern CtAudio* g_fieldAudio;
+
+int hostSoundInstant(void);
+uint32_t ctFnv32(const uint8_t* p, size_t n);
+FILE* mapEditsOpen(void);
+int hostWideW(void);
+CtWram* fieldWram(void);
+void fieldSoundFlush(uint8_t* mem7E);
+
+#endif

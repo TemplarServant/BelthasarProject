@@ -121,7 +121,7 @@ late. Measured on leg 68 (the 600 A.D. map out of Porre's office; the script sto
   counter reaches `$78` 120 passes later (the script's INC comes before the lead's STZ). The port hid the placard on the
   step's own frame and showed it after 119.
 
-Fixed: the host's mover is called from the pass, in the lead's slot (field.c owLeadSlotVisit through
+Fixed: the host's mover is called from the pass, in the lead's slot (host_world.c owLeadSlotVisit through
 CtWorldSetLeadSlot): the pad's gate (`$027C` = 1 as it stands there), C2/3567's other arms, the step, the camera apply
 C2/36F7 (CtWorldStreamApply; the NMI's flush stays before the pass, CtWorldStreamNmi), the pose machine, the trail
 ring and the commit's mirrors (`$0283` / `$0285`, `$0102` / `$0103`). A pass its inline JSL suspends before the lead's

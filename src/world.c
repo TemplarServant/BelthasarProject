@@ -56,7 +56,7 @@ void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram) {
   // A world seeded mid-flight carries its drift and wave objects' state in their blocks (+2 visited, +12/+16 the
   // drift's fractions, +22 C2/7652's phase; C2/7759's phase is $7E:01E2).
   c->bg3drInit = 0; c->bg3fx = c->bg3fy = 0; c->waveInit = 0; c->wavePhase = 0; c->bg3hLineOn = 0;
-  // (The 64-word table's top `$7E:A916` is C2/7652's alone -- field.c owBg3HLine reads a set `waveTop` as "64 words from
+  // (The 64-word table's top `$7E:A916` is C2/7652's alone -- host_world.h owBg3HLine reads a set `waveTop` as "64 words from
   //  the top"; a C2/7759 world's table is 224 words, a word a line. Set for every world, a 7759 world seeded mid-flight
   //  repeated its first 64 lines down the screen: the dust of leg 132's rows 65 on.)
   c->waveTop = 0;
@@ -848,7 +848,7 @@ static int16_t g_owOamPos[128][2];
 const int16_t* CtWorldOamObjPos(void) { return &g_owOamPos[0][0]; }
 static CtWorldPiece g_owWide[CT_OW_WIDE_MAX];
 static int g_owWideN;
-// The widescreen mod's ghosts (picture only, field.c owGhosts): each block the build drew, as it stood when drawn, and
+// The widescreen mod's ghosts (picture only, host_world.c owGhosts): each block the build drew, as it stood when drawn, and
 // whether its script stood on op 0x31 (move + animate). A gull's flight is `31 01 / 34 A1 78 / 23 00 00 FB`: one step of
 // its velocity and anim sub-VM a frame, until C2/78A1 finds it off the view and the script ends it.
 static uint8_t g_owWideBlk[64][OWOBJ_STRIDE];
@@ -4159,7 +4159,7 @@ void CtWorldTraceEnd(const uint8_t* ram) { if (ram) owVehTrace(ram, 0); }
 void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
   // C2/02C2-02D1, in the NMI before every object pass: the indirect HDMA entries ($7E:8A36.., 8A43.., 8A50..) are
   // refreshed from their pointers ($8A21-$8A2C), where e.g. $C6:E28F/E2A2 leave the half C3/01E4 wrote last frame,
-  // so a frame's window comes from the previous call's table (field.c owWin1Line reads the entries).
+  // so a frame's window comes from the previous call's table (host_world.c owWin1Line reads the entries).
   // The NMI also pushes HDMAEN ($4A) and WH0/WH1 ($3B/$3C, C2/025F-0266) before the pass, so a change the pass makes
   // (E241's `TSB $4A` #04) reaches the registers at the next NMI.
   // A pass the last frame's inline JSL suspended (obNative) resumes here, from the suspended block, without the

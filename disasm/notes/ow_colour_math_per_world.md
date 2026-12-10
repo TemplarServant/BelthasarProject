@@ -64,7 +64,7 @@ and by the captured world WRAM, which is where the port gets them:
 
 ## The defect
 
-`field.c worldCompose` hardcoded CGADSUB `0x44` — the value **world 0** happens to hold — in
+`host_world.c worldCompose` hardcoded CGADSUB `0x44` — the value **world 0** happens to hold — in
 both of its colour-math sites (the prio-0 BG3 ocean texture and the prio-1 cloud/mist overlay),
 halving both. In 600 A.D. the ROM does a FULL add, so everything BG3 touched rendered at half
 brightness: the ocean, the mist streaks over it, and the villages under them.
@@ -155,7 +155,7 @@ operand is the sub-screen pixel, or the fixed colour where the sub screen is its
 - 1F4, the Blackbird after Dalton (leg 115 f10172-f10226): TM 12, TS 01, CGWSEL 02, CGADSUB 12 -- BG1 (the ship) on the
   sub screen added to BG2's clouds and to OBJ palettes 4-7.
 
-field.c: owComposeSub now also places BG3 (its priority tiles above everything, the others under everything: mode 1 with
+host_world.c: owComposeSub now also places BG3 (its priority tiles above everything, the others under everything: mode 1 with
 the BG3 priority bit) and marks the opaque pixels (owSubOpq); worldComposeAt's `subGen` pass runs after the painters, on
 BG1 / BG2 / OBJ palettes 4-7 / the backdrop, from the layer each pixel ended on (mlayer), with the prevent modes' window
 test. The fixed colour of both arms is taken a line at a time when a channel is aimed at $2132 (C6/E170).

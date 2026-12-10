@@ -951,7 +951,7 @@ thousand cycles off flips a load whose poll lands near either edge. Checks: the 
 
 4. **A load out of the world.** Its NMI-off stretch begins at C2/246D (the world's exit, before the `82` / `83` posts),
    8,956 master before C0/0B5D on leg 64 (C0/0B5D on line 234 h 924; a field load's is on line 228). The exit's wall
-   time joins the load's (field.c g_owExitWall). Check leg-cells-world-exit-load-starts-at-the-worlds-nmi-off.
+   time joins the load's (host_world.c g_owExitWall). Check leg-cells-world-exit-load-starts-at-the-worlds-nmi-off.
 
 Where C0/0B5D sits in its frame is part of the count: the poll's beam position is C0/0B5D's plus the stretch's wall
 time (leg 84's gate arrival: C0/0B5D on line 6 h 858, the poll 20,212,534 master later on line 153 of f701).

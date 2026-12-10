@@ -86,7 +86,7 @@ sits 123/123 pixels exact at BG-relative row 96 in the oracle's framebuffer.
   forced 0 every held frame (the blocked path).
 - Up+Right = Up, Down+Left = Down (single axis). A 1- or 3-frame tap completes the 8px step.
 
-## 6. What the port does now (world.c `CtWorldLeadAnimFrame`, field.c `worldCompose`, main.c `--owsprite`)
+## 6. What the port does now (world.c `CtWorldLeadAnimFrame`, host_world.c `worldCompose`, main.c `--owsprite`)
 
 `CtWorldLeadAnimFrame` runs right after `CtWorldMoverFrame` with the same inputs: the init once (attr/+26/
 +28/stand), the idle path (`$02B1`, stand or the one-shot $A2), the press (walk id from facing*2 + parity

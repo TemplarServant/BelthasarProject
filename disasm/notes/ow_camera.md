@@ -197,7 +197,7 @@ locations with Space/Z.
   char at $7000 (desc[0x08]); palette = CGRAM pal*4+idx; tilemap PRIORITY bit (0x2000) =
   CLOUD tiles -> the TOPMOST layer in mode 1 + BG3prio (394/2048 entries in w0); prio-0 =
   the ocean texture UNDER BG1/BG2 (visible through transparent deep-sea metatiles). Packed
-  in T_WORLD fmt 4 (6KB: char+tilemap); field.c worldCompose layers BG1 > BG2 > BG3 >
+  in T_WORLD fmt 4 (6KB: char+tilemap); host_world.c worldCompose layers BG1 > BG2 > BG3 >
   backdrop + a final BG3-prio cloud pass above sprites/player. The bg3h/bg3v scroll (drift
   -1px/4f H, +1px/8f V + camera follow) was already byte-exact -- the clouds drift for free.
 - CLOUD TRANSPARENCY: CGADSUB ($46) = 0x44 = colour math on BG3, HALF-ADD vs the sub screen

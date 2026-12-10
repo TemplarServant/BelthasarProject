@@ -3406,7 +3406,7 @@ iterations, as the cartridge's); the second that the closing A only stores `$012
 machine's next frame. `0 px` each; two mutations. disasm/notes/textbox.md, the 2026-11-15 section.
 
 `ow-epoch-time-gauge-vs-oracle` (re-pinned 2026-11-15): the gauge's pictures pair at P + 1 and are 0 px, the last line too,
-since the mode-7 matrix tables are read at entry y for screen row y (field.c OW_M7_HDMA_LINE, derived from the oracle's
+since the mode-7 matrix tables are read at entry y for screen row y (host_world.c OW_M7_HDMA_LINE, derived from the oracle's
 HDMA timing; disasm/notes/ow_time_gauge.md sec. 6). One mutation (entry y + 1).
 
 `field-picture-held-key-is-one-press-vs-cartridge`: playthrough leg 17, played from the leg's start and graded on f3000. A

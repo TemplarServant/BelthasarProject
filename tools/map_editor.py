@@ -50,7 +50,7 @@ def read_assets(path):
 
 
 class World:
-    """One world's blob (src/field.c worldInit): the grids $4000 (BG1) / $5800 (BG2), the block definitions $3000 / $3800,
+    """One world's blob (src/host_world.c worldInit): the grids $4000 (BG1) / $5800 (BG2), the block definitions $3000 / $3800,
     the colours $7F:8C00, the tiles at VRAM $4000 (tile t at 32 t)."""
     def __init__(self, blob):
         p = 6

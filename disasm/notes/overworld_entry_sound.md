@@ -415,7 +415,7 @@ f2684 -> f2798, 114 frames; the port 122 with the post, 114 without).
 **The exit.** The world's main loop, state 2 (C2/24D5-2505, every exit into a location or another world): `JSR C2/26F0`,
 then two posts, `82 00 FF` (C2/24E3) and `83 00 FF` (C2/24F4), then `JML C0:0000` -- whose field load posts its `81`. The
 cartridge, the same Lavos chain at the 1F7 -> 1D2 exit (PEEK_APUTRACE=2050:2062): `$2140 = 82` at C7/0635 line 229, `83` line
-240, `81` line 247, all in f2058. The port had neither of the first two (field.c owExitSoundPosts, now before the reboot in
+240, `81` line 247, all in f2058. The port had neither of the first two (host_world.c owExitSoundPosts, now before the reboot in
 both state-2 branches). No check grades them yet: they move no frame of any drive in the suite.
 
 **The clock.** The port's SPC ran 17,088 APU cycles every frame; the console's odd (non-interlaced) frames have line 240 four
