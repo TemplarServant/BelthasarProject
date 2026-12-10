@@ -486,3 +486,28 @@ Detail that stood as comments in `src/field.c` (fieldWipeWindow and the picture'
   is the buffer after the next call (which writes $17C8 on an odd $0351, $18A8 on an even one). The shadows the gates
   read (TMW, $0BD9, the fixed edges) are the ones that NMI uploads: this frame's. See also gate_warp_fd_family.md
   sec. 10.
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The message box machine's states and the wipe op's arms** (`src/ct_vm.c`, above `static int ctWipeOp(CtScene* sc, int sub) {        // 1 = complete (advance 2), 0 = park`):
+
+  ```
+  ---- Message box machine, C0/1F87 (dispatch on $0129; D = $0100; disasm/notes/textbox.md,
+       field_textbox_a_press.md). Not modelled here: the C2 text engine's buffers (the host's).
+    1, 8      1FB4  decode the page (JSR C0/20B2) / INC $29 / STZ $31 / $36 := 1
+    2-4, 9-B  1FC0  INC $29 / INC $31          C  1FC5  $29 := 6 / JSR C0/2126 (typewriter, new page)
+    5         1FCD  create the window ($0126 = $0130, or by the speaker's screen half when auto), then the
+                    open ramp 1FF8: $0127 += 4 a frame up to $28, then 2045 $29 := 6 the same frame
+    6         2018  the typewriter, one character per frame; the host reveals its decoded string at that rate
+                    and reports the end (CtSceneTextboxRevealDone: 21D8 / 21C2)
+    7         201C  waiting: $0134 == FFFF until the A handler spends it (C0/1ABD); 0 advances (2058)
+    D         2032  the close ramp: four DECs, the last untested; at 0, 204D `STZ $29 / STZ $26 / TRB $54 #20`
+  ---- Window wipe: op 0xFF 0x92-0x95 (C0/405D, C0/40EF, C0/40B3, C0/4145) and its frame, C0/21E1 -> C0/22D8 -> C3/01E4 ----
+  (disasm/notes/field_window_wipe.md.) The op arms it and parks (C0/400C's CLC ends the visit) until the effect is over:
+    $0139 = 0:   `$0350` busy -> park; else $0351 = 0, $0350 = mode, $0352/$0354 = $7F:17C8, $0139 = 3, $013C = kind; park
+    $0139 = 3:   `$0350` still set -> park; else complete and INX INX
+    92 ($0350 = 1, $013C = 0) / 93 ($0350 = 2, $013C = 1): complete = $0139 = 0, $7F1522/23 = 0, $0BD9/DA/DB/DD = 0, TRB $28 #80
+    94 ($0350 = 1, $013C = 3) / 95 ($0350 = 2, $013C = 2): complete = STZ $19 (black), $0139 = 0
+  C3:0237 counts $0351 01..1F over 31 frames; when C3:023F clears $0350, the same frame's visit completes.
+  ```

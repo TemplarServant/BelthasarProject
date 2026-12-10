@@ -44,3 +44,21 @@ Check `leg-window-wait-starts-over-above-its-count-vs-cartridge`.
 
 The controller's function 1 at a load (C0/56C8 -> C0/595C, `obj0_slot1_runner.md`) is dispatched op after op with the
 carry ignored, so a wait there never yields: it is dispatched again until its count is N. See that note's sec. 7.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `int lim = (op == 0xB9) ? 0x04 : (op == 0xBA) ? 0x08 : (op == 0xBC) ? 0x10 : 0x20;`:
+
+  ```
+  C0/2FC6, C0/2FCA, C0/2FD2 and C0/2FCE: wait a fixed number of visits. Four one-byte entries into the tail at
+  C0/2FD4:
+    2FC6 LDA #04 / BRA ->2FD4   (0xB9)     2FCA LDA #08 / BRA ->2FD4   (0xBA)
+    2FCE LDA #20 / BRA ->2FD4   (0xBD)     2FD2 LDA #10   (0xBC, falls straight in)
+  The tail compares the limit with op 0xAD's counter $7F0A01,X:
+    limit == counter -> 2FE7: clear the counter, ip+1, SEC   (done; the only arm that consumes the byte)
+    limit >  counter -> 2FF1: INC the counter, ip+0, CLC     (keep waiting)
+    limit <  counter -> 2FDE: clear the counter, ip+0, SEC   (restart: the runner re-enters this op at once
+                              with the counter zeroed)
+  ```

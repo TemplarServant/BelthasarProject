@@ -788,3 +788,28 @@ oracle framebuffer's 8-row top border (240 lines against our 224 -- the pod's wa
 same 8 rows). Still open there: the Gate vortex is visible in ours from f12 while the oracle shows it
 later (op 0x88 colour gating / palette).
 
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `static void ctMoveStepAnim5614(uint8_t* r, int idx);`:
+
+  ```
+  C0/5614: the scripted mover's anim-mode selector, run at step issue by the move opcodes (op 0x96 at 4FA5 and
+  4FE3); the counterpart of the player's C0/9E84, keyed on the velocity just built.
+    cfg = $1780,X: 0 -> the speed test; 3 -> if $1680,X != $FF, $1780,X = 1 and return, else $1780,X = 0 and
+    fall through (562D); any other value returns.
+    5630 speed = |$1900,X| + |$1980,X| in 8 bits (0x80 + 0x80 wraps to 0, standing); 5638 STA $D9 leaves |velX|
+    in $01D9. speed 0 -> mode 0 (idle); < 0x20 -> mode 1 (walk); else $1100,X >= 4 ? mode 1 : mode 6.
+  Every arm ends in C0/9E84's CMP-guarded tail: an unchanged mode resets neither phase nor timer.
+  ```
+
+* `src/move.c`, above `{ int v = r[0x10B01 + idx];                               // $7F0B01,X ($7F is at +0x10000)`:
+
+  ```
+  CA4F-CA69, the mode-2 ping-pong. $7F0B01,X is the direction/repeat state, read with two chained DECs:
+    v == 1 -> DEC $1681,X only (CA54 -> CA66): the phase walks backward
+    v == 2 -> $7F0B01 = 1, then DEC $1681,X (CA57 -> CA61/CA62 -> CA66)
+    else   -> $7F0B01 = v - 2, $1681 = 0 (CA59/CA5D)
+  So the sequence plays forward to its $FF sentinel and then reverses instead of restarting.
+  ```

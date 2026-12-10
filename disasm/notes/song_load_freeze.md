@@ -405,3 +405,72 @@ rule on naga, the `$01F8` power-on seeds, leg 111): the walked program over-pric
 right. Reverted. Not derived yet: what the raster really takes in a park (which channels run while the CPU sits in C7,
 whether `$0128` is the mask at that point, the field IRQ at line 211's part); measure a few parks' cycles on the cartridge
 (`--hookpc C70004` with CT_HOOK_CYCLES) against both models before trying again.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The published layer counters (ctPubCounter)** (`src/ct_vm.c`, above `static int ctPubCounter(const CtScene* sc, const uint8_t* s, int live, int tab, int bg1, i`):
+
+  ```
+  The same read of a page kept elsewhere: during a battle the field's $0920-$1DFF is C0/0918's copy at $7F:2000
+  (`page` = that copy - $0920, so page[$1D8B] is $7F:346B), which C0/2C41 keeps scrolling.
+  THE PUBLISHED COUNTERS. The screen's BG2 / BG3 scroll is HDMA channels 2 and 3, whose one-entry tables point at four
+  words a set -- BG2 $7F:1510 (set A) / $7F:1514 (set B), BG3 $7F:1518 / $7F:151C: H, V -- that FD/C2C1's tail fills from
+  `$1D8B..$1D92` when it builds the set, AFTER the runner; the NMI's FD/C1EE programs the set `$0153` names (`AND #0F /
+  BEQ` -> set A). So the picture shows the counters as of the last build, not the live ones. They are the same on every
+  ordinary frame; they part when an iteration's head has stepped a layer and its build has not come: a song's upload
+  parking the loop inside the runner. MEASURED on the rule's cartridge, playthrough leg 127 (the Blackbird's wing, the
+  clouds on BG2; legs 126 + 127 played through): `$1D8D` F988 on f713 and F987 on f714, the frame op `EA 29` parks the
+  loop; `$7F:1514` -- the set `$0153` = 01 shows -- stays F988 to f754 (the same bytes in the port), and the cartridge's
+  pictures f716-f755 hold that step. The port read `$1D8D` live: the clouds a line on for the whole park (4013-4207 px
+  on 38 pictures). Not for a channel the window wave owns (`$1DFD` BG2, `$1DF9` BG3: its table is the wave's lines,
+  field.c), nor for a page kept elsewhere (a fight's copy), nor under the battle exit tail's `$0153` bit 7, nor before a
+  builder has written the tables.
+  The offsets below are against BG1's camera, and the host draws BG1 at ITS shown word too (field.c: `camx -= sprDX`,
+  `$7F:1508` / `150A` + set), so a shown layer is taken against BG1's shown word: its counter is returned as the shown
+  word plus BG1's live-minus-shown difference. MEASURED, the chest walk of loc 031 (`10 45` parks the loop f203-f244 with
+  the camera on its way: `$1D87` / `$1D8B` = 7200 live, `$7F:150C` / `1514` = 7100 shown, both layers one shown step
+  back): BG2 measured against the live BG1 sat a pixel off for the 42 pictures (8388 px each).
+  ```
+
+* **Each layer's own lag (CtSceneShownCounter)** (`src/ct_vm.c`, above `int CtSceneShownCounter(const CtScene* sc, const uint8_t* s, int L, int v, int* out) {`):
+
+  ```
+  A layer's own shown word (L = 1 BG2, 2 BG3; v = 0 H, 1 V), for a reader that places the layer by its counter alone (the
+  tilemap ring, field.c): 1 and the word of the set on screen, or 0 where the live counter is the picture's (the gates
+  above). Each layer has ITS lag: a park that caught BG1 / BG2 a step behind their counters leaves a BG3 that did not move
+  where it is. MEASURED, the rule's cartridge: playthrough leg 110 f26097-f26100 (Mt. Woe's summit, the fog on BG3 under
+  `10 45`'s park: BG1 / BG2 shown 61 for a live 62, BG3 shown 0 = live 0 -- taken back by BG1's step, the fog stood a
+  pixel off for the four pictures, 8864 px each).
+  ```
+
+* **The tick's head and the park (CtSceneTick)** (`src/ct_vm.c`, above `const int e0cHold = gE0CWait != 0;`):
+
+  ```
+  C0/0097, the first instruction of the field frame: `LDA $00F0 / TSB $51`. $00F0 is the newly pressed
+  button byte; $0151 accumulates it and ops 0x3F-0x44 consume bits with `TRB $51`.
+  Note: the VM reads $00F0 but never writes it. The input bytes belong to the joypad routine (C2/84D2),
+  which is the host's (field.c fieldPadNmi; --vmdiff uses CtSceneSetButtons).
+  Only on a main-loop frame: C0/2848's ramp (see loadFadeIn) never reaches C0/0097.
+  THE PARK. While a script's `JSL $C7:0004` waits inside the runner (C0/00C4 JSR C0/5A46) nothing of the loop runs, and
+  on the frame it returns the iteration goes on from the visit: the head -- C0/0097's latches, C0/0C76 (the `$0117`
+  drain and the two fades), C0/881E, C0/1F87, C0/21E1, C0/274D -- ran before the call and does not run again.
+  MEASURED on the rule's cartridge (leg 11's `EA 1F`, f1569-f1609, with C0/1F24's fade armed by a poke: `$0118` bit 1,
+  target 05, rate 01): `$0119` 0E .. 0A to f1568, 0A on every frame of the park and on f1609, 09 on f1610, 05 on
+  f1618. The port's fade went on through the park (05 on f1578). song_load_freeze.md sec. 9.
+  ...and so is a frame the main loop spends inside C0/21E1's entry 0C (C0/264F, ctEntry0CFrame): its 105 frames of
+  `JSR C0/00DE / JSR C0/EC60` and the one its RTS returns into, which goes on from C0/00B4.
+  ```
+
+* **CtSceneMainLoopParked** (`src/ct_vm.c`, above `int  CtSceneMainLoopParked(const CtScene* sc) { return sc ? (sc->sndPostResumeFreeze || sc`):
+
+  ```
+  The main loop is parked; asked before this frame's tick (the host's legs run ahead of it). A sound op whose
+  `JSL C7/0004` crosses N frames holds the CPU inside the main loop's VM visit, and until it returns no leg of the
+  loop runs: not the player controller C0/8833 (inside the lead's visit, already spent), the A handler or the box
+  machine. That is every frame the tick loses (sndWait > 1, or the overrun's window) and the return frame
+  (sndWait == 1: the iteration resumes after the VM, at C0/A810).
+  ...and a frame inside C0/21E1's entry 0C (C0/264F, the main loop's C0/00B1), or the one its RTS returns into.
+  ```

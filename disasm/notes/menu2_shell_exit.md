@@ -1088,3 +1088,17 @@ parked (Y E0) from the setup frame on.
   owners $0BC0-0BC7 := 80). The sweep below (C0/B0E6) zeroes the counter only of an object it admits; one the respawn
   hid (C0/4293, $1100,X := 80) kept the 80 of before the menu and passed the draw gate. MEASURED, playthrough leg 156
   (the Form screen at loc 1D0): `$1B0E` 80 -> 00 by C0:B1A7 at f37942, the port's stayed 80.
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **C0/597D leaves the visit countdown $1001,X** (`src/ct_vm.c`, above `s->wait = 0; s->waitObj = -1; s->waitPrio = 0;           // (C0/597D: no $1001 write)`):
+
+  ```
+  (The visit countdown $1001,X is left as it is: C0/597D-59D8 writes $1180, $7F:0580-0900 and $1C00 and nothing else,
+   and fn0's ops write the reload $1000 only. MEASURED, playthrough leg 85 (the exchange after Frog joins, loc 08D):
+   C0/0914 restores $1004 / $1008 = 02 02 / 03 02 on f27354, the respawns write $1004 = 01 (C0/4409) and $1008 = 01
+   (C0/4356) but not $1005 / $1009; on f27396 the countdown C0/59F6 takes them 02 -> 01, obj0's `C8 00` resumes and
+   its next op zeroes them (C0/34DC, C0/352F), and objects 2 and 4 run their fn0 tail on f27397. The port reloaded the
+   countdown here and ran them a frame early: Marle and Frog a pose apart, 43-621 px at f27399-f27442.)
+  ```

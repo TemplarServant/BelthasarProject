@@ -164,3 +164,44 @@ ticket its first half armed. Graded by field-lead-walks-only-on-his-b0-ticket-vs
 (tools/lead_step_ticket_cmp.py): 3/3 (1/3 before). Harness note: the port's first tick from a seed runs an event pass
 the cartridge's first `--monitor` frame does not (the state was saved after its pass; a poked `$1001` reads the same at
 f0), so a poked countdown is one higher on the port's side.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `static int ctVmCall02(uint8_t* r, int ip, int tgt, int* carry) {`:
+
+  ```
+  C0/5FB6 op 0x02, the priority call, and C0/5FBE its body, entered with the target index in A. Op 0x02 reads the
+  index from the script (5FBA); op 0x05 joins at 5FBE (BRL) with it taken from the party-slot table. Y is ip+1 at
+  the join for both. Three bytes: operand 1 = the target object, operand 2 = the new priority (high nibble) and
+  the script-function slot (low nibble). Every arm exits at ip+3 with carry set (the rejects reach 6039, which adds
+  the INY they skipped). $7F0580 holds a 128-byte row per priority level, indexed by object (the multiplier: x128).
+  `ct.exe --sweepop02` checks it.
+  ```
+
+* `src/move.c`, above `static int ctVmCall04(uint8_t* r, int idx, int ip, int tgt, int* carry) {`:
+
+  ```
+  C0/6109: op 0x04, the blocking priority call. Unlike 0x02 (issue, exit SEC at ip+3), it issues the call and then
+  parks on its own opcode byte until the target finishes. The caller's $7F0980 latch splits the visits: 6109 LDX
+  $6D / LDA $7F0980,X / BEQ ->611A (fresh) / BRL ->61A7 (poll); 61A0 sets it on issue, 61DC clears it on
+  completion. Three bytes (opcode, target, priority<<4 | fn slot), but it never executes INY; the exits are
+    6114 TYX/INX/INX/INX/SEC -> ip+3 (fresh: target not runnable)   61A4 TYX/CLC -> ip (fresh: issued or wait)
+    61E0 TYX/INX/INX/INX/SEC -> ip+3 (poll: call completed)          61E6 TYX/CLC -> ip (poll: still running)
+  Differences from op 0x02: a busy target ($1C01,X, 6127) parks instead of skipping; there is no defer arm
+  (614C/614E park on both equal and greater); the poll arm does not re-test $1C01,X (61B4/61B9 test only $1100,X
+  and $1000,X).
+  C0/6122 (fresh) and C0/61AF (poll) are the joins, entered with the target resolved: op 0x04 reads it at
+  611E/61AB, op 0x07 BRLs here with it taken from the party-slot table. Y = ip at both.
+  ```
+
+* `src/move.c`, above `static void ctVmCall03(uint8_t* r, int ip, int tgt, CtHRet* hp) {`:
+
+  ```
+  C0/6086: op 0x03's body. Op 0x02 never parks and op 0x04 blocks until the callee finishes; op 0x03 parks while
+  the target is unavailable (busy, or running something at least as urgent) and continues once it has issued. No
+  defer arm (60B0/60B2 send equal and greater to 6106, which parks the script) and no $7F0980 latch.
+  Y is ip at the join (607E TYX/INX, no INY): operand 2 is at ip+2; the exits are 6100 TYX/INX/INX/INX/SEC
+  -> ip+3 and 6106 TYX/CLC -> ip.
+  ```

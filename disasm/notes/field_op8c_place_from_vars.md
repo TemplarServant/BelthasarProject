@@ -114,3 +114,16 @@ its locals held (5, 0C), so the guard that stops the lead at f23973 was not ther
   Marle's fn0 `8D` puts her on the pilot seat, $1804/$1884 = 07F0/09B0 (C0:4C34 / 4C40) on C0/2848's first ramp frame
   f3784, and she stays there; the port stepped from its copy, the arrival 0780/08FF, and wrote it back a frame later
   (485 px a picture, f3786-f4651). (--at is the harness's placement and keeps winning.)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `int vxi = r[0x12001 + ((ip + 1) & 0xFFFF)];       // 4BC3 INY / 4BC5`:
+
+  ```
+  C0/4BC3: op 0x8B's indirect twin. Same three bytes, one exit, always SEC, and its own copy of the
+  tile-attribute block (4C03-4C22, the same as op 0x8B's and op 0x8D's), hence ctVmTileAttr.
+  Both operands index the scene-local array at $7F0200 (stride 2, as op 0x8A). The ASL A at 4BCE is 16-bit
+  (REP #20 at 4BC9), so an index of $80 reaches offset $100; only the low byte of each slot is used.
+  Note: it does not write $1800,X. Op 0x8B has LDA #80 / STA $1800,X there; op 0x8C goes straight to the INY
+  at 4BDD. $1880,X still gets $FF.
+  ```

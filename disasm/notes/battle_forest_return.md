@@ -640,3 +640,31 @@ Detail that stood as comments in `src/field.c` (the battle's return to the field
   C0/09DD and C0/032A JSR C0/0A14: the two assemblies at $7E:B000 / $7E:C000; and C0/0333 JSR C0/A712: the treasure
   plane and the opened chests' bump. (A33B's header staging writes what the restored page already holds; its
   decompressed image at $7E:B500 is overwritten by C0/09DD's and C0/0A14's on the way, as on a load -- not kept.)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The dead mark is not `dead` (CtSceneBattleRemoveObj)** (`src/ct_vm.c`, above `void CtSceneBattleRemoveObj(CtScene* sc, int obj) {`):
+
+  ```
+  battle_forest_return.md AD.3c: the battle epilogue's dead mark. Marks a battle enemy's field object removed: the
+  ROM's two bytes below, `$1A81` = 0 (C0/A88D's latch falls: not drawn, not activated, not touched) and the `$1000`
+  bit 7 pause (C0/59EC: not scheduled). draw = 2 tags it removed (not hidden). Not the port's `dead`, which is `$1100`
+  bit 7 (op 0x0A's kill, C0/625F): a script undoes the mark -- op 0x0C (C0/6282) clears the pause and op 0x90 (C0/4CD5)
+  shows it again -- and the cartridge then draws it. MEASURED, playthrough leg 94: Ozzie's barrier's statues (objs 16
+  and 17, removed by the first fight's epilogue) are called at priority 4 on f18861, `$1A81` 01 by C0/4CDC on f18867,
+  `$0F00` 80 by C0/A8F5, and they rise on the screen; with `dead` set they stayed off it (1199 px on f18900).
+  ```
+
+* **C0/07ED-080C, the two bytes of the dead mark** (`src/ct_vm.c`, above `w8(sc->mem, 0x7E1A81 + (uint32_t)obj * 2, 0x00);                       // C0/0809`):
+
+  ```
+  ...and the ROM's own dead mark, two bytes. C0/07ED-080C (m=1/x=0), the enemy epilogue:
+    07ED: LDA $7E29C6,X / BNE ->080D      ; survivor -> restore field position instead
+    07F3: LDA $1000,Y / ORA #80 / STA $1000,Y     (the store's PC reports as C0:07FB)
+    07FB: LDA $1A81,Y / BPL ->0807 / (JSR C0/734C)
+    0807: LDA #00 / STA $1A81,Y                   (reports as C0:080C)
+  So $1A81 := 0x00, not 0x80, plus the $1000 bit 7 cadence pause (the bit op 0x0B writes). The value matters:
+  the next battle's eligibility scan C0/0623-0635 reads `LDA $1A81,X / BMI ->063F` (mirrored in field.c), so
+  0x80 would make a defeated enemy eligible again. Derived from the scan; not yet checked on a two-battle capture.
+  ```

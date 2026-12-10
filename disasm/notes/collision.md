@@ -399,3 +399,25 @@ From `src/field.c` (fieldCollFromWramRect, fieldNpcTileSolid, fieldArrivalTileMo
 * **C0/9DDE, the arrival tile.** Its other outputs, the plane $0155 and the three PCs' OAM priority pairs $0C00/$0C01 at
   $0197/$0199/$019B, go to the scene's WRAM through CtSceneArrivalPriorities (ct_vm.c). With no collision plane the ROM's
   off-map path (9AC8's solid sentinel) never reaches the 9E20 store, so $1D34 stays clear.
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `r[0x1B01 + idx] = r[0x12001 + ((ip + 1) & 0xFFFF)];   // 4869 / 486F`:
+
+  ```
+  C0/4867: set the solidity byte $1B01,X from the operand. Two INYs (4867, 4872) and a bare TYX / SEC exit:
+  ip+2.
+    4867 INY / TYX / LDA $7F2001,X / 486D LDX $6D / 486F STA $1B01,X
+    4872 INY / 4873 TYX / SEC / RTS
+  $1B01 is what C0/5B95's actor-collision scan tests at 5BDB; the object loaders set it to 1.
+  ```
+
+* `src/move.c`, above `r[0x1C80 + idx] = r[0x12001 + ((ip + 1) & 0xFFFF)];`:
+
+  ```
+  C0/6295: set the per-object collision gate $1C80,X. Two bytes, ip+2, carry set.
+    6295 INY / TYX / TDC / XBA   (TDC / XBA zeroes A's high byte; no memory access)
+    6299 LDA $7F2001,X / 629D LDX $6D / 629F STA $1C80,X
+    62A2 BRA ->62B1 = TYX / INX / SEC / RTS
+  $1C80 bit 0 is what C0/ACFD tests (ADA1-ADA6) to decide whether the bounce arm exists.
+  ```

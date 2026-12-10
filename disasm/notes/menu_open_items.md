@@ -608,3 +608,24 @@ RAM/ROM datum it keys on. **No scene gates, no per-state constants.**
 * `C2/D19F` — slot summary: party `$30:0580+`, **sheet `$30:0200 + id*0x50` (+0x12 LEVEL)**, name `$30:05B0 + id*6`, `+0x059C` (capped 0x3E7), loc `+0x05F3 & 0x1FF`, clock `+0x05E0` (10 bytes), plus `+0x059E` and `+0x0793`
 * `C2/CF0A` — A on a slot: `$0D49[slot]` 0 → C2/CF1E (write), 1 → `JMP C2/D4BB` ("Erase old save?" confirm)
 * Save screen render: BG3 map $6800 (chr $7000) carries ALL the text; per slot a 2x2 number block at cols 3-4 + a 16x2 summary block at cols 10-25, row pitch 4; hand cursor = OBJ tile 0x020 (ROM FF/9CF0), pal0, prio3, X=8, **Y = 29 + 32*cursor**, wraps
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+
+* **The menu open's bag and sheet pass (C2/9875)** (`src/menu.c`, above `void CtMenuOpenFlags(uint8_t* mem, ...`).
+  The menu open's bag and sheet pass: C2/8139 `JSR C2/9875`, in the shell's init chain (menu_shell_timing.md sec.
+  2.2):
+
+  ```
+    C2/9878 JSR C2/9988: every bag slot whose count is 0, or whose id is 0, $5A, $7B, $94 (the three "none"
+             sentinels) or >= $F2, is zeroed, id and count;
+    C2/9977 JSR C2/99B2: for charId 0..6, C2/8816 (the sheet -> the $9A90 working copy, $6F = the sheet) and C2/9137
+             (C2/916E's recalc, then `$9A93 -> +$03` and the 11 derived bytes $9B1C -> +$36..+$40).
+  ```
+
+  So every menu opens with each sheet's derived block recomputed, including +$3F/+$40, the effective max HP the item
+  appliers clamp to (C2/8E9E `CMP $003F,Y`); outside the menu that word can hold something else. C2/9895-98B2, the
+  head of C2/9875 (A 16-bit): `STZ $0D32 / STZ $0D34`, `$0D36 = FFFF`, then on a field map ($0100 < $01F0) `DEC $0D32`
+  -- FFFF -- and, off a save point ($7F01CE bit 15 clear), `DEC $0D34` too. $0D32 picks the song screen $07's C2/CB96
+  keeps (the field's $29AE, the overworld's $02AE); $0D36 is the Form's reserve gate (screen $07 sets it to $71).

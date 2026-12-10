@@ -1072,3 +1072,154 @@ sprites, which the host draws apart from this loop.
   VRAM, the live OAM records $7F:4BC2.. from the offsets at Y = $C0, E1CF). The camera-window latch C0/A88D later
   writes its $FF sentinel to $0F01,X (A902) without re-staging, so the cartridge keeps drawing frame 0 under that $FF
   (e.g. the Dragon Tank's body, loc 01C).
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The drain's call in the tick and CT_DRAINQTRACE** (`src/ct_vm.c`, above `if (legsOn()) {`):
+
+  ```
+  ---- C0/00D6 `JSR C0/CA76`: the drain, once per frame ----
+  C0/CA76 is called only from 00D6 (not per object; the per-object visit C0/CAD9 is inside it).
+  The pass's deadline is the virtual beam (scanline -1; move.c CtAnimDrainPass, src/ct_vbeam.h; see CLAUDE.md,
+  the zelda3 model, and disasm/notes/anim_drain_cad9.md sec. 16): the V the ROM reads at CA88/CA8C advances with
+  the pass's visits and CA99 stops it at line $6B, two visits a pass. The oracle reads the same V under
+  CT_ORACLE_VIRTUAL_BEAM.
+  CT_DRAINQTRACE=1: one `drainq` line per pass on stderr -- the location, the queue (object numbers, $76 through
+  the $1081,X links) before and after, and the visits; CT_DRAINQTRACE_ADDR=<hex>:<hexlen>,... appends WRAM bytes.
+  ```
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `typedef struct { int dOff; int wOff; int n; int wIdx; } CtBlitSeg;`:
+
+  ```
+  C0/CC3F-CC76: the pixel copy and its two copiers (disasm/notes/anim_drain_cad9.md sec. 11). Each tile is a word of
+  the frame record: bits 0-10 the tile index (source $CF:($CD + index*32)), bit 14 the copier; the rest is masked
+  off (AND #07FF).
+  C0/E534 (bit 14 set) pushes 32 bytes through the auto-incrementing $2180 port, every byte through the bit-reversal
+  table $C0:FD00: the horizontal flip, baked into VRAM. C0/E687 (bit 14 clear) stores directly with DB = $7F and
+  Y = $D0, then resyncs the port (E72E-E735); the caller adds $20 to $D0 per tile (CC55), so both land tile t at
+  $7F:($0D80,X + t*$20).
+  E687 reads its own bank only for $7F (E8C2), $D2 (E7BC), $D3 (E83F) and $D4 (E739); any other $CF falls through to
+  C0/E6B6, which reads bank $D5. E534 honours $CF for every bank.
+  CtBlitSeg: one staging run of `n` tiles from tile-word offset `wOff`, written at the arena base + `dOff`. `wIdx` =
+  the run reads $0D80,X with the word $6D/$6E: every two-segment leg does REP #30 between its runs (D58C, D68B, D738,
+  DA69), so the second run is word-indexed:
+    byte: CC1B CC94 CF3B CFB4 D2A7 D30F D38C D563 D625 D68F D73C D7E7 D864 DA6B DB23
+    word: D5C4 D6F4 D7A1 DACE
+  ```
+
+* `src/move.c`, above `static uint8_t g_ctAnimShown[64];`:
+
+  ```
+  CCB6-CDBE: the OBJ template at $7F4802 + $1700,X, once per sprite. `pieces` 8-byte entries, five bytes written:
+  +2/+3 the record's X displacement sign-extended, +4 its Y displacement, +6 ($0D00,Y & $FF) + e*2, +7 the attribute;
+  +0/+1 (the on-screen X) and +5 are left alone. `recOff` = past the tile words: $20 / $40 / $60 by class.
+  The priority rule differs: class 0 tests each piece's +4 against #E8 (CD4F/CD6B/...); classes 1 and 2 have no
+  CMP #E8 and split by piece index, pieces 0-3 taking $0C00,Y and the rest $0C01,Y (D4C6/D4DB; DA23/DA38/DA4D).
+  The frame an object's template holds: `$0F01,X` as it stood when the template was last written -- what the draw pass's
+  emitters (C0/B788..) put on the screen. A class-0 sprite commits, appends and writes its template in one visit; a
+  class-1 one commits in pass 1 (D28A) and appends / writes the template in pass 2 (D30D), a class-2 one commits in p0 and
+  does so in p2: between the two the cartridge still shows the frame before (CtAnimShownFrame, the field's actor loop).
+  FF = no template since the scene's init.
+  ```
+
+* `src/move.c`, above `// C0/B788 (reposition) and C0/B8CA (instantiate): class 0's two OAM emitters; anim_drain_cad9.md se`:
+
+  ```
+  ---- C0/B701 (the release) and C0/CA76 (the FIFO drain) ----
+  With the enqueue (C0/C98A) and the visit (C0/CAD9) they close the arena's lifecycle within one frame:
+    C0/00D3 JSR C0/A810   the movement loop -> C0/C98A per object = the enqueue
+    C0/00D6 JSR C0/CA76   the drain         -> C0/CAD9 per pop    = the grant (E952/E97A/E9AA)
+    C0/00DB BRL C0/B271   the draw pass     -> B2AF/B2BB JSR C0/B309 -> B309 JSR C0/B701 = the free
+  C0/B701's three JSR E9E2 / E9FF / EA1F are the only callers of the 1/2/3-slot frees.
+  ```
+
+* `src/move.c`, above `static int ctOamClamp(int cls, int mode, int isRep, int d, int sy) {`:
+
+  ```
+  C0/B788 (reposition) and C0/B8CA (instantiate): class 0's two OAM emitters; anim_drain_cad9.md sec. 13-14 has the
+  full trace. The instantiate one also copies the staged record ($7F:4802 + $1700,X) into the live one ($7F:4BC0 +
+  $1700,X), which is why C0/B701 may free the slot then. The emitters write +0/+1 (the on-screen X low byte and Y);
+  the template wrote +2..+4, +6, +7; +5 is written by neither.
+  B796 STA $C5 is 16-bit (REP #20 at B78D), so $C6 is the screen Y's bit 8, and B7D9/B836 classify the screen Y:
+  path A Y >= $100 (B7DD / B922), path B $80..$FF (B83A / B9A5), path C <= $7F (B882 / B9F7).
+  ctOamClamp: the Y clamp is a separate hand-written rule per class and path; `d` = the record's Y displacement,
+  `sy` = the screen Y.
+  ```
+
+* `src/move.c`, above `static int ctOamEmitClass3(uint8_t* r) {`:
+
+  ```
+  ---- C0/C73A: class 3's emitter and its whole release (anim_drain_cad9.md sec. 15) ----
+  B701 reaches it as a tail call (B712 BNE ->B785 / B785 BRL C73A), so C73A's RTS (C7FA/C81F/C989) returns to B309's
+  BCC draw gate. There is one emitter only: C0/C6E7 reads $4BC2,X (live) and never $4802,X, and C73A never tests
+  $1B00,X, frees nothing and never stamps $80, which is why B701's T = (class & 3) + 1 law stops at class 2.
+  Class 3 is six groups of four pieces (24): C0/C6E7 runs six times, X += $20 between calls, and the six high-table
+  bytes go to $4F00 / $4F01 / $4B40 / $4B41 / $4F80 / $4F81 (as the draw arm C0/B5CB pushes them). The Y half counts
+  LDA #18 = 24 on every path.
+  C0/C6E7 walks its four pieces forward: it keeps pieces 0/1/2's X bit 8 in $E5/$E6/$E7 and piece 3's in A, then
+  folds them (C728-C737); the byte matches B788's layout but the DP bytes left behind differ, so it is separate.
+  The carry: path A (C820, 24 unrolled records) returns the carry of the last record's ADC $C5 (C97D); paths B and
+  C return the carry of the final 16-bit ADC #0008 on X (C7EF / C814), set only when the record base is within
+  eight bytes of wrapping bank $7F.
+  ```
+
+* `src/move.c`, above `int T = (r[0x1201 + idx] & 3) + 1;                       // B703-B714 (class 3 falls out below)`:
+
+  ```
+  C0/B701. Its only caller is C0/B309 (JSR B701 / B30C BCC ->B30F / B30E RTS), so the carry is the draw gate:
+  SEC = no OAM this frame, CLC = draw. The class arms at B716 / B737 / B75E are the same sequence with a different
+  threshold, emitters and free:
+      T = (class & 3) + 1                 == the arena arity in slots (1 / 2 / 3)
+      n = $1B00,X                         == the staged-pass counter
+      if ((n & 0x7F) < T) { bit7 set -> reposition-emit, CLC ; else -> SEC }
+      else                { instantiate-emit, free T slots, $1B00,X = 0x80, CLC }
+  Bit 7 = already released: the reposition emitters (B788/BA65/BFF2) re-derive OAM X/Y from the live records; the
+  instantiate emitters (B8CA/BCDC/C2BF) first copy the staged template out of $7F:4802 + $1700,X into $7F:4BC0 +
+  $1700,X, which is why the slot may be freed then. The seven emitters touch none of $0BC0..$0BC3, $0D80, $1B00,
+  $0F01 or $0F00.
+  ```
+
+* `src/move.c`, above `void CtObjRebuildLive(uint8_t* r, const uint8_t* rom, int romLen, int idx) {`:
+
+  ```
+  C0/CB0A, the drain's twin, reached only by the two BRLs that end the battle epilogue (C0/086E, C0/0902;
+  anim_drain_cad9.md sec. 2): the drain's four gates (CB0C-CB1C: `$1100,X` BPL, `$1A81,X` neither 0 nor negative,
+  `$0F00,X`), then by class CDC8 / D124 / DD28 -- the object's record set for its CURRENT `$0F01,X` (the record at
+  `$1380,X + frame * $28 / $50 / $78`, bank `$1300,X`) written straight into the LIVE buffer `$7F:4BC0 + $1700,X`, and
+  `$1B00,X = $80`; class 3 `CLC / RTS` (CB2F). It selects no frame, allocates nothing, uploads nothing. The port's
+  epilogue stamped `$1B00` only (its asset drawer draws `$0F01` itself); the OAM mirror the draw pass copies these
+  records into needs them. `$6D` is the caller's (C0/0868 / C0/08FC STY $6D).
+  ```
+
+* `src/move.c`, above `void CtObjFightPoseTiles(uint8_t* r, const uint8_t* rom, int romLen, int idx) {`:
+
+  ```
+  A MODEL, not a ROM routine: the OBJ tiles a fight leaves in an object's VRAM slot. The battle's animator uploads each
+  combatant's pose into the slot the field gave it, and the field draws from there after the return (C0/CB0A uploads
+  nothing; the drain only on its next commit), so after the fight the slot holds the chips of the last pose -- the
+  `$9907` the epilogue copies into `$0F01,X` (C0/0837 / C0/08CB). The port's fight draws from the sprite sheets and
+  writes no VRAM, so the epilogue puts those chips there: the class-0 tile half's blit and its two $0100-byte uploads
+  (CC17-CC76, CC78-CCB4, C0/B1B2), into the VRAM image only -- the WRAM staging is left as it was. Classes 1 and 2 the
+  same way, with their own drain's staging of the frame (every pass's runs: class 1 CF21's mode-3 run of 32 tiles,
+  class 2 phases 0-2 by its $0D00 geometry) and its upload (CFA8; D848 / DB07). Graded by tools/field_objdata_cmp.py on
+  the field right after a fight (class 0: leg 26; class 1: the attract's bridge, loc 0AD, after its fight).
+  ```
+
+* `src/move.c`, above `void CtObjStageBig(uint8_t* r, const uint8_t* rom, int romLen, int idx) {`:
+
+  ```
+  C0/E12A, a 24-piece sprite's (class 3) staging, called by the enemy loader (C0/47E5) and the reload chain (C0/0212):
+    E12A-E13A  $CF = $1200,X (the sheet's bank), $CD = $1280,X, $D2 = 7F
+    E13E-E14C  $0D80,X = $D0 = $3800; $0F01,X = 0 (frame 0, the one it stages: the drain never takes this class)
+    E14F-E194  $D3 = $1380,X / $D5 = $1300,X (frame 0's record); the 0x60 tile words [$D3],Y (Y = 0..BE) through the WRAM
+               port from $7F:3800, each by C0/E687 or C0/E534 on bit 14 -- the drain's own blit
+    E196-E1C0  DMA: VMAIN 80, $7F:3800 x $0C00 bytes to VRAM word $0400 (tiles 40-9F)
+    E1C3-E52F  the live records at $7F:4BC0 + $1700,X: piece k's +2 / +3 X offset (sign-extended) and +4 Y offset from
+               [$D3],Y at Y = $C0 + 2k / + 1; +6 the tile 40 + 2k (rows of eight: 40-4E, 60-6E, 80-8E); +7 attribute 22
+  The port's loader stopped at this JSR (the sweep traps; the asset drawer drew the class from the sheets). MEASURED: the
+  attract's Dragon Tank (loc 01C, op 0x83 with record byte 4 = $23) -- with the OAM renderer its tail was not the
+  cartridge's (723 px, tools/frame_region_cmp.py's attract-01c) until its tiles reached the VRAM image.
+  ```

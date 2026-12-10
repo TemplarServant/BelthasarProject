@@ -347,3 +347,44 @@ script's `E7 00 05` pan took 21 frames instead of 36. The seed now precedes `CtS
   CtSceneTick. The request flows even while the lead is script-locked (the knockdown fall-pan); the move stays gated
   on !ctlLocked. leadStart is px/py, synced to the lead actor every frame (the actor's $1800 lags a frame and is (0,0)
   before the first SetActorPos).
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The camera tick's header** (`src/ct_vm.c`, above `static int camS8(uint8_t v) { return (v >= 0x80) ? (int)v - 256 : v; }               // si`):
+
+  ```
+  ---- Field camera (disasm/notes/field_camera_unification.md) ----
+  The ROM has one field camera: the DP=$1D00 scroll ($1D0A/$1D0E coarse 8 px units, $1D93/$1D96 phase 0..15;
+  rendered scroll camPx = $1D0A*8 + ($1D93&7)), updated per frame by the player-controller chain C0/881E and
+  read by battle staging and the PPU. field.c/player.c own the collision half (88E5 -> 88EE -> 8A6D -> 9175,
+  leaving the request in $1D2E/$1D30); this tick owns the camera tail: C0/99DE gate (deadzone, edges) ->
+  C0/91AC seek/auto -> C0/93E1 accumulate and commit. All state lives in mem.s[$1D..].
+  ```
+
+* **C0/9252-92C8, BG2's and BG3's accumulate** (`src/ct_vm.c`, above `uint8_t bgF[4] = { 0, 0, 0, 0 };                     // BG2's and BG3's crossings: $74 (do`):
+
+  ```
+  C0/9252-92C8: BG2 and BG3, the same accumulate. A layer whose bit is set in $1D36 is detached: it takes
+  its own speed ($37..$3A, from the map header) and its op 0xE6 drift ($26..$29) but not the camera terms
+  $2E/$30 and $4E/$4F.
+    9252 LDA $36 / BIT #02 / BEQ ->926E
+    9258 $3D = $37 + $3D + $26         ; 9262 $3E = $38 + $3E + $27        (detached)
+    926E $3D = $2E + $37 + $3D + $26 + $4E ; 927E $3E = $30 + $38 + $3E + $27 + $4F
+    928E LDA $36 / BIT #04 ... the same for BG3 into $3F/$40 from $39/$3A and $28/$29
+  Every add is an 8-bit `CLC / ADC`, so the sum wraps (the uint8_t cast).
+  ```
+
+* **C0/9312-977x, BG2's and BG3's committers** (`src/ct_vm.c`, above `static const int acc[4] = { 0x1D3D, 0x1D3E, 0x1D3F, 0x1D40 };`):
+
+  ```
+  9312-93D0: extract whole pixels exactly like BG1 below (>>4 of the magnitude, the signed nibble
+  kept), then C0/9579-977x step each layer's counter one per pixel: `LDX $8D / INX / STX $8D`.
+  The phases those loops keep ($94 / $97, $95 / $98) are stepped below, with the crossings they flag.
+  ...and its phase ($94 / $97 BG2, $95 / $98 BG3: X / Y), which names the layer's crossings to the edge streamer:
+    950F (BG2 X+) LDA $94 / CMP #0F / BNE / LDA $35 / BIT #02 / BNE / LDA #02 / TSB $76 / LDA #FF / CMP #07 / (the
+         same) / LDA #07 / INC A / STA $94             9545 (X-): at 00 and 08, TSB $77, DEC A
+    9579 / 95AF (BG2 Y+ / Y-): $97, $74 / $75          96B7 / 96ED / 9721 / 975F (BG3): $95 / $98, bit #04
+  A layer built from the map ($1D35's bit) steps its phase and flags nothing. BG1's committers below STORE their
+  flag (`LDA #01 / STA $76`) and run first in the ROM, so these bits are OR'ed in after them (bg74..bg77).
+  ```

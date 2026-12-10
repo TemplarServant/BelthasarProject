@@ -733,3 +733,16 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   (held881E below). The head C0/0097-00A4 -- the latches, C0/18D9's Y flip C0/1916 and decision slot C0/1927, C0/0C76
   -- ran once, on the iteration that entered the loop (the only `JSR C0/18D9` is C0/00A1, the only `JSR C0/0C76`
   C0/00A4), so the loop's later frames have no head either.
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `if (r[0x0117] & 0x40) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 375B / 377D TYX / CLC`:
+
+  ```
+  C0/3757: request / ack / park, the shape of op 0x04's call-and-wait, all in bank $C0:
+    $0117 bit 6 set  -- a request of ours is outstanding: park on the op.
+    $0118 bit 6 set  -- the service answered: clear it and step over the operand.
+    neither          -- issue: publish the operand and latch $0117, then park.
+  The outstanding test comes first, so the service must clear $0117 before setting $0118 for the 3774 arm
+  to be reached.
+  ```

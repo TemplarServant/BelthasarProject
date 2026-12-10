@@ -1587,3 +1587,73 @@ f11799) -- the SPC/C7 pace, the timing class closed on 2026-11-07.
   under the fade. MEASURED on the rule's cartridge, playthrough leg 130 (B on f11752): `$0D10` 0D .. 00 over
   f11753-f11760 while `$0F10/$0F11` step every second frame and Lucca's block `$1891` counts on (its frame wrapping on
   f11754). The port faded the frozen image: the wave stood still under the fade (818-1797 px, f11756-f11761).
+
+Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+
+* **C2/CC4F's per-panel dim** (`src/menu.c`, above `static const uint8_t* g_formPanelDim = 0;   /* C2/CD2B's ...`).
+  C2/CC4F's per-panel dim, applied to the captured chrome:
+
+  ```
+      2CC78  LDA $0F02,X / AND #00C0 / BEQ ->next     ; locked (0x40) or empty (0x80)
+      2CC80  TXA / JSR C2/CCB3 / LDX $04 / STX $61
+      2CC88  LDX #0006 / LDA $02 / JSR C2/EC93        ; six tile rows (C2/EC93 adds 0x40 per pass)
+      2CC90  LDA $04 / ADC #1000 / STA $61 / (again)  ; the map's other 32x32 page, not modelled
+      2CCA0  LDA $04 / ADC #0180 / STA $04            ; 0x180 bytes = 6 rows = the next panel
+  ```
+
+  C2/ECC2 writes only the attribute byte, so a dim panel differs from a bright one by the palette nibble alone. Panel
+  r covers tile rows 2 + 6r .. 7 + 6r, columns 8..23. The ribbon capture came from a two-member party (panel 2 dim),
+  so the live array decides instead. Only the Form views run it (C2/CA3F, the screen and its ribbon hover);
+  Equip/Status tones its panels through the char select, and Tech dims nothing.
+* **The party-exchange swap, C2/C70C** (`src/menu.c`, above `void CtMenuFormSwap(uint8_t* mem, int a, int b) {`).
+  The party-exchange swap, C2/C70C. $0F00/$0F01 = the two picked roster slots; the two bytes are swapped in place.
+
+  ```
+    C2/C70F  LDX $0F00 ;  C2/C712  LDA $2980,X ;  C2/C715  STA $00        (tmp = party[a])
+    C2/C717  LDY $0F01 ;  C2/C71A  LDA $2980,Y ;  C2/C71D  STA $2980,X    (party[a] = party[b])
+    C2/C720  LDA $00   ;  C2/C722  STA $2980,Y                            (party[b] = tmp)
+  ```
+
+  X and Y are 8-bit and index $2980..$2988 uniformly, so a reserve <-> active exchange is the same swap (screen 5
+  never selects a reserve: $0D36 = 0xFF in the X menu, so cells 3..5 hold 0x80).
+* **The exchange prompt's text and figure** (`src/menu.c`, above `#define MEXCH_FIG_SPR 0x4F`).
+  The prompt's text (C2/C9E5, substate 0 at S0: C2/CA6D-CAD5). The string -- 4, "Who'll you" 05 "replace?", or 5 when
+  `$0D7C` (16-bit) is set, "Can't" 05 "do that." -- from the table $FF:CF3B, drawn by C2/F905 into the 4bpp strip
+  $7E:5E00: `$0214 = 81`, `$0210-$0212 = $0DC5 / 7E`, JSL C2/57DF, then JSL C2/5823 with `$0213 = 20` again while it
+  stops on the line break `05` (`$0215`), each time 4 added to `$0211` (the next line $400 bytes on, C2/F923-F93F).
+  C2/FBB4 lays each line's tiles in BG1's map buffer ($7E:2E00 = VRAM $5800): at (6, 21) eight from $0100 over eight
+  from $0110, at (6, 23) from $0121 / $0131 (`AND #33EF`, the lower row `ORA #10`) -- the strip's tiles, VRAM $1000 on
+  (C2/CAD9's DMA). The prompt's figure (C2/C9E5: C2/CA9E-CAB7 with D = $19C0, block 7): C2/F422 with `$00 = 48`, `$01
+  = 01` -- the type-1 table's record 0x48 (C2/F55C[1] = $E4:F023, 5 bytes a record: the $E4:F000 header index 7 + 48 =
+  0x4F) -- `$0E-$0F = CA 20` (y 202, x 32), `$1A = 20` (attr: priority 2, palette 0). C2/F871 places each 16 x 16 unit
+  at (x + dx, y + dy) of the assembly's offsets ($19E2.. = 15 D6 / F8 E4 / F8 D4 / F8 F4), the frame the block's +3
+  names (0); the tiles go up at P (the task C2/F657).
+* **The wave table the picture reads** (`src/menu.c`, above `static int mExchWaveNext;`).
+  The table the picture reads. A frame shows what its NMI uploaded -- the OAM, BG3's VOFS ($0D0E), INIDISP, the colour
+  math's double-buffered tables: the main thread's work of the frame before -- but the HDMA reads $9240 while the
+  frame is drawn, after this frame's main thread (the rule's CPU runs before line 0) has stepped the task. So the
+  port's picture of a frame takes BG3's HOFS from the step the next frame makes when one is due (CtMenuExchWaveNext,
+  from field.c's schedule of the task).
+* **The exchange's cursor move (C2/E9E2 + C2/C805)** (`src/menu.c`, above `int CtMenuExchMove(uint8_t* m, int ...`).
+  C2/E9E2 + C2/C805, one call per input frame: `dir` is the pad latch's auto-repeat byte $F5 (bit 0 R, 1 L, 2 D, 3 U).
+  E9E2: $81 = $54; the first set bit picks the neighbour (R, L, D, U in that order: 2E9F4's LSR loop); a neighbour
+  with bit 7 sets $5A bit 7 (scroll) and lands on its low bits. C805: the reserve scroll C2/C85B (only with five
+  reserves or more), then the validity loop -- C2/C819: `$0F0B | $0F0C` both 0 -> $54 = 0 and the entry is 40; else
+  the entry under the cursor ($0F02 + $54, + the scroll $80 on the reserve column) re-drives (C2/C9AE) while it is
+  locked or empty -- and finally $0F0D = the entry, $7F = $54, $56 = 1 on the reserve column. Returns 1 when the
+  cursor moved ($81 != $54: the blip C2/EAC2 of C2/C7EA / C2/C6C6).
+* **The exchange's two hands** (`src/menu.c`, above `if (m[0x0F00] != 0xFF && pickBlink) {`).
+  The hand: the graph's (x, y), its attribute $58-$59 with bit 6 (H flip) set when C2/C805 left $56 != 0 -- the
+  reserve column (C2/E964-E977 `LDA $56 / BEQ / LDA #40 / TSB $0773`): it points left there. The picked cell's second
+  hand takes the word the first had at the pick (C2/8A31 `LDA $0772 / STA $0DA1`, C2/8A8B `LDX $0DA1 / STX $0776`):
+  flipped when the pick was on the reserve column. The second hand is the OAM entry after the cursor's ($0774 behind
+  $0770), so where the two overlap -- the cursor still on the picked cell -- the cursor's is in front: the second is
+  drawn first here, as on the Form and Item screens. MEASURED on the rule's cartridge, playthrough leg 130 (Lucca
+  picked, f11634): on the blink's visible half (`$0DA0` bit 0 clear, C2/8A45 `JSR C2/8B6E / BCS`) the cursor's hand
+  shows whole over the second; the port drew the second on top (70 px a picture, four frames in eight, f11641-f11668).
+* **The Form screen's picture** (`src/menu.c`, above `{ uint8_t local[9]; const uint8_t* pan = panel9;`).
+  The entered-Form BG1 tilemap equals the ribbon's opt-4 hover, and the BG2 map differs only in rows 12-17 x cols
+  8-23, where the ribbon icon box was: the Form frame is the opt-4 frame minus the box. The panel text starts at x =
+  72 (tile col 9) on every panel (inset 56); the hand (x 56..71, the $7E:9380 nav column) sits left of it. The dim is
+  per panel: C2/CC4F loops $0F02,X for X = 0..2 and acts only where `AND #00C0` is non-zero, locked (bit 6) or empty
+  (bit 7). The panel array is compacted (C2/CD2B), so row r shows roster slot panel9[r] & 0x3F.

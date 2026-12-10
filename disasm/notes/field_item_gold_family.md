@@ -187,3 +187,32 @@ with it gone.
   describes. The same shape applies to the movement family (0x7A 185 sites, 0x8F, 0xA1, 0x9E), to op
   0xFF's parking subs, and to the wait family — each of which already has a `--sweepops`-graded arm in
   `move.c` and no arm, or a private scalar, in `ct_vm.c`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `int ctVmC1Gate(uint8_t* r, int leaf, int y) {          // declared in move.h; ct_vm.c calls this bod`:
+
+  ```
+  ---- The $C1 call gate, C1/CFC2 ($C1:8003 = JMP C1/CFC2) ----
+  A prologue, an indexed JSR through the six-entry table at $C1:D126, and an epilogue; no hardware, no waits,
+  every loop bounded by CPX #0100. The prologue sets DB = $7E, DP = $0000 and A = 0 (LDA #0000 / SEP #20); Y is
+  the argument. PHP/PLP bracket the call, so only A reaches the caller.
+  It owns $7E:2400-24FF (item ids), $7E:2500-25FF (counts), $7E:2C53-2C55 (24-bit gold) and the scratch
+  $AEF7/$AEF9 (16-bit) + $AEFB.
+  ```
+
+* `src/move.c`, above `int CtVmItemFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {`:
+
+  ```
+  ---- The $C1 item and gold ops: C0/3780 (0xC9), 37B1 (0xCA), 37C7 (0xC7), 37E3 (0xCB), 3827 (0xCC),
+  385B (0xCD), 3874 (0xCE) ----
+  Each stages an argument in Y and a leaf index in A and calls JSL $C1:8003. Lengths and operand widths differ:
+    0xCA/0xCB/0xC7 ip+2 (LDX $C7 / SEC / RTS, no INX); 0xCD/0xCE ip+3 (16-bit operand);
+    0xC9 ip+3 or branch; 0xCC ip+4 or branch. Carry is set on every exit.
+  0xC7 is 0xCA with the id read from the locals (37DD LDA $7F0200,X, X = operand*2), then 37E1 BRA ->37BC.
+  The script comes in as a pointer: CtFieldRunnerOne passes ram + 0x12001 (the ROM's $7F:2001); the live VM
+  (ct_vm.c) passes its own body, since it does not model $7F:2000. Every other address is WRAM and the same for
+  both (ct_wram_layout_assert). Returns 1 if `op` is in the family (new IP in *outIp), else 0.
+  ```

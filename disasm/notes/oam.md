@@ -596,3 +596,45 @@ From `src/field.c` (the sprite drawers).
   frame, the objects on the frames the epilogue gave them. MEASURED on the rule's cartridge, the attract after its 07D
   fight (the oracle's f5087): the mirror's default group holds the field's Hench and party (tiles 40-4E, attribute
   24); the port's still held the fight's own (tiles C0-CE, attribute 30) until its main loop's first pass.
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `int gCtDrawSkipped;   // objects the B701 gate refused (SEC) on the last pass -- see --sweepdraw`:
+
+  ```
+  ---- C0/B271: the draw pass, ported for the arena lifecycle ----
+  Its per-object body C0/B309 opens JSR C0/B701 / B30C BCC ->B30F / B30E RTS, and C0/B701 is the engine's only arena
+  release (and the only stamp of $1B00,X = 0x80), so a host that runs the movement and the drain without this pass
+  exhausts the pool.
+  Ported: the per-group cursor init (B271-B2A3), the bucket walk high to low (B2A5-B2C2), the B701 gate, stage 2's
+  cursor bookkeeping (B341 / B397 / B3BB; the group by $0F80,X & 0x0C: 0 -> $0181/$01DB, bit 2 -> $0185/$01DD,
+  else $0189/$01DF), and the three hide-the-stale-tail loops (B2C4-B306).
+  Not ported here: the OAM bytes. Stage 2 copies them through $2180 from the $7F:4Bxx and $7F:4F00 records;
+  src/oam.c's CtBuildFieldOAM models that copy (`ct.exe --checkoam`), so the buffer is not written here.
+  `unresolved` (may be NULL) counts objects whose B701 gate could not be decided; every class returns a derived
+  carry, so it stays 0 unless a new undecidable case appears.
+  ```
+
+* `src/move.c`, above `static int16_t g_ctOamTagObj[128]; static uint8_t g_ctOamTagFrame[128], g_ctOamTagPiece[128];`:
+
+  ```
+  C0/B309's stage 2, the copy (oam.md "C0/B309's stage 2 is a copy"): for an object the B701 gate accepted, its records
+  at $7F:4BC0 + $1700,X go to the OAM mirror at the group's main cursor through the WRAM port -- B36E `LDA $7F4BC0,X` (the
+  placed X), B374 `LDA $7F4BC1,X` (the clamped Y), B37A `LDA $7F4BC6,X` (the tile), B380 `LDA $7F4BC7,X` (the attribute),
+  4 / 8 / 12 / 24 pieces by class (B369 / B42D / B510 / B625) -- and one high byte a group of four to the high cursor
+  (B341 $7F:4F00,X; B3FB + $4F01; B4D4 + $4B40; B5CB + $4B41 / $4F80 / $4F81). The same bytes src/oam.c's model writes
+  (`--checkoam`, `--sweepstage2`), but in the walk that releases: an object B701 refuses emits nothing and the next one
+  takes its cursor, which the model's second walk could not see. Each main entry written is tagged with the object, the
+  frame its template holds and the piece (CtFieldOamTag): what a renderer that draws the mirror needs to hand a piece to
+  a mod (the frames between, other art) as the object it belongs to.
+  ```
+
+* `src/move.c`, above `static const int ENT[4] = { 1, 2, 3, 6 };               // B341 / B3FB / B4D4 / B5CB`:
+
+  ```
+  The stride is per class: B309 dispatches on the class first (B316 BEQ ->B329 / B31C BRL ->B3DF / B323 BRL
+  ->B4B8) and each class body has its own priority arms. Group-0 arms: class 0 (B341) writes one high byte
+  ($7F4F00) and advances by $10 (B35D); class 1 (B3FB) two ($4F00/$4F01) and $20 (B421); class 2 (B4D4) three
+  ($4F00/$4F01/$4B40) and $30; class 3 (B5CB) six ($4F00/$4F01/$4B40/$4B41/$4F80/$4F81, as C0/C73A) and $60
+  on all three priority arms (B619 / B6A1 / B6F8). So the entry count is 1/2/3/6 by class.
+  ```

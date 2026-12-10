@@ -3356,3 +3356,72 @@ From `src/field.c` (fieldPadNmi).
   around that. The pad latch follows the same convention (built from this frame's word, before the tick) so its readers
   stay in step with the other inputs. The battle keeps the previous frame's word (g_padAutoRead): it counts its frames
   against the cartridge's battle states, and its run-away counter reads $4218 a frame late (battle.c).
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The runner's queue order (C0/5A66)** (`src/ct_vm.c`, above `uint8_t order[64]; int nq = 0;`):
+
+  ```
+  Pass 2 (runner): run the queue from its head (C0/5A66 `LDA $74`, the link `$1080,X`). The queue is built in
+  index order, but C0/5A01 `LDA $1100,X / BEQ ->5A31` prepends the object whose move mode is 0, the lead PC
+  (5A3B `STA $80,X`, 5A3D `STX $0174`); every other object is appended at the tail $0175 (5A11-5A1B). So the
+  lead runs first and the rest in ascending order. A low-index orchestrator (obj0) runs before the callees it
+  requests, so a callee enqueued this frame runs its first op the same frame; but a lead that obj0 repoints
+  (op 0xD9's release) has already had its visit and runs the new code next frame.
+  ```
+
+* **C0/00BF's order after the runner** (`src/ct_vm.c`, above `CtHdmaTableBuild(sc->mem->s);`):
+
+  ```
+  THE ORDER is C0/00BF's: 00C4 `JSR C0/5A46` (the runner, above), 00C7 `JSL FD/C2C1`, 00CD `JSL FD/FFF7`, and only
+  then 00D3 `JSR C0/A810` (the activation pass, whose rising edge A905 `JSR C0/7170` uploads an object's base palette
+  to both pages), 00D6 the drain, 00DB the draw pass. So a palette claimed under a running op 0x88 record is shown as
+  uploaded for one picture: the record's next frame is the next iteration's. MEASURED, the rule's cartridge,
+  playthrough leg 122 f2346 (loc 19E) and f63122 (loc 19F): the figures in their base colours for one frame where the
+  port, with the records last in the tick, showed them already whitened (1966 / 726 px).
+  C0/00C7 `JSL FD/C2C1`, after the runner: builds one of the two HDMA table sets ($0153 bit 0 clear -> set B,
+  $7F:1238-14F0, through ($C2E5,X); set -> set A, $7F:0F80-11E1, through ($C2DF,X)) and flips the bit (C2CE
+  TSB / C2DA TRB), so $0153 alternates every frame. The NMI's FD/C1EE programs the set the bit names (`AND #0F
+  / BEQ` -> set A); the window wipe's picture depends on it (field.c fieldWipeWindow).
+  ```
+
+* **A934, the off-camera busy byte** (`src/ct_vm.c`, above `if (R[0x10B01 + idx] != 0) R[0x10B01 + idx] = 0x02;`):
+
+  ```
+  A934 `LDA $7F0B01,X / BEQ ->A940 / LDA #02 / STA $7F0B01,X`: the blocking-anim busy byte (op
+  0xAB/0xB7). An off-camera object's "playing" state is forced back to 2, so it never reaches the
+  completion C0/2EA3 reads. Runs on both A910 arms.
+  Note: on the flat image, not r8/w8, which stop at $7F:03FF (WM_LEN); CtAnimTimerTick's CA4F arm
+  writes the same buffer.
+  ```
+
+* **CtSceneSetButtons, --vmdiff's pad stand-in** (`src/ct_vm.c`, above `void CtSceneSetButtons(CtScene* sc, uint16_t heldF2) {`):
+
+  ```
+  --vmdiff's stand-in for the joypad routine (C2/8500), button byte pair only. Belthasar does not call it: its
+  host runs the NMI's whole pad latch (field.c fieldPadNmi -> player.c CtJoypadPoll, $00F0-$00FB).
+  $00F2 = held buttons, $00F0 = newly pressed, same layout (A=0x80 X=0x40 L=0x20 R=0x10 B=0x08 Y=0x04
+  Sel=0x02 St=0x01). C0/0097 latches $00F0 into $0151 for the poll ops 0x3F-0x44.
+  Note: the d-pad pair $00F1/$00F3 is not written. --vmdiff forwards the direction to the oracle and syncs the
+  lead from it rather than running the player controller.
+  ```
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `int CtObjActiveGate(uint8_t* r, int idx) {`:
+
+  ```
+  ---- C0/A88D: the object activation gate ----
+  A predicate recomputed on each call, not a stored flag. Both arms of C0/A810's per-object dispatch reach it
+  (A82D for state >= 3, A873 for state < 3), and on its carry (BCC) both skip C98A (anim), A98A (unlink), AB45
+  (screen position) and A9CD (relink). Only state 7 (-> C0/A947) and state 8 (skipped) bypass it. The latch
+  $0F00,X is a pure function of the predicate ($80 or $00): A8E5 and A913 only skip the edge work.
+  Not included (separate mechanisms): the rising-edge one-shot A8EA-A904 ($0E80/$0E81 = $80, $1681/$1601/$1B00 = 0,
+  $0F01 = $FF) with its sub-calls C0/7170 and C0/734C (the OBJ palette allocator, in ct_vm.c, see
+  disasm/notes/objpal_allocator.md) and C0/6F9A / A9CD / EA42 / 7056 / A98A (ported in this file); the falling-edge
+  tails A924-A932 ($0129 = $0D when $7F0A00,X and $0130 allow) and A934-A93C ($7F0B01,X = 2 when non-zero).
+  `ct.exe --sweepa88d` checks the carry, the window bytes and the latch.
+  ct_vm.c has an equivalent predicate for the live VM, which reads the position from sc->fx[] floats instead of
+  $1801/$1881.
+  ```

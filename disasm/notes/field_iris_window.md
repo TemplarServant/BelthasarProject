@@ -220,3 +220,51 @@ From `src/field.c` (the window rows).
   TS 00): BG3 stands only inside the circle; entry 9 (W34SEL 02, TM 04 / TS 13): inside it the main screen is the
   backdrop. MEASURED on the rule's cartridge, playthrough leg 137 (loc 109 after `FF 99`, f60196: the moon only inside
   the circle, 2866 px; loc 1AD after `FF 9A`, f66667 on: the black disc over the sun, 2922 px).
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **C0/264F, entry 0C: the listing** (`src/ct_vm.c`, above `static void ctObjSlotFrame(CtScene* sc);`):
+
+  ```
+  ---- C0/21E1's entry 0C (C0/264F): the warp circle `FF 9E` waits for ----
+  A routine that does not return for 106 frames: the main loop is INSIDE it, and each of its frames is `JSR C0/00DE`
+  (FD/C2C1, FD/FFF7) and `JSR C0/EC60` (the NMI's wait) -- no head, no runner, no object pass, no drain, no draw.
+    264F  D = $1D00 / JSR C0/75E9   BG1's tilemap built at the camera into $7E:C800
+    265C  JSR C0/74E8 / JSR C0/74F7 BG2's and BG3's origins and counters zeroed
+    2662  JSR C0/00DE
+    2665  $46 = 02                  the NMI of the first wait uploads the buffer to BG2's word $1D7E (C0/EAFC): BG2 is now
+                                    BG1's picture
+    2669  $7F:1520 = 13 (TM: BG3 off), $7F:1522 = 11 (TMW: BG1, OBJ), $1DFD = 11 (FD/C2C1's channel 2: BG2 on the window
+          wave), $7F:14F1 = $7F:1523 = $1D7F (BG2SC without its size bits $1D85: a 32x32 tilemap; TSW takes the same byte)
+    2683  $1DFF = 20 / JSR C0/EC60                                                    wait 1
+    268B  JSR C0/00DE / JSR C0/EC60 / DEC $1DFF / BNE ->268B                          32 waits: the wave alone
+    2696  $0BD9 = 22 (W12SEL: window 1 on BG1 and BG2; TMW masks BG1 only), $0BDA = $0BDB = 00, $0350 = 78, $0352 = 20,
+          $3C = 01, TSB $28 #20 (HDMA channel 5), $1DFF = 14
+    26BA  JSR C0/2725 / INC $3C / INC $3C / JSR C0/00DE / JSR C0/EC60 / DEC / BNE     20 waits: the circle opens, 2 a frame
+    26CC  $1DFF = 20
+    26D1  JSR C0/2725 / JSR C0/00DE / JSR C0/EC60 / DEC / BNE                          32 waits: it stands
+    26DF  $1DFF = 14
+    26E4  JSR C0/2725 / DEC $3C / DEC $3C / JSR C0/00DE / JSR C0/EC60 / DEC / BNE     20 waits: it closes
+    26F6  $39 = 0D, $1DFD = $7F:1522 = $7F:1523 = $0BD9 = $0BDA = $0BDB = 00, TRB $28 #20, $7F:14F1 = $1D7F | $1D85
+    271F  JSR C0/00DE / BRL C0/EC60                                                   wait 106, whose RTS is C0/00B4's
+    2725  $0354 = $3C, $0356 = $53 ? 17C8 : 1AC8, $0358 = 7F, LDA #80 / JSL C3/0008   the circle (C3/0077, no outside fill)
+  MEASURED on the rule's cartridge, playthrough leg 95 (loc 0AC, Magus's hall): `$1DFF` 20 on the first frame, 14 / 20 /
+  14 at the 34th / 54th / 86th, `$013C` 03..29 and 27..01, `$0139` = 0D and `$1DFD` = 00 on the 106th, the script's
+  next op on the 107th. gE0CWait = the wait the CPU stands in (0 none; 1 = 2688, 2 = 268E, 3 = 26C4, 4 = 26D7, 5 = 26EE,
+  6 = 2722). Not in CtScene: a savestate's layout stays (the hold is not kept across one).
+  THE PICTURE'S LIVE BYTES: CtVmHdmaAhead / CtSceneHdmaAheadFrame, below CtSceneTick.
+  ```
+
+* **C0/21E1's dispatch in the tick** (`src/ct_vm.c`, above `if (e0cHold) {`):
+
+  ```
+  C0/00B1 JSR C0/21E1, before the pass: `LDA $39 / BEQ / DEC / ASL / TAX / JSR ($21EE,X)`: 1 the iris opening (C0/220E),
+  2 closing (C0/2269), 3 the window wipe (C0/22D8), 4 / 5 the circle as the colour window (C0/232A / 238A), 6 the quad
+  window (C0/2409) and 0E its teardown (C0/23E2), 7-0A the fixed circles (C0/2514 / 2589).
+  0B is C0/260E: its screen work (C0/75E9 with D = $1D00, C0/74D4, C0/00DE, C0/024C: the camera's and the HDMA's, which the
+  stage's common init clears from $0920 on), `$46 = 1`, two C0/EC60 waits, NMI on, `$010F = 80`, then `LDA #85 / JML
+  C3:0000`: $C3 entry 5 (seq_entry5.c; sequence_table.md sec. 17). The stage is requested here; the host prices the two
+  waits into its opening (field.c). 0C is C0/264F, a routine of 106 frames (ctEntry0CBegin / ctEntry0CFrame: the tick
+  ends there on each of them); 0D is the bare RTS C0/2329.
+  ```

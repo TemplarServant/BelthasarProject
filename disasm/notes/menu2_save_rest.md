@@ -1414,3 +1414,25 @@ Yes -- f100-f730 0 differ); checks `menu-save-slot-colours-and-post-save-frames-
   FF/FA6B's pair: $30:7FE1 is a playthrough counter and $299E the snapshot the loader's New Game row took of it; the
   save advances the counter only while the two match. A second save tells the guard apart (check
   field-menu-save-overwrite-yes).
+
+Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+
+* **The Save slots in their own colours** (`src/menu.c`, above `static int mSlotColour[3];`).
+  The Save slots in their own colours. The open's graphics build lays all eight colour sets as tiles 0x300-0x39F
+  (C2/9724: FF/9E10, 0x1400 bytes, C2/962E's plane 3 over 0xA4 tiles); C2/D266 reads each valid save's window colour
+  (`LDA $300591,X / AND #07 / STA $0D79,Y`, the save's own $2991); C2/D329 draws the slot with `$0D8C` = that colour:
+  C2/ECDB -> C2/EDF6's tile base `$0D47` = colour * 20 (C2/ECE4), palette row slot + 1 (`$0D48` = ($79 + 1) * 4 | 3),
+  and C2/ED08 puts FF/B210 + colour * 16 on that row's colours 8-15. An empty slot keeps 0. So a slot's buttons are
+  tiles 0x300 + 20 v and row (slot + 1)'s colours 8-15 of colour v.
+* **The Save screen's VWF fields** (`src/menu.c`, above `static void svVwf(const CtMenuHost* h, uint8_t* fb, ...`).
+  The Save screen's VWF fields. `C2/D296` (slot rows) and `C2/D3AD` (the era caption) render through the ROM's
+  variable-width font: C2/F90C -> the C2/5DC4 glyph emitter, whose per-glyph advance is the byte at C2/60E6 + (code -
+  0xA0):
+
+  ```
+      25E21 SEC / LDA $35 / SBC #A0 / TAX / 25E27 CLC / LDA $C260E6,X / ADC $34 / STA $34
+  ```
+
+  over the 24-byte 12 px glyphs at C2/2060 + code*24 (CT_ASSET_FONT carries the same table). The strings from
+  CtMenuLoaderChapter / CtMenuLoaderEra are the ROM's pre-padded ones, and the padding is the centring, so they are
+  drawn left-aligned at the field (spaces advance 4 px).

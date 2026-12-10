@@ -69,3 +69,19 @@ projection reconverges. Check `lockstep-scene120-stairs-entry-lucca`; mutation =
 
 The music half of #13 ("and the music stops") did not reproduce on this path: `CT_PROJECT=song` is CLEAN
 over the whole entry. Open.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `static int ctVmOp00(uint8_t* r, int idx, int ip, int* carry) {`:
+
+  ```
+  C0/5F74: op 0x00, the return that partners op 0x02's call.
+    prio == 7 -> 5FB3 TYX / CLC: no writes, IP unchanged; the object parks on the op (priority 7 = nothing to
+                 return to, the idle terminator).
+    prio <  7 -> clear our own $7F0580 slot (16-bit), then walk down in urgency (slot += 0x80, INC $1C00,X per
+                 step) until a non-zero slot appears, and return that word as the new IP. It is an absolute script
+                 address and can be behind the entry IP.
+  Note: the ROM writes each intermediate $1C00 value (prio+1, prio+2, ...).
+  ```

@@ -148,3 +148,18 @@ pattern is the remaining one that looks like a single mechanism rather than scat
 worth the most per probe. And Finding 5 is the caution to carry into each: check BOTH halves of the
 census condition before calling a row a gap -- "the oracle changed it" is as load-bearing as "we never
 claim it", and the port writing somewhere else is not the same as the port not writing.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The byte census (ct_vm.c)** (`src/ct_vm.c`, above `static int wmIsStack(uint32_t a) { return a >= 0x7E0508u && a < 0x7E0700u; }`):
+
+  ```
+  The byte census: lists the unmodelled bytes (the oracle changed them, the port never claims them) on the
+  same condition CtVmWmaskStats counts, folded into runs. Excluded (harness-injected) bytes are listed with a
+  label rather than filtered. Runs break on a gap or on a change of the excluded flag. Callable from both
+  ct.exe's --vmdiff (field VM alone) and CT_FIELDLOCK (the live engine's $7E image).
+  $0508-$06FF is the 65816 stack (also excluded by --bootcheck): the port has no hardware stack.
+  ```

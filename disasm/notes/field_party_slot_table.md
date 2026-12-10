@@ -125,3 +125,41 @@ Two new debug surfaces were needed to make any of it observable:
   the function parks before the `n=02` ones. A longer drive, or a different caller, would add it.
 * The remaining delegation slices are unchanged: the movement family (0x7A at 185 sites, 0x8F,
   0xA1, 0x9E), op 0xFF's parking subs, and the wait family.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The scene build's $7E image mirror** (`src/ct_vm.c`, above `for (int n = 0; n < count; n++) {`):
+
+  ```
+  $7E image mirror: $1100,X move mode and the party-slot -> object table $0197/$0199/$019B (written by the
+  PC loader C0/426A; read by C0/024C's lead-cell record, C0/0715's defeat-pose staging and field.c's
+  C0/1770 battle transfer). CtSceneSeedFromWram overwrites it when used.
+  A later object's fn0 may kill an earlier one (C0/6254 `STA $1100,X = 80` after that object's own fn0
+  ran), so the kill is carried over here rather than writing the earlier mode back.
+  ```
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `int slot = r[0x12001 + ((ip + 1) & 0xFFFF)];                    // 61ED / 6202 / 6220`:
+
+  ```
+  C0/61E9 / 61FE / 6214: the party-slot calls, each its parent op with the target from $0197 + slot and a
+  skip arm for an empty slot:
+    0x05 -> BRL ->5FBE, op 0x02's body      0x06 -> BRL ->6086, op 0x03's body
+    0x07 -> BRL ->6122 (fresh) and ->61AF (poll), op 0x04's two arms
+  Y matches the parent: 0x05 opens with 61E9 INY (Y = ip+1, like 5FB6), 0x06/0x07 with TYX / INX (Y = ip), so
+  the shared bodies need no IP fixup.
+  ```
+
+* `src/move.c`, above `int tgt;`:
+
+  ```
+  C0/55A0 and C0/5605: turn to face another object. Two bytes each. 0xA8 takes an object index; 0xA9 a party
+  slot, resolved by 560E LDA $97,X before BRL ->55A9 into 0xA8's body (Y still the op's IP: ip+2 for both).
+  0xA9 does not test the slot for empty (unlike ops 0x05/0x06/0x07): an empty slot ($80) is used as object
+  index $80.
+  The carry differs by arm: an inactive target exits SEC at 5603 (keep running); the turn exits CLC at 55FE.
+  ```

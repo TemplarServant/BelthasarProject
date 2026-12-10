@@ -202,3 +202,20 @@ to a location and the host's own debounce is over).
 Checks: leg-window-overworld-exit-stops-the-followers-vs-cartridge,
 field-picture-overworld-followers-stand-on-the-exit-frame-vs-cartridge. Not derived: the host's 20-frame debounce
 (`owEnterCd`) itself -- what the cartridge has in its place after a world load.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+
+* **The follower objects** (above `folStand`). The bootstrap allocates two blocks of class $3AE2 with +24 = the party
+  slot (1, 2). Each walks the lead's trail ring (C2/3934), slot 1 one entry behind the newest, slot 2 two. The handler,
+  for mode `$0280 == 0` and module `$027E == 0` (the only ones the source comment said the port reaches; it pins $027E
+  to 0): 3AE2 `LDA $0024,X / TAX / LDA $7E2980,X / BPL`: an empty slot returns CLC (nothing drawn); 3AEF $027E != $027F
+  or $0280 != $0281 -> phase := 0; 3B07 `JMP ($3B0F,X)` on $027E (0 -> 3B1B; 1-3 -> CLC); 3B1B $027C not 0/1 (a fade, the
+  menu, a ride) -> +28 &= $7F, the stand id (C2/3987), the tick (C2/0E1D), CLC; 3B44 `JMP ($3B58,X)` on $0280 * 8 + phase
+  * 2. The block's own +10 tile base ($20 slot 1, $40 slot 2) and palette ($0A / $0C) make the lead's anim ids that
+  member; +$0C for Magus.
+* **The pass's inline JSL** (above `g_owJsl`). The object pass runs inside the NMI (C2/0333 JSR C2/051D), and a native
+  that posts to the sound driver inline -- C2/2F0F, the loader script's zoning arm (`34 0F 2F`, C2/2F49 `JSL C7/0004`) --
+  stays in bank C7 for as long as the SPC needs (a song upload). Every NMI met meanwhile takes C2/0178 `JMP C2/033D` =
+  `INC $4B` and RTI. When the JSL returns, the same pass goes on from the next op, then C2/0336's OAM build.

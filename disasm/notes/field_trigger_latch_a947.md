@@ -146,3 +146,39 @@ Regression checks: `field-scene8-telepod-touch-trigger`, `field-scene129-class7-
 - Scenes 92/240 show their LOADMON objects in our engine while the oracle (via `--teleport`)
   keeps them hidden (`$1A81 = 0`, all three have `91 HIDE` in fn0). Not chased: the oracle side
   of that comparison is a forced-load state, not natural play.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **A947's signed compares** (`src/ct_vm.c`, above `#define CT_S8(v) ((int)(int8_t)(uint8_t)(v))`):
+
+  ```
+  A947's four compares are signed, and unlike A88D it does not clamp the edges:
+    A96A CMP $C3 / A96C BMI ->A985      A96E CMP $C4 / A970 BPL ->A985
+    A976 CMP $C5 / A978 BMI ->A985      A97A CMP $C6 / A97C BPL ->A985
+  BMI/BPL read the N flag of the 8-bit difference. A88D's test (A8D3-A8E3) is BCC/BCS, unsigned, which is
+  correct only because A8A3-A8C7 saturate its edges first. With the camera at the map origin `$1D0A - 4`
+  wraps to 0xFC, which the signed test still handles.
+  ```
+
+* **The $0F00 activation pass (C0/A810 + C0/A88D)** (`src/ct_vm.c`, above `{`):
+
+  ```
+  (The iris is WRAM: $0139..$013D and the window tables, stepped by C0/21E1 before the pass: ctIrisFrame.)
+  ---- $0F00 activation pass (C0/A810 + C0/A88D) ----
+  $0F00,X is the per-frame camera-window activation latch, not a script hide flag. The activate scan C0/1CFC
+  and the touch scan C0/9923 skip an object whose $0F00,X is 0. Script visibility is $1A81 (ops 0x90/0x91/0x7E).
+  Class filter, C0/A81B:  CMP #03 BCC ->A870 (classes 0-2, the PCs: AAFD then the same A88D test)
+                          CMP #08 BEQ ->A83E (class 8: skipped, $0F00 untouched)
+                          CMP #07 BEQ ->A86B (class 7: JSR C0/A947 only, no window test here)
+                          otherwise A82A: AA07 then A88D.
+  Window test, C0/A88D:   deactivate if $1100,X bit 7, or $1A81,X == 0, or $1A81,X bit 7;
+                          else $C3 = $1D0A-4, $C4 = $1D0C+4, $C5 = $1D0E-2, $C6 = $1D10+5, each
+                          saturating (0 on borrow at A8A3/A8BB, 0xFF on carry at A8AF/A8C7); then
+                          `LDA $1801,X / ASL A` (the tile, doubled into camera units) must be >= $C3 and
+                          < $C4, and the same for $1881,X vs $C5/$C6.
+  A8E5's "already live" check (BMI ->A90E) only skips the one-shot setup ($0E80/$0E81, $0F01 = 0xFF, the
+  palette/list calls), so the latch is a pure function of the state above, with no hysteresis.
+  ```

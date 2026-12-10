@@ -229,3 +229,26 @@ residuals pinned before.
   upload into BG3's map the port's bake leaves BG3 out (CtFieldSceneSetVramLayers) and the compose draws it from the
   host's VRAM image (fieldBg3PlaneRow), until a build from the map replaces it (the entry fill C0/0AD8,
   fieldEntryTilemapFill; op 0xE5's style 4, the NMI's EB2F arm).
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `int CtVmCaptionNmi(uint8_t* r) {`:
+
+  ```
+  The field NMI's caption arms, C0/EAD1-EB77, after the four `CMP #01..#04` style arms (ct_vm.c):
+    EB46 BIT #08 / BEQ / JSR C0/7F5D (VRAM $7000 <- $7E:C800, $0800 bytes: C0/7F62) / LDA #08 / TRB $46 / ... BRL EC15
+    EB5A BIT #10 / BEQ / JSR C0/7F58 (VRAM $7400 <- the same)                       / LDA #10 / TRB $46 / ... BRL EC15
+    EB6E BIT #20 / BEQ / JSR C0/EC77 (VRAM $0BE5 <- $7E:D800, $0BE7 bytes, VMAIN $80) / LDA #20 / TRB $46, into EB79
+  One arm per NMI ($46 = 18 takes two NMIs). The 08/10 arms skip C0/EB79-EC13 (no CGRAM, OAM, text line or VRAM
+  queue: ct_vm.c CtFieldNmiTilemapArm); 20 falls into it. Returns the arm (8, 0x10, 0x20) or 0.
+  ```
+
+* `src/move.c`, above `r[0x1D36] = (uint8_t)(r[0x1D36] | 0x04);         // 3E87 TSB -- test-and-set, not an assign`:
+
+  ```
+  C0/3E84: arm the BG3 caption/credits plane, then point $0BE1 at record N of the ASCII table at $FD:A000.
+  Length 2, carry set, one exit. It calls C0/6E27 (decompress the caption font through JSL $C3:0002, i.e.
+  ct_lz_decompress, then queue its DMA through C0/2DC8, which writes no WRAM) and C0/75A0 (zero the staging
+  buffer). The $FD:A000 reads are LDA long,X, which does not wrap at the bank boundary, so no masking.
+  DB is $00 throughout: $1D35/$1D36/$0BE1/$0BE9 are the bank-$00 mirror of $7E.
+  ```

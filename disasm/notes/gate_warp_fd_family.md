@@ -473,3 +473,19 @@ runner on that tick (FD/FFF7 only). Check: `leg-window-op-ff-fade-keeps-the-tabl
   gets), its picture through the native compositor (g_stagePic: the field's VRAM, the CGRAM its $7E:2200 shadow -- the
   console's do not change hands). It never talks to the SPC: the music plays on. CT_GWARP_FLOWONLY=1 keeps the
   flow-only machine below (black for the ROM's duration).
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **Op 0xFF's own fade holds the iteration (C0/3FBB)** (`src/ct_vm.c`, above `if (gFfFadeBegan) { ctObjSlotFrame(sc); return; }`):
+
+  ```
+  A visit that began op 0xFF's own fade (C0/3FBB, `< $90`: a $C3 sequence or the $FD warp) never returns: its loop
+  `3FC1 DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60` holds the CPU until the jump, so nothing after the runner
+  runs in that iteration -- not C0/00C7's FD/C2C1 (the table set and its `$0153` flip), not the drain, not the draw --
+  only the loop's FD/FFF7. With `$0153` left as the frame before set it, the field IRQ (C0/ECDB) steps the tile
+  animation on every frame of the fade. MEASURED on the rule's cartridge, route leg 54 (the Proto Dome's Gate, op FF 8x
+  at f30829): `$0153` = 01 from f30828 to the jump and `$051D` BD -> CC one a frame f30829-f30843; the port flipped
+  `$0153` in the op's frame and the tiles stood still -- `$051D` 15 steps behind for the rest of the route, the End of
+  Time's pillar flame on another frame (133 px).
+  ```

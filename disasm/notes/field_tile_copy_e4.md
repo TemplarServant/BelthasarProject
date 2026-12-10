@@ -106,3 +106,17 @@ WRAM at every captured frame (f94-f200).
 - An F5 snapshot does not carry the held chips: F9 rebuilds the picture from WRAM (as before).
 - The battle-return's slot-1 copies (C0/0330) hold like a live object's (the fight leaves the tilemaps); the headless
   clock runs the WRAM half of that tail a frame later (field.c fieldResumeRebuildRun), unchanged.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `void CtVmTileCopyE4(uint8_t* r, const uint8_t* script, int ip) {`:
+
+  ```
+  C0/3D97: op 0xE4, the immediate scripted tile copy. Eight bytes, CLC. It stages the same operands as op 0xE5
+  but runs JSR C0/AF4E itself, so the copy is done when the op returns. It does not write $0145 (0xE5 only, a BG
+  re-upload selector); both ops pass the full $0144 to AF4E.
+  `script` is the image the IP indexes ($7F:2001 in the ROM): CtFieldRunnerOne passes WRAM, the live VM its own
+  buffer, so `ip` is the live IP either way.
+  ```

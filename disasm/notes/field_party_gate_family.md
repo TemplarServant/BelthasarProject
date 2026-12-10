@@ -147,3 +147,66 @@ The **IP** is the discriminator, not the printed operand.
   polarity specifically.
 * The reserve roster `$7E:2983-88` is now printed by `CT_BAGDUMP` and stays `808080808080` in every
   fixture — nothing in the repo recruits.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `// C2/8CBE -- the reserve insert loop, shared by leaves 1 and 2. Pushes 'a' into slot 3 and walks th`:
+
+  ```
+  ---- The $C2 party gate, C2/8C36 ($C2:8004 = BRA -> JSR C2/8C36) ----
+  Used by 0xD2 (489 sites), 0xD3 (127), 0xD4 (127), 0xD0 (66), 0xCF (44), 0xF8 (25), 0xD7 (12), 0xD1 (4), and
+  0xF9/0xFA (1 each), 0xD5 (leaf 10, equip: the Blackbird's confiscation). No hardware or waits; the only long accesses
+  are three ROM table reads and two MVN blocks.
+  The prologue sets DB = $7E and DP = $0400 ($C0 = $7E:04C0); SEP #30 makes A/X/Y 8-bit, so STY $C0 / STX $C9
+  truncate.
+  PHP (8C38) / PLP (8C57) bracket the call, so no leaf's carry reaches the caller: each op exits with its entry
+  carry, which is 0 (5AAD ASL A is 16-bit on a value below $100). Ops 0xD0/0xD1/0xD3/0xF8/0xF9/0xFA therefore
+  end the visit; 0xCF/0xD2/0xD7 set carry after the call, and 0xD4's carry is its last CMP $D9.
+  The gate does not preserve X: C2/82E1 always ends at X = $2830 and C2/834D's PLP narrows it to $30, which op
+  0xF8's second STX $C9 shows.
+  ```
+
+* `src/move.c`, above `static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {`:
+
+  ```
+  C2/8D8F (leaf 10, op 0xD5 `D5 pc item`): equip. Item 0 puts the PC's four slots back to the empty ids, C2:8DDF
+  00/5A/7B/94 into the record's +29/+28/+27/+2A (C2:894F), Ayla's record ($2790) keeping her weapon (8DB3 CMP #2790
+  -> INC $CC); any other item goes to the slot C2/8881 finds for it (the bounds C2:88A8 5A/7B/94/BC: weapon, armor,
+  helmet, accessory; past BC nothing), the slot's old item into the bag (C2/8791) and the new one out of it (C2/87D5).
+  Both arms end in C2/8D1C (max HP) with REP #30 left on, so the gate's STA $C1 is 16-bit: `wide`.
+  ```
+
+* `src/move.c`, above `int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,`:
+
+  ```
+  ---- The $C2 party / roster / inventory-count family: C0/388D (0xCF), 38BE (0xD0), 38D3 (0xD1), 38E8 (0xD2),
+  37F9 (0xD7), 3919 (0xD3), 394E (0xD4), 3A68 (0xD5), 3E5C/3E6E/3E75 (0xF8/0xF9/0xFA) ----
+  Ten ops over 896 static sites, all reaching JSL $C2:8004 with a leaf index. Shared with the live VM (ct_vm.c),
+  see disasm/notes/vm_two_implementations.md.
+  The carry varies: 0xD0/0xD1/0xD3 end the visit (no SEC/CLC, entry carry 0), 0xD4's is its last CMP $D9, the rest
+  set it; so it comes back in `out`. The branch polarity is the opposite of the $C1 side's: 0xCF/0xD2 jump when the
+  leaf returns non-zero (PC absent). `script` + `ip` as in CtVmItemFamily. Returns 1 if `script[ip]` is in it.
+  ```
+
+* `src/move.c`, above `int arg = script[(ip + 1) & 0xFFFF];                   // 38EC / 37FD`:
+
+  ```
+  The simple half: C0/388D (0xCF), 38BE (0xD0), 38D3 (0xD1), 38E8 (0xD2), 37F9 (0xD7). One prologue:
+    TYX / INX / TDC / XBA / LDA $7F2001,X / INX / STX $C7 / <stage> / LDA #leaf / JSL $C2:8004
+  so the operand is at ip+1 and $01C7 (16-bit) gets ip+2. The staging decides what the gate's STY $C0 /
+  STX $C9 record: 0xCF/0xD0/0xD1/0xD2 TAY (Y = operand, X = ip+2); 0xD7 TAX (X = the item id, which leaf 12
+  reads from $04C9, and Y = the runner's raw IP into $04C0).
+  ```
+
+* `src/move.c`, above `int arg = script[(ip + 1) & 0xFFFF];`:
+
+  ```
+  C0/394E: leave. The only member that works before the gate: it scans the party object slots
+  $0197/$0199/$019B and compares each one's $1101,X (char id) with the operand.
+  The scan stops at the first empty slot, and 3998 BMI ->39B1 jumps into the compaction, so an empty
+  slot 1 still shifts $019B up and runs the palette shift without comparing slot 2.
+  The carry is the last CMP $D9 that ran (or the entry 0): the gate's PHP/PLP keeps it and 39DE LDX $C7 /
+  RTS follows. The found path therefore continues (CMP sets carry on equality).
+  ```

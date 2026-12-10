@@ -1416,3 +1416,58 @@ fallback (for a ROM that is no longer needed: the names are baked) printed text 
   (menuItemLabel) and the Use target members (menuItemTgt). The list is direct-indexed (holes kept, C2/AE43): a fixed
   10-row window over all 242 slots (ROM C2/ADF6 LDY #$00F2), so the cursor can traverse empty slots past the last
   item; scroll $0416 clamps to [0..232], row $54 to [0..9].
+
+Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+
+* **The item list and its cursor graph** (`src/menu.c`, above `#define ROM_ITEM_NAV 0x3FB53Eu                  ...`).
+  The item list is direct-indexed (C2/AE43): visible row r = inventory slot ($0416 scroll + r) for 10 rows, and an
+  empty slot (id 0) draws a blank row (C2/B04B `BEQ`), so a used-up item leaves a gap until Organize. Returns the
+  extent = 1 + the highest non-empty slot (the cursor clamps to the last real item); ids[]/cnts[] are the raw
+  $2400/$2500 slots. The Item screen's cursor graph: the build copies FF/B53E -> $7E:9380 (the Config screen fills the
+  same place from FF/B5A0), and C2/E964 `LDA $9380,X / STA $0770` places the hand sprite at record[cell]'s first two
+  bytes. The hand's ink starts 3 px inside the sprite, so record 0 (24, 87) inks at y90.
+* **The Item screen's scrollbar** (`src/menu.c`, above `if (barBlinkOn && cell >= 0) CtMenuRenderScrollbar(h, fb);`).
+  The scrollbar (C2/8BB8, task slot 4): two sprites that move -- the up and down arrows are the thumb. Both sit at X
+  $0D92 = 0xE8 (232), 8 px apart, and the pair's Y is an 8.8 ramp $0D93 + (($0D95 * $0D98.w) >> 8): C2/ADD0 writes
+  Ybase $0D93 = 0x50, and C2/EA81 derives the scroll max $0D94 = 0xE8 (242 slots - 10 visible) and the step $0D98 =
+  0x0072 (0x6800 / 0xE8, a 104 px track). The up arrow hides at scroll 0, the down arrow at the max. They blink
+  together, 8 frames on / 8 off ($0D96 toggling $0D97 bit 0), apart from the pinned hand's 4/4. The tile is the ribbon
+  arrow's (0x22, a 16x16 OBJ; attr 30 = up, B0 = down, vflipped), and OBJ pal 0 has pal 7's three inks. C2/8C0B parks
+  both sprites when $0D94 is zero, as on the ribbon's hover; the port does not stage $0D92..$0D9A, so `cell < 0` (the
+  preview marker) stands in for that gate. disasm/notes/menu2_item_rest.md.
+* **The Item target overlay, offset-per-tile** (`src/menu.c`, above `static void mItemPopDigits(const ...`).
+  The target overlay (C2/B17F -> C2/AF42), offset-per-tile. C2/AFB5 writes BG3 buffer rows 0-1 from column 15 --
+  0x6090 (H: BG1 and BG2 + 144) and 0x60AF (V: + 175) -- and FC37 uploads them to map rows 62-63, the rows BG3 V 496
+  (channel 5, FF/B8F4) fetches on the lines channel 2 (FF/BAD8) puts in mode 2: 80-207. So screen columns 16-28 (x
+  128..231) there show BG1/BG2 at (x + 144, y + 176): the window $FF:C0A6 built at (2,32) 14 x 16 (menu_itemoverlay.h)
+  and the three member panels C2/AFED writes into BG1 from row 30, five rows apart (text x 136, name rows y 88 + 40k),
+  all bright. Column 29 stays the list box's border. The party's sprites stand at C2:B045's words (centre E4, feet
+  78/A0/C8, the Form's convention, C2/CE6E). `shown` = the HP/MP C2/AFED last drew (it redraws on the build's second
+  frame and in C2/B31C, not when C2/8E2D changes the sheet); `pop*` = C2/9016's digits (below).
+  disasm/notes/menu2_item_rest.md.
+* **An all-party item's hands** (`src/menu.c`, above `for (int k = 0; k < 3; k++) {`).
+  An all-party item: C2/8AD5's task (slot 6, in place of the pinned hand's) and no nav hand. Every frame C2/8AFD steps
+  three 2-bit counters $0DA3 / $0DA4 / $0DA5 (seeded 3 / 1 / 2) and toggles bit k of $0DA0 (seeded 02) when counter k
+  wraps; a hand (tile 20, attr 30) is drawn for each member whose bit is clear, at its nav cell's x + 2 and the same
+  y: C2/8B85 runs with A 16-bit, so its `LDA $9381,X / DEC A / XBA` is overwritten by the following `LDA $9380,X` (the
+  pinned hand's C2/89FA, in 8-bit, keeps its y - 1). The nav hand ($0770) is still up on the task's first frame and
+  gone after ($0D9B, above).
+* **The field-usable gate and the Shelter** (`src/menu.c`, above `static int g_mItemShelterGate = 0;           ...`).
+  Item screen Use / Move / Organize (the ct-field-item-menu-use notes). Field-menu usable gate (C2/AB14): $7E7700[id]
+  bit 1 (0x02). Consumables only (id >= 0xBC); the rest (equipment, key items, the battle-only Heal/Revive/Shelter)
+  make the A press do nothing. C2/9969, the last step of C2/9875's $7700 build at every open: `LDA $0D34 / BEQ / LDA
+  #02 / TRB $77C8` -- off a save point ($0D34 != 0, CtMenuSaveCanOpen's rule) the Shelter (C8) loses its field-usable
+  bit. ctItemProp holds the table before that step (tools/gen/menu_itemuse.py takes C8's bit from $CC), so the step is
+  applied here.
+* **The pick's store of $0DBF** (`src/menu.c`, above `void CtMenuItemPick(uint8_t* mem, int id) {`).
+  The pick's store of $0DBF, the first operand of C2/8ECC (C2/B0AB's dispatch, `JSR ($B0EE,X)`): the restore handler
+  C2/B17F stores the constant B2 for an item with the HP bit and 8A without (`LDA #B2 / BIT $0DBD / BMI / LDA #8A /
+  STA $0DBF`), the Power Meal's C2/B107 jumps there, and the Shelter's C2/B1F8 enters past the store (`JMP C2/B18B`),
+  so its use runs C2/8ECC on whatever the visit's last pick left -- zero after C2/940D's fill. The Tabs' C2/B200 has
+  its own loop and never reaches C2/8ECC.
+* **The Item preview's kept scroll (text continues a trailing comment)** (`src/menu.c`, above `case 2: ...`).
+  entered yet), the list at its kept scroll $0416 (C2/9A4D zeroes it on a ribbon move unless $0D88, the cursor memory,
+  is set: the ending route's e17 f29700, the list at MaidenSuit under the ribbon). The zeroing rebuilds nothing: the
+  hover that stays up while the next tab builds is the list as it was BUILT (the caller draws it over the cells of
+  before the move, field.c menuHoverCells; playthrough leg 100 f23352, the list still at 'Bike Key', row 8, after the
+  move).

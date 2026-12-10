@@ -683,3 +683,33 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   `JSL C7/0004`, C2/EB1A) and its NMI only drains the throttle (C2/845E DEC $0D76); nothing services the mailbox
   once a frame, so a throttled post (C2/EB0E BNE) leaves `18 <id>` staged in $1E00/$1E01 and ships nothing (a
   shop trade's tail blip `18 00` stays unconsumed and the trade's sample keys twice).
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `h.ip = ((g_ctApuPort3 & 0x0F) == 0) ? ((ip + 1) & 0xFFFF) : ip;`:
+
+  ```
+  C0/3CC5: wait on the sound driver, the only field op that reads outside WRAM.
+    3CC5 BB          TYX          X = the IP of this op
+    3CC6 AD 43 21    LDA $2143    the SPC's output mailbox port 3
+    3CC9 29 0F       AND #0F
+    3CCB D0 01       BNE ->3CCE   low nibble non-zero -> X stays parked on the op
+    3CCD E8          INX          zero -> consume the byte
+    3CCE 18 60       CLC / RTS    both arms yield; only the IP differs
+  $2143 reads the SPC's output port 3 (CPU writes to $2140-$2143 go to its input ports); the bank-$C7 driver
+  writes it and the field engine reads it only here, a CPU<->APU handshake the host supplies (g_ctApuPort3 in
+  move.h). C2/CBE0 (LDA $00:2143 / AND #0F / BEQ back) spins on the same nibble.
+  Note: src/ct_vm.c has the same test for the live VM (vmSoundPort(3) & 0x0F, park on non-zero); change both
+  together.
+  ```
+
+* `src/move.c`, above `{`:
+
+  ```
+  The sound-mailbox family: C0/3C11, C0/3C2F, C0/3C4C, C0/3C98. Each stages bytes into the $1E00 mailbox and
+  calls JSL $C7:0004; all exit CLC (yield). The handlers (staging, $01C7 spill, length, carry) are ported; the
+  driver is not modelled here (see ctVmSoundPost): with $1E05 bit 7 clear its only WRAM effect is $1E00 = 0.
+  The command byte ($18, $10, $81/$82/$83, 0xEC's script byte) is wiped by that STZ $00 before the handler
+  returns, so no WRAM sweep can check it; src/ct_vm.c's live path exercises it (--vmdiff, --audiotest).
+  $1E03 is sticky: only 0xEB writes it, and $C7:061C sends whatever the previous command left there.
+  ```

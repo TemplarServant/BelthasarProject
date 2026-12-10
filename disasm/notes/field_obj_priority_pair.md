@@ -90,3 +90,18 @@ placement's 20 30, and loc 01B's fade frame lost 96 px). The lead at scene 5's b
   f7200): `$0C02` / `$0C03` = 20 20 on f7270 while his four pieces, OAM 36-39, still carry attribute 3A -- priority 3,
   in front of the door frame's priority tiles (words 71xx / 31xx) -- on pictures f7272-f7275; the port put him behind
   them (23 px each).
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **C0/9DC3's WRAM half (CtSceneArrivalPriorities)** (`src/ct_vm.c`, above `void CtSceneArrivalPriorities(CtScene* sc, int onMap, uint8_t z6a, uint8_t p6e, uint8_t p6`):
+
+  ```
+  C0/9DC3 (BRL from C0/5926, the end of the load's object pass): its WRAM half. The host (field.c
+  fieldArrivalTileMode) runs the tile half -- C0/9AC8 on the arrival tile $0102/$0103, $66 = 80 / $68 = FF, C0/9AD3 --
+  and hands in its $6A/$6E/$6F. `onMap` = 0 when the fetch fell off the map (none of 9DEA-9E22 then).
+    9DC3-9DC9  STZ $01AB / $01AC / $01AD          9DCC-9DDA  $7F0C00 / 0C80 / 0D00 / 0D80 = 0
+    9DF8-9DFE  $0155 = $6A, or 1 when it is 0
+    9E01-9E0B  the lead ($0197): $0C00,X = $6E, $0C01,X = $6F
+    9E0E-9E1D  the other two ($0199, $019B): both halves = $6F
+  ```

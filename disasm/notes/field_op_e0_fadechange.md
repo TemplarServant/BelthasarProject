@@ -178,3 +178,51 @@ hands over to the shared C0/0000 reboot. The attract now reads 087 -> 1B1 -> 1F3
 and 1B1 -> 1F3 takes 36 frames against the cartridge's 38.
 - The demo-loop at C0/02A0 ($00F6/$00F0 = joypad-press exit -> $19 drain -> reload) is the
   title-attract frame loop, NOT the E0 consumer — noted to avoid re-deriving it wrong.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **C0/0C9A-0CC4, the commit (CtSceneExitCommit)** (`src/ct_vm.c`, above `void CtSceneExitCommit(CtScene* sc) {`):
+
+  ```
+  C0/0C9A-0CC4, the pending change's commit: C0/0C9D-0CB2 file where the party was ($0100 -> $0105/6, the lead's tile
+  $1801/$1881 -> $0107/$0108, its facing ^ 1 -> $0109), 0CB4-0CBE copy the staged $0112/$0114/$0116 into $0100-$0104,
+  and 0CC0 `LDX #06FF / TXS / BRL C0/0000` leaves the main loop; nothing after C0/0C76 runs in the old scene again, so a
+  committed scene's CtSceneTick returns at once. Called by the tick's drain or by a host that runs C0/0C76's head itself
+  (field.c), once only: run twice, C0/0C9D's `$0105 = $0100` would file the destination as the origin.
+  ```
+
+* **The op 0xE0 drain in the tick** (`src/ct_vm.c`, above `uint8_t d117 = sc->head117Set ? sc->head117 : (uint8_t)r8(sc->mem, 0x7E0117);`):
+
+  ```
+  Op 0xE0 fade-change drain (C0/0C8A, before the script scheduler): while $0117 bit 7 is latched, DEC the
+  $0119 fade counter once per frame; at 0 (or negative, the ROM's BMI) commit (CtSceneExitCommit) and raise
+  locChange for the host; the new scene's memInit models the load's `STZ $17` (C0/0B96). An op 0xE0 in frame N
+  leaves $0119 at 0x0F, so the first DEC lands on N+1 and the reload on N+16.
+  Parked during the load's fade-in (C0/2848's loop does not call C0/0C76).
+  It reads the $0117 of the frame's head: C0/0C76 runs at C0/00A4, before the player controller C0/881E, whose
+  step stages a positional exit (C0/9D24 `ORA #80 / STA $0117`), so the first DEC is the next iteration's. A
+  host whose controller runs before this tick latches the head's byte first (CtSceneHeadLatch).
+  ```
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `void CtVmChangeLocVars(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {`:
+
+  ```
+  Op 0xE2, ROM C0/3B9E: stage a location change from four locals: op 0xE0's fade variant (C0/3AB7: the same $0117
+  latch, the same $0119 counter C0/0C8A drains, the same park), with every operand the index of a local. D = $0100:
+    3B9E LDA $17 / BMI ->3C02                    a change already pending: 3C02 TYX / CLC -- park
+    3BA2 STY $C7                                 the entry IP (16-bit)
+    3BA4 INY / TYX / LDA $7F2001,X / REP #20 / AND #00FF / ASL / TAX / LDA $7F0200,X / STA $12
+                                                 the location = the local's whole word (no AND #01FF, unlike 3AC5)
+    3BB7 .. SEP #20 / LDA $7F0200,X / STA $14    tile X  = the second local's low byte
+    3BCA .. STA $15                              tile Y  = the third's
+    3BDF .. STA $16                              the facing byte = the fourth's, as it is (no 3AD4 LSR / TSB build)
+    3BF4 LDA $17 / ORA #80 / STA $17 / LDA #0F / STA $19
+    3BFE LDX $C7 / CLC / RTS                     X = the entry IP: the object parks on the op
+  Example: the inn at loc 00C leaves the way back in $7F0166..016C; loc 10F's obj0 copies it into locals 0A-0D and
+  leaves with `E2 0C 0A 0B 0D`. Shared with the live VM (ct_vm.c step()). `script` = the $7F:2001 base.
+  ```

@@ -643,3 +643,58 @@ every record, so it does not affect the pack, but it is part of the writer.
   ported alongside it, or the compare has no meaning.
 - **The reader's used/empty rule** should become the ROM's: signature **AND** checksum, and drop the
   invented `leader & 0x80` test (§2.4, §4.5).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+
+* **The Save screen's validity test, summary reader and slot bases** (`src/menu.c`, above `static const ...`).
+  Screen 6 = Save (disasm/notes/save_write.md). The validity test is FF/F9C4 and the summary reader C2/D19F, both with
+  DB = $30 (PEA $3030/PLB/PLB at FF/F9C9), the 8 KB SRAM at $30:6000-7FFF (bank $30 wraps every 0x2000, so $30:7FF8 is
+  image offset 0x1FF8).
+
+  ```
+    Validity: X = (slot & 3)*2; signature word $30:7FF8,X == 0xE41B (FF/F9D8) and checksum word $30:7FF0,X == FF/FBE7's
+      sum. $00 := 0x0000 valid / 0x8080 bad signature / 0x4040 bad checksum; C2/D171 `LDA $00 / BEQ ->D17F` reads the
+      summary on 0 (sets $0D49,X, C2/D19F), else draws the no-data marker (LDA #1A / STA $020C / JSR C2/D296).
+    Summary (C2/D19F, slot base $7B): party $+0x0580 (bit 7 = empty member); level at +0x0200+id*0x50+0x12 (C2/D1D3
+      `LDA #$0200 / ADC $7B / ADC $4216`, C2/D1DD `LDA $300012,X`); leader name +0x05B0+id*6 (C2/D1F4); the save
+      number +0x059C (C2/D21B, capped at 0x3E7); location +0x05F3 & 0x1FF (C2/D22C); play time +0x05E0 (C2/D23F). Not
+      modelled in CtMenuSaveSummary: the words +0x059E (C2/D247) and +0x0793 (C2/D24E) the ROM also copies.
+  ```
+
+  The slot bases are a ROM table: FF/FBD3 `LDA $79 / AND #0003 / ASL A / TAX / LDA $FFFBE1,X / STA $7B / RTS`, and
+  $FF:FBE1 = `00 60 00 6A 00 74` = $30:6000 / $6A00 / $7400, a stride of $0A00 (the span FF/FBE7's LDY #$09FE sums).
+* **The pack's record table** (`src/menu.c`, above `static const struct { unsigned short addr; unsigned char ...`).
+  The pack: the record table at $FF:FA7B, 8 x {srcAddr:2, srcBank:1, len:2}, raw bytes
+
+  ```
+    00 24 7E B0 05 | 23 2C 7E 33 00 | 00 04 7E 10 00 | 00 01 00 10 00 |
+    00 00 7F 00 02 | 7E 02 00 02 00 | 90 02 00 11 00 | 7C 2C 7E 1E 00
+  ```
+
+  copied into $7E:9890 by FF/FA1A and walked five bytes at a time (FF/FA4B `ADC #0005`, FF/FA4F `CMP #0028` = 8
+  records). Each record patches the source bank into a `MVN $30,$xx / RTL` trampoline the routine builds at $7E:9690
+  (FF/FA0E `LDA #3054` / FF/FA14 `LDA #6B7E`) and MVNs len bytes to the slot, Y running on consecutively, so record k
+  lands at base + the sum of the preceding lengths. Bank $00's low addresses are the $7E mirror: every source is WRAM.
+* **FF/FAA3, the load** (`src/menu.c`, above `int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int ...`).
+  FF/FAA3, the load, the inverse of FF/F9FB. It walks the same table: FF/FAB2 copies $FF:FA7B (8 x {addr:2, bank:1,
+  len:2}) to $7E:9890, FF/FABE `JSR FF/FBD3` puts the slot base in A and `TAX` makes it the MVN source index, and the
+  trampoline it builds at $7E:9690 is `LDA #3054 / STA $9690` + `LDA #6B30 / STA $9692` = `54 30 30 6B` = `MVN $30,$30
+  / RTL`. Per record FF/FAC6 `LDA $9892,Y / STA $9691` patches only the destination bank, so the source bank stays $30
+  = SRAM; Y = the record's destination address (FF/FACE), A = len-1 (FF/FAD3 `DEC A`). X runs on across the records as
+  in the writer, so record k reads from base + the sum of the preceding lengths. The cursor advances by 5 to 0x28
+  (FF/FAE2/FAE6) = 8 records. Note: FF/FAA3 does not validate (FF/F9C4 is the caller's: the load screen lets the
+  cursor rest only on an occupied row, C2/E743, before its `JSL FF/FAA3` at C2/E657), and it does not reboot
+  (C2/E694's tail `JMP C2/8320` ends `JML $C0:0000`, the field engine's re-entry, which re-reads the $0100 this load
+  overwrote).
+* **The scratch FF/FAA3 leaves** (`src/menu.c`, above `wram[0x9690] = 0x54; wram[0x9692] = 0x30; wram[0x9693] ...`).
+  The scratch it leaves (its one caller, C2/E657, runs with D = 0): D1/E7A1's `MVN $7E,$7E` copies $0000-$002A to
+  $CC65 in the next fight, so the $00 this load leaves reaches the battle.
+
+  ```
+    FF/FAA6-FAB0  $9690 = 54 30 / $9692 = 30 6B         the `MVN $30,$dd / RTL` trampoline ($9691 patched per record)
+    FF/FAB2-FABB  MVN FF:FA7B -> $9890, $28 bytes      the 8-record table, five bytes each: addr, bank, len
+    FF/FBD3-FBDE  $7B = FF/FBE1[slot] = $6000 + base   the slot's base in the battery RAM's bank $30
+    FF/FAC6-FAD1  $9691 = the record's bank, $00 = its address -- the last record's stand
+  ```

@@ -603,3 +603,67 @@ the resume (C0/2824 `INC $19 / .. / JSR C0/EC60`), and not under the menu progra
 port counted in the main loop only. MEASURED (the playthrough's leg 06, Marle's naming): the cartridge's `$0158` 0340 ->
 034F through the fade and on through the resume; the port stood at 0340 and Crono's idle chain ran on another clock. Now
 field.c fieldWaitEC60 in the menu phases 1 and 3 and on the reload's last frame: leg 06 frame for frame.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The integrate's tile byte (C0/AA7E-AAC3)** (`src/ct_vm.c`, above `int ntx = vmTileByte(nfx), nty = vmTileByte(nfy);`):
+
+  ```
+  The tile the step would move into, as the BYTE the ROM's clamp carries into (vmTileByte): AA7E-AAC3 add the
+  velocity to the position's low byte (`ADC $1800,X`, or `SBC $D9` for a negative one) and a carry or borrow holds
+  the axis. Past the coordinate's wrap the port's double is negative and a truncation puts the tile's edge a pixel
+  off. MEASURED, playthrough leg 118 (loc 199): object 11 at $1816 = F6F4 with $1900 = C2 (F4 - 3E, no borrow)
+  moved on the cartridge and was held on the port, which lost 3 frames to the re-issue.
+  ```
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {`:
+
+  ```
+  ---- C0/ACFD: field velocity + priority builder ----
+  Twelve callers in bank $C0 (4EBD 4F03 4F5A 4FE0 507A 511F 518A 520E 52B6 5343 5406 54EB); op 0x92 calls it
+  at 4EBD and op 0x96 at 4FE0. Includes the $1C80,Y bit-0 gate, the bounce retry and the DP staging bytes
+  $01D9/$01DB-$01E1/$01E5.
+  ACFD SEP #10 makes X/Y 8-bit for the body and ADF7/AF24 REP #10 restores them (op 0x92's 4EC3 LDX $C7 relies
+  on it). The body exists twice: ACFD..ADF9, and a near-copy AE37..AF26 re-entered after a bounce; the
+  differences are marked below.
+  The cell index is built in the accumulator (AD8D-AD97): the tentative Y's high byte stays in B while
+  LDA $E0 loads the tentative X's high byte, and REP #30 joins them as tileY*256 + tileX before AND $1D1E.
+  C0/AF30 is not part of this routine: it has no static caller in the ROM and only branches into the second
+  copy (AF46/AF4B -> AE97).
+  ```
+
+* `src/move.c`, above `int CtVmFacingFamily(uint8_t* r, const uint8_t* script, int ip, int idx, int* outIp, int* outTgt) {`:
+
+  ```
+  The facing family: ten ops sharing the tail C0/554B-5556 (LDX $6D / STA $1600,X / STZ $1601,X / TYX / INX / CLC /
+  RTS). They differ in where the value comes from and which object X names when the tail runs:
+    0x0F / 0x17 / 0x1B / 0x1D   C0/5535 / 5539 / 553D / 5541   `LDA #imm / BRA ->554B`   facing 0/1/2/3, self, 1 byte
+    0xA6                        C0/5545   `INY / TYX / LDA $7F2001,X` -> 554B              the operand, self, 2 bytes
+    0xA7                        C0/5557   the operand indexes the local array $7F0200 (stride 2) -> 554B, self, 2 bytes
+    0x1E / 0x1F / 0x25 / 0x26   C0/556C / 5579 / 5586 / 5593 `INY / TYX / TDC / XBA / LDA $7F2001,X / TAX / LDA #imm /
+                                BRA ->554D`: facing 0/1/2/3 on the object the operand names, 2 bytes
+  The tail zeroes the walk-anim timer ($1601,X, the countdown C0/C98A decrements), so the object re-enqueues on its
+  next anim leg instead of when its old countdown runs out; with the drain's deadline (src/ct_vbeam.h) the queue
+  order decides which objects are served. Shared with the live VM (applyEffect / init pass). `*outTgt` = the X index
+  written. Carry always clear. Returns 1 if `script[ip]` is in it.
+  ```
+
+* `src/move.c`, above `if (r[0x1A80 + idx] != 0) {                        // 4D08`:
+
+  ```
+  Four bytes: target tile X, target tile Y, and a third operand that is both a fallback ticket and a scale.
+  Three arms on $1A80,X (the progress flag of ops 0x92/0x9C):
+    armed, ticket running -> ip+0, CLC
+    armed, ticket drained -> clear $1A80 and $1B80, ip+4, SEC
+    not armed             -> arm (below) and park at ip+0, CLC
+  The arm aims with C0/ABA2, builds a velocity with C0/AC69, then divides the distance by the velocity for the
+  leg's ticks (|delta| << 8 into $4204, |velocity| into $4206, the quotient's low byte from $4214). It tries X
+  first (4D53 BEQ dx == 0, 4D67 BEQ velX == 0 -> 4DA1), then Y, then the literal (4DF4), so no axis is used as a
+  zero divisor.
+  All three arms adjust $1980 (the Y velocity): 4D97, 4DEA and 4E11 are the same ADC $1980,X.
+  ```

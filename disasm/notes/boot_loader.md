@@ -842,3 +842,79 @@ zero-fill, the port's script-camera poll read them as a move to tile (0,0).
   #09 / JSL $C2:8004`, the SRAM scan C2/8D6A (FF/F9C4 over slots 0..2): a valid slot -> the light wipe C2/95BB and
   $7F0061 = 2, none -> the new-game wipe C2/956E and $7F0061 = 0. $0100 is zero on a cold cart, so scene 0's boot
   script runs and routes on those values. `--newgame` pre-answers it with glb[0x61] = 1.
+
+Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+
+* **The load screen's rows and cursor** (`src/menu.c`, above `// C2/E7C3's occupancy scan, as the four bytes ...`).
+  The load screen: menu mode 0, screen $0E (C2/E60B, builder C2/E7C3; disasm/notes/boot_loader.md).
+
+  ```
+    rows            cursor $0054 = 0..2 the three slot buttons, 3 = "New Game". The buttons are BG2 tile rows 2-5 /
+                    6-9 / 10-13 (y16/48/80, 32 px each) and "New Game" is the BG3 text row above them; the two
+                    bottom windows are rows 16-25.
+    occupancy       $0D49+row: nonzero = the row may hold the cursor. Slots come from the FF/F9C4 gate (C2/D10D's
+                    per-slot scan); $0D4C, the New Game row, is 0xFF except on the New-Game+ path (C2/E67A `STZ
+                    $0D4C`). Not ported: the New-Game+ path.
+    cursor settle   C2/E743: while the row under $0054 is empty, step (DEX, or INX INX DEX = +1 when $005A bit 3
+                    says the press was Up) and AND #03, so the cursor skips empty slots.
+    default row     C2/E7CF: $79 = $30:7FE0, the last slot saved; if all three slots are empty ($0D49|$0D4A|$0D4B ==
+                    0) $79 = 3 = New Game. Then $0054 = $79.
+    chapter / era   the two ROM string tables baked in menu_loader.h (citations there).
+  ```
+* **The load screen's node graph** (`src/menu.c`, above `static const unsigned char CT_LOADER_NODE[4][6] = {`).
+  The screen's node graph ($7E:9380). C2/EA27 turns the row into the node offset (`AND #00FF / ASL / PHA / ASL / ADC
+  $01,S / TAX` = row*6), so nodes are six bytes: +0 the hand's OAM X, +1 its OAM Y, then the four neighbours the
+  direction dispatch reads (C2/EA36 `LDA $9382,Y` (+2), EA3B (+3), EA40 (+4), EA45 (+5)). C2/E9E5 picks the direction
+  from the lowest set bit of $F5 (the new-press d-pad byte) -- Right 0x01 -> 0, Left 0x02 -> 1, Down 0x04 -> 2, Up
+  0x08 -> 3 -- and the jump table at $C2:EA1F (`45 EA 40 EA 3B EA 36 EA`) maps 0->+5, 1->+4, 2->+3, 3->+2. So +2 is Up
+  and +3 is Down:
+
+  ```
+    node0  slot 0     X 8  Y  53   Up 3  Dn 1  Lf 0  Rt 0
+    node1  slot 1     X 8  Y  85   Up 0  Dn 2  Lf 1  Rt 1
+    node2  slot 2     X 8  Y 117   Up 1  Dn 3  Lf 2  Rt 2
+    node3  New Game   X 8  Y  21   Up 2  Dn 0  Lf 3  Rt 3
+    (nodes 4/5 are the New-Game+ prompt pair, (184,87)/(184,103), not ported)
+  ```
+
+  A four-node vertical ring: New Game is the row above slot 0, and Up/Down wrap through it. Left/Right stay put.
+* **The load screen's per-line chrome** (`src/menu.c`, above `static uint8_t ldrSnap[MW * MH * 3];   /* the ...`).
+  The per-line chrome composer (disasm/notes/boot_loader.md). The other menu screens replay their BG2 plane flat (tile
+  row R at y = R*8). This screen drives BG2VOFS ($2110) per line in three bands, so the map line a scanline shows is
+  `(y + vofs(y)) & 0x1FF` over the 32x64 map, and four bars come out of three button blocks:
+
+  ```
+    band 1  y   0.. 39  vofs 0x00FF  -> the second screen's rows 1-4 = the "New Game" bar, y9..40
+    band 2  y  40..135  vofs 0x01E7  -> first-screen rows 2-5 / 6-9 / 10-13 = the three save slots
+                                        at y41..72 / y73..104 / y105..136
+    band 3  y 136..215  vofs 0x01F7  -> rows 16-25 = the two bottom windows, y137..216
+  ```
+
+  The colour math is the window-gradient law (C2/86DD: +8 at a window's top down to -7 at its bottom, 16 steps,
+  normalised per window) over this screen's partition, not the X menu's ribbon list:
+
+  ```
+    lines   0..  8   math=00                     no colour math
+    lines   9.. 40   fixed 8,7,6..0 then 1..7     one step every 2 lines   (the New Game row)
+    lines  41.. 72 / 73..104 / 105..136           the same ramp            (slots 0, 1, 2)
+    lines 137..216   the same ramp in 5-line steps                         (the two bottom windows)
+  ```
+
+  The non-cursor rows run `math=07 half=1` (the same gradient with the halve, BG1/BG3 also in the mask), the cursor's
+  row and the bottom windows `math=02 half=0`. So the gradient is composed here and the halve applied over the whole
+  band afterwards, where the text (BG1/BG3) picks it up too.
+* **The load screen's text rows** (`src/menu.c`, above `void CtMenuRenderLoader(const CtMenuHost* h, uint8_t* ...`).
+  Draw the load screen. `cursor` 0..2 = a save slot, 3 = New Game. Every y below is a BG map row put through its
+  layer's own band table; the text layers are scrolled too, by other amounts than BG2 ($210E BG1VOFS: 40 lines @ $FFFF
+  then $01F7; $2112 BG3VOFS: 40 @ $01F1, 96 @ $01E7, 80 @ $01F7). Inverting `map_line = (y + vofs) & 0x1FF` for the
+  row a field sits on gives:
+
+  ```
+    BG3 row  1  ("New Game")      band 1, vofs 497 -> y  23
+    BG3 rows 3+4i / 4+4i (slots)  band 2, vofs 487 -> y  49 + 32i  and +8
+    BG3 rows 17,18 (era)          band 3, vofs 503 -> y 145, 153
+    BG1 rows 20 / 22 / 24         band 3, vofs 503 -> y 169 / 185 / 201   (TIME / gold / Save #)
+    BG1 rows 17,18 / 20,21 / 23,24 (party)          -> y 145,153 / 169,177 / 193,201
+  ```
+
+  The slot descriptions and the era go through the VWF (C2/EF65 in the ROM; ldrVwf here).

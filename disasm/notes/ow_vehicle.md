@@ -133,3 +133,13 @@ obDactylMateShadow. Check `ow-dactyl-ride-vs-oracle` (`tools/epoch_board_cmp.py 
 Graded: 201 changes of `$027C $027E $029A/$029C $029E $1BF0 $02A6-$02AD` the cartridge's from the boarding, the lift-off, the
 flight right and back, the landing and the party out; eight pictures pixel for pixel (the lava's four cycling colours set
 aside: they turn on the world's clock since the save's load, a frame the port's boot and the cartridge's state do not share).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+
+* **Class $49CF, the Black Omen's marker** (above `obOmenMarker`; an object of the world's, every pass; CLC either way).
+  With the party riding (`$027E` = 2) and no time gauge (`$0294` bit 4), the Epoch's box (C2:4946 at $0290/$0292) against
+  the Omen's (C2:4956 at $02A2/$02A4), C2/2345: inside, `$0294` |= 08 (A lands on it: C2/4510's arm, the Omen's entry
+  C2/4C8F), `$1B58` = 4C (its name) and `$0282` |= 02; outside, the three cleared. MEASURED, the ending's route (e01):
+  the cartridge flew in at f3453 and the port, with no handler for the class, never set the bit and flew on.

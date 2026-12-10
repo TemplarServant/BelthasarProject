@@ -92,3 +92,50 @@ f3641 = cart f1572.
   C0:300B spills there too -- a handler this port does not model.
 * `C0/CA26 STA $C1` (the anim reload's base, C0/C98A) was computed and never stored; it is now. Without it the
   blob's `4A23 STA $C1` value survived frames the cartridge overwrites.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **colorGated, the scene build's stand-in** (`src/ct_vm.c`, above `for (int n = 0; n < count; n++) {`):
+
+  ```
+  Op 0x88 colour-effect visibility gating. Effect sprites (e.g. the Telepod vortex, 94/95) load and
+  position at init with no palette; op 0x88 (C0/4892) paints them during the cutscene. The port skips
+  op 0x88's palette load and bakes the colours into the sprite, so it marks the emitter and any
+  positioned object on its init tile as colorGated, and CtSceneActor draws them only while the effect
+  is active (colorFx starts 0). Stand-in for the palette load (not ported).
+  The emitter is an object whose script loads a full palette with an op 0x88 blob (cmd 0x80-0x8F). The
+  ref form (cmd 0x20-0x5F) tints a normally visible sprite and is not gated; PC sprites (0-6) never are.
+  ```
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx,`:
+
+  ```
+  C0/4892: op 0x88, the per-object colour/palette effect, shared with the live VM in ct_vm.c like CtVmItemFamily
+  (the blob's MVN source is the script too). `idx` = obj*2. Always handles the op (out->ok = 1).
+    operand == $00              -> 48C0  restore: free the slot and re-upload the palette
+    operand == $20 or $30       -> 4919  a 4-byte effect (whole values, tested before the mask)
+    (operand & $F0) == $40/$50  -> 4970  a 5-byte effect
+    (operand & $F0) == $80      -> 49F8  a variable-length direct palette upload
+    anything else               -> 48BD  ip+2, SEC, no writes
+  4892 STY $C7 spills the op's own IP (no INY) and every arm advances from it. The slots are C0/4B2C's
+  (ctVmOp88Alloc); on a full table the allocating arms still consume their operands and exit CLC.
+  ```
+
+* `src/move.c`, above `r[0x0154] = (uint8_t)(r[0x0154] | 0x80);                       // 3711 LDA #80 / TSB $54`:
+
+  ```
+  C0/3711: assign this object's palette slot from the operand, then upload it. Straight-line (3711..3756),
+  one exit, SEC. It opens with the same LDA #80 / TSB $54 as ops 0x2A/0x2B/0x32 (a fourth bit of that latch).
+  The upload is op 0x88's restore tail (48DE-490B): dest $2102 + pal*16, the 16-bit ROM offset from $1400,X,
+  bank $E4, 24 bytes written twice (dest and dest + $200). Op 0x88 reads pal from $0F81,X; 0x33 computes and
+  writes it.
+  The operand is not the slot: 371E ASL A / 371F AND #0E gives pal = (operand & 7) * 2, so only the even
+  slots 0..14 are reachable.
+  371C STX $C7 spills ip+2 with X 16-bit ($01C7 and $01C8) and 3753 reloads it, so the length is 2. X is
+  16-bit on entry from the runner, so idx is a full index for $0F81,X and $1400,X.
+  ```

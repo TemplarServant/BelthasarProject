@@ -1844,3 +1844,23 @@ From `src/field.c` (menuEqSlideDp).
   in substate 3) and the description bar (y176-179, substate 3 only). `rows` = the first scanline of every text band
   in the left box (x22..112, y64..176): the slot-type label + the candidate rows. Substate 2: 80,108,120,132. Substate
   3: 76,88,100.
+
+Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+
+* **C2/F0D1, the stat caps and their stars** (`src/menu.c`, above `static const uint8_t kStatCap[7] = { 0, 2, ...`).
+  C2/F0D1, the menu string's code 0C [cap, addr16]: the byte in two digits (C2/F114 fmt 11), or, once it reaches
+  FF:CF33[cap], tile 2F twice (two stars) in the same attr. The strings name the cap per field: LV (FF:C4ED string 01,
+  FF:C535 string 04, FF:C7DF string 17) cap 7; the seven stats of strings 04 / 05 / 09 -- Power +0x36 cap 0, Stamina
+  +0x37 cap 2, Speed +0x38 cap 1, Magic +0x39 cap 5, Hit +0x3A cap 3, Evade +0x3B cap 4, M.Def +0x3C cap 6 (kStatCap,
+  by offset - 0x36). FF:CF33 = 63 10 63 63 63 63 63 63: Speed stars at 16, the rest and the level at 99.
+* **The TIME box's kept clock** (`src/menu.c`, above `static int mClockKept = -1;`).
+  The TIME / G box (bottom left of the main screen), as C2/F28E: HH:MM from the digit pairs $0404-05 / $0402-03
+  (tens*10+units, C2/F2CC), capped at 99:59 when $0406 != 0. The clock's five cells are tilemap ($7E:3390 on, BG1):
+  they read what the LAST C2/F28D wrote. C2/F28D has four callers in bank C2 (`20 8D F2`: C2/9A3A, A0B7, A238, D3AA;
+  no JMP): the ribbon's Equip hover (C2/9A3A, a frame with no A, no B and no move), the Equip tab's builder (C2/A0B7)
+  and C2/A22F (A238: the builder's tail and the member select's own frames through C2/9D58). Every other frame leaves
+  the cells as they stand: the gear panel's way in (C2/9C4C's A frame and C2/A71E's steps), its way back (C2/A85C,
+  whose buffer build is string list BE5B and C2/A1B2, and C2/A2CD's landing), the member window's scroll C2/9DAF (its
+  loop yields inside the handler, before C2/9D58), a ribbon hover kept up while the next tab builds. mClockKept = the
+  pair the last build drew (hh * 100 + mm, -1 = none yet); `kept` draws it instead of the play clock of this frame.
+  (The port's menu keeps no BG1 tilemap: this pair stands for the cells.)

@@ -191,3 +191,22 @@ Tracing: `CT_XFERTRACE=1` prints `xfer: t<tick> C0/1790 AF4E <rect> mask <m> sty
   decision cursor's C0/1927 slot inside 18D9) run on the dispatch's own frame but not on the one the branch returns
   into (RESUME: C0/00A7 on). The kind is known before the frame's legs because the ROM dispatches $0117 at C0/00A4,
   ahead of 881E.
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **C0/179A's styles, frame by frame** (`src/ct_vm.c`, above `static const int kXferStyleFrames[8] = { 0, 2, 2, 4, 2, 0, 0, 0 };`):
+
+  ```
+  C0/179A's styles, on $0145 = the low three bits of op 0xE5's mask, i.e. which of BG1/BG2/BG3 the copy touched. The
+  frames each spends (every one ends in C0/EC60) and the one whose NMI upload puts the new tiles on screen:
+    1  17A0 75E9(BG1) 74D4 00DE $46=1 STZ $45 EC60 | 17BC 00DE 87F1 BRL EC60                    2, shown on the 1st
+    2  17C9 78EC(BG2) 74E8 00DE $46=2 STZ $45 EC60 | 17E5 00DE 87F1 BRL EC60                    2, shown on the 1st
+    3  17F5 75E9 00DE $46=3 STZ $45 EC60 | 180E 78EC, $7C<->$82, 74D4 74E8 00DE $46=2 EC60 |
+       1835 75E9, $7C<->$82, 74D4 00DE $46=1 EC60 | 1859 00DE 87F1 BRL EC60                     4, shown on the 2nd
+    4  1866 7CB5(BG3) 74F7 00DE $46=4 STZ $45 EC60 | 1882 00DE 87F1 EC60 RTS                    2, shown on the 1st
+    0, 5-7  1862 `CMP #04 / BNE ->188B` RTS                                                     none, no upload
+  The NMI (C0/EAD1) uploads the built tilemap to $1D7C (1) / $1D7E (2) / $1D82 (3) / $1D80 (4), STZ $46, and for 1 and 2
+  re-points BG1 at $1D7D: style 3 builds BG1 into the back buffer $1D82, swaps it in with BG2's upload (the 2nd frame,
+  the one change the picture shows), then rebuilds the front one and swaps back. Styles 1/2/4 show on the 1st.
+  ```

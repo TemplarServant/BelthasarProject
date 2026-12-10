@@ -165,3 +165,26 @@ already touches, or a half-tile offset in the player's collision probe point -- 
   is what would separate them.
 - `$7F2000` (the count the scan starts from) is not read here; the port walks `nobj-1` down to 1,
   which is equivalent because a one-past object has no `$0F00` and `1D1C` skips it either way.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The invoke prologue (C0/5AC5, C0/3154)** (`src/ct_vm.c`, above `int CtVmInvokeGate(const uint8_t* w, int obj, int prio, int minPrio) {`):
+
+  ```
+  ---- Invoke prologue (C0/5AC5 activate, C0/3154 touch) ----
+  The two invokes are the same seven instructions with one immediate different (`python tools/romdis.py 3154 24`,
+  `romdis.py 5AC5 24`): LDX $EB, then four tests that each take the shared bail:
+    +02  LDA $1C01,X / BNE      ; (1) a pending cross-object wait (op 0x08 sets, op 0x09 clears)
+    +07  LDA $1100,X / BMI      ; (2) deactivated (op 0x0A, C0/6254: $1100,X := $80)
+    +0C  LDA $1000,X / BMI      ; (3) paused      (op 0x0B, C0/6269: $1000,X |= $80)
+    +11  LDA $1C00,X / CMP #imm / BCC   ; (4) busy: #02 for the activate, #03 for the touch
+  (3) matters: the probe C0/1CFC never tests $1000,X and the activation pass C0/A88D does not either, so a
+  paused object stays drawn and probed, and only this prologue refuses it.
+  Stand-in: `prio` for $1C00,X, which the port does not maintain in WRAM (it reads it only to seed). The live
+  priority is st->prio (7 when idle; the Return handler C0/5F74's `INC $1C00,X` at C0/5FA0 walks it back up),
+  and --vmdiff compares it against the oracle's $1C00. $1C01,X is maintained by ops 0x08/0x09 (C0/6240 /
+  C0/624B, its only writers). Checked by `ct.exe --sweepact`.
+  ```

@@ -1470,3 +1470,20 @@ bit 4. The record after it, FF/BBE6 (`18 02 | 70 17 | 10 17 | 38 06 | 10 02 | 00
   goes on to C2/B48B `INC $C1` when C2/BE79 returns, i.e. here: the string task's count (slot $10, after this
   handler's slot 8 in the pass) goes 1 -> 2, so the pass skips it once and the bar's line holds a frame. (A finished
   task's count is dead: C2/8249 rewrites it at the next spawn.)
+
+Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+
+* **The Tech screen's description bar** (`src/menu.c`, above `if (!fresh && barN > 0 && barId >= 0 && barId < ...`).
+  The description bar (C2/BE16 / C2/BE33): the highlighted tech's string, text top y180; 0x76..0x78 are the tab names,
+  which the bar shows with no row highlighted. Both paths render through the VWF, staging the run into the buffer at
+  $7E:5340 and calling C2/FA49 -> JSL C2:0003:
+
+  ```
+      C2/BE33 (description): LDX #5344 / STX $0DC5 ; LDA #01 / STA $0DC9 ; LDA $0F4C
+      C2/BE16 (tab name):    LDX #5356 / STX $0DC5 ; LDA #0A / STA $0DC9 ; LDA $0418 / ADC #76
+  ```
+
+  $0DC5 is a byte offset into that buffer, two bytes per 8 px cell, and C2/FA81 starts the pen at $0DD2 = 8, so the
+  ink lands at x = ($0DC5 - ($0DC5 & FFC0)) * 4 + 8: the description at 24, the tab name at 96 (menu_phase2.md,
+  menu2_tech_screen.md). `barId` = $0D77 (a tech id from C2/BE33 at x 24, one character a step, or $76 + tab from
+  C2/BE16 at x 96, ten a step: $0DC9), `barN` = the characters typed so far.

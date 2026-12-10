@@ -255,3 +255,30 @@ then the minigame -- a `--loadwram` fixture seeds `$1C80` from the oracle image 
 loader at all), `field-npc-loader-solid-byte`, and `field-op84-solid-byte`. Three mutations, all
 KILLED. `CT_DUMPOBJROW_AT=<frame>` was added for the third: the racers' `84 00` lives in a runtime
 function, so the load-time row cannot see it.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The seeded scene's sprite identity (CtSceneSeedFromWram)** (`src/ct_vm.c`, above `{ int ty = w[0x1100 + x], id = w[0x1101 + x];`):
+
+  ```
+  The sprite's identity, likewise from the seed: every loader keeps its id operand in `$1101,X` -- C0/448A (op 0x81,
+  `$1100,X` = 3), C0/4564 (ops 0x82 / 0x83 through C0/4557: 4, and 5 -- 6 when the second operand's bit 7 is set,
+  C0/47F0). The prescan ran fn0 on a fresh cartridge's `$7E`, so a scene that picks its sprite from the party's
+  levels took another arm: the End of Time's master (loc 1D1, object 10: `83 E0` up to level 9, `83 E1` to 19, ..)
+  was drawn as E0 from a state that says `$1114` / `$1115` = 06 E1 (playthrough leg 56: 505-623 px on every picture).
+  ```
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `static int ctPcLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int id, int yIn) {`:
+
+  ```
+  C0/448D: the PC descriptor loader, op 0x80's worker: the walk above with record base $E4:F000 and a different
+  tail: it reads the graphics pointer from the packet table [$AF] and stops (no dedup, no decompression; a PC's
+  sheet is resident). It does not write $1B01,X (448D has three NOPs at 4498-449A where C0/4590 stores it).
+  `yIn` is Y at the JSR. 4490 does one INY and 4496 STY $C7 spills it; 4552 LDY $C7 restores it, so op 0x80's arms
+  end TYX / SEC. Op 0x80 arrives with yIn = ip+1 (421E INY: two bytes), its seven siblings with yIn = ip (one byte).
+  ```

@@ -130,3 +130,22 @@ CT_RUN=1 CT_FADETRACE=1 build/Belthasar.exe --assets ct_assets.dat --scene 468 \
 python tools/regress.py --only field-stairs-run-three-flights
 python tools/regress.py --mutate field-stairs-run-three-flights
 ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **C0/1F24, the armed fade** (`src/ct_vm.c`, above `if (head && !parked && !sc->loadFadeIn && (r8(sc->mem, 0x7E0118) & 0x02)) {`):
+
+  ```
+  The armed fade, C0/0C76 -> C0/1F24, once per main-loop frame (C0/00A4), gated on $0118 bit 1:
+    1F24 LDA $19 / AND #0F / CMP $1B / BEQ ->1F55          at the target: 1F55 `LDA #02 / TRB $18`
+    1F2C BCS ->1F40                                        above it: the darkening arm
+    1F2E/1F40 LDA $1D / BEQ / DEC $1D / RTS                 the countdown: no step while $1D != 0
+    1F35/1F47 LDA $1C / STA $1D                             reload it from the rate, then step:
+    1F39 INC $19 / RTS                                      brighten (the bit clears on the next call)
+    1F4B LDA $19 / DEC A / BEQ ->1F53 / STA $19 / RTS       darken; reaching 0 stores and clears the bit
+  So rate r steps every r+1 frames. sc->bright stands for $0119's low nibble. It is part of C0/0C76, so it
+  waits out the $0117 bit 5 service with the rest of the head (`head`).
+  ```

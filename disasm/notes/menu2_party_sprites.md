@@ -191,3 +191,34 @@ its end (2F6E0 `LDA $11 / BPL / LDA $21 / STA $16`) instead of at frame 0.
 In the port the machine runs in menu.c (g_mspr) instead of at $7E:1800, because the menu runs over a live field WRAM
 whose $1800 array is the field's per-object table (CtObjSceneDefaults writes $1800,X) and must resume unchanged. The
 VRAM DMA at 2F707 is replaced by composing the frame on the host.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+
+* **The weapon colours of the menu's party sprites** (`src/menu.c`, above `static int g_menuWpnOn = 0; static ...`).
+  ...and the X menu's screens that run C2/F5A7 in their build -- the Item screen (C2/AE0A), the Tech screen (C2/B8EF),
+  the Form screen (C2/CA21 / CB0A) -- load them for all seven characters; the menu's init leaves them black again.
+  CtMenuWeaponPal(h, 1) is that second loop of C2/F5A7 (the weapon = the sheet's +0x29 now), (h, 0) the init. MEASURED
+  on the rule's cartridge, the ending route's e02 f13199 (the Tech target overlay, Marle kneeling): CGRAM A0-AF's
+  colours 13-15 are D1:4B06's three words (her crossbow: CD:6CEC[12] = 1), where the port drew the bow's stock black
+  (17 px).
+* **The animator's upload budget** (`src/menu.c`, above `int spent = 0, budget = (h && h->mem) ? ...`).
+  The upload budget (2F65D STZ $0D73 / 2F678 CMP $0D75 / BCS): a block advances only while $0D73 < $0D75, and a new
+  pose's tile upload (C2/F75C, reached when the frame byte differs, 2F701) adds the block's $1802 byte to $0D73 (2F820
+  LDA $02 / 2F826 ADC $0D73), 01 for every PC block. $0D75 is the screen's: 7 in the shop's build (C2/DC26) and 1 on
+  every frame of its Buy/Sell substate (C2/D548), 2 from the Form tab's builder (C2/CA39), 1 / 2 in the Item overlay
+  (C2/AF64 / AF72 / B86B / B34F), 2 for the Tech list (C2/B9E6), 0 after the open's fill. So $0D75 new poses a frame,
+  in block (charId) order; a blocked block keeps the count it already decremented and retries next frame.
+* **Placing an animation pose** (`src/menu.c`, above `static void mBlitPartySprPose(const CtMenuHost* h, ...`).
+  Draw a party sprite at its current animation pose. mSprPlace anchors a blob by its own ink box (centre at cx, bottom
+  at feetY-1), which suits the standing frame; the ROM anchors the OBJ block to the compose canvas and lets the art
+  move inside it, so re-centring every frame on its own ink would make the character jitter. The pose's blob is placed
+  with the standing frame's anchor plus the difference of the two crops:
+
+  ```
+      dx = (cropX + w/2)   - (standCropX + standW/2)        [ink centres, mSprPlace's rounding]
+      dy = (cropY + h)     - (standCropY + standH)          [ink bottoms]
+  ```
+
+  With no animator hook, or at the standing frame, this is the plain anchored blit.

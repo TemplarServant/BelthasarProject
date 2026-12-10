@@ -1265,3 +1265,19 @@ the cast: no overlay, no pose, no number, and the MP spent at the heal.
   check holds the expected numbers, taken from the cartridge (`--callrom C2/8ECC`, AV.1). Cases: the ordinary Aura
   shape, two cursors 1 apart (the six rolls are consumed in reverse, so a cursor step shifts the window), the 99-magic
   ceiling, and cursors 0xFB..0xFF, where the ROM's unmasked index reads past the 256-byte table.
+
+Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+
+* **C2/8ECC's store on the direct page** (`src/menu.c`, above `static void mRestoreAmountsDp(uint8_t* mem, int ...`).
+  C2/8ECC with its store: the six amount words land on the menu's direct page (D = 0: `STA $0022,Y`, Y = 10..0), and
+  they outlive the menu -- the field takes $0920-$1DFF back at the RTL (C0/011B) and nothing below, and its own direct
+  page is elsewhere. $0027, the high byte of the third word, is the battle main loop's iteration count (C1/8121 `INC
+  $0027`, never initialised), whose parity picks the iterations of the cursor pass and the handlers (C1/82A2,
+  C1/8313). (The routine's other direct-page stores -- the rolls at $02-$07, the base product at $08/$09 -- are
+  scratch the menu's next frames reuse, as they do $0022-$0025 on some screens: MEASURED, the rule's cartridge at the
+  end of tools/menu_audit_cmp.py's techcast and itemuse drives, where $0026-$002D still hold these words.) Not
+  modelled: $0022-$0025 after the pass. Their writers are the menu's draw scratch -- C2/BB97 `LDX $71 / STX $22` (a
+  row's pointer), C2/906B-908F (the number printer's digits), C2/8F4D, and outside the menu the battle's C1/8491 and
+  D1/E888's MVN -- so the port's two words there are the amounts' and the cartridge's are whatever was drawn last
+  (playthrough leg 116, the fight at cart f87971: $22/$23 differ there). Whether the battle reads any of them before
+  writing is not measured: a read-before-write census of the battle's direct page is open.

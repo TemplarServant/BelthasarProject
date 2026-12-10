@@ -130,3 +130,37 @@ keeps the host's own frame before the pass.
 
 Check: `leg-window-map-opening-input-frame-vs-cartridge` (leg 68, f1500 + 60: `$027C`, `$0283`-`$0286`, `$02B1` and the
 lead block's first five bytes).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+
+* **Free roam, the lead's handler in its slot** (in `CtWorldAmbientFrame`; module 0, `$0280` = 0: C2/3439 -> C2:345D's
+  first row):
+
+      3439 LDA $027C / CMP #01 / BEQ ->3449 / CMP #00 / BEQ ->3449 / JSR C2/0E1D / CLC / RTS
+      3449 LDA $0280 / ASL x3 / STA $00 / LDX $4E / LDA $0002,X / ASL / ADC $00 / TAX / JMP ($345D,X)
+      34F8 SEP #20 / LDX $4E / INC $0002,X / ... / 3515 LDA $0283 / STA $0014,X / LDA $0285 / STA $0018,X
+      3521 STZ $001A,X .. $0020,X / 352D JSR C2/3ACB / ... / 355A JSR C2/39D5 / JSR C2/39AE / BCC ->3567
+      3562 LDA #03 / TSB $0282 / 3567 LDA $027C / CMP #01 / BNE ->35E0 / ... / 35E0 JSR C2/0E1D / CLC / RTS
+
+  Phase 0, the init C2/34F8: a lead the bootstrap's script spawned in this pass (its block comes after the script's) is
+  initialised in the pass that made it, so the scanner (class $3264, a later block) reads `$0282` -- the arrival cell's
+  `TSB #03` -- in that same pass and an event cell's script starts there (the cartridge's first frame with the blocks has
+  the lead's +02 / +03 = 01 01 and `$0280` = 01). The init falls into the input frame. Phases 1 and 2, the input frame
+  C2/3567 and the step C2/36ED, are the host's mover, called in this slot: the frame the script opens free roam (`13 7C
+  02 01`, an earlier block) the lead already reads the pad.
+* **The event's last frame is the walk's first** (the same function). On the frame an event hands the walk back `$0280`
+  is 0 again and `$0281` still 1, so 3419 zeroes the phase and the dispatch -- on `$0280` and the phase, C2/3449 -- is
+  the free roam's row 0: the init C2/34F8, which FALLS INTO the input frame. The lead reads the pad and takes its first
+  pixel on that frame. MEASURED on the rule's cartridge, playthrough leg 68, Down held: `$0280` 01 -> 00 on f23, `$0281`
+  on f24, and the lead's Y `$0E08` / `$0285` 0250 -> 0251 on f24 -- where the followers' own init (C2/3BC2, the same
+  compare) takes their spot from it.
+* **The scanner's state 0** (3279). `$0282` bit 0 is set with bit 1 by C2/34F8 and C2/3766 when C2/39AE finds bit 2 on
+  the cell's top pair. C2/32CD takes the first record armed -- bit 7 -- whose cell word & 3F7F is the lead's cell. Off
+  such a cell (bit 1 clear) `$1B58 = 0` and the three FFFF. State 1 is 32B7.
+* **C2/2A44's lists** (above `CtWorldLoadTriggers`). The event cells' record: the cell word -- bit 7 of its low byte arms
+  it -- and the script's index. The entrances come with the world's own blob (worldInit); the rest is read by
+  CtWorldLoadTriggers. No world has a count of 0 (all eight read 1 or more). The packet itself stays at $7F:0400
+  (2A44-2A6D: $0303 = 0400, $0305 = 7F, JSL C3/0002): its tail holds the event scripts the pointers name (world 4's
+  skyway, $7F:1A0D, leg 105).

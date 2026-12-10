@@ -288,3 +288,30 @@ The same micro-execution the rest of the family uses: seed a script byte at `$7F
 base pointers, `$71`/`$73`, run `C0/4590` to its RTS and compare `$1100`/`$1101`/`$1200`/`$1280`/
 `$1300`/`$1380`/`$1400`/`$1480`/`$1500`/`$1580`/`$1201`/`$1600`/`$1680`/`$1681`/`$1B01`/`$0C00`/
 `$0920`. Every input is a table or a byte the sweep can drive.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `h.ip = CtObjLoad(r, rom, romLen, idx, ip, 4) & 0xFFFF;`:
+
+  ```
+  C0/4590: load an NPC. The handler is LDA #04 / JSR C0/4557, and the rest is the object loader CtObjLoad (the
+  $E4:F023 descriptor walk, the C0/5C90 graphics dedup, the JSL C3/0002 decompression, the $71 heap cursor;
+  `ct.exe --sweeploader` checks it). #04 is the $1100,X state C0/4557 stamps at 4559 (CtObjLoad's `state`).
+  Two bytes: 459A STY $C7 spills Y after C0/4557's two INYs (455C, 458D) and both exits restore it (4667,
+  46DB LDX $C7), so the result is ip+2, which is also what CtObjLoad returns. Carry is always set (4669 and
+  46DD SEC / RTS); the only other paths are the diagnostic halts (LDX #imm / BRL C0/2E1E).
+  Op 0x83 is not this routine with state = 5: C0/46DF is a separate handler (stride $0A, descriptors at
+  $E4:F600, three bytes, an inline OBJ-slot allocation, a CMP #F8 early-out at 477A, JSR C0/E12A).
+  ```
+
+* `src/move.c`, above `static int ctLoaderWalk(uint8_t* r, const uint8_t* rom, int romLen, int idx, int id, int recBase,`:
+
+  ```
+  The descriptor walk, shared by the NPC loader (C0/45A3-4620), the PC loader (C0/449B-4518) and op 0x83 (C0/46E4).
+  The copies are the same instructions apart from the table offsets and, for op 0x83, the stride (5 vs 10); the NPC
+  and PC copies also reorder DEY DEY SEC / SEC DEY DEY, which has no effect. So the record base and the stride are
+  the only parameters: $E4:F023 for NPCs (past the seven PC records), $E4:F000 for PCs, $E4:F600 for op 0x83.
+  Returns the record's flat ROM offset (the NPC tail's dedup key).
+  ```

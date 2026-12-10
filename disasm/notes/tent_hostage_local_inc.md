@@ -99,3 +99,17 @@ tools/tent_hostage_cmp.py now grades `$1684`, `$1784` and `$011F` in all three d
 
 Not graded, for the record: Marle's sprite is drawn one 1-px step later on the cartridge than on the port (two frames at
 each pixel crossing, before and after the press alike, RAM identical) -- the drain's draw latency, not this defect.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `int CtVmLocalIncFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {`:
+
+  ```
+  The local inc / dec / set: ops 0x71/0x72/0x73/0x75/0x76/0x77, ROM C0/6C69 / 6C85 / 6CA1 / 6CBD / 6CD6 / 6CF0, on
+  the scene-local array $7F0200 + var*2 (stride 2, as op 0x12). Shared with the live VM. One skeleton: INY / TYX /
+  LDA $7F2001,X / REP #20 / AND #00FF / ASL A / TAX, the operation, INY / TYX / SEC / RTS: two bytes, SEC.
+  SEP #20 sits before the access in 0x71 (6C76), 0x73 (6CAE), 0x75 (6CCA) and 0x77 (6CFD), but after it in 0x72
+  (6C9B) and 0x76 (6CEA), so those two are 16-bit and also touch the byte above the variable.
+  ```

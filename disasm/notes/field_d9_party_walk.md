@@ -85,3 +85,29 @@ and the party stages the cartridge's C0:04DE bytes.
 * The `$7F0580` IP stack and `$1C00` are kept in the port's C state (`ret[]`, `prio`) and not mirrored to WRAM.
 * The 087 leg (no D9) moved one frame further from the real-time cartridge: the staging's frame (section 4), measured
   against the real-time oracle, whose lag frames the port does not have.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `static void ctVmPartyRelease(uint8_t* r, int dp, int xr, int lit) {`:
+
+  ```
+  C0/32C8 and its four copies: release one party slot's object. Ops 0xD9 and 0xDA hold five near-identical copies,
+  differing in the DP slot pair and the literal parked in $1180.
+    `xr`  the index the reads use. Op 0xD9's first copy loads it with a 16-bit LDX $97 (32CA); the other four use
+          TAX (3350, 33D7, 34A3, 34F6) on an 8-bit A with a zeroed high half. They differ only when $0198/$019A/
+          $019C is non-zero.
+    `lit` $171F / $173F / $175F for 0xD9's three slots, $16FF for both of 0xDA's.
+  ```
+
+* `src/move.c`, above `r[0x01C7] = (uint8_t)ip; r[0x01C8] = (uint8_t)(ip >> 8);      // 326C STY $C7 (16-bit)`:
+
+  ```
+  C0/326C: scatter the party. Seven bytes (three slots x two coordinates), driven by the phase counter
+  $7F03FC, which it reads and writes, so it re-enters on later frames:
+    phase 0      -> the first visit: release each occupied slot and stash its destination
+    phase 1..3   -> park at ip
+    phase >= 4   -> the completion check, the only path that consumes the seven bytes
+  The phase reaches 4 elsewhere (the drain that finishes the walk-off).
+  ```

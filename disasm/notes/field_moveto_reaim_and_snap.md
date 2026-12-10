@@ -273,3 +273,58 @@ phase 01 then 02 (C0:CA09, C0:C9CE), 01 by C0:5657 on f1193; `$0F07` 21, 9A, 0B.
 (its mover's own velocity) with the pair stale and the walk's frames. ct_vm.c mvArriveSnap305D writes the pair and,
 for the three ops, runs CtVmMoveStepAnim. Checks field-picture-tile-snap-reselects-the-animation-vs-cartridge and
 leg-window-tile-snap-anim-vs-cartridge.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `static int ctArriveSnap305D(uint8_t* r, int idx) {`:
+
+  ```
+  C0/305D: the arrival snap, reached from C0/515F when the move has reached its target tile and $1C81,X bit 0 is
+  set. Zeroes both velocities and moves the object one pixel per frame toward the tile's X centre and Y bottom,
+  arming $1A01 = 1. `$1800,X & $F0` is the pixel within the tile << 4 ($80 = centre, $F0 = bottom); #10/#F0 are
+  +/-1 px. Both axes can be armed in one call (307B/3082 fall through to the Y test).
+  Returns 1 = SEC (still snapping, the caller yields), 0 = CLC (in place, the move is done).
+  ```
+
+* `src/move.c`, above `int CtVmMoveSnap30B3(uint8_t* r, int idx) {`:
+
+  ```
+  C0/30B3: the $1C81 bit-1 alignment snap (sibling of C0/305D), shared with the live VM's move family (ct_vm.c
+  moveOp). The target index is in $01E9/$01EA (the caller's 16-bit STX $E9). Both compares use the 16-bit
+  position masked to $FFF0 (whole pixels); $01D9/$01DA holds the self side and ends holding sy past the X test.
+  Returns 1 = SEC (still aligning, the caller yields), 0 = CLC (aligned).
+  Note: tools/romdis.py desyncs inside this routine at 313C; decode it from the raw bytes.
+  ```
+
+* `src/move.c`, above `static void ctVmMoveActorOp(uint8_t* r, const uint8_t* rom, int idx, int ip,`:
+
+  ```
+  C0/5228, C0/52D3 and C0/536B: one move-toward-an-actor body in three variants (the same 152-byte shape).
+    `anim`   writes the facing $1600 and calls C0/5614 / C0/568B: ops 0x94/0x95 (5228) and 0x98/0x99 (536B);
+             not ops 0x9E/0x9F (52D3), which run the collision test on the old facing as op 0xA1 does.
+    `legged` keeps the $1A80 leg counter and takes its ticket from the script byte at ip+2 instead of $1000:
+             ops 0x98/0x99 only, which is why they are three bytes.
+  Note: C0/568B reloads X = $6D itself, so every arm that calls it acts on self whatever X held.
+  ```
+
+* `src/move.c`, above `if (r[0x1A01 + idx] != 0) {                       // 4F63 LDA $1A01,X / 4F66 BEQ ->4F6B`:
+
+  ```
+  C0/4F61: move to an absolute tile. Park-on-op: it consumes its three bytes only on the visit that declares
+  arrival; every other visit re-parks on the op. Five paths, one of them SEC.
+  C0/5084 (op 0x97) is the same routine with each operand fetch replaced by REP #20 / AND #00FF / ASL A /
+  TAX / SEP #20 / LDA $7F0200,X (an 8-bit read of the scene-var array, stride 2). From 50B9 on its bytes
+  equal op 0x96's from 4F7A.
+  ```
+
+* `src/move.c`, above `r[0x01E3] = (uint8_t)ip; r[0x01E4] = (uint8_t)(ip >> 8);      // 3546 / 354F STY $E3`:
+
+  ```
+  C0/3546 and C0/354F: perpetual wrappers around op 0x94 / op 0x95:
+    3546 STY $E3 / JSR C0/5215 / LDX $E3 / CLC / RTS
+    354F STY $E3 / JSR C0/5410 / LDX $E3 /       RTS
+  STY $E3 is 16-bit ($01E3 and $01E4). LDX $E3 discards the inner handler's IP (hence perpetual), but its
+  writes stand. 0xB5 has a CLC before its RTS and always yields; 0xB6 passes the inner carry through.
+  ```

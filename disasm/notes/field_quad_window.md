@@ -147,3 +147,18 @@ From `src/field.c` (the colour pass).
 * **The fixed colour on the map (`g_colFixMap`), the writes.** FD/C6E7 `LDA $21 / STA $152D / LDA $000BE0 / STA $152C /
   STA $1530`; the NMI's own write is `E0` then `$0121`, C0/EC3D-EC45. On loc 19F (leg 122 f61500 + 24) `$0121` walks
   23..21 / 61..64 (op 0xF1's fade, C0/1F5A); the port drew no math there before.
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **C0/1F5A, the colour-math fade** (`src/ct_vm.c`, above `if (head && !parked && !sc->loadFadeIn && (r8(sc->mem, 0x7E0118) & 0x08)) {`):
+
+  ```
+  C0/0C81 LDA $18 / BIT #08 / BEQ / JSR C0/1F5A, right after the brightness: the colour-math fade that op 0xF1's
+  transition arm requests (3D3D `LDA #18 / TSB $18`). It walks COLDATA's shadow $0121 one step toward $0122 every
+  $0123 + 1 frames ($0124 the countdown) and, on reaching it, clears bit 3, the bit op 0xF3 waits on:
+    1F5A LDA $21 / CMP $22 / BEQ ->1F82                   1F82 LDA #08 / TRB $18 / RTS
+    1F60 BCS ->1F72 (above: down)                         below: up
+    1F62/1F72 LDA $24 / BEQ / DEC $24 / RTS               the countdown, then
+    1F69/1F79 LDA $23 / STA $24 / INC $21 (DEC $21)       reload it and step
+  ```

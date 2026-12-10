@@ -292,3 +292,15 @@ field-picture-chest-lid-opens-on-the-irqs-frame-vs-cartridge.
   main loop does not run in a battle, on the overworld, under a menu or on a C0/2848 ramp frame (it calls C0/00BF
   alone), and C0/00A4 not while C0/1770 holds the loop (mlHead: the ALIGN and STYLE frames, and the RESUME frame that
   re-enters at C0/00A7). On the ENTER frame it does run, and 0D3E's door arm sits ahead of 16DC -> 1770.
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `if (r[0x012D] == 0) {                                  // 3643 / 3645 BNE -- non-zero continues`:
+
+  ```
+  C0/3643 / 36AA / 36DD: the decision-box request and wait. Four arms over one issue tail at C0/3674, entered
+  at its first instruction. The three differ only in the value put in $0130 (0, 1 or 2: STZ $30 vs LDA #0n /
+  STA $30, with the branch displacements shifted to match).
+  Not the 0xBB/0xC1/0xC2 family (ctVmTextRequest): this one is three bytes, reads a second operand, writes
+  $0130 in the prologue, and writes two more bytes on completion.
+  ```

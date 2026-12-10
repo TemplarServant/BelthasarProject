@@ -522,3 +522,52 @@ SAME after all three.
   step is computed on copies and handed to his B0 (the ticket, CtSceneLeadDeferStep), as the explore-on busy branch
   above does. MEASURED on the rule's cartridge, playthrough leg 93 (f26684: `$1182` 0435 and `$1882` 0C77 -> 0C57 in
   the same frame); the port stepped a frame later.
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **C0/31B1, the push: the listing** (`src/ct_vm.c`, above `static void vmTouchPush(CtScene* sc, int obj) {`):
+
+  ```
+  C0/31B1, the push: C0/3154's tail (31AD `JSR C0/31B1`), run whether or not the touch installed fn2. A touched object
+  whose $1B01,X has bit 1 is shoved one tile the way the lead faces, by the engine's own program: C0/5D68's six
+  bytes at $7F3780 (C0/5D26's MVN), `96 tx ty / FF 9D / 00` (move to the tile, clear the latch, Return).
+    31B1 LDA $54 / BIT #02 / BNE -> RTS            one push at a time: the latch FF 9D (C0/41DC `LDA #02 / TRB $54`) clears
+    31BC LDA $1C00,X / BEQ -> RTS                  an object already at priority 0 (being pushed) is not pushed again
+    31C4 LDY $EB / LDA $1B01,Y / BIT #02 / BEQ     not pushable
+    31CD LDX $97 / LDA $1600,X                     the lead's facing: 0 up (3202), 1 down (3217), 2 left (31ED), else right
+                                                   (31DA) -- the tile word (Y << 8 | X) of the object's tile bytes, +-1 on
+                                                   that axis in 8 bits; up from row 0 or left from column 0 refuses
+    LDA $7E7040,X / BMI -> RTS                     the tile there mover-solid: refused (the word is not masked)
+    3228 STA $7F3781 (the program's operands); `$7F0580[$1C00 * 80 + $EB]` := `$1180,X` (the running IP, saved at its
+    own priority); `$1180,X` := 177F, `$1C00,X` := 0, STZ $1A80 / $1A01 / $1001; `LDA #02 / TSB $54`.
+  ```
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `void CtVmTouchRedirect(uint8_t* r) {`:
+
+  ```
+  ---- C0/3154: the player's touch redirect ----
+  Op 0xB0's state-0 arm ends 304A LDX $6D / 304C LDA $1600,X / 304F JSR C0/5B8D / 3052 BCC / 3054 JSR C0/3154.
+  C0/5B8D sets carry iff $01EB bit 7 is clear, i.e. the touch latch holds an object index rather than the $80
+  that C0/881E re-arms each frame (304C's LDA is dead: 5B8D overwrites A). This is how a walking NPC's script is
+  preempted into its encounter.
+  C0/3154 is op 0x02's call arm with the target taken from $01EB and both priority and function slot fixed at 2;
+  its guard LDA $1C00,X / CMP #03 / BCC is op 0x02's newp < cur with newp = 2.
+  Not ported: the tail C0/31B1 (called at 31AD on both non-reject paths), gated on $0154 bit 1: a tile-based shove
+  of the touched object through $7E7040 with four facing arms. `ct.exe --sweeptouch` sets that bit so the ROM's
+  BIT #02 / BNE ->31BB skips it.
+  ```
+
+* `src/move.c`, above `int st = r[0x1100 + idx];`:
+
+  ```
+  The IP pairing mirrors B1/B2: 3002 returns with the IP unchanged (0xB0 is the perpetual player-control op
+  a PC's script sits on), and 2FFD's INX advances it by one.
+    3004  $0138 non-zero -> CLC, nothing applied
+    3012  $1100,X == 0 -> 3040: arm $1A01 = 1, then JSR C0/9E29
+    3015  == 1 -> C0/A26B ; 3018 == 2 -> C0/A2CE. Not ported: both trap (arming the ticket without the
+          handler would move the object with a stale velocity).
+    301A  >= 3 -> nothing
+  ```

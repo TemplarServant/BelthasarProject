@@ -181,3 +181,20 @@ op-4E target `$C6:E27E`; the attract's world-0 leg leaves after ~40 frames where
 skips the cartridge's 65 M B.C. visit (087 -> 1B1 -> **1F3** -> 1B1 -> 1B0) -- CLOSED 2026-09-14: op 0xDF ran as
 0xDD and the hub fell through into its next state (field_op_e0_fadechange.md section 4).
 
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+
+* **The draw list** (above `OW_DRAWLIST_N`). Every path that parks at C2/0EC9 calls C2/0B53 (enqueue); the expiring DEC
+  (C2/0EC2) does not. C2/0B53 copies the object's X (+14), Y (+18), attr (+0F), tile base (+10) and descriptor into a
+  free node and sorts it in (C2/0B98). So an object is visible iff its anim sub-VM ran this frame (op 0x38 waits without
+  the C2/0E1D tick, op 0x39 with it).
+* **The OAM shadow** (above `owW16s`). C2/032E `STZ $4D` and C2/0330 `JSR C2/034D` park every OAM entry (Y = $E0, high
+  table 0); after the object pass C2/0336 `JSR C2/0CEA` walks the list. A descriptor is [count] then count x {s8 dX, s8
+  dY, word2}; the sprite is at the node's X/Y plus dX/dY, minus the BG2 scroll ($22/$28, wrapped into -$300..$2FF /
+  -$200..$1FF) when attr bit 7 marks world coordinates, and is dropped outside x -15..255, y -15..223. The OAM word is
+  word2 + the tile base, OR the attr's bits 1-5 (palette, priority) in the high byte; the high table gets X bit 8 and the
+  size (the tile base's high byte, bit 6). The next NMI DMAs the $0220 bytes to OAM (C2/0184), so the screen shows the
+  previous frame's build. The decoder's direct-page words are written as the ROM writes them (16-bit except
+  $00/$13/$16/$57, in its order): C3/02DD (the seed) folds $0008 into $0386 when the field's window wipe runs after the
+  world (16E, the attract).

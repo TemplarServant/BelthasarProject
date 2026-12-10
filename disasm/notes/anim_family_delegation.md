@@ -210,3 +210,49 @@ port already runs (move.c ctFolInline / ctAnimIdleChain). None of it writes `$17
 measured it: Marle's and Lucca's `AA 00` keep mode 01 past their RETURN to the leg's end, and the reset made the
 trail's walk a step late (95-200 px every 7 frames). This scene's check stays green without the arm. The mutations of
 the checks that guarded it now put a reset back at the RETURN.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `int CtVmAnimFamily(uint8_t* r, const uint8_t* script, int ip, int idx, CtHRet* out) {`:
+
+  ```
+  ---- The animation family: C0/2E67 (0xAA), 2E8F (0xAE), 2E87 (0xB3), 2E8B (0xB4), 2E9A (0xAB), 2F01 (0xB7),
+  2F71 (0xAC) ----
+  Shared with the live VM (ct_vm.c step()). The blocking ops complete on $7F0B01,X, the byte C0/2E9C branches on,
+  which the frame legs (CtAnimTimerTick's CA4F ping-pong and CtFieldFrameLookup's CBA4 arm) drive 2 -> 1. Operands
+  are read through `script` as in CtVmItemFamily. Returns 1 if `script[ip]` is in the family (and fills *out).
+  ```
+
+* `src/move.c`, above `r[0x1680 + idx] = 0x00;                               // 2E93`:
+
+  ```
+  C0/2E8F: a fourth entry into the same tail. Unlike 0xB3/0xB4 (LDA #imm / BRA ->2E6D) it stores $1680,X
+  itself and branches to 2E74, past 2E72 LDA #01, so $1780,X receives the 0 still in A:
+      0xB3 -> $1680=0, $1780=1     0xB4 -> $1680=1, $1780=1     0xAE -> $1680=0, $1780=0
+    2E8F A6 6D       LDX $6D
+    2E91 A9 00       LDA #00
+    2E93 9D 80 16    STA $1680,X
+    2E96 A9 00       LDA #00
+    2E98 80 DA       BRA -38 -> 2E74
+  $1780 is the anim mode the drain tree branches on (and op 0xAC gates on).
+  ```
+
+* `src/move.c`, above `r[0x1680 + idx] = 0x01;                               // 2E6F with A = 1`:
+
+  ```
+  The third entry into the shared tail:
+    2E6D A6 6D       LDX $6D
+    2E6F 9D 80 16    STA $1680,X   <- the only thing the three entries differ in (A)
+    2E72 A9 01       LDA #01
+    2E74 9D 80 17    STA $1780,X
+    2E77 9E 01 16    STZ $1601,X
+    2E7A A9 00       LDA #00
+    2E7C 9F 01 0B 7F STA $7F0B01,X
+    2E80 9E 81 16    STZ $1681,X
+    2E83 BB E8 38 60 TYX / INX / SEC / RTS
+  The tail exits TYX / INX (one INX), so the IP delta depends on whether the entry moved Y: 0xAA (2E67) opens
+  with INY for its operand (ip+2); 0xB3 (2E87) and 0xB4 (2E8B) leave Y alone (ip+1, carry set). 2E8D `80 DE`
+  targets 2E6D. No operand.
+  ```

@@ -747,3 +747,28 @@ Detail that stood as comments in `src/field.c` (the field's palette pages, the w
   other record FD/C124 writes there too (B = $7F), the text box's among them: channel 4's two window blocks `$1524` =
   05 00 00 00 (BG1 + BG3: the text's lines) and `$1528` = 01 00 00 00 (BG1 alone: the band's edges), which the tables
   FD/C2C1 builds point the box's lines at.
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The in-string pause in the box machine (C0/21A8)** (`src/ct_vm.c`, above `void CtSceneTextboxPause(CtScene* sc, int n) {`):
+
+  ```
+  The typewriter met an in-string pause (`03 n`, C2/5945: $0215 = 03, $0216 = n): C0/2176 -> 21A8.
+    n != 0: `STA $4202 / LDA #0F / STA $4203` -> $0134 = n * 15, `LDA #07 / STA $29`, then 21A3 `LDA #01 / STA $36`
+    n == 0: 21AB `BEQ ->21D8`: `$29 = 7 / $36 = $81`, $0134 left as it stands (0 after a pause ran out: the box closes
+            on the next frame, 2096 -> 2081; FFFF if the last thing was a press-wait: the press spends it and closes)
+  The countdown and what follows it are state 7's (the box machine, above).
+  ```
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `if (r[0x012D] == 0) { h.ip = ip; h.carry = 0; h.ok = 0; *hp = h; return; }`:
+
+  ```
+  C0/3570: arm a dialogue/text request and wait on it (3207 static sites in the 504 scenes). Four arms;
+  only one consumes the op's two bytes.
+  Arm 1: 3570 LDA $2D / 3572 BNE ->357A continues when $012D is non-zero. With $012D == 0 it falls into
+  3574 LDX #$7FE0 (16-bit immediate) / 3577 BRL C0/2E1E: forced blank, NMI and IRQ off, CGRAM painted from
+  X, then BRA -2 forever, a fatal-error hang. $012D is a required precondition; the port traps.
+  ```

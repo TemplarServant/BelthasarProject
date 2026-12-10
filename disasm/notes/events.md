@@ -432,3 +432,254 @@ trail, and on-screen dialogue — no ROM touched. (A full native field would sti
   page-flip; shop/equipment menus behind the "buy?" decisions.
 - Deeper populated states: capture flags from an oracle savestate / recorded input movie at a
   story point, then `Belthasar --loadflags` (mash only reaches the early game).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `struct { int len, sw; } K;`:
+
+  ```
+  Nine handlers, all INY-driven, SEC and straight-line, varying in source, destination and store width:
+
+    op  len  source                       destination            store
+    50   4   immediate word  @ip+1        local[byte @ip+3]      16-bit
+    51   3   local[byte @ip+1]            local[byte @ip+2]       8-bit
+    52   3   local[byte @ip+1]            local[byte @ip+2]      16-bit
+    53   4   global[word @ip+1]           local[byte @ip+3]       8-bit
+    54   4   global[word @ip+1]           local[byte @ip+3]      16-bit
+    55   2   global[0], read 8-bit        local[byte @ip+1]       8-bit
+    56   4   immediate byte  @ip+1        global[word @ip+2]      8-bit
+    58   4   local[byte @ip+1]            global[word @ip+2]      8-bit
+    59   4   local[byte @ip+1]            global[word @ip+2]     16-bit
+
+  A local index is a byte and is doubled (ASL A, stride 2, the array of ops 0x12 and 0x71..0x77); a global
+  index is a word used raw. The 8/16-bit pairs (0x51/0x52, 0x53/0x54, 0x58/0x59) differ only in where SEP #20
+  sits relative to the store.
+  ```
+
+* `src/move.c`, above `static int ctVmCompare(const uint8_t* r, int mode) {`:
+
+  ```
+  C0/6467: the comparison predicate table the conditional branches dispatch through (6307 / 6433 JSR ($6467,X),
+  X = mode*2). Each handler exits CLC when the predicate holds (the shared exits C0/64B3, C0/651F) and SEC when
+  not, so the branch ops jump on SEC ("jump if not").
+  Sixteen modes: 0-7 compare the 8-bit $01D9 with $01DB; 8-15 are the same predicates on the 16-bit pairs
+  $01D9/$01DA vs $01DB/$01DC (each opens with REP #20: C0/64CF, 64DB, 64E7, 64F5, 6503, 6511, 6523, 652F).
+  Note: src/ct_vm.c's cmp_ masks the mode with & 7.
+  ```
+
+* `src/move.c`, above `static void ctVmBranchTakenAt(uint8_t* r, int base, CtHRet* h) {`:
+
+  ```
+  C0/6349: the taken-branch tail shared by ops 0x12 (630A BCS ->6349) and 0x16 (6436 BCC ->643B / 6438 BRL ->6349):
+    6349 REP #10 / LDX $C3 (the spilled base) / 634D LDA $7F2001,X (the displacement) / 6351-6356 STA $D9 (16-bit,
+    overwriting the compared value) / 6358 TXA / CLC / ADC $D9 / TAX / 635F SEC.
+  The base is whatever the op spilled to $01C3, the displacement's own address: ip+4 for ops 0x12, 0x14, 0x15 and
+  0x16, ip+5 for op 0x13 (a two-byte immediate comparand).
+  ```
+
+* `src/move.c`, above `int lo = script[(ip + 1) & 0xFFFF];         // 67A4 / 67A8`:
+
+  ```
+  C0/6792 / C0/67C7: read a byte (0x48) or word (0x49) through the pointer the shared prologue C0/67A2 stages at
+  $01CD-$01CF (op 0x4A writes through $01D0-$01D2). They differ only in where SEP #20 sits: 6795 before the load
+  (0x48, one byte), 67D0 after the store (0x49, two). Five bytes, SEC.
+  67BD STX $D9 is 16-bit (REP #20 comes after, at 67BF): ip+4 spills to $01D9/$01DA, and the exit advances from
+  679D LDX $D9 (ip+4, then INX).
+  ```
+
+* `src/move.c`, above `int o1 = script[(ip + 1) & 0xFFFF];`:
+
+  ```
+  Eleven read-modify-write handlers on $7F0200 + index*2, all SEC, all three bytes except 0x60 (four):
+
+    op  source                          op    width
+    5B  immediate byte  @ip+1           +=     8
+    5E  local[byte @ip+1]               +=    16
+    5F  immediate byte  @ip+1           -=     8
+    60  immediate word  @ip+1           -=    16   (four bytes; dst index at ip+3)
+    61  local[byte @ip+1]               -=     8
+    63  C0:$FF20[byte @ip+1]            |=     8
+    64  C0:$FF28[byte @ip+1]            &=     8
+    67  immediate byte  @ip+1           &=     8
+    69  immediate byte  @ip+1           |=     8
+    6B  immediate byte  @ip+1           ^=     8
+    6F  immediate byte  @ip+1           >>=    8   (a loop: `LSR A / DEC $D9 / BNE`)
+
+  0x63 and 0x64 read the bit-mask tables of ops 0x65/0x66 without their AND #0F, so the full operand byte
+  indexes them and can run past the sixteen entries; 0x69 and 0x67 use the operand raw.
+  0x6F's count is a do-while (6C5B LSR A / 6C5C DEC $D9 / 6C5E BNE): a count of 0 shifts 256 times.
+  ```
+
+* `src/move.c`, above `int o1 = script[((ip + 1) & 0xFFFF)];                    // 3D09`:
+
+  ```
+  C0/3D07: stage a colour-math transition. $0BDF is the shadow of $2131 (CGADSUB; read only at C0/A515), so
+  the operand splits as CGADSUB does: top three bits subtract/half/backdrop (#E0), low five the layer mask
+  (#1F). #17 = add and #97 = subtract on the same layers. It only stages: $0118 |= 0x18 requests the transition
+  and the main loop runs it; op 0xF3 waits on bit 3.
+  Five arms; the INX at 3D0F onto the second operand is skipped when the first is zero, so that arm takes two
+  bytes and the others three.
+  ```
+
+* `src/move.c`, above `if (getenv("PORTRUN_CLAIMS")) printf("  OP0A  self=%02X tgt=%02X/n", idx, script[ip + 1]);`:
+
+  ```
+  C0/6254: despawn. Writes another object's state (C0/A88D then deactivates it on the bit-7 reject).
+    6254 INY / TYX / TDC / XBA        (zeroes C's high byte for the 16-bit TAX)
+    6258 LDA $7F2001,X                operand 1 = the target object index
+    625D LDA #80 / 625F STA $1100,X   state = $80 (bit 7 = inactive)
+    6262 LDA #00 / 6264 STA $1A81,X   visibility = 0, the byte op 0x91 clears
+    6267 BRA ->6247 = TYX / INX / SEC / RTS
+  Two bytes, ip+2, carry set. Both stores are plain assignments.
+  ```
+
+* `src/move.c`, above `int tgt = script[ip + 1];        // 626D`:
+
+  ```
+  C0/6269: disable an object: set bit 7 of $1000,X for the target the operand names.
+    6269 INY / TYX / TDC / XBA / LDA $7F2001,X / TAX
+    6272 LDA $1000,X / ORA #80 / STA $1000,X
+    627A CPX $6D / 627C BNE ->6247    -> TYX / INX / SEC / RTS   (ip+2, continue)
+    627E TYX / INX / CLC / RTS                                   (ip+2, yield)
+  Disabling another object continues; disabling self yields the visit.
+  ```
+
+* `src/move.c`, above `int val;`:
+
+  ```
+  C0/653B and C0/654E: load this object's result word $7F0A80,X, joining at C0/655C LDX $6D / STA
+  $7F0A80,X / SEP #20 / TYX / INX / SEC.
+    0x19: operand = a local index; 6548 LDA $7F0200,X after ASL A (stride 2), 16-bit (REP #20 from 6541), so
+          it takes the whole word, unlike op 0x4F's 8-bit store into the same array.
+    0x1C: a 16-bit index read at 6552 and used raw against the global page $7F0000; one more INY (6556), so
+          three bytes.
+  The store at 655E is 16-bit either way ($7F0A80+idx and +idx+1).
+  ```
+
+* `src/move.c`, above `if (op == 0x47) {`:
+
+  ```
+  C0/66B2..6790: the button-branch family, seventeen slots and two shared tails, each testing one bit of one
+  byte:
+    bit clear -> 66D0: read the displacement at ip+1 and jump to ip+1+disp (SEC)
+    bit set   -> 6701 / 6784 (both INY / TYX / SEC / RTS): fall through to ip+2
+  Ops 0x30-0x39 use LDA $00F8 (absolute, DB = $00): $7E:00F2 / $7E:00F8, the live pad. Ops 0x3B-0x44 use
+  LDA $51 (direct page, DP = $0100): $7E:0150 / $0151, the latched edge, and only they consume their bit (TRB
+  on the taken path, hence AND instead of BIT).
+  0x47 is not a branch: C0/6788 stores the operand to $016B and falls into the 6784 tail.
+  ```
+
+* `src/move.c`, above `r[0x0154] = (uint8_t)(r[0x0154] | (op == 0x2A ? 0x04 : op == 0x2B ? 0x08 : 0x10));   // 3ED8`:
+
+  ```
+  C0/3ED6 / 3EDE / 3EE2: set a bit in $0154. Three entries into one tail:
+    3ED6 A9 04        (0x2A, falls into 3ED8)
+    3EDE A9 08 80 F6  (0x2B)      3EE2 A9 10 80 F2  (0x32)
+    3ED8 TSB $54 / TYX / INX / CLC / RTS
+  TSB ORs, so the bits are independent. Y never moves, so these are one-byte ops; the tail exits CLC (yield).
+  Op 0xDA tests bit 0 of the same latch and TRBs it on completion.
+  ```
+
+* `src/move.c`, above `int d = r[0x12001 + ((ip + 1) & 0xFFFF)];`:
+
+  ```
+  C0/62B5: jump forward. 62C2 TXA takes X = ip+1 (the operand's own address) and 62C4 ADC $D9 adds the
+  operand, so the target is ip + 1 + operand.
+    62B5 C8 INY / 62B6 BB TYX / 62B7 BF 01 20 7F LDA $7F2001,X
+    62BB C2 20 REP #20 / 62BD 29 FF 00 AND #00FF / 62C0 85 D9 STA $D9
+    62C2 8A TXA / 62C3 18 CLC / 62C4 65 D9 ADC $D9
+    62C6 AA TAX / 62C7 E2 20 SEP #20 / 62C9 38 SEC / 62CA 60 RTS
+  ```
+
+* `src/move.c`, above `int px = r[0x12001 + ((ip + 1) & 0xFFFF)] | (r[0x12001 + ((ip + 2) & 0xFFFF)] << 8);`:
+
+  ```
+  C0/4C27: place at an absolute pixel position. Five bytes; both coordinates are 16-bit reads:
+    4C27 INY / TYX / 4C29 REP #20 / 4C2B LDA $7F2001,X   -- 16-bit, from ip+1
+    4C31 STA $1800,X                                      -- 16-bit: sub-pixel and tile
+    4C34 INY / 4C35 INY / 4C37 LDA $7F2001,X              -- 16-bit, from ip+3
+    4C3D STA $1880,X
+  The low byte of each store is the sub-tile offset and the high byte the tile index (op 0x8B writes
+  $1801/$1881 directly and fills $1800/$1880 with its literals).
+  ```
+
+* `src/move.c`, above `if (r[0x0117] & 0x01) { h.ip = ip; h.carry = 0; h.ok = 1; break; }          // 3A87 -> 3AAA`:
+
+  ```
+  C0/3A83: a request/ack rendezvous on $0117/$0118 bit 0. Three bytes, always CLC; only one arm moves the IP:
+    $0117 bit 0 set -> 3AAA: park on this byte, no writes (the request is in flight).
+    $0118 bit 0 set -> 3AAD: LDA #01 / TRB $18 clears the ack and advances ip+3 (CLC / TYX / INX x3).
+    otherwise       -> 3A8F: issue: stage both operands, ORA #21 into $0117 (bits 0 and 5), STZ $011F, then
+                       fall into 3AAA and park.
+  The ack is raised inside bank $C0 (LDA #01 / TSB $18 at C0/18BF and C0/18D4).
+  ```
+
+* `src/move.c`, above `int v = r[0x12001 + ((ip + 1) & 0xFFFF)];          // 3CD2`:
+
+  ```
+  C0/3CD0: screen fade / brightness. Two bytes, CLC on both arms, selected on the operand's low nibble:
+    low != 0 -> $011C = $011D = low, $011B = high, and LDA #02 / TSB $18 arms the wait op 0xF2 spins on
+                (a timed fade).
+    low == 0 -> $0119 = high only: an immediate set of the brightness byte.
+  Both exits are ip+2 (3CD6 INX runs before the split). $0119 is the screen brightness.
+  ```
+
+* `src/move.c`, above `int o1 = r[0x12001 + ((ip + 1) & 0xFFFF)];         // 6B7A`:
+
+  ```
+  C0/6B76 and C0/6BA4: set and clear a bit in the global flag page. Three bytes: operand 1 selects the bit,
+  operand 2 is the byte index.
+    mask = C0:$FF20[operand1 & $0F]   (0x65, an OR mask)
+    mask = C0:$FF28[operand1 & $0F]   (0x66, an AND mask)
+    page = bit 7 of operand 1: 6B88-6B8C LDA $DB / ROL A / ROL A / AND #01 puts the original bit 7 in bit 0
+      whatever the incoming carry. 6B8E XBA parks it in B, so the 8-bit LDA of operand 2 and the 16-bit TAX at
+      6B95 give X = page*256 + operand2; the address is $7F0000 + X.
+  The index is the whole low nibble. $FF20 is `01 02 04 08 10 20 40 80 FE FD FB F7 EF DF BF 7F` and $FF28
+  starts at its ninth byte, so $FF28[8..15] runs into `00 00 01 00 02 00 03 00`: a low nibble >= 8 makes 0x65
+  OR with an AND mask and 0x66 AND with 0-3, as in the ROM. Both tables are read from `rom`.
+  ```
+
+* `src/move.c`, above `int sc = r[0x12001 + ((ip + 1) & 0xFFFF)];        // 3FB1`:
+
+  ```
+  C0/3FAF: the screen-mode op. 3FB7 CMP #90 / 3FB9 BCS ->4000 splits it:
+    subcmd <  $90  the mode switch: a fade loop with JSL $FD:FFF7, then 3FD6 LDX #06FF / TXS resets the stack
+                   and it never returns to the runner (JML $C3:0000 or one of four JML $FD:xxxx stubs).
+                   Not ported: the port traps.
+    subcmd >= $90  4000..400D: indexes the 16-entry table at C0/400E and ends 400C CLC / RTS, so every
+                   returning sub-handler yields, with the IP the sub-handler left in X.
+  $01DF = subcmd is written first on every call, so the trapped arms commit it too.
+  ```
+
+* `src/move.c`, above `if (r[0x1D00] == 0) {`:
+
+  ```
+  C0/3E30: a three-state op on the counter $1D00, each arm with its own IP:
+    $1D00 == 0 -> 3E41: arm: both operands doubled (ASL A) into $1D02/$1D03, INC the counter, clear $011F,
+                  then 3E59 TYX / CLC parks on this byte.
+    $1D00 == 1 -> 3E36 BEQ ->3E59: park, no writes (the wait).
+    otherwise  -> 3E38: clear the counter and advance three bytes, SEC.
+  ```
+
+* `src/move.c`, above `r[0x1A81 + r[0x12001 + ((ip + 1) & 0xFFFF)]] = (uint8_t)(op == 0x7C ? 0x01 : 0x00);`:
+
+  ```
+  C0/4CEC and C0/4CF9: the other-object entries into the 4CD9 tail. They TAX an operand, so the store lands
+  on that object's $1A81:
+    4CEC INY / TYX / TDC / XBA / LDA $7F2001,X / 4CF4 TAX / LDA #01 / BRA ->4CD9
+    4CF9 the same with #00
+  Two bytes each (the extra INY), and the tail's CLC yields the visit as for self.
+  ```
+
+* `src/move.c`, above `int dst = r[0x12001 + ((ip + 1) & 0xFFFF)] | (r[0x12001 + ((ip + 2) & 0xFFFF)] << 8);  // 684A`:
+
+  ```
+  C0/6846: copy an inline script blob to WRAM. Two arms differing in one byte (6872 MVN $7F,$7F vs 6897 MVN
+  $7E,$7F), chosen by a destination-bank operand tested CMP #7E: only the literal $7E takes the second.
+  Layout: `4E <dst16> <dstbank> <len16> <data...>`. The data is inline, so the returned IP is ip+6+count,
+  which the ROM recovers as TXA / SEC / SBC #2001 after the MVN.
+  The count is len - 3 (three 16-bit DEC A at 685F-6864) and MVN moves count+1, so len-2 bytes; a len below 3
+  wraps and moves most of a bank, as in the ROM.
+  ```

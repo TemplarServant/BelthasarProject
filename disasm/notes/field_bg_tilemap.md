@@ -408,3 +408,97 @@ packets); the code keeps the ROM reference and points here.
   fill's scratch -- $7E:C800.., the builders' direct page -- is the VM's WRAM, as on the cartridge. C0/74C7-74D1, the
   tail of the entry's C0/74A6 (after the camera's window): `REP #20 / STZ $99 / STZ $9B / STZ $9D / SEP #20 / BRL
   7F9A` -- each tilemap's origin back at column 0, row 0 (87F1's 7F9A names the addresses).
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The half-camera map mode's BG2 committers** (`src/ct_vm.c`, above `if (i < 2 && (s[0x0BC9] & 0x80)) {`):
+
+  ```
+  The half-camera map mode steps BG2 on a 32 px phase. 93F5 `LDA $0BC9 / BMI ->9408` swaps BG2's four committers:
+    C0/95E3 (X+) per pixel: old = $94; == 1F -> INC $12 / INC $14 / TSB $76 #02 / A = FF; == 0F -> the same, A = 0F;
+         INC A / STA $94 / AND #01 / BNE -> skip / LDX $8B / INX / STX $8B
+    C0/9619 (X-): old == 0 -> DEC $14 / DEC $12 / TSB $77 #02 / A = 20; == 10 -> the same, A = 10; DEC A / STA $94 /
+         even -> DEX $8B        C0/964D / C0/9683: the same on $97, $16/$18, $74/$75 and $8D.
+  So the counter moves on every other pixel of BG2's motion (half the camera). BG3 keeps its ordinary
+  committers (96B7..), and no normal arm needs the phase for its counter.
+  ```
+
+* **C0/A385-A4FB, the layer-scroll setup, and C0/74AC-74C5** (`src/ct_vm.c`, above `static void layerHalfWindow74AC(uint8_t* s) {`):
+
+  ```
+  C0/A385-A4FB, the location load's layer-scroll setup from the decompressed map header at $7E:B500
+  (md[0..5]). DP = $1D00. Three bytes decide whether BG2/BG3 scroll on their own:
+    A385 LDA $7EB501 / STA $50                         ; md[1]
+    A3A7 LDA $50 / BIT #20 / BNE -> LDA #04 / STA $36   ; bit $20 -> BG3 detached from the camera
+         (else STZ $36) ; A3B5 BIT #10 / BEQ / ORA #02  ; bit $10 -> BG2 detached
+    A459 LDA $36 / STA $35
+    A45D LDA $7EB502 / BEQ ->A4AD                      ; md[2] -- BG2's own speed, when non-zero:
+         AND #07 / BEQ / TAY / LDA #01 / (DEY/BEQ/ASL A/BRA) / STA $37   ; X = 1 << (code-1)
+         BIT #08 / BEQ / LDA $37 / EOR #FF / INC A / STA $37              ; bit 3 = X negative
+         AND #70 / BEQ / LSR*4 / (same) / STA $38                          ; Y code, bit 7 = Y negative
+         A4A5 LDA $35 / ORA #02 / STA $35
+    A4AD LDA $7EB503 ...                                ; md[3], the same encoding -> $39/$3A, $35 |= 4
+  Speeds are signed 4.4 px per frame, consumed every frame by C0/9252/928E (camCommit93E1). Example:
+  loc 0AD md[2] = $56 -> $1D37 = 20, $1D38 = 10, i.e. (+2,+1) px per frame.
+  C0/74AC-74C5, run by the entry (74A6) after 7506/7553 when $0BC9 is negative: BG2's streamer window at half
+  the camera, `$12 = ($0A >> 1) & FE`, `$14 = $12 + 20`, `$16 = $0E >> 1`, `$18 = $16 + 1C` (chip units).
+  ```
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `static uint8_t* gBgW;                                    // $2180's cursor ($2181-$2183 = the buffer`:
+
+  ```
+  The field's BG tilemaps in VRAM: the entry's fill and the camera's edge streamer
+  (disasm/notes/field_bg_tilemap.md sec. 7)
+  ============================================================================================================
+  Every field BG has a 64x32 tilemap (FD/C0D7), and the picture is what VRAM holds in it. The ROM never redraws a
+  whole one while a room scrolls: the entry fills a 32x32 window at the camera (C0/75E9 / 78EC / 7CB5, DMA'd by
+  C0/7F62), and from then on each layer that crosses an 8-pixel boundary gets ONE row or column built from the WRAM
+  map into a buffer and DMA'd at the next NMI to its place in the layer's ring. The ring's place is the layer's own
+  (its origin, $1D99-$1D9E, stepped with its own scroll); the map cells are the CAMERA window's ($1D0A / $0C / $0E /
+  $10) for all three layers -- only the half-camera mode gives BG2 a window of its own ($12-$18). So a layer a script
+  scrolls apart from the camera (op 0xE6's drift) takes the camera's edge into its own ring: MEASURED, the rule's
+  cartridge, loc 0A3 (playthrough leg 86, f16431-f16446, the three layers drifting 16 px left after BG1 alone went
+  80 px right): BG2's ring columns 63 and 62 take the map's chip columns 9 and 8 -- metatile 4, `5945 5944` on
+  tilemap row 24 -- where BG2's own neighbour is metatile 15 (`5947 5946`).
+
+  All of it is D = $1D00 (r + 0x1D00). The scratch is written as the ROM leaves it: $52 / $54 / $58 / $5A / $5C the
+  builders', $5E / $62 / $64 / $6A / $6C / $6E C0/7F9A's.
+    $74 / $75 / $76 / $77   this tick's crossings, down / up / right / left: bit 0 BG1, bit 1 BG2, bit 2 BG3
+    $78 / $79 / $7A / $7B   the buffers built for the NMI: rows down / up, columns right / left
+    $99,$9A / $9B,$9C / $9D,$9E   each layer's ring origin, column (0-63) and row (0-31)
+    $9F-$D9                 the uploads' VRAM words, $DB-$F7 their byte counts (C0/7F9A, every tick)
+    $7E:C800 / D000 / D800  the row buffers (BG1 / BG2 / BG3), +$80 the column buffers
+  ```
+
+* `src/move.c`, above `static uint8_t gBgOut[0x1800 / 2];                       // per word of $7E:C800-$DFFF`:
+
+  ```
+  A word read from a cell OUTSIDE the layer's own map -- past its width or height ($0BCB / $0BCD BG1, $0BCF / $0BD1
+  BG2, $0BD3 / $0BD5 BG3, metatiles) under a mask that reaches further ($1D1E.., e.g. a 48-wide BG1 under mask $3F) --
+  is whatever earlier rooms and other routines left in $7E:3000 there, and the port's WRAM is not the cartridge's in
+  those cells (MEASURED: loc 01C, playthrough leg 34's end: the right column C0/87F1 lays at chip column $60 is 31
+  words of another room on the cartridge). Such words go to the image marked (g_ctVramMapDma 2), one flag a buffer word.
+  ```
+
+* `src/move.c`, above `static uint8_t gBgKnownFight[0x1800 / 2], gBgWramFight[0x1800];`:
+
+  ```
+  A fight: field.c forgets every word at the boot (fieldMapVouchForget) and keeps, at the ack, those the fight left as
+  they were. The port's battle writes this RAM as the cartridge's does (CD/1052's fill, CD/107D's blocks: battle.c), so
+  a word whose bytes the fight did not change holds what it held before, the cartridge's when it was known then.
+  MEASURED (the rule's cartridge, leg 93): `$7E:D0BE` = 1C00 from before f30000 to f54636 across the hall's fights,
+  whose CPU stores there are only CD/1070 / 1159 / 1189 (the effect load, on fights that run it).
+  ```
+
+* `src/move.c`, above `static void bgNmiRow(const uint8_t* r, const uint8_t* d, int buf, int len, int adr) {`:
+
+  ```
+  The NMI's twelve uploaders, C0/EB91-EC13 -> C0/8445..87BF: a row is up to three DMAs a word apart (VMAIN $80, C0/84A7),
+  a column two DMAs 32 words apart (VMAIN $81, C0/86DD: VRAM increment 32, BG1 $7E:C880 / BG2 D080 / BG3 D880, $E1 +
+  $E3 bytes at $AB / $AD for the left edge, C0/875B 878D 87BF). A column's 32 words are more than its builder wrote (30
+  or 31): the rest is what the buffer held, known by gBgKnownW like every word of it; a word the port does not vouch
+  for goes to the image marked as such (g_ctVramMapDma 2: the host does not count it known).
+  ```

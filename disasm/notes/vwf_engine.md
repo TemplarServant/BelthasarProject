@@ -113,3 +113,21 @@ X = 168 - 14 = 154, Y = 120, `$8604` = 6; first shown in `--peek` 96. The walk o
 the same route 43 frames later: every change of the block the same, and on 15 compared frames the strip, the frame, the
 direct page `$0200-$02A1`, the block (but +3/+4/+3E), VRAM `$1E00-$1FFF`, the six OAM entries and the text's pixels
 identical.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The field's character name variables (g_ctName)** (`src/ct_vm.c`, above `static char g_ctName[8][8] = {`):
+
+  ```
+  The character name variables: the field engine's copy of the RAM name buffers at $7E:2C23 (6-byte records,
+  5 chars + $00, by char-id; record 7 = Epoch at $7E:2C4D; token handler C2/5B15, pointer table C2/5FD8).
+  New-game defaults, stored as ASCII, which the field font's cGlyph renders like the CT-charset bytes the ROM
+  holds. Char-id order: Crono Marle Lucca Robo Frog Ayla Magus (0-6), Epoch (7).
+    0 Crono = A2 CB C8 C7 C8   1 Marle = AC BA CB C5 BE   2 Lucca = AB CE BC BC BA
+    3 Robo  = B1 C8 BB C8      4 Frog  = A5 CB C8 C0      5 Ayla  = A0 D2 C5 BA
+    6 Magus = AC BA C0 CE CC   7 Epoch = A4 C9 C8 BC C1
+  Mutable, so the name-entry screen (op 0xC8) can rewrite a name. Max 5 chars.
+  ```

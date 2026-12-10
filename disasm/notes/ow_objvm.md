@@ -337,3 +337,124 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   The palette-row classes $1DD4 (alive two frames in eight or ten, op 0x04 in a looping script) and $1E38
   (thirty-two steps) depend on where in their cycle the capture was taken, so they print as `cycle` and stay
   out of the counts and the set; CT_OWPALTRACE checks them against the oracle.
+
+Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+
+* **The anim sub-VM's opcodes as the source listed them** (C2/0E1D, table C2/0E4A; the pointer is written back to +0B).
+  0 (0E5A) len 2: object byte at [operand] := 0; 1 (0E6B) += 1; 2 (0E7E) -= 1. 3 (0E91) len = the operand
+  sign-extended: a relative jump (negative loops the sequence). 4 (0EA3) len 4: show a frame (the descriptor at +1); +0F
+  bit 6 = hold (park); else a zero dwell +0E is loaded from +3 and the op parks; later visits DEC it and park; the DEC
+  that reaches 0 advances. 5 (0EDC) len 2: wait, the same dwell protocol without a frame. 6 (0F00) len 8: queue a VRAM
+  upload for the NMI. 7 (0F35): unreached by the C3:E000 sequences; parks.
+* **The anim descriptor's word2** (above `CtWorldAnimDesc`). [u8 pieceCount] then pieceCount x { s8 dX, s8 dY, u16 word2
+  }; word2 bits 0-8 are the tile name (added to the tile base +10 by C2/0DBE), bits 9-13 palette/priority (zero in ROM
+  data, OR'd from the attr +0F), bit 14 H-flip, bit 15 V-flip.
+* **Op 0x30's table** (above `CtWorldAnimPtrForId`). `C2/1CDC  AND #$00FF / ASL A / TAX / LDA $C3E000,X / STA $000B,X /
+  LDA #C3 / STA $000D,X` -- ids $00..$A5; the mask is eight bits (`AND #$00FF` truncates the 16-bit operand read).
+  ctOwAnimC3 is ROM $C3:E000..FFFF, so its first 0x14C bytes are the pointer table.
+* **Op 34's natives** (above `obRnd`). 78A1 = on-screen visibility -> $00 (margin +16 px, view 288x272). 754D/7598 = the
+  bird spawner's aiming pair: a random X inside the view at camY+256 (just below the screen) and a launch velocity from
+  the 16-entry 16.16 ROM table. The loaders stage the tables at $7F:E000 (RNG) / $7F:E100 (velocities).
+* **C2/7A56's listing.** `7A56 LDA #F0 / STA $7E8A35 / STA $7E8A38 / TDC / STA $7E8A3B`; `7A65 LDY #0D42 / STY $4310 /
+  LDY #0F42 / STY $4320 / LDY #8A35 / STY $4312 / STY $4322 / bank 7E x 4`; `7A88 LDA #06 / TSB $4A`; `7A8C REP #20 / PHB
+  / LDX #0000 / LDY #8B56 / LDA #01BF / MVN $7E,$C0` (buffer A = ROM C0:0000-01BF); `7A9B LDA $20 / STA $7E8DF6 / LDX
+  #8DF6 / LDY #8DF8 / LDA #01BE / MVN $7E,$7E / PLB / RTS` (buffer B = the word $20 down 0x1C0 bytes).
+* **C2/7911's listing** (the source names 1F3's Magic Cave, the pulsing disc). `7911 LDX $4E / LDA $0024,X / LSR A / REP
+  #20 / BCC ->7923`; `791B LDA #8DF6 / LDY #8ED6 / BRA`; `7923 LDA #8B56 / LDY #8C36`; `7929 STA $7E8A21 / STA $0356 /
+  TYA / STA $7E8A23 / SEP #20 / INC $0024,X`; `793A LDA $0014,X / STA $0350 / LDA $0018,X / STA $0352 / LDA $0022,X /
+  STA $0354` (8-bit stores); `794C LDA #7E / STA $0358 / TDC / JSL C3/0008 / RTS`.
+* **C2/7981** -- its circle a frame into channel 2's double buffer: `7981 LDX $4E / INC $0024,X / LDA $0024,X / LSR A /
+  BCS ->7991 / LDY #9176 / BRA`; `7991 LDY #9416`; `7994 STY $0356 / LDA #7E / STA $0358 / LDA $0014,X / STA $0350 / LDA
+  $0018,X / STA $0352 / LDA $0022,X / STA $0354` (8-bit stores) `/ LDA #01 / JSL C3/0008`; `79B4 REP #20 / LDA $0356 /
+  STA $7E8A25 / CLC / ADC #00E0 / STA $7E8A27 / RTS`.
+* **$C6:E241 / E27E as op 0x4E runs them.** E241: HDMA channel 2 over $2127 (DMAP $40, table $7E:8A42, bank $7E),
+  `TSB $4A` #04, the object's +$22 -> $0350 and +$24 -> $0352 (bank $7E), JSL C3/000E; both: $7E:8A25 / $8A27 = the table
+  half C3/01E4 wrote (+0 or +$E0 by $0351) and +$70. The routine's seed reads the rule's virtual beam
+  (field_window_wipe.md, "The virtual beam"). E448 / E470, the window installs: the indirect table $7E:8A35 (E470:
+  $8A42) = `F0 .. .. F0 .. .. 00`, HDMA channel 1 (2) = DMAP 41 over $2126 WH0/WH1 ($2128 WH2/WH3), `TSB $4A` #02 (#04).
+  The entries' pointers are the NMI's copies of $8A21 / $8A23 ($8A25 / $8A27, C2/02B2-02DE). C6/E000-E027 are the same
+  bytes as E448 (1F3's Magic Cave).
+* **$C6:E072 / E568** -- the dark sky's ramp over world 1F3 after the Black Tyrano (playthrough leg 104, the cartridge's
+  f91441 on: C6/E0DE's writes): E072 installs HDMA channel 1 as DMAP 40 over $2132 COLDATA, the indirect table $7E:8A35 =
+  `F0 .. .. F0 .. .. 00` (E074-E082, the bank 7E E08F-E094), `TSB $4A` #02, `$8A21 = 8B56`, `$8A23 = 8BC6` (E09D-E0A7);
+  then fills $8B56-$8C35 with FF (E0AC-E0BC: a word FF 00 and an overlapping MVN of DF bytes), thirty runs of eight lines
+  FE, FD .. E1 from $8C36 (E0BF-E0EA) and $8D26-$8E05 with E0 (E0EC-E0FC). E568 (a call a frame) moves both entries'
+  pointers down eight lines: `$8A21 += 8`, `$8A23 += 8` (E568-E582). The NMI copies them into the table (C2/02BA /
+  C2/02C2), so the fixed colour that the main screen's BG1-4 subtract falls from 15 at the top to 0.
+* **$C6:E101** -- a random place on a table (the cartridge's chain from the Tyranno lair onto world 1F3): SEP #10, two
+  bytes of C0/FE00 at the 8-bit cursor $1B30 (E103-E112: `$00` = the second, A = the first; the cursor two on); A * the
+  object's +22 (8-bit, `$4202` / `$4203`), the product's high byte rounded up when its low byte has bit 7 (E125-E132) and
+  lowered by one when it reaches +22 (E133-E138); +18 = it + 88 (16-bit); the byte at [$10] + (+18 - 8) * 2 -- the high
+  one when `$00` has bit 7, else the low one -- is +14 (E145-E16F).
+* **$C6:E170's listing.** `E170 LDA #F0 / STA $7E8A42 / STA $7E8A45 / TDC / STA $7E8A48` (the table `F0 .. .. F0 .. ..
+  00`); `E17F LDY #3240 / STY $4320 / LDY #8A42 / STY $4322 / bank 7E / LDA #04 / TSB $4A` (channel 2 = DMAP 40 to
+  $2132); E197 $7E8A25 = 9176, $7E8A27 = 91E6; E1A8 $9176 = 00FF, MVN 9176 -> 9177 x $70 (FF down $9176-$91E6); $91E6 =
+  00E0, MVN 91E6 -> 91E7 x $70 (E0 down $91E6-$9256); E1CF WMADD = 7E:91E6; eight values F0 down to E9 twice each, then
+  eight (E8 down to E1) four times each (E1DC-E1FC).
+* **The bank-C6 picture loaders' shape.** `LDX #dst / STX $0303 / LDA #7F / STA $0305 / LDX #x / REP #20 / LDA tbl,X /
+  STA $0300 / SEP #20 / LDA tbl+2,X / STA $0302 / JSL C3/0002 / RTL` -- C3/0002 = C3/0557, the LZ routine; its
+  $0308-$0316 workspace is not kept, as everywhere else in the port. Lavos's rising (overworld 1F4) runs E028 (the
+  picture, then op 0x03 sends it to VRAM) and E04D (its palettes: the three op-0x04 rows after it read
+  $7F:8C00/8C20/8C40).
+* **A full object table restarts its last block** (ops 09 / 43, C2/048A / C2/04CD; 04C8 TYX after the MVN). MEASURED on
+  the rule's cartridge, playthrough leg 44 (the Day of Lavos record, 1F7): the bracket's four corners spawn a trail clone
+  a frame each (7F:0751 `09 D4 07 7F`), the table is full on f1514-f1516 and the failed spawns rewrite block 63's pc
+  (`$1AF7`, C2/04F0) -- the bottom-left clone there restarts its blink (`0D 22 08`) and lives to f1531; the port's ran on
+  and was gone two frames early, its blink in the opposite phase (23 px).
+* **Op 3E, C2/1947** (the attract's flyover driver: `13 E3 00 60 / ... / 3E 01 / 3E 02`). 09D8-09E7: $20,X = $E3,X << 3,
+  $26,X = $E7,X << 3. In the port: the camera set, the layer rebuilt (owTilemapBuildBg) and a column already queued for
+  it dropped.
+* **C2/09C5's extent, the addresses.** `$0C` = (`$E3` * 8 - 8 or - 16) & 01FF by the cell's parity (C2/0A15-0A29), `$0E`
+  the same on `$E7` (C2/0A2B-0A3F). 36 of the 64 columns: the others keep what VRAM held (zeros after the loader's
+  C2/26A8).
+* **Op 0x32's pixels** (C2/164B). `167F JSR C2/1784 / BCC / $00 = 1: JSR C2/0568 / $00 = 2: JSR C2/0568` (BG1 and BG2 by
+  $01); 1694 unless $1BA7 bit4 / $1BAA bit5 / $1BAF bit1: `$24 += $01` (sign-extended; BG3); `16BC JSR C2/17AB / BCC /
+  $00 = 1,2: JSR C2/066C` / same gates: `$2A += $01` (the Y twin).
+* **Op 51, C2/16FA.** 16FA-1708: +0A, the four accumulators zeroed, on into the step the same visit; 171B DEC +0A / BNE,
+  and 0 -> LDA #0003; 172E JSR C2/1784 / BCC / `$00 = operand 1 / JSR C2/0568`, 1743 JSR C2/17AB / BCC / `$00 = operand 1
+  / JSR C2/066C`. C2/0568 / 066C take the layer as `$00 & 3` (1 = BG1, 2 = BG2, 0 = nothing). Lavos's rising pans BG2
+  with it (`51 02 01` at pc 0721 / 0774).
+* **The byte-copy family C2/1302-1369** (16-bit A, `LDA [$58],Y` reads the op's own bytes, ($4E) = this block):
+
+      16 off lo hi        C2/1302  `LDA ($4E),Y / STA $0000,X`    $7E:hilo := block[off]      4 bytes
+      17 off lo hi        C2/131C  `LDA $0000,X / STA ($4E),Y`    block[off] := $7E:hilo      4 bytes
+      18 dst src          C2/1336  `LDA ($4E),Y / STA ($4E),Y`    block[dst] := block[src]    3 bytes
+      19 dlo dhi slo shi  C2/1350  `LDA $0000,X / STA $0000,Y`    $7E:dst := $7E:src          5 bytes
+
+  The attract's 2300 A.D. walkers (world 2, blocks 11-13) read the party through op 17.
+* **Their block-byte branches C2/1398-141D** (the $22/$23/$25 family's twins on the object's own block):
+
+      1C off d      C2/1398  `LDA ($4E),Y / BNE ->len`      branch if block[off] == 0      3 bytes
+      1D off d      C2/13B8  `LDA ($4E),Y / BEQ ->len`      branch if block[off] != 0      3 bytes
+      1E off v d    C2/13D8  `CMP ($4E),Y / BEQ ->len`      branch if block[off] != v      4 bytes
+      1F off v d    C2/13FC  `CMP ($4E),Y / BNE ->len`      branch if block[off] == v      4 bytes
+
+* **The fade objects' counter** (above `obFade`). $1BF6: bit 1 = fade-out running, bit 0 = fade-in. The rate is read
+  through the copied pc. A step waits until the block's +3 (bumped by C2/054E after every CLC) reaches the rate, then
+  clears it. M is 8-bit in both handlers (C2/053A `SEP #20`), so +3 is one byte.
+* **The row fade's descriptors** (class $1E38). C2/1EC0/1F11 store one descriptor per channel and colour into
+  +10/+20/+30 + k: 0 equal, the rise, or $80 | (fall + $1F); 1E86 leaves if another object took the row. C2/1FCC moves a
+  channel when `$C2:2062,d` is set (32 zeroes then 32 ones, so a rise of n moves in the last n steps, a fall in the
+  first n). The step interval +09 is the op's +34.
+* **The NMI before the object pass** (C2/02C2-02D1, in `CtWorldAmbientFrame`). The indirect HDMA entries ($7E:8A36..,
+  8A43.., 8A50..) are refreshed from their pointers ($8A21-$8A2C), where e.g. $C6:E28F/E2A2 leave the half C3/01E4 wrote
+  last frame, so a frame's window comes from the previous call's table (host_world.c owWin1Line reads the entries). The
+  NMI also pushes HDMAEN ($4A) and WH0/WH1 ($3B/$3C, C2/025F-0266) before the pass, so a change the pass makes (E241's
+  `TSB $4A` #04) reaches the registers at the next NMI.
+* **The streaming's RAM** (above `owW16r`). The steppers, writers and queues work through the direct page, stage words
+  through `STA ($06),Y` with $06 = $E0 (bank $7E) and append DMA records to the NMI queue at $60 + $5F (shared with anim
+  op 6, C2/0F00). The port delivers the maps through st->pend and also keeps those RAM bytes: C3/02DD (the seed) folds
+  $0008 into $0386 when the world's window object calls it later in the same pass (sequence_table.md 11.13).
+* **The map packets** (above `CtWorldLoadMaps`). The block definitions C6:FF00[header +10] to $3000, the two block grids
+  C6:FF20[+11] to $4000 ($4000 BG1, $5800 BG2), C6:FF80[+12] to $7000 and C6:FFA0[+13] to $7200 (`LDA [$ED],Y / BMI`).
+  1F4's Blackbird stands in BG1's packet, blocks 71-C4 at cells (41..48, 19..24), until its script takes it out --
+  playthrough leg 115 f10200; the asset's capture had been taken with it gone.
+* **C2/1100, op $05.** It drives the attract demo off the overworld: its flyover has no player or input
+  (sequence_table.md 9.1), so only this op changes $0100. `ct.exe --callrom C21100 --writes` lists the writes. The
+  column's high byte ($0107/$04FE, 16-bit) is overwritten by the row ($0108/$04FF, 8-bit). State 3 (C2/2470-24D2) falls
+  into state 2's code, so $027C stays 3.
+* **Op 0x4E, C2/181C.** The three operand bytes are a 24-bit address loaded into $5B/$5D; the target returns with RTL
+  and the handler returns a literal 4, so the script's control flow does not depend on the target. A host without the
+  window hook (ct_world or the oracle) reports the call and advances.
+* **The script's bank.** The menu's two fades and the location entry's fade-out are scripts in bank $C2 ($C2:2EC1 `28
+  01 52`, $C2:2EC4 `29 01 52`, spawned by C2/04D9 with A = $C2).

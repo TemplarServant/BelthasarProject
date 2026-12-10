@@ -61,3 +61,18 @@ dialogue at `0x18D000`).
 ## TODO
 - Parse the scene-script opcode lengths to find op `0xB8` precisely (drop the
   scan false-positives); reproduce the textbox layout (line wrap / pages).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The {item} token in a field string (C2/5D23)** (`src/ct_vm.c`, above `if (!sc || !sc->mem || !gRomImg) { const char* t = "{item}"; for (; *t && o < cap - 1; t++`):
+
+  ```
+  `LDA $7F0200 / AND #00FF`: the item id is the script's local 0 (the item ops' `4F id 00` put it there),
+  times 11 (`$4202/$4203`) + `$0B5E` + 1 in bank $CC: an item record is its icon byte, then the name. C2/5D23
+  takes up to 10 bytes, ending at the first 0xEF (padding). The bytes are the CT charset the renderer draws
+  (cGlyph takes 0xA0-0xF3 raw); 0xFF, the space inside a name, is the font's blank glyph of advance 4, the
+  renderer's ' '. Without a scene there is no RAM to read: keep the tag.
+  ```

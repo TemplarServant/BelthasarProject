@@ -555,3 +555,35 @@ lines at FFFF, eight bands of 12 from line 48 at 003 + 4k, and mid-slide 9 lines
 before line 144 -- and C2/E162's preview waits for the loop's end. B from the gear rows to the party row (`C2/D745`)
 kills slots 4 and 6 (`LDA #50 / JSR C2/8255`): the bar is gone there. `tools/menu_audit_cmp.py shopeqscroll` 0 of 501
 frames (regress `menu-shop-equip-list-scrollbar-slide-vs-oracle`). This closes item 2 of the list after section 13.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+
+* **The shop's cursor graphs** (`src/menu.c`, above `static int mShopGraphStep(CtMenuShop* s, const ...`).
+  C2/E9E2 (inside C2/E984, the head of every handler): $81 = $54, then one step over the node graph $9380 (s->nav, 6
+  bytes per cell: x, y, up, dn, lf, rt). The lowest set bit of the d-pad's new presses picks the byte (Right, Left,
+  Down, Up = +5, +4, +3, +2); $54 = that byte & 0x7F, and bit 7 marks an edge ($5A bit 7: the byte names the cell
+  itself). The shop's graph ($FF:B63E): cells 0-7 the list rows (0x80 / 0x87 at the ends), 8/9 Buy/Sell, 10 the
+  quantity, 11 the down arrow, 12-18 the party row; the equip sub-mode's ($FF:B6B1): 0-3 the gear rows (wrapping),
+  4-11 the candidate list (0x84 / 0x8B). Returns 1 on an edge.
+* **The shop's picture** (`src/menu.c`, above `#define SHOP_DESC_X 24`).
+  The shop's picture (disasm/notes/shop_screen.md). BG2 = the captured window chrome (menu_shop.h) under the
+  window-gradient list FF/BC53. BG1 = the ROM's text buffer $7E:2E00 (32x64 words, VRAM $5800), written at the ROM's
+  addresses and composed line by line as the PPU shows it (L = the 1-based scanline, our row y = L - 1). The per-line
+  registers come from the six HDMA tables C2:C213 installs (`0C` sets a channel, `0E` copies its table, count byte
+  first); the NMI enables $0D13 & 7F of them (C2/8442): $2F = channels 0/1/2/3/5 on every screen but the equip
+  sub-mode, $55 = channels 0/2/4/6 there (C2/E0D7):
+
+  ```
+    * BG1 V scroll: ch1 $FF:B8A4 (L1-48 207, 49-60 499, 61-72 503, 73-84 507, 85-96 -1, 97-108 3, ..., 133-144 15,
+      145-160 63, 161-176 367, 177- -1 -- the list's 16-line row pairs at a 12-line pitch) or ch4 $FF:B9CA (215, 219,
+      223, 227, 227, 231, 235, 239 over the same bands: buffer rows 33-47, the gear and stat rows);
+    * BG1 H scroll: ch2, 252 from L193 in both sets (the panel's two number rows sit 4 px right);
+    * BG3 V scroll: ch3 $FF:B8CA (-1 to L40, 480, 255 from L153) or ch6 $FF:B9F0 (-1 to L48, then 3, 7, ... 31 at the
+      12-line pitch: the candidate list's rows 7-21, then 255);
+    * BG mode 2 on L41-152 (ch5 $FF:BB33, main set only), whose offset-per-tile row (BG3 at V 480 = $5D40..) gives
+      screen column c the entry c-1: entries 1-11 = 61FF (C2/DB49: STA $5D42 + a 20-byte MVN; the left column shows
+      buffer line y), entries 13-28 = 216F (C2/DF8C: STA $5D5A + a 30-byte MVN) while the quantity window is up
+      (C2/DF76; C2/DFCF zeroes them): the window is buffer rows 55-61 brought over the list.
+  ```

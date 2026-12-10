@@ -151,3 +151,21 @@ tail" holds for the rooms where an NPC or a trigger closes the table, which is m
 
 Check: `field-picture-party-stack-order-vs-cartridge` (tools/field_picture_cmp.py, 0 px; its mutation runs the tail
 whatever the last object is).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `// C0/A98A. Removes the object from its bucket. Returns 1 if it did work, 0 if it was already out`:
+
+  ```
+  ---- C0/A98A / C0/A9CD: the Y-sorted sprite list's unlink and link ----
+  They bracket C0/AB45 in the movement pass (A832 C98A / A835 A98A / A838 AB45 / A83B A9CD, again at A878-A881): an
+  object leaves the bucket of its old screen Y before AB45 recomputes it, and re-enters by the new one. Layout:
+    $0E00,Y  (Y even, 0..$7E)  = the bucket heads; bucket = ($0A80,X >> 1) & $FE (the screen Y's low byte only)
+    $0E01,X  (X even)          = the per-object out-of-the-list flag; bit 7 set = unlinked
+    $0E80,X / $0E81,X          = the per-object prev / next links
+  $80 = "none" on every link. The draw pass walks $0E00 from bucket $7E down along $0E81 (C0/B2A0-B2C0), as
+  CtBuildFieldOAM in oam.c does. The chain order depends on insertion history, so the list has to be maintained
+  incrementally; a per-frame rebuild does not match (`ct.exe --checksort`).
+  ```

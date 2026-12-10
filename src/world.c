@@ -115,12 +115,9 @@ uint8_t CtWorldRegion(const uint8_t* ram, int col, int row) {
   return (col & 1) ? (uint8_t)(b & 0x0F) : (uint8_t)(b >> 4);
 }
 
-// C2/2ED9 -- the shared sound-request commit and its phase gate. A caller stages the four mailbox bytes in
-// $1BE8-$1BEB and a priority in $1BED; this copies them into the mailbox $1E00-$1E03 and marks one pending.
-//   $1BEC  0 = idle, 1 = staged and not yet posted, $FF = being posted (C2/045D)
-//   $1BED  the incoming request's priority
-//   $1BEE  the pending request's priority
-// Returns 1 for the ROM's CLC (accepted), 0 for SEC (refused).
+// C2/2ED9 -- the shared sound-request commit and its phase gate: the bytes a caller staged in $1BE8-$1BEB (priority
+// $1BED) go to the mailbox $1E00-$1E03 and one is marked pending ($1BEC; its priority $1BEE). Returns 1 for the ROM's
+// CLC (accepted), 0 for SEC (refused). disasm/notes/overworld_music.md sec. 5.
 int CtWorldSoundRequest(uint8_t* ram) {
   uint8_t pend = ram[0x1BEC];
   if (pend) {                                     // 2EDC: BEQ -> commit
@@ -169,15 +166,9 @@ static void owMusicPlayRegion(uint8_t* ram) {
     ram[0x02AE] = ram[0x1BE9];                    // 3097: the shadow commits only on acceptance
 }
 
-// C2/2F94 -- the overworld music-zone object: the ambient block whose class word is $2F94 (block 14,
-// $7E:0EB0, on world 0; the dispatcher C2/0535 jumps to the class word). C2/054E bumps the block's 16-bit
-// counter (+3) each frame the handler returns CLC; SEC kills it (C2/0547). States at +2 (table C2/2F9D):
-//   0 -> C2/2FA5   arm ($EB = FF), state := 1, fall through into 1
-//   1 -> C2/2FAE   compare the player's region against $02AE; on a change start the fade
-//   2 -> C2/303C   wait 60 frames, then play the new song, state := 3
-//   3 -> C2/304F   send the stop/prepare, state := 1
-// (states 4 and 5 point at C2/4EA6 / C2/02FE, outside the music cycle). disasm/notes/overworld_music.md sec. 5.
-// `b` = the block base ($4E in the ROM). Returns 1 = keep the object (CLC), 0 = kill (SEC).
+// C2/2F94 -- the overworld music-zone object (the ambient block whose class word is $2F94). States at +2, table
+// C2/2F9D: 2FA5 arm, 2FAE the player's region against $02AE, 303C wait 60 frames and play, 304F the stop/prepare.
+// `b` = the block base ($4E in the ROM). Returns 1 = keep the object (CLC), 0 = kill (SEC). overworld_music.md sec. 5.
 int CtWorldMusicObj(uint8_t* ram, int b) {
   int st = ram[b + 2];
   if (st == 0) { ram[b + 2] = 1; ram[0x00EB] = 0xFF; st = 1; }   // 2FA5-2FAC, then falls through
@@ -256,11 +247,9 @@ void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram,
     m->phase = 1;                                 // arrival (C2/3757): back to boundary, vel kept
 }
 
-// The BG3 drift is an object's handler, not a free-running tick: it (and the consume of the camera deltas)
-// runs only while the world carries one of these classes. World 0: $75C3 (`DEC $24` every 4th frame, `INC $2A`
-// every 8th); world 1: $75FD (both every 4th); worlds 2 and 4: the 16.16 drifts C2/7702 / C2/77F2 (the same
-// routine, different velocity, armed on the first visit); worlds 3, 6 and 7: none, BG3 never drifts. All
-// skip the visit while `$0294 & 10` is set (C2/75C6 / C2/7600). disasm/notes/ow_bg3_animator.md secs. 2 and 6.
+// The BG3 drift is an object's handler, and so is the consume of the camera deltas: classes $75C3 (world 0), $75FD
+// (world 1), C2/7702 / C2/77F2 (worlds 2 and 4); worlds 3, 6 and 7 carry none. All skip the visit while `$0294 & 10`
+// (C2/75C6 / C2/7600). disasm/notes/ow_bg3_animator.md secs. 2 and 6.
 static int owBg3AnimatorBlock(const uint8_t* ram) {
   for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
     uint16_t cls = (uint16_t)(ram[b] | (ram[b + 1] << 8));
@@ -333,24 +322,10 @@ static void owBg3Tick(CtWorldCam* c, const uint8_t* ram, uint16_t cls, int dx, i
   c->pendDx = (int16_t)dx; c->pendDy = (int16_t)dy;
 }
 
-// The per-line BG3 H scroll: HDMA channel 1 to $2111 (DMAP $42, indirect, bank $7E), rebuilt each frame by two
-// objects after the drift has moved `$24` (their blocks follow the drift's in the object pass):
-//   C2/7759 (world 2, block 0CF0 in the attract's 1F2): table `$7E:8A35` = F0 ->$8B56, F0 ->$8C36, 00 -- scanline L
-//     reads the word at $8B56 + 2L; the even lines get `$24` (77B5-77C5), line 2k+1 gets `$24 + S(p + k)`, k = 0..111
-//     (77D3-77EE), p = the word at $0022,X with X left at $01C0 by the loop -- i.e. $7E:01E2 -- which 77CC-77D0
-//     advances by 4.
-//   C2/7652 (world 1, block 0D70): table `$7E:A918` = C0 / C0 / C0 / A0 (64 + 64 + 64 + 32 lines), each entry's
-//     address rewritten to $A925 by the NMI (C2/030A-0316), so scanline L reads word L & 63; word k = `$24 +
-//     (S(p + 16k) >> 2)` with the sign kept (76DB-76E4 `ORA #C000`), p = the block's +22, advanced by 1.
-// Both clear the channel ($4A bit 1, `TRB`) while `$1C` bit 7 (forced blank) is set and change nothing while
-// `$0294 & 10`. disasm/notes/ow_bg3_animator.md sec. 6.
-// C2/7759's phase is WRAM: 77C7 `LDA $0022,X` (X = $01C0, so the word $7E:01E2) / 77CC-77D0 `CLC / ADC #0004 / STA
-// $0022,X` -- read there on every visit and stored back there, so the word outlives the world: the field between two
-// stays rewrites $01E3 alone (C0/4620's sheet id) and the second stay begins at that byte over the low byte the first
-// stay left. `wr` = the host's $7E to store it in (the object pass); NULL = a read-only caller (the validators' one-call
-// frame), which steps the camera's own copy. MEASURED, the rule's cartridge, playthrough leg 134: `$01E2`/`$01E3` 18 36
-// then 18 1A on loc 0F1 (the first stay's low byte), 18 A8 on the map's first rows and 1C A8, 20 A8 .. from its first
-// visit; the port's word stayed 00 A8 (the phase in the struct, never stored), 1300-1500 px of dust for the stay.
+// The per-line BG3 H scroll: HDMA channel 1 to $2111 (DMAP $42, indirect, bank $7E), rebuilt each frame by C2/7759
+// (world 2, table `$7E:8A35`) or C2/7652 (world 1, table `$7E:A918`) after the drift has moved `$24`. C2/7759's phase
+// is the WRAM word $7E:01E2 (77C7-77D0). `wr` = the host's $7E to store it in (the object pass); NULL = a read-only
+// caller (the validators' one-call frame), which steps the camera's own copy. disasm/notes/ow_bg3_animator.md sec. 6.
 static void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
   uint16_t cls = 0;
   for (int b = OWOBJ_BASE; b < OWOBJ_END && !cls; b += OWOBJ_STRIDE) {
@@ -469,11 +444,9 @@ void CtWorldTilemapView(CtWorldStream* st, const uint8_t* ram, const CtWorldCam*
 }
 static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c, int bg) {
   {
-    // C2/09C5's own extent: 18 blocks across (`LDA #0012 / STA $02`, C2/0A41) by 16 down (C2/0A6C `LDA #0010`), from
-    // the block that holds the cell left of / above the cursor -- `$0C` = (`$E3` * 8 - 8 or - 16) & 01FF by the cell's
-    // parity (C2/0A15-0A29), `$0E` the same on `$E7` (C2/0A2B-0A3F). 36 of the 64 columns: the others keep what VRAM
-    // held (zeros after the loader's C2/26A8). MEASURED, the rule's cartridge: playthrough leg 44 f2400 (1F7, `$E3` 44,
-    // `$E7` 27) -- columns 2..37 written, the rest 0000, row 5 = the world's row 45.
+    // C2/09C5's own extent: 18 blocks across (`LDA #0012 / STA $02`, C2/0A41) by 16 down (C2/0A6C `LDA #0010`), from the
+    // block that holds the cell left of / above the cursor (`$0C` / `$0E`, C2/0A15-0A3F); the other columns keep what
+    // VRAM held. disasm/notes/ow_objvm.md, "C2/09C5's extent".
     uint16_t H = bg ? c->bg2h : c->bg1h, V = bg ? c->bg2v : c->bg1v;
     int baseC = (H >> 3) - (((H >> 3) & 1) ? 1 : 2), baseR = (V >> 3) - (((V >> 3) & 1) ? 1 : 2);
     for (int i = 0; i < 36; i++) {
@@ -507,12 +480,10 @@ static void owStageWrite(CtWorldStream* st, int off, uint16_t w) {
   st->staging[st->stageOff + off] = (uint8_t)w;
   st->staging[st->stageOff + off + 1] = (uint8_t)(w >> 8);
 }
-// The streaming's RAM as the ROM leaves it. The steppers (C2/0568 / C2/066C), the writers (C2/0773 / 07C2 / 0843 /
-// 088F with C2/0811 / 08DB) and the queues (C2/090D / 0961) work through the direct page, stage words through
-// `STA ($06),Y` with $06 = $E0 (bank $7E) and append DMA records to the NMI queue at $60 + $5F (shared with anim op 6,
-// C2/0F00; drained by C2/0405, CtWorldNmiVramQueue). The port delivers the maps through st->pend and also keeps
-// those RAM bytes: C3/02DD (the seed) folds $0008 into $0386 when the world's window object calls it later in the
-// same pass (disasm/notes/sequence_table.md 11.13).
+// The streaming's RAM as the ROM leaves it: the steppers (C2/0568 / C2/066C), the writers (C2/0773 / 07C2 / 0843 /
+// 088F with C2/0811 / 08DB) and the queues (C2/090D / 0961) stage words through ($06) = $E0 and append DMA records to
+// the NMI queue at $60 + $5F (drained by C2/0405, CtWorldNmiVramQueue). Kept because C3/02DD (the seed) folds $0008
+// into $0386 (disasm/notes/sequence_table.md 11.13).
 static unsigned owRomW(unsigned bankC2off);        // (with g_owRom, below)
 static void owW16r(uint8_t* ram, int a, unsigned v) { ram[a] = (uint8_t)v; ram[a + 1] = (uint8_t)(v >> 8); }
 static unsigned owR16r(const uint8_t* ram, int a) { return (unsigned)(ram[a] | (ram[a + 1] << 8)); }
@@ -731,26 +702,14 @@ static void obIntegrate(uint8_t* B) {               // C2/0F38 both axes + world
   obAdd32(B + OWOBJ_YFRAC, B + OWOBJ_YPOS, obW(B + OWOBJ_VELYF), obW(B + OWOBJ_VELYI));
   obWrapWorld(B);
 }
-// C2/0E1D -- the anim sub-VM. $52/$54 = a long pointer from the object's +0B/+0C (script) and +0D (bank);
-// each opcode dispatches through the 8-entry table at C2/0E4A and the handler returns the bytes to advance.
-// A return of 0 parks the pointer on that opcode (how a frame is held); the pointer is written back to +0B.
-//   0 (0E5A) len 2: object byte at [operand] := 0;  1 (0E6B) += 1;  2 (0E7E) -= 1
-//   3 (0E91) len = the operand sign-extended: a relative jump (negative loops the sequence)
-//   4 (0EA3) len 4: show a frame (the descriptor at +1). +0F bit 6 = hold (park). Else a zero dwell +0E is
-//            loaded from +3 and the op parks; later visits DEC it and park; the DEC that reaches 0 advances.
-//   5 (0EDC) len 2: wait, the same dwell protocol without a frame.
-//   6 (0F00) len 8: queue a VRAM upload for the NMI.  7 (0F35): unreached by the C3:E000 sequences; parks.
-// disasm/notes/ow_objvm.md has the table.
+// C2/0E1D -- the anim sub-VM. $52/$54 = a long pointer from the object's +0B/+0C (script) and +0D (bank); each opcode
+// dispatches through the 8-entry table at C2/0E4A and the handler returns the bytes to advance. A return of 0 parks
+// the pointer on that opcode (how a frame is held). disasm/notes/ow_objvm.md has the table.
 
 // ---- The per-frame draw list (C2/0C4D -> C2/0B53 -> C2/0CEA) ----
-// The ROM draws whatever is on the frame's draw list, and only op 4 puts an object there: every path that
-// parks at C2/0EC9 calls C2/0B53 (enqueue); the expiring DEC (C2/0EC2) does not. C2/0B53 copies the object's
-// X (+14), Y (+18), attr (+0F), tile base (+10) and descriptor into a free node and sorts it in (C2/0B98);
-// C2/032B empties the list every frame and C2/0336 drains it into the OAM shadow (C2/0CEA -> decoder C2/0D08).
-// So an object is visible iff its anim sub-VM ran this frame (op 0x38 waits without the C2/0E1D tick, op 0x39
-// with it). disasm/notes/ow_placard_draw_list.md.
-// The port keeps both the per-block result (g_owShown, the visibility gate) and the list itself in WRAM,
-// since its order is the OAM order (which sprite is in front).
+// Only anim op 4 puts an object on the frame's list (C2/0B53, sorted in by C2/0B98); C2/032B empties the list every
+// frame and C2/0336 drains it into the OAM shadow. The port keeps the per-block result (g_owShown, the visibility
+// gate) and the list itself in WRAM: its order is the OAM order. disasm/notes/ow_placard_draw_list.md.
 #define OW_DRAWLIST_N  ((OWOBJ_END - OWOBJ_BASE) / OWOBJ_STRIDE)
 static uint16_t g_owShownDesc[OW_DRAWLIST_N];   // the descriptor each block enqueued this frame
 static uint8_t  g_owShown[OW_DRAWLIST_N];       // 1 = on the list this frame
@@ -833,15 +792,9 @@ static void owDrawListEnqueue(uint8_t* ram, const uint8_t* B, uint16_t desc) {  
 }
 
 // ---- The OAM shadow (C2/034D, C2/0CEA -> C2/0D08) ----
-// C2/032E `STZ $4D` and C2/0330 `JSR C2/034D` park every OAM entry (Y = $E0, high table 0); after the object pass
-// C2/0336 `JSR C2/0CEA` walks the list and C2/0D08 decodes each node's descriptor into entries at $7E:0700 + 4*$4D.
-// A descriptor is [count] then count x {s8 dX, s8 dY, word2}; the sprite is at the node's X/Y plus dX/dY, minus the
-// BG2 scroll ($22/$28, wrapped into -$300..$2FF / -$200..$1FF) when attr bit 7 marks world coordinates, and is dropped
-// outside x -15..255, y -15..223. The OAM word is word2 + the tile base, OR the attr's bits 1-5 (palette, priority) in
-// the high byte; the high table gets X bit 8 and the size (the tile base's high byte, bit 6).
-// The next NMI DMAs the $0220 bytes to OAM (C2/0184), so the screen shows the previous frame's build.
-// The decoder's direct-page words are written as the ROM writes them (16-bit except $00/$13/$16/$57, in its order):
-// C3/02DD (the seed) folds $0008 into $0386 when the field's window wipe runs after the world (16E, the attract).
+// C2/034D parks every OAM entry; after the object pass C2/0CEA walks the list and C2/0D08 decodes each node's
+// descriptor into entries at $7E:0700 + 4*$4D, which the next NMI DMAs to OAM (C2/0184). The decoder's direct-page
+// words are written as the ROM writes them: C3/02DD (the seed) folds $0008 into $0386. ow_placard_draw_list.md.
 static void owW16s(uint8_t* ram, int a, unsigned v) { ram[a] = (uint8_t)v; ram[a + 1] = (uint8_t)(v >> 8); }
 static int g_owOamKey[128];
 static int16_t g_owOamPos[128][2];
@@ -1036,11 +989,8 @@ static int obAnimRun(uint8_t* ram, uint8_t* B, int live) {   // C2/0E1D
   return shown;
 }
 static void obAnimTick(uint8_t* ram, uint8_t* B) { obAnimRun(ram, B, 1); }
-// The current frame of an object's anim sub-VM, decoded from the ROM descriptor its +0B parks on.
-// The format is C2/0D08's: [u8 pieceCount] then pieceCount x { s8 dX, s8 dY, u16 word2 }; word2 bits 0-8
-// are the tile name (added to the tile base +10 by C2/0DBE), bits 9-13 palette/priority (zero in ROM data,
-// OR'd from the attr +0F), bit 14 H-flip, bit 15 V-flip. Returns the piece count (0 = not parked on op 4)
-// and fills piece 0.
+// The current frame of an object's anim sub-VM, decoded from the ROM descriptor its +0B parks on (C2/0D08's format:
+// disasm/notes/ow_objvm.md). Returns the piece count (0 = not parked on op 4) and fills piece 0.
 int CtWorldAnimDesc(const uint8_t* B) {
   const uint8_t* op = ctWorldAnimRom(B[OWOBJ_ANIMBK], obW(B + OWOBJ_ANIM));
   if (!op || op[0] != 0x04) return -1;
@@ -1066,20 +1016,10 @@ int CtWorldAnimDescPiece(int desc, int piece, int* dx, int* dy, int* name, int* 
 }
 
 // ---- The lead block's animation (C2/3404 -> C2/1CDA -> C2/0E1D) ----
-// The player's pose is carried by the lead block (handler word $3404; $0D70 on world 0, $0DF0 on world 1)
-// through the same +0B/+0C/+0D anim pointer every ambient object has, installed by C2/1CDA ($C3:E000[id],
-// bank $C3, dwell 0) from five sites of the interactive lead path ($0280 == 0):
-//   C2/3549  init (phase 0, C2/34F8): +0F := $A8 (or $B8 when $0100 == $01F5), +10 := 0, +26 := 0,
-//            +28 := $0104 & 3 (the arrival facing), then the stand id;
-//   C2/35D7  every no-input frame while $02B1 < $F0: the stand id again (a single `04 desc 00`, held);
-//   C2/35CD  once, when $02B1 reaches $F0 (240 idle frames): id $A2, the fidget; $02B1 then parks at $FE;
-//   C2/3694  a d-pad press at an 8 px boundary, unless already walking that way ((+28 & $7F) == dir and
-//            +28 bit 7, C2/362A-3630): +28 := $80 | dir, the walk id;
-//   C2/36DF  the same frame, when the step is blocked (C2/39C3): +28 &= $7F and the stand id again.
-// Stand id = C2:39AA[facing] = {Up 03, Down 00, Left 06, Right 09}; walk id = C2:397F[facing*2 + (+26 & 1)];
-// both +$0C when the lead character $7E2980 is 6 (Magus). The walk scripts toggle +26 around their two legs, so
-// the next walk starts on the other leg. The tick (C2/0E1D, obAnimTick) runs once per frame on every path;
-// a non-interactive module state ($027C != 1, C2/356A) runs only the tick. disasm/notes/ow_player_sprite.md.
+// The player's pose is the lead block's own +0B/+0C/+0D anim pointer, installed by C2/1CDA from five sites of the
+// interactive lead path: C2/3549 (init), 35D7 (idle: stand), 35CD (the fidget), 3694 (a press: walk), 36DF (blocked:
+// stand). Stand id = C2:39AA[facing], walk id = C2:397F[facing*2 + (+26 & 1)], both +$0C for Magus ($7E2980 = 6).
+// disasm/notes/ow_player_sprite.md.
 static const uint8_t kLeadStandId[4] = { 0x03, 0x00, 0x06, 0x09 };                        // C2:39AA
 static const uint8_t kLeadWalkId[8]  = { 0x04, 0x05, 0x01, 0x02, 0x07, 0x08, 0x0A, 0x0B };  // C2:397F
 static void leadInstall(uint8_t* B, unsigned id) {                     // C2/1CDA
@@ -1190,15 +1130,9 @@ void CtWorldLeadArrive(uint8_t* ram) {
 }
 
 // ---- The party followers (class $3AE2, C2/3AE2) ----
-// Party members 2 and 3 are objects of their own: the bootstrap allocates two blocks of class $3AE2 with +24 = the
-// party slot (1, 2). Each walks the lead's trail ring (C2/3934 above), slot 1 one entry behind the newest, slot 2 two.
-// The handler, for mode `$0280 == 0` and module `$027E == 0` (the only ones the port reaches; it pins $027E to 0):
-//   3AE2  `LDA $0024,X / TAX / LDA $7E2980,X / BPL`: an empty slot returns CLC (nothing drawn)
-//   3AEF  $027E != $027F or $0280 != $0281 -> phase := 0;  3B07 `JMP ($3B0F,X)` on $027E (0 -> 3B1B; 1-3 -> CLC)
-//   3B1B  $027C not 0/1 (a fade, the menu, a ride) -> +28 &= $7F, the stand id (C2/3987), the tick (C2/0E1D), CLC
-//   3B44  `JMP ($3B58,X)` on $0280 * 8 + phase * 2: 3BC2 init / 3C39 decide / 3CDA horizontal / 3D3B vertical
-// The anim ids are the lead's (C2/3987 stand, C2/3953 walk, +$0C for Magus); the block's own +10 tile base ($20 slot
-// 1, $40 slot 2) and palette ($0A / $0C) make them that member. Dossier: disasm/notes/ow_party_followers.md.
+// Party members 2 and 3 are objects of their own (+24 = the party slot), walking the lead's trail ring (C2/3934
+// above). Mode 0's phases, `JMP ($3B58,X)` at 3B44: 3BC2 init / 3C39 decide / 3CDA horizontal / 3D3B vertical. The
+// anim ids are the lead's (C2/3987 stand, C2/3953 walk). disasm/notes/ow_party_followers.md.
 static void folStand(uint8_t* ram, uint8_t* B) {                       // C2/416C -> C2/3987
   B[0x28] &= 0x7F;                                                     // 416E LDA $0028,X / AND #7F / STA
   int mg = (ram[0x2980 + B[0x24]] == 6) ? 0x0C : 0;                    // 4177 LDA $7E2980,X / STA $00 (3998 CMP #06)
@@ -1559,22 +1493,18 @@ static void obSignNorm(uint8_t* B) {                // C2/1759: a negative int w
   if (obW(B + OWOBJ_YPOS) & 0x8000) obPutW(B + OWOBJ_YPOS, obW(B + OWOBJ_YFRAC) ? 0xFFFF : 0x0000);
   else                        obPutW(B + OWOBJ_YPOS, 0x0000);
 }
-// Op 34 natives (obNative). 78A1 = on-screen visibility -> $00 (margin +16 px, view 288x272).
-// 754D/7598 = the bird spawner's aiming pair: a random X inside the view at camY+256 (just below the screen)
-// and a launch velocity from the 16-entry 16.16 ROM table. RNG = ROM byte table C0:FE00 indexed by the
-// free-running $1B30 (C2/2336). The loaders stage the tables at $7F:E000 (RNG) / $7F:E100 (velocities).
-// A target the port does not have is reported once on stderr and skipped.
+// Op 34 natives (obNative): 78A1 = the on-screen test -> $00, 754D/7598 = the bird spawner's aiming pair. The RNG is
+// the ROM byte table C0:FE00 indexed by the free-running $1B30 (C2/2336). A target the port does not have is reported
+// once on stderr and skipped. disasm/notes/ow_objvm.md, ow_object_natives.md.
 static uint8_t obRnd(uint8_t* ram) {               // C2/2336
   // (`LDA $C0FE00,X` reads the ROM: the WRAM copy at $7F:E000 is the harness's staging, which C2/27DE's packets overwrite)
   uint8_t v = (g_owRom || CtRomViewHas(0xFE00)) ? owRB(0xFE00 + ram[0x1B30]) : ram[0x1E000 + ram[0x1B30]];
   ram[0x1B30]++;
   return v;
 }
-// C2/0568 (H) / C2/066C (V), called by an object: `$00 & 3` picks the layer (1 = BG1 -> X=0, 2 = BG2
-// -> X=2) and `$01` is the signed pixel step; each pixel is C2/0607 / C2/059D (H) or C2/070B / C2/06A1
-// (V), which move $20,X / $26,X, keep the tile cell $E3,X / $E7,X, and stream the entering column/row.
-// Those are owStepH/owStepV, the player camera's steppers; the cells are written back to WRAM as the ROM
-// stores them. With no stream (the --checkowobj harness) only the scroll word moves.
+// C2/0568 (H) / C2/066C (V), called by an object: `$00 & 3` picks the layer (1 = BG1, 2 = BG2) and `$01` is the signed
+// pixel step. The pixel loops (C2/0607 / 059D, C2/070B / 06A1) are owStepH/owStepV, the player camera's steppers; with
+// no stream (the --checkowobj harness) only the scroll word moves. disasm/notes/ow_camera.md.
 static CtWorldStream* g_obStream;
 static void obScroll(uint8_t* ram, CtWorldCam* c, int bg, int vert, int step) {
   if (g_obStream) owDispatchScratch(ram, bg, step);  // the dispatcher runs, and writes its words, on a zero step too
@@ -1611,12 +1541,9 @@ static int obClass7849(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
   if ((B[0x22] & 3) == 0) obScroll(ram, c, 0, 0, 1);
   return 0;                                        // CLC
 }
-// The pass's own JSL C7/0004. The object pass runs inside the NMI (C2/0333 JSR C2/051D), and a native that posts to the
-// sound driver inline -- C2/2F0F, the loader script's zoning arm (`34 0F 2F`, C2/2F49 `JSL C7/0004`) -- stays in bank C7
-// for as long as the SPC needs (a song upload). Every NMI met meanwhile finds the pass incomplete (`$4C` bit 0) and takes
-// C2/0178 `JMP C2/033D` = `INC $4B` and RTI. When the JSL returns, the same pass goes on from the next op, then C2/0336's
-// OAM build. The host prices the JSL on its own SPC (g_owJsl: NMIs crossed) and holds the world that many frames
-// (field.c). disasm/notes/ow_party_followers.md sec. 6.
+// The pass's own JSL C7/0004: a native that posts to the sound driver inline (C2/2F0F, C2/2F49) stays in bank C7 while
+// every NMI met finds the pass incomplete (`$4C` bit 0, C2/0178 `JMP C2/033D`). The host prices the JSL on its own SPC
+// (g_owJsl: NMIs crossed) and holds the world that many frames (field.c). ow_party_followers.md sec. 6.
 static CtWorldJslFn g_owJsl = NULL;
 static int g_owSuspendNmis = 0;      // NMIs the pass's inline JSL crossed: the pass is suspended until they are spent
 static int g_owResumeBlock = -1;     // ...on this block (its script resumes at its saved pc)
@@ -1631,11 +1558,9 @@ static void (*g_owIrisCircle)(uint8_t* wram128, uint8_t arg);   // C3/0077, the 
 static void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
   if (addr == 0x48A9) { owEpochPose(ram, B); return; }   // C2/48A9: the Epoch's pose for its facing (its trip scripts' `34 A9 48`)
   if (addr == 0x2F0F) {
-    // C2/2F0F -- the zoning arm of the loader script: the world's song for the arrival cell, posted inline.
-    //   2F0F LDA $7F01ED / BNE ->2F30            a field song held across ($7F01ED) -> 2F30 LDA $7E29AE
-    //   2F15 LDA $0102 / LSR A / STA $00 / LDA $0103 / LSR A / STA $01 / JSR C2/62ED / TAX / LDA $1B9B,X
-    //   2F28 STA $1E01 / STA $02AE / ... 2F3A LDA #10 / STA $1E00 / LDA #FF / STA $1E02 / LDA #80 / STA $1E03
-    //   2F49 JSL C7/0004 / RTS
+    // C2/2F0F -- the zoning arm of the loader script: the world's song for the arrival cell (`$1B9B` at C2/62ED's region,
+    // or $7E29AE when a field song is held, $7F01ED) to $1E01 / $02AE, the command 10 .. FF 80, posted inline (2F49 JSL
+    // C7/0004). disasm/notes/overworld_music.md.
     uint8_t song;
     if (ram[0x101ED]) song = ram[0x29AE];
     else song = ram[0x1B9B + CtWorldRegion(ram, ram[0x0102] >> 1, ram[0x0103] >> 1)];
@@ -1766,13 +1691,9 @@ static void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     obPutW(B + OWOBJ_XPOS, (uint16_t)(obRnd(ram) + (b ? 0x00E0 : 0x0220)));
     obPutW(B + OWOBJ_YPOS, (uint16_t)(obRnd(ram) + (b ? 0xFFB8 : 0x0038)));
   } else if (addr == 0x7A56) {
-    // C2/7A56 -- the record's static (1F7): BG1's and BG2's H scroll a line at a time from one indirect table.
-    //   7A56 LDA #F0 / STA $7E8A35 / STA $7E8A38 / TDC / STA $7E8A3B
-    //   7A65 LDY #0D42 / STY $4310 / LDY #0F42 / STY $4320 / LDY #8A35 / STY $4312 / STY $4322 / bank 7E x 4
-    //   7A88 LDA #06 / TSB $4A
-    //   7A8C REP #20 / PHB / LDX #0000 / LDY #8B56 / LDA #01BF / MVN $7E,$C0        buffer A = ROM C0:0000-01BF
-    //   7A9B LDA $20 / STA $7E8DF6 / LDX #8DF6 / LDY #8DF8 / LDA #01BE / MVN $7E,$7E / PLB / RTS
-    //                                                                              buffer B = the word $20 down 0x1C0 bytes
+    // C2/7A56 -- the record's static (1F7): BG1's and BG2's H scroll a line at a time from one indirect table ($7E:8A35,
+    // channels 1 and 2, `TSB $4A` #06). Buffer A ($8B56) = ROM C0:0000-01BF, buffer B ($8DF6) = the word $20 down 0x1C0
+    // bytes. disasm/notes/ow_objvm.md, "The natives of 2026-11-18".
     ram[0x8A35] = 0xF0; ram[0x8A38] = 0xF0; ram[0x8A3B] = 0x00;
     CtWorldHdmaSet(1, 0x42, 0x0D, 0x8A35); CtWorldHdmaSet(2, 0x42, 0x0F, 0x8A35);
     ram[0x4A] |= 0x06;
@@ -1794,12 +1715,9 @@ static void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     // C2/7AEB -- `$8A21 = 8DF6`, `$8A23 = 8ED6`: buffer B (the plain scroll).
     obPutW(ram + 0x8A21, 0x8DF6); obPutW(ram + 0x8A23, 0x8ED6);
   } else if (addr == 0x7911) {
-    // C2/7911 -- a window circle a frame into the double buffer (1F3's Magic Cave: the pulsing disc):
-    //   7911 LDX $4E / LDA $0024,X / LSR A / REP #20 / BCC ->7923
-    //   791B LDA #8DF6 / LDY #8ED6 / BRA    7923 LDA #8B56 / LDY #8C36
-    //   7929 STA $7E8A21 / STA $0356 / TYA / STA $7E8A23 / SEP #20 / INC $0024,X
-    //   793A LDA $0014,X / STA $0350 / LDA $0018,X / STA $0352 / LDA $0022,X / STA $0354     (8-bit stores)
-    //   794C LDA #7E / STA $0358 / TDC / JSL C3/0008 / RTS
+    // C2/7911 -- a window circle a frame into the double buffer (1F3's Magic Cave: the pulsing disc): the buffer by +24
+    // bit 0 to $8A21 / $0356 and the other half to $8A23, the low bytes of +14 / +18 / +22 to $0350 / $0352 / $0354,
+    // JSL C3/0008. disasm/notes/ow_objvm.md, "The natives of 2026-11-18".
     unsigned buf = (B[0x24] & 1) ? 0x8DF6 : 0x8B56;
     obPutW(ram + 0x8A21, (uint16_t)buf); obPutW(ram + 0x0356, (uint16_t)buf);
     obPutW(ram + 0x8A23, (uint16_t)(buf + 0xE0));
@@ -1815,11 +1733,8 @@ static void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     ram[0x8A42] = 0xF0; ram[0x8A45] = 0xF0; ram[0x8A48] = 0x00;
     CtWorldHdmaSet(2, 0x41, 0x28, 0x8A42); ram[0x4A] |= 0x04;
   } else if (addr == 0x7981) {
-    // C2/7981 -- its circle a frame into channel 2's double buffer:
-    //   7981 LDX $4E / INC $0024,X / LDA $0024,X / LSR A / BCS ->7991 / LDY #9176 / BRA    7991 LDY #9416
-    //   7994 STY $0356 / LDA #7E / STA $0358 / LDA $0014,X / STA $0350 / LDA $0018,X / STA $0352 / LDA $0022,X /
-    //        STA $0354 (8-bit stores) / LDA #01 / JSL C3/0008
-    //   79B4 REP #20 / LDA $0356 / STA $7E8A25 / CLC / ADC #00E0 / STA $7E8A27 / RTS
+    // C2/7981 -- its circle a frame into channel 2's double buffer ($9176 / $9416 by +24 bit 0, after the INC) through
+    // JSL C3/0008 with A = 01; then $8A25 = the buffer and $8A27 = it + E0. disasm/notes/ow_objvm.md, "Source notes".
     B[0x24]++;
     unsigned buf = (B[0x24] & 1) ? 0x9416 : 0x9176;
     obPutW(ram + 0x0356, (uint16_t)buf); ram[0x0358] = 0x7E;
@@ -1838,11 +1753,9 @@ static void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
   }
 }
 
-// Op 0x30 (C2/160F -> C2/1CDA) sets the anim sub-script pointer +0B/+0C, the class the renderer reads:
-//     C2/1CDC  AND #$00FF / ASL A / TAX / LDA $C3E000,X / STA $000B,X / LDA #C3 / STA $000D,X
-// -- a direct 8-bit index into the word table at $C3:E000 (ids $00..$A5), with no range check. The mask is
-// eight bits (`AND #$00FF` truncates the 16-bit operand read). ctOwAnimC3 is ROM $C3:E000..FFFF, so its first
-// 0x14C bytes are the pointer table.
+// Op 0x30 (C2/160F -> C2/1CDA) sets the anim sub-script pointer +0B/+0C: C2/1CDC `AND #$00FF / ASL A / TAX / LDA
+// $C3E000,X`, a direct 8-bit index into the word table at $C3:E000 with no range check. ctOwAnimC3 is ROM
+// $C3:E000..FFFF. disasm/notes/ow_era_placard.md.
 uint16_t CtWorldAnimPtrForId(unsigned id) {                   // C2/1CDA's `LDA $C3E000,X`
   unsigned o = (id & 0xFF) * 2;                            // AND #$00FF / ASL A
   if (o + 1 >= CT_OWANIM_SIZE) return 0;                   // (our blob is only the $E000..FFFF window)
@@ -1850,13 +1763,10 @@ uint16_t CtWorldAnimPtrForId(unsigned id) {                   // C2/1CDA's `LDA 
 }
 
 // ---- C2/1100: object-VM op $05, enter a location ----
-// This drives the attract demo off the overworld: its flyover has no player or input (disasm/notes/
-// sequence_table.md 9.1), so only this op changes $0100. `ct.exe --callrom C21100 --writes` lists the writes.
-// Note: operand byte 2 is read twice -- 16-bit as the destination's high byte (masked to $01FF) and 8-bit,
-// shifted right, as the arrival flags. $0107/$04FE take a 16-bit store and $0108/$04FF an 8-bit one right
-// after, so the column's high byte is overwritten by the row; both stores are kept.
-// The stores are also the main loop's state 3 (C2/2470-24D2), over the entrance record `$7E:7E03,X` instead of
-// the operands, without C2/115E's request: state 3 falls into state 2's code, so $027C stays 3.
+// Operand byte 2 is read twice: 16-bit as the destination's high byte (masked to $01FF) and 8-bit, shifted right, as
+// the arrival flags. $0107/$04FE take a 16-bit store and $0108/$04FF an 8-bit one right after; both stores are kept.
+// The main loop's state 3 (C2/2470-24D2) makes the same stores over the entrance record `$7E:7E03,X`, without
+// C2/115E's request. disasm/notes/sequence_table.md 9.1, ow_objvm.md.
 void CtWorldLocationStores(uint8_t* ram, const uint8_t* op) {
   uint16_t cur = (uint16_t)(ram[0x0100] | (ram[0x0101] << 8));
   ram[0x0105] = (uint8_t)cur; ram[0x0106] = (uint8_t)(cur >> 8);       // the return location
@@ -1880,12 +1790,10 @@ void CtWorldObjOp05(uint8_t* ram, const uint8_t* op) {
   ram[0x027C] = 2;                                                     // C2/115E: the request
 }
 
-// Op 0x4E -- C2/181C: an indirect far call. The three operand bytes are a 24-bit address loaded into $5B/$5D;
-// `JSL $C21836` (`JML [$005B]`) runs it and it returns with RTL. The handler then returns a literal 4, and no
-// target reports anything back to the script, so the script's control flow does not depend on the target:
-// an unported target is reported and advanced over (disasm/notes/sequence_table.md 9.17).
+// Op 0x4E -- C2/181C: an indirect far call, `JSL $C21836` (`JML [$005B]`) on the three operand bytes, length 4. No
+// target reports back to the script, so an unported target is reported and advanced over (sequence_table.md 9.17).
 // The window object's two targets go through the host's hook (field.c installs wipe.h CtOwWindowObject; a host
-// without one, ct_world or the oracle, reports the call and advances).
+// without one reports the call and advances).
 static const uint8_t* g_owRom = NULL;   // the host's ROM image (CtWorldSetRom, below)
 static long g_owRomLen = 0;
 static CtWorldOp4EHook g_owWinCall = NULL;
@@ -1913,28 +1821,18 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     case 0xC6E2AF:
       ram[0x10062] = 0x00;
       break;
-    // $C6:E241 (install + the first C3/01E4 call) and $C6:E27E (a call a frame): native (wipe.h CtOwWindowObject, through the
-    // host's hook) over this WRAM, as C2/181C's far call runs them. E241: HDMA channel 2 over $2127 (DMAP $40, table
-    // $7E:8A42, bank $7E -- the registers here), `TSB $4A` #04, the object's +$22 -> $0350 and +$24 -> $0352 (bank $7E),
-    // JSL C3/000E; both: $7E:8A25 / $8A27 = the table half C3/01E4 wrote (+0 or +$E0 by $0351) and +$70. The routine's
-    // seed reads the rule's virtual beam (disasm/notes/field_window_wipe.md, "The virtual beam").
-    // $C6:E595 / E5C5 -- the wave over BG1, and $C6:E448 / E470 / E498 / E4BE -- the light's windows (world 1F5 after
-    // the Ocean Palace): disasm/notes/ocean_palace_aftermath.md sec. 2.1.
-    // E448 / E470, the window installs: the indirect table $7E:8A35 (E470: $8A42) = `F0 .. .. F0 .. .. 00`, HDMA channel
-    // 1 (2) = DMAP 41 over $2126 WH0/WH1 ($2128 WH2/WH3), `TSB $4A` #02 (#04). The entries' pointers are the NMI's copies
-    // of $8A21 / $8A23 ($8A25 / $8A27, C2/02B2-02DE).
+    // $C6:E241 (install + the first C3/01E4 call) and $C6:E27E (a call a frame): native (wipe.h CtOwWindowObject, through
+    // the host's hook) over this WRAM; E241's HDMA channel 2 over $2127 (DMAP $40, table $7E:8A42) is the registers here.
+    // disasm/notes/field_window_wipe.md. $C6:E595 / E5C5 (the wave over BG1) and $C6:E448 / E470 / E498 / E4BE (the
+    // light's windows: $7E:8A35 / $8A42, DMAP 41 over $2126 / $2128): disasm/notes/ocean_palace_aftermath.md sec. 2.1.
     case 0xC6E000:                                                 // (C6/E000-E027: the same bytes; 1F3's Magic Cave)
     case 0xC6E448:
       ram[0x8A35] = 0xF0; ram[0x8A38] = 0xF0; ram[0x8A3B] = 0x00;  // E448-E453
       CtWorldHdmaSet(1, 0x41, 0x26, 0x8A35); ram[0x4A] |= 0x02;    // E457-E46D
       break;
-    // $C6:E072 / E568 -- the dark sky's ramp over world 1F3 after the Black Tyrano (playthrough leg 104, the cartridge's
-    // f91441 on: C6/E0DE's writes): E072 installs HDMA channel 1 as DMAP 40 over $2132 COLDATA, the indirect table $7E:8A35
-    // = `F0 .. .. F0 .. .. 00` (E074-E082, the bank 7E E08F-E094), `TSB $4A` #02, `$8A21 = 8B56`, `$8A23 = 8BC6`
-    // (E09D-E0A7); then fills $8B56-$8C35 with FF (E0AC-E0BC: a word FF 00 and an overlapping MVN of DF bytes), thirty
-    // runs of eight lines FE, FD .. E1 from $8C36 (E0BF-E0EA) and $8D26-$8E05 with E0 (E0EC-E0FC). E568 (a call a frame)
-    // moves both entries' pointers down eight lines: `$8A21 += 8`, `$8A23 += 8` (E568-E582). The NMI copies them into the
-    // table (C2/02BA / C2/02C2), so the fixed colour that the main screen's BG1-4 subtract falls from 15 at the top to 0.
+    // $C6:E072 / E568 -- the dark sky's ramp over world 1F3 after the Black Tyrano. E072 installs HDMA channel 1 as DMAP
+    // 40 over $2132 COLDATA (the indirect table $7E:8A35, `$8A21 = 8B56`, `$8A23 = 8BC6`) and fills $8B56-$8E05 with the
+    // ramp; E568, a call a frame, moves both pointers down eight lines. disasm/notes/ow_objvm.md, "Source notes".
     case 0xC6E072: {
       ram[0x8A35] = 0xF0; ram[0x8A38] = 0xF0; ram[0x8A3B] = 0x00;  // E074-E082
       CtWorldHdmaSet(1, 0x40, 0x32, 0x8A35); ram[0x4A] |= 0x02;    // E083-E099
@@ -1964,11 +1862,9 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       obPutW(ram + ((X + 0x18) & 0xFFFF), (uint16_t)(0x60 + (r1 & 0x3F)));            // E6C6-E6CC
       break;
     }
-    // $C6:E101 -- a random place on a table (the cartridge's chain from the Tyranno lair onto world 1F3): SEP #10, two
-    // bytes of C0/FE00 at the 8-bit cursor $1B30 (E103-E112: `$00` = the second, A = the first; the cursor two on);
-    // A * the object's +22 (8-bit, `$4202` / `$4203`), the product's high byte rounded up when its low byte has bit 7
-    // (E125-E132) and lowered by one when it reaches +22 (E133-E138); +18 = it + 88 (16-bit); the byte at [$10] +
-    // (+18 - 8) * 2 -- the high one when `$00` has bit 7, else the low one -- is +14 (E145-E16F).
+    // $C6:E101 -- a random place on a table: two bytes of C0/FE00 at the 8-bit cursor $1B30 (E103-E112); the first times
+    // the object's +22, rounded (E125-E138), + 88 is +18, and +14 is a byte of the word at [$10] + (+18 - 8) * 2
+    // (E145-E16F). disasm/notes/ow_objvm.md, "Source notes".
     case 0xC6E101: {
       unsigned c = ram[0x1B30];
       unsigned r0 = owRB(0x00FE00 + c), r1 = owRB(0x00FE00 + ((c + 1) & 0xFF));
@@ -2089,14 +1985,9 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
         ram[(X + 0x22) & 0xFFFF] = (uint8_t)p; ram[(X + 0x23) & 0xFFFF] = (uint8_t)(p >> 8); }
       break;
     }
-    // $C6:E170 / E1FF / E237 -- the fixed colour's ramp (1F4, the Blackbird's flight after Dalton):
-    //   E170 LDA #F0 / STA $7E8A42 / STA $7E8A45 / TDC / STA $7E8A48          the table `F0 .. .. F0 .. .. 00`
-    //   E17F LDY #3240 / STY $4320 / LDY #8A42 / STY $4322 / bank 7E / LDA #04 / TSB $4A     channel 2 = DMAP 40 to $2132
-    //   E197 $7E8A25 = 9176, $7E8A27 = 91E6
-    //   E1A8 $9176 = 00FF, MVN 9176 -> 9177 x $70 (FF down $9176-$91E6); $91E6 = 00E0, MVN 91E6 -> 91E7 x $70 (E0 down
-    //        $91E6-$9256)
-    //   E1CF WMADD = 7E:91E6; eight values F0 down to E9 twice each, then eight (E8 down to E1) four times each (E1DC-E1FC)
-    // E1FF: the same 48 bytes at $7E:9176 + the caller's +$22. E237: `$00 = ($1BA9 & 3C) >> 2`.
+    // $C6:E170 / E1FF / E237 -- the fixed colour's ramp (1F4, the Blackbird's flight after Dalton). E170: channel 2 = DMAP
+    // 40 to $2132 (table $7E:8A42, `$8A25 = 9176`, `$8A27 = 91E6`) and the 48 ramp bytes at $7E:91E6; E1FF: the same 48
+    // bytes at $7E:9176 + the caller's +$22; E237: `$00 = ($1BA9 & 3C) >> 2`. ow_objvm.md, "The natives of 2026-11-18".
     case 0xC6E170: case 0xC6E1FF: {
       unsigned at = 0x91E6;
       if (tgt == 0xC6E170) {
@@ -2123,13 +2014,9 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
                                         tgt, g_owWinCall ? "no ROM" : "no host hook", r); } }
       break;
     }
-    // The picture loaders -- four routines of one shape, the whole family in bank C6:
-    //   LDX #dst / STX $0303 / LDA #7F / STA $0305 / LDX #x / REP #20 / LDA tbl,X / STA $0300 / SEP #20 / LDA tbl+2,X /
-    //   STA $0302 / JSL C3/0002 / RTL
-    // -- the packet named by the three-byte record at tbl + x, decompressed by C3/0002 (= C3/0557, the LZ routine; its
-    // $0308-$0316 workspace is not kept, as everywhere else in the port). Lavos's rising (overworld
-    // 1F4) runs E028 (the picture, then op 0x03 sends it to VRAM) and E04D (its palettes: the three op-0x04 rows after it
-    // read $7F:8C00/8C20/8C40).
+    // The picture loaders, four routines of one shape in bank C6: the packet named by the three-byte record at tbl + x,
+    // decompressed by C3/0002 (= C3/0557; its $0308-$0316 workspace is not kept) to $7F:dst. Lavos's rising (1F4) runs
+    // E028 (the picture) and E04D (its palettes, $7F:8C00/8C20/8C40). disasm/notes/ocean_palace_aftermath.md.
     case 0xC6E028: owFarLz(ram, 0x9000, 0xFDF0, 0x06); break;
     case 0xC6E04D: owFarLz(ram, 0x8C00, 0xFEA0, 0x03); break;
     case 0xC6E64A: owFarLz(ram, 0x9000, 0xFDF0, 0x27); break;
@@ -2163,11 +2050,10 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
   }
 }
 
-// The script's bank. C2/0F63 loads `$5A = $0009,X` over the pc and reads `[$58]` long, so a VM object runs from whatever
-// bank its +09 names: the world's own scripts are the $7F:0400 blob, but the menu's two fades and the location entry's
-// fade-out are scripts in bank $C2 ($C2:2EC1 `28 01 52`, $C2:2EC4 `29 01 52`, spawned by C2/04D9 with A = $C2).
-// The ROM image is the host's (CtWorldSetRom); without one, and for any bank that is neither $7E nor a ROM bank, the
-// read is from $7F.
+// The script's bank: C2/0F63 loads `$5A = $0009,X` and reads `[$58]` long, so a VM object runs from whatever bank its
+// +09 names (the world's scripts at $7F:0400; the fades $C2:2EC1 / $C2:2EC4, spawned by C2/04D9 with A = $C2). The ROM
+// image is the host's (CtWorldSetRom); without one, and for any bank that is neither $7E nor a ROM bank, the read is
+// from $7F. disasm/notes/ow_objvm.md.
 void CtWorldSetRom(const uint8_t* rom, long len) { g_owRom = rom; g_owRomLen = len; }
 // C3/0077's circle (JSL C3/0008), the host's (CtIrisCircleImage, the field's port over the same 128 KB image layout): the
 // $C6:E498 / E4BE window objects call it. Without one the objects leave their table as it was.
@@ -2337,14 +2223,10 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x09: case 0x43: {                       // spawn a VM clone child
         obSpawnScratch(ram, op[3], (uint16_t)(op[1] | (op[2] << 8)));   // C2/11F6 / 1A2D -> C2/04D9 / 04FB
         int base = op[0] == 0x43 ? OWOBJ_BASE : OWOBJ_CHILD_BASE, count = op[0] == 0x43 ? 4 : 60;
-        // C2/048A (C2/04CD for op 43: 4 blocks from $0B30) returns X = the block + $40 (04C8 TYX after the MVN), or the
-        // block past the searched ones when every one is taken (04A2, nothing written); C2/04E3-04F7 / 0507-051B then
-        // store the pc, the bank and the wait at X - $40 either way. A full table restarts its LAST block on the new
-        // script: $1AF0 (op 09) or $0BF0 (op 43). C2/04AA's `STZ $0003,X` is 16-bit (048C REP #20): +3 and +4.
-        // MEASURED on the rule's cartridge, playthrough leg 44 (the Day of Lavos record, 1F7): the bracket's four corners
-        // spawn a trail clone a frame each (7F:0751 `09 D4 07 7F`), the table is full on f1514-f1516 and the failed
-        // spawns rewrite block 63's pc (`$1AF7`, C2/04F0) -- the bottom-left clone there restarts its blink (`0D 22 08`)
-        // and lives to f1531; the port's ran on and was gone two frames early, its blink in the opposite phase (23 px).
+        // C2/048A (C2/04CD for op 43: 4 blocks from $0B30) returns X = the block + $40, or the block past the searched
+        // ones when every one is taken (04A2); C2/04E3-04F7 / 0507-051B store the pc, the bank and the wait at X - $40
+        // either way, so a full table restarts its LAST block ($1AF0 for op 09, $0BF0 for op 43). C2/04AA's
+        // `STZ $0003,X` is 16-bit: +3 and +4. disasm/notes/ow_objvm.md, "Source notes".
         uint8_t* C = NULL;
         for (int n = 0; n < count; n++) {
           uint8_t* K = ram + base + n * OWOBJ_STRIDE;
@@ -2366,12 +2248,9 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
         obAllocNative(ram, B, (uint16_t)(op[1] | (op[2] << 8)));
         adv = 3; break;
       }
-      // C2/1947 -- `LDA [$58],Y / STA $00 / JSR $09C5`, length 2. C2/09C5 rebuilds one BG's whole tilemap
-      // (`$00 & 3`: 1 = BG1, 2 = BG2) and re-derives its camera word from the cells (09D8-09E7: $20,X = $E3,X << 3,
-      // $26,X = $E7,X << 3) inside the object pass, so an object later in the same pass scrolls from the new place
-      // (the attract's flyover driver: `13 E3 00 60 / ... / 3E 01 / 3E 02`). Here: the camera set, the layer
-      // rebuilt (owTilemapBuildBg) and a column already queued for it dropped. sequence_table.md (C2/1947).
-      // Not ported: `$00` = 0 (C2/0A6A) only advances.
+      // C2/1947 -- `LDA [$58],Y / STA $00 / JSR $09C5`, length 2. C2/09C5 rebuilds one BG's whole tilemap (`$00 & 3`: 1 =
+      // BG1, 2 = BG2) and re-derives its camera word from the cells (09D8-09E7) inside the object pass, so an object later
+      // in the same pass scrolls from the new place. Not ported: `$00` = 0 (C2/0A6A) only advances. sequence_table.md.
       case 0x3E:
         if (g_obStream && (op[1] & 3) >= 1 && (op[1] & 3) <= 2) {
           int bg = (op[1] & 3) - 1;
@@ -2469,11 +2348,9 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
         obSignNorm(B);                               // C2/1759 before integrate
         obAdd32(B + OWOBJ_XFRAC, B + OWOBJ_XPOS, obW(B + OWOBJ_VELXF), obW(B + OWOBJ_VELXI));   // C2/0F38 X  (no obWrapWorld, no obAnimTick)
         obAdd32(B + OWOBJ_YFRAC, B + OWOBJ_YPOS, obW(B + OWOBJ_VELYF), obW(B + OWOBJ_VELYI));   //           Y
-        // The position words are only an accumulator here (zeroed on entry, normalised by C2/1759 every frame);
-        // the whole pixels scroll the camera:
-        //   167F JSR C2/1784 / BCC / $00 = 1: JSR C2/0568 / $00 = 2: JSR C2/0568      BG1 and BG2 by $01
-        //   1694 unless $1BA7 bit4 / $1BAA bit5 / $1BAF bit1: `$24 += $01` (sign-extended)   BG3
-        //   16BC JSR C2/17AB / BCC / $00 = 1,2: JSR C2/066C / same gates: `$2A += $01`      the Y twin
+        // The position words are only an accumulator here (zeroed on entry, normalised by C2/1759 every frame); the
+        // whole pixels scroll the camera: 167F C2/1784 -> C2/0568 on BG1 and BG2, 1694 `$24 += $01` unless $1BA7 bit4 /
+        // $1BAA bit5 / $1BAF bit1, 16BC the Y twin (C2/17AB -> C2/066C, `$2A += $01`). sequence_table.md (op 0x32).
         { int d;
           if (obWholeStep(B + OWOBJ_XFRAC, B + OWOBJ_XPOS, &d)) {
             obScroll(ram, c, 0, 0, d); obScroll(ram, c, 1, 0, d);
@@ -2486,11 +2363,9 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
         }
         adv = -1; break;
       // C2/16FA -- one layer's pan, op 0x32's twin for the layer the script names: `51 <layer> <frames>`. The timer is
-      // operand 2 (16FA-1708: +0A, the four accumulators zeroed, on into the step the same visit; 171B DEC +0A / BNE, and
-      // 0 -> LDA #0003), the step is op 0x32's (1726 JSR C2/1759 / JSR C2/0F38), and the whole pixels go to that layer
-      // alone: 172E JSR C2/1784 / BCC / `$00 = operand 1 / JSR C2/0568`, 1743 JSR C2/17AB / BCC / `$00 = operand 1 / JSR
-      // C2/066C` -- no BG3 arm, no gates. 1754 TDC / CLC / RTS: it yields. C2/0568 / 066C take the layer as `$00 & 3`
-      // (1 = BG1, 2 = BG2, 0 = nothing). Lavos's rising pans BG2 with it (`51 02 01` at pc 0721 / 0774).
+      // operand 2 (+0A), the step is op 0x32's (1726 JSR C2/1759 / JSR C2/0F38) and the whole pixels go to that layer alone
+      // (172E / 1743: C2/0568 / C2/066C with `$00` = operand 1) -- no BG3 arm, no gates. 1754 TDC / CLC / RTS: it yields.
+      // disasm/notes/ocean_palace_aftermath.md.
       case 0x51: {
         if (B[OWOBJ_WAIT] == 0) {
           B[OWOBJ_WAIT] = op[2];
@@ -2585,22 +2460,16 @@ static int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
         ram[a] = (uint8_t)(ram[a] - op[3]);
         adv = 4; break;
       }
-      // The byte-copy family C2/1302-1369 (16-bit A, `LDA [$58],Y` reads the op's own bytes, ($4E) = this block):
-      //   16 off lo hi   C2/1302  `LDA ($4E),Y / STA $0000,X`   -- $7E:hilo := block[off]           4 bytes
-      //   17 off lo hi   C2/131C  `LDA $0000,X / STA ($4E),Y`   -- block[off] := $7E:hilo           4 bytes
-      //   18 dst src     C2/1336  `LDA ($4E),Y / STA ($4E),Y`   -- block[dst] := block[src]         3 bytes
-      //   19 dlo dhi slo shi  C2/1350  `LDA $0000,X / STA $0000,Y` -- $7E:dst := $7E:src           5 bytes
-      // The attract's 2300 A.D. walkers (world 2, blocks 11-13) read the party through op 17.
+      // The byte-copy family C2/1302-1369 (($4E) = this block): 16 = C2/1302, $7E:hilo := block[off]; 17 = C2/131C,
+      // block[off] := $7E:hilo; 18 = C2/1336, block[dst] := block[src]; 19 = C2/1350, $7E:dst := $7E:src.
+      // disasm/notes/ow_objvm.md, "Source notes".
       case 0x16: ram[op[2] | (op[3] << 8)] = B[op[1]]; adv = 4; break;
       case 0x17: B[op[1]] = ram[op[2] | (op[3] << 8)]; adv = 4; break;
       case 0x18: B[op[1]] = B[op[2]]; adv = 3; break;
       case 0x19: ram[op[1] | (op[2] << 8)] = ram[op[3] | (op[4] << 8)]; adv = 5; break;
-      // ...and their block-byte branches C2/1398-141D, the $22/$23/$25 family's twins on the object's own block:
-      // the taken arm returns the sign-extended displacement (`BPL / ORA #FF00 / CLC`), the other the length.
-      //   1C off d      C2/1398  `LDA ($4E),Y / BNE ->len`      -- branch if block[off] == 0      3 bytes
-      //   1D off d      C2/13B8  `LDA ($4E),Y / BEQ ->len`      -- branch if block[off] != 0      3 bytes
-      //   1E off v d    C2/13D8  `CMP ($4E),Y / BEQ ->len`      -- branch if block[off] != v      4 bytes
-      //   1F off v d    C2/13FC  `CMP ($4E),Y / BNE ->len`      -- branch if block[off] == v      4 bytes
+      // ...and their block-byte branches C2/1398-141D, the $22/$23/$25 family's twins on the object's own block: 1C =
+      // C2/1398 (block[off] == 0), 1D = C2/13B8 (!= 0), 1E = C2/13D8 (!= v), 1F = C2/13FC (== v). The taken arm returns the
+      // sign-extended displacement (`BPL / ORA #FF00 / CLC`), the other the length.
       case 0x1C: if (B[op[1]] == 0) { pc = (uint16_t)(pc + (int8_t)op[2]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 3; break;
       case 0x1D: if (B[op[1]] != 0) { pc = (uint16_t)(pc + (int8_t)op[2]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 3; break;
       case 0x1E: if (B[op[1]] != op[2]) { pc = (uint16_t)(pc + (int8_t)op[3]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 4; break;
@@ -2658,11 +2527,9 @@ static int obMosaic(uint8_t* ram, uint8_t* B, uint16_t cls) {
   ram[0x1F] = (uint8_t)(ram[0x1F] - 0x10);                             // 21ED SBC #10
   return 0;
 }
-// The two fade objects (classes $20A2 and $2105, ops 0x28/0x29) own the overworld's brightness: the NMI writes `$1C | $1D`
-// to INIDISP (C2/031F) and nothing else in bank C2 steps $1D. $1BF6 is their mutex (bit 1 = fade-out running, bit 0 =
-// fade-in). The rate is the spawning op's operand (read through the copied pc); 0 is a cut. A step waits until the
-// block's +3 (bumped by C2/054E after every CLC) reaches the rate, then clears it. M is 8-bit in both handlers (C2/053A
-// `SEP #20`), so +3 is one byte. Returns 1 = SEC, 0 = CLC. disasm/notes/ow_objvm.md, "The FADE objects".
+// The two fade objects (classes $20A2 and $2105, ops 0x28/0x29) own the overworld's brightness $1D (the NMI writes
+// `$1C | $1D` to INIDISP, C2/031F); $1BF6 is their mutex. The rate is the spawning op's operand (0 is a cut); a step
+// waits until the block's one-byte +3 (C2/054E) reaches it. Returns 1 = SEC, 0 = CLC. ow_objvm.md, "The FADE objects".
 static int obFade(uint8_t* ram, uint8_t* B, uint16_t cls) {
   uint8_t rb[8];
   uint8_t rate0 = obScript(ram, B[0x09], (uint16_t)(obW(B + OWOBJ_PC) + 1), rb)[0];   // `LDY #0001 / LDA [$10],Y`, $12 = +09
@@ -2763,11 +2630,9 @@ static int obVramUp(uint8_t* ram, uint8_t* B) {
   return 0;
 }
 
-// Class $1E38, the row fade: the shadow row walks to the op's 16 target colours in 32 steps, one step every +09 (the
-// op's +34) frames. `JMP ($1E41,X)`: 1E47 (set up; C2/1EC0/1F11 store one descriptor per channel and colour into
-// +10/+20/+30 + k: 0 equal, the rise, or $80 | (fall + $1F)) / 1E86 (step; leave if another object took the row) /
-// 1EB5 (DEC $0B20 + row, SEC). C2/1FCC moves a channel when `$C2:2062,d` is set (32 zeroes then 32 ones, so a rise
-// of n moves in the last n steps, a fall in the first n). disasm/notes/ow_objvm.md, "The PALETTE ROWS".
+// Class $1E38, the row fade: the shadow row walks to the op's 16 target colours in 32 steps, one step every +09
+// frames. `JMP ($1E41,X)`: 1E47 (set up; C2/1EC0/1F11's descriptors at +10/+20/+30 + k) / 1E86 (step, C2/1FCC over
+// `$C2:2062`) / 1EB5 (DEC $0B20 + row, SEC). disasm/notes/ow_objvm.md, "The PALETTE ROWS".
 static uint8_t obFadeDesc(int cur, int tgt) {                          // C2/1F11's three arms, one channel
   if (tgt == cur) return 0;                                            // BEQ -> TDC
   if (tgt > cur) return (uint8_t)(tgt - cur);                          // BCS
@@ -2874,11 +2739,9 @@ static int owBoxHit(unsigned ax, unsigned ay, unsigned abox, unsigned bx, unsign
   else r = ((0x10000 - d) & 0xFFFF) - owRomW(bbox + 6) - owRomW(abox + 4);
   return (r & 0x8000) != 0;
 }
-// Class $49CF -- the Black Omen's marker (an object of the world's, every pass; CLC either way): with the party riding
-// (`$027E` = 2) and no time gauge (`$0294` bit 4), the Epoch's box (C2:4946 at $0290/$0292) against the Omen's (C2:4956 at
-// $02A2/$02A4), C2/2345: inside, `$0294` |= 08 (A lands on it: C2/4510's arm, the Omen's entry C2/4C8F), `$1B58` = 4C
-// (its name) and `$0282` |= 02; outside, the three cleared. MEASURED, the ending's route (e01): the cartridge flew in at
-// f3453 and the port, with no handler for the class, never set the bit and flew on.
+// Class $49CF -- the Black Omen's marker (every pass; CLC either way): with the party riding (`$027E` = 2) and no time
+// gauge (`$0294` bit 4), the Epoch's box (C2:4946 at $0290/$0292) against the Omen's (C2:4956 at $02A2/$02A4), C2/2345:
+// inside, `$0294` |= 08, `$1B58` = 4C (its name) and `$0282` |= 02; outside, the three cleared. ow_vehicle.md.
 static int obOmenMarker(uint8_t* ram) {
   if (ram[0x027E] != 0x02 || (ram[0x0294] & 0x10)) return 0;          // 49CF-49DB
   if (owBoxHit(ram[0x0290] | (ram[0x0291] << 8), ram[0x0292] | (ram[0x0293] << 8), 0x4946,
@@ -3708,11 +3571,9 @@ static int obMapMarker(uint8_t* ram, uint8_t* B, uint16_t cls) {
   obAnimTick(ram, B);
   return 0;
 }
-// C2/631F's NMI-off half (the world stashed by C2/258D before it): BGMODE 7, OBSEL 63, CGWSEL 00 / CGADSUB 20 (the fixed colour
-// added to the backdrop), VRAM cleared (C2/26A8), C2/03EF, C2/0471; C2/6965 the era's label (its text through the
-// proportional-text engine C2/57DF / 5823, vwf.c, into a 4 bpp strip at $7E:8621 for OBJ tiles $6200); C2/68F4 the backdrop's blue ramp (HDMA
-// channel 1 to $2132, 16 shades x 7 lines, twice); C2/63DF the map; the markers' tiles C6:F500 / F520 to VRAM $6000 / $6020,
-// CGRAM 0 = 0, C6:F540 to $0A20; the controller and script C2:69F8.
+// C2/631F's NMI-off half (the world stashed by C2/258D before it): BGMODE 7, OBSEL 63, CGWSEL 00 / CGADSUB 20, the VRAM
+// clear (C2/26A8), C2/6965 the era's label (vwf.c), C2/68F4 the backdrop's blue ramp, C2/63DF the map, the markers'
+// tiles and the controller's script C2:69F8. disasm/notes/ow_world_map.md.
 void CtWorldMapEnter(uint8_t* ram, uint8_t* vram) {
   ram[0x1E] = 0x07; ram[0x45] = 0x00; ram[0x46] = 0x20;                // 631F; `$2101 = 63` is the host's OBSEL
   if (vram) memset(vram, 0, 0x10000);                                  // C2/26A8
@@ -3793,10 +3654,9 @@ void CtWorldMapEnter(uint8_t* ram, uint8_t* vram) {
 }
 
 // ---- The time gauge ($027C = 8: C2/261D -> C2/6A34) ----
-// disasm/notes/ow_time_gauge.md. The gauge is a screen of the overworld's own engine: its objects run in the same pass,
-// the controller $6AC8, the swirl $6F85 (the mode-7 matrix per line), seven era markers $7143 and three palette / fade
-// scripts. `+22` of the controller is the era (0..6) over the table C2:6C97 -- or C2:6CA5 once the storyline ($1BA6)
-// reaches CC: 1D9 (the End of Time), 1F2, 1F7, 1F0, 1F1, 1F4 / 1F6, 1F3.
+// A screen of the overworld's own engine, its objects in the same pass: the controller $6AC8, the swirl $6F85, seven
+// era markers $7143. The controller's `+22` is the era (0..6) over the table C2:6C97 -- or C2:6CA5 once the storyline
+// ($1BA6) reaches CC. disasm/notes/ow_time_gauge.md.
 static unsigned owEraWorld(const uint8_t* ram, int i) {                // C2/745A
   return owRomW((ram[0x1BA6] >= 0xCC ? 0x6CA5 : 0x6C97) + 2 * (unsigned)(i & 0xFF));
 }
@@ -4157,13 +4017,10 @@ void CtWorldTraceEnd(const uint8_t* ram) { if (ram) owVehTrace(ram, 0); }
 // The object pass C2/0527: each block's class word `$0000,X` -> `$50`, C2/053E `JSR C2/0553` = `JMP ($0050)`, the class's
 // handler (carry set: the block freed, `STZ $0000,X`; clear: `INC $0003,X`).
 void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
-  // C2/02C2-02D1, in the NMI before every object pass: the indirect HDMA entries ($7E:8A36.., 8A43.., 8A50..) are
-  // refreshed from their pointers ($8A21-$8A2C), where e.g. $C6:E28F/E2A2 leave the half C3/01E4 wrote last frame,
-  // so a frame's window comes from the previous call's table (host_world.c owWin1Line reads the entries).
-  // The NMI also pushes HDMAEN ($4A) and WH0/WH1 ($3B/$3C, C2/025F-0266) before the pass, so a change the pass makes
-  // (E241's `TSB $4A` #04) reaches the registers at the next NMI.
-  // A pass the last frame's inline JSL suspended (obNative) resumes here, from the suspended block, without the
-  // NMI's front half.
+  // C2/02C2-02D1, in the NMI before every object pass: the indirect HDMA entries are refreshed from their pointers
+  // ($8A21-$8A2C), so a frame's window comes from the previous call's table; HDMAEN ($4A) and WH0/WH1 ($3B/$3C,
+  // C2/025F-0266) are pushed before the pass too. A pass the last frame's inline JSL suspended (obNative) resumes here,
+  // from the suspended block, without the NMI's front half. disasm/notes/ow_objvm.md, "Source notes".
   int b0 = OWOBJ_BASE;
   if (g_owResumeBlock >= 0) { b0 = g_owResumeBlock; g_owResumeBlock = -1; }
   else {
@@ -4210,31 +4067,18 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
     if (cls == 0x3404 && c && c->leadStore) { c->pendDx = c->leadDx; c->pendDy = c->leadDy; c->leadStore = 0;
                                               obPutW(ram + 0x1BF1, (uint16_t)c->leadDx); obPutW(ram + 0x1BF3, (uint16_t)c->leadDy); }
     // In a vehicle's modules ($027E != 0) or an event the lead's handler is obLeadModule, not the host's mover, and it
-    // runs here in its slot like any block.
-    // (Not on the frame an event hands the walk back: `$0280` is 0 again and `$0281` still 1, so 3419 zeroes the phase and
-    // the dispatch -- on `$0280` and the phase, C2/3449 -- is the free roam's row 0: the init C2/34F8, which FALLS INTO the
-    // input frame. The lead reads the pad and takes its first pixel on that frame. MEASURED on the rule's cartridge,
-    // playthrough leg 68, Down held: `$0280` 01 -> 00 on f23, `$0281` on f24, and the lead's Y `$0E08` / `$0285` 0250 ->
-    // 0251 on f24 -- where the followers' own init (C2/3BC2, the same compare) takes their spot from it.)
+    // runs here in its slot like any block. Not on the frame an event hands the walk back (`$0280` 0 again, `$0281` still
+    // 1): 3419 zeroes the phase and the dispatch (C2/3449) is the free roam's init C2/34F8, which falls into the input
+    // frame. disasm/notes/ow_party_followers.md (leg 68).
     if (cls == 0x3404 && (ram[0x027E] != 0 || ram[0x0280] != 0)) {   // (THE EVENT'S LAST FRAME IS THE WALK'S FIRST)
       obLeadModule(ram, B, c);
       int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
       continue;
     }
-    // Free roam (module 0, `$0280` = 0: C2/3439 -> C2:345D's first row). The lead's handler runs HERE, in its slot,
-    // after the blocks before it -- the world's script among them:
-    //     3439 LDA $027C / CMP #01 / BEQ ->3449 / CMP #00 / BEQ ->3449 / JSR C2/0E1D / CLC / RTS
-    //     3449 LDA $0280 / ASL x3 / STA $00 / LDX $4E / LDA $0002,X / ASL / ADC $00 / TAX / JMP ($345D,X)
-    //     34F8 SEP #20 / LDX $4E / INC $0002,X / ... / 3515 LDA $0283 / STA $0014,X / LDA $0285 / STA $0018,X
-    //     3521 STZ $001A,X .. $0020,X / 352D JSR C2/3ACB / ... / 355A JSR C2/39D5 / JSR C2/39AE / BCC ->3567
-    //     3562 LDA #03 / TSB $0282 / 3567 LDA $027C / CMP #01 / BNE ->35E0 / ... / 35E0 JSR C2/0E1D / CLC / RTS
-    // Phase 0, the init C2/34F8: a lead the bootstrap's script spawned in this pass (its block comes after the script's)
-    // is initialised in the pass that made it, so the scanner (class $3264, a later block) reads `$0282` -- the arrival
-    // cell's `TSB #03` -- in that same pass and an event cell's script starts there (the cartridge's first frame with the
-    // blocks has the lead's +02 / +03 = 01 01 and `$0280` = 01). The init falls into the input frame. Phases 1 and 2,
-    // the input frame C2/3567 and the step C2/36ED, are the host's mover, called in this slot: the frame the script
-    // opens free roam (`13 7C 02 01`, an earlier block) the lead already reads the pad. Every visit ends on the frame
-    // counter (C2/054C INC $0003,X).
+    // Free roam (module 0, `$0280` = 0: C2/3439 -> C2:345D's first row). The lead's handler runs HERE, in its slot, after
+    // the blocks before it -- the world's script among them. Phase 0, the init C2/34F8, falls into the input frame; phases
+    // 1 and 2, the input frame C2/3567 and the step C2/36ED, are the host's mover, called in this slot. Every visit ends
+    // on the frame counter (C2/054C INC $0003,X). disasm/notes/ow_event_cells.md, "Source notes".
     if (cls == 0x3404) {
       if (ram[0x027C] > 1) obAnimTick(ram, B);                             // 3439-3448: neither 0 nor 1 -- the tick alone
       else {
@@ -4292,13 +4136,9 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
     // per-line wave (C2/7759 / 7652) that reads the moved `$24`. All return CLC. Running them in the pass matters: a drift
     // object the bootstrap spawns in a later block steps its +22 in that same pass.
     if (cls == 0x75C3 || cls == 0x75FD || cls == 0x7702 || cls == 0x77F2) {
-      // The deltas the visit consumes are the WRAM words `$1BF1` / `$1BF3`, whoever stored them, and the visit zeroes
-      // them there (C2/75E5-75F8, 7617-7646, 7737-7754: `ADC $1BF1` ... `STZ $1BF1 / STZ $1BF3`); a visit `$0294 & 10`
-      // skips leaves them standing for the next one. MEASURED, the rule's cartridge, playthrough leg 131 (the Epoch
-      // setting down on the 2300 A.D. map, world 1F2): `$1BF1` / `$1BF3` are 0001 / 0001 all through the descent
-      // (`$0294` = F3), and the first visit after it (f4879) puts `$24` / `$2A` at FFFD / 0003 -- the 16.16 step plus
-      // (1, 1) -- and clears both words. The port's camera copy was 0 there: FFFC / 0002, the dust a pixel off
-      // diagonally for the whole stay, and the WRAM words left at 1.
+      // The deltas the visit consumes are the WRAM words `$1BF1` / `$1BF3`, whoever stored them, and the visit zeroes them
+      // there (C2/75E5-75F8, 7617-7646, 7737-7754); a visit `$0294 & 10` skips leaves them standing for the next one.
+      // disasm/notes/ow_bg3_animator.md (leg 131).
       if (c) { c->pendDx = (int16_t)obW(ram + 0x1BF1); c->pendDy = (int16_t)obW(ram + 0x1BF3); }
       if (c && owBg3Drift(c, ram, cls, B + 0x22)) {          // the visit's `$24` / `$2A` are WRAM in the ROM: kept there too
         obPutW(ram + 0x24, c->bg3h); obPutW(ram + 0x2A, c->bg3v);
@@ -4367,12 +4207,10 @@ uint16_t CtWorldEntryScan(const uint8_t* ram, int posX, int posY) {
   return 0xFFFF;
 }
 
-// The scanner, class $3264 (C2/3264). `$0281 = $0280`, then by `$0280` (C2:3275):
-//   0 (3279): on a cell the lead has just reached (`$0282` bit 0, set with bit 1 by C2/34F8 and C2/3766 when C2/39AE finds
-//     bit 2 on the cell's top pair), its 16 x 16 cell into the three tables (C2/32CD: the first record armed -- bit 7 -- whose
-//     cell word & 3F7F is it; `$1B32` / `$1B34` / `$1B36`, FFFF for none) and C2/3349 acts on what it found; off such a cell
-//     (bit 1 clear) `$1B58 = 0` and the three FFFF.
-//   1 (32B7): an event is running -- once its script sets `$1B43`, `$0280 = 0` and the three FFFF.
+// The scanner, class $3264 (C2/3264): `$0281 = $0280`, then by `$0280` (C2:3275). 0 (3279): on a cell the lead has
+// just reached (`$0282` bit 0), its 16 x 16 cell into the three tables (C2/32CD: `$1B32` / `$1B34` / `$1B36`, FFFF for
+// none) and C2/3349. 1 (32B7): an event is running -- once its script sets `$1B43`, `$0280 = 0` and the three FFFF.
+// disasm/notes/ow_event_cells.md sec. 2.
 static void owScanTable(uint8_t* ram, uint16_t base, uint8_t count, unsigned rec, uint16_t cell, uint16_t out) {
   unsigned y = count, x = 0;                                           // 32CD LDA $1B38 / AND #00FF / TAY / LDX #0000
   do {                                                                 // (`DEY / BNE`: a count of 0 is 65536 records)
@@ -4438,11 +4276,9 @@ static int obEntryScan(uint8_t* ram, uint8_t* B) {
   }
   return 0;
 }
-// The place-name banner, class $5628 (C2/5628, states C2:5637 = 563F / 5663 / 5699 / 56F9; every one falls into the next and
-// every exit is CLC). It writes the name `$1B58` (the scanner's, C2/6263) one glyph a frame into the strip `$7E:8621` with the
-// proportional-text engine (vwf.c), queues the strip's two rows to VRAM `$1E00` / `$1F00` (OBJ tiles $1E0-$1EB / $1F0-$1FB) and
-// then shows itself every frame through the anim sub-VM: its script is `04 8604 00` at `$7E:8600` (C2/5775), the frame
-// `$7E:8604` six 16 x 16 pieces 16 px apart, 48 px above the block. disasm/notes/vwf_engine.md sec. 5.
+// The place-name banner, class $5628 (C2/5628, states C2:5637 = 563F / 5663 / 5699 / 56F9): the name `$1B58` one glyph
+// a frame into the strip `$7E:8621` (vwf.c), the strip's two rows queued to VRAM `$1E00` / `$1F00`, then shown every
+// frame through the anim sub-VM (its script at `$7E:8600`, C2/5775). disasm/notes/vwf_engine.md sec. 5.
 static void owBannerClear(uint8_t* ram) { memset(ram + 0x8621, 0, 0x400); }   // C2/5798: `STA $8621` + MVN $3FE -> $8621-$8A20
 static int obNameBanner(uint8_t* ram, uint8_t* B) {
   switch (B[2]) {
@@ -4486,13 +4322,10 @@ static int obNameBanner(uint8_t* ram, uint8_t* B) {
     return 0;
   }
 }
-// C2/2A44 -- the world's trigger tables: the packet C6:FFC0[header +15] decompressed into `$7F:0400` holds, each list a count
-// byte and its records, the entrances ($7E:7E00, 7 bytes, `$1B38`), the event cells ($7E:8300, 3 bytes: the cell word -- bit 7
-// of its low byte arms it -- and the script's index, `$1B39`), the transition cells ($7E:8180, 3 bytes, `$1B3A`) and the event
-// scripts' pointers ($7E:8480, words). The entrances come with the world's own blob (worldInit); the rest is read here. The ROM
-// copies each list with `DEY / BNE`, so a count of 0 would copy 65536 records: no world has one (all eight read 1 or more).
-// The packet itself stays at $7F:0400 (2A44-2A6D: $0303 = 0400, $0305 = 7F, JSL C3/0002): its tail holds the event scripts
-// the pointers name (world 4's skyway, $7F:1A0D, leg 105). Returns the packet's length (0: none written).
+// C2/2A44 -- the world's trigger tables: the packet C6:FFC0[header +15], decompressed into `$7F:0400`, holds the
+// entrances ($7E:7E00, `$1B38`), the event cells ($7E:8300, `$1B39`), the transition cells ($7E:8180, `$1B3A`) and the
+// event scripts' pointers ($7E:8480). The packet stays at $7F:0400: its tail holds the scripts the pointers name.
+// Returns the packet's length (0: none written). disasm/notes/ow_event_cells.md sec. 1.
 size_t CtWorldLoadTriggers(uint8_t* ram, int world) {
   static uint8_t pk[0x10000];
   if (!g_owRom || world < 0 || world > 7) return 0;
@@ -4534,12 +4367,10 @@ size_t CtWorldLoadScripts(uint8_t* ram, int world) {
   if (plen) memcpy(ram + 0x10400, pk, plen);                           // 2A3F JSL C3/0002 -> $7F:0400
   return plen;
 }
-// C2/295E / 298C / 29BA / 29E8 (C2/2C62-2C6B, the loader's first four): the world's map packets, each named by a byte of
-// its header and decompressed by C3/0002 into $7E -- the block definitions C6:FF00[header +10] to $3000, the two block
-// grids C6:FF20[+11] to $4000 ($4000 BG1, $5800 BG2), C6:FF80[+12] to $7000 and C6:FFA0[+13] to $7200; a set bit 7 = none
-// (`LDA [$ED],Y / BMI`). The maps are the ROM's at every load: a world script then edits them by the story (1F4's
-// Blackbird stands in BG1's packet, blocks 71-C4 at cells (41..48, 19..24), until its script takes it out -- playthrough
-// leg 115 f10200; the asset's capture had been taken with it gone).
+// C2/295E / 298C / 29BA / 29E8 (C2/2C62-2C6B, the loader's first four): the world's map packets, each named by a byte
+// of its header and decompressed by C3/0002 into $7E -- C6:FF00[+10] to $3000, C6:FF20[+11] to $4000, C6:FF80[+12] to
+// $7000, C6:FFA0[+13] to $7200; a set bit 7 = none. The maps are the ROM's at every load; a world script then edits
+// them by the story. disasm/notes/ow_objvm.md, "The loader's maps are the ROM's packets".
 void CtWorldLoadMaps(uint8_t* ram, int world) {
   static const struct { uint16_t tbl; uint8_t hoff; uint16_t dst; } K[4] = {
     { 0xFF00, 0x10, 0x3000 }, { 0xFF20, 0x11, 0x4000 }, { 0xFF80, 0x12, 0x7000 }, { 0xFFA0, 0x13, 0x7200 } };
@@ -4568,11 +4399,10 @@ int CtWorldEntryDecode(const uint8_t* ram, uint16_t off, CtWorldEntry* out) {
   return 1;
 }
 
-// C2/0405 -- the NMI's VRAM queue: `LDA $5E / BEQ / RTS` (an object is writing it), `LDA $5F / BNE / RTS` (empty), then per
-// 8-byte entry at $60+X: DMA channel 0, `$4300 = 01` (two registers, $2118/$2119), `$4302 = $60,X` (source), `$4304 = $62,X`
-// (bank), `$4305 = $65,X` (bytes), `$2116 = $63,X` (VRAM word), `$2115 = $67,X` (VMAIN) and `$420B = 01`; X += 8 until X ==
-// $5F; `STZ $5F`. `vram` is the world's byte image (word w at byte 2w). The port's tilemap streaming keeps its own queue
-// (CtWorldStream.pend); this is the rest of the ROM's, the anim op 6 entries.
+// C2/0405 -- the NMI's VRAM queue: nothing while `$5E` is set (an object is writing it) or `$5F` is 0; else one DMA on
+// channel 0 per 8-byte entry at $60+X (source `$60,X`, bank `$62,X`, VRAM word `$63,X`, bytes `$65,X`, VMAIN `$67,X`)
+// until X == $5F, then `STZ $5F`. `vram` is the world's byte image (word w at byte 2w). The tilemap streaming keeps
+// its own queue (CtWorldStream.pend). disasm/notes/ow_object_natives.md.
 void CtWorldNmiVramQueue(uint8_t* ram, uint8_t* vram) {
   if (!ram || !vram || ram[0x5E] || !ram[0x5F]) return;
   uint8_t n = ram[0x5F], x = 0;

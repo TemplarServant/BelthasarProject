@@ -221,3 +221,30 @@ placement began BG3's state afresh where BG1's and BG2's scroll came from the ca
 words from the top" -- C2/7652's table; a C2/7759 world's is 224 words -- so the seeded dust repeated its first 64
 lines. Leg 132 f900: 4003 px, 1045 with the first fixed (rows 65 on), 0 with both. Check
 `field-picture-world-capture-seeds-the-dust-vs-cartridge`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+
+* **C2/7759's phase is WRAM** (`src/world.c`, above `owBg3WaveTick`). 77C7 `LDA $0022,X` (X = $01C0, so the word
+  $7E:01E2) / 77CC-77D0 `CLC / ADC #0004 / STA $0022,X` -- read there on every visit and stored back there, so the word
+  outlives the world: the field between two stays rewrites $01E3 alone (C0/4620's sheet id) and the second stay begins at
+  that byte over the low byte the first stay left. MEASURED, the rule's cartridge, playthrough leg 134: `$01E2`/`$01E3`
+  18 36 then 18 1A on loc 0F1 (the first stay's low byte), 18 A8 on the map's first rows and 1C A8, 20 A8 .. from its
+  first visit; the port's word stayed 00 A8 (the phase in the struct, never stored), 1300-1500 px of dust for the stay.
+* **The two wave objects' tables** (the same block). C2/7759 (world 2, block 0CF0 in the attract's 1F2): table `$7E:8A35`
+  = F0 ->$8B56, F0 ->$8C36, 00 -- scanline L reads the word at $8B56 + 2L; the even lines get `$24` (77B5-77C5), line
+  2k+1 gets `$24 + S(p + k)`, k = 0..111 (77D3-77EE), p = the word at $0022,X with X left at $01C0 by the loop -- i.e.
+  $7E:01E2 -- which 77CC-77D0 advances by 4. C2/7652 (world 1, block 0D70): table `$7E:A918` = C0 / C0 / C0 / A0 (64 +
+  64 + 64 + 32 lines), each entry's address rewritten to $A925 by the NMI (C2/030A-0316), so scanline L reads word
+  L & 63; word k = `$24 + (S(p + 16k) >> 2)` with the sign kept (76DB-76E4 `ORA #C000`), p = the block's +22, advanced by
+  1. Both clear the channel ($4A bit 1, `TRB`) while `$1C` bit 7 (forced blank) is set and change nothing while
+  `$0294 & 10`. Their blocks follow the drift's in the object pass.
+* **The drift classes' rates** (above `owBg3AnimatorBlock`). World 0: $75C3 (`DEC $24` every 4th frame, `INC $2A` every
+  8th); world 1: $75FD (both every 4th); worlds 2 and 4: the 16.16 drifts C2/7702 / C2/77F2 (the same routine, different
+  velocity, armed on the first visit); worlds 3, 6 and 7: none, BG3 never drifts.
+* **The deltas the drift consumes** (in `CtWorldAmbientFrame`). MEASURED, the rule's cartridge, playthrough leg 131 (the
+  Epoch setting down on the 2300 A.D. map, world 1F2): `$1BF1` / `$1BF3` are 0001 / 0001 all through the descent (`$0294`
+  = F3), and the first visit after it (f4879) puts `$24` / `$2A` at FFFD / 0003 -- the 16.16 step plus (1, 1) -- and
+  clears both words. The port's camera copy was 0 there: FFFC / 0002, the dust a pixel off diagonally for the whole stay,
+  and the WRAM words left at 1.

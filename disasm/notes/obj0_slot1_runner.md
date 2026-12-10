@@ -202,3 +202,32 @@ port's read `06 00 09 0F 16`. The column stood at the room's top: 1584 px when t
 about 3000 through the Golems' fight. The runner now goes on over a wait op (ct_vm.c CtSceneRunSlot1's loop), on the
 object's own counter `$7F0A01` (C0/595C does not touch it; what fn1 leaves in it stays). Check
 `field-picture-load-function-spins-its-waits-vs-cartridge`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **CtSceneRunObj0Slot1's return and its pricing** (`src/ct_vm.c`, above `static long gSlot1Cyc = -1; static const char* gSlot1Why = NULL;`):
+
+  ```
+  ---- C0/595C: obj0's slot 1, run to its terminator (disasm/notes/obj0_slot1_runner.md) ----
+    595C REP #20 / STZ $6D / LDA $7F2003 / TAX / SEP #20    obj0's slot-1 pointer ($7F2001 + 0*32 + 1*2)
+    5967 LDA $7F2001,X / BEQ ->597C                           the 00 terminator ends it (not executed)
+    596D TXY / REP / AND #00FF / ASL / TAX / SEP
+    5977 JSR ($5D6E,X) / BRA ->5967                           every other op, whatever carry it returns
+    597C RTS
+  It writes none of obj0's own script state ($1180, $1C00, $1001, the $7F0580 return rows), so obj0 comes out
+  where it was, which the saved CtSS below restores. Three callers in bank C0, each after the $7F:2000 image is built:
+    C0/56C8  the location load (C0/56B0, after the init runner C0/5709)
+    C0/0206  the menu-exit reload chain C0/01A5-0206 (C0/1975; after C0/56D4 re-decompresses the script)
+    C0/0330  the battle-return tail C0/0304-038C (after C0/56D4; before C0/A712 and the regroup C0/5B1F)
+  A handler that parks (IP unchanged) would spin C0/595C forever; the port stops there instead.
+  Returns the frames its sound posts cost (step's priced JSL C7/0004: `sndFreezeFrames`): the CPU sits in C7's poll for them
+  inside the caller's segment, which an NMI-on caller (C0/0330, the battle return) has to wait out before it goes on.
+  Its CPU time, op by op as the run takes them: C0/595C's own runner (head 116, a fetch and BEQ 32 per op and at the
+  terminator, the ASL / TAX / JSR dispatch 154, the BRA back 18, the terminator's tail 58 -- field_cost.c vm595C's
+  constants) around each handler priced on the WRAM it is about to read (ct_vm_op_cycles). The menus' reload prices its
+  C0/0206 run with it (field_cost.c ct_field_reload_cycles_slot1). -1 when no ROM image is attached; *why names a path the
+  pricing does not walk.
+  ```

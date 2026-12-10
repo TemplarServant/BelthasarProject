@@ -462,3 +462,49 @@ every row f183140-f183160. Check `field-picture-momentum-step-is-a-moving-lead-v
   stays F0 from f38 to f48 on the cartridge through a ten-frame song wait). (The other frames without C0/881E -- a
   load's, the $0117 transfer's -- keep the clear: not measured, and this host moves the lead itself; leg 113 parted
   when they kept the bytes too.)
+
+Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+and points here.
+
+* **The conga's gate, op 0xB0 (C0/3002)** (`src/ct_vm.c`, above `#define CT_FOL_ON_B0(o) (sc->st[o].addr >= 0 && sc->st[o].addr < sc->blen && (sc->body[sc-`):
+
+  ```
+  The gate is the follower's own script op. C0/A26B and C0/A2CE have one caller each, C0/3037 and C0/3027 inside
+  C0/3002, which is op 0xB0 (and, through C0/2FFD `JSR 3002 / INX`, op 0xAF):
+    3002  LDA $38 / BEQ ->3009 / TYX / CLC / RTS      ; $0138 != 0 (the camera align machine, C0/885A)
+                                                       ;   -> nothing at all, for the lead and the followers
+    300F  LDA $1100,X / BEQ ->3040 (lead: $1A01:=1, JSR 9E29) / DEC A / BEQ ->3030 ($1A01:=1, JSR A26B)
+          / DEC A / BEQ ->3020 ($1A01:=1, JSR A2CE) / else CLC RTS
+  A PC's fn0 is `5C 00 B0`: the init Return at prio 7 does `TYX / CLC` (C0/5FB3), so the object sits on the B0
+  and runs it every visit. A follower whose ip a call or op 0xD9 (C0/32F4) moved elsewhere gets nothing, nor
+  does one parked on 0xB2 (C0/3543, a bare yield). Op 0xAF leaves the ip one byte past itself, so a follower
+  whose visit last ran it (atB0) sits right after an 0xAF.
+  Not modelled: a visit the runner's raster budget skipped (C0/5A5D); this pass runs once per frame.
+  ```
+
+* **The party trail in the runner's order (ctFolInline)** (`src/ct_vm.c`, above `static void ctFolInline(CtScene* sc, int n) {`):
+
+  ```
+  The party trail in the runner's order. C0/3002 is the PCs' op B0: the lead's 3040 -> 9E29 pushes the ring inside his
+  visit, a follower's A26B / A2CE takes its cursor, its velocity and its facing and animation arm (C0/9ED1 / 9F20 / 9F6F)
+  inside its own -- the arm's idle chain rolls the random cursor (A231 `INC $F8`), which every later object of the pass
+  shares. MEASURED on the rule's cartridge, playthrough leg 134 (Death Peak, f40306): the lead (obj 2) and the followers
+  (objs 6, 7) roll $01F8 BD / BE / BF in their visits, then obj 11's op 7F (C0/6D09) draws C0 and stays; the port ran the
+  followers after the pass, obj 11 drew BE and walked off (45-216 px at the screen's edge, f40455-f40575). So the push
+  is made at the end of the lead's visit and a follower's conga at the end of its own; C0/A810's integrate stays after
+  the pass (CtSceneUpdateFollowers). A follower the pass did not visit on its B0 keeps the trail's own pass.
+  ```
+
+Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+
+* `src/move.c`, above `static void ct9E29Apply(uint8_t* r, int idx) {`:
+
+  ```
+  C0/9E29: the PC controller's apply, reached from C0/3040.
+   1. The velocity: $1D32/$1D33 (from C0/881E) go to $1900,Y/$1980,Y; when both are zero the ROM branches to
+      9E36 and STZs them instead.
+   2. The party path-history ring: seven arrays at $7F0C00, $0C80, $0D00, $0D80, $0E00, $0E80 and $0F00, indexed
+      by the 7-bit cursor $AB (INC A / AND #7F, 128 entries). Followers walk this trail. Written only on the
+      non-zero arm: a stationary frame records nothing.
+  9E29 calls C0/9E84 first (CtPlayerAnimSelect); it does not touch the velocity, so it is not called here.
+  ```
