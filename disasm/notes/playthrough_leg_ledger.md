@@ -1413,3 +1413,15 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   53 + 54 gives f26897 alone either way. 92: 6 frames (f4-150 gone). f1996, f5623, f23130, f23954, f27854 are the
   NMI-off cut (the dark frame entering loc 1F1, `$0119` 00, the NMI C0/EA63 -> 015E: the cartridge holds lines 134-210
   of the frame before, 19712 px; the port is black); f98819 is a lit fight's ack frame (`$0119` 0F, D1/F4C0 -> C0/EA63).
+  **Round D classified by the cartridge's RAM (2026-12-10, build/_pt77/scratch_tools/s320_classify.py):** each
+  differing frame of the 88 legs against a --monitor of $0100 / $0119 / $0501 / $0117 on f-2..f+1. CUT (a dark frame
+  where $0501 or $0100 changes: the NMI-off cut) 207 frames; LITEXIT ($0501 F4C0 -> EA63 with $0119 lit) 29; the rest
+  is the ledger's known runs: the per-leg cut from f4 (125, 127, 54, 92 and 40 joined above; 134 joined to 133: f4-28
+  gone, 5 left, all classified -- CUT f382 f1207 f11834 f12868, LITEXIT f21013), 62 / 82 (load
+  clock), 60 / 89 / 61 / 94 / 159 (SPC pace, song parks), 47b (the clock's tape), 95 (the vortex), 137 (the fight's pace)
+  -- and one new: **110 f37120 / f37127 (open)**, two frames of loc 18D's fade-in (`$0119` 01 at f37115 .. 0F at
+  f37129, a step a frame; the port's ramp the same). The cartridge's picture there sits BETWEEN two of the port's steps
+  on every line (mean 41.9 against 45.5 at -2 and 34.0 at -3; no line equal to either), with the CGRAM shadow $7E:0920
+  identical on both sides at f37115-37122: not the palette, not a mid-frame INIDISP cut. Channel by channel against the
+  port at -2 the cartridge's value is the port's or one to two output steps lower, by VALUE not by place (port 63 -> 59
+  everywhere, 65 -> 65, 52 -> 52, 44 -> 39 or 44): a per-colour mapping, not a whole step of the ramp.
