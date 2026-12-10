@@ -528,9 +528,7 @@ static int g_sheetSeeded = 0;    // the base sheets are seeded once; $2600 then 
 // edges in the view's columns, scaled across the wide picture there; and the colour it shows.
 uint8_t g_wipeOn[CAMH], g_wipeBd[3];
 int16_t g_wipeL[CAMH], g_wipeR[CAMH];
-CtMotFrame* g_mot;                        // (the picture's owners while a compositor draws: the field's, below)
 
-CtMotFrame* g_mot;                        // (the field's, below: the picture's owners while a compositor draws)
 // C2/03EF + C2/2C93, the world rebuilt after a screen of its own (the time gauge's C2/2665, the world map's C2/25F0);
 // the Black Omen's packets (C2/2D91) are priced apart (owBlackOmenCyc). The cycle counts:
 // disasm/notes/ow_time_gauge.md.
@@ -2147,7 +2145,6 @@ static int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int 
 // pixel meets the BG by its entry's priority (bits 4-5) through spritePixels; each entry's tag (CtFieldOamTag) names
 // its object. The per-line limits are the PPU's (ppu_evaluateSprites): the first 32 entries in range, their slivers
 // fetched from the last kept back, at most 34. CT_OAMRENDER=0 draws from the sprite sheets instead.
-uint16_t g_fieldVram[0x8000];   // (defined below with the VRAM sink: the field's VRAM image)
 int fieldOamRenderOn(void) {
   static int on = -1;
   // ON by default since 2026-11-17 (the user's stages: the default flips once the pictures are the cartridge's wherever
@@ -2164,7 +2161,6 @@ static uint8_t g_bootOam[0x220]; static uint16_t g_bootVram[0x8000]; static int 
 // its step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 -- while the field's OAM still stands, and the words
 // stay in the field's VRAM after the fight until the field's drain uploads its frame again (C0/CC78 -> C0/B1B2).
 // disasm/notes/battle_boot.md.
-uint16_t g_fieldVram[0x8000];
 // BG1 / BG2's characters 0-255 are VRAM $1000-$1FFF (FD/C0D7 `$210B` = 11): the OBJ's second name table, which the
 // field's sprite uploads, a fight's sheets, the menu and the location's window write. g_lowKnown[a - $1000] = 1: the
 // image holds the cartridge's word a; the ring draws a tilemap word naming one of these characters from the image only
