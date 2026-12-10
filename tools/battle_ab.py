@@ -208,7 +208,9 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None):
                     CT_FIELD_MEMMON=','.join('%04X:%X' % (a, n) for a, n in regs),
                     CT_SHOTS_THUMBS=pth, CT_SHOTS_THUMBS_EVERY='1', CT_SHOTS=os.path.join(OUT, tag + '_p'),
                     CT_SHOTS_AT=str(total), CT_SHOTS_EXIT='1')
-        r = subprocess.run([os.path.abspath(os.path.join(BUILD, 'Belthasar.exe')), '--assets', 'ct_assets.dat', '--scene', '6',
+        # BATTLE_AB_ASSETS=<file>: the port reads another container (an older setup's data under this build)
+        r = subprocess.run([os.path.abspath(os.path.join(BUILD, 'Belthasar.exe')), '--assets',
+                            os.environ.get('BATTLE_AB_ASSETS') or 'ct_assets.dat', '--scene', '6',
                             '--loadwram', lw, '--walkscript', 'a:8'], env=penv, capture_output=True, text=True,
                            errors='replace')
         p = r.stdout
