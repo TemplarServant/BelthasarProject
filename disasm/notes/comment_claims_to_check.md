@@ -71,3 +71,34 @@ Claims:
 
 Code, not comments: `g_fieldVram[0x8000]` is declared three times and `g_mot` twice at file scope (tentative
 definitions of one variable); the still-long widescreen / frames-between / map-edit blocks belong in `docs/WIDESCREEN.md`.
+
+## ct_vm.c
+
+* The C0/07ED-080C dead mark: "Derived from the scan; not yet checked on a two-battle capture" -- the open remark now
+  lives only in `battle_forest_return.md`.
+* The layer counters: the prose said "C0/9579-977x step each layer's counter" while the listing starts at C0/950F; the
+  short comment follows the listing.
+* The heap cursor is written at `$0071/$0072` where the ROM writes `$7E:0171/0172` (the comment documents it itself).
+
+## move.c
+
+* The C0/B271 draw-pass header said "Not ported here: the OAM bytes ... the buffer is not written here", while the block
+  right after it (C0/B309's stage 2) describes that copy done in this walk. The sentence left the code (`oam.md`).
+* Ops 0xDD/0xDE: "0xDF and 0xE1 ... have no case, so they trap" -- probably true of the graded runner only.
+* `ctVmCompare`: "src/ct_vm.c's cmp_ masks the mode with & 7" -- a difference between the two VMs, unverified.
+
+## menu.c
+
+* The Config header: "The port draws the settings as a text list rather than the ROM's icon grid", while a later
+  comment describes the port drawing the two-panel icon grid.
+* C2/C973: says itself "not checked against the oracle" for a party with a leading hole.
+* The tech screen's cursor (leg 155, f28555, OAM 93 at (16,8) attribute 24, "20 px the port drew"): the measurement
+  left the code and only part of it was found in `menu2_tech_screen.md`; the whole is in the archive.
+
+## world.c
+
+* C2/7911: "1F3's Magic Cave: the pulsing disc", while `ow_objvm.md` says the Magic Cave's beam on 1F1 (leg 86).
+* The anim sub-VM: the source says op 6 (0F00) queues a VRAM upload; `ow_objvm.md`'s table still calls ops 6/7
+  "particle/child spawners, not reached" (the note looks like the stale one; `ow_object_natives.md` agrees with the source).
+* The followers block says the port "pins $027E to 0" and reaches only mode 0 / module 0, while `obLeadModule` handles
+  `$027E != 0` in the same file.
