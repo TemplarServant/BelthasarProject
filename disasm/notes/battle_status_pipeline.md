@@ -1071,3 +1071,158 @@ CD/027F's two plain waits: frame 2 raises the box (`$CCEC = 10 / INC $CA24`), CD
 from frame 19 for CD/01A5's count ($53 = CD/019D[$2991 >> 3 & 7], A0 by default), one frame each, cut by a held A
 (`LDA $F8 / BPL`); then the close (`STZ $CCEC / STZ $CCED / INC $CA24`), 16 more frames and the RTL on the 16th.
 The lifeline fixture measures post f799, box f801, close f977 (= 18 + 160), return f993.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **(v) C1/EA9D at the staging.**
+
+      (v) C1/EA9D zeroes the status region at combat reset (battle_status_pipeline.md sec. 2/9): a battle
+      starts without status. The block sources can carry stale bits in status byte +0x1E, which the C1/8660
+      can't-act skip and the C1/DCAD wake would read as live sleep, so +0x1E is cleared here. EA9D also zeroes
+      +0x1F..+0x26; the port leaves +0x1F to the source (no +0x1F status is modelled, and the heal_cure fixture
+      presets a +0x1F bit the cure keeps) and keeps the immunity +0x22..+0x26 staged in (iv).
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The 12-byte attack header ($AEE6..$AEF1).** The ROM stages a 12-byte record per action; every later stage reads
+  it from WRAM. Two stagers, a plain 12-byte copy from different tables: C1/D5EF from CC/213F (the PC record), C1/D945
+  from CC/89C6 (the enemy record). C1/EB0E then mirrors byte +7 into the executor's flag (`LDA $AEED / STA $AE4D`),
+  and the PC path ORs in the action's own flag byte (C1/D629 `ORA $B2CA`). Bytes the port uses: +3 the attacker stat
+  offset (hit), +4 the target stat offset (evade), +7 the executor flag ($AE4D), +9 the attack power.
+* **C1/D523 on the PC's physical action CC/2583[charId] (techs 75-7B).** `$B2C3 = $B18C * 11`, `$B2C7 = $B2C9 =
+  $B2CA = 0`, record+1 bits 40 / 20 -> $B2CA |= 20 / 10 (D584-D5B0), then the first effect: the header
+  CC/213F[record+5] (D5C0-D5FB; 3A / 3B / 39 by the character, battlePcAtkRecord), $B2CC = record+8 (D612-D623 -- 01
+  for all seven: CC:2A05[01] = `00 00 02`, the critical, C1/ED89), C1/EB0E and `$AE4D |= $B2CA` (D626-D62F), $B18E =
+  record+2 | the seat, $B18F = the action, $B190 = record+3, $B191 = 0 (D691-D6AB).
+* **The enemy's stager, C1/8E03-8E15.** `STA $AE4D / STA $AE4E` with A = 0, then `LDA $AEE3 / CMP #02`: 2 -> C1/D7C4
+  (CC/6FCA -> CC/7AC9, an enemy tech -- the Naga-ette's kiss, GATO's song), else C1/D8D1 (CC/88CA -> CC/89C6). The two
+  are the same routine over their own tables (S7.2):
+  * D7CD-D7DD  $B2C3 = $B18C * 11
+  * D7E0-D7E9  $B2C7 = $B2C9 = $B2CA = $AD9B = 0
+  * D7EC-D7F9  record+0 & 40 -> $B2CA = 40
+  * D816-D821  $B2C8 = record[4 + $B2C7]; FF -> no effect (JMP D8AA)
+  * D838-D844  the 12-byte header -> $AEE6
+  * D853-D857  $B2CC = record[7 + $B2C7]
+  * D85A       C1/EB0E
+  * D85D-D871  $B2CA & C0 -> $AE4D |= 20 (cannot miss), $B2CA &= 7F
+  * and after the effect D8AA-D8AD step $B2C7 / $B2C9 to the next id. Not ported: a second id (a second effect);
+    CT_BATTLE_TRACE reports one.
+  * $B18C: op 02's turn stores the tech (C1/9A4C-9A55 `STA $0E / STA $AEE4 / STA $B18C`); op 01's is 0, or the
+    attacker's block+0x1B when its operand1 is 1 (C1/99BE).
+  * The port's stager also clears the slots (D7C4 / D8D1 JSL FD/ACFD) and $AE7B / $AE7C (D7C8-D7CA).
+* **C1/D7C4 / C1/D8D1, the enemy's command through the effect kinds.** D874-D893: `$AE55 = record+2`, `$AE4F = 0`,
+  `$B29A[0..A] = 0`, `LDA $AEE6 / ASL / TAX / JSR ($D9D7,X)`, the PCs' own table: 00 heal, 01 cure, 02 status, 03
+  damage (C1/D2DE), 06 charm. One id (D816: record+4, $B2C7 = 0; no loop), then D896-D8C1 (a miss of a record+0 bit-7
+  command skips C1/EB68) and D8C4 `$B18E..$B191 = 0`.
+* **Formula stages every damage formula shares.** C1/E0F5's ladder: types 0/1/2/4/5/6 open with C1/E63B, all nine end
+  in `JMP C1/E575`, then C1/D332 JSR C1/E65F and C1/D335 JSR C1/DCAD. C1/E63B -- a sleep-class target wakes: `LDX
+  $B1F6 / LDA $5E4B,X / BIT #06 / BEQ`, else `AND #F9 / STA`, its run flag `$B03A,X = 1` and the reload (`LDA $B158,X
+  / STA $AFAB,X / JSR C1/BD6F`).
+* **C1/E575 -- the attacker's multipliers on $2C** (the formula's base; the bonus $B2BE is added later, by DCAD):
+  * E578-E58F  (+0x21 | +0x26) & 80 -> $2C += $2C >> 1, and straight to E632
+  * E592-E5B4  else & 08 -> $2C / 2 * 3
+  * E5B6-E5D5  else & 02 -> $2C / 4 * 5
+  * E5D8-E5F7  +0x1E & 40 -> $2C * 8 / 10
+  * E5FA-E619  +0x1E & 20 (SLOW) -> $2C * 8 / 10
+  * E61C-E62F  +0x1E & 04 -> $2C / 4
+  * (C1/C90B / C1/C92A: 16-bit products and quotients.) C1/C90B leaves the 32-bit product in $2C/$2E and C1/C92A
+    divides the 32-bit $2E:$28, so the two `* 8 / 10` divide the whole product. The `/ 2 * 3`, `/ 4 * 5` and `/ 4`
+    divide `$2E:$28` with the $2E the previous helper call left (after a C92A, that call's entry carry << 15). Not
+    ported: that $2E is taken as 0 in the port (CT_BATTLE_TRACE reports it).
+* **The rest of C1/E65F, which the tech path runs whole.** The target's status scales the defence (E6A9 `$0E =
+  +0x1E`): bits 82 -> x16/20 and straight to E741 (E6B1-E6D3); else 40, then 05, then 20 -> x18/20 each (E6D5-E73F).
+  Each scaling multiplies the defence's low byte (E6B5 `TDC / LDA $18` in 8 bits), so a x5/2 magic defence above 255
+  enters it truncated. Then the header's $AE4E & 3 -> x n / 4 (E741-E75C), and the clamp: 0xFF or above, or negative,
+  is 0xFF (E75F-E76B), so the cut (0x100 - def) never goes below 1/256. (The E741 multiply stages $28/$2A with 8-bit
+  stores; their high bytes are taken as 0 in the port.)
+* **C1/E42F -- the ladder's default:** every $16 that is not 1..8 (C1/E428 `CMP #08 / BNE`), type 0 in the tables
+  (GATO's song, 70 class-2 records). After E63B:
+  * E432-E43C  +0x36, `ASL` -- then `TDC`: discarded
+  * E43D-E461  the attacker's +1/+2 as a word: bit 0080 -> the word at +0x3F, 0040 -> +0x40, 0020 -> +0x41, else +0x42
+  * E464-E474  X = that word + $B1F8 (a byte bank $C1 only ever reads); $30 = the byte at $5E70 + X
+  * E479-E49B  $2C = $AEEF (the power) * 1 * $30 / 18
+  * E49E-E4B1  $B2BE = rand(0 .. C1/C063(+0x36)), C1/C063 = v * 77 >> 8
+* **The physical status rider (O1), from the D306 hit tail:**
+  * C1/D338  LDA $AE4D / AND #04 / BEQ ->D345 -- the gate ($AE4D from the staged header, C1/EB0E)
+  * C1/D33F  JSR C1/D14F -- `LDA $AEE7 / STA $16` (accuracy), `LDA $AEE8 / STA $18` (mask)
+  * C1/D342  JSR C1/E976 -- rand(0..99) on $26 (1E978); accuracy >= roll inflicts
+  * C1/D345  LDA $AE4D / AND #02 -> JSR C1/E9D5 -- the charm rider (battleCharmRoll; reached only when forced)
+  * E976 forces category 1 (1E985 `LDA #01 / STA $16`, overwriting the accuracy byte) before `JSR C1/DBAA`, which
+    reads $16 as the category. DBAA's immunity byte block+0x22+cat is staged from the enemy record
+    (CC/4700[id*23]+3), so an immune target (GATO's +0x23 = FF) blocks the inflict. Sleep (mask 04) arms no timer in
+    E006 (1E01D `$18 & F0` == 0). CT_BATTLE_STATUSTEST only overrides the gate.
+* **C1/E006 -- a landed status's timer,** per category and mask bit (X = the target, Y = its block): cat 1 bit 80
+  $AF27 = $B0D4 / $AFB6 = 1, 40 $AF32 = $B0DF + the target's +0x37 / $AFC1 = 1, 20 $AF3D = $B0EA / $AFCC = 1, 10
+  $AF7F = $B12C / $B00E = 1 (the first bit found); cat 2 arms nothing (E070-E078 `BIT #C0 / JMP E0F4`); cat 3 bit 80
+  $AF48 = $B0F5 / $AFD7 = 1 (Haste), 40 $AF53 = $B100 / $AFE2 = 1; cat 4 bit 40 $AF5E = $B10B / $AFED = 1 (Magic
+  Wall), 20 $AF8A = $B137 / $B019 = 1. The ticker that counts them down is battleTimerPass (C1/8231), and what each
+  expiry runs is battleStatusHandler (C1/B92D).
+* **C1/DBAA -- inflict:** category $16 (block +0x1D + cat), mask $18. It leaves $16 = 0 when inflicted or blocked, 1
+  on a category-1 immunity (which also sets $40 = 80, C1/DC5F), FF passed through untouched (DBAD CMP #FF -> DC63).
+  * cat 0/1/2  immune if block[0x22+cat] & mask; else block[0x1D+cat] |= mask, E006, then the +0x1E bit 5 rule: set
+    and +0x25 bit 7 clear -> +0x20 &= 7F, else +0x1E &= DF (DBC0-DC0A)
+  * cat 3      mask bit 7 first clears +0x1E bit 5; +0x20 |= mask, E006 (DC17-DC3F)
+  * cat 4      +0x21 |= mask, E006 (DC28-DC3F)
+  * cat 5      +0x22 |= mask (no timer) (DC42-DC57)
+* **C1/D74F, a tech's feasibility** (romdis.py 1D74F 0x75 1 0), from C1/D573 inside the formula C1/D523, after its
+  prelude (FD/ACFD, `$AE7B / $AE7C / $B3BF := 0`, $B18C = the tech, $B2C3 = id * 11, the participants $B2EA-$B2EC):
+  for k = 0..2 ($B2D0) and participant $B2EA[k] (a char id, FF skipped) at seat X = $B1BE[char] --
+  * D764  `LDA $A0D1,X / BNE fail` -- the seat's lock latch (C1/B0B6: alive with +1E bit 3) -- the ROM's third $A0D1
+    reader
+  * D769  $AE5B = X * $80 (C1/C90B); the cost `JSR ($DA31,X)` = C1/CB48 / CB61 / CB7A (CC/253B[CC/1BF0 + k][id * 11]
+    & 7F]) scaled by the seat's accessory (C1/CBF6 with $B3BA,X)
+  * D78F  cost > curMP (+34, sixteen bits) -> fail; equal passes
+  * D7A4  +1E bit 3 -> fail
+  * $B3C8 = FF on a failure (D7B8), 0 when all pass (D7BF). With $B3C9 bit 7 clear (C1/D57A -- only FD/AB30's forced
+    physical sets it, and it never reaches a tech) the formula is skipped (C1/D742: `STZ $B18E-$B191`) and C1/BBDC
+    `LDA $B3C8 / BNE ->BC5A` drops the tech: C1/BDB3's reloads, C1/BCF8's record clears, no action, no MP.
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **the dead-flag refresh (C1/B279)** (`src/battle.c`):
+
+  ```
+  ---- Dead-flag refresh, C1/B223 -> C1/B279 (disasm/notes/battle_crit_beatb_flash.md, battle_status_pipeline.md) ----
+  Re-derives each combatant's dead flag (block+0x1D bit 7) from its own curHP (block+0x03), every pass: the living
+  path republishes the roster $AEFF (B28B), clears $24 (B291) and sets $B03A bit 0; a dead or hidden one takes
+  B2B9-B2D6 ($AEFF := FF, the roster byte every C1/B8BB resolver gates on; the status bytes and block +$02 bit 0
+  cleared), then the PC arm (B2E1: the command record's bit 4; B30F: the lifeline revive; B392: the gauge empty) or the
+  enemy tail C1/B3A0. The lifeline's stores up to C1/AC57 are here (`ct --sweepdeadflag`); its action 7A and message 9
+  are the host's (battleDeadFlagSweep / battleLifelineStage), and the sweep waits for them. With `lifeline` 0 (the
+  boot's early sweep, C1/A452's resolver) the arm stops short of B30F and reports 5.
+  The sweep runs from C1/8130 (every main-loop iteration), C1/8626 (the ATB handler's tail) and C1/8787 (after a counter).
+  Returns which arm ran: 0 absent, 1 living, 2 dead-or-hidden PC (B392 included), 3 dead-or-hidden enemy (C1/B3A0
+  included), 4 the lifeline's stores up to its action, 5 a lifeline left pending (`lifeline` 0).
+  ```
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **One iteration of the main loop's turn machinery, C1/8120-8345 (`src/battle.c`, above `ROM_TIMER_FLAG_BASES`).**
+
+  ```
+  ---- One iteration of the battle main loop's turn machinery (C1/8120-8345) ----
+  The loop head is `C1/8120 TDC / INC $0027 / STA $B2C7 / LDA #03 / JSR C1/0003` (the idle tick C1/106E and its frame
+  waits -- one iteration is the port's logic tick), then C1/8130 JSR C1/B223, the end tests, and:
+    C1/81CA  LDA $99E0 / BEQ ->81EC      the Wait gate skips everything below (timers, cursors, handlers), not only the ATB
+    C1/8231  the timer pass: 143 timers $AF27 = thirteen arrays of eleven combatants, flags $AFB6 (bases C1/B947)
+    C1/82A2  on an odd $0027 only, the cursor pass: for each array Y its cursor $B179,Y walks $B163 (the turn order the
+             boot shuffled) from where it stands to the first combatant whose Y-flag has bit 7 -> `$B186 |= bit(Y)` and
+             the cursor = that index + 1; walking off the end (>= 11) puts it back to 0 and finds nothing
+    C1/8313  on an odd $0027, `JSR ($B92D,X)` for every Y whose $B186 bit is set; array 12 is the ATB and its handler is
+             C1/8461, whose C1/847E reads the combatant at `$B185 - 1` ($AEC7 - 1 when the cursor is 0).
+  Arrays 0..11 are the STATUS TIMERS (disasm/notes/battle_status_pipeline.md, "THE TIMER MACHINE"): array k's timers at
+  $AF27 + 11k, flags at $AFB6 + 11k (the C1/B947 bases), counts at $B045 + 11k, reload bases at $B0D4 + 11k (array 12's
+  reload base is $B158, the ATB's). A flag's bit 0 is "the status is set" (C1/B0B6 re-derives it every iteration), its
+  bit 7 "the timer ran out" (the pass below); the cursor pass finds bit 7 and the dispatch runs array k's handler.
+  ```
+* **C1/ECD1 clamps every combatant's curHP, staged or not (`battleApplySlotsEC7F`).** ...for EVERY combatant, staged
+  or not: ECD1 `CMP $5E32,X / BCC / LDA $5E32,X` follows the three subtractions whatever they took, so a curHP above
+  its maximum comes down at the next action's close. MEASURED on the rule's cartridge, playthrough leg 138 (the Black
+  Omen's 134, Incognito 40 / Peeping Doom 41): Incognito's op 07 turns into the hidden Peeping Doom, which takes the
+  actor's curHP (110) over its own maximum (1, C1/9C36); at the action's close f29496 C1/ECA3-ECC7 rewrite `$60B0`
+  with 110 and C1/ED1A with 1. The port clamped only a combatant with a staged delta: the Doom kept 110 HP and the
+  fight ran 1400 frames longer (the leg DIFFERENT).

@@ -502,3 +502,29 @@ return + 4) and post + 20 after (CT_BATTLE_RESULT_BUILD 3): it lost the A at pos
 first box is the stager's return + 2 (hold - 2) and the build 2: leg 20's second ambush returns on the cartridge's frame (8744),
 battle_module_tail_cmp's Black Hole on GATO is +0 on every quantity (was +3). battle-end-pc-stands moved to f2662: the port's
 victory is 11 frames early in that drive (`$A5A9` f2471 against f2482) -- a separate gap the late dwell had hidden.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **the results message machine and the module's exit** (`src/battle.c`):
+
+  ```
+  ---- Results message machine (CD/01B3; disasm/notes/battle_results_box_timing.md 1.4) ----
+  Ported as a phase counter because the host draws instead of blocking in JSR loops. Per line:
+    CD/01D2  JSR CD/025E / JSR CD/027F     build + open ($CCEC = 0x10, writer CD:0291)
+    CD/01D8  JSR CD/020A                   phase 0: 16 real frames, box up      (`LDA #10` + CD/3E75)
+    CD/01DB  JSR CD/01A5 / STA $53         load the dwell = CD/019D[($2991>>3)&7]
+    CD/01EE  JSR CD/3E75 / LDA $F8 / BPL   phase 1: dwell -- one frame is spent before the A test, so a
+                                           held A still costs 1 frame
+    CD/01FD  STZ $CCEC                     close
+    CD/0206  JSR CD/020A                   phase 2: 16 more real frames, box down
+    -> RTL back into FD/AD17, which issues the next message (phase 3, the build) or falls through to the
+       module teardown at C1/83F9.
+  Lines auto-advance: there is no wait-for-A in this machine; A only cuts the dwell. Real-frame paced, like
+  victoryHold itself -- CD/3E75 spins on the NMI's $CA20, not on $993A.
+  CF/FBE5-FCE9, the module's exit after its records: `FCB5 STZ $E5 / JSR CF/FCFB (a frame) / INC $E5 / JSR CF/FCFB /
+  LDA $A4 / CMP #03 / BNE ->FCB5` -- the NMI's CF/E477 steps $A4 on each frame $E5 is set, so the loop runs until $A4
+  reads 3 --, then `STZ $E5 / LDA #FF / STA $0900 / JSR CF/FCFB`, and on the next frame CF/FCCF-FCE4 and FCE9
+  `JSL CD/0006` -> CD/03B4.
+  ```

@@ -156,3 +156,31 @@ anti-rot rule for all three: they must run on a seed whose **sheet carries the `
 whose sheet is already derived, deleting `battlePcEquipDerive` changes nothing and the check rots green —
 which is exactly how this defect shipped: every battle fixture in the suite was an oracle capture of a
 Crono/Marle fight, i.e. the two charIds the bake covered.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **C1/CE3A, the base stats (in the equipment derive).**
+
+      C1/CE3A (for the three seats at C1/FBF3-FBFD, before the C1/FC00 copies below): the sheet's base stats
+      +0B..+11 become the battle stats +36..+3C, then the weapon ($29), armor ($28-$5A) and helmet ($27-$7B)
+      each add their 6-byte record's bonuses (CC/06A4, CC/08C0, CC/0986 + id*6): FD/B141 for +36..+3C and
+      C1/CF69 for +3F..+42. This matters where the sheets come straight from CC:0000 (FD/B2DE, the demo
+      battle), whose +36.. are FF placeholders.
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The three shipped PC formulas, disassembled.** C1/E0F5 `LDA $16 / CMP #01 / BEQ (type 1) / JMP C1/E184`, then
+  C1/E184's own type ladder (X = $B1F4 = attacker*0x80, block base $5E2D, so $5E63,X = +0x36 Power, $5E67,X = +0x3A
+  Hit, $5E70,X = +0x43 weapon, $5E3F,X = +0x12 Level):
+  * type 1 MELEE  1E106 +0x36*12 -> $0A ; 1E11B +0x43*5 -> $30 ; 1E135 *POW ; 1E152 LDX #0012 (/18)
+  * type 2 RANGED 1E18F +0x3A*8  -> $0A ; 1E1A4 +0x43*8 -> $30 ; 1E1BE *POW ; 1E1DB LDX #0012 (/18)
+  * type 5 AYLA   1E2E1 +0x36*16 -> $0A ; 1E2F7 (+0x12)^2 /5 -> $30 ; 1E31A *POW ; 1E337 LDX #0014 (/20)
+* **The bonus range is per pipeline and per formula.** PC tails: type 1 C1/E15E rand(0 .. +0x36/3); type 2 C1/E1E3
+  rand(0 .. (+0x3A*77)>>8), C1/C063 being the shift chain v*77 >> 8; type 5 C1/E34D rand(0 .. +0x12/3). Enemy
+  C1/E2B9: block+0x3D (the byte the type-4 base uses) through C1/C02A, `ADC #02` -> rand(0 .. scale+1). battleRng(n)
+  is rand(0..n), the ROM's divisor n+1. An enemy's block+0x36 is not staged (stageAll copies the record's stats to
+  +0x37..0x45), so the PC tail must never serve an enemy.

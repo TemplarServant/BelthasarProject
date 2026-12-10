@@ -384,3 +384,47 @@ and setups 2, 3, 5, 7 are used by no PC tech.
 | O6 | the bit7 stash on a VETOED open (law 8 note) | unreachable with a live caster; not captured. |
 | O7 | window pixels | the PC-window swap and the `0x29`/`0x2D` name attrs are measured in the `$0B40` buffer; the exact frame the BG3 upload shows them (f684 not yet, f692 yes) is not pinned. |
 | O8 | the `$EC` readout-box side toggle for a PC target (`C1/1A53`: `$0701 < 2D` -> 1, `>= 9C` -> 0) | PC cursors here sit at y 95-131, inside the band, so it never fired. |
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **The select's radius handlers, `$9613` and the one-hand flag `$960A` (above `battleSelectOneHand`, src/battle.c).**
+
+      The radius around a party member, the select's side (C1/1F79 -> C1/1FF8[grp & 7F]): [11] = C1/224B `STZ $9604 / LDA
+      $960F / STA $9605 / LDA #10 / STA $9607 / JSR C1/2701 / JMP C1/27E8` -- every enemy around the chooser ($960F = $95D5,
+      C1/1F7D); [13] / [14] = C1/22A4 around the seat holding char 03 (`$2980,X = 03`), radius^2 10 (14: 19); [1B] = C1/22D3
+      around the seat holding char 06, 19 (no such seat: RTS, the lists stay FF). C1/27E8 `$960C = 80` (no cursor: C1/15F4
+      takes no Up / Down) and `$A62D := $99C0`. C1/1FCC-1FD9: no entry in $A62D -> `$9613 = FF`, which vetoes the open
+      (C1/137C: `STZ $9614`, the list stays) and cancels a held select (C1/1564 -> C1/1577). The confirm's record takes
+      `$93F1 := $A62D[0]` (C1/1703), the target C1/BB85 puts in $B2AE. Returns the count.
+      C1/1F80 `STZ $9613`, then C1/1FCC-1FD9 after the group handler: no entry of `$A62D[0..0A]` lit -> `$9613 = FF`.
+      ...and `$960A`, the one-hand flag the hand's side check reads (C1/1A5B): C1/1F86 `STZ $960A` at the pass's head, then
+      the group's handler (C1/1FF8[$960D & 7F], 21 and up -> 20) -- `INC $960A` in the lists one hand walks: C1/203A ([00]
+      and the table's default; C1/2042), C1/20E0 [03], C1/2136 / C1/2163 [05] [06] (C1/213A), C1/20A9 [07] (C1/20B1); and
+      `STZ $960A` again in the handlers that build a set from C1/20A9's list ([0B] C1/216C, [0D] C1/21B2, [0C] C1/2206,
+      [12] [1A] C1/2262, [0F] C1/22F8). No other handler counts it ([01] [04] C1/209A, [02] C1/20D6, [08] [0A] C1/20B6,
+      [09] C1/20C6, [11] C1/224B, [13] [14] C1/22A4, [18] C1/2329, [1B] C1/22D3).
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The PC-side select's tick and its cancel (`battleTargetCancel`).** The tick (C1/1561 -> C1/1F79 again, C1/1564,
+  C1/15F4-1786): the list is rebuilt from live RAM, an empty list or one that shrank under the cursor cancels silently
+  (C1/1577: $9609 = 0, the submenu stays), a single group moves the index with Right/Down (+1) or Left/Up (-1),
+  wrapping; an all-targets group has no cursor. Leaves the chosen seat in h->itemTgtSel. Returns 0 when it cancelled.
+  * C1/1577-158C, the target select's cancel tail (B at C1/156E; the emptied list at C1/1569): `STZ $9614 / $960E`,
+    `DEC $9609`, and a stashed submenu comes back -- `$95DB := $A86B - 1`, `STZ $A09A / $A86B` (C1/1580-158C).
+  * The strip's part (C1/158F-15CD): the stashed list's window comes back -- the item list's frames $D1:5BD0,
+    `$9920 := FF` and `INC $99E2` (C1/1595-15A9), or for the Tech list `STZ $A869 / INC $A86A` (C1/15AE-15B1, the next
+    head) -- and back on the command row `INC $A43F` (C1/15C8-15CD: the next head draws the hand).
+  * C1/1577, the select's close by B (C1/156E) or by the veto of an empty set (C1/1564-156C): ... and C1/15D0-15E3
+    `$0900 |= 55 / Y := F0` parks OAM entries 0-3 itself -- the hand goes on this pass's NMI, whatever C1/17DD does next
+    (it writes nothing on the command row and the item list, C1/1B14 / C1/18B0; the bracket comes back on the next
+    pass's C1/1115). tools/target_hand_page_cmp.py ('Att, cancelled') compares it with the cartridge.
+* **`$960C` on an every-PC group.** The every-PC handler sets it again on every pass: C1/209A (groups 01 and 04)
+  `LDX #0003 / STX $80 / LDX #0000 / LDA #80 / STA $960C / BRA C1/2045` -- no cursor to move, so C1/15F4 `LDA $960C /
+  BMI` skips the navigation and its blip (C1/1602 / C1/1611). MEASURED on the rule's cartridge, route leg 122 (the
+  Golem Twins, an item on the whole party, `$960D` = 81): `$960C` = 80 through the select, and the Down of f3369
+  (`$EF` = 04, the pass of f3371) posts nothing; the port kept 00 and blipped.

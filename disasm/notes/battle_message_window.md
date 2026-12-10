@@ -302,3 +302,68 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   (`INC $CA24`), so the band opens and closes a frame after `$CCEC` changes -- while the text tiles follow the strip a
   half a frame (battle.c battleMsgStripUpload). Returns the entry's lines (0: no window on screen), *top its first row.
   ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **CD/0027 -> CD/0310, the system message post (above `g_btMsg7F`, src/battle.c).**
+
+      CD/0027 -> CD/0310, the system message post (the menu-bank box, C2/0003, over table CC:3A09):
+          LDX $CD1D / BEQ / RTL                                a box teardown pending: refused
+          CMP $CD06 / BEQ ->D033F / STA $CD06                  the dedup latch (the same id twice is one box)
+          CMP #FF / BEQ ->D033F                                FF only resets the latch
+          LDX #3A09 / STX $020D / LDA #CC / STA $020F          the text table (16-bit X: $020D/$020E = $3A09)
+          JSR CD/025E                                         STA $020C (the id) / STZ $CCED / STZ $02A1 / $0212 / STZ $0214 /
+                                                              JSR CD/0239 (clears the box's tile buffer) / JSL C2/0003 (draws)
+          LDA #10 / STA $CCEC / INC $CA24 / LDA #01 / STA $CD05    the window band preset, the band request, the box tick armed
+      The port's C2/0003 is the results-window renderer (battle_draw.c battleResultsRender) drawing the decoded string for $020C
+      while $CCEC = $10.
+      CD/025E, the post's common tail: `STA $020C / STZ $CCED / STZ $02A1 / $0210-12 := 7E:B400 / STZ $0214 / JSR CD/0239`
+      (the box's tile buffer $B400-$B7FF cleared) / JSL C2/0003.
+      C2/0003 and C2/0009 are the text engine itself (vwf.c), on the battle's WRAM: the glyphs go into the box's tile strip
+      $7E:B400, which the window's BG3 rows show (tiles 100-11F and 130-14F, battleMsgWindowImage). The host keeps bank $7E
+      alone; the one byte of bank $7F the engine reads here is $7F:0200, the item of the results line "Got 1x {1F}!" (C2/5B9B;
+      FD/AD75 `STA $7F0200`), kept in g_btMsg7F.
+
+* **The step around the main loop's effect teardown (`gTdSkipStep`, src/battle.c).**
+
+      The step around the main loop's effect teardown. CD/0009 = CD/04AA: `JSR CD/3E44`, then CD/04B5-04C4 `JSR CD/0453` when a
+      program is to be taken down, and only after it CD/04DB `JSR CD/04DF`. CD/0453 waits through CD/3E75, whose tail CD/3E89
+      makes the step of every frame it comes back in. So the frame CD/0453 is ENTERED makes no step (its first wait comes
+      before CD/04DB), and the frame its last wait returns in makes two: CD/3E89's, then CD/04DB's on the way out.
+      MEASURED, the rule's cartridge, playthrough leg 65 (a description typed under a teardown): the trace of f43170 is
+      C1:10A0, CD:04AA, CD:0453, CD:3E75, CD:3E7D -- no CD:04DF, `$CCED` stands at 02 -- and f43191's is CD:04DF, C1:10E3,
+      CD:04DF, C1:007E, `$CCED` 09 -> 0B. The port stepped once on each: a glyph ahead for the first box, one behind after.
+
+* **C1/4058's third frame (`gOpenStepF`, src/battle.c).**
+
+      C1/4058's third frame: C1/40A0's bare wait returns into C1/40A3 `JSR C1/10FA` -- the menu pass on `$993A` (STZ $993A /
+      STZ $E5), then C1/1110 `JSL CD0009` (the step, or CD/04C4's teardown entry) -- and only then C1/40A6 `INC $A013`. So a
+      request raised over C1/405F / C1/40A0 is consumed on the frame `$A013` rises, before the INC, and a description the
+      pass posts gets its first glyph on that frame. MEASURED on the rule's cartridge (hook rows, legs 65, 80, 100, 102, 109,
+      138: every action open behind a close is `C1/4116 -> C1/41BA + C1/405F -> C1/40A3 (C1:1102) + C1/40A6` on three
+      frames; leg 138 f8868: C1:1102, CD:0027 A=32, CD:04DF, C1:40A6 in one stretch). gOpenStepF: the frame whose service
+      leaves its step to this pass (C1/4058 ran two services ago); battleOpenPass40A3 is called at every C1/40A6 of the port.
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **CD/064B-06AF, the message strip's half a frame.**
+
+  ```
+  CD/064B-06AF, where CD/0607 ends on every NMI it runs (the block request or not): `LDX #0200 / STX $45 / INC $CE14`,
+  then ONE HALF of the message window's text tiles, the half the count's bit 0 picks --
+    the window up (`LDA $CCEC / CMP #10 / BEQ ->0694`): odd `LDX #B400 / LDY #5800`, even `LDX #B600 / LDY #5980`,
+      `LDA #7E / JMP CD/3E8E` -- $200 bytes of the strip to VRAM (tiles 100-11F, or 130-14F);
+    the window down (CD/065A-0693): a fixed-source DMA of CD:06B2's zero word to $5800 (odd) or $5980 (even).
+  So a line reaches the screen a half at a time: a box that opens shows one half of its text for a frame, a typed
+  box grows two glyphs every other frame, and a closed window's tiles are blank within two frames. `$CE14` is never
+  initialised (the count runs on from fight to fight).
+  ```
+* **The victory's C1/356D makes one more typewriter step (CD/04DB).** C1/8186 #08 -> C1/356D opens with `JSL CD0009`
+  (CD/04AA), before any wait: when no program is to be taken down (CD/04B5-04C2: `$CE11` = 0, `$CCEA` != 0 and `$A013`
+  = 0 would enter CD/0453 first) it reaches CD/04DB `JSR CD/04DF`, one more typewriter step after the main loop's own
+  this frame. MEASURED on the rule's cartridge, playthrough leg 157 (f21220, the victory's frame): CD04DB / CD04DF
+  twice in the frame, `$CCED` 08 -> 0A; the port typed the box's last glyph a frame-step late (27 px over
+  f21222-f21228).

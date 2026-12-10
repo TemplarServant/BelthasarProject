@@ -819,3 +819,32 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   Not verified against an oracle frame: no pinned fight reaches a slept combatant (stageAll zeroes the status bytes);
   that needs the sleeppatch ROM copy of battle_status_render.md section 8.
   ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **C1/308C's handlers (`battleIconDispatch`, src/battle.c).**
+
+      C1/308C, per combatant: present ($96F5), and only when the icon state differs from the latch; then the latch,
+      four clears, and the handler at C1/3216[state] (a negative state -- FF none, 8x -- dispatches as state 0):
+        0            C1/30B6  clears only                       6,7,11,12,13  C1/3185  clears + INC $A46D
+        1,2,10       C1/3191  arm group $10, period CC/F5FD     8             C1/31F4  arm $50, CC/F601
+        3            C1/30E1  arm $20, CC/F5FE, INC $A478; not modelled: its $2300 HUD-buffer write
+        4            C1/31B0  arm $30, CC/F5FF  (sleep)         9             C1/3163  arm $60, CC/F602
+        5            C1/31D2  arm $40, CC/F600                  14            C1/3141  arm $70, CC/F603
+        15           C1/419C  `BRL C1/4BC8` -- not an icon arm; a no-op here
+      An arm is `INC $A48E,X / STZ $A499,X / LDA #FF / STA $A4DB,X / LDA #<grp> / STA $A4D0,X / LDA #01 / STA $A4BA,X /
+      LDA CC/F5FD+k / STA $A4C5,X`: the cursor parks at $FF and the timer at 1, so the builder's next pass wraps the
+      cursor to 0 and draws record 0.
+
+* **CF/E7D7, the status colour cycle (above `ROM_STATUS_PALCYC_BASE`, src/battle.c).**
+
+      CF/E7D7 (CF/E5A7, the same frame-service pass, just before the bracket's grey): the status colour cycle of the three
+      seats. A status whose icon handler is a mark rather than an icon (C1/3185: states 6 Magic Wall, 7 Protect, C Haste,
+      D Slow -- `INC $A46D,X`) has no OBJ over the head; instead, while $A46D,Y and not $A101, colours 1 and 12 of the seat's
+      OBJ palette row ($993C,Y << 4: $2302/$2303 and $2318/$2319 of the live page) take the word CE/0100[CC/F754[state] +
+      $A499,Y], and $A499,Y steps 2 a frame, wrapping at 7C: a 62-step ramp (Slow's is black -> white -> black), skipped on
+      a frame the script lights the seat white ($993C = 08). The NMI uploads the page, so the picture follows.
+      (The register the index is built in enters with a zero high byte.)

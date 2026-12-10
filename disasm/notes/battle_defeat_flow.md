@@ -136,3 +136,20 @@ gato_wait.state): `$7F01EC = 01` f830 (C1:8143), `$7F03FE = 02` f967 (C0:0377), 
 (C0:3C0D), `$011F = 00` f1046 (the scene's script). The port ran C0/0343-038C for outcome 0 only (field.c fieldBattleResume):
 `$7F03FE` stayed 00 and `$011F` never came back -- after losing to GATO the player could not move. Fixed; graded by
 battle-lost-fight-continues-vs-oracle (tools/battle_lost_continue_cmp.py), every change of the three bytes frame for frame.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **The defeat sequence C1/813F-8164, frame by frame (above `battleFleeStageTick`).**
+
+  ```
+  The stage machine: one frame of C1/81EC-821E's blocked main loop.
+  The defeat sequence, C1/813F-8164 (romdis.py 1813F 0x28), blocking like the flee's: from the check to the module's exit
+  the main loop is inside it, so the turn machinery does not run; the frame service and the ladder copier do.
+    813F-814B  `$7F01EC = 1`, JSR C1/B7F2 (the queue teardown), `$A10E = 1`            (the check's frame, D)
+    814C-815A  eight C1/106E idle ticks, two frame waits each                          (D+1 .. D+16)
+    815C-8161  `STZ $A10E`, C1/354D: `JSL CD/0009`, `INC $A0FE` (D+16), a wait, `$5DF1/$5DF3/$5DF5 = 0020`, `$5DDD = 0`,
+               `$5DDE = 1` (the defeat arm of the pose ladder), and C1/35DD: the copier, 64 frames   (D+17 .. D+81)
+    8164       JMP C1/8423: the end tail (C1/EAE8, C1/B442's writeback, `$29AD`)      (D+81)
+  ```

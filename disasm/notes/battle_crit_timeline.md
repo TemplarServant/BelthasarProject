@@ -542,3 +542,17 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   The offsets are the 2-of-3-capture values: the ladder's shape (+0/+15/+28/+40/+55 from the first publication) is
   rigid, but the first publication rides an undecoded 2-frame lattice (A+4 or A+5).
   ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+
+* **The crit leap's block** (comment in `src/battle.c`). The crit script's `1E 2B` super is CE/D795 = `0C | 02 26 | D0
+  | 98 02 28 | D1 | 1F` -- speed 4, loop the windup anim, hide the shadow, slide to resolver mode 0x28, show the
+  shadow, pop. Mode 0x28 is C1/780B's weighted point (2*self + 6*victim) >> 3 (CC/FB7F idx 4), and the slide is the
+  same C1/6299 -> CF/F113 law every move op uses (battleSlideArmSteps). There is no box test in it (CF/F130-F193: the
+  mm operand `02` only picks the Z-hop height, `$A4AF`).
+* **The script, as the constants' comment had it.** Crono's crit runs the bank-CE base script CE/03CC (role-0 track
+  CE/03DC), not CD/6E4A: `1E 2B` (CE/D795, the leap, `98 02 28`) | `03 31` (slash 1) | `36` | `03 32` (slash 2) | `20
+  0A` | `1E 2A` (CE/D776, the normal attack's return block: `98 02 19` home slide + `1B 19` snap). Two clocks: the
+  arrival clock is rigid, but the mid-anim pose publications ride an anim clock that shifts +2 per +3 of arrival and
+  re-syncs at CE/03EB.

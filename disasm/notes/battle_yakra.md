@@ -70,3 +70,12 @@ price needs W (the VWF walk -- src/menu_cost.c prices C2/58B2 -> C2/5DC4 already
 switch to `$30 = 1` at C2/58D4-58FA and run C2/5BF5..5C3C) AND I (the battle NMI's cost in each spanned frame).
 
 **Ported (2026-09-26 b):** battle.c `battleNameBoxPost` (C1/9B2A's read in `battleAiTurn`, CD/0295's head and CD/025E's bytes, posted at the think arm) and `battleNameBoxFrame` (the 11 waits: the band on the 2nd, the dwell on the 10th), D1/E7EC's `$CE17 = FF`, the boot's `$CE16/$CE17 = FF` (D1/F28A-F28D); field.c draws CC:CBC9[`$020C`] (`fieldCtDecodeAt`, the `$DE:FA00` dictionary) in the message window while `$CCEC = 10`. Graded: post/band/dwell/close 0/2/10/170 from the turn against the cartridge's 0/5/13/173 -- C = 3 unpriced. Not ported: op 0F's message-only turn (C1/9E63 -> no action, the box still holds the turn), a name after a non-zero second-target byte (C1/AC14), the reactive counter's techs.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+
+* **CC/EBE3-EC0B, the instructions** (comment in `src/battle.c`). CC/EBE3-EBFA: the handler pass's reload `$989F,Y` =
+  CC/F544[((period >> 1) << 2) + (step >> 1)] (`LSR / ASL / ASL / STA $82`, `LDA $98C2,Y / LSR / ADC $82 / TAX`), and
+  the counter `$9897,Y` = it + `$80` (the slot): GATO / Hetake 0x41 -> 0x20, Yakra 0x21 -> 0x10. CC/EBFD-EC0B: `LDA
+  $80 / ASL / TAX / LDA $8C / STA $9853,X / LDA $8D / STA $9854,X` -- the enemy's id as a word (the loader's `$8C`,
+  zero-extended), which C1/4497 indexes by.

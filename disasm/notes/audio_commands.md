@@ -652,3 +652,16 @@ fourth-byte-vs-cartridge` (`bytes=4` cases of tools/leg_sound_cmp.py).
 - **An action's end** (`18 FF`, C1/40D3) is the script's thread: after its frame's menu blip (leg 116 f52728). The field
   menu's **Tech cast** posts nothing on the A (C2/B4DE-B4FC); its sound is C2/EAF9's `19 06` ten frames on. Check:
   `leg-sound-action-end-after-the-menu-pass-vs-cartridge`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **The death sound's post order (`gDeathSfxQ`, src/battle.c).**
+
+      ...and a corpse's death sound the same way. CD/0043 is the death routine's wait: `JSR CD/3E75 / JSL CD/04AA` until `$CCEA`
+      is 0, and CD/3E75 is the frame's wait WITH the menu pass (CD/3E78 `JSL C1/0012` -> C1/10E3 when `$993A` asks), so the
+      `LDA #95 / JSR CD/3B71` that follows comes after that frame's pass and its blip. MEASURED on the rule's cartridge,
+      route leg 100 (the Lair's grind, the fight of f28753): `19 00 80` and then `18 95 A1` in one frame; the port's death
+      tick runs with the frame's service, ahead of the pass, and posted the 95 first.

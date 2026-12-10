@@ -337,3 +337,18 @@ frames); it skips one only while its dissolve runs.
 Checks: field-picture-called-enemy-in-sight-from-op-5d, field-picture-script-hide-reaches-the-screen-a-picture-later,
 field-picture-enemy-off-the-alive-list-stays-on-the-screen (all -vs-cartridge). With these and the staging's (battle_
 entry.md), every picture of that fight, f15480-f16840, is the cartridge's: 1361 of 1361 at 0 px.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **track 4's heading store (C1/627A)** (`src/battle.c`):
+
+  ```
+  ...and on track 4 the byte goes to EVERY entry of the target list: C1/6267 `CMP #04 / BNE` -> C1/627A
+  `TDC / TAX / LDA $A018,X / BMI out / TAY / LDA $80 / STA $A5AA,Y / INX / BRA` (tracks 5-7 take their own
+  entry, `$A014,X`). MEASURED on the rule's cartridge, playthrough leg 158 (the form past the shell, its
+  action 38 on the whole party): C1/6287 stores C0 at `$A5AA`, `$A5AB` and `$A5AC` on f14564, and the hit's
+  shudder (CF/F36x, a radius along the heading) lifts the three PCs 4 px together; the port stored the first
+  entry's alone and the third PC shook along a stale heading (15: +3,+1 -- 484 px on the frames of the lift).
+  ```

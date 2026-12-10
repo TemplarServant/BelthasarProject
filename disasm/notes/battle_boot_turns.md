@@ -218,3 +218,59 @@ RESULT, tools/attract_battle_rng_cmp.py (both sides live; values, not frames): 0
   now whenever the SPC tracks the engine's frames -- lockstep, or a paced real-time host (not --selftest, not
   CT_NOPACE), whose wall-clock ticks are one a frame. Unpaced headless runs keep the fallback: their SPC advances by
   wall clock, a handful of ticks for hundreds of frames, and its answer would move run to run.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **C1/FD5E-FDA3 and $2E at the first draw.**
+
+      C1/FD5E-FDA3, the last arithmetic of the setup (C1:8012 `JSR C1/FA8B`), and so what $2E holds when the first
+      shuffle draw's C1/C92A reads it as its dividend's high word (see battleRngBase). Per enemy slot: $AE5D,X = 0;
+      a present one ($AF02,X != FF) runs `STX $28 (id) / LDX #0007 / STX $2A / JSR C1/C90B` -- the reward record's
+      offset id*7 -- and CC/5E05 (+5, the charm) != 0 sets bit 7, CC/5E04 (+4, the drop) != 0 ORs bit 6. The
+      product of an 8-bit id and 7 has no high word, so every multiply leaves $2E = 0000, and nothing between here
+      and C1/8072 multiplies or divides. The carry into C1/C90B is FD69's `CMP #FF` on an id < FF: clear.
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The demo's command (`battleCommitDemoTech`).** It is decoded and run in the same call: C1/8588 -> C1/B725 ->
+  C1/8592 pops the FIFO -> C1/85C2 -> C1/B967, which returns once the action has run (see battleDemoTurn). So it does
+  not wait out the menu path's latency (CT_BATTLE_DISPATCH_LAT): it opens as C1/4058 does, at fixed distances from
+  the turn. C1/4058 -> C1/40A6 is `JSL CC/F06B` (the ladder wipe) and two waits (`JSR C1/007E` at C1/405F and
+  C1/40A0; C1/10FA between them waits for nothing). B725 -> C1/4058 is C1/BA33's staging, NMI-on CPU work: under the
+  rule (CLAUDE.md, the infinitely fast CPU) it costs no frame, so the cursor find -> `$A013 = 1` is the two waits.
+  CT_DEMO_STAGING_SPILL is C1/B967's staging spill in the real-time model, used only without the rule.
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **The boot's frames (above `CT_BATTLE_BOOT_CPU`).** The boot's frames (disasm/notes/battle_boot_turns.md sec. 1;
+  oracle_logical_frames.md). C1/0000 runs one frame after the field's D8; C0/1BAB's `JSL C7:0004` (the battle's sample
+  set or the song) is the first thing that costs, then the setup, then C1/0038 -> CD/000C -> CD/04FD: the band's arm
+  and the battle-start sound (#08 the frame before the seed, `$CA1E = FF`). After the seed: the band's 13 frames,
+  C1/3681's 64-frame entrance loop (ended seed + 76), then C1/8030-8127 (the two sampling-with-retry shuffles and
+  C1/8C09's AI init, no frame wait) and the main loop's first `C1/8120 INC $0027` at seed + 76 + k. The intro is that
+  frame, the first head (iterPh 0); the first timer pass is its frame B, intro + 2. The first turn is whatever the
+  first odd iteration's cursor pass finds (battleCursorPass12). Not derived: k, the CPU work of C1/8030-8127
+  (CT_BATTLE_BOOT_CPU takes the 0 of GATO and the 0AD). A --battletest fixture has the same structure from its pinned
+  arm (CT_BHUD_ARM_FRAME; no field post measured).
+* **The render layer's clock (`CtBattleRenderClock`).** The render layer's clock. field.c draws three things on a
+  clock of the module's own frames, calibrated on the pinned fixture boot (arm CT_BHUD_ARM_FRAME): GATO's pose cursor
+  (ctAnimengPoseIdx and the death latch deadStandFrame), the low-HP digits' blink (C1/0620's `$A110`, CF/E58A's
+  12-frame countdown) and the combat-live gate CT_BATTLE_COMBAT_LIVE_F. On the cartridge each of them is locked to the
+  fight, not to the module's start (a shorter boot brings them all sooner by the same frames), so when a fixture's
+  pinned boot moves (battleBootBandArm: 11 frames sooner under the rule) the clock moves with the fight. A boot whose
+  upload is priced (bootApuFrames) keeps the module's frames: its arm is not the pinned one.
+* **The entrance pose ladder (`battleTickBody`).** ---- The entrance pose ladder, the last thing the boot does ----
+  C1/0023's boot ends `JSL CD/000C / JSL CD/0012 / BNE ->1003C / JMP C1/34DB`: the entry-fade loop blocks until the
+  band's steps are done, and the fall-through arms the pose ladder with window 0x30 (C1/34F7 `LDA #30 / STA $5DF1,Y`).
+  $5DF1 has exactly four writers in the image: C1/34EB/34F7 (#00/#30) and C1/35BE/35CA (#00/#28); window 0x20 is armed
+  nowhere. Both arms gate per seat on `$A09B,X`: zero -> the window, non-zero -> window 0. The stepper runs before the
+  arm in the frame: the copier's loop (the only caller of C1/369A) begins on the frame after the arm, so the arm frame
+  itself does not tick. It is placed ahead of every gate below because the ROM's loop blocks the boot (pre-combat) or
+  the end-of-fight code (the victory/defeat arms): nothing else runs while it steps. The stepper is the main thread's
+  (C1/3686-3693: the loop's frame wait, then C1/369A, publishing through C1/1C66): its pose is in the NEXT frame's
+  mirror like an action script's (battleOamPosesBefore / battleOamPosesKeep). Measured on the rule's cartridge, the
+  forest recipe's entrance: `$9907` 30 on row f244 and Crono's ready cell on picture f247.

@@ -718,3 +718,19 @@ swing/flurry/dissolve shot canaries. Three shot checks were additionally **RE-AN
 lastkill-dissolve sat before the kill, ambush-dissolve ~200f past the dither) — they now shoot
 victory+90 / kill+18 / kill+18 and were visually confirmed to show the held victory pose, the fight-ending
 Hetake dithering, and the second Beetle dithering.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **the fallback route's strike** (`src/battle.c`):
+
+  ```
+  The fallback route's strike. The parsed script decides whether it fires: a 1E super (the sword super-command,
+  C1/56CC) or a 50 ShowDamage on a physical attack (GATO's has no 1E; battle_span_emergence.md sec. 3). A tech's
+  50 is its late damage, so a tech is excluded. The frame is the pinned CT_CRONO_STRIKE / CT_GATO_STRIKE. Without
+  a parsed script (no ROM) the strike always fires.
+  An item (a heal) has no strike on the ally (battle_item_slice.md sec. 5), and a miss has none either
+  (battle_miss_evade.md sec. 2: no hurt flash, knockback or hurt pose; the swing still plays out the span).
+  The damage popup spawns late, below (battle_hp_timing.md sec. c).
+  ```

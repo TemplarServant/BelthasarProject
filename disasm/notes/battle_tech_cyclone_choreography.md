@@ -777,3 +777,60 @@ the two drivers owns a PC tech's position") is decided by the ROM: C1/5135 and C
 see sequence_table.md 9.29). GATO: the approach is 6 steps, not the ledger's 7, because the port's GATO foot is
 (136,118) where the cartridge's `$1D12/$1D29` read (136,113) -- a staging difference outside this change. Pinned by
 `field-battle-tech-cyclone-route` (rewritten) and `attract-demo-battle-xstrike-motion-vs-oracle`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+
+Detail that stood as comments in `src/battle.c` over the slide and its hop.
+
+* **The linear slide's arithmetic (battleSlideArmSteps).** The unit step is normalised on the dominant axis, not the
+  Euclidean length (sec. 4.1/4.2), and the count truncates, so a slide can stop short (the script's `1B 19` snap then
+  puts the combatant home):
+
+  ```
+  C1/65BA  $DE = |dx|, $E0 = |dy| (8-bit, `EOR $D8 / SEC / SBC $D8`), sign flags $82/$83
+           dominant X: $A882 = (|dy| << 8) / |dx| (C1/00D7: 16-bit / 8-bit, x/0 = FFFF), $A880 = 0100
+           dominant Y: $A880 = (|dx| << 8) / |dy|, $A882 = 0100           then C1/664A negates per sign
+  C1/630C  count = dominant / speed (8-bit)          C1/6331  $A880/$A882 *= speed (C1/00A7, low 16 bits)
+  C1/63C9  $A8D4 = $A8FA = 0 -- the accumulators start at zero
+  CF/F04E  acc += step (16-bit) ; CF/F068 $1D0C = $A35D + acc-hi ; $1D23 = $A370 + acc-hi (8-bit adds)
+  ```
+* **The arm's side stores (battleAscSlideArm's comment).** Every move arm restarts the rate countdown at 1, so the
+  first mover tick is the next frame: `LDA #01 / STA $A2EB,Y` (combatant, C1/6A04) or `STA $A2F6,Y` (effect object,
+  C1/6AB5 / C1/6C73) right before setting the mode byte. A combatant's arm also turns it to face the way it is going:
+  C1/51A6 (ops 11/12) and C1/6380 (98/99/9A/9B) both read `LDY $86|$80 / LDA $DB / TAX / LDA $C0F700,X / STA $96DB,Y`
+  -- `$DB` is C1/0222's bearing from the foot to the goal, C0/F700 the facing table -- unconditionally, before the
+  count is known (the effect-object bodies C1/5042 / C1/63FC have no such store). C1/5024-503F: on track 4 the slide
+  ops arm the movers of every combatant of the list `$A018` and leave by C1/512C (the op's length, no park): the track
+  goes on while the mover runs (`$A337` is the other tracks' park, C1/5003-5013). (`g_ascMvFree` is a static: the
+  host's struct is part of no state file, but this needs no member.)
+* **The hop of a mode-1 slide (ops 98/99/9A/9B).** Ops 11/12 arm mover mode 0 (C1/51C7 `STA $A86D,Y` = 0, CF/F03E:
+  position only); C1/6299's arm sets mode 1 (C1/639D) and, for a combatant (C1/635F-63D5):
+
+  ```
+  $AA04,X := $90 (the `mm` byte op 98/9A read into $90 at C1/629E; ops 99/9B read no operand, so it is
+            whatever $90 holds -- C1/4212, which the action loop calls every frame before the script
+            visits, exits with $90 = 06)
+  $B1 := mm == 2 ? 7FFF : FFFF ; $B3 := $84 = dominant distance >> 1 (C1/6605) ; C1/00D7 -> $B5
+  $A9B8 := $B5 ; $A920 := $AA3D := $B1 ; $A922 := $A96C := $A96E := $A9DE := 0 ; $AA2A := $8F
+  ```
+  and every service tick (CF/F0B3-F18E), `speed` times: rising -- `$A920 -= $A9B8`, a borrow zeroes it and turns to
+  falling; falling -- `$A920 += $A9B8`, a carry reloads `$AA3D` and turns to rising; then the 32-bit height
+  `$A96C/$A96E += $A920` while rising, `-=` while falling. `$04` = its third byte, and `$A4AF := (mm ? h : 2h)`,
+  negated unless `$AA2A` (`$8F`: ops 9A/9B) -- then on the count's last tick `$A4AF := 0` (CF/F18B). (The 9B legs hop
+  down.) An effect object hops too (C1/63FC's arm, CF/F503's tick): the same rule on its own arrays -- `$AA1A` (slot *
+  2) := `$90`, the decrement `$A9CE`, the velocity `$A94C` (slot * 4) and its reset `$AA53`, the height `$A998/$A99A`,
+  the phase `$A9F4`, the direction `$AA35 := $8F` (C1/646E-651C) -- but the height is not a draw offset: CF/F5B1-F60B
+  writes it straight into the object's point, `$A250 = $A911 + $A37B` (the slide's Y) `- h`, once when `$AA1A` is set
+  and twice when it is 0, `+` when `$AA35` is set; the X is the plain slide's, and nothing zeroes the height on the
+  last tick.
+* **Op 80's handler, C1/621B** (the only op whose advance depends on its own operand):
+
+  ```
+    INY / LDA [$E6],Y / AND #0F / STA $80 / STA $81      ; n = operand & 0x0F
+    TDC / TAX
+  loop: LDA [$E6],Y / STA $53,X / INY / INX / DEC $80 / BNE loop     ; copy n bytes into $0053+
+    JSL CD/001B
+    CLC / LDA $81 / ADC #01 / JMP C1/75BB                ; advance = n + 1
+  ```
+* **Ops 9C / 9D's example.** Frog's Water, tech 23: the drops `9C 00 0C` / `9D` on tracks 8-10, CE/2706, 2733, 2760.

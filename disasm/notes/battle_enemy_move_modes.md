@@ -2348,3 +2348,121 @@ and the port's did not. After the action her class-5 walk (`$98A7`) armed a fram
 against (167,152)), and every later Flea action's SLIDE started 2 px off (n = 28 against 27: the action 2 frames longer).
 Fixed in battleTickBody: a frame that will be a frame B keeps its C1/3714 for right after the menu pass (`mvDefer`; every
 early return runs it where it stood). Verified frame by frame: `$9897`, the walk, and her f35175 foot (136,121) equal.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM reference and points here.
+
+* **The arm is a request (`battleMoveArm`).** The arm is a request. $5E0D,X (mvReq) is what every arm site writes --
+  C1/9833 / C1/9891 (the AI decode, mode 0 included), C1/3793 (class 0) -- and the live mode $974A,X (mvMode) has one
+  writer, the idle-tick walk's commit C1/3364 (battle_enemy_move_modes.md V19), 1..6 frames later at the next visit of
+  the slot's group. (mvTarget is not written here: $5E15 -> $9752 is copied by the mode machine's own pass,
+  C1/3742-374A, before any handler reads it.) $5E15,X itself is kept too: the attack's turn reads its target there
+  (C1/99CE, battleAiTurn). (Not `$9752,X` itself: the mode machine's own pass copies `$5E15` -> `$9752` (C1/3742-374A,
+  battleModeMachine3714), and until then the byte keeps the last target. MEASURED on the rule's cartridge, route leg
+  124: enemy 1's arm at f27755 (`$5E16` = FF) leaves `$9753` = 02 until C1/374D's FF on f27762; the port wrote its
+  lead-PC stand-in, 00.)
+* **C1/28B0, the approach and the re-acquire handler C1/3772 (above `battleMoveReacquire`).**
+
+  ```
+  The projected step against every other body -- C1/28B0. Y walks all 11 combatants: Y == self skipped, $96F5,Y == 0
+  (not present) skipped, $9FF7,Y bit 7 (hidden) skipped, $A5CD,Y bit 7 skipped (the anim script's flag, C1/5821/5835;
+  an airborne Avian carries it and blocks nobody); the caller's box (C1/285A on the projected position: X +-$971E,
+  Y -$9729..+8) vs Y's box; any overlap returns 0x80 (|1 when Y is an enemy), else 0. The verdict is the sign bit.
+  Approach handler (mode 1, C1/379A): re-base to the live pos, bearing = atan2(self -> live target); each invocation
+  first tests arrival (box overlap) -- overlap -> stop the mover and fire the deferred dispatch; else arm a fresh
+  8-phase segment along the bearing (it chases the live target, re-based every 32 f segment).
+  Re-acquire handler (class 0, C1/3772 -- live modes 04 and 1A). It stands still while its condition is false:
+    C1/3772  LDX $9C
+    C1/3774  LDA $9829,X / BEQ ->RTS          no arrival latch -> nothing to re-acquire
+    C1/3779  STZ $A5FD,X                      (the sixth of class 6's re-capture clears)
+    C1/377C  LDA $9752,X / TAY                the move target
+    C1/377F  LDA $1D0C,Y / CMP $9831,X / BNE ->3790
+    C1/3788  LDA $1D23,Y / CMP $9839,X / BEQ ->RTS    victim still on the recorded foot -> nothing
+    C1/3790  LDA $5E1D,X / STA $5E0D,X        hand the saved mode back
+    C1/3796  STZ $9829,X                      and drop the arrival latch
+
+  so an enemy that has arrived at its victim resumes its approach the moment that victim walks away. The other
+  half is class 4's settle (C1/3B45-3B58), which saves the mode and records the foot. The restore is a request
+  ($5E0D, mvReq), committed to the live mode $974A by C1/3364 (see battleMoveArm). Class 4 re-derives the settle on
+  every pass (C1/3B24-3B3E); it writes nothing sticky.
+  ```
+* **Class 1, the approach C1/379A..38BE (`battleMoveApproach`).**
+
+  ```
+  Class 1 -- the approach, C1/379A..38BE. Per handler pass:
+    C1/379C  STZ $A5FD,X
+    C1/379F  $9791,X set -> the stored bearing $9786,X; else re-base $98AF/$98B7 := self, bearing := atan2(self ->
+             target $9752,X) (C1/37AB-37C9)
+    C1/37CC  $AE := 8; $9786,X := bearing; $8C/$8E := trig(bearing)*8 (the step); $96DE,X := C0/F700[bearing]
+    C1/37F2  the live feet of target and self -> $A039/$A050
+    C1/3813  the arrival test, by mode: dist2(self, target) = |dx|^2+|dy|^2 (C1/2B49-2BA3, the hardware multiply)
+             against $9893: mode 1 -> 0x0400 (32 px, C1/2AEF), mode 2 -> 0x1000 (64 px, C1/2AFB), mode 3 ->
+             0x0010 (4 px, C1/2B07); any other mode of this class -> arrived outright (C1/3827 BNE ->13831).
+             <= arrives (C1/2BA5 CMP / BEQ / BCC).
+    C1/3831  arrived: INC $9829,X; $5E1D := $5E0D; $9831/$9839 := the target's foot; STZ $98A7,X. Done.
+    C1/3851  not arrived: the projected position self+step -> $A03C/$A053,X; its box (C1/285A); $9875 := (mode
+             == 3); the arena grid C1/2926 -> blocked?; else, unless mode 3, every other body C1/28B0 -> blocked?
+    C1/388D  blocked: bearing := ((bearing + 0x40) & 0xC0) -- quantized to the nearest axis; $9786,X := it;
+             INC $9791,X (next pass uses it as is); STZ $98A7,X -- no segment this pass.
+    C1/38AF  clear: STZ $9791,X; $98A7,X := 1 -- the segment starts (the phase is 0 from the last end, CF/F9A5).
+  There is no ready-hold and no box-overlap arrival: the distance law decides (GATO holds at 26 px: dist2 <= 0x400).
+  ```
+* **Class 5, the wander C1/3BC2 (`battleMoveWander`).**
+
+  ```
+  Wander handler (class 5, C1/3BC2 -- modes 0D/0E/0F), the Hetakes' movement. Its head is class 4's: realigned at
+  `JSR C1/0222` the two bodies agree for 0xA1 bytes (0x13ABC / 0x13C46, +0x3A), with the same operand setup ($D3/$D4
+  <- the move target $9752,X through $1D0C/$1D23, $D5/$D6 <- self $1D0F/$1D26,X, also the segment base $98AF/$98B7).
+  Three things differ:
+    1. The reference radius: C1/3BF2 `LDA #20 / STA $A5FC`, then C1/3BF7-3C01 `LDA $A2B5 / CMP #0E / BNE /
+       ASL $A5FC` -- 0x20, doubled to 0x40 for mode 0x0E only (class 4's is `#40`, doubled for mode 0x10). $A2B5 is
+       the mode being dispatched (stored by C1/3752 just before `JSR ($3760,X)`, its single writer).
+    2. The settle threshold: C1/3CBB calls C1/2B1F, not class 4's C1/2B13 -- entry stubs of one routine seeding
+       $9893/$9894 = 0x0100 vs 0x0010, compared at 0x12BA5. So class 5 settles at dist^2 <= 0x0100 (16 px).
+    3. Settled does not park: class 5 JMPs to C1/3D40, the orbit arm below. That is the wander.
+  The far arm is class 4's tail (0x13B62 / 0x13CD4, +29) with two edits: class 5 inserts `LDA $A2B5 / CMP #0F /
+  BNE +5 / LDA #01 / STA $9875` after the STZ $9875, and its second-probe skip compares #0F where class 4 compares
+  #03. Plus the mode-0x0D park at C1/3CC6-3CD2.
+  ```
+* **Class 6, the formation C1/3E33 (`battleMoveFormation`).**
+
+  ```
+  Formation handler (class 6, C1/3E33 -- modes 0A/0B/0C): the orbit family of class 5, with three differences:
+    1. It orbits a remembered centre, not the live target. On its first pass since any other class ran (C1/3E41
+       `LDA $A5FD,X / BNE`) it captures centre = (selfX, selfY + 0x10) into $A605/$A60D,X, seeds its angle $A615,X
+       to 0xC0 and its direction $A61D,X to 0. Six handlers clear $A5FD,X (classes 0-5, `STZ $A5FD,X` at
+       C1/3779/379C/38C1/395B/3A3F/3BC4) and only C1/3E46 sets it, so a pass of any other class makes it re-capture.
+    2. The orbit is an ellipse: C1/3E86 puts the radius in $AE for Y, C1/3E99 `LDA $A625 / ADC #20` radius+0x20 for
+       X. The radius is 0x20, halved to 0x10 for mode 0x0A (C1/3E80 `LSR $A625`; class 5 doubles for its special
+       mode), so mode 0x0A sweeps an ellipse of 0x10 by 0x30.
+    3. Blocked backs off first: C1/3F1A loads 0x58 (0x30 for mode 0x0A) and C1/3F30/3F38 subtracts it from the angle
+       when the direction is 0, adds it when 1, then C1/3F46 flips the direction (class 5's flip, C1/3E24, has no
+       rewind).
+  The angle persists in $A615,X across passes (class 5 recomputes it from the target). In battle this handler is the
+  only writer of $A605/$A60D/$A615/$A61D/$A625.
+  ```
+* **Classes 2, 3, 7 and 8 against class 1.**
+
+  ```
+  ---- Classes 2, 3, 7 and 8 (C1/38BF, C1/3959, C1/3F5A, C1/4021; `ct.exe --sweepmoveclass` checks them) ----
+  They are not parameters of class 1:
+    * class 1 keeps a stored bearing while $9791,X is set; 2, 3, 7 and 8 always re-base and re-aim.
+    * class 1 arms $98A7,X at the end, on the clear path; 2, 3, 7 and 8 arm it before the tests and only disarm it
+      on the stop path.
+    * class 1 stops on a distance threshold and deflects when blocked (bearing += $40 snapped to $C0, INC $9791,X).
+      Class 2 has no distance test: a block is its arrival. Class 3 stops on a block or when the quantised axis
+      coordinate matches. Class 7 stops on a block only.
+    * classes 7 and 8 do not `STZ $A5FD,X` (C1/3F5A opens `A6 9C BD 0F 1D`, with no `9E FD A5`), and class 8 has
+      no step, no box, no collision test and no arrival.
+  The class table CC/FBAB[0x00..0x1F] (`python tools/romdis.py 0xCFBAB 32`): class 2 = modes 07/1B/1E/1F, class 3 =
+  08/09, class 7 = 11..18 and class 8 = 19 alone. Class 7's `else` arm is mode 0x18.
+  ```
+* **The `$9897` cadence and the mover's order in a frame (`battleMoveStepper`).** The $9897 cadence clock (writer
+  C1:3727): every counter decrements on the ROM's 4-of-5 frame pattern (~1.25 real f/count) from combat-live,
+  free-running whatever the armed mode. The mover runs before the handler pass within a frame. CF/F978 is the
+  per-frame service path's loop (JMP from CF/EFBA): `LDA $98A7,X / BEQ next / DEC $9819,X / BNE next / reload from
+  $9742,X / phase += $98C2,X`. On the frame a handler starts a segment ($98A7,X := 1 at C1/3F52) the counter is not
+  decremented, so the first step lands 4 frames later. So all slots' movers run first, then the passes. CF/EFAF-EFBA:
+  with $A013 clear the walkers run unless C1/4058 has counted $A0FD up (the main loop's head C1/1073 zeroes it) -- not
+  for the whole turn: an enemy's name box (CD/0295, before C1/4058) leaves them walking.

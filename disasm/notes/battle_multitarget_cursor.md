@@ -755,3 +755,29 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   halved. The port drew the hand opaque (FFFFFF): 131-138 px on every picture of a target select (f32988-f33005,
   f37621-f37638). Found by a triage subagent, confirmed here.
   ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The target hand's actors (`CtBattleTargetHandSet`), C1/1979's `$A62D`.**
+  * PC-side group (C1/1FF8[grp & 7F] = 00/01/03/04; bit 7 only picks the starting side): no side test; the hand sits
+    on the actors the group handler published in $A62D (battlePcTargetPublish: C1/203A, C1/209A, Revive's C1/20E0).
+  * Radius around a party member (C1/224B / C1/22A4 / C1/22D3 -> C1/27E8): the select published the whole set.
+  * Any other group: the whole hit set when the handler set `$960C = 80` (C1/207E), else the cursor's entry
+    (C1/208D) -- CtBattleHitSet around the cursor's slot `$9614`; an empty slot draws nothing.
+* **The hand's origin (`CtBattleCursorOfs`).** OAM.x = ($1D0C,A + $9708,A - 0x10) & 0xFF, OAM.y = ($1D23,A + $9713,A)
+  & 0xFF (C1/19C0-19D4 single, C1/1ABA-1ACE multi). PCs (cmb 0..2) load (0x00, 0xF0) at CC/E3C7 / CC/E3CA; an enemy
+  loads bytes +1/+2 of its 10-byte graphics record E4/F604 + id*10 (CC/EBB0 / CC/EBB7; the slot-indexed $970B/$9716
+  alias $9708/$9713 at cmb = slot+3).
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **CF/E6AA-E6D3: OAM entries 0-3 take `$9F46`'s palette on every pass.** CF/E6AA-E6D3, every pass (both of E5AA's
+  paths reach it, FE607 / FE60F / FE637 / the fall-through): OAM entries 0-3's attribute `LDA $0703 / AND #F1 / ORA
+  $9F46 / STA $0703` (and $0707 / $070B / $070F) -- the palette field follows `$9F46` (op C9's EOR #08 sets palette 5)
+  whatever the four entries hold, the bracket or the hand. The main loop's own writes (C1/1115's bracket, C1/1992's 32
+  for the hand) come after it in the frame. MEASURED on the rule's cartridge, playthrough leg 116 (f119154 `$9F46` 02
+  -> 0A): the hands ship 32 on the picture after a rebuild and 3A on the next three; the bracket turns 3A/7A/BA/FA on
+  f119156 with no rebuild ($9931 = BE).

@@ -1785,3 +1785,56 @@ Comment blocks that stood in `src/battle_ai.c`, verbatim; the code keeps the ROM
   Returns the turn's act (0 = no counter) and its target, as battleAiTurn does. (C1/B223's sweep after the turn and C1/B575
   at C1/8809 are the action's own tail here.)
   ```
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **C1/4064-409C and $A0B3 (`battleOpen409C`, src/battle.c).**
+
+      C1/4064-409C, the second frame of C1/4058: the three CF/FFFD-FFFF bytes (00 00 00 in the cartridge, so no $AE9B / $AE94
+      override), then `LDA $AE94 / AND #40 / TAX / STX $A0B3` -- the script loader's choice of mask word (C1/4566 skips word 1's
+      loads and C1/458F re-runs the loop over word 2 when it is set; C1/474E clears it) -- then CC/F102. X is 16-bit there
+      (`P = nvMxdizc`), so the store also puts the accumulator's high byte in $A0B4, which nothing here reads. With
+      $A0B3 = 40 a header such as CD/9751 (`90 C0 | 80 00 | 975F 97A9 97B2 97C3 97D4`) loads one track, not word 1's four.
+
+Detail that stood as comments in `src/battle.c` over the op-18 walker (sec. 11b).
+
+* **The grid build (C1/4A71).** `$7CFD` = the arena grid (`$7BFD` image: border 0xC0 + solids 0x40) + 0x40 stamped at
+  every `$96F5` combatant's cell, the party's only while `$2989` bit 2 is clear (CC/F110, battleGridF110); self cell
+  0x20 (cleared after), goal cell (the victim's) 0xFF; BFS flood waves 1..0x1E from self; then the path backtrace
+  (C1/4B77) walks goal->self down the wave gradient ORing 0xE0 into each path cell.
+* **Per segment** (the op re-visits while parked): counter `$A500` < 0 -> reload 7, probe the 4 neighbours (order
+  up/down/left/right, cell offsets -0x10/+0x10/-1/+1, skipping the no-backtrack dir `$A548`; default right) for an
+  0xE0-class cell (the path; 0xFF is 0xE0-class too) -> dir; stop if the chosen cell is 0xFF, or if the 2-ahead probe
+  cur+CC/F454[dir*8] is 0xFF (the observed melee rest: one clear cell from the victim), or a diag probe
+  (CC/F455/F456[dir*8]) is 0xFF. Straight path 2-ahead 0xE0 -> variant 0; else the diag probes pick curve variants
+  1/3 (left, side cell CC/F475) or 2/4 (right, CC/F476) and the walker's cell advances to the diag cell. track =
+  dir*8+variant -> `$A517`; the next forbid `$A548` = CC/F414[track]; facing `$96DB` = CC/F434[track]; cell `$A53D` =
+  the chosen cell.
+* **Per render frame (CF/EC78).** While counter >= 0: live += CC/F494/F594[track*8 + (7-counter)] (2px/f on the
+  straight tracks), counter--. The stepper runs before the controller each frame.
+* **The engage script.** dispatch -> the CE base command script's engage super: play run-anim + op `18 03` (walk to
+  role 3, the victim) + `72 0D` face -> sync -> the strike block `76 03 19 / 08 / A8 01 (1px nudge = 0px net) / ... /
+  98 02 19 (trig slide home, speed 4) / 1B 19 (snap home)`.
+* **The flood's passes.** One pass per wave `$94` = 1..1E (C1/4ABA-4B4A), then C1/4B4D: a pass that met the goal
+  (`$92` != 0) goes to the backtrace with `$94` still its wave -- tested before the frontier is swapped or `$94` INCed,
+  so a pass that both met the goal and wrote no new cell is still a path. Otherwise C1/4B66 `INC $94 / CMP #1F`: a dry
+  frontier writes nothing more, and the flood runs out at 1F with `$92` := 80 (C1/4B71) -- no path: no backtrace, and
+  the self mark 0x20 stays (C1/4B79 is the backtrace's). The arm (C1/5479-54A5) copies the grid whatever came out.
+  The goal test comes before the dry-frontier exit (a goal reached only from the last wave's cell).
+
+Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM reference and points here.
+
+* **The return handler, mode 6, C1/3A3D (`battleMoveReturn`).**
+
+  ```
+  Return handler (mode 6, C1/3A3D; battle_ai_interp.md sec. 9):
+    fresh pass ($9791 latch clear): away = atan2(victim->self); ref = victim.live + trig(away)*$AE
+    ($AE = 0x40, or 0x80 when $A2B5 == 0x10) stored $A5E4/$A5EC; the per-quadrant crossed test on
+    sign(self-ref) (C1/3ABC matrix) -> crossed => bearing += 0x80 (the reverse oscillation).
+    latched pass: reuse the stored bearing (skip recompute/reverse).
+    Every pass: settle when dist^2(self, ref) <= 0x10 (the 2B13 threshold; 4px) -> park + face front +
+    the $9829 arrival latch. Else stage the 8px step; the arena grid test (C1/2926 over the step's box):
+    blocked -> bearing = ((bearing + 0x40) >> 6) << 6 (axis-quantize, C1/3B90) + set the latch + no move
+    this pass (the axis-pure dance segments); clear -> clear the latch + walk the segment.
+  ```

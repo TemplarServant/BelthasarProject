@@ -142,3 +142,16 @@ cartridge posts `81 10 00` at f7976, the fade count on port 1 runs 10 .. 00 to f
 frames early. With the head (battle.c, the exit's `e == 5`): f8022 / f8070 from the leg's start, and the cartridge's
 frame from its state at f250 (`leg-window-fight-exit-kept-music-vs-cartridge`: the port +0). The leg's five exits go
 from 12 / 10 / 7 / 4 / 16 frames early to -1 / +2 / +2 / -2 and on: the lattice of sec. 1-5, nothing more.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **The exit tail's NMI D1/F4C0-F4DC: no fight service, CD/09CE only with DB = 0.** D1/F4C0-F4DC: `STA $00420C`
+  (long), `LDA $4210`, $4200 = A1, `STZ $47`, then D1/F4DE `JSL CD/09CE` -- and nothing of the fight's NMI service (no
+  CD/0650 `INC $CE14`, no message-strip half, no CD/08A4 tilemap, no D1/E7AF / CD/08B8-08EA latches, no OAM DMA: the
+  sprites stay as the last fight NMI shipped them). CD/09CE's stores are absolute (`STZ $4377 / STZ $2121 / ... / STA
+  $4374 / LDA #80 / STA $420B`) and D1/F4C0 never sets DB, so they reach the PPU only when the interrupted code runs
+  with DB = 0 -- inside C7 (the chain's uploads, `db0`). Under CD/0428-0436's fade poll and CD/044A's wait DB is $7E:
+  the page stays the last one shipped and the stores land in WRAM. (picture-audit triage rank 2: legs 67, 51, 111,
+  100, 65 -- the extra INCs flipped $CE14's parity for every later typed box.)

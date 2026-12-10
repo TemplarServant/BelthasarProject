@@ -107,3 +107,20 @@ The HEAD build before the fix differed on 236 of them.
   cartridge is unmeasured.
 * The `$A018` bytes themselves are the port's `ascRole[4..]` (CC/F156's fill); mem `$A018` is not written
   at arm. Ops that already walk `ascRole` agree with the cartridge's list on this capture.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **playAnim's latch on track 4** (`src/battle.c`):
+
+  ```
+  The latch, the hold and the 04-06 wait belong to one combatant: the track's own ($A014,X) on 0-3,
+  $A018[0] on track 4 (C1/4E4F / C1/4ECF / C1/57B6 `LDA $A018 / TAX`). The arm walks the list (above).
+  Track 4 differs in two more places, both read off the wrappers:
+    03 / 26 wait until every member's $A124 is 0 (C1/4E62-4E70 / C1/57CB-57D9 `LDA $A018,Y / BMI /
+      LDA $A124,X / BNE RTS / INY`); 04-06 wait on $A018[0] only (C1/4EE2-4EE9).
+    03 / 26 advance without clearing their latch (C1/4E72 / C1/57DB go straight to `LDA #n / JMP
+      C1/75BB`), so $A145 / $A150 of $A018[0] stay set; 04-06 clear it (C1/4EEB STZ $A150,X), as every
+      0-3 wrapper does (C1/4E46 / C1/4EC6 / C1/57AD).
+  ```

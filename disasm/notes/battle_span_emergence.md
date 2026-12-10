@@ -408,3 +408,39 @@ Dir: `%TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/9e84b7
   sync `0x1594B`, play `0x14D04/14E22/14EA2` + setup `0x14D08`, super `0x156CC`, showdmg `0x15ADB`, endact
   `0x14CF7`(+`0x14D00`), setanim `0x15FDE`; play-completion `0x142D0`; popup reset `0x15CE9`; selector `0x14380`.
 - ROM tables: `CD/5FF0`(atk)/`CD/61F0`(tech) script ptrs; `C1/7A6B` opcode JT; `CD/4000/4007/400E` PC selectors.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+
+Detail that stood as comments in `src/battle.c` (the span constants, the anim-script parser).
+
+* **The `$A013` action-freeze span.** The freeze lasts the action's full animation in real render frames (the `$993A`
+  clock is frozen during an action). It is a `$9876`-gated loop (C1/4090 loops while `$9876` == 0) running the CD/5FF0
+  multi-track interpreter (C1/4CA2) once a frame; its length depends on the attack, held in `$9877` (set once at
+  dispatch, indexes CD/5FF0; writers: PC C1:43FF, GATO C1/44AF). span = WINDUP + POPUP (58) + TAIL (5 PC / 7 enemy):
+  WINDUP = freeze on -> op 50 ShowDamage, POPUP = the `$A3D1` popup life (CT_FX_POPUP_LIFE), TAIL = the popup-gated
+  EndTech -> freeze-off handshake (CT_ACT_TAIL_*). Not ported: the windup (the play one-shot durations, the enemy
+  pre-strike and the PC approach -- the stage 1-3 pose engine and mover residual, battle_anim_engine.md sec. B.1-B.3),
+  so the totals are observed and pinned per `$9877` (as the copyFreeze spans are). mem[`$9877`] is written at dispatch
+  and the span derived from it (battleActionSpan); the HP lands on the span's last frame (C1:ED1A), the visual strike
+  at the anim's strike.
+* **The completion model.** Op 50 ShowDamage births the popup and sets `$A3D1` = 1 (C1:5AE3); it stays set 58 frames,
+  until an FX-track op at C1/5CE9 clears it. Op 01 EndTech (C1/4CF7) waits on `LDA $A3D1 / BEQ`, then `INC $9876`
+  (C1:4D00) ends the C1/4090 loop's wait: HP applies and `STZ $A013`. The on-screen number ages over CT_FX_LIFETIME =
+  57 (rise 25 + hold 32; `$A3D1` lives one frame longer).
+* **The parser's scope (battleAnimParse).** Not ported: the span's emergence. It is dominated by the 03/06/02 playAnim
+  playback, whose per-frame duration is the sprite-anim/tile-streamer subsystem this project bakes (battle_anim.h);
+  the derivable 20-pauses are a small part (0x34's PAUSE(80) + PAUSE(15) is why GATO-B outlasts GATO-A), and the
+  per-anim playback durations are underdetermined. So the total span stays pinned per `$9877`; the parser makes the
+  strike (1E) and ShowDamage (50) script-driven and checks that each attack script carries them. The interpreter
+  drives when, the bakes drive what.
+* **The header's two mask words.** `$A0B3` selects between the two masks; they are alternatives, not additive (loader
+  C1/4562-C1/459B): the `ASL $80` loop walks word 1 and `LDA $A0B3 / BNE` (C1:4566) skips each track load when A0B3 !=
+  0, still advancing X past word 1's pointers (C1:4584 INX INX); then the tail (C1:458F `LDA $A0B3 / BEQ done`) runs
+  the loop over word 2 only when A0B3 != 0. So the normal dispatch (A0B3 == 0) uses word 1 alone, and word 2's
+  pointers follow word 1's in the header. (GATO's attack has no 1E on its word-1 tracks; its hit is the claw pose and
+  the 50 ShowDamage.)
+* **The PC spans by selector** (sec. 2, battle_polish3.md sec. 3.1): each selector = one CD/5FF0 script with its own
+  windup + 58 + tail. 0x00 Crono melee / 0x03 Marle close melee 125; 0x02 Marle ranged 137; 0x01 Crono crit 177; 0x0F
+  Marle crit crossbow 146. Not measured: other selectors (Lucca 0x05/0x10, Frog 0x08/0x09, ...), which take the melee
+  125 (G7).

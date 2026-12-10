@@ -558,3 +558,128 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   cloud through f17173 (817 / 451 px the port lacked, which skipped the hidden combatant's whole entry). (The CF/FE28
   read the old comment cited is the removal routine's palette part, not the compose.)
   ```
+
+* **An orbit's depth is the mover's on its own picture** (comment in `src/battle.c`, mover mode 5's matrix byte). The
+  compose that follows in the same IRQ chain reads the byte as the mover just left it, like the point it moves (the
+  tick's head latched the matrix before the movers). MEASURED on the rule's cartridge, playthrough leg 150
+  f27599-f27600 (two flames round Magus, objects 0 and 1): object 1's first step writes `$A3EB` = 41 and its OAM entry
+  is behind Magus's cells on that picture (entry 13 at (111,63), after his 8-11; the picture before had it in front,
+  entry 8 at (111,71)); the port drew it in front for one more picture (13 px).
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **op 2B (C1/588D) zeroes the offsets a picture late** (`src/battle.c`):
+
+  ```
+  C1/588D `STZ $A4A4,X / STZ $A4AF,X` (the list's twin C1/5895-58A0 on track 4): the main loop's stores, after
+  the frame's compose (CF/E778, the NMI's service), so the zeros are on the picture a frame later -- held for
+  the compose like ops C4 / C5's step. MEASURED on the rule's cartridge, playthrough leg 92 (the Flea's
+  orbit, mode 3, around Frog): the orbit service CF/F211 / CF/F21D writes `$A4AF` / `$A4A4` 0C / 1D (Frog)
+  and F3 / E2 (the Flea) on row f85773 and op 2B zeroes them on row f85774 (C1:5893); the cartridge's OAM
+  keeps the f85773 offsets on pictures f85774 AND f85775 and has both at the centre on f85776. The port's
+  compose took the zeros on f85774: both a picture early (1784 px).
+  ```
+
+* **a script's teleport of an effect object and the links** (`src/battle.c`):
+
+  ```
+  A script's teleport of an effect object (C1/5652-5664) is the main loop's, after this frame's IRQ chain: the links
+  (CF/ECC2) copied the object's point as it stood BEFORE the teleport, so an object linked to it through bit 6 (CF/ECEF-
+  ED0E) keeps that point until the next frame's links -- in the compose and in WRAM. MEASURED on the rule's cartridge,
+  playthrough leg 143 (the Goon's Hurricane, f51224): `$A242 = 8F by CF/ECFF`, `$A252 = B0 by CF/ED0B`, then `$A240 =
+  90 by C1/565C`, `$A250 = B1 by C1/5664`; object 1's strand is drawn at 8F/B0 on f51225's picture and takes 90 on
+  f51225's links. The port's links run after its track loop, so they saw the teleport.
+  ```
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **The exit tail's scroll registers come before the drift (D1/F4F5-F545).** D1/F4F5-F545: the six scroll registers
+  take `$2C70..$2C7B` themselves -- no records any more -- with long stores, and BEFORE D1/F549's drift: the picture
+  shows the counters as the last NMI left them, the fight's phase between the palette and the scroll kept into the
+  tail (CtBattleArenaFillWords: these words). MEASURED on the rule's cartridge, playthrough leg 157 (both exits, f8920
+  on / f21247 on): the palette steps alone on f8930 / f21249 / f21257 and the scroll on the frame after; the port drew
+  the tail from the drifted counters, a step ahead, and never made those pictures (31295 px each).
+* **CD/048F's shadow stage comes after its frame's NMI (`battleFxTeardownStep`).** CD/048F JSR CD/0CF6, after
+  CD/048C's `JSR CD/3E75` -- a wait, so the NMI that copies the staging into the live records (D1/E7AF) is the next
+  frame's. A step run ahead of this tick's NMI head stages after it. MEASURED on the rule's cartridge, playthrough leg
+  159 (f64125, the Core): `$BE91 = 02 01 by CD/0D0E` with `$BE8D` still 11 00, then `$BE8D = 13 02 by D1/E7B5` on
+  f64126; the port turned BG2 on a frame before the palette record blacked it (33912 px, the scene un-faded for one
+  picture).
+* **CD/0497-04A1, the teardown's tail, comes after its frame's NMI (`battleFxTeardownStep`).** CD/0497-04A1 follow
+  CD/0492-0494's wait (`JSR CD/3E75`), so on the main loop's CD/0453 they run after that frame's NMI: its CF/E3C0
+  uploads the page before CD/0E23 puts colours 24-31 back, and its CD/1609 still sees `$CCEA`. MEASURED on the rule's
+  cartridge, playthrough leg 57 (the inn's fight, from the state cut on f2272): on f2275 CD/088D -> CF/E3C3 (the
+  upload), FD/E39C -> FD/E624's last copy, then `$2234 = 44 by CD/0E2E`; the port's step ran CD/0E23 ahead of its NMI
+  head and showed colours 26-27's restored values a picture early (455 px of the room's light).
+* **The menu pass inside CD/039E's fifteen waits (the exit, `battleFleeStageTick`).** CD/039E is the post and `LDA #0F
+  / JMP CD/3E3B`: its fifteen waits are CD/3E75's, each the NMI and then `JSL C1/0012` = C1/10E3 -- the menu pass on
+  the request the frame service goes on raising every fourth frame. CF/FBE5's waits before it (CF/FCFB) and CD/0516's
+  after it (CD/3E7D) have none. MEASURED on the rule's cartridge, playthrough leg 65's fight ending at f68168 (CF/FCE9
+  `JSL CD/0006` on that frame, `--cputrace`): `$993A` 01 on row f68163 and 02 on f68167 (CF:E748, under CF/FBE5's
+  waits), 00 on f68169 (C1:10EB, the first of the fifteen: a whole pass) and on every row to f68186 -- the requests of
+  f68171 / 75 / 79 / 83 consumed on their own frames -- then 01 on f68187, 02, 03, 04 on f68199 (CD/0516's waits and
+  the close). The port made no pass in the exit: 01 .. 0A, one every fourth frame.
+* **The OAM mirror as composed and as uploaded (above `gOamCmpHost`).** The combatants' OAM, as the compose built it
+  and as the NMI uploaded it (disasm/notes/battle_picture_lags.md). The frame service runs the walk stepper, then the
+  part link, then the compose (CF/E748 `JSR CF/EFAF`, CF/E761 `JSR CF/F9D3`, CF/E778 `JSR CF/E83A` behind `$A028`),
+  before the frame's main-loop iteration: the OAM mirror $0700 it fills holds the feet the stepper has just moved and
+  everything else -- the cells, the poses, the offsets -- as the main loop of the frame BEFORE left it. The NMI at the
+  head of the next frame ships the mirror (CF/E300-E330, behind CD/088D's gates). So a foot the stepper moves in frame
+  F is on the screen in F + 1, and a pose the main loop sets in frame F in F + 2 (measured, the forest's Hetakes: a
+  foot of row r in picture r + 2, a cell in r + 3). The port draws the combatants from their records, not from a
+  mirror, so the mirror is the fight's state at the compose: the host and its WRAM page copied there
+  (battleOamCompose) and that copy handed over at the next NMI head (battleOamUpload). CtBattleOamShown gives the
+  picture the uploaded copy -- with the host's own "as uploaded" members (the palette rows, the dither level, the
+  effect objects, the hand, the bracket, the cloud, CGRAM, the strip) taken from the live host, where the NMI head has
+  already put this frame's. The afterimage's entries stay the copy's: the trail is drawn with the body it trails (the
+  attract's Ice Sword: three whole frames 0 px with the copy's, 1100-1500 px with the live latch).
+* **The hidden flags `$9FF7,X` in the mirror (above `gOamGateHid`).** ...and the hidden flags `$9FF7,X` the compose
+  reads (CF/EAD7 `LDA $9FEB,X`, the shadow's CF/EA8F, the afterimage's CF/E9CB; X = cmb + $0C). Their writers all come
+  after the compose in the cartridge's frame: a script's ops 29 / 2A / 5E / 5D (C1/5844, C1/5879, C1/5D12, C1/5CF1,
+  the main loop) and the background program's op 80 1B (CD/2A8B `INC $9FFA..$A001`, the run-off's enemy hide), which
+  the runner CD/1609 makes after the NMI's line-64 wait CD/09AA -- the compose is CD/0997's `JSL C1/000C`, ahead of
+  both. So the mirror of a frame holds the flags the frame before left. MEASURED on the rule's cartridge, playthrough
+  leg 107 (loc 0EC's run-off): `--hookpc CD2A8B` visits on f14760 at line 64 and `--hookpc CFE83A` at line 225 of
+  every frame; the three hidden enemies' cells (OAM 4-27) are in the cartridge's OAM to f14761 and gone on f14762. The
+  port took the flag at its compose after the runner: the cells off a picture early (62 px in front of Crono on
+  f14761). Leg 34 (a script's op 29, `$9FFB` 01 on row f15961, the enemy still on the cartridge's picture f15963) is
+  the same law from the main loop's side.
+* **A script's op C4 / C5 offset `$A4AF` in the mirror (`battleOamPosesKeep`).** ...and the offset `$A4AF` a script's
+  op C4 / C5 steps (C1/6F9A: `LDA $A4AF,X / CMP $80 / BEQ / CLC / ADC $81 / STA $A4AF,X`, C1/6FC9 and its target-list
+  twin C1/6FE1): the main loop's too, where a slide's hop is the service's (CF/F158-F18B) and stays the frame's.
+  MEASURED on the rule's cartridge, playthrough leg 29 (the enemy's action `$9877` 36, its hop in place): `$A4B2` F0
+  E8 E4 E2 E1 E2 E4 E8 F0 00 by C1:6FCC on rows f3732-f3751, the same rows in the port, each step on the cartridge's
+  picture row + 3 like a pose; the port's mirror took the step on its own frame, a picture early (294-676 px on the
+  step's picture, ten of them a hop).
+* **The compose's `$A028` gate (`h->composeHeld`).** The OAM compose (CF/E8AF) runs in the V-IRQ chain that the NMI
+  interrupts, at vPos 13 of the frame after the IRQ, so it reads $993C as the previous main loop's script left it and
+  the next NMI uploads what it wrote (the picture shows a script's change two frames later). The compose is gated on
+  $A028 (CF/E764 `LDA $A028 / BNE ->E77B` over CF/E775 `DEC $A012` and CF/E778 `JSR CF/E83A`): it runs in CD/0997's
+  `JSL C1/000C` -> CF/E58A, ahead of the runner and CD/09B2's `$A028 := $CD29`, so it reads the value the previous
+  frame left. While it is set (program op DE 01) nothing of the compose runs and the OAM shadow keeps what the last
+  one wrote.
+* **The presence bytes `$96F5 + cmb` in the mirror (`h->presCmp`).** ...and the presence bytes it gates each combatant
+  on (CF/E845 `LDA $96E9,Y / BEQ`, Y = $0C + cmb: $96F5 + cmb). A combatant the main loop makes present is in the list
+  of the next frame's compose and on the picture after its upload. MEASURED on the rule's cartridge, playthrough leg
+  114 (Giga Gaia's hands back): `$96F5` 7 / 9 rise on f63095 (the `--peek` series), their cells 80-8E / A0-AE are at y
+  240 in OAM to f63096 and at their feet from f63097; the port drew the hands as the byte rose (3116 px on f63096).
+
+Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM reference and points here.
+
+* **The NMI's stepper, the parts' link and the main loop's foot writes (`src/battle_move.c`, above
+  `battleNmiFootMarked`).** CF/EFAF + CF/F978, the NMI's stepper: `LDA $A013 / BNE / LDA $A0FD / BEQ -> JMP CF/F978`,
+  then per slot `LDA $98A7,X / BEQ next / DEC $9819,X / BNE next / reload from $9742,X / phase += $98C2,X` and the
+  foot from the base. It reads the segment's flag and nothing else: no presence, no mode, no Wait submenu ($99E0 is
+  C1/3714's), and it is not behind the main loop's CD/0009 -- an action's close tail and the effect teardown leave the
+  walkers stepping (a return segment in flight steps on the frame after `$A013 = 0`, while C1/3714's counter $9897 is
+  still frozen). CF/F9D3, the parts' link (the NMI chain's CF/E75C `LDA $AA63 / BEQ / JSR CF/F9D3`, every frame, after
+  the stepper and the action's movers): `LDA $A002 / TAY`, then for X = 7..0 with `$96F8,X` set: `$1D0F,X = $1D0F,Y +
+  $AA64,X`, `$1D26,X = $1D26,Y + $AA6C,X` -- a multi-part boss's pieces (e.g. Zombor's halves) stand where the master
+  stands, plus their staged offsets. THE MAIN LOOP'S FOOT WRITES AGAINST THE NMI CHAIN. A frame is its NMI chain --
+  CF/E748 `JSR CF/EFAF` (the movers), CF/E753 `JSR CF/ECC2` (the effect objects' links), CF/E761 `JSR CF/F9D3` (the
+  parts' link), CF/E778 `JSR CF/E83A` (the compose) -- and then the main loop's iteration, whose script is the only
+  main-loop writer of a foot inside an action: C1/5631- 564A (ops 19 / 1A / 1B, the teleport) and C1/6D43-6D4C /
+  C1/6DEF-6DF8 (ops C0-C3 on a combatant, the orbit arm). So every consumer in the chain reads such a foot as it stood
+  BEFORE the write and takes the new one on the next frame's pass. The port runs the script ahead of its links and its
+  compose, so each script store marks the combatant (battleAscFootMark: gOamPosScript, the foot of before in gOamPreX
+  / gOamPreY) and the chain's consumers read through battleNmiFootX / battleNmiFootY.

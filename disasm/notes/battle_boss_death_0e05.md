@@ -79,3 +79,19 @@ shows one more change on the run's last frame only (the harness records the port
 
 Not modelled: a two-packet level's FIRST packet on the picture (the upper half of the new level's tiles, a frame early);
 the port draws the level when its last packet ships.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **CD/0E05, the boss's death effect** (D008E `LDA #38 / JMP CD/0E05`, and D0073 `LDA #40 / JSL CD0E05` after the
+  dissolve):
+  * CD/0E06 JSR CD/0DFA -- `LDA $5D9B / BEQ` else a frame (CD/3E75): an action's program still running is waited out
+  * CD/0E0B JSR CD/0EBD -- the effect load of `A` (the action's own load, CD/0D28 minus its `STZ $5D9B`), on its
+    frames
+  * CD/0E0E JSR CD/0D33 -- the two program slots armed from D1:6240[fx*4]
+  * CD/0E11 INC $5D9B -- the programs run (CD/1609 in the frame service)
+  * CD/0E14-0E20 -- `LDA $5D9B / BEQ ->RTL`, then `JSR CD/3E75 / JSL CD04AA` -- a frame, and CD/04AA's CD/0453 (the
+    teardown, battleFxTeardown) once the runner's end raised `$CCEA`
+  * The port's step returns 1 while CD/0E05 runs, 0 on the frame its RTL is reached.

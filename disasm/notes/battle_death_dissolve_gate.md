@@ -342,3 +342,15 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   CF/FE57 writes `$993C = 08` and CF/FE61-FE72 copy the colours in the same main-loop pass, that frame's NMI uploads
   the page, and the OAM attribute follows a frame later (the compose CF/EA11, then the next NMI).
   ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The death sound (battle_enemy_anim_script.md 8.5).** The enemy's death runs CD/0043 (vector #12, `JSL CD/0024`
+  from CF/FE76) with A = the dying combatant (-> $CD00). It waits (`JSR CD/3E75 / JSL CD/04AA`) until $CCEA == 0, two
+  frames after curHP reaches 0, then posts `LDA #95 / JSR CD/3B71` with X = $1D0C[$CD00] as the pan. Armed at the
+  death, fired by battleDeathSfxTick. Not in a demo battle: the post-action death scan C1/AC75 (`LDA $2989 / BIT #20 /
+  BNE ->AC81`, else C1/006D `JSL CF/FE20`, which runs CD/0024 for each dying enemy) skips it on $2989 bit 5. The HP,
+  the dead flag, the delist and the rewards stay.

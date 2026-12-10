@@ -334,3 +334,21 @@ Dir: `%TEMP%/claude/C--Users-…-9e84b785-…/scratchpad/`
   merge-back `0x1B500`; magic formula `0x1E203`.
 - ROM tables: `CC/0B5E` names, `CC/0ABC` battle-usable+selector, `CC/1BB5` target-group, `CC/05CC` amount,
   `CD/5C26` anim config, `CD/63F0` anim script base.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The item staging (`battleItemBuildList`).** An item goes through the same confirm/dispatch split
+  (battleCommitPcAction / battleDispatchScheduled) as an attack or a tech, with queue marker 0x40 (0x80 attack, 0x20
+  tech). Only the span (166f) is pinned per item (as the CT_SPAN_* copyFreeze spans are). The staging $1580 is built
+  at battle entry (C1/CDFF-CE35 with FD/AF80 and FD/B01C; sec. 2.0), once; the confirm's DEC $1583 changes this copy.
+  C1/CDFF clears $1580..$1A7F (256 five-byte records), then C1/CE14 walks the 256 inventory slots ($2400,X /
+  $2500,X): an empty slot gives an empty record (FD/B01C); a battle consumable (id >= BC, CC/0ABC[sub*3] bit 7) gives
+  [id, CC/1BB5[sub] group, CC/0ABC[sub*3] & 7F kind, count, 0]; any other item takes no record (FD/B02B). So the list
+  keeps the inventory's gaps and order.
+* **The Item submenu.** While the list is up ($9609 == 0): the cursor is the global $95E5 (not per seat, sec. 2.3); A
+  confirms an item with count != 0 (items have no grey rule, sec. 2.4), setting $9F35 (id), $960D (group $1581) and
+  $9F36 (slot*5) and opening target select; B goes back to the command row. In target select ($9609 == 1): A commits
+  (battleCommitPcAction consumes and queues), B goes back to the list.

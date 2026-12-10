@@ -409,3 +409,33 @@ tail is this line's hPos), the refresh less the line's 40 cycles if H has passed
 count (nothing of the frame has run). A state that is not at a vblank's start -- the valve's own snapshot at V=224 --
 keeps its marks. After it, a cut at f9436 (and at the first flashback's commit, f3669) leaves the machine byte for byte
 the continuous run's.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **The battle NMI's post position (`gBattleNmiLine` / `gBattleNmiPad`, src/battle.c).**
+
+      This frame's NMI as the main thread finds it (the post position for CtBattleSoundSink.postRule): the line
+      the service's last raster wait releases (CD/09AA's `LDA #40 / JSR CD/3B82` in an action frame, or the
+      background program's op C1, CD/1D93; max(b, L + 1) as in battleLineCut), and whether the service ran the
+      pad latch (D1/E7DA `JSL CD/0C95` with `$7E` = 1/2 -> CD/091A / CD/09C6 `JSL C2/8002`; `$7E` = 0 in the
+      boot is CD/09F1, no latch).
+
+* **The battle main loop's iteration: two frames (above `CT_BATTLE_NAV_DELAY`, src/battle.c).**
+
+      ---- The main loop's iteration: two frames (oracle_logical_frames.md sec. 4) ----
+      One iteration of the battle main loop (C1/8120-8345) is the idle tick C1/106E, which waits twice (C1/109D and
+      C1/10BD `JSR C1/007E`), then the tail (C1/812C JSL FD/ACFD, C1/8130 the dead-flag sweep, the end tests,
+      C1/81CA's Wait gate, the timer pass C1/8231, the cursors C1/82A2, the handlers C1/8313) and the next head
+      (C1/8120 INC $0027, C1/106E-109C). Under the timing rule (docs/DECISIONS.md) every iteration is two frames:
+        frame A  the NMI's upload service CF/E3F8 (`LDA $A013 / BNE / LDA $E5 / BEQ` -> CF/E477 INC $A4), then C1/109D's
+                 wait returns: C1/10A4-10A9 the walk dispatch on $A4, C1/3714, C1/283D, C1/10BB STZ $E5
+        frame B  C1/10BD's wait returns: C1/10C4 INC $E5, C1/10C6 the $993A consumer, C1/3714, C1/283D, then the tail and
+                 the next head, whose C1/109D wait ends the frame
+      $E5 (s[0x00E5]) is 1 through wait 1, 0 through wait 2, and 0 from C1/4062 (the action's setup) to the next
+      C1/10C4, so the first frame A after an action or the teardown INCs nothing. The head's frame (combat start,
+      an action's end) is iterPh 0; the teardown, the death routine and the demo's C1/B967 call hold the clock.
+      Menu-nav auto-repeat, in logic ticks (battle_hud addendum 2 sec. B). Not derived for the two-frame
+      iteration: the menu's own cadence, C1/10C6's $993A consumer, is not ported.

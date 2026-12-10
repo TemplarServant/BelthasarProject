@@ -740,3 +740,21 @@ in the host (`pcLadder*`), not the WRAM; the cartridge writes them at V+3. Befor
 cartridge's reads 02 (another writer of the direct page's `$A1`, not traced). After the results the port's exit runs three frames
 behind the cartridge's (CF/FBE5's `$A4` 00 -> 01: cartridge V+457, port V+460; the song post `$1E00 = 10` V+462 / V+465),
 unchanged by this section's work -- not derived yet.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **C1/356D's teardown as frames (`battleVictoryTeardownFrame`, src/battle.c).**
+
+      C1/356D's teardown as the frames it takes, one call per frame from the victory's frame V (victoryHold 1):
+        1358B-1359E  `STZ $A1 / JSR C1/1BAA / JSR C1/007E`, then `INC $A1 / JSR C1/1BAA / JSR C1/007E` twice: seat 0's removal
+                     in V, seat 1's in V+1, seat 2's in V+2, each frame closed by C1/007E's wait;
+        135A1-135A6  in V+3: `$95D5 = FF`, `JSR C1/0C2D` (the strip repainted -- C1/0C4E's `$A6DD != $A6DF` takes the FE the
+                     removals left), then C1/35A9's arm of the pose ladder (window +0x28 into $5DF1,Y) and the copier, whose
+                     loop steps from V+4 (CtBattlePcLadderTick runs ahead of this call in the frame).
+      C1/35A9's `LDA $2989 / AND #01 / BEQ` -- a fight with no celebration: with bit 0 the stager returns after C1/0C2D (35B0
+      RTS), before the ladder's arm (35B1-35DD) and the 64-frame `$5DC9` hold (C1/3681-3693), and C1/818B goes on to C1/83BB's
+      rewards and FD/AD17 at once. The writer is op D8's first operand (C0/3A91 -> $2989), e.g. the Day of Lavos's fights
+      (`D8 91 E0`).

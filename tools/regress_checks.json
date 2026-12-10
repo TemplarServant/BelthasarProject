@@ -47688,8 +47688,8 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "    s[0xB1FC] &= (uint8_t)~0x02;\n    // C1/BB85 `STA $B2AE` / C1/BB88 JSR C1/C1DD -- the area pass runs before C1/BF79 (the MP, C1/D74F, the effect). A PC's",
-          "replace": "    /* MUT */\n    // C1/BB85 `STA $B2AE` / C1/BB88 JSR C1/C1DD -- the area pass runs before C1/BF79 (the MP, C1/D74F, the effect). A PC's",
+          "find": "    s[0xB1FC] &= (uint8_t)~0x02;\n    // C1/BB85 `STA $B2AE` / C1/BB88 JSR C1/C1DD: the area pass runs before C1/BF79 (the MP, C1/D74F, the effect). A PC's",
+          "replace": "    /* MUT */\n    // C1/BB85 `STA $B2AE` / C1/BB88 JSR C1/C1DD: the area pass runs before C1/BF79 (the MP, C1/D74F, the effect). A PC's",
           "why": "No C1/BB66 on the interactive tech (the old port): the Imp's latch stops the Cyclone at its first victim -- both Imps 'took damage ... port no'."
         },
         {

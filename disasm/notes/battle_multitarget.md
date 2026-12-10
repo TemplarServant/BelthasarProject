@@ -472,3 +472,18 @@ battle-cyclone-victims-follow-the-target-cell-at-dispatch-vs-rule-cartridge (too
 Attack, never a tech -- and the pilot's fights (tools/battle_pilot.py) are graded by the leg's `$0100` / `$7F0000` /
 `$2980` chains and its end picture. A different victim shows there only if it changes how the fight ends (an extra
 turn, a death, the XP). Per-action victims are what the battle_sim / *_cmp checks grade.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **`battleBuildHitSet`.** Single-target groups -> {primary}. Groups 0x12 (Cyclone) / 0x1A -> the radius set (C1/225F ->
+  C1/2701): the primary plus every alive enemy whose squared distance from it is <= $9607 (0x09, or 0x19 for 0x1A).
+  Positions are $1D0C,X / $1D23,X (mvLiveX/Y) >> 4 (C1/011A); the per-axis square is CC/FB6F[|d|], index 0..15. The
+  loop skips the primary (C1/274D), which C1/27C0 puts first ($99C0[0]); the rest follow in slot order.
+* **Band groups 0B (Slash, C1/2169) and 0C (Flame Toss, C1/2203).** A single-enemy cursor (C1/20A9 + C1/1B55 /
+  C1/27FA on the pad), then `STZ $9604 / LDA $960F / STA $9605` (the caster), $9606 = the cursor's $99C0[$9614],
+  $9607 = 02, $9608 = 00 (0B) / 01 (0C), JSR C1/25A3 and C1/27E8 (`$960C = 80`, $99C0 -> $A62D): the hand lights every
+  enemy in the band. The cursor's renderer calls the hit-set builder every frame, so the band's bytes are put back;
+  the dispatch's own area pass (C1/C586, battleAreaC586) is the one that stages them.

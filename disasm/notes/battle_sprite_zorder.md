@@ -292,3 +292,16 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   the floor's priority tiles. The port laid every shadow beneath every combatant and left its pixels unmarked: the
   foreground pass painted the floor over Magus's (42 px on every picture of the fight from there).
   ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **The status icon's tiles and the ground shadow (above `ROM_BATTLE_SHADOW_TILE`).**
+
+      The icon's 4bpp tile data, mirroring CtBattlePcSheetTile's shape. vramTile is the full 0x1xx name.
+      The ground shadow (CF/EA8A, drawn while $A5D8,X is set and $9FF7,X is clear): one 16x16 OAM entry at
+      ($1D0C-8, $1D23-4), name $02, attribute $A5E3 | $9F46 (priority 3, OBJ palette 1). VRAM names $02/$03 match
+      D1/5E82 (32 bytes each), found by byte search on a capture; the upload routine is not derived. Names
+      $12/$13 are blank. OBJ palette 1's colours 13-15 come from the boot's copy CC/E6D5 (FF:9E0A -> $213A).

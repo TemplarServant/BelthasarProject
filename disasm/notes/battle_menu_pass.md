@@ -264,3 +264,59 @@ C1/1FF8's handlers that set `$960C` = 80: C1/209A (groups 01, 04: every PC), C1/
 enemy side, C1/27E8 (the radius builds). C1/15F4 `LDA $960C / BMI` then skips the direction arms and their blip. The
 port's PC-side publish did not set it for 01 / 04 (leg 122: a Down in an item's whole-party select blipped). Check:
 `leg-sound-all-party-target-has-no-cursor-vs-cartridge`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **Pad latch and menu pass.** The NMI, every frame: C2/84D2 decodes the held word $F8, then CD/0340 (battlePadLatch)
+  ORs the new presses -- or, once the auto-repeat delay $CC9B runs out, the whole held word -- into $EE/$EF. The menu
+  pass, every fourth frame ($993A, battleRebuildReqFrame): C1/1153's handlers take one key per pass by a fixed
+  priority (battleMenuPassKey) and all leave through C1/179C `STZ $EE / STZ $EF`. So a press acts at the first pass
+  after its NMI, once. The word C2/84D2 reads is the previous frame's auto-read (h->joyAutoRead, also read by the
+  run-away counter). Headless: CT_BATTLE_SCRIPT's button and CT_HOLDBTN's mask of the previous frame ($00F2 layout:
+  bits 7-4 = A X L R = the word's bits 7-4, bits 3-0 = B Y Select Start = its bits 15-12).
+* **One pass (`battleMenuPass`).** C1/0C2D (the tech list's grey pass, resolver and description), C1/1153 (the key),
+  C1/17DD (the bracket and the target's name box). CT_BATTLE_MASHA, the headless masher, holds A for every idle pass
+  that has a chooser. The waits' passes (C1/10E3 from CD/3E78's `JSL C1/0012`, C1/10FA in the action loops; pass
+  "frozen" in the port) also `STZ $E5` after their `STZ $993A` (C1/10E8-10EB, C1/10FF-1102), which stops the NMI's
+  `$A4` cycle (CF/E3FD) until the idle loop's next INC.
+* **The Tech submenu (`battleTechSubmenu`, battle_tech_slice.md sec. 2.3-2.6).** While the list is up ($9609 == 0):
+  nav skips the cap, A confirms (a greyed row blocks, sec. 2.4/2.5) and opens target select with the tech's group
+  ($960D = $9EE4), B goes back to the command row. In target select ($9609 == 1): nav enemies, A commits
+  (battleCommitPcAction carries the tech id and closes the submenu, sec. 2.6), B goes back to the list.
+
+* **Which action frames C1/10FA follows** (comment of `battleWaitIsC110FA`, src/battle.c). An action's frame whose
+  wait is one of the C1/007E's that C1/10FA follows (C1/485B, 4864, 488D, the eight C1/4943, the script loop's
+  C1/40B0 and the `$5D9B` wait's C1/40E1): from the first of the twelve waits to the first op
+  (CT_FX_LOAD_TO_FIRST_OP) on. Before it the frames are CD/3E75's -- the sheets' eight packets and, with one, the
+  effect load's -- and C1/4841's bare wait; the close's (C1/4116 on) are battleTypewriterHeld's. Not while a death
+  routine runs (CD/0043's waits are CD/3E75).
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **the feet the script loop's menu pass reads (gPassFeet)** (`src/battle.c`):
+
+  ```
+  The feet as the script loop's menu pass reads them. C1/40B0-40D1 is `JSR C1/007E` (the wait) / `JSR C1/423A` / `JSR
+  C1/10FA` (the pass, C1/40B6) / CC/F278 / CC/F1E7 / C1/4212 / CC/F110 / C1/283D / `JSR C1/4BBE` (the tracks, C1/40CB):
+  the pass runs BEFORE that iteration's script ops, so a foot a track writes ($1D0C,X / $1D23,X: op 19's C1/5631 and
+  C1/5636, the orbit arm, ...) is first read by the next pass -- four frames on, CF/E73B's one request in four. The
+  port runs the tracks first (battleAdvanceAction) and the pass after (battleTickBody's `wasFrozen` branch), so the
+  pass takes the feet as they stood here, at the tracks' entry: after the NMI's slides (CF/EFAF, which the ROM's pass
+  does see) and before the first op. MEASURED on the rule's cartridge, playthrough leg 119 f18059 ($9931 = 3C, a
+  request frame): C1/1115 reads `$1D23` = 6F, C1/4BBE is entered with 6F, then C1/5636 stores 4E (track 3, Crono); the
+  bracket moves on f18063's pass. Statics, keyed on the host and its frame (the raw savestates keep CtBattleHost's layout).
+  ```
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **The ATB handler runs whole on a pending PC turn (C1/847E, the arrival gate C1/84B8).** ...and it is the WHOLE
+  handler that runs then, its entry check included: C1/847E reads the combatant at the cursor - 1 again (`$AEC7 - 1`
+  once the cursor pass has walked off the end), so an enemy that sat ready behind the arrival gate C1/84B8 takes its
+  turn on the first odd pass after its walk's C1/3833 set `$9826,X` -- not twelve frames on, when the cursor comes
+  round to it. MEASURED on the rule's cartridge, route leg 51's second fight (seat 0 ready, `$B188` = 81, from f7066):
+  enemy 6 (`$B163[0A]`) refused on the pass of f7070 with `$982C` = 00, `INC $9829,X` by C1/3836 on f7072, and on the
+  next odd pass, f7074 -- `$B185` = 00, the cursor wrapped -- `$982C` = 00 by C1/84C0 and C1/8D34, `$986F` = 06 by
+  C1/A712: its turn. The port ran only the exit's sweep here and gave the turn at f7082.

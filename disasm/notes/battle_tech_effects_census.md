@@ -361,3 +361,58 @@ Ported and measured: types 1/3/6, groups 07/08/12, routines 2/10/11, single + co
   `1D431`; loaders `0x1D132-1D220`; heal `0x1DA37`; cure `0x1DB5E`; inflict `0x1DBAA`; onset `0x1E006`; defence
   `0x1E65F`; finisher `0x1DCAD` (tail `0x1DD00`); extra effect `0x1EA6F`/`0x1EB1C`; routines `0x1ED89`..`0x1F132`;
   combiner `0x1EB68`; target handlers `0x1203A`..`0x122F5`, line `0x125A3`, band `0x12332`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **A tech is up to three effects, one per participant (C1/D523-D72B).** The record is CC/1BEB[tech*11]:
+  * +0 & 7F = the participant group n -> CC:249F[n*3 .. +2] = up to three character ids (FF = none) (C1/D543-D570)
+  * +3 = the element bits ($B190, C1/D6A4); +5..+7 = effect k's CC/213F index (bit7 ends)
+  * +8..+10 = effect k's extra-effect selector $B2CC (C1/D61F)
+  * and for each effect k the executor runs the CC/213F[+5+k] record as participant k (C1/D5FD-D60F: `LDA $B2EA,X /
+    TAX / LDA $B1BE,X` = that character's seat; FF aborts the rest, C1/D60C). A single tech is the one-effect case of
+    the same walk: Cyclone CC/1BEB[01] = `00 00 40 04 00 01 80 ..` -> group 0 = Crono, effect CC/213F[01], $B2CC =
+    00. X-Strike CC/1BEB[42] = `0A 41 40 04 00 01 40 80 03 03 00` -> group $0A = Crono + Frog, effects CC/213F[01]
+    (Crono) and [40] (Frog), both $B2CC = 03.
+* **Tech executor: C1/D523-D74E, one call per PC tech action.** The executor walks the effects in order and each runs
+  its kind (the staged header's +0, `C1/D6FA JSR ($D9D7,X)`) over the whole target list, last victim first (C1/E9B8
+  takes `$AD8E[$AD8D-1]` and the kinds loop on `DEC $AD8D`).
+  * D523  JSL FD/ACFD (the delta slots $B328..$B3AB := 0) ; $AE7B := 0 ; $B3BF := 0
+  * D52F  $B2C3 = $B18C * 11 ; the participants $B2EA..EC = CC/249F[(CC/1BEB[$B2C3] & 7F) * 3 ..]
+  * D584  $B2C7 = $B2C9 = $B2CA = $AD9B = 0 ; record +1 bit 6 -> $B2CA |= 20 (no hit roll), bit 5 -> |= 10 (no DE87)
+  * D5B3  $B2ED = $AD8D (restored before every effect)
+  * loop k = $B2C7:
+  * D5CD    id = record +5+k -> $B2C8 ; bit 7 = skip: only $B2C7/$B2C9 advance (D71E) -- not an end, not a record set
+  * D5DB    the 12-byte header CC/213F[id] -> $AEE6 ; the participant's seat = $B1BE[$B2EA[k]], FF aborts (D742)
+  * D61F    $B2CC = record +8+k ; C1/EB0E ($AE4D = +7, $AE4E = +8) ; $AE4D |= $B2CA ; $B18B = the seat
+  * D691    the "last hit by" record $B18E = record +2 | seat, $B18F = the tech, $B190 = record +3, $B191 = 0 ;
+    $AE97/$AE98 = the co-actors' seats ; $AE4F := 0, $B29A..$B2A4 := 0, $AEB2..$AEBA := 0
+  * D6FA    the kind ; D707 INC $AD9B (the next effect's numbers are the next set)
+  * D70A    `LDA $7EB1F5,X` (X = $B2C3) bit 7 and $B200 bit 7 -> abort the rest (sec. 10 #1: operand open, read as is)
+  * D72E  record +1 & 7 -> $1A: nonzero -> C1/EB68 sums sets 1..$1A into set 0 (enemies, 9999 cap)
+  * D742  $B18E..$B191 := 0
+  * The HP each victim takes is the sum of its slots; the port keeps it per victim in actTgtVal (a restore is
+    negative) and actTgtApply says whether any slot was staged without the no-apply flag; the span end writes it
+    (battleApplyDamage). Statuses, cures and charms land at the dispatch, as in the ROM.
+  * C1/EBF8 -- stage the delta: $B202 bit 7 negates $AD89 (a restore), then the word goes to $B328 + $B2C7*$2C +
+    tgt*4 and the flag byte to $B32B there.
+* **C1/DCFD -- one tail for every C1/D2DE** (a PC's tech, a PC's physical attack, an enemy's command), after C1/DCAD's
+  cut: the extra effects (C1/EA6F: the tech's $B2CC, then the weapon's when $AE4E bit 7 -- $B2CC = the attacker's
+  +0x46, run if its +0x47 bit 0), the target's Protect / Magic Wall (DD00-DD70: +0x21|+0x26 bit 2 unless $AE4D bit 6,
+  else bit 6 unless $AE4D bit 7 -> dmg / 10 * 7; skipped when $B1FC bit 0), the 9999 cap (DD75-DD80), the absorb
+  ($B1FC bit 6 from the element routine: staged as a heal, a kind-1 record, $B1FC bit 6 cleared -- DD83-DDBC), a
+  target at 0 HP takes nothing at all (DDC7-DDCC -> DE83), else the kind-3 record and the slot, and $AE7B += dmg
+  (DE6F-DE7D).
+* **C1/E77B -- one resource drained from the target ($B1F6, $B1FD) to the attacker ($B18B):** $1A = 3 (HP) or 7 (MP).
+  * E77B-E785  `LDA $B1F6 / ADC $1A` (16 bits) -> the target's max at $5E2F + that: +5 (maxHP) / +9 (maxMP)
+  * E78D-E7A3  $30 = max * $18 / 20 (C1/C90B, C1/C92A; $18 = the header's +2, C1/D14F)
+  * E7A5-E7C8  $2C = $30 / 10 (C1/C92A, the multiply's carry kept by the PLP), then `ADC #03 / JSR C1/AF22` (X = 0):
+    the amount = rand(0 .. $2C + 2) + $30, 0 -> 1
+  * E7CE-E804  7: `$B202 = C0`, clamped to the target's curMP (+7); 3: `$B202 = 80`, to its curHP (+3)
+  * E806-E81F  C1/E8C0 ($10 = $B18B * 4 + $AD9B * 2C): the attacker's record value; `$AD89 = amount`, C1/EBF8 on the
+    attacker (flag 80 / C0: a restore, negated)
+  * E822-E84B  C1/E89F ($0E): the target's record value; `$B202 = 00` (HP) / `40` (MP), C1/EBF8 on the target
+  * E84E-E88D  the kinds: target 3 / 4 (damage / MP damage), attacker 1 / 2 (restore / MP restore); E890 JSR C1/E63B
+  * Both sides are slots: the span end's C1/EC7F writes them.

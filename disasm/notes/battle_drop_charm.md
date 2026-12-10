@@ -252,3 +252,29 @@ death), the port drew the same roll at the victory (f1980), and every later roll
 D3 against BE, the second ambush's targets, damage and length apart. With the roll at the death the leg's values (gold,
 HP, control, locations) are the cartridge's through all three fights. Re-pinned: field-battle-drop-roll,
 field-battle-end-uiteardown, battle-motion-owners-explain-the-fight (the forest fight's later rolls move).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The drop (FD/AC08-AC4B) is granted when:**
+  * (a) rec+4 != 0, the enemy has a drop (FD/AC0C BEQ skip);
+  * (b) rec+4 != rec+5 (drop != charm), else the guaranteed arm (FD/AC10-14);
+  * (c) $AE5D[slot] bit 6, the "has drop" flag (FD/AC16-AC1D `LDX $04 / LDA $AE5D,X / BIT #40 / BEQ`): the boot sets
+    it for the staged slots, and an enemy spawned mid-fight comes without it -- no roll, no drop (leg 97: the 62 that
+    joined a fight drew an RNG byte on the port and dropped a D0 the cartridge never had);
+  * (d) rand(0..99) < 0x5A, a flat 90% roll on the main $26 stream (FD/AC21 `LDA #64 / JSL C1/FDCB / CMP #5A`).
+  * The ROM rolls (d) at each eligible death, before the dedup (FD/AC2D), and so does battleRollDrop.
+* **The charm roll C1/E9D5 on the physical path,** reached from the D306 hit tail (1D34C) when $AE4D bit 1 is set;
+  only Ayla's Charm sets it (every weapon header CC/213F[rec]+7 is 0). CT_BATTLE_CHARMTEST forces it. chance = the
+  status accuracy $16, x3 with the Charm signature block+0x2A == 0xA5 (1E9E2); roll = rand(0..99) on $26 (1E9F0);
+  success when roll <= chance (1E9F5). On success the target's charm item rec+5 (1EA2C..3A), else its drop rec+4
+  (1EA45..53), each granted once ($AE5A bit cleared, 1EA30/1EA49), via C1/D005 add-item ($2400/$2500 match or append,
+  cap 99). Not ported: an id >= 0xBC, which the ROM routes to FD/B655. $B3BF: 0xFE missed, 0xFF no item, else
+  incremented per granted item (1EA35/1EA4B).
+* **C1/E9D5 on the tech path (`battleTechCharmE9D5`).** chance $16 (x3 when the attacker's +0x2A is A5), rand(0..99) >
+  chance -> $16 = $B3BF = FE; else the tech's $B2CC routine (C1/EB1C -- routine 12 C1/EFC3: $1A = rand(0..99) < $1C,
+  Charm 50 / Twin Charm 64) picks the item: $1A and the enemy's $AE5A bit 7 (the charm item, CC/5E05[id*7]) else bit
+  6 (the drop, CC/5E04); the bit is cleared and $B3BF counts it; nothing to take -> $16 = $B3BF = FF. The item is
+  granted through the port's add-item (battleCharmRoll's).

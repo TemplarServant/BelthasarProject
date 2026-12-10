@@ -1444,3 +1444,14 @@ LITEXIT (29 frames, a fight's ack with the screen lit), the per-leg seed cut (le
 when played on from the leg before), the load clock (62, 82, 110), the sound's pace and song parks (60, 89, 61, 94,
 159, 125 from f182242), the clock tape (47b), the vortex (95) and a fight's pace (137). No difference is left open in
 this audit; a new one found later is a port bug until it is shown to belong to one of these classes.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+
+* **Leg 29, the ball's re-drawn victim: the measurement** (comment in `src/battle.c` at the C1/8DE4 arm). C1/8DF7-8DFF
+  `TXA / STA $AD8E / TXA / STA $AECC / JSR C1/AD09`: the drawn PC is the victim list's first and the mask `$AE95` the
+  animation's roles come from (CC/F186: `$A017`). MEASURED on the rule's cartridge, playthrough leg 29 (the fight from
+  f778): the ball's turn chose Lucca (01) on f1422; she fell before it acted, and on f1686 the re-draw gives Marle
+  (02): `$AD8E` 02 by C1:8DFB, `$AECC` 02 by C1:8DFF, `$AE95` 0020 by C1:AD31, so `$A017` is 02 and the ball rolls to
+  her. The port kept `$AECC` 01 and `$AE95` 0040 -- the script's target the fallen Lucca, the ball rolled the other
+  way (up to 1378 px, f1724-f1800) though the hit landed on Marle.

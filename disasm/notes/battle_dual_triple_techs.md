@@ -490,3 +490,33 @@ byte-identical to today). Clear the owner's and partners' queue records.
 - **O9.** In the port, `$1A80..$1C23` is shared with the field mover table (move.c). Confirm that the battle's
   FF-fill and records cannot leak into the field after the fight. In the ROM the field reload rebuilds it.
 - **O10.** The description box text (C1/0E92: `JSL CD/0027` with `$9EE3` when `$A0DB` bit7) is not covered.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **Tech records and lists.** Record areas FD/A84F = $1A80 / $1B0C / $1B98 (0x8C bytes = 20 slots x 7, CC/F395 = 0000
+  008C 0118): slots 0-7 the singles by position (tech FD/A89D[char] + k), 10-15 the duals packed (at most 6), 18 the
+  triple (only one). Bytes: +0 id, +1 group CC/1ACB[id*2], +2 flags CC/1ACC[id*2] & 3F (bit 7 = grey, set by the grey
+  pass), +3/+5/+6 the MP seat 0/1/2 pays (FF = nothing), +4 the partner byte (FF single, F0|seat dual,
+  (seatA<<4)|seatB triple). Lists: $94D0 / $9551 at CC/F38C[seat] = 00/14/28 (20 each), FC / FD the "Double/Triple
+  Technique" headers, $A02A[seat] the entry count up to the first FF (headers included, 0x14 at most).
+* **C1/0EE1, the grey pass over the chooser's three visible rows.** A header FC is grey with fewer than 2 in the queue
+  ($A6DE), FD with fewer than 3; a tech row is grey when a seat's MP is short of its byte (+3/+5/+6 against
+  $5E34/$5EB4/$5F34, 16-bit), a partner nibble of +4 is unavailable (C1/103E), the chooser is tech-locked ($A0D1), or
+  it is Grand Dream (74) and `$1C48[$A0FF] != 42`. Grey sets the record's +2 bit 7 (C1:100B), a clear row clears it
+  (C1:0FFB); `$A099 = 1` after the three rows (C1:103D). The HUD's palettes: 0x2D grey, 0x29 white. With the pass
+  head's run (C1/0C40) each row's attribute `$94` also goes into the list's image: 18 cells from column 3 on both of
+  its rows, $A6E2 + CC/F39B[r] and $A722 + CC/F39B[r] (C1/100F-1029).
+* **The Tech list's open, C1/12C3-12E7 and no more.** `$9EE7` = FF, `STZ $A09A / STZ $A099`, C1/0A88, C1/0AD3, `$9615`
+  = `$95DB` = 1, `STZ $A869 / INC $A86A`. The grey pass C1/0EE1 and the resolver C1/0D4D are the NEXT pass head's
+  (C1/0C40 / C1/0C83), one `$993A` rebuild later: this pass's C1/17DD still reads the record the list held before
+  (`$9EE7` FF: no partner's hand), and the hands of a combo's row come up with the list's image. MEASURED, the rule's
+  cartridge: playthrough leg 115 f4500-f4503 (the Comb row opened on Dalton's Golem).
+* **C1/BDB3's participants past the first** (the actor's own reload is the caller's): each of $B2EB / $B2EC
+  (CC/249F[group*3 + 1/2], FF ends the list) -- `$B188 = 0`, `$AFAB = $B158` + C1/BD6F, then a speed-up by the tech's
+  factor f -- CC/2BDC[id] & 0F for k = 1, CC/2BEB[id] & 0F for k = 2 -- `$AFAB += $AFAB * f / 10` (cap FF) unless the
+  timer is FF, mirrored to $9F22. (Participant 0's factor, CC/2BDC >> 4, divides by the $2A C1/C90B left -- `LDX
+  #000A` has no `STX $2A` at C1/BE17 -- which is 0, so it never applies: a single tech's reload is the plain one;
+  sec. 8.) Run at a tech's close and when C1/BBDC drops the tech (C1/BC5A JSR C1/BDB3, battleDispatchScheduled).

@@ -106,3 +106,19 @@ The residual cells are the ATB gauges of a running timer: the picture comes from
 * `$CC:FA6B` (the Combo command in place of Tech, C1/07A2-07BB) is not ported.
 * In logical frames the band (and so the ladder) sits one frame later against the ATB/walk timeline than on the
   cartridge (offset 83 against 82): the band's arm frame (CT_BHUD_ARM_FRAME) belongs to the song-upload clock.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **The strip's frame rows, $7E:0B40 (`battleHudChromeBase`, src/battle.c).**
+
+      ---- The strip's frame rows, $7E:0B40 (battle_hud_command_windows.md) ----
+      In the strip's lines BG1 and BG3 read one tilemap (VRAM $7800, the HDMA block $BE9B = 78 78 78 78): BG3 the text rows
+      1..7 ($0CC0), BG1 the frame rows 16..21, whose WRAM image is $0B40 (6 rows x $40). The ROM writes the frames in two
+      places: C1/1C3A (on every dequeue, C1/1C10; and CC/E4ED at the boot) copies the base $D1:5800 -- the enemy-name window
+      and the party window -- and C1/081E -> C1/0929 lays each enqueued seat's command window $D1:59FC over it: seat s at cols
+      6s..6s+6, or only its last six cells at 6s+1..6s+6 when seat s-1 is enqueued too (so s-1 keeps its right edge).
+      The battle writes $0B40 only where the ROM does (the strip's WRAM images, below: C1/1C3A, C1/0929, C1/0EA4, C1/1308,
+      C1/1597).

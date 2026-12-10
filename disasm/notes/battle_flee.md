@@ -548,3 +548,44 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
     `fb` is W wide, the view's column 0 at its column vx (the blocks' columns are the view's); `above` = the composite's
     line above the picture (the run of line 0 anchors its first blocks there), NULL: the top row stands in for it.
   ```
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **CF/E706-E73A, the run-away counter (`battleHoldBtnMask`, src/battle.c).**
+
+      CF/E706-E73A, in the bank-CF frame-service pass (the same pass as the $A4 advance, CF/E470):
+          LDA $A013 / BNE ->E73B                              nothing during an action span
+          LDA $004218 / AND #30 / CMP #30 / BNE ->E732        L and R both held (the joypad auto-read, low byte)
+          REP #20 / INC $99CF / LDA $99CF / CMP #0078 / BCC ->E72D
+          LDA $2989 / AND #0080 / BNE ->E72D                  bit 7 = this fight cannot be fled
+          INC $99CD                                           16-bit: $99CD/$99CE, the flee trigger, +1 every frame past 120
+          E732: STZ $99D1 / STZ $99CF / STZ $99D0             released: the counter and the can't-flee latch
+      The walk's window test C1/2E31 reads `$99CF | $99D0`: while the count is non-zero the PCs take window 0x2B (the
+      run-away poses). In a fight that cannot be fled, the main loop's consumer clears the count every iteration; the
+      count also stands still during an action ($A013).
+      CT_HOLDBTN="mask@from:len,..." -- the field's headless button hook (a $00F2-layout mask, L = 0x20, R = 0x10),
+      honoured here too because the headless battle runner (CtBattleRun) passes input = 0 and takes its buttons from
+      env hooks inside the tick, like CT_BATTLE_SCRIPT. The window is counted in battle frames (h->frames).
+
+* **CF/E6D9-E705, the demo battle's button (`battleDemoAbortFrame`, src/battle.c).**
+
+      CF/E6D9-E705, the same frame-service pass, just ahead of the run-away counter -- the demo battle's button:
+          LDA $2989 / AND #20 / BEQ ->E706                    bit 5 = the attract's demo battle
+          LDA $004218 / ORA $004219 / BEQ ->E6EF              any bit of the auto-read pad (d-pad included)
+          LDA #01 / STA $A097                                 latched: one press is enough
+          E6EF: LDA $A097 / BEQ ->E706
+          LDA $BB00 / DEC A / STA $BB00 / BNE ->E706          the battle's INIDISP shadow walks down one step a frame
+          LDA #80 / STA $BB80 / JML C0:FF00                   at zero: reset (SEI / CLC / XCE / JML FD:C000 -> C0/000E)
+      The pad is the auto-read's, so it is the host's controller of the frame before (h->joyAutoRead); headless,
+      CT_HOLDBTN's mask in battle frames stands in for it, one frame late like the run-away counter's.
+      `live`: the pass runs (from the band's arm on, as its CF/E5AD and CF/E73E: all three start the same frame on the
+      cartridge, leg 85's fled fight f4869); the mask history follows every frame, as the auto-read does.
+
+* **$4218 in the run-away counter.**
+
+      $4218 is the auto-read joypad: the NMI that opens frame N latches the pad as it stood during frame N-1, so the
+      service counts this frame what was held last frame. CF/E70B reads the register itself, as the demo button
+      (CF/E6E0) does: h->joyAutoRead, the previous frame's word (on a route drive under CT_WS_BATTLE_LEAD the frame's
+      own, which is the cartridge's previous one). CT_HOLDBTN (battle frames, headless) keeps its frame of history.
+      The hold / release trace follows this frame's pad level; the count follows the register.

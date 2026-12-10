@@ -83,3 +83,35 @@ late), not the tail's.
 - The victory now enters the run-off's CD/03B4 machine at its e == 5 (CD/039E's fifteen waits, CD/0516, the band). The
   flee / demo exits keep their measured e == 5 and get CF/FCCF there; their CF/FBE5 loop is not yet the $A4 machine.
 - OPEN: the defeat's CF/FBE5 / CD/03B4 (the port's defeat-end hands back at once); the 3 frames the results machine adds.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **The reward routine runs whatever the rewards are (C1/83E0-83F2, `CtBattleVictoryRewards`).** A flee leaves $7F01EC
+  = 0 as a victory does (C1/81F8), but its chain C1/8212-821E never calls the reward routine (endReason 3,
+  battleFleeStageTick). A demo battle (C1/83D2, $2989 bit 5) takes no reward, and $2880 != 0 (C1/83D9) skips the
+  items, gold, XP, TP and techs. No gate on the rewards themselves: C1/83E0-83F2 (`JSL FD/B201 / ... / JSR C1/F93E`)
+  runs whatever they are, and a fight with no XP, gold, TP or drop still makes its tech pass. MEASURED, the ending's
+  leg e13 (the 1D3 replicas, all rewards 0): the first fight's triple 69 sets `$2850` = 80 on the cartridge; the port
+  skipped the routine, so the second fight learned it again (its results box, 115 frames, and every frame after it
+  late).
+* **CD/03EE-040A, the last form's end in the exit (`battleExitLastForm`).**
+
+  ```
+  CD/03EE-040A, in the exit after CD/03EB's wait: `$2A21 & 11` -- bit 0 with `$7F01EC` 0 -> CD/0DB1, the last form's
+  end; either bit with `$7F01EC` set -> CD/0D93.
+    CD/0DB1  CD/039E (`81 10 00`, fifteen waits), a wait until `$2141` reads 0, `$CE13 = 03`, `$CE0E = 80`, CD/0DD8,
+             0x80 waits, `LDX #0084 / JSR CD/0D62`, and CD/0DD8 again.
+    CD/0D93  `STZ $99D2`, CD/039E, the `$2141` wait, `LDX #0087 / JSR CD/0D62`, a wait while `$5D9B`.
+    CD/0D62  `80 00 FF` posted, a wait, `10 3A` posted, CD/0EBD (the effect's load, on its frames), `STZ $5D9B`,
+             CD/0D33, `INC $5D9B`.
+    CD/0DD8  two waits, `JSL CD04AA`, again while `$CE0B >= 2` or `$CE0A | $CCEA | $A013 | $5D9B`.
+  Returns 1 while it runs.
+  ```
+* **CD/0DE2's test comes a frame after CD/0453's tail (`battleExitLastForm`).** CD/0453 ends `CD/0497-04A1 / CD/04A2
+  JSR CD/3E75 / RTS`: the frame of its tail ends in that wait, and CD/0DE2's test (and CD/040D's `$CA25` = 08, the
+  exit tail's install) comes after it, on the next frame. MEASURED on the rule's cartridge, playthrough leg 159 (the
+  Core's exit): `$CCEA` = 0 by CD/049C on f104670, `$CA25` = 08 on f104671; the port's on f104670 -- the tail's NMI a
+  frame early, `$7C` stopped odd and `$051D` stepped 11 times there, the play clock a tick short: the tiles' parity
+  and the fair's `$01F8` rolls apart to the leg's end.

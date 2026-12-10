@@ -311,3 +311,38 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   `vram` is the strip's VRAM image (CtBattleStripVram of the live host); NULL for a WRAM-only fixture, whose image is
   then what the NMI would upload from it (CtBattleStripVramSeed).
   ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **The band animator CD/05B2 and the HDMA tables' preset CE/EE6E (`battleHdmaPreset`, src/battle.c).**
+
+      ---- HUD strip band animator, CD/05B2 (battle_hud_band_anim.md) ----
+      The strip irises open over 23 steps and shut over 23 more. One step changes the same three counts in each of
+      the nine band tables at $7E:C867 (stride $2D, CD/053C's `CPX #$0195` loop):
+          DEC $C86A,X   the gap above  -1        -1 +2 -1 = 0, so the total span never changes:
+          $C86D,X += 2  the strip band +2          the band grows one line at the top and one at the
+          DEC $C870,X   the gap below  -1          bottom -- a centred iris
+      The band's count runs 02, 04, ... up to $30 = 48 = CT_BHUD_H, so in strip rows the band is [23-s, 24+s] after
+      s steps. The battle NMI calls it twice per frame (CD/08F5 and CD/08F8 `20 B2 05`), so 23 steps take 12 frames.
+      The state is the ROM's own RAM, so CtBattleHudRender reads the band straight out of `mem`.
+      ---- The battle's HDMA tables, in the ROM's own RAM (the NMI CD/09F1 + CD/0AEE point the eight channels at them) ----
+        ch0 $2107 x4 (indirect) $7E:C867   ch1 $210D x2.. $C894   ch2 $210F $C8C1   ch3 $2111 (BG3 scroll) $C8EE
+        ch4 $212C x4 (TM TS TMW TSW) $C91B   ch5 $2130 x4 (CGWSEL CGADSUB COLDATA SETINI) $C948   ch6 $2105 x2 $C975
+        ch7 $2126 x4 (the window positions) $C9A2 when `$7C & 1` is 0, else $C9CF   (CD/09F7-0AA8, CD/0AEE-0B12)
+      CE/EE6E installs a preset: `ASL / TAX / LDA $CEF24E,X / TAX` gives the preset's base X2 into the CE:F58E word
+      table, and nine `MVN $7E,$CE` of 0x1E bytes copy CE:[F58E+X2], [F590], [F592 -- or F5A0 when $2A21 bit 0], [F594],
+      [F596], [F598], [F59A], [F59C], [F59E] into $C867, $C894, $C8C1, $C8EE, $C91B, $C948, $C975, $C9A2, $C9CF.
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **CD/04FD whole: the seed lands after its frame's animator.** CD/04FD whole: `LDA #08 / LDX #0080 / JSR CD/3B71`
+  (the post), `JSR CD/3E7D` (a frame's wait), `LDA #17 / STA $CA1F / LDA #FF / STA $CA1E` (the seed), `JSR CD/3E7D`,
+  `RTL`. The seed is written by the main thread when its wait returns -- after the NMI of that frame has made its two
+  animator calls on an idle band -- and the animator first meets it in the NEXT frame's NMI (FF -> 01 on the first
+  call, one step on the second). Measured on the rule's cartridge, the forest recipe: `$1E01` 08 on row f229,
+  `$CA1E/$CA1F` FF 17 on row f230, 01 16 on f231, 01 14 on f232 .. 01 00 on f242, 00 00 on f243, where `$E5` first
+  reads 1 (the entrance loop). The port seeded ahead of the frame's animator: 01 16 on row f230, the band and the
+  entrance loop a frame early and an idle frame before the main loop's first head (row f306 on both sides).

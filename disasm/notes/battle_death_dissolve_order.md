@@ -355,3 +355,70 @@ C1/8120 all follow the corpse's CD/0043. Leg 116's last fight: the kill at f1209
 steps once, 3F -> 40 at f122167, after the second counter's end. The port's close ran a head during the scan (parked
 behind the routine) and the counter loop's return another (3F -> 41). The main loop itself keeps running its CD/0009
 teardown through the scan (CD/0043's `$CCEA` wait needs it). Check: `leg-window-one-head-after-the-early-scan-vs-cartridge`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The dissolve's step (`battle_dissolve.md` part 2).** Paced by real frames like the action popups (through the
+  $A013 span too), independent of the ATB tick gate. Deaths are serialized, one corpse at a time: when one action
+  kills several enemies the ROM runs one death routine after another, by descending combatant index (not hit-set
+  order). A waiting corpse stays drawn undissolved: only the running slot's step advances. One routine, frame by
+  frame (CD/0043): `JSR CD/3E75` until $CCEA reads 0, the #95 post, then CD/00BF `LDA #0A / JSR CD/3E3B` (ten frames)
+  and CD/00C4-0107, 32 passes of `JSR CD/010A` x2 (the next dither level ANDed out of the corpse's tiles) and
+  CD/3ED2's upload, one level a frame. The routine takes the delist + 43 frames, and the next corpse's CF/FE20 pass
+  (its palette copy) runs on the frame it ends.
+* **D00FB `JSL CD04AA`, after the level's upload.** CD/0009's service, whose CD/04DB `JSR CD/04DF` types one more
+  character on the frame -- the box steps twice then, CD/3E89's (the packet's CD/3E75) and this one. MEASURED on the
+  rule's cartridge, playthrough leg 114 (Giga Gaia's fight, a corpse dissolving under Haste's description): every
+  frame of f65778-f65800 runs CD:3E89, CD:04DF, C1:10E3, CD:3F6A, CD:04AA, CD:04DB, CD:04DF (`--lifetrace`), `$CCED`
+  +2 a frame; the port typed one a frame, and the description dwelt 18 frames past the cartridge's close (6114 px on
+  f65995). The cartridge's level k ends a frame after the port's (its CD/3E3B waits start after D0046's $CCEA turn:
+  levels on f65761-f65792 for the routine of f65749), so the step is owed to the next frame (gDissolveOwe).
+* **The scan waits for the counters.** The post-action death scan is C1/AC5E (`LDA $AEB2 / BEQ`, then `LDA #06 / JSR
+  C1/0003` -> C1/006D `JSL CF/FE20`), and its caller is C1/881C -- the end of the counter loop C1/8671-8819, after
+  every victim's counter turn C1/8780 `JSR C1/8CF9` has played its whole action. So a corpse's routine starts only
+  once the counters the action provoked are over, the fallen enemy's own block-2 counter included (C1/8694-86C6).
+  C1/863D `JSR C1/B762`, before the counter test C1/8640: every victim of the action ($B3AC, the $AD8E copy) that is
+  an enemy now fallen (`$AEFF,X` = FF), not yet scanned (`$AE82,X`), without `$AF12,X` bit 7, and whose block 2 does
+  NOT open with condition 20 (C1/B488, `$CC0000,X` != 20) is marked dying (`$AEB0,X` = `$AE82,X` = `$AEB2` = 1, `STZ
+  $AE62,X`), and with any marked (and no demo) the death scan runs right there (C1/B7D5 `LDA #06 / JSR C1/0003` ->
+  CF/FE20): each such corpse's whole CD/0043 -- the `$CCEA` wait, the 95, the dissolve -- holds the main thread
+  before the counter loop starts. Only a corpse with a death counter (condition 20) waits for C1/881C's scan, after
+  the counters. MEASURED on the rule's cartridge, route leg 116 (the Ocean Palace's last fight, f120987): CF/FE20 and
+  CD/0043 on f120988, the `18 95` on f121011, the counter loop C1/8671 (`$26` D0 -> D2, `$B264` 00 -> 02) only on
+  f121051; the port evaluated the counter on the kill's frame and never ran the death routine before the counter's
+  own action.
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **the death sound's branches, CF/FE2D and C1/AC5E** (`src/battle.c`):
+
+  ```
+  The death-sound countdown (CD/0043's tail). The three branches, in the ROM's order:
+      D0052  LDA $99D2 / BEQ 0083 / CMP #02 / BEQ 0083      ; $99D2 in {0,2} -> the plain path
+      D005B  LDA $2A21 / AND #10 / BNE 0093                  ; staged flag bit4 -> the plain path
+      D0062  LDA $A08C,X / BEQ 0083                          ; per-combatant $A08C set -> the dissolve, then #40 via CD/0E05
+      D0083  LDA $A01D,X / AND #01 / BEQ 0093                ; per-combatant $A01D bit0 -> #38 via CD/0E05
+      D0093  LDA $1D0C,X / TAX / LDA #95 / JSR CD/3B71       ; the plain death: id #95, pan = screen X
+  The two CD/0E05 arms are battleDeathFxFrame's (an effect load and its programs, no #95 post); the bytes they read are
+  staged at the boot -- $A01D by FD/B121 (stageAll), $A08C and $99D2 by CC/EBA4 / CC/EC90 (battleMoveInit).
+  disasm/notes/battle_boss_death_0e05.md.
+  CF/FE2D-FE33, the scan's stores for each dying combatant it reaches with `$9FF7,X` clear, before the `$99B5` gate and its
+  routine: `INC $A0A8,X / STZ $AEB0,X / STZ $98A4,X` -- the last is the corpse's own segment flag ($98A7 + slot), so the
+  NMI's stepper (CF/F978) never moves it again and the corpse holds its foot through the dissolve.
+  C1/AC5E-AC73, the death scan's head (C1/881C): with `$AEB2` set, every enemy slot X = 0..7 whose death byte `$AEB3,X`
+  (= $AEB0 + combatant) is set gets `$AE85,X := 1` -- the battle's "killed" list that FD/AAB0 hands to the field at
+  the end. Idempotent: called before each store that clears a death byte (CF/FE30) and at the module's end (a death the
+  scan never routines -- $9FF7, a demo -- keeps its byte to there).
+  ```
+
+Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM reference and points here.
+
+* **C1/881C's eval waits for the death scan C1/AC5E.** C1/881C opens with `JSR C1/AC5E` -- the death scan, each
+  corpse's whole CD/0043 holding the main thread -- and only then tests `$24` and evaluates: with a routine queued or
+  running (and not C1/B762's early scan, whose corpses are gone before the counter loop) the tail waits for the last
+  one's return (battleAdvanceDissolves). MEASURED, the ending's leg e13 (1D3, the fourth replica fight, f13782):
+  C1/881C and C1/AC75 on the kill's close, C1/8C09 only on f13845, after the dissolve, with its draw on `$26`; the
+  port evaluated on the close's frame.

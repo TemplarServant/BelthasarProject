@@ -296,3 +296,27 @@ python tools/romdis.py 11600 170     # the confirm handler C1/1626 DEC $9609 + C
 
 # Wait mode: same btnscript --from saves/battle_re/gato_wait.state -> identical, $99E0 stays 00
 ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **The confirm's commit, the demo battle's turn and C1/C830-C8F6 (above `battleTechC82D`, src/battle.c).**
+
+      ---- The target-select confirm is an immediate commit (C1/1626-1735, battle_confirm_queue.md sec. C.2), on any
+      frame, frozen or not. It does not animate: it closes target-select (DEC $9609), captures the target slot from
+      $9614 at once (it may change once $95D5 advances), dequeues the confirming PC ($A6D9[atk] = FF, C1/1727) and
+      advances $95D5 (C1/1732/1735), so the next chooser's command box opens during the current freeze; that chooser's
+      cursor goes back to Att and {atk, slot} goes onto the schedule FIFO. battleDispatchScheduled runs the dispatch
+      when the engine is free. ----
+      ============================================================================
+      The demo battle's turn -- $2989 bit 5 (sequence_table.md 9.28). A PC whose turn comes up in such a fight never
+      reaches the menu enqueue C1/8562: C1/8555 `LDA $2989 / BIT #20 / BEQ` takes C1/B70E + C1/B725 instead, which load
+      a ready-made command block for all three seats, and the same pass consumes it as it consumes a menu confirm
+      (C1/8592 -> C1/B967).
+      ============================================================================
+      C1/C830-C8F6 for a PC actor ($B18B < 3): no enemy present -> $AF23 = 1 (C8F1); a target combatant $B2AE that
+      is present -> keep it (C84E-C858); else `LDA $2989 / BIT #20` picks the first present combatant from index 3
+      up (C883-C89B, the demo's deterministic arm) or a random 3..$0A with `LDX #0003 / LDA #0B / JSR C1/AF22`
+      until one is present (C861-C876). Returns the combatant, or -1 for $AF23 = 1.

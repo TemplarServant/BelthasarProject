@@ -183,3 +183,34 @@ Equivalent; nothing to port.
 - Visit 1's palette-cycle stop (C1/5AF7) is ported but not graded: on these fixtures the cycles are already off.
 - An op 43 / C0 / C2 whose `tt` the port's resolver does not cover keeps the raw operands (C1/762E has a case for every
   mode): no fixture reaches one.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+
+* **ShowDamage's second visit, C1/5B3B-5CD4** (comment of `battleSpawnActionPopups`, src/battle.c). It walks the eleven
+  combatants' records of ITS set (CC/F829[set], the set = the op's low bits, battleShowRecordPut) and paints one number
+  per nonzero kind: 5 = the "MISS" glyph (C1/5B7A; battle_miss_evade.md sec. 2, the same anchor, rise and 58 f life as
+  a number), 1 and 2 = the restores in OAM attr 0x39 = OBJ palette 4, the green digits (C1/5B9D-5BAF), 3 = damage in
+  attr 0x31. Every kind but 1/3/5 also sets `$A0DC,Y` (C1/5BA1). A combatant with no record shows nothing; a pure cure
+  (Heal, no HP/MP component) stages none.
+* **The animator and the third visit.** ShowDamage's third visit waits on `$AC5A` alone (C1/5CE0), so the track is
+  held to the terminator -- 57 frames after the spawn -- whether the batch drew a number or not. An Elixir's MP
+  number, on the second curve (D1/5E49), ends 18 px above its HP number.
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **the ground shadow D0 / D1 and ShowDamage (op 50)** (`src/battle.c`):
+
+  ```
+  ---- The ground shadow. D0 = C1/6FFC `INC $A5D8,X`, D1 = C1/702B `STZ $A5D8,X`, both on the same split:
+  track >= 8 (an effect object) does nothing; track 4 walks the roles from $A015 on (`LDA $A015,Y / BMI
+  done`); any other track is its own combatant $A014[track]. Both advance 1 with no INC $A00F (they cost
+  the frame). CF/EA8A draws the shadow while the byte is non-zero.
+  ---- ShowDamage, op 0x50 = C1/5ADB: a three-visit machine on $A3D1, every visit costing the frame.
+    $A3D1 == 0  C1/5AE0 INC $A3D1, clears the digit OAM buffers, advances 0
+    $A3D1 == 1  C1/5B2D the digits of every combatant with a kind in $AD9E; $AC5A := 1, INC $A3D1, advance 0
+    else        C1/5CE0 `LDA $AC5A / BEQ` -- still set: advance 0; clear: STZ $A3D1, advance 1
+  $AC5A is the popup animator's (CF/E781, battlePopupAnimator): it walks D1/5E10 one entry a frame and clears $AC5A
+  at its 0x80 terminator, 57 frames after the spawn -- whether this op drew a number or not. The track stays
+  parked on the op the whole time.
+  ```

@@ -134,3 +134,16 @@ battleEnemyTargetEmpty is C1/1564 on the Att's and the tech's pass; the tech's o
 - The item select's enemy groups (C1/14C5) still walk with the old code.
 - The groups 02 / 05 / 06 / 09 / 18 (C1/20D6 / 2136 / 2163 / 20C6 / 2329) have no handler in the port: their `$99C0`,
   `$A62D` and `$9613` are not published, and the hand reads CtBattleEnemyCursor over the enemy list.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The enemy side of C1/1F79 (`battleEnemyGroupStep`).** It runs at the select's open (C1/12B0 Att, C1/1369 tech) and
+  first on every pass (C1/1561), before B, A or the plain walk: `$960C = 0`, $99C0 / $A62D FF-filled, then
+  C1/1FF8[$960D & 7F] (clamped 20, C1/1FC1-1FC5). Groups 0B/0C/0D read their own pad (both directions -> the next
+  entry, C1/27FA); 12/1A/0F walk next on Up|Right and previous on Down|Left (C1/2814). With `$960C = 80` C1/15F4
+  skips the pass's own walk. `$9614` indexes the list (battleEnemyList), not an enemy slot. No entry lit
+  (C1/1FCC-1FD9) -> `$9613 = FF`, which vetoes a tech's open (C1/137C) and cancels a held select at its next pass
+  (C1/1564 -> C1/1569 `STZ $9614`, C1/1577).

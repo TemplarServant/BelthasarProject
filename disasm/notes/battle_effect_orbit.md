@@ -756,3 +756,47 @@ stood (the "port left / drew" sentences are the history of the fix the block doc
   `arena` (optional): per row, bit 0 = BG1's last transfer came from the records CD/06B4 fills ($BC89..$BD08), bit 1 =
   BG2's ($BD09..$BD88), i.e. the rows that are the arena's.
   ```
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **battleAscMoverFrame (CF/EFAF before the script)** (`src/battle.c`):
+
+  ```
+  The tracks' own movers tick with the others, before the script. The slides (ops 10-12, 98-9D, D3: mover modes 0 / 1) and
+  the move-forwards (A8 / A9 / A2: mode 2) keep their state in the port's per-track fields, but in the ROM they are the same
+  CF/EFAF loops as every other mode: the NMI chain's CF/E748 `JSR CF/EFAF` -- the combatants 10..0 (CF/EFBD), then the
+  effect objects 7..0 (CF/EFED), each gated only by its own moving flag ($A337 / $A342) and rate countdown ($A2EB / $A2F6)
+  -- runs before the main loop's iteration, so C1/4212's bound points (C1/40C1), every resolve a track makes and every
+  track's visit see this frame's step. The loops also ignore the tracks' own gates: an effect object keeps moving under a
+  ShowDamage (C1/4C07 holds only the effect tracks), and its visit finds the done flag when the track runs again.
+  ```
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **The battle NMI's head, in its order (`battleNmiHead`).**
+
+  ```
+  The battle NMI's part the effect layer needs, in its order (D1/E780 -> CD/0C95 -> CD/088D):
+    D1/E7AF  the staging commit: $BE8D/$BE8F := $BE89/$BE8B, $BE95/$BE97 := $BE91/$BE93 (16-bit pairs), so a
+             program's TM/TS/TMW/TSW/CGWSEL/CGADSUB store reaches HDMA channels 4/5 one frame later
+    CD/08A4  CD/0607 while $CA1E == 0
+    CD/08B8  $2123 $2124 $2125 $212A $212B := $C861..$C865 (the host latch), $BE93 := $C866 (so COLDATA is two frames
+             behind the program), $C151/$C153 := $C155/$C157 (the top window record)
+    CD/08F1  CD/0AEE: channel 7 reads $C9CF when $7C is odd, $C9A2 when even
+  The runner, the lock and the objslots follow in the same NMI (battleFleeProgramFrame..), then D1/E7DE's `$7C++`.
+  ```
+* **CD/0453, the effect teardown's frames (above `battleFxPalRestore`).**
+
+  ```
+  The effect teardown the main loop runs (C1/10A0 / C1/10BD `JSL CD/0009` -> CD/04AA). Every idle-state frame wait is
+  followed by CD/0009, and CD/04B5-04C4 sends it into CD/0453 when `$CE11 == 0`, `$CCEA != 0` (the program service
+  CD/1609 finished) and `$A013 == 0` (no action running). CD/0453 waits frames itself, so the main loop does not
+  iterate while it runs (no timer pass, no cursor, no $A4):
+    t 0..3   CD/0453-0460  the effect VRAM put back, four $400 packets (VRAM $5000, the effect layer's BG3, fxBg3Chr)
+    t 4      CD/0463-0471  `STZ $CD0C / STZ $CA92`; `$99D2` bit 7 or `$CD07` -> the short path (CD/0497)
+             CD/0473-048C  CD/0E9D (`$CCA2` not 86 / 7B..7F) and (`$2A21` bit 0 or `$2C66|$2C67` bit 2) -> CD/0E61
+    t 5      CD/048C-048F  one frame, then CD/0CF6 (battleShadowStage)
+    t 5..19  CD/0492-0494  fifteen frames
+    t 20     CD/0497-04A2  `STX $CCA2` (0), `STZ $CCEA`, CD/0E23 (colours 24-31 back), one frame: CD/0009 returns at
+                           t 21 (the short path: t 4 -> t 5)
+  ```

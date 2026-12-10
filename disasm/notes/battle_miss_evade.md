@@ -381,3 +381,34 @@ and work on $16 (hit) and $18 (evade) through the engine's multiply and divide.
 
 Each `x * n / 20 + 1` is `$28 = x, $2A = n, C1/C90B; $28 = $2C, $2A = 14, C1/C92A; + 1` (16-bit, the low byte kept);
 the divide is entered with the multiply's carry.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The physical to-hit roll.** The D306 executor's D174 -> DE9E -> DEF0 -> DC64 chain. hit = attacker block[$AEE9]
+  (0x3A for a physical weapon), evade = target block[$AEEA] (0x3B). hit >= evade clamps to 99/100, a sure hit; else
+  hitPct = hit*100/evade, and a miss when hitPct < rand(0..99) (C1/DC99). The roll is drawn on the main $26 stream
+  every time, the clamped case included (C1/DC92). This is not the post-damage status roll C1/E9D5 (battle_crit.md
+  sec. H), which is gated on $AE4D bit 1.
+* **The roll in the pipeline.** It runs before the damage compute. A miss skips the whole pipeline (no base/def/bonus
+  draw, no crit roll), so it spends one $26 draw; the strike frame then shows the "MISS" popup instead of the hit
+  (sec. 2/3). The roll applies to PCs and enemies alike; its gate is $AE4D bit 5, "cannot miss" (C1/D306 `LDA $AE4D /
+  AND #20 / BNE`). C1/EB0E seeds $AE4D from $AEED, the PC path ORs in $B2CA (C1/D629), and bit 5 is forced only in
+  the tech stagers (C1/D864, C1/D971) for a record flag with bit 6 or 7.
+* **The enemy's formula ladder.** C1/E0F5's ladder on $16 = the header's +5 (C1/D1A4 stages it). Ported for an enemy:
+  3 (C1/E203), 4 (C1/E27A) and the default (C1/E42F: 0, and anything above 8). Not ported: an enemy tech ($AEE3 = 2)
+  of another type deals 1 with no draw; an enemy attack of another type takes the type-4 sum. Both are traced.
+* **C1/C90B, the multiply, as ported (`battleMul16`).** The multiply and divide are ported as routines, not C
+  arithmetic: they leave five direct-page words changed and C1/DC64 chains them (the multiply's high word in $2E is
+  the divide's middle word). Operands in $28/$2A, result in $2C. C1/C90B is a 16-step shift-add multiply, $28 x $2A
+  -> $2C (low) / $2E (high). It destroys $2A (the accumulator's carries rotate in behind the multiplier), and the
+  first `ROR $2A` shifts in the caller's carry; that never changes the product, only $2A. Returns the carry out.
+* **The staged block bases, C1/E9A8 / C1/E9C5.** `$2A = index, $28 = 80, JSR C1/C90B`, the product stored in $B1F4
+  (attacker) / $B1F6 (target), so a base is index * 0x80 and `$5E2D + base` is battleBlock(idx). Not ported: E9B8's
+  lookup of the target in `$AD8E[$AD8D - 1]` (the list is not maintained live, battle_enemy_move_target.md I.4); the
+  caller passes the index it has. Both bases are staged where C1/D174 reads them, not at the ROM's earlier points;
+  the values agree there.
+* **C1/DE9E and C1/DEF0.** DE9E scales hit for the attacker's blind/chaos or poison; DEF0 scales evade for the
+  target's buffs and ailments, then DFD3's level term stores FF only on a carry.

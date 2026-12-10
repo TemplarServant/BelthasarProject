@@ -258,3 +258,39 @@ CT_BATTLE_SCRIPT="n:20,a:1,n:3,a:1,n:135,a:1,n:3,a:1,n:400" CT_BATTLE_TRACE=1 \
   <scratch>/Belthasar.exe --assets ct_assets.dat --battletest saves/battle_re/gato_t0.raw.wram
 #   pcAtk 0->1 (f310) ->2 (f502) with AFAB(c) only 72->68 between = the double attack; root cause battle.c:1997
 ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **The reload and C1/BD6F (`battleAtbLoad`, src/battle.c).**
+
+      The reload, `LDA $B158,X / STA $AFAB,X / JSR C1/BD6F`, the same at every reload the ROM makes (C1/84DE the
+      enemy turn, C1/BCE8 the span end, C1/BDE9 / BE65 / BEE2 a PC's, C1/E658 a wake). C1/BD6F, Y = X * 0x80:
+        BD78-BD86  ($5E4D,Y | $5E52,Y) & 80 -> $AFAB >>= 1          block+0x20 | +0x25 bit 7: haste halves it
+        BD89-BD98  $5E4B,Y & 20 -> $AFAB <<= 1, a carry -> FF       block+0x1E bit 5: slow doubles it
+        BD9B-BDA1  0 -> 1
+        BDA4-BDAF  X < 3: $99DD,X = $9F22,X = $AFAB                  a PC's bar (an enemy's $9F22 is never written)
+
+* **"Present" in the normaliser: a seat the fight leaves out.**
+
+      "Present" is the normaliser's own test, `$AEFF,X != FF` (FD/B90B / B923), for the PCs too: a seat the fight leaves
+      out (its $AEFF = FF while the roster has it) keeps C1/FBDD's FF and never fills. MEASURED on the rule's cartridge,
+      route leg 124 (the Blackbird's deck, f27191): `$AEFF` = FF FF 05 -- only seat 2 fights -- and `$AFAB` / `$AFAC` = FF
+      from C1/FBE0 to the fight's end; the port loaded them 22 and the seat's turn order moved (an enemy's move 64 frames
+      late, the swing 13 frames early, control back 14 early).
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **no reload for a counter or the run-off** (`src/battle.c`):
+
+  ```
+  ...but not a counter's. C1/BCE1 reloads `$B18B`'s timer at the close of a turn; a when-hit counter runs inside the
+  provoking turn's C1/8706 loop and leaves through C1/882F (`$B18B := 00`) without reaching it -- the counter takes
+  no turn of the counterer's, so his own countdown runs on through it.
+  ...nor the run-off's: its script ends the window and the flee's end goes through C1/8212's chain, not the turn's
+  close. MEASURED on the rule's cartridge, playthrough leg 110 (the fight from f20536, run away): the run-off's window
+  ends on f20975 and seat 0's `$99DD` / `$9F22` stay 00 / 01 -- its gauge full on the exit's pictures; the port
+  reloaded them to 42 / 42 and drew the gauge empty (224 px, f21000).
+  ```

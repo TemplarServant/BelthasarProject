@@ -129,3 +129,11 @@ pinned by `field-battle-slot3-enemy-renders` on a one-byte variant of the forest
   boundary).
 - `$AE93` surviving an action boundary is the ROM's own behaviour (measured: `01` for the whole of GATO's
   following action) — it is only a leak when a consumer reads it without its own gate.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+
+* **CC/F06B's WRAM clears, instruction by instruction** (comment in `src/battle.c`, M8/X8): `LDX #8C / STZ $5D80,X /
+  DEX / BPL` = `$5D80..$5E0C` (the interpreter's `$5D80` store file -- `$5D9B` is the background program's run flag --
+  and the ladder's own bytes), `LDX #0A / LDA #FF / STA $A014,X / STZ $A3D4,X / STZ $A4A4,X / STZ $A4AF,X / STZ
+  $A0DC,X / DEX / BPL` (the eleven roles to FF), and `STZ $9876` (the script's end-action count).

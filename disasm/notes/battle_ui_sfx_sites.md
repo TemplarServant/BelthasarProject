@@ -477,3 +477,27 @@ re-pinned and now grades BOTH passes (`pass=frozen` f380/f401, `pass=live` f422)
 - Our tech/item LIST nav ignores Left/Right where `C1/1350` / `C1/1360` accept them. That is a separate,
   pre-existing gap; the blip follows the ROM's site either way (and the ROM blips before the handler
   regardless), so the two can be fixed independently.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **The blip dispatch C1/115F (`battleUiBlipDispatch`, src/battle.c).**
+
+      The blip dispatch, C1/115F. Each of the 29 sites is a `JSR C1/1B55` right before the dispatcher's
+      `JMP <handler>`, so the ROM blips on the button edge and the handler's own veto comes afterwards.
+      Dispatch order, as C1/115F:
+        `LDA $9609 / BEQ / JMP C1/1561`   target-select first (even with a submenu open)
+        `LDA $95DB / BEQ / DEC A / BNE / JMP C1/1320` tech, `JMP C1/143D` item, else the command level C1/118F
+      Called from battleMenuInput, the handler both passes (C1/10C6 and C1/10FA) run.
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **The ready chime is the enqueue's (`battleTurnHandler12`).** The ready chime (disasm/notes/battle_ui_sfx_sites.md
+  part 1/1.1). C1/856D `LDA #01 / JSR C1/0003` -> C1/0051 entry [1] = C1/1B19, the ready-enqueue routine, whose `INC
+  $95DA` (C1/1B3E) falls through into C1/1B41's chime post (`$1E01 = 42 / $1E00 = 19 / $1E02 = 80 / JSL C7/0004`).
+  C1/1B41 has no caller of its own, so the chime is the enqueue's, not a "command window opened" hook: the ROM chimes
+  again for a second PC while the first PC's window is open, and a submenu or target select cancelled back to the
+  command window posts the blip (id 00). The enclosing `!battleQueued && !pcInTurn` is C1/854F's `LDA $93EE,X / BNE`
+  edge, and battleEnqueue's own `$A6D9,X != 0xFF -> return` is C1/1B1C's re-entry bail.

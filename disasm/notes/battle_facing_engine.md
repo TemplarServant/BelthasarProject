@@ -986,3 +986,48 @@ seat 2 (Lucca, (C1,6F)) re-aims at enemy seat 6 (`$9873` = 06 at C1:2A8C), whose
 new foot's bearing is 60 -> facing 2, the old foot's 5C -> facing 1 -- the port's value. battle.c: the frame function
 calls `battleMoveStepper` / `battleLinkParts` before `battleWalkDispatch` (nothing the stepper reads is written by the
 dispatch: it reads `$98A7,X`, `$9819,X`, `$9742,X`, `$98C2,X`).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **The boot RNG block C1/8040-80E6 (`battleStage`, src/battle.c).**
+
+      ---- Boot RNG block (battle_facing_engine.md session 9; C1/8040-80E6): two sampling-with-retry shuffles whose
+      draws are the head of the $26 stream:
+        shuffle 1 (C1/8072, rand(0..$AEC7)): pool = [one entry per PC seat (seat index + 1, via the $AEFF -> $B1BE
+          indirection)] + [enemy entries 0x0B..0x04, all 8 slots, present or not]; picks (redrawn when consumed)
+          write $B163[k] = entry - 1, a combatant-space order ($AEC7 = PCs + 8 entries).
+        shuffle 2 (C1/80AD, rand(0..8)): pool = the per-slot enemy ids; $B23A cleared to FF, then picks of present
+          slots append $B23A[y] = slot until none remain (C1/80C6).
+      The shuffled $B163 is the tie-break base for the later speed sort; firstActor above keeps the staged value.
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **The `$A4` counter against the main loop (`battleTickBody`).**
+
+  ```
+  ---- The $A4 group scheduler (battle_facing_engine.md). The counter is four instructions in bank CF:
+      CF/E477  INC $A4 / CF/E479 LDA $A4 / CMP #04 / BNE / CF/E47F STZ $A4     free-running 0->1->2->3->0
+  Bank C1 only borrows it: C1/10A4 snapshots it into $993B, C1/10A9 dispatches the group (A = $A4, from C1/2DA2;
+  C1/3234 is three copies of `DEC A / BNE / DEC $A4 / JMP <group>`, so the counter is both the credit and the group
+  id), and C1/10B3 puts the value back. One extra bump exists, C1/34A4, gated on `$A4 != $993B` and `$A4 < 3`.
+  The INC is the tail of the NMI's upload service CF/E3F8-E481 (`LDA $A013 / BNE skip / LDA $E5 / BNE upload`), so it
+  runs on every NMI with no action open and $E5 set; $E5 is the idle tick's (1 through its first wait, 0 through its
+  second and from C1/4062 to the next C1/10C4). Under the rule that is once per two-frame iteration, on its frame A.
+  The walk dispatch C1/10A9 is frame A's (battleIterFrameA); the teardown frames hold it, because CD/0453 runs inside
+  the CD/0009 that C1/10A0 calls between the wait and the dispatch.
+  ```
+* **The stepper runs ahead of the walk dispatch (`battleTickBody`).** The death-routine freeze
+  (battle_death_dissolve_order.md addendum): while a corpse is still running its routine the ROM holds the battle's
+  whole simulation, so the enemy walk, the deferred think dispatch and the reactive counter stall with the ATB (the
+  tick gate itself is held further down). The dissolve and the action-window FX go on. The idle tick's walk (C1/10A9
+  -> C1/2D9F): on a dispatch frame, visit the $A4 group (the $5E0D->$974A commits and the idle window ticks), gated
+  like the mode machine below. Not while the demo's C1/B967 is between its turn and C1/40A6: the ROM is inside the
+  call, not in the idle tick ($A4 still counts, but C1/10A9 is never reached). The NMI's stepper comes first: a frame
+  is its NMI and then the main loop's iteration up to the next wait, so the walk dispatch below (C1/10A9, main-loop
+  work) finds the feet this frame's CF/F978 wrote. A PC's re-aim reads them (C1/2F54 -> C1/2986 and C1/0222 over $1D0C
+  / $1D23). MEASURED, the rule's cartridge, playthrough leg 119 f20016: seat 2 re-aims at enemy seat 6, whose foot the
+  stepper moved (9B,97) -> (9C,96) on that frame (CF:F9CE / F9C5), and `$96DB+2` takes 02, the facing of the new foot
+  (bearing 60); the old foot's is 01 (bearing 5C), which the port stored while its dispatch ran ahead of the stepper.

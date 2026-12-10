@@ -496,3 +496,37 @@ Checks: battle-strip-upload-main-vs-oracle, battle-strip-upload-item-vs-oracle, 
   c989 / p990): the battle loop's timing out of an action, not the strip's (the drives end before it).
 - Passes run now where the ROM's CD/3E75 waits run C1/10E3 in CD/0453 and in the results' lines; the victory's celebration
   hold (C1/356D's C1/007E waits, the pose ladder) and the demo end's other waits are not checked for passes.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **The PC ready queue and its boot values (`battleQueueClear`, src/battle.c).**
+
+      ---- PC ready queue, the ROM's fixed-slot model (battle_hud_render.md addendum 3 sec. C/F, addendum 4 sec. G;
+      C1/0560 command builder, C1/1224 L/R handler). $A6D9[k], k = 0..2 = box slot k = seat k when enqueued, else
+      0xFF (box k shows iff $A6D9[k] != 0xFF). $A6DD = the head cursor (0..2), a direct index into that array:
+      $95D5 = $A6D9[$A6DD], the current chooser. $A6DE = the pending-PC count. L/R cycles $A6DD (wrap 3, skip
+      empty); dispatch or death clears the seat and advances the cursor. ----
+      The boot's CC/E30B-E336 (A = FF): the three slots, `$A6DD` (no head cursor until C1/1B67 boxes the first seat), the
+      strip's rebuild mark `$A6DF` and seat rotation `$A6E0` (C1/0C4E, C1/05BC). `$A6DE` is the boot wipe's 00 (CF/FB92).
+
+* **C1/0C4E-0C5F, the pass head's rebuild test.**
+
+      C1/0C4E-0C5F: a head cursor that moved since the last rebuild (`$A6DD != $A6DF` -- an L/R, or the FE/FF marks of the
+      enqueue C1/1B85, the confirm C1/1719, the dequeue C1/1BE8/1C0D and the cancels C1/1397/14E3) takes `$A6DF := $A6DD`,
+      the frames' base C1/1C3A and the rebuild C1/0299, whose C1/0560 sets the chooser: so `$95D5` follows an L/R one pass
+      late. Otherwise C1/05A7 refreshes one seat and C1/0872 redraws the hand when a key asked for it (`$A43F`, with a head
+      cursor).
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **The strip's NMI upload (above `g_stripHost`).** The strip's NMI upload (disasm/notes/battle_hud_upload_pipeline.md
+  sec. 1): D1/E77C -> CD/0C95 -> CD/088D with the fight's NMI (`$7E` = 1 / 2; 0 in the boot, CD/09F1, until C1/0034's
+  JSL CD/0003, as the pad latch's gate in battleNmiTail), `$CE0F` = 0 and no Start pause (`$CD02`, CD/08AF): CD/08B4
+  JSL C1/0009 = JML CF/E300, whose CF/E334-E37D DMAs the posted text image (the one-slot record's source
+  $9EF6/$9EFC/$9F02: $00:0CC0, $7E:A6E1 or $00:0E80) x $180 to VRAM $7820, `STZ $A0`, and CF/E37F-E3C0 with the flag
+  `$99E2` $00:0B40 x $180 to $7A00. It copies the buffer as it is at the NMI, so the copy at the end of the tick is
+  the same: a post of main-loop frame P is on the port's picture of frame P (the cartridge's thumbnail P + 2, sec. 3).
+  Rows 0 and 7..8 keep the boot's image.

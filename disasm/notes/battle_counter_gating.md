@@ -438,3 +438,57 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   published pose `$990A` 05 on f33160, 07 on f33207, 00 on f33355, and the cartridge's VRAM tiles 40-57 are pose 05's
   words on f33200. The port drew the corpse's pose at death (00) over the live one (632 px a picture, f33164-f33356).
   ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The counter path's arm, as the ROM decides it (C1/8626-8704;** the turn it then runs is battleOpenAction's reactive
+  dispatch). After an action:
+  * $B2C0 -- a PC's command, after its C1/AC57: `LDA $AECC / CMP #03 / BCC` -> 1 (C1/BB2D, BC4A, C011: the first
+    victim an enemy -- hit or miss, nothing reads the result); an enemy's turn, C1/8E8C-8EA3: the first victim an
+    enemy (not FF) and the action record's $AE55 bit 3 clear -> 1, `STZ $AE55`.
+  * C1/8640 -- `$2989 & 20` (the demo) or $B2C0 = 0 -> no counter (C1/8650 JSL FD/AC6E, C1/881C).
+  * C1/8657 -- the actor ($B3B7 = $B18B) an enemy with +1E bit 2 (chaos) -> nobody counters.
+  * C1/8671-8704, for $B315 = 0..7 over $B3AC (the victim list $AD8E, C1/8629-8635): a PC or FF -> next; a fallen
+    enemy ($AEFF FF) only when its block 2 opens with condition 20 (C1/86A5-86C6: $AF02,X := $AF0D,X); a candidate
+    whose +1E & 8F (stop, lock, chaos, sleep, blind) -> next (C1/86FF-8704). Then its block 2's conditions (C1/8749)
+    and, when one section holds, C1/8780 JSR C1/8CF9 -- the counter's turn.
+  * So a miss can provoke a counter, and so can an always-true block 2 (enemy D9's `00 00 00 00 / 02 76 05`).
+
+* **The counter drain, as its comment had it** (`src/battle.c`). On expiry the enemy's block 2 is dispatched via
+  battleOpenAction(reactive = 1); a failed condition is a no-op that leaves his ATB alone (sec. 3). Held while the
+  engine is busy (actActive), so the counter waits out any window in flight. One dispatch per hit. Only an enemy with
+  a counter arms it (battleEnemyHasCounter). `decodeOnly`: the close's own pass (battleTickBody, right after
+  battleAdvanceAction). The counters an action provoked are decided in its handler's tail, C1/8671-8819, before
+  C1/881C's death scan (battleDeathScanNext), so a victim that does not counter does not hold a corpse's routine for a
+  frame. Only the decode; the name box and the countdown are the frame's regular pass. battleCounterLoopReturn: the
+  loop's last victim done with no action of its own, the handler returns into the loop -- C1/8120's head on this
+  frame, as after an action's end (the close deferred it while the counter loop ran).
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **C1/881C -> C1/AC75 -> CF/FE20 comes after the counters' actions.** C1/881C -> C1/AC75 -> CF/FE20: the deaths with
+  no routine, after the loop -- after each counter's whole action (C1/8780 `JSR C1/8CF9` plays it), not at its decode.
+  MEASURED on the rule's cartridge, playthrough leg 157 (fight 2, Lavos's death counter, f8860-f8896): `$A0AB` stays
+  00 and `$AEB3` 01 until f8897 (`$A0AB = 02 by CF/FE30`, `$AEB3 = 00 by CF/FE33`), so Crono's Lightning2 confirmed at
+  f8886 opens its target select on the dying Lavos; the port's stores at the decode had marked him (`$A0A8,X` != 0,
+  C1/2051) and vetoed the select (404 px, f8888-f8904).
+* **One iteration head after an action that provokes counters (`battleTickBody`).** (While C1/B762's scan runs the
+  handler stands ahead of C1/8640: its counter loop and C1/881C are still to come, so the action's return into C1/8120
+  is too (leg 116 f118290's last fight: Gato's tech fells enemy 3 at f2697 and provokes two counters; the cartridge
+  runs ONE head, after the second counter's end at f3876 -- the port ran the close's head, parked it behind the
+  corpse's routine, and then the counter loop's own: `$0027` 3F -> 41 against 40, the ATB handler's parity flipped and
+  the next enemy acted two frames early).
+
+Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM reference and points here.
+
+* **The end of an enemy's turn: the step and the eval wait for the counters (`battleCountersPending`).** The end of an
+  enemy's turn: C1/8E4A's step (the action ran inside the turn, so the ROM steps the entry when it returns) and
+  C1/881C's eval, which runs for him because the turn cleared his $B2B6 (battleAiTurn). Also the tail of a turn with
+  no action (stepped in battleAiTurn) and of a reactive counter (C1/8780's C1/8CF9 clears $B2B6 too and skips the
+  step). The eval walks the conditions with their RNG draws. C1/864B `LDA $B2C0 / BEQ`: a turn whose victims armed
+  their counters goes to the counter loop (C1/8650-8814) and reaches C1/881C only at its end -- the eval (and its RNG
+  draws) waits for every counter, decoded or acted (leg 109: enemy 9's eval drew before enemy 7's counter picked its
+  target, and the counter hit Marle instead of Crono).

@@ -201,3 +201,177 @@ WRAM clears and every store of CF/FB92-C1/0034 -- where the cartridge makes it a
 in the port, 80 to f621 on the cartridge; `$7E` reads 01 on f603-f624 where the cartridge's is 00), and the staging itself
 (C0/024C) at the consumer's frame, one before the cartridge's (`$7C` = 00 on f583 for f585). Splitting the boot at the
 upload is the structural fix.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+the comment as it stood.
+
+* **(0) FD/B2DE, the demo battle's character sheets (`battleStage`, src/battle.c).**
+
+      (0) FD/B2DE, the demo battle's character sheets -- the first call of the boot's staging (C1/FA8F
+      `JSL FDB2DE`, then C1/FA93 `JSL FDB22E` = (i)/(ii) below). `LDA $2989 / BIT #20 / BNE`: a battle whose
+      flags byte has bit 5 (the attract's) does not fight with the party's own sheets:
+        FD/B33F  STZ $AF1D / LDA #03 / STA $AEC5 / copy CC:0000..022F -> $2600..$282F (the eight base sheets)
+                 / $2400,X := X for X in 0..01FF (8-bit A: 00..FF twice)
+        FD/B2EC  X = FD:[B99C + $29AC*2]; for each of the 8 sheets (Y += $50): $260B,Y = $260E,Y = $23,
+                 $260C,Y = $80, and four 16-bit words from FD:X -> $2603/$2605/$2607/$2609,Y (HP cur/max, MP cur/max)
+      No writer of $29AC is known (read only, at C1/B743 and FD/B2EC); it reads 00 in the attract.
+
+* **The staging's clear span and the shadow's attribute bytes.**
+
+      The span includes $AE91..$AE9B, the action-command bytes CC/F156 turns into the script's roles. An
+      item's roles 1/2 read this clear: no item path writes $AE97/$AE98 (the writers are C1/8D1F, C1/BFC8,
+      C1/9A77/A086/A2CE and C1/C76F/D6C3), so they stay 00.
+      The two bytes CF/EA8A ORs into the ground shadow's OAM attribute: CF/FBAE `LDA $2989 / AND #10 / ORA #20
+      / STA $A5E3` (the OBJ priority) and CC/E37D `LDA #02 / STA $9F46` (palette 1). Not ported: CD/1B90's
+      `EOR #08` that flips it to palette 5 inside an effect program.
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The seats' formation points, CE941-CE978** (Y = 0..2, X += 5), for every seat, present or not: $1D0C,Y = $96A4,X
+  << 4 + $96A6,X and $1D23,Y = $96A5,X << 4 + $96A7,X (CE944-CE95D), $1D7F,Y := 0F (CE960), $A4DC,Y := $96A8,X
+  (CE965), $96DB,Y := 0 (CE96B). The bytes in $1D0C..$1D7F are not written by the port there. They sit in the field's
+  page $0920-$1DFF, which the ROM parks at $7F:2000 (C0/0918) during the battle, but the port's field still renders
+  from the live $7E ($1D0C is its camera box). The port keeps a combatant's $1D0C/$1D23 in h->mvLiveX/Y;
+  battleMoveInit stages every seat there (an absent seat's formation point included, which program op AF reads).
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **battleBootPalettes (CC/E6B7, CC/EF07)** (`src/battle.c`):
+
+  ```
+  The boot's palette writes, in ROM order. They are the stager's (C1/0023 `JSL CC/E2E4`: CC/E6B7-E753) and C1/002D's
+  `JSL CC/ED87` (CC/EF07-EF33), and the boot reaches C1/0023 only after CF/FB8E's `JSL CD/0000` returns -- that is, after
+  the song's upload (C0/1BAB's `JSL C7/0004`) inside the module's init. Through the upload the pages are the field's:
+  the fight's NMI keeps uploading the live page and FD/E39C keeps stepping the room's colour records on it.
+    E6B7  $2010..$2017 := $FF:9C68..6F      E6C6  $2018..$201F := $FF:9C70..77   (OBJ-less row 0, colours 8..15)
+    E6D5  $213A..$213F := $FF:9E0A..0F      (OBJ palette 1, colours 13..15)
+    E6EC  LDX #01FF / LDA $2000,X / STA $2200,X / DEX / BPL -- the whole base page onto the live page
+  so a PC's battle row is the field's own row for that seat's slot (the loader's colours 1..12, and C2/8358's
+  weapon colours on the base page), and the live page gets the weapon colours again from the ROM below. The
+  palette is the seat's, not a per-character table.
+  MEASURED on the rule's cartridge, playthrough leg 51 (the factory's fight; the module's init on f585 -- `$CA25` -- the
+  band's seed `$CA1F` = 17 on f626): `$2010` 0000 630C C618 9C73, `$235A` 3C6B 343A D65A, `$237A` 9415 181E FF32 and
+  `$999F` 80 80 80 80 -- the field's -- through f621, and the boot's values (0000 8314 514A FF7F / FF7F DF02 C90C /
+  FF7F 2B7E 0310 / 47 19 FF 7F) from f622; the room's colour record steps `$229E` 0C02, F106, B607, F106, 0C02 every
+  four frames through the upload and writes 4701 on f622, where the copy puts the base's B607 back (0C02 again on
+  f626). The port made every one of these writes in CtBattleBegin, at the fight's entry: the record's 4701 stayed for four
+  pictures (300 px each, the room's lights), and OBJ rows 2 and 3 had the fight's colours 13-15 under the field's
+  sprites through the upload.
+  ```
+
+* **the fight's common OBJ sheet (CC/EE8C)** (`src/battle.c`):
+
+  ```
+  CC/EE8C-EECB, in the same JSL CC/ED87, before its palettes: the fight's common OBJ sheet into the wiped mirror --
+  sixteen 2bpp tiles `$D1:4C80` (16 bytes each, then 16 zeros: `LDA #10 / STA $80`, EE97 `LDA $D14C80,X / STA $2F00,Y`
+  x 16, EEA8 `TDC / STA $2F00,Y` x 16) at $7E:2F00-$30FF, then `$D1:3900` x $800 (EEB7 `LDA #40 / STA $80`, 32 bytes a
+  pass) at $7E:3100-$38FF. The boot NMI's step 3 (CC/E1B0, `$98CA`) ships $7E:2D00 x $0C00 to VRAM word $1800: OBJ
+  tiles 180-1DF (field.c fieldBootObjSheet). MEASURED on the rule's cartridge, playthrough leg 111 (Mt. Woe, the fight
+  booted on f8131: PEEK_WRITEWATCH=2D00:C00 -- CF:FB9A's clear, then CC:EE9E / CC:EEAC 256 stores each and CC:EEC6
+  2047 on that frame; `$98CA` 01 02 03 04 on f8131-f8134 and VRAM $1800-$1DFF = $7E:2D00.. from f8134).
+  ```
+
+* **the boot's preset base (D1/F290)** (`src/battle.c`):
+
+  ```
+  D1/F290 `LDA #08 / STA $CA25`: the preset base of the V-IRQ's service (D1/FE5E `LDA $CA25 / ADC $CA22 / ADC $CCEC /
+  JSL CE:EE6E`), which runs whenever the request counter `$CA24` is not zero -- and the init leaves `$CA24` alone (D1/F1F7
+  is `STZ $CA23`), so the field's leftover there is a request on the boot's first IRQ. MEASURED on the rule's cartridge,
+  playthrough leg 51 (the fight from f585): `$CA24` / `$CA25` = 3A / 29 before it (the field's tilemap builders'),
+  `$CA25` = 08 on f585 (D1:F295) and the service installs preset 09, the closed band's tables (`$C867` = 70 85 BC ..).
+  Without the store the port installed preset 29 + 01 = 2A -- thirty bytes of something else as HDMA headers: the top 88
+  lines of the room torn for the boot's 38 pictures (5774 px each).
+  ```
+
+* **the HDMA data blocks (D1/F2C2)** (`src/battle.c`):
+
+  ```
+  D1/F2C2-F37A, the same routine's HDMA DATA blocks -- the bytes the nine preset tables point channels 4/5/7 at:
+    `LDX #7878 / STX $BE9B / STX $BE9D`, `STZ $C863 $C864 $C865`, `LDX #0000 / STX $BE9F $BEA3 $BEA7 $BEAB $CA02 $CA06
+    $CA0A $CA0E $CA12`, `LDX #FF00 / STX $C151 $C153 .. $C15F` (the top window records), `STZ $C861 $C862`,
+    `$2A21 bit 0 -> LDA #FD / STA $CD46`, `LDA #09 / STA $C14F / STZ $C150`, `LDX #0077 / STX $BEA1 $BEA9`,
+    `LDX #FFDF / STX $BEA5`, `LDX #FF27 / STX $CA04`, `LDX #00D7 / STX $CA08 $CA0C`, `LDX #000D / STX $CA10`,
+    `LDX #00BD / STX $CA14`, `LDX #0505 / STX $C02B $C02D`. (D1/F2D5 JSR D1/EA01 and D1/F2DD's objslot pass: below.)
+  ```
+
+* **the per-line scroll buffers** (`src/battle.c`):
+
+  ```
+  The per-line scroll buffers the HDMA channels 1-3 read:
+    C0/06CE-0712 (the field side of the transition): $2C70..$2C7B := the six scroll counters $1D87..$1D91
+    CD/0CC2-0CF0: for X < $80 step 4 -- $BC89/$BC8B := $2C70/$2C72 (BG1), $BD09/$BD0B := $2C74/$2C76 (BG2),
+                  $BD89/$BD8B := $2C78/$2C7A (BG3): the arena lines' scrolls
+    D1/F388-F3C2: for X < $C0 step 4 -- $BEAB := 0, $BF6B := 0, $BEAD := v, $BF6D := v - 0098; v = FFFC for 19
+                  lines, then +4 every 12: the HUD band's BG3 lines
+  (C0/06CE-0712 stores each counter twice, `STA $7E2C5A / STA $7E2C70` .. `STA $7E2C64 / STA $7E2C7A`: the copy at
+  $2C5A-$2C65 too. CD/0CA1-0CBF, the stager's head: the arena's map bases for channel 0, `$BC85 := $2C56`,
+  `$BC86 := $2C57`, `$BC88 := $2C59`, and `$2A21` bit 0 clears $BC86's bit 0.)
+  ```
+
+* **the init's HDMA staging** (`src/battle.c`):
+
+  ```
+  ...and the same routine's HDMA staging:
+    D1/F1DF `LDA $EC / AND #01 / STA $CCA1 / STA $CA21 / STA $CA22`   the band layout (D1/FE4C compares the two)
+    D1/F1F1 `STZ $CA17`                                                 no tilemap upload pending
+    D1/F3C4 `LDA #00FF / STA $C161,X / STA $C4E1,X` for X < $380      both window buffers: every line empty
+    D1/F3D8 `STZ $BB05,X` for X < $180                                  the per-line colour-data records
+    D1/F3E2 `LDA $2030,X / STA $CCEE,X` for X < $10                    CGRAM words 24-31 saved (BG3 palettes 6-7)
+    D1/F3F4 `LDA #08 / JSL CE:EE6E`                                     the boot preset
+  ```
+
+* **the effect machine's clears (D1/F1EE)** (`src/battle.c`):
+
+  ```
+  D1/F1EE-F244, the same run's effect-machine clears (TDC / TAX, then STZ / 16-bit STX 0000): $CA16 $CA23 $CD23
+  $CCB0 $CD29 $CD2D $CCB8 $CCC0, $CCA4..$CCAF, $CD2E $CCE5, $CD07, $99D2/3, $CD0A/B, $BB01..$BB04, $CD0C $CE11,
+  $CAD3, $7C/$7D (the NMI counter CD/0AEE and the window buffers' parity count from here), $CD44/5, $CDC7/8,
+  $CD3C $CD43. (The HUD band's and the NMI's own bytes of the run -- $7E $7F $CA25 $CD27 $CE0A..$CE19 -- are not
+  taken: the port's band keeps its own staging.)
+  ```
+
+* **the objslot pass (D1/F2DD)** (`src/battle.c`):
+
+  ```
+  D1/F2DD-F2F6, the objslot pass: unless `$2A21` bit 1, each of the first eight palette-effect records whose range
+  starts in the OBJ palettes (`LDA $0521,X / BPL`) is switched off (`STZ $0520,X`) -- a field effect on a sprite's
+  colours does not run on into the fight; the BG records go on. MEASURED on the rule's cartridge, playthrough leg 117
+  (Kajar, the fight from f18437): record 1 (`$052C` = 50 A0 0F 08 .., a mode-5 fade on OBJ palette 2) reads 00 from
+  f18441 and the palette stays as it is; records 0, 2 and 3 (ranges 38, 28, 62) run on. The port faded the statue's
+  palette to 18/31 and back (676 px a picture, f18441-f18496).
+  ```
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **C0/2C41 under the battle, per axis (`battleFieldScrollAxis`).** C0/2C41: the field's layer scroll, still running
+  under the battle (disasm/notes/battle_boot.md, "C0/2C41 is the field's layer scroll"). D1/E7E3 `JSL CD/0C89` -> `BRL
+  C0/2C41` with DP = $0100, DB = $7F, on the copy of the field's $0920-$1DFF that C0/0918 left at $7F:2000: $7F:3415
+  bit 1 = BG2 drifts, bit 2 = BG3. Each axis: `ADC` the 4.4 speed into the fraction; the whole part (`LSR` x4, of its
+  negation when negative) onto the 16-bit position, which also goes to the battle's scroll word $2C74/$2C76 (BG2) or
+  $2C78/$2C7A (BG3); the fraction keeps its low nibble (sign-extended by `ORA #F0` when negative, 0 when it is 0).
+  Only BG2's X has the `BEQ` that skips a zero fraction whole (2C70). The first step is the field's (C0/1895, right
+  after C0/0918), which is the port's first battle tick.
+* **The entry's HDMA build runs with `$53` bit 7 set (C0/1899-18A0).** C0/1899 `LDA #80 / TSB $53`, C0/189D JSR
+  C0/00DE -> FD/C2C1, C0/18A0 `LDA #80 / TRB $53`: the build of the fight's entry runs with $53 bit 7 set, so mode 0
+  ends in the battle tail (FD/C401 / C95D: the scroll words of C0/0918's copy at $7F:3467) and NOT in FD/C5E2 / C732
+  -- the wave's phase $1DFB does not step and this set's wave words stay the ones its last field build wrote. MEASURED
+  on the rule's cartridge, playthrough leg 136 (Death Peak's snow, the fight from f804): $0153 00 -> 01 and $0158 78
+  -> 79 on f804 with $1DFB held AD; the port's plain build stepped it to AE and rewrote the set's wave (19240 px on
+  the boot's two pictures).
+* **The boot's resume frame after the song's upload (`battleBootResumeFrame`).** The frame the boot's main thread is
+  back from the song's upload (CF/FB8E's `JSL CD/0000` returns) and runs on to its next wait: the WRAM clears,
+  C1/8000, the stager C1/0023 `JSL CC/E2E4`, C1/0299, C1/283D, CC/ED87. Under the rule it is the frame after the
+  upload's last, four before the band's arm (the arm's `2 + apu + 3 + 1`: the NMI's step machine `$98CA` reads 1, 2,
+  3, 4 on the four frames between -- leg 51, f622-f625, the seed on f626). Without the rule the eighteen setup passes
+  are a frame each (sequence_table.md 11.10) and the stager's pass among them is CPU time: the first of them stands
+  for it there.
+* **C0/0409, the staging's page copy before the fight (`battleTickBody`, tick 1).** C0/0409, the tail of the field's
+  staging C0/039B (C0/038F, in C0/024C): `LDX #2000 / LDY #2200 / LDA #01FF / MVN $7E,$7E` -- the whole base page onto
+  the live page, in the iteration that ends at C0/18A4 (tick 1 here), before its C0/00DE steps the colour records.
+  MEASURED on the rule's cartridge, playthrough leg 51 (`--monitor 7E229E:2 --writer` from f570): op D8's `$0117` = 21
+  on f581, `$229E` F106 (the record's, FD:E475) on f582 and B607 -- the base's -- on f584 by C0:0416, the frame before
+  the module's init (`$7C` = 00 on f585); the record's next write is f586. The port had no such copy: the boot's own,
+  CC/E6EC (battleBootPalettes), stood in for it at the entry.

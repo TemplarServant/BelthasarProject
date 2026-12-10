@@ -581,3 +581,28 @@ fire seven pulses, matching the oracle's seven (the pinned block's six is the th
    here — only the ENEMY loop (`Y = i + 3`) was pinned.
 5. §8's own items 2 (`$99D2`/`$A08C`/the `$2200` CGRAM half), 3 (op `0x60`), 4 (the 1-frame publish lag on
    our side) and 5 (`CT_PC_ATK_FLASH = 19` re-measurement) were **not** touched by this review.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **projecting $993C onto the render fields** (`src/battle.c`):
+
+  ```
+  Project $993C onto the render fields (flashTarget/fxFlashPal, read by the renderer as combatant and stance-palette
+  number). $993C is the OAM attribute's palette field (bits 1-3, one frame later), so the number is $9888 >> 1:
+  Crono 0x0A>>1 = 5, Marle 0x0C>>1 = 6, PC seat 2 0x0E>>1 = 7, and each enemy its own staged palette.
+  The picture's $993C is the uploaded one (h->objPalShown, two frames after the script -- battleTickBody's compose),
+  and every combatant carrying 08 is white: a target-list track's op 69 lights the whole list at once. The single
+  flashTarget below is the older single-victim view.
+  ```
+
+* **the $9888/$993C boot fill** (`src/battle.c`):
+
+  ```
+  $9888/$993C boot fill (battle_hurt_flash_sync.md sec. 1.1, sec. A4).
+  PCs: CC/E6F8 `LDA #0A / STA $9888 / STA $993C / INC A / INC A / STA $9889 / ... / STA $988A` -- three
+  unrolled stores, seat-indexed and unconditional, so 0x0A/0x0C/0x0E regardless of who occupies the seat.
+  ...and around it the boot's palettes (CC/E6B7-E753) and CC/ED87's (CC/EF07-EF33): battleBootPalettes, on the frame
+  the boot's main thread is back from the song's upload -- not here.
+  ```

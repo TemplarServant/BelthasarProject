@@ -158,3 +158,23 @@ Dir: `%TEMP%/claude/…-9e84b785-…/scratchpad/`
 - Disasm: staging routine `tools/romdis.py 0x0CEAD2` (record→animId/E3/ptrA-B), `0x0CEB2F` (stride), `0x0CEA00`
   (PC pass). ROM tables E4:F600 (0x24F600), E4:2000 (0x242000), E4:2300 (0x242300), E4:2600 (0x242600),
   E4:2800 (0x242800).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **battleLoaderPointers (CC/E97A, CC/EAC4)** (`src/battle.c`):
+
+  ```
+  The loaders' pointers, CC/E97A-EA30 (the PC seats) and CC/EAC4-EB62 (each present enemy slot): where the gather C1/1C4A finds
+  a combatant's sheet ($1C57,X), its assembly records ($1C78,X), and where the walks find its pose windows ($1C99,X, the poses)
+  and dwells ($1CBA,X), X = cmb*3, plus the window stride $966E,cmb / $A2C8,cmb (the next character's pose pointer minus
+  this one's, over 4). Staged here so the live gather reads them from WRAM.
+    PC seat Y = $80: A = $2980,Y; `ASL / PHA / CLC / ADC $2980,Y / TAX` (8-bit, X = 3*A); `$1C57,Y3 = E4:2000,X` and
+    `$1C78,Y3 = E4:2300,X` (three bytes each); `PLA / TAX` (X = 2*A): `$1C99,Y3 = E4:2600,X` and `$1CBA,Y3 = E4:2800,X` (two
+    bytes, bank E4), then the next character's words: `$966E,Y = (E4:2600,X+2 - E4:2600,X) >> 2`, `$A2C8,Y` its high byte.
+    Enemy slot $80 (record X = CC:F939[$80], Y = 3*$80): `$1C60,Y = $29C8,X` (16-bit) / `$1C62,Y = $29CA,X` -- the sheet the
+    field's staging copied from the object ($1280/$1281/$1200); with id = $29C4,X (16-bit) and T = 10*id: `$1C81,Y` =
+    E4:2300 + 3*E4:F601,T (three bytes), and with P = E4:F603,T: `$1CA2,Y = E4:2600 + 2P`, `$1CC3,Y = E4:2800 + 2P` (bank
+    E4), `$966E / $A2C8,($80+3)` = (E4:2600 + 2P+2 - E4:2600 + 2P) >> 2.
+  ```

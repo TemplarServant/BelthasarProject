@@ -1001,3 +1001,106 @@ The ROM's callers pass a count (C1/E15E `ADC #01`, E240/C063 the same), so count
 site. Most call sites enter with X = 0 (C1/DC64's `TDC / TAX` pattern); the one known site with another base
 is C1/D677 in the target re-validation C1/D63F (`LDX #0003 / LDA #0B / JSR C1/AF22`, a random living seat in
 3..$0A; `battleTargetRevalidate`).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The shared physical-attack pipeline as ported** (sec. 5 and addendum sec. A), split into compute (at dispatch)
+  and apply (at the strike frame) for the action window (battle_actionfx.md item 1). The coefficient $AEEF is a ROM
+  attack-record byte; per-character variation comes from the block stats A[+0x36] / A[+0x43]. dmg = base * (256 -
+  def) / 256 + bonus. Compute stages base, defence, the RNG bonus ($26 advances there, at dispatch) and $B328,Y, and
+  returns the damage the strike frame applies.
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+* **The module frame, the scheduler model and the idle-tick cursor walk (the header above `battleUploadService`).**
+  One module frame (CtBattleTick / battleTickBody, further below). The battle plays on the live field scene
+  (battle_entry.md sec. 1). The ROM's own debug/instant end (C1/8357) interrupts at any point (F8 endRequest, the
+  CT_BATTLE_DEBUGEND auto-fire, the safety cap); otherwise the ATB scheduler runs after the intro and resolves on
+  victory ($7F01EC = 0, C1/817A) or defeat ($7F01EC = 1, C1/813F). Returns 1 on the frame the battle ends. Scheduler
+  model (battle_loop.md S1, battle_hud_render.md addendum 2 sec. B): every alive combatant's timer $AFAB+idx counts
+  down 1 per tick (C1/8267) and stays at 0 = ready; a ready enemy opens an action window as soon as no window is open,
+  whatever PC menu is up; a ready PC enqueues into $A6D9 (head $A6DD / tail $A6DE), and the queue head is the current
+  actor $95D5, whose command window opens while no action animates. CtBattleTick also runs the HUD's ATB mirror,
+  C1/8290: `LDA $AFAB / STA $99DD` (and $AFAC/$AFAD) -- the three PC seats' timers copied once per battle frame, after
+  the frame's ATB decrement. The gauge builder C1/0700 reads only $99DD,X (the fill at C1/0703, the palette at
+  C1/0754). It runs on every path out of the tick, because the ROM's copy sits in the main loop and none of the body's
+  early returns skips it. ---- Idle-tick cursor walk, the per-combatant cursor $9841
+  (disasm/notes/battle_facing_engine.md, "THE `$A4` GROUP SCHEDULER" and the per-slot walk C1/333D-3489 after it) ----
+  One pass does two things: (1) the $5E0D / $974A split (battle_enemy_move_modes.md V19): a requested move mode goes
+  live, and its sprite assembly is rebuilt, only when the cursor reaches it; (2) the enemy idle animation: the dwell
+  timer $9694 counts once per visit, and on expiry the window pose is published ($9907), the cursor advances and the
+  timer reloads from the $9799 row (the next entry's dwell). The dispatch is C1/10A9 JSR C1/2D9F in the idle state
+  C1/106E (A = $A4: 1..3 = enemy groups, 0 = PCs), two of every five frames; the action state has none. Note: the
+  cadence is anchored, not priced: the upload-queue drain (CD/0009 -> CD/04AA -> CD/3E44) occasionally takes a frame
+  more on the ROM, which the port does not model. Not ported here: the PC group (A4 == 0, C1/2DA9 -> C1/2F13), the PC
+  idle machine ($9689 timers). ---- CF/E3F8-E481, in every NMI: `LDA $A013 / BNE ->E401 / LDA $E5 / BNE ->E404` -- the
+  group upload (DMA channel 7 from the CC/F957 tables on $A4) and CF/E477 `INC $A4 / CMP #04 / BNE / STZ $A4`. The
+  only net writer of $A4.
+* **No walk dispatch under the handler's counter loop (`battleIterFrameA`).** ...or the handler is still in its
+  counter loop C1/8671-881C: a victim's block 2 decoding, its name box (CD/0295, whose waits are CD/3E75 -> `JSL
+  C1/0012` = C1/10E3, the menu pass alone) or its turn's C1/4058. The loop C1/8120 has not come round, so there is no
+  C1/106E and no dispatch C1/10A9. MEASURED, the rule's cartridge, playthrough leg 116 f88218-88228: `$A013` 0 and
+  `$A0FD` 1 for the box's eleven frames, `$993B` / `$992D` / `$9912` and the enemies' poses still; the port visited
+  group 1 on every one of them and its enemies' poses flickered.
+* **C1/3714's place in the idle loop's two frames (`BT_MV_FLUSH`).** C1/106E-1099 is the main loop's iteration head,
+  and the head runs in the same frame as the previous iteration's tail, after that frame's service (the INC) and its
+  walk dispatch, before `JSR C1/007E` waits for the next NMI. The port's iteration marker is schedWalk. The same stall
+  holds while the main loop's CD/0009 is inside the effect teardown (battleFxTeardown): the mode machine C1/3714 that
+  starts a walk runs from the idle state (C1/10B5 / C1/10DC), behind the CD/0009 that is holding it. The idle loop's
+  two frames call C1/3714 at different places: frame A after the walk dispatch (C1/10A9 -> C1/10B5), frame B AFTER the
+  menu pass (C1/10C4 INC $E5, C1/10C6-10DA, then C1/10DC). On frame B the pass can confirm a command -- $99E0 back to
+  0 (the Wait submenu's freeze, C1/3714's own `LDA $99E0 / BNE`) and the turn picked -- and the mode machine runs
+  right after it in the same frame, before the turn's handler holds it from the next iteration on (leg 91, Flea: the
+  cartridge's $9897 steps at the confirm f30969, the port's did not, so her next walk started a frame late, ended a
+  step short, and every later Flea action slid from a point 2 px off). So a frame that will be a frame B (iterPh odd
+  now: the gate below increments it) keeps its C1/3714 for after the menu pass; every return before that runs it where
+  it stood (mvDefer), so no frame loses its pass. `handlers` is read here, before the confirm.
+* **The `$A013` action freeze (`battleTickBody`).**
+
+  ```
+  ===== $A013 action freeze (battle_loop.md addendum sec. E-H and part 2). While an action animates ($A013 = 1) the
+        ROM's action routine C1/4090 owns the frame: CF/E745 does not run, so $993A is never produced and the battle
+        tick C1/10E3 (`LDA $993A / BEQ`) never fires, and the whole post-intro scheduler freezes. Returning here,
+        before the tick accumulator, holds the ATB, the enqueue, the dispatch, the end check, $95D5 and the HUD for
+        every combatant, in Active and Wait mode alike. The action window already advanced on this frame
+        (battleAdvanceAction), which clears $A013 at the span end. The debug end (step A) ran above this.
+        Note: the freeze halts only the scheduler, not the PC command menu: the action loops call the menu pass
+        themselves (C1/10FA from the pre-roll's C1/4943 x8, C1/40A3, the script loop's C1/40B6 and the $5D9B wait's
+        C1/40E4, each after its frame's wait), so a request raised in an action frame is consumed on that frame.
+        From C1/4116 on (the close's CC/F06B, C1/305C, the waits at C1/414B / 41B4 / 41B7) there is none: a request
+        raised there waits for the idle loop's frame B. A confirm made here is queued; the dispatch runs it after.
+  ```
+* **Steps (C0) and (C) of the tick: the Wait gate, the timers and cursors, FD/ACFD (`battleTickBody`).**
+
+  ```
+  (C0) The Wait-mode freeze (battle_atbmode.md part 2, ROM C1/1167 -> C1/81CA): $99E0 = $99E1 while a PC Tech/Item
+    submenu is open ($95DB in {1,2}), else 0, and while $99E0 != 0 the timer pass below is skipped for every
+    combatant. Target select ($9609 = 1, $95DB = 0) does not freeze. In Active mode ($99E1 = 0) it never freezes.
+    ($99E0 itself is the menu pass's, battleMenuInput C1/116A-1187, not recomputed here.)
+  (C) The iteration's timers and cursors (battleTimerPass / battleCursorPass12, C1/8130-8311). The parity the cursor
+      pass tests is the one `C1/8121 INC $0027` wrote at this iteration's head, two frames ago (the INC itself is the
+      next head's and runs after this tail, battleIterHead). C1/81CA's Wait gate skips the whole pass, cursors
+      included. The ATB counts on its flag, not on "alive, above 0, not FF": the demo's enemies, parked at FF by
+      C1/8106, read FE after the first pass. A dead combatant stops because its flag is 0 (C1/B2BB), which also keeps
+      a corpse's entry out of the cursor.
+  C1/8130 JSR C1/B223: the dead-flag sweep runs on every iteration, right after the idle tick; this is where a
+  combatant that died has its flag taken to 0 (C1/B2BB) and so leaves the timer pass and the cursor.
+  ...and before it, C1/812C JSL FD/ACFD: the delta slots $B328..$B3AB := 0 at every iteration, so what a status
+  handler stages below (C1/EBF8) is all C1/EC7F finds (the port's own actions stage their slots without applying them).
+  ```
+* **Steps (F.5) and (G0) of the tick: the committed command, the demo pass's return (`battleTickBody`).**
+
+  ```
+  (F.5) The committed PC command is dispatched by the handler (C1/8461 -> C1/8570, battleTurnHandler12) on an odd
+      pass, then C1/4058's two waits (battleThinkTick).
+  (G0) The demo pass returns. The pass that took C1/B725's commands only comes back to the main loop once the action
+  it decoded has run (C1/B967 contains it), and its tail C1/83AE is `LDA $2989 / BIT #20 / BNE ->83B8` where every
+  other fight `JMP C1/8120`s into the next pass. The demo ends instead: C1/83B8 JSR C1/B3D2 (each present, unhidden
+  enemy slot's staging record +7 = `AND #40 / ORA #40`), and C1/83D2's second bit-5 test skips the victory block
+  straight to the common exit C1/8423. No kill, no victory, no rewards.
+  C1/83BB-83CF and C1/8425-8434 put back $5E32/$5EB2/$5F32 from $B316/$B318/$B31A (battleMaxHpRestore: the victory's
+  in CtBattleVictoryRewards, the common exit's in battleModuleTail).
+  ```

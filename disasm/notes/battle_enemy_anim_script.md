@@ -1086,3 +1086,60 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   (a pose the ladder published on its last pass is not in VRAM yet: battle.c CtBattlePcTileHeld)
   (...its TILES: the cells stand where the published record puts them, ctAnimengPcBlitOn)
   ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+
+Detail that stood as comments in `src/battle.c` over the action script interpreter.
+
+* **The enemy attack's config switch, C1/44AF.** `144AF: LDA $AE93 / BNE ->144E0`; `144B4: LDA $CD4926,X / STA $9877
+  ...` (then `$987A/$987B/$987E/$9881/$9884` -- a stride-6 record); `144E0: LDA $CD4F26,X / STA $9877 ...` (the same
+  six fields out of the other table). X is the enemy id * 6 (GATO 31 / 34, the Hetake 2D / 14, the Beetle 19 / 35).
+* **The free-op scan's misreads (battleAscOpFree).** The scan walks bytes, so an operand byte that reads as
+  RTS/RTL/JMP misleads it. These handlers are free, each checked by disassembly: C1/56CC (op 1E) `STA $A56B,Y` = 99
+  6B A5: the 6B stops the scan before the `INC $A00F` at C1/56F5. C1/56FB (op 1F) `LDA $A56B,Y` = B9 6B A5: the same;
+  its INC is at C1/570E. C1/61EB (op 7C) `LDA $CD6D4C,X` = BF 4C 6D CD, and C1/61F5 (op 7D) `LDA $CD6DAC,X`: the 4C
+  reads as a JMP; the real `INC $A00F` is at C1/6213, after the JSL C7/0004. Every other handler is decided by the
+  ROM walk.
+* **The interpreter's frame cost.** One opcode per track per frame unless the handler sets the continue flag `$A00F`
+  (14CD7 `LDA $A00F / BNE 14CBF`); battleAscOpFree scans the handler for `INC $A00F`, as battleAnimOpLenRom scans for
+  the advance tail. Where op 01 closes the action it sets the window's length.
+* **C1/762E's mode table** (`TAY / ASL / TAX / JSR ($79D3,X)`, 64 entries, `python tools/romdis.py 1762E 0x2E6 1 0`):
+
+  ```
+  00-08 -> C1/7639  the live position of combatant $A014[mode]     (mode 0 = actor, 3 = primary victim)
+  09-11 -> C1/764A  that combatant's foot + its cursor offsets $9708/$9713 (its centre: `0C` = the victim's)
+  12    -> C1/767D  a bare RTS: $A2B0/$A2B2 keep the point the last resolve (or op) left there
+  13-15 -> C1/767E / 7686 / 768E  the midpoint of the actor ($A014) and role 3 / 1 / 2 ($A014,Y, Y = $84):
+                    `REP #21 / LDA $80 / ADC $84 / LSR` per axis, the positions zero-extended (16-bit, no wrap)
+  16    -> C1/76D8  the centroid of roles 0, 1, 2 ($A014-$A016): the 16-bit sum of the three $1D0C through C1/00D7
+                    (/ 3) into $A2B0 -- and $A2B2 := the same X sum / 3: C1/7739 reloads `LDA $80 / STA $B1 / LDA $81`,
+                    the X sum, where the Y sum sits in $82 (a ROM quirk, kept)
+  17    -> C1/774E  the point 0x18 px ahead of the running track's object: a combatant (`$A010 < 8`, X = $A014,X)
+                    `$AE = 18 / LDA $A34A,X / JSR C1/01F9` -> Y offset, `+40` -> X offset, added 8-bit to $1D23/$1D0C;
+                    an effect object (slot $A010 - 8) the same on $A355 and its $A250/$A240, the offsets zero-extended
+                    (`STZ $83 / STZ $85`) into a 16-bit add
+  18    -> C1/77D1  the literal (0x80, 0x80): `LDA #80 / STA $A2B0 / STA $A2B2` -- the arena's centre
+  19-1B -> C1/77DA  $99AF[mode-0x19] / $99B2[..] = that actor's dispatch position (its "home")
+  1C-23 -> C1/77EC  effect object mode-0x1C's position + its record's offsets
+  24-29, 32-3F -> C1/780B  the weighted point between two combatants
+  2A-31 -> C1/7901  $5D80[(mode-0x2A)*2] pair    = a script-computed stored point
+  ```
+  Every mode but 12 stores its point into `$A2B0/$A2B2` (battleAscResolve does it for all of them).
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **op 72 and the facing latch $A2B4** (`src/battle.c`):
+
+  ```
+  `72 tt`: the track's combatant's $96DB := the latch $A2B4 after the C1/75CC mode table (C1/79A1) ran on tt:
+    00-09  C1/75D7  $A2B4 := role[tt]'s own facing ($96DB[$A014[tt]])
+    0A-13  C1/75E3  $A2B4 := faceTab[atan2(self, role[tt-0x0A])] -- `72 0D` = face the victim, `72 0A` the actor
+    14-17  C1/760A  $A2B4 := the literal facing tt-0x14
+    18     C1/7612  $A2B4 := faceTab[atan2(self, (0x80,0x70))]
+    19-21  C1/7639  a POINT only ($A2B0/$A2B2 = role[tt]'s place); 22-23 C1/764A the same plus $9708/$9713
+  and C1/6006 / 6029 / 604E `LDA $A2B4` stores the latch whatever the mode: a point mode puts back the facing the last
+  mode wrote. Those four routines are its only writers and op 72 its only reader (the ROM's every STA/LDA $A2B4), so
+  the port keeps it in the WRAM image. MEASURED, playthrough leg 92 f49146-f49216 (the Flea fight): Frog turns LEFT
+  on the cartridge on such a store; read as inert, the port left him facing right (mirrored, ~70 frames).
+  ```

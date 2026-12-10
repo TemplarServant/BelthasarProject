@@ -76,3 +76,22 @@ drawing the enemy.
   mis-ported op 0x8C (disasm/notes/field_op8c_place_from_vars.md). The staged records and the five numbers are now
   the cartridge's: (33,183) (205,187) (80,127) (159,127) (120,127).
 * The enemies' white flash beside the frog (battle_effect_orbit.md 9).
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The extra effects, C1/EA6F -> C1/EB1C.** An effect whose $B2CC is non-zero runs CC:2A05[$B2CC*3] = (routine, $1C,
+  $1E) through the table C1/FA61 on the damage already in $AD89 (the element from $B190, the action's: a tech's
+  CC/1BEE[id*11], C1/D6A4). For example:
+  * 2  C1/EDBA  $AD89 = $AD89 * $1C / $1E (C1/C90B multiply, C1/C92A divide; X-Strike: 03 -> 02 05 04 = x5/4)
+  * 10 C1/EF39  the element: $B190 bit 7/6/5/4 picks resistance k, $B2CE = target block +3F+k: bit 7 -> $B1FC |= 40,
+    `AND #3F`, bit 6 -> -2, then $AD89 = $AD89 * 4 / $B2CE (Ice: 07 -> 0A 00 00)
+  * Not ported: any routine the port does not handle (traced, damage left as computed).
+* **The play-clock routine (EE27-EE6C).** `JSL C2/8002` = C2/84D2: the pad latch (C2/84EC + C2/8545, $F0-$FF: not
+  kept by the port's battle, whose NMI decodes only $F8 -- CtJoypadHeldWord) and C2/85AE, the play clock, one tick
+  more. It saves P and the whole A, so `LDA $0401 / TAX` takes the dispatcher's B = 0 (C1/EB1C TDC; C1/C90B ends
+  TDC): `$28` = the seconds (EE2B-EE2F), `$2A = 10` (EE31-EE34), C1/C92A; by the remainder `$32`: 0 -> C1/C1B2 (about
+  a tenth), 1-2 -> half, 3-4 -> as it is, 5-6 -> the word at $0000 halved + the damage (EE6C `LDA $0000`, the direct
+  page's scratch), 7-8 -> double, 9 -> triple (16 bits).

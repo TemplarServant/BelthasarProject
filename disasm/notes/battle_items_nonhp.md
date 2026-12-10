@@ -215,3 +215,46 @@ Dir: `%TEMP%/claude/C--Users-…-9e84b785-…/scratchpad/`
   cure/undead `0x1DB5E` (undead gate `0x1DB64`); restore handler `0x1DA37` (amount `0x1DA46`, full `0x1DA57`);
   revive loader `0x1D1D3` (`$16=b3&0x3F` `0x1D1E2`). ROM tables: names `CC/0B5E`, selector `CC/0ABC`, effect
   `CC/05CC`, group `CC/1BB5`, anim `CD/5C26`.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **Item restore delta (sec. 1/2).** The HP heal (Tonic) and the MP restore (Ether) share one pipeline -- a negative
+  delta staged into $B328 (writer C1/EC2F) and applied at the span end (curRes -= delta, clamped). HP amount = (b3 &
+  0x3F) * (b2 & 0x0F) from CC/05CC[sub*4] (C1/D1D3 + C1/DA46), MP amount 10 * (b2 & 0x0F) (C1/DAE3); (b2 & 0x0F) ==
+  0x0F means full. The target resource is b1: bit 7 curHP, bit 6 curMP (h->actItemMp picks the span-end lane). The
+  effect itself is chosen by b0 and runs at the dispatch (battleComputeItemEffect, C1/BF46).
+* **The ShowDamage records drawn by ops 0x50-0x55.** One 4-byte record per combatant (value word, kind byte $AD9E: 1
+  HP restore C1/DAC9 + C1/DD9E, 2 MP restore C1/DB54, 3 damage C1/DE6A, 5 miss C1/E904) at C1/E89F's index `$B1FD * 4
+  + $AD9B * 0x2C`. $AD9B picks the set, the number a ShowDamage op shows (C1/5B33 `LDA $9895 / AND #07`, CC/F829 = 00
+  2C 58 84 B0 DC); an Elixir raises it (C1/DACC) so its MP lands in set 1, shown by its script's `51`. FD/ACEE zeroes
+  $AD9B and all 0xB0 bytes ($AD9C..) at every command's dispatch (C1/BB29 item, C1/BC56 tech, C1/C01D physical,
+  C1/8835/8948/8BB4/8E88 enemy) and on the frame the action closes (the frame $A013 falls).
+* **C1/BF46, the item's effect,** chosen by CC/05CC[$B18C*4] byte 0 (C1/BF46-BF76). Every kind loops the victim list
+  $AD8E / $AD8D that C1/C1DD built from the item's group (one PC, or every seat for group 01: Lapis, Megalixir), last
+  victim first, each ending `DEC $AD8D / BNE`:
+  * bit 7: C1/D490 restore -- E9A3, then per victim E9B8, D1D3 ($16/$18/$1A := +3 & 3F, +2 & 0F, +1), DA37, D508
+  * bit 2: C1/D4AD cure -- E9A3, then per victim E9B8, D1F9 ($16 = +3; bit 7 un-deads), DB5E, and with bit 6 D1D3 +
+    DA37 (Revive's HP), D508
+  * bit 6: C1/D4D6 status -- E9A3, then per victim E9B8, D20A ($16 = +1 category, $18 = +2 mask), DBAA, $B200 := 0,
+    D508
+  * The restore and cure kinds store $B200 := 0 after the loop. The restore runs C1/DA37 whole (battleRestoreDA37: the
+    999 cap, the mod-50 / mod-10 draw, the records, the slots). Per victim: actTgtVal = the HP change (negative =
+    restored), actTgtMp = the MP restored; the span end applies them (battleApplyItemEffect).
+* **Item effects at the span end (sec. 3/5b).** The cure and un-dead run at the dispatch (battleComputeItemEffect ->
+  battleCureDB5E, C1/DB5E); only the HP/MP restore lands at the span end (battleApplyDamage for HP, the C1/ED1D/ED55
+  MP branch). A Revive clears the fallen ally's block+0x1D bit 7, so the ATB tick resumes her timer (C1:826B). A pure
+  cure (Heal) applies no HP/MP.
+* **C1/DA37 -- the restore,** with the loader's $16/$18/$1A (a tech: C1/D132 = the attacker's magic, the header's +1 &
+  1F, its +2; an item: C1/D1D3 = the record's +3 & 3F, +2 & 0F, +1):
+  * HP ($1A bit 7): $18 == 0F -> the target's maxHP (DA57) ; else $16 * $18 (C1/C90B), and a remainder mod 50
+    (C1/C92A) adds rand(0 .. $16-1) (AF22, base 0) ; a PC target is held to 999 (DA96-DAA7) ; staged as a heal ($B202
+    = 80), the kind-1 record at the set $AD9B, then `$AD9B = 1` (DACC) ;
+  * DAD1 INC $B2C7 ;
+  * MP ($1A bit 6): $18 == 0F -> maxMP ; else 10 * $18 (C1/C90B), a remainder mod 10 adds rand(0 .. $16-1) ; staged
+    with $B202 = C0 into the next slot, the kind-2 record ;
+  * DB57 STZ $AD9B / DEC $B2C7.
+  * The multiplies and divides run through battleMul16 / battleDiv32 so the direct page is left as the ROM leaves it
+    (the next AF22 divides with the $2E these leave).

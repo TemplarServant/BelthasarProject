@@ -144,3 +144,49 @@ started one entry on, and Lucca's last attack on the scouts was a crit (the join
 The port now does the routine's stores at the dispatch (`battleActionSpan`, the frame `$9877` is written): `$986F`,
 `$9870`, the metric through `battlePosMetric` (the mirrors, `$9893`, `$9872` and its direct page), the facing through
 `battleAtan2Dp` (`$D3-$E3`) into `$96DB,actor`, then the flood as before.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+
+* **`--asccensus` (debug): the PC anim scripts' opcode census.** Every PC script the ROM can dispatch -- the techs
+  (CD/45A6[tid*7] -> `$9877` -> CD/5EF0), the consumables (CD/5C26[sub*7] -> CD/63F0) and the physical selectors
+  (CD/5EC6) -- walked the way the interpreter walks them: the header's word-1 mask (the `$A0B3` = 0 dispatch) gives
+  the tracks MSB-first, each track runs to its 00/01-class terminator, a `1E ss` descends into CE/0000[ss*2] and a
+  `1F` returns (C1/56CC / C1/56FB). Lengths are battleAnimOpLenAt's -- the same function the live interpreter uses --
+  so an op it cannot size here stops the track there too. One line per distinct script: `asccensus <kind> <id>
+  sel=<$9877> CE/<ptr> tracks=<n> ops=<hex,...> stop=<op@CE/addr|->`, the op list in first-seen order.
+  tools/battle_asc_census.py classifies each op against battleAscTick's own cases.
+* **C1/4A71's verdict for the physical anim selector C1/49FF** (comment of `battleTargetWalkable`): can the attacker
+  walk to the target? The grid is CC/F110's, built just before (C1/4336 JSL): the arena image `$7BFD` copied to
+  `$7CFD`, then 0x40 on the cell of every combatant whose `$96F5,Y` is set, Y = 0..10 (3..13 with `$2989` bit 2).
+  C1/4A71 then puts 0x20 on the attacker's cell and 0xFF on the target's (one row up when they share a cell,
+  4AA5-4AAD) and floods from the attacker: wave `$94` = 1, 2, .. writes every free (0) neighbour -- up, down, left,
+  right, the cell offsets F0 / 10 / FF / 01 with an 8-bit wrap -- and a neighbour holding 0xFF counts a touch in
+  `$92`. A wave that touched ends the flood (C1/4B77 then traces the path, which this verdict does not need); one that
+  did not starts the next, until `$94` reaches 0x1F: `LDA #80 / STA $92` (4B71) -- unreachable, and C1/4A62 `LDA $92 /
+  BPL` turns that into `$9930` = 0. So the target must lie within 30 steps through free cells (e.g. the Dragon Tank's
+  head and grinder take the far variant).
+* **The physical's script, as the dispatch comment had it.** C1/442C `LDA $CD5EC6,X` + `LDA $CE0000,X` load it as
+  C1/4617 loads a tech's, and C1/4CA2 interprets it: the `1E 0A` super CE/D4C3 = `07 | 02 06 | 18 03 | 72 0D | 1F`
+  walks to the victim (op 18, C1/542D), `7C` posts the weapon sound, `03 31` swings, `1E 2A` CE/D776 slides home, and
+  the script's op 01 ends the action. The port's other route (the op-18 walker outside the script, the
+  arrival-anchored pose ladder, the sound and flash at observed offsets) runs only without a ROM.
+* **The selector's inputs.** CC/F63C = 01 00 00 01 01 01 01 (Marle/Lucca ranged = 0, others melee = 1). Marle's 0x0F
+  is her crit; her normal is 0x03 close / 0x02 far, the same damage.
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **a parked move op keeps its cursor** (`src/battle.c`):
+
+  ```
+  A parked move op keeps its cursor. The arm (C1/5008 / C1/63E3: `$A337 := 1`, `$A3A9,X := $8E` = the op's own
+  length) ends with `LDA #00 / JMP C1/75BB` -- the cursor stays on the op -- and every later visit re-tests
+  the service's finished flag: clear, advance 0 (C1/653B); set, `STZ $A337` and advance by $A3A9 (C1/63F0 ->
+  C1/6540). The finished flag is the service's (CF/F03E mode 0, CF/F087 mode 1; CF/F4B2 / CF/F503 for an
+  effect object): each tick steps and decrements the count, and the tick that zeroes it sets $A19D. A count that
+  is already zero steps nothing and sets $A19D on its first tick (CF/F045 `LDA $ABEB,X / BEQ ->F081`, CF/F091
+  `LDA $ABFE,X / BNE / JMP CF/F18B` -- which also zeroes $A4AF) -- so a zero-step slide still parks one tick.
+  (Slide-mid's arm, C1/7235, parks nothing: its count runs without $A337 and a later wait-move op holds the track.)
+  The tick (the rate divider CF/EFC2 / CF/EFF2 and the step) is battleAscMoverFrame's; what runs here is the op's
+  own visit, on the done flag the tick left.
+  ```

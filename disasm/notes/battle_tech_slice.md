@@ -503,3 +503,20 @@ own. The Wait-mode ATB gate `$99E0 = ($95DB in {1,2}) ? $99E1 : 0` now means wha
 — identical frames, spans, damage, HP and ids; verified line-by-line before pinning. Renders confirmed: at
 f218 (submenu open, pre-target-select) the tech panel still draws; at f260/f500 (post-confirm, mid-span) the
 strip shows the next chooser's command boxes and Crono's panel is gone.
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **The tech's target record.** A tech's target group ($9EE4 -> $960D at confirm) and base flags ($9EE5, bit 7 =
+  grey) come from CC:1ACB, two bytes per tech (0x75 techs). C1/C990 doubles the id, then C1/C9BC `LDA $CC1ACC,X / AND
+  #3F` and C1/C9C9 `LDA $CC1ACB,X` fill the menu record [id, group, flags, ...] at $9EE3. Not ported: C1/C264 reads
+  CC:1BB5[id] & 7F instead when the actor record's bit 6 is set. Groups battleBuildHitSet does not know stay
+  single-target.
+* **Tech damage (sec. 4, sec. T4), by the formula type at CC/213F[techId] + 5:**
+  * (a)  type 1, a PC physical tech (Cyclone): the physical pipeline with the tech's own header power (+9).
+  * (a2) type 3, a PC magic tech (Ice): C1/E203, base = pow * 12 * (level + magic) / 15 (block +0x12 / +0x39); the
+    target's magic defence (defsel 0x3C) is x5/2 (C1/E678) before the cut; + rand(0 .. magic*77/256), min-1 floor.
+  * (a3) type 6 (Frog Squash) and (a4) type 5 (Ayla's kicks).
+  * (b)  any other type: base 0, so the min-1 floor (C1/DCF0-DCF9) makes it 1. Traced as not ported.

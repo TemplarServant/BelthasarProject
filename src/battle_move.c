@@ -98,15 +98,11 @@ static void battleMvSegStartTrace(const CtBattleHost* h, int slot) {
                   BT_MVANGLE(h, slot) & 0xFF, BT_MVBASEX(h, slot), BT_MVBASEY(h, slot));
 }
 void battleMoveArm(CtBattleHost* h, int slot, int mode, int tgtCmb) {
-  // The arm is a request. $5E0D,X (mvReq) is what every arm site writes -- C1/9833 / C1/9891 (the AI decode,
-  // mode 0 included), C1/3793 (class 0) -- and the live mode $974A,X (mvMode) has one writer, the idle-tick walk's
-  // commit C1/3364 (battle_enemy_move_modes.md V19), 1..6 frames later at the next visit of the slot's group.
-  // (mvTarget is not written here: $5E15 -> $9752 is copied by the mode machine's own pass, C1/3742-374A, before any
-  // handler reads it.)
-  // $5E15,X itself is kept too: the attack's turn reads its target there (C1/99CE, battleAiTurn).
-  // (Not `$9752,X` itself: the mode machine's own pass copies `$5E15` -> `$9752` (C1/3742-374A, battleModeMachine3714),
-  // and until then the byte keeps the last target. MEASURED on the rule's cartridge, route leg 124: enemy 1's arm at
-  // f27755 (`$5E16` = FF) leaves `$9753` = 02 until C1/374D's FF on f27762; the port wrote its lead-PC stand-in, 00.)
+  // The arm is a request: $5E0D,X (mvReq) is what every arm site writes -- C1/9833 / C1/9891 (the AI decode, mode 0
+  // included), C1/3793 (class 0) -- and the live mode $974A,X (mvMode) has one writer, the idle-tick walk's commit
+  // C1/3364 (battle_enemy_move_modes.md V19), 1..6 frames later. $5E15,X is kept too (the attack's turn reads its target
+  // there, C1/99CE); `$9752,X` is not written here: the mode machine's own pass copies `$5E15` -> `$9752` (C1/3742-374A,
+  // battleModeMachine3714), and until then the byte keeps the last target.
   BT_MVREQ(h, slot) = mode; (void)tgtCmb;
   h->mem[0x5E15 + slot] = (uint8_t)tgtCmb;                          // C1/9833 / C1/9894 STA $5E15,X
 }
@@ -189,27 +185,15 @@ void battleArrive(CtBattleHost* h, int atk) {
   battleTrace(h, "enemy-arrive");
 }
 
-// The projected step against every other body -- C1/28B0. Y walks all 11 combatants: Y == self skipped, $96F5,Y == 0
-// (not present) skipped, $9FF7,Y bit 7 (hidden) skipped, $A5CD,Y bit 7 skipped (the anim script's flag, C1/5821/5835;
-// an airborne Avian carries it and blocks nobody); the caller's box (C1/285A on the projected position: X +-$971E,
-// Y -$9729..+8) vs Y's box; any overlap returns 0x80 (|1 when Y is an enemy), else 0. The verdict is the sign bit.
-// Approach handler (mode 1, C1/379A): re-base to the live pos, bearing = atan2(self -> live target); each invocation
-// first tests arrival (box overlap) -- overlap -> stop the mover and fire the deferred dispatch; else arm a fresh
-// 8-phase segment along the bearing (it chases the live target, re-based every 32 f segment).
-// Re-acquire handler (class 0, C1/3772 -- live modes 04 and 1A). It stands still while its condition is false:
-//   C1/3772  LDX $9C
-//   C1/3774  LDA $9829,X / BEQ ->RTS          no arrival latch -> nothing to re-acquire
-//   C1/3779  STZ $A5FD,X                      (the sixth of class 6's re-capture clears)
-//   C1/377C  LDA $9752,X / TAY                the move target
-//   C1/377F  LDA $1D0C,Y / CMP $9831,X / BNE ->3790
-//   C1/3788  LDA $1D23,Y / CMP $9839,X / BEQ ->RTS    victim still on the recorded foot -> nothing
-//   C1/3790  LDA $5E1D,X / STA $5E0D,X        hand the saved mode back
-//   C1/3796  STZ $9829,X                      and drop the arrival latch
-//
-// so an enemy that has arrived at its victim resumes its approach the moment that victim walks away. The other
-// half is class 4's settle (C1/3B45-3B58), which saves the mode and records the foot. The restore is a request
-// ($5E0D, mvReq), committed to the live mode $974A by C1/3364 (see battleMoveArm). Class 4 re-derives the settle on
-// every pass (C1/3B24-3B3E); it writes nothing sticky.
+// The projected step against every other body -- C1/28B0. Y walks all 11 combatants, skipping self, `$96F5,Y` == 0
+// (absent), `$9FF7,Y` bit 7 (hidden) and `$A5CD,Y` bit 7 (the anim script's flag, C1/5821/5835); the caller's box
+// (C1/285A: X +-$971E, Y -$9729..+8) against Y's; an overlap returns 0x80 (|1 when Y is an enemy), else 0.
+// Approach handler (mode 1, C1/379A): bearing = atan2(self -> live target); each invocation first tests arrival (box
+// overlap), else arms a fresh 8-phase segment along the bearing.
+// Re-acquire handler (class 0, C1/3772 -- live modes 04 and 1A): it stands still while `$9829,X` is clear or the
+// target $9752,X is still on the recorded foot ($9831/$9839,X); else C1/3790 hands the saved mode back (`$5E1D,X` ->
+// `$5E0D,X`, a request: battleMoveArm) and C1/3796 drops the arrival latch. Class 4's settle (C1/3B45-3B58) saves the
+// mode and records the foot. battle_enemy_move_modes.md.
 static void battleMoveReacquire(CtBattleHost* h, int slot) {
   uint8_t* s = h->mem;
   if (!BT_ENARRIVE(h, slot)) return;                                  // C1/3774 BEQ -> RTS -- before the store: an
@@ -326,23 +310,14 @@ static int battleBodyHit(const uint8_t* s) {                       // 0, or the 
   int hit = -1;
   return (battleBody28B0(s, &hit) & 0x80) ? hit + 1 : 0;
 }
-// Class 1 -- the approach, C1/379A..38BE. Per handler pass:
-//   C1/379C  STZ $A5FD,X
-//   C1/379F  $9791,X set -> the stored bearing $9786,X; else re-base $98AF/$98B7 := self, bearing := atan2(self ->
-//            target $9752,X) (C1/37AB-37C9)
-//   C1/37CC  $AE := 8; $9786,X := bearing; $8C/$8E := trig(bearing)*8 (the step); $96DE,X := C0/F700[bearing]
-//   C1/37F2  the live feet of target and self -> $A039/$A050
-//   C1/3813  the arrival test, by mode: dist2(self, target) = |dx|^2+|dy|^2 (C1/2B49-2BA3, the hardware multiply)
-//            against $9893: mode 1 -> 0x0400 (32 px, C1/2AEF), mode 2 -> 0x1000 (64 px, C1/2AFB), mode 3 ->
-//            0x0010 (4 px, C1/2B07); any other mode of this class -> arrived outright (C1/3827 BNE ->13831).
-//            <= arrives (C1/2BA5 CMP / BEQ / BCC).
-//   C1/3831  arrived: INC $9829,X; $5E1D := $5E0D; $9831/$9839 := the target's foot; STZ $98A7,X. Done.
-//   C1/3851  not arrived: the projected position self+step -> $A03C/$A053,X; its box (C1/285A); $9875 := (mode
-//            == 3); the arena grid C1/2926 -> blocked?; else, unless mode 3, every other body C1/28B0 -> blocked?
-//   C1/388D  blocked: bearing := ((bearing + 0x40) & 0xC0) -- quantized to the nearest axis; $9786,X := it;
-//            INC $9791,X (next pass uses it as is); STZ $98A7,X -- no segment this pass.
-//   C1/38AF  clear: STZ $9791,X; $98A7,X := 1 -- the segment starts (the phase is 0 from the last end, CF/F9A5).
-// There is no ready-hold and no box-overlap arrival: the distance law decides (GATO holds at 26 px: dist2 <= 0x400).
+// Class 1 -- the approach, C1/379A..38BE. Per pass: the stored bearing $9786,X while $9791,X is set, else re-base and
+// bearing := atan2(self -> target $9752,X) (C1/37AB-37C9); the step = trig(bearing)*8 (C1/37CC); the arrival test
+// C1/3813 by mode, dist2 (C1/2B49-2BA3) against $9893: mode 1 0x0400 (32 px, C1/2AEF), mode 2 0x1000 (64 px, C1/2AFB),
+// mode 3 0x0010 (4 px, C1/2B07), any other mode arrived outright. Arrived (C1/3831): INC $9829,X, $5E1D := $5E0D, the
+// target's foot into $9831/$9839. Else the projected box against the arena grid C1/2926 and, unless mode 3, every
+// other body C1/28B0: blocked (C1/388D) -> bearing := (bearing + 0x40) & 0xC0, INC $9791,X, no segment; clear
+// (C1/38AF) -> $98A7,X := 1. No ready-hold and no box-overlap arrival: the distance law decides. The listing:
+// battle_enemy_move_modes.md.
 static void battleMoveApproach(CtBattleHost* h, int slot) {
   uint8_t* s = h->mem;
   int x = slot, cmb = slot + 3;
@@ -411,15 +386,12 @@ static void battleMoveApproach(CtBattleHost* h, int slot) {
   // the 40-frame pass interval) continues from the re-based origin at its current phase (so the foot jumps, as in
   // the ROM), and a segment killed by a blocked pass resumes where its phase stopped.
 }
-// Return handler (mode 6, C1/3A3D; battle_ai_interp.md sec. 9):
-//   fresh pass ($9791 latch clear): away = atan2(victim->self); ref = victim.live + trig(away)*$AE
-//   ($AE = 0x40, or 0x80 when $A2B5 == 0x10) stored $A5E4/$A5EC; the per-quadrant crossed test on
-//   sign(self-ref) (C1/3ABC matrix) -> crossed => bearing += 0x80 (the reverse oscillation).
-//   latched pass: reuse the stored bearing (skip recompute/reverse).
-//   Every pass: settle when dist^2(self, ref) <= 0x10 (the 2B13 threshold; 4px) -> park + face front +
-//   the $9829 arrival latch. Else stage the 8px step; the arena grid test (C1/2926 over the step's box):
-//   blocked -> bearing = ((bearing + 0x40) >> 6) << 6 (axis-quantize, C1/3B90) + set the latch + no move
-//   this pass (the axis-pure dance segments); clear -> clear the latch + walk the segment.
+// Return handler (mode 6, C1/3A3D; battle_ai_interp.md sec. 9). A fresh pass ($9791 clear): away = atan2(victim ->
+// self), ref = victim.live + trig(away)*$AE ($AE = 0x40, or 0x80 when $A2B5 == 0x10) in $A5E4/$A5EC, and the
+// per-quadrant crossed test (C1/3ABC) reverses the bearing; a latched pass reuses the stored bearing. Every pass
+// settles at dist^2(self, ref) <= 0x10 (the 2B13 threshold), else stages the 8 px step against the arena grid C1/2926:
+// blocked -> the bearing axis-quantized (C1/3B90), the latch set, no move; clear -> the latch cleared, the segment
+// walked.
 static void battleMoveReturn(CtBattleHost* h, int slot) {
   uint8_t* s = h->mem;
   int x = slot, cmb = slot + 3;
@@ -505,19 +477,11 @@ static void battleMoveReturn(CtBattleHost* h, int slot) {
   s[0x80] = (uint8_t)cmb; s[0x81] = 0;                             // 13BBC-13BBF INX x3 / STX $80
 }
 
-// Wander handler (class 5, C1/3BC2 -- modes 0D/0E/0F), the Hetakes' movement. Its head is class 4's: realigned at
-// `JSR C1/0222` the two bodies agree for 0xA1 bytes (0x13ABC / 0x13C46, +0x3A), with the same operand setup ($D3/$D4
-// <- the move target $9752,X through $1D0C/$1D23, $D5/$D6 <- self $1D0F/$1D26,X, also the segment base $98AF/$98B7).
-// Three things differ:
-//   1. The reference radius: C1/3BF2 `LDA #20 / STA $A5FC`, then C1/3BF7-3C01 `LDA $A2B5 / CMP #0E / BNE /
-//      ASL $A5FC` -- 0x20, doubled to 0x40 for mode 0x0E only (class 4's is `#40`, doubled for mode 0x10). $A2B5 is
-//      the mode being dispatched (stored by C1/3752 just before `JSR ($3760,X)`, its single writer).
-//   2. The settle threshold: C1/3CBB calls C1/2B1F, not class 4's C1/2B13 -- entry stubs of one routine seeding
-//      $9893/$9894 = 0x0100 vs 0x0010, compared at 0x12BA5. So class 5 settles at dist^2 <= 0x0100 (16 px).
-//   3. Settled does not park: class 5 JMPs to C1/3D40, the orbit arm below. That is the wander.
-// The far arm is class 4's tail (0x13B62 / 0x13CD4, +29) with two edits: class 5 inserts `LDA $A2B5 / CMP #0F /
-// BNE +5 / LDA #01 / STA $9875` after the STZ $9875, and its second-probe skip compares #0F where class 4 compares
-// #03. Plus the mode-0x0D park at C1/3CC6-3CD2.
+// Wander handler (class 5, C1/3BC2 -- modes 0D/0E/0F), the Hetakes' movement. Its head is class 4's (the same operand
+// setup: $D3/$D4 <- the target $9752,X through $1D0C/$1D23, $D5/$D6 <- self) with three differences: the reference
+// radius 0x20, doubled for mode 0x0E only (C1/3BF2-3C01 on $A2B5); the settle threshold dist^2 <= 0x0100 (C1/3CBB
+// calls C1/2B1F, not C1/2B13); and settled does not park but JMPs to the orbit arm C1/3D40. The far arm is class 4's
+// tail with the mode-0x0F `$9875` edits, plus the mode-0x0D park at C1/3CC6-3CD2. battle_enemy_move_modes.md.
 static void battleMoveWander(CtBattleHost* h, int slot) {
   uint8_t* s = h->mem;
   int x = slot, cmb = slot + 3;
@@ -629,19 +593,11 @@ static void battleMoveWander(CtBattleHost* h, int slot) {
   s[0x80] = (uint8_t)cmb; s[0x81] = 0;                             // 13D3A-13D3D INX x3 / STX $80
 }
 
-// Formation handler (class 6, C1/3E33 -- modes 0A/0B/0C): the orbit family of class 5, with three differences:
-//   1. It orbits a remembered centre, not the live target. On its first pass since any other class ran (C1/3E41
-//      `LDA $A5FD,X / BNE`) it captures centre = (selfX, selfY + 0x10) into $A605/$A60D,X, seeds its angle $A615,X
-//      to 0xC0 and its direction $A61D,X to 0. Six handlers clear $A5FD,X (classes 0-5, `STZ $A5FD,X` at
-//      C1/3779/379C/38C1/395B/3A3F/3BC4) and only C1/3E46 sets it, so a pass of any other class makes it re-capture.
-//   2. The orbit is an ellipse: C1/3E86 puts the radius in $AE for Y, C1/3E99 `LDA $A625 / ADC #20` radius+0x20 for
-//      X. The radius is 0x20, halved to 0x10 for mode 0x0A (C1/3E80 `LSR $A625`; class 5 doubles for its special
-//      mode), so mode 0x0A sweeps an ellipse of 0x10 by 0x30.
-//   3. Blocked backs off first: C1/3F1A loads 0x58 (0x30 for mode 0x0A) and C1/3F30/3F38 subtracts it from the angle
-//      when the direction is 0, adds it when 1, then C1/3F46 flips the direction (class 5's flip, C1/3E24, has no
-//      rewind).
-// The angle persists in $A615,X across passes (class 5 recomputes it from the target). In battle this handler is the
-// only writer of $A605/$A60D/$A615/$A61D/$A625.
+// Formation handler (class 6, C1/3E33 -- modes 0A/0B/0C): class 5's orbit family around a remembered centre, captured
+// on its first pass since any other class ran (C1/3E41 `LDA $A5FD,X / BNE`): centre = (selfX, selfY + 0x10) in
+// $A605/$A60D,X, angle $A615,X = 0xC0, direction $A61D,X = 0. The orbit is an ellipse (C1/3E86 the radius for Y,
+// C1/3E99 radius + 0x20 for X; 0x20, halved for mode 0x0A at C1/3E80), and blocked backs off first (C1/3F1A: 0x58, or
+// 0x30 for mode 0x0A, off the angle by C1/3F30/3F38, then C1/3F46 flips the direction). battle_enemy_move_modes.md.
 static void battleMoveFormation(CtBattleHost* h, int slot) {
   uint8_t* s = h->mem;
   int x = slot, cmb = slot + 3;
@@ -694,17 +650,11 @@ static void battleMoveFormation(CtBattleHost* h, int slot) {
 }
 
 // ---- Classes 2, 3, 7 and 8 (C1/38BF, C1/3959, C1/3F5A, C1/4021; `ct.exe --sweepmoveclass` checks them) ----
-// They are not parameters of class 1:
-//   * class 1 keeps a stored bearing while $9791,X is set; 2, 3, 7 and 8 always re-base and re-aim.
-//   * class 1 arms $98A7,X at the end, on the clear path; 2, 3, 7 and 8 arm it before the tests and only disarm it
-//     on the stop path.
-//   * class 1 stops on a distance threshold and deflects when blocked (bearing += $40 snapped to $C0, INC $9791,X).
-//     Class 2 has no distance test: a block is its arrival. Class 3 stops on a block or when the quantised axis
-//     coordinate matches. Class 7 stops on a block only.
-//   * classes 7 and 8 do not `STZ $A5FD,X` (C1/3F5A opens `A6 9C BD 0F 1D`, with no `9E FD A5`), and class 8 has
-//     no step, no box, no collision test and no arrival.
-// The class table CC/FBAB[0x00..0x1F] (`python tools/romdis.py 0xCFBAB 32`): class 2 = modes 07/1B/1E/1F, class 3 =
-// 08/09, class 7 = 11..18 and class 8 = 19 alone. Class 7's `else` arm is mode 0x18.
+// Not parameters of class 1: they always re-base and re-aim, arm $98A7,X before the tests and disarm it only on the
+// stop path. Class 2 has no distance test (a block is its arrival), class 3 stops on a block or when the quantised
+// axis coordinate matches, class 7 on a block only; 7 and 8 do not `STZ $A5FD,X`, and class 8 has no step, box,
+// collision test or arrival. The class table CC/FBAB: class 2 = modes 07/1B/1E/1F, 3 = 08/09, 7 = 11..18 (its `else`
+// arm is mode 0x18), 8 = 19. battle_enemy_move_modes.md.
 
 // The tail classes 2, 3 and 7 share: commit the projected step into the C1/283D mirror, box it, and run
 // the two collision tests. Returns 1 when the step is blocked (grid or body), 0 when it is clear.
@@ -872,23 +822,15 @@ int CtBattleMoveClassProbe(uint8_t* mem, int slot) {
 // mover is frozen with the rest of C1/4090). Runs for every armed enemy slot; inert until an approach/return
 // is armed (mvMode 0).
 static void battleModeMachine3714(CtBattleHost* h, int holdCmb);   // C1/3714 (below)
-// CF/EFAF + CF/F978, the NMI's stepper: `LDA $A013 / BNE / LDA $A0FD / BEQ -> JMP CF/F978`, then per slot `LDA $98A7,X /
-// BEQ next / DEC $9819,X / BNE next / reload from $9742,X / phase += $98C2,X` and the foot from the base. It reads the
-// segment's flag and nothing else: no presence, no mode, no Wait submenu ($99E0 is C1/3714's), and it is not behind the
-// main loop's CD/0009 -- an action's close tail and the effect teardown leave the walkers stepping (a return segment
-// in flight steps on the frame after `$A013 = 0`, while C1/3714's counter $9897 is still frozen).
-// CF/F9D3, the parts' link (the NMI chain's CF/E75C `LDA $AA63 / BEQ / JSR CF/F9D3`, every frame, after the stepper
-// and the action's movers): `LDA $A002 / TAY`, then for X = 7..0 with `$96F8,X` set: `$1D0F,X = $1D0F,Y + $AA64,X`,
-// `$1D26,X = $1D26,Y + $AA6C,X` -- a multi-part boss's pieces (e.g. Zombor's halves) stand where the master stands,
-// plus their staged offsets.
-// THE MAIN LOOP'S FOOT WRITES AGAINST THE NMI CHAIN. A frame is its NMI chain -- CF/E748 `JSR CF/EFAF` (the movers), CF/E753
-// `JSR CF/ECC2` (the effect objects' links), CF/E761 `JSR CF/F9D3` (the parts' link), CF/E778 `JSR CF/E83A` (the compose)
-// -- and then the main loop's iteration, whose script is the only main-loop writer of a foot inside an action: C1/5631-
-// 564A (ops 19 / 1A / 1B, the teleport) and C1/6D43-6D4C / C1/6DEF-6DF8 (ops C0-C3 on a combatant, the orbit arm).
-// So every consumer in the chain reads such a foot as it stood BEFORE the write and takes the new one on the next
-// frame's pass. The port runs the script ahead of its links and its compose, so each script store marks the combatant
-// (battleAscFootMark: gOamPosScript, the foot of before in gOamPreX / gOamPreY) and the chain's consumers read through
-// battleNmiFootX / battleNmiFootY.
+// CF/EFAF + CF/F978, the NMI's stepper: `LDA $A013 / BNE / LDA $A0FD / BEQ -> JMP CF/F978`, then per slot `LDA $98A7,X
+// / BEQ next / DEC $9819,X / BNE next / reload from $9742,X / phase += $98C2,X` and the foot from the base. It reads
+// the segment's flag and nothing else (no presence, no mode, no $99E0), and it is not behind the main loop's CD/0009.
+// CF/F9D3, the parts' link (CF/E75C `LDA $AA63 / BEQ / JSR CF/F9D3`, after the stepper and the action's movers): `LDA
+// $A002 / TAY`, then for X = 7..0 with `$96F8,X` set `$1D0F,X = $1D0F,Y + $AA64,X`, `$1D26,X = $1D26,Y + $AA6C,X`.
+// The main loop's foot writes inside an action (C1/5631-564A, ops 19 / 1A / 1B; C1/6D43-6D4C / C1/6DEF-6DF8, ops
+// C0-C3) come after the frame's NMI chain (CF/E748, CF/E753, CF/E761, CF/E778), so each script store marks the
+// combatant (battleAscFootMark) and the chain's consumers read the foot of before through battleNmiFootX /
+// battleNmiFootY. battle_picture_lags.md.
 static int battleNmiFootMarked(const CtBattleHost* h, int c) {
   return c >= 0 && c < 11 && gOamPreOwner == h && gOamPreF == h->frames && (gOamPosScript & (1 << c));
 }
@@ -916,14 +858,11 @@ void battleMoveStepper(CtBattleHost* h) {
   // work: its `STZ $A0FD` lands after this frame's NMI, which still read $A0FD set. The walkers step from the next NMI
   // (leg 25: the cartridge's first step one frame after the clear, and C1/3714's handler reading that step's old mirror).
   if (h->deathHeadF == (int)h->frames) return;
-  // The $9897 cadence clock (writer C1:3727): every counter decrements on the ROM's 4-of-5 frame pattern (~1.25 real
-  // f/count) from combat-live, free-running whatever the armed mode.
-  // The mover runs before the handler pass within a frame. CF/F978 is the per-frame service path's loop (JMP from
-  // CF/EFBA): `LDA $98A7,X / BEQ next / DEC $9819,X / BNE next / reload from $9742,X / phase += $98C2,X`. On the frame a
+  // The $9897 cadence clock (writer C1:3727) decrements on the ROM's 4-of-5 frame pattern from combat-live, whatever the
+  // armed mode. The mover runs before the handler pass within a frame (CF/F978, JMP from CF/EFBA): on the frame a
   // handler starts a segment ($98A7,X := 1 at C1/3F52) the counter is not decremented, so the first step lands 4 frames
-  // later. So all slots' movers run first, then the passes.
-  // CF/EFAF-EFBA: with $A013 clear the walkers run unless C1/4058 has counted $A0FD up (the main loop's head C1/1073
-  // zeroes it) -- not for the whole turn: an enemy's name box (CD/0295, before C1/4058) leaves them walking.
+  // later. CF/EFAF-EFBA: with $A013 clear the walkers run unless C1/4058 has counted $A0FD up (the main loop's head
+  // C1/1073 zeroes it) -- an enemy's name box (CD/0295, before C1/4058) leaves them walking.
   for (int slot = 0; slot < 8; slot++) {
     int cmb = slot + 3;
     // CF/F97D-F982 `LDX $C6 / LDA $98A7,X / BEQ next`: the stepper reads the segment's flag, never the mode, so a
@@ -1013,13 +952,11 @@ int CtBattleModeMachineProbe(uint8_t* mem) {
   battleModeMachine3714(&scratch, -1);
   return 0;
 }
-// The end of an enemy's turn: C1/8E4A's step (the action ran inside the turn, so the ROM steps the entry when it
-// returns) and C1/881C's eval, which runs for him because the turn cleared his $B2B6 (battleAiTurn). Also the
-// tail of a turn with no action (stepped in battleAiTurn) and of a reactive counter (C1/8780's C1/8CF9 clears
-// $B2B6 too and skips the step). The eval walks the conditions with their RNG draws.
-// C1/864B `LDA $B2C0 / BEQ`: a turn whose victims armed their counters goes to the counter loop (C1/8650-8814) and reaches
-// C1/881C only at its end -- the eval (and its RNG draws) waits for every counter, decoded or acted (leg 109: enemy 9's
-// eval drew before enemy 7's counter picked its target, and the counter hit Marle instead of Crono).
+// The end of an enemy's turn: C1/8E4A's step (the ROM steps the entry when the action returns) and C1/881C's eval,
+// which runs for him because the turn cleared his $B2B6 (battleAiTurn); also the tail of a turn with no action and of
+// a reactive counter (C1/8780's C1/8CF9 clears $B2B6 too and skips the step). C1/864B `LDA $B2C0 / BEQ`: a turn whose
+// victims armed their counters goes to the counter loop (C1/8650-8814) and reaches C1/881C only at its end, so the
+// eval and its RNG draws wait for every counter. battle_counter_gating.md.
 int battleCountersPending(const CtBattleHost* h) {
   if (gEarlyScan) return 1;                                        // C1/B762's scan first: C1/881C after it (below)
   for (int k = 0; k < 8; k++) if (h->enCounterDelay[k] > 0) return 1;
@@ -1031,10 +968,8 @@ int battleCountersPending(const CtBattleHost* h) {
 // 04 05 06 stayed behind the attack's 05, and the counter arm C1/8629 copied slot 6 into `$B3AC`).
 void battleTail881C(CtBattleHost* h) {
   // C1/881C opens with `JSR C1/AC5E` -- the death scan, each corpse's whole CD/0043 holding the main thread -- and only
-  // then tests `$24` and evaluates: with a routine queued or running (and not C1/B762's early scan, whose corpses are
-  // gone before the counter loop) the tail waits for the last one's return (battleAdvanceDissolves). MEASURED, the
-  // ending's leg e13 (1D3, the fourth replica fight, f13782): C1/881C and C1/AC75 on the kill's close, C1/8C09 only on
-  // f13845, after the dissolve, with its draw on `$26`; the port evaluated on the close's frame.
+  // then tests `$24` and evaluates: with a routine queued or running (and not C1/B762's early scan) the tail waits for
+  // the last one's return (battleAdvanceDissolves). battle_death_dissolve_order.md.
   if (!gEarlyScan) for (int k = 0; k < 8; k++) if (h->dissolveActive[k]) { gTailPend = 1; return; }
   gTailPend = 0; battleBgSwapReset();
   if (!h->mem[0x24]) battleAiEvalAll(h);                           // C1/8822-8826

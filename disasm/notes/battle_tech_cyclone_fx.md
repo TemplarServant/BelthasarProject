@@ -165,3 +165,20 @@ no hit set, damage or span. Pinned as `field-battle-tech-cyclone-fx`; re-pinned
 | F2 | **Whether the plateau is a true half or a table.** 0.473–0.485 across palettes is consistent with a ÷2 plus rounding, but the per-entry rounding rule was not derived. | diff a single palette entry's bright/dark pairs against a ÷2 model |
 | F3 | **Other techs.** Only Cyclone (and, previously, the song) is measured. Ice draws its crystals with no darken in the captures we have, but its curve was not sampled. | run §1.2's `cyccurve.py` on the Ice cast |
 | F4 | **The HUD strip.** The oracle's BG1 command frame darkens with the BG palettes; our HUD is a monolithic byte-pinned bake with no BG1-vs-readout split, so it stays bright — the same documented residual the song pass carries. | split the HUD bake into chrome vs read-out |
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **the blink, op 6C (C1/5F13)** (`src/battle.c`):
+
+  ```
+  ---- The blink, op 0x6C = C1/5F13 (`6C k n`, three bytes). `$8E = 3`; with `$5D80 == 0` it is op 6A's body
+  (C1/5E8B) and advances 3 -- the loop's exit. Otherwise an effect track (>= 8) just advances 3 (C1/5F95);
+  track 4 walks the $A018 list and any other track takes its own combatant: per combatant X, a non-zero
+  `$A17C,X` counts down (C1/5F3E); a zero one reloads to n, clears `$8E` and flips `$A187,X` -- to 1: op 69's
+  body from C1/5DDC with k (free: INC $A00F, advance $8E = 0, so the same op runs again at once and counts
+  the new n down); to 0: op 6A's (advance 0, the frame spent) -- and the walk ends there (the JMPs). A walk
+  that toggles nothing ends at C1/5F91 `TDC`: stay, the frame spent. So `6C 00 04` is four frames white and
+  five normal.
+  ```

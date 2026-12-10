@@ -427,3 +427,47 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   A published ladder pose owns the seat, so none of the hand-offs below apply while it is up: in the ROM the idle
   stepper does not run again until the window ends.
   ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **No fallen pose at the HP write.** C1/ECDB-ED15 sets the dead flag and nothing else. The fallen pose D1:5F42[cid *
+  4 + facing] has three readers in the ROM, C1/4163 / 4184 / 41A5 -- the action close's walk of the doomed seats
+  (C1/414E-41AC: CtBattlePcLadderFallen at the close). MEASURED on the rule's cartridge, playthrough leg 154 (Marle
+  felled in Spekkio's fight): `$9907` 4E by C1:1C69 on f24304, the close's; the port published it with the HP write
+  on f24281 and drew her down 22 pictures early (531 px on f24300; her scythe's tip 17 px on f25200, a pose apart
+  from there).
+* **The fallen PC's gauge** goes empty in the dead-flag sweep's PC arm, C1/B392 `$9F22 = $99DD = $AFAB = $B158` --
+  battleDeadFlagOne -- which runs in the ATB handler's tail right after the action that killed him, C1/8626; a
+  lifeline revive takes that arm's place and leaves the gauge alone.
+
+Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+
+* **the fallen pose at C1/414E** (`src/battle.c`):
+
+  ```
+  C1/414E-41AC, after that wait: each flagged seat's fallen pose D1:5F42[char * 4 + facing] through C1/1C4A, the
+  flag cleared, then `LDA #02 / STA $A118` (the NMI's countdown to the seats' tile upload, CF/E510) and the two
+  waits C1/41B4 / C1/41B7 to `STZ $A013` -- so a PC the action kills is down two rows before its HP is written.
+  MEASURED on the rule's cartridge, playthrough leg 29 (the ball's hit on Lucca, 1 HP): `$9876` 01 on f1653, the
+  wipe on f1655 (CC:F0EC), `$9908` 40 by C1:1C69 on f1656, `$5EB0` 0000 (C1:ED12) and `$A013` 00 on f1658; her
+  fallen picture from f1659. The port published the pose with the HP write (two pictures late, 503 px each).
+  ```
+
+* **the $A09B staging (CF/FBB8)** (`src/battle.c`):
+
+  ```
+  (JSL FD/B223, the $AE6D identity, is C1/FDA5's: battleCombatStart, after FD/A982's clear in stageAll.)
+  CF/FBB8-FBE1, between the wipe and the loaders' `JML C1/8000`:
+      LDA $7F00BA / AND #01 / STA $A0A6 / BEQ ->FBE1        the feature gate
+      LDY #0002 / loop: LDA $2980,Y / AND #07 / TAX / LDA $7F00B4,X / STA $A09B,Y / DEY / BPL loop
+      LDA $7F00BA / AND #02 / EOR #02 / STA $A0A7
+  $A09B,seat = the per-character field flag $7F00B4[charId] (no presence test: an empty seat's 0x80 & 7 = 0
+  reads Crono's). Its battle readers: the two pose-ladder arms (C1/34E4, C1/35B7: non-zero -> window 0), the
+  status scan (C1/2F99: non-zero -> pose class 0, no icon), C1/3037, C1/FB13 and the command menu (C1/205F
+  .. C1/2748). Its only writers outside this staging are the menu's zeroing (C2/9D11, a character < 6 while
+  $0077 == 0); what raises it is not located in this image (the bank-F4 `TSB $A09B` hit is data). The port
+  stages the bytes as the ROM does and gates on them.
+  ```

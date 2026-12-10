@@ -581,3 +581,24 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   One 8x8 4bpp OBJ tile blit at (x,y), palette = ctBattleFxDigitPal (OBJ pal0, shared by the damage digits and the
   "MISS" glyph, battle_actionfx.md P1.1 / battle_miss_evade.md sec. 2). idx 0 = clear.
   ```
+
+## Source notes (moved out of the source, 2026-12-10)
+
+Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+
+
+* **Action feedback: the deferred action window (item 1, part 2).** On dispatch the damage is computed and a window
+  opens ($95DB = 1, the S2 action gate); at the strike frame the damage applies, a damage-number popup spawns and the
+  target's hurt flash starts; at the window end the actor's timer reloads (C1/BCEB) and $95DB clears. During the
+  window the ATB timers keep counting and PCs keep enqueueing (CtBattleTick steps C/E), but no new turn dispatches
+  ($95D5 reads FF). Offsets are render frames, not the 2.5 f/tick logic gate. F8 / CT_BATTLE_DEBUGEND still end the
+  battle from any window state (step A runs first). The window timeline comes from the baked trajectories (addendum
+  A2/A3). Crono (A2.1, the 7-pose ladder ctCronoAttackTraj): the window opens at the swing's A1 approach (table index
+  7), so rel 0 plays A1; idx = rel + CT_CRONO_ATK_IDX0. Strike = the A4 onset, rel 29; the swing ends at the snap to
+  idle, rel 79.
+* **The arrival-anchored PC physical (battle_pc_attack_sequencing.md sec. 4).** Op 0x18 (walk to target) parks the CE
+  script thread: while the walker lives, both the arm path (C1/54BE -> JMP C1/560C) and the per-segment path (C1/55FC
+  -> BRA 1560C) land on `LDA #00 / JMP C1/75BB`, advancing the script cursor by zero; only the stop probe takes
+  C1/55FE (`STZ $A15B,X`) -> C1/5603 (`LDA $A4F0,X`, the op's length) and lets the thread go on. So the CT_PC_ACT_*
+  constants count from the arrival, except the first three (from dispatch). They are observed constants; the dossier
+  has the captures.
