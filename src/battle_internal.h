@@ -310,4 +310,26 @@ void battleGridF110(const uint8_t* s, uint8_t* g);
 
 void battleUploadService(CtBattleHost* h);
 
+// ---- shared with battle_pc.c ----
+#define CT_PC_ATK_ARM         22  /* dispatch -> `02 06` run armed + `18 03` walk armed ($A15B=1)  [PREROLL+1] */
+
+#define CT_PC_ATK_RET_STEP0   49  /* arrival -> the first `98 02 19` travel frame at +4 px/f (the op is first
+                                     visited, and parks, at +47/48) */
+
+#define CT_PC_ATK_SPANEND    102  /* arrival -> $A013 <- 0: spanEnd = popup + CT_FX_POPUP_LIFE (58) + CT_ACT_TAIL_PC (5),
+                                     popup = arrival + 30 + play05(victim), play05 = the run length of the victim
+                                     block's `03 05` play-once at CE/D433. 102 is the play05 = 9 case. Not ported:
+                                     reading play05 from the victim's pose script (battle_animeng_script.md); other
+                                     victims keep a +-4 f residual. */
+
+                                //   Note: not the slash-1 pose at A+19; the event and the pose are on different clocks.
+#define CT_CRONO_CRIT_LEAP0  23 // dispatch -> the leap's first travel frame (the windup pose onset); Crono holds
+
+                                //   home through the pre-leap idle hold.
+#define CT_CRONO_CRIT_RET_ARM  92 // A -> `98 02 19` armed (IP CE/D781)
+
+#define CT_CRONO_CRIT_RET_GAP   2 // arm -> the first position change
+
+#define CT_CRONO_CRIT_SNAP_HOLD 8 // R -> the `1B 19` snap
+
 #endif

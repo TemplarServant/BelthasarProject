@@ -96,6 +96,7 @@ ambient-object block layout), `seq_wram.h` (the `$C3` stages' 16-bit WRAM access
 | `battle_victory.c` | What a won fight pays: the level-up C1/F623, the tech pass C1/F205, the drops, the rewards and the results message machine CD/01B3. |
 | `battle_timing.c` | The action-timing layer of the anim scripts: an opcode's length and class from its handler, the parse, and an action's span. |
 | `battle_walk.c` | The idle walk of a fight: the PC group's and the enemies' roster walk C1/2DA9, the pose gather C1/1C4A, and the walk's seeds and probes. |
+| `battle_pc.c` | A PC's physical: the walk to the target, the bank-CE engage choreography on mvLive, and the linear slide every move op shares (C1/6299, CF/F113). |
 | `battle_ai.c` | The enemy AI interpreter (CC/8B08's scripts: conditions, the action cursor, targeting and its redirects, the counter turn). `battle_ai.h` is what `battle.c` calls; `battle_internal.h` is what the module's files use of `battle.c`; `battle_rom.h` holds the offsets of the ROM tables the module reads. |
 | `menu.c` | The X-menu screens, shops and the load screen; the save write and load (`FF/FA..`). |
 | `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |

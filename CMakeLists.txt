@@ -43,7 +43,7 @@ set(CT_SRC_SEQ src/seq_stage.c src/seq_stagelib.c src/seq_race.c src/seq_racepic
                src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c src/seq_gwarp.c)
 # The engine: the scene renderer and its data, the field VM, the overworld, the battle, the menus.
 set(CT_SRC_ENGINE src/scene.c src/lz.c src/assets.c src/ct_vm.c src/collision.c src/player.c src/world.c src/vwf.c
-                  src/battle.c src/battle_ai.c src/battle_effects.c src/battle_move.c src/battle_formula.c src/battle_hud.c src/battle_script.c src/battle_command.c src/battle_status.c src/battle_victory.c src/battle_timing.c src/battle_walk.c src/objslot.c src/tileanim.c src/menu.c src/menu_cost.c src/field_cost.c src/oam.c
+                  src/battle.c src/battle_ai.c src/battle_effects.c src/battle_move.c src/battle_formula.c src/battle_hud.c src/battle_script.c src/battle_command.c src/battle_status.c src/battle_victory.c src/battle_timing.c src/battle_walk.c src/battle_pc.c src/objslot.c src/tileanim.c src/menu.c src/menu_cost.c src/field_cost.c src/oam.c
                   src/debug_sections.c)
 # The host's presentation: the options, the picture (SDL_Renderer / OpenGL / Vulkan), the frames between, the
 # widescreen and its art.
@@ -124,7 +124,7 @@ add_executable(ct
   src/sound/mixer.c src/sound/mixer_dsp.c src/sound/mixer_replay.c   # --mixreplay: the native mixer against the vendored S-DSP
   src/field_cost.c   # ct_vm.c: the load's object pass, priced op by op (ct_vm_op_cycles)
   src/menu.c src/menu_cost.c   # --shadow: the inventory routines C2/8791 / C2/87D5 (ct_shadow.c)
-  src/battle.c src/battle_ai.c src/battle_effects.c src/battle_move.c src/battle_formula.c src/battle_hud.c src/battle_script.c src/battle_command.c src/battle_status.c src/battle_victory.c src/battle_timing.c src/battle_walk.c   # --sweepaitarget: the first bank-$C1 micro-execution harness needs the battle port
+  src/battle.c src/battle_ai.c src/battle_effects.c src/battle_move.c src/battle_formula.c src/battle_hud.c src/battle_script.c src/battle_command.c src/battle_status.c src/battle_victory.c src/battle_timing.c src/battle_walk.c src/battle_pc.c   # --sweepaitarget: the first bank-$C1 micro-execution harness needs the battle port
   src/objslot.c  # FD/E39C, the palette-effect records -- one body for the battle and the field VM
   src/tileanim.c # FD/DE98 + FD/E022, the field's animated BG tiles (--sweepbganim)
   src/hdma_table.c # FD/C2C1, the field's HDMA table builder, native (--hdmabuild); src/xlat/hdma_fd.c stays here as its reference (--hdmafuzz)
