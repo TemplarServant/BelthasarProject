@@ -247,4 +247,62 @@ extern const uint16_t kPcBlock[3];
 
 void battleModuleTail(CtBattleHost* h, int path);
 
+// ---- shared with battle_timing.c ----
+#define CT_CRONO_CRIT_SPANEND 146 // A -> $A013 <- 0; = A+83 (the `50` popup birth) + 58 + 5.
+
+// CT_GATO_WINDOW (rel: rear-up start -> return to idle, A3.1) is declared in battle.h: the shared length an enemy's
+// action animates before it idles, also used by field.c's Hetake leap-arc render (battle_scenario2.md T1.4).
+// ---- The $A013 action-freeze span (battle_loop.md sec. I; battle_span_emergence.md sec. 0.2) ----
+// The `$9876`-gated loop C1/4090 runs the interpreter C1/4CA2 once a frame; span = WINDUP + POPUP (CT_FX_POPUP_LIFE) +
+// TAIL (CT_ACT_TAIL_*). The windup is not ported, so the totals are pinned per `$9877` (set at dispatch: PC C1:43FF,
+// GATO C1/44AF; battleActionSpan). The HP lands on the span's last frame (C1:ED1A).
+#define CT_SPAN_PC_NORMAL  125  // $9877=0x00 (Crono melee, C1:4340 close) / 0x03 (Marle close melee,
+
+                                //   battle_polish3.md sec. 3.1): the dist^2 <= 40^2 close variant.
+#define CT_SPAN_PC_RANGED  137  // $9877=0x02 -> CD/5FF0[0x02]=CD/6E83: Marle's ranged crossbow (dist^2 > 40^2,
+
+                                //   battle_polish3.md sec. 3.1; the same damage as her close 0x03, anim/span only).
+#define CT_SPAN_PC_RANGED_CRIT 146 // $9877=0x0F -> CD/5FF0[0x0F]=CD/7164: Marle's crit crossbow (battle_crit.md sec. C,
+
+                                //   battle_span_emergence.md sec. 4.5; range independent). 0x0F = CD/400E[1]; no
+                                //   whole-screen flash (sec. C.3).
+#define CT_SPAN_PC_CRIT    177  // $9877=0x01 -> CD/5FF0[0x01]=CD/6E4A: Crono's crit anim (battle_crit.md sec. C).
+
+#define CT_SPAN_GATO_A     157  // $9877=0x31 (C1:44BB, $AE93==0, first turn), sec. I
+
+#define CT_SPAN_GATO_B     224  // $9877=0x34 (C1:44E7, $AE93!=0, later turns). Note: the reconstruction is a range,
+
+                                //   222-226 (windup 157..161, the flurry's pose/mover residual, + 58 + 7;
+                                //   battle_span_emergence.md sec. 0.2 vs sec. 4.2). 224 is the midpoint, kept until
+                                //   the windup emerges; the dossier does not support pinning 226.
+#define CT_SPAN_GATO_SPEC  311  // $9877=0x10 (C1:469A, GATO's song / special), sec. I. Not reached in a mash fight.
+
+#define CT_SPAN_ENEMY_AVG  202  // other enemies (no per-attack $9877 pin): the GATO spans' average (157+226+222)/3,
+
+                                //   pinned as the copyFreeze spans are.
+#define CT_SPAN_PC_TECH_CYCLONE 313 // battle_tech_slice.md sec. 3.3: Cyclone's span (windup 227 + popup 58 + tail 28,
+
+                                //   the multi-target tail). Pinned per tech: the CD/45A6 -> CD/5EF0 -> bank-CE script's
+                                //   playAnim playback is the sprite-streamer boundary (T3).
+#define CT_SPAN_PC_TECH_ICE 434 // battle_tech_slice.md sec. T4: Marle's Ice span, pinned per tech like Cyclone.
+
+#define CT_SPAN_PC_TECH_XSTRIKE 264 // sequence_table.md 9.28: X-Strike (tech $42, Crono + Frog) span in the attract's
+
+                                //   demo battle. Pinned like the other PC techs until the bank-CE script runs its
+                                //   two actors (the same boundary).
+#define CT_SPAN_PC_ITEM_TONIC 166 // battle_item_slice.md sec. 5: Tonic's span (popup born at +99, HP applied at the
+
+                                //   end). Pinned per item: the CD/5C26 config -> CD/63F0 base -> item-anim script's
+                                //   playAnim playback is the sprite-streamer boundary (O3).
+// battle_items_nonhp.md sec. 4: the non-HP consumables' own spans, each its own CD/5C26[sub] anim.
+#define CT_SPAN_PC_ITEM_ETHER  142 // Ether  (0xC0): MP restore, span 142f
+
+#define CT_SPAN_PC_ITEM_HEAL   125 // Heal   (0xC6): status cure, span 125f (cure at dispatch; anim still plays)
+
+#define CT_SPAN_PC_ITEM_REVIVE 218 // Revive (0xC7): un-dead + HP 50, span 218f (HP applied at span-end)
+
+#define ENEMY_ID_GATO      0x92 // GATO enemy id (block+0), the only enemy with a pinned per-attack $9877 table
+
+void battleGridF110(const uint8_t* s, uint8_t* g);
+
 #endif
