@@ -1,0 +1,408 @@
+// battle_walk.c - the idle walk of a fight: the PC group's and the enemies' roster walk C1/2DA9, and its seeds and probes.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <limits.h>
+#include "romview.h"
+#include "battle.h"
+#include "rom_verify.h"
+#include "rom_census.h"
+#include "battle_internal.h"
+#include "battle_ai.h"
+#include "battle_effects.h"
+#include "battle_move.h"
+#include "battle_formula.h"
+#include "battle_hud.h"
+#include "battle_script.h"
+#include "battle_command.h"
+#include "battle_status.h"
+#include "battle_victory.h"
+#include "battle_timing.h"
+#include "battle_walk.h"
+
+// C1/1C4A, the gather: a combatant's new pose into the WRAM sprite mirror (disasm/notes/battle_enemy_cells.md sec. 1),
+// so the walk that publishes a pose leaves the WRAM as the ROM does (docs/SHADOW_PROPOSAL.md S4). Entered with
+// $9679 = the combatant and $967B = the pose. Type 3 or the pose already published ($9907) -> no work; else the
+// record's cells are copied per row from the sheet (bit 14 of a cell word routes it byte by byte through C0:FD00),
+// the record's dx,dy bytes go sign-extended into $9F47 + CC:F917[cmb*2], and $9912 is incremented.
+static uint8_t btBus(const uint8_t* s, int bank, int addr) {
+  bank &= 0xFF; addr &= 0xFFFF;
+  if (bank == 0x7E || bank == 0x7F) return s[((bank - 0x7E) << 16) | addr];
+  if ((bank < 0x40 || (bank >= 0x80 && bank < 0xC0)) && addr < 0x2000) return s[addr];
+  long o = ((long)(bank & 0x3F) << 16) | addr;
+  return (gRom && o < gRomLen) ? CtRomByte(gRom, 0x400000L, (long)(o)) : 0;
+}
+static void battleCellGather(uint8_t* s, int cmb) {
+  if (!gRom || gRomLen < 0x110000) return;
+  int type = s[0x967C + cmb];
+  if (type == 3) return;                                             // 1C50-1C54
+  s[0x0088] = (uint8_t)cmb; s[0x0089] = 0;                           // 1C58 STX $88
+  s[0x9922 + cmb] = 0;                                               // 1C5A STZ $9922,X
+  int pose = s[0x967B];
+  if (pose == s[0x9907 + cmb]) return;                               // 1C60-1C65
+  s[0x9907 + cmb] = (uint8_t)pose;                                   // 1C66
+  gGatherGen[cmb]++;
+  int stride = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF40A + type * 2)) | (CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF40B + type * 2)) << 8); // 1C6E-1C78
+  s[0x00A7] = (uint8_t)stride; s[0x00A8] = (uint8_t)(stride >> 8); s[0x00A5] = (uint8_t)pose;
+  long prod = (long)pose * stride;                                   // C1/00A7: $A9..$AB, $77 = $A5, $78 = $A8
+  s[0x0077] = (uint8_t)pose; s[0x0078] = (uint8_t)(stride >> 8);
+  s[0x00A9] = (uint8_t)prod; s[0x00AA] = (uint8_t)(prod >> 8); s[0x00AB] = (uint8_t)(prod >> 16);
+  int x = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF92D + cmb));                                          // 1C84-1C88
+  int rec = ((s[0x1C78 + x] | (s[0x1C79 + x] << 8)) + (int)(prod & 0xFFFF)) & 0xFFFF;   // 1C89-1C90 (CLC by REP #21)
+  int recBank = s[0x1C7A + x];
+  int sheet = s[0x1C57 + x] | (s[0x1C58 + x] << 8), sheetBank = s[0x1C59 + x];
+  s[0x00BA] = (uint8_t)rec; s[0x00BB] = (uint8_t)(rec >> 8); s[0x00BC] = (uint8_t)recBank;
+  s[0x00BD] = (uint8_t)sheet; s[0x00BE] = (uint8_t)(sheet >> 8);
+  int layout = (type == 2 && cmb != 3) ? 5 : type;                   // 1CA6-1CB8
+  int lo = layout * 0x0E;                                            // C1/0089: $AF = $AD * $AE, $77/$78 = the operands
+  s[0x00AD] = (uint8_t)layout; s[0x00AE] = 0x0E; s[0x0077] = (uint8_t)layout; s[0x0078] = 0x0E;
+  s[0x00AF] = (uint8_t)lo; s[0x00B0] = (uint8_t)(lo >> 8);
+  int perRow = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF3C2 + lo)), rows = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF3C3 + lo));              // 1CC3-1CCF
+  int rowPtr = 0xF3B6 + lo;
+  s[0x0080] = s[0x0081] = (uint8_t)perRow; s[0x0085] = (uint8_t)rows;
+  s[0x0082] = (uint8_t)rowPtr; s[0x0083] = (uint8_t)(rowPtr >> 8); s[0x0084] = 0xCC;
+  s[0x0088] = (uint8_t)(cmb * 2); s[0x0089] = 0;                     // 1CD9 ASL $88
+  s[0x00AF] = 0x7E;                                                  // 1CE2-1CE4
+  int base = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF941 + cmb * 2)) | (CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF942 + cmb * 2)) << 8);
+  for (int row = 0; row < rows; row++) {                             // 1CE7: per row
+    int off = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)((rowPtr + row * 2) & 0xFFFF)) | (CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)((rowPtr + row * 2 + 1) & 0xFFFF)) << 8);
+    int dst = (base + off) & 0xFFFF;
+    for (int k = 0; k < perRow; k++) {                               // 1CF6: per word
+      int w = btBus(s, recBank, rec) | (btBus(s, recBank, rec + 1) << 8);
+      s[0x008C] = (uint8_t)w; s[0x008D] = (uint8_t)(w >> 8);
+      if (!(w & 0x07FF)) memset(s + dst, 0, 32);                     // 1D01-1D3D: an empty cell
+      else {
+        int src = (((w & 0x07FF) << 5) + sheet) & 0xFFFF;            // 1D4A-1D52
+        if (!(w & 0x4000))                                           // 1D5A-1DC6
+          for (int b = 0; b < 32; b++) s[(dst + b) & 0xFFFF] = btBus(s, sheetBank, src + b);
+        else {                                                       // 1DD3-1F1A, through C0:FD00
+          s[0x008C] = (uint8_t)src; s[0x008D] = (uint8_t)(src >> 8);
+          s[0x00AD] = (uint8_t)dst; s[0x00AE] = (uint8_t)(dst >> 8);
+          for (int b = 0; b < 32; b++) s[(dst + b) & 0xFFFF] = CtRomByte(gRom, 0x400000L, (long)(0x00FD00 + btBus(s, sheetBank, src + b)));
+        }
+      }
+      dst = (dst + 0x20) & 0xFFFF;
+      rec = (rec + 2) & 0xFFFF;                                      // 1F23 INC $BA x2
+    }
+  }
+  s[0x00BA] = (uint8_t)rec; s[0x00BB] = (uint8_t)(rec >> 8);
+  s[0x0080] = 0; s[0x0085] = 0;                                      // the counters ran out
+  int n = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF4FC + type));                                         // 1F3D-1F4A: $80 = the byte count
+  s[0x0080] = (uint8_t)n; s[0x0081] = 0;
+  int tab = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF917 + cmb * 2)) | (CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF918 + cmb * 2)) << 8);      // 1F4C-1F58
+  s[0x0082] = (uint8_t)tab; s[0x0083] = (uint8_t)(tab >> 8);
+  for (int i = 0; i < n; i++) {                                      // 1F5F-1F73
+    uint8_t v = btBus(s, recBank, rec + i);
+    s[(0x9F47 + tab + i * 2) & 0xFFFF] = v;
+    s[(0x9F48 + tab + i * 2) & 0xFFFF] = (v & 0x80) ? 0xFF : 0x00;
+  }
+  s[0x9912]++;                                                       // 1F75 INC $9912
+}
+// ---- The PC group ($A4 == 0): C1/2DA9 builds the roster from $9922..$9924 like the enemy groups, then
+// C1/2DFD..2F1E visits the three seats (disasm/notes/battle_facing_engine.md, "THE PC GROUP"). Per seat: skip an
+// absent seat; defer only when $9912 == 1; tick the dwell timer $9689; on expiry the window (C1/2F97, the status
+// scan), the re-aim latch $A098 (C1/2F22), the icon sub-state (C1/308C), the entry, the dwell and the pose.
+// C1/2EF2 publishes when the window changed, it is not the idle window, the facing just changed, or this seat is
+// the active one ($95D5): a waiting PC's idle never re-publishes.
+static void battlePcWalk(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  static int wt = -1; if (wt < 0) { const char* t = getenv("CT_BATTLE_WALKTRACE"); wt = (t && *t) ? 1 : 0; }
+  int first = 0;
+  s[0x84] = 0x03;                                                // C1/2DA9 LDA #03 / STA $84
+  for (int k = 0; k < 3; k++) if (BT_PCDEFER(h, k)) { first = k; BT_PCDEFER(h, k) = 0; break; }   // C1/2DAD-2DFA
+  for (int k = 0; k < 3; k++) s[0x992D + k] = (uint8_t)((first + k) % 3);   // the roster $992D-$992F
+  int lx[11], ly[11];                                            // the live feet (host) or the staged ones (seed)
+  for (int c = 0; c < 11; c++) { lx[c] = h->mvInited ? BT_LIVEX(h, c) : 0; ly[c] = h->mvInited ? BT_LIVEY(h, c) : 0; }
+  if (!h->mvInited) {
+    for (int c = 0; c < 3; c++) { const uint8_t* r = s + 0x29B0 + c * 5; lx[c] = 16 * r[0] + r[2]; ly[c] = 16 * r[1] + r[3]; }
+    for (int sl = 0; sl < 8; sl++) { const uint8_t* r = s + 0x29BF + sl * 12; if (r[6] != 0) continue;
+      lx[3 + sl] = 16 * r[0] + r[2]; ly[3 + sl] = 16 * r[1] + r[3]; }
+  }
+  s[0x9912] = 0;                                                 // C1/2D9F STZ $9912 (C1/1F75 INCs it per publish)
+  if (wt) fprintf(stderr, "idlewalk f%d grp=0 order=%d,%d,%d" CT_BATTLE_NL, h->frames, first, (first + 1) % 3, (first + 2) % 3);
+  for (int k = 0; k < 3; k++) {
+    int seat = s[0x992D + k];
+    s[0x92] = (uint8_t)k; s[0x93] = 0;                           // C1/2DFF STX $92 (C1/2F13 INC $92 per seat)
+    s[0x94] = (uint8_t)seat; s[0x95] = 0;                        // C1/2E07 STX $94
+    if (!battleMirrorPresent(s, seat)) continue;                 // C1/2E09 LDA $96F5,X / BEQ
+    int uploads = s[0x9912];
+    if (uploads == 1) {                                          // C1/2E11 LDA $9912 / CMP #01 / BNE
+      BT_PCDEFER(h, seat)++;
+      if (wt) fprintf(stderr, "pcdefer f%d seat=%d up=%d" CT_BATTLE_NL, h->frames, seat, uploads);
+      continue;
+    }
+    BT_PCTIMER(h, seat) = (BT_PCTIMER(h, seat) - 1) & 0xFF;           // C1/2E20 DEC $9689,X
+    if (BT_PCTIMER(h, seat) != 0) continue;
+    // ---- C1/2F97: the window and the icon sub-state
+    int cls = battleStatusScan2F97(h, seat);                     // C1/2E28 JSR C1/2F97: $A440, $A441,Y, $84, $A2, and
+                                                                 //   the window cursor $968C,X where the scan restarts it
+    int dead = s[0x5E4A + seat * 0x80] & 0x80;                   // (the re-aim's own test below, C1/2F46)
+    // ($A09B,X, the "downed" gate of C1/2F99/3037, has no writer in the battle banks: it stays 0.)
+    // ---- C1/2F22: the re-aim latch
+    int aimed = 0;
+    { int cur = BT_PCAIMLATCH(h) & 0x7F;
+      s[0x80] = 0; s[0x81] = (uint8_t)cur;                       // C1/2F22 STZ $80 / C1/2F29 STA $81
+      if (seat != cur) { if (!(BT_PCAIMLATCH(h) & 0x80)) BT_PCAIMLATCH(h) = seat | 0x80; }   // C1/2F31-2F3A
+      else {
+        BT_PCAIMLATCH(h) = cur;                                     // C1/2F3F-2F41
+        if (!dead && !(s[0x5E4B + seat * 0x80] & 2)) {          // C1/2F46-2F52
+          // C1/2F54-2F72: C1/2986 sub-mode 2 (the nearest enemy) leaves $9870 / $9872 / $9873 and the $A039 mirrors as
+          // it found them, and `$99DA,X = $9873`. Those bytes outlive the call: an enemy's resolver 17 (C1/A709) with no
+          // other enemy on the field compares the $9873 this scan left against itself.
+          int f;
+          if (h->mvInited) { f = battlePcScanFace(h, seat, lx, ly); s[0x99DA + seat] = s[0x9873]; s[0x80] = 0; }   // C1/2F54-2F86
+          else f = battlePcAimFacing(s, lx[seat], ly[seat], lx, ly);   // (a seed with no staged host: no scan bytes)
+          if (f != BT_PCFACING(h, seat)) { BT_PCFACING(h, seat) = f; aimed = 1; s[0x80]++; }   // C1/2F8C-2F94 INC $80
+        } } }
+    battleIconDispatch(h, seat);                                 // C1/2E2E JSR C1/308C
+    int win = cls;
+    if (win == 3 && (s[0x99CF] | s[0x99D0])) { win = 0x2B; s[0xA440] = 0x2B; BT_PCIDX(h, seat) = 0xFF; }   // C1/2E31-2E49
+    // ---- C1/2E4C-2EEF: the window's two pointers, the facing's offset, the entry, the dwell, the pose, read as the ROM
+    // reads them (bank E4, the pointers CE9BC / CE9D3 staged at $1C99 / $1CBA, the stride $966E / $A2C8)
+    int charId = s[0x2980 + seat] & 7;
+    long pa = 0, pb = 0; int stride = 0;
+    CtBattlePcPoseStage(charId, 0, 0, &pa, &pb, &stride);
+    int wofs = (win * 4) & 0xFFFF;                               // C1/2E6B-2E72 ASL / ASL / STA $82
+    int ptrA = (int)((pa + wofs) & 0xFFFF), ptrB = (int)((pb + wofs) & 0xFFFF);   // C1/2E74-2E81
+    s[0xA1E8] = (uint8_t)ptrA; s[0xA1E9] = (uint8_t)(ptrA >> 8);
+    s[0xA1FE] = (uint8_t)ptrB; s[0xA1FF] = (uint8_t)(ptrB >> 8);
+    int fac = BT_PCFACING(h, seat);                              // C1/2E89-2E96: $A5 / $A7 / $A8, C1/00A7
+    long prod = (long)fac * (stride & 0xFFFF);
+    s[0xA5] = (uint8_t)fac; s[0xA7] = (uint8_t)stride; s[0xA8] = (uint8_t)(stride >> 8);
+    s[0x77] = (uint8_t)fac; s[0x78] = (uint8_t)(stride >> 8);
+    s[0xA9] = (uint8_t)prod; s[0xAA] = (uint8_t)(prod >> 8); s[0xAB] = (uint8_t)(prod >> 16);
+    s[0x82] = (uint8_t)prod; s[0x83] = (uint8_t)(prod >> 8);    // C1/2E9B LDX $A9 / STX $82
+    s[0x9679] = (uint8_t)seat;                                   // C1/2E9F STA $9679
+    int idx = (BT_PCIDX(h, seat) + 1) & 0xFF;                       // C1/2EA9-2EAE INC before the read
+    int raw = CtRomByte(gRom, 0x400000L, (long)(0x240000 + ((ptrB + idx) & 0xFFFF)));          // C1/2EB1-2EBA LDA E4:($A1FE + idx)
+    if (raw == 0) { idx = 0; raw = CtRomByte(gRom, 0x400000L, (long)(0x240000 + ptrB)); }      // C1/2EBE-2EC3 the terminator -> entry 0
+    BT_PCIDX(h, seat) = idx;
+    { int q = raw / 5, rm = raw % 5;                             // C1/2EC7-2ED7: $B1/$B2 / $B3, C1/00D7
+      s[0xB1] = (uint8_t)raw; s[0xB2] = 0; s[0xB3] = 5;
+      s[0x79] = (uint8_t)raw; s[0x7A] = 0; s[0x7B] = 5; s[0xA029] = 0;
+      s[0xB5] = (uint8_t)q; s[0xB6] = 0; s[0xB7] = (uint8_t)rm; s[0xB8] = 0;
+      BT_PCTIMER(h, seat) = q ? q : 1; }
+    int pose = CtRomByte(gRom, 0x400000L, (long)(0x240000 + ((idx + (int)(prod & 0xFFFF) + ptrA) & 0xFFFF)));   // C1/2EDA-2EEB
+    s[0x967B] = (uint8_t)pose;                                   // C1/2EEF STA $967B
+    // ---- C1/2EF2-2F10: the publish rule
+    int publish;
+    if (win != BT_PCWINLAST(h, seat)) { BT_PCWINLAST(h, seat) = win; publish = 1; }   // C1/2EF4-2EFF
+    else if (win != 3) publish = 1;                              // C1/2F01
+    else if (aimed) publish = 1;                                 // C1/2F05
+    else publish = (s[0x95D5] == seat);                          // C1/2F09-2F0E: the active seat only
+    int chg = 0, prevPub = BT_PCPUB(h, seat);
+    if (publish) {                                               // C1/2F10 JSR C1/1C4A: $9922, $9907, the cells, $9912
+      chg = (pose != BT_PCPUB(h, seat));
+      battleCellGather(s, seat);
+      if (chg) h->pcLadderPose[seat] = -1;                       //   the STA $9907,X replaced the ladder's byte
+    }
+    if (wt) fprintf(stderr, "pcwalk f%d seat=%d win=%02X idx=%d pose=%02X prev=%02X pub=%d chg=%d tmr=%d aim=%d up=%d" CT_BATTLE_NL,
+                    h->frames, seat, win, idx, pose & 0xFF, prevPub & 0xFF, publish, chg, BT_PCTIMER(h, seat), aimed, s[0x9912]);
+  }
+  s[0x92] = 3;                                                   // C1/2F13-2F19: the roster cursor ran out
+}
+static void battleIdleWalk(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  int grp = BT_SCHEDA4(h);                                            // A = $A4 (C1/2DA2); 0 = the PC group
+  if (grp == 0) { battlePcWalk(h); return; }                       // C1/2DA4 BEQ -> C1/2DA9
+  if (grp < 1 || grp > 3) return;
+  static int wt = -1; if (wt < 0) { const char* t = getenv("CT_BATTLE_WALKTRACE"); wt = (t && *t) ? 1 : 0; }
+  s[0x9841] = 0;                                                   // C1/3234 STZ $9841
+  s[0xA4] = (uint8_t)(grp - 1);                                    // C1/323A / 3242 / 324A DEC $A4
+  int base = (grp - 1) * 3, n = (grp == 3) ? 2 : 3, first = 0, order[3];
+  for (int k = 0; k < n; k++)                                      // the roster: the first set defer flag goes
+    if (BT_IDLEDEFER(h, base + k)) { first = k; BT_IDLEDEFER(h, base + k) = 0; break; }   //   first and is cleared
+  for (int k = 0; k < 3; k++) order[k] = (k < n) ? base + (first + k) % n : -1;     // group 3 = {6,7,FF}
+  for (int k = 0; k < 3; k++) s[0x992D + k] = (uint8_t)order[k];  // C1/3252-333A the roster $992D-$992F
+  s[0x9912] = 0;                                                   // C1/2D9F STZ $9912 (C1/1F75 INCs it per publish)
+  if (wt) fprintf(stderr, "idlewalk f%d grp=%d order=%d,%d,%d" CT_BATTLE_NL, h->frames, grp, order[0], order[1], order[2]);
+  for (int k = 0; k < 3; k++) {
+    int slot = order[k];
+    s[0x9841] = (uint8_t)k;                                        // C1/333D LDA $9841 (C1/348C INC per entry)
+    if (slot < 0) continue;                                        // C1/3344 BMI
+    s[0x9C] = (uint8_t)slot; s[0x9D] = 0;                          // C1/3347 STX $9C
+    if (!battleSlotStaged(s, slot)) continue;                      // C1/3349 LDA $96F8,X / BEQ
+    int cmb = slot + 3;
+    // ---- The change detector (C1/3351-3361): mode or facing differs from what the sprite was built with?
+    if (BT_MVMODE(h, slot) != BT_MVREQ(h, slot) || BT_ENFACING(h, slot) != BT_ENFACINGPUB(h, slot)) {
+      int prev = BT_MVMODE(h, slot);
+      BT_MVMODE(h, slot) = BT_MVREQ(h, slot);                            // C1/3364 LDA $5E0D,X / STA $974A,X
+      BT_ENFACINGPUB(h, slot) = BT_ENFACING(h, slot);                    // C1/336A LDA $96DE,X / STA $96E9,X
+      { // ...and the direct page as the commit leaves it (C1/3370-3405), the bytes later code reads: D1/FE8A's multiply
+        // takes $77/$78 as they stand, which C1/00A7 here sets.
+        CtEnemyPoseStage st; int id0 = s[battleBlock(cmb) + 0];
+        if (CtBattleEnemyPoseStage(id0, &st)) {
+          int fac = BT_ENFACING(h, slot), cls0 = CtRomByte(gRom, 0x400000L, (long)(ROM_POSE_CLASS_TBL + (unsigned)(BT_MVMODE(h, slot) & 0xFF)));
+          int off0 = (cls0 == 0) ? 0x0C : (cls0 == 1) ? 0x04 : 0x18;          // C1/33AE-33C6 -> $86
+          long prod = (long)fac * st.stride;                                 // C1/33A5 JSR C1/00A7: $A5 * ($A8:$A7)
+          int px = CtRomByte(gRom, 0x400000L, (long)(0x0CF82F + slot));                                    // C1/33D7 CC:F82F[slot]
+          s[0x009C] = (uint8_t)slot; s[0x009D] = 0;                           // C1/3347 STX $9C
+          s[0x00C0] = (uint8_t)st.ptrA; s[0x00C1] = (uint8_t)(st.ptrA >> 8); s[0x00C2] = (uint8_t)(st.ptrA >> 16);   // C1/3385-3392
+          s[0x00C3] = (uint8_t)st.ptrB; s[0x00C4] = (uint8_t)(st.ptrB >> 8); s[0x00C5] = (uint8_t)(st.ptrB >> 16);   // C1/3376-3383
+          s[0x00A5] = (uint8_t)fac; s[0x00A7] = (uint8_t)st.stride; s[0x00A8] = (uint8_t)(st.stride >> 8);
+          s[0x0077] = (uint8_t)fac; s[0x0078] = (uint8_t)(st.stride >> 8);   // C1/00AD / C1/00C1
+          s[0x00A9] = (uint8_t)prod; s[0x00AA] = (uint8_t)(prod >> 8); s[0x00AB] = (uint8_t)(prod >> 16);
+          s[0x0086] = (uint8_t)off0;
+          s[0x0082] = (uint8_t)(off0 + prod); s[0x0083] = (uint8_t)((off0 + prod) >> 8);   // C1/33C8-33CC
+          s[0x0080] = 0;                                                     // the two 8-count loops ran out
+          s[0x0084] = (uint8_t)(px + 8); s[0x0085] = 0;                       // C1/33EF STX $84, then 8 x INC $84
+        } }
+      { uint8_t ps[8], dw[8]; int id = s[battleBlock(cmb) + 0];    // C1/3370-3405: the $97D9 / $9799 rows
+        if (CtBattleEnemyIdleWin(id, BT_MVMODE(h, slot) & 0xFF, BT_ENFACINGPUB(h, slot) & 3, ps, dw))
+          for (int i = 0; i < 8; i++) { BT_IDLEPOSE(h, slot, i) = ps[i]; BT_IDLEDWELL(h, slot, i) = dw[i]; } }
+      if (CtRomByte(gRom, 0x400000L, (long)(ROM_POSE_CLASS_TBL + (unsigned)(BT_MVMODE(h, slot) & 0xFF))) == 1)
+        BT_ENARRIVE(h, slot) = 0;                                     // C1/33B8-33BD: a class-1 window -> STZ $9829,X
+      // Nothing else is written at the commit: C1/3364-3405 touches $974A, $96E9, the two rows and (class 1) $9829,
+      // not $98A7/$9737/$9819/$9791, so an in-flight segment and its cadence survive a mode change and the new
+      // class's handler inherits them at its next pass.
+      if (wt) fprintf(stderr, "idlecommit f%d slot=%d mode=%02X->%02X fac=%d cur=%d tmr=%d" CT_BATTLE_NL, h->frames,
+                      slot, prev & 0xFF, BT_MVMODE(h, slot) & 0xFF, BT_ENFACINGPUB(h, slot), BT_IDLECUR(h, slot), BT_IDLETIMER(h, slot));
+    }
+    // ---- The tick (C1/3407-3489)
+    BT_IDLETIMER(h, slot) = (BT_IDLETIMER(h, slot) - 1) & 0xFF;         // C1/3409 DEC $9694,X
+    if (BT_IDLETIMER(h, slot) != 0) continue;                         // C1/340C BNE -> next slot
+    int cur = BT_IDLECUR(h, slot);
+    s[0x80] = (uint8_t)(slot * 8);                                 // C1/340E-3413 JSR C1/0112 / STA $80
+    if (BT_IDLEDWELL(h, slot, cur) == 0) { cur = 0; BT_IDLECUR(h, slot) = 0; }   // C1/341A-341F: zero dwell -> cursor 0
+    int pose = BT_IDLEPOSE(h, slot, cur);                            // C1/3425 LDA $97D9,Y / STA $967B
+    s[0x967B] = (uint8_t)pose; s[0x9679] = (uint8_t)cmb;           // C1/3428 STA $967B / C1/3430 STA $9679
+    int type = s[0x967C + 3 + slot];                               // C1/343C / 3456 LDA $967C,X: the published type (CC/EA70)
+    int uploads = s[0x9912];
+    if (uploads != 0) {                                            // C1/3434 LDA $9912 / BEQ
+      int proceed = (uploads == 1 && type == 0 && (cmb == 4 || cmb >= 6));   // C1/3439-344A: the one exception
+      if (!proceed) {                                              // C1/344C INC $9922,X / C1/3451 INC $9694,X
+        BT_IDLEDEFER(h, slot)++; BT_IDLETIMER(h, slot)++;
+        if (wt) fprintf(stderr, "idledefer f%d slot=%d pose=%02X up=%d" CT_BATTLE_NL, h->frames, slot, pose, uploads);
+        continue;
+      }
+    }
+    int chg = 0;
+    if (type < 3) {                                                // C1/3456 CMP #03 / BCS -> skip C1/1C4A
+      chg = (pose != BT_IDLEPUB(h, slot));
+      battleCellGather(s, cmb);                                    // C1/345D JSR C1/1C4A: $9922, $9907, the cells, $9912
+    }
+    cur++; if (cur == 4) cur = 0;                                  // C1/3462-346C
+    s[0x80] = (uint8_t)(slot * 8);                                 // C1/346F-3474 JSR C1/0112 / STA $80
+    if (BT_IDLEDWELL(h, slot, cur) == 0) cur = 0;                    // C1/347B-3480
+    BT_IDLECUR(h, slot) = cur; BT_IDLETIMER(h, slot) = BT_IDLEDWELL(h, slot, cur);   // C1/3489 STA $9694,X
+    if (wt) fprintf(stderr, "idletick f%d slot=%d pose=%02X chg=%d cur=%d tmr=%d up=%d" CT_BATTLE_NL, h->frames,
+                    slot, pose, chg, cur, BT_IDLETIMER(h, slot), s[0x9912]);
+  }
+  s[0x9841] = 3;                                                   // C1/348C-3494: the cursor ran out
+  if (s[0xA4] != s[0x993B] && s[0xA4] < 3) s[0xA4]++;              // C1/3499-34A4 against the caller's borrow $993B
+}
+// C1/10A4-10B3, the idle tick's call of the dispatch: `LDA $A4 / STA $993B / JSR C1/2D9F / LDA $993B / CMP $A4 / BEQ /
+// STA $A4` -- the group counter is borrowed around the dispatch (whose enemy groups DEC it and INC it back) and restored.
+void battleWalkDispatch(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  s[0x993B] = s[0xA4];                                             // C1/10A4-10A6
+  battleIdleWalk(h);                                               // C1/10A9 JSR C1/2D9F
+  if (s[0x993B] != s[0xA4]) s[0xA4] = s[0x993B];                   // C1/10AC-10B3
+}
+// C1/2D9F, the idle walk's dispatch, on a bare WRAM image: the routine-level shadow's entry point (ct_shadow.c). Both
+// the enemy groups ($A4 = 1..3) and the PC group ($A4 = 0) run on the WRAM (the BT_* bytes, battle.h); a publish runs
+// the gather C1/1C4A into the sprite mirror.
+int CtBattleIdleWalkProbe(uint8_t* mem) {
+  static CtBattleHost scratch;
+  memset(&scratch, 0, sizeof scratch);
+  scratch.mem = mem;
+  scratch.mvInited = 1;                                            // the feet are the WRAM's ($1D0C/$1D23)
+  int grp = BT_SCHEDA4(&scratch);
+  if (grp > 3) return -1;
+  battleIdleWalk(&scratch);
+  return 0;
+}
+// CF/FC08-FC71: the battle's exit writes each combatant back into its staging record, which the field's epilogue reads
+// (C0/080D for an enemy, C0/08A0 for a PC: the position, and `$0F01,Y := +4`). No presence test: PCs X = 0..2 into
+// $29B0 (5 bytes each: X and Y as tile/sub-tile nibbles from $1D0C/$1D23, then $9907), enemies X = 0..7 into $29BF
+// (12 bytes each, from $1D0F/$1D26 and $990A). It runs once, from the exit's tail C1/845E -> CF/FBE5
+// (disasm/notes/battle_module_tail.md sec. 1).
+void CtBattleStagerRecords(CtBattleHost* h) {
+  if (!h || !h->mvInited) return;
+  uint8_t* s = h->mem;
+  for (int x = 0; x < 3; x++) {
+    uint8_t* r = s + 0x29B0 + x * 5;
+    int lx = BT_LIVEX(h, x) & 0xFF, ly = BT_LIVEY(h, x) & 0xFF;
+    r[0] = (uint8_t)(lx >> 4); r[2] = (uint8_t)(lx & 0x0F);         // CF/FC0E JSR CF/FCF6: the high nibble
+    r[1] = (uint8_t)(ly >> 4); r[3] = (uint8_t)(ly & 0x0F);
+    r[4] = (uint8_t)BT_PCPUB(h, x);                                    // FC2D LDA $9907,X
+  }
+  for (int x = 0; x < 8; x++) {
+    uint8_t* r = s + 0x29BF + x * 12;
+    int lx = BT_LIVEX(h, 3 + x) & 0xFF, ly = BT_LIVEY(h, 3 + x) & 0xFF;
+    r[0] = (uint8_t)(lx >> 4); r[2] = (uint8_t)(lx & 0x0F);
+    r[1] = (uint8_t)(ly >> 4); r[3] = (uint8_t)(ly & 0x0F);
+    r[4] = (uint8_t)BT_IDLEPUB(h, x);                                  // FC63 LDA $990A,X
+  }
+  // CF/FC74-FCB2: the cursor memory the next boot's CC/E8D2-E930 reads back. Per seat X = 2..0 with a character
+  // ($2980,X not FF), Y = id * 4: with $A0D4 (the Config's command memory) `$2C7C,Y = $9916,X`; with $A0D5 (the list
+  // memory) `$2C7D,Y = $A866,X / $2C7E,Y = $A863,X / $2C7F,Y = $A0D8,X`; then with $A0D5 the item list's
+  // `$2C98 = $95E6 / $2C99 = $95E5`. (Leg 93: a later fight opened the item list on the row the previous one left.)
+  for (int x = 2; x >= 0; x--) {
+    if (s[0x2980 + x] & 0x80) continue;                                // FC77 BMI
+    int y = (s[0x2980 + x] << 2) & 0xFF;                               // FC7C-FC7E ASL / ASL / TAY (8-bit)
+    if (s[0xA0D4]) s[0x2C7C + y] = s[0x9916 + x];                      // FC7F-FC87
+    if (!s[0xA0D5]) continue;                                          // FC8A-FC8D
+    s[0x2C7D + y] = s[0xA866 + x]; s[0x2C7E + y] = s[0xA863 + x]; s[0x2C7F + y] = s[0xA0D8 + x];   // FC8F-FC9E
+  }
+  if (s[0xA0D5]) { s[0x2C98] = s[0x95E6]; s[0x2C99] = s[0x95E5]; }    // FCA4-FCB2
+}
+// The RENDERWRAM sweep's entry points (battle.h): seed the walk from a WRAM image, step it one frame.
+void CtBattleIdleSeed(CtBattleHost* h, const uint8_t* w) {
+  BT_SCHEDA4(h) = w[0xA4] & 3;
+  BT_PCAIMLATCH(h) = w[0xA098];
+  h->schedWalk = 0;
+  h->mem[0x00E5] = w[0xE5];                                        // the seed's own $E5 says which wait the CPU sits in:
+  h->iterPh = w[0xE5] ? 0 : 1;                                     //   1 = wait 1 (next frame A), 0 = wait 2 (next frame B)
+  for (int i = 0; i < 8; i++) {
+    BT_MVMODE(h, i) = w[0x974A + i]; BT_MVREQ(h, i) = w[0x5E0D + i];
+    BT_ENFACING(h, i) = w[0x96DE + i]; BT_ENFACINGPUB(h, i) = w[0x96E9 + i];
+    for (int k = 0; k < 8; k++) { BT_IDLEPOSE(h, i, k) = w[0x97D9 + i * 8 + k]; BT_IDLEDWELL(h, i, k) = w[0x9799 + i * 8 + k]; }
+    BT_IDLETIMER(h, i) = w[0x9694 + i]; BT_IDLECUR(h, i) = w[0x969C + i];
+    BT_IDLEPUB(h, i) = w[0x9907 + 3 + i]; BT_IDLEDEFER(h, i) = w[0x9925 + i]; h->idleDeathPose[i] = 0xFF; gGatherGen[3 + i]++;
+    if (i < 3) {
+      BT_PCTIMER(h, i) = w[0x9689 + i]; BT_PCIDX(h, i) = w[0x968C + i]; BT_PCPUB(h, i) = w[0x9907 + i];
+      BT_PCWINLAST(h, i) = w[0xA103 + i]; BT_PCDEFER(h, i) = w[0x9922 + i];
+      BT_PCFACING(h, i) = w[0x96DB + i];
+    }
+  }
+}
+void CtBattleMoverSeed(CtBattleHost* h, const uint8_t* w) {
+  uint8_t* s = h->mem;
+  for (int c = 0; c < 11; c++) { BT_LIVEX(h, c) = w[0x1D0C + c]; BT_LIVEY(h, c) = w[0x1D23 + c];
+                                 BT_MIRX(h, c) = w[0xA039 + c]; BT_MIRY(h, c) = w[0xA050 + c];   // the C1/283D mirror as left
+                                 BT_MVEXTENT(h, c) = 8; BT_MVEXTENTY(h, c) = 8; }
+  for (int seat = 0; seat < 3; seat++) {
+    if (s[0x2980 + seat] & 0x80) continue;
+    BT_MVEXTENT(h, seat) = battleMoveExtent(seat, 0); BT_MVEXTENTY(h, seat) = battleMoveExtentY(seat, 0);
+  }
+  for (int i = 0; i < 8; i++) {
+    int cmb = 3 + i, id = s[battleBlock(cmb) + 0];
+    BT_MVTARGET(h, i) = (w[0x9752 + i] == 0xFF) ? -1 : w[0x9752 + i];
+    BT_MVANGLE(h, i) = w[0x9786 + i]; BT_MVBASEX(h, i) = w[0x98AF + i]; BT_MVBASEY(h, i) = w[0x98B7 + i];
+    BT_MVPHASE(h, i) = w[0x9737 + i]; BT_MVACTIVE(h, i) = w[0x98A7 + i]; BT_MVWALKING(h, i) = w[0x9791 + i];
+    BT_MVSEGCAD(h, i) = w[0x9819 + i]; BT_MVSEGPERIOD(h, i) = w[0x9742 + i]; BT_MVPHASESTEP(h, i) = w[0x98C2 + i];
+    BT_MVMODECAD(h, i) = w[0x9897 + i]; BT_MVMODERELOAD(h, i) = w[0x989F + i];
+    BT_MVREFX(h, i) = w[0xA5E4 + i]; BT_MVREFY(h, i) = w[0xA5EC + i];
+    BT_ENARRIVE(h, i) = w[0x9829 + i] != 0; BT_MVSAVEMODE(h, i) = w[0x5E1D + i];
+    BT_MVRECX(h, i) = w[0x9831 + i]; BT_MVRECY(h, i) = w[0x9839 + i];
+    h->mvFacing[i] = w[0x96DE + i] & 3;
+    if (!battleSlotStaged(s, i)) continue;
+    BT_MVEXTENT(h, cmb) = battleMoveExtent(cmb, id); BT_MVEXTENTY(h, cmb) = battleMoveExtentY(cmb, id);
+  }
+  h->mvPendAtk = -1; h->mvPendTgt = -1; h->mvPendTech = 0; h->mvPendDecoded = 0;
+  h->mvInited = 1;                                                 // the render reads the walked host state
+}
+void CtBattleMoveStep(CtBattleHost* h) { battleMoveStepper(h); battleMoveTick(h, 1); }   // (the sweep host runs no turn)
+int CtBattleIdleStep(CtBattleHost* h) {                           // one frame of the iteration, the sweep's host
+  h->schedWalk = 0;
+  if (h->fxTeardownT) return 0;
+  battleUploadService(h);                                         // the NMI
+  h->schedWalk = h->iterPh >= 0 && !(h->iterPh & 1) && !h->mem[0xA013];   // frame A (the sweep host runs no action,
+  if (h->schedWalk) battleWalkDispatch(h);                                   //   teardown, death routine or turn)
+  if (!h->mem[0xA013]) {
+    h->iterPh++;
+    if (h->iterPh & 1) h->mem[0x00E5] = 0; else h->mem[0x00E5]++;   // C1/10BB STZ $E5 / C1/10C4 INC $E5
+  }
+  return h->schedWalk;
+}

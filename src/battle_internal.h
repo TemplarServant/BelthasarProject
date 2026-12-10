@@ -305,4 +305,9 @@ void battleModuleTail(CtBattleHost* h, int path);
 
 void battleGridF110(const uint8_t* s, uint8_t* g);
 
+// ---- shared with battle_walk.c ----
+#define ROM_POSE_CLASS_TBL 0x0CFB91u /* CC/FB91: mode -> pose class (0/1/2); the tick maps class -> $86 base */
+
+void battleUploadService(CtBattleHost* h);
+
 #endif
