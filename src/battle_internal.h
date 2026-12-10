@@ -164,4 +164,19 @@ int battleFxTeardown(CtBattleHost* h);
 int battleFxTeardownAtOpen(CtBattleHost* h);
 int battleRuleNmiOnHold(void);
 
+// ---- shared with battle_hud.c ----
+// ---- Per-combatant status scan (C1/2F97, battle_status_render.md) ----
+// The records CC/F77F {+0 offset from $5E4A + cmb*0x80 (bit 7 = end), +1 mask, +2 iconState, +3 pose class}: the first
+// match wins; class 0xFF -> 3; iconState bit 7 -> no icon.
+#define ROM_STATUS_SCAN_TBL 0x0CF77Fu
+
+#define ROM_STATUS_ICON_PERIOD 0x0CF5FDu   // the per-handler dwell periods
+
+int battleSelectedEnemy(const uint8_t* s);
+void battleTechGreyPass(CtBattleHost* h, int seat, int* rowGrey, int strip);
+void battleTechResolve(CtBattleHost* h, int seat);
+int battleFightNmiOn(const CtBattleHost* h);
+void battleStripNmiUpload(CtBattleHost* h);
+void battleStripBoot(CtBattleHost* h);
+
 #endif

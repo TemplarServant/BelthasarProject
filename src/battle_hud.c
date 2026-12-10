@@ -1,0 +1,1121 @@
+// battle_hud.c - the HUD strip of a fight: the band animator CD/05B2, the frame rows, the status icons, the bracket, the message window.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <limits.h>
+#include "romview.h"
+#include "battle.h"
+#include "rom_verify.h"
+#include "rom_census.h"
+#include "vwf.h"         // C2/0003 / C2/0009: the message window's text
+#include "battle_internal.h"
+#include "battle_ai.h"
+#include "battle_effects.h"
+#include "battle_move.h"
+#include "battle_formula.h"
+#include "battle_hud.h"
+
+// ---- HUD strip band animator, CD/05B2 (battle_hud_band_anim.md) ----
+// One step: `DEC $C86A,X / $C86D,X += 2 / DEC $C870,X` in each of the nine band tables at $7E:C867 (stride $2D); the NMI
+// steps twice a frame (CD/08F5, CD/08F8). The tables are the battle's HDMA tables (CD/09F1 + CD/0AEE); CE/EE6E installs
+// a preset from CE:F58E by nine `MVN $7E,$CE` of 0x1E bytes. battle_hud_band_anim.md, "Source notes".
+void battleHdmaPreset(uint8_t* s, int idx) {
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  if (!rom || (long)(0x0EF24E + idx * 2 + 1) >= rl) return;
+  #define CEW(a) (CtRomByte(rom, 0x400000L, (long)(a)) | (CtRomByte(rom, 0x400000L, (long)((a) + 1)) << 8))
+  int x2 = CEW(0x0EF24E + (idx & 0xFF) * 2);                                   // CE/EE73
+  static const uint16_t dst[9] = { 0xC867, 0xC894, 0xC8C1, 0xC8EE, 0xC91B, 0xC948, 0xC975, 0xC9A2, 0xC9CF };
+  long src[9];
+  src[0] = 0x0EF58E; src[1] = 0x0EF590; src[2] = (s[0x2A21] & 1) ? 0x0EF5A0 : 0x0EF592;   // CE/EE96-EEA8
+  for (int k = 3; k < 9; k++) src[k] = 0x0EF594 + (k - 3) * 2;
+  for (int k = 0; k < 9; k++) {
+    long a = src[k] + x2; if (a + 1 >= rl) return;
+    long from = 0x0E0000L | CEW(a);
+    if (from + 0x1E > rl) return;
+    CtRomCopy(s + dst[k], rom, 0x400000L, from, 0x1E);                                        // MVN $7E,$CE (A = 001D)
+  }
+  #undef CEW
+}
+// D1/F83D, JSL'd by the boot right after the preset (D1/F3FA): the HUD band's per-line COLDATA gradient at $C02F..$C14E,
+// the blocks the presets' channel 5 points its band lines at. battle_boot_turns.md.
+void battleHudBandRamps(uint8_t* s) {
+  memset(s + 0xC02F, 0, 0x120);                                                  // D1/F84D-F856
+  unsigned a = 0xE8AB, b = 0xE055;                                               // $53/$54, $55/$56
+  for (int X = 0; X < 0x60; X += 4) {                                            // D1/F858-F88A
+    s[0xC031 + X] = (uint8_t)(a >> 8); s[0xC091 + X] = (uint8_t)(b >> 8);
+    s[0xC090 + X] = 0x81; s[0xC030 + X] = 0x01;
+    a = (a - 0x55) & 0xFFFF; b = (b + 0x55) & 0xFFFF;
+  }
+  a = 0xE856; b = 0xE0AA;                                                        // D1/F88C-F89A
+  for (int X = 0; X < 0x30; X += 4) {                                            // D1/F89C-F8CE
+    s[0xC0F1 + X] = (uint8_t)(a >> 8); s[0xC121 + X] = (uint8_t)(b >> 8);
+    s[0xC120 + X] = 0x81; s[0xC0F0 + X] = 0x01;
+    a = (a - 0xAA) & 0xFFFF; b = (b + 0xAA) & 0xFFFF;
+  }
+  s[0xC0ED] = s[0xC14D] = 0xE0;                                                  // D1/F8D0-F8E7
+  s[0xC0EB] = s[0xC0EC] = s[0xC0EE] = 0; s[0xC14B] = s[0xC14C] = s[0xC14E] = 0;
+}
+// CD/053C (one open step of the HUD band, dir +1) and CD/0577 (one close step, dir -1), over the nine tables:
+// `DEC/INC $C86A,X` the gap above, `$C86D,X +-= 2` the band, `DEC/INC $C870,X` the gap below, X += $2D up to $195;
+// then the two 16-bit words $C94F and $C8F5 -= 4 (open) / += 4 (close).
+static void battleHdmaBandStep(uint8_t* s, int dir) {
+  for (int X = 0; X < 0x195; X += 0x2D) {
+    s[0xC86A + X] = (uint8_t)(s[0xC86A + X] - dir);
+    s[0xC86D + X] = (uint8_t)(s[0xC86D + X] + 2 * dir);
+    s[0xC870 + X] = (uint8_t)(s[0xC870 + X] - dir);
+  }
+  for (int k = 0; k < 2; k++) {
+    int a = k ? 0xC8F5 : 0xC94F;
+    int v = ((s[a] | (s[a + 1] << 8)) - 4 * dir) & 0xFFFF;
+    s[a] = (uint8_t)v; s[a + 1] = (uint8_t)(v >> 8);
+  }
+}
+static void battleHudAnimTick(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  uint8_t mode = s[0xCA1E];
+  if (mode == 0) return;                                       // CD/05B5 BEQ -> idle
+  if (mode & 0x80) {                                           // CD/05B7 BMI
+    if (mode == 0xFF) {                                        // CD/05D0 CMP #FF: the open arm
+      s[0xCA25] = 0;                                           // CD/05D4 STZ $CA25 (+ JSL CE:EE6E installs
+      battleHdmaPreset(s, s[0xCA22]);                          //   CD/05D7 `LDA $CA22 / JSL CE:EE6E`
+      s[0xCA1E] = 1;                                           //   the animating preset at once, not a request)
+      return;                                                  // CD/05DE LDA #01 -> stepping; no step here
+    }
+    battleHdmaBandStep(s, -1);                                 // CD/05E5 JSR CD/0577
+    if (--s[0xCA1F] == 0) {                                    // CD/05E5 JSR CD/0577 (one close step) / DEC
+      s[0xCA25] = 0; s[0xCA24]++;                              // CD/05ED STZ $CA25 / INC $CA24
+      s[0xCA1E] = 0;                                           // CD/05F3 BMI -> 05FB STZ $CA1E (mode is $80,
+    }                                                          //   so $CE16 is not cleared on this arm)
+    return;
+  }
+  if (s[0xCA1F] == 0) { s[0xCA1E] = 0; return; }               // CD/05BC BEQ -> 05F3: the open is over
+  battleHdmaBandStep(s, +1);                                   // CD/05BE JSR CD/053C
+  if (--s[0xCA1F] == 0) { s[0xCA25] = 2; s[0xCA24]++; }        // CD/05BE one open step; CD/05C6 on the last:
+}                                                              //   request preset 2 (the settled tables)
+
+// ---- The strip's frame rows, $7E:0B40 (battle_hud_command_windows.md) ----
+// BG1 rows 16..21 of the tilemap at VRAM $7800. C1/1C3A copies the base $D1:5800; C1/081E -> C1/0929 lays each enqueued
+// seat's command window $D1:59FC over it. The battle writes $0B40 only where the ROM does (C1/1C3A, C1/0929, C1/0EA4,
+// C1/1308, C1/1597).
+void battleHudChromeBase(uint8_t* s) {                    // C1/1C3A: `LDA $D15800,X / STA $0B40,X`, X < $180
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  if (rom && rl >= 0x115800L + 0x180) CtRomCopy(s + 0x0B40, rom, rl, 0x115800, 0x180);
+}
+static void battleHudChromeWindow(uint8_t* s, int dst, int skip) { // C1/0929: 6 rows of $D1:59FC at $0B40 + $82
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  if (!rom || rl < 0x1159FCL + 6 * 14) return;
+  for (int r = 0; r < 6; r++)                                    // $84 != 0: `INX / INX` -- the first cell dropped
+    CtRomCopy(s + 0x0B40 + r * 0x40 + dst, rom, rl, 0x1159FC + r * 14 + 2 * skip, 14 - 2 * skip);
+}
+
+// One host frame of the animator, the NMI's two calls. (The preset service D1/FE4C is not the NMI's: battleIrqFrame.)
+void battleHudBandFrame(CtBattleHost* h) {
+  if (h->mem[0xCA1E] == 0xFF) h->hudLiveOpen = 1;                       // CE:EE6E puts the animator's tables up
+  battleHudAnimTick(h); battleHudAnimTick(h);                           // CD/08F5 + CD/08F8
+}
+// The fight's V-IRQ, D1/FE97 (re-armed by D1/E792): on an EVEN `$7C` it runs the preset service D1/FE4C, on an odd one
+// FD's service (`JSL FD/FFFD`, not under the Start pause). D1/FE4C installs the preset (`JSL CE:EE6E`) on a changed side
+// `$CA21` or a request `$CA24`, at the bottom of the picture: the tables show from the next frame.
+// battle_hud_band_anim.md.
+void battleIrqFrame(CtBattleHost* h) {
+  if (!h || !h->mem || !battleFightNmiOn(h)) return;                    // (D1's NMI is what arms it)
+  uint8_t* m = h->mem;
+  if (m[0x7C] & 1) return;                                              // D1/FEC4-FEC8
+  if (m[0xCA21] == m[0xCA22] && !m[0xCA24]) return;                     // D1/FE4C-FE52, D1/FE59-FE5C
+  battlePresetKeepOld(h);                                               // (this frame's picture is above the IRQ's line)
+  m[0xCA22] = m[0xCA21];                                                // D1/FE54 (the changed side; as it was on the `$CA24` arm)
+  battleHdmaPreset(m, (m[0xCA25] + m[0xCA22] + m[0xCCEC]) & 0xFF);      // D1/FE5E-FE69
+  m[0xCA24] = 0;                                                        // D1/FE6D
+  h->hudLiveOpen = 0;                                                   // (the settled tables are up)
+}
+
+// ---- Status-icon machine (battle_status_render.md sec. 3) ----
+// All state is the ROM's RAM: $A441,X the scanned icon state (C1/2F97: FF = none), $A44C,X the dispatch latch,
+// $A48E,X armed, $A4D0,X the record group, $A4C5,X the period, $A4BA,X the frame timer, $A4DB,X the 4-step cursor.
+static void battleIconTrace(CtBattleHost* h, int cmb, const char* ev) {
+  static int on = -1; if (on < 0) { const char* t = getenv("CT_BATTLE_TRACE"); on = (t && *t) ? 1 : 0; }
+  if (!on) return;
+  const uint8_t* s = h->mem;
+  fprintf(stderr, "icon f%d cmb%d %s state=%02X latch=%02X on=%d grp=%02X per=%d tmr=%d cur=%02X" CT_BATTLE_NL,
+          h->frames, cmb, ev, s[0xA441 + cmb], s[0xA44C + cmb], s[0xA48E + cmb], s[0xA4D0 + cmb], s[0xA4C5 + cmb],
+          s[0xA4BA + cmb], s[0xA4DB + cmb]);
+}
+// C1/2F97, the status scan of one combatant ($94), whole: $A440 := the pose class, $A441,Y := the icon state, and
+// `$A0A8,X` / `$968C,X` for a doomed or fallen one (2FBD); an icon that is not the latched one ($A44C,Y) restarts the
+// window ($968C,Y = FF). Callers C1/2E28 and C1/305C. Returns $A440. battle_status_render.md.
+int battleStatusScan2F97(CtBattleHost* h, int cmb) {
+  uint8_t* s = h->mem;
+  if (cmb < 0 || cmb >= 11) return s[0xA440];
+  if (!gRom || (long)(ROM_STATUS_SCAN_TBL + 4) > gRomLen) {      // (no ROM: the stores of the old evaluation)
+    int cls = 3, icon = -1, low = 0;
+    CtBattleStatusScanEx(s, cmb, &cls, &icon, &low);
+    s[0xA440] = (uint8_t)cls; s[0xA441 + cmb] = low ? 0x80 : (icon < 0) ? 0xFF : (uint8_t)icon;
+    return cls;
+  }
+  s[0x84] = s[0xA09B + cmb] ? 0x00 : 0x03;                        // 2F99-2FA4
+  s[0xA441 + cmb] = 0xFF;                                         // 2FA6-2FA8
+  int b = CtRomByte(gRom, 0x400000L, (long)(0x0CF8ED + cmb * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0CF8EE + cmb * 2)) << 8);
+  s[0xA2] = (uint8_t)b; s[0xA3] = (uint8_t)(b >> 8);              // 2FAB-2FB6 LDA CC:F8ED,X / TAY / STY $A2
+  s[0x80] = 0; s[0x81] = 0;                                       // 2FB8 TDC / STA $80 (sixteen bits)
+  if (s[0xA119 + cmb] || (s[(0x5E4A + b) & 0xFFFF] & 0x80)) {     // 2FBD-2FC7
+    s[0xA0A8 + cmb] = 1; s[0x968C + cmb] = 0xFF;                  // 2FC9-2FD0
+  }
+  for (uint32_t r = ROM_STATUS_SCAN_TBL; (long)(r + 4) <= gRomLen; r += 4) {   // 2FD3 TDC / TAX ... 3026 INX x4
+    int off = CtRomByte(gRom, 0x400000L, (long)(r));
+    if (off & 0x80) {                                             // 2FD9 BMI -> 302C
+      if ((s[(0x5E2F + b) & 0xFFFF] & 0x01) && !s[0xA09B + cmb]) {   // 302C-303A
+        s[0xA441 + cmb] = 0x80;                                   // 303C-303E
+        if (s[0xA44C + cmb] != 0x12 && cmb < 3) s[0x968C + cmb] = 0xFF;   // 3041-304F
+        s[0xA440] = 0x12;                                         // 3052-3058
+        return 0x12;
+      }
+      break;                                                      // -> 3056
+    }
+    if (!(s[(0x5E4A + b + off) & 0xFFFF] & CtRomByte(gRom, 0x400000L, (long)(r + 1)))) {   // 2FDB-2FEA
+      if (r != ROM_STATUS_SCAN_TBL || !s[0xA119 + cmb]) continue; // 2FEC-2FFC: record 0 holds for a doomed one too
+    }
+    int cl = CtRomByte(gRom, 0x400000L, (long)(r + 3));           // 2FFE LDA $CCF782,X
+    if (cl == 0xFF) { if (s[0xA0A7]) continue; cl = 0x03; }       // 3002-300B
+    s[0x84] = (uint8_t)cl;                                        // 300D
+    int ic = CtRomByte(gRom, 0x400000L, (long)(r + 2));           // 3011 LDA $CCF781,X / BMI
+    if (!(ic & 0x80)) {
+      s[0xA441 + cmb] = (uint8_t)ic;                              // 3017
+      if (ic != s[0xA44C + cmb]) s[0x968C + cmb] = 0xFF;          // 301A-3021
+    }
+    break;                                                        // 3024 -> 3056
+  }
+  s[0xA440] = s[0x84];                                            // 3056-3058
+  return s[0x84];
+}
+// C1/30B6: the arm's clears (every handler but C1/3191 opens with it).
+// ...and for a seat (C1/30C7 `CPX #0003 / BCS`) it puts the seat's OBJ palette row back: `LDA $993C,X / JSR C1/0111 (x16) /
+// TAY / LDX #001A / LDA $2100,Y / STA $2300,Y` -- colours 0-12 from the base page, which undoes the status colour cycle
+// (CF/E7D7) whenever the icon state is re-dispatched; the cycle's ramp then starts over.
+void battleIconClear(CtBattleHost* h, int cmb) {
+  uint8_t* s = h->mem;
+  s[0xA483 + cmb] = 0; s[0xA48E + cmb] = 0; s[0xA457 + cmb] = 0; s[0xA46D + cmb] = 0; s[0xA478 + cmb] = 0;
+  if (cmb < 3) {                                                   // C1/30C7-30CA
+    int row = (BT_OBJPAL(h, cmb) << 4) & 0xFF;                        // C1/30CC-30D2 ($993C,X)
+    for (int i = 0; i < 0x1A; i++) s[0x2300 + row + i] = s[0x2100 + row + i];   // C1/30D3-30DE
+  }
+}
+// C1/308C, per combatant: present ($96F5) and the icon state differs from the latch -> the latch, four clears, and the
+// handler at C1/3216[state] (a negative state dispatches as 0; 15 = C1/419C `BRL C1/4BC8`, a no-op here). An arm parks
+// the cursor $A4DB,X at FF and the timer $A4BA,X at 1. battle_status_render.md, "Source notes".
+void battleIconDispatch(CtBattleHost* h, int cmb) {
+  uint8_t* s = h->mem;
+  if (!s[0x96F5 + cmb]) return;                                // 1308E
+  uint8_t st = s[0xA441 + cmb];
+  if (st == s[0xA44C + cmb]) return;                           // 13093-13099
+  s[0xA44C + cmb] = st;                                        // 1309B
+  s[0xA48E + cmb] = 0; s[0xA499 + cmb] = 0; s[0xA0A8 + cmb] = 0; s[0xA46D + cmb] = 0;   // 1309E-130A7
+  int state = (st & 0x80) ? 0 : st;                            // 130AA-130B0
+  int grp = -1, per = -1;
+  switch (state) {
+    case 0:  battleIconClear(h, cmb); battleIconTrace(h, cmb, "clear"); return;                       // C1/30B6
+    case 6: case 7: case 11: case 12: case 13:
+      battleIconClear(h, cmb); s[0xA46D + cmb]++; s[0xA499 + cmb] = 0; battleIconTrace(h, cmb, "mark"); return;   // C1/3185
+    case 15: battleIconTrace(h, cmb, "state15"); return;                                                // C1/419C
+    case 1: case 2: case 10: grp = 0x10; per = 0; break;                                              // C1/3191 (no clear)
+    case 3:  battleIconClear(h, cmb); grp = 0x20; per = 1; s[0xA478 + cmb]++; break;                  // C1/30E1
+    case 4:  battleIconClear(h, cmb); grp = 0x30; per = 2; break;                                     // C1/31B0
+    case 5:  battleIconClear(h, cmb); grp = 0x40; per = 3; break;                                     // C1/31D2
+    case 8:  battleIconClear(h, cmb); grp = 0x50; per = 4; break;                                     // C1/31F4
+    case 9:  battleIconClear(h, cmb); grp = 0x60; per = 5; break;                                     // C1/3163
+    case 14: battleIconClear(h, cmb); grp = 0x70; per = 6; break;                                     // C1/3141
+    default: return;
+  }
+  s[0xA48E + cmb]++; s[0xA499 + cmb] = 0; s[0xA4DB + cmb] = 0xFF; s[0xA4D0 + cmb] = (uint8_t)grp; s[0xA4BA + cmb] = 1;
+  s[0xA4C5 + cmb] = (gRom && (long)(ROM_STATUS_ICON_PERIOD + per) < gRomLen) ? CtRomByte(gRom, 0x400000L, (long)(ROM_STATUS_ICON_PERIOD + per)) : 1;
+  battleIconTrace(h, cmb, "arm");
+}
+// CC/F102, called from C1/409C at every action open, one instruction before `INC $A013` (C1/40A6): $A44C[0..10] := $55
+// -- every latch mismatches its state, so the next dispatch re-runs every handler (a live icon restarts at cursor 0).
+static void battleIconLatchClobber(CtBattleHost* h) {
+  for (int c = 0; c < 11; c++) h->mem[0xA44C + c] = 0x55;
+}
+// C1/4064-409C, the second frame of C1/4058: the CF/FFFD-FFFF bytes (00 00 00), then `LDA $AE94 / AND #40 / TAX / STX
+// $A0B3` -- the script loader's choice of mask word (C1/4566, C1/458F, C1/474E) -- then CC/F102. battle_ai_interp.md,
+// "Source notes".
+void battleOpen409C(CtBattleHost* h) {
+  h->mem[0xA0B3] = (uint8_t)(h->mem[0xAE94] & 0x40);              // C1/4093-4099
+  battleIconLatchClobber(h);                                       // C1/409C JSL CC/F102
+}
+// C1/40FB-4114, at every action's close, before C1/4116's wait and the CC/F06B wipe that resets the roles: `LDA $A014,X /
+// BMI done / CMP #03 / BCC next / TAY / LDA $1D0C,Y / STA $98AC,Y / LDA $1D23,Y / STA $98B4,Y` -- every enemy role up to the
+// list's first negative entry has its mover base ($98AF / $98B7 + slot) put on its live foot, so a segment that was in
+// flight when the action began goes on from where the action's script left the enemy.
+void battleCloseRebase40FB(CtBattleHost* h) {
+  const uint8_t* s = h->mem;
+  for (int x = 0; x < 11; x++) {
+    int r = s[0xA014 + x];
+    if (r & 0x80) break;                                           // C1/4100 BMI
+    if (r < 3 || r >= 11) continue;                                // C1/4102-4104 CMP #03 / BCC
+    int slot = r - 3;
+    BT_MVBASEX(h, slot) = BT_LIVEX(h, r); BT_MVBASEY(h, slot) = BT_LIVEY(h, r);   // C1/4107-4110
+  }
+}
+// C1/411D-4131, at every action close (after the CC/F06B wipe at C1/4119): `LDA $99D9 / PHA / STZ $99D9 / STZ $A102 /
+// loop: JSR C1/305C / LDA $A102 / BEQ loop / PLA / STA $99D9`. C1/305C scans one combatant ($99D9, present only), steps
+// the cursor and on the wrap 11 -> 3 raises $A102, then runs C1/308C for all eleven -- so a close scans every
+// combatant 0..10 and dispatches after each. This is where a status landed mid-action reaches its icon.
+void battleStatusCloseService(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  uint8_t saved = s[0x99D9];
+  s[0x99D9] = 0; s[0xA102] = 0;
+  for (int guard = 0; guard < 16 && !s[0xA102]; guard++) {       // C1/305C
+    int cmb = s[0x99D9];
+    s[0x94] = (uint8_t)cmb; s[0x95] = 0;                         // 1305F-13060 TAX / STX $94
+    if (cmb < 11 && s[0x96F5 + cmb]) battleStatusScan2F97(h, cmb);   // 13062-13067 JSR C1/2F97, whole
+    s[0x99D9]++;                                                 // 1306A
+    if (s[0x99D9] == 0x0B) { s[0xA102]++; s[0x99D9] = 3; }       // 13070-13079
+    for (int c = 0; c < 11; c++) battleIconDispatch(h, c);       // 1307C-1308B
+  }
+  s[0x99D9] = saved;                                             // 1412F-4131
+}
+// CF/EDC0 -> CF/EE2C, the OAM build pass, once per combatant per frame: skipped whole while $A013 or $A0FE is set;
+// for an armed icon `DEC $A4BA,X / BNE draw / LDA $A4C5,X / STA $A4BA,X / INC $A4DB,X / CMP #04 / BNE / STZ` -- the
+// cursor advances every `period` frames and wraps at 4.
+void battleIconBuildFrame(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  if (s[0xA013] || s[0xA0FE]) return;                            // FEDC0-FEDCA
+  for (int c = 0; c < 11; c++) {
+    if (!s[0xA48E + c]) continue;                                // FEE38
+    if (--s[0xA4BA + c] != 0) continue;                          // FEE47
+    s[0xA4BA + c] = s[0xA4C5 + c];                               // FEE4C
+    s[0xA4DB + c] = (uint8_t)((s[0xA4DB + c] + 1) & 0xFF);       // FEE52
+    if (s[0xA4DB + c] == 4) s[0xA4DB + c] = 0;                   // FEE58-FEE5D
+    { static int on = -1; if (on < 0) { const char* t = getenv("CT_BATTLE_TRACE"); on = (t && *t) ? 1 : 0; }
+      if (on) fprintf(stderr, "icontick f%d cmb%d cur=%d per=%d" CT_BATTLE_NL, h->frames, c, s[0xA4DB + c], s[0xA4C5 + c]); }
+  }
+}
+
+// ---- The run-away counter and its two consumers (battle_flee.md) ----
+void battleFleeTrace(CtBattleHost* h, const char* ev) {
+  // Recorded like battleTrace's events, so a shot can be anchored on a flee moment (CT_BATTLESHOT_ON=ranaway-open+23).
+  { size_t n = 0; while (n + 1 < sizeof h->lastEvent && ev[n]) { h->lastEvent[n] = ev[n]; n++; }
+    h->lastEvent[n] = 0; h->lastEventFrame = h->frames; h->eventSeq++; }
+  if (h->watchEv[0] && !strcmp(ev, h->watchEv)) { h->watchSeen++; h->watchFrame = h->frames; }
+  static int on = -1; if (on < 0) { const char* t = getenv("CT_BATTLE_TRACE"); on = (t && *t) ? 1 : 0; }
+  if (!on) return;
+  const uint8_t* s = h->mem;
+  fprintf(stderr, "flee f%d %s ctr=%d cd=%d flags=%02X msg=%02X box=%02X dwell=%d" CT_BATTLE_NL, h->frames, ev,
+          s[0x99CF] | (s[0x99D0] << 8), s[0x99CD] | (s[0x99CE] << 8), s[0x2989], s[0xCD06], s[0xCD05],
+          s[0xCCED] ? s[0xCCEB] : 0);
+}
+// CF/E706-E73A, the run-away counter of the bank-CF frame service: L and R held (`$4218 & 30`) count $99CF up, and past
+// 0x78 in a fleeable fight (`$2989` bit 7 clear) INC $99CD; a release clears $99D1 / $99CF / $99D0. Nothing during an
+// action ($A013). battle_flee.md. CT_HOLDBTN ("mask@from:len,..", battle frames) is the headless pad here too.
+unsigned battleHoldBtnMask(const CtBattleHost* h) {
+  static int parsed = -1; static unsigned mk[32], f0[32], ln[32]; static int n = 0;
+  if (parsed < 0) { parsed = 0; const char* q = getenv("CT_HOLDBTN");
+    while (q && *q && n < 32) { unsigned a = 0, b = 0, c = 0;
+      if (sscanf(q, "%x@%u:%u", &a, &b, &c) == 3) { mk[n] = a; f0[n] = b; ln[n] = c; n++; }
+      while (*q && *q != ',') q++;  if (*q == ',') q++; } }
+  unsigned m = 0;
+  for (int i = 0; i < n; i++) if ((unsigned)h->frames >= f0[i] && (unsigned)h->frames < f0[i] + ln[i]) m |= mk[i];
+  return m;
+}
+// CF/E6D9-E705, the demo battle's button (`$2989` bit 5): any bit of `$4218 | $4219` latches $A097, then $BB00 walks
+// down one step a frame and at zero `LDA #80 / STA $BB80 / JML C0:FF00` resets. The pad is the auto-read's
+// (h->joyAutoRead; headless, CT_HOLDBTN). `live`: the pass runs. battle_flee.md, "Source notes".
+void battleDemoAbortFrame(CtBattleHost* h, int live) {
+  uint8_t* s = h->mem;
+  if (!(s[0x2989] & 0x20)) return;                             // FE6D9
+  unsigned held = h->joyAutoRead | h->demoMaskPrev;            // FE6E0-FE6E8
+  h->demoMaskPrev = battleHoldBtnMask(h);
+  if (!live) return;
+  if (held) s[0xA097] = 0x01;                                  // FE6EA
+  if (!s[0xA097]) return;                                      // FE6EF
+  s[0xBB00] = (uint8_t)(s[0xBB00] - 1);                        // FE6F4-FE6F8
+  if (s[0xBB00]) return;                                       // FE6FB
+  s[0xBB80] = 0x80;                                            // FE6FD
+  h->resetReq = 1;                                             // FE702 JML C0:FF00
+}
+void battleFleeCounterFrame(CtBattleHost* h, int input, int live) {
+  uint8_t* s = h->mem;
+  // $4218 is the auto-read joypad, the pad as it stood the frame before: CF/E70B reads the register itself
+  // (h->joyAutoRead). The hold / release trace follows this frame's pad level; the count follows the register.
+  // battle_flee.md, "Source notes".
+  unsigned maskNow = battleHoldBtnMask(h);
+  int held = (h->joyAutoRead & 0x0030) == 0x0030 || (h->fleeMaskPrev & 0x30) == 0x30;
+  h->fleeMaskPrev = maskNow;
+  int padNow = (input & CT_BIN_LRH) != 0 || (maskNow & 0x30) == 0x30;
+  if (padNow != h->fleeHeldPrev) { h->fleeHeldPrev = padNow; battleFleeTrace(h, padNow ? "hold" : "release"); }
+  if (!live) return;                                           // the pass has not started (see battleDemoAbortFrame)
+  if (s[0xA013]) return;                                       // FE706
+  if (held) {
+    uint16_t c = (uint16_t)((s[0x99CF] | (s[0x99D0] << 8)) + 1);   // FE715-FE717 (16-bit INC)
+    s[0x99CF] = (uint8_t)c; s[0x99D0] = (uint8_t)(c >> 8);
+    if (c >= 0x78 && !(s[0x2989] & 0x80)) {                     // FE71D-FE728
+      uint16_t t = (uint16_t)((s[0x99CD] | (s[0x99CE] << 8)) + 1);   // FE72A INC $99CD (16-bit)
+      s[0x99CD] = (uint8_t)t; s[0x99CE] = (uint8_t)(t >> 8);
+      if (t == 1) battleFleeTrace(h, "threshold");
+    }
+  } else { s[0x99D1] = 0; s[0x99CF] = 0; s[0x99D0] = 0; }      // FE732-FE738
+}
+// ---- The selection bracket's clocks (battle_bracket.md). Both run in the same bank-CF frame-service pass, from the
+// band's arm frame on (CD/0512). ----
+// CF/E73B-E745, right after the run-away counter: `INC $9931 / LDA $9931 / AND #03 / BNE / INC $993A` -- a request
+// to rebuild the menu's sprites every fourth frame (CC/F0E6 restarts the count at every action).
+void battleRebuildReqFrame(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  s[0x9931]++;                                                 // FE73B
+  if (!(s[0x9931] & 3)) s[0x993A]++;                           // FE73E-FE745
+}
+// CF/E5AA-E5DB: `INC $A4EF`, back to 0 at 3E, then colour 14 of OBJ palette 1 ($233C) -- of palette 5 ($23BC) when
+// bit 3 of `$9F46` (EOR 08 while $A101 is set) is -- := D1:5980[$A4EF*2], the 62-step grey triangle. The NMI has
+// uploaded the page before this runs, so the picture shows the previous step.
+#define ROM_BRACKET_PULSE_TBL 0x115980u   /* D1:5980, 62 BGR555 words */
+// CF/E602: the palette rotation op 6B arms (`$AB4E` on, every `$AB4B` frames): OBJ palette 4's colours 1..12 ($2382..$2398)
+// rotate up by one (new C1 = old C12); with `$A08B` set also the arena's rows from `$99D3`
+// (battle_asc_ops_orbit_shake_offsets.md sec. 4).
+void battleFxPalRotateFrame(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  if (!s[0xAB4E]) return;
+  if (--s[0xAB4A]) return;
+  s[0xAB4A] = s[0xAB4B];
+  { uint8_t lo = s[0x2398], hi = s[0x2399];                          // colour 12 -> colour 1, the rest up by one
+    for (int a = 0x2398; a > 0x2382; a -= 2) { s[a] = s[a - 2]; s[a + 1] = s[a - 1]; }
+    s[0x2382] = lo; s[0x2383] = hi; }
+  if (s[0xA08B]) {                                                   // the arena's rows ($99D3): not reached by GATO's fight
+    int lo = s[0x99D3] & 0x0F, first = s[0x99D3], last = s[0x99D3] | 0x0F;
+    (void)lo;
+    { int a0 = 0x2200 + 2 * first, a1 = 0x2200 + 2 * last; uint8_t l = s[a1], h8 = s[a1 + 1];
+      for (int a = a1; a > a0; a -= 2) { s[a] = s[a - 2]; s[a + 1] = s[a - 1]; }
+      s[a0] = l; s[a0 + 1] = h8; }
+    for (int row = ((last + 0x10) & 0xF0); row < 0x80; row += 0x10) {
+      int a0 = 0x2200 + 2 * (row + 1), a1 = 0x2200 + 2 * (row + 15); uint8_t l = s[a1], h8 = s[a1 + 1];
+      for (int a = a1; a > a0; a -= 2) { s[a] = s[a - 2]; s[a + 1] = s[a - 1]; }
+      s[a0] = l; s[a0 + 1] = h8;
+    }
+  }
+}
+// CF/E7D7 (CF/E5A7): the status colour cycle of the three seats. While $A46D,Y (C1/3185's mark) and not $A101, colours 1
+// and 12 of the seat's OBJ palette row ($993C,Y << 4) take CE/0100[CC/F754[state] + $A499,Y], $A499,Y += 2 a frame,
+// wrapping at 7C. battle_status_render.md, "Source notes".
+#define ROM_STATUS_PALCYC_BASE 0x0CF754u   /* CC/F754[state]: the state's ramp offset into CE/0100 */
+#define ROM_STATUS_PALCYC_RAMP 0x0E0100u   /* CE/0100: the ramps, BGR555 words */
+static void battleStatusPalCycle(CtBattleHost* h) {
+  uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  if (!rom) return;
+  for (int y = 2; y >= 0; y--) {                                   // FE7D7-FE7DE / FE833-FE835
+    if (!s[0xA46D + y] || s[0xA101]) continue;                     // FE7E0-FE7E8
+    int st = (s[0xA441 + y] << 1) & 0xFF;                          // FE7EC-FE7F0 LDA / ASL (8-bit) / TAX
+    int x = ((CtRomByte(rom, 0x400000L, (long)(ROM_STATUS_PALCYC_BASE + st)) | (CtRomByte(rom, 0x400000L, (long)(ROM_STATUS_PALCYC_BASE + st + 1)) << 8)) + s[0xA499 + y]) & 0xFFFF;   // FE7F1-FE7FB
+    uint8_t pal = BT_OBJPAL(h, y);                                    // $993C,Y
+    if (pal == 0x08) continue;                                     // FE7FF-FE804
+    int row = (pal << 4) & 0xFF;                                   // FE806-FE80A
+    if ((long)ROM_STATUS_PALCYC_RAMP + x + 1 >= rl) continue;
+    s[0x2302 + row] = s[0x2318 + row] = CtRomByte(rom, 0x400000L, (long)(ROM_STATUS_PALCYC_RAMP + x));       // FE80B-FE812
+    s[0x2303 + row] = s[0x2319 + row] = CtRomByte(rom, 0x400000L, (long)(ROM_STATUS_PALCYC_RAMP + x + 1));   // FE815-FE81C
+    s[0xA499 + y] = (uint8_t)(s[0xA499 + y] + 2);                  // FE821-FE824
+    if (s[0xA499 + y] == 0x7C) s[0xA499 + y] = 0;                  // FE827-FE82E
+  }
+}
+void battlePulseFrame(CtBattleHost* h) {
+  uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  // CF/E58A-E599, the service's head: `DEC $A112 / BNE / LDA #0C / STA $A112 / LDA $A110 / EOR #01 / STA $A110` -- the
+  // low-HP blink the strip's routines read (C1/0299 / C1/05A7: a seat at or under max HP / 8 takes attribute 2D while it
+  // is up), every 12 frames from the boot's 08 (CC/E378).
+  if (--s[0xA112] == 0) { s[0xA112] = 0x0C; s[0xA110] ^= 0x01; }
+  battleStatusPalCycle(h);                                     // FE5A7 JSR CF/E7D7, the instruction before
+  uint8_t a = (uint8_t)(s[0xA4EF] + 1);                       // FE5AA-FE5B0
+  if (a == 0x3E) a = 0;                                        // FE5B2-FE5B5
+  s[0xA4EF] = a;
+  if (!rom || (long)ROM_BRACKET_PULSE_TBL + 2 * 0x3E > rl) return;
+  int m = s[0xA101] ? (s[0x9F46] ^ 0x08) : s[0x9F46];          // FE5BA-FE5C6
+  int dst = (m & 0x08) ? 0x23BC : 0x233C;                      // FE5C9-FE5CB
+  s[dst] = CtRomByte(rom, 0x400000L, (long)(ROM_BRACKET_PULSE_TBL + a * 2));                 // FE5CD-FE5D8 / FE5DD-FE5E8
+  s[dst + 1] = CtRomByte(rom, 0x400000L, (long)(ROM_BRACKET_PULSE_TBL + a * 2 + 1));
+}
+// C1/1115: OAM entries 0-3 = CC:F604[k] = [dx, dy, name, attribute] at the chooser's foot $1D0C/$1D23,$95D5, attribute
+// (CC:F607[k] & F1) | $9F46, $0900 = AA. C1/17DD then decides what entries 0-3 carry (C1/1AFE, C1/1979, C1/180F,
+// C1/18B0). battle_bracket.md.
+#define ROM_BRACKET_OAM_TBL 0x0CF604u     /* CC:F604: 4 x [dx, dy, name, attribute] */
+// C1/1115 itself, no gate (its callers' gates are CtBattleBracketBuild's and battleMenuPass's): 0 when nothing is placed.
+int battleBracketPlace(const CtBattleHost* h, const uint8_t* w, CtBattleOamEntry out[4]) {
+  if (!w || !gRom || (long)ROM_BRACKET_OAM_TBL + 16 > gRomLen) return 0;
+  int seat = w[0x95D5];
+  if (seat >= 11) return 0;
+  int fx = (h && h->mvInited) ? BT_LIVEX(h, seat) & 0xFF : w[0x1D0C + seat];
+  int fy = (h && h->mvInited) ? BT_LIVEY(h, seat) & 0xFF : w[0x1D23 + seat];
+  for (int k = 0; k < 4; k++) {                                // C1/111B-1148
+    const uint8_t* e = CtRomPtr(gRom, gRomLen, ROM_BRACKET_OAM_TBL + (long)k * 4, 4);
+    out[k].x = (uint8_t)(e[0] + fx);
+    out[k].y = (uint8_t)(e[1] + fy);
+    out[k].name = e[2];
+    out[k].attr = (uint8_t)((e[3] & 0xF1) | w[0x9F46]);
+  }
+  return 1;
+}
+int CtBattleBracketBuild(const CtBattleHost* h, const uint8_t* w, CtBattleOamEntry out[4]) {
+  if (!w || (w[0x95D5] & 0x80)) return 0;                      // C1/1157 BPL / C1/17E0 -> C1/1AFE
+  if (w[0x9609]) return 0;                                     // C1/1164 -> C1/1561 / C1/17E8 -> C1/1979
+  if (!battleBracketPlace(h, w, out)) return 0;
+  if (w[0x95DB] == 1 && w[0x9EE3] >= 0x39 && w[0x9EE7] != 0xFF) return 0;   // C1/17FE-180F: the partners' hands
+  return 1;
+}
+
+
+#define BS_R(s, a)    ((s)[(unsigned)(a) & 0xFFFFu])
+#define BS_R16(s, a)  (BS_R(s, a) | (BS_R(s, (a) + 1) << 8))
+
+int bsRom8(long a) { long rl = 0; const uint8_t* r = CtBattleRom(&rl); return (r && a >= 0 && a < rl) ? CtRomByte(r, rl, a) : 0; }
+int bsRom16(long a) { return bsRom8(a) | (bsRom8(a + 1) << 8); }
+static uint8_t bsX12(uint8_t a) { uint8_t a4 = (uint8_t)(a << 2); return (uint8_t)((uint8_t)(a4 << 1) + a4); }   // `ASL / ASL / STA $80 / ASL / CLC / ADC $80` (8-bit)
+
+// CF/FD02 ($0CC0) / CF/FD36 ($A6E1) / CF/FD6A ($0E80): the post -- `TDC / TAX`, the record's slot 0 (DMAP 01, BBAD 18, the
+// source, $0180 bytes, VRAM $7820), then `LDA #80 / STA $A0`. The last post before the NMI wins (one slot).
+void bsPost(uint8_t* s, int src) {
+  s[0x9EEA] = 0x01; s[0x9EF0] = 0x18;
+  s[0x9EF6] = (uint8_t)src; s[0x9EFC] = (uint8_t)(src >> 8); s[0x9F02] = (src == 0xA6E1) ? 0x7E : 0x00;
+  s[0x9F08] = 0x80; s[0x9F0E] = 0x01; s[0x9F14] = 0x20; s[0x9F1A] = 0x78;
+  s[0x00A0] = 0x80;
+}
+// C1/011F: the three digits of the 16-bit $9499 -- `SBC #0064 / STA` until the borrow, the last one added back (stored),
+// the same with #000A (the last add not stored) -- as CC/F903 tiles: $949D hundreds, $949E tens, $949F ones; $949C := FF.
+static void bsDigits3(uint8_t* s) {
+  unsigned v = BS_R16(s, 0x9499); int hu = 0, te = 0;
+  for (;;) { int nb = v >= 100; v = (v - 100) & 0xFFFF; hu++; if (!nb) break; }   // C1/0122-012D
+  v = (v + 100) & 0xFFFF; hu--;                                                    // C1/012F-0139
+  for (;;) { int nb = v >= 10; v = (v - 10) & 0xFFFF; te++; if (!nb) break; }     // C1/013D-0148
+  int on = (int)((v + 10) & 0xFFFF); te--;                                         // C1/014A-0151
+  BS_W(s, 0x9499, v); BS_W(s, 0x949A, v >> 8);
+  BS_W(s, 0x949F, bsRom8(ROM_BS_CC(0xF903) + on));                                 // C1/0153-016F
+  BS_W(s, 0x949E, bsRom8(ROM_BS_CC(0xF903) + te));
+  BS_W(s, 0x949D, bsRom8(ROM_BS_CC(0xF903) + hu));
+  BS_W(s, 0x949C, 0xFF);
+}
+// C1/0174: the two digits -- $949E tens, $949F ones; $949D = $949C = FF.
+static void bsDigits2(uint8_t* s) {
+  unsigned v = BS_R16(s, 0x9499); int te = 0;
+  for (;;) { int nb = v >= 10; v = (v - 10) & 0xFFFF; te++; if (!nb) break; }     // C1/0177-0182
+  int on = (int)((v + 10) & 0xFFFF); te--;                                         // C1/0184-018B
+  BS_W(s, 0x9499, v); BS_W(s, 0x949A, v >> 8);
+  BS_W(s, 0x949F, bsRom8(ROM_BS_CC(0xF903) + on));                                 // C1/018D-01A4
+  BS_W(s, 0x949E, bsRom8(ROM_BS_CC(0xF903) + te));
+  BS_W(s, 0x949D, 0xFF); BS_W(s, 0x949C, 0xFF);
+}
+static void bsBlankZeros(uint8_t* s) {                               // C1/104E: a leading '0' (tile 73) becomes FF
+  if (BS_R(s, 0x949D) == 0x73) BS_W(s, 0x949D, 0xFF);
+  if (BS_R(s, 0x949E) == 0x73 && BS_R(s, 0x949D) == 0xFF) BS_W(s, 0x949E, 0xFF);
+}
+static void bsSet9499(uint8_t* s, unsigned v) { BS_W(s, 0x9499, v); BS_W(s, 0x949A, v >> 8); }
+// C1/034E-037B / C1/05FB-0628: `$A2 := CC/F8ED[seat*2]` (the seat's block), `$9499 := curHP`, and the grey `$A10F`: 1 for
+// a fallen seat, and while the blink `$A110` (16-bit) is up for one at or under maxHP / 8 (`LSR` x3, `CMP` / `BEQ` / `BCC`).
+static int bsSeatHp(uint8_t* s, int seat) {
+  int blk = bsRom16(ROM_BS_CC(0xF8ED) + ((seat << 1) & 0xFFFF));
+  BS_W(s, 0x00A2, blk); BS_W(s, 0x00A3, blk >> 8);
+  BS_W(s, 0xA10F, 0);
+  unsigned hp = BS_R16(s, 0x5E30 + blk);
+  bsSet9499(s, hp);
+  if (!hp) BS_W(s, 0xA10F, 1);
+  else if ((BS_R16(s, 0x5E32 + blk) >> 3) >= hp && BS_R16(s, 0xA110)) BS_W(s, 0xA10F, 1);
+  return blk;
+}
+static uint8_t bsHpAttr(const uint8_t* s) { return BS_R(s, 0xA10F) ? 0x2D : 0x29; }   // `LDX #0029 / LDA $A10F / BEQ / LDX #002D`
+// C1/06F0: seat $80's ATB gauge -- Y = CC/FA35[seat] + $1A; the fill 0x20 - ((timer << 8) / max >> 3) (C1/00D7: the
+// hardware divide, $4204 / $4206; by zero the quotient is FFFF), its eighths: four cells 67, attribute 29 when the timer
+// $99DD is out (ready) else 2D, `$83` full cells 6F, then the partial cell 67 + the rest.
+static void bsAtbBar(uint8_t* s, int seat) {
+  int Y = (bsRom16(ROM_BS_CC(0xFA35) + seat * 2) + 0x1A) & 0xFFFF;
+  unsigned t = BS_R(s, 0x99DD + seat), m = BS_R(s, 0x9F22 + seat);
+  unsigned num = (t << 8) & 0xFFFF, q = m ? num / m : 0xFFFF;         // C1/0703-071D
+  q = (q >> 3) & 0xFFFF;                                              // C1/0720-0727
+  uint8_t r82 = (uint8_t)(0x20 - (q & 0xFF)), r83 = (uint8_t)(r82 >> 3);   // C1/072C-0736
+  r82 = (uint8_t)(r82 - (uint8_t)(r83 << 3));                         // C1/0738-0742
+  for (int i = 0; i < 4; i++) BS_W(s, 0x0CC0 + Y + 2 * i, 0x67);      // C1/0744-074F
+  uint8_t at = BS_R(s, 0x99DD + seat) ? 0x2D : 0x29;                  // C1/0752-075D
+  for (int i = 0; i < 4; i++) BS_W(s, 0x0CC1 + Y + 2 * i, at);        // C1/075F-0768
+  for (; r83; r83--, Y += 2) BS_W(s, 0x0CC0 + Y, 0x6F);              // C1/076B-0778
+  if (r82) BS_W(s, 0x0CC0 + Y, (uint8_t)(r82 + 0x67));              // C1/077A-0781
+}
+static void bsAllBars(uint8_t* s) {                                  // C1/06D4-06EF: every present seat's gauge
+  if (!s[0x9F20]) return;
+  for (int seat = 0; seat < 3; seat++) if (s[0x96F5 + seat]) bsAtbBar(s, seat);
+}
+// C1/08E8 (A = a seat): its name lit -- 29 over the attributes of five cells on two rows at CC/FA29[seat] (CC/FA23 in layout 1).
+static void bsNameLit(uint8_t* s, uint8_t seat) {
+  int X = (seat << 1) & 0xFF;                                         // `ASL A / TAX`
+  int lay = BS_R16(s, 0x9F20);                                        // `REP #20 / LDA $9F20`
+  int Y = bsRom16((lay == 1 ? ROM_BS_CC(0xFA23) : ROM_BS_CC(0xFA29)) + X);
+  for (int i = 0; i < 10; i += 2) { BS_W(s, 0x0CC0 + Y + i, 0x29); BS_W(s, 0x0D00 + Y + i, 0x29); }
+}
+// C1/0872: the command hand -- the chooser's columns 6s, 6s+1 cleared on rows 1..6 (8-bit STZ: the tile bytes), and with
+// `$A43F` the hand 60 61 / 62 63 at CC/FADD[the head seat's `$95DC`] + 12 x `$A6DD`, unless a target is being picked.
+static void bsCmdHand(uint8_t* s) {
+  static const int rowA[6] = { 0x0CC0, 0x0D00, 0x0D40, 0x0D80, 0x0DC0, 0x0E00 };
+  int X = bsX12(s[0x95D5]);                                           // C1/0872-087D
+  for (int r = 0; r < 6; r++) BS_W(s, rowA[r] + X, 0);                // C1/087E-088D
+  for (int r = 0; r < 6; r++) BS_W(s, rowA[r] + 2 + X, 0);            // C1/0890-089F
+  if (s[0xA43F]) {                                                    // C1/08A2
+    int hd = s[0xA6DD], Y = bsX12((uint8_t)hd);                       // C1/08A7-08B4
+    int row = BS_R(s, 0x95DC + BS_R(s, 0xA6D9 + hd));                 // C1/08B6-08BA
+    X = (bsRom16(ROM_BS_CC(0xFADD) + ((row << 1) & 0xFF)) + Y) & 0xFFFF;   // C1/08BD-08C7
+    if (!s[0x9609]) {                                                 // C1/08CB
+      BS_W(s, 0x0CC0 + X, 0x60); BS_W(s, 0x0CC2 + X, 0x61);           // C1/08D0-08E1
+      BS_W(s, 0x0D00 + X, 0x62); BS_W(s, 0x0D02 + X, 0x63);
+    }
+  }
+  s[0xA43F] = 0;                                                      // C1/08E4
+}
+// C1/0785 (A = a seat): its command window, 7 cells x 6 rows of CC/FA41 at text column 6 x seat, attribute 29 -- the Combo
+// variant CC/FA6B (Comb in place of Tech) when more than one is queued, the seat has a dual or a triple ($9F25 / $9F28),
+// and either the Magus switch is off ($A117 = 0), all three are queued, or the Magus seat $A115 is another seat not queued.
+static void bsCmdWindow(uint8_t* s, uint8_t a) {
+  int X = bsX12(a), combo = 0;                                        // C1/0785-0790
+  if (s[0x95F1] && (BS_R(s, 0x9F25 + a) | BS_R(s, 0x9F28 + a))) {     // C1/0792-07A0
+    if (!s[0xA117] || s[0xA6DE] == 3) combo = 1;                      // C1/07A2-07AC
+    else if (a != s[0xA115] && (BS_R(s, 0xA6D9 + BS_R16(s, 0xA115)) & 0x80)) combo = 1;   // C1/07AE-07BB
+  }
+  long tb = combo ? ROM_BS_CC(0xFA6B) : ROM_BS_CC(0xFA41);
+  for (int r = 0, k = 0; r < 6; r++)                                  // C1/07BD-07EC / C1/07EE-081B
+    for (int c = 0; c < 7; c++, k++) {
+      BS_W(s, 0x0CC0 + X + r * 0x40 + 2 * c, bsRom8(tb + k)); BS_W(s, 0x0CC1 + X + r * 0x40 + 2 * c, 0x29);
+    }
+}
+// C1/081E: the enqueued seats' frames (C1/0929 over the base), the head seat's name lit (C1/08E8), `INC $A43F`, and on
+// into the hand C1/0872.
+static void bsCmdFrames(uint8_t* s) {
+  if (!(s[0xA6D9] & 0x80)) battleHudChromeWindow(s, 0x00, 0);        // C1/0820-082A
+  if (!(s[0xA6DA] & 0x80)) {                                          // C1/082D-0848
+    if (!(s[0xA6D9] & 0x80)) battleHudChromeWindow(s, 0x0E, 1); else battleHudChromeWindow(s, 0x0C, 0);
+  }
+  if (!(s[0xA6DB] & 0x80)) {                                          // C1/084A-0862
+    if (!(s[0xA6DA] & 0x80)) battleHudChromeWindow(s, 0x1A, 1); else battleHudChromeWindow(s, 0x18, 0);
+  }
+  bsNameLit(s, BS_R(s, 0xA6D9 + s[0xA6DD]));                          // C1/0865-086C
+  s[0xA43F]++;                                                        // C1/086F
+  bsCmdHand(s);
+}
+// C1/0560 (reached with `$A6DE != 0`, `$A86B == 0`, `$95DB == 0`): `$95F1 := $A6DE - 1`, the chooser `$95D5 := $A6D9,$A6DD`
+// -- the first queued slot when the cursor's is empty (C1/057A-0586, `$A6DD` moved with it) -- each queued seat's window
+// (C1/0785), then C1/081E.
+static void bsCmdLayer(uint8_t* s) {
+  s[0x95F1] = (uint8_t)(s[0xA6DE] - 1);                               // C1/056A-056E
+  int X = s[0xA6DD]; uint8_t a = BS_R(s, 0xA6D9 + X);                 // C1/0571-0575
+  if (a & 0x80) {
+    for (X = 0; X < 0x100 && (BS_R(s, 0xA6D9 + X) & 0x80); X++) {}   // C1/057A-0582
+    a = BS_R(s, 0xA6D9 + X); s[0xA6DD] = (uint8_t)X;                  // C1/0584-0589
+  }
+  s[0x95D5] = a;                                                      // C1/058A
+  for (int k = 0; k < 3; k++) if (!(s[0xA6D9 + k] & 0x80)) bsCmdWindow(s, s[0xA6D9 + k]);   // C1/058D-05A1
+  bsCmdFrames(s);                                                     // C1/05A3
+}
+// C1/0299, the rebuild of the command level: rows 1..6 cleared to 2900, the HP / MP headers (layout `$9F20`), every present
+// seat's row -- its name in two rows from `$9412` (attribute 2D), HP (C1/011F), ':' (5F; E0 and the max HP in layout 0), MP
+// (C1/0174), the gauge's ends 5D / 5E and the gauge (C1/06F0) -- then the enemy names (C1/04DC: `$ACBC` + 24k, 11 codes
+// and the row above from +12, rows packed from 2 for every `$98CC` slot in use), then C1/0547-0564 and C1/0560.
+void bsRebuild(uint8_t* s) {
+  for (int i = 0; i < 0xC0; i++) { s[0x0CC0 + 2 * i] = 0x00; s[0x0CC1 + 2 * i] = 0x29; }   // C1/0299-02AB
+  int lay = s[0x9F20];
+  if (lay == 0)      { s[0x0CE8] = 0x64; s[0x0CEA] = 0x66; s[0x0CFC] = 0x66; s[0x0CFA] = 0x65; }   // C1/02AD-02C4
+  else if (lay == 1) { s[0x0CDA] = 0x64; s[0x0CDC] = 0x66; s[0x0CE4] = 0x66; s[0x0CE2] = 0x65; }   // C1/02C6-02DB
+  else               { s[0x0CE6] = 0x64; s[0x0CE8] = 0x66; s[0x0CF0] = 0x66; s[0x0CEE] = 0x65; }   // C1/02DD-02EC
+  int b84 = (lay == 1) ? 0x68 : 0x5A;                                 // C1/02EF-02FF
+  for (int seat = 0; seat < 3; seat++, b84 += 0x80) {                 // C1/0305-04D9
+    if (!s[0x96F5 + seat]) continue;                                  // C1/0309-030E
+    int X = bsRom8(ROM_BS_CC(0xF837) + seat), Y = b84;                // C1/0311-0315
+    for (int i = 0; i < 5; i++, X++, Y += 2) { BS_W(s, 0x0CC0 + Y, BS_R(s, 0x9412 + X)); BS_W(s, 0x0CC1 + Y, 0x2D); }
+    Y = (b84 - 0x40) & 0xFFFF;                                        // C1/032C-0334
+    for (int i = 0; i < 5; i++, X++, Y += 2) { BS_W(s, 0x0CC0 + Y, BS_R(s, 0x9412 + X)); BS_W(s, 0x0CC1 + Y, 0x2D); }
+    int blk = bsSeatHp(s, seat);                                      // C1/034E-037B
+    Y = (b84 + (lay == 0 ? 0x0E : lay == 1 ? -0x0E : 0x0C)) & 0xFFFF; // C1/037B-0399
+    bsDigits3(s); bsBlankZeros(s);                                    // C1/039A-039D
+    BS_W(s, 0x0CC0 + Y, BS_R(s, 0x949D)); BS_W(s, 0x0CC2 + Y, BS_R(s, 0x949E)); BS_W(s, 0x0CC4 + Y, BS_R(s, 0x949F));
+    { uint8_t at = bsHpAttr(s);                                       // C1/03B2-03C7
+      BS_W(s, 0x0CC1 + Y, at); BS_W(s, 0x0CC3 + Y, at); BS_W(s, 0x0CC5 + Y, at); BS_W(s, 0x0CC7 + Y, at); }
+    if (lay == 0) {
+      BS_W(s, 0x0CC6 + Y, 0xE0);                                      // C1/03CF-03D4
+      bsSet9499(s, BS_R16(s, 0x5E32 + blk));                          // C1/03DD-03E4 the max HP
+      Y = (b84 + 0x16) & 0xFFFF; bsDigits3(s); bsBlankZeros(s);       // C1/03E7-03F1
+      BS_W(s, 0x0CC0 + Y, BS_R(s, 0x949D)); BS_W(s, 0x0CC2 + Y, BS_R(s, 0x949E)); BS_W(s, 0x0CC4 + Y, BS_R(s, 0x949F));
+      uint8_t at = bsHpAttr(s);                                       // C1/0406-041A
+      BS_W(s, 0x0CC1 + Y, at); BS_W(s, 0x0CC3 + Y, at); BS_W(s, 0x0CC5 + Y, at);
+    } else BS_W(s, 0x0CC6 + Y, 0x5F);                                 // C1/03D6-03D9
+    bsSet9499(s, BS_R16(s, 0x5E34 + blk));                            // C1/041B-0422 the MP
+    Y = (b84 + (lay == 0 ? 0x1E : lay == 1 ? -6 : 0x14)) & 0xFFFF;    // C1/0425-0443
+    bsDigits2(s); bsBlankZeros(s);                                    // C1/0444-0451
+    { uint8_t at = bsHpAttr(s);
+      if (lay) { BS_W(s, 0x0CC0 + Y, BS_R(s, 0x949E)); BS_W(s, 0x0CC2 + Y, BS_R(s, 0x949F));   // C1/0454-0470
+                 BS_W(s, 0x0CC1 + Y, at); BS_W(s, 0x0CC3 + Y, at); }
+      else     { BS_W(s, 0x0CC2 + Y, BS_R(s, 0x949E)); BS_W(s, 0x0CC4 + Y, BS_R(s, 0x949F));   // C1/0474-048F
+                 BS_W(s, 0x0CC3 + Y, at); BS_W(s, 0x0CC5 + Y, at); } }
+    if (lay) {                                                        // C1/0492-04C3
+      Y = (b84 + (lay == 1 ? 0x0A : 0x18)) & 0xFFFF;
+      BS_W(s, 0x0CC0 + Y, 0x5D); BS_W(s, 0x0CCA + Y, 0x5E); BS_W(s, 0x0CC1 + Y, 0x29); BS_W(s, 0x0CCB + Y, 0x29);
+      bsAtbBar(s, seat);
+    }
+  }
+  { int b = 0x42;                                                     // C1/04DC-0545: the enemy names
+    for (int k = 0; k < 3; k++) {
+      if (!s[0x98CC + k]) continue;                                   // C1/04E5-04EA
+      int X = (uint8_t)(k * 24), Y = b;                               // C1/04EC-04F7 (8-bit x24)
+      for (int i = 0; i < 11; i++, X++, Y += 2) { BS_W(s, 0x0CC0 + Y, BS_R(s, 0xACBC + X)); BS_W(s, 0x0CC1 + Y, 0x29); }
+      Y = (b - 0x40) & 0xFFFF; X++;                                   // C1/0510-051C
+      for (int i = 0; i < 11; i++, X++, Y += 2) { BS_W(s, 0x0CC0 + Y, BS_R(s, 0xACBC + X)); BS_W(s, 0x0CC1 + Y, 0x29); }
+      b += 0x80;                                                      // C1/0533-053A (only for a slot in use)
+    } }
+  if (!s[0xA6DE]) return;                                             // C1/0547
+  if (s[0xA86B]) {                                                    // C1/054C: a stashed target select
+    if (s[0xA62D] == s[0xA0D7]) return;                               // C1/0551-0557
+    s[0xA6DF] = 0xFE; bsNameLit(s, s[0xA62D]); return;                // C1/0559-0561 (JMP C1/08E8): the target's row lit
+  }
+  if (s[0x95DB]) return;                                              // C1/0564
+  bsCmdLayer(s);                                                      // C1/0560's body
+}
+// C1/05A7, the one-seat refresh: `$A6E0` rotates 0..2 and that seat (present) gets its HP digits, ':' attribute (and in
+// layout 0 the max HP's attributes), MP digits and, in layouts 1/2, every present seat's gauge (C1/06D4). Layout 1 with
+// seat 2 queued and `$A09A` = 0 skips to the gauges at once.
+static void bsSeatRefresh(uint8_t* s) {
+  int lay = s[0x9F20];
+  if (!(s[0xA6DB] & 0x80) && !s[0xA09A] && lay == 1) { bsAllBars(s); return; }   // C1/05A7-05B9
+  s[0xA6E0]++; if (s[0xA6E0] >= 3) s[0xA6E0] = 0;                     // C1/05BC-05C6
+  int seat = s[0xA6E0];
+  if (!s[0x96F5 + seat]) return;                                      // C1/05CF-05D4 -> C1/06EF
+  int b86 = bsRom16((lay == 0 ? ROM_BS_CC(0xFA2F) : lay == 1 ? ROM_BS_CC(0xFA35) : ROM_BS_CC(0xFA3B)) + seat * 2);   // C1/05D7-05F6
+  int Y = b86, blk = bsSeatHp(s, seat);                               // C1/05FB-0628
+  bsDigits3(s); bsBlankZeros(s);                                      // C1/0628-062B
+  BS_W(s, 0x0CC0 + Y, BS_R(s, 0x949D)); BS_W(s, 0x0CC2 + Y, BS_R(s, 0x949E)); BS_W(s, 0x0CC4 + Y, BS_R(s, 0x949F));
+  uint8_t at = bsHpAttr(s);                                           // C1/0640-0655
+  BS_W(s, 0x0CC1 + Y, at); BS_W(s, 0x0CC3 + Y, at); BS_W(s, 0x0CC5 + Y, at); BS_W(s, 0x0CC7 + Y, at);
+  if (lay == 0) { BS_W(s, 0x0CC9 + Y, at); BS_W(s, 0x0CCB + Y, at); BS_W(s, 0x0CCD + Y, at); }   // C1/0658-0664
+  bsSet9499(s, BS_R16(s, 0x5E34 + blk));                              // C1/0667-066E
+  Y = (b86 + (lay == 0 ? 0x10 : 0x08)) & 0xFFFF;                      // C1/0671-0685
+  bsDigits2(s); bsBlankZeros(s);                                      // C1/0686-0693
+  at = bsHpAttr(s);
+  if (lay) { BS_W(s, 0x0CC0 + Y, BS_R(s, 0x949E)); BS_W(s, 0x0CC2 + Y, BS_R(s, 0x949F));   // C1/0696-06B4
+             BS_W(s, 0x0CC1 + Y, at); BS_W(s, 0x0CC3 + Y, at); }
+  else     { BS_W(s, 0x0CC2 + Y, BS_R(s, 0x949E)); BS_W(s, 0x0CC4 + Y, BS_R(s, 0x949F));   // C1/06B6-06D1
+             BS_W(s, 0x0CC3 + Y, at); BS_W(s, 0x0CC5 + Y, at); }
+  bsAllBars(s);                                                       // C1/06D4
+}
+// C1/0EBA: the Tech list's hand cells (columns 1-2 of rows 1..6 of $A6E1) := FF.
+static void bsTechHandClear(uint8_t* s) {
+  static const int a[12] = { 0xA6E3, 0xA6E5, 0xA723, 0xA725, 0xA763, 0xA765, 0xA7A3, 0xA7A5, 0xA7E3, 0xA7E5, 0xA823, 0xA825 };
+  for (int i = 0; i < 12; i++) s[a[i]] = 0xFF;
+}
+// C1/01A9: a name's codes (the 16 bytes at $94A0, 00-terminated) laid on two rows -- $94A0 the characters, $94B0 the row
+// above (FF; 71 over a code 40-68, which becomes +40; 72 over 69-72, which becomes +17).
+void bsNameRows(uint8_t* s) {
+  memmove(s + 0x94C0, s + 0x94A0, 0x10);                              // C1/01A9-01B4 MVN $7E,$7E
+  memset(s + 0x94A0, 0xFF, 0x20);                                     // C1/01B7-01BF (A = FFFF after the MVN)
+  for (int x = 0; x < 0x10; x++) {                                    // C1/01C5-01F6
+    uint8_t c = s[0x94C0 + x];
+    if (!c) break;
+    if (c >= 0x73 || c < 0x40) { s[0x94A0 + x] = c; s[0x94B0 + x] = 0xFF; }
+    else if (c >= 0x69)        { s[0x94A0 + x] = (uint8_t)(c + 0x17); s[0x94B0 + x] = 0x72; }
+    else                       { s[0x94A0 + x] = (uint8_t)(c + 0x40); s[0x94B0 + x] = 0x71; }
+  }
+}
+// C1/0BD3: three blank cells (FF / 2D) at columns 3..5 of both rows of entry `b82` in $99E3; C1/0C00: four at 17..20.
+static void bsEntryCells(uint8_t* s, int b82, int o1, int o2, int n) {
+  for (int i = 0; i < n; i++) { BS_W(s, o1 + b82 + 2 * i, 0xFF); BS_W(s, o1 + 1 + b82 + 2 * i, 0x2D); }
+  for (int i = 0; i < n; i++) { BS_W(s, o2 + b82 + 2 * i, 0xFF); BS_W(s, o2 + 1 + b82 + 2 * i, 0x2D); }
+}
+// C1/0B0B: one list entry into $99E3 + `b82` (two rows): an empty entry (FF / FE) or a header (FC "[Double Technique]",
+// FD "[Triple Technique]", 18 codes from CC/FB4B) on the lower row from column 3 (C1/0BB6); a tech's name (CC:15C4 + 11 x
+// id, C1/01A9) at columns 6..16 of both rows, an FB nothing, between blanks (C1/0BD3, C1/0C00). An upper row a header does
+// not write keeps what was there.
+static void bsTechEntry(uint8_t* s, int e, int b82) {
+  memset(s + 0x94A0, 0xFF, 0x20);                                     // C1/0B0B-0B18
+  uint8_t v = s[0x94D0 + e];
+  if (v == 0xFF || v == 0xFE || v == 0xFD || v == 0xFC) {
+    if (v == 0xFD || v == 0xFC)                                       // C1/0B3A-0B50
+      for (int i = 0; i < 0x12; i++) s[0x94A0 + i] = (uint8_t)bsRom8(ROM_BS_CC(0xFB4B) + (v == 0xFD ? 0x12 : 0) + i);
+    bsEntryCells(s, b82, 0x9A29, 0x99E9, 3);                          // C1/0BB6 -> C1/0BD3
+    for (int i = 0; i < 0x12; i++) { BS_W(s, 0x9A29 + b82 + 2 * i, s[0x94A0 + i]); BS_W(s, 0x9A2A + b82 + 2 * i, 0x2D); }   // C1/0BBB-0BD0
+    return;
+  }
+  if (v != 0xFB) {                                                    // C1/0B57-0B7C
+    for (int i = 0; i < 11; i++) s[0x94A0 + i] = (uint8_t)bsRom8(ROM_BS_CC(0x15C4) + v * 11 + i);   // MVN $7E,$CC
+    s[0x94AB] = 0;
+    bsNameRows(s);
+  }
+  bsEntryCells(s, b82, 0x9A29, 0x99E9, 3);                            // C1/0B81 -> C1/0BD3
+  for (int i = 0; i < 11; i++) { BS_W(s, 0x9A2F + b82 + 2 * i, s[0x94A0 + i]); BS_W(s, 0x9A30 + b82 + 2 * i, 0x2D); }   // C1/0B84-0B99
+  for (int i = 0; i < 11; i++) { BS_W(s, 0x99EF + b82 + 2 * i, s[0x94B0 + i]); BS_W(s, 0x99F0 + b82 + 2 * i, 0x2D); }   // C1/0B9B-0BB0
+  bsEntryCells(s, b82, 0x9A45, 0x9A05, 4);                            // C1/0BB2 -> C1/0C00
+}
+// C1/0A88: the chooser's four list entries from its window top (CC/F38C[seat] + `$95EB,seat`, 8-bit) into $99E3, two rows
+// ($80 bytes) each.
+void bsTechBuild(uint8_t* s) {
+  int seat = s[0x95D5];
+  int e = (uint8_t)(s[0x95EB + seat] + bsRom8(ROM_BS_CC(0xF38C) + seat));   // C1/0A88-0AA4
+  for (int n = 0, b82 = 0; n < 4; n++, b82 += 0x80, e = (e + 1) & 0xFF) bsTechEntry(s, e, b82);   // C1/0AAD-0AD0
+}
+// C1/0C83-0EB7, the Tech list's image: $99E3 rebuilt (C1/0A88) and copied into $A6E1, the MP window's column CC/FA95,
+// the resolver C1/0D4D ($9EE3..), the hand (C1/0EBA, CC/FAE3), the description, the post, and once per open (`$A86A`)
+// the frames $D1:5A50. battle_hud_upload_pipeline.md.
+static void bsTechHead(CtBattleHost* h) {
+  uint8_t* s = h->mem; int seat = s[0x95D5];
+  bsTechBuild(s);                                                     // C1/0C83
+  for (int i = 0; i < 0x180; i += 2) s[0xA6E1 + i] = s[0x99E3 + i];   // C1/0C86-0C96
+  for (int r = 0, k = 0; r < 6; r++)                                  // C1/0C98-0CC1
+    for (int i = 0; i < 9; i++, k++) s[0xA70B + r * 0x40 + 2 * i] = (uint8_t)bsRom8(ROM_BS_CC(0xFA95) + k);
+  for (int k = 0; k < 3; k++) {                                       // C1/0CC3-0D4C
+    int b = 0xA751 + k * 0x80;
+    if (s[0x96F5 + k]) {
+      bsSet9499(s, BS_R16(s, 0x5E34 + k * 0x80)); bsDigits2(s); bsBlankZeros(s);
+      s[b] = s[0x949E]; s[b + 2] = s[0x949F]; s[b + 0x0A] = 0xFF; s[b + 0x0C] = 0xFF;
+    } else s[b + 6] = 0xFF;
+  }
+  { int X = (uint8_t)((uint8_t)(s[0x95EB + seat] + s[0x95DF + seat]) + bsRom8(ROM_BS_CC(0xF38C) + seat));   // C1/0D4D-0D61
+    uint8_t slot = s[0x9551 + X];
+    if (slot == 0xFF) {                                               // C1/0D65-0D84
+      s[0xA7DB] = s[0xA7DD] = 0xFF;
+      for (int i = 0; i < 7; i++) s[0x9EE3 + i] = 0xFF;
+    } else {
+      int rec = (bsRom16(ROM_BS_CC(0xF395) + ((seat << 1) & 0xFF)) + bsRom8(ROM_BS_CC(0xF3A1) + slot)) & 0xFFFF;   // C1/0D87-0DAE
+      for (int i = 0; i < 7; i++) s[0x9EE3 + i] = BS_R(s, 0x1A80 + rec + i);   // C1/0DB0-0DD9
+      static const int cost[3] = { 0x9EE6, 0x9EE8, 0x9EE9 }, cell[3] = { 0xA75B, 0xA7DB, 0xA85B };
+      for (int k = 0; k < 3; k++) {                                   // C1/0DDC-0E57
+        if (s[cost[k]] & 0x80) continue;
+        bsSet9499(s, s[cost[k]]); bsDigits2(s);
+        if (s[0x949E] == 0x73) { s[cell[k] + 2] = 0xFF; s[cell[k]] = s[0x949F]; }
+        else                   { s[cell[k]] = s[0x949E]; s[cell[k] + 2] = s[0x949F]; }
+      }
+    } }
+  int cur = s[0x95DF + seat];                                         // C1/0E5A-0E61
+  bsTechHandClear(s);                                                 // C1/0E63
+  if (!s[0x9609]) {                                                   // C1/0E66-0E8A
+    int Y = bsRom16(ROM_BS_CC(0xFAE3) + ((cur << 1) & 0xFF));
+    BS_W(s, 0xA6E1 + Y, 0x60); BS_W(s, 0xA6E3 + Y, 0x61); BS_W(s, 0xA721 + Y, 0x62); BS_W(s, 0xA723 + Y, 0x63);
+  }
+  if (s[0xA0DB] & 0x80) battleSysMsgPost(h, s[0x9EE3]);              // C1/0E8D-0E95: the description (top box)
+  bsPost(s, 0xA6E1);                                                  // C1/0E99 JSL CF/FD36
+  if (s[0xA86A]) {                                                    // C1/0E9D-0EB4
+    for (int i = 0; i < 0x180; i++) s[0x0B40 + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5A50) + i);
+    s[0x99E2]++; s[0xA86A] = 0;
+  }
+}
+// C1/09B0: item row k -- record X = ($95E6 + k) x 5 -- drawn only with a count and an id: the name (CC:0B5E + 11 x id + 1:
+// the `SEC / SBC $84` before the `ADC #0B5E` leaves the carry set, so the record's icon byte is skipped), C1/01A9, its ten
+// codes at columns 3..12 and ':' at 14, the row above, the count (C1/0174) at 15-16 and A8 CD BE C6 ("Item") at 22-25 --
+// attribute 2D when the record's +2 bit 7 is set and the chooser's bit (CC/F9FB[seat]) is clear in +4, else 29.
+static void bsItemRow(uint8_t* s, int rec, int b82) {
+  if (!BS_R(s, 0x1583 + rec) || !BS_R(s, 0x1580 + rec)) return;      // C1/09B2-09BC
+  int id = BS_R(s, 0x1580 + rec);
+  for (int i = 0; i < 11; i++) s[0x94A0 + i] = (uint8_t)bsRom8(ROM_BS_CC(0x0B5E) + id * 11 + 1 + i);   // C1/09BF-09D9
+  s[0x94AB] = 0;
+  bsNameRows(s);                                                      // C1/09E2
+  uint8_t at = 0x29;                                                  // C1/09E5-09FD
+  if ((BS_R(s, 0x1582 + rec) & 0x80) && !(BS_R(s, 0x1584 + rec) & bsRom8(ROM_BS_CC(0xF9FB) + s[0x95D5]))) at = 0x2D;
+  int X = b82;
+  for (int y = 0; y < 10; y++, X += 2) { BS_W(s, 0x0EC6 + X, s[0x94A0 + y]); BS_W(s, 0x0EC7 + X, at); }   // C1/09FF-0A14
+  BS_W(s, 0x0EC8 + X, 0x5F); BS_W(s, 0x0EC9 + X, at);                 // C1/0A16-0A1D
+  X = b82;
+  for (int y = 0; y < 11; y++, X += 2) { BS_W(s, 0x0E86 + X, s[0x94B0 + y]); BS_W(s, 0x0E87 + X, at); }   // C1/0A20-0A35
+  bsSet9499(s, BS_R(s, 0x1583 + rec)); bsDigits2(s); bsBlankZeros(s); // C1/0A37-0A44
+  X = b82;
+  BS_W(s, 0x0EDE + X, s[0x949E]); BS_W(s, 0x0EDF + X, at); BS_W(s, 0x0EE0 + X, s[0x949F]); BS_W(s, 0x0EE1 + X, at);
+  BS_W(s, 0x0EEC + X, 0xA8); BS_W(s, 0x0EED + X, at); BS_W(s, 0x0EEE + X, 0xCD); BS_W(s, 0x0EEF + X, at);   // C1/0A5F-0A84
+  BS_W(s, 0x0EF0 + X, 0xBE); BS_W(s, 0x0EF1 + X, at); BS_W(s, 0x0EF2 + X, 0xC6); BS_W(s, 0x0EF3 + X, at);
+}
+// C1/095D (A = $80 = the window's top record): the item list's image $0E80 cleared to 0000, then three rows (C1/09B0).
+void bsItemList(uint8_t* s, uint8_t top) {
+  memset(s + 0x0E80, 0, 0x180);                                       // C1/0963-0971
+  for (int k = 0, rec = top * 5; k < 3; k++, rec += 5) bsItemRow(s, rec, k * 0x80);   // C1/0973-09AD
+}
+// C1/18B0-1976, the item list's tail: the arrows when the top changed against `$9920` (up `$0EFC` unless the top is 0, down
+// `$0FFC` -- the same glyph 7F, attribute A9 = V-flipped -- unless it is FA), the hand when the row or the top changed (the
+// old row's cells FF, the new CC/FAE9[`$95E5`] 60-63 / 29; `$9920` follows only when the row did not change), and the post
+// when either did.
+static void bsItemTail(uint8_t* s) {
+  int ch = 0;
+  if (s[0x95E6] != s[0x9920]) {                                       // C1/18B2-18B8
+    if (s[0x95E6] == 0)         { s[0x0EFC] = 0xFF; s[0x0FFC] = 0x7F; s[0x0EFD] = 0xA9; s[0x0FFD] = 0xA9; }   // C1/18C2-18D1
+    else if (s[0x95E6] == 0xFA) { s[0x0EFC] = 0x7F; s[0x0FFC] = 0xFF; s[0x0EFD] = 0x29; s[0x0FFD] = 0x29; }   // C1/18F1-1900
+    else                        { s[0x0EFC] = 0x7F; s[0x0FFC] = 0x7F; s[0x0EFD] = 0x29; s[0x0FFD] = 0xA9; }   // C1/18DD-18EC
+    ch++;                                                             // C1/1903
+  }
+  if (s[0x95E5] != s[0x991F] || s[0x95E6] != s[0x9920]) {             // C1/1905-1913
+    if (s[0x95E5] == s[0x991F]) s[0x9920] = s[0x95E6];                // C1/1915
+    int old = (s[0x991F] & 0x80) ? 0 : s[0x991F];                     // C1/1918-191D
+    int X = bsRom16(ROM_BS_CC(0xFAE9) + ((old << 1) & 0xFF));
+    BS_W(s, 0x0E80 + X, 0xFF); BS_W(s, 0x0E82 + X, 0xFF); BS_W(s, 0x0EC0 + X, 0xFF); BS_W(s, 0x0EC2 + X, 0xFF);   // C1/192A-1935
+    s[0x991F] = s[0x95E5];                                            // C1/1938-193B
+    X = bsRom16(ROM_BS_CC(0xFAE9) + ((s[0x95E5] << 1) & 0xFF));       // C1/193E-1946
+    BS_W(s, 0x0E80 + X, 0x60); BS_W(s, 0x0E82 + X, 0x61); BS_W(s, 0x0EC0 + X, 0x62); BS_W(s, 0x0EC2 + X, 0x63);   // C1/194A-195B
+    BS_W(s, 0x0E81 + X, 0x29); BS_W(s, 0x0E83 + X, 0x29); BS_W(s, 0x0EC1 + X, 0x29); BS_W(s, 0x0EC3 + X, 0x29);   // C1/195E-1969
+    ch++;                                                             // C1/196C
+  }
+  if (ch) bsPost(s, 0x0E80);                                          // C1/196E-1972 JSL CF/FD6A
+}
+// C1/17A1 (Up on row 0) / C1/17BF (Down on row 2) / C1/17D1 (L) / C1/17B3 (R): the list redrawn at `$80` (C1/095D), then
+// `$991F = $9920 = FF` so the tail redraws the arrows and the hand. (C1/17A1's first `BEQ` goes to the redraw: at the top
+// the list is redrawn without a move; its second `BEQ` is never taken.)
+void bsItemScrollRedraw(uint8_t* s, uint8_t top) { bsItemList(s, top); s[0x991F] = 0xFF; s[0x9920] = 0xFF; }
+
+// The pass head, C1/0C2D, before the key: `$95DB` = 0 the command row (C1/0C49-0C80), 1 the Tech list (C1/0C40 -> C1/0EE1,
+// then C1/0C83-0EB7), 2 nothing (C1/0C46 JMP C1/103D).
+void battleMenuPassHead(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  // (C1/0C2D-0C30 `LDA $95D5 / JSL CF/FD9E` stores CC/F8ED[$95D5 x 2] in the direct page's $A2 with a 16-bit A whose high
+  //  byte is the caller's; C1/0299 and C1/05A7 load $A2 again before they read it.)
+  if (s[0x95DB] == 1) {
+    // C1/0C40: the grey pass C1/0EE1 (with the rows' attributes), then C1/0C83: the list's image, the resolver C1/0D4D, the
+    // hand and C1/0E8D `LDA $A0DB / BPL / LDA $9EE3 / JSL CD/0027` -- the tech's description into the top box, deduped by
+    // $CD06 (an empty row posts FF, which only resets the latch) -- on every pass the list is up, so a cursor move shows
+    // one pass after the key that made it (battle_top_message_box.md sec. 2.1).
+    battleTechGreyPass(h, s[0x95D5], NULL, 1);
+    bsTechHead(h);
+    return;
+  }
+  if (s[0x95DB]) return;                                              // C1/0C46 / C1/0C4C: the item list
+  // C1/0C4E-0C5F: a head cursor that moved since the last rebuild (`$A6DD != $A6DF`) takes `$A6DF := $A6DD`, the frames'
+  // base C1/1C3A and the rebuild C1/0299 (C1/0560 sets the chooser, so `$95D5` follows an L/R one pass late). Otherwise
+  // C1/05A7 refreshes one seat and C1/0872 redraws the hand (`$A43F`). battle_hud_upload_pipeline.md, "Source notes".
+  if (s[0xA6DD] != s[0xA6DF]) {
+    s[0xA6DF] = s[0xA6DD];                                            // C1/0C56
+    battleHudChromeBase(s);                                           // C1/0C59 JSR C1/1C3A
+    bsRebuild(s);                                                     // C1/0C5C JSR C1/0299
+  } else {
+    bsSeatRefresh(s);                                                 // C1/0C61
+    if (s[0xA43F] && !(s[0xA6DD] & 0x80)) bsCmdHand(s);               // C1/0C64-0C6E
+  }
+  if (s[0x95D5] & 0x80) battleHudChromeBase(s);                       // C1/0C71-0C76
+  bsPost(s, 0x0CC0);                                                  // C1/0C79 JSL CF/FD02
+  s[0x99E2]++;                                                        // C1/0C7D
+}
+// For a render host that patches a captured WRAM's queue (CT_BATTLE_RENDER_SETACT): what the ROM does in answer on its next
+// pass with the command row up -- C1/0C4E's rebuild (`$A6DF := $A6DD`, C1/1C3A, C1/0299: the windows, the frames, the
+// chooser, the hand) and the post C1/0C79 / C1/0C7D -- so the images the strip is drawn from are the ROM's for that queue.
+void CtBattleHudChromeRebuild(uint8_t* mem) {
+  if (!mem || mem[0x95DB]) return;
+  mem[0xA6DF] = mem[0xA6DD];
+  battleHudChromeBase(mem); bsRebuild(mem);
+  if (mem[0x95D5] & 0x80) battleHudChromeBase(mem);
+  bsPost(mem, 0x0CC0); mem[0x99E2]++;
+}
+// C1/1979 -> C1/19C0-19D4 / C1/1A82-1A9F / C1/1ABA-1ADA: hand sprite `sp` on combatant `cmb` --
+//     OAM.x = $1D0C,A + $9708,A - 10     OAM.y = $1D23,A + $9713,A     ($0900 &= CC:FB8D[sp] = FE FB EF BF: shown)
+static void battleTargetHandSprite(CtBattleHost* h, int sp, int cmb) {
+  int ofx, ofy;
+  if (!CtBattleCursorOfs(h, cmb, &ofx, &ofy)) return;           // no ROM record: not placed (the absent-render boundary)
+  int fx = h->mvInited ? BT_LIVEX(h, cmb) : h->mem[0x1D0C + cmb];
+  int fy = h->mvInited ? BT_LIVEY(h, cmb) : h->mem[0x1D23 + cmb];
+  h->handOam[sp].x = (uint8_t)((fx + ofx - 0x10) & 0xFF);
+  h->handOam[sp].y = (uint8_t)((fy + ofy) & 0xFF);
+  h->handOam[sp].cmb = (uint8_t)cmb;
+  h->handVis |= (uint8_t)(1u << sp);
+}
+// C1/1979 past its `$9613` gate: the target hand in OAM entries 0-3. `$0900 |= 55` parks all four (C1/198A); a second
+// lit actor (C1/19AC `LDA $A62E / BMI`) takes the multi arm C1/1A7B, a page of $A62D from `$960B` (only C1/1AF8 stores
+// it); else the single arm C1/19B4. battle_multitarget_cursor.md secs. 2-3, 10-11; tools/target_hand_page_cmp.py.
+static void battleTargetHandBuild(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  int set[11], n = CtBattleTargetHandSet(h, s, set, 11);
+  h->handVis = 0;                                                // C1/198A-198F: all four parked
+  for (int k = 0; k < 4; k++) h->handOam[k].attr = 0x32;         // C1/1992-199D LDA #32 / STA $0703,$0707,$070B,$070F
+  h->handPage = 0xFF;
+  if (n >= 2) {                                                  // C1/1A7B
+    battleTargetHandSprite(h, 0, set[0]);
+    uint8_t p = s[0x960B], sp = 1;                               // C1/1AA2-1AAB
+    h->handPage = p;
+    for (;;) {
+      if (p < n) battleTargetHandSprite(h, sp, set[p]);          // C1/1AAD-1ADA (an FF entry: no sprite, the slot used)
+      p++;
+      if (p == 3 || p == 6) break;
+      if (++sp == 4) break;
+    }
+    s[0x960B] = (p == 6) ? 0 : p;                                // C1/1AF1-1AF8
+  } else if (n == 1) {
+    battleTargetHandSprite(h, 0, set[0]);                        // C1/19B4-19D4 ... C1/1A4B `AND #FE`
+    // C1/1A53-1A76, the single arm's tail: a hand just placed or moved (`$A4EE`) in a one-hand list (`$960A`) moves the
+    // battle windows out of its way -- `$EC` 0 and `$0701` < 2D: INC $EC; `$EC` set and `$0701` >= 9C: STZ $EC. The
+    // NMI's CD/093A takes the new `$EC`. battle_hud_strip_position.md.
+    if (s[0xA4EE]) {                                             // C1/1A53 LDA $A4EE / BEQ
+      s[0xA4EE] = 0;                                             // C1/1A58
+      if (s[0x960A] && (h->handVis & 1)) {                       // C1/1A5B LDA $960A / BEQ
+        int y = h->handOam[0].y;                                 // $0701
+        if (!s[0x00EC]) { if (y < 0x2D) s[0x00EC]++; }           // C1/1A60-1A6B
+        else if (y >= 0x9C) s[0x00EC] = 0;                       // C1/1A6F-1A76
+      }
+    }
+  }
+}
+// C1/17DD, after the key (`b1115` = C1/1153's own bracket write C1/1115, NULL when C1/1153 took another arm): `$95D5`
+// bit 7 -> C1/1AFE (parked); `$9609` -> C1/1979 (the hand); `$95DB` = 1 -> C1/17FE; 2 -> C1/18B0 and 0 -> C1/1B14 write
+// no entry. battle_multitarget_cursor.md; tools/target_hand_page_cmp.py.
+void battleMenuPassTail(CtBattleHost* h, const CtBattleOamEntry* b1115) {
+  uint8_t* s = h->mem;
+  CtBattleOamEntry e[4];
+  int wasOn = h->brkOn, wasX = h->brkOam[0].x, wasY = h->brkOam[0].y;
+  if (b1115) {                                                   // C1/1167 JSR C1/1115
+    h->brkOn = 1; h->handVis = 0;
+    for (int k = 0; k < 4; k++) { h->brkOam[k].x = b1115[k].x; h->brkOam[k].y = b1115[k].y; h->brkOam[k].name = b1115[k].name; h->brkOam[k].attr = b1115[k].attr; }
+  }
+  // C1/17DD -> C1/1979 -> C1/19D7-1A47 (after the input): the attack's picker ($9609 set, $95DB == 0 -- the tech picker
+  // keeps 1) on one enemy posts its name into the top box: `$0200 := the enemy id`; with a SightScope/Relic seat ($9F34)
+  // and the enemy's $9F2C bit, `$0201-04 := its HP cur / max` and message 0B (name + HP), else 0C (name); the key is FF
+  // for the ids E1:DE80 marks (no box), else the combatant (battle_top_message_box.md sec. 2.3).
+  if (s[0x9609] && !(s[0x9613] & 0x80) && s[0x95DB] == 0 && s[0x960D] == 7) {
+    int t = battleSelectedEnemy(s);
+    if (t >= 3 && t < 11) {
+      long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+      int tb = battleBlock(t), id = s[tb + 0];
+      s[0x0200] = (uint8_t)id;
+      uint8_t key = (rom && rl > 0x21DE80L + id && CtRomByte(rom, 0x400000L, (long)(0x21DE80L + id))) ? 0xFF : (uint8_t)t;
+      if (s[0x9F34] && s[0x9F29 + t]) {
+        for (int i = 0; i < 4; i++) s[0x0201 + i] = s[tb + 3 + i];   // C1/1A1C: $5E30-33,X
+        battleTargetMsgPost(h, key, 0x0B);
+      } else battleTargetMsgPost(h, key, 0x0C);
+    }
+  }
+  // The tail's part of the strip's images (C1/17DD): a target being picked over the Tech list clears the list's hand
+  // (C1/1979 -> C1/1987 `JSR C1/0EBA`, unless the list emptied, `$9613` bit 7) -- not posted: the head's post of the same
+  // pass carries it, the DMA reads the buffer at the NMI; the item list's arrows and hand (C1/18B0-1976), posted.
+  if (!(s[0x95D5] & 0x80)) {                                     // C1/17DD-17E2
+    if (s[0x9609]) {
+      if (!(s[0x9613] & 0x80) && s[0x95DB] == 1) bsTechHandClear(s);
+      if (!(s[0x9613] & 0x80)) { h->brkOn = 0; battleTargetHandBuild(h); }   // C1/1979 (else C1/1AFB: untouched)
+    }
+    else if (s[0x95DB] == 1) {                                   // C1/17FE: C1/1115 again (C1/18AA) or the partners' hands
+      h->handVis = 0;
+      h->brkOn = (uint8_t)CtBattleBracketBuild(h, s, e);
+      if (h->brkOn) for (int k = 0; k < 4; k++) { h->brkOam[k].x = e[k].x; h->brkOam[k].y = e[k].y; h->brkOam[k].name = e[k].name; h->brkOam[k].attr = e[k].attr; }
+      // C1/17FE-180D `LDA $9EE3 / CMP #39 / BCS` and `LDA $9EE7 / CMP #FF / BEQ`: a combo tech with its partners present
+      // -> C1/180F, the partners' hands: entries 0-2 (name 00, attribute 32) on `$95D5`, `$9EE7 & 0F` and `$9EE7 >> 4`
+      // (unless F), each at `$1D0C,X + $9708,X - 10` / `$1D23,X + $9713,X`. battle_multitarget_cursor.md.
+      else if (s[0x9EE3] >= 0x39 && s[0x9EE7] != 0xFF) {
+        h->handPage = 0xFF;
+        // C1/1825-182D `LDA #32 / STA $0703 / $0707 / $070B`: the three take palette 1 on every rebuild, so with `$9F46` = 0A
+        // (CF/E6AA's palette 5 on the other three frames) the hands blink. MEASURED on the rule's cartridge, playthrough
+        // leg 119 (Ice Sword, Crono's combo with Marle): `$0703` 32 on f23024, 3A on f23025; the port kept 3A (140 px).
+        for (int k = 0; k < 3; k++) h->handOam[k].attr = 0x32;
+        battleTargetHandSprite(h, 0, s[0x95D5]);                   // C1/1839-1851
+        battleTargetHandSprite(h, 1, s[0x9EE7] & 0x0F);            // C1/1854-186E
+        if ((s[0x9EE7] & 0xF0) != 0xF0) battleTargetHandSprite(h, 2, s[0x9EE7] >> 4);   // C1/187B-18A4
+      }
+    }
+    else if (s[0x95DB] == 2) bsItemTail(s);
+  } else { h->brkOn = 0; h->handVis = 0; }                       // C1/1AFE: `$0900 |= 55`, Y = F0
+  // CT_BATTLE_TRACE: `bracket f<N> seat<S> oam=XX YY NN AA ...` (or `bracket f<N> off`) whenever a rebuild changes it --
+  // the cartridge's `--monitor 7E0700:16 --diff --writer` (C1:1144 writes, C1:1B14 hides).
+  if (getenv("CT_BATTLE_TRACE") && (h->brkOn != wasOn || (h->brkOn && (h->brkOam[0].x != wasX || h->brkOam[0].y != wasY)))) {
+    if (!h->brkOn) fprintf(stderr, "bracket f%d off\n", h->frames);
+    else fprintf(stderr, "bracket f%d seat%d oam=%02X %02X %02X %02X  %02X %02X %02X %02X  %02X %02X %02X %02X  %02X %02X %02X %02X\n",
+                 h->frames, s[0x95D5], h->brkOam[0].x, h->brkOam[0].y, h->brkOam[0].name, h->brkOam[0].attr,
+                 h->brkOam[1].x, h->brkOam[1].y, h->brkOam[1].name, h->brkOam[1].attr, h->brkOam[2].x, h->brkOam[2].y,
+                 h->brkOam[2].name, h->brkOam[2].attr, h->brkOam[3].x, h->brkOam[3].y, h->brkOam[3].name, h->brkOam[3].attr);
+  }
+}
+// CD/0027 -> CD/0310, the system message post (table CC:3A09): refused while `$CD1D`, deduped on `$CD06` (FF resets it),
+// then CD/025E (`STA $020C`, the tile buffer $B400-$B7FF cleared, `JSL C2/0003`) and `LDA #10 / STA $CCEC / INC $CA24 /
+// LDA #01 / STA $CD05`. C2/0003 / C2/0009 are vwf.c; g_btMsg7F keeps $7F:0200. battle_message_window.md.
+uint8_t g_btMsg7F[0x201];
+void battleMsgVwfBegin(CtBattleHost* h) {                // `JSL C2/0003`
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  if (rom) CtVwfBeginBanks(h->mem, g_btMsg7F, (long)sizeof g_btMsg7F, rom, rl);
+}
+void battleMsgVwfRun(CtBattleHost* h, uint8_t quota) {   // `STA $0213 / JSL C2/0009`
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  h->mem[0x0213] = quota;
+  if (rom) CtVwfRunBanks(h->mem, g_btMsg7F, (long)sizeof g_btMsg7F, rom, rl);
+}
+void battleMsgPostTail(CtBattleHost* h, uint8_t id) {
+  uint8_t* s = h->mem;
+  s[0x020C] = id; s[0xCCED] = 0; s[0x02A1] = 0;
+  s[0x0210] = 0x00; s[0x0211] = 0xB4; s[0x0212] = 0x7E;
+  s[0x0214] = 0;
+  memset(s + 0xB400, 0, 0x400);                                // CD/0239
+  battleMsgVwfBegin(h);                                        // CD/0278 JSL C2/0003
+  h->sysMsgOpenT = 0;                                          // (the typewriter's count: nothing typed yet)
+}
+// The message window's tilemap rows, CC/E4FC-E563 (the boot): a WRAM image of twelve rows at $7E:7FFD, rows 24.. of the
+// tilemap at VRAM $7800. The frame's rows (D1:5D50) are written by the field window's rule (C0/29F7). The image is the
+// boot's alone, so the picture reads CtBattleMsgWindowRows. battle_message_window.md.
+static void battleMsgWindowImageAt(uint8_t* b) {                 // b = the image's first byte ($7E:7FFD)
+  for (int x = 0; x < 0x100; x += 2) { b[x] = 0xFF; b[x + 1] = 0x29; }
+  for (int k = 0; k < 16; k++) {
+    b[0x40 + 2 * k] = (uint8_t)(0x00 + k); b[0x60 + 2 * k] = (uint8_t)(0x30 + k);
+    b[0x80 + 2 * k] = (uint8_t)(0x10 + k); b[0xA0 + 2 * k] = (uint8_t)(0x40 + k);
+  }
+  uint8_t* f = b + 0x100;
+  #define MW(row, col, w) do { f[(row) * 0x40 + (col) * 2] = (uint8_t)(w); f[(row) * 0x40 + (col) * 2 + 1] = (uint8_t)((w) >> 8); } while (0)
+  MW(0, 0, 0x00F0); MW(1, 0, 0x00F4); MW(2, 0, 0x00F8);
+  for (int k = 0; k < 15; k++) { MW(0, 1 + 2 * k, 0x00F1); MW(0, 2 + 2 * k, 0x00F2); MW(2, 1 + 2 * k, 0x00F9); MW(2, 2 + 2 * k, 0x00FA); }
+  for (int k = 0; k < 7; k++) { MW(1, 1 + 4 * k, 0x00FC); MW(1, 2 + 4 * k, 0x00FD); MW(1, 3 + 4 * k, 0x03FC); MW(1, 4 + 4 * k, 0x03FD); }
+  MW(1, 29, 0x00FC); MW(1, 30, 0x00FD);
+  MW(0, 31, 0x00F3); MW(1, 31, 0x00F5); MW(2, 31, 0x00FB);
+  #undef MW
+  for (int x = 0xC0; x < 0x200; x += 2) { f[x] = 0xFF; f[x + 1] = 0x29; }
+}
+void battleMsgWindowImage(uint8_t* s) { battleMsgWindowImageAt(s + 0x7FFD); }
+const uint8_t* CtBattleMsgWindowRows(void) {
+  static uint8_t rows[0x300]; static int made = 0;
+  if (!made) { battleMsgWindowImageAt(rows); made = 1; }
+  return rows;
+}
+void battleSysMsgPost(CtBattleHost* h, uint8_t id) {
+  uint8_t* s = h->mem;
+  if (s[0xCD1D] | s[0xCD1E]) return;                           // D0310 (16-bit X: an enemy name box is up -> refused)
+  if (id == s[0xCD06]) return;                                 // D0316
+  s[0xCD06] = id;                                              // D031B
+  if (id == 0xFF) return;                                      // D031E
+  s[0x020D] = 0x09; s[0x020E] = 0x3A; s[0x020F] = 0xCC;        // D0322-D032B
+  battleMsgPostTail(h, id);                                    // CD/025E
+  s[0xCCEC] = 0x10; s[0xCA24]++; s[0xCD05] = 1;                // D0332-D033C
+}
+// CD/02D8 (CD/002D, message 0B = the target's name and HP) / CD/02CB (CD/0030, message 0C = the name): the value passed
+// is only a dedup key into the shared latch $CD06 -- the message is fixed -- over table CE:EF11 (battle_top_message_box.md
+// sec. 1): `LDX $CD1D / BEQ / RTL`, `CMP $CD06 / BEQ / STA $CD06 / CMP #FF / BEQ`, `$020D-F := 11 EF CE`, CD/025E with
+// `$020C := msg`, `$CCEC := 10 / INC $CA24 / $CD05 := 1`.
+void battleTargetMsgPost(CtBattleHost* h, uint8_t key, uint8_t msg) {
+  uint8_t* s = h->mem;
+  if (s[0xCD1D] | s[0xCD1E]) return;                           // D02D8 / D02CB
+  if (key == s[0xCD06]) return;                                // D02E4
+  s[0xCD06] = key;
+  if (key == 0xFF) return;                                     // D02EC
+  s[0x020D] = 0x11; s[0x020E] = 0xEF; s[0x020F] = 0xCE;        // D02F0-D02F9
+  battleMsgPostTail(h, msg);                                   // D02FB-D02FF (A = $53 = 0B / 0C)
+  s[0xCCEC] = 0x10; s[0xCA24]++; s[0xCD05] = 1;                // D0302-D030C
+}
+// How many characters C2/0009 types for the posted string -- one per CD/04DF step: a character, a dictionary substring
+// (21-9F, DE:FA00) expanded, code 12 01 the 11 bytes of the enemy name the cursor [$0200] names (C2/5AD0, EF padding
+// included), code 0E the digits of the 16-bit number at the cursor ($0201, then $0203; C2/5985), 00 the end
+// (battle_top_message_box.md sec. 3).
+int CtBattleMsgLen(const uint8_t* s) {
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  if (!rom || !s || s[0x020F] < 0xC0) return 0;
+  long bank = (long)(s[0x020F] - 0xC0) << 16;
+  long tp = bank + (s[0x020D] | (s[0x020E] << 8)) + 2L * s[0x020C];
+  if (tp + 1 >= rl) return 0;
+  long a = bank + (CtRomByte(rom, 0x400000L, (long)(tp)) | (CtRomByte(rom, 0x400000L, (long)(tp + 1)) << 8));
+  int n = 0, cur = 0x0201;
+  for (int guard = 0; guard < 256 && a < rl; guard++) {
+    uint8_t v = CtRomByte(rom, 0x400000L, (long)(a++));
+    if (v == 0x00) break;
+    if (v == 0x12) { if (a < rl && CtRomByte(rom, 0x400000L, (long)(a++)) == 0x01) n += 11; continue; }
+    if (v == 0x0E) { char b[8]; n += snprintf(b, sizeof b, "%d", s[cur] | (s[cur + 1] << 8)); cur += 2; continue; }
+    if (v >= 0x21 && v <= 0x9F) {
+      long dp = 0x1EFA00L + (long)(v - 0x21) * 2;
+      if (dp + 1 >= rl) continue;
+      long ds = 0x1EFA00L + ((CtRomByte(rom, 0x400000L, (long)(dp)) | (CtRomByte(rom, 0x400000L, (long)(dp + 1)) << 8)) - 0xFA00);
+      if (ds >= 0 && ds < rl) n += CtRomByte(rom, 0x400000L, (long)(ds));
+      continue;
+    }
+    n++;
+  }
+  return n;
+}
+// The two frame services that carry a posted box: D1/E7EC-E80C (the dwell `$CCEB`, the close) and CD/04DF-04FC (the box
+// tick: `JSL C2/0009`, `$CD05`, the dwell armed by CD/01A5). CD/04DF's callers are CD/3E89 and CD/04DB; a C1/007E that
+// hands back to neither types nothing. Returns which (0: the step runs). battle_message_window.md sec. 6.
+int battleTypewriterHeld(const CtBattleHost* h, int opened) {
+  // (`opened`: C1/4058 ran in the last frame's main thread. A path of the port that makes that INC at the action's own
+  // open has the wait two frames behind it already.)
+  if (opened && !(h->actActive && h->frames - h->actStart >= 1)) return 1;      // C1/405F
+  if (h->victoryHold >= 1 && h->victoryHold <= 3) return 4;                     // C1/358E, 3596, 359E (the count steps later in the frame)
+  if (h->handoffLeft > 0) return 5;                                             // CF/FCFB (battleFbe5Begin .. battleFbe5Step's end)
+  if (!h->actActive) return 0;
+  int rel = h->frames - h->actStart;
+  if (rel == 9) return 2;                                                       // C1/4841
+  if ((h->actEndByScript || h->actScriptEnd) && h->actEndRel > 0) {
+    int e2 = h->actEndRel + 1 + h->actEndHold;                                  // C1/40E1's last return (C1/40E4)
+    if (rel > e2 && rel <= h->actSpan) return 3;                                // C1/4116 .. C1/41B7
+  }
+  return 0;
+}
