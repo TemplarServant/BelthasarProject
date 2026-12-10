@@ -1425,3 +1425,12 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   identical on both sides at f37115-37122: not the palette, not a mid-frame INIDISP cut. Channel by channel against the
   port at -2 the cartridge's value is the port's or one to two output steps lower, by VALUE not by place (port 63 -> 59
   everywhere, 65 -> 65, 52 -> 52, 44 -> 39 or 44): a per-colour mapping, not a whole step of the ramp.
+  **Derived (2026-12-10): the load clock.** The cartridge's CGRAM changes on exactly those two frames (100 colours on
+  f37120, 30 on f37127): loc 18D's palette animation (FD/E39C's records at $7E:0520, written to the live page
+  $7E:2200, uploaded the frame after). Its counter $0524 stands at 04 on the cartridge and 03 on the port when the
+  ramp starts (f37115), so the port's colour change lands a frame later (f37119 against f37118, the change back f37133
+  against f37132) while the brightness ramp is aligned: a combination no lag of the port's matches. The tick it lacks
+  is the play clock's too: $0400 is equal from the leg's start to the NMI-off load 18B -> 18D (both stop at f35667),
+  where the cartridge's clock resumes at f35693 and the port's at f35694 -- the load ends a frame later on the port,
+  and every NMI-on counter (the clock, the palette animation) stays a step behind for the rest of the room. The class
+  the user closed on 2026-10-13 (CLAUDE.md: NMI-off loads); 110 leaves the open list.
