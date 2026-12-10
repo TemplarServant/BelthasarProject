@@ -855,18 +855,6 @@ static int ctAnimengPoseIdx(int facing, int clk) {
   int cur = 0; while (cur < 3 && phase >= wnd->step[cur].dwell) { phase -= wnd->step[cur].dwell; cur++; }
   return wnd->step[cur].idx;
 }
-// Blit one GATO pose assembly (idx) at the live foot: gather its tiles, then compose the 12 OBJ cells at
-// (foot + dx, foot + dy) with the palette (CF/EB60; hf=vf=0 in every facing, corpus 1.1/2.4).
-static void ctAnimengGatoBlit(uint8_t* fb, int idx, int footX, int footY, const uint16_t* palw) {
-  static uint8_t win[0xA0][32];
-  ctAnimengGather(idx, win);
-  if (idx < 0 || idx >= CT_ANIMENG_E3_GATO_N) return;
-  const CtAnimengE3Rec* r = &ctAnimengE3Gato[idx];
-  for (int j = 11; j >= 0; j--)                        // high oidx first (SNES low index = on top)
-    battleBlitCell(fb, win, 0xA0, ctAnimengGatoTileOrder[j],
-                   footX + r->pos[j].dx, footY + r->pos[j].dy, palw, 0, 0);
-}
-
 // ---- Anim engine, stage 3: the PC pose engine, parallel to GATO's above ----
 // The same builder and compose (C1/1C4A); the tick source (C1/2E00) and the 4-cell record form differ. Records:
 // animeng_e3_pc.h, tiles: animeng_sheet_pc.h, windows: animeng_e4_pc.h. Poses are foot-relative.
@@ -952,7 +940,8 @@ static void ctAnimengPcBlit(uint8_t* fb, int charId, int idx, int footX, int foo
 }
 // Debug (CT_ANIMENG_ATKTRACE -> stderr): log the engine's per-frame GATO pose selection during the attack/song
 // branches (which E3 assembly the script and facing select). Inert unless the env is set.
-static void ctAnimengGatoTrace(const CtBattleHost* h, const char* tag, int fac, int idx, int fx, int fy) {
+// CT_ANIMENG_ATKTRACE: the pose and the foot an enemy is drawn with (battleEnemyGenRender), one line per enemy drawn.
+static void battleEnemyPoseTrace(const CtBattleHost* h, const char* tag, int fac, int idx, int fx, int fy) {
   static int on = -1; if (on < 0) { const char* t = getenv("CT_ANIMENG_ATKTRACE"); on = (t && *t) ? 1 : 0; }
   if (on) fprintf(stderr, "animengpose f%d %s facing=%d idx=0x%02X foot=(%d,%d)\n", h->frames, tag, fac, idx, fx, fy);
 }
@@ -1123,131 +1112,6 @@ int ctEnemyStageSelfcheck(void) {
   printf("%s -> %s\n", il, iall ? "BYTE-EXACT" : "MISMATCH");
   return (all && iall) ? 0 : 1;
 }
-// GATO's render foot: the E3 assembly positions are offsets from the combatant's live foot ($1D0C,X / $1D23,X).
-// 136/111 is the staged foot off the record at $29BF+slot*12; battleEnemyAnchorDelta carries it to the live foot.
-// battle_stance.md, Host drawing notes.
-#define CT_GATO_FOOT_X 136
-#define CT_GATO_FOOT_Y 111
-static void battleGatoRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
-  if (!fb || !mem || !h) return;                       // (from the battle's first frame: the baked stance is retired)
-  if (BATTLE_ZSKIP(3 + 3)) return;                     // Z-sorted walk: GATO is enemy slot 3 = cmb 6
-  if (mem[0x5FAD + 3 * 0x80 + 0] != 0x92) return;      // the slot-3 enemy id (block+0) must be GATO
-  if (mem[0xAF05] == 0xFF && !h->deadStanding[3] && !h->deadNoCmd[3]) return;  // GATO dead -> vanished, unless the fight-ending
-                                                       //   kill: he stands undissolved through victory (X5)
-  // GATO = enemy slot 3 (mem[0xAF05]) -> combatant idx 6 (battle.c). As the hurt-flash target his pose cells use the
-  // pal4 white swap (P3) instead of pal1, in both branches below (both blit with `palw`).
-  uint16_t fpal[16];                                             // the live CGRAM page (the run-off's fade)
-  const uint16_t* palw = battleEnemyFlashing(h, 6) ? battleFlashPalFor(h, 6) : battleFleeObjPal(h, 6, ctBattleAnimPal[1], fpal);
-  // Computed formation anchor (ADDENDUM 8): shift the whole GATO cluster by (live anchor - baked anchor); GATO = enemy
-  // slot 3, baked min-corner ctBattleStanceActor[2] (104,63).
-  int gdx, gdy; battleEnemyAnchorDelta(mem, 3, CT_EXT_GATO_X, CT_EXT_GATO_Y,
-                                       ctBattleStanceActor[2].anchorX, ctBattleStanceActor[2].anchorY, &gdx, &gdy);
-  int glx, gly; battleEnemyLiveDelta(mem, h, 3, &glx, &gly);   // walk displacement (0 at his home rest spot)
-  gdx += glx + battleHopX(h, 6); gdy += gly + battleHopY(h, 6);                   //   (battle_enemy_move_target.md sec. A: GATO approaches/returns)
-  // The hurt pose (battle_anim_polish2.md item 1): E3 assembly 0x0C, held at his stationary foot while GATO is the
-  // struck victim (hurtPoseTgt == 6); checked first.
-  // The live pose (battle_enemy_anim_script.md 7.6): GATO's action script publishes his assembly indices; the ladders
-  // below are the fallback before the script's first playAnim and for a host with no live script.
-  int livePose = (h->ascOn && h->ascPmPose[6] >= 0 && !h->deadStanding[3]) ? h->ascPmPose[6] : -1;
-  if (livePose >= 0) {
-    ctAnimengGatoTrace(h, "asc", h->mvFacing[3], livePose, CT_GATO_FOOT_X + gdx, CT_GATO_FOOT_Y + gdy);
-    ctAnimengGatoBlit(fb, livePose, CT_GATO_FOOT_X + gdx, CT_GATO_FOOT_Y + gdy, palw);
-    return;
-  }
-  if (h->hurtPoseTgt == 6 && h->hurtPoseLeft > 0 && !h->deadStanding[3]) {
-    ctAnimengGatoTrace(h, "hurt", 1, CT_ANIMENG_GATO_HURT, CT_GATO_FOOT_X + gdx, CT_GATO_FOOT_Y + gdy);
-    ctAnimengGatoBlit(fb, CT_ANIMENG_GATO_HURT, CT_GATO_FOOT_X + gdx, CT_GATO_FOOT_Y + gdy, palw);
-    return;
-  }
-  // battle_animeng_corpus.md capture 2: while GATO sings he holds his front idle assembly with a gentle claw sway on
-  // 068/06A, not the idle branch's claw swap nor the fxEnemyRearup branch's claw swipe (fxEnemyRearup is set for any
-  // enemy action's first 49 frames), so the song is intercepted here. The note sprites are the script's effect objects
-  // (battleFxObjRender). Not ported: the mouth's 2-state tile stream (the C1/CC streamer; one rep frame is baked).
-  if (battleGatoSinging(mem, h) && !h->deadStanding[3] && !h->ascOwnsFlash) {   // (a host with no live script: see the rear-up's gate below)
-    // Anim engine, stage 2: the sway cycles 0x0D -> 0x0E -> 0x0F -> 0x0E at dwell 15 in the lit window (rel 42..236);
-    // else the arms-out idle rest (0x04).
-    int footX = CT_GATO_FOOT_X + gdx, footY = CT_GATO_FOOT_Y + gdy;
-    int rel = h->frames - h->actStart;
-    int idx = CT_ANIMENG_GATO_SONG_ARMSOUT;           // arms-out idle-rest (corpus 2.1 f360-417 / f619+)
-    if (rel >= CT_ANIMENG_GATO_SONG_LIT0 && rel <= CT_ANIMENG_GATO_SONG_LIT1) {
-      int ph = ((rel - CT_ANIMENG_GATO_SONG_LIT0) / CT_ANIMENG_GATO_SONG_SWAY_DWELL) % 4;
-      idx = ctAnimengGatoSongSway[ph];                // 0x0D / 0x0E / 0x0F / 0x0E
-    }
-    ctAnimengGatoTrace(h, "song", 1, idx, footX, footY);
-    ctAnimengGatoBlit(fb, idx, footX, footY, palw);
-    return;
-  }
-  // The attack-B flurry ($9877 = 0x34; battle_anim_polish2.md item 2) spans GATO's whole action: front (fac 1) 0x16 <->
-  // 0x17, right (fac 3) 0x1E <-> 0x1F; windup rel 0..25, six fist/retract cycles of 8f + 8f over rel +26..+121, then
-  // idle rest. Up/left fall through to the directional rear -> strike.
-  if (h->actActive && h->actAttacker >= 3 && mem[0x9877] == 0x34 && !h->deadStanding[3] && !h->ascOwnsFlash) {
-    int fac = h->mvFacing[3];                          // GATO faces his target (front=Crono, right=Marle)
-    if (fac == 1 || fac == 3) {
-      const CtAnimengGatoFlurry* fl = &ctAnimengGatoFlurryPair[fac & 3];
-      int rel = h->frames - h->actStart;
-      int fFootX = CT_GATO_FOOT_X + gdx, fFootY = CT_GATO_FOOT_Y + gdy;
-      int lit = CT_ANIMENG_GATO_FLURRY_DWELL * 2 * CT_ANIMENG_GATO_FLURRY_CYCLES;   // total flurry span (96f)
-      int idx, fistHalf = 0;                                                         // fist pose (fist half of each 16f cycle) vs retract
-      if (rel < CT_ANIMENG_GATO_FLURRY_WINDUP || rel >= CT_ANIMENG_GATO_FLURRY_WINDUP + lit) {
-        idx = fl->windup;                                                            // idle-rest windup / post-flurry hold
-      } else {
-        int p = (rel - CT_ANIMENG_GATO_FLURRY_WINDUP) % (CT_ANIMENG_GATO_FLURRY_DWELL * 2);
-        fistHalf = (p < CT_ANIMENG_GATO_FLURRY_DWELL);                               // fist pose for the fist half, retract for the rest
-        idx = fistHalf ? fl->fist : fl->retract;
-      }
-      ctAnimengGatoTrace(h, "atk-flurry", fac, idx, fFootX, fFootY);
-      // battle_polish3.md item 1: GATO never flashes pal4 during his own flurry (sec. 1.1), so he is drawn in palw. The
-      // white pulse belongs to the struck PC, re-armed once per fist beat (battle.c battleAdvanceAction).
-      ctAnimengGatoBlit(fb, idx, fFootX, fFootY, palw);
-      return;
-    }
-  }
-  // The rear-up ladder, for a host with no live script: while the action's own script drives (h->ascOwnsFlash) the
-  // picture is the published pose only. battle_gato_polish.md, Host drawing notes.
-  if (h->fxEnemyRearup && !h->ascOwnsFlash) {          // enemy action rear-up/strike animation phase
-    // Anim engine, stage 2 (battle_anim_engine.md sec. B.2): GATO's directional attack (all four facings) and the
-    // attack-A claw swipe from the E3 engine. The CD action script's selector ($9877 / the walk-arrival facing
-    // $96DE = mvFacing[3]) picks the assembly; its E3 record supplies the pose (12 dx,dy + the 48 cell-word tile
-    // gather). Corpus capture 1: four distinct rear-up/strike sets (hf = vf = 0).
-    int rel = h->frames - h->actStart;                 // rel = frames since the rear-up dispatched (oracle f505)
-    int fac = h->deadStanding[3] ? 1 : h->mvFacing[3]; // deadStanding commits front (every observed kill = facing 1)
-    if (fac != 1) {                                    // directional (up/left/right): rear-up -> strike
-      // The facing selects the E3 attack block (corpus 1.5): up holds its rear-up (no PC above GATO); left/right lunge
-      // to their strike assembly (0x1A/0x1E; the claw cell 0x86 lunges -34/+34 px, corpus 1.2).
-      const CtAnimengGatoAtk* a = &ctAnimengGatoAtk[fac & 3];
-      int idx = (rel >= a->strikeAt) ? a->strike : a->rear;   // strike beat ~rel27 lands inside the strike pose
-      ctAnimengGatoTrace(h, (rel >= a->strikeAt) ? "atk-dir-strike" : "atk-dir-rear", fac, idx,
-                         CT_GATO_FOOT_X + gdx, CT_GATO_FOOT_Y + gdy);
-      ctAnimengGatoBlit(fb, idx, CT_GATO_FOOT_X + gdx, CT_GATO_FOOT_Y + gdy, palw);
-      return;
-    }
-    // Front (facing 1): the fixed rear-up OAM with the claw swipe in the tile content (corpus 1.2). (The attack-B
-    // flurry is handled above.)
-    int footX = CT_GATO_FOOT_X + gdx, footY = CT_GATO_FOOT_Y + gdy;
-    // attack-A ($9877=0x31): the single windup (0x15) -> strike (0x16) -> follow (0x17) claw swipe by rel window
-    // (GS1/GS2/GS3 = E3 0x15/0x16/0x17). Default = windup 0x15 (rel outside every window).
-    int idx = ctAnimengGatoFrontSwing[0].idx;
-    for (int k = 0; k < 3; k++)
-      if (rel >= ctAnimengGatoFrontSwing[k].a && rel < ctAnimengGatoFrontSwing[k].b) { idx = ctAnimengGatoFrontSwing[k].idx; break; }
-    ctAnimengGatoTrace(h, "atk-front", 1, idx, footX, footY);
-    ctAnimengGatoBlit(fb, idx, footX, footY, palw);
-    return;
-  }
-  // Anim engine (battle_anim_engine.md sec. B.1): GATO's idle claw swap, his four facings and his walk legs from the E3
-  // assemblies and the $7F8000 sheet gather, at the live foot. mvFacing[3] selects the pose window (0 up, 1 down/idle,
-  // 2 left, 3 right). deadStanding freezes the clock on the killing-blow pose (battle_gato_idle_victory.md D.2) and
-  // holds front (every observed kill is facing 1).
-  int fac = h->deadStanding[3] ? 1 : h->mvFacing[3];
-  // The pose on screen is the published one, $9907 + 6 (C1/1C66), as for every other enemy (battleEnemyGenRender): the
-  // idle walk's cursor (battle.c battleIdleWalk, C1/3407-3489), the pose engine's last publish after an action, or the
-  // pose latched at death. ctAnimengPoseIdx's closed-form clock is the fallback when nothing has published.
-  int idx = !h->mvInited ? mem[0x9907 + 6]
-          : (h->deadStanding[3] && h->idleDeathPose[3] != 0xFF) ? h->idleDeathPose[3] : BT_IDLEPUB(h, 3);
-  if (idx == 0xFF || idx < 0) idx = ctAnimengPoseIdx(fac, h->deadStanding[3] ? (int)h->deadStandFrame[3] : CtBattleRenderClock(h));
-  ctAnimengGatoTrace(h, "idle", fac, idx, CT_GATO_FOOT_X + gdx, CT_GATO_FOOT_Y + gdy);
-  ctAnimengGatoBlit(fb, idx, CT_GATO_FOOT_X + gdx, CT_GATO_FOOT_Y + gdy, palw);
-}
-
 // ENEMY_BLOCK slot->WRAM offset (battle.c's own macro, mirrored here for the render side -- ROM CC/4700
 // staging, FD/B438: $5FAD + slot*0x80; battle_scenario2.md T4.1).
 #define CT_ENEMY_BLOCK(slot) (0x5FADu + (unsigned)(slot) * 0x80u)
@@ -1465,16 +1329,15 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     // AND #07 / STA $967C,Y`, Y = the combatant), and the end-of-battle survivor pass rewrites the record byte
     // (`C1/B3E3 LDA $29C6,Y / AND #40 / ORA #40 / STA $29C6,Y`), so `$29C6,X & 7` reads 0 from then on.
     const int etype = mem[0x967C + 3 + slot] & 7;
-    // A dedicated renderer owns only the slots it covers: battleGatoRender draws GATO in enemy slot 3 only. The
-    // formation's slot is data (the op-0x83 loader stores (op2 & 0x7F) + 1 into $0D00,X, C0/47A3-47C6, and the staging
-    // turns it into `slot = op2 - 3`, C0/0557-056E), so every other id or slot falls through to this id-driven ROM chain
-    // (E4:F600 + id*0x10 -> the E3 record -> the CT-LZ sheet -> E4:0000 + rec[+2]*24).
+    // No id has a renderer of its own (GATO's went 2026-12-10, docs/ROADMAP.md B6): the formation's slot is data (the
+    // op-0x83 loader stores (op2 & 0x7F) + 1 into $0D00,X, C0/47A3-47C6, and the staging turns it into `slot = op2 - 3`,
+    // C0/0557-056E), and every id goes through this id-driven ROM chain (E4:F600 + id*0x10 -> the E3 record -> the
+    // CT-LZ sheet -> E4:0000 + rec[+2]*24).
     if (getenv("CT_BATTLE_PALTRACE") && h->mvInited && h->frames % 30 == 0)
       fprintf(stderr, "enemypal f%d slot%d id=%02X AF02=%02X dissolve=%d shown=%02X def=%02X live=%02X flashing=%d row4=%04X\n",
               h->frames, slot, id, mem[0xAF02 + slot], h->dissolveActive[slot], h->objPalShown[3 + slot], BT_OBJPALDEF(h, 3 + slot),
               BT_OBJPAL(h, 3 + slot), battleEnemyFlashing(h, 3 + slot),
               h->fxCgram[(128 + 64 + 1) * 2] | (h->fxCgram[(128 + 64 + 1) * 2 + 1] << 8));
-    if (id == 0x92 && slot == 3) continue;                       // battleGatoRender owns slot 3 only
     // A dissolving corpse is battleDissolveRender's. Anything else that is present is drawn, on the alive list or off
     // it: the compose's gate is the presence byte alone (FE845 `LDA $96E9,Y / BEQ`); `$AF02` is the target lists'.
     // battle_enemy_cells.md, Host drawing notes.
@@ -1498,12 +1361,12 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
         gx += gdx + battleHopX(h, 3 + slot); gy += gdy + battleHopY(h, 3 + slot);
         battleEnemyTrail(fb, h, slot, id, h->ascPmPose[3 + slot], etype, gw);   // (behind the body: OAM after it)
         if (g_bTrailMode == 1) continue;                 // (the entry's trail pass: the copies alone)
-        if (battleEnemyPoseBlitT(fb, slot, id, h->ascPmPose[3 + slot], etype, gx, gy, gw)) continue;
+        if (battleEnemyPoseBlitT(fb, slot, id, h->ascPmPose[3 + slot], etype, gx, gy, gw))
+          { battleEnemyPoseTrace(h, "asc", h->mvFacing[slot], h->ascPmPose[3 + slot], gx, gy); continue; }
       }
     }
     if (rest == 0xFF) continue;
-    if (etype > 3) continue;                              // types 0-3: CtBattleEnemyCells (GATO, slot 3,
-                                                                 //   keeps its own renderer above)
+    if (etype > 3) continue;                              // types 0-3: CtBattleEnemyCells
     uint16_t palw[16];
     if (!CtBattleEnemyPalRom(id, palw)) continue;
     battleEnemyPalTail(h, 3 + slot, palw);
@@ -1515,7 +1378,8 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     footX += ldx + battleHopX(h, 3 + slot); footY += ldy + battleHopY(h, 3 + slot);
     battleEnemyTrail(fb, h, slot, id, rest, etype, pw);
     if (g_bTrailMode == 1) continue;                     // (the entry's trail pass: the copies alone)
-    battleEnemyPoseBlitT(fb, slot, id, rest, etype, footX, footY, pw);
+    if (battleEnemyPoseBlitT(fb, slot, id, rest, etype, footX, footY, pw))
+      battleEnemyPoseTrace(h, "idle", h->deadStanding[slot] ? 1 : h->mvFacing[slot], rest, footX, footY);
   }
 }
 
@@ -2120,8 +1984,7 @@ void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost*
     //  combatant's priority 2 the port's floor took the cloud's lower rows, 351 px.)
     if (g_bObjPrioMask) memcpy(prevFb, fb, sizeof prevFb);
     if (!hidden) {
-    battleGatoRender(fb, mem, h);                     // GATO idle bob/claw-swap or rear-up attack
-    battleEnemyGenRender(fb, mem, h);                 // every other staged enemy id: ROM idle window
+    battleEnemyGenRender(fb, mem, h);                 // every staged enemy id (GATO too): the published pose, ROM cells
     battleDissolveRender(fb, mem, h);                 // dying-enemy corpse (dither+pal4)
     battleStanceRender(fb, mem, h);                   // PC stance: the published pose $9907 at the live foot
     // An enemy's status icon: CF/EE2C runs for every combatant whose icon is armed, at its live foot ($1D0C/$1D23).

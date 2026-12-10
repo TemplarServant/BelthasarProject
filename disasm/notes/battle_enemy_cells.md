@@ -286,8 +286,8 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 * **The general enemy render (`ctEnemyShCache`)**
 
   ```
-  General enemy idle render (battle_facing_engine.md sec. 5): the ROM-driven render for every staged enemy id without
-  a dedicated renderer (GATO 0x92 in slot 3 = battleGatoRender). Per staged slot: the pose (the idle window's cursor-0
+  General enemy idle render (battle_facing_engine.md sec. 5): the ROM-driven render for every staged enemy id (GATO
+  0x92 too: his own renderer, battleGatoRender, was removed on 2026-12-10). Per staged slot: the pose (the idle window's cursor-0
   rest, ptrA[classbase(CC/FB91[$5E0D mode]) + facing*stride], the oracle-staged $97D9[slot*8] law) -> the E3 record
   (type = staged rec +7 & 7: 0 = 4-cell, 2 = 12-cell, staging CEA70-75) -> tiles gathered from the enemy's CT-LZ ROM
   sheet (battle_sheet_decomp.md) -> blit at the live foot with the ROM palette E4:0000 + rec[+2]*24 (colours 1-12).
