@@ -219,4 +219,27 @@ void battleItemTrace(CtBattleHost* h, const char* ev);
 void battleOpenAction(CtBattleHost* h, int atk, int reactive);
 int battleBootIntro(const CtBattleHost* h);
 
+// ---- shared with battle_status.c ----
+#define BATTLE_LL_HANDLER 13        /* stActHandler for the revive's action 7A (the status handlers are 0..12) */
+
+#define battleTurnCancel(h, k, dq) battleTurnCancelEx((h), (k), (dq), 0)
+
+// ---- Dead-flag refresh, C1/B223 -> C1/B279 (disasm/notes/battle_crit_beatb_flash.md, battle_status_pipeline.md) ----
+// Re-derives each combatant's dead flag (block+0x1D bit 7) from its curHP (block+0x03): living -> B28B / B291; dead or
+// hidden -> B2B9-B2D6 ($AEFF := FF), then the PC arm (B2E1, B30F the lifeline, B392) or the enemy tail C1/B3A0. The
+// lifeline's stores up to C1/AC57 are here (`ct --sweepdeadflag`); its action 7A and message 9 are the host's.
+// Called from C1/8130, C1/8626 and C1/8787. Returns the arm: 0 absent, 1 living, 2 dead-or-hidden PC, 3 dead-or-hidden
+// enemy, 4 the lifeline's stores, 5 a lifeline left pending (`lifeline` 0: the boot's early sweep, C1/A452's
+// resolver).
+#define ROM_CMD_REC_TBL 0x3DA849u   /* FD/A849[cmb*2]: the command record of a seat, $93EE + 7*seat (C1/B2E9, C1/BD03) */
+
+int battleSfxPost(CtBattleHost* h, uint8_t cmd, uint8_t id, uint8_t pan);
+void battleQueueRemoveTeardown(CtBattleHost* h, int seat);
+int battleDeadFlagSweep(CtBattleHost* h, int from, int cont);
+void battleH12TailRest(CtBattleHost* h, int slot);
+void battleTurnHandler12(CtBattleHost* h);
+
+// Who called the dead-flag sweep C1/B223, i.e. what runs once a lifeline revive it stopped on is over:
+enum { LL_CONT_BOOT = 0, LL_CONT_ITER = 1, LL_CONT_H12 = 2, LL_CONT_DISPATCH = 3 };
+
 #endif

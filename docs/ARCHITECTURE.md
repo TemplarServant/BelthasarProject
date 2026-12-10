@@ -92,6 +92,7 @@ ambient-object block layout), `seq_wram.h` (the `$C3` stages' 16-bit WRAM access
 | `battle_hud.c` | The HUD strip of a fight: the band animator CD/05B2, the frame rows at `$7E:0B40`, the status-icon machine, the run-away counter, the selection bracket's clocks, the strip's WRAM images and the message window. `battle_hud.h` is what the module's other files call. |
 | `battle_script.c` | The battle action script interpreter C1/4CA2: the tracks' position and facing ops, slides and hops, the pose engine C1/423A, the effect objects' movers and animation, and the tick. |
 | `battle_command.c` | The player's command in a fight: the target select and its commit C1/1626, the Tech and Item menus, the pad latch CD/0340 and the menu pass C1/1153. |
+| `battle_status.c` | The timer machine C1/8120-8345: the staging C1/FCFE, the status timers and their handlers C1/B92D, Lifeline, and the turn a disabled PC loses (C1/883D, FD/AB30). |
 | `battle_ai.c` | The enemy AI interpreter (CC/8B08's scripts: conditions, the action cursor, targeting and its redirects, the counter turn). `battle_ai.h` is what `battle.c` calls; `battle_internal.h` is what the module's files use of `battle.c`; `battle_rom.h` holds the offsets of the ROM tables the module reads. |
 | `menu.c` | The X-menu screens, shops and the load screen; the save write and load (`FF/FA..`). |
 | `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
