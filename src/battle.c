@@ -3290,6 +3290,11 @@ static void battleAdvanceAction(CtBattleHost* h) {
     }
     { int e2 = h->actEndRel + 1 + h->actEndHold;                    // C1/40E1's re-test frame
       if (rel == e2 && s[0x5D9B]) { h->actEndHold++; h->actSpan++; }   //   `LDA $5D9B / BNE ->40E1`: one more frame
+      // ...and once it passes, C1/40EF `STZ $AB4E` and C1/40F2-40F9 `LDX #0027 / STZ $A1A8,X / DEX / BPL`: the effect
+      // objects' modes and timers go a frame BEFORE CC/F06B's wipe (C1/4116's wait is between) -- an object whose
+      // animation still had a cell is not drawn on that last frame. battle_fx_sprites.md (Frog's 24: C1:40F8 at f1179,
+      // CC:F07A at f1180).
+      else if (rel == e2) { s[0xAB4E] = 0; memset(s + 0xA1A8, 0, 0x28); }
       else if (rel == e2 + 1) { battleCloseRebase40FB(h);         // C1/40FB-4114, then
                                 CtBattlePcLadderWipe(h);          // C1/4119 JSL CC/F06B: the roles to FF, $5D80.. zeroed
                                 // ...and C1/411D-4131, the status loop, on the same frame -- before C1/4138's walk of
