@@ -1552,8 +1552,8 @@ void battleTechCoReloadBDB3(CtBattleHost* h, int techId) {
       s[0xAFAB + ps] = (uint8_t)(v > 0xFF ? 0xFF : v);         //   BCC / LDA #FF
     }
     s[0x9F22 + ps] = s[0xAFAB + ps]; s[0x99DD + ps] = s[0xAFAB + ps];
+    if (s[0xB03A + ps]) s[0x93EE + ps * 7] = 0;                 // C1/BEAA-BEC5: on the flag's arm, the record's first byte
     battleAtbRearm(s, ps);
-    h->pcInTurn[ps] = 0;
   }
 }
 // C1/D74F, from C1/D573 inside the formula C1/D523: for each participant $B2EA[k] at seat $B1BE[char], the lock latch
