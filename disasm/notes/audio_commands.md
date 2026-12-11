@@ -35,7 +35,7 @@ write the same bytes as absolute `$1E00`..`$1E03` (DBR = `$00`, i.e. the low-WRA
 ```
 ./candy_shop_lake.state      loc 1B7  $1E05 = E0
 ./build/gato_idle400.state   loc 006  $1E05 = E0
-./bedslide.state             loc 002  $1E05 = E0
+saves/field_re/bedslide.state             loc 002  $1E05 = E0
 ./out_s8.state               loc 008  $1E05 = E0
    (build/ct.exe --read "wram:1E05+1" --from <state>)
 ```
@@ -46,7 +46,7 @@ write the same bytes as absolute `$1E00`..`$1E03` (DBR = `$00`, i.e. the low-WRA
 ```
 candy_shop_lake.state   $1EF0+4 = 05 00 C9 00     bank 5  -> 0xF1-0x28 = 0xC9  OK
 build/gato_idle400.state $1EF0+4 = 04 00 D1 00    bank 4  -> 0xF1-0x20 = 0xD1  OK
-bedslide.state          $1EF0+4 = 0F 00 79 00     bank 15 -> 0xF1-0x78 = 0x79  OK
+saves/field_re/bedslide.state          $1EF0+4 = 0F 00 79 00     bank 15 -> 0xF1-0x78 = 0x79  OK
 ```
 
 ---
@@ -306,7 +306,7 @@ location record in ROM bank `$F6`**. Verified against the oracle (`--read "wram:
 
 | state | loc | oracle `$01FE` | `loc*14` | ROM `F6/[loc*14]` | oracle `$29AE` |
 |---|---|---|---|---|---|
-| `bedslide.state` | `002` | `001C` | `0x1C` | `FF` (= no change) | `0F` (set by a script op `$EA`) |
+| `saves/field_re/bedslide.state` | `002` | `001C` | `0x1C` | `FF` (= no change) | `0F` (set by a script op `$EA`) |
 | `build/leg1.state` | `002` | — | `0x1C` | `FF` | `1E` (different script) |
 | `base5_ag1.state` | `005` | `0046` | `0x46` | `06` | `06` ✔ |
 | `out_s8.state` | `008` | `0070` | `0x70` | `06` | `06` ✔ |
@@ -452,7 +452,7 @@ budget was never exhausted. No `$10-$17`, `$30-$3F`, `$70` or `$71` command occu
 ### 10.2 Field VM op `$EA` fires a song command (writer PCs)
 
 `build/ct.exe --monitor "1E00:1,1E01:1,1E02:1,1E03:1,1E05:1,1E10:1,1E11:1,29AE:1,01FA:1,0100:2"
---from gato_press_action.state --input "0:3,100:3,0:600" --writer --diff`
+--from saves/battle_re/gato_press_action.state --input "0:3,100:3,0:600" --writer --diff`
 
 ```
   f0    1E00=00  1E01=42  1E02=CC  1E03=0A  1E05=E0  1E10=00 1E11=00  29AE=42  01FA=45  0100=0600
@@ -498,7 +498,7 @@ write, is correctly absent because it is outside the watched region.)
 
 ### 10.4 Stale `$1E03` is real
 
-`bedslide.state` reads `$1E01=40 $1E02=80 $1E03=0F $29AE=0F`. Song `$0F`'s ROM record is
+`saves/field_re/bedslide.state` reads `$1E01=40 $1E02=80 $1E03=0F $29AE=0F`. Song `$0F`'s ROM record is
 `$1E02=EC, $1E03=0F`. So the last song load left `$1E03=0F`, and a later cmd-`$18`-family SFX
 (id `$40`, `$1E02=$80` — the op-`$E8` signature) overwrote only `$1E01/$1E02`. The next
 `C7/061C` therefore wrote `$2143 = $0F`. Contrast `build/leg1.state`

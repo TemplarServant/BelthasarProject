@@ -18,7 +18,7 @@ Two settled phases:
   - ENEMY-NAME (2 boxes): enemy name (left) + party window (right). Settled ~f320-370.
   - COMMAND    (3 boxes): 2 command windows "Att./Tech/Item" + party window. Settled ~f400+.
 
-Sources: both frames are made from gato_press_action.state -- command with btnscript '100:8,0:600'
+Sources: both frames are made from saves/battle_re/gato_press_action.state -- command with btnscript '100:8,0:600'
 (CT_GEN_P600 names an existing dump instead), enemy-name with '100:8,0:360' (earlier frames are
 mid-slide, the window not fully open). The ROM gives the font.
 

@@ -6,7 +6,7 @@ and the rising bunches (char $0A, pal 1/2/3 = red/blue/yellow). --owballoons alo
 new-game pan loads the coastal boat into the same chars $00-$08, so a capture there grabs the boat's
 red tiles; the cream/white puffs exist in VRAM only in this settled fair state. Run after
 --owballoons (which creates the file; this overwrites it) and before extract_assets:
-  ct.exe --owballoons start_scene.state saves/ow_balloons
+  ct.exe --owballoons saves/field_re/start_scene.state saves/ow_balloons
   python tools/owbpal0.py
   python assets/extract_assets.py Chrono_Trigger_USA_SNES.sfc
 """

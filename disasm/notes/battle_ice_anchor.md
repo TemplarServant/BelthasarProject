@@ -13,7 +13,7 @@ enters only as the *bearing* of the shatter sweep (`76 00 03`), never as an orig
 ROM (`tools/romdis.py`) + the LakeSnes oracle (`build/ct.exe`) only. **Zero invention.**
 
 > **Reproducible oracle seed (new, all-committed sources — `ice_precast.state` is NOT in the repo):**
-> `gato_ice.state = gato_press_action.state` with WRAM `$2838 |= 0x20` (Marle learns Ice; the tech-slice
+> `gato_ice.state = saves/battle_re/gato_press_action.state` with WRAM `$2838 |= 0x20` (Marle learns Ice; the tech-slice
 > injection method, `battle_tech_slice.md`), driven by
 > `--btnscript "100:8,0:692,80:2,0:12,20:2,0:12,100:2,0:12,100:2,0:12,100:2,0:N"`
 > (A · idle · **RIGHT = the ready-PC switch to Marle**, `C1/1224`, `battle_hud_render.md` ADD4 §G · Down =
@@ -318,7 +318,7 @@ python tools\regress.py --quick        (then FULL)
 ---
 
 ## SCRATCHPAD ARTIFACTS (not committed)
-`…/scratchpad/ice/` — `gato_ice.state` (= `gato_press_action.state` + `$2838|=0x20`), `mon_a240.txt`
+`…/scratchpad/ice/` — `gato_ice.state` (= `saves/battle_re/gato_press_action.state` + `$2838|=0x20`), `mon_a240.txt`
 (the 166-row `$A240/$A250/$1D0C/$1D23` ledger), `pk*.oam/.vram/.wram` (the peek sidecars).
 Disasm anchors (flat): resolver `0x01762E`, mode table `0x0179D3`, mode 00-08 `0x017639`, **mode 09-11
 `0x01764A`**, op-1B `0x01567D`, **the position write `0x01561F` (+ the role≥8 branch `0x015652`)**,

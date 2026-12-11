@@ -32,7 +32,7 @@ CC/EAB2  STA $993C,Y      ; ** the LIVE **
 Consumers read it as a palette index: `CF/FBEF  LDA $993C,X / ASL A x4 / TAY / copy 0x18 bytes $2102,Y -> $2302,Y`
 (the CGRAM shadow row) and `C1/30CC LDA $993C,X / JSR C1/0111 / copy 0x1A bytes $2100,Y -> $2300,Y`.
 
-Observed values (oracle, `gato_press_action.state` after boot, f292):
+Observed values (oracle, `saves/battle_re/gato_press_action.state` after boot, f292):
 `$9888 = 0A 0C 0E FF FF FF 02 FF FF FF FF`, `$993C = 0A 0C 0E 00 00 00 02 00 00 00 00`
 → Crono `0x0A`>>1 = **pal5**, Marle `0x0C`>>1 = **pal6**, GATO (slot idx 6) `0x02`>>1 = **pal1** — exactly the
 stance palettes `battle_stance.md` / `battle_actionfx.md` P3 baked. `0x08`>>1 = **pal4** = the all-white flash.
@@ -107,12 +107,12 @@ Note GATO-A carries the pair **inline** while the Hetake carries it inside the s
 
 ## 3. MEASURED ORACLE TIMELINES (freeze-on `$A013` = rel 0)
 
-### 3.1 GATO fight — `gato_press_action.state`
+### 3.1 GATO fight — `saves/battle_re/gato_press_action.state`
 
 ```
 MASH=$(python -c "print(','.join(['100:20','0:40']*24))")
 "$TMP/ctwf/flash/ct_probe.exe" --monitor "993C:11,9888:11,A013:1,9877:1,5E30:2,6130:2" \
-   --from gato_press_action.state --input "$MASH" --frames 1250 --diff [--writer]
+   --from saves/battle_re/gato_press_action.state --input "$MASH" --frames 1250 --diff [--writer]
 ```
 
 | span (freeze) | `$9877` | attacker→victim | `$993C` := 08 (ON) | := default (OFF) | dur | span end |
@@ -221,7 +221,7 @@ Our engine models neither `$993C` nor `$9888` (`grep -n "993C\|9888" src/*.c src
    listed as a de-hardcode item (`battle_3pc_lucca_frog.md` G5). Seeding from `battleFlashPal(c) << 1`
    reproduces the current 2-PC fixtures byte-for-byte but inherits that hardcode; seeding from `$29C7,X`
    is the canonical form and closes G5 at the same time. Do not invent a third source.
-   ⚠ **The `$29C7,X` index/stride was NOT pinned here** — a `--read "29C0+48"` on `gato_press_action.state`
+   ⚠ **The `$29C7,X` index/stride was NOT pinned here** — a `--read "29C0+48"` on `saves/battle_re/gato_press_action.state`
    after settle gives `07 08 0F 00 B3 00 40 02 00 80 7F 00 …`, which does not read off as `05/06/…` at a
    stride I confirmed. The load-bearing facts (the `ASL A` and the two stores) are disassembled and the
    RESULT is observed (`$9888 = 0A 0C 0E FF FF FF 02 …`), so the mechanism stands; only the seed's source
@@ -271,11 +271,11 @@ MASH=$(python -c "print(','.join(['100:20','0:40']*24))")
 
 # (a) the flash byte + its writer PCs, GATO fight
 "$TMP/ctwf/flash/ct_probe.exe" --monitor "993C:11,9888:11,A013:1,9877:1,5E30:2,6130:2" \
-  --from gato_press_action.state --input "$MASH" --frames 1250 --diff --writer
+  --from saves/battle_re/gato_press_action.state --input "$MASH" --frames 1250 --diff --writer
 
 # (b) $993C -> the rendered OAM attribute (same clock, OAM shadow $7E0700)
 "$TMP/ctwf/flash/ct_probe.exe" --monitor "0710:20,993C:1" \
-  --from gato_press_action.state --input "$MASH" --frames 700 --diff
+  --from saves/battle_re/gato_press_action.state --input "$MASH" --frames 700 --diff
 
 # (c) a second enemy / second arena
 "$TMP/ctwf/flash/ct_probe.exe" --monitor "993C:11,9888:11,A013:1,9877:1,AE91:1" \
@@ -352,7 +352,7 @@ parse-fail fallback, miss four render sites, and leave the knockback on the old 
 
 ### A2. Oracle reproduction — CONFIRMED to the frame (both fixtures, plus the OAM)
 
-`--monitor "993C:11,9888:11,A013:1,9877:1" --from gato_press_action.state --input <MASH> --frames 1250
+`--monitor "993C:11,9888:11,A013:1,9877:1" --from saves/battle_re/gato_press_action.state --input <MASH> --frames 1250
 --diff --writer` reproduced §3.1 **row for row**: boot fill `CC:EAB2`/`CC:EAB5` @f292 →
 `$9888 = 0A 0C 0E FF FF FF 02 FF FF FF FF`; GATO-A f478-635 ON **f531** (`C1:5DFF`) OFF **f534**
 (`C1:5EAE`); PC melee f643 ON f685 OFF f694; GATO-B f772 with seven pulses f795/811/827/843/859/875/891;
@@ -422,7 +422,7 @@ CC/EAAB  LDA $29C7,X / ASL A / STA $9888,Y / STA $993C,Y
 `--read "rom:CC/F939+16"` = `00 0C 18 24 30 3C 48 54 …` ⇒ **8 enemy blocks, stride 0x0C, base `$29BF`,
 slot = i + 3.**
 
-**The confirmation (oracle).** `--monitor "29BF:64,9888:11" --diff` on `gato_press_action.state`, at the
+**The confirmation (oracle).** `--monitor "29BF:64,9888:11" --diff` on `saves/battle_re/gato_press_action.state`, at the
 fill frame f292, gives the five blocks
 
 ```

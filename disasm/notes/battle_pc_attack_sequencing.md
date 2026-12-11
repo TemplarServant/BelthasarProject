@@ -190,10 +190,10 @@ ct_probe --monitor "9907:1,A124:1,A15B:1,A013:1,1D0C:1,1D23:1,A3D1:1,96DB:1,5DBD
          --from saves/battle_re/bat3_lake.state --input "100:6,0:6,80:4,0:4,100:6,0:220" --diff  # attack B
          …  "100:6,0:6,80:4,0:4,80:4,0:4,100:6,0:220"                                            # attack C
 ```
-**GATO (`gato_press_action.state`)**, mash `INP=$(python -c "print(','.join(['100:8,0:8']*40))")` (fight 1)
+**GATO (`saves/battle_re/gato_press_action.state`)**, mash `INP=$(python -c "print(','.join(['100:8,0:8']*40))")` (fight 1)
 and `['100:8,0:40']*45` (fight 2, which contains BOTH a zero-walk and an 8-frame-walk Crono melee):
 ```
-ct_probe --monitor "5DBD:2,5DC9:2,A15B:1,A013:1,A3D1:1,5D9D:1,1D23:1" --from gato_press_action.state \
+ct_probe --monitor "5DBD:2,5DC9:2,A15B:1,A013:1,A3D1:1,5D9D:1,1D23:1" --from saves/battle_re/gato_press_action.state \
          --input "$INP" --diff
 ```
 
@@ -522,7 +522,7 @@ The only GATO-fight behaviour that stays bit-identical is an already-adjacent se
 
 `$SCRATCH = %TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/e956ecca-…/scratchpad/lane_A`
 - `ct_probe.exe` = `cp build/ct.exe` (never probe with `build/ct.exe` — build lock).
-- States: `saves/battle_re/bat3_lake.state` (3× Hetake, 3 distances), `gato_press_action.state` (GATO;
+- States: `saves/battle_re/bat3_lake.state` (3× Hetake, 3 distances), `saves/battle_re/gato_press_action.state` (GATO;
   mash `['100:8,0:8']*40` = fight 1, `['100:8,0:40']*45` = fight 2 with a zero-walk AND an 8-frame-walk melee).
 - Monitors used (all with `--diff`):
   `"5DBD:2,5DC9:2,5DED:2,5DFD:16,A013:1,A15B:1,1D0C:1,A3D1:1,5D9D:1"` (track cursors + pauses + the parks),

@@ -4,7 +4,7 @@ src/data/battle_anim.h + verify against the oracle.
 
 Dossiers: disasm/notes/battle_actionfx.md (Crono attack ADDENDUM A2 / GATO attack ADDENDUM A3) and
 disasm/notes/battle_stance.md (idle ADDENDUM 4). All frames are peek/monitor timelines from
-gato_press_action.state (party Crono seat0 + Marle seat1 vs GATO enemy-slot3):
+saves/battle_re/gato_press_action.state (party Crono seat0 + Marle seat1 vs GATO enemy-slot3):
   - mash driver ("100:16,0:16" repeated) -> Crono dispatches one physical on GATO (attack swing window
     f447-526) then GATO counters (f596-680).
   - hold driver ("100:8,0:N-8": one boot-A, then hold) -> Crono sits active in the command menu (never

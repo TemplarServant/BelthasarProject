@@ -7,7 +7,7 @@ and `battle_pc_approach_facing.md` §2.5 flagged as the `$96DE`-keyed directiona
 **pose/assembly engine, DISTINCT from Part 1's tile streamer** (`battle_animeng_objslot.md`): the CD/5FF0
 action scripts' `03/06 aa` "play-anim" ops (`battle_interp_verify.md` T2) resolve into THESE. **Zero
 invention** — every field byte-cited (`tools/romdis.py`, flat = `(bank−0xC0)<<16|addr`) and cross-checked on
-`gato_press_action.state` (`ct_slot.exe = build/ct.exe`, HOLD driver `100:8,0:N`).
+`saves/battle_re/gato_press_action.state` (`ct_slot.exe = build/ct.exe`, HOLD driver `100:8,0:N`).
 
 > **Where the two levels meet.** `battle_interp_verify.md` T2 decoded the HIGH-level ACTION script
 > (`CD/5FF0[$9877]`, multi-track, ops `20`pause/`03·06`playanim/`1E`strike/`50`showdmg). Its `03/06 aa`
@@ -223,7 +223,7 @@ walk (only the idle down-window 0x34 and the facing-0 window 0x0C are byte-pinne
 
 ## Scratchpad artifacts (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/e5608df4-.../scratchpad/`
-- `ct_slot.exe` (= build/ct.exe). Base (repo root) `gato_press_action.state`.
+- `ct_slot.exe` (= build/ct.exe). Base (repo root) `saves/battle_re/gato_press_action.state`.
 - Monitors: pose pointers (`--monitor "1CA2:33,1CC3:33,96DE:8,008E:2"`), cursor/timer (`969C:8,9694:8`),
   animId+ptr during attack (`008E:1,1CAB:3,9877:1,A013:1 --writer` = the CD→$8E proof),
   buffers (`97D9:8,9799:8,9671:8`), idle cursor timing (`969F:1,9697:1`).

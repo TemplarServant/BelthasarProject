@@ -15,7 +15,7 @@ Frames (corpus 1.1 rear-up / 1.2 strike; anchors 110,56 / 102,37 / 86,37 / 128,3
 
 From the recipe, GATO's up rear-up (the ROM's assembly 0x11, which field.c's animengcheck-atk
 gathers) holds f175-f194 at anchor (110,27); f185 is the middle of the dwell. (The corpus took it
-at f195 of the real-time capture gato_press_action.state, whose lag frames put the dwell a frame or
+at f195 of the real-time capture saves/battle_re/gato_press_action.state, whose lag frames put the dwell a frame or
 more later.) The left/right frames are inside the recipe's dwells (L rear-up f100-f119, L strike
 f120-f125, R the capture's bytes).
     LEFT  (facing 2)  rear-up  L_f108   strike  L_f122

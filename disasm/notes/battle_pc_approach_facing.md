@@ -17,7 +17,7 @@ the mechanism for both. **Nothing implemented; `src/` + git untouched (this note
 (the user's forest fight — Crono+Marle vs 3× Hetake, `battle_states_catalog.md`). Drove Crono's physical against
 individual Hetakes via `--monitor`/`--btnscript` (target-select navigation derived below), reading the live-
 position rows (X=`$1D0C+cmb`, Y=`$1D23+cmb`, `battle_enemy_move_target.md` §A.2) + the mover state + writer PCs
-(`--writer`). GATO facing from `gato_press_action.state` (`--monitor` the facing var, `--peek` the OAM/VRAM).
+(`--writer`). GATO facing from `saves/battle_re/gato_press_action.state` (`--monitor` the facing var, `--peek` the OAM/VRAM).
 `tools/romdis.py` for every routine (file offset = `(bank−0xC0)<<16 | addr`). Button grammar (LakeSnes serial):
 A=0x100, Up=0x10 Down=0x20 Left=0x40 Right=0x80. FB decode 512×480 2×-doubled `[pad,B,G,R]` R@+3, fb-row = OAM y+8.
 
@@ -266,7 +266,7 @@ render draws. Our engine has the table baked and computes the bearing; it just n
 ## Scratchpad artifacts (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/e5608df4-…/scratchpad/`
 - `ct_probe2.exe` (oracle copy = build/ct.exe). Base states `batalha_state/bat3_lake.state` (forest, PC approach),
-  `gato_press_action.state` (GATO facing), `gato_moving_lake.state` (GATO up/return walk).
+  `saves/battle_re/gato_press_action.state` (GATO facing), `gato_moving_lake.state` (GATO up/return walk).
 - `facing/` : `render.py` (pure-Python PNG cropper, no PIL), `{down,left,right}.raw*` peeks + `{down,left,right}_gato.png`
   renders (the four-facing visual proof), the VRAM/OAM decode.
 - Existing sidecars reused: `gm_30/60/90.raw.oam` (GATO up-return walk = facing 0), `gm_400.raw.oam` (idle).

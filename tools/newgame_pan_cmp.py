@@ -3,7 +3,7 @@ r"""Compare the new-game 1000 A.D. overworld pan's camera in the port against th
 
     python tools/newgame_pan_cmp.py
 
-The oracle runs start_scene.state (a real new-game capture at the start of the pan, loc 1F0) and prints $20/$26 (the
+The oracle runs saves/field_re/start_scene.state (a real new-game capture at the start of the pan, loc 1F0) and prints $20/$26 (the
 BG1 scroll words) every frame with --monitor. The port runs `--newgame` with CT_OWCAMTRACE=1, which prints the same
 words after every overworld frame of the pan (`ng` = the pan's frame). Frame k of the port (ng = k) is compared with
 the oracle's f(k). The pan is 1533 frames; the last one is where the cutscene's script requests loc $10F.
@@ -15,7 +15,7 @@ import subprocess
 
 FIELD = os.path.abspath('build/Belthasar.exe')
 CT = os.path.abspath('build/ct.exe')
-STATE = 'start_scene.state'
+STATE = 'saves/field_re/start_scene.state'
 FRAMES = 1533
 
 
@@ -40,7 +40,7 @@ def main():
         elif line.startswith(('ngintro:', 'changeloc:', 'ow-script-cam:', 'ow-op05:')):
             print('newgame-pan-cmp: port ' + line)
     # The port enters the world as the cartridge does (the op's tile, the cutscene's objects from the world's bootstrap) and
-    # counts `ng` from its first frame there; start_scene.state was captured some frames into the pan. The capture's f1 is
+    # counts `ng` from its first frame there; saves/field_re/start_scene.state was captured some frames into the pan. The capture's f1 is
     # matched with the port's first frame on the same camera, and every frame after it compared at that offset.
     # (a camera value holds over a few frames, so the offset is the one whose frames agree most, from the first matches)
     cands = [k - 1 for k in sorted(P) if O.get(1) and P[k] == O[1]][:8] or [0]

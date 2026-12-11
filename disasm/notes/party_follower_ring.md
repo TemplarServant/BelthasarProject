@@ -153,7 +153,7 @@ facing history: right = 3, left = 2, up = 0, down = 1. The port's `folHFace` rin
 Section 3 said the gate was undecoded (no `JSR C0/9E3F` exists; the push is entered by a branch). It
 still is, on the ROM side -- but the behaviour is now measured, and it is NOT the `$1D32 | $1D33` test
 that C0/A26B uses for its threshold. Those are two different questions, and one fixture cannot tell them
-apart. `--monitor "7E01AB:1,7E1D32:2,7E1806:2" --from two_member.state --btnscript 80:12`, walking right:
+apart. `--monitor "7E01AB:1,7E1D32:2,7E1806:2" --from saves/field_re/two_member.state --btnscript 80:12`, walking right:
 
 ```
 f3   $01AB=03  $1D32=1000  lead $1806=B008
@@ -226,7 +226,7 @@ field-bell-marle-regroup-ring.
 (it teleports our lead onto the oracle's, so the velocity has to come from the same place). It used to
 resolve one move-mode-1 object and report BYTE-EXACT while member 3 was free to be wrong -- the blindness
 that let the invented model stand. Both fixtures are now byte-exact over 240 frames of four-direction
-walking: `two_member.state` (Crono+Marle, scene 8) and `saves/battle_re/party3_field.state`
+walking: `saves/field_re/two_member.state` (Crono+Marle, scene 8) and `saves/battle_re/party3_field.state`
 (Crono/Lucca/Robo, scene 130), `maxerr=0px framesOff=0`.
 
 The live `CT_FIELDLOCK` run still reports the ring bytes one frame off. That is the harness, not the

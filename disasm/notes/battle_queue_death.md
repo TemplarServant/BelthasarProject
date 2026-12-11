@@ -312,7 +312,7 @@ both needed for a clean mirror:
   3 HP, an enemy physical kills him at freeze-end) — structurally the mission's "GATO kills Crono mid-freeze"
   scenario. The mechanism is enemy-agnostic (D/C.3), so GATO is the same path; a direct GATO capture would
   need a mid-battle low-HP `$5E30` state (patch a `PEEK_SAVE` snapshot AFTER staging — the pre-staging
-  `gato_press_action.state` `$5E30` is overwritten by battle staging, confirmed at settle 40).
+  `saves/battle_re/gato_press_action.state` `$5E30` is overwritten by battle staging, confirmed at settle 40).
 - **The exact menu-update cadence of the `$99C0`/`$A62D` rebuild** (the ~3-frame f378→f381 lag) is not pinned
   to a specific tick source; cosmetic for the fix (C.1 re-resolves within the frame).
 - **`$99C0` slot semantics fully:** confirmed COMPACTED (`03 04 05 FF` all-alive → `04 05 FF FF` after slot0

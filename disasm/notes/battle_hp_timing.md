@@ -5,7 +5,7 @@ popup, for the GATO fight. User report (translated from Portuguese): *"the chara
 it should update right after the animation with the damage value disappears"* — the displayed HP should drop right as the
 damage number disappears; ours updates much later.
 
-Method (mandate: measured, not invented). Base `gato_press_action.state` (repo root; A-press boots battle ≈f222).
+Method (mandate: measured, not invented). Base `saves/battle_re/gato_press_action.state` (repo root; A-press boots battle ≈f222).
 Oracle `ct_probe.exe` (a scratch copy of `build/ct.exe`). **The whole frame timeline is on ONE `--monitor` run**
 (monitor does NOT render, so the peek/monitor-timeline gotcha, `battle_loop.md §method`, cannot desync popup-vs-HP)
 by watching the **OAM shadow `$7E0700`** (the digit-popup sprites live there; proven `== .oam` byte-exact,
@@ -15,7 +15,7 @@ by watching the **OAM shadow `$7E0700`** (the digit-popup sprites live there; pr
 Ledger mash = `('100:20,0:40')×24` (the `battle_loop.md §G/§H` clean cadence; `100:16,0:16` can wedge `$A013`).
 Repro (the authoritative timeline run):
 
-    ct_probe --monitor "0700:512,A013:1,6130:2,5E30:2,5EB0:2,95D5:1,9877:1" --from gato_press_action.state \
+    ct_probe --monitor "0700:512,A013:1,6130:2,5E30:2,5EB0:2,95D5:1,9877:1" --from saves/battle_re/gato_press_action.state \
       --input <('100:20,0:40')×24> --frames 1250            (parser: scratch/hp_popup.py, hp_full.py)
 
 Digit-popup detector: an OAM sprite is a damage digit iff tileLow ∈ {0x90..0x99} AND attr bit0=1 (tile 0x190-0x199,

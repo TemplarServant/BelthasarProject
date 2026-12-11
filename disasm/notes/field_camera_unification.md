@@ -11,7 +11,7 @@ Method: `tools/romdis.py` (fileoffset=(bank−0xC0)<<16|addr; ⚠ the linear dec
 event-op cluster and `7506` needed explicit `m=1`; absolute-store claims were closed with a raw byte-scan
 of the whole ROM for `8D/9C/EE/CE/9D/8E/8C xx 1D`). Oracle: `ct.exe --read/--monitor --diff --writer`
 (⚠ `--monitor "ADDR:2"` prints bytes in ADDRESS order; writer PC = the retire PC, usually store+2/+3).
-States: `gato_press_action.state`, `saves/base_loc6.state`, `scene439_marle.state`, `fresh439.state`,
+States: `saves/battle_re/gato_press_action.state`, `saves/base_loc6.state`, `scene439_marle.state`, `fresh439.state`,
 `saves/truce_market.state`, `saves/crononame.state`, + 4 minted teleports (repro in PART F).
 Builds on: `battle_entry_camera.md` (op-0xE7, arena origin), `battle_entry_cam_triage.md` (two-camera
 defect), memory `ct-field-camera-scroll-model` (C0/8833 chain skeleton).
@@ -239,7 +239,7 @@ All commands from the repo root; exe = a scratch copy of `build/ct.exe`. Telepor
 | 6 | normal DOWN lockstep | from `t439mid` (cam(256,0)), `--input "20:30"` | immediate (onscreen 143>136), +1/f, pin 143, coarse++ @f8 |
 | 7 | WALL stop | from `t439mid`, `--input "40:290"` | locksteps at 127 until the lead hits the plaza wall (world X 359) — then camera + lead FREEZE dead (collision zeroed the shared request), input still held |
 | 8 | entry law (8 samples) | `--read` on fresh439/scene439_marle/truce_market + t439corner/t439mid/t2bed/t5fair + door | `(arrTile−(8,8))*16` clamped: (256,48) (256,144) (256,544 both-pin) (512,144 far-pin) (256,0) (256,16 near-pin) (208,384) (256,304 door f128 writers C0:7534/7568); phases+counters 0 |
-| 9 | GATO op-0xE7 fine | `"1D00:1,1D02:2,1D0E:2,1D96:1,1D89:2,1D10:2" --from gato_press_action.state --input "100:8,0:290"` | REST = coarse 3 phase 13 = **camY 29** (not 24); arm f182 (targets 0,4); +1px f183/f184 (94B9/94DA); f185 phase F→0, coarse 3→4 + $1D10 (94C1/94C3) = **32, aligned**; f186 $1D00→0 (3E3B); f290+ CC:E308/E952 repurpose |
+| 9 | GATO op-0xE7 fine | `"1D00:1,1D02:2,1D0E:2,1D96:1,1D89:2,1D10:2" --from saves/battle_re/gato_press_action.state --input "100:8,0:290"` | REST = coarse 3 phase 13 = **camY 29** (not 24); arm f182 (targets 0,4); +1px f183/f184 (94B9/94DA); f185 phase F→0, coarse 3→4 + $1D10 (94C1/94C3) = **32, aligned**; f186 $1D00→0 (3E3B); f290+ CC:E308/E952 repurpose |
 | 10 | forest entry + E7 | battle_entry_camera.md A.3 (cite) | held-LEFT drives camX 3→0 through THIS pipeline (d-pad request + deadzone); E7 camY 60→68 coarse = 480→544 px @1px/f |
 | 11 | knockdown fall-pan | memory ct-field-camera-scroll-model (cite; byte-exact 3-way) | lead fn3-frozen: LEFT pans 260→229 (input path cares only about onscreen), RIGHT/idle hold 260 |
 | 12 | new-game naming→intro | `--from saves/crononame.state --input "8:2,0:40,8:2,0:40,8:2,0:600"` | f53 field-load with RIGHT-pin entry (`$1D0A=0x60` = mx1−256, writer C0:7549); f90 loc=0x01F0 = OVERWORLD (pan out of field scope) |

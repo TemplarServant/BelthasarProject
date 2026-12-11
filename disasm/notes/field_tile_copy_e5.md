@@ -107,7 +107,7 @@ Pictures (`PEEK_THUMBS`, 1 per frame): the BG3 light leaves at thumbnail f77 (28
 closes at f89 (1941) -- the copy frame N plus 1 (styles 1/2/4) or 2 (style 3), plus the P+2 of the thumbnails
 (memory ct-frame-alignment-p2).
 
-**The new game's opening** -- `start_scene.state`, `--btnscript` `0:1540` then `100:2,0:10` x 65 (the text mashed),
+**The new game's opening** -- `saves/field_re/start_scene.state`, `--btnscript` `0:1540` then `100:2,0:10` x 65 (the text mashed),
 `PEEK_SAVE` at f2320 = `saves/field_re/loc002_intro_curtain.state`: from it, E5 `33 32 3B 3C 13 02 3B` at f19 (copy
 f20, held f21-f24), E5 `..3C` at f32 (copy f33, held f34-f35).
 

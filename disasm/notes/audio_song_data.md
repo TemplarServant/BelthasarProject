@@ -173,7 +173,7 @@ shadow is `$1EF0=$0A / $1EF2=$A1` while the SPC is still at EDL 5 — a state wh
 latched by a command that did **not** reload a song. So the DSP geometry follows the SPC's own
 `$0081` (the last *loaded* song's nibble), and `$1EF0/$1EF2` are the CPU's forward-looking shadow.
 Cross-check with `audio_commands.md` §1's three states (which labelled `$1EF0` an "SFX bank"):
-`bedslide.state` `$1EF0=0F, $1EF2=79` with song shadow `$29AE=$0F` → `rom[$C7:241D+$0F*2]&0F = $0F` OK;
+`saves/field_re/bedslide.state` `$1EF0=0F, $1EF2=79` with song shadow `$29AE=$0F` → `rom[$C7:241D+$0F*2]&0F = $0F` OK;
 `candy_shop_lake.state` `$1EF0=05, $1EF2=C9`, loc 439 → song `$06`, nibble `5` OK.
 **`audio_commands.md` §1 and `audio_song_selection.md` §J.6 are corrected here: `$1EF0` is the echo
 delay, `$1EF2` the echo start page — not an "SFX bank index" and not a "voice threshold".**

@@ -19,7 +19,7 @@ SELECTS the action; in our engine a PC can attack twice in a row.
   latched by the per-obj turn-state `$93EE`), so a committed seat is never re-enqueued until its ATB reloads
   (span-end) and counts back down to 0.
 
-Method: oracle = `ct.exe --monitor --btnscript --writer` on `gato_press_action.state`; ROM = `tools/romdis.py`
+Method: oracle = `ct.exe --monitor --btnscript --writer` on `saves/battle_re/gato_press_action.state`; ROM = `tools/romdis.py`
 (fileoffset `(bank−0xC0)<<16|addr`, battle bank C1 is 16-bit M=0 X=0). Our engine = `Belthasar.exe` headless
 `CT_BATTLE_SCRIPT`/`CT_BATTLE_TRACE` on `saves/battle_re/gato_t0.raw.wram`. Writer PC = the instr AFTER the store.
 
@@ -44,7 +44,7 @@ battleCombatStart; pinned by `field-battle-atb-initial-load` (2 mutations, both 
 
 ### A.1 Scenario (i): a NORMAL un-frozen confirm — reload at the action's span-end
 `ct_probe --monitor "AFAB:8,9609:1,95D5:1,A013:1,A6D9:3,A6DD:1,A6DE:1,6130:2,5E30:2" --from
-gato_press_action.state --btnscript "100:8,0:392,100:6,0:20,100:6,0:640" --diff --writer`
+saves/battle_re/gato_press_action.state --btnscript "100:8,0:392,100:6,0:20,100:6,0:640" --diff --writer`
 (boot A; idle → Crono pre-charged ready f381; A@f400 = Att→target-select; A@f426 = CONFIRM, un-frozen since
 GATO's freeze doesn't start until f478; idle → watch the reload). `$AFAB` bytes = idx0..7 = **Crono, Marle,
 —, —, —, —, GATO, —**.
@@ -239,14 +239,14 @@ is per-seat, so both options handle it, but capture it.
 ```
 # (A) oracle — reload at span-end, both scenarios:
 <scratch>/ct_probe.exe --monitor "AFAB:8,9609:1,95D5:1,A013:1,A6D9:3,A6DD:1,A6DE:1,6130:2,5E30:2" \
-  --from gato_press_action.state --btnscript "100:8,0:392,100:6,0:20,100:6,0:640" --diff --writer
+  --from saves/battle_re/gato_press_action.state --btnscript "100:8,0:392,100:6,0:20,100:6,0:640" --diff --writer
 #   f427 confirm (AFAB[0]=00, dequeued) ; f558 SPAN-END reload AFAB[0]=0x48 (C1:BCEB)
 <scratch>/ct_probe.exe --monitor "AFAB:8,9609:1,95D5:1,A013:1,A6D9:3,A6DE:1,93EE:8,6130:2,5E30:2" \
-  --from gato_press_action.state --btnscript "100:8,0:392,100:6,0:114,100:6,0:300" --diff --writer
+  --from saves/battle_re/gato_press_action.state --btnscript "100:8,0:392,100:6,0:114,100:6,0:300" --diff --writer
 #   f524 confirm mid-freeze ; f769 scheduled-action SPAN-END reload AFAB[0]=0x48
 # (A) the $93EE latch + $95D6 request (edge, one-shot):
 <scratch>/ct_probe.exe --monitor "93EE:12,95D6:1,A6D9:3,AFAB:8,95D5:1,9609:1" \
-  --from gato_press_action.state --btnscript "100:8,0:392,100:6,0:20,100:6,0:180" --diff --writer
+  --from saves/battle_re/gato_press_action.state --btnscript "100:8,0:392,100:6,0:20,100:6,0:180" --diff --writer
 # ROM sites:
 python tools/romdis.py 18260 0x40 1 0     # ATB dec + ready-flag (C1:826B)
 python tools/romdis.py 11B19 0x40 0 0     # readiness detector: $A6D9,X guard + $95D6 request (1B37) + $93EE (1B2E)
