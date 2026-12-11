@@ -62,5 +62,6 @@ void battleMsgWindowImage(uint8_t* s);
 void battleSysMsgPost(CtBattleHost* h, uint8_t id);
 void battleTargetMsgPost(CtBattleHost* h, uint8_t key, uint8_t msg);
 int battleTypewriterHeld(const CtBattleHost* h, int opened);
+void battleOpen409C(CtBattleHost* h);
 
 #endif

@@ -8,10 +8,7 @@
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "tables/battle_trig.h"  // ctBattleAtanTab / ctBattleFaceTab
-#include "battle_internal.h"
-#include "battle_ai.h"
-#include "battle_effects.h"
-#include "battle_move.h"
+#include "battle_module.h"
 
 // ---- Enemy battlefield movement (disasm/notes/battle_enemy_move_target.md sec. A, wave-2 addendum) ----
 // GATO walks to his victim before the block-1 physical (approach), strikes adjacent, then walks away (return); the

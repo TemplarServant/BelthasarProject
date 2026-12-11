@@ -7,14 +7,7 @@
 #include "battle.h"
 #include "rom_verify.h"
 #include "rom_census.h"
-#include "battle_internal.h"
-#include "battle_ai.h"
-#include "battle_effects.h"
-#include "battle_move.h"
-#include "battle_formula.h"
-#include "battle_hud.h"
-#include "battle_script.h"
-#include "battle_command.h"
+#include "battle_module.h"
 
 // ---- The target-select confirm is an immediate commit (C1/1626-1735, battle_confirm_queue.md sec. C.2). ----
 // The demo battle's turn ($2989 bit 5, sequence_table.md 9.28): C1/8555 takes C1/B70E + C1/B725 instead of the menu

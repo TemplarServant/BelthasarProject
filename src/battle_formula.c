@@ -8,11 +8,7 @@
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "tables/battle_dissolve.h"  // CT_DISSOLVE_STEPS
-#include "battle_internal.h"
-#include "battle_ai.h"
-#include "battle_effects.h"
-#include "battle_move.h"
-#include "battle_formula.h"
+#include "battle_module.h"
 
 // C1/C92A, 32-step restoring divide, $28 (with $2E above it) / $2A -> quotient $2C, remainder $32.
 // Note: $2E is not cleared (in C1/DC64 it holds the multiply's high half). A zero dividend or divisor returns with

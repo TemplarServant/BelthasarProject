@@ -8,13 +8,7 @@
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "tables/battle_trig.h"  // ctBattleFaceTab: the facing ops' aim law (C1/0222)
-#include "battle_internal.h"
-#include "battle_ai.h"
-#include "battle_effects.h"
-#include "battle_move.h"
-#include "battle_formula.h"
-#include "battle_hud.h"
-#include "battle_script.h"
+#include "battle_module.h"
 
 // ---- Battle action script interpreter (C1/4CA2; disasm/notes/battle_enemy_anim_script.md) ----
 // Up to 16 tracks, one opcode per track per frame unless the handler sets the continue flag $A00F (C1/4CD7), which

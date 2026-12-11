@@ -7,15 +7,7 @@
 #include "battle.h"
 #include "rom_verify.h"
 #include "rom_census.h"
-#include "battle_internal.h"
-#include "battle_ai.h"
-#include "battle_effects.h"
-#include "battle_move.h"
-#include "battle_formula.h"
-#include "battle_hud.h"
-#include "battle_script.h"
-#include "battle_command.h"
-#include "battle_status.h"
+#include "battle_module.h"
 
 // ---- One iteration of the battle main loop's turn machinery (C1/8120-8345) ----
 // The head `C1/8120 TDC / INC $0027 / STA $B2C7 / LDA #03 / JSR C1/0003` (the idle tick C1/106E: one iteration is the

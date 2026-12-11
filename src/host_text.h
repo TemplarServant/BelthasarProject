@@ -86,6 +86,7 @@ extern const uint8_t* menuFontC2;
 int tbConvert(const char* s, int len, char* out, int cap);
 int tbStripPauses(char* s, int len, int* pausePos, int* pauseArg, int* nPause, int* autoEnd);
 void fillBoxArenaRows(const uint8_t* mem, uint8_t* rows);
+int fillBoxDyOf(int top, int h);   // the lines a box at `top`, `h` lines tall, is lowered by (0 with the mod off)
 int fillBoxBegin(uint8_t* fb, int top, int h);
 void fillBoxEnd(uint8_t* fb, int dy);
 void drawCtWindow(uint8_t* fb, int top, int h);

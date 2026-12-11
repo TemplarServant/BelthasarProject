@@ -14807,6 +14807,14 @@ int main(int argc, char** argv) {
           g_objNoScreenRow[y] = (uint8_t)(!(tm & 0x10) && !((ts & 0x10) && (ow[0x0BDE] & 0x02) && (cg & 0x27)));
           g_objNoScreen |= g_objNoScreenRow[y];
         }
+        // (The bottom lines drawn, a mod: a text box's lines are the ones channel 4 takes OBJ off, and a lowered box
+        //  (fillBoxBegin) stands fillBoxDyOf lines lower than those. The rows move down with it; the lines it uncovers
+        //  take the line above the box's, the picture's -- as fieldCh5Rows does for the window.)
+        const int boxDy = g_fillBoxOn ? fillBoxDyOf(tbTop, TB_H) : 0;
+        if (boxDy > 0 && tbTop > 0 && tbTop + boxDy < CAMH) {
+          memmove(g_objNoScreenRow + tbTop + boxDy, g_objNoScreenRow + tbTop, (size_t)(CAMH - tbTop - boxDy));
+          memset(g_objNoScreenRow + tbTop, g_objNoScreenRow[tbTop - 1], (size_t)boxDy);
+        }
       }
       g_objSubBoth = (uint8_t)(g_objSubOn && both);
       g_objSubMixed = 0;

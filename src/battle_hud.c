@@ -8,12 +8,7 @@
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "vwf.h"         // C2/0003 / C2/0009: the message window's text
-#include "battle_internal.h"
-#include "battle_ai.h"
-#include "battle_effects.h"
-#include "battle_move.h"
-#include "battle_formula.h"
-#include "battle_hud.h"
+#include "battle_module.h"
 
 // ---- HUD strip band animator, CD/05B2 (battle_hud_band_anim.md) ----
 // One step: `DEC $C86A,X / $C86D,X += 2 / DEC $C870,X` in each of the nine band tables at $7E:C867 (stride $2D); the NMI

@@ -7,8 +7,7 @@
 #include "battle.h"
 #include "rom_verify.h"
 #include "rom_census.h"
-#include "battle_internal.h"
-#include "battle_ai.h"
+#include "battle_module.h"
 
 void battleAiTraceUnknown(CtBattleHost* h, const char* what, uint8_t op) {
   static int on = -1; if (on < 0) { const char* t = getenv("CT_BATTLE_TRACE"); on = (t && *t) ? 1 : 0; }
