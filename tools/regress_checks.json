@@ -49985,6 +49985,48 @@
       ]
     },
     {
+      "name": "battle-work-bytes-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_work_bytes_cmp.py",
+        "-j3"
+      ],
+      "env": {},
+      "expect": [
+        "work-bytes: crono-attack: 700 frames compared, 0 differ",
+        "work-bytes: crono-tech-0: 900 frames compared, 0 differ",
+        "work-bytes: marle-heal: 900 frames compared, 0 differ",
+        "work-bytes: tonic: 800 frames compared, 0 differ",
+        "work-bytes: attack-with-marle: 1100 frames compared, 0 differ"
+      ],
+      "pin": [
+        "^work-bytes: "
+      ],
+      "tier": "full",
+      "timeout_s": 1500,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "five actions in GATO's fight: $AE91-$AE99, the damage word $AD89, the roles $A014.. and $A013 are the rule's cartridge's on every frame",
+      "notes": "THE BATTLE'S WORK BYTES (docs/ROADMAP.md B4, 2026-12-11). The roadmap listed `$AE91`/`$AE96`, `$A014..`, `$AD89`, `$AE95`/`$AE99` as unwritten on some paths. Measured frame by frame against the rule's cartridge over an attack, a damaging tech, a heal, a Tonic and a two-member attack: `$AE91-$AE99` and `$A014-$A01C` were already the cartridge's; `$AD89`, the damage word, was not written (cartridge 09 / 11 / 0E after each hit, FFCE / FFD2 after a restore; port 00, or the last status stage's). The cartridge writes it at C1/DCAD (DCEA `STA $AD89`, DCF0-DCF6 `LDX $AD89 / BNE / INX / STX $AD89`) and C1/EBF8 negates it in place for a restore (EC03-EC0C) before the slot `$B328,Y` takes it. Fixed in src/battle_formula.c (battleDcadStore, battleStageEBF8). The same comparison over every single tech, every dual and triple and every consumable (134 runs, not in this check): 132 identical; Ayla's Charm (2D) and the dual 51 run a different action AFTER theirs on the two sides (the cartridge a second 2D at f1027 / 51 at f1151, the port GATO's) -- the fight's order after a Charm, open, not this item's bytes. NOT CLOSED: C1/E8E2's miss stages `$AD89` as it stands under the no-apply flag 20; the port's slot takes 0.",
+      "mutations": [
+        {
+          "file": "src/battle_formula.c",
+          "find": "  dmg = battleDamageFloor(dmg);\n  battlePutW16(s, 0xAD89, dmg);\n",
+          "replace": "  dmg = battleDamageFloor(dmg);   /* MUT: the work word is not written */\n",
+          "why": "C1/DCEA-DCF6 leave every damage in $AD89"
+        },
+        {
+          "file": "src/battle_formula.c",
+          "find": "  battlePutW16(s, 0xAD89, value & 0xFFFF);                         // (EC0C",
+          "replace": "  /* MUT */                                                        // (EC0C",
+          "why": "C1/EBF8 negates $AD89 in place for a restore: the word stays FFCE after a Tonic"
+        }
+      ]
+    },
+    {
       "name": "battle-tech-life-revives-a-dead-ally-vs-rule-cartridge",
       "argv": [
         "python",
@@ -52089,7 +52131,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 666 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 667 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
