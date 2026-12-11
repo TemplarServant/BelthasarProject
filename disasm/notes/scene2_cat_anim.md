@@ -41,8 +41,8 @@ gives `$0A00,X = 120` / `$0A80,X = 111` (obj9's screen X/Y), `$1880,X = 0x07FF =
 camera `$1D0A = 0x20` (=256 px) / `$1D0E = 2` (=16 px). 376-256 = 120 and 127-16 = 111 — the OAM
 group and obj9 are the same object.
 
-⚠ **`bedslide.state` has a STALE PPU.** Its WRAM is scene 2, but the framebuffer renders **Leene
-Square** at both 8 and 60 frames (`--peek bedslide.state ... --btnscript "0:8"` / `"0:60"`, identical
+⚠ **`saves/field_re/bedslide.state` has a STALE PPU.** Its WRAM is scene 2, but the framebuffer renders **Leene
+Square** at both 8 and 60 frames (`--peek saves/field_re/bedslide.state ... --btnscript "0:8"` / `"0:60"`, identical
 images). Its WRAM is usable; **any render-based conclusion drawn from it is invalid.**
 
 ---
@@ -337,7 +337,7 @@ not going to guess (see §7).
   visible in every frame but is one pixel. I am reporting both as measured rather than picking one.
 - `$7F0B00,X` was **not** part of this: it read `00` for obj9 in every sample. The anim-family byte
   that moves is `$7F0B01,X` (the `AB`/`B7` repeat countdown), and it agreed on both sides.
-- The trap that cost the most time: `--peek` on `bedslide.state` renders Leene Square (§1). Its WRAM
+- The trap that cost the most time: `--peek` on `saves/field_re/bedslide.state` renders Leene Square (§1). Its WRAM
   is scene 2; its PPU is not. Do not draw render conclusions from it.
 
 ---

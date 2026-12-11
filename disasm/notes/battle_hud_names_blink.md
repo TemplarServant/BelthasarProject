@@ -4,7 +4,7 @@ Derives the two HUD-strip behaviors the user reports missing from our battle HUD
 **(1) the PC NAME glyphs before the HP values**, and **(2) the LOW-HP text FLASH** (HP/MP
 blink white↔grey when a PC is critical). Everything below is anchored to the ROM
 (`tools/romdis.py`, fileoffset = (bank−0xC0)<<16 | addr) or an oracle read/peek/monitor from
-`gato_press_action.state` + a spliced in-battle command state. Companion dossiers:
+`saves/battle_re/gato_press_action.state` + a spliced in-battle command state. Companion dossiers:
 `battle_hud_render.md` (strip geometry/glyph/palette), `battle_loop.md` (RAM ledger, block layout).
 
 **ROM/oracle base facts used:** PC battle block `$5E2D + seat*0x80` (`+3` curHP u16, `+5` maxHP u16,
@@ -13,7 +13,7 @@ blink white↔grey when a PC is critical). Everything below is anchored to the R
 0x2D = **pal3** — `battle_hud_render.md §Q1/ADDENDUM2`. Party name buffers `$7E2C23`, 6-byte
 records (5 CT-charset bytes + `$00`), char-id indexed — memory `ct-field-name-vars`.
 
-Repro base: `cmd_inbattle.state` = `--peek gato_press_action.state … --btnscript "100:8,0:420"` with
+Repro base: `cmd_inbattle.state` = `--peek saves/battle_re/gato_press_action.state … --btnscript "100:8,0:420"` with
 `PEEK_SAVE` (COMMAND phase settled: `$95D5`=0 Crono active, `$9609`=0, queue `$A6D9`=[0,FF,FF,FF]).
 Splice recipe: LakeSnes `.state` WRAM base = file offset **0x45**, so `state[0x45+addr]` patches any
 WRAM byte (used to force low curHP).
@@ -33,7 +33,7 @@ $2C23: A2 CB C8 C7 C8 00 | AC BA CB C5 BE 00 | AB CE BC BC BA 00 | B1 C8 BB C8 0
        C  r  o  n  o  \0    M  a  r  l  e  \0    L  u  c  c  a  \0    R  o  b  o  \0 \0
 ```
 
-Verified identical in: `gato_press_action.state`, `gato_wait.state`, `forest_battle_3hetake.state`
+Verified identical in: `saves/battle_re/gato_press_action.state`, `gato_wait.state`, `forest_battle_3hetake.state`
 (states, +0x45) and `gato_t0/t2/t3.raw.wram` (in-battle dumps, offset 0). Full table (char-id → 6-byte
 record): Crono `A2 CB C8 C7 C8 00`, Marle `AC BA CB C5 BE 00`, Lucca `AB CE BC BC BA 00`,
 Robo `B1 C8 BB C8 00 00`, Frog `A5 CB C8 C0 00 00`, Ayla `A0 D2 C5 BA 00 00`,

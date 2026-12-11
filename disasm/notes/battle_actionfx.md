@@ -7,7 +7,7 @@ boundary) and `battle_loop.md` S3 (the damage pipeline `$AD89`→`$B328`→`$5E3
 popup shows). Priority order **P1 damage numbers ▸ P2 attack sequence ▸ P3 hurt flash ▸ P4 GATO attack.**
 
 Everything is measured from `ct_probe.exe --peek` dumps of the canonical GATO fight (party Crono seat0 +
-Marle seat1 vs GATO enemy-slot3), base state `gato_press_action.state`, driven by a deterministic **A-mash**
+Marle seat1 vs GATO enemy-slot3), base state `saves/battle_re/gato_press_action.state`, driven by a deterministic **A-mash**
 (`100:16,0:16` repeated — the `battle_loop.md` mash; boots the fight, Crono→GATO then GATO→Crono physicals).
 `--peek` is self-consistent per dump and byte-reproducible for a fixed btnscript (proven: re-peeking f505/f540
 reproduces the swept y). FB decode (`battle_stance.md`): fb 512×480 doubled, true px `(x,y)=fb(2x,2y)` bytes
@@ -224,7 +224,7 @@ User report (translated from Portuguese): *"after choosing Att. it should be pos
 target-select step our engine skips. Derives the full command→dispatch state machine. Method = `--monitor`
 (authoritative for input — the `--peek` A-edge misregisters, `battle_hud_render` ADDENDUM 2 §B) to pin the RAM
 + transitions, then `--peek` at a `$9609`==1 frame for the cursor OAM, + `romdis.py` on the handler. Base
-`gato_press_action.state`; single-A-on-Att input `100:8,0:412,100:8,0:…` (menu opens f383, cursor `$95DC`=0=Att).
+`saves/battle_re/gato_press_action.state`; single-A-on-Att input `100:8,0:412,100:8,0:…` (menu opens f383, cursor `$95DC`=0=Att).
 
 ## P5.1 — there IS a target-select state, and it REQUIRES a confirm A even with ONE enemy
 
@@ -292,7 +292,7 @@ User report *"crono, when attacking, does 'jump' animations; in ours he 'telepor
 **Method.** `--monitor "0700:512,0900:32"` of the **OAM shadow** `$7E0700` low + `$7E0900` high (== the live
 `.oam`, proven byte-exact `battle_stance.md` S4) streamed **per frame in ONE oracle run** (fast path; validated
 `monitor fN == peek fN` + the shadow decode == the `.oam` decode at f460/f480). **MASH** driver
-(`100:16,0:16` repeated) from `gato_press_action.state` → exactly **one** clean Crono physical: dispatch f447 →
+(`100:16,0:16` repeated) from `saves/battle_re/gato_press_action.state` → exactly **one** clean Crono physical: dispatch f447 →
 return-to-idle f526. Per frame the Crono cluster (pal5) = anchor (min-corner) + assembly `tile@(dx,dy)[flip]`.
 Scratch: `mon.py`/`anz.py`/`ctable.py` (monitor parse + cluster + poseId table); the `*`-change-marker on
 changed monitor lines must be stripped or the changing frames are silently dropped.
@@ -432,7 +432,7 @@ changes ONCE (idle→rearup at f508), then holds. So the replay: while GATO's re
 Our engine renders Marle **only as her static waiting stance** (`src/field.c:1763-1770`, explicit comment
 *"there is NO Marle idle-variant layer… no Marle attack layer"*) — she never animates an attack. This pins her
 full physical. **Method** = the same OAM-shadow monitor as A2 (`--monitor "0700:512,0900:32"`, strip `*`) + the
-canonical **42× A-MASH** from `gato_press_action.state`; in that mash Marle takes her turn at **f869** and her
+canonical **42× A-MASH** from `saves/battle_re/gato_press_action.state`; in that mash Marle takes her turn at **f869** and her
 attack anim runs to ~f1020. FB renders (`ct.py fb2png`) + per-frame OAM confirm the visuals. Bake +
 pixel-verify: `tools/_gen_battlemarleatk.py` → `src/data/battle_marleatk.h` (NOT wired).
 

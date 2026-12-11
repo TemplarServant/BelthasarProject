@@ -30,7 +30,7 @@ Render rule (composite as OBJ, prio 3, over the combatants):
       draw 8x8 tile (0x190+ch) pal0 at ( leftX + 8*k , restY + ctBattleFxRiseDY[min(age,N-1)] )
   # an OBJ pixel at OAM (x,y) lands at oracle fb true-pixel (x, y+8) -- same as the stance bake.
 
-Run from repo root (needs Chrono_Trigger_USA_SNES.sfc + ct_assets.dat + gato_press_action.state in
+Run from repo root (needs Chrono_Trigger_USA_SNES.sfc + ct_assets.dat + saves/battle_re/gato_press_action.state in
 cwd). Emits src/data/battle_fx.h. With --verify, regenerates the settled "17"(GATO f540) and "14"(Crono
 f755) frames, reconstructs the digits from the baked tiles+pal0 at the oracle's own digit OAM
 positions, and pixel-diffs against the oracle fb (a pixel mismatches at colour distance d > 24).

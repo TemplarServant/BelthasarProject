@@ -18,7 +18,7 @@ Writes, under DIR (default: the repository root):
                          anim_leenes_square.state (its object blocks equal the pan's there byte for byte), where the
                          puffs are in VRAM; the record layout of tools/owbpal0.py.
 The states:
-  default    the recipes ow_nav_w0 (stands in for saves/ow_w0.state) and ow_intro_pan (for start_scene.state)
+  default    the recipes ow_nav_w0 (stands in for saves/ow_w0.state) and ow_intro_pan (for saves/field_re/start_scene.state)
   --capture  saves/ow_w0.state, and for the balloons the snes9x state anim_leenes_square.state (--leenes PATH)
 The --ow* captures run the plain oracle.
 """

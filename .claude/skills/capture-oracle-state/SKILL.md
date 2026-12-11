@@ -19,9 +19,9 @@ ct.exe) cannot load them directly — you SPLICE the s9x WRAM+CPU into a lake
 2. Make a base lake state of that scene through the ROM's own loader:
    ```
    cp build/ct.exe "$TMP/ct_probe.exe"
-   ct_probe --teleport <loc> <tx> <ty> <facing> --from two_member.state --out "$TMP/base_locN.state"
+   ct_probe --teleport <loc> <tx> <ty> <facing> --from saves/field_re/two_member.state --out "$TMP/base_locN.state"
    ```
-   (`two_member.state`, made by the recipe `telepod_show` in
+   (`saves/field_re/two_member.state`, made by the recipe `telepod_show` in
    `tools/fixtures/field.json` -- loc 1B7, storyline 0x08, two members -- is a
    good donor for 1000AD-era captures; any recipe-made state from
    `python tools/fixtures.py make all` will do. Pick a donor with a compatible

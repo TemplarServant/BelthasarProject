@@ -325,7 +325,7 @@ Dir: `%TEMP%/claude/C--Users-…-e5608df4-…/scratchpad/corpus/`
 
 The "~5-7 px away from the attacker, held, snapping back at anim-end" of §4.1 measured the min-corner of the
 victim's cluster, and the min-corner moves because the POSE changes -- the record's own (dx,dy) differ. Re-measured
-on `gato_press_action.state` (GATO's front attack on Crono, `--peek ... --btnscript "100:8,0:N"` -> .oam, the
+on `saves/battle_re/gato_press_action.state` (GATO's front attack on Crono, `--peek ... --btnscript "100:8,0:N"` -> .oam, the
 pal-5 cells), against the E3 records (`E4:2300[0] -> $DC27B0`, idx*0x28, pos at +0x20):
 
     f545  foot (134,147) after the A9 recoil   pose 6E  cells (134,114)(118,114)(134,130)(118,130) = foot + rec 6E EXACT

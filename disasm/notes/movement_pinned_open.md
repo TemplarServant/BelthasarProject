@@ -213,7 +213,7 @@ One write per frame **while the player is under control** — and no other write
 ### 3.2 The observed staleness
 
 `build/ct.exe --monitor '1802:2,1882:2,1902:1,1982:1,1D32:1,1D33:1,011F:1,006D:1,1A03:1' --from
-bedslide.state --settle 120 --btnscript '<A-mash x45>,10:24,20:24,40:24,80:24,90:24,50:24,60:24,A0:24,0:24'`
+saves/field_re/bedslide.state --settle 120 --btnscript '<A-mash x45>,10:24,20:24,40:24,80:24,90:24,50:24,60:24,A0:24,0:24'`
 (loc `$0002` = Crono's bedroom, `$0197 = 02`), 396 frames:
 
 ```
@@ -349,7 +349,7 @@ numbers.** The correctly-phased checks are green: `--checkctrl 400/400`, `--play
 * **Why `C0/3040` is not executed while `$011F == 0`** is inferred from the ROM's structure (`3040` is an
   object-VM opcode handler ending in `CLC` = park-on-op) plus 169/169 observed stale frames — I did not
   disassemble the object-VM dispatch table entry that selects `3040`, nor watch the VM's IP for the player
-  object across the lock boundary. *Closes it:* `build/ct.exe --followvm --obj 1 --from bedslide.state
+  object across the lock boundary. *Closes it:* `build/ct.exe --followvm --obj 1 --from saves/field_re/bedslide.state
   --input '<A-mash>' --frames 200` across the `$011F` 0→1 boundary + `tools/romdis.py` on the op table entry
   that vectors to `C0/303F/3040`.
 * **The exact per-frame 99DE kill counts (48 X / 136 Y)** are inferred from the mismatch totals decomposing
@@ -367,7 +367,7 @@ numbers.** The correctly-phased checks are green: `--checkctrl 400/400`, `--play
 
 ## SIDE OBSERVATION
 
-`two_member.state` **exists at repo root** (the memory file lists it under "Missing captures that would seed
+`saves/field_re/two_member.state` **exists at repo root** (the memory file lists it under "Missing captures that would seed
 2 SKIP checks"). The scene-8 conga `followtest` SKIP may be unblockable for free — worth a separate look.
 
 

@@ -18,7 +18,7 @@ nothing; canonically the confirmed attack should be SCHEDULED and fire when the 
 
 Method: our engine driven headless via `CT_BATTLE_SCRIPT`/`CT_BATTLE_TRACE` on `Belthasar.exe`
 (`saves/battle_re/gato_t0.raw.wram`); the oracle driven via `ct.exe --monitor --btnscript` on
-`gato_press_action.state` (+ `saves/battle_re/gato_wait.state` for Wait mode) + `tools/romdis.py`. All addresses are
+`saves/battle_re/gato_press_action.state` (+ `saves/battle_re/gato_wait.state` for Wait mode) + `tools/romdis.py`. All addresses are
 ROM/oracle-cited; writer PCs = the PC after the store retires.
 
 ---
@@ -126,7 +126,7 @@ next queued seat** (advance head/current, or 0xFF if the queue empties). This is
 
 ```
 ct.exe --monitor "9609:1,95D5:1,A6DD:1,A013:1,AE93:1,6130:2,5E30:2,AFB1:1" \
-  --from gato_press_action.state --btnscript "100:8,0:392,100:6,0:114,100:6,0:260" --diff --writer
+  --from saves/battle_re/gato_press_action.state --btnscript "100:8,0:392,100:6,0:114,100:6,0:260" --diff --writer
 ```
 (boot A; idle; A@f400 = Att→target-select; idle; **A@f520 = confirm, mid-freeze**; observe). Key rows:
 
@@ -289,7 +289,7 @@ CT_BATTLE_SCRIPT="n:20,a:1,n:391,a:1,n:500" CT_BATTLE_TRACE=1 \
 
 # --- (B) canonical (copy ct.exe to a scratch dir first) ---
 <scratch>/ct_probe.exe --monitor "9609:1,95D5:1,A6DD:1,A013:1,AE93:1,6130:2,5E30:2,AFB1:1" \
-  --from gato_press_action.state --btnscript "100:8,0:392,100:6,0:114,100:6,0:260" --diff --writer
+  --from saves/battle_re/gato_press_action.state --btnscript "100:8,0:392,100:6,0:114,100:6,0:260" --diff --writer
 #   f478 A013=1 (C1:40A9); f524 confirm mid-freeze 9609->0 (C1:1629) 95D5->1 (C1:1735) A6DD->1 (C1:1732);
 #   f636 freeze end (C1:41BD) Crono 70->61 (C1:ED1A); f644 Crono attack animates (A013=1); f769 GATO 76->60
 python tools/romdis.py 11600 170     # the confirm handler C1/1626 DEC $9609 + C1/1727-1735 dequeue/advance

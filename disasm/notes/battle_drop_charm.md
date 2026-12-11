@@ -230,7 +230,7 @@ roll fires ONLY under `CT_BATTLE_CHARMTEST` (the header-patch analogue): env val
 ## SCRATCHPAD ARTIFACTS (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-…-9e84b785-…/scratchpad/`
 - `ct_probe.exe` (= `build/ct.exe`). States (repo): `saves/battle_re/forest_battle_3hetake.state`
-  (3× Hetake, drop capture), `gato_press_action.state`; (scratchpad) `crono_normal_ready.state` (GATO
+  (3× Hetake, drop capture), `saves/battle_re/gato_press_action.state`; (scratchpad) `crono_normal_ready.state` (GATO
   staged, `$AF0A[6]=0x92`, the charm/`$AE5D` datapoint), `statuspatch/` (ROM `$AE4D|=0x02`, the E9D5 proof).
 - Method — **drop:** `--monitor "B2A7:3,B2AF:1,26:1,B28C:2,2400:8,2500:8" --from forest_battle_3hetake.state
   --input '100:4,0:22'×100 --frames 2700 --diff --writer` (drop-store FD:AC43 f175, grant C1:D03D f1057).

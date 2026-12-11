@@ -24,7 +24,7 @@ scanline is past 72 -- then A810/CA76/B271 run once for that frame.
 |---|---|---|---|---|
 | scene 8 gate cutscene, obj11 @029D | `EA 18` cmd $10 | $18 | 11152 handshakes, 33353 B, 13 blocks | f155 vPos 12 -> f194 vPos 169 = **39 frames + 157 lines = 39.6 f** (`--hookpc 3C43` / `3C47`) |
 | same fixture, obj11 @0298 | `EA 00` cmd $10 | $00 (stop) | 95 handshakes, 206 B, 5 blocks | vPos 12 -> 117 = **105 lines = 0.40 f** |
-| im_so_sorry.state, obj18 | `EA 00` | $00 | (same) | vPos 20 -> 125 = **105 lines** (reproduces) |
+| saves/field_re/im_so_sorry.state, obj18 | `EA 00` | $00 | (same) | vPos 20 -> 125 = **105 lines** (reproduces) |
 | forest ambush, posted by the FIELD side C0/1BAB (`$1E10 = $FF` first) | cmd **$14** | $45 | 14079 handshakes, 42125 B, 16 blocks (the mode swap adds the `$2F00` SFX block; 12029 without it) | `--hookpc 1BCE` f174 vPos 141 -> `1BD2` f230 vPos 83 = **55 frames + 204 lines = 55.8 f** |
 
 `--songload <id> [--from STATE]` now prints the transfer accounting (this session): token

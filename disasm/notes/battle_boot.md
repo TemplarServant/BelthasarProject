@@ -1,6 +1,6 @@
 # BATTLE MODULE BOOT — RE dossier (GATO fight, loc 006, storyline 08)
 
-Every claim below is anchored to a ROM disassembly address (tools/romdis.py, file-offset = (bank-0xC0)<<16|addr) or an observed oracle value (ct_probe.exe --peek/--monitor --writer/--trace from gato_press_action.state, btnscript "100:8,0:592"). Writer PCs from --monitor --writer are the PC *after* the store retires (verified: FD:AE83 reported for the STA $0000,Y at FD:AE80). All captures in the scratchpad (p000/p300/p600/p900.raw + .wram/.vram/.oam, p600.state, btl_trace.txt).
+Every claim below is anchored to a ROM disassembly address (tools/romdis.py, file-offset = (bank-0xC0)<<16|addr) or an observed oracle value (ct_probe.exe --peek/--monitor --writer/--trace from saves/battle_re/gato_press_action.state, btnscript "100:8,0:592"). Writer PCs from --monitor --writer are the PC *after* the store retires (verified: FD:AE83 reported for the STA $0000,Y at FD:AE80). All captures in the scratchpad (p000/p300/p600/p900.raw + .wram/.vram/.oam, p600.state, btl_trace.txt).
 
 ## 0. Handoff & boot timeline (frames after the A-press)
 
@@ -62,8 +62,8 @@ Boot continuation: CF:FB65 reads config $7E2989 (bit1→$EC, bit5→$B31F, bit4|
 
 ## 5. Repro commands (all from repo root, oracle copy ct_probe.exe)
 
-- captures: `ct_probe.exe --peek gato_press_action.state out.raw --btnscript "100:8,0:N"` (N=292/392/592...; PEEK_SAVE for states; PEEK_ISOBG=0/1/2/4 for layer isolation)
-- stat writers: `--monitor "6130:4,612D:1,5E30:4,5E2D:1" --from gato_press_action.state --input "100:8,0:592" --diff --writer` → f284 CF:FB9A clear, f288 FD:B475/B460/AE83
+- captures: `ct_probe.exe --peek saves/battle_re/gato_press_action.state out.raw --btnscript "100:8,0:N"` (N=292/392/592...; PEEK_SAVE for states; PEEK_ISOBG=0/1/2/4 for layer isolation)
+- stat writers: `--monitor "6130:4,612D:1,5E30:4,5E2D:1" --from saves/battle_re/gato_press_action.state --input "100:8,0:592" --diff --writer` → f284 CF:FB9A clear, f288 FD:B475/B460/AE83
 - boot timeline: `--monitor "0500:8,AEFF:3,AF10:1,B163:8,9E:1" ...` → f223 D1:F1D7, f286-289, f374
 - mainloop: `--trace 40000 --from p600.state` (btl_trace.txt)
 - damage probe: `--peek p600.state out --btnscript "0:20,100:4,0:476"` → $5E30 70→61 (GATO counter for 9); GATO's own HP unchanged over these runs (attack whiffed or 0-dmg — see open questions).
@@ -88,7 +88,7 @@ Boot continuation: CF:FB65 reads config $7E2989 (bit1→$EC, bit5→$B31F, bit4|
 ## Open questions
 - The true ATB charge counter/decrement site is NOT pinned: $B163 seeds (05 0A 04 ...) are a static shuffle, none of the per-frame tickers reset at an action, and GATO idled 420+ frames with menus open (Wait-mode?); the window-pop cadence at boot is driven by the $9E task chain. Need a longer instrumented fight (hit GATO, watch $96xx-$A0xx per-actor HUD blocks with --writer at his action frame).
 - GATO's own HP at $7E6130 never dropped in the attack runs (Crono's confirm-attack landed no damage — whiff or 0 vs his defense?); the damage-apply writer for the enemy block is therefore unobserved. Repro: longer battle with Marle attacks / crits, monitor 6130:4 --writer.
-- Which event-VM op stages the $7E29C4 battle pack (B3 00 40 02) and the pack record semantics (+0 B3 = formation/pack id? +2 flags 0x40, +3 0x02) — the pack was already staged in gato_press_action.state and ct.py script 6 didn't surface a labeled battle op; need a pre-GATO state and a monitor on 29C4 during the event, plus the C0:0504 consumer context.
+- Which event-VM op stages the $7E29C4 battle pack (B3 00 40 02) and the pack record semantics (+0 B3 = formation/pack id? +2 flags 0x40, +3 0x02) — the pack was already staged in saves/battle_re/gato_press_action.state and ct.py script 6 didn't surface a labeled battle op; need a pre-GATO state and a monitor on 29C4 during the event, plus the C0:0504 consumer context.
 - How enemy id 0x92 reaches $AF10 given $29C4 is cleared at f221 (C0:0504 must latch the pack somewhere first — find the intermediate staging).
 - The two-pass HUD label rendering (C1:0509 then C1:07D5 rewriting $0D04, lowercase-then-uppercase 'a'->'A') — window-open animation or draft/final pass?
 - 'Comb'/second 'Att.'/'Item' records at CC:FA74-FA9E = dual-tech menu variants (inferred from adjacency only).

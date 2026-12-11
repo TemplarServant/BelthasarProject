@@ -2,7 +2,7 @@
 
 Session 10 (2026-07-23). Follow-up to battle_facing_engine.md SESSION-9 (the $26 draw ledger).
 Every claim below carries a ROM address or an oracle ledger point; the HOLD ledger =
-`ct_probe --monitor "26:1" --from gato_press_action.state --input "100:8,0:1900" --diff`
+`ct_probe --monitor "26:1" --from saves/battle_re/gato_press_action.state --input "100:8,0:1900" --diff`
 (f376 +1, f476 +2, f637 +0, f893 +1, f1149 +1, f1462 +1, f1739 +2) and the forest ledger =
 same on forest_holdleft_pre (--input "40:1400": boot 32, evals +6, f449 +2, span-ends +1 each).
 

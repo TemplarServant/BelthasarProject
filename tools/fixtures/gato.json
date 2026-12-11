@@ -9,7 +9,7 @@
         "PEEK_POKE": "0400=1C,0401=37,0402=08,0403=02,0404=08,0405=00,0020=00,0021=00,0022=07,0023=00,0024=00,0025=00,0026=00,0027=00,2990=84"
       },
       "kind": "rawstate",
-      "doc": "GATO's last box with Battle Mode on Wait ($2990 = 84; the capture is gato_press_action.state with that byte): one more A boots the fight. The play clock $0400-$0405 is set to the capture's (8:28, which the X menu's TIME prints and the menu checks pin); everything else, the sound processor included, is the recipe's."
+      "doc": "GATO's last box with Battle Mode on Wait ($2990 = 84; the capture is saves/battle_re/gato_press_action.state with that byte): one more A boots the fight. The play clock $0400-$0405 is set to the capture's (8:28, which the X menu's TIME prints and the menu checks pin); everything else, the sound processor included, is the recipe's."
     },
     {
       "path": "saves/battle_re/gato_wait_crono_solo.lakewram",

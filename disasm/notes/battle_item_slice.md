@@ -6,7 +6,7 @@ are data in the same tables. **Zero invention** — every field is byte-cited (`
 fileoffset = `(bank−0xC0)<<16 | addr`) and every value is oracle-measured (`ct_probe.exe` = `build/ct.exe`,
 `--monitor ADDR:LEN --from STATE --btnscript ...`; ⚠ **LEN is DECIMAL**).
 
-> ⚠ **The GATO fight's real inventory is just the Pendant (a key item).** `gato_press_action.state`
+> ⚠ **The GATO fight's real inventory is just the Pendant (a key item).** `saves/battle_re/gato_press_action.state`
 > (the canonical fight, tech-lane base) has `$2400 = D6` / `$2500 = 01` only — the Pendant is NOT a battle
 > item, so the item list is empty. Real-play states confirm the new-game stock: `batalha_2/7/8` (Desktop aux
 > captures) hold `$2400 = D6 BD ..` (Pendant + **Tonic**), `batalha_8` also `C6` (**Heal**), `batalha_1`
@@ -15,7 +15,7 @@ fileoffset = `(bank−0xC0)<<16 | addr`) and every value is oracle-measured (`ct
 > (`$2603=15`, so a +50 heal reads cleanly 15→65), then booted the battle — the battle-entry staging then
 > filters the inventory into the battle item buffer. This is a canonical injection (like the tech lane's
 > `$2837|=0x80` / `crono_left/right`); the item's DATA is static ROM, independent of the seed.
-> `gato_item.state = patch_state gato_press_action.state 2400+1=BD 2500+1=3 2400+2=C6 2500+2=2 2603=15`.
+> `gato_item.state = patch_state saves/battle_re/gato_press_action.state 2400+1=BD 2500+1=3 2400+2=C6 2500+2=2 2603=15`.
 
 ---
 
@@ -325,7 +325,7 @@ attacker's **Level (block+0x12) and Magic (block+0x39)**, NOT `curMagic/102.4`.
 
 ## SCRATCHPAD ARTIFACTS (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-…-9e84b785-…/scratchpad/`
-- `ct_probe.exe` (= build/ct.exe). Base: repo `gato_press_action.state`; injected `gato_item.state`
+- `ct_probe.exe` (= build/ct.exe). Base: repo `saves/battle_re/gato_press_action.state`; injected `gato_item.state`
   (`2400+1=BD 2500+1=3 2400+2=C6 2500+2=2 2603=15`), `gato_item_cap.state` (`2603=40`, the maxHP-cap test),
   `gato_ice.state` (`2838|=0x20`, Marle learns Ice, the §T4 magic probe).
 - Disasm anchors (file offset = `(bank−0xC0)<<16|addr`): command dispatch `0x1128B`; Item-open `0x112ED`; list

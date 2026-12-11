@@ -22,7 +22,7 @@
       "doc": "fx_gato_t0's frame as an oracle --peek dump (the framebuffer, and its .wram/.vram/.oam sidecars): the same 145 frames run from fx_a_battle_gato_press_action, its clock set to the capture's 145 frames earlier."
     },
     {
-      "path": "gato_press_action.state",
+      "path": "saves/battle_re/gato_press_action.state",
       "recipe": "fx_a_battle_gato_press_action",
       "pad": "0:0",
       "env": {
@@ -219,7 +219,7 @@
         "PEEK_POKE": "0400=1C,0401=37,0402=08,0403=02,0404=08,0405=00,0020=00,0021=00,0022=07,0023=00,0024=00,0025=00,0026=00,0027=00,2837=80"
       },
       "kind": "rawstate",
-      "doc": "The field before GATO's fight with Cyclone learned by Crono ($2837 = 80; the capture is gato_press_action.state with that byte). The play clock $0400-$0405 is set to the capture's (8:28, which the X menu's TIME prints and the menu checks pin); everything else is the recipe's."
+      "doc": "The field before GATO's fight with Cyclone learned by Crono ($2837 = 80; the capture is saves/battle_re/gato_press_action.state with that byte). The play clock $0400-$0405 is set to the capture's (8:28, which the X menu's TIME prints and the menu checks pin); everything else is the recipe's."
     },
     {
       "path": "saves/battle_re/gato_wait_lucca.lakewram",
