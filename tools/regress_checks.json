@@ -49851,6 +49851,65 @@
       ]
     },
     {
+      "name": "battle-triple-techs-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_ab.py",
+        "combos",
+        "66,67,68,69,6A,6B,6C,6D,6E,6F,70,71,72,73",
+        "-j3"
+      ],
+      "env": {},
+      "expect": [
+        "combo 66 Crono+Marle+Lucca: cartridge up c777 span 708 | port up p777 span 708 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 67 Marle+Crono+Robo: cartridge up c777 span 736 | port up p777 span 736 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 68 Crono+Frog+Marle: cartridge up c777 span 457 | port up p777 span 457 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 69 Ayla+Crono+Marle: cartridge up c777 span 327 | port up p777 span 327 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 6A Robo+Crono+Lucca: cartridge up c777 span 577 | port up p777 span 577 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 6B Crono+Lucca+Frog: cartridge up c777 span 878 | port up p777 span 878 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 6C Ayla+Crono+Lucca: cartridge up c777 span 372 | port up p777 span 372 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 6D Crono+Robo+Frog: cartridge up c777 span 314 | port up p777 span 314 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 6E Crono+Robo+Ayla: cartridge up c777 span 664 | port up p777 span 664 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 6F Ayla+Crono+Frog: cartridge up c777 span 220 | port up p777 span 220 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 70 Marle+Lucca+Magus: cartridge up c777 span 468 | port up p777 span 468 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 71 Lucca+Robo+Magus: cartridge up c777 span 492 | port up p777 span 492 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 72 Frog+Robo+Ayla: cartridge up c777 span 538 | port up p777 span 538 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 73 Marle+Lucca+Ayla: cartridge up c777 span 483 | port up p777 span 483 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px"
+      ],
+      "pin": [
+        "^combo [67][0-9A-F] "
+      ],
+      "tier": "full",
+      "timeout_s": 2400,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "fourteen triple techs (66-73), each by its three participants on GATO: the span, the effect and every picture are the rule's cartridge's",
+      "notes": "THE TRIPLE TECHS RUN (docs/ROADMAP.md M2, 2026-12-11; disasm/notes/battle_dual_triple_techs.md): no check ran one. tools/battle_ab.py combos stages each triple's participants as the party with only its learned bit ($284D + (id - 66) bit 7, C1/CCCB), opens the list once all three are ready and takes the triple on the default target, on both sides from the same WRAM. Fourteen of the fifteen are the cartridge's: the action's rise (c777), its span, the monitored effect and every thumbnail at the fight's one lag. 71 (Lucca+Robo+Magus) had the cartridge's span and effect but 32 pictures off (f1066-f1097, its four rings: worst 1396 px): each ring's second leg is `99` (slide to the stored point with a hop), whose amplitude flag `$AA1A` is the stale `$90` (C1/64A6 `LDA $90 / STA $AA1A,X`); op 99's entry C1/672E stores no `$90` (it joins op 98's body at C1/62AA, past C1/629E `STA $90`), so on the cartridge every ring reads the 06 the loop's C1/4212 leaves (`$AA1A` = 06 by C1:64AE at f1063 / 1064 / 1068 / 1072: the height once). The port's parked track re-stored the mm of its EARLIER op 98 (00) on each re-visit, so rings 2-4 armed with 00 (the height twice). Fixed in src/battle_script.c (the stored-point ops drop the track's kept mm). NOT HERE: 74 (Frog+Marle+Robo) takes no action on EITHER side under this drive (the harness's, not graded).",
+      "mutations": [
+        {
+          "file": "src/battle_command.c",
+          "find": "        if (!(s[0x284D + (id - 0x66)] & 0x80)) continue;\n",
+          "replace": "        continue;   /* MUT: no triple is ever learned */\n",
+          "why": "C1/CCCB builds the triple's record from its learned bit: without it the list has no triple and the drive takes no action"
+        },
+        {
+          "file": "src/battle_command.c",
+          "find": "    s[0x94D0 + y[seat]] = s[base + 0x7E];\n",
+          "replace": "    s[0x94D0 + y[seat]] = 0xFF;   /* MUT: the triple's row left empty */\n",
+          "why": "CC/E869 puts the triple's record id on the seat's list row: an empty row cannot be chosen"
+        },
+        {
+          "file": "src/battle_script.c",
+          "find": "          h->ascMv90[t] = -1;\n          h->mem[0xA2B0] = (uint8_t)gx; h->mem[0xA2B2] = (uint8_t)gy;   // C1/4FD1-4FDA",
+          "replace": "          /* MUT: the kept mm stays */\n          h->mem[0xA2B0] = (uint8_t)gx; h->mem[0xA2B2] = (uint8_t)gy;   // C1/4FD1-4FDA",
+          "why": "op 99 / 9B / 9D / 11 store no $90 (C1/672E -> C1/62AA): a track parked on one must not re-store its earlier 98's mm -- triple 71's rings 2-4 then arm with the height twice (32 pictures off)"
+        }
+      ]
+    },
+    {
       "name": "battle-sim-combo-47-area-shape-vs-rule-cartridge",
       "argv": [
         "python",
