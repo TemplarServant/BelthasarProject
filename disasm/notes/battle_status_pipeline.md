@@ -948,7 +948,10 @@ WALL (array 5), 20 the MP restore (array 9), 04 PROTECT (array 10, armed only by
 - ~~An enemy's CHAOS / BERSERK turn~~ -- PORTED, S9.5.2 (FD/AB30 is the PC's alone: its only caller is C1/8526).
 - ~~LOCK's consumer~~ -- C1/0FD9 / C1/1047 were already read by battleTechGreyPass; C1/D764 PORTED, S9.5.3.
 - ~~The handler-12 tail runs at the enemy action's OPEN~~ -- PORTED, S9.5.4.
-- The icon re-arm at an action close lands 2-3 frames after the cartridge's (C1/411D runs before C1/41BD drops $A013).
+- ~~The icon re-arm at an action close lands 2-3 frames after the cartridge's (C1/411D runs before C1/41BD drops $A013).~~
+  DONE 2026-11-14 (commit 5a23ef89; battle_status_render.md, the last section): battleStatusCloseService runs on the
+  wipe's frame (C1/4119 -> C1/411D), three frames before `STZ $A013` when a PC is among the victims. Recorded here
+  2026-12-11; this list has nothing open.
 
 ## S9.5 The sweep's revive, the tail after the action, the confused enemy, the lock at the dispatch (2026-09-30)
 
