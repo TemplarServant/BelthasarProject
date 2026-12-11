@@ -21,7 +21,7 @@ endpoint); the FOLLOWER (Marle) is ~39 px off (the op-0xD9 party-move follower d
 
 Method: `ct_probe.exe` (oracle copy) `--monitor … --diff --writer` / `--peek` / `--read`; `tools/romdis.py`
 (fileoffset = (bank−0xC0)<<16 | addr; camera/event DP context below); OAM decode `t1detail.py` off the
-`$7E0700` shadow in the `.wram`. States: repo `gato_press_action.state` (A-boot ≈ f222),
+`$7E0700` shadow in the `.wram`. States: repo `saves/battle_re/gato_press_action.state` (A-boot ≈ f222),
 `saves/battle_re/forest_holdleft_pre.state` (hold LEFT 0x40 → D8 f168), `saves/battle_re/forest_battle_3hetake.state`
 (in-battle). **⚠ monitor byte-order:** `--monitor "ADDR:2"` prints the two bytes in ADDRESS order (byte[ADDR]
 first), so `$1D0E=4400` means byte[$1D0E]=0x44 (=camY 68), byte[$1D0F]=0x00 — NOT little-endian 0x4400.
@@ -85,7 +85,7 @@ gets there."** The target is a **level-designer constant per encounter** (in the
 
 ### A.3 Oracle traces (both scenarios) — writer PCs + values
 
-**GATO** `--monitor "1D00:1,1D02:2,1D0A:2,1D0E:2,0117:2" --from gato_press_action.state --input "100:8,0:290" --diff --writer`:
+**GATO** `--monitor "1D00:1,1D02:2,1D0A:2,1D0E:2,0117:2" --from saves/battle_re/gato_press_action.state --input "100:8,0:290" --diff --writer`:
 ```
 f0    $1D0A=0(camX0)   $1D0E=03 (camY3=24px)   $1D00=0
 f182  $1D00=1 (C0:3E57)  target $1D02=00,$1D03=04 (C0:3E54)   ; op-0xE7 'E7 00 02' ARMS: targetY=4 (32px)

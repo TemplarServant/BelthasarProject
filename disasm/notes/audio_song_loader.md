@@ -164,7 +164,7 @@ Every block-length word is a multiple of 9 for the instruments (BRR blocks) — 
 ```
 build/ct.exe --read "wram:7E29AE+1,wram:1E00+8,wram:1EF0+4,wram:1E10+2" --from <state>
 
-bedslide.state             29AE=0F  1E02/03=80/0F  1EF0/F2=0F/79   mode 0/0
+saves/field_re/bedslide.state             29AE=0F  1E02/03=80/0F  1EF0/F2=0F/79   mode 0/0
 build/gato_idle400.state   29AE=00  1E02/03=80/04  1EF0/F2=04/D1   mode 1/1
 build/leg1.state           29AE=1E  1E02/03=E8/0D  1EF0/F2=0D/89   mode 0/0
 saves/truce_market.state   29AE=1E  1E02/03=E8/0D  1EF0/F2=0D/89   mode 0/0

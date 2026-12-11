@@ -1,7 +1,7 @@
 # BATTLE ANIM ENGINE — PART 1: the OBJ-slot TICK (FD/E39C) = the TILE/PALETTE frame streamer
 
 Derives, from the ROM disasm (`tools/romdis.py`, HiROM flat = `(bank−0xC0)<<16|addr`) + the LakeSnes oracle
-(`ct.exe --monitor`, base `gato_press_action.state`, HOLD driver `100:8,0:N`) **only**, the core of the
+(`ct.exe --monitor`, base `saves/battle_re/gato_press_action.state`, HOLD driver `100:8,0:N`) **only**, the core of the
 battle animation engine's per-frame OBJ-slot tick — the routine `battle_stance.md` S4 flagged as
 `FD:E3A9-E3CE` (per-slot records `$0520+n*0xC`). **Zero invention.** Every field/handler is byte-cited and
 cross-checked against a live monitor of the `$0520` region across the GATO fight.
@@ -18,7 +18,7 @@ cross-checked against a live monitor of the `$0520` region across the GATO fight
 > the **SONG**, which lights slots 8-11 as **mode 5** (the musical-note colour effect).
 
 Oracle exe: `ct_slot.exe` (= `build/ct.exe`, copied to scratch). All `$0520` semantics confirmed with
-`--monitor "0520:144"` (12 slots × 12 bytes, decimal LEN) on `gato_press_action.state`.
+`--monitor "0520:144"` (12 slots × 12 bytes, decimal LEN) on `saves/battle_re/gato_press_action.state`.
 
 ---
 
@@ -215,7 +215,7 @@ of them touch `$0520`.
 
 ## Scratchpad artifacts (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/e5608df4-.../scratchpad/`
-- `ct_slot.exe` (= build/ct.exe). Base state (repo root) `gato_press_action.state`.
+- `ct_slot.exe` (= build/ct.exe). Base state (repo root) `saves/battle_re/gato_press_action.state`.
 - `slot_diff.txt` (`--monitor "0520:144"` 646f idle), `slot_modes.txt` (12 mode bytes + action state, 1520f
   — the idle-dormant / song-mode-5 proof), `parse_slots.py` / `analyze_slots.py` (decoders).
 - Disasm: `tools/romdis.py 0x3DE39C 0x140` (tick), `0x3DE437`/`0x3DE485` (streamers), `0x3DE4E8`/`0x3DE532`

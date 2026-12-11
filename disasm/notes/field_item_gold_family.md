@@ -147,7 +147,7 @@ with it gone.
   the returned IP and carry. Still `12600/12600`.
 * **The live VM reaching that body**: `field-item-op-live-vm` (new). Scene 439 obj15 slot1 is the fair
   pendant pickup, `CA D6` at body `0486`; activating it must leave `$7E:2400=D6 / $7E:2500=01` — the
-  same pair the real capture `two_member.state` carries.
+  same pair the real capture `saves/field_re/two_member.state` carries.
 
   ```
   CT_BAGDUMP=4 CT_ACTIVATE="15:5" build/Belthasar.exe --assets ct_assets.dat --scene 439 \

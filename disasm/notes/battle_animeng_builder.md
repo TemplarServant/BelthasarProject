@@ -1,7 +1,7 @@
 # BATTLE ANIM ENGINE — PART 3: the ASSEMBLY→OAM BUILDER (`$967B` → `$9F47/$9F49` → `$7E0700`)
 
 Derives, from the ROM disasm (`tools/romdis.py`, flat = `(bank−0xC0)<<16|addr`) + the LakeSnes oracle
-(`ct_bld.exe = build/ct.exe`, base `gato_press_action.state`, HOLD driver `100:8,0:N`) **only**, the last
+(`ct_bld.exe = build/ct.exe`, base `saves/battle_re/gato_press_action.state`, HOLD driver `100:8,0:N`) **only**, the last
 major piece of the battle pose engine: the bank-C1/CF machine that turns the pose-tick's **assembly index
 `$967B`** (`battle_animeng_script.md` §3) into the per-combatant OAM cells in the shadow `$7E0700`. **Zero
 invention** — every field byte-cited, every writer PC read from the oracle's CPU write-hook (`--monitor
@@ -248,7 +248,7 @@ this Part-3 supplies the cell POSITIONS; the `$922D` assembler supplies the tile
 
 ## Scratchpad artifacts (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-…-e5608df4-…/scratchpad/`
-- `ct_bld.exe` (= build/ct.exe) + `SDL2.dll`. Base state (repo root) `gato_press_action.state`.
+- `ct_bld.exe` (= build/ct.exe) + `SDL2.dll`. Base state (repo root) `saves/battle_re/gato_press_action.state`.
   `live700.raw.wram` (peek f700, full 0x20000 WRAM — construction bufs, `$9F47`, `$0700`, pointer tables).
 - **Writer probes** (the empirical spine): `--monitor "0720:48" --writer --diff` (GATO cells → CF:EB60),
   `"0710:8" --writer` (Crono → CF:EB60 + CF:EEDB), `"9F47:8" --writer` (→ C1:1F6E), `"922D:16" --writer`

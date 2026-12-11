@@ -23,7 +23,7 @@ the WRAM image**, so the byte compare cannot grade them and they drift independe
 Reproduce:
 
 ```
-ct --vmdiff bedslide.state --frames 130 --withpos
+ct --vmdiff saves/field_re/bedslide.state --frames 130 --withpos
   >>> FIRST divergence at frame 4: 4 field(s)
     obj14 posX ours=13EC oracle=13DC     obj14 posY ours=0C08 oracle=0BF7
     obj15 posX ours=17EB oracle=17DC     obj15 posY ours=0908 oracle=08F7
@@ -45,7 +45,7 @@ is a *symptom at one frame*, not the size of the defect.
 
 ### The state that discriminates it
 
-Measured on `bedslide.state --settle 1` (`--vmdiff` settles one frame before seeding):
+Measured on `saves/field_re/bedslide.state --settle 1` (`--vmdiff` settles one frame before seeding):
 
 | byte | obj14 / obj15 | obj1 / obj8 (which the oracle *does* move) |
 |---|---|---|
@@ -57,7 +57,7 @@ Measured on `bedslide.state --settle 1` (`--vmdiff` settles one frame before see
 | `$1A81` script-visible | **`00`** (HIDDEN) | `01` |
 | `$0F00` activation latch | **`00`** | `80` |
 
-`--monitor "191C:1,199C:1,1A1D:1,10B1C:1,181C:2,189C:2" --from bedslide.state --frames 10 --diff` prints
+`--monitor "191C:1,199C:1,1A1D:1,10B1C:1,181C:2,189C:2" --from saves/field_re/bedslide.state --frames 10 --diff` prints
 **only frame 0**: not one of those bytes changes. The oracle holds a *nonzero velocity with a zero
 ticket* and never integrates it — with `$1A01 = 0` there is no step in flight, so the stale velocity is
 inert.
@@ -121,7 +121,7 @@ the body makes is discarded.
 5273: JSR C0/568B / TYX / INX / INX / SEC / RTS
 ```
 
-**The party-slot table decides it.** On `bedslide.state` `$0197+8` reads `02 00 80 00 80 00` — Crono
+**The party-slot table decides it.** On `saves/field_re/bedslide.state` `$0197+8` reads `02 00 80 00 80 00` — Crono
 alone, so slots 2 and 3 hold **`0x80` = EMPTY**. obj14's `B6 02` looks up `$0199` = `0x80`, and
 `C0/5228`'s `LDA $1100,X` with X = `0x80` therefore reads **`$7E:1180` = `0x8D`** — negative — and the
 move is declined. `ct_vm.c` instead computed `operand + playerObj`, chased objects 3 and 5, and walked
@@ -137,7 +137,7 @@ graded by `--sweepops`. Only `ct_vm.c`'s field-VM mirror paraphrased it. Same cl
 `$71`-vs-`$0171` heap cursor: *the graded runner is the reference; when the mirror disagrees, the mirror
 is wrong.*
 
-Result: `--vmdiff bedslide.state --withpos` moves from **frame 4 → frame 85**, and obj14/obj15 leave the
+Result: `--vmdiff saves/field_re/bedslide.state --withpos` moves from **frame 4 → frame 85**, and obj14/obj15 leave the
 report entirely. f85 is the **pre-existing** divergence the non-withpos `vmdiff-bedslide` check already
 pinned (verified by re-running at the previous HEAD), so nothing new was introduced: it is an IP lag on
 obj1, two bytes behind on op `0xAB` (ANIME once) — the same visit-yield shape as §2's f129 and as
@@ -274,7 +274,7 @@ check now measures.
 finish). Measured on the oracle for obj1:
 
 ```
---monitor "10B03:1,1783:1,1683:1" --from bedslide.state --frames 92 --settle 1 --diff
+--monitor "10B03:1,1783:1,1683:1" --from saves/field_re/bedslide.state --frames 92 --settle 1 --diff
   f67  $7F0B03 = 02   ($1783 = 21, $1683 = 01)    armed
   f77  $7F0B03 = 01                                "complete on next"
   f84  $7F0B03 = 00                                finished

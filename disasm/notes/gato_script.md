@@ -1,6 +1,6 @@
 # GATO event-script dossier — scene 6 (loc 006), trigger side
 
-Everything below is derived from this ROM (Chrono_Trigger_USA_SNES.sfc, HiROM) + the oracle copy ct_probe.exe run on gato_press_action.state. Handler addresses come from the field event-op jump table located at **C0/5D6E** (256 x u16 handler pointers, bank C0; found by matching known handlers op0xE3→C0/3C05, op0x96→C0/4F61, op0x88→C0/4892 at the correct relative offsets — unique hit). Unconfirmed items are labeled HYPOTHESIS.
+Everything below is derived from this ROM (Chrono_Trigger_USA_SNES.sfc, HiROM) + the oracle copy ct_probe.exe run on saves/battle_re/gato_press_action.state. Handler addresses come from the field event-op jump table located at **C0/5D6E** (256 x u16 handler pointers, bank C0; found by matching known handlers op0xE3→C0/3C05, op0x96→C0/4F61, op0x88→C0/4892 at the correct relative offsets — unique hit). Unconfirmed items are labeled HYPOTHESIS.
 
 ## 1. Scene/script identification
 
@@ -88,7 +88,7 @@ fn0 init @0x0000: `53 52 00 0B` = **loc[11] = byte $7F0052** (op 0x53, C0/693D: 
   - bit4 = analogous special-case for $7F01EC==2 (C0/02CD path — run-away return); bit6 = battle-music variant (C0/1BB7/1BE6: chooses APU cmd 0x70 vs restoring song $FA via cmd 0x14; also CD/03CC/042B); bit7 = skips the $99/$1F post-entry block at C0/034B-035B. All raw-cited; high-level names beyond bit5 are inference from the branch shape.
 - NOTE: GATO's imm1 0x92 numerically equals his enemy id 0x92 (`83 92 86`) — pure coincidence; the consumers are disjoint (bit tests vs ×10 table index).
 
-## 5. Oracle validation (ct_probe.exe on gato_press_action.state, input `100:8,0:…`)
+## 5. Oracle validation (ct_probe.exe on saves/battle_re/gato_press_action.state, input `100:8,0:…`)
 
 State at f0: loc=6, story=8 (--read); obj0 IP 0x013C = body 0x1C parked ON `BB 03` (the challenge textbox was open at capture; loc[9]=$7F0212=01 because the capture's extra A-press re-fired fn1; $011F=1 control still on).
 - --followvm --obj 0 IP walk: f0 body 0x1C (BB) → f14 0x1E (AD 20; 128f wait ends f142 ✓) → f142 0x22 (E3) → f146 0x24 → f150 0x27 (AD 08 → f182 ✓) → f182 0x29 (E7) → f186 0x2C (D9, 28 frames) → **f214 body 0x33 = `D8 92 20`**, then frozen there for the whole battle (the raw bytes at that IP even change mid-run — the battle module reuses $7F2000).

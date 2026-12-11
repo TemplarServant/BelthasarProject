@@ -26,7 +26,7 @@ Combatant / RAM key (this fight): GATO = enemy **slot 3**, facing var `$96DE[3]`
 # ITEM 1 — the flurry white-flash belongs to the VICTIM (DERIVED, OAM-proven)
 
 ## 1.1 CANONICAL — the struck PC flashes pal4, 6-7 pulses; GATO never flashes
-`ct_probe --monitor "0700:512,9877:1,A013:1,6130:2" --from gato_press_action.state --input <MASH> --frames 900`
+`ct_probe --monitor "0700:512,9877:1,A013:1,6130:2" --from saves/battle_re/gato_press_action.state --input <MASH> --frames 900`
 (full OAM-shadow decode: per sprite pal = `(attrByte3>>1)&7`; UPPER y<0x62 = GATO's 12 body cells tiles
 `0x68–0x8E`, LOWER y≥0x62 = the struck PC's 4-cell sprite tiles `0x08/0x0A/0x0C/0x0E`). During attack-B
 (`$9877=0x34`, dispatch f772):
@@ -265,7 +265,7 @@ distance). `oam_flurry.txt` (item 1 full-OAM capture; inline python pal4-per-reg
 Repro (from the scratch dir, ROM in CWD):
 ```
 # item1 (OAM pal4 = victim, not GATO):
-ct_probe --monitor "0700:512,9877:1,A013:1,6130:2" --from gato_press_action.state --input <MASH> --frames 900
+ct_probe --monitor "0700:512,9877:1,A013:1,6130:2" --from saves/battle_re/gato_press_action.state --input <MASH> --frames 900
 # item2 (dead-PC ATB -> timer==max==empty):
 ct_probe --monitor "AFAB:3,9F22:3,99DD:3,5E30:2,5E4A:1,6130:2" --from gato_crono_lowhp.state --input <MASH> --diff --writer
 python tools/romdis.py 1B2AC 0x40 0 0     # death routine -> C1/B392 (LDA $B158,Y / STA $9F22,$99DD,$AFAB)

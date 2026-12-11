@@ -32,7 +32,7 @@
       "stage": "assets",
       "status": "power-on",
       "compare": "ct_assets.dat",
-      "compare_doc": "T_WORLD (17) / T_WORLDINTROSEED (27): every section ct_assets.dat packs from these files is byte-identical to the private build. The 8 .vram files are byte-identical; the 10 full-WRAM dumps are not and cannot be, in bytes pack_world never reads: ow_w0.live/.intro.wram (from start_scene.state, a snes9x capture) differ in 3569 bytes = the play clock $0400-$0403 and RAM the game never wrote ($55 power-on fill and the owner's session leftovers, $0508-$06FB and $7F:1B44-$7F:5055); ow_w0.live.wram.bak and ow_w1-7.live.wram differ in 29-37 bytes ($4B, a $0500 table, stack garbage $06CD-$06FB, digit tiles $2C2F/$2F68). So --check prints DIFFERS for those 10 while ct_assets.dat is identical. --capture regenerates all 18 byte for byte from start_scene.state + saves/ow_w0.state."
+      "compare_doc": "T_WORLD (17) / T_WORLDINTROSEED (27): every section ct_assets.dat packs from these files is byte-identical to the private build. The 8 .vram files are byte-identical; the 10 full-WRAM dumps are not and cannot be, in bytes pack_world never reads: ow_w0.live/.intro.wram (from saves/field_re/start_scene.state, a snes9x capture) differ in 3569 bytes = the play clock $0400-$0403 and RAM the game never wrote ($55 power-on fill and the owner's session leftovers, $0508-$06FB and $7F:1B44-$7F:5055); ow_w0.live.wram.bak and ow_w1-7.live.wram differ in 29-37 bytes ($4B, a $0500 table, stack garbage $06CD-$06FB, digit tiles $2C2F/$2F68). So --check prints DIFFERS for those 10 while ct_assets.dat is identical. --capture regenerates all 18 byte for byte from saves/field_re/start_scene.state + saves/ow_w0.state."
     },
     {
       "out": [

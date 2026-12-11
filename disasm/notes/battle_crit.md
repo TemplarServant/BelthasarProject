@@ -4,7 +4,7 @@ Derives the PC critical-hit system from the user report *"when crono or marle la
 should flash white"* (translated from Portuguese) (on a PC crit the screen should flash white). Our engine has **no crit path**
 (always-hit/no-crit, `battle_loop.md` open). Every claim is anchored to a `tools/romdis.py` address (HiROM flat
 offset = `(bank−0xC0)<<16 | addr`; battle code runs 16-bit A/X, `m=0 x=0`) or an oracle `--monitor`/`--peek`
-observation on `gato_press_action.state`. Writer PCs = the PC *after* the store retires.
+observation on `saves/battle_re/gato_press_action.state`. Writer PCs = the PC *after* the store retires.
 
 > ⚠ **HEADLINE (mandate: the user's words are a POINTER, not the spec).** The oracle shows the white screen
 > flash fires on **Crono's** crit but **NOT Marle's**. The flash lives in the per-character CRIT ANIMATION;

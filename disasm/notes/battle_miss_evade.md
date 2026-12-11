@@ -249,7 +249,7 @@ pinned by the generator's `--verify` (119/119).
 
 ## Scratchpad artifacts (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-…-9e84b785-…/scratchpad/`
-- `ct_probe.exe` (= build/ct.exe). Base: repo `gato_press_action.state`; `gato_miss.state` =
+- `ct_probe.exe` (= build/ct.exe). Base: repo `saves/battle_re/gato_press_action.state`; `gato_miss.state` =
   `crono_normal_ready.state` + `6168=FF` (`patch_state.py`); the generator's `fx_miss_ready.state` (PEEK_SAVE
   mid-battle) + `fx_miss.state` (evade patched).
 - Renders: `mm135.png` / `ourM_275.png` (oracle vs OUR-engine "MISS" over GATO — byte-matching anchor 128/136/96).

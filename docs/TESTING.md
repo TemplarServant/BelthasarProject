@@ -1991,7 +1991,7 @@ throughout. **A sweep score on a runner nothing calls cannot see that.**
 
 What it pins: scene 439 obj15 slot1 is the fair pendant pickup, script `CA D6` at body `0486`
 (C0/37B1 -> leaf 1 = C1/D005), so the activate must leave `$7E:2400=D6 / $7E:2500=01` -- the same pair
-the real capture `two_member.state` carries. `famops` is the anti-vacuity half: the identical command
+the real capture `saves/field_re/two_member.state` carries. `famops` is the anti-vacuity half: the identical command
 WITHOUT `CT_ACTIVATE` prints an empty bag and `famops=0`, so the check cannot rot green by ceasing to
 reach the opcode. `gold=400` is the `fieldLoad` purse seed, not a script effect -- it pins that AddItem
 leaves `$2C53` alone.
@@ -2752,7 +2752,7 @@ None. In a fresh clone, after `python tools/fetch_saves.py` and `python tools/fi
 `lg_ocean_palace_19f` since 2026-10-23 (`tools/private_captures.json` is empty).
 
 The two checks this section used to list now read recipe-made inputs:
-`follower-conga-2member` (`two_member.state`, recipe `telepod_show`) and
+`follower-conga-2member` (`saves/field_re/two_member.state`, recipe `telepod_show`) and
 `stairs-scene13-slope` (`saves/scene13_stairs.wram`, recipe `fxf_scene13_stairs`), both in
 tools/fixtures/field.json.
 

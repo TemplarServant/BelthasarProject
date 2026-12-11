@@ -271,7 +271,7 @@ Captures: `hit2.txt`/`hit1.txt` (item1 clean hit), `gflinch/gidle/gpost.raw.oam`
 `crit_raw.txt`/`cf*.raw` (item4). Repro (all from the scratch dir, ROM in CWD):
 ```
 # item1: ct_ae --monitor "990D:1,1D12:1,1D29:1,6130:2,A013:1,9877:1" --from crono_normal_ready.state --btnscript "100:5,0:6,100:5,0:6,100:5,0:6,100:5,0:6,0:120" --diff
-# item2 front: ct_ae --monitor "990D:1,9877:1,A013:1,96DE:8" --from gato_press_action.state --input <mash 100:20,0:40 xN> --diff  (attack-B @f772)
+# item2 front: ct_ae --monitor "990D:1,9877:1,A013:1,96DE:8" --from saves/battle_re/gato_press_action.state --input <mash 100:20,0:40 xN> --diff  (attack-B @f772)
 # item2 right: same --from gato_crono_dead.state  (attack-B on Marle @f374 -> 0x1E/0x1F)
 # item3: ct_ae --monitor "AFB1:1,9877:1,A013:1,1D29:1,974A:8" --from gato_moving_lake.state --btnscript "0:400" --diff
 # item4: ct_ae --monitor "9907:12,9877:1,A013:1,AE9B:1" --from crono_crit_ready.state --btnscript "100:5,0:6,100:5,0:6,100:5,0:6,100:5,0:6,0:230" --diff  (dispatch f26, span 177)

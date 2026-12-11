@@ -598,7 +598,7 @@ windows is peeked.
 
 Three more seeds through the same instrument (`CT_BATTLE_MVSWEEP`), each chosen where the oracle does something the
 port had never been graded on. Every claim below is an oracle row (`--from forest_wait_ambush_active.state`,
-`--diff --writer`) or a `gato_press_action.state --input "100:8,0:1900"` row, and the port now prints the same
+`--diff --writer`) or a `saves/battle_re/gato_press_action.state --input "100:8,0:1900"` row, and the port now prints the same
 event on the same frame.
 
 ### The body deflector is C1/28B0 at all four class-4/5/6 sites, and it tests everybody
@@ -730,7 +730,7 @@ sources) also lists 15 stale anchors in other domains (menu, follower, field, vm
 stale-mutations repair.
 ### The (135,37) trap, resolved the same day: a STALE KNOCK DISTANCE
 
-Not the Cyclone's displacement at all. `gato_cyclone.state` (= `gato_press_action.state` with `$2837 |= 0x80`, the
+Not the Cyclone's displacement at all. `gato_cyclone.state` (= `saves/battle_re/gato_press_action.state` with `$2837 |= 0x80`, the
 tech-slice injection; the patcher is three lines: locate the WRAM image in the state by the `$29BF` records, OR
 the bit) driven by the choreography dossier's btnscript: `$A013` 1 at f438, 0 at f751, and GATO's `$1D12/$1D29`
 constant at (88,71) through the whole span -- no row. The role-3 track of the Cyclone (CE/094D) carries no A8/A9.

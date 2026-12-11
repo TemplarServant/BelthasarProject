@@ -75,7 +75,7 @@ party PCs — pose staging is one machine for PCs and enemies.)
 
 Computed from the ROM chain (§1-2) and matched against the live oracle WRAM (`$1CA2`/`$1CC3` = pose-tick
 slot-space `slot*3`; `$1C78`/`$1C57` = builder cmb-space `cmb*3`; `$9671` = slot-space). Sources: GATO from
-`gato_press_action.state` driven to battle-live (staging fires f292); Naga-ette `bat8.raw.wram`; Diablos
+`saves/battle_re/gato_press_action.state` driven to battle-live (staging fires f292); Naga-ette `bat8.raw.wram`; Diablos
 `bat9.raw.wram`; Hetake `forest_battle_3hetake.state` (WRAM at file off 0x45).
 
 | enemy | id | animId(+3) | ptrA `$1CA2` | ptrB `$1CC3` | E3 base `$1C78` | stride `$9671` | sheet `$1C57` | match |
@@ -152,7 +152,7 @@ idle window regardless — so the idle IS derivable; the `$9907` read was the wr
 ## Scratchpad artifacts (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/…-9e84b785-…/scratchpad/`
 - `ct.exe` (= build/ct.exe) + repo `SDL2.dll`. `chain.py` (the ROM chain-follower + oracle matcher).
-- Oracle reads: GATO `--monitor "1CA2:30,1CC3:30,1C78:30,1C57:30,9671:8" --from gato_press_action.state
+- Oracle reads: GATO `--monitor "1CA2:30,1CC3:30,1C78:30,1C57:30,9671:8" --from saves/battle_re/gato_press_action.state
   --btnscript "100:8,0:300"` (staging fires f292); Naga/Diablos from `saves/battle_re/bat8|bat9.raw.wram`
   (WRAM images, `$97D9`/`$9907`/`$967C` per slot); Hetake `forest_battle_3hetake.state` (WRAM off 0x45).
 - Disasm: staging routine `tools/romdis.py 0x0CEAD2` (record→animId/E3/ptrA-B), `0x0CEB2F` (stride), `0x0CEA00`

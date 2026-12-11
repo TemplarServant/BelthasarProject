@@ -10,7 +10,7 @@ and pins the pixels: sprite provenance, the idle assembly, placement, the sequen
 boundaries — with a byte-exact render verify (`tools/_gen_battlestance.py --verify` → **0/2672 px**).
 
 Everything is derived from the ROM (`tools/romdis.py`, OBJ char base word 0 per `battle_boot.md §1`) and
-`--peek` dumps regenerated from `gato_press_action.state` (A-press boots battle ≈ f222). Decoders:
+`--peek` dumps regenerated from `saves/battle_re/gato_press_action.state` (A-press boots battle ≈ f222). Decoders:
 scratch `an1.py`/`an2.py` (OAM cluster), `render.py`/`render2.py` (VRAM+CGRAM sprite render vs fb),
 `vdiff.py` (VRAM diff), `anim.py` (anim-slots + shadow). FB decode (`battle_hud_render.md`): fb is
 512×480 doubled, true px (x,y)=fb(2x,2y), bytes `[pad,B,G,R]`. **A stance OBJ pixel at OAM (x,y) lands
@@ -25,7 +25,7 @@ bit-replication `(v<<3)|(v>>2)`.
 > from VRAM+CGRAM: Crono (sword-ready), Marle (ponytail), GATO (the robot) — see verify.
 
 Base repro: `CT_EXE=<scratch>/ct_probe.exe CT_SCRATCH=<scratch> python tools/_gen_battlestance.py
---verify` (regenerates the settled frame f460 via `--peek gato_press_action.state … --btnscript
+--verify` (regenerates the settled frame f460 via `--peek saves/battle_re/gato_press_action.state … --btnscript
 "100:8,0:452"`; that btnscript reproduces the committed `idle_f460.raw` **byte-identical** in fb+vram+oam).
 
 ---
@@ -212,7 +212,7 @@ weapon-grabbing animation"* (a more complex weapon-grabbing animation on battle 
 `--peek` sweep, one frame per render frame**, decoding each combatant's OAM cluster (`ent_sweep.py`: anchor =
 min-corner, sprites = `tile@(dx,dy)[flips]`) + VRAM tile-content diffs (`vdiff.py`). All frames are the
 deterministic peek timeline (`100:8,0:N-8` → frame N; naming verified byte-identical on re-peek, e.g.
-`verify300`==`idle_f300`). Base `gato_press_action.state`, party Crono seat0 + Marle seat1 vs GATO.
+`verify300`==`idle_f300`). Base `saves/battle_re/gato_press_action.state`, party Crono seat0 + Marle seat1 vs GATO.
 
 ## S6.1 — the shape of the entrance: two PCs morph, the enemy is static
 
@@ -346,7 +346,7 @@ bob + GATO idle are the "moves a little" the user reports; the WAITING PC stays 
 
 Closes two OPENs the user reported: *"crono's 'standing' animation is not complete"* (T1) and *"GATO's
 movement looks strange"* (T3). Method as ADD.4: OAM-shadow `--monitor "0700:512,0900:32"` (strip `*`) + per-frame
-`--peek` VRAM tile-content hashing. Base `gato_press_action.state`, HOLD driver (Crono ACTIVE, Marle WAITING).
+`--peek` VRAM tile-content hashing. Base `saves/battle_re/gato_press_action.state`, HOLD driver (Crono ACTIVE, Marle WAITING).
 Bakes are ADDITIVE in `src/data/battle_anim_add.h` (generator `tools/_gen_battleanim_add.py`, gitignored) — the
 existing `battle_anim.h` arrays stay byte-identical. **tile 0x006 = the active-PC selection BRACKET
 (`battle_bracket.h`), NOT a combatant** — excluded everywhere (matches the concurrent `_gen_battleanim.py`).

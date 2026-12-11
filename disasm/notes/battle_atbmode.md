@@ -214,7 +214,7 @@ Two pieces: **(A)** the selector in `--newgame`; **(B)** the Wait gate in `CtBat
 
 Dir: `%TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/e5608df4-34bf-4aa1-b49d-5255ac6f07ac/scratchpad/`
 - **`gato_wait.state`** — GATO pre-battle state patched to **WAIT** (`$2990` bit6 cleared, file offset
-  0x45+0x2990=0x29D5: 0xC4→0x84). Reusable Wait-mode battle repro. Compare vs repo-root `gato_press_action.state`
+  0x45+0x2990=0x29D5: 0xC4→0x84). Reusable Wait-mode battle repro. Compare vs repo-root `saves/battle_re/gato_press_action.state`
   (ACTIVE).
 - `atb_sel.state` / `atb_menu.state` — s9x WRAM+CPU spliced onto candy / menu bases (WRAM-logic runnable; render
   is the base's).

@@ -276,3 +276,21 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   ($4503 & CF) | $AB5F, and the X-msb bit when the point is off the screen (CF/EF70-EF8A). This painter goes back to
   front, so objects 7..0 and each frame's cells last to first; `bit` = 0x40 (behind) or 0x80 (in front).
   ```
+
+## The action loop's exit switches the objects off a frame before the wipe (2026-12-11) -- OPEN in the port
+
+`python tools/battle_ab.py tech 4 3` (Frog's fourth single, id 24, solo on GATO): span and effect the cartridge's, one
+picture not (port f1181 against the cartridge's f1182: a sparkle of the tech's, 41 px at (145..155, 128..138), drawn by
+the port and not by the cartridge). Every other single is exact (55 of 56; the two revives, 06 and 10, with a dead
+ally staged).
+
+The loop's exit, C1/40D3..: the FF post, `JSR C1/007E` (C1/40E1, repeated while `$5D9B`), then C1/40EF `STZ $AB4E` and
+C1/40F2-40F9 `LDX #0027 / STZ $A1A8,X / DEX / BPL` -- the objects' modes `$A1A8`, timers `$A1B0`, `$A1B8`.. (0x28
+bytes) -- then C1/40FB-4114, the wait C1/4116, and CC/F06B's wipe (CC/F07A the points, CC/F09D-F0A4 `$A1A8..` again).
+Measured, the rule's cartridge (`--monitor 7EA1A8:4,7EA240:2,7E9876:1 --writer`): `$9876` = 01 by C1:4D03 at f1178;
+`$A1A8` 00 02 02 02 -> 00 00 00 00 by C1:40F8 at f1179; `$A240` 0086 -> 0000 by CC:F07A at f1180. The port
+(CT_FIELD_MEMMON) clears `$A1A8` and `$A240` together at f1180: it has the wipe (battle.c, CC/F09D's memset) and not
+C1/40EF-40F9, so an object whose animation still has a cell shows one more picture.
+
+Not fixed here: the exit's frames are battle.c's (the tail after `actEndRel`: the clear belongs on the frame the
+`$5D9B` re-test passes, one before battleCloseRebase40FB / CtBattlePcLadderWipe).

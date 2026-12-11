@@ -10,7 +10,7 @@ ladder (bank-E4 windows + dwells), the facing stamps, and where the whirl FX sit
 output; every frame number is an oracle `--monitor` row. Probe = `ct_probe.exe` (= `build/ct.exe`).
 
 > **Seeds (canonical injections, the tech-slice `$2837|=0x80` method).**
-> `gato_cyclone.state = gato_press_action.state + $2837|=0x80` — btnscript
+> `gato_cyclone.state = saves/battle_re/gato_press_action.state + $2837|=0x80` — btnscript
 > `"100:8,0:372,20:2,0:12,100:2,0:12,100:2,0:12,100:2,0:340"`.
 > `forest_cyclone.state = saves/battle_re/forest_holdleft_pre.state + $2837|=0x80` — btnscript
 > `"40:60,0:275,20:2,0:12,100:2,0:12,100:2,0:12,100:2,0:400"` (the `battle_multitarget.md` recipe).
@@ -504,7 +504,7 @@ whirl keeps being drawn from the fixture**; if it is ever re-anchored to `mvLive
 ## SCRATCHPAD ARTIFACTS (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-…-e956ecca-…/scratchpad/lane_D2/`
 - `ct_probe.exe` (= build/ct.exe), `patch_state.py` (WRAM patch via `tools/ctlib.lake`).
-- `gato_cyclone.state` (= repo `gato_press_action.state` + `2837|=80`),
+- `gato_cyclone.state` (= repo `saves/battle_re/gato_press_action.state` + `2837|=80`),
   `forest_cyclone.state` (= `saves/battle_re/forest_holdleft_pre.state` + `2837|=80`).
 - Monitors: `mon_pos.txt` (`A013/1D0C/1D23`), `mon_cursor.txt` (`5DBD:4` = the op-by-op walk),
   `mon_pose.txt` (`1C99/1CBA/9907/968C/9689/96DB`), `mon_gato.txt` (the GATO ledger).
@@ -522,7 +522,7 @@ Dir: `%TEMP%/claude/C--Users-…-e956ecca-…/scratchpad/lane_D2/`
 ## VERIFICATION (adversarial pass)
 
 Independent re-derivation by a second agent. Probe = `verify_D2/ct_probe.exe` (copy of `build/ct.exe`);
-states rebuilt from scratch (`gato_press_action.state` / `saves/battle_re/forest_holdleft_pre.state` +
+states rebuilt from scratch (`saves/battle_re/gato_press_action.state` / `saves/battle_re/forest_holdleft_pre.state` +
 `$2837|=0x80`); every ROM byte re-dumped from `Chrono_Trigger_USA_SNES.sfc`; every cited handler re-run
 through `tools/romdis.py`. **Verdict: SOUND WITH CORRECTIONS** — the mechanism reproduces byte-for-byte; the
 items in the second table must be fixed before code is written.
@@ -756,12 +756,12 @@ victim track's `SUPER 00` rel 71 → 190. The dossier's own oracle walk puts the
   is GATO's published idle pose, the pose engine's slot being contended for 120 more frames. That
   contention is the ROM's, but the frame was NOT re-verified pixel-for-pixel: the fixture
   `gato_cyclone.raw.wram` has no matching `.state` in the tree, and one rebuilt from
-  `gato_press_action.state + $2837|=0x80` is a different capture moment, so `peek-f600` no longer
+  `saves/battle_re/gato_press_action.state + $2837|=0x80` is a different capture moment, so `peek-f600` no longer
   lands on rel 161.
 
 ---
 
-**V-2026-09-09 (the victim does not move).** `gato_cyclone.state` rebuilt (`$2837 |= 0x80` on `gato_press_action.state`),
+**V-2026-09-09 (the victim does not move).** `gato_cyclone.state` rebuilt (`$2837 |= 0x80` on `saves/battle_re/gato_press_action.state`),
 the canonical btnscript: GATO's foot `$1D12/$1D29` = (88,71) is constant from f438 to f751, the whole 313-frame span.
 The port used to throw him 48 px up at the strike -- a stale `animKnockDist` from his song's `A8 30`, carried into the
 PC-tech path that never parses; fixed at the source (see `battle_enemy_move_target.md`, "the (135,37) trap").

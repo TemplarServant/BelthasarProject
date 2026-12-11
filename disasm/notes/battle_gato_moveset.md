@@ -8,7 +8,7 @@ Derives, from the ROM disasm + LakeSnes oracle **only**, GATO's full move *prese
 2. *"GATO is only using 1 attack, in the original game he has more: attack with 1 punch, attack with **several punches**,
    sing"* — GATO should have THREE moves: single punch, MULTI-punch, and the song; ours shows only one.
 
-Method (mandate: measured, not invented). Base `gato_press_action.state` (repo root; A-press boots battle ≈f222).
+Method (mandate: measured, not invented). Base `saves/battle_re/gato_press_action.state` (repo root; A-press boots battle ≈f222).
 Oracle `ct_probe.exe` (scratch copy of `build/ct.exe`). `--monitor` for all RAM timelines (never `--peek`; the
 peek≠monitor gotcha). ROM `tools/romdis.py <fileoffset>` (fileoffset = (bank−0xC0)<<16 | addr) + a multi-track anim
 decoder that mirrors our engine's `battleAnimOpLen` (ROM opcode jump-table `C1/7A6B`). Writer PCs = the PC after
@@ -86,7 +86,7 @@ path (tech Effect-Header type `08 MULTIHIT`, `community_leads.md` L3.2), which G
 ### A.2 Oracle proof — GATO's physicals are SINGLE-HIT (MASH, attack-B every turn)
 
 `ct_probe --monitor "B328:2,B354:2,B380:2,B356:2,B382:2,5E30:2,6130:2,9877:1,AE93:1,AEEB:1" --from
-gato_press_action.state --input <MASH> --frames 1450 --diff --writer`. After the f287 init clears them,
+saves/battle_re/gato_press_action.state --input <MASH> --frames 1450 --diff --writer`. After the f287 init clears them,
 **`$B354` (hit-2) and `$B380` (hit-3) hold `0000` for the ENTIRE fight**; only `$B328` (hit-1) is ever staged
 (writer **C1:EC2F**), once per action:
 

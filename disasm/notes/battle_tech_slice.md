@@ -5,11 +5,11 @@ plus the shared tech infrastructure every tech reuses. The slice PROVES the pipe
 in the same tables. **Zero invention** — every field is byte-cited (`tools/romdis.py <fileoffset>`, fileoffset =
 `(bank−0xC0)<<16 | addr`) and every value is oracle-measured (`ct_probe.exe` = `build/ct.exe`).
 
-> ⚠ **The first GATO fight has NO techs.** Crono learns Cyclone via tech points; `gato_press_action.state`
+> ⚠ **The first GATO fight has NO techs.** Crono learns Cyclone via tech points; `saves/battle_re/gato_press_action.state`
 > (the canonical fight) has his single-tech seed `$7E2837 = 0` → the tech list is empty (`$9551`=all FF,
 > `$A02A`=0, `$9EE3-9`=FF). To exercise Cyclone I patched the persistent seed `$7E2837 |= 0x80` (MSB = the
 > char's first single tech) in the FIELD state, then booted the battle — the battle-entry staging then stages
-> Cyclone into the list. `gato_cyclone.state = patch_state.py gato_press_action.state gato_cyclone.state
+> Cyclone into the list. `gato_cyclone.state = patch_state.py saves/battle_re/gato_press_action.state gato_cyclone.state
 > 2837=80`. This is a canonical injection (like the `crono_left/right` patched-state method); the tech's DATA
 > is static ROM, independent of the learned flag.
 
@@ -335,7 +335,7 @@ seed), the target-group byte, `CD/45A6`/`CD/5EF0` anim map, the CE script bytes.
 **Cheap follow-up done: Marle's ICE (magic tech) cast vs GATO.** The tech slice left T4 ("the magic `/102.4`
 path") UNEXERCISED because Cyclone is physical. Here it is measured on a magic tech.
 
-**Seed** (`gato_ice.state = gato_press_action.state` + `$2838 |= 0x20`): the learned-tech bitfield is a
+**Seed** (`gato_ice.state = saves/battle_re/gato_press_action.state` + `$2838 |= 0x20`): the learned-tech bitfield is a
 per-char byte at **`$2837 + charId`** (Crono `$2837`, **Marle `$2838`**, Lucca `$2839`), MSB = the char's first
 single tech. Marle's single techs start at id 9 (`C2/BD40`): Aura(9)=bit7, Provoke(0xA)=bit6, **Ice(0x0B)=bit5
 =0x20** → `$2838 |= 0x20` learns Ice. Marle is already in the GATO party, so no roster patch is needed.
@@ -454,7 +454,7 @@ unexercised), **T5** (crit for a magic tech — none rolled).
 
 ## SCRATCHPAD ARTIFACTS (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-…-9e84b785-…/scratchpad/`
-- `ct_probe.exe` (= build/ct.exe). Base: repo `gato_press_action.state`; injected `gato_cyclone.state`
+- `ct_probe.exe` (= build/ct.exe). Base: repo `saves/battle_re/gato_press_action.state`; injected `gato_cyclone.state`
   (`patch_state.py … 2837=80`), `gato_cyc_lowmp.state` (`2607=01`, the grey test); `gato_ice.state`
   (`2838|=0x20`, Marle learns Ice — the §T4 magic probe).
 - `dis_c1_0A00.txt` / `dis_c1_1000.txt` / `dis_c1_2000.txt` — bank-C1 menu/confirm/resolver disasm dumps.

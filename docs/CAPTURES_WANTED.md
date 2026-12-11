@@ -38,12 +38,12 @@ party `$7E2980-82`, the reserve roster `$7E2983-88`, and the party-lock bitfield
 | Item once filed as blocked | Status | The state that covers it |
 |---|---|---|
 | Mid-slide bed (anim-drain op 0xAB timing) | **covered** | `bed_slide.state`, `scene_2_sliding_bed.state` (loc 002, story 00) |
-| Conga follower, 2 members | **covered** | `two_member.state` (loc 1B7 = scene 439, party 00,01) |
-| Post-join fair, scene 439 | **covered** | `candy_shop.state`, `marle_candy_shop_animation.state`, `two_member.state` (loc 1B7, story 08, 2 members) |
+| Conga follower, 2 members | **covered** | `saves/field_re/two_member.state` (loc 1B7 = scene 439, party 00,01) |
+| Post-join fair, scene 439 | **covered** | `candy_shop.state`, `marle_candy_shop_animation.state`, `saves/field_re/two_member.state` (loc 1B7, story 08, 2 members) |
 | Non-GATO encounters (AI, affinity, multi-hit) | **covered** | `batalha_4..7` (story 0C), `batalha_8` (story 12), `batalha_9` (story 15) |
 | A party with RESERVE members | **covered** | `batalha_4..9` all carry 1 reserve |
 | A 3-member party | **partly** — exists in `batalha_9` (party 00,02,04) but that capture is **in battle**, so the menu cannot open there. See §2.1 |
-| Balloon sprite capture state | **covered** | `start_scene.state`, recorded in `tools/owbpal0.py` |
+| Balloon sprite capture state | **covered** | `saves/field_re/start_scene.state`, recorded in `tools/owbpal0.py` |
 | Gull atlas ↔ ROM tile mapping | **no longer needed** | derived by pixel identity from `saves/ow_w0.state` (`tools/_gen_owgullmap.py`) |
 
 ---

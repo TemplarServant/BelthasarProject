@@ -77,14 +77,14 @@
       "cmd": ["tools/gen/battle_stance.py"],
       "recipes": ["battle_gato_press_action"],
       "status": "power-on",
-      "proof_doc": "Made from the recipe since 2026-10-11. Against the old bake from the capture gato_press_action.state only ctBattleStanceObjPal changed: rows pal2/pal3/pal4 colours 1-12 and pal7 colours 0 and 2-12, OBJ palettes the battle never loads, left over from the field -- the fair's NPC palettes E4#8B/#10/#A1 sit in slots 2/3/4 in the capture and 3/4/2 on the recipe (the order the NPCs claimed them while the party walked the plaza, C0/7170), and slot 7 held the capture's leftover E4 palette #5 where the recipe's CGRAM is zero. They are the cartridge's own CGRAM on the recipe state, and nothing reads them: ctBattleStanceObjPal has no reader in src/. Every combatant byte (the assemblies, tiles 0x00-0x9F, palettes 1/5/6) is the capture's."
+      "proof_doc": "Made from the recipe since 2026-10-11. Against the old bake from the capture saves/battle_re/gato_press_action.state only ctBattleStanceObjPal changed: rows pal2/pal3/pal4 colours 1-12 and pal7 colours 0 and 2-12, OBJ palettes the battle never loads, left over from the field -- the fair's NPC palettes E4#8B/#10/#A1 sit in slots 2/3/4 in the capture and 3/4/2 on the recipe (the order the NPCs claimed them while the party walked the plaza, C0/7170), and slot 7 held the capture's leftover E4 palette #5 where the recipe's CGRAM is zero. They are the cartridge's own CGRAM on the recipe state, and nothing reads them: ctBattleStanceObjPal has no reader in src/. Every combatant byte (the assemblies, tiles 0x00-0x9F, palettes 1/5/6) is the capture's."
     },
     {
       "out": ["src/data/battle_anim.h"],
       "cmd": ["tools/gen/battle_anim.py"],
       "recipes": ["battle_gato_press_action"],
       "status": "power-on",
-      "proof_doc": "Made from the recipe since 2026-10-11. Against the old bake from gato_press_action.state every keyframe, tile sheet and trajectory is the same; ctBattleAnimPal rows pal2/pal3/pal4 colours 1-12 and pal7 colours 0 and 2-12 changed (the field leftovers of battle_stance.h, the cartridge's CGRAM on the recipe state). The engine reads rows 1/5/6 (GATO, Crono, Marle) and, for the status icons (field.c battleStatusIconRender), rows 2/3 -- the palettes of the CC/F6D4 records -- whose tiles (D1/3900) use colours 0/13/14/15 only, the same on both; rows 4 and 7 have no reader."
+      "proof_doc": "Made from the recipe since 2026-10-11. Against the old bake from saves/battle_re/gato_press_action.state every keyframe, tile sheet and trajectory is the same; ctBattleAnimPal rows pal2/pal3/pal4 colours 1-12 and pal7 colours 0 and 2-12 changed (the field leftovers of battle_stance.h, the cartridge's CGRAM on the recipe state). The engine reads rows 1/5/6 (GATO, Crono, Marle) and, for the status icons (field.c battleStatusIconRender), rows 2/3 -- the palettes of the CC/F6D4 records -- whose tiles (D1/3900) use colours 0/13/14/15 only, the same on both; rows 4 and 7 have no reader."
     },
     {
       "out": ["src/data/battle_gato_atkfaces.h"],
