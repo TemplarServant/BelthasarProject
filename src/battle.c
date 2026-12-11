@@ -3025,6 +3025,7 @@ static int battleThinkPending(const CtBattleHost* h) {            // a turn is i
   for (int slot = 0; slot < 8; slot++) if (h->enMsgHold[slot] > 0) return 1;   // ...or a turn inside its message's CD/0295
   if (h->stActOpenAt >= 0) return 1;                              // ...or a status timer's action 7F (C1/895B -> C1/4058)
   if (h->llSeat >= 0) return 1;                                   // ...or the sweep C1/B223 stopped on a lifeline revive
+  if (h->cmdMsgT >= 0) return 1;                                  // ...or a PC tech's command waits in its message (C1/BC21)
   if (h->ctrPendSlot >= 0) return 1;                              // ...or a counter decoded in the handler's tail (C1/8780)
   if (battleCounterPhase(h)) return 1;                            // ...or the counter loop C1/8671-881C, armed to its last turn
   return 0;
@@ -3189,6 +3190,105 @@ static void battleCloseDoomed41BE(uint8_t* s) {
 }
 // Advance the action window one render frame (called every post-intro frame, before the logic-tick gate): the death
 // sounds, the popups and flashes, the action's script, and the window's close.
+// The turn's close after its action returned (C1/AC57's RTS): the reloads, the record clears, C1/85D1 and the
+// handler's tail. Returns 1 when the tail waits on a lifeline revive (the caller's FD/ACEE then waits too).
+static int battleTurnTail(CtBattleHost* h, int atk, int isPc, int wasCounter, int statusFx) {
+  uint8_t* s = h->mem;
+    if (!statusFx) {                                            //   the turn's reload / latch / settle below (C1/895B)
+    // ...but not a counter's: C1/BCE1 reloads `$B18B`'s timer at a turn's close, and a when-hit counter leaves the
+    // provoking turn's C1/8706 loop through C1/882F (`$B18B := 00`) without reaching it.
+    // ...nor the run-off's: its script ends the window and the flee's end goes through C1/8212's chain, so seat 0's
+    // `$99DD` / `$9F22` stay as they are. battle_atb_reload.md.
+    if (!wasCounter && !h->actEndByScript) {   // (NO RELOAD FOR THE RUN-OFF)
+    battleAtbLoad(s, atk);                                      // reload the countdown (C1/BCE5-BCEB, C1/BD6F: a PC's $9F22 too)
+    battleAtbRearm(s, atk);                                     //   ...and re-arm its flag (C1/BCEE-BCF5)
+    }
+    // C1/BDB3 -- a PC tech reloads every participant ($B2EA, $B2EB, $B2EC; FF ends the list): `$AFAB = $B158` +
+    // C1/BD6F, then `$AFAB += $AFAB * f / 10` (cap FF; f = CC/2BDC[id] & 0F for k = 1, CC/2BEB[id] & 0F for k = 2),
+    // mirrored to $9F22. Participant 0's factor never applies (C1/BE17 divides by the $2A C1/C90B left, 0).
+    // battle_dual_triple_techs.md sec. 8.
+    if (isPc && h->actDropTech) {                              // C1/C72B `$AF23 = 1` -> C1/BB8B -> C1/BC5A: C1/BDB3 for the
+      int fl = s[BR_ATB_FLAG + atk];                                 //   tech whose pass was empty (`$B188 = 0`, the flag's record
+      s[BR_ACTION_NO_TARGET] = 1; s[BR_CMD_PENDING + atk] = 0;                       //   arm), then C1/BCF8 (`STZ $AF22`, C1/BD6B)
+      if (fl) s[BR_CMD_RECORD + atk * 7] = 0;
+      battleTechCoReloadBDB3(h, h->actDropTech);
+      s[0xAF22] = 0;
+    } else if (isPc && h->actTechId > 0) battleTechCoReloadBDB3(h, h->actTechId);
+    if (isPc && !wasCounter) battleCloseRecordsBCF8(h, atk);   // C1/BCE1 / C1/BC5A, both into C1/BCF8
+    }
+    if (isPc && !statusFx) battleTurnReturn85D1(s, atk);       // the command has run: C1/B967 returns into C1/85D1
+    // The acting PC already left the queue at dispatch (battleOpenAction): no dequeue here.
+    // The enemy's turn returns into C1/84D9 and C1/84E9 `JMP C1/860A`: the disabled-seat sweep C1/883D, then
+    // C1/860D-8626 -- the $B186 bit and the dead-flag sweep C1/B223, which revives a fallen PC with a lifeline
+    // (battleH12Tail) before the eval C1/881C. The action's own FD/ACEE comes first (C1/8E88 in C1/8E78's tail,
+    // FD/AB30's after its C1/AC57). A PC's committed command (C1/85CE `JSR C1/B967`) returns into C1/85D1 -> C1/860D
+    // the same way, past C1/883D (h12TailPc).
+    int tailWaits = 0, tailRan = 0;
+    int turnSlot = (!isPc && atk >= 3 && atk < 11) ? atk - 3 : -1;
+    if (h->stSweepAtEnd && h->stSweepAtEnd == atk + 1 && !statusFx) {
+      h->stSweepAtEnd = 0;
+      battleShowRecordsClear(s);                                // C1/8E88 JSL FD/ACEE
+      battleDisabledSweep883D(h);
+      tailWaits = battleH12Tail(h, LL_CONT_H12, turnSlot); tailRan = 1;   // (C1/881C waits with a revive)
+    } else if (h->h12TailPc && isPc && !statusFx && !h->actForced && !h->actEndByScript) {
+      h->h12TailPc = 0;
+      battleShowRecordsClear(s);                                // the command's FD/ACEE (C1/BC56 / C1/C01D)
+      tailWaits = battleH12Tail(h, LL_CONT_H12, -1); tailRan = 1;
+    }
+    // A counter's close: C1/8780 `JSR C1/8CF9` returns into C1/8787 `JSR C1/B223` -- the sweep, which takes a fallen enemy
+    // that countered off the roster again -- then the loop's tail and its step-less C1/881C (battleSpanEndArm). A lifeline revive the sweep
+    // meets waits there as on the handler's own tail, and the eval after it (battleLifelineResume -> battleH12TailRest).
+    if (!tailRan && turnSlot >= 0) {
+      int ctrMore = 0;                                          // another victim's counter still in the loop (C1/87FE ->
+      if (wasCounter)                                           //   C1/8694): C1/881C's eval waits for the loop's end
+        for (int k2 = 0; k2 < 8; k2++) if (h->enCounterDelay[k2] > 0) ctrMore = 1;
+      if (wasCounter && battleDeadFlagSweep(h, 0, LL_CONT_H12)) { h->llSlot = turnSlot; tailWaits = 1; }
+      else if (ctrMore) {
+        // One counter's end goes straight to the next victim's (C1/8E7D -> C1/87FE -> C1/8694) with no C1/8C09 eval
+        // between, so only the step runs here.
+        if (h->aiTurnAdv[turnSlot]) { h->aiTurnAdv[turnSlot] = 0; battleAiAdvance(h, turnSlot); }
+      }
+      else battleSpanEndArm(h, turnSlot);
+    }
+    return tailWaits;
+}
+
+// C1/BC1E-BC46, a PC tech's command after its action returned (`JSR C1/AC57`): `LDA $B3BF` -- the charm's marker (C1/E9D5)
+// -- 0 -> nothing; 01-7F (an item taken) -> `$7F0200 = $06` (the item, C1/EA5B), `LDA #03 / JSL CD/0021`, then
+// `$A0B5,$B18B = 1`; FF (nothing to take) -> `LDA #0D / JSL CD/0021`; FE (the roll missed) -> nothing. The message is
+// CD/01B3's, inside the command: C1/BC4A on (the FD/ACEE, C1/BDB3's reloads, C1/BCF8, the return into C1/85D1) waits
+// for its RTL. A forced action (FD/AB30) and a tech dropped before its action (C1/BB8B -> C1/BC5A) do not come here.
+// battle_drop_charm.md, "The command's message".
+static int battleCmdMsgDue(const CtBattleHost* h, int isPc) {
+  const uint8_t* s = h->mem;
+  if (!isPc || h->actStatusFx || h->actCounter || h->actTechId <= 0 || h->actDropTech || h->actForced || h->actEndByScript) return 0;
+  int m = s[0xB3BF];                                               // BC21
+  return m != 0 && (m < 0x80 || m == 0xFF);                        // BC24 BEQ, BC26 BMI / BC40-BC42
+}
+static void battleCmdMsgBC21(CtBattleHost* h, int atk) {
+  uint8_t* s = h->mem;
+  int m = s[0xB3BF];
+  h->cmdMsgTook = m < 0x80;
+  if (h->cmdMsgTook) g_btMsg7F[0x200] = s[0x06];                   // BC28-BC2A
+  battleMsg01B3Post(h, h->cmdMsgTook ? 0x03 : 0x0D);               // BC2E-BC30 / BC44-BC46
+  h->cmdMsgT = 0; h->cmdMsgClose = -1; h->cmdMsgAtk = atk;
+  if (getenv("CT_BATTLE_TRACE"))
+    fprintf(stderr, "cmdmsg f%d post id=%02X B3BF=%02X item=%02X (C1/BC21 -> CD/0021)\n", h->frames, s[0x020C], m, s[0x06]);
+}
+// A frame of that message; on CD/01B3's RTL the command goes on: C1/BC34-BC3B, then the close (C1/BC56 on).
+static int battleCmdMsgTick(CtBattleHost* h, int aHeld) {
+  uint8_t* s = h->mem;
+  if (!battleMsg01B3Frame(h, &h->cmdMsgT, &h->cmdMsgClose, aHeld)) return 0;
+  h->cmdMsgT = -1;
+  if (h->cmdMsgTook) s[0xA0B5 + s[BR_CURRENT_ACTOR]] = 1;          // BC34-BC3B
+  h->cmdMsgTook = 0;
+  h->actAttacker = h->cmdMsgAtk;                                   // (the arm reads the turn's actor)
+  battleCounterArmROM(h, h->cmdMsgTgtN, h->cmdMsgTgt);            // C1/8626-8704, the counter path's arm (after C1/85D1)
+  h->actAttacker = -1;
+  if (!battleTurnTail(h, h->cmdMsgAtk, 1, 0, 0)) battleShowRecordsClear(s);   // C1/BC56 JSL FD/ACEE, C1/BC5A, C1/BCF8, C1/85D1
+  if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "cmdmsg f%d done\n", h->frames);
+  return 1;
+}
 static void battleAdvanceAction(CtBattleHost* h) {
   uint8_t* s = h->mem;
   battleDeathSfxTick(h);                                         // CD/0043's $CCEA wait, then the #95 post
@@ -3469,7 +3569,10 @@ static void battleAdvanceAction(CtBattleHost* h) {
     // the flee's end writes back through C1/8212's chain.
     // The counter path's arm (C1/8626-8704), for every action that reaches its tail, hit or miss (C1/BB2D: nothing
     // reads the result); not a status timer's action 7F nor a script-ended window.
-    if (!h->actStatusFx && !h->actEndByScript && !h->actCounter && !h->actDropTech)   // (C1/BC5A: no C1/BC4A, no victims)
+    // (A command whose message is due arms it after the message: C1/8626 is past C1/BC21 -- battleCmdMsgTick.)
+    int cmdMsg = battleCmdMsgDue(h, isPc);
+    if (cmdMsg) { h->cmdMsgTgtN = h->actTgtN; memcpy(h->cmdMsgTgt, h->actTgtList, sizeof h->cmdMsgTgt); }
+    else if (!h->actStatusFx && !h->actEndByScript && !h->actCounter && !h->actDropTech)   // (C1/BC5A: no C1/BC4A, no victims)
       battleCounterArmROM(h, h->actTgtN, h->actTgtList);
     int wasCounter = h->actCounter;                          // (kept for the reload below)
     h->actCounter = 0;                                       // (a counter runs inside C1/8706's loop: it arms none)
@@ -3516,62 +3619,8 @@ static void battleAdvanceAction(CtBattleHost* h) {
       }
     }
     int statusFx = h->actStatusFx;                              // a timer handler's action 7F takes no turn: none of
-    if (!statusFx) {                                            //   the turn's reload / latch / settle below (C1/895B)
-    // ...but not a counter's: C1/BCE1 reloads `$B18B`'s timer at a turn's close, and a when-hit counter leaves the
-    // provoking turn's C1/8706 loop through C1/882F (`$B18B := 00`) without reaching it.
-    // ...nor the run-off's: its script ends the window and the flee's end goes through C1/8212's chain, so seat 0's
-    // `$99DD` / `$9F22` stay as they are. battle_atb_reload.md.
-    if (!wasCounter && !h->actEndByScript) {   // (NO RELOAD FOR THE RUN-OFF)
-    battleAtbLoad(s, atk);                                      // reload the countdown (C1/BCE5-BCEB, C1/BD6F: a PC's $9F22 too)
-    battleAtbRearm(s, atk);                                     //   ...and re-arm its flag (C1/BCEE-BCF5)
-    }
-    // C1/BDB3 -- a PC tech reloads every participant ($B2EA, $B2EB, $B2EC; FF ends the list): `$AFAB = $B158` +
-    // C1/BD6F, then `$AFAB += $AFAB * f / 10` (cap FF; f = CC/2BDC[id] & 0F for k = 1, CC/2BEB[id] & 0F for k = 2),
-    // mirrored to $9F22. Participant 0's factor never applies (C1/BE17 divides by the $2A C1/C90B left, 0).
-    // battle_dual_triple_techs.md sec. 8.
-    if (isPc && h->actDropTech) {                              // C1/C72B `$AF23 = 1` -> C1/BB8B -> C1/BC5A: C1/BDB3 for the
-      int fl = s[BR_ATB_FLAG + atk];                                 //   tech whose pass was empty (`$B188 = 0`, the flag's record
-      s[BR_ACTION_NO_TARGET] = 1; s[BR_CMD_PENDING + atk] = 0;                       //   arm), then C1/BCF8 (`STZ $AF22`, C1/BD6B)
-      if (fl) s[BR_CMD_RECORD + atk * 7] = 0;
-      battleTechCoReloadBDB3(h, h->actDropTech);
-      s[0xAF22] = 0;
-    } else if (isPc && h->actTechId > 0) battleTechCoReloadBDB3(h, h->actTechId);
-    if (isPc && !wasCounter) battleCloseRecordsBCF8(h, atk);   // C1/BCE1 / C1/BC5A, both into C1/BCF8
-    }
-    if (isPc && !statusFx) battleTurnReturn85D1(s, atk);       // the command has run: C1/B967 returns into C1/85D1
-    // The acting PC already left the queue at dispatch (battleOpenAction): no dequeue here.
-    // The enemy's turn returns into C1/84D9 and C1/84E9 `JMP C1/860A`: the disabled-seat sweep C1/883D, then
-    // C1/860D-8626 -- the $B186 bit and the dead-flag sweep C1/B223, which revives a fallen PC with a lifeline
-    // (battleH12Tail) before the eval C1/881C. The action's own FD/ACEE comes first (C1/8E88 in C1/8E78's tail,
-    // FD/AB30's after its C1/AC57). A PC's committed command (C1/85CE `JSR C1/B967`) returns into C1/85D1 -> C1/860D
-    // the same way, past C1/883D (h12TailPc).
-    int tailWaits = 0, tailRan = 0;
-    int turnSlot = (!isPc && atk >= 3 && atk < 11) ? atk - 3 : -1;
-    if (h->stSweepAtEnd && h->stSweepAtEnd == atk + 1 && !statusFx) {
-      h->stSweepAtEnd = 0;
-      battleShowRecordsClear(s);                                // C1/8E88 JSL FD/ACEE
-      battleDisabledSweep883D(h);
-      tailWaits = battleH12Tail(h, LL_CONT_H12, turnSlot); tailRan = 1;   // (C1/881C waits with a revive)
-    } else if (h->h12TailPc && isPc && !statusFx && !h->actForced && !h->actEndByScript) {
-      h->h12TailPc = 0;
-      battleShowRecordsClear(s);                                // the command's FD/ACEE (C1/BC56 / C1/C01D)
-      tailWaits = battleH12Tail(h, LL_CONT_H12, -1); tailRan = 1;
-    }
-    // A counter's close: C1/8780 `JSR C1/8CF9` returns into C1/8787 `JSR C1/B223` -- the sweep, which takes a fallen enemy
-    // that countered off the roster again -- then the loop's tail and its step-less C1/881C (battleSpanEndArm). A lifeline revive the sweep
-    // meets waits there as on the handler's own tail, and the eval after it (battleLifelineResume -> battleH12TailRest).
-    if (!tailRan && turnSlot >= 0) {
-      int ctrMore = 0;                                          // another victim's counter still in the loop (C1/87FE ->
-      if (wasCounter)                                           //   C1/8694): C1/881C's eval waits for the loop's end
-        for (int k2 = 0; k2 < 8; k2++) if (h->enCounterDelay[k2] > 0) ctrMore = 1;
-      if (wasCounter && battleDeadFlagSweep(h, 0, LL_CONT_H12)) { h->llSlot = turnSlot; tailWaits = 1; }
-      else if (ctrMore) {
-        // One counter's end goes straight to the next victim's (C1/8E7D -> C1/87FE -> C1/8694) with no C1/8C09 eval
-        // between, so only the step runs here.
-        if (h->aiTurnAdv[turnSlot]) { h->aiTurnAdv[turnSlot] = 0; battleAiAdvance(h, turnSlot); }
-      }
-      else battleSpanEndArm(h, turnSlot);
-    }
+    // A PC tech's command reads the charm's marker first (C1/BC21): its message holds the close (battleCmdMsgTick).
+    int tailWaits = cmdMsg ? (battleCmdMsgBC21(h, atk), 1) : battleTurnTail(h, atk, isPc, wasCounter, statusFx);
     // No re-aim here: a PC's facing after its action is whatever its script left (a plain attack's own op 72, C1/5FDE ->
     // C1/75CC), until the idle walk's re-aim latch C1/2F22 turns him and publishes the pose.
     s[BR_ACTION_ACTIVE] = 0;                                              // clear the action freeze: the tick gate + ATB unfreeze
@@ -4107,6 +4156,7 @@ static void battleBootOutcomeReset(CtBattleHost* h) {
   h->actStatusFx = 0; h->stActOpenAt = -1; h->stActHandler = -1; h->stResumeX = -1;   // no timer handler's action
   h->stSweepAtEnd = 0; h->stActKind = 0; h->stForcedAtk = h->stForcedTgt = -1; h->actForced = 0; h->actDropTech = 0; h->h12TailPc = 0;
   h->llSeat = -1; h->llCont = 0; h->llSlot = -1; h->llMsgT = -1; h->llMsgClose = -1;   // no C1/B223 suspended on a revive
+  h->cmdMsgT = -1; h->cmdMsgClose = -1; h->cmdMsgAtk = -1; h->cmdMsgTook = 0;          // no command inside its message (C1/BC21)
   h->resultPhase = -1; h->resultPhaseT = 0;                          // CD/01B3 per-line phase (not opened)
   for (int seat = 0; seat < 3; seat++) {          // the pose-window ladder starts disarmed (CC/F06B's
     h->pcLadderWin[seat] = -1; h->pcLadderCur[seat] = -1;          //   own $5D80..$5E0C wipe covers
@@ -5845,6 +5895,16 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
     h->iterHead = 1;                                           // (this frame is the iteration's, its head closes it)
     goto iterAfterSweep;
   }
+  // ...and while a PC tech's command waits in CD/01B3 for the charm's message (C1/BC21, battleCmdMsgBC21): on its last
+  // frame the command's close runs, and the next head with it.
+  if (h->cmdMsgT >= 0) {
+    if (!battleCmdMsgTick(h, ((input & CT_BIN_AH) != 0) || masha)) return 0;
+    if (!battleDeathHold(h)) battleReactiveCounterTick(h, 1);     // the close's counter loop (C1/8671), as at any close
+    if (h->llSeat < 0 && !battleCounterPhase(h) && !gEarlyScan) { // (a lifeline revive in the tail: battleLifelineResume's head)
+      h->iterPh = 0; s[0x00E5] = 0; battleIterHead(h);            // the handler returns: the next head (C1/83AE JMP C1/8120)
+    }
+    return 0;
+  }
   // (B) the intro: combat has not started, and the HUD shows the enemy-name phase with empty ATB bars (CtBattleBegin).
   //     At the intro boundary the combat-start reset runs once (battleCombatStart), and combat begins on the next tick.
   if (h->frames < battleBootIntro(h)) return 0;
@@ -5995,6 +6055,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
       // C1/8461 in the same frame; the head waits if one of them opened an action of its own. (While the handler's tail
       // sweep is stopped on a lifeline revive, nothing returns yet: battleLifelineResume runs the head.)
       if (h->llSeat >= 0) { /* inside C1/B223 */ }
+      else if (h->cmdMsgT >= 0) { /* inside the command's message (C1/BC21): battleCmdMsgTick runs the head */ }
       else if (h->demoPass && h->schedN == 0) battleDemoEnd(h);  // the demo's pass returns: C1/85D1 -> C1/83AE (G0)
       // (While C1/B762's scan runs the handler stands ahead of C1/8640: its counter loop and C1/881C are still to come, so
       // the action's return into C1/8120 is too -- ONE head, after the last counter's end. battle_counter_gating.md.)

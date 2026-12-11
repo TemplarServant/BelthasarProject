@@ -1505,11 +1505,27 @@ static int battleTechCharmE9D5(CtBattleHost* h, int atk, int tgt, int chance) {
     }
   }
   if (!itemId) { s[0xB3BF] = 0xFF; return 0xFF; }                 // EA67-EA6B
-  int free = -1, match = -1;                                       // (the grant: battleCharmRoll's add-item)
-  for (int i = 0; i < 0xF2; i++) { if (s[0x2400 + i] == itemId) { match = i; break; } if (s[0x2400 + i] == 0 && free < 0) free = i; }
-  int i = (match >= 0) ? match : free;
-  if (i >= 0) { int cnt = (match >= 0) ? s[0x2500 + i] : 0; if (cnt < 99) cnt++;
-                s[0x2400 + i] = (uint8_t)itemId; s[0x2500 + i] = (uint8_t)cnt; }
+  s[0x06] = (uint8_t)itemId;                                      // EA5B STA $06 (C1/BC28 reads it for the message)
+  // EA5D JSL FD/B655: an item the battle's bag can hold (id >= BC with CC:0ABC[(id - BC) * 3] bit 7) is left as a
+  // 5-byte record at $A0B8 + $B18B * 8 -- the id, CC:1BB5[id - BC], the flags & 7F, a count of 1 -- for the menu pass's
+  // CF/FAE2 (battleBagMergeFAE2), with `$B3BF |= 02`; any other goes to the inventory at once (C1/FDC3). `$AF23` is its
+  // scratch flag, 0 on the way out.
+  int x4 = (s[BR_CURRENT_ACTOR] * 8) & 0xFFFF, k = itemId - 0xBC;  // B661-B672 (C1/FDBF: $28 x $2A)
+  int fl = (itemId >= 0xBC && rom) ? CtRomByte(rom, 0x400000L, 0x0C0ABCL + k * 3) : 0;   // B6CB-B6E2
+  if (fl & 0x80) {
+    s[0xA0B8 + x4] = (uint8_t)itemId;                              // B6EA-B6EE
+    s[0xA0B9 + x4] = CtRomByte(rom, 0x400000L, 0x0C1BB5L + k);     // B6F1-B6F9
+    s[0xA0BA + x4] = (uint8_t)(fl & 0x7F);                         // B6FC-B706
+    s[0xA0BB + x4] = 1;                                            // B709-B70D
+    s[0xB3BF] |= 0x02;                                             // B710-B715
+  } else {                                                         // B71A INC $AF23 -> B727 `LDA $06 / TAY / JSL C1/FDC3`
+    int free = -1, match = -1;
+    for (int i = 0; i < 0xF2; i++) { if (s[0x2400 + i] == itemId) { match = i; break; } if (s[0x2400 + i] == 0 && free < 0) free = i; }
+    int i = (match >= 0) ? match : free;
+    if (i >= 0) { int cnt = (match >= 0) ? s[0x2500 + i] : 0; if (cnt < 99) cnt++;
+                  s[0x2400 + i] = (uint8_t)itemId; s[0x2500 + i] = (uint8_t)cnt; }
+  }
+  s[BR_ACTION_NO_TARGET] = 0;                                      // B674 / B71F / B72E STZ $AF23
   if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "techfx charm atk%d tgt%d roll=%d<=%d pick=%d item%02X B3BF=%02X\n",
                                          atk, tgt, roll, chance, pick, itemId, s[0xB3BF]);
   return 0;

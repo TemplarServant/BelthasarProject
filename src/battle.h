@@ -544,6 +544,11 @@ typedef struct CtBattleHost {
   int llSlot;                // (llCont 2) the enemy slot whose C1/881C eval waits for the sweep (-1 none)
   int llMsgT;                // CD/01B3's frame count for message 9, from its post (-1 = not running)
   int llMsgClose;            // ...the frame of that count its dwell ended on (CD/01FD; -1 = still up)
+  int cmdMsgT;               // CD/01B3's frame count for a PC tech command's message (C1/BC21: the charm's 03 / 0D), -1 = none
+  int cmdMsgClose;           // ...its dwell's last frame (-1 = still up)
+  int cmdMsgAtk;             // ...the seat whose close waits for it (battleTurnTail)
+  int cmdMsgTgtN, cmdMsgTgt[8];   // ...the action's victims, for the counter path's arm after it (C1/8626)
+  int cmdMsgTook;            // ...message 03: C1/BC34-BC3B's `$A0B5,$B18B = 1` after it
   int palK[16];             // FD/E5A4's live CGRAM page ($7E2200) relative to the base ($7E2000), one factor per
                              //   16-word palette (0-7 BG, 8-15 OBJ): -1 = the base page, else the record's acc.
                              //   field.c applies it at draw time.

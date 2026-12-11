@@ -50071,6 +50071,46 @@
       "notes": "THE REVIVES RUN (2026-12-11): the singles' census took no action for 06 (Crono's Life) and 10 (Marle's Life 2) on either side -- with nobody down the tech's A opens no target (`$9609` stays 0, cartridge and port alike). tools/battle_ab.py tech_pokes stages the caster and one ally down (the sheet's curHP 0, status $80, as the item harness's dead Marle), and the tech is taken on the default target: the ally's status clears at the dispatch and the HP lands at the span's end, on the cartridge's frames, every thumbnail at the fight's one lag."
     },
     {
+      "name": "battle-charm-message-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/charm_message_cmp.py"
+      ],
+      "env": {},
+      "expect": [
+        "charm: tech 2D enemy 92: marker 01, message 03 at c1027, turn after it at c1223; 1220 frames compared, 0 differ; pictures: 0 differing frame(s)",
+        "charm: tech 2D enemy 3E: marker 03, message 03 at c990, turn after it at c1186; 1220 frames compared, 0 differ",
+        "charm: tech 2D enemy 90: marker FF, message 0D at c994, turn after it at c1262; 1220 frames compared, 0 differ",
+        "charm: tech 51 enemy 92: marker 01, message 03 at c1151, turn after it at c1347; 1220 frames compared, 0 differ; pictures: 0 differing frame(s)"
+      ],
+      "pin": [
+        "^charm: tech "
+      ],
+      "tier": "full",
+      "timeout_s": 3000,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "Ayla's Charm: the steal's message holds the turn, and the item reaches the inventory or the battle's bag, as on the rule's cartridge",
+      "notes": "THE CHARM'S MESSAGE (2026-12-11; disasm/notes/battle_drop_charm.md, 'The command's message'). Found by the singles' comparison of every work byte: after Ayla's Charm the cartridge's next turn came 194 frames after the port's. C1/BC1E-BC46: a PC tech's command reads the charm's marker `$B3BF` after its action returns -- 01-7F posts message 03 over CE:EF11 with `$7F0200` = the item (`$06`, C1/EA5B) and then sets `$A0B5,$B18B`; FF posts 0D; the message is CD/01B3's (the box at +2, the dwell, the close and 16 frames), inside the command, so C1/BC56 on -- the FD/ACEE, C1/BDB3's reloads, C1/BCF8, the return into C1/85D1 and the counter path's arm C1/8626 -- wait for it. FD/B655 (C1/EA5D): an item the battle's bag holds (id >= BC, CC:0ABC bit 7) is left as a record at `$A0B8 + $B18B * 8` with `$B3BF |= 02`, any other goes to the inventory; CF/FAE2 (C1/1153, every menu pass) moves the record of a seat with `$A0B5` set into the bag `$1580`. With an empty record it counts up the first empty entry (`$1583` = 01 on GATO's fight): the ROM's own, kept. NOT MEASURED: the pictures on enemies other than GATO (the fixture's room draws GATO's sheet only), a charming tech that kills (C1/863D's scan stays at the close). The dual Twin Charm (tech 51) is the fourth line: the same message after a dual's action.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  return m != 0 && (m < 0x80 || m == 0xFF);                        // BC24 BEQ, BC26 BMI / BC40-BC42",
+          "replace": "  return 0 && m;   /* MUT: no message */",
+          "why": "without C1/BC21's read the turn after the Charm comes 194 frames early and no message is posted"
+        },
+        {
+          "file": "src/battle_command.c",
+          "find": "  if (y < 0) return;                                               // FAED",
+          "replace": "  return;   /* MUT: CF/FAE2 off */",
+          "why": "without CF/FAE2 the stolen Tonic never reaches the bag $1580 and `$A0B5` stays set"
+        }
+      ]
+    },
+    {
       "name": "battle-sim-combo-47-area-shape-vs-rule-cartridge",
       "argv": [
         "python",
@@ -52123,7 +52163,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 667 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 668 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
