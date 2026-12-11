@@ -520,3 +520,33 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   timer is FF, mirrored to $9F22. (Participant 0's factor, CC/2BDC >> 4, divides by the $2A C1/C90B left -- `LDX
   #000A` has no `STX $2A` at C1/BE17 -- which is 0, so it never applies: a single tech's reload is the plain one;
   sec. 8.) Run at a tech's close and when C1/BBDC drops the tech (C1/BC5A JSR C1/BDB3, battleDispatchScheduled).
+
+## The triples run against the cartridge; 71's rings and the stale `$90` (2026-12-11)
+
+`python tools/battle_ab.py combos 66,...,74`: each triple's participants as the party (only its learned bit, `$284D +
+(id - 66)` bit 7), the triple taken on GATO once all three are ready, both sides from the same WRAM, the cartridge under
+the rule. Fourteen are the cartridge's -- the action's rise (c777), the span, the monitored effect and every thumbnail at
+port P = cartridge P + 1 -- with spans 66: 708, 67: 736, 68: 457, 69: 327, 6A: 577, 6B: 878, 6C: 372, 6D: 314, 6E: 664,
+6F: 220, 70: 468, 71: 492, 72: 538, 73: 483. 74 (Frog+Marle+Robo) takes no action on either side under this drive (not
+looked into). Check `battle-triple-techs-vs-rule-cartridge`.
+
+**71 (Lucca+Robo+Magus) had 32 pictures off** (port f1066-f1097, worst 1396 px): its four rings (effect objects 0-3, mover
+mode 1, CF/F503) rose on another curve from each ring's second leg on. `--monitor 7EA250:8` against the port's
+CT_FIELD_MEMMON: object 0 the same; objects 1-3 the cartridge's Y `5F 59 53 4E 48 44 40 3C` against the port's
+`5C 53 4A 43 3B 36 31 2C` -- the slide's part equal, the hop's height taken twice.
+
+The mode-1 object mover adds the hop's height `$A99A` once or twice by the flag `$AA1A,slot*2` (CF/F5C4 / CF/F5EA `LDA
+$AA1A,Y / BEQ` -> twice), and the arm writes that flag from `$90`: C1/64A1 `LDA $A2B6 / ASL / TAX / LDA $90 / STA
+$AA1A,X`. Op 98 stores `$90` from its operand at its entry (C1/629B `INY / LDA [$E6],Y / STA $90`), and a parked 98 is
+re-entered every frame, so it re-stores it. Op 99 does not: C1/672E `STZ $8F / LDA $5D9E / STA $A2B0 / LDA $5D9F / STA
+$A2B2 / LDA #02 / STA $8E / JMP C1/62AA` joins 98's body past the store (9B: C1/674A -> C1/6730; op 11: C1/4FD1; op
+10: C1/4FBF -- none stores `$90`). The loop's C1/4212 leaves 06 in `$90` before the tracks each frame.
+
+Measured, the cartridge (`--monitor 7EAA1A:8 --writer`): the rings' earlier legs arm `$AA1A` = 00 through
+f1051; the next legs arm `$AA1A` = 06 by C1:64AE at f1063, f1064, f1068 and f1072 -- one ring a visit, each
+reading the loop's 06 although the rings before it are parked on their own leg. (That these legs are stored-point ops is read off the
+fix: it touches only those ops and makes every picture the cartridge's; the script's bytes were not decoded here.)
+
+The port keeps the mm a parked 98/9A re-stores (`ascMv90[t]`) and never dropped it when the track went on to a 99: ring
+1's re-visits put ring 1's old 00 back into `$90`, and rings 2-4 armed with 00. Fix (src/battle_script.c): the
+stored-point ops 11 / 99 / 9B / 9D and op 10 set `ascMv90[t] = -1`. After: 0 differing pictures.

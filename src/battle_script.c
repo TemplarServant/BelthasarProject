@@ -1847,6 +1847,10 @@ void battleAscTick(CtBattleHost* h, int rel) {
           // is mode 0, no hop. battle_tech_cyclone_choreography.md.
           int lx, ly; battleAscGetPos(h, t, &lx, &ly);
           gx = h->mem[0x5D80 + 0x1E]; gy = h->mem[0x5D80 + 0x1F];
+          // These entries never store $90 (C1/672E `STZ $8F / LDA $5D9E ..` -> C1/62AA, past op 98's C1/629E `STA $90`;
+          // C1/674A -> C1/6730; op 11's C1/4FD1): a track parked here re-stores nothing on its re-visits, so the mm of
+          // an earlier 98/9A of the same track is dropped.
+          h->ascMv90[t] = -1;
           h->mem[0xA2B0] = (uint8_t)gx; h->mem[0xA2B2] = (uint8_t)gy;   // C1/4FD1-4FDA / C1/6730-6739: the pair, as a resolve's
           if (op == 0x9D) battleAscQuarterGoal(lx, ly, &gx, &gy);    // C1/62E4-62EF / C1/6425-6430 -> C1/6549
           battleAscSlideArm(h, t, gx, gy);
@@ -1928,6 +1932,7 @@ void battleAscTick(CtBattleHost* h, int rel) {
           int lx, ly; battleAscGetPos(h, t, &lx, &ly);               //   $A2B0/$A2B2 = xx/yy, $8E = 3, then C1/4FED)
           gx = a1; gy = a2;
           h->mem[0xA2B0] = (uint8_t)gx; h->mem[0xA2B2] = (uint8_t)gy;   // C1/4FC2 / C1/4FC8
+          h->ascMv90[t] = -1;                                        // (op 10 stores no $90 either: C1/4FBF)
           battleAscSlideArm(h, t, gx, gy);
           if (t >= 8) { h->ascHead[t] = battleAtan2(lx, ly, gx, gy) & 0xFF; battleAscHeadMirror(h, t); }   // C1/50C2: the bearing as its heading ($A5B5,Y)
           h->ascHopOn[t] = 0;
