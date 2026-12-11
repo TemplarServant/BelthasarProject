@@ -95,4 +95,11 @@ void CtAssetsClose(CtAssets* a);
 int CtAssetsRomFree(const CtAssets* a);
 int CtAssetsFileRomFree(const char* path);
 
+#define CT_ASSET_REVISION       38  // id 0: the revision of the extractor that made the container, u64 little-endian
+                                    //   (tools/gen/data_revision.py: a hash of the extractor's own files)
+// 1 when the container at `path` was made by the extractor this build goes with (src/data_revision.h). An older setup's
+// data -- another revision, or none: a container from before the stamp -- is 0, and the start runs the setup again:
+// what such a container lacks (a ROM range a later extractor added) would read as zero with no dump beside it.
+int CtAssetsFileCurrent(const char* path);
+
 #endif

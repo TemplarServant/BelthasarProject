@@ -76,6 +76,8 @@ T_SND_MISC = 34    # id 0: [song count u8] + the song-exception list ($C7:0AD8, 
                    # id 1: FD/C1EE's HDMA program as the loader clock reads it: DMAP x8, set A tables x8, set B x8 (u16)
 T_TABLE = 37       # id = a ROM table's start file offset: its bytes (pack_tables: each table's extent from the code
                    #   that reads it, or by the closure over every location); src/romview.h serves the reads it covers
+T_REVISION = 38    # id 0: the extractor's revision, u64 (tools/gen/data_revision.py): the launcher makes the data again
+                   #   when it is not the build's (src/assets.c CtAssetsFileCurrent)
 T_LZ = 36          # id = an LZ stream's ROM file offset: [out len u32][cost $7E u32][cost $7F u32] + the stream decompressed
                    #   (saves/lz_pack.bin, tools/gen/lz_pack.py: ct.exe --lzpack over the ROM's own pointer tables)
 
@@ -775,11 +777,16 @@ def pack_world(rom, T):
     if os.path.exists(nm):                            #   a crop from the oracle (tools/gen/ct_namemsg.py)
         yield (T_NAMEMSG, 0, open(nm, 'rb').read())
 
+def pack_revision(rom, T):
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'gen'))
+    import data_revision
+    yield (T_REVISION, 0, struct.pack('<Q', data_revision.revision()))
+
 PACKERS = [pack_scene_palettes, pack_sprite_palettes, pack_scene_headers,
            pack_pal_anims, pack_tileset12, pack_tileset3, pack_maps,
            pack_strings, pack_dialogue, pack_portraits, pack_namesprites, pack_menufont,
            pack_actors, pack_collision, pack_exits, pack_sprite_anims, pack_font, pack_mover,
-           pack_sprites, pack_scripts, pack_world, pack_sound, pack_lz, pack_tables]
+           pack_sprites, pack_scripts, pack_world, pack_sound, pack_lz, pack_tables, pack_revision]
 
 def build(rom):
     T = {

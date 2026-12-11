@@ -107,6 +107,8 @@ def check():
     if run([sys.executable, 'tools/gen/pack_tables.py', 'check']).returncode:
         print('gen-check: src/tables/ is stale -- python tools/gen/pack_tables.py headers')
     bad = 0
+    if run([sys.executable, 'tools/gen/data_revision.py', 'check']).returncode:   # (it prints its own line)
+        bad += 1
     saved = {}                                                # every output's bytes in the tree, put back at the end
     gens = sorted(generators(), key=lambda g: stage_of(g) != 'assets')
     try:

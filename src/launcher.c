@@ -59,11 +59,16 @@ static int tablesThere(const char* dir) {          // inside ct_assets.dat (the 
   if (!CtDataPackFileHasTables(p)) snprintf(p, sizeof p, "%sct_tables.dat", dir);
   return CtDataPackFileMatches(p);
 }
+static int assetsCurrent(const char* dir) {        // made by this version's extractor (the stamp, assets.h): an older
+  char p[1200];                                    // setup's data runs the setup again
+  snprintf(p, sizeof p, "%sct_assets.dat", dir);
+  return CtAssetsFileCurrent(p);
+}
 #endif
 int CtLauncherReady(const CtLauncher* L) {
   return readable(L->data, "ct_assets.dat") && (romFreeAssets(L->data) || readable(L->data, ROM_NAME))
 #ifdef CT_DATAFREE
-         && tablesThere(L->data)
+         && tablesThere(L->data) && assetsCurrent(L->data)
 #endif
       ;
 }
@@ -117,7 +122,7 @@ static void takeOldData(const CtLauncher* L) {
   snprintf(from, sizeof from, "%sct_assets.dat", old);
   int current = CtAssetsFileRomFree(from);
 #ifdef CT_DATAFREE
-  current = current && CtDataPackFileHasTables(from) && CtDataPackFileMatches(from);
+  current = current && CtDataPackFileHasTables(from) && CtDataPackFileMatches(from) && CtAssetsFileCurrent(from);
 #endif
   if (current) {
     snprintf(to, sizeof to, "%sct_assets.dat", L->data);
