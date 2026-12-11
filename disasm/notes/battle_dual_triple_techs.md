@@ -473,8 +473,10 @@ byte-identical to today). Clear the owner's and partners' queue records.
 
 - **O1.** The "Comb" label inputs `$95F1`, `$A115` and `$A117`: semantics not derived. All fixtures have
   `$95F1 = 1` and `$A117 = 0`.
-- **O2.** Tech 0x74 (Grand Dream) greys unless `$1C48[$A0FF] == 0x42` (C1/0FE3-0FEF). The meaning of `$A0FF` and
-  `$1C48` is not derived and not measured.
+- **O2 (closed 2026-12-11).** Tech 0x74 greys unless `$1C48[$A0FF] == 0x42` (C1/0FE3-0FEF). `$A0FF` = Frog's seat x 5
+  (CC/E604 `STX $A0FF`, CC/E64D-E656 x5) and `$1C48 + seat*5` = that seat's equipped weapon (FD/AF04: 3DAF13 `LDA
+  $0029,X` / 3DAF2E `STA $1C48,X`). Measured on both sides: with Frog's sheet weapon (`$2769`) = 42 the triple is taken
+  (span 586); with his default weapon it stays grey and A does nothing.
 - **O3.** The meaning of flag bits 0-5 of +2 (CC/1ACC & 3F, e.g. 03 for Cyclone and Ice Sword 2) is not derived; they
   are carried into `$9EE5`.
 - **O4.** The dispatch abort (FD/A8A5 / FD/A93C, a participant disabled between confirm and dispatch) is ROM-read
@@ -525,10 +527,10 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
 
 `python tools/battle_ab.py combos 66,...,74`: each triple's participants as the party (only its learned bit, `$284D +
 (id - 66)` bit 7), the triple taken on GATO once all three are ready, both sides from the same WRAM, the cartridge under
-the rule. Fourteen are the cartridge's -- the action's rise (c777), the span, the monitored effect and every thumbnail at
+the rule. All fifteen are the cartridge's -- the action's rise (c777), the span, the monitored effect and every thumbnail at
 port P = cartridge P + 1 -- with spans 66: 708, 67: 736, 68: 457, 69: 327, 6A: 577, 6B: 878, 6C: 372, 6D: 314, 6E: 664,
-6F: 220, 70: 468, 71: 492, 72: 538, 73: 483. 74 (Frog+Marle+Robo) takes no action on either side under this drive (not
-looked into). Check `battle-triple-techs-vs-rule-cartridge`.
+6F: 220, 70: 468, 71: 492, 72: 538, 73: 483, 74: 586. 74 (Frog+Marle+Robo) took no action on either side until the staging
+equipped Frog's weapon 42 (`$2769`, the sheet's +29): rule 7 of sec. 4, O2 below. Check `battle-triple-techs-vs-rule-cartridge`.
 
 **71 (Lucca+Robo+Magus) had 32 pictures off** (port f1066-f1097, worst 1396 px): its four rings (effect objects 0-3, mover
 mode 1, CF/F503) rose on another curve from each ring's second leg on. `--monitor 7EA250:8` against the port's
@@ -550,3 +552,29 @@ fix: it touches only those ops and makes every picture the cartridge's; the scri
 The port keeps the mm a parked 98/9A re-stores (`ascMv90[t]`) and never dropped it when the track went on to a 99: ring
 1's re-visits put ring 1's old 00 back into `$90`, and rings 2-4 armed with 00. Fix (src/battle_script.c): the
 stored-point ops 11 / 99 / 9B / 9D and op 10 set `ascMv90[t] = -1`. After: 0 differing pictures.
+
+
+## The five duals that were not the cartridge's picture (2026-12-11)
+
+`python tools/battle_ab.py combos` (all sixty, on GATO): 54 had every picture; 47, 4A, 56, 5B and 61 did not (span and
+effect the cartridge's on all five).
+
+**5B (Robo+Frog) and 61 (Ayla+Frog): one picture, the bubble's last (5B port f1083, 191 px; 61 f1085, 182 px) -- FIXED.**
+The port drew the ring once at the combatant's foot; the cartridge keeps it where it rose. The track's last op is 1C
+(C1/5694: `LDX $A2B6 / STA $A437,X` -- the object follows combatant `$A014[rr]`). The links are the IRQ chain's (CF/ECC2,
+CF/E753: `LDA $A437,X / BMI` skip, else `LDA $1D0C,Y / STA $A240,X`, `LDA $1D23,Y / STA $A250,X`) and the script is the
+main loop's, after the frame's chain. Measured on 5B (`--monitor 7EA437:1,7EA250:2 --writer`): C1:56B3 stores `$A437` = 00
+at f1082, CF:ECED moves `$A250` 66 -> 93 at f1083; the port's CT_FIELD_MEMMON had both on f1082. The object is gone
+before another compose, so the cartridge never shows the linked point. The port ran battleFxObjFollow after the frame's
+script with the link just stored. Fix (src/battle_script.c): the pass reads `$A437` as it stood at the tick's start
+(before the script), so a link 1C stores is followed from the next frame and one 1D clears is still followed this frame.
+Check `battle-dual-techs-new-link-waits-a-frame-vs-rule-cartridge`.
+
+**4A (Marle+Lucca, 173 pictures, at most 6 columns at the left edge), 56 (Lucca+Robo, 2 pictures, the right edge's
+column) and 47 (Ayla+Crono, 6 pictures, the top two lines) -- OPEN, the picture's edge.** The effect moves the arena's
+layers by line (the wave) or whole (the shake); the columns that enter at the edge are the tilemap's hidden ones (64x32,
+`$6000`..). The port's tilemap words there are the cartridge's (CT_SHOTS_RING against the `--peek` VRAM at the fight's
+end: 0 words differ on BG1-BG3), but GATO's room is 16x16 tiles -- a 256-pixel canvas -- and the ring draws its margin
+only where the canvas has room beside the screen (scene.c CtFieldSceneSetRing: `nv.mx = (margin > 0 && W >= 256 + 32)`,
+`nv.my` likewise with 224 + 32): the rows the fight shifts (field.c, the arena's row draw) take the canvas's other side
+instead. Not derived further: the row draw is in field.c's main loop.

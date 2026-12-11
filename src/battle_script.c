@@ -1178,10 +1178,14 @@ static void battleAscHeadMirror(CtBattleHost* h, int t) {
   int c = (t >= 0 && t < 16) ? h->ascRole[t] : -1;
   if (c >= 0 && c < 11) h->mem[0xA5AA + c] = (uint8_t)h->ascHead[t];
 }
-static void battleFxObjFollow(CtBattleHost* h) {
+// `links` = $A437 as this frame's chain read it: before this iteration's script. Op 1C (C1/5694 `STA $A437,X`) is the
+// main loop's, after the frame's IRQ chain, so the object takes the point at the NEXT frame's chain (MEASURED, the rule's
+// cartridge, dual 5B: C1:56B3 stores $A437 = 00 at f1082, CF:ECED moves $A250 66 -> 93 at f1083); a link op 1D cleared
+// was still followed by this frame's chain.
+static void battleFxObjFollow(CtBattleHost* h, const uint8_t* links) {
   uint8_t* s = h->mem;
   for (int o = 7; o >= 0; o--) {                                   // CF/ECC5-ED13 (X = 7..0)
-    int link = s[0xA437 + o];
+    int link = links[o];
     if (link & 0x80) continue;                                     // CF/ECCE BMI
     int x, y;
     if (link & 0x40) {                                             // CF/ECEF-ED0E
@@ -1268,6 +1272,7 @@ void battleAscTick(CtBattleHost* h, int rel) {
   // oracle's `--monitor "7E5DBD:16" --diff` ($5DBD + 4*track = the cursor, C1:4CEF its per-op writer).
   static int ipTr = -1; if (ipTr < 0) { const char* e = getenv("CT_BATTLE_ASCIP"); ipTr = (e && *e) ? 1 : 0; }
   uint32_t ipWas[16]; memcpy(ipWas, h->ascIp, sizeof ipWas);
+  uint8_t linkWas[8]; memcpy(linkWas, h->mem + 0xA437, sizeof linkWas);   // (the links the frame's chain reads: battleFxObjFollow)
   battleEffectMoverFrame(h);                                      // CF/EFED: the scratch objects' mover, once a frame
   battleAscMoverFrame(h, rel, tr);                                // ...and the tracks' slides and move-forwards (CF/EFAF)
   // CF/E756 JSR CF/ED18, the afterimage recorder: in the IRQ chain (CF/E74B, after the stepper and the links), i.e. before
@@ -2338,7 +2343,7 @@ void battleAscTick(CtBattleHost* h, int rel) {
   // CF/E753 `JSR CF/ECC2` -- the links, after this frame's movement -- then the compose (CF/E8AF): the port's movement
   // is complete here.
   battleLinkParts(h);                                              // CF/E75C: after this frame's movers (CF/E750)
-  battleFxObjFollow(h);
+  battleFxObjFollow(h, linkWas);
   if (!h->composeHeld) battleTrailCompose(h);                      // the compose's CF/E909-E91E -> CF/E92C (CF/E764's gate)
   // A script's teleport of an effect object (C1/5652-5664) is the main loop's, after this frame's IRQ chain: the links
   // (CF/ECC2) copied the point as it stood before it, so an object linked to it through bit 6 (CF/ECEF-ED0E) keeps
@@ -2347,7 +2352,7 @@ void battleAscTick(CtBattleHost* h, int rel) {
     uint8_t* s = h->mem;
     int pm = gFxPosScript & 0xFF;
     for (int o = 7; o >= 0; o--) {                                 // CF/ECC5-ED13's order (X = 7..0)
-      int link = s[0xA437 + o];
+      int link = linkWas[o];
       if ((link & 0x80) || !(link & 0x40)) continue;
       int k = link & 7;
       if (!(pm & (1 << k))) continue;

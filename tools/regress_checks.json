@@ -49895,7 +49895,7 @@
         "python",
         "tools/battle_ab.py",
         "combos",
-        "66,67,68,69,6A,6B,6C,6D,6E,6F,70,71,72,73",
+        "66,67,68,69,6A,6B,6C,6D,6E,6F,70,71,72,73,74",
         "-j3"
       ],
       "env": {},
@@ -49913,7 +49913,8 @@
         "combo 70 Marle+Lucca+Magus: cartridge up c777 span 468 | port up p777 span 468 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
         "combo 71 Lucca+Robo+Magus: cartridge up c777 span 492 | port up p777 span 492 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
         "combo 72 Frog+Robo+Ayla: cartridge up c777 span 538 | port up p777 span 538 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
-        "combo 73 Marle+Lucca+Ayla: cartridge up c777 span 483 | port up p777 span 483 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px"
+        "combo 73 Marle+Lucca+Ayla: cartridge up c777 span 483 | port up p777 span 483 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 74 Frog+Marle+Robo: cartridge up c777 span 586 | port up p777 span 586 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px"
       ],
       "pin": [
         "^combo [67][0-9A-F] "
@@ -49925,8 +49926,8 @@
         "saves/battle_re/gato_wait.state",
         "Chrono_Trigger_USA_SNES.sfc"
       ],
-      "note_pass": "fourteen triple techs (66-73), each by its three participants on GATO: the span, the effect and every picture are the rule's cartridge's",
-      "notes": "THE TRIPLE TECHS RUN (docs/ROADMAP.md M2, 2026-12-11; disasm/notes/battle_dual_triple_techs.md): no check ran one. tools/battle_ab.py combos stages each triple's participants as the party with only its learned bit ($284D + (id - 66) bit 7, C1/CCCB), opens the list once all three are ready and takes the triple on the default target, on both sides from the same WRAM. Fourteen of the fifteen are the cartridge's: the action's rise (c777), its span, the monitored effect and every thumbnail at the fight's one lag. 71 (Lucca+Robo+Magus) had the cartridge's span and effect but 32 pictures off (f1066-f1097, its four rings: worst 1396 px): each ring's second leg is `99` (slide to the stored point with a hop), whose amplitude flag `$AA1A` is the stale `$90` (C1/64A6 `LDA $90 / STA $AA1A,X`); op 99's entry C1/672E stores no `$90` (it joins op 98's body at C1/62AA, past C1/629E `STA $90`), so on the cartridge every ring reads the 06 the loop's C1/4212 leaves (`$AA1A` = 06 by C1:64AE at f1063 / 1064 / 1068 / 1072: the height once). The port's parked track re-stored the mm of its EARLIER op 98 (00) on each re-visit, so rings 2-4 armed with 00 (the height twice). Fixed in src/battle_script.c (the stored-point ops drop the track's kept mm). NOT HERE: 74 (Frog+Marle+Robo) takes no action on EITHER side under this drive (the harness's, not graded).",
+      "note_pass": "the fifteen triple techs (66-74), each by its three participants on GATO: the span, the effect and every picture are the rule's cartridge's",
+      "notes": "THE TRIPLE TECHS RUN (docs/ROADMAP.md M2, 2026-12-11; disasm/notes/battle_dual_triple_techs.md): no check ran one. tools/battle_ab.py combos stages each triple's participants as the party with only its learned bit ($284D + (id - 66) bit 7, C1/CCCB), opens the list once all three are ready and takes the triple on the default target, on both sides from the same WRAM. Fourteen of the fifteen are the cartridge's: the action's rise (c777), its span, the monitored effect and every thumbnail at the fight's one lag. 71 (Lucca+Robo+Magus) had the cartridge's span and effect but 32 pictures off (f1066-f1097, its four rings: worst 1396 px): each ring's second leg is `99` (slide to the stored point with a hop), whose amplitude flag `$AA1A` is the stale `$90` (C1/64A6 `LDA $90 / STA $AA1A,X`); op 99's entry C1/672E stores no `$90` (it joins op 98's body at C1/62AA, past C1/629E `STA $90`), so on the cartridge every ring reads the 06 the loop's C1/4212 leaves (`$AA1A` = 06 by C1:64AE at f1063 / 1064 / 1068 / 1072: the height once). The port's parked track re-stored the mm of its EARLIER op 98 (00) on each re-visit, so rings 2-4 armed with 00 (the height twice). Fixed in src/battle_script.c (the stored-point ops drop the track's kept mm). 74 (Frog+Marle+Robo) is grey unless Frog's weapon is item 42 (C1/0FE3-0FEF: `LDX $A0FF / LDA $1C48,X / CMP #42`, his seat x 5 and the weapon FD/AF04 stages from the sheet's +29): the staging equips it ($2769 = 42) and the triple runs, span 586, every picture.",
       "mutations": [
         {
           "file": "src/battle_command.c",
@@ -49945,6 +49946,41 @@
           "find": "          h->ascMv90[t] = -1;\n          h->mem[0xA2B0] = (uint8_t)gx; h->mem[0xA2B2] = (uint8_t)gy;   // C1/4FD1-4FDA",
           "replace": "          /* MUT: the kept mm stays */\n          h->mem[0xA2B0] = (uint8_t)gx; h->mem[0xA2B2] = (uint8_t)gy;   // C1/4FD1-4FDA",
           "why": "op 99 / 9B / 9D / 11 store no $90 (C1/672E -> C1/62AA): a track parked on one must not re-store its earlier 98's mm -- triple 71's rings 2-4 then arm with the height twice (32 pictures off)"
+        }
+      ]
+    },
+    {
+      "name": "battle-dual-techs-new-link-waits-a-frame-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_ab.py",
+        "combos",
+        "5B,61",
+        "-j2"
+      ],
+      "env": {},
+      "expect": [
+        "combo 5B Robo+Frog: cartridge up c778 span 526 | port up p778 span 526 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 61 Ayla+Frog: cartridge up c778 span 503 | port up p778 span 503 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px"
+      ],
+      "pin": [
+        "^combo (5B|61) "
+      ],
+      "tier": "full",
+      "timeout_s": 1200,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "duals 5B (Robo+Frog) and 61 (Ayla+Frog) on GATO: the span, the effect and every picture are the rule's cartridge's",
+      "notes": "AN EFFECT OBJECT'S NEW LINK IS THE NEXT FRAME'S (2026-12-11; disasm/notes/battle_dual_triple_techs.md): both duals end their bubble with op 1C (C1/5694 `STA $A437,X`: the object follows a combatant's foot). The op is the main loop's, after the frame's IRQ chain, so CF/ECC2 moves the object at the NEXT frame's chain -- MEASURED on 5B, the rule's cartridge: C1:56B3 stores $A437[0] = 00 at f1082, CF:ECED moves $A250 66 -> 93 at f1083, and the object is gone before another compose. The port ran the links after the frame's script with the link just stored: the ring stood one picture at the combatant's foot (5B f1083: 191 px, 61 f1085: 182 px). Fixed in src/battle_script.c (battleFxObjFollow reads the links as they stood before the frame's script).",
+      "mutations": [
+        {
+          "file": "src/battle_script.c",
+          "find": "  battleFxObjFollow(h, linkWas);\n",
+          "replace": "  battleFxObjFollow(h, h->mem + 0xA437);   /* MUT: the link the frame's script just stored */\n",
+          "why": "op 1C's link is read by the next frame's chain (CF/ECC2), not by the one before the script: the bubble's last picture shows it"
         }
       ]
     },
@@ -52001,7 +52037,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 655 check(s) read 242 state file(s): 231 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 656 check(s) read 242 state file(s): 231 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
