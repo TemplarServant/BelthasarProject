@@ -307,13 +307,20 @@ static unsigned battleDefenceE65Fx(const uint8_t* s, int tgt, int defsel) {
 }
 // C1/DCAD -- the target's `+0x1E &= F9` (DCB1-DCB6), then `(0x100 - $18) * $16 / 0x100` in C1/C90B's 16 x 16 and
 // C1/C92A's 32 / 16 (the difference wraps in 16 bits), + $B2BE & FF, and 0 -> 1 (DCF0-DCF6).
+// C1/DCEA `STA $AD89` and DCF0-DCF6 `LDX $AD89 / BNE / INX / STX $AD89`: every damage that leaves C1/DCAD is in the
+// work word `$AD89` (C1/EA6F's extras, the crit and C1/EBF8's staging go on from it).
+static int battleDcadStore(uint8_t* s, int dmg) {
+  dmg = battleDamageFloor(dmg);
+  battlePutW16(s, 0xAD89, dmg);
+  return dmg;
+}
 static int battleDcad(CtBattleHost* h, int tgt, unsigned base, unsigned def, int bonus) {
   uint8_t* s = h->mem;
   s[battleBlock(tgt) + 0x1E] &= 0xF9;
   unsigned m = (0x100u - def) & 0xFFFF;
   unsigned q = (unsigned)((((unsigned long long)(base & 0xFFFF) * m) >> 8) & 0xFFFF);
   q = (q + ((unsigned)bonus & 0xFF)) & 0xFFFF;
-  return q ? (int)q : 1;
+  return battleDcadStore(s, (int)q);
 }
 // C1/E42F -- the ladder's default: every $16 that is not 1..8 (C1/E428 `CMP #08 / BNE`), type 0 in the tables (GATO's
 // song, 70 class-2 records), after E63B: $2C = $AEEF * 1 * $30 / 18 (E479-E49B) and the bonus $B2BE (E49E-E4B1).
@@ -461,7 +468,7 @@ static int battleD2DE(CtBattleHost* h, int atk, int tgt) {
   if (legacy) {
     dmg += bonus;
     if (dmg < 0) dmg = 0;
-    dmg = battleDamageFloor(dmg);                                // C1/DCF0-DCF9 min-1 floor
+    dmg = battleDcadStore(s, dmg);                                // C1/DCF0-DCF9 min-1 floor
   } else {
     dmg = battleDcad(h, tgt, (unsigned)base, (unsigned)def, bonus);   // C1/DCAD
   }
@@ -547,7 +554,7 @@ static int battleComputeTechDamage(CtBattleHost* h, int atk, int tgt, int techId
     dmg = (base * (256 - def)) >> 8;                              // variance wrapper C1/DCB9 (/256 floor)
     dmg += bonus;                                                  // + $B2BE (C1/DCE0)
     if (dmg < 0) dmg = 0;
-    dmg = battleDamageFloor(dmg);                                 // min-1 floor (C1/DCF0-DCF9)
+    dmg = battleDcadStore(s, dmg);                                 // min-1 floor (C1/DCF0-DCF9)
     // No crit roll: Cyclone's damage is not doubled (battle_tech_slice.md T5), and a roll would advance $B3E6.
   } else if (battleIsPc(atk) && type == 3 && pow > 0) {          // (a2) PC magic tech -- the type-3 magic pipeline
     int ab = battleBlock(atk), tb = battleBlock(tgt);
@@ -564,7 +571,7 @@ static int battleComputeTechDamage(CtBattleHost* h, int atk, int tgt, int techId
     dmg = (base * (256 - def_eff)) >> 8;                         // top-level (256-def_eff)/256 floor
     dmg += battleRng(s, rom, mag * 77 / 256);                    // C1/C063 variance range floor(magic*77/256) + AF22
     if (dmg < 0) dmg = 0;
-    dmg = battleDamageFloor(dmg);                                // min-1 floor (C1/DCF0-DCF9)
+    dmg = battleDcadStore(s, dmg);                                // min-1 floor (C1/DCF0-DCF9)
     // No crit roll: magic techs do not roll the crit stream ($B3E6 untouched).
   } else if (battleIsPc(atk) && type == 6) {                     // (a3) C1/E369-E3CA: the HP-deficit formula (Frog Squash)
     int ab = battleBlock(atk), tb = battleBlock(tgt);
@@ -609,7 +616,7 @@ static int battleComputeTechDamage(CtBattleHost* h, int atk, int tgt, int techId
     (void)tb;
     dmg = (int)((((unsigned)base * (unsigned)((0x100 - def_eff) & 0xFFFF)) >> 8) & 0xFFFF);
     dmg = (dmg + (bonus & 0xFF)) & 0xFFFF;                         // C1/DCE0 `LDA $B2BE / AND #00FF / ADC $AD89`
-    dmg = battleDamageFloor(dmg);                                  // min-1 floor (C1/DCF0-DCF9)
+    dmg = battleDcadStore(s, dmg);                                  // min-1 floor (C1/DCF0-DCF9)
   } else if (battleIsPc(atk) && type == 5 && pow > 0) {          // (a4) C1/E2DA-E368, the type-5 formula (Ayla's kicks)
     // The formula the PC physical path runs for Ayla's weapon (battleComputeDamage), with the tech's power:
     // $0A = +0x36 * 16 (E2E1), $30 = (+0x12)^2 / 5 (E2F7), (* POW) / 20 (E31A-E337), bonus rand(0 .. +0x12 / 3) (E34D).
@@ -1304,6 +1311,7 @@ static void battleStageEBF8(uint8_t* s, int tgt, int value, int flag) {
   int y = s[0xB2C7] * 0x2C + tgt * 4;
   if (y + 3 >= 0x84) return;
   s[0xB328 + y] = (uint8_t)value; s[0xB329 + y] = (uint8_t)(value >> 8); s[0xB32B + y] = (uint8_t)flag;
+  battlePutW16(s, 0xAD89, value & 0xFFFF);                         // (EC0C `STA $AD89`: the word the slot took stays there)
 }
 // C1/D508 -- the target's "last hit by" record: $B192 + tgt*4 := $B18E..$B191.
 static void battleLastHitD508(uint8_t* s, int tgt) {
@@ -1317,7 +1325,11 @@ static void battleMissE8E2(CtBattleHost* h, int tgt, int v1A, int v1C) {
   uint8_t* s = h->mem;
   int a = (v1C == 1) ? (v1A & 0x40) : (v1A & 0x80);               // E8E2-E8F5
   battleShowRecordPut(s, tgt, 0, 5);                               // E8FE-E90D / E92D-E93C / E956-E965
+  // (E910-E91A stages `$AD89` as it stands -- the routine loads no value -- under the no-apply flag 20; the port's slot
+  //  takes 0, and the work word is left as it was.)
+  int ad89 = battleW16(s, 0xAD89);
   battleStageEBF8(s, tgt, 0, 0x20);                                // E910-E91A
+  battlePutW16(s, 0xAD89, ad89);
   if (a) s[0xAE94] |= 0x40;                                        // E91D-E922 / E94C-E951
 }
 // C1/DB5E -- the cure: $16 bit 7 un-deads (`+0x1D &= 7F`), then +0x1D &= C0, +0x1E := 0, +0x1F &= C2, and a PC
