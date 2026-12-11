@@ -168,6 +168,18 @@ loads them at startup from the table pack the setup makes from your dump: inside
   is hashed on both sides), relocations that are not exactly the build's pointer members, another set of `#define`s, a
   compiled-in `#define` whose value differs from the one in your headers, and a run-time one whose value does not fit
   its type. It says why and exits; it never runs on a partial or shifted table.
+- **The data's revision stamp.** The loader's checks say the tables are laid out for this build; they do not say the
+  data was made by this version's extractor, and the layout stayed the same over many releases while the extractor
+  grew (the ROM ranges of `assets/rom_closure*.py`). An older setup's container then passed, and what it lacked read as
+  zero with no dump beside it. So `assets/extract_assets.py` writes a stamp into `ct_assets.dat` (entry type 38): a
+  hash of the extractor's own files -- `assets/*.py`, `tools/gen/*.py`, `tools/gen/manifest*.json`; empty lines and
+  whole-line comments do not count. The build carries the same value in `src/data_revision.h` (committed; after a
+  change to those files, `python tools/gen/data_revision.py write`; the suite's `data-revision-header-current` fails on
+  a stale one). The start of a data-free Belthasar (`CtLauncherReady`, the Android start) asks
+  `CtAssetsFileCurrent`, and a container with another stamp or none runs the setup again: once for every player on
+  the first version that has the stamp, then at each release whose extractor changed. A developer's build and the
+  headless runs do not ask. `ct.exe --datastamp <file>` answers for any container. Not in the hash: the oracle's
+  source and the recipes the captures come from.
 - **The proof.** `python tools/gen/tables_proof.py` (a tree that holds the generated headers) packs `src/data/*.h`,
   loads the pack into the data-free storage with the loader the data-free `Belthasar` links, and compares every table
   with the same table compiled from the real header, byte for byte and padding included (a pointer by its string), and

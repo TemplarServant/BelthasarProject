@@ -60,7 +60,8 @@ int CtAndroidConfigure(int* outArgc, char*** outArgv) {
                   : !readable(data, ASSETS_NAME) ? "missing"
                   : !assetsOk(data) ? "ct_assets.dat is damaged or not one"
                   : !CtAssetsFileRomFree(ap) ? "an older ct_assets.dat that needs the ROM -- make a new one"
-                  : !tablesThere(data) ? "its tables are missing or from another version -- make a new one with this Belthasar" : NULL;
+                  : !tablesThere(data) ? "its tables are missing or from another version -- make a new one with this Belthasar"
+                  : !CtAssetsFileCurrent(ap) ? "it was made by another version's setup -- make a new one with this Belthasar" : NULL;
   if (bad) {
     char msg[1200];
     snprintf(msg, sizeof msg, "The game needs %s in\n%s\n(%s).\n\nOpen the app again to choose it "

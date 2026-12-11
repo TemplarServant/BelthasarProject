@@ -88,6 +88,13 @@ On Linux the Python is the player's `python3` unless `--python DIR` names one to
 The scanner's two controls: the developer's `src/data/*.h` (tables made from the ROM) must come out NOT CLEAN, and an
 executable with 64 ROM bytes inside must be found.
 
+## The data's revision
+
+A release whose extractor changed asks every player for a new setup (the data's revision stamp,
+[ROM.md](ROM.md#the-data-free-belthasar)): their `ct_assets.dat` carries the revision of the extractor that made it, and
+the launcher shows the setup screen when it is not the build's. Say so in the release notes when `src/data_revision.h`
+changed since the last release (`git diff <last tag> -- src/data_revision.h`); the save and the options are kept.
+
 ## The setup screen
 
 The setup the screen runs also makes `ct_wide.dat` when the player has the Steam release installed (the widescreen's

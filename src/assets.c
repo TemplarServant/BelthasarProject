@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "assets.h"
+#include "data_revision.h"
 
 static uint32_t rd32(const uint8_t* d) {
   return (uint32_t)d[0] | ((uint32_t)d[1] << 8) | ((uint32_t)d[2] << 16) | ((uint32_t)d[3] << 24);
@@ -77,6 +78,17 @@ int CtAssetsRomFree(const CtAssets* a) {
     if ((uint32_t)(e[0] | e[1] << 8 | e[2] << 16 | (uint32_t)e[3] << 24) == CT_ASSET_TABLE) return 1;
   }
   return 0;
+}
+int CtAssetsFileCurrent(const char* path) {
+  CtAssets a;
+  if (!CtAssetsOpen(&a, path)) return 0;
+  uint32_t n = 0;
+  const uint8_t* b = CtAssetGet(&a, CT_ASSET_REVISION, 0, &n);
+  uint64_t rev = 0;
+  for (int i = 0; b && n == 8 && i < 8; i++) rev |= (uint64_t)b[i] << (8 * i);
+  int r = b && n == 8 && rev == CT_DATA_REVISION;
+  CtAssetsClose(&a);
+  return r;
 }
 int CtAssetsFileRomFree(const char* path) {
   CtAssets a;

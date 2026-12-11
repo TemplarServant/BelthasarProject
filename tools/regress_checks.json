@@ -17,6 +17,59 @@
       "notes": "src/tables/ (the headers the engine includes the generated tables through, their data-free declarations, the storage and its layout asserts) is what tools/gen/pack_tables.py makes from today's shapes. A stale src/tables/ means a data-free Belthasar would declare a table the shapes no longer have, or refuse every pack (docs/ROM.md, 'The data-free Belthasar')."
     },
     {
+      "name": "data-revision-header-current",
+      "argv": [
+        "python",
+        "tools/gen/data_revision.py",
+        "check"
+      ],
+      "inputs": [],
+      "expect": [
+        "data_revision: src/data_revision.h current"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "THE DATA'S REVISION STAMP (tools/gen/data_revision.py; docs/ROM.md): src/data_revision.h carries the hash of the extractor's own files (assets/*.py, tools/gen/*.py, tools/gen/manifest*.json; empty lines and whole-line comments do not count), the value assets/extract_assets.py writes into ct_assets.dat as the entry (38, 0). A stale header means a build that accepts another extractor's data, or refuses its own. After any change to those files: python tools/gen/data_revision.py write. Why it exists: the launcher asked only for the tables' layout (ctTableSetHash, the same from 2026-11-11 on) while the extractor's ROM ranges grew each release, so an older setup's data passed and its missing ranges read as zero (issue #67's investigation, 2026-12-10).",
+      "mutations": [
+        {
+          "file": "tools/gen/data_revision.py",
+          "find": "PATTERNS = ('assets/*.py', 'tools/gen/*.py', 'tools/gen/manifest*.json')\n",
+          "replace": "PATTERNS = ('tools/gen/*.py', 'tools/gen/manifest*.json')   # MUT: assets/ out of the hash\n",
+          "why": "the extractor's own files (assets/extract_assets.py, the rom_closure ranges) are in the hash: without them a grown closure asks nobody for a new setup"
+        }
+      ]
+    },
+    {
+      "name": "data-revision-stamp-read-by-the-build",
+      "argv": [
+        "python",
+        "tools/data_stamp_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "datastamp: ct_assets.dat current; one bit turned NOT current; no stamp NOT current"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "THE BUILD'S SIDE OF THE STAMP (src/assets.c CtAssetsFileCurrent, asked through `ct.exe --datastamp`; the launcher's CtLauncherReady and takeOldData and the Android start make the same call in a data-free build): today's ct_assets.dat is current, a copy with one bit of the stamp turned is not, and a copy with no stamp entry -- every container made before 2026-12-11 -- is not, so the start runs the setup again. Seen by hand on the data-free Belthasar (CT_DATAFREE=1): a folder with today's container reaches the title, one with the container of before the stamp stays in the setup.",
+      "mutations": [
+        {
+          "file": "src/assets.c",
+          "find": "  int r = b && n == 8 && rev == CT_DATA_REVISION;\n",
+          "replace": "  int r = b && n == 8;   /* MUT: any stamp passes */\n",
+          "why": "the stamp's VALUE is compared: another extractor's container (one bit turned) is not current"
+        },
+        {
+          "file": "src/assets.c",
+          "find": "  int r = b && n == 8 && rev == CT_DATA_REVISION;\n",
+          "replace": "  int r = !b || (n == 8 && rev == CT_DATA_REVISION);   /* MUT: no stamp passes */\n",
+          "why": "a container from before the stamp has no entry and must be made again -- that is every player's data on the first version with the stamp"
+        }
+      ]
+    },
+    {
       "name": "tables-pack-inside-assets-identical",
       "argv": [
         "python",

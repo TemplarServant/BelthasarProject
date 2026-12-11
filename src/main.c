@@ -15431,6 +15431,13 @@ static int ctOracleOnlyRefuse(void) {
 
 int main(int argc, char** argv) {
 #ifndef CT_ORACLE_ONLY   // the translated stages and the native sequences: not the cartridge's modes
+  // --datastamp <ct_assets.dat>: was this container made by the extractor this build goes with (assets.h
+  // CtAssetsFileCurrent, the test the launcher makes before it starts the game)?
+  if (argc == 3 && !strcmp(argv[1], "--datastamp")) {
+    int cur = CtAssetsFileCurrent(argv[2]);
+    printf("datastamp: %s\n", cur ? "current" : "NOT current (another extractor's, or from before the stamp)");
+    return cur ? 0 : 1;
+  }
   if (argc == 3 && !strcmp(argv[1], "--mixreplay")) return runMixReplay(argc, argv);
   if ((argc == 3 || argc == 4) && !strcmp(argv[1], "--mixfuzz")) return runMixFuzz(argc, argv);
   if (argc == 4 && (!strcmp(argv[1], "--hdmabuild") || !strcmp(argv[1], "--hdmabuildxlat"))) return runHdmaBuild(argc, argv);

@@ -15,7 +15,8 @@ touch controls are drawn over the picture, and a Bluetooth or USB controller wor
   the tables inside (`tools/gen/pack_tables.py into`) -- and, when it found a Steam copy, `ct_wide.dat` (the Steam
   margins, [WIDESCREEN.md](WIDESCREEN.md)). Those two and the battery save `ct_sram.srm` are all the app takes; it never
   takes the ROM, which only the setup reads. The app and the desktop setup should be the same release: a container
-  whose tables are laid out for another version is refused with a message.
+  whose tables are laid out for another version, or that another version's setup made (the data's revision stamp,
+  [ROM.md](ROM.md#the-data-free-belthasar)), is refused with a message.
 - **Each file is known by its content and checked before it is kept** (`SetupActivity`): a ROM-free `ct_assets.dat`
   (the header and directory, as `CtAssetsOpen`; the tables inside, or an earlier setup's `ct_tables.dat` beside it), a
   `ct_wide.dat` (`CTWD`, version 3), a save's 8192 bytes. A file that fails is dropped with the reason, the one already
