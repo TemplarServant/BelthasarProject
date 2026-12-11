@@ -58124,9 +58124,9 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "    if (etype != 3 && h->ascOn && h->ascPmPose[3 + slot] >= 0) {\n",
-          "replace": "    if (0) {   /* MUT: ignore what the script publishes; the idle walk's pose through the action */\n",
-          "why": "the picture is the published pose: once the script plays, GATO's attack cells -- not the idle walk's pose through the whole action (the rear-up ladder this mutation used to bring back went with GATO's own renderer, 2026-12-10)"
+          "find": "    int rest = etype == 3 ? pub : h->mvInited ? BT_IDLEPUB(h, slot) : pub;\n    // The acting enemy's cells come from the live anim script (battle_enemy_anim_script.md), so an enemy with no\n    // dedicated renderer animates its attack too.\n    if (etype != 3 && h->ascOn && h->ascPmPose[3 + slot] >= 0) {\n",
+          "replace": "    int rest = 0; (void)pub;   /* MUT: the staging's pose, whatever $9907 publishes */\n    // The acting enemy's cells come from the live anim script (battle_enemy_anim_script.md), so an enemy with no\n    // dedicated renderer animates its attack too.\n    if (0) {   /* MUT: and the script's own pose ignored */\n",
+          "why": "the picture is the published pose: once the script plays, GATO's attack cells -- not the idle walk's pose through the whole action (the staging's pose 0 drawn whatever `$9907` and the script publish; the script branch alone does not move this picture -- `$9907` carries the same pose -- so the mutation takes both reads)"
         }
       ]
     },
@@ -58170,9 +58170,9 @@
         },
         {
           "file": "src/battle_draw.c",
-          "find": "    if (etype != 3 && h->ascOn && h->ascPmPose[3 + slot] >= 0) {\n",
-          "replace": "    if (0) {   /* MUT: ignore what the script publishes; the idle walk's pose through the action */\n",
-          "why": "the picture is the published pose: once the song's script plays, its cells -- not the idle walk's pose through the song (the song ladder this mutation used to bring back went with GATO's own renderer, 2026-12-10)"
+          "find": "    int rest = etype == 3 ? pub : h->mvInited ? BT_IDLEPUB(h, slot) : pub;\n    // The acting enemy's cells come from the live anim script (battle_enemy_anim_script.md), so an enemy with no\n    // dedicated renderer animates its attack too.\n    if (etype != 3 && h->ascOn && h->ascPmPose[3 + slot] >= 0) {\n",
+          "replace": "    int rest = 0; (void)pub;   /* MUT: the staging's pose, whatever $9907 publishes */\n    // The acting enemy's cells come from the live anim script (battle_enemy_anim_script.md), so an enemy with no\n    // dedicated renderer animates its attack too.\n    if (0) {   /* MUT: and the script's own pose ignored */\n",
+          "why": "the picture is the published pose: once the song's script plays, its cells -- not the idle walk's pose through the song (the staging's pose 0 drawn whatever `$9907` and the script publish; the script branch alone does not move this picture -- `$9907` carries the same pose -- so the mutation takes both reads)"
         }
       ]
     },
