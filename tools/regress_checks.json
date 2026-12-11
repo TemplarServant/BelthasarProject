@@ -49985,6 +49985,40 @@
       ]
     },
     {
+      "name": "battle-action-exit-clears-the-objects-before-the-wipe-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_ab.py",
+        "tech",
+        "4",
+        "3"
+      ],
+      "env": {},
+      "expect": [
+        "tech char4 #3: cartridge up c718 span 465 | port up p718 span 465 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px"
+      ],
+      "pin": [
+        "^tech char4 #3: "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "Frog's tech 24 on GATO: the span, the effect and every picture are the rule's cartridge's (the sparkle is gone on the exit's frame)",
+      "notes": "THE ACTION LOOP'S EXIT SWITCHES THE EFFECT OBJECTS OFF A FRAME BEFORE THE WIPE (2026-12-11). After the script's op 01 the loop falls to C1/40D3 (the FF post), waits at C1/40E1 while `$5D9B`, then C1/40EF `STZ $AB4E` and C1/40F2-40F9 `LDX #0027 / STZ $A1A8,X / DEX / BPL` (the objects' modes `$A1A8`, timers `$A1B0`, `$A1B8`.., 0x28 bytes), C1/40FB-4114, the wait C1/4116 and CC/F06B's wipe. MEASURED on the rule's cartridge, Frog's 24 (`--monitor 7EA1A8:4,7EA240:2,7E9876:1 --writer`): `$9876` = 01 by C1:4D03 at f1178, `$A1A8` 00 02 02 02 -> 00 by C1:40F8 at f1179, `$A240` -> 0000 by CC:F07A at f1180. The port had only the wipe's clear (both at f1180), so an object whose animation still had a cell was drawn once more: one picture, port f1181, a sparkle of 41 px at (145..155, 128..138). Fixed in src/battle.c (the exit's tail: the clear on the frame the `$5D9B` re-test passes).",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "      else if (rel == e2) { s[0xAB4E] = 0; memset(s + 0xA1A8, 0, 0x28); }\n",
+          "replace": "      /* MUT: the objects stay on until the wipe */\n",
+          "why": "C1/40F2-40F9 clears $A1A8.. one frame before CC/F06B: the tech's last sparkle is not drawn on that frame"
+        }
+      ]
+    },
+    {
       "name": "battle-tech-life-revives-a-dead-ally-vs-rule-cartridge",
       "argv": [
         "python",
@@ -52089,7 +52123,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 666 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 667 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
