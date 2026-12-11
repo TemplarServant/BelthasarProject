@@ -91,7 +91,6 @@ void battleDemoTurn(CtBattleHost* h) {
   h->demoSeat = seat;
   if (tgt < 0) return;                                                          // $AF23 -> C1/BC5A
   h->demoPass = 1;
-  for (int k = 0; k < 3; k++) h->pcInTurn[k] = 1;   // every seat's record is non-zero: C1/854F skips them all
   battleCommitDemoTech(h, who, rec[6], tgt);
 }
 
@@ -256,11 +255,8 @@ static void battleCommitPcAction(CtBattleHost* h, int atk) {
     { int x = s[0x9F36] | (s[0x9F37] << 8);              //   C1/1685-1688 `LDX $9F36 / DEC $1583,X`
       if (x < 0x500) s[0x1583 + x]--; }
     s[0x9920] = 0xFF;                                     //   C1/168B-168D: the list's next open redraws its arrows
-    // C1/1690-169B `$80 = 40 / $84 = $9F35 / $82 = FF`, then C1/16E6-1710 into the chooser's record (X = CC/FAF0[$95D5],
-    // seat x 7): +1 = $80 | $9F38,Y (the item marker), +5 = $82, +6 = $84 (the id) -- not seat 0's: a Revive chosen by
-    // another seat left seat 0's marker for the victory's C1/B6D1 to refund (leg 135).
-    { int r = 0x93EE + atk * 7;
-      s[r + 1] = (uint8_t)(0x40 | s[0x9F38 + atk]); s[r + 5] = 0xFF; s[r + 6] = (uint8_t)itemId; }
+    // (C1/1690-169B's `$80 = 40 / $84 = $9F35 / $82 = FF` go into the chooser's record below -- not seat 0's: a Revive
+    // chosen by another seat left seat 0's marker for the victory's C1/B6D1 to refund, leg 135.)
     if (!s[0xA0D5]) {                                    //   C1/169D-16A5: with the item cursor memory off ($A0D5 =
       s[0x95E5] = 0; s[0x95E6] = 0;                      //   0) STZ $95E5 / STZ $95E6; with it on the list reopens
                                                          //   where it was
@@ -309,6 +305,20 @@ static void battleCommitPcAction(CtBattleHost* h, int atk) {
     s[0xA6DD] = (nh >= 0) ? (uint8_t)nh : 0xFF;
     s[0x95D5] = (nh >= 0) ? (uint8_t)nh : 0xFF; }         // advance head/current ($A6DD/$95D5, C1/1732/1735)
   s[0xA862] = 0; s[0x99E0] = 0;                           // C1/1745 STZ $A862 / C1/1748 STZ $99E0 (the Wait gate drops)
+  // C1/16DA-16F2 and C1/1713: the chooser's seat into the confirm FIFO at `$99D8`, its record's first byte from queued
+  // (81) to confirmed (`AND #7F / ORA #40`: 41), `INC $99D8`.
+  // The rest of the record, C1/16F5-1710: +1 = `$80 | $9F38,Y` (the command's class: 80 Att, C1/162E; 20 Tech, C1/167F;
+  // 40 Item, C1/1690), +2 = `$9615`, +3 = `$A62D` (the target), +5 = `$82` (FF, or a tech's partners `$9EE7`), +6 = `$84`
+  // (the tech `$9EE3`, the item `$9F35`; Att stores none, so its +6 is the byte `$84` held).
+  if (itemId > 0) { s[0x80] = 0x40; s[0x84] = s[0x9F35]; s[0x82] = 0xFF; }
+  else if (techId > 0) { s[0x82] = s[0x9EE7]; s[0x84] = s[0x9EE3]; s[0x80] = 0x20; }
+  else { s[0x80] = 0x80; s[0x82] = 0xFF; }
+  s[0x99D4 + s[0x99D8]] = (uint8_t)atk;
+  { int r = 0x93EE + atk * 7;
+    s[r] = (uint8_t)((s[r] & 0x7F) | 0x40);
+    s[r + 1] = (uint8_t)(s[0x80] | s[0x9F38 + atk]); s[r + 2] = s[0x9615]; s[r + 3] = s[0xA62D];
+    s[r + 5] = s[0x82]; s[r + 6] = s[0x84]; }
+  s[0x99D8]++;
   if (h->schedN < 3) { h->schedAtk[h->schedN] = atk; h->schedTgtSlot[h->schedN] = slot;
                        h->schedTech[h->schedN] = techId; h->schedItem[h->schedN] = itemId;
                        h->schedItemTgt[h->schedN] = itemTgt; h->schedVoid[h->schedN] = 0; h->schedN++; }   // sec. 2.6: carry tech/item id + PC target

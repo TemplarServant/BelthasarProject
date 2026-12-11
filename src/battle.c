@@ -1267,6 +1267,18 @@ void battleNav(CtBattleHost* h, int seat, int upE, int dnE, int upH, int dnH) {
 // every dead and enqueued seat goes through battleQueueRemove, which also moves the cursor off a dead head.
 // His timer already stops (the battleAlive gate in step C). Note: this rule is extrapolated from $95D5 = queue
 // head and the per-seat $A6D9 array (battle_loop.md S5); no oracle death frame pins it. ----
+// C1/8570-8585: every seat's command record that is queued (`$93EE,X` bit 7: 81 from the ready moment, C1/8562 + C1/1B2B)
+// goes into the pending latch `$B188,X`. The handler's tail (C1/860D) and an enemy entry (C1/84EC) read the latch.
+// battle_menu_pass.md sec. 7.
+static void battlePendingLatch8570(uint8_t* s) {
+  for (int k = 0; k < 3; k++) if (s[0x93EE + k * 7] & 0x80) s[0xB188 + k] = s[0x93EE + k * 7];
+}
+// C1/85D1-85D5 (seat 0; C1/85EA and C1/8603 for seats 1 and 2): the popped seat's command has run -- C1/B967 returned, at
+// the action's end or at once for a command it dropped -- so its latch and its record's first byte are cleared.
+static void battleTurnReturn85D1(uint8_t* s, int seat) {
+  if (seat < 0 || seat > 2) return;
+  s[0xB188 + seat] = 0; s[0x93EE + seat * 7] = 0;
+}
 static void battleRemoveDead(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int seat = 0; seat < 3; seat++) {
@@ -1275,7 +1287,7 @@ static void battleRemoveDead(CtBattleHost* h) {
       // battle_queue_death.md Q2 (the FD/A914 twin: death zeroes the confirmed-action record): his turn latch goes.
       // His committed entry stays in the confirm FIFO $99D4: the executor pops it with nothing to run, a pass of its
       // own (battleDispatchScheduled, C1/85C2-85C8).
-      h->pcInTurn[seat] = 0;
+      s[0xB188 + seat] = 0;                                 // FD/A931 STZ $B188,X
     }
   }
 }
@@ -2446,7 +2458,7 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
     if (battleIsPc(atk)) {                                      // degenerate no-target PC dispatch: still leave the
       battleQueueRemove(s, atk);                                //   queue + recompute $95D5; no window
       int nh = battleQueueHead(s); s[0x95D5] = (nh >= 0) ? (uint8_t)nh : 0xFF;
-      if (atk >= 0 && atk < 3) h->pcInTurn[atk] = 0;           // battle_atb_reload.md sec. D: reload here -> clear the latch
+      battleTurnReturn85D1(s, atk);
     }
     if (!reactive) { battleAtbLoad(s, atk); battleAtbRearm(s, atk); }   // reactive: never touch the ATB
     return;
@@ -2552,6 +2564,9 @@ static void battleDispatchScheduled(CtBattleHost* h) {
     h->schedItem[i - 1] = h->schedItem[i]; h->schedItemTgt[i - 1] = h->schedItemTgt[i]; h->schedVoid[i - 1] = h->schedVoid[i];
   }
   h->schedN--;
+  if (!h->demoPass) {                                           // C1/859D-85AE: the confirm FIFO moves down (the demo
+    s[0x99D4] = s[0x99D5]; s[0x99D5] = s[0x99D6]; s[0x99D6] = 0xFF; s[0x99D8]--;   //   popped its own, battleDemoTurn)
+  }
   // An empty record (C1/85C2-85C8, `LDA $93EE,X / EOR $B188,X / BPL -> C1/860D`): the seat stays in the confirm FIFO
   // $99D4 when its command record is zeroed -- FD/A8FE (the sweep C1/883D: dead, berserk, stop, sleep, chaos) or a death --
   // and the executor pops it with nothing to run: that pass opens no action, the next command waits for the next odd pass.
@@ -2559,6 +2574,7 @@ static void battleDispatchScheduled(CtBattleHost* h) {
                                                                    //   before C1/85B1's record test (an item's turn too)
   if (voidRec || (atk >= 0 && atk < 3 && !battleAlive(s, atk))) {
     battleTrace(h, "sched-pop-empty"); return; }
+  if (atk >= 0 && atk < 3) s[0x93EE + atk * 7] &= (uint8_t)~0x40;   // C1/B983-B988 `AND #BF`: confirmed (41) -> running (01)
   // C1/B9B8-BA30, the executor's own check before it runs a PC command: the actor (and a dual/triple tech's co-actors, the
   // $93F3 nibbles) through FD/A8A5 -- any one berserk, or stop / sleep / chaos (+1E & 86) -> FD/A93C: FD/A8CE for each (the
   // ATB starts over, the command and its item go back) and C1/BD6B, no action. (A dead actor keeps the older path above.)
@@ -2585,7 +2601,7 @@ static void battleDispatchScheduled(CtBattleHost* h) {
         s[0xAF23] = 1;
         battleAtbLoad(s, atk); battleAtbRearm(s, atk);
         battleCloseRecordsBCF8(h, atk);                          // C1/BB8B -> C1/BC5A -> C1/BCF8
-        if (atk >= 0 && atk < 3) h->pcInTurn[atk] = 0;
+        battleTurnReturn85D1(s, atk);
         battleTrace(h, "sched-drop-target");
         return;
       } }
@@ -2600,7 +2616,7 @@ static void battleDispatchScheduled(CtBattleHost* h) {
   else tgt = battleFirstEnemy(s);
   if (tgt < 0) {                                                // degenerate: no enemy alive -> just reload the
     battleAtbLoad(s, atk); battleAtbRearm(s, atk);  //   timer (commit already dequeued)
-    if (atk >= 0 && atk < 3) h->pcInTurn[atk] = 0;             // battle_atb_reload.md sec. D: reload here -> clear the latch
+    battleTurnReturn85D1(s, atk);
     return;
   }
   h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0;         // battle_crit/miss_evade.md: reset per dispatch (compute sets it)
@@ -2661,12 +2677,11 @@ static void battleDispatchScheduled(CtBattleHost* h) {
         }
         if (areaRes == 0) {                                          // C1/C723 -> C1/C72B with no action: C1/BC5A at once
           s[0xAF23] = 1;
-          int fl = s[0xB03A + p0];
+          s[0x93EE + p0 * 7] = 0;                                    // C1/BDC7 STZ $0000,X: participant 0's record
           s[0xB188 + p0] = 0; battleAtbLoad(s, p0); battleAtbRearm(s, p0);   // C1/BDB3
-          if (fl) s[0x93EE + p0 * 7] = 0;
           battleTechCoReloadBDB3(h, techId);
-          if (atk >= 0 && atk < 3) h->pcInTurn[atk] = 0;
-          h->pcInTurn[p0] = 0; s[0xAF22] = 0;                        // C1/BD6B
+          battleTurnReturn85D1(s, atk);
+          s[0xAF22] = 0;                                             // C1/BD6B
           battleTrace(h, "sched-drop-tech");
           return;
         }
@@ -2678,12 +2693,10 @@ static void battleDispatchScheduled(CtBattleHost* h) {
       int p0 = battleTechParticipantSeat(s, rom, techId, 0);      // C1/BDB3: participant 0 ($B2EA's seat) --
       if (p0 < 0 || p0 > 2) p0 = atk;
       s[0xB188 + p0] = 0;                                         //   BDDE-BDE3
-      int fl = s[0xB03A + p0];
       battleAtbLoad(s, p0); battleAtbRearm(s, p0);                //   BDE6-BDEC ($AFAB = $B158, BD6F), BE2D-BE34
-      if (fl) s[0x93EE + p0 * 7] = 0;                             //   BE37-BE48 (on the flag's arm)
+      s[0x93EE + p0 * 7] = 0;                                     //   BDC7 STZ $0000,X: participant 0's record
       battleTechCoReloadBDB3(h, techId);                          //   ...and the others
-      if (atk >= 0 && atk < 3) h->pcInTurn[atk] = 0;
-      if (p0 >= 0 && p0 < 3) h->pcInTurn[p0] = 0;
+      battleTurnReturn85D1(s, atk);
       s[0xAF22] = 0;                                              // C1/BD6B (C1/BCF8's tail)
       if (getenv("CT_BATTLE_TRACE"))
         fprintf(stderr, "techdrop f%d seat=%d tech=%02X B3C8=FF lock=%02X%02X%02X (C1/D74F -> C1/BC5A)\n", h->frames, atk,
@@ -3519,9 +3532,7 @@ static void battleAdvanceAction(CtBattleHost* h) {
     } else if (isPc && h->actTechId > 0) battleTechCoReloadBDB3(h, h->actTechId);
     if (isPc && !wasCounter) battleCloseRecordsBCF8(h, atk);   // C1/BCE1 / C1/BC5A, both into C1/BCF8
     }
-    if (isPc && atk >= 0 && atk < 3 && !statusFx) h->pcInTurn[atk] = 0;   // battle_atb_reload.md sec. D: clear the turn
-                                                               //   latch at span end (C1:85D8, the C1:BCEB reload twin) ->
-                                                               //   the seat re-arms only after a full recharge
+    if (isPc && !statusFx) battleTurnReturn85D1(s, atk);       // the command has run: C1/B967 returns into C1/85D1
     // The acting PC already left the queue at dispatch (battleOpenAction): no dequeue here.
     // The enemy's turn returns into C1/84D9 and C1/84E9 `JMP C1/860A`: the disabled-seat sweep C1/883D, then
     // C1/860D-8626 -- the $B186 bit and the dead-flag sweep C1/B223, which revives a fallen PC with a lifeline
@@ -3980,7 +3991,7 @@ void CtBattleBegin(CtBattleHost* h) {
   h->resultN = 0; h->resultLine = -1; h->resultPhase = -1; h->resultPhaseT = 0;   // (no victory results sequence)
   h->schedN = 0;                                             // battle_confirm_queue.md sec. C.1: no committed-but-unanimated PC actions
   h->schedDispatchDelay = 0;                                 // the dispatch latency counter (CT_BATTLE_DISPATCH_LAT)
-  for (int si = 0; si < 3; si++) { h->schedAtk[si] = -1; h->schedTgtSlot[si] = -1; h->schedTech[si] = 0; h->pcInTurn[si] = 0;
+  for (int si = 0; si < 3; si++) { h->schedAtk[si] = -1; h->schedTgtSlot[si] = -1; h->schedTech[si] = 0;
                                    h->schedItem[si] = 0; h->schedItemTgt[si] = -1; h->schedVoid[si] = 0; }  // turn latch + the item FIFO
   // battle_tech_slice.md: no Tech submenu open, no tech list built, no pending/dispatching tech (reset per battle).
   h->techOpen = 0; h->techSel = 0; h->techListN = 0; h->pendTechId = 0; h->actTechId = 0;
@@ -5475,7 +5486,7 @@ void battleTurnHandler12(CtBattleHost* h) {
                       (cmb >= 3 && cmb < 11) ? BT_MVMODE(h, cmb - 3) : -1,
                       (cmb >= 3 && cmb < 11) ? BT_ENARRIVE(h, cmb - 3) : -1, h->actActive); }
     // The PC path (C1/8511): a ready PC's enqueue is scan-timed too. The cursor landing on his $B163 entry sets the $93EE
-    // turn latch (pcInTurn) and enqueues (the C1/0003 mode-1 call). Ready is the flag's bit 7 (C1/8511 `LDA $B03A,X /
+    // turn latch and enqueues (the C1/0003 mode-1 call). Ready is the flag's bit 7 (C1/8511 `LDA $B03A,X /
     // BMI`), which the timer pass sets when the countdown runs out.
     // C1/851B JSL FD/AB30 comes first, for any ready PC (a waiting one included: its `$93EE` test, C1/8541, is after): a
     // berserk or confused PC (+1E bit 2, chaos) takes no command; FD/AB30 draws a target and runs the physical on it,
@@ -5484,16 +5495,19 @@ void battleTurnHandler12(CtBattleHost* h) {
     if (ready && battleCantActAB30(h, cmb)) {
       tookTurn = 1;
       if (h->stActOpenAt < 0) { battleAtbLoad(s, cmb); battleAtbRearm(s, cmb); }   // (no target drawn: C1/BCE1 at once)
-    } else if (ready && !battleQueued(s, cmb) && !h->pcInTurn[cmb]) {
+    } else if (ready && s[0x93EE + cmb * 7]) {                 // C1/854F `LDA $93EE,X / BNE ->8570`: in its turn already
+      battlePendingLatch8570(s);
+    } else if (ready) {
       if (s[0x2989] & 0x20) {                                  // C1/8555 `LDA $2989 / BIT #20 / BEQ`: the demo
         if (!s[0x93EE + cmb * 7]) battleDemoTurn(h);           //   battle's arm (C1/854F's record gate first) --
                                                                //   no enqueue, no chime, C1/B725's commands
       } else {
         s[0x93EE + cmb * 7] = 0x01;                            // C1/8562-8564 `LDA #01 / STA $93EE,X` (C1/1B2B ORs 80: 81,
-        battleEnqueue(s, cmb); h->pcInTurn[cmb] = 1;           //   oracle C1:1B2E) -- the $93EE latch (C1/8562-856D)
+        battleEnqueue(s, cmb);                                 //   oracle C1:1B2E) -- the $93EE latch (C1/8562-856D)
+        battlePendingLatch8570(s);                             // ...falling into C1/8570
         // The ready chime (disasm/notes/battle_ui_sfx_sites.md part 1/1.1): C1/856D `LDA #01 / JSR C1/0003` -> C1/0051
         // entry [1] = C1/1B19, the ready-enqueue routine, whose `INC $95DA` (C1/1B3E) falls through into C1/1B41's chime
-        // post (`$1E01 = 42 / $1E00 = 19 / $1E02 = 80 / JSL C7/0004`). The enclosing `!battleQueued && !pcInTurn` is
+        // post (`$1E01 = 42 / $1E00 = 19 / $1E02 = 80 / JSL C7/0004`). The enclosing `$93EE,X` = 0 is
         // C1/854F's `LDA $93EE,X / BNE` edge, and battleEnqueue's own `$A6D9,X != 0xFF -> return` is C1/1B1C's re-entry
         // bail.
         if (battleSfxPost(h, 0x19, 0x42, 0x80) || !gBattleSndOn)
@@ -5554,7 +5568,7 @@ void battleTurnHandler12(CtBattleHost* h) {
   // an unready enemy entry while a PC turn is pending (C1/84F6 -> C1/8570); an unready enemy with none pending leaves by
   // C1/850E JMP C1/881C without it. (The pass that executes a committed command, C1/85CE, skips it: C1/B967's own C1/B9B8
   // check covers that command, battleDispatchScheduled.)
-  { int anyPending = h->pcInTurn[0] || h->pcInTurn[1] || h->pcInTurn[2];
+  { int anyPending = s[0xB188] | s[0xB189] | s[0xB18A];
     if (tookTurn && (h->actActive || battleThinkPending(h) || h->mvPendAtk >= 0)) h->stSweepAtEnd = cmbSeen + 1;
     else if ((cmbSeen >= 0 && cmbSeen < 3) || tookTurn || anyPending) battleDisabledSweep883D(h); }
   // C1/860D-8626: when the handler ran an action (the enemy's C1/84D6 JSR C1/8CF9, FD/AB30's forced physical), they come
@@ -5565,8 +5579,7 @@ void battleTurnHandler12(CtBattleHost* h) {
   if (h->stSweepAtEnd) {}
   else if (pcCmd && h->pcThinkDelay > 0) h->h12TailPc = 1;
   else if (pcCmd) battleH12Tail(h, LL_CONT_DISPATCH, -1);        // C1/B967 ran no action: C1/85D1 -> C1/860D at once
-  else if (!tookTurn && cmbSeen >= 3 && !(h->pcInTurn[0] || h->pcInTurn[1] || h->pcInTurn[2])
-           && !((s[0xB188] | s[0xB189] | s[0xB18A]) & 0x80))
+  else if (!tookTurn && cmbSeen >= 3 && !((s[0xB188] | s[0xB189] | s[0xB18A]) & 0x80))
     // An enemy entry that took no turn (gone, ATB not 0, the C1/84B8 arrival gate, $B247) with no PC record pending:
     // C1/84EC-84F6 -> C1/850E JMP C1/881C, the eval only. C1/860D's `$B186 &= FFFE` and C1/8626's sweep are not on that
     // path, so the ATB's bit stays set and the next odd pass runs this handler again on the entry at the cursor - 1

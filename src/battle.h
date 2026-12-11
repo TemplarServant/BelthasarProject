@@ -344,13 +344,8 @@ typedef struct CtBattleHost {
                              //   PC action animates ~8f after the freeze clears; the pop path takes ~3f, so
                              //   the pop holds the remaining frames. Re-armed whenever the FIFO is blocked
                              //   (actActive/empty); drains once eligible.
-  // --- battle_atb_reload.md sec. D (option B): the per-seat turn latch, the ROM's $93EE (B.2). Set when step E
-  //     enqueues a seat (the readiness edge, C1:1B2E) and held through ready -> committed -> acting; cleared
-  //     only at that seat's own span-end reload (C1:85D8, the twin of the C1:BCEB $AFAB<-$B158 reload). Step E
-  //     is edge-guarded on it (`timer==0 && !queued && !pcInTurn`): a committed seat is dequeued at confirm but
-  //     its timer stays 0 until span end, and must not be offered again before its ATB reloads.
-  //     Reset in CtBattleBegin; per seat.
-  int pcInTurn[3];           // 1 = seat has an in-flight turn (enqueued..committed..acting), cleared at reload
+  // (The per-seat turn latch is the ROM's own: the record's first byte `$93EE + 7 x seat` -- 81 queued, 41 confirmed,
+  //  01 running, 00 done -- and the pending latch `$B188,X`. battle_menu_pass.md sec. 7.)
   int demoPass;              // $2989 bit 5 (the attract's demo battle): 1 = the C1/8461 pass that took C1/B725's
                              //   commands is in flight -- it completes at C1/83AE, which ends the fight (no victory)
   int demoSeat;              // the seat C1/8592 popped (whose $B188/$93EE C1/85D1 clears when that pass returns)

@@ -235,16 +235,29 @@ cartridge distance from the action.
 
 ## 7. Open
 
-* C1/8570-8585 (`LDA $93EE / BPL / STA $B188`, x3 seats): the port's pending latch is still `pcInTurn`, not `$B188`
-  (the cartridge: `$B188 = 81` at c364, kept through the PC's action; FD:A934 clears it at a death).
-* Before the first action the boot's `$9931` runs one behind the cartridge's (lifeline fixture under the rule: 87 / 88 at
-  c420), so a box enqueued there can come two frames early (Marle c430 / c432). MEASURED (both switches, offset 228):
-  the cartridge clears `$9931` at c281 (CF:FB9A), posts #08 at c284 (C7:0196), arms the band at c285 (`$CA1E = FF17`,
-  CD:0512) and its NMI's CF/E73B / CF/E5AA count from c285; its band steps from c286 (`0116`, two CD/05C4 steps an NMI,
-  CD/08F5 + CD/08F8). The port arms and makes its first step in one tick (c286), so its steps and everything after them
-  meet the cartridge's while its counters start a frame late (c286). The fix is the boot tail's order inside the port's
-  tick (the arm is main-thread work of the frame before the first step) -- shared with the attract's boot under the
-  rule (battleBootBandArm), left to that migration.
+* CLOSED 2026-12-11 -- the pending latch is `$B188,X` and the record is the ROM's. The port kept its own `pcInTurn`
+  beside a `$93EE` that stayed 81 and a FIFO `$99D4` it never wrote. Now, at the ROM's points:
+  - C1/854F `LDA $93EE,X / BNE ->8570` is the ready scanner's gate (the record's first byte, not a port latch);
+  - C1/8570-8585 copies every queued record (`$93EE,X` bit 7) into `$B188,X` (battlePendingLatch8570), whenever a ready
+    PC's entry that FD/AB30 did not take reaches it;
+  - the confirm C1/16DA-1713 pushes the chooser's seat at `$99D4 + $99D8`, turns the first byte 81 -> 41 (`AND #7F / ORA
+    #40`) and writes the record: +1 = `$80 | $9F38,Y` (80 Att, C1/162E; 20 Tech, C1/167F; 40 Item, C1/1690), +2 =
+    `$9615`, +3 = `$A62D`, +5 = `$82` (FF, or the tech's partners `$9EE7`), +6 = `$84` (the tech `$9EE3`, the item
+    `$9F35`), then `INC $99D8`;
+  - the pop C1/8597-85AE shifts the FIFO and `DEC $99D8`; C1/B983 `AND #BF` (41 -> 01) when the record runs;
+  - C1/85D1-85D5 (and the seat 1 / 2 twins) clear `$B188,X` and `$93EE,X` when C1/B967 returns: at the action's end, or
+    at once for a dropped command (battleTurnReturn85D1);
+  - C1/BDC7 clears participant 0's first byte at a tech's reload, C1/BEAA-BEC5 a partner's on its flag's arm; FD/A931
+    clears a dead seat's `$B188`.
+  Graded on the rule's oracle from gato_wait (party 0,1,2), `$B186`, `$B188-$B18A`, the 21 record bytes, `$99D4-$99D8`,
+  `$A6D9-$A6DB`, `$95D5` and `$A013`, every change frame for frame: idle to f470, one Att, one Tech, three Atts queued
+  back to back -- identical but ONE byte: an Att's +6. C1/162E stores no `$84`, so the record takes whatever the
+  direct-page scratch held (cartridge CC / 70 / CC over the three seats, port CC / 03 / 03). OPEN: the writers of `$84`
+  on the menu's path are not all ported, and whether the Att arm (C1/BA68) reads +6 is not derived.
+* CLOSED (found closed 2026-12-11) -- the boot's `$9931`. Measured again on the same fixture: `$9931`, `$993A` and the
+  band `$CA1E/$CA1F` are the cartridge's frame for frame from the arm (f279 both sides: `FF17`, then `0116` ...). The
+  seed is the main thread's after that frame's NMI (battleTickBody, CD/0507-050F), so the animator meets it a frame
+  later; no box comes early.
 * C1/10E3's caller.
 * The end-of-battle write-back of the cursor memory (`$2C7C..`, `$2C98/99`) is not checked.
 
@@ -255,8 +268,8 @@ action's reload), so C1/8461 is dispatched on every odd pass and C1/847E re-read
 when the cursor pass walked off the end). Measured on route leg 51's second fight: enemy 6 refused by the arrival gate
 C1/84B8 on f7070, `INC $9829,X` (C1/3836) on f7072, its turn on f7074 (`$982C` = 00 by C1/84C0 / C1/8D34, `$986F` = 06 by
 C1/A712). The port ran only C1/883D on such a pass and gave the turn 8 frames late. The cartridge's `$93EE,X` over a PC's
-turn, for the record: 81 ready, 41 command confirmed (`$99D4` FIFO), 01 dispatched, 00 at the reload; the port keeps 81 and
-its own `pcInTurn` (sec. 7, still open). Check: `leg-window-enemy-turn-behind-the-arrival-gate-vs-cartridge`.
+turn, for the record: 81 ready, 41 command confirmed (`$99D4` FIFO), 01 dispatched, 00 at the reload; the port's record follows it since 2026-12-11
+(sec. 7). Check: `leg-window-enemy-turn-behind-the-arrival-gate-vs-cartridge`.
 
 ## 14. A whole-party target has no cursor (2026-11-20)
 

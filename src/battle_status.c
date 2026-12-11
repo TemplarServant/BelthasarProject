@@ -464,14 +464,14 @@ void battleStatusDispatch(CtBattleHost* h, int from) {
   uint8_t* s = h->mem;
   for (int x = from; x < 13; x++) {
     if (!(battleStatusB186(s) & (0x1000 >> x))) {                 // C1/8324-832A
-      // The ROM keeps the ATB's bit set while any PC turn is pending ($B188 bit 7, C1/860D), so C1/8461 and its exit's
-      // C1/883D run on every odd pass then. The port clears the bit on its own pass (it keeps no $B188 for a live PC),
-      // so that pass's sweep is made here.
+      // The ROM keeps the ATB's bit set while any PC turn is pending ($B188, C1/860D), so C1/8461 and its exit's
+      // C1/883D run on every odd pass then. Not every exit of the port's handler passes through C1/860D's test, so a
+      // pass that finds the bit clear with a command or a turn pending runs the handler here.
       if (x == 12 && h->schedN > 0) { battleTurnHandler12(h); if (h->stActOpenAt >= 0) { h->stResumeX = -1; return; } continue; }
       // ...and it is the WHOLE handler that runs then, its entry check included: C1/847E reads the combatant at the cursor
       // - 1 again (`$AEC7 - 1` once the cursor pass has walked off the end), so an enemy that sat ready behind the arrival
       // gate C1/84B8 takes its turn on the first odd pass after its walk's C1/3833 set `$9826,X`. battle_menu_pass.md.
-      if (x == 12 && (h->pcInTurn[0] || h->pcInTurn[1] || h->pcInTurn[2])) {
+      if (x == 12 && (s[0xB188] | s[0xB189] | s[0xB18A])) {
         battleTurnHandler12(h); if (h->stActOpenAt >= 0) { h->stResumeX = -1; return; }
       }
       continue;
@@ -524,7 +524,7 @@ void battleCloseRecordsBCF8(CtBattleHost* h, int seat) {
   s[0xAF22] = 0;                                                    // BD6B
 }
 // The pending turn's teardown shared by FD/A8CE (the executor's, C1/BA2C) and FD/A8FE (the sweep's, which first tests
-// `LDA $B188,X / BEQ`; the port's pending latch is pcInTurn): the item back (C1/FDCF), $93EE = $93EF = 0, $93F3 = FF,
+// `LDA $B188,X / BEQ`): the item back (C1/FDCF), $93EE = $93EF = 0, $93F3 = FF,
 // the ATB from full ($AFAB = $99DD = $9F22 = $B158), $B188 = $B03A = 0; FD/A8FE alone then dequeues (C1/B961 ->
 // C1/1BAA: the command window closes).
 void battleTurnCancelEx(CtBattleHost* h, int k, int dequeue, int poppedItem) {
@@ -539,7 +539,6 @@ void battleTurnCancelEx(CtBattleHost* h, int k, int dequeue, int poppedItem) {
   s[0x93EE + k * 7] = 0; s[0x93EF + k * 7] = 0; s[0x93F3 + k * 7] = 0xFF;
   s[0xAFAB + k] = s[0x99DD + k] = s[0x9F22 + k] = s[0xB158 + k];
   s[0xB188 + k] = 0; s[0xB03A + k] = 0;
-  h->pcInTurn[k] = 0;
   if (dequeue) battleQueueRemoveTeardown(h, k);                    // JSL C1/B961
   if (getenv("CT_BATTLE_TRACE"))
     fprintf(stderr, "status-cancel f%d seat%d +1D=%02X +1E=%02X AFAB=%02X item=%02X (%s)\n", h->frames, k,
@@ -576,7 +575,7 @@ static void battleDisabledSweepB575(CtBattleHost* h) {
     }
   }
   for (int k = 0; k < 3; k++)                                      // FD/A95F-A97E
-    if (s[0xB3E7 + k] && (h->pcInTurn[k] || s[0xB188 + k])) battleTurnCancel(h, k, 1);   // FD/A8FE's `LDA $B188,X`
+    if (s[0xB3E7 + k] && s[0xB188 + k]) battleTurnCancel(h, k, 1);   // FD/A8FE's `LDA $B188,X`
 }
 // ---- FD/AB30: a PC that cannot choose (C1/8526, the ATB handler's ready-PC path, before the enqueue) ----
 // BERSERK ((+21|+26) bit 7): an enemy seat only raises $AF23; a PC draws rand [3, 11) until it names a combatant
@@ -660,9 +659,8 @@ void battleDisabledSweep883D(CtBattleHost* h) {
   for (int x = 0; x < 3; x++) {
     if (s[0xAF0A + x] == 0xFF) continue;                           // 18842-18847
     battleDisabledSweepB575(h);                                    // 1884B JSR C1/B575
-    if (battleDisabledA8B0(s, x) && (h->pcInTurn[x] || s[0xB188 + x])) {   // 18853 JSR C1/B3F9 (B402-B41F)
+    if (battleDisabledA8B0(s, x) && s[0xB188 + x]) {   // 18853 JSR C1/B3F9 (B402-B41F)
       s[0xB188 + x] = 0; s[0xB03A + x] = 0; s[0x93EE + x * 7] = 0;          // B421-B436
-      h->pcInTurn[x] = 0;
       battleQueueRemoveTeardown(h, x);                             // B439 LDA #02 / JSR C1/0003
     }
   }

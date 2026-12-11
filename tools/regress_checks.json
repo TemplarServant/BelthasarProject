@@ -43071,6 +43071,45 @@
       ]
     },
     {
+      "name": "battle-pending-latch-and-command-record-vs-oracle",
+      "argv": [
+        "python",
+        "tools/battle_pending_latch_cmp.py"
+      ],
+      "env": {},
+      "expect": [
+        "pending latch: 20 changes f340-f1300, 0 differ"
+      ],
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  for (int k = 0; k < 3; k++) if (s[0x93EE + k * 7] & 0x80) s[0xB188 + k] = s[0x93EE + k * 7];",
+          "replace": "  (void)s;",
+          "why": "no pending latch: $B188 stays 00 where the cartridge holds 81 from the ready moment (C1/8570-8585 dropped)"
+        },
+        {
+          "file": "src/battle_command.c",
+          "find": "    s[r] = (uint8_t)((s[r] & 0x7F) | 0x40);",
+          "replace": "    ;",
+          "why": "the confirm leaves the record queued (81) where C1/16EB-16F2 makes it confirmed (41)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  s[0xB188 + seat] = 0; s[0x93EE + seat * 7] = 0;",
+          "replace": "  s[0xB188 + seat] = 0;",
+          "why": "the record's first byte outlives the command (01 after the action where C1/85D5 stores 00)"
+        }
+      ],
+      "notes": "THE PENDING LATCH IS $B188 AND THE COMMAND RECORD IS THE ROM'S (disasm/notes/battle_menu_pass.md sec. 7; roadmap B9, issue 21; 2026-12-11). Three Atts confirmed back to back in GATO's fight (Crono, Marle, Lucca): `$B186`, `$B188-$B18A`, the three records `$93EE..` (81 queued, 41 confirmed by C1/16EB-16F2, 01 running by C1/B983, 00 at C1/85D1-85D5), the FIFO `$99D4-$99D8` (push C1/16DA-16E2 + C1/1713, pop C1/8597-85AE), `$A6D9-$A6DB`, `$95D5` and `$A013` change on the cartridge's frames with its values. Before, the port kept its own pcInTurn, a `$93EE` that stayed 81 and no FIFO. Left out: an Att record's +6, the scratch `$84` (C1/162E stores none; not every writer of `$84` is ported).",
+      "tier": "full",
+      "timeout_s": 240,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ]
+    },
+    {
       "name": "battle-menu-item-stash-vs-oracle",
       "argv": [
         "python",
@@ -51962,7 +52001,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 654 check(s) read 242 state file(s): 231 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 655 check(s) read 242 state file(s): 231 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

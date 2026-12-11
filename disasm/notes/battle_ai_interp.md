@@ -1173,7 +1173,7 @@ writes a thumbnail per frame per side: ~130 MB per enemy, 33 GB for a full run -
 
 ### 25.2 OPEN after this pass (10 enemies: 07 16 1B 4C 6E C1 D8 D9 E3 F4)
 
-* **`$B188-$B18A` (C1/8570 `$B188 := $93EE`)** stays unported (the port keeps `pcInTurn`); no census case needs it: enemy 14,
+* **`$B188-$B18A` (C1/8570 `$B188 := $93EE`)** ported 2026-12-11 (battle_menu_pass.md sec. 7); no census case needed it: enemy 14,
   first blamed on it, was the name box -- op 02's handler posts the tech's name (C1/9B35 JSL CD/0033) and waits inside
   the turn (f972-f983); C1/8DA4's header and C1/8DCF's absent-enemy arm come after it (fixed: enGoneHold).
 * **The defeat's hand-back to the field one frame late** (07, 6E, D9, E3, F4): the defeat sequence matches through f800;
