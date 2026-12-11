@@ -3813,8 +3813,9 @@ static void battleBootPalettes(CtBattleHost* h) {
 // Boot head: stage the battle data (stageAll), then set up the ATB loop state.
 static void battleOamReset(const CtBattleHost* h);              // (below, with the combatants' OAM mirror)
 int gPcTileHeld[3];                                         // (the ladder's, below)
-void CtBattleBegin(CtBattleHost* h) {
-  if (!h || !h->mem || !h->glb) return;
+// The module's HDMA / window init at the field-to-battle transition, D1/F1DF-F3FA (with the bootstrap's CF/FB7D-FB8C
+// before it). battle_boot.md.
+static void battleBootHdmaInit(CtBattleHost* h) {
   // D1/F210-F29E, the module's HDMA/window init at the field-to-battle transition: the bytes the system-message box
   // reads, cleared of the field's leftovers -- `STZ $CCEA / STZ $CCEB / STX $CCEC` (16-bit), `STX $CD02`, `STZ $CD05`,
   // `STX $CD1D`, `LDA #FF / STA $CD06 / STA $CE16 / STA $CE17`. Its band bytes ($CA25, $CD27, $CE0C..$CE19) are the
@@ -3907,13 +3908,10 @@ void CtBattleBegin(CtBattleHost* h) {
     memcpy(m + 0xCCEE, m + 0x2030, 0x10);
     battleHdmaPreset(m, 8);
     battleHudBandRamps(m); }                                       // D1/F3FA JSL D1/F83D
-  // CD/0CF6-0D27, the battle boot's own shadow staging (it enters at CD/0CF6): the persistent PPU-setting pairs
-  // $2C66/$2C68/$2C6A/$2C6E/$2C6C -> $BE89/$BE8B/$BE91/$BE99/$BE93 and $2C58 -> $BC87 (then $BE93 := E0, $C866 := E0,
-  // $BB00 := 0F). $BE99/$BE9A = BGMODE/MOSAIC is the pair HDMA channel 6 (CD/0A91: mode 1 indirect -> $2105, table
-  // $7E:C975 -> $BE99) feeds the PPU from every frame -- the run-off program's op 90 writes $BE9A and the screen follows.
-  battleShadowStage(h->mem);
-  battleBootWipe(h);                                               // CF/FB92 -- before the loaders (stageAll)
-  // (JSL FD/B223, the $AE6D identity, is C1/FDA5's: battleCombatStart, after FD/A982's clear in stageAll.)
+}
+
+// CF/FBB8-FBE1: the feature gate `$A0A6` and what it stages.
+static void battleBootFeatureGate(CtBattleHost* h) {
   // CF/FBB8-FBE1, between the wipe and the loaders' `JML C1/8000`: `$A0A6 := $7F00BA & 01` (the feature gate); when
   // set, `$A09B,seat := $7F00B4[$2980,seat & 07]` (no presence test: an empty seat reads Crono's) and `$A0A7 :=
   // ($7F00BA & 02) ^ 02`. Its readers and writers, and what is not located: battle_pc_pose_ladder.md.
@@ -3923,18 +3921,10 @@ void CtBattleBegin(CtBattleHost* h) {
       for (int seat = 2; seat >= 0; seat--) s[0xA09B + seat] = g7f[0xB4 + (s[0x2980 + seat] & 7)];
       s[0xA0A7] = (uint8_t)((g7f[0xBA] & 0x02) ^ 0x02);
     } }
-  stageAll(h);
-  for (int c = 0; c < 11; c++) { h->mem[0xA441 + c] = 0xFF; h->mem[0xA44C + c] = 0xFF; }   // CC/E360-E36D: LDA #FF, all eleven
-  // $96F5,X -- the present flags the ROM tests everywhere (C1/34AF, C1/2E09, C1/308E, C1/35EB ...): the loader's
-  // CC/E63D `INC $96F5,X` per staged combatant.
-  for (int seat = 0; seat < 3; seat++) if (!(h->mem[0x2980 + seat] & 0x80)) h->mem[0x96F5 + seat] = 1;
-  for (int slot = 0; slot < 8; slot++) if (!(h->mem[0x29BF + slot * 12 + 6] & 0x80)) h->mem[0x96F5 + 3 + slot] = 1;
-  // No dead-flag sweep here: the ROM's first C1/B223 is past C1/8030-8127 -- the shuffles, which still count a fallen
-  // PC, then C1/80E8's AI eval, whose resolver C1/A452 sweeps (battleAiTargetSeat), then C1/8130 on the first iteration.
-  // $A0B3 = 0 (battle_span_emergence.md sec. 1.3): the anim-track loader's variant selector (C1/4562: 0 -> mask word 1,
-  // != 0 -> word 2). The ROM never stores it non-zero (it is only cleared, in the five word-2 loader tails) and the
-  // battle work-RAM init zeroes it; this clear stands in for that init, which the raw-WRAM staging lacks.
-  h->mem[0xA0B3] = 0;
+}
+
+// The CT_BATTLE_* test hooks on the staged blocks. Inert with none set.
+static void battleBootTestHooks(CtBattleHost* h) {
   // Test hook CT_BATTLE_CRONOHP=<n>: Crono's staged battle curHP ($5E30) := n, to exercise the PC-death path
   // (battle_end.md T3) headless. Inert unset.
   { const char* e = getenv("CT_BATTLE_CRONOHP");
@@ -3965,6 +3955,10 @@ void CtBattleBegin(CtBattleHost* h) {
   { const char* e = getenv("CT_BATTLE_FORCETECH");
     if (e && *e) for (int seat = 0; seat < 3; seat++) if (!(h->mem[0x2980 + seat] & 0x80)) {
       uint16_t b = kPcBlock[seat]; h->mem[b + 0x2D] = 2; h->mem[b + 0x2E] = 0; } }
+}
+
+// The host's per-battle state: counters, the action window, rewards, the schedule, the Tech submenu.
+static void battleBootHostReset(CtBattleHost* h) {
   h->frames = 0; h->pcAttacks = 0; h->enemyAttacks = 0; h->pcMisses = 0; h->missReported = 0; h->missPopupSpawned = 0; h->endReason = 0;
   h->aiTurnMsg = 0; h->nameBoxT = -1;                           // no name box in flight (CD/0295)
   h->sysMsgOpenT = 0; h->fleeTriggered = 0; h->fleeHeldPrev = 0; h->fleeMaskPrev = 0; h->demoMaskPrev = 0; h->resetReq = 0; h->padF8Prev = 0;   // the run-away counter's host-side scratch (its bytes are WRAM)
@@ -3996,6 +3990,10 @@ void CtBattleBegin(CtBattleHost* h) {
   // battle_tech_slice.md: no Tech submenu open, no tech list built, no pending/dispatching tech (reset per battle).
   h->techOpen = 0; h->techSel = 0; h->techListN = 0; h->pendTechId = 0; h->actTechId = 0;
   for (int ti = 0; ti < 8; ti++) h->techListId[ti] = 0;
+}
+
+// The menus' boot state: the item list `$1580`, the cursor-memory switches, the tech records, the top box.
+static void battleBootMenuState(CtBattleHost* h) {
   // Stage the battle item list $1580 from the field inventory $2400/$2500 once at battle entry (FD/B01C;
   // battle_item_slice.md sec. 2.0), then reset the submenu state. It is a filtered copy: the field inventory stays
   // untouched all fight, and the consume DEC changes $1580 (sec. 2.5), so it is not rebuilt when the submenu opens.
@@ -4018,6 +4016,10 @@ void CtBattleBegin(CtBattleHost* h) {
     bm[0x9F34] = 0;
     for (int seat = 0; seat < 3; seat++) { int a = bm[0x5E57 + seat * 0x80]; if (a == 0xA4 || a == 0xB8) bm[0x9F34]++; }
     for (int k = 0; k < 8; k++) bm[0x9F2C + k] = (uint8_t)((bm[battleBlock(3 + k) + 0x1A] & 0x02) ^ 0x02); }
+}
+
+// The schedulers' and the AI interpreter's boot state (FD/B78E, C1/80D8, FD/A989, FD/B7DB).
+static void battleBootAiState(CtBattleHost* h) {
   h->mem[0xA013] = 0;                                          // clear the $A013 action freeze (per-battle reset)
   h->pcEntranceArmed = 0; h->pcBandPrev = 0;                    // the entrance ladder is a per-battle one-shot
   BT_SCHEDA4(h) = 0; h->schedWalk = 0; h->mem[0x00E5] = 0;         // the $A4 group scheduler (per-battle)
@@ -4046,6 +4048,10 @@ void CtBattleBegin(CtBattleHost* h) {
     for (int bi = 0; bi < 2; bi++) for (int se = 0; se < 4; se++) h->aiCursor[ai][bi][se] = 0;
   }
   h->aiTurnHdr = 0; h->mvPendHdr = 0; h->mvPendAee3 = 0; h->msgHoldEndF = -1;
+}
+
+// No attack window published, no route armed, nothing flashing or hopping.
+static void battleBootAttackFxReset(CtBattleHost* h) {
   h->fxAtkPal = -1; h->fxAtkPose = -1; h->fxAtkDX = 0; h->fxAtkDY = 0; h->fxEnemyRearup = 0;
   h->fxAtkWin = -1; h->fxAtkEnt = 0;                           // battle_pc_attack_sequencing.md: no window published
   h->pcAtkAnchored = 0; h->pcAtkArrRel = -1; h->pcAtkRetEndRel = -1;   // no PC route armed (the arrival anchor)
@@ -4055,6 +4061,10 @@ void CtBattleBegin(CtBattleHost* h) {
   for (int k = 0; k < 11; k++) { h->ascHopY[k] = 0; h->ascShadow[k] = 0; }   // $A4AF / $A5D8: nothing hops or casts a shadow at boot
   gPcTileHeld[0] = gPcTileHeld[1] = gPcTileHeld[2] = -1;        // (every seat's tiles are its published pose's)
   gTypeStepDue = 0; gTdSkipStep = 0; gTdExtraStep = 0; gOpenStepF = -1;
+}
+
+// The combatants' OBJ palette bytes `$9888` / `$993C` and the enemies' cell-layout type `$967C` (CC/E6F8, CC/EA5B-EAAB).
+static void battleBootObjPalettes(CtBattleHost* h) {
   // $9888/$993C boot fill (battle_hurt_flash_sync.md sec. 1.1, sec. A4). PCs: CC/E6F8 `LDA #0A / STA $9888 / STA $993C
   // / INC A / INC A / STA $9889 / ... / STA $988A` -- seat-indexed and unconditional: 0x0A/0x0C/0x0E whoever has the
   // seat. The boot's palettes around it (CC/E6B7-E753, CC/EF07-EF33) are battleBootPalettes, after the song's upload,
@@ -4077,7 +4087,10 @@ void CtBattleBegin(CtBattleHost* h) {
       // `$29C6,X & 7` = 0. Absent slots are skipped (CC/EA66 `BMI ->CC/EC26`).
       if (!absent) h->mem[0x967C + 3 + i] = (uint8_t)(r[7] & 7);
     } }
-  battleLoaderPointers(h->mem);                                 // CC/E97A-EA30 + CC/EAC4-EB62: the gather's pointers
+}
+
+// No hurt pose, no end sequence, no demo pass, no timer handler's action, no ladder, no popup, no corpse.
+static void battleBootOutcomeReset(CtBattleHost* h) {
   h->fxKnockTarget = -1;                                        // no combatant struck (idle)
   h->hurtPoseLeft = 0; h->hurtPoseTgt = -1; h->critAnim = 0;   // battle_anim_polish2.md items 1/4: no hurt pose / no crit anim
   h->victoryHold = 0; h->handoffLeft = 0; h->endTeardownDone = 0;   // victory timer + field-handoff (not entered)
@@ -4105,11 +4118,10 @@ void CtBattleBegin(CtBattleHost* h) {
   gEarlyScan = 0; gCtrStashed = 0; for (int k = 0; k < 8; k++) gEarlyDeath[k] = 0;   // (C1/B762's scan: none pending)
   gTailPend = 0; battleBgSwapReset();
   h->dissolveRunning = -1;                                     // no corpse animating yet (serial queue)  // battle_dissolve.md + D.2 latch
-  // C1/FCFE-FD24, the staging tail, in its order: FD/B0D5 (the timer flags and counts), FD/B4E7 (the timer bases and
-  // timers), FD/B7EB (the ATB reloads, below), ... and C1/B093 for the three seats (the low-HP bit). battleStatusTimerStage.
-  battleStatusTimerStage(h->mem);
-  battleBootB555(h->mem);                                        // C1/FD0A JSL FD/B555
-  battleBootFD27(h->mem);                                        // C1/FD27-FD52: the max HPs kept, FD/B363 per seat
+}
+
+// The ATB reloads and timers (FD/B7EB-B8E9) and the turn order `$B163` (C1/808B).
+static void battleBootAtbAndOrder(CtBattleHost* h) {
   // ATB init. Every present combatant gets a speed reload $B158 (FD/B807); absent slots keep the 105 default. Turn
   // order $B163 = present combatants sorted by speed (block+0x38) descending, ties by ascending index (C1/808B).
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
@@ -4144,6 +4156,11 @@ void CtBattleBegin(CtBattleHost* h) {
     order[b + 1] = v;
   }
   for (int i = 0; i < 11; i++) s[0xB163 + i] = (i < no) ? order[i] : 0xFF;
+}
+
+// The PC ready queue, the command rows, the ATB mode (CC/E387) and the strip's layout (CC/E391).
+static void battleBootQueueAndConfig(CtBattleHost* h) {
+  uint8_t* s = h->mem;
   // The pre-charge / stagger is not applied here: during the intro window the bars render empty, so all present timers
   // hold == $9F22. battleCombatStart() applies the reset (first actor pre-charged 0, other PCs 30, enemies $B158) at
   // the intro boundary.
@@ -4165,11 +4182,11 @@ void CtBattleBegin(CtBattleHost* h) {
   // party rows' columns, the HP/MP headers and whether the gauges are drawn (C1/0299, C1/05A7).
   { long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
     if (rr && 0x0CFBC5L + s[0x2992] < rl) s[0x9F20] = CtRomByte(rr, 0x400000L, (long)(0x0CFBC5L + s[0x2992])); }
-  battleMoveInit(h);   // battle_enemy_move_target.md sec. A.2: stage the live positions ($1D0C/$1D23 = the staged
-                       //   foot) + box extents; clear the mover (no walk pending). Render reads the live pos.
-  memcpy(h->frontCmp, s + 0xA5CD, sizeof h->frontCmp);   // the draw list's flags as the loaders left them (CC/EB86's
-                                                         //   airborne 80s), until the first compose snapshot
-  memcpy(h->presCmp, s + 0x96F5, sizeof h->presCmp);     // (and the presence bytes, the same)
+}
+
+// The boot tail's first publish, C1/34A7: every present combatant shows its staged assembly frame.
+static void battleBootFirstPublish(CtBattleHost* h) {
+  uint8_t* s = h->mem;
   // The boot tail's first publish, C1/34A7: for every present combatant $9907,X := $A4DC,X (`$967B = $A4DC,X / JSR
   // C1/1C55`), then $9689/A/B := 1/2/3. $A4DC is the loaders' copy of the staging record's byte +4 (CC/E965 for a PC,
   // CC/EA9E for an enemy): the object's live assembly frame `$0F01,X` (C0/0495), so the PCs show their field poses
@@ -4184,6 +4201,53 @@ void CtBattleBegin(CtBattleHost* h) {
     if (r[6] & 0x80) continue;
     s[0xA4DC + 3 + slot] = r[4];                                    // CC/EA9E-EAA1 (idlePub[slot] == r[4] already)
   }
+}
+
+void CtBattleBegin(CtBattleHost* h) {
+  if (!h || !h->mem || !h->glb) return;
+  battleBootHdmaInit(h);
+  // CD/0CF6-0D27, the battle boot's own shadow staging (it enters at CD/0CF6): the persistent PPU-setting pairs
+  // $2C66/$2C68/$2C6A/$2C6E/$2C6C -> $BE89/$BE8B/$BE91/$BE99/$BE93 and $2C58 -> $BC87 (then $BE93 := E0, $C866 := E0,
+  // $BB00 := 0F). $BE99/$BE9A = BGMODE/MOSAIC is the pair HDMA channel 6 (CD/0A91: mode 1 indirect -> $2105, table
+  // $7E:C975 -> $BE99) feeds the PPU from every frame -- the run-off program's op 90 writes $BE9A and the screen follows.
+  battleShadowStage(h->mem);
+  battleBootWipe(h);                                               // CF/FB92 -- before the loaders (stageAll)
+  // (JSL FD/B223, the $AE6D identity, is C1/FDA5's: battleCombatStart, after FD/A982's clear in stageAll.)
+  battleBootFeatureGate(h);
+  stageAll(h);
+  for (int c = 0; c < 11; c++) { h->mem[0xA441 + c] = 0xFF; h->mem[0xA44C + c] = 0xFF; }   // CC/E360-E36D: LDA #FF, all eleven
+  // $96F5,X -- the present flags the ROM tests everywhere (C1/34AF, C1/2E09, C1/308E, C1/35EB ...): the loader's
+  // CC/E63D `INC $96F5,X` per staged combatant.
+  for (int seat = 0; seat < 3; seat++) if (!(h->mem[0x2980 + seat] & 0x80)) h->mem[0x96F5 + seat] = 1;
+  for (int slot = 0; slot < 8; slot++) if (!(h->mem[0x29BF + slot * 12 + 6] & 0x80)) h->mem[0x96F5 + 3 + slot] = 1;
+  // No dead-flag sweep here: the ROM's first C1/B223 is past C1/8030-8127 -- the shuffles, which still count a fallen
+  // PC, then C1/80E8's AI eval, whose resolver C1/A452 sweeps (battleAiTargetSeat), then C1/8130 on the first iteration.
+  // $A0B3 = 0 (battle_span_emergence.md sec. 1.3): the anim-track loader's variant selector (C1/4562: 0 -> mask word 1,
+  // != 0 -> word 2). The ROM never stores it non-zero (it is only cleared, in the five word-2 loader tails) and the
+  // battle work-RAM init zeroes it; this clear stands in for that init, which the raw-WRAM staging lacks.
+  h->mem[0xA0B3] = 0;
+  battleBootTestHooks(h);
+  battleBootHostReset(h);
+  battleBootMenuState(h);
+  battleBootAiState(h);
+  battleBootAttackFxReset(h);
+  battleBootObjPalettes(h);
+  battleLoaderPointers(h->mem);                                 // CC/E97A-EA30 + CC/EAC4-EB62: the gather's pointers
+  battleBootOutcomeReset(h);
+  // C1/FCFE-FD24, the staging tail, in its order: FD/B0D5 (the timer flags and counts), FD/B4E7 (the timer bases and
+  // timers), FD/B7EB (the ATB reloads, below), ... and C1/B093 for the three seats (the low-HP bit). battleStatusTimerStage.
+  battleStatusTimerStage(h->mem);
+  battleBootB555(h->mem);                                        // C1/FD0A JSL FD/B555
+  battleBootFD27(h->mem);                                        // C1/FD27-FD52: the max HPs kept, FD/B363 per seat
+  battleBootAtbAndOrder(h);
+  uint8_t* s = h->mem;
+  battleBootQueueAndConfig(h);
+  battleMoveInit(h);   // battle_enemy_move_target.md sec. A.2: stage the live positions ($1D0C/$1D23 = the staged
+                       //   foot) + box extents; clear the mover (no walk pending). Render reads the live pos.
+  memcpy(h->frontCmp, s + 0xA5CD, sizeof h->frontCmp);   // the draw list's flags as the loaders left them (CC/EB86's
+                                                         //   airborne 80s), until the first compose snapshot
+  memcpy(h->presCmp, s + 0x96F5, sizeof h->presCmp);     // (and the presence bytes, the same)
+  battleBootFirstPublish(h);
   // The boot's FF stores the strip reads (CC/E30B-E376, A = FF): `$9920` (CC/E31E) and `$9919..$991F` (CC/E36F-E376) --
   // the item list's top and row last drawn, so its first open draws the arrows and the hand (C1/18B0).
   s[0x9920] = 0xFF;
