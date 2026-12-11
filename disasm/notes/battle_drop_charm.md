@@ -222,8 +222,70 @@ roll fires ONLY under `CT_BATTLE_CHARMTEST` (the header-patch analogue): env val
 | O1 | **The `$B2AA` list** (the `rec+4 == rec+5` drop==charm branch, `3DAC4D`) | routes an identical drop/charm id to a separate list, granted unknown; UNEXERCISED (no pinned enemy has `drop==charm != 0`). Our drop gate requires `rec+4 != rec+5` (faithful); the `$B2AA` path is not implemented. |
 | O2 | **The `$AE5D`/`$AE5A` spawn-init instruction** | the flag SEMANTICS (bit6=has-drop, bit7=has-charm = rec+4/rec+5 != 0) are oracle-proven on 2 enemies + read by `3DAC18` (drop) / `1EA29` (charm); the exact spawn-time store that sets them was not located (a computed/looped write my `romdis.py` grep missed). Not needed — the drop gate uses the byte-equivalent `rec+4 != 0`. |
 | O3 | **The charm's natural wiring** (`$AE4D bit1` gate + the `$16` status-accuracy chance + `C1/EB1C`'s `$1A` branch selector) | requires the attack-header staging model (`$AEE6`/`$AE4D`, `C1/1BF81`→`EB0E`) our engine does not have, plus the `$FA61`-dispatch effect `$B2CC`. The roll is validated via the forced hook (the header-patch analogue), exactly as the status lane validated E9D5 via `statuspatch/`. Natural Ayla's-Charm fire = future work. |
-| O4 | **The `id >= 0xBC` charm grant path** (`FD/B655` → item-EFFECT `CC/0ABC` instead of inventory) | we grant via the inventory add-item (`C1/D005`, `id < 0xBC` accessories). A charm item `>= 0xBC` (a consumable) would apply its item effect immediately; the item-effect engine exists (`battle_item_slice.md`) but is not wired to the charm. |
+| O4 | ~~**The `id >= 0xBC` charm grant path** (`FD/B655`)~~ | **CLOSED 2026-12-11** for the tech's roll (`battleTechCharmE9D5`): see "The command's message" below. `battleCharmRoll` (the forced physical roll of `CT_BATTLE_CHARMTEST`) still adds every id to the inventory. |
 | O5 | **Multi-drop / >3 unique drops / a fight with two distinct dropping enemies** | the dedup + 3-slot cap are implemented; only the single-unique-drop forest is captured. |
+
+---
+
+## The command's message (C1/BC21) and the item's way into the bag (FD/B655, CF/FAE2) -- 2026-12-11
+
+Found by `tools/battle_ab.py tech 5 4` with every work byte watched: after Ayla's Charm on GATO the cartridge's next
+turn (GATO's counter) decodes at f1221, the port's at f1027 -- 194 frames early, and no message.
+
+**C1/BC1E-BC46**, a PC tech's command (C1/BB9A on) after its action returned:
+
+```
+1BC1E  JSR C1/AC57                  ; the action (C1/4058) and its apply (C1/AC85)
+1BC21  LDA $B3BF / BEQ ->BC4A       ; the charm's marker: 0 = no charm ran
+1BC26  BMI ->BC40
+1BC28  LDA $06 / STA $7F0200        ; 01-7F: the item (C1/EA5B left it in $06) for the text
+1BC2E  LDA #03 / JSL CD/0021        ; message 03 over CE:EF11 (CD/01B3)
+1BC34  TDC / LDA $B18B / TAX / LDA #01 / STA $A0B5,X
+1BC3E  BRA ->BC4A
+1BC40  CMP #FF / BNE ->BC4A         ; FE (the roll missed): nothing
+1BC44  LDA #0D / JSL CD/0021        ; FF (nothing to take): message 0D
+1BC4A  ...  JSL FD/ACEE / JSR C1/BDB3 / JMP C1/BCF8
+```
+
+The only readers of `$B3BF` are C1/BC21 and FD/B710. The message is CD/01B3's, the routine of the lifeline's "got up"
+and the results window: from the post P the box at P + 2 (`$CCEC = 10`), the dwell CD/01A5's from P + 19 (cut by a held
+A), the close, sixteen more frames, RTL. Measured on GATO (message speed as the fixture's): P = f1027 (the frame
+`$A013` falls), `$CCEC` 10 at f1029, 00 at f1205, and the command's close -- with the counter path's arm C1/8626
+behind C1/85D1 -- at f1221.
+
+**FD/B655** (C1/EA5D, with the item in `$06`): `$04 = $B18B * 8`; an id >= BC whose `CC:0ABC[(id - BC) * 3]` has bit 7
+(an item the battle's bag holds) is written as a record at `$A0B8,$04` -- the id, `CC:1BB5[id - BC]`, the flags & 7F,
+01 -- with `$B3BF |= 02` (FD/B710) and no inventory add; any other id goes to the inventory at once (`INC $AF23` ->
+`LDA $06 / TAY / JSL C1/FDC3`). `$AF23` is 0 on the way out. (The `CMP #5A / BCS / BRA` at FD/B677 jumps to FD/B6CB
+either way: FD/B67F-B6C9 is dead.)
+
+**CF/FAE2** (`JSL` from C1/1153, the first step of every menu pass): the highest seat Y with `$A0B5,Y` set; the bag
+`$1580` (5-byte entries, 0x100 of them) is searched for the record's id `$A0B8,Y*8` -- found: its count `+3` goes up
+by one below 100; not found: the record is copied over the first entry whose id is 0. Then `STZ $A0B5,Y`, the record's
+five bytes cleared, and `INC $A0D0` when a chooser has the item list open (`$95D5` >= 0, `$95DB` = 2). An item that
+went to the inventory leaves the record empty, so the search meets the first EMPTY entry and counts it up: `$1583` =
+01 on GATO's fight at f1225. The ROM's own; kept.
+
+Measured (the rule's cartridge, `tools/charm_message_cmp.py`):
+
+| enemy | `$B3BF` | item | message | bag |
+|---|---|---|---|---|
+| 92 GATO | 01 | C9, to `$2400` at f728 | 03 at f1027 | `$1583` 00 -> 01 at f1225 |
+| 3E | 03 | BD, record `BD 80 02 01` at f729 | 03 at f990 | `$1580` = `BD 80 02 01` at f1188 |
+| 90 Yakra | FF | -- | 0D at f994 | -- |
+
+**Ported:** `battleCmdMsgDue` / `battleCmdMsgBC21` / `battleCmdMsgTick` (src/battle.c; the close of the turn is
+`battleTurnTail`, run on the message's last frame with the counter arm), `battleMsg01B3Post` / `battleMsg01B3Frame`
+(src/battle_status.c, shared with the lifeline's message), FD/B655 inside `battleTechCharmE9D5`
+(src/battle_formula.c), `battleBagMergeFAE2` (src/battle_command.c). Check `battle-charm-message-vs-rule-cartridge`:
+the three enemies' bytes and the dual's on 1220 frames, GATO's pictures too.
+
+**Open:** C1/BC4A's `$B2C0 = 1` when `$AECC >= 3` is not written (the port's counter arm computes it for itself);
+C1/863D's scan stays at the action's close for a command with a message (no charming tech that kills was measured);
+the pictures on enemies other than GATO (the fixture draws GATO's sheet only).
+
+The dual Twin Charm (tech 51, Ayla + Marle) goes the same way -- C1/BB9A is every tech's command: message 03 at f1151
+and GATO's counter at f1347 on both sides, the pictures the cartridge's (the check's fourth line).
 
 ---
 

@@ -1058,6 +1058,25 @@ static void battleMenuInput(CtBattleHost* h, int cur, BattleMenuKey k, const cha
     else if (k.b) { battleTargetCancel(h); battleTrace(h, "target-cancel"); }   // C1/1577
   }
 }
+// CF/FAE2, C1/1153's first step (every menu pass): the highest seat with `$A0B5,Y` set hands its record `$A0B8 + Y * 8`
+// (FD/B655's, a charmed item) to the battle's bag $1580 (5-byte entries): an entry with the record's id counts one more
+// (+3, below 100), else the record is copied over the first entry whose id is 0. The flag and the record are cleared,
+// and an open item list is asked to redraw (`$95DB` = 2 with a chooser: `INC $A0D0`). One seat a pass. A record with no
+// id (the item went to the inventory) meets the first empty entry and counts it up: the ROM's own.
+static void battleBagMergeFAE2(uint8_t* s) {
+  int y = 2;
+  while (y >= 0 && !s[0xA0B5 + y]) y--;                            // FAE2-FAEB
+  if (y < 0) return;                                               // FAED
+  int x = y * 8, e;                                                // FAEE-FAF5
+  for (e = 0; e < 0x500; e += 5) if (s[0x1580 + e] == s[0xA0B8 + x]) break;   // FAF7-FB0D
+  if (e < 0x500) { int c = s[0x1583 + e] + 1; if (c < 0x64) s[0x1583 + e] = (uint8_t)c; }   // FB32-FB3C
+  else {
+    for (e = 0; e < 0x500; e += 5) if (!s[0x1580 + e]) break;      // FB0F-FB1E (none: Y = 0500, as the ROM)
+    memcpy(s + 0x1580 + e, s + 0xA0B8 + x, 5);                     // FB20-FB2E
+  }
+  s[0xA0B5 + y] = 0; memset(s + 0xA0B8 + x, 0, 5);                 // FB3F-FB52
+  if (!(s[BR_CURRENT_CHOOSER] & 0x80) && s[0x95DB] == 2) s[0xA0D0]++;   // FB55-FB61
+}
 // One pass: C1/0C2D (the tech list's grey pass, resolver and description), C1/1153 (the key), C1/17DD (the bracket and
 // the target's name box). The waits' passes (C1/10E3, C1/10FA; pass "frozen" here) also `STZ $E5` after their
 // `STZ $993A` (C1/10E8-10EB, C1/10FF-1102). battle_menu_pass.md, "Source notes".
@@ -1065,6 +1084,7 @@ void battleMenuPass(CtBattleHost* h, int masha, const char* pass) {
   uint8_t* s = h->mem;
   battleQueueBoxMove(s);                                         // C1/10CE / 10ED / 1104 JSR C1/1B67
   battleMenuPassHead(h);
+  battleBagMergeFAE2(s);                                         // C1/1153 JSL CF/FAE2
   int cur = battleQueueHead(s);
   if (masha && cur >= 0) s[0x00EE] |= 0x80;
   CtBattleOamEntry b[4];                                         // C1/1157-1167: a chooser and no target select -> C1/1115,

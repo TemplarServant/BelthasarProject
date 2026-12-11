@@ -392,20 +392,47 @@ void battleLifelineStage(CtBattleHost* h, int y, int cont) {
     fprintf(stderr, "lifeline f%d seat%d stage AD89=%02X%02X B328=%02X%02X AE95=%02X%02X cont=%d (C1/B30F -> C1/AC57)\n",
             h->frames, y, s[0xAD8A], s[0xAD89], s[0xB329 + 4 * y], s[0xB328 + 4 * y], s[0xAE96], s[0xAE95], cont);
 }
-// C1/B379-B386: `$0200 = $AF0A,$B1FD` (the revived PC's char id), `LDA #09 / JSL CD/0021` -> CD/01B3, the results
-// message machine with id 9 (CE:EF11[9] = "<name> got up!"; D1:EE99[9] = FF, no sound).
-static void battleLifelineMsgPost(CtBattleHost* h) {
+// CD/0021 -> CD/01B3, the results message machine with A = the id over table CE:EF11: the table's sound (D1:EE99[id],
+// FF = none), CD/025E's bytes and the render. Its frames are battleMsg01B3Frame's.
+void battleMsg01B3Post(CtBattleHost* h, int id) {
   uint8_t* s = h->mem;
-  s[0x0200] = s[0xAF0A + s[0xB1FD]];                               // B379-B381
   s[0x020D] = 0x11; s[0x020E] = 0xEF; s[0x020F] = 0xCE;            // CD/01B6-01BE
   { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-    int snd = (rom && rl > (long)(ROM_MSG_SND_TBL + 9)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_SND_TBL + 9)) : 0xFF;
+    int snd = (rom && rl > (long)(ROM_MSG_SND_TBL + id)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_SND_TBL + id)) : 0xFF;
     if (snd != 0xFF) battleSfxPost(h, 0x18, (uint8_t)snd, 0x80); }  // CD/01C3-01CE
-  s[0x020C] = 0x09; s[0xCCED] = 0; s[0x02A1] = 0;                  // CD/025E-0264
+  s[0x020C] = (uint8_t)id; s[0xCCED] = 0; s[0x02A1] = 0;           // CD/025E-0264
   s[0x0210] = 0x00; s[0x0211] = 0xB4; s[0x0212] = 0x7E; s[0x0214] = 0;   // CD/0267-0272
   memset(s + 0xB400, 0, 0x400);                                    // CD/0275 JSR CD/0239
   battleMsgVwfBegin(h);                                            // CD/0278 JSL C2/0003
   battleMsgVwfRun(h, 0x40);                                        // CD/027C-0282: `LDA #40 / STA $0213 / JSL C2/0009`
+}
+// CD/01B3's frames after the post, one call a frame (*t counts them): the box at frame 2, the dwell from frame 19 (cut
+// by a held A), the close and 16 more frames to the RTL -- returns 1 on that frame. Frame by frame:
+// battle_status_pipeline.md, "The lifeline's message timing (CD/01B3)".
+int battleMsg01B3Frame(CtBattleHost* h, int* tp, int* closep, int aHeld) {
+  uint8_t* s = h->mem;
+  int t = ++*tp;
+  if (t == 2) { s[0xCCEC] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++; }                   // CD/028C-0291
+  if (t >= 3 && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }   // CD/3E78 JSL C1/0012 -> C1/10E3
+  if (*closep < 0 && t >= 19) {                                    // CD/01DB-01FB: the dwell
+    long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+    int idx = (s[BR_CONFIG_CURSOR_MEMORY] >> 3) & 7;                                // CD/01A5
+    int dwell = (rom && rl > (long)(ROM_MSG_DWELL_TBL + idx)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_DWELL_TBL + idx)) : 0xA0;
+    if (aHeld || t >= 18 + dwell) {
+      s[0xCCEC] = 0; s[0xCCED] = 0; s[BR_TILEMAP_UPLOAD_REQ]++;                   // CD/01FD-0203
+      *closep = t;
+      if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "msg01B3 f%d close id=%02X\n", h->frames, s[0x020C]);
+    }
+    return 0;
+  }
+  return *closep >= 0 && t >= *closep + 16;                        // CD/0206 JSR CD/020A, CD/0209 RTL
+}
+// C1/B379-B386: `$0200 = $AF0A,$B1FD` (the revived PC's char id), `LDA #09 / JSL CD/0021` -> CD/01B3 with id 9
+// (CE:EF11[9] = "<name> got up!"; D1:EE99[9] = FF, no sound).
+static void battleLifelineMsgPost(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  s[0x0200] = s[0xAF0A + s[0xB1FD]];                               // B379-B381
+  battleMsg01B3Post(h, 0x09);
   h->llMsgT = 0; h->llMsgClose = -1;
   if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "lifeline f%d msg-post id=09 char=%02X (CD/0021)\n", h->frames, s[0x0200]);
 }
@@ -428,26 +455,10 @@ static int battleLifelineResume(CtBattleHost* h) {
   battleIterHead(h);                                               // C1/8345 .. C1/83AE JMP C1/8120: the next head
   return 0;
 }
-// CD/01B3's frames after the post: the box at frame 2, the dwell from frame 19 (cut by a held A), the close and 16
-// more frames to the RTL. Frame by frame: battle_status_pipeline.md, "The lifeline's message timing (CD/01B3)".
+// The lifeline's message, a frame of CD/01B3 (battleMsg01B3Frame); its last frame resumes the sweep.
 int battleLifelineMsgTick(CtBattleHost* h, int aHeld) {
-  uint8_t* s = h->mem;
-  int t = ++h->llMsgT;
-  if (t == 2) { s[0xCCEC] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++; }                   // CD/028C-0291
-  if (t >= 3 && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }   // CD/3E78 JSL C1/0012 -> C1/10E3
-  if (h->llMsgClose < 0 && t >= 19) {                              // CD/01DB-01FB: the dwell
-    long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-    int idx = (s[BR_CONFIG_CURSOR_MEMORY] >> 3) & 7;                                // CD/01A5
-    int dwell = (rom && rl > (long)(ROM_MSG_DWELL_TBL + idx)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_DWELL_TBL + idx)) : 0xA0;
-    if (aHeld || t >= 18 + dwell) {
-      s[0xCCEC] = 0; s[0xCCED] = 0; s[BR_TILEMAP_UPLOAD_REQ]++;                   // CD/01FD-0203
-      h->llMsgClose = t;
-      if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "lifeline f%d msg-close\n", h->frames);
-    }
-    return 0;
-  }
-  if (h->llMsgClose >= 0 && t >= h->llMsgClose + 16) return battleLifelineResume(h);   // CD/0206 JSR CD/020A, CD/0209 RTL
-  return 0;
+  if (!battleMsg01B3Frame(h, &h->llMsgT, &h->llMsgClose, aHeld)) return 0;
+  return battleLifelineResume(h);
 }
 // The close of a status action (C1/41BA's return into C1/AC57): C1/AC85 -> C1/EC7F applies the staged slot, then the
 // handler's own tail (its FD/ACEE is the close's battleShowRecordsClear; its $B186 bit). The dispatch resumes at the

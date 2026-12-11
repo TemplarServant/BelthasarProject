@@ -12,6 +12,8 @@ void battleTimerPass(uint8_t* s);
 void battleCursorPass(uint8_t* s);
 void battleLifelineStage(CtBattleHost* h, int y, int cont);
 int battleLifelineMsgTick(CtBattleHost* h, int aHeld);
+void battleMsg01B3Post(CtBattleHost* h, int id);
+int battleMsg01B3Frame(CtBattleHost* h, int* tp, int* closep, int aHeld);
 void battleStatusActClose(CtBattleHost* h);
 void battleStatusDispatch(CtBattleHost* h, int from);
 void battleStatusResume(CtBattleHost* h);
