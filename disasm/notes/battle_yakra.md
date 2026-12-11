@@ -86,14 +86,14 @@ loop, `ctrMsgHold`).
 | drive | enemies | identical | post a name | of which |
 |---|---|---|---|---|
 | nobody presses | 256 | 254 | 81 | 7 with a box and no action in the window (94 C2 D1 D4 DB E7 F3) |
-| Crono attacks as his menu opens | 256 | @ATTSAME@ | @ATTIDS@ | 13 post a name only when hit (08 0A 39 40 65 7D 85 95 A1 A2 A7 B5 C9) |
+| Crono attacks as his menu opens | 256 | 253 | 88 | 13 post a name only when hit (08 0A 39 40 65 7D 85 95 A1 A2 A7 B5 C9) |
 
 The enemies that differ, each triaged: **36** idle (the party falls at f1084; the fight hands back to the field at
 f1459 on the cartridge, f1461 on the port) and **9C** attacked (the same hand-back, f1303 against f1302) are the battle
 exit's release, which follows the SPC fade lattice and is not reproduced (battle_exit_fade_poll.md; CLAUDE.md, "Random
 rolls moved by a timing artefact are timing"); **FF** idle is no enemy at all (the id that marks an empty slot): the
 cartridge idles, the port posts CE:EF11's message 06 every 194 frames -- no formation of the game holds only empty
-slots, not pursued.@ATTMORE@ Checks `battle-enemy-name-box-idle-vs-rule-cartridge` and `-attack-`.
+slots, not pursued. **F7** attacked is not the box: the sweep also watched `$AE93`, which a counter that ends in no action leaves at 01 for 28 frames on the cartridge (f817-f844, `$AE91-$AE93` = 06 01 01) and the port does not write -- the turn's work bytes (ROADMAP B4's class), the box's bytes identical. Checks `battle-enemy-name-box-idle-vs-rule-cartridge` and `-attack-`.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
