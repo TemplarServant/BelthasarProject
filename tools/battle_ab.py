@@ -349,6 +349,16 @@ def tech_id(c, k):
     return [1, 9, 17, 25, 33, 41, 49][c] + k
 
 
+def tech_pokes(c, k):
+    """The solo caster -- or, for the two revives (06 Crono's Life, 10 Marle's Life 2), the caster and a dead ally
+    (curHP 0, status $80 on the sheet, as item_pokes_marle's): with nobody down the revive's A opens no target
+    (`$9609` stays 0 on the cartridge and the port alike) and nothing is graded."""
+    if tech_id(c, k) not in (0x06, 0x10): return pokes_for([c])
+    o = 1 if c == 0 else 0
+    sh = 0x2600 + o * 0x50
+    return pokes_for([c, o], extra={sh + 3: 0, sh + 4: 0, sh + 0x1D: 0x80})
+
+
 def item_pokes(iid):
     """Crono solo, hurt (curHP 20) and drained (curMP 1), five of the item in the first bag slot."""
     return pokes_for([0], extra={0x2400: iid, 0x2500: 5, 0x2603: 20, 0x2604: 0, 0x2607: 1, 0x2608: 0})
@@ -492,7 +502,7 @@ def main():
     work = []
     if a[0] == 'tech':
         c, k = int(a[1]), int(a[2])
-        work.append(('tech char%d #%d' % (c, k), pokes_for([c]), drive_tech(k), 1500, 'tech_%d_%d' % (c, k), tech_id(c, k)))
+        work.append(('tech char%d #%d' % (c, k), tech_pokes(c, k), drive_tech(k), 1500, 'tech_%d_%d' % (c, k), tech_id(c, k)))
     elif a[0] == 'attack':
         # the PC physical (`attack <char>`): A on Att, A on the target (GATO); $AE93 reads 00 at its dispatch
         c = int(a[1]) if len(a) > 1 else 0
@@ -502,7 +512,7 @@ def main():
         chars = [int(x) for x in a[1].split(',')] if len(a) > 1 else range(7)
         for c in chars:
             for k in range(8):
-                work.append(('tech char%d #%d' % (c, k), pokes_for([c]), drive_tech(k), 1500, 'tech_%d_%d' % (c, k),
+                work.append(('tech char%d #%d' % (c, k), tech_pokes(c, k), drive_tech(k), 1500, 'tech_%d_%d' % (c, k),
                              tech_id(c, k)))
     elif a[0] == 'item':
         iid = int(a[1], 16)
