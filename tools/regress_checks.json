@@ -49910,6 +49910,41 @@
       ]
     },
     {
+      "name": "battle-dual-techs-new-link-waits-a-frame-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_ab.py",
+        "combos",
+        "5B,61",
+        "-j2"
+      ],
+      "env": {},
+      "expect": [
+        "combo 5B Robo+Frog: cartridge up c778 span 526 | port up p778 span 526 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px",
+        "combo 61 Ayla+Frog: cartridge up c778 span 503 | port up p778 span 503 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px"
+      ],
+      "pin": [
+        "^combo (5B|61) "
+      ],
+      "tier": "full",
+      "timeout_s": 1200,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "duals 5B (Robo+Frog) and 61 (Ayla+Frog) on GATO: the span, the effect and every picture are the rule's cartridge's",
+      "notes": "AN EFFECT OBJECT'S NEW LINK IS THE NEXT FRAME'S (2026-12-11; disasm/notes/battle_dual_triple_techs.md): both duals end their bubble with op 1C (C1/5694 `STA $A437,X`: the object follows a combatant's foot). The op is the main loop's, after the frame's IRQ chain, so CF/ECC2 moves the object at the NEXT frame's chain -- MEASURED on 5B, the rule's cartridge: C1:56B3 stores $A437[0] = 00 at f1082, CF:ECED moves $A250 66 -> 93 at f1083, and the object is gone before another compose. The port ran the links after the frame's script with the link just stored: the ring stood one picture at the combatant's foot (5B f1083: 191 px, 61 f1085: 182 px). Fixed in src/battle_script.c (battleFxObjFollow reads the links as they stood before the frame's script).",
+      "mutations": [
+        {
+          "file": "src/battle_script.c",
+          "find": "  battleFxObjFollow(h, linkWas);\n",
+          "replace": "  battleFxObjFollow(h, h->mem + 0xA437);   /* MUT: the link the frame's script just stored */\n",
+          "why": "op 1C's link is read by the next frame's chain (CF/ECC2), not by the one before the script: the bubble's last picture shows it"
+        }
+      ]
+    },
+    {
       "name": "battle-sim-combo-47-area-shape-vs-rule-cartridge",
       "argv": [
         "python",

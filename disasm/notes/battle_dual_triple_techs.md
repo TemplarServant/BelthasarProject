@@ -550,3 +550,29 @@ fix: it touches only those ops and makes every picture the cartridge's; the scri
 The port keeps the mm a parked 98/9A re-stores (`ascMv90[t]`) and never dropped it when the track went on to a 99: ring
 1's re-visits put ring 1's old 00 back into `$90`, and rings 2-4 armed with 00. Fix (src/battle_script.c): the
 stored-point ops 11 / 99 / 9B / 9D and op 10 set `ascMv90[t] = -1`. After: 0 differing pictures.
+
+
+## The five duals that were not the cartridge's picture (2026-12-11)
+
+`python tools/battle_ab.py combos` (all sixty, on GATO): 54 had every picture; 47, 4A, 56, 5B and 61 did not (span and
+effect the cartridge's on all five).
+
+**5B (Robo+Frog) and 61 (Ayla+Frog): one picture, the bubble's last (5B port f1083, 191 px; 61 f1085, 182 px) -- FIXED.**
+The port drew the ring once at the combatant's foot; the cartridge keeps it where it rose. The track's last op is 1C
+(C1/5694: `LDX $A2B6 / STA $A437,X` -- the object follows combatant `$A014[rr]`). The links are the IRQ chain's (CF/ECC2,
+CF/E753: `LDA $A437,X / BMI` skip, else `LDA $1D0C,Y / STA $A240,X`, `LDA $1D23,Y / STA $A250,X`) and the script is the
+main loop's, after the frame's chain. Measured on 5B (`--monitor 7EA437:1,7EA250:2 --writer`): C1:56B3 stores `$A437` = 00
+at f1082, CF:ECED moves `$A250` 66 -> 93 at f1083; the port's CT_FIELD_MEMMON had both on f1082. The object is gone
+before another compose, so the cartridge never shows the linked point. The port ran battleFxObjFollow after the frame's
+script with the link just stored. Fix (src/battle_script.c): the pass reads `$A437` as it stood at the tick's start
+(before the script), so a link 1C stores is followed from the next frame and one 1D clears is still followed this frame.
+Check `battle-dual-techs-new-link-waits-a-frame-vs-rule-cartridge`.
+
+**4A (Marle+Lucca, 173 pictures, at most 6 columns at the left edge), 56 (Lucca+Robo, 2 pictures, the right edge's
+column) and 47 (Ayla+Crono, 6 pictures, the top two lines) -- OPEN, the picture's edge.** The effect moves the arena's
+layers by line (the wave) or whole (the shake); the columns that enter at the edge are the tilemap's hidden ones (64x32,
+`$6000`..). The port's tilemap words there are the cartridge's (CT_SHOTS_RING against the `--peek` VRAM at the fight's
+end: 0 words differ on BG1-BG3), but GATO's room is 16x16 tiles -- a 256-pixel canvas -- and the ring draws its margin
+only where the canvas has room beside the screen (scene.c CtFieldSceneSetRing: `nv.mx = (margin > 0 && W >= 256 + 32)`,
+`nv.my` likewise with 224 + 32): the rows the fight shifts (field.c, the arena's row draw) take the canvas's other side
+instead. Not derived further: the row draw is in field.c's main loop.
