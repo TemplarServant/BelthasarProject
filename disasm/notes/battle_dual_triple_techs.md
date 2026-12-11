@@ -473,8 +473,10 @@ byte-identical to today). Clear the owner's and partners' queue records.
 
 - **O1.** The "Comb" label inputs `$95F1`, `$A115` and `$A117`: semantics not derived. All fixtures have
   `$95F1 = 1` and `$A117 = 0`.
-- **O2.** Tech 0x74 (Grand Dream) greys unless `$1C48[$A0FF] == 0x42` (C1/0FE3-0FEF). The meaning of `$A0FF` and
-  `$1C48` is not derived and not measured.
+- **O2 (closed 2026-12-11).** Tech 0x74 greys unless `$1C48[$A0FF] == 0x42` (C1/0FE3-0FEF). `$A0FF` = Frog's seat x 5
+  (CC/E604 `STX $A0FF`, CC/E64D-E656 x5) and `$1C48 + seat*5` = that seat's equipped weapon (FD/AF04: 3DAF13 `LDA
+  $0029,X` / 3DAF2E `STA $1C48,X`). Measured on both sides: with Frog's sheet weapon (`$2769`) = 42 the triple is taken
+  (span 586); with his default weapon it stays grey and A does nothing.
 - **O3.** The meaning of flag bits 0-5 of +2 (CC/1ACC & 3F, e.g. 03 for Cyclone and Ice Sword 2) is not derived; they
   are carried into `$9EE5`.
 - **O4.** The dispatch abort (FD/A8A5 / FD/A93C, a participant disabled between confirm and dispatch) is ROM-read
@@ -525,10 +527,10 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
 
 `python tools/battle_ab.py combos 66,...,74`: each triple's participants as the party (only its learned bit, `$284D +
 (id - 66)` bit 7), the triple taken on GATO once all three are ready, both sides from the same WRAM, the cartridge under
-the rule. Fourteen are the cartridge's -- the action's rise (c777), the span, the monitored effect and every thumbnail at
+the rule. All fifteen are the cartridge's -- the action's rise (c777), the span, the monitored effect and every thumbnail at
 port P = cartridge P + 1 -- with spans 66: 708, 67: 736, 68: 457, 69: 327, 6A: 577, 6B: 878, 6C: 372, 6D: 314, 6E: 664,
-6F: 220, 70: 468, 71: 492, 72: 538, 73: 483. 74 (Frog+Marle+Robo) takes no action on either side under this drive (not
-looked into). Check `battle-triple-techs-vs-rule-cartridge`.
+6F: 220, 70: 468, 71: 492, 72: 538, 73: 483, 74: 586. 74 (Frog+Marle+Robo) took no action on either side until the staging
+equipped Frog's weapon 42 (`$2769`, the sheet's +29): rule 7 of sec. 4, O2 below. Check `battle-triple-techs-vs-rule-cartridge`.
 
 **71 (Lucca+Robo+Magus) had 32 pictures off** (port f1066-f1097, worst 1396 px): its four rings (effect objects 0-3, mover
 mode 1, CF/F503) rose on another curve from each ring's second leg on. `--monitor 7EA250:8` against the port's
