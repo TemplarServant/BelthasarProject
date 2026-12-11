@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
 #include "rom_verify.h"
@@ -25,23 +26,23 @@ void battleAiTraceUnknown(CtBattleHost* h, const char* what, uint8_t op) {
 static int battleAiCandidate(uint8_t* s, const uint8_t* rom, int x) {
   s[0x0B] = 0;                                                    // AE71 STZ $0B (the offset's high byte)
   int y = s[0xAF1E];                                              // AE73 LDA $AF1E / TAY
-  if (s[0xAEFF + y] == 0xFF) { s[0x0D] = 0; return 0xFF; }        // AE77-AE7C -> AED0: absent/dead seat (A = FF)
+  if (s[BR_ROSTER_ID + y] == 0xFF) { s[0x0D] = 0; return 0xFF; }        // AE77-AE7C -> AED0: absent/dead seat (A = FF)
   int base = CtRomByte(rom, 0x400000L, (long)(ROM_CMB_BLOCK_TBL + x)) | (CtRomByte(rom, 0x400000L, (long)(ROM_CMB_BLOCK_TBL + x + 1)) << 8);   // AE80, long,X
   s[0x0C] = (uint8_t)base; s[0x0D] = (uint8_t)(base >> 8);        // AE84 STA $0C -- 16-bit
   int off = (base + s[0x0A]) & 0xFFFF;                            // AE86 CLC / ADC $0A -- 16-bit
   if (!(s[off] & s[0xAF1F])) { s[0x0D] = 0; return s[off]; }      // AE8D LDA $0000,X / AE90 BIT $AF1F
   if (s[base + 0x1D] & 0x80) { s[0x0D] = 0; return s[base + 0x1D]; }   // AE97 LDA $001D,X / AE9A BMI -- dead
-  int n = s[0xAECB];                                              // AE9D LDA $AECB / TAY
-  s[0xAECC + n] = s[0xAF1E];                                      // AEA4 STA $AECC,Y -- append the seat
-  s[0xAECB] = (uint8_t)(n + 1);                                   // AEA7 INC $AECB -- 8-bit
+  int n = s[BR_TARGET_COUNT];                                              // AE9D LDA $AECB / TAY
+  s[BR_TARGET_LIST + n] = s[0xAF1E];                                      // AEA4 STA $AECC,Y -- append the seat
+  s[BR_TARGET_COUNT] = (uint8_t)(n + 1);                                   // AEA7 INC $AECB -- 8-bit
   // Two flag bits off the seat's block +$20, each with its own counter; C1/ADA1 reduces on them.
   if (s[base + 0x20] & 0x20) {                                    // AEAC LDA $0020,X / AEAF BIT #20
-    s[0xAECC + n] = (uint8_t)(s[0xAECC + n] | 0x40); s[0xAF20]++; // AEB3-AEBB
+    s[BR_TARGET_LIST + n] = (uint8_t)(s[BR_TARGET_LIST + n] | 0x40); s[0xAF20]++; // AEB3-AEBB
   }
   int a = s[base + 0x20];                                         // AEBE LDA $0020,X
   if (a & 0x10) {                                                 // AEC1 BIT #10
-    s[0xAECC + n] = (uint8_t)(s[0xAECC + n] | 0x80); s[0xAF21]++; // AEC5-AECD
-    a = s[0xAECC + n];                                            //   (A = the entry ORA #80)
+    s[BR_TARGET_LIST + n] = (uint8_t)(s[BR_TARGET_LIST + n] | 0x80); s[0xAF21]++; // AEC5-AECD
+    a = s[BR_TARGET_LIST + n];                                            //   (A = the entry ORA #80)
   }
   s[0x0D] = 0;                                                    // AED0 STZ $0D -- on every exit
   return a;
@@ -53,7 +54,7 @@ int gBtAiReduceNonTerm;
 // to that one. Returns 0 normally, -1 when the ROM tail-calls C1/A4E0 (not ported), -2 when the ROM does not
 // terminate.
 static int battleAiReduce(uint8_t* s) {
-  int n = s[0xAECB];
+  int n = s[BR_TARGET_COUNT];
   if (n == 0) return 0;                                           // ADA5 BEQ -> AE20 RTS: nothing at all
   if (n >= 2) {
     // ADAB: $AF21 (the bit7-flagged count) picks which of two otherwise identical scans runs; the only
@@ -64,9 +65,9 @@ static int battleAiReduce(uint8_t* s) {
     // the compare with X and Y unchanged, so a ring match on an entry whose bit 7 is clear re-tests the same
     // entry for ever. The guard is the port's; the sweep counts the seeds that reach it.
     for (int guard = 0; guard < 4096; guard++) {
-      if ((s[0xAECC + y] & 0x0F) == s[0xB23A + x]) {              // ADB3-ADBB / ADDB-ADE3
-        if (!variantA || (s[0xAECC + y] & 0x80)) {                // ADCE-ADD1: variant A wants bit 7
-          s[0xAECC] = s[0xAECC + y];                              // ADD3 / ADF6-ADF9
+      if ((s[BR_TARGET_LIST + y] & 0x0F) == s[0xB23A + x]) {              // ADB3-ADBB / ADDB-ADE3
+        if (!variantA || (s[BR_TARGET_LIST + y] & 0x80)) {                // ADCE-ADD1: variant A wants bit 7
+          s[BR_TARGET_LIST] = s[BR_TARGET_LIST + y];                              // ADD3 / ADF6-ADF9
           matched = 1; break;
         }
         continue;                                                 // ADD1 BPL ->ADB3: same X, same Y
@@ -77,17 +78,17 @@ static int battleAiReduce(uint8_t* s) {
       if (x >= 8) break;                                          // ADC8 CMP #08 / ADCA BCC, else ->AE13
     }
     if (matched) {                                                // ADFC, the shared tail
-      if (s[0xAF20] != 0 && (s[0xAECC] & 0x40)) return -1;        // AE08 JSR C1/A4E0 -- not ported
+      if (s[0xAF20] != 0 && (s[BR_TARGET_LIST] & 0x40)) return -1;        // AE08 JSR C1/A4E0 -- not ported
     } else if (x < 8) { gBtAiReduceNonTerm++; return -2; }        // the guard tripped, not the ring's end
   }
-  s[0xAECB] = 1;                                                  // AE13 LDA #01 / STA $AECB
-  s[0xAECC] = (uint8_t)(s[0xAECC] & 0x0F);                        // AE18 LDA $AECC / AND #0F / STA
+  s[BR_TARGET_COUNT] = 1;                                                  // AE13 LDA #01 / STA $AECB
+  s[BR_TARGET_LIST] = (uint8_t)(s[BR_TARGET_LIST] & 0x0F);                        // AE18 LDA $AECC / AND #0F / STA
   return 0;                                                       // AE20 RTS
 }
 // C1/AD68 -- the three-seat sweep with the mask wide open, which is why values 0A..0D are four
 // one-liners that differ only in the block offset they put in $0A.
 static int battleAiScanSeats(uint8_t* s, const uint8_t* rom, int mask, int alsoAec9) {
-  s[0xAECB] = 0; s[0xAF20] = 0; s[0xAF21] = 0;                    // AD69-AD71 / A573-A57B
+  s[BR_TARGET_COUNT] = 0; s[0xAF20] = 0; s[0xAF21] = 0;                    // AD69-AD71 / A573-A57B
   if (alsoAec9) { s[0xAEC9] = 0; s[0xAECA] = 0; }                 // AD74 STY $AEC9 -- 16-bit, AD68 only
   s[0xAF1F] = (uint8_t)mask;                                      // AD77 LDA #FF / A582 LDA #mask
   s[0xAF1E] = 0;                                                  // AD7D / A587 STZ $AF1E
@@ -100,7 +101,7 @@ static int battleAiScanSeats(uint8_t* s, const uint8_t* rom, int mask, int alsoA
 // leaves the actor $B18B out. `stxBug` keeps resolver 1F's `STA $0E` where the others `STX $0E` (C1/A8E9).
 // battle_ai_interp.md, "Source notes".
 static int battleAiScanEnemies(uint8_t* s, const uint8_t* rom, int off, int mask, int excl, int stxBug) {
-  s[0xAECB] = 0; s[0xAF20] = 0; s[0xAF21] = 0;
+  s[BR_TARGET_COUNT] = 0; s[0xAF20] = 0; s[0xAF21] = 0;
   int x = 6;                                                      // TDC / LDA #06 / TAX
   s[0x0E] = 6; s[0x0F] = 0;                                       // STX $0E (16-bit)
   s[0x0A] = (uint8_t)off;                                         // STA $0A (8-bit)
@@ -108,7 +109,7 @@ static int battleAiScanEnemies(uint8_t* s, const uint8_t* rom, int off, int mask
   s[0xAF1E] = 3;
   do {
     int a = -1;
-    if (!excl || s[0xAF1E] != s[0xB18B]) a = battleAiCandidate(s, rom, x);   // CMP $B18B / BEQ / JSR C1/AE70
+    if (!excl || s[0xAF1E] != s[BR_CURRENT_ACTOR]) a = battleAiCandidate(s, rom, x);   // CMP $B18B / BEQ / JSR C1/AE70
     x = ((s[0x0E] | (s[0x0F] << 8)) + 2) & 0xFFFF;                 // LDX $0E / INX / INX
     if (stxBug) { if (a >= 0) s[0x0E] = (uint8_t)a; }             // 1F: STA $0E (8-bit; 1F never skips, a >= 0)
     else { s[0x0E] = (uint8_t)x; s[0x0F] = (uint8_t)(x >> 8); }   // STX $0E
@@ -123,15 +124,15 @@ static void battleAiLowestHpEnemy(uint8_t* s, const uint8_t* rom, int excl) {
   s[0x0E] = 3;
   do {
     int seat = s[0x0E];
-    if (s[0xAEFF + seat] != 0xFF && !(excl && seat == s[0xB18B])) {
+    if (s[BR_ROSTER_ID + seat] != 0xFF && !(excl && seat == s[BR_CURRENT_ACTOR])) {
       int b = CtRomByte(rom, 0x400000L, (long)(ROM_CMB_BLOCK_TBL + seat * 2)) | (CtRomByte(rom, 0x400000L, (long)(ROM_CMB_BLOCK_TBL + seat * 2 + 1)) << 8);
       int hp = s[b + 3] | (s[b + 4] << 8);
-      if (hp != 0 && hp < best) { best = hp; s[0xAECC] = (uint8_t)seat; }
+      if (hp != 0 && hp < best) { best = hp; s[BR_TARGET_LIST] = (uint8_t)seat; }
     }
     s[0x0E]++;
   } while (s[0x0E] < 0x0B);
   s[0x02] = (uint8_t)best; s[0x03] = 0;                           // STY $02 ... STZ $03
-  s[0xAECB] = 1;
+  s[BR_TARGET_COUNT] = 1;
 }
 // The dispatch itself, on the raw targeting byte. Returns 0 when the list is valid, -1 when this value's
 // handler is not ported (the caller must not read the list), -2 on the ROM's own non-termination.
@@ -142,27 +143,27 @@ static int battleAiResolveList(uint8_t* s, const uint8_t* rom, int value) {
     case 0x01: case 0x02: {                                       // C1/A3F7 / C1/A411
       int x = 0;
       for (int y = 0; y < 3; y++) {                               // A3F9-A40A: the three PC seats
-        if (s[0xAEFF + y] == 0xFF) continue;                      // A3FA LDA $AEFF,Y / CMP #FF
-        s[0xAECC + x] = (uint8_t)y; x++;                          // A401 TYA / STA $AECC,X / INX
+        if (s[BR_ROSTER_ID + y] == 0xFF) continue;                      // A3FA LDA $AEFF,Y / CMP #FF
+        s[BR_TARGET_LIST + x] = (uint8_t)y; x++;                          // A401 TYA / STA $AECC,X / INX
       }
-      s[0xAECB] = (uint8_t)x;                                     // A40C TXA / STA $AECB
+      s[BR_TARGET_COUNT] = (uint8_t)x;                                     // A40C TXA / STA $AECB
       if (value == 0x02) {                                        // A411 JSR A3F7, then Y = 3..$0A with
         for (int y = 3; y < 0x0B; y++) {                          //   X carried over, not reset
-          if (s[0xAEFF + y] == 0xFF) continue;
-          s[0xAECC + x] = (uint8_t)y; x++;
+          if (s[BR_ROSTER_ID + y] == 0xFF) continue;
+          s[BR_TARGET_LIST + x] = (uint8_t)y; x++;
         }
-        s[0xAECB] = (uint8_t)x;                                   // A429 TXA / STA $AECB
+        s[BR_TARGET_COUNT] = (uint8_t)x;                                   // A429 TXA / STA $AECB
       }
       return 0;
     }
     case 0x03:                                                    // C1/A42E -- self
-      s[0xAECC] = (uint8_t)(s[0xB252] + 3);                       // A42E LDA $B252 / CLC / ADC #03 (8-bit)
-      s[0xAECB] = 1;                                              // A437 LDA #01 / STA $AECB
+      s[BR_TARGET_LIST] = (uint8_t)(s[BR_AI_EVAL_SLOT] + 3);                       // A42E LDA $B252 / CLC / ADC #03 (8-bit)
+      s[BR_TARGET_COUNT] = 1;                                              // A437 LDA #01 / STA $AECB
       return 0;
     case 0x04: {                                                  // C1/A43D -- a stored target, not a
-      int x = (s[0xB252] * 4) & 0xFF;                             //   computed one. ASL/ASL are 8-bit;
-      s[0xAECC] = (uint8_t)(s[0xB19E + x] & 0x0F);                //   the TDC is what keeps X's high half 0
-      s[0xAECB] = 1;
+      int x = (s[BR_AI_EVAL_SLOT] * 4) & 0xFF;                             //   computed one. ASL/ASL are 8-bit;
+      s[BR_TARGET_LIST] = (uint8_t)(s[0xB19E + x] & 0x0F);                //   the TDC is what keeps X's high half 0
+      s[BR_TARGET_COUNT] = 1;
       return 0;
     }
     case 0x08: {                                                  // C1/A508 -- the living PC with the lowest HP
@@ -170,14 +171,14 @@ static int battleAiResolveList(uint8_t* s, const uint8_t* rom, int value) {
       // seat 0's HP never enters the race; it is only the default (A515 STZ $AECC). Seats 1 and 2: `LDY $5EB0 / BEQ /
       // CPY $02 / BCS` -- a living HP below the best so far takes the seat (a tie keeps the earlier). 16-bit Y.
       int best = 0x7FFF;                                          // A510-A513
-      s[0xAECC] = 0;                                              // A515
+      s[BR_TARGET_LIST] = 0;                                              // A515
       for (int y = 1; y < 3; y++) {                               // A518-A537
         int hp = s[0x5E30 + y * 0x80] | (s[0x5E31 + y * 0x80] << 8);
         if (hp == 0 || hp >= best) continue;
-        best = hp; s[0xAECC] = (uint8_t)y;
+        best = hp; s[BR_TARGET_LIST] = (uint8_t)y;
       }
       s[0x02] = (uint8_t)best; s[0x03] = 0;                       // STY $02 (16-bit) ... A53E STZ $03
-      s[0xAECB] = 1;                                              // A538-A53B
+      s[BR_TARGET_COUNT] = 1;                                              // A538-A53B
       return 0;
     }
     case 0x09:                                                    // C1/A541 -- the 0A-0D family one byte down:
@@ -199,15 +200,15 @@ static int battleAiResolveList(uint8_t* s, const uint8_t* rom, int value) {
     case 0x15: case 0x16: {                                       // C1/A6C3 / A6ED -- every living enemy seat 3..10,
       int x = 0, self = -1;                                       //   15 without the actor ($B252 + 3)
       if (value == 0x15) {                                        // A6C3 TDC / STZ $0B / TAX / LDA $B252 / ADC #03
-        self = (s[0xB252] + 3) & 0xFF;                            //   / STA $0A
+        self = (s[BR_AI_EVAL_SLOT] + 3) & 0xFF;                            //   / STA $0A
         s[0x0B] = 0; s[0x0A] = (uint8_t)self;
       }
       for (int y = 3; y < 0x0B; y++) {                            // A6CF / A6EF LDY #0003 .. CPY #000B
         if (y == self) continue;                                  // A6D2 CPY $0A / BEQ (16-bit: $0B is 0)
-        if (s[0xAEFF + y] == 0xFF) continue;                      // LDA $AEFF,Y / CMP #FF / BEQ
-        s[0xAECC + x] = (uint8_t)y; x++;                          // TYA / STA $AECC,X / INX
+        if (s[BR_ROSTER_ID + y] == 0xFF) continue;                      // LDA $AEFF,Y / CMP #FF / BEQ
+        s[BR_TARGET_LIST + x] = (uint8_t)y; x++;                          // TYA / STA $AECC,X / INX
       }
-      s[0xAECB] = (uint8_t)x;                                     // TXA / STA $AECB
+      s[BR_TARGET_COUNT] = (uint8_t)x;                                     // TXA / STA $AECB
       return 0;
     }
     // ---- 19-38 (battle_ai_interp.md sec. 23). 18 is C1/2986's (the wrapper below). ----
@@ -223,55 +224,55 @@ static int battleAiResolveList(uint8_t* s, const uint8_t* rom, int value) {
     }
     case 0x27: case 0x28: case 0x29: case 0x2A:                   // C1/AAAB .. AAF8: a fixed enemy seat 3..0A --
     case 0x2B: case 0x2C: case 0x2D: case 0x2E:                   //   `LDA #nn / STA $AECC / LDA #01 / STA $AECB`,
-      s[0xAECC] = (uint8_t)(value - 0x24);                        //   no presence test
-      s[0xAECB] = 1;
+      s[BR_TARGET_LIST] = (uint8_t)(value - 0x24);                        //   no presence test
+      s[BR_TARGET_COUNT] = 1;
       return 0;
     case 0x30: case 0x31: case 0x32: case 0x33:                   // C1/AB4E .. AB90: a fixed seat 00..06, the same
     case 0x34: case 0x35: case 0x36:                              //   two stores
-      s[0xAECC] = (uint8_t)(value - 0x30);
-      s[0xAECB] = 1;
+      s[BR_TARGET_LIST] = (uint8_t)(value - 0x30);
+      s[BR_TARGET_COUNT] = 1;
       return 0;
     case 0x2F: {                                                  // C1/AB03 -- every enemy slot (0..7, not a seat)
       int y = 0;                                                  //   whose $AF15 has bit 7
       for (int x = 0; x < 8; x++)                                 // TDC / TAX / TAY ; LDA $AF15,X / BIT #80 / BEQ
-        if (s[0xAF15 + x] & 0x80) { s[0xAECC + y] = (uint8_t)x; y++; }   //   TXA / STA $AECC,Y / INY ; CPX #0008
-      s[0xAECB] = (uint8_t)y;                                     // CPY #0000 / BNE ; TDC / STA $AECB (0) -- or TYA
+        if (s[BR_ENEMY_HIDDEN_FLAGS + x] & 0x80) { s[BR_TARGET_LIST + y] = (uint8_t)x; y++; }   //   TXA / STA $AECC,Y / INY ; CPX #0008
+      s[BR_TARGET_COUNT] = (uint8_t)y;                                     // CPY #0000 / BNE ; TDC / STA $AECB (0) -- or TYA
       if (y >= 2) {                                               // CMP #02 / BCC -> RTS
         int r = battleRngBase(s, rom, y - 1, 0);                  // TDC / TAX / LDA $AECB / JSR C1/AF22: rand(0..n-1)
-        s[0xAECC] = s[0xAECC + r];                                // TAX / LDA $AECC,X / STA $AECC
-        for (int x = 1; x < 0x0B; x++) s[0xAECC + x] = 0xFF;      // LDX #0001 / LDA #FF / STA $AECC,X .. CPX #000B
-        s[0xAECB] = 1;
+        s[BR_TARGET_LIST] = s[BR_TARGET_LIST + r];                                // TAX / LDA $AECC,X / STA $AECC
+        for (int x = 1; x < 0x0B; x++) s[BR_TARGET_LIST + x] = 0xFF;      // LDX #0001 / LDA #FF / STA $AECC,X .. CPX #000B
+        s[BR_TARGET_COUNT] = 1;
       }
       return 0;
     }
     case 0x37: {                                                  // C1/AB9B -- the PC with the highest HP: no presence
       int best = s[0x5E30] | (s[0x5E31] << 8);                    //   or life test at all; seat 0 is the default and a
-      s[0xAECC] = 0;                                              //   tie goes to the later seat (`CPY $02 / BCC skip`)
+      s[BR_TARGET_LIST] = 0;                                              //   tie goes to the later seat (`CPY $02 / BCC skip`)
       for (int y = 1; y < 3; y++) {                               //   TDC / LDY $5E30 / STY $02 / STZ $AECC
         int hp = s[0x5E30 + y * 0x80] | (s[0x5E31 + y * 0x80] << 8);   // LDY $5EB0 / LDY $5F30
         if (hp < best) continue;
-        best = hp; s[0xAECC] = (uint8_t)y;                        //   STY $02 / LDA #01|#02 / STA $AECC
+        best = hp; s[BR_TARGET_LIST] = (uint8_t)y;                        //   STY $02 / LDA #01|#02 / STA $AECC
       }
       s[0x02] = (uint8_t)best; s[0x03] = 0;                       // (STY $02 16-bit) ... STZ $03
-      s[0xAECB] = 1;                                              // TDC / LDA #01 / STA $AECB
+      s[BR_TARGET_COUNT] = 1;                                              // TDC / LDA #01 / STA $AECB
       return 0;
     }
     case 0x38: {                                                  // C1/ABC9 -- a random other living enemy:
       s[0x0B] = 0;                                                //   TDC / STZ $0B / TAX
-      s[0x0A] = (uint8_t)(s[0xB252] + 3);                         //   LDA $B252 / CLC / ADC #03 / STA $0A
+      s[0x0A] = (uint8_t)(s[BR_AI_EVAL_SLOT] + 3);                         //   LDA $B252 / CLC / ADC #03 / STA $0A
       int x = 0;
       for (int y = 3; y < 0x0B; y++) {                            //   LDY #0003 .. CPY #000B / BNE
         if (y == s[0x0A]) continue;                               //   CPY $0A (16-bit: $0B = 0) / BEQ
-        if (s[0xAEFF + y] == 0xFF) continue;                      //   LDA $AEFF,Y / CMP #FF / BEQ
-        s[0xAECC + x] = (uint8_t)y; x++;                          //   TYA / STA $AECC,X / INX
+        if (s[BR_ROSTER_ID + y] == 0xFF) continue;                      //   LDA $AEFF,Y / CMP #FF / BEQ
+        s[BR_TARGET_LIST + x] = (uint8_t)y; x++;                          //   TYA / STA $AECC,X / INX
       }
       if (x >= 2) {                                               //   TXA / CMP #02 / BCC -> STA $AECB (the count)
         int r = battleRngBase(s, rom, x - 1, 0);                  //   LDX #0000 / JSR C1/AF22: rand(0..n-1)
-        s[0xAECC] = s[0xAECC + r];                                //   TAX / LDA $AECC,X / STA $AECC
+        s[BR_TARGET_LIST] = s[BR_TARGET_LIST + r];                                //   TAX / LDA $AECC,X / STA $AECC
         s[0xAECD] = 0xFF;                                         //   LDA #FF / LDX #0001 / STA $AECC,X / INX / CPX #0000
         x = 1;                                                    //   / BCC -- the compare is with zero: carry always set,
       }                                                           //   one store. LDA #01
-      s[0xAECB] = (uint8_t)x;                                     //   STA $AECB
+      s[BR_TARGET_COUNT] = (uint8_t)x;                                     //   STA $AECB
       return 0;
     }
     default: return -1;                                           // 05/06/07/17/18 have their own wrapper below
@@ -288,7 +289,7 @@ int CtBattleAiResolveList(uint8_t* mem, const uint8_t* rom, int value) {
 #define ROM_AI_SCRIPT_BANK 0x0C0000u                              /* bank $CC, the AI script */
 // C1/AC46 -- the clear: eleven entries of each list (`CPX #000B / BCC`), filled with $FF.
 void battleAiTargetClear(uint8_t* s) {
-  for (int x = 0; x < 0x0B; x++) { s[0xAECC + x] = 0xFF; s[0xAD8E + x] = 0xFF; }   // AC48-AC54
+  for (int x = 0; x < 0x0B; x++) { s[BR_TARGET_LIST + x] = 0xFF; s[BR_RESOLVED_TARGETS + x] = 0xFF; }   // AC48-AC54
 }
 // Returns what the resolver returned: 0 = the lists are valid, -1 = this value's handler is not ported
 // (the caller must not read them), -2 = the ROM's own non-termination. The literal path is always 0.
@@ -300,12 +301,12 @@ static int battleAiTargetRequest(uint8_t* s, const uint8_t* rom) {
   int value = CtRomByte(rom, 0x400000L, (long)(ROM_AI_SCRIPT_BANK + x));                        // AC1E LDA $CC0000,X
   int rc = 0;
   if (value & 0x80) {                                             // AC22 BPL -> the resolver path
-    s[0xAECC] = s[0xAED8];                                        // AC24/AC27 -- and no $AD8E copy
+    s[BR_TARGET_LIST] = s[0xAED8];                                        // AC24/AC27 -- and no $AD8E copy
   } else {
     rc = battleAiResolveList(s, rom, value);                      // AC2C ASL A / TAX / JSR ($B8BB,X)
-    for (int k = 0; k < 0x0B; k++) s[0xAD8E + k] = s[0xAECC + k]; // AC33-AC3D, unconditional
+    for (int k = 0; k < 0x0B; k++) s[BR_RESOLVED_TARGETS + k] = s[BR_TARGET_LIST + k]; // AC33-AC3D, unconditional
   }
-  s[0xB2AE] = s[0xAECC];                                          // AC3F -- on both paths
+  s[0xB2AE] = s[BR_TARGET_LIST];                                          // AC3F -- on both paths
   return rc;
 }
 int CtBattleAiTargetRequest(uint8_t* mem, const uint8_t* rom) {
@@ -335,7 +336,7 @@ unsigned battlePosMetric(uint8_t* s, int x, int y, unsigned thr) {
   s[0x77] = (uint8_t)dy; s[0x78] = (uint8_t)dy;                       // 2B9A JSR C1/0089
   unsigned sum = (dx2 + (unsigned)(dy * dy)) & 0xFFFF;                // 2B9D-2BA3
   s[0xAF] = (uint8_t)sum; s[0xB0] = (uint8_t)(sum >> 8);
-  s[0x9872] = (sum > thr) ? 0xFF : 0x00;                              // 2BA5-2BB8 CMP $9893
+  s[BR_RANGE_VERDICT] = (sum > thr) ? 0xFF : 0x00;                              // 2BA5-2BB8 CMP $9893
   return sum;
 }
 static unsigned battlePos2B37(uint8_t* s, int x, int y) { return battlePosMetric(s, x, y, 0x0400); }
@@ -346,7 +347,7 @@ int battleAiPosScan(CtBattleHost* h, int self, int mode) {
   BT_MIRX(h, self) = BT_LIVEX(h, self); BT_MIRY(h, self) = BT_LIVEY(h, self);            // C1/298E-2997
   s[(0xA039 + c0) & 0xFFFF] = s[(0x1D0C + c0) & 0xFFFF];                              // C1/299A-29A3 ($9870 as it stands)
   s[(0xA050 + c0) & 0xFFFF] = s[(0x1D23 + c0) & 0xFFFF];
-  s[0x9872] = 0;                                                                      // C1/29A6
+  s[BR_RANGE_VERDICT] = 0;                                                                      // C1/29A6
   unsigned best = farthest ? 0u : 0xFFFFu;                                            // $86 (29B7 / 29FF / 2A46 / 2A9A)
   int lo = (mode >= 2) ? 3 : 0, hi = (mode >= 2) ? 11 : 3;
   s[0x86] = (uint8_t)best; s[0x87] = (uint8_t)(best >> 8);
@@ -356,7 +357,7 @@ int battleAiPosScan(CtBattleHost* h, int self, int mode) {
     s[0x84] = (uint8_t)seat;
     if (mode == 2 && seat == s[0x8A]) continue;                                       // C1/2A52-2A56
     s[0x9870] = (uint8_t)seat;
-    if (!s[0x96F5 + seat] || (s[0x9FF7 + seat] & 0x80)) continue;                     // $96F5,X / $9FF7,X BMI
+    if (!s[BR_PRESENT + seat] || (s[BR_HIDDEN + seat] & 0x80)) continue;                     // $96F5,X / $9FF7,X BMI
     { int b = gRom ? (CtRomByte(gRom, 0x400000L, (long)(0x0CF8ED + seat * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0CF8EE + seat * 2)) << 8)) : seat * 0x80;
       if (s[(0x5E4A + b) & 0xFFFF] & 0x80) continue; }                                // CC:F8ED -> $5E4A,X BMI
     unsigned d2 = battlePos2B37(s, self, seat);                                       // JSR C1/2B37
@@ -394,7 +395,7 @@ static int battleAiTarget(CtBattleHost* h, int value, int atk) {
     if (value == 7) return (bestSeat & 0x80) ? -1 : bestSeat; // C1/A4F7 LDA $9873 / BMI -- and no $AEFF test
     if (value == 0x17 || value == 0x18)                       // C1/A71C / C1/A74A LDA $9873 / CMP $986F / BNE
       return (bestSeat == atk) ? -1 : bestSeat;
-    if (!(bestSeat & 0x80) && !(s[0xAEFF + bestSeat] & 0x80)) // C1/A4CC LDA $AEFF,X / BMI -> unresolved
+    if (!(bestSeat & 0x80) && !(s[BR_ROSTER_ID + bestSeat] & 0x80)) // C1/A4CC LDA $AEFF,X / BMI -> unresolved
       return bestSeat;
     // ...and unresolved is no target: A4C9 / A4CF `BMI ->A4DF` (RTS) with A4B0's `$AECB` = 0. MEASURED on the rule's
     // cartridge, route leg 124 (the Blackbird's deck, seats 0/1 left out, `$AEFF` = FF): after enemy 1's attack on seat 2,
@@ -409,15 +410,15 @@ static int battleAiTarget(CtBattleHost* h, int value, int atk) {
 // C1/A452 -- resolver 05, a random living PC. Returns 0, -1 when a C1/B279 met a fallen PC's lifeline (C1/B30F), -2 on
 // the ROM's own endless retry. battle_ai_interp.md, "Source notes".
 static int battleAiResolve05(uint8_t* s, const uint8_t* rom) {
-  s[0xAECB] = 0;                                                  // A452
+  s[BR_TARGET_COUNT] = 0;                                                  // A452
   if (s[0x24]) return 0;                                          // A455-A458
   int rc = 0;
   for (int guard = 0; guard < 4096; guard++) {
     for (int y = 0; y < 3; y++) if (battleDeadFlagOne(s, y, 0) == 5) rc = -1;   // A45A-A472
-    if ((s[0xAEFF] & 0x80) && (s[0xAF00] & 0x80) && (s[0xAF01] & 0x80)) return rc;   // A475-A484
+    if ((s[BR_ROSTER_ID] & 0x80) && (s[0xAF00] & 0x80) && (s[0xAF01] & 0x80)) return rc;   // A475-A484
     int r = battleRng(s, rom, 0x62);                              // A486-A48A: count $63
     int y = (r < 0x21) ? 0 : (r < 0x42) ? 1 : 2;                  // A48D-A49D
-    if (!(s[0xAEFF + y] & 0x80)) { s[0xAECC] = (uint8_t)y; s[0xAECB] = 1; return rc; }   // A49F-A4AB
+    if (!(s[BR_ROSTER_ID + y] & 0x80)) { s[BR_TARGET_LIST] = (uint8_t)y; s[BR_TARGET_COUNT] = 1; return rc; }   // A49F-A4AB
   }
   return -2;
 }
@@ -431,7 +432,7 @@ void battleRedirectInit(uint8_t* s) {
 // C1/C8F7 -- $FF propagates; a present seat ($AEFF,X) stays; an absent one follows $AE6D,X.
 int battleTargetRedirect(const uint8_t* s, int seat) {
   if (seat == 0xFF) return 0xFF;                                   // C8F7 CMP #FF / C8F9 BEQ
-  if (s[0xAEFF + seat] != 0xFF) return seat;                       // C8FF CMP #FF / C901 BNE
+  if (s[BR_ROSTER_ID + seat] != 0xFF) return seat;                       // C8FF CMP #FF / C901 BNE
   return s[0xAE6D + seat];                                         // C903 LDA $AE6D,X
 }
 
@@ -439,8 +440,8 @@ int battleTargetRedirect(const uint8_t* s, int seat) {
 // The $00/$01 scratch writes are kept: the sweep compares the whole image. battle_ai_interp.md, "Source notes".
 void battleTargetMask(uint8_t* s) {
   s[0xAE95] = 0; s[0xAE96] = 0;                                    // AD0B STX $AE95, 16-bit
-  if (s[0xAECB] == 0) return;                                      // AD0E / AD11
-  int seat = s[0xAECC];
+  if (s[BR_TARGET_COUNT] == 0) return;                                      // AD0E / AD11
+  int seat = s[BR_TARGET_LIST];
   if (seat == 0xFF) return;                                        // AD16 / AD18
   s[0x00] = (uint8_t)seat; s[0x01] = 0x00;                         // AD1B STX $00, 16-bit
   int w = 0x8000;                                                  // AD1F LDA #8000
@@ -457,18 +458,18 @@ void battleTargetMask(uint8_t* s) {
 // (C1/AF22) until a living one. Returns 1 when it published a target, 0 on the mode-2 skip ($AE92), -1 on the D656
 // bail. battle_ai_interp.md, "Source notes".
 int battleTargetRevalidate(uint8_t* s, const uint8_t* rom) {
-  if (s[0xAE92] == 0x02) return 0;                                 // D63F / D642 / D644
+  if (s[BR_ACTION_KIND] == 0x02) return 0;                                 // D63F / D642 / D644
   int live = -1;
   for (int x = 3; x < 0x0B; x++)                                   // D646-D654
-    if (s[0xAEFF + x] != 0xFF) { live = x; break; }
-  if (live < 0) { s[0xAF23] = (uint8_t)(s[0xAF23] + 1); return -1; }   // D656 INC $AF23 / D659 JMP D742
+    if (s[BR_ROSTER_ID + x] != 0xFF) { live = x; break; }
+  if (live < 0) { s[BR_ACTION_NO_TARGET] = (uint8_t)(s[BR_ACTION_NO_TARGET] + 1); return -1; }   // D656 INC $AF23 / D659 JMP D742
   int seat = -1;
-  int t = s[0xAECC];                                               // D65D
+  int t = s[BR_TARGET_LIST];                                               // D65D
   if (t != 0xFF) {                                                 // D660 / D662
     seat = t;                                                      // D664 TAX
-    if (s[0xAEFF + seat] == 0xFF) {                                // D665-D66A
+    if (s[BR_ROSTER_ID + seat] == 0xFF) {                                // D665-D66A
       seat = s[0xAE6D + seat];                                     // D66C LDA $AE6D,X / D66F TAX
-      if (s[0xAEFF + seat] == 0xFF) seat = -1;                     // D670-D675
+      if (s[BR_ROSTER_ID + seat] == 0xFF) seat = -1;                     // D670-D675
     }
   }
   if (seat < 0) {
@@ -478,10 +479,10 @@ int battleTargetRevalidate(uint8_t* s, const uint8_t* rom) {
       // The ROM has no bound here and needs none (the pre-loop above); this guard is the port's, and
       // --sweeprevalidate checks against the oracle that it never fires.
       if (++guard > 4096) break;
-    } while (s[0xAEFF + seat] == 0xFF);                            // D67F-D685
+    } while (s[BR_ROSTER_ID + seat] == 0xFF);                            // D67F-D685
   }
-  s[0xAECC] = (uint8_t)seat;                                       // D687 TXA / D688 STA $AECC
-  s[0xAD8E] = (uint8_t)seat;                                       // D68B STA $AD8E
+  s[BR_TARGET_LIST] = (uint8_t)seat;                                       // D687 TXA / D688 STA $AECC
+  s[BR_RESOLVED_TARGETS] = (uint8_t)seat;                                       // D68B STA $AD8E
   battleTargetMask(s);                                             // D68E JSR C1/AD09
   return 1;
 }
@@ -524,77 +525,77 @@ static void aiResolve(BtAi* c, int v) {
   if (v == 0x05) {                                                // C1/A452
     int rc = battleAiResolve05(s, c->rom);
     if (rc < 0) c->unported |= 1;                                 // a revive inside the resolver / the endless retry
-    if (rc == -2) s[0xAECB] = 0;
+    if (rc == -2) s[BR_TARGET_COUNT] = 0;
     return;
   }
   if (v == 0x06 || v == 0x07) {
     if (!c->h) { c->unported |= 1; return; }
-    int seat = battleAiTarget(c->h, v, s[0xB252] + 3);
-    s[0xAECB] = 0;                                                // A4AF / A4E0 STZ $AECB
+    int seat = battleAiTarget(c->h, v, s[BR_AI_EVAL_SLOT] + 3);
+    s[BR_TARGET_COUNT] = 0;                                                // A4AF / A4E0 STZ $AECB
     if (seat < 0) return;                                         // A4FA BMI: no target
-    s[0xAECC] = (uint8_t)seat; s[0xAECB] = 1; s[0xAD8D] = 1;      // A4D1-A4DC / A4FC-A504
+    s[BR_TARGET_LIST] = (uint8_t)seat; s[BR_TARGET_COUNT] = 1; s[BR_RESOLVED_TARGET_COUNT] = 1;      // A4D1-A4DC / A4FC-A504
     return;
   }
   if (v == 0x17 || v == 0x18) {                                   // C1/A709: the nearest other enemy; C1/A737: the
     if (!c->h) { c->unported |= 1; return; }                      //   farthest (the actor in the race: then none)
-    int seat = battleAiTarget(c->h, v, s[0xB252] + 3);
-    if (seat < 0) { s[0xAECC] = 0xFF; s[0xAECB] = 0; }            // A724-A729 / A752-A757
-    else { s[0xAECC] = (uint8_t)seat; s[0xAECB] = 1; }            // A72E-A733 / A75C-A761
+    int seat = battleAiTarget(c->h, v, s[BR_AI_EVAL_SLOT] + 3);
+    if (seat < 0) { s[BR_TARGET_LIST] = 0xFF; s[BR_TARGET_COUNT] = 0; }            // A724-A729 / A752-A757
+    else { s[BR_TARGET_LIST] = (uint8_t)seat; s[BR_TARGET_COUNT] = 1; }            // A72E-A733 / A75C-A761
     return;
   }
   if (battleAiResolveList(s, c->rom, v) < 0) {                    // beyond the table / ADA1's hang
     c->unported |= 1;
-    if (c->h) { battleAiTraceUnknown(c->h, "resolver", (uint8_t)v); s[0xAECB] = 0; }   // the port's: no list
+    if (c->h) { battleAiTraceUnknown(c->h, "resolver", (uint8_t)v); s[BR_TARGET_COUNT] = 0; }   // the port's: no list
   }
 }
 static void aiAC2C(BtAi* c, int v) {                              // C1/AC2C (condition 02 enters it directly)
   uint8_t* s = c->s;
   aiResolve(c, v);
-  for (int k = 0; k < 0x0B; k++) s[0xAD8E + k] = s[0xAECC + k];   // AC31-AC3D
-  s[0xB2AE] = s[0xAECC];                                          // AC3F
+  for (int k = 0; k < 0x0B; k++) s[BR_RESOLVED_TARGETS + k] = s[BR_TARGET_LIST + k];   // AC31-AC3D
+  s[0xB2AE] = s[BR_TARGET_LIST];                                          // AC3F
 }
 static void aiAC14(BtAi* c) {                                     // C1/AC14: the value is the script's next byte
   uint8_t* s = c->s;
   battleAiTargetClear(s);                                         // AC14 JSR C1/AC46
   aiAdd(s, 0xB1D2, 1);                                            // AC17-AC1B
   int v = aiCC(c, aiW(s, 0xB1D2));
-  if (v & 0x80) { s[0xAECC] = s[0xAED8]; s[0xB2AE] = s[0xAECC]; } // AC22-AC2A -> AC3F, no $AD8E copy
+  if (v & 0x80) { s[BR_TARGET_LIST] = s[0xAED8]; s[0xB2AE] = s[BR_TARGET_LIST]; } // AC22-AC2A -> AC3F, no $AD8E copy
   else aiAC2C(c, v);
 }
 // C1/AE21 -- the reduction the condition handlers run on their marked (bit 7) candidates.
 static void aiAE21(uint8_t* s) {
-  int n = s[0xAECB], a;
-  if (n == 0) { s[0xAF24]++; return; }                            // AE24 BEQ -> AE6C INC $AF24
+  int n = s[BR_TARGET_COUNT], a;
+  if (n == 0) { s[BR_AI_COMMIT_STATE]++; return; }                            // AE24 BEQ -> AE6C INC $AF24
   if (n == 1) {                                                   // AE50: the first marked entry below the count --
     int x = 0;                                                    //   and when entry 0 is not marked, `TXA` leaves
     for (;;) {                                                    //   the count in A (AE59-AE5E falls to AE60)
-      a = s[0xAECC + x];
+      a = s[BR_TARGET_LIST + x];
       if (a & 0x80) break;
       x = (x + 1) & 0xFFFF; a = x & 0xFF;
-      if (a == s[0xAECB]) break;
+      if (a == s[BR_TARGET_COUNT]) break;
     }
   } else {                                                        // AE2A: X over $AECC[0..A], Y over $B163[0..A]
     int x = 0, y = 0, hit = 0;
     for (;;) {
-      if ((s[0xAECC + x] & 0x0F) == s[0xB163 + y] && (s[0xAECC + y] & 0x80)) { hit = 1; break; }   // AE32 / AE47
+      if ((s[BR_TARGET_LIST + x] & 0x0F) == s[BR_TURN_ORDER + y] && (s[BR_TARGET_LIST + y] & 0x80)) { hit = 1; break; }   // AE32 / AE47
       y++; if (y < 0x0B) continue;                                //   (AE47 tests entry Y, not X)
       y = 0; x++; if (x < 0x0B) continue;
       break;
     }
-    if (!hit) { s[0xAF24]++; return; }                            // AE45 -> AE6C
-    a = s[0xAECC + y];
+    if (!hit) { s[BR_AI_COMMIT_STATE]++; return; }                            // AE45 -> AE6C
+    a = s[BR_TARGET_LIST + y];
   }
-  s[0xAECC] = (uint8_t)(a & 0x7F); s[0xAECB] = 1;                  // AE60-AE67
+  s[BR_TARGET_LIST] = (uint8_t)(a & 0x7F); s[BR_TARGET_COUNT] = 1;                  // AE60-AE67
 }
 static void aiAEFD(uint8_t* s) {                                  // C1/AEFD -- the two-condition handshake
-  if (s[0xB1CF] & 0x01) { s[0xAED8] = (uint8_t)(s[0xAECC] & 0x0F); s[0xB1CF] = 0x80; }   // AF0D-AF18
+  if (s[0xB1CF] & 0x01) { s[0xAED8] = (uint8_t)(s[BR_TARGET_LIST] & 0x0F); s[0xB1CF] = 0x80; }   // AF0D-AF18
   else if (s[0xB1CF] & 0x80) s[0xB1CF] = 0;                        // AF1D-AF1E
 }
 // C1/B4AA -- the status override: the enemy's block ($5E2D + (slot+3)*$80, C1/C90B) +$21|+$26 bit 7 -> CC/8D08,
 // else (+$1E ^ +$23) & +$1E bit 2 -> CC/8D1E. `STX $B1D2` first stores the walker's own X (the section): no change.
 static void aiB4AA(BtAi* c) {
   uint8_t* s = c->s;
-  aiWs(s, 0x28, (uint8_t)(s[0xB252] + 3)); aiWs(s, 0x2A, 0x0080); // B4AE-B4BA (TDC: the high bytes 0)
+  aiWs(s, 0x28, (uint8_t)(s[BR_AI_EVAL_SLOT] + 3)); aiWs(s, 0x2A, 0x0080); // B4AE-B4BA (TDC: the high bytes 0)
   battleMul16(s, 0);                                              // B4BC JSR C1/C90B (carry: B4B1 CLC / ADC #03)
   int x = aiW(s, 0x2C);
   if ((s[0x5E4E + x] | s[0x5E53 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD
@@ -620,7 +621,7 @@ static int aiPos2986(BtAi* c) {
   uint8_t* s = c->s;
   int x = s[0x986F], y = s[0x9870], sub = s[0x986E];
   aiMirSet(c, x); aiMirSet(c, y);                                   // 298E-29A3
-  s[0x9872] = 0;                                                    // 29A6
+  s[BR_RANGE_VERDICT] = 0;                                                    // 29A6
   switch (sub) {
     case 0x04: case 0x0E: {
       aiWs(s, 0x9893, sub == 0x0E ? 0x0900 : 0x0400);                // 2B2B-2B3E
@@ -634,21 +635,21 @@ static int aiPos2986(BtAi* c) {
       s[0x77] = (uint8_t)dy; s[0x78] = (uint8_t)dy; aiWs(s, 0xAF, dy * dy);   // 2B9A JSR C1/0089
       int sum = (aiW(s, 0x82) + aiW(s, 0xAF)) & 0xFFFF;                // 2B9D REP #21 / ADC $AF
       aiWs(s, 0xAF, sum);
-      s[0x9872] = sum > aiW(s, 0x9893) ? 0xFF : 0x00;                  // 2BA5-2BB8
+      s[BR_RANGE_VERDICT] = sum > aiW(s, 0x9893) ? 0xFF : 0x00;                  // 2BA5-2BB8
       return 1;
     }
     case 0x05: {
       int d = (aiFoot(c, x, 1) - aiFoot(c, y, 1)) & 0xFF;              // 2BC4-2BC8 SEC / SBC (8-bit)
       if (d & 0x80) d = (-d) & 0xFF;                                    // 2BCB-2BCF
-      if (d > 0x20) s[0x9872]--;                                        // 2BD0-2BD6
+      if (d > 0x20) s[BR_RANGE_VERDICT]--;                                        // 2BD0-2BD6
       return 1;
     }
-    case 0x06: if (aiFoot(c, x, 1) >= aiFoot(c, y, 1)) s[0x9872]--; return 1;   // 2BE2-2BEA
-    case 0x07: if (aiFoot(c, x, 0) >= aiFoot(c, y, 0)) s[0x9872]--; return 1;   // 2BF6-2BFE
-    case 0x09: if ((aiFoot(c, x, 1) >> 4) < 0x08) s[0x9872]--; return 1;        // 2CAB-2CB6
-    case 0x0A: if ((aiFoot(c, x, 1) >> 4) >= 0x08) s[0x9872]--; return 1;       // 2CBE-2CC9
-    case 0x0B: if ((aiFoot(c, x, 0) >> 4) < 0x0B) s[0x9872]--; return 1;        // 2CD1-2CDC
-    case 0x0C: if ((aiFoot(c, x, 0) >> 4) >= 0x05) s[0x9872]--; return 1;       // 2CE4-2CEF
+    case 0x06: if (aiFoot(c, x, 1) >= aiFoot(c, y, 1)) s[BR_RANGE_VERDICT]--; return 1;   // 2BE2-2BEA
+    case 0x07: if (aiFoot(c, x, 0) >= aiFoot(c, y, 0)) s[BR_RANGE_VERDICT]--; return 1;   // 2BF6-2BFE
+    case 0x09: if ((aiFoot(c, x, 1) >> 4) < 0x08) s[BR_RANGE_VERDICT]--; return 1;        // 2CAB-2CB6
+    case 0x0A: if ((aiFoot(c, x, 1) >> 4) >= 0x08) s[BR_RANGE_VERDICT]--; return 1;       // 2CBE-2CC9
+    case 0x0B: if ((aiFoot(c, x, 0) >> 4) < 0x0B) s[BR_RANGE_VERDICT]--; return 1;        // 2CD1-2CDC
+    case 0x0C: if ((aiFoot(c, x, 0) >> 4) >= 0x05) s[BR_RANGE_VERDICT]--; return 1;       // 2CE4-2CEF
     default: return 0;
   }
 }
@@ -656,27 +657,27 @@ static int aiPos2986(BtAi* c) {
 // JSR ($B80D,X) -- the condition handlers. The cursor $B1D2 stands on the condition's op byte at entry.
 static void aiCond(BtAi* c, int op) {
   uint8_t* s = c->s;
-  int x, k = s[0xB252], k4 = (s[0xB252] << 2) & 0xFF;             // `LDA $B252 / ASL / ASL / TAX` (8-bit)
+  int x, k = s[BR_AI_EVAL_SLOT], k4 = (s[BR_AI_EVAL_SLOT] << 2) & 0xFF;             // `LDA $B252 / ASL / ASL / TAX` (8-bit)
   switch (op) {
     case 0x00: case 0x16: case 0x19:                              // C1/8EA7, 95D6, 9652: always
       AICOMMIT(); return;
     case 0x01: {                                                  // C1/8EAB: HP at or below half
       aiAC14(c);
-      if (s[0xAECB] == 0) return;                                 // 8EB1 -> 8F10 RTS -- $AF24 stays 0
+      if (s[BR_TARGET_COUNT] == 0) return;                                 // 8EB1 -> 8F10 RTS -- $AF24 stays 0
       aiWs(s, 0xAEC9, 0); aiWs(s, 0x0A, 0);                        // 8EB8 / 8EBB STX (sixteen bits)
       do {
-        int b = aiBase(c, (s[0xAECC + aiW(s, 0xAEC9)] << 1) & 0xFF);   // 8EC4 ASL A -- eight bits here
+        int b = aiBase(c, (s[BR_TARGET_LIST + aiW(s, 0xAEC9)] << 1) & 0xFF);   // 8EC4 ASL A -- eight bits here
         if (!(s[(b + 0x1E) & 0xFFFF] & 0x80)) {                   // 8ECD LDA $001D,X (16-bit) / BMI: +$1E's bit 7
           aiWs(s, 0x08, aiW(s, (b + 3) & 0xFFFF));                 // 8ED2 LDA $0003,X / STA $08
           if ((aiW(s, (b + 5) & 0xFFFF) >> 1) >= aiW(s, 0x08)) {  // 8ED7 LDA $0005,X / LSR / CMP $08 / BCC
-            s[0xAECC + aiW(s, 0xAEC9)] |= 0x80; s[0x0A]++;         // 8EE2-8EED
+            s[BR_TARGET_LIST + aiW(s, 0xAEC9)] |= 0x80; s[0x0A]++;         // 8EE2-8EED
           }
         }
         s[0xAEC9]++;                                               // 8EF2 INC $AEC9 (8-bit)
-      } while (s[0xAEC9] < s[0xAECB]);                            // 8EF5-8EFB
-      s[0xAECB] = s[0x0A];                                        // 8EFD-8EFF
+      } while (s[0xAEC9] < s[BR_TARGET_COUNT]);                            // 8EF5-8EFB
+      s[BR_TARGET_COUNT] = s[0x0A];                                        // 8EFD-8EFF
       aiAE21(s);
-      if (s[0xAF24] == 0) { aiAEFD(s); AICOMMIT(); }              // 8F05-8F0D
+      if (s[BR_AI_COMMIT_STATE] == 0) { aiAEFD(s); AICOMMIT(); }              // 8F05-8F0D
       return;
     }
     case 0x02: {                                                  // C1/8F11: a status mask on the side's seats
@@ -687,37 +688,37 @@ static void aiCond(BtAi* c, int op) {
       battleAiTargetClear(s);                                     // 8F2D JSR C1/AC46
       aiAC2C(c, s[0x08] == 0 ? 0x01 : 0x16);                      // 8F30-8F39 LDA $08 / INC A / CMP #01 / LDA #16
       do {
-        int e = s[0xAECC + aiW(s, 0x04)];                          // 8F3C LDX $04 / LDA $AECC,X
+        int e = s[BR_TARGET_LIST + aiW(s, 0x04)];                          // 8F3C LDX $04 / LDA $AECC,X
         int off = (((e << 8) >> 1) + aiW(s, 0x00)) & 0xFFFF;       // 8F41 REP / CLC / XBA / LSR / ADC $00
         if ((s[0x5E4A + off] & s[0x02]) == s[0x02]) {              // 8F4C LDA $5E4A,X / AND $02 / CMP $02
-          s[0x06]++; s[0xAECC + aiW(s, 0x04)] |= 0x80;             // 8F55-8F5E
+          s[0x06]++; s[BR_TARGET_LIST + aiW(s, 0x04)] |= 0x80;             // 8F55-8F5E
         }
         s[0x04]++;                                                 // 8F61 INC $04
-      } while (s[0x04] < s[0xAECB]);                              // 8F63-8F68
+      } while (s[0x04] < s[BR_TARGET_COUNT]);                              // 8F63-8F68
       if (s[0x06] == 0) AIFAIL();
-      s[0xAECB] = s[0x06]; aiAE21(s);                             // 8F6E-8F71
-      if (s[0xAF24] != 0) AIFAIL();
+      s[BR_TARGET_COUNT] = s[0x06]; aiAE21(s);                             // 8F6E-8F71
+      if (s[BR_AI_COMMIT_STATE] != 0) AIFAIL();
       aiAEFD(s); AICOMMIT(); return;
     }
     case 0x03: {                                                  // C1/8F87: the seat's roster byte
       aiAC14(c);
-      if (s[0xAECB] == 0) AIFAIL();
+      if (s[BR_TARGET_COUNT] == 0) AIFAIL();
       aiAdd(s, 0xB1D2, 1); s[0x08] = aiCC(c, aiW(s, 0xB1D2));      // 8F8F-8F9A
       aiWs(s, 0x06, 0); x = 0;                                     // 8F9C TDC / TAX / TAY / STX $06
       do {
-        if (s[0xAEFF + s[0xAECC + x]] == s[0x08]) { s[0x06]++; s[0xAECC + x] |= 0x80; }   // 8FA1-8FB3
+        if (s[BR_ROSTER_ID + s[BR_TARGET_LIST + x]] == s[0x08]) { s[0x06]++; s[BR_TARGET_LIST + x] |= 0x80; }   // 8FA1-8FB3
         x++;
-      } while ((x & 0xFF) != s[0xAECB]);                          // 8FB6 INX / TXA / CMP $AECB / BNE
+      } while ((x & 0xFF) != s[BR_TARGET_COUNT]);                          // 8FB6 INX / TXA / CMP $AECB / BNE
       if (s[0x06] == 0) AIFAIL();
-      s[0xAECB] = s[0x06]; aiAE21(s);
-      if (s[0xAF24] != 0) AIFAIL();
+      s[BR_TARGET_COUNT] = s[0x06]; aiAE21(s);
+      if (s[BR_AI_COMMIT_STATE] != 0) AIFAIL();
       aiAEFD(s); AICOMMIT(); return;
     }
     case 0x04: {                                                  // C1/8FDA: an enemy id present (or absent)
       aiAdd(s, 0xB1D2, 2); x = aiW(s, 0xB1D2);
       s[0x08] = aiCC(c, x); s[0x0A] = aiCC(c, x + 1);
       int found = 0; x = 0;
-      do { if (s[0xAF02 + x] == s[0x08]) { found = 1; break; } x++; } while ((x & 0xFF) != s[0xAEC6]);
+      do { if (s[BR_ENEMY_ALIVE_ID + x] == s[0x08]) { found = 1; break; } x++; } while ((x & 0xFF) != s[BR_ENEMY_SLOT_COUNT]);
       if (found ? s[0x0A] == 0 : s[0x0A] != 0) { AICOMMIT(); return; }   // 8FFE-9008
       AIFAIL();
     }
@@ -725,7 +726,7 @@ static void aiCond(BtAi* c, int op) {
       s[0x08] = aiCC(c, aiW(s, 0xB1D2) + 1);
       aiWs(s, 0x0A, 0);                                            // 901E STX $0A
       for (x = 0; x < 8; x++)
-        if (s[0xAF02 + x] != 0xFF && s[0xAF15 + x] == 0) s[0x0A]++;   // 9020-902C
+        if (s[BR_ENEMY_ALIVE_ID + x] != 0xFF && s[BR_ENEMY_HIDDEN_FLAGS + x] == 0) s[0x0A]++;   // 9020-902C
       if (s[0x08] < s[0x0A]) AIFAIL();                            // 9034-9038 BCC
       AICOMMIT(); return;
     }
@@ -746,56 +747,56 @@ static void aiCond(BtAi* c, int op) {
     }
     case 0x08: {                                                  // C1/90BE: HP at or below the operand
       aiAC14(c);
-      if (s[0xAECB] == 0) AIFAIL();
+      if (s[BR_TARGET_COUNT] == 0) AIFAIL();
       aiAdd(s, 0xB1D2, 1); x = aiW(s, 0xB1D2);
       s[0x08] = aiCC(c, x); s[0x09] = aiCC(c, x + 1);
       aiWs(s, 0x0A, 0); aiWs(s, 0x0C, 0);                          // 90DB / 90DD STX (sixteen bits)
       do {
-        int b = aiBase(c, s[0xAECC + aiW(s, 0x0A)] << 1);          // 90E7 ASL A -- sixteen bits here
+        int b = aiBase(c, s[BR_TARGET_LIST + aiW(s, 0x0A)] << 1);          // 90E7 ASL A -- sixteen bits here
         if (aiW(s, (b + 3) & 0xFFFF) <= aiW(s, 0x08)) {            // 90EE LDA $0003,X / CMP $08 / BEQ / BCS
-          s[0xAECC + aiW(s, 0x0A)] |= 0x80; s[0x0C]++;
+          s[BR_TARGET_LIST + aiW(s, 0x0A)] |= 0x80; s[0x0C]++;
         }
         s[0x0A]++;                                                 // 9108 INC $0A
-      } while (s[0x0A] < s[0xAECB]);
+      } while (s[0x0A] < s[BR_TARGET_COUNT]);
       s[0x09] = 0;                                                 // 9111 STZ $09
       if (s[0x0C] == 0) AIFAIL();
-      s[0xAECB] = s[0x0C]; aiAE21(s);
-      if (s[0xAF24] != 0) AIFAIL();
+      s[BR_TARGET_COUNT] = s[0x0C]; aiAE21(s);
+      if (s[BR_AI_COMMIT_STATE] != 0) AIFAIL();
       aiAEFD(s); AICOMMIT(); return;
     }
     case 0x09: case 0x0B: {                                       // C1/9130 (>=) / C1/91F9 (<=): a block byte
       if (op == 0x0B) { s[0x0A] = 0; s[0x0B] = 0; }                // 91F9 STZ $0A / STZ $0B
       aiAC14(c);
-      if (s[0xAECB] == 0) AIFAIL();
+      if (s[BR_TARGET_COUNT] == 0) AIFAIL();
       aiAdd(s, 0xB1D2, 1); s[0x0A] = aiCC(c, aiW(s, 0xB1D2)); s[0x0B] = 0;
       aiAdd(s, 0xB1D2, 1); s[0x08] = aiCC(c, aiW(s, 0xB1D2));
       aiWs(s, 0x0E, 0); x = 0;                                     // TDC / TAX / STX $0E
       for (;;) {
-        int v = aiInd(s, 0x0A, aiBase(c, s[0xAECC + x] << 1));     // LDA ($0A),Y, Y = the seat's block
+        int v = aiInd(s, 0x0A, aiBase(c, s[BR_TARGET_LIST + x] << 1));     // LDA ($0A),Y, Y = the seat's block
         if (op == 0x09 ? v >= s[0x08] : v <= s[0x08]) break;       // 9167 BCS / 9234 BEQ-BCC
         s[0x0E]++; x = aiW(s, 0x0E);                               // INC $0E / LDX $0E
-        if (s[0x0E] >= s[0xAECB]) AIFAIL();
+        if (s[0x0E] >= s[BR_TARGET_COUNT]) AIFAIL();
       }
       aiAE21(s);                                                   // on the unmarked list (9178 / 9247)
-      if (s[0xAF24] != 0) AIFAIL();
+      if (s[BR_AI_COMMIT_STATE] != 0) AIFAIL();
       aiAEFD(s); AICOMMIT(); return;
     }
     case 0x0A: {                                                  // C1/918E: a block byte's bits (BIT)
       aiAC14(c);
-      if (s[0xAECB] == 0) AIFAIL();
-      if (s[0xAECB] != 1) {                                       // 919A: the first entry the ring $B23A names
+      if (s[BR_TARGET_COUNT] == 0) AIFAIL();
+      if (s[BR_TARGET_COUNT] != 1) {                                       // 919A: the first entry the ring $B23A names
         int rx = 0, y = 0, hit = 0;
         for (;;) {
-          if (s[0xB23A + rx] == s[0xAECC + y]) { hit = 1; break; }
-          y++; if (y < s[0xAECB]) continue;
+          if (s[0xB23A + rx] == s[BR_TARGET_LIST + y]) { hit = 1; break; }
+          y++; if (y < s[BR_TARGET_COUNT]) continue;
           y = 0; rx++; if (rx < 8) continue;
           break;
         }
         if (!hit) AIFAIL();
-        s[0xAECC] = s[0xAECC + y];                                 // 91B6-91B9
+        s[BR_TARGET_LIST] = s[BR_TARGET_LIST + y];                                 // 91B6-91B9
       }
       aiAdd(s, 0xB1D2, 1); s[0x0A] = aiCC(c, aiW(s, 0xB1D2)); s[0x0B] = 0;
-      s[0x08] = aiInd(s, 0x0A, aiBase(c, s[0xAECC] << 1));         // 91CC-91DD
+      s[0x08] = aiInd(s, 0x0A, aiBase(c, s[BR_TARGET_LIST] << 1));         // 91CC-91DD
       aiAdd(s, 0xB1D2, 1);
       if (!(aiCC(c, aiW(s, 0xB1D2)) & s[0x08])) AIFAIL();          // 91E6 LDA / BIT $08 / BEQ
       AICOMMIT(); return;
@@ -848,30 +849,30 @@ static void aiCond(BtAi* c, int op) {
     case 0x18: case 0x23: case 0x24: case 0x25: case 0x26: case 0x27: case 0x28: {   // C1/95FA: a block byte equal
       aiAdd(s, 0xB1D2, 1); s[0x08] = aiCC(c, aiW(s, 0xB1D2));
       aiAC14(c);                                                   // the value is the next byte (+2)
-      if (s[0xAECB] == 0) AIFAIL();
+      if (s[BR_TARGET_COUNT] == 0) AIFAIL();
       s[0x0A] = aiCC(c, aiW(s, 0xB1D2) + 1);                       // 960F -- eight bits: $0B is whatever it held
       aiWs(s, 0x0E, 0); x = 0;                                     // 9618 TDC / TAX / STX $0E
       for (;;) {
-        x = (s[0xAECC + x] << 1) & 0xFFFF;                         // 961C LDA $AECC,X / ASL / TAX -- and X keeps it:
+        x = (s[BR_TARGET_LIST + x] << 1) & 0xFFFF;                         // 961C LDA $AECC,X / ASL / TAX -- and X keeps it:
         if (aiInd(s, 0x0A, aiBase(c, x)) == s[0x08]) break;        //   9631-9638 never reload X from $0E
         s[0x0E]++;
-        if (s[0x0E] >= s[0xAECB]) AIFAIL();
+        if (s[0x0E] >= s[BR_TARGET_COUNT]) AIFAIL();
       }
       aiAE21(s);
-      if (s[0xAF24] != 0) AIFAIL();
+      if (s[BR_AI_COMMIT_STATE] != 0) AIFAIL();
       aiAEFD(s); AICOMMIT(); return;
     }
     case 0x1A: {                                                  // C1/9656: another enemy than id $08
       aiAdd(s, 0xB1D2, 1); x = aiW(s, 0xB1D2);
       s[0x08] = aiCC(c, x); s[0x0A] = aiCC(c, x + 1); s[0x0C] = aiCC(c, x + 2);
       for (x = 0;;) {
-        int a = s[0xAF02 + x];
-        if (a != 0xFF && a != s[0x08] && (s[0x0A] == 0 || (x & 0xFF) != s[0xB252])) {   // 9677-9694
+        int a = s[BR_ENEMY_ALIVE_ID + x];
+        if (a != 0xFF && a != s[0x08] && (s[0x0A] == 0 || (x & 0xFF) != s[BR_AI_EVAL_SLOT])) {   // 9677-9694
           if (s[0x0C] == 0) AIFAIL();                              // 9696
           AICOMMIT(); return;
         }
         x++;                                                       // 967F INX / TXA / CMP $AEC6 / BNE
-        if ((x & 0xFF) == s[0xAEC6]) break;
+        if ((x & 0xFF) == s[BR_ENEMY_SLOT_COUNT]) break;
       }
       if (s[0x0A] == 0) { AICOMMIT(); return; }                    // 9686
       AIFAIL();
@@ -880,46 +881,46 @@ static void aiCond(BtAi* c, int op) {
       aiAdd(s, 0xB1D2, 1);
       s[0x08] = (uint8_t)(aiCC(c, aiW(s, 0xB1D2)) + 1);
       int y = 0;
-      for (x = 0; x < 3; x++) if (s[0xAEFF + x] != 0xFF) y++;
+      for (x = 0; x < 3; x++) if (s[BR_ROSTER_ID + x] != 0xFF) y++;
       if (y < s[0x08]) { AICOMMIT(); return; }
       AIFAIL();
     }
     case 0x1C: {                                                  // C1/96D4 -- ends $AF24 = 1 on every path
       aiAC14(c);
-      if (s[0xAECB] != 0) {
+      if (s[BR_TARGET_COUNT] != 0) {
         aiAdd(s, 0xB1D2, 1); x = aiW(s, 0xB1D2);
         s[0x08] = aiCC(c, x); s[0x0A] = aiCC(c, x + 1);
         int i, found = 0;
-        for (i = 0; i < 3; i++) if (s[0xAECC] == s[0xAF0A + i]) { found = 1; break; }
-        int com = found ? (s[0x0A] != 1 && (s[0x08] == 1 || s[0xAEFF + i] != 0xFF))   // 9702-9717
+        for (i = 0; i < 3; i++) if (s[BR_TARGET_LIST] == s[0xAF0A + i]) { found = 1; break; }
+        int com = found ? (s[0x0A] != 1 && (s[0x08] == 1 || s[BR_ROSTER_ID + i] != 0xFF))   // 9702-9717
                         : (s[0x0A] != 0);                                            // 9719-971D
         if (com) AICOMMIT();
       }
-      s[0xAF24] = 1; return;                                       // 9722, after the commit too
+      s[BR_AI_COMMIT_STATE] = 1; return;                                       // 9722, after the commit too
     }
     case 0x1D: {                                                  // C1/9728: the target's enemy id absent
       aiAC14(c);                                                   // (no count test)
       aiAdd(s, 0xB1D2, 2);
       s[0x0A] = aiCC(c, aiW(s, 0xB1D2));
-      int gone = s[0xAF02 + s[0xAECC]] == 0xFF;
+      int gone = s[BR_ENEMY_ALIVE_ID + s[BR_TARGET_LIST]] == 0xFF;
       if (gone ? s[0x0A] != 0 : s[0x0A] == 0) { AICOMMIT(); return; }
       AIFAIL();
     }
     case 0x1E:                                                    // C1/975C: commit, then $AF24 = 1
-      AICOMMIT(); s[0xAF24] = 1; return;
+      AICOMMIT(); s[BR_AI_COMMIT_STATE] = 1; return;
     case 0x20:                                                    // C1/97AB
       if (s[0xAEB3 + k]) { AICOMMIT(); return; }
       AIFAIL();
     case 0x21:                                                    // C1/97C0
-      if (s[0xAF15 + k]) { AICOMMIT(); return; }
+      if (s[BR_ENEMY_HIDDEN_FLAGS + k]) { AICOMMIT(); return; }
       AIFAIL();
     case 0x22: {                                                  // C1/97D5: the target's $B158 against the operand
       aiAC14(c);
       x = aiW(s, 0xB1D2);
       s[0x08] = aiCC(c, x + 1); s[0x09] = aiCC(c, x + 2);
-      int v = s[0xB158 + s[0xAECC]];
+      int v = s[BR_ATB_RELOAD + s[BR_TARGET_LIST]];
       if (s[0x09] == 0 ? v < s[0x08] : v >= s[0x08]) { aiCommit(c); if (c->stopped) return; }
-      else s[0xAF24] = 1;
+      else s[BR_AI_COMMIT_STATE] = 1;
       s[0x09] = 0;                                                 // 980D STZ $09 -- both paths
       return;
     }
@@ -927,13 +928,13 @@ static void aiCond(BtAi* c, int op) {
       // `JSR C1/AC14` (the target, +1 byte), none -> fail; then C1/2986 with $986E = 04 or 0E: the dist^2 between
       // the feet; the +2 byte is the polarity (00 -> pass when within). battle_counter_gating.md sec. 1.
       aiAC14(c);
-      if (!s[0xAECB]) AIFAIL();                                    // 9260-9263 / 9768-976B
-      s[0x986F] = (uint8_t)(s[0xB252] + 3);                         // 9265-926B
+      if (!s[BR_TARGET_COUNT]) AIFAIL();                                    // 9260-9263 / 9768-976B
+      s[0x986F] = (uint8_t)(s[BR_AI_EVAL_SLOT] + 3);                         // 9265-926B
       s[0x986E] = op == 0x0C ? 0x04 : 0x0E;                         // 926E-9270
-      s[0x9870] = s[0xAECC];                                        // 9273-9276
+      s[0x9870] = s[BR_TARGET_LIST];                                        // 9273-9276
       aiPos2986(c);                                                 // 9279 LDA #05 / JSR C1/0003
-      if (aiCC(c, aiW(s, 0xB1D2) + 1) ? !s[0x9872] : s[0x9872]) AIFAIL();   // 927E-9291
-      s[0xAECB] = 1;                                                // 9293-9295
+      if (aiCC(c, aiW(s, 0xB1D2) + 1) ? !s[BR_RANGE_VERDICT] : s[BR_RANGE_VERDICT]) AIFAIL();   // 927E-9291
+      s[BR_TARGET_COUNT] = 1;                                                // 9293-9295
       AICOMMIT();                                                   // 9298 JSR C1/8C3E
       return;
     case 0x0D: case 0x0E: {                                       // C1/92A3 / C1/9314: mark the targets in range of self
@@ -942,7 +943,7 @@ static void aiCond(BtAi* c, int op) {
       // a reduced list the polarity at +1 against the last entry's $9872. Neither appears in a script (the census of
       // CC/8B08): only the condition sweep reaches them. A list that is empty leaves $AF24 as it was (92A9 -> RTS).
       aiAC14(c);
-      if (!s[0xAECB]) return;                                       // 92A9 / 931A
+      if (!s[BR_TARGET_COUNT]) return;                                       // 92A9 / 931A
       int sub = op == 0x0D ? 0x05 : (aiCC(c, aiW(s, 0xB1D2) + 2) + 6) & 0xFF;   // 92B8 / 931C-9326 `LDA $CC0002,X` (cursor on +1)
       if (sub == 0x08 || sub > 0x0C) {                              // C1/2C02's path test and the table's tail: not ported
         c->unported |= 2;
@@ -950,22 +951,22 @@ static void aiCond(BtAi* c, int op) {
         AIFAIL();
       }
       s[0x986E] = (uint8_t)sub;
-      s[0x986F] = (uint8_t)(s[0xB252] + 3); s[0x0E] = s[0x986F]; s[0x0F] = 0;   // 92AB-92B6 / 9329-9334
+      s[0x986F] = (uint8_t)(s[BR_AI_EVAL_SLOT] + 3); s[0x0E] = s[0x986F]; s[0x0F] = 0;   // 92AB-92B6 / 9329-9334
       aiWs(s, 0x0A, 0); aiWs(s, 0x0C, 0);                           // 92BD TDC / TAX / STX $0A / STX $0C
       do {
         x = aiW(s, 0x0A);
-        int e = s[0xAECC + x];
+        int e = s[BR_TARGET_LIST + x];
         if (e != s[0x0E]) {                                         // 92C8 CMP $0E / BEQ
           s[0x9870] = (uint8_t)e;
           aiPos2986(c);                                             // 92CF LDA #05 / JSR C1/0003
-          if (!s[0x9872]) { s[0xAECC + x] |= 0x80; s[0x0C]++; }     // 92D4-92E3
+          if (!s[BR_RANGE_VERDICT]) { s[BR_TARGET_LIST + x] |= 0x80; s[0x0C]++; }     // 92D4-92E3
         }
         s[0x0A]++;                                                  // 92E5 INC $0A (8-bit)
-      } while (s[0x0A] < s[0xAECB]);                                // 92E7-92EC
-      s[0xAECB] = s[0x0C];                                          // 92EE-92F0
+      } while (s[0x0A] < s[BR_TARGET_COUNT]);                                // 92E7-92EC
+      s[BR_TARGET_COUNT] = s[0x0C];                                          // 92EE-92F0
       aiAE21(s);                                                    // 92F3
-      if (s[0xAF24]) return;                                        // 92F6-92F9
-      if (aiCC(c, aiW(s, 0xB1D2) + 1) ? !s[0x9872] : s[0x9872]) return;   // 92FB-930E
+      if (s[BR_AI_COMMIT_STATE]) return;                                        // 92F6-92F9
+      if (aiCC(c, aiW(s, 0xB1D2) + 1) ? !s[BR_RANGE_VERDICT] : s[BR_RANGE_VERDICT]) return;   // 92FB-930E
       AICOMMIT();                                                   // 9310 JSR C1/8C3E
       return;
     }
@@ -976,9 +977,9 @@ static void aiCond(BtAi* c, int op) {
       x = aiW(s, 0xB1D2);
       int b3 = aiCC(c, x + 3), b2 = aiCC(c, x + 2);                 // 93E9 / 93EF / 93FD
       s[0x986E] = b3 ? (b2 ? 0x0B : 0x0C) : (b2 ? 0x0A : 0x09);     // 93F5-9409
-      s[0x986F] = (uint8_t)(s[0xB252] + 3);                         // 940C-9412
+      s[0x986F] = (uint8_t)(s[BR_AI_EVAL_SLOT] + 3);                         // 940C-9412
       aiPos2986(c);                                                 // 9415 LDA #05 / JSR C1/0003
-      if (s[0x9872]) AIFAIL();                                      // 941A-941D -> 9424
+      if (s[BR_RANGE_VERDICT]) AIFAIL();                                      // 941A-941D -> 9424
       AICOMMIT();                                                   // 941F JSR C1/8C3E
       return;
     }
@@ -999,48 +1000,48 @@ static void aiTargetTrace(BtAi* c, int k) {
   uint8_t* s = c->s;
   int raw = s[0xB2AE], t = battleTargetRedirect(s, raw);
   fprintf(stderr, "aitarget f%d val=%02X atk=%d n=%02X list=%02X %02X %02X ad8e=%02X %02X %02X ad8d=%02X B2AE=%02X "
-                  "seat=%d\n", c->h->frames, aiCC(c, aiW(s, 0xB1D2)), k + 3, s[0xAECB], s[0xAECC], s[0xAECD], s[0xAECE],
-          s[0xAD8E], s[0xAD8F], s[0xAD90], s[0xAD8D], raw, t == 0xFF ? battleLeadPc(s) : t);
+                  "seat=%d\n", c->h->frames, aiCC(c, aiW(s, 0xB1D2)), k + 3, s[BR_TARGET_COUNT], s[BR_TARGET_LIST], s[0xAECD], s[0xAECE],
+          s[BR_RESOLVED_TARGETS], s[0xAD8F], s[0xAD90], s[BR_RESOLVED_TARGET_COUNT], raw, t == 0xFF ? battleLeadPc(s) : t);
 }
 static void aiArmMove(BtAi* c, int k) {
   uint8_t* s = c->s;
-  int t = battleTargetRedirect(s, s[0xAECC]);
+  int t = battleTargetRedirect(s, s[BR_TARGET_LIST]);
   if (t == 0xFF) t = battleLeadPc(s);                             // the port's mover needs a seat; $5E15 keeps the FF
   battleMoveArm(c->h, k, s[0xAEE5], t);
-  s[0x5E15 + k] = s[0xAECC];                                      // 9836 / 9894 STA $5E15,X -- the list's first entry
+  s[0x5E15 + k] = s[BR_TARGET_LIST];                                      // 9836 / 9894 STA $5E15,X -- the list's first entry
 }
 static int aiEvalOp(BtAi* c, int op) {
   uint8_t* s = c->s;
-  int k = s[0xB252], x;
+  int k = s[BR_AI_EVAL_SLOT], x;
   switch (op) {
     case 0x00:                                                    // C1/9810: a move
       aiAdd(s, 0xB1D2, 1); aiAC14(c); aiTargetTrace(c, k);         // the targeting value at +2
       aiAdd(s, 0xB1D2, 1); s[0xAEE5] = aiCC(c, aiW(s, 0xB1D2));    // the mode at +3
-      s[0x5E0D + k] = s[0xAEE5]; s[0x5E15 + k] = s[0xAECC];        // 982D-9836
+      s[0x5E0D + k] = s[0xAEE5]; s[0x5E15 + k] = s[BR_TARGET_LIST];        // 982D-9836
       if (c->h) aiArmMove(c, k);
       return 0;
     case 0x01: case 0x02:                                         // C1/983A: an attack / a tech
       aiAdd(s, 0xB1D2, 1); aiAC14(c); aiTargetTrace(c, k);
-      if (s[0xAECB] != 1) {
+      if (s[BR_TARGET_COUNT] != 1) {
         int rx = 0, y = 0, hit = 0;
-        if (s[0xAECB] != 0)
+        if (s[BR_TARGET_COUNT] != 0)
           for (;;) {                                              // 984D-9867: the ring $B23A picks one
-            if (s[0xB23A + rx] == s[0xAECC + y]) { hit = 1; break; }
-            y++; if (y < s[0xAECB]) continue;
+            if (s[0xB23A + rx] == s[BR_TARGET_LIST + y]) { hit = 1; break; }
+            y++; if (y < s[BR_TARGET_COUNT]) continue;
             y = 0; rx++; if (rx < 8) continue;
             break;
           }
-        if (!hit) { s[0xB242 + k] = 0xFF; s[0xAF24] = 2; return 0; }   // 98B4-98C0: no target -> re-eval
-        s[0xAECC] = s[0xAECC + y];                                 // 9869-986C
+        if (!hit) { s[BR_AI_REEVAL_MARK + k] = 0xFF; s[BR_AI_COMMIT_STATE] = 2; return 0; }   // 98B4-98C0: no target -> re-eval
+        s[BR_TARGET_LIST] = s[BR_TARGET_LIST + y];                                 // 9869-986C
       }
-      if (s[0xAEE3] == 0x02) {                                    // 986F-9874
-        s[0xB16E + k] = s[0xAECC];                                 // 989E-98A1
+      if (s[BR_ENEMY_TURN_OP] == 0x02) {                                    // 986F-9874
+        s[0xB16E + k] = s[BR_TARGET_LIST];                                 // 989E-98A1
         aiAdd(s, 0xB1D2, 2);                                       // 98A4-98AF
         return 0;
       }
       aiAdd(s, 0xB1D2, 1); s[0xAEE5] = aiCC(c, aiW(s, 0xB1D2));    // 9876-9881
       aiWs(s, 0x0C, k);                                            // 9889 STX $0C
-      s[0x5E0D + k] = s[0xAEE5]; s[0x5E15 + k] = s[0xAECC];        // 988B-9894
+      s[0x5E0D + k] = s[0xAEE5]; s[0x5E15 + k] = s[BR_TARGET_LIST];        // 988B-9894
       if (c->h) { aiArmMove(c, k); if (s[0xAEE5] == 0) c->h->mvFacing[k] = 1; }   // no movement: face front
       return 0;
     case 0x04: {                                                  // C1/98C5: the random branch
@@ -1062,17 +1063,17 @@ static int aiEvalOp(BtAi* c, int op) {
       return 1;
     }
     case 0x07: case 0x0B: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15:   // C1/9962 / 9979 / 99B4
-      s[0xAF24] = 0; return 0;
+      s[BR_AI_COMMIT_STATE] = 0; return 0;
     case 0x09:                                                    // C1/9967
       s[0xAEE4] = aiCC(c, aiW(s, 0xB1D2) + 1); return 0;
     case 0x10: case 0x16:                                         // C1/9981: anybody to revive?
       aiWs(s, 0x10, 0); aiWs(s, 0x0C, 0);
       do {
         x = aiW(s, 0x10);
-        if (s[0xAF0D + x] != 0xFF && s[0xAF02 + x] == 0xFF && !(s[0xAF15 + x] & 0x80)) s[0x0C]++;
+        if (s[BR_ENEMY_ID + x] != 0xFF && s[BR_ENEMY_ALIVE_ID + x] == 0xFF && !(s[BR_ENEMY_HIDDEN_FLAGS + x] & 0x80)) s[0x0C]++;
         s[0x10]++;
       } while (s[0x10] < 8);
-      if (s[0x0C] == 0) s[0xAF24] = 2;                             // 99A8-99B0
+      if (s[0x0C] == 0) s[BR_AI_COMMIT_STATE] = 2;                             // 99A8-99B0
       return 0;
     case 0x03: case 0x05: case 0x06: case 0x08: case 0x0A:        // RTS
     case 0x0C: case 0x0D: case 0x0E: case 0x0F:
@@ -1086,8 +1087,8 @@ static int aiEvalOp(BtAi* c, int op) {
 // C1/8C3E -- the commit.
 void aiCommit(BtAi* c) {
   uint8_t* s = c->s;
-  int k = s[0xB252], y, p, a;
-  s[0xB242 + k] = s[0xB239];                                      // 8C43-8C46
+  int k = s[BR_AI_EVAL_SLOT], y, p, a;
+  s[BR_AI_REEVAL_MARK + k] = s[0xB239];                                      // 8C43-8C46
   if (s[0xB1CF] == 0x80) return;                                  // 8C49-8C50: the first of two conditions
   if (c->sweep) { c->stopped = 1; return; }                       // --sweepaieval grades the walk up to here
   p = aiW(s, 0xB1D2);
@@ -1098,7 +1099,7 @@ void aiCommit(BtAi* c) {
     aiWs(s, 0xB1D2, aiW(s, 0xB273)); a = aiCC(c, aiW(s, 0xB273));
     goto e0;
   }
-  if (s[0xB263 + k] != s[0xB26B + k]) goto b2;                    // 8C6D-8C73: another section than last time
+  if (s[0xB263 + k] != s[BR_AI_SECTION + k]) goto b2;                    // 8C6D-8C73: another section than last time
   if (aiCC(c, aiW(s, 0xB273)) == 0x04) aiWs(s, 0xB1D4 + y, aiW(s, 0xB273));   // 8C7A-8C88
  c9d:
   p = aiW(s, 0xB1D4 + y);                                         // 8C9D-8CA5
@@ -1106,20 +1107,20 @@ void aiCommit(BtAi* c) {
   a = aiCC(c, p);
   if (!(a & 0x80)) goto e0;                                       // 8CAC BPL
  b2:
-  k = s[0xB252]; y = (k << 1) & 0xFF;
-  s[0xB26B + k] = s[0xB263 + k];                                  // 8CB8-8CBB
+  k = s[BR_AI_EVAL_SLOT]; y = (k << 1) & 0xFF;
+  s[BR_AI_SECTION + k] = s[0xB263 + k];                                  // 8CB8-8CBB
   p = aiW(s, 0xB273);
   aiWs(s, 0xB1D4 + y, p); aiWs(s, 0xB1E4 + y, p); aiWs(s, 0xB1D2, p);   // 8CC0-8CC9
   a = aiCC(c, p);
  e0:
-  s[0xAEE3] = (uint8_t)a;                                         // 8CE0
+  s[BR_ENEMY_TURN_OP] = (uint8_t)a;                                         // 8CE0
   if (a & 0x80) return;                                           // 8CE3 BMI -> 8CF8
   if (aiEvalOp(c, a)) {                                           // op 04 -> C1/8C90
-    k = s[0xB252]; y = (k << 1) & 0xFF;
+    k = s[BR_AI_EVAL_SLOT]; y = (k << 1) & 0xFF;
     aiWs(s, 0xB1D4 + y, aiW(s, 0xB273));
     goto c9d;
   }
-  if (s[0xB252] < 8) s[0xB2B6 + s[0xB252]] = 1;                    // 8CEA-8CF5
+  if (s[BR_AI_EVAL_SLOT] < 8) s[0xB2B6 + s[BR_AI_EVAL_SLOT]] = 1;                    // 8CEA-8CF5
 }
 // C1/AFD2 -- the walk, A = the enemy id.
 static void aiWalk(BtAi* c, int id) {
@@ -1129,7 +1130,7 @@ static void aiWalk(BtAi* c, int id) {
   aiWs(s, 0xB1D2, x); aiWs(s, 0xB1D0, x);                          // AFDA / AFDE
   aiWs(s, 0x0A, 0);                                                // AFE1 TDC / STA $0A (sixteen bits)
   for (int guard = 0; guard < 0x400; guard++) {
-    s[0xAF24] = 0;                                                  // AFE6
+    s[BR_AI_COMMIT_STATE] = 0;                                                  // AFE6
     if (aiCC(c, x + 4) != 0xFE) s[0xB1CF] = 1;                      // AFE9-AFF3
     aiB4AA(c);                                                      // AFF6
     p = aiW(s, 0xB1D2);
@@ -1142,12 +1143,12 @@ static void aiWalk(BtAi* c, int id) {
       aiCond(c, s[0xB239]);
       if (c->stopped) return;
     }
-    int k = s[0xB252];
-    s[0xB24A + k] = s[0xAF24];                                      // B025-B02C
-    if (s[0xAF24] == 2) s[0xB2B6 + k] = 0;                          // B02F-B035
-    if (s[0xAF24] == 0) break;                                      // B038 -> B08B
-    s[0xB242 + k] = 0xFF;                                           // B03D-B044
-    if (s[0xAF24] != 2) {                                           // B047-B05D
+    int k = s[BR_AI_EVAL_SLOT];
+    s[0xB24A + k] = s[BR_AI_COMMIT_STATE];                                      // B025-B02C
+    if (s[BR_AI_COMMIT_STATE] == 2) s[0xB2B6 + k] = 0;                          // B02F-B035
+    if (s[BR_AI_COMMIT_STATE] == 0) break;                                      // B038 -> B08B
+    s[BR_AI_REEVAL_MARK + k] = 0xFF;                                           // B03D-B044
+    if (s[BR_AI_COMMIT_STATE] != 2) {                                           // B047-B05D
       s[0xB1CF] = 0;
       p = aiW(s, 0xB1D2);
       do p = (p + 1) & 0xFFFF; while (aiCC(c, p) != 0xFE);
@@ -1162,22 +1163,22 @@ static void aiWalk(BtAi* c, int id) {
     s[0xB263 + k]++;                                                // B082
     x = p;                                                          // B085 LDX $B1D2 / JMP C1/AFE6
   }
-  s[0xB263 + s[0xB252]] = 0;                                        // B08B-B08F
+  s[0xB263 + s[BR_AI_EVAL_SLOT]] = 0;                                        // B08B-B08F
 }
 // C1/8C09 -- every enemy slot not yet evaluated ($B2B6,X = 0) that is present ($AF02,X != FF or $AF15,X bit 7).
 // Run at the boot (C1/80E8) and by C1/881C at the end of a turn's pass: an enemy whose last walk committed nothing
 // ($AF24 = 2, or no section held) is walked again there, with its draws.
 static void aiEvalAll(BtAi* c) {
   uint8_t* s = c->s;
-  s[0xB252] = 0;                                                    // 8C09 STZ $B252
+  s[BR_AI_EVAL_SLOT] = 0;                                                    // 8C09 STZ $B252
   do {
     s[0xB1CF] = 0;                                                  // 8C0C TDC / STA $B1CF
-    int k = s[0xB252];
+    int k = s[BR_AI_EVAL_SLOT];
     s[0xB24A + k] = 0; s[0xB263 + k] = 0;                           // 8C14 / 8C17
-    if (((s[0xAF15 + k] & 0x80) || s[0xAF02 + k] != 0xFF) && s[0xB2B6 + k] == 0)
-      aiWalk(c, s[0xAF02 + k]);                                     // 8C2D-8C30
-    s[0xB252]++;                                                    // 8C33
-  } while (s[0xB252] < 8);                                          // 8C36-8C3B
+    if (((s[BR_ENEMY_HIDDEN_FLAGS + k] & 0x80) || s[BR_ENEMY_ALIVE_ID + k] != 0xFF) && s[0xB2B6 + k] == 0)
+      aiWalk(c, s[BR_ENEMY_ALIVE_ID + k]);                                     // 8C2D-8C30
+    s[BR_AI_EVAL_SLOT]++;                                                    // 8C33
+  } while (s[BR_AI_EVAL_SLOT] < 8);                                          // 8C36-8C3B
 }
 void battleAiEvalAll(CtBattleHost* h) {
   const uint8_t* rom = CtBattleRom(NULL);
@@ -1274,12 +1275,12 @@ void battleAreaBand25A3(CtBattleHost* h) {
   if (!s[0x9608]) { p82 = (d3 + p82) & 0xFF; p83 = (d4 + p83) & 0xFF; w88 = (db + 0xC0) & 0xFF; w8A = db; }   // 260B-2625
   else            { p82 = (d5 + p82) & 0xFF; p83 = (d6 + p83) & 0xFF; w88 = (db + 0x80) & 0xFF; w8A = (db + 0xC0) & 0xFF; }
   int wrap1 = w84 >= 0xC0, wrap2 = w88 >= 0xC0;                         // 2643-2655 $8C / $8D
-  for (int i = 0; i < 12; i++) { s[0x99C0 + i] = 0xFF; s[0xA62D + i] = 0xFF; }   // 2657 JSR C1/27D9
+  for (int i = 0; i < 12; i++) { s[BR_TARGET_CANDIDATES + i] = 0xFF; s[BR_TARGET_HIGHLIGHT + i] = 0xFF; }   // 2657 JSR C1/27D9
   int lo = 3, hi = 0x0B;                                                // 265A-266D
   if (s[0x9604]) { lo = 0; hi = 3; }
   int y = 0;
   for (int x = lo; x < hi; x++) {                                       // 2677-26FB
-    if (!s[0x96F5 + x] || (s[0x9FF7 + x] & 0x80) || s[0xA0A8 + x] || s[0xA09B + x] || x == t) continue;
+    if (!s[BR_PRESENT + x] || (s[BR_HIDDEN + x] & 0x80) || s[0xA0A8 + x] || s[0xA09B + x] || x == t) continue;
     int cx = battleFootX(h, x), cy = battleFootY(h, x);
     int b = battleAtan2(p80, p81, cx, cy);                              // 2691-26A3
     if (!wrap1 ? (b < w84 || w86 < b) : (w86 < b && b < w84)) continue; // 26A6-26C2
@@ -1287,9 +1288,9 @@ void battleAreaBand25A3(CtBattleHost* h) {
     if (!wrap2 ? (b < w88 || w8A < b) : (w8A < b && b < w88)) continue; // 26CF-26EB
     s[0x99C1 + y++] = (uint8_t)x;                                       // 26ED-26F2
   }
-  if (s[0x9604] ? (t < 3) : (t >= 3)) s[0x99C0] = (uint8_t)t;          // C1/27AD
-  if (s[0x99C0] & 0x80)                                                 // C1/27C5
-    for (int x = 0; x < 0x0B; x++) s[0x99C0 + x] = s[0x99C1 + x];
+  if (s[0x9604] ? (t < 3) : (t >= 3)) s[BR_TARGET_CANDIDATES] = (uint8_t)t;          // C1/27AD
+  if (s[BR_TARGET_CANDIDATES] & 0x80)                                                 // C1/27C5
+    for (int x = 0; x < 0x0B; x++) s[BR_TARGET_CANDIDATES + x] = s[0x99C1 + x];
 }
 // C1/2701 -- C1/1FDD's routines 1 and 2, the radius: one side's combatants whose feet (>>4, C1/011A) lie within $9607
 // of the centre $9605's (CC/FB6F squares, C1/2784-279C); the band's tail. battle_ai_interp.md, "Source notes".
@@ -1297,21 +1298,21 @@ void battleAreaRadius2701(CtBattleHost* h) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   int t = s[0x9605];
   int cx = battleFootX(h, t) >> 4, cy = battleFootY(h, t) >> 4;          // 2701-2715 $80 / $82
-  for (int i = 0; i < 12; i++) { s[0x99C0 + i] = 0xFF; s[0xA62D + i] = 0xFF; }   // 2717 JSR C1/27D9
+  for (int i = 0; i < 12; i++) { s[BR_TARGET_CANDIDATES + i] = 0xFF; s[BR_TARGET_HIGHLIGHT + i] = 0xFF; }   // 2717 JSR C1/27D9
   int lo = 3, hi = 0x0B;                                                // 271A-272D $8E / $90
   if (s[0x9604]) { lo = 0; hi = 3; }
   int y = 0;
   for (int x = lo; x < hi; x++) {                                       // 2737-27AB
-    if (!s[0x96F5 + x] || (s[0x9FF7 + x] & 0x80) || s[0xA0A8 + x] || s[0xA09B + x] || x == t) continue;
+    if (!s[BR_PRESENT + x] || (s[BR_HIDDEN + x] & 0x80) || s[0xA0A8 + x] || s[0xA09B + x] || x == t) continue;
     int dx = (battleFootX(h, x) >> 4) - cx, dy = (battleFootY(h, x) >> 4) - cy;   // 2751-277F
     if (dx < 0) dx = -dx;
     if (dy < 0) dy = -dy;
     int sq = rom ? ((CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dx)) + CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dy))) & 0xFF) : dx * dx + dy * dy;   // 2784-2795
     if (sq <= s[0x9607]) s[0x99C1 + y++] = (uint8_t)x;                  // 2797-27A4
   }
-  if (s[0x9604] ? (t < 3) : (t >= 3)) s[0x99C0] = (uint8_t)t;          // C1/27AD
-  if (s[0x99C0] & 0x80)                                                 // C1/27C5
-    for (int x = 0; x < 0x0B; x++) s[0x99C0 + x] = s[0x99C1 + x];
+  if (s[0x9604] ? (t < 3) : (t >= 3)) s[BR_TARGET_CANDIDATES] = (uint8_t)t;          // C1/27AD
+  if (s[BR_TARGET_CANDIDATES] & 0x80)                                                 // C1/27C5
+    for (int x = 0; x < 0x0B; x++) s[BR_TARGET_CANDIDATES + x] = s[0x99C1 + x];
 }
 // The sweep's entry point (ct.exe --sweepband25a3): the band on a bare $7E image, the feet read from $1D0C / $1D23.
 void CtBattleAreaBandMem(uint8_t* mem) {
@@ -1330,23 +1331,23 @@ static void battleAreaRow2332(CtBattleHost* h) {
   uint8_t* s = h->mem;
   int c = s[0x9605], cy = battleFootY(h, c);
   int lo = cy - 0x20 < 0 ? 0 : cy - 0x20, hi = cy + 0x20 > 0xFF ? 0xFF : cy + 0x20;   // 2338-234D $85 / $87
-  for (int i = 0; i < 12; i++) { s[0x99C0 + i] = 0xFF; s[0xA62D + i] = 0xFF; }   // 234F JSR C1/27D9
+  for (int i = 0; i < 12; i++) { s[BR_TARGET_CANDIDATES + i] = 0xFF; s[BR_TARGET_HIGHLIGHT + i] = 0xFF; }   // 234F JSR C1/27D9
   int x0 = 3, x1 = 0x0B;                                                // 2352-2365 $8E / $90
   if (s[0x9604]) { x0 = 0; x1 = 3; }
   int y = 0;
   for (int x = x0; x < x1; x++) {                                       // 2367-239C
-    if (x == c || !s[0x96F5 + x] || (s[0x9FF7 + x] & 0x80) || s[0xA0A8 + x] || s[0xA09B + x]) continue;
+    if (x == c || !s[BR_PRESENT + x] || (s[BR_HIDDEN + x] & 0x80) || s[0xA0A8 + x] || s[0xA09B + x]) continue;
     int fy = battleFootY(h, x);
     if (fy < lo || fy > hi) continue;                                   // 2383-238E
     s[0x99C1 + y++] = (uint8_t)x;                                       // 2390-2395
   }
-  s[0x99C0] = (uint8_t)c;                                               // 239E-23A0
+  s[BR_TARGET_CANDIDATES] = (uint8_t)c;                                               // 239E-23A0
 }
 int battleAreaC586(CtBattleHost* h, int area, int v3A, int pcAtk, int pcTgt) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   int rec = CtRomByte(rom, 0x400000L, (long)(0x0C2AB0 + area * 2)) | (CtRomByte(rom, 0x400000L, (long)(0x0C2AB1 + area * 2)) << 8);   // C586-C58E $3B
   int cnt = CtRomByte(rom, 0x400000L, (long)(0x0C0000 + rec));                                        // C594 $14
-  int r0A = 1, r0C = s[0xB18B], r06 = s[0xB2AE], r00 = -1, r02 = -1;    // C27B; C59A JSR C1/C74C (C782-C78A)
+  int r0A = 1, r0C = s[BR_CURRENT_ACTOR], r06 = s[0xB2AE], r00 = -1, r02 = -1;    // C27B; C59A JSR C1/C74C (C782-C78A)
   if (pcAtk >= 0) { r0A = 0; r0C = r00 = pcAtk; r06 = pcTgt; r02 = s[0xAE97]; }   // C248 STZ $0A; C759-C76D $00, $02 (participant 1:
                                                                          //   battleTechCoActors, the same C1/C74C)
   for (int k = 0, off = 1; k < cnt; k++, off += 3) {                    // the shapes, before anything is written
@@ -1378,19 +1379,19 @@ int battleAreaC586(CtBattleHost* h, int area, int v3A, int pcAtk, int pcTgt) {
     else battleAreaBand25A3(h);                                         //   0, 4 the band C1/25A3
     int x = k * 0x0B, y = 0;                                            // C5FE-C60B $2C = $12 * 11 (C1/C90B)
     do {                                                                // C610-C638
-      int v = s[0x99C0 + x];
+      int v = s[BR_TARGET_CANDIDATES + x];
       if (!(v >= 3 && v != 0xFF && (s[0xAF12 + v] & 0x80))) {
-        s[0xAD8E + x] = (uint8_t)v; s[0xAECC + x] = (uint8_t)v;
+        s[BR_RESOLVED_TARGETS + x] = (uint8_t)v; s[BR_TARGET_LIST + x] = (uint8_t)v;
         if (v != 0xFF) y++;
       }
       x++;
     } while (x < 0x0B);
-    s[0xAECB] = (uint8_t)y; s[0xAD8D] = (uint8_t)y;                     // C63A-C63E
+    s[BR_TARGET_COUNT] = (uint8_t)y; s[BR_RESOLVED_TARGET_COUNT] = (uint8_t)y;                     // C63A-C63E
   }
-  if (v3A != 4 && s[0x99C0] == 0xFF && s[0x99C1] == 0xFF) return 0;    // C659-C668 (an enemy: C66F -> C72B)
+  if (v3A != 4 && s[BR_TARGET_CANDIDATES] == 0xFF && s[0x99C1] == 0xFF) return 0;    // C659-C668 (an enemy: C66F -> C72B)
   if (v3A == 4) {                                                       // C6BC-C6D9
     for (int x = 0; x < 0x0B; x++)
-      if (s[0xAD8E + x] == 0xFF) { s[0xAD8E + x] = s[0xB2AE]; s[0xAD8D]++; break; }
+      if (s[BR_RESOLVED_TARGETS + x] == 0xFF) { s[BR_RESOLVED_TARGETS + x] = s[0xB2AE]; s[BR_RESOLVED_TARGET_COUNT]++; break; }
   }
   if (v3A != 5) {                                                       // C6E2-C70F: squeeze out the absent
     int x = 0, guard = 0;
@@ -1399,21 +1400,21 @@ int battleAreaC586(CtBattleHost* h, int area, int v3A, int pcAtk, int pcTgt) {
         fprintf(stderr, "enemyfx: C1/C6E2's squeeze did not end -- stopped\n");   //  no record reaches it)
         break;
       }
-      int v = s[0xAD8E + x], from;
+      int v = s[BR_RESOLVED_TARGETS + x], from;
       if (v == 0xFF) { x++; from = x; }
-      else if (s[0xAEFF + v] == 0xFF) from = x;
+      else if (s[BR_ROSTER_ID + v] == 0xFF) from = x;
       else { if (++x >= 0x0B) break; continue; }
       if (from >= 0x0A) break;
-      for (int yy = from; yy < 0x0A; yy++) s[0xAD8E + yy] = s[0xAD8F + yy];
+      for (int yy = from; yy < 0x0A; yy++) s[BR_RESOLVED_TARGETS + yy] = s[0xAD8F + yy];
     }
   }
   for (int x = 0; x < 0x0B; x++)                                        // C711-C726
-    if (s[0xAD8E + x] == 0xFF) { s[0xAD8D] = (uint8_t)x; return 1; }
+    if (s[BR_RESOLVED_TARGETS + x] == 0xFF) { s[BR_RESOLVED_TARGET_COUNT] = (uint8_t)x; return 1; }
   return 0;                                                             // C723 -> C72B
 }
 static int battleEnemyVictimsC1DD(CtBattleHost* h, int atk) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
-  s[0xAF23] = 0;                                                  // C1DD-C1DE
+  s[BR_ACTION_NO_TARGET] = 0;                                                  // C1DD-C1DE
   if (!rom) return 0;
   int act = s[0xB18C];
   battleTechParticipants(s, rom, act);                            // C1E1 JSR C1/CB93
@@ -1424,18 +1425,18 @@ static int battleEnemyVictimsC1DD(CtBattleHost* h, int atk) {
   if (s[(0x5E4C + x) & 0xFFFF] & 0x18) gated = 1;                 // C214-C21B
   if ((s[(0x5E4E + x) & 0xFFFF] | s[(0x5E53 + x) & 0xFFFF]) & 0x80) gated = 1;   // C21E-C228
   int grp = CtRomByte(rom, 0x400000L, (long)(0x0C86C9 + act * 2)), area = CtRomByte(rom, 0x400000L, (long)(0x0C86CA + act * 2));   // C27D-C287
-  int n = s[0xAD8D], v3A = 0, fail = gated;
+  int n = s[BR_RESOLVED_TARGET_COUNT], v3A = 0, fail = gated;
   if (!fail) {
     if (grp == 0x08 || grp == 0x01) {                             // C437 -> C38F (foes) / C37B -> C44B (own side)
       int lo = (grp == 0x08) ? 0 : 3, hi = (grp == 0x08) ? 3 : 0x0B, y = 0;
-      for (int i = lo; i < hi; i++) if (s[0xAEFF + i] != 0xFF) s[0xAD8E + y++] = (uint8_t)i;
+      for (int i = lo; i < hi; i++) if (s[BR_ROSTER_ID + i] != 0xFF) s[BR_RESOLVED_TARGETS + y++] = (uint8_t)i;
       if (!y) fail = 1; else { n = y; v3A = 1; }
     } else if (grp == 0x04) {                                     // C3B8
-      for (int i = 0; i < 3; i++) s[0xAD8E + i] = (uint8_t)i;
+      for (int i = 0; i < 3; i++) s[BR_RESOLVED_TARGETS + i] = (uint8_t)i;
       n = 3; v3A = 5;
     } else if (grp == 0x00 || grp == 0x05 || grp == 0x06 || grp == 0x03) {   // C348 / C3DD
       int tt = battleTargetRedirect(s, s[0xB2AE]);
-      s[0xAD8E] = (uint8_t)tt;
+      s[BR_RESOLVED_TARGETS] = (uint8_t)tt;
       int dead = (tt != 0xFF) && (s[battleBlock(tt) + 0x1D] & 0x80);
       if (grp == 0x03 ? !dead : dead) fail = 1;
       n = 1; v3A = (grp == 0x03) ? 5 : 0;
@@ -1443,11 +1444,11 @@ static int battleEnemyVictimsC1DD(CtBattleHost* h, int atk) {
       // C423 (07) / C506 (0B-0F, 12, 1A): JSR C1/C82D, an enemy attacker's arm C1/C8A8 -- no PC left -> C1/C72B; $B2AE's
       // $AEFF FF -> a PC at random (`LDA #03 / JSR C1/AF22` until present) into $B2AE / $AD8E, $AD8D = 1. Then $3A = 0
       // (07, C432) or 2 (the others, C511).
-      if (s[0xAEFF] == 0xFF && s[0xAF00] == 0xFF && s[0xAF01] == 0xFF) fail = 1;   // C8A8-C8BD
-      else if (s[0xAEFF + s[0xB2AE]] == 0xFF) {
+      if (s[BR_ROSTER_ID] == 0xFF && s[0xAF00] == 0xFF && s[0xAF01] == 0xFF) fail = 1;   // C8A8-C8BD
+      else if (s[BR_ROSTER_ID + s[0xB2AE]] == 0xFF) {
         int r;
-        do { r = battleRng(s, rom, 2); } while (s[0xAEFF + r] == 0xFF);   // C8CC-C8D9
-        s[0xB2AE] = (uint8_t)r; s[0xAD8E] = (uint8_t)r; n = 1;
+        do { r = battleRng(s, rom, 2); } while (s[BR_ROSTER_ID + r] == 0xFF);   // C8CC-C8D9
+        s[0xB2AE] = (uint8_t)r; s[BR_RESOLVED_TARGETS] = (uint8_t)r; n = 1;
       }
       v3A = (grp == 0x07) ? 0 : 2;
     } else if (grp == 0x10 || grp == 0x11 || grp == 0x13 || grp == 0x14 || grp == 0x15 || grp == 0x1B) {
@@ -1455,18 +1456,18 @@ static int battleEnemyVictimsC1DD(CtBattleHost* h, int atk) {
     } else if (grp == 0x0A) {
       v3A = 1;                                                    // C538-C540
     } else if (grp == 0x32) {                                     // C542-C55D
-      s[0xAD8E] = (uint8_t)battleTargetRedirect(s, s[0xB2AE]); n = 1;
+      s[BR_RESOLVED_TARGETS] = (uint8_t)battleTargetRedirect(s, s[0xB2AE]); n = 1;
       v3A = 4;
     }
   }
-  if (fail) { s[0xAF23] = 1; return 0; }                          // C1/C72B
-  s[0xAD8D] = (uint8_t)n;
-  if (v3A == 0 || v3A == 2) s[0xAD8E] = (uint8_t)battleTargetRedirect(s, s[0xB2AE]);   // C55F-C570
-  s[0xAF23] = 0;                                                  // C57A STZ $12 / C57C STZ $AF23
-  if (area && !battleAreaC586(h, area, v3A, -1, 0)) { s[0xAF23] = 1; return 0; }   // C57F LDA $0C / BNE -> C586
-  n = s[0xAD8D];
+  if (fail) { s[BR_ACTION_NO_TARGET] = 1; return 0; }                          // C1/C72B
+  s[BR_RESOLVED_TARGET_COUNT] = (uint8_t)n;
+  if (v3A == 0 || v3A == 2) s[BR_RESOLVED_TARGETS] = (uint8_t)battleTargetRedirect(s, s[0xB2AE]);   // C55F-C570
+  s[BR_ACTION_NO_TARGET] = 0;                                                  // C57A STZ $12 / C57C STZ $AF23
+  if (area && !battleAreaC586(h, area, v3A, -1, 0)) { s[BR_ACTION_NO_TARGET] = 1; return 0; }   // C57F LDA $0C / BNE -> C586
+  n = s[BR_RESOLVED_TARGET_COUNT];
   h->aiTurnTgtN = n < 1 ? 1 : (n > 8 ? 8 : n);
-  for (int i = 0; i < h->aiTurnTgtN; i++) h->aiTurnTgtList[i] = s[0xAD8E + i];
+  for (int i = 0; i < h->aiTurnTgtN; i++) h->aiTurnTgtList[i] = s[BR_RESOLVED_TARGETS + i];
   return n;
 }
 // =================================================================================================
@@ -1479,7 +1480,7 @@ static int battleEnemyVictimsC1DD(CtBattleHost* h, int atk) {
 static void aiAC89(uint8_t* s) {
   s[0xB18E] = (uint8_t)(((s[0xAEC8] + 3) & 0xFF) | s[0xB18E]);   // AC89 CLC / ADC #03 / ORA $B18E / STA $B18E
   s[0xB191] = 0;                                                  // AC92 STZ $B191
-  int op = s[0xAEE3];
+  int op = s[BR_ENEMY_TURN_OP];
   if (op == 0x00) s[0xB18F] = 0;                                  // AC9C
   else if (op == 0x01) { s[0xB18E] |= 0x80; s[0xB18F] = 0; s[0xAEEB] = 0x04; }   // ACA5-ACB2
   else if (op == 0x02) { s[0xB18E] |= 0x40; s[0xB18F] = s[0x0E]; }              // ACBB-ACC5
@@ -1495,13 +1496,13 @@ static void aiACCE(uint8_t* s) {
 // routine returns it as it leaves it (each LSR sets it: 0 for a seat 1-15 and FF, 1 for seat 16, untouched for seat 0).
 int aiAD35(uint8_t* s, int carry) {
   s[0xAE99] = 0; s[0xAE9A] = 0;                                   // AD35 TDC / TAX / STX $AE99
-  if (s[0xAECB] == 0) return carry;                               // AD3A LDA $AECB / BEQ ->AD67
-  s[0x02] = s[0xAECB];                                            // AD3F STA $02
+  if (s[BR_TARGET_COUNT] == 0) return carry;                               // AD3A LDA $AECB / BEQ ->AD67
+  s[0x02] = s[BR_TARGET_COUNT];                                            // AD3F STA $02
   unsigned w = 0;
   for (;;) {
     s[0x02]--;                                                    // AD41 DEC $02 / LDA $02 / BEQ ->AD67
     if (s[0x02] == 0) break;
-    int seat = s[0xAECC + s[0x02]];                               // AD47 TAX / LDA $AECC,X / TAX / STX $00
+    int seat = s[BR_TARGET_LIST + s[0x02]];                               // AD47 TAX / LDA $AECC,X / TAX / STX $00
     unsigned v = 0x8000;
     for (int k = 0; k < seat; k++) { carry = v & 1; v >>= 1; }    // AD53 LDX $00 / BEQ / LSR A / DEC $00 / BRA
     s[0x00] = 0; s[0x01] = 0;                                     //   (the count DECs to 0)
@@ -1536,7 +1537,7 @@ static void aiA3D1(uint8_t* s, int y) {
   }
 }
 // The actor's block base, `TDC / LDA $B18B / ASL / TAX / REP #20 / LDA $FDA80B,X` (8-bit ASL).
-static int aiActorBase(const BtAi* c) { return aiBase(c, (c->s[0xB18B] << 1) & 0xFF); }
+static int aiActorBase(const BtAi* c) { return aiBase(c, (c->s[BR_CURRENT_ACTOR] << 1) & 0xFF); }
 // `LDX $B1D2 / LDA $CC00nn,X / TAX / STX $0E` (16-bit: $0F = B = 0) then `LDX $B1D2 / LDA $CC00mm,X` -> STA ($0E),Y or
 // C1/A3D1 -- the block-byte stores of ops 11 / 12 / 14 / 15 / 16 (FD/A990), `n` pairs from +first.
 static void aiBlockStores(BtAi* c, int y, int first, int n, int clamp) {
@@ -1551,7 +1552,7 @@ static void aiBlockStores(BtAi* c, int y, int first, int n, int clamp) {
 // FD/B438 -- an enemy slot's block ($5FAD + slot * $80) loaded from its record, CC/4700 + id * 23 (id = $AF0D,X).
 // Called by op 07's arrival (C1/9C30) and the revive loop (C1/9EDA, FD/AA2E). battle_ai_interp.md, "Source notes".
 static void aiFDB438(uint8_t* s, const uint8_t* rom, int x) {
-  int id = s[0xAF0D + x];
+  int id = s[BR_ENEMY_ID + x];
   aiWs(s, 0x04, 0); s[0x04] = (uint8_t)id;
   aiWs(s, 0x00, (id * 8) & 0xFFFF);
   unsigned r = ROM_ENEMY_STATS + (unsigned)id * 23;
@@ -1579,12 +1580,12 @@ static void aiReviveLoop(BtAi* c) {
   aiWs(s, 0x10, 0); aiWs(s, 0x0C, 0);                             // TDC / TAX / STX $10 / STX $0C
   do {
     int x = aiW(s, 0x10);
-    if (s[0xAF0D + x] != 0xFF && s[0xAF02 + x] == 0xFF && !(s[0xAF15 + x] & 0x80)) {
-      s[0xAECC + aiW(s, 0x0C)] = (uint8_t)(x + 3);                // LDY $0C / TXA / CLC / ADC #03 / STA $AECC,Y
+    if (s[BR_ENEMY_ID + x] != 0xFF && s[BR_ENEMY_ALIVE_ID + x] == 0xFF && !(s[BR_ENEMY_HIDDEN_FLAGS + x] & 0x80)) {
+      s[BR_TARGET_LIST + aiW(s, 0x0C)] = (uint8_t)(x + 3);                // LDY $0C / TXA / CLC / ADC #03 / STA $AECC,Y
       s[0x0C]++;                                                  // INC $0C
-      s[0xAF02 + x] = s[0xAF0D + x];
+      s[BR_ENEMY_ALIVE_ID + x] = s[BR_ENEMY_ID + x];
       s[0xAFAE + x] = s[0xB15B + x];
-      s[0xB26B + x] = 0xFF;
+      s[BR_AI_SECTION + x] = 0xFF;
       s[0xAE6D + x] = (uint8_t)x;
       s[0xAE85 + x] = 0;
       aiWs(s, 0x02, x);                                           // STX $02
@@ -1607,10 +1608,10 @@ static void aiTechCoTargets(BtAi* c) {
   s[0xAE97] = s[0xAE98] = 0xFF;
   for (int k = 0; k < 2; k++) {
     if (aiCC(c, aiW(s, 0xB1D2) + 1)) {
-      s[0x10] = s[0xAECC];
+      s[0x10] = s[BR_TARGET_LIST];
       aiAC14(c);
-      s[0xAE97 + k] = s[0xAECC];
-      s[0xAECC] = s[0x10];
+      s[0xAE97 + k] = s[BR_TARGET_LIST];
+      s[BR_TARGET_LIST] = s[0x10];
     } else aiAdd(s, 0xB1D2, 1);
   }
 }
@@ -1619,11 +1620,11 @@ static void aiTechCoTargets(BtAi* c) {
 // 16, else 0), then C1/AD35's.
 static void aiTechTail(BtAi* c) {
   uint8_t* s = c->s;
-  for (int k = 0; k < 0x0B; k++) s[0xAECC + k] = s[0xAD8E + k];   // TDC / TAX / LDA $AD8E,X / STA $AECC,X .. CPX #000B
-  s[0xAECB] = s[0xAD8D];
-  int carry = (s[0xAD8E] >= 3);                                   // LDA $AD8E / CMP #03 / BCS
+  for (int k = 0; k < 0x0B; k++) s[BR_TARGET_LIST + k] = s[BR_RESOLVED_TARGETS + k];   // TDC / TAX / LDA $AD8E,X / STA $AECC,X .. CPX #000B
+  s[BR_TARGET_COUNT] = s[BR_RESOLVED_TARGET_COUNT];
+  int carry = (s[BR_RESOLVED_TARGETS] >= 3);                                   // LDA $AD8E / CMP #03 / BCS
   if (!carry) s[0xB3B9] = 1;
-  if (s[0xAECB]) carry = (s[0xAECC] == 0xFF || s[0xAECC] == 0x10);
+  if (s[BR_TARGET_COUNT]) carry = (s[BR_TARGET_LIST] == 0xFF || s[BR_TARGET_LIST] == 0x10);
   battleTargetMask(s);                                            // JSR C1/AD09
   carry = aiAD35(s, carry);                                       // JSR C1/AD35
   aiRecordHeaderRom(s, c->rom, 1, carry);                         // JSL FD/AAD2
@@ -1639,9 +1640,9 @@ static void aiTurnOp(BtAi* c, int op) {
     case 0x01: {                                                  // C1/99BE: the attack
       s[0xB18C] = 0;                                              // 99BE TDC / STA $B18C
       s[0xB1FC] |= 0x02;                                          // 99C2-99C7: one victim (C1/D357's loop stops)
-      s[0xAD8E] = s[0xAECC] = s[0x5E15 + slot];                   // 99CA-99D4 the target the eval stored
-      s[0xAD8D] = s[0xAECB] = 1;
-      if (s[0xAD8E] < 3) s[0xB3B9] = 1;                           // 99DF-99E8
+      s[BR_RESOLVED_TARGETS] = s[BR_TARGET_LIST] = s[0x5E15 + slot];                   // 99CA-99D4 the target the eval stored
+      s[BR_RESOLVED_TARGET_COUNT] = s[BR_TARGET_COUNT] = 1;
+      if (s[BR_RESOLVED_TARGETS] < 3) s[0xB3B9] = 1;                           // 99DF-99E8
       battleTargetMask(s);                                        // 99EB JSR C1/AD09
       aiAdd(s, 0xB1D2, 1);
       s[0x0E] = s[0xAEE4] = aiCC(c, aiW(s, 0xB1D2));              // 99EE-99FB +1
@@ -1666,24 +1667,24 @@ static void aiTurnOp(BtAi* c, int op) {
       aiAdd(s, 0xB1D2, 1);
       s[0x0E] = s[0xAEE4] = s[0xB18C] = aiCC(c, aiW(s, 0xB1D2));  // the tech, +1
       aiAdd(s, 0xB1D2, 1);                                        // +2 (the eval's target byte)
-      s[0xAECC] = s[0xAD8E] = s[0xB16E + slot];                   // the target the eval stored -- for 12/15 the eval
-      s[0xAD8D] = s[0xAECB] = 1;                                  //   handler (C1/99B4) stores none: what $B16E holds
+      s[BR_TARGET_LIST] = s[BR_RESOLVED_TARGETS] = s[0xB16E + slot];                   // the target the eval stored -- for 12/15 the eval
+      s[BR_RESOLVED_TARGET_COUNT] = s[BR_TARGET_COUNT] = 1;                                  //   handler (C1/99B4) stores none: what $B16E holds
       aiTechCoTargets(c);
       if (op == 0x02) {                                           // 9AC9-9AE2: an FF co-target stays FF
-        s[0xB2EB] = (s[0xAE97] == 0xFF) ? 0xFF : s[0xAEFF + s[0xAE97]];
-        s[0xB2EC] = (s[0xAE98] == 0xFF) ? 0xFF : s[0xAEFF + s[0xAE98]];
+        s[0xB2EB] = (s[0xAE97] == 0xFF) ? 0xFF : s[BR_ROSTER_ID + s[0xAE97]];
+        s[0xB2EC] = (s[0xAE98] == 0xFF) ? 0xFF : s[BR_ROSTER_ID + s[0xAE98]];
       } else {                                                    // A0D8-A0E9: no FF test ($AEFF + FF = $AFFE)
-        s[0xB2EB] = s[0xAEFF + s[0xAE97]];
-        s[0xB2EC] = s[0xAEFF + s[0xAE98]];
+        s[0xB2EB] = s[BR_ROSTER_ID + s[0xAE97]];
+        s[0xB2EC] = s[BR_ROSTER_ID + s[0xAE98]];
       }
-      s[0xB2AE] = s[0xAECC];
+      s[0xB2AE] = s[BR_TARGET_LIST];
       if (c->h) battleEnemyVictimsC1DD(c->h, slot + 3);           // 9AEB / A0F2 / A33A JSR C1/C1DD
       else {                                                      //   (the sweep stubs it on both sides: its $AF23,
         c->stopped = 1;                                           //   $AD8D and $AD8E list seeded, the tail graded)
-        if (c->c1dd) { s[0xAF23] = c->c1dd[0]; s[0xAD8D] = c->c1dd[1]; for (int k = 0; k < 0x0B; k++) s[0xAD8E + k] = c->c1dd[2 + k]; }
+        if (c->c1dd) { s[BR_ACTION_NO_TARGET] = c->c1dd[0]; s[BR_RESOLVED_TARGET_COUNT] = c->c1dd[1]; for (int k = 0; k < 0x0B; k++) s[BR_RESOLVED_TARGETS + k] = c->c1dd[2 + k]; }
       }
-      if (s[0xAF23]) { s[0xAF24] = 2; s[0xB3B8] = 0; return; }    // 9B3B / A143 / A38B: no action, no step
-      if (op != 0x02) s[0xAEE3] = 0x02;                           // A0FD / A345
+      if (s[BR_ACTION_NO_TARGET]) { s[BR_AI_COMMIT_STATE] = 2; s[0xB3B8] = 0; return; }    // 9B3B / A143 / A38B: no action, no step
+      if (op != 0x02) s[BR_ENEMY_TURN_OP] = 0x02;                           // A0FD / A345
       aiTechTail(c);
       c->msg = (op == 0x02) ? aiCC(c, aiW(s, 0xB1D2) + 1) : s[0xB3C7];   // 9B2A LDA $CC0001,X / A136 LDA $B3C7
       s[0xB3B8] = 0; return;
@@ -1694,25 +1695,25 @@ static void aiTurnOp(BtAi* c, int op) {
       c->unported |= 8; return;                                   //   commit's tail (JSR C1/8C63) -- no script has one
     case 0x07: {                                                  // C1/9B8D: transform into the enemy id +1
       x = aiW(s, 0xB1D2);
-      s[0xAECC] = aiCC(c, x + 1); s[0xAEE4] = aiCC(c, x + 2); s[0x12] = aiCC(c, x + 3);   // 9B8E-9BA3
-      s[0xAEE3] = 0x02;
+      s[BR_TARGET_LIST] = aiCC(c, x + 1); s[0xAEE4] = aiCC(c, x + 2); s[0x12] = aiCC(c, x + 3);   // 9B8E-9BA3
+      s[BR_ENEMY_TURN_OP] = 0x02;
       battleAiActionHeader(s);                                    // 9BAA JSR C1/ACF2
       int seat = -1;
       for (x = 3; x < 0x0B; x++) {                                // 9BAE-9BDE: a hidden seat of the formation with that id
-        if (s[0xAECC] != s[0xAF0A + x]) continue;
-        if (s[0xAECC] == s[0xAEFF + x]) continue;                 // 9BC2 CMP $AEFF,X / BEQ: already standing
+        if (s[BR_TARGET_LIST] != s[0xAF0A + x]) continue;
+        if (s[BR_TARGET_LIST] == s[BR_ROSTER_ID + x]) continue;                 // 9BC2 CMP $AEFF,X / BEQ: already standing
         aiWs(s, 0x0E, x);                                         // 9BC7 STX $0E
-        if (s[0xAE6D + x] != s[0x0E] && s[0xAE6D + x] != s[0xB18B]) continue;   // 9BC9-9BD3: never swapped, or with the actor
+        if (s[0xAE6D + x] != s[0x0E] && s[0xAE6D + x] != s[BR_CURRENT_ACTOR]) continue;   // 9BC9-9BD3: never swapped, or with the actor
         if (s[0xAF12 + x] & 0x80) { seat = x; break; }            // 9BD5 LDA $AF12,X / BMI
       }
-      if (seat < 0) s[0xAF24] = 2;                                // 9C5E: none -> no action, no step
+      if (seat < 0) s[BR_AI_COMMIT_STATE] = 2;                                // 9C5E: none -> no action, no step
       else {
         s[0xAF12 + seat] &= 0x7F;                                 // 9BE3-9BE8: it appears
-        s[0xAEFF + seat] = s[0xAECC];                             // 9BEB-9BEE
-        s[0xAECC] = (uint8_t)seat; s[0xAECB] = 1;                 // 9BF1-9BF7
+        s[BR_ROSTER_ID + seat] = s[BR_TARGET_LIST];                             // 9BEB-9BEE
+        s[BR_TARGET_LIST] = (uint8_t)seat; s[BR_TARGET_COUNT] = 1;                 // 9BF1-9BF7
         battleTargetMask(s);                                      // 9BFA JSR C1/AD09
-        int a = s[0xB18B];
-        s[0xAEFF + a] = 0xFF;                                     // 9BFD-9C03: the actor leaves
+        int a = s[BR_CURRENT_ACTOR];
+        s[BR_ROSTER_ID + a] = 0xFF;                                     // 9BFD-9C03: the actor leaves
         int t = s[0xAE6D + seat]; s[0x0E] = (uint8_t)t;           // 9C06-9C17: the forwarding table swaps the two
         s[0xAE6D + seat] = s[0xAE6D + a]; s[0xAE6D + a] = (uint8_t)t;
         s[0xAF12 + a] |= 0x80;                                    // 9C1A-9C1F: and hides
@@ -1724,28 +1725,28 @@ static void aiTurnOp(BtAi* c, int op) {
           s[nb + 3] = s[ab + 3]; s[nb + 4] = s[ab + 4];
         }
       }
-      s[0xAEE3] = 0x05; s[0xB3B8] = 1; return;                    // 9C63-9C6A
+      s[BR_ENEMY_TURN_OP] = 0x05; s[0xB3B8] = 1; return;                    // 9C63-9C6A
     }
     case 0x09: {                                                  // C1/9C6F: leave (the actor falls, its animation +1)
       s[0xAEE4] = aiCC(c, aiW(s, 0xB1D2) + 1);
-      s[0xAEE3] = 0x02;
+      s[BR_ENEMY_TURN_OP] = 0x02;
       battleAiActionHeader(s);                                    // 9C84 JSR C1/ACF2
       int b = aiActorBase(c);
       s[b + 0x1D] |= 0x80;                                        // 9C97-9C9C
-      s[0xAEFF + s[0xB18B]] = 0xFF;                               // 9C9F-9CA5
-      s[0xAEE3] = 0x07; s[0xB3B8] = 1; return;                    // 9CA8-9CAF
+      s[BR_ROSTER_ID + s[BR_CURRENT_ACTOR]] = 0xFF;                               // 9C9F-9CA5
+      s[BR_ENEMY_TURN_OP] = 0x07; s[0xB3B8] = 1; return;                    // 9CA8-9CAF
     }
     case 0x0A: {                                                  // C1/9CB3: the actor dies, animation +1, message +2
       battleAiTargetClear(s);                                     // 9CB3 JSR C1/AC46
       x = aiW(s, 0xB1D2);
       s[0xAEE4] = aiCC(c, x + 1); s[0xB3C7] = aiCC(c, x + 2);
-      s[0xAEE3] = 0x02;
+      s[BR_ENEMY_TURN_OP] = 0x02;
       battleAiActionHeader(s);                                    // 9CD2 JSR C1/ACF2
       int b = aiActorBase(c);
       s[b + 3] = 0; s[b + 4] = 0;                                 // 9CE2 TDC / STA $0003,X (16-bit): curHP 0
       s[b + 0x1D] |= 0x80;                                        // 9CE8-9CED
-      s[0xAEFF + s[0xB18B]] = 0xFF; s[0xAF0A + s[0xB18B]] = 0xFF; // 9CF0-9CF9
-      s[0xAECC] = s[0xB18B]; s[0xAECB] = 1;                       // 9CFC-9D04
+      s[BR_ROSTER_ID + s[BR_CURRENT_ACTOR]] = 0xFF; s[0xAF0A + s[BR_CURRENT_ACTOR]] = 0xFF; // 9CF0-9CF9
+      s[BR_TARGET_LIST] = s[BR_CURRENT_ACTOR]; s[BR_TARGET_COUNT] = 1;                       // 9CFC-9D04
       c->msg = s[0xB3C7];                                         // 9D07-9D0E (before C1/AD09)
       battleTargetMask(s);                                        // 9D12 JSR C1/AD09
       s[0xB3B8] = 1; return;
@@ -1764,7 +1765,7 @@ static void aiTurnOp(BtAi* c, int op) {
       x = aiW(s, 0xB1D2);
       aiWs(s, 0x0E, aiCC(c, x + 1)); aiWs(s, 0x10, aiCC(c, x + 2));
       s[0xB3C7] = aiCC(c, x + 3);
-      int ix = ((s[0xB18B] << 7) + aiW(s, 0x0E)) & 0xFFFF;        // LDA $B18B / XBA / REP / LSR / CLC / ADC $0E / TAX
+      int ix = ((s[BR_CURRENT_ACTOR] << 7) + aiW(s, 0x0E)) & 0xFFFF;        // LDA $B18B / XBA / REP / LSR / CLC / ADC $0E / TAX
       int v = s[(0x5E2D + ix) & 0x1FFFF];
       if (s[0x10] & 0x80) {
         s[0x10] &= 0x7F;
@@ -1801,8 +1802,8 @@ static void aiTurnOp(BtAi* c, int op) {
       battleAiTargetClear(s);                                     // JSR C1/AC46
       if (op == 0x16) aiBlockStores(c, aiActorBase(c), 3, 4, 0);  // FD/A990-A9EA: the actor's four bytes +3..+A
       aiReviveLoop(c);
-      s[0xAECB] = s[0x0C];                                        // 9F2B / FD/AA7F
-      s[0xAE91] = s[0xB18B]; s[0xAE92] = 0x02; s[0xAE93] = s[0x12]; s[0xAE94] = 0;   // the header, written here
+      s[BR_TARGET_COUNT] = s[0x0C];                                        // 9F2B / FD/AA7F
+      s[0xAE91] = s[BR_CURRENT_ACTOR]; s[BR_ACTION_KIND] = 0x02; s[BR_ACTION_ID] = s[0x12]; s[0xAE94] = 0;   // the header, written here
       battleTargetMask(s);                                        // JSR C1/AD09
       aiAD35(s, 0);                                               // JSR C1/AD35
       c->msg = s[0xB3C7];
@@ -1820,10 +1821,10 @@ static void aiTurnOp(BtAi* c, int op) {
       aiAC14(c);                                                  // the target at +1
       s[0x0E] = aiCC(c, aiW(s, 0xB1D2) + 1);                      // +2
       aiWs(s, 0x2C, s[0x0E] & 0x7F);                              // AND #7F / TAX / STX $2C
-      int t = s[0xAECC], v;
-      if (s[0x0E] & 0x80) { v = (s[0xB158 + t] - s[0x2C]) & 0xFF; if (v & 0x80) v = 1; }   // SBC / BPL / LDA #01
-      else { v = s[0x2C] + s[0xB158 + t]; if (v > 0xFF) v = 0xFF; }
-      s[0xB158 + t] = (uint8_t)v;
+      int t = s[BR_TARGET_LIST], v;
+      if (s[0x0E] & 0x80) { v = (s[BR_ATB_RELOAD + t] - s[0x2C]) & 0xFF; if (v & 0x80) v = 1; }   // SBC / BPL / LDA #01
+      else { v = s[0x2C] + s[BR_ATB_RELOAD + t]; if (v > 0xFF) v = 0xFF; }
+      s[BR_ATB_RELOAD + t] = (uint8_t)v;
       s[0xB3B8] = 2; return;
     }
     default:                                                      // past C1/B88D's 23 entries
@@ -1838,14 +1839,14 @@ int battleAiTurn(CtBattleHost* h, int slot, int* tgt) {
   // C1/8CF9-8D24, the turn's head: `STA $AF24` (0), $B252 = the slot, $B18B = the combatant, $AE93-$AE96 and $AE99-$AE9B
   // := 0, $AE97 = $AE98 = FF -- on every turn, one that takes no action included.
   s[0xAEC8] = (uint8_t)slot;                                           // C1/84CE-84D3, the scanner's, before its JSR
-  s[0xAF24] = 0; s[0xB252] = (uint8_t)slot; s[0xB18B] = (uint8_t)(slot + 3);
-  s[0xAE93] = s[0xAE94] = s[0xAE95] = s[0xAE96] = 0;
+  s[BR_AI_COMMIT_STATE] = 0; s[BR_AI_EVAL_SLOT] = (uint8_t)slot; s[BR_CURRENT_ACTOR] = (uint8_t)(slot + 3);
+  s[BR_ACTION_ID] = s[0xAE94] = s[0xAE95] = s[0xAE96] = 0;
   s[0xAE99] = s[0xAE9A] = s[0xAE9B] = 0;
   s[0xAE97] = s[0xAE98] = 0xFF;
   h->aiTurnHdr = 0;
   int act = 0;
   int ctr = s[0xB2C0] != 0;                                            // C1/8D28 LDA $B2C0 / BNE -> 8D4F: a counter's
-  if (ctr || s[0xB26B + slot] != 0xFF) {                               // C1/8D34-8D3B   turn runs the block-2 entry
+  if (ctr || s[BR_AI_SECTION + slot] != 0xFF) {                               // C1/8D34-8D3B   turn runs the block-2 entry
     int p = ctr ? aiW(s, 0xB273) : aiPtr(s, 0xB1D4, slot);             //   C1/8D4F LDX $B273 (no $B26B / $B1E4 test,
     long q = aiFlat(p);                                                //   and C1/8E4D skips the step)
     if (!ctr && p != aiPtr(s, 0xB1E4, slot)) {                         // C1/8D66-8D70
@@ -1853,7 +1854,7 @@ int battleAiTurn(CtBattleHost* h, int slot, int* tgt) {
     } else if (q < romLen) {
       aiWs(s, 0xB1D2, p);                                              // C1/8D77 STX $B1D2
       uint8_t op = CtRomByte(rom, 0x400000L, (long)(q));
-      s[0xAEE3] = op;                                                  // C1/8D7A-8D7E
+      s[BR_ENEMY_TURN_OP] = op;                                                  // C1/8D7A-8D7E
       if (!(op & 0x80)) {                                              // C1/8D81 BPL
         BtAi c = { h, s, rom, 0, 0, 0, 0 };
         aiTurnOp(&c, op);                                              // C1/8D88 JSR ($B88D,X)
@@ -1864,20 +1865,20 @@ int battleAiTurn(CtBattleHost* h, int slot, int* tgt) {
           // with a header no handler wrote): no script in bank $CC reaches either (sec. 23's census); traced and skipped.
           battleAiTraceUnknown(h, "turn", op);
           if (!ctr) battleAiAdvance(h, slot);
-        } else if (s[0xAF24]) {                                        // C1/8D8B-8D90 -> 8E78: no action and no step --
+        } else if (s[BR_AI_COMMIT_STATE]) {                                        // C1/8D8B-8D90 -> 8E78: no action and no step --
           if (tr) fprintf(stderr, "battletrace f%d slot%d turn op%02X $AF24=%02X: no action, no step (C1/8D90)\n",   // 07 found
-                          h->frames, slot, op, s[0xAF24]);             //   no one to become, a tech C1/C1DD dropped
+                          h->frames, slot, op, s[BR_AI_COMMIT_STATE]);             //   no one to become, a tech C1/C1DD dropped
         } else if (s[0xB3B8] == 0) {                                   // C1/8DA4: the action -- $AEE3 = 02 takes C1/D7C4
-          act = (s[0xAEE3] == 0x02) ? 0x02 : 0x01;                     //   (a tech: 02, 12, 15), else C1/D8D1 (the attack)
-          *tgt = s[0xAD8E];
+          act = (s[BR_ENEMY_TURN_OP] == 0x02) ? 0x02 : 0x01;                     //   (a tech: 02, 12, 15), else C1/D8D1 (the attack)
+          *tgt = s[BR_RESOLVED_TARGETS];
           if (act == 0x01) { h->aiTurnTgtN = 1; h->aiTurnTgtList[0] = *tgt; }   // (a tech's list: battleEnemyVictimsC1DD)
           h->aiTurnMsg = c.msg;                                        //   the name box, before C1/4058 (C1/9B35, A13D, A385)
         } else if (s[0xB3B8] == 1) {                                   // C1/8E47 JSR C1/AC57 at once, on the header the
           act = BT_AI_ACT_HDR;                                         //   handler wrote (07 09 0A 10 16): no C1/8DA4
-          *tgt = (s[0xAECC] < 11) ? s[0xAECC] : slot + 3;
+          *tgt = (s[BR_TARGET_LIST] < 11) ? s[BR_TARGET_LIST] : slot + 3;
           h->aiTurnMsg = c.msg; h->aiTurnHdr = 1;
           if (tr) fprintf(stderr, "battletrace f%d slot%d turn op%02X -> C1/AC57 on header %02X %02X %02X %02X (AEE3=%02X)\n",
-                          h->frames, slot, op, s[0xAE91], s[0xAE92], s[0xAE93], s[0xAE94], s[0xAEE3]);
+                          h->frames, slot, op, s[0xAE91], s[BR_ACTION_KIND], s[BR_ACTION_ID], s[0xAE94], s[BR_ENEMY_TURN_OP]);
         } else if (c.msg) {                                            // the step alone, after CD/0295's box: the caller
           h->aiTurnMsg = c.msg; h->aiTurnAdv[slot] = !ctr;             //   holds the turn while the box runs (enMsgHold)
         } else {
@@ -1900,8 +1901,8 @@ int battleCounterTurn(CtBattleHost* h, int k, int v, int by, int* tgt) {
   BtAi c = { h, s, rom, 0, 0, 0, 0 };
   s[0xB2C0] = 1;                                                       // the loop runs with it set (C1/864B); the port
                                                                        //   dispatches 4 frames on, after evals that clear it
-  s[0xB252] = (uint8_t)slot; s[0xAEC8] = (uint8_t)slot;                // C1/86CB-86D2
-  int id = s[0xAEFF + v];                                              // 86D5 (a fallen one's id: $AF0A, C1/86A5)
+  s[BR_AI_EVAL_SLOT] = (uint8_t)slot; s[0xAEC8] = (uint8_t)slot;                // C1/86CB-86D2
+  int id = s[BR_ROSTER_ID + v];                                              // 86D5 (a fallen one's id: $AF0A, C1/86A5)
   if (id == 0xFF) id = s[0xAF0A + v];
   { int t = ROM_AI_PTR_TABLE + ((id << 1) & 0xFFFF);                   // C1/B488
     aiWs(s, 0xB1D2, CtRomByte(rom, 0x400000L, (long)(t)) | (CtRomByte(rom, 0x400000L, (long)(t + 1)) << 8));
@@ -1913,10 +1914,10 @@ int battleCounterTurn(CtBattleHost* h, int k, int v, int by, int* tgt) {
   s[0xB2D5] = s[0x5E0D + slot];                                        // 86E4-86EC
   int act = 0;
   for (int guard = 0; guard < 16; guard++) {
-    s[0xB1CF] = 0; s[0xAF24] = 0;                                      // 8706-870A
+    s[0xB1CF] = 0; s[BR_AI_COMMIT_STATE] = 0;                                      // 8706-870A
     s[0xAEBB] = s[0xB16E + slot]; s[0xB16E + slot] = (uint8_t)by;      // 870D-871A
     int x = aiW(s, 0xB1D2);
-    s[0xB239] = aiCC(&c, x); s[0xAF24] = 0;                            // 871E-8728
+    s[0xB239] = aiCC(&c, x); s[BR_AI_COMMIT_STATE] = 0;                            // 871E-8728
     if (aiCC(&c, x + 4) != 0xFE) s[0xB1CF] = 1;                        // 872B-8735
     int save = aiPtr(s, 0xB1D4, k);                                    // 8738-8743
     aiCond(&c, s[0xB239]);                                             // 8749 JSR ($B80D,X)
@@ -1925,17 +1926,17 @@ int battleCounterTurn(CtBattleHost* h, int k, int v, int by, int* tgt) {
       s[0xB239] = aiCC(&c, x);
       aiCond(&c, s[0xB239]);
     }
-    if (!s[0xAF24]) {                                                  // 876C-87AB
+    if (!s[BR_AI_COMMIT_STATE]) {                                                  // 876C-87AB
       s[0xB16E + slot] = (uint8_t)by;
       int aec8 = s[0xAEC8];
       act = battleAiTurn(h, slot, tgt);                                // 8780 JSR C1/8CF9
       s[0xAEC8] = (uint8_t)aec8;
       aiPtrSet(s, 0xB1D4, k, save);                                    // 878A-8798
-      s[0xB24A + k] = s[0xAF24];                                       // 879A-87A2
-      if (s[0xAF24] == 2) s[0xB2B6 + k] = 0;                           // 87A5-87AB
+      s[0xB24A + k] = s[BR_AI_COMMIT_STATE];                                       // 879A-87A2
+      if (s[BR_AI_COMMIT_STATE] == 2) s[0xB2B6 + k] = 0;                           // 87A5-87AB
     }
-    if (!s[0xAF24]) break;                                             // 87AE-87B1 -> 87FE
-    if (s[0xAF24] != 2) {                                              // 87B3-87C9
+    if (!s[BR_AI_COMMIT_STATE]) break;                                             // 87AE-87B1 -> 87FE
+    if (s[BR_AI_COMMIT_STATE] != 2) {                                              // 87B3-87C9
       s[0xB1CF] = 0;
       x = aiW(s, 0xB1D2);
       do x = (x + 1) & 0xFFFF; while (aiCC(&c, x) != 0xFE);
@@ -1952,7 +1953,7 @@ int battleCounterTurn(CtBattleHost* h, int k, int v, int by, int* tgt) {
   s[0x5E0D + slot] = s[0xB2D5];                                        // 87FE-8806
   if (getenv("CT_BATTLE_TRACE"))
     fprintf(stderr, "counter f%d victim %d (k%d) by %d: act %02X tgt %d list n%d %d %d %d $AD8D=%02X $AE93=%02X\n", h->frames,
-            v, k, by, act, *tgt, h->aiTurnTgtN, h->aiTurnTgtList[0], h->aiTurnTgtList[1], h->aiTurnTgtList[2], s[0xAD8D], s[0xAE93]);
+            v, k, by, act, *tgt, h->aiTurnTgtN, h->aiTurnTgtList[0], h->aiTurnTgtList[1], h->aiTurnTgtList[2], s[BR_RESOLVED_TARGET_COUNT], s[BR_ACTION_ID]);
   s[0xB2C0] = 0;                                                       // C1/881C -> 881F STZ $B2C0, after the loop
   return act;
 }

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
 #include "rom_verify.h"
@@ -384,7 +385,7 @@ int battleActionSpan(CtBattleHost* h, int atk, int isTech) {
     // CD/5FF0 attack script (Tonic's 0x01 would match Crono's crit there).
     const uint8_t* rom = CtBattleRom(NULL);
     int sub = (h->actItemId >= 0xBC) ? h->actItemId - 0xBC : 0;
-    s[0x9877] = rom ? CtRomByte(rom, 0x400000L, (long)(ROM_ITEM_ANIM_CFG + sub * 7)) : 0x01;          // $9877 = CD/5C26[sub*7][0] (Tonic -> 0x01)
+    s[BR_ANIM_SELECTOR] = rom ? CtRomByte(rom, 0x400000L, (long)(ROM_ITEM_ANIM_CFG + sub * 7)) : 0x01;          // $9877 = CD/5C26[sub*7][0] (Tonic -> 0x01)
     h->animParsed = 0; h->animHasStrike = 0; h->animHasShowDmg = 0;     // bank-CD/CE presentation = boundary (no parse)
     h->animPauseSum = 0; h->animPlayAnims = 0; h->animScriptPtr = 0;
     return battlePcItemSpan(h->actItemId);                              // pinned per item (Tonic -> 166 f, sec. 5)
@@ -395,7 +396,7 @@ int battleActionSpan(CtBattleHost* h, int atk, int isTech) {
     // sprite-streamer boundary (T3), so the span is pinned per tech (battlePcTechSpan); it is not parsed as a CD/61F0
     // enemy-tech script. The presentation (the CE/D613 whirlwind and poses) is not derived here.
     const uint8_t* rom = CtBattleRom(NULL);
-    s[0x9877] = rom ? CtRomByte(rom, 0x400000L, (long)(ROM_PC_TEC_ANIM_CFG + h->actTechId * 7)) : (uint8_t)h->actTechId;   // $9877 = config[+0]
+    s[BR_ANIM_SELECTOR] = rom ? CtRomByte(rom, 0x400000L, (long)(ROM_PC_TEC_ANIM_CFG + h->actTechId * 7)) : (uint8_t)h->actTechId;   // $9877 = config[+0]
     h->animParsed = 0; h->animHasStrike = 0; h->animHasShowDmg = 0;   // CE presentation = boundary (no CD parse)
     h->animPauseSum = 0; h->animPlayAnims = 0; h->animScriptPtr = 0;
     h->animKnockDist = 0;   // no parse -> no knock (a previous script's knock must not carry over; Cyclone's
@@ -407,7 +408,7 @@ int battleActionSpan(CtBattleHost* h, int atk, int isTech) {
     // $9930 from dist^2 of the live feet (C1/2B49 -> $9872) against $9893 = 0x0640 (C1/2AE3); the weapon flag CC/F63C
     // decides what the walk test C1/4A71 adds (melee: its answer always; ranged: only when close). Selector C1/4340: crit
     // ($AE9B bit 7) -> CD/400E[cid]; else in range -> CD/4007[cid]; far -> CD/4000[cid].
-    int cid = s[0x2980 + atk];
+    int cid = s[BR_PARTY_CHAR_ID + atk];
     const uint8_t* rom = CtBattleRom(NULL);
     int weapRanged = rom ? (CtRomByte(rom, 0x400000L, (long)(ROM_WEAPON_RANGED_TBL + (cid & 0xFF))) == 0) : (cid == 1);
     int melee = 1;                                              // $9930 default 1 (C1/49FF)
@@ -421,7 +422,7 @@ int battleActionSpan(CtBattleHost* h, int atk, int isTech) {
       // MIRRORS $A039 / $A050 as they stand (C1/49FF refreshes neither), the sum in sixteen bits -- and `$9872` = FF beyond
       // it. C1/4A29 `LDA $9872 / BPL / STZ $9930`. (The 0x0900 stub is C1/2B2B, the cond-1F counter gate's, not this.)
       battlePosMetric(s, atk, tgt0, 0x0640);
-      melee = !(s[0x9872] & 0x80);
+      melee = !(s[BR_RANGE_VERDICT] & 0x80);
       // C1/4A31-4A3D `LDA $AE91 / TAY / JSR C1/0222 / TAX / LDA $C0F700,X / STA $96DB,Y`: the actor turns to its target as
       // the action opens, whatever the verdict, a ranged weapon too. The byte outlives the action (the next re-aim C1/2F54,
       // the publish count `$9912`, the latch `$A098`): disasm/notes/battle_pc_physical_script.md sec. 6.
@@ -438,7 +439,7 @@ int battleActionSpan(CtBattleHost* h, int atk, int isTech) {
       // 0x01 flashes, Marle's 0x0F does not, so 0x0F is excluded from the `csel != normalSel` proxy. Not measured:
       // Lucca, Frog and the others keep the proxy (a crit anim distinct from the normal is presumed to flash).
       int csel = rom ? CtRomByte(rom, 0x400000L, (long)(ROM_CRIT_ANIM_TBL + (cid & 0xFF))) : normalSel;
-      s[0x9877] = (uint8_t)csel;
+      s[BR_ANIM_SELECTOR] = (uint8_t)csel;
       h->actCritFlash = (csel != normalSel) && csel != 0x0F && !h->actPhysScript;   // (a scripted crit flashes by its own ops)
       span = battlePcAnimSpan(csel);
       // battle_crit_timeline.md sec. 5.6: Crono's crit span is A + 146 (battlePcAtkArm, which ran just before,
@@ -446,14 +447,14 @@ int battleActionSpan(CtBattleHost* h, int atk, int isTech) {
       if (csel == 0x01 && h->pcAtkAnchored && h->pcAtkArrRel >= 0)
         span = h->pcAtkArrRel + CT_CRONO_CRIT_SPANEND;
     } else {
-      s[0x9877] = (uint8_t)normalSel;                            // close CD/4007[cid] (Crono 0x00, Marle 0x03) / far CD/4000[cid] (Marle 0x02)
+      s[BR_ANIM_SELECTOR] = (uint8_t)normalSel;                            // close CD/4007[cid] (Crono 0x00, Marle 0x03) / far CD/4000[cid] (Marle 0x02)
       span = battlePcAnimSpan(normalSel);
     }
   } else {
     int id = s[battleBlock(atk) + 0];    // enemy id (stageAll writes block+0 = id)
-    int ae93 = s[0xAE93];
+    int ae93 = s[BR_ACTION_ID];
     if (id == ENEMY_ID_GATO && isTech && ae93 == 0x10) {  // GATO's song: tech `02 10 05 00` -> $AE93=0x10 ->
-      s[0x9877] = 0x10;                                   //   the third anim-dispatch path C1/469A (T1.D).
+      s[BR_ANIM_SELECTOR] = 0x10;                                   //   the third anim-dispatch path C1/469A (T1.D).
       span = CT_SPAN_GATO_SPEC;                           //   311 f. Effect = anim/span only (see battleOpenAction).
     } else if (!isTech) {
       // Enemy attack: the $AE93 switch at C1/44AF, read from the ROM: `$AE93 == 0` -> CD/4926,X, else (C1/44E0) CD/4F26,X
@@ -461,7 +462,7 @@ int battleActionSpan(CtBattleHost* h, int atk, int isTech) {
       // CD/5FF0 (writer C1:453C), the PC physical through CD/5EC6 into bank CE (battle_sfx_ops_inputs.md sec. 4.2).
       long arl = 0; const uint8_t* arom = CtBattleRom(&arl);
       unsigned selOff = (unsigned)((ae93 == 0) ? ROM_ENEMY_ATK_ANIM_A : ROM_ENEMY_ATK_ANIM_B) + (unsigned)id * 6;
-      if (arom && selOff < (unsigned long)arl) s[0x9877] = CtRomByte(arom, 0x400000L, (long)(selOff));
+      if (arom && selOff < (unsigned long)arl) s[BR_ANIM_SELECTOR] = CtRomByte(arom, 0x400000L, (long)(selOff));
       else resolved = 0;                                    // no ROM -> never guess a selector
       // The span returned here is only the parse-fail fallback: a parsed script closes the action at its own op 01
       // plus C1/40D3-41BA's tail (battleAdvanceAction, the enemy action's close). One script can give different
@@ -473,14 +474,14 @@ int battleActionSpan(CtBattleHost* h, int atk, int isTech) {
       // 71 -> 7D, C1 -> B1, E8 -> 36, E9 -> B0 ..).
       { long crl = 0; const uint8_t* crom = CtBattleRom(&crl);
         unsigned co = ROM_ENEMY_ACT_CFG + (unsigned)ae93 * 7;
-        s[0x9877] = (crom && (long)co < crl) ? CtRomByte(crom, 0x400000L, (long)(co)) : (uint8_t)ae93; }
+        s[BR_ANIM_SELECTOR] = (crom && (long)co < crl) ? CtRomByte(crom, 0x400000L, (long)(co)) : (uint8_t)ae93; }
       span = CT_SPAN_ENEMY_AVG;
     }
   }
   // (2) Parse the ROM anim script (CD/5FF0|61F0[$9877]): it drives the strike (1E) / ShowDamage (50) events and the
   //     V3 coverage report, and checks the pinned span (sec. I). Only when $9877 was resolved above (else
   //     animParsed stays 0, the fallback).
-  if (resolved) battleAnimParse(h, s[0x9877], isTech);
+  if (resolved) battleAnimParse(h, s[BR_ANIM_SELECTOR], isTech);
   else { h->animParsed = 0; h->animHasStrike = 0; h->animHasShowDmg = 0; h->animPauseSum = 0;
          h->animPlayAnims = 0; h->animScriptPtr = 0; }
   return span;

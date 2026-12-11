@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <math.h>
+#include "battle_ram.h"
 #include "romview.h"
 #include "scene.h"
 #include "assets.h"
@@ -103,7 +104,7 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
   //    CC/E1B0). The tiles are the field window's (F0..FF and 3FC..3FF of the $1000 char base, palette 0), coloured
   //    from the live page $2200, then channel 5's colour math ($C948). disasm/notes/battle_hud_render.md.
   long romLen = 0; const uint8_t* rom = CtBattleRom(&romLen);
-  const uint8_t* winTiles = CtRomPtr(rom, romLen, 0x3F9E10L + (long)(mem[0x2991] & 7) * 0x280, 0x280);   // C0/6E5C's source
+  const uint8_t* winTiles = CtRomPtr(rom, romLen, 0x3F9E10L + (long)(mem[BR_CONFIG_CURSOR_MEMORY] & 7) * 0x280, 0x280);   // C0/6E5C's source
   uint8_t mathOp[CT_BHUD_H], mathFix[CT_BHUD_H][3];
   {
     int sy0 = CT_BHUD_Y0 + g_bhudStripDy, acc = 0, ind = 0, n = 0, rep = 0, a = 0xC948;
@@ -243,7 +244,7 @@ static int battleFieldOamOrder(const uint8_t* live, const uint8_t* mem, int* out
     for (int o = sv[0x0E00 + Y]; !(o & 0x80); o = sv[0x0E81 + o]) {   // B2A8 / B2B4 LDA $0E81,X
       if ((o & 1) || o / 2 >= 64 || ++seen > 64) return -1;  // (a malformed chain: the caller keeps the compose's sort)
       int cmb = cmbOf[o / 2];
-      if (cmb < 0 || (mem && !mem[0x96F5 + cmb]) || n >= 22) continue;
+      if (cmb < 0 || (mem && !mem[BR_PRESENT + cmb]) || n >= 22) continue;
       out[n] = cmb | 0x40; grp[n] = fieldPrioLayer(sv[0x0F80 + o]); n++;   // walked first = the group's lowest slot = front
     }
   for (int i = 1; i < n; i++) {                              // the group first: C (slot 4), the default (28), B (104)
@@ -273,7 +274,7 @@ static int battleObjOrder(const uint8_t* mem, const CtBattleHost* h, int* out) {
   if (g_bFieldOam) { int nf = battleFieldOamOrder(g_bFieldOam, mem, out); if (nf > 0) return nf; }   // (THE FIELD'S OAM)
   int key[22], n = 0;
   for (int cmb = 0; cmb < 11; cmb++) {                       // FE83F: obj 0x0C..0x16, in object order
-    if (mem && !((h && h->mvInited) ? h->presCmp[cmb] : mem[0x96F5 + cmb])) continue;   // FE845 LDA $96E9,Y / BEQ: not present
+    if (mem && !((h && h->mvInited) ? h->presCmp[cmb] : mem[BR_PRESENT + cmb])) continue;   // FE845 LDA $96E9,Y / BEQ: not present
                                                              //   (as the compose read it)
     int y = (h && h->mvInited) ? BT_LIVEY(h, cmb) : (mem ? mem[0x1D23 + cmb] : 0);   // $1D17,obj = $1D23+cmb
     key[n] = y & 0xFF; out[n] = cmb | 0x40; n++;             // FE84A-FE854: the body entry
@@ -432,7 +433,7 @@ static int battleMarleAtkPose(const uint8_t* mem, const CtBattleHost* h, int* md
   // battle_stance.md, Host drawing notes.
   if (h->actTechId > 0 || h->actPhysScript || h->actItemId > 0) return -1;   // (THE SCRIPT'S ACTION)
   int atk = h->actAttacker;
-  if (atk < 0 || atk >= 3 || mem[0x2980 + atk] != 1) return -1;   // not Marle (PC seat, char id 1)
+  if (atk < 0 || atk >= 3 || mem[BR_PARTY_CHAR_ID + atk] != 1) return -1;   // not Marle (PC seat, char id 1)
   int idx = h->frames - h->actStart;
   if (idx < 0) idx = 0;
   if (idx >= CT_MARLEATK_TRAJ_N) idx = CT_MARLEATK_TRAJ_N - 1;
@@ -458,7 +459,7 @@ static void battleBlitCell(uint8_t* fb, const uint8_t (*tiles)[32], int ntile, i
 static void battleStatusIconRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h,
                                    int cmb, int footX, int footY) {
   if (!fb || !mem || cmb < 0 || cmb > 10) return;
-  if (mem[0xA013] || mem[0xA0FE]) return;           // CF/EDC0's gate: suppressed while an action runs
+  if (mem[BR_ACTION_ACTIVE] || mem[0xA0FE]) return;           // CF/EDC0's gate: suppressed while an action runs
   int dx = 0, dy = 0, tile = 0, pal = 0;
   if (!CtBattleStatusIconLive(mem, cmb, &dx, &dy, &tile, &pal)) return;
   // ONE 16x16 OAM entry (CF/EE2C): the names n, n+1, n+16, n+17, at the blitter's 0, 1, 0x10, 0x11. (It was four
@@ -487,7 +488,7 @@ static void battleStatusIconRender(uint8_t* fb, const uint8_t* mem, const CtBatt
 // idle stance).
 static int battleSongFlinchPose(const uint8_t* mem, const CtBattleHost* h, int who) {
   if (!mem || !h || !h->actActive || h->actAttacker < 3) return -1;   // an enemy action must be live
-  if (mem[0x9877] != 0x10) return -1;                                 // the SONG tech selector only (C1/469A)
+  if (mem[BR_ANIM_SELECTOR] != 0x10) return -1;                                 // the SONG tech selector only (C1/469A)
   int rel = h->frames - h->actStart;
   if (rel < 42 || rel > 236) return -1;                              // outside the effect window (co-timed with the spotlight)
   (void)who;
@@ -522,8 +523,8 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
   // Not ported: Lucca's and Frog's attack, death and entrance poses (they fall through to this idle).
   for (int seat = 0; seat < 3; seat++) {
     if (BATTLE_ZSKIP(seat)) continue;                      // Z-sorted walk (a PC seat is its combatant)
-    if (mem[0x2980 + seat] & 0x80) continue;               // absent seat (bit7 = empty party slot)
-    int charId = mem[0x2980 + seat] & 7;
+    if (mem[BR_PARTY_CHAR_ID + seat] & 0x80) continue;               // absent seat (bit7 = empty party slot)
+    int charId = mem[BR_PARTY_CHAR_ID + seat] & 7;
     int pal = 5 + seat;                                    // OBJ palette slot (flash/suppress gates key on it)
     // The pose-window ladder owns the seat whenever it has published (the victory celebration, or the one-shot fallen
     // pose): the ROM's machine, one per-charId window read out of E4:ptrA/ptrB.
@@ -688,7 +689,7 @@ void battleCritFlashRenderN(uint8_t* fb, size_t npx, const CtBattleHost* h) {
 // GATO is singing: an enemy action is live with the song tech selector $9877==0x10 (same gate the
 // spotlight uses; battleGatoRender only draws GATO, so "an enemy sings" == GATO sings in the GATO fight).
 static int battleGatoSinging(const uint8_t* mem, const CtBattleHost* h) {
-  return h && h->actActive && h->actAttacker >= 3 && mem[0x9877] == 0x10;
+  return h && h->actActive && h->actAttacker >= 3 && mem[BR_ANIM_SELECTOR] == 0x10;
 }
 // Cyclone's screen darken is the script's `80 02 F0` / `80 12 F0`: two objslot fade records on CGRAM $10-$7F (battle.c
 // battleFxPalStage), drawn through the live page (the arena baked with the battle's CGRAM), as the run-off's fade and
@@ -706,7 +707,7 @@ static uint16_t battleMsgWindowWord(int row, int col) {
 }
 static void battleMsgWindowDraw(uint8_t* fb, const uint8_t* mem, const uint8_t* tiles, int top) {
   long romLen = 0; const uint8_t* rom = CtBattleRom(&romLen);
-  const uint8_t* frame = CtRomPtr(rom, romLen, 0x3F9E10L + (long)(mem[0x2991] & 7) * 0x280, 0x280);   // the Window Color's tiles
+  const uint8_t* frame = CtRomPtr(rom, romLen, 0x3F9E10L + (long)(mem[BR_CONFIG_CURSOR_MEMORY] & 7) * 0x280, 0x280);   // the Window Color's tiles
   int below = (top == CT_BRESULT_Y_BOTTOM);
   int r1 = below ? 0xCA02 : 0xCA06, r3 = below ? 0xCA0E : 0xCA12;
   int h1 = (mem[r1] | (mem[r1 + 1] << 8)) & 0x3FF, v1 = (mem[r1 + 2] | (mem[r1 + 3] << 8)) & 0x3FF;
@@ -782,7 +783,7 @@ void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_t* font
   // its window is the preset byte's or the results machine's phase (CT_BATTLE_RENDER_RESULTLINE).
   if (!band && h->msgStripLive) return;
   if (!band && h->mem[0xCCEC] != 0x10) {
-    int vhold = (h->mem[0x2989] & 0x01) ? CT_BATTLE_VICTORY_CELEBRATE - CT_BATTLE_VICTORY_LADDER : CT_BATTLE_VICTORY_CELEBRATE;
+    int vhold = (h->mem[BR_BATTLE_FLAGS] & 0x01) ? CT_BATTLE_VICTORY_CELEBRATE - CT_BATTLE_VICTORY_LADDER : CT_BATTLE_VICTORY_CELEBRATE;
     if (!h->victoryHold || h->victoryHold < vhold) return;
     if (h->resultLine < 0 || h->resultLine >= h->resultN) return;
     // CD/01FD `STZ $CCEC` closes the window between lines: phases 2/3 are the 16-frame post-close hold plus the next
@@ -1159,8 +1160,8 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
   { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_OBJVRAMTRACE"); tr = (e && *e) ? 1 : 0; }
     if (tr) { fprintf(stderr, group == -3 ? "objvram %s %04X pub" : "objvram %s %d pub", group == -3 ? "sheet" : group == -2 ? "dissolve" : group >= 0 ? "group" : "cmb", group >= 0 ? group : cmb);
               for (int c = 3; c < 11; c++) fprintf(stderr, " %02X", mem[0x9907 + c]);
-              fprintf(stderr, " staged"); for (int s = 0; s < 8; s++) fprintf(stderr, "%d", mem[0x29BF + s * 12 + 6] == 0);
-              fprintf(stderr, " type"); for (int c = 3; c < 11; c++) fprintf(stderr, "%d", mem[0x967C + c] & 7);
+              fprintf(stderr, " staged"); for (int s = 0; s < 8; s++) fprintf(stderr, "%d", mem[BR_ENEMY_STAGE_REC + s * 12 + 6] == 0);
+              fprintf(stderr, " type"); for (int c = 3; c < 11; c++) fprintf(stderr, "%d", mem[BR_CELL_LAYOUT + c] & 7);
               fprintf(stderr, "\n"); } }
   if (group == -3) {                                              // an effect sheet: CD/3ED2, $7E:2D00 -> word `cmb`
     for (int k = 0; k < 0x200; k++) {
@@ -1176,12 +1177,12 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
     // rule's cartridge, playthrough leg 102 (the Reptites' fight): cmb 3's region (words $0400-$05FF) holds cmb 4's tiles
     // from $0480; cmb 3 dissolves on f12061-f12125 and cmb 4, alive, is on every picture after it (553 px, f12300).
     int vw = 0, by = 0;
-    if (cmb < 3 || cmb >= 11 || !CtBattleDissolveRegion(cmb, mem[0x967C + cmb] & 7, &vw, &by)) return;
+    if (cmb < 3 || cmb >= 11 || !CtBattleDissolveRegion(cmb, mem[BR_CELL_LAYOUT + cmb] & 7, &vw, &by)) return;
     // ...and the corpse's own tiles are a fixed layout of its type: CD/010A clears the tiles of two runs, CE:F192 +
     // type * 8 (the mirror offset from CE:F166[cmb]; type 2 in cmb 6 takes type 5's, CD/0113-011C), shipped by CD/3ED2
     // to CE:F17C[cmb] + offset / 2. battle_dissolve.md, Host drawing notes.
     { long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
-      int t = mem[0x967C + cmb];
+      int t = mem[BR_CELL_LAYOUT + cmb];
       if (t == 2 && cmb == 6) t = 5;                              // CD/0113 CMP #02 / CPX #0006 / LDA #05
       for (int run = 0; rr && run < 2; run++) {
         long e = 0x0EF192L + (long)((t * 8) & 0xFF) + run * 4;
@@ -1206,7 +1207,7 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
   // staged type-3 combatant are left as they were. battle_enemy_cells.md, Host drawing notes.
   if (group >= 1) {
     int t3 = 0;
-    for (int c = 3; c < 11; c++) if (mem[0x29BF + (c - 3) * 12 + 6] == 0 && (mem[0x967C + c] & 7) == 3) t3 = 1;
+    for (int c = 3; c < 11; c++) if (mem[BR_ENEMY_STAGE_REC + (c - 3) * 12 + 6] == 0 && (mem[BR_CELL_LAYOUT + c] & 7) == 3) t3 = 1;
     for (int r = 0; r < nr && !t3; r++)
       for (int b = lo[r]; b < hi[r] && b + 1 < (int)sizeof g_bObjVram; b += 2) { g_bObjVram[b >> 1] = 0; g_bObjVramDirty[b >> 1] = 1; }
   }
@@ -1214,8 +1215,8 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
   for (int c = 3; c < 11; c++) {
     if (cmb >= 0 && c != cmb) continue;
     int slot = c - 3;
-    if (mem[0x29BF + slot * 12 + 6] != 0) continue;               // no enemy staged in the slot
-    int type = mem[0x967C + c] & 7, pose = mem[0x9907 + c];
+    if (mem[BR_ENEMY_STAGE_REC + slot * 12 + 6] != 0) continue;               // no enemy staged in the slot
+    int type = mem[BR_CELL_LAYOUT + c] & 7, pose = mem[0x9907 + c];
     if (type >= 3 || pose == 0xFF) continue;                      // nothing gathered (C1/1C50-1C54)
     if (g_bObjBlankGen[c] != ~0u) {                               // a dissolved corpse: its mirror stays blank...
       if (g_bObjBlankGen[c] == CtBattleGatherGen(c)) continue;
@@ -1328,20 +1329,20 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     // The cell layout is the published type, not the record byte. The staging reads it once (`CC/EA70 LDA $29C6,X /
     // AND #07 / STA $967C,Y`, Y = the combatant), and the end-of-battle survivor pass rewrites the record byte
     // (`C1/B3E3 LDA $29C6,Y / AND #40 / ORA #40 / STA $29C6,Y`), so `$29C6,X & 7` reads 0 from then on.
-    const int etype = mem[0x967C + 3 + slot] & 7;
+    const int etype = mem[BR_CELL_LAYOUT + 3 + slot] & 7;
     // No id has a renderer of its own (GATO's went 2026-12-10, docs/ROADMAP.md B6): the formation's slot is data (the
     // op-0x83 loader stores (op2 & 0x7F) + 1 into $0D00,X, C0/47A3-47C6, and the staging turns it into `slot = op2 - 3`,
     // C0/0557-056E), and every id goes through this id-driven ROM chain (E4:F600 + id*0x10 -> the E3 record -> the
     // CT-LZ sheet -> E4:0000 + rec[+2]*24).
     if (getenv("CT_BATTLE_PALTRACE") && h->mvInited && h->frames % 30 == 0)
       fprintf(stderr, "enemypal f%d slot%d id=%02X AF02=%02X dissolve=%d shown=%02X def=%02X live=%02X flashing=%d row4=%04X\n",
-              h->frames, slot, id, mem[0xAF02 + slot], h->dissolveActive[slot], h->objPalShown[3 + slot], BT_OBJPALDEF(h, 3 + slot),
+              h->frames, slot, id, mem[BR_ENEMY_ALIVE_ID + slot], h->dissolveActive[slot], h->objPalShown[3 + slot], BT_OBJPALDEF(h, 3 + slot),
               BT_OBJPAL(h, 3 + slot), battleEnemyFlashing(h, 3 + slot),
               h->fxCgram[(128 + 64 + 1) * 2] | (h->fxCgram[(128 + 64 + 1) * 2 + 1] << 8));
     // A dissolving corpse is battleDissolveRender's. Anything else that is present is drawn, on the alive list or off
     // it: the compose's gate is the presence byte alone (FE845 `LDA $96E9,Y / BEQ`); `$AF02` is the target lists'.
     // battle_enemy_cells.md, Host drawing notes.
-    if (mem[0xAF02 + slot] == 0xFF && h->dissolveActive[slot]) continue;   // (OFF THE LIST, STILL THERE)
+    if (mem[BR_ENEMY_ALIVE_ID + slot] == 0xFF && h->dissolveActive[slot]) continue;   // (OFF THE LIST, STILL THERE)
     // The pose on screen is the published one, $9907+cmb (C1/1C66): the idle walk's (battle.c battleIdleWalk) or the
     // boot's (C1/34BA); a raw WRAM seed render (mvInited = 0) reads the seed's own $9907. A type-3 combatant never
     // changes pose (C1/1C4A `LDA $967C,X / CMP #03 / BEQ RTS`): it stays the staging's (CC:E366, $9907,X = 00).
@@ -1441,7 +1442,7 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     if (!h->dissolveActive[slot]) continue;
     // A fallen enemy listed again is the combatant, not a corpse: C1/86BC-86C3 `$AF02,X := $AF0D,X` relists it for its
     // block-2 counter, and the compose draws its live pose (battleEnemyGenRender). battle_counter_gating.md.
-    if (mem[0xAF02 + slot] != 0xFF) continue;
+    if (mem[BR_ENEMY_ALIVE_ID + slot] != 0xFF) continue;
     int step = h->dissolveStepShown[slot];          // the level the NMI uploaded (CD/3ED2), not the routine's live one
     uint8_t id = mem[CT_ENEMY_BLOCK(slot) + 0];
     if (id == 0x92) {                                  // GATO: all 16 pal1 stance cells (absolute; the foot quad,
@@ -1456,12 +1457,12 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
       battleDissolveLivePal(h, 3 + slot, livePal);
       battleDissolveBlitCells(fb, cells, nc, step, ctBattleStanceObjTiles, CT_STANCE_NTILE, livePal, 0, 0);   // (one packet)
     }
-    else if (mem[0x29BF + slot * 12 + 6] == 0 && (mem[0x967C + 3 + slot] & 7) <= 3) {
+    else if (mem[BR_ENEMY_STAGE_REC + slot * 12 + 6] == 0 && (mem[BR_CELL_LAYOUT + 3 + slot] & 7) <= 3) {
       // Generic enemy (battle_facing_engine.md sec. 5): dissolve the pose held at death with the cells the live renderer
       // draws it with: the published type ($967C+cmb, CC/EA70; see battleEnemyGenRender) through CtBattleEnemyCells,
       // types 0-3. The pose held at death is the published pose ($9907+cmb) at the death frame, latched by the death
       // site (battle.c idleDeathPose; FF = no latch -> the live published pose). A seed render reads the seed's $9907.
-      int etype = mem[0x967C + 3 + slot] & 7;
+      int etype = mem[BR_CELL_LAYOUT + 3 + slot] & 7;
       int pose = !h->mvInited ? mem[0x9907 + 3 + slot]
                : (h->idleDeathPose[slot] != 0xFF) ? h->idleDeathPose[slot] : BT_IDLEPUB(h, slot);
       // ...with the fight's VRAM image the corpse is laid out as the compose lays it, from `$9907` (the dx,dy table the
@@ -1656,8 +1657,8 @@ static void battleMarleAttackRender(uint8_t* fb, const uint8_t* mem, const CtBat
     // ladder of flat row offsets {rel 24: +0x18 (run[0] windup), 27: +0x2A (lunge), 42: +0xC9 / 52: +0xCA (the strike
     // pair), 72: +0x38 (recover[0])}, idle from rel 77; facing = the victim aim. Planted (no mover). ROM absent -> the
     // crossbow poses.
-    if (mem[0x9877] == 0x03 && h->actActive && h->actAttacker >= 0 && h->actAttacker < 3
-        && mem[0x2980 + h->actAttacker] == 1) {
+    if (mem[BR_ANIM_SELECTOR] == 0x03 && h->actActive && h->actAttacker >= 0 && h->actAttacker < 3
+        && mem[BR_PARTY_CHAR_ID + h->actAttacker] == 1) {
       static const struct { int rel, off; } ML[5] =
         { { 24, 0x18 }, { 27, 0x2A }, { 42, 0xC9 }, { 52, 0xCA }, { 72, 0x38 } };
       int rel = h->frames - h->actStart, off = -1;
@@ -1857,8 +1858,8 @@ void battleFxCloudRender(uint8_t* fb, const CtBattleHost* h) {
 static int battleHiddenObj(const uint8_t* mem, const CtBattleHost* h, int cmb) {
   static uint8_t hidPrev[11];
   if (!mem || !h || !h->mvInited || cmb < 0 || cmb >= 11) return 0;
-  if (!mem[0x9FF7 + cmb]) { hidPrev[cmb] = 0; return 0; }
-  if (!hidPrev[cmb] && getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-hidden f%d cmb=%d 9FF7=%02X\n", h->frames, cmb, mem[0x9FF7 + cmb]);
+  if (!mem[BR_HIDDEN + cmb]) { hidPrev[cmb] = 0; return 0; }
+  if (!hidPrev[cmb] && getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-hidden f%d cmb=%d 9FF7=%02X\n", h->frames, cmb, mem[BR_HIDDEN + cmb]);
   hidPrev[cmb] = 1;
   return 1;
 }
@@ -1867,7 +1868,7 @@ static int battleHiddenObj(const uint8_t* mem, const CtBattleHost* h, int cmb) {
 // `D1` clears it. battle_sprite_zorder.md, Host drawing notes.
 static void battleShadowRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h, int cmb) {
   if (!fb || !mem || !h || !h->mvInited || cmb < 0 || cmb >= 11 || !h->ascShadow[cmb]) return;
-  if (mem[0x9FF7 + cmb]) return;                                         // CF/EA8F
+  if (mem[BR_HIDDEN + cmb]) return;                                         // CF/EA8F
   // The attribute's palette, `$A5E3 | $9F46`: 1 from the boot (CC/E37D), 5 while CD/1B8B's `EOR #08` holds bit 3.
   // Palette 1 is FF:9E0A's tail; another is read from the uploaded page. The attribute is the one the compose wrote
   // (h->shadowAttrShown), a frame behind `$9F46`. battle_sprite_zorder.md, Host drawing notes.
@@ -2062,7 +2063,7 @@ void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, CtBattleHost* h) 
     for (int d = 0; d < 4; d++)
       if ((h->handVisShown >> d) & 1)
         printf("battlehand: sprite%d cmb=%d oam=%02X,%02X grp=%02X a62d=%02X%02X%02X page=%d\n", d, h->handOamShown[d].cmb,
-               h->handOamShown[d].x, h->handOamShown[d].y, mem[0x960D], mem[0xA62D], mem[0xA62E], mem[0xA62F],
+               h->handOamShown[d].x, h->handOamShown[d].y, mem[BR_TARGET_GROUP], mem[BR_TARGET_HIGHLIGHT], mem[0xA62E], mem[0xA62F],
                h->handPageShown == 0xFF ? -1 : h->handPageShown);
   // The entry's palette is its attribute's: 32 = OBJ palette 1, 3A = palette 5 (CF/E6AA); and its OBJ priority 3
   // (bits 4-5) goes through the screens' colour math like every battle sprite. battle_multitarget_cursor.md, Host

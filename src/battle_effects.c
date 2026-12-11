@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
 #include "rom_verify.h"
@@ -27,7 +28,7 @@ void battleFxStageCfg(CtBattleHost* h) {
       int slot = h->actAttacker - 3;
       long id = s[0x9853 + slot * 2] | (s[0x9854 + slot * 2] << 8);
       long x = (id * 6) & 0xFFFF;
-      long base = s[0xAE93] ? (long)ROM_ENEMY_ATK_ANIM_B : (long)ROM_ENEMY_ATK_ANIM_A;
+      long base = s[BR_ACTION_ID] ? (long)ROM_ENEMY_ATK_ANIM_B : (long)ROM_ENEMY_ATK_ANIM_A;
       if (base + x + 6 > rl) return;
       s[0x987A] = CtRomByte(rom, 0x400000L, (long)(base + x + 1)); s[0x987B] = CtRomByte(rom, 0x400000L, (long)(base + x + 2)); s[0x987E] = CtRomByte(rom, 0x400000L, (long)(base + x + 3));
       s[0x9881] = CtRomByte(rom, 0x400000L, (long)(base + x + 4)); s[0x9884] = CtRomByte(rom, 0x400000L, (long)(base + x + 5));
@@ -36,10 +37,10 @@ void battleFxStageCfg(CtBattleHost* h) {
       a = (long)ROM_ENEMY_TEC_WORD_TBL3 + s[0x9884] * 2;      s[0x9885] = CtRomByte(rom, 0x400000L, (long)(a)); s[0x9886] = CtRomByte(rom, 0x400000L, (long)(a + 1));   // C1/4524-452D
       if (getenv("CT_BATTLE_ASCTRACE"))
         fprintf(stderr, "fxstage f%d enemy-phys atk=%d AE91=%02X %02X %02X 9884=%02X 9885=%02X%02X\n", h->frames, h->actAttacker,
-                s[0xAE91], s[0xAE92], s[0xAE93], s[0x9884], s[0x9886], s[0x9885]);
+                s[0xAE91], s[BR_ACTION_KIND], s[BR_ACTION_ID], s[0x9884], s[0x9886], s[0x9885]);
       return;
     }
-    cfg = (long)ROM_ENEMY_ACT_CFG + (long)s[0xAE93] * 7; t2 = ROM_ENEMY_TEC_WORD_TBL2; t3 = ROM_ENEMY_TEC_WORD_TBL3;
+    cfg = (long)ROM_ENEMY_ACT_CFG + (long)s[BR_ACTION_ID] * 7; t2 = ROM_ENEMY_TEC_WORD_TBL2; t3 = ROM_ENEMY_TEC_WORD_TBL3;
   } else if (h->actItemId > 0) {
     cfg = (long)ROM_ITEM_ANIM_CFG + (long)((h->actItemId - 0xBC) & 0xFF) * 7; t2 = ROM_ITEM_WORD_TBL2; t3 = ROM_CD_ANIM_WORD_TBL3;
   } else if (h->actTechId > 0) {
@@ -410,7 +411,7 @@ void battleFxPalCommit(CtBattleHost* h) {
 // frame's latch (the NMI's `JSL C2/8002` comes after, CD/09C6): padF8Prev. battle_effect_orbit.md, source notes.
 void battleWindowSideFrame(CtBattleHost* h) {
   uint8_t* s = h->mem;
-  if ((s[0x007C] & 1) || s[0xCA1E]) return;                       // CD/092F-0938
+  if ((s[0x007C] & 1) || s[BR_HUD_BAND_MODE]) return;                       // CD/092F-0938
   if (s[0x00EC] != s[0xCA21]) {                                    // CD/093A-094A
     s[0xCA21] = (uint8_t)((s[0xCA21] + 1) & 1); s[0x00EC] = s[0xCA21];
   }
@@ -2818,7 +2819,7 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
     case 0xAB: battleFxShapeAt(s, PB(0)); break;                                             // CD/24F3
     case 0x8B: return battleFxShapeDraw(h, PB(0));                                           // CD/2FB7
     case 0x87:                                                     // CD/2687: `LDA [$40] / STA $CA25 / INC $CA24`
-      s[0xCA25] = PB(0); s[0xCA24]++; break;                       //   the staged byte and its request counter
+      s[0xCA25] = PB(0); s[BR_TILEMAP_UPLOAD_REQ]++; break;                       //   the staged byte and its request counter
     case 0xC2: {                                                   // CD/1D56 (X = a, 16-bit): object a's three radii stepped
       // under a cap: `$45` = b; for i = 0..2 `LDA $CADA+2i,X / CLC / ADC [$40],Y / CMP $45 / BCS skip / STA` (the 8-bit sum
       // kept only below the cap); `$40 += 4` and the runner's INY: six bytes. MEASURED, the rule's cartridge, playthrough

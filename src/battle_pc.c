@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
 #include "rom_verify.h"
@@ -26,9 +27,9 @@
 // C1/4BBE), and the physical verdict just before its anim choice (C1/4336 -> C1/49FF): both floods C1/4A71 start here.
 void battleGridF110(const uint8_t* s, uint8_t* g) {
   memcpy(g, s + 0x7BFD, 256);                                       // CF110-CF11E MVN $7BFD -> $7CFD
-  int y0 = (s[0x2989] & 0x04) ? 3 : 0;                              // CF121-CF12C
+  int y0 = (s[BR_BATTLE_FLAGS] & 0x04) ? 3 : 0;                              // CF121-CF12C
   for (int y = y0; y < y0 + 11; y++)                                // CF12E-CF153, $82 = 0B
-    if (s[0x96F5 + y]) g[(s[0x1D23 + y] & 0xF0) | (s[0x1D0C + y] >> 4)] = 0x40;
+    if (s[BR_PRESENT + y]) g[(s[0x1D23 + y] & 0xF0) | (s[0x1D0C + y] >> 4)] = 0x40;
 }
 static int battlePcWalkCellOf(int x, int y) { return (y & 0xF0) | ((x >> 4) & 0x0F); }
 // Build the walk grid + flood + backtrace (C1/4A71 + C1/4B77), then arm the walker (C1/5496-54BE).

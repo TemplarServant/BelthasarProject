@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
 #include "rom_verify.h"
@@ -126,7 +127,7 @@ void battleArriveDecode(CtBattleHost* h, int atk) {
   h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0;             // battle_miss_evade.md: reset (physical compute sets it; a tech never misses here)
   // An enemy tech runs the pipeline an attack runs (C1/8E15 JSR C1/D7C4 stages its class-2 header, whose +0 = 03
   // dispatches the same C1/D2DE chain -- DC64, E0F5, E65F, DCAD, D338's rider); $AEE3 is the turn's op, C1/8D7E.
-  s[0xAEE3] = isTech ? 0x02 : 0x01;
+  s[BR_ENEMY_TURN_OP] = isTech ? 0x02 : 0x01;
   battleShowRecordsClear(s);                                        // FD/ACEE at the enemy's command (C1/8835..)
   { int list[8], n = h->mvPendTgtN;                                // the effect, on the turn's frame, on the victim
     if (n < 1 || n > 8) n = 1;                                     //   list C1/C1DD built (records staged per victim)
@@ -156,7 +157,7 @@ void battleArrive(CtBattleHost* h, int atk) {
   h->actOpenWiped = 0;
   battleOpen409C(h);                                        // CC/F102 at C1/409C, before INC $A013
   battleOpenPass40A3(h);                                    // C1/40A3 JSR C1/10FA
-  s[0xAEE3] = hdr ? (uint8_t)h->mvPendAee3 : (isTech ? 0x02 : 0x01);   // (C1/8D7E's op: another enemy's eval may run in
+  s[BR_ENEMY_TURN_OP] = hdr ? (uint8_t)h->mvPendAee3 : (isTech ? 0x02 : 0x01);   // (C1/8D7E's op: another enemy's eval may run in
                                                                     //   the port's think between the decode and the open;
                                                                     //   a C1/AC57-at-once turn's is its handler's: 05/07/02/10/16)
   h->actActive = 1; h->actAttacker = atk; h->actTarget = tgt;
@@ -173,7 +174,7 @@ void battleArrive(CtBattleHost* h, int atk) {
   battleFxStageCfg(h);                                          // C1/4693 / C1/45BB / C1/476F: $987A..$9886
   // Note: $95DB is not an action gate but the command sub-mode (0 command level / 1 Tech / 2 Item); the confirm
   // clears it and it stays 0 through the action span. The action gate is $A013 (C1/40A6).
-  s[0xA013] = 1;                                                    // freeze (C1/40A6): the span begins adjacent
+  s[BR_ACTION_ACTIVE] = 1;                                                    // freeze (C1/40A6): the span begins adjacent
   // ...and CC/F156 stages the roles in the same open, not at the script's load: `$A014 = $AE91`, `$A015/$A016 =
   // $AE97/$AE98`, the victims from the masks (battleRoleVictims). The effect load reads them before the script is
   // loaded: CD/0EBD picks effect 88 / 89 / 8A by `$A018 == 7` / `$A017 == 7`. MEASURED on the rule's cartridge, Lavos's
@@ -205,7 +206,7 @@ static void battleMoveReacquire(CtBattleHost* h, int slot) {
 }
 // $96F5,c -- present, the byte itself (CC/E63D / CC/EC23 at the boot, CF/FE7B at a death).
 int battleMirrorPresent(const uint8_t* s, int c) {
-  return s[0x96F5 + c] != 0;
+  return s[BR_PRESENT + c] != 0;
 }
 // C1/283D: every present combatant's live foot -> the $A039/$A050 mirror (and its box rows). Called before every
 // handler loop of the idle tick (C1/10B8, C1/10DF) and every frame of the action state (C1/40C8). Absent ones keep
@@ -265,7 +266,7 @@ static void battleBoxRows285A(uint8_t* s, int c) {
   int v = (x - e) & 0xFF;  if (!(x & 0x80) && (v & 0x80)) v = 0;  s[0x975A + c] = (uint8_t)v;   // 1285A-1286B
   v = (x + e) & 0xFF;      if ((x & 0x80) && !(v & 0x80)) v = 0xFF; s[0x9770 + c] = (uint8_t)v; // 1286E-12880
   v = (y - ey) & 0xFF;     if (!(y & 0x80) && (v & 0x80)) v = 0;  s[0x9765 + c] = (uint8_t)v;   // 12883-12894
-  s[0x977B + c] = (uint8_t)((s[0x2989] & 0x04) ? y : (y + 8));                                   // 12897-128AC
+  s[0x977B + c] = (uint8_t)((s[BR_BATTLE_FLAGS] & 0x04) ? y : (y + 8));                                   // 12897-128AC
 }
 // C1/2926, X = $80: the arena grid $7E:7BFD under the box rows, row by row ($82 = top >> 4 .. $84 = (bottom >> 4) + 1),
 // column offset $86 from 0 while $86 + $83 < $85 (= (right >> 4) + 1) -- both loops test at the end, as the ROM's do.
@@ -293,7 +294,7 @@ static int battleBody28B0(const uint8_t* s, int* hit) {
   int x = s[0x80] | (s[0x81] << 8);
   for (int y = 0; y < 11; y++) {
     if (y == x) continue;                                           // 128B4 CPY $80
-    if (!s[0x96F5 + y] || (s[0x9FF7 + y] & 0x80) || (s[0xA5CD + y] & 0x80)) continue;   // 128B8-128C5
+    if (!s[BR_PRESENT + y] || (s[BR_HIDDEN + y] & 0x80) || (s[0xA5CD + y] & 0x80)) continue;   // 128B8-128C5
     int ax0 = s[0x975A + x], ax1 = s[0x9770 + x], ay0 = s[0x9765 + x], ay1 = s[0x977B + x];
     int bx0 = s[0x975A + y], bx1 = s[0x9770 + y], by0 = s[0x9765 + y], by1 = s[0x977B + y];
     int xo = (ax0 >= bx0) ? (ax0 <= bx1) : (ax1 >= bx0);           // 128C7-128D4 / 128F1-128F7
@@ -341,7 +342,7 @@ static void battleMoveApproach(CtBattleHost* h, int slot) {
   int arrived = 1;                                                 // 13813-13829: modes 1-3 test a distance, the rest
   if (mode >= 1 && mode <= 3) {                                    //   of the class arrive on every pass
     battlePosMetric(s, cmb, y, mode == 1 ? 0x0400 : mode == 2 ? 0x1000 : 0x0010);   // C1/2AEF / 2AFB / 2B07
-    arrived = !(s[0x9872] & 0x80);                                 // 1382C-1382F
+    arrived = !(s[BR_RANGE_VERDICT] & 0x80);                                 // 1382C-1382F
   }
   { static int mt = -1; if (mt < 0) { const char* t = getenv("CT_BATTLE_MVTRACE"); mt = (t && *t) ? 1 : 0; }
     if (mt) { long ddx = s[0x1D0C + cmb] - s[0x1D0C + y], ddy = s[0x1D23 + cmb] - s[0x1D23 + y];
@@ -438,7 +439,7 @@ static void battleMoveReturn(CtBattleHost* h, int slot) {
     s[0xA050 + 0x0B] = (uint8_t)BT_MVREFY(h, x);                   // 13B24-13B30 the reference into the mirror's
     s[0xA039 + 0x0B] = (uint8_t)BT_MVREFX(h, x);                   //   scratch slot 0B
     battlePosMetric(s, cmb, 0x0B, 0x0010);                         // 13B33-13B38 C1/2B13: the mirror's self (4 px)
-    if (!(s[0x9872] & 0x80)) {                                     // 13B3B-13B3E
+    if (!(s[BR_RANGE_VERDICT] & 0x80)) {                                     // 13B3B-13B3E
       // The settle, C1/3B40-3B5E: INC $9829,X; $5E1D := $5E0D; $9831/$9839 := the target's foot; STZ $98A7,X. No $9791
       // write, no facing write beyond C1/3B14's above: the next pass is a fresh one (class 0's re-acquire reads $5E1D /
       // $9831 / $9839).
@@ -519,7 +520,7 @@ static void battleMoveWander(CtBattleHost* h, int slot) {
   s[0xA050 + 0x0B] = (uint8_t)BT_MVREFY(h, x);                     // 13CA7-13CB3 the reference into the mirror's
   s[0xA039 + 0x0B] = (uint8_t)BT_MVREFX(h, x);                     //   scratch slot 0B
   battlePosMetric(s, cmb, 0x0B, 0x0100);                           // 13CB6-13CBB C1/2B1F (X = the combatant, Y = 0B)
-  if (!(s[0x9872] & 0x80)) {                                       // 13CBE-13CC3: within 16 px -> JMP C1/3D40
+  if (!(s[BR_RANGE_VERDICT] & 0x80)) {                                       // 13CBE-13CC3: within 16 px -> JMP C1/3D40
     // ---- the orbit arm, C1/3D40
     BT_MVWALKING(h, x) = 0;                                        // 13D42 STZ $9791,X
     int y = BT_MVTARGET(h, x);                                     // 13D45-13D48
@@ -850,7 +851,7 @@ void battleLinkParts(CtBattleHost* h) {
 }
 void battleMoveStepper(CtBattleHost* h) {
   uint8_t* s = h->mem;
-  if (s[0xA013] || s[0xA0FD]) return;                              // FEFAF-FEFB9
+  if (s[BR_ACTION_ACTIVE] || s[0xA0FD]) return;                              // FEFAF-FEFB9
   // The head the death scan returns into (battleDeathScanNext, the frame of the last corpse's `$96F5` clear) is main-loop
   // work: its `STZ $A0FD` lands after this frame's NMI, which still read $A0FD set. The walkers step from the next NMI
   // (leg 25: the cartridge's first step one frame after the clear, and C1/3714's handler reading that step's old mirror).
@@ -889,7 +890,7 @@ void battleMoveStepper(CtBattleHost* h) {
 }
 void battleMoveTick(CtBattleHost* h, int handlers) {      // handlers: the C1/3714 pass runs (no turn in its handler)
   uint8_t* s = h->mem;
-  if (s[0xA013]) return;                                           // the idle tick's: no action span open
+  if (s[BR_ACTION_ACTIVE]) return;                                           // the idle tick's: no action span open
   if (!handlers) return;                                           // the handler pass is the main loop's (C1/3714): not
                                                                    //   reached while a turn is inside its handler
   // C1/10B5 JSR C1/3714 / C1/10B8 JSR C1/283D (C1/10DC / C1/10DF on the iteration's second frame): the mode machine
@@ -908,7 +909,7 @@ void battleMoveTick(CtBattleHost* h, int handlers) {      // handlers: the C1/37
 // The routine-level shadow grades it through CtBattleModeMachineProbe; the live tick (battleMoveTick) runs its own pass.
 static void battleModeMachine3714(CtBattleHost* h, int holdCmb) {   // holdCmb: the port's pending enemy (-1: none)
   uint8_t* s = h->mem;
-  if (s[0x99E0]) return;                                           // 13714-13717
+  if (s[BR_ATB_WAIT_FREEZE]) return;                                           // 13714-13717
   const uint8_t* crom = CtBattleRom(NULL);
   for (int x = 0; x < 8; x++) {
     s[0x9C] = (uint8_t)x; s[0x9D] = 0;                              // 13719-1371B STX $9C (C1/3732 INC $9C)

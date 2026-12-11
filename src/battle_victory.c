@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
 #include "rom_verify.h"
@@ -131,7 +132,7 @@ static void techF2DB(uint8_t* s) {
   s[0xB2D3] = 0; s[0xB2D4] = 0; s[0xB2D5] = 0;
   for (int i = 0; i < 3; i++) {                                   // F2E5-F32D, one arm per seat
     s[0x0A] = 0x80;
-    int a = s[0xAEFF + i];
+    int a = s[BR_ROSTER_ID + i];
     if (a == 0xFF) continue;
     for (; a != 0; a = (a - 1) & 0xFF) s[0x0A] >>= 1;
     s[0xB2D3 + i] = s[0x0A];
@@ -194,7 +195,7 @@ static void battleTechPass(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
   s[0xB2D0] = 0;
   do {                                                            // F21C
     int k = s[0xB2D0];
-    if (s[0xAEFF + k] != 0xFF) {
+    if (s[BR_ROSTER_ID + k] != 0xFF) {
       tpWs(s, 0xB3CC, (k << 3) & 0xFF);                           // F224-F22B (8-bit ASLs, STX)
       tpWs(s, 0xB1F4, k);                                         // F231 REP / STA $B1F4
       tpWs(s, 0x00, (k << 7) & 0xFFFF);                           // F236 XBA / LSR / STA $00
@@ -311,7 +312,7 @@ void battleBuildResults(CtBattleHost* h) {
   // +0x2D and $2830 / $2837, untouched in between. glb = the $7F page for the magic-unlock gate.
   {
     for (int seat = 0; seat < 3; seat++) {
-      uint8_t id = h->mem[0xAEFF + seat];                                        // FD/AD96 `LDA $AEFF,X / CMP #FF`
+      uint8_t id = h->mem[BR_ROSTER_ID + seat];                                        // FD/AD96 `LDA $AEFF,X / CMP #FF`
       if ((id & 0x80) || id >= 8) { h->rewLevels[seat] = 0; continue; }
       int g = CtBattleLevelUp(h->mem, rr, rl, kPcBlock[seat], id, h->rewXp, 0);   // predict (apply=0) = $B311,seat
       h->rewLevels[seat] = g;
@@ -421,7 +422,7 @@ static void battleResultLineSfx(CtBattleHost* h, int line) {
 void battleResultsTick(CtBattleHost* h, int aHeld) {
   uint8_t* s = h->mem;
   // the 3+64+7 hold -- without the 64 when C1/35A9 returned early ($2989 bit 0: no celebration)
-  int hold = (s[0x2989] & 0x01) ? CT_BATTLE_VICTORY_CELEBRATE - CT_BATTLE_VICTORY_LADDER : CT_BATTLE_VICTORY_CELEBRATE;
+  int hold = (s[BR_BATTLE_FLAGS] & 0x01) ? CT_BATTLE_VICTORY_CELEBRATE - CT_BATTLE_VICTORY_LADDER : CT_BATTLE_VICTORY_CELEBRATE;
   // The stager returns four frames before the box: V+3 when C1/35A9 skipped the celebration, the hold's end otherwise; the
   // box's +4 is CD/01B3's own (`$CCEC = 10` two frames after `$5DC9 = 00`, the glyphs two after that). C1/83D2-83F2 apply
   // the rewards on that frame, and a victory with no reward line opens no box: FD/AD17 returns at once and C1/83F9 runs
@@ -448,12 +449,12 @@ void battleResultsTick(CtBattleHost* h, int aHeld) {
     return;
   }
   if (h->resultPhase < 0) { h->resultPhase = 0; h->resultPhaseT = 0;
-                            s[0xCCEC] = 0x10; s[0xCA24]++; return; }   // CD/028C-0291: this frame the box is asked for
+                            s[0xCCEC] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++; return; }   // CD/028C-0291: this frame the box is asked for
   // Every frame of a line from here on is a CD/3E75 wait (CD/020A; the dwell CD/01EF): `JSR CD/3E7D` then `JSL
   // C1/0012` = C1/10E3, the menu pass on `$993A`. Not on the next line's build (resultPhase 3): CD/027F's waits
   // CD/0286 / CD/0289 are `JSR CD/3E7D`, the step without the pass; a request raised there waits for CD/020D (the
   // frame after `$CCEC = 10`).
-  if (h->resultPhase != 3 && s[0x993A]) { s[0x993A] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
+  if (h->resultPhase != 3 && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
   h->resultPhaseT++;
   switch (h->resultPhase) {
     case 0:                                                                          // 16f post-open hold
@@ -461,11 +462,11 @@ void battleResultsTick(CtBattleHost* h, int aHeld) {
       break;
     case 1: {                                                                        // the dwell
       long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-      int idx = (s[0x2991] >> 3) & 7;                                                 // CD/01A5, Message Speed
+      int idx = (s[BR_CONFIG_CURSOR_MEMORY] >> 3) & 7;                                                 // CD/01A5, Message Speed
       int dwell = (rom && rl > (long)(ROM_MSG_DWELL_TBL + idx)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_DWELL_TBL + idx)) : 0xA0;
       if (aHeld || h->resultPhaseT >= dwell) {
         h->resultPhase = 2; h->resultPhaseT = 0;
-        s[0xCCEC] = 0; s[0xCCED] = 0; s[0xCA24]++;                                    // CD/01FD-0203: the window down
+        s[0xCCEC] = 0; s[0xCCED] = 0; s[BR_TILEMAP_UPLOAD_REQ]++;                                    // CD/01FD-0203: the window down
         if (getenv("CT_BATTLE_TRACE"))
           fprintf(stderr, "results f%d line%d dwell ends (%s)\n", h->frames, h->resultLine, aHeld ? "A held" : "timeout");
       }
@@ -488,7 +489,7 @@ void battleResultsTick(CtBattleHost* h, int aHeld) {
     default:                                                                         // the next line's build
       if (h->resultPhaseT >= CT_BATTLE_RESULT_BUILD) {
         h->resultLine++; h->resultPhase = 0; h->resultPhaseT = 0; battleTrace(h, "results-advance");
-        s[0xCCEC] = 0x10; s[0xCA24]++;                                              // CD/028C-0291, after CD/027F's two waits
+        s[0xCCEC] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++;                                              // CD/028C-0291, after CD/027F's two waits
       }
       break;
   }
@@ -542,12 +543,12 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
   // (endReason 3, battleFleeStageTick). A demo battle (C1/83D2, $2989 bit 5) takes no reward, and $2880 != 0 (C1/83D9)
   // skips the items, gold, XP, TP and techs. No gate on the rewards themselves: C1/83E0-83F2 (`JSL FD/B201 / ... / JSR
   // C1/F93E`) runs whatever they are, so a fight with no reward still makes its tech pass. battle_module_tail.md.
-  if (h->glb[0x1EC] == 0 && h->endReason != 3 && !(s[0x2989] & 0x20) && s[0x2880] == 0) {
+  if (h->glb[0x1EC] == 0 && h->endReason != 3 && !(s[BR_BATTLE_FLAGS] & 0x20) && s[0x2880] == 0) {
     long rl = 0; const uint8_t* rr = CtBattleRom(&rl);   // ROM growth tables for the level-up (CC bank)
     for (int seat = 0; seat < 3; seat++) {
       // C1/F945 / F97B / F9B1 `LDA $AEFF,seat / BMI`: the seated characters only -- an empty seat, or one C1/FB06 left
       // out of the fight ($A09B), takes no XP (and, being in $B1BE, no reserve share either).
-      uint8_t id = s[0xAEFF + seat];
+      uint8_t id = s[BR_ROSTER_ID + seat];
       if ((id & 0x80) || id >= 8) continue;
       uint32_t b = 0x5E2D + (uint32_t)seat * 0x80;
       if (s[b + 0x1D] & 0x80) continue;                // a dead PC gets no reward (block+0x1D bit 7, P3.3)
@@ -564,7 +565,7 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
       const uint8_t* g7f = h->glb;
       if (rr) CtBattleVictoryTechPass(s, rr, h->rewTp, g7f ? g7f[0x1E0] : 0);
       for (int seat = 0; seat < 3; seat++) {
-        uint8_t id = s[0x2980 + seat];
+        uint8_t id = s[BR_PARTY_CHAR_ID + seat];
         if (id >= 7) continue;
         int base = rr ? CtRomByte(rr, 0x400000L, (long)(0x0C276A + ((id << 1) & 0xFF))) : 0;
         for (int t = lc0[id]; t < s[0x2830 + id] && techLearnedN[seat] < 8; t++)
@@ -579,7 +580,7 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
         uint32_t gold = s[0x2C53] | (s[0x2C54]<<8) | ((uint32_t)s[0x2C55]<<16);
         fprintf(stderr, "battle-reward xp=%d tp=%d gold+%d(now %u) drops=%d", h->rewXp, h->rewTp, h->rewGp, gold, h->rewDropN);
         for (int d = 0; d < h->rewDropN; d++) fprintf(stderr, " item%02X", h->rewDrops[d]);
-        for (int seat = 0; seat < 3; seat++) { uint8_t id = s[0x2980+seat]; if (id==0xFF||id>=8) continue;
+        for (int seat = 0; seat < 3; seat++) { uint8_t id = s[BR_PARTY_CHAR_ID+seat]; if (id==0xFF||id>=8) continue;
           uint32_t sb = 0x5E2D + (uint32_t)seat*0x80;
           fprintf(stderr, " pc%d(xp=%u tpnext=%u)", seat,
                   (unsigned)(s[sb+0x13]|(s[sb+0x14]<<8)|((uint32_t)s[sb+0x15]<<16)), (unsigned)(s[sb+0x2D]|(s[sb+0x2E]<<8)));
@@ -589,7 +590,7 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
     { const char* t = getenv("CT_BATTLE_TRACE");                 // battle_victory_rewards.md: level-up evidence
       if (t && *t && (h->rewLevels[0] || h->rewLevels[1] || h->rewLevels[2])) {   // only when a PC actually leveled
         fprintf(stderr, "battle-levelup");
-        for (int seat = 0; seat < 3; seat++) { uint8_t id = s[0x2980+seat]; if (id==0xFF||id>=8) continue;
+        for (int seat = 0; seat < 3; seat++) { uint8_t id = s[BR_PARTY_CHAR_ID+seat]; if (id==0xFF||id>=8) continue;
           uint32_t sb = 0x5E2D + (uint32_t)seat*0x80;                              // post-apply block
           fprintf(stderr, " pc%d(g=%d L=%d hp=%d mp=%d next=%d st=%02X%02X%02X%02X%02X%02X%02X)", seat,
                   h->rewLevels[seat], s[sb+0x12], s[sb+0x5]|(s[sb+0x6]<<8), s[sb+0x9]|(s[sb+0xA]<<8),
@@ -605,7 +606,7 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
         // menu FF/F850 in-progress add).
         long ml = 0; const uint8_t* mr = CtBattleRom(&ml);
         fprintf(stderr, "battle-techlearn");
-        for (int seat = 0; seat < 3; seat++) { uint8_t id = s[0x2980+seat]; if (id==0xFF||id>=8) continue;
+        for (int seat = 0; seat < 3; seat++) { uint8_t id = s[BR_PARTY_CHAR_ID+seat]; if (id==0xFF||id>=8) continue;
           uint32_t sb = 0x5E2D + (uint32_t)seat*0x80;                              // post-apply
           fprintf(stderr, " pc%d(n=%d bits=%02X lc=%d next=%d tid=", seat,
                   techLearnedN[seat], s[0x2837+id], s[0x2830+id], s[sb+0x2D]|(s[sb+0x2E]<<8));
