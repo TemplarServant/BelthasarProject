@@ -389,6 +389,8 @@ def combo_pokes(t):
         ex[0x283E + (t - 0x39) // 3] = 0x80 >> ((t - 0x39) % 3)
     else:
         ex[0x284D + (t - 0x66)] = 0x80
+    if t == 0x74:                                         # C1/0FE3-0FEF: 74 is grey unless Frog's weapon ($1C48 + $A0FF,
+        ex[0x2600 + 4 * 0x50 + 0x29] = 0x42               # his seat x 5: FD/AF04 stages the sheet's +29) is item 42
     return pokes_for(party, extra=ex)
 
 
