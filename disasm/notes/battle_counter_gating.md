@@ -2,7 +2,7 @@
 
 Closes GAP 3 / FIX C of `battle_pacing_v2.md`. Derived from the ROM disasm (`tools/romdis.py`, HiROM flat =
 `(bank−0xC0)<<16|addr`, battle bank C1 = 16-bit M=0 X=0) + the LakeSnes oracle (`ct_probe.exe --monitor
---diff --writer` on `gato_press_action.state`) **only**. Nothing invented; the rule comes from the ROM +
+--diff --writer` on `saves/battle_re/gato_press_action.state`) **only**. Nothing invented; the rule comes from the ROM +
 the oracle **agreeing** on 11 PC hits across 4 fights.
 
 > **THE RULE.** GATO's when-hit counter (attack-B, `$9877`=0x34) is his AI block-2, section-1, and that
@@ -77,7 +77,7 @@ each call, so the test uses positions AT the decision frame — which is why GAT
 
 ## §2 — THE HIT TABLE (11 PC hits, 4 fights; ROM value + oracle agree)
 
-Method: `ct_probe --monitor "1D0C:11,1D23:11,6130:2,9877:1,A013:1,AECC:1,AE93:1" --from gato_press_action.state
+Method: `ct_probe --monitor "1D0C:11,1D23:11,6130:2,9877:1,A013:1,AECC:1,AE93:1" --from saves/battle_re/gato_press_action.state
 --input <mash> --frames 2600 --diff --writer <ROM>`; combatant bytes = cmb0 Crono / cmb1 Marle / cmb6 GATO
 (X=`$1D0C+cmb`, Y=`$1D23+cmb`). A hit = `$6130` decrease (writer C1:ED1A); "counter" = `$9877→0x34` within
 ~6 f. Mash cadences: **A** `100:20,0:40` (ledger, A≈60f), **B** `100:12,0:20` (≈32f), **C** `100:16,0:100`
@@ -229,12 +229,12 @@ Dir: `%TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/9e84b7
 - `pos_capture.txt` — combatant positions (`1D0C:11,1D23:11,…`): GATO's (136,118)→(128,95) walk f1398–1624.
 - `hits_A/B/C/D.txt` — the four cadences; the §2 hit table is auto-extracted from these.
 - `pipe.txt` — the reactive pipeline (`6130/9877/A013/AE93/B2B6:4/B242:4/99D4:4/99D8/AEC8/95D5`, `--writer`).
-- `ct_probe.exe` (=build/ct.exe), `SDL2.dll`, `gato_press_action.state`; ROM = repo root.
+- `ct_probe.exe` (=build/ct.exe), `SDL2.dll`, `saves/battle_re/gato_press_action.state`; ROM = repo root.
 
 Repro (probe copied to scratch; ROM at repo root):
 ```
 # the gate + the hit table (vary the mash cadence to move GATO):
-ct_probe --monitor "1D0C:11,1D23:11,6130:2,9877:1,A013:1,AECC:1,AE93:1" --from gato_press_action.state \
+ct_probe --monitor "1D0C:11,1D23:11,6130:2,9877:1,A013:1,AECC:1,AE93:1" --from saves/battle_re/gato_press_action.state \
   --input <('100:20,0:40')xN | ('100:8,0:160')xN> --frames 2600 --diff --writer <ROM>
 # ROM sites:
 python tools/romdis.py 19765 0x48 1 0    # cond-1F C1/9765 (resolve nearest 06, mode-5, PASS iff $9872==0)

@@ -3,7 +3,7 @@
 Derives the MODULE-internal battle spine that `battle_menu_synthesis.md` / `battle_boot.md` left OPEN
 (ATB tick, command-open, damage pipeline, enemy AI, death→end). Every claim is anchored to a ROM
 disassembly address (`tools/romdis.py <fileoffset>`, fileoffset = (bank−0xC0)<<16 | addr) or an oracle
-monitor/peek observation from `gato_press_action.state` (pre-battle; A-press boots battle ≈ f222).
+monitor/peek observation from `saves/battle_re/gato_press_action.state` (pre-battle; A-press boots battle ≈ f222).
 Writer PCs from `--monitor --writer` are the PC *after* the store retires.
 
 > ⚠ **METHOD GOTCHA (new, important):** `--peek` RENDERS each frame; `--monitor` does NOT. The battle
@@ -15,7 +15,7 @@ Writer PCs from `--monitor --writer` are the PC *after* the store retires.
 > Battle code runs 16-bit A/X (D=0 proven, `battle_menu_synthesis.md §1.8`); linear romdis.py desyncs on
 > M/X across unfollowed branches in this bank — cited instruction bytes were re-read where load-bearing.
 
-Repro base for everything: `ct_probe.exe --monitor "<regs>" --from gato_press_action.state --input "<mash>" --diff --writer`
+Repro base for everything: `ct_probe.exe --monitor "<regs>" --from saves/battle_re/gato_press_action.state --input "<mash>" --diff --writer`
 where mash = A-pulses in the LakeSnes grammar (A=0x100), e.g. `python -c "print(','.join(['100:20,0:20']*N))"`.
 
 ---
@@ -381,7 +381,7 @@ monitor `--monitor "1604:1,1690:1,5E30:2,2989:1" --btnscript "100:8,0:290" --dif
 
 # ADDENDUM T2/T3 — enemy INITIAL ATB load (not $B158) + command-menu OWNER display (both pinned)
 
-Probe `ct_probe --monitor "AFAB:10,9F22:10" --from gato_press_action.state --input "100:8,0:800" --diff --writer`.
+Probe `ct_probe --monitor "AFAB:10,9F22:10" --from saves/battle_re/gato_press_action.state --input "100:8,0:800" --diff --writer`.
 
 **T2 — the enemy's first-turn timer is the FIXED stagger, NOT its $B158 reload (corrects the S1 §B/PART-2
 "enemy initial = $B158" stopgap).** At combat-start fill (f290, `FD:B935`) GATO (idx6) loads **`$AFAB`=`0x1F`
@@ -425,12 +425,12 @@ per-ready-PC auto-mash (drives the pinned victory).
 Closes the T2 note above ("our loop runs 1 logic-tick/frame vs the oracle's ~2.5 frames/tick") and the
 user reports "battle ends far too fast / Crono disappears / weird HP". Method = **`--monitor` (never
 `--peek`; the peek/monitor timeline gotcha) of the per-actor ATB countdown `$AFAB` EVERY frame** over a
-long idle run, plus a no-attack run to a PC death. Base = `gato_press_action.state` + A-boot. Scratch:
+long idle run, plus a no-attack run to a PC death. Base = `saves/battle_re/gato_press_action.state` + A-boot. Scratch:
 `cad/idle_diff.txt`, `cad/death.txt`.
 
 ## §C — the cadence is a REGULAR 2/3-frame alternation, avg 2.5 real frames per logic tick
 
-`ct_probe --monitor "AFAB:10,993A:2" --from gato_press_action.state --input "100:8,0:900" --diff`
+`ct_probe --monitor "AFAB:10,993A:2" --from saves/battle_re/gato_press_action.state --input "100:8,0:900" --diff`
 (`cad/idle_diff.txt`). Post-combat, **Marle's timer `$AFAC` decrements at frames
 f378(reset),382,384,387,389,392,394,397,399,… → inter-tick gaps `[4,2,3,2,3,2,3,…]`** — a clean,
 deterministic **2/3 alternation** (histogram over her 30-count stagger: {gap2:15, gap3:14, lead4:1}).
@@ -546,7 +546,7 @@ frozen" on the DEFAULT=ACTIVE state) and corrects `battle_actionfx.md`'s "the f5
 NOT a freeze" (it IS a freeze — the ATB `$AFAB` is byte-frozen across it).
 
 Method = `--monitor` (never `--peek`; the peek/monitor gotcha) of the per-actor ATB countdown `$AFAB` + the
-candidate gates, EVERY frame, over A-mash fights on `gato_press_action.state` (ACTIVE) and `gato_wait.state`
+candidate gates, EVERY frame, over A-mash fights on `saves/battle_re/gato_press_action.state` (ACTIVE) and `gato_wait.state`
 (WAIT), + `tools/romdis.py`. Writer PCs = the PC after the store retires. Scratch: `ledger_full.txt`,
 `ledger_active.txt`.
 
@@ -554,7 +554,7 @@ candidate gates, EVERY frame, over A-mash fights on `gato_press_action.state` (A
 
 The candidates the `$99E0` Wait path suggests are all RULED OUT for ACTIVE: across the whole ACTIVE fight
 **`$99E0`=0, `$95DB`=0, `$9609`=0, `$AF25`=0, `$AFB6`=00** — none move during the freeze
-(`ct_probe --monitor "AF25:1,AFB6:8,95D5:1,99E0:1,9609:1" --from gato_press_action.state --input <mash> --diff`).
+(`ct_probe --monitor "AF25:1,AFB6:8,95D5:1,99E0:1,9609:1" --from saves/battle_re/gato_press_action.state --input <mash> --diff`).
 The freeze is driven by a DIFFERENT byte:
 
 **`$A013` (byte) = 1 while any combatant's action animates, 0 otherwise.** Writers (ROM scan + `--writer`):
@@ -612,7 +612,7 @@ a submenu*, but ALWAYS freezes *for an action animation*.
 
 ## §G — THE FULL PACING LEDGER (one complete ACTIVE mash fight, byte-verified, sums exactly)
 
-`ct_probe --monitor "A013:1,95D5:1,9609:1,6130:2,5E30:2,5EB0:2,0117:2" --from gato_press_action.state
+`ct_probe --monitor "A013:1,95D5:1,9609:1,6130:2,5E30:2,5EB0:2,0117:2" --from saves/battle_re/gato_press_action.state
 --input <('100:20,0:40')×70> --frames 2250 --diff --writer` (`ledger_full.txt`). Boot f219 → field-ack f2169
 (`$0117`→0001 `C0:18C1`, `$7F01EC`=0 victory throughout). Every span classified; frozen = `$A013`=1 span:
 
@@ -726,7 +726,7 @@ E769/E3F8/E909/EDC0/EDF7/EFAF`, `CD/09A0`); action-execution routine `C1/4090` (
 Closes the "OPEN (freeze)" residue above (enemy-span makeup) and the caller deltas *INTRO 80 vs 159 / enemy
 157 vs 157·226·222 / victory-hold parity* — user *"the battle still seems too fast"* (our 1705f vs the
 oracle 1950-class). Method = `--monitor` (never `--peek`, the timeline gotcha) of `$A013`/`$9876`/`$9877` +
-`--writer` + `tools/romdis.py`, base `gato_press_action.state` (ACTIVE). Ledger-mash = `('100:20,0:40')×70`; HOLD
+`--writer` + `tools/romdis.py`, base `saves/battle_re/gato_press_action.state` (ACTIVE). Ledger-mash = `('100:20,0:40')×70`; HOLD
 (isolated-GATO) = `100:8,0:2600`. Writer PCs = the PC after the store. Scratch: `t1_ledger9876.txt`,
 `t1_9876writer.txt`, `t1_bytes.txt`, `t1_hold.txt`, `t3_victory.txt`, `t3_noA.txt`, `t3_phases.txt`.
 
@@ -920,7 +920,7 @@ staging **reads the position bytes AS-IS — there is NO tile-snap / no `AND #$F
 **trigger-time snap is RULED OUT** (hypothesis b: no).
 
 ## §T3.2 — oracle: staging fires f221 with fineY=0, WHILE the camera is still panning
-`ct_probe --monitor "29B0:5,97:1,0A80:6,1881:6" --from gato_press_action.state --input "100:8,0:300" --diff
+`ct_probe --monitor "29B0:5,97:1,0A80:6,1881:6" --from saves/battle_re/gato_press_action.state --input "100:8,0:300" --diff
 --writer`: `$29B0` is written **`08 09 06 00 03`** at **f221** (writer **C0/045A**, the C0/038F→C0/0430 chain) →
 relTileY=9, **fineY=0** (byte+3). Crucially the on-screen-Y byte `$0A80` **changes every frame f183→f221**
 (writer C0/AB9F — the actor→screen transform) as the arena CAMERA settles into the battle framing; the staged

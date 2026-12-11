@@ -13,7 +13,7 @@ fast-forwards the `$A013`-paced post-kill phase); `--monitor --writer` for RAM s
 for ROM. OBJ 16×16 4bpp, CGRAM `128+pal*16+v`, `(v<<3)|(v>>2)`, OBJ px at OAM (x,y) → fb (x,y+8).
 CGRAM word = **2-byte BGR555 LE stride** (`cg[i*2]|cg[i*2+1]<<8`) — the single-byte read is the recurring
 bug (see §2.4). States: `saves/battle_re/forest_battle_3hetake.state` (in-battle, 3 Hetakes),
-`saves/battle_re/forest_holdleft_pre.state` (pre-battle), `gato_kill.state`/`gato_press_action.state` (GATO).
+`saves/battle_re/forest_holdleft_pre.state` (pre-battle), `gato_kill.state`/`saves/battle_re/gato_press_action.state` (GATO).
 Peek observable = enemy OBJ cells (tiles 0x40-0x77 Hetake / 0x06+0x68-0x8F GATO), by palette, + alive-list
 `$AF02`, from the `.wram`/`.oam` sidecars. Scratch driver `dgate.py`/`probe.py`/`forest.py`/`color.py`.
 

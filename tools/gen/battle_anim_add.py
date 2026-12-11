@@ -4,7 +4,7 @@ touch battle_anim.h.
 
 Dossiers: battle_stance.md ADD.5 (T1 Crono idle tile stream, T3 GATO idle),
           battle_actionfx.md ADD.A4 (T2 GATO claw-swipe tile stream).
-Base state gato_press_action.state (Crono seat0 + Marle seat1 vs GATO). Tile 0x006 is the active-PC
+Base state saves/battle_re/gato_press_action.state (Crono seat0 + Marle seat1 vs GATO). Tile 0x006 is the active-PC
 selection bracket (its own asset battle_bracket.h), not a combatant -- excluded everywhere (as in
 tools/gen/battle_anim.py). fb row = OAM y + 8 (as the stance bake).
 

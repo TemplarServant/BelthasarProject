@@ -6,7 +6,7 @@ turned out to be the one `battle_song_spotlight.md` already disassembled, and th
 independently for Cyclone and pins its own curve). Nothing here is eyeballed — every number is a CGRAM sum
 or an OAM palette field read frame by frame.
 
-**Base states.** GATO: `gato_press_action.state` + `$2837 |= 0x80` (the canonical Cyclone-learned injection,
+**Base states.** GATO: `saves/battle_re/gato_press_action.state` + `$2837 |= 0x80` (the canonical Cyclone-learned injection,
 `battle_tech_slice.md`), driver `--btnscript "100:8,0:372,20:2,0:12,100:2,0:12,100:2,0:12,100:2,0:<f-424>"`;
 `$A013` 0→1 at **f438** = rel 0. FOREST: `saves/battle_re/forest_holdleft_pre.state` + the same patch,
 driver `"40:60,0:275,20:2,0:12,100:2,0:12,100:2,0:12,100:2,0:<tail>"`; dispatch **f388**.

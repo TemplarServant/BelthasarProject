@@ -90,7 +90,7 @@ structural defect, much bigger — confirming this is NOT GATO-specific but the 
 
 ## PART B — ORACLE COMPARISON (one camera, no jump)
 
-`ct.exe --monitor "0100:2,1D00:1,1D02:2,1D0A:2,1D0E:2,0117:2" --from gato_press_action.state --input "100:8,0:290" --diff --writer`
+`ct.exe --monitor "0100:2,1D00:1,1D02:2,1D0A:2,1D0E:2,0117:2" --from saves/battle_re/gato_press_action.state --input "100:8,0:290" --diff --writer`
 (⚠ monitor byte-order = address order, `battle_entry_camera.md` header):
 ```
 f0     loc=0600  $1D00=0  $1D0A=00 $1D0E=03   <- camera ALREADY at camY 3 (24px), 182 frames before the E7
@@ -224,10 +224,10 @@ the 64 px reframe; the user explicitly wants motion).
 ## Repro / artifacts (scratchpad, NOT committed)
 - exes: `<SCRATCH>/ct.exe`, `<SCRATCH>/Belthasar.exe` (+ SDL2.dll) — copies of build/ (HEAD cdeb11d).
 - **GATO pre-D8 seed** (minted here, mirrors `forest_seek_pre.raw.wram`):
-  `ct.exe --peek gato_press_action.state <SCRATCH>/gato_seek_pre.raw --btnscript "100:8,0:172"` -> `.wram`
+  `ct.exe --peek saves/battle_re/gato_press_action.state <SCRATCH>/gato_seek_pre.raw --btnscript "100:8,0:172"` -> `.wram`
   (f180: `$1D00=0`, `$1D0A=00 $1D0E=03`, loc=0006).
 - our render trace: the `--scene 6 --battletest gato_seek_pre.raw.wram` + `CT_FIELDSHOT_AT` sweep (Part A).
-- oracle trace: the `--monitor … --from gato_press_action.state --input "100:8,0:290" --diff --writer` (Part B).
+- oracle trace: the `--monitor … --from saves/battle_re/gato_press_action.state --input "100:8,0:290" --diff --writer` (Part B).
 - PNGs: `gato_fs_1.png` (camy 31, player-follow), `gato_fs_2.png` (camy 24, jumped), `gato_fs_10.png` (camy 32,
   settled) via `<SCRATCH>/fs2png.py` (fieldshot `[u32 w][u32 h][RGB]` -> PNG).
 - forest cross-check: `--scene 19 --battletest saves/battle_re/forest_seek_pre.raw.wram` + `CT_FIELDSHOT_AT` sweep.

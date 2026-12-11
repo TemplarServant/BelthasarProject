@@ -29,7 +29,7 @@ in our engine (GATO fight, party Crono seat0 + Marle seat1):
 > the OAM attr byte. **Idle OAM = `--monitor "0700:512,0900:32"`** (OAM shadow is CPU-maintained → per-frame
 > exact). **Rendered timelines (victory/death) = `--peek`** (monitor FAST-FORWARDS the $A013-paced post-kill
 > phase; `battle_end.md` METHOD note) — the `.wram`/`.oam`/`.vram` sidecars give per-frame RAM + OAM + tiles.
-> Bases: `gato_press_action.state` (A-boots battle ~f222; combat-live ~f288); `gato_mid.state` = peek to
+> Bases: `saves/battle_re/gato_press_action.state` (A-boots battle ~f222; combat-live ~f288); `gato_mid.state` = peek to
 > f400 (`--btnscript "100:8,0:392"` + `PEEK_SAVE`); `gato_kill.state` = `gato_mid` with GATO curHP `$6130`=6
 > (`state[WB=0x45 + 0x6130]=6`). Scratch scripts: `scratchpad/gato_idle/{cap_idle,analyze2,transition,
 > death_mon,peek_death,fine_celebration,settle_full,ours_capture}.py`.

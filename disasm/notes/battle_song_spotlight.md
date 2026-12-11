@@ -28,7 +28,7 @@ The user's **"maybe BG3"** is exactly right in spirit: **BG3 is the sub-screen l
 and the HUD/sprite layers are the ones excluded from the darkening.
 
 Method: base states `gato_moving_lake.state` (scratch; song un-hit, span **monitor f373–685**) and, as an
-independent cross-check, `gato_press_action.state` (HOLD boot `100:8,0:N`). Oracle `ct_song.exe` (copy of
+independent cross-check, `saves/battle_re/gato_press_action.state` (HOLD boot `100:8,0:N`). Oracle `ct_song.exe` (copy of
 `build/ct.exe`). `--peek` renders + `.wram`/`.oam`(=CGRAM) sidecars self-verify each frame's `$9877`/`$A013`;
 `PEEK_SAVE` states parsed for the true PPU registers (`ppu_handleState` layout, `snes/ppu.c:189`). `--peek`≈
 `--monitor` here (±1–2 f, verified). ROM `tools/romdis.py`. **Every register value below is read from the oracle's
@@ -198,12 +198,12 @@ effects) render as today, at full brightness, on top.
 
 ## Scratchpad artifacts (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-…-e5608df4-…/scratchpad/`
-- `ct_song.exe` (oracle copy). States: `gato_moving_lake.state` (proof), `gato_press_action.state` (HOLD
+- `ct_song.exe` (oracle copy). States: `gato_moving_lake.state` (proof), `saves/battle_re/gato_press_action.state` (HOLD
   cross-check), `st410.state`/`st500.state` (PEEK_SAVE, effect OFF/ON for the PPU parse).
 - Renders: `sheet1.png` (span contact sheet), `sp500.png` + `hbview.png` (spotlight held, two states),
   `isosheet.png` (BG isolation), `sp*/ft*/hb*.raw` (+ `.wram/.oam/.vram` sidecars).
 - Analysis: `an.py` (fb→PNG+state), `sheet.py` (contact sheet), `cone.py` (additive-cone / darken fit),
   `aperture.py` (per-scanline). Inline Python: PPU-state parse, CGRAM diff, source-shadow search.
 - Repro: `--peek gato_moving_lake.state out.raw --frames N` (song f374–686; effect ~f416–610); HOLD =
-  `--peek gato_press_action.state out.raw --btnscript "100:8,0:N"`; disasm `tools/romdis.py 0x17A6B` (op table),
+  `--peek saves/battle_re/gato_press_action.state out.raw --btnscript "100:8,0:N"`; disasm `tools/romdis.py 0x17A6B` (op table),
   `0x20230` (C2 vblank copy), `0x3DEB2C` (FD battle PPU block).

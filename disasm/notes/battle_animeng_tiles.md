@@ -280,7 +280,7 @@ on each `$967B` advance, not FD/E170.
 ## Scratchpad artifacts (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-…-e5608df4-…/scratchpad/`
 - `ct_tiles.exe` (= build/ct.exe). Base states (repo root / scratch) `gato_moving_lake.state`,
-  `gato_press_action.state`; corpus `.vram/.wram` (`corpus/{F_f125,L_f108,R_f153,U_f195}.raw.*`).
+  `saves/battle_re/gato_press_action.state`; corpus `.vram/.wram` (`corpus/{F_f125,L_f108,R_f153,U_f195}.raw.*`).
 - `tiles/g4*.raw(.vram/.wram)` — the per-frame UP→DOWN turn capture (trigger/timing/dest, §6A).
 - Key monitors: facing/pose `--monitor "008E:1,967B:1,96DE:8,9877:1,A013:1,9679:1" --diff`; the staging
   writer `--monitor "70AD:8,96E1:1,008E:1,967B:1" --writer --diff`; PC/enemy cache+cursor

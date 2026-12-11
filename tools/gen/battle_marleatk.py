@@ -5,7 +5,7 @@ Touches no other header. Not wired.
 disasm/notes/battle_actionfx.md, ADDENDUM MA. Method as tools/gen/battle_anim.py A2/A3: per-pose keyframe =
 pal6 OAM assembly + its streamed OBJ tiles 0x20-0x37 + pal6, baked at a representative frame; --verify
 composites all combatants by OAM index and diffs Marle's pixels against the oracle fb (fb row = OAM y + 8).
-Base gato_press_action.state with the 42x A-mash; Marle attacks at f869 ($9877=0x0F, AEEB=02 PC_RANGED).
+Base saves/battle_re/gato_press_action.state with the 42x A-mash; Marle attacks at f869 ($9877=0x0F, AEEB=02 PC_RANGED).
 She aims side-on and fires a bolt drawn by her own streamed pal6 sprite (like Crono's sword arc), plus a small
 pal0 impact spark at GATO (tiles 0x12E/0x108/0x10C/0x10E); then GATO hurt-flashes. No lunge (she steps ~10 px).
 

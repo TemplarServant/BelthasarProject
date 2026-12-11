@@ -2,7 +2,7 @@
 
 Everything below is derived from the ROM (`tools/romdis.py`, font at file-offset 0x3F8C60 = $FF:8C60)
 and the committed oracle dumps in `saves/battle_re/` (fb + `.vram` + `.wram` + `.oam`[incl. CGRAM]),
-plus states regenerated from `gato_press_action.state`. Prior work: `disasm/notes/battle_boot.md`
+plus states regenerated from `saves/battle_re/gato_press_action.state`. Prior work: `disasm/notes/battle_boot.md`
 (the HDMA split + VRAM/CGRAM layout) and `disasm/notes/battle_menu_synthesis.md §(c)` (HUD provenance).
 This dossier pins the **pixels**: geometry, tile→glyph tables, palettes, the window chrome, and the
 per-phase content, with a byte-exact verify.
@@ -165,7 +165,7 @@ settled captures show only the tilemap hand — see Open questions.)
 
 ## Q6 — HUD timeline (frame offsets)
 
-Frames are relative to `gato_press_action.state` + the A-press (`--btnscript 100:8,0:N`); battle-module
+Frames are relative to `saves/battle_re/gato_press_action.state` + the A-press (`--btnscript 100:8,0:N`); battle-module
 boot ≈ f222 (`battle_boot.md §0`). Measured here (peek+detect window top / strip content):
 - **battle trigger** f218-219 ($0117=0x21→0x01, `saves/battle_re/loss_monitor.txt`); **module boot** f222-223.
 - **first HUD pixels** ≈ f295-301 (window starts sliding up; `gf301.png`).
@@ -260,7 +260,7 @@ Earlier off-by-1 fixed: CGRAM→RGB must use bit-replication (that alone moved g
 99.1%/99.1%, d>16 74/101 px, max|err| 99.
 
 **Repro:** from repo root, `CT_EXE=<scratchpad ct_probe.exe> python tools/_gen_battlehud.py --verify`
-(regenerates the settled enemy-name frame via `--peek gato_press_action.state … --btnscript 100:8,0:360`;
+(regenerates the settled enemy-name frame via `--peek saves/battle_re/gato_press_action.state … --btnscript 100:8,0:360`;
 uses committed `saves/battle_re/p600.raw*` for the command phase).
 
 ---
@@ -301,7 +301,7 @@ uses committed `saves/battle_re/p600.raw*` for the command phase).
 
 Method = **peek-only render-state sampling** (each `--peek` dump carries its OWN wram+vram+oam, read together
 so logic↔render correlate at one instant) + `--monitor --writer` for builder/handler PCs + `tools/romdis.py` on
-the routines. Base = `gato_press_action.state` + A-boot. Scratch helpers: `bstate.py` (battle-state decoder),
+the routines. Base = `saves/battle_re/gato_press_action.state` + A-boot. Scratch helpers: `bstate.py` (battle-state decoder),
 `sweep.py`, `menu.py`; dumps `idle_f*.raw*`, `mdense_f*.raw*`, `act_f*.raw*`, `atb_f360.raw*`, `mn_*.raw*`,
 `pre_battle.raw*`. FB/map decode as Q1-Q5 (map word 0x7800; bar = party-box cols 25-30 = end-cap 0x15D, 4 fill
 cells cols 26-29, end-cap 0x15E).
@@ -390,7 +390,7 @@ Item box should appear only when that PC's ATB is full). Our engine bakes the **
 `Q3(b)` claims **two** command boxes (box0 Crono + box1 Marle, both "Att/Tech/Item"). That is only correct when
 **both** PCs are pending; in the normal single-active flow **only the acting PC's box shows the list**. Method =
 `--peek` strip-map decode (`cmdbox_sweep.py`, map word 0x7800, shadow $7E0C80) + `--monitor --writer` +
-`romdis.py`. Base `gato_press_action.state` + A-boot.
+`romdis.py`. Base `saves/battle_re/gato_press_action.state` + A-boot.
 
 ## §C — the content gate: box_k shows "Att/Tech/Item" ⟺ seat k is ENQUEUED in `$A6D9` (byte-exact timeline)
 

@@ -3,7 +3,7 @@
 Re-measures the GATO fight pacing at the **current HEAD** (the `$A013` action-freeze, the `CT_SPAN_*` law, the
 commit/animate split, and the GATO walk are all SHIPPED since the old `battle_loop.md §E-L` ledger) and closes
 the residual gaps the caller flagged. Method = LakeSnes oracle (`ct.exe`→`ct_probe.exe`) `--monitor` (RAM
-timelines, `--writer` = PC after the store retires) on `gato_press_action.state`, vs our engine
+timelines, `--writer` = PC after the store retires) on `saves/battle_re/gato_press_action.state`, vs our engine
 (`Belthasar.exe --battletest` + `CT_BATTLE_TRACE`/`CT_BATTLE_MASHA`) on `saves/battle_re/gato_t0.raw.wram`.
 Every claim is anchored to a ROM address (`tools/romdis.py <fileoffset>`, fileoffset=(bank−0xC0)<<16|addr) or an
 oracle monitor row. **⚠ `--peek` ≠ `--monitor` timelines — ALL frame work here is `--monitor`.** Mandate: nothing
@@ -22,7 +22,7 @@ invented; where the exact rule is the bank-CC AI interpreter it is marked BOUNDA
 
 ## §1 — THE TWO-COLUMN LEDGER (aligned by EVENT: dispatch → span → HP → next)
 
-Both fights driven to victory. **ORACLE** = `gato_press_action.state`, input `('100:20,0:40')×70` (A every 60f)
+Both fights driven to victory. **ORACLE** = `saves/battle_re/gato_press_action.state`, input `('100:20,0:40')×70` (A every 60f)
 → boot f219, ack f2169 = **1950f** (`oracle_ledger.txt`, identical to `battle_loop.md §G`). **OURS** = `field-
 battleloop-gato` argv (`CT_BATTLE_MASHA=1`, auto-A the instant a command opens) → combat f159, victory f1650 =
 **1650f** (`ours_trace.txt`). Frame origins differ (each side's own boot); align by span TYPE (`$9877`).
@@ -299,17 +299,17 @@ Dir: `%TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/9e84b7
 - `oracle_hold.txt` — the HOLD fight (attack-A f478 / SONG f1151 / attack-A f1741): attack-A dispatch = timer-0+24f.
 - `ours_trace.txt` / `ours_cadence_trace.txt` — our MASHA (f1650) and slow-cadence (f1762) fights: 6 spans, GATO
   acts 1×.
-- `ct_probe.exe` (=build/ct.exe), `ct_field_probe.exe` (=build/Belthasar.exe), `SDL2.dll`, `gato_press_action.state`.
+- `ct_probe.exe` (=build/ct.exe), `ct_field_probe.exe` (=build/Belthasar.exe), `SDL2.dll`, `saves/battle_re/gato_press_action.state`.
 
 Repro (probe/field copied to the scratchpad; ROM = repo root):
 ```
 # ORACLE ledger + ATB timers:
-ct_probe --monitor "A013:1,95D5:1,9877:1,9876:1,6130:2,5E30:2,5EB0:2,0117:2" --from gato_press_action.state \
+ct_probe --monitor "A013:1,95D5:1,9877:1,9876:1,6130:2,5E30:2,5EB0:2,0117:2" --from saves/battle_re/gato_press_action.state \
   --input <('100:20,0:40')x70> --frames 2400 --diff --writer <ROM>
-ct_probe --monitor "AFAB:8,A013:1,95D5:1,A6DD:1,95D6:1" --from gato_press_action.state --input <mash> --diff --writer
+ct_probe --monitor "AFAB:8,A013:1,95D5:1,A6DD:1,95D6:1" --from saves/battle_re/gato_press_action.state --input <mash> --diff --writer
 # ORACLE the 24f think-gap + HOLD:
-ct_probe --monitor "1D12:1,1D29:1,9750:1,AFB1:1,A013:1,986E:2" --from gato_press_action.state --input <mash> --diff --writer
-ct_probe --monitor "A013:1,9877:1,1D29:1,9750:1,AFB1:1,95D5:1" --from gato_press_action.state --input "100:8,0:2600" --diff --writer
+ct_probe --monitor "1D12:1,1D29:1,9750:1,AFB1:1,A013:1,986E:2" --from saves/battle_re/gato_press_action.state --input <mash> --diff --writer
+ct_probe --monitor "A013:1,9877:1,1D29:1,9750:1,AFB1:1,95D5:1" --from saves/battle_re/gato_press_action.state --input "100:8,0:2600" --diff --writer
 # OURS (MASHA + slow-cadence):
 CT_BATTLE_MASHA=1 CT_BATTLE_TRACE=1 CT_ROM=<ROM> ct_field_probe --assets ct_assets.dat --battletest saves/battle_re/gato_t0.raw.wram
 CT_BATTLE_SCRIPT=<('a:1,n:29')x60> CT_BATTLE_TRACE=1 CT_ROM=<ROM> ct_field_probe --assets ct_assets.dat --battletest saves/battle_re/gato_t0.raw.wram

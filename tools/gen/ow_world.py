@@ -13,8 +13,8 @@ Writes, under DIR (default: the repository root):
   saves/ow_w<n>.live.wram/.vram, n = 1-7         `ct.exe --owforce <w0> <n> x` (re-runs the C2 loader with
                                                   $0100 = 0x1F0+n and 240 frames) -> x.wram, x.vram.
 The two oracle states:
-  default    the recipes ow_intro_pan (stands in for start_scene.state) and ow_nav_w0 (stands in for saves/ow_w0.state)
-  --capture  the owner's captures start_scene.state and saves/ow_w0.state
+  default    the recipes ow_intro_pan (stands in for saves/field_re/start_scene.state) and ow_nav_w0 (stands in for saves/ow_w0.state)
+  --capture  the owner's captures saves/field_re/start_scene.state and saves/ow_w0.state
 The dumps use the plain oracle (no CT_ORACLE_LOGICAL), as the captures were made: a dump is a read of a state, and
 --owforce's world load is an NMI-off load the rule prices differently (the forced world's ambient objects would run
 a frame apart).
@@ -43,12 +43,12 @@ def owforce(state, world, out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--capture', action='store_true', help='read start_scene.state and saves/ow_w0.state')
+    ap.add_argument('--capture', action='store_true', help='read saves/field_re/start_scene.state and saves/ow_w0.state')
     ap.add_argument('--root', default=ROOT, help='write saves/... under this directory')
     a = ap.parse_args()
     os.environ.pop('CT_ORACLE_LOGICAL', None)          # the dumps read the plain oracle (the recipes set the rule themselves)
     if a.capture:
-        pan, w0 = os.path.join(ROOT, 'start_scene.state'), os.path.join(ROOT, 'saves', 'ow_w0.state')
+        pan, w0 = os.path.join(ROOT, 'saves/field_re/start_scene.state'), os.path.join(ROOT, 'saves', 'ow_w0.state')
     else:
         pan, w0 = recipe('ow_intro_pan'), recipe('ow_nav_w0')
     saves = os.path.join(a.root, 'saves')

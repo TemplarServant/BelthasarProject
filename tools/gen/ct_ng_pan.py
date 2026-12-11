@@ -8,8 +8,8 @@ instant: f0 gives the BG1/BG2 scroll words $20/$26 and the stepper cells $E3/$E7
 (field.c), and the first frame whose $0100 reads $010F is where the cutscene's own script requests the next location
 (C2:1150 `$0100 = 010F`) -- the pan's length.
 
-Default: the recipe ow_intro_pan (it stands in for the owner's start_scene.state; tools/recipes/ow_intro_pan.json says
-why it is one frame before the capture). --capture start_scene.state reads the original capture instead.
+Default: the recipe ow_intro_pan (it stands in for the owner's saves/field_re/start_scene.state; tools/recipes/ow_intro_pan.json says
+why it is one frame before the capture). --capture saves/field_re/start_scene.state reads the original capture instead.
 """
 import argparse
 import os
@@ -24,7 +24,7 @@ OUT = os.path.join(ROOT, 'src', 'data', 'ct_ng_pan.h')
 REGS = '7E0100:2,7E0020:2,7E0026:2,7E00E3:1,7E00E7:1'
 
 HEADER = """\
-// The new-game 1000 A.D. overworld intro (loc 496): the STARTING camera of start_scene.state -- the same capture
+// The new-game 1000 A.D. overworld intro (loc 496): the STARTING camera of saves/field_re/start_scene.state -- the same capture
 // instant as the intro object snapshot the world blob carries (introSnap) -- and the pan's length.
 //   $20 = {x:04X}, $26 = {y:04X} (BG1/BG2 scroll), cells $E3 = {e3:02X}, $E7 = {e7:02X}       (--monitor at f0)
 //   the cutscene's own script requests loc $10F at frame {n}              (C2:1150 `$0100 = 010F`, C2:1163 `$027C = 02`)
@@ -45,7 +45,7 @@ def word(s):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--capture', metavar='STATE', help='read this state (e.g. start_scene.state) instead of the recipe')
+    ap.add_argument('--capture', metavar='STATE', help='read this state (e.g. saves/field_re/start_scene.state) instead of the recipe')
     ap.add_argument('--out', default=OUT)
     a = ap.parse_args()
     state = a.capture or recipe('ow_intro_pan')

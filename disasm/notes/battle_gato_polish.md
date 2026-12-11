@@ -239,13 +239,13 @@ palette-flash (moveset §B.2, the C1/CC boundary); acceptable, could be softened
 
 ## Scratchpad artifacts (NOT committed)
 Dir `%TEMP%/claude/…/e5608df4-…/scratchpad/polish/`:
-- Oracle `../ct_ae.exe`; states `../gato_press_action.state`.
+- Oracle `../ct_ae.exe`; states `../saves/battle_re/gato_press_action.state`.
 - `hold_facing.txt` (item-1 facing/mode/pos timeline), `our_facing.txt`/`our_song.txt`/`our_trace.txt`/
   `mixed.txt` (our-engine FACETRACE/MVTRACE/TRACE runs), `mash_trace.txt` (flurry fires).
 - `our_song1150.png`+`oracle_song.png` (item-2 song render compare), `our_song3_marle.png` (varying height),
   `flurry_814.png`/`flurry_819.png` (item-4 retract vs fist-flash), `pc_*.raw.oam`/`on_*.raw.oam` (item-3 Marle
   flinch onset OAM).
-- Repro: item1 `ct_ae.exe --monitor "96DE:8,974A:8,9877:1,A013:1,1D12:1,1D29:1" --from gato_press_action.state
+- Repro: item1 `ct_ae.exe --monitor "96DE:8,974A:8,9877:1,A013:1,1D12:1,1D29:1" --from saves/battle_re/gato_press_action.state
   --btnscript "100:8,0:1450" --diff`; ours `CT_BATTLE_SCRIPT="n:1300" CT_BATTLE_FACETRACE=1 ct_field_ae.exe
   --battletest --assets ct_assets.dat`. item2 `CT_BATTLESHOT_AT=1150 CT_BATTLESHOT=out.raw` +
   `ct_ae.exe --peek … --btnscript "100:8,0:1282"`. item3 `--peek … "100:8,0:<f>"` + OAM decode (tools/ctlib/oam).

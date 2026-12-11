@@ -3,7 +3,7 @@
 Closes `battle_anim_engine.md` §B.4 (the pinned span constants → emergent) and the standing boundary
 `battle_interp_verify.md` T2.C/RESIDUAL ("the span total does NOT emerge" / "per-opcode `03/06` playback
 durations remain the anim-engine boundary"). **Zero invention** — every field byte-cited (`tools/romdis.py`,
-flat = `(bank−0xC0)<<16|addr`) and every timing oracle-confirmed on `gato_press_action.state` +
+flat = `(bank−0xC0)<<16|addr`) and every timing oracle-confirmed on `saves/battle_re/gato_press_action.state` +
 `crono_crit_ready.state` (`ct_probe.exe = build/ct.exe`, `--monitor … --diff --writer`; ⚠ 2-byte regions print
 **byte-swapped**, `5DBD=8B7B` = pointer `0x7B8B`).
 
@@ -398,7 +398,7 @@ port (§6.2) — it is unblocked structurally and gated only on the pose engine 
 ## SCRATCHPAD ARTIFACTS (paths for the caller; NOT committed)
 
 Dir: `%TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/9e84b785-…/scratchpad/`
-- `ct_probe.exe` (= build/ct.exe). Base states: repo `gato_press_action.state`, scratch `crono_crit_ready.state`.
+- `ct_probe.exe` (= build/ct.exe). Base states: repo `saves/battle_re/gato_press_action.state`, scratch `crono_crit_ready.state`.
 - `span_ledger.txt` — gate timeline (`A013/9876/A3D1/9877/5DFD:16/A124:12/5D9D`) over the ledger mash, all 6 spans.
 - `cursor_trace.txt` / `cur2.txt` — main(Y0=`5DBD`) + exec(Y3=`5DC9`) cursors + sync, GATO-A/PC-melee/GATO-B.
 - `dumpscripts.py` / `dec.py` — the ROM script dumper + the jump-table-driven decoder (all 6 scripts, every track).

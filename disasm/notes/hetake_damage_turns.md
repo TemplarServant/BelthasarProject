@@ -389,7 +389,7 @@ re-deriving applies here too.
   *partially derived*; F4's IP mechanics (advance-by-`FD/BA4A[op]`) ARE proven.
 * **The oracle's exact enemy TURN count** (as opposed to executed ops) was not counted, so the
   op-00 : op-01 ratio (7 : ~17 over 4200 frames) is an execution ratio, not a per-turn probability.
-* **GATO's post-fix damage numbers were not re-measured** on `gato_press_action.state`; the identity
+* **GATO's post-fix damage numbers were not re-measured** on `saves/battle_re/gato_press_action.state`; the identity
   argument in §3 is a table/script reading, not a fresh oracle run. Do that before re-pinning.
 * `--battletest`'s harness ends the battle at f4000 regardless of `CT_BATTLE_SCRIPT="n:9000"`; the
   lock was therefore observed over 1100 frames, not indefinitely. Cause of the cap: **NOT DERIVED**.

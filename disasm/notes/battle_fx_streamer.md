@@ -61,14 +61,14 @@ OAM rendered from its VRAM/CGRAM, identity OAM→fb transform). Pinned: `field-b
 `--battletest` dispatches Cyclone at f250 (pin "techtrace f250"), so **rel = h->frames − actStart = peek_frame −
 439**, and the whirlwind is live **rel 60..201** (peek-f499..640), inside the 313f span; popup born rel 227.
 An OBJ at OAM (x,y) lands at our fb (x,y) directly (identity — verified against the cyc_f600 fb, GATO/Crono/
-whirlwind all align). Regen: `tools/_gen_battlefx_whirl.py` (patches gato_press_action.state $2837|=0x80, drives
+whirlwind all align). Regen: `tools/_gen_battlefx_whirl.py` (patches saves/battle_re/gato_press_action.state $2837|=0x80, drives
 the oracle, extracts tiles/pal/table).
 
 ---
 
 ## 0 — THE ORACLE LEDGER (Cyclone cast, `gato_cyclone.state`, all measured)
 
-`gato_cyclone.state = gato_press_action.state + $2837|=0x80` (Crono learns Cyclone — the tech-slice patch).
+`gato_cyclone.state = saves/battle_re/gato_press_action.state + $2837|=0x80` (Crono learns Cyclone — the tech-slice patch).
 Driver `--btnscript "100:8,0:372,20:2,0:12,100:2,0:12,100:2,0:12,100:2,0:330"` (Down→Tech, A, A, A). Freeze
 f438→f751 = **313f** (the pinned `CT_SPAN_PC_TECH_CYCLONE`).
 
@@ -357,7 +357,7 @@ popup. This is the "assembly-3 is generic, the SHEET is per-tech" law the whirl 
 ### 8.2 The oracle ledger (source `ice_precast.state` — the mid-battle Ice-queued gato_ice cast)
 
 Driving `ice_precast.state` forward (Ice already queued → dispatches with **zero input**, more deterministic
-than a menu btnscript; the whirl's `gato_press_action.state` base is equally non-committed):
+than a menu btnscript; the whirl's `saves/battle_re/gato_press_action.state` base is equally non-committed):
 
 ```
 peek-f26  $AE93 → 0x0B      Ice tech id staged (dispatch, C1/BBB1)
@@ -510,7 +510,7 @@ inside the visible window (constant, measured).
 
 ## SCRATCHPAD ARTIFACTS (paths for the caller; NOT committed)
 Dir: `%TEMP%/claude/C--Users-…-9e84b785-…/scratchpad/`
-- `ct_probe.exe` (= build/ct.exe). Base `gato_cyclone.state` (= repo `gato_press_action.state` + `2837=80`).
+- `ct_probe.exe` (= build/ct.exe). Base `gato_cyclone.state` (= repo `saves/battle_re/gato_press_action.state` + `2837=80`).
 - `cyc_f{288,480,540,560,580,600,620,650,665}.raw` (+ `.wram/.vram/.oam`) — the peek captures; `cyc_f*.png`
   (fb2png), `cyc_f600_zoom.png` (the clean whirlwind).
 - `oam_decode.py` (OAM/CGRAM decoder + content-diff), `decode_ce.py` (the CE anim-script decoder w/ the

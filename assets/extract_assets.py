@@ -684,7 +684,7 @@ def pack_world(rom, T):
     (ambient $0B30 script pc=06CD) and its fair-balloon evolution, or the pan shows no gulls and
     no balloons. A plain --navworld capture lands after the gull tree has retired (only the
     pc=0E81 stub remains). Capture from the intro state instead:
-      ct.exe --peek start_scene.state s.bin --btnscript "0:1"  &&  cp s.bin.wram saves/ow_w0.live.wram
+      ct.exe --peek saves/field_re/start_scene.state s.bin --btnscript "0:1"  &&  cp s.bin.wram saves/ow_w0.live.wram
     (field.c's +0F-based gull/balloon draw classes assume this tree, which sets +0F=0xB0|pal*2)."""
     for n in range(8):
         wp, vp = 'saves/ow_w%d.live.wram' % n, 'saves/ow_w%d.live.vram' % n

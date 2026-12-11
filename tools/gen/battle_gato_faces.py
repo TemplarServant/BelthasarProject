@@ -23,7 +23,7 @@ battle, then nothing -- GATO acts un-hit and walks, battle_pc_approach_facing.md
 The frames (peek frames from the state, "100:8,0:N-8"): the idle control _gidle400 = f400; left = f749 (the walk
 toward Marle, f739-779); up = f813 (the return walk up -- the same cells and tile sheet as the corpus' gm_60, from
 another capture of the return walk); right = f902. They give the same cells and OBJ sheet 0x00-0x9F as the corpus
-captures above, from gato_press_action.state and from the recipe alike.
+captures above, from saves/battle_re/gato_press_action.state and from the recipe alike.
 """
 import os, sys, hashlib, subprocess
 sys.path.insert(0, 'tools')

@@ -7,7 +7,7 @@ r"""A PC physical attack runs its own bank-CE script on the anim interpreter, gr
 C1/432C loads the physical exactly as C1/4617 loads a tech: $9877 = CD/4000 (far) / CD/4007 (close) / CD/400E (crit,
 `$AE9B` bit 7) [char], the script CD/5EC6[$9877] in bank CE, and its op 01 ends the action (C1/40CE). Three scenarios:
 
-  press   the cartridge: gato_press_action.state, A held 20 of every 60 frames. Crono's slash twice (sel 00: the op-18
+  press   the cartridge: saves/battle_re/gato_press_action.state, A held 20 of every 60 frames. Crono's slash twice (sel 00: the op-18
           grid walk, the weapon sounds 7C/7D, the return super CE/D776 with its zero-step `98 02 19` from home and, the
           second time, a real slide home) and Marle's crossbow crit twice (sel 0F: the bolt's second flight from the
           point op 44 stores). The port: gato_t0.raw.wram, A pressed every 41 frames.
@@ -40,20 +40,20 @@ def port_press_script():
 
 # Under the rule (CT_ORACLE_NMION_HOLD=1 + CT_ORACLE_IFAST=1, CLAUDE.md) the cartridge is the rule's oracle: + the virtual
 # beam (tools/gato_logical_cmp.py says why -- with every CPU cycle free the real beam stands while the CPU works). Its
-# boot from gato_press_action.state (the field before GATO, as gato_wait: C1/0000 at f222 in every model) reaches the band
+# boot from saves/battle_re/gato_press_action.state (the field before GATO, as gato_wait: C1/0000 at f222 in every model) reaches the band
 # seed 17 frames sooner (`$CA1E = FF` f279 against f296, the first iteration head f355 against f372), so the presses
 # after the one that starts the fight come LEAD frames sooner: the same fight at the same moments, 17 frames earlier.
 RULE = os.environ.get('CT_ORACLE_NMION_HOLD', '1') != '0' and os.environ.get('CT_ORACLE_IFAST', '1') != '0'
 LEAD = 17 if RULE else 0
 
 SCEN = {
-    'press': dict(state='gato_press_action.state', input=press_script(70, LEAD), frames=1880, poke=None, pre=0,
+    'press': dict(state='saves/battle_re/gato_press_action.state', input=press_script(70, LEAD), frames=1880, poke=None, pre=0,
                   argv=['--battletest', 'saves/battle_re/gato_t0.raw.wram'],
                   env=dict(CT_BATTLE_SCRIPT=port_press_script(), CT_BATTLE_DEBUGEND='1800')),
     'crit': dict(state='saves/battle_re/bat3crit.state', input=','.join(['100:8,0:8'] * 16), frames=210, poke=None, pre=0,
                  argv=['--scene', '19', '--battletest', 'saves/battle_re/forest_pre.raw.wram'],
                  env=dict(CT_BATTLE_SCRIPT='n:20,a:1,n:3,a:1,n:400', CT_BATTLE_DEBUGEND='400', CT_BATTLE_CRITRATE='255')),
-    'nocrit': dict(state='gato_press_action.state', input=press_script(20), frames=800, poke='5E72=00,5EF2=00', pre=300,
+    'nocrit': dict(state='saves/battle_re/gato_press_action.state', input=press_script(20), frames=800, poke='5E72=00,5EF2=00', pre=300,
                    argv=['--battletest', 'saves/battle_re/gato_t0.raw.wram'],
                    env=dict(CT_BATTLE_SCRIPT=port_press_script(), CT_BATTLE_DEBUGEND='900', CT_BATTLE_CRITRATE='0')),
 }

@@ -756,7 +756,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "DEMO8_mvfix.state",
+      "path": "saves/field_re/DEMO8_mvfix.state",
       "used_by": [
         "vmdiff-DEMO8"
       ],
@@ -768,7 +768,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "S5_mvfix.state",
+      "path": "saves/field_re/S5_mvfix.state",
       "used_by": [
         "vmdiff-S5"
       ],
@@ -792,7 +792,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "bedslide.state",
+      "path": "saves/field_re/bedslide.state",
       "used_by": [
         "vmdiff-bedslide",
         "vmdiff-withpos-bedslide"
@@ -1528,7 +1528,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "gato_press_action.state",
+      "path": "saves/battle_re/gato_press_action.state",
       "used_by": [
         "battle-pc-marle-far-vs-logical-oracle",
         "battle-pc-physical-vs-logical-oracle"
@@ -1541,7 +1541,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "im_so_sorry.state",
+      "path": "saves/field_re/im_so_sorry.state",
       "used_by": [
         "vmdiff-im_so_sorry"
       ],
@@ -4507,7 +4507,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "start_scene.state",
+      "path": "saves/field_re/start_scene.state",
       "kind": "lake_state",
       "regenerable": true,
       "how": "tools/fixtures.py (recipe ow_intro_pan): the new game's 1000 A.D. overworld pan (loc 1F0) at the capture's camera",
@@ -5309,7 +5309,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "two_member.state",
+      "path": "saves/field_re/two_member.state",
       "used_by": [
         "follower-conga-2member"
       ],
