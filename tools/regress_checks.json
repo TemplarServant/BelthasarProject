@@ -49985,6 +49985,58 @@
       ]
     },
     {
+      "name": "battle-tech-life-revives-a-dead-ally-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_ab.py",
+        "tech",
+        "0",
+        "5"
+      ],
+      "env": {},
+      "expect": [
+        "tech char0 #5: cartridge up c746 span 467 | port up p746 span 467 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px"
+      ],
+      "pin": [
+        "^tech char0 #5: "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "Crono's Life on a dead ally, in GATO's fight: the span, the revive and every picture are the rule's cartridge's",
+      "notes": "THE REVIVES RUN (2026-12-11): the singles' census took no action for 06 (Crono's Life) and 10 (Marle's Life 2) on either side -- with nobody down the tech's A opens no target (`$9609` stays 0, cartridge and port alike). tools/battle_ab.py tech_pokes stages the caster and one ally down (the sheet's curHP 0, status $80, as the item harness's dead Marle), and the tech is taken on the default target: the ally's status clears at the dispatch and the HP lands at the span's end, on the cartridge's frames, every thumbnail at the fight's one lag."
+    },
+    {
+      "name": "battle-tech-life2-revives-a-dead-ally-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_ab.py",
+        "tech",
+        "1",
+        "7"
+      ],
+      "env": {},
+      "expect": [
+        "tech char1 #7: cartridge up c766 span 617 | port up p766 span 617 | effect SAME; picture lag +1: 0 differing frame(s), worst 0 px"
+      ],
+      "pin": [
+        "^tech char1 #7: "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "Marle's Life 2 on a dead ally, in GATO's fight: the span, the revive and every picture are the rule's cartridge's",
+      "notes": "THE REVIVES RUN (2026-12-11): the singles' census took no action for 06 (Crono's Life) and 10 (Marle's Life 2) on either side -- with nobody down the tech's A opens no target (`$9609` stays 0, cartridge and port alike). tools/battle_ab.py tech_pokes stages the caster and one ally down (the sheet's curHP 0, status $80, as the item harness's dead Marle), and the tech is taken on the default target: the ally's status clears at the dispatch and the HP lands at the span's end, on the cartridge's frames, every thumbnail at the fight's one lag."
+    },
+    {
       "name": "battle-sim-combo-47-area-shape-vs-rule-cartridge",
       "argv": [
         "python",
@@ -52037,7 +52089,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 664 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 666 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
