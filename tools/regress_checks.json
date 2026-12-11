@@ -49985,6 +49985,42 @@
       ]
     },
     {
+      "name": "battle-work-bytes-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_work_bytes_cmp.py",
+        "-j3"
+      ],
+      "env": {},
+      "expect": [
+        "work-bytes: crono-attack: 700 frames compared, 0 differ",
+        "work-bytes: crono-tech-0: 900 frames compared, 0 differ",
+        "work-bytes: marle-heal: 900 frames compared, 0 differ",
+        "work-bytes: tonic: 800 frames compared, 0 differ",
+        "work-bytes: attack-with-marle: 1100 frames compared, 0 differ"
+      ],
+      "pin": [
+        "^work-bytes: "
+      ],
+      "tier": "full",
+      "timeout_s": 1500,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "five actions in GATO's fight: $AE91-$AE99, the damage word $AD89, the roles $A014.. and $A013 are the rule's cartridge's on every frame",
+      "notes": "THE BATTLE'S WORK BYTES (docs/ROADMAP.md B4, 2026-12-11). The roadmap listed `$AE91`/`$AE96`, `$A014..`, `$AD89`, `$AE95`/`$AE99` as unwritten on some paths. Measured frame by frame against the rule's cartridge over an attack, a damaging tech, a heal, a Tonic and a two-member attack: `$AE91-$AE99` and `$A014-$A01C` were already the cartridge's; `$AD89`, the damage word, was not written (cartridge 09 / 11 / 0E after each hit, FFCE / FFD2 after a restore; port 00, or the last status stage's). The cartridge writes it at C1/DCAD (DCEA `STA $AD89`, DCF0-DCF6 `LDX $AD89 / BNE / INX / STX $AD89`) and C1/EBF8 negates it in place for a restore (EC03-EC0C) before the slot `$B328,Y` takes it. Fixed in src/battle_formula.c (battleDcadStore, battleStageEBF8). The same comparison over every single tech, every dual and triple and every consumable (134 runs, not in this check): 132 identical; Ayla's Charm (2D) and the dual 51 run a different action AFTER theirs on the two sides (the cartridge a second 2D at f1027 / 51 at f1151, the port GATO's) -- the fight's order after a Charm, open, not this item's bytes. NOT CLOSED: C1/E8E2's miss stages `$AD89` as it stands under the no-apply flag 20; the port's slot takes 0. (The store at C1/DCAD's place is not graded apart: in these five actions C1/EBF8's store lands on the same frame with the same word, and a mutation taking only the first survives.)",
+      "mutations": [
+        {
+          "file": "src/battle_formula.c",
+          "find": "  battlePutW16(s, 0xAD89, value & 0xFFFF);                         // (EC0C",
+          "replace": "  /* MUT */                                                        // (EC0C",
+          "why": "C1/EBF8 negates $AD89 in place for a restore: the word stays FFCE after a Tonic"
+        }
+      ]
+    },
+    {
       "name": "battle-action-exit-clears-the-objects-before-the-wipe-vs-rule-cartridge",
       "argv": [
         "python",
@@ -50107,6 +50143,82 @@
           "find": "  if (y < 0) return;                                               // FAED",
           "replace": "  return;   /* MUT: CF/FAE2 off */",
           "why": "without CF/FAE2 the stolen Tonic never reaches the bag $1580 and `$A0B5` stays set"
+        }
+      ]
+    },
+    {
+      "name": "battle-enemy-name-box-idle-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/enemy_name_box_cmp.py",
+        "idle",
+        "94,C2,D4,DB,E7,8E,BC"
+      ],
+      "env": {},
+      "expect": [
+        "namebox: idle enemy 94: 1220 frames compared, 0 differ; actions 0, ids posted 02",
+        "namebox: idle enemy C2: 1220 frames compared, 0 differ; actions 0, ids posted 42 41 30 31 32 33",
+        "namebox: idle enemy D4: 1220 frames compared, 0 differ; actions 0, ids posted 42 41 30 31 32 33",
+        "namebox: idle enemy DB: 1220 frames compared, 0 differ; actions 0, ids posted AD 02",
+        "namebox: idle enemy E7: 1220 frames compared, 0 differ; actions 0, ids posted B3",
+        "namebox: idle enemy 8E: 1220 frames compared, 0 differ; actions 3, ids posted 98 96 97",
+        "namebox: idle enemy BC: 1220 frames compared, 0 differ; actions 2, ids posted 44 42 41"
+      ],
+      "pin": [
+        "^namebox: idle enemy "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "seven enemies' tech names and message-only turns open, dwell and close on the rule's cartridge's frames",
+      "notes": "ROADMAP B8 RE-MEASURED (2026-12-11; disasm/notes/battle_yakra.md sec. 4). The enemy tech's name box (CD/0033 -> CD/0295) on GATO's fight with the formation's id `$1111` poked on both sides, 1500 frames, `$CE17/$CE18`, `$CCEB-$CCED`, `$A013`, `$AEE3` per frame from f280. The sweep of all 256 ids: nobody pressing 254 identical (81 post a name), Crono attacking 254 on these bytes (13 post a name only when hit); the others are the battle exit's release (36 idle, 9C attacked: not reproduced, battle_exit_fade_poll.md) and the empty-slot id FF. This check pins a few of them: idle the message-only turns (94 C2 D4 DB E7: a box and no action in the window) and two enemies with three names (8E BC); attack five whose name comes only with the counter (08 0A 39 65 A7). The render C2/0009 is NMI-on CPU work, free under the rule (tools/yakra_cmp.py: 0/2/10/170 both sides).",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  if (t == 10) {                                                   // CD/02B8-02C4",
+          "replace": "  if (t == 11) {   /* MUT: the dwell a frame late */",
+          "why": "CD/02B8-02C4: the dwell `$CCEB` and the shown id `$CE17` land on the tenth frame after the post"
+        }
+      ]
+    },
+    {
+      "name": "battle-enemy-name-box-attack-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/enemy_name_box_cmp.py",
+        "attack",
+        "08,0A,39,65,A7"
+      ],
+      "env": {},
+      "expect": [
+        "namebox: attack enemy 08: 1220 frames compared, 0 differ; actions 2, ids posted 08",
+        "namebox: attack enemy 0A: 1220 frames compared, 0 differ; actions 2, ids posted 9D 9F 9C",
+        "namebox: attack enemy 39: 1220 frames compared, 0 differ; actions 2, ids posted 2A",
+        "namebox: attack enemy 65: 1220 frames compared, 0 differ; actions 3, ids posted 10",
+        "namebox: attack enemy A7: 1220 frames compared, 0 differ; actions 2, ids posted 1E"
+      ],
+      "pin": [
+        "^namebox: attack enemy "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "five enemies' counter names open, dwell and close on the rule's cartridge's frames",
+      "notes": "ROADMAP B8 RE-MEASURED (2026-12-11; disasm/notes/battle_yakra.md sec. 4). The enemy tech's name box (CD/0033 -> CD/0295) on GATO's fight with the formation's id `$1111` poked on both sides, 1500 frames, `$CE17/$CE18`, `$CCEB-$CCED`, `$A013`, `$AEE3` per frame from f280. The sweep of all 256 ids: nobody pressing 254 identical (81 post a name), Crono attacking 254 on these bytes (13 post a name only when hit); the others are the battle exit's release (36 idle, 9C attacked: not reproduced, battle_exit_fade_poll.md) and the empty-slot id FF. This check pins a few of them: idle the message-only turns (94 C2 D4 DB E7: a box and no action in the window) and two enemies with three names (8E BC); attack five whose name comes only with the counter (08 0A 39 65 A7). The render C2/0009 is NMI-on CPU work, free under the rule (tools/yakra_cmp.py: 0/2/10/170 both sides).",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  if (t == 10) {                                                   // CD/02B8-02C4",
+          "replace": "  if (t == 11) {   /* MUT: the dwell a frame late */",
+          "why": "CD/02B8-02C4: the dwell `$CCEB` and the shown id `$CE17` land on the tenth frame after the post"
         }
       ]
     },
@@ -52163,7 +52275,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 668 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 671 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 671 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

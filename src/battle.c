@@ -2989,8 +2989,8 @@ void battleReactiveCounterTick(CtBattleHost* h, int decodeOnly) {
 // on expiry battleArrive opens the deferred dispatch. Held while another window animates.
 // The enemy tech's name box: CD/0033 -> CD/0295, JSL'd by the op-02 turn (C1/9B35) and op 0F's (C1/9E63) with A = the
 // id, inside the turn, before C1/4058 (`$020D-$020F := CC:CBC9`; nothing more when `$CE17` already holds the id). From
-// the decision frame D: $CCEC = 10 at D + C + 2, $CCEB and $CE17 at D + C + 10, C1/4058 at D + C + 11; C = C2/0009's
-// render, not priced (oracle_logical_frames.md sec. 2). Returns the frames the turn is held. battle_yakra.md sec. 4.
+// the decision frame D: $CCEC = 10 at D + 2, $CCEB and $CE17 at D + 10, C1/4058 at D + 11 (C2/0009's render is NMI-on
+// CPU work: no frames under the rule, CLAUDE.md). Returns the frames the turn is held. battle_yakra.md sec. 4.
 static int battleNameBoxPost(CtBattleHost* h, int id) {
   uint8_t* s = h->mem;
   s[0xCD1D]++;                                                     // CD/0295
@@ -3004,7 +3004,7 @@ static int battleNameBoxPost(CtBattleHost* h, int id) {
   battleMsgVwfRun(h, 0x40);                                        // CD/027C-0282: `LDA #40 / STA $0213 / JSL C2/0009`
   h->nameBoxT = 0;
   if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "namebox f%d post id=%02X (CD/0295, CC:CBC9)\n", h->frames, id);
-  return 11;                                                       // 2 (CD/3E7D x2) + 8 (CD/3E3B) + 1 (CD/3E75); C unpriced
+  return 11;                                                       // 2 (CD/3E7D x2) + 8 (CD/3E3B) + 1 (CD/3E75)           
 }
 static void battleNameBoxFrame(CtBattleHost* h) {
   uint8_t* s = h->mem;

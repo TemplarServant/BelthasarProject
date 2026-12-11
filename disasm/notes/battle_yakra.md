@@ -47,7 +47,7 @@ finished (`$A19D`) -> stop; the tile 16 px ahead on `$7BFD` has bits C0 -> stop;
 (C1/67E2) arms every `$A018` member; tracks >= 8 (C1/6883) the effect object `$A2B6` on `$A342 / $A355 / $A644 /
 $A1E0`, its point `$A240 / $A250`. Track 4 is named, not ported (no script this port reaches runs it there).
 
-## 4. The enemy tech's NAME BOX (CD/0033 -> CD/0295) -- ported but for C2/0009's render time
+## 4. The enemy tech's NAME BOX (CD/0033 -> CD/0295) -- ported; the cartridge's on every enemy (2026-12-11)
 
 C1/9A3D (the op-02 turn) ends `LDX $B1D2 / LDA $CC0001,X / BEQ / JSL CD/0033` (C1/9B2A); op 0F (C1/9E63) the same.
 `$B1D2` walks the record: +1 the tech, +2, then +1 for each zero second-target byte (C1/9A9C, C1/9AC2), so
@@ -69,7 +69,31 @@ failed holds: 1,002,430 - n * (F - I) < 357,368 gives 3 with I = 114k, and 309k 
 price needs W (the VWF walk -- src/menu_cost.c prices C2/58B2 -> C2/5DC4 already, but not the dictionary codes, which
 switch to `$30 = 1` at C2/58D4-58FA and run C2/5BF5..5C3C) AND I (the battle NMI's cost in each spanned frame).
 
-**Ported (2026-09-26 b):** battle.c `battleNameBoxPost` (C1/9B2A's read in `battleAiTurn`, CD/0295's head and CD/025E's bytes, posted at the think arm) and `battleNameBoxFrame` (the 11 waits: the band on the 2nd, the dwell on the 10th), D1/E7EC's `$CE17 = FF`, the boot's `$CE16/$CE17 = FF` (D1/F28A-F28D); field.c draws CC:CBC9[`$020C`] (`fieldCtDecodeAt`, the `$DE:FA00` dictionary) in the message window while `$CCEC = 10`. Graded: post/band/dwell/close 0/2/10/170 from the turn against the cartridge's 0/5/13/173 -- C = 3 unpriced. Not ported: op 0F's message-only turn (C1/9E63 -> no action, the box still holds the turn), a name after a non-zero second-target byte (C1/AC14), the reactive counter's techs.
+**Ported (2026-09-26 b):** battle.c `battleNameBoxPost` (C1/9B2A's read in `battleAiTurn`, CD/0295's head and CD/025E's bytes, posted at the think arm) and `battleNameBoxFrame` (the 11 waits: the band on the 2nd, the dwell on the 10th), D1/E7EC's `$CE17 = FF`, the boot's `$CE16/$CE17 = FF` (D1/F28A-F28D); field.c draws CC:CBC9[`$020C`] (`fieldCtDecodeAt`, the `$DE:FA00` dictionary) in the message window while `$CCEC = 10`. Graded then: post/band/dwell/close 0/2/10/170 from the turn against the cartridge's 0/5/13/173 -- C = 3 unpriced.
+
+**Under the rule C is 0 (2026-10-01).** C2/0009's render is NMI-on CPU work between two waits, which costs no frames
+on either side (CLAUDE.md, "NMI-on work never costs frames"): `tools/yakra_cmp.py` reads 0/2/10/170 on both sides and
+13 frames from the tech's turn to `$A013`. Nothing is left to price.
+
+**The three parts once listed as not ported are ported** (src/battle_ai.c `aiTurnMsg`, src/battle.c's four
+`battleNameBoxPost` sites): a message-only turn (the handlers that reach CD/0033 with no action -- the box holds the
+turn, `enMsgHold`), a name after a non-zero second-target byte (C1/AC14, `aiAC14`), and a counter's name (C1/8671's
+loop, `ctrMsgHold`).
+
+**Measured on every enemy id, 2026-12-11** (`tools/enemy_name_box_cmp.py`: GATO's fight with the formation's id
+`$1111` poked on both sides, 1500 frames, `$CE17/$CE18`, `$CCEB-$CCED`, `$A013`, `$AEE3` per frame from f280):
+
+| drive | enemies | identical | post a name | of which |
+|---|---|---|---|---|
+| nobody presses | 256 | 254 | 81 | 7 with a box and no action in the window (94 C2 D1 D4 DB E7 F3) |
+| Crono attacks as his menu opens | 256 | 253 | 88 | 13 post a name only when hit (08 0A 39 40 65 7D 85 95 A1 A2 A7 B5 C9) |
+
+The enemies that differ, each triaged: **36** idle (the party falls at f1084; the fight hands back to the field at
+f1459 on the cartridge, f1461 on the port) and **9C** attacked (the same hand-back, f1303 against f1302) are the battle
+exit's release, which follows the SPC fade lattice and is not reproduced (battle_exit_fade_poll.md; CLAUDE.md, "Random
+rolls moved by a timing artefact are timing"); **FF** idle is no enemy at all (the id that marks an empty slot): the
+cartridge idles, the port posts CE:EF11's message 06 every 194 frames -- no formation of the game holds only empty
+slots, not pursued. **F7** attacked is not the box: the sweep also watched `$AE93`, which a counter that ends in no action leaves at 01 for 28 frames on the cartridge (f817-f844, `$AE91-$AE93` = 06 01 01) and the port does not write -- the turn's work bytes (ROADMAP B4's class), the box's bytes identical. Checks `battle-enemy-name-box-idle-vs-rule-cartridge` and `-attack-`.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
