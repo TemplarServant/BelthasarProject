@@ -52275,7 +52275,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 671 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 671 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 671 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
