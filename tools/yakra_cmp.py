@@ -17,9 +17,9 @@ Graded:
     track's cursor $5DBD + 4t (CT_BATTLE_ASCIP), and the span to $A013's fall. The needles fly on op A2 (C1/6751, walk
     until the grid ahead blocks) and slide to their siblings (`12 1E` -- C1/77EC, effect object k = mode - 1C);
   * the CD/0033 name box ("NeedleSpin / Yakra's needle attack.", table CC:CBC9[06]): the tech's turn -> $A013 gap, and
-    from the turn the post ($CE18), the band ($CCEC = 10), the dwell ($CE17, $CCED) and the close ($CE17 = FF). The
-    cartridge's are 3 frames later from the band on: C2/0009's render, CPU time the port does not price (battle_yakra.md
-    sec. 4).
+    from the turn the post ($CE18), the band ($CCEC = 10), the dwell ($CE17, $CCED) and the close ($CE17 = FF): 0, 2,
+    10 and 170 frames on both sides. (C2/0009's render is NMI-on CPU work, free under the rule: battle_yakra.md sec. 4.
+    Before the rule the cartridge's were 3 frames later from the band on.)
 Under the rule (CT_ORACLE_NMION_HOLD=1 + CT_ORACLE_IFAST=1): the rule's oracle (+ CT_ORACLE_VIRTUAL_BEAM=1), the fixture's
 offset 221 and the same window from the rule's first iteration head (f355 .. f1272) -- tools/gato_logical_cmp.py says why.
 """
