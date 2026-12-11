@@ -13,5 +13,8 @@ extern int gPassFeetFrame;
 void battleAscPmBlockService(CtBattleHost* h);
 void battleAscArm(CtBattleHost* h, int sel, int isTech, int isPcSide);
 void battleAscTick(CtBattleHost* h, int rel);
+void battleFxAnimTableLoad(CtBattleHost* h);
+extern uint16_t gOamPosScript;
+void battleRoleVictims(uint8_t* s);
 
 #endif

@@ -7,16 +7,7 @@
 #include "battle.h"
 #include "rom_verify.h"
 #include "rom_census.h"
-#include "battle_internal.h"
-#include "battle_ai.h"
-#include "battle_effects.h"
-#include "battle_move.h"
-#include "battle_formula.h"
-#include "battle_hud.h"
-#include "battle_script.h"
-#include "battle_command.h"
-#include "battle_status.h"
-#include "battle_victory.h"
+#include "battle_module.h"
 
 // XP level-up and stat growth for one PC battle block, C1/F623 (F7B9 threshold, F871 HP/MP growth, the F633 core-stat
 // recompute; battle_victory_rewards.md). All writes are block-relative ($5E2D+seat*0x80), so the battle-end

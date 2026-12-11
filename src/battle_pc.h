@@ -15,5 +15,10 @@
 
 void battlePcAtkTick(CtBattleHost* h, int rel);
 void battlePcAtkRunTick(CtBattleHost* h);
+void battlePcAtkArm(CtBattleHost* h);
+void battlePcWalkArm(CtBattleHost* h, int cmb, int gx, int gy);
+int battlePcWalkTick(CtBattleHost* h);
+int battleSlideArmSteps(int lx, int ly, int gx, int gy, int speed, int* stepX, int* stepY);
+void battleGridF110(const uint8_t* s, uint8_t* g);
 
 #endif

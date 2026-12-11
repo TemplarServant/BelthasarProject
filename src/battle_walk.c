@@ -7,18 +7,7 @@
 #include "battle.h"
 #include "rom_verify.h"
 #include "rom_census.h"
-#include "battle_internal.h"
-#include "battle_ai.h"
-#include "battle_effects.h"
-#include "battle_move.h"
-#include "battle_formula.h"
-#include "battle_hud.h"
-#include "battle_script.h"
-#include "battle_command.h"
-#include "battle_status.h"
-#include "battle_victory.h"
-#include "battle_timing.h"
-#include "battle_walk.h"
+#include "battle_module.h"
 
 // C1/1C4A, the gather: a combatant's new pose into the WRAM sprite mirror (disasm/notes/battle_enemy_cells.md sec. 1),
 // so the walk that publishes a pose leaves the WRAM as the ROM does (docs/SHADOW_PROPOSAL.md S4). Entered with

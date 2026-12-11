@@ -78,19 +78,7 @@ const uint8_t* CtBattleDumpRom(long* lenOut) {
 const uint8_t* CtBattleRom(long* lenOut) { if (lenOut) *lenOut = gRomLen; return gRom; }
 
 #include "battle_rom.h"   // the offsets of the ROM tables the module reads
-#include "battle_internal.h"
-#include "battle_ai.h"
-#include "battle_effects.h"
-#include "battle_move.h"
-#include "battle_formula.h"
-#include "battle_hud.h"
-#include "battle_script.h"
-#include "battle_command.h"
-#include "battle_status.h"
-#include "battle_victory.h"
-#include "battle_timing.h"
-#include "battle_walk.h"
-#include "battle_pc.h"
+#include "battle_module.h"
 
 const uint8_t* CtBattleFieldEnemyRecs(void) {
   return gRom ? CtRomPtr(gRom, gRomLen, ROM_FIELD_RECS, 256 * 10) : NULL;   // (the table: CT_ASSET_TABLE)

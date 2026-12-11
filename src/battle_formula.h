@@ -24,5 +24,9 @@ int battleDissolvePackets(const CtBattleHost* h, int slot);
 void battleAdvanceDissolves(CtBattleHost* h);
 void battleEarlyDeathB762(CtBattleHost* h);
 int battleCounterPhase(const CtBattleHost* h);
+extern int gTailPend;
+void battleEnemyExecute(CtBattleHost* h, int atk, int n, const int* list);
+void battleShowRecordsClear(uint8_t* s);
+void battleRolesAtOpen(uint8_t* s);
 
 #endif

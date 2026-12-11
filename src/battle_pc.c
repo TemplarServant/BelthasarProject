@@ -8,19 +8,7 @@
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "tables/battle_trig.h"  // ctBattleFaceTab
-#include "battle_internal.h"
-#include "battle_ai.h"
-#include "battle_effects.h"
-#include "battle_move.h"
-#include "battle_formula.h"
-#include "battle_hud.h"
-#include "battle_script.h"
-#include "battle_command.h"
-#include "battle_status.h"
-#include "battle_victory.h"
-#include "battle_timing.h"
-#include "battle_walk.h"
-#include "battle_pc.h"
+#include "battle_module.h"
 
 // ---- PC attack route (battle_ai_interp.md sec. 11, 11b): the bank-CE engage choreography, on mvLive ----
 // Op 0x18's walker (handler C1/542D -> shared tail C1/5437 -> arm C1/5480 / controller C1/54C1): the grid build and

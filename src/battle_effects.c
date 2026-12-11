@@ -9,8 +9,7 @@
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "lz.h"          // ct_lz_decompress: the effect sheets and the swapped backgrounds
-#include "battle_internal.h"
-#include "battle_effects.h"
+#include "battle_module.h"
 
 // ---- The effect's sprites: the OBJ sheets (CD/1323, CD/1314 -> CD/1368) and the frame table $7E:4500 (C1/486A) ----
 // C1/45BB (PC tech), C1/4693 (enemy tech) and C1/476F (item) stage the same seven bytes and the three words they

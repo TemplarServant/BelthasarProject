@@ -21,5 +21,10 @@ void battleTurnCancelEx(CtBattleHost* h, int k, int dequeue, int poppedItem);
 int battleCantActAB30(CtBattleHost* h, int y);
 void battleForcedPhysicalOpen(CtBattleHost* h);
 void battleDisabledSweep883D(CtBattleHost* h);
+uint16_t battleW16(const uint8_t* s, int a);
+void battlePutW16(uint8_t* s, int a, int v);
+int battleRecIndexE89F(uint8_t* s, int y);
+void battleStatusStageEBF8(uint8_t* s, int y);
+void battleApplySlotsEC7F(CtBattleHost* h);
 
 #endif

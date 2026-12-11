@@ -15,12 +15,6 @@ int battleRng(uint8_t* s, const uint8_t* rom, int maxv);
 int battleLeadPc(const uint8_t* s);
 int battleAlive(const uint8_t* s, int idx);
 long aiFlat(int ptr16);
-void battleTechParticipants(uint8_t* s, const uint8_t* rom, int id);
-void battleAiActionHeader(uint8_t* s);
-int battleMul16(uint8_t* s, int c);
-int battleAtan2(int D3, int D4, int D5, int D6);
-int battleTrigMul(int angle, int scale);
-void battleMoveArm(CtBattleHost* h, int slot, int mode, int tgtCmb);
 int battleDeadFlagOne(uint8_t* s, int i, int lifeline);
 
 // ---- shared with battle_fx.c ----
@@ -105,7 +99,6 @@ int battleIsPc(int idx);
 int battleActStage3(CtBattleHost* h);
 int battleActLoadWait(CtBattleHost* h);
 int battleActPreroll(CtBattleHost* h);
-void battleFxAnimTableLoad(CtBattleHost* h);
 int battleFleeProgTraceOn(void);
 void battleFxSheetBuild(CtBattleHost* h, int X);
 
@@ -114,22 +107,14 @@ void battleFxSheetBuild(CtBattleHost* h, int X);
 // $1E00 mailbox and the host performs the `JSL $C7:0004`. ----
 #define CT_BATTLE_NL "\n"   /* one place for the trace newline */
 
-extern int gTailPend;
 extern int gEarlyDeath[8], gEarlyScan, gCtrStashed;
 
 int battlePresent(const uint8_t* s, int idx);
 void battleAtbRearm(uint8_t* s, int idx);
 void battleAtbLoad(uint8_t* s, int x);
-void battleOpen409C(CtBattleHost* h);
 void battleOpenPass40A3(CtBattleHost* h);
 void battleTrace(CtBattleHost* h, const char* ev);
-void battleEnemyExecute(CtBattleHost* h, int atk, int n, const int* list);
-void battleShowRecordsClear(uint8_t* s);
-void battleRolesAtOpen(uint8_t* s);
-void battlePcAtkArm(CtBattleHost* h);
-int battleActionSpan(CtBattleHost* h, int atk, int isTech);
 int battleSlotStaged(const uint8_t* s, int slot);
-extern uint16_t gOamPosScript;
 extern uint8_t gOamPreX[11], gOamPreY[11];   // the feet the compose's copy keeps
 extern const CtBattleHost* gOamPreOwner;
 extern int gOamPreF;
@@ -142,22 +127,12 @@ int battleRngCrit(uint8_t* s, const uint8_t* rom, int maxv);
 void battleTypewriterStep(CtBattleHost* h);
 void battleIterHead(CtBattleHost* h);
 void battleTechTrace(CtBattleHost* h, const char* ev, int seat);
-int battleTechCostScale(int acc, int c);
-int battleTechCostK(const uint8_t* rom, int id, int k);
-void battleMenuPass(CtBattleHost* h, int masha, const char* pass);
 int battleDamageFloor(int dmg);
 int battleEnemyBonusScale(int stat);
 void battleReactiveCounterTick(CtBattleHost* h, int decodeOnly);
-void battleRoleVictims(uint8_t* s);
 void battleKilledLatchAC5E(uint8_t* s);
 void battleDeathScanStores(CtBattleHost* h, int cmb);
 void battleDeathPalCopy(CtBattleHost* h, int slot);
-void battleRollDrop(CtBattleHost* h, int id);
-uint16_t battleW16(const uint8_t* s, int a);
-void battlePutW16(uint8_t* s, int a, int v);
-int battleRecIndexE89F(uint8_t* s, int y);
-void battleStatusStageEBF8(uint8_t* s, int y);
-void battleApplySlotsEC7F(CtBattleHost* h);
 void battleFxLoadPalArm(uint8_t* s);
 int battleFxTeardownDue(const CtBattleHost* h);
 int battleFxTeardown(CtBattleHost* h);
@@ -173,8 +148,6 @@ int battleRuleNmiOnHold(void);
 #define ROM_STATUS_ICON_PERIOD 0x0CF5FDu   // the per-handler dwell periods
 
 int battleSelectedEnemy(const uint8_t* s);
-void battleTechGreyPass(CtBattleHost* h, int seat, int* rowGrey, int strip);
-void battleTechResolve(CtBattleHost* h, int seat);
 int battleFightNmiOn(const CtBattleHost* h);
 void battleStripNmiUpload(CtBattleHost* h);
 void battleStripBoot(CtBattleHost* h);
@@ -192,15 +165,6 @@ extern uint8_t gOamPreX[11], gOamPreY[11];
 
 int battleSfxPostScript(CtBattleHost* h, uint8_t cmd, uint8_t id, uint8_t pan);
 void battleSpawnActionPopups(CtBattleHost* h, int set);
-void battlePcWalkArm(CtBattleHost* h, int cmb, int gx, int gy);
-int battlePcWalkTick(CtBattleHost* h);
-int battleSlideArmSteps(int lx, int ly, int gx, int gy, int speed, int* stepX, int* stepY);
-int battleAnimOpHandler(const uint8_t* rom, long romLen, int op);
-int battleAnimOpLenAt(const uint8_t* rom, long romLen, long ip);
-// Opcode class by handler address (opcodes sharing a handler share a class).
-enum { ANIM_PASS = 0, ANIM_PAUSE, ANIM_WAIT, ANIM_PLAY, ANIM_SUPER, ANIM_SHOWDMG, ANIM_SYNC,
-       ANIM_TRACKEND, ANIM_ENDACT };
-int battleAnimOpClass(const uint8_t* rom, long romLen, int op);
 
 // ---- shared with battle_command.c ----
 void battleUiBlip(CtBattleHost* h, const char* romSite, const char* pass);
@@ -303,7 +267,6 @@ void battleModuleTail(CtBattleHost* h, int path);
 
 #define ENEMY_ID_GATO      0x92 // GATO enemy id (block+0), the only enemy with a pinned per-attack $9877 table
 
-void battleGridF110(const uint8_t* s, uint8_t* g);
 
 // ---- shared with battle_walk.c ----
 #define ROM_POSE_CLASS_TBL 0x0CFB91u /* CC/FB91: mode -> pose class (0/1/2); the tick maps class -> $86 base */

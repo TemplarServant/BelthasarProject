@@ -22,5 +22,8 @@ void battleTail881C(CtBattleHost* h);
 void battleSpanEndArm(CtBattleHost* h, int slot);
 int battlePcAimFacing(const uint8_t* mem, int sx, int sy, const int* liveX, const int* liveY);
 int battlePcScanFace(CtBattleHost* h, int seat, const int* lx, const int* ly);
+int battleAtan2(int D3, int D4, int D5, int D6);
+int battleTrigMul(int angle, int scale);
+void battleMoveArm(CtBattleHost* h, int slot, int mode, int tgtCmb);
 
 #endif

@@ -8,17 +8,7 @@
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "tables/battle_trig.h"  // ctBattleFaceTab
-#include "battle_internal.h"
-#include "battle_ai.h"
-#include "battle_effects.h"
-#include "battle_move.h"
-#include "battle_formula.h"
-#include "battle_hud.h"
-#include "battle_script.h"
-#include "battle_command.h"
-#include "battle_status.h"
-#include "battle_victory.h"
-#include "battle_timing.h"
+#include "battle_module.h"
 
 // ---- Anim-script interpreter: the action-timing layer (disasm/notes/battle_interp_verify.md T2, part 2 P2.B) ----
 // $9877 indexes CD/5FF0 (attack, C1/4535) / CD/61F0 (tech, C1/46EF) -> a multi-track bytecode in bank CD (loader
