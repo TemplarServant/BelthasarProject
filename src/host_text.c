@@ -232,7 +232,7 @@ static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c) {
 static uint8_t g_fillBoxSave[CAMW * CAMH * 3];
 // The overscan scale (hostDstRect) cuts lines off the bottom: the boxes then share only the 13 lines less the cut, so a
 // box at the bottom ends on the last line shown.
-static int fillBoxDyOf(int top, int h) {
+int fillBoxDyOf(int top, int h) {
   const int room = 211 - h, extra = 13 - g_overscanCutBottom;
   if (!g_fillBoxOn || room <= 0 || top < 0 || extra <= 0) return 0;
   int dy = (extra * top + room / 2) / room;
