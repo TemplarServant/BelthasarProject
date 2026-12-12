@@ -116,6 +116,25 @@ bytes are not copied here); its idle code after that 00 tests `$7F0154` bit 1. A
 bit 1 (set by 10F's script), clears it (C0:6BCE) and takes control for Johnny's lines. The port's obj0 parked at the
 00 and the scene never ran; with B1 a step the leg is SAME.
 
+## The jump and compare family, and the census (2026-12-12, docs/ROADMAP.md F11)
+
+`tools/vm_shared_census.py` counts, from the two sources, the opcodes whose arm in `CtFieldRunnerOne` is a call to a
+`CtVm...` body that `ct_vm.c` calls too: before this change 110 of 217 shared and 107 private; after it 118 and 99
+(`--list` names the private ones). Check `vm-shared-census-ratchet`: the private count only goes down.
+
+Moved here: 0x10 / 0x11 (C0/62B5 / 62CB, the relative jumps), 0x12-0x16 (C0/62DE / 6313 / 6361 / 63A4 / 63E6, compare
+and branch on locals and globals) and 0x18 (C0/6442, the storyline branch) are now `CtVmJumpCmpFamily` in `src/move.c`,
+called by the graded runner and, through `vmSharedOp`, by step() and the init pass. The live VM's paraphrase
+(`cmp_`, eight comparators picked by `mode & 7`, and no scratch bytes) is gone. What changes on the live side:
+
+* the scratch the handlers leave: `$01D9`-`$01DC`, `$01C3`/`$01C4`, `$01DD` (op 0x16) -- as the ROM writes them;
+* the comparator is the ROM's table C0/6467 (sixteen entries: 0-7 the 8-bit ones, 8-15 the 16-bit ones; 0x13 / 0x15
+  enter at entry 8), not `mode & 7`;
+* a mode past the table (>= 0x10, or >= 8 for 0x13 / 0x15) parks the object instead of comparing with `mode & 7`. No
+  shipped script has one (sec. 2, "Checked and EQUAL").
+
+`ct.exe --sweepops` after the move: 12660 / 12660 byte-exact, 0 mismatch, 0 lost.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.

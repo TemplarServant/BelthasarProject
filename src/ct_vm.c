@@ -508,12 +508,6 @@ int CtWramDoorOpen(CtWram* w, int tileIndex) {
   return 0;
 }
 
-static int cmp_(int l, int r, int c) {
-  switch (c & 7) {
-    case 0: return l == r; case 1: return l != r; case 2: return l > r; case 3: return l < r;
-    case 4: return l >= r; case 5: return l <= r; case 6: return (l & r) > 0; default: return (l | r) > 0;
-  }
-}
 // The party-slot indirection, in one place: move.c's ctVmPartySlotTarget answers (graded by --sweepops for
 // ops 0x22/0x24/0xA9). CT_SLOTTRACE prints each distinct (op, n, result) once (see docs/DEBUG_SURFACE.md).
 static int gSlotTrace = -1;
@@ -1038,7 +1032,8 @@ static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHR
   return CtVmResultFamily(r, gRomImg, n, S, ip, X, h) || CtVmObjQueryFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmObjBranchFamily(r, gRomImg, n, S, ip, X, h) || CtVmPadBranchFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmCaptionFamily(r, gRomImg, n, S, ip, X, h) || CtVmPalOp33(r, gRomImg, n, S, ip, X, h)
-      || CtVmRandOp7F(r, gRomImg, n, S, ip, X, h) || CtVmScrollFamily(r, gRomImg, n, S, ip, X, h);
+      || CtVmRandOp7F(r, gRomImg, n, S, ip, X, h) || CtVmScrollFamily(r, gRomImg, n, S, ip, X, h)
+      || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h);
 }
 // Two shared bodies that have C mirrors here, so each runner calls these instead of vmSharedOp.
 // 0x89/0x8A (C0/4B49 / 4B58): move.c's CtVmSpeedFamily writes $1A00,X; this runner's mover reads the C copy
@@ -1131,17 +1126,7 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
     }
     // The four staging sound ops (fn0 can stage sound, e.g. loc 271's bell). Effect only; `nxt` is opLen's.
     else if (op == 0xE8 || op == 0xEA || op == 0xEB || op == 0xEC) (void)vmSoundStage(mem, blen, B, addr, op, 12);   // init pass: the cost is not consumed here
-    else if (op == 0x10) nxt = addr + B[addr + 1] + 1;
-    else if (op == 0x11) nxt = addr - B[addr + 1] + 1;
-    else if (op == 0x12) { if (!cmp_(r8(mem, LOC + B[addr + 1] * 2), B[addr + 2], B[addr + 3])) nxt = addr + B[addr + 4] + 4; }
-    else if (op == 0x13) { if (!cmp_(r16(mem, LOC + B[addr + 1] * 2), B[addr + 2] | (B[addr + 3] << 8), B[addr + 4])) nxt = addr + B[addr + 5] + 5; }
-    else if (op == 0x14) { if (!cmp_(r8(mem, LOC + B[addr + 1] * 2), r8(mem, LOC + B[addr + 2] * 2), B[addr + 3])) nxt = addr + B[addr + 4] + 4; }
-    else if (op == 0x15) { if (!cmp_(r16(mem, LOC + B[addr + 1] * 2), r16(mem, LOC + B[addr + 2] * 2), B[addr + 3])) nxt = addr + B[addr + 4] + 4; }
-    // Op 0x16 = C0/63E6, five bytes `16 [idx] [val] [mode] [skip]`: mode bit 7 reads the flag from $7F:0100+idx (640A ORA
-    // #0100), `6433 JSR ($6467,X)` picks one of eight comparators (CLC = holds, SEC = jump), and the jump arm 6349 lands on
-    // addr+4+skip. field_tick.md.
-    else if (op == 0x16) { int li = B[addr + 1]; if (B[addr + 3] & 0x80) li += 0x100; if (!cmp_(r8(mem, GLB + li), B[addr + 2], B[addr + 3] & 0x7F)) nxt = addr + B[addr + 4] + 4; }
-    else if (op == 0x18) { if (!(r8(mem, GLB) < B[addr + 1])) nxt = addr + B[addr + 2] + 2; }
+    // 0x10-0x16 / 0x18 (the jumps and the compare-and-branch ops) are in vmSharedOp above: CtVmJumpCmpFamily.
     // 0x19/0x1C/0x1A (C0/653B / 654E / 6568) are in vmSharedOp above: the result word $7F0A80,X and the case on
     // its low byte.
     else if (op == 0xD2) {                               // party-membership test (C0/38E8 -> C2/8C36 mode 0):
@@ -2906,8 +2891,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     if ((op == 0x04 || op == 0x07) && tgt < sc->nobj) { s->waitObj = tgt; s->waitPrio = pr; s->callAddr = addr; return 1; }
     return 0;
   }
-  if (op == 0x10) { s->addr = addr + B[addr + 1] + 1; return 0; }
-  if (op == 0x11) { s->addr = addr - B[addr + 1] + 1; return 0; }
   if (op == 0xD2) {                                  // party-membership test (C0/38E8 -> C2/8C36
     // mode 0): byte1 = PC char id, byte2 = jump offset. The query scans the 3 active-party char ids at
     // $7E2980/81/82 (C2/8CD1, limit 3) and returns 0 if found, 0xFF if not; op 0xD2's BNE takes the jump when
@@ -2929,18 +2912,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     else s->addr = addr + 1 + B[addr + 1];                                // 66D1 / 66DE
     return 0;
   }
-  if (op == 0x12 || op == 0x13 || op == 0x14 || op == 0x15 || op == 0x16 || op == 0x18) {   // (0x1A: vmSharedOp)
-    Mem* m = sc->mem; int jump = 0, target = nxt;
-    if (op == 0x12) { if (!cmp_(r8(m, LOC + B[addr + 1] * 2), B[addr + 2], B[addr + 3])) { jump = 1; target = addr + B[addr + 4] + 4; } }
-    else if (op == 0x13) { if (!cmp_(r16(m, LOC + B[addr + 1] * 2), B[addr + 2] | (B[addr + 3] << 8), B[addr + 4])) { jump = 1; target = addr + B[addr + 5] + 5; } }
-    else if (op == 0x14) { if (!cmp_(r8(m, LOC + B[addr + 1] * 2), r8(m, LOC + B[addr + 2] * 2), B[addr + 3])) { jump = 1; target = addr + B[addr + 4] + 4; } }
-    else if (op == 0x15) { if (!cmp_(r16(m, LOC + B[addr + 1] * 2), r16(m, LOC + B[addr + 2] * 2), B[addr + 3])) { jump = 1; target = addr + B[addr + 4] + 4; } }
-    // Op 0x16 = C0/63E6 (see the init pass, runFunc, for the disassembly).
-    else if (op == 0x16) { int li = B[addr + 1]; if (B[addr + 3] & 0x80) li += 0x100; if (!cmp_(r8(m, GLB + li), B[addr + 2], B[addr + 3] & 0x7F)) { jump = 1; target = addr + B[addr + 4] + 4; } }
-    else { if (!(r8(m, GLB) < B[addr + 1])) { jump = 1; target = addr + B[addr + 2] + 2; } }   // 0x18
-    s->addr = jump ? target : nxt;
-    return 0;
-  }
+  // (0x10-0x16 / 0x18, the jumps and the compare-and-branch ops: CtVmJumpCmpFamily through vmSharedOp above)
   if (op == 0x92 || op == 0x94 || op == 0x95 || op == 0x96 || op == 0x97 || op == 0x9A || op == 0x9C || op == 0x9D || op == 0xA0 || op == 0xA1 || op == 0xB5 || op == 0xB6 ||
       op == 0x9E || op == 0x9F || op == 0x98 || op == 0x99 || op == 0x8F) {
     int r = moveOp(sc, obj, addr, op);

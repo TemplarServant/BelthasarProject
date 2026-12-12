@@ -2405,6 +2405,137 @@ int CtVmObjQueryFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t
   return 1;
 }
 
+// 0x10/0x11 (C0/62B5 / 62CB) -- the relative jumps; 0x12-0x16 (C0/62DE / 6313 / 6361 / 63A4 / 63E6) -- the compare and
+// branch ops on locals and globals; 0x18 (C0/6442) -- the storyline branch. One body for the graded runner and the live
+// VM's two runners (step and the init pass): disasm/notes/live_vm_op_gaps.md "The jump and compare family".
+int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
+  (void)rom; (void)romLen; (void)idx;
+  switch (op) {
+      case 0x10: {
+        // C0/62B5: jump forward: 62C2 TXA takes X = ip+1 (the operand's own address) and 62C4 ADC $D9 adds the operand,
+        // so the target is ip + 1 + operand; SEC. events.md.
+        int d = script[(ip + 1) & 0xFFFF];
+        // 62C0 STA $D9 is 16-bit (62BB REP #20): $01D9 and $01DA, the high byte already cleared by 62BD AND #00FF.
+        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;
+        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      }
+      case 0x11: {
+        // C0/62CB: jump backward: op 0x10 with SBC for ADC; 62DC BRA ->62C6 reuses op 0x10's tail.
+        //   62D8 8A TXA / 62D9 38 SEC / 62DA E5 D9 SBC $D9   -> target = ip + 1 - operand
+        int d = script[(ip + 1) & 0xFFFF];
+        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;    // 62D6, 16-bit as above
+        h.ip = (ip + 1 - d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      }
+      case 0x12: {
+        // C0/62DE: branch on a scene-local variable. Five bytes: var, comparand, mode, disp. 62E9 ASL A / 62ED LDA
+        // $7F0200,X: stride 2.
+        int v = script[(ip + 1) & 0xFFFF];
+        r[0x01D9] = r[0x10200 + ((v * 2) & 0xFFFF)];      // 62F1 STA $D9 (8-bit)
+        r[0x01DB] = script[(ip + 2) & 0xFFFF];     // 62F5 / 62F9 STA $DB
+        int mode = script[(ip + 3) & 0xFFFF];      // 62FC
+        // 6301 STX $C3 (X = ip+4) is 16-bit (SEP #10 comes at 6304): $01C3 and $01C4.
+        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);
+        // 6303 ASL A is 8-bit and 6307 JSR ($6467,X) has sixteen entries, so a mode >= $10 dispatches past the
+        // table. That target is not derived, so the port traps.
+        if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
+        if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }  // 630C-6312
+        { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
+          r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }                       // 630A BCS ->6349
+        break;
+      }
+      case 0x13: {
+        // C0/6313: op 0x12 with wider operands. Six bytes: [var][immLo][immHi][mode][disp]. It lacks op 0x12's SEP #20
+        // at 62EB (its only one is at 6330), so the local read, its $D9 spill, the script fetch and its $DB spill are
+        // all 16-bit, which makes operand 2 a two-byte immediate.
+        int v = script[(ip + 1) & 0xFFFF];         // 6315 (8-bit) / 631E ASL / 631F TAX
+        { int a = 0x10200 + ((v * 2) & 0xFFFF);
+          r[0x01D9] = r[a]; r[0x01DA] = r[a + 1]; }       // 6320 / 6324 STA $D9 (16-bit)
+        r[0x01DB] = script[(ip + 2) & 0xFFFF];     // 6328 / 632C STA $DB (16-bit): two
+        r[0x01DC] = script[(ip + 3) & 0xFFFF];     //   script bytes
+        int mode = script[(ip + 4) & 0xFFFF];      // 6332, after 6330 SEP #20
+        // 6337 STX $C3 with X = ip+5, still 16-bit (SEP #10 at 633A): the displacement is one byte further out than
+        // in the siblings.
+        r[0x01C3] = (uint8_t)(ip + 5); r[0x01C4] = (uint8_t)((ip + 5) >> 8);
+        // The off-table bound is 8: 633D JSR ($6477,X) starts at entry 8 of the C0/6467 table, and what follows its
+        // last entry is handler code ($6487: A5 D9).
+        if (mode >= 0x08) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
+        if (ctVmCompare(r, 8 | mode)) { h.ip = (ip + 6) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
+        { int base = (ip + 5) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
+          r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }                 // 6340 BCS ->6349
+        break;
+      }
+      case 0x14: {
+        // C0/6361: op 0x12 with the right operand a second local. Five bytes: [var1][var2][mode][disp]. Both SEP #20
+        // are present (636E, 6383), so the reads and spills are 8-bit and $01DA/$01DC are untouched.
+        int v1 = script[(ip + 1) & 0xFFFF];        // 6363 / 636C ASL / 636D TAX
+        r[0x01D9] = r[0x10200 + ((v1 * 2) & 0xFFFF)];     // 6370 / 6374 STA $D9 (8-bit)
+        int v2 = script[(ip + 2) & 0xFFFF];        // 6378 / 6381 ASL / 6382 TAX
+        r[0x01DB] = r[0x10200 + ((v2 * 2) & 0xFFFF)];     // 6385 / 6389 STA $DB (8-bit)
+        int mode = script[(ip + 3) & 0xFFFF];      // 638D
+        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);   // 6392 STX $C3
+        // Dispatched from the table base C0/6467, so the bound is $10 (as 0x12/0x16; 0x13/0x15 use 8).
+        if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
+        if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
+        { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
+          r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }                 // 639B BCS ->6349
+        break;
+      }
+      case 0x15: {
+        // C0/63A4: both operands are local words. Five bytes: [var1][var2][mode][disp]. Its only SEP #20 is at 63CA,
+        // after both reads, so all four accesses are 16-bit.
+        int v1 = script[(ip + 1) & 0xFFFF];        // 63A6 -- 8-bit, the REP #20 is at 63AA
+        { int a = 0x10200 + ((v1 * 2) & 0xFFFF);
+          r[0x01D9] = r[a]; r[0x01DA] = r[a + 1]; }       // 63B1 / 63B5 STA $D9 (16-bit)
+        // 63B9's 16-bit LDA reads script[ip+2] and [ip+3], but 63BD AND #00FF drops the upper one: the index is one
+        // byte.
+        int v2 = script[(ip + 2) & 0xFFFF];
+        { int a = 0x10200 + ((v2 * 2) & 0xFFFF);
+          r[0x01DB] = r[a]; r[0x01DC] = r[a + 1]; }       // 63C2 / 63C6 STA $DB (16-bit)
+        int mode = script[(ip + 3) & 0xFFFF];      // 63CC, after 63CA SEP #20
+        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);   // 63D1 STX $C3
+        if (mode >= 0x08) { h.ip = ip; h.carry = 0; h.ok = 0; break; }         // the 16-bit half again
+        if (ctVmCompare(r, 8 | mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
+        { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
+          r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }                 // 63DA BCC ->63DF / 63DC BRL ->6349
+        break;
+      }
+      case 0x16: {
+        // C0/63E6: branch on a global (storyline) byte. Five bytes: index, comparand, mode byte, disp. The mode byte's
+        // bit 7 selects the high page and is masked off before dispatch (63FC arm only).
+        int li = script[(ip + 1) & 0xFFFF];
+        r[0x01D9] = (uint8_t)li;                          // 63EC STA $D9 -- overwritten at 6410/6427
+        r[0x01DB] = script[(ip + 2) & 0xFFFF];     // 63EF / 63F3 STA $DB
+        int mb = script[(ip + 3) & 0xFFFF];        // 63F6 / 63FA BPL ->6418
+        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);   // 63FD / 6419 STX $C3
+        int mode = (mb & 0x80) ? (mb & 0x7F) : mb;        // 63FF AND #7F, on the bit-7 arm only
+        r[0x01DD] = (uint8_t)mode;                        // 6401 / 641B STA $DD
+        int g = (mb & 0x80) ? ((li | 0x0100) & 0xFFFF) : li;   // 640A ORA #0100
+        r[0x01D9] = r[0x10000 + g];                       // 6410 / 6427 LDA $7F0000,X / 642B STA $D9
+        if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }   // same off-table case
+        if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }  // 643B-6441
+        { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
+          r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }                       // 6436 BCC ->643B / 6438 BRL ->6349
+        break;
+      }
+      case 0x18: {
+        // C0/6442: branch on the storyline byte ($7F0000). Three bytes, SEC on both exits; op 0x1A's twin: 6448 CMP
+        // $7F2001,X / 644C BCS ->6452 takes the displacement when storyline >= operand and falls through to ip+3 when
+        // it is less. The branch base is ip+2.
+        if (r[0x10000] < script[(ip + 1) & 0xFFFF]) {           // 644C BCS not taken
+          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 644E INX / INX / SEC
+        }
+        int d = script[(ip + 2) & 0xFFFF];                      // 6453
+        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;                      // 645C STA $D9 -- 16-bit
+        h.ip = (ip + 2 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;    // 645E-6462
+      }
+      default: return 0;
+  }
+  *out = h;
+  return 1;
+}
+
 // 0x27/0x28 (C0/662C / 6655) -- branch on an object's activation latch / on its screen box.
 int CtVmObjBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   int op = script[ip];
@@ -3168,21 +3299,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
     switch (op) {
       case 0x00:                                          // C0/5F74 -- return (op 0x02's partner)
         h.ip = ctVmOp00(r, idx, ip, &h.carry); h.ok = 1; break;
-      case 0x10: {
-        // C0/62B5: jump forward: 62C2 TXA takes X = ip+1 (the operand's own address) and 62C4 ADC $D9 adds the operand,
-        // so the target is ip + 1 + operand; SEC. events.md.
-        int d = r[0x12001 + ((ip + 1) & 0xFFFF)];
-        // 62C0 STA $D9 is 16-bit (62BB REP #20): $01D9 and $01DA, the high byte already cleared by 62BD AND #00FF.
-        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;
-        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      }
-      case 0x11: {
-        // C0/62CB: jump backward: op 0x10 with SBC for ADC; 62DC BRA ->62C6 reuses op 0x10's tail.
-        //   62D8 8A TXA / 62D9 38 SEC / 62DA E5 D9 SBC $D9   -> target = ip + 1 - operand
-        int d = r[0x12001 + ((ip + 1) & 0xFFFF)];
-        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;    // 62D6, 16-bit as above
-        h.ip = (ip + 1 - d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      }
       case 0x82: {
         // C0/4590: load an NPC: LDA #04 / JSR C0/4557 (the $1100,X state, 4559), then the object loader CtObjLoad
         // (`ct.exe --sweeploader`). Two bytes (459A STY $C7; 4667 / 46DB LDX $C7), carry always set. Op 0x83 (C0/46DF) is
@@ -3377,6 +3493,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         ctVmPcLoad(r, rom, romLen, idx, id, ip, &h);       // 421C BRA ->426A, with Y unmoved
         break;
       }
+      case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16: case 0x18:
+        CtVmJumpCmpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x0A: case 0x0B: case 0x0C:
         CtVmObjEnableFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xC1: case 0xC2:
@@ -3388,22 +3506,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       case 0xBB:
         ctVmTextRequest(r, idx, ip, &h, 0);
         break;
-      case 0x12: {
-        // C0/62DE: branch on a scene-local variable. Five bytes: var, comparand, mode, disp. 62E9 ASL A / 62ED LDA
-        // $7F0200,X: stride 2.
-        int v = r[0x12001 + ((ip + 1) & 0xFFFF)];
-        r[0x01D9] = r[0x10200 + ((v * 2) & 0xFFFF)];      // 62F1 STA $D9 (8-bit)
-        r[0x01DB] = r[0x12001 + ((ip + 2) & 0xFFFF)];     // 62F5 / 62F9 STA $DB
-        int mode = r[0x12001 + ((ip + 3) & 0xFFFF)];      // 62FC
-        // 6301 STX $C3 (X = ip+4) is 16-bit (SEP #10 comes at 6304): $01C3 and $01C4.
-        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);
-        // 6303 ASL A is 8-bit and 6307 JSR ($6467,X) has sixteen entries, so a mode >= $10 dispatches past the
-        // table. That target is not derived, so the port traps.
-        if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
-        if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }  // 630C-6312
-        ctVmBranchTakenAt(r, ip + 4, &h);                       // 630A BCS ->6349
-        break;
-      }
       case 0x20: case 0x23: case 0x24:
         CtVmObjQueryFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x21: case 0x22: {
@@ -3472,76 +3574,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         // 36A5 TRB $54 clears bit 5 (ops 0x2A/0x2B/0x32 set bits of the same byte with TSB).
         r[0x0154] = (uint8_t)(r[0x0154] & (uint8_t)~0x20);
         h.ip = ip; h.carry = 0; h.ok = 1; break;               // 36A7 TYX / CLC -- IP unchanged
-      }
-      case 0x13: {
-        // C0/6313: op 0x12 with wider operands. Six bytes: [var][immLo][immHi][mode][disp]. It lacks op 0x12's SEP #20
-        // at 62EB (its only one is at 6330), so the local read, its $D9 spill, the script fetch and its $DB spill are
-        // all 16-bit, which makes operand 2 a two-byte immediate.
-        int v = r[0x12001 + ((ip + 1) & 0xFFFF)];         // 6315 (8-bit) / 631E ASL / 631F TAX
-        { int a = 0x10200 + ((v * 2) & 0xFFFF);
-          r[0x01D9] = r[a]; r[0x01DA] = r[a + 1]; }       // 6320 / 6324 STA $D9 (16-bit)
-        r[0x01DB] = r[0x12001 + ((ip + 2) & 0xFFFF)];     // 6328 / 632C STA $DB (16-bit): two
-        r[0x01DC] = r[0x12001 + ((ip + 3) & 0xFFFF)];     //   script bytes
-        int mode = r[0x12001 + ((ip + 4) & 0xFFFF)];      // 6332, after 6330 SEP #20
-        // 6337 STX $C3 with X = ip+5, still 16-bit (SEP #10 at 633A): the displacement is one byte further out than
-        // in the siblings.
-        r[0x01C3] = (uint8_t)(ip + 5); r[0x01C4] = (uint8_t)((ip + 5) >> 8);
-        // The off-table bound is 8: 633D JSR ($6477,X) starts at entry 8 of the C0/6467 table, and what follows its
-        // last entry is handler code ($6487: A5 D9).
-        if (mode >= 0x08) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
-        if (ctVmCompare(r, 8 | mode)) { h.ip = (ip + 6) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
-        ctVmBranchTakenAt(r, ip + 5, &h);                 // 6340 BCS ->6349
-        break;
-      }
-      case 0x14: {
-        // C0/6361: op 0x12 with the right operand a second local. Five bytes: [var1][var2][mode][disp]. Both SEP #20
-        // are present (636E, 6383), so the reads and spills are 8-bit and $01DA/$01DC are untouched.
-        int v1 = r[0x12001 + ((ip + 1) & 0xFFFF)];        // 6363 / 636C ASL / 636D TAX
-        r[0x01D9] = r[0x10200 + ((v1 * 2) & 0xFFFF)];     // 6370 / 6374 STA $D9 (8-bit)
-        int v2 = r[0x12001 + ((ip + 2) & 0xFFFF)];        // 6378 / 6381 ASL / 6382 TAX
-        r[0x01DB] = r[0x10200 + ((v2 * 2) & 0xFFFF)];     // 6385 / 6389 STA $DB (8-bit)
-        int mode = r[0x12001 + ((ip + 3) & 0xFFFF)];      // 638D
-        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);   // 6392 STX $C3
-        // Dispatched from the table base C0/6467, so the bound is $10 (as 0x12/0x16; 0x13/0x15 use 8).
-        if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
-        if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
-        ctVmBranchTakenAt(r, ip + 4, &h);                 // 639B BCS ->6349
-        break;
-      }
-      case 0x15: {
-        // C0/63A4: both operands are local words. Five bytes: [var1][var2][mode][disp]. Its only SEP #20 is at 63CA,
-        // after both reads, so all four accesses are 16-bit.
-        int v1 = r[0x12001 + ((ip + 1) & 0xFFFF)];        // 63A6 -- 8-bit, the REP #20 is at 63AA
-        { int a = 0x10200 + ((v1 * 2) & 0xFFFF);
-          r[0x01D9] = r[a]; r[0x01DA] = r[a + 1]; }       // 63B1 / 63B5 STA $D9 (16-bit)
-        // 63B9's 16-bit LDA reads script[ip+2] and [ip+3], but 63BD AND #00FF drops the upper one: the index is one
-        // byte.
-        int v2 = r[0x12001 + ((ip + 2) & 0xFFFF)];
-        { int a = 0x10200 + ((v2 * 2) & 0xFFFF);
-          r[0x01DB] = r[a]; r[0x01DC] = r[a + 1]; }       // 63C2 / 63C6 STA $DB (16-bit)
-        int mode = r[0x12001 + ((ip + 3) & 0xFFFF)];      // 63CC, after 63CA SEP #20
-        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);   // 63D1 STX $C3
-        if (mode >= 0x08) { h.ip = ip; h.carry = 0; h.ok = 0; break; }         // the 16-bit half again
-        if (ctVmCompare(r, 8 | mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
-        ctVmBranchTakenAt(r, ip + 4, &h);                 // 63DA BCC ->63DF / 63DC BRL ->6349
-        break;
-      }
-      case 0x16: {
-        // C0/63E6: branch on a global (storyline) byte. Five bytes: index, comparand, mode byte, disp. The mode byte's
-        // bit 7 selects the high page and is masked off before dispatch (63FC arm only).
-        int li = r[0x12001 + ((ip + 1) & 0xFFFF)];
-        r[0x01D9] = (uint8_t)li;                          // 63EC STA $D9 -- overwritten at 6410/6427
-        r[0x01DB] = r[0x12001 + ((ip + 2) & 0xFFFF)];     // 63EF / 63F3 STA $DB
-        int mb = r[0x12001 + ((ip + 3) & 0xFFFF)];        // 63F6 / 63FA BPL ->6418
-        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);   // 63FD / 6419 STX $C3
-        int mode = (mb & 0x80) ? (mb & 0x7F) : mb;        // 63FF AND #7F, on the bit-7 arm only
-        r[0x01DD] = (uint8_t)mode;                        // 6401 / 641B STA $DD
-        int g = (mb & 0x80) ? ((li | 0x0100) & 0xFFFF) : li;   // 640A ORA #0100
-        r[0x01D9] = r[0x10000 + g];                       // 6410 / 6427 LDA $7F0000,X / 642B STA $D9
-        if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }   // same off-table case
-        if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }  // 643B-6441
-        ctVmBranchTakenAt(r, ip + 4, &h);                       // 6436 BCC ->643B / 6438 BRL ->6349
-        break;
       }
       case 0x03:
         // C0/607E: the middle member of the call family. TYX / INX and no INY, so Y stays at the op's own IP (see
@@ -3654,17 +3686,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         r[0x01C7] = (uint8_t)ip; r[0x01C8] = (uint8_t)(ip >> 8);
         CtBuildVelocityPriority(r, rom, idx);              // 4F03 JSR C0/ACFD (reads $01EE itself)
         h.ip = ip; h.carry = 0; h.ok = 1; break;           // 4F08 CLC -- the arm visit parks too
-      }
-      case 0x18: {
-        // C0/6442: branch on the storyline byte ($7F0000). Three bytes, SEC on both exits; op 0x1A's twin: 6448 CMP
-        // $7F2001,X / 644C BCS ->6452 takes the displacement when storyline >= operand and falls through to ip+3 when
-        // it is less. The branch base is ip+2.
-        if (r[0x10000] < r[0x12001 + ((ip + 1) & 0xFFFF)]) {           // 644C BCS not taken
-          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 644E INX / INX / SEC
-        }
-        int d = r[0x12001 + ((ip + 2) & 0xFFFF)];                      // 6453
-        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;                      // 645C STA $D9 -- 16-bit
-        h.ip = (ip + 2 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;    // 645E-6462
       }
       case 0xED:
         // C0/3CBC: wait on APU mailbox port 1. TYX / LDA $2141 / BNE ->3CC3 / INX / CLC / RTS. One byte, always CLC;
