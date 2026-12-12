@@ -119,7 +119,8 @@ void CtTitleIntroReset(CtTitleIntro* t);
 // Open one entry of the sequence table ($7E:3043, sixteen words, eleven distinct routines;
 // disasm/notes/sequence_table.md): the common init at $7E:3063, then `JSR ($3043,X)`. Every entry shares the
 // engine (task lists, NMI order, interpreter, drawers, brightness trio, mailbox); a stage brings its setup,
-// tasks and graphics. Returns 0 for an entry that is not ported.
+// tasks and graphics. Returns 0 for an entry this machine does not run (only 1, the credits; the others have stages of
+// their own, title_intro.c ctSeqEntry).
 // Note: `page` must survive between stages; pass the same machine back in.
 int  CtTitleIntroResetStage(CtTitleIntro* t, int stage);
 // The frame's joypad, in the $4218 layout C3/0A8E stores at $7E:0002: low byte A $80, X $40, L $20, R $10;

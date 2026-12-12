@@ -4967,7 +4967,8 @@ static int fieldTreasureMessage(int result, int itemId, int value, char* out, in
 }
 
 
-// The host's treasure box. The ROM's is C0/1F87's $0129 state machine feeding C2/0003 (not ported); what is ported is
+// The host's treasure box. The ROM's is C0/1F87's $0129 state machine (ported: ct_vm.c, the message box machine) feeding
+// the text engine C2/0003, whose field buffers are still the host's; what this file ports is
 // its content and lifecycle: the string from $DE:FF00, the result code in $012A, the $0154 bit 5 that selects that
 // table, and $0129 as the busy flag the probe reads (1DF4 LDA $29 / BNE ->1E09). The window, the auto position and the
 // typewriter are the field textbox's; the text is injected into it below.
@@ -5692,9 +5693,10 @@ static void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
   // clear (CD/0F23 `LDA #0F / JSR CD/3E3B`): loc 07D's demo tech pays it (`$0BD8 = 04`), loc 0AD's X-Strike does not.
   s[0x2C66] = s[0x0BD7]; s[0x2C67] = s[0x0BD8]; s[0x2C68] = 0; s[0x2C69] = 0; s[0x2C6A] = 0x02;
   s[0x2C6B] = s[0x0BDF]; s[0x2C6C] = s[0x0121]; s[0x2C6D] = 0; s[0x2C6E] = 0x09; s[0x2C6F] = 0;
-  // ---- C0/038F staging master. Ported: 041A/0430 (PCs) + 04ED/0557 (enemies) + the lead cell.
-  // Not ported: 039B (map-block stage around the camera), C0/2C41 (the accumulator tick), the $0153 pulse and the
-  // C0/EC60 frame waits. (C0/0918's object-page save is below.)
+  // ---- C0/038F staging master (`JSR 039B / JSR 041A / JSR 04ED / BRL 066D`). Ported: 041A/0430 (PCs), 04ED/0557
+  // (enemies), 066D's $2C56-$2C6F (above), 039B's collision windows (below; its tail C0/0409 runs on the module's tick 1)
+  // and the lead cell. C0/2C41 runs under the battle (battle.c battleFieldScrollTick). Not checked here: the $0153 pulse
+  // and the C0/EC60 frame waits, of which only the OBJ queue's flush is taken (below, before C0/0918's page save).
   for (int k = 0; k < 3; k++) {                      // PC records $29B0+5k (C0/0430)
     int po = -1;                                     // PC k = the object at party slot k ($1100 == k)
     for (int o = 0; o < nobj; o++) if (CtSceneActorMode(vm, o) == k) { po = o; break; }
@@ -13238,7 +13240,8 @@ int main(int argc, char** argv) {
       }
       // The ending (stage 1: its logic). Entries 10, 11, 14, 15 (`FF 2A` / `FF 2B`, `FF 2E` / `FF 2F`) are one setup,
       // $7E:8538: seq_ending.c runs the stage over the host's WRAM (bit 5: no driver reset); the opening is priced per
-      // entry (CtEndingStageSetupCycles; sequence_table.md sec. 13). Not ported: entry 10's picture (black).
+      // entry (CtEndingStageSetupCycles; sequence_table.md sec. 13). All four draw their picture (CtEndingPicHas;
+      // ending-ff2a/ff2b/ff2e/ff2f-picture-native-vs-oracle).
       if (seqId != 2 && !seqOpen && CtEndingStageHas((uint8_t)seqId)) {
         CtRaceIo rio = raceIoFor(w);
         if (CtEndingPicHas((uint8_t)seqId)) { stagePicOpen(); rio.pic = &g_stagePic; }

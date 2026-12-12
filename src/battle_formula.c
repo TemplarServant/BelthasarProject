@@ -73,8 +73,8 @@ int CtBattleHitCoreProbe(uint8_t* mem, const uint8_t* rom, int* pct, int* roll) 
   return battleHitCore(mem, rom, pct, roll);                 // the sweep's entry point
 }
 // C1/E9A8 / C1/E9C5, the staged block bases: `$2A = index, $28 = 80, JSR C1/C90B`, the product in $B1F4 (attacker) /
-// $B1F6 (target), so `$5E2D + base` is battleBlock(idx). Not ported: E9B8's lookup of the target in
-// `$AD8E[$AD8D - 1]`; the caller passes the index it has. disasm/notes/battle_miss_evade.md has the traces.
+// $B1F6 (target), so `$5E2D + base` is battleBlock(idx). This helper takes the index the caller has; E9B8's own
+// lookup of the target in `$AD8E[$AD8D - 1]` is battleSelTargetE9B8 (below). disasm/notes/battle_miss_evade.md.
 static void battleStageBase(uint8_t* s, int idx, int dst) {
   s[0x2A] = (uint8_t)(idx & 0xFF); s[0x2B] = (uint8_t)((idx >> 8) & 0xFF);  // E9A8 STX $2A
   s[0x28] = 0x80; s[0x29] = 0x00;                                          // E9AA LDA #80 / TAX / STX $28
