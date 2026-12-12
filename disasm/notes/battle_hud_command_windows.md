@@ -65,6 +65,9 @@ The port drew the strip from three captured pictures and a set of gates:
 
 ## 5. The port now (src/battle.c, src/field.c, tools/gen/battle_hud_chrome.py)
 
+> 2026-12-12: `src/data/battle_hud_chrome.h` and its generator are RETIRED (ROADMAP D7). The strip's windows are the
+> field window's own tiles since 0651caf8 and nothing read the table; what this section says of it is the record.
+
 * battle.c `battleHudChromeFrame` keeps `$0B40` as C1/1C3A + C1/081E at the end of every tick -- the main loop's pass,
   where C1/0560 runs after the enqueue (C1:1B83 and C1:0946 both at the forest's f431), so the frames change on the frame
   the text does; nothing with a submenu open (C1/0564). The boot copies the base (CC/E4ED). `CtBattleHudChromeRebuild` exposes it to a render host that

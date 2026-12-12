@@ -17,7 +17,6 @@
 #include "../data/battle_gato_faces.h"
 #include "../data/battle_hetake.h"
 #include "../data/battle_hud.h"
-#include "../data/battle_hud_chrome.h"
 #include "../data/battle_hud_sub.h"
 #include "../data/battle_marleatk.h"
 #include "../data/battle_settle.h"
@@ -113,8 +112,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctBattleHudBg1Tgt", ctBattleHudBg1Tgt, sizeof ctBattleHudBg1Tgt },
   { "ctBattleHudBoxCmd", ctBattleHudBoxCmd, sizeof ctBattleHudBoxCmd },
   { "ctBattleHudBoxEnemy", ctBattleHudBoxEnemy, sizeof ctBattleHudBoxEnemy },
-  { "ctBattleHudChromePix", ctBattleHudChromePix, sizeof ctBattleHudChromePix },
-  { "ctBattleHudChromeWord", ctBattleHudChromeWord, sizeof ctBattleHudChromeWord },
   { "ctBattleHudMapCmd", ctBattleHudMapCmd, sizeof ctBattleHudMapCmd },
   { "ctBattleHudMapEnemy", ctBattleHudMapEnemy, sizeof ctBattleHudMapEnemy },
   { "ctBattleHudPalCmd", ctBattleHudPalCmd, sizeof ctBattleHudPalCmd },
@@ -367,7 +364,6 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_BHUD_H", (long long)(CT_BHUD_H) },
   { "CT_BHUD_Y0_TOP", (long long)(CT_BHUD_Y0_TOP) },
   { "CT_BHUD_TILE0", (long long)(CT_BHUD_TILE0) },
-  { "CT_BHUD_CHROME_NT", (long long)(CT_BHUD_CHROME_NT) },
   { "CT_MARLEATK_NOBJ", (long long)(CT_MARLEATK_NOBJ) },
   { "CT_MARLEATK_NKF", (long long)(CT_MARLEATK_NKF) },
   { "CT_MARLESPARK_NKF", (long long)(CT_MARLESPARK_NKF) },

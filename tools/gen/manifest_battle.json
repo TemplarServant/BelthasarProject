@@ -1,5 +1,5 @@
 {
-  "doc": "The battle's generated headers (src/data/), same schema as manifest.json: 'cmd' run from the repository root with the ROM at Chrono_Trigger_USA_SNES.sfc, 'recipes' built first (tools/recipes/), 'status' rom | power-on | capture ('needs' the private files, 'needs_doc' what differs from today's recipes and why). Order matters: battle_hud_chrome.h is made from battle_hud.h and battle_hud_sub.h. The GATO fight's recipe is battle_gato_press_action (the reference's party positions, the overworld's sparkle in OBJ tiles 0x05/0x15 and the battle's boot phase); its HOLD fight, its 400-frame point (gato_mid), GATO's kill at 6 HP and GATO at 19 HP (battle_end.h) are made by the generators themselves. An entry made from a capture before has a 'proof_doc': what its recipe-made file changed against the capture-made one, and why each change is a byte nothing reads or the rule's cartridge's own value on the recipe state.",
+  "doc": "The battle's generated headers (src/data/), same schema as manifest.json: 'cmd' run from the repository root with the ROM at Chrono_Trigger_USA_SNES.sfc, 'recipes' built first (tools/recipes/), 'status' rom | power-on | capture ('needs' the private files, 'needs_doc' what differs from today's recipes and why). The GATO fight's recipe is battle_gato_press_action (the reference's party positions, the overworld's sparkle in OBJ tiles 0x05/0x15 and the battle's boot phase); its HOLD fight, its 400-frame point (gato_mid), GATO's kill at 6 HP and GATO at 19 HP (battle_end.h) are made by the generators themselves. An entry made from a capture before has a 'proof_doc': what its recipe-made file changed against the capture-made one, and why each change is a byte nothing reads or the rule's cartridge's own value on the recipe state.",
   "generators": [
     {
       "out": ["src/data/battle_hud.h"],
@@ -12,11 +12,6 @@
       "cmd": ["tools/gen/battle_hud_sub.py"],
       "recipes": ["gato_inbattle"],
       "status": "power-on"
-    },
-    {
-      "out": ["src/data/battle_hud_chrome.h"],
-      "cmd": ["tools/gen/battle_hud_chrome.py"],
-      "status": "rom"
     },
     {
       "out": ["src/data/ct_charbase.h"],
