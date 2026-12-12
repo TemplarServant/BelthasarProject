@@ -7708,7 +7708,8 @@ int main(int argc, char** argv) {
   const char* tbStr = NULL; int tbStrLen = 0, tbPage = 0, tbReveal = 0, tbN = 1;
   int tbLastIdx = -1, tbLastTbl = -2, tbPageStart[40];
   // plain text uses the line model (smooth scroll); choices keep the page model
-  int tbNL = 1, tbLine = 0, tbTop = 8, tbAdv = 0, lastCamY = 0, tbAnim = 0;
+  int tbNL = 1, tbLine = 0, tbTop = 8, tbAdv = 0, lastCamY = 0;
+  int tbAnim = 0;   // a view of the machine's $0127 (C0/1FFF, C0/2036), read where it is used; the host never counts it
   int tbPageFollowed = 0;  // the window already moved for the page the machine is ramping (8..C)
   // The window's four line slots, as VRAM holds them (drawTbSlots), and the line buffer $7E:F000 they are filled from:
   // tbBufPos/tbBufN = the line being typed and how many of its characters, cleared by C0/20B2 at every break (215B /
@@ -12736,7 +12737,7 @@ int main(int argc, char** argv) {
         } else isChoice = 0;
         // Every box ramps open, the first one included: $0127 is 0 after a location load and C0/1FF8 ramps
         // every box (headless runs too).
-        tbPage = 0; tbLine = 0; tbAdv = 0; tbReveal = 0; tbAnim = 0; tbLineStepDue = 0; tbBreakAt = -1;
+        tbPage = 0; tbLine = 0; tbAdv = 0; tbReveal = 0; tbLineStepDue = 0; tbBreakAt = -1;
         tbPageFollowed = 0; tbBufPos = -1; tbBufN = 0;
         for (int k = 0; k < 4; k++) { tbSlotPos[k] = -1; tbSlotN[k] = 0; }   // the open ramp blanks all four (1FB4/1FC0)
         if (f.vm && tbStr) { const uint8_t* sx = CtSceneMem7E(f.vm);
