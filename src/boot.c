@@ -9,12 +9,14 @@
 //   Native vectors: NMI -> $00:FF10 -> JML $00:0500
 //                   IRQ -> $00:FF14 -> JML $00:0504   (handlers relocated to RAM)
 //
-// Not ported: the rest of the init from $FD:C000 (initial data load); CtBootRunFrame copies the oracle's WRAM.
+// CtBootRunFrame is the harness's copy stub for main.c's boot self-test (its step [5]): it copies the oracle's WRAM.
+// The game's own power-on and reset (FD:C000 -> C0/000E) run natively: field.c (the power-on load, the cold reset)
+// and ct_vm.c memBoot.
 #include "ct_cpu_infra.h"
 #include "boot.h"
 
 void CtBootRunFrame(Snes* oracle) {
-  // Not yet ported: adopt the oracle's WRAM as the port's authoritative state.
+  // The harness's stub: adopt the oracle's WRAM as the port's state (the game boots natively, see above).
   CtPortCopyWramFromOracle(oracle);
 }
 

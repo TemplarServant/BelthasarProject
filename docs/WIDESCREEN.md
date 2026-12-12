@@ -232,6 +232,25 @@ screen (1080p: 5 lines down instead of 13). Without it, 1080p still shows the 5 
 black. The overscan scale is the first step of the picture at any resolution (ROADMAP X13), which will show more lines
 instead of cutting them.
 
+## The display's picture
+
+`widescreen=display` ("The display's" in the F1 overlay's Widescreen list; the first step of R1,
+[ROADMAP.md](ROADMAP.md#the-picture-at-any-resolution-x13)). The picture takes its size in SNES pixels from the screen:
+the largest whole factor k that fits 224 lines, then W = width / k columns (even) and H = height / k lines, shown at k
+with square, whole pixels and no border.
+
+| Screen | k | Picture |
+|---|---|---|
+| 1920 x 1080 | 4 | 480 x 270 |
+| 2560 x 1440, 3840 x 2160 | 6, 9 | 426 x 240 |
+| 1280 x 800 | 3 | 426 x 266 |
+| 1280 x 720 | 3 | 426 x 240 |
+
+The columns are the widescreen's, by its rules (everything above). The lines are new and **empty for now**: the game's
+224 stand in the middle and the rows above and below are black, until R2 draws the map there. The scale and aspect
+options do not apply to it. In a window the picture follows the window's size.
+(`tools/display_pic_cmp.py`, the check `display-picture-size-follows-the-screen`.)
+
 ## The frames between
 
 On a display faster than 60 Hz, Belthasar draws pictures between two game frames at `t` (0-256): the field natively

@@ -42,7 +42,7 @@ your ROM (verified: src/rom_verify.c, tools/ctlib/rom.py)
   decompressed scene scripts, actor tables, collision and exits, and the LZ streams and tables of the battle, the
   menus, the overworld and the sound. `ct.exe --datverify` checks that a scene rendered from the container matches one
   rendered from the ROM.
-- **`src/data/*.h`** (48 headers) are tables compiled into the engine: battle animation records and sheets, menu
+- **`src/data/*.h`** (43 headers) are tables compiled into the engine: battle animation records and sheets, menu
   chrome, the title sequence's data, the overworld era placard, and so on. Each comes from a generator in
   `tools/gen/`, run by `tools/setup.py` from the manifests `tools/gen/manifest*.json`. They are ROM-derived and are
   generated locally (see [ROM.md](ROM.md)). The engine includes each one through `src/tables/` (tracked, no data; see
@@ -249,6 +249,9 @@ since 2026-10-11). They are exact by construction and graded per instruction aga
     frame at k times the resolution, or at a fraction t between two logic frames. `fieldnative.c` and the
     overworld's native drawer go further and redraw from the layers and sprite pixels directly. At t = 256 and 1x
     each must equal the composed frame (`CT_NATIVECHECK`).
+  - *Follow the screen's refresh*. With VSync on a screen of about 60 Hz, one game frame per refresh in place of the
+    host's own 60 Hz clock, the sound resampled to the screen's rate (`hostDisplaySync`, `hostSyncSound` in `field.c`;
+    [host_display_sync.md](../disasm/notes/host_display_sync.md)).
   - *Widescreen*. The field, overworld, title and battle arena are composed wider than 256 columns, and the middle
     256 columns must equal the vanilla picture (`tools/widescreen_check.py`). Menus are pillarboxed.
   - *Free sync*. Waits that exist only because the hardware was busy (song uploads, load stalls, the menu reload's

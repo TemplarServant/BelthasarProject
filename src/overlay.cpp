@@ -182,10 +182,14 @@ extern "C" int CtOverlayFrame(void) {
       if (ImGui::Combo("Aspect ratio", &s->aspect, aspects, 2)) ch |= CT_OVL_VIDEO;
       const char* filters[] = { "Sharp (nearest)", "Smooth (linear)" };
       if (ImGui::Combo("Filter", &s->linearFilter, filters, 2)) ch |= CT_OVL_VIDEO;
-      const char* wides[] = { "Off (256 columns, as on the SNES)", "16:9", "16:10", "21:9" };
-      if (ImGui::Combo("Widescreen", &s->widescreen, wides, 4)) ch |= CT_OVL_VIDEO;
+      const char* wides[] = { "Off (256 columns, as on the SNES)", "16:9", "16:10", "21:9", "The display's (whole pixels, no border)" };
+      if (ImGui::Combo("Widescreen", &s->widescreen, wides, 5)) ch |= CT_OVL_VIDEO;
       if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("The field, the world map, battles, the title and the special sequences (the race, the gate) show\n"
+        ImGui::SetTooltip("\"The display's\": the picture takes its size from the screen -- the largest whole factor that fits\n"
+                          "224 lines, then as many columns AND lines as fill the screen at that factor (1080p: 4x, 480 x 270).\n"
+                          "No border, every pixel square and whole. The lines above and below the game's 224 are black for\n"
+                          "now; the scale and aspect options above do not apply to it.\n\n"
+                          "The field, the world map, battles, the title and the special sequences (the race, the gate) show\n"
                           "more picture at the sides; menus and boxes stay in the middle. Outside the original camera's\n"
                           "area the game runs nothing extra: an object seen only in the extra strip is animated in the\n"
                           "picture only. The camera is the Steam release's: the original picture always stays in the\n"
@@ -240,6 +244,14 @@ extern "C" int CtOverlayFrame(void) {
                           "pixels. With frames between, 1x uses 4x.", 256 * s->renderScale, 224 * s->renderScale);
       bool vs = s->vsync != 0;
       if (ImGui::Checkbox("VSync", &vs)) { s->vsync = vs; ch |= CT_OVL_VIDEO; }
+      bool ds = s->displaySync != 0;
+      if (ImGui::Checkbox("Follow the screen's refresh (60 Hz)", &ds)) s->displaySync = ds;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("With VSync on a screen of about 60 Hz: one game frame for each refresh of the screen, in place of\n"
+                          "the game's own 60 Hz clock -- a screen a little faster or slower than 60 Hz otherwise repeats or\n"
+                          "drops a frame now and then (a judder while the camera scrolls). The game and its sound then run\n"
+                          "at the screen's exact rate (59.94 Hz: 0.1%% slower). No effect without VSync or on a screen more\n"
+                          "than 1.25%% from 60 Hz. Off: the game's own clock.");
 #ifndef __ANDROID__                                        // (Android: SDL_Renderer on OpenGL ES, the only backend)
       if (!s->fullscreen && ImGui::SliderInt("Window size", &s->windowScale, 1, 8, "%dx")) ch |= CT_OVL_VIDEO;
       ImGui::Separator();

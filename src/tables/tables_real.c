@@ -14,13 +14,8 @@
 #include "../data/battle_dissolve.h"
 #include "../data/battle_fx.h"
 #include "../data/battle_gato_atkfaces.h"
-#include "../data/battle_gato_faces.h"
 #include "../data/battle_hetake.h"
-#include "../data/battle_hud.h"
-#include "../data/battle_hud_chrome.h"
-#include "../data/battle_hud_sub.h"
 #include "../data/battle_marleatk.h"
-#include "../data/battle_settle.h"
 #include "../data/battle_stance.h"
 #include "../data/battle_trig.h"
 #include "../data/coll_slope.h"
@@ -105,26 +100,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctBattleFxHealPal", ctBattleFxHealPal, sizeof ctBattleFxHealPal },
   { "ctBattleFxMissTile", ctBattleFxMissTile, sizeof ctBattleFxMissTile },
   { "ctBattleFxRiseDY", ctBattleFxRiseDY, sizeof ctBattleFxRiseDY },
-  { "ctBattleHudBg1Cmd", ctBattleHudBg1Cmd, sizeof ctBattleHudBg1Cmd },
-  { "ctBattleHudBg1Enemy", ctBattleHudBg1Enemy, sizeof ctBattleHudBg1Enemy },
-  { "ctBattleHudBg1Pal", ctBattleHudBg1Pal, sizeof ctBattleHudBg1Pal },
-  { "ctBattleHudBg1SubItem", ctBattleHudBg1SubItem, sizeof ctBattleHudBg1SubItem },
-  { "ctBattleHudBg1SubTech", ctBattleHudBg1SubTech, sizeof ctBattleHudBg1SubTech },
-  { "ctBattleHudBg1Tgt", ctBattleHudBg1Tgt, sizeof ctBattleHudBg1Tgt },
-  { "ctBattleHudBoxCmd", ctBattleHudBoxCmd, sizeof ctBattleHudBoxCmd },
-  { "ctBattleHudBoxEnemy", ctBattleHudBoxEnemy, sizeof ctBattleHudBoxEnemy },
-  { "ctBattleHudChromePix", ctBattleHudChromePix, sizeof ctBattleHudChromePix },
-  { "ctBattleHudChromeWord", ctBattleHudChromeWord, sizeof ctBattleHudChromeWord },
-  { "ctBattleHudMapCmd", ctBattleHudMapCmd, sizeof ctBattleHudMapCmd },
-  { "ctBattleHudMapEnemy", ctBattleHudMapEnemy, sizeof ctBattleHudMapEnemy },
-  { "ctBattleHudPalCmd", ctBattleHudPalCmd, sizeof ctBattleHudPalCmd },
-  { "ctBattleHudPalEnemy", ctBattleHudPalEnemy, sizeof ctBattleHudPalEnemy },
-  { "ctBattleHudRowY", ctBattleHudRowY, sizeof ctBattleHudRowY },
-  { "ctBattleSettleCrono", ctBattleSettleCrono, sizeof ctBattleSettleCrono },
-  { "ctBattleSettleKf", ctBattleSettleKf, sizeof ctBattleSettleKf },
-  { "ctBattleSettleMarle", ctBattleSettleMarle, sizeof ctBattleSettleMarle },
-  { "ctBattleSettleObj", ctBattleSettleObj, sizeof ctBattleSettleObj },
-  { "ctBattleSettleTiles", ctBattleSettleTiles, sizeof ctBattleSettleTiles },
   { "ctBattleSinTab", ctBattleSinTab, sizeof ctBattleSinTab },
   { "ctBattleStanceActor", ctBattleStanceActor, sizeof ctBattleStanceActor },
   { "ctBattleStanceObj", ctBattleStanceObj, sizeof ctBattleStanceObj },
@@ -162,11 +137,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctGatoAtkTiles2", ctGatoAtkTiles2, sizeof ctGatoAtkTiles2 },
   { "ctGatoAtkTiles3", ctGatoAtkTiles3, sizeof ctGatoAtkTiles3 },
   { "ctGatoAtkTiles4", ctGatoAtkTiles4, sizeof ctGatoAtkTiles4 },
-  { "ctGatoFaceCell", ctGatoFaceCell, sizeof ctGatoFaceCell },
-  { "ctGatoFaceKf", ctGatoFaceKf, sizeof ctGatoFaceKf },
-  { "ctGatoFaceTiles0", ctGatoFaceTiles0, sizeof ctGatoFaceTiles0 },
-  { "ctGatoFaceTiles1", ctGatoFaceTiles1, sizeof ctGatoFaceTiles1 },
-  { "ctGatoFaceTiles2", ctGatoFaceTiles2, sizeof ctGatoFaceTiles2 },
   { "ctGatoIdleTraj", ctGatoIdleTraj, sizeof ctGatoIdleTraj },
   { "ctGatoIdleTrajV2", ctGatoIdleTrajV2, sizeof ctGatoIdleTrajV2 },
   { "ctGatoSwipeKf", ctGatoSwipeKf, sizeof ctGatoSwipeKf },
@@ -359,28 +329,15 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_FX_LIFETIME", (long long)(CT_FX_LIFETIME) },
   { "CT_GATO_ATK_NFACE", (long long)(CT_GATO_ATK_NFACE) },
   { "CT_GATO_ATK_NTILE", (long long)(CT_GATO_ATK_NTILE) },
-  { "CT_GATO_FACE_NTILE", (long long)(CT_GATO_FACE_NTILE) },
   { "CT_HETAKE_NSLOT", (long long)(CT_HETAKE_NSLOT) },
   { "CT_HETAKE_NTILE", (long long)(CT_HETAKE_NTILE) },
   { "CT_HETAKE_ATK_N", (long long)(CT_HETAKE_ATK_N) },
-  { "CT_BHUD_Y0", (long long)(CT_BHUD_Y0) },
-  { "CT_BHUD_H", (long long)(CT_BHUD_H) },
-  { "CT_BHUD_Y0_TOP", (long long)(CT_BHUD_Y0_TOP) },
-  { "CT_BHUD_TILE0", (long long)(CT_BHUD_TILE0) },
-  { "CT_BHUD_CHROME_NT", (long long)(CT_BHUD_CHROME_NT) },
   { "CT_MARLEATK_NOBJ", (long long)(CT_MARLEATK_NOBJ) },
   { "CT_MARLEATK_NKF", (long long)(CT_MARLEATK_NKF) },
   { "CT_MARLESPARK_NKF", (long long)(CT_MARLESPARK_NKF) },
   { "CT_MARLEATK_TRAJ_F0", (long long)(CT_MARLEATK_TRAJ_F0) },
   { "CT_MARLEATK_TRAJ_N", (long long)(CT_MARLEATK_TRAJ_N) },
   { "CT_MARLEATK_STRIKE_F", (long long)(CT_MARLEATK_STRIKE_F) },
-  { "CT_SETTLE_NOBJ", (long long)(CT_SETTLE_NOBJ) },
-  { "CT_SETTLE_NKF", (long long)(CT_SETTLE_NKF) },
-  { "CT_SETTLE_NTILE", (long long)(CT_SETTLE_NTILE) },
-  { "CT_SETTLE_CRONO_NSTEP", (long long)(CT_SETTLE_CRONO_NSTEP) },
-  { "CT_SETTLE_MARLE_NSTEP", (long long)(CT_SETTLE_MARLE_NSTEP) },
-  { "CT_SETTLE_CRONO_ENDV", (long long)(CT_SETTLE_CRONO_ENDV) },
-  { "CT_SETTLE_MARLE_ENDV", (long long)(CT_SETTLE_MARLE_ENDV) },
   { "CT_STANCE_NOBJ", (long long)(CT_STANCE_NOBJ) },
   { "CT_STANCE_NACTOR", (long long)(CT_STANCE_NACTOR) },
   { "CT_STANCE_NTILE", (long long)(CT_STANCE_NTILE) },

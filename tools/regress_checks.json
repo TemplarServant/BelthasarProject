@@ -19128,6 +19128,45 @@
       ]
     },
     {
+      "name": "host-pace-follows-the-screens-refresh",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/pace_lock_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "tools/pace_lock_cmp.py",
+        "tools/pace_judder.py"
+      ],
+      "expect": [
+        "pace-lock: the own clock on a 59.94 Hz screen: 0 repeat(s), 3 drop(s); locked 0%",
+        "pace-lock: the screen's refresh on a 59.94 Hz screen: 0 repeat(s), 0 drop(s); locked 100%",
+        "pace-lock: the own clock on a 60.06 Hz screen: 3 repeat(s), 0 drop(s); locked 0%",
+        "pace-lock: the screen's refresh on a 60.06 Hz screen: 0 repeat(s), 0 drop(s); locked 100%"
+      ],
+      "pin": [
+        "^pace-lock: "
+      ],
+      "timeout_s": 600,
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  if (!want) { g_dispSyncOn = 0; steady = fast = debt = 0; return 0; }",
+          "replace": "  if (1) { g_dispSyncOn = 0; steady = fast = debt = 0; return 0; }   /* MUT */",
+          "why": "with the mod on the screen's refresh is the clock: left on the own clock, a 59.94 Hz screen drops a frame every 16.7 s and a 60.06 Hz one repeats one"
+        },
+        {
+          "file": "src/field.c",
+          "find": "  g_hostT0 = now - (double)g_hostFrames * HOST_FRAME_MS;   // (the own clock follows)\n  g_hostSkipPresent = mySkip = debt > 0; if (debt > 0) debt--;\n  return 1;",
+          "replace": "  g_hostT0 = now - (double)g_hostFrames * HOST_FRAME_MS;   // (the own clock follows)\n  g_hostSkipPresent = mySkip = debt > 0; if (debt > 0) debt--;\n  return 0;   /* MUT */",
+          "why": "while the mod holds the clock the pace does not also sleep to the own deadline: both clocks at once bring the beat back"
+        }
+      ],
+      "note_pass": "the mod \"follow the screen's refresh\" (issue #69): on a virtual 59.94 Hz or 60.06 Hz screen the game's own 60 Hz clock drops or repeats a frame every 16.7 s (3 in the 58 s graded), and with the mod on, one frame a refresh, none",
+      "notes": "A host mechanism (hostDisplaySync, src/field.c; disasm/notes/host_display_sync.md), a mod: opt-in, off by default and in every headless run. CT_PACE_SIM runs the pace on a virtual time line -- the clock reads a counter only the pace moves, each present waits for the next refresh of a virtual screen -- so the numbers are the same on any machine. It grades the pace's logic against the model of a VSync'd screen; that the model is the player's screen is not graded here (a real screen's log: CT_PACE_LOG + tools/pace_judder.py)."
+    },
+    {
       "name": "field-battle-asc-off-at-script-end",
       "argv": [
         "build/Belthasar.exe",
@@ -49962,6 +50001,44 @@
           "why": "the curtain's moving edge scaled to the wide picture: without it the side it opens from is lit at once"
         }
       ]
+    },
+    {
+      "name": "display-picture-size-follows-the-screen",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/display_pic_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "tools/display_pic_cmp.py"
+      ],
+      "expect": [
+        "display-pic: 1920x1080: picture 480x270 at 4x; the game's lines from row 23; window == picture x 4: yes; border lit: 0 px",
+        "display-pic: 2560x1440: picture 426x240 at 6x; the game's lines from row 8; window == picture x 6: yes; border lit: 0 px",
+        "display-pic: 1280x800: picture 426x266 at 3x; the game's lines from row 21; window == picture x 3: yes; border lit: 0 px",
+        "display-pic: 1280x720: picture 426x240 at 3x; the game's lines from row 8; window == picture x 3: yes; border lit: 0 px"
+      ],
+      "pin": [
+        "^display-pic: "
+      ],
+      "timeout_s": 600,
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  int w = (g_hostOutW / k) & ~1, h = g_hostOutH / k;\n",
+          "replace": "  int w = (g_hostOutW / k) & ~1, h = CAMH;   /* MUT */\n",
+          "why": "the picture's height is the screen's lines at the whole factor, not the SNES's 224: at 224 the integer scale leaves a border above and below"
+        },
+        {
+          "file": "src/field.c",
+          "find": "top = (size_t)((H - CAMH) / 2) * k;",
+          "replace": "top = 0;   /* MUT */",
+          "why": "the game's 224 lines stand in the middle of the taller picture"
+        }
+      ],
+      "note_pass": "the picture at the display's size (a mod, R1 of X13): W x H SNES pixels from the screen at the largest whole factor -- 1080p 480 x 270 at 4x, 1440p 426 x 240 at 6x, the Steam Deck's 800p 426 x 266 at 3x -- shown pixel for pixel with nothing lit outside it, the game's 224 lines in its middle",
+      "notes": "docs/ROADMAP.md, \"The picture at any resolution (X13)\", phase R1 (issue #52). A mod: `widescreen=display`, interactive runs only. hostDisplayPic (src/field.c) sizes the picture from the output; the game still composes its own 224 lines (W wide, as the widescreen does) and hostPadH stands them in the middle of the H lines -- nothing is drawn above or below yet (R2). The hidden window of CT_OVERLAY_SHOT_SIZE stands for the screen."
     },
     {
       "name": "wide-battle-fx-flare-reaches-the-sides",
