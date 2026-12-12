@@ -50,12 +50,6 @@
       "status": "power-on"
     },
     {
-      "out": ["src/data/battle_gato_faces.h"],
-      "cmd": ["tools/gen/battle_gato_faces.py"],
-      "recipes": ["battle_gato_press_action"],
-      "status": "power-on"
-    },
-    {
       "out": ["src/data/battle_stance.h"],
       "cmd": ["tools/gen/battle_stance.py"],
       "recipes": ["battle_gato_press_action"],

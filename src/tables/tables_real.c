@@ -14,7 +14,6 @@
 #include "../data/battle_dissolve.h"
 #include "../data/battle_fx.h"
 #include "../data/battle_gato_atkfaces.h"
-#include "../data/battle_gato_faces.h"
 #include "../data/battle_hetake.h"
 #include "../data/battle_hud.h"
 #include "../data/battle_marleatk.h"
@@ -149,11 +148,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctGatoAtkTiles2", ctGatoAtkTiles2, sizeof ctGatoAtkTiles2 },
   { "ctGatoAtkTiles3", ctGatoAtkTiles3, sizeof ctGatoAtkTiles3 },
   { "ctGatoAtkTiles4", ctGatoAtkTiles4, sizeof ctGatoAtkTiles4 },
-  { "ctGatoFaceCell", ctGatoFaceCell, sizeof ctGatoFaceCell },
-  { "ctGatoFaceKf", ctGatoFaceKf, sizeof ctGatoFaceKf },
-  { "ctGatoFaceTiles0", ctGatoFaceTiles0, sizeof ctGatoFaceTiles0 },
-  { "ctGatoFaceTiles1", ctGatoFaceTiles1, sizeof ctGatoFaceTiles1 },
-  { "ctGatoFaceTiles2", ctGatoFaceTiles2, sizeof ctGatoFaceTiles2 },
   { "ctGatoIdleTraj", ctGatoIdleTraj, sizeof ctGatoIdleTraj },
   { "ctGatoIdleTrajV2", ctGatoIdleTrajV2, sizeof ctGatoIdleTrajV2 },
   { "ctGatoSwipeKf", ctGatoSwipeKf, sizeof ctGatoSwipeKf },
@@ -346,7 +340,6 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_FX_LIFETIME", (long long)(CT_FX_LIFETIME) },
   { "CT_GATO_ATK_NFACE", (long long)(CT_GATO_ATK_NFACE) },
   { "CT_GATO_ATK_NTILE", (long long)(CT_GATO_ATK_NTILE) },
-  { "CT_GATO_FACE_NTILE", (long long)(CT_GATO_FACE_NTILE) },
   { "CT_HETAKE_NSLOT", (long long)(CT_HETAKE_NSLOT) },
   { "CT_HETAKE_NTILE", (long long)(CT_HETAKE_NTILE) },
   { "CT_HETAKE_ATK_N", (long long)(CT_HETAKE_ATK_N) },
