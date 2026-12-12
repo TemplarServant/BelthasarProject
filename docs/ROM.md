@@ -131,8 +131,8 @@ Everything derived from the ROM is generated on your machine:
 | Output | Made by | Used for |
 |---|---|---|
 | `ct_assets.dat` | [`assets/extract_assets.py`](../assets/extract_assets.py) | The asset container: scene palettes, tilesets, maps, sprites, the font, strings and dialogue, scene scripts, collision, exits. The field and the menus draw from it without the ROM. |
-| `src/data/*.h` | the generators in `tools/` | 46 tables the engine compiles in: battle animation records, menu chrome, the title sequence, the overworld placard, the field collision's slope tables, and so on. Of these, 13 are generated from the ROM alone and 35 by oracle runs from power-on (the recipes in `tools/recipes/`). |
-| `ct_tables.dat` | [`tools/gen/pack_tables.py`](../tools/gen/pack_tables.py) | The same 46 headers' tables (223 arrays) as a data file, which a data-free `Belthasar` loads at startup instead of compiling them in (see below). The player's setup (`--out`) writes them inside the `ct_assets.dat` it leaves in the data folder (`pack_tables.py into`). |
+| `src/data/*.h` | the generators in `tools/` | 45 tables the engine compiles in: battle animation records, menu chrome, the title sequence, the overworld placard, the field collision's slope tables, and so on. Of these, 13 are generated from the ROM alone and 35 by oracle runs from power-on (the recipes in `tools/recipes/`). |
+| `ct_tables.dat` | [`tools/gen/pack_tables.py`](../tools/gen/pack_tables.py) | The same 45 headers' tables (218 arrays) as a data file, which a data-free `Belthasar` loads at startup instead of compiling them in (see below). The player's setup (`--out`) writes them inside the `ct_assets.dat` it leaves in the data folder (`pack_tables.py into`). |
 | `src/xlat/*.c` | [`tools/gen/xlat_all.py`](../tools/gen/xlat_all.py) (traces) + [`tools/gen/xlat.py`](../tools/gen/xlat.py) | Five timing-sensitive ROM programs translated instruction by instruction into C, compiled into `ct.exe` only, as references for their native replacements (see [ARCHITECTURE.md](ARCHITECTURE.md#translated-stages)). |
 | Oracle states | recipes replayed by the oracle | The savestates the generators and the regression suite start from. Each recipe is a pad script played from power-on, optionally on top of a battery save that another recipe produced. |
 
@@ -160,8 +160,8 @@ loads them at startup from the table pack the setup makes from your dump: inside
   table entries, `ct_tables.dat` beside the `--assets` file, `ct_tables.dat` in the working directory.
 - **The pack.** A CTAS container (the `ct_assets.dat` format) holding one entry per table with its bytes exactly as the
   compiler lays them out for the release's targets (x86-64 and arm64: little-endian, natural alignment, 8-byte
-  pointers), a string pool, and relocations for the pointer members (the strings in `battle_anim.h`, `battle_stance.h`,
-  `battle_settle.h` and five other headers, and the loader's chapter and era names). The full format is in
+  pointers), a string pool, and relocations for the pointer members (the strings in `battle_anim.h`, `battle_stance.h`
+  and five other headers, and the loader's chapter and era names). The full format is in
   `pack_tables.py`'s docstring.
 - **What the loader refuses.** Any mismatch with the build: another pointer size or byte order, another set of
   tables, a table of another size, another layout (each table's layout string, every member's name, type and offset,
@@ -194,8 +194,8 @@ loads them at startup from the table pack the setup makes from your dump: inside
   entry. 99 are run-time this way, 73 of them used by the engine's code. The MSVC build refuses any constant-expression
   use of a run-time one (an array bound, a case label, a static initializer), so a new such use is a compile error that
   names the `#define`, to be listed in `pack_tables.py`'s `COMPILED_IN` with its reason -- never a silent change.
-- **What stays compiled in.** 64 `#define`s, with the shapes' values (the loader checks each against the pack):
-  - the 62 that size a table (a dimension, directly or through another `#define`): the storage a data-free build
+- **What stays compiled in.** 59 `#define`s, with the shapes' values (the loader checks each against the pack):
+  - the 57 that size a table (a dimension, directly or through another `#define`): the storage a data-free build
     compiles has those sizes, so the executable states them whatever the headers say. `animeng_e3_gato.h`
     `CT_ANIMENG_E3_GATO_N`; `animeng_e3_pc.h` `CT_ANIMENG_E3_{CRONO,MARLE,LUCCA,FROG}_N`; `animeng_e4_pc.h`
     `CT_ANIMENG_CRONO_CRIT_N CT_ANIMENG_LUCCA_ATK_N`; `animeng_sheet_gato.h` `CT_ANIMENG_SHEET_GATO_N`;
@@ -206,8 +206,7 @@ loads them at startup from the table pack the setup makes from your dump: inside
     CT_GATO_IDLE2_N`; `battle_fx.h` `CT_FX_RISE_N`; `battle_gato_atkfaces.h` `CT_GATO_ATK_NFACE CT_GATO_ATK_NTILE`;
     `battle_gato_faces.h` `CT_GATO_FACE_NTILE`; `battle_hetake.h` `CT_HETAKE_NSLOT CT_HETAKE_NTILE CT_HETAKE_ATK_N`;
     `battle_marleatk.h` `CT_MARLEATK_NOBJ CT_MARLEATK_NKF CT_MARLESPARK_NKF
-    CT_MARLEATK_TRAJ_N`; `battle_settle.h` `CT_SETTLE_NOBJ CT_SETTLE_NKF CT_SETTLE_NTILE CT_SETTLE_CRONO_NSTEP
-    CT_SETTLE_MARLE_NSTEP`; `battle_stance.h` `CT_STANCE_NOBJ CT_STANCE_NACTOR CT_STANCE_NTILE`; `menu_chrome.h`
+    CT_MARLEATK_TRAJ_N`; `battle_stance.h` `CT_STANCE_NOBJ CT_STANCE_NACTOR CT_STANCE_NTILE`; `menu_chrome.h`
     `CT_MENU_CHROME_NTILE CT_MENU_CHROME_TMW CT_MENU_CHROME_TMH`; `menu_itemuse.h` `ITFX_N`; `menu_loader.h`
     `CT_MENU_LOADER_TMH CT_MENU_LOADER_NBAND CT_LOADER_CHAPTERS`; `ow_anim.h` `CT_OWANIM_SIZE`; `ow_era_placard.h`
     `CT_PLACARD_N CT_PLACARD_MAXW`. Found from the shapes by `pack_tables.py` (`dim_defines`).
