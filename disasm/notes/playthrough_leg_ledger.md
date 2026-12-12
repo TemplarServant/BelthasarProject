@@ -670,8 +670,38 @@ Desert 09F at (22,44-45), the Giant's Claw 0C3 at (59,37), the Sun Keep 0BF at (
 at (77,43), the Denadoro Mts 091, the Cursed Woods 08C at (15,47). A world entrance takes an A press on its cell; the
 Epoch lands on A only where the ground lets it (at (984,432) it did not, four pixels up it did -- not derived).
 
-Not in the leg: the fort's rooms and fights (Flea Plus, Super Slash, the conveyor, Ozzie's last stand), and every other
-side quest.
+### The fort's first two fights (2026-12-12)
+
+Two more legs, each a branch of the one before it (a branch may name a branch: `prev_of` takes the named leg's end state).
+
+`137c_ozzies_fort_flea_plus` (5440 frames, from 137b's end):
+
+| stretch | what the pad does | cartridge = port |
+|---|---|---|
+| f0-f459 | Up the hall's carpet and stairs | 0B7@208, control taken @340 |
+| f460-f1959 | the scene in 0B7 by its boxes (A every 60 frames), the fight opens | -- |
+| f1960-f4959 | the fight with Flea Plus: A every 12 frames (the first command of whoever's menu is up: attacks only) | 2000 G @4858 |
+| f4960-end | the boxes after it | control back @5387 |
+
+`137d_ozzies_fort_super_slash` (6760 frames, from 137c's end):
+
+| stretch | what the pad does | cartridge = port |
+|---|---|---|
+| f0-f359 | Up through 0B7's door | 0B2@159 |
+| f360-f3159 | Up between the guillotines: Ozzie's scene by its boxes | control taken @379, back @3090 |
+| f3160-f4659 | Up into 0B8, the scene before the fight by its boxes | 0B8@3247, control taken @3383 |
+| f4660-end | the fight with Super Slash, A every 12 frames | 2000 G @6257, control back @6721 |
+
+Verdict: both **SAME** on the port's own clock and on the cartridge's, every chain on the same frames; end pictures 0 px
+(137c's at port -2, 137d's at +0). Both fights are whole boss fights the route never had (their enemies' scripts, counters
+and the rolls of some 3000 and 1600 frames of battle), played by the port from the cartridge's state.
+
+What the pads do not do: a tech, an item, a target choice. What the next room holds: 0B3 is one map of several rooms
+(`$7E:30C0` / `$7E:7040` printed from the state); from its entry at tile (2,40) the walk to (11,31) meets Ozzie's next
+scene (control taken). Not played yet.
+
+Not in the legs: the rest of the fort (0B3's rooms, the conveyor, the chests, Ozzie's last stand with Flea and Slash),
+and every other side quest.
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 

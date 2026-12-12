@@ -52455,7 +52455,9 @@
         "playthrough: 130d_item_hover_kept_scroll SAME -- locs 1D0 | story D4 | party 010605 | gold 43384 | hp 646 (1) | ctrl 1 | end picture 0 px at port +0",
         "playthrough: 101b_equip_list_reopen SAME -- locs 130 12A 12E 131 12A 12E 12B 1F3 113 1F3 116 1F3 115 | story 98 | party 000501 | gold 2954 | hp 415 (2) | ctrl 9 | end picture 0 px at port +0",
         "playthrough: 137b_ozzies_fort SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F1 0B1 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 7 | end picture 0 px at port +0",
-        "playthrough: 140/168 legs SAME"
+        "playthrough: 137c_ozzies_fort_flea_plus SAME -- locs 0B1 0B7 | story D5 | party 010605 | gold 55684 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
+        "playthrough: 137d_ozzies_fort_super_slash SAME -- locs 0B7 0B2 0B8 | story D5 | party 010605 | gold 57684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 142/170 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -52652,7 +52654,9 @@
         "playthrough: 130d_item_hover_kept_scroll SAME -- locs 1D0 | story D4 | party 010605 | gold 43384 | hp 646 (1) | ctrl 1 | end picture 0 px at port +0",
         "playthrough: 101b_equip_list_reopen SAME -- locs 130 12A 12E 131 12A 12E 12B 1F3 113 1F3 116 1F3 115 | story 98 | party 000501 | gold 2954 | hp 415 (2) | ctrl 9 | end picture 0 px at port +0",
         "playthrough: 137b_ozzies_fort SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F1 0B1 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 7 | end picture 0 px at port +0",
-        "playthrough: 168/168 legs SAME"
+        "playthrough: 137c_ozzies_fort_flea_plus SAME -- locs 0B1 0B7 | story D5 | party 010605 | gold 55684 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
+        "playthrough: 137d_ozzies_fort_super_slash SAME -- locs 0B7 0B2 0B8 | story D5 | party 010605 | gold 57684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 170/170 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -53505,15 +53509,17 @@
         "python",
         "tools/playthrough.py",
         "cmp",
-        "137b_ozzies_fort"
+        "137b_ozzies_fort,137c_ozzies_fort_flea_plus,137d_ozzies_fort_super_slash"
       ],
       "env": {},
       "expect": [
         "playthrough: 137b_ozzies_fort SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F1 0B1 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 7 | end picture 0 px at port +0",
-        "playthrough: 1/1 legs SAME"
+        "playthrough: 137c_ozzies_fort_flea_plus SAME -- locs 0B1 0B7 | story D5 | party 010605 | gold 55684 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
+        "playthrough: 137d_ozzies_fort_super_slash SAME -- locs 0B7 0B2 0B8 | story D5 | party 010605 | gold 57684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 3/3 legs SAME"
       ],
       "pin": [
-        "^playthrough: 137b_",
+        "^playthrough: 137[bcd]_",
         "^playthrough: \\d+/\\d+ legs SAME"
       ],
       "tier": "full",
@@ -53525,7 +53531,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "2026-12-12: SAME on the first compare, on the port's own clock and on the cartridge's (--clock): every chain on the same frames, the end picture 0 px.",
-      "notes": "ROADMAP G1, side quests: the first one a leg enters. A BRANCH of leg 137 (Crono back, the End of Time): Spekkio's heal as leg 138 opens, the Epoch 1D9, the time gauge four eras down to 600 A.D. (leg 138 takes five, to 12000 B.C.), the flight from (624,600) to (984,424), the landing, a step onto the entrance cell (61,25) of the world's record $7E:7E00 -- name 33, \"Ozzie's Fort\", destination 0B1 -- and A: the fort's hall, Ozzie's welcome played by its boxes until the player has control. Graded as every leg: the chains of the location, the story, the party, the gold, the HP and the control byte, and the last picture. The fort's rooms and fights are not in it yet.",
+      "notes": "2026-12-12, extended: 137c (up the hall into 0B7, Ozzie's scene, the fight with Flea Plus won by attacks alone: 2000 G at f4858, control back at f5387) and 137d (0B2 and Ozzie's guillotines, 0B8 and the fight with Super Slash won the same way: 2000 G at f6257, control back at f6721), each a branch of the one before, each SAME on both clocks with every chain on the same frames. ROADMAP G1, side quests: the first one a leg enters. A BRANCH of leg 137 (Crono back, the End of Time): Spekkio's heal as leg 138 opens, the Epoch 1D9, the time gauge four eras down to 600 A.D. (leg 138 takes five, to 12000 B.C.), the flight from (624,600) to (984,424), the landing, a step onto the entrance cell (61,25) of the world's record $7E:7E00 -- name 33, \"Ozzie's Fort\", destination 0B1 -- and A: the fort's hall, Ozzie's welcome played by its boxes until the player has control. Graded as every leg: the chains of the location, the story, the party, the gold, the HP and the control byte, and the last picture. The fort's rooms and fights are not in it yet.",
       "mutations": [
         {
           "file": "src/world.c",

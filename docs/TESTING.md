@@ -267,13 +267,16 @@ difference still open. The legs from Crono's fall to his return (123-136) are wh
 sheet (field_sprite_prio_and_player_gate.md sec. 7).
 
 
-### playthrough-branch-side-quest-ozzies-fort-vs-rule-cartridge (`python tools/playthrough.py cmp 137b_ozzies_fort`)
+### playthrough-branch-side-quest-ozzies-fort-vs-rule-cartridge (`python tools/playthrough.py cmp 137b_ozzies_fort,137c_ozzies_fort_flea_plus,137d_ozzies_fort_super_slash`)
 
 The first side quest a leg enters (ROADMAP G1): a branch of leg 137 that takes the Epoch from the End of Time to 600 A.D.,
 lands by Ozzie's Fort, presses A on its entrance and plays Ozzie's welcome to the hall. Graded as every leg; SAME on the
-port's own clock and on the cartridge's. Its line is also in the two whole-route checks (`cmp all`: 140/168 and, on the
-cartridge's clock, 168/168 -- those two totals follow from adding one SAME leg; `cmp all` itself was not run again). The
-leg, stretch by stretch, and how the world's entrance list was read: disasm/notes/playthrough_leg_ledger.md, "Side quests".
+port's own clock and on the cartridge's. Two more legs go on from it, each a branch of the one before: `137c` (up the
+hall into 0B7, Ozzie's scene, the fight with Flea Plus won by attacks alone) and `137d` (0B2 and the guillotines, 0B8 and
+the fight with Super Slash); both SAME on both clocks, every chain on the same frames. The three lines are also in the two
+whole-route checks (`cmp all`: 142/170 and, on the cartridge's clock, 170/170 -- those totals follow from adding three
+SAME legs; `cmp all` itself was not run again). The
+legs, stretch by stretch, and how the world's entrance list was read: disasm/notes/playthrough_leg_ledger.md, "Side quests".
 
 ### shadow-route-magus-fight (`ct.exe --shadow --btnfile tools/shadow_routes/magus_fight.btn`, a route)
 
