@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+r"""How many field-script opcodes the graded runner and the live VM run through ONE body.
+
+    python tools/vm_shared_census.py [--list]
+
+`src/move.c`'s CtFieldRunnerOne is the runner `ct.exe --sweepops` micro-executes against the ROM; the game runs
+`src/ct_vm.c`'s step() and its init pass. An opcode is SHARED when its arm in CtFieldRunnerOne is a call to a
+`CtVm...` body that ct_vm.c calls too (then what is graded is what runs); otherwise the live VM has its own arm
+(or none) and the count is PRIVATE. Read from the two sources, no build needed. Prints
+
+    vm-shared-census: <n> opcodes in the graded runner: <s> shared with the live VM, <p> private
+
+--list adds the private opcodes. docs/ROADMAP.md F11: the private count only goes down
+(check vm-shared-census-ratchet).
+"""
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def body_of(src, head):
+    i = src.index(head)
+    k = src.index('{', i) + 1
+    d = 1
+    while d:
+        d += src[k] == '{'
+        d -= src[k] == '}'
+        k += 1
+    return src[i:k]
+
+
+def main():
+    mv = open(os.path.join(ROOT, 'src', 'move.c')).read()
+    vm = open(os.path.join(ROOT, 'src', 'ct_vm.c')).read()
+    live = set(re.findall(r'\b(CtVm\w+)\(', vm))
+    run = body_of(mv, 'int CtFieldRunnerOne(')
+    run = run[run.index('switch (op) {'):]
+    # the main switch's arms: a run of `case 0xNN:` labels, then the arm's text up to the next label run at the same depth
+    depth, arms, cur, i = 0, [], None, 0
+    lab = re.compile(r'case 0x([0-9A-Fa-f]{2})\s*:')
+    pos = run.index('{') + 1
+    depth = 1
+    while pos < len(run) and depth > 0:
+        c = run[pos]
+        if c == '{':
+            depth += 1
+        elif c == '}':
+            depth -= 1
+        elif depth == 1:
+            m = lab.match(run, pos)
+            if m:
+                if cur is None or cur[1].strip():
+                    cur = [[], '']
+                    arms.append(cur)
+                cur[0].append(int(m.group(1), 16))
+                pos = m.end()
+                continue
+        if cur is not None:
+            cur[1] += c
+        pos += 1
+    shared, private = set(), set()
+    for ops, text in arms:
+        called = set(re.findall(r'\b(CtVm\w+)\(', text))
+        (shared if called & live else private).update(ops)
+    private -= shared
+    n = len(shared | private)
+    print('vm-shared-census: %d opcodes in the graded runner: %d shared with the live VM, %d private'
+          % (n, len(shared), len(private)))
+    if '--list' in sys.argv:
+        print('vm-shared-census: private: ' + ' '.join('%02X' % o for o in sorted(private)))
+
+
+if __name__ == '__main__':
+    main()

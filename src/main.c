@@ -512,6 +512,10 @@ static int runVmDiff(const char* romPath, const char* statePath, const char* dat
       // PC loader's 44A9, the anim family), so its value at the frame boundary depends on an intra-frame
       // order the port does not reproduce. Excluded for that reason, not because ours is right.
       CtVmWmaskExclude(0x7E01D9, 1);
+      // ...and the same for the rest of the scratch the jump / compare handlers spill ($DA-$DD, and $C3/$C4, which the
+      // OAM emitters C0/B7AF / C750 rewrite with the screen X every frame): the live VM writes them since
+      // CtVmJumpCmpFamily, and their boundary value is the frame's last writer's.
+      CtVmWmaskExclude(0x7E01DA, 4); CtVmWmaskExclude(0x7E01C3, 2);
     }
     CtVmWmaskFramePre(sc);       // shadow := our image, after every harness injection
     CtSceneTick(sc);
