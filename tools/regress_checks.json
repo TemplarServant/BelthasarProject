@@ -39932,6 +39932,8 @@
         "dash-run: hold run frames (mode 06, |$1D32| = 0x20) cartridge f5-f34 port f5-f34",
         "dash-run: ctrun f0-f41: 0 frame(s) differ",
         "dash-run: ctrun run frames (mode 06, |$1D32| = 0x20) cartridge f5-f34 port f5-f34",
+        "dash-run: opposed f0-f51: 0 frame(s) differ",
+        "dash-run: opposed run frames (mode 06, |$1D32| = 0x20) cartridge - port -",
         "dash-run: remap f0-f71: 0 frame(s) differ",
         "dash-run: remap run frames (mode 06, |$1D32| = 0x20) cartridge f5-f34 port f5-f34"
       ],
@@ -39939,12 +39941,12 @@
         "^dash-run: "
       ],
       "timeout_s": 60,
-      "note_pass": "the lead runs while the Dash row of the button map is held, read from the pad latch's $00F8 bit 1 (C0/8925): B held runs and releasing it walks, CT_RUN drives the same word, and a Dash remapped to Y runs on Y and walks on B -- frame for frame with the cartridge",
+      "note_pass": "the lead runs while the Dash row of the button map is held, read from the pad latch's $00F8 bit 1 (C0/8925): B held runs and releasing it walks, CT_RUN drives the same word, and a Dash remapped to Y runs on Y and walks on B -- frame for frame with the cartridge; and the direction is the latched $00F9's nibble through C0/8902 -- Left+Right held is the table's RTS, the lead stands (opposed)",
       "mutations": [
         {
           "file": "src/field.c",
           "find": "      { const uint8_t* pl = CtSceneMem7E(f.vm); crun = pl && (pl[0x00F8] & 0x02) != 0; }",
-          "replace": "      crun = (ks[SDL_SCANCODE_LSHIFT] || ks[SDL_SCANCODE_RSHIFT]) || (selftest && dbg.run != NULL);   // MUT: the retired Shift binding",
+          "replace": "      { const Uint8* kq = SDL_GetKeyboardState(NULL); crun = kq && (kq[SDL_SCANCODE_LSHIFT] || kq[SDL_SCANCODE_RSHIFT]); }   // MUT: the retired Shift binding",
           "why": "the invented binding: a held B (hold) and a Dash remapped to Y (remap) walk, because nothing reads C0/8925's $00F8 bit 1."
         },
         {
@@ -39952,6 +39954,12 @@
           "find": "      if (rh && (dx || dy)) ob |= 0x001; }",
           "replace": "      (void)rh; }   // MUT: CT_RUN holds no B",
           "why": "CT_RUN no longer reaches the controller word: the ctrun drive's lead walks while the oracle given B+Right runs."
+        },
+        {
+          "file": "src/field.c",
+          "find": "cdx = k8902[n][0]; cdy = k8902[n][1]; }",
+          "replace": "cdx = (n & 1) ? 1 : (n & 2) ? -1 : 0; cdy = (n & 4) ? 1 : (n & 8) ? -1 : 0; }   // MUT: a priority between opposed directions",
+          "why": "the host's old key priority: Left+Right walks right while the cartridge's C0/8902 entry 3 returns without a step (opposed)."
         }
       ],
       "notes": "disasm/notes/field_dash_run.md. C0/88EE's direction handlers open `LDA $00F8 / BIT #02` (C0/8925): bit 1 of the HELD byte the NMI's pad latch C2/84D2 -> C2/8545 decodes through `$2996`, the Config screen's Dash row (factory map C2/FCA9 = B). The port's crun reads that latched bit (fieldPadNmi wrote it this frame from the controller word) instead of the old invented Shift key. Three drives from party3_field compare $1802/$1882/$1D32/$1682/$00F8 every frame with the logical oracle: hold (CT_HOLDBTN B over Left for 30 frames, then Left alone), ctrun (CT_RUN=1 + r:30 -- the headless hook ORs B into the word while the drive holds a direction) and remap ($2996 poked to 04 on both sides: Y runs, B walks). A re-pin is legitimate only if the drives or the seed change; a nonzero 'differ' count is a regression of the run."
@@ -42574,7 +42582,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "sweepiris: CtIrisCircleImage vs micro-executed C3/0077 -> 2016/2016 byte-exact (0 mismatch, 0 lost)"
+        "sweepiris: CtIrisCircleImage vs micro-executed C3/0077 -> 10080/10080 byte-exact (0 mismatch, 0 lost)"
       ],
       "timeout_s": 120,
       "note_pass": "the field iris's window table builder C3/0077 is byte-exact over centres, radii and both banks",
@@ -42597,6 +42605,18 @@
           "find": "  if (!(top & 0x8000) && top != 0 && top != 1) {                             // 01B0 CMP #0001 / BMI / BEQ -> exit",
           "replace": "  if (!(top & 0x8000) && top != 0) {                             // MUT: row 1 is filled",
           "why": "01B0 skips the top fill when the circle's first row is 1 (CMP #0001 / BEQ) as well as 0 -- filling then runs the MVN with a count of $FFFF"
+        },
+        {
+          "file": "src/ct_vm.c",
+          "find": "      X = (uint16_t)(X - 4); w16(m, bank | Y, r16(m, bank | X)); Y = (uint16_t)(Y + 2);",
+          "replace": "      X = (uint16_t)(X - 2); w16(m, bank | Y, r16(m, bank | X)); Y = (uint16_t)(Y + 2);   /* MUT: 015B's four DEX as two */",
+          "why": "argument 01's lower half copies every row instead of every second one (C3/015B DEX x4): only the A = 01 / 81 calls see it."
+        },
+        {
+          "file": "src/ct_vm.c",
+          "find": "    if (arg & 0x80) return;                                                  // 0185 LDA $F2 / BIT #0080 / BNE",
+          "replace": "    /* MUT: 0185's bit-7 exit dropped */",
+          "why": "argument 80 (entry 0C's circle) fills outside the circle as argument 00 does: only the A = 80 calls see it."
         }
       ]
     },
