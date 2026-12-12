@@ -298,3 +298,28 @@ forest FG foliage); the 3 prior poses unchanged (400/400, 397/397, 321/321) → 
   bit. MEASURED, leg 95's return: `$0153` 01 / 00 / 01 / 00 / 01 on f1315-f1319 and `$051D` stepping on f1315, f1317,
   f1319.) The ack frame's C0/00EB ends in `BRL C0/EC60` like the others, so it counts the idle counter $0158 too
   (MEASURED, leg 125: 5D -> 5E at f1675, the $0117 ack's frame; the port counted from the frame after).
+
+## The attract's last event (2026-12-12, docs/ROADMAP.md F4)
+
+`python tools/attract_divergence.py --vehicle boot` (the port from power-on, the cartridge under the rule, every
+frame): 19 visits compared, 1 event. 07D and 087 have none; the closing 1B1 visit is 416 / 416 at offset 0.
+
+The one left: loc 0AD, cartridge f2144 (the Magus fight's hand-back). At full resolution the port's frames are the
+cartridge's on both sides of it -- port f4299, f4300, f4301 = cartridge f2141, f2142, f2143 and port f4302, f4303,
+f4304 = cartridge f2145, f2146, f2147, 0 of 57344 px each -- and the cartridge's f2144 has no port frame. From it
+to the visit's fade the port runs one frame ahead (the thumbnails agree at offset -1 from f2145 to f2254); the
+next visit starts at offset 0.
+
+The frame is the exit upload's. Cartridge (`ct.exe --monitor 7E0117:1,7E0158:1,7E0400:2,7E1E00:2 --diff --writer`,
+`CT_ORACLE_LOGICAL=1`): the play clock stops at f2130; `$1E00` = 7000 by C0:1C89 at f2131 (C0/1BE6's upload) and
+0000 by C7:0196 at f2142 -- 12 frames; `$0117` = 00 by C0:18BD at f2143, and C0/EC60 counts `$0158` from there.
+Port (`CT_LOADCOST=1`): `battle-return: loc 0AD -- acked at f4302 after 11 of C0/1BE6's upload`; 07D's fight is 12
+on both sides. The upload's length is the song transfer's pace inside C7, which the port follows to a frame or
+two: the class of the owner's decision of 2026-11-07 (CLAUDE.md, "Random rolls moved by a timing artefact are
+timing"), not reproduced. The demo plays no input after it and the leg's end is not anchored on it.
+
+One-frame offsets of the same kind sit in every leg (01C from f768, 0A5 from f3438, 07D from f4248, ...): the
+pictures there are equal a frame apart and the audit files them as timing, not as events.
+
+Check: `attract-audit-from-boot-one-timing-event-vs-rule-cartridge` (the audit stays at this one event).
+
