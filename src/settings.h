@@ -45,6 +45,10 @@ typedef struct CtSettings {
   int sceneAdjust;              // a mod, with the widescreen: art direction for the wide picture -- new art past the edge of
                                 //   a scene drawn for 256 columns (scene_art.h), Magus's castle's sky drawn higher
   int vsync;
+  int displaySync;              // a mod: with VSync on a screen of about 60 Hz, the game's frames follow the screen's refresh
+                                //   (one frame a refresh; the game and its sound run at the screen's exact rate, a fraction of
+                                //   a percent off 60) and not the host's own 60 Hz clock, which a screen a little faster or
+                                //   slower turns into a repeated or dropped frame now and then; off = the own clock
   int backend;                  // present.h CT_BACKEND_*: SDL_Renderer / OpenGL / Vulkan (next start)
   char renderDriver[32];        // SDL_Renderer driver ("" = SDL's choice; "direct3d", "direct3d11", "opengl", "software")
   // sound
