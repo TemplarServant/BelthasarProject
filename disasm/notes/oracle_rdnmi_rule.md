@@ -139,6 +139,17 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
 
 * **Op FF 96, C0/4181: the cold reboot** (`src/ct_vm.c`, above `sc->rebootReq = 3;`):
 
+  GRADED 2026-12-12 (ROADMAP F6; `python tools/ff96_reboot_cmp.py`, check `field-op-ff96-reboot-vs-cartridge`). The
+  state: `saves/field_re/magus_fight_before.state` (recipes magus_castle_save -> magus_room -> fxr_magus_fight_before:
+  the public save at storyline 88, the chamber by the ROM's loader at (7,46), the playthrough's leg-95 pad up the
+  corridor and through Magus's scene, 88 frames before the fight, the PCs' HP poked to 1). On the rule's cartridge with
+  no pad: `$0117` bit 0 at f88, `$7F01EC` = 01 at f882, `$0100` = 0000 at f1773 (the reset), storyline 00 at f1794 and
+  `$7F01EC` = 00 / `$011F` = 01 at f1795 (the cold init's clear), `$0100` = 01B1 at f1834. The port: f882, f1773,
+  f1834; it clears the WRAM on the reset's frame (the 21 frames are the cold init's, NMI off, black: not reproduced).
+  Pictures 0 px: f60 and f1100 at the field's P+2, f1760 black, f2000 and f2300 (the boot) at P+1.
+  The branch itself: `48 EC 01 7F 19` / `12 19 00 00 05` at 0x03E8-0x03F1 -- local 25 == 0 runs 0x03F2 `10 25` (to
+  0x0418, the won scene), else the offset byte's address + 5 = 0x03F6, the lost tail that ends in 0x0416 `FF 96`.
+
   ```
   C0/4181, the table's sub 6: `LDA $4210 / BPL ->4181` (the vblank-flag spin, NMI on), `JSR C0/0B4E` (SEI,
   force blank, NMI and HDMA off), `LDX #06FF / TXS`, `JML FD/C000`, the reset vector's target ($00:FF00

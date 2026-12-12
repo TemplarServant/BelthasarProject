@@ -52412,7 +52412,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 675 check(s) read 250 state file(s): 239 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 676 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -58581,6 +58581,46 @@
           "find": "  battleMoveStepper(h); battleLinkParts(h);                        // (the frame service's, under the flee's waits)",
           "replace": "  /* MUT: no walk stepper in the flee's frames */",
           "why": "CF/EFAF-EFBA runs in the frame service whatever the main loop waits in, gated on `$A013 | $A0FD` alone: the segments in flight at the flee's trigger walk on under the box (CF:F9CE writes `$1D0F..` to f881)"
+        }
+      ]
+    },
+    {
+      "name": "field-op-ff96-reboot-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/ff96_reboot_cmp.py"
+      ],
+      "env": {},
+      "expect": [
+        "ff96: the fight is lost ($7F01EC = 01): cartridge f882 port f882",
+        "ff96: the reset ($0100 = 0000): cartridge f1773 port f1773",
+        "ff96: the boot's first location ($0100 = 01B1): cartridge f1834 port f1834",
+        "ff96: picture f60 (Magus's chamber before the fight): 0 px differ at port -2",
+        "ff96: picture f1100 (Magus over the fallen party): 0 px differ at port -2",
+        "ff96: picture f1760 (the fade, black): 0 px differ at port +0",
+        "ff96: picture f2000 (the boot's picture): 0 px differ at port -1",
+        "ff96: picture f2300 (the boot's picture): 0 px differ at port -1"
+      ],
+      "pin": [
+        "^ff96: "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/ff96_reboot_cmp.py",
+        "tools/playthrough.py",
+        "saves/field_re/magus_fight_before.state"
+      ],
+      "note_pass": "op FF 96 (C0/4181, the script's cold reboot) on its one site, Magus's lost fight: the loss, the reset and the boot's first location on the cartridge's frames, the pictures before and after the cartridge's",
+      "notes": "ROADMAP F6 (#25): op FF 96 was ported from the ROM on 2026-10-11 and never graded, for want of a state behind scene 0AC's fight. The recipe (tools/recipes/magus_castle_save.json -> magus_room.json -> fxr_magus_fight_before.json): the public battery save ctsave06-magus_castle (storyline 88, Crono / Frog / Marle, the party the playthrough takes there), Magus's chamber by the ROM's own loader at the corridor's south end (7,46) -- where the door from loc 1BF puts the party on the playthrough's leg 95, $0102 = 07 2E -- then that leg's own pad up the corridor and through Magus's scene, cut 88 frames before the fight, and the three PCs' current HP poked to 1. With no pad from there the fight is lost on Magus's first hit: on the rule's cartridge $0117 bit 0 at f88, $7F01EC = 01 at f882 (the byte obj9's `48 EC 01 7F 19` reads; `12 19 00 00 05` then goes on at 0x03F6 instead of jumping to 0x0418), Magus's poses and the fade, `FF 96` -> the reset: $0100 = 0000 at f1773, the cold init's WRAM clear at f1794-f1795, the boot's first location 01B1 at f1834. The port: f882, f1773, f1834. NOT GRADED: the clear's own frames (the port clears on the reset's frame, f1773; the cartridge 21 frames later, inside the cold init with the NMI off on a black screen -- CLAUDE.md's timing class). The pictures are graded at the best port frame in -6..+6: the room before the fight and after it at the field's P+2, the boot's at P+1. The port's seed has the cartridge's VRAM marked as known (CT_SEED_VRAM_KNOWN=1): without it the chamber's blue flames and candle stands -- tilemap words the scene wrote before the cut -- are drawn from the map (2814 px at f60), a property of seeding mid-scene, not of the engine. The issue's other remark (a cold `--scene 172` seed with CT_ACTIVATE stops on obj9's `AB 0C` at 0x03CF) is not seen from the recipe's state: the script passes 0x03CF and reaches the fight on both sides; why the cold seed stops there was not chased.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "      sc->rebootReq = 3;\n      return 1;                                     // park: s->addr stays on the op",
+          "replace": "      (void)sc;   /* MUT: FF 96 parks without asking for the reboot */\n      return 1;                                     // park: s->addr stays on the op",
+          "why": "the op parks and nothing resets: $0100 never reads 0000 and the boot's pictures never come."
         }
       ]
     },

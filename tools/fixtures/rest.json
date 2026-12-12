@@ -480,6 +480,12 @@
       "recipe": "fxr_magus_scene",
       "kind": "lakewram",
       "doc": "the same, for Belthasar --loadwram"
+    },
+    {
+      "path": "saves/field_re/magus_fight_before.state",
+      "recipe": "fxr_magus_fight_before",
+      "kind": "state",
+      "doc": "Magus's chamber (loc 0AC, storyline 88) 88 frames before his fight, the party at 1 HP: the fight is lost on his first hit and scene 0AC obj9 runs `FF 96`"
     }
   ]
 }
