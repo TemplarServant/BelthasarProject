@@ -240,6 +240,14 @@ extern "C" int CtOverlayFrame(void) {
                           "pixels. With frames between, 1x uses 4x.", 256 * s->renderScale, 224 * s->renderScale);
       bool vs = s->vsync != 0;
       if (ImGui::Checkbox("VSync", &vs)) { s->vsync = vs; ch |= CT_OVL_VIDEO; }
+      bool ds = s->displaySync != 0;
+      if (ImGui::Checkbox("Follow the screen's refresh (60 Hz)", &ds)) s->displaySync = ds;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("With VSync on a screen of about 60 Hz: one game frame for each refresh of the screen, in place of\n"
+                          "the game's own 60 Hz clock -- a screen a little faster or slower than 60 Hz otherwise repeats or\n"
+                          "drops a frame now and then (a judder while the camera scrolls). The game and its sound then run\n"
+                          "at the screen's exact rate (59.94 Hz: 0.1%% slower). No effect without VSync or on a screen more\n"
+                          "than 1.25%% from 60 Hz. Off: the game's own clock.");
 #ifndef __ANDROID__                                        // (Android: SDL_Renderer on OpenGL ES, the only backend)
       if (!s->fullscreen && ImGui::SliderInt("Window size", &s->windowScale, 1, 8, "%dx")) ch |= CT_OVL_VIDEO;
       ImGui::Separator();
