@@ -106,7 +106,10 @@ EB44   $38 = $9F49,Y + $30          ; screen Y = dy + baseY
 EB4B   $0702,X = ($0702,X & C1FF) | $36   ; ** keep TILE(0-8)+flip(14,15); set pal/prio(9-13) **  (EB53)
 EB58   $0700,X = $32                ; OAM X
 EB5D   $0701,X = $38                ; OAM Y
-EB60   if $39==0 && $38<$F0: $0900[$902D,X] |= $8E2D,Y   ; high-OAM size/X-msb  (EB6C-EB7C, else off-screen)
+EB60   X bit 8: $0900[$902D,X] |= $8E2D,Y  when  $39 != 0 and $38 < $F0  (EB60-EB68: LDA $39 / BEQ EB6C / LDA $38 /
+       CMP #F0 / BCC EB70 / BRA EB7F)  or  $39 == 0 and $33 != 0  (EB6C: LDA $33 / BEQ EB7F).  Re-read 2026-12-12 (this
+       line said "$39==0 && $38<$F0"); the cells 1-16 lines above the picture never take the bit -- measured on dual
+       47, battle_dual_triple_techs.md "the cell over the corner".
 EB7F   $C9 += 4 ; $42 += 4 ; DEC $34 / BNE loop
 EB93  RTS
 ```

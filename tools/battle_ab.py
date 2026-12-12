@@ -162,7 +162,7 @@ def timeline(rows, regs):
 BUILD = os.environ.get('CT_BUILD_DIR') or 'build'   # CT_BUILD_DIR=build_alt: another set of exes (tools/build.py)
 
 
-def run(pokes, drive, total, tag, regs=None, raw=False, timed=None):
+def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False):
     """regs: other regions than regions()'s; raw: return the per-frame rows ({frame: {addr: hex}}) instead of the
     timelines of fields() (tools/battle_victory_teardown_cmp.py); timed: (frame, {addr: value}) -- WRAM bytes written
     on that frame on both sides (the cartridge's PEEK_POKE_AT, the port's CT_POKEWRAM_AT: port field frame f = cartridge
@@ -195,13 +195,23 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None):
     open(lw, 'wb').write(b'#lakewram\nRAM:131072:' + bytes(w))
     pth = os.path.join(OUT, tag + '_p.thumbs')
     start = 220
+    # BATTLE_AB_VRAM=1 (or vram=True): the port's VRAM image starts as the cartridge's (CT_SEED_VRAM + CT_SEED_VRAM_KNOWN, read only
+    # with the sprites drawn from OAM) -- a WRAM image carries none, and without it the port does not know what the tilemaps'
+    # hidden columns and lines hold, which a fight's line scroll brings into the picture (tools/dual_edge_cmp.py).
+    venv = {}
+    if vram or os.environ.get('BATTLE_AB_VRAM') == '1':
+        sv = os.path.join(OUT, 'seed_' + os.path.basename(STATE) + '.raw')
+        if not os.path.exists(sv + '.vram'):
+            subprocess.run([ct, '--peek', STATE, sv, '--btnscript', '0:1'], env=dict(os.environ, **RULE),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        venv = {'CT_OAMRENDER': '1', 'CT_SEED_VRAM': os.path.abspath(sv + '.vram'), 'CT_SEED_VRAM_KNOWN': '1'}
     for attempt in range(2):
         if os.path.exists(pth): os.remove(pth)
         # CT_AUDIO_SEEDSTATE: the port's SPC is the state's own (src/field.c fieldSeedStateLoad; read only under the rule,
         # CT_ORACLE_NMION_HOLD=1 + CT_ORACLE_IFAST=1): the WRAM image is that state's, so its driver is the console's and the
         # boot's song upload is priced on the rule's clock. With a cold driver the field-started fight runs 6 frames
         # behind the rule's cartridge.
-        penv = dict(os.environ, **tenv, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_LOCKSTEP='1',
+        penv = dict(os.environ, **tenv, **venv, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_LOCKSTEP='1',
                     CT_AUDIO_SEEDSTATE=STATE,
                     CT_BATTLE_SCRIPT_ABS='1', CT_BATTLE_SCRIPT=port_script(drive, start, total),
                     CT_BATTLE_TRACE='1',

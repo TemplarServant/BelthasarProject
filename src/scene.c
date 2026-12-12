@@ -575,8 +575,24 @@ typedef struct {
   // The tilemap cells on the screen that are not the map's (CtFieldSceneSetRing), the canvas pixel the screen's first
   // one is, and per layer the canvas pixels those cells cover (rovW x rovH, the bake's canvas).
   RingOv rov[3]; int rovCx, rovCy; uint8_t* rovMask[3]; int rovW, rovH;
+  // A fight's line records move the arena past the screen's edges (CtFieldSceneSetRing's margin). A canvas no wider
+  // than the screen + the margins (a 16x16 room: 256 px) has no pixel of its own for them, so while a fight asks for a
+  // margin the canvas is the map twice along that side (the layers wrap, as on any canvas larger than a layer): the
+  // screen's pixels are the same ones, and the margin's are the tilemap's hidden columns. MEASURED, the rule's cartridge
+  // in GATO's room (16x16): the dual 4A's wave shows at x = 0-4 the tilemap's columns 62-63 (words 1E5D 1E5E.., what an
+  // earlier upload left there), where the port drew the screen's right edge (240 px at f1125).
+  int ringPad;
 } SceneData;
 
+// The canvas in metatiles: the largest layer's, and twice that along a side whose margin a fight asked for and the
+// canvas has no room for (SceneData.ringPad).
+static void sceneCanvasCells(const SceneData* sd, int* cw, int* ch) {
+  int CW = sd->w1 > sd->w2 ? sd->w1 : sd->w2; if (sd->has_l3 && sd->w3 > CW) CW = sd->w3;
+  int CH = sd->h1 > sd->h2 ? sd->h1 : sd->h2; if (sd->has_l3 && sd->h3 > CH) CH = sd->h3;
+  if (sd->ringPad && CW > 0 && CW * 16 < 256 + 32) CW *= 2;
+  if (sd->ringPad && CH > 0 && CH * 16 < 224 + 32) CH *= 2;
+  *cw = CW; *ch = CH;
+}
 static void CtFreeSceneData(SceneData* sd) {
   free(sd->chips12); free(sd->pres12); free(sd->meta12);
   free(sd->chips3); free(sd->pres3); free(sd->meta3);
@@ -741,8 +757,7 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   { static int iso = -2; if (iso == -2) { const char* e = getenv("CT_SCENEISO"); iso = e ? (int)strtol(e, NULL, 16) : -1; }
     if (iso >= 0) { main_t = iso & 0x07; sub_t = 0; } }
 
-  int CW = sd->w1 > sd->w2 ? sd->w1 : sd->w2; if (sd->has_l3 && sd->w3 > CW) CW = sd->w3;
-  int CH = sd->h1 > sd->h2 ? sd->h1 : sd->h2; if (sd->has_l3 && sd->h3 > CH) CH = sd->h3;
+  int CW, CH; sceneCanvasCells(sd, &CW, &CH);
   int W = CW * 16, H = CH * 16;
   uint8_t* main_px = calloc((size_t)W * H, 3);
   uint8_t* main_cov = calloc((size_t)W * H, 1);
@@ -1350,15 +1365,17 @@ int CtFieldSceneScreenLayers(void* h, int* mainT, int* subT, int* mathEn) {
 // for each word of $6000-$77FF the port's own uploads wrote (the others are not known and stay the map's), base[L] = the
 // layer's tilemap word ($1D7C / $1D7E / $1D80; 64x32, the second 32 columns at +$400), scr[L * 2] / [L * 2 + 1] = the
 // tilemap pixel the screen's first pixel shows, (cx, cy) = the canvas pixel it is. Call after the layer offsets of the
-// frame are set. on = 0: none (another program's picture, a mod's wider one). Returns 1 when the cells or where they
-// stand changed (re-bake).
+// frame are set. on = 0: none (another program's picture, a mod's wider one). margin: how far past the screen's edges
+// this frame's line records reach (0: none; < 0: not in a fight -- the canvas is the map's own size again, ringPad).
+// Returns 1 when the cells or where they stand changed (re-bake).
 int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, const int* base, const int* scr,
                         int cx, int cy, int on, int margin) {
   SceneData* sd = (SceneData*)h;
   if (!sd) return 0;
-  int CW = sd->w1 > sd->w2 ? sd->w1 : sd->w2; if (sd->has_l3 && sd->w3 > CW) CW = sd->w3;
-  int CH = sd->h1 > sd->h2 ? sd->h1 : sd->h2; if (sd->has_l3 && sd->h3 > CH) CH = sd->h3;
-  int W = CW * 16, H = CH * 16, changed = 0, any = 0;
+  int CW, CH, CW0, CH0; sceneCanvasCells(sd, &CW0, &CH0);
+  sd->ringPad = margin > 0 ? 1 : margin < 0 ? 0 : sd->ringPad;   // (a fight's first margin pads; margin < 0: no fight)
+  sceneCanvasCells(sd, &CW, &CH);
+  int W = CW * 16, H = CH * 16, changed = (CW != CW0 || CH != CH0), any = 0;   // (the canvas itself changed: re-bake)
   static RingOv nv;                                       // (34 KB: not the stack's)
   static uint8_t lowNow[256 * 64], lowOk[256];             // (BG1 / BG2's characters 0-255 as the VRAM image holds them)
   memset(lowOk, 0, sizeof lowOk);

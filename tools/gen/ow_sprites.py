@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The overworld sprite atlases assets/extract_assets.py pack_world packs as T_WORLDSPR (18) ids 0-3.
 
-    python tools/gen/ow_sprites.py [--capture [--leenes S9X_STATE]] [--root DIR]
+    python tools/gen/ow_sprites.py [--capture --leenes S9X_STATE] [--root DIR]
 
 Writes, under DIR (default: the repository root):
   saves/ow_crono.spr     (id 0) `ct.exe --owsprite <w0> x`: the lead's 16x16 tiles, keyed by OBJ tile name.
@@ -19,7 +19,7 @@ Writes, under DIR (default: the repository root):
                          puffs are in VRAM; the record layout of tools/owbpal0.py.
 The states:
   default    the recipes ow_nav_w0 (stands in for saves/ow_w0.state) and ow_intro_pan (for saves/field_re/start_scene.state)
-  --capture  saves/ow_w0.state, and for the balloons the snes9x state anim_leenes_square.state (--leenes PATH)
+  --capture  saves/ow_w0.state, and for the balloons the snes9x state anim_leenes_square.state, given by --leenes PATH
 The --ow* captures run the plain oracle.
 """
 import argparse
@@ -110,10 +110,11 @@ def balloons(vram, cg, base=0):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--capture', action='store_true', help='read saves/ow_w0.state and the snes9x Leene state')
-    ap.add_argument('--leenes', default=os.path.join(ROOT, 'anim_leenes_square.state'),
-                    help='--capture: the snes9x anim_leenes_square.state')
+    ap.add_argument('--leenes', help='--capture: the path of the snes9x anim_leenes_square.state (required with it)')
     ap.add_argument('--root', default=ROOT, help='write saves/... under this directory')
     a = ap.parse_args()
+    if a.capture and not a.leenes:
+        ap.error('--capture needs --leenes PATH (the snes9x state of Leene\'s Square; no default place)')
     os.environ.pop('CT_ORACLE_LOGICAL', None)          # the captures read the plain oracle
     saves = os.path.join(a.root, 'saves')
     os.makedirs(saves, exist_ok=True)

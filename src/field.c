@@ -511,7 +511,7 @@ static void seqNmiCount(void) {
   w[0x08] = (uint8_t)v; w[0x09] = (uint8_t)(v >> 8);
 }
 
-// The new-game 1000 A.D. overworld intro pan. It starts from the capture instant of start_scene.state (the intro object
+// The new-game 1000 A.D. overworld intro pan. It starts from the capture instant of saves/field_re/start_scene.state (the intro object
 // snapshot and NG_PAN_START); the cutscene's own object scripts then move the camera (C2/066C, C2/0568 -> world.c
 // obScroll): up (Y 331->187), up-left (X 376->312, Y ->112), settle, down-left (X ->264, Y ->192), and at frame
 // NG_PAN_FRAMES the script asks for loc $10F (271).
@@ -2740,6 +2740,8 @@ static void fieldLockInit(const char* statePath) {
 // .vram, 64 KB, or the oracle state (CTLS)>: the seed's VRAM into the field's VRAM image, read only while the OAM
 // renderer is on; a state's VRAM is its payload's 0x10000 bytes at 131537. No word is marked known (g_ringKnown).
 // --loadwram and --battletest call it. disasm/notes/oam.md.
+static uint8_t g_ringKnown[0x1800];                       // (defined below with its story)
+static int g_seedVramKnown;                               // (CT_SEED_VRAM_KNOWN, below)
 static int fieldSeedVramFromEnv(const char* tag) {
   const char* vp = fieldOamRenderOn() ? getenv("CT_SEED_VRAM") : NULL;
   FILE* vf = vp && *vp ? fopen(vp, "rb") : NULL;
@@ -2753,6 +2755,11 @@ static int fieldSeedVramFromEnv(const char* tag) {
   }
   for (size_t k = 0; k + 1 < n; k += 2) g_fieldVram[k / 2] = (uint16_t)(vb[k] | (vb[k + 1] << 8));
   fieldLowKnown(0x1000, 0x1000, n >= 0x4000);                    // (the cartridge's words: BG1/BG2's characters 0-255 known)
+  // CT_SEED_VRAM_KNOWN=1: ...and its three tilemaps ($6000-$77FF) are known word by word, and the seed's own build of
+  // them from the map (fieldSeedVramTilemaps) is left out -- the words a fight's line scroll brings in from the hidden
+  // columns are then the console's (tools/battle_ab.py vram=True; battle_dual_triple_techs.md, "the picture's edge").
+  g_seedVramKnown = n >= 0x10000 && getenv("CT_SEED_VRAM_KNOWN") && atoi(getenv("CT_SEED_VRAM_KNOWN"));
+  if (g_seedVramKnown) memset(g_ringKnown, 1, sizeof g_ringKnown);
   fprintf(stderr, "[%s] VRAM seeded from %s (%u bytes)\n", tag, vp, (unsigned)n);
   return n >= 0x2000;
 }
@@ -3272,7 +3279,6 @@ uint16_t g_fieldVram[0x8000];
 // writers put there and this image saw (the entry's fill, the edge streamer: fieldVramSink) -- the cartridge's VRAM
 // holds the same; 0 = not known (a seeded start, whatever a fight, a menu, the overworld or a stage left there).
 // Only known words are drawn in place of the map's (fieldRingOverrides).
-static uint8_t g_ringKnown[0x1800];
 // The image outlives a room's load: a location's fill (C0/0A96-0AF3) writes each camera-built layer's first 32x32 half
 // (C0/7F62) and C0/87F1's one column; the other half keeps what VRAM held. Only a program the image does not follow (a
 // fight's boot, the overworld, a stage) makes the next fill forget it. disasm/notes/field_bg_tilemap.md.
@@ -4388,6 +4394,7 @@ static void fieldEntryTilemapFill(Field* f, int scene) {
 // BG1's rows from $6140, BG2's maps $6800 / $6A00) finds what the location load left on the console.
 static void fieldSeedVramTilemaps(Field* f) {
   if (!g_fieldVramFillPending || !f->sd || !f->vm) return;
+  if (g_seedVramKnown) { g_fieldVramFillPending = 0; return; }   // (CT_SEED_VRAM_KNOWN: the console's own tilemaps stay)
   const uint8_t* s7 = CtSceneMem7E(f->vm);
   CtFieldSceneVramTilemaps(f->sd, g_fieldVram, s7 + 0xB000, s7 + 0xC000, s7[0x1D35], (s7[0x0BCA] & 1) && !s7[0x01BB]);
   fieldRingForget();                                     // (the seed carries no VRAM: what the tilemaps hold is not known)
@@ -7699,7 +7706,8 @@ int main(int argc, char** argv) {
   const char* tbStr = NULL; int tbStrLen = 0, tbPage = 0, tbReveal = 0, tbN = 1;
   int tbLastIdx = -1, tbLastTbl = -2, tbPageStart[40];
   // plain text uses the line model (smooth scroll); choices keep the page model
-  int tbNL = 1, tbLine = 0, tbTop = 8, tbAdv = 0, lastCamY = 0, tbAnim = 0;
+  int tbNL = 1, tbLine = 0, tbTop = 8, tbAdv = 0, lastCamY = 0;
+  int tbAnim = 0;   // a view of the machine's $0127 (C0/1FFF, C0/2036), read where it is used; the host never counts it
   int tbPageFollowed = 0;  // the window already moved for the page the machine is ramping (8..C)
   // The window's four line slots, as VRAM holds them (drawTbSlots), and the line buffer $7E:F000 they are filled from:
   // tbBufPos/tbBufN = the line being typed and how many of its characters, cleared by C0/20B2 at every break (215B /
@@ -8183,7 +8191,7 @@ int main(int argc, char** argv) {
           if (ngIntro) {                               // --newgame 496-pan only: swap the base (sparse,
             if (!owBootstrapObjects()) {               // (the snapshot path: the capture's objects and camera)
               worldOverlayIntroSeed(&wd);
-              // ...and the camera of the same instant (start_scene.state f0: $20 = 0178, $26 = 014B, $E3 = 2F, $E7 = 29).
+              // ...and the camera of the same instant (saves/field_re/start_scene.state f0: $20 = 0178, $26 = 014B, $E3 = 2F, $E7 = 29).
               // From here the pan is the cutscene's own object scripts -- C2/066C / C2/0568 scroll $20/$26 and keep
               // the cells $E3/$E7 (see the ngIntro frame below) -- so the cells must be the camera's, as the ROM's are.
               wd.cam.bg1h = wd.cam.bg2h = NG_PAN_START_X; wd.cam.bg1v = wd.cam.bg2v = NG_PAN_START_Y;
@@ -12728,7 +12736,7 @@ int main(int argc, char** argv) {
         } else isChoice = 0;
         // Every box ramps open, the first one included: $0127 is 0 after a location load and C0/1FF8 ramps
         // every box (headless runs too).
-        tbPage = 0; tbLine = 0; tbAdv = 0; tbReveal = 0; tbAnim = 0; tbLineStepDue = 0; tbBreakAt = -1;
+        tbPage = 0; tbLine = 0; tbAdv = 0; tbReveal = 0; tbLineStepDue = 0; tbBreakAt = -1;
         tbPageFollowed = 0; tbBufPos = -1; tbBufN = 0;
         for (int k = 0; k < 4; k++) { tbSlotPos[k] = -1; tbSlotN[k] = 0; }   // the open ramp blanks all four (1FB4/1FC0)
         if (f.vm && tbStr) { const uint8_t* sx = CtSceneMem7E(f.vm);
@@ -14662,7 +14670,7 @@ int main(int argc, char** argv) {
       }
       // ...and past the screen's edges as far as this frame's line records move a layer from its staged scroll (a fight's
       // wave or shake, CtBattleArenaScrollDelta): those lines show the tilemap's cells there (scene.c RingOv mx / my).
-      int ringMargin = 0;
+      int ringMargin = battlePhase ? 0 : -1;                    // (-1: no fight -- scene.c's ringPad ends)
       if (ringOn && battlePhase) {
         static int16_t rd[CAMH * 4]; static uint8_t rr[CAMH];
         CtBattleArenaScrollDelta(CtSceneMem7E(f.vm), CAMH, rd, rr);
@@ -14674,8 +14682,8 @@ int main(int argc, char** argv) {
           }
       }
       if (getenv("CT_RINGDBG") && atoi(getenv("CT_RINGDBG")) >= 4) {   // (every frame: what the ring is handed)
-        printf("ringin: f%d on %d battle %d scroll %d,%d %d,%d %d,%d cam %d,%d\n", frameNo, ringOn, battlePhase,
-               rs[0], rs[1], rs[2], rs[3], rs[4], rs[5], camx, camy); fflush(stdout); }
+        printf("ringin: f%d on %d battle %d scroll %d,%d %d,%d %d,%d cam %d,%d margin %d canvas %dx%d\n", frameNo, ringOn,
+               battlePhase, rs[0], rs[1], rs[2], rs[3], rs[4], rs[5], camx, camy, ringMargin, f.W, f.H); fflush(stdout); }
       g_ctRingLowKnown = g_lowKnown;
       if (CtFieldSceneSetRing(f.sd, g_fieldVram, g_ringKnown, rb, rs, camx, camy, ringOn, ringMargin)) {
         bgDirty = 1;
