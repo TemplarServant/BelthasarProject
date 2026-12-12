@@ -388,6 +388,7 @@ static int runVmDiff(const char* romPath, const char* statePath, const char* dat
   int oamOn = 0; { const char* e = getenv("VMDIFF_OAM"); oamOn = e && *e != '0'; }
   long oamBad = 0, oamHigh = 0, oamFrames = 0, oamOurs = 0, oamOra = 0;
   long oamByte[4] = { 0, 0, 0, 0 };   // which of X/Y/tile/attr diverges
+  long oamEnt[128][4]; memset(oamEnt, 0, sizeof oamEnt);   // ...and of which OAM entry (VMDIFF_OAM_SLOTS=1 prints them)
   int oamFirstF = -1;
   static uint8_t oamMain[0x200], oamHighB[0x20];
   int wmFirstF = -1, wmDiffs = 0;   // the write-mask compare keeps its own latch,
@@ -603,7 +604,7 @@ static int runVmDiff(const char* romPath, const char* statePath, const char* dat
       CtBuildFieldOAM(R, R + 0x0700, R + 0x0900, NULL, NULL);   // C0/B309 stage 2, into $7E:0700/0900
       int fb = 0;
       for (int q = 0; q < 0x200; q++)
-        if (R[0x0700 + q] != w[0x0700 + q]) { oamBad++; fb++; oamByte[q & 3]++; }
+        if (R[0x0700 + q] != w[0x0700 + q]) { oamBad++; fb++; oamByte[q & 3]++; oamEnt[q >> 2][q & 3]++; }
       for (int q = 0; q < 0x20; q++) if (R[0x0900 + q] != w[0x0900 + q]) { oamHigh++; fb++; }
       for (int sp = 0; sp < 128; sp++) {
         if (R[0x0700 + sp * 4 + 1] < 0xE0) oamOurs++;
@@ -632,6 +633,10 @@ static int runVmDiff(const char* romPath, const char* statePath, const char* dat
            "zero sprite count would be vacuous\n", oamOurs, oamOra);
     printf("  [oam] mismatches by byte: X=%ld Y=%ld tile=%ld attr=%ld\n",
            oamByte[0], oamByte[1], oamByte[2], oamByte[3]);
+    if (getenv("VMDIFF_OAM_SLOTS"))                   // the entries that carry them: one sprite or many?
+      for (int e = 0; e < 128; e++)
+        if (oamEnt[e][0] + oamEnt[e][1] + oamEnt[e][2] + oamEnt[e][3])
+          printf("  [oam] entry %d: X=%ld Y=%ld tile=%ld attr=%ld\n", e, oamEnt[e][0], oamEnt[e][1], oamEnt[e][2], oamEnt[e][3]);
   }
   }
   printf("  liveness: oracle ip-steps=%ld ours=%ld over %d frames%s\n", oraIpSteps, ourIpSteps, frames,

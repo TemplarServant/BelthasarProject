@@ -13799,6 +13799,38 @@
       ]
     },
     {
+      "name": "field-oam-party-walk-game-vs-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/oam_walk_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram",
+        "tools/oam_walk_cmp.py"
+      ],
+      "expect": [
+        "oam-walk-cmp: 9 of 9 sampled frames identical, the lead walked 116 px"
+      ],
+      "pin": [
+        "^oam-walk-cmp: \\d+ of"
+      ],
+      "timeout_s": 300,
+      "note_pass": "the game's own OAM mirror is the cartridge's byte for byte while a party of three walks -- the state and the drive of the --vmdiff OAM ratchet, whose residue is the lockstep harness's missing host",
+      "notes": "2026-12-12 (docs/ROADMAP.md F12, issue #31): the re-check of the `$16xx` / OAM residue. vmdiff-oam-lockstep stands at 2118 + 1 bytes over 129 frames; by OAM entry (VMDIFF_OAM_SLOTS=1): 28-31 the lead's (X 484, Y 126, attr 516), 32-35 and 36-39 the two followers' (X 416 / 332, Y 140 / 56, attr 0), 40-43 (X 24, Y 20, attr 4) -- the three walking members, nothing else. The lockstep has no host: the lead's step commit C0/881E and the controllers C0/9E84 do not run there. The GAME on the same state and drive (Left held 124 frames, the party walks 116 px) has none of it: its `$0700-$08FF` is the cartridge's, 512 / 512 bytes on each of nine frames across the walk. So the ratchet's count is the harness's, not the engine's.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "int s = (xd + sx) & 0xFFFF;                               // B7AF ADC $C3",
+          "replace": "int s = (xd + sx + 1) & 0xFFFF;",
+          "why": "The class-0 emitter C0/B7AF puts every unit one pixel right: the walking party's OAM X bytes leave the cartridge's on every sampled frame."
+        }
+      ]
+    },
+    {
       "name": "sweepcb3a-frame-lookup",
       "argv": [
         "build/ct.exe",
@@ -52447,7 +52479,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 677 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 678 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
