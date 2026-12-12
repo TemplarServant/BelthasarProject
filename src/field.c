@@ -324,6 +324,29 @@ static int hostDisplayPic(int* W, int* H);
 // reload after the menu, the overworld's inline sound JSL) cost no frames. The scripts, fades and designed waits are
 // unchanged. Frame-perfect (the default, and always headless) keeps the waits.
 static int hostSyncFree(void) { return g_hostInteractive && CtSettingsGet()->sync == CT_SYNC_FREE; }
+// CT_COSTBIAS (a MEASUREMENT switch, ROADMAP D6 -- never the game's): move one class of priced stretch by whole frames and
+// see what else moves. `load:1,reload:1,menu:1,stage:1,snd:1` (a class absent = 0; negatives allowed, a hold never goes
+// below its floor). Each application prints `costbias: <class> f<frame> <was> -> <is>`. Unset: nothing is touched.
+// tools/cost_bias_cmp.py runs the scenarios and compares the `costsig:` lines (CT_COSTSIG) that anchor state on events.
+int CtCostBias(const char* cls);   // (audio.c: every target that links the sound has it)
+static int costBiased(const char* cls, int frame, int v, int floor) {
+  int d = CtCostBias(cls); if (!d) return v;
+  int r = v + d; if (r < floor) r = floor;
+  printf("costbias: %s f%d %d -> %d\n", cls, frame, v, r);
+  return r;
+}
+// CT_COSTSIG=1 (measurement, with the above): one line per ANCHOR -- an event of the game, not a frame number -- with the
+// state a player's game is made of: the play clock $7E:0400-0403, the field's random cursor $7E:01F8, and FNV-1a/32 of
+// the party and inventory block $7E:2400-2CFF and of the story's flags $7F:0000-03FF. Two runs whose lines differ only in
+// `f` differ only in timing.
+static uint32_t costFnv(const uint8_t* p, size_t n) { uint32_t h = 2166136261u; while (n--) { h ^= *p++; h *= 16777619u; } return h; }
+static void costSig(const char* what, int frame, int arg) {
+  static int on = -1; if (on < 0) on = getenv("CT_COSTSIG") ? 1 : 0;
+  if (!on) return;
+  const uint8_t* w = CtWramSys(fieldWram()); if (!w) return;
+  printf("costsig: %s %03X f%d clock=%02X%02X%02X%02X rng=%02X party=%08X story=%08X\n", what, arg, frame,
+         w[0x403], w[0x402], w[0x401], w[0x400], w[0x1F8], costFnv(w + 0x2400, 0x900), costFnv(w + 0x10000, 0x400));
+}
 // Instant sound uploads (a mod: settings.h instantUploads; the free mode implies it): a song or sound-set upload costs
 // no frames. The sound machine takes the upload's time between two frames (src/audio.c CtAudioSetInstant), so the new
 // song starts with the scene. Off (the default, and always headless): the SNES's timing.
@@ -3509,7 +3532,7 @@ static uint8_t raceSndPort(void* c, int n) {
 // after. The race prices its own song post on the host's SPC (sequence_table.md sec. 12).
 static int seqOpeningHold(long oc, long os) {
   long long c = (long long)oc * 1364 / 1324 + 716 + 54380 + os + 4704;
-  return (int)((c + 204 + 122) / 357368) + 1;
+  return costBiased("stage", -1, (int)((c + 204 + 122) / 357368) + 1, 1);
 }
 // A $C3 stage's picture: the stage's PPU state (the compositor's arrays and registers, the HDMA channels, the ports),
 // filled by the stage's own code (seq_racepic.c, seq_entry3pic.c) and drawn after each NMI. Opened with the stage: the
@@ -8565,9 +8588,11 @@ int main(int argc, char** argv) {
           { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here
             loadRampSkip = (lw && lw[0x011E]) ? 1 : 0; }
           if (hostSyncFree()) loadHold = 0;            // (the free mode: the load's black is the CPU's, not the game's)
+          loadHold = costBiased("load", frameNo, loadHold, 0);   // (CT_COSTBIAS: measurement only)
           if (loadHold > 0) { fade = 3; fadeBri = 0; }
           else if (inWorld) { fade = 0; fadeBri = 15; }  // the world lights itself (its fade object), see above
           else { fade = 2; fadeBri = 0; loadFadeEntry = 1; loadRamp = 1; }
+          costSig(inWorld ? "world" : "load", frameNo, inWorld ? (haveWorld ? wd.world : 0) : scene);
           int opsN = 0;
           if ((selftest || getenv("CT_LOADCOST")) && !inWorld)
             printf("loadwalk: scene %d -- packets %ld anim %ld objects %ld party %ld pass %ld 9dc3 %ld vm %ld (ops %ld x%d)%s%s%s%s\n",
@@ -10238,6 +10263,7 @@ int main(int argc, char** argv) {
             int mode = menuExchOn ? 5 : menuLoaderOn ? 0 : menuNameOn ? 3 : menuShopOn ? 2 : menuSavePtOn ? 6 : 1;
             long st = ct_menu_open_stretch(rom, rl, s7, fieldSram(), mode, caller);
             menuShellS0 = st > 0 ? (int)(st / CT_FRAME_CPU_CYCLES) : 16;
+            menuShellS0 = costBiased("menu", frameNo, menuShellS0, 1);   // (CT_COSTBIAS: measurement only)
             if (getenv("CT_MENUSHELL")) printf("menushell: f%d C, NMI-off stretch %ld cycles = %.3f frames -> S0 = C+%d\n",
                                                frameNo, st, st / (double)CT_FRAME_CPU_CYCLES, menuShellS0); }
           menuShellP = menuShellS0 + (menuShopOn ? 4 : ((menuOpt == 2 || menuOpt == 3) ? 1 : 2));
@@ -12645,7 +12671,7 @@ int main(int argc, char** argv) {
             long cyc = rimg ? ct_field_reload_cycles_slot1(rimg, rl, s7, loc, (menuShopOn || menuNameOn || menuSavePtOn)
                                                            ? CT_RELOAD_CALLER_C8 : CT_RELOAD_CALLER_X,
                                                            reloadS1, reloadS1Why, &rc) : -1;   // slot 1: the VM's run
-            if (cyc > 0) menuReloadW = ct_nmi_wait_frames(cyc);   // C0/0B38's wait: + 1 only past the vblank's 37 lines
+            if (cyc > 0) menuReloadW = costBiased("reload", frameNo, ct_nmi_wait_frames(cyc), 1);   // C0/0B38's wait: + 1 only past the vblank's 37 lines
             else {
               long dma = 0, lc = rimg ? ct_lz_load_cost(rimg, (size_t)rl, loc, &dma, NULL) : 0;
               double lf = (double)(lc + 190L * 1364 + dma) / CT_LOAD_FRAME_CYCLES;
@@ -14331,6 +14357,7 @@ int main(int argc, char** argv) {
           // module rebuilds the OAM from the battle-formation staging (field arrays cleared at C1:CE04). Not ported: the
           // CD/0000 boot transition that masks it (battle_hud_render.md Q6).
           battlePhase = 1;
+          costSig("battle", frameNo, 0);
           // One CGRAM: until the battle's first NMI (CD/08B4 -> CF/E3C0) uploads its page, the screen is drawn with
           // what the field's last NMI (C0/712E) left there, the PCs' rows 13-15 included, so the first battle compose
           // starts from the field's colours.
@@ -14509,6 +14536,7 @@ int main(int argc, char** argv) {
       // the pending change's commit (C0/0C9A: op 0xE0 or a positional exit)
       int lc, lx, ly, lf, lst;
       if (CtScenePollLocChange(f.vm, &lc, &lx, &ly, &lf, &lst)) {
+        costSig("loc", frameNo, lc & 0x1FF);
         if (getenv("CT_EXITDBG")) { const uint8_t* cw = CtWramSys(fieldWram());   // the words C0/0C9A left (after the tick)
           fprintf(stderr, "exitcommit: f%d $0100=%02X%02X $0105=%02X%02X $0107=%02X $0108=%02X $0109=%02X\n", frameNo,
                   cw[0x101], cw[0x100], cw[0x106], cw[0x105], cw[0x107], cw[0x108], cw[0x109]); }
@@ -16779,6 +16807,7 @@ int main(int argc, char** argv) {
           printf(" %d=f%d(%d,%d)", k, s7[0x1600 + k * 2], s7[0x1801 + k * 2], s7[0x1881 + k * 2]);
         printf("  slots=%02X/%02X/%02X\n", s7[0x0197], s7[0x0199], s7[0x019B]);
       }
+      costSig("end", frameNo, 0);                    // (CT_COSTSIG: the run's last state, for a drive with no load)
       if (f.vm && getenv("CT_BAGDUMP")) {
         extern int g_ctVmItemOps, g_ctVmPartyOps;  // src/ct_vm.c -- how many family ops actually ran
         const uint8_t* s7 = CtSceneMem7E(f.vm);
