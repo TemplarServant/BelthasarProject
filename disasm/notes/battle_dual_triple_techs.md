@@ -571,10 +571,32 @@ script with the link just stored. Fix (src/battle_script.c): the pass reads `$A4
 Check `battle-dual-techs-new-link-waits-a-frame-vs-rule-cartridge`.
 
 **4A (Marle+Lucca, 173 pictures, at most 6 columns at the left edge), 56 (Lucca+Robo, 2 pictures, the right edge's
-column) and 47 (Ayla+Crono, 6 pictures, the top two lines) -- OPEN, the picture's edge.** The effect moves the arena's
-layers by line (the wave) or whole (the shake); the columns that enter at the edge are the tilemap's hidden ones (64x32,
-`$6000`..). The port's tilemap words there are the cartridge's (CT_SHOTS_RING against the `--peek` VRAM at the fight's
-end: 0 words differ on BG1-BG3), but GATO's room is 16x16 tiles -- a 256-pixel canvas -- and the ring draws its margin
-only where the canvas has room beside the screen (scene.c CtFieldSceneSetRing: `nv.mx = (margin > 0 && W >= 256 + 32)`,
-`nv.my` likewise with 224 + 32): the rows the fight shifts (field.c, the arena's row draw) take the canvas's other side
-instead. Not derived further: the row draw is in field.c's main loop.
+column) and 47 (Ayla+Crono, 6 pictures, the top lines) -- the picture's edge. FIXED (2026-12-12), two mechanisms.**
+
+*4A and 56, the hidden columns.* The effect moves the arena's layers by line (the wave); the columns that enter at the
+edge are the tilemap's hidden ones (64x32, `$6000`..). GATO's room is 16x16 tiles -- a 256-pixel canvas -- and the ring
+overlay drew its margin only where the canvas had room beside the screen (scene.c CtFieldSceneSetRing: `nv.mx = (margin
+> 0 && W >= 256 + 32)`), so the rows the fight shifts took the canvas's other side: the map's wrap. The cartridge shows
+the tilemap's words there, which are not the map's wrap -- MEASURED (the `--peek` VRAM during the wave, BG1 `$6000`
+row 2, columns 58-63: `0D00 0D00 3AAD 0D00 1E5D 1E5E`; BG2 `$6800`: `17D6 17D7 1E6A 1E6B 1E6A 1E6B`), and the port's
+VRAM image holds the same words. Fix (scene.c `ringPad`, `sceneCanvasCells`): the first margin a fight asks for pads
+a canvas narrower than 256 + 32 (or shorter than 224 + 32) to twice its size -- the tilemap's 512 -- so the margin
+cells have canvas pixels of their own; field.c hands margin -1 outside a fight, which ends the padding. The ring draws
+a word only where the port KNOWS what VRAM holds (`g_ringKnown`, field_bg_tilemap.md): in the game the room's fill
+marked them; a `--loadwram` seed carries no VRAM, so `tools/battle_ab.py` now can start the port's image as the
+cartridge's (`vram=True` / `BATTLE_AB_VRAM=1`: CT_SEED_VRAM from a one-frame `--peek`, with CT_SEED_VRAM_KNOWN=1:
+the seed's tilemaps are known word by word and are not rebuilt from the map -- field.c fieldSeedVramFromEnv,
+fieldSeedVramTilemaps). Without the seed the harness still shows the 173 pictures: its limit, not the game's.
+
+*47, the cell over the corner.* Crono's cells leave by the top-left corner. The compose (CF/EB31-EB7F, and the
+afterimage's twin CF/EA27-EA75) stores the low bytes of the cell's 16-bit X (`$32`) and Y (`$38`) and sets the entry's
+X bit 8 (`$0900[$902D,X] |= $8E2D,Y`) when -- Y's high byte `$39` not zero -- Y's low byte is under `$F0` (EB64-EB68,
+whatever X is), or -- `$39` zero -- X's high byte `$33` is not zero (EB6C-EB6E). A cell 1-16 lines above the picture
+(Y = FFF0-FFFF) therefore never takes the bit: with X negative it shows at X's low byte, the right edge. MEASURED
+(`--monitor 7E0906:1,7E0760:16 --writer`, f1065): `$0760` = `04 E4 20 3C / F4 E4 22 3C / 04 F4 24 3C / F4 F4 26 3C`
+(CF:EB60), `$0906` = AF (CF:EB7F) -- bits 1,1,0,0 where X's sign alone gives 0,1,0,1; the cartridge's picture has
+the fourth cell at x 244-255 on lines 1-4 and nothing at x 0-3. The port drew the four at X's sign. Fix
+(src/battle_draw.c battleBlitCellEB60): the PCs' and the enemies' cells take the compose's rule.
+
+Check `battle-dual-edges-vs-rule-cartridge` (tools/dual_edge_cmp.py): 4A, 56 and 47, every picture, 0 differing; and
+all sixty combos with the VRAM seed (`BATTLE_AB_VRAM=1 python tools/battle_ab.py combos`): 0 differing pictures.

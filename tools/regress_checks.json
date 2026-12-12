@@ -50147,6 +50147,45 @@
       ]
     },
     {
+      "name": "battle-dual-edges-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/dual_edge_cmp.py"
+      ],
+      "env": {},
+      "expect": [
+        "dual-edge: tech 4A: 1672 pictures compared, 0 differing",
+        "dual-edge: tech 56: 1672 pictures compared, 0 differing",
+        "dual-edge: tech 47: 1672 pictures compared, 0 differing"
+      ],
+      "pin": [
+        "^dual-edge: tech "
+      ],
+      "tier": "full",
+      "timeout_s": 3000,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "duals 4A, 56 and 47: the picture's edges (the tilemap's hidden columns under the wave, the cell over the top-left corner) are the rule's cartridge's",
+      "notes": "THE PICTURE'S EDGE IN A FIGHT (2026-12-12; disasm/notes/battle_dual_triple_techs.md, 'the picture's edge'; issue #35). Two mechanisms. (1) Duals 4A / 56 scroll the arena's lines sideways; the columns that enter are the tilemap's hidden ones (64 cells; the room's map is 32), whose words are not the map's wrap (measured: BG1 $6000 row 2 columns 58-63 = 0D00 0D00 3AAD 0D00 1E5D 1E5E). scene.c's ring overlay drew its margin only on a canvas wider than 256 + 32, so GATO's 256-pixel room showed the map's other side: 173 pictures of 4A at the left edge. Now the first margin a fight asks for pads a narrow canvas to the tilemap's width (ringPad, sceneCanvasCells). The port draws a tilemap word only where it knows VRAM's (g_ringKnown): the harness starts the port's VRAM image as the cartridge's (battle_ab vram=True -> CT_SEED_VRAM + CT_SEED_VRAM_KNOWN=1: its tilemaps known word by word, not rebuilt from the map). (2) Dual 47 takes Crono over the top-left corner: the compose CF/EB31-EB7F sets a cell's X bit 8 from Y when Y's high byte is not zero (only when Y's low byte < $F0), so a cell 1-16 lines above the picture with X negative shows at X's low byte, the right edge (measured f1065: $0760 = 04 E4 / F4 E4 / 04 F4 / F4 F4, $0906 = AF). battle_draw.c battleBlitCellEB60. Every picture of the three runs compared (thumbnails, port P against cartridge P + 1).",
+      "mutations": [
+        {
+          "file": "src/scene.c",
+          "find": "  if (sd->ringPad && CW > 0 && CW * 16 < 256 + 32) CW *= 2;",
+          "replace": "  if (0 && sd->ringPad && CW > 0 && CW * 16 < 256 + 32) CW *= 2;   /* MUT: no pad */",
+          "why": "without the padded canvas the wave's rows show the map's other side at the left edge (4A: 173 pictures)"
+        },
+        {
+          "file": "src/battle_draw.c",
+          "find": "  const int x8 = ((Y >> 8) & 0xFF) ? yl < 0xF0 : ((X >> 8) & 0xFF) != 0;",
+          "replace": "  const int x8 = ((X >> 8) & 0xFF) != 0;   /* MUT: X's sign alone */",
+          "why": "with X's own sign the cell over the top-left corner is drawn at the left edge, not the right (47: 6 pictures)"
+        }
+      ]
+    },
+    {
       "name": "battle-enemy-name-box-idle-vs-rule-cartridge",
       "argv": [
         "python",
@@ -52275,7 +52314,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 671 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 672 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
