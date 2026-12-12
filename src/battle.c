@@ -1045,8 +1045,8 @@ static int battleReload(const uint8_t* rom, int speed, int bs) {
   return 105 - 6 * speed + t;
 }
 // C1/AF22 RNG: a draw from table $FD/BA61 indexed by $26 (inherited from WRAM), $26++ per nonzero-range
-// draw (C1/AF42 skips the INC when the range is 0). Not ported: the hit-roll RNG at C1/E9F0 (always hit),
-// so $26 advances only on the damage bonus.
+// draw (C1/AF42 skips the INC when the range is 0). The physical to-hit roll is C1/DC64 (battle_formula.c battleHitCore,
+// drawn by battleRollHit); C1/E9F0 is the charm's roll inside C1/E9D5, not a hit roll (battle_miss_evade.md, headline).
 // fwd: C1/C92A, the engine's only divide -- C1/AF22's modulo is that routine (see below).
 static void battleStatusActOpen(CtBattleHost* h);    // fwd: C1/40A6 for that action (with the run-off's opener)
 static int battleH12Tail(CtBattleHost* h, int cont, int slot);  // fwd: C1/860D-883C, the ATB handler's tail (C1/B223, C1/881C)
@@ -3589,8 +3589,9 @@ static void battleAdvanceAction(CtBattleHost* h) {
         for (int vi = 0; vi < h->actTgtN && vi < 8; vi++) battleItemFxTrace(h, h->actTgtList[vi], h->actItemId);
       // The charm roll (C1/E9D5 at the physical hit tail 1D34C; battle_drop_charm.md): a PC physical hit rolls to steal
       // the target's charm item iff the attacker's staged header byte +7 bit 1 ($AE4D) is set (Ayla's Charm only).
-      // Not ported: the attack-header staging ($AEE6/$AE4D, C1/1BF81 -> C1/EB0E), so the natural gate is unreachable
-      // and no RNG byte is drawn here. CT_BATTLE_CHARMTEST=<chance> forces the roll for testing.
+      // The header staging is ported (battle_formula.c battleStageAtkHeader, C1/D5EF -> C1/EB0E fills $AE4D), and a tech's
+      // D2DE runs the roll (battleTechCharmE9D5). Not ported: the physical path's own `D345 LDA $AE4D / AND #02` arm
+      // (battleD2DE has none), so here the roll is drawn only when CT_BATTLE_CHARMTEST=<chance> forces it.
       if (isPc && !h->actIsTech && h->actItemId == 0 && h->actTgtN >= 1) {
         const char* cf = getenv("CT_BATTLE_CHARMTEST");
         if (cf) battleCharmRoll(h, atk, h->actTgtList[0], atoi(cf));   // forced only
