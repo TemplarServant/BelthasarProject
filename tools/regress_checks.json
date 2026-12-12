@@ -51894,6 +51894,41 @@
       "notes": "2026-10-19, the attract audit's boot vehicle, events [15] and [17] of loc 0E6. (1) THE FADE: the exit's $0117 = 80 drain (C0/0C76 -> 0C97 `DEC $19`, ct_vm.c CtSceneTick) decremented the byte but not sc->bright, which stands for it, so the frame drew field.c's copy of $0119 read before the tick -- every door/positional exit fade one step late; seen here because the camera pans through the fade (the scroll matched at the field's P+2 and the brightness at P+1: 14.5% px). (2) THE DEPTH: obj10 and obj11 stand on one column; the draw list walks obj11 first (front), but the host's lead obj3 ($0F00 = 00, off screen, unlinked by C0/A921) is drawn by the port and is not in the list, which threw the whole frame back on the Y sort (412 px a frame). Now an object outside the list is not drawn (C0/B2A5 emits the walk alone), and the menu's reload rebuilds the list as C0/286C does (7155 / E935 / B204 / A7E9 / B0E6, ct_vm.c CtSceneMenuReloadObjects) -- the stale list was why this was reverted before (field_draw_list_order.md sec. 4). Cartridge frame + 2103 = port frame on this vehicle. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): the boot vehicle's 0E6 is 53 frames later than at 9dcdf62 (the power-on's +61 at 1F5, less the 8 frames the location loads' cost took out of the visits before 0E6), not 61: with OFFSET = 2103 + 53 the 11 frames are 9dcdf62's pictures pixel for pixel and the robots and fade read 0 px again. Tool constant only. RE-SEEDED 2026-10-22 (nothing on one machine only, docs/ROADMAP.md 1.1): the cartridge is saves/attract_cena_inicial_rule.state (tools/fixtures/attract_rule.json: the power-on + 2159 under the rule, the boot vehicle's own history) in place of the owner's capture saves/attract_cena_inicial.state run under the rule. The port's frames are the same (p7733-7737, p7830-7835); the cartridge's are one lower, c5576-5580 and c5673-5678, found by comparing each whole port frame with every cartridge frame within 8 of it: one identical frame each (the next best 57039 and 30943 or less), port = cartridge + 2157 = the state's 2159 power-on frames less the field's P+2 -- a constant now, where the capture's +2156 had to be measured. 0 px on all eleven, $0119 14 -> 9 as before."
     },
     {
+      "name": "attract-audit-from-boot-one-timing-event-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/attract_divergence.py",
+        "--vehicle",
+        "boot",
+        "--out",
+        "build/_divergence/check"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/attract_cena_inicial_rule.state",
+        "tools/attract_divergence.py"
+      ],
+      "expect": [
+        "attract-divergence: 19 visits compared, 1 events (1 render) -> build/_divergence/check/report.html"
+      ],
+      "pin": [
+        "^attract-divergence: \\d+ visits compared"
+      ],
+      "timeout_s": 900,
+      "note_pass": "the whole attract from power-on against the cartridge under the rule, every frame: one event left, the one frame of the 0AD fight's hand-back (the song upload's pace, a timing class that is not reproduced)",
+      "notes": "2026-12-12 (docs/ROADMAP.md F4, issue #24; disasm/notes/battle_end.md 'The attract's last event'): the audit of 2026-10-18 left 28 pose / colour events at 07D, 087 and 0AD. Re-run on main: 19 visits compared, 07D and 087 have none, and ONE event is left -- loc 0AD, cartridge f2144. It is a frame, not a picture: the port's frames are the cartridge's pixel for pixel on both sides of it (port f4299-f4301 = cartridge f2141-f2143, port f4302-f4304 = cartridge f2145-f2147, 0 of 57344 px each, full resolution) and the cartridge's f2144 has no port frame. The cause is the fight's exit upload C0/1BE6: 12 frames on the cartridge (`$1E00` written by C0:1C89 at f2131, by C7:0196 at f2142; `$0117` = 00 by C0:18BD at f2143), 11 in the port (`battle-return: loc 0AD -- acked ... after 11 of C0/1BE6's upload`; 07D's is 12 on both). That is the song upload's pace inside C7, the class of the owner's decision of 2026-11-07 (CLAUDE.md, 'Random rolls moved by a timing artefact are timing'): not reproduced. The leg's end gives the frame back (the next visit starts at offset 0). This check holds the audit at that one event: a new picture or flash event anywhere in the demo fails it.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "      sc->bright = (fc - 1) & 0x0F;",
+          "replace": "      /* MUT */",
+          "why": "C0/0C97's `DEC $19` no longer reaches the picture: every positional exit of the demo fades one brightness step late, and the audit reports those frames."
+        }
+      ]
+    },
+    {
       "name": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -52314,7 +52349,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 672 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 673 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
