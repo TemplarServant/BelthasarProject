@@ -266,6 +266,15 @@ difference still open. The legs from Crono's fall to his return (123-136) are wh
 123, 124, 129, 132 and 136 end on the cartridge's picture only because the host draws the lead with that character's own
 sheet (field_sprite_prio_and_player_gate.md sec. 7).
 
+
+### playthrough-branch-side-quest-ozzies-fort-vs-rule-cartridge (`python tools/playthrough.py cmp 137b_ozzies_fort`)
+
+The first side quest a leg enters (ROADMAP G1): a branch of leg 137 that takes the Epoch from the End of Time to 600 A.D.,
+lands by Ozzie's Fort, presses A on its entrance and plays Ozzie's welcome to the hall. Graded as every leg; SAME on the
+port's own clock and on the cartridge's. Its line is also in the two whole-route checks (`cmp all`: 140/168 and, on the
+cartridge's clock, 168/168 -- those two totals follow from adding one SAME leg; `cmp all` itself was not run again). The
+leg, stretch by stretch, and how the world's entrance list was read: disasm/notes/playthrough_leg_ledger.md, "Side quests".
+
 ### shadow-route-magus-fight (`ct.exe --shadow --btnfile tools/shadow_routes/magus_fight.btn`, a route)
 
 The shadow's first route (docs/SHADOW_PROPOSAL.md, S2). The oracle boots with a public battery save,

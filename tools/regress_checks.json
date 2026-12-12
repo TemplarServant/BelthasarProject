@@ -52454,7 +52454,8 @@
         "playthrough: 117b_tech_target_marle_kneels SAME -- locs 165 | story C6 | party 000105 | gold 35384 | hp 301 (1) | ctrl 1 | end picture 0 px at port -1",
         "playthrough: 130d_item_hover_kept_scroll SAME -- locs 1D0 | story D4 | party 010605 | gold 43384 | hp 646 (1) | ctrl 1 | end picture 0 px at port +0",
         "playthrough: 101b_equip_list_reopen SAME -- locs 130 12A 12E 131 12A 12E 12B 1F3 113 1F3 116 1F3 115 | story 98 | party 000501 | gold 2954 | hp 415 (2) | ctrl 9 | end picture 0 px at port +0",
-        "playthrough: 139/167 legs SAME"
+        "playthrough: 137b_ozzies_fort SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F1 0B1 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 7 | end picture 0 px at port +0",
+        "playthrough: 140/168 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -52650,7 +52651,8 @@
         "playthrough: 117b_tech_target_marle_kneels SAME -- locs 165 | story C6 | party 000105 | gold 35384 | hp 301 (1) | ctrl 1 | end picture 0 px at port -1",
         "playthrough: 130d_item_hover_kept_scroll SAME -- locs 1D0 | story D4 | party 010605 | gold 43384 | hp 646 (1) | ctrl 1 | end picture 0 px at port +0",
         "playthrough: 101b_equip_list_reopen SAME -- locs 130 12A 12E 131 12A 12E 12B 1F3 113 1F3 116 1F3 115 | story 98 | party 000501 | gold 2954 | hp 415 (2) | ctrl 9 | end picture 0 px at port +0",
-        "playthrough: 167/167 legs SAME"
+        "playthrough: 137b_ozzies_fort SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F1 0B1 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 7 | end picture 0 px at port +0",
+        "playthrough: 168/168 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -53494,6 +53496,42 @@
           "find": "    case 1: CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[0x0416] <= 232) ? h->mem[0x0416] : 0, -1, 0, 0, 1, 1, 0, 0, 0); break;",
           "replace": "    case 1: CtMenuRenderItem(h, fb, -1, 0, -1, 0, 0, 1, 1, 0, 0, 0); break;   /* MUT: the hover from the list's top */",
           "why": "the reopened menu's Item hover shows the list from its first row: 130d's picture differs"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-side-quest-ozzies-fort-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137b_ozzies_fort"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137b_ozzies_fort SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F1 0B1 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 7 | end picture 0 px at port +0",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137b_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 4800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-12: SAME on the first compare, on the port's own clock and on the cartridge's (--clock): every chain on the same frames, the end picture 0 px.",
+      "notes": "ROADMAP G1, side quests: the first one a leg enters. A BRANCH of leg 137 (Crono back, the End of Time): Spekkio's heal as leg 138 opens, the Epoch 1D9, the time gauge four eras down to 600 A.D. (leg 138 takes five, to 12000 B.C.), the flight from (624,600) to (984,424), the landing, a step onto the entrance cell (61,25) of the world's record $7E:7E00 -- name 33, \"Ozzie's Fort\", destination 0B1 -- and A: the fort's hall, Ozzie's welcome played by its boxes until the player has control. Graded as every leg: the chains of the location, the story, the party, the gold, the HP and the control byte, and the last picture. The fort's rooms and fights are not in it yet.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "  ram[0x0100] = (uint8_t)dest; ram[0x0101] = (uint8_t)(dest >> 8);",
+          "replace": "  /* MUT: the entrance stores no destination */",
+          "why": "A on the entrance cell reloads the world instead of entering 0B1: the location chain differs"
         }
       ]
     },

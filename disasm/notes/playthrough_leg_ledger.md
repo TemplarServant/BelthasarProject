@@ -648,6 +648,31 @@ fixes): the cross-fade to the square after the collapse (TM 11 TS 02 CGADSUB 01 
 priority tiles take another mix, 7120 px on one sample), two samples where the vortex is a frame apart from the sprites
 (416 / 3631 px at port +0), and four samples of a menu list three frames apart (858-1005 px).
 
+## Side quests: the first branch, into Ozzie's Fort (2026-12-12)
+
+`137b_ozzies_fort`, a branch of leg 137 (Crono back from the summit, the End of Time, story D5, Ayla / Magus / Marle):
+
+| stretch | what the pad does | cartridge = port |
+|---|---|---|
+| f0-f2925 | leg 138's own opening: Spekkio's room 1D1 (the heal), back to 1D0, the pillar to the Epoch 1D9 | 1D1@110, 1D0@2379, 1D9@2926 |
+| f2926-f5334 | A at the Epoch (1F7@3511, back to 1D9@3548: the time gauge), Down four times -- "600 AD / Middle Ages" (leg 138 goes five, to 12000 B.C.) --, A, Marle's "Let's go!", A | 1F1@5335 |
+| f5335-f6152 | the flight from (624,600) to (984,432) at 2 px a frame, four frames up, A: the landing at (984,424) (`$027E` 02 -> 00); eight px left, up onto the entrance's cell -- the banner "Ozzie's Fort" --, A | 0B1@6153 |
+| f6153-end | the fort's hall: "OZZIE: Come on in! This's the Great Ozzie's place." and the rest of his welcome by its boxes, until the player has control | control back @7435 |
+
+Verdict: **SAME** on the port's own clock and on the cartridge's -- every chain on the same frames, the end picture 0 px.
+
+How the entrance was found (for the next ones): the world's entrance records are at `$7E:7E00`, seven bytes each, `$1B38`
+of them (world.c CtWorldLoadTriggers): byte 0 = the cell's x in 16-px cells, bit 7 apart (a second record of the same
+place has it set: Hero's Grave / Northern Ruins, the Magic Cave); byte 1 = y in 16-px cells; byte 2 = the name's index in
+the table at C6/F400 (the banner's, C2/6263); bytes 3-4 = the destination (& 1FF) and arrival flags; 5-6 the arrival
+tile. 600 A.D.'s list, decoded from the state: Ozzie's Fort 0B1 at (61,25), Fiona's Villa 09E at (25,42), the Sunken
+Desert 09F at (22,44-45), the Giant's Claw 0C3 at (59,37), the Sun Keep 0BF at (78,9), Hero's Grave / Northern Ruins 041
+at (77,43), the Denadoro Mts 091, the Cursed Woods 08C at (15,47). A world entrance takes an A press on its cell; the
+Epoch lands on A only where the ground lets it (at (984,432) it did not, four pixels up it did -- not derived).
+
+Not in the leg: the fort's rooms and fights (Flea Plus, Super Slash, the conveyor, Ozzie's last stand), and every other
+side quest.
+
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 
 `python tools/playthrough.py cmp all -j --clock`: every leg from power-on to "The End" and the five branch legs are
