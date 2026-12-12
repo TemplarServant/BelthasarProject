@@ -63986,6 +63986,65 @@
           "why": "the rebuild leaves BG1's scroll in $26, the fight loop's counter's high half"
         }
       ]
+    },
+    {
+      "name": "audio-cmd-30-3f-macro-plays-song-0-15",
+      "argv": [
+        "build/ct.exe",
+        "--songload",
+        "0x05"
+      ],
+      "env": {
+        "CT_SONGLOAD_CMD": "0x3A"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "songload: song $05 transfer -> 10467 token round-trips ($C7:09DA), 31292 streamed bytes, 15 command blocks, 741312 SPC cycles stepped (43.51 frames at 17038/frame), of which 0 settle; defrag moved 0 bytes",
+        "songload: song $05 service rc=1  $1E05=E0 $1E84=6D $1EF0=06 $1EF2=C1 $1EF6=BE6D",
+        "songload: heap invariant -- 10 resident slot(s), 10/10 of song $05's set resident, 0 violation(s)"
+      ],
+      "pin": "^songload: (song \\$05 (transfer|service)|heap)",
+      "tier": "quick",
+      "timeout_s": 300,
+      "notes": "COMMAND $3A (C7/071D, the $30-$3F macro): the four mailbox bytes come from the table C7:0A98 (`10 0A FF FF`) and the dispatch runs again from C7/0155, so posting $3A with $1E01 = 05 loads song $0A, not $05: the transfer (10467 tokens, 31292 bytes, 15 blocks) and $1EF0 = 06 are song $0A's (`--songload 0x0A` with $10 prints the same). Before 2026-12-12 the port dropped $30-$3F (rc -1). No poster of $30-$3F is known (tools/audio_cmd_census.py).",
+      "mutations": [
+        {
+          "file": "src/audio.c",
+          "find": "    mb[0x00] = t[0]; mb[0x01] = t[1]; mb[0x02] = t[2]; mb[0x03] = t[3];",
+          "replace": "    mb[0x00] = t[0]; mb[0x02] = t[2]; mb[0x03] = t[3];   /* MUT: keep the caller's id */",
+          "why": "C7/072B `LDA $C70A98,X / STA $00` (M = 16) writes $1E01 too: the song is the table's, not the caller's"
+        },
+        {
+          "file": "src/audio.c",
+          "find": "  if ((mb[0x05] & 0x80) && cmd >= 0x30 && cmd < 0x40 && a->rom && 0x70A98L + 64 <= a->romLen) {",
+          "replace": "  if (0) {   /* MUT: $30-$3F dropped */",
+          "why": "C7/017D `CMP #40 / BCS / JMP 071D`: without the macro the command does nothing"
+        }
+      ]
+    },
+    {
+      "name": "audio-cmd-30-3f-71-poster-census",
+      "argv": [
+        "python",
+        "tools/audio_cmd_census.py"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/audio_cmd_census.py",
+        "tools/dialogue_refs_check.py",
+        "tools/ctlib/script.py"
+      ],
+      "expect": [
+        "audiocensus: field op EC in 489 location scripts: 296 posts, commands 11 14 18 19 82 83 85 86 88 F0 F2; $30-$3F/$71: 0",
+        "audiocensus: battle C1/61A4 / C1/61D3 by the opcode table: commands 18 19; $30-$3F/$71: 0",
+        "audiocensus: constant posts in C0-C3/CD/FF: 66, commands 10 11 14 18 19 70 80 81 82 83 86 F2 F3 F5 F6; $30-$3F/$71: 0"
+      ],
+      "pin": "^audiocensus: (field|battle|constant)",
+      "tier": "quick",
+      "timeout_s": 300,
+      "notes": "WHO POSTS $30-$3F / $71 (disasm/notes/audio_commands.md sec. 14): no field script's op EC, no battle animation opcode (only $78-$7B reach C1/61A4 / 61D3: $18/$19), no constant store in the code banks. Not counted statically: the world VM's op 4B and the $C3 sequences' op 6."
     }
   ],
   "excluded": [
