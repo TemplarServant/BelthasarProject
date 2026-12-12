@@ -131,8 +131,8 @@ Everything derived from the ROM is generated on your machine:
 | Output | Made by | Used for |
 |---|---|---|
 | `ct_assets.dat` | [`assets/extract_assets.py`](../assets/extract_assets.py) | The asset container: scene palettes, tilesets, maps, sprites, the font, strings and dialogue, scene scripts, collision, exits. The field and the menus draw from it without the ROM. |
-| `src/data/*.h` | the generators in `tools/` | 48 tables the engine compiles in: battle animation records, menu chrome, the title sequence, the overworld placard, the field collision's slope tables, and so on. Of these, 13 are generated from the ROM alone and 35 by oracle runs from power-on (the recipes in `tools/recipes/`). |
-| `ct_tables.dat` | [`tools/gen/pack_tables.py`](../tools/gen/pack_tables.py) | The same 48 headers' tables (226 arrays) as a data file, which a data-free `Belthasar` loads at startup instead of compiling them in (see below). The player's setup (`--out`) writes them inside the `ct_assets.dat` it leaves in the data folder (`pack_tables.py into`). |
+| `src/data/*.h` | the generators in `tools/` | 47 tables the engine compiles in: battle animation records, menu chrome, the title sequence, the overworld placard, the field collision's slope tables, and so on. Of these, 13 are generated from the ROM alone and 35 by oracle runs from power-on (the recipes in `tools/recipes/`). |
+| `ct_tables.dat` | [`tools/gen/pack_tables.py`](../tools/gen/pack_tables.py) | The same 47 headers' tables (226 arrays) as a data file, which a data-free `Belthasar` loads at startup instead of compiling them in (see below). The player's setup (`--out`) writes them inside the `ct_assets.dat` it leaves in the data folder (`pack_tables.py into`). |
 | `src/xlat/*.c` | [`tools/gen/xlat_all.py`](../tools/gen/xlat_all.py) (traces) + [`tools/gen/xlat.py`](../tools/gen/xlat.py) | Five timing-sensitive ROM programs translated instruction by instruction into C, compiled into `ct.exe` only, as references for their native replacements (see [ARCHITECTURE.md](ARCHITECTURE.md#translated-stages)). |
 | Oracle states | recipes replayed by the oracle | The savestates the generators and the regression suite start from. Each recipe is a pad script played from power-on, optionally on top of a battery save that another recipe produced. |
 
@@ -205,7 +205,7 @@ loads them at startup from the table pack the setup makes from your dump: inside
     CT_CRONO_BOB_N`; `battle_anim_add.h` `CTCRONOIDLEADD_NOBJ CTCRONOIDLEADD_NKF CTGATOSWIPE_NOBJ CTGATOSWIPE_NKF
     CT_GATO_IDLE2_N`; `battle_fx.h` `CT_FX_RISE_N`; `battle_gato_atkfaces.h` `CT_GATO_ATK_NFACE CT_GATO_ATK_NTILE`;
     `battle_gato_faces.h` `CT_GATO_FACE_NTILE`; `battle_hetake.h` `CT_HETAKE_NSLOT CT_HETAKE_NTILE CT_HETAKE_ATK_N`;
-    `battle_hud_chrome.h` `CT_BHUD_CHROME_NT`; `battle_marleatk.h` `CT_MARLEATK_NOBJ CT_MARLEATK_NKF CT_MARLESPARK_NKF
+    `battle_marleatk.h` `CT_MARLEATK_NOBJ CT_MARLEATK_NKF CT_MARLESPARK_NKF
     CT_MARLEATK_TRAJ_N`; `battle_settle.h` `CT_SETTLE_NOBJ CT_SETTLE_NKF CT_SETTLE_NTILE CT_SETTLE_CRONO_NSTEP
     CT_SETTLE_MARLE_NSTEP`; `battle_stance.h` `CT_STANCE_NOBJ CT_STANCE_NACTOR CT_STANCE_NTILE`; `menu_chrome.h`
     `CT_MENU_CHROME_NTILE CT_MENU_CHROME_TMW CT_MENU_CHROME_TMH`; `menu_itemuse.h` `ITFX_N`; `menu_loader.h`
