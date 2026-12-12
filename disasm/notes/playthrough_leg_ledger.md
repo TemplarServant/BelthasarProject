@@ -696,12 +696,22 @@ Verdict: both **SAME** on the port's own clock and on the cartridge's, every cha
 (137c's at port -2, 137d's at +0). Both fights are whole boss fights the route never had (their enemies' scripts, counters
 and the rolls of some 3000 and 1600 frames of battle), played by the port from the cartridge's state.
 
-What the pads do not do: a tech, an item, a target choice. What the next room holds: 0B3 is one map of several rooms
-(`$7E:30C0` / `$7E:7040` printed from the state); from its entry at tile (2,40) the walk to (11,31) meets Ozzie's next
-scene (control taken). Not played yet.
+What the pads do not do: a tech, an item, a target choice.
 
-Not in the legs: the rest of the fort (0B3's rooms, the conveyor, the chests, Ozzie's last stand with Flea and Slash),
-and every other side quest.
+### 0B3 and the door to the last room (2026-12-12)
+
+`137e_ozzies_fort_traps` (2192 frames, from 137d's end). 0B3 and 0B4 are one map of several rooms (`$7E:30C0` /
+`$7E:7040` printed from the state); the walk is `playthrough.py goto`'s (a BFS over those planes).
+
+| stretch | what the pad does | cartridge = port |
+|---|---|---|
+| f0-f559 | Up through 0B8's door; 0B3's entry scene by its boxes | 0B3@159, control taken @292, back @548 |
+| f560-f1989 | from tile (2,40) right and up towards the corridor at (11,31): Ozzie's scene on the way, by its boxes | control taken @778, back @1984 |
+| f1990-end | Up through the corridor's door; 0B4 and the first frames of its scene | 0B4@2060, control taken @2103 |
+
+Verdict: **SAME** on both clocks, every chain on the same frames, the end picture 0 px at port -2.
+
+The pad takes neither chest of 0B3 (the one by the blade is not opened), and it does not use the room's other exits.
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 

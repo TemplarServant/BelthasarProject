@@ -5085,3 +5085,6 @@ A0:16,20:320,0:336,100:2,0:10,100:2,0:442,20:2,0:10,100:2,(0:10,10:2)*8,0:10,20:
 
 ## 137d_ozzies_fort_super_slash -- [branch of 137c_ozzies_fort_flea_plus] side quest: 0B2, Ozzie's guillotines scene by its boxes, up into 0B8, the fight with Super Slash (A held to its menus: attacks only) won, to the hand-back
 10:300,0:60,10:400,(0:58,100:2)*10,(0:58,100:2)*30,10:300,(0:58,100:2)*20,(100:2,0:10)*175
+
+## 137e_ozzies_fort_traps -- [branch of 137d_ozzies_fort_super_slash] side quest: up into 0B3, its entry scene, the walk to the corridor and Ozzie's scene on the way by its boxes, the door into 0B4 where the last scene opens
+10:300,0:60,(0:58,100:2)*3,0:20,80:16,10:32,80:96,10:16,80:32,10:48,0:122,100:2,0:70,100:2,0:96,(0:58,100:2)*14,0:60,10:80,0:120
