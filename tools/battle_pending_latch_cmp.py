@@ -9,7 +9,9 @@ Atts confirmed back to back, then run to f1300. Compared on every frame: `$B186`
 00 done), the confirm FIFO `$99D4-$99D8`, the boxes `$A6D9-$A6DB`, the chooser `$95D5` and `$A013`.
 
 One byte is left out: an Att record's +6. C1/162E stores no `$84` for Att, so the record takes the direct-page scratch
-as it stood, and not every writer of `$84` on the menu's path is ported (disasm/notes/battle_menu_pass.md sec. 7).
+as it stood -- and nothing reads it: the record's +6 has one reader, C1/B6E8, behind `$93EF,X & 40` (an Item command,
+which stored its own). `$84` is the engine's scratch (fifteen writers on this fixture), which the port does not keep
+(disasm/notes/battle_menu_pass.md sec. 7).
 """
 import os
 import sys

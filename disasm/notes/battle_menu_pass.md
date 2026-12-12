@@ -252,8 +252,20 @@ cartridge distance from the action.
   Graded on the rule's oracle from gato_wait (party 0,1,2), `$B186`, `$B188-$B18A`, the 21 record bytes, `$99D4-$99D8`,
   `$A6D9-$A6DB`, `$95D5` and `$A013`, every change frame for frame: idle to f470, one Att, one Tech, three Atts queued
   back to back -- identical but ONE byte: an Att's +6. C1/162E stores no `$84`, so the record takes whatever the
-  direct-page scratch held (cartridge CC / 70 / CC over the three seats, port CC / 03 / 03). OPEN: the writers of `$84`
-  on the menu's path are not all ported, and whether the Att arm (C1/BA68) reads +6 is not derived.
+  direct-page scratch held (cartridge CC / 70 / CC over the three seats, port CC / 03 / 03).
+  CLOSED 2026-12-12 -- an Att record's +6 is never read. The record's readers, every absolute access to `$93EE-$9402`
+  in banks C1, CC, CD, CF and FD (the operand bytes scanned behind every load / compare / test / store opcode):
+  +0 at C1/16EB, 1763, 1B26, 854F, 8570-8580, 85C2-85F3, B978-B9AF; +1 at C1/B6DC; +5 at C1/B597-B61C and B9D7; and
+  +6 at ONE place, C1/B6E8 -- inside C1/B6D1 (the item's return to the bag: C1/B43E, C1/B4ED-B4FB, C1/FDCF, FDDE):
+  `LDA $93EF,X / BIT #40 / BEQ ->B70B` first, so the byte is loaded only from a record whose +1 has bit 6, the Item
+  command (C1/1690 `LDA #40 / STA $80`), which stored its own `$84` = `$9F35` (C1/1694-1697). A Tech stores `$9EE3`
+  (C1/167A-167D) and nothing reads it back from the record either. +2, +3 and +4 have no reader at all.
+  (No long access `$7E:93EE-9402` anywhere in the ROM and no pointer to the records loaded as an immediate in those
+  banks; the hits of the scan in CC and FD are data.)
+  `$84` itself is the engine's scratch: on the three-Att fixture, f576-f728, fifteen routines store it (`--monitor
+  7E0084:1 --writer`: C1:41C7, 29F4, 1CE2, 3403, 0858, 2944, 2FA6, 4B48, 49D4, 4958, 54FE, 5E2D, 5CAD, 6608 and
+  CC:F141), most of them the script ops' temporaries. The port does not keep that byte and the check leaves the Att's
+  +6 out: no code can tell the difference.
 * CLOSED (found closed 2026-12-11) -- the boot's `$9931`. Measured again on the same fixture: `$9931`, `$993A` and the
   band `$CA1E/$CA1F` are the cartridge's frame for frame from the arm (f279 both sides: `FF17`, then `0116` ...). The
   seed is the main thread's after that frame's NMI (battleTickBody, CD/0507-050F), so the animator meets it a frame
