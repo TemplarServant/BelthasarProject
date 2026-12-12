@@ -713,6 +713,26 @@ Verdict: **SAME** on both clocks, every chain on the same frames, the end pictur
 
 The pad takes neither chest of 0B3 (the one by the blade is not opened), and it does not use the room's other exits.
 
+### The last fight is not in a leg: this party lost it three times (2026-12-12)
+
+0B4's scene (A every 60 frames from 137e's end) opens the fight on the eleventh press: Great Ozzie (id A8, 6000 HP),
+and ids A5 and A0 (4000 HP each). The party arrives as the two fights left it (396/610, 568/678, 739/762; MP 80/85/74;
+no Tonic in the bag). Played on the cartridge by `tools/battle_pilot.py` from that state:
+
+| try | the pilot's options | how it ended |
+|---|---|---|
+| 1 | attacks on A5, heals by seat 0's tech row 3 under 50% | the party fell at about +9800 frames; A5 at 261, the others untouched |
+| 2 | seat 1's first tech (8 MP, it hit all three for about 660 each) instead of its attack | the party fell at about +4000; 4671 / 1356 / 2677 left |
+| 3 | as 2, with seat 0 casting row 5 | the same frames as 2: seat 0's window did not open before +2549 |
+
+Measured by hand from the fight's first frames (two commands, then idle, the state read every 150 frames): the gauges
+(`$AFAB`) stand still for some 600 frames at a time while `$95D5` reads FF, and each PC loses about 150 HP in such a
+stretch. With one command a PC every 1100 frames or more, the party does not outlast 14,000 HP of enemies. Nothing here
+compares the port: no leg holds the fight. A way through it (another party, levels, a counter the scripts leave open) is
+not derived.
+
+Not in the legs: Ozzie's last stand and the end of the quest, 0B3's chests, and every other side quest.
+
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 
 `python tools/playthrough.py cmp all -j --clock`: every leg from power-on to "The End" and the five branch legs are
