@@ -49734,6 +49734,38 @@
       ]
     },
     {
+      "name": "wide-battle-fx-flare-reaches-the-sides",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "flare"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py"
+      ],
+      "expect": [
+        "wide-fx: flare f918 398x224: seam rows 88 of 143 (inner 75); the side's mean R G B 204 92 45, the view's 226 106 54"
+      ],
+      "pin": [
+        "^wide-fx: flare "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): the Flare's fire goes on beside the view -- BG3's own map is blank there, so the view's columns are mirrored at its edges",
+      "notes": "2026-12-12 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate: the vanilla picture runs none of this). Surveyed all 56 single techs in the forest's fight at 16:9 for a seam at the view's edge; the Flare (Lucca's tech 7) was the one whose layer stopped there: its BG3 uses 16-pixel tiles on a 512-wide map and the effect fills only the view's 256 columns, so the side's own samples are blank. btFxRowPixels now mirrors the view's BG3 columns beside the view on a line with no BG3 pixel of its own out there (a line that has some keeps them). Before: seam rows 133 of 143, the side's mean 84 85 38 (the forest); after: 88 (inner 75), 204 92 45. The window's shape still follows the view's nearest column (the older rule).",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "      mir3 = 1;\n",
+          "replace": "      mir3 = 0;\n",
+          "why": "No mirror beside the view: the Flare's fire stops at column 255 again (seam on 133 of 143 lines, the side keeps the forest's colours)."
+        }
+      ]
+    },
+    {
       "name": "field-dragon-tank-bridge-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -52314,7 +52346,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 672 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 673 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
