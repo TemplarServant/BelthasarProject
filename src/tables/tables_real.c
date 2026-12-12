@@ -18,7 +18,6 @@
 #include "../data/battle_hetake.h"
 #include "../data/battle_hud.h"
 #include "../data/battle_marleatk.h"
-#include "../data/battle_settle.h"
 #include "../data/battle_stance.h"
 #include "../data/battle_trig.h"
 #include "../data/coll_slope.h"
@@ -113,11 +112,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctBattleHudPalCmd", ctBattleHudPalCmd, sizeof ctBattleHudPalCmd },
   { "ctBattleHudPalEnemy", ctBattleHudPalEnemy, sizeof ctBattleHudPalEnemy },
   { "ctBattleHudRowY", ctBattleHudRowY, sizeof ctBattleHudRowY },
-  { "ctBattleSettleCrono", ctBattleSettleCrono, sizeof ctBattleSettleCrono },
-  { "ctBattleSettleKf", ctBattleSettleKf, sizeof ctBattleSettleKf },
-  { "ctBattleSettleMarle", ctBattleSettleMarle, sizeof ctBattleSettleMarle },
-  { "ctBattleSettleObj", ctBattleSettleObj, sizeof ctBattleSettleObj },
-  { "ctBattleSettleTiles", ctBattleSettleTiles, sizeof ctBattleSettleTiles },
   { "ctBattleSinTab", ctBattleSinTab, sizeof ctBattleSinTab },
   { "ctBattleStanceActor", ctBattleStanceActor, sizeof ctBattleStanceActor },
   { "ctBattleStanceObj", ctBattleStanceObj, sizeof ctBattleStanceObj },
@@ -366,13 +360,6 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_MARLEATK_TRAJ_F0", (long long)(CT_MARLEATK_TRAJ_F0) },
   { "CT_MARLEATK_TRAJ_N", (long long)(CT_MARLEATK_TRAJ_N) },
   { "CT_MARLEATK_STRIKE_F", (long long)(CT_MARLEATK_STRIKE_F) },
-  { "CT_SETTLE_NOBJ", (long long)(CT_SETTLE_NOBJ) },
-  { "CT_SETTLE_NKF", (long long)(CT_SETTLE_NKF) },
-  { "CT_SETTLE_NTILE", (long long)(CT_SETTLE_NTILE) },
-  { "CT_SETTLE_CRONO_NSTEP", (long long)(CT_SETTLE_CRONO_NSTEP) },
-  { "CT_SETTLE_MARLE_NSTEP", (long long)(CT_SETTLE_MARLE_NSTEP) },
-  { "CT_SETTLE_CRONO_ENDV", (long long)(CT_SETTLE_CRONO_ENDV) },
-  { "CT_SETTLE_MARLE_ENDV", (long long)(CT_SETTLE_MARLE_ENDV) },
   { "CT_STANCE_NOBJ", (long long)(CT_STANCE_NOBJ) },
   { "CT_STANCE_NACTOR", (long long)(CT_STANCE_NACTOR) },
   { "CT_STANCE_NTILE", (long long)(CT_STANCE_NTILE) },
