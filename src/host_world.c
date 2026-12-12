@@ -665,7 +665,7 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
 // runs whatever was loaded.
 void worldOverlayIntroSeed(World* w) {
   if (w->haveIntroSnap) memcpy(w->wram + OWOBJ_BASE, w->introSnap, 0x1000);
-  // ...and the fade those blocks are in the middle of. The capture instant (start_scene.state) has world 0's `29 06`
+  // ...and the fade those blocks are in the middle of. The capture instant (saves/field_re/start_scene.state) has world 0's `29 06`
   // fade-in object live -- block $0C30, class $2105, state 2, +3 = 03, rate 06 -- with `$1C = 00`, `$1D = 03` and the
   // mutex `$1BF6 = 01`; those three bytes sit outside the block span, so they are seeded from the same instant.
   if (w->haveIntroSnap) { w->wram[0x1C] = 0x00; w->wram[0x1D] = 0x03; w->wram[0x1BF6] = 0x01; }
