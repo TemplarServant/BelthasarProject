@@ -147,6 +147,12 @@
       "doc": "its own provenance: the Telepod scene after Taban's moves (fxf_scene8_taban_moving), A mashed 70 times -- storyline 0C, $7F0054 = 08, the same nine flag bytes; $7F0055 reads B2 where the capture's read 84 (the recipe chain's own fair: the merchant's and the candy's bits), a byte field-op55-storyline-to-local does not read"
     },
     {
+      "path": "saves/field_re/organ_before.state",
+      "recipe": "fxr_cathedral_organ_before",
+      "kind": "state",
+      "doc": "Crono below the organ of the 600 A.D. Cathedral (loc 081, storyline 15) before the A that opens the hidden door: the cartridge's state the door's pictures are graded from"
+    },
+    {
       "path": "saves/field_re/door_009.state",
       "recipe": "fxr_cathedral_door_open",
       "kind": "ctfs",

@@ -302,6 +302,20 @@ byte. Budget it as real work: this is what found `$0162`.
 
 ## 3. Blocked on captures
 
+**RE-CHECKED 2026-12-12 (ROADMAP G2): none of the six is blocked any more.** Each is reached by a state made from a
+recipe or a public save, ported, and pinned by a check:
+
+| # | scenario | what reaches it | check | today |
+|---|---|---|---|---|
+| 1 | the victory early-out, a fight with no celebration (C1/35A9, `$2989` bit 0) | the Day of Lavos's first mimic fight (scene 467, `D8 91 E0`), from Jackie's public save | `battle-lavos-mimic-fight-vs-rule-cartridge` | not rerun here: its save's host is outside this container's network |
+| 2 | the `CD/0E05` death poster | the boss deaths on `battle_sim` (Yakra, Giga Gaia, the Guardian, Lavos's core) | `battle-sim-boss-death-cd0e05-vs-rule-cartridge` | pass |
+| 3 | an accessory with an effect (`C1/FC7F`: `+0x4C` bit 6 and `+0x4D` != 0 -> `JSL FD/B14D`) | Crono's Bandana (accessory `0x95`, record `00 40 01 00`) on GATO's fight; the pass is ported (`battle.c`, `battleStatBonusPair`) | `field-battle-pcblock-derive` | pass |
+| 4 | a status timer running (the `$F0` arms) | the Naga-ettes' kiss (Slow) from the Cathedral's recipe state; the lifeline / sleep / chaos / lock / blind drives on GATO's fight | `battle-naga-kiss-slow-vs-oracle`, `battle-status-machinery-vs-logical-oracle` | pass |
+| 5 | op `C8` with operand `$00` (menu mode 5, screen `$07`: the party exchange) | Y on the field at storyline >= 0x49 and the scripts' `C8 00` | `menu-exchange-vs-oracle`, `menu-exchange-picture-vs-oracle` | pass (the first; the picture one not rerun) |
+| 6 | the new game's opening | the boot's New Game row and the pan over Crono's house; the playthrough's legs 00-01 | `boot-natural-new-game-row`, `field-newgame-pan` | pass |
+
+The original list, as it stood on 2026-09-06:
+
 These cannot be derived from anything on disk. Each needs a snes9x savestate at a specific moment
 (`.claude/skills/capture-oracle-state` has the conversion recipe):
 
