@@ -94,6 +94,7 @@ static void setKey(CtSettings* s, const char* sec, const char* key, const char* 
     else if (!strcmp(key, "widescreen")) s->widescreen = !strcmp(val, "16:9") ? CT_WIDE_16_9 : !strcmp(val, "16:10") ? CT_WIDE_16_10 :
                                                          !strcmp(val, "21:9") ? CT_WIDE_21_9 : !strcmp(val, "display") ? CT_WIDE_DISPLAY : CT_WIDE_OFF;
     else if (!strcmp(key, "vsync")) s->vsync = iv != 0;
+    else if (!strcmp(key, "display_sync")) s->displaySync = iv != 0;
     else if (!strcmp(key, "render_driver")) snprintf(s->renderDriver, sizeof s->renderDriver, "%s", val);
     else if (!strcmp(key, "backend")) s->backend = !strcmp(val, "opengl") ? 1 : !strcmp(val, "vulkan") ? 2 : 0;
   } else if (!strcmp(sec, "sound")) {
@@ -144,13 +145,13 @@ int CtSettingsSave(void) {
   FILE* f = fopen(CtSettingsPath(), "w");
   if (!f) return 0;
   fprintf(f, "; Belthasar -- options. Edited by the F1 overlay; safe to edit by hand.\n\n");
-  fprintf(f, "[video]\nbackend=%s\nfullscreen=%d\nwindow_scale=%d\nscale=%s\naspect=%s\nfilter=%s\nwidescreen=%s\nsteam_margins=%d\nfill_bottom_lines=%d\nscene_adjustments=%d\nrender_scale=%d\ninterpolation=%d\nvsync=%d\nrender_driver=%s\n\n",
+  fprintf(f, "[video]\nbackend=%s\nfullscreen=%d\nwindow_scale=%d\nscale=%s\naspect=%s\nfilter=%s\nwidescreen=%s\nsteam_margins=%d\nfill_bottom_lines=%d\nscene_adjustments=%d\nrender_scale=%d\ninterpolation=%d\nvsync=%d\ndisplay_sync=%d\nrender_driver=%s\n\n",
           s->backend == 1 ? "opengl" : s->backend == 2 ? "vulkan" : "sdl", s->fullscreen, s->windowScale,
           s->scaleMode == CT_SCALE_INTEGER ? "integer" : s->scaleMode == CT_SCALE_STRETCH ? "stretch"
           : s->scaleMode == CT_SCALE_OVERSCAN ? "overscan" : "fit",
           s->aspect == CT_ASPECT_4_3 ? "4:3" : "pixel", s->linearFilter ? "linear" : "nearest",
           s->widescreen == CT_WIDE_16_9 ? "16:9" : s->widescreen == CT_WIDE_16_10 ? "16:10" : s->widescreen == CT_WIDE_21_9 ? "21:9" : s->widescreen == CT_WIDE_DISPLAY ? "display" : "off",
-          s->wideSteamMargins, s->fillBottomLines, s->sceneAdjust, s->renderScale, s->interpolate, s->vsync,
+          s->wideSteamMargins, s->fillBottomLines, s->sceneAdjust, s->renderScale, s->interpolate, s->vsync, s->displaySync,
           s->renderDriver);
   fprintf(f, "[sound]\nvolume=%d\nmute=%d\n\n", s->volume, s->mute);
   fprintf(f, "[controls]\npad_stick=%d\n", s->padStick);
