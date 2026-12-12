@@ -52412,7 +52412,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 674 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 675 check(s) read 250 state file(s): 239 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -58581,6 +58581,48 @@
           "find": "  battleMoveStepper(h); battleLinkParts(h);                        // (the frame service's, under the flee's waits)",
           "replace": "  /* MUT: no walk stepper in the flee's frames */",
           "why": "CF/EFAF-EFBA runs in the frame service whatever the main loop waits in, gated on `$A013 | $A0FD` alone: the segments in flight at the flee's trigger walk on under the box (CF:F9CE writes `$1D0F..` to f881)"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-cathedral-hidden-door-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "cathedral-organ-shake",
+        "cathedral-organ-wall-before-the-door",
+        "cathedral-organ-door-opens",
+        "cathedral-door-walked-through",
+        "cathedral-door-arrives-in-the-hall"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: cathedral-organ-shake organ_before.state +487 frames of its pad: 0 px differ at port -2",
+        "fieldpicture: cathedral-organ-wall-before-the-door organ_before.state +489 frames of its pad: 0 px differ at port -2",
+        "fieldpicture: cathedral-organ-door-opens organ_before.state +490 frames of its pad: 0 px differ at port -2",
+        "fieldpicture: cathedral-door-walked-through organ_before.state +1380 frames of its pad: 0 px differ at port -2",
+        "fieldpicture: cathedral-door-arrives-in-the-hall organ_before.state +1496 frames of its pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: cathedral-"
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "saves/field_re/organ_before.state"
+      ],
+      "note_pass": "the 600 A.D. Cathedral's hidden door: the organ's shake, the wall the frame before, the door on its frame, the walk through it and the arrival in the inner hall are the cartridge's pictures, each at the field's P+2",
+      "notes": "ROADMAP F13 (the owner's 2026-09-26 list: 'the cathedral door that did not open properly'), RE-CHECKED 2026-12-12 on a recipe. saves/field_re/organ_before.state (tools/recipes/fxr_cathedral_organ_before.json: cathedral_hall's first step cut before its A) is Crono below the organ of loc 081, storyline 15. On the rule's cartridge under cathedral_hall's pad: $7F00FF bit 4 at f416, the screen shakes at f487 (16906 px against f486), the door stands in the right wall from f490 (1579 px, x 192-223, y 55-110; f488 and f489 still the wall). The port draws every one of those on the cartridge's frame at its constant P+2 -- 0 px at f485-f493, f500, f520 -- and the walk through the door (f1200, f1300, f1360, f1380, f1400) and the arrival in loc 082 (f1440, f1496) too. Each picture is graded at port -2 alone, not at the best fit: the room's light cycles every eight frames (3153 px), so a neighbouring port frame of the same phase would fit a still room. Nothing was changed in the engine for this: the defect is not reproduced today. The 'door half of #18' of that list has no written description left in the tree (the public history starts 2026-10-11), so it is not graded here.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "    CtVmTileCopyAF4E(s);                             // 1790 JSR C0/AF4E, on $013E-$0144 as they stand now",
+          "replace": "    /* MUT: C0/1790's copy dropped */",
+          "why": "the organ's E5 never copies the door's rect: the wall stays at f490 and the lead cannot walk through it."
         }
       ]
     },
