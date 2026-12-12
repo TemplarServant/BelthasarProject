@@ -909,6 +909,21 @@ static const CtAnimengPcRec* ctAnimengPcRecOf(const CtPcPoseBind* b, int charId,
   for (int c = 0; c < 4; c++) { romRec->pos[c].dx = pos[c * 2]; romRec->pos[c].dy = pos[c * 2 + 1]; }
   return romRec;
 }
+// A combatant's cell where the compose puts it (CF/EB31-EB7F; the afterimage's twin CF/EA27-EA75): the cell's 16-bit
+// X (`$32` = `$9F47,Y` + the foot's `$2E`) and Y (`$38` = `$9F49,Y` + `$30`) store their LOW bytes in the mirror
+// (`$0700,X` / `$0701,X`), and the entry's X bit 8 (`$0900[$902D,X] |= $8E2D,Y`) is set
+//   - with Y's high byte not zero: when Y's low byte is under `$F0` (EB64-EB68) -- whatever X is;
+//   - with Y's high byte zero: when X's high byte is not zero (EB6C-EB6E).
+// So a cell 1-16 lines above the picture (Y = FFF0-FFFF) never takes the bit: left of the screen (X negative) it shows
+// at the RIGHT edge, its X's low byte. MEASURED on the rule's cartridge, dual 47 (`battle_ab.py combos 47`), f1065:
+// `$0760` = 04 E4 / F4 E4 / 04 F4 / F4 F4, `$0906` = AF -- bits 1,1,0,0 where X's sign alone gives 0,1,0,1.
+// disasm/notes/battle_animeng_builder.md sec. 3.
+static void battleBlitCellEB60(uint8_t* fb, const uint8_t (*tiles)[32], int ntile, int tile, int X, int Y,
+                               const uint16_t* palw) {
+  const int xl = X & 0xFF, yl = Y & 0xFF;
+  const int x8 = ((Y >> 8) & 0xFF) ? yl < 0xF0 : ((X >> 8) & 0xFF) != 0;
+  battleBlitCell(fb, tiles, ntile, tile, x8 ? xl - 256 : xl, yl > 256 - 16 ? yl - 256 : yl, palw, 0, 0);   // (rows wrap at 256)
+}
 static void ctAnimengPcBlitOn(uint8_t* fb, int charId, int idx, int lay, int footX, int footY, const uint16_t* palw) {
   static uint8_t win[0x40][32];
   CtPcPoseBind b;
@@ -933,8 +948,7 @@ static void ctAnimengPcBlitOn(uint8_t* fb, int charId, int idx, int lay, int foo
   }
   const uint16_t order[4] = { (uint16_t)b.vt0, (uint16_t)(b.vt0+2), (uint16_t)(b.vt0+4), (uint16_t)(b.vt0+6) };
   for (int j = 3; j >= 0; j--)                           // high oidx first (SNES low index = on top)
-    battleBlitCell(fb, win, 0x40, order[j],
-                   footX + rl->pos[j].dx, footY + rl->pos[j].dy, palw, 0, 0);
+    battleBlitCellEB60(fb, win, 0x40, order[j], footX + rl->pos[j].dx, footY + rl->pos[j].dy, palw);
 }
 static void ctAnimengPcBlit(uint8_t* fb, int charId, int idx, int footX, int footY, const uint16_t* palw) {
   ctAnimengPcBlitOn(fb, charId, idx, idx, footX, footY, palw);
@@ -1286,7 +1300,7 @@ static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int 
         if (nm < 0 || nm >= 0x100) continue;
         for (int k = 0; k < 16; k++) { uint16_t v = g_bObjVram[nm * 16 + k]; cellw[vtb[i]][2 * k] = (uint8_t)v; cellw[vtb[i]][2 * k + 1] = (uint8_t)(v >> 8); }
       }
-      battleBlitCell(fb, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw, 0, 0);
+      battleBlitCellEB60(fb, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw);
       continue;
     }
     for (int i = 0; i < 4; i++) {
@@ -1302,7 +1316,7 @@ static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int 
       if (w & 0x4000) for (int k = 0; k < 32; k++) cellw[vtb[i]][k] = ctAnimengRev8(t[k]);   // H-flip (C0/FD00)
       else            memcpy(cellw[vtb[i]], t, 32);
     }
-    battleBlitCell(fb, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw, 0, 0);
+    battleBlitCellEB60(fb, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw);
   }
   return 1;
 }
