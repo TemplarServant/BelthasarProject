@@ -866,6 +866,13 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
 // draws it itself at the options -- the mode-7 pendulum past the 256 columns (the widescreen), at k x, and between two
 // frames with the matrix interpolated. g_hostTi is that frame's machine; g_hostTiPrev the latch the frame before it drew.
 static const CtTitleIntro* g_hostTi;
+// A sequence stage's picture between two frames (the frames between, a mod; seq_pic.h CtSeqPicBetween): the records of this
+// frame and the one before, the stage's memories, and whether this frame's picture is one the drawer reproduces (it redrew
+// it at t = 256 and got the frame, byte for byte -- else the frame is shown still, as before).
+static CtSeqPicRec g_seqRecs[2]; static int g_seqRecIdx;
+static const CtSeqPic* g_hostSeqMem; static int g_hostSeqOk;
+static uint8_t g_hostSeqBuf[FIELD_WMAX * CAMH * 3];
+static const CtSeqPicRec* hostSeqPrev(void) { return &g_seqRecs[g_seqRecIdx ^ 1]; }   // (not valid when that present drew no stage)
 static struct CtTiLatch g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
 static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t, int interp) {
   int k = g_hostInteractive ? CtSettingsGet()->renderScale : 1;
@@ -880,6 +887,10 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
       hostUpload(pr, g_hostPic, W * k, CAMH * k);
       return;
     }
+  }
+  if (g_hostSeqOk && t < 256 && g_hostSeqMem &&     // a stage's picture between its two frames (whole pixels)
+      CtSeqPicBetween(g_hostSeqMem, &g_seqRecs[g_seqRecIdx], hostSeqPrev(), t, g_hostSeqBuf)) {
+    fb = g_hostSeqBuf; w = CAMW + 2 * g_seqRecs[g_seqRecIdx].side;
   }
   fb = hostFitWidth(fb, &w);
   if (k == 1) { hostUpload(pr, fb, w, CAMH); return; }
@@ -1041,6 +1052,58 @@ static void hostDebugPictures(int n) {
 }
 static int g_presentFrame0 = 0;                   // the first present's number: the main loop's first frame (the attract
                                                   //   vehicle's -27), so the probes below name the frames as CT_SHOTS does
+// This present's frame as a stage's picture: is it the one the stage's compositor recorded (CtSeqPicBetween at t = 256 gives
+// the frame shown)? CT_SEQBETWEENCHECK=1 (check; =2 lists the frames): the same question on every stage frame of a headless
+// run, and what the drawer does between -- at exit, `seqbetween: N stage frames, D differ at t=256; M moved between (K of
+// them back on the previous frame at t=0); lines still S, moved V, past the reach C`.
+static int g_seqChk = -1; static long g_seqChkN, g_seqChkBad, g_seqChkMoved, g_seqChkBack;
+static void hostSeqReport(void) {
+  printf("seqbetween: %ld stage frames, %ld differ at t=256; %ld moved between (%ld of them back on the previous frame at t=0); "
+         "lines still %ld, moved %ld, past the reach %ld\n", g_seqChkN, g_seqChkBad, g_seqChkMoved, g_seqChkBack,
+         g_seqPicBetweenStat[0], g_seqPicBetweenStat[1], g_seqPicBetweenStat[2]);
+}
+static void hostSeqFrame(const CtMotFrame* cur, const uint8_t* fb, int w, int interp, int frameNo) {
+  static uint8_t prevFb[FIELD_WMAX * CAMH * 3]; static int prevW; static long presentNo, prevNo = -9;
+  presentNo++;
+  if (g_seqChk < 0) { g_seqChk = getenv("CT_SEQBETWEENCHECK") ? atoi(getenv("CT_SEQBETWEENCHECK")) : 0; if (g_seqChk) atexit(hostSeqReport); }
+  const CtSeqPicRec* rc = &g_seqRecs[g_seqRecIdx];
+  g_hostSeqOk = 0;
+  if (!(interp || g_seqChk) || cur->valid || g_hostTi || !g_hostSeqMem || !rc->valid || w != CAMW + 2 * rc->side) return;
+  long stat[3]; memcpy(stat, g_seqPicBetweenStat, sizeof stat);
+  if (!CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), 256, g_hostSeqBuf)) return;
+  g_hostSeqOk = !memcmp(g_hostSeqBuf, fb, (size_t)w * CAMH * 3);
+  memcpy(g_seqPicBetweenStat, stat, sizeof stat);
+  if (!g_seqChk) return;
+  g_seqChkN++; if (!g_hostSeqOk) g_seqChkBad++;
+  if (!g_hostSeqOk && g_seqChk > 1) printf("seqbetween: f%d differs at t=256\n", frameNo);
+  if (g_hostSeqOk && hostSeqPrev()->valid) {
+    static uint8_t half[FIELD_WMAX * CAMH * 3];
+    CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), 128, half);
+    if (memcmp(half, fb, (size_t)w * CAMH * 3)) {
+      g_seqChkMoved++;
+      memcpy(stat, g_seqPicBetweenStat, sizeof stat);
+      CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), 0, half);
+      memcpy(g_seqPicBetweenStat, stat, sizeof stat);
+      int back = prevNo == presentNo - 1 && prevW == w && !memcmp(half, prevFb, (size_t)w * CAMH * 3);
+      if (back) g_seqChkBack++;
+      if (g_seqChk > 1) printf("seqbetween: f%d moved between%s\n", frameNo, back ? ", t=0 is the previous frame" : "");
+      { const char* d = getenv("CT_SEQBETWEEN_DUMP");            // (probe) <prefix>@<frame>: that frame's t = 0, 128 and the frame
+        if (d && strchr(d, '@') && atoi(strchr(d, '@') + 1) == frameNo) {
+          for (int q = 0; q < 3; q++) {
+            char path[600]; snprintf(path, sizeof path, "%.*s_t%d.ppm", (int)(strchr(d, '@') - d), d, q * 128);
+            if (q < 2) CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), q * 128, half);
+            FILE* pf = fopen(path, "wb");
+            if (pf) { fprintf(pf, "P6 %d %d 255 ", w, CAMH); fwrite(q < 2 ? half : fb, 1, (size_t)w * CAMH * 3, pf); fclose(pf); } }
+          memcpy(g_seqPicBetweenStat, stat, sizeof stat); } }
+    }
+  }
+  memcpy(prevFb, fb, (size_t)w * CAMH * 3); prevW = w; prevNo = presentNo;
+}
+// ...and the next frame's record: the other one, empty until a stage draws into it.
+static void hostSeqNext(int interp) {
+  g_seqRecIdx ^= 1; g_seqRecs[g_seqRecIdx].valid = 0;
+  g_seqPicRec = (interp || g_seqChk > 0) ? &g_seqRecs[g_seqRecIdx] : NULL;
+}
 static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   static int frameNo = INT_MIN;
   if (frameNo == INT_MIN) frameNo = g_presentFrame0;
@@ -1128,12 +1191,13 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
     }
     if (nc) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
-  if (g_hostSkipPresent) { g_hostPresentSkips++; hostUploadPictureAt(pr, fb, w, 256, 0); g_motIdx ^= 1; return; }
   int interp = hostInterp(pr), presents = 0;
+  hostSeqFrame(cur, fb, w, interp, frameNo - 1);
+  if (g_hostSkipPresent) { g_hostPresentSkips++; hostUploadPictureAt(pr, fb, w, 256, 0); g_motIdx ^= 1; hostSeqNext(interp); return; }
   if (getenv("CT_INTERP_TRACE") && atoi(getenv("CT_INTERP_TRACE")) > 1)
     fprintf(stderr, "interp: f%d valid %d t0 %.0f slot+%.1f ms\n", frameNo, cur->valid, g_hostT0,
             g_hostT0 >= 0 ? hostNowMs() - (g_hostT0 + (double)g_hostFrames * HOST_FRAME_MS) : 0.0);
-  if (interp && (cur->valid || g_hostTi) && g_hostT0 >= 0) {
+  if (interp && (cur->valid || g_hostTi || g_hostSeqOk) && g_hostT0 >= 0) {
     const CtSettings* st = CtSettingsGet();
     double slot = g_hostT0 + (double)g_hostFrames * HOST_FRAME_MS;   // this frame's due time (hostPace's)
     double cost = 0.0;                             // (the last frame between's draw and present)
@@ -1157,6 +1221,7 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
             (double)g_interpPresents / 300.0, g_interpMs / (double)g_interpPresents, hostRefreshHz(pr), interp);
     g_interpPresents = 0; g_interpMs = 0; }
   g_motIdx ^= 1;                                   // the next frame records into the other one
+  hostSeqNext(interp);
 }
 // A sprite on the sub screen alone (scene.c CtFieldSceneMainScreen): per screen pixel, set each frame from the bake, 1 where
 // the main screen's top layer there has colour math, and that layer's colour before the math. drawSprite adds (subtracts,
@@ -3735,6 +3800,7 @@ static void stagePicOpen(void) {
   fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                  // (a stage writes VRAM of its own)
   fieldLowKnown(0x1000, 0x1000, 0);                                             // (...until it hands its image back)
   memset(&g_stagePic, 0, sizeof g_stagePic); CtSeqPicReset(&g_stagePic.p);
+  g_hostSeqMem = &g_stagePic.p;
   memcpy(g_stagePic.p.vram, g_fieldVram, sizeof g_stagePic.p.vram);
   if (getenv("CT_STAGEPIC_TRACE")) { long n = 0; for (int i = 0; i < 0x8000; i++) n += g_fieldVram[i] != 0;
     { const char* dp = getenv("CT_STAGEPIC_VRAMDUMP"); FILE* df = dp ? fopen(dp, "wb") : NULL; if (df) { fwrite(g_fieldVram, 2, 0x8000, df); fclose(df); } }

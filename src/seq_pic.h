@@ -77,6 +77,27 @@ extern int g_seqPicWideSubTexture;
 typedef int (*CtSeqPicArtFn)(const CtSeqPic* p, int layer, int* mx, int my, int pri);
 extern CtSeqPicArtFn g_seqPicArt;
 
+// The frames between for a stage's picture (a host mod, settings.h interpolate; never set by a grading harness). While
+// g_seqPicRec is set, CtSeqPicFrame records what the frame drew from: each line's registers as that line was drawn (the HDMA's
+// writes in) and the sprites. CtSeqPicBetween redraws the frame of `cur` from p's memories (as CtSeqPicFrame left them) at
+// t / 256 of the way from `prev`'s frame: on a line whose picture is the same in both (the mode, the maps, the screens) the
+// layers' scroll, mode 7's matrix, centre and scroll and the windows' edges stand between the two frames' values, and a
+// sprite that kept its entry and its cell stands between its two places -- whole pixels; a change past g_seqPicBetweenReach
+// (a cut, a wrap) is not a movement and takes the frame's value. t = 256 is the frame as drawn, byte for byte. `out` is
+// (256 + 2 * cur->side) x 224 RGB. Returns 0 when it cannot draw the frame (no record, a stage's art past the edge).
+typedef struct CtSeqPicRecLine {
+  uint8_t r[0x40]; uint16_t hofs[4], vofs[4]; int16_t m7[8]; uint8_t fix[3], mosaicStart, oamAdr;
+} CtSeqPicRecLine;
+typedef struct CtSeqPicRec {
+  int valid, side, skip, skipModes, subTexture, art;
+  CtSeqPicRecLine line[225];
+  uint16_t oam[256]; uint8_t highOam[32];
+} CtSeqPicRec;
+extern CtSeqPicRec* g_seqPicRec;
+extern int g_seqPicBetweenReach;
+extern long g_seqPicBetweenStat[3];   // (probe) lines: still, moved between, changed past the reach
+int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec* prev, int t, uint8_t* out);
+
 // A stage's picture: the compositor's state plus what the stage's code sets around it -- the HDMA channels it programmed, HDMAEN,
 // and the data ports' addresses ($2116 / $2115 VRAM, $2121 CGRAM) its DMAs go through.
 typedef struct CtSeqStagePic {
