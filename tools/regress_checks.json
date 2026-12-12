@@ -24842,6 +24842,106 @@
       "notes": "USER REPORT 2026-09-10 on scene 8 (the Telepod): \"portal is not properly visible / the layer's movement (background for the portal) is not canonical\". The gate travel is op 0xFF operand $80-$8F, the bank-$FD time-travel effect, and it was NOT ported: ct_vm.c parked every operand < $90 as a \"$C3 special sequence\" and field.c only ever completed sequence 2 (the title), so the Telepod's `FF 80` was held and the warp skipped. disasm/notes/gate_warp_fd_family.md section 6.\n\nWHAT IS PINNED: the flow and its clock. C0/3FAF splits at 3FDC (`LDA $DF / BMI ->3FE4`): `< $80` JMLs to $C3:0000, `>= $80` through $FD:FFF1/FFEB/FFE8/FFE5 into FD/DA00 / DA5F / DABE / DB1D. Each is `JSR FD/DB97` (setup with NMI off; FD/EAA6 saves the 0x200 story flags to $7F74B3), a per-NMI loop with the counter $1B (DP $0500 -> $7E051B) running 0 .. #02FF / #00FF / #009F / #02FF, then `JSR FD/EAC8` (force blank), `JSR FD/EAB7` (flags restored) and `JML $C0:0000` -- the reboot whose `LDX $0100` loads what the preceding DD/DE staged.\n\nMEASURED (the pins' provenance), on saves/field_re/scene8_gate_cutscene.state with `build/ct.exe --monitor \"7E0100:2,7E0119:1,7E051B:2,7E0197:1\" --btnscript` (A three frames in thirty): `DD 71` at f2342 with $0100 reading 0071 THAT frame, the $0119 ramp 0F->00 across f2346..f2360, the counter's first 0 at f2473 (113 frames of FD/DB97 setup), $051B = 02FF at f3240 with the reboot's $0197 = 80 on the same frame, the loader done at f3257 and the destination fading in f3273..f3287. The same 113 falls out of the dossier's independent measurement on scene8_taban_moving.state (f2465 -> f2578), which is why GW_SETUP is a constant and not a fit.\n\nTWO THINGS THIS DOES NOT COVER. (1) THE VISUALS: the mode-7 tunnel (FD/DCBD window table, FD/EB8B HDMA build, FD/F123 per-line CGRAM off the $F800 sine and the FD/F181 amplitude table, FD/DE15's NMI) is a separate derivation and the screen is simply black for the ROM's own duration. (2) THE $0119 RAMP: the trace prints `$0119=00` here because a cold `--scene` entry skips the settle that would have left the brightness at 0F (the load's fade-in, C0/2848, is what writes it), so C0/3FBB's `LDA $19 / BEQ ->3FD3` correctly takes the already-black arm and the 15 ramp frames do not run in this fixture. The ramp itself is the same three lines and is exercised in interactive play; a fixture that enters loc 8 through a real transition would pin it too.\n\nAlso fixed on the way and pinned by the second mutation: op 0xDD wrote only $0104 of the trio C0/3B1B stores. C0/3B28 (`STA $00` = $0100/$0101) and C0/3B30 (`STA $02` = $0102/$0103) were kept in the C mirrors only, which nothing noticed while every consumer went through CtScenePollLocChange -- but the reboot reads $0100 directly. Re-pin only after an oracle-validated change to the warp's clock, the destination law or the cutscene's own pacing.\n\nADDED 2026-09-10 (the first slice of the VISUALS, dossier section 7): the three `[gatewarp]` lines are FD/DCBD's per-frame window parameters plus the caller's band, compared against the ORACLE'S OWN WRAM rather than against ourselves. Reference, `build/ct.exe --peek saves/field_re/scene8_gate_cutscene.state <out> --btnscript` truncated to f2500 / f2700 / f3100, whose $7E051B counters read 26 / 226 / 626 and whose $7F701C..702B read\n    c=26   80 00 D8 00 80 00 94 01 00 00 68 00 00 00 24 01   ($0523 = 4A)\n    c=226  80 00 F8 01 80 00 74 00 00 00 88 01 00 00 04 00   ($0523 = 00)\n    c=626  80 00 38 02 80 00 34 02 00 00 C8 01 00 00 C4 01   ($0523 = 00)\n-- all sixteen bytes and the $23 byte identical to what the port now publishes. The formula is 3DDCE1-3DDD12: $7F7026 = ($1B << 2) & 01FF and $7F701E = that + 0070, then the MIRROR $7F702A = ((($1B ^ FF) << 2) - 0070) & 01FF and $7F7022 = that + 0070, with $7F701C/$7F7020 = 0080. The band is the caller's own (FD/DA00 3DDA09-3DDA42): the counter picks $2123 -- W12SEL, the BG1/BG2 WINDOW MASK, which the dossier had first labelled CGADSUB -- and the $23 byte FD/EB8B reads as its amplitude. CT_GWTRACE takes a comma list of counters. Still unported above this: FD/EB8B's HDMA table, FD/F123's per-line CGRAM math and the mode-7 renderer, so the screen is still black. ==== 2026-09-15, RE-ANCHORED by the LOAD's own price, not re-graded: ct_lz_load_cost stopped at C0/09DD, and the location it was calibrated on (scene 468) has no BG3 tileset and a 30654-cycle script, so what it left out was inside its rounding there. The load is `092B / 1B53 / 0960 / 6DCF / 7084 / 7F7E / A33B / 09DD / 0A14 / 56D4`: C0/6DCF decompresses the BG3 tileset (record byte +2 -> $F6:2220 -> $7F:5080, then C0/2DC8 DMAs $1000 bytes to VRAM $5000), C0/0A14 its assembly (the same byte -> $F6:21C0 -> $7E:C000) and C0/56D4 the location's SCRIPT (record word +8 -> $FC:F9F0 -> $7F:2000); the object pass then decompresses each sprite sheet C0/5C90's dedup does not already have (g_ctLzSpriteCycles). All of it is priced with the same cycle-exact ct_lz_rom_cycles, and `--loadcost` grades the three new packets against the real C3/0557 too (468 10/10, scene 5 12/12 exact). ORACLE, `--monitor 7E0119:1` from saves/field_re/scene468_stairs_to_120.state: the two 468 loads are 33 black frames each and the 122 load is 40 ($0119 = 00 at f19/f85/f151, the ramp's first INC at f52/f118/f191); the port now holds 32/32/39 where it held 32/32/32. Every frame after a load moved and the graded content was re-measured at the shifted frame. disasm/notes/field_load_cost.md section 6b. ==== 2026-09-26 (f): the warp now RUNS AS ITS PROGRAM, translated from the ROM (src/xlat/gwarp_fd.c on the vendored hardware, as the race and entry 3): the flow lines pinned here are unchanged (880 frames, the reboot into loc 071), and the three CT_GWTRACE lines of the old partial FD/DCBD port are retired -- the translated program writes those bytes itself and field-scene8-gate-warp-every-frame-vs-oracle grades every picture. ==== 2026-09-27, RE-PINNED the selftest line's topF/botF only (the picture's fnv unchanged): the line now prints the lead's STORED OAM priority pair, which the player render draws, instead of the foot-tile rule that was the render's per-frame stand-in -- the arriving PC's script `8E 33` -> 30 30 (the Telepod measurement: $0F80 -> 33, $0C00/$0C01 -> 30/30). disasm/notes/field_obj_priority_pair.md. ==== 2026-09-28 (the count after a load), 0 (RE-PINNED): after a location load the scheduler's countdown $1001,X is the fill's 00 (C0/5786), re-armed only by an fn0 `87` (C0/488B), so the first queue build (C0/59F0 `LDA $01,X / BEQ`) visits EVERY object -- measured on the rule oracle at 16E, 0AD, 0E6, 112 and on loc 468's stairs; the port wrote the period there. (Same commit: op 0x0A's kill is only $1100 = 80 and a later load op revives the object; the follower PC arms' stores; C0/286C's C0/6F79.) A PORT-ONLY PIN of a cold start (`--scene N`, no location load before it): its value moved with the count after a load -- the scene's init now leaves every $1001,X at the fill's 00 and the first build visits every object, where the port's objects of period 4 first ran 3 frames later. The warp itself (113 setup + 767 loop, 880 frames, the reboot into loc 071) is unchanged; the final frame of loc 071 hashes differently with its objects' first visits.\n\nRE-PIN 2026-09-29: the run ends in loc 071 (113) with the gate CLOSING -- `selftest: iris on=1 state=2 $013A-$013D=87 67 06 20 rows 97..108`: C0/2269 at $3C = 06 -- and the window is now the ROM's table (C0/21E1 + C3/0077), not the model's disc, so the last frame differs: fgskip 0 -> 3 (three FG-overlay pixels fall inside the window and are skipped, as window 1 removes BG1/BG2 there) and the hash. What the arrival looks like against the cartridge frame by frame is field-gate-arrival-vs-rule-cartridge's. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Same warp, same reboot, same arrival picture 44 frames later. The `--scene 8` cold start's gate song `10 18 C8 06` crosses 40 NMIs on the port's SPC under the rule (none in the base run), the walkscript's fixed 30-frame A grid re-quantizes the dialog after it, and the translated warp takes over at f2517 (was f2473): 880 frames, JML C0:0000, loc 071 tile(8,7) unchanged. --frames 3644 prints the base f3600 selftest line exactly (player (136,176), fgskip=3, fnv32=1F8E6191; 3643 / 3645 differ). (tools/gate_arrival_cmp.py reads this argv; it only lengthens its port run.)"
     },
     {
+      "name": "seq-frames-between-gate-warp-redraws-the-frame",
+      "tier": "quick",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "8",
+        "--loadflags",
+        "saves/field_re/telepod_entry09.flags",
+        "--walkscript",
+        "i:110,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29",
+        "--selftest",
+        "--frames",
+        "3644"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "TB_AUTOADV": "1",
+        "CT_CALLFN": "11:1:2:100",
+        "CT_SEQBETWEENCHECK": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/telepod_entry09.flags"
+      ],
+      "expect": [
+        "seqbetween: 879 stage frames, 0 differ at t=256; 701 moved between (0 of them back on the previous frame at t=0); lines still 0, moved 170128, past the reach 1512"
+      ],
+      "pin": [
+        "^seqbetween: "
+      ],
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);\n    drawLine(",
+          "replace": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line < 224 ? line + 1 : line]);   /* MUT */\n    drawLine(",
+          "why": "a line's record is its registers as that line was drawn, the HDMA's writes of the lines above in: a record a line off redraws another picture at t = 256"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "static int lerpBack(int d, int t) { int n = d * (256 - t);",
+          "replace": "static int lerpBack(int d, int t) { int n = 0 * d * (256 - t);   /* MUT */",
+          "why": "between two frames the scroll, the matrix and the sprites stand part of the way: with nothing left to go every frame between is the frame itself"
+        }
+      ],
+      "note_pass": "the sequence stages' frames between (a mod, X1): the gate warp's 879 pictures redrawn from each frame's record are the frames themselves at t = 256, and 701 of them move between",
+      "notes": "The frames between for a `$C3` stage (docs/ROADMAP.md X1, issue #43; a mod: settings.h interpolate, never on in a headless run). seq_pic.c records each line's registers as the line was drawn and the sprites (g_seqPicRec) and CtSeqPicBetween redraws the frame part of the way from the frame before. CT_SEQBETWEENCHECK=1 turns the record on in a headless run and asks, on every stage frame, whether the redraw at t = 256 is the frame shown (the host only draws between on frames where it is), and how many frames the drawer moves at t = 128. The counts are a ratchet of what the drawer covers, not a cartridge measure: no cartridge shows a frame between."
+    },
+    {
+      "name": "seq-frames-between-attract-race-and-panorama-redraw-the-frame",
+      "tier": "full",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "433",
+        "--selftest",
+        "--frames",
+        "9200"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_SEQBETWEENCHECK": "1"
+      },
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "seqbetween: 656 stage frames, 0 differ at t=256; 608 moved between (347 of them back on the previous frame at t=0); lines still 14409, moved 128839, past the reach 1025"
+      ],
+      "pin": [
+        "^seqbetween: "
+      ],
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);\n    drawLine(",
+          "replace": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line < 224 ? line + 1 : line]);   /* MUT */\n    drawLine(",
+          "why": "a line's record is its registers as that line was drawn, the HDMA's writes of the lines above in: a record a line off redraws another picture at t = 256"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "static int lerpBack(int d, int t) { int n = d * (256 - t);",
+          "replace": "static int lerpBack(int d, int t) { int n = 0 * d * (256 - t);   /* MUT */",
+          "why": "between two frames the scroll, the matrix and the sprites stand part of the way: with nothing left to go every frame between is the frame itself"
+        }
+      ],
+      "note_pass": "the sequence stages' frames between (a mod, X1) over the attract's race (mode 7) and its Black Omen panorama: 656 pictures redrawn from their records are the frames themselves at t = 256; 608 move between, 347 of them back exactly on the frame before at t = 0",
+      "notes": "See seq-frames-between-gate-warp-redraws-the-frame. The attract (scene 433, selftest) plays the race (entry 0: the road in mode 7 under a per-line matrix, the bikes as sprites) and the panorama (entry 3: layers scrolling at their own speeds)."
+    },
+    {
       "name": "field-scene8-crono-stands-after-fn8",
       "tier": "quick",
       "argv": [
@@ -52511,7 +52611,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 679 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 680 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

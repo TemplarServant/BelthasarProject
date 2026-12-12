@@ -304,3 +304,25 @@ song's 8th marker included. (That wait came out 5 frames a frame early while the
 console's odd frames are 4 master cycles short -- snes.c's line 240 -- 17,087.81. The port's SPC runs that clock since 2026-10-17
 (audio.c apuFrameCycles); the attract's checks it moved were renumbered a frame or two: overworld_entry_sound.md sec. 8.) In play the field draws all four (CtEndingPicHas); entries 10 / 15 are not
 compared in play (no drive reaches them: the oracle walked the `glb[$6D]` branch from the core to the fair, saves/ending_re/a1_*).
+
+## The frames between (a mod, 2026-12-12)
+
+Not the cartridge's: a player option (settings.h `interpolate`, off in every headless run), outside the ROM mandate.
+
+- **The record.** While `g_seqPicRec` is set, `CtSeqPicFrame` keeps, for each line 1-224, the registers as they stood when
+  the line was drawn (`r[]`, the scroll latches, mode 7's eight words, the fixed colour, the mosaic's start line, the OAM
+  address) -- so the HDMA's writes are in the record and the tables need not be walked again -- and the frame's OAM.
+- **The drawer.** `CtSeqPicBetween(p, cur, prev, t, out)` copies the stage's memories, puts each line's registers back and
+  draws the lines (the same `linePrep` / `linePixels`, the widescreen's sides as the frame had them). On a line whose
+  picture is the same in both frames (BGMODE, the six map / art bytes `$2107-$210C`, M7SEL, TM, TS, neither blanked) a
+  register's change is a movement: the scroll (10 bits, wrapped), mode 7's matrix (each element within 1.0), its centre and
+  scroll (13 bits), the windows' four edges. A sprite moves when its entry kept its tile / attribute word and its size bit
+  and neither frame parks it under the picture (y 224-239). A change past `g_seqPicBetweenReach` (32 px) takes the frame's
+  value. Whole pixels; the brightness, the fixed colour and the memories are the frame's.
+- **The gate.** The host (`hostSeqFrame`, src/field.c) redraws each stage frame at t = 256 and draws between only when
+  that is the frame shown, byte for byte: a picture something else finished (entry 5's line-211 IRQ, a frame the gate
+  warp held) is shown still, as before. A stage with its own art past the edge (`g_seqPicArt`) is not drawn between.
+- **Measured** (`CT_SEQBETWEENCHECK=1`, headless): the gate warp (scene 8) 879 / 879 frames reproduced at t = 256, 701 moving
+  at t = 128; the attract's race and panorama 656 / 656, 608 moving, 347 of them exactly the frame before at t = 0 (the
+  others: the art, the colours or a sprite's cell changed between the two frames, which is not movement). About 1.7 ms a
+  draw on four cores.
