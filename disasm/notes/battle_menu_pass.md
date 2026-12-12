@@ -260,6 +260,8 @@ cartridge distance from the action.
   `LDA $93EF,X / BIT #40 / BEQ ->B70B` first, so the byte is loaded only from a record whose +1 has bit 6, the Item
   command (C1/1690 `LDA #40 / STA $80`), which stored its own `$84` = `$9F35` (C1/1694-1697). A Tech stores `$9EE3`
   (C1/167A-167D) and nothing reads it back from the record either. +2, +3 and +4 have no reader at all.
+  (No long access `$7E:93EE-9402` anywhere in the ROM and no pointer to the records loaded as an immediate in those
+  banks; the hits of the scan in CC and FD are data.)
   `$84` itself is the engine's scratch: on the three-Att fixture, f576-f728, fifteen routines store it (`--monitor
   7E0084:1 --writer`: C1:41C7, 29F4, 1CE2, 3403, 0858, 2944, 2FA6, 4B48, 49D4, 4958, 54FE, 5E2D, 5CAD, 6608 and
   CC:F141), most of them the script ops' temporaries. The port does not keep that byte and the check leaves the Att's
