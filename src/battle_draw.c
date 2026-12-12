@@ -23,7 +23,6 @@
 #include "title_intro.h"
 #include "seq_xlat.h"
 #include "seq_race.h"
-#include "tables/battle_hud.h"  // battle HUD strip (battle_hud_render.md)
 #include "tables/battle_stance.h"  // battle-entry stance OBJs (battle_stance.md)
 #include "tables/battle_anim.h"    // attack/idle keyframes and trajectories (battle_actionfx.md A2/A3).
                             //   ctBattleAnimTiles[6]/[7] (GATO idle) are fixtures for ctAnimengSelfcheck.

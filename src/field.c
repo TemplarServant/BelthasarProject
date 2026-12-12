@@ -51,7 +51,6 @@
 #include "datapack.h"    // data-free build: the tables below come from the pack
 #endif
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
-#include "tables/battle_hud.h"  // battle HUD strip (battle_hud_render.md)
 #include "tables/battle_stance.h"  // battle-entry stance OBJs (battle_stance.md)
 #include "tables/battle_hetake.h"  // forest scenario: Hetake sprites (battle_scenario2.md)
 #include "oam.h"            // CtActorScreenCoords

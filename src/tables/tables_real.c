@@ -15,7 +15,6 @@
 #include "../data/battle_fx.h"
 #include "../data/battle_gato_atkfaces.h"
 #include "../data/battle_hetake.h"
-#include "../data/battle_hud.h"
 #include "../data/battle_marleatk.h"
 #include "../data/battle_stance.h"
 #include "../data/battle_trig.h"
@@ -101,16 +100,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctBattleFxHealPal", ctBattleFxHealPal, sizeof ctBattleFxHealPal },
   { "ctBattleFxMissTile", ctBattleFxMissTile, sizeof ctBattleFxMissTile },
   { "ctBattleFxRiseDY", ctBattleFxRiseDY, sizeof ctBattleFxRiseDY },
-  { "ctBattleHudBg1Cmd", ctBattleHudBg1Cmd, sizeof ctBattleHudBg1Cmd },
-  { "ctBattleHudBg1Enemy", ctBattleHudBg1Enemy, sizeof ctBattleHudBg1Enemy },
-  { "ctBattleHudBg1Pal", ctBattleHudBg1Pal, sizeof ctBattleHudBg1Pal },
-  { "ctBattleHudBoxCmd", ctBattleHudBoxCmd, sizeof ctBattleHudBoxCmd },
-  { "ctBattleHudBoxEnemy", ctBattleHudBoxEnemy, sizeof ctBattleHudBoxEnemy },
-  { "ctBattleHudMapCmd", ctBattleHudMapCmd, sizeof ctBattleHudMapCmd },
-  { "ctBattleHudMapEnemy", ctBattleHudMapEnemy, sizeof ctBattleHudMapEnemy },
-  { "ctBattleHudPalCmd", ctBattleHudPalCmd, sizeof ctBattleHudPalCmd },
-  { "ctBattleHudPalEnemy", ctBattleHudPalEnemy, sizeof ctBattleHudPalEnemy },
-  { "ctBattleHudRowY", ctBattleHudRowY, sizeof ctBattleHudRowY },
   { "ctBattleSinTab", ctBattleSinTab, sizeof ctBattleSinTab },
   { "ctBattleStanceActor", ctBattleStanceActor, sizeof ctBattleStanceActor },
   { "ctBattleStanceObj", ctBattleStanceObj, sizeof ctBattleStanceObj },
@@ -343,10 +332,6 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_HETAKE_NSLOT", (long long)(CT_HETAKE_NSLOT) },
   { "CT_HETAKE_NTILE", (long long)(CT_HETAKE_NTILE) },
   { "CT_HETAKE_ATK_N", (long long)(CT_HETAKE_ATK_N) },
-  { "CT_BHUD_Y0", (long long)(CT_BHUD_Y0) },
-  { "CT_BHUD_H", (long long)(CT_BHUD_H) },
-  { "CT_BHUD_Y0_TOP", (long long)(CT_BHUD_Y0_TOP) },
-  { "CT_BHUD_TILE0", (long long)(CT_BHUD_TILE0) },
   { "CT_MARLEATK_NOBJ", (long long)(CT_MARLEATK_NOBJ) },
   { "CT_MARLEATK_NKF", (long long)(CT_MARLEATK_NKF) },
   { "CT_MARLESPARK_NKF", (long long)(CT_MARLESPARK_NKF) },

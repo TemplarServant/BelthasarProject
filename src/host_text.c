@@ -24,7 +24,6 @@
 #include "wipe.h"
 #include "vwf.h"
 #include "datapack.h"
-#include "tables/battle_hud.h"   // the strip's rows (the box clears them)
 #include "field_host.h"
 #include "host_text.h"
 
