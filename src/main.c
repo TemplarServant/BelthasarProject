@@ -388,6 +388,7 @@ static int runVmDiff(const char* romPath, const char* statePath, const char* dat
   int oamOn = 0; { const char* e = getenv("VMDIFF_OAM"); oamOn = e && *e != '0'; }
   long oamBad = 0, oamHigh = 0, oamFrames = 0, oamOurs = 0, oamOra = 0;
   long oamByte[4] = { 0, 0, 0, 0 };   // which of X/Y/tile/attr diverges
+  long oamEnt[128][4]; memset(oamEnt, 0, sizeof oamEnt);   // ...and of which OAM entry (VMDIFF_OAM_SLOTS=1 prints them)
   int oamFirstF = -1;
   static uint8_t oamMain[0x200], oamHighB[0x20];
   int wmFirstF = -1, wmDiffs = 0;   // the write-mask compare keeps its own latch,
@@ -603,7 +604,7 @@ static int runVmDiff(const char* romPath, const char* statePath, const char* dat
       CtBuildFieldOAM(R, R + 0x0700, R + 0x0900, NULL, NULL);   // C0/B309 stage 2, into $7E:0700/0900
       int fb = 0;
       for (int q = 0; q < 0x200; q++)
-        if (R[0x0700 + q] != w[0x0700 + q]) { oamBad++; fb++; oamByte[q & 3]++; }
+        if (R[0x0700 + q] != w[0x0700 + q]) { oamBad++; fb++; oamByte[q & 3]++; oamEnt[q >> 2][q & 3]++; }
       for (int q = 0; q < 0x20; q++) if (R[0x0900 + q] != w[0x0900 + q]) { oamHigh++; fb++; }
       for (int sp = 0; sp < 128; sp++) {
         if (R[0x0700 + sp * 4 + 1] < 0xE0) oamOurs++;
@@ -632,6 +633,10 @@ static int runVmDiff(const char* romPath, const char* statePath, const char* dat
            "zero sprite count would be vacuous\n", oamOurs, oamOra);
     printf("  [oam] mismatches by byte: X=%ld Y=%ld tile=%ld attr=%ld\n",
            oamByte[0], oamByte[1], oamByte[2], oamByte[3]);
+    if (getenv("VMDIFF_OAM_SLOTS"))                   // the entries that carry them: one sprite or many?
+      for (int e = 0; e < 128; e++)
+        if (oamEnt[e][0] + oamEnt[e][1] + oamEnt[e][2] + oamEnt[e][3])
+          printf("  [oam] entry %d: X=%ld Y=%ld tile=%ld attr=%ld\n", e, oamEnt[e][0], oamEnt[e][1], oamEnt[e][2], oamEnt[e][3]);
   }
   }
   printf("  liveness: oracle ip-steps=%ld ours=%ld over %d frames%s\n", oraIpSteps, ourIpSteps, frames,
@@ -3628,7 +3633,7 @@ static int runSweepAnim(const char* romPath) {
 }
 
 // --sweepiris: the iris window builder C3/0077 (ct_vm.c ctIrisCircle, entered by C0/2214/226F's `LDA #00 /
-// JSL C3/0008`) by micro-execution over a grid of its inputs: the centre $0350/$0352, the radius $0354,
+// JSL C3/0008`) by micro-execution over a grid of its inputs: the argument in A, the centre $0350/$0352, the radius $0354,
 // the table $0356 and its bank $0358 (bit 0: $7F, clear: $7E). Centres at and past the screen's edges
 // reach the clamps: left at 0 (BPL / LDA #0000), right at $FF (CMP #00FF / BMI / LDA #00FF), a circle
 // above row 1 skips the top fill (CMP #0001 / BMI / BEQ), one reaching row $DF skips the bottom fill
@@ -3648,7 +3653,12 @@ static int runSweepIris(const char* romPath) {
   static const int CY[8] = { 0x00, 0x01, 0x02, 0x10, 0x37, 0x67, 0xD0, 0xDF };
   static const int R[12] = { 0x00, 0x01, 0x02, 0x03, 0x05, 0x0E, 0x0F, 0x10, 0x1F, 0x20, 0x21, 0x40 };
   static const struct { int base, bank; } BUF[3] = { { 0x17C8, 0x7F }, { 0x1AC8, 0x7F }, { 0x3000, 0x7E } };
+  // The argument (A at the JSL; 007F's AND #00FF keeps its low byte): 00 the iris and the fixed circles (C0/2214,
+  // 226F, 2514, 2589), 01 the colour circle's half-height copy (C0/232A, 238A), 80 the circle with no outside fill
+  // (C0/2725), 81 the two together, 02 the early exit of 014E (`CMP #0001 / BNE`).
+  static const int ARG[5] = { 0x00, 0x01, 0x80, 0x81, 0x02 };
   int ok = 0, bad = 0, calls = 0, lost = 0, shown = 0;
+  for (int ai = 0; ai < 5; ai++)
   for (int bi = 0; bi < 3; bi++)
    for (int a = 0; a < 7; a++)
     for (int b = 0; b < 8; b++)
@@ -3661,11 +3671,11 @@ static int runSweepIris(const char* romPath) {
        r[0x0354] = (uint8_t)R[c]; r[0x0355] = 0x77;                                                 //   zeroes them itself
        r[0x0356] = (uint8_t)base; r[0x0357] = (uint8_t)(base >> 8); r[0x0358] = (uint8_t)bank;
        memcpy(work, r, 0x20000);
-       CtIrisCircleImage(work, 0x00);
+       CtIrisCircleImage(work, (uint8_t)ARG[ai]);
        // The field's call: M 8-bit, X 16-bit, DP $0100, A = #00 (the high byte is whatever -- 007F's AND #00FF drops it),
        // `JSL C3/0008`; the RTL returns to C0:FFFE.
        s->cpu->e = false; s->cpu->mf = true; s->cpu->xf = false; s->cpu->d = false; s->cpu->i = true;
-       s->cpu->dp = 0x0100; s->cpu->db = 0x7E; s->cpu->a = 0x3C00; s->cpu->x = 0x1AC8; s->cpu->y = 0x0010;
+       s->cpu->dp = 0x0100; s->cpu->db = 0x7E; s->cpu->a = (uint16_t)(0x3C00 | ARG[ai]); s->cpu->x = 0x1AC8; s->cpu->y = 0x0010;
        s->cpu->waiting = false; s->cpu->stopped = false;
        s->cpu->nmiWanted = s->cpu->irqWanted = s->cpu->intWanted = s->cpu->resetWanted = false;
        s->cpu->sp = 0x01FC; r[0x01FD] = 0xFD; r[0x01FE] = 0xFF; r[0x01FF] = 0xC0;
@@ -3679,8 +3689,8 @@ static int runSweepIris(const char* romPath) {
        if (at < 0) ok++;
        else { bad++;
          if (shown < 10) { shown++;
-           printf("  sweepiris MISMATCH at $%05X: C=%02X ROM=%02X   centre (%02X,%02X) r=%02X table %02X:%04X\n",
-                  at, work[at], r[at], CX[a], CY[b], R[c], bank, base); } }
+           printf("  sweepiris MISMATCH at $%05X: C=%02X ROM=%02X   A=%02X centre (%02X,%02X) r=%02X table %02X:%04X\n",
+                  at, work[at], r[at], ARG[ai], CX[a], CY[b], R[c], bank, base); } }
      }
   printf("sweepiris: CtIrisCircleImage vs micro-executed C3/0077 -> %d/%d byte-exact (%d mismatch, %d lost)\n",
          ok, calls, bad, lost);

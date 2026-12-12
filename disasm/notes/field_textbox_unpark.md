@@ -280,7 +280,11 @@ why a single-box fixture would have been a coin flip, and why the dense scene is
 
 ### OPEN
 
-* **The host's `tbAnim` and the ROM's `$0127` are two counters for one quantity** (both 0..40, both
+* **CLOSED 2026-12-12 (ROADMAP F8).** C0/1FCD's window creation and C0/1FF8's open ramp were ported since
+  (`tbMachineTick`, ct_vm.c), `$0126` is the position, and field.c's `tbAnim` is only a view of `$0127`: it is
+  assigned from the byte at its two reads and the host writes it nowhere else. The text below is the record of
+  how it stood.
+  **The host's `tbAnim` and the ROM's `$0127` were two counters for one quantity** (both 0..40, both
   4/frame). They currently run one frame apart on the close (`tbAnim` hits 0 at ramp frame 10, `$0127`
   at frame 11), because the port never runs C0/1FF8's OPEN ramp on `$0127` -- the op only writes
   `$0129 = 1` and `$0127` stays 0 until `CtSceneAdvance` arms it with `0x28`. Porting C0/1FCD's window

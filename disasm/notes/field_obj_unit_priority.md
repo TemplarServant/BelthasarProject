@@ -82,12 +82,38 @@ Fix (one mechanism, every scene):
   the oracle frame is identical (the only differing pixels are Crono, who stands 6 px apart in the two runs).
 * `regress.py --quick`: 564 pass, 0 fail (5 skips = missing fixtures, unrelated).
 
+## 6. The three unchecked cases (2026-12-12, docs/ROADMAP.md F10)
+
+**(a) The stencil asks the level map.** `spritePixels`' stencil no longer assumes BG1 or BG2 is opaque under a
+priority-0/1 pixel: it reads the bake's level map (`CtFieldSceneObjLevels`, `BG_OBJ_LVL`: the lowest OBJ priority
+that wins the pixel, 0 = no BG pixel) and the sprite's pixel shows where the level is at or below its priority.
+The map is the one of the screen OBJ is on -- the SUB screen's when OBJ is on the sub screen alone
+(`g_objSubOn && !g_objSubBoth`, the fight's rule already, battle_sprite_zorder.md), else the main screen's.
+The Cathedral (loc 081) is the scene that tells them apart: its carpet is a sub-screen pixel (the main level
+there is 0) and OBJ lives on the sub screen alone, so the four flame objects that wait at priority 0 are hidden
+by the SUB screen's BG1. Measured from `saves/field_re/m81_nuns_lake.state` (port f12 = cartridge f14): the sub
+map 57344 / 57344 px; the main map shows the four flames, 1193 px wrong. Check
+`field-obj-stencil-asks-the-objs-own-screen-vs-cartridge`.
+Reach: with the right screen's map the rule changes no pixel in any of the 50 `.lakewram` seeds (90 frames
+each) nor in the first 240 frames of the 512 scenes from their own load -- no priority-0/1 unit over a pixel
+with no BG above it was met. The rule there is the PPU's fixed order (sec. 2), not a measurement.
+
+**(b) Class-0 units off the 16 grid.** `saves/field_re/catedral_user.state`, obj9 (`$0C00/$0C01` = 30/20): its
+units' Y offsets are -31, -31, -15, -15 and the cartridge's record attrs (`$7F:4807 + $1700,X + 8k`) are
+31 31 21 21 -- -31 (E1 < E8) the top byte, -15 the bottom one, C0/CD4F as listed. The port's OAM mirror
+(`$0700-$08FF`, what the field draws from) is the cartridge's byte for byte: `tools/oam_mirror_cmp.py`, check
+`field-obj-unit-priority-off-grid-units-vs-cartridge-oam` (mutation: `CMP #E8` -> E0). The mirror is also
+512 / 512 identical on all 20 seed pairs that have a cartridge state (classes 0, 1, 2 and 3 on them; ten with
+a class-0 object whose two bytes differ). Not met: an offset in -28..-17.
+
+**(c) Class 3 on the cartridge.** `saves/field_re/s236_lever.state` (loc 0EC), obj30, class 3: its 24 records at
+`$7F:4BC7 + $1700,X + 8k` carry attrs 22 / 2A -- OBJ priority 2 -- and the mirror is the cartridge's. Its
+`$0C00/$0C01` are 20/20, so this object does not separate "fixed" from "read"; the listing (C0/E4D1 `LDA #22`,
+no `ORA $0C00,Y`) does. No check: the object is off screen in that state and its store runs at the object's
+load, before the seed (two mutations tried, both survived).
+
 ## Open questions
 
-* The stencil restores the composed map (`f.base`) — it assumes BG1 or BG2 is opaque at that pixel. Where both
-  are transparent a priority-1 OBJ pixel should show (and a priority-0 one loses only to BG3 priority 1). The
-  same simplification the whole-object occluder always had; not met in this scene.
-* The class-0 rule changes the half of a unit whose offset is not a multiple of 16 from the anchor
-  (-24..-17 now bottom; -28..-25 wholly top; non-negative offsets top). Nothing in the suite moved; no
-  oracle scene with such a unit and two different bytes has been graded yet.
-* Class 3's fixed `#22` was found at C0/E4D1 only; no class-3 field object was looked at on the oracle.
+* A priority-0/1 unit over a pixel with no BG above it: not met in any state or scene start (6a).
+* A class-0 unit at a Y offset of -28..-17 with two different bytes: not met (6b).
+* A class-3 object whose `$0C00/$0C01` differ from 20: not met (6c).

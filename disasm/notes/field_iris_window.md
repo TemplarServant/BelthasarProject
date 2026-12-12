@@ -38,8 +38,9 @@ ASL of `$F6 - X`, and $F6 = cy + base/2 is far above any radius) and 0134's (set
 extra 1 cannot flip $F2's sign) -- removing either keeps a sweep over all 256 radii (43008 calls) byte-exact. The first
 iteration also writes a width-0 line one row above the circle that the top fill then clears. Ported one instruction at a
 time with the carry (ct_vm.c ctIrisCircle), graded by `ct.exe --sweepiris`: the real routine micro-executed over 7 centres
-X (0..FF), 8 centres Y (0..DF), 12 radii (0..40) and three tables (both banks) from a poisoned image -- 2016/2016
-byte-exact (check sweepiris-c3-0077-byte-exact; its mutations take 00B0, 00DD and 01B0's row-1 skip).
+X (0..FF), 8 centres Y (0..DF), 12 radii (0..40) and three tables (both banks) from a poisoned image, for each of
+the arguments 00, 01, 80, 81, 02 since 2026-12-12 -- 10080/10080 byte-exact (check sweepiris-c3-0077-byte-exact; its
+mutations take 00B0, 00DD, 01B0's row-1 skip, 015B's four DEX and 0185's bit-7 exit).
 
 ## 3. What is on the screen
 
@@ -164,6 +165,23 @@ MEASURED too (loc 084, TM 04 / TS 13): outside the window the cartridge shows th
 backdrop, black.
 
 ## 10. The fixed circles: entries 7 / 8 (`FF 99`) and 9 / 0A (`FF 9A`) (2026-10-18)
+
+**Where C0/21E1's table stands (2026-12-12, ROADMAP F19 closed).** Every entry has a port and a check:
+
+| entry | routine | op | port | graded by |
+|---|---|---|---|---|
+| 1, 2 | C0/220E, 2269 | `FF 90` / `FF 91` | ctIrisStep | the iris checks of sec. 6, `sweepiris-c3-0077-byte-exact` |
+| 4, 5 | C0/232A, 238A | `FF 97` / `FF 98` | sec. 9 | `field-colour-circle-c0-232a-238a-vs-rule-cartridge` |
+| 7, 8 | C0/2514 | `FF 99` | ctFixedCircleFrame | state: field_colcircle_cmp.py `fixed7`; picture: `field-picture-fixed-circle-masks-bg3-vs-cartridge` (leg 137) |
+| 9, 0A | C0/2589 | `FF 9A` | ctFixedCircleFrame | state: `fixed9`; picture: `field-picture-ff9a-first-picture-reads-the-next-pass-vs-cartridge` (leg 137) |
+| 0B | C0/260E | `FF 9B` | the `$C3` entry 5, native (sequence_table.md) | `magus-vortex-entry5-stage-logic-vs-oracle`, `seq-entry5-vortex-picture-vs-rule-cartridge`, `leg-window-vortex-opens-after-three-field-frames-vs-cartridge` |
+| 0C, 0D | C0/264F, 2329 | `FF 9E`'s park | ctEntry0CBegin / ctEntry0CFrame | `field-picture-ff9e-wave-and-window-circle-vs-cartridge` (leg 95) |
+
+The live indirect HDMA bytes (TM / TS / TMW / TSW at `$7F:1520-1523`) are read one pass ahead for every picture
+(ct_vm.c CtSceneHdmaAheadFrame), not at 26F6 alone as the paragraph below still says for its date. `--sweepiris` runs
+C3/0077 on its five argument values: 00 (entries 1, 2, 7-0A), 01 (entries 4, 5: the half-height copy 0153-0172), 80
+(entry 0C: no outside fill), 81, and 02 (014E's early exit) -- 10080 calls byte-exact.
+The text below is the record as it stood on 2026-10-18 and 2026-12-07.
 
 Sites: `FF 99` in loc 109's script $033 (obj1, offset 0x03B5, after a run of `E6` ops: `AD 10 / FF 99`) and loc 100's $163
 (obj9, 0x08E0); `FF 9A` in loc 001's $043 (obj0 fn0, 0x012C, inside a sequence of `2E 50` colour ops: `AD 40 / 04 02 33 /

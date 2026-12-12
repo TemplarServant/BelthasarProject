@@ -9323,6 +9323,84 @@
       "notes": "MANORIA CATHEDRAL, THE NUNS CATCH FIRE (defect #15, 'the nun does not catch fire'; disasm/notes/manoria_cathedral.md). Fixture: saves/field_re/m81_nuns_lake.state/.lakewram, spliced from the user's snes9x capture animacao_freiras_naga_ettes.state onto a loc-$081 base made through the ROM's own loader (--teleport). The oracle: the four nuns (obj9-12) walk to their spots; the four FLAME objects (obj16-19, op-0x82 sprite $73, parked on the same tiles since scene entry, IN the draw list at $0F00=80 but at OBJ priority 0 in OAM group B = behind the opaque BG) are revealed by their own fn3 `8E 33 B1 8E 04 B1 8E 33 00` flicker (writer C0:4C7F, f117-148); the nuns are deactivated by the controller obj15's `0A 12/0A 14/0A 16/0A 18` at f224 (C0/6254: $1100,X := 80 and $1A81,X := 00, nothing else); the flames' BLUE is obj16's prio-7 loop `88 82 0C 00 FF7F 2A7F 0000 0075 0054` copied by C0/49F8 into CGRAM shadow slot 1 colours 2-6 (shared by all four; the $E4:1038 record is orange). The port drew nuns for the whole scene and never a flame, for FOUR independent reasons, each a mutation here: (1) CtSceneActor hid every object whose script carries `88 8x` unless the Telepod iris was open -- a heuristic with no ROM counterpart (C0/A88D / B127 test only $1100 bit7, $1A81, the window); (2) Belthasar's --loadwram handed the create-time prescan NO story flags, so scene 129's obj0 fn0 (`18 12 09`, C0/6442) took the storyline-0 arm and executed `0A 1E` -- the cutscene controller was dead from frame 1 (the lockstep --vmdiff, which always passed the state's $7F page, was CLEAN and could not see it); (3) op 0x88's blob arm was gated on the same Telepod flag and kept in a side struct -- now it is C0/49F8's write into both CGRAM shadows for every object, and the renderer takes the sprite's colours from the shadow row of its slot; (4) op 0x8E never stored $0F80/$0C00/$0C01/$0F01/$1601 (C0/4C74's two arms) and the priority read was a C mirror that mistook 0 for AUTO. Measured after: the lockstep OAM compare on this state fell from 26887+803 to 1407+0 byte mismatches over 330 frames, obj16's DRAW-DIFF is gone, and the flames' pixels match the oracle where the frame cursor agrees. RESIDUAL, stated: the 3-step flame cycle can sit one step off ($1681 +1 on obj16/17 at f130/f240) -- the pre-existing one-frame drift of the port's anim countdown ($1601) that the memory already lists as open; and the oracle shows the REVEALED dark hall while the port renders the illusion tileset (a map-state divergence outside this defect). | MUTATION SCOPE: the story-flags read and the $2000-page blob copy are NOT gradable on this fixture -- the seed re-derives `dead` from $1100 bit7 (so the controller lives even with flags of zero) and the seed's shadow already carries the blue (obj16's loop rewrote it before the capture); they are graded on field-chest-tile-is-solid (the ' [flags]' marker) and vmdiff-manoria-nuns (the write mask) instead. ==== 2026-09-27 (d), RE-PINNED: the anim drain C0/CA76 stops at the ROM's line $6B on the zelda3 model's virtual beam that advances with the pass's visits (the user's decision; src/ct_vbeam.h, two visits a pass) -- the port had passed 0xF0 (no deadline) and emptied the queue every frame -- and the facing tail C0/554B's `STZ $1601,X` (the walk-anim timer) runs for all ten facing opcodes in the live VM (move.c CtVmFacingFamily; it stored the facing of five and nothing else). disasm/notes/anim_drain_cad9.md sec. 16. A self-pin: the shot's sprites commit on the frames the queue serves them. || RE-PINNED 2026-10-22 ON THE RECIPE TWIN (saves/field_re/m81_nuns_lake.lakewram = tools/recipes/fxr_m81_nuns.json; the owner's capture is retired): the twin's camera stands higher (camy 18; the capture's 56) and the hash moved with it. Graded against the rule's cartridge on the twin, which the capture's spliced VRAM never allowed: the port's presented frame f240 equals the cartridge's --peek f242 on all 57344 pixels (tools/frame_region_cmp.py <twin state> 242 240 0 0 256 224 -- the same Belthasar args; P+2, ct-frame-alignment-p2) -- the four flames revealed at their spots, blue, in OAM group B as on the cartridge."
     },
     {
+      "name": "field-obj-stencil-asks-the-objs-own-screen-vs-cartridge",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/frame_region_cmp.py",
+        "saves/field_re/m81_nuns_lake.state",
+        "14",
+        "12",
+        "0",
+        "0",
+        "256",
+        "224",
+        "--",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "129",
+        "--loadwram",
+        "saves/field_re/m81_nuns_lake.lakewram"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/m81_nuns_lake.lakewram",
+        "saves/field_re/m81_nuns_lake.state",
+        "tools/frame_region_cmp.py"
+      ],
+      "expect": [
+        "frame-region-cmp: port f12 vs oracle f14 box (0,0)-(256,224) -> 57344 / 57344 identical"
+      ],
+      "timeout_s": 240,
+      "notes": "2026-12-12 (docs/ROADMAP.md F10, issue #29; disasm/notes/field_obj_unit_priority.md 'The stencil asks the level map'): a priority-0/1 OBJ pixel loses to a BG pixel ABOVE it on the screen OBJ is on, not to the composed map as such -- spritePixels' stencil reads the bake's level map (CtFieldSceneObjLevels) there. The Cathedral (loc 081) is the case that tells the two screens apart: its carpet is on the SUB screen only (the main screen's level there is 0, no BG pixel) and OBJ is on the sub screen alone, so the four flame objects waiting at priority 0 are hidden by the SUB screen's BG1 pixels. Measured on the rule's cartridge from the recipe twin: 57344 / 57344 px with the sub screen's map; asking the main screen's shows the four flames (1193 px wrong on this frame).",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? sl : ml;",
+          "replace": "oStenSrc.lvl = ml;",
+          "why": "The stencil asks the MAIN screen's level map whatever screen OBJ is on: the Cathedral's carpet is a sub-screen pixel, the main level there is 0, and the four hidden priority-0 flames show (1193 px off the cartridge)."
+        }
+      ],
+      "pin": [
+        "^frame-region-cmp: "
+      ]
+    },
+    {
+      "name": "field-obj-unit-priority-off-grid-units-vs-cartridge-oam",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/oam_mirror_cmp.py",
+        "saves/field_re/catedral_user.state"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/catedral_user.state",
+        "saves/field_re/catedral_user.lakewram",
+        "tools/oam_mirror_cmp.py"
+      ],
+      "expect": [
+        "oam-mirror-cmp: catedral_user.state port f30 vs cartridge f30: 512 / 512 bytes identical",
+        "oam-mirror-cmp: catedral_user.state classes 22/0/0/0, class-0 units off the 16 grid 4, class-3 priorities []"
+      ],
+      "pin": [
+        "^oam-mirror-cmp: "
+      ],
+      "timeout_s": 240,
+      "notes": "2026-12-12 (docs/ROADMAP.md F10, issue #29; disasm/notes/field_obj_unit_priority.md sec. 6): the class-0 rule on units whose Y offset is NOT a multiple of 16, graded on the cartridge. catedral_user's obj9 (`$0C00/$0C01` = 30/20) has its four units at -31, -31, -15, -15 (`$7F:4804` records): the cartridge's record attrs are 31 31 21 21 -- -31 below E8 takes the top byte, -15 the bottom one, C0/CD4F -- and the port's OAM mirror ($0700-$08FF, what the field draws its sprites from) is the cartridge's byte for byte.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "(r[0x10000 + p + 2] >= 0xE8) ? r[0x0C01 + y16]",
+          "replace": "(r[0x10000 + p + 2] >= 0xE0) ? r[0x0C01 + y16]",
+          "why": "C0/CD4F's `CMP #E8` moved to E0: the Cathedral's obj9 has units at Y offsets -31 and -15 with $0C00 / $0C01 = 30 / 20; -31 must take the TOP byte (attr 31) and -15 the bottom one (21), and with E0 both take the bottom byte."
+        }
+      ]
+    },
+    {
       "name": "field-manoria-frog-sword",
       "tier": "quick",
       "argv": [
@@ -13717,6 +13795,38 @@
           "find": "  int phx = (r[0x1D87] | (r[0x1D88] << 8)) & 7;                          // AB49 LDA $1D87/AND #0007",
           "replace": "  int phx = (r[0x1D87] | (r[0x1D88] << 8)) & 3;                          /* MUT: two bits of the camera phase */",
           "why": "C0/AB45 builds the object's screen X as world - (camera*8 + ($1D87 & 7)); masking the fine phase to two bits shifts $0A00,X by 4 px whenever the scroll phase is 4-7, so every sprite's OAM X moves"
+        }
+      ]
+    },
+    {
+      "name": "field-oam-party-walk-game-vs-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/oam_walk_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram",
+        "tools/oam_walk_cmp.py"
+      ],
+      "expect": [
+        "oam-walk-cmp: 9 of 9 sampled frames identical, the lead walked 116 px"
+      ],
+      "pin": [
+        "^oam-walk-cmp: \\d+ of"
+      ],
+      "timeout_s": 300,
+      "note_pass": "the game's own OAM mirror is the cartridge's byte for byte while a party of three walks -- the state and the drive of the --vmdiff OAM ratchet, whose residue is the lockstep harness's missing host",
+      "notes": "2026-12-12 (docs/ROADMAP.md F12, issue #31): the re-check of the `$16xx` / OAM residue. vmdiff-oam-lockstep stands at 2118 + 1 bytes over 129 frames; by OAM entry (VMDIFF_OAM_SLOTS=1): 28-31 the lead's (X 484, Y 126, attr 516), 32-35 and 36-39 the two followers' (X 416 / 332, Y 140 / 56, attr 0), 40-43 (X 24, Y 20, attr 4) -- the three walking members, nothing else. The lockstep has no host: the lead's step commit C0/881E and the controllers C0/9E84 do not run there. The GAME on the same state and drive (Left held 124 frames, the party walks 116 px) has none of it: its `$0700-$08FF` is the cartridge's, 512 / 512 bytes on each of nine frames across the walk. So the ratchet's count is the harness's, not the engine's.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "int s = (xd + sx) & 0xFFFF;                               // B7AF ADC $C3",
+          "replace": "int s = (xd + sx + 1) & 0xFFFF;",
+          "why": "The class-0 emitter C0/B7AF puts every unit one pixel right: the walking party's OAM X bytes leave the cartridge's on every sampled frame."
         }
       ]
     },
@@ -39854,6 +39964,8 @@
         "dash-run: hold run frames (mode 06, |$1D32| = 0x20) cartridge f5-f34 port f5-f34",
         "dash-run: ctrun f0-f41: 0 frame(s) differ",
         "dash-run: ctrun run frames (mode 06, |$1D32| = 0x20) cartridge f5-f34 port f5-f34",
+        "dash-run: opposed f0-f51: 0 frame(s) differ",
+        "dash-run: opposed run frames (mode 06, |$1D32| = 0x20) cartridge - port -",
         "dash-run: remap f0-f71: 0 frame(s) differ",
         "dash-run: remap run frames (mode 06, |$1D32| = 0x20) cartridge f5-f34 port f5-f34"
       ],
@@ -39861,12 +39973,12 @@
         "^dash-run: "
       ],
       "timeout_s": 60,
-      "note_pass": "the lead runs while the Dash row of the button map is held, read from the pad latch's $00F8 bit 1 (C0/8925): B held runs and releasing it walks, CT_RUN drives the same word, and a Dash remapped to Y runs on Y and walks on B -- frame for frame with the cartridge",
+      "note_pass": "the lead runs while the Dash row of the button map is held, read from the pad latch's $00F8 bit 1 (C0/8925): B held runs and releasing it walks, CT_RUN drives the same word, and a Dash remapped to Y runs on Y and walks on B -- frame for frame with the cartridge; and the direction is the latched $00F9's nibble through C0/8902 -- Left+Right held is the table's RTS, the lead stands (opposed)",
       "mutations": [
         {
           "file": "src/field.c",
           "find": "      { const uint8_t* pl = CtSceneMem7E(f.vm); crun = pl && (pl[0x00F8] & 0x02) != 0; }",
-          "replace": "      crun = (ks[SDL_SCANCODE_LSHIFT] || ks[SDL_SCANCODE_RSHIFT]) || (selftest && dbg.run != NULL);   // MUT: the retired Shift binding",
+          "replace": "      { const Uint8* kq = SDL_GetKeyboardState(NULL); crun = kq && (kq[SDL_SCANCODE_LSHIFT] || kq[SDL_SCANCODE_RSHIFT]); }   // MUT: the retired Shift binding",
           "why": "the invented binding: a held B (hold) and a Dash remapped to Y (remap) walk, because nothing reads C0/8925's $00F8 bit 1."
         },
         {
@@ -39874,6 +39986,12 @@
           "find": "      if (rh && (dx || dy)) ob |= 0x001; }",
           "replace": "      (void)rh; }   // MUT: CT_RUN holds no B",
           "why": "CT_RUN no longer reaches the controller word: the ctrun drive's lead walks while the oracle given B+Right runs."
+        },
+        {
+          "file": "src/field.c",
+          "find": "cdx = k8902[n][0]; cdy = k8902[n][1]; }",
+          "replace": "cdx = (n & 1) ? 1 : (n & 2) ? -1 : 0; cdy = (n & 4) ? 1 : (n & 8) ? -1 : 0; }   // MUT: a priority between opposed directions",
+          "why": "the host's old key priority: Left+Right walks right while the cartridge's C0/8902 entry 3 returns without a step (opposed)."
         }
       ],
       "notes": "disasm/notes/field_dash_run.md. C0/88EE's direction handlers open `LDA $00F8 / BIT #02` (C0/8925): bit 1 of the HELD byte the NMI's pad latch C2/84D2 -> C2/8545 decodes through `$2996`, the Config screen's Dash row (factory map C2/FCA9 = B). The port's crun reads that latched bit (fieldPadNmi wrote it this frame from the controller word) instead of the old invented Shift key. Three drives from party3_field compare $1802/$1882/$1D32/$1682/$00F8 every frame with the logical oracle: hold (CT_HOLDBTN B over Left for 30 frames, then Left alone), ctrun (CT_RUN=1 + r:30 -- the headless hook ORs B into the word while the drive holds a direction) and remap ($2996 poked to 04 on both sides: Y runs, B walks). A re-pin is legitimate only if the drives or the seed change; a nonzero 'differ' count is a regression of the run."
@@ -42496,7 +42614,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "sweepiris: CtIrisCircleImage vs micro-executed C3/0077 -> 2016/2016 byte-exact (0 mismatch, 0 lost)"
+        "sweepiris: CtIrisCircleImage vs micro-executed C3/0077 -> 10080/10080 byte-exact (0 mismatch, 0 lost)"
       ],
       "timeout_s": 120,
       "note_pass": "the field iris's window table builder C3/0077 is byte-exact over centres, radii and both banks",
@@ -42519,6 +42637,18 @@
           "find": "  if (!(top & 0x8000) && top != 0 && top != 1) {                             // 01B0 CMP #0001 / BMI / BEQ -> exit",
           "replace": "  if (!(top & 0x8000) && top != 0) {                             // MUT: row 1 is filled",
           "why": "01B0 skips the top fill when the circle's first row is 1 (CMP #0001 / BEQ) as well as 0 -- filling then runs the MVN with a count of $FFFF"
+        },
+        {
+          "file": "src/ct_vm.c",
+          "find": "      X = (uint16_t)(X - 4); w16(m, bank | Y, r16(m, bank | X)); Y = (uint16_t)(Y + 2);",
+          "replace": "      X = (uint16_t)(X - 2); w16(m, bank | Y, r16(m, bank | X)); Y = (uint16_t)(Y + 2);   /* MUT: 015B's four DEX as two */",
+          "why": "argument 01's lower half copies every row instead of every second one (C3/015B DEX x4): only the A = 01 / 81 calls see it."
+        },
+        {
+          "file": "src/ct_vm.c",
+          "find": "    if (arg & 0x80) return;                                                  // 0185 LDA $F2 / BIT #0080 / BNE",
+          "replace": "    /* MUT: 0185's bit-7 exit dropped */",
+          "why": "argument 80 (entry 0C's circle) fills outside the circle as argument 00 does: only the A = 80 calls see it."
         }
       ]
     },
@@ -51926,6 +52056,41 @@
       "notes": "2026-10-19, the attract audit's boot vehicle, events [15] and [17] of loc 0E6. (1) THE FADE: the exit's $0117 = 80 drain (C0/0C76 -> 0C97 `DEC $19`, ct_vm.c CtSceneTick) decremented the byte but not sc->bright, which stands for it, so the frame drew field.c's copy of $0119 read before the tick -- every door/positional exit fade one step late; seen here because the camera pans through the fade (the scroll matched at the field's P+2 and the brightness at P+1: 14.5% px). (2) THE DEPTH: obj10 and obj11 stand on one column; the draw list walks obj11 first (front), but the host's lead obj3 ($0F00 = 00, off screen, unlinked by C0/A921) is drawn by the port and is not in the list, which threw the whole frame back on the Y sort (412 px a frame). Now an object outside the list is not drawn (C0/B2A5 emits the walk alone), and the menu's reload rebuilds the list as C0/286C does (7155 / E935 / B204 / A7E9 / B0E6, ct_vm.c CtSceneMenuReloadObjects) -- the stale list was why this was reverted before (field_draw_list_order.md sec. 4). Cartridge frame + 2103 = port frame on this vehicle. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): the boot vehicle's 0E6 is 53 frames later than at 9dcdf62 (the power-on's +61 at 1F5, less the 8 frames the location loads' cost took out of the visits before 0E6), not 61: with OFFSET = 2103 + 53 the 11 frames are 9dcdf62's pictures pixel for pixel and the robots and fade read 0 px again. Tool constant only. RE-SEEDED 2026-10-22 (nothing on one machine only, docs/ROADMAP.md 1.1): the cartridge is saves/attract_cena_inicial_rule.state (tools/fixtures/attract_rule.json: the power-on + 2159 under the rule, the boot vehicle's own history) in place of the owner's capture saves/attract_cena_inicial.state run under the rule. The port's frames are the same (p7733-7737, p7830-7835); the cartridge's are one lower, c5576-5580 and c5673-5678, found by comparing each whole port frame with every cartridge frame within 8 of it: one identical frame each (the next best 57039 and 30943 or less), port = cartridge + 2157 = the state's 2159 power-on frames less the field's P+2 -- a constant now, where the capture's +2156 had to be measured. 0 px on all eleven, $0119 14 -> 9 as before."
     },
     {
+      "name": "attract-audit-from-boot-one-timing-event-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/attract_divergence.py",
+        "--vehicle",
+        "boot",
+        "--out",
+        "build/_divergence/check"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/attract_cena_inicial_rule.state",
+        "tools/attract_divergence.py"
+      ],
+      "expect": [
+        "attract-divergence: 19 visits compared, 1 events (1 render) -> build/_divergence/check/report.html"
+      ],
+      "pin": [
+        "^attract-divergence: \\d+ visits compared"
+      ],
+      "timeout_s": 900,
+      "note_pass": "the whole attract from power-on against the cartridge under the rule, every frame: one event left, the one frame of the 0AD fight's hand-back (the song upload's pace, a timing class that is not reproduced)",
+      "notes": "2026-12-12 (docs/ROADMAP.md F4, issue #24; disasm/notes/battle_end.md 'The attract's last event'): the audit of 2026-10-18 left 28 pose / colour events at 07D, 087 and 0AD. Re-run on main: 19 visits compared, 07D and 087 have none, and ONE event is left -- loc 0AD, cartridge f2144. It is a frame, not a picture: the port's frames are the cartridge's pixel for pixel on both sides of it (port f4299-f4301 = cartridge f2141-f2143, port f4302-f4304 = cartridge f2145-f2147, 0 of 57344 px each, full resolution) and the cartridge's f2144 has no port frame. The cause is the fight's exit upload C0/1BE6: 12 frames on the cartridge (`$1E00` written by C0:1C89 at f2131, by C7:0196 at f2142; `$0117` = 00 by C0:18BD at f2143), 11 in the port (`battle-return: loc 0AD -- acked ... after 11 of C0/1BE6's upload`; 07D's is 12 on both). That is the song upload's pace inside C7, the class of the owner's decision of 2026-11-07 (CLAUDE.md, 'Random rolls moved by a timing artefact are timing'): not reproduced. The leg's end gives the frame back (the next visit starts at offset 0). This check holds the audit at that one event: a new picture or flash event anywhere in the demo fails it.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "      sc->bright = (fc - 1) & 0x0F;",
+          "replace": "      /* MUT */",
+          "why": "C0/0C97's `DEC $19` no longer reaches the picture: every positional exit of the demo fades one brightness step late, and the audit reports those frames."
+        }
+      ]
+    },
+    {
       "name": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -52346,7 +52511,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 673 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 679 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -58515,6 +58680,88 @@
           "find": "  battleMoveStepper(h); battleLinkParts(h);                        // (the frame service's, under the flee's waits)",
           "replace": "  /* MUT: no walk stepper in the flee's frames */",
           "why": "CF/EFAF-EFBA runs in the frame service whatever the main loop waits in, gated on `$A013 | $A0FD` alone: the segments in flight at the flee's trigger walk on under the box (CF:F9CE writes `$1D0F..` to f881)"
+        }
+      ]
+    },
+    {
+      "name": "field-op-ff96-reboot-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/ff96_reboot_cmp.py"
+      ],
+      "env": {},
+      "expect": [
+        "ff96: the fight is lost ($7F01EC = 01): cartridge f882 port f882",
+        "ff96: the reset ($0100 = 0000): cartridge f1773 port f1773",
+        "ff96: the boot's first location ($0100 = 01B1): cartridge f1834 port f1834",
+        "ff96: picture f60 (Magus's chamber before the fight): 0 px differ at port -2",
+        "ff96: picture f1100 (Magus over the fallen party): 0 px differ at port -2",
+        "ff96: picture f1760 (the fade, black): 0 px differ at port +0",
+        "ff96: picture f2000 (the boot's picture): 0 px differ at port -1",
+        "ff96: picture f2300 (the boot's picture): 0 px differ at port -1"
+      ],
+      "pin": [
+        "^ff96: "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/ff96_reboot_cmp.py",
+        "tools/playthrough.py",
+        "saves/field_re/magus_fight_before.state"
+      ],
+      "note_pass": "op FF 96 (C0/4181, the script's cold reboot) on its one site, Magus's lost fight: the loss, the reset and the boot's first location on the cartridge's frames, the pictures before and after the cartridge's",
+      "notes": "ROADMAP F6 (#25): op FF 96 was ported from the ROM on 2026-10-11 and never graded, for want of a state behind scene 0AC's fight. The recipe (tools/recipes/magus_castle_save.json -> magus_room.json -> fxr_magus_fight_before.json): the public battery save ctsave06-magus_castle (storyline 88, Crono / Frog / Marle, the party the playthrough takes there), Magus's chamber by the ROM's own loader at the corridor's south end (7,46) -- where the door from loc 1BF puts the party on the playthrough's leg 95, $0102 = 07 2E -- then that leg's own pad up the corridor and through Magus's scene, cut 88 frames before the fight, and the three PCs' current HP poked to 1. With no pad from there the fight is lost on Magus's first hit: on the rule's cartridge $0117 bit 0 at f88, $7F01EC = 01 at f882 (the byte obj9's `48 EC 01 7F 19` reads; `12 19 00 00 05` then goes on at 0x03F6 instead of jumping to 0x0418), Magus's poses and the fade, `FF 96` -> the reset: $0100 = 0000 at f1773, the cold init's WRAM clear at f1794-f1795, the boot's first location 01B1 at f1834. The port: f882, f1773, f1834. NOT GRADED: the clear's own frames (the port clears on the reset's frame, f1773; the cartridge 21 frames later, inside the cold init with the NMI off on a black screen -- CLAUDE.md's timing class). The pictures are graded at the best port frame in -6..+6: the room before the fight and after it at the field's P+2, the boot's at P+1. The port's seed has the cartridge's VRAM marked as known (CT_SEED_VRAM_KNOWN=1): without it the chamber's blue flames and candle stands -- tilemap words the scene wrote before the cut -- are drawn from the map (2814 px at f60), a property of seeding mid-scene, not of the engine. The issue's other remark (a cold `--scene 172` seed with CT_ACTIVATE stops on obj9's `AB 0C` at 0x03CF) is not seen from the recipe's state: the script passes 0x03CF and reaches the fight on both sides; why the cold seed stops there was not chased.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "      sc->rebootReq = 3;\n      return 1;                                     // park: s->addr stays on the op",
+          "replace": "      (void)sc;   /* MUT: FF 96 parks without asking for the reboot */\n      return 1;                                     // park: s->addr stays on the op",
+          "why": "the op parks and nothing resets: $0100 never reads 0000 and the boot's pictures never come."
+        }
+      ]
+    },
+    {
+      "name": "field-picture-cathedral-hidden-door-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "cathedral-organ-shake",
+        "cathedral-organ-wall-before-the-door",
+        "cathedral-organ-door-opens",
+        "cathedral-door-walked-through",
+        "cathedral-door-arrives-in-the-hall"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: cathedral-organ-shake organ_before.state +487 frames of its pad: 0 px differ at port -2",
+        "fieldpicture: cathedral-organ-wall-before-the-door organ_before.state +489 frames of its pad: 0 px differ at port -2",
+        "fieldpicture: cathedral-organ-door-opens organ_before.state +490 frames of its pad: 0 px differ at port -2",
+        "fieldpicture: cathedral-door-walked-through organ_before.state +1380 frames of its pad: 0 px differ at port -2",
+        "fieldpicture: cathedral-door-arrives-in-the-hall organ_before.state +1496 frames of its pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: cathedral-"
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "saves/field_re/organ_before.state"
+      ],
+      "note_pass": "the 600 A.D. Cathedral's hidden door: the organ's shake, the wall the frame before, the door on its frame, the walk through it and the arrival in the inner hall are the cartridge's pictures, each at the field's P+2",
+      "notes": "ROADMAP F13 (the owner's 2026-09-26 list: 'the cathedral door that did not open properly'), RE-CHECKED 2026-12-12 on a recipe. saves/field_re/organ_before.state (tools/recipes/fxr_cathedral_organ_before.json: cathedral_hall's first step cut before its A) is Crono below the organ of loc 081, storyline 15. On the rule's cartridge under cathedral_hall's pad: $7F00FF bit 4 at f416, the screen shakes at f487 (16906 px against f486), the door stands in the right wall from f490 (1579 px, x 192-223, y 55-110; f488 and f489 still the wall). The port draws every one of those on the cartridge's frame at its constant P+2 -- 0 px at f485-f493, f500, f520 -- and the walk through the door (f1200, f1300, f1360, f1380, f1400) and the arrival in loc 082 (f1440, f1496) too. Each picture is graded at port -2 alone, not at the best fit: the room's light cycles every eight frames (3153 px), so a neighbouring port frame of the same phase would fit a still room. Nothing was changed in the engine for this: the defect is not reproduced today. The 'door half of #18' of that list has no written description left in the tree (the public history starts 2026-10-11), so it is not graded here.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "    CtVmTileCopyAF4E(s);                             // 1790 JSR C0/AF4E, on $013E-$0144 as they stand now",
+          "replace": "    /* MUT: C0/1790's copy dropped */",
+          "why": "the organ's E5 never copies the door's rect: the wall stays at f490 and the lead cannot walk through it."
         }
       ]
     },
