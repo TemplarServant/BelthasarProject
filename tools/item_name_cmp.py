@@ -11,8 +11,8 @@ E3 01 / EA 08`) covers two things:
   * the walk after the box: `E3 01 / EA 08` gives control back and posts the song (`JSL C7/0004`, 36 frames on the
     cartridge): the main loop is parked inside it, and the lead stands until it returns.
 
-The cartridge state saves/field_re/s19_power_tab.state is made from candy_shop_lake.state when missing: `--teleport 19
-45 33 3` (the tile beside the sparkle, facing it). The port is seeded from its WRAM (--loadwram) and its SPC
+The cartridge state saves/field_re/s19_power_tab.state is the recipe fxf_s19_power_tab's (the tile beside the sparkle,
+facing it): `python tools/fixtures.py make saves/field_re/s19_power_tab.state`. The port is seeded from its WRAM (--loadwram) and its SPC
 (CT_AUDIO_SEEDSTATE): with a cold driver the sound ops' handshakes would be priced on another SPC (the box opens late
 and `EE`, C0/3CC5, the wait for the fanfare, lets go early). The drive, on the cartridge (the port's keys are the
 oracle's + 1, docs/TESTING.md): A on frame 10 (opens the box), A on 160 (closes it), Down held from 218 (before control
@@ -35,7 +35,6 @@ CT = os.path.join(ROOT, 'build', 'ct.exe')
 FIELD = os.path.join(ROOT, 'build', 'Belthasar.exe')
 OUT = os.path.join(ROOT, 'build', '_item_name')
 STATE = os.path.join(ROOT, 'saves', 'field_re', 's19_power_tab.state')
-BASE = os.path.join(ROOT, 'candy_shop_lake.state')
 RULE = dict(os.environ, CT_ORACLE_LOGICAL='1')
 EVENTS = [(10, '100', 3), (160, '100', 3), (218, '20', 120)]   # (frame, the oracle's button, frames held)
 W, H = 256, 224
@@ -65,8 +64,8 @@ def walk(n):
 
 def ensure_seed():
     if not os.path.exists(STATE):
-        subprocess.run([CT, '--teleport', '19', '45', '33', '3', '--from', BASE, '--frames', '120', '--out', STATE],
-                       cwd=ROOT, env=RULE, capture_output=True)
+        sys.exit('item-name: missing %s -- make it: python tools/fixtures.py make saves/field_re/s19_power_tab.state'
+                 % os.path.relpath(STATE, ROOT))
     raw = os.path.join(OUT, '_seed.raw')
     subprocess.run([CT, '--peek', STATE, raw, '--btnscript', '0:0'], cwd=ROOT, env=RULE, capture_output=True)
     lw = os.path.join(OUT, '_seed.lakewram')

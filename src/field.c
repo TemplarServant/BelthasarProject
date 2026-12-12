@@ -511,7 +511,7 @@ static void seqNmiCount(void) {
   w[0x08] = (uint8_t)v; w[0x09] = (uint8_t)(v >> 8);
 }
 
-// The new-game 1000 A.D. overworld intro pan. It starts from the capture instant of start_scene.state (the intro object
+// The new-game 1000 A.D. overworld intro pan. It starts from the capture instant of saves/field_re/start_scene.state (the intro object
 // snapshot and NG_PAN_START); the cutscene's own object scripts then move the camera (C2/066C, C2/0568 -> world.c
 // obScroll): up (Y 331->187), up-left (X 376->312, Y ->112), settle, down-left (X ->264, Y ->192), and at frame
 // NG_PAN_FRAMES the script asks for loc $10F (271).
@@ -8184,7 +8184,7 @@ int main(int argc, char** argv) {
           if (ngIntro) {                               // --newgame 496-pan only: swap the base (sparse,
             if (!owBootstrapObjects()) {               // (the snapshot path: the capture's objects and camera)
               worldOverlayIntroSeed(&wd);
-              // ...and the camera of the same instant (start_scene.state f0: $20 = 0178, $26 = 014B, $E3 = 2F, $E7 = 29).
+              // ...and the camera of the same instant (saves/field_re/start_scene.state f0: $20 = 0178, $26 = 014B, $E3 = 2F, $E7 = 29).
               // From here the pan is the cutscene's own object scripts -- C2/066C / C2/0568 scroll $20/$26 and keep
               // the cells $E3/$E7 (see the ngIntro frame below) -- so the cells must be the camera's, as the ROM's are.
               wd.cam.bg1h = wd.cam.bg2h = NG_PAN_START_X; wd.cam.bg1v = wd.cam.bg2v = NG_PAN_START_Y;
