@@ -9323,6 +9323,84 @@
       "notes": "MANORIA CATHEDRAL, THE NUNS CATCH FIRE (defect #15, 'the nun does not catch fire'; disasm/notes/manoria_cathedral.md). Fixture: saves/field_re/m81_nuns_lake.state/.lakewram, spliced from the user's snes9x capture animacao_freiras_naga_ettes.state onto a loc-$081 base made through the ROM's own loader (--teleport). The oracle: the four nuns (obj9-12) walk to their spots; the four FLAME objects (obj16-19, op-0x82 sprite $73, parked on the same tiles since scene entry, IN the draw list at $0F00=80 but at OBJ priority 0 in OAM group B = behind the opaque BG) are revealed by their own fn3 `8E 33 B1 8E 04 B1 8E 33 00` flicker (writer C0:4C7F, f117-148); the nuns are deactivated by the controller obj15's `0A 12/0A 14/0A 16/0A 18` at f224 (C0/6254: $1100,X := 80 and $1A81,X := 00, nothing else); the flames' BLUE is obj16's prio-7 loop `88 82 0C 00 FF7F 2A7F 0000 0075 0054` copied by C0/49F8 into CGRAM shadow slot 1 colours 2-6 (shared by all four; the $E4:1038 record is orange). The port drew nuns for the whole scene and never a flame, for FOUR independent reasons, each a mutation here: (1) CtSceneActor hid every object whose script carries `88 8x` unless the Telepod iris was open -- a heuristic with no ROM counterpart (C0/A88D / B127 test only $1100 bit7, $1A81, the window); (2) Belthasar's --loadwram handed the create-time prescan NO story flags, so scene 129's obj0 fn0 (`18 12 09`, C0/6442) took the storyline-0 arm and executed `0A 1E` -- the cutscene controller was dead from frame 1 (the lockstep --vmdiff, which always passed the state's $7F page, was CLEAN and could not see it); (3) op 0x88's blob arm was gated on the same Telepod flag and kept in a side struct -- now it is C0/49F8's write into both CGRAM shadows for every object, and the renderer takes the sprite's colours from the shadow row of its slot; (4) op 0x8E never stored $0F80/$0C00/$0C01/$0F01/$1601 (C0/4C74's two arms) and the priority read was a C mirror that mistook 0 for AUTO. Measured after: the lockstep OAM compare on this state fell from 26887+803 to 1407+0 byte mismatches over 330 frames, obj16's DRAW-DIFF is gone, and the flames' pixels match the oracle where the frame cursor agrees. RESIDUAL, stated: the 3-step flame cycle can sit one step off ($1681 +1 on obj16/17 at f130/f240) -- the pre-existing one-frame drift of the port's anim countdown ($1601) that the memory already lists as open; and the oracle shows the REVEALED dark hall while the port renders the illusion tileset (a map-state divergence outside this defect). | MUTATION SCOPE: the story-flags read and the $2000-page blob copy are NOT gradable on this fixture -- the seed re-derives `dead` from $1100 bit7 (so the controller lives even with flags of zero) and the seed's shadow already carries the blue (obj16's loop rewrote it before the capture); they are graded on field-chest-tile-is-solid (the ' [flags]' marker) and vmdiff-manoria-nuns (the write mask) instead. ==== 2026-09-27 (d), RE-PINNED: the anim drain C0/CA76 stops at the ROM's line $6B on the zelda3 model's virtual beam that advances with the pass's visits (the user's decision; src/ct_vbeam.h, two visits a pass) -- the port had passed 0xF0 (no deadline) and emptied the queue every frame -- and the facing tail C0/554B's `STZ $1601,X` (the walk-anim timer) runs for all ten facing opcodes in the live VM (move.c CtVmFacingFamily; it stored the facing of five and nothing else). disasm/notes/anim_drain_cad9.md sec. 16. A self-pin: the shot's sprites commit on the frames the queue serves them. || RE-PINNED 2026-10-22 ON THE RECIPE TWIN (saves/field_re/m81_nuns_lake.lakewram = tools/recipes/fxr_m81_nuns.json; the owner's capture is retired): the twin's camera stands higher (camy 18; the capture's 56) and the hash moved with it. Graded against the rule's cartridge on the twin, which the capture's spliced VRAM never allowed: the port's presented frame f240 equals the cartridge's --peek f242 on all 57344 pixels (tools/frame_region_cmp.py <twin state> 242 240 0 0 256 224 -- the same Belthasar args; P+2, ct-frame-alignment-p2) -- the four flames revealed at their spots, blue, in OAM group B as on the cartridge."
     },
     {
+      "name": "field-obj-stencil-asks-the-objs-own-screen-vs-cartridge",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/frame_region_cmp.py",
+        "saves/field_re/m81_nuns_lake.state",
+        "14",
+        "12",
+        "0",
+        "0",
+        "256",
+        "224",
+        "--",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "129",
+        "--loadwram",
+        "saves/field_re/m81_nuns_lake.lakewram"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/m81_nuns_lake.lakewram",
+        "saves/field_re/m81_nuns_lake.state",
+        "tools/frame_region_cmp.py"
+      ],
+      "expect": [
+        "frame-region-cmp: port f12 vs oracle f14 box (0,0)-(256,224) -> 57344 / 57344 identical"
+      ],
+      "timeout_s": 240,
+      "notes": "2026-12-12 (docs/ROADMAP.md F10, issue #29; disasm/notes/field_obj_unit_priority.md 'The stencil asks the level map'): a priority-0/1 OBJ pixel loses to a BG pixel ABOVE it on the screen OBJ is on, not to the composed map as such -- spritePixels' stencil reads the bake's level map (CtFieldSceneObjLevels) there. The Cathedral (loc 081) is the case that tells the two screens apart: its carpet is on the SUB screen only (the main screen's level there is 0, no BG pixel) and OBJ is on the sub screen alone, so the four flame objects waiting at priority 0 are hidden by the SUB screen's BG1 pixels. Measured on the rule's cartridge from the recipe twin: 57344 / 57344 px with the sub screen's map; asking the main screen's shows the four flames (1193 px wrong on this frame).",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? sl : ml;",
+          "replace": "oStenSrc.lvl = ml;",
+          "why": "The stencil asks the MAIN screen's level map whatever screen OBJ is on: the Cathedral's carpet is a sub-screen pixel, the main level there is 0, and the four hidden priority-0 flames show (1193 px off the cartridge)."
+        }
+      ],
+      "pin": [
+        "^frame-region-cmp: "
+      ]
+    },
+    {
+      "name": "field-obj-unit-priority-off-grid-units-vs-cartridge-oam",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/oam_mirror_cmp.py",
+        "saves/field_re/catedral_user.state"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/catedral_user.state",
+        "saves/field_re/catedral_user.lakewram",
+        "tools/oam_mirror_cmp.py"
+      ],
+      "expect": [
+        "oam-mirror-cmp: catedral_user.state port f30 vs cartridge f30: 512 / 512 bytes identical",
+        "oam-mirror-cmp: catedral_user.state classes 22/0/0/0, class-0 units off the 16 grid 4, class-3 priorities []"
+      ],
+      "pin": [
+        "^oam-mirror-cmp: "
+      ],
+      "timeout_s": 240,
+      "notes": "2026-12-12 (docs/ROADMAP.md F10, issue #29; disasm/notes/field_obj_unit_priority.md sec. 6): the class-0 rule on units whose Y offset is NOT a multiple of 16, graded on the cartridge. catedral_user's obj9 (`$0C00/$0C01` = 30/20) has its four units at -31, -31, -15, -15 (`$7F:4804` records): the cartridge's record attrs are 31 31 21 21 -- -31 below E8 takes the top byte, -15 the bottom one, C0/CD4F -- and the port's OAM mirror ($0700-$08FF, what the field draws its sprites from) is the cartridge's byte for byte.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "(r[0x10000 + p + 2] >= 0xE8) ? r[0x0C01 + y16]",
+          "replace": "(r[0x10000 + p + 2] >= 0xE0) ? r[0x0C01 + y16]",
+          "why": "C0/CD4F's `CMP #E8` moved to E0: the Cathedral's obj9 has units at Y offsets -31 and -15 with $0C00 / $0C01 = 30 / 20; -31 must take the TOP byte (attr 31) and -15 the bottom one (21), and with E0 both take the bottom byte."
+        }
+      ]
+    },
+    {
       "name": "field-manoria-frog-sword",
       "tier": "quick",
       "argv": [
@@ -52334,7 +52412,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 672 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 674 check(s) read 249 state file(s): 238 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
