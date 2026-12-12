@@ -97,9 +97,6 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
   // Y flips it (CD/092F); the strip is only translated.
   int bottom = battleWindowsBottom(mem);
   g_bhudStripDy = bottom ? 0 : (CT_BHUD_Y0_TOP - CT_BHUD_Y0);
-  // The palettes the strip's BG3 words name (2 = 29xx white, 3 = 2Dxx grey): CGRAM 8..15 as baked (the two phase
-  // captures carry the same bytes).
-  const uint8_t (*pal8)[4][3] = ctBattleHudPalCmd;
   // 1. BG1, the frame rows 16..21 of the tilemap at $7800 as the NMI last uploaded them (CF/E384 `$99E2`; the boot's
   //    CC/E1B0). The tiles are the field window's (F0..FF and 3FC..3FF of the $1000 char base, palette 0), coloured
   //    from the live page $2200, then channel 5's colour math ($C948). disasm/notes/battle_hud_render.md.
@@ -174,8 +171,21 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
       int fy = (w & 0x8000) ? 7 - fine : fine, px = bx & 7, bit = (w & 0x4000) ? px : 7 - px;
       int v = ((g[fy * 2] >> bit) & 1) | (((g[fy * 2 + 1] >> bit) & 1) << 1);
       if (!v) continue;
-      const uint8_t* c = pal8[(w >> 10) & 7][v];
-      plot(fb, x, y, c[0], c[1], c[2]);
+      // The colour: BG3's 2bpp palette the word names (2 = 29xx white, 3 = 2Dxx grey), CGRAM (pal * 4 + v) of the live
+      // page $2200 the battle NMI uploads, then channel 5's colour math where the record's CGADSUB enables BG3 (bit 2)
+      // -- the same read as the message window's text below (battleMsgWindowDraw).
+      int ci = ((w >> 10) & 7) * 4 + v, cw = mem[0x2200 + ci * 2] | (mem[0x2201 + ci * 2] << 8);
+      uint8_t op = mathOp[ry], rgb[3];
+      for (int c = 0; c < 3; c++) {
+        int c5 = (cw >> (5 * c)) & 0x1F;
+        if (op & 0x04) {
+          c5 = (op & 0x80) ? c5 - mathFix[ry][c] : c5 + mathFix[ry][c];
+          if (op & 0x40) c5 >>= 1;
+          c5 = c5 < 0 ? 0 : c5 > 31 ? 31 : c5;
+        }
+        rgb[c] = (uint8_t)((c5 << 3) | (c5 >> 2));
+      }
+      plot(fb, x, y, rgb[0], rgb[1], rgb[2]);
     }
   }
 }
