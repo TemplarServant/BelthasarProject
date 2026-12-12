@@ -40,7 +40,7 @@ pack carries it from the real header; the loader refuses a pack whose hash diffe
 a generator (a member added, a count changed) never lands in the wrong place. tables_storage.c also asserts at compile
 time that the compiler's sizeof/offsetof agree with this file's layout model.
 
-Only what the 44 headers use is understood: integer types, `char` arrays (string initializers), `const char*` members,
+Only what the 43 headers use is understood: integer types, `char` arrays (string initializers), `const char*` members,
 structs (named by typedef or anonymous), arrays of any of them, initializers with brace elision, integer expressions
 over the headers' own #defines. Anything else is an error, never a guess.
 """
@@ -654,8 +654,6 @@ def numeric_defines(hs):
 # constant-expression use of a run-time #define (an array bound, a case label, a static initializer): a new one is a
 # compile error that names it, to be added here with its reason -- never a silent change.
 COMPILED_IN = {
-    'CT_BHUD_H': 'src/field.c: the bound of battleHudRenderStrip\'s mathOp[]/mathFix[] and of CtBattleHudRender\'s '
-                 'static keep[]',
     'CT_MENU_WINLIST_N': 'src/menu.c: the bound of mWinGrad\'s static cache[] and built[]',
 }
 DIM_REASON = 'a dimension of a table (the storage a data-free build compiles)'
