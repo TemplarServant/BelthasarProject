@@ -2000,7 +2000,8 @@ static uint8_t* fieldReadLakeWram(const char* path) {
 
 // Where a prio-0/1 OBJ pixel loses to BG1/BG2, the map is what belongs there -- this is the source
 // to put back (the composed scene image plus the camera, so a sprite pixel maps to its map pixel).
-typedef struct { const uint8_t* base; int W, H, camX, camY, cw, ch; } CtStencilSrc;   // (W x H: the map, which wraps)
+typedef struct { const uint8_t* base; int W, H, camX, camY, cw, ch;   // (W x H: the map, which wraps)
+                 const uint8_t* lvl; } CtStencilSrc;   // lvl: the top BG pixel against the sprites on the screen OBJ is on (BG_OBJ_LVL), or NULL
 
 // The PPU's rules for one sprite's opaque pixels, shared by the asset drawer (drawSprite) and the OAM pass
 // (fieldOamDraw): `idx` (stride CT_SPR_W) inside `box` the colour indices, `pal` the 16 colours (RGB), `half` per pixel
@@ -2034,6 +2035,10 @@ static int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const u
           int mx = (sten->camX + px) % sten->W, my = (sten->camY + py) % sten->H;
           if (mx < 0) mx += sten->W;
           if (my < 0) my += sten->H;
+          // ...where a BG pixel beats it: the bake's level there is the lowest OBJ priority that wins the pixel (BG1 / BG2
+          // at priority 0 = 2, BG3 at priority 0 = 1, no BG pixel = 0), so a priority-1 pixel over BG3.0 or the backdrop,
+          // and a priority-0 one over the backdrop, is the sprite's (field_obj_unit_priority.md).
+          if (sten->lvl && sten->lvl[(size_t)my * sten->W + mx] <= p) goto shown;
           // (inside a window that leaves one of BG1 / BG2: that compose's pixel, bgWinPart)
           memcpy(fb + ((size_t)py * g_fw + px) * 3, (bgWinPart(px, py, sten->W, sten->H) ? g_bgWinPic : sten->base) + ((size_t)my * sten->W + mx) * 3, 3);
           if (front) front[(size_t)py * g_fw + px] = 0;
@@ -2042,6 +2047,7 @@ static int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const u
         }
         continue;
       }
+      shown:
       if (winClip && !win) continue;                       // clip-only (no stencil): just not drawn here
       if (g_objNoScreen && py >= 0 && py < CAMH && g_objNoScreenRow[py]) continue;   // OBJ on no screen that shows on this line
       if (g_objSubOn && px >= 0 && px < g_fw && py >= 0 && py < CAMH) g_objSubDone[(size_t)py * g_fw + px] = 0;
@@ -15326,7 +15332,7 @@ int main(int argc, char** argv) {
         // BG1/BG2 off it. pOccl is the trace's "both halves".
         int pPv = (f.vm && CtSceneActorCount(f.vm) > 1) ? CtSceneActorPrio(f.vm, pObj) : 0x80;
         int pOccl = tp < 2 && bp < 2;
-        CtStencilSrc pStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch };
+        CtStencilSrc pStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch, NULL };
         const uint8_t* pShadow = NULL;                     // the lead's OBJ palette slot row ($0F81,X >> 1)
         if (f.vm && pObj >= 0) { const uint8_t* m7e = CtSceneMem7E(f.vm);
           pShadow = g_fieldCgram + 0x100 + ((m7e[0x0F81 + pObj * 2] >> 1) & 7) * 32; }   // (the uploaded rows, C0/712E)
@@ -15387,7 +15393,7 @@ int main(int argc, char** argv) {
         g_bObjPalCur = (CtSceneMem7E(f.vm)[0x0F81 + o * 2] >> 1) & 7;   // its OAM palette (the colour window's math)
         // A whole-object occluder (sten[i]) was already stencilled above and draws only inside the window here; any
         // other object may still carry a priority-0/1 unit, which drawSprite stencils itself from the same map.
-        CtStencilSrc aStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch };
+        CtStencilSrc aStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch, NULL };
         g_motOwn = CtMotSprite(mot, o, ax, ay);
         int np = drawSprite(&assets, fb, sidx, spal, sp, actorAf[o], ax - camx, ay - camy, front, tp, bp,
                    rot ? rstart : 0, rot ? rspan : 0, rphase, bstart, bn, bbgr,
@@ -15399,7 +15405,10 @@ int main(int argc, char** argv) {
     }
     g_drawSpriteOff = 0;
     if (oamPass) {                                       // (stage 2) the OAM mirror, over the same BG and masks
-      CtStencilSrc oStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch };
+      CtStencilSrc oStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch, NULL };
+      { const uint8_t* cv = NULL; int vw = 0, vh = 0; const uint8_t* ml = NULL; const uint8_t* sl = NULL;
+        cv = f.sd ? CtFieldSceneCoverage(f.sd, &vw, &vh) : NULL;         // (the bake's own size: the level map is the base's)
+        if (cv && vw == f.W && vh == f.H && CtFieldSceneObjLevels(f.sd, &ml, &sl)) oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? sl : ml; }
       fieldOamDraw(f.vm, fb, front, wideW > CAMW ? wideX : 0, fillHold - 1, winOn, &oStenSrc, mot);
     }
 
