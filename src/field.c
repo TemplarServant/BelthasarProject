@@ -2914,6 +2914,8 @@ static uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, i
         if (sscanf(q, "%x@%u:%u", &mk, &f0, &ln) == 3 && (unsigned)frameNo >= f0 && (unsigned)frameNo < f0 + ln) {
           static const uint16_t SER[8] = { 0x008, 0x004, 0x002, 0x001, 0x800, 0x400, 0x200, 0x100 };   // $00F2 bit 0..7
           for (int k = 0; k < 8; k++) if (mk & (1u << k)) ob |= SER[k];
+          static const uint16_t DPAD[4] = { 0x080, 0x040, 0x020, 0x010 };   // bits 8..11 = $00F3 bit 0..3: R, L, Down, Up
+          for (int k = 0; k < 4; k++) if (mk & (0x100u << k)) ob |= DPAD[k];
         }
         while (*q && *q != ',') q++;  if (*q == ',') q++; } } }
   return ob;
@@ -13479,14 +13481,16 @@ int main(int argc, char** argv) {
     int cdx = 0, cdy = 0, crun = 0;
     if (!battlePhase && f.vm && CtSceneExplore(f.vm) && !inLoadFade && !fieldHeld &&                          // frozen in battle
         !(tbActive && isChoice) && nameId < 0 && !atbGate) {   // ...and while C0/2848 holds $011F at 0
-      const uint16_t ks = fieldKeyPad();               // the d-pad through the player's bindings
-      if (ks & PAD_RIGHT) cdx = 1; else if (ks & PAD_LEFT) cdx = -1;
-      if (ks & PAD_DOWN) cdy = 1; else if (ks & PAD_UP) cdy = -1;
+      // The direction is the latched pad's high byte: C0/88EE `LDA $00F9 / AND #0F / ASL A / TAX / JSR ($8902,X)`, a
+      // 16-entry table (1 right, 2 left, 4 down, 8 up, 5/6/9/A the diagonals). Every nibble that holds an opposed
+      // pair (3, 7, B, C-F) points at C0/8924, an RTS: no step at all. fieldPadNmi wrote the byte this frame.
+      static const int8_t k8902[16][2] = { {0,0}, {1,0}, {-1,0}, {0,0}, {0,1}, {1,1}, {-1,1}, {0,0},
+                                           {0,-1}, {1,-1}, {-1,-1}, {0,0}, {0,0}, {0,0}, {0,0}, {0,0} };
+      { const uint8_t* pd = CtSceneMem7E(f.vm); const int n = pd ? pd[0x00F9] & 0x0F : 0; cdx = k8902[n][0]; cdy = k8902[n][1]; }
       // The run is the Dash row of the button map: C0/8925 `LDA $00F8 / BIT #02`, the held byte C2/8545 decodes from $00F2
       // through the map (bit 1 = C2/8555's `AND $2996 / CMP $2996 / ROR`). fieldPadNmi wrote it this frame.
       // field_dash_run.md.
       { const uint8_t* pl = CtSceneMem7E(f.vm); crun = pl && (pl[0x00F8] & 0x02) != 0; }
-      if (walkScript || playScript) { cdx = wsDx; cdy = wsDy; }   // (both fill wsDx/wsDy above; no selftest gate)
     }
     // field_camera_unification.md G.1.2: the lead's start-of-frame foot and this frame's post-collision scroll request go
     // to the VM camera tick (CtSceneCameraInput) before CtSceneTick. The request flows even while the lead is
