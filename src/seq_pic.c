@@ -460,6 +460,49 @@ static void hdmaRun(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, Walk* w, 
   }
 }
 
+// The record of a frame (the frames between, a mod): each line's registers as the line was drawn, and the sprites.
+CtSeqPicRec* g_seqPicRec = NULL;
+static void recLine(const CtSeqPic* p, CtSeqPicRecLine* q) {
+  memcpy(q->r, p->r, sizeof p->r); memcpy(q->hofs, p->hofs, sizeof p->hofs);
+  memcpy(q->vofs, p->vofs, sizeof p->vofs); memcpy(q->m7, p->m7, sizeof p->m7);
+  memcpy(q->fix, p->fix, sizeof p->fix); q->mosaicStart = p->mosaicStart; q->oamAdr = p->oamAdr;
+}
+static void regsPut(CtSeqPic* q, const CtSeqPicRecLine* g) {
+  memcpy(q->r, g->r, sizeof q->r); memcpy(q->hofs, g->hofs, sizeof q->hofs);
+  memcpy(q->vofs, g->vofs, sizeof q->vofs); memcpy(q->m7, g->m7, sizeof q->m7);
+  memcpy(q->fix, g->fix, sizeof q->fix); q->mosaicStart = g->mosaicStart;
+}
+// The pixels of all the lines at once, each worker on its own copy of the picture (the memories copied once, a line's
+// registers before its pixels): the lines' setup (Ls) and registers (regs) were taken in line order.
+static void linesAtOnce(CtSeqPic* p, Line* Ls, const CtSeqPicRecLine* regs, uint8_t* rgb) {
+  enum { kMaxWorkers = 64 };
+  static CtSeqPic* copies[kMaxWorkers];
+  int workers = 1;
+#ifdef _OPENMP
+  workers = omp_get_max_threads();
+  if (workers > kMaxWorkers) workers = kMaxWorkers;
+#endif
+  for (int k = 0; k < workers; k++) {
+    if (!copies[k] && !(copies[k] = (CtSeqPic*)malloc(sizeof(CtSeqPic)))) { workers = k; break; }
+    memcpy(copies[k], p, sizeof(CtSeqPic));
+}
+if (workers < 1) {                                                 // (no memory for a copy: the picture as it stands)
+  for (int line = 1; line <= 224; line++) linePixels(p, &Ls[line], line, rgb + (size_t)(line - 1) * 256 * 3);
+} else {
+  int line;
+  #pragma omp parallel for schedule(dynamic, 4) num_threads(workers)
+  for (line = 1; line <= 224; line++) {
+    int k = 0;
+#ifdef _OPENMP
+    k = omp_get_thread_num();
+#endif
+    CtSeqPic* q = copies[k];
+    regsPut(q, &regs[line]);
+    linePixels(q, &Ls[line], line, rgb + (size_t)(line - 1) * 256 * 3);
+  }
+}
+}
+
 void CtSeqPicFrame(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRead rd, void* ctx, uint8_t* rgb) {
   static uint8_t scratch[256 * 3];
   Line L;
@@ -469,58 +512,115 @@ void CtSeqPicFrame(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRe
   p->rangeOver = p->timeOver = 0;                                      // (and the sprite flags cleared: ppu.c handleFrameStart)
   if (g_seqPicArt && g_seqPicWideSide > 0) { int z = 0; g_seqPicArt(p, -1, &z, 0, 0); } // (the scene adjustments' art: a new frame, a mod)
   if (rd) { hdmaInit(ch, en, w, rd, ctx); hdmaRun(p, ch, en, w, rd, ctx, 0); }
+  if (g_seqPicRec) {                                                   // (the frames between, a mod: what this frame drew from)
+    CtSeqPicRec* rc = g_seqPicRec;
+    rc->valid = rgb != NULL; rc->side = g_seqPicWideOut ? g_seqPicWideSide : 0; rc->skip = g_seqPicWideSkip;
+    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = g_seqPicArt && g_seqPicWideSide > 0;
+    memcpy(rc->oam, p->oam, sizeof p->oam); memcpy(rc->highOam, p->highOam, sizeof p->highOam);
+  }
   if (g_seqPicWideSide > 0 && g_seqPicWideOut && rgb) {
     // The widescreen's picture on every core (a mod; the vanilla picture is drawn below, a line at a time). The lines'
     // setup and the HDMA walk run in line order and keep each line's registers; the pixels of all the lines are then drawn
     // in parallel, each worker on its own copy of the picture (the memories copied once a frame, a line's registers before
     // its pixels). HDMA writes registers only (no data port), so the copies hold the frame.
     static Line Ls[225];
-    static struct { uint8_t r[0x40]; uint16_t hofs[4], vofs[4]; int16_t m7[8]; uint8_t fix[3], mosaicStart; } regs[225];
+    static CtSeqPicRecLine regs[225];
     for (int line = 1; line <= 224; line++) {
+      if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);
       linePrep(p, &Ls[line], line);
-      memcpy(regs[line].r, p->r, sizeof p->r); memcpy(regs[line].hofs, p->hofs, sizeof p->hofs);
-      memcpy(regs[line].vofs, p->vofs, sizeof p->vofs); memcpy(regs[line].m7, p->m7, sizeof p->m7);
-      memcpy(regs[line].fix, p->fix, sizeof p->fix); regs[line].mosaicStart = p->mosaicStart;
+      recLine(p, &regs[line]);
       if (g_seqPicArt) { int z = line; g_seqPicArt(p, -2, &z, 0, 0); }  // (the art sees the line's registers in order)
       if (rd) hdmaRun(p, ch, en, w, rd, ctx, line);
     }
-    enum { kMaxWorkers = 64 };
-    static CtSeqPic* copies[kMaxWorkers];
-    int workers = 1;
-#ifdef _OPENMP
-    workers = omp_get_max_threads();
-    if (workers > kMaxWorkers) workers = kMaxWorkers;
-#endif
-    for (int k = 0; k < workers; k++) {
-      if (!copies[k] && !(copies[k] = (CtSeqPic*)malloc(sizeof(CtSeqPic)))) { workers = k; break; }
-      memcpy(copies[k], p, sizeof(CtSeqPic));
-    }
-    if (workers < 1) {                                                 // (no memory for a copy: the picture as it stands)
-      for (int line = 1; line <= 224; line++) linePixels(p, &Ls[line], line, rgb + (size_t)(line - 1) * 256 * 3);
-    } else {
-      int line;
-      #pragma omp parallel for schedule(dynamic, 4) num_threads(workers)
-      for (line = 1; line <= 224; line++) {
-        int k = 0;
-#ifdef _OPENMP
-        k = omp_get_thread_num();
-#endif
-        CtSeqPic* q = copies[k];
-        memcpy(q->r, regs[line].r, sizeof q->r); memcpy(q->hofs, regs[line].hofs, sizeof q->hofs);
-        memcpy(q->vofs, regs[line].vofs, sizeof q->vofs); memcpy(q->m7, regs[line].m7, sizeof q->m7);
-        memcpy(q->fix, regs[line].fix, sizeof q->fix); q->mosaicStart = regs[line].mosaicStart;
-        linePixels(q, &Ls[line], line, rgb + (size_t)(line - 1) * 256 * 3);
-      }
-    }
+    linesAtOnce(p, Ls, regs, rgb);
     if (!(p->r[0x00] & 0x80)) { p->oamAdr = p->oamAdrWritten; p->oamInHigh = p->oamInHighWritten; p->oamSecond = 0; }   // the vblank
     return;
   }
   for (int line = 1; line <= 224; line++) {
     if (g_seqPicArt && g_seqPicWideSide > 0) { int z = line; g_seqPicArt(p, -2, &z, 0, 0); }
+    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);
     drawLine(p, &L, line, rgb ? rgb + (size_t)(line - 1) * 256 * 3 : scratch);
     if (rd) hdmaRun(p, ch, en, w, rd, ctx, line);
   }
   if (!(p->r[0x00] & 0x80)) { p->oamAdr = p->oamAdrWritten; p->oamInHigh = p->oamInHighWritten; p->oamSecond = 0; }   // the vblank
+}
+
+// ---- The frames between (a mod; seq_pic.h) ----
+static int wrapDiff(int c, int p, int bits) { int m = (1 << bits) - 1, d = (c - p) & m; return d > (m >> 1) ? d - m - 1 : d; }
+static int lerpBack(int d, int t) { int n = d * (256 - t); return n >= 0 ? (n + 128) >> 8 : -((-n + 128) >> 8); }   // what is left to go
+long g_seqPicBetweenStat[3];
+int g_seqPicBetweenReach = 32;
+int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec* prev, int t, uint8_t* out) {
+  static CtSeqPic* q; static Line Ls[225]; static CtSeqPicRecLine regs[225];
+  static uint8_t mid[224 * 256 * 3];
+  if (!cur || !cur->valid || cur->art || !out) return 0;
+  if (!q && !(q = (CtSeqPic*)malloc(sizeof *q))) return 0;
+  if (!prev || !prev->valid || prev->side != cur->side) prev = NULL;
+  if (t < 0) t = 0; if (t > 256) t = 256;
+  const int reach = g_seqPicBetweenReach;
+  memcpy(q, p, sizeof *q);
+  memcpy(q->oam, cur->oam, sizeof q->oam); memcpy(q->highOam, cur->highOam, sizeof q->highOam);
+  if (prev && t < 256) {
+    for (int i = 0; i < 128; i++) {                                    // a sprite: the same entry, the same cell, a step away
+      int hc = (cur->highOam[i >> 2] >> ((i & 3) * 2)) & 3, hp = (prev->highOam[i >> 2] >> ((i & 3) * 2)) & 3;
+      if (cur->oam[i * 2 + 1] != prev->oam[i * 2 + 1] || (hc & 2) != (hp & 2)) continue;
+      int xc = (cur->oam[i * 2] & 0xFF) | ((hc & 1) << 8), xp = (prev->oam[i * 2] & 0xFF) | ((hp & 1) << 8);
+      int yc = cur->oam[i * 2] >> 8, yp = prev->oam[i * 2] >> 8;
+      if (yc >= 224 && yc < 240) continue;                             // (parked under the picture: not shown)
+      if (yp >= 224 && yp < 240) continue;
+      int dx = wrapDiff(xc, xp, 9), dy = wrapDiff(yc, yp, 8);
+      if (!dx && !dy) continue;
+      if (dx > reach || dx < -reach || dy > reach || dy < -reach) { g_seqPicBetweenStat[2]++; continue; }
+      int x = (xc - lerpBack(dx, t)) & 0x1FF, y = (yc - lerpBack(dy, t)) & 0xFF;
+      q->oam[i * 2] = (uint16_t)((y << 8) | (x & 0xFF));
+      q->highOam[i >> 2] = (uint8_t)((q->highOam[i >> 2] & ~(1 << ((i & 3) * 2))) | ((x >> 8) << ((i & 3) * 2)));
+    }
+  }
+  const int saveSide = g_seqPicWideSide, saveSkip = g_seqPicWideSkip, saveModes = g_seqPicWideSkipModes, saveTex = g_seqPicWideSubTexture;
+  uint8_t* const saveOut = g_seqPicWideOut; const CtSeqPicArtFn saveArt = g_seqPicArt; CtSeqPicRec* const saveRec = g_seqPicRec;
+  g_seqPicWideSide = cur->side; g_seqPicWideSkip = cur->skip; g_seqPicWideSkipModes = cur->skipModes;
+  g_seqPicWideSubTexture = cur->subTexture; g_seqPicWideOut = cur->side > 0 ? out : NULL; g_seqPicArt = NULL; g_seqPicRec = NULL;
+  for (int line = 1; line <= 224; line++) {
+    CtSeqPicRecLine g = cur->line[line];
+    const CtSeqPicRecLine* h = prev ? &prev->line[line] : NULL;
+    // the same picture on this line in both frames (the mode, the layers' maps and art, the screens): only then is a
+    // register's change a movement
+    if (h && t < 256 && g.r[0x05] == h->r[0x05] && !memcmp(g.r + 0x07, h->r + 0x07, 6) && g.r[0x1A] == h->r[0x1A] &&
+        g.r[0x2C] == h->r[0x2C] && g.r[0x2D] == h->r[0x2D] && !((g.r[0x00] | h->r[0x00]) & 0x80)) {
+      int moved = 0, cut = 0;
+      for (int i = 0; i < 4; i++) {                                    // the layers' scroll (10 bits)
+        int dh = wrapDiff(g.hofs[i], h->hofs[i], 10), dv = wrapDiff(g.vofs[i], h->vofs[i], 10);
+        if (dh > reach || dh < -reach || dv > reach || dv < -reach) { if (dh || dv) cut = 1; continue; }
+        if (dh || dv) moved = 1;
+        g.hofs[i] = (uint16_t)((g.hofs[i] - lerpBack(dh, t)) & 0x3FF) | (g.hofs[i] & ~0x3FF);
+        g.vofs[i] = (uint16_t)((g.vofs[i] - lerpBack(dv, t)) & 0x3FF) | (g.vofs[i] & ~0x3FF);
+      }
+      if ((g.r[0x05] & 7) == 7) {                                      // mode 7: the matrix, its centre and its scroll (13 bits)
+        int ok = 1, d[8];
+        for (int i = 0; i < 8; i++) {
+          d[i] = i < 4 ? g.m7[i] - h->m7[i] : wrapDiff(g.m7[i], h->m7[i], 13);
+          int lim = i < 4 ? 0x100 : reach;
+          if (d[i] > lim || d[i] < -lim) ok = 0;
+        }
+        if (ok) for (int i = 0; i < 8; i++) { if (d[i]) moved = 1; g.m7[i] = (int16_t)(g.m7[i] - lerpBack(d[i], t)); }
+        else cut = 1;
+      }
+      for (int i = 0x26; i <= 0x29; i++) {                             // the windows' edges
+        int d = g.r[i] - h->r[i];
+        if (d && d <= reach && d >= -reach) { moved = 1; g.r[i] = (uint8_t)(g.r[i] - lerpBack(d, t)); }
+      }
+      g_seqPicBetweenStat[cut ? 2 : moved ? 1 : 0]++;
+    }
+    regs[line] = g;
+    regsPut(q, &g); q->oamAdr = g.oamAdr;
+    linePrep(q, &Ls[line], line);
+  }
+  linesAtOnce(q, Ls, regs, mid);
+  const int W = 256 + 2 * cur->side;
+  for (int y = 0; y < 224; y++) memcpy(out + ((size_t)y * W + cur->side) * 3, mid + (size_t)y * 256 * 3, 256 * 3);
+  g_seqPicWideSide = saveSide; g_seqPicWideSkip = saveSkip; g_seqPicWideSkipModes = saveModes; g_seqPicWideSubTexture = saveTex;
+  g_seqPicWideOut = saveOut; g_seqPicArt = saveArt; g_seqPicRec = saveRec;
+  return 1;
 }
 
 // ---- A stage's data ports ----

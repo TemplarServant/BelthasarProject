@@ -134,6 +134,9 @@ is still a derivation of its own tasks plus whatever the PPU is doing while they
 
 ## 5. What is left, in the order the attract walks it
 
+> **Stale (2026-12-12, [marker_census.md](marker_census.md)):** every entry the story reaches is native now; ROADMAP G1a
+> item (1) is the current word. The table below is the record of 2026-10.
+
 | entry | what it needs | notes |
 |---|---|---|
 | 1 | ⭐ **DONE** — section 6 | 0 px against the oracle on all five pages |

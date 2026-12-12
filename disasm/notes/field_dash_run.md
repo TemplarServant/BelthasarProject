@@ -59,8 +59,14 @@ keyboard's X is pad B; a drive's `CT_RUN=1` ORs B (0x001) into the word on every
 
 ## Open questions
 
-- The d-pad itself still comes from the host keys / `wsDx` in that block, not from the latched `$00F9`; they agree
-  frame for frame under the port's input convention, but the ROM reads `$00F9`.
+None left here.
+
+- CLOSED 2026-12-12 (ROADMAP F7): the d-pad is the latched `$00F9 & 0F` through C0/8902's sixteen entries
+  (1 = 8925 right, 2 = 8944 left, 4 = 8982 down, 8 = 8963 up, 5 = 89A1, 6 = 89D2, 9 = 8A07, A = 8A3C the diagonals;
+  0, 3, 7, B, C, D, E, F = 8924, an RTS). Every nibble with an opposed pair is the RTS: the lead stands. The host's
+  keys gave Right priority over Left and Down over Up, which a keyboard can hold and a d-pad cannot. Measured:
+  `dash_run_cmp.py opposed` (Left+Right 20 frames, then Left 20; `CT_HOLDBTN=100@5:20` adds Right on the port's side):
+  0 frames differ on `$1802 $1882 $1D32 $1682 $00F8 $00F9`.
 
 ## The head-shake tests the lead's own index (2026-11-17)
 

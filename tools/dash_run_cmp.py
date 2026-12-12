@@ -8,10 +8,11 @@ disasm/notes/field_dash_run.md. The run is C0/8925 `LDA $00F8 / BIT #02` (C0/88E
 C2/8555) and its bit 1 is `AND $2996 / CMP $2996` -- the Config screen's Dash row (C2/C2E8), factory map B (C2/FCA9).
 Each drive runs the same buttons on both sides (the cartridge on `--monitor`, the port on CT_FIELD_MEMMON from the same
 WRAM) and compares, every frame, the lead's words $1802/$1882, its velocity $1D32/$1D33, its anim mode $1682 and the
-latched $00F8:
+latched $00F8 and $00F9 (the d-pad nibble C0/88EE dispatches on):
 
   hold    party3_field: B+Left 30 frames, then Left alone 30 -- run, then walk (the keyboard's X is pad B).
   ctrun   the same field driven by CT_RUN=1 + `r:30` (the headless hook: B held while the drive holds a direction).
+  opposed Left+Right 20 frames, then Left alone 20: C0/8902's entry 3 is C0/8924, an RTS -- the lead stands, then walks.
   remap   $2996 poked to 04 (Dash on Y) on both sides: Y+Left 30, then B+Left 30 -- Y runs and B walks.
 
 Per drive:
@@ -30,13 +31,14 @@ CT = os.path.join(ROOT, 'build', 'ct.exe')
 FIELD = os.path.join(ROOT, 'build', 'Belthasar.exe')
 OUT = os.path.join(ROOT, 'build', '_dashrun')
 
-WATCH = [('1802', 2), ('1882', 2), ('1D32', 2), ('1682', 1), ('00F8', 1)]
+WATCH = [('1802', 2), ('1882', 2), ('1D32', 2), ('1682', 1), ('00F8', 1), ('00F9', 1)]
 STATE, SEED, SCENE = 'saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130
 # name: (pokes {flat: value}, oracle --btnscript, port --walkscript, port env, frames). The port's frame N carries the
 # cartridge's pad of frame N-1 (the oracle's `0:4` against the port's `n:5`, as door_list_cmp.py drives it).
 DRIVES = {
     'hold': ({}, '0:4,41:30,40:30,0:10', 'n:5,l:60,n:10', {'CT_HOLDBTN': '08@5:30'}, 72),
     'ctrun': ({}, '0:4,81:30,0:10', 'n:5,r:30,n:10', {'CT_RUN': '1'}, 42),
+    'opposed': ({}, '0:4,c0:20,40:20,0:10', 'n:5,l:40,n:10', {'CT_HOLDBTN': '100@5:20'}, 52),
     'remap': ({0x2996: 0x04}, '0:4,42:30,41:30,0:10', 'n:5,l:60,n:10', {'CT_HOLDBTN': '04@5:30,08@35:30'}, 72),
 }
 

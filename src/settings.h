@@ -26,7 +26,9 @@ enum { CT_SCALE_FIT = 0, CT_SCALE_INTEGER = 1, CT_SCALE_STRETCH = 2,
        CT_SCALE_OVERSCAN = 3 };   // a mod: the integer factor that fills the height, the edges the boxes never use cut (field.c)
 enum { CT_ASPECT_PIXEL = 0, CT_ASPECT_4_3 = 1 };          // 256x224 square pixels (8:7) / a 4:3 television
 enum { CT_SYNC_FRAME_PERFECT = 0, CT_SYNC_FREE = 1 };
-enum { CT_WIDE_OFF = 0, CT_WIDE_16_9 = 1, CT_WIDE_16_10 = 2, CT_WIDE_21_9 = 3 };
+enum { CT_WIDE_OFF = 0, CT_WIDE_16_9 = 1, CT_WIDE_16_10 = 2, CT_WIDE_21_9 = 3,
+       CT_WIDE_DISPLAY = 4 };  // the display's: W x H SNES pixels from the screen (k = floor(height / 224), H = height / k,
+                               //   W = width / k), shown at k with no border; the lines past the 224 are black for now (R1)
 
 typedef struct CtSettings {
   // video
@@ -45,6 +47,10 @@ typedef struct CtSettings {
   int sceneAdjust;              // a mod, with the widescreen: art direction for the wide picture -- new art past the edge of
                                 //   a scene drawn for 256 columns (scene_art.h), Magus's castle's sky drawn higher
   int vsync;
+  int displaySync;              // a mod: with VSync on a screen of about 60 Hz, the game's frames follow the screen's refresh
+                                //   (one frame a refresh; the game and its sound run at the screen's exact rate, a fraction of
+                                //   a percent off 60) and not the host's own 60 Hz clock, which a screen a little faster or
+                                //   slower turns into a repeated or dropped frame now and then; off = the own clock
   int backend;                  // present.h CT_BACKEND_*: SDL_Renderer / OpenGL / Vulkan (next start)
   char renderDriver[32];        // SDL_Renderer driver ("" = SDL's choice; "direct3d", "direct3d11", "opengl", "software")
   // sound

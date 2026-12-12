@@ -51,7 +51,6 @@
 #include "datapack.h"    // data-free build: the tables below come from the pack
 #endif
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
-#include "tables/battle_hud.h"  // battle HUD strip (battle_hud_render.md)
 #include "tables/battle_stance.h"  // battle-entry stance OBJs (battle_stance.md)
 #include "tables/battle_hetake.h"  // forest scenario: Hetake sprites (battle_scenario2.md)
 #include "oam.h"            // CtActorScreenCoords
@@ -113,9 +112,21 @@ static int    g_hostSkipPresent = 0;    // a whole frame behind: this pass's pre
 static double g_hostSkipLate = 0.0;     // ...how late the pass that chose the skip ended
 static long   g_hostPresentSkips = 0, g_hostReanchors = 0;   // CT_AUDIO_PACE reports these
 static double g_hostDroppedMs = 0.0;
+// CT_PACE_SIM=<hz>[,lock] (check): the host clock on a virtual time line, for the pace's own logic -- no real waiting, the
+// same numbers on any machine. The clock reads a counter that only the pace moves: a sleep adds its milliseconds, each
+// present adds a pass's work (3 ms) and then waits for the next refresh of a screen of <hz>, as a VSync'd swap does.
+// `,lock` turns the mod "follow the screen's refresh" on (settings.h displaySync) for the run. With CT_PACE_LOG.
+static double g_simHz = -1.0, g_simNow = 1000.0; static int g_simLock = 0;
+static double hostSimHz(void) {
+  if (g_simHz < 0) { const char* e = getenv("CT_PACE_SIM"); g_simHz = e ? atof(e) : 0.0; if (g_simHz < 1.0) g_simHz = 0.0;
+                     g_simLock = e && strstr(e, ",lock") != NULL; }
+  return g_simHz;
+}
 static double hostNowMs(void) {
+  if (hostSimHz() > 0) return g_simNow;
   return (double)SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency();
 }
+static void hostSleepMs(Uint32 d) { if (hostSimHz() > 0) g_simNow += d ? (double)d : 0.05; else SDL_Delay(d); }
 // CT_HOST_TRACE=1 (debug): a stderr line per pass that ends a whole frame or more behind, per re-anchor, and per
 // audio block the level gate drops.
 static int hostTrace(void) {
@@ -124,6 +135,51 @@ static int hostTrace(void) {
   return tr;
 }
 static double g_hostWorkT = -1.0;       // (CT_HOST_TRACE=2: where the last pace ended -- a pass's work starts there)
+// ---- The screen's refresh as the clock (a mod: settings.h displaySync; disasm/notes/host_display_sync.md) ----
+// hostSwap is the paced loops' present: it notes when the swap came back, which under VSync is a refresh of the screen.
+// CT_FAKE_VSYNC_HZ=<hz> (probe): a display for a machine without one -- the swap then waits for the next refresh of a screen
+// of that rate, as a VSync'd swap does. CT_PACE_LOG=<path> (probe): a line per paced frame, `frame ms presented locked queue
+// ratio work present` (the engine frame, the time its present came back or the pace began, 1 if it was presented, 1 while the
+// mod holds the clock, the sound queue in bytes, the sound's resampling ratio, the pass's work before its present and the
+// present call's own time in ms -- the latter holds the wait for the refresh on a real VSync'd screen, not on the probe's);
+// tools/pace_judder.py reads it.
+static double g_swapRetMs = -1.0; static int g_swapDone = 0, g_swapHz = 60;   // (Hz: the screen's rate as SDL names it)
+static int hostRefreshHz(CtPresenter* pr);
+static int g_dispSyncOn = 0;            // the mod holds the clock this frame
+static double g_dispSyncPeriod = HOST_FRAME_MS;   // ...and the screen's refresh period as the presents measure it (ms)
+static long g_paceQueueB = 0; static double g_paceRatio = 1.0;   // (the log's: the sound queue, the ratio)
+static double hostFakeVsyncHz(void) {
+  static double hz = -1.0;
+  if (hz < 0) { const char* e = getenv("CT_FAKE_VSYNC_HZ"); hz = e ? atof(e) : 0.0; if (hz < 1.0) hz = 0.0; }
+  return hz;
+}
+static double g_paceEndMs = -1.0, g_swapWorkMs = 0.0, g_swapOwnMs = 0.0;   // (the log's: a pass's work before its present,
+static void hostSwap(CtPresenter* pr) {                                    //  and the present call's own time)
+  if (hostSimHz() > 0) {                 // the check's virtual screen: the pass's work, then the next refresh
+    g_simNow += 3.0; g_swapWorkMs = 3.0; g_swapOwnMs = 0.0;
+    const double per = 1000.0 / g_simHz;
+    g_simNow = (floor(g_simNow / per) + 1.0) * per;
+    g_swapRetMs = g_simNow; g_swapDone = 1; g_swapHz = (int)(g_simHz + 0.5);
+    return;
+  }
+  { double t = hostNowMs(); g_swapWorkMs = g_paceEndMs >= 0 ? t - g_paceEndMs : 0.0;
+    CtPresentSwap(pr);
+    g_swapOwnMs = hostNowMs() - t; }
+  double hz = hostFakeVsyncHz();
+  if (hz > 0) {                          // the next refresh of the probe's screen
+    static double a = -1.0; double now = hostNowMs(), per = 1000.0 / hz;
+    if (a < 0) a = now;
+    double next = a + (floor((now - a) / per) + 1.0) * per;
+    while (hostNowMs() < next) { }       // (spun, not slept: a sleep that wakes late would be a refresh this screen never had)
+  }
+  g_swapRetMs = hostNowMs(); g_swapDone = 1; g_swapHz = hz > 0 ? (int)(hz + 0.5) : hostRefreshHz(pr);
+}
+static void hostPaceLog(double ms, int presented) {
+  static FILE* f; static int tried;
+  if (!tried) { tried = 1; const char* e = getenv("CT_PACE_LOG"); if (e && *e) f = fopen(e, "w"); }
+  if (f) { fprintf(f, "%ld %.3f %d %d %ld %.6f %.2f %.2f\n", g_hostFrames, ms, presented, g_dispSyncOn, g_paceQueueB, g_paceRatio,
+                   presented ? g_swapWorkMs : 0.0, presented ? g_swapOwnMs : 0.0); fflush(f); }
+}
 static void hostPaceDo(void);
 static void hostPace(void) {             // called once per engine frame, after its present
   // CT_HOST_TRACE=2 (debug): also a line per pass whose own work (logic, picture, present; not the sleep) took
@@ -136,12 +192,62 @@ static void hostPace(void) {             // called once per engine frame, after 
     if (work > thr) fprintf(stderr, "host: frame %ld work %.1f ms\n", g_hostFrames + 1, work);
   }
   hostPaceDo();
-  g_hostWorkT = hostNowMs();
+  g_hostWorkT = g_paceEndMs = hostNowMs();
+}
+// The mod's clock. While the presents come back a refresh apart at about 60 Hz (45 in a row inside 59.25-60.75 Hz), the
+// refresh is the clock: no sleep to the own deadline, and the own clock is moved to follow (T0), so leaving is seamless. A
+// present that took two refreshes or more (the pass's work ran over one) is paid back by passes without a present, as the
+// own clock pays a late frame; presents that come back too soon three times (the swap is not waiting: VSync refused by the
+// driver, a window off screen) hand the clock back -- for 5 s the first time, for the run's rest the second. A pass that
+// presented nothing of its own accord (not a paid-back one) is timed by the own clock, which has followed.
+static int hostDisplaySync(double now) {
+  static double lastRet = -1.0, holdOff = 0.0; static int steady = 0, fast = 0, debt = 0, failed = 0, mySkip = 0;
+  const int presented = g_swapDone; g_swapDone = 0;
+  const double iv = (presented && lastRet >= 0) ? g_swapRetMs - lastRet : -1.0;
+  lastRet = presented ? g_swapRetMs : -1.0;
+  const int want = ((g_hostInteractive && CtSettingsGet()->displaySync && (CtSettingsGet()->vsync || hostFakeVsyncHz() > 0)) ||
+                    (hostSimHz() > 0 && g_simLock)) && g_swapHz >= 59 && g_swapHz <= 61 && failed < 2;
+  const int skipped = mySkip; mySkip = 0;
+  const double lo = 1000.0 / 60.75, hi = 1000.0 / 59.25;
+  if (!want) { g_dispSyncOn = 0; steady = fast = debt = 0; return 0; }
+  if (iv >= lo && iv <= hi) { steady++; g_dispSyncPeriod += (iv - g_dispSyncPeriod) * (steady < 45 ? 0.1 : 0.01); }
+  else if (iv >= 0) { steady = 0; if (!g_dispSyncOn) g_dispSyncPeriod = HOST_FRAME_MS; }
+  if (!g_dispSyncOn) {
+    if (steady < 45 || now < holdOff) return 0;
+    g_dispSyncOn = 1; fast = debt = 0;
+    if (hostTrace()) fprintf(stderr, "host: frame %ld -- the screen's refresh takes the clock\n", g_hostFrames);
+  }
+  if (iv >= 0 && iv < lo) { if (++fast >= 3) {
+      g_dispSyncOn = 0; steady = 0; holdOff = now + 5000.0; failed++;
+      if (hostTrace()) fprintf(stderr, "host: frame %ld -- presents %.1f ms apart, the own clock again\n", g_hostFrames, iv);
+      return 0; } }
+  else if (iv >= 0) fast = 0;
+  if (!presented && !skipped) return 0;
+  // A refresh missed (the pass's work ran over it) is told on the screen's own timeline, not by the time between two
+  // presents: `due` is when this present was to come back, a refresh after the last and pulled a tenth toward each one that
+  // comes back near it. A thread that merely woke late (under three quarters of a refresh) missed nothing.
+  { static double due = -1.0;
+    if (presented) {
+      if (due < 0 || iv < 0 || iv > HOST_STALL_MS) due = g_swapRetMs;
+      else {
+        due += g_dispSyncPeriod;
+        int missed = (int)floor((g_swapRetMs - due) / g_dispSyncPeriod + 0.25);
+        if (missed > 0) { debt += missed; due += missed * g_dispSyncPeriod; if (debt > 6) debt = 0; }
+        due += (g_swapRetMs - due) * 0.1;
+      }
+    } else if (!skipped) due = -1.0; }
+  g_hostFrames++;
+  g_hostT0 = now - (double)g_hostFrames * HOST_FRAME_MS;   // (the own clock follows)
+  g_hostSkipPresent = mySkip = debt > 0; if (debt > 0) debt--;
+  return 1;
 }
 static void hostPaceDo(void) {
   double now = hostNowMs();
   if (g_hostT0 < 0) g_hostT0 = now;
-  g_hostFrames++;
+  { const int presented = g_swapDone; const double at = presented ? g_swapRetMs : now;
+    if (hostDisplaySync(now)) { hostPaceLog(at, presented); return; }
+    g_hostFrames++;
+    hostPaceLog(at, presented); }
   double due = g_hostT0 + (double)g_hostFrames * HOST_FRAME_MS;
   // CT_HOST_TIMER_MS=<q> (debug): round every sleep up to a multiple of q ms, the coarse timer a minimised window
   // gets on Windows 11 (15.6 ms). The passes after an oversleep must pay it back.
@@ -153,7 +259,7 @@ static void hostPaceDo(void) {
       if (rem <= 0) break;
       Uint32 d = rem > 2.0 ? (Uint32)(rem - 1.0) : 0;
       if (timerQ > 0 && d > 0) d = (d + (Uint32)timerQ - 1) / (Uint32)timerQ * (Uint32)timerQ;
-      SDL_Delay(d);
+      hostSleepMs(d);
     }
     g_hostSkipPresent = 0;
     return;
@@ -179,10 +285,39 @@ static void hostPaceDo(void) {
   g_hostSkipLate = late;
   if (tr && g_hostSkipPresent) fprintf(stderr, "host: frame %ld late %.1f ms -- next present skipped\n", g_hostFrames, late);
 }
+// The sound while the screen's refresh is the clock (the mod above): a frame's 800 samples are made once a refresh, so a
+// screen at 59.94 Hz makes 47952 a second for a device that plays 48000. Each frame's block is stretched or shrunk (linear,
+// the phase carried across blocks) by the measured refresh period over the 60 Hz frame -- at most 1.25%, the lock's own
+// range -- and by up to 0.3% more toward a queue of four frames, the queue's level smoothed over about a second since the
+// device takes it in 2048-sample bites. Past eight frames a block is dropped, as the own clock's gate does.
+static void hostSyncSound(SDL_AudioDeviceID dev, int16_t* in, int n, Uint32 q, int frameNo) {
+  static double qEma = -1.0, pos = 0.0; static int16_t last[2]; static int16_t out[(960 + 16) * 2];
+  const double target = (double)n * 4 * 4;
+  if (qEma < 0) qEma = (double)q;
+  qEma += ((double)q - qEma) * 0.02;
+  double lvl = (target - qEma) / target * 0.01;
+  if (lvl > 0.003) lvl = 0.003; if (lvl < -0.003) lvl = -0.003;
+  double ratio = g_dispSyncPeriod / HOST_FRAME_MS * (1.0 + lvl);
+  g_paceRatio = ratio;
+  { const CtSettings* st = CtSettingsGet();
+    if (st->mute || st->volume < 100) { int g = st->mute ? 0 : st->volume; for (int i = 0; i < n * 2; i++) in[i] = (int16_t)(in[i] * g / 100); } }
+  const double step = 1.0 / ratio; int m = 0;
+  while (pos < (double)n && m < 960 + 16) {
+    int i = (int)pos; double fr = pos - i;
+    const int16_t* a = i ? in + (i - 1) * 2 : last; const int16_t* b = in + i * 2;
+    out[m * 2] = (int16_t)(a[0] + (b[0] - a[0]) * fr); out[m * 2 + 1] = (int16_t)(a[1] + (b[1] - a[1]) * fr);
+    m++; pos += step;
+  }
+  pos -= (double)n; last[0] = in[(n - 1) * 2]; last[1] = in[(n - 1) * 2 + 1];
+  if (q <= (Uint32)n * 4 * 8) SDL_QueueAudio(dev, out, (Uint32)m * 4);
+  else if (hostTrace()) fprintf(stderr, "host: frame %d audio block dropped by the level gate (queue %u B)\n", frameNo, (unsigned)q);
+}
 // Picture placement (settings.h): fit (letterboxed), integer (the largest whole multiple of the lines) or stretched,
 // at square pixels (8:7) or 4:3. Only an interactive run (g_hostInteractive) places it; a headless one copies the
 // full target under the logical size.
 int g_hostInteractive = 0;
+static int g_hostOutW, g_hostOutH;       // the output's size as the last draw found it
+static int hostDisplayPic(int* W, int* H);
 // Free sync mode (a mod: settings.h `sync`, the F1 overlay's Sync tab): waits that exist only because the SNES's CPU,
 // SPC or DMA was busy (song uploads that park the field's scripts or the battle's boot and exit, a location load, the
 // reload after the menu, the overworld's inline sound JSL) cost no frames. The scripts, fades and designed waits are
@@ -199,6 +334,9 @@ static void hostDstRect(CtPresenter* pr, SDL_Rect* r) {
   int ow = CAMW, oh = CAMH;
   CtPresentOutputSize(pr, &ow, &oh);
   const CtSettings* st = CtSettingsGet();
+  g_hostOutW = ow; g_hostOutH = oh;                 // (what "the display's" picture is sized from)
+  { int dw, dh, dk = hostDisplayPic(&dw, &dh);      // the display's picture: W x H at its whole factor, centred
+    if (dk) { g_overscanCutBottom = 0; r->w = dw * dk; r->h = dh * dk; r->x = (ow - r->w) / 2; r->y = (oh - r->h) / 2; return; } }
   int pw = hostWideW();                             // the picture's width (the widescreen's, else 256)
   double par = st->aspect == CT_ASPECT_4_3 ? 7.0 / 6.0 : 1.0;
   double aw = (double)pw * par, ah = (double)CAMH;
@@ -264,7 +402,8 @@ static void hostApplyVideo(CtPresenter* pr) {
 #ifdef __APPLE__
   int aspectW = hostWideW(), aspectH = CAMH;
   if (st->aspect == CT_ASPECT_4_3) { aspectW *= 7; aspectH *= 6; }
-  CtMacSetWindowAspect(win, st->fullscreen ? 0 : aspectW, st->fullscreen ? 0 : aspectH);
+  { const int freeAspect = st->fullscreen || st->widescreen == CT_WIDE_DISPLAY;   // (the display's picture: any shape)
+    CtMacSetWindowAspect(win, freeAspect ? 0 : aspectW, freeAspect ? 0 : aspectH); }
 #endif
   int fsNow = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP;
   if (st->fullscreen != fsNow) SDL_SetWindowFullscreen(win, st->fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
@@ -649,21 +788,24 @@ static int fieldTileFetch(uint8_t* ram, uint8_t* b0, uint8_t* b1, uint8_t* b2) {
 // probe at $66=$80 / $68=$FF, runs the shape decode C0/9AD3 and copies $5E into $1D34 (9E20/9E22), so a ladder's tile
 // mode does not survive a door. The plane $0155 and the PCs' OAM pairs $0C00/$0C01 go through CtSceneArrivalPriorities.
 // With no collision plane the 9E20 store is never reached: $1D34 stays clear. disasm/notes/field_ladder_anim.md.
-static void fieldArrivalTileMode(const Coll* c, double px, double py, CtScene* vm) {
+// Returns the plane C0/9DF8-9DFE stores in $0155 (`LDA $6A / BNE / LDA #01`), or -1 where the store is not reached
+// (no collision plane, a tile off the map): the load's own 01 (C0/0C4C) stands.
+static int fieldArrivalTileMode(const Coll* c, double px, double py, CtScene* vm) {
   uint8_t* d = g_collRam + 0x1D00;
   d[0x34] = 0;
-  if (!c || !c->shp) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return; }
+  if (!c || !c->shp) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return -1; }
   g_fc = c; g_fcWram = vm ? CtSceneMem7E(vm) : NULL; fieldCollMasks(d, c);
   int X = ((int)(px * 16.0 + 0.5)) & 0xFFFF;              // the lead's words $1800/$1880 (px, py = word/16);
   int Y = ((int)(py * 16.0 + 0.5)) & 0xFFFF;              //   their high bytes = the arrival tile $0102/$0103
   d[0x67] = (uint8_t)(X >> 8); d[0x69] = (uint8_t)(Y >> 8);   // the tile the fetch hook reads
   d[0x66] = 0x80; d[0x68] = 0xFF;                         // 9DED LDA #80 / STA $66 ; 9DF1 LDA #FF / STA $68
   uint8_t b0 = 0, b1 = 0, b2 = 0;
-  if (fieldTileFetch(g_collRam, &b0, &b1, &b2)) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return; }   // off-map
+  if (fieldTileFetch(g_collRam, &b0, &b1, &b2)) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return -1; }   // off-map
   d[0x58] = b0; d[0x5A] = b1; d[0x5C] = b2;
   CtCollisionShapeDecode(g_collRam);                      // 9DF5 JSR C0/9AD3
   CtSceneArrivalPriorities(vm, 1, d[0x6A], d[0x6E], d[0x6F]);   // 9DF8-9E1D: $0155 and the three PCs' OAM priority pairs
   d[0x34] = d[0x5E];                                      // 9E20 LDA $5E / 9E22 STA $1D34
+  return d[0x6A] ? d[0x6A] : 1;                           // 9DF8-9DFE
 }
 
 // One frame of player movement through the engine's controller (C0/881E CtPlayerControl): seed from the momentum
@@ -831,8 +973,25 @@ static int g_seqWideW;
 static uint8_t g_motPic[FIELD_WMAX * CAMH * 3];  // the picture as the compositor left it, before the overlays
 // The picture's width under the option: 224 lines at the aspect, with the pixel the picture options give (square, or the
 // 4:3 television's 7:6). 256 = off, and always headless.
+// "The display's" (settings.h CT_WIDE_DISPLAY; docs/ROADMAP.md R1): the picture's size in SNES pixels from the output's
+// (the window's or the screen's, as the last draw found it) -- the largest whole factor k that fits 224 lines, then W = width
+// / k (even, the 256 the least, FIELD_WMAX the most) and H = height / k lines (under 448). Returns k, or 0 when the option
+// is off, the run is headless or the output is smaller than the SNES's picture.
+static int hostDisplayPic(int* W, int* H) {
+  const CtSettings* st = CtSettingsGet();
+  if (!g_hostInteractive || st->widescreen != CT_WIDE_DISPLAY || g_hostOutH < CAMH || g_hostOutW < CAMW) return 0;
+  int k = g_hostOutH / CAMH;
+  while (k > 1 && g_hostOutW / k < CAMW) k--;
+  int w = (g_hostOutW / k) & ~1, h = g_hostOutH / k;
+  if (w > FIELD_WMAX) w = FIELD_WMAX;
+  if (W) *W = w; if (H) *H = h;
+  return k;
+}
+// The picture's height: 224, or the display's lines under that option (the game's 224 in its middle).
+int hostPicH(void) { int h = CAMH; return hostDisplayPic(NULL, &h) ? h : CAMH; }
 int hostWideW(void) {
   const CtSettings* st = CtSettingsGet();
+  { int w = CAMW; if (hostDisplayPic(&w, NULL)) return w; }
   if (!g_hostInteractive || st->widescreen <= CT_WIDE_OFF || st->widescreen > CT_WIDE_21_9) return CAMW;
   static const double ar[] = { 0.0, 16.0 / 9.0, 16.0 / 10.0, 21.0 / 9.0 };
   double par = st->aspect == CT_ASPECT_4_3 ? 7.0 / 6.0 : 1.0;
@@ -855,7 +1014,22 @@ static const uint8_t* hostFitWidth(const uint8_t* img, int* w) {
 // its owners. At 1x (the default, and always headless) it is the composed frame itself.
 static uint8_t* g_hostPic; static size_t g_hostPicN;
 static const uint8_t* g_hostLastUp; static int g_hostLastUpW, g_hostLastUpH;   // what went to the screen last (F5's picture)
+// The game's 224 lines (at the internal scale h / 224) in the middle of the picture's own height (hostPicH): black above
+// and below until something draws there (R2). The picture itself when the height is the game's.
+static const uint8_t* hostPadH(const uint8_t* pic, int w, int* h) {
+  static uint8_t* tall; static size_t tallN;
+  const int H = hostPicH(), k = *h / CAMH;
+  if (H <= CAMH || k < 1 || *h != CAMH * k) return pic;
+  const size_t n = (size_t)w * H * k * 3, row = (size_t)w * 3, top = (size_t)((H - CAMH) / 2) * k;
+  if (tallN < n) { free(tall); tall = (uint8_t*)malloc(n); tallN = tall ? n : 0; }
+  if (!tall) return pic;
+  memset(tall, 0, n);
+  memcpy(tall + top * row, pic, (size_t)*h * row);
+  *h = H * k;
+  return tall;
+}
 static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
+  pic = hostPadH(pic, w, &h);
   CtPresentSetPicSize(pr, w, h); CtPresentUpload(pr, pic);
   g_hostLastUp = pic; g_hostLastUpW = w; g_hostLastUpH = h;
 }
@@ -863,6 +1037,13 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
 // draws it itself at the options -- the mode-7 pendulum past the 256 columns (the widescreen), at k x, and between two
 // frames with the matrix interpolated. g_hostTi is that frame's machine; g_hostTiPrev the latch the frame before it drew.
 static const CtTitleIntro* g_hostTi;
+// A sequence stage's picture between two frames (the frames between, a mod; seq_pic.h CtSeqPicBetween): the records of this
+// frame and the one before, the stage's memories, and whether this frame's picture is one the drawer reproduces (it redrew
+// it at t = 256 and got the frame, byte for byte -- else the frame is shown still, as before).
+static CtSeqPicRec g_seqRecs[2]; static int g_seqRecIdx;
+static const CtSeqPic* g_hostSeqMem; static int g_hostSeqOk;
+static uint8_t g_hostSeqBuf[FIELD_WMAX * CAMH * 3];
+static const CtSeqPicRec* hostSeqPrev(void) { return &g_seqRecs[g_seqRecIdx ^ 1]; }   // (not valid when that present drew no stage)
 static struct CtTiLatch g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
 static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t, int interp) {
   int k = g_hostInteractive ? CtSettingsGet()->renderScale : 1;
@@ -877,6 +1058,10 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
       hostUpload(pr, g_hostPic, W * k, CAMH * k);
       return;
     }
+  }
+  if (g_hostSeqOk && t < 256 && g_hostSeqMem &&     // a stage's picture between its two frames (whole pixels)
+      CtSeqPicBetween(g_hostSeqMem, &g_seqRecs[g_seqRecIdx], hostSeqPrev(), t, g_hostSeqBuf)) {
+    fb = g_hostSeqBuf; w = CAMW + 2 * g_seqRecs[g_seqRecIdx].side;
   }
   fb = hostFitWidth(fb, &w);
   if (k == 1) { hostUpload(pr, fb, w, CAMH); return; }
@@ -1038,6 +1223,58 @@ static void hostDebugPictures(int n) {
 }
 static int g_presentFrame0 = 0;                   // the first present's number: the main loop's first frame (the attract
                                                   //   vehicle's -27), so the probes below name the frames as CT_SHOTS does
+// This present's frame as a stage's picture: is it the one the stage's compositor recorded (CtSeqPicBetween at t = 256 gives
+// the frame shown)? CT_SEQBETWEENCHECK=1 (check; =2 lists the frames): the same question on every stage frame of a headless
+// run, and what the drawer does between -- at exit, `seqbetween: N stage frames, D differ at t=256; M moved between (K of
+// them back on the previous frame at t=0); lines still S, moved V, past the reach C`.
+static int g_seqChk = -1; static long g_seqChkN, g_seqChkBad, g_seqChkMoved, g_seqChkBack;
+static void hostSeqReport(void) {
+  printf("seqbetween: %ld stage frames, %ld differ at t=256; %ld moved between (%ld of them back on the previous frame at t=0); "
+         "lines still %ld, moved %ld, past the reach %ld\n", g_seqChkN, g_seqChkBad, g_seqChkMoved, g_seqChkBack,
+         g_seqPicBetweenStat[0], g_seqPicBetweenStat[1], g_seqPicBetweenStat[2]);
+}
+static void hostSeqFrame(const CtMotFrame* cur, const uint8_t* fb, int w, int interp, int frameNo) {
+  static uint8_t prevFb[FIELD_WMAX * CAMH * 3]; static int prevW; static long presentNo, prevNo = -9;
+  presentNo++;
+  if (g_seqChk < 0) { g_seqChk = getenv("CT_SEQBETWEENCHECK") ? atoi(getenv("CT_SEQBETWEENCHECK")) : 0; if (g_seqChk) atexit(hostSeqReport); }
+  const CtSeqPicRec* rc = &g_seqRecs[g_seqRecIdx];
+  g_hostSeqOk = 0;
+  if (!(interp || g_seqChk) || cur->valid || g_hostTi || !g_hostSeqMem || !rc->valid || w != CAMW + 2 * rc->side) return;
+  long stat[3]; memcpy(stat, g_seqPicBetweenStat, sizeof stat);
+  if (!CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), 256, g_hostSeqBuf)) return;
+  g_hostSeqOk = !memcmp(g_hostSeqBuf, fb, (size_t)w * CAMH * 3);
+  memcpy(g_seqPicBetweenStat, stat, sizeof stat);
+  if (!g_seqChk) return;
+  g_seqChkN++; if (!g_hostSeqOk) g_seqChkBad++;
+  if (!g_hostSeqOk && g_seqChk > 1) printf("seqbetween: f%d differs at t=256\n", frameNo);
+  if (g_hostSeqOk && hostSeqPrev()->valid) {
+    static uint8_t half[FIELD_WMAX * CAMH * 3];
+    CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), 128, half);
+    if (memcmp(half, fb, (size_t)w * CAMH * 3)) {
+      g_seqChkMoved++;
+      memcpy(stat, g_seqPicBetweenStat, sizeof stat);
+      CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), 0, half);
+      memcpy(g_seqPicBetweenStat, stat, sizeof stat);
+      int back = prevNo == presentNo - 1 && prevW == w && !memcmp(half, prevFb, (size_t)w * CAMH * 3);
+      if (back) g_seqChkBack++;
+      if (g_seqChk > 1) printf("seqbetween: f%d moved between%s\n", frameNo, back ? ", t=0 is the previous frame" : "");
+      { const char* d = getenv("CT_SEQBETWEEN_DUMP");            // (probe) <prefix>@<frame>: that frame's t = 0, 128 and the frame
+        if (d && strchr(d, '@') && atoi(strchr(d, '@') + 1) == frameNo) {
+          for (int q = 0; q < 3; q++) {
+            char path[600]; snprintf(path, sizeof path, "%.*s_t%d.ppm", (int)(strchr(d, '@') - d), d, q * 128);
+            if (q < 2) CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), q * 128, half);
+            FILE* pf = fopen(path, "wb");
+            if (pf) { fprintf(pf, "P6 %d %d 255 ", w, CAMH); fwrite(q < 2 ? half : fb, 1, (size_t)w * CAMH * 3, pf); fclose(pf); } }
+          memcpy(g_seqPicBetweenStat, stat, sizeof stat); } }
+    }
+  }
+  memcpy(prevFb, fb, (size_t)w * CAMH * 3); prevW = w; prevNo = presentNo;
+}
+// ...and the next frame's record: the other one, empty until a stage draws into it.
+static void hostSeqNext(int interp) {
+  g_seqRecIdx ^= 1; g_seqRecs[g_seqRecIdx].valid = 0;
+  g_seqPicRec = (interp || g_seqChk > 0) ? &g_seqRecs[g_seqRecIdx] : NULL;
+}
 static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   static int frameNo = INT_MIN;
   if (frameNo == INT_MIN) frameNo = g_presentFrame0;
@@ -1049,7 +1286,8 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
     if (ws && wsEvery > 0 && frameNo >= wsFrom && (frameNo - wsFrom) % wsEvery == 0) {    //   width), raw like CT_SHOTS
       char path[600]; snprintf(path, sizeof path, "%s_f%d.raw", ws, frameNo);
       FILE* f = fopen(path, "wb");
-      if (f) { uint32_t wh[2] = { (uint32_t)w, (uint32_t)CAMH }; fwrite(wh, 4, 2, f); fwrite(fb, 1, (size_t)w * CAMH * 3, f); fclose(f); } } }
+      if (f) { int ph = CAMH; const uint8_t* pp = hostPadH(fb, w, &ph);   // (at the picture's own height: the display's)
+               uint32_t wh[2] = { (uint32_t)w, (uint32_t)ph }; fwrite(wh, 4, 2, f); fwrite(pp, 1, (size_t)w * ph * 3, f); fclose(f); } } }
   { static int pt = -1; if (pt < 0) pt = getenv("CT_PRESENTTRACE") ? 1 : 0;   // CT_PRESENTTRACE=1: each present's number
     if (pt) printf("present: f%d w%d motion %d title %d\n", frameNo, w, motion, g_hostTi != NULL); }
   CtMotFrame* cur = &g_motBuf[g_motIdx];
@@ -1125,12 +1363,13 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
     }
     if (nc) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
-  if (g_hostSkipPresent) { g_hostPresentSkips++; hostUploadPictureAt(pr, fb, w, 256, 0); g_motIdx ^= 1; return; }
   int interp = hostInterp(pr), presents = 0;
+  hostSeqFrame(cur, fb, w, interp, frameNo - 1);
+  if (g_hostSkipPresent) { g_hostPresentSkips++; hostUploadPictureAt(pr, fb, w, 256, 0); g_motIdx ^= 1; hostSeqNext(interp); return; }
   if (getenv("CT_INTERP_TRACE") && atoi(getenv("CT_INTERP_TRACE")) > 1)
     fprintf(stderr, "interp: f%d valid %d t0 %.0f slot+%.1f ms\n", frameNo, cur->valid, g_hostT0,
             g_hostT0 >= 0 ? hostNowMs() - (g_hostT0 + (double)g_hostFrames * HOST_FRAME_MS) : 0.0);
-  if (interp && (cur->valid || g_hostTi) && g_hostT0 >= 0) {
+  if (interp && (cur->valid || g_hostTi || g_hostSeqOk) && g_hostT0 >= 0) {
     const CtSettings* st = CtSettingsGet();
     double slot = g_hostT0 + (double)g_hostFrames * HOST_FRAME_MS;   // this frame's due time (hostPace's)
     double cost = 0.0;                             // (the last frame between's draw and present)
@@ -1142,18 +1381,19 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
       if (presents && t0 + cost > slot + HOST_FRAME_MS) break;
       hostUploadPictureAt(pr, fb, w, tt <= 0 ? 0 : (int)(tt * 256.0), 1);
       g_interpMs += hostNowMs() - t0;
-      hostDrawPicture(pr); CtPresentSwap(pr); presents++;
+      hostDrawPicture(pr); hostSwap(pr); presents++;
       cost = hostNowMs() - t0;
       if (!st->vsync) SDL_Delay(1);
     }
   }
-  if (!presents) { hostUploadPictureAt(pr, fb, w, 256, interp); hostDrawPicture(pr); CtPresentSwap(pr); presents = 1; }
+  if (!presents) { hostUploadPictureAt(pr, fb, w, 256, interp); hostDrawPicture(pr); hostSwap(pr); presents = 1; }
   g_interpPresents += presents;
   if (++g_interpFrames % 300 == 0 && getenv("CT_INTERP_TRACE")) {
     fprintf(stderr, "interp: %.2f presents/frame, redraw %.2f ms/present (%d Hz, interp %d)\n",
             (double)g_interpPresents / 300.0, g_interpMs / (double)g_interpPresents, hostRefreshHz(pr), interp);
     g_interpPresents = 0; g_interpMs = 0; }
   g_motIdx ^= 1;                                   // the next frame records into the other one
+  hostSeqNext(interp);
 }
 // A sprite on the sub screen alone (scene.c CtFieldSceneMainScreen): per screen pixel, set each frame from the bake, 1 where
 // the main screen's top layer there has colour math, and that layer's colour before the math. drawSprite adds (subtracts,
@@ -2000,7 +2240,8 @@ static uint8_t* fieldReadLakeWram(const char* path) {
 
 // Where a prio-0/1 OBJ pixel loses to BG1/BG2, the map is what belongs there -- this is the source
 // to put back (the composed scene image plus the camera, so a sprite pixel maps to its map pixel).
-typedef struct { const uint8_t* base; int W, H, camX, camY, cw, ch; } CtStencilSrc;   // (W x H: the map, which wraps)
+typedef struct { const uint8_t* base; int W, H, camX, camY, cw, ch;   // (W x H: the map, which wraps)
+                 const uint8_t* lvl; } CtStencilSrc;   // lvl: the top BG pixel against the sprites on the screen OBJ is on (BG_OBJ_LVL), or NULL
 
 // The PPU's rules for one sprite's opaque pixels, shared by the asset drawer (drawSprite) and the OAM pass
 // (fieldOamDraw): `idx` (stride CT_SPR_W) inside `box` the colour indices, `pal` the 16 colours (RGB), `half` per pixel
@@ -2034,6 +2275,10 @@ static int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const u
           int mx = (sten->camX + px) % sten->W, my = (sten->camY + py) % sten->H;
           if (mx < 0) mx += sten->W;
           if (my < 0) my += sten->H;
+          // ...where a BG pixel beats it: the bake's level there is the lowest OBJ priority that wins the pixel (BG1 / BG2
+          // at priority 0 = 2, BG3 at priority 0 = 1, no BG pixel = 0), so a priority-1 pixel over BG3.0 or the backdrop,
+          // and a priority-0 one over the backdrop, is the sprite's (field_obj_unit_priority.md).
+          if (sten->lvl && sten->lvl[(size_t)my * sten->W + mx] <= p) goto shown;
           // (inside a window that leaves one of BG1 / BG2: that compose's pixel, bgWinPart)
           memcpy(fb + ((size_t)py * g_fw + px) * 3, (bgWinPart(px, py, sten->W, sten->H) ? g_bgWinPic : sten->base) + ((size_t)my * sten->W + mx) * 3, 3);
           if (front) front[(size_t)py * g_fw + px] = 0;
@@ -2042,6 +2287,7 @@ static int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const u
         }
         continue;
       }
+      shown:
       if (winClip && !win) continue;                       // clip-only (no stencil): just not drawn here
       if (g_objNoScreen && py >= 0 && py < CAMH && g_objNoScreenRow[py]) continue;   // OBJ on no screen that shows on this line
       if (g_objSubOn && px >= 0 && px < g_fw && py >= 0 && py < CAMH) g_objSubDone[(size_t)py * g_fw + px] = 0;
@@ -2327,7 +2573,7 @@ typedef struct {
   Coll C;
   CtScene* vm;
   const uint8_t* exits; int nexits;
-  double spawnX, spawnY; int spawnZ;
+  double spawnX, spawnY;
   int mx0, my0, mx1, my1;         // the scroll mask in px = the CAMERA bounds (engine $1D1A-$1D1D);
   int loc;                        // the location fieldLoad opened (the Steam margins' key, fieldWideExtPic)
 } Field;                          // a scene map holds many rooms -- the camera stays in this one
@@ -2914,6 +3160,8 @@ static uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, i
         if (sscanf(q, "%x@%u:%u", &mk, &f0, &ln) == 3 && (unsigned)frameNo >= f0 && (unsigned)frameNo < f0 + ln) {
           static const uint16_t SER[8] = { 0x008, 0x004, 0x002, 0x001, 0x800, 0x400, 0x200, 0x100 };   // $00F2 bit 0..7
           for (int k = 0; k < 8; k++) if (mk & (1u << k)) ob |= SER[k];
+          static const uint16_t DPAD[4] = { 0x080, 0x040, 0x020, 0x010 };   // bits 8..11 = $00F3 bit 0..3: R, L, Down, Up
+          for (int k = 0; k < 4; k++) if (mk & (0x100u << k)) ob |= DPAD[k];
         }
         while (*q && *q != ',') q++;  if (*q == ',') q++; } } }
   return ob;
@@ -3724,6 +3972,7 @@ static void stagePicOpen(void) {
   fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                  // (a stage writes VRAM of its own)
   fieldLowKnown(0x1000, 0x1000, 0);                                             // (...until it hands its image back)
   memset(&g_stagePic, 0, sizeof g_stagePic); CtSeqPicReset(&g_stagePic.p);
+  g_hostSeqMem = &g_stagePic.p;
   memcpy(g_stagePic.p.vram, g_fieldVram, sizeof g_stagePic.p.vram);
   if (getenv("CT_STAGEPIC_TRACE")) { long n = 0; for (int i = 0; i < 0x8000; i++) n += g_fieldVram[i] != 0;
     { const char* dp = getenv("CT_STAGEPIC_VRAMDUMP"); FILE* df = dp ? fopen(dp, "wb") : NULL; if (df) { fwrite(g_fieldVram, 2, 0x8000, df); fclose(df); } }
@@ -4717,7 +4966,8 @@ static int fieldTreasureMessage(int result, int itemId, int value, char* out, in
 }
 
 
-// The host's treasure box. The ROM's is C0/1F87's $0129 state machine feeding C2/0003 (not ported); what is ported is
+// The host's treasure box. The ROM's is C0/1F87's $0129 state machine (ported: ct_vm.c, the message box machine) feeding
+// the text engine C2/0003, whose field buffers are still the host's; what this file ports is
 // its content and lifecycle: the string from $DE:FF00, the result code in $012A, the $0154 bit 5 that selects that
 // table, and $0129 as the busy flag the probe reads (1DF4 LDA $29 / BNE ->1E09). The window, the auto position and the
 // typewriter are the field textbox's; the text is injected into it below.
@@ -4960,14 +5210,14 @@ static int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   if (hdr && hdr[10] != 0x80) { cx = (hdr[10] + hdr[12]) / 2; cy = (hdr[11] + hdr[13]) / 2; }
   // (x, y) = the lead's words / 16: C0/42B8's arm with the cold start's $0104 (= the facing, bits 2/3 clear, below)
   // writes $1800 = tile*256+$80 and $1880 = tile*256+$FF.
-  f->spawnX = cx * 16 + 8; f->spawnY = (cy * 256 + 0xFF) / 16.0; f->spawnZ = 1;
+  f->spawnX = cx * 16 + 8; f->spawnY = (cy * 256 + 0xFF) / 16.0;
   if (f->C.shp)
     for (int rad = 0; rad < (f->C.cw > f->C.ch ? f->C.cw : f->C.ch); rad++) {
       int done = 0;
       for (int ty = cy - rad; ty <= cy + rad && !done; ty++)
         for (int tx = cx - rad; tx <= cx + rad; tx++)
           if (tx >= 0 && ty >= 0 && tx < f->C.cw && ty < f->C.ch && f->C.shp[ty * f->C.cw + tx] == 0) {
-            f->spawnX = tx * 16 + 8; f->spawnY = (ty * 256 + 0xFF) / 16.0; f->spawnZ = f->C.zb[ty * f->C.cw + tx] & 3; done = 1; break;
+            f->spawnX = tx * 16 + 8; f->spawnY = (ty * 256 + 0xFF) / 16.0; done = 1; break;
           }
       if (done) break;
     }
@@ -5442,9 +5692,10 @@ static void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
   // clear (CD/0F23 `LDA #0F / JSR CD/3E3B`): loc 07D's demo tech pays it (`$0BD8 = 04`), loc 0AD's X-Strike does not.
   s[0x2C66] = s[0x0BD7]; s[0x2C67] = s[0x0BD8]; s[0x2C68] = 0; s[0x2C69] = 0; s[0x2C6A] = 0x02;
   s[0x2C6B] = s[0x0BDF]; s[0x2C6C] = s[0x0121]; s[0x2C6D] = 0; s[0x2C6E] = 0x09; s[0x2C6F] = 0;
-  // ---- C0/038F staging master. Ported: 041A/0430 (PCs) + 04ED/0557 (enemies) + the lead cell.
-  // Not ported: 039B (map-block stage around the camera), C0/2C41 (the accumulator tick), the $0153 pulse and the
-  // C0/EC60 frame waits. (C0/0918's object-page save is below.)
+  // ---- C0/038F staging master (`JSR 039B / JSR 041A / JSR 04ED / BRL 066D`). Ported: 041A/0430 (PCs), 04ED/0557
+  // (enemies), 066D's $2C56-$2C6F (above), 039B's collision windows (below; its tail C0/0409 runs on the module's tick 1)
+  // and the lead cell. C0/2C41 runs under the battle (battle.c battleFieldScrollTick). Not checked here: the $0153 pulse
+  // and the C0/EC60 frame waits, of which only the OBJ queue's flush is taken (below, before C0/0918's page save).
   for (int k = 0; k < 3; k++) {                      // PC records $29B0+5k (C0/0430)
     int po = -1;                                     // PC k = the object at party slot k ($1100 == k)
     for (int o = 0; o < nobj; o++) if (CtSceneActorMode(vm, o) == k) { po = o; break; }
@@ -6854,7 +7105,7 @@ int main(int argc, char** argv) {
     CtSceneActor(f.vm, 1, &pl, &sp, &ax, &ay, &fa);
     if (pl) { f.spawnX = ax; f.spawnY = ay; pfacInit = fa; }
   }
-  double px = f.spawnX, py = f.spawnY; int pz = f.spawnZ, pfac = pfacInit;
+  double px = f.spawnX, py = f.spawnY; int pz = 1, pfac = pfacInit;   // (pz: the load's default, C0/0C4C `LDA #01 / STA $55`)
   // Seed $0100..$0104 for a debug entry: what the location-change commit C0/0C9D-0CBE (CtWramCommitLocation) would write,
   // the location asked for and the lead's spawn tile. A cold `--scene N` (or --battletest/--menutest) start skips the
   // commit, and these bytes are record 3 of a save (boot_loader.md S6).
@@ -6870,17 +7121,12 @@ int main(int argc, char** argv) {
                                                           //   (WRAM/state): the seed carries the live camera; else
                                                           //   the C0/7506 entry law runs.
   if (atX >= 0) { px = atX; py = atY; }                 // --at override (testing: stand behind a foreground tile; = the words / 16)
-  // Derive the z plane from the tile the player stands on, as the --loadstate resync below does. `f.spawnZ` is the
-  // scene record's plane, and for some scenes it is not the plane of the tile a direct `--scene N [--at X Y]` load
-  // lands on (scene 19 spawns with z=0 on plane-1 tiles), so every neighbour would be solid. A real door entry
-  // sets pz itself (the pendKind==1 arm); --loadstate and the door path both set pz after this point.
   memset(g_collRam + 0x1D00, 0, 0x100);                   // C0/7F7E -> C0/7F95: the load's DMA clear of $7E:1D00-1DFF
-  fieldArrivalTileMode(&f.C, px, py, f.vm);              // C0/9DC3: the arrival tile's $1D34, $0155, the PCs' pairs
-  // pz mirrors $0155 (disasm/notes/field_plane_0155.md): C0/9DC3 just stored the arrival tile's plane, or 1 for a
-  // plane-0 tile.
-  if (f.vm) pz = CtSceneMem7E(f.vm)[0x0155] & 3;
-  else { int tx = (int)px / 16, ty = (int)py / 16;       // (no scene VM: the harness's own spawn plane)
-    if (f.C.zb && tx >= 0 && ty >= 0 && tx < f.C.cw && ty < f.C.ch) pz = f.C.zb[ty * f.C.cw + tx] & 3; }
+  { int z = fieldArrivalTileMode(&f.C, px, py, f.vm);     // C0/9DC3: the arrival tile's $1D34, $0155, the PCs' pairs
+    // pz mirrors $0155 (disasm/notes/field_plane_0155.md): C0/9DC3 just stored the arrival tile's plane, or 1 for a
+    // plane-0 tile. A scene with no VM has no $0155 to mirror: the value C0/9DFE would have stored, the same rule.
+    if (f.vm) pz = CtSceneMem7E(f.vm)[0x0155] & 3;
+    else if (z >= 0) pz = z & 3; }
   if (loadWramPath && f.vm) {                           // --loadwram: seed the VM + player from a lake state's WRAM
     FILE* lf = fopen(loadWramPath, "rb");
     uint8_t* fb = NULL; long sz = 0;
@@ -7708,7 +7954,8 @@ int main(int argc, char** argv) {
   const char* tbStr = NULL; int tbStrLen = 0, tbPage = 0, tbReveal = 0, tbN = 1;
   int tbLastIdx = -1, tbLastTbl = -2, tbPageStart[40];
   // plain text uses the line model (smooth scroll); choices keep the page model
-  int tbNL = 1, tbLine = 0, tbTop = 8, tbAdv = 0, lastCamY = 0, tbAnim = 0;
+  int tbNL = 1, tbLine = 0, tbTop = 8, tbAdv = 0, lastCamY = 0;
+  int tbAnim = 0;   // a view of the machine's $0127 (C0/1FFF, C0/2036), read where it is used; the host never counts it
   int tbPageFollowed = 0;  // the window already moved for the page the machine is ramping (8..C)
   // The window's four line slots, as VRAM holds them (drawTbSlots), and the line buffer $7E:F000 they are filled from:
   // tbBufPos/tbBufN = the line being typed and how many of its characters, cleared by C0/20B2 at every break (215B /
@@ -8009,7 +8256,9 @@ int main(int argc, char** argv) {
             // (it generates a frame of audio whether or not it hands it over), so the output stream a probe reads
             // (CT_AUDIO_PCM) does not depend on how fast the device drains.
             CtAudioSamples(audio, audioBuf, audioSamplesPerFrame);
-            if (q <= (Uint32)audioSamplesPerFrame * 4 * 6) {
+            g_paceQueueB = (long)q;
+            if (g_dispSyncOn) { hostSyncSound(audioDev, audioBuf, audioSamplesPerFrame, q, frameNo); paceQueued++; }
+            else if (q <= (Uint32)audioSamplesPerFrame * 4 * 6) {
               { const CtSettings* st = CtSettingsGet();           // the player's volume (settings.h), on the output only
                 if (st->mute || st->volume < 100) {
                   int g = st->mute ? 0 : st->volume;
@@ -8160,10 +8409,11 @@ int main(int argc, char** argv) {
             // controller's momentum $1D2A/$1D2B with it; this host's controller page is that page (MEASURED, leg 134, loc 0F4 -> 0F5:
             // the wind's $1D2B = 10 reached the new room's first step, the lead one pixel down).
             memset(g_collRam + 0x1D00, 0, 0x100);
-            fieldArrivalTileMode(&f.C, px, py, f.vm);       // C0/9DC3: $1D34, $0155 and the PCs' pairs from the arrival tile
-                                                            //   (else a ladder's climb flag walks through the door)
+            const int arrZ = fieldArrivalTileMode(&f.C, px, py, f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the
+                                                            //   arrival tile (else a ladder's climb flag walks through the door)
             load9dc3 = ct_load_9dc3_cycles(g_collRam[0x1D58], g_collRam[0x1D6A], g_collRam[0x1D30]);   // ...and its arm's cost
             if (f.vm) pz = CtSceneMem7E(f.vm)[0x0155] & 3;  // pz mirrors the byte C0/9DC3 just stored
+            else if (arrZ >= 0) pz = arrZ & 3;              // (no scene VM: the value C0/9DFE stores)
             // The lead starts where its fn0 last wrote $1800/$1880: C0/42B8's arrival, or a later `8B`/`8D` in the same fn0
             // (ct_vm.c pcLeadInitArm, which leaves the arrival's write to the host). The plane and $1D34 above stay the
             // arrival tile's (C0/9DDE reads $0102/$0103).
@@ -12736,7 +12986,7 @@ int main(int argc, char** argv) {
         } else isChoice = 0;
         // Every box ramps open, the first one included: $0127 is 0 after a location load and C0/1FF8 ramps
         // every box (headless runs too).
-        tbPage = 0; tbLine = 0; tbAdv = 0; tbReveal = 0; tbAnim = 0; tbLineStepDue = 0; tbBreakAt = -1;
+        tbPage = 0; tbLine = 0; tbAdv = 0; tbReveal = 0; tbLineStepDue = 0; tbBreakAt = -1;
         tbPageFollowed = 0; tbBufPos = -1; tbBufN = 0;
         for (int k = 0; k < 4; k++) { tbSlotPos[k] = -1; tbSlotN[k] = 0; }   // the open ramp blanks all four (1FB4/1FC0)
         if (f.vm && tbStr) { const uint8_t* sx = CtSceneMem7E(f.vm);
@@ -12989,7 +13239,8 @@ int main(int argc, char** argv) {
       }
       // The ending (stage 1: its logic). Entries 10, 11, 14, 15 (`FF 2A` / `FF 2B`, `FF 2E` / `FF 2F`) are one setup,
       // $7E:8538: seq_ending.c runs the stage over the host's WRAM (bit 5: no driver reset); the opening is priced per
-      // entry (CtEndingStageSetupCycles; sequence_table.md sec. 13). Not ported: entry 10's picture (black).
+      // entry (CtEndingStageSetupCycles; sequence_table.md sec. 13). All four draw their picture (CtEndingPicHas;
+      // ending-ff2a/ff2b/ff2e/ff2f-picture-native-vs-oracle).
       if (seqId != 2 && !seqOpen && CtEndingStageHas((uint8_t)seqId)) {
         CtRaceIo rio = raceIoFor(w);
         if (CtEndingPicHas((uint8_t)seqId)) { stagePicOpen(); rio.pic = &g_stagePic; }
@@ -13479,14 +13730,16 @@ int main(int argc, char** argv) {
     int cdx = 0, cdy = 0, crun = 0;
     if (!battlePhase && f.vm && CtSceneExplore(f.vm) && !inLoadFade && !fieldHeld &&                          // frozen in battle
         !(tbActive && isChoice) && nameId < 0 && !atbGate) {   // ...and while C0/2848 holds $011F at 0
-      const uint16_t ks = fieldKeyPad();               // the d-pad through the player's bindings
-      if (ks & PAD_RIGHT) cdx = 1; else if (ks & PAD_LEFT) cdx = -1;
-      if (ks & PAD_DOWN) cdy = 1; else if (ks & PAD_UP) cdy = -1;
+      // The direction is the latched pad's high byte: C0/88EE `LDA $00F9 / AND #0F / ASL A / TAX / JSR ($8902,X)`, a
+      // 16-entry table (1 right, 2 left, 4 down, 8 up, 5/6/9/A the diagonals). Every nibble that holds an opposed
+      // pair (3, 7, B, C-F) points at C0/8924, an RTS: no step at all. fieldPadNmi wrote the byte this frame.
+      static const int8_t k8902[16][2] = { {0,0}, {1,0}, {-1,0}, {0,0}, {0,1}, {1,1}, {-1,1}, {0,0},
+                                           {0,-1}, {1,-1}, {-1,-1}, {0,0}, {0,0}, {0,0}, {0,0}, {0,0} };
+      { const uint8_t* pd = CtSceneMem7E(f.vm); const int n = pd ? pd[0x00F9] & 0x0F : 0; cdx = k8902[n][0]; cdy = k8902[n][1]; }
       // The run is the Dash row of the button map: C0/8925 `LDA $00F8 / BIT #02`, the held byte C2/8545 decodes from $00F2
       // through the map (bit 1 = C2/8555's `AND $2996 / CMP $2996 / ROR`). fieldPadNmi wrote it this frame.
       // field_dash_run.md.
       { const uint8_t* pl = CtSceneMem7E(f.vm); crun = pl && (pl[0x00F8] & 0x02) != 0; }
-      if (walkScript || playScript) { cdx = wsDx; cdy = wsDy; }   // (both fill wsDx/wsDy above; no selftest gate)
     }
     // field_camera_unification.md G.1.2: the lead's start-of-frame foot and this frame's post-collision scroll request go
     // to the VM camera tick (CtSceneCameraInput) before CtSceneTick. The request flows even while the lead is
@@ -15326,7 +15579,7 @@ int main(int argc, char** argv) {
         // BG1/BG2 off it. pOccl is the trace's "both halves".
         int pPv = (f.vm && CtSceneActorCount(f.vm) > 1) ? CtSceneActorPrio(f.vm, pObj) : 0x80;
         int pOccl = tp < 2 && bp < 2;
-        CtStencilSrc pStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch };
+        CtStencilSrc pStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch, NULL };
         const uint8_t* pShadow = NULL;                     // the lead's OBJ palette slot row ($0F81,X >> 1)
         if (f.vm && pObj >= 0) { const uint8_t* m7e = CtSceneMem7E(f.vm);
           pShadow = g_fieldCgram + 0x100 + ((m7e[0x0F81 + pObj * 2] >> 1) & 7) * 32; }   // (the uploaded rows, C0/712E)
@@ -15387,7 +15640,7 @@ int main(int argc, char** argv) {
         g_bObjPalCur = (CtSceneMem7E(f.vm)[0x0F81 + o * 2] >> 1) & 7;   // its OAM palette (the colour window's math)
         // A whole-object occluder (sten[i]) was already stencilled above and draws only inside the window here; any
         // other object may still carry a priority-0/1 unit, which drawSprite stencils itself from the same map.
-        CtStencilSrc aStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch };
+        CtStencilSrc aStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch, NULL };
         g_motOwn = CtMotSprite(mot, o, ax, ay);
         int np = drawSprite(&assets, fb, sidx, spal, sp, actorAf[o], ax - camx, ay - camy, front, tp, bp,
                    rot ? rstart : 0, rot ? rspan : 0, rphase, bstart, bn, bbgr,
@@ -15399,7 +15652,10 @@ int main(int argc, char** argv) {
     }
     g_drawSpriteOff = 0;
     if (oamPass) {                                       // (stage 2) the OAM mirror, over the same BG and masks
-      CtStencilSrc oStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch };
+      CtStencilSrc oStenSrc = { f.base, f.W, f.H, camx, camy, cw, ch, NULL };
+      { const uint8_t* cv = NULL; int vw = 0, vh = 0; const uint8_t* ml = NULL; const uint8_t* sl = NULL;
+        cv = f.sd ? CtFieldSceneCoverage(f.sd, &vw, &vh) : NULL;         // (the bake's own size: the level map is the base's)
+        if (cv && vw == f.W && vh == f.H && CtFieldSceneObjLevels(f.sd, &ml, &sl)) oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? sl : ml; }
       fieldOamDraw(f.vm, fb, front, wideW > CAMW ? wideX : 0, fillHold - 1, winOn, &oStenSrc, mot);
     }
 

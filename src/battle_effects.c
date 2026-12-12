@@ -970,8 +970,21 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
     int e51 = (ws[2] >> 5) & 1, i51 = (ws[2] >> 4) & 1, e52 = (ws[2] >> 7) & 1, i52 = (ws[2] >> 6) & 1, l5 = (ws[4] >> 2) & 3;
     uint8_t* d = fb + (size_t)line * W * 3;
     const uint8_t* cv = cov + (size_t)line * W;
+    // The widescreen's sides (a mod): an effect that fills only the view's 256 columns of BG3's map (the Flare's fire:
+    // 16-pixel tiles, a 512-wide map, its other half blank) has nothing of its own beside the view. On such a line the
+    // sides go on with the view's own columns mirrored at its edges, so the layer has no seam there; a line with BG3
+    // pixels of its own outside the view keeps them.
+    int mir3 = 0;
+    if (wide && (bg3Main || sub3)) {
+      mir3 = 1;
+      for (int x = 0; x < W && mir3; x++) {
+        const int xs = x - x0;
+        if ((xs < 0 || xs > 255) && battleFxBg3Pixel(h, xs, line + 1, reg[0x09], hs3, vs3, big3)) mir3 = 0;
+      }
+    }
     for (int x = 0; x < W; x++, d += 3) {
       const int xs = x - x0, xw = xs < 0 ? 0 : xs > 255 ? 255 : xs;   // (the view's column; its nearest, for a window)
+      const int xb = !mir3 ? xs : xs < 0 ? (-1 - xs) & 0xFF : xs > 255 ? (511 - xs) & 0xFF : xs;   // (BG3's column: mirrored beside the view)
       int layer = (cv[x] & 1) ? 0 : (cv[x] & 2) ? 1 : (cv[x] & 4) ? 2 : 5;   // ppu_getPixel's returned layer
       int r = d[0] >> 3, g = d[1] >> 3, b = d[2] >> 3;
       const int ar = r, ag = g, ab = b;                            // (the arena's own pixel: the sides' sub screen below)
@@ -1003,7 +1016,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
         w3 = battleFxWinState(e31, i31, e32, i32, l3, xw, w1l, w1r, w2l, w2r);   // or, in actMode 8, its priority tiles
         if (!(win3M && w3)) {                                      //   in front of the arena's BG1/BG2
           int pri3 = 0;
-          px3 = battleFxBg3PixelP(h, xs, line + 1, reg[0x09], hs3, vs3, big3, &pri3);
+          px3 = battleFxBg3PixelP(h, xb, line + 1, reg[0x09], hs3, vs3, big3, &pri3);
           if (px3 && (layer == 5 || pri3)) {
             int wv = h->fxCgram[px3 * 2] | (h->fxCgram[px3 * 2 + 1] << 8);
             r = wv & 0x1F; g = (wv >> 5) & 0x1F; b = (wv >> 10) & 0x1F; layer = 2;
@@ -1080,7 +1093,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
         if (addSub && sub3) {
           if (w3 < 0) w3 = battleFxWinState(e31, i31, e32, i32, l3, xw, w1l, w1r, w2l, w2r);
           if (!(win3S && w3)) {
-            int p = battleFxBg3Pixel(h, xs, line + 1, reg[0x09], hs3, vs3, big3);
+            int p = battleFxBg3Pixel(h, xb, line + 1, reg[0x09], hs3, vs3, big3);
             if (p) { int wv = h->fxCgram[p * 2] | (h->fxCgram[p * 2 + 1] << 8);
                      sr = wv & 0x1F; sg = (wv >> 5) & 0x1F; sb = (wv >> 10) & 0x1F; subLayer = 2; }
           }

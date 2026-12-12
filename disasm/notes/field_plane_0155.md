@@ -72,6 +72,8 @@ The seed: `CT_ORACLE_LOGICAL=1 ct --teleport 123 11 14 0 --from saves/solo_fores
 
 * The port's NPC obj12 (a pacing servant, cadence 2) was not graded here; in one oracle drive it blocked the lead
   for 8 frames going up past (0684,0C4F) -- a different moment from the capture, not compared against the port.
-* Other host-side `pz = zb & 3` sites remain (the `--scene` harness spawn, the door arrival before C0/9DC3, the
-  old-snapshot fallback of --loadstate); they no longer reach the probe while a scene exists, since it reads
-  `$0155`, but they still feed the `pz` mirror's printouts until the first collision call.
+* CLOSED 2026-12-12 (#28, ROADMAP F9) -- no host-side `pz = zb & 3` is left in `src/field.c`. The `--scene` spawn
+  starts at the load's 01 (C0/0C4C) and mirrors `$0155` after C0/9DC3 (fieldArrivalTileMode); the door arrival does
+  the same; an old snapshot reads its own `$0155`. A scene with no VM has no `$0155` to mirror, so it takes the value
+  C0/9DF8-9DFE stores (`LDA $6A / BNE / LDA #01`), which fieldArrivalTileMode now returns (-1 where the store is not
+  reached: no collision plane, a tile off the map). The field `spawnZ` and its tile read are gone.

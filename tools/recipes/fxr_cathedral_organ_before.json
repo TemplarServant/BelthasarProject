@@ -1,0 +1,17 @@
+{
+  "name": "fxr_cathedral_organ_before",
+  "from": "frog_joins",
+  "doc": "cathedral_hall's first step cut before its A press: Crono stands below the organ (obj 13) of the 600 A.D. Cathedral (loc 081, storyline 15), the hidden door by the altar still a wall ($7F00FF bit 4 clear).",
+  "steps": [
+    [
+      "pad",
+      "10:48,40:32,10:16,40:48,80:16,10:4,0:4"
+    ]
+  ],
+  "expect": {
+    "loc": "0x081",
+    "wram": {
+      "0x10000": "0x15"
+    }
+  }
+}

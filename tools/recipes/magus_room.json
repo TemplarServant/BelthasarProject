@@ -1,0 +1,22 @@
+{
+  "name": "magus_room",
+  "from": "magus_castle_save",
+  "doc": "Magus's chamber (loc 0AC) by the ROM's own loader from the public save's place: the party at the corridor's south end (7,46), where the door from loc 1BF puts it (the playthrough's leg 95: $0102 = 07 2E).",
+  "steps": [
+    [
+      "teleport",
+      172,
+      7,
+      46,
+      0,
+      24,
+      "jmp"
+    ]
+  ],
+  "expect": {
+    "loc": "0x0AC",
+    "wram": {
+      "0x10000": "0x88"
+    }
+  }
+}
