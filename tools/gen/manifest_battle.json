@@ -8,12 +8,6 @@
       "status": "power-on"
     },
     {
-      "out": ["src/data/battle_hud_sub.h"],
-      "cmd": ["tools/gen/battle_hud_sub.py"],
-      "recipes": ["gato_inbattle"],
-      "status": "power-on"
-    },
-    {
       "out": ["src/data/ct_charbase.h"],
       "cmd": ["tools/gen/ct_charbase.py"],
       "recipes": ["gato_wait"],
