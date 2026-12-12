@@ -131,8 +131,8 @@ Everything derived from the ROM is generated on your machine:
 | Output | Made by | Used for |
 |---|---|---|
 | `ct_assets.dat` | [`assets/extract_assets.py`](../assets/extract_assets.py) | The asset container: scene palettes, tilesets, maps, sprites, the font, strings and dialogue, scene scripts, collision, exits. The field and the menus draw from it without the ROM. |
-| `src/data/*.h` | the generators in `tools/` | 44 tables the engine compiles in: battle animation records, menu chrome, the title sequence, the overworld placard, the field collision's slope tables, and so on. Of these, 13 are generated from the ROM alone and 35 by oracle runs from power-on (the recipes in `tools/recipes/`). |
-| `ct_tables.dat` | [`tools/gen/pack_tables.py`](../tools/gen/pack_tables.py) | The same 44 headers' tables (213 arrays) as a data file, which a data-free `Belthasar` loads at startup instead of compiling them in (see below). The player's setup (`--out`) writes them inside the `ct_assets.dat` it leaves in the data folder (`pack_tables.py into`). |
+| `src/data/*.h` | the generators in `tools/` | 43 tables the engine compiles in: battle animation records, menu chrome, the title sequence, the overworld placard, the field collision's slope tables, and so on. Of these, 13 are generated from the ROM alone and 35 by oracle runs from power-on (the recipes in `tools/recipes/`). |
+| `ct_tables.dat` | [`tools/gen/pack_tables.py`](../tools/gen/pack_tables.py) | The same 43 headers' tables (203 arrays) as a data file, which a data-free `Belthasar` loads at startup instead of compiling them in (see below). The player's setup (`--out`) writes them inside the `ct_assets.dat` it leaves in the data folder (`pack_tables.py into`). |
 | `src/xlat/*.c` | [`tools/gen/xlat_all.py`](../tools/gen/xlat_all.py) (traces) + [`tools/gen/xlat.py`](../tools/gen/xlat.py) | Five timing-sensitive ROM programs translated instruction by instruction into C, compiled into `ct.exe` only, as references for their native replacements (see [ARCHITECTURE.md](ARCHITECTURE.md#translated-stages)). |
 | Oracle states | recipes replayed by the oracle | The savestates the generators and the regression suite start from. Each recipe is a pad script played from power-on, optionally on top of a battery save that another recipe produced. |
 
@@ -194,7 +194,7 @@ loads them at startup from the table pack the setup makes from your dump: inside
   entry. 99 are run-time this way, 73 of them used by the engine's code. The MSVC build refuses any constant-expression
   use of a run-time one (an array bound, a case label, a static initializer), so a new such use is a compile error that
   names the `#define`, to be listed in `pack_tables.py`'s `COMPILED_IN` with its reason -- never a silent change.
-- **What stays compiled in.** 58 `#define`s, with the shapes' values (the loader checks each against the pack):
+- **What stays compiled in.** 57 `#define`s, with the shapes' values (the loader checks each against the pack):
   - the 56 that size a table (a dimension, directly or through another `#define`): the storage a data-free build
     compiles has those sizes, so the executable states them whatever the headers say. `animeng_e3_gato.h`
     `CT_ANIMENG_E3_GATO_N`; `animeng_e3_pc.h` `CT_ANIMENG_E3_{CRONO,MARLE,LUCCA,FROG}_N`; `animeng_e4_pc.h`
@@ -210,10 +210,9 @@ loads them at startup from the table pack the setup makes from your dump: inside
     `CT_MENU_CHROME_NTILE CT_MENU_CHROME_TMW CT_MENU_CHROME_TMH`; `menu_itemuse.h` `ITFX_N`; `menu_loader.h`
     `CT_MENU_LOADER_TMH CT_MENU_LOADER_NBAND CT_LOADER_CHAPTERS`; `ow_anim.h` `CT_OWANIM_SIZE`; `ow_era_placard.h`
     `CT_PLACARD_N CT_PLACARD_MAXW`. Found from the shapes by `pack_tables.py` (`dim_defines`).
-  - 2 that the engine's code uses as an array bound (`COMPILED_IN`): `CT_BHUD_H` (`battle_hud.h`; `src/field.c`
-    `battleHudRenderStrip`'s `mathOp[]`/`mathFix[]` and `CtBattleHudRender`'s static `keep[]`) and `CT_MENU_WINLIST_N`
-    (`menu_wingrad.h`; `src/menu.c` `mWinGrad`'s static `cache[]` and `built[]`). Both equal a table's dimension
-    (`CT_MENU_WINLIST_N` is `ctMenuWinList`'s first), so they say nothing the storage does not.
+  - 1 that the engine's code uses as an array bound (`COMPILED_IN`): `CT_MENU_WINLIST_N` (`menu_wingrad.h`;
+    `src/menu.c` `mWinGrad`'s static `cache[]` and `built[]`). It equals a table's dimension (`ctMenuWinList`'s
+    first), so it says nothing the storage does not.
 
 ## The ROM-free runtime
 

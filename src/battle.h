@@ -8,6 +8,12 @@
 // The host frame the battle HUD strip's iris arms on: battle_hud_render.md Q6's settle offset (82 module frames)
 // minus the 13-frame ladder (battle_hud_band_anim.md sec. 5). Armed in CtBattleTick, consumed by CtBattleHudRender.
 #define CT_BHUD_ARM_FRAME 69
+// The strip's two resting places and its height, in render lines: the band preset's $BE9B entry is 48 lines, at 160..207
+// with `$2989` bit 1 set and 8..55 clear (CF/FB86 `LDA $2989 / AND #02 / LSR A / STA $EC`, latched into $CA22 by D1/F1DF;
+// disasm/notes/battle_hud_render.md). They were the retired capture header's (#define)s; the pictures went, these stay.
+#define CT_BHUD_Y0     160
+#define CT_BHUD_H       48
+#define CT_BHUD_Y0_TOP   8
 
 #define CT_BATTLE_H
 
