@@ -105,7 +105,7 @@ status-gate AE4D=10 fire=0 acc=00 mask=00 src=header timed-unported=0
 * `fire` is the **decision**, not the byte. Pinning `AE4D` alone would leave a mutated always-on
   gate green; mutating `gate = 1` turns **both** checks red.
 
-**132 shipped attack records DO set the bit** — 102 in `CC/89C6` and 30 in `CC/7AC9`, with real
+**Corrected 2026-12-12:** the counts in this paragraph read past the tables' ends (CC/89C6 has 22 records, the ids the 22 action records CC/88CA name; CC/7AC9 has 128, named by the 255 records CC/6FCA). `tools/charm_arm_census.py` counts 8 and 19 kind-03 headers with bit 2. ~~132 shipped attack records DO set the bit — 102 in `CC/89C6` and 30 in `CC/7AC9`~~, with real
 (accuracy, mask) pairs, e.g. record 7 = acc 100 / mask `0x04`, record 2 = acc 25 / mask `0x80`. So
 the subsystem is genuinely live for them; the repo simply owns no capture of a fight that uses one.
 
@@ -136,8 +136,12 @@ the subsystem is genuinely live for them; the repo simply owns no capture of a f
 
   So by `1D34C` the byte has carried three different meanings, and which one it holds depends on
   whether bit2 was set and whether the status roll landed. That is not a quirk one can round off:
-  **the bit1-without-bit2 case is common in the shipped data** — 42 PC records and 20 enemy records
-  set bit1 with bit2 clear, so a naive "pass `$AEE7` as the chance" would be wrong for 62 records.
+  ~~the bit1-without-bit2 case is common in the shipped data — 42 PC records and 20 enemy records
+  set bit1 with bit2 clear~~ **Corrected 2026-12-12 (`charm-arm-physical-headers-census`):** those counts read past the
+  tables. No header a PHYSICAL can stage sets `$AE4D` bit 1: the PCs' attacks stage CC/213F 39 / 3A / 3B (`+7 = 80`, and
+  `$B2CA` only adds 20 / 10), and none of the enemies' 16 + 109 kind-03 headers sets it. So `battleD2DE`'s missing D345 arm
+  is never taken in this ROM, and `$16` at 1D34C on a physical does not need modelling. A tech's D345 is another path
+  (`battleTechHitD2DE`, with Ayla's Charm).
 
   Porting it means modelling `$16` as a live direct-page byte across D174, the hit test, D14F, E976
   and DBAA — a real derivation, not a rider on this one.

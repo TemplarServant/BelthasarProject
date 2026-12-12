@@ -16,7 +16,7 @@ tree (`grep` of its address) and, where something was found, read. No claim was 
 | where | the comment said | what is true |
 |---|---|---|
 | `battle.c`, the RNG's header | the hit roll at C1/E9F0 is not ported ("always hit") | the physical to-hit roll is C1/DC64 (`battleHitCore` / `battleRollHit`); C1/E9F0 is the charm's draw inside C1/E9D5 ([battle_miss_evade.md](battle_miss_evade.md), headline) |
-| `battle.c`, the charm at the span end | the attack-header staging ($AEE6 / $AE4D) is not ported, so the gate is unreachable | the staging is `battleStageAtkHeader` (C1/D5EF -> C1/EB0E); a tech's D2DE rolls the charm (`battleTechCharmE9D5`). What is open is narrower and now said: the physical `battleD2DE` has no `D345` arm |
+| `battle.c`, the charm at the span end | the attack-header staging ($AEE6 / $AE4D) is not ported, so the gate is unreachable | the staging is `battleStageAtkHeader` (C1/D5EF -> C1/EB0E); a tech's D2DE rolls the charm (`battleTechCharmE9D5`). The physical `battleD2DE` has no `D345` arm, and needs none: no header a physical stages sets bit 1 (`charm-arm-physical-headers-census`) |
 | `battle_formula.c`, `battleStageBase` | E9B8's lookup of the target is not ported | it is `battleSelTargetE9B8` |
 | `field.c`, the battle staging C0/038F | 039B, C0/2C41 and the EC60 waits are not ported | 039B's collision windows are staged below it (C0/0409, its tail, on the module's tick 1); C0/2C41 runs under the battle (`battleFieldScrollTick`); the EC60 waits' OBJ-queue flush is taken. Left as said: the `$0153` pulse |
 | `field.c`, the treasure box | C0/1F87's `$0129` machine is not ported | it is ct_vm.c's message box machine; the text engine's field buffers are still the host's |
@@ -43,7 +43,7 @@ is what the mandate asks for; what it refuses is listed in sec. 3 when the refus
 
 Grouped by the item that owns them. Each was checked to be still absent.
 
-- **Battle (B items).** The charm's arm on a physical hit (`battleD2DE`, D345). C1/A4E0 after C1/ADA1 (battle_ai.c,
+- **Battle (B items).** ~~The charm's arm on a physical hit (`battleD2DE`, D345)~~ never taken: no header a physical stages sets `$AE4D` bit 1 (2026-12-12, `charm-arm-physical-headers-census`). C1/A4E0 after C1/ADA1 (battle_ai.c,
   main.c `a4e0`). Condition 0F and position sub-mode 08 (C1/2C02's path test, in no script), sub-mode 0D and the
   table's tail; turn handler 05 (C1/9B48) and the entries past C1/B88D's 23. A second header id (battle_formula.c).
   C1/E575's divides on a leftover `$2E` (taken as 0, traced). The weak / resist multipliers (no capture). An extra-effect
@@ -87,5 +87,5 @@ The beam counters and the joypad's auto-read wait (the zelda3 model), the SPC ha
 ## 5. What next
 
 The open list in sec. 3 is where G3 hands work on. The ones a player can meet are the soft reset on the field, the
-physical charm arm (only if a physical can carry `$AE4D` bit 1), and the audio commands `$30-$3F` / `$71` if a script
+~~physical charm arm~~ (2026-12-12: no physical carries `$AE4D` bit 1), and the audio commands `$30-$3F` / `$71` if a script
 posts them; a census of the post sites would settle the last.
