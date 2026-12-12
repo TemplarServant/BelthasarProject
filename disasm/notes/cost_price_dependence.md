@@ -36,7 +36,8 @@ number differ only in timing.
 (The `(1)` on the menu rows is the anchor, not the game: the run's end is a frame number, and a run whose NMI-off
 stretch is a frame longer has ticked the clock once less by then.)
 
-NEGATIVE_ROW
+One frame LESS (`--bias -1`, the attract): the same split -- load 29 moved, 43/43 anchors, nothing but the frame (the last
+anchor 32 frames earlier); stage 1 moved, nothing but the frame; snd 11 moved, clock 39 / cursor 37 / party 9 / story 4.
 
 ### 2.1 Loads, the reload, the menu's open, a stage's opening: a frame boundary and nothing else
 
@@ -71,7 +72,24 @@ cartridge downstream of it needs the harness's `CHAIN_CLOCK` to mean anything.
 The quick tier run with the switch set (`CT_COSTBIAS=... python tools/regress.py --quick`): the checks that turn red are
 the ones that pin the price against the cartridge's frames.
 
-REGRESS_TABLE
+| switch | pass | fail | the red checks, by family |
+|---|---|---|---|
+| unset | 621 | 0 | (2 skip, their inputs are not in a cloud session) |
+| `load:1` | 584 | 37 | field 13, attract 12, ow 6, boot 1, mixer 1, newgame 1, snd 1, snddrv 1, title 1 |
+| `snd:1` | 580 | 41 | field 14, attract 10, battle 7, ow 2, vmdiff 2, menu 1, mixer 1, newgame 1, snd 1, snddrv 1, title 1 |
+| `menu:1,reload:1,stage:1` | 599 | 22 | menu 15, field 4, menusave 1, shop 1, snddrv 1 |
+
+A red check here grades a frame or a state against the cartridge (or a pinned frame number) somewhere after a moved
+stretch; the run does not tell a pinned frame from a changed state. Read with section 2: under `load:1` and
+`menu:1,reload:1,stage:1` they are frames and pad tapes; under `snd:1` they are also the rolls (the fights and the
+textbox checks that only the sound's price turns red). `snddrv-lockstep-attract` is red under all three: it holds the
+port's sound driver against the cartridge's access by access, so any frame moves it.
+
+The names (`tools/regress.py --quick`, 2026-12-12):
+
+- `load:1`: `attract-07d-effect-reaches-the-row-above-the-hud-vs-rule-cartridge`, `attract-07d-frog-squash-colours-vs-oracle`, `attract-087-ice-crystal-vs-oracle`, `attract-0ad-hud-close-no-blink-vs-oracle`, `attract-1f0-epoch-departure-vs-oracle`, `attract-1f0-epoch-return-vs-oracle`, `attract-1f7-lavos-fragments-vs-oracle`, `attract-1f7-no-lead-sprite-vs-oracle`, `attract-fade-rate-01B-vs-oracle`, `attract-flea-entrance-vs-oracle`, `attract-flyover-frame-vs-oracle`, `attract-world7-colour-math-vs-oracle`, `boot-load-save-sound-sequence`, `field-07d-obj8-spawns-on-lead-vs-oracle`, `field-door-list-vs-logical-oracle`, `field-exit-commit-files-the-origin`, `field-gate-lead-pc-obeys-its-priority-byte`, `field-inn-sleep-vs-rule-cartridge`, `field-lead-script-placement-01B-vs-oracle`, `field-menu-overworld-resume`, `field-newgame-intro-loader-song`, `field-scene8-gate-warp-flow`, `field-stairs-run-three-flights`, `field-wipe-close-leaves-the-window-standing`, `field-wipe-first-frame-not-lit`, `field-world-exit-places-the-lead-by-the-arrival-law-vs-oracle`, `mixer-sample-exact-vs-dsp`, `newgame-pan-camera-vs-oracle`, `ow-attract-flyover-leg-vs-oracle`, `ow-ferry-clears-its-direction-after-the-crossing`, `ow-ferry-from-a-world-entered-office-ends-in-free-roam`, `ow-lead-faces-the-exit-arrival-byte-porre-office`, `ow-location-entry-fade-vs-oracle`, `ow-world1-colour-math`, `snd-assets-container-equals-rom`, `snddrv-lockstep-attract`, `title-sequence-sound-reaches-driver`.
+- `snd:1`: `attract-07d-effect-reaches-the-row-above-the-hud-vs-rule-cartridge`, `attract-07d-frog-squash-colours-vs-oracle`, `attract-087-ice-crystal-vs-oracle`, `attract-0ad-hud-close-no-blink-vs-oracle`, `attract-1f0-epoch-departure-vs-oracle`, `attract-1f0-epoch-return-vs-oracle`, `attract-1f7-lavos-fragments-vs-oracle`, `attract-1f7-no-lead-sprite-vs-oracle`, `attract-flyover-frame-vs-oracle`, `attract-world7-colour-math-vs-oracle`, `battle-caster-radius-empty-pass-plays-7b-then-drops-vs-rule-cartridge`, `battle-defeat-exit-vs-oracle`, `battle-end-pc-stands-where-the-fight-left-it-vs-rule-cartridge`, `battle-flame-toss-band-vs-rule-cartridge`, `battle-lost-fight-continues-vs-oracle`, `battle-target-hand-page-vs-rule-cartridge`, `battle-xstrike-death-fade-waits-for-the-effect-vs-rule-cartridge`, `field-battle-topbox-tech-description`, `field-decision-cursor-machine-0162`, `field-defeat-holds-the-room-and-the-fight-sprites-vs-rule-cartridge`, `field-exit-fires-under-textbox`, `field-gate-lead-pc-obeys-its-priority-byte`, `field-lead-script-placement-01B-vs-oracle`, `field-lead-walks-only-on-his-b0-ticket-vs-rule-cartridge`, `field-scene8-gate-portal-draws-inside-window`, `field-scene8-gate-warp-flow`, `field-tent-mimic-won-bekkler-preempt-vs-rule-cartridge`, `field-textbox-typewriter-vs-oracle`, `field-textbox-under-the-rule-vs-logical-oracle`, `field-wipe-close-leaves-the-window-standing`, `field-wipe-first-frame-not-lit`, `menu-exchange-vs-oracle`, `mixer-sample-exact-vs-dsp`, `newgame-pan-camera-vs-oracle`, `ow-attract-flyover-leg-vs-oracle`, `ow-world1-colour-math`, `snd-assets-container-equals-rom`, `snddrv-lockstep-attract`, `title-sequence-sound-reaches-driver`, `vmdiff-manoria-naga-ette-call-waits-for-the-target`, `vmdiff-scene8-gate-cutscene`.
+- `menu:1,reload:1,stage:1`: `field-menu-tech-cast`, `field-menutest-gato`, `field-savepoint-a-opens-the-save-screen-vs-rule-cartridge`, `field-shelter-only-on-the-save-point-vs-rule-cartridge`, `menu-config-screen`, `menu-exchange-vs-oracle`, `menu-form-screen`, `menu-hover-config`, `menu-hover-form`, `menu-hover-item`, `menu-hover-tech`, `menu-item-screen`, `menu-ribbon-select-colors`, `menu-save-overwrite-prompt`, `menu-save-screen-real`, `menu-status-screen`, `menu-tech-screen`, `menu-tech-screen-party3`, `menu-wram-around-the-x-menu-vs-logical-oracle`, `menusave-ow-open`, `shop-buy-sell-ram-vs-oracle`, `snddrv-lockstep-attract`.
 
 ## 4. What this allows (a reading, for the owner)
 
