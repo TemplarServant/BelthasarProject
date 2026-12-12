@@ -42496,7 +42496,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "sweepiris: CtIrisCircleImage vs micro-executed C3/0077 -> 2016/2016 byte-exact (0 mismatch, 0 lost)"
+        "sweepiris: CtIrisCircleImage vs micro-executed C3/0077 -> 10080/10080 byte-exact (0 mismatch, 0 lost)"
       ],
       "timeout_s": 120,
       "note_pass": "the field iris's window table builder C3/0077 is byte-exact over centres, radii and both banks",
@@ -42519,6 +42519,18 @@
           "find": "  if (!(top & 0x8000) && top != 0 && top != 1) {                             // 01B0 CMP #0001 / BMI / BEQ -> exit",
           "replace": "  if (!(top & 0x8000) && top != 0) {                             // MUT: row 1 is filled",
           "why": "01B0 skips the top fill when the circle's first row is 1 (CMP #0001 / BEQ) as well as 0 -- filling then runs the MVN with a count of $FFFF"
+        },
+        {
+          "file": "src/ct_vm.c",
+          "find": "      X = (uint16_t)(X - 4); w16(m, bank | Y, r16(m, bank | X)); Y = (uint16_t)(Y + 2);",
+          "replace": "      X = (uint16_t)(X - 2); w16(m, bank | Y, r16(m, bank | X)); Y = (uint16_t)(Y + 2);   /* MUT: 015B's four DEX as two */",
+          "why": "argument 01's lower half copies every row instead of every second one (C3/015B DEX x4): only the A = 01 / 81 calls see it."
+        },
+        {
+          "file": "src/ct_vm.c",
+          "find": "    if (arg & 0x80) return;                                                  // 0185 LDA $F2 / BIT #0080 / BNE",
+          "replace": "    /* MUT: 0185's bit-7 exit dropped */",
+          "why": "argument 80 (entry 0C's circle) fills outside the circle as argument 00 does: only the A = 80 calls see it."
         }
       ]
     },

@@ -38,8 +38,9 @@ ASL of `$F6 - X`, and $F6 = cy + base/2 is far above any radius) and 0134's (set
 extra 1 cannot flip $F2's sign) -- removing either keeps a sweep over all 256 radii (43008 calls) byte-exact. The first
 iteration also writes a width-0 line one row above the circle that the top fill then clears. Ported one instruction at a
 time with the carry (ct_vm.c ctIrisCircle), graded by `ct.exe --sweepiris`: the real routine micro-executed over 7 centres
-X (0..FF), 8 centres Y (0..DF), 12 radii (0..40) and three tables (both banks) from a poisoned image -- 2016/2016
-byte-exact (check sweepiris-c3-0077-byte-exact; its mutations take 00B0, 00DD and 01B0's row-1 skip).
+X (0..FF), 8 centres Y (0..DF), 12 radii (0..40) and three tables (both banks) from a poisoned image, for each of
+the arguments 00, 01, 80, 81, 02 since 2026-12-12 -- 10080/10080 byte-exact (check sweepiris-c3-0077-byte-exact; its
+mutations take 00B0, 00DD, 01B0's row-1 skip, 015B's four DEX and 0185's bit-7 exit).
 
 ## 3. What is on the screen
 
