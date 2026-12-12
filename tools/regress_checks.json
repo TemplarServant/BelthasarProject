@@ -50101,6 +50101,42 @@
       ]
     },
     {
+      "name": "wide-attract-087-zombor-side-hold-and-shake-margin",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_attract_087_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "tools/wide_attract_087_cmp.py"
+      ],
+      "expect": [
+        "wide-087: Zombor entering by the left side f9040-f9110: 0 pops of obj11/obj12",
+        "wide-087: the fight's shake f9628-f9634, the left side's columns 4-70 against f9627 moved by the shake: 0 px off"
+      ],
+      "pin": [
+        "^wide-087: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the widescreen (a mod) at the attract's Zombor: the sides hold Zombor past the ROM's latch until the ROM draws him, and the fight's shake keeps the tilemap ring's margin only on the side it moves the view towards",
+      "notes": "2026-12-12 (the owner's report: Zombor blinked while the camera panned in the demo; a line at the 4:3 / 16:9 division in the Ice Sword's shake; a MOD, outside the ROM mandate: the vanilla picture runs none of this -- the side pass needs the wide picture and the ring's per-side margin is passed only in a wide fight). (1) Zombor's torso obj11 and legs obj12 are latched (C0/A88D) two tiles before the view's edge with $0F01 = FF (A902) and $1B00 bit 7 clear; the ROM's draw list takes the torso a frame later and the legs 14 frames later (the anim drain's deadline). The side pass dropped a latched object at once: the whole Zombor vanished at f9075 and the legs f9075-f9089 (CT_WIDEPOP: 2 vanish + 1 appear). Now an object the sides drew last frame stays theirs while the ROM's list does not hold it and its foot is outside the view. (2) The fight's ring (scene.c RingOv) kept the VRAM's cells a symmetric margin past the view (the largest line shift); at 087's shake (+1/+2) the left margin is the tilemap's stale column (map x 544-559, the bridge's far end), invisible in the 256 view and drawn by the wide arena at x 69-70 (Steam margins) / 44-46 (none). After: 0 px off.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "        int held = pl && shown && !romList[o] && (sx < wideX || sx >= wideX + CAMW);\n",
+          "replace": "        int held = 0;   /* MUT */\n",
+          "why": "a latched object the ROM does not draw yet stays the sides' -- without it Zombor vanishes at the latch"
+        },
+        {
+          "file": "src/field.c",
+          "find": "ringSides ? ringL : -1, ringSides ? ringR : -1)) {",
+          "replace": "-1, -1)) {   /* MUT */",
+          "why": "the ring's margin past the view only on the side the shake moves the view towards -- both sides puts the tilemap's stale column beside the view"
+        }
+      ]
+    },
+    {
       "name": "field-dragon-tank-bridge-vs-rule-cartridge",
       "tier": "full",
       "argv": [

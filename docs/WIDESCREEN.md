@@ -90,7 +90,10 @@ The ROM latches and draws an object only inside its camera window (C0/A88D: two 
 that is live and stands only in the extra columns is drawn by the widescreen itself, in the picture only: its own
 animation stepped by the port's model of the ROM's ticker on a play state of its own, nothing written to the game
 (`sidePlay` in `src/field.c`; an unlatched object whose sprite cannot reach the view is the sides' -- Crono in the robot
-fight). On the world map, an object killed by its own visibility test (C2/78A1: the view plus 16 px -- the new-game
+fight). The latch does not draw at once: it writes `$0F01,X` = FF (C0/A902) and the anim drain commits a frame later, or
+many frames later when its deadline defers the object, so an object the sides drew stays theirs past the latch until the
+ROM's draw list holds it, while its foot is outside the view (the attract's Zombor at 087: the torso a frame, the legs
+14). On the world map, an object killed by its own visibility test (C2/78A1: the view plus 16 px -- the new-game
 pan's gulls) is drawn on past the 256 columns until it leaves the wide picture: when its script stood on op 0x31 (move +
 animate, the gulls' whole flight) a copy of its block takes that op's steps -- its 16.16 velocity and its anim sub-VM,
 the flaps and the 30-frame glide at their own dwell (`owGhosts`, world.c `CtWorldGhostStep`); the game's state is not
@@ -101,7 +104,10 @@ changed.
 The `$C3` stages (the race, the panoramas, the ending) draw their sides from their own layers at their own scroll
 (`seq_pic.c`, `g_seqPicWideSide`); a stage's scene layer whose map is one screen wide is left out of the sides instead
 of repeated (`g_seqPicWideSkip`: the Black Omen panorama's machinery). A fight's arena is composed as wide as the
-picture round the battle's own 256 view, its colour math and the HUD's bands by line (`btFxCompose`).
+picture round the battle's own 256 view, its colour math and the HUD's bands by line (`btFxCompose`). A line record that
+moves the arena (a shake, a wave) shows the tilemap's own cells past the view (scene.c RingOv); in the wide fight they
+are kept only on the side the lines move the view towards, as the other side's are columns the tilemap has not streamed
+for this camera (087's shake after the Ice Sword: the bridge's far end, a stripe beside the view).
 
 ## Scene adjustments
 
@@ -302,4 +308,5 @@ reader and facts derived from an analysis (the 42 locations of `kSteamCovers`); 
 | `tools/steam_wide.py` | the Steam copy's margins -> `ct_wide.dat` (`--find`: where the copy is; `--list`: the locations) |
 | `tools/steam_bgcover.py` | per room and side, whether the Steam release draws over the background: kSteamCovers' lines |
 | `tools/widescreen_check.py` | the 16:9 picture's middle against the 256 one (check `options-widescreen-view-equals-the-256-picture`) |
+| `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |

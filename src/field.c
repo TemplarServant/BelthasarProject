@@ -14952,6 +14952,7 @@ int main(int argc, char** argv) {
       // ...and past the screen's edges as far as this frame's line records move a layer from its staged scroll (a fight's
       // wave or shake, CtBattleArenaScrollDelta): those lines show the tilemap's cells there (scene.c RingOv mx / my).
       int ringMargin = battlePhase ? 0 : -1;                    // (-1: no fight -- scene.c's ringPad ends)
+      int ringL = 0, ringR = 0;                                  // (across, each side's own reach: x + d shows x)
       if (ringOn && battlePhase) {
         static int16_t rd[CAMH * 4]; static uint8_t rr[CAMH];
         CtBattleArenaScrollDelta(CtSceneMem7E(f.vm), CAMH, rd, rr);
@@ -14960,13 +14961,20 @@ int main(int argc, char** argv) {
             if (!rr[y]) continue;                                // (not the HUD band's lines: the port draws those itself)
             int a = rd[y * 4 + k] < 0 ? -rd[y * 4 + k] : rd[y * 4 + k];
             if (a > ringMargin) ringMargin = a;
+            if (!(k & 1) && rd[y * 4 + k] > ringR) ringR = rd[y * 4 + k];
+            if (!(k & 1) && -rd[y * 4 + k] > ringL) ringL = -rd[y * 4 + k];
           }
       }
+      // The widescreen's fight (a mod): its sides draw the arena from the same canvas, so the margin past the view is kept
+      // only on the side a line moves the view towards -- the other side's cells are not on the screen, and there the
+      // tilemap holds columns it has not streamed for this camera (the bridge's far end at 087's shake, the Ice Sword's).
+      const int ringSides = battlePhase && hostWideW() > CAMW;
       if (getenv("CT_RINGDBG") && atoi(getenv("CT_RINGDBG")) >= 4) {   // (every frame: what the ring is handed)
         printf("ringin: f%d on %d battle %d scroll %d,%d %d,%d %d,%d cam %d,%d margin %d canvas %dx%d\n", frameNo, ringOn,
                battlePhase, rs[0], rs[1], rs[2], rs[3], rs[4], rs[5], camx, camy, ringMargin, f.W, f.H); fflush(stdout); }
       g_ctRingLowKnown = g_lowKnown;
-      if (CtFieldSceneSetRing(f.sd, g_fieldVram, g_ringKnown, rb, rs, camx, camy, ringOn, ringMargin)) {
+      if (CtFieldSceneSetRing(f.sd, g_fieldVram, g_ringKnown, rb, rs, camx, camy, ringOn, ringMargin,
+                              ringSides ? ringL : -1, ringSides ? ringR : -1)) {
         bgDirty = 1;
         if (getenv("CT_RINGDBG")) { int rn[3]; CtFieldSceneRingCells(f.sd, rn);
           printf("ringov: f%d cells BG1 %d BG2 %d BG3 %d scroll %d,%d %d,%d %d,%d cam %d,%d\n", frameNo, rn[0], rn[1], rn[2],
@@ -15397,15 +15405,22 @@ int main(int argc, char** argv) {
     // plus two tiles each side. A live one ($1100 bit 7 clear, $1A81 shown: A88D's two gates) standing only in the extra
     // columns is drawn here, behind the ROM's own, in the sprite's own colours, animated by animTickActor on a play state
     // of its own. Picture only: nothing is written. Gated on the wide picture, not on the view's place in it.
-    if (wideW > CAMW && f.vm && !battleCompose)
+    // An object the sides drew last frame stays theirs past the latch while the ROM's list does not draw it yet and its foot
+    // is still outside the view: the latch writes $0F01,X = FF (C0/A902) and clears $1B00,X, so a latched object has no
+    // frame until the anim drain commits one -- a frame later (Zombor's torso at 087), or many when the drain's deadline
+    // defers it (his legs, 14 frames). Off the 256 view that gap is unseen; in the sides it blinked.
+    if (wideW > CAMW && f.vm && !battleCompose) {
+      int romList[64] = {0};
+      for (int k = 0; k < n; k++) { int o = order[k] < 0 ? pObj : order[k]; if (o >= 0 && o < 64 && !sten[k]) romList[o] = 1; }
       for (int o = 0; o < nact && o < 64; o++) {   // (the lead too: a scene walks it out of the window like any object --
         int pl, sp, ax, ay, fa; CtSceneActor(f.vm, o, &pl, &sp, &ax, &ay, &fa);   //  Crono in 0BA's attract, gone in the left side)
         int shown = sideShown[o]; sideShown[o] = 0;
-        if (pl) { memset(&sidePlay[o], 0, sizeof sidePlay[o]); continue; }   // latched: the ROM's, in the list below
+        int sx = ax - camx, sy = ay - camy;
+        int held = pl && shown && !romList[o] && (sx < wideX || sx >= wideX + CAMW);
+        if (pl && !held) { memset(&sidePlay[o], 0, sizeof sidePlay[o]); continue; }   // latched: the ROM's, in the list below
         const uint8_t* w7 = CtSceneMem7E(f.vm);
         int cls = w7[0x1100 + o * 2], vis = w7[0x1A81 + o * 2];
         if (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80)) continue;
-        int sx = ax - camx, sy = ay - camy;
         // The window's own band is the ROM's, by its latch (C0/B127 latches by tiles, a frame after the crossing): an
         // object the sides drew last frame stays theirs until the ROM latches it, and an unlatched one whose sprite cannot
         // reach the 256 view (24 px either side of its foot) is the sides' whatever the band says.
@@ -15419,6 +15434,7 @@ int main(int argc, char** argv) {
         drawSprite(&assets, fb, sidx, spal, sp, af, sx, sy, front, tf, bf, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL);
         sideShown[o] = 1;
       }
+    }
     // CT_WIDEPOP=1 (probe, the widescreen's census): an object the wide picture shows in its sides only (no part of it in
     // the 256 view) that appears there, vanishes there or jumps (more than 16 px in a frame) while the screen is at full
     // brightness two frames running in one location. One line each: `widepop: f<N> loc=<L> obj<o> appear|vanish|jump
