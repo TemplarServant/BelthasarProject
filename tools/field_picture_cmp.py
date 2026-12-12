@@ -44,6 +44,10 @@ SCRATCH = os.path.join(WORK, 'run%d' % os.getpid())
 
 # name: the leg whose START state seeds both sides (its name in tools/playthrough/route.txt), `at` a frame inside the
 # leg instead, and the idle frames.
+# tools/recipes/cathedral_hall.json's pad from the organ: the A and the scene, then the way through the door.
+_ORGAN = [(0x100, 2), (0, 60)] + [(0x100, 2), (0, 30)] * 34
+_HALL = [(0x80, 32), (0x10, 32), (0x80, 80), (0x20, 32), (0x80, 32), (0x10, 48), (0, 90)]
+
 PICTURES = {
     # Death Peak, loc 0F6 (the start of leg 135): the snow is BG3 with a speed of its own, two pixels up and one left a
     # frame, under the window wave ($1DF9): HDMA channel 3 hands BG3HOFS out a line at a time, +-5 px over 16 lines.
@@ -817,6 +821,16 @@ PICTURES = {
     # its canopies sharp over it, and its Hetakes stood where the flee's trigger found them (32,000 px of this frame).
     'run-off-mosaic-by-the-line': dict(state='saves/battle_re/forest_holdleft_pre.state',
                                        pad=[(0x40, 120), (0, 230), (0xC00, 646)]),
+    # The 600 A.D. Cathedral's hidden door (loc 081, the owner's 2026-09-26 list, ROADMAP F13), from the recipe's state
+    # below the organ: A at f0, the organ's scene (obj 13) sets $7F00FF bit 4 at f416, the screen shakes at f487 and
+    # the E5 copy's door stands in the right wall at f490 (1579 px, x 192-223, y 55-110). Then the walk through it and
+    # the arrival in the inner hall (loc 082). Each graded at the port's own frame, the field's P+2: the room's light
+    # cycles every eight frames, so the best fit alone would not say WHEN the door is drawn.
+    'cathedral-organ-shake': dict(state='saves/field_re/organ_before.state', pad=_ORGAN[:29] + [(0, 7)], lag=-2),
+    'cathedral-organ-wall-before-the-door': dict(state='saves/field_re/organ_before.state', pad=_ORGAN[:29] + [(0, 9)], lag=-2),
+    'cathedral-organ-door-opens': dict(state='saves/field_re/organ_before.state', pad=_ORGAN[:29] + [(0, 10)], lag=-2),
+    'cathedral-door-walked-through': dict(state='saves/field_re/organ_before.state', pad=_ORGAN + _HALL[:5] + [(0x10, 22)], lag=-2),
+    'cathedral-door-arrives-in-the-hall': dict(state='saves/field_re/organ_before.state', pad=_ORGAN + _HALL, lag=-2),
 }
 
 
@@ -885,6 +899,12 @@ def run(name, want_png):
             print('fieldpicture: %s: the port drew no picture' % name)
             return 1
         k, n = P.picture_grade(c, pics)
+        if 'lag' in d:                                        # graded at its own port frame (see `lag` below)
+            k = d['lag']
+            if k not in pics:
+                print('fieldpicture: %s: no port picture at %+d' % (name, k))
+                return 1
+            n = sum(1 for j in range(0, len(c), 3) if c[j:j + 3] != pics[k][j:j + 3])
         print('fieldpicture: %s %s +%d frames of its pad: %d px differ at port %+d' % (
             name, os.path.basename(d['state']), sum(q for _, q in d['pad']), n, k))
         if want_png:
