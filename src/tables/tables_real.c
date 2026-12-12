@@ -17,7 +17,6 @@
 #include "../data/battle_gato_faces.h"
 #include "../data/battle_hetake.h"
 #include "../data/battle_hud.h"
-#include "../data/battle_hud_sub.h"
 #include "../data/battle_marleatk.h"
 #include "../data/battle_settle.h"
 #include "../data/battle_stance.h"
@@ -107,9 +106,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctBattleHudBg1Cmd", ctBattleHudBg1Cmd, sizeof ctBattleHudBg1Cmd },
   { "ctBattleHudBg1Enemy", ctBattleHudBg1Enemy, sizeof ctBattleHudBg1Enemy },
   { "ctBattleHudBg1Pal", ctBattleHudBg1Pal, sizeof ctBattleHudBg1Pal },
-  { "ctBattleHudBg1SubItem", ctBattleHudBg1SubItem, sizeof ctBattleHudBg1SubItem },
-  { "ctBattleHudBg1SubTech", ctBattleHudBg1SubTech, sizeof ctBattleHudBg1SubTech },
-  { "ctBattleHudBg1Tgt", ctBattleHudBg1Tgt, sizeof ctBattleHudBg1Tgt },
   { "ctBattleHudBoxCmd", ctBattleHudBoxCmd, sizeof ctBattleHudBoxCmd },
   { "ctBattleHudBoxEnemy", ctBattleHudBoxEnemy, sizeof ctBattleHudBoxEnemy },
   { "ctBattleHudMapCmd", ctBattleHudMapCmd, sizeof ctBattleHudMapCmd },
