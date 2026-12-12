@@ -183,6 +183,8 @@ static void hostPaceDo(void) {
 // at square pixels (8:7) or 4:3. Only an interactive run (g_hostInteractive) places it; a headless one copies the
 // full target under the logical size.
 int g_hostInteractive = 0;
+static int g_hostOutW, g_hostOutH;       // the output's size as the last draw found it
+static int hostDisplayPic(int* W, int* H);
 // Free sync mode (a mod: settings.h `sync`, the F1 overlay's Sync tab): waits that exist only because the SNES's CPU,
 // SPC or DMA was busy (song uploads that park the field's scripts or the battle's boot and exit, a location load, the
 // reload after the menu, the overworld's inline sound JSL) cost no frames. The scripts, fades and designed waits are
@@ -199,6 +201,9 @@ static void hostDstRect(CtPresenter* pr, SDL_Rect* r) {
   int ow = CAMW, oh = CAMH;
   CtPresentOutputSize(pr, &ow, &oh);
   const CtSettings* st = CtSettingsGet();
+  g_hostOutW = ow; g_hostOutH = oh;                 // (what "the display's" picture is sized from)
+  { int dw, dh, dk = hostDisplayPic(&dw, &dh);      // the display's picture: W x H at its whole factor, centred
+    if (dk) { g_overscanCutBottom = 0; r->w = dw * dk; r->h = dh * dk; r->x = (ow - r->w) / 2; r->y = (oh - r->h) / 2; return; } }
   int pw = hostWideW();                             // the picture's width (the widescreen's, else 256)
   double par = st->aspect == CT_ASPECT_4_3 ? 7.0 / 6.0 : 1.0;
   double aw = (double)pw * par, ah = (double)CAMH;
@@ -264,7 +269,8 @@ static void hostApplyVideo(CtPresenter* pr) {
 #ifdef __APPLE__
   int aspectW = hostWideW(), aspectH = CAMH;
   if (st->aspect == CT_ASPECT_4_3) { aspectW *= 7; aspectH *= 6; }
-  CtMacSetWindowAspect(win, st->fullscreen ? 0 : aspectW, st->fullscreen ? 0 : aspectH);
+  { const int freeAspect = st->fullscreen || st->widescreen == CT_WIDE_DISPLAY;   // (the display's picture: any shape)
+    CtMacSetWindowAspect(win, freeAspect ? 0 : aspectW, freeAspect ? 0 : aspectH); }
 #endif
   int fsNow = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP;
   if (st->fullscreen != fsNow) SDL_SetWindowFullscreen(win, st->fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
@@ -834,8 +840,25 @@ static int g_seqWideW;
 static uint8_t g_motPic[FIELD_WMAX * CAMH * 3];  // the picture as the compositor left it, before the overlays
 // The picture's width under the option: 224 lines at the aspect, with the pixel the picture options give (square, or the
 // 4:3 television's 7:6). 256 = off, and always headless.
+// "The display's" (settings.h CT_WIDE_DISPLAY; docs/ROADMAP.md R1): the picture's size in SNES pixels from the output's
+// (the window's or the screen's, as the last draw found it) -- the largest whole factor k that fits 224 lines, then W = width
+// / k (even, the 256 the least, FIELD_WMAX the most) and H = height / k lines (under 448). Returns k, or 0 when the option
+// is off, the run is headless or the output is smaller than the SNES's picture.
+static int hostDisplayPic(int* W, int* H) {
+  const CtSettings* st = CtSettingsGet();
+  if (!g_hostInteractive || st->widescreen != CT_WIDE_DISPLAY || g_hostOutH < CAMH || g_hostOutW < CAMW) return 0;
+  int k = g_hostOutH / CAMH;
+  while (k > 1 && g_hostOutW / k < CAMW) k--;
+  int w = (g_hostOutW / k) & ~1, h = g_hostOutH / k;
+  if (w > FIELD_WMAX) w = FIELD_WMAX;
+  if (W) *W = w; if (H) *H = h;
+  return k;
+}
+// The picture's height: 224, or the display's lines under that option (the game's 224 in its middle).
+int hostPicH(void) { int h = CAMH; return hostDisplayPic(NULL, &h) ? h : CAMH; }
 int hostWideW(void) {
   const CtSettings* st = CtSettingsGet();
+  { int w = CAMW; if (hostDisplayPic(&w, NULL)) return w; }
   if (!g_hostInteractive || st->widescreen <= CT_WIDE_OFF || st->widescreen > CT_WIDE_21_9) return CAMW;
   static const double ar[] = { 0.0, 16.0 / 9.0, 16.0 / 10.0, 21.0 / 9.0 };
   double par = st->aspect == CT_ASPECT_4_3 ? 7.0 / 6.0 : 1.0;
@@ -858,7 +881,22 @@ static const uint8_t* hostFitWidth(const uint8_t* img, int* w) {
 // its owners. At 1x (the default, and always headless) it is the composed frame itself.
 static uint8_t* g_hostPic; static size_t g_hostPicN;
 static const uint8_t* g_hostLastUp; static int g_hostLastUpW, g_hostLastUpH;   // what went to the screen last (F5's picture)
+// The game's 224 lines (at the internal scale h / 224) in the middle of the picture's own height (hostPicH): black above
+// and below until something draws there (R2). The picture itself when the height is the game's.
+static const uint8_t* hostPadH(const uint8_t* pic, int w, int* h) {
+  static uint8_t* tall; static size_t tallN;
+  const int H = hostPicH(), k = *h / CAMH;
+  if (H <= CAMH || k < 1 || *h != CAMH * k) return pic;
+  const size_t n = (size_t)w * H * k * 3, row = (size_t)w * 3, top = (size_t)((H - CAMH) / 2) * k;
+  if (tallN < n) { free(tall); tall = (uint8_t*)malloc(n); tallN = tall ? n : 0; }
+  if (!tall) return pic;
+  memset(tall, 0, n);
+  memcpy(tall + top * row, pic, (size_t)*h * row);
+  *h = H * k;
+  return tall;
+}
 static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
+  pic = hostPadH(pic, w, &h);
   CtPresentSetPicSize(pr, w, h); CtPresentUpload(pr, pic);
   g_hostLastUp = pic; g_hostLastUpW = w; g_hostLastUpH = h;
 }
@@ -1115,7 +1153,8 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
     if (ws && wsEvery > 0 && frameNo >= wsFrom && (frameNo - wsFrom) % wsEvery == 0) {    //   width), raw like CT_SHOTS
       char path[600]; snprintf(path, sizeof path, "%s_f%d.raw", ws, frameNo);
       FILE* f = fopen(path, "wb");
-      if (f) { uint32_t wh[2] = { (uint32_t)w, (uint32_t)CAMH }; fwrite(wh, 4, 2, f); fwrite(fb, 1, (size_t)w * CAMH * 3, f); fclose(f); } } }
+      if (f) { int ph = CAMH; const uint8_t* pp = hostPadH(fb, w, &ph);   // (at the picture's own height: the display's)
+               uint32_t wh[2] = { (uint32_t)w, (uint32_t)ph }; fwrite(wh, 4, 2, f); fwrite(pp, 1, (size_t)w * ph * 3, f); fclose(f); } } }
   { static int pt = -1; if (pt < 0) pt = getenv("CT_PRESENTTRACE") ? 1 : 0;   // CT_PRESENTTRACE=1: each present's number
     if (pt) printf("present: f%d w%d motion %d title %d\n", frameNo, w, motion, g_hostTi != NULL); }
   CtMotFrame* cur = &g_motBuf[g_motIdx];

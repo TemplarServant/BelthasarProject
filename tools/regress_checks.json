@@ -49964,6 +49964,44 @@
       ]
     },
     {
+      "name": "display-picture-size-follows-the-screen",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/display_pic_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "tools/display_pic_cmp.py"
+      ],
+      "expect": [
+        "display-pic: 1920x1080: picture 480x270 at 4x; the game's lines from row 23; window == picture x 4: yes; border lit: 0 px",
+        "display-pic: 2560x1440: picture 426x240 at 6x; the game's lines from row 8; window == picture x 6: yes; border lit: 0 px",
+        "display-pic: 1280x800: picture 426x266 at 3x; the game's lines from row 21; window == picture x 3: yes; border lit: 0 px",
+        "display-pic: 1280x720: picture 426x240 at 3x; the game's lines from row 8; window == picture x 3: yes; border lit: 0 px"
+      ],
+      "pin": [
+        "^display-pic: "
+      ],
+      "timeout_s": 600,
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  int w = (g_hostOutW / k) & ~1, h = g_hostOutH / k;\n",
+          "replace": "  int w = (g_hostOutW / k) & ~1, h = CAMH;   /* MUT */\n",
+          "why": "the picture's height is the screen's lines at the whole factor, not the SNES's 224: at 224 the integer scale leaves a border above and below"
+        },
+        {
+          "file": "src/field.c",
+          "find": "top = (size_t)((H - CAMH) / 2) * k;",
+          "replace": "top = 0;   /* MUT */",
+          "why": "the game's 224 lines stand in the middle of the taller picture"
+        }
+      ],
+      "note_pass": "the picture at the display's size (a mod, R1 of X13): W x H SNES pixels from the screen at the largest whole factor -- 1080p 480 x 270 at 4x, 1440p 426 x 240 at 6x, the Steam Deck's 800p 426 x 266 at 3x -- shown pixel for pixel with nothing lit outside it, the game's 224 lines in its middle",
+      "notes": "docs/ROADMAP.md, \"The picture at any resolution (X13)\", phase R1 (issue #52). A mod: `widescreen=display`, interactive runs only. hostDisplayPic (src/field.c) sizes the picture from the output; the game still composes its own 224 lines (W wide, as the widescreen does) and hostPadH stands them in the middle of the H lines -- nothing is drawn above or below yet (R2). The hidden window of CT_OVERLAY_SHOT_SIZE stands for the screen."
+    },
+    {
       "name": "wide-battle-fx-flare-reaches-the-sides",
       "tier": "full",
       "argv": [

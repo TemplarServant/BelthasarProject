@@ -230,7 +230,16 @@ rule of the mandate: everything past it is a mod's, drawn by the same rules the 
   and 8 at the top (above the dialogue window's top place); the sides lose widescreen columns only. 1080p and 4K: 5x / 10x,
   8 lines cut at the bottom; 1440p: 7x, 13 + 6; 720p / 800p (more to cut): the plain integer scale. It is the answer
   until R1-R6 land, and stays as a choice after them.
-- **R1, the picture's height as a variable.** One W x H through the host: the composition buffers (`FIELD_WMAX`,
+- **R1, the picture's height as a variable -- first step done 2026-12-12** (issue #52). The option exists: the widescreen's
+  list gains "The display's" (`widescreen=display`), which sizes the picture from the output -- k = floor(height / 224),
+  H = height / k, W = width / k (even) -- and shows it at k with no border (1080p 480 x 270 at 4x, 1440p 426 x 240 at 6x,
+  800p 426 x 266 at 3x; `display-picture-size-follows-the-screen`). The W x H lives in the HOST: `hostDisplayPic`,
+  `hostPicH`, the upload (`hostPadH` stands the game's 224 lines in the middle, black above and below), the placement
+  (`hostDstRect`), the internal resolution and the frames between (drawn at 224 x k, then stood in the picture), and
+  `CT_WIDESHOTS` (the picture at its own height). **Left for R2, which needs it:** the composition buffers are still 224
+  lines tall (`CAMH` in `field.c`, the 224s of `battle.c`, `seq_pic.c`, `world.c`, the title) -- nothing draws past them
+  yet, so making them H tall changes no pixel today; `CT_SHOTS` still writes the composed 256 x 224. The scale and aspect
+  options do not apply to the display's picture (square pixels, the whole factor). What the item was: one W x H through the host: the composition buffers (`FIELD_WMAX`,
   `CT_MOT_W`, the `CAMH` of `field.c`'s 318 uses and the 224s of `battle.c`, `seq_pic.c`, `world.c`, the title), the
   presenters, the internal resolution, the frames between (`motion.c`, `fieldnative.c`), and the probes' raw format
   (`CT_SHOTS`, `CT_WIDESHOTS`). The option: the widescreen's aspect list gains "the display's" (W and H from the screen).

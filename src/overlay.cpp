@@ -182,10 +182,14 @@ extern "C" int CtOverlayFrame(void) {
       if (ImGui::Combo("Aspect ratio", &s->aspect, aspects, 2)) ch |= CT_OVL_VIDEO;
       const char* filters[] = { "Sharp (nearest)", "Smooth (linear)" };
       if (ImGui::Combo("Filter", &s->linearFilter, filters, 2)) ch |= CT_OVL_VIDEO;
-      const char* wides[] = { "Off (256 columns, as on the SNES)", "16:9", "16:10", "21:9" };
-      if (ImGui::Combo("Widescreen", &s->widescreen, wides, 4)) ch |= CT_OVL_VIDEO;
+      const char* wides[] = { "Off (256 columns, as on the SNES)", "16:9", "16:10", "21:9", "The display's (whole pixels, no border)" };
+      if (ImGui::Combo("Widescreen", &s->widescreen, wides, 5)) ch |= CT_OVL_VIDEO;
       if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("The field, the world map, battles, the title and the special sequences (the race, the gate) show\n"
+        ImGui::SetTooltip("\"The display's\": the picture takes its size from the screen -- the largest whole factor that fits\n"
+                          "224 lines, then as many columns AND lines as fill the screen at that factor (1080p: 4x, 480 x 270).\n"
+                          "No border, every pixel square and whole. The lines above and below the game's 224 are black for\n"
+                          "now; the scale and aspect options above do not apply to it.\n\n"
+                          "The field, the world map, battles, the title and the special sequences (the race, the gate) show\n"
                           "more picture at the sides; menus and boxes stay in the middle. Outside the original camera's\n"
                           "area the game runs nothing extra: an object seen only in the extra strip is animated in the\n"
                           "picture only. The camera is the Steam release's: the original picture always stays in the\n"
