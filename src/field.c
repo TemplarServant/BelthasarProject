@@ -649,21 +649,24 @@ static int fieldTileFetch(uint8_t* ram, uint8_t* b0, uint8_t* b1, uint8_t* b2) {
 // probe at $66=$80 / $68=$FF, runs the shape decode C0/9AD3 and copies $5E into $1D34 (9E20/9E22), so a ladder's tile
 // mode does not survive a door. The plane $0155 and the PCs' OAM pairs $0C00/$0C01 go through CtSceneArrivalPriorities.
 // With no collision plane the 9E20 store is never reached: $1D34 stays clear. disasm/notes/field_ladder_anim.md.
-static void fieldArrivalTileMode(const Coll* c, double px, double py, CtScene* vm) {
+// Returns the plane C0/9DF8-9DFE stores in $0155 (`LDA $6A / BNE / LDA #01`), or -1 where the store is not reached
+// (no collision plane, a tile off the map): the load's own 01 (C0/0C4C) stands.
+static int fieldArrivalTileMode(const Coll* c, double px, double py, CtScene* vm) {
   uint8_t* d = g_collRam + 0x1D00;
   d[0x34] = 0;
-  if (!c || !c->shp) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return; }
+  if (!c || !c->shp) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return -1; }
   g_fc = c; g_fcWram = vm ? CtSceneMem7E(vm) : NULL; fieldCollMasks(d, c);
   int X = ((int)(px * 16.0 + 0.5)) & 0xFFFF;              // the lead's words $1800/$1880 (px, py = word/16);
   int Y = ((int)(py * 16.0 + 0.5)) & 0xFFFF;              //   their high bytes = the arrival tile $0102/$0103
   d[0x67] = (uint8_t)(X >> 8); d[0x69] = (uint8_t)(Y >> 8);   // the tile the fetch hook reads
   d[0x66] = 0x80; d[0x68] = 0xFF;                         // 9DED LDA #80 / STA $66 ; 9DF1 LDA #FF / STA $68
   uint8_t b0 = 0, b1 = 0, b2 = 0;
-  if (fieldTileFetch(g_collRam, &b0, &b1, &b2)) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return; }   // off-map
+  if (fieldTileFetch(g_collRam, &b0, &b1, &b2)) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return -1; }   // off-map
   d[0x58] = b0; d[0x5A] = b1; d[0x5C] = b2;
   CtCollisionShapeDecode(g_collRam);                      // 9DF5 JSR C0/9AD3
   CtSceneArrivalPriorities(vm, 1, d[0x6A], d[0x6E], d[0x6F]);   // 9DF8-9E1D: $0155 and the three PCs' OAM priority pairs
   d[0x34] = d[0x5E];                                      // 9E20 LDA $5E / 9E22 STA $1D34
+  return d[0x6A] ? d[0x6A] : 1;                           // 9DF8-9DFE
 }
 
 // One frame of player movement through the engine's controller (C0/881E CtPlayerControl): seed from the momentum
@@ -2327,7 +2330,7 @@ typedef struct {
   Coll C;
   CtScene* vm;
   const uint8_t* exits; int nexits;
-  double spawnX, spawnY; int spawnZ;
+  double spawnX, spawnY;
   int mx0, my0, mx1, my1;         // the scroll mask in px = the CAMERA bounds (engine $1D1A-$1D1D);
   int loc;                        // the location fieldLoad opened (the Steam margins' key, fieldWideExtPic)
 } Field;                          // a scene map holds many rooms -- the camera stays in this one
@@ -2914,6 +2917,8 @@ static uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, i
         if (sscanf(q, "%x@%u:%u", &mk, &f0, &ln) == 3 && (unsigned)frameNo >= f0 && (unsigned)frameNo < f0 + ln) {
           static const uint16_t SER[8] = { 0x008, 0x004, 0x002, 0x001, 0x800, 0x400, 0x200, 0x100 };   // $00F2 bit 0..7
           for (int k = 0; k < 8; k++) if (mk & (1u << k)) ob |= SER[k];
+          static const uint16_t DPAD[4] = { 0x080, 0x040, 0x020, 0x010 };   // bits 8..11 = $00F3 bit 0..3: R, L, Down, Up
+          for (int k = 0; k < 4; k++) if (mk & (0x100u << k)) ob |= DPAD[k];
         }
         while (*q && *q != ',') q++;  if (*q == ',') q++; } } }
   return ob;
@@ -4960,14 +4965,14 @@ static int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   if (hdr && hdr[10] != 0x80) { cx = (hdr[10] + hdr[12]) / 2; cy = (hdr[11] + hdr[13]) / 2; }
   // (x, y) = the lead's words / 16: C0/42B8's arm with the cold start's $0104 (= the facing, bits 2/3 clear, below)
   // writes $1800 = tile*256+$80 and $1880 = tile*256+$FF.
-  f->spawnX = cx * 16 + 8; f->spawnY = (cy * 256 + 0xFF) / 16.0; f->spawnZ = 1;
+  f->spawnX = cx * 16 + 8; f->spawnY = (cy * 256 + 0xFF) / 16.0;
   if (f->C.shp)
     for (int rad = 0; rad < (f->C.cw > f->C.ch ? f->C.cw : f->C.ch); rad++) {
       int done = 0;
       for (int ty = cy - rad; ty <= cy + rad && !done; ty++)
         for (int tx = cx - rad; tx <= cx + rad; tx++)
           if (tx >= 0 && ty >= 0 && tx < f->C.cw && ty < f->C.ch && f->C.shp[ty * f->C.cw + tx] == 0) {
-            f->spawnX = tx * 16 + 8; f->spawnY = (ty * 256 + 0xFF) / 16.0; f->spawnZ = f->C.zb[ty * f->C.cw + tx] & 3; done = 1; break;
+            f->spawnX = tx * 16 + 8; f->spawnY = (ty * 256 + 0xFF) / 16.0; done = 1; break;
           }
       if (done) break;
     }
@@ -6854,7 +6859,7 @@ int main(int argc, char** argv) {
     CtSceneActor(f.vm, 1, &pl, &sp, &ax, &ay, &fa);
     if (pl) { f.spawnX = ax; f.spawnY = ay; pfacInit = fa; }
   }
-  double px = f.spawnX, py = f.spawnY; int pz = f.spawnZ, pfac = pfacInit;
+  double px = f.spawnX, py = f.spawnY; int pz = 1, pfac = pfacInit;   // (pz: the load's default, C0/0C4C `LDA #01 / STA $55`)
   // Seed $0100..$0104 for a debug entry: what the location-change commit C0/0C9D-0CBE (CtWramCommitLocation) would write,
   // the location asked for and the lead's spawn tile. A cold `--scene N` (or --battletest/--menutest) start skips the
   // commit, and these bytes are record 3 of a save (boot_loader.md S6).
@@ -6870,17 +6875,12 @@ int main(int argc, char** argv) {
                                                           //   (WRAM/state): the seed carries the live camera; else
                                                           //   the C0/7506 entry law runs.
   if (atX >= 0) { px = atX; py = atY; }                 // --at override (testing: stand behind a foreground tile; = the words / 16)
-  // Derive the z plane from the tile the player stands on, as the --loadstate resync below does. `f.spawnZ` is the
-  // scene record's plane, and for some scenes it is not the plane of the tile a direct `--scene N [--at X Y]` load
-  // lands on (scene 19 spawns with z=0 on plane-1 tiles), so every neighbour would be solid. A real door entry
-  // sets pz itself (the pendKind==1 arm); --loadstate and the door path both set pz after this point.
   memset(g_collRam + 0x1D00, 0, 0x100);                   // C0/7F7E -> C0/7F95: the load's DMA clear of $7E:1D00-1DFF
-  fieldArrivalTileMode(&f.C, px, py, f.vm);              // C0/9DC3: the arrival tile's $1D34, $0155, the PCs' pairs
-  // pz mirrors $0155 (disasm/notes/field_plane_0155.md): C0/9DC3 just stored the arrival tile's plane, or 1 for a
-  // plane-0 tile.
-  if (f.vm) pz = CtSceneMem7E(f.vm)[0x0155] & 3;
-  else { int tx = (int)px / 16, ty = (int)py / 16;       // (no scene VM: the harness's own spawn plane)
-    if (f.C.zb && tx >= 0 && ty >= 0 && tx < f.C.cw && ty < f.C.ch) pz = f.C.zb[ty * f.C.cw + tx] & 3; }
+  { int z = fieldArrivalTileMode(&f.C, px, py, f.vm);     // C0/9DC3: the arrival tile's $1D34, $0155, the PCs' pairs
+    // pz mirrors $0155 (disasm/notes/field_plane_0155.md): C0/9DC3 just stored the arrival tile's plane, or 1 for a
+    // plane-0 tile. A scene with no VM has no $0155 to mirror: the value C0/9DFE would have stored, the same rule.
+    if (f.vm) pz = CtSceneMem7E(f.vm)[0x0155] & 3;
+    else if (z >= 0) pz = z & 3; }
   if (loadWramPath && f.vm) {                           // --loadwram: seed the VM + player from a lake state's WRAM
     FILE* lf = fopen(loadWramPath, "rb");
     uint8_t* fb = NULL; long sz = 0;
@@ -7708,7 +7708,8 @@ int main(int argc, char** argv) {
   const char* tbStr = NULL; int tbStrLen = 0, tbPage = 0, tbReveal = 0, tbN = 1;
   int tbLastIdx = -1, tbLastTbl = -2, tbPageStart[40];
   // plain text uses the line model (smooth scroll); choices keep the page model
-  int tbNL = 1, tbLine = 0, tbTop = 8, tbAdv = 0, lastCamY = 0, tbAnim = 0;
+  int tbNL = 1, tbLine = 0, tbTop = 8, tbAdv = 0, lastCamY = 0;
+  int tbAnim = 0;   // a view of the machine's $0127 (C0/1FFF, C0/2036), read where it is used; the host never counts it
   int tbPageFollowed = 0;  // the window already moved for the page the machine is ramping (8..C)
   // The window's four line slots, as VRAM holds them (drawTbSlots), and the line buffer $7E:F000 they are filled from:
   // tbBufPos/tbBufN = the line being typed and how many of its characters, cleared by C0/20B2 at every break (215B /
@@ -8160,10 +8161,11 @@ int main(int argc, char** argv) {
             // controller's momentum $1D2A/$1D2B with it; this host's controller page is that page (MEASURED, leg 134, loc 0F4 -> 0F5:
             // the wind's $1D2B = 10 reached the new room's first step, the lead one pixel down).
             memset(g_collRam + 0x1D00, 0, 0x100);
-            fieldArrivalTileMode(&f.C, px, py, f.vm);       // C0/9DC3: $1D34, $0155 and the PCs' pairs from the arrival tile
-                                                            //   (else a ladder's climb flag walks through the door)
+            const int arrZ = fieldArrivalTileMode(&f.C, px, py, f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the
+                                                            //   arrival tile (else a ladder's climb flag walks through the door)
             load9dc3 = ct_load_9dc3_cycles(g_collRam[0x1D58], g_collRam[0x1D6A], g_collRam[0x1D30]);   // ...and its arm's cost
             if (f.vm) pz = CtSceneMem7E(f.vm)[0x0155] & 3;  // pz mirrors the byte C0/9DC3 just stored
+            else if (arrZ >= 0) pz = arrZ & 3;              // (no scene VM: the value C0/9DFE stores)
             // The lead starts where its fn0 last wrote $1800/$1880: C0/42B8's arrival, or a later `8B`/`8D` in the same fn0
             // (ct_vm.c pcLeadInitArm, which leaves the arrival's write to the host). The plane and $1D34 above stay the
             // arrival tile's (C0/9DDE reads $0102/$0103).
@@ -12736,7 +12738,7 @@ int main(int argc, char** argv) {
         } else isChoice = 0;
         // Every box ramps open, the first one included: $0127 is 0 after a location load and C0/1FF8 ramps
         // every box (headless runs too).
-        tbPage = 0; tbLine = 0; tbAdv = 0; tbReveal = 0; tbAnim = 0; tbLineStepDue = 0; tbBreakAt = -1;
+        tbPage = 0; tbLine = 0; tbAdv = 0; tbReveal = 0; tbLineStepDue = 0; tbBreakAt = -1;
         tbPageFollowed = 0; tbBufPos = -1; tbBufN = 0;
         for (int k = 0; k < 4; k++) { tbSlotPos[k] = -1; tbSlotN[k] = 0; }   // the open ramp blanks all four (1FB4/1FC0)
         if (f.vm && tbStr) { const uint8_t* sx = CtSceneMem7E(f.vm);
@@ -13479,14 +13481,16 @@ int main(int argc, char** argv) {
     int cdx = 0, cdy = 0, crun = 0;
     if (!battlePhase && f.vm && CtSceneExplore(f.vm) && !inLoadFade && !fieldHeld &&                          // frozen in battle
         !(tbActive && isChoice) && nameId < 0 && !atbGate) {   // ...and while C0/2848 holds $011F at 0
-      const uint16_t ks = fieldKeyPad();               // the d-pad through the player's bindings
-      if (ks & PAD_RIGHT) cdx = 1; else if (ks & PAD_LEFT) cdx = -1;
-      if (ks & PAD_DOWN) cdy = 1; else if (ks & PAD_UP) cdy = -1;
+      // The direction is the latched pad's high byte: C0/88EE `LDA $00F9 / AND #0F / ASL A / TAX / JSR ($8902,X)`, a
+      // 16-entry table (1 right, 2 left, 4 down, 8 up, 5/6/9/A the diagonals). Every nibble that holds an opposed
+      // pair (3, 7, B, C-F) points at C0/8924, an RTS: no step at all. fieldPadNmi wrote the byte this frame.
+      static const int8_t k8902[16][2] = { {0,0}, {1,0}, {-1,0}, {0,0}, {0,1}, {1,1}, {-1,1}, {0,0},
+                                           {0,-1}, {1,-1}, {-1,-1}, {0,0}, {0,0}, {0,0}, {0,0}, {0,0} };
+      { const uint8_t* pd = CtSceneMem7E(f.vm); const int n = pd ? pd[0x00F9] & 0x0F : 0; cdx = k8902[n][0]; cdy = k8902[n][1]; }
       // The run is the Dash row of the button map: C0/8925 `LDA $00F8 / BIT #02`, the held byte C2/8545 decodes from $00F2
       // through the map (bit 1 = C2/8555's `AND $2996 / CMP $2996 / ROR`). fieldPadNmi wrote it this frame.
       // field_dash_run.md.
       { const uint8_t* pl = CtSceneMem7E(f.vm); crun = pl && (pl[0x00F8] & 0x02) != 0; }
-      if (walkScript || playScript) { cdx = wsDx; cdy = wsDy; }   // (both fill wsDx/wsDy above; no selftest gate)
     }
     // field_camera_unification.md G.1.2: the lead's start-of-frame foot and this frame's post-collision scroll request go
     // to the VM camera tick (CtSceneCameraInput) before CtSceneTick. The request flows even while the lead is
