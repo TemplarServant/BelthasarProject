@@ -26,14 +26,15 @@ memory, so they cannot ship; tools/fixtures/<domain>.json says how each one is m
             peek      an oracle --peek dump: the 512x480 frame at `path` and its .wram/.vram/.oam sidecars
             ctfs      the port's own CtScene state (Belthasar --loadstate; F5's format): Belthasar --scene <scene> seeded
                       from the WRAM above (--loadwram), saved at frame <frames> (default 1) by CT_SAVESTATE_AT, after
-                      the optional <walkscript>. A CTFS image is sizeof(CtScene)'s: remake it (--force) after a struct
-                      change
+                      the optional <walkscript>. A CTFS image is sizeof(CtScene)'s: after a struct change `make` sees
+                      the size its header names is not the build's (Belthasar --statesize) and remakes it
 `make` writes a fixture only when it is missing, unless --force: private fixtures stay in place until a
 check has been moved onto its recipe-made twin (docs/ROADMAP.md 1.1). It builds the recipes the fixtures need side by
 side (tools/recipes.py make_many: a recipe starts once the ones it depends on are built), then the fixtures' own runs,
 --jobs at a time (default: the CPU count): a fresh clone's `make all` costs about its longest recipe chain, not the sum.
 """
 import argparse
+import re
 import glob
 import json
 import os
@@ -124,6 +125,32 @@ def build(e):
     return [(out, dst)]
 
 
+_CTFS_SIZE = []
+
+
+def ctfs_size():
+    """sizeof(CtScene) of the Belthasar in build/ (its --statesize), or None when it cannot say."""
+    if not _CTFS_SIZE:
+        n = None
+        try:
+            p = subprocess.run([os.path.join(ROOT, 'build', 'Belthasar.exe'), '--statesize'], cwd=ROOT,
+                               capture_output=True, text=True, errors='replace', timeout=30)
+            m = re.search(r'^ctfs: sizeof\(CtScene\)=(\d+)', p.stdout, re.M)
+            n = int(m.group(1)) if m else None
+        except (OSError, subprocess.SubprocessError):
+            pass
+        _CTFS_SIZE.append(n)
+    return _CTFS_SIZE[0]
+
+
+def ctfs_stale(path):
+    """A CTFS state is a raw CtScene (header: 'CTFS', version, sizeof): one of another size does not load (ct_vm.c
+    CtSceneLoadState), so a struct change makes every earlier fixture of this kind stale."""
+    want = ctfs_size()
+    h = open(path, 'rb').read(12)
+    return want is not None and (len(h) < 12 or h[:4] != b'CTFS' or int.from_bytes(h[8:12], 'little') != want)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('cmd', choices=['list', 'make', 'diff'])
@@ -143,6 +170,10 @@ def main():
     todo = []
     for e in fx:
         if a.cmd == 'make' and os.path.exists(os.path.join(ROOT, e['path'])) and not a.force:
+            if e['kind'] == 'ctfs' and ctfs_stale(os.path.join(ROOT, e['path'])):
+                print('fixture %s: stale (its CtScene is not this build\'s size) -- remaking' % e['path'])
+                todo.append(e)
+                continue
             print('fixture %s: present (kept)' % e['path'])
         else:
             todo.append(e)

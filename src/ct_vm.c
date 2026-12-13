@@ -6425,6 +6425,9 @@ int CtSceneActorMode(const CtScene* sc, int i) { return (i >= 0 && i < sc->nobj)
                                         struct. v4: the $0F80 row (op 0x8E's sprite-priority byte) is RAM the
                                         renderer reads; a v3 state still loads, its row rebuilt from the old
                                         `sprPrio` mirror (0 = auto, 0x80). */
+// The size a CTFS file's header must name to load in this build (Belthasar --statesize; tools/fixtures.py reads it to
+// tell a stale fixture from a current one).
+unsigned CtSceneStateSize(void) { return (unsigned)sizeof(CtScene); }
 int CtSceneSaveState(const CtScene* sc, const char* path, const double player[4]) {
   FILE* f = fopen(path, "wb");
   if (!f) return 0;
@@ -6451,7 +6454,11 @@ int CtSceneLoadState(CtScene* sc, const char* path, double player[4]) {
     fprintf(stderr, "[state] version mismatch: state v%u, engine v%u\n", ver, CT_STATE_VERSION);
     fclose(f); return 0;
   }
-  if (sz != (uint32_t)sizeof(CtScene)) { fclose(f); return 0; }
+  if (sz != (uint32_t)sizeof(CtScene)) {            // the file is a raw CtScene: any change to the struct makes it stale
+    fprintf(stderr, "[state] layout mismatch: the state's CtScene is %u bytes, this build's %u -- the snapshot is from "
+                    "another build (a fixture: tools/fixtures.py remakes it)\n", sz, (unsigned)sizeof(CtScene));
+    fclose(f); return 0;
+  }
   CtScene* tmp = (CtScene*)malloc(sizeof(CtScene));
   if (!tmp) { fclose(f); return 0; }
   int got = fread(tmp, sizeof(CtScene), 1, f) == 1;
