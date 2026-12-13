@@ -6625,6 +6625,11 @@ static int g_bDriftAdj[4];   // a fight's drifting layers: the records' counter 
 static CtMenuShop menuShop;   // the shop (screen $0C), menu.c
 static CtMenuHost menuExchMh;   // the exchange's last host (its close's fade redraws with it)
 static void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7);   // the frame loop's world branch (after main())
+static void fieldPollEvents(FieldMain* fm);
+static void fieldMenuSfxCount(FieldMain* fm);
+static void fieldWalkScriptFrame(FieldMain* fm);
+static void fieldMenuOpenFrame(FieldMain* fm);
+static void fieldPendingFrame(FieldMain* fm);
 static void fieldMenuCloseFrame(FieldMain* fm);
 static void fieldMenuFrame(FieldMain* fm);
 static void fieldDecisionFrame(FieldMain* fm);
@@ -8264,56 +8269,7 @@ int main(int argc, char** argv) {
     fm->optionsReq = 0;                              // F1 (or the controller's Guide): the options overlay, this pass
     g_touchOn = g_hostInteractive && CtTouchPadEnabled(g_padUsed);
     CtTouchPadNewFrame();
-    while (SDL_PollEvent(&fm->e)) {
-      hostCursorEvent(&fm->e);
-      if (fm->e.type == SDL_QUIT) fm->running = 0;           // window X: quit only (never resolves a battle -- see battlePhase)
-      else if (fm->e.type == SDL_CONTROLLERDEVICEADDED) fieldPadOpen();
-      else if (fm->e.type == SDL_CONTROLLERDEVICEREMOVED) {
-        if (g_pad && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad)) == fm->e.cdevice.which) {
-          SDL_GameControllerClose(g_pad); g_pad = NULL; g_padUsed = 0; fieldPadOpen(); } }
-      else if (fm->e.type == SDL_CONTROLLERBUTTONDOWN) {
-        if (!g_padUsed) { g_padUsed = 1; CtTouchPadReset(); }   // the controller in use: the touch pad hides
-        if (fm->e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }
-        uint16_t pb = fieldPadButtonOf(fm->e.cbutton.button);   // the same edges a key gives (below)
-        if (pb & PAD_A) { fm->talkPressed = 1; fm->nmType = 1; }
-        if (pb & PAD_UP) fm->upPressed = 1;
-        if (pb & PAD_DOWN) fm->downPressed = 1;
-        if (pb & PAD_LEFT) fm->leftPressed = 1;
-        if (pb & PAD_RIGHT) fm->rightPressed = 1;
-        if (pb & PAD_ST) fm->nmOk = 1;
-        if (pb & PAD_B) fm->nmDel = 1;
-      }
-      else if (fm->e.type == SDL_FINGERDOWN || fm->e.type == SDL_FINGERMOTION || fm->e.type == SDL_FINGERUP) {
-        // the virtual gamepad's fingers (its buttons' edges are made below, like the stick's); its MENU button = F1.
-        // A touch brings it back after a controller hid it.
-        if (fm->e.type == SDL_FINGERDOWN && g_padUsed && g_hostInteractive && CtTouchPadEnabled(0)) { g_padUsed = 0; g_touchOn = 1; }
-        if (g_touchOn && (CtTouchPadEvent(&fm->e) & CT_TOUCH_MENU) && CtOverlayAvailable()) fm->optionsReq = 1;
-      }
-#ifdef __ANDROID__
-      else if (fm->e.type == SDL_APP_WILLENTERBACKGROUND) CtTouchPadReset();   // the fingers' ups are not seen there
-      else if (fm->e.type == SDL_APP_DIDENTERFOREGROUND) { g_hostT0 = -1.0; g_hostFrames = 0; }   // no catch-up after a pause
-#endif
-      else if (fm->e.type == SDL_KEYDOWN && !fm->e.key.repeat) {   // !repeat: a held key auto-repeats SDL_KEYDOWN; these
-        // are edge flags (talk/nav/name/F8), so only the fresh press counts (ROM $00F6 edge-detect). Held
-        // movement reads SDL_GetKeyboardState (level), not these events.
-        int k = fm->e.key.keysym.sym;
-        if (k == SDLK_F1 && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }
-#ifdef __ANDROID__
-        if (k == SDLK_AC_BACK && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }   // the Back button: the options
-#endif
-        uint16_t pb = fieldKeyPadOf(fm->e.key.keysym.scancode);  // the pad buttons this key is bound to (settings.h)
-        if (k == SDLK_ESCAPE) fm->running = 0;
-        if (pb & PAD_A) fm->talkPressed = 1;
-        if (pb & PAD_UP) fm->upPressed = 1;
-        if (pb & PAD_DOWN) fm->downPressed = 1;
-        if (pb & PAD_LEFT) fm->leftPressed = 1;
-        if (pb & PAD_RIGHT) fm->rightPressed = 1;
-        if (k == SDLK_F8) fm->battleEndReq = 1;                 // consumed only while battlePhase (below)
-        if (pb & PAD_A) fm->nmType = 1;                         // A: type the highlighted key
-        if (pb & PAD_ST) fm->nmOk = 1;                          // Start: confirm the name
-        if (pb & PAD_B) fm->nmDel = 1;                          // B: backspace
-      }
-    }
+    fieldPollEvents(fm);   // the window's events (moved out of main() unchanged, D8)
     hostCursorUpdate(fm->pr);
     // The stick's d-pad has no events: its edges are the transitions of the level it reads.
     { static uint16_t stickPrev = 0; uint16_t sp = fieldStickPad(), se = (uint16_t)(sp & ~stickPrev); stickPrev = sp;
@@ -8524,116 +8480,7 @@ int main(int argc, char** argv) {
         // -> C2/2105; `29 02` on an ordinary entry, `29 06` on world 0's cutscene arm, `29 00` = a cut on the attract's
         // flyover), which steps $1D itself.
         if (fm->pendKind) {
-          long lcDma = 0, lcCyc = 0; long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
-          // Walked (field_cost.c): every leg of C0/0B5D -> C0/0B38 on the WRAM the load left, the object pass's ops as
-          // the VM ran them (g_ctLzSpriteCycles, below) and C0/9DC3's arm (load9dc3). ct_lz_load_cost (the packets and a
-          // measured first pass) stays only for a load the walk refuses (loadWalk.why: a leg it does not decide).
-          int walked = 0;
-          if (rimg && !fm->inWorld) {
-            if (fm->loadWalkCyc >= 0) { lcCyc = fm->loadWalk.total + fm->load9dc3; walked = 1; }
-            else lcCyc = ct_lz_load_cost(rimg, (size_t)rl, fm->pendDest, &lcDma, NULL);
-          }
-          // ...and the object pass's own decompressions, which no table can give: WHICH sprite sheets a location
-          // loads depends on its objects' load ops and on C0/5C90's per-scene dedup, so the loaders count them as
-          // they run (lz.h, g_ctLzSpriteCycles) and the window holds for them like the rest.
-          if (!fm->inWorld) { fm->loadPostTotal = g_ctLzSpriteCycles; lcCyc += g_ctLzSpriteCycles; g_ctLzSpriteCycles = 0; }
-          // Rounded up, as the ROM's arithmetic is: the window ends inside C0/286C at `JSR C0/EC60`, a wait for the next
-          // vblank. Two kinds of time: lcCyc/lcDma are CPU and DMA work, of which a load frame hands 346888 cycles; the
-          // JSLs are priced on the loader clock (wall time, 357368 a frame), so they must not be divided by the CPU share.
-          // field_load_cost.md.
-          const int fromReset = fm->coldResetCyc != 0;      // this load is the reset's C0:0066
-          lcCyc += fm->coldResetCyc; fm->coldResetCyc = 0;     // a reset's C0/000E ran before this load (and in the same black): its DMA
-          long lcWall = fm->coldResetWall; fm->coldResetWall = 0;   // ...and its JSL C7:0000
-          const long owExitW = g_owExitWall; g_owExitWall = 0;   // ...or the world's exit before it (C2/246D -> C0/0B5D)
-          if (!fm->inWorld) lcWall += owExitW;
-          // ...and C0/1B8B's song JSL, inside the load: its whole-frame boundaries and the lines around them.
-          { int sp = (!fm->inWorld && fm->f.vm) ? CtSceneLoadSongPrice() : -1;
-            if (sp >= 0) lcWall += loadSinkWall(sp); }
-          if (walked) {
-            // The ROM's frames (CLAUDE.md, NMI-off loads): the stretch from C0/0B5A starts at phase 0, so its CPU work W
-            // crosses floor(W / F) boundaries before C0/0B38's `LDA $4210 / BPL` (which waits a frame more past the
-            // vblank's first 37 lines: ct_nmi_wait_frames), and C0/0B3F's NMI is followed by C0/EC60's wait: the first `INC
-            // $19` is ct_nmi_wait_frames(W) + 1 frames after the commit = the port's loadHold + 2.
-            long W = lcCyc + (long)((double)lcWall * (double)CT_LOAD_FRAME_CYCLES / 357368.0);
-            fm->loadHold = ct_nmi_wait_frames(W) - 1;
-            fm->loadW = W; fm->loadW0 = fm->loadHold;                // (the queued posts' SPC time joins W when they are flushed)
-          } else {
-            fm->loadW = 0;
-            double lf = (double)(lcCyc + lcDma) / CT_LOAD_FRAME_CYCLES + (double)lcWall / 357368.0;
-            fm->loadHold = (int)lf; if ((double)fm->loadHold < lf) fm->loadHold++;
-          }
-          // A load's window begins on the frame the load runs; a reset's on the reset's frame (C0/000E), and the port loads
-          // one iteration after it, the window's second frame. The power-on's stretch starts on frame 0 and the port loads
-          // in that same iteration: one frame more. field_load_cost.md.
-          if (fm->powerOnLoad) fm->loadHold++;
-          else if (fromReset && fm->loadHold > 0) fm->loadHold--;
-          fm->powerOnLoad = 0;
-          if (fm->inWorld && rimg) {                        // bank C2's loader (see above)
-            int owN = 0;
-            // Walked (ct_lz_world_load_cycles): the whole stretch from C0/0B5A to C2/23CC's `STA $4200`, priced over the
-            // world's packets and the camera's cells ($E3/$E7 = the camera >> 3), from phase 0. C2/23CC turns the NMI on
-            // (the same edge as the field's C0/0B38 poll), so the first world NMI is ct_nmi_wait_frames(W) frames after the
-            // commit's and the port's black frames are one less. CT_OW_LOAD_REST stays only for a world the walk refuses.
-            const char* owWhy = NULL;
-            uint16_t e3[2] = { (uint16_t)(fm->wd.cam.bg1h >> 3), (uint16_t)(fm->wd.cam.bg2h >> 3) };
-            uint16_t e7[2] = { (uint16_t)(fm->wd.cam.bg1v >> 3), (uint16_t)(fm->wd.cam.bg2v >> 3) };
-            long owW = ct_lz_world_load_cycles(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, e3, e7, &owN, &owWhy);
-            if (owW >= 0) {
-              { long bo = owBlackOmenCyc(&fm->wd);          // C2/2D91 (C2/2D6A), story D4 on 1F0 / 1F1 / 1F2 / 1F6
-                if (bo && getenv("CT_LOADCOST")) printf("loadwalk: world %d -- C2/2D91 %ld cycles\n", fm->haveWorld ? fm->wd.world : 0, bo);
-                owW += bo; }
-              owW += (long)((double)owExitW * (double)CT_LOAD_FRAME_CYCLES / 357368.0);   // (a world left for another)
-              lcCyc = owW;
-              fm->loadHold = ct_nmi_wait_frames(owW) - 1;
-              // ...and when C2/23CC lands inside that vblank the NMI is taken at once, before C2/23CF's `JSR C2/046E` reads
-              // `$4B`: C2/0346 waits for the NEXT change, so the main loop's first look at `$1BEC` (C2/23EF) follows the
-              // second NMI, and a request the first pass staged (the Epoch's `86`, C2/4387) is overwritten unposted by the
-              // second pass's own (the world's song `10`, C2/18F9) -- the ROM's C2/0454 rule (owNmiOffFrames' *early).
-              fm->owEntryEarly = ct_nmi_wait_frames(owW) == (int)(owW / 346886L);
-              if (getenv("CT_LOADCOST")) printf("loadwalk: world NMI at C2/23CC %s (%ld into its frame)\n",
-                                                fm->owEntryEarly ? "taken at once" : "at the next vblank", owW % 346886L);
-              if (getenv("CT_LOADCOST")) printf("loadwalk: world %d -- %ld cycles, %d packet(s), cells %02X/%02X %02X/%02X\n",
-                                                fm->haveWorld ? fm->wd.world : 0, owW, owN, e3[0], e7[0], e3[1], e7[1]);
-            } else {
-              if (getenv("CT_LOADCOST")) printf("loadwalk: world %d -- NOT WALKED: %s\n", fm->haveWorld ? fm->wd.world : 0, owWhy ? owWhy : "?");
-              fm->owEntryEarly = 0;
-              lcCyc = ct_lz_world_cost(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, &owN) + CT_OW_LOAD_REST + owBlackOmenCyc(&fm->wd);
-              fm->loadHold = (int)((lcCyc + CT_LOAD_FRAME_CYCLES - 1) / CT_LOAD_FRAME_CYCLES);
-              // Under the rule (NMI-on work never costs frames) the window's last frame is not the load's: C2/23CC turns
-              // the NMI on (`LDA #81 / STA $4200`) and waits (C2/23CF JSR C2/046E -> C2/0346), and the first NMI's object
-              // pass builds the tilemap (C2/0A5A / C2/0A8D), NMI-on work the rule holds. CT_OW_LOAD_REST was measured
-              // without the rule, so it carries that frame.
-              if (fieldRuleNmiOnHold() && fm->loadHold > 0) fm->loadHold--;
-            }
-          }
-          // ...and the port loads one iteration after the commit: C0/0C9A commits and then `LDX #06FF / TXS / BRL C0/0000`,
-          // while the port learns the destination from the tick's poll. A walked load counts its frames from the commit; a
-          // load the walk refuses, and the world, keep the one-iteration-late accounting, with the object/script load
-          // (C0/0A14, 56D4, B192, 56A6, 28AA) unpriced: field_load_cost.md sections 7 and 9.
-
-          fm->owEnterCd = 20; fm->pendKind = 0; fm->loadFadeF0 = fm->frameNo;
-          { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here
-            fm->loadRampSkip = (lw && lw[0x011E]) ? 1 : 0; }
-          if (hostSyncFree()) fm->loadHold = 0;            // (the free mode: the load's black is the CPU's, not the game's)
-          fm->loadHold = costBiased("load", fm->frameNo, fm->loadHold, 0);   // (CT_COSTBIAS: measurement only)
-          if (fm->loadHold > 0) { fm->fade = 3; fm->fadeBri = 0; }
-          else if (fm->inWorld) { fm->fade = 0; fm->fadeBri = 15; }  // the world lights itself (its fade object), see above
-          else { fm->fade = 2; fm->fadeBri = 0; fm->loadFadeEntry = 1; fm->loadRamp = 1; }
-          costSig(fm->inWorld ? "world" : "load", fm->frameNo, fm->inWorld ? (fm->haveWorld ? fm->wd.world : 0) : fm->scene);
-          int opsN = 0;
-          if ((fm->selftest || getenv("CT_LOADCOST")) && !fm->inWorld)
-            printf("loadwalk: scene %d -- packets %ld anim %ld objects %ld party %ld pass %ld 9dc3 %ld vm %ld (ops %ld x%d)%s%s%s%s\n",
-                   fm->scene, fm->loadWalk.packets, fm->loadWalk.anim, fm->loadWalk.objects, fm->loadWalk.party, fm->loadWalk.pass, fm->load9dc3, fm->loadPostTotal,
-                   CtSceneLoadOpCycles(NULL), (CtSceneLoadOpCycles(&opsN), opsN),
-                   fm->loadWalk.why ? " -- NOT WALKED: " : "", fm->loadWalk.why ? fm->loadWalk.why : "",
-                   CtSceneLoadCostWhy() ? " -- op: " : "", CtSceneLoadCostWhy() ? CtSceneLoadCostWhy() : "");
-          if (fm->selftest || getenv("CT_LOADCOST")) {
-            if (lcWall) printf("loadcost: %s %d -- %ld cycles + %ld DMA + %ld on the loader clock = %d black frame(s) at f%d\n",
-                               fm->inWorld ? "world" : "scene", fm->inWorld ? (fm->haveWorld ? fm->wd.world : -1) : fm->scene,
-                               lcCyc, lcDma, lcWall, fm->loadHold, fm->frameNo);
-            else printf("loadcost: %s %d -- %ld cycles + %ld DMA = %d black frame(s) at f%d\n",
-                               fm->inWorld ? "world" : "scene", fm->inWorld ? (fm->haveWorld ? fm->wd.world : -1) : fm->scene,
-                               lcCyc, lcDma, fm->loadHold, fm->frameNo); }
+          fieldPendingFrame(fm);   // the pending transition's frame (moved out of main() unchanged, D8)
         }
       }
     } else if (fm->fade == 3) {                             // the load: black, and nothing runs
@@ -8869,64 +8716,7 @@ int main(int argc, char** argv) {
       fieldWalkPipeFrame(fm);   // the --walkpipe drive's frame (moved out of main() unchanged, D8)
     } else
     if (fm->walkScript) {
-      // The scan resumes at the token that held the last frame (a harness speed-up only: the same token is found as a
-      // scan from the start finds it, and a frame number that goes back restarts it) -- a route of 3.4 M frames and
-      // 10^5 tokens rescanned from its start every frame cost O(frames x tokens).
-      static const char* wsCurBase = NULL; static const char* wsCurP = NULL; static int wsCurAt = 0;
-      static unsigned wsCurPrevHm = 0;                     // the keys the token before the cached one held
-      if (wsCurBase != fm->walkScript || fm->frameNo < wsCurAt) { wsCurBase = fm->walkScript; wsCurP = fm->walkScript; wsCurAt = 0; wsCurPrevHm = 0; }
-      const char* p = wsCurP;
-      int at = wsCurAt;
-      unsigned prevHm = wsCurPrevHm;
-      while (*p) {
-        const char* tokP = p;
-        char c = *p++;
-        unsigned hm = 0;
-        if (c == 'H') hm = (unsigned)strtoul(p, (char**)&p, 16);
-        if (*p == ':') p++;
-        int n = (int)strtol(p, (char**)&p, 10);
-        if (fm->frameNo >= at && fm->frameNo < at + n) {
-          wsCurP = tokP; wsCurAt = at; wsCurPrevHm = prevHm;
-          if (c == 'H') {
-            // A held key's edge is a key the token before did not hold, as the cartridge's pad reads it: the route's
-            // `100:2,100:2` is A held four frames, one press (the --walkfile parser above, the same rule). MEASURED,
-            // playthrough leg 17 (the queen's room): the second token's A was a second press in the port, which probed
-            // obj 21 while the box was still closing (f2891) -- the cartridge activates it only on the next real A (f2931).
-            unsigned nb = fm->frameNo == at ? (hm & ~prevHm) : 0;
-            fm->wsMask = (uint16_t)hm;
-            if (hm & 0x080) fm->wsDx = 1; else if (hm & 0x040) fm->wsDx = -1;
-            if (hm & 0x020) fm->wsDy = 1; else if (hm & 0x010) fm->wsDy = -1;
-            if (nb & 0x010) fm->upPressed = 1;   if (nb & 0x020) fm->downPressed = 1;
-            if (nb & 0x040) fm->leftPressed = 1; if (nb & 0x080) fm->rightPressed = 1;
-            if (hm & 0x100) { fm->wsAHeld = 1; if (nb & 0x100) fm->talkPressed = 1; }
-            if (nb & 0x001) fm->wsB = 1;
-            if (nb & 0x008) fm->wsStart = 1;
-            if (nb & 0x200) fm->wsMenu = 1;
-            break;
-          }
-          // u/d/l/r also raise the d-pad edge on the token's first frame, as 'a' raises A: a decision box's option
-          // cursor reads `upPressed`/`downPressed` (the choice-cursor block below), while the direction itself is a
-          // level (wsDy, held for the token's span). Movement is frozen while a choice box is up, so the level and
-          // the edge never contend. Same variables the keys feed, no behaviour of its own, as b/s/m.
-          if (c == 'u') { fm->wsDy = -1; if (fm->frameNo == at) fm->upPressed = 1; }
-          else if (c == 'd') { fm->wsDy = 1; if (fm->frameNo == at) fm->downPressed = 1; }
-          else if (c == 'l') { fm->wsDx = -1; if (fm->frameNo == at) fm->leftPressed = 1; }
-          else if (c == 'r') { fm->wsDx = 1; if (fm->frameNo == at) fm->rightPressed = 1; }
-          else if (c == 'z') { fm->wsDx = -1; fm->wsDy = 1; }   // diagonals (stairs): z=down-left,
-          else if (c == 'x') { fm->wsDx = 1; fm->wsDy = 1; }    // x=down-right, q=up-left, e=up-right
-          else if (c == 'q') { fm->wsDx = -1; fm->wsDy = -1; }
-          else if (c == 'e') { fm->wsDx = 1; fm->wsDy = -1; }
-          else if (c == 'a' && fm->frameNo == at) fm->talkPressed = 1;
-          else if (c == 'A') { fm->wsAHeld = 1; if (fm->frameNo == at) fm->talkPressed = 1; }   // a pad's held A (the menu reads the level)
-          else if (c == 'b' && fm->frameNo == at) fm->wsB = 1;        // B (name-entry backspace / menu cancel)
-          else if (c == 's' && fm->frameNo == at) fm->wsStart = 1;    // Start (name-entry accept)
-          else if (c == 'm' && fm->frameNo == at) fm->wsMenu = 1;     // X (open the menu)
-          break;
-        }
-        at += n;
-        prevHm = c == 'H' ? hm : 0;
-        if (*p == ',') p++;
-      }
+      fieldWalkScriptFrame(fm);   // the --walk script's frame (moved out of main() unchanged, D8)
     }
     // C0/284F/2858: the ramp calls the player controller as `LDA $1F / PHA / STZ $1F / JSR C0/881E / PLA / STA $1F`, so
     // C0/8838's d-pad gate (`LDA $011F / BEQ`) fails and C0/88EE never runs; the main loop's A/B/Start/X consumers
@@ -9281,101 +9071,7 @@ int main(int argc, char** argv) {
         if (fm->f.vm && !fm->inWorld && fm->menuT >= 1) { fm->s7[0x0119] = (uint8_t)bri; CtSceneSyncBright(fm->f.vm); }
         for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFb[i] * bri / 15);
         if (fm->menuT >= 16) {
-          // C0/011B field-state save at black: $0102-4 lead tile/facing + the $7F1D09-26 block (see the mSave declaration).
-          // Its head re-requests an open message box (`011B LDA $29 / BEQ ->0129 | LDA #01 / STA $29 | LDA #00 / STA $26 |
-          // STZ $27`): after the menu C0/1F87 walks 1..5 again and C0/1FCD creates the window anew (the side re-resolved,
-          // the string restarted: C0/1FF4 JSR C0/20F2 -> JSL C2/0003), so a re-requested box is laid out again from its
-          // start.
-          if (fm->f.vm && fm->s7[0x0129]) { fm->s7[0x0129] = 1; fm->s7[0x0126] = 0; fm->s7[0x0127] = 0; fm->tbLastIdx = -1; }
-          fm->s7[0x102] = (uint8_t)((int)fm->px >> 4); fm->s7[0x103] = (uint8_t)((int)fm->py >> 4); fm->s7[0x104] = (uint8_t)fm->pfac;
-          // C0/012C `LDY $97` / `LDA $1801,Y` / `$1881,Y` / `$1600,Y`: the three bytes come from the lead's slot, whose
-          // position the port keeps in px/py (above). With no lead ($0197 = 0080, the sentinel: loc 0 under the load
-          // shell) there is no position to keep: the ROM reads whatever sits at $1881 / $1901 / $1680, and so does this
-          // (from power-on FF 00 00, so the New Game reboot goes to loc 000 tile (255, 0)).
-          { int ly = fm->s7[0x0197] | (fm->s7[0x0198] << 8);
-            if (ly & 0x80) { fm->s7[0x102] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[0x103] = fm->s7[(0x1881 + ly) & 0xFFFF];
-                             fm->s7[0x104] = fm->s7[(0x1600 + ly) & 0xFFFF]; } }
-          // C0/013D-01A4, the rest of the save, into the WRAM where C0/01A5's reload reads it back: each party slot's
-          // ($0197,X >= 0) $1800 / $1880 and $0C00 words to $7F:1D09 / 1D0F / 1D15 + X, $01AB-$01AD to $7F:1D1B-1D1D,
-          // $7F:3728 / 3748 / 3768 / 3781 to $7F:1D1E-1D25 and the window wave's $1DF9 to $7F:1D26 (C0/01FF puts it back).
-          // C0/0918's MVN of $0920-$1DFF to $7F:2000 is not made: the port keeps the field's page live under the menu.
-          for (int x = 0; x < 6; x += 2) {
-            int sl = fm->s7[0x0197 + x];
-            if (sl & 0x80) continue;                                     // C0/0142-0144 `LDA $97,X / BMI`
-            for (int b = 0; b < 2; b++) {
-              fm->s7[0x11D09 + x + b] = fm->s7[0x1800 + sl + b]; fm->s7[0x11D0F + x + b] = fm->s7[0x1880 + sl + b];
-              fm->s7[0x11D15 + x + b] = fm->s7[0x0C00 + sl + b];
-            }
-          }
-          fm->s7[0x11D1B] = fm->s7[0x01AB]; fm->s7[0x11D1C] = fm->s7[0x01AC]; fm->s7[0x11D1D] = fm->s7[0x01AD];
-          for (int b = 0; b < 2; b++) {
-            fm->s7[0x11D1E + b] = fm->s7[0x13728 + b]; fm->s7[0x11D20 + b] = fm->s7[0x13748 + b];
-            fm->s7[0x11D22 + b] = fm->s7[0x13768 + b]; fm->s7[0x11D24 + b] = fm->s7[0x13781 + b];
-          }
-          fm->s7[0x11D26] = fm->s7[0x1DF9];
-          mSave.px = fm->px; mSave.py = fm->py; mSave.pz = fm->pz; mSave.pfac = fm->pfac;   // camera lives in mem.s (VM frozen)
-          // C0/013D-0164: `LDA $97,X / BMI / TAY`: slot k's object is the one the slot table $0197/$0199/$019B names, not
-          // an object whose $1100 mode reads k (a scene's party ops rewrite the table before the menu opens), and an empty
-          // slot (bit 7) writes nothing: its $7F:1D09 record keeps what the last save left. The records are the WRAM
-          // image's, written above; the way out (C0/1A6F) reads them from there.
-          mSave.valid = 1;
-          // ROM $7E:0194-0196, the party shadow C0/1A1B compares against on the way out. Taken here,
-          // with the rest of the C0/011B field-state save, so a Form exchange is detectable at close.
-          mSave.party[0] = fm->s7[0x2980]; mSave.party[1] = fm->s7[0x2981]; mSave.party[2] = fm->s7[0x2982];
-          if (fm->inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); mbOpen(0); }   // (the overworld's image is not the field's)
-          else { fieldRingMenuOpen(fm->menuExchOn != 0, fm->menuLoaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
-                                   MENU_RIBBON() && !fm->menuTest);   // (the ribbon's mode: mb*; not the --menutest tour)
-                 g_ringForeign = 0; fieldMapVouchForget(); }
-          fm->menuPhase = 2; fm->menuT = 0; fm->prevBBtn = 1; fm->menuSprBuiltAtP = 0;   // require a fresh B press to close ($00F6 is an
-                                                             // edge byte - a key held across the open must not
-                                                             // instantly dismiss the screen)
-          fm->prevLBtn = fm->prevRBtn = fm->prevABtn = 1;                // same edge guard for the ribbon L/R/A keys
-
-          // $0407 is released by C2/8073 at C+15 (menuShellF == 15 below), the frame before the first menu NMI.
-          fm->menuShellF = 0; fm->menuBri = 0; fm->menuBriPic = 0; fm->menuRngCur = 0;   // C2/940D's fill zeroes $0D00 / $0D10
-          // P = S0 + the screen's substate 0 (menu_shell_timing.md sec. 2.3): the ribbon's tab builder yields twice on tabs
-          // 0/1/4/5 and once on 2/3 (C2/A0AC / A0BD). S0 = C + the boundaries the init's NMI-off stretch crosses
-          // (menu_cost.h: C0/011B over the PC slots, the caller's arm, C2/8000's mode test, C2/D156 over the battery,
-          // C2/816A over the roster): 16 with no save, 17 with one, 19 with three.
-          { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-            int caller = fm->menuExchOn == 1 ? CT_MENU_CALLER_Y : fm->menuExchOn == 2 ? CT_MENU_CALLER_C8_00
-                       : (fm->menuNameOn || fm->menuShopOn || fm->menuSavePtOn) ? CT_MENU_CALLER_C8_HI
-                       : fm->menuLoaderOn ? CT_MENU_CALLER_C8_ODD : CT_MENU_CALLER_X;
-            int mode = fm->menuExchOn ? 5 : fm->menuLoaderOn ? 0 : fm->menuNameOn ? 3 : fm->menuShopOn ? 2 : fm->menuSavePtOn ? 6 : 1;
-            long st = ct_menu_open_stretch(rom, rl, fm->s7, fieldSram(), mode, caller);
-            fm->menuShellS0 = st > 0 ? (int)(st / CT_FRAME_CPU_CYCLES) : 16;
-            fm->menuShellS0 = costBiased("menu", fm->frameNo, fm->menuShellS0, 1);   // (CT_COSTBIAS: measurement only)
-            if (getenv("CT_MENUSHELL")) printf("menushell: f%d C, NMI-off stretch %ld cycles = %.3f frames -> S0 = C+%d\n",
-                                               fm->frameNo, st, st / (double)CT_FRAME_CPU_CYCLES, fm->menuShellS0); }
-          fm->menuShellP = fm->menuShellS0 + (fm->menuShopOn ? 4 : ((fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2));
-          // Under the rule (menuRuleNmiOnHold): the shop's substate 0, C2/D52B `JSR C2/DACA` / `INC $68 / JMP C2/83B2`,
-          // has no yield (the 4 frames above were the one-frame valve rolling C2/DACA's CPU into real time), so the
-          // fade-in task is spawned in S0's own frame. The ribbon's tab builder yields (C2/A0AC, A0BD) are the ROM's own
-          // waits and do not move.
-          if (fm->menuShopOn && menuRuleNmiOnHold()) fm->menuShellP = fm->menuShellS0;
-          // Screen $07's substate 0 (C2/C7AC) reaches C2/C649 and C2/83B2 two scheduler scans after S0, and the song task
-          // C2/CB8B spawns holds the CPU in its `JSL C7/0004`s, so with the song the two scans come after them (below).
-          if (fm->menuExchOn) fm->menuShellP = fm->menuShellS0 + 2;
-          // Screen $0B's substate 0 (C2/D4F8): C2/9AAD / C2/D065 / C2/D0E5, then C2/83B2 spawns the fade-in, two frames
-          // after S0.
-          if (fm->menuSavePtOn) fm->menuShellP = fm->menuShellS0 + 2;
-          // Screen $0D's substate 0, C2/E1ED: $299F | $71 zero -> C2/E576 builds the selector and C2/83B2 spawns in the
-          // same frame (P = S0); otherwise C2/E201 -> C2/E40E, CPU work the valve's logical oracle rolls into four frames
-          // and the rule's into none (nameBuildFrames).
-          if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[0x299F] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);
-          // Screen $0E's substate 0, C2/E613: `JSR C2/E7C3` (the slot list), `INC $68 / JMP C2/83B2`: spawn = S0 + 1 on
-          // the logical oracle without the rule (menu_shell_timing.md 2.3). (S0 above counts the battery's slot scan,
-          // C2/D156.)
-          if (fm->menuLoaderOn) fm->menuShellP = fm->menuShellS0 + 1;
-          // Under the rule (menuRuleNmiOnHold): C2/E613 has no yield either (the + 1 was the valve rolling C2/E7C3's CPU
-          // into real time), so the spawn is S0's.
-          if (fm->menuLoaderOn && menuRuleNmiOnHold()) fm->menuShellP = fm->menuShellS0;
-          // The mode-3 shell is up: C0/1958 -> C0/1960 JSL $C2:8000 -> C2/8064 -> C2/8068 JSR C2/8096, the five-command
-          // prelude, the open's first sound. C2/8133 (the mode-1 open) unpacks the config $2990-92 into $0D86..$0D91 and
-          // C2/C3B5 / C2/C43A lay the nav table at $7E:9380. menu_shell_timing.md.
-          memcpy(fm->menuStash, fm->s7 + 0x0920, 0x14E0); fm->menuStashOw = 0;   // C0/011B, before C0/1960 `JSL $C2:8000`
-          menuShellPrelude(fm->s7, fm->menuNameOn ? "naming" : fm->menuLoaderOn ? "loader" : "menu");   // C2/8068 JSR C2/8096
-          // (the rest of the init -- C2/940D's fill, C2/8133 / C2/8139, the screen's substate 0 -- is the shell's, below)
+          fieldMenuOpenFrame(fm);   // the menu open after its 16 frames (moved out of main() unchanged, D8)
         }
       } else if (fm->menuPhase == 2 && fm->menuShellF <= fm->menuShellP) {
         fieldMenuFrame(fm);   // the menu's frame (phase 2) (moved out of main() unchanged, D8)
@@ -11497,60 +11193,7 @@ int main(int argc, char** argv) {
         // The menu block ends in `continue`, so the run's selftest summary is not reached while the menu is
         // up; this is where a headless run reports where the drive navigated to (for the menu-sound checks).
         if (getenv("CT_MENUSFX_COUNT")) {
-          printf("menusfx-menu: phase=%d screen=%d opt=%d sub=%d itemrow=%d label=%d pick=%d\n",
-                 fm->menuPhase, fm->menuScreen, fm->menuOpt, fm->menuStatSub, fm->menuItemRow, fm->menuItemLabel, fm->menuItemPicked);
-          // The two entry gates the ribbon can refuse on, and the module byte they are read against, so a
-          // refused Save/Form can be told from a script that never got there.
-          printf("menusfx-menu-gates: ow=%d loc=%04X $027C=%02X savept=%d saveCanOpen=%d formCanOpen=%d"
-                 " party=%02X%02X%02X lock=%02X formSlot=%d formPick=%d\n",
-                 fm->inWorld, fm->s7[0x0100] | (fm->s7[0x0101] << 8), fm->s7[0x027C], (fm->glb[0x01CF] & 0x80) ? 1 : 0,
-                 CtMenuSaveCanOpen(fm->s7, fm->glb), CtMenuFormCanOpen(fm->s7, fm->glb),
-                 fm->s7[0x2980], fm->s7[0x2981], fm->s7[0x2982], fm->glb[0x01DF], fm->menuFormSlot, fm->menuFormPick);
-          // The Config screen's state (printed below as menucfg): the twelve working bytes $0D86..$0D91, the
-          // three packed bytes $2990-92 (B writes them; they are in save record 0) and the button map $2993..$299B.
-          // The Equip screen's state: the four equipped ids and the derived block the recompute wrote (C2/9137:
-          // 7 stats +0x36..+0x3C, Atk +0x3D, Def +0x3E, the max-HP word +0x3F/+0x40), plus the candidate list.
-          { const uint8_t* sh = fm->s7 + 0x2600 + (size_t)(fm->menuStatChar & 7) * 0x50;
-            char cd[40]; int cn = fm->menuEqCount > 6 ? 6 : fm->menuEqCount;
-            for (int q = 0; q < cn; q++) snprintf(cd + q * 2, 3, "%02X", fm->menuEqCand[q]);
-            cd[cn * 2] = 0;
-            printf("menuequip: char=%d sub=%d slot=%d gear=%02X/%02X/%02X/%02X stats=%02X%02X%02X%02X%02X%02X%02X"
-                   " atk=%02X def=%02X hp=%d cand=%d[%s] cell=%d\n",
-                   fm->menuStatChar, fm->menuStatSub, fm->menuEquipSlot, sh[0x29], sh[0x27], sh[0x28], sh[0x2A],
-                   sh[0x36], sh[0x37], sh[0x38], sh[0x39], sh[0x3A], sh[0x3B], sh[0x3C], sh[0x3D], sh[0x3E],
-                   sh[0x3F] | (sh[0x40] << 8), fm->menuEqCount, cd, fm->menuEqCell); }
-          // The Tech screen's group walk: the tab ($7E:0418), the row/scroll, and the built list as id:mp pairs.
-          { CtMenuHost th; memset(&th, 0, sizeof th); th.mem = fm->s7;
-            { long rl3 = 0; th.rom = CtBattleRom(&rl3); th.romLen = rl3; }
-            int ti[16], tm[16], tg[16], td[16];
-            int tcid = fm->s7[0x2980 + fm->menuStatSlot] & 7;
-            if (fm->menuStatSub == 1) tcid = fm->menuStatChar & 7;
-            int tnn = CtMenuTechList(&th, tcid, fm->menuTechTab, ti, tm, tg, td, 16);
-            char tb[128]; int tw = 0; tb[0] = 0;
-            for (int q = 0; q < tnn && tw < 100; q++)
-              tw += snprintf(tb + tw, sizeof tb - tw, "%s%02X:%d%s", q ? "," : "", ti[q], tm[q], td[q] ? "d" : "");
-            char tdesc[40] = "";                           // ... and the bottom bar's own string, so the
-            if (fm->menuStatSub == 1 && fm->menuTechRow < tnn)     // description table CC/3A09 is graded too
-              CtMenuTechDesc(ti[fm->menuTechRow], tdesc, sizeof tdesc);
-            printf("menutech: char=%d tab=%d row=%d scroll=%d n=%d [%s] desc=\"%s\"\n",
-                   tcid, fm->menuTechTab, fm->menuTechRow, fm->menuTechScroll, tnn, tb, tdesc); }
-          // The party's live pools: what an Item use or a tech cast actually did.
-          { char pl[96]; int pw = 0; pl[0] = 0;
-            for (int q = 0; q < 3; q++) {
-              int pid = fm->s7[0x2980 + q]; if (pid & 0x80) continue;
-              const uint8_t* sh2 = fm->s7 + 0x2600 + (size_t)(pid & 7) * 0x50;
-              pw += snprintf(pl + pw, sizeof pl - pw, "%s%d:%d/%d,%d/%d", pw ? " " : "", pid & 7,
-                             sh2[3] | (sh2[4] << 8), sh2[0x3F] | (sh2[0x40] << 8),
-                             sh2[7] | (sh2[8] << 8), sh2[9] | (sh2[10] << 8));
-            }
-            printf("menuparty: %s\n", pl); }
-          { char w[40], k[24];
-            for (int i = 0; i < 12; i++) snprintf(w + i * 2, 3, "%02X", fm->s7[0x0D86 + i]);
-            for (int i = 0; i < 9; i++)  snprintf(k + i * 2, 3, "%02X", fm->s7[0x2993 + i]);
-            printf("menucfg: cell=%d sub=%d work=%s packed=%02X%02X%02X live=%s\n",
-                   fm->menuCfgCur, fm->menuCfgSub, w, fm->s7[0x2990], fm->s7[0x2991], fm->s7[0x2992], k); }
-          printf("menusfx-menu-count: %d post(s) from %d event(s), %d silent\n",
-                 g_mnSfxPosts, g_mnSfxEvents, g_mnSfxSilent);
+          fieldMenuSfxCount(fm);   // the CT_MENUSFX_COUNT probe (moved out of main() unchanged, D8)
         }
         fm->running = 0;
       }
@@ -14547,6 +14190,393 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// main()'s frame loop, the block under `while (SDL_PollEvent(&fm->e))`: moved out unchanged (D8).
+static void fieldPollEvents(FieldMain* fm) {
+  while (SDL_PollEvent(&fm->e)) {
+    hostCursorEvent(&fm->e);
+    if (fm->e.type == SDL_QUIT) fm->running = 0;           // window X: quit only (never resolves a battle -- see battlePhase)
+    else if (fm->e.type == SDL_CONTROLLERDEVICEADDED) fieldPadOpen();
+    else if (fm->e.type == SDL_CONTROLLERDEVICEREMOVED) {
+      if (g_pad && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad)) == fm->e.cdevice.which) {
+        SDL_GameControllerClose(g_pad); g_pad = NULL; g_padUsed = 0; fieldPadOpen(); } }
+    else if (fm->e.type == SDL_CONTROLLERBUTTONDOWN) {
+      if (!g_padUsed) { g_padUsed = 1; CtTouchPadReset(); }   // the controller in use: the touch pad hides
+      if (fm->e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }
+      uint16_t pb = fieldPadButtonOf(fm->e.cbutton.button);   // the same edges a key gives (below)
+      if (pb & PAD_A) { fm->talkPressed = 1; fm->nmType = 1; }
+      if (pb & PAD_UP) fm->upPressed = 1;
+      if (pb & PAD_DOWN) fm->downPressed = 1;
+      if (pb & PAD_LEFT) fm->leftPressed = 1;
+      if (pb & PAD_RIGHT) fm->rightPressed = 1;
+      if (pb & PAD_ST) fm->nmOk = 1;
+      if (pb & PAD_B) fm->nmDel = 1;
+    }
+    else if (fm->e.type == SDL_FINGERDOWN || fm->e.type == SDL_FINGERMOTION || fm->e.type == SDL_FINGERUP) {
+      // the virtual gamepad's fingers (its buttons' edges are made below, like the stick's); its MENU button = F1.
+      // A touch brings it back after a controller hid it.
+      if (fm->e.type == SDL_FINGERDOWN && g_padUsed && g_hostInteractive && CtTouchPadEnabled(0)) { g_padUsed = 0; g_touchOn = 1; }
+      if (g_touchOn && (CtTouchPadEvent(&fm->e) & CT_TOUCH_MENU) && CtOverlayAvailable()) fm->optionsReq = 1;
+    }
+  #ifdef __ANDROID__
+    else if (fm->e.type == SDL_APP_WILLENTERBACKGROUND) CtTouchPadReset();   // the fingers' ups are not seen there
+    else if (fm->e.type == SDL_APP_DIDENTERFOREGROUND) { g_hostT0 = -1.0; g_hostFrames = 0; }   // no catch-up after a pause
+  #endif
+    else if (fm->e.type == SDL_KEYDOWN && !fm->e.key.repeat) {   // !repeat: a held key auto-repeats SDL_KEYDOWN; these
+      // are edge flags (talk/nav/name/F8), so only the fresh press counts (ROM $00F6 edge-detect). Held
+      // movement reads SDL_GetKeyboardState (level), not these events.
+      int k = fm->e.key.keysym.sym;
+      if (k == SDLK_F1 && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }
+  #ifdef __ANDROID__
+      if (k == SDLK_AC_BACK && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }   // the Back button: the options
+  #endif
+      uint16_t pb = fieldKeyPadOf(fm->e.key.keysym.scancode);  // the pad buttons this key is bound to (settings.h)
+      if (k == SDLK_ESCAPE) fm->running = 0;
+      if (pb & PAD_A) fm->talkPressed = 1;
+      if (pb & PAD_UP) fm->upPressed = 1;
+      if (pb & PAD_DOWN) fm->downPressed = 1;
+      if (pb & PAD_LEFT) fm->leftPressed = 1;
+      if (pb & PAD_RIGHT) fm->rightPressed = 1;
+      if (k == SDLK_F8) fm->battleEndReq = 1;                 // consumed only while battlePhase (below)
+      if (pb & PAD_A) fm->nmType = 1;                         // A: type the highlighted key
+      if (pb & PAD_ST) fm->nmOk = 1;                          // Start: confirm the name
+      if (pb & PAD_B) fm->nmDel = 1;                          // B: backspace
+    }
+  }
+}
+
+// main()'s frame loop, the block under `if (getenv("CT_MENUSFX_COUNT"))`: moved out unchanged (D8).
+static void fieldMenuSfxCount(FieldMain* fm) {
+  printf("menusfx-menu: phase=%d screen=%d opt=%d sub=%d itemrow=%d label=%d pick=%d\n",
+         fm->menuPhase, fm->menuScreen, fm->menuOpt, fm->menuStatSub, fm->menuItemRow, fm->menuItemLabel, fm->menuItemPicked);
+  // The two entry gates the ribbon can refuse on, and the module byte they are read against, so a
+  // refused Save/Form can be told from a script that never got there.
+  printf("menusfx-menu-gates: ow=%d loc=%04X $027C=%02X savept=%d saveCanOpen=%d formCanOpen=%d"
+         " party=%02X%02X%02X lock=%02X formSlot=%d formPick=%d\n",
+         fm->inWorld, fm->s7[0x0100] | (fm->s7[0x0101] << 8), fm->s7[0x027C], (fm->glb[0x01CF] & 0x80) ? 1 : 0,
+         CtMenuSaveCanOpen(fm->s7, fm->glb), CtMenuFormCanOpen(fm->s7, fm->glb),
+         fm->s7[0x2980], fm->s7[0x2981], fm->s7[0x2982], fm->glb[0x01DF], fm->menuFormSlot, fm->menuFormPick);
+  // The Config screen's state (printed below as menucfg): the twelve working bytes $0D86..$0D91, the
+  // three packed bytes $2990-92 (B writes them; they are in save record 0) and the button map $2993..$299B.
+  // The Equip screen's state: the four equipped ids and the derived block the recompute wrote (C2/9137:
+  // 7 stats +0x36..+0x3C, Atk +0x3D, Def +0x3E, the max-HP word +0x3F/+0x40), plus the candidate list.
+  { const uint8_t* sh = fm->s7 + 0x2600 + (size_t)(fm->menuStatChar & 7) * 0x50;
+    char cd[40]; int cn = fm->menuEqCount > 6 ? 6 : fm->menuEqCount;
+    for (int q = 0; q < cn; q++) snprintf(cd + q * 2, 3, "%02X", fm->menuEqCand[q]);
+    cd[cn * 2] = 0;
+    printf("menuequip: char=%d sub=%d slot=%d gear=%02X/%02X/%02X/%02X stats=%02X%02X%02X%02X%02X%02X%02X"
+           " atk=%02X def=%02X hp=%d cand=%d[%s] cell=%d\n",
+           fm->menuStatChar, fm->menuStatSub, fm->menuEquipSlot, sh[0x29], sh[0x27], sh[0x28], sh[0x2A],
+           sh[0x36], sh[0x37], sh[0x38], sh[0x39], sh[0x3A], sh[0x3B], sh[0x3C], sh[0x3D], sh[0x3E],
+           sh[0x3F] | (sh[0x40] << 8), fm->menuEqCount, cd, fm->menuEqCell); }
+  // The Tech screen's group walk: the tab ($7E:0418), the row/scroll, and the built list as id:mp pairs.
+  { CtMenuHost th; memset(&th, 0, sizeof th); th.mem = fm->s7;
+    { long rl3 = 0; th.rom = CtBattleRom(&rl3); th.romLen = rl3; }
+    int ti[16], tm[16], tg[16], td[16];
+    int tcid = fm->s7[0x2980 + fm->menuStatSlot] & 7;
+    if (fm->menuStatSub == 1) tcid = fm->menuStatChar & 7;
+    int tnn = CtMenuTechList(&th, tcid, fm->menuTechTab, ti, tm, tg, td, 16);
+    char tb[128]; int tw = 0; tb[0] = 0;
+    for (int q = 0; q < tnn && tw < 100; q++)
+      tw += snprintf(tb + tw, sizeof tb - tw, "%s%02X:%d%s", q ? "," : "", ti[q], tm[q], td[q] ? "d" : "");
+    char tdesc[40] = "";                           // ... and the bottom bar's own string, so the
+    if (fm->menuStatSub == 1 && fm->menuTechRow < tnn)     // description table CC/3A09 is graded too
+      CtMenuTechDesc(ti[fm->menuTechRow], tdesc, sizeof tdesc);
+    printf("menutech: char=%d tab=%d row=%d scroll=%d n=%d [%s] desc=\"%s\"\n",
+           tcid, fm->menuTechTab, fm->menuTechRow, fm->menuTechScroll, tnn, tb, tdesc); }
+  // The party's live pools: what an Item use or a tech cast actually did.
+  { char pl[96]; int pw = 0; pl[0] = 0;
+    for (int q = 0; q < 3; q++) {
+      int pid = fm->s7[0x2980 + q]; if (pid & 0x80) continue;
+      const uint8_t* sh2 = fm->s7 + 0x2600 + (size_t)(pid & 7) * 0x50;
+      pw += snprintf(pl + pw, sizeof pl - pw, "%s%d:%d/%d,%d/%d", pw ? " " : "", pid & 7,
+                     sh2[3] | (sh2[4] << 8), sh2[0x3F] | (sh2[0x40] << 8),
+                     sh2[7] | (sh2[8] << 8), sh2[9] | (sh2[10] << 8));
+    }
+    printf("menuparty: %s\n", pl); }
+  { char w[40], k[24];
+    for (int i = 0; i < 12; i++) snprintf(w + i * 2, 3, "%02X", fm->s7[0x0D86 + i]);
+    for (int i = 0; i < 9; i++)  snprintf(k + i * 2, 3, "%02X", fm->s7[0x2993 + i]);
+    printf("menucfg: cell=%d sub=%d work=%s packed=%02X%02X%02X live=%s\n",
+           fm->menuCfgCur, fm->menuCfgSub, w, fm->s7[0x2990], fm->s7[0x2991], fm->s7[0x2992], k); }
+  printf("menusfx-menu-count: %d post(s) from %d event(s), %d silent\n",
+         g_mnSfxPosts, g_mnSfxEvents, g_mnSfxSilent);
+}
+
+// main()'s frame loop, the block under `if (fm->walkScript)`: moved out unchanged (D8).
+static void fieldWalkScriptFrame(FieldMain* fm) {
+  // The scan resumes at the token that held the last frame (a harness speed-up only: the same token is found as a
+  // scan from the start finds it, and a frame number that goes back restarts it) -- a route of 3.4 M frames and
+  // 10^5 tokens rescanned from its start every frame cost O(frames x tokens).
+  static const char* wsCurBase = NULL; static const char* wsCurP = NULL; static int wsCurAt = 0;
+  static unsigned wsCurPrevHm = 0;                     // the keys the token before the cached one held
+  if (wsCurBase != fm->walkScript || fm->frameNo < wsCurAt) { wsCurBase = fm->walkScript; wsCurP = fm->walkScript; wsCurAt = 0; wsCurPrevHm = 0; }
+  const char* p = wsCurP;
+  int at = wsCurAt;
+  unsigned prevHm = wsCurPrevHm;
+  while (*p) {
+    const char* tokP = p;
+    char c = *p++;
+    unsigned hm = 0;
+    if (c == 'H') hm = (unsigned)strtoul(p, (char**)&p, 16);
+    if (*p == ':') p++;
+    int n = (int)strtol(p, (char**)&p, 10);
+    if (fm->frameNo >= at && fm->frameNo < at + n) {
+      wsCurP = tokP; wsCurAt = at; wsCurPrevHm = prevHm;
+      if (c == 'H') {
+        // A held key's edge is a key the token before did not hold, as the cartridge's pad reads it: the route's
+        // `100:2,100:2` is A held four frames, one press (the --walkfile parser above, the same rule). MEASURED,
+        // playthrough leg 17 (the queen's room): the second token's A was a second press in the port, which probed
+        // obj 21 while the box was still closing (f2891) -- the cartridge activates it only on the next real A (f2931).
+        unsigned nb = fm->frameNo == at ? (hm & ~prevHm) : 0;
+        fm->wsMask = (uint16_t)hm;
+        if (hm & 0x080) fm->wsDx = 1; else if (hm & 0x040) fm->wsDx = -1;
+        if (hm & 0x020) fm->wsDy = 1; else if (hm & 0x010) fm->wsDy = -1;
+        if (nb & 0x010) fm->upPressed = 1;   if (nb & 0x020) fm->downPressed = 1;
+        if (nb & 0x040) fm->leftPressed = 1; if (nb & 0x080) fm->rightPressed = 1;
+        if (hm & 0x100) { fm->wsAHeld = 1; if (nb & 0x100) fm->talkPressed = 1; }
+        if (nb & 0x001) fm->wsB = 1;
+        if (nb & 0x008) fm->wsStart = 1;
+        if (nb & 0x200) fm->wsMenu = 1;
+        break;
+      }
+      // u/d/l/r also raise the d-pad edge on the token's first frame, as 'a' raises A: a decision box's option
+      // cursor reads `upPressed`/`downPressed` (the choice-cursor block below), while the direction itself is a
+      // level (wsDy, held for the token's span). Movement is frozen while a choice box is up, so the level and
+      // the edge never contend. Same variables the keys feed, no behaviour of its own, as b/s/m.
+      if (c == 'u') { fm->wsDy = -1; if (fm->frameNo == at) fm->upPressed = 1; }
+      else if (c == 'd') { fm->wsDy = 1; if (fm->frameNo == at) fm->downPressed = 1; }
+      else if (c == 'l') { fm->wsDx = -1; if (fm->frameNo == at) fm->leftPressed = 1; }
+      else if (c == 'r') { fm->wsDx = 1; if (fm->frameNo == at) fm->rightPressed = 1; }
+      else if (c == 'z') { fm->wsDx = -1; fm->wsDy = 1; }   // diagonals (stairs): z=down-left,
+      else if (c == 'x') { fm->wsDx = 1; fm->wsDy = 1; }    // x=down-right, q=up-left, e=up-right
+      else if (c == 'q') { fm->wsDx = -1; fm->wsDy = -1; }
+      else if (c == 'e') { fm->wsDx = 1; fm->wsDy = -1; }
+      else if (c == 'a' && fm->frameNo == at) fm->talkPressed = 1;
+      else if (c == 'A') { fm->wsAHeld = 1; if (fm->frameNo == at) fm->talkPressed = 1; }   // a pad's held A (the menu reads the level)
+      else if (c == 'b' && fm->frameNo == at) fm->wsB = 1;        // B (name-entry backspace / menu cancel)
+      else if (c == 's' && fm->frameNo == at) fm->wsStart = 1;    // Start (name-entry accept)
+      else if (c == 'm' && fm->frameNo == at) fm->wsMenu = 1;     // X (open the menu)
+      break;
+    }
+    at += n;
+    prevHm = c == 'H' ? hm : 0;
+    if (*p == ',') p++;
+  }
+}
+
+// main()'s frame loop, the block under `if (fm->menuT >= 16)`: moved out unchanged (D8).
+static void fieldMenuOpenFrame(FieldMain* fm) {
+  // C0/011B field-state save at black: $0102-4 lead tile/facing + the $7F1D09-26 block (see the mSave declaration).
+  // Its head re-requests an open message box (`011B LDA $29 / BEQ ->0129 | LDA #01 / STA $29 | LDA #00 / STA $26 |
+  // STZ $27`): after the menu C0/1F87 walks 1..5 again and C0/1FCD creates the window anew (the side re-resolved,
+  // the string restarted: C0/1FF4 JSR C0/20F2 -> JSL C2/0003), so a re-requested box is laid out again from its
+  // start.
+  if (fm->f.vm && fm->s7[0x0129]) { fm->s7[0x0129] = 1; fm->s7[0x0126] = 0; fm->s7[0x0127] = 0; fm->tbLastIdx = -1; }
+  fm->s7[0x102] = (uint8_t)((int)fm->px >> 4); fm->s7[0x103] = (uint8_t)((int)fm->py >> 4); fm->s7[0x104] = (uint8_t)fm->pfac;
+  // C0/012C `LDY $97` / `LDA $1801,Y` / `$1881,Y` / `$1600,Y`: the three bytes come from the lead's slot, whose
+  // position the port keeps in px/py (above). With no lead ($0197 = 0080, the sentinel: loc 0 under the load
+  // shell) there is no position to keep: the ROM reads whatever sits at $1881 / $1901 / $1680, and so does this
+  // (from power-on FF 00 00, so the New Game reboot goes to loc 000 tile (255, 0)).
+  { int ly = fm->s7[0x0197] | (fm->s7[0x0198] << 8);
+    if (ly & 0x80) { fm->s7[0x102] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[0x103] = fm->s7[(0x1881 + ly) & 0xFFFF];
+                     fm->s7[0x104] = fm->s7[(0x1600 + ly) & 0xFFFF]; } }
+  // C0/013D-01A4, the rest of the save, into the WRAM where C0/01A5's reload reads it back: each party slot's
+  // ($0197,X >= 0) $1800 / $1880 and $0C00 words to $7F:1D09 / 1D0F / 1D15 + X, $01AB-$01AD to $7F:1D1B-1D1D,
+  // $7F:3728 / 3748 / 3768 / 3781 to $7F:1D1E-1D25 and the window wave's $1DF9 to $7F:1D26 (C0/01FF puts it back).
+  // C0/0918's MVN of $0920-$1DFF to $7F:2000 is not made: the port keeps the field's page live under the menu.
+  for (int x = 0; x < 6; x += 2) {
+    int sl = fm->s7[0x0197 + x];
+    if (sl & 0x80) continue;                                     // C0/0142-0144 `LDA $97,X / BMI`
+    for (int b = 0; b < 2; b++) {
+      fm->s7[0x11D09 + x + b] = fm->s7[0x1800 + sl + b]; fm->s7[0x11D0F + x + b] = fm->s7[0x1880 + sl + b];
+      fm->s7[0x11D15 + x + b] = fm->s7[0x0C00 + sl + b];
+    }
+  }
+  fm->s7[0x11D1B] = fm->s7[0x01AB]; fm->s7[0x11D1C] = fm->s7[0x01AC]; fm->s7[0x11D1D] = fm->s7[0x01AD];
+  for (int b = 0; b < 2; b++) {
+    fm->s7[0x11D1E + b] = fm->s7[0x13728 + b]; fm->s7[0x11D20 + b] = fm->s7[0x13748 + b];
+    fm->s7[0x11D22 + b] = fm->s7[0x13768 + b]; fm->s7[0x11D24 + b] = fm->s7[0x13781 + b];
+  }
+  fm->s7[0x11D26] = fm->s7[0x1DF9];
+  mSave.px = fm->px; mSave.py = fm->py; mSave.pz = fm->pz; mSave.pfac = fm->pfac;   // camera lives in mem.s (VM frozen)
+  // C0/013D-0164: `LDA $97,X / BMI / TAY`: slot k's object is the one the slot table $0197/$0199/$019B names, not
+  // an object whose $1100 mode reads k (a scene's party ops rewrite the table before the menu opens), and an empty
+  // slot (bit 7) writes nothing: its $7F:1D09 record keeps what the last save left. The records are the WRAM
+  // image's, written above; the way out (C0/1A6F) reads them from there.
+  mSave.valid = 1;
+  // ROM $7E:0194-0196, the party shadow C0/1A1B compares against on the way out. Taken here,
+  // with the rest of the C0/011B field-state save, so a Form exchange is detectable at close.
+  mSave.party[0] = fm->s7[0x2980]; mSave.party[1] = fm->s7[0x2981]; mSave.party[2] = fm->s7[0x2982];
+  if (fm->inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); mbOpen(0); }   // (the overworld's image is not the field's)
+  else { fieldRingMenuOpen(fm->menuExchOn != 0, fm->menuLoaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
+                           MENU_RIBBON() && !fm->menuTest);   // (the ribbon's mode: mb*; not the --menutest tour)
+         g_ringForeign = 0; fieldMapVouchForget(); }
+  fm->menuPhase = 2; fm->menuT = 0; fm->prevBBtn = 1; fm->menuSprBuiltAtP = 0;   // require a fresh B press to close ($00F6 is an
+                                                     // edge byte - a key held across the open must not
+                                                     // instantly dismiss the screen)
+  fm->prevLBtn = fm->prevRBtn = fm->prevABtn = 1;                // same edge guard for the ribbon L/R/A keys
+
+  // $0407 is released by C2/8073 at C+15 (menuShellF == 15 below), the frame before the first menu NMI.
+  fm->menuShellF = 0; fm->menuBri = 0; fm->menuBriPic = 0; fm->menuRngCur = 0;   // C2/940D's fill zeroes $0D00 / $0D10
+  // P = S0 + the screen's substate 0 (menu_shell_timing.md sec. 2.3): the ribbon's tab builder yields twice on tabs
+  // 0/1/4/5 and once on 2/3 (C2/A0AC / A0BD). S0 = C + the boundaries the init's NMI-off stretch crosses
+  // (menu_cost.h: C0/011B over the PC slots, the caller's arm, C2/8000's mode test, C2/D156 over the battery,
+  // C2/816A over the roster): 16 with no save, 17 with one, 19 with three.
+  { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+    int caller = fm->menuExchOn == 1 ? CT_MENU_CALLER_Y : fm->menuExchOn == 2 ? CT_MENU_CALLER_C8_00
+               : (fm->menuNameOn || fm->menuShopOn || fm->menuSavePtOn) ? CT_MENU_CALLER_C8_HI
+               : fm->menuLoaderOn ? CT_MENU_CALLER_C8_ODD : CT_MENU_CALLER_X;
+    int mode = fm->menuExchOn ? 5 : fm->menuLoaderOn ? 0 : fm->menuNameOn ? 3 : fm->menuShopOn ? 2 : fm->menuSavePtOn ? 6 : 1;
+    long st = ct_menu_open_stretch(rom, rl, fm->s7, fieldSram(), mode, caller);
+    fm->menuShellS0 = st > 0 ? (int)(st / CT_FRAME_CPU_CYCLES) : 16;
+    fm->menuShellS0 = costBiased("menu", fm->frameNo, fm->menuShellS0, 1);   // (CT_COSTBIAS: measurement only)
+    if (getenv("CT_MENUSHELL")) printf("menushell: f%d C, NMI-off stretch %ld cycles = %.3f frames -> S0 = C+%d\n",
+                                       fm->frameNo, st, st / (double)CT_FRAME_CPU_CYCLES, fm->menuShellS0); }
+  fm->menuShellP = fm->menuShellS0 + (fm->menuShopOn ? 4 : ((fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2));
+  // Under the rule (menuRuleNmiOnHold): the shop's substate 0, C2/D52B `JSR C2/DACA` / `INC $68 / JMP C2/83B2`,
+  // has no yield (the 4 frames above were the one-frame valve rolling C2/DACA's CPU into real time), so the
+  // fade-in task is spawned in S0's own frame. The ribbon's tab builder yields (C2/A0AC, A0BD) are the ROM's own
+  // waits and do not move.
+  if (fm->menuShopOn && menuRuleNmiOnHold()) fm->menuShellP = fm->menuShellS0;
+  // Screen $07's substate 0 (C2/C7AC) reaches C2/C649 and C2/83B2 two scheduler scans after S0, and the song task
+  // C2/CB8B spawns holds the CPU in its `JSL C7/0004`s, so with the song the two scans come after them (below).
+  if (fm->menuExchOn) fm->menuShellP = fm->menuShellS0 + 2;
+  // Screen $0B's substate 0 (C2/D4F8): C2/9AAD / C2/D065 / C2/D0E5, then C2/83B2 spawns the fade-in, two frames
+  // after S0.
+  if (fm->menuSavePtOn) fm->menuShellP = fm->menuShellS0 + 2;
+  // Screen $0D's substate 0, C2/E1ED: $299F | $71 zero -> C2/E576 builds the selector and C2/83B2 spawns in the
+  // same frame (P = S0); otherwise C2/E201 -> C2/E40E, CPU work the valve's logical oracle rolls into four frames
+  // and the rule's into none (nameBuildFrames).
+  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[0x299F] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);
+  // Screen $0E's substate 0, C2/E613: `JSR C2/E7C3` (the slot list), `INC $68 / JMP C2/83B2`: spawn = S0 + 1 on
+  // the logical oracle without the rule (menu_shell_timing.md 2.3). (S0 above counts the battery's slot scan,
+  // C2/D156.)
+  if (fm->menuLoaderOn) fm->menuShellP = fm->menuShellS0 + 1;
+  // Under the rule (menuRuleNmiOnHold): C2/E613 has no yield either (the + 1 was the valve rolling C2/E7C3's CPU
+  // into real time), so the spawn is S0's.
+  if (fm->menuLoaderOn && menuRuleNmiOnHold()) fm->menuShellP = fm->menuShellS0;
+  // The mode-3 shell is up: C0/1958 -> C0/1960 JSL $C2:8000 -> C2/8064 -> C2/8068 JSR C2/8096, the five-command
+  // prelude, the open's first sound. C2/8133 (the mode-1 open) unpacks the config $2990-92 into $0D86..$0D91 and
+  // C2/C3B5 / C2/C43A lay the nav table at $7E:9380. menu_shell_timing.md.
+  memcpy(fm->menuStash, fm->s7 + 0x0920, 0x14E0); fm->menuStashOw = 0;   // C0/011B, before C0/1960 `JSL $C2:8000`
+  menuShellPrelude(fm->s7, fm->menuNameOn ? "naming" : fm->menuLoaderOn ? "loader" : "menu");   // C2/8068 JSR C2/8096
+  // (the rest of the init -- C2/940D's fill, C2/8133 / C2/8139, the screen's substate 0 -- is the shell's, below)
+}
+
+// main()'s frame loop, the block under `if (fm->pendKind)`: moved out unchanged (D8).
+static void fieldPendingFrame(FieldMain* fm) {
+  long lcDma = 0, lcCyc = 0; long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
+  // Walked (field_cost.c): every leg of C0/0B5D -> C0/0B38 on the WRAM the load left, the object pass's ops as
+  // the VM ran them (g_ctLzSpriteCycles, below) and C0/9DC3's arm (load9dc3). ct_lz_load_cost (the packets and a
+  // measured first pass) stays only for a load the walk refuses (loadWalk.why: a leg it does not decide).
+  int walked = 0;
+  if (rimg && !fm->inWorld) {
+    if (fm->loadWalkCyc >= 0) { lcCyc = fm->loadWalk.total + fm->load9dc3; walked = 1; }
+    else lcCyc = ct_lz_load_cost(rimg, (size_t)rl, fm->pendDest, &lcDma, NULL);
+  }
+  // ...and the object pass's own decompressions, which no table can give: WHICH sprite sheets a location
+  // loads depends on its objects' load ops and on C0/5C90's per-scene dedup, so the loaders count them as
+  // they run (lz.h, g_ctLzSpriteCycles) and the window holds for them like the rest.
+  if (!fm->inWorld) { fm->loadPostTotal = g_ctLzSpriteCycles; lcCyc += g_ctLzSpriteCycles; g_ctLzSpriteCycles = 0; }
+  // Rounded up, as the ROM's arithmetic is: the window ends inside C0/286C at `JSR C0/EC60`, a wait for the next
+  // vblank. Two kinds of time: lcCyc/lcDma are CPU and DMA work, of which a load frame hands 346888 cycles; the
+  // JSLs are priced on the loader clock (wall time, 357368 a frame), so they must not be divided by the CPU share.
+  // field_load_cost.md.
+  const int fromReset = fm->coldResetCyc != 0;      // this load is the reset's C0:0066
+  lcCyc += fm->coldResetCyc; fm->coldResetCyc = 0;     // a reset's C0/000E ran before this load (and in the same black): its DMA
+  long lcWall = fm->coldResetWall; fm->coldResetWall = 0;   // ...and its JSL C7:0000
+  const long owExitW = g_owExitWall; g_owExitWall = 0;   // ...or the world's exit before it (C2/246D -> C0/0B5D)
+  if (!fm->inWorld) lcWall += owExitW;
+  // ...and C0/1B8B's song JSL, inside the load: its whole-frame boundaries and the lines around them.
+  { int sp = (!fm->inWorld && fm->f.vm) ? CtSceneLoadSongPrice() : -1;
+    if (sp >= 0) lcWall += loadSinkWall(sp); }
+  if (walked) {
+    // The ROM's frames (CLAUDE.md, NMI-off loads): the stretch from C0/0B5A starts at phase 0, so its CPU work W
+    // crosses floor(W / F) boundaries before C0/0B38's `LDA $4210 / BPL` (which waits a frame more past the
+    // vblank's first 37 lines: ct_nmi_wait_frames), and C0/0B3F's NMI is followed by C0/EC60's wait: the first `INC
+    // $19` is ct_nmi_wait_frames(W) + 1 frames after the commit = the port's loadHold + 2.
+    long W = lcCyc + (long)((double)lcWall * (double)CT_LOAD_FRAME_CYCLES / 357368.0);
+    fm->loadHold = ct_nmi_wait_frames(W) - 1;
+    fm->loadW = W; fm->loadW0 = fm->loadHold;                // (the queued posts' SPC time joins W when they are flushed)
+  } else {
+    fm->loadW = 0;
+    double lf = (double)(lcCyc + lcDma) / CT_LOAD_FRAME_CYCLES + (double)lcWall / 357368.0;
+    fm->loadHold = (int)lf; if ((double)fm->loadHold < lf) fm->loadHold++;
+  }
+  // A load's window begins on the frame the load runs; a reset's on the reset's frame (C0/000E), and the port loads
+  // one iteration after it, the window's second frame. The power-on's stretch starts on frame 0 and the port loads
+  // in that same iteration: one frame more. field_load_cost.md.
+  if (fm->powerOnLoad) fm->loadHold++;
+  else if (fromReset && fm->loadHold > 0) fm->loadHold--;
+  fm->powerOnLoad = 0;
+  if (fm->inWorld && rimg) {                        // bank C2's loader (see above)
+    int owN = 0;
+    // Walked (ct_lz_world_load_cycles): the whole stretch from C0/0B5A to C2/23CC's `STA $4200`, priced over the
+    // world's packets and the camera's cells ($E3/$E7 = the camera >> 3), from phase 0. C2/23CC turns the NMI on
+    // (the same edge as the field's C0/0B38 poll), so the first world NMI is ct_nmi_wait_frames(W) frames after the
+    // commit's and the port's black frames are one less. CT_OW_LOAD_REST stays only for a world the walk refuses.
+    const char* owWhy = NULL;
+    uint16_t e3[2] = { (uint16_t)(fm->wd.cam.bg1h >> 3), (uint16_t)(fm->wd.cam.bg2h >> 3) };
+    uint16_t e7[2] = { (uint16_t)(fm->wd.cam.bg1v >> 3), (uint16_t)(fm->wd.cam.bg2v >> 3) };
+    long owW = ct_lz_world_load_cycles(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, e3, e7, &owN, &owWhy);
+    if (owW >= 0) {
+      { long bo = owBlackOmenCyc(&fm->wd);          // C2/2D91 (C2/2D6A), story D4 on 1F0 / 1F1 / 1F2 / 1F6
+        if (bo && getenv("CT_LOADCOST")) printf("loadwalk: world %d -- C2/2D91 %ld cycles\n", fm->haveWorld ? fm->wd.world : 0, bo);
+        owW += bo; }
+      owW += (long)((double)owExitW * (double)CT_LOAD_FRAME_CYCLES / 357368.0);   // (a world left for another)
+      lcCyc = owW;
+      fm->loadHold = ct_nmi_wait_frames(owW) - 1;
+      // ...and when C2/23CC lands inside that vblank the NMI is taken at once, before C2/23CF's `JSR C2/046E` reads
+      // `$4B`: C2/0346 waits for the NEXT change, so the main loop's first look at `$1BEC` (C2/23EF) follows the
+      // second NMI, and a request the first pass staged (the Epoch's `86`, C2/4387) is overwritten unposted by the
+      // second pass's own (the world's song `10`, C2/18F9) -- the ROM's C2/0454 rule (owNmiOffFrames' *early).
+      fm->owEntryEarly = ct_nmi_wait_frames(owW) == (int)(owW / 346886L);
+      if (getenv("CT_LOADCOST")) printf("loadwalk: world NMI at C2/23CC %s (%ld into its frame)\n",
+                                        fm->owEntryEarly ? "taken at once" : "at the next vblank", owW % 346886L);
+      if (getenv("CT_LOADCOST")) printf("loadwalk: world %d -- %ld cycles, %d packet(s), cells %02X/%02X %02X/%02X\n",
+                                        fm->haveWorld ? fm->wd.world : 0, owW, owN, e3[0], e7[0], e3[1], e7[1]);
+    } else {
+      if (getenv("CT_LOADCOST")) printf("loadwalk: world %d -- NOT WALKED: %s\n", fm->haveWorld ? fm->wd.world : 0, owWhy ? owWhy : "?");
+      fm->owEntryEarly = 0;
+      lcCyc = ct_lz_world_cost(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, &owN) + CT_OW_LOAD_REST + owBlackOmenCyc(&fm->wd);
+      fm->loadHold = (int)((lcCyc + CT_LOAD_FRAME_CYCLES - 1) / CT_LOAD_FRAME_CYCLES);
+      // Under the rule (NMI-on work never costs frames) the window's last frame is not the load's: C2/23CC turns
+      // the NMI on (`LDA #81 / STA $4200`) and waits (C2/23CF JSR C2/046E -> C2/0346), and the first NMI's object
+      // pass builds the tilemap (C2/0A5A / C2/0A8D), NMI-on work the rule holds. CT_OW_LOAD_REST was measured
+      // without the rule, so it carries that frame.
+      if (fieldRuleNmiOnHold() && fm->loadHold > 0) fm->loadHold--;
+    }
+  }
+  // ...and the port loads one iteration after the commit: C0/0C9A commits and then `LDX #06FF / TXS / BRL C0/0000`,
+  // while the port learns the destination from the tick's poll. A walked load counts its frames from the commit; a
+  // load the walk refuses, and the world, keep the one-iteration-late accounting, with the object/script load
+  // (C0/0A14, 56D4, B192, 56A6, 28AA) unpriced: field_load_cost.md sections 7 and 9.
+
+  fm->owEnterCd = 20; fm->pendKind = 0; fm->loadFadeF0 = fm->frameNo;
+  { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here
+    fm->loadRampSkip = (lw && lw[0x011E]) ? 1 : 0; }
+  if (hostSyncFree()) fm->loadHold = 0;            // (the free mode: the load's black is the CPU's, not the game's)
+  fm->loadHold = costBiased("load", fm->frameNo, fm->loadHold, 0);   // (CT_COSTBIAS: measurement only)
+  if (fm->loadHold > 0) { fm->fade = 3; fm->fadeBri = 0; }
+  else if (fm->inWorld) { fm->fade = 0; fm->fadeBri = 15; }  // the world lights itself (its fade object), see above
+  else { fm->fade = 2; fm->fadeBri = 0; fm->loadFadeEntry = 1; fm->loadRamp = 1; }
+  costSig(fm->inWorld ? "world" : "load", fm->frameNo, fm->inWorld ? (fm->haveWorld ? fm->wd.world : 0) : fm->scene);
+  int opsN = 0;
+  if ((fm->selftest || getenv("CT_LOADCOST")) && !fm->inWorld)
+    printf("loadwalk: scene %d -- packets %ld anim %ld objects %ld party %ld pass %ld 9dc3 %ld vm %ld (ops %ld x%d)%s%s%s%s\n",
+           fm->scene, fm->loadWalk.packets, fm->loadWalk.anim, fm->loadWalk.objects, fm->loadWalk.party, fm->loadWalk.pass, fm->load9dc3, fm->loadPostTotal,
+           CtSceneLoadOpCycles(NULL), (CtSceneLoadOpCycles(&opsN), opsN),
+           fm->loadWalk.why ? " -- NOT WALKED: " : "", fm->loadWalk.why ? fm->loadWalk.why : "",
+           CtSceneLoadCostWhy() ? " -- op: " : "", CtSceneLoadCostWhy() ? CtSceneLoadCostWhy() : "");
+  if (fm->selftest || getenv("CT_LOADCOST")) {
+    if (lcWall) printf("loadcost: %s %d -- %ld cycles + %ld DMA + %ld on the loader clock = %d black frame(s) at f%d\n",
+                       fm->inWorld ? "world" : "scene", fm->inWorld ? (fm->haveWorld ? fm->wd.world : -1) : fm->scene,
+                       lcCyc, lcDma, lcWall, fm->loadHold, fm->frameNo);
+    else printf("loadcost: %s %d -- %ld cycles + %ld DMA = %d black frame(s) at f%d\n",
+                       fm->inWorld ? "world" : "scene", fm->inWorld ? (fm->haveWorld ? fm->wd.world : -1) : fm->scene,
+                       lcCyc, lcDma, fm->loadHold, fm->frameNo); }
 }
 
 // main()'s frame loop, the block under `} else if (fm->menuPhase == 4)`: moved out unchanged (D8).
