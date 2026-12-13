@@ -2446,7 +2446,12 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   if (op == 0xB1) { s->addr = nxt; return 1; }
   // The shared bodies with no C mirror (vmSharedOp above): their IP and their carry, as the ROM's handler leaves them.
   { CtHRet sh;
-    if (vmSharedOp(sc->mem, B, sc->header, addr, obj, &sh)) { s->addr = sh.ip - sc->header; return sh.carry ? 0 : 1; }
+    if (vmSharedOp(sc->mem, B, sc->header, addr, obj, &sh)) {
+      // Op 0xE7, scroll-to (C0/3E30, move.c's CtVmScrollFamily): its arm's STZ $1F (3E57) turns player control off for
+      // the whole pan; the C copy follows the byte. The camera then seeks $1D0A/$1D0E toward $1D02/$1D03 while the op
+      // parks on $1D00 (CtSceneCameraSeekTick, C0/91AC; battle_entry_camera.md A.2).
+      if (op == 0xE7) sc->explore = sc->mem->s[0x011F] ? 1 : 0;
+      s->addr = sh.ip - sc->header; return sh.carry ? 0 : 1; }
     if (op == 0x0A || op == 0x0B || op == 0x0C) {
       vmObjEnableOp(sc->mem, sc->actors, sc->nobj, sc->mode, B, sc->header, addr, obj, &sh);
       s->addr = sh.ip - sc->header; return sh.carry ? 0 : 1;
@@ -2982,22 +2987,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   }
   // 0xE6 (C0/3DF4, the per-layer drift $1D24-$1D29 + $1D4D; the camera bit feeds the commit accumulate 9238) and 0xF4
   // (C0/3D84, the auto-scroll mode $01BC; 0 also zeroes $1D4E/$1D4F) run move.c's CtVmScrollFamily through vmSharedOp.
-  if (op == 0xE7) {                                 // scroll-to (C0/3E30): operands<<1 -> $1D02/$1D03
-    // (the scroll target, 8 px units); the camera then seeks $1D0A/$1D0E toward it while the op blocks on $1D00
-    // (battle_entry_camera.md A.2). C0/3E30: $1D00 == 0 arms (3E41, INC $1D00, STZ $1F) and blocks; 1 still blocks (3E35);
-    // 2 = seek done (3E38: STZ $1D00, SEC, IP += 3). The stepper is CtSceneCameraSeekTick (C0/91AC).
-    Mem* me = sc->mem;
-    uint8_t seekSt = me->s[0x1D00];
-    if (seekSt == 0) {                              // arm (C0/3E41): latch target, kill control, begin seek, block
-      me->s[0x1D02] = (uint8_t)(B[addr + 1] << 1); me->s[0x1D03] = (uint8_t)(B[addr + 2] << 1);
-      me->s[0x011F] = 0; sc->explore = 0;           // STZ $1F (C0/3E57): player control off for the whole pan
-      me->s[0x1D00] = 1; me->s[0x1D01] = 0;         // $1D00 = 1 (seeking), arrival bits clear. $1D0A/$1D0E left
-      return 1;                                     //   at the live camera; CtSceneCameraTick (91AC) seeks the
-    }                                               //   coarse+phase toward $1D02/$1D03 at 1px/frame.
-    if (seekSt == 1) return 1;                      // still seeking: block (IP parked on this op)
-    me->s[0x1D00] = 0;                              // seekSt == 2: arrived -> STZ $1D00 + advance (SEC RTS):
-    s->addr = nxt; return 0;                        //   the visit continues
-  }
   if (op == 0xF2 && (r8(sc->mem, 0x7E0118) & 0x02)) {
     // C0/3CFD, wait for the armed fade: `TYX / LDA $18 / BIT #02 / BNE ->3D05 / INX / CLC / RTS`. While op 0xF0's
     // bit is set the INX is skipped, so the IP stays on this op and the visit ends; once C0/1F24 clears the bit the

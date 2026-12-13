@@ -194,7 +194,7 @@ void CtVmBgTilemapDma(const uint8_t* ram, int word, int bytes);
 extern int g_ctVramMapDma;     // 1 while the sink is handed tilemap words built from the WRAM map (not the caption plane's)
 int CtVmPalOp33(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);         // 33
 int CtVmRandOp7F(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);        // 7F
-int CtVmScrollFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);    // E6 F4
+int CtVmScrollFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);    // E6 F4 E7
 
 // The $C2 party / roster / inventory-count family: 0xCF/0xD0/0xD1/0xD2/0xD3/0xD4/0xD7 and 0xF8/0xF9/0xFA, ROM C0/388D /
 // 38BE / 38D3 / 38E8 / 3919 / 394E / 37F9 / 3E5C / 3E6E / 3E75, all reaching JSL $C2:8004 with a leaf index. Shared
