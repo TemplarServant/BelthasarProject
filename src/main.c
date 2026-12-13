@@ -4515,6 +4515,510 @@ static int ctOracleOnlyRefuse(void) {
 #define CT_NOT_ORACLE(call) (call)
 #endif
 
+// main()'s command line: the options and the modes they select (D8: main()'s locals are MainArgs, its option loop
+// mainParseArgs). A mode that runs during the parse returns its exit code; MAIN_ARGS_GO means "go on to the dispatch".
+typedef struct MainArgs {
+  const char* romPath;
+  int frames;
+  int doDump;
+  int traceN;
+  int doPortcheck;
+  int doBootcheck;
+  long lzOffset;
+  int doSheetCheck;
+  const char* cgramOut;
+  const char* fbOut;
+  const char* navFromState;
+  const char* serveState;
+  const char* peekState;
+  const char* peekOut;
+  uint16_t peekBtn;
+  uint16_t peekBtn2;
+  int peekFrames2;
+  const char* peekScript;
+  const char* owWatchState;
+  const char* textWatchState;
+  const char* owCamState;
+  const char* owMoveState;
+  const char* owStreamState;
+  const char* owCkStreamState;
+  const char* owEntryState;
+  const char* owReturnState;
+  const char* fieldCamState;
+  const char* owForceState;
+  const char* owForceOut;
+  int owForceWorld;
+  const char* owSprState;
+  const char* owSprOut;
+  const char* owBirdState;
+  const char* owBirdOut;
+  const char* owBalloonState;
+  const char* owBalloonOut;
+  const char* owBoatState;
+  const char* owBoatOut;
+  const char* owObjState;
+  const char* owSpawnState;
+  const char* owTrackState;
+  const char* ppuRegsState;
+  const char* hdmaState;
+  const char* owProbeState;
+  const char* owProbePrefix;
+  const char* vramOut;
+  const char* flagsOut;
+  const char* playFlagsOut;
+  const char* oamOut;
+  const char* fxcState;
+  const char* arenaState;
+  const char* seqPpuState;
+  int seqPpuFrames;
+  const char* seqPicState;
+  int seqPicFrames;
+  const char* rpcArgs[5];
+  const char* gwcState;
+  int gwcFrames;
+  const char* cpuTraceState;
+  const char* cpuTraceOut;
+  int cpuTraceFrames;
+  const char* xlatCmpState;
+  int xlatCmpFrames;
+  const char* wipeAuditState;
+  int wipeAuditFrames;
+  const char* wipeDumpState;
+  int wipeDumpK;
+  const char* wipeDumpIn;
+  const char* wipeDumpOut;
+  const char* wipeDumpMask;
+  uint32_t wipeDumpEntry;
+  uint32_t wipeDumpExit;
+  uint32_t wipeDumpMaskPc;
+  const char* xlatEnState;
+  int xlatEnFrames;
+  const char* xlatPhState;
+  uint32_t xlatPhPc;
+  int xlatPhExtra;
+  int xlatPhFrames;
+  int doFindOam;
+  int doCheckS1;
+  int doCheckOAM;
+  int doCheckSort;
+  int doCheckXform;
+  int doMoveTest;
+  int doCheckDecode;
+  int doCheckMove;
+  int doCheckVel;
+  int doCheckDir;
+  int doCheckPrio;
+  int doVerifyFrame;
+  int doCheckStep;
+  int doPortTick;
+  int doPortRun;
+  int doCheckJoy;
+  int doFindPlayer;
+  int doWatchWrite;
+  int doCheckMove2;
+  int doPlayerFrame;
+  int doWatchCollide;
+  int doCheckCollide;
+  int doSweepCollide;
+  int doSweepClamp;
+  int doCheckSolidAt;
+  int doCheckCommit;
+  int doCheckActor;
+  int doCheckClamp;
+  int doTraceMove;
+  int doCheckCtrl;
+  int doSweepActor;
+  int doSweepCb3a;
+  int doSweepC98a;
+  int doSweepCad9;
+  int doSweepDrain;
+  int doSweepDraw;
+  int doSweepStage2;
+  int doSweepLoader;
+  int doSweepSlot;
+  int doSweepScreen;
+  int doSweepList;
+  int doSweepInit;
+  int doSweepVram;
+  int doSweepAnim;
+  int doSweepIris;
+  int doSweepPoly;
+  int doSweepOp02;
+  int doSweepA88d;
+  int doSweepTouch;
+  int doSweepAct;
+  int doSweepSolid;
+  int doSweepOps;
+  int doSweepAcfd;
+  int doSweepAba2;
+  int doSweepSnap;
+  int doSweepOwRegion;
+  int doSweepOwMusic;
+  int doSweepAiTarget;
+  int doSweepAiEval;
+  int doSweepTechPass;
+  int doSweepBand25A3;
+  int doSweepFxLineLate;
+  int fxcF0;
+  int fxcF1;
+  int doSweepMoveClass;
+  int doSweepDeadFlag;
+  int doSweepDeadFlagPc;
+  int doSweepMulDiv;
+  int doSweepHitRoll;
+  int doSweepStatFetch;
+  int doSweepRedirect;
+  int doSweepRng;
+  int doSweepReval;
+  int doTraceNpc;
+  int doWatchNpcPos;
+  uint32_t watchAddr;
+  uint32_t watchLen;
+  const char* saveStateOut;
+  const char* loadStateIn;
+  const char* stairState;
+  int mashFlag;
+  int scriptFlag;
+  const char* cgramSeq;
+  const char* sceneOut;
+  const char* assetsPath;
+  const char* assetInfo;
+  const char* datOnly;
+  const char* datVerify;
+  const char* datField;
+  const char* fieldDat;
+  const char* vmDat;
+  const char* vmDemoDat;
+  const char* vmDiffState;
+  const char* vmDiffDat;
+  int vmDiffPos;
+  int hookPc;
+  int hookWatch;
+  const char* textDump;
+  int count;
+  int sceneIdx;
+  int aframe;
+  int full;
+  const char* readSpec;
+  const char* callRomAddr;
+  int callRomWrites;
+  CtCallSetup callSetup;
+  const char* monitorAddrs;
+  int doLifeTrace;
+  const char* lifeW;
+  const char* lifePc;
+  const char* censusState;
+  int censusTeleS;
+  int censusTeleX;
+  int censusTeleY;
+  int censusTeleF;
+  int censusPre;
+  int censusPost;
+  int censusSpans;
+  int censusAtOn;
+  int censusNull;
+  const char* censusOut;
+  uint32_t censusAt;
+  const char* inputScript;
+  const char* teleMethod;
+  int doFollowScene;
+  int doFollowVm;
+  int doFollowTest;
+  int followObj;
+  int teleOn;
+  int teleScene;
+  int teleX;
+  int teleY;
+  int teleFace;
+  int jsonOut;
+  int diffOnly;
+  int writerMode;
+  int settleN;
+  const char* pokeSpec;
+  int loadCostLoc;
+  int doAram;
+  int doAudioTest;
+  int doSongDirs;
+  int framesSet;
+  const char* songLoadSpec;
+  const char* aramAt;
+} MainArgs;
+#define MAIN_ARGS_GO (-0x7FFF)
+
+static void mainArgsInit(MainArgs* m) {
+  memset(m, 0, sizeof *m);
+  m->romPath = DEFAULT_ROM;
+  m->frames = 300;
+  m->lzOffset = -1;
+  m->seqPpuFrames = 1;
+  m->seqPicFrames = 1;
+  m->cpuTraceFrames = 1;
+  m->xlatCmpFrames = 1;
+  m->wipeDumpK = 1;
+  m->wipeDumpEntry = 0xC3000E;
+  m->wipeDumpExit = 0xC022FE;
+  m->wipeDumpMaskPc = 0xC000CB;
+  m->xlatEnFrames = 1;
+  m->xlatPhFrames = 1;
+  m->watchAddr = 0x7E0700;
+  m->watchLen = 0x220;
+  m->vmDiffDat = "ct_assets.dat";
+  m->hookPc = -1;
+  m->hookWatch = -1;
+  m->count = 60;
+  m->sceneIdx = -1;
+  m->callSetup = (CtCallSetup){ 0, 0, 0, 0, CT_CALL_KEEP, CT_CALL_KEEP, 1, 0, 0, 0, 200000 };
+  m->censusTeleS = -1;
+  m->censusPre = 40;
+  m->censusPost = 200;
+  m->censusSpans = 200;
+  m->teleMethod = "jmp";
+  m->followObj = -1;
+  m->loadCostLoc = -1;
+}
+
+static int mainParseArgs(MainArgs* m, int argc, char** argv) {
+  for (int i = 1; i < argc; i++) {
+    if (!strcmp(argv[i], "--aram")) { m->doAram = 1; continue; }
+    if (!strcmp(argv[i], "--audiotest")) { m->doAudioTest = 1; continue; }
+    if (!strcmp(argv[i], "--songdirs")) { m->doSongDirs = 1; continue; }
+#ifndef CT_ORACLE_ONLY      // (the slim oracle links neither the assets nor the audio)
+    if (!strcmp(argv[i], "--lzpack") && i + 2 < argc) return runLzPack(argc, argv, i);
+    if (!strcmp(argv[i], "--animoplen") && i + 1 < argc) return runAnimOpLen(argc, argv, i);
+    if (!strcmp(argv[i], "--lzassets") && i + 1 < argc) return runLzAssets(argc, argv, i);
+    if (!strcmp(argv[i], "--tabassets") && i + 1 < argc) return runTabAssets(argc, argv, i);
+    if (!strcmp(argv[i], "--sndassets") && i + 1 < argc) return runSndAssets(argc, argv, i);
+    if (!strcmp(argv[i], "--sndtiming") && i + 1 < argc) return runSndTiming(argc, argv, i);
+#endif
+    if (!strcmp(argv[i], "--songload") && i + 1 < argc) { m->songLoadSpec = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--at") && i + 1 < argc) { m->aramAt = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--scene") && i + 1 < argc) { m->sceneIdx = atoi(argv[++i]); continue; }
+    if (!strcmp(argv[i], "--out") && i + 1 < argc) { m->sceneOut = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--aframe") && i + 1 < argc) { m->aframe = atoi(argv[++i]); continue; }
+    if (!strcmp(argv[i], "--assets") && i + 1 < argc) { m->assetsPath = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--assetinfo") && i + 1 < argc) { m->assetInfo = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--datonly") && i + 1 < argc) { m->datOnly = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--datverify") && i + 1 < argc) { m->datVerify = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--datfield") && i + 1 < argc) { m->datField = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--field") && i + 1 < argc) { m->fieldDat = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--vm") && i + 1 < argc) { m->vmDat = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--vmdemo") && i + 1 < argc) { m->vmDemoDat = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--vmdiff") && i + 1 < argc) { m->vmDiffState = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--datf") && i + 1 < argc) { m->vmDiffDat = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--withpos")) { m->vmDiffPos = 1; continue; }
+    if (!strcmp(argv[i], "--hookpc") && i + 1 < argc) { m->hookPc = (int)strtol(argv[++i], NULL, 16); continue; }
+    if (!strcmp(argv[i], "--hookwatch") && i + 1 < argc) { m->hookWatch = (int)strtol(argv[++i], NULL, 16); continue; }
+    if (!strcmp(argv[i], "--textdump") && i + 1 < argc) { m->textDump = argv[++i]; continue; }
+    if (!strcmp(argv[i], "--full")) { m->full = 1; continue; }
+    if (!strcmp(argv[i], "--frames") && i + 1 < argc) { m->frames = atoi(argv[++i]); m->framesSet = 1; }
+    else if (!strcmp(argv[i], "--trace") && i + 1 < argc) m->traceN = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--lz") && i + 1 < argc) m->lzOffset = strtol(argv[++i], NULL, 16);
+    else if (!strcmp(argv[i], "--sheetcheck")) m->doSheetCheck = 1;
+    else if (!strcmp(argv[i], "--cgram") && i + 1 < argc) m->cgramOut = argv[++i];
+    else if (!strcmp(argv[i], "--fb") && i + 1 < argc) m->fbOut = argv[++i];
+    else if (!strcmp(argv[i], "--vram") && i + 1 < argc) m->vramOut = argv[++i];
+    else if (!strcmp(argv[i], "--dumpflags") && i + 1 < argc) m->flagsOut = argv[++i];
+    else if (!strcmp(argv[i], "--playflags") && i + 1 < argc) m->playFlagsOut = argv[++i];
+    else if (!strcmp(argv[i], "--dumpoam") && i + 1 < argc) m->oamOut = argv[++i];
+    else if (!strcmp(argv[i], "--findoam")) m->doFindOam = 1;
+    else if (!strcmp(argv[i], "--checkstage1")) m->doCheckS1 = 1;
+    else if (!strcmp(argv[i], "--checkoam")) m->doCheckOAM = 1;
+    else if (!strcmp(argv[i], "--checksort")) m->doCheckSort = 1;
+    else if (!strcmp(argv[i], "--checkxform")) m->doCheckXform = 1;
+    else if (!strcmp(argv[i], "--movetest")) m->doMoveTest = 1;
+    else if (!strcmp(argv[i], "--checkdecode")) m->doCheckDecode = 1;
+    else if (!strcmp(argv[i], "--checkmove")) m->doCheckMove = 1;
+    else if (!strcmp(argv[i], "--checkvel")) m->doCheckVel = 1;
+    else if (!strcmp(argv[i], "--checkdir")) m->doCheckDir = 1;
+    else if (!strcmp(argv[i], "--checkprio")) m->doCheckPrio = 1;
+    else if (!strcmp(argv[i], "--verifyframe")) m->doVerifyFrame = 1;
+    else if (!strcmp(argv[i], "--checkstep")) m->doCheckStep = 1;
+    else if (!strcmp(argv[i], "--porttick")) m->doPortTick = 1;
+    else if (!strcmp(argv[i], "--portrun")) m->doPortRun = 1;
+    else if (!strcmp(argv[i], "--checkjoy")) m->doCheckJoy = 1;
+    else if (!strcmp(argv[i], "--findplayer")) m->doFindPlayer = 1;
+    else if (!strcmp(argv[i], "--watchwrite")) m->doWatchWrite = 1;
+    else if (!strcmp(argv[i], "--watchcollide")) m->doWatchCollide = 1;
+    else if (!strcmp(argv[i], "--checkcollide")) m->doCheckCollide = 1;
+    else if (!strcmp(argv[i], "--sweepcollide")) m->doSweepCollide = 1;
+    else if (!strcmp(argv[i], "--sweepclamp")) m->doSweepClamp = 1;
+    else if (!strcmp(argv[i], "--checksolidat")) m->doCheckSolidAt = 1;
+    else if (!strcmp(argv[i], "--checkcommit")) m->doCheckCommit = 1;
+    else if (!strcmp(argv[i], "--checkactor")) m->doCheckActor = 1;
+    else if (!strcmp(argv[i], "--checkclamp")) m->doCheckClamp = 1;
+    else if (!strcmp(argv[i], "--tracemove")) m->doTraceMove = 1;
+    else if (!strcmp(argv[i], "--checkctrl")) m->doCheckCtrl = 1;
+    else if (!strcmp(argv[i], "--sweepactor")) m->doSweepActor = 1;
+    else if (!strcmp(argv[i], "--sweepcb3a")) m->doSweepCb3a = 1;
+    else if (!strcmp(argv[i], "--sweepc98a")) m->doSweepC98a = 1;
+    else if (!strcmp(argv[i], "--sweepcad9")) m->doSweepCad9 = 1;
+    else if (!strcmp(argv[i], "--sweepdrain")) m->doSweepDrain = 1;
+    else if (!strcmp(argv[i], "--sweepaitarget")) m->doSweepAiTarget = 1;
+    else if (!strcmp(argv[i], "--sweepaieval")) m->doSweepAiEval = 1;
+    else if (!strcmp(argv[i], "--sweeptechpass")) m->doSweepTechPass = 1;
+    else if (!strcmp(argv[i], "--sweepband25a3")) m->doSweepBand25A3 = 1;
+    else if (!strcmp(argv[i], "--sweepfxline")) m->doSweepFxLineLate = 1;
+    else if (!strcmp(argv[i], "--sweepshake")) m->doSweepFxLineLate = 2;
+    else if (!strcmp(argv[i], "--sweepbganim")) m->doSweepFxLineLate = 3;
+    else if (!strcmp(argv[i], "--sweepfxshape")) m->doSweepFxLineLate = 4;
+    else if (!strcmp(argv[i], "--sweepfxquad")) m->doSweepFxLineLate = 5;
+    else if (!strcmp(argv[i], "--sweepfxops")) m->doSweepFxLineLate = 6;
+    else if (!strcmp(argv[i], "--sweepfx3d")) m->doSweepFxLineLate = 7;
+    else if (!strcmp(argv[i], "--sweepfx80")) m->doSweepFxLineLate = 8;
+    else if (!strcmp(argv[i], "--sweepfxmisc")) m->doSweepFxLineLate = 9;
+    else if (!strcmp(argv[i], "--sweepfxcompose") && i + 3 < argc) { m->fxcState = argv[++i]; m->fxcF0 = atoi(argv[++i]); m->fxcF1 = atoi(argv[++i]); }
+    else if (!strcmp(argv[i], "--sweeparenascroll") && i + 3 < argc) { m->arenaState = argv[++i]; m->fxcF0 = atoi(argv[++i]); m->fxcF1 = atoi(argv[++i]); }
+    else if (!strcmp(argv[i], "--seqppucmp") && i + 2 < argc) { m->seqPpuState = argv[++i]; m->seqPpuFrames = atoi(argv[++i]); }
+    else if (!strcmp(argv[i], "--seqpiccmp") && i + 2 < argc) { m->seqPicState = argv[++i]; m->seqPicFrames = atoi(argv[++i]); }
+    else if (!strcmp(argv[i], "--racepiccmp") && i + 5 < argc) { for (int k = 0; k < 5; k++) m->rpcArgs[k] = argv[++i]; }
+    else if (!strcmp(argv[i], "--gwarpcmp") && i + 2 < argc) { m->gwcState = argv[++i]; m->gwcFrames = atoi(argv[++i]); }
+    else if (!strcmp(argv[i], "--xlatphase") && i + 4 < argc) { m->xlatPhState = argv[++i]; m->xlatPhPc = (uint32_t)strtoul(argv[++i], NULL, 16); m->xlatPhExtra = atoi(argv[++i]); m->xlatPhFrames = atoi(argv[++i]); }
+    else if (!strcmp(argv[i], "--xlatentries") && i + 2 < argc) { m->xlatEnState = argv[++i]; m->xlatEnFrames = atoi(argv[++i]); }
+    else if (!strcmp(argv[i], "--xlatcmp") && i + 2 < argc) { m->xlatCmpState = argv[++i]; m->xlatCmpFrames = atoi(argv[++i]); }
+    else if (!strcmp(argv[i], "--calldump") && i + 6 < argc) { m->wipeDumpState = argv[++i]; m->wipeDumpK = atoi(argv[++i]); m->wipeDumpEntry = (uint32_t)strtoul(argv[++i], NULL, 16); m->wipeDumpExit = (uint32_t)strtoul(argv[++i], NULL, 16); m->wipeDumpIn = argv[++i]; m->wipeDumpOut = argv[++i]; m->wipeDumpMaskPc = 0; }
+    else if (!strcmp(argv[i], "--wipeaudit") && i + 2 < argc) { m->wipeAuditState = argv[++i]; m->wipeAuditFrames = atoi(argv[++i]); }
+    else if (!strcmp(argv[i], "--wipedump") && i + 4 < argc) { m->wipeDumpState = argv[++i]; m->wipeDumpK = atoi(argv[++i]); m->wipeDumpIn = argv[++i]; m->wipeDumpOut = argv[++i];
+                                                                     if (i + 1 < argc && argv[i + 1][0] != '-') m->wipeDumpMask = argv[++i]; }
+    else if (!strcmp(argv[i], "--cputrace") && i + 3 < argc) { m->cpuTraceState = argv[++i]; m->cpuTraceFrames = atoi(argv[++i]); m->cpuTraceOut = argv[++i]; }
+    else if (!strcmp(argv[i], "--sweepmoveclass")) m->doSweepMoveClass = 1;
+    else if (!strcmp(argv[i], "--sweepdeadflag")) m->doSweepDeadFlag = 1;
+    else if (!strcmp(argv[i], "--sweepdeadflagpc")) m->doSweepDeadFlagPc = 1;
+    else if (!strcmp(argv[i], "--sweepmuldiv")) m->doSweepMulDiv = 1;
+    else if (!strcmp(argv[i], "--sweephitroll")) m->doSweepHitRoll = 1;
+    else if (!strcmp(argv[i], "--sweepstatfetch")) m->doSweepStatFetch = 1;
+    else if (!strcmp(argv[i], "--sweepredirect")) m->doSweepRedirect = 1;
+    else if (!strcmp(argv[i], "--sweeprng")) m->doSweepRng = 1;
+    else if (!strcmp(argv[i], "--sweeprevalidate")) m->doSweepReval = 1;
+    else if (!strcmp(argv[i], "--sweepdraw")) m->doSweepDraw = 1;
+    else if (!strcmp(argv[i], "--sweepstage2")) m->doSweepStage2 = 1;
+    else if (!strcmp(argv[i], "--sweeploader")) m->doSweepLoader = 1;
+    else if (!strcmp(argv[i], "--sweepslot")) m->doSweepSlot = 1;
+    else if (!strcmp(argv[i], "--sweepscreen")) m->doSweepScreen = 1;
+    else if (!strcmp(argv[i], "--sweeplist")) m->doSweepList = 1;
+    else if (!strcmp(argv[i], "--sweepinit")) m->doSweepInit = 1;
+    else if (!strcmp(argv[i], "--sweepvram")) m->doSweepVram = 1;
+    else if (!strcmp(argv[i], "--sweepanim")) m->doSweepAnim = 1;
+    else if (!strcmp(argv[i], "--sweepiris")) m->doSweepIris = 1;
+    else if (!strcmp(argv[i], "--sweeppoly")) m->doSweepPoly = 1;
+    else if (!strcmp(argv[i], "--sweepop02")) m->doSweepOp02 = 1;
+    else if (!strcmp(argv[i], "--sweepa88d")) m->doSweepA88d = 1;
+    else if (!strcmp(argv[i], "--sweeptouch")) m->doSweepTouch = 1;
+    else if (!strcmp(argv[i], "--sweepact")) m->doSweepAct = 1;
+    else if (!strcmp(argv[i], "--sweepdoorlist")) m->doSweepAct = 2;   // (the same flag, as --sweepbganim rides doSweepFxLineLate)
+    else if (!strcmp(argv[i], "--sweepsolid")) m->doSweepSolid = 1;
+    else if (!strcmp(argv[i], "--sweepops")) m->doSweepOps = 1;
+    else if (!strcmp(argv[i], "--sweepacfd")) m->doSweepAcfd = 1;
+    else if (!strcmp(argv[i], "--sweepaba2")) m->doSweepAba2 = 1;
+    else if (!strcmp(argv[i], "--sweepsnap")) m->doSweepSnap = 1;
+    else if (!strcmp(argv[i], "--sweepowregion")) m->doSweepOwRegion = 1;
+    else if (!strcmp(argv[i], "--sweepowmusic")) m->doSweepOwMusic = 1;
+    else if (!strcmp(argv[i], "--tracenpc")) m->doTraceNpc = 1;
+    else if (!strcmp(argv[i], "--watchnpcpos")) m->doWatchNpcPos = 1;
+    else if (!strcmp(argv[i], "--playermove")) m->doCheckMove2 = 1;
+    else if (!strcmp(argv[i], "--playerframe")) m->doPlayerFrame = 1;
+    else if (!strcmp(argv[i], "--watch") && i + 1 < argc) { m->watchAddr = (uint32_t)strtoul(argv[++i], NULL, 16);
+      if (i + 1 < argc && argv[i + 1][0] != '-') m->watchLen = (uint32_t)strtoul(argv[++i], NULL, 16); }
+    else if (!strcmp(argv[i], "--savestate") && i + 1 < argc) m->saveStateOut = argv[++i];
+    else if (!strcmp(argv[i], "--loadstate") && i + 1 < argc) m->loadStateIn = argv[++i];
+    else if (!strcmp(argv[i], "--stairtest") && i + 1 < argc) m->stairState = argv[++i];
+    else if (!strcmp(argv[i], "--mash")) m->mashFlag = 1;
+    else if (!strcmp(argv[i], "--script")) m->scriptFlag = 1;
+    else if (!strcmp(argv[i], "--from") && i + 1 < argc) m->navFromState = argv[++i];
+    else if (!strcmp(argv[i], "--serve") && i + 1 < argc) m->serveState = argv[++i];
+    else if (!strcmp(argv[i], "--peek") && i + 2 < argc) { m->peekState = argv[++i]; m->peekOut = argv[++i]; }
+    else if (!strcmp(argv[i], "--btn") && i + 1 < argc) m->peekBtn = (uint16_t)strtol(argv[++i], NULL, 16);
+    else if (!strcmp(argv[i], "--btn2") && i + 1 < argc) m->peekBtn2 = (uint16_t)strtol(argv[++i], NULL, 16);
+    else if (!strcmp(argv[i], "--frames2") && i + 1 < argc) m->peekFrames2 = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--btnscript") && i + 1 < argc) m->peekScript = argv[++i];
+    else if (!strcmp(argv[i], "--owwatch") && i + 1 < argc) m->owWatchState = argv[++i];
+    else if (!strcmp(argv[i], "--textwatch") && i + 1 < argc) m->textWatchState = argv[++i];
+    else if (!strcmp(argv[i], "--checkowcam") && i + 1 < argc) m->owCamState = argv[++i];
+    else if (!strcmp(argv[i], "--checkowmove") && i + 1 < argc) m->owMoveState = argv[++i];
+    else if (!strcmp(argv[i], "--owstreamwatch") && i + 1 < argc) m->owStreamState = argv[++i];
+    else if (!strcmp(argv[i], "--checkowstream") && i + 1 < argc) m->owCkStreamState = argv[++i];
+    else if (!strcmp(argv[i], "--checkowentry") && i + 1 < argc) m->owEntryState = argv[++i];
+    else if (!strcmp(argv[i], "--checkowreturn") && i + 1 < argc) m->owReturnState = argv[++i];
+    else if (!strcmp(argv[i], "--checkfieldcam") && i + 1 < argc) m->fieldCamState = argv[++i];
+    else if (!strcmp(argv[i], "--owforce") && i + 3 < argc) { m->owForceState = argv[++i]; m->owForceWorld = atoi(argv[++i]); m->owForceOut = argv[++i]; }
+    else if (!strcmp(argv[i], "--owsprite") && i + 2 < argc) { m->owSprState = argv[++i]; m->owSprOut = argv[++i]; }
+    else if (!strcmp(argv[i], "--owbirds") && i + 2 < argc) { m->owBirdState = argv[++i]; m->owBirdOut = argv[++i]; }
+    else if (!strcmp(argv[i], "--owballoons") && i + 2 < argc) { m->owBalloonState = argv[++i]; m->owBalloonOut = argv[++i]; }
+    else if (!strcmp(argv[i], "--owboat") && i + 2 < argc) { m->owBoatState = argv[++i]; m->owBoatOut = argv[++i]; }
+    else if (!strcmp(argv[i], "--checkowobj") && i + 1 < argc) m->owObjState = argv[++i];
+    else if (!strcmp(argv[i], "--owspawnwatch") && i + 1 < argc) m->owSpawnState = argv[++i];
+    else if (!strcmp(argv[i], "--owbirdtrack") && i + 1 < argc) m->owTrackState = argv[++i];
+    else if (!strcmp(argv[i], "--ppuregs") && i + 1 < argc) m->ppuRegsState = argv[++i];
+    else if (!strcmp(argv[i], "--hdma") && i + 1 < argc) m->hdmaState = argv[++i];
+    else if (!strcmp(argv[i], "--owprobe") && i + 2 < argc) { m->owProbeState = argv[++i]; m->owProbePrefix = argv[++i]; }
+    else if (!strcmp(argv[i], "--cgramseq") && i + 1 < argc) m->cgramSeq = argv[++i];
+    else if (!strcmp(argv[i], "--count") && i + 1 < argc) m->count = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--dump")) m->doDump = 1;
+    else if (!strcmp(argv[i], "--portcheck")) m->doPortcheck = 1;
+    else if (!strcmp(argv[i], "--bootcheck")) m->doBootcheck = 1;
+    else if (!strcmp(argv[i], "--callrom") && i + 1 < argc) m->callRomAddr = argv[++i];
+    else if (!strcmp(argv[i], "--loadcost") && i + 1 < argc) { m->loadCostLoc = atoi(argv[++i]); continue; }
+    else if (!strcmp(argv[i], "--pokewram") && i + 1 < argc) { m->pokeSpec = argv[++i]; continue; }
+    else if (!strcmp(argv[i], "--rega") && i + 1 < argc) m->callSetup.a = (uint16_t)strtol(argv[++i], NULL, 16);
+    else if (!strcmp(argv[i], "--regx") && i + 1 < argc) m->callSetup.x = (uint16_t)strtol(argv[++i], NULL, 16);
+    else if (!strcmp(argv[i], "--regy") && i + 1 < argc) m->callSetup.y = (uint16_t)strtol(argv[++i], NULL, 16);
+    else if (!strcmp(argv[i], "--regdp") && i + 1 < argc) m->callSetup.dp = (uint32_t)strtol(argv[++i], NULL, 16);
+    else if (!strcmp(argv[i], "--regdb") && i + 1 < argc) m->callSetup.db = (uint32_t)strtol(argv[++i], NULL, 16);
+    else if (!strcmp(argv[i], "--m8"))  m->callSetup.m8 = 1;
+    else if (!strcmp(argv[i], "--m16")) m->callSetup.m8 = 0;
+    else if (!strcmp(argv[i], "--x8"))  m->callSetup.x8 = 1;
+    else if (!strcmp(argv[i], "--x16")) m->callSetup.x8 = 0;
+    else if (!strcmp(argv[i], "--carryin")) m->callSetup.carryIn = 1;
+    else if (!strcmp(argv[i], "--long")) m->callSetup.isLong = 1;
+    else if (!strcmp(argv[i], "--maxops") && i + 1 < argc) m->callSetup.maxOps = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--writes")) m->callRomWrites = 1;
+    else if (!strcmp(argv[i], "--read") && i + 1 < argc) m->readSpec = argv[++i];
+    else if (!strcmp(argv[i], "--monitor") && i + 1 < argc) m->monitorAddrs = argv[++i];
+    else if (!strcmp(argv[i], "--lifetrace")) m->doLifeTrace = 1;
+    else if (!strcmp(argv[i], "--loadcensus") && i + 1 < argc) m->censusState = argv[++i];
+    else if (!strcmp(argv[i], "--censustele") && i + 4 < argc) {
+      m->censusTeleS = (int)strtol(argv[++i], NULL, 0); m->censusTeleX = atoi(argv[++i]);
+      m->censusTeleY = atoi(argv[++i]);                 m->censusTeleF = atoi(argv[++i]);
+    }
+    else if (!strcmp(argv[i], "--censuspre") && i + 1 < argc) m->censusPre = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--censuspost") && i + 1 < argc) m->censusPost = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--censusspans") && i + 1 < argc) m->censusSpans = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--censusnull")) m->censusNull = 1;
+    else if (!strcmp(argv[i], "--censusout") && i + 1 < argc) m->censusOut = argv[++i];
+    else if (!strcmp(argv[i], "--censusat") && i + 1 < argc) {
+      uint32_t a = ctParseAddr(argv[++i], NULL);
+      int off = (a >> 16) == 0x7F ? (int)(0x10000 | (a & 0xFFFF))
+              : (a >> 16) == 0x7E ? (int)(a & 0xFFFF) : (int)(a & 0x1FFFF);
+      m->censusAt = (uint32_t)off; m->censusAtOn = 1;
+    }
+    else if (!strcmp(argv[i], "--wwatch") && i + 1 < argc) m->lifeW = argv[++i];
+    else if (!strcmp(argv[i], "--pcwatch") && i + 1 < argc) m->lifePc = argv[++i];
+    else if (!strcmp(argv[i], "--followscene")) m->doFollowScene = 1;
+    else if (!strcmp(argv[i], "--followvm")) m->doFollowVm = 1;
+    else if (!strcmp(argv[i], "--followtest")) m->doFollowTest = 1;
+    else if (!strcmp(argv[i], "--obj") && i + 1 < argc) m->followObj = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--input") && i + 1 < argc) m->inputScript = argv[++i];
+    else if (!strcmp(argv[i], "--method") && i + 1 < argc) m->teleMethod = argv[++i];
+    else if (!strcmp(argv[i], "--settle") && i + 1 < argc) m->settleN = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--json")) m->jsonOut = 1;
+    else if (!strcmp(argv[i], "--diff")) m->diffOnly = 1;
+    else if (!strcmp(argv[i], "--writer")) m->writerMode = 1;
+    else if (!strcmp(argv[i], "--teleport") && i + 4 < argc) {
+      m->teleOn = 1; m->teleScene = (int)strtol(argv[++i], NULL, 0);
+      m->teleX = atoi(argv[++i]); m->teleY = atoi(argv[++i]); m->teleFace = atoi(argv[++i]);
+    }
+    else if (argv[i][0] == '-') {
+      /* Typo'd / incomplete mode flags used to fall through silently into M0 or a
+         wrong ROM path. Reject hard so agents and scripts cannot mistake a no-op. */
+      fprintf(stderr, "ct: unknown or incomplete flag '%s'\n", argv[i]);
+      fprintf(stderr, "     (positional non-flag args are ROM paths; modes need their args, e.g. --vmdiff STATE)\n");
+      return 2;
+    } else {
+      m->romPath = argv[i];
+    }
+  }
+  return MAIN_ARGS_GO;
+}
+
 int main(int argc, char** argv) {
 #ifndef CT_ORACLE_ONLY   // the translated stages and the native sequences: not the cartridge's modes
   // --datastamp <ct_assets.dat>: was this container made by the extractor this build goes with (assets.h
@@ -4550,516 +5054,176 @@ int main(int argc, char** argv) {
     g_ctLogicalLoads = !(ll && ll[0] == '0');
   }
   if (argc >= 2 && !strcmp(argv[1], "--shadow")) return CT_NOT_ORACLE(runShadow(argc, argv));
-  const char* romPath = DEFAULT_ROM;
-  int frames = 300;
-  int doDump = 0;
-  int traceN = 0;
-  int doPortcheck = 0;
-  int doBootcheck = 0;
-  long lzOffset = -1;
-  int doSheetCheck = 0;
-  const char* cgramOut = NULL;
-  const char* fbOut = NULL;
-  const char* navFromState = NULL;
-  const char* serveState = NULL;   // --serve: the oracle session (runServe)
-  const char* peekState = NULL;
-  const char* peekOut = NULL;
-  uint16_t peekBtn = 0;
-  uint16_t peekBtn2 = 0;
-  int peekFrames2 = 0;
-  const char* peekScript = NULL;
-  const char* owWatchState = NULL;
-  const char* textWatchState = NULL;
-  const char* owCamState = NULL;
-  const char* owMoveState = NULL;
-  const char* owStreamState = NULL;
-  const char* owCkStreamState = NULL;
-  const char* owEntryState = NULL;
-  const char* owReturnState = NULL;
-  const char* fieldCamState = NULL;
-  const char* owForceState = NULL;
-  const char* owForceOut = NULL;
-  int owForceWorld = 0;
-  const char* owSprState = NULL;
-  const char* owSprOut = NULL;
-  const char* owBirdState = NULL;
-  const char* owBirdOut = NULL;
-  const char* owBalloonState = NULL;
-  const char* owBalloonOut = NULL;
-  const char* owBoatState = NULL;
-  const char* owBoatOut = NULL;
-  const char* owObjState = NULL;
-  const char* owSpawnState = NULL;
-  const char* owTrackState = NULL;
-  const char* ppuRegsState = NULL;
-  const char* hdmaState = NULL;
-  const char* owProbeState = NULL;
-  const char* owProbePrefix = NULL;
-  const char* vramOut = NULL;
-  const char* flagsOut = NULL;
-  const char* playFlagsOut = NULL;
-  const char* oamOut = NULL;
-  const char* fxcState = NULL, *arenaState = NULL;
-  const char* seqPpuState = NULL; int seqPpuFrames = 1;
-  const char* seqPicState = NULL; int seqPicFrames = 1;
-  const char* rpcArgs[5] = { 0 };
-  const char* gwcState = NULL; int gwcFrames = 0;
-  const char* cpuTraceState = NULL, *cpuTraceOut = NULL; int cpuTraceFrames = 1;
-  const char* xlatCmpState = NULL; int xlatCmpFrames = 1;
-  const char* wipeAuditState = NULL; int wipeAuditFrames = 0;   // --wipeaudit
-  const char* wipeDumpState = NULL; int wipeDumpK = 1; const char* wipeDumpIn = NULL; const char* wipeDumpOut = NULL; const char* wipeDumpMask = NULL; uint32_t wipeDumpEntry = 0xC3000E, wipeDumpExit = 0xC022FE, wipeDumpMaskPc = 0xC000CB;
-  const char* xlatEnState = NULL; int xlatEnFrames = 1;
-  const char* xlatPhState = NULL; uint32_t xlatPhPc = 0; int xlatPhExtra = 0, xlatPhFrames = 1;
-  int doFindOam = 0, doCheckS1 = 0, doCheckOAM = 0, doCheckSort = 0, doCheckXform = 0, doMoveTest = 0, doCheckDecode = 0, doCheckMove = 0, doCheckVel = 0, doCheckDir = 0, doCheckPrio = 0, doVerifyFrame = 0, doCheckStep = 0, doPortTick = 0, doPortRun = 0, doCheckJoy = 0, doFindPlayer = 0, doWatchWrite = 0, doCheckMove2 = 0, doPlayerFrame = 0, doWatchCollide = 0, doCheckCollide = 0, doSweepCollide = 0, doSweepClamp = 0, doCheckSolidAt = 0, doCheckCommit = 0, doCheckActor = 0, doCheckClamp = 0, doTraceMove = 0, doCheckCtrl = 0, doSweepActor = 0, doSweepCb3a = 0, doSweepC98a = 0, doSweepCad9 = 0, doSweepDrain = 0, doSweepDraw = 0, doSweepStage2 = 0, doSweepLoader = 0, doSweepSlot = 0, doSweepScreen = 0, doSweepList = 0, doSweepInit = 0, doSweepVram = 0, doSweepAnim = 0, doSweepIris = 0, doSweepPoly = 0, doSweepOp02 = 0, doSweepA88d = 0, doSweepTouch = 0, doSweepAct = 0, doSweepSolid = 0, doSweepOps = 0, doSweepAcfd = 0, doSweepAba2 = 0, doSweepSnap = 0, doSweepOwRegion = 0, doSweepOwMusic = 0, doSweepAiTarget = 0, doSweepAiEval = 0, doSweepTechPass = 0, doSweepBand25A3 = 0, doSweepFxLineLate = 0, fxcF0 = 0, fxcF1 = 0, doSweepMoveClass = 0, doSweepDeadFlag = 0, doSweepDeadFlagPc = 0, doSweepMulDiv = 0, doSweepHitRoll = 0, doSweepStatFetch = 0, doSweepRedirect = 0, doSweepRng = 0, doSweepReval = 0, doTraceNpc = 0, doWatchNpcPos = 0;
-  uint32_t watchAddr = 0x7E0700, watchLen = 0x220;     // --findoam watch region (default the OAM buffer)
-  const char* saveStateOut = NULL;
-  const char* loadStateIn = NULL;
-  const char* stairState = NULL;
-  int mashFlag = 0, scriptFlag = 0;
-  const char* cgramSeq = NULL;
-  const char* sceneOut = NULL;
-  const char* assetsPath = NULL;
-  const char* assetInfo = NULL;
-  const char* datOnly = NULL;
-  const char* datVerify = NULL;
-  const char* datField = NULL;
-  const char* fieldDat = NULL;
-  const char* vmDat = NULL;
-  const char* vmDemoDat = NULL;
-  const char* vmDiffState = NULL;
-  const char* vmDiffDat = "ct_assets.dat";
-  int vmDiffPos = 0; int hookPc = -1, hookWatch = -1;
-  const char* textDump = NULL;
-  int count = 60;
-  int sceneIdx = -1, aframe = 0, full = 0;
-  // agent-facing probes (--read/--monitor/--followscene/--followvm/--teleport)
-  const char* readSpec = NULL;
-  const char* callRomAddr = NULL; int callRomWrites = 0;
-  // --callrom defaults are the field event-VM runner's entry state: C0/5A9E `REP #10` leaves the index 16-bit
-  // and C0/5AAF `SEP #20` the accumulator 8-bit, with DP = $0100 in the scheduler. dp/db default to keep, so a
-  // --from state supplies them; the explicit 0x100 below applies only without a state.
-  CtCallSetup callSetup = { 0, 0, 0, 0, CT_CALL_KEEP, CT_CALL_KEEP, 1, 0, 0, 0, 200000 };
-  const char* monitorAddrs = NULL;
-  int doLifeTrace = 0; const char* lifeW = NULL; const char* lifePc = NULL;
-  const char* censusState = NULL;
-  int censusTeleS = -1, censusTeleX = 0, censusTeleY = 0, censusTeleF = 0;
-  int censusPre = 40, censusPost = 200, censusSpans = 200, censusAtOn = 0, censusNull = 0;
-  const char* censusOut = NULL;
-  uint32_t censusAt = 0;
-  const char* inputScript = NULL;
-  const char* teleMethod = "jmp";
-  int doFollowScene = 0, doFollowVm = 0, doFollowTest = 0, followObj = -1;
-  int teleOn = 0, teleScene = 0, teleX = 0, teleY = 0, teleFace = 0;
-  int jsonOut = 0, diffOnly = 0, writerMode = 0, settleN = 0;
-  const char* pokeSpec = NULL;   // --pokewram: WRAM bytes seeded before a --callrom
-  int loadCostLoc = -1;          // --loadcost <loc>: grade the load's decompression model
-  int doAram = 0, doAudioTest = 0, doSongDirs = 0, framesSet = 0; const char* songLoadSpec = NULL; const char* aramAt = NULL;          // --aram [--at ADDR[+N]]: the SPC700/ARAM surface
-  for (int i = 1; i < argc; i++) {
-    if (!strcmp(argv[i], "--aram")) { doAram = 1; continue; }
-    if (!strcmp(argv[i], "--audiotest")) { doAudioTest = 1; continue; }
-    if (!strcmp(argv[i], "--songdirs")) { doSongDirs = 1; continue; }
-#ifndef CT_ORACLE_ONLY      // (the slim oracle links neither the assets nor the audio)
-    if (!strcmp(argv[i], "--lzpack") && i + 2 < argc) return runLzPack(argc, argv, i);
-    if (!strcmp(argv[i], "--animoplen") && i + 1 < argc) return runAnimOpLen(argc, argv, i);
-    if (!strcmp(argv[i], "--lzassets") && i + 1 < argc) return runLzAssets(argc, argv, i);
-    if (!strcmp(argv[i], "--tabassets") && i + 1 < argc) return runTabAssets(argc, argv, i);
-    if (!strcmp(argv[i], "--sndassets") && i + 1 < argc) return runSndAssets(argc, argv, i);
-    if (!strcmp(argv[i], "--sndtiming") && i + 1 < argc) return runSndTiming(argc, argv, i);
-#endif
-    if (!strcmp(argv[i], "--songload") && i + 1 < argc) { songLoadSpec = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--at") && i + 1 < argc) { aramAt = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--scene") && i + 1 < argc) { sceneIdx = atoi(argv[++i]); continue; }
-    if (!strcmp(argv[i], "--out") && i + 1 < argc) { sceneOut = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--aframe") && i + 1 < argc) { aframe = atoi(argv[++i]); continue; }
-    if (!strcmp(argv[i], "--assets") && i + 1 < argc) { assetsPath = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--assetinfo") && i + 1 < argc) { assetInfo = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--datonly") && i + 1 < argc) { datOnly = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--datverify") && i + 1 < argc) { datVerify = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--datfield") && i + 1 < argc) { datField = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--field") && i + 1 < argc) { fieldDat = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--vm") && i + 1 < argc) { vmDat = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--vmdemo") && i + 1 < argc) { vmDemoDat = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--vmdiff") && i + 1 < argc) { vmDiffState = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--datf") && i + 1 < argc) { vmDiffDat = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--withpos")) { vmDiffPos = 1; continue; }
-    if (!strcmp(argv[i], "--hookpc") && i + 1 < argc) { hookPc = (int)strtol(argv[++i], NULL, 16); continue; }
-    if (!strcmp(argv[i], "--hookwatch") && i + 1 < argc) { hookWatch = (int)strtol(argv[++i], NULL, 16); continue; }
-    if (!strcmp(argv[i], "--textdump") && i + 1 < argc) { textDump = argv[++i]; continue; }
-    if (!strcmp(argv[i], "--full")) { full = 1; continue; }
-    if (!strcmp(argv[i], "--frames") && i + 1 < argc) { frames = atoi(argv[++i]); framesSet = 1; }
-    else if (!strcmp(argv[i], "--trace") && i + 1 < argc) traceN = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--lz") && i + 1 < argc) lzOffset = strtol(argv[++i], NULL, 16);
-    else if (!strcmp(argv[i], "--sheetcheck")) doSheetCheck = 1;
-    else if (!strcmp(argv[i], "--cgram") && i + 1 < argc) cgramOut = argv[++i];
-    else if (!strcmp(argv[i], "--fb") && i + 1 < argc) fbOut = argv[++i];
-    else if (!strcmp(argv[i], "--vram") && i + 1 < argc) vramOut = argv[++i];
-    else if (!strcmp(argv[i], "--dumpflags") && i + 1 < argc) flagsOut = argv[++i];
-    else if (!strcmp(argv[i], "--playflags") && i + 1 < argc) playFlagsOut = argv[++i];
-    else if (!strcmp(argv[i], "--dumpoam") && i + 1 < argc) oamOut = argv[++i];
-    else if (!strcmp(argv[i], "--findoam")) doFindOam = 1;
-    else if (!strcmp(argv[i], "--checkstage1")) doCheckS1 = 1;
-    else if (!strcmp(argv[i], "--checkoam")) doCheckOAM = 1;
-    else if (!strcmp(argv[i], "--checksort")) doCheckSort = 1;
-    else if (!strcmp(argv[i], "--checkxform")) doCheckXform = 1;
-    else if (!strcmp(argv[i], "--movetest")) doMoveTest = 1;
-    else if (!strcmp(argv[i], "--checkdecode")) doCheckDecode = 1;
-    else if (!strcmp(argv[i], "--checkmove")) doCheckMove = 1;
-    else if (!strcmp(argv[i], "--checkvel")) doCheckVel = 1;
-    else if (!strcmp(argv[i], "--checkdir")) doCheckDir = 1;
-    else if (!strcmp(argv[i], "--checkprio")) doCheckPrio = 1;
-    else if (!strcmp(argv[i], "--verifyframe")) doVerifyFrame = 1;
-    else if (!strcmp(argv[i], "--checkstep")) doCheckStep = 1;
-    else if (!strcmp(argv[i], "--porttick")) doPortTick = 1;
-    else if (!strcmp(argv[i], "--portrun")) doPortRun = 1;
-    else if (!strcmp(argv[i], "--checkjoy")) doCheckJoy = 1;
-    else if (!strcmp(argv[i], "--findplayer")) doFindPlayer = 1;
-    else if (!strcmp(argv[i], "--watchwrite")) doWatchWrite = 1;
-    else if (!strcmp(argv[i], "--watchcollide")) doWatchCollide = 1;
-    else if (!strcmp(argv[i], "--checkcollide")) doCheckCollide = 1;
-    else if (!strcmp(argv[i], "--sweepcollide")) doSweepCollide = 1;
-    else if (!strcmp(argv[i], "--sweepclamp")) doSweepClamp = 1;
-    else if (!strcmp(argv[i], "--checksolidat")) doCheckSolidAt = 1;
-    else if (!strcmp(argv[i], "--checkcommit")) doCheckCommit = 1;
-    else if (!strcmp(argv[i], "--checkactor")) doCheckActor = 1;
-    else if (!strcmp(argv[i], "--checkclamp")) doCheckClamp = 1;
-    else if (!strcmp(argv[i], "--tracemove")) doTraceMove = 1;
-    else if (!strcmp(argv[i], "--checkctrl")) doCheckCtrl = 1;
-    else if (!strcmp(argv[i], "--sweepactor")) doSweepActor = 1;
-    else if (!strcmp(argv[i], "--sweepcb3a")) doSweepCb3a = 1;
-    else if (!strcmp(argv[i], "--sweepc98a")) doSweepC98a = 1;
-    else if (!strcmp(argv[i], "--sweepcad9")) doSweepCad9 = 1;
-    else if (!strcmp(argv[i], "--sweepdrain")) doSweepDrain = 1;
-    else if (!strcmp(argv[i], "--sweepaitarget")) doSweepAiTarget = 1;
-    else if (!strcmp(argv[i], "--sweepaieval")) doSweepAiEval = 1;
-    else if (!strcmp(argv[i], "--sweeptechpass")) doSweepTechPass = 1;
-    else if (!strcmp(argv[i], "--sweepband25a3")) doSweepBand25A3 = 1;
-    else if (!strcmp(argv[i], "--sweepfxline")) doSweepFxLineLate = 1;
-    else if (!strcmp(argv[i], "--sweepshake")) doSweepFxLineLate = 2;
-    else if (!strcmp(argv[i], "--sweepbganim")) doSweepFxLineLate = 3;
-    else if (!strcmp(argv[i], "--sweepfxshape")) doSweepFxLineLate = 4;
-    else if (!strcmp(argv[i], "--sweepfxquad")) doSweepFxLineLate = 5;
-    else if (!strcmp(argv[i], "--sweepfxops")) doSweepFxLineLate = 6;
-    else if (!strcmp(argv[i], "--sweepfx3d")) doSweepFxLineLate = 7;
-    else if (!strcmp(argv[i], "--sweepfx80")) doSweepFxLineLate = 8;
-    else if (!strcmp(argv[i], "--sweepfxmisc")) doSweepFxLineLate = 9;
-    else if (!strcmp(argv[i], "--sweepfxcompose") && i + 3 < argc) { fxcState = argv[++i]; fxcF0 = atoi(argv[++i]); fxcF1 = atoi(argv[++i]); }
-    else if (!strcmp(argv[i], "--sweeparenascroll") && i + 3 < argc) { arenaState = argv[++i]; fxcF0 = atoi(argv[++i]); fxcF1 = atoi(argv[++i]); }
-    else if (!strcmp(argv[i], "--seqppucmp") && i + 2 < argc) { seqPpuState = argv[++i]; seqPpuFrames = atoi(argv[++i]); }
-    else if (!strcmp(argv[i], "--seqpiccmp") && i + 2 < argc) { seqPicState = argv[++i]; seqPicFrames = atoi(argv[++i]); }
-    else if (!strcmp(argv[i], "--racepiccmp") && i + 5 < argc) { for (int k = 0; k < 5; k++) rpcArgs[k] = argv[++i]; }
-    else if (!strcmp(argv[i], "--gwarpcmp") && i + 2 < argc) { gwcState = argv[++i]; gwcFrames = atoi(argv[++i]); }
-    else if (!strcmp(argv[i], "--xlatphase") && i + 4 < argc) { xlatPhState = argv[++i]; xlatPhPc = (uint32_t)strtoul(argv[++i], NULL, 16); xlatPhExtra = atoi(argv[++i]); xlatPhFrames = atoi(argv[++i]); }
-    else if (!strcmp(argv[i], "--xlatentries") && i + 2 < argc) { xlatEnState = argv[++i]; xlatEnFrames = atoi(argv[++i]); }
-    else if (!strcmp(argv[i], "--xlatcmp") && i + 2 < argc) { xlatCmpState = argv[++i]; xlatCmpFrames = atoi(argv[++i]); }
-    else if (!strcmp(argv[i], "--calldump") && i + 6 < argc) { wipeDumpState = argv[++i]; wipeDumpK = atoi(argv[++i]); wipeDumpEntry = (uint32_t)strtoul(argv[++i], NULL, 16); wipeDumpExit = (uint32_t)strtoul(argv[++i], NULL, 16); wipeDumpIn = argv[++i]; wipeDumpOut = argv[++i]; wipeDumpMaskPc = 0; }
-    else if (!strcmp(argv[i], "--wipeaudit") && i + 2 < argc) { wipeAuditState = argv[++i]; wipeAuditFrames = atoi(argv[++i]); }
-    else if (!strcmp(argv[i], "--wipedump") && i + 4 < argc) { wipeDumpState = argv[++i]; wipeDumpK = atoi(argv[++i]); wipeDumpIn = argv[++i]; wipeDumpOut = argv[++i];
-                                                                     if (i + 1 < argc && argv[i + 1][0] != '-') wipeDumpMask = argv[++i]; }
-    else if (!strcmp(argv[i], "--cputrace") && i + 3 < argc) { cpuTraceState = argv[++i]; cpuTraceFrames = atoi(argv[++i]); cpuTraceOut = argv[++i]; }
-    else if (!strcmp(argv[i], "--sweepmoveclass")) doSweepMoveClass = 1;
-    else if (!strcmp(argv[i], "--sweepdeadflag")) doSweepDeadFlag = 1;
-    else if (!strcmp(argv[i], "--sweepdeadflagpc")) doSweepDeadFlagPc = 1;
-    else if (!strcmp(argv[i], "--sweepmuldiv")) doSweepMulDiv = 1;
-    else if (!strcmp(argv[i], "--sweephitroll")) doSweepHitRoll = 1;
-    else if (!strcmp(argv[i], "--sweepstatfetch")) doSweepStatFetch = 1;
-    else if (!strcmp(argv[i], "--sweepredirect")) doSweepRedirect = 1;
-    else if (!strcmp(argv[i], "--sweeprng")) doSweepRng = 1;
-    else if (!strcmp(argv[i], "--sweeprevalidate")) doSweepReval = 1;
-    else if (!strcmp(argv[i], "--sweepdraw")) doSweepDraw = 1;
-    else if (!strcmp(argv[i], "--sweepstage2")) doSweepStage2 = 1;
-    else if (!strcmp(argv[i], "--sweeploader")) doSweepLoader = 1;
-    else if (!strcmp(argv[i], "--sweepslot")) doSweepSlot = 1;
-    else if (!strcmp(argv[i], "--sweepscreen")) doSweepScreen = 1;
-    else if (!strcmp(argv[i], "--sweeplist")) doSweepList = 1;
-    else if (!strcmp(argv[i], "--sweepinit")) doSweepInit = 1;
-    else if (!strcmp(argv[i], "--sweepvram")) doSweepVram = 1;
-    else if (!strcmp(argv[i], "--sweepanim")) doSweepAnim = 1;
-    else if (!strcmp(argv[i], "--sweepiris")) doSweepIris = 1;
-    else if (!strcmp(argv[i], "--sweeppoly")) doSweepPoly = 1;
-    else if (!strcmp(argv[i], "--sweepop02")) doSweepOp02 = 1;
-    else if (!strcmp(argv[i], "--sweepa88d")) doSweepA88d = 1;
-    else if (!strcmp(argv[i], "--sweeptouch")) doSweepTouch = 1;
-    else if (!strcmp(argv[i], "--sweepact")) doSweepAct = 1;
-    else if (!strcmp(argv[i], "--sweepdoorlist")) doSweepAct = 2;   // (the same flag, as --sweepbganim rides doSweepFxLineLate)
-    else if (!strcmp(argv[i], "--sweepsolid")) doSweepSolid = 1;
-    else if (!strcmp(argv[i], "--sweepops")) doSweepOps = 1;
-    else if (!strcmp(argv[i], "--sweepacfd")) doSweepAcfd = 1;
-    else if (!strcmp(argv[i], "--sweepaba2")) doSweepAba2 = 1;
-    else if (!strcmp(argv[i], "--sweepsnap")) doSweepSnap = 1;
-    else if (!strcmp(argv[i], "--sweepowregion")) doSweepOwRegion = 1;
-    else if (!strcmp(argv[i], "--sweepowmusic")) doSweepOwMusic = 1;
-    else if (!strcmp(argv[i], "--tracenpc")) doTraceNpc = 1;
-    else if (!strcmp(argv[i], "--watchnpcpos")) doWatchNpcPos = 1;
-    else if (!strcmp(argv[i], "--playermove")) doCheckMove2 = 1;
-    else if (!strcmp(argv[i], "--playerframe")) doPlayerFrame = 1;
-    else if (!strcmp(argv[i], "--watch") && i + 1 < argc) { watchAddr = (uint32_t)strtoul(argv[++i], NULL, 16);
-      if (i + 1 < argc && argv[i + 1][0] != '-') watchLen = (uint32_t)strtoul(argv[++i], NULL, 16); }
-    else if (!strcmp(argv[i], "--savestate") && i + 1 < argc) saveStateOut = argv[++i];
-    else if (!strcmp(argv[i], "--loadstate") && i + 1 < argc) loadStateIn = argv[++i];
-    else if (!strcmp(argv[i], "--stairtest") && i + 1 < argc) stairState = argv[++i];
-    else if (!strcmp(argv[i], "--mash")) mashFlag = 1;
-    else if (!strcmp(argv[i], "--script")) scriptFlag = 1;
-    else if (!strcmp(argv[i], "--from") && i + 1 < argc) navFromState = argv[++i];
-    else if (!strcmp(argv[i], "--serve") && i + 1 < argc) serveState = argv[++i];
-    else if (!strcmp(argv[i], "--peek") && i + 2 < argc) { peekState = argv[++i]; peekOut = argv[++i]; }
-    else if (!strcmp(argv[i], "--btn") && i + 1 < argc) peekBtn = (uint16_t)strtol(argv[++i], NULL, 16);
-    else if (!strcmp(argv[i], "--btn2") && i + 1 < argc) peekBtn2 = (uint16_t)strtol(argv[++i], NULL, 16);
-    else if (!strcmp(argv[i], "--frames2") && i + 1 < argc) peekFrames2 = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--btnscript") && i + 1 < argc) peekScript = argv[++i];
-    else if (!strcmp(argv[i], "--owwatch") && i + 1 < argc) owWatchState = argv[++i];
-    else if (!strcmp(argv[i], "--textwatch") && i + 1 < argc) textWatchState = argv[++i];
-    else if (!strcmp(argv[i], "--checkowcam") && i + 1 < argc) owCamState = argv[++i];
-    else if (!strcmp(argv[i], "--checkowmove") && i + 1 < argc) owMoveState = argv[++i];
-    else if (!strcmp(argv[i], "--owstreamwatch") && i + 1 < argc) owStreamState = argv[++i];
-    else if (!strcmp(argv[i], "--checkowstream") && i + 1 < argc) owCkStreamState = argv[++i];
-    else if (!strcmp(argv[i], "--checkowentry") && i + 1 < argc) owEntryState = argv[++i];
-    else if (!strcmp(argv[i], "--checkowreturn") && i + 1 < argc) owReturnState = argv[++i];
-    else if (!strcmp(argv[i], "--checkfieldcam") && i + 1 < argc) fieldCamState = argv[++i];
-    else if (!strcmp(argv[i], "--owforce") && i + 3 < argc) { owForceState = argv[++i]; owForceWorld = atoi(argv[++i]); owForceOut = argv[++i]; }
-    else if (!strcmp(argv[i], "--owsprite") && i + 2 < argc) { owSprState = argv[++i]; owSprOut = argv[++i]; }
-    else if (!strcmp(argv[i], "--owbirds") && i + 2 < argc) { owBirdState = argv[++i]; owBirdOut = argv[++i]; }
-    else if (!strcmp(argv[i], "--owballoons") && i + 2 < argc) { owBalloonState = argv[++i]; owBalloonOut = argv[++i]; }
-    else if (!strcmp(argv[i], "--owboat") && i + 2 < argc) { owBoatState = argv[++i]; owBoatOut = argv[++i]; }
-    else if (!strcmp(argv[i], "--checkowobj") && i + 1 < argc) owObjState = argv[++i];
-    else if (!strcmp(argv[i], "--owspawnwatch") && i + 1 < argc) owSpawnState = argv[++i];
-    else if (!strcmp(argv[i], "--owbirdtrack") && i + 1 < argc) owTrackState = argv[++i];
-    else if (!strcmp(argv[i], "--ppuregs") && i + 1 < argc) ppuRegsState = argv[++i];
-    else if (!strcmp(argv[i], "--hdma") && i + 1 < argc) hdmaState = argv[++i];
-    else if (!strcmp(argv[i], "--owprobe") && i + 2 < argc) { owProbeState = argv[++i]; owProbePrefix = argv[++i]; }
-    else if (!strcmp(argv[i], "--cgramseq") && i + 1 < argc) cgramSeq = argv[++i];
-    else if (!strcmp(argv[i], "--count") && i + 1 < argc) count = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--dump")) doDump = 1;
-    else if (!strcmp(argv[i], "--portcheck")) doPortcheck = 1;
-    else if (!strcmp(argv[i], "--bootcheck")) doBootcheck = 1;
-    else if (!strcmp(argv[i], "--callrom") && i + 1 < argc) callRomAddr = argv[++i];
-    else if (!strcmp(argv[i], "--loadcost") && i + 1 < argc) { loadCostLoc = atoi(argv[++i]); continue; }
-    else if (!strcmp(argv[i], "--pokewram") && i + 1 < argc) { pokeSpec = argv[++i]; continue; }
-    else if (!strcmp(argv[i], "--rega") && i + 1 < argc) callSetup.a = (uint16_t)strtol(argv[++i], NULL, 16);
-    else if (!strcmp(argv[i], "--regx") && i + 1 < argc) callSetup.x = (uint16_t)strtol(argv[++i], NULL, 16);
-    else if (!strcmp(argv[i], "--regy") && i + 1 < argc) callSetup.y = (uint16_t)strtol(argv[++i], NULL, 16);
-    else if (!strcmp(argv[i], "--regdp") && i + 1 < argc) callSetup.dp = (uint32_t)strtol(argv[++i], NULL, 16);
-    else if (!strcmp(argv[i], "--regdb") && i + 1 < argc) callSetup.db = (uint32_t)strtol(argv[++i], NULL, 16);
-    else if (!strcmp(argv[i], "--m8"))  callSetup.m8 = 1;
-    else if (!strcmp(argv[i], "--m16")) callSetup.m8 = 0;
-    else if (!strcmp(argv[i], "--x8"))  callSetup.x8 = 1;
-    else if (!strcmp(argv[i], "--x16")) callSetup.x8 = 0;
-    else if (!strcmp(argv[i], "--carryin")) callSetup.carryIn = 1;
-    else if (!strcmp(argv[i], "--long")) callSetup.isLong = 1;
-    else if (!strcmp(argv[i], "--maxops") && i + 1 < argc) callSetup.maxOps = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--writes")) callRomWrites = 1;
-    else if (!strcmp(argv[i], "--read") && i + 1 < argc) readSpec = argv[++i];
-    else if (!strcmp(argv[i], "--monitor") && i + 1 < argc) monitorAddrs = argv[++i];
-    else if (!strcmp(argv[i], "--lifetrace")) doLifeTrace = 1;
-    else if (!strcmp(argv[i], "--loadcensus") && i + 1 < argc) censusState = argv[++i];
-    else if (!strcmp(argv[i], "--censustele") && i + 4 < argc) {
-      censusTeleS = (int)strtol(argv[++i], NULL, 0); censusTeleX = atoi(argv[++i]);
-      censusTeleY = atoi(argv[++i]);                 censusTeleF = atoi(argv[++i]);
-    }
-    else if (!strcmp(argv[i], "--censuspre") && i + 1 < argc) censusPre = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--censuspost") && i + 1 < argc) censusPost = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--censusspans") && i + 1 < argc) censusSpans = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--censusnull")) censusNull = 1;
-    else if (!strcmp(argv[i], "--censusout") && i + 1 < argc) censusOut = argv[++i];
-    else if (!strcmp(argv[i], "--censusat") && i + 1 < argc) {
-      uint32_t a = ctParseAddr(argv[++i], NULL);
-      int off = (a >> 16) == 0x7F ? (int)(0x10000 | (a & 0xFFFF))
-              : (a >> 16) == 0x7E ? (int)(a & 0xFFFF) : (int)(a & 0x1FFFF);
-      censusAt = (uint32_t)off; censusAtOn = 1;
-    }
-    else if (!strcmp(argv[i], "--wwatch") && i + 1 < argc) lifeW = argv[++i];
-    else if (!strcmp(argv[i], "--pcwatch") && i + 1 < argc) lifePc = argv[++i];
-    else if (!strcmp(argv[i], "--followscene")) doFollowScene = 1;
-    else if (!strcmp(argv[i], "--followvm")) doFollowVm = 1;
-    else if (!strcmp(argv[i], "--followtest")) doFollowTest = 1;
-    else if (!strcmp(argv[i], "--obj") && i + 1 < argc) followObj = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--input") && i + 1 < argc) inputScript = argv[++i];
-    else if (!strcmp(argv[i], "--method") && i + 1 < argc) teleMethod = argv[++i];
-    else if (!strcmp(argv[i], "--settle") && i + 1 < argc) settleN = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--json")) jsonOut = 1;
-    else if (!strcmp(argv[i], "--diff")) diffOnly = 1;
-    else if (!strcmp(argv[i], "--writer")) writerMode = 1;
-    else if (!strcmp(argv[i], "--teleport") && i + 4 < argc) {
-      teleOn = 1; teleScene = (int)strtol(argv[++i], NULL, 0);
-      teleX = atoi(argv[++i]); teleY = atoi(argv[++i]); teleFace = atoi(argv[++i]);
-    }
-    else if (argv[i][0] == '-') {
-      /* Typo'd / incomplete mode flags used to fall through silently into M0 or a
-         wrong ROM path. Reject hard so agents and scripts cannot mistake a no-op. */
-      fprintf(stderr, "ct: unknown or incomplete flag '%s'\n", argv[i]);
-      fprintf(stderr, "     (positional non-flag args are ROM paths; modes need their args, e.g. --vmdiff STATE)\n");
-      return 2;
-    } else {
-      romPath = argv[i];
-    }
-  }
-  CtRomSetPath(romPath);                      // the game's own tables are read from this ROM (rom_verify.h)
+  static MainArgs m; mainArgsInit(&m);
+  { int rc = mainParseArgs(&m, argc, argv); if (rc != MAIN_ARGS_GO) return rc; }
+  CtRomSetPath(m.romPath);                      // the game's own tables are read from this ROM (rom_verify.h)
 
-  if (loadCostLoc >= 0) return CT_NOT_ORACLE(runLoadCost(romPath, navFromState, loadCostLoc));
-  if (doPortcheck) return CT_NOT_ORACLE(runPortCheck(romPath));
-  if (doBootcheck) return CT_NOT_ORACLE(runBootCheck(romPath));
-  if (callRomAddr) {
-    if (callSetup.dp == CT_CALL_KEEP && !navFromState) callSetup.dp = 0x0100;  // scheduler DP
-    return CT_NOT_ORACLE(runCallRom(romPath, navFromState, callRomAddr, &callSetup, settleN, callRomWrites, jsonOut, pokeSpec));
+  if (m.loadCostLoc >= 0) return CT_NOT_ORACLE(runLoadCost(m.romPath, m.navFromState, m.loadCostLoc));
+  if (m.doPortcheck) return CT_NOT_ORACLE(runPortCheck(m.romPath));
+  if (m.doBootcheck) return CT_NOT_ORACLE(runBootCheck(m.romPath));
+  if (m.callRomAddr) {
+    if (m.callSetup.dp == CT_CALL_KEEP && !m.navFromState) m.callSetup.dp = 0x0100;  // scheduler DP
+    return CT_NOT_ORACLE(runCallRom(m.romPath, m.navFromState, m.callRomAddr, &m.callSetup, m.settleN, m.callRomWrites, m.jsonOut, m.pokeSpec));
   }
-  if (readSpec) return CT_NOT_ORACLE(runRead(romPath, navFromState, readSpec, settleN, jsonOut));
-  if (doLifeTrace) return CT_NOT_ORACLE(runLifeTrace(romPath, navFromState, lifeW, lifePc,
-      inputScript ? inputScript : peekScript, frames, settleN));
-  if (censusState) return CT_NOT_ORACLE(runLoadCensus(romPath, censusState,
-      inputScript ? inputScript : peekScript, censusTeleS, censusTeleX, censusTeleY, censusTeleF,
-      censusPre, censusPost, censusAt, censusAtOn, censusSpans, censusNull, censusOut));
-  if (monitorAddrs) return runMonitor(romPath, navFromState, monitorAddrs,
-      inputScript ? inputScript : peekScript, frames, settleN, diffOnly, writerMode, jsonOut);
-  if (doFollowScene) return CT_NOT_ORACLE(runFollowScene(romPath, navFromState,
-      inputScript ? inputScript : peekScript, frames, settleN, jsonOut));
-  if (doFollowVm) return CT_NOT_ORACLE(runFollowVm(romPath, navFromState, followObj,
-      inputScript ? inputScript : peekScript, frames, settleN, jsonOut));
-  if (doFollowTest) return CT_NOT_ORACLE(runFollowTest(romPath, navFromState, vmDiffDat, inputScript));
-  if (teleOn) return CT_NOT_ORACLE(runTeleport(romPath, navFromState, teleScene, teleX, teleY, teleFace,
-      teleMethod, frames, sceneOut));
-  if (lzOffset >= 0) return CT_NOT_ORACLE(runLzTest(romPath, lzOffset));
-  if (doSheetCheck) return CT_NOT_ORACLE(runSheetCheck(romPath));
-  if (songLoadSpec) return CT_NOT_ORACLE(runSongLoad(romPath, songLoadSpec, navFromState));
-  if (doSongDirs) return CT_NOT_ORACLE(runSongDirs(romPath, navFromState));
-  if (doAudioTest) return CT_NOT_ORACLE(runAudioTest(romPath, framesSet ? frames : 25));
-  if (doAram) return CT_NOT_ORACLE(runAramDump(romPath, navFromState, frames, sceneOut, aramAt));
-  if (cgramOut) return CT_NOT_ORACLE(runDumpCgram(romPath, frames, cgramOut));
-  if (fbOut) return runDumpFb(romPath, frames, scriptFlag, fbOut);
-  if (vramOut) return CT_NOT_ORACLE(runDumpVram(romPath, frames, vramOut));
-  if (serveState) return runServe(romPath, serveState);
-  if (peekState) return runPeek(romPath, peekState, frames, peekBtn, peekFrames2, peekBtn2, peekScript, peekOut);
-  if (owWatchState) return CT_NOT_ORACLE(runOwWatch(romPath, owWatchState));
-  if (textWatchState) return CT_NOT_ORACLE(runTextWatch(romPath, textWatchState));
-  if (owCamState) return CT_NOT_ORACLE(runCheckOwCam(romPath, owCamState));
-  if (owMoveState) return CT_NOT_ORACLE(runCheckOwMove(romPath, owMoveState));
-  if (owStreamState) return CT_NOT_ORACLE(runOwStreamWatch(romPath, owStreamState));
-  if (owCkStreamState) return CT_NOT_ORACLE(runCheckOwStream(romPath, owCkStreamState));
-  if (owEntryState) return CT_NOT_ORACLE(runCheckOwEntry(romPath, owEntryState));
-  if (owReturnState) return CT_NOT_ORACLE(runCheckOwReturn(romPath, owReturnState));
-  if (fieldCamState) return CT_NOT_ORACLE(runCheckFieldCam(romPath, fieldCamState));
-  if (owForceState) return CT_NOT_ORACLE(runOwForce(romPath, owForceState, owForceWorld, owForceOut));
-  if (owSprState) return CT_NOT_ORACLE(runOwSprite(romPath, owSprState, owSprOut));
-  if (owBirdState) return CT_NOT_ORACLE(runOwBirds(romPath, owBirdState, owBirdOut));
-  if (owBalloonState) return CT_NOT_ORACLE(runOwBalloons(romPath, owBalloonState, owBalloonOut));
-  if (owBoatState) return CT_NOT_ORACLE(runOwBoat(romPath, owBoatState, owBoatOut));
-  if (owObjState) return CT_NOT_ORACLE(runCheckOwObj(romPath, owObjState));
-  if (owSpawnState) return CT_NOT_ORACLE(runOwSpawnWatch(romPath, owSpawnState));
-  if (owTrackState) return CT_NOT_ORACLE(runOwBirdTrack(romPath, owTrackState));
-  if (ppuRegsState) return CT_NOT_ORACLE(runPpuRegs(romPath, ppuRegsState, peekScript));
-  if (hdmaState) return runHdmaProbe(romPath, hdmaState, peekScript);
-  if (owProbeState) return CT_NOT_ORACLE(runOwProbe(romPath, owProbeState, owProbePrefix));
-  if (saveStateOut) return CT_NOT_ORACLE(runSaveState(romPath, frames, mashFlag, saveStateOut));
-  if (loadStateIn) return CT_NOT_ORACLE(runLoadState(romPath, loadStateIn, flagsOut));
-  if (stairState) return CT_NOT_ORACLE(runStairTest(romPath, stairState));
-  if (flagsOut) return CT_NOT_ORACLE(runDumpFlags(romPath, frames, flagsOut));
-  if (playFlagsOut) return CT_NOT_ORACLE(runPlayFlags(romPath, frames, playFlagsOut));
-  if (oamOut) return CT_NOT_ORACLE(runDumpOam(romPath, frames, mashFlag, scriptFlag, oamOut));
-  if (doFindOam) return CT_NOT_ORACLE(runFindOam(romPath, frames, mashFlag, scriptFlag, watchAddr, watchLen));
-  if (doCheckS1) return CT_NOT_ORACLE(runCheckStage1(romPath));
-  if (doCheckOAM) return CT_NOT_ORACLE(runCheckOAM(romPath));
-  if (doCheckSort) return CT_NOT_ORACLE(runCheckSort(romPath));
-  if (doCheckXform) return CT_NOT_ORACLE(runCheckXform(romPath));
-  if (doMoveTest) return CT_NOT_ORACLE(runMoveTest(romPath));
-  if (doCheckDecode) return CT_NOT_ORACLE(runCheckDecode(romPath));
-  if (doCheckMove) return CT_NOT_ORACLE(runCheckMove(romPath));
-  if (doCheckVel) return CT_NOT_ORACLE(runCheckVel(romPath));
-  if (doCheckDir) return CT_NOT_ORACLE(runCheckDir(romPath));
-  if (doCheckPrio) return CT_NOT_ORACLE(runCheckPrio(romPath));
-  if (doVerifyFrame) return CT_NOT_ORACLE(runVerifyFrame(romPath));
-  if (doCheckStep) return CT_NOT_ORACLE(runCheckStep(romPath));
-  if (doPortTick) return CT_NOT_ORACLE(runPortTick(romPath));
-  if (doPortRun) return CT_NOT_ORACLE(runPortRun(romPath));
-  if (doCheckJoy) return CT_NOT_ORACLE(runCheckJoy(romPath));
-  if (doFindPlayer) return CT_NOT_ORACLE(runFindPlayer(romPath));
-  if (doWatchWrite) return CT_NOT_ORACLE(runWatchWrite(romPath));
-  if (doWatchCollide) return CT_NOT_ORACLE(runWatchCollide(romPath));
-  if (doCheckCollide) return CT_NOT_ORACLE(runCheckCollide(romPath));
-  if (doSweepCollide) return CT_NOT_ORACLE(runSweepCollide(romPath));
-  if (doSweepClamp) return CT_NOT_ORACLE(runSweepClamp(romPath));
-  if (doCheckSolidAt) return CT_NOT_ORACLE(runCheckSolidAt(romPath));
-  if (doCheckCommit) return CT_NOT_ORACLE(runCheckCommit(romPath));
-  if (doCheckActor) return CT_NOT_ORACLE(runCheckActor(romPath));
-  if (doCheckClamp) return CT_NOT_ORACLE(runCheckClamp(romPath));
-  if (doTraceMove) return CT_NOT_ORACLE(runTraceMove(romPath));
-  if (doCheckCtrl) return CT_NOT_ORACLE(runCheckCtrl(romPath));
-  if (doSweepActor) return CT_NOT_ORACLE(runSweepActor(romPath));
-  if (doSweepCb3a) return CT_NOT_ORACLE(runSweepCb3a(romPath));
-  if (doSweepC98a) return CT_NOT_ORACLE(runSweepC98a(romPath));
-  if (doSweepCad9) return CT_NOT_ORACLE(runSweepCad9(romPath));
-  if (doSweepDrain) return CT_NOT_ORACLE(runSweepDrain(romPath));
-  if (doSweepAiTarget) return CT_NOT_ORACLE(runSweepAiTarget(romPath));
-  if (doSweepAiEval) return CT_NOT_ORACLE(runSweepAiEval(romPath));
-  if (doSweepTechPass) return CT_NOT_ORACLE(runSweepTechPass(romPath));
-  if (doSweepBand25A3) return CT_NOT_ORACLE(runSweepBand25A3(romPath));
-  if (doSweepFxLineLate == 4) return CT_NOT_ORACLE(runSweepFxShape(romPath));
-  if (doSweepFxLineLate == 5) return CT_NOT_ORACLE(runSweepFxQuad(romPath));
-  if (doSweepFxLineLate == 6) return CT_NOT_ORACLE(runSweepFxOps(romPath));
-  if (doSweepFxLineLate == 7) return CT_NOT_ORACLE(runSweepFx3d(romPath));
-  if (doSweepFxLineLate == 8) return CT_NOT_ORACLE(runSweepFx80(romPath));
-  if (doSweepFxLineLate == 9) return CT_NOT_ORACLE(runSweepFxMisc(romPath));
-  if (doSweepFxLineLate == 3) return CT_NOT_ORACLE(runSweepBgAnim(romPath));
-  if (doSweepFxLineLate == 2) return CT_NOT_ORACLE(runSweepShake(romPath));
-  if (doSweepFxLineLate) return CT_NOT_ORACLE(runSweepFxLine(romPath));
-  if (arenaState) return CT_NOT_ORACLE(runSweepArenaScroll(romPath, arenaState, fxcF0, fxcF1));
-  if (fxcState) return CT_NOT_ORACLE(runSweepFxCompose(romPath, fxcState, fxcF0, fxcF1));
-  if (seqPpuState) return CT_NOT_ORACLE(runSeqPpuCmp(romPath, seqPpuState, seqPpuFrames));
-  if (seqPicState) return CT_NOT_ORACLE(runSeqPicCmp(romPath, seqPicState, seqPicFrames));
-  if (gwcState) return CT_NOT_ORACLE(runGwarpCmp(romPath, gwcState, gwcFrames));
-  if (rpcArgs[0]) return CT_NOT_ORACLE(runRacePicCmp(romPath, rpcArgs[0], rpcArgs[1], atoi(rpcArgs[2]), (int)strtol(rpcArgs[3], NULL, 16), atoi(rpcArgs[4])));
-  if (cpuTraceState) return CT_NOT_ORACLE(runCpuTrace(romPath, cpuTraceState, cpuTraceFrames, cpuTraceOut));
-  if (xlatCmpState) return CT_NOT_ORACLE(runXlatCmp(romPath, xlatCmpState, xlatCmpFrames));
-  if (wipeAuditState) return CT_NOT_ORACLE(runWipeAudit(romPath, wipeAuditState, wipeAuditFrames));
-  if (wipeDumpState) return CT_NOT_ORACLE(runWipeDump(romPath, wipeDumpState, wipeDumpK, wipeDumpIn, wipeDumpOut, wipeDumpMask, wipeDumpEntry, wipeDumpExit, wipeDumpMaskPc));
-  if (xlatEnState) return CT_NOT_ORACLE(runXlatEntries(romPath, xlatEnState, xlatEnFrames));
-  if (xlatPhState) return CT_NOT_ORACLE(runXlatPhase(romPath, xlatPhState, xlatPhPc, xlatPhExtra, xlatPhFrames));
-  if (doSweepMoveClass) return CT_NOT_ORACLE(runSweepMoveClass(romPath));
-  if (doSweepDeadFlag) return CT_NOT_ORACLE(runSweepDeadFlag(romPath));
-  if (doSweepDeadFlagPc) return CT_NOT_ORACLE(runSweepDeadFlagPc(romPath));
-  if (doSweepMulDiv) return CT_NOT_ORACLE(runSweepMulDiv(romPath));
-  if (doSweepHitRoll) return CT_NOT_ORACLE(runSweepHitRoll(romPath));
-  if (doSweepStatFetch) return CT_NOT_ORACLE(runSweepStatFetch(romPath));
-  if (doSweepRedirect) return CT_NOT_ORACLE(runSweepRedirect(romPath));
-  if (doSweepRng) return CT_NOT_ORACLE(runSweepRng(romPath));
-  if (doSweepReval) return CT_NOT_ORACLE(runSweepRevalidate(romPath));
-  if (doSweepDraw) return CT_NOT_ORACLE(runSweepDraw(romPath));
-  if (doSweepStage2) return CT_NOT_ORACLE(runSweepStage2(romPath));
-  if (doSweepLoader) return CT_NOT_ORACLE(runSweepLoader(romPath));
-  if (doSweepSlot) return CT_NOT_ORACLE(runSweepSlot(romPath));
-  if (doSweepScreen) return CT_NOT_ORACLE(runSweepScreen(romPath));
-  if (doSweepList) return CT_NOT_ORACLE(runSweepList(romPath));
-  if (doSweepInit) return CT_NOT_ORACLE(runSweepInit(romPath));
-  if (doSweepVram) return CT_NOT_ORACLE(runSweepVram(romPath));
-  if (doSweepAnim) return CT_NOT_ORACLE(runSweepAnim(romPath));
-  if (doSweepIris) return CT_NOT_ORACLE(runSweepIris(romPath));
-  if (doSweepPoly) return CT_NOT_ORACLE(runSweepPoly(romPath));
-  if (doSweepOp02) return CT_NOT_ORACLE(runSweepOp02(romPath));
-  if (doSweepA88d) return CT_NOT_ORACLE(runSweepA88d(romPath));
-  if (doSweepTouch) return CT_NOT_ORACLE(runSweepTouch(romPath));
-  if (doSweepAct == 2) return CT_NOT_ORACLE(runSweepDoorList(romPath));
-  if (doSweepAct) return CT_NOT_ORACLE(runSweepAct(romPath));
-  if (doSweepSolid) return CT_NOT_ORACLE(runSweepSolid(romPath));
-  if (doSweepOps) return CT_NOT_ORACLE(runSweepOps(romPath));
-  if (doSweepAcfd) return CT_NOT_ORACLE(runSweepAcfd(romPath));
-  if (doSweepAba2) return CT_NOT_ORACLE(runSweepAba2(romPath));
-  if (doSweepSnap) return CT_NOT_ORACLE(runSweepSnap(romPath));
-  if (doSweepOwRegion) return CT_NOT_ORACLE(runSweepOwRegion(romPath));
-  if (doSweepOwMusic) return CT_NOT_ORACLE(runSweepOwMusic(romPath));
-  if (doTraceNpc) return CT_NOT_ORACLE(runTraceNpc(romPath));
-  if (doWatchNpcPos) return CT_NOT_ORACLE(runWatchNpcPos(romPath));
-  if (doCheckMove2) return CT_NOT_ORACLE(runPlayerMove(romPath));
-  if (doPlayerFrame) return CT_NOT_ORACLE(runPlayerFrame(romPath));
-  if (cgramSeq) return CT_NOT_ORACLE(runDumpCgramSeq(romPath, frames, count, cgramSeq));
-  if (assetInfo) return CT_NOT_ORACLE(runAssetInfo(assetInfo));
-  if (datVerify) return CT_NOT_ORACLE(runDatVerify(romPath, datVerify));
-  if (datField) return CT_NOT_ORACLE(runDatField(datField, sceneIdx >= 0 ? sceneIdx : 5));
-  if (fieldDat) return CT_NOT_ORACLE(runField(fieldDat, sceneIdx >= 0 ? sceneIdx : 5, sceneOut));
-  if (vmDat) return CT_NOT_ORACLE(runVm(vmDat, sceneIdx, frames));
-  if (vmDemoDat) return CT_NOT_ORACLE(runVmDemo(vmDemoDat, sceneIdx >= 0 ? sceneIdx : 8));
-  if (hookPc >= 0) return CT_NOT_ORACLE(runHookPc(romPath, navFromState,
-                                    hookPc, hookWatch, peekScript, frames > 0 ? frames : 20));
-  if (vmDiffState) return CT_NOT_ORACLE(runVmDiff(romPath, vmDiffState, vmDiffDat, frames > 0 ? frames : 300, vmDiffPos));
-  if (textDump) return CT_NOT_ORACLE(runTextDump(textDump));
-  if (datOnly && sceneIdx >= 0) return CT_NOT_ORACLE(runSceneFromDat(datOnly, sceneIdx, aframe, full, sceneOut));
-  if (sceneIdx >= 0) return CT_NOT_ORACLE(runScene(romPath, sceneIdx, aframe, full, sceneOut, assetsPath));
+  if (m.readSpec) return CT_NOT_ORACLE(runRead(m.romPath, m.navFromState, m.readSpec, m.settleN, m.jsonOut));
+  if (m.doLifeTrace) return CT_NOT_ORACLE(runLifeTrace(m.romPath, m.navFromState, m.lifeW, m.lifePc,
+      m.inputScript ? m.inputScript : m.peekScript, m.frames, m.settleN));
+  if (m.censusState) return CT_NOT_ORACLE(runLoadCensus(m.romPath, m.censusState,
+      m.inputScript ? m.inputScript : m.peekScript, m.censusTeleS, m.censusTeleX, m.censusTeleY, m.censusTeleF,
+      m.censusPre, m.censusPost, m.censusAt, m.censusAtOn, m.censusSpans, m.censusNull, m.censusOut));
+  if (m.monitorAddrs) return runMonitor(m.romPath, m.navFromState, m.monitorAddrs,
+      m.inputScript ? m.inputScript : m.peekScript, m.frames, m.settleN, m.diffOnly, m.writerMode, m.jsonOut);
+  if (m.doFollowScene) return CT_NOT_ORACLE(runFollowScene(m.romPath, m.navFromState,
+      m.inputScript ? m.inputScript : m.peekScript, m.frames, m.settleN, m.jsonOut));
+  if (m.doFollowVm) return CT_NOT_ORACLE(runFollowVm(m.romPath, m.navFromState, m.followObj,
+      m.inputScript ? m.inputScript : m.peekScript, m.frames, m.settleN, m.jsonOut));
+  if (m.doFollowTest) return CT_NOT_ORACLE(runFollowTest(m.romPath, m.navFromState, m.vmDiffDat, m.inputScript));
+  if (m.teleOn) return CT_NOT_ORACLE(runTeleport(m.romPath, m.navFromState, m.teleScene, m.teleX, m.teleY, m.teleFace,
+      m.teleMethod, m.frames, m.sceneOut));
+  if (m.lzOffset >= 0) return CT_NOT_ORACLE(runLzTest(m.romPath, m.lzOffset));
+  if (m.doSheetCheck) return CT_NOT_ORACLE(runSheetCheck(m.romPath));
+  if (m.songLoadSpec) return CT_NOT_ORACLE(runSongLoad(m.romPath, m.songLoadSpec, m.navFromState));
+  if (m.doSongDirs) return CT_NOT_ORACLE(runSongDirs(m.romPath, m.navFromState));
+  if (m.doAudioTest) return CT_NOT_ORACLE(runAudioTest(m.romPath, m.framesSet ? m.frames : 25));
+  if (m.doAram) return CT_NOT_ORACLE(runAramDump(m.romPath, m.navFromState, m.frames, m.sceneOut, m.aramAt));
+  if (m.cgramOut) return CT_NOT_ORACLE(runDumpCgram(m.romPath, m.frames, m.cgramOut));
+  if (m.fbOut) return runDumpFb(m.romPath, m.frames, m.scriptFlag, m.fbOut);
+  if (m.vramOut) return CT_NOT_ORACLE(runDumpVram(m.romPath, m.frames, m.vramOut));
+  if (m.serveState) return runServe(m.romPath, m.serveState);
+  if (m.peekState) return runPeek(m.romPath, m.peekState, m.frames, m.peekBtn, m.peekFrames2, m.peekBtn2, m.peekScript, m.peekOut);
+  if (m.owWatchState) return CT_NOT_ORACLE(runOwWatch(m.romPath, m.owWatchState));
+  if (m.textWatchState) return CT_NOT_ORACLE(runTextWatch(m.romPath, m.textWatchState));
+  if (m.owCamState) return CT_NOT_ORACLE(runCheckOwCam(m.romPath, m.owCamState));
+  if (m.owMoveState) return CT_NOT_ORACLE(runCheckOwMove(m.romPath, m.owMoveState));
+  if (m.owStreamState) return CT_NOT_ORACLE(runOwStreamWatch(m.romPath, m.owStreamState));
+  if (m.owCkStreamState) return CT_NOT_ORACLE(runCheckOwStream(m.romPath, m.owCkStreamState));
+  if (m.owEntryState) return CT_NOT_ORACLE(runCheckOwEntry(m.romPath, m.owEntryState));
+  if (m.owReturnState) return CT_NOT_ORACLE(runCheckOwReturn(m.romPath, m.owReturnState));
+  if (m.fieldCamState) return CT_NOT_ORACLE(runCheckFieldCam(m.romPath, m.fieldCamState));
+  if (m.owForceState) return CT_NOT_ORACLE(runOwForce(m.romPath, m.owForceState, m.owForceWorld, m.owForceOut));
+  if (m.owSprState) return CT_NOT_ORACLE(runOwSprite(m.romPath, m.owSprState, m.owSprOut));
+  if (m.owBirdState) return CT_NOT_ORACLE(runOwBirds(m.romPath, m.owBirdState, m.owBirdOut));
+  if (m.owBalloonState) return CT_NOT_ORACLE(runOwBalloons(m.romPath, m.owBalloonState, m.owBalloonOut));
+  if (m.owBoatState) return CT_NOT_ORACLE(runOwBoat(m.romPath, m.owBoatState, m.owBoatOut));
+  if (m.owObjState) return CT_NOT_ORACLE(runCheckOwObj(m.romPath, m.owObjState));
+  if (m.owSpawnState) return CT_NOT_ORACLE(runOwSpawnWatch(m.romPath, m.owSpawnState));
+  if (m.owTrackState) return CT_NOT_ORACLE(runOwBirdTrack(m.romPath, m.owTrackState));
+  if (m.ppuRegsState) return CT_NOT_ORACLE(runPpuRegs(m.romPath, m.ppuRegsState, m.peekScript));
+  if (m.hdmaState) return runHdmaProbe(m.romPath, m.hdmaState, m.peekScript);
+  if (m.owProbeState) return CT_NOT_ORACLE(runOwProbe(m.romPath, m.owProbeState, m.owProbePrefix));
+  if (m.saveStateOut) return CT_NOT_ORACLE(runSaveState(m.romPath, m.frames, m.mashFlag, m.saveStateOut));
+  if (m.loadStateIn) return CT_NOT_ORACLE(runLoadState(m.romPath, m.loadStateIn, m.flagsOut));
+  if (m.stairState) return CT_NOT_ORACLE(runStairTest(m.romPath, m.stairState));
+  if (m.flagsOut) return CT_NOT_ORACLE(runDumpFlags(m.romPath, m.frames, m.flagsOut));
+  if (m.playFlagsOut) return CT_NOT_ORACLE(runPlayFlags(m.romPath, m.frames, m.playFlagsOut));
+  if (m.oamOut) return CT_NOT_ORACLE(runDumpOam(m.romPath, m.frames, m.mashFlag, m.scriptFlag, m.oamOut));
+  if (m.doFindOam) return CT_NOT_ORACLE(runFindOam(m.romPath, m.frames, m.mashFlag, m.scriptFlag, m.watchAddr, m.watchLen));
+  if (m.doCheckS1) return CT_NOT_ORACLE(runCheckStage1(m.romPath));
+  if (m.doCheckOAM) return CT_NOT_ORACLE(runCheckOAM(m.romPath));
+  if (m.doCheckSort) return CT_NOT_ORACLE(runCheckSort(m.romPath));
+  if (m.doCheckXform) return CT_NOT_ORACLE(runCheckXform(m.romPath));
+  if (m.doMoveTest) return CT_NOT_ORACLE(runMoveTest(m.romPath));
+  if (m.doCheckDecode) return CT_NOT_ORACLE(runCheckDecode(m.romPath));
+  if (m.doCheckMove) return CT_NOT_ORACLE(runCheckMove(m.romPath));
+  if (m.doCheckVel) return CT_NOT_ORACLE(runCheckVel(m.romPath));
+  if (m.doCheckDir) return CT_NOT_ORACLE(runCheckDir(m.romPath));
+  if (m.doCheckPrio) return CT_NOT_ORACLE(runCheckPrio(m.romPath));
+  if (m.doVerifyFrame) return CT_NOT_ORACLE(runVerifyFrame(m.romPath));
+  if (m.doCheckStep) return CT_NOT_ORACLE(runCheckStep(m.romPath));
+  if (m.doPortTick) return CT_NOT_ORACLE(runPortTick(m.romPath));
+  if (m.doPortRun) return CT_NOT_ORACLE(runPortRun(m.romPath));
+  if (m.doCheckJoy) return CT_NOT_ORACLE(runCheckJoy(m.romPath));
+  if (m.doFindPlayer) return CT_NOT_ORACLE(runFindPlayer(m.romPath));
+  if (m.doWatchWrite) return CT_NOT_ORACLE(runWatchWrite(m.romPath));
+  if (m.doWatchCollide) return CT_NOT_ORACLE(runWatchCollide(m.romPath));
+  if (m.doCheckCollide) return CT_NOT_ORACLE(runCheckCollide(m.romPath));
+  if (m.doSweepCollide) return CT_NOT_ORACLE(runSweepCollide(m.romPath));
+  if (m.doSweepClamp) return CT_NOT_ORACLE(runSweepClamp(m.romPath));
+  if (m.doCheckSolidAt) return CT_NOT_ORACLE(runCheckSolidAt(m.romPath));
+  if (m.doCheckCommit) return CT_NOT_ORACLE(runCheckCommit(m.romPath));
+  if (m.doCheckActor) return CT_NOT_ORACLE(runCheckActor(m.romPath));
+  if (m.doCheckClamp) return CT_NOT_ORACLE(runCheckClamp(m.romPath));
+  if (m.doTraceMove) return CT_NOT_ORACLE(runTraceMove(m.romPath));
+  if (m.doCheckCtrl) return CT_NOT_ORACLE(runCheckCtrl(m.romPath));
+  if (m.doSweepActor) return CT_NOT_ORACLE(runSweepActor(m.romPath));
+  if (m.doSweepCb3a) return CT_NOT_ORACLE(runSweepCb3a(m.romPath));
+  if (m.doSweepC98a) return CT_NOT_ORACLE(runSweepC98a(m.romPath));
+  if (m.doSweepCad9) return CT_NOT_ORACLE(runSweepCad9(m.romPath));
+  if (m.doSweepDrain) return CT_NOT_ORACLE(runSweepDrain(m.romPath));
+  if (m.doSweepAiTarget) return CT_NOT_ORACLE(runSweepAiTarget(m.romPath));
+  if (m.doSweepAiEval) return CT_NOT_ORACLE(runSweepAiEval(m.romPath));
+  if (m.doSweepTechPass) return CT_NOT_ORACLE(runSweepTechPass(m.romPath));
+  if (m.doSweepBand25A3) return CT_NOT_ORACLE(runSweepBand25A3(m.romPath));
+  if (m.doSweepFxLineLate == 4) return CT_NOT_ORACLE(runSweepFxShape(m.romPath));
+  if (m.doSweepFxLineLate == 5) return CT_NOT_ORACLE(runSweepFxQuad(m.romPath));
+  if (m.doSweepFxLineLate == 6) return CT_NOT_ORACLE(runSweepFxOps(m.romPath));
+  if (m.doSweepFxLineLate == 7) return CT_NOT_ORACLE(runSweepFx3d(m.romPath));
+  if (m.doSweepFxLineLate == 8) return CT_NOT_ORACLE(runSweepFx80(m.romPath));
+  if (m.doSweepFxLineLate == 9) return CT_NOT_ORACLE(runSweepFxMisc(m.romPath));
+  if (m.doSweepFxLineLate == 3) return CT_NOT_ORACLE(runSweepBgAnim(m.romPath));
+  if (m.doSweepFxLineLate == 2) return CT_NOT_ORACLE(runSweepShake(m.romPath));
+  if (m.doSweepFxLineLate) return CT_NOT_ORACLE(runSweepFxLine(m.romPath));
+  if (m.arenaState) return CT_NOT_ORACLE(runSweepArenaScroll(m.romPath, m.arenaState, m.fxcF0, m.fxcF1));
+  if (m.fxcState) return CT_NOT_ORACLE(runSweepFxCompose(m.romPath, m.fxcState, m.fxcF0, m.fxcF1));
+  if (m.seqPpuState) return CT_NOT_ORACLE(runSeqPpuCmp(m.romPath, m.seqPpuState, m.seqPpuFrames));
+  if (m.seqPicState) return CT_NOT_ORACLE(runSeqPicCmp(m.romPath, m.seqPicState, m.seqPicFrames));
+  if (m.gwcState) return CT_NOT_ORACLE(runGwarpCmp(m.romPath, m.gwcState, m.gwcFrames));
+  if (m.rpcArgs[0]) return CT_NOT_ORACLE(runRacePicCmp(m.romPath, m.rpcArgs[0], m.rpcArgs[1], atoi(m.rpcArgs[2]), (int)strtol(m.rpcArgs[3], NULL, 16), atoi(m.rpcArgs[4])));
+  if (m.cpuTraceState) return CT_NOT_ORACLE(runCpuTrace(m.romPath, m.cpuTraceState, m.cpuTraceFrames, m.cpuTraceOut));
+  if (m.xlatCmpState) return CT_NOT_ORACLE(runXlatCmp(m.romPath, m.xlatCmpState, m.xlatCmpFrames));
+  if (m.wipeAuditState) return CT_NOT_ORACLE(runWipeAudit(m.romPath, m.wipeAuditState, m.wipeAuditFrames));
+  if (m.wipeDumpState) return CT_NOT_ORACLE(runWipeDump(m.romPath, m.wipeDumpState, m.wipeDumpK, m.wipeDumpIn, m.wipeDumpOut, m.wipeDumpMask, m.wipeDumpEntry, m.wipeDumpExit, m.wipeDumpMaskPc));
+  if (m.xlatEnState) return CT_NOT_ORACLE(runXlatEntries(m.romPath, m.xlatEnState, m.xlatEnFrames));
+  if (m.xlatPhState) return CT_NOT_ORACLE(runXlatPhase(m.romPath, m.xlatPhState, m.xlatPhPc, m.xlatPhExtra, m.xlatPhFrames));
+  if (m.doSweepMoveClass) return CT_NOT_ORACLE(runSweepMoveClass(m.romPath));
+  if (m.doSweepDeadFlag) return CT_NOT_ORACLE(runSweepDeadFlag(m.romPath));
+  if (m.doSweepDeadFlagPc) return CT_NOT_ORACLE(runSweepDeadFlagPc(m.romPath));
+  if (m.doSweepMulDiv) return CT_NOT_ORACLE(runSweepMulDiv(m.romPath));
+  if (m.doSweepHitRoll) return CT_NOT_ORACLE(runSweepHitRoll(m.romPath));
+  if (m.doSweepStatFetch) return CT_NOT_ORACLE(runSweepStatFetch(m.romPath));
+  if (m.doSweepRedirect) return CT_NOT_ORACLE(runSweepRedirect(m.romPath));
+  if (m.doSweepRng) return CT_NOT_ORACLE(runSweepRng(m.romPath));
+  if (m.doSweepReval) return CT_NOT_ORACLE(runSweepRevalidate(m.romPath));
+  if (m.doSweepDraw) return CT_NOT_ORACLE(runSweepDraw(m.romPath));
+  if (m.doSweepStage2) return CT_NOT_ORACLE(runSweepStage2(m.romPath));
+  if (m.doSweepLoader) return CT_NOT_ORACLE(runSweepLoader(m.romPath));
+  if (m.doSweepSlot) return CT_NOT_ORACLE(runSweepSlot(m.romPath));
+  if (m.doSweepScreen) return CT_NOT_ORACLE(runSweepScreen(m.romPath));
+  if (m.doSweepList) return CT_NOT_ORACLE(runSweepList(m.romPath));
+  if (m.doSweepInit) return CT_NOT_ORACLE(runSweepInit(m.romPath));
+  if (m.doSweepVram) return CT_NOT_ORACLE(runSweepVram(m.romPath));
+  if (m.doSweepAnim) return CT_NOT_ORACLE(runSweepAnim(m.romPath));
+  if (m.doSweepIris) return CT_NOT_ORACLE(runSweepIris(m.romPath));
+  if (m.doSweepPoly) return CT_NOT_ORACLE(runSweepPoly(m.romPath));
+  if (m.doSweepOp02) return CT_NOT_ORACLE(runSweepOp02(m.romPath));
+  if (m.doSweepA88d) return CT_NOT_ORACLE(runSweepA88d(m.romPath));
+  if (m.doSweepTouch) return CT_NOT_ORACLE(runSweepTouch(m.romPath));
+  if (m.doSweepAct == 2) return CT_NOT_ORACLE(runSweepDoorList(m.romPath));
+  if (m.doSweepAct) return CT_NOT_ORACLE(runSweepAct(m.romPath));
+  if (m.doSweepSolid) return CT_NOT_ORACLE(runSweepSolid(m.romPath));
+  if (m.doSweepOps) return CT_NOT_ORACLE(runSweepOps(m.romPath));
+  if (m.doSweepAcfd) return CT_NOT_ORACLE(runSweepAcfd(m.romPath));
+  if (m.doSweepAba2) return CT_NOT_ORACLE(runSweepAba2(m.romPath));
+  if (m.doSweepSnap) return CT_NOT_ORACLE(runSweepSnap(m.romPath));
+  if (m.doSweepOwRegion) return CT_NOT_ORACLE(runSweepOwRegion(m.romPath));
+  if (m.doSweepOwMusic) return CT_NOT_ORACLE(runSweepOwMusic(m.romPath));
+  if (m.doTraceNpc) return CT_NOT_ORACLE(runTraceNpc(m.romPath));
+  if (m.doWatchNpcPos) return CT_NOT_ORACLE(runWatchNpcPos(m.romPath));
+  if (m.doCheckMove2) return CT_NOT_ORACLE(runPlayerMove(m.romPath));
+  if (m.doPlayerFrame) return CT_NOT_ORACLE(runPlayerFrame(m.romPath));
+  if (m.cgramSeq) return CT_NOT_ORACLE(runDumpCgramSeq(m.romPath, m.frames, m.count, m.cgramSeq));
+  if (m.assetInfo) return CT_NOT_ORACLE(runAssetInfo(m.assetInfo));
+  if (m.datVerify) return CT_NOT_ORACLE(runDatVerify(m.romPath, m.datVerify));
+  if (m.datField) return CT_NOT_ORACLE(runDatField(m.datField, m.sceneIdx >= 0 ? m.sceneIdx : 5));
+  if (m.fieldDat) return CT_NOT_ORACLE(runField(m.fieldDat, m.sceneIdx >= 0 ? m.sceneIdx : 5, m.sceneOut));
+  if (m.vmDat) return CT_NOT_ORACLE(runVm(m.vmDat, m.sceneIdx, m.frames));
+  if (m.vmDemoDat) return CT_NOT_ORACLE(runVmDemo(m.vmDemoDat, m.sceneIdx >= 0 ? m.sceneIdx : 8));
+  if (m.hookPc >= 0) return CT_NOT_ORACLE(runHookPc(m.romPath, m.navFromState,
+                                    m.hookPc, m.hookWatch, m.peekScript, m.frames > 0 ? m.frames : 20));
+  if (m.vmDiffState) return CT_NOT_ORACLE(runVmDiff(m.romPath, m.vmDiffState, m.vmDiffDat, m.frames > 0 ? m.frames : 300, m.vmDiffPos));
+  if (m.textDump) return CT_NOT_ORACLE(runTextDump(m.textDump));
+  if (m.datOnly && m.sceneIdx >= 0) return CT_NOT_ORACLE(runSceneFromDat(m.datOnly, m.sceneIdx, m.aframe, m.full, m.sceneOut));
+  if (m.sceneIdx >= 0) return CT_NOT_ORACLE(runScene(m.romPath, m.sceneIdx, m.aframe, m.full, m.sceneOut, m.assetsPath));
 #ifdef CT_ORACLE_ONLY
   return CT_NOT_ORACLE(0);                    // the M0 harness and --trace below
 #endif
@@ -5067,28 +5231,28 @@ int main(int argc, char** argv) {
   // --trace N: emit the executed instruction stream from reset to stdout, one
   // line per opcode "KK PPPP M X E" (program bank, pc, M flag, X flag, emu).
   // A 65816 disassembler (tools/disasm65816.py) turns this into annotated asm.
-  if (traceN > 0) {
+  if (m.traceN > 0) {
     int len = 0;
-    uint8_t* rom = CtReadFile(romPath, &len);
-    if (!rom) { fprintf(stderr, "cannot read ROM '%s'\n", romPath); return 2; }
+    uint8_t* rom = CtReadFile(m.romPath, &len);
+    if (!rom) { fprintf(stderr, "cannot read ROM '%s'\n", m.romPath); return 2; }
     int type = -1;
     Snes* s = CtOracleCreate(rom, len, &type);
     if (!s) { fprintf(stderr, "oracle load failed\n"); free(rom); return 3; }
-    if (navFromState) {                            // trace from a savestate (e.g. standing on the overworld)
+    if (m.navFromState) {                            // trace from a savestate (e.g. standing on the overworld)
       int slen2 = 0, fmt2 = 0; uint8_t* sdata2 = NULL;
-      if (CtLakeStateLoadPath(navFromState, &sdata2, &slen2, &fmt2) != 0) {
-        fprintf(stderr, "cannot load state '%s'\n", navFromState); return 2;
+      if (CtLakeStateLoadPath(m.navFromState, &sdata2, &slen2, &fmt2) != 0) {
+        fprintf(stderr, "cannot load state '%s'\n", m.navFromState); return 2;
       }
       StateHandler* sh2 = sh_init(false, sdata2, slen2);
       snes_handleState(s, sh2); sh_free(sh2); free(sdata2);
       for (int sf = 0; sf < 30; sf++) { s->input1->currentState = 0; CtOracleRunFrame(s); }
-    } else if (scriptFlag) {                       // drive to Crono's room, settle, then walk (hold Right) so
+    } else if (m.scriptFlag) {                       // drive to Crono's room, settle, then walk (hold Right) so
       if (HarnessDriveScript(s) != 0) { CtOracleDestroy(s); free(rom); return 4; }                            // the player's input-driven mover runs its full path
       for (int sf = 0; sf < 180; sf++) { s->input1->currentState = 0; CtOracleRunFrame(s); }
     }
     static const uint16_t wdirs[4] = { 0x80, 0x20, 0x40, 0x10 };   // cycle Right/Down/Left/Up so the
-    for (int i = 0; i < traceN; i++) {                              // player's mover runs for every heading
-      if (scriptFlag || navFromState) s->input1->currentState = wdirs[(i / 100000) % 4];
+    for (int i = 0; i < m.traceN; i++) {                              // player's mover runs for every heading
+      if (m.scriptFlag || m.navFromState) s->input1->currentState = wdirs[(i / 100000) % 4];
       const Cpu* c = s->cpu;
       printf("%02X %04X %04X %d %d %d\n", c->k, c->pc, c->dp, c->mf ? 1 : 0, c->xf ? 1 : 0, c->e ? 1 : 0);
       CtOracleStep(s);
@@ -5099,11 +5263,11 @@ int main(int argc, char** argv) {
   }
 
   printf("=== Chrono Trigger C - M0 harness ===\n");
-  printf("ROM: %s   frames: %d\n", romPath, frames);
+  printf("ROM: %s   frames: %d\n", m.romPath, m.frames);
 
   int len = 0;
-  uint8_t* rom = CtReadFile(romPath, &len);
-  if (!rom) { printf("FAIL: cannot read ROM '%s'\n", romPath); return 2; }
+  uint8_t* rom = CtReadFile(m.romPath, &len);
+  if (!rom) { printf("FAIL: cannot read ROM '%s'\n", m.romPath); return 2; }
   printf("ROM size: %d bytes (%d KB)\n\n", len, len / 1024);
 
   int pass = 1;
@@ -5123,7 +5287,7 @@ int main(int argc, char** argv) {
   CtSnapshot* sa = (CtSnapshot*)malloc(sizeof(CtSnapshot));
   CtSnapshot* sb = (CtSnapshot*)malloc(sizeof(CtSnapshot));
   int detDiffs = 0, firstBad = -1;
-  for (int f = 0; f < frames; f++) {
+  for (int f = 0; f < m.frames; f++) {
     CtOracleRunFrame(A);
     CtOracleRunFrame(B);
     CtSnapshotFromOracle(A, sa);
@@ -5132,7 +5296,7 @@ int main(int argc, char** argv) {
     if (d && firstBad < 0) firstBad = f;
     detDiffs += d;
   }
-  printf("[2] Determinism over %d frames: %d diffs", frames, detDiffs);
+  printf("[2] Determinism over %d frames: %d diffs", m.frames, detDiffs);
   if (detDiffs == 0) printf("  PASS\n");
   else { printf("  FAIL (first bad frame %d)\n", firstBad); pass = 0; }
 
@@ -5144,7 +5308,7 @@ int main(int argc, char** argv) {
          vramNonZero ? "populated" : "EMPTY", cgramNonZero ? "populated" : "EMPTY",
          (unsigned)A->frames);
   if (vramNonZero && cgramNonZero) printf("    PASS: CT booted to a rendered screen\n");
-  else printf("    WARN: graphics not populated within %d frames\n", frames);
+  else printf("    WARN: graphics not populated within %d frames\n", m.frames);
 
   // [4] Negative test: corrupt one byte and confirm exactly one diff is caught.
   CtSnapshot* sc = (CtSnapshot*)malloc(sizeof(CtSnapshot));
@@ -5162,7 +5326,7 @@ int main(int argc, char** argv) {
   if (!portMismatch) printf("  PASS\n");
   else { printf("  FAIL\n"); pass = 0; }
 
-  if (doDump) { printf("[dump]\n"); dumpWram(A); }
+  if (m.doDump) { printf("[dump]\n"); dumpWram(A); }
 
   printf("\n=== M0 %s ===\n", pass ? "PASS" : "FAIL");
 
