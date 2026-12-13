@@ -13,7 +13,6 @@
 #include "../data/battle_dissolve.h"
 #include "../data/battle_fx.h"
 #include "../data/battle_hetake.h"
-#include "../data/battle_marleatk.h"
 #include "../data/battle_stance.h"
 #include "../data/battle_trig.h"
 #include "../data/coll_slope.h"
@@ -150,12 +149,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctLoaderIcon", ctLoaderIcon, sizeof ctLoaderIcon },
   { "ctLoaderNumeral", ctLoaderNumeral, sizeof ctLoaderNumeral },
   { "ctLoaderVwfTone", ctLoaderVwfTone, sizeof ctLoaderVwfTone },
-  { "ctMarleAtkKf", ctMarleAtkKf, sizeof ctMarleAtkKf },
-  { "ctMarleAtkObj", ctMarleAtkObj, sizeof ctMarleAtkObj },
-  { "ctMarleAtkTiles", ctMarleAtkTiles, sizeof ctMarleAtkTiles },
-  { "ctMarleAtkTraj", ctMarleAtkTraj, sizeof ctMarleAtkTraj },
-  { "ctMarleSparkKf", ctMarleSparkKf, sizeof ctMarleSparkKf },
-  { "ctMarleSparkTiles", ctMarleSparkTiles, sizeof ctMarleSparkTiles },
   { "ctMenuArrow", ctMenuArrow, sizeof ctMenuArrow },
   { "ctMenuChromeEnteredTM", ctMenuChromeEnteredTM, sizeof ctMenuChromeEnteredTM },
   { "ctMenuChromeEquipListTM", ctMenuChromeEquipListTM, sizeof ctMenuChromeEquipListTM },
@@ -307,12 +300,6 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_HETAKE_NSLOT", (long long)(CT_HETAKE_NSLOT) },
   { "CT_HETAKE_NTILE", (long long)(CT_HETAKE_NTILE) },
   { "CT_HETAKE_ATK_N", (long long)(CT_HETAKE_ATK_N) },
-  { "CT_MARLEATK_NOBJ", (long long)(CT_MARLEATK_NOBJ) },
-  { "CT_MARLEATK_NKF", (long long)(CT_MARLEATK_NKF) },
-  { "CT_MARLESPARK_NKF", (long long)(CT_MARLESPARK_NKF) },
-  { "CT_MARLEATK_TRAJ_F0", (long long)(CT_MARLEATK_TRAJ_F0) },
-  { "CT_MARLEATK_TRAJ_N", (long long)(CT_MARLEATK_TRAJ_N) },
-  { "CT_MARLEATK_STRIKE_F", (long long)(CT_MARLEATK_STRIKE_F) },
   { "CT_STANCE_NOBJ", (long long)(CT_STANCE_NOBJ) },
   { "CT_STANCE_NACTOR", (long long)(CT_STANCE_NACTOR) },
   { "CT_STANCE_NTILE", (long long)(CT_STANCE_NTILE) },
