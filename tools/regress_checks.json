@@ -10246,7 +10246,7 @@
       ],
       "tier": "quick",
       "timeout_s": 30,
-      "notes": "2026-12-13 (ROADMAP D7): the gather half (idx00/idx05 against the captured ctBattleAnimTiles[6]/[7]) left the build with battle_anim.h; battle-animeng-gather-idle-and-strike-vs-cartridge-vram grades it against the cartridge's VRAM. This check keeps the idle window (period 120, the rest and swap cursors). Before: ANIM-ENGINE STAGE 1 (battle_anim_engine.md §B.1 STEP-4): the strongest engine regression. The actual ctAnimengGather C code, fed the baked E3 cell-words (animeng_e3_gato.h) + $7F8000 sheet fixture (animeng_sheet_gato.h), reproduces the RETIRED idle bake ctBattleAnimTiles[6]/[7] (kf6 rest / kf7 swap) byte-for-byte over the GATO tile window 0x68-0x9F (56/56 each) -- and those tiles are the oracle idle VRAM (validated 48/48 vs the LakeSnes oracle this session). Also asserts the facing-1 idle WINDOW is the period-120 claw-swap (idx04 rest cursor / idx05 swap cursor). A gather/layout/sheet regression breaks this. Byte-exact-vs-fixture pin: only legitimately changes if the E3 layout (ADDENDUM 1) or the sheet capture is re-derived. ==== INPUT 2026-10-23 (the GitHub CI, docs/TESTING.md 'The GitHub CI'): the ROM, like field-battle-animeng-pc2-gather -- the check grades tables tools/setup.py generates from it and compiles in. On a fresh clone's shapes (every array zero) it used to run on zeros: it FAILed (signature missing), not a regression. Without the ROM it SKIPs now, which is what a run without the ROM has tested. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (src/field.c:7934 ctAnimengPoseIdx; the selfcheck prints idle-rest = ctAnimengPoseIdx(1, LIVE_F+0) and idle-swap = (1, LIVE_F+90) (field.c:8058-8059). With the -1 the rest cursor reads phase 119 -> cursor 3 = idx05 (rest 0x05 != 0x04). The gather counts (idx00/idx05) are covered by the attack-gather ). ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit.",
+      "notes": "2026-12-13 (ROADMAP D7): the gather half (idx00/idx05 against the captured ctBattleAnimTiles[6]/[7]) left the build with battle_anim.h; battle-animeng-gather-idle-strike-and-stances-vs-cartridge grades it against the cartridge's VRAM. This check keeps the idle window (period 120, the rest and swap cursors). Before: ANIM-ENGINE STAGE 1 (battle_anim_engine.md §B.1 STEP-4): the strongest engine regression. The actual ctAnimengGather C code, fed the baked E3 cell-words (animeng_e3_gato.h) + $7F8000 sheet fixture (animeng_sheet_gato.h), reproduces the RETIRED idle bake ctBattleAnimTiles[6]/[7] (kf6 rest / kf7 swap) byte-for-byte over the GATO tile window 0x68-0x9F (56/56 each) -- and those tiles are the oracle idle VRAM (validated 48/48 vs the LakeSnes oracle this session). Also asserts the facing-1 idle WINDOW is the period-120 claw-swap (idx04 rest cursor / idx05 swap cursor). A gather/layout/sheet regression breaks this. Byte-exact-vs-fixture pin: only legitimately changes if the E3 layout (ADDENDUM 1) or the sheet capture is re-derived. ==== INPUT 2026-10-23 (the GitHub CI, docs/TESTING.md 'The GitHub CI'): the ROM, like field-battle-animeng-pc2-gather -- the check grades tables tools/setup.py generates from it and compiles in. On a fresh clone's shapes (every array zero) it used to run on zeros: it FAILed (signature missing), not a regression. Without the ROM it SKIPs now, which is what a run without the ROM has tested. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (src/field.c:7934 ctAnimengPoseIdx; the selfcheck prints idle-rest = ctAnimengPoseIdx(1, LIVE_F+0) and idle-swap = (1, LIVE_F+90) (field.c:8058-8059). With the -1 the rest cursor reads phase 119 -> cursor 3 = idx05 (rest 0x05 != 0x04). The gather counts (idx00/idx05) are covered by the attack-gather ). ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
           "file": "src/battle_draw.c",
@@ -10289,7 +10289,7 @@
       ]
     },
     {
-      "name": "battle-animeng-gather-idle-and-strike-vs-cartridge-vram",
+      "name": "battle-animeng-gather-idle-strike-and-stances-vs-cartridge",
       "argv": [
         "python",
         "tools/animeng_pose_cmp.py"
@@ -10303,16 +10303,26 @@
       "expect": [
         "animeng-pose: idx00 vs the cartridge's VRAM at the idle rest (hold f395) = 56/56 (18 of the cartridge's blank) -> BYTE-EXACT",
         "animeng-pose: idx05 vs the cartridge's VRAM at the idle swap (hold f460) = 56/56 (17 of the cartridge's blank) -> BYTE-EXACT",
-        "animeng-pose: crono 0x51 vs the cartridge's VRAM at the strike (mash f485) = 16/16 (7 of the cartridge's blank) -> BYTE-EXACT"
+        "animeng-pose: crono 0x51 vs the cartridge's VRAM at the strike (mash f485) = 16/16 (7 of the cartridge's blank) -> BYTE-EXACT",
+        "animeng-pose: crono stance 0xC6 vs the cartridge's VRAM at the stance (hold f460) = 16/16 (6 of the cartridge's blank) -> BYTE-EXACT",
+        "animeng-pose: marle stance 0xDA vs the cartridge's VRAM at the stance (hold f460) = 16/16 (5 of the cartridge's blank) -> BYTE-EXACT",
+        "animeng-pose: crono stance cells vs the cartridge's OAM at hold f460 = 4/4 -> BYTE-EXACT",
+        "animeng-pose: marle stance cells vs the cartridge's OAM at hold f460 = 4/4 -> BYTE-EXACT"
       ],
       "pin": [
         "^animeng-pose: "
       ],
       "tier": "quick",
       "timeout_s": 120,
-      "note_pass": "2026-12-13: 56/56, 56/56, 16/16.",
-      "notes": "ROADMAP D7: the pose engine's gathers of GATO's idle assemblies 0x00 (arms at rest) and 0x05 (the swap) against the cartridge's own OBJ tiles 0x68-0x9F, and the PC gather of Crono's strike (E3 0x51) against his tiles 0x08-0x0F / 0x18-0x1F, read from the VRAM of the recipe battle_gato_press_action at the frames the retired generator of battle_anim.h took (hold driver f395 / f460, mash driver f485). It replaces the comparisons made inside the build against that captured table (animengcheck's gather half, animengcheck-pc's crono-strike), so the table is gone.",
+      "note_pass": "2026-12-13: 56/56, 56/56, 16/16; the stances 16/16 and 4/4 each.",
+      "notes": "ROADMAP D7: the pose engine's gathers of GATO's idle assemblies 0x00 (arms at rest) and 0x05 (the swap) against the cartridge's own OBJ tiles 0x68-0x9F, and the PC gather of Crono's strike (E3 0x51) against his tiles 0x08-0x0F / 0x18-0x1F, read from the VRAM of the recipe battle_gato_press_action at the frames the retired generator of battle_anim.h took (hold driver f395 / f460, mash driver f485). It replaces the comparisons made inside the build against that captured table (animengcheck's gather half, animengcheck-pc's crono-strike), so the table is gone. 2026-12-13, the stances: the PC gathers of Crono's E3 0xC6 and Marle's 0xDA against their tiles at hold f460, and the 4 cells of each (the staged foot + the E3 dx,dy) against the cartridge's OAM entries naming them -- the frame tools/gen/battle_stance.py took. It replaces field-battle-animeng-pc-gather, which compared them inside the build against the captured battle_stance.h; that table is gone too.",
       "mutations": [
+        {
+          "file": "src/battle_draw.c",
+          "find": "                           (int16_t)(r ? fx + r->pos[j].dx : -999), (int16_t)(r ? fy + r->pos[j].dy : -999) };",
+          "replace": "                           (int16_t)(r ? fx + r->pos[j].dy : -999), (int16_t)(r ? fy + r->pos[j].dx : -999) }; /* MUT: dx and dy swapped */",
+          "why": "the stance cells take the E3 record's dy for x and dx for y: they no longer sit on the cartridge's OAM entries"
+        },
         {
           "file": "src/battle_draw.c",
           "find": "    const uint8_t* t = sheet[src];",
@@ -10323,38 +10333,7 @@
           "file": "src/battle_draw.c",
           "find": "    uint16_t w = r->cw[i]; int src = w & 0x07FF, vt = vt0 + (i & 7) + 0x10 * (i >> 3);",
           "replace": "    uint16_t w = r->cw[i]; int src = w & 0x07FF, vt = vt0 + (i & 7) + 0x08 * (i >> 3) /* MUT: second raster row lands 8 tiles down instead of 16 */;",
-          "why": "the PC gather's second raster row lands 8 tiles down: Crono's strike tiles 0x18-0x1F no longer meet the cartridge's"
-        }
-      ]
-    },
-    {
-      "name": "field-battle-animeng-pc-gather",
-      "argv": [
-        "build/Belthasar.exe"
-      ],
-      "inputs": [
-        "Chrono_Trigger_USA_SNES.sfc"
-      ],
-      "env": {
-        "CT_ANIMENG_SELFCHECK": "1",
-        "CT_NOPACE": "1",
-        "SDL_AUDIODRIVER": "dummy"
-      },
-      "expect": [
-        "animengcheck-pc: crono-stance gather=16/16 pos=4/4  marle-stance gather=16/16 pos=4/4 -> BYTE-EXACT"
-      ],
-      "pin": [
-        "^animengcheck-pc: "
-      ],
-      "tier": "quick",
-      "timeout_s": 30,
-      "notes": "2026-12-13 (ROADMAP D7): the Crono strike half (idx 0x51 against the captured ctBattleAnimTiles[3]) left the build with battle_anim.h; battle-animeng-gather-idle-and-strike-vs-cartridge-vram grades it against the cartridge's VRAM. Before: ANIM-ENGINE STAGE 3 (battle_anim_engine.md §B.3): the PC engine-vs-fixture check. The actual ctAnimengPcGather C code, fed the PC E3 cell-words (animeng_e3_pc.h: Crono base $DC27B0, Marle base $DC9AD8) + the ROM sheets (animeng_sheet_pc.h: Crono $D272C0, Marle $D40000 -- PC sprites are uncompressed IN ROM, no fixture), reproduces the RETIRED bakes byte-for-byte: Crono STANCE (E3 idx0xC6) + Marle STANCE (0xDA) tiles == ctBattleStanceObjTiles (16/16 each) with the E3 (dx,dy) == the stance CELL positions (4/4 each), AND the Crono STRIKE (A4 = idx0x51) tiles == ctBattleAnimTiles[3] (16/16). Every PC index (idle C6/4F/C7, attack 0x20/41/50/51/8B/47, Marle 0x37/8C/8D/D9) was pinned this session from the ROM + live $9907/$967B captures and cross-validated byte-exact vs the live VRAM (Crono idle 10/10 + strike 9/9, Marle idle 11/11). Byte-exact-vs-fixture pin: only changes if the PC E3 layout or a sheet is re-derived. ==== INPUT 2026-10-23 (the GitHub CI, docs/TESTING.md 'The GitHub CI'): the ROM, like field-battle-animeng-pc2-gather -- the check grades tables tools/setup.py generates from it and compiles in. On a fresh clone's shapes (every array zero) it used to run on zeros: it FAILed (signature missing), not a regression. Without the ROM it SKIPs now, which is what a run without the ROM has tested. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (src/field.c:7971 ctAnimengPcGather; selfcheck field.c:8085-8115 compares tiles 0x08-0x0F/0x18-0x1F (Crono) and 0x20-0x27/0x30-0x37 (Marle) against ctBattleStanceObjTiles / ctBattleAnimTiles[3]; with the row at +8 the second row 0x18.. stays blank, gather < 16/16 -> MISMATCH). ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit.",
-      "mutations": [
-        {
-          "file": "src/battle_draw.c",
-          "find": "    uint16_t w = r->cw[i]; int src = w & 0x07FF, vt = vt0 + (i & 7) + 0x10 * (i >> 3);",
-          "replace": "    uint16_t w = r->cw[i]; int src = w & 0x07FF, vt = vt0 + (i & 7) + 0x08 * (i >> 3) /* MUT: second raster row lands 8 tiles down instead of 16 */;",
-          "why": "ctAnimengPcGather lays the 16 PC cell-words as two 8-wide rows 0x10 tiles apart (the C1/1C4A raster for a 4-cell record); a half stride writes the lower halves into the wrong VRAM tiles, so the Crono/Marle stance gathers no longer match their 16/16 bakes."
+          "why": "the PC gather's second raster row lands 8 tiles down: Crono's strike and both stances' lower tiles no longer meet the cartridge's"
         }
       ]
     },

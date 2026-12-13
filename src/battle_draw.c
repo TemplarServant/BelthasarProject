@@ -23,7 +23,6 @@
 #include "title_intro.h"
 #include "seq_xlat.h"
 #include "seq_race.h"
-#include "tables/battle_stance.h"  // battle-entry stance OBJs (battle_stance.md)
 // The GATO pose engine (battle_anim_engine.md sec. B.1): E3 sprite-assembly records, the per-facing pose windows
 // and the $7F8000 sheet fixture.
 #include "tables/animeng_e3_gato.h"
@@ -955,43 +954,38 @@ int ctAnimengSelfcheck(void) {
       if (gf) { ctAnimengGather(0x11, win); fwrite(win[0x68], 32, 0xA0 - 0x68, gf);
                 ctAnimengGather(0x15, win); fwrite(win[0x68], 32, 0xA0 - 0x68, gf);
                 fclose(gf); printf("animengcheck-atk: gather idx11 and idx15 written to %s\n", gd); } } }
-  // Stage 3, PCs: the PC gather reproduces the stance bake and the E3 (dx,dy) the stance cell positions. Crono's stance
-  // is E3 idx 0xC6, Marle's 0xDA; compares the 16 gathered 8x8 tiles (0x08-0x1F Crono / 0x20-0x37 Marle) to
-  // ctBattleStanceObjTiles and the 4 cell offsets.
+  // Stage 3, PCs: written to the CT_ANIMENG_POSEDUMP file after GATO's idle poses for tools/animeng_pose_cmp.py, which
+  // grades them against the cartridge's own VRAM and OAM: Crono's strike pose (A4 = E3 idx 0x51) over his 16 tiles
+  // (0x08-0x0F, 0x18-0x1F); his stance (E3 0xC6) over the same tiles and Marle's (0xDA) over hers (0x20-0x27,
+  // 0x30-0x37); then each stance's 4 cells as (name, x, y) int16 triples: the E3 (dx,dy) from the staged foot.
   static uint8_t pcwin[0x40][32];
+  const CtAnimengPcRec* rs = ctAnimengPcRec(ctAnimengE3Crono, CT_ANIMENG_E3_CRONO_N, ctAnimengCronoAtkByPose[3]);
   const CtAnimengPcRec* rc = ctAnimengPcRec(ctAnimengE3Crono, CT_ANIMENG_E3_CRONO_N, CT_ANIMENG_CRONO_STANCE);
   const CtAnimengPcRec* rm = ctAnimengPcRec(ctAnimengE3Marle, CT_ANIMENG_E3_MARLE_N, CT_ANIMENG_MARLE_STANCE);
-  int mC = 0, mM = 0, pC = 0, pM = 0;
-  if (rc) { ctAnimengPcGather(rc, ctAnimengSheetCrono, CT_ANIMENG_SHEET_CRONO_N, 0x08, pcwin);
-    for (int c = 0; c < 2; c++) for (int t = 0x08 + c*0x10; t < 0x10 + c*0x10; t++)
-      if (!memcmp(pcwin[t], ctBattleStanceObjTiles[t], 32)) mC++;                     // 16 tiles
-    static const int co[4] = {0,1,2,3}; static const uint8_t ct[4] = {0x08,0x0A,0x0C,0x0E};
-    for (int j = 0; j < 4; j++) {   // E3 (dx,dy) + foot(134,144) == the stance cell (x,y)
-      int sx = CT_ANIMENG_CRONO_FOOT_X + rc->pos[co[j]].dx, sy = CT_ANIMENG_CRONO_FOOT_Y + rc->pos[co[j]].dy;
-      const CtStanceObj* s = &ctBattleStanceObj[j]; (void)ct;
-      if (s->tile == ct[j] && s->x == sx && s->y == sy) pC++;
+  if (pf) {
+    static const uint8_t zero[8][32];
+    const CtAnimengPcRec* recs[3] = { rs, rc, rm };
+    for (int k = 0; k < 3; k++) {
+      int base = (k == 2) ? 0x20 : 0x08;
+      memset(pcwin, 0, sizeof pcwin);
+      if (recs[k]) {
+        if (k == 2) ctAnimengPcGather(recs[k], ctAnimengSheetMarle, CT_ANIMENG_SHEET_MARLE_N, base, pcwin);
+        else        ctAnimengPcGather(recs[k], ctAnimengSheetCrono, CT_ANIMENG_SHEET_CRONO_N, base, pcwin);
+        fwrite(pcwin[base], 32, 8, pf); fwrite(pcwin[base + 0x10], 32, 8, pf);
+      } else { fwrite(zero, 32, 8, pf); fwrite(zero, 32, 8, pf); }
     }
-  }
-  if (rm) { ctAnimengPcGather(rm, ctAnimengSheetMarle, CT_ANIMENG_SHEET_MARLE_N, 0x20, pcwin);
-    for (int c = 0; c < 2; c++) for (int t = 0x20 + c*0x10; t < 0x28 + c*0x10; t++)
-      if (!memcmp(pcwin[t], ctBattleStanceObjTiles[t], 32)) mM++;                     // 16 tiles
-    static const uint8_t mt[4] = {0x20,0x22,0x24,0x26};
-    for (int j = 0; j < 4; j++) {
-      int sx = CT_ANIMENG_MARLE_FOOT_X + rm->pos[j].dx, sy = CT_ANIMENG_MARLE_FOOT_Y + rm->pos[j].dy;
-      const CtStanceObj* s = &ctBattleStanceObj[16 + j];   // Marle cells are stance objs 16..19
-      if (s->tile == mt[j] && s->x == sx && s->y == sy) pM++;
+    for (int k = 1; k < 3; k++) {
+      const CtAnimengPcRec* r = recs[k];
+      int fx = (k == 1) ? CT_ANIMENG_CRONO_FOOT_X : CT_ANIMENG_MARLE_FOOT_X;
+      int fy = (k == 1) ? CT_ANIMENG_CRONO_FOOT_Y : CT_ANIMENG_MARLE_FOOT_Y;
+      for (int j = 0; j < 4; j++) {
+        int16_t rec[3] = { (int16_t)((k == 1 ? 0x08 : 0x20) + 2 * j),
+                           (int16_t)(r ? fx + r->pos[j].dx : -999), (int16_t)(r ? fy + r->pos[j].dy : -999) };
+        fwrite(rec, sizeof rec, 1, pf);
+      }
     }
+    fclose(pf); printf("animengcheck: idle, strike and stance poses written to %s\n", pd);
   }
-  // Stage 3, attack: Crono's strike pose (A4 = E3 idx 0x51) over his 16 tiles (0x08-0x0F, 0x18-0x1F), written to the
-  // CT_ANIMENG_POSEDUMP file after GATO's idle poses for tools/animeng_pose_cmp.py.
-  const CtAnimengPcRec* rs = ctAnimengPcRec(ctAnimengE3Crono, CT_ANIMENG_E3_CRONO_N, ctAnimengCronoAtkByPose[3]);
-  if (pf) { if (rs) { memset(pcwin, 0, sizeof pcwin);
-              ctAnimengPcGather(rs, ctAnimengSheetCrono, CT_ANIMENG_SHEET_CRONO_N, 0x08, pcwin);
-              fwrite(pcwin[0x08], 32, 8, pf); fwrite(pcwin[0x18], 32, 8, pf); }
-            fclose(pf); printf("animengcheck: idle and strike poses written to %s\n", pd); }
-  int okPC = (mC == 16 && mM == 16 && pC == 4 && pM == 4);
-  printf("animengcheck-pc: crono-stance gather=%d/16 pos=%d/4  marle-stance gather=%d/16 pos=%d/4 -> %s\n",
-         mC, pC, mM, pM, okPC ? "BYTE-EXACT" : "MISMATCH");
   // Stage 3, Lucca and Frog (battle_3pc_lucca_frog.md sec. 1.1/1.4/1.5): the per-charId binding gathers each PC's idle
   // stance from its ROM sheet with every non-blank cell-word resolved (Lucca 0x31: 8, Frog 0x3B: 9; the sheets $D36B40 /
   // $D30000 are uncompressed in ROM), plus the baked Lucca attack ladder (sec. 1.5, $9907[1] windup -> strike ->
@@ -1044,7 +1038,7 @@ int ctAnimengSelfcheck(void) {
     printf("animengcheck-marlebow: f0=[%s] f2=[%s] -> %s\n", l0, l2, okX ? "BYTE-EXACT" : "MISMATCH");
     okPC2 &= okX;
   }
-  return (ok && okPC && okPC2) ? 0 : 1;
+  return (ok && okPC2) ? 0 : 1;
 }
 // CT_ENEMY_STAGE_SELFCHECK: the ROM-driven staging resolver (CtBattleEnemyPoseStage, disasm/notes/battle_pose_staging.md)
 // must reproduce the oracle's staging for GATO/Naga-ette/Hetake/Diablos; the idle rest index (CtBattleEnemyIdleRest)
@@ -1413,8 +1407,7 @@ static void battleDissolveBlitCells(uint8_t* fb, const CtDissolveCell* cells, in
 
 // Death dissolve render (battle_dissolve.md T2/part 2): for every enemy slot with an active dissolve (battle.c
 // battleAdvanceDissolves/battleApplyDamage), draw its corpse via the compositor above, dispatched by the surviving id
-// byte (battleApplyDamage never clears block+0): GATO's 16 pal1 stance OBJs (absolute coords), or any other id's pose
-// held at death through the generic cell chain.
+// byte (battleApplyDamage never clears block+0): the pose held at death through the generic cell chain.
 static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
   if (!fb || !mem || !h) return;
   for (int slot = 0; slot < 8; slot++) {
@@ -1425,19 +1418,10 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     if (mem[BR_ENEMY_ALIVE_ID + slot] != 0xFF) continue;
     int step = h->dissolveStepShown[slot];          // the level the NMI uploaded (CD/3ED2), not the routine's live one
     uint8_t id = mem[CT_ENEMY_BLOCK(slot) + 0];
-    if (id == 0x92) {                                  // GATO: all 16 pal1 stance cells (absolute; the foot quad,
-                                                          //   oidx0-3, carries pal1 too; CT_STANCE_NOBJ bounds it)
-      CtDissolveCell cells[CT_STANCE_NOBJ]; int nc = 0;
-      for (int i = 0; i < CT_STANCE_NOBJ; i++) {
-        const CtStanceObj* s = &ctBattleStanceObj[i];
-        if (s->pal != 1) continue;
-        cells[nc].x = s->x; cells[nc].y = s->y; cells[nc].tile = s->tile; nc++;
-      }
-      uint16_t livePal[16];
-      battleDissolveLivePal(h, 3 + slot, livePal);
-      battleDissolveBlitCells(fb, cells, nc, step, ctBattleStanceObjTiles, CT_STANCE_NTILE, livePal, 0, 0);   // (one packet)
-    }
-    else if (mem[BR_ENEMY_STAGE_REC + slot * 12 + 6] == 0 && (mem[BR_CELL_LAYOUT + 3 + slot] & 7) <= 3) {
+    // (GATO had a branch of his own here that dissolved the captured stance, src/data/battle_stance.h. On the
+    // cartridge he never dissolves: his staged record's +7 bit 6 takes CF/FE48 to FE7E, the corpse stays as it stood
+    // (battle-gato-death-skips-the-death-routine-no-sound). A dissolve reaches the general path below, as any enemy's.)
+    if (mem[BR_ENEMY_STAGE_REC + slot * 12 + 6] == 0 && (mem[BR_CELL_LAYOUT + 3 + slot] & 7) <= 3) {
       // Generic enemy (battle_facing_engine.md sec. 5): dissolve the pose held at death with the cells the live renderer
       // draws it with: the published type ($967C+cmb, CC/EA70; see battleEnemyGenRender) through CtBattleEnemyCells,
       // types 0-3. The pose held at death is the published pose ($9907+cmb) at the death frame, latched by the death
