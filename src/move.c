@@ -186,6 +186,7 @@ int CtActorMoveStep(uint8_t* r, const uint8_t* rom, int idx) {
   if (CtCollisionActorMovable(r, idx)) { ee = (ee + 0x30) & 0xFF; r[0x01EE] = (uint8_t)ee; }  // C0/5170: actor-collision heading nudge
   r[0x1A01 + idx] = r[0x1000 + idx];                      // reload the move counter from the move-duration
   r[0x10B00 + idx] = r[0x1000 + idx];                     // mirror to $7F0B00
+  r[0x01C7] = (uint8_t)ip; r[0x01C8] = (uint8_t)(ip >> 8); // 5188 STY $C7 (16-bit; ACFD clobbers Y, 518D LDX $C7)
   CtBuildVelocityPriority(r, rom, idx);
   return 0;                                               // yield (the step now runs)
 }
@@ -4613,6 +4614,7 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         // JSR C0/9E29), 1 -> C0/A26B and 2 -> C0/A2CE (not ported: both trap), >= 3 nothing. field_touch_preempt.md.
         int st = r[0x1100 + idx];
         if (r[0x0138] == 0) {
+          r[0x01C7] = (uint8_t)ip; r[0x01C8] = (uint8_t)(ip >> 8);   // 3009 STY $C7 (16-bit; Y = the op's IP, 0xAF's too)
           if (st == 0) {
             r[0x1A01 + idx] = 1;                           // 3040
             // C0/9E29 starts with JSR C0/9E84, the facing selector (the player's only writer of $1600), before the

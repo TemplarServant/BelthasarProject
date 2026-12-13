@@ -2054,6 +2054,10 @@ static int moveOp(CtScene* sc, int obj, int addr, uint8_t op) {   // 1 = yield, 
   int _tk = (a->moveAnim > 0 ? a->moveAnim : 1) | (a->cadPause ? 0x80 : 0);  /* $1000,X cadence; default 1 (C0/42D7) */
   if (op == 0x9A) _tk = B[addr + 3];                 // 5064-5068: the script's fourth byte
   if (op == 0x98 || op == 0x99) _tk = B[addr + 2];   // 53F4: the pair's ticket is the script byte
+  if (op == 0x96 || op == 0x97 || op == 0x9A || op == 0xA0 || op == 0xA1) {   // 4FDE / 511D / 5078 / 5188 / 520C STY $C7
+    int rip = addr + sc->header;                       // (16-bit) before JSR C0/ACFD, which clobbers Y: the op's own IP
+    sc->mem->s[0x01C7] = (uint8_t)rip; sc->mem->s[0x01C8] = (uint8_t)(rip >> 8);
+  }
   mvStartStep(sc, obj, _ang, _tk, animLayer);
   CtVmMoveTrace(sc, obj, op, addr, "issued");
   if (sc->collMap[obj] && sc->tileSolid && mvCrossesSolid(sc, obj, 0)) {
@@ -2344,6 +2348,10 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // the probe (3040 -> 304C `JSR C0/5B8D` -> 3054 `JSR C0/3154`, its sole caller), on the hit latch `$01EB` the host
     // supplies (CtSceneSetTouchHit). 3040's `JSR C0/9E29` opens with C0/9E84, the lead's facing/anim arm. Op 0xAF is the
     // same body (C0/2FFD `JSR C0/3002 / INX / RTS`).
+    if (r8(sc->mem, 0x7E0138) == 0) {                      // C0/3009 STY $C7 (16-bit): past the $0138 early-out the op
+      int rip = addr + sc->header;                         // spills its own IP (Y, the ROM's: 0xAF's too, 2FFD does not
+      sc->mem->s[0x01C7] = (uint8_t)rip; sc->mem->s[0x01C8] = (uint8_t)(rip >> 8);   // INY first)
+    }
     int leadDefer = r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0
                     && obj == sc->playerObj && g_leadDefer && g_leadDeferTick == gVmTick - 1;
     int leadPend = !leadDefer && obj == sc->playerObj && g_leadAnimPend && g_leadAnimPendTick == gVmTick - 1;
