@@ -2365,6 +2365,51 @@ int CtVmShowFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+// 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 (C0/6240, 624B, 4867, 4876, 3C05) -- one-byte state stores: the busy flag $1C01,X, the
+// solidity byte $1B01,X, the scheduler period $1000/$1001,X and the control lock $011F. One body for the graded runner
+// and the live VM (F11); ct_vm.c mirrors its C fields from the stored bytes (vmObjByteOp).
+int CtVmObjByteFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
+  (void)rom; (void)romLen;
+  switch (op) {
+      case 0x08:
+        // C0/6240: arm this object's busy flag: LDX $6D / LDA #01 / STA $1C01,X / TYX / INX / SEC / RTS. One byte.
+        // $1C01,X is what op 0x02 rejects on (5FC3) and op 0x04 parks on (6127).
+        r[0x1C01 + idx] = 0x01;                            // 6244
+        h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      case 0x09:
+        // C0/624B -- its partner: `LDA #00 / STA $1C01,X / BRA ->6247`, joining 0x08's own tail.
+        r[0x1C01 + idx] = 0x00;                            // 624F
+        h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      case 0x84:
+        // C0/4867: set the solidity byte $1B01,X from the operand (4869 / 486F). Two INYs (4867, 4872) and a bare TYX /
+        // SEC exit: ip+2. $1B01 is what C0/5B95's actor-collision scan tests at 5BDB; the object loaders set it to 1.
+        // collision.md.
+        r[0x1B01 + idx] = script[((ip + 1) & 0xFFFF)];   // 4869 / 486F
+        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      case 0x87: {
+        // C0/4876: set the scheduler period. Branchless, ip+2, SEC. 487E INC A is 8-bit, so operand $FF wraps to $00;
+        // $01D9 gets the value before the bit-7 merge; $1000 (the period) and $1001 (the live countdown) both take
+        // (old & 0x80) | v, keeping the halted flag in bit 7 and restarting the countdown at once.
+        int v = (script[((ip + 1) & 0xFFFF)] + 1) & 0xFF;
+        r[0x01D9] = (uint8_t)v;                           // 487F, pre-merge
+        int old = r[0x1000 + idx];                        // 4881
+        r[0x1000 + idx] = (uint8_t)((old & 0x80) | v);    // 4888
+        r[0x1001 + idx] = (uint8_t)((old & 0x80) | v);    // 488B
+        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      }
+      case 0xE3:                                          // C0/3C05 -- the control-lock flag $011F
+        // 3C0B STA $1F with A 8-bit: one byte (a 16-bit store would spill into $0120, which C0/8840 tests to gate
+        // the player collision). The operand is stored as is (values 2/3/4 occur).
+        r[0x011F] = script[((ip + 1) & 0xFFFF)];
+        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      default: return 0;
+  }
+  *out = h;
+  return 1;
+}
+
 // 0x8B / 0x8C / 0x8D / 0x8E (C0/4B74, 4BC3, 4C27, 4C74) -- placement at a tile, at two locals' tile, at a raw pixel
 // word, and the OAM priority byte. One body for the graded runner and the live VM (F11); ct_vm.c mirrors the C position
 // and priority (vmPlaceOp).
@@ -3500,17 +3545,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         // 6A18 STA $7F0000, an absolute long store: the operand lands as is, unmasked.
         r[0x10000] = r[0x12001 + ((ip + 1) & 0xFFFF)];
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0x87: {
-        // C0/4876: set the scheduler period. Branchless, ip+2, SEC. 487E INC A is 8-bit, so operand $FF wraps to $00;
-        // $01D9 gets the value before the bit-7 merge; $1000 (the period) and $1001 (the live countdown) both take
-        // (old & 0x80) | v, keeping the halted flag in bit 7 and restarting the countdown at once.
-        int v = (r[0x12001 + ((ip + 1) & 0xFFFF)] + 1) & 0xFF;
-        r[0x01D9] = (uint8_t)v;                           // 487F, pre-merge
-        int old = r[0x1000 + idx];                        // 4881
-        r[0x1000 + idx] = (uint8_t)((old & 0x80) | v);    // 4888
-        r[0x1001 + idx] = (uint8_t)((old & 0x80) | v);    // 488B
-        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      }
+      case 0x08: case 0x09: case 0x84: case 0x87: case 0xE3:
+        CtVmObjByteFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x89: case 0x8A:
         CtVmSpeedFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x8B: case 0x8C: case 0x8D: case 0x8E:
@@ -3557,11 +3593,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
                                                           //   this visit, now against counter 0
         h.ok = 1; break;
       }
-      case 0xE3:                                          // C0/3C05 -- the control-lock flag $011F
-        // 3C0B STA $1F with A 8-bit: one byte (a 16-bit store would spill into $0120, which C0/8840 tests to gate
-        // the player collision). The operand is stored as is (values 2/3/4 occur).
-        r[0x011F] = r[0x12001 + ((ip + 1) & 0xFFFF)];
-        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       case 0x02:                                          // C0/5FB6 -- the priority call
         h.ip = CtVmOp02(r, ip, &h.carry); h.ok = 1; break;
       case 0x04:                                          // C0/6109 -- the blocking priority call
@@ -3820,12 +3851,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         CtVmResultFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x65: case 0x66:
         CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x84:
-        // C0/4867: set the solidity byte $1B01,X from the operand (4869 / 486F). Two INYs (4867, 4872) and a bare TYX /
-        // SEC exit: ip+2. $1B01 is what C0/5B95's actor-collision scan tests at 5BDB; the object loaders set it to 1.
-        // collision.md.
-        r[0x1B01 + idx] = r[0x12001 + ((ip + 1) & 0xFFFF)];   // 4869 / 486F
-        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       case 0xE0: {
         // C0/3AB7: stage a location change, fade variant. Both exits are TYX / CLC with Y untouched, so the object
         // parks on the op; the commit happens elsewhere and replaces the script, and a re-entry meanwhile hits the
@@ -4032,15 +4057,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         if (r[0x1D00] == 1) { h.ip = ip; h.carry = 0; h.ok = 1; break; }  // 3E36 -> 3E59
         r[0x1D00] = 0x00;                                                 // 3E38 STZ $1D00
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0x08:
-        // C0/6240: arm this object's busy flag: LDX $6D / LDA #01 / STA $1C01,X / TYX / INX / SEC / RTS. One byte.
-        // $1C01,X is what op 0x02 rejects on (5FC3) and op 0x04 parks on (6127).
-        r[0x1C01 + idx] = 0x01;                            // 6244
-        h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0x09:
-        // C0/624B -- its partner: `LDA #00 / STA $1C01,X / BRA ->6247`, joining 0x08's own tail.
-        r[0x1C01 + idx] = 0x00;                            // 624F
-        h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       case 0x0D:
         // C0/6295: set the per-object collision gate $1C80,X from the operand (6299-629F). Two bytes, ip+2, carry set
         // (62A2 BRA ->62B1). $1C80 bit 0 is what C0/ACFD tests (ADA1-ADA6) to decide whether the bounce arm exists.
