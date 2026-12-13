@@ -21,8 +21,10 @@ void CtPlayerDpadIntent(uint8_t* ram, uint8_t dpadNib, int strong);
 // into $F6/$F8/$FA and copying each raw high byte to $F7/$F9/$FB, so $00F9 is a copy of $00F3. Each
 // decoded bit is `AND mask / CMP mask / ROR` against the button-config bytes $7E2993-$7E299A; the carry is
 // set only if every bit of the mask is held, which is what makes multi-button masks work.
-// Not ported: the `BIT $4212` auto-joypad wait (284F7) and the L+R+Select+Start soft reset at 2851B.
-void CtJoypadPoll(uint8_t* ram, uint16_t hw);
+// Returns 1 when `hw` is L+R+Select+Start and nothing else (2851B `CMP #3030` -> `JML C0FF00`, the soft reset): the
+// latch stops there and the caller takes the reset; else 0. Not ported: the `BIT $4212` auto-joypad wait (284F7), a
+// timing artefact.
+int CtJoypadPoll(uint8_t* ram, uint16_t hw);
 // The decoded held word ($F8 | $F9 << 8) that CtJoypadPoll would leave for `hw`, without writing $00F0-$00FF.
 uint16_t CtJoypadHeldWord(const uint8_t* ram, uint16_t hw);
 void CtMenuClockTick(uint8_t* mem);   // C2/85AE, the play clock ($0400-$0406), the latch's third routine

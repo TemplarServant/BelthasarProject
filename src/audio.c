@@ -1698,6 +1698,16 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
 // back to its IPL, and the whole driver is uploaded again. Same protocol as uploadDriver, on the loader clock with the
 // reset background (no NMI, no HDMA: FD:C000's `$4200 = 0`). The master cycles returned are CPU time the reset spends
 // before C0/0057; the host holds the screen black for them.
+// CT_COSTBIAS (a measurement switch, ROADMAP D6; field.c costBiased): the frames to add to one class of priced stretch.
+int CtCostBias(const char* cls) {
+  const char* e = getenv("CT_COSTBIAS"); if (!e || !*e) return 0;
+  size_t n = strlen(cls);
+  for (const char* q = e; q && *q; ) {
+    if (!strncmp(q, cls, n) && q[n] == ':') return atoi(q + n + 1);
+    q = strchr(q, ','); if (q) q++;
+  }
+  return 0;
+}
 int CtAudioColdBoot(CtAudio* a, long long* master, int* frames) {
   if (master) *master = 0; if (frames) *frames = 0;
   if (!a || (!a->rom && !a->snd)) return 0;
@@ -2093,6 +2103,28 @@ static int instantJsl(CtAudio* a, unsigned fifoAt) {
   return 1;
 }
 void CtAudioSetInstant(CtAudio* a, int on) { if (a) a->instant = on ? 1 : 0; }
+// C7/0157's dispatch from `LDA $05` to the handler's first instruction, by the command's path (the listing at
+// CtAudioService's call).
+static long sndDispatchCost(int latch, uint8_t cmd) {
+  long d = I_LDA_DP;
+  if (!latch) d += I_BR_T;
+  else { d += I_BR_NT + I_LDA_DP;
+    if (cmd == 0x00) d += I_BR_T;
+    else { d += I_BR_NT;
+      if (cmd & 0x80) d += I_BR_T + 18;
+      else { d += I_BR_NT + I_IMM8;
+        if (cmd < 0x10) d += I_BR_T;
+        else { d += I_BR_NT + I_IMM8;
+          if (cmd < 0x18) d += I_BR_NT + 2 * I_IMM8 + I_XBA + I_IMM8 + I_PHP + I_XBA + I_PHP + I_PLX16 + 36;
+          else { d += I_BR_T + I_IMM8;
+            if (cmd < 0x30) d += I_BR_NT + 18;
+            else { d += I_BR_T + I_IMM8;
+              if (cmd < 0x40) d += I_BR_NT + 18;
+              else { d += I_BR_T + I_IMM8;
+                if (cmd == 0x70) d += I_BR_NT + 18;
+                else d += I_BR_T + I_IMM8 + (cmd == 0x71 ? I_BR_NT + 18 : I_BR_T); } } } } } } }
+  return d;
+}
 int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   if (!a || !mem7E) return 0;      // NULL mem7E = no scene VM (overworld); nothing stages commands there
   uint8_t* mb = mem7E + 0x1E00;                        // $00:1E00 mirrors $7E:1E00
@@ -2102,6 +2134,8 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   // command the dispatch drops or has no derived handler for) is CPU work only: it costs nothing and moves no SPC. (The
   // host's per-frame catch-all calls this with an empty mailbox every frame; the ROM has no such JSL.)
   { uint8_t c0 = mb[0x00];
+    if (c0 >= 0x30 && c0 < 0x40 && a->rom && 0x70A98L + 64 <= a->romLen)   // C7/071D's table entry is what re-dispatches
+      c0 = a->rom[0x70A98L + (c0 & 0x0F) * 4];
     int touches = (mb[0x05] & 0x80) && c0 && ((c0 & 0x80) || c0 == 0x10 || c0 == 0x11 || c0 == 0x14 || c0 == 0x15 ||
                                               (c0 >= 0x18 && c0 < 0x30) || c0 == 0x70);
     if (CtAudioRuleOn() && !a->ruleOff && a->engineMode != 2 && !a->ruleNmiOff && !touches) {
@@ -2127,24 +2161,17 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   // `BMI ->017A` (>= $80: `JMP C7/061C`) / `CMP #10 / BCC ->0192` / `CMP #18 / BCS ->0176` / C7/0169-0173 the $0AD9 table
   // (AND ASL XBA LDA PHA XBA PHA PLX `JMP ($0AD9,X)`) | C7/0176 `CMP #30 / BCS / JMP 061C` | 017D `CMP #40 / BCS / JMP
   // 071D` | 0184 `CMP #70 / BNE / JMP 08E3` | 018B `CMP #71 / BNE / JMP 0755`.
-  { long d = (ld.ifast ? 0 : 54) + 18 + 362 + I_LDA_DP;
-    if (!(mb[0x05] & 0x80)) d += I_BR_T;
-    else { d += I_BR_NT + I_LDA_DP;
-      if (cmd == 0x00) d += I_BR_T;
-      else { d += I_BR_NT;
-        if (cmd & 0x80) d += I_BR_T + 18;
-        else { d += I_BR_NT + I_IMM8;
-          if (cmd < 0x10) d += I_BR_T;
-          else { d += I_BR_NT + I_IMM8;
-            if (cmd < 0x18) d += I_BR_NT + 2 * I_IMM8 + I_XBA + I_IMM8 + I_PHP + I_XBA + I_PHP + I_PLX16 + 36;
-            else { d += I_BR_T + I_IMM8;
-              if (cmd < 0x30) d += I_BR_NT + 18;
-              else { d += I_BR_T + I_IMM8;
-                if (cmd < 0x40) d += I_BR_NT + 18;
-                else { d += I_BR_T + I_IMM8;
-                  if (cmd == 0x70) d += I_BR_NT + 18;
-                  else d += I_BR_T + I_IMM8 + (cmd == 0x71 ? I_BR_NT + 18 : I_BR_T); } } } } } } }
-    ldRun(d); }
+  ldRun((ld.ifast ? 0 : 54) + 18 + 362 + sndDispatchCost(mb[0x05] & 0x80, cmd));
+  // $30-$3F, C7/071D: `REP #20 / AND #000F / ASL / ASL / TAX / LDA $C70A9A,X / STA $02 / LDA $C70A98,X / STA $00 /
+  // JMP $0155` -- the four mailbox bytes come from the 16 x 4 table at C7:0A98 and the dispatch runs again from its
+  // `SEP #20` (C7/0155). (Every entry of this ROM's table is `10 nn FF FF`: song nn, audio_commands.md sec. 3.)
+  if ((mb[0x05] & 0x80) && cmd >= 0x30 && cmd < 0x40 && a->rom && 0x70A98L + 64 <= a->romLen) {
+    const uint8_t* t = a->rom + 0x70A98L + (cmd & 0x0F) * 4;
+    mb[0x00] = t[0]; mb[0x01] = t[1]; mb[0x02] = t[2]; mb[0x03] = t[3];
+    cmd = mb[0x00];
+    ldRun(I_SEP + I_IMM16 + 2 * I_IMPL + I_IMPL + I_LONGX_ROM16 + I_LDA_DP16 + I_LONGX_ROM16 + I_LDA_DP16 + 18
+          + I_SEP + sndDispatchCost(1, cmd));
+  }
   // The two early tests branch to the common exit at $0192 (the `STZ $00` teardown), so a command
   // staged while the driver latch is down is still consumed.
   if (!(mb[0x05] & 0x80))      rc = 0;                 // $C7:0157: driver-present latch, -> $0192
@@ -2164,7 +2191,7 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
     else rc = 0;
   }
   else if (cmd < 0x30)         rc = CtAudioPost(a, mb[0], mb[1], mb[2], mb[3]) ? 1 : 0;  // $0176 -> $061C
-  else if (cmd < 0x40)         rc = -1;                // $017D -> $C7:071D: not ported
+  else if (cmd < 0x40)         rc = -1;                // $017D -> $C7:071D (taken above; a table entry that maps into $30-$3F again)
   else if (cmd == 0x70)        rc = sndMode70(a, mem7E);   // $0184 -> $C7:08E3, the driver mode without a song
   else if (cmd == 0x71)        rc = -1;                // $018B -> $C7:0755: not ported
   else                         rc = 0;                 // falls to $0192
@@ -2195,6 +2222,10 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   if (g_tapeAlignNmis || g_tapeAlignMaster) {                      // (the tape's alignment wait: not the JSL's)
     a->lastFrames -= g_tapeAlignNmis; if (a->lastFrames < 0) a->lastFrames = 0;
     a->lastCode -= g_tapeAlignMaster; if (a->lastCode < 0) a->lastCode = 0; }
+  // CT_COSTBIAS=snd:<n> (a measurement switch, ROADMAP D6; field.c CtCostBias): a transfer that cost frames costs n more.
+  { int d = a->lastFrames > 0 ? CtCostBias("snd") : 0;
+    if (d) { int was = a->lastFrames; a->lastFrames += d; if (a->lastFrames < 1) a->lastFrames = 1;
+             printf("costbias: snd f%d %d -> %d\n", g_ctAudioTraceFrame, was, a->lastFrames); } }
   if (g_tapeWatch && g_tapeJslStored && ld.nmis > 0)
     fprintf(stderr, "aputape: f%d watch JSL cmd=%02X ends with lead %d APU (%d NMIs)\n", g_ctAudioTraceFrame, cmd, g_tapeLast, ld.nmis);
   g_tapeJslStored = 0; g_tapeAlignNmis = 0; g_tapeAlignMaster = 0;

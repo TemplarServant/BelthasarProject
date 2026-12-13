@@ -631,12 +631,14 @@ void CtTitleIntroReset(CtTitleIntro* t) {
 // The common init ($3063) clears $0000..$00FF and $0900..$1DFF with a fixed-source DMA out of MPYL (0 here),
 // zeroes the brightness and sound shadows, and resets the PPU from $7E:3102 (DP = $2100: BGMODE 0, BG12NBA 0,
 // OBSEL $02, scrolls and colour math 0). $0382 is not cleared, so the credits' page counter survives.
-// Not ported: the entries of $7E:3043 not listed below (sequence_table.md sec. 5).
+// Only entry 1 (the credits) runs in this machine; the title is its own (CtTitleIntro). The other entries the game
+// reaches have native stages of their own, opened from the field's sequence call (field.c; seq_*.c), listed under G1a
+// item (1) in docs/ROADMAP.md.
 typedef void (*CtSeqSetup)(CtTitleIntro*);
 static CtSeqSetup ctSeqEntry(int entry) {
   switch (entry) {
     case 1:  return ctSetupCredits;                  // $7E:6B04 -- the staff credits
-    default: return 0;                               // not ported: sequence_table.md section 5
+    default: return 0;                               // not this machine's (see above)
   }
 }
 // ...and each setup's price in master cycles, run with the NMI still off (C3/0014 `LDA #01 / STA $4200`).

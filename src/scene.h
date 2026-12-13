@@ -74,7 +74,7 @@ int   CtFieldSceneSetLayerOffsets(void* h, int bg2x, int bg2y, int bg3x, int bg3
 // The field's VRAM tilemaps against the map: the cells on the screen whose word is not the one the map puts there are
 // drawn from the word (scene.c RingOv; disasm/notes/field_bg_tilemap.md sec. 7). Returns 1 when a re-bake is needed.
 int   CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, const int* base, const int* scr,
-                          int cx, int cy, int on, int margin);
+                          int cx, int cy, int on, int margin, int marginL, int marginR);
 int   CtFieldSceneRingCells(void* h, int* out);
 int   CtFieldSceneRingCell(void* h, int L, int k, int* col, int* row, int* word);
 int   CtFieldSceneSetBg3Rows(void* h, const int16_t* dx, int n, int y0);   // BG3's scroll a line at a time (HDMA channel 3)

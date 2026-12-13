@@ -57,7 +57,7 @@ set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.
 # The link order is the order below (it lays out the image): the files between the lists (move.c, title_intro.c,
 # seq_ppu.c, seq_xlat.c, hdma_table.c, wipe.c, touchpad.c) stand where they always stood, outside the named lists, so
 # grouping them by subsystem would move code in the image.
-set(CT_FIELD_SRC src/field.c src/battle_draw.c src/host_world.c src/host_text.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
+set(CT_FIELD_SRC src/field.c src/field_modes.c src/battle_draw.c src/host_world.c src/host_text.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
                  src/title_intro.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
                  src/touchpad.c ${SNES_SRC})
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
@@ -104,6 +104,11 @@ endfunction()
 
 add_executable(ct
   src/main.c
+  src/harness_sweep_field.c  # the field sweeps, out of main.c (D8)
+  src/harness_sweep_battle.c  # the overworld and battle sweeps, out of main.c (D8)
+  src/harness_seq.c  # the sequence stages' harness, out of main.c (D8)
+  src/harness_ow.c  # out of main.c (D8)
+  src/harness_fieldcheck.c  # out of main.c (D8)
   src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.c
   src/ct_shadow.c  # --shadow: the routine-level shadow (docs/SHADOW_PROPOSAL.md)
   src/ct_lake_state.c

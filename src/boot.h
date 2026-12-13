@@ -4,7 +4,7 @@
 
 #include "snes.h"
 
-// Run one frame of the boot. Not ported: it copies the oracle's WRAM into g_ram.
+// The boot self-test's copy stub: it copies the oracle's WRAM into g_ram (the game itself boots natively, boot.c).
 void CtBootRunFrame(Snes* oracle);
 
 // Hardware register-init callback: receives a 16-bit register address + value.

@@ -73,8 +73,8 @@ int CtBattleHitCoreProbe(uint8_t* mem, const uint8_t* rom, int* pct, int* roll) 
   return battleHitCore(mem, rom, pct, roll);                 // the sweep's entry point
 }
 // C1/E9A8 / C1/E9C5, the staged block bases: `$2A = index, $28 = 80, JSR C1/C90B`, the product in $B1F4 (attacker) /
-// $B1F6 (target), so `$5E2D + base` is battleBlock(idx). Not ported: E9B8's lookup of the target in
-// `$AD8E[$AD8D - 1]`; the caller passes the index it has. disasm/notes/battle_miss_evade.md has the traces.
+// $B1F6 (target), so `$5E2D + base` is battleBlock(idx). This helper takes the index the caller has; E9B8's own
+// lookup of the target in `$AD8E[$AD8D - 1]` is battleSelTargetE9B8 (below). disasm/notes/battle_miss_evade.md.
 static void battleStageBase(uint8_t* s, int idx, int dst) {
   s[0x2A] = (uint8_t)(idx & 0xFF); s[0x2B] = (uint8_t)((idx >> 8) & 0xFF);  // E9A8 STX $2A
   s[0x28] = 0x80; s[0x29] = 0x00;                                          // E9AA LDA #80 / TAX / STX $28
@@ -507,6 +507,9 @@ static int battleD2DE(CtBattleHost* h, int atk, int tgt) {
   if (getenv("CT_BATTLE_TRACE"))     // the whole physical, one line: base, the variance draw, the cut, the crit
     fprintf(stderr, "atkdmg f%d seat=%d type=%d base=%d bonus=%d def=%d crit=%d dmg=%d\n",
             h->frames, atk, battleIsPc(atk) ? pcType : etype, base, bonus, def, h->actCrit, dmg);
+  // C1/D345 `LDA $AE4D / AND #02 / BEQ / JSR C1/E9D5`, the charm arm: no header a physical can stage sets $AE4D bit 1
+  // (tools/charm_arm_census.py: the PCs' three and the enemies' 16 + 109 kind-03 headers, $B2CA included), so the arm
+  // is never taken here. A tech's is (battleTechHitD2DE). battle_status_gate.md sec. 4.
   s[BR_HIT_RESULT] = 0;                                                 // D34F-D351
   battleLastHitD508(s, tgt);                                     // D354
   return dmg;
