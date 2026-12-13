@@ -320,7 +320,7 @@ phased only sometimes.
 28502  LDA $4218 / AND #F0 / STA $F2     A X L R          -> $F2 bits 7..4
 28509  LDA $4219 / AND #0F / STA $F3     Up Dn Lf Rt      -> $F3 bits 3..0
 28510  LDA $4219 / LSR x4 / TSB $F2      B Y Sel St       -> $F2 bits 3..0
-2851B  LDA $4218 / CMP #3030 / JML C0FF00    L+R+Sel+St = the soft-RESET combo (not modelled)
+2851B  LDA $4218 / CMP #3030 / JML C0FF00    L+R+Sel+St = the soft-RESET combo (ported 2026-12-12: player.c CtJoypadPoll, field.c; field-soft-reset-lrselstart-vs-cartridge)
 28527  LDA $F2 / EOR $FE / AND $F2       16-bit: the NEWLY-PRESSED edge
 2852D  STA $F0 / 2852F STA $F4
 28531..28542                             autorepeat: TSB $F4 when the $FC/$FD counter expires

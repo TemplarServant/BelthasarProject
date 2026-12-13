@@ -73,8 +73,9 @@ Grouped by the item that owns them. Each was checked to be still absent.
   ([ow_event_cells.md](ow_event_cells.md)): not portable as play, correctly refused.
 - **Audio.** Commands `$30-$3F` (C7/071D, a macro) and `$71` (C7/0755, an SFX bank): no handler; whether the game ever
   posts them was not counted here.
-- **Input.** The joypad's `BIT $4212` wait (a timing artefact, not portable by the 2026-10-09 rule) and the field's
-  L+R+Select+Start soft reset at C2/851B (the sequence stages have theirs, seq_stage.c).
+- **Input.** The joypad's `BIT $4212` wait (a timing artefact, not portable by the 2026-10-09 rule). ~~The field's
+  L+R+Select+Start soft reset at C2/851B~~ **ported 2026-12-12** in the field, on the overworld and in a fight
+  (`field-soft-reset-lrselstart-vs-cartridge`, tools/soft_reset_cmp.py; the sequence stages have theirs, seq_stage.c).
 - **Tools only.** main.c's `--vmdiff` mover reads the collision asset, not the planes ops E4 / E5 move (the field does
   move them); main.c C1/D65C's `LDX #0003 / LDA #0B` in a sweep; `--checkowobj` does not spawn native-handler children; oam.c's
   model (for `--checkoam`) ignores C0/B701's refusal.
@@ -86,6 +87,6 @@ The beam counters and the joypad's auto-read wait (the zelda3 model), the SPC ha
 
 ## 5. What next
 
-The open list in sec. 3 is where G3 hands work on. The ones a player can meet are the soft reset on the field, the
+The open list in sec. 3 is where G3 hands work on. The ones a player can meet are ~~the soft reset on the field~~ (ported 2026-12-12), the
 physical charm arm (only if a physical can carry `$AE4D` bit 1), and the audio commands `$30-$3F` / `$71` if a script
 posts them; a census of the post sites would settle the last.
