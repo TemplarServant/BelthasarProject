@@ -1123,6 +1123,61 @@
       ]
     },
     {
+      "name": "crash-report-written-on-a-fault",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "1",
+        "--selftest",
+        "--frames",
+        "80"
+      ],
+      "env": {
+        "CT_CRASH_SELFTEST": "40",
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1"
+      },
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "frame 40, location 001, mode field",
+        "snapshot: written",
+        "Please attach this file (ct_crash.txt) to your report"
+      ],
+      "pin": [
+        "^frame \\d+, location ",
+        "^snapshot: (written|failed)",
+        "^Please attach this file"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "The player's crash report (src/crash_report.c, host only): CT_CRASH_SELFTEST=40 makes Belthasar write through a null pointer on frame 40 of scene 1, and the handler must append the report to ct_crash.txt (and stderr, which this check reads) with the frame, the location and the mode, then write the F5-style snapshot ct_crash.state through fieldCrashSave. Windows also writes ct_crash.dmp. The files land in the working folder (/ct_crash* is ignored). The program then dies of the fault: the suite trusts no exit code.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  CtCrashInstall();                               // the player's crash report (ct_crash.txt): host only\n",
+          "replace": "  /* MUT: no crash handler */\n",
+          "why": "without the handler the fault is the system's alone: no report, no snapshot"
+        },
+        {
+          "file": "src/field.c",
+          "find": "  CtCrashSetSaver(fieldCrashSave, fm);\n",
+          "replace": "  /* MUT: no snapshot writer */\n",
+          "why": "the report must carry the scene's snapshot: without the saver no 'snapshot:' line is printed"
+        },
+        {
+          "file": "src/field.c",
+          "find": "    fieldCrashContext(fm);\n",
+          "replace": "    /* MUT: no per-frame context */\n",
+          "why": "without the frame's context the report cannot say where the game was (and the self-test never fires)"
+        }
+      ]
+    },
+    {
       "name": "field-newgame-pan",
       "argv": [
         "build/Belthasar.exe",
@@ -52344,7 +52399,7 @@
       ],
       "env": {},
       "expect": [
-        "nodrift: 14 host clock / RNG calls in src/, all in the 9 allowed host places"
+        "nodrift: 15 host clock / RNG calls in src/, all in the 10 allowed host places"
       ],
       "pin": [
         "^nodrift: "

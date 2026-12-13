@@ -10,6 +10,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Tools
+- A crash report: if Belthasar crashes, it writes `ct_crash.txt` in its folder (the version's path, the game data's
+  revision, the fault and where, the frame, the location and what the game was doing), a snapshot of the scene
+  (`ct_crash.state`, as F5 writes) and on Windows a small minidump (`ct_crash.dmp`). Attach the `.txt` to a bug report.
+  `CT_CRASH_REPORT=0` turns it off.
+
 ## [0.35.0-preview] - 2026-12-13
 
 Make the game data again: `ct_assets.dat` now carries a revision stamp, and five captured battle tables nothing read

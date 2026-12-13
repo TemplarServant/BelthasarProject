@@ -28,8 +28,9 @@ body:
     attributes:
       label: Where
       description: >-
-        The location, the story point, the party. Press F5 at the moment: it appends a line to `ct_debug_log.txt` with
-        the frame, the location (`loc`) and the lead's position, and that line is safe to paste.
+        The location, the story point, the party. Press F5 at the moment (also when the game freezes but the music
+        plays on): it appends a line to `ct_debug_log.txt` with the frame, the location (`loc`) and the lead's
+        position, and that line is safe to paste.
     validations:
       required: true
   - type: textarea
@@ -70,4 +71,7 @@ body:
     id: more
     attributes:
       label: Anything else
-      description: Which options you changed, the log (`latest.log`), anything that helps.
+      description: >-
+        Which options you changed, the log (`latest.log`), anything that helps. After a crash, paste or attach
+        `ct_crash.txt` from Belthasar's folder (it holds no game data; keep `ct_crash.state` and `ct_crash.dmp` for when
+        you are asked for them).
