@@ -212,7 +212,9 @@ The keyboard is one SNES pad. A controller works too, mapped by position.
 | Y | S | | Run from battle | hold L + R (D + C) |
 
 Other keys: **F1** (or the controller's Guide button) opens the options overlay; **F5 / F9** write and read a debug
-snapshot (`ct_debug.*`, used to report bugs); **Esc** quits. Holding L + R + Select + Start restarts the game, as on
+snapshot (`ct_debug.*`, used to report bugs: if the game freezes while the music plays on, press F5 at once); **Esc**
+quits. If Belthasar crashes, it writes `ct_crash.txt` (and a snapshot, `ct_crash.state`) in its folder: attach the
+`.txt` to your report. Holding L + R + Select + Start restarts the game, as on
 the cartridge.
 
 ### The F1 options overlay

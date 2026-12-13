@@ -90,6 +90,7 @@
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "ct_owobj.h"        // (the placard is an overworld object)
 #include "field_modes.h"
+#include "crash_report.h"
 
 
 HostDbg dbg;   // the debug env vars, read once at main() entry (field_host.h)
@@ -6744,6 +6745,25 @@ static int arenaApartOk = 0;
 static uint8_t fillArena[CAMH];                    // (...and the lines a lowered box of the fight's leaves: the arena's)
 static uint8_t colObjPal[FIELD_WMAX * CAMH];
 
+// The crash report's snapshot (crash_report.h): the live scene, written the way F5 writes ct_debug.state.
+static int fieldCrashSave(void* ctx, const char* path) {
+  FieldMain* fm = (FieldMain*)ctx;
+  if (!fm->f.vm) return 0;
+  double plr[4] = { fm->px, fm->py, (double)fm->pz, (double)fm->pfac };
+  return fieldStateSave(fm->f.vm, path, plr);
+}
+
+// Each frame: what the crash report says the game was doing (CT_CRASH_SELFTEST=<frame> faults on that frame, so the
+// suite can check the report).
+static void fieldCrashContext(FieldMain* fm) {
+  static int selftest = -2;
+  if (selftest == -2) { const char* e = getenv("CT_CRASH_SELFTEST"); selftest = e ? atoi(e) : -1; }
+  const uint8_t* w = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
+  CtCrashSetContext(fm->frameNo, w ? (w[0x0100] | (w[0x0101] << 8)) : -1,
+                    fm->inWorld ? "world" : fm->battlePhase ? "battle" : fm->menuPhase ? "menu" : "field");
+  if (selftest >= 0 && fm->frameNo == selftest) { volatile int* volatile nowhere = NULL; *nowhere = 0; }
+}
+
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
 #ifdef _OPENMP
@@ -6988,7 +7008,10 @@ int main(int argc, char** argv) {
 #define MENU_RIBBON() (!MENU_VIA_C8() && !fm->menuExchOn)
 #define CT_LOAD_FRAME_CYCLES 346888
   fieldStateInit(fm);                             // the frame loop's state, before the first frame (D8: fieldStateInit)
+  CtCrashInstall();                               // the player's crash report (ct_crash.txt): host only
+  CtCrashSetSaver(fieldCrashSave, fm);
   while (fm->running && !g_shotsExit) {
+    fieldCrashContext(fm);
     fm->fieldIrqPreFlip = 0;                             // set by this frame's return-chain wait, if any (the battle's ack)
     fm->fieldIrqCommit = 0;
     // C0/000E, the cold init, reached from a running game this frame (the demo battle's CF/E702, the defeat's C0/02CA):
