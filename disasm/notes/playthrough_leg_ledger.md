@@ -743,8 +743,7 @@ Five branch legs off leg 155, the party of the route's end (Marle, Crono, Ayla; 
 | `155e_fort_traps` | 2192 | 0B3 to 0B4's door (137e's pad: the same frames, 0B3@159, 0B4@2060) | control taken @2103 |
 | `155f_fort_last_stand` | 23780 | 0B4's scene (eleven boxes), the fight with Great Ozzie, Super Slash and Flea Plus, the boxes after | 3000 G @23050, control back @23743 |
 
-Verdict: the five **SAME**, every chain on the same frames, end pictures 0 px (155c-155f on both clocks; 155b on the
-port's own, its cartridge-clock compare noted in the check when run).
+Verdict: the five **SAME**, every chain on the same frames, end pictures 0 px, on the port's own clock and on the cartridge's.
 
 The last fight was played on the cartridge by `tools/battle_pilot.py` in two runs joined (`PILOT_TARGETS=a5,a0,a8`, then
 `a8`; `PILOT_TECH=1 PILOT_TECHROW=1:7`): seat 2 (Ayla) attacks, seat 1 (Crono) takes row 7 of his list at 2 MP a turn
