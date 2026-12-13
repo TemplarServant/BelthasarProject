@@ -6626,6 +6626,9 @@ static int g_bDriftAdj[4];   // a fight's drifting layers: the records' counter 
 static CtMenuShop menuShop;   // the shop (screen $0C), menu.c
 static CtMenuHost menuExchMh;   // the exchange's last host (its close's fade redraws with it)
 static void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7);   // the frame loop's world branch (after main())
+static int fieldModeSprTest(FieldMain* fm);
+static int fieldModeRenderWram(FieldMain* fm, const char* rw);
+static int fieldModeOwBootstrap(FieldMain* fm);
 static void fieldSpriteOrder(FieldMain* fm);
 static void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst);
 static void fieldSpriteGather(FieldMain* fm);
@@ -6928,30 +6931,7 @@ int main(int argc, char** argv) {
     free(sidx2);
   }
   if (fm->sprTest) {
-    // --sprtest: for every charId, the menu standing sprite the host composes and where it lands: sprite asset,
-    // assembly frame, opaque crop and the placed box under both anchors. The regression check's expected boxes
-    // come from oracle --peek captures (see the block above mBlitSprAnchored in menu.c); Robo, Ayla and Magus
-    // come from spliced states, as no fixture has them in the active party.
-    CtMenuHost sh; memset(&sh, 0, sizeof sh);
-    for (int c = 0; c < 7; c++) sh.partySpr[c] = mnPartySpr[c];
-    for (int c = 0; c < 7; c++) {
-      uint32_t al3 = 0; const uint8_t* an3 = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)c, &al3);
-      const uint8_t* bl = mnPartySpr[c];
-      printf("sprtest: char=%d %-5s spr=%d frame=%d", c, CtGetName(c), c, (an3 && al3 >= 5) ? an3[3] : -1);
-      if (!bl) { printf(" NO ART\n"); continue; }
-      printf(" blob=%dx%d", bl[0], bl[1]);
-      for (int panel = 0; panel < 3; panel++) {
-        int fy, fx, x0, x1, y0, y1;
-        CtMenuFormGeom(panel, NULL, &fy, &fx);
-        if (CtMenuSprBox(&sh, c, fx, fy, &x0, &x1, &y0, &y1))
-          printf(" form%d=%d..%d,%d..%d", panel, x0, x1, y0, y1);
-      }
-      { int x0, x1, y0, y1;
-        if (CtMenuSprBox(&sh, c, 28, 56, &x0, &x1, &y0, &y1))
-          printf(" tech0=%d..%d,%d..%d", x0, x1, y0, y1); }
-      printf("\n");
-    }
-    return 0;
+    return fieldModeSprTest(fm);   // the --sprtest headless mode (moved out of main() unchanged, D8)
   }
   if (fm->descTest) {
     // --desctest: the item/equip description line through the renderer path (CtMenuEquipDesc, the Equip screen's
@@ -7034,242 +7014,7 @@ int main(int argc, char** argv) {
   // battle_3pc_lucca_frog.md sec. 7 and "Source notes".
   { const char* rw = getenv("CT_BATTLE_RENDERWRAM");
     if (rw) {
-      FILE* wf = fopen(rw, "rb");
-      uint8_t* w = wf ? (uint8_t*)calloc(1, 0x20000) : NULL;
-      if (w && fread(w, 1, 0x20000, wf) != 0x20000) { free(w); w = NULL; }
-      if (wf) fclose(wf);
-      if (!w) { printf("renderwram: FAIL (cannot read 128KB wram '%s')\n", rw); return 2; }
-      { const char* sa = getenv("CT_BATTLE_RENDER_SETACT");        // force a seat active (driven-state fixture)
-        if (sa) { int seat = atoi(sa) & 3; w[0x95D5] = (uint8_t)seat; w[0x95DC + seat] = 0;   // $95DC,seat = the menu LINE
-                  if (w[0xA6D9 + seat] == 0xFF) w[0xA6DE]++;                            //   cursor (0=Att default)
-                  w[0xA6D9 + seat] = (uint8_t)seat; w[0x9609] = 0;
-                  // ...and what the ROM does in answer: the queue head is that seat (C1/058A `$95D5 = $A6D9[$A6DD]`,
-                  // reached by C1/1224's L/R cycle) and the rebuild lays its command window into the frame rows
-                  // (C1/081E). The cartridge's own state (bat9_lake + Right x3, f189): $A6D9 = 00 FF 02, $95D5 = 02.
-                  w[0xA6DD] = (uint8_t)seat; CtBattleHudChromeRebuild(w); } }
-      CtBattleHost hh; memset(&hh, 0, sizeof hh);
-      // The ladder's per-seat pose is an index, and 0 is a valid one -- a memset-0 host would publish
-      // pose 0 for every seat and paint it over the idle stance. Same reason fxKnockTarget/mvPendAtk/
-      // fxAtkPose are re-armed to -1 below.
-      for (int seat = 0; seat < 3; seat++) { hh.pcLadderPose[seat] = -1; hh.pcLadderWin[seat] = -1; }
-      hh.mem = w; hh.glb = w + 0x10000; hh.frames = 400;          // past CT_BATTLE_COMBAT_LIVE_F (82) + every gate
-      hh.renderFramesAbs = 1;                                      // (no boot ran: CtBattleRenderClock reads hh.frames as is)
-      // CT_BATTLE_RENDERFRAME=<n>: render the seed at module frame n instead of 400, to reach the frame-count
-      // gates (CT_BATTLE_COMBAT_LIVE_F = 82, the idle cycles, the bracket pulse). Below 82 the pre-combat baked
-      // stance layer draws.
-      { const char* rf = getenv("CT_BATTLE_RENDERFRAME"); if (rf) hh.frames = atoi(rf); }
-      // CT_BATTLE_RENDER_VICTORYHOLD=<n>: put the seed in the victory state at hold frame n: arm the pose-window
-      // ladder as C1/8186 -> C1/356D does (window +0x28) and tick its stepper n times, through the same
-      // CtBattlePcLadderArm/Tick the battle loop calls. A mid-battle seed cannot reach the victory arm otherwise.
-      { const char* vh = getenv("CT_BATTLE_RENDER_VICTORYHOLD");
-        if (vh) { int n = atoi(vh); hh.victoryHold = n > 0 ? n : 1;
-                  CtBattlePcLadderArm(&hh, 0x28, 0);
-                  for (int t = 0; t < hh.victoryHold; t++) CtBattlePcLadderTick(&hh); } }
-      for (int k = 0; k < 16; k++) { hh.palK[k] = -1; hh.palKind[k] = 0; }   // the live CGRAM page = the base page (0 would be black)
-      // The rest of what the battle NMI and the boot leave in the host comes from the seed, not from zeros: the
-      // per-combatant OBJ palette bytes are the ROM's $9888 (default) / $993C (live), and the CGRAM is the live
-      // page CF/E3C0 uploads ($7E:2200).
-      for (int i = 0; i < 11; i++) { BT_OBJPALDEF(&hh, i) = w[0x9888 + i]; BT_OBJPAL(&hh, i) = w[0x993C + i]; }
-      // The three PC bytes are not seed state at all: CC/E6F8 stores 0A/0C/0E unconditionally, by seat, and a seed
-      // captured before the boot (gato_t0: $9888 = 80 ..) would otherwise hand every seat slot 0.
-      for (int i = 0; i < 3; i++) { BT_OBJPALDEF(&hh, i) = (uint8_t)(0x0A + 2 * i); if (w[0x993C + i] != 0x08) BT_OBJPAL(&hh, i) = BT_OBJPALDEF(&hh, i); }
-      memcpy(hh.fxCgram, w + 0x2200, sizeof hh.fxCgram);
-      // ...as the NMI shipped it: CF/E5AA writes the bracket's grey after the upload, so the picture of the seed's frame
-      // carries the previous step (oracle gato_cyclone f392: $A4EF = 1F, WRAM $233C = D1:5980[1F], PPU = D1:5980[1E]).
-      // A seed whose counter is not a running one (a pre-battle image) is left as it is.
-      { long rl = 0; const uint8_t* rr0 = CtBattleRom(&rl);
-        int a = w[0xA4EF];
-        if (rr0 && a < 0x3E && rl > 0x115980 + 2 * 0x3E) {
-          int m = w[0xA101] ? (w[0x9F46] ^ 0x08) : w[0x9F46];
-          int c = ((m & 0x08) ? 0x1BC : 0x13C);                   // $23BC / $233C in the page
-          int pa = (a == 0) ? 0x3D : a - 1;
-          hh.fxCgram[c] = CtRomByte(rr0, 0x400000L, (long)(0x115980 + pa * 2)); hh.fxCgram[c + 1] = CtRomByte(rr0, 0x400000L, (long)(0x115980 + pa * 2 + 1));
-        } }
-      hh.fxKnockTarget = -1; hh.mvPendAtk = -1; hh.fxAtkPose = -1;   // inert action state (mvInited=0 -> the
-                                                                     //   general enemy render reads the seed's
-                                                                     //   own $974A/$96DE, facing_engine sec. 5)
-      uint8_t* rfb = (uint8_t*)calloc((size_t)CAMW * CAMH, 3);    // black bg (combatant + HUD surface only)
-      const uint8_t* rrom = CtBattleRom(NULL);
-      // CT_BATTLE_IDLETRACE: before the render, run the idle-tick cursor walk (battle.c battleIdleWalk) from the seed's own
-      // walk state for CT_BATTLE_IDLESWEEP frames (default 682); CT_BATTLE_WALKTRACE prints every commit/tick/defer. The
-      // phase is the seed's $E5 (1 = the CPU in the idle tick's first wait, 0 = its second). battle_3pc_lucca_frog.md.
-      if (getenv("CT_BATTLE_IDLETRACE")) {
-        const char* sv = getenv("CT_BATTLE_IDLESWEEP"); int sw = sv ? atoi(sv) : 682;
-        CtBattleIdleSeed(&hh, w);
-        for (int sf = 1; sf <= sw; sf++) { hh.frames = sf; CtBattleIdleStep(&hh); }
-        hh.frames = 400;
-      }
-      // CT_BATTLE_MVSWEEP=<n>: the same plus the mover: seed every per-slot mover byte from the WRAM
-      // (CtBattleMoverSeed) and step the mode machine and the mover n frames with the idle walk; CT_BATTLE_MVTRACE
-      // prints every phase step. The live feet compare with --monitor "7E1D0C:11,7E1D23:11,7E9737:8,7E98A7:8" on
-      // the same state until the oracle's AI arms a new mode (this host runs no AI).
-      { const char* mv = getenv("CT_BATTLE_MVSWEEP");
-        if (mv) {
-          int sw = atoi(mv);
-          CtBattleIdleSeed(&hh, w); CtBattleMoverSeed(&hh, w);
-          for (int sf = 1; sf <= sw; sf++) { hh.frames = sf; CtBattleIdleStep(&hh); CtBattleMoveStep(&hh); }
-          hh.frames = 400;
-        } }
-      battleCombatantsRender(rfb, w, &hh);                            // every combatant layer, in the ROM's
-                                                                  //   OAM order (the seed's own $1D23 Y sort)
-      battleBracketRender(rfb, w, &hh);                           // active-PC selection bracket (foot-anchored)
-      // CT_BATTLE_RENDER_RESULTLINE=<kind>:<val>: stage one victory reward line with its box in the held phase and
-      // draw it where the interactive compose does, before the HUD strip, so the strip's overlap in a strip-top
-      // battle shows. Host fields only; the line's cadence stays battle.c's.
-      { const char* rlv = getenv("CT_BATTLE_RENDER_RESULTLINE");
-        if (rlv) { int kind = 0, val = 9; sscanf(rlv, "%d:%d", &kind, &val);
-                   hh.resultKind[0] = (uint8_t)kind; hh.resultVal[0] = val; hh.resultN = 1;
-                   hh.resultLine = 0; hh.resultPhase = 1; hh.resultPhaseT = 0;
-                   hh.victoryHold = CT_BATTLE_VICTORY_CELEBRATE;
-                   CtBattleResultLineText(&hh, 0);                 // (the line's text into the strip, as the machine's post)
-                   long rrl = 0; (void)CtBattleRom(&rrl);
-                   battleResultsRender(rfb, &hh, fm->font, rrom, rrl); } }
-      int rphase = (w[0x95D5] < 3) ? 1 : 0;
-      { const char* bp = getenv("CT_BATTLEHUD_PHASE"); if (bp) rphase = atoi(bp); }
-      // The iris band, read back from the pixels: snapshot the frame, draw the strip, and report which renderY
-      // rows changed. That is the band $CA1E/$CA1F describe, measured rather than restated.
-      uint8_t* pre = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);
-      if (pre) memcpy(pre, rfb, (size_t)CAMW * CAMH * 3);
-      CtBattleHudRender(rfb, w, NULL);                           // a WRAM fixture: the image its NMI would upload
-      if (pre) {
-        int btop = -1, bbot = -1;
-        for (int y = 0; y < CAMH; y++)
-          if (memcmp(pre + (size_t)y * CAMW * 3, rfb + (size_t)y * CAMW * 3, (size_t)CAMW * 3)) {
-            if (btop < 0) btop = y;
-            bbot = y;
-          }
-        char bb[24];
-        if (btop < 0) snprintf(bb, sizeof bb, "none");
-        else          snprintf(bb, sizeof bb, "%d..%d(%d)", btop, bbot, bbot - btop + 1);
-        printf("renderwram: hudband $CA1E=$%02X $CA1F=%d rows=%s\n", w[0xCA1E], w[0xCA1F], bb);
-        free(pre);
-      }
-      printf("renderwram: phase=%d act=$%02X box2=%d\n", rphase, w[0x95D5],
-             (rphase && w[0xA6DB] != 0xFF) ? 1 : 0);
-      // Window origins, read back from the pixels. Every window here draws an unbroken white line on its second
-      // row only, so each row with a >= 100 px white run marks a window top (row - 1), and the run length says
-      // which: 147 = the HUD strip (boxes x2..253 with bevels), 249 = the results/message box. The list covers the
-      // strip's per-battle side ($7E:2989 bit 1 -> g_bhudStripDy) and the message box's opposite side.
-      { char runs[128]; int n = 0; runs[0] = 0;
-        for (int y = 0; y < CAMH; y++) {
-          int run = 0, best = 0;
-          for (int x = 0; x < CAMW; x++) {
-            const uint8_t* p = rfb + ((size_t)y * CAMW + x) * 3;
-            if (p[0] == 255 && p[1] == 255 && p[2] == 255) { if (++run > best) best = run; }
-            else run = 0;
-          }
-          if (best >= 100 && n < (int)sizeof runs - 16)
-            n += snprintf(runs + n, sizeof runs - n, "%s%d:%d", n ? "," : "", y - 1, best);
-        }
-        printf("renderwram: hud $2989=$%02X bit1=%d windows=[%s]\n",
-               w[0x2989], (w[0x2989] >> 1) & 1, runs); }
-      // The message band, read back from the pixels: its height (the preset entry's cnt = $18) and two interior
-      // rows of its colour ramp at a text-free column.
-      { int top = -1, bot = -1;
-        for (int y = 1; y < CAMH && top < 0; y++) {            // the message box's own white border row
-          int run = 0, best = 0;
-          for (int x = 0; x < CAMW; x++) { const uint8_t* p = rfb + ((size_t)y * CAMW + x) * 3;
-            if (p[0] == 255 && p[1] == 255 && p[2] == 255) { if (++run > best) best = run; } else run = 0; }
-          if (best >= 240) top = y - 1;
-        }
-        if (top >= 0) {
-          bot = top;
-          for (int y = top; y < CAMH && g_bBoxRow[y]; y++) bot = y;   // ...down the rows the window drew (its last
-                                                               //  lines are the subtract's black: no pixel tells them)
-          // Rows 3, 13 and 16 are the oracle's samples (battle_results_band.md); rows 19 and 20 are the two the lifted
-          // window could not reach (the field band had clipped them), now the frame's own colours through the math.
-          const uint8_t* q3 = rfb + ((size_t)(top + 3) * CAMW + 210) * 3;
-          const uint8_t* q13 = rfb + ((size_t)(top + 13) * CAMW + 210) * 3;
-          const uint8_t* q16 = rfb + ((size_t)(top + 16) * CAMW + 210) * 3;
-          const uint8_t* q19 = rfb + ((size_t)(top + 19) * CAMW + 210) * 3;
-          const uint8_t* q20 = rfb + ((size_t)(top + 20) * CAMW + 210) * 3;
-          printf("renderwram: msgbox=%d..%d(%d) row3=%d,%d,%d row13=%d,%d,%d row16=%d,%d,%d row19=%d,%d,%d row20=%d,%d,%d\n", top, bot,
-                 bot - top + 1, q3[0] >> 3, q3[1] >> 3, q3[2] >> 3, q13[0] >> 3, q13[1] >> 3, q13[2] >> 3,
-                 q16[0] >> 3, q16[1] >> 3, q16[2] >> 3, q19[0] >> 3, q19[1] >> 3, q19[2] >> 3, q20[0] >> 3, q20[1] >> 3, q20[2] >> 3);
-          // Where the text sits inside the band, from the pixels, relative to the band top so one signature holds
-          // at both band positions: the pen starts at $0234 = 8 (C2/57DF; C2/5DE7 / C2/5E02 use $0234 as pixel X)
-          // and the glyph cell tops out at band row 6 (oracle forest_battle_3hetake line 1: ink x 8..154 over
-          // renderY 14..23 with the band at 8; bat4_lake: the same x over 190..199 with the band at 184).
-          { int tx0 = 1 << 30, tx1 = -1, td0 = -1, td1 = -1;
-            for (int y = top; y <= bot; y++) {
-              int run = 0, best = 0, lo = 1 << 30, hi = -1, n2 = 0;
-              for (int x = 0; x < CAMW; x++) {
-                const uint8_t* p2 = rfb + ((size_t)y * CAMW + x) * 3;
-                if (p2[0] > 240 && p2[1] > 240 && p2[2] > 240) {
-                  if (x < lo) lo = x;
-                  if (x > hi) hi = x;
-                  n2++;
-                  if (++run > best) best = run;
-                } else run = 0;
-              }
-              // A >= 100 px run is the window's white border row; n2 < 4 is the single-pixel corner highlight at
-              // x=4 that the oracle has too (chrome, not text; the oracle's text rows all carry >= 4 lit pixels).
-              if (hi < 0 || best >= 100 || n2 < 4) continue;
-              if (lo < tx0) tx0 = lo;
-              if (hi > tx1) tx1 = hi;
-              if (td0 < 0) td0 = y - top;
-              td1 = y - top;
-            }
-            if (tx1 < 0) printf("renderwram: msgtext=none\n");
-            else printf("renderwram: msgtext=x%d..%d dy=%d..%d\n", tx0, tx1, td0, td1); }
-        } else printf("renderwram: msgbox=none\n");
-      }
-      for (int k = 0; k < 3; k++) {                               // sec. 2.1/2.2: the 3 party rows (name/HP/palette)
-        if (w[0x2980 + k] & 0x80) { printf("renderwram: seat%d ABSENT\n", k); continue; }
-        int cid = w[0x2980 + k] & 7, rbase = 0x5E2D + k * 0x80;
-        int hp = w[rbase + 3] | (w[rbase + 4] << 8), mp = w[rbase + 7] | (w[rbase + 8] << 8);
-        int npal = (w[0x95D5] == k) ? 2 : 3;
-        // pose = the seed's live $9907[cmb] (the captured idle assembly, battle_3pc_lucca_frog.md sec. 1.4); stance
-        // = what pcStanceIdx() renders for the charId (equal to the seed's for the captured PCs: Crono, Lucca 0x31
-        // in bat8, Frog 0x3B in bat9). sel = the per-charId normal selector $9877 = CD/4007[cid] (sec. 1.3: Crono
-        // 0x00 / Lucca 0x05 / Frog 0x08; Marle's 0x0F is her separate ranged path).
-        int fac = CtBattlePcFacing(w, NULL, k);   // entry law from the staged feet (no host)
-        int stance = pcStanceIdx(cid, fac);
-        int sel = (cid == 1) ? 0x0F : (rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0D4007 + cid)) : -1);
-        printf("renderwram: seat%d cid=%d hp=%d mp=%d namePal=%d pose=$%02X facing=%d stanceIdx=$%02X sel=$%02X\n",
-               k, cid, hp, mp, npal, w[0x9907 + k], fac, stance & 0xFF, sel & 0xFF);
-      }
-      { CtBattleOamEntry be[4];                                  // the bracket as C1/1115 builds it for this seed
-        if (CtBattleBracketBuild(&hh, w, be))
-          printf("renderwram: bracket seat%d origin=(%d,%d) corners=(%d,%d)/(%d,%d)/(%d,%d)/(%d,%d)\n",
-                 w[0x95D5], be[0].x, be[0].y, be[0].x, be[0].y, be[1].x, be[1].y, be[2].x, be[2].y, be[3].x, be[3].y);
-        else printf("renderwram: bracket none ($95D5=%02X $9609=%02X)\n", w[0x95D5], w[0x9609]); }
-      // Enemy staging (battle_3pc_lucca_frog.md sec. 3): each staged slot's record ($29BF + 12*slot: rel, prio, id) and its
-      // id-indexed ROM facts (CC/4700 stats and HP, CC/5E00 reward, CC/8B08 AI, CC/6500 name, E4/F600 anim set, whose byte
-      // +4 is the stand/dissolve class). The enemy pose is not drawn into this frame: battle_pose_staging.md.
-      for (int slot = 0; slot < 8; slot++) {
-        const uint8_t* e = w + 0x29BF + slot * 12;
-        int eid = e[5]; if (eid == 0xFF || e[6] != 0) continue;    // FF = empty high-slot; +6!=0 = not staged
-        int ehp = rrom ? (CtRomByte(rrom, 0x400000L, (long)(0x0C4700 + eid * 23)) | (CtRomByte(rrom, 0x400000L, (long)(0x0C4700 + eid * 23 + 1)) << 8)) : -1;
-        const uint8_t* rw2 = rrom ? CtRomPtr(rrom, 0x400000L, 0x0C5E00 + (long)eid * 7, 7) : 0;
-        const uint8_t* as2 = rrom ? CtRomPtr(rrom, 0x400000L, 0x24F600 + (long)eid * 10, 10) : 0;
-        int aip = rrom ? (CtRomByte(rrom, 0x400000L, (long)(0x0C8B08 + eid * 2)) | (CtRomByte(rrom, 0x400000L, (long)(0x0C8B08 + eid * 2 + 1)) << 8)) : -1;
-        char enm[16] = ""; CtBattleEnemyName(eid, enm, sizeof enm);
-        // the general-render resolution for this slot (battle_facing_engine.md sec. 5): seed mode/facing ->
-        // idle window rest pose (the $97D9 cursor-0 law). ded= the id has a dedicated renderer instead.
-        char gen[32] = " gen=ded";
-        if (eid != 0x92 && eid != 0x5E) {
-          uint8_t ps[8]; int md = w[0x974A + slot], fc = w[0x96DE + slot] & 3;
-          if (md == 0xFF) md = 0;
-          if (CtBattleEnemyIdleWin(eid, md, fc, ps, NULL))
-            snprintf(gen, sizeof gen, " gen=$%02X/m%d/f%d", ps[0], md, fc);
-          else snprintf(gen, sizeof gen, " gen=none");
-        }
-        printf("renderwram: enemy slot%d id=$%02X rel=(%d,%d) prio=%d HP=%d dissolve=%d XP=%d G=%d TP=%d ai=$CC%04X ai0=%02X%02X%02X%02X name='%s'%s\n",
-               slot, eid, e[0], e[1], e[4], ehp, as2 ? as2[4] : -1,
-               rw2 ? (rw2[0] | (rw2[1] << 8)) : -1, rw2 ? (rw2[2] | (rw2[3] << 8)) : -1, rw2 ? rw2[6] : -1,
-               aip & 0xFFFF, rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF))) : 0, rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF) + 1)) : 0,
-               rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF) + 2)) : 0, rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF) + 3)) : 0, enm, gen);
-      }
-      uint32_t rfnv = 2166136261u;
-      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) rfnv = (rfnv ^ rfb[i]) * 16777619u;
-      printf("renderwram: fnv=%08X\n", rfnv);
-      { const char* op = getenv("CT_BATTLE_RENDEROUT");
-        if (op) { FILE* of = fopen(op, "wb");
-                  if (of) { uint32_t wh[2] = { (uint32_t)CAMW, (uint32_t)CAMH }; fwrite(wh, 4, 2, of);
-                            fwrite(rfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); } } }
-      free(rfb); free(w);
-      return 0;
+      return fieldModeRenderWram(fm, rw);   // the CT_BATTLE_RENDERWRAM headless mode (moved out of main() unchanged, D8)
     }
   }
 
@@ -7503,78 +7248,7 @@ int main(int argc, char** argv) {
   // $7F:0400, installed by C2/04F7; its op $09s spawn the rest) on the port's VM and compare what it builds with the
   // capture. sequence_table.md 9.4.
   if (getenv("CT_OWBOOTSTRAP") && fm->haveWorld) {
-    int wid = atoi(getenv("CT_OWBOOTSTRAP"));
-    if (!worldInit(&fm->assets, &fm->wd, wid)) { printf("owboot: world %d did not load\n", wid); return 1; }
-    memset(fm->wd.wram + OWOBJ_BASE, 0, OWOBJ_END - OWOBJ_BASE);
-    uint8_t* B0 = fm->wd.wram + 0x0C30;                     // C2/048A's scan starts at $0C30, not $0B30
-    B0[0] = (uint8_t)(OWOBJ_CLASS_VM & 0xFF); B0[1] = (uint8_t)(OWOBJ_CLASS_VM >> 8);
-    B0[OWOBJ_PC] = 0x00; B0[OWOBJ_PC + 1] = 0x04; B0[OWOBJ_PC + 2] = 0x7F;
-    // Note: the bootstrap scripts branch on WRAM: world 0's third op is `27 04 01 80` ("if ($0104 & $80) == 0
-    // jump"), and $0104 is the arrival-flags cell, so the set built depends on the entry state.
-    // CT_OWBOOTSTRAP_ARRIVAL varies it.
-    if (getenv("CT_OWBOOTSTRAP_ARRIVAL"))
-      fm->wd.wram[0x0104] = (uint8_t)strtol(getenv("CT_OWBOOTSTRAP_ARRIVAL"), NULL, 16);
-    printf("owboot: $0104 = %02X\n", fm->wd.wram[0x0104]);
-    // worldInit copies sixteen bytes to $1B9B..$1BAA. The bootstrap scripts test $1BAB, one past the end, so
-    // print the span and its neighbour.
-    printf("owboot: $1B9B =");
-    for (int k = 0; k < 18; k++) printf(" %02X", fm->wd.wram[0x1B9B + k]);
-    printf("   ($1BAB = %02X)\n", fm->wd.wram[0x1BAB]);
-    printf("owboot: $7F:0400 =");
-    for (int k = 0; k < 12; k++) printf(" %02X", fm->wd.wram[0x10400 + k]);
-    printf("\n");
-    int nfr = getenv("CT_OWBOOTSTRAP_FRAMES") ? atoi(getenv("CT_OWBOOTSTRAP_FRAMES")) : 16;
-    for (int f = 0; f < nfr; f++) {
-      CtWorldDrawListReset(fm->wd.wram);
-      CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
-    }
-    // Compared with the oracle: objSnap is the capture the world asset was packed from, so its class per slot is what the
-    // cartridge built for the same entry. The bootstrap slot $0C30 is skipped; the palette-row classes $1DD4 and $1E38
-    // depend on where in their cycle the capture was taken, print as `cycle` and stay out of the counts (CT_OWPALTRACE
-    // checks them). ow_objvm.md.
-#define OWBOOT_CYCLE(c) ((c) == 0x1DD4 || (c) == 0x1E38)
-    int live = 0, same = 0, diff = 0;
-    for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-      const uint8_t* B = fm->wd.wram + b;
-      const uint8_t* S = fm->wd.objSnap + (b - OWOBJ_BASE);
-      unsigned cls = B[0] | (B[1] << 8), scls = S[0] | (S[1] << 8);
-      if (OWBOOT_CYCLE(cls)) cls = 0;
-      if (OWBOOT_CYCLE(scls)) scls = 0;
-      if (!cls && !scls) {
-        if (B[0] | B[1] | S[0] | S[1])
-          printf("owboot: +%04X built=%04X oracle=%04X cycle\n", b, B[0] | (B[1] << 8), S[0] | (S[1] << 8));
-        continue;
-      }
-      live += cls ? 1 : 0;
-      const char* tag = (b == 0x0C30) ? "boot" : (cls == scls ? "ok" : "DIFF");
-      if (b != 0x0C30) { if (cls == scls) same++; else diff++; }
-      printf("owboot: +%04X built=%04X oracle=%04X pc=%04X %s\n", b, cls, scls,
-             B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8), tag);
-    }
-    // ...and the same comparison slot-blind: placement depends on the order C2/048A's first-fit hands out blocks
-    // (how the spawns interleave across frames), so the set of objects built is the stronger check.
-    { uint16_t bc[64], oc[64]; int bn = 0, on = 0;
-      for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-        if (b == 0x0C30) continue;                     // the bootstrap slot, excluded on both sides as above
-        const uint8_t* B = fm->wd.wram + b;                //   (here it may also have died through op $52)
-        const uint8_t* S = fm->wd.objSnap + (b - OWOBJ_BASE);
-        unsigned c1 = B[0] | (B[1] << 8), c2 = S[0] | (S[1] << 8);
-        if (c1 && !OWBOOT_CYCLE(c1)) bc[bn++] = (uint16_t)c1;
-        if (c2 && !OWBOOT_CYCLE(c2)) oc[on++] = (uint16_t)c2;
-      }
-      for (int i = 1; i < bn; i++) { uint16_t v = bc[i]; int j = i - 1;
-        while (j >= 0 && bc[j] > v) { bc[j + 1] = bc[j]; j--; } bc[j + 1] = v; }
-      for (int i = 1; i < on; i++) { uint16_t v = oc[i]; int j = i - 1;
-        while (j >= 0 && oc[j] > v) { oc[j + 1] = oc[j]; j--; } oc[j + 1] = v; }
-      int setSame = (bn == on);
-      for (int i = 0; setSame && i < bn; i++) if (bc[i] != oc[i]) setSame = 0;
-      printf("owboot: world %d SET %s -- %d built, %d in the capture\n",
-             wid, setSame ? "MATCHES the oracle" : "DIFFERS from the oracle", bn, on);
-    }
-    printf("owboot: world %d after %d frames -- %d live, %d slot(s) match the oracle, %d differ\n",
-           wid, nfr, live, same, diff);
-#undef OWBOOT_CYCLE
-    return diff ? 1 : 0;
+    return fieldModeOwBootstrap(fm);   // the CT_OWBOOTSTRAP headless mode (moved out of main() unchanged, D8)
   }
   if (getenv("CT_OWBOAT_SHOT") && fm->haveWorld && (g_owObjFromCapture = 1) && worldInit(&fm->assets, &fm->wd, 0)) {
     // These two fixtures enter the world without a location change, which the ROM never does: C0/0066 dispatches
@@ -13904,6 +13578,350 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// main()'s frame loop, the block under `if (fm->sprTest)`: moved out unchanged (D8).
+static int fieldModeSprTest(FieldMain* fm) {
+  // --sprtest: for every charId, the menu standing sprite the host composes and where it lands: sprite asset,
+  // assembly frame, opaque crop and the placed box under both anchors. The regression check's expected boxes
+  // come from oracle --peek captures (see the block above mBlitSprAnchored in menu.c); Robo, Ayla and Magus
+  // come from spliced states, as no fixture has them in the active party.
+  CtMenuHost sh; memset(&sh, 0, sizeof sh);
+  for (int c = 0; c < 7; c++) sh.partySpr[c] = mnPartySpr[c];
+  for (int c = 0; c < 7; c++) {
+    uint32_t al3 = 0; const uint8_t* an3 = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)c, &al3);
+    const uint8_t* bl = mnPartySpr[c];
+    printf("sprtest: char=%d %-5s spr=%d frame=%d", c, CtGetName(c), c, (an3 && al3 >= 5) ? an3[3] : -1);
+    if (!bl) { printf(" NO ART\n"); continue; }
+    printf(" blob=%dx%d", bl[0], bl[1]);
+    for (int panel = 0; panel < 3; panel++) {
+      int fy, fx, x0, x1, y0, y1;
+      CtMenuFormGeom(panel, NULL, &fy, &fx);
+      if (CtMenuSprBox(&sh, c, fx, fy, &x0, &x1, &y0, &y1))
+        printf(" form%d=%d..%d,%d..%d", panel, x0, x1, y0, y1);
+    }
+    { int x0, x1, y0, y1;
+      if (CtMenuSprBox(&sh, c, 28, 56, &x0, &x1, &y0, &y1))
+        printf(" tech0=%d..%d,%d..%d", x0, x1, y0, y1); }
+    printf("\n");
+  }
+  return 0;
+}
+
+// main()'s frame loop, the block under `if (rw)`: moved out unchanged (D8).
+static int fieldModeRenderWram(FieldMain* fm, const char* rw) {
+  FILE* wf = fopen(rw, "rb");
+  uint8_t* w = wf ? (uint8_t*)calloc(1, 0x20000) : NULL;
+  if (w && fread(w, 1, 0x20000, wf) != 0x20000) { free(w); w = NULL; }
+  if (wf) fclose(wf);
+  if (!w) { printf("renderwram: FAIL (cannot read 128KB wram '%s')\n", rw); return 2; }
+  { const char* sa = getenv("CT_BATTLE_RENDER_SETACT");        // force a seat active (driven-state fixture)
+    if (sa) { int seat = atoi(sa) & 3; w[0x95D5] = (uint8_t)seat; w[0x95DC + seat] = 0;   // $95DC,seat = the menu LINE
+              if (w[0xA6D9 + seat] == 0xFF) w[0xA6DE]++;                            //   cursor (0=Att default)
+              w[0xA6D9 + seat] = (uint8_t)seat; w[0x9609] = 0;
+              // ...and what the ROM does in answer: the queue head is that seat (C1/058A `$95D5 = $A6D9[$A6DD]`,
+              // reached by C1/1224's L/R cycle) and the rebuild lays its command window into the frame rows
+              // (C1/081E). The cartridge's own state (bat9_lake + Right x3, f189): $A6D9 = 00 FF 02, $95D5 = 02.
+              w[0xA6DD] = (uint8_t)seat; CtBattleHudChromeRebuild(w); } }
+  CtBattleHost hh; memset(&hh, 0, sizeof hh);
+  // The ladder's per-seat pose is an index, and 0 is a valid one -- a memset-0 host would publish
+  // pose 0 for every seat and paint it over the idle stance. Same reason fxKnockTarget/mvPendAtk/
+  // fxAtkPose are re-armed to -1 below.
+  for (int seat = 0; seat < 3; seat++) { hh.pcLadderPose[seat] = -1; hh.pcLadderWin[seat] = -1; }
+  hh.mem = w; hh.glb = w + 0x10000; hh.frames = 400;          // past CT_BATTLE_COMBAT_LIVE_F (82) + every gate
+  hh.renderFramesAbs = 1;                                      // (no boot ran: CtBattleRenderClock reads hh.frames as is)
+  // CT_BATTLE_RENDERFRAME=<n>: render the seed at module frame n instead of 400, to reach the frame-count
+  // gates (CT_BATTLE_COMBAT_LIVE_F = 82, the idle cycles, the bracket pulse). Below 82 the pre-combat baked
+  // stance layer draws.
+  { const char* rf = getenv("CT_BATTLE_RENDERFRAME"); if (rf) hh.frames = atoi(rf); }
+  // CT_BATTLE_RENDER_VICTORYHOLD=<n>: put the seed in the victory state at hold frame n: arm the pose-window
+  // ladder as C1/8186 -> C1/356D does (window +0x28) and tick its stepper n times, through the same
+  // CtBattlePcLadderArm/Tick the battle loop calls. A mid-battle seed cannot reach the victory arm otherwise.
+  { const char* vh = getenv("CT_BATTLE_RENDER_VICTORYHOLD");
+    if (vh) { int n = atoi(vh); hh.victoryHold = n > 0 ? n : 1;
+              CtBattlePcLadderArm(&hh, 0x28, 0);
+              for (int t = 0; t < hh.victoryHold; t++) CtBattlePcLadderTick(&hh); } }
+  for (int k = 0; k < 16; k++) { hh.palK[k] = -1; hh.palKind[k] = 0; }   // the live CGRAM page = the base page (0 would be black)
+  // The rest of what the battle NMI and the boot leave in the host comes from the seed, not from zeros: the
+  // per-combatant OBJ palette bytes are the ROM's $9888 (default) / $993C (live), and the CGRAM is the live
+  // page CF/E3C0 uploads ($7E:2200).
+  for (int i = 0; i < 11; i++) { BT_OBJPALDEF(&hh, i) = w[0x9888 + i]; BT_OBJPAL(&hh, i) = w[0x993C + i]; }
+  // The three PC bytes are not seed state at all: CC/E6F8 stores 0A/0C/0E unconditionally, by seat, and a seed
+  // captured before the boot (gato_t0: $9888 = 80 ..) would otherwise hand every seat slot 0.
+  for (int i = 0; i < 3; i++) { BT_OBJPALDEF(&hh, i) = (uint8_t)(0x0A + 2 * i); if (w[0x993C + i] != 0x08) BT_OBJPAL(&hh, i) = BT_OBJPALDEF(&hh, i); }
+  memcpy(hh.fxCgram, w + 0x2200, sizeof hh.fxCgram);
+  // ...as the NMI shipped it: CF/E5AA writes the bracket's grey after the upload, so the picture of the seed's frame
+  // carries the previous step (oracle gato_cyclone f392: $A4EF = 1F, WRAM $233C = D1:5980[1F], PPU = D1:5980[1E]).
+  // A seed whose counter is not a running one (a pre-battle image) is left as it is.
+  { long rl = 0; const uint8_t* rr0 = CtBattleRom(&rl);
+    int a = w[0xA4EF];
+    if (rr0 && a < 0x3E && rl > 0x115980 + 2 * 0x3E) {
+      int m = w[0xA101] ? (w[0x9F46] ^ 0x08) : w[0x9F46];
+      int c = ((m & 0x08) ? 0x1BC : 0x13C);                   // $23BC / $233C in the page
+      int pa = (a == 0) ? 0x3D : a - 1;
+      hh.fxCgram[c] = CtRomByte(rr0, 0x400000L, (long)(0x115980 + pa * 2)); hh.fxCgram[c + 1] = CtRomByte(rr0, 0x400000L, (long)(0x115980 + pa * 2 + 1));
+    } }
+  hh.fxKnockTarget = -1; hh.mvPendAtk = -1; hh.fxAtkPose = -1;   // inert action state (mvInited=0 -> the
+                                                                 //   general enemy render reads the seed's
+                                                                 //   own $974A/$96DE, facing_engine sec. 5)
+  uint8_t* rfb = (uint8_t*)calloc((size_t)CAMW * CAMH, 3);    // black bg (combatant + HUD surface only)
+  const uint8_t* rrom = CtBattleRom(NULL);
+  // CT_BATTLE_IDLETRACE: before the render, run the idle-tick cursor walk (battle.c battleIdleWalk) from the seed's own
+  // walk state for CT_BATTLE_IDLESWEEP frames (default 682); CT_BATTLE_WALKTRACE prints every commit/tick/defer. The
+  // phase is the seed's $E5 (1 = the CPU in the idle tick's first wait, 0 = its second). battle_3pc_lucca_frog.md.
+  if (getenv("CT_BATTLE_IDLETRACE")) {
+    const char* sv = getenv("CT_BATTLE_IDLESWEEP"); int sw = sv ? atoi(sv) : 682;
+    CtBattleIdleSeed(&hh, w);
+    for (int sf = 1; sf <= sw; sf++) { hh.frames = sf; CtBattleIdleStep(&hh); }
+    hh.frames = 400;
+  }
+  // CT_BATTLE_MVSWEEP=<n>: the same plus the mover: seed every per-slot mover byte from the WRAM
+  // (CtBattleMoverSeed) and step the mode machine and the mover n frames with the idle walk; CT_BATTLE_MVTRACE
+  // prints every phase step. The live feet compare with --monitor "7E1D0C:11,7E1D23:11,7E9737:8,7E98A7:8" on
+  // the same state until the oracle's AI arms a new mode (this host runs no AI).
+  { const char* mv = getenv("CT_BATTLE_MVSWEEP");
+    if (mv) {
+      int sw = atoi(mv);
+      CtBattleIdleSeed(&hh, w); CtBattleMoverSeed(&hh, w);
+      for (int sf = 1; sf <= sw; sf++) { hh.frames = sf; CtBattleIdleStep(&hh); CtBattleMoveStep(&hh); }
+      hh.frames = 400;
+    } }
+  battleCombatantsRender(rfb, w, &hh);                            // every combatant layer, in the ROM's
+                                                              //   OAM order (the seed's own $1D23 Y sort)
+  battleBracketRender(rfb, w, &hh);                           // active-PC selection bracket (foot-anchored)
+  // CT_BATTLE_RENDER_RESULTLINE=<kind>:<val>: stage one victory reward line with its box in the held phase and
+  // draw it where the interactive compose does, before the HUD strip, so the strip's overlap in a strip-top
+  // battle shows. Host fields only; the line's cadence stays battle.c's.
+  { const char* rlv = getenv("CT_BATTLE_RENDER_RESULTLINE");
+    if (rlv) { int kind = 0, val = 9; sscanf(rlv, "%d:%d", &kind, &val);
+               hh.resultKind[0] = (uint8_t)kind; hh.resultVal[0] = val; hh.resultN = 1;
+               hh.resultLine = 0; hh.resultPhase = 1; hh.resultPhaseT = 0;
+               hh.victoryHold = CT_BATTLE_VICTORY_CELEBRATE;
+               CtBattleResultLineText(&hh, 0);                 // (the line's text into the strip, as the machine's post)
+               long rrl = 0; (void)CtBattleRom(&rrl);
+               battleResultsRender(rfb, &hh, fm->font, rrom, rrl); } }
+  int rphase = (w[0x95D5] < 3) ? 1 : 0;
+  { const char* bp = getenv("CT_BATTLEHUD_PHASE"); if (bp) rphase = atoi(bp); }
+  // The iris band, read back from the pixels: snapshot the frame, draw the strip, and report which renderY
+  // rows changed. That is the band $CA1E/$CA1F describe, measured rather than restated.
+  uint8_t* pre = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);
+  if (pre) memcpy(pre, rfb, (size_t)CAMW * CAMH * 3);
+  CtBattleHudRender(rfb, w, NULL);                           // a WRAM fixture: the image its NMI would upload
+  if (pre) {
+    int btop = -1, bbot = -1;
+    for (int y = 0; y < CAMH; y++)
+      if (memcmp(pre + (size_t)y * CAMW * 3, rfb + (size_t)y * CAMW * 3, (size_t)CAMW * 3)) {
+        if (btop < 0) btop = y;
+        bbot = y;
+      }
+    char bb[24];
+    if (btop < 0) snprintf(bb, sizeof bb, "none");
+    else          snprintf(bb, sizeof bb, "%d..%d(%d)", btop, bbot, bbot - btop + 1);
+    printf("renderwram: hudband $CA1E=$%02X $CA1F=%d rows=%s\n", w[0xCA1E], w[0xCA1F], bb);
+    free(pre);
+  }
+  printf("renderwram: phase=%d act=$%02X box2=%d\n", rphase, w[0x95D5],
+         (rphase && w[0xA6DB] != 0xFF) ? 1 : 0);
+  // Window origins, read back from the pixels. Every window here draws an unbroken white line on its second
+  // row only, so each row with a >= 100 px white run marks a window top (row - 1), and the run length says
+  // which: 147 = the HUD strip (boxes x2..253 with bevels), 249 = the results/message box. The list covers the
+  // strip's per-battle side ($7E:2989 bit 1 -> g_bhudStripDy) and the message box's opposite side.
+  { char runs[128]; int n = 0; runs[0] = 0;
+    for (int y = 0; y < CAMH; y++) {
+      int run = 0, best = 0;
+      for (int x = 0; x < CAMW; x++) {
+        const uint8_t* p = rfb + ((size_t)y * CAMW + x) * 3;
+        if (p[0] == 255 && p[1] == 255 && p[2] == 255) { if (++run > best) best = run; }
+        else run = 0;
+      }
+      if (best >= 100 && n < (int)sizeof runs - 16)
+        n += snprintf(runs + n, sizeof runs - n, "%s%d:%d", n ? "," : "", y - 1, best);
+    }
+    printf("renderwram: hud $2989=$%02X bit1=%d windows=[%s]\n",
+           w[0x2989], (w[0x2989] >> 1) & 1, runs); }
+  // The message band, read back from the pixels: its height (the preset entry's cnt = $18) and two interior
+  // rows of its colour ramp at a text-free column.
+  { int top = -1, bot = -1;
+    for (int y = 1; y < CAMH && top < 0; y++) {            // the message box's own white border row
+      int run = 0, best = 0;
+      for (int x = 0; x < CAMW; x++) { const uint8_t* p = rfb + ((size_t)y * CAMW + x) * 3;
+        if (p[0] == 255 && p[1] == 255 && p[2] == 255) { if (++run > best) best = run; } else run = 0; }
+      if (best >= 240) top = y - 1;
+    }
+    if (top >= 0) {
+      bot = top;
+      for (int y = top; y < CAMH && g_bBoxRow[y]; y++) bot = y;   // ...down the rows the window drew (its last
+                                                           //  lines are the subtract's black: no pixel tells them)
+      // Rows 3, 13 and 16 are the oracle's samples (battle_results_band.md); rows 19 and 20 are the two the lifted
+      // window could not reach (the field band had clipped them), now the frame's own colours through the math.
+      const uint8_t* q3 = rfb + ((size_t)(top + 3) * CAMW + 210) * 3;
+      const uint8_t* q13 = rfb + ((size_t)(top + 13) * CAMW + 210) * 3;
+      const uint8_t* q16 = rfb + ((size_t)(top + 16) * CAMW + 210) * 3;
+      const uint8_t* q19 = rfb + ((size_t)(top + 19) * CAMW + 210) * 3;
+      const uint8_t* q20 = rfb + ((size_t)(top + 20) * CAMW + 210) * 3;
+      printf("renderwram: msgbox=%d..%d(%d) row3=%d,%d,%d row13=%d,%d,%d row16=%d,%d,%d row19=%d,%d,%d row20=%d,%d,%d\n", top, bot,
+             bot - top + 1, q3[0] >> 3, q3[1] >> 3, q3[2] >> 3, q13[0] >> 3, q13[1] >> 3, q13[2] >> 3,
+             q16[0] >> 3, q16[1] >> 3, q16[2] >> 3, q19[0] >> 3, q19[1] >> 3, q19[2] >> 3, q20[0] >> 3, q20[1] >> 3, q20[2] >> 3);
+      // Where the text sits inside the band, from the pixels, relative to the band top so one signature holds
+      // at both band positions: the pen starts at $0234 = 8 (C2/57DF; C2/5DE7 / C2/5E02 use $0234 as pixel X)
+      // and the glyph cell tops out at band row 6 (oracle forest_battle_3hetake line 1: ink x 8..154 over
+      // renderY 14..23 with the band at 8; bat4_lake: the same x over 190..199 with the band at 184).
+      { int tx0 = 1 << 30, tx1 = -1, td0 = -1, td1 = -1;
+        for (int y = top; y <= bot; y++) {
+          int run = 0, best = 0, lo = 1 << 30, hi = -1, n2 = 0;
+          for (int x = 0; x < CAMW; x++) {
+            const uint8_t* p2 = rfb + ((size_t)y * CAMW + x) * 3;
+            if (p2[0] > 240 && p2[1] > 240 && p2[2] > 240) {
+              if (x < lo) lo = x;
+              if (x > hi) hi = x;
+              n2++;
+              if (++run > best) best = run;
+            } else run = 0;
+          }
+          // A >= 100 px run is the window's white border row; n2 < 4 is the single-pixel corner highlight at
+          // x=4 that the oracle has too (chrome, not text; the oracle's text rows all carry >= 4 lit pixels).
+          if (hi < 0 || best >= 100 || n2 < 4) continue;
+          if (lo < tx0) tx0 = lo;
+          if (hi > tx1) tx1 = hi;
+          if (td0 < 0) td0 = y - top;
+          td1 = y - top;
+        }
+        if (tx1 < 0) printf("renderwram: msgtext=none\n");
+        else printf("renderwram: msgtext=x%d..%d dy=%d..%d\n", tx0, tx1, td0, td1); }
+    } else printf("renderwram: msgbox=none\n");
+  }
+  for (int k = 0; k < 3; k++) {                               // sec. 2.1/2.2: the 3 party rows (name/HP/palette)
+    if (w[0x2980 + k] & 0x80) { printf("renderwram: seat%d ABSENT\n", k); continue; }
+    int cid = w[0x2980 + k] & 7, rbase = 0x5E2D + k * 0x80;
+    int hp = w[rbase + 3] | (w[rbase + 4] << 8), mp = w[rbase + 7] | (w[rbase + 8] << 8);
+    int npal = (w[0x95D5] == k) ? 2 : 3;
+    // pose = the seed's live $9907[cmb] (the captured idle assembly, battle_3pc_lucca_frog.md sec. 1.4); stance
+    // = what pcStanceIdx() renders for the charId (equal to the seed's for the captured PCs: Crono, Lucca 0x31
+    // in bat8, Frog 0x3B in bat9). sel = the per-charId normal selector $9877 = CD/4007[cid] (sec. 1.3: Crono
+    // 0x00 / Lucca 0x05 / Frog 0x08; Marle's 0x0F is her separate ranged path).
+    int fac = CtBattlePcFacing(w, NULL, k);   // entry law from the staged feet (no host)
+    int stance = pcStanceIdx(cid, fac);
+    int sel = (cid == 1) ? 0x0F : (rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0D4007 + cid)) : -1);
+    printf("renderwram: seat%d cid=%d hp=%d mp=%d namePal=%d pose=$%02X facing=%d stanceIdx=$%02X sel=$%02X\n",
+           k, cid, hp, mp, npal, w[0x9907 + k], fac, stance & 0xFF, sel & 0xFF);
+  }
+  { CtBattleOamEntry be[4];                                  // the bracket as C1/1115 builds it for this seed
+    if (CtBattleBracketBuild(&hh, w, be))
+      printf("renderwram: bracket seat%d origin=(%d,%d) corners=(%d,%d)/(%d,%d)/(%d,%d)/(%d,%d)\n",
+             w[0x95D5], be[0].x, be[0].y, be[0].x, be[0].y, be[1].x, be[1].y, be[2].x, be[2].y, be[3].x, be[3].y);
+    else printf("renderwram: bracket none ($95D5=%02X $9609=%02X)\n", w[0x95D5], w[0x9609]); }
+  // Enemy staging (battle_3pc_lucca_frog.md sec. 3): each staged slot's record ($29BF + 12*slot: rel, prio, id) and its
+  // id-indexed ROM facts (CC/4700 stats and HP, CC/5E00 reward, CC/8B08 AI, CC/6500 name, E4/F600 anim set, whose byte
+  // +4 is the stand/dissolve class). The enemy pose is not drawn into this frame: battle_pose_staging.md.
+  for (int slot = 0; slot < 8; slot++) {
+    const uint8_t* e = w + 0x29BF + slot * 12;
+    int eid = e[5]; if (eid == 0xFF || e[6] != 0) continue;    // FF = empty high-slot; +6!=0 = not staged
+    int ehp = rrom ? (CtRomByte(rrom, 0x400000L, (long)(0x0C4700 + eid * 23)) | (CtRomByte(rrom, 0x400000L, (long)(0x0C4700 + eid * 23 + 1)) << 8)) : -1;
+    const uint8_t* rw2 = rrom ? CtRomPtr(rrom, 0x400000L, 0x0C5E00 + (long)eid * 7, 7) : 0;
+    const uint8_t* as2 = rrom ? CtRomPtr(rrom, 0x400000L, 0x24F600 + (long)eid * 10, 10) : 0;
+    int aip = rrom ? (CtRomByte(rrom, 0x400000L, (long)(0x0C8B08 + eid * 2)) | (CtRomByte(rrom, 0x400000L, (long)(0x0C8B08 + eid * 2 + 1)) << 8)) : -1;
+    char enm[16] = ""; CtBattleEnemyName(eid, enm, sizeof enm);
+    // the general-render resolution for this slot (battle_facing_engine.md sec. 5): seed mode/facing ->
+    // idle window rest pose (the $97D9 cursor-0 law). ded= the id has a dedicated renderer instead.
+    char gen[32] = " gen=ded";
+    if (eid != 0x92 && eid != 0x5E) {
+      uint8_t ps[8]; int md = w[0x974A + slot], fc = w[0x96DE + slot] & 3;
+      if (md == 0xFF) md = 0;
+      if (CtBattleEnemyIdleWin(eid, md, fc, ps, NULL))
+        snprintf(gen, sizeof gen, " gen=$%02X/m%d/f%d", ps[0], md, fc);
+      else snprintf(gen, sizeof gen, " gen=none");
+    }
+    printf("renderwram: enemy slot%d id=$%02X rel=(%d,%d) prio=%d HP=%d dissolve=%d XP=%d G=%d TP=%d ai=$CC%04X ai0=%02X%02X%02X%02X name='%s'%s\n",
+           slot, eid, e[0], e[1], e[4], ehp, as2 ? as2[4] : -1,
+           rw2 ? (rw2[0] | (rw2[1] << 8)) : -1, rw2 ? (rw2[2] | (rw2[3] << 8)) : -1, rw2 ? rw2[6] : -1,
+           aip & 0xFFFF, rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF))) : 0, rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF) + 1)) : 0,
+           rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF) + 2)) : 0, rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF) + 3)) : 0, enm, gen);
+  }
+  uint32_t rfnv = 2166136261u;
+  for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) rfnv = (rfnv ^ rfb[i]) * 16777619u;
+  printf("renderwram: fnv=%08X\n", rfnv);
+  { const char* op = getenv("CT_BATTLE_RENDEROUT");
+    if (op) { FILE* of = fopen(op, "wb");
+              if (of) { uint32_t wh[2] = { (uint32_t)CAMW, (uint32_t)CAMH }; fwrite(wh, 4, 2, of);
+                        fwrite(rfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); } } }
+  free(rfb); free(w);
+  return 0;
+}
+
+// main()'s frame loop, the block under `if (getenv("CT_OWBOOTSTRAP") && fm->haveWorld)`: moved out unchanged (D8).
+static int fieldModeOwBootstrap(FieldMain* fm) {
+  int wid = atoi(getenv("CT_OWBOOTSTRAP"));
+  if (!worldInit(&fm->assets, &fm->wd, wid)) { printf("owboot: world %d did not load\n", wid); return 1; }
+  memset(fm->wd.wram + OWOBJ_BASE, 0, OWOBJ_END - OWOBJ_BASE);
+  uint8_t* B0 = fm->wd.wram + 0x0C30;                     // C2/048A's scan starts at $0C30, not $0B30
+  B0[0] = (uint8_t)(OWOBJ_CLASS_VM & 0xFF); B0[1] = (uint8_t)(OWOBJ_CLASS_VM >> 8);
+  B0[OWOBJ_PC] = 0x00; B0[OWOBJ_PC + 1] = 0x04; B0[OWOBJ_PC + 2] = 0x7F;
+  // Note: the bootstrap scripts branch on WRAM: world 0's third op is `27 04 01 80` ("if ($0104 & $80) == 0
+  // jump"), and $0104 is the arrival-flags cell, so the set built depends on the entry state.
+  // CT_OWBOOTSTRAP_ARRIVAL varies it.
+  if (getenv("CT_OWBOOTSTRAP_ARRIVAL"))
+    fm->wd.wram[0x0104] = (uint8_t)strtol(getenv("CT_OWBOOTSTRAP_ARRIVAL"), NULL, 16);
+  printf("owboot: $0104 = %02X\n", fm->wd.wram[0x0104]);
+  // worldInit copies sixteen bytes to $1B9B..$1BAA. The bootstrap scripts test $1BAB, one past the end, so
+  // print the span and its neighbour.
+  printf("owboot: $1B9B =");
+  for (int k = 0; k < 18; k++) printf(" %02X", fm->wd.wram[0x1B9B + k]);
+  printf("   ($1BAB = %02X)\n", fm->wd.wram[0x1BAB]);
+  printf("owboot: $7F:0400 =");
+  for (int k = 0; k < 12; k++) printf(" %02X", fm->wd.wram[0x10400 + k]);
+  printf("\n");
+  int nfr = getenv("CT_OWBOOTSTRAP_FRAMES") ? atoi(getenv("CT_OWBOOTSTRAP_FRAMES")) : 16;
+  for (int f = 0; f < nfr; f++) {
+    CtWorldDrawListReset(fm->wd.wram);
+    CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
+  }
+  // Compared with the oracle: objSnap is the capture the world asset was packed from, so its class per slot is what the
+  // cartridge built for the same entry. The bootstrap slot $0C30 is skipped; the palette-row classes $1DD4 and $1E38
+  // depend on where in their cycle the capture was taken, print as `cycle` and stay out of the counts (CT_OWPALTRACE
+  // checks them). ow_objvm.md.
+#define OWBOOT_CYCLE(c) ((c) == 0x1DD4 || (c) == 0x1E38)
+  int live = 0, same = 0, diff = 0;
+  for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
+    const uint8_t* B = fm->wd.wram + b;
+    const uint8_t* S = fm->wd.objSnap + (b - OWOBJ_BASE);
+    unsigned cls = B[0] | (B[1] << 8), scls = S[0] | (S[1] << 8);
+    if (OWBOOT_CYCLE(cls)) cls = 0;
+    if (OWBOOT_CYCLE(scls)) scls = 0;
+    if (!cls && !scls) {
+      if (B[0] | B[1] | S[0] | S[1])
+        printf("owboot: +%04X built=%04X oracle=%04X cycle\n", b, B[0] | (B[1] << 8), S[0] | (S[1] << 8));
+      continue;
+    }
+    live += cls ? 1 : 0;
+    const char* tag = (b == 0x0C30) ? "boot" : (cls == scls ? "ok" : "DIFF");
+    if (b != 0x0C30) { if (cls == scls) same++; else diff++; }
+    printf("owboot: +%04X built=%04X oracle=%04X pc=%04X %s\n", b, cls, scls,
+           B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8), tag);
+  }
+  // ...and the same comparison slot-blind: placement depends on the order C2/048A's first-fit hands out blocks
+  // (how the spawns interleave across frames), so the set of objects built is the stronger check.
+  { uint16_t bc[64], oc[64]; int bn = 0, on = 0;
+    for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
+      if (b == 0x0C30) continue;                     // the bootstrap slot, excluded on both sides as above
+      const uint8_t* B = fm->wd.wram + b;                //   (here it may also have died through op $52)
+      const uint8_t* S = fm->wd.objSnap + (b - OWOBJ_BASE);
+      unsigned c1 = B[0] | (B[1] << 8), c2 = S[0] | (S[1] << 8);
+      if (c1 && !OWBOOT_CYCLE(c1)) bc[bn++] = (uint16_t)c1;
+      if (c2 && !OWBOOT_CYCLE(c2)) oc[on++] = (uint16_t)c2;
+    }
+    for (int i = 1; i < bn; i++) { uint16_t v = bc[i]; int j = i - 1;
+      while (j >= 0 && bc[j] > v) { bc[j + 1] = bc[j]; j--; } bc[j + 1] = v; }
+    for (int i = 1; i < on; i++) { uint16_t v = oc[i]; int j = i - 1;
+      while (j >= 0 && oc[j] > v) { oc[j + 1] = oc[j]; j--; } oc[j + 1] = v; }
+    int setSame = (bn == on);
+    for (int i = 0; setSame && i < bn; i++) if (bc[i] != oc[i]) setSame = 0;
+    printf("owboot: world %d SET %s -- %d built, %d in the capture\n",
+           wid, setSame ? "MATCHES the oracle" : "DIFFERS from the oracle", bn, on);
+  }
+  printf("owboot: world %d after %d frames -- %d live, %d slot(s) match the oracle, %d differ\n",
+         wid, nfr, live, same, diff);
+#undef OWBOOT_CYCLE
+  return diff ? 1 : 0;
 }
 
 // main()'s frame loop, the block under `for (int i = 0; i < fm->nact && fm->n < 78; i++)`: moved out unchanged (D8).
