@@ -11,6 +11,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Options
+- "The display's" widescreen carries the per-line effects into the field's extra lines: the iris, the windows, the colour
+  math and BG3's line-by-line scroll (a wave) go on above and below the view, each line taking the nearest game line's
+  rule (ROADMAP X13 R4).
 - "The display's" widescreen draws the objects in the field's extra lines too: a sprite crossing the view's top or
   bottom edge goes on whole, and the people above and below the view are there (ROADMAP X13 R3).
 - "The display's" widescreen draws the field's extra lines: above and below the game's 224 the room's map goes on, the

@@ -282,9 +282,13 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   animated by its own playback, and nothing is written. Its halves' priorities ($0C00 / $0C01) meet the map as in the
   view: a priority-0/1 half under BG1/BG2 where the bake's level says so, BG1/BG2's priority tiles and BG3's
   priority-1 pixels over a sprite unless a priority-3 half is in front. `CT_TALL_NOOBJ` (measurement) leaves them out.
-- *Not yet:* the per-line effects (R4:
-  a frame with the iris, the colour window or BG3's line scroll on has black extra lines; the wipe's curtain takes its
-  nearest line's columns); the fights, the world map, the menus and the special sequences (R5-R6: black above and
+- *The per-line effects* (R4, 2026-12-13): each extra line takes the entry of the game's line nearest to it, as the
+  sides take the nearest column's. The iris and window 1 (BG1/BG2, BG3): the window's picture inside its nearest line's
+  span, so the iris goes on as a band of the same width; the colour window and its math: the nearest line's span, on
+  the map's pixels and the objects over them (none past a room's edge); BG3's line scroll: the scene's table extended
+  past 224 (`CtFieldSceneSetBg3Rows`, up to 448 lines), so a wave goes on; the wipe's curtain: its nearest line's
+  columns. `CT_TALL_NOFX` (measurement) draws the extra lines without these rules.
+- *Not yet:* the fights, the world map, the menus and the special sequences (R5-R6: black above and
   below). The frames between draw the extra lines at the game frame's place.
 
 (`tools/display_tall_cmp.py`, the check `display-extra-lines-show-the-room`.)

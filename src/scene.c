@@ -559,7 +559,8 @@ typedef struct {
   int animFrame;                           // last frame applied to chips12/pal
   uint8_t* bakeMain;                       // the last bake's main screen before the colour math (CtFieldSceneMainScreen)
   uint8_t* bakeMainLvl; uint8_t* bakeSubLvl;   // ...and each screen's top BG pixel against the sprites (CtFieldSceneObjLevels)
-  int16_t l3RowDx[240]; int l3RowN, l3RowY0;   // BG3's scroll a line at a time (CtFieldSceneSetBg3Rows), 0 rows = none
+  int16_t l3RowDx[448]; int l3RowN, l3RowY0;   // BG3's scroll a line at a time (CtFieldSceneSetBg3Rows), 0 rows = none (448: the
+                                              //   display's taller picture, a mod, up to 447 lines)
   int16_t l2LineH[224], l2LineV[224]; int l2LineOn, l2Narrow;   // BG2's (CtFieldSceneSetBg2Lines): its tilemap's pixel under each line's first
   uint8_t* bakeSub; uint8_t* bakeSubCov;   // ...and its sub screen (pixels, layer bits; NULL with no sub screen) and the
   int bakeBlend, bakeSubOp, bakeHalf;      //   math the bake applied with it (CtFieldSceneScreens)
