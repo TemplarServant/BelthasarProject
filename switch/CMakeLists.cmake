@@ -22,7 +22,10 @@ pkg_check_modules(SDL2 REQUIRED sdl2)
 set(CT_NX_VERSION "0.0.0-dev" CACHE STRING "The version the homebrew menu shows (a release tag sets it)")
 option(CT_NX_NXLINK "Send stdout/stderr to nxlink -s instead of latest.log (a debug build)" OFF)
 
-add_executable(Belthasar ${CT_FIELD_SRC} src/nx.c src/datapack.c src/tables/tables_storage.c)
+# The desktop's crash report (src/crash_report.c) needs POSIX signals the Switch lacks: a stand-in with no-ops.
+set(CT_NX_SRC ${CT_FIELD_SRC})
+list(REMOVE_ITEM CT_NX_SRC src/crash_report.c)
+add_executable(Belthasar ${CT_NX_SRC} src/crash_report_nx.c src/nx.c src/datapack.c src/tables/tables_storage.c)
 target_include_directories(Belthasar PRIVATE src ${SDL2_INCLUDE_DIRS} snes)
 target_compile_definitions(Belthasar PRIVATE CT_DATAFREE)
 target_compile_definitions(Belthasar PRIVATE CT_XLAT_NO_GWARP)        # the gate warp is native (src/seq_gwarp.c)
