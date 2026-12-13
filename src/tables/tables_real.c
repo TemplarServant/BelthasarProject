@@ -2,7 +2,6 @@
    generated headers themselves (src/data/*.h), for the byte-for-byte proof against a pack
    (tools/gen/tables_proof.py). Builds only where src/data holds the real headers. */
 #include <stddef.h>
-#include "../data/battle_anim.h"
 #include "../data/animeng_e3_gato.h"
 #include "../data/animeng_e3_pc.h"
 #include "../data/animeng_e4_gato.h"
@@ -84,10 +83,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctAtbSelPatch1", ctAtbSelPatch1, sizeof ctAtbSelPatch1 },
   { "ctAtbSelPen", ctAtbSelPen, sizeof ctAtbSelPen },
   { "ctAtbSelPenN", ctAtbSelPenN, sizeof ctAtbSelPenN },
-  { "ctBattleAnimKf", ctBattleAnimKf, sizeof ctBattleAnimKf },
-  { "ctBattleAnimObj", ctBattleAnimObj, sizeof ctBattleAnimObj },
-  { "ctBattleAnimPal", ctBattleAnimPal, sizeof ctBattleAnimPal },
-  { "ctBattleAnimTiles", ctBattleAnimTiles, sizeof ctBattleAnimTiles },
   { "ctBattleAtanTab", ctBattleAtanTab, sizeof ctBattleAtanTab },
   { "ctBattleDissolveDither", ctBattleDissolveDither, sizeof ctBattleDissolveDither },
   { "ctBattleFaceTab", ctBattleFaceTab, sizeof ctBattleFaceTab },
@@ -112,8 +107,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctCredFont", ctCredFont, sizeof ctCredFont },
   { "ctCredOamPtr", ctCredOamPtr, sizeof ctCredOamPtr },
   { "ctCredText", ctCredText, sizeof ctCredText },
-  { "ctCronoAttackTraj", ctCronoAttackTraj, sizeof ctCronoAttackTraj },
-  { "ctCronoIdleBob", ctCronoIdleBob, sizeof ctCronoIdleBob },
   { "ctEqAyla", ctEqAyla, sizeof ctEqAyla },
   { "ctEqBonusIdx", ctEqBonusIdx, sizeof ctEqBonusIdx },
   { "ctEqBonusSet", ctEqBonusSet, sizeof ctEqBonusSet },
@@ -123,7 +116,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctEqSheetOff", ctEqSheetOff, sizeof ctEqSheetOff },
   { "ctEqStatCap", ctEqStatCap, sizeof ctEqStatCap },
   { "ctEqStatOff", ctEqStatOff, sizeof ctEqStatOff },
-  { "ctGatoIdleTraj", ctGatoIdleTraj, sizeof ctGatoIdleTraj },
   { "ctHetakeAtkTraj", ctHetakeAtkTraj, sizeof ctHetakeAtkTraj },
   { "ctHetakeAttackKf", ctHetakeAttackKf, sizeof ctHetakeAttackKf },
   { "ctHetakeAttackTiles", ctHetakeAttackTiles, sizeof ctHetakeAttackTiles },
@@ -230,15 +222,6 @@ const CtTableReal ctTablesReal[] = {
 const int ctTablesRealCount = (int)(sizeof ctTablesReal / sizeof ctTablesReal[0]);
 typedef struct { const char* name; long long value; } CtDefineReal;
 const CtDefineReal ctDefinesReal[] = {
-  { "CT_ANIM_NOBJ", (long long)(CT_ANIM_NOBJ) },
-  { "CT_ANIM_NKF", (long long)(CT_ANIM_NKF) },
-  { "CT_ANIM_NTILE", (long long)(CT_ANIM_NTILE) },
-  { "CT_CRONO_ATK_F0", (long long)(CT_CRONO_ATK_F0) },
-  { "CT_CRONO_ATK_N", (long long)(CT_CRONO_ATK_N) },
-  { "CT_GATO_IDLE_F0", (long long)(CT_GATO_IDLE_F0) },
-  { "CT_GATO_IDLE_N", (long long)(CT_GATO_IDLE_N) },
-  { "CT_CRONO_BOB_F0", (long long)(CT_CRONO_BOB_F0) },
-  { "CT_CRONO_BOB_N", (long long)(CT_CRONO_BOB_N) },
   { "CT_ANIMENG_E3_GATO_N", (long long)(CT_ANIMENG_E3_GATO_N) },
   { "CT_ANIMENG_E3_CRONO_N", (long long)(CT_ANIMENG_E3_CRONO_N) },
   { "CT_ANIMENG_E3_MARLE_N", (long long)(CT_ANIMENG_E3_MARLE_N) },
