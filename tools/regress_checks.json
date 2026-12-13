@@ -50141,6 +50141,40 @@
       ]
     },
     {
+      "name": "wide-battle-fx-combo-73-sides-take-the-frames-fixed-colour",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "combo",
+        "73"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: combo 73 Marle/Lucca/Ayla: 551 frames, worst excess 30 at f1178 (seam 68), frames with excess >= 40: 0"
+      ],
+      "pin": [
+        "^wide-fx: combo 73 "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the widescreen (a mod): triple tech 73's flashes colour the sides as the view -- the sides' compose starts from the fixed colour the frame began with",
+      "notes": "2026-12-13 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate: the vanilla picture runs none of this). The survey of the 60 dual / triple techs at 16:9 (tools/wide_fx_cmp.py combo) found one seam: 73 (Marle/Lucca/Ayla), whose flashes subtract the fixed colour (CGADSUB 87) that channel 3's HDMA writes. COLDATA carries over between frames (gBattleFxFixCarry): the view's compose starts from the previous frame's last value and leaves this frame's for the next one. The widescreen's compose of the same frame ran after it and started from that next-frame value, so on a frame whose top lines keep the carried components the sides took the next frame's colour. btFxCompose now keeps the carry as the view's compose began (gBattleFxFixFrameStart) and the wide compose starts from it. Before: worst excess 54 at f1188, 27 frames at 40 or more; after: 30, none. The other 59 combos were under 34 before.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "  const int fix0 = wide ? gBattleFxFixFrameStart : gBattleFxFixCarry;\n",
+          "replace": "  const int fix0 = gBattleFxFixCarry;\n",
+          "why": "The sides' compose starts from the carry the view's compose left for the next frame: 73's flashes give the sides other colours again (excess 54, 27 frames at 40 or more)."
+        }
+      ]
+    },
+    {
       "name": "wide-attract-087-zombor-side-hold-and-shake-margin",
       "tier": "full",
       "argv": [
@@ -52812,7 +52846,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 681 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 682 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
