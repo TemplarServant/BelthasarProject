@@ -653,6 +653,24 @@ fourth-byte-vs-cartridge` (`bytes=4` cases of tools/leg_sound_cmp.py).
   menu's **Tech cast** posts nothing on the A (C2/B4DE-B4FC); its sound is C2/EAF9's `19 06` ten frames on. Check:
   `leg-sound-action-end-after-the-menu-pass-vs-cartridge`.
 
+## 14. Who posts `$30-$3F` and `$71` (census 2026-12-12)
+
+`tools/audio_cmd_census.py` (check `audio-cmd-30-3f-71-poster-census`) reads the ROM's posters of `$1E00`:
+
+| Poster | What it can post | `$30-$3F` / `$71` |
+|---|---|---|
+| Field op EC (C0/3C98, raw `$1E00 = op1`), every function of the 489 location scripts | 296 posts: 11 14 18 19 82 83 85 86 88 F0 F2 | none |
+| Battle animation C1/61A4 / C1/61D3 (`$9895 - $60`) | only opcodes 78/79 and 7A/7B reach them (table C1/7A6B): 18, 19 | none |
+| Constant `LDA #imm / STA $1E00` or `STA $1BE8` in C0-C3, CD, FF | 66 stores: 10 11 14 18 19 70 80 81 82 83 86 F2 F3 F5 F6 | none |
+| Computed stores: C0/3C9E (op EC, row 1), C1/61AD / 61DC (row 2), C2/2EEB (the world commit C2/2ED9 copying `$1BE8`, whose writers are row 3 and op 4B) | -- | none |
+| World VM op 4B (C2/191F, four bytes from the script) | not counted: the world scripts are not decoded here | ? |
+| `$C3` sequence op 6 (C3/0BD4, `$1E00`/`$1E02` words from the sequence script) | not counted: the sequences' scripts are not decoded here | ? |
+
+So no poster of `$30-$3F` or `$71` is known.
+
+- `$30-$3F` is ported anyway (2026-12-12, `CtAudioService`), because it is pure ROM data: C7/071D reads the table C7:0A98, every entry `10 nn FF FF`, and dispatches again from C7/0155. Check `audio-cmd-30-3f-macro-plays-song-0-15`: `$3A` with `$1E01 = 05` loads song `$0A`.
+- `$71` (C7/0755, an effect-bank upload: the table C7:0AEA, three bytes per bank, through the C7/09DA token protocol) stays unported until a poster is found. The port still answers `rc -1` for it.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is

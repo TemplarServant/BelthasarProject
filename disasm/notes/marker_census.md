@@ -71,8 +71,10 @@ Grouped by the item that owns them. Each was checked to be still absent.
 - **World.** Op 3E's `$00` = 0 arm (C2/0A6A); op 4E's targets with no port (reported, sequence_table.md 9.17); the
   transition cell's `$027C = 4`, C2/250D, which is a halt (NMI off, a jump to itself) and is met by no cell
   ([ow_event_cells.md](ow_event_cells.md)): not portable as play, correctly refused.
-- **Audio.** Commands `$30-$3F` (C7/071D, a macro) and `$71` (C7/0755, an SFX bank): no handler; whether the game ever
-  posts them was not counted here.
+- **Audio.** ~~Commands `$30-$3F` (C7/071D, a macro)~~ **ported 2026-12-12** (`audio-cmd-30-3f-macro-plays-song-0-15`).
+  `$71` (C7/0755, an SFX bank) has no handler. The census of posters (audio_commands.md sec. 14) finds none for either:
+  field op EC, the battle's C1/61A4, and every constant post were all counted. Only the world's op 4B and the `$C3` op 6
+  scripts were not counted.
 - **Input.** The joypad's `BIT $4212` wait (a timing artefact, not portable by the 2026-10-09 rule). ~~The field's
   L+R+Select+Start soft reset at C2/851B~~ **ported 2026-12-12** in the field, on the overworld and in a fight
   (`field-soft-reset-lrselstart-vs-cartridge`, tools/soft_reset_cmp.py; the sequence stages have theirs, seq_stage.c).
@@ -88,5 +90,5 @@ The beam counters and the joypad's auto-read wait (the zelda3 model), the SPC ha
 ## 5. What next
 
 The open list in sec. 3 is where G3 hands work on. The ones a player can meet are ~~the soft reset on the field~~ (ported 2026-12-12), the
-physical charm arm (only if a physical can carry `$AE4D` bit 1), and the audio commands `$30-$3F` / `$71` if a script
-posts them; a census of the post sites would settle the last.
+physical charm arm (only if a physical can carry `$AE4D` bit 1), and ~~the audio commands `$30-$3F` / `$71`~~ (2026-12-12: `$30-$3F`
+ported, no poster of either found; audio_commands.md sec. 14).
