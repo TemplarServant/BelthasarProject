@@ -10,7 +10,6 @@
 #include "../data/animeng_sheet_gato.h"
 #include "../data/animeng_sheet_pc.h"
 #include "../data/atbsel.h"
-#include "../data/battle_anim_add.h"
 #include "../data/battle_dissolve.h"
 #include "../data/battle_fx.h"
 #include "../data/battle_hetake.h"
@@ -115,11 +114,7 @@ const CtTableReal ctTablesReal[] = {
   { "ctCredOamPtr", ctCredOamPtr, sizeof ctCredOamPtr },
   { "ctCredText", ctCredText, sizeof ctCredText },
   { "ctCronoAttackTraj", ctCronoAttackTraj, sizeof ctCronoAttackTraj },
-  { "ctCronoIdleAddKf", ctCronoIdleAddKf, sizeof ctCronoIdleAddKf },
-  { "ctCronoIdleAddObj", ctCronoIdleAddObj, sizeof ctCronoIdleAddObj },
-  { "ctCronoIdleAddTiles", ctCronoIdleAddTiles, sizeof ctCronoIdleAddTiles },
   { "ctCronoIdleBob", ctCronoIdleBob, sizeof ctCronoIdleBob },
-  { "ctCronoIdleStateToKf", ctCronoIdleStateToKf, sizeof ctCronoIdleStateToKf },
   { "ctEqAyla", ctEqAyla, sizeof ctEqAyla },
   { "ctEqBonusIdx", ctEqBonusIdx, sizeof ctEqBonusIdx },
   { "ctEqBonusSet", ctEqBonusSet, sizeof ctEqBonusSet },
@@ -130,10 +125,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctEqStatCap", ctEqStatCap, sizeof ctEqStatCap },
   { "ctEqStatOff", ctEqStatOff, sizeof ctEqStatOff },
   { "ctGatoIdleTraj", ctGatoIdleTraj, sizeof ctGatoIdleTraj },
-  { "ctGatoIdleTrajV2", ctGatoIdleTrajV2, sizeof ctGatoIdleTrajV2 },
-  { "ctGatoSwipeKf", ctGatoSwipeKf, sizeof ctGatoSwipeKf },
-  { "ctGatoSwipeObj", ctGatoSwipeObj, sizeof ctGatoSwipeObj },
-  { "ctGatoSwipeTiles", ctGatoSwipeTiles, sizeof ctGatoSwipeTiles },
   { "ctHetakeAtkTraj", ctHetakeAtkTraj, sizeof ctHetakeAtkTraj },
   { "ctHetakeAttackKf", ctHetakeAttackKf, sizeof ctHetakeAttackKf },
   { "ctHetakeAttackTiles", ctHetakeAttackTiles, sizeof ctHetakeAttackTiles },
@@ -302,12 +293,6 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_ATBSEL_EMPTY_Y", (long long)(CT_ATBSEL_EMPTY_Y) },
   { "CT_ATBSEL_EMPTY_W", (long long)(CT_ATBSEL_EMPTY_W) },
   { "CT_ATBSEL_EMPTY_H", (long long)(CT_ATBSEL_EMPTY_H) },
-  { "CTCRONOIDLEADD_NOBJ", (long long)(CTCRONOIDLEADD_NOBJ) },
-  { "CTCRONOIDLEADD_NKF", (long long)(CTCRONOIDLEADD_NKF) },
-  { "CTGATOSWIPE_NOBJ", (long long)(CTGATOSWIPE_NOBJ) },
-  { "CTGATOSWIPE_NKF", (long long)(CTGATOSWIPE_NKF) },
-  { "CT_GATO_IDLE2_F0", (long long)(CT_GATO_IDLE2_F0) },
-  { "CT_GATO_IDLE2_N", (long long)(CT_GATO_IDLE2_N) },
   { "CT_DISSOLVE_STEPS", (long long)(CT_DISSOLVE_STEPS) },
   { "CT_DISSOLVE_RATE_PX", (long long)(CT_DISSOLVE_RATE_PX) },
   { "CT_FX_DIGIT_BASE", (long long)(CT_FX_DIGIT_BASE) },

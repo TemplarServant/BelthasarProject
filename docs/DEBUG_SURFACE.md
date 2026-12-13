@@ -1411,7 +1411,7 @@ the final view; `WORLD_SHOT` writes it).
 |---|---|---|
 | `CT_SRAM_FRESH` | `1`: boot from an erased cart and ignore `ct_sram.srm`, so a save-write check is idempotent. | src/field.c |
 | `CT_ANIMENG_ATKTRACE` | `1`: `animengpose` lines on stderr: GATO's pose index, facing and foot each time the pose engine picks an E3 assembly. | src/battle_draw.c |
-| `CT_ANIMENG_GATHERDUMP` | a file: with `CT_ANIMENG_SELFCHECK`, the 56 tiles (0x68-0x9F, 32 bytes each) the pose engine gathers for GATO's assembly 0x11, for `tools/animeng_gather_cmp.py` (against the cartridge's VRAM). | src/battle_draw.c |
+| `CT_ANIMENG_GATHERDUMP` | a file: with `CT_ANIMENG_SELFCHECK`, the 56 tiles (0x68-0x9F, 32 bytes each) the pose engine gathers for GATO's assemblies 0x11 and then 0x15, for `tools/animeng_gather_cmp.py` (against the cartridge's VRAM). | src/battle_draw.c |
 | `CT_ANIMENG_PCTRACE` | `1`: `pcatk` lines on stderr: a PC attack's pose, E3 index, foot, arrival and the three facings. | src/battle_draw.c |
 | `CT_ATBSELSHOT_AT` | Read into the host's debug options and used nowhere: the ATB-select shot it timed (`CT_ATBSELSHOT`) is gone (docs/TESTING.md). | src/field.c |
 | `CT_BATTLESHOT_FIELD_AT` | With `CT_BATTLESHOT_FIELD`: the battle frame at which the field-camera composite is written (every frame when unset). | src/field.c |
