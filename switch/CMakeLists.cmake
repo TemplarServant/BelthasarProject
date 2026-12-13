@@ -19,7 +19,7 @@ endforeach()
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL2 REQUIRED sdl2)
 
-set(CT_NX_VERSION "0.27.0" CACHE STRING "The version the homebrew menu shows")
+set(CT_NX_VERSION "0.0.0-dev" CACHE STRING "The version the homebrew menu shows (a release tag sets it)")
 option(CT_NX_NXLINK "Send stdout/stderr to nxlink -s instead of latest.log (a debug build)" OFF)
 
 add_executable(Belthasar ${CT_FIELD_SRC} src/nx.c src/datapack.c src/tables/tables_storage.c)

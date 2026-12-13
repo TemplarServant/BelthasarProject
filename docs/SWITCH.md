@@ -57,7 +57,15 @@ cmake --build build-switch            # -> build-switch/Belthasar.nro
 (`nxlink -s -a <switch-ip> build-switch/Belthasar.nro` sends and starts it over Wi-Fi).
 
 The `Switch` workflow (`.github/workflows/switch.yml`) does the same in devkitPro's `devkitpro/devkita64` image on every
-push and keeps `Belthasar.nro` as the run's artifact.
+push and keeps `Belthasar.nro` as the run's artifact (the menu shows version `0.0.0-dev`). Pushing a version tag
+publishes a release with that version in the menu:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Make `ct_assets.dat` from the same tag (`git checkout v0.1.0`, then `tools/setup.py`).
 
 ### How it is put together
 

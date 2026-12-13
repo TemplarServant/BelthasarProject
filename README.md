@@ -11,9 +11,10 @@ This fork adds a **Nintendo Switch homebrew build** of Belthasar on the
 original project's README.
 
 - **Download:** `Belthasar.nro` from [the latest release](https://github.com/TitanNut88/BelthasarNX/releases/latest).
-  Each push to `nx` builds a new one automatically (`.github/workflows/switch.yml`).
+  Each version (`v0.1.0`, `v0.2.0`, ...) is built and published automatically when its tag is pushed
+  (`.github/workflows/switch.yml`).
 - **It contains none of the game.** You make the game's data on a PC from your own Chrono Trigger (USA) cartridge
-  dump: on the same commit as the release, run `python tools/setup.py --rom <your dump>`. The file you need is
+  dump: on the same version as the release (`git checkout v0.1.0`, say), run `python tools/setup.py --rom <your dump>`. The file you need is
   `build/player/ct_assets.dat`.
 - **On the SD card:** put `Belthasar.nro` and `ct_assets.dat` (plus a `ct_sram.srm` save if you have one) in
   `sdmc:/switch/BelthasarNX/`. Start it from the homebrew menu opened by holding **R** while launching a game, not from
