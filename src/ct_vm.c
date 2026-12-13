@@ -746,6 +746,16 @@ static void loadGfxMirror(Mem* m, int obj, const uint8_t* hdr, int directGfx) {
 
 // Ops 0x81/0x82, the NPC loaders: 0x81 (C0/4476) is ROM-direct, $1280/$1200 = the gfx table entry (C0/4518-4536); 0x82
 // (C0/4590) allocates (JSR C0/5C90 at C0/4626 and the $71 advance).
+// Ops 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 (C0/6240, 624B, 4867, 4876, 3C05) run move.c's CtVmObjByteFamily, the graded body
+// (F11): the busy flag $1C01,X, the solidity byte $1B01,X, the scheduler period $1000/$1001,X (and $D9) and the control
+// lock $011F. This file mirrors its C fields from the stored bytes: `solid` ($1B01 bit 0, what the C collision reads) and
+// `moveAnim` (the period before the bit-7 merge, $D9). The explore flag ($011F != 0) is each caller's.
+static void vmObjByteOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
+  uint8_t op = B[addr]; CtHRet h; uint32_t X = (uint32_t)obj * 2;
+  CtVmObjByteFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
+  if (op == 0x84) a->solid = m->s[0x1B01 + X] & 1;
+  else if (op == 0x87) a->moveAnim = m->s[0x01D9];
+}
 // The placement ops 0x8B (C0/4B74, a tile), 0x8C (C0/4BC3, two locals' tile), 0x8D (C0/4C27, raw 1/16 px words) and the
 // OAM priority byte op 0x8E (C0/4C74) run move.c's CtVmPlaceFamily, the graded body (F11): the position words
 // $1800/$1801 / $1880/$1881, the $0F80,X-gated priority pair $0C00/$0C01 from the tile planes $7E7000 / $7E7040, and $D9 /
@@ -1172,8 +1182,7 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
     else if (op == 0x8E) vmPlaceOp(mem, a, B, hdr, addr, obj);   // C0/4C74: $0F80 + the $0C00/$0C01 halves
     // Op 0x84, C0/4867: `INY / TYX / LDA $7F2001,X / LDX $6D / STA $1B01,X`, the whole operand byte into the
     // solidity byte the object-solid scan reads (C0/5BDB). Nearly every `84` lives in fn0.
-    else if (op == 0x84) { a->solid = B[addr + 1] & 1;
-                           w8(mem, 0x7E1B01 + (uint32_t)obj * 2, B[addr + 1]); }   // C0/486F, whole byte
+    else if (op == 0x84 || op == 0x87 || op == 0x08 || op == 0x09) vmObjByteOp(mem, a, B, hdr, addr, obj);   // C0/4867 / 4876 / 6240 / 624B (see vmObjByteOp)
     // Op 0x0D writes the byte too: nearly every `0D` lives in fn0, and C0/5BA0 reads $1C80.
     else if (op == 0x0D) { a->coll = (B[addr + 1] >> 1) & 1; a->collMap = B[addr + 1] & 1;
       w8(mem, 0x7E1C80 + (uint32_t)obj * 2, B[addr + 1]); }      // C0/629F, the whole operand byte
@@ -1205,20 +1214,12 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       }
     }
     // Op 0xE3, C0/3C05 `LDA $7F2001,X / STA $1F` (D = $0100): the byte is the op's whole effect, here as in step().
-    else if (op == 0xE3) { if (explore) *explore = B[addr + 1] ? 1 : 0; w8(mem, 0x7E011F, B[addr + 1]); }
+    else if (op == 0xE3) { vmObjByteOp(mem, a, B, hdr, addr, obj); if (explore) *explore = mem->s[0x011F] ? 1 : 0; }   // C0/3C05
     else if (op == 0xF0) { if (bright) {                // screen fade (C0/3CD0): high nibble =
       int tg = (B[addr + 1] >> 4) & 0xF;                 // target, low = speed; speed 0 = instant
       if ((B[addr + 1] & 0x0F) == 0) { bright[0] = tg; bright[1] = tg; w8(mem, 0x7E0119, (uint8_t)tg); }   // 3CF9 STA $19
       else { bright[1] = tg; vmOpF0Arm(mem, B[addr + 1]); }   // armed: ticks toward the target (C0/1F24)
     } }
-    else if (op == 0x87) {                              // script speed, C0/4876 (see the live
-      int per = (B[addr + 1] + 1) & 0xFF;               //   stepper's arm)
-      uint32_t A1000 = 0x7E1000u + (uint32_t)obj * 2;
-      int v = (r8(mem, A1000) & 0x80) | per;
-      w8(mem, A1000, v);
-      w8(mem, A1000 + 1, v);                            // C0/488B: the countdown too
-      a->moveAnim = per;
-    }
     // Anim ops in fn0 set the object's standing anim (fn0 sets it and returns; the runtime never reaches it).
     else if (op == 0xAA || op == 0xAB || op == 0xAC || op == 0xAE || op == 0xB3 || op == 0xB4 || op == 0xB7) {
       // The handlers' stores ($1680/$1681/$1601/$1780/$1781/$1301,X, $7F0B01,X) through move.c's CtVmAnimFamily;
@@ -1506,18 +1507,11 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   // Op 0x87, script speed, C0/4876: $D9 = operand + 1 (8-bit), ORed with the pause bit of $1000,X and stored to both
   // $1000,X and $1001,X (4886); the second store (C0/488B) re-arms the countdown the queue build (C0/00C1) already
   // reloaded this frame. IP +2, SEC. frame_wiring.md.
-  if (op == 0x87) {
-    int per = (B[addr + 1] + 1) & 0xFF;
-    uint32_t A1000 = 0x7E1000u + (uint32_t)obj * 2;
-    int v = (r8(m, A1000) & 0x80) | per;
-    w8(m, A1000, v);                                    // C0/4881-4888
-    w8(m, A1000 + 1, v);                                // C0/488B  STA $1001,X: re-arm the countdown
-    if (sc && obj >= 0 && obj < sc->nobj) sc->st[obj].dc = v;   // keep the shadow in step
-    a->moveAnim = per;
+  if (op == 0x87) { vmObjByteOp(m, a, B, sc->header, addr, obj);   // see vmObjByteOp
+    if (obj >= 0 && obj < sc->nobj) sc->st[obj].dc = m->s[0x1000 + obj * 2];   // keep the shadow in step
     return;
   }
-  if (op == 0x84) { a->solid = B[addr + 1] & 1;               // $1B01,X solidity (C0/4867)
-                    w8(sc->mem, 0x7E1B01 + (uint32_t)obj * 2, B[addr + 1]); return; }   // C0/486F, whole byte
+  if (op == 0x84) { vmObjByteOp(m, a, B, sc->header, addr, obj); return; }   // $1B01,X solidity (C0/4867, see vmObjByteOp)
   if (op == 0x22) {                                           // GetObjCoords (C0/65EB): PC[op1]'s
     // The operand is a party slot into $0197 (already doubled): C0/65EB is op 0x21's handler with `65F4 LDA $97,X` inserted
     // before 65B2's `TAX / LDA $1801,X`. The tile is the high byte of the words as the pass finds them (C0/65B2-65BA), i.e.
@@ -2496,8 +2490,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   // Ops 0x08 / 0x09, C0/6240 `LDX $6D / LDA #01 / STA $1C01,X / TYX / INX / SEC / RTS` and C0/624B (`LDA #00`,
   // same tail): the only writers of $1C01,X, the invoke prologues' first refusal (5AC7 / 3156 `LDA $1C01,X / BNE`,
   // CtVmInvokeGate).
-  if (op == 0x08) { w8(sc->mem, 0x7E1C01 + (uint32_t)obj * 2, 1); s->addr = nxt; return 0; }
-  if (op == 0x09) { w8(sc->mem, 0x7E1C01 + (uint32_t)obj * 2, 0); s->addr = nxt; return 0; }
+  if (op == 0x08 || op == 0x09) { vmObjByteOp(sc->mem, &sc->actors[obj], sc->body, sc->header, s->addr, obj); s->addr = nxt; return 0; }
   if (op == 0xBB || op == 0xC0 || op == 0xC1 || op == 0xC2 || op == 0xC3 || op == 0xC4) {
     // C0/357A `LDA $29 / BNE ->35B2` comes before the request: a box already up parks a fresh op too (TYX /
     // CLC / RTS, no request, no latch).
@@ -2848,9 +2841,8 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     return r;
   }
   if (op == 0xE3) {                                 // explore mode: 0 = lock the player (C0/3C05: $011F)
-    sc->explore = B[addr + 1] ? 1 : 0;
-    w8(sc->mem, 0x7E011F, B[addr + 1]);             // 3C0B STA $1F: the byte the A handler (C0/1AC1), the
-                                                    // treasure probe and the d-pad gate test
+    vmObjByteOp(sc->mem, &sc->actors[obj], B, sc->header, addr, obj);   // 3C0B STA $1F: the byte the A handler
+    sc->explore = sc->mem->s[0x011F] ? 1 : 0;                           // (C0/1AC1), the treasure probe and the d-pad gate test
     s->addr = nxt;
     return 0;
   }
