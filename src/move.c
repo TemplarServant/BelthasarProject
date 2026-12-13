@@ -2390,6 +2390,56 @@ int CtVmShowFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+static int ctVmSoundPostHook(uint8_t* r, void* ctx) { (void)ctx; return ctVmSoundPost(r); }
+
+// 0xE8 / 0xEA / 0xEB / 0xEC (C0/3C11, 3C2F, 3C4C, 3C98) -- the sound-mailbox family. Each stages bytes into the $1E00
+// mailbox and calls JSL $C7:0004 (`post`: the graded runner's closed-gate model ctVmSoundPost, the live VM's priced
+// driver post); all exit CLC (yield). $1E03 is sticky: only 0xEB writes it. A `post` that returns 0 (a gate this model
+// cannot run) parks with h.ok = 0. One body for both runners (F11). audio_commands.md.
+int CtVmSoundFamily(uint8_t* r, const uint8_t* script, int ip, int (*post)(uint8_t* r, void* ctx), void* ctx, CtHRet* out) {
+  int op = script[ip];
+  CtHRet h; h.ip = ip; h.carry = 0; h.ok = 1;
+  if (op != 0xE8 && op != 0xEA && op != 0xEB && op != 0xEC) return 0;
+  int a1 = script[((ip + 1) & 0xFFFF)];
+  int a2 = script[((ip + 2) & 0xFFFF)];
+  int a3 = script[((ip + 3) & 0xFFFF)];
+  int spill, len;
+  if (op == 0xE8) {                             // C0/3C11 -- play SFX
+    spill = ip + 1; len = 2;                    // 3C13 STY $C7 -- Y, not X
+    r[0x01C7] = (uint8_t)spill; r[0x01C8] = (uint8_t)(spill >> 8);
+    r[0x1E01] = (uint8_t)a1;                    // 3C19
+    r[0x1E02] = 0x80;                           // 3C1E
+    r[0x1E00] = 0x18;                           // 3C23
+    if (!post(r, ctx)) { h.ip = ip; h.carry = 0; h.ok = 0; *out = h; return 1; }
+  } else if (op == 0xEA) {                      // C0/3C2F -- play song
+    spill = ip + 1; len = 2;                    // 3C41 STX $C7
+    r[0x29AE] = (uint8_t)a1;                    // 3C35 STA $7E29AE -- the shadow copy, and
+    r[0x1E01] = (uint8_t)a1;                    //   it is written even when the driver goes
+    r[0x1E00] = 0x10;                           //   on to reject the id ($C7:0AE9 = $53)
+    r[0x01C7] = (uint8_t)spill; r[0x01C8] = (uint8_t)(spill >> 8);
+    if (!post(r, ctx)) { h.ip = ip; h.carry = 0; h.ok = 0; *out = h; return 1; }
+  } else if (op == 0xEB) {                      // C0/3C4C -- three round-trips back to back
+    spill = ip + 2; len = 3;                    // 3C78 STX $C7, spilled once before the 1st
+    r[0x1E01] = (uint8_t)a1; r[0x1E02] = (uint8_t)a2;
+    r[0x1E03] = 0xFF; r[0x1E00] = 0x81;         // the only writer of $1E03 in the family
+    r[0x01C7] = (uint8_t)spill; r[0x01C8] = (uint8_t)(spill >> 8);
+    if (!post(r, ctx)) { h.ip = ip; h.carry = 0; h.ok = 0; *out = h; return 1; }
+    r[0x1E01] = 0x00; r[0x1E02] = 0xFF; r[0x1E00] = 0x82;
+    if (!post(r, ctx)) { h.ip = ip; h.carry = 0; h.ok = 0; *out = h; return 1; }
+    r[0x1E01] = 0x00; r[0x1E02] = 0xFF; r[0x1E00] = 0x83;
+    if (!post(r, ctx)) { h.ip = ip; h.carry = 0; h.ok = 0; *out = h; return 1; }
+  } else {                                      // 0xEC, C0/3C98 -- the raw escape
+    // Four bytes and no trailing INX: three INX run before 3CB2 STX $C7, so the spill already holds ip+4
+    // and 3CB6 reloads it unchanged.
+    spill = ip + 4; len = 4;
+    r[0x1E00] = (uint8_t)a1;                    // the command itself is script data
+    r[0x1E01] = (uint8_t)a2; r[0x1E02] = (uint8_t)a3;   // $1E03 untouched
+    r[0x01C7] = (uint8_t)spill; r[0x01C8] = (uint8_t)(spill >> 8);
+    if (!post(r, ctx)) { h.ip = ip; h.carry = 0; h.ok = 0; *out = h; return 1; }
+  }
+  h.ip = (ip + len) & 0xFFFF; h.carry = 0; h.ok = 1; *out = h; return 1;
+}
+
 // 0xF0 / 0xF2 / 0xF3 (C0/3CD0, 3CFD, 3D7A) -- the screen fade request (instant brightness or the timed arm C0/1F24 runs)
 // and the two waits on $0118 (bit 1, the fade; bit 3, op 0xF1's colour-math fade). One body for the graded runner and
 // the live VM (F11); ct_vm.c mirrors the brightness it keeps in C (vmFadeOp).
@@ -4462,51 +4512,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         if (op283 & 0x80) r[0x1100 + idx] = 0x06;                // 47EC-47F4 -- 73 of 1471 sites
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;  // 47F9 LDX $C7 / INX / 47FC SEC
       }
-      case 0xE8: case 0xEA: case 0xEB: case 0xEC: {
-        // The sound-mailbox family: C0/3C11, C0/3C2F, C0/3C4C, C0/3C98. Each stages bytes into the $1E00 mailbox and
-        // calls JSL $C7:0004; all exit CLC (yield). The driver is not modelled here (ctVmSoundPost): with $1E05 bit 7
-        // clear its only WRAM effect is $1E00 = 0. $1E03 is sticky: only 0xEB writes it. audio_commands.md.
-        {
-          int a1 = r[0x12001 + ((ip + 1) & 0xFFFF)];
-          int a2 = r[0x12001 + ((ip + 2) & 0xFFFF)];
-          int a3 = r[0x12001 + ((ip + 3) & 0xFFFF)];
-          int spill, len;
-          if (op == 0xE8) {                             // C0/3C11 -- play SFX
-            spill = ip + 1; len = 2;                    // 3C13 STY $C7 -- Y, not X
-            r[0x01C7] = (uint8_t)spill; r[0x01C8] = (uint8_t)(spill >> 8);
-            r[0x1E01] = (uint8_t)a1;                    // 3C19
-            r[0x1E02] = 0x80;                           // 3C1E
-            r[0x1E00] = 0x18;                           // 3C23
-            if (!ctVmSoundPost(r)) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
-          } else if (op == 0xEA) {                      // C0/3C2F -- play song
-            spill = ip + 1; len = 2;                    // 3C41 STX $C7
-            r[0x29AE] = (uint8_t)a1;                    // 3C35 STA $7E29AE -- the shadow copy, and
-            r[0x1E01] = (uint8_t)a1;                    //   it is written even when the driver goes
-            r[0x1E00] = 0x10;                           //   on to reject the id ($C7:0AE9 = $53)
-            r[0x01C7] = (uint8_t)spill; r[0x01C8] = (uint8_t)(spill >> 8);
-            if (!ctVmSoundPost(r)) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
-          } else if (op == 0xEB) {                      // C0/3C4C -- three round-trips back to back
-            spill = ip + 2; len = 3;                    // 3C78 STX $C7, spilled once before the 1st
-            r[0x1E01] = (uint8_t)a1; r[0x1E02] = (uint8_t)a2;
-            r[0x1E03] = 0xFF; r[0x1E00] = 0x81;         // the only writer of $1E03 in the family
-            r[0x01C7] = (uint8_t)spill; r[0x01C8] = (uint8_t)(spill >> 8);
-            if (!ctVmSoundPost(r)) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
-            r[0x1E01] = 0x00; r[0x1E02] = 0xFF; r[0x1E00] = 0x82;
-            if (!ctVmSoundPost(r)) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
-            r[0x1E01] = 0x00; r[0x1E02] = 0xFF; r[0x1E00] = 0x83;
-            if (!ctVmSoundPost(r)) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
-          } else {                                      // 0xEC, C0/3C98 -- the raw escape
-            // Four bytes and no trailing INX: three INX run before 3CB2 STX $C7, so the spill already holds ip+4
-            // and 3CB6 reloads it unchanged.
-            spill = ip + 4; len = 4;
-            r[0x1E00] = (uint8_t)a1;                    // the command itself is script data
-            r[0x1E01] = (uint8_t)a2; r[0x1E02] = (uint8_t)a3;   // $1E03 untouched
-            r[0x01C7] = (uint8_t)spill; r[0x01C8] = (uint8_t)(spill >> 8);
-            if (!ctVmSoundPost(r)) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
-          }
-          h.ip = (ip + len) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-        }
-      }
+      case 0xE8: case 0xEA: case 0xEB: case 0xEC:
+        CtVmSoundFamily(r, r + 0x12001, ip, ctVmSoundPostHook, NULL, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x71: case 0x72: case 0x73: case 0x75: case 0x76: case 0x77: {
         // C0/6C69..6CF0 -- the local INC/DEC/SET; the body is CtVmLocalIncFamily (the live VM runs it too). SEC.
         int ni = ip;
