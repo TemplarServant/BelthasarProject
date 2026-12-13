@@ -50175,6 +50175,39 @@
       ]
     },
     {
+      "name": "wide-battle-fx-enemy-25-tech-b4-reaches-the-sides",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "enemy",
+        "25"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py"
+      ],
+      "expect": [
+        "wide-fx: enemy 25: 676 frames, 3 action(s) B4, worst excess 17 at f334 (seam 66), frames with excess >= 40: 0"
+      ],
+      "pin": [
+        "^wide-fx: enemy 25: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): enemy 25's tech B4 fills the sides as the view (no seam at column 255/256)",
+      "notes": "2026-12-13 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate). Surveyed every enemy id 00-FF in the forest's fight at 16:9 (tools/wide_fx_cmp.py enemy, every second frame 150-1500; 714 enemy actions, 108 distinct attacks / techs): no frame with an excess of 40, worst 30. Enemy 25's B4 is the one whose BG3 layer leans on btFxRowPixels' mirror beside the view (the Flare's fix): without it 27 frames reach 40 (worst 141).",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "      mir3 = 1;\n",
+          "replace": "      mir3 = 0;\n",
+          "why": "No mirror beside the view: enemy 25's B4 stops at column 255 (27 frames with an excess of 40 or more, worst 141)."
+        }
+      ]
+    },
+    {
       "name": "wide-attract-087-zombor-side-hold-and-shake-margin",
       "tier": "full",
       "argv": [
@@ -52846,7 +52879,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 682 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 683 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

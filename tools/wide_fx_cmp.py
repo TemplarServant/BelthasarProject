@@ -26,6 +26,17 @@ rows (the excess). Prints
 
 The 2026-12-13 survey of 39-74: every combo but 73 under 34 and no frame at 40; 73 (Marle/Lucca/Ayla) at 54 on 27
 frames -- its flashes give the sides other colours than the view (docs/ROADMAP.md X5).
+
+    python tools/wide_fx_cmp.py enemy <hex id> ...   # an enemy's own attacks and techs (00-FF), every second frame
+
+An enemy case makes the forest fight's monsters the enemy `id` (every field object of kind 04 / 05 in the seed's
+$1100 table takes the id in its $1101 byte, as tools/battle_ab.py pokes GATO's $1111: C0/0557 stages the fight's enemy
+ids from them, so the fight loads that enemy's stats, AI and techs; its sprite is the field graphics with the new id's
+frames, so the sides' sprites are not what is graded) and lets the party wait, so only the enemies act. It grades every
+second frame from 150 to 1500 as `combo` does and counts the enemies' actions (CT_BATTLE_ASCTRACE `asc arm`, actor 3
+and up). Prints
+
+    wide-fx: enemy <id>: <n> frames, <a> action(s) <sel,...>, worst excess <e> at f<N> (seam <s>), frames with excess >= 40: <k>
 """
 import glob
 import os
@@ -133,11 +144,54 @@ def run_combo(t, d, wait=600, span=1100, every=2):
           % (t, names, len(res), res[0][0], res[0][1], res[0][2], sum(1 for r in res if r[0] >= 40)), flush=True)
 
 
+def run_enemy(eid, d, start=150, end=1500, every=2):
+    b = bytearray(open(SEED, 'rb').read())
+    o = b.index(b'RAM:131072:') + 11
+    for i in range(0x40):
+        if b[o + 0x1100 + 2 * i] in (4, 5):
+            b[o + 0x1101 + 2 * i] = eid
+    lw = os.path.join(d, 'enemy.lakewram')
+    open(lw, 'wb').write(bytes(b))
+    ini = os.path.join(d, 'wide.ini')
+    open(ini, 'w').write('[video]\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nwidescreen=16:9\n')
+    pre = os.path.join(d, 'enemy')
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_NOPACE='1',
+               CT_SETTINGS=ini, CT_BATTLE_SCRIPT_ABS='1', CT_BATTLE_SCRIPT='n:%d' % (end + 100), CT_BATTLE_ASCTRACE='1',
+               CT_WIDESHOTS=pre, CT_WIDESHOTS_EVERY=str(every), CT_WIDESHOTS_FROM=str(start),
+               CT_OVERLAY_SHOT=pre + '.bmp@%d:9' % end)
+    r = subprocess.run([os.path.abspath('build/Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', '19',
+                        '--loadwram', lw], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
+    acts = []
+    for line in r.stdout.decode('latin-1').splitlines():
+        if line.startswith('asc arm ') and ' actor=' in line:
+            f = dict(kv.split('=', 1) for kv in line.split() if '=' in kv)
+            if int(f['actor']) >= 3:
+                acts.append(f['sel'])
+    res = []
+    for f in glob.glob(pre + '_f*.raw'):
+        data = open(f, 'rb').read()
+        w, _ = struct.unpack('<II', data[:8])
+        e, s = seam_excess(data[8:], w)
+        res.append((e, int(f.rsplit('_f', 1)[1][:-4]), s))
+    for f in glob.glob(pre + '*'):
+        os.remove(f)
+    if not res:
+        print('wide-fx: enemy %02X: no frames' % eid, flush=True); return
+    res.sort(reverse=True)
+    print('wide-fx: enemy %02X: %d frames, %d action(s) %s, worst excess %d at f%d (seam %d), frames with excess >= 40: %d'
+          % (eid, len(res), len(acts), ','.join(sorted(set(acts))) or '-', res[0][0], res[0][1], res[0][2],
+             sum(1 for r in res if r[0] >= 40)), flush=True)
+
+
 def main():
     d = tempfile.mkdtemp(prefix='ct_widefx_')
     if sys.argv[1:2] == ['combo']:
         for a in sys.argv[2:] or ['%02X' % t for t in range(0x39, 0x75)]:
             run_combo(int(a, 16), d)
+        return 0
+    if sys.argv[1:2] == ['enemy']:
+        for a in sys.argv[2:] or ['%02X' % t for t in range(0x00, 0x100)]:
+            run_enemy(int(a, 16), d)
         return 0
     for name in sys.argv[1:] or ['flare']:
         run(name, d)
