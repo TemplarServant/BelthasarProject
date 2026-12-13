@@ -1005,7 +1005,8 @@ static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHR
       || CtVmObjBranchFamily(r, gRomImg, n, S, ip, X, h) || CtVmPadBranchFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmCaptionFamily(r, gRomImg, n, S, ip, X, h) || CtVmPalOp33(r, gRomImg, n, S, ip, X, h)
       || CtVmRandOp7F(r, gRomImg, n, S, ip, X, h) || CtVmScrollFamily(r, gRomImg, n, S, ip, X, h)
-      || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h) || CtVmWramOpFamily(r, gRomImg, n, S, ip, X, h);
+      || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h) || CtVmWramOpFamily(r, gRomImg, n, S, ip, X, h)
+      || CtVmWaitFamily(r, gRomImg, n, S, ip, X, h);
 }
 // Two shared bodies that have C mirrors here, so each runner calls these instead of vmSharedOp.
 // 0x89/0x8A (C0/4B49 / 4B58): move.c's CtVmSpeedFamily writes $1A00,X; this runner's mover reads the C copy
@@ -1272,7 +1273,7 @@ int CtVmResolveActors(const uint8_t* raw, int rawLen, const uint8_t* gmem, CtVmA
 }
 
 // ---- Live scene scheduler (engine.py tick / _step / run_tasks / _move_op is the Python reference) ----
-typedef struct { int addr; int ret[8]; int prio, dc, tb, wait;
+typedef struct { int addr; int ret[8]; int prio, dc, tb;
                  int waitObj, waitPrio, nm, callAddr; } CtSS;  // addr<0 = idle; waitObj>=0 = a 0x04/0x07
                                                      // call-and-wait until the callee finishes.
                                                      // callAddr = body addr of the in-flight CALL op (the ROM
@@ -2481,17 +2482,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   // The pad branches 0x30/0x31/0x34-0x39/0x3B/0x3C/0x3F-0x44 (C0/66B2..6782) and 0x47 (C0/6788) run move.c's
   // CtVmPadBranchFamily through vmSharedOp above, on the held pair $00F2, the dash byte $00F8 and the edge latches $0150 /
   // $0151 (C0/0097). Not taken = jump by the operand from its own address (66D0). field_tick.md.
-  if (op == 0xAD || op == 0xB9 || op == 0xBA || op == 0xBC || op == 0xBD) {
-    // wait ops (ROM C0/2F96, and C0/2FC6-2FF9 for the four fixed lengths): the per-actor counter $7F0A01 against N. Equal
-    // (2F9E): zeroed, IP past the op, SEC; below N (2FA4): INC, CLC; above N (2FA6, a count a longer wait left when a call
-    // cut it): zeroed, and the op runs again in the same visit. field_wait_ops.md.
-    int N = (op == 0xAD) ? B[addr + 1] : (op == 0xB9) ? 4 : (op == 0xBA) ? 8
-          : (op == 0xBC) ? 16 : 32;
-    if (s->wait > N) s->wait = 0;                     // 2FA6: zeroed, and the op again at once (the two tests below)
-    if (s->wait == N) { s->wait = 0; s->addr = nxt; return 0; }
-    s->wait++;
-    return 1;
-  }
   // Ops 0x08 / 0x09, C0/6240 `LDX $6D / LDA #01 / STA $1C01,X / TYX / INX / SEC / RTS` and C0/624B (`LDA #00`,
   // same tail): the only writers of $1C01,X, the invoke prologues' first refusal (5AC7 / 3156 `LDA $1C01,X / BNE`,
   // CtVmInvokeGate).
@@ -2876,7 +2866,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       fs->addr = sc->rgBase;                             // 3519 LDA #16FF / 351C STA $1180,X
       fs->prio = 0;                                      // 3521 LDA #00 / 3523 STA $1C00,X
       ctSetDc(sc, o, 0);                                 // 352C STZ $1001,X
-      fs->wait = 0; fs->nm = 0;                          // (the call latch $7F0980 survives: 32C8 does not touch it)
+      fs->nm = 0;                          // (the call latch $7F0980 survives: 32C8 does not touch it)
       vmTicketStop(sc, o);                               // 3526 STZ $1A80,X / 3529 STZ $1A01,X
       sc->mx[o] = sc->my[o] = 0; sc->vecMove[o] = 0;
     }
@@ -2972,7 +2962,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
           w8(m, 0x7E1181 + (uint32_t)o * 2, (ipw >> 8) & 0xFF); }  //   queue) commits no visit-end mirror until next frame
         ps->prio = 0;                                              // 32F6 LDA #00 / STA $1C00,X
         ctSetDc(sc, o, 0);                                         // 3301 STZ $1001,X
-        ps->wait = 0; ps->nm = 0;                                  // (the call latch $7F0980 survives: not 32C8's)
+        ps->nm = 0;                                  // (the call latch $7F0980 survives: not 32C8's)
         vmTicketStop(sc, o);                                       // 32FB STZ $1A80,X / 32FE STZ $1A01,X
         sc->mx[o] = sc->my[o] = 0; sc->vecMove[o] = 0;
         sc->folRoamPrev[o] = 0;                                    // those STZs are the follower's walk-cycle release:
@@ -3323,7 +3313,7 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
     // by an fn0 op 0x87 (C0/488B, runFunc). So the first queue build after a load (C0/59F0 `LDA $01,X / BEQ
     // ->5A01`) enqueues every object, and an object of period 4 makes its first visit at once.
     s->dc = r8(sc->mem, 0x7E1001u + (uint32_t)n * 2);
-    s->wait = 0; s->waitObj = -1; s->waitPrio = 0;
+    s->waitObj = -1; s->waitPrio = 0;   // (the wait counter is $7F0A01: the load clears that page)
     if (stopOp == 0x00) s->addr = stopAddr + 1;
     else if (stopOp == 0xAF || stopOp == 0xB0 || stopOp == 0xB1 || stopOp == 0xB2) s->addr = stopAddr;
     else s->addr = -1;
@@ -3494,7 +3484,6 @@ void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
     int px   = w[0x1800 + x] | (w[0x1801 + x] << 8);
     int py   = w[0x1880 + x] | (w[0x1881 + x] << 8);
     int waitf= w[0x10980 + x];                       // $7F0980 CALL wait flag
-    int waitc= w[0x10A01 + x];                       // $7F0A01 op-0xAD wait counter
     CtSS* s = &sc->st[o];
     memset(s->ret, 0, sizeof s->ret);
     for (int p = 0; p < 8; p++) {                    // $7F0580[ prio*0x80 + obj*2 ] return stack
@@ -3508,7 +3497,7 @@ void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
     s->prio = prio; s->dc = cd; s->tb = 0; s->nm = 0;   // the shadow is $1001,X, seeded as is: 0 means
                                                         // "expired, not yet enqueued" and C0/59F2 runs it
                                                         // on the first build.
-    s->wait = waitc; s->waitObj = -1; s->waitPrio = 0; s->callAddr = -1;
+    s->waitObj = -1; s->waitPrio = 0; s->callAddr = -1;
     // Op 0xB0/0xB2 is an active idle-keeper (C0/3002: drives the idle anim, sets $1A01 = 1 and CLCs so the IP
     // never advances), not "no script". Keep the IP so it keeps running.
     uint8_t opAtIp = (0x12001 + ip < 0x20000) ? w[0x12001 + ip] : 0;   // script base = $7F2001 (= w[0x12001])
@@ -5967,7 +5956,7 @@ void CtSceneReinitObj(CtScene* sc, int obj) {
   memset(s->ret, 0, sizeof s->ret); s->prio = 7; s->tb = 0; s->nm = 0;
   // (The visit countdown $1001,X is left as it is: C0/597D-59D8 writes $1180, $7F:0580-0900 and $1C00 and nothing
   //  else. menu2_shell_exit.md.)
-  s->wait = 0; s->waitObj = -1; s->waitPrio = 0;           // (C0/597D: no $1001 write)
+  s->waitObj = -1; s->waitPrio = 0;   // (C0/597D: no $1001 write, and no $7F0A01 one)
   if (stopOp == 0x00) s->addr = stopAddr + 1;
   else if (stopOp == 0xAF || stopOp == 0xB0 || stopOp == 0xB1 || stopOp == 0xB2) s->addr = stopAddr;
   else s->addr = -1;
@@ -6076,8 +6065,7 @@ int CtSceneRunObj0Slot1(CtScene* sc, const char* site) {
     gSlot1Why = strcmp(why, "end") ? "slot-1 run did not reach its terminator" : s1why;
   }
   int dc = r8(sc->mem, 0x7E1001u);                      // what fn1's ops left in $1001 (op 0x87), else the saved count
-  int wt = sc->st[0].wait;                              // ...and in $7F0A01 (a wait's end zeroes it)
-  sc->st[0] = saved; sc->st[0].dc = dc; sc->st[0].wait = wt;
+  sc->st[0] = saved; sc->st[0].dc = dc;   // (the wait counter is $7F0A01 itself: fn1's waits leave it there)
   // obj0 before -> after: the ROM's runner leaves $1180/$1C00 alone, so the two must agree
   if (tr) fprintf(stderr, "%s %s@%04X obj0 @%04X p%d -> @%04X p%d\n", line, why, endAt & 0xFFFF,
                   saved.addr & 0xFFFF, saved.prio, sc->st[0].addr & 0xFFFF, sc->st[0].prio);
@@ -6105,7 +6093,7 @@ void CtSceneBattleReturn(CtScene* sc) {
     s->addr = sc->rgBase;                              // 5B4C: IP := the regroup block (our addr = op position)
     s->prio = 0;                                       // 5B54: priority := 0
     ctSetDc(sc, o, 0);                                 // 5B5F STZ $1001,X: eligible on the next build
-    s->wait = 0; s->nm = 0;                            // (the call latch $7F0980 is not 5B1F's: it survives, as a pre-empt's)
+    s->nm = 0;                            // (the call latch $7F0980 is not 5B1F's: it survives, as a pre-empt's)
     vmTicketStop(sc, o);                               // 5B59/5B5C: STZ $1A80 (velocity) / $1A01 (ticket)
     sc->mx[o] = sc->my[o] = 0; sc->vecMove[o] = 0;
   }
