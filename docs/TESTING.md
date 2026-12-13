@@ -19,7 +19,7 @@ python tools/regress.py --mutate NAME           # prove NAME actually GRADES som
 python tools/regress.py --mutate NAME@0,2       # only those of its mutations (the ones a change touched)
 python tools/mutation_retarget.py [--write]     # list STALE mutations, re-target the ones a refactor only moved
 python tools/regress.py --mutate-all            # every check that declares mutations
-python tools/regress.py --mutate NAME --mutate-jobs 4   # mutants at once, each in a lab (default min(8, CPUs/2); 0 = in place)
+python tools/regress.py --mutate NAME --mutate-jobs 4   # mutants at once, each in a lab (default max(2, min(8, CPUs/2)); 0 = in place)
 
 # One-command local gate (build every target + inputs + quick regress → build/preflight.json):
 python tools/preflight.py
@@ -119,9 +119,9 @@ first missing expectation and the actual nearby output lines.
   and the power-on recipes. `Belthasar.exe` checks pass the .dat explicitly via `--assets` (there is no default).
 - Oracle states and WRAM seeds: the recipe-made ones come from `python tools/fixtures.py make all` (the recipes in
   `tools/recipes/`, listed per domain in `tools/fixtures/<domain>.json`), after `python tools/fetch_saves.py` (the public
-  battery saves some recipes start from: `tools/third_party_saves.json`, each file's URL and SHA-256); the rest are
-  private captures from the owner's playthrough (`tools/private_captures.json`), which SKIP with their name in a fresh
-  clone. The check `inputs-come-from-recipes-or-sources` (`tools/input_provenance.py`) fails on a check that reads a state
+  battery saves some recipes start from: `tools/third_party_saves.json`, each file's URL and SHA-256). A state no recipe
+  made yet would be a private capture from the owner's playthrough (`tools/private_captures.json`, SKIPped with its name
+  in a fresh clone); that list has been empty since 2026-10-23. The check `inputs-come-from-recipes-or-sources` (`tools/input_provenance.py`) fails on a check that reads a state
   file from none of the three, and on a private entry no check reads: the private list only shrinks. The catalogue, with sha256 pins and each file's
   provenance, is **`tools/regress_inputs.json`**; [TESTING_OVERVIEW.md](TESTING_OVERVIEW.md) counts the checks by
   class (ROM only, recipe fixtures, private captures).
@@ -168,7 +168,8 @@ current counts from `tools/regress_checks.json` (the dated table is in
 [TESTING_OVERVIEW.md](TESTING_OVERVIEW.md#current-numbers)); `--list` prints the set, with `?` as the tier
 of an untiered check.
 
-- **quick** (about 4 minutes on 20 cores): the micro-execution sweeps of ROM routines, the
+- **quick** (591 processes, about 82 CPU-minutes in the timed run of 2026-12-12, `build/_regress_times.json`; its
+  longest process, a group of attract checks, 818 s, sets the floor): the micro-execution sweeps of ROM routines, the
   `--vmdiff` / field / battle / menu lockstep checks against the oracle, scene renders, and the engine's pinned
   behaviours. Pre-commit tier.
 - **full** (all of them): adds the slower checks — whole fights and attract legs against the logical oracle, the
@@ -176,7 +177,9 @@ of an untiered check.
   no tier, which run only here: the two lockstep checks (`lockstep-talk-box-machine-clean`,
   `lockstep-scene120-stairs-entry-lucca`), the race / ending / Lavos / Tyranno / panorama chains,
   `jackie-saves-census-vs-oracle`, `ocean-palace-aftermath-chain-vs-oracle` and the four `battle-*-feet-vs-oracle`
-  checks. A full run takes 15-80 minutes, mostly depending on the oracle cache.
+  checks. The full tier's processes took about 1,550 CPU-minutes in the same timed run; the longest, the playthrough's
+  legs (`playthrough-legs-vs-rule-cartridge`, `playthrough-legs-on-the-cartridges-clock`), about 90 minutes each, set
+  its floor.
 
 ## The GitHub CI (`.github/workflows/ci.yml`)
 
@@ -2170,7 +2173,7 @@ falsify:
 mutation applies every edit, rebuilds, re-runs the check, and **requires it to FAIL**. The source is
 always restored and rebuilt (`finally`). Exit status is 1 if any mutation SURVIVED.
 
-**In parallel, in mutation labs** (`--mutate-jobs N`, default min(8, CPUs/2); 2026-10-16). Each mutant runs in a
+**In parallel, in mutation labs** (`--mutate-jobs N`, default max(2, min(8, CPUs/2)); 2026-10-16). Each mutant runs in a
 LAB, `build/_mutlabs/<k>` (`tools/ctlib/mutlabs.py`): a copy of the working tree -- its uncommitted
 edits and its ignored inputs too (the ROM, `ct_assets.dat`, `saves/`, `third_party/`, `src/xlat/`,
 `src/data/`, the loose states at the root, `build/recipes/`) -- with its own `build/`. A run first
@@ -2790,12 +2793,16 @@ lines.
 ## Excluded candidates
 
 `tools/regress_checks.json` `excluded` records what was triaged out and the observed
-reason — currently `--checksort` (a statefulness *experiment* that by design prints
+reason — 12 entries today: `--checksort` (a statefulness *experiment* that by design prints
 1392/3780 known mismatches; no success signature exists), `--movetest` (an
 interactive can-the-player-move diagnostic with no verdict line; ~101 s; superseded by
-checkctrl/playermove/playerframe) and `attract-race-abort-xlat-core-fallback` (2026-10-18:
+checkctrl/playermove/playerframe), `attract-race-abort-xlat-core-fallback` (2026-10-18:
 Belthasar runs the attract's FF 60 / FF 63 on the native stages and links no translated $C3
-program, so there is no translated stage left for it to grade).
+program, so there is no translated stage left for it to grade), and the nine checks the owner removed on 2026-10-24
+([MUTATION_AUDIT.md](MUTATION_AUDIT.md)): eight that graded the oracle against a formula in the harness or measured
+the oracle itself (`npc-move-integration`, `oam-stage1-assembly`, `velocity-trig-circle`, `tile-prio-recompute`,
+`field-camera-truce-inn`, `oracle-button-grammar`, `wram-loadcensus-clearlist`, `wram-loadcensus-natural-door`) and
+`field-battle-cyclone-fx-not-replayed`, whose mechanism is gone.
 
 ## Determinism
 

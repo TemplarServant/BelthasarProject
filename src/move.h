@@ -165,10 +165,25 @@ int CtVmLocalArithFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uin
 int CtVmObjEnableFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out); // 0A 0B 0C
 int CtVmSpeedFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);     // 89 8A
 int CtVmResultFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);    // 19 1A 1C
-int CtVmObjQueryFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);  // 20 23 24
+int CtVmObjQueryFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);  // 20-24
+int CtVmShowFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 90 91 7C 7D 7E
+int CtVmPlaceFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 8B 8C 8D 8E
+int CtVmObjByteFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 08 09 84 87 E3 0D 0E
+int CtVmFaceToFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // A8 A9
+int CtVmMenuReqFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // C8
+int CtVmChangeLocNow(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // DD DE
+int CtVmBattleReqFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // D8
+uint8_t ctVmApuPortHost(void* ctx, int k);   // the graded runner's ports: g_ctApuPort1 / g_ctApuPort3
+int CtVmApuPollFamily(const uint8_t* script, int ip, uint8_t (*port)(void*, int), void* ctx, CtHRet* out);   // ED EE
+int CtVmYieldFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // B1 B2
+int CtVmStageFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 5A B8
+int CtVmWaitFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // AD B9 BA BC BD
+int CtVmFadeFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // F0 F2 F3
+int CtVmSoundFamily(uint8_t* ram, const uint8_t* script, int ip, int (*post)(uint8_t* ram, void* ctx), void* ctx, CtHRet* out);   // E8 EA EB EC
+int CtVmWramOpFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 4E 4F 65 66
 int CtVmJumpCmpFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 10 11 12 13 14 15 16 18
 int CtVmObjBranchFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out); // 27 28
-int CtVmPadBranchFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out); // 30 31 34-39 3B 3C 3F-44 47
+int CtVmPadBranchFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out); // 2D 30 31 34-39 3B 3C 3F-44 47
 int CtVmCaptionFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 29 2A 2B 2C 2F 32
 // Their consumers: the main loop's C0/274D leg (bits 2/3/4 of $0154; 1 = an arm ran) and the field NMI's $46 arms 08/10/20
 // (C0/EB46-EB77; returns the arm). A DMA they fire into VRAM goes to g_ctVramSink when a host keeps a VRAM image.
@@ -190,7 +205,7 @@ void CtVmBgTilemapDma(const uint8_t* ram, int word, int bytes);
 extern int g_ctVramMapDma;     // 1 while the sink is handed tilemap words built from the WRAM map (not the caption plane's)
 int CtVmPalOp33(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);         // 33
 int CtVmRandOp7F(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);        // 7F
-int CtVmScrollFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);    // E6 F4
+int CtVmScrollFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);    // E6 F4 E7
 
 // The $C2 party / roster / inventory-count family: 0xCF/0xD0/0xD1/0xD2/0xD3/0xD4/0xD7 and 0xF8/0xF9/0xFA, ROM C0/388D /
 // 38BE / 38D3 / 38E8 / 3919 / 394E / 37F9 / 3E5C / 3E6E / 3E75, all reaching JSL $C2:8004 with a leaf index. Shared
@@ -212,6 +227,7 @@ void CtVmColorSlotOp(uint8_t* ram, const uint8_t* script, int ip, CtHRet* out);
 
 // Op 0xE2, ROM C0/3B9E: op 0xE0's fade-change staged from four LOCALS ($0112 = the first's word, $0114/$0115/$0116 the
 // others' low bytes), the $0117 latch, $0119 = 0F, and the park on the op. Two callers, like CtVmColorSlotOp.
+void CtVmChangeLocFade(uint8_t* ram, const uint8_t* script, int ip, CtHRet* out);   // E0
 void CtVmChangeLocVars(uint8_t* ram, const uint8_t* script, int ip, CtHRet* out);
 
 // The animation family: 0xAA/0xAB/0xAC/0xAE/0xB3/0xB4/0xB7, ROM C0/2E67 / 2E9A / 2F71 / 2E8F / 2E87 / 2E8B / 2F01.

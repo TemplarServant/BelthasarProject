@@ -50,6 +50,7 @@ static void palSweepB0E6(CtScene* sc);                      // fwd (needs CtScen
 static uint8_t vmSoundPort(int k) {
   return gSoundSink.port ? gSoundSink.port(gSoundSink.ctx, k) : 0;   // no APU -> 0 -> waits pass
 }
+static uint8_t vmSoundPortHook(void* ctx, int k) { (void)ctx; return vmSoundPort(k); }   // ops ED / EE
 
 // op lengths (assets/script.py OPLEN); the 5 variable ops are handled in opLen().
 static const uint8_t OPLEN[256] = {
@@ -746,37 +747,32 @@ static void loadGfxMirror(Mem* m, int obj, const uint8_t* hdr, int directGfx) {
 
 // Ops 0x81/0x82, the NPC loaders: 0x81 (C0/4476) is ROM-direct, $1280/$1200 = the gfx table entry (C0/4518-4536); 0x82
 // (C0/4590) allocates (JSR C0/5C90 at C0/4626 and the $71 advance).
-// The position words a placement op stores ($1800/$1801, $1880/$1881: C0/4B74 op 0x8B, C0/4C27 op 0x8D, op 0x8C),
-// written at the prescan as the init runner C0/5709 does, so C0/B0E6's palette sweep sees them. object_loader.md.
-static void vmPosWordsMirror(Mem* m, int obj, int px16, int py16) {
-  uint32_t X = 0x7E0000u + (uint32_t)obj * 2;
-  w8(m, X + 0x1800, (uint8_t)px16); w8(m, X + 0x1801, (uint8_t)(px16 >> 8));
-  w8(m, X + 0x1880, (uint8_t)py16); w8(m, X + 0x1881, (uint8_t)(py16 >> 8));
+// Ops 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 (C0/6240, 624B, 4867, 4876, 3C05) run move.c's CtVmObjByteFamily, the graded body
+// (F11): the busy flag $1C01,X, the solidity byte $1B01,X, the scheduler period $1000/$1001,X (and $D9) and the control
+// lock $011F, plus 0x0D / 0x0E (C0/6295 / 62A4: $1C80,X / $1C81,X). This file mirrors its C fields from the stored bytes:
+// `solid` ($1B01 bit 0, what the C collision reads), `moveAnim` (the period before the bit-7 merge, $D9), `coll` /
+// `collMap` ($1C80 bits 1 / 0, the gate C0/5BA0 reads) and `snap` ($1C81). The explore flag ($011F != 0) is each caller's.
+static void vmObjByteOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
+  uint8_t op = B[addr]; CtHRet h; uint32_t X = (uint32_t)obj * 2;
+  CtVmObjByteFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
+  if (op == 0x84) a->solid = m->s[0x1B01 + X] & 1;
+  else if (op == 0x87) a->moveAnim = m->s[0x01D9];
+  else if (op == 0x0D) { a->coll = (m->s[0x1C80 + X] >> 1) & 1; a->collMap = m->s[0x1C80 + X] & 1; }   // the decoded copies
+  else if (op == 0x0E) a->snap = m->s[0x1C81 + X];
 }
-// Op 0x8C = C0/4BC3, op 0x8B's indirect twin: both operands index the locals $7F0200 (stride 2); it stores $1801,X /
-// $1881,X and `$1880,X = FF`, not $1800,X. No zero guard.
-// The placement ops' OAM priority pair (C0/4B98-4BBC, 4BFC-4C20, 4C42-4C6C): with $0F80,X bit 7 (AUTO) the new tile's
-// property planes $7E7000 / $7E7040 give $0C01 / $0C00. field_op8c_place_from_vars.md.
-static void vmPlacePrio(Mem* m, int obj, int tx, int ty) {
-  uint32_t X = 0x7E0000u + (uint32_t)obj * 2;
-  if (!(r8(m, X + 0x0F80) & 0x80)) return;                         // 4B98 LDA $0F80,X / BPL ->4BBF
-  uint32_t ti = ((uint32_t)(ty & 0xFF) << 8) | (uint32_t)(tx & 0xFF);
-  w8(m, X + 0x0C01, (uint8_t)(((r8(m, 0x7E7000 + ti) & 0x40) >> 2) | 0x20));   // 4B9F-4BA9 -> $D9 -> 4BBC
-  w8(m, X + 0x0C00, (uint8_t)(((r8(m, 0x7E7040 + ti) & 0x40) >> 2) | 0x20));   // 4BAB-4BB7
-  { static int tr = -1; if (tr < 0) tr = getenv("CT_PLACEPRIO_TRACE") ? 1 : 0;   // CT_PLACEPRIO_TRACE: a placement's pair
-    if (tr && (r8(m, X + 0x0C00) != 0x20 || r8(m, X + 0x0C01) != 0x20))
-      fprintf(stderr, "placeprio loc %03X obj%d tile (%02X,%02X) pair %02X %02X\n", r8(m, 0x7E0100) | (r8(m, 0x7E0101) << 8), obj,
-              tx & 0xFF, ty & 0xFF, r8(m, X + 0x0C00), r8(m, X + 0x0C01)); }
-}
-static void vmPos8C(Mem* m, CtVmActor* a, int obj, int vxi, int vyi) {
-  uint32_t X = 0x7E0000u + (uint32_t)obj * 2;
-  int tx = r8(m, LOC + (uint32_t)vxi * 2), ty = r8(m, LOC + (uint32_t)vyi * 2);   // 4BCE ASL / 4BD2, 4BE8 / 4BEC
-  w8(m, X + 0x1801, (uint8_t)tx);                                  // 4BD8
-  w8(m, X + 0x1881, (uint8_t)ty);                                  // 4BF2
-  w8(m, X + 0x1880, 0xFF);                                         // 4BF7-4BF9
-  a->px16 = (tx << 8) | r8(m, X + 0x1800); a->py16 = (ty << 8) | 0xFF;
-  a->x = a->px16 >> 4; a->y = (a->py16 + 1) >> 4; a->hasPos = 1;          // the C pixel as op 0x8B keeps it: foot = tile*16+16
-  vmPlacePrio(m, obj, tx, ty);                                             // 4BFC-4C20
+// The placement ops 0x8B (C0/4B74, a tile), 0x8C (C0/4BC3, two locals' tile), 0x8D (C0/4C27, raw 1/16 px words) and the
+// OAM priority byte op 0x8E (C0/4C74) run move.c's CtVmPlaceFamily, the graded body (F11): the position words
+// $1800/$1801 / $1880/$1881, the $0F80,X-gated priority pair $0C00/$0C01 from the tile planes $7E7000 / $7E7040, and $D9 /
+// $DA. This file then mirrors the C copies from what the body stored (`a->px16`/`py16` and the pixel; op 0x8E's
+// `sprPrio`). field_op8c_place_from_vars.md, field_obj_priority_pair.md.
+static void vmPlaceOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
+  uint8_t op = B[addr]; CtHRet h; uint32_t X = (uint32_t)obj * 2;
+  CtVmPlaceFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
+  if (op == 0x8E) { a->sprPrio = B[addr + 1]; return; }            // the C read of $0F80,X
+  a->px16 = m->s[0x1800 + X] | (m->s[0x1801 + X] << 8); a->py16 = m->s[0x1880 + X] | (m->s[0x1881 + X] << 8);
+  a->x = a->px16 >> 4; a->hasPos = 1;
+  // 0x8B / 0x8C store $1880 = $FF (the foot - 1/16): the C pixel is the foot, tile*16+16; 0x8D's raw word is kept as is.
+  a->y = (op == 0x8D) ? a->py16 >> 4 : (a->py16 + 1) >> 4;
 }
 static void npcLoadMirror(Mem* m, int obj, int hdrIdx, int mode) {
   // The loader tail's four constant stores, C0/453B-454F (op 0x81's descriptor walk) = C0/4571-458A (op 0x82 C0/4559,
@@ -904,10 +900,11 @@ static void pcFollowerArm(Mem* m, int obj, CtVmActor* a) {
 // C0/3CD0, op 0xF0's timed arm (operand low nibble != 0): rate and countdown $1C = $1D = the low nibble (3CDD/3CDF),
 // target brightness $1B = the high nibble (3CE1-3CE9), `3CEB LDA #02 / TSB $18` arms the ramp (the bit C0/0C76 tests and
 // op 0xF2 waits on). The immediate arm (low nibble 0) is `STA $19` alone.
-static void vmOpF0Arm(Mem* m, uint8_t v) {
-  w8(m, 0x7E011C, v & 0x0F); w8(m, 0x7E011D, v & 0x0F);
-  w8(m, 0x7E011B, (v >> 4) & 0x0F);
-  w8(m, 0x7E0118, r8(m, 0x7E0118) | 0x02);
+// Ops 0xF0 / 0xF2 / 0xF3 (C0/3CD0, 3CFD, 3D7A) run move.c's CtVmFadeFamily, the graded body (F11): op 0xF0's $D9 and
+// either the instant brightness $0119 (low nibble 0) or the timed arm $011B-$011D + `TSB $18` bit 1 that C0/1F24 ticks;
+// ops 0xF2 / 0xF3 park while $0118 bit 1 / bit 3 is set. Returns the body's verdict in *h.
+static void vmFadeOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHRet* h) {
+  CtVmFadeFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, obj * 2, h);
 }
 // The lead's arm inside the init pass. C0/42B8 stores the arrival into $1800/$1880 when the load op runs; a
 // later `8B`/`8D` in the same fn0 writes the words again, and the last writer is where the location starts.
@@ -956,33 +953,19 @@ static int vmSoundPostAcc(Mem* mem, int blen, int* ln, int* fr) {
   if (r < 0) return 0;
   *fr += r >> 10; *ln = r & 1023; return 1;
 }
-static int vmSoundStage(Mem* mem, int blen, const uint8_t* B, int addr, uint8_t op, int startLine) {
-  uint8_t* m = mem->s;                             // $00:1E00 mirrors $7E:1E00
-  int ln = startLine, fr = 0, seen = 0;            // the visit's raster line, the frames its JSLs cost
-  switch (op) {
-    case 0xE8:                                     // C0/3C11: play SFX
-      m[0x1E01] = B[addr + 1]; m[0x1E02] = 0x80; m[0x1E00] = 0x18;
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);                   // $1E03 untouched: it persists
-      break;
-    case 0xEA:                                     // C0/3C2F: play song (+ the $29AE shadow)
-      m[0x29AE] = B[addr + 1];
-      m[0x1E01] = B[addr + 1]; m[0x1E00] = 0x10;
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);
-      break;
-    case 0xEB:                                     // C0/3C4C: three raw commands back to back
-      m[0x1E01] = B[addr + 1]; m[0x1E02] = B[addr + 2]; m[0x1E03] = 0xFF; m[0x1E00] = 0x81;
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);
-      m[0x1E01] = 0x00; m[0x1E02] = 0xFF; m[0x1E00] = 0x82;
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);
-      m[0x1E01] = 0x00; m[0x1E02] = 0xFF; m[0x1E00] = 0x83;
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);
-      break;
-    case 0xEC:                                     // C0/3C98: raw escape, any command byte
-      m[0x1E00] = B[addr + 1]; m[0x1E01] = B[addr + 2]; m[0x1E02] = B[addr + 3];
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);
-      break;
-  }
-  return seen ? (fr * 1024 + ln) : -1;             // -1: no priced sink (ct.exe without audio, CT_NOAUDIO)
+// The four staging ops E8 / EA / EB / EC run move.c's CtVmSoundFamily, the graded body (F11): the $1E00 mailbox, the $29AE
+// song shadow, the $C7 IP spill; each JSL $C7:0004 is this file's priced driver post (vmSoundPostAcc), which always lets the
+// handler go on. Returns the frames and raster line the posts cost (fr * 1024 + line), -1 with no priced sink.
+typedef struct { Mem* mem; int blen, ln, fr, seen; } VmSoundCtx;
+static int vmSoundPostHook(uint8_t* r, void* ctx) {
+  VmSoundCtx* c = (VmSoundCtx*)ctx; (void)r;              // $00:1E00 mirrors $7E:1E00 (m->s)
+  c->seen |= vmSoundPostAcc(c->mem, c->blen, &c->ln, &c->fr);
+  return 1;
+}
+static int vmSoundStage(Mem* mem, int blen, const uint8_t* B, int hdr, int addr, int startLine) {
+  VmSoundCtx c = { mem, blen, startLine, 0, 0 }; CtHRet h;
+  CtVmSoundFamily(mem->s, B - hdr, addr + hdr, vmSoundPostHook, &c, &h);
+  return c.seen ? (c.fr * 1024 + c.ln) : -1;              // -1: no priced sink (ct.exe without audio, CT_NOAUDIO)
 }
 
 // The renderer's view of an object's scripted animation, derived from the bytes the anim family writes
@@ -1003,37 +986,22 @@ static void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x) {
 }
 
 static void vmSetFacing(Mem* m, CtVmActor* a, int obj, int fac);   // fwd: $1600,X + the C field (defined with the move family)
-// Op 0x8E (C0/4C74): `4C7C STA $0F80,X`, then bit 7 picks the arm. AUTO (C0/4C83-4CB6): $0C01,X / $0C00,X from the foot
-// tile's property planes $7E7000 / $7E7040; FIXED (C0/4CB7-4CD4): $0C01,X = op & #30, $0C00,X = (op << 4) & #30. Both
-// end `$0F01,X := #FF / STZ $1601,X`. field_obj_priority_pair.md.
-static void vmOp8E(Mem* m, CtVmActor* a, int obj, uint8_t v) {
-  uint32_t X = (uint32_t)obj * 2;
-  a->sprPrio = v;                                                 // the C read of the same byte
-  w8(m, 0x7E0F80 + X, v);                                          // 4C7C
-  uint8_t c00, c01;
-  if (v & 0x80) {                                                  // AUTO: from the foot tile's properties
-    uint32_t ti = ((uint32_t)r8(m, 0x7E1881 + X) << 8) | (uint32_t)r8(m, 0x7E1801 + X);
-    c01 = (uint8_t)(((r8(m, 0x7E7000 + ti) & 0x40) >> 2) | 0x20);   // 4C8B-4C95 -> $D9 -> 4CA8
-    c00 = (uint8_t)(((r8(m, 0x7E7040 + ti) & 0x40) >> 2) | 0x20);   // 4C97-4CA3
-  } else {                                                         // FIXED
-    c01 = (uint8_t)(v & 0x30);                                     // 4CB9-4CBB
-    c00 = (uint8_t)((v << 4) & 0x30);                              // 4CBE-4CC6
-  }
-  w8(m, 0x7E0C00 + X, c00); w8(m, 0x7E0C01 + X, c01);
-  w8(m, 0x7E0F01 + X, 0xFF); w8(m, 0x7E1601 + X, 0);               // 4CAB/4CB0 == 4CC9/4CCE
-}
-
+static void vmFaceToOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj);   // fwd: ops 0xA8 / 0xA9
 // The shared bodies with no C mirror, one dispatch for both runners of this file (step() and the init pass runFunc);
 // each is move.c's body. The init runner C0/58ED dispatches through the same table C0/5D6E as the event runner and
 // ignores the carry (disasm/notes/live_vm_op_gaps.md). `B` is the body, `hdr` its header length; returns 1 if the op was
 // one of them (*h = IP, carry).
 static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHRet* h) {
   uint8_t* r = m->s; const uint8_t* S = B - hdr; int ip = addr + hdr, X = obj * 2, n = (int)gRomImgLen;
+  if (B[addr] == 0x22) (void)vmSlotTarget(m, 0x22, B[addr + 1]);   // CT_SLOTTRACE's line for 65F4 LDA $97,X (no effect)
   return CtVmResultFamily(r, gRomImg, n, S, ip, X, h) || CtVmObjQueryFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmObjBranchFamily(r, gRomImg, n, S, ip, X, h) || CtVmPadBranchFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmCaptionFamily(r, gRomImg, n, S, ip, X, h) || CtVmPalOp33(r, gRomImg, n, S, ip, X, h)
       || CtVmRandOp7F(r, gRomImg, n, S, ip, X, h) || CtVmScrollFamily(r, gRomImg, n, S, ip, X, h)
-      || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h);
+      || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h) || CtVmWramOpFamily(r, gRomImg, n, S, ip, X, h)
+      || CtVmWaitFamily(r, gRomImg, n, S, ip, X, h) || CtVmStageFamily(r, gRomImg, n, S, ip, X, h)
+      || CtVmYieldFamily(r, gRomImg, n, S, ip, X, h) || CtVmBattleReqFamily(r, gRomImg, n, S, ip, X, h)
+      || CtVmChangeLocNow(r, gRomImg, n, S, ip, X, h) || CtVmMenuReqFamily(r, gRomImg, n, S, ip, X, h);
 }
 // Two shared bodies that have C mirrors here, so each runner calls these instead of vmSharedOp.
 // 0x89/0x8A (C0/4B49 / 4B58): move.c's CtVmSpeedFamily writes $1A00,X; this runner's mover reads the C copy
@@ -1053,6 +1021,15 @@ static void vmObjEnableOp(Mem* m, CtVmActor* actors, int nobj, int* mode, const 
   if (t >= nobj) return;
   if (op == 0x0A) { actors[t].dead = 1; actors[t].draw = 1; actors[t].moveMode = 0x80; if (mode) mode[t] = 0x80; }
   else actors[t].cadPause = (m->s[0x1000 + t * 2] & 0x80) ? 1 : 0;
+}
+
+// 0x90 / 0x91 / 0x7E / 0x7C / 0x7D (C0/4CD5 .. 4CF9): move.c's CtVmShowFamily writes $1A81 of the object (or of the
+// operand's, 7C / 7D); the C field `draw` follows (0 shown / 1 hidden / 2 removed). gate_scene113_hidden_portal.md.
+static void vmShowOp(Mem* m, CtVmActor* actors, int nobj, const uint8_t* B, int hdr, int addr, int obj) {
+  uint8_t op = B[addr]; CtHRet h;
+  CtVmShowFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, obj * 2, &h);
+  int t = (op == 0x7C || op == 0x7D) ? B[addr + 1] / 2 : obj;
+  if (t < nobj) actors[t].draw = (op == 0x90 || op == 0x7C) ? 0 : (op == 0x91 || op == 0x7D) ? 1 : 2;
 }
 
 static void ctTileCopyQueue(CtScene* sc, int sl, int st, int el, int eb, int dl, int dt, int flags);   // fwd (needs CtScene)
@@ -1112,7 +1089,6 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       vmObjEnableOp(mem, actors, nobj, NULL, B, hdr, addr, obj, &sh);
     }
     else if (op == 0x89 || op == 0x8A) vmSpeedOp(mem, a, NULL, B, hdr, addr, obj);   // fn0 sets it then RETURNs (scene 13's kids `89 28`)
-    else if (op == 0xB8) { w8(mem, 0x7E012B, B[addr + 1]); w8(mem, 0x7E012C, B[addr + 2]); w8(mem, 0x7E012D, B[addr + 3]); }   // C0/3557
     else if (op >= 0xC7 && op <= 0xCE && op != 0xC8) { int ni; CtVmItemFamily(mem->s, B - hdr, addr + hdr, &ni); nxt = ni - hdr; }
     else if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD3 || op == 0xD4 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||
              op == 0xF8 || op == 0xF9 || op == 0xFA) {
@@ -1125,7 +1101,7 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       CtVmTileCopyE4(mem->s, B - hdr, addr + hdr);
     }
     // The four staging sound ops (fn0 can stage sound, e.g. loc 271's bell). Effect only; `nxt` is opLen's.
-    else if (op == 0xE8 || op == 0xEA || op == 0xEB || op == 0xEC) (void)vmSoundStage(mem, blen, B, addr, op, 12);   // init pass: the cost is not consumed here
+    else if (op == 0xE8 || op == 0xEA || op == 0xEB || op == 0xEC) (void)vmSoundStage(mem, blen, B, hdr, addr, 12);   // init pass: the cost is not consumed here
     // 0x10-0x16 / 0x18 (the jumps and the compare-and-branch ops) are in vmSharedOp above: CtVmJumpCmpFamily.
     // 0x19/0x1C/0x1A (C0/653B / 654E / 6568) are in vmSharedOp above: the result word $7F0A80,X and the case on
     // its low byte.
@@ -1135,7 +1111,6 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       if (!present) nxt = addr + 2 + B[addr + 2];        // absent -> jump; present falls through (addr+3)
       CtVmC2Epilogue(mem->s, gRomImg, (int)gRomImgLen);  // C2/834D after the leaf, as step()'s arm runs it
     }
-    else if (op == 0x4F) w8(mem, LOC + B[addr + 2] * 2, B[addr + 1]);
     // The local INC/DEC/SET 0x71-0x77 (C0/6C69..6CF0) through move.c's CtVmLocalIncFamily, as step() does.
     else if (op == 0x71 || op == 0x72 || op == 0x73 || op == 0x75 || op == 0x76 || op == 0x77) {
       int ni = addr + hdr; CtVmLocalIncFamily(mem->s, B - hdr, addr + hdr, &ni);
@@ -1146,7 +1121,6 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       int ni = addr + hdr;
       CtVmVarFamily(mem->s, B - hdr, addr + hdr, &ni);    // lengths = opLen's; nxt stays
     }
-    else if (op == 0x5A) w8(mem, GLB, B[addr + 1]);
     // The pointer read 0x48/0x49 and the local arithmetic (C0/6792..67C7, C0/6A1F..6C68): the same calls step() makes.
     else if (op == 0x48 || op == 0x49) { int ni = addr + hdr; CtVmReadPtrFamily(mem->s, B - hdr, addr + hdr, &ni); }
     // ...and the poke family 0x4A-0x4D (C0/67D7..6829).
@@ -1156,8 +1130,6 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       int ni = addr + hdr;
       CtVmLocalArithFamily(mem->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, &ni);
     }
-    else if (op == 0x65) { int li = B[addr + 2], bit = B[addr + 1]; if (bit & 0x80) li += 0x100; w8(mem, GLB + li, r8(mem, GLB + li) | (1 << (bit & 7))); }
-    else if (op == 0x66) { int li = B[addr + 2], bit = B[addr + 1]; if (bit & 0x80) li += 0x100; w8(mem, GLB + li, r8(mem, GLB + li) & ~(1 << (bit & 7))); }
     else if ((ps = pcSprite(op)) >= 0) { a->sprite = ps; a->defined = 1; a->solid = 1;
       // $1100,X via the PC slot match C0/426A: char id ps vs the active party $7E2980/81/82
       // -> slot0 = 0 (the lead, AAFD smooth), slot1 = 1, slot2 = 2, not in the party = 0x80.
@@ -1196,68 +1168,28 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
     else if (op == 0x83) { a->sprite = B[addr + 1] + 256; a->defined = 1; a->solid = 1; a->dead = 0;
       a->moveMode = (B[addr + 2] & 0x80) ? 6 : 5;      // op 0x83 C0/46DF: $1100=5 (via C0/4557), operand2
       loadMonMirror(mem, obj, B[addr + 1], B[addr + 2]); a->facing = 1; }   // bit7 -> 6 (C0/47EC-47F4); + the $7E per-object mirror
-    else if (op == 0x8B) { a->x = B[addr + 1] * 16 + 8; a->y = B[addr + 2] * 16 + 16; a->hasPos = 1;
-      a->px16 = B[addr + 1] * 256 + 0x80; a->py16 = B[addr + 2] * 256 + 0xFF;          // C0/4B7C-4B95
-      vmPosWordsMirror(mem, obj, a->px16, a->py16);                                     // ...and its $1800/$1880 stores
-      vmPlacePrio(mem, obj, B[addr + 1], B[addr + 2]); }                                // C0/4B98-4BBC
-    else if (op == 0x8C) vmPos8C(mem, a, obj, B[addr + 1], B[addr + 2]);              // C0/4BC3 (see vmPos8C)
-    else if (op == 0x8D) { int q0 = B[addr + 1] | (B[addr + 2] << 8), q1 = B[addr + 3] | (B[addr + 4] << 8);
-      a->x = q0 >> 4; a->y = q1 >> 4; a->hasPos = 1; a->px16 = q0; a->py16 = q1;       // C0/4C31/4C3D: RAW words
-      vmPosWordsMirror(mem, obj, q0, q1); vmPlacePrio(mem, obj, q0 >> 8, q1 >> 8); }   // C0/4C42-4C6C
+    else if (op == 0x8B || op == 0x8C || op == 0x8D) vmPlaceOp(mem, a, B, hdr, addr, obj);   // C0/4B74 / 4BC3 / 4C27 (see vmPlaceOp)
     else if (op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D || op == 0xA6 || op == 0xA7 ||   // C0/5535..5593 ->
              op == 0x1E || op == 0x1F || op == 0x25 || op == 0x26) {                                  //   the 554B tail
       int ni, tg; CtVmFacingFamily(mem->s, B - hdr, addr + hdr, obj * 2, &ni, &tg);   // $1600 + STZ $1601 (move.c)
       if (tg / 2 < nobj) actors[tg / 2].facing = mem->s[0x1600 + tg] & 3; }          // the C mirror the renderer reads
-    else if (op == 0x8E) vmOp8E(mem, a, obj, B[addr + 1]);   // C0/4C74: $0F80 + the $0C00/$0C01 halves
+    else if (op == 0x8E) vmPlaceOp(mem, a, B, hdr, addr, obj);   // C0/4C74: $0F80 + the $0C00/$0C01 halves
     // Op 0x84, C0/4867: `INY / TYX / LDA $7F2001,X / LDX $6D / STA $1B01,X`, the whole operand byte into the
     // solidity byte the object-solid scan reads (C0/5BDB). Nearly every `84` lives in fn0.
-    else if (op == 0x84) { a->solid = B[addr + 1] & 1;
-                           w8(mem, 0x7E1B01 + (uint32_t)obj * 2, B[addr + 1]); }   // C0/486F, whole byte
+    else if (op == 0x84 || op == 0x87 || op == 0x08 || op == 0x09) vmObjByteOp(mem, a, B, hdr, addr, obj);   // C0/4867 / 4876 / 6240 / 624B (see vmObjByteOp)
     // Op 0x0D writes the byte too: nearly every `0D` lives in fn0, and C0/5BA0 reads $1C80.
-    else if (op == 0x0D) { a->coll = (B[addr + 1] >> 1) & 1; a->collMap = B[addr + 1] & 1;
-      w8(mem, 0x7E1C80 + (uint32_t)obj * 2, B[addr + 1]); }      // C0/629F, the whole operand byte
-    else if (op == 0x0E) { a->snap = B[addr + 1];
-      w8(mem, 0x7E1C81 + (uint32_t)obj * 2, B[addr + 1]); }      // C0/62AE
-    else if (op == 0x21 || op == 0x22) {               // GetObjCoords, C0/65AA / C0/65EB: an object's tile pair
-      // -> vars op2/op3. 0x21 names the object by its offset; 0x22 by party slot (`LDA $97,X` = $0197 + op1,
-      // DP = $0100) and BRAs into 0x21's body at 65B2: `TAX / LDA $1801,X / STA $D9 / LDA $1881,X / STA $DB`,
-      // then two 8-bit stores into the slots' low bytes (65CE / 65E3), the X var first. The bytes are the WRAM
-      // ones every placement arm has written, the lead's C0/42B8 arrival included.
-      int X = (op == 0x21) ? B[addr + 1] : r8(mem, 0x7E0197 + B[addr + 1]);
-      int tx = r8(mem, 0x7E1801 + (uint32_t)X), ty = r8(mem, 0x7E1881 + (uint32_t)X);
-      w8(mem, LOC + B[addr + 2] * 2, tx);
-      w8(mem, LOC + B[addr + 3] * 2, ty);
-    }
-    else if (op == 0xA8 || op == 0xA9) {               // face toward object / PC (C0/55A0/5605)
-      // The ROM's body, as step() runs it. One decline only, the target's `$1100,X` bit 7 (55A9 `LDA $1100,X / BMI
-      // ->5600`); no test that either object has been placed: the heading comes from the tile bytes `$1801/$1881` as they
-      // stand, through C0/ABA2 and 55F0 `LDA $F700,X / STA $1600,X / STZ $1601,X`. field_tick.md.
-      int off = (op == 0xA8) ? B[addr + 1] : vmSlotTarget(mem, op, B[addr + 1]);   // 55A4-55A8 / 5609-5610
-      if (!(r8(mem, 0x7E1100 + (uint32_t)off) & 0x80)) {
-        uint32_t T = (uint32_t)off, S = (uint32_t)obj * 2;
-        int f2 = r8(mem, 0x7E1801 + T), f3 = r8(mem, 0x7E1881 + T), f0 = r8(mem, 0x7E1801 + S), f1 = r8(mem, 0x7E1881 + S);
-        if (f1 == f3 && f0 == f2) {
-          f0 = r8(mem, 0x7E1800 + S); f1 = r8(mem, 0x7E1880 + S); f2 = r8(mem, 0x7E1800 + T); f3 = r8(mem, 0x7E1880 + T);
-        }
-        vmSetFacing(mem, a, obj, mvTables()[0x400 + mvAngle(f2 - f0, f3 - f1)]);
-        w8(mem, 0x7E1601 + S, 0);
-      }
-    }
+    else if (op == 0x0D || op == 0x0E) vmObjByteOp(mem, a, B, hdr, addr, obj);   // C0/6295 / 62A4 (see vmObjByteOp)
+    // 0x21 / 0x22 (GetObjCoords, C0/65AA / 65EB) and 0x2D (C0/66A5) are move.c's CtVmObjQueryFamily / CtVmPadBranchFamily,
+    // through vmSharedOp above.
+    else if (op == 0xA8 || op == 0xA9) vmFaceToOp(mem, a, B, hdr, addr, obj);   // face toward object / PC (C0/55A0/5605)
     // Op 0xE3, C0/3C05 `LDA $7F2001,X / STA $1F` (D = $0100): the byte is the op's whole effect, here as in step().
-    else if (op == 0xE3) { if (explore) *explore = B[addr + 1] ? 1 : 0; w8(mem, 0x7E011F, B[addr + 1]); }
-    else if (op == 0xF0) { if (bright) {                // screen fade (C0/3CD0): high nibble =
-      int tg = (B[addr + 1] >> 4) & 0xF;                 // target, low = speed; speed 0 = instant
-      if ((B[addr + 1] & 0x0F) == 0) { bright[0] = tg; bright[1] = tg; w8(mem, 0x7E0119, (uint8_t)tg); }   // 3CF9 STA $19
-      else { bright[1] = tg; vmOpF0Arm(mem, B[addr + 1]); }   // armed: ticks toward the target (C0/1F24)
-    } }
-    else if (op == 0x87) {                              // script speed, C0/4876 (see the live
-      int per = (B[addr + 1] + 1) & 0xFF;               //   stepper's arm)
-      uint32_t A1000 = 0x7E1000u + (uint32_t)obj * 2;
-      int v = (r8(mem, A1000) & 0x80) | per;
-      w8(mem, A1000, v);
-      w8(mem, A1000 + 1, v);                            // C0/488B: the countdown too
-      a->moveAnim = per;
-    }
+    else if (op == 0xE3) { vmObjByteOp(mem, a, B, hdr, addr, obj); if (explore) *explore = mem->s[0x011F] ? 1 : 0; }   // C0/3C05
+    else if (op == 0xF0) { CtHRet fh; vmFadeOp(mem, B, hdr, addr, obj, &fh);   // screen fade (C0/3CD0, see vmFadeOp): high
+      if (bright) {                                       // nibble = the target, low = the speed; speed 0 = instant
+        int tg = (B[addr + 1] >> 4) & 0xF;
+        if ((B[addr + 1] & 0x0F) == 0) bright[0] = tg;    // 3CF9 STA $19
+        bright[1] = tg;                                   // armed: ticks toward the target (C0/1F24)
+      } }
     // Anim ops in fn0 set the object's standing anim (fn0 sets it and returns; the runtime never reaches it).
     else if (op == 0xAA || op == 0xAB || op == 0xAC || op == 0xAE || op == 0xB3 || op == 0xB4 || op == 0xB7) {
       // The handlers' stores ($1680/$1681/$1601/$1780/$1781/$1301,X, $7F0B01,X) through move.c's CtVmAnimFamily;
@@ -1266,11 +1198,7 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       CtVmAnimFamily(mem->s, B, addr, obj * 2, &ah);
       ctAnimSyncActor(a, (const uint8_t*)mem, obj * 2);
     }
-    else if (op == 0x90) a->draw = 0;
-    else if (op == 0x91) a->draw = 1;
-    else if (op == 0x7E) a->draw = 2;
-    else if (op == 0x7C) { int t = B[addr + 1] / 2; if (t < nobj) actors[t].draw = 0; }
-    else if (op == 0x7D) { int t = B[addr + 1] / 2; if (t < nobj) actors[t].draw = 1; }
+    else if (op == 0x90 || op == 0x91 || op == 0x7E || op == 0x7C || op == 0x7D) vmShowOp(mem, actors, nobj, B, hdr, addr, obj);
     else if (op == 0x2E) {                             // C0/4A4E: the shared body (move.c CtVmColorSlotOp) arms the $0520
       CtHRet cs; cs.ip = nxt; cs.carry = 1; cs.ok = 0; //   record / copies the blob; this runner ignores the carry
       CtVmColorSlotOp(mem->s, B - hdr, addr + hdr, &cs);
@@ -1314,7 +1242,7 @@ int CtVmResolveActors(const uint8_t* raw, int rawLen, const uint8_t* gmem, CtVmA
 }
 
 // ---- Live scene scheduler (engine.py tick / _step / run_tasks / _move_op is the Python reference) ----
-typedef struct { int addr; int ret[8]; int prio, dc, tb, wait;
+typedef struct { int addr; int ret[8]; int prio, dc, tb;
                  int waitObj, waitPrio, nm, callAddr; } CtSS;  // addr<0 = idle; waitObj>=0 = a 0x04/0x07
                                                      // call-and-wait until the callee finishes.
                                                      // callAddr = body addr of the in-flight CALL op (the ROM
@@ -1409,10 +1337,8 @@ struct CtScene {
   int tbChoice, tbObj;         // 1 if the open box is a decision/choice box; the object that opened it
   int tbOp;                    // the opening opcode (0xBB auto / 0xC1 top / 0xC2 bottom / 0xC0,C3,C4 choice)
   int tbOpt;                   // decision op operand2: $64=(>>2)&3 first option line, $65=&3 last (-1 = none)
-  int naming, nameChar;        // op 0xC8 operand 0xC0+id: a name-entry screen is up for char id nameChar
-  int loader, loaderArg;       // op 0xC8 odd operand < $80: the mode-0 load/new-game shell is up
-                               //   (C0/0D00 -> C2/8000 -> screen $0E). loaderArg = the raw operand.
-  int shop, shopArg;           // op 0xC8 operand $80-$BF: menu mode 2 = the shop (screen $0C); shopArg = the operand
+  int c8Unused[6];             // unused (op 0xC8's request lives in WRAM now: $0125, $0117 bit 6); kept so the
+                               // debug scene states (CtSceneSaveState) keep their layout
   int warpReq;                 // op 0xFF operand $80-$8F: the bank-$FD gate warp (C0/3FE4-3FFC)
   int ffFade;                  // op 0xFF < $90: 1 = its own fade loop (C0/3FC1-3FD1) took its first `DEC $19` in the
                                //   op's frame -- the host runs the rest before the jump (CtSceneFfFading)
@@ -1538,100 +1464,50 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   { dbgFlags(); if (gEnvTrace && obj == gEnvTraceObj)   // CT_VMTRACE: trace one object's ops
       fprintf(stderr, "  [vm obj%d blen=%d rawloc=%d story=%d] @%04X op=%02X (%02X %02X %02X)\n", obj,
               sc->blen, m->s[0x0100] | (m->s[0x0101] << 8), m->g[0], addr, op, B[addr+1], B[addr+2], B[addr+3]); }
-  if (op == 0x8E) { vmOp8E(sc->mem, a, obj, B[addr + 1]); return; }   // C0/4C74 (see vmOp8E)
-  if (op == 0xF0) {                                      // screen fade (see runFunc)
+  if (op == 0x8E) { vmPlaceOp(sc->mem, a, B, sc->header, addr, obj); return; }   // C0/4C74 (see vmPlaceOp)
+  if (op == 0xF0) {                                      // screen fade (see runFunc and vmFadeOp)
+    CtHRet fh; vmFadeOp(m, B, sc->header, addr, obj, &fh);
     int tg = (B[addr + 1] >> 4) & 0xF;
-    if ((B[addr + 1] & 0x0F) == 0) { sc->bright = tg; w8(m, 0x7E0119, (uint8_t)tg); }   // 3CF9 STA $19
-    else vmOpF0Arm(m, B[addr + 1]);                      // 3CDD-3CED: the timed arm's four stores
+    if ((B[addr + 1] & 0x0F) == 0) sc->bright = tg;      // 3CF9 STA $19
     sc->brightTarget = tg;
     return;
   }
   // Op 0x87, script speed, C0/4876: $D9 = operand + 1 (8-bit), ORed with the pause bit of $1000,X and stored to both
   // $1000,X and $1001,X (4886); the second store (C0/488B) re-arms the countdown the queue build (C0/00C1) already
   // reloaded this frame. IP +2, SEC. frame_wiring.md.
-  if (op == 0x87) {
-    int per = (B[addr + 1] + 1) & 0xFF;
-    uint32_t A1000 = 0x7E1000u + (uint32_t)obj * 2;
-    int v = (r8(m, A1000) & 0x80) | per;
-    w8(m, A1000, v);                                    // C0/4881-4888
-    w8(m, A1000 + 1, v);                                // C0/488B  STA $1001,X: re-arm the countdown
-    if (sc && obj >= 0 && obj < sc->nobj) sc->st[obj].dc = v;   // keep the shadow in step
-    a->moveAnim = per;
+  if (op == 0x87) { vmObjByteOp(m, a, B, sc->header, addr, obj);   // see vmObjByteOp
+    if (obj >= 0 && obj < sc->nobj) sc->st[obj].dc = m->s[0x1000 + obj * 2];   // keep the shadow in step
     return;
   }
-  if (op == 0x84) { a->solid = B[addr + 1] & 1;               // $1B01,X solidity (C0/4867)
-                    w8(sc->mem, 0x7E1B01 + (uint32_t)obj * 2, B[addr + 1]); return; }   // C0/486F, whole byte
-  if (op == 0x22) {                                           // GetObjCoords (C0/65EB): PC[op1]'s
-    // The operand is a party slot into $0197 (already doubled): C0/65EB is op 0x21's handler with `65F4 LDA $97,X` inserted
-    // before 65B2's `TAX / LDA $1801,X`. The tile is the high byte of the words as the pass finds them (C0/65B2-65BA), i.e.
-    // last frame's commit; the frame's own step lands later, at C0/A810. field_party_slot_table.md.
-    int po = vmSlotTarget(m, op, B[addr + 1]) / 2;            // tile x/y -> op2/op3
-    if (po >= 0 && po < sc->nobj) {
-      uint32_t X2 = (uint32_t)po * 2;
-      int wx = r8(m, 0x7E1800 + X2) | (r8(m, 0x7E1801 + X2) << 8), wy = r8(m, 0x7E1880 + X2) | (r8(m, 0x7E1881 + X2) << 8);
-      w8(m, LOC + B[addr + 2] * 2, (wx >> 8) & 0xFF);
-      w8(m, LOC + B[addr + 3] * 2, (wy >> 8) & 0xFF);
-    }
+  if (op == 0x84) { vmObjByteOp(m, a, B, sc->header, addr, obj); return; }   // $1B01,X solidity (C0/4867, see vmObjByteOp)
+  // 0x21 / 0x22 (GetObjCoords, C0/65AA / C0/65EB: `TAX / LDA $1801,X / STA $D9 / LDA $1881,X / STA $DB`, then the two
+  // locals, X first) run move.c's CtVmObjQueryFamily through vmSharedOp: the tile bytes as the pass finds them (last frame's
+  // commit; the frame's own step lands later, at C0/A810), for any offset the operand names. field_party_slot_table.md.
+  if (op == 0xA8 || op == 0xA9) {                            // face toward object / PC (C0/55A0/5605): one body for
+    // 0xA8 (`55A4 LDA $7F2001,X / 55A8 TAX`, the object offset) and 0xA9 (`560E LDA $97,X`, the offset at $0197 + operand),
+    // move.c's CtVmFaceToFamily (vmFaceToOp); the frame timer restarts on every visit (55F8 STZ $1601,X).
+    vmFaceToOp(m, a, B, sc->header, addr, obj);
+    ctAnimSyncActor(&sc->actors[obj], sc->mem->s, obj * 2);
     return;
   }
-  if (op == 0x21) {                                           // GetObjCoords (C0/65B0): object[op1/2]'s tile
-    int po = B[addr + 1] / 2;                                 // x/y -> locals op2/op3. Operand = a direct obj
-    if (po >= 0 && po < sc->nobj) {                           // index*2 (not a PC slot like 0x22). Reads the
-      w8(m, LOC + B[addr + 2] * 2, vmTileByte(sc->fx[po]));   // live fx/fy, not actors[].x (fixed at
-      w8(m, LOC + B[addr + 3] * 2, vmTileByte(sc->fy[po]));   // spawn for movers).
-    }
-    return;
-  }
-  if (op == 0xA8 || op == 0xA9) {                            // face toward object / PC (C0/55A0/5605):
-    // The two handlers differ by one instruction and share a body: 0xA8 is `55A4 LDA $7F2001,X / 55A8 TAX` (the
-    // operand is the object offset), 0xA9 is `5609 LDA $7F2001,X / 560D TAX / 560E LDA $97,X / 5610 TAX / BRL
-    // ->55A9` (the offset at $0197 + operand), as move.c's ctVmPartySlotTarget reads it. The init runner's arm is the same body.
-    int off = (op == 0xA8) ? B[addr + 1] : vmSlotTarget(m, op, B[addr + 1]);
-    // 55A9 `LDA $1100,X / BMI ->5600`: the target's move-mode bit 7 declines the op, for 0xA8 too (shared body).
-    // Not an emptiness test: an empty slot's 0x80 makes the ROM read $7E:1180, which happens to be negative.
-    if (r8(m, 0x7E1100 + (uint32_t)off) & 0x80) return;
-    // 55AE-55E4: the heading from the tile bytes `$1801/$1881` (the target's, then its own), or, on the same tile,
-    // from the low bytes `$1800/$1880`; 55E6 JSR C0/ABA2 (an unsigned compare per axis: mvAngle's signs), then
-    // 55F0-55F8 `LDA $F700,X / STA $1600,X / STZ $1601,X`: the frame timer restarts on every visit.
-    {
-      uint32_t T = (uint32_t)off, S = (uint32_t)obj * 2;
-      int f2 = r8(m, 0x7E1801 + T), f3 = r8(m, 0x7E1881 + T), f0 = r8(m, 0x7E1801 + S), f1 = r8(m, 0x7E1881 + S);
-      if (f1 == f3 && f0 == f2) {
-        f0 = r8(m, 0x7E1800 + S); f1 = r8(m, 0x7E1880 + S); f2 = r8(m, 0x7E1800 + T); f3 = r8(m, 0x7E1880 + T);
-      }
-      vmSetFacing(sc->mem, a, obj, mvTables()[0x400 + mvAngle(f2 - f0, f3 - f1)]);
-      w8(m, 0x7E1601 + S, 0);
-      ctAnimSyncActor(&sc->actors[obj], sc->mem->s, (int)S);
-    }
-    return;
-  }
-  if (op == 0x4F) w8(m, LOC + B[addr + 2] * 2, B[addr + 1]);
-  // Memory-init ops (scene 0's bootstrap among their users). 0x48/0x49 (C0/6792/67C7) and 0x4A-0x4D
-  // (C0/67D7..6829) are not here: step() hands them to move.c's CtVmReadPtrFamily / CtVmPokeFamily.
-  else if (op == 0x4E) {                           // MemCopyLiteral (MVN): copy lenword-2 literal bytes
-    uint32_t dst = (uint32_t)B[addr + 1] | ((uint32_t)B[addr + 2] << 8) | ((uint32_t)B[addr + 3] << 16);
-    int cnt = (B[addr + 4] | (B[addr + 5] << 8)) - 2;       // source = body[addr+6..]; dest e.g. $7E2980 party
-    for (int k = 0; k < cnt; k++) w8(m, dst + (uint32_t)k, B[addr + 6 + k]);
-  }
+  // 0x4E / 0x4F / 0x65 / 0x66 (the blob copy, local = immediate, the flag page's bits) are not here: step() and the init
+  // pass run move.c's CtVmWramOpFamily through vmSharedOp (F11). 0x48/0x49 (C0/6792/67C7) and 0x4A-0x4D (C0/67D7..6829)
+  // are not here either: step() hands them to move.c's CtVmReadPtrFamily / CtVmPokeFamily.
   // Ops 0x89/0x8A set $1A00 (the fair race's speeds come from these, driven by op 0x7F's random draws).
-  else if (op == 0x89 || op == 0x8A) vmSpeedOp(m, a, &sc->mspd[obj], B, sc->header, addr, obj);   // C0/4B49 / 4B58
+  if (op == 0x89 || op == 0x8A) vmSpeedOp(m, a, &sc->mspd[obj], B, sc->header, addr, obj);   // C0/4B49 / 4B58
   // The local INC/DEC/SET 0x71-0x77 (C0/6C69..6CF0), 8- and 16-bit: move.c's CtVmLocalIncFamily.
   else if (op == 0x71 || op == 0x72 || op == 0x73 || op == 0x75 || op == 0x76 || op == 0x77) {
     int ni; CtVmLocalIncFamily(m->s, B - sc->header, addr + sc->header, &ni);
   }
-  else if (op == 0x5A) w8(m, GLB, B[addr + 1]);
+  else if (op == 0x5A) { CtHRet h5; CtVmStageFamily(m->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, obj * 2, &h5); }   // C0/6A12
   // The variable grid 0x50-0x59 and the local arithmetic 0x5B-0x6F (C0/6A1F..6C68, the rubber-band's 0x6F shift
   // included) are not here: step() hands them to move.c's CtVmVarFamily / CtVmLocalArithFamily.
-  else if (op == 0x65) { int li = B[addr + 2], bit = B[addr + 1]; if (bit & 0x80) li += 0x100; w8(m, GLB + li, r8(m, GLB + li) | (1 << (bit & 7))); }
-  else if (op == 0x66) { int li = B[addr + 2], bit = B[addr + 1]; if (bit & 0x80) li += 0x100; w8(m, GLB + li, r8(m, GLB + li) & ~(1 << (bit & 7))); }
   // C0/6299 `LDA $7F2001,X / LDX $6D / STA $1C80,X`: the whole operand byte. $1C80,X is the storage that
   // C0/5BA0 reads to gate the object-solid test; sc->coll/collMap are decoded copies.
-  else if (op == 0x0D) { uint8_t v = B[addr + 1];
-    sc->coll[obj] = (v >> 1) & 1; sc->collMap[obj] = v & 1;
-    sc->actors[obj].coll = sc->coll[obj]; sc->actors[obj].collMap = sc->collMap[obj];
-    w8(m, 0x7E1C80 + (uint32_t)obj * 2, v); }                    // C0/629F
-  else if (op == 0x0E) { sc->c1C81[obj] = B[addr + 1];           // C0/62AE STA $1C81,X, same shape
-    w8(m, 0x7E1C81 + (uint32_t)obj * 2, B[addr + 1]); }
+  else if (op == 0x0D) { vmObjByteOp(m, a, B, sc->header, addr, obj);   // C0/6299-629F (see vmObjByteOp)
+    sc->coll[obj] = a->coll; sc->collMap[obj] = a->collMap; }
+  else if (op == 0x0E) { vmObjByteOp(m, a, B, sc->header, addr, obj);   // C0/62AE STA $1C81,X, same shape
+    sc->c1C81[obj] = m->s[0x1C81 + obj * 2]; }
   else if ((ps = pcSprite(op)) >= 0) { a->sprite = ps; a->defined = 1;
     a->moveMode = (ps == r8(sc->mem, 0x7E2980)) ? 0 : (ps == r8(sc->mem, 0x7E2981)) ? 1
                 : (ps == r8(sc->mem, 0x7E2982)) ? 2 : 0x80; sc->mode[obj] = a->moveMode;   // $1100 at the live load site too
@@ -1663,43 +1539,21 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
     a->moveMode = (B[addr + 2] & 0x80) ? 6 : 5; sc->mode[obj] = a->moveMode;   // C0/47EC: op2 bit7 -> mode 6
     loadMonMirror(m, obj, B[addr + 1], B[addr + 2]); a->facing = 1; }                          // + the $7E per-object mirror (staging reads it)
   // The ROM stores X at the tile centre ($1800 low = 0x80, e.g. tile 26 -> 0x1A80 = 424.0) and Y at the foot
-  // ($1880 low = 0xFF = anchor - 1/16), so only Y gets the -1/16 foot adjust.
-  else if (op == 0x8B) { a->x = B[addr + 1] * 16 + 8; a->y = B[addr + 2] * 16 + 16; a->hasPos = 1; sc->fx[obj] = a->x; sc->fy[obj] = a->y - 0.0625;
-    a->px16 = B[addr + 1] * 256 + 0x80; a->py16 = B[addr + 2] * 256 + 0xFF;
-    vmPosWordsMirror(m, obj, a->px16, a->py16);                                    // C0/4B74's $1800/$1880 stores
-    vmPlacePrio(m, obj, B[addr + 1], B[addr + 2]);                                 // C0/4B98-4BBC
-    if (obj == sc->playerObj) g_leadPlaceSeq++; }
-  else if (op == 0x8C) { vmPos8C(m, a, obj, B[addr + 1], B[addr + 2]);           // C0/4BC3 (see vmPos8C)
+  // ($1880 low = 0xFF = anchor - 1/16); op 0x8D (C0/4C27) stores the script's raw words, with no foot anchor (a -1/16
+  // there would cross a tile boundary on a tile-aligned word, which the C0/A947 camera-window test reads). The live
+  // float position is the stored word.
+  else if (op == 0x8B || op == 0x8C || op == 0x8D) { vmPlaceOp(m, a, B, sc->header, addr, obj);   // see vmPlaceOp
     sc->fx[obj] = a->px16 / 16.0; sc->fy[obj] = a->py16 / 16.0;
-    if (obj == sc->playerObj) g_leadPlaceSeq++; }
-  // Op 0x8D (C0/4C27), the raw-word setter: `LDA $7F2001,X / STA $1800,X`, then the same into $1880,X; the two
-  // 1/16 px words are stored unchanged. Unlike op 0x8B it has no foot anchor to apply (a -1/16 here would cross a
-  // tile boundary on a tile-aligned word, which the C0/A947 camera-window test reads).
-  else if (op == 0x8D) { int w8x = B[addr + 1] | (B[addr + 2] << 8), w8y = B[addr + 3] | (B[addr + 4] << 8);
-    sc->fx[obj] = w8x / 16.0; sc->fy[obj] = w8y / 16.0; a->px16 = w8x; a->py16 = w8y;
-    a->x = (int)sc->fx[obj]; a->y = (int)sc->fy[obj]; a->hasPos = 1;
-    vmPosWordsMirror(m, obj, w8x, w8y);                                            // C0/4C31 / 4C3D, the raw words
-    vmPlacePrio(m, obj, w8x >> 8, w8y >> 8);                                       // C0/4C42-4C6C
     if (obj == sc->playerObj) g_leadPlaceSeq++; }
   else if (op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D || op == 0xA6 || op == 0xA7 ||   // C0/5535..5593 -> the
            op == 0x1E || op == 0x1F || op == 0x25 || op == 0x26) {                                  //   554B tail (move.c)
     int ni, tg; CtVmFacingFamily(m->s, B - sc->header, addr + sc->header, obj * 2, &ni, &tg);
     if (tg / 2 < sc->nobj) sc->actors[tg / 2].facing = m->s[0x1600 + tg] & 3; }
   // SHOW / HIDE / REMOVE share one tail, C0/4CD9, which writes $1A81,X: op 0x90 C0/4CD5 #01, op 0x91 C0/4CE0 #00, op 0x7E
-  // C0/4CE6 #80. The activation pass tests it (C0/A894: hidden or removed -> not activated); the port's `draw` holds the
-  // same three states (0 shown / 1 hidden / 2 removed). gate_scene113_hidden_portal.md.
-  else if (op == 0x90 || op == 0x91 || op == 0x7E) {
-    a->draw = (op == 0x90) ? 0 : (op == 0x91) ? 1 : 2;
-    w8(sc->mem, 0x7E1A81 + (uint32_t)obj * 2, (op == 0x90) ? 0x01 : (op == 0x91) ? 0x00 : 0x80);
-  }
-  // The cross-object show/hide use the same C0/4CD9 tail and write the target's $1A81: op 0x7C = C0/4CEC
-  // (LDA #01), op 0x7D = C0/4CF9 (INY / TYX / LDA $7F2001,X / TAX -- the operand is the target index -- /
-  // LDA #00 / BRA ->4CD9).
-  else if (op == 0x7C || op == 0x7D) {
-    int t = B[addr + 1] / 2;
-    if (t < sc->nobj) { sc->actors[t].draw = (op == 0x7C) ? 0 : 1;
-                        w8(sc->mem, 0x7E1A81 + (uint32_t)t * 2, (op == 0x7C) ? 0x01 : 0x00); }
-  }
+  // C0/4CE6 #80, and the cross-object 0x7C (C0/4CEC, #01) / 0x7D (C0/4CF9, #00) on the operand's object. The activation
+  // pass tests it (C0/A894: hidden or removed -> not activated). move.c's CtVmShowFamily, the graded body (vmShowOp).
+  else if (op == 0x90 || op == 0x91 || op == 0x7E || op == 0x7C || op == 0x7D)
+    vmShowOp(sc->mem, sc->actors, sc->nobj, B, sc->header, addr, obj);
   // Op 0x88, colour effect (C0/4892): cmd 0x20-0x5F allocates the per-object effect slot (sets $7F0B80,X),
   // cmd 0 closes it. The blob form (0x80-0x8F) only copies palette data; it does not set the ref.
   else if (op == 0x88) {
@@ -1954,6 +1808,15 @@ static int mvCrossesSolid(const CtScene* sc, int obj, double staleX) {
 static void vmSetFacing(Mem* m, CtVmActor* a, int obj, int fac) {
   a->facing = fac & 3;
   w8(m, 0x7E1600u + (uint32_t)obj * 2, (uint8_t)(fac & 3));
+}
+// Ops 0xA8 / 0xA9 (C0/55A0 / C0/5605, face toward an object / a party slot's object) run move.c's CtVmFaceToFamily, the
+// graded body (F11): the 55A9 decline on the target's $1100 bit 7, the tile (or same-tile sub-position) staging in
+// $F0-$F3, C0/ABA2's heading and `55F0 LDA $F700,X / STA $1600,X / STZ $1601,X`. The C facing follows $1600,X.
+static void vmFaceToOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
+  CtHRet h; uint32_t X = (uint32_t)obj * 2;
+  if (B[addr] == 0xA9) (void)vmSlotTarget(m, 0xA9, B[addr + 1]);   // CT_SLOTTRACE's line for 560E LDA $97,X (no effect)
+  CtVmFaceToFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
+  a->facing = m->s[0x1600 + X] & 3;
 }
 // C0/568B, the move-op family's arrival / decline exit: with $1780,X = 0 (the script does not own the anim) and $1680,X
 // != 0 it forces the auto anim idle (569A: $1680,X = 0, STZ $1681,X / $1601,X). Called from the seven move-op exits
@@ -2475,16 +2338,16 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // object's RETURN (5F7B `CMP #07 / BEQ 5FB3`: TYX / CLC) yields.
     return 0;                                      // 5FB1 SEC: the runner keeps going
   }
-  if (op == 0xB0 || op == 0xB2 || op == 0xAF) {  // forever-yield: park. (A staged op 0xE0 commits in the $0119
+  if (op == 0xB0 || op == 0xAF) {                // the player-control park. (A staged op 0xE0 commits in the $0119
                                                   // fade drain in CtSceneTick; the object parks on the E0.)
     // The touch pre-empt (C0/3002, disasm/notes/field_touch_preempt.md sec. 3): only the state-0 (lead PC) branch carries
     // the probe (3040 -> 304C `JSR C0/5B8D` -> 3054 `JSR C0/3154`, its sole caller), on the hit latch `$01EB` the host
     // supplies (CtSceneSetTouchHit). 3040's `JSR C0/9E29` opens with C0/9E84, the lead's facing/anim arm. Op 0xAF is the
     // same body (C0/2FFD `JSR C0/3002 / INX / RTS`).
-    int leadDefer = op != 0xB2 && r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0
+    int leadDefer = r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0
                     && obj == sc->playerObj && g_leadDefer && g_leadDeferTick == gVmTick - 1;
-    int leadPend = !leadDefer && op != 0xB2 && obj == sc->playerObj && g_leadAnimPend && g_leadAnimPendTick == gVmTick - 1;
-    if (op != 0xB2 && gRomImg && gRomImgLen >= 0x10000
+    int leadPend = !leadDefer && obj == sc->playerObj && g_leadAnimPend && g_leadAnimPendTick == gVmTick - 1;
+    if (gRomImg && gRomImgLen >= 0x10000
         && r8(sc->mem, 0x7E0138) == 0 && !(obj == sc->playerObj && g_leadAnimRanTick == gVmTick - 1)
         && (g_leadHostTick == gVmTick - 1 || leadDefer || leadPend || r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0)
         && CtSceneActorMode((const CtScene*)sc, obj) == 0) {
@@ -2506,9 +2369,9 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       g_leadFromOk = 1; g_leadFromTick = gVmTick - 1; g_leadFromX = sc->fx[obj]; g_leadFromY = sc->fy[obj];
       CtSceneSetActorPosF(sc, obj, g_leadDeferX, g_leadDeferY);
     }
-    if (op != 0xB2 && r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0 && obj == sc->playerObj)
+    if (r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0 && obj == sc->playerObj)
       g_leadTk = 1, g_leadInstalled = 0;                     // 3040 LDA #01 / STA $1A01,X: the lead's step armed
-    if (op != 0xB2 && sc->touchHit >= 0 && sc->touchHit < sc->nobj
+    if (sc->touchHit >= 0 && sc->touchHit < sc->nobj
         && r8(sc->mem, 0x7E0138) == 0                      // C0/3002's $0138 early-out
         && CtSceneActorMode((const CtScene*)sc, obj) == 0) { // state 0 = the lead PC only
       // The latch is not consumed: `$01EB` keeps the scan's verdict until C0/881E's head writes 80 again, and that head
@@ -2520,11 +2383,28 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     if (op == 0xAF) s->addr = nxt;                           // C0/2FFD's INX
     return 1;
   }
-  // op 0xB1 advances the IP then yields the visit (ROM handler ends CLC).
-  if (op == 0xB1) { s->addr = nxt; return 1; }
+  // Ops 0xB1 / 0xB2 (C0/353F / 3543, the plain yields: step over / park, CLC) are in vmSharedOp below: CtVmYieldFamily.
   // The shared bodies with no C mirror (vmSharedOp above): their IP and their carry, as the ROM's handler leaves them.
-  { CtHRet sh;
-    if (vmSharedOp(sc->mem, B, sc->header, addr, obj, &sh)) { s->addr = sh.ip - sc->header; return sh.carry ? 0 : 1; }
+  { CtHRet sh; uint8_t o117 = sc->mem->s[0x0117];
+    if (vmSharedOp(sc->mem, B, sc->header, addr, obj, &sh)) {
+      // Op 0xE7, scroll-to (C0/3E30, move.c's CtVmScrollFamily): its arm's STZ $1F (3E57) turns player control off for
+      // the whole pan; the C copy follows the byte. The camera then seeks $1D0A/$1D0E toward $1D02/$1D03 while the op
+      // parks on $1D00 (CtSceneCameraSeekTick, C0/91AC; battle_entry_camera.md A.2).
+      // Op 0xD8 (the battle request, C0/3A83, move.c's CtVmBattleReqFamily) issues with STZ $1F (3AA8) the same way: the
+      // request's consumer is the field tick (field.c, C0/1770-18D6); without one (ct.exe --vmdiff) the op parks forever.
+      if (op == 0xE7) sc->explore = sc->mem->s[0x011F] ? 1 : 0;
+      if (op == 0xD8 && !(o117 & 0x01) && (sc->mem->s[0x0117] & 0x01)) sc->explore = 0;   // only the issuing visit
+      // Ops 0xDD / 0xDE (C0/3B1B / 3B45, move.c's CtVmChangeLocNow) changed $0100 here (the oracle's `--monitor 7E0100:2`
+      // shows it on this op's frame), so CT_LOCTRACE prints here as CtScenePollLocChange prints a commit's; style = $1E.
+      if (op == 0xDD || op == 0xDE) {
+        static int t = -1; if (t < 0) t = getenv("CT_LOCTRACE") ? 1 : 0;
+        if (t) printf("loctrace: -> loc %03X tile(%d,%d) facing=%d style=%d\n", (B[addr + 1] | (B[addr + 2] << 8)) & 0x1FF,
+                      B[addr + 3], B[addr + 4], (B[addr + 2] >> 1) & 3, op == 0xDE ? 1 : 0);
+      }
+      // Op 0xB8 (C0/3557, move.c's CtVmStageFamily) stages the string table at $012B/$012C/$012D; sc->tbTable is the
+      // host's file-address view of the same bytes. Op 0xBB's precondition is C0/3570 `LDA $2D / BNE`.
+      if (op == 0xB8) sc->tbTable = (B[addr + 1] | (B[addr + 2] << 8) | (B[addr + 3] << 16)) - 0xC00000;
+      s->addr = sh.ip - sc->header; return sh.carry ? 0 : 1; }
     if (op == 0x0A || op == 0x0B || op == 0x0C) {
       vmObjEnableOp(sc->mem, sc->actors, sc->nobj, sc->mode, B, sc->header, addr, obj, &sh);
       s->addr = sh.ip - sc->header; return sh.carry ? 0 : 1;
@@ -2537,39 +2417,25 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   if (op == 0xE8 || (op >= 0xEA && op <= 0xEE && op != 0xE9)) {
     switch (op) {
       case 0xE8: case 0xEA: case 0xEB: case 0xEC:  // the four staging ops -> the shared implementation
-        { int rr = vmSoundStage(sc->mem, sc->blen, B, addr, op, sc->rasterLine);   //   (also reached from the init pass, runFunc)
+        { int rr = vmSoundStage(sc->mem, sc->blen, B, sc->header, addr, sc->rasterLine);   //   (also reached from the init pass, runFunc)
           // The synchronous upload (song_load_freeze.md sec. 6): the JSL returned after `rr>>10` frame boundaries,
           // on raster line `rr & 1023`. The runner loop (CtSceneTick pass 2) reads these after this visit.
           if (rr >= 0) { sc->sndPosted = 1; sc->sndFreezeFrames += rr >> 10; sc->rasterLine = rr & 1023; sc->sndOpAddr = addr; } }
         break;
-      case 0xED:                                  // C0/3CBC: wait until $2141 == 0
-        if (vmSoundPort(1) != 0) return 1;        // condition unmet: the handler does not INX,
-        break;                                    //   so the op re-executes next visit
-      case 0xEE:                                  // C0/3CC5: wait until ($2143 & $0F) == 0
-        if ((vmSoundPort(3) & 0x0F) != 0) return 1;
-        break;
+      case 0xED: case 0xEE: {                     // C0/3CBC / 3CC5: the port polls, move.c's CtVmApuPollFamily
+        CtHRet ph; CtVmApuPollFamily(B - sc->header, addr + sc->header, vmSoundPortHook, NULL, &ph);
+        s->addr = ph.ip - sc->header; return 1;   // a busy port parks: the op re-executes next visit
+      }
     }
     s->addr = nxt; return 1;
   }
   // The pad branches 0x30/0x31/0x34-0x39/0x3B/0x3C/0x3F-0x44 (C0/66B2..6782) and 0x47 (C0/6788) run move.c's
   // CtVmPadBranchFamily through vmSharedOp above, on the held pair $00F2, the dash byte $00F8 and the edge latches $0150 /
   // $0151 (C0/0097). Not taken = jump by the operand from its own address (66D0). field_tick.md.
-  if (op == 0xAD || op == 0xB9 || op == 0xBA || op == 0xBC || op == 0xBD) {
-    // wait ops (ROM C0/2F96, and C0/2FC6-2FF9 for the four fixed lengths): the per-actor counter $7F0A01 against N. Equal
-    // (2F9E): zeroed, IP past the op, SEC; below N (2FA4): INC, CLC; above N (2FA6, a count a longer wait left when a call
-    // cut it): zeroed, and the op runs again in the same visit. field_wait_ops.md.
-    int N = (op == 0xAD) ? B[addr + 1] : (op == 0xB9) ? 4 : (op == 0xBA) ? 8
-          : (op == 0xBC) ? 16 : 32;
-    if (s->wait > N) s->wait = 0;                     // 2FA6: zeroed, and the op again at once (the two tests below)
-    if (s->wait == N) { s->wait = 0; s->addr = nxt; return 0; }
-    s->wait++;
-    return 1;
-  }
   // Ops 0x08 / 0x09, C0/6240 `LDX $6D / LDA #01 / STA $1C01,X / TYX / INX / SEC / RTS` and C0/624B (`LDA #00`,
   // same tail): the only writers of $1C01,X, the invoke prologues' first refusal (5AC7 / 3156 `LDA $1C01,X / BNE`,
   // CtVmInvokeGate).
-  if (op == 0x08) { w8(sc->mem, 0x7E1C01 + (uint32_t)obj * 2, 1); s->addr = nxt; return 0; }
-  if (op == 0x09) { w8(sc->mem, 0x7E1C01 + (uint32_t)obj * 2, 0); s->addr = nxt; return 0; }
+  if (op == 0x08 || op == 0x09) { vmObjByteOp(sc->mem, &sc->actors[obj], sc->body, sc->header, s->addr, obj); s->addr = nxt; return 0; }
   if (op == 0xBB || op == 0xC0 || op == 0xC1 || op == 0xC2 || op == 0xC3 || op == 0xC4) {
     // C0/357A `LDA $29 / BNE ->35B2` comes before the request: a box already up parks a fresh op too (TYX /
     // CLC / RTS, no request, no latch).
@@ -2634,12 +2500,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     w8(sc->mem, 0x7F0A00 + obj * 2, 0);           // C0/3635 LDA #00 / STA $7F0A00,X
     sc->textbox = 0; s->tb = 0; s->addr = nxt; return 0;
   }
-  if (op == 0xB8) {                                // C0/3557: the string-table pointer lives at $012B/$012C/$012D
-    // (TYX / INX / LDA $7F2001,X / STA $2B / ... STA $2C / ... STA $2D, D = $0100). sc->tbTable is the host's
-    // file-address view of the same bytes. Op 0xBB's precondition is C0/3570 `LDA $2D / BNE`: no bank byte, no box.
-    w8(sc->mem, 0x7E012B, B[addr + 1]); w8(sc->mem, 0x7E012C, B[addr + 2]); w8(sc->mem, 0x7E012D, B[addr + 3]);
-    sc->tbTable = (B[addr + 1] | (B[addr + 2] << 8) | (B[addr + 3] << 16)) - 0xC00000; s->addr = nxt; return 0;
-  }
   if (op == 0xFF) {                                  // screen/effect sub-commands (ROM C0/3FAF jumptable).
     // The operand splits the opcode at $90 (C0/3FB7 `CMP #90 / BCS ->4000`). The < $90 half leaves the field engine: it
     // ramps $19 to black (3FBB-3FCD, one DEC a frame; the first pass runs here), quiesces (C0/0B4E), resets the stack and
@@ -2695,44 +2555,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // runner's `5AB4 BCC` closes the visit. (opLen gives 5 for 0x90/0x97 and 2 otherwise, C0/4036's four INXs and C0/41BA's
     // two.) src/move.c's CtFieldRunnerOne has the whole ladder (--sweepops FF:60). field_tick.md.
     return 1;
-  }
-  if (op == 0xC8) {                                 // Special-Dialog (ROM C0/3757). The operand lands in
-    int arg = B[addr + 1];                          // $0125 and the launcher dispatch C0/0CF2-0D18 turns
-    // it into a menu mode:
-    // 0CF4 BEQ: operand $00 -> mode 5 (BRL C0/19C7); 0CF6 BMI: >= $80 -> mode = (operand ROL x3) & 3 ($C0+id = 3; below $C0
-    // = mode 2, the shop); 0CF8 odd -> C0/0D00 `LDA #00` = mode 0, the loader; 0CFC even -> mode 6, the save point's save
-    // (screen $0B). menu2_form_screen.md.
-    if (arg >= 0xC0 && arg <= 0xC7) {               // mode 3 -> screen $0D: the ATB selector, then the
-      if (!s->nm) { sc->naming = 1; sc->nameChar = arg - 0xC0; s->nm = 1; return 1; }  // name-entry screen
-      if (sc->naming) return 1;                     // still on the naming screen -> keep yielding
-      s->nm = 0; s->addr = nxt; return 0;           // name entered (field cleared sc->naming) -> resume
-    }
-    // Mode 0 = the load / new-game shell (C2/8000 -> screen $0E); its only sites are scene 0's 0x0032 and 0x00CE.
-    // It blocks the script like naming, and in the ROM never resumes: both exits end `JML $C0:0000`, a reboot. The
-    // host clears sc->loader once it has rebooted; the resume arm lets a host that declines step over it.
-    if (arg && arg < 0x80 && (arg & 1)) {
-      if (!s->nm) { sc->loader = 1; sc->loaderArg = arg; s->nm = 1; return 1; }
-      if (sc->loader) return 1;
-      s->nm = 0; s->addr = nxt; return 0;
-    }
-    // Mode 2 = the shop (screen $0C; C2/808F[2]). C0/0D09: X = operand & $3F -> $0A01 = the shop number. The op is
-    // C0/3757's handshake: the first visit stores the operand in $0125 and arms $0117 bit6 (park, CLC); on the menu's
-    // return C0/0D33-0D39 sets $0118 bit6 and the next visit consumes it (`3774 TRB $18`) and continues (SEC).
-    // shop_screen.md.
-    if (arg >= 0x80 && arg < 0xC0) {
-      if (!s->nm) { sc->shop = 1; sc->shopArg = arg; s->nm = 1; return 1; }
-      if (sc->shop) return 1;
-      s->nm = 0; s->addr = nxt; return 0;
-    }
-    // Mode 6 = the save point's save (screen $0B; C2/808F[6]): an even operand (`C8 40`, C0/0CFC `LDA #06`). Mode 5 = the
-    // party exchange (operand $00: C0/0CF4 -> 0D04 `LDA #05 / BRL C0/19C7`, screen $07, return C0/19D2). Both use C0/3757's
-    // handshake and park in the shop's fields (CtSceneSavePoint / CtSceneExchange). menu2_form_screen.md.
-    if (!(arg & 1) && arg < 0x80) {
-      if (!s->nm) { sc->shop = 1; sc->shopArg = arg; s->nm = 1; return 1; }
-      if (sc->shop) return 1;
-      s->nm = 0; s->addr = nxt; return 0;
-    }
-    s->addr = nxt; return 0;
   }
   if (op == 0xC7 || op == 0xC9 || op == 0xCA || op == 0xCB ||
       op == 0xCC || op == 0xCD || op == 0xCE) {
@@ -2904,14 +2726,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     CtVmC2Epilogue(sc->mem->s, gRomImg, (int)gRomImgLen);
     return 0;
   }
-  if (op == 0x2D) {
-    // C0/66A5: skip unless something is held: $00F8 (the button latch) or $00F9 (the direction latch) non-zero falls
-    // through (6701), both zero takes the jump (66D0). The jump base is addr+1, not addr+2: C0/66D0 is a bare `TYX` with no
-    // `INX`, which is why this op is two bytes. sequence_table.md.
-    if (r8(sc->mem, 0x7E00F8) || r8(sc->mem, 0x7E00F9)) s->addr = nxt;    // 6701
-    else s->addr = addr + 1 + B[addr + 1];                                // 66D1 / 66DE
-    return 0;
-  }
+  // (0x2D, C0/66A5's skip-unless-held: move.c's CtVmPadBranchFamily through vmSharedOp above)
   // (0x10-0x16 / 0x18, the jumps and the compare-and-branch ops: CtVmJumpCmpFamily through vmSharedOp above)
   if (op == 0x92 || op == 0x94 || op == 0x95 || op == 0x96 || op == 0x97 || op == 0x9A || op == 0x9C || op == 0x9D || op == 0xA0 || op == 0xA1 || op == 0xB5 || op == 0xB6 ||
       op == 0x9E || op == 0x9F || op == 0x98 || op == 0x99 || op == 0x8F) {
@@ -2920,9 +2735,8 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     return r;
   }
   if (op == 0xE3) {                                 // explore mode: 0 = lock the player (C0/3C05: $011F)
-    sc->explore = B[addr + 1] ? 1 : 0;
-    w8(sc->mem, 0x7E011F, B[addr + 1]);             // 3C0B STA $1F: the byte the A handler (C0/1AC1), the
-                                                    // treasure probe and the d-pad gate test
+    vmObjByteOp(sc->mem, &sc->actors[obj], B, sc->header, addr, obj);   // 3C0B STA $1F: the byte the A handler
+    sc->explore = sc->mem->s[0x011F] ? 1 : 0;                           // (C0/1AC1), the treasure probe and the d-pad gate test
     s->addr = nxt;
     return 0;
   }
@@ -2951,7 +2765,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       fs->addr = sc->rgBase;                             // 3519 LDA #16FF / 351C STA $1180,X
       fs->prio = 0;                                      // 3521 LDA #00 / 3523 STA $1C00,X
       ctSetDc(sc, o, 0);                                 // 352C STZ $1001,X
-      fs->wait = 0; fs->nm = 0;                          // (the call latch $7F0980 survives: 32C8 does not touch it)
+      fs->nm = 0;                          // (the call latch $7F0980 survives: 32C8 does not touch it)
       vmTicketStop(sc, o);                               // 3526 STZ $1A80,X / 3529 STZ $1A01,X
       sc->mx[o] = sc->my[o] = 0; sc->vecMove[o] = 0;
     }
@@ -2998,22 +2812,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     s->addr = ah.ip;
     return ah.carry ? 0 : 1;
   }
-  if (op == 0xD8) {                                 // battle (C0/3A83, 3-byte op `D8 imm1 imm2`).
-    // The op blocks across the whole battle and completes on the $0118 ack. The request's consumer is in the
-    // field tick (field.c, C0/1770-18D6); in a harness without one (ct.exe --vmdiff) the op yields forever, as the
-    // ROM would if the main loop never serviced it.
-    Mem* mb = sc->mem;
-    if (mb->s[0x0117] & 0x01) return 1;             // already pending (C0/3A83-3A88): yield, IP parked
-    if (mb->s[0x0118] & 0x01) {                     // battle done (ack set at C0/18BD, seen at C0/3A89):
-      mb->s[0x0118] &= (uint8_t)~0x01;              // TRB $18 (C0/3AAF), IP += 3, CLC = end the visit
-      s->addr = nxt; return 1;                      // (C0/3AB1-3AB6: INX INX INX / RTS)
-    }
-    mb->s[0x2989] = B[addr + 1];                    // imm1 -> $7E2989 (C0/3A91-3A95, battle flags A)
-    mb->s[0x2A1F] = B[addr + 2];                    // imm2 -> $7E2A1F (C0/3A9A-3A9E, battle flags B)
-    mb->s[0x0117] |= 0x21;                          // ORA #21 (C0/3AA2-3AA6): bit0 battle + bit5 intro
-    mb->s[0x011F] = 0; sc->explore = 0;             // STZ $1F (C0/3AA8): kills $011F player control
-    return 1;                                       // first visit ends CLC/TYX/RTS: yield, IP unchanged
-  }
   if (op == 0xD9) {                                 // MOVEPARTY, C0/326C: 1 + 3 coordinate pairs, one per party slot
     // The ROM does not walk the party itself. The first visit ($7F03FC == 0, 32C8) releases each present party slot onto
     // the walk program C0/5CEC copied to $7F3720 / 3740 / 3760; the op parks while $7F03FC < 4, resets the party ring
@@ -3047,7 +2845,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
           w8(m, 0x7E1181 + (uint32_t)o * 2, (ipw >> 8) & 0xFF); }  //   queue) commits no visit-end mirror until next frame
         ps->prio = 0;                                              // 32F6 LDA #00 / STA $1C00,X
         ctSetDc(sc, o, 0);                                         // 3301 STZ $1001,X
-        ps->wait = 0; ps->nm = 0;                                  // (the call latch $7F0980 survives: not 32C8's)
+        ps->nm = 0;                                  // (the call latch $7F0980 survives: not 32C8's)
         vmTicketStop(sc, o);                                       // 32FB STZ $1A80,X / 32FE STZ $1A01,X
         sc->mx[o] = sc->my[o] = 0; sc->vecMove[o] = 0;
         sc->folRoamPrev[o] = 0;                                    // those STZs are the follower's walk-cycle release:
@@ -3062,54 +2860,31 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   }
   // 0xE6 (C0/3DF4, the per-layer drift $1D24-$1D29 + $1D4D; the camera bit feeds the commit accumulate 9238) and 0xF4
   // (C0/3D84, the auto-scroll mode $01BC; 0 also zeroes $1D4E/$1D4F) run move.c's CtVmScrollFamily through vmSharedOp.
-  if (op == 0xE7) {                                 // scroll-to (C0/3E30): operands<<1 -> $1D02/$1D03
-    // (the scroll target, 8 px units); the camera then seeks $1D0A/$1D0E toward it while the op blocks on $1D00
-    // (battle_entry_camera.md A.2). C0/3E30: $1D00 == 0 arms (3E41, INC $1D00, STZ $1F) and blocks; 1 still blocks (3E35);
-    // 2 = seek done (3E38: STZ $1D00, SEC, IP += 3). The stepper is CtSceneCameraSeekTick (C0/91AC).
-    Mem* me = sc->mem;
-    uint8_t seekSt = me->s[0x1D00];
-    if (seekSt == 0) {                              // arm (C0/3E41): latch target, kill control, begin seek, block
-      me->s[0x1D02] = (uint8_t)(B[addr + 1] << 1); me->s[0x1D03] = (uint8_t)(B[addr + 2] << 1);
-      me->s[0x011F] = 0; sc->explore = 0;           // STZ $1F (C0/3E57): player control off for the whole pan
-      me->s[0x1D00] = 1; me->s[0x1D01] = 0;         // $1D00 = 1 (seeking), arrival bits clear. $1D0A/$1D0E left
-      return 1;                                     //   at the live camera; CtSceneCameraTick (91AC) seeks the
-    }                                               //   coarse+phase toward $1D02/$1D03 at 1px/frame.
-    if (seekSt == 1) return 1;                      // still seeking: block (IP parked on this op)
-    me->s[0x1D00] = 0;                              // seekSt == 2: arrived -> STZ $1D00 + advance (SEC RTS):
-    s->addr = nxt; return 0;                        //   the visit continues
-  }
-  if (op == 0xF2 && (r8(sc->mem, 0x7E0118) & 0x02)) {
-    // C0/3CFD, wait for the armed fade: `TYX / LDA $18 / BIT #02 / BNE ->3D05 / INX / CLC / RTS`. While op 0xF0's
-    // bit is set the INX is skipped, so the IP stays on this op and the visit ends; once C0/1F24 clears the bit the
-    // op advances.
-    return 1;                                 // park: s->addr stays on the op, visit ends
-  }
-  if (op == 0xF3 && (r8(sc->mem, 0x7E0118) & 0x08)) {
-    // C0/3D7A, wait for the colour-math fade: `TYX / LDA $18 / BIT #08 / BNE ->3D82 / INX / CLC / RTS`, op 0xF2's twin on
-    // bit 3 (op 0xF1's request, cleared by C0/1F5A when $0121 reaches $0122). Parked, the op runs again next visit.
+  if (op == 0xF2 || op == 0xF3) {
+    // C0/3CFD / C0/3D7A, the waits on $0118: bit 1 (op 0xF0's timed fade, cleared by C0/1F24) and bit 3 (op 0xF1's
+    // colour-math fade, cleared by C0/1F5A when $0121 reaches $0122). `TYX / LDA $18 / BIT #n / BNE / INX / CLC / RTS`:
+    // set parks on the op, clear advances; CLC either way, so the visit ends (vmFadeOp).
+    CtHRet fh; vmFadeOp(sc->mem, B, sc->header, addr, obj, &fh);
+    s->addr = fh.ip - sc->header;
     return 1;
   }
   if (op == 0xE0) {
-    // ChangeLocation with fade (C0/3AB7, D = $0100): unless $0117 bit7 is already set, the loc word -> $0112/$0113, the
-    // tile -> $0114/$0115, the facing -> $0116, $0117 |= 0x80, $0119 = 0x0F; the visit ends with the IP on this op either
-    // way (the skip path C0/3AEE too: the ROM's replay guard). The commit is the field frame's (C0/0C8A).
-    // field_op_e0_fadechange.md.
-    if (!(r8(sc->mem, 0x7E0117) & 0x80)) {
-      int word = B[addr + 1] | (B[addr + 2] << 8);
-      w8(sc->mem, 0x7E0112, word & 0xFF);
-      w8(sc->mem, 0x7E0113, (word >> 8) & 0x01);
-      w8(sc->mem, 0x7E0114, B[addr + 3]);
-      w8(sc->mem, 0x7E0115, B[addr + 4]);
-      w8(sc->mem, 0x7E0116, ((B[addr + 2] >> 1) & 0x0F) | (B[addr + 2] & 0x80));
-      w8(sc->mem, 0x7E0117, r8(sc->mem, 0x7E0117) | 0x80);
-      w8(sc->mem, 0x7E0119, 0x0F);
+    // ChangeLocation with fade (C0/3AB7, D = $0100; move.c's CtVmChangeLocFade, the graded body): unless $0117 bit 7 is
+    // already set, $D9 = the first word, $0112 = its nine-bit location, $0114 = the tile word, $0116 = the facing (+ bit
+    // 7), $0117 |= 0x80, $0119 = 0x0F; the visit ends with the IP on this op either way (the skip path C0/3AEE too: the
+    // ROM's replay guard). The commit is the field frame's (C0/0C8A). field_op_e0_fadechange.md.
+    uint8_t was = (uint8_t)r8(sc->mem, 0x7E0117);
+    CtHRet h; CtVmChangeLocFade(sc->mem->s, B - sc->header, addr + sc->header, &h);
+    if (!(was & 0x80)) {
+      const uint8_t* w = sc->mem->s;
       sc->bright = 0x0F;                      // 3AE7 LDA #0F / 3AE9 STA $19: the NMI of this frame shows it (C0/EC4E)
-      sc->lcLoc = word & 0x01FF;              // mirror for the field consumer (read at commit time)
-      sc->lcFacing = (B[addr + 2] >> 1) & 3;
-      sc->lcX = B[addr + 3];
-      sc->lcY = B[addr + 4];
+      sc->lcLoc = (w[0x0112] | (w[0x0113] << 8)) & 0x01FF;   // mirror for the field consumer (read at commit time)
+      sc->lcFacing = w[0x0116] & 3;
+      sc->lcX = w[0x0114];
+      sc->lcY = w[0x0115];
       sc->lcStyle = 0;
     }
+    s->addr = h.ip - sc->header;
     return 1;                                 // park: s->addr stays on the op, visit ends
   }
   if (op == 0xE2) {
@@ -3140,34 +2915,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     sc->rebootReq = 1;
     return 1;                                       // park: s->addr stays on the op
   }
-  if (op == 0xDD || op == 0xDE) {
-    // Unconditional ChangeLocation, the returning members: 0xDD C0/3B1B, 0xDE C0/3B45 (`LDA #01 / STA $1E / BRA ->3B1B`).
-    // Operands: the location word, tile X, tile Y. The handler is these stores and `SEC / RTS`: no latch, no fade, no load
-    // (C0/0066 reads $0100 only when something reboots the field). field_op_e0_fadechange.md.
-    int word = B[addr + 1] | (B[addr + 2] << 8);
-    w8(sc->mem, 0x7E01D9, word & 0xFF);                          // C0/3B23 STA $D9 (16-bit)
-    w8(sc->mem, 0x7E01DA, (word >> 8) & 0xFF);
-    // C0/3B34-3B3F: `LDA $DA / LSR / AND #0F / STA $04` then `LDA $DA / AND #80 / TSB $04`: the immediate arm
-    // writes the arrival flags byte $0104 itself (the deferred arm stages $0116 for C0/0CBC, CtWramCommitLocation).
-    w8(sc->mem, 0x7E0104, ((B[addr + 2] >> 1) & 0x0F) | (B[addr + 2] & 0x80));
-    // ...and the other two stores (DP = $0100): C0/3B28 `STA $00`, the masked location word into $0100/$0101, and
-    // C0/3B30 `STA $02`, the tile pair into $0102/$0103. The reboot (C0/0066 `LDX $0100`) reads them.
-    w8(sc->mem, 0x7E0100, word & 0xFF);                          // C0/3B25 AND #01FF / 3B28 STA $00 (16-bit)
-    w8(sc->mem, 0x7E0101, (word >> 8) & 0x01);
-    w8(sc->mem, 0x7E0102, (uint8_t)B[addr + 3]);                 // C0/3B30 STA $02 (16-bit)
-    w8(sc->mem, 0x7E0103, (uint8_t)B[addr + 4]);
-    // The flag is a WRAM byte: C0/3B45 (0xDE) is `LDA #01 / STA $1E` before its BRA into the 0xDD body. The load's
-    // constant init does not touch $011E; C0/286C ends `LDA $1E / RTS` and C0/2848's `BNE ->2866` skips its whole
-    // brightness ramp on it (field.c).
-    if (op == 0xDE) w8(sc->mem, 0x7E011E, 1);
-    // CT_LOCTRACE: $0100 changed here (the oracle's `--monitor 7E0100:2` shows it on this op's frame), so the trace
-    // prints here as CtScenePollLocChange prints a commit's; style = the $1E the DE set.
-    { static int t = -1; if (t < 0) t = getenv("CT_LOCTRACE") ? 1 : 0;
-      if (t) printf("loctrace: -> loc %03X tile(%d,%d) facing=%d style=%d\n", word & 0x1FF, B[addr + 3], B[addr + 4],
-                    (B[addr + 2] >> 1) & 3, op == 0xDE ? 1 : 0); }
-    s->addr = nxt;
-    return 0;
-  }
   applyEffect(sc, obj, addr, op);
   s->addr = nxt;
   // The CLC-only ops: they advance the IP and end the visit. Each handler was traced from its C0/5D6E entry to its RTS and
@@ -3177,7 +2924,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       op == 0x2A || op == 0x2C || op == 0xAC ||                               // C0/3ED6 3EE6 2F71
       op == 0xE4 || op == 0xE5 ||                                            // C0/3D97 3DC5 (tile copy)
       op == 0xE8 || op == 0xEA || op == 0xEC || op == 0xED || op == 0xEE ||   // C0/3C11 3C2F 3C98 3CBC 3CC5
-      op == 0xF0 || op == 0xF2 || op == 0xF3 ||                               // C0/3CD0 3CFD 3D7A
+      op == 0xF0 ||                                                          // C0/3CD0
       // 0x2B (C0/3EDE) and 0x32 (C0/3EE2) are `LDA #n / BRA ->3ED8` into 0x2A's tail:
       //     3ED6: LDA #04 / 3ED8: TSB $54 / TYX / INX / CLC / RTS
       // differing only in the bit written to $54 (04 / 08 / 10). 0xFE (C0/3F26) has one reachable RTS,
@@ -3414,7 +3161,7 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
     // by an fn0 op 0x87 (C0/488B, runFunc). So the first queue build after a load (C0/59F0 `LDA $01,X / BEQ
     // ->5A01`) enqueues every object, and an object of period 4 makes its first visit at once.
     s->dc = r8(sc->mem, 0x7E1001u + (uint32_t)n * 2);
-    s->wait = 0; s->waitObj = -1; s->waitPrio = 0;
+    s->waitObj = -1; s->waitPrio = 0;   // (the wait counter is $7F0A01: the load clears that page)
     if (stopOp == 0x00) s->addr = stopAddr + 1;
     else if (stopOp == 0xAF || stopOp == 0xB0 || stopOp == 0xB1 || stopOp == 0xB2) s->addr = stopAddr;
     else s->addr = -1;
@@ -3585,7 +3332,6 @@ void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
     int px   = w[0x1800 + x] | (w[0x1801 + x] << 8);
     int py   = w[0x1880 + x] | (w[0x1881 + x] << 8);
     int waitf= w[0x10980 + x];                       // $7F0980 CALL wait flag
-    int waitc= w[0x10A01 + x];                       // $7F0A01 op-0xAD wait counter
     CtSS* s = &sc->st[o];
     memset(s->ret, 0, sizeof s->ret);
     for (int p = 0; p < 8; p++) {                    // $7F0580[ prio*0x80 + obj*2 ] return stack
@@ -3599,7 +3345,7 @@ void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
     s->prio = prio; s->dc = cd; s->tb = 0; s->nm = 0;   // the shadow is $1001,X, seeded as is: 0 means
                                                         // "expired, not yet enqueued" and C0/59F2 runs it
                                                         // on the first build.
-    s->wait = waitc; s->waitObj = -1; s->waitPrio = 0; s->callAddr = -1;
+    s->waitObj = -1; s->waitPrio = 0; s->callAddr = -1;
     // Op 0xB0/0xB2 is an active idle-keeper (C0/3002: drives the idle anim, sets $1A01 = 1 and CLCs so the IP
     // never advances), not "no script". Keep the IP so it keeps running.
     uint8_t opAtIp = (0x12001 + ip < 0x20000) ? w[0x12001 + ip] : 0;   // script base = $7F2001 (= w[0x12001])
@@ -6058,7 +5804,7 @@ void CtSceneReinitObj(CtScene* sc, int obj) {
   memset(s->ret, 0, sizeof s->ret); s->prio = 7; s->tb = 0; s->nm = 0;
   // (The visit countdown $1001,X is left as it is: C0/597D-59D8 writes $1180, $7F:0580-0900 and $1C00 and nothing
   //  else. menu2_shell_exit.md.)
-  s->wait = 0; s->waitObj = -1; s->waitPrio = 0;           // (C0/597D: no $1001 write)
+  s->waitObj = -1; s->waitPrio = 0;   // (C0/597D: no $1001 write, and no $7F0A01 one)
   if (stopOp == 0x00) s->addr = stopAddr + 1;
   else if (stopOp == 0xAF || stopOp == 0xB0 || stopOp == 0xB1 || stopOp == 0xB2) s->addr = stopAddr;
   else s->addr = -1;
@@ -6167,8 +5913,7 @@ int CtSceneRunObj0Slot1(CtScene* sc, const char* site) {
     gSlot1Why = strcmp(why, "end") ? "slot-1 run did not reach its terminator" : s1why;
   }
   int dc = r8(sc->mem, 0x7E1001u);                      // what fn1's ops left in $1001 (op 0x87), else the saved count
-  int wt = sc->st[0].wait;                              // ...and in $7F0A01 (a wait's end zeroes it)
-  sc->st[0] = saved; sc->st[0].dc = dc; sc->st[0].wait = wt;
+  sc->st[0] = saved; sc->st[0].dc = dc;   // (the wait counter is $7F0A01 itself: fn1's waits leave it there)
   // obj0 before -> after: the ROM's runner leaves $1180/$1C00 alone, so the two must agree
   if (tr) fprintf(stderr, "%s %s@%04X obj0 @%04X p%d -> @%04X p%d\n", line, why, endAt & 0xFFFF,
                   saved.addr & 0xFFFF, saved.prio, sc->st[0].addr & 0xFFFF, sc->st[0].prio);
@@ -6196,7 +5941,7 @@ void CtSceneBattleReturn(CtScene* sc) {
     s->addr = sc->rgBase;                              // 5B4C: IP := the regroup block (our addr = op position)
     s->prio = 0;                                       // 5B54: priority := 0
     ctSetDc(sc, o, 0);                                 // 5B5F STZ $1001,X: eligible on the next build
-    s->wait = 0; s->nm = 0;                            // (the call latch $7F0980 is not 5B1F's: it survives, as a pre-empt's)
+    s->nm = 0;                            // (the call latch $7F0980 is not 5B1F's: it survives, as a pre-empt's)
     vmTicketStop(sc, o);                               // 5B59/5B5C: STZ $1A80 (velocity) / $1A01 (ticket)
     sc->mx[o] = sc->my[o] = 0; sc->vecMove[o] = 0;
   }
@@ -6473,16 +6218,31 @@ int CtSceneTextboxOptLines(const CtScene* sc, int* first, int* last) {
 int CtSceneTextboxOp(const CtScene* sc) { return sc->textbox ? sc->tbOp : 0; }
 int CtSceneTextboxObj(const CtScene* sc) { return sc->textbox ? sc->tbObj : -1; }
 
-// Name-entry screen (op 0xC8 operand 0xC0+id): char-id being named, or -1 if no screen is up.
-int CtSceneNaming(const CtScene* sc) { return sc->naming ? sc->nameChar : -1; }
-// The mode-0 load/new-game shell request (op 0xC8, odd operand < $80 -> C0/0D00). -1 = not up.
-int CtSceneLoader(const CtScene* sc) { return sc->loader ? sc->loaderArg : -1; }
-// The mode-2 shop request (op 0xC8 operand $80-$BF -> C0/0D09 -> C2/8000 -> screen $0C). -1 = none; else the raw
-// operand (the shop number is operand & $3F).
-int CtSceneShop(const CtScene* sc) { return sc->shop ? sc->shopArg : -1; }
-int CtSceneSavePoint(const CtScene* sc) { return (sc->shop && !(sc->shopArg & 0x80) && sc->shopArg) ? sc->shopArg : -1; }
-int CtSceneExchange(const CtScene* sc) { return (sc->shop && sc->shopArg == 0) ? 1 : 0; }   // `C8 00`: mode 5
-void CtSceneShopDone(CtScene* sc) { sc->shop = 0; }
+// Op 0xC8 (C0/3757, move.c's CtVmMenuReqFamily) leaves its request in WRAM: $0117 bit 6 outstanding (only 376D sets
+// it) and the operand in $0125. The main loop's C0/0CF2 turns the operand into a menu mode: $00 -> mode 5 (the party
+// exchange, C0/0D04 BRL 19C7); >= $80 -> (operand ROL x3) & 3 with X = operand & $3F (0D09-0D16: $C0+ = 3, the naming
+// screen; $80-$BF = 2, the shop); odd -> mode 0 (0D00, the load / new-game shell, screen $0E); even -> mode 6 (0CFC, the
+// save point's save, screen $0B). The host reads the request here and answers it with the menu's return (see
+// c8Return). menu2_form_screen.md, shop_screen.md.
+static int c8Arg(const CtScene* sc) { const uint8_t* s = sc->mem->s; return (s[0x0117] & 0x40) ? s[0x0125] : -1; }
+// C0/0D33-0D39 (the menu's return) and C0/19EB-19F7 (the exchange's, gated on the bit): `LDA #40 / TRB $17 / TSB $18`,
+// so the op's next visit takes the ack (3774) and steps over itself.
+static void c8Return(CtScene* sc) {
+  uint8_t* s = sc->mem->s;
+  if (!(s[0x0117] & 0x40)) return;                                   // 19ED BIT #40 / BEQ
+  s[0x0117] = (uint8_t)(s[0x0117] & ~0x40); s[0x0118] = (uint8_t)(s[0x0118] | 0x40);
+}
+// Name-entry screen (mode 3, operand >= $C0): the char id being named (X = operand & $3F), or -1 if no screen is up.
+int CtSceneNaming(const CtScene* sc) { int a = c8Arg(sc); return (a >= 0xC0) ? (a & 0x3F) : -1; }
+// The mode-0 load/new-game shell request (odd operand < $80 -> C0/0D00). -1 = not up; else the raw operand.
+int CtSceneLoader(const CtScene* sc) { int a = c8Arg(sc); return (a > 0 && a < 0x80 && (a & 1)) ? a : -1; }
+// Mode 2, the shop (operand $80-$BF -> C0/0D09 -> C2/8000 -> screen $0C), and the two modes that park in its fields:
+// mode 6, the save point (an even operand), and mode 5, the exchange (`C8 00`). -1 = none; else the raw operand (the
+// shop number is operand & $3F).
+int CtSceneShop(const CtScene* sc) { int a = c8Arg(sc); return (a >= 0 && a < 0xC0 && !(a < 0x80 && (a & 1))) ? a : -1; }
+int CtSceneSavePoint(const CtScene* sc) { int a = CtSceneShop(sc); return (a > 0 && !(a & 0x80)) ? a : -1; }
+int CtSceneExchange(const CtScene* sc) { return CtSceneShop(sc) == 0 ? 1 : 0; }   // `C8 00`: mode 5
+void CtSceneShopDone(CtScene* sc) { c8Return(sc); }
 // The $C3 special-sequence request (op 0xFF, operand < $90 -> C0/3FE0 `JML $C3:0000`). -1 = none.
 int CtSceneSequence(const CtScene* sc) { return sc->seqHas ? sc->seqReq : -1; }
 void CtSceneSequenceDone(CtScene* sc) { sc->seqReq = 0; sc->seqHas = 0; sc->ffFade = 0; }
@@ -6501,7 +6261,7 @@ void CtSceneGateWarpDone(CtScene* sc) { sc->warpReq = 0; sc->ffFade = 0; }
 // shell, every mode) runs the menu program's own loop until it returns; op 0xFF < $90 (C0/3FD3 `JSR C0/0B4E / LDX
 // #06FF / TXS`, then `JML $C3:0000` or the $FD warp) and op 0xDF/0xE1 (spin on $4210, reboot) never come back.
 int CtSceneOffMainLoop(const CtScene* sc) {
-  return sc->naming || sc->loader || sc->shop || sc->seqHas || sc->warpReq || sc->rebootReq;
+  return c8Arg(sc) >= 0 || sc->seqHas || sc->warpReq || sc->rebootReq;
 }
 // The main loop is parked; asked before this frame's tick. A sound op's `JSL C7/0004` that crosses frames holds the
 // CPU inside the VM visit, and so does C0/21E1's entry 0C (C0/264F): no leg of the loop runs on those frames, and
@@ -6510,7 +6270,7 @@ int  CtSceneMainLoopParked(const CtScene* sc) { return sc ? (sc->sndPostResumeFr
 int  CtSceneFrameLegsOn(void) { return legsOn() && gRomImg != NULL; }   // the drain (C0/CA76) writes $0F01,X every tick
 // Field calls this after the player confirms a name (after CtSetName): the blocked 0xC8 op resumes the
 // script on the next tick (like CtSceneAdvance for textboxes).
-void CtSceneNameDone(CtScene* sc) { sc->naming = 0; }
+void CtSceneNameDone(CtScene* sc) { c8Return(sc); }
 
 // Active-party char-id at slot 0/1/2 (ROM $7E:2980/81/82). $7E2980 maps to mem.s[0x2980].
 // With no scene (sc==NULL) report the new-game default party the field engine seeds: Crono in
@@ -6646,7 +6406,7 @@ int CtSceneActorPrio(const CtScene* sc, int i) {
   // 2 = under prio-1 BG tiles, 3 = over them).
   if (i < 0 || i >= sc->nobj) return 0x80;
   // Read from $0F80,X: filled with 0x80 by the location load (CtSceneCreateIn), stored by op 0x8E (C0/4C7C,
-  // vmOp8E) and carried by a WRAM seed. `8E 00` (fixed prio 0) parks a loaded object behind the BG.
+  // vmPlaceOp) and carried by a WRAM seed. `8E 00` (fixed prio 0) parks a loaded object behind the BG.
   return r8((Mem*)sc->mem, 0x7E0F80 + (uint32_t)i * 2) & 0xFF;
 }
 int CtSceneActorScripted(const CtScene* sc, int i) {

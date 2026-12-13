@@ -72,13 +72,13 @@ hash:
 
 | Where | What checks |
 |---|---|
-| [`src/rom_verify.c`](../src/rom_verify.c) | `CtRomVerify`: size, optional header strip, SHA-1. Called by the oracle (`CtOracleCreate` in `src/ct_cpu_infra.c`) and by the battle and sound ROM loader (`CtBattleLoadRom` in `src/battle.c`). |
+| [`src/rom_verify.c`](../src/rom_verify.c) | `CtRomVerify`: size, optional header strip, SHA-1. Called by the oracle (`CtOracleCreate` in `src/ct_cpu_infra.c`), by the battle and sound ROM loader (`CtBattleLoadRom` in `src/battle.c`) and by the player's ROM screen (`src/launcher.c`). |
 | [`tools/ctlib/rom.py`](../tools/ctlib/rom.py) | `verify()` / `load()`: the same check for the Python tools that load the ROM through `ctlib`. |
 
 One gap: some Python scripts still open the ROM file themselves instead of going through `ctlib`, so they do not
-check it yet. These include [`assets/extract_assets.py`](../assets/extract_assets.py), `tools/romdis.py`, and
-several comparison scripts. The setup flow verifies the ROM before it runs any of
-them. Routing every ROM read through `ctlib.rom.load()` is on the [roadmap](ROADMAP.md#12-smaller-release-leftovers-s-each).
+check it yet (for example `tools/audio_cmd_census.py` and `tools/charm_arm_census.py`). The asset extractor and
+`tools/romdis.py` go through `ctlib`, and the setup flow verifies the ROM before it runs anything. Routing every ROM
+read through `ctlib.rom.load()` is on the [roadmap](ROADMAP.md#12-smaller-release-leftovers-s-each).
 
 ## Where the ROM goes
 
@@ -131,7 +131,7 @@ Everything derived from the ROM is generated on your machine:
 | Output | Made by | Used for |
 |---|---|---|
 | `ct_assets.dat` | [`assets/extract_assets.py`](../assets/extract_assets.py) | The asset container: scene palettes, tilesets, maps, sprites, the font, strings and dialogue, scene scripts, collision, exits. The field and the menus draw from it without the ROM. |
-| `src/data/*.h` | the generators in `tools/` | 43 tables the engine compiles in: battle animation records, menu chrome, the title sequence, the overworld placard, the field collision's slope tables, and so on. Of these, 13 are generated from the ROM alone and 35 by oracle runs from power-on (the recipes in `tools/recipes/`). |
+| `src/data/*.h` | the generators in `tools/` | 42 tables the engine compiles in: battle animation records, menu chrome, the title sequence, the overworld placard, the field collision's slope tables, and so on. Of these, 12 are generated from the ROM alone and 30 by oracle runs from power-on (the recipes in `tools/recipes/`). |
 | `ct_tables.dat` | [`tools/gen/pack_tables.py`](../tools/gen/pack_tables.py) | The same 42 headers' tables (196 arrays) as a data file, which a data-free `Belthasar` loads at startup instead of compiling them in (see below). The player's setup (`--out`) writes them inside the `ct_assets.dat` it leaves in the data folder (`pack_tables.py into`). |
 | `src/xlat/*.c` | [`tools/gen/xlat_all.py`](../tools/gen/xlat_all.py) (traces) + [`tools/gen/xlat.py`](../tools/gen/xlat.py) | Five timing-sensitive ROM programs translated instruction by instruction into C, compiled into `ct.exe` only, as references for their native replacements (see [ARCHITECTURE.md](ARCHITECTURE.md#translated-stages)). |
 | Oracle states | recipes replayed by the oracle | The savestates the generators and the regression suite start from. Each recipe is a pad script played from power-on, optionally on top of a battery save that another recipe produced. |
@@ -161,7 +161,7 @@ loads them at startup from the table pack the setup makes from your dump: inside
 - **The pack.** A CTAS container (the `ct_assets.dat` format) holding one entry per table with its bytes exactly as the
   compiler lays them out for the release's targets (x86-64 and arm64: little-endian, natural alignment, 8-byte
   pointers), a string pool, and relocations for the pointer members (the strings in `battle_anim.h`, `battle_stance.h`
-  and five other headers, and the loader's chapter and era names). The full format is in
+  and three other battle headers, and the loader's chapter and era names in `menu_loader.h`). The full format is in
   `pack_tables.py`'s docstring.
 - **What the loader refuses.** Any mismatch with the build: another pointer size or byte order, another set of
   tables, a table of another size, another layout (each table's layout string, every member's name, type and offset,
@@ -176,8 +176,9 @@ loads them at startup from the table pack the setup makes from your dump: inside
   whole-line comments do not count. The build carries the same value in `src/data_revision.h` (committed; after a
   change to those files, `python tools/gen/data_revision.py write`; the suite's `data-revision-header-current` fails on
   a stale one). The start of a data-free Belthasar (`CtLauncherReady`, the Android start) asks
-  `CtAssetsFileCurrent`, and a container with another stamp or none runs the setup again: once for every player on
-  the first version that has the stamp, then at each release whose extractor changed. A developer's build and the
+  `CtAssetsFileCurrent`, and a container with another stamp or none runs the setup again on the desktop (the Android
+  app refuses it with a message, [ANDROID.md](ANDROID.md)): once for every player on the first version that has the
+  stamp (0.35.0), then at each release whose extractor changed. A developer's build and the
   headless runs do not ask. `ct.exe --datastamp <file>` answers for any container. Not in the hash: the oracle's
   source and the recipes the captures come from.
 - **The proof.** `python tools/gen/tables_proof.py` (a tree that holds the generated headers) packs `src/data/*.h`,
@@ -186,16 +187,16 @@ loads them at startup from the table pack the setup makes from your dump: inside
   every `#define` with the real header's value (a run-time one as the loader filled its variable). Its controls: packs
   with one table byte flipped or a run-time `#define` changed must differ, and packs with a wrong pointer size, a wrong
   layout hash or a compiled-in `#define` changed must be refused.
-- **The `#define`s.** The shapes' numeric `#define`s (163: tile bases, foot positions, stance ids, the new-game pan's
+- **The `#define`s.** The shapes' numeric `#define`s (151: tile bases, foot positions, stance ids, the new-game pan's
   start and length, ROM base addresses, the title's seed registers, the tables' dimensions) are values of your ROM too.
   In a data-free build each one the compiler does not need as a constant is a variable: `src/tables/<name>.h` says
   `#define NG_PAN_START_X ctDef_NG_PAN_START_X` and declares `ctDef_NG_PAN_START_X` with the literal's own C type (`int`,
   or `unsigned` for a `u`-suffixed or past-`INT_MAX` hex literal), and the loader fills it from the pack's `#define`
-  entry. 99 are run-time this way, 73 of them used by the engine's code. The MSVC build refuses any constant-expression
+  entry. 94 are run-time this way, 61 of them used by the engine's code. The MSVC build refuses any constant-expression
   use of a run-time one (an array bound, a case label, a static initializer), so a new such use is a compile error that
   names the `#define`, to be listed in `pack_tables.py`'s `COMPILED_IN` with its reason -- never a silent change.
 - **What stays compiled in.** 55 `#define`s, with the shapes' values (the loader checks each against the pack):
-  - the 56 that size a table (a dimension, directly or through another `#define`): the storage a data-free build
+  - the 54 that size a table (a dimension, directly or through another `#define`): the storage a data-free build
     compiles has those sizes, so the executable states them whatever the headers say. `animeng_e3_gato.h`
     `CT_ANIMENG_E3_GATO_N`; `animeng_e3_pc.h` `CT_ANIMENG_E3_{CRONO,MARLE,LUCCA,FROG}_N`; `animeng_e4_pc.h`
     `CT_ANIMENG_CRONO_CRIT_N CT_ANIMENG_LUCCA_ATK_N`; `animeng_sheet_gato.h` `CT_ANIMENG_SHEET_GATO_N`;
@@ -206,7 +207,8 @@ loads them at startup from the table pack the setup makes from your dump: inside
     CT_GATO_IDLE2_N`; `battle_fx.h` `CT_FX_RISE_N`;
     `battle_hetake.h` `CT_HETAKE_NSLOT CT_HETAKE_NTILE CT_HETAKE_ATK_N`;
     `battle_marleatk.h` `CT_MARLEATK_NOBJ CT_MARLEATK_NKF CT_MARLESPARK_NKF
-    CT_MARLEATK_TRAJ_N`; `battle_stance.h` `CT_STANCE_NOBJ CT_STANCE_NACTOR CT_STANCE_NTILE`; `menu_chrome.h`
+    CT_MARLEATK_TRAJ_N`; `battle_stance.h` `CT_STANCE_NOBJ CT_STANCE_NACTOR CT_STANCE_NTILE`; `coll_slope.h`
+    `CT_COLL_SLOPE_N`; `menu_chrome.h`
     `CT_MENU_CHROME_NTILE CT_MENU_CHROME_TMW CT_MENU_CHROME_TMH`; `menu_itemuse.h` `ITFX_N`; `menu_loader.h`
     `CT_MENU_LOADER_TMH CT_MENU_LOADER_NBAND CT_LOADER_CHAPTERS`; `ow_anim.h` `CT_OWANIM_SIZE`; `ow_era_placard.h`
     `CT_PLACARD_N CT_PLACARD_MAXW`. Found from the shapes by `pack_tables.py` (`dim_defines`).
@@ -277,7 +279,8 @@ python tools/release/scan_rom_leaks.py <dir> [--rom ROM] [--corpus ct_assets.dat
   decompressed graphics never appear in the ROM's raw bytes, so only the extracted container catches them. The
   private generated headers and savestates are also useful corpora.
 - **Binary files.** Any binary file in the tree is a finding by itself, except the README's PNG/GIF/MP4 media under
-  `docs/media/`, and its bytes are searched too.
+  `docs/media/` and the files named in `UPSTREAM` (the Gradle wrapper's jar) and `export_public.py`'s `KEEP`, and its
+  bytes are searched too.
 - **Text files.** Byte runs are pulled out of C and Python arrays, 16-bit word arrays, assembler byte lists, hex
   dumps, long hex strings and base64 blobs, and each run is searched.
 - **Threshold.** A run is a leak when a window of `--window` bytes (24 by default) with at least 8 distinct values
@@ -285,9 +288,11 @@ python tools/release/scan_rom_leaks.py <dir> [--rom ROM] [--corpus ct_assets.dat
 - **Result.** One line per leak, with the file, line, length and corpus offset. The exit code is 1 when anything
   leaked and 0 when the tree is clean.
 - **Known coincidences.** A short list of `(path, line)` pairs is accepted with a written reason (`KNOWN_OK`). Today
-  it has four entries: the S-DSP's interpolation table in `snes/dsp.c` and the same table in the port's mixer
-  (`src/sound/mixer.c`), which are the console's hardware and not the game's data, and the default character names
-  in the game's text encoding in one note and in one check's expected line.
+  it has five entries: the S-DSP's interpolation table in `snes/dsp.c` and the same table in the port's mixer
+  (`src/sound/mixer.c`), which are the console's hardware and not the game's data, the default character names
+  in the game's text encoding in one note and in one check's expected line, and the scanner's own copy of a run of
+  8 colours that `src/menu.c` writes (`eqIconDimPal`). `KNOWN_BIN` names the one byte run a binary may share with a
+  corpus for that same reason.
 
 Run it on an exported tree before every publication, and on your branch before you open a pull request (see
 [CONTRIBUTING.md](../CONTRIBUTING.md)).

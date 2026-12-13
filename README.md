@@ -80,7 +80,8 @@ The mods are switched on in the F1 overlay. With every option at its default, th
 The game boots like the cartridge does: the title sequence, the attract demo, the load screen, and a new game into
 Crono's bedroom. From there the field, battles, menus, shops, the overworld and the music run on the C engine. The
 project's owner plays it, reports what looks wrong, and each report is traced back to the ROM before it is fixed.
-It is **not yet verified playable from start to finish**.
+One route through the game is graded against the cartridge from New Game to "The End" (below); the game is **not
+yet verified playable from start to finish** on every route.
 
 | Area | State | Notes |
 |---|---|---|
@@ -90,13 +91,10 @@ It is **not yet verified playable from start to finish**.
 | Overworld | Works | Camera and tilemap streaming, the ambient-object VM (birds, boats), the ferry, party followers, zoned music. |
 | Sound | Works | The bank `$C7` driver upload, the song loader, the command channel, and the sound processor's program itself as C (`src/sound/`), sample-exact against the vendored SPC700/DSP it replaced. |
 | Title and attract | Works | The title sequence is the overlay's own machine; the attract demo is audited against the cartridge frame by frame. |
-| Mods (F1) | Works | Widescreen, internal resolution, frames between (60+ fps), free sync, the overscan scale. Opt-in; with every option at its default the game is the vanilla game. |
+| Mods (F1) | Works | Widescreen (with the Steam margins, the scene adjustments and the filled bottom lines), internal resolution, frames between (60+ fps), the overscan scale, following the screen's refresh, free sync, instant sound uploads. Opt-in; with every option at its default the game is the vanilla game. |
 
 ### Not done
 
-- **No check needs a private state any more** (since 2026-10-23). Everything the build needs is made from your ROM, and
-  every regression check runs in a fresh clone from your ROM, the recipes and the public battery saves. See
-  [docs/ROADMAP.md](docs/ROADMAP.md#1-the-public-release-and-what-it-left-open).
 - **The vendored core stays as the reference.** `Belthasar` runs no emulated hardware: the sound driver, the `$C3`
   sequence stages, the gate warp, the window wipe, the overworld window and the HDMA table builder are native C. The
   vendored LakeSnes core remains the oracle, the sound's reference (`CT_AUDIO_SPC=ref`) and the in-game lockstep
@@ -106,11 +104,13 @@ It is **not yet verified playable from start to finish**.
   comes from the SNES's limits -- the battle exit's release following the sound uploads' pace, and the random rolls it
   moves -- are not reproduced, by the owner's decision of 2026-11-07 ([CLAUDE.md](CLAUDE.md)).
 - **One playthrough is graded from New Game to "The End".** `tools/playthrough.py` grades one route against the
-  cartridge leg by leg (161 legs and five branches, 4.8 million frames). On the cartridge's clock -- the port's sound
-  processor fed at the cartridge's cycles -- every leg is the cartridge's; on the port's own clock 28 of them part
-  from it where a fight's exit lands a frame or two away and the rolls its clock seeds move with it (the timing class
-  above), each traced in [disasm/notes/playthrough_leg_ledger.md](disasm/notes/playthrough_leg_ledger.md). It is ONE
-  route: other parties, side quests and endings are not graded, and neither are the pictures inside a leg beyond the
+  cartridge leg by leg: 161 legs from power-on to the end (4.8 million frames) and 16 branch legs off them. On the
+  cartridge's clock -- the port's sound processor fed at the cartridge's cycles -- all 177 are the cartridge's; on the
+  port's own clock 28 of them part from it where a fight's exit lands a frame or two away and the rolls its clock seeds
+  move with it (the timing class above), each traced in
+  [disasm/notes/playthrough_leg_ledger.md](disasm/notes/playthrough_leg_ledger.md). It is ONE route: other parties and
+  endings are not graded, and of the side quests only Ozzie's Fort is (branches 137b-137e to its last room,
+  155b-155g end to end with the route's last party, 2026-12-12/13); neither are the pictures inside a leg beyond the
   ones the `field-picture-*` checks pin. How far this reaches is kept in
   [docs/ROADMAP.md](docs/ROADMAP.md#story-coverage) (G1).
 
@@ -143,7 +143,7 @@ powershell -ExecutionPolicy Bypass -File tools\get_vulkan_headers.ps1  :: Vulkan
 
 Without SDL2 only the headless oracle harness `ct.exe` is built. Without ImGui `Belthasar` builds with no overlay.
 Without the Vulkan headers the Vulkan backend is left out. On Linux and macOS, use the system SDL2 and fetch ImGui
-with `python3 tools/get_imgui.py`.
+with `python3 tools/get_imgui.py` (and the Vulkan headers with `python3 tools/get_vulkan_headers.py`).
 
 ### 2. Set up from your ROM
 
@@ -160,9 +160,11 @@ The setup flow (about 15-20 minutes the first time; later runs reuse what did no
    generators need;
 4. generates the asset captures, extracts `ct_assets.dat` (`assets/extract_assets.py`), then generates
    `src/data/*.h` and `src/xlat/*.c` (`tools/gen/manifest*.json`);
-5. packs the generated tables into `ct_tables.dat` (`tools/gen/pack_tables.py`; a player's setup writes them inside
-   the `ct_assets.dat` of their data folder instead);
-6. builds everything.
+5. packs the generated tables into `ct_tables.dat` (`tools/gen/pack_tables.py`), and writes a player's one-file
+   `ct_assets.dat` with the tables inside to `build/player/` (a player's setup, `--out`, to their data folder);
+6. if a Steam copy of Chrono Trigger is installed, reads its widescreen margins into `ct_wide.dat` (optional, for the
+   "Steam margins" mod; `--steam <folder>` names one, `--no-steam` skips the step);
+7. builds everything.
 
 `python tools/setup.py --check` regenerates every generated file and compares it with what is in place.
 
@@ -210,7 +212,8 @@ The keyboard is one SNES pad. A controller works too, mapped by position.
 | Y | S | | Run from battle | hold L + R (D + C) |
 
 Other keys: **F1** (or the controller's Guide button) opens the options overlay; **F5 / F9** write and read a debug
-snapshot (`ct_debug.*`, used to report bugs); **Esc** quits.
+snapshot (`ct_debug.*`, used to report bugs); **Esc** quits. Holding L + R + Select + Start restarts the game, as on
+the cartridge.
 
 ### The F1 options overlay
 
@@ -219,15 +222,15 @@ another path). Headless runs never read that file, so the test suite always sees
 
 | Tab | Options |
 |---|---|
-| Video | Window or fullscreen, window size, scaling (fit / integer / **integer, overscan** -- the next integer factor up, filling the screen's height and cutting only lines the game keeps empty -- / stretch), aspect (square pixels or 4:3), filtering, vsync, backend (SDL with its render driver, OpenGL 3.3 -- 4.1 on macOS -- or Vulkan; applied at the next start; Android has SDL only). The mods live here too: **widescreen** (off, 16:9, 16:10, 21:9; plus whether a room as wide as its map continues the map into the sides), **internal resolution** (1x to 4x), **frames between** (draws the picture at the display's refresh rate between two 60 Hz frames, at a cost of one frame of latency) |
+| Video | Window or fullscreen, window size, scaling (fit / integer / **integer, overscan** -- the next integer factor up, filling the screen's height and cutting only lines the game keeps empty -- / stretch), aspect (square pixels or 4:3), filtering, vsync, backend (SDL with its render driver, OpenGL 3.3 -- 4.1 on macOS -- or Vulkan; applied at the next start; Android has SDL only). The mods live here too: **widescreen** (off, 16:9, 16:10, 21:9, or the display's: whole pixels, no border), the **Steam margins**, the **scene adjustments**, **fill the bottom lines**, **internal resolution** (1x to 4x), **frames between** (draws the picture at the display's refresh rate between two 60 Hz frames, at a cost of one frame of latency), **follow the screen's refresh** (with VSync on a screen near 60 Hz, one game frame per refresh) |
 | Audio | Volume, mute |
 | Controls | Key and controller bindings; the left stick as the d-pad |
-| Sync | **Frame-perfect** (default) or **free**: in free mode, waits that exist only because the SNES was busy (song uploads, load stalls) cost no frames |
+| Sync | **Frame-perfect** (default) or **free**: in free mode, waits that exist only because the SNES was busy (song uploads, load stalls) cost no frames. **Instant sound uploads** (a mod, on by itself in free mode) sends a new song or a battle's sound set at once, without the SNES's wait |
 
 The mods do things the cartridge does not do, on purpose: they are outside the ROM-accuracy rule. Each is off by
-default, and with everything off the game is byte-identical to the vanilla engine. What each mod covers, and what
-it does not cover yet (menus are pillarboxed, the `$C3` sequence stages and the gate warp have no frames between), is in
-[docs/ROADMAP.md](docs/ROADMAP.md#4-mods).
+default, and with everything off the game is byte-identical to the vanilla engine. What each mod draws is in
+[docs/WIDESCREEN.md](docs/WIDESCREEN.md); what it does not cover yet (menus are pillarboxed in widescreen, the sequence
+stages' frames between are a first step) is in [docs/ROADMAP.md](docs/ROADMAP.md#4-mods).
 
 ## How it is checked
 
@@ -262,20 +265,22 @@ for the suite.
 | [docs/INFRA.md](docs/INFRA.md) | Build, repository layout, the oracle workflow, state formats |
 | [docs/DEBUG_SURFACE.md](docs/DEBUG_SURFACE.md) | The `ct.exe` and `Belthasar` debug modes and environment variables (`tools/doc_surface_check.py` lists any it misses) |
 | [docs/RELEASE.md](docs/RELEASE.md) | The player's release package: how it is built and scanned, the setup screen |
+| [docs/WIDESCREEN.md](docs/WIDESCREEN.md) | The mods: the widescreen, the scales and the frames between, what each draws that the SNES does not |
 | [docs/ANDROID.md](docs/ANDROID.md) | The Android build (experimental) |
 | [docs/MACOS.md](docs/MACOS.md) | The macOS build and app bundle (experimental) |
 | [docs/SHADOW_PROPOSAL.md](docs/SHADOW_PROPOSAL.md) | Shadow mode: routine-level validation against the oracle |
 | [docs/CAPTURES_WANTED.md](docs/CAPTURES_WANTED.md) | Historical (2026-08): the snes9x captures once requested, now replaced by recipes |
 | [tools/README.md](tools/README.md) | The tooling index: where to start, the families of tools, `ctlib`, the conventions |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Where a new contributor starts, the ground rules and the workflow |
+| [CHANGELOG.md](CHANGELOG.md) | What each release changed |
 | [CLAUDE.md](CLAUDE.md) | The project mandate as given to the coding agents, with the owner's dated decisions |
-| [disasm/notes/](disasm/notes/) | About 280 reverse-engineering dossiers, one per mechanism |
+| [disasm/notes/](disasm/notes/) | About 290 reverse-engineering dossiers, one per mechanism |
 | [.claude/skills/](.claude/skills/) | Step-by-step playbooks: derive, implement, pin, capture, triage |
 
 ## Credits and license
 
 The code, tools and documentation written for BelthasarProject are under the [MIT License](LICENSE). The vendored
-LakeSnes core in `snes/` keeps its own MIT license, and the libraries fetched at build time (SDL2, Dear ImGui,
+LakeSnes core in `snes/` keeps its own MIT license, the Gradle wrapper in `android/` its Apache-2.0, and the libraries fetched at build time (SDL2, Dear ImGui,
 Vulkan-Headers) keep theirs. [CREDITS.md](CREDITS.md) names everyone whose work this builds on: LakeSnes, zelda3,
 CTViewer, ChronoRET, Temporal Flux's LZ work, ctrando, the Data Crystal and Chrono Compendium communities, and others.
 

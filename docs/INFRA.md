@@ -29,9 +29,11 @@ SDL2 is present — on Windows fetch it once with `tools\get_sdl2.ps1`).
   exes to test with while the player's `build\Belthasar.exe` is running. The suite and the tools keep reading `build\`.
 - **Data-free Belthasar.** `CT_DATAFREE=1 python tools/build.py Belthasar` (CMake `-DCT_DATAFREE=ON`; the driver
   passes ON or OFF on every configure, so the cache follows the environment) builds `Belthasar.exe` with none of the
-  generated tables compiled in: it loads them from `ct_tables.dat` (`python tools/gen/pack_tables.py pack`, which
-  `tools/setup.py` runs) and refuses a pack that does not match it. `ct.exe` and the other targets are unaffected. The
-  design, the pack and the loader's checks: [ROM.md](ROM.md#the-data-free-belthasar).
+  generated tables compiled in: it loads them from the table pack the setup writes inside `ct_assets.dat`
+  (`python tools/gen/pack_tables.py into`), or from `ct_tables.dat` beside it in a developer's tree (`python
+  tools/gen/pack_tables.py pack`; `tools/setup.py` runs both), and refuses a pack that does not match it. `ct.exe`
+  and the other targets are unaffected. The design, the pack and the loader's checks:
+  [ROM.md](ROM.md#the-data-free-belthasar).
 - **The table pack's proof.** `python tools/gen/tables_proof.py` builds the optional target `ct_tables_proof`
   (`python tools/build.py ct_tables_proof`; never part of a plain build) and proves that the data-free storage, filled
   from a pack of today's `src/data/*.h`, equals the tables compiled from those headers byte for byte, with controls
@@ -71,9 +73,10 @@ A cloud session is a fresh Linux container with a fresh clone, reclaimed after a
 committed and pushed. Measured 2026-10-23 (Ubuntu 24.04, gcc, Python 3.13):
 
 - **The hook.** `.claude/hooks/session-start.sh` (registered in `.claude/settings.json`, runs only when
-  `CLAUDE_CODE_REMOTE=true`) installs `libsdl2-dev`, fetches Dear ImGui (`tools/get_imgui.py` falls back to a
-  shallow `git clone` of the tag: the cloud proxy refuses github.com's archive links), runs `tools/fetch_saves.py`,
-  installs the shapes and builds every target. Each step is skipped when its result is already there. Its last line
+  `CLAUDE_CODE_REMOTE=true`) installs `libsdl2-dev`, fetches Dear ImGui and the Vulkan headers (`tools/get_imgui.py`
+  and `tools/get_vulkan_headers.py` fall back to a shallow `git clone` of the tag: the cloud proxy refuses github.com's
+  archive links), runs `tools/fetch_saves.py`, installs the shapes (`tools/gen/shapes.py install`) and builds every
+  target. Each step is skipped when its result is already there. Its last line
   says whether the container has the ROM's data, a ROM not yet set up, or no ROM.
 - **The ROM is not in the container.** It is never committed here (docs/ROM.md). The owner attaches it to a message
   in the session's chat; it lands at `/root/.claude/uploads/<session>/<id>-<name>.sfc`, for that session only. The
@@ -128,6 +131,8 @@ the oracle inputs in the repo root.
   gate; hash mismatches and regress FAILs do. It is the local one-command gate; the
   GitHub CI ([TESTING.md](TESTING.md#the-github-ci-githubworkflowsciyml)) runs the part that
   needs no ROM on every push and pull request.
+- **Mutations.** `--mutate <names>` (or `--mutate-all`) proves that a check grades the mutations it declares, each in
+  a mutation lab (a copy of the working tree under `build/_mutlabs/`), `--mutate-jobs N` at once.
 - `--list`, `--only <names>`, `--build` (drive the build first) round out the surface.
 
 Tier contents and the meaning of each pinned baseline: [`docs/TESTING.md`](TESTING.md).
@@ -207,7 +212,8 @@ Python: `tools/ctlib/lake.py` (`unwrap` / `wrap` / `read_payload` / `write_wrapp
 
 **`tools/romdis.py <hexaddr> <len> [m] [x]`** — the ROM disassembler for the
 required-before-any-change step: disassemble the routine that produces the behavior.
-`m`/`x` set the 65816 register-width flags. JSR/JMP absolute targets are labelled with
+`<hexaddr>` is the HiROM file offset, (bank-0xC0)<<16 | addr (`5A93` = C0/5A93, `2164B` = C2/164B); `<len>` is
+decimal unless written `0x..`. `m`/`x` set the 65816 register-width flags. JSR/JMP absolute targets are labelled with
 the bank being decoded (a `JSR $1CDA` in bank C2 prints as `C2/1CDA`); JSL/JML use their
 operand's bank. It decodes linearly and does not follow branches, so the widths can
 desync after one.

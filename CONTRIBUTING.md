@@ -67,8 +67,8 @@ For the vanilla game, the ROM, observed through the oracle and the disassembly, 
 
 ### 3. Mods are opt-in and leave vanilla alone
 
-A mod (widescreen, internal resolution, frames between, free sync, or a new one) may do things the cartridge does
-not. It must:
+A mod (widescreen, internal resolution, frames between, free sync, instant sound uploads, or a new one) may do things
+the cartridge does not. It must:
 
 - be off by default, and switched on only from the F1 overlay or `ct_settings.ini`;
 - leave the vanilla game byte-identical when it is off; headless runs never read the settings, so the whole suite
@@ -131,7 +131,8 @@ run the full suite. Any cached oracle output, including your own tools' caches, 
   byte, not in a host-side copy that can drift.
 - **English is the project's language** for code, comments, notes and tool output (preferred, not enforced).
 - **Commit messages** start with the area (`field:`, `battle:`, `menu:`, `world:`, `audio:`, `regress:`, `notes:`,
-  `tools:`, `frontend:`) and say what the game does now, for example:
+  `tools:`, `frontend:`) or the [roadmap](docs/ROADMAP.md) item they work on (`G1:`, `D8 step:`), and say what the game
+  does now, for example:
   `field VM: op 0xDA with no follower ends the visit (C0/3463 INX / CLC)`.
 
 ### Comments

@@ -1,13 +1,10 @@
 # Shadow mode: routine-level validation against the oracle (proposal)
 
-> The status and the counts on this page are as of 2026-10-12; the suite's current numbers are in
-> [TESTING_OVERVIEW.md](TESTING_OVERVIEW.md#current-numbers).
-
-Status (2026-10-12): **S0 done; S1 done but for the menus; S2 under way** -- the harness, the `--shadow` mode,
-C1/AF22, C0/ACFD, C1/DC64, the 211 field-script opcode handlers and the battle AI (walk, 41 conditions, commit); the
-routes from a public battery save (the Magus fight; the X-menu's Item and Equip screens) and the inventory routines
-C2/8791 / C2/87D5. Equip's apply (C2/9CC1) and the save load (FF/FAA3) are not registered yet; S3 onward are
-proposals.
+> **Status (2026-12-13): built and in use; no phase work since 2026-10-13.** `ct.exe --shadow` (src/ct_shadow.c) and
+> its suite checks `shadow-attract`, `shadow-route-magus-fight` and `shadow-route-menu-items-equip` run today. The "as
+> built" sections below record what was done (S0, S1, S2's two routes, S3's watch and census, S4's first mirror); the
+> save load FF/FAA3 is registered, Equip's apply C2/9CC1 is not. The counts on this page are those of 2026-10; the
+> suite's current numbers are in [TESTING_OVERVIEW.md](TESTING_OVERVIEW.md#current-numbers).
 
 ## S0, as built
 

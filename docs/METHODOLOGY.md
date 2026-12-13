@@ -44,7 +44,7 @@ Several instruments, each answering a different question:
   check beside it.
 - **Live lockstep in the game (`CT_FIELDLOCK`, `CT_PROJECT`).** The oracle runs inside `Belthasar` and named
   projections of its RAM are compared with the engine's every frame.
-- **Scenario comparators (`tools/*_cmp.py`, about 130 of them).** Each drives both sides through one scenario (a
+- **Scenario comparators (`tools/*_cmp.py`, about 160 of them).** Each drives both sides through one scenario (a
   fight, a menu, a cutscene) and compares chosen bytes, frames or pictures.
 - **The battle census (`tools/battle_ab.py`).** Fights every enemy on both sides and compares spans, effects and
   the return to the field. Current: 253 of 255 identical.
@@ -186,7 +186,8 @@ These have each produced at least one wrong conclusion in this project:
 - **A "Build OK" banner lies** when the executable is locked by a running copy. Trust `tools/build.py`'s artifact
   check.
 - **A cached oracle output can outlive the oracle.** A tool that keeps a trace "if it is missing" will replay an
-  old rule after `snes/*.c` changes. The suite's oracle cache keys on the `ct.exe` hash; your own scripts must too.
+  old rule after `snes/*.c` changes. The suite's oracle cache keys on the oracle binary's hash (`build/ct_oracle.exe`,
+  `tools/ctlib/oracle_cache.py`); your own scripts must key on it too.
 - **A converted snes9x state carries WRAM, CPU and SRAM only.** Its VRAM comes from the donor base state, so it is
   good for RAM-level derivation and not for comparing pixels.
 - **The field runs with a non-zero direct page.** `LDA $17` in field code is WRAM `$0117`; the scheduler's queue

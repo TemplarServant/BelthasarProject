@@ -37,6 +37,9 @@ def main():
     live = set(re.findall(r'\b(CtVm\w+)\(', vm))
     run = body_of(mv, 'int CtFieldRunnerOne(')
     run = run[run.index('switch (op) {'):]
+    # comments out: a comment between two case labels would otherwise split one arm into several (C0/554B's ten labels)
+    run = re.sub(r'/\*.*?\*/', ' ', run, flags=re.S)
+    run = re.sub(r'//[^\n]*', '', run)
     # the main switch's arms: a run of `case 0xNN:` labels, then the arm's text up to the next label run at the same depth
     depth, arms, cur, i = 0, [], None, 0
     lab = re.compile(r'case 0x([0-9A-Fa-f]{2})\s*:')

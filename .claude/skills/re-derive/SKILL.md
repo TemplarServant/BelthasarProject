@@ -32,7 +32,7 @@ Never guess, never approximate, never invent.
 | Frame screenshot + dumps | `ct_probe --peek S.state out.raw --btnscript "100:8,0:592"` → writes fb + .wram/.vram/.oam |
 | View a screenshot | `python tools/ct.py fb2png out.raw out.png` (then Read the png) |
 | Save a mid-scenario state | env `PEEK_SAVE=path.state` during --peek |
-| Disassemble ROM | `python tools/romdis.py <bankaddr-hex> <len-hex> [m] [x]` e.g. `romdis.py C05A93 40` |
+| Disassemble ROM | `python tools/romdis.py <offset-hex> <len> [m] [x]`: offset = (bank-0xC0)<<16 \| addr, len decimal or `0x..`; e.g. `romdis.py 5A93 0x40` (C0/5A93), `romdis.py 2164B 0x40` (C2/164B) |
 | A routine's name and notes (reading aid) | `python tools/chronoret.py lookup C0/2C41` / `find <text>` (ChronoRET's labels, pinned commit; `fetch` once). romdis.py then prints the names too. Its names and notes are one reader's interpretation: confirm every claim on the ROM + oracle as below |
 | Decode an event script | `python tools/ct.py script <sceneNo>` (any scene; fn table + annotated ops) |
 | Find callers/writers of an addr | `python tools/ct.py refs <addr> [--rom PATH]` (heuristic byte scan) |
