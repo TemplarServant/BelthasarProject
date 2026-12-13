@@ -2365,6 +2365,50 @@ int CtVmShowFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+// 0xAD / 0xB9 / 0xBA / 0xBC / 0xBD (C0/2F96, 2FC6-2FD2 -> the tail 2FD4) -- the visit-count waits on the object's own
+// counter $7F0A01,X (only these handlers write it). One body for the graded runner and the live VM (F11).
+// field_wait_ops.md.
+int CtVmWaitFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
+  (void)rom; (void)romLen;
+  switch (op) {
+      case 0xAD: {
+        // C0/2F96: wait N visits, counting in $7F0A01,X (used only by this handler and ops 0xB9/0xBA/0xBC/0xBD).
+        int n = script[((ip + 1) & 0xFFFF)];
+        int c = r[0x10A01 + idx];                         // 2F9E
+        if (n > c) { r[0x10A01 + idx] = (uint8_t)(c + 1); // 2FBF -- cannot wrap: c+1 <= n <= 0xFF
+                     h.ip = ip; h.carry = 0; }            // 2FC3 TYX / 2FC4 CLC: park and yield
+        else if (n == c) { r[0x10A01 + idx] = 0x00;       // 2FB1
+                     h.ip = (ip + 2) & 0xFFFF; h.carry = 1; }   // 2FB5 TYX/INX/INX + 2FB8 SEC
+        else { r[0x10A01 + idx] = 0x00;                   // 2FA8 -- a stale counter above N resets
+                     h.ip = ip; h.carry = 1; }            // 2FAC TYX / 2FAD SEC: the same op re-runs
+                                                          //   this visit, now against counter 0
+        h.ok = 1; break;
+      }
+      case 0xB9: case 0xBA: case 0xBC: case 0xBD: {
+        // C0/2FC6 (0xB9, #04), 2FCA (0xBA, #08), 2FD2 (0xBC, #10), 2FCE (0xBD, #20): wait a fixed number of visits, the
+        // limit against op 0xAD's counter $7F0A01,X in the tail C0/2FD4: equal -> 2FE7 (clear, ip+1, SEC), greater ->
+        // 2FF1 (INC, ip, CLC), less -> 2FDE (clear, ip, SEC). field_wait_ops.md.
+        int lim = (op == 0xB9) ? 0x04 : (op == 0xBA) ? 0x08 : (op == 0xBC) ? 0x10 : 0x20;
+        int cnt = r[0x10A01 + idx];                       // 2FD6 CMP $7F0A01,X
+        if (lim == cnt) {                                 // 2FDA BEQ ->2FE7
+          r[0x10A01 + idx] = 0x00;                        // 2FE9
+          h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;    // 2FED TYX / INX / SEC
+        }
+        if (lim > cnt) {                                  // 2FDC BCS ->2FF1
+          r[0x10A01 + idx] = (uint8_t)(cnt + 1);          // 2FF5 INC A / 2FF6
+          h.ip = ip; h.carry = 0; h.ok = 1; break;        // 2FFA TYX / CLC
+        }
+        r[0x10A01 + idx] = 0x00;                          // 2FE0
+        h.ip = ip; h.carry = 1; h.ok = 1; break;          // 2FE4 TYX / SEC -- no INX
+      }
+      default: return 0;
+  }
+  *out = h;
+  return 1;
+}
+
 // 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 (C0/6240, 624B, 4867, 4876, 3C05) -- one-byte state stores: the busy flag $1C01,X, the
 // solidity byte $1B01,X, the scheduler period $1000/$1001,X and the control lock $011F. One body for the graded runner
 // and the live VM (F11); ct_vm.c mirrors its C fields from the stored bytes (vmObjByteOp).
@@ -3574,39 +3618,11 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       case 0x7A:
         // C0/4D06; the body (CtVmOp7A) is shared with the live VM.
         CtVmOp7A(r, rom, r + 0x12001, ip, idx, &h); break;
-      case 0xB9: case 0xBA: case 0xBC: case 0xBD: {
-        // C0/2FC6 (0xB9, #04), 2FCA (0xBA, #08), 2FD2 (0xBC, #10), 2FCE (0xBD, #20): wait a fixed number of visits, the
-        // limit against op 0xAD's counter $7F0A01,X in the tail C0/2FD4: equal -> 2FE7 (clear, ip+1, SEC), greater ->
-        // 2FF1 (INC, ip, CLC), less -> 2FDE (clear, ip, SEC). field_wait_ops.md.
-        int lim = (op == 0xB9) ? 0x04 : (op == 0xBA) ? 0x08 : (op == 0xBC) ? 0x10 : 0x20;
-        int cnt = r[0x10A01 + idx];                       // 2FD6 CMP $7F0A01,X
-        if (lim == cnt) {                                 // 2FDA BEQ ->2FE7
-          r[0x10A01 + idx] = 0x00;                        // 2FE9
-          h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;    // 2FED TYX / INX / SEC
-        }
-        if (lim > cnt) {                                  // 2FDC BCS ->2FF1
-          r[0x10A01 + idx] = (uint8_t)(cnt + 1);          // 2FF5 INC A / 2FF6
-          h.ip = ip; h.carry = 0; h.ok = 1; break;        // 2FFA TYX / CLC
-        }
-        r[0x10A01 + idx] = 0x00;                          // 2FE0
-        h.ip = ip; h.carry = 1; h.ok = 1; break;          // 2FE4 TYX / SEC -- no INX
-      }
+      case 0xAD: case 0xB9: case 0xBA: case 0xBC: case 0xBD:
+        CtVmWaitFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xB7:
       case 0xAB:
         CtVmAnimFamily(r, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
-      case 0xAD: {
-        // C0/2F96: wait N visits, counting in $7F0A01,X (used only by this handler and ops 0xB9/0xBA/0xBC/0xBD).
-        int n = r[0x12001 + ((ip + 1) & 0xFFFF)];
-        int c = r[0x10A01 + idx];                         // 2F9E
-        if (n > c) { r[0x10A01 + idx] = (uint8_t)(c + 1); // 2FBF -- cannot wrap: c+1 <= n <= 0xFF
-                     h.ip = ip; h.carry = 0; }            // 2FC3 TYX / 2FC4 CLC: park and yield
-        else if (n == c) { r[0x10A01 + idx] = 0x00;       // 2FB1
-                     h.ip = (ip + 2) & 0xFFFF; h.carry = 1; }   // 2FB5 TYX/INX/INX + 2FB8 SEC
-        else { r[0x10A01 + idx] = 0x00;                   // 2FA8 -- a stale counter above N resets
-                     h.ip = ip; h.carry = 1; }            // 2FAC TYX / 2FAD SEC: the same op re-runs
-                                                          //   this visit, now against counter 0
-        h.ok = 1; break;
-      }
       case 0x02:                                          // C0/5FB6 -- the priority call
         h.ip = CtVmOp02(r, ip, &h.carry); h.ok = 1; break;
       case 0x04:                                          // C0/6109 -- the blocking priority call
