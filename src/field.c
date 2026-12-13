@@ -6662,6 +6662,9 @@ static void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, in
 #define FIELD_ARGS_GO (-0x7FFF)                 // fieldParseArgs: no mode ran, go on into the game
 static int fieldParseArgs(FieldMain* fm, int argc, char** argv);
 static int fieldBattleTestSetup(FieldMain* fm);
+static void fieldStoryFlagsSetup(FieldMain* fm, uint8_t* gmem);
+static void fieldLoadUiAssets(FieldMain* fm);
+static int fieldModeDescTest(FieldMain* fm);
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
 #ifdef _OPENMP
@@ -6727,138 +6730,13 @@ int main(int argc, char** argv) {
   { int rc = fieldParseArgs(fm, argc, argv); if (rc != FIELD_ARGS_GO) return rc; }   // the options (D8: fieldParseArgs)
   if (!fieldBattleTestSetup(fm)) return 2;      // --battletest/--menutest: the capture (D8: fieldBattleTestSetup)
   uint8_t gmem[0x200] = {0}; fm->haveFlags = 0;
-  if (fm->flagsPath) { FILE* gf = fopen(fm->flagsPath, "rb"); if (gf) { fm->haveFlags = (fread(gmem, 1, 0x200, gf) == 0x200); fclose(gf); } }
-  if (fm->btWram) { memcpy(gmem, fm->btWram + 0x10000, 0x200); fm->haveFlags = 1; }   // battletest: the capture's own
-                                                     // $7F0000 story flags (storyline 8 gates scene 6's cast)
-  // --loadwram: the seed's own story flags must reach the create-time prescan too. fieldLoad runs every object's
-  // fn0 before CtSceneSeedFromWram overlays the WRAM, and a storyline branch there (op 0x18, C0/6442 `LDA $7F0000 /
-  // CMP op1 / BCS`) tested against zero flags takes the wrong arm (scene 129 would kill its cutscene controller).
-  if (fm->loadWramPath && !fm->haveFlags) {
-    uint8_t* lw = fieldReadLakeWram(fm->loadWramPath);
-    if (lw) { memcpy(gmem, lw + 0x10000, 0x200); fm->haveFlags = 1; free(lw); }
-  }
-  // Only a seed that is an overworld capture restores the captured object array (owBootstrapObjects). A field seed's later
-  // world entry is an ordinary entry, and the ROM bootstraps it like any other -- the ferry's pay (scene 18 / 56, `E0 F0 03
-  // 3F 28`) reaches its ride only through that bootstrap.
-  if (fm->loadWramPath) {
-    uint8_t* lw = fieldReadLakeWram(fm->loadWramPath);
-    if (lw) { g_owObjFromCapture = (lw[0x0100] | (lw[0x0101] << 8)) >= 0x1F0; free(lw); }
-  }
-  // --loadstate: the snapshot names its own scene ($0100 of the image it carries) and story page, so `--scene` is
-  // optional. The restore below is same-scene only; a `--scene` that disagrees is reported, and the snapshot wins.
-  if (fm->loadStatePath) {
-    uint8_t sf[0x200]; int sl = CtSceneStateLoc(fm->loadStatePath, sf);
-    if (sl >= 0) {
-      if (fm->sceneSet && fm->scene != sl)
-        fprintf(stderr, "[loadstate] %s was taken in loc %03X (scene %d), not scene %d -- loading its own\n",
-                fm->loadStatePath, sl, sl, fm->scene);
-      fm->scene = sl; fm->sceneSet = 1;
-      if (!fm->haveFlags) { memcpy(gmem, sf, 0x200); fm->haveFlags = 1; }
-    }
-  }
-  if (fm->newGame) {                       // new game: start at the title/naming scene 0 with the New-Game menu
-    if (!fm->sceneSet) fm->scene = 0;          // flag glb[0x61]($7F0061)=1 set, so scene 0 runs the new-game setup
-    gmem[0x61] = 1; fm->haveFlags = 1;     // (Crono naming + $54 bit7 + party init), not the attract demo (-> 433).
-  }
-  // ---- `--scene 433` from cold: the attract as the power-on reaches it ----
-  // A cold `--scene` start into the attract (loc 1B1) plays the power-on that enters it (the reset C0/000E with its
-  // driver upload, scene 0's boot script, 1B1's load with its sound posts C0/1B73 / C0/1B8B), on a blank cart. Frames
-  // are numbered from the title's first tick; the 91 before it are -91..-1. boot_loader.md, "Source notes".
-  fm->vehicleFrameBase = 0;
-  if (fm->sceneSet && fm->scene == ATTRACT_LOC && !fm->loadWramPath && !fm->loadStatePath && !fm->newGame && !fm->bootNatural && fm->atX < 0 &&
-      !fm->worldTest && !fm->battleTest && !fm->menuTest && fm->reenterDest < 0) {
-    fm->bootNatural = 1; fm->scene = 0; fm->vehicleFrameBase = -ATTRACT_FRAME0; g_sramForceFresh = 1;
-  }
-  g_presentFrame0 = fm->vehicleFrameBase;
-  // ---- --boot: the game's own cold entry (disasm/notes/boot_loader.md sec. 1) ----
-  // The reset (C0/000E) runs C0/0057 `LDA #09 / JSL $C2:8004`, the SRAM scan C2/8D6A: a valid slot -> C2/95BB and
-  // $7F0061 = 2, none -> C2/956E and $7F0061 = 0; scene 0's boot script routes on it. `--newgame` sets glb[0x61] = 1.
-  if (fm->bootNatural) {
-    if (!fm->sceneSet) fm->scene = 0;
-    gmem[0x61] = (uint8_t)CtMenuSaveBootScan(fieldSram(), CT_SRAM_BYTES, CtWramSys(fieldWram()),
-                                             ctCharBase, (long)sizeof ctCharBase);
-    fm->haveFlags = 1;
-    if (gmem[0x61] == 1) fm->newGame = 1;  // (never on the first pass -- the scan writes only 0 or 2)
-    if (fm->selftest) printf("boot: SRAM scan (C2/8D6A) -> $7F0061=%d (%s)\n", gmem[0x61],
-                         gmem[0x61] == 2 ? "cart holds a save" : "blank cart");
-  }
+  fieldStoryFlagsSetup(fm, gmem);                 // the story flags and the start (D8: fieldStoryFlagsSetup)
   if (!fm->datpath || !CtAssetsOpen(&fm->assets, fm->datpath)) { printf("FAIL: cannot open assets '%s'\n", fm->datpath ? fm->datpath : "(none)"); return 2; }
-  fm->fontLen = 0; fm->font = CtAssetGet(&fm->assets, CT_ASSET_FONT, 0, &fm->fontLen);
-  if (fm->font && fm->fontLen < FONT_GLYPHS + FONT_GLYPHS * 48u) fm->font = NULL;  // widths + 84 glyphs x 48B =
-                                                     // cDrawGlyphP's reach; renderers null-check font
-  g_font = fm->font;                                     // for the headless battle-shot compose (see g_font)
-  { uint32_t wl = 0; const uint8_t* wb = CtAssetGet(&fm->assets, CT_ASSET_WINDOW, 0, &wl);
-    if (wb && wl >= 1 + (uint32_t)wb[0] * 256 * 3) { tbWinH = wb[0]; tbWinPx = wb + 1; } }
-  for (int c = 0; c < 8; c++) {                                                            // the naming's portraits
-    uint32_t pl = 0; const uint8_t* pb = CtAssetGet(&fm->assets, CT_ASSET_PORTRAIT, c, &pl);
-    if (pb && pl >= 2 + (uint32_t)pb[0] * pb[1] * 3) nsPortrait[c] = pb;
-  }
-  { uint32_t sl = 0; const uint8_t* sb = CtAssetGet(&fm->assets, CT_ASSET_NAMESPRITES, 0, &sl);  // hand
-    if (sb && sl >= 2 + (uint32_t)sb[0] * sb[1] * 4) nsHand = sb; }
-  // The seven menu standing sprites. sprite id == charId for the PCs (the VM's own op->charId map,
-  // pcSprite() in ct_vm.c: ops 0x57/5C/62/68/6A/6C/6D -> 0..6), so CT_ASSET_SPRITE[c] is character c.
-  for (int c = 0; c < 7; c++) {
-    uint32_t sl2 = 0, al2 = 0;
-    const uint8_t* sb2 = CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)c, &sl2);
-    const uint8_t* an2 = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)c, &al2);
-    if (!sb2 || !an2 || al2 < 5 || !an2[0]) continue;
-    mnSprBlob[c] = sb2; mnSprBlobLen[c] = sl2;         // kept for the animator's compose-any-frame hook
-    mnSprAnim[c] = an2; mnSprAnimLen[c] = al2;
-    int af2 = an2[3];                                  // the standing frame (measured on all seven)
-    uint8_t* sidx2 = (uint8_t*)malloc(CT_SPR_W * CT_SPR_H); uint8_t spal2[48];
-    if (!sidx2) continue;
-    if (CtComposeSprite(sb2, sl2, af2, sidx2, spal2)) {
-      int x0 = CT_SPR_W, x1 = -1, y0 = CT_SPR_H, y1 = -1;
-      for (int yy = 0; yy < CT_SPR_H; yy++)
-        for (int xx = 0; xx < CT_SPR_W; xx++)
-          if (sidx2[yy * CT_SPR_W + xx]) {
-            if (xx < x0) x0 = xx; if (xx > x1) x1 = xx;
-            if (yy < y0) y0 = yy; if (yy > y1) y1 = yy;
-          }
-      if (x1 >= x0 && y1 >= y0 && (x1 - x0 + 1) <= 255 && (y1 - y0 + 1) <= 255) {
-        int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-        uint8_t* blob = (uint8_t*)malloc(2 + (size_t)bw * bh * 4);
-        if (blob) {
-          blob[0] = (uint8_t)bw; blob[1] = (uint8_t)bh;
-          for (int yy = 0; yy < bh; yy++)
-            for (int xx = 0; xx < bw; xx++) {
-              uint8_t v = sidx2[(y0 + yy) * CT_SPR_W + (x0 + xx)];
-              uint8_t* d = blob + 2 + ((size_t)yy * bw + xx) * 4;
-              d[0] = v ? spal2[v * 3] : 0; d[1] = v ? spal2[v * 3 + 1] : 0;
-              d[2] = v ? spal2[v * 3 + 2] : 0; d[3] = v;   // alpha = the colour index (menu.c: F5ED/F628)
-            }
-          free(mnPartySprBuf[c]); mnPartySprBuf[c] = blob; mnPartySpr[c] = blob;
-        }
-      }
-    }
-    free(sidx2);
-  }
+  fieldLoadUiAssets(fm);                          // the font, windows, naming and menu sprites (D8: fieldLoadUiAssets)
   if (fm->sprTest) {
     return fieldModeSprTest(fm);   // the --sprtest headless mode (moved out of main() unchanged, D8)
   }
-  if (fm->descTest) {
-    // --desctest: the item/equip description line through the renderer path (CtMenuEquipDesc, the Equip screen's
-    // bottom bar), which reads the ROM's table ($CC:2EB1 via C2/F2F3, baked by tools/_gen_menudesc.py). No other
-    // check covers this text. The ids span a plain heal, three other line kinds, a tab (its ROM form carries
-    // quotes), two stat bonuses, an id whose ROM string is empty, and the longest string in the table.
-    static const int ids[] = { 0xBD, 0xC6, 0xC7, 0xC8, 0xCD, 0x95, 0x96, 0x98, 0xB6, 0xD6, 0x74 };
-    int n = 0, empty = 0;
-    for (int k = 0; k < (int)(sizeof ids / sizeof ids[0]); k++) {
-      char d[40];
-      int got = CtMenuEquipDesc(ids[k], d, sizeof d);
-      // a raw CT code (the closing quote 0xE2; the opening one is ASCII '"') prints as {E2}, so the check sees it
-      char pr[160]; int o = 0;
-      for (const unsigned char* q = (const unsigned char*)(got > 0 ? d : ""); *q && o < (int)sizeof pr - 5; q++)
-        o += (*q >= 0x80) ? snprintf(pr + o, sizeof pr - o, "{%02X}", *q) : snprintf(pr + o, sizeof pr - o, "%c", *q);
-      pr[o] = 0;
-      printf("desctest: %02X -> \"%s\"\n", ids[k], pr);
-      if (got > 0) n++; else empty++;
-    }
-    { int tot = 0, cnt = CtMenuDescTable(&tot);
-      printf("desctest: %d shown, %d empty; table %d entries, %d non-empty (CC/2EB1)\n",
-             n, empty, cnt, tot); }
-    return 0;
-  }
+  if (fm->descTest) return fieldModeDescTest(fm);   // the --desctest headless mode (D8)
   { uint32_t tl = 0; const uint8_t* tb = CtAssetGet(&fm->assets, CT_ASSET_NAMESPRITES, 1, &tl);  // cursor triangle
     if (tb && tl >= 2 + (uint32_t)tb[0] * tb[1] * 4) nsTri = tb; }
   { uint32_t nl = 0; const uint8_t* nb = CtAssetGet(&fm->assets, CT_ASSET_NAMEWIN, 0, &nl);       // window background
@@ -13170,6 +13048,146 @@ int main(int argc, char** argv) {
   // (CD/1680 kills a slot on an opcode this port has not derived; the count is cumulative over the process).
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
+  return 0;
+}
+
+// main()'s start-up choice (D8): the story flags $7F0000 the create-time prescan reads (--flags, the battletest
+// capture, --loadwram, --loadstate, --newgame, the --boot SRAM scan) and the cold attract's power-on start.
+static void fieldStoryFlagsSetup(FieldMain* fm, uint8_t* gmem) {
+  if (fm->flagsPath) { FILE* gf = fopen(fm->flagsPath, "rb"); if (gf) { fm->haveFlags = (fread(gmem, 1, 0x200, gf) == 0x200); fclose(gf); } }
+  if (fm->btWram) { memcpy(gmem, fm->btWram + 0x10000, 0x200); fm->haveFlags = 1; }   // battletest: the capture's own
+                                                     // $7F0000 story flags (storyline 8 gates scene 6's cast)
+  // --loadwram: the seed's own story flags must reach the create-time prescan too. fieldLoad runs every object's
+  // fn0 before CtSceneSeedFromWram overlays the WRAM, and a storyline branch there (op 0x18, C0/6442 `LDA $7F0000 /
+  // CMP op1 / BCS`) tested against zero flags takes the wrong arm (scene 129 would kill its cutscene controller).
+  if (fm->loadWramPath && !fm->haveFlags) {
+    uint8_t* lw = fieldReadLakeWram(fm->loadWramPath);
+    if (lw) { memcpy(gmem, lw + 0x10000, 0x200); fm->haveFlags = 1; free(lw); }
+  }
+  // Only a seed that is an overworld capture restores the captured object array (owBootstrapObjects). A field seed's later
+  // world entry is an ordinary entry, and the ROM bootstraps it like any other -- the ferry's pay (scene 18 / 56, `E0 F0 03
+  // 3F 28`) reaches its ride only through that bootstrap.
+  if (fm->loadWramPath) {
+    uint8_t* lw = fieldReadLakeWram(fm->loadWramPath);
+    if (lw) { g_owObjFromCapture = (lw[0x0100] | (lw[0x0101] << 8)) >= 0x1F0; free(lw); }
+  }
+  // --loadstate: the snapshot names its own scene ($0100 of the image it carries) and story page, so `--scene` is
+  // optional. The restore below is same-scene only; a `--scene` that disagrees is reported, and the snapshot wins.
+  if (fm->loadStatePath) {
+    uint8_t sf[0x200]; int sl = CtSceneStateLoc(fm->loadStatePath, sf);
+    if (sl >= 0) {
+      if (fm->sceneSet && fm->scene != sl)
+        fprintf(stderr, "[loadstate] %s was taken in loc %03X (scene %d), not scene %d -- loading its own\n",
+                fm->loadStatePath, sl, sl, fm->scene);
+      fm->scene = sl; fm->sceneSet = 1;
+      if (!fm->haveFlags) { memcpy(gmem, sf, 0x200); fm->haveFlags = 1; }
+    }
+  }
+  if (fm->newGame) {                       // new game: start at the title/naming scene 0 with the New-Game menu
+    if (!fm->sceneSet) fm->scene = 0;          // flag glb[0x61]($7F0061)=1 set, so scene 0 runs the new-game setup
+    gmem[0x61] = 1; fm->haveFlags = 1;     // (Crono naming + $54 bit7 + party init), not the attract demo (-> 433).
+  }
+  // ---- `--scene 433` from cold: the attract as the power-on reaches it ----
+  // A cold `--scene` start into the attract (loc 1B1) plays the power-on that enters it (the reset C0/000E with its
+  // driver upload, scene 0's boot script, 1B1's load with its sound posts C0/1B73 / C0/1B8B), on a blank cart. Frames
+  // are numbered from the title's first tick; the 91 before it are -91..-1. boot_loader.md, "Source notes".
+  fm->vehicleFrameBase = 0;
+  if (fm->sceneSet && fm->scene == ATTRACT_LOC && !fm->loadWramPath && !fm->loadStatePath && !fm->newGame && !fm->bootNatural && fm->atX < 0 &&
+      !fm->worldTest && !fm->battleTest && !fm->menuTest && fm->reenterDest < 0) {
+    fm->bootNatural = 1; fm->scene = 0; fm->vehicleFrameBase = -ATTRACT_FRAME0; g_sramForceFresh = 1;
+  }
+  g_presentFrame0 = fm->vehicleFrameBase;
+  // ---- --boot: the game's own cold entry (disasm/notes/boot_loader.md sec. 1) ----
+  // The reset (C0/000E) runs C0/0057 `LDA #09 / JSL $C2:8004`, the SRAM scan C2/8D6A: a valid slot -> C2/95BB and
+  // $7F0061 = 2, none -> C2/956E and $7F0061 = 0; scene 0's boot script routes on it. `--newgame` sets glb[0x61] = 1.
+  if (fm->bootNatural) {
+    if (!fm->sceneSet) fm->scene = 0;
+    gmem[0x61] = (uint8_t)CtMenuSaveBootScan(fieldSram(), CT_SRAM_BYTES, CtWramSys(fieldWram()),
+                                             ctCharBase, (long)sizeof ctCharBase);
+    fm->haveFlags = 1;
+    if (gmem[0x61] == 1) fm->newGame = 1;  // (never on the first pass -- the scan writes only 0 or 2)
+    if (fm->selftest) printf("boot: SRAM scan (C2/8D6A) -> $7F0061=%d (%s)\n", gmem[0x61],
+                         gmem[0x61] == 2 ? "cart holds a save" : "blank cart");
+  }
+}
+
+// main()'s asset reads for the boxes, the naming screen and the menu's standing sprites (D8).
+static void fieldLoadUiAssets(FieldMain* fm) {
+  fm->fontLen = 0; fm->font = CtAssetGet(&fm->assets, CT_ASSET_FONT, 0, &fm->fontLen);
+  if (fm->font && fm->fontLen < FONT_GLYPHS + FONT_GLYPHS * 48u) fm->font = NULL;  // widths + 84 glyphs x 48B =
+                                                     // cDrawGlyphP's reach; renderers null-check font
+  g_font = fm->font;                                     // for the headless battle-shot compose (see g_font)
+  { uint32_t wl = 0; const uint8_t* wb = CtAssetGet(&fm->assets, CT_ASSET_WINDOW, 0, &wl);
+    if (wb && wl >= 1 + (uint32_t)wb[0] * 256 * 3) { tbWinH = wb[0]; tbWinPx = wb + 1; } }
+  for (int c = 0; c < 8; c++) {                                                            // the naming's portraits
+    uint32_t pl = 0; const uint8_t* pb = CtAssetGet(&fm->assets, CT_ASSET_PORTRAIT, c, &pl);
+    if (pb && pl >= 2 + (uint32_t)pb[0] * pb[1] * 3) nsPortrait[c] = pb;
+  }
+  { uint32_t sl = 0; const uint8_t* sb = CtAssetGet(&fm->assets, CT_ASSET_NAMESPRITES, 0, &sl);  // hand
+    if (sb && sl >= 2 + (uint32_t)sb[0] * sb[1] * 4) nsHand = sb; }
+  // The seven menu standing sprites. sprite id == charId for the PCs (the VM's own op->charId map,
+  // pcSprite() in ct_vm.c: ops 0x57/5C/62/68/6A/6C/6D -> 0..6), so CT_ASSET_SPRITE[c] is character c.
+  for (int c = 0; c < 7; c++) {
+    uint32_t sl2 = 0, al2 = 0;
+    const uint8_t* sb2 = CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)c, &sl2);
+    const uint8_t* an2 = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)c, &al2);
+    if (!sb2 || !an2 || al2 < 5 || !an2[0]) continue;
+    mnSprBlob[c] = sb2; mnSprBlobLen[c] = sl2;         // kept for the animator's compose-any-frame hook
+    mnSprAnim[c] = an2; mnSprAnimLen[c] = al2;
+    int af2 = an2[3];                                  // the standing frame (measured on all seven)
+    uint8_t* sidx2 = (uint8_t*)malloc(CT_SPR_W * CT_SPR_H); uint8_t spal2[48];
+    if (!sidx2) continue;
+    if (CtComposeSprite(sb2, sl2, af2, sidx2, spal2)) {
+      int x0 = CT_SPR_W, x1 = -1, y0 = CT_SPR_H, y1 = -1;
+      for (int yy = 0; yy < CT_SPR_H; yy++)
+        for (int xx = 0; xx < CT_SPR_W; xx++)
+          if (sidx2[yy * CT_SPR_W + xx]) {
+            if (xx < x0) x0 = xx; if (xx > x1) x1 = xx;
+            if (yy < y0) y0 = yy; if (yy > y1) y1 = yy;
+          }
+      if (x1 >= x0 && y1 >= y0 && (x1 - x0 + 1) <= 255 && (y1 - y0 + 1) <= 255) {
+        int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        uint8_t* blob = (uint8_t*)malloc(2 + (size_t)bw * bh * 4);
+        if (blob) {
+          blob[0] = (uint8_t)bw; blob[1] = (uint8_t)bh;
+          for (int yy = 0; yy < bh; yy++)
+            for (int xx = 0; xx < bw; xx++) {
+              uint8_t v = sidx2[(y0 + yy) * CT_SPR_W + (x0 + xx)];
+              uint8_t* d = blob + 2 + ((size_t)yy * bw + xx) * 4;
+              d[0] = v ? spal2[v * 3] : 0; d[1] = v ? spal2[v * 3 + 1] : 0;
+              d[2] = v ? spal2[v * 3 + 2] : 0; d[3] = v;   // alpha = the colour index (menu.c: F5ED/F628)
+            }
+          free(mnPartySprBuf[c]); mnPartySprBuf[c] = blob; mnPartySpr[c] = blob;
+        }
+      }
+    }
+    free(sidx2);
+  }
+}
+
+// --desctest (moved out of main() unchanged, D8).
+static int fieldModeDescTest(FieldMain* fm) {
+  (void)fm;
+  // --desctest: the item/equip description line through the renderer path (CtMenuEquipDesc, the Equip screen's
+  // bottom bar), which reads the ROM's table ($CC:2EB1 via C2/F2F3, baked by tools/_gen_menudesc.py). No other
+  // check covers this text. The ids span a plain heal, three other line kinds, a tab (its ROM form carries
+  // quotes), two stat bonuses, an id whose ROM string is empty, and the longest string in the table.
+  static const int ids[] = { 0xBD, 0xC6, 0xC7, 0xC8, 0xCD, 0x95, 0x96, 0x98, 0xB6, 0xD6, 0x74 };
+  int n = 0, empty = 0;
+  for (int k = 0; k < (int)(sizeof ids / sizeof ids[0]); k++) {
+    char d[40];
+    int got = CtMenuEquipDesc(ids[k], d, sizeof d);
+    // a raw CT code (the closing quote 0xE2; the opening one is ASCII '"') prints as {E2}, so the check sees it
+    char pr[160]; int o = 0;
+    for (const unsigned char* q = (const unsigned char*)(got > 0 ? d : ""); *q && o < (int)sizeof pr - 5; q++)
+      o += (*q >= 0x80) ? snprintf(pr + o, sizeof pr - o, "{%02X}", *q) : snprintf(pr + o, sizeof pr - o, "%c", *q);
+    pr[o] = 0;
+    printf("desctest: %02X -> \"%s\"\n", ids[k], pr);
+    if (got > 0) n++; else empty++;
+  }
+  { int tot = 0, cnt = CtMenuDescTable(&tot);
+    printf("desctest: %d shown, %d empty; table %d entries, %d non-empty (CC/2EB1)\n",
+           n, empty, cnt, tot); }
   return 0;
 }
 
