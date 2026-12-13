@@ -23,7 +23,6 @@
 #include "title_intro.h"
 #include "seq_xlat.h"
 #include "seq_race.h"
-#include "tables/battle_stance.h"  // battle-entry stance OBJs (battle_stance.md)
 // The GATO pose engine (battle_anim_engine.md sec. B.1): E3 sprite-assembly records, the per-facing pose windows
 // and the $7F8000 sheet fixture.
 #include "tables/animeng_e3_gato.h"
@@ -1408,8 +1407,7 @@ static void battleDissolveBlitCells(uint8_t* fb, const CtDissolveCell* cells, in
 
 // Death dissolve render (battle_dissolve.md T2/part 2): for every enemy slot with an active dissolve (battle.c
 // battleAdvanceDissolves/battleApplyDamage), draw its corpse via the compositor above, dispatched by the surviving id
-// byte (battleApplyDamage never clears block+0): GATO's 16 pal1 stance OBJs (absolute coords), or any other id's pose
-// held at death through the generic cell chain.
+// byte (battleApplyDamage never clears block+0): the pose held at death through the generic cell chain.
 static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
   if (!fb || !mem || !h) return;
   for (int slot = 0; slot < 8; slot++) {
@@ -1420,19 +1418,10 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     if (mem[BR_ENEMY_ALIVE_ID + slot] != 0xFF) continue;
     int step = h->dissolveStepShown[slot];          // the level the NMI uploaded (CD/3ED2), not the routine's live one
     uint8_t id = mem[CT_ENEMY_BLOCK(slot) + 0];
-    if (id == 0x92) {                                  // GATO: all 16 pal1 stance cells (absolute; the foot quad,
-                                                          //   oidx0-3, carries pal1 too; CT_STANCE_NOBJ bounds it)
-      CtDissolveCell cells[CT_STANCE_NOBJ]; int nc = 0;
-      for (int i = 0; i < CT_STANCE_NOBJ; i++) {
-        const CtStanceObj* s = &ctBattleStanceObj[i];
-        if (s->pal != 1) continue;
-        cells[nc].x = s->x; cells[nc].y = s->y; cells[nc].tile = s->tile; nc++;
-      }
-      uint16_t livePal[16];
-      battleDissolveLivePal(h, 3 + slot, livePal);
-      battleDissolveBlitCells(fb, cells, nc, step, ctBattleStanceObjTiles, CT_STANCE_NTILE, livePal, 0, 0);   // (one packet)
-    }
-    else if (mem[BR_ENEMY_STAGE_REC + slot * 12 + 6] == 0 && (mem[BR_CELL_LAYOUT + 3 + slot] & 7) <= 3) {
+    // (GATO had a branch of his own here that dissolved the captured stance, src/data/battle_stance.h. On the
+    // cartridge he never dissolves: his staged record's +7 bit 6 takes CF/FE48 to FE7E, the corpse stays as it stood
+    // (battle-gato-death-skips-the-death-routine-no-sound). A dissolve reaches the general path below, as any enemy's.)
+    if (mem[BR_ENEMY_STAGE_REC + slot * 12 + 6] == 0 && (mem[BR_CELL_LAYOUT + 3 + slot] & 7) <= 3) {
       // Generic enemy (battle_facing_engine.md sec. 5): dissolve the pose held at death with the cells the live renderer
       // draws it with: the published type ($967C+cmb, CC/EA70; see battleEnemyGenRender) through CtBattleEnemyCells,
       // types 0-3. The pose held at death is the published pose ($9907+cmb) at the death frame, latched by the death

@@ -12,7 +12,6 @@
 #include "../data/battle_dissolve.h"
 #include "../data/battle_fx.h"
 #include "../data/battle_hetake.h"
-#include "../data/battle_stance.h"
 #include "../data/battle_trig.h"
 #include "../data/coll_slope.h"
 #include "../data/ct_charbase.h"
@@ -93,10 +92,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctBattleFxMissTile", ctBattleFxMissTile, sizeof ctBattleFxMissTile },
   { "ctBattleFxRiseDY", ctBattleFxRiseDY, sizeof ctBattleFxRiseDY },
   { "ctBattleSinTab", ctBattleSinTab, sizeof ctBattleSinTab },
-  { "ctBattleStanceActor", ctBattleStanceActor, sizeof ctBattleStanceActor },
-  { "ctBattleStanceObj", ctBattleStanceObj, sizeof ctBattleStanceObj },
-  { "ctBattleStanceObjPal", ctBattleStanceObjPal, sizeof ctBattleStanceObjPal },
-  { "ctBattleStanceObjTiles", ctBattleStanceObjTiles, sizeof ctBattleStanceObjTiles },
   { "ctCfgDefaults", ctCfgDefaults, sizeof ctCfgDefaults },
   { "ctCfgNav", ctCfgNav, sizeof ctCfgNav },
   { "ctCharBase", ctCharBase, sizeof ctCharBase },
@@ -283,9 +278,6 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_HETAKE_NSLOT", (long long)(CT_HETAKE_NSLOT) },
   { "CT_HETAKE_NTILE", (long long)(CT_HETAKE_NTILE) },
   { "CT_HETAKE_ATK_N", (long long)(CT_HETAKE_ATK_N) },
-  { "CT_STANCE_NOBJ", (long long)(CT_STANCE_NOBJ) },
-  { "CT_STANCE_NACTOR", (long long)(CT_STANCE_NACTOR) },
-  { "CT_STANCE_NTILE", (long long)(CT_STANCE_NTILE) },
   { "CT_COLL_SLOPE_N", (long long)(CT_COLL_SLOPE_N) },
   { "CT_CHARBASE_STRIDE", (long long)(CT_CHARBASE_STRIDE) },
   { "CT_CHARBASE_COUNT", (long long)(CT_CHARBASE_COUNT) },

@@ -105,7 +105,7 @@ def main():
         for j in range(4):
             name, x, y = struct.unpack_from('<hhh', port, at) if at + 6 <= len(port) else (-1, -999, -999)
             at += 6
-            hit = [s for s in sprites if s['tile'] == name and s['pal'] == pal]
+            hit = [s for s in sprites if s['tile'] == name and s['pal'] == pal and s['y'] < 224]   # (on screen)
             if len(hit) == 1 and hit[0]['x'] == x and hit[0]['y'] == y:
                 n += 1
         print("animeng-pose: %s stance cells vs the cartridge's OAM at hold f460 = %d/4 -> %s"
