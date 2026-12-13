@@ -2365,6 +2365,105 @@ int CtVmShowFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+// 0x8B / 0x8C / 0x8D / 0x8E (C0/4B74, 4BC3, 4C27, 4C74) -- placement at a tile, at two locals' tile, at a raw pixel
+// word, and the OAM priority byte. One body for the graded runner and the live VM (F11); ct_vm.c mirrors the C position
+// and priority (vmPlaceOp).
+int CtVmPlaceFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
+  (void)rom; (void)romLen;
+  switch (op) {
+      case 0x8B: {
+        // C0/4B74: place at an absolute tile. Three bytes, always SEC. The sub-position literals are the engine's
+        // placement convention: 4B81 LDA #80 / STA $1800,X (X = tile centre) and 4B93 LDA #FF / STA $1880,X (Y =
+        // tile foot).
+        int tx = script[((ip + 1) & 0xFFFF)];        // 4B74 INY / 4B76 LDA $7F2001,X
+        r[0x1801 + idx] = (uint8_t)tx;                    // 4B7C
+        r[0x01D9] = (uint8_t)tx;                          // 4B7F STA $D9  -- DP = $0100
+        r[0x1800 + idx] = 0x80;                           // 4B83
+        int ty = script[((ip + 2) & 0xFFFF)];        // 4B86 INY / 4B88 LDA $7F2001,X
+        r[0x1881 + idx] = (uint8_t)ty;                    // 4B8E
+        r[0x01DA] = (uint8_t)ty;                          // 4B91 STA $DA
+        r[0x1880 + idx] = 0xFF;                           // 4B95
+        // 4B98 LDA $0F80,X / 4B9B BPL ->4BBF: bit 7 gates the priority block; clear = $0C00/$0C01 are left alone.
+        if (r[0x0F80 + idx] & 0x80) {
+          // 4B9D LDX $D9 is 16-bit (the runner's REP #10 at C0/5A9E stays in force), so it loads tileY*256 + tileX.
+          ctVmTileAttr(r, idx, (tx | (ty << 8)) & 0xFFFF);   // 4B9F-4BBD, shared with op 0x8D
+        }
+        // 4BBF `TYX` with Y = ip+2 (both INYs ran) / 4BC0 INX / 4BC1 SEC.
+        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      }
+      case 0x8C: {
+        // C0/4BC3: op 0x8B's indirect twin: both operands index the scene-local array $7F0200 (stride 2; 4BCE ASL A is
+        // 16-bit), with its own copy of the tile-attribute block (4C03-4C22: ctVmTileAttr). Three bytes, SEC. It does
+        // not write $1800,X; $1880,X still gets $FF. field_op8c_place_from_vars.md.
+        int vxi = script[((ip + 1) & 0xFFFF)];       // 4BC3 INY / 4BC5
+        int tx = r[0x10200 + ((vxi * 2) & 0xFFFF)];       // 4BCE ASL (16-bit) / 4BD2
+        r[0x1801 + idx] = (uint8_t)tx;                    // 4BD8
+        r[0x01D9] = (uint8_t)tx;                          // 4BDB STA $D9
+        int vyi = script[((ip + 2) & 0xFFFF)];       // 4BDD INY / 4BDF
+        int ty = r[0x10200 + ((vyi * 2) & 0xFFFF)];       // 4BE8 ASL (16-bit) / 4BEC
+        r[0x1881 + idx] = (uint8_t)ty;                    // 4BF2
+        r[0x01DA] = (uint8_t)ty;                          // 4BF5 STA $DA
+        r[0x1880 + idx] = 0xFF;                           // 4BF7/4BF9 -- Y sub-position only
+        if (r[0x0F80 + idx] & 0x80) {                     // 4BFC / 4BFF BPL ->4C23
+          ctVmTileAttr(r, idx, (tx | (ty << 8)) & 0xFFFF);   // 4C01 LDX $D9 (16-bit) / 4C03-4C22
+        }
+        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 4C23 TYX / INX / SEC
+      }
+      case 0x8E: {
+        // C0/4C74: set the priority / OAM-group byte $0F80,X. Two bytes; both arms end TYX / INX / SEC (4CB3, 4CD1):
+        // ip+2, SEC. This writes the bit 7 that op 0x8B and C0/ACFD gate their tile-property blocks on. The operand is
+        // stored as is, before the test.
+        int v = script[((ip + 1) & 0xFFFF)];        // 4C74 INY / 4C75 TYX / 4C76 LDA $7F2001,X
+        r[0x0F80 + idx] = (uint8_t)v;                    // 4C7C STA $0F80,X
+        if (v & 0x80) {                                  // 4C7F `89 80` BIT #80 (immediate) / 4C81 BEQ ->4CB7
+          // 4C83-4C8A builds the cell in the accumulator: LDA $1881,X (tile Y), XBA, then an 8-bit LDA $1801,X fills
+          // the low byte and TAX moves all 16 bits: tileY*256 + tileX, unmasked.
+          int cell = (r[0x1801 + idx] | (r[0x1881 + idx] << 8)) & 0xFFFF;
+          // Both reads are long,X, which crosses the bank boundary; r[] is one flat image.
+          int a1 = ((r[0x7000 + cell] & 0x40) >> 2) | 0x20;   // 4C8B/4C8F/4C91/4C92/4C93
+          r[0x01D9] = (uint8_t)a1;                            // 4C95 STA $D9 -- DP = $0100
+          int a2 = ((r[0x7040 + cell] & 0x40) >> 2) | 0x20;   // 4C97..4C9F
+          // Crossed, as in op 0x8B: the $7E7040 plane feeds $0C00 and $7E7000 feeds $0C01 (C0/ACFD assigns them the
+          // other way).
+          r[0x0C00 + idx] = (uint8_t)a2;                      // 4CA1 LDX $6D / 4CA3 STA $0C00,X
+          r[0x0C01 + idx] = (uint8_t)a1;                      // 4CA6 LDA $D9 / 4CA8 STA $0C01,X
+        } else {
+          // 4CB7: fixed priority packed into the operand's nibbles, the law of C0/ADD7 (CtBuildVelocityPriority's
+          // bit-7-clear arm).
+          r[0x01D9] = (uint8_t)v;                        // 4CB7 STA $D9 (A still holds the operand)
+          r[0x0C01 + idx] = (uint8_t)(v & 0x30);         // 4CB9 AND #30 / 4CBB STA $0C01,X
+          // 4CC0-4CC3: four 8-bit ASL A put bits 0-1 of the operand into bits 4-5.
+          r[0x0C00 + idx] = (uint8_t)((v << 4) & 0x30);  // 4CC4 AND #30 / 4CC6 STA $0C00,X
+        }
+        // Both arms then clear the cached anim frame ($0F01 = $FF, the "no frame" marker C0/A8F5 also writes) and its
+        // timer: 4CAB/4CAD + 4CB0, or 4CC9/4CCB + 4CCE.
+        r[0x0F01 + idx] = 0xFF;
+        r[0x1601 + idx] = 0x00;
+        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      }
+      case 0x8D: {
+        // C0/4C27: place at an absolute pixel position. Five bytes; both coordinates are 16-bit reads (4C2B from ip+1 ->
+        // 4C31 STA $1800,X; 4C37 from ip+3 -> 4C3D STA $1880,X): the low byte the sub-tile offset, the high byte the
+        // tile. events.md.
+        int px = script[((ip + 1) & 0xFFFF)] | (script[((ip + 2) & 0xFFFF)] << 8);
+        r[0x1800 + idx] = (uint8_t)px; r[0x1801 + idx] = (uint8_t)(px >> 8);      // 4C31
+        int py = script[((ip + 3) & 0xFFFF)] | (script[((ip + 4) & 0xFFFF)] << 8);
+        r[0x1880 + idx] = (uint8_t)py; r[0x1881 + idx] = (uint8_t)(py >> 8);      // 4C3D
+        // 4C42 LDA $0F80,X / BPL ->4C6F: the same bit-7 gate as op 0x8B, on the object's current tile (4C47-4C4E
+        // LDA $1881,X / XBA / LDA $1801,X / TAX), the one just written.
+        if (r[0x0F80 + idx] & 0x80)
+          ctVmTileAttr(r, idx, (r[0x1801 + idx] | (r[0x1881 + idx] << 8)) & 0xFFFF);
+        // 4C6F `TYX` with Y = ip+3 (three INYs ran) / INX / INX / SEC.
+        h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      }
+      default: return 0;
+  }
+  *out = h;
+  return 1;
+}
+
 // 0x4E / 0x4F / 0x65 / 0x66 (C0/6846, C0/68A5, C0/6B76 / 6BA4) -- the plain WRAM writes: the inline blob copy, the local
 // variable = immediate, and the global flag page's set / clear bit. One body for the graded runner and the live VM (F11).
 int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
@@ -3414,94 +3513,11 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       }
       case 0x89: case 0x8A:
         CtVmSpeedFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x8B: {
-        // C0/4B74: place at an absolute tile. Three bytes, always SEC. The sub-position literals are the engine's
-        // placement convention: 4B81 LDA #80 / STA $1800,X (X = tile centre) and 4B93 LDA #FF / STA $1880,X (Y =
-        // tile foot).
-        int tx = r[0x12001 + ((ip + 1) & 0xFFFF)];        // 4B74 INY / 4B76 LDA $7F2001,X
-        r[0x1801 + idx] = (uint8_t)tx;                    // 4B7C
-        r[0x01D9] = (uint8_t)tx;                          // 4B7F STA $D9  -- DP = $0100
-        r[0x1800 + idx] = 0x80;                           // 4B83
-        int ty = r[0x12001 + ((ip + 2) & 0xFFFF)];        // 4B86 INY / 4B88 LDA $7F2001,X
-        r[0x1881 + idx] = (uint8_t)ty;                    // 4B8E
-        r[0x01DA] = (uint8_t)ty;                          // 4B91 STA $DA
-        r[0x1880 + idx] = 0xFF;                           // 4B95
-        // 4B98 LDA $0F80,X / 4B9B BPL ->4BBF: bit 7 gates the priority block; clear = $0C00/$0C01 are left alone.
-        if (r[0x0F80 + idx] & 0x80) {
-          // 4B9D LDX $D9 is 16-bit (the runner's REP #10 at C0/5A9E stays in force), so it loads tileY*256 + tileX.
-          ctVmTileAttr(r, idx, (tx | (ty << 8)) & 0xFFFF);   // 4B9F-4BBD, shared with op 0x8D
-        }
-        // 4BBF `TYX` with Y = ip+2 (both INYs ran) / 4BC0 INX / 4BC1 SEC.
-        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      }
-      case 0x8C: {
-        // C0/4BC3: op 0x8B's indirect twin: both operands index the scene-local array $7F0200 (stride 2; 4BCE ASL A is
-        // 16-bit), with its own copy of the tile-attribute block (4C03-4C22: ctVmTileAttr). Three bytes, SEC. It does
-        // not write $1800,X; $1880,X still gets $FF. field_op8c_place_from_vars.md.
-        int vxi = r[0x12001 + ((ip + 1) & 0xFFFF)];       // 4BC3 INY / 4BC5
-        int tx = r[0x10200 + ((vxi * 2) & 0xFFFF)];       // 4BCE ASL (16-bit) / 4BD2
-        r[0x1801 + idx] = (uint8_t)tx;                    // 4BD8
-        r[0x01D9] = (uint8_t)tx;                          // 4BDB STA $D9
-        int vyi = r[0x12001 + ((ip + 2) & 0xFFFF)];       // 4BDD INY / 4BDF
-        int ty = r[0x10200 + ((vyi * 2) & 0xFFFF)];       // 4BE8 ASL (16-bit) / 4BEC
-        r[0x1881 + idx] = (uint8_t)ty;                    // 4BF2
-        r[0x01DA] = (uint8_t)ty;                          // 4BF5 STA $DA
-        r[0x1880 + idx] = 0xFF;                           // 4BF7/4BF9 -- Y sub-position only
-        if (r[0x0F80 + idx] & 0x80) {                     // 4BFC / 4BFF BPL ->4C23
-          ctVmTileAttr(r, idx, (tx | (ty << 8)) & 0xFFFF);   // 4C01 LDX $D9 (16-bit) / 4C03-4C22
-        }
-        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 4C23 TYX / INX / SEC
-      }
-      case 0x8E: {
-        // C0/4C74: set the priority / OAM-group byte $0F80,X. Two bytes; both arms end TYX / INX / SEC (4CB3, 4CD1):
-        // ip+2, SEC. This writes the bit 7 that op 0x8B and C0/ACFD gate their tile-property blocks on. The operand is
-        // stored as is, before the test.
-        int v = r[0x12001 + ((ip + 1) & 0xFFFF)];        // 4C74 INY / 4C75 TYX / 4C76 LDA $7F2001,X
-        r[0x0F80 + idx] = (uint8_t)v;                    // 4C7C STA $0F80,X
-        if (v & 0x80) {                                  // 4C7F `89 80` BIT #80 (immediate) / 4C81 BEQ ->4CB7
-          // 4C83-4C8A builds the cell in the accumulator: LDA $1881,X (tile Y), XBA, then an 8-bit LDA $1801,X fills
-          // the low byte and TAX moves all 16 bits: tileY*256 + tileX, unmasked.
-          int cell = (r[0x1801 + idx] | (r[0x1881 + idx] << 8)) & 0xFFFF;
-          // Both reads are long,X, which crosses the bank boundary; r[] is one flat image.
-          int a1 = ((r[0x7000 + cell] & 0x40) >> 2) | 0x20;   // 4C8B/4C8F/4C91/4C92/4C93
-          r[0x01D9] = (uint8_t)a1;                            // 4C95 STA $D9 -- DP = $0100
-          int a2 = ((r[0x7040 + cell] & 0x40) >> 2) | 0x20;   // 4C97..4C9F
-          // Crossed, as in op 0x8B: the $7E7040 plane feeds $0C00 and $7E7000 feeds $0C01 (C0/ACFD assigns them the
-          // other way).
-          r[0x0C00 + idx] = (uint8_t)a2;                      // 4CA1 LDX $6D / 4CA3 STA $0C00,X
-          r[0x0C01 + idx] = (uint8_t)a1;                      // 4CA6 LDA $D9 / 4CA8 STA $0C01,X
-        } else {
-          // 4CB7: fixed priority packed into the operand's nibbles, the law of C0/ADD7 (CtBuildVelocityPriority's
-          // bit-7-clear arm).
-          r[0x01D9] = (uint8_t)v;                        // 4CB7 STA $D9 (A still holds the operand)
-          r[0x0C01 + idx] = (uint8_t)(v & 0x30);         // 4CB9 AND #30 / 4CBB STA $0C01,X
-          // 4CC0-4CC3: four 8-bit ASL A put bits 0-1 of the operand into bits 4-5.
-          r[0x0C00 + idx] = (uint8_t)((v << 4) & 0x30);  // 4CC4 AND #30 / 4CC6 STA $0C00,X
-        }
-        // Both arms then clear the cached anim frame ($0F01 = $FF, the "no frame" marker C0/A8F5 also writes) and its
-        // timer: 4CAB/4CAD + 4CB0, or 4CC9/4CCB + 4CCE.
-        r[0x0F01 + idx] = 0xFF;
-        r[0x1601 + idx] = 0x00;
-        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      }
+      case 0x8B: case 0x8C: case 0x8D: case 0x8E:
+        CtVmPlaceFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xAA:
       case 0xAE:
         CtVmAnimFamily(r, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
-      case 0x8D: {
-        // C0/4C27: place at an absolute pixel position. Five bytes; both coordinates are 16-bit reads (4C2B from ip+1 ->
-        // 4C31 STA $1800,X; 4C37 from ip+3 -> 4C3D STA $1880,X): the low byte the sub-tile offset, the high byte the
-        // tile. events.md.
-        int px = r[0x12001 + ((ip + 1) & 0xFFFF)] | (r[0x12001 + ((ip + 2) & 0xFFFF)] << 8);
-        r[0x1800 + idx] = (uint8_t)px; r[0x1801 + idx] = (uint8_t)(px >> 8);      // 4C31
-        int py = r[0x12001 + ((ip + 3) & 0xFFFF)] | (r[0x12001 + ((ip + 4) & 0xFFFF)] << 8);
-        r[0x1880 + idx] = (uint8_t)py; r[0x1881 + idx] = (uint8_t)(py >> 8);      // 4C3D
-        // 4C42 LDA $0F80,X / BPL ->4C6F: the same bit-7 gate as op 0x8B, on the object's current tile (4C47-4C4E
-        // LDA $1881,X / XBA / LDA $1801,X / TAX), the one just written.
-        if (r[0x0F80 + idx] & 0x80)
-          ctVmTileAttr(r, idx, (r[0x1801 + idx] | (r[0x1881 + idx] << 8)) & 0xFFFF);
-        // 4C6F `TYX` with Y = ip+3 (three INYs ran) / INX / INX / SEC.
-        h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      }
       case 0xB3:
       case 0xB4:
         CtVmAnimFamily(r, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition

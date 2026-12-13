@@ -746,37 +746,19 @@ static void loadGfxMirror(Mem* m, int obj, const uint8_t* hdr, int directGfx) {
 
 // Ops 0x81/0x82, the NPC loaders: 0x81 (C0/4476) is ROM-direct, $1280/$1200 = the gfx table entry (C0/4518-4536); 0x82
 // (C0/4590) allocates (JSR C0/5C90 at C0/4626 and the $71 advance).
-// The position words a placement op stores ($1800/$1801, $1880/$1881: C0/4B74 op 0x8B, C0/4C27 op 0x8D, op 0x8C),
-// written at the prescan as the init runner C0/5709 does, so C0/B0E6's palette sweep sees them. object_loader.md.
-static void vmPosWordsMirror(Mem* m, int obj, int px16, int py16) {
-  uint32_t X = 0x7E0000u + (uint32_t)obj * 2;
-  w8(m, X + 0x1800, (uint8_t)px16); w8(m, X + 0x1801, (uint8_t)(px16 >> 8));
-  w8(m, X + 0x1880, (uint8_t)py16); w8(m, X + 0x1881, (uint8_t)(py16 >> 8));
-}
-// Op 0x8C = C0/4BC3, op 0x8B's indirect twin: both operands index the locals $7F0200 (stride 2); it stores $1801,X /
-// $1881,X and `$1880,X = FF`, not $1800,X. No zero guard.
-// The placement ops' OAM priority pair (C0/4B98-4BBC, 4BFC-4C20, 4C42-4C6C): with $0F80,X bit 7 (AUTO) the new tile's
-// property planes $7E7000 / $7E7040 give $0C01 / $0C00. field_op8c_place_from_vars.md.
-static void vmPlacePrio(Mem* m, int obj, int tx, int ty) {
-  uint32_t X = 0x7E0000u + (uint32_t)obj * 2;
-  if (!(r8(m, X + 0x0F80) & 0x80)) return;                         // 4B98 LDA $0F80,X / BPL ->4BBF
-  uint32_t ti = ((uint32_t)(ty & 0xFF) << 8) | (uint32_t)(tx & 0xFF);
-  w8(m, X + 0x0C01, (uint8_t)(((r8(m, 0x7E7000 + ti) & 0x40) >> 2) | 0x20));   // 4B9F-4BA9 -> $D9 -> 4BBC
-  w8(m, X + 0x0C00, (uint8_t)(((r8(m, 0x7E7040 + ti) & 0x40) >> 2) | 0x20));   // 4BAB-4BB7
-  { static int tr = -1; if (tr < 0) tr = getenv("CT_PLACEPRIO_TRACE") ? 1 : 0;   // CT_PLACEPRIO_TRACE: a placement's pair
-    if (tr && (r8(m, X + 0x0C00) != 0x20 || r8(m, X + 0x0C01) != 0x20))
-      fprintf(stderr, "placeprio loc %03X obj%d tile (%02X,%02X) pair %02X %02X\n", r8(m, 0x7E0100) | (r8(m, 0x7E0101) << 8), obj,
-              tx & 0xFF, ty & 0xFF, r8(m, X + 0x0C00), r8(m, X + 0x0C01)); }
-}
-static void vmPos8C(Mem* m, CtVmActor* a, int obj, int vxi, int vyi) {
-  uint32_t X = 0x7E0000u + (uint32_t)obj * 2;
-  int tx = r8(m, LOC + (uint32_t)vxi * 2), ty = r8(m, LOC + (uint32_t)vyi * 2);   // 4BCE ASL / 4BD2, 4BE8 / 4BEC
-  w8(m, X + 0x1801, (uint8_t)tx);                                  // 4BD8
-  w8(m, X + 0x1881, (uint8_t)ty);                                  // 4BF2
-  w8(m, X + 0x1880, 0xFF);                                         // 4BF7-4BF9
-  a->px16 = (tx << 8) | r8(m, X + 0x1800); a->py16 = (ty << 8) | 0xFF;
-  a->x = a->px16 >> 4; a->y = (a->py16 + 1) >> 4; a->hasPos = 1;          // the C pixel as op 0x8B keeps it: foot = tile*16+16
-  vmPlacePrio(m, obj, tx, ty);                                             // 4BFC-4C20
+// The placement ops 0x8B (C0/4B74, a tile), 0x8C (C0/4BC3, two locals' tile), 0x8D (C0/4C27, raw 1/16 px words) and the
+// OAM priority byte op 0x8E (C0/4C74) run move.c's CtVmPlaceFamily, the graded body (F11): the position words
+// $1800/$1801 / $1880/$1881, the $0F80,X-gated priority pair $0C00/$0C01 from the tile planes $7E7000 / $7E7040, and $D9 /
+// $DA. This file then mirrors the C copies from what the body stored (`a->px16`/`py16` and the pixel; op 0x8E's
+// `sprPrio`). field_op8c_place_from_vars.md, field_obj_priority_pair.md.
+static void vmPlaceOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
+  uint8_t op = B[addr]; CtHRet h; uint32_t X = (uint32_t)obj * 2;
+  CtVmPlaceFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
+  if (op == 0x8E) { a->sprPrio = B[addr + 1]; return; }            // the C read of $0F80,X
+  a->px16 = m->s[0x1800 + X] | (m->s[0x1801 + X] << 8); a->py16 = m->s[0x1880 + X] | (m->s[0x1881 + X] << 8);
+  a->x = a->px16 >> 4; a->hasPos = 1;
+  // 0x8B / 0x8C store $1880 = $FF (the foot - 1/16): the C pixel is the foot, tile*16+16; 0x8D's raw word is kept as is.
+  a->y = (op == 0x8D) ? a->py16 >> 4 : (a->py16 + 1) >> 4;
 }
 static void npcLoadMirror(Mem* m, int obj, int hdrIdx, int mode) {
   // The loader tail's four constant stores, C0/453B-454F (op 0x81's descriptor walk) = C0/4571-458A (op 0x82 C0/4559,
@@ -1003,26 +985,6 @@ static void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x) {
 }
 
 static void vmSetFacing(Mem* m, CtVmActor* a, int obj, int fac);   // fwd: $1600,X + the C field (defined with the move family)
-// Op 0x8E (C0/4C74): `4C7C STA $0F80,X`, then bit 7 picks the arm. AUTO (C0/4C83-4CB6): $0C01,X / $0C00,X from the foot
-// tile's property planes $7E7000 / $7E7040; FIXED (C0/4CB7-4CD4): $0C01,X = op & #30, $0C00,X = (op << 4) & #30. Both
-// end `$0F01,X := #FF / STZ $1601,X`. field_obj_priority_pair.md.
-static void vmOp8E(Mem* m, CtVmActor* a, int obj, uint8_t v) {
-  uint32_t X = (uint32_t)obj * 2;
-  a->sprPrio = v;                                                 // the C read of the same byte
-  w8(m, 0x7E0F80 + X, v);                                          // 4C7C
-  uint8_t c00, c01;
-  if (v & 0x80) {                                                  // AUTO: from the foot tile's properties
-    uint32_t ti = ((uint32_t)r8(m, 0x7E1881 + X) << 8) | (uint32_t)r8(m, 0x7E1801 + X);
-    c01 = (uint8_t)(((r8(m, 0x7E7000 + ti) & 0x40) >> 2) | 0x20);   // 4C8B-4C95 -> $D9 -> 4CA8
-    c00 = (uint8_t)(((r8(m, 0x7E7040 + ti) & 0x40) >> 2) | 0x20);   // 4C97-4CA3
-  } else {                                                         // FIXED
-    c01 = (uint8_t)(v & 0x30);                                     // 4CB9-4CBB
-    c00 = (uint8_t)((v << 4) & 0x30);                              // 4CBE-4CC6
-  }
-  w8(m, 0x7E0C00 + X, c00); w8(m, 0x7E0C01 + X, c01);
-  w8(m, 0x7E0F01 + X, 0xFF); w8(m, 0x7E1601 + X, 0);               // 4CAB/4CB0 == 4CC9/4CCE
-}
-
 // The shared bodies with no C mirror, one dispatch for both runners of this file (step() and the init pass runFunc);
 // each is move.c's body. The init runner C0/58ED dispatches through the same table C0/5D6E as the event runner and
 // ignores the carry (disasm/notes/live_vm_op_gaps.md). `B` is the body, `hdr` its header length; returns 1 if the op was
@@ -1202,19 +1164,12 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
     else if (op == 0x83) { a->sprite = B[addr + 1] + 256; a->defined = 1; a->solid = 1; a->dead = 0;
       a->moveMode = (B[addr + 2] & 0x80) ? 6 : 5;      // op 0x83 C0/46DF: $1100=5 (via C0/4557), operand2
       loadMonMirror(mem, obj, B[addr + 1], B[addr + 2]); a->facing = 1; }   // bit7 -> 6 (C0/47EC-47F4); + the $7E per-object mirror
-    else if (op == 0x8B) { a->x = B[addr + 1] * 16 + 8; a->y = B[addr + 2] * 16 + 16; a->hasPos = 1;
-      a->px16 = B[addr + 1] * 256 + 0x80; a->py16 = B[addr + 2] * 256 + 0xFF;          // C0/4B7C-4B95
-      vmPosWordsMirror(mem, obj, a->px16, a->py16);                                     // ...and its $1800/$1880 stores
-      vmPlacePrio(mem, obj, B[addr + 1], B[addr + 2]); }                                // C0/4B98-4BBC
-    else if (op == 0x8C) vmPos8C(mem, a, obj, B[addr + 1], B[addr + 2]);              // C0/4BC3 (see vmPos8C)
-    else if (op == 0x8D) { int q0 = B[addr + 1] | (B[addr + 2] << 8), q1 = B[addr + 3] | (B[addr + 4] << 8);
-      a->x = q0 >> 4; a->y = q1 >> 4; a->hasPos = 1; a->px16 = q0; a->py16 = q1;       // C0/4C31/4C3D: RAW words
-      vmPosWordsMirror(mem, obj, q0, q1); vmPlacePrio(mem, obj, q0 >> 8, q1 >> 8); }   // C0/4C42-4C6C
+    else if (op == 0x8B || op == 0x8C || op == 0x8D) vmPlaceOp(mem, a, B, hdr, addr, obj);   // C0/4B74 / 4BC3 / 4C27 (see vmPlaceOp)
     else if (op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D || op == 0xA6 || op == 0xA7 ||   // C0/5535..5593 ->
              op == 0x1E || op == 0x1F || op == 0x25 || op == 0x26) {                                  //   the 554B tail
       int ni, tg; CtVmFacingFamily(mem->s, B - hdr, addr + hdr, obj * 2, &ni, &tg);   // $1600 + STZ $1601 (move.c)
       if (tg / 2 < nobj) actors[tg / 2].facing = mem->s[0x1600 + tg] & 3; }          // the C mirror the renderer reads
-    else if (op == 0x8E) vmOp8E(mem, a, obj, B[addr + 1]);   // C0/4C74: $0F80 + the $0C00/$0C01 halves
+    else if (op == 0x8E) vmPlaceOp(mem, a, B, hdr, addr, obj);   // C0/4C74: $0F80 + the $0C00/$0C01 halves
     // Op 0x84, C0/4867: `INY / TYX / LDA $7F2001,X / LDX $6D / STA $1B01,X`, the whole operand byte into the
     // solidity byte the object-solid scan reads (C0/5BDB). Nearly every `84` lives in fn0.
     else if (op == 0x84) { a->solid = B[addr + 1] & 1;
@@ -1540,7 +1495,7 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   { dbgFlags(); if (gEnvTrace && obj == gEnvTraceObj)   // CT_VMTRACE: trace one object's ops
       fprintf(stderr, "  [vm obj%d blen=%d rawloc=%d story=%d] @%04X op=%02X (%02X %02X %02X)\n", obj,
               sc->blen, m->s[0x0100] | (m->s[0x0101] << 8), m->g[0], addr, op, B[addr+1], B[addr+2], B[addr+3]); }
-  if (op == 0x8E) { vmOp8E(sc->mem, a, obj, B[addr + 1]); return; }   // C0/4C74 (see vmOp8E)
+  if (op == 0x8E) { vmPlaceOp(sc->mem, a, B, sc->header, addr, obj); return; }   // C0/4C74 (see vmPlaceOp)
   if (op == 0xF0) {                                      // screen fade (see runFunc)
     int tg = (B[addr + 1] >> 4) & 0xF;
     if ((B[addr + 1] & 0x0F) == 0) { sc->bright = tg; w8(m, 0x7E0119, (uint8_t)tg); }   // 3CF9 STA $19
@@ -1658,23 +1613,11 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
     a->moveMode = (B[addr + 2] & 0x80) ? 6 : 5; sc->mode[obj] = a->moveMode;   // C0/47EC: op2 bit7 -> mode 6
     loadMonMirror(m, obj, B[addr + 1], B[addr + 2]); a->facing = 1; }                          // + the $7E per-object mirror (staging reads it)
   // The ROM stores X at the tile centre ($1800 low = 0x80, e.g. tile 26 -> 0x1A80 = 424.0) and Y at the foot
-  // ($1880 low = 0xFF = anchor - 1/16), so only Y gets the -1/16 foot adjust.
-  else if (op == 0x8B) { a->x = B[addr + 1] * 16 + 8; a->y = B[addr + 2] * 16 + 16; a->hasPos = 1; sc->fx[obj] = a->x; sc->fy[obj] = a->y - 0.0625;
-    a->px16 = B[addr + 1] * 256 + 0x80; a->py16 = B[addr + 2] * 256 + 0xFF;
-    vmPosWordsMirror(m, obj, a->px16, a->py16);                                    // C0/4B74's $1800/$1880 stores
-    vmPlacePrio(m, obj, B[addr + 1], B[addr + 2]);                                 // C0/4B98-4BBC
-    if (obj == sc->playerObj) g_leadPlaceSeq++; }
-  else if (op == 0x8C) { vmPos8C(m, a, obj, B[addr + 1], B[addr + 2]);           // C0/4BC3 (see vmPos8C)
+  // ($1880 low = 0xFF = anchor - 1/16); op 0x8D (C0/4C27) stores the script's raw words, with no foot anchor (a -1/16
+  // there would cross a tile boundary on a tile-aligned word, which the C0/A947 camera-window test reads). The live
+  // float position is the stored word.
+  else if (op == 0x8B || op == 0x8C || op == 0x8D) { vmPlaceOp(m, a, B, sc->header, addr, obj);   // see vmPlaceOp
     sc->fx[obj] = a->px16 / 16.0; sc->fy[obj] = a->py16 / 16.0;
-    if (obj == sc->playerObj) g_leadPlaceSeq++; }
-  // Op 0x8D (C0/4C27), the raw-word setter: `LDA $7F2001,X / STA $1800,X`, then the same into $1880,X; the two
-  // 1/16 px words are stored unchanged. Unlike op 0x8B it has no foot anchor to apply (a -1/16 here would cross a
-  // tile boundary on a tile-aligned word, which the C0/A947 camera-window test reads).
-  else if (op == 0x8D) { int w8x = B[addr + 1] | (B[addr + 2] << 8), w8y = B[addr + 3] | (B[addr + 4] << 8);
-    sc->fx[obj] = w8x / 16.0; sc->fy[obj] = w8y / 16.0; a->px16 = w8x; a->py16 = w8y;
-    a->x = (int)sc->fx[obj]; a->y = (int)sc->fy[obj]; a->hasPos = 1;
-    vmPosWordsMirror(m, obj, w8x, w8y);                                            // C0/4C31 / 4C3D, the raw words
-    vmPlacePrio(m, obj, w8x >> 8, w8y >> 8);                                       // C0/4C42-4C6C
     if (obj == sc->playerObj) g_leadPlaceSeq++; }
   else if (op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D || op == 0xA6 || op == 0xA7 ||   // C0/5535..5593 -> the
            op == 0x1E || op == 0x1F || op == 0x25 || op == 0x26) {                                  //   554B tail (move.c)
@@ -6631,7 +6574,7 @@ int CtSceneActorPrio(const CtScene* sc, int i) {
   // 2 = under prio-1 BG tiles, 3 = over them).
   if (i < 0 || i >= sc->nobj) return 0x80;
   // Read from $0F80,X: filled with 0x80 by the location load (CtSceneCreateIn), stored by op 0x8E (C0/4C7C,
-  // vmOp8E) and carried by a WRAM seed. `8E 00` (fixed prio 0) parks a loaded object behind the BG.
+  // vmPlaceOp) and carried by a WRAM seed. `8E 00` (fixed prio 0) parks a loaded object behind the BG.
   return r8((Mem*)sc->mem, 0x7E0F80 + (uint32_t)i * 2) & 0xFF;
 }
 int CtSceneActorScripted(const CtScene* sc, int i) {
