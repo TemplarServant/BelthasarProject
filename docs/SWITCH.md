@@ -78,7 +78,6 @@ push and keeps `Belthasar.nro` as the run's artifact.
 
 ### Not done
 
-- Untested on hardware so far: the build is checked to compile against libnx, devkitPro's newlib and switch-sdl2's
-  headers, and the desktop build is unchanged.
+- Runs on real hardware (title, new game); broader play-testing is still to do.
 - No touch controls in handheld mode (the Joy-Con are the pad), no on-screen keyboard (the game needs none).
 - Performance of the heavier mods on the Switch's CPU is unknown.

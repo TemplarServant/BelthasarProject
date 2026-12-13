@@ -2,6 +2,30 @@
 
 [![CI](https://github.com/TemplarServant/BelthasarProject/actions/workflows/ci.yml/badge.svg)](https://github.com/TemplarServant/BelthasarProject/actions/workflows/ci.yml)
 
+## Nintendo Switch port (this fork)
+
+<p align="center"><img src="switch/social-preview.png" alt="Belthasar for Nintendo Switch" width="640"></p>
+
+This fork adds a **Nintendo Switch homebrew build** of Belthasar on the
+[`nx`](https://github.com/TitanNut88/BelthasarProject/tree/nx) branch. Everything below this section is the
+original project's README.
+
+- **Download:** `Belthasar.nro` from [the latest release](https://github.com/TitanNut88/BelthasarProject/releases/latest).
+  Each push to `nx` builds a new one automatically (`.github/workflows/switch.yml`).
+- **It contains none of the game.** You make the game's data on a PC from your own Chrono Trigger (USA) cartridge
+  dump: on the same commit as the release, run `python tools/setup.py --rom <your dump>`. The file you need is
+  `build/player/ct_assets.dat`.
+- **On the SD card:** put `Belthasar.nro` and `ct_assets.dat` (plus a `ct_sram.srm` save if you have one) in
+  `sdmc:/switch/BelthasarNX/`. Start it from the homebrew menu opened by holding **R** while launching a game, not from
+  the album.
+- **Controls:** the SNES layout on the Switch's own buttons (− Select, + Start). Click the right stick for the options
+  overlay.
+- **Full guide:** [docs/SWITCH.md](docs/SWITCH.md). Status: experimental, runs on real hardware.
+
+Not affiliated with Square Enix, Nintendo or the upstream project's author.
+
+---
+
 A native C re-implementation of **Chrono Trigger** (SNES, USA, 1995), checked frame by frame against the original
 program running in an embedded SNES core.
 
