@@ -2481,6 +2481,18 @@ int CtVmFadeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+// 0xB1 / 0xB2 (C0/353F `TYX / INX / CLC / RTS`, C0/3543 `TYX / CLC / RTS`) -- the two plain yields: 0xB1 steps over
+// itself and ends the visit, 0xB2 parks on itself for good. One body for the graded runner and the live VM (F11).
+int CtVmYieldFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  (void)r; (void)rom; (void)romLen; (void)idx;
+  if (op == 0xB1) out->ip = (ip + 1) & 0xFFFF;                         // 3540 INX
+  else if (op == 0xB2) out->ip = ip;                                  // 3543 TYX
+  else return 0;
+  out->carry = 0; out->ok = 1;                                        // CLC: the visit ends
+  return 1;
+}
+
 // 0x5A / 0xB8 (C0/6A12, C0/3557) -- the two stage-a-byte ops: 0x5A stores its operand at $7F0000 (the storyline,
 // `STA $7F0000`, unmasked); 0xB8 stores three at $012B/$012C/$012D (the text machine's string table; op 0xBB reads
 // them). Both end SEC. One body for the graded runner and the live VM (F11).
@@ -4552,10 +4564,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         CtVmLocalIncFamily(r, r + 0x12001, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0xB1:                                           // STAY (C0/353F): IP+1, yield
-        h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-      case 0xB2:                                           // EVERSTAY (C0/3543): yield in place (IP unchanged)
-        h.ip = ip; h.carry = 0; h.ok = 1; break;
+      case 0xB1: case 0xB2:
+        CtVmYieldFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xB5: case 0xB6: {
         // C0/3546 (0xB5) and C0/354F (0xB6): perpetual wrappers around op 0x94 / op 0x95 (JSR C0/5215 / C0/5410): STY
         // $E3 (16-bit) / LDX $E3 discards the inner handler's IP, but its writes stand. 0xB5 always yields (CLC); 0xB6

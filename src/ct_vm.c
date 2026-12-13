@@ -998,7 +998,8 @@ static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHR
       || CtVmCaptionFamily(r, gRomImg, n, S, ip, X, h) || CtVmPalOp33(r, gRomImg, n, S, ip, X, h)
       || CtVmRandOp7F(r, gRomImg, n, S, ip, X, h) || CtVmScrollFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h) || CtVmWramOpFamily(r, gRomImg, n, S, ip, X, h)
-      || CtVmWaitFamily(r, gRomImg, n, S, ip, X, h) || CtVmStageFamily(r, gRomImg, n, S, ip, X, h);
+      || CtVmWaitFamily(r, gRomImg, n, S, ip, X, h) || CtVmStageFamily(r, gRomImg, n, S, ip, X, h)
+      || CtVmYieldFamily(r, gRomImg, n, S, ip, X, h);
 }
 // Two shared bodies that have C mirrors here, so each runner calls these instead of vmSharedOp.
 // 0x89/0x8A (C0/4B49 / 4B58): move.c's CtVmSpeedFamily writes $1A00,X; this runner's mover reads the C copy
@@ -2337,16 +2338,16 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // object's RETURN (5F7B `CMP #07 / BEQ 5FB3`: TYX / CLC) yields.
     return 0;                                      // 5FB1 SEC: the runner keeps going
   }
-  if (op == 0xB0 || op == 0xB2 || op == 0xAF) {  // forever-yield: park. (A staged op 0xE0 commits in the $0119
+  if (op == 0xB0 || op == 0xAF) {                // the player-control park. (A staged op 0xE0 commits in the $0119
                                                   // fade drain in CtSceneTick; the object parks on the E0.)
     // The touch pre-empt (C0/3002, disasm/notes/field_touch_preempt.md sec. 3): only the state-0 (lead PC) branch carries
     // the probe (3040 -> 304C `JSR C0/5B8D` -> 3054 `JSR C0/3154`, its sole caller), on the hit latch `$01EB` the host
     // supplies (CtSceneSetTouchHit). 3040's `JSR C0/9E29` opens with C0/9E84, the lead's facing/anim arm. Op 0xAF is the
     // same body (C0/2FFD `JSR C0/3002 / INX / RTS`).
-    int leadDefer = op != 0xB2 && r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0
+    int leadDefer = r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0
                     && obj == sc->playerObj && g_leadDefer && g_leadDeferTick == gVmTick - 1;
-    int leadPend = !leadDefer && op != 0xB2 && obj == sc->playerObj && g_leadAnimPend && g_leadAnimPendTick == gVmTick - 1;
-    if (op != 0xB2 && gRomImg && gRomImgLen >= 0x10000
+    int leadPend = !leadDefer && obj == sc->playerObj && g_leadAnimPend && g_leadAnimPendTick == gVmTick - 1;
+    if (gRomImg && gRomImgLen >= 0x10000
         && r8(sc->mem, 0x7E0138) == 0 && !(obj == sc->playerObj && g_leadAnimRanTick == gVmTick - 1)
         && (g_leadHostTick == gVmTick - 1 || leadDefer || leadPend || r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0)
         && CtSceneActorMode((const CtScene*)sc, obj) == 0) {
@@ -2368,9 +2369,9 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       g_leadFromOk = 1; g_leadFromTick = gVmTick - 1; g_leadFromX = sc->fx[obj]; g_leadFromY = sc->fy[obj];
       CtSceneSetActorPosF(sc, obj, g_leadDeferX, g_leadDeferY);
     }
-    if (op != 0xB2 && r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0 && obj == sc->playerObj)
+    if (r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0 && obj == sc->playerObj)
       g_leadTk = 1, g_leadInstalled = 0;                     // 3040 LDA #01 / STA $1A01,X: the lead's step armed
-    if (op != 0xB2 && sc->touchHit >= 0 && sc->touchHit < sc->nobj
+    if (sc->touchHit >= 0 && sc->touchHit < sc->nobj
         && r8(sc->mem, 0x7E0138) == 0                      // C0/3002's $0138 early-out
         && CtSceneActorMode((const CtScene*)sc, obj) == 0) { // state 0 = the lead PC only
       // The latch is not consumed: `$01EB` keeps the scan's verdict until C0/881E's head writes 80 again, and that head
@@ -2382,8 +2383,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     if (op == 0xAF) s->addr = nxt;                           // C0/2FFD's INX
     return 1;
   }
-  // op 0xB1 advances the IP then yields the visit (ROM handler ends CLC).
-  if (op == 0xB1) { s->addr = nxt; return 1; }
+  // Ops 0xB1 / 0xB2 (C0/353F / 3543, the plain yields: step over / park, CLC) are in vmSharedOp below: CtVmYieldFamily.
   // The shared bodies with no C mirror (vmSharedOp above): their IP and their carry, as the ROM's handler leaves them.
   { CtHRet sh;
     if (vmSharedOp(sc->mem, B, sc->header, addr, obj, &sh)) {
