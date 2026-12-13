@@ -276,7 +276,13 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   ([ROADMAP.md](ROADMAP.md#the-picture-at-any-resolution-x13), open decision 1).
 - *The view's lines 211-223* are drawn, as "Fill the bottom lines" draws them, with its hold at a room's bottom: the
   V-IRQ's blank would cut a black band between the view and the lines below it.
-- *Not yet:* objects in the extra lines (R3: a sprite crossing the view's edge is cut there); the per-line effects (R4:
+- *The objects* (R3, 2026-12-13; `fieldTallSprites`): drawn over the extra lines from the sprite sheets, picture only, as
+  the sides draw the objects past the view. An object the ROM draws this frame shows the frame the view shows, so a
+  sprite crossing the view's edge goes on whole; one outside the ROM's window (C0/A88D latches only near the view) is
+  animated by its own playback, and nothing is written. Its halves' priorities ($0C00 / $0C01) meet the map as in the
+  view: a priority-0/1 half under BG1/BG2 where the bake's level says so, BG1/BG2's priority tiles and BG3's
+  priority-1 pixels over a sprite unless a priority-3 half is in front. `CT_TALL_NOOBJ` (measurement) leaves them out.
+- *Not yet:* the per-line effects (R4:
   a frame with the iris, the colour window or BG3's line scroll on has black extra lines; the wipe's curtain takes its
   nearest line's columns); the fights, the world map, the menus and the special sequences (R5-R6: black above and
   below). The frames between draw the extra lines at the game frame's place.

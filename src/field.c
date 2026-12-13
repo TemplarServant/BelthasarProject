@@ -6622,6 +6622,7 @@ typedef struct FieldMain {
   int actorAf[64];
   // main()'s former locals and statics, read by the frame loop (D8):
   AnimPlay sidePlay[64];                      // the widescreen's side objects' own playback (picture only)
+  AnimPlay tallPlay[64];                      // the extra lines' objects the ROM does not draw: their own playback (R3)
   uint8_t sideShown[64];                      // ...and which of them the sides drew last frame
   uint8_t menuHoverCells[9];
   int menuStat0412, menuStatDimSlot;
@@ -6713,6 +6714,7 @@ static void fieldDebugSaveKeys(FieldMain* fm);
 static void fieldWideSides(FieldMain* fm);
 static int fieldTallOn(const FieldMain* fm);
 static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w);
+static void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows);
 static void fieldSelftestEnd(FieldMain* fm);
 static void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb);
 static void fieldAudioFrame(FieldMain* fm, Field* fq);
@@ -10103,7 +10105,7 @@ static void fieldFadeFrame(FieldMain* fm) {
           // The ROM's C0/7506 entry law (cam = clamp((arrTile-8)*16, mask $1D1A-$1D1D), 16-aligned) runs on every
           // scene load: fieldLoad seeded the new mask, and CtSceneLoadCameraEntry above seeds the camera from the
           // arrival tile.
-          memset(fm->animPlay, 0, sizeof fm->animPlay); memset(&fm->pPlay, 0, sizeof fm->pPlay); memset(fm->sidePlay, 0, sizeof fm->sidePlay); memset(fm->sideShown, 0, sizeof fm->sideShown);
+          memset(fm->animPlay, 0, sizeof fm->animPlay); memset(&fm->pPlay, 0, sizeof fm->pPlay); memset(fm->sidePlay, 0, sizeof fm->sidePlay); memset(fm->tallPlay, 0, sizeof fm->tallPlay); memset(fm->sideShown, 0, sizeof fm->sideShown);
           fm->pIdleCtr = 0; fm->pBlink = 0; fm->pAnimMode = 0;        // reset the field idle-blink timer on a scene change
           // C0/0103 / C0/01CC JSR C0/7F7E -> 7F87-7F95: the load clears the whole page $7E:1D00-1DFF by DMA (C0/2DF1), the
           // controller's momentum $1D2A/$1D2B with it; this host's controller page is that page (MEASURED, leg 134, loc 0F4 -> 0F5:
@@ -12574,6 +12576,7 @@ static void fieldStateInit(FieldMain* fm) {
   fm->pmask = (uint8_t*)malloc((size_t)FIELD_WMAX * CAMH);   // per-frame: every player pixel (stencil exclusion)
    memset(fm->animPlay, 0, sizeof fm->animPlay);   // per-actor scripted playback
   memset(fm->sidePlay, 0, sizeof fm->sidePlay);   // (the widescreen's side objects' own, picture only)
+  memset(fm->tallPlay, 0, sizeof fm->tallPlay);   // (the extra lines' own, picture only)
   memset(fm->sideShown, 0, sizeof fm->sideShown);   // ...and which of them the sides drew last frame
    memset(&fm->pPlay, 0, sizeof fm->pPlay);                // the player (idle/walk/run + idle-blink/headshake)
   fm->pIdleCtr = 0; fm->pBlink = 0;     // field idle-anim timer (C0/A1FD $58, threshold 0x2FF) + the blink-armed flag
@@ -16113,8 +16116,78 @@ static int fieldTallViewY(const Field* f, int H, int camy) {
   const int vy = camy - shown + m0;
   return vy < 0 ? 0 : vy > H - CAMH ? H - CAMH : vy;
 }
+// The objects in the extra lines (a mod, R3): the band of `rows` picture lines from row `top` (above the view, or below
+// it), drawn over the band's map the way the sides draw the objects past the view (fieldWideLatchFrame): from the sprite
+// sheets, picture only. An object the ROM draws this frame (its draw gate, actorAf; the lead's $0F01) shows the frame
+// the view shows, so a sprite crossing the view's edge goes on whole; one outside the ROM's window ($1B00 bit 7 clear:
+// C0/A88D latches only near the view) is animated by its own playback (tallPlay), as the sides' are, and nothing is
+// written. Its colours are its OBJ palette row ($0F81,X), its halves' priorities the stored pair $0C00 / $0C01: a
+// priority-0/1 half loses to BG1/BG2 where the bake's level says so (the stencil), and BG1/BG2's priority tiles and
+// BG3's priority-1 pixels go back over a sprite after (the foreground pass) unless a priority-3 half is in front. The
+// order: the OAM priority group, then Y (the draw list of the view is the ROM's; past it this is the sheet drawer's).
+static void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
+  if (rows <= 0 || !fm->f.vm || !fm->f.prio) return;
+  if (rows > CAMH) rows = CAMH;
+  static uint8_t band[FIELD_WMAX * CAMH * 3], front[FIELD_WMAX * CAMH], drawn[FIELD_WMAX * CAMH];
+  const int cx = fm->mot->camX, by = fm->mot->camY + top - vy;   // (the band's row 0 in the map)
+  memset(band, 0, (size_t)w * CAMH * 3);
+  memcpy(band, g_tallPic + (size_t)top * w * 3, (size_t)w * rows * 3);
+  memset(front, 0, (size_t)w * CAMH); memset(drawn, 0, (size_t)w * CAMH);
+  const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
+  int ord[64], key[64], n = 0;
+  for (int o = 0; o < fm->nact && o < 64; o++) {
+    int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+    if (!pl || sp < 0) continue;
+    if (o != fm->pObj) {
+      int cls = w7[0x1100 + o * 2], vis = w7[0x1A81 + o * 2];
+      if (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80)) continue;
+    } else if (CtSceneActorCount(fm->f.vm) > 1 && CtSceneActorHidden(fm->f.vm, o)) continue;
+    const int sx = ax - cx, sy = ay - by;
+    if (sx < -48 || sx >= w + 48 || sy < -8 || sy >= rows + CT_SPR_H) continue;   // (its sprite cannot reach the band)
+    int k = fieldPrioLayer(CtSceneActorPrio(fm->f.vm, o)) * 0x10000 + (ay & 0xFFFF), j = n++;
+    for (; j > 0 && key[j - 1] > k; j--) { ord[j] = ord[j - 1]; key[j] = key[j - 1]; }
+    ord[j] = o; key[j] = k;
+  }
+  if (!n) return;
+  const int fw0 = g_fw; CtMotFrame* mot0 = g_mot; uint8_t* palMask0 = g_bObjPalMask;
+  const int subOn0 = g_objSubOn, noScr0 = g_objNoScreen;
+  g_fw = w; g_mot = NULL; g_bObjPalMask = NULL; g_objSubOn = 0; g_objNoScreen = 0;
+  int lw = 0, lh = 0; const uint8_t* ml = NULL; const uint8_t* sl = NULL;
+  const uint8_t* lc = fm->f.sd ? CtFieldSceneCoverage(fm->f.sd, &lw, &lh) : NULL;
+  if (!(lc && lw == fm->f.W && lh == fm->f.H && CtFieldSceneObjLevels(fm->f.sd, &ml, &sl))) ml = NULL;
+  CtStencilSrc st = { fm->f.base, fm->f.W, fm->f.H, cx, by, w, rows, ml };
+  for (int q = 0; q < n; q++) {
+    const int o = ord[q];
+    int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+    int af = o == fm->pObj ? (w7[0x0F01 + o * 2] != 0xFF ? w7[0x0F01 + o * 2] : 0) : fm->actorAf[o];
+    if (af < 0) {                                    // (outside the ROM's window: picture only)
+      int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
+      uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
+      af = an ? animTickActor(&fm->tallPlay[o], an, al, am, ai, ail, alp, ast, agen, CtSceneActorMoving(fm->f.vm, o), 0,
+                              CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : 0;
+    } else memset(&fm->tallPlay[o], 0, sizeof fm->tallPlay[o]);
+    const int tp = (w7[0x0C00 + o * 2] >> 4) & 3, bp = (w7[0x0C01 + o * 2] >> 4) & 3;
+    const uint8_t* shadow = g_fieldCgram + 0x100 + ((w7[0x0F81 + o * 2] >> 1) & 7) * 32;
+    drawSprite(&fm->assets, band, fm->sidx, fm->spal, sp, af, ax - cx, ay - by, front, tp, bp, 0, 0, 0, 0, 0, NULL, 0,
+               drawn, shadow, &st);
+  }
+  g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0; g_objNoScreen = noScr0;
+  int wm0, wm1; fieldWideMask(&fm->f, w, &wm0, &wm1);
+  for (int y = 0; y < rows; y++)                     // the foreground pass over the sprites, then the band back
+    for (int x = 0; x < w; x++) {
+      const size_t i = (size_t)y * w + x;
+      if (!drawn[i]) continue;
+      const int ux = cx + x, uy = by + y;
+      if (uy < fm->f.my0 || uy >= fm->f.my1) continue;   // (past the room's edge: no map there)
+      if (wm0 > -(1 << 29) && (ux < wm0 || ux >= wm1)) continue;
+      const size_t bo = fieldBaseAt(&fm->f, ux, uy);
+      if ((fm->f.prio[bo] && !front[i]) || (ml && ml[bo] == 4)) memcpy(band + i * 3, fm->f.base + bo * 3, 3);
+    }
+  memcpy(g_tallPic + (size_t)top * w * 3, band, (size_t)w * rows * 3);
+}
 // The extra lines of this frame's picture (`shown`, w wide: the widescreen's assembly or the 256 view), into g_tallPic:
-// the room's map rows above and below the view from the baked canvas (the layers as composed -- no objects yet, R3);
+// the room's map rows above and below the view from the baked canvas (the layers as composed) and the objects over them
+// (fieldTallSprites);
 // past the room's left or right edge what the sides show there (fieldWideSides: a background going on, the Steam
 // margins, else black); past its top or bottom the same rule, or black (settings.h tallEdgeBlack). Under the frame's
 // brightness, and the wipe's curtain on the nearest line's columns (the rule the sides' columns take). A frame with a
@@ -16161,8 +16234,18 @@ static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
         else if (wext && inY && fieldWideExtInCols(wext, ux)) fieldBackdropRgb(d);
         else memset(d, 0, 3);
       }
-      if (bright < 15) for (int c = 0; c < 3; c++) d[c] = (uint8_t)(d[c] * bright / 15);
     }
+  }
+  static int noObj = -1; if (noObj < 0) noObj = getenv("CT_TALL_NOOBJ") ? 1 : 0;   // (measurement: the lines without them)
+  if (!lineFx && bright > 0 && !noObj) {            // the objects over them (R3), before the brightness
+    fieldTallSprites(fm, w, vy, 0, vy);
+    fieldTallSprites(fm, w, vy, vy + CAMH, H - vy - CAMH);
+  }
+  for (int r = 0; r < H; r++) {
+    if (r == vy) { r += CAMH - 1; continue; }
+    uint8_t* o = g_tallPic + (size_t)r * w * 3;
+    if (bright <= 0 || lineFx) continue;
+    if (bright < 15) for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(o[i] * bright / 15);
     const int ny = r < vy ? 0 : CAMH - 1;           // (the wipe: its nearest line's window, across the width)
     if (g_wipeOn[ny]) {
       int L0 = wideWipeEdge(g_wipeL[ny], w), R0 = wideWipeEdge(g_wipeR[ny], w);
