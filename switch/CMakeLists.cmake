@@ -41,7 +41,7 @@ if(EXISTS ${IMGUI_DIR}/imgui.h)   # IMGUI_DIR and CT_IMGUI_SRC: the root CMakeLi
   target_include_directories(ct_imgui PUBLIC ${IMGUI_DIR} ${SDL2_INCLUDE_DIRS})
   # The OpenGL backend is compiled but never used (the Switch always presents through SDL_Renderer): on OpenGL ES 3,
   # from switch-mesa, so it needs no loader of its own.
-  target_compile_definitions(ct_imgui PUBLIC IMGUI_IMPL_OPENGL_ES3)
+  target_compile_definitions(ct_imgui PUBLIC IMGUI_IMPL_OPENGL_ES3 IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
   target_compile_options(ct_imgui PRIVATE -O2 -w)
   target_sources(Belthasar PRIVATE src/overlay.cpp)
   target_compile_definitions(Belthasar PRIVATE CT_HAVE_IMGUI)
