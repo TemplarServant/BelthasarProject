@@ -2525,6 +2525,45 @@ int CtVmWaitFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+// 0xA8 / 0xA9 (C0/55A0 / C0/5605) -- turn to face another object (by offset / by party slot). One body for the graded
+// runner and the live VM (F11); ct_vm.c mirrors the C facing from $1600,X (vmFaceToOp). field_party_slot_table.md.
+int CtVmFaceToFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
+  (void)romLen;
+  switch (op) {
+      case 0xA8: case 0xA9: {
+        // C0/55A0 (0xA8, an object index) and C0/5605 (0xA9, a party slot by 560E LDA $97,X, then BRL ->55A9): turn to
+        // face another object. Two bytes each. 0xA9 does not test the slot for empty ($80 is used as an index). An
+        // inactive target exits SEC at 5603, the turn CLC at 55FE. field_party_slot_table.md.
+        int tgt;
+        if (op == 0xA8) tgt = script[((ip + 1) & 0xFFFF)];        // 55A4 / 55A8 TAX
+        else            tgt = r[(0x0197 + script[((ip + 1) & 0xFFFF)]) & 0x1FFFF];  // 560E
+        if (r[0x1100 + tgt] & 0x80) {                                  // 55A9 / 55AC BMI ->5600
+          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 5600 TYX / INX / INX / SEC
+        }
+        r[0x01F2] = r[0x1801 + tgt];                                   // 55AE the target's tile X
+        r[0x01F3] = r[0x1881 + tgt];                                   // 55B3 ...and tile Y
+        r[0x01D9] = (uint8_t)tgt; r[0x01DA] = 0x00;                    // 55B8 STX $D9 -- X is 16-bit
+        r[0x01F0] = r[0x1801 + idx];                                   // 55BC this object's tile X
+        r[0x01F1] = r[0x1881 + idx];                                   // 55C1 ...and tile Y
+        // 55C6-55CE: when both tiles match, the routine re-stages the sub-tile positions and aims with those (self
+        // into $F0/$F1 from $1800/$1880, target into $F2/$F3).
+        if (r[0x01F1] == r[0x01F3] && r[0x01F0] == r[0x01F2]) {
+          r[0x01F0] = r[0x1800 + idx]; r[0x01F1] = r[0x1880 + idx];    // 55D0 / 55D5
+          r[0x01F2] = r[0x1800 + tgt]; r[0x01F3] = r[0x1880 + tgt];    // 55DC / 55E1
+        }
+        int ee = CtMoveDirAngle(r, rom);                               // 55E6 JSR C0/ABA2
+        r[0x1600 + idx] = MR(0xF700 + (ee & 0xFF));                   // 55F0 / 55F5
+        r[0x1601 + idx] = 0x00;                                        // 55F8 STZ $1601,X
+        h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;        // 55FB TYX / INX / INX / CLC
+      }
+      default: return 0;
+  }
+  *out = h;
+  return 1;
+}
+
 // 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 / 0x0D / 0x0E (C0/6240, 624B, 4867, 4876, 3C05, 6295, 62A4) -- one-byte state stores: the
 // busy flag $1C01,X, the solidity byte $1B01,X, the collision gate $1C80,X and the snap byte $1C81,X, the scheduler period $1000/$1001,X and the control lock $011F. One body for the graded runner
 // and the live VM (F11); ct_vm.c mirrors its C fields from the stored bytes (vmObjByteOp).
@@ -3932,32 +3971,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         CtVmVarFamily(r, r + 0x12001, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0xA8: case 0xA9: {
-        // C0/55A0 (0xA8, an object index) and C0/5605 (0xA9, a party slot by 560E LDA $97,X, then BRL ->55A9): turn to
-        // face another object. Two bytes each. 0xA9 does not test the slot for empty ($80 is used as an index). An
-        // inactive target exits SEC at 5603, the turn CLC at 55FE. field_party_slot_table.md.
-        int tgt;
-        if (op == 0xA8) tgt = r[0x12001 + ((ip + 1) & 0xFFFF)];        // 55A4 / 55A8 TAX
-        else            tgt = r[(0x0197 + r[0x12001 + ((ip + 1) & 0xFFFF)]) & 0x1FFFF];  // 560E
-        if (r[0x1100 + tgt] & 0x80) {                                  // 55A9 / 55AC BMI ->5600
-          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 5600 TYX / INX / INX / SEC
-        }
-        r[0x01F2] = r[0x1801 + tgt];                                   // 55AE the target's tile X
-        r[0x01F3] = r[0x1881 + tgt];                                   // 55B3 ...and tile Y
-        r[0x01D9] = (uint8_t)tgt; r[0x01DA] = 0x00;                    // 55B8 STX $D9 -- X is 16-bit
-        r[0x01F0] = r[0x1801 + idx];                                   // 55BC this object's tile X
-        r[0x01F1] = r[0x1881 + idx];                                   // 55C1 ...and tile Y
-        // 55C6-55CE: when both tiles match, the routine re-stages the sub-tile positions and aims with those (self
-        // into $F0/$F1 from $1800/$1880, target into $F2/$F3).
-        if (r[0x01F1] == r[0x01F3] && r[0x01F0] == r[0x01F2]) {
-          r[0x01F0] = r[0x1800 + idx]; r[0x01F1] = r[0x1880 + idx];    // 55D0 / 55D5
-          r[0x01F2] = r[0x1800 + tgt]; r[0x01F3] = r[0x1880 + tgt];    // 55DC / 55E1
-        }
-        int ee = CtMoveDirAngle(r, rom);                               // 55E6 JSR C0/ABA2
-        r[0x1600 + idx] = MR(0xF700 + (ee & 0xFF));                   // 55F0 / 55F5
-        r[0x1601 + idx] = 0x00;                                        // 55F8 STZ $1601,X
-        h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;        // 55FB TYX / INX / INX / CLC
-      }
+      case 0xA8: case 0xA9:
+        CtVmFaceToFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x9C: {
         // C0/4EC7: move along a heading without turning. Three bytes; op 0x92's twin ($1A80 progress flag, $1A01
         // ticket, park on the op, three arms) minus three things: no LDA $F700,X / STA $1600,X (the facing is kept),
