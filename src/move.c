@@ -2390,6 +2390,47 @@ int CtVmShowFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+// 0xF0 / 0xF2 / 0xF3 (C0/3CD0, 3CFD, 3D7A) -- the screen fade request (instant brightness or the timed arm C0/1F24 runs)
+// and the two waits on $0118 (bit 1, the fade; bit 3, op 0xF1's colour-math fade). One body for the graded runner and
+// the live VM (F11); ct_vm.c mirrors the brightness it keeps in C (vmFadeOp).
+int CtVmFadeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
+  (void)rom; (void)romLen; (void)idx;
+  switch (op) {
+      case 0xF0: {
+        // C0/3CD0: screen fade / brightness. Two bytes, CLC, ip+2 on both arms: low nibble != 0 -> $011C = $011D = low,
+        // $011B = high, and LDA #02 / TSB $18 (the wait op 0xF2 spins on); low == 0 -> $0119 = high (the brightness
+        // byte). events.md.
+        int v = script[((ip + 1) & 0xFFFF)];          // 3CD2
+        r[0x01D9] = (uint8_t)v;                            // 3CD7 STA $D9
+        int lo = v & 0x0F, hi = (v >> 4) & 0x0F;
+        if (lo != 0) {
+          r[0x011C] = (uint8_t)lo;                         // 3CDD
+          r[0x011D] = (uint8_t)lo;                         // 3CDF
+          r[0x011B] = (uint8_t)hi;                         // 3CE9
+          r[0x0118] = (uint8_t)(r[0x0118] | 0x02);         // 3CED TSB $18
+        } else {
+          r[0x0119] = (uint8_t)hi;                         // 3CF9
+        }
+        h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;
+      }
+      case 0xF2:
+        // C0/3CFD -- wait on $0118 bit 1, the bit op 0xF0's non-zero arm sets with `TSB $18`. One
+        // byte, always CLC, park while set. Same shape as 0xF3, one bit over.
+        h.ip = (r[0x0118] & 0x02) ? ip : ((ip + 1) & 0xFFFF);
+        h.carry = 0; h.ok = 1; break;
+      case 0xF3:
+        // C0/3D7A: wait on $0118 bit 3. TYX / LDA $18 / BIT #08 / BNE ->3D82 / INX / CLC / RTS. One byte, CLC either
+        // way: bit set parks on this byte, bit clear advances to ip+1.
+        h.ip = (r[0x0118] & 0x08) ? ip : ((ip + 1) & 0xFFFF);
+        h.carry = 0; h.ok = 1; break;
+      default: return 0;
+  }
+  *out = h;
+  return 1;
+}
+
 // 0xAD / 0xB9 / 0xBA / 0xBC / 0xBD (C0/2F96, 2FC6-2FD2 -> the tail 2FD4) -- the visit-count waits on the object's own
 // counter $7F0A01,X (only these handlers write it). One body for the graded runner and the live VM (F11).
 // field_wait_ops.md.
@@ -3878,34 +3919,14 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         // non-zero parks, zero advances to ip+1. Unlike op 0xEE ($2143, AND #0F) it tests the whole byte.
         h.ip = (g_ctApuPort1 == 0) ? ((ip + 1) & 0xFFFF) : ip;
         h.carry = 0; h.ok = 1; break;
-      case 0xF2:
-        // C0/3CFD -- wait on $0118 bit 1, the bit op 0xF0's non-zero arm sets with `TSB $18`. One
-        // byte, always CLC, park while set. Same shape as 0xF3, one bit over.
-        h.ip = (r[0x0118] & 0x02) ? ip : ((ip + 1) & 0xFFFF);
-        h.carry = 0; h.ok = 1; break;
-      case 0xF0: {
-        // C0/3CD0: screen fade / brightness. Two bytes, CLC, ip+2 on both arms: low nibble != 0 -> $011C = $011D = low,
-        // $011B = high, and LDA #02 / TSB $18 (the wait op 0xF2 spins on); low == 0 -> $0119 = high (the brightness
-        // byte). events.md.
-        int v = r[0x12001 + ((ip + 1) & 0xFFFF)];          // 3CD2
-        r[0x01D9] = (uint8_t)v;                            // 3CD7 STA $D9
-        int lo = v & 0x0F, hi = (v >> 4) & 0x0F;
-        if (lo != 0) {
-          r[0x011C] = (uint8_t)lo;                         // 3CDD
-          r[0x011D] = (uint8_t)lo;                         // 3CDF
-          r[0x011B] = (uint8_t)hi;                         // 3CE9
-          r[0x0118] = (uint8_t)(r[0x0118] | 0x02);         // 3CED TSB $18
-        } else {
-          r[0x0119] = (uint8_t)hi;                         // 3CF9
-        }
-        h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-      }
       case 0x4F:
         CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x19: case 0x1C: case 0x1A:
         CtVmResultFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x65: case 0x66:
         CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+      case 0xF0: case 0xF2: case 0xF3:
+        CtVmFadeFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xE0:
         CtVmChangeLocFade(r, r + 0x12001, ip, &h); break;             // C0/3AB7, shared with ct_vm.c step()
       case 0xE2:
@@ -3982,11 +4003,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       case 0xF1: case 0xFE:
         // C0/3D07 / C0/3F26; the bodies (CtVmScreenFxOp) are shared with the live VM.
         CtVmScreenFxOp(r, r + 0x12001, ip, &h); break;
-      case 0xF3:
-        // C0/3D7A: wait on $0118 bit 3. TYX / LDA $18 / BIT #08 / BNE ->3D82 / INX / CLC / RTS. One byte, CLC either
-        // way: bit set parks on this byte, bit clear advances to ip+1.
-        h.ip = (r[0x0118] & 0x08) ? ip : ((ip + 1) & 0xFFFF);
-        h.carry = 0; h.ok = 1; break;
       case 0xFF: {
         // C0/3FAF: the screen-mode op (3FB7 CMP #90 / 3FB9 BCS ->4000). subcmd < $90: the mode switch, which resets the
         // stack (3FD6 LDX #06FF / TXS) and never returns to the runner -- not ported, the port traps. subcmd >= $90: the
