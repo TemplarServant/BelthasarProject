@@ -6599,6 +6599,8 @@ typedef struct FieldMain {
   int oy[80];
   int n;
   int nact;
+  int tbBufPos;
+  int tbBufN;
 } FieldMain;
 static FieldMain g_fieldMain;
 
@@ -6617,7 +6619,17 @@ static const struct { uint16_t at, len; } kOwStash[6] = {
 static int16_t arenaD[CAMH * 4]; static uint8_t arenaRow[CAMH];   // main() frame loop: the fight's per-row scroll records (D8)
 static const int FADE_STEP = 1;   // main(): brightness levels per frame of the fade (see fadeBri there)
 static CtTitleIntro titleIntro;   // main(): the title's intro stage (file scope since the loop's blocks moved out, D8)
+static int g_bDriftAdj[4];   // a fight's drifting layers: the records' counter less the live one
 static void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7);   // the frame loop's world branch (after main())
+static void fieldTextRevealFrame(FieldMain* fm);
+static void fieldPictureFrame(FieldMain* fm);
+static void fieldBattleDriftFrame(FieldMain* fm);
+static void fieldDebugMenuKeys(FieldMain* fm);
+static void fieldGateWarpFrame(FieldMain* fm);
+static void fieldPlayScriptFrame(FieldMain* fm);
+static void fieldDebugSaveKeys(FieldMain* fm);
+static void fieldWideSides(FieldMain* fm);
+static void fieldSelftestEnd(FieldMain* fm);
 static void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb);
 static void fieldAudioFrame(FieldMain* fm, Field* fq);
 static void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch);
@@ -8146,7 +8158,7 @@ int main(int argc, char** argv) {
   // The window's four line slots, as VRAM holds them (drawTbSlots), and the line buffer $7E:F000 they are filled from:
   // tbBufPos/tbBufN = the line being typed and how many of its characters, cleared by C0/20B2 at every break (215B /
   // 2161) and page (1FB4). The field NMI (C0/EB79) copies the buffer into window line $0131 while $0136 != 0.
-  int tbSlotPos[4] = { -1, -1, -1, -1 }, tbSlotN[4] = { 0, 0, 0, 0 }, tbBufPos = -1, tbBufN = 0;
+  int tbSlotPos[4] = { -1, -1, -1, -1 }, tbSlotN[4] = { 0, 0, 0, 0 }; fm->tbBufPos = -1; fm->tbBufN = 0;
   fm->tbLineStepDue = 0; fm->tbBreakAt = -1;   // a break's iteration was spent (the next one steps $0131) / the break paid for
   fm->tbNPause = 0; fm->tbPauseNext = 0; fm->tbAutoEnd = 0;   // code 03 (TB_PAUSE)
   fm->tbClose = 0; fm->tbWasActive = 0; fm->tbWasChoice = 0;   // the close ramp (C0/2032) + the edge that arms it
@@ -8785,64 +8797,7 @@ int main(int argc, char** argv) {
     fm->drvCx = fm->inWorld ? (fm->wd.mv.posX >> 3) : ((int)fm->px / 16);
     fm->drvCy = fm->inWorld ? (fm->wd.mv.posY >> 3) : ((int)fm->py / 16);
     if (fm->playScript) {
-      static const char* pp = NULL;        // cursor into the script
-      static int st = -1;                  // -1 = not started
-      static int tgx = 0, tgy = 0, argn = 0, stepFrames = 0, stall = 0, bestD = 1 << 30, done = 0;
-      static char op = 0;
-      if (st < 0) { pp = fm->playScript; st = 0; }
-      if (!done && st == 0) {                                   // ---- parse the next step
-        while (*pp == ' ' || *pp == ';' || *pp == ',') pp++;
-        if (!*pp) { done = 1; fprintf(stderr, "play: script complete at f%d\n", fm->frameNo); }
-        else {
-          op = *pp++;
-          if (op == 'g') {                                      // goto:TX,TY
-            while (*pp && *pp != ':') pp++; if (*pp == ':') pp++;
-            tgx = (int)strtol(pp, (char**)&pp, 10); if (*pp == ',') pp++;
-            tgy = (int)strtol(pp, (char**)&pp, 10);
-          } else {
-            while (*pp && *pp != ':' && *pp != ';' && *pp != ',') pp++;   // skip the rest of the word
-            argn = (*pp == ':') ? (pp++, (int)strtol(pp, (char**)&pp, 10)) : 1;
-          }
-          stepFrames = 0; stall = 0; bestD = 1 << 30; st = 1;
-          if (op == 'g') fprintf(stderr, "play: f%d goto (%d,%d) from (%d,%d)%s\n",
-                                 fm->frameNo, tgx, tgy, fm->drvCx, fm->drvCy, fm->inWorld ? " [ow 8px cells]" : "");
-        }
-      }
-      if (!done && st == 1) {                                   // ---- run the current step
-        stepFrames++;
-        if (op == 'g') {
-          int cx = fm->drvCx, cy = fm->drvCy;
-          int ddx = tgx - cx, ddy = tgy - cy, d = (ddx < 0 ? -ddx : ddx) + (ddy < 0 ? -ddy : ddy);
-          if (d == 0) { fprintf(stderr, "play: f%d goto (%d,%d) OK in %df\n", fm->frameNo, tgx, tgy, stepFrames); st = 0; }
-          else {
-            if (d < bestD) { bestD = d; stall = 0; } else stall++;
-            // dominant axis first, and swap when this axis has been refused for a while
-            int useX = (ddx ? ((ddy == 0) || ((stall / 12) & 1) == 0) : 0);
-            if (useX) fm->wsDx = ddx > 0 ? 1 : -1; else if (ddy) fm->wsDy = ddy > 0 ? 1 : -1; else fm->wsDx = ddx > 0 ? 1 : -1;
-            if (stall > 90) {
-              fprintf(stderr, "play: f%d goto (%d,%d) FAILED -- stuck at (%d,%d), %d tiles away, %df with no "
-                              "progress. Run with CT_DRIVEDBG=1 to see whether the move is refused by the "
-                              "gate or by collision.\n", fm->frameNo, tgx, tgy, cx, cy, d, stall);
-              done = 1;
-            }
-          }
-        } else if (op == 'a') {
-          if ((stepFrames % 8) == 1) fm->talkPressed = 1;
-          if (stepFrames >= argn * 8) { fprintf(stderr, "play: f%d a x%d done\n", fm->frameNo, argn); st = 0; }
-        } else if (op == 'w') {
-          if (stepFrames >= argn) { st = 0; }
-        } else if (op == 'u' || op == 'd' || op == 'l' || op == 'r') {
-          if (op == 'u') fm->wsDy = -1; else if (op == 'd') fm->wsDy = 1;
-          else if (op == 'l') fm->wsDx = -1; else fm->wsDx = 1;
-          if (stepFrames >= argn) st = 0;
-        } else if (op == 'b' || op == 's' || op == 'm') {
-          // b = B (backspace/cancel), s = Start (accept), m = X (open the menu). One press, on the step's first
-          // frame; the step then burns its remaining frames, so `b:1; b:1; b:1` is three presses on three
-          // consecutive frames, as a throttle test needs ('a' spaces its presses by 8).
-          if (stepFrames == 1) { if (op == 'b') fm->wsB = 1; else if (op == 's') fm->wsStart = 1; else fm->wsMenu = 1; }
-          if (stepFrames >= argn) st = 0;
-        } else { fprintf(stderr, "play: f%d UNKNOWN step '%c' -- script stopped\n", fm->frameNo, op); done = 1; }
-      }
+      fieldPlayScriptFrame(fm);   // the --play script's frame (moved out of main() unchanged, D8)
     }
     // Scripted per-frame input (--walkscript): u/d/l/r walk, a = talk; not gated on --selftest. An event-anchored script
     // (tools/playthrough_events.py): `W<addr>=<val>` / `W<addr>!<val>` (hex; a $7F byte as 1xxxx) holds the script until
@@ -9199,108 +9154,13 @@ int main(int argc, char** argv) {
     // Debug save/load (F5 = snapshot the whole live scene, F9 = restore it). Edge-detected. Lets you
     // capture a settled moment (e.g. scene 439 once Marle has paced into bump range) and replay it.
     if (!fm->selftest && fm->f.vm) {
-      const Uint8* dks = SDL_GetKeyboardState(NULL);
-      int f5 = dks[SDL_SCANCODE_F5], f9 = dks[SDL_SCANCODE_F9];
-      { const char* dk = getenv("CT_DEBUG_KEYS");                       // (test) "f5@N,f9@M": the key held on frame N
-        for (const char* q = dk; q && *q; ) {
-          int key = 0, at = -1;
-          if (sscanf(q, "f%d@%d", &key, &at) == 2 && at == fm->frameNo) { if (key == 5) f5 = 1; else if (key == 9) f9 = 1; }
-          q = strchr(q, ','); if (q) q++; } }
-      if (f5 && !fm->prevF5) {
-        double plr[4] = { fm->px, fm->py, (double)fm->pz, (double)fm->pfac };
-        int n = fieldDebugNextCapture();
-        char np[64]; snprintf(np, sizeof np, "ct_debug_%03d.state", n);
-        int ok = fieldStateSave(fm->f.vm, np, plr);
-        fieldStateSave(fm->f.vm, "ct_debug.state", plr);                  // the latest, for F9
-        if (ok) { fieldDebugLogCapture(n, "scene", fm->frameNo, CtSceneMem7E(fm->f.vm), fm->px, fm->py); hostDebugPictures(n); }
-        if (ok && g_fieldAudio) {                                       // ...and the SPC of the same moment (F9's music)
-          char na[72]; snprintf(na, sizeof na, "%s.apu", np);
-          CtAudioSaveState(g_fieldAudio, na); CtAudioSaveState(g_fieldAudio, "ct_debug.state.apu"); }
-        fprintf(stderr, ok ? "[debug] F5: saved %s (+ _frame/_screen.ppm; and ct_debug.state); logged in ct_debug_log.txt\n"
-                           : "[debug] F5: SAVE FAILED (%s)\n", np);
-      }
-      // A snapshot from another scene: the restore is same-scene only (the VM's static scene data must be the one it was
-      // taken over), so F9 first walks to the snapshot's location ($0100 of its image) through the door path -- at black,
-      // the destination's own spawn -- and restores once that entry has finished, as if F9 were pressed there.
-      int f9Now = f9 && !fm->prevF9;
-      if (f9Now) {
-        int sl = CtSceneStateLoc("ct_debug.state", NULL);
-        if (sl >= 0 && sl != fm->scene) {
-          f9Now = 0;
-          if (!fm->fade && !fm->pendKind) {
-            fm->pendKind = 1; fm->pendDest = sl; fm->pendX = -1; fm->pendY = -1; fm->pendTileX = fm->pendTileY = -1; fm->pendFac = 0; fm->pendHasFlags = 0;
-            fm->fade = 1; fm->fadeBri = 0; g_arrivalFromSpawn = 1; fm->pendStateLoc = sl;
-            fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X (scene %d) -- entering it, then restoring\n", sl, sl);
-          } else fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X -- not during a transition, press again\n", sl);
-        }
-      }
-      if (fm->pendStateLoc >= 0 && !fm->fade && !fm->pendKind) {
-        if (fm->scene == fm->pendStateLoc) f9Now = 1;
-        else fprintf(stderr, "[debug] F9: the entry ended in scene %d, not loc %03X -- nothing restored\n", fm->scene, fm->pendStateLoc);
-        fm->pendStateLoc = -1;
-      }
-      if (f9Now) {
-        double plr[4]; int r = fieldStateLoad(fm->f.vm, "ct_debug.state", plr);
-        if (r) fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "F9");
-        // The sound processor goes back with the WRAM: the restored WRAM holds the CPU's side of the APU protocol (the
-        // token it echoes, the song it believes is loaded), so against an SPC that kept running every later handshake
-        // would be out of step. A snapshot without the .apu sidecar restores without it.
-        if (r && g_fieldAudio && !CtAudioLoadState(g_fieldAudio, "ct_debug.state.apu"))
-          fprintf(stderr, "[debug] F9: no ct_debug.state.apu -- the SPC keeps running as it was (the music may break)\n");
-        if (r == 2) { fm->px = plr[0]; fm->py = plr[1]; fm->pz = (int)plr[2]; fm->pfac = (int)plr[3];
-          fprintf(stderr, "[debug] F9: loaded ct_debug.state -> (%.0f,%.0f)\n", fm->px, fm->py); }
-        else if (r == 1) {                                    // old snapshot (VM only): resync + derive Z
-          int pl, sp, ax, ay, fa;                                   // (the lead object, resolved here:
-          CtSceneActor(fm->f.vm, CtScenePlayerObj(fm->f.vm), &pl, &sp, &ax, &ay, &fa);   //  this block runs
-                                                                    //  ahead of the field path's pObj)
-          fm->px = ax; fm->py = ay; fm->pfac = fa;
-          fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
-          fprintf(stderr, "[debug] F9: loaded ct_debug.state (VM only) -> (%d,%d)\n", ax, ay);
-        } else fprintf(stderr, "[debug] F9: no/invalid ct_debug.state\n");
-      }
-      fm->prevF5 = f5; fm->prevF9 = f9;
+      fieldDebugSaveKeys(fm);   // the debug save/load keys (moved out of main() unchanged, D8)
     }
     // ...and the same keys with no scene (on the overworld `f.vm` is NULL, no CtScene to serialize): F5 writes the 128 KB
     // WRAM image in the format --menutest / --loadwram read, plus the 8 KB SRAM the save screen's slot rows are drawn from
     // (`--menutest ct_debug.wram` with CT_MENUSCREEN=6 and CT_SRAM=ct_debug.srm reproduces a captured save screen).
     if (!fm->selftest && !fm->f.vm) {
-      const Uint8* dks2 = SDL_GetKeyboardState(NULL);
-      int f5b = dks2[SDL_SCANCODE_F5];
-      if (f5b && !fm->prevF5) {
-        uint8_t* hs = CtWramSys(fieldWram());
-        uint8_t* hg = CtWramGlb(fieldWram());
-        int n = fieldDebugNextCapture();
-        char nw[64], ns[64]; snprintf(nw, sizeof nw, "ct_debug_%03d.wram", n); snprintf(ns, sizeof ns, "ct_debug_%03d.srm", n);
-        const char* wpaths[2] = { nw, "ct_debug.wram" };                // numbered, then the latest
-        const char* spaths[2] = { ns, "ct_debug.srm" };
-        for (int k = 0; k < 2; k++) {
-          FILE* wf = fopen(wpaths[k], "wb");
-          if (wf) { uint8_t* z = (uint8_t*)calloc(1, 0x10000);
-            fwrite(hs, 1, 0x10000, wf);
-            if (z) { memcpy(z, hg, 0x200); fwrite(z, 1, 0x10000, wf); free(z); }
-            fclose(wf); }
-          FILE* sf = fopen(spaths[k], "wb");
-          if (sf) { fwrite(fieldSram(), 1, CT_SRAM_BYTES, sf); fclose(sf); }
-        }
-        fieldDebugLogCapture(n, "world", fm->frameNo, hs, 0, 0);
-        fprintf(stderr, "[debug] F5: no scene (overworld/menu) -> wrote %s (128K) + %s (8K), and ct_debug.wram/.srm; "
-                        "logged in ct_debug_log.txt; replay with --menutest %s\n", nw, ns, nw);
-      }
-      // F9 from the world: ct_debug.state is a scene's, so enter its location the way an overworld entry does (at once,
-      // the destination's own spawn) and restore it when the entry ends -- the field's F9 above, pendStateLoc.
-      int f9b = dks2[SDL_SCANCODE_F9];
-      if (f9b && !fm->prevF9) {
-        int sl = CtSceneStateLoc("ct_debug.state", NULL);
-        if (sl < 0) fprintf(stderr, "[debug] F9: no/invalid ct_debug.state\n");
-        else if (!fm->inWorld || fm->menuPhase || fm->fade || fm->pendKind)
-          fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X -- only from the open overworld, press again\n", sl);
-        else {
-          fm->pendKind = 3; fm->pendDest = sl; fm->pendX = -1; fm->pendY = -1; fm->pendTileX = fm->pendTileY = -1; fm->pendFac = 0; fm->pendHasFlags = 0;
-          fm->fade = 1; fm->fadeBri = 0; g_arrivalFromSpawn = 1; fm->pendStateLoc = sl;
-          fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X (scene %d) -- entering it, then restoring\n", sl, sl);
-        }
-      }
-      fm->prevF5 = f5b; fm->prevF9 = f9b;
+      fieldDebugMenuKeys(fm);   // the debug WRAM dump keys (moved out of main() unchanged, D8)
     }
     // ---- Overworld mode: the M3 engine drives until a location entry ----
     // On the overworld only the menu screen itself (phase 2) takes the frame away from the world: its fades are `LDX #0011
@@ -12265,7 +12125,7 @@ int main(int argc, char** argv) {
         // Every box ramps open, the first one included: $0127 is 0 after a location load and C0/1FF8 ramps
         // every box (headless runs too).
         fm->tbPage = 0; fm->tbLine = 0; fm->tbAdv = 0; fm->tbReveal = 0; fm->tbLineStepDue = 0; fm->tbBreakAt = -1;
-        fm->tbPageFollowed = 0; tbBufPos = -1; tbBufN = 0;
+        fm->tbPageFollowed = 0; fm->tbBufPos = -1; fm->tbBufN = 0;
         for (int k = 0; k < 4; k++) { tbSlotPos[k] = -1; tbSlotN[k] = 0; }   // the open ramp blanks all four (1FB4/1FC0)
         if (fm->f.vm && fm->tbStr) { const uint8_t* sx = CtSceneMem7E(fm->f.vm);
           if (sx && sx[0x0129] == 7) {                 // a seed taken while the box waits: its VRAM holds the whole window
@@ -12394,45 +12254,7 @@ int main(int argc, char** argv) {
              gw0 ? (gw0[0x0100] | (gw0[0x0101] << 8)) : -1);
     }
     if (fm->gwPhase && !fm->rebootReq) {
-      uint8_t* gw = CtWramSys(fieldWram());
-      fm->fade = 0;                                   // the field's own transition machine is not running
-      // C0/3FBB-3FD1, the op's own fade before the jump, is the block above (ffPro): the warp starts on the frame after
-      // the jump's, like a $C3 sequence.
-      if (fm->gwPhase == 1) {
-        if (fm->ffGo) {
-          fm->fadeBri = 0;
-          fm->gwPhase = 2; fm->gwCtr = 0;
-          // The warp runs native (src/seq_gwarp.c, gate_warp_fd_family.md sec. 11) from C0/3FD3's quiesce to the `JML
-          // $C0:0000` that ends it, over a copy of the field's WRAM (its image is what the reboot gets), its picture
-          // through g_stagePic. It never talks to the SPC. CT_GWARP_FLOWONLY=1 keeps the flow-only machine below.
-          long xrl = 0; const uint8_t* xrb = CtBattleRom(&xrl);
-          if (xrb && gw && !getenv("CT_GWARP_FLOWONLY")) {
-            memcpy(g_gwWram, gw, sizeof g_gwWram);
-            stagePicOpen();
-            for (int ci = 0; ci < 0x100; ci++)
-              g_stagePic.p.cgram[ci] = (uint16_t)(gw[0x2200 + 2 * ci] | (gw[0x2201 + 2 * ci] << 8));
-            if (CtGwarpOpen(&g_gwarp, g_gwWram, (uint8_t)fm->gwOp, &g_stagePic, xrb, xrl) == 0) {
-              fm->gwN = &g_gwarp;
-              printf("gatewarp: the native program takes over at f%d (JML $FD:%04X)\n", fm->frameNo,
-                     fm->gwOp == 0x80 ? 0xFFF1 : fm->gwOp == 0x81 ? 0xFFEB : fm->gwOp == 0x82 ? 0xFFE8 : 0xFFE5);
-              fm->gwPhase = 3; fm->gwNState = 0; fm->gwOpenF = fm->frameNo;
-            }
-          }
-          if (!fm->gwN && gw) memcpy(gw + 0x10000 + 0x74B3, gw + 0x10000, 0x200);   // FD/EAA6, inside DB97's setup
-        }
-      } else if (fm->gwPhase == 3) {                  // the native warp: its exit (`JML $C0:0000`) is taken in its own frame,
-        fm->fadeBri = 0;                              //   after the picture (below, with the native stages' END)
-      } else {                                    // the setup, then the effect's own NMI loop
-        fm->fadeBri = 0;
-        fm->gwCtr++;
-        int c = fm->gwCtr - fm->GW_SETUP;                 // < 0 = still in FD/DB97; >= 0 = the counter $051B
-        if (c >= 0 && gw) { gw[0x051B] = (uint8_t)c; gw[0x051C] = (uint8_t)(c >> 8); }   // (flow only: black)
-        if (c >= fm->gwLoop) {                        // FD/EAC8 blank, FD/EAB7 restore, JML $C0:0000
-          if (gw) memcpy(gw + 0x10000, gw + 0x10000 + 0x74B3, 0x200);
-          CtSceneGateWarpDone(fm->f.vm); fm->gwPhase = 0; fm->rebootReq = 1; fm->stageExit = 1;
-          printf("gatewarp: op-0xFF %02X ran %d frames -> JML C0:0000\n", fm->gwOp, fm->gwCtr);
-        }
-      }
+      fieldGateWarpFrame(fm);   // the gate warp's frame (moved out of main() unchanged, D8)
     }
     fm->seqId = fm->f.vm ? CtSceneSequence(fm->f.vm) : -1;
     if (fm->seqId >= 0 && !fm->rebootReq && (fm->seqOpen || fm->ffGo)) {   // (not before the op's own fade is over: ffPro)
@@ -12863,7 +12685,7 @@ int main(int argc, char** argv) {
     if (fm->tbActive && !fm->isChoice && fm->bx) {
       int st = fm->bx[0x0129];
       if (st >= 8 && st <= 0x0C) {
-        if (!fm->tbPageFollowed && fm->tbMore) { fm->tbLine = fm->tbLast + 1; fm->tbReveal = 0; fm->tbLineStepDue = 0; fm->tbBreakAt = -1; tbBufPos = -1; tbBufN = 0; }
+        if (!fm->tbPageFollowed && fm->tbMore) { fm->tbLine = fm->tbLast + 1; fm->tbReveal = 0; fm->tbLineStepDue = 0; fm->tbBreakAt = -1; fm->tbBufPos = -1; fm->tbBufN = 0; }
         fm->tbPageFollowed = 1;
       } else fm->tbPageFollowed = 0;
     }
@@ -12882,7 +12704,7 @@ int main(int argc, char** argv) {
         // (C0/1AF9 `LDA #03 / STA $62`) and state 7 closes on it (C0/20A0 -> 2058 -> 2081). Nothing else may
         // act on it: state 7 never reaches the $0134 reader at 20A5, and C0/1927 returns before the probes.
       } else if (fm->tbWaiting && fm->isChoice) {                        // a choice's prompt page
-        if (fm->tbPage + 1 < fm->tbN) { fm->tbPage++; fm->tbReveal = 0; fm->choiceSel = 0; fm->tbLineStepDue = 0; fm->tbBreakAt = -1; tbBufPos = -1; tbBufN = 0;
+        if (fm->tbPage + 1 < fm->tbN) { fm->tbPage++; fm->tbReveal = 0; fm->choiceSel = 0; fm->tbLineStepDue = 0; fm->tbBreakAt = -1; fm->tbBufPos = -1; fm->tbBufN = 0;
                                 CtSceneTextboxPage(fm->f.vm); }
         else CtSceneAdvance(fm->f.vm);
       } else if (fm->tbWaiting) {                                    // plain text
@@ -12890,7 +12712,7 @@ int main(int argc, char** argv) {
           CtSceneTextboxPage(fm->f.vm);                                      // 2086: state 8 -- the page ramp
           fm->tbLineStepDue = 0; fm->tbBreakAt = -1;
           fm->tbLine = fm->tbLast + 1; fm->tbReveal = 0; fm->tbPageFollowed = 1;         // 1FB4 JSR C0/20B2: the line buffer clears
-          tbBufPos = -1; tbBufN = 0;
+          fm->tbBufPos = -1; fm->tbBufN = 0;
         } else if (fm->chestBox) {                                   // the host box: no script to advance, but
           CtSceneTextboxCloseArm(fm->f.vm);                          // the same machine: 2081 `LDA #0D / STA $29`, the
                                                                  // ramp (tbMachineTick) from its next frame
@@ -12984,7 +12806,7 @@ int main(int argc, char** argv) {
       if (fm->isChoice) { fm->tbPage++; fm->tbReveal = 0; }
       else { fm->tbLine = fm->tbLast + 1; fm->tbReveal = 0; }
       fm->tbAdv++;
-      if (fm->f.vm) { CtSceneTextboxPage(fm->f.vm); fm->tbLineStepDue = 0; fm->tbBreakAt = -1; tbBufPos = -1; tbBufN = 0; fm->tbPageFollowed = 1; }   // 2086
+      if (fm->f.vm) { CtSceneTextboxPage(fm->f.vm); fm->tbLineStepDue = 0; fm->tbBreakAt = -1; fm->tbBufPos = -1; fm->tbBufN = 0; fm->tbPageFollowed = 1; }   // 2086
     }
     if (fm->selftest && dbg.tbAutoAdv && fm->tbActive && fm->f.vm && fm->bx && fm->bx[0x0129] == 7 && !fm->tbMore && fm->tbAnim >= 40 && fm->frameNo % 24 == 23) {
       uint8_t* ax = CtSceneMem7E(fm->f.vm); if (ax) { ax[0x0134] = 0; ax[0x0135] = 0; }   // the press latch, spent
@@ -13351,51 +13173,7 @@ int main(int argc, char** argv) {
     // ramp (2045) or a page ramp (1FC5) completes. A break costs its own iteration (the next one's head, 215B, steps
     // $0131), and so does the end of a window (21C2-21D8 leave for state 7).
     if (fm->tbActive && fm->f.vm && fm->tbStr && fm->tbReveal <= fm->tbLimit && fm->mlBody) {
-      uint8_t* tw = CtSceneMem7E(fm->f.vm);
-      if (tw && tw[0x0129] == 6 && !CtSceneTextboxResumeArmed(fm->f.vm)) {   // (a pause's end, 2096, types from the next frame)
-        int pos = fm->isChoice ? fm->tbPageStart[fm->tbPage] : fm->tbLS[fm->tbLine], seen = 0;   // the source position of the
-        int end = fm->isChoice ? fm->tbPageEnd : fm->tbWinEnd;                            // next character to reveal
-        while (pos < end && seen < fm->tbReveal) {                            // TB_IND is the break
-          if (fm->tbStr[pos] != '\n' && !TB_PGBRK(fm->tbStr[pos]) && fm->tbStr[pos] != TB_IND) seen++;   // token's own
-          pos++; }                                                        // indent -- not a character
-        while (pos < end && (TB_PGBRK(fm->tbStr[pos]) || fm->tbStr[pos] == TB_IND)) pos++;
-        // A pause (`03 n`) costs its own iteration, as a break does: C0/216D's render stops on the code and C0/2176 -> 21A8
-        // takes the machine to state 7 for n * 15 frames. It is met where it stands in the text -- before a break that
-        // follows it, after one that precedes it (then 2126's head steps the line in the same iteration, below).
-        int tbPz = (fm->tbPauseNext < fm->tbNPause) ? fm->tbPausePos[fm->tbPauseNext] : 0x7FFFFFFF;
-        if (tbPz <= pos) {
-          CtSceneTextboxPause(fm->f.vm, fm->tbPauseArg[fm->tbPauseNext++]);
-        } else if (fm->tbReveal >= fm->tbLimit && !fm->tbMore && fm->tbAutoEnd) {
-          CtSceneTextboxPause(fm->f.vm, 0);                                  // `03 00`: 21AB -> 21D8, $0134 kept (2096 closes)
-        } else if (fm->tbReveal >= fm->tbLimit) {
-          // $0215 = the code the engine stopped on: non-zero while another page/line follows (C0/2024 reads exactly
-          // this to keep a decision's cursor from arming on a page that is not the last one -- which is why a two-page
-          // decision costs two presses). A window that ends on a page code says which one (0x0B waits for A; 0x0A,
-          // TB_AUTOPG, turns itself); one that ends full on a line code is 05 met on line 3 (21CB).
-          CtSceneTextboxRevealDone(fm->f.vm, !fm->tbMore ? 0x00 : fm->isChoice ? 0x0B
-                                        : fm->tbLB[fm->tbLast + 1] == 2 ? 0x0A : fm->tbLB[fm->tbLast + 1] ? 0x0B : 0x05);   // 21D8
-        } else if (pos < end && fm->tbStr[pos] == '\n' && fm->tbBreakAt != pos) {
-          fm->tbBreakAt = pos; fm->tbLineStepDue = 1;                             // the break's own iteration: no character
-          tw[0x0136] = 1;                                                // 21CB -> 21A3
-        } else {
-          if (fm->tbLineStepDue) {                                           // 2126's head, 215B: step the line cursor
-            CtSceneTextboxLineStep(fm->f.vm, 0x05);                          // (3 wraps to 0) and JSR C0/20B2 -- a fresh
-            tbBufPos = -1; tbBufN = 0; fm->tbLineStepDue = 0;                // line buffer
-          }
-          int cp = pos;                                                  // the character this iteration types
-          while (cp < end && (fm->tbStr[cp] == '\n' || TB_PGBRK(fm->tbStr[cp]) || fm->tbStr[cp] == TB_IND)) cp++;   // (past a paid break)
-          if (tbPz <= cp) {
-            CtSceneTextboxPause(fm->f.vm, fm->tbPauseArg[fm->tbPauseNext++]);        // a pause right after the break: no character
-          } else {
-            int ls = cp, lo = fm->isChoice ? fm->tbPageStart[fm->tbPage] : fm->tbLS[fm->tbLine], nv = 0;   // the buffer = this line so far
-            while (ls > lo && fm->tbStr[ls - 1] != '\n' && !TB_PGBRK(fm->tbStr[ls - 1])) ls--;
-            for (int q = ls; q <= cp && q < fm->tbStrLen; q++) if (fm->tbStr[q] != TB_IND) nv++;
-            tbBufPos = ls; tbBufN = nv;
-            tw[0x0136] = 1;                                              // 21A3
-            fm->tbReveal += 1;
-          }
-        }
-      }
+      fieldTextRevealFrame(fm);   // the text's reveal (moved out of main() unchanged, D8)
     }
     // C0/EB79, the field NMI's text upload: `LDA $36 / BEQ` skip, bit 7 (21D8's $81) -> STZ $36 first; C0/6ECB DMAs $400
     // bytes of the line buffer $7E:F000 to VRAM $5800 + $31 * $200. It is the NMI that ends this frame, so it runs here,
@@ -13405,7 +13183,7 @@ int main(int argc, char** argv) {
       if (nb && nb[0x0136] && !CtFieldNmiTilemapArm(nb[0x0146])) {
         if (nb[0x0136] & 0x80) nb[0x0136] = 0;
         int k = nb[0x0131] & 3;
-        tbSlotPos[k] = tbBufPos; tbSlotN[k] = tbBufN;
+        tbSlotPos[k] = fm->tbBufPos; tbSlotN[k] = fm->tbBufN;
       }
     }
     // (needs CT_DUMPWRAM=<path> too: the flat 128 KB image, $7E then the whole of bank $7F. fopen(NULL) aborts the
@@ -13918,82 +13696,9 @@ int main(int argc, char** argv) {
     CtSceneHdmaAheadFrame((fm->f.sd && fm->f.vm && !fm->battlePhase && !fm->inWorld && (!fm->menuPhase || fm->fieldHeld) && g_vmTickedFrame) ? fm->f.vm : NULL);
     if (fm->f.vm) CtSceneSetLoadFadeIn(fm->f.vm, fm->inLoadFade);  // (the live scene keeps this frame's until the next tick sets it)
     g_vmTickedFrame = 0;
-    static int g_bDriftAdj[4];                       // a fight's drifting layers: the records' counter less the live one
+    // (g_bDriftAdj: at file scope since the loop's blocks moved out of main(), D8)
     if (fm->f.sd && fm->f.vm) {
-      // Under a battle the field's page is the copy C0/0918 left at $7F:2000, which C0/2C41 drifts every frame (the
-      // arena's BG2 is the field's -- 0AD's starfield behind Flea); the live $0920-$1DFF is the battle's own.
-      const uint8_t* pg = CtSceneMem7E(fm->f.vm);
-      if (fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
-      int o2x, o2y, o3x, o3y; CtSceneLayerOffsetsOf(fm->f.vm, pg, &o2x, &o2y, &o3x, &o3y);
-      // ...and the picture's counters are the ones the fight's scroll records were filled from (CD/06B4), a step behind
-      // the live ones: the drift runs after the fill in the same NMI (battle_effects.c CtBattleArenaFillWords).
-      g_bDriftAdj[0] = g_bDriftAdj[1] = g_bDriftAdj[2] = g_bDriftAdj[3] = 0;
-      if (fm->battlePhase && g_battleObjSaved) {
-        const uint8_t* m7 = CtSceneMem7E(fm->f.vm); const uint8_t* fw = CtBattleArenaFillWords(m7);
-        if (fw) for (int k = 0; k < 4; k++)                              // BG2 x, y, BG3 x, y
-          g_bDriftAdj[k] = (int16_t)((fw[4 + k * 2] | (fw[5 + k * 2] << 8)) - (m7[0x2C74 + k * 2] | (m7[0x2C75 + k * 2] << 8)));
-        o2x += g_bDriftAdj[0]; o2y += g_bDriftAdj[1]; o3x += g_bDriftAdj[2]; o3y += g_bDriftAdj[3];
-      }
-      if (!fm->battlePhase) o2y += fieldWideBg2Dy();     // (the widescreen's sky offset, a mod: fieldWideBg2Dy)
-      // BG3's scroll is HDMA channel 3's, a line at a time (FD/C1EE: DMAP 43 on $2111, the table $7F:1085 or $7F:133D by
-      // $0153; FD/C2C1 builds it). A room with the window wave ($1DF9: loc 0F6, loc 1D0) gives each line its own scroll:
-      // picture row r shows transfer r - 1, and an open text box's lines ($14FC / $1504) take no shift.
-      // field_bg3_wave_and_obj_under_bg.md.
-      g_bg3RowOn = 0;
-      // Under a fight's boot the tables are still the field's: the fight's NMI and IRQ come on the module's third tick
-      // (battle.c battleFightNmiOn; D1/F1B0), and until then the field's NMI C0/EA63 runs FD/C1EE on the set $0153 names.
-      // The page ($1D87-$1D92) is C0/0918's copy. field_bg3_wave_and_obj_under_bg.md.
-      const uint8_t* rw = CtSceneMem7E(fm->f.vm);
-      if ((!fm->battlePhase || !CtBattleFightNmiOn(&fm->liveHost)) && (rw[0x0128] & 0x08)) {
-        static HdmaHeld ch3[CAMH];
-        fieldHdmaWalk(rw + 0x10000, (rw[0x0153] & 0x0F) ? 0x133D : 0x1085, 4, ch3, CAMH);
-        int h0 = ch3[0].b[0] | (ch3[0].b[1] << 8), v0 = ch3[0].b[2] | (ch3[0].b[3] << 8), wave = 0;
-        for (int r = 0; r < CAMH; r++) {
-          int rr = r ? r - 1 : 0;                          // picture row r shows the transfer before it (above)
-          int hr = ch3[rr].b[0] | (ch3[rr].b[1] << 8), vr = ch3[rr].b[2] | (ch3[rr].b[3] << 8);
-          g_bg3RowDx[r] = (int16_t)(vr == v0 ? hr - h0 : 0);
-          if (vr == v0 && hr != h0) wave = 1;
-        }
-        if (wave) {
-          // (the counters' offsets as the page has them: a fight's fill-word step, g_bDriftAdj, is not the camera's)
-          int cxp = (int16_t)(pg[0x1D8F] | (pg[0x1D90] << 8)) - (o3x - g_bDriftAdj[2]), cyp = (int16_t)(pg[0x1D91] | (pg[0x1D92] << 8)) - (o3y - g_bDriftAdj[3]);
-          // ...that camera as the picture shows it: BG1's word in the set on screen ($7F:1508 / 150A, set B +4), as the
-          // crop below takes it -- a main loop parked before C0/00C7 keeps the last set while the live camera stepped.
-          // MEASURED on the rule's cartridge, playthrough leg 122 (f69967-f69986, `$0153` held 00): `$1D89` = 0011
-          // live against `$7F:150A` = 0010 shown; the port's BG3 sat on the live camera, a line off the crop (12512 px).
-          if (!(rw[0x0153] & 0x80)) {
-            unsigned t = (rw[0x0153] & 0x01) ? 4 : 0;
-            cxp -= (int16_t)((pg[0x1D87] | (pg[0x1D88] << 8)) - (rw[0x11508 + t] | (rw[0x11509 + t] << 8)));
-            cyp -= (int16_t)((pg[0x1D89] | (pg[0x1D8A] << 8)) - (rw[0x1150A + t] | (rw[0x1150B + t] << 8)));
-          }
-          o3x = (int16_t)h0 - cxp; o3y = (int16_t)v0 - cyp;   // (the camera in the canvas's pixels, as the counters' offsets had it)
-          g_bg3RowOn = 1; g_bg3RowY0 = cyp;
-        }
-      }
-      fm->layerMoved = CtFieldSceneSetLayerOffsets(fm->f.sd, o2x, o2y, o3x, o3y, pg[0x1D35]);
-      if (CtFieldSceneSetBg3Rows(fm->f.sd, g_bg3RowOn ? g_bg3RowDx : NULL, g_bg3RowOn ? CAMH : 0, g_bg3RowY0)) fm->layerMoved = 1;
-      // BG2's scroll is HDMA channel 2's (FD/C1EE: DMAP 43 on $210F, the table $7F:102E or $7F:12E6 by `$0153`). With
-      // `$1DFD` set (C0/21E1's entry 0C alone, C0/2675) FD/C2C1 gives it the window wave's runs and each line has its own
-      // scroll (scene.c CtFieldSceneSetBg2Lines): picture row r shows the table's line r, the tilemap's line VOFS + 1 + r.
-      // NOT DRAWN: the same table over a tilemap 64 rows tall (BG2SC bit 1), a limit of the drawer. field_hdma_tables.md.
-      { static int16_t l2h[CAMH], l2v[CAMH]; int lines = 0;
-        const int bg2sc = fm->battlePhase ? 0x01 : CtVmHdmaAhead(pg, 0x14F1);   // (ct_vm.c: BG2SC as this picture's lines read it; a fight's `pg` is its own page: no $7F there)
-        if (!fm->battlePhase && (pg[0x0128] & 0x04)) {
-          static HdmaHeld ch2[CAMH];
-          fieldHdmaWalk(pg + 0x10000, (pg[0x0153] & 0x0F) ? 0x12E6 : 0x102E, 4, ch2, CAMH);
-          for (int r = 0; r < CAMH; r++) {
-            l2h[r] = (int16_t)(ch2[r].b[0] | (ch2[r].b[1] << 8));
-            l2v[r] = (int16_t)((ch2[r].b[2] | (ch2[r].b[3] << 8)) + 1);
-            if (l2h[r] != l2h[0] || l2v[r] != l2v[0]) lines = 1;
-          }
-          if (lines && (bg2sc & 0x02)) {
-            static int said = 0;
-            if (!said) { said = 1; fprintf(stderr, "bg2lines: BG2SC=%02X with a per-line BG2 scroll -- a tilemap 64 rows tall, drawn with one scroll\n", bg2sc); }
-            lines = 0;
-          }
-        }
-        if (CtFieldSceneSetBg2Lines(fm->f.sd, lines ? l2h : NULL, lines ? l2v : NULL, (bg2sc & 0x03) == 0)) fm->layerMoved = 1;
-      }
+      fieldBattleDriftFrame(fm);   // the field page's drift under a fight (moved out of main() unchanged, D8)
     }
     fm->bgDirty = fm->layerMoved;
     // The field's frames only: the battle's page is its own (battle.c draws its fades and flashes from it through its
@@ -14180,61 +13885,7 @@ int main(int argc, char** argv) {
     // canvas pixel under the screen's first is the camera. The field's picture only, 256 wide (the widescreen, a mod,
     // draws the map past the tilemap's 256 columns and keeps the map in the middle too).
     if (fm->f.sd) {
-      int ringOn = fm->f.vm && !fm->inWorld && (!fm->menuPhase || fm->fieldHeld) && !fm->gameOver && fm->wideW <= CAMW;
-      if (fm->inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); }   // (another program's VRAM; the field menu's is the image's
-                                                             //  own: fieldRingMenuOpen, the menu block's FC4C mark)
-      int rb[3] = { 0x6000, 0x6800, 0x7000 }, rs[6] = { 0, 0, 0, 0, 0, 0 };
-      if (ringOn) {
-        const uint8_t* pg = CtSceneMem7E(fm->f.vm);
-        if (fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
-        for (int L = 0; L < 3; L++) {
-          rb[L] = pg[0x1D7C + L * 2] | (pg[0x1D7D + L * 2] << 8);
-          rs[L * 2] = (int16_t)(pg[0x1D87 + L * 4] | (pg[0x1D88 + L * 4] << 8)) - fm->sprDX;
-          rs[L * 2 + 1] = (int16_t)(pg[0x1D89 + L * 4] | (pg[0x1D8A + L * 4] << 8)) - fm->sprDY + 1 - fm->fillHold;
-          // (BG2 / BG3 by their OWN shown words where the HDMA set is the picture: a layer that did not step has no lag)
-          if (L && !fm->battlePhase) { int sw;
-            if (CtSceneShownCounter(fm->f.vm, pg, L, 0, &sw)) rs[L * 2] = sw;
-            if (CtSceneShownCounter(fm->f.vm, pg, L, 1, &sw)) rs[L * 2 + 1] = sw + 1 - fm->fillHold; }
-          if (fm->battlePhase && L) { rs[L * 2] += g_bDriftAdj[(L - 1) * 2]; rs[L * 2 + 1] += g_bDriftAdj[(L - 1) * 2 + 1]; }   // (the
-        }                                                                //   records' counters in a fight: above)
-      }
-      // ...and past the screen's edges as far as this frame's line records move a layer from its staged scroll (a fight's
-      // wave or shake, CtBattleArenaScrollDelta): those lines show the tilemap's cells there (scene.c RingOv mx / my).
-      int ringMargin = fm->battlePhase ? 0 : -1;                    // (-1: no fight -- scene.c's ringPad ends)
-      int ringL = 0, ringR = 0;                                  // (across, each side's own reach: x + d shows x)
-      if (ringOn && fm->battlePhase) {
-        static int16_t rd[CAMH * 4]; static uint8_t rr[CAMH];
-        CtBattleArenaScrollDelta(CtSceneMem7E(fm->f.vm), CAMH, rd, rr);
-        for (int y = 0; y < CAMH; y++)
-          for (int k = 0; k < 4; k++) {
-            if (!rr[y]) continue;                                // (not the HUD band's lines: the port draws those itself)
-            int a = rd[y * 4 + k] < 0 ? -rd[y * 4 + k] : rd[y * 4 + k];
-            if (a > ringMargin) ringMargin = a;
-            if (!(k & 1) && rd[y * 4 + k] > ringR) ringR = rd[y * 4 + k];
-            if (!(k & 1) && -rd[y * 4 + k] > ringL) ringL = -rd[y * 4 + k];
-          }
-      }
-      // The widescreen's fight (a mod): its sides draw the arena from the same canvas, so the margin past the view is kept
-      // only on the side a line moves the view towards -- the other side's cells are not on the screen, and there the
-      // tilemap holds columns it has not streamed for this camera (the bridge's far end at 087's shake, the Ice Sword's).
-      const int ringSides = fm->battlePhase && hostWideW() > CAMW;
-      if (getenv("CT_RINGDBG") && atoi(getenv("CT_RINGDBG")) >= 4) {   // (every frame: what the ring is handed)
-        printf("ringin: f%d on %d battle %d scroll %d,%d %d,%d %d,%d cam %d,%d margin %d canvas %dx%d\n", fm->frameNo, ringOn,
-               fm->battlePhase, rs[0], rs[1], rs[2], rs[3], rs[4], rs[5], fm->camx, fm->camy, ringMargin, fm->f.W, fm->f.H); fflush(stdout); }
-      g_ctRingLowKnown = g_lowKnown;
-      if (CtFieldSceneSetRing(fm->f.sd, g_fieldVram, g_ringKnown, rb, rs, fm->camx, fm->camy, ringOn, ringMargin,
-                              ringSides ? ringL : -1, ringSides ? ringR : -1)) {
-        fm->bgDirty = 1;
-        if (getenv("CT_RINGDBG")) { int rn[3]; CtFieldSceneRingCells(fm->f.sd, rn);
-          printf("ringov: f%d cells BG1 %d BG2 %d BG3 %d scroll %d,%d %d,%d %d,%d cam %d,%d\n", fm->frameNo, rn[0], rn[1], rn[2],
-                 rs[0], rs[1], rs[2], rs[3], rs[4], rs[5], fm->camx, fm->camy);
-          if (atoi(getenv("CT_RINGDBG")) >= 2) {                     // ...and the first cells of each layer (3: all): col,row=word
-            const int kmax = atoi(getenv("CT_RINGDBG")) >= 3 ? 64 * 32 : 8;
-            for (int L = 0; L < 3; L++) { int c, r, wv;
-              for (int k = 0; k < kmax && CtFieldSceneRingCell(fm->f.sd, L, k, &c, &r, &wv); k++)
-                printf("%sBG%d %d,%d=%04X%s", k ? " " : "ringov:   ", L + 1, c, r, wv, (k == kmax - 1 || k == rn[L] - 1) ? "\n" : ""); } }
-          fflush(stdout); }                                          // (a pipe's buffer: the host may end before it fills)
-      }
+      fieldPictureFrame(fm);   // the field picture's frame (moved out of main() unchanged, D8)
     }
     if (g_irqMapDirty) { fm->bgDirty = 1; g_irqMapDirty = 0; }       // (a door's block or a lid the IRQ wrote this frame)
     if (fm->f.sd && fm->bgDirty) {
@@ -15024,66 +14675,7 @@ int main(int argc, char** argv) {
     g_bObjPalMask = fm->colKeepMask;
     // The widescreen's sides end at the room's scroll mask when the map holds more than the room (fieldWideMask).
     if (fm->wideW > CAMW) {
-      int wm0, wm1; fieldWideMask(&fm->f, fm->wideW, &wm0, &wm1);
-      const FieldWideExtPic* wext = fieldWideExtPic(&fm->f);   // (the Steam margins, a mod: they take the room's edge back)
-      // A room as wide as its map (fieldWideMask: it wraps) keeps the map going where the margins draw nothing: their
-      // pixels go over it, as over the black of a room inside a larger map.
-      const int wrapRoom = wm0 < -(1 << 29);
-      if (wext) { wm0 = fm->f.mx0; wm1 = fm->f.mx1; }
-      static CtSceneLayers beyondL; int det = 0;     // (past the edge: the layers scrolling on their own -- fieldBeyondPixel)
-      if (wm0 > -(1 << 29) && fm->f.sd && (det = fieldBeyondLayers()) != 0 &&
-          !CtFieldSceneLayers(fm->f.sd, &beyondL)) det = 0;
-      int haveL = wext && fm->f.sd && CtFieldSceneLayers(fm->f.sd, &beyondL);   // (the room's layers under / over the margins)
-      int wextL = haveL && (fieldBeyondLayers() & 4);   // (the room's BG3 over the margins when it scrolls on its own: fieldWideExtBg3)
-      // (each side's: without the margins drawn, a side the Steam release draws over has none -- fieldSteamCovers)
-      int detL = det, detR = det;
-      if (!wext) { int cv = fieldSteamCovers(fm->f.loc); if (cv & 1) detL = 0; if (cv & 2) detR = 0; }
-      // (...and with them drawn, such a side has none past their own columns: a 16:9 side ends inside them, a 21:9 one
-      //  goes past them)
-      int cutL = -(1 << 30), cutR = 1 << 30; g_wideCut = 0;
-      if (wext) { int cv = fieldSteamCovers(fm->f.loc), lo, hi; fieldWideExtCols(wext, &lo, &hi);
-                  if (cv & 1) { g_wideCut |= 1; cutL = lo; }
-                  if (cv & 2) { g_wideCut |= 2; cutR = hi; } }
-      g_wideCutL = cutL; g_wideCutR = cutR;
-      g_wideBeyond = detL | (detR << 8);
-      for (int y = 0; y < fm->ch; y++)
-        for (int x = 0; x < fm->wideW; x++) {
-          if (x == fm->wideX) x += CAMW;
-          if (x >= fm->wideW) break;
-          int ux = fm->camx + x;
-          if (ux >= wm0 && ux < wm1) continue;
-          uint8_t* d = fm->fb + ((size_t)y * fm->wideW + x) * 3;
-          uint8_t ext[3]; int el = wext ? fieldWideExtPixel(wext, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y, !(det & 2), ext) : 0;
-          if (el && wext->fill) {                      // a fill: the room's own continuation first (FieldWideExtPic)
-            if (wrapRoom) continue;
-            if (det) { uint8_t bp[3]; int b = fieldBeyondPixel(&beyondL, det, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, bp);
-                       if (b) { memcpy(d, bp, 3); fm->mot->own[y * fm->wideW + x] = (uint8_t)(b == 2 ? CT_MOT_BG2 : b == 4 ? CT_MOT_BG3 : CT_MOT_BG1); continue; } }
-          }
-          if (el) {                                    // a sprite stands over the margins' low layer, under the high one
-            int own = fm->mot->own[y * fm->wideW + x];
-            if ((own & 0x7F) >= CT_MOT_SPR && ((el & 9) || (own & CT_MOT_FRONT))) continue;
-            memcpy(d, ext, 3);
-            if (wextL) fieldWideExtBg3(&beyondL, ux, fm->camy + y, fm->mot->o3x, fm->mot->o3y, d);
-            fm->mot->own[y * fm->wideW + x] = CT_MOT_FIXED; fm->mot->world[y * fm->wideW + x] = (el & 8) ? 2 : 1; continue;
-          }
-          if (wrapRoom) continue;                      // (the map wrapping, as the composition drew it)
-          const int detS = ux < wm0 ? (ux < cutL ? 0 : detL) : (ux >= cutR ? 0 : detR);
-          if (detS) { int b = fieldBeyondPixel(&beyondL, detS, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, d);
-                     fm->mot->own[y * fm->wideW + x] = (uint8_t)(b == 2 ? CT_MOT_BG2 : b == 4 ? CT_MOT_BG3 : CT_MOT_BG1); }
-          // (past the margins' own columns, the room's end: black, since the room's BG2 going on there would show the
-          //  room's other end)
-          else if (wext && fieldWideExtInCols(wext, ux)) {   // (under the margins where they draw nothing: the room's BG2 going on,
-            int b = haveL ? fieldBeyondPixel(&beyondL, 2, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, d) : 0;   //  else
-            if (!b) fieldBackdropRgb(d);                //  the backdrop. The frames between take the BG2 pixel at BG2's
-            //  place at t and the backdrop where it is)
-            fm->mot->own[y * fm->wideW + x] = CT_MOT_FIXED; fm->mot->world[y * fm->wideW + x] = b ? 2 : 0;
-          }
-          else { memset(d, 0, 3); fm->mot->own[y * fm->wideW + x] = CT_MOT_BG1; }
-        }
-      fm->mot->mx0 = wrapRoom ? -(1 << 30) : wm0; fm->mot->mx1 = wrapRoom ? 1 << 30 : wm1;   // (the frames between: no edge in a
-                                                                                        //  wrapping room, the margins fixed)
-      for (int y = 0; y < fm->ch; y++) memcpy(fm->fbView + (size_t)y * CAMW * 3, fm->fb + ((size_t)y * fm->wideW + fm->wideX) * 3, (size_t)CAMW * 3);
-      fm->fb = fm->fbView; fm->camx += fm->wideX;
+      fieldWideSides(fm);   // the widescreen's sides (a mod) (moved out of main() unchanged, D8)
     }
     g_fw = CAMW; g_fx = 0;
     // The picture is composed: its owners are recorded. What draws from here on (the box, the wipe, the battle's own
@@ -15541,113 +15133,7 @@ int main(int argc, char** argv) {
     fieldLockGrade(fm->frameNo);                          // close the window and grade this frame
     fieldByteWatch(fm->frameNo); fm->frameNo++; g_sndTraceFrame = g_ctAudioTraceFrame = fm->frameNo;
     if (fm->selftest && !fm->worldTest && fm->frameNo >= fm->selftestFrames) {
-      if (getenv("CT_MENUSFX_COUNT")) {                  // one summary, at the end -- see the tallies' note
-        printf("menusfx-count: %d post(s) from %d row change(s)\n", g_menuSfxPosts, g_menuSfxMoves);
-        if (g_nameSfxSeen) {                             // the naming screen's own tally, on its own line:
-          printf("namesfx-count: %d post(s) from %d event(s), %d silent\n",   // posts / sounding events /
-                 g_nameSfxPosts, g_nameSfxEvents, g_nameSfxSilent);           // deliberate ROM silences
-          // A reject does not close the screen (C2/E231 BNE ->E22B RTS), so whether the modal is still
-          // up at the last frame is the reject's other half, pinned with the sound.
-          if (fm->nameId >= 0)
-            printf("namesfx-open: screen STILL OPEN at the last frame, committed name '%s'\n",
-                   CtGetName(fm->nameId));
-        }
-        if (g_mnSfxSeen)                                   // a run that closed the menu ends here instead
-          printf("menusfx-menu-count: %d post(s) from %d event(s), %d silent\n",
-                 g_mnSfxPosts, g_mnSfxEvents, g_mnSfxSilent);
-      }
-      uint32_t fnv = 2166136261u; for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fnv = (fnv ^ fm->fb[i]) * 16777619u;
-      { // The V-IRQ blank's own signature (field_irq_blank.md): lines 211..223 black, line 210 not, so a
-        // check can pin the line, which a whole-frame hash cannot name.
-        int blk = 1, nb210 = 0;
-        for (size_t k = (size_t)211 * CAMW * 3; k < (size_t)CAMH * CAMW * 3; k++) if (fm->fb[k]) { blk = 0; break; }
-        for (size_t k = (size_t)210 * CAMW * 3; k < (size_t)211 * CAMW * 3; k++) if (fm->fb[k]) { nb210 = 1; break; }
-        printf("selftest: irqblank rows211-223=%s row210=%s\n", blk ? "black" : "DRAWN", nb210 ? "drawn" : "BLACK");
-      }
-      { const uint8_t* iw = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;   // the iris: its bytes and the window the host clips with
-        int t = -1, b = -1, wl = 0, wr = -1;
-        for (int y = 0; g_bgWinOn && y < CAMH; y++) if (g_bgWinL[y] <= g_bgWinR[y]) { if (t < 0) t = y; b = y;
-          if (g_bgWinR[y] - g_bgWinL[y] > wr - wl) { wl = g_bgWinL[y]; wr = g_bgWinR[y]; } }
-        printf("selftest: iris on=%d state=%d $013A-$013D=%02X %02X %02X %02X rows %d..%d widest %d..%d\n", g_bgWinOn,
-               iw ? iw[0x0139] : -1, iw ? iw[0x013A] : 0, iw ? iw[0x013B] : 0, iw ? iw[0x013C] : 0, iw ? iw[0x013D] : 0, t, b, wl, wr);
-      }
-      // `textbox=` reports what is on screen, so a dismissed box still parking the VM through its close
-      // ramp (CtSceneAdvance) reads 0 here, the same adjustment the render path makes.
-      int tbT = 0, tbI = 0, tb = fm->f.vm ? CtSceneTextbox(fm->f.vm, &tbT, &tbI) : 0;
-      if (tb && CtSceneTextboxUnparking(fm->f.vm)) tb = 0;
-      int tbc = fm->f.vm ? CtSceneTextboxChoice(fm->f.vm) : 0;
-      int prc = 0; if (fm->f.prio) for (size_t i = 0; i < (size_t)fm->f.W * fm->f.H; i++) prc += fm->f.prio[i];
-      // The lead's OAM priority as the player render draws it: its stored pair $0C00/$0C01 (the foot-tile rule is the
-      // fallback without a scene).
-      int tf0, bf0; footPrio(&fm->f.C, (int)fm->px, (int)fm->py, &tf0, &bf0);
-      if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) { const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
-        tf0 = (w7[0x0C00 + fm->pObj * 2] & 0x30) == 0x30; bf0 = (w7[0x0C01 + fm->pObj * 2] & 0x30) == 0x30; }
-      // CT_SOLIDLIVE: is the object-solid path still reached? --sweepsolid grades the decision;
-      // this pins that the engine gets there at all (see the liveness note in ct_vm.c).
-      if (fm->f.vm && getenv("CT_SOLIDLIVE")) { int g = 0, d = 0, n = CtSceneSolidLive(&g, &d);
-        printf("solidlive: scene %d entered=%d gated=%d reached=%d deflected=%d\n", fm->scene, n, g, n - g, d); }
-      int nmId = fm->f.vm ? CtSceneNaming(fm->f.vm) : -1;
-      printf("selftest: scene %d naming=%d name='%s'%s, %d NPCs, player (%d,%d) cam(%d,%d) f%d topF=%d botF=%d, textbox=%d idx=%d choice=%d sel=%d page=%d/%d reveal=%d fgpx=%d fgskip=%d -> %dx%d fnv32=%08X\n",
-             fm->scene, nmId, nmId >= 0 ? CtGetName(nmId) : "",
-             fm->haveFlags ? " [flags]" : "", fm->n - 1, (int)fm->px, (int)fm->py, fm->camx, fm->lastCamY, fm->pfac, tf0, bf0, tb, tbI, tbc, fm->choiceSel, fm->tbPage, fm->tbN, fm->tbReveal, prc, fm->fgSkipped, CAMW, CAMH, fnv);
-      // The lead's anim state at capture: the tile-mode side-channel $1D34 that C0/9E84's first arm
-      // reads (bit 2 = ladder, C0/9BDD), the $1680 mode it chose, and the assembly frame that reached
-      // the compositor, so the ladder climb ($1D34=04 -> mode $1B -> frames 68-6B) is gradable headlessly.
-      { int po_ = fm->f.vm ? CtScenePlayerObj(fm->f.vm) : -1; int f16 = (po_ >= 0) ? CtSceneMem7E(fm->f.vm)[0x1600 + po_ * 2] : -1;
-        printf("selftest: playeranim $1D34=%02X mode=%02X af=%d lead$1600=%02X\n", g_collRam[0x1D34], fm->pAnimMode, fm->pLastAf, f16 & 0xFF); }
-        // The party, read back: each follower's position/facing and the velocity ring's head + cursors
-        // ($01AB/$01AC/$01AD), which a whole-frame hash names neither of (party_follower_ring.md; op 0xDA's
-        // ring reset in ct_vm.c).
-        if (fm->f.vm) { const uint8_t* pw = CtSceneMem7E(fm->f.vm);
-          printf("selftest-party: ring=%02X/%02X/%02X", pw[0x01AB], pw[0x01AC], pw[0x01AD]);
-          for (int o = 0; o < CtSceneActorCount(fm->f.vm); o++) {
-            int md = CtSceneActorMode(fm->f.vm, o);
-            if (md != 1 && md != 2) continue;
-            int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-            printf(" fol%d=obj%d(%d,%d)f%d", md, o, ax, ay, fa);
-          }
-          printf("\n"); }
-      // CT_BAGDUMP: the shared inventory + the purse ($7E:2400 ids, $7E:2500 counts, C1/D005; $7E:2C53 the 24-bit LE gold,
-      // C1/D0A2): the output of the seven script opcodes that call $C1:8003 (0xC7/0xC9/0xCA/0xCB items, 0xCC/0xCD/0xCE
-      // gold; move.c CtVmItemFamily); famops counts the ops that ran.
-      // CT_OBJDUMP=<n>: per object, $7E:1600,X (facing) and $7E:1801,X / $7E:1881,X (tile x/y), obj*2 strided: what the
-      // face-toward ops 0xA8/0xA9 and the party-slot table $0197 produce.
-      if (fm->f.vm && getenv("CT_OBJDUMP")) {
-        const uint8_t* s7 = CtSceneMem7E(fm->f.vm);
-        int nobj = atoi(getenv("CT_OBJDUMP")); if (nobj <= 0 || nobj > 64) nobj = 8;
-        printf("objs:");
-        for (int k = 0; k < nobj; k++)
-          printf(" %d=f%d(%d,%d)", k, s7[0x1600 + k * 2], s7[0x1801 + k * 2], s7[0x1881 + k * 2]);
-        printf("  slots=%02X/%02X/%02X\n", s7[0x0197], s7[0x0199], s7[0x019B]);
-      }
-      costSig("end", fm->frameNo, 0);                    // (CT_COSTSIG: the run's last state, for a drive with no load)
-      if (fm->f.vm && getenv("CT_BAGDUMP")) {
-        extern int g_ctVmItemOps, g_ctVmPartyOps;  // src/ct_vm.c -- how many family ops actually ran
-        const uint8_t* s7 = CtSceneMem7E(fm->f.vm);
-        int nslot = atoi(getenv("CT_BAGDUMP")); if (nslot <= 0 || nslot > 32) nslot = 8;
-        printf("bag:");
-        for (int k = 0; k < nslot; k++) printf(" %02X:%02X", s7[0x2400 + k], s7[0x2500 + k]);
-        printf("  gold=%ld famops=%d\n", (long)(s7[0x2C53] | (s7[0x2C54] << 8) | ((long)s7[0x2C55] << 16)),
-               g_ctVmItemOps);
-        // ...and the other family's stores: the active roster $7E:2980-82, the reserve roster $7E:2983-88,
-        // and each active member's live HP/MP out of its $2600 sheet (+3/+0x3F = cur/max HP, +7/+9 = cur/max
-        // MP, 0x50 stride): what ops 0xF8/0xF9/0xFA (heal), 0xD0/0xD1 (roster) and 0xCF (has-character)
-        // move. partyops counts the ops that ran, as famops does for the bag.
-        printf("party: %02X%02X%02X res=%02X%02X%02X%02X%02X%02X",
-               s7[0x2980], s7[0x2981], s7[0x2982],
-               s7[0x2983], s7[0x2984], s7[0x2985], s7[0x2986], s7[0x2987], s7[0x2988]);
-        for (int q = 0; q < 3; q++) {
-          int pid = s7[0x2980 + q]; if (pid & 0x80) continue;
-          const uint8_t* sh = s7 + 0x2600 + (size_t)(pid & 7) * 0x50;
-          printf(" %d:%d/%d,%d/%d", pid & 7, sh[3] | (sh[4] << 8), sh[0x3F] | (sh[0x40] << 8),
-                 sh[7] | (sh[8] << 8), sh[9] | (sh[10] << 8));
-        }
-        printf("  partyops=%d\n", g_ctVmPartyOps);
-      }
-      if (fm->shot) { FILE* fp = fopen(fm->shot, "wb"); if (fp) { uint32_t w = CAMW, h = CAMH; fwrite(&w, 4, 1, fp); fwrite(&h, 4, 1, fp); fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); } }
-      if (dbg.tbTrace)
-        printf("tbtrace-sum: boxes=%d windows=%d reopen=%d\n", g_tbBoxes, g_tbWindows, g_tbReopen);
-      fm->running = 0;
+      fieldSelftestEnd(fm);   // the self-test's end (moved out of main() unchanged, D8)
     }
   }
   free(fm->fb); free(fm->sidx); free(fm->front); free(fm->pmask); free(fm->btWram); free(fm->menuFb);
@@ -15660,6 +15146,577 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// main()'s frame loop, the block under `if (fm->tbActive && fm->f.vm && fm->tbStr && fm->tbReveal <= fm->tbLimit && fm->mlBody)`: moved out unchanged (D8).
+static void fieldTextRevealFrame(FieldMain* fm) {
+  uint8_t* tw = CtSceneMem7E(fm->f.vm);
+  if (tw && tw[0x0129] == 6 && !CtSceneTextboxResumeArmed(fm->f.vm)) {   // (a pause's end, 2096, types from the next frame)
+    int pos = fm->isChoice ? fm->tbPageStart[fm->tbPage] : fm->tbLS[fm->tbLine], seen = 0;   // the source position of the
+    int end = fm->isChoice ? fm->tbPageEnd : fm->tbWinEnd;                            // next character to reveal
+    while (pos < end && seen < fm->tbReveal) {                            // TB_IND is the break
+      if (fm->tbStr[pos] != '\n' && !TB_PGBRK(fm->tbStr[pos]) && fm->tbStr[pos] != TB_IND) seen++;   // token's own
+      pos++; }                                                        // indent -- not a character
+    while (pos < end && (TB_PGBRK(fm->tbStr[pos]) || fm->tbStr[pos] == TB_IND)) pos++;
+    // A pause (`03 n`) costs its own iteration, as a break does: C0/216D's render stops on the code and C0/2176 -> 21A8
+    // takes the machine to state 7 for n * 15 frames. It is met where it stands in the text -- before a break that
+    // follows it, after one that precedes it (then 2126's head steps the line in the same iteration, below).
+    int tbPz = (fm->tbPauseNext < fm->tbNPause) ? fm->tbPausePos[fm->tbPauseNext] : 0x7FFFFFFF;
+    if (tbPz <= pos) {
+      CtSceneTextboxPause(fm->f.vm, fm->tbPauseArg[fm->tbPauseNext++]);
+    } else if (fm->tbReveal >= fm->tbLimit && !fm->tbMore && fm->tbAutoEnd) {
+      CtSceneTextboxPause(fm->f.vm, 0);                                  // `03 00`: 21AB -> 21D8, $0134 kept (2096 closes)
+    } else if (fm->tbReveal >= fm->tbLimit) {
+      // $0215 = the code the engine stopped on: non-zero while another page/line follows (C0/2024 reads exactly
+      // this to keep a decision's cursor from arming on a page that is not the last one -- which is why a two-page
+      // decision costs two presses). A window that ends on a page code says which one (0x0B waits for A; 0x0A,
+      // TB_AUTOPG, turns itself); one that ends full on a line code is 05 met on line 3 (21CB).
+      CtSceneTextboxRevealDone(fm->f.vm, !fm->tbMore ? 0x00 : fm->isChoice ? 0x0B
+                                    : fm->tbLB[fm->tbLast + 1] == 2 ? 0x0A : fm->tbLB[fm->tbLast + 1] ? 0x0B : 0x05);   // 21D8
+    } else if (pos < end && fm->tbStr[pos] == '\n' && fm->tbBreakAt != pos) {
+      fm->tbBreakAt = pos; fm->tbLineStepDue = 1;                             // the break's own iteration: no character
+      tw[0x0136] = 1;                                                // 21CB -> 21A3
+    } else {
+      if (fm->tbLineStepDue) {                                           // 2126's head, 215B: step the line cursor
+        CtSceneTextboxLineStep(fm->f.vm, 0x05);                          // (3 wraps to 0) and JSR C0/20B2 -- a fresh
+        fm->tbBufPos = -1; fm->tbBufN = 0; fm->tbLineStepDue = 0;                // line buffer
+      }
+      int cp = pos;                                                  // the character this iteration types
+      while (cp < end && (fm->tbStr[cp] == '\n' || TB_PGBRK(fm->tbStr[cp]) || fm->tbStr[cp] == TB_IND)) cp++;   // (past a paid break)
+      if (tbPz <= cp) {
+        CtSceneTextboxPause(fm->f.vm, fm->tbPauseArg[fm->tbPauseNext++]);        // a pause right after the break: no character
+      } else {
+        int ls = cp, lo = fm->isChoice ? fm->tbPageStart[fm->tbPage] : fm->tbLS[fm->tbLine], nv = 0;   // the buffer = this line so far
+        while (ls > lo && fm->tbStr[ls - 1] != '\n' && !TB_PGBRK(fm->tbStr[ls - 1])) ls--;
+        for (int q = ls; q <= cp && q < fm->tbStrLen; q++) if (fm->tbStr[q] != TB_IND) nv++;
+        fm->tbBufPos = ls; fm->tbBufN = nv;
+        tw[0x0136] = 1;                                              // 21A3
+        fm->tbReveal += 1;
+      }
+    }
+  }
+}
+
+// main()'s frame loop, the block under `if (fm->f.sd)`: moved out unchanged (D8).
+static void fieldPictureFrame(FieldMain* fm) {
+  int ringOn = fm->f.vm && !fm->inWorld && (!fm->menuPhase || fm->fieldHeld) && !fm->gameOver && fm->wideW <= CAMW;
+  if (fm->inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); }   // (another program's VRAM; the field menu's is the image's
+                                                         //  own: fieldRingMenuOpen, the menu block's FC4C mark)
+  int rb[3] = { 0x6000, 0x6800, 0x7000 }, rs[6] = { 0, 0, 0, 0, 0, 0 };
+  if (ringOn) {
+    const uint8_t* pg = CtSceneMem7E(fm->f.vm);
+    if (fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
+    for (int L = 0; L < 3; L++) {
+      rb[L] = pg[0x1D7C + L * 2] | (pg[0x1D7D + L * 2] << 8);
+      rs[L * 2] = (int16_t)(pg[0x1D87 + L * 4] | (pg[0x1D88 + L * 4] << 8)) - fm->sprDX;
+      rs[L * 2 + 1] = (int16_t)(pg[0x1D89 + L * 4] | (pg[0x1D8A + L * 4] << 8)) - fm->sprDY + 1 - fm->fillHold;
+      // (BG2 / BG3 by their OWN shown words where the HDMA set is the picture: a layer that did not step has no lag)
+      if (L && !fm->battlePhase) { int sw;
+        if (CtSceneShownCounter(fm->f.vm, pg, L, 0, &sw)) rs[L * 2] = sw;
+        if (CtSceneShownCounter(fm->f.vm, pg, L, 1, &sw)) rs[L * 2 + 1] = sw + 1 - fm->fillHold; }
+      if (fm->battlePhase && L) { rs[L * 2] += g_bDriftAdj[(L - 1) * 2]; rs[L * 2 + 1] += g_bDriftAdj[(L - 1) * 2 + 1]; }   // (the
+    }                                                                //   records' counters in a fight: above)
+  }
+  // ...and past the screen's edges as far as this frame's line records move a layer from its staged scroll (a fight's
+  // wave or shake, CtBattleArenaScrollDelta): those lines show the tilemap's cells there (scene.c RingOv mx / my).
+  int ringMargin = fm->battlePhase ? 0 : -1;                    // (-1: no fight -- scene.c's ringPad ends)
+  int ringL = 0, ringR = 0;                                  // (across, each side's own reach: x + d shows x)
+  if (ringOn && fm->battlePhase) {
+    static int16_t rd[CAMH * 4]; static uint8_t rr[CAMH];
+    CtBattleArenaScrollDelta(CtSceneMem7E(fm->f.vm), CAMH, rd, rr);
+    for (int y = 0; y < CAMH; y++)
+      for (int k = 0; k < 4; k++) {
+        if (!rr[y]) continue;                                // (not the HUD band's lines: the port draws those itself)
+        int a = rd[y * 4 + k] < 0 ? -rd[y * 4 + k] : rd[y * 4 + k];
+        if (a > ringMargin) ringMargin = a;
+        if (!(k & 1) && rd[y * 4 + k] > ringR) ringR = rd[y * 4 + k];
+        if (!(k & 1) && -rd[y * 4 + k] > ringL) ringL = -rd[y * 4 + k];
+      }
+  }
+  // The widescreen's fight (a mod): its sides draw the arena from the same canvas, so the margin past the view is kept
+  // only on the side a line moves the view towards -- the other side's cells are not on the screen, and there the
+  // tilemap holds columns it has not streamed for this camera (the bridge's far end at 087's shake, the Ice Sword's).
+  const int ringSides = fm->battlePhase && hostWideW() > CAMW;
+  if (getenv("CT_RINGDBG") && atoi(getenv("CT_RINGDBG")) >= 4) {   // (every frame: what the ring is handed)
+    printf("ringin: f%d on %d battle %d scroll %d,%d %d,%d %d,%d cam %d,%d margin %d canvas %dx%d\n", fm->frameNo, ringOn,
+           fm->battlePhase, rs[0], rs[1], rs[2], rs[3], rs[4], rs[5], fm->camx, fm->camy, ringMargin, fm->f.W, fm->f.H); fflush(stdout); }
+  g_ctRingLowKnown = g_lowKnown;
+  if (CtFieldSceneSetRing(fm->f.sd, g_fieldVram, g_ringKnown, rb, rs, fm->camx, fm->camy, ringOn, ringMargin,
+                          ringSides ? ringL : -1, ringSides ? ringR : -1)) {
+    fm->bgDirty = 1;
+    if (getenv("CT_RINGDBG")) { int rn[3]; CtFieldSceneRingCells(fm->f.sd, rn);
+      printf("ringov: f%d cells BG1 %d BG2 %d BG3 %d scroll %d,%d %d,%d %d,%d cam %d,%d\n", fm->frameNo, rn[0], rn[1], rn[2],
+             rs[0], rs[1], rs[2], rs[3], rs[4], rs[5], fm->camx, fm->camy);
+      if (atoi(getenv("CT_RINGDBG")) >= 2) {                     // ...and the first cells of each layer (3: all): col,row=word
+        const int kmax = atoi(getenv("CT_RINGDBG")) >= 3 ? 64 * 32 : 8;
+        for (int L = 0; L < 3; L++) { int c, r, wv;
+          for (int k = 0; k < kmax && CtFieldSceneRingCell(fm->f.sd, L, k, &c, &r, &wv); k++)
+            printf("%sBG%d %d,%d=%04X%s", k ? " " : "ringov:   ", L + 1, c, r, wv, (k == kmax - 1 || k == rn[L] - 1) ? "\n" : ""); } }
+      fflush(stdout); }                                          // (a pipe's buffer: the host may end before it fills)
+  }
+}
+
+// main()'s frame loop, the block under `if (fm->f.sd && fm->f.vm)`: moved out unchanged (D8).
+static void fieldBattleDriftFrame(FieldMain* fm) {
+  // Under a battle the field's page is the copy C0/0918 left at $7F:2000, which C0/2C41 drifts every frame (the
+  // arena's BG2 is the field's -- 0AD's starfield behind Flea); the live $0920-$1DFF is the battle's own.
+  const uint8_t* pg = CtSceneMem7E(fm->f.vm);
+  if (fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
+  int o2x, o2y, o3x, o3y; CtSceneLayerOffsetsOf(fm->f.vm, pg, &o2x, &o2y, &o3x, &o3y);
+  // ...and the picture's counters are the ones the fight's scroll records were filled from (CD/06B4), a step behind
+  // the live ones: the drift runs after the fill in the same NMI (battle_effects.c CtBattleArenaFillWords).
+  g_bDriftAdj[0] = g_bDriftAdj[1] = g_bDriftAdj[2] = g_bDriftAdj[3] = 0;
+  if (fm->battlePhase && g_battleObjSaved) {
+    const uint8_t* m7 = CtSceneMem7E(fm->f.vm); const uint8_t* fw = CtBattleArenaFillWords(m7);
+    if (fw) for (int k = 0; k < 4; k++)                              // BG2 x, y, BG3 x, y
+      g_bDriftAdj[k] = (int16_t)((fw[4 + k * 2] | (fw[5 + k * 2] << 8)) - (m7[0x2C74 + k * 2] | (m7[0x2C75 + k * 2] << 8)));
+    o2x += g_bDriftAdj[0]; o2y += g_bDriftAdj[1]; o3x += g_bDriftAdj[2]; o3y += g_bDriftAdj[3];
+  }
+  if (!fm->battlePhase) o2y += fieldWideBg2Dy();     // (the widescreen's sky offset, a mod: fieldWideBg2Dy)
+  // BG3's scroll is HDMA channel 3's, a line at a time (FD/C1EE: DMAP 43 on $2111, the table $7F:1085 or $7F:133D by
+  // $0153; FD/C2C1 builds it). A room with the window wave ($1DF9: loc 0F6, loc 1D0) gives each line its own scroll:
+  // picture row r shows transfer r - 1, and an open text box's lines ($14FC / $1504) take no shift.
+  // field_bg3_wave_and_obj_under_bg.md.
+  g_bg3RowOn = 0;
+  // Under a fight's boot the tables are still the field's: the fight's NMI and IRQ come on the module's third tick
+  // (battle.c battleFightNmiOn; D1/F1B0), and until then the field's NMI C0/EA63 runs FD/C1EE on the set $0153 names.
+  // The page ($1D87-$1D92) is C0/0918's copy. field_bg3_wave_and_obj_under_bg.md.
+  const uint8_t* rw = CtSceneMem7E(fm->f.vm);
+  if ((!fm->battlePhase || !CtBattleFightNmiOn(&fm->liveHost)) && (rw[0x0128] & 0x08)) {
+    static HdmaHeld ch3[CAMH];
+    fieldHdmaWalk(rw + 0x10000, (rw[0x0153] & 0x0F) ? 0x133D : 0x1085, 4, ch3, CAMH);
+    int h0 = ch3[0].b[0] | (ch3[0].b[1] << 8), v0 = ch3[0].b[2] | (ch3[0].b[3] << 8), wave = 0;
+    for (int r = 0; r < CAMH; r++) {
+      int rr = r ? r - 1 : 0;                          // picture row r shows the transfer before it (above)
+      int hr = ch3[rr].b[0] | (ch3[rr].b[1] << 8), vr = ch3[rr].b[2] | (ch3[rr].b[3] << 8);
+      g_bg3RowDx[r] = (int16_t)(vr == v0 ? hr - h0 : 0);
+      if (vr == v0 && hr != h0) wave = 1;
+    }
+    if (wave) {
+      // (the counters' offsets as the page has them: a fight's fill-word step, g_bDriftAdj, is not the camera's)
+      int cxp = (int16_t)(pg[0x1D8F] | (pg[0x1D90] << 8)) - (o3x - g_bDriftAdj[2]), cyp = (int16_t)(pg[0x1D91] | (pg[0x1D92] << 8)) - (o3y - g_bDriftAdj[3]);
+      // ...that camera as the picture shows it: BG1's word in the set on screen ($7F:1508 / 150A, set B +4), as the
+      // crop below takes it -- a main loop parked before C0/00C7 keeps the last set while the live camera stepped.
+      // MEASURED on the rule's cartridge, playthrough leg 122 (f69967-f69986, `$0153` held 00): `$1D89` = 0011
+      // live against `$7F:150A` = 0010 shown; the port's BG3 sat on the live camera, a line off the crop (12512 px).
+      if (!(rw[0x0153] & 0x80)) {
+        unsigned t = (rw[0x0153] & 0x01) ? 4 : 0;
+        cxp -= (int16_t)((pg[0x1D87] | (pg[0x1D88] << 8)) - (rw[0x11508 + t] | (rw[0x11509 + t] << 8)));
+        cyp -= (int16_t)((pg[0x1D89] | (pg[0x1D8A] << 8)) - (rw[0x1150A + t] | (rw[0x1150B + t] << 8)));
+      }
+      o3x = (int16_t)h0 - cxp; o3y = (int16_t)v0 - cyp;   // (the camera in the canvas's pixels, as the counters' offsets had it)
+      g_bg3RowOn = 1; g_bg3RowY0 = cyp;
+    }
+  }
+  fm->layerMoved = CtFieldSceneSetLayerOffsets(fm->f.sd, o2x, o2y, o3x, o3y, pg[0x1D35]);
+  if (CtFieldSceneSetBg3Rows(fm->f.sd, g_bg3RowOn ? g_bg3RowDx : NULL, g_bg3RowOn ? CAMH : 0, g_bg3RowY0)) fm->layerMoved = 1;
+  // BG2's scroll is HDMA channel 2's (FD/C1EE: DMAP 43 on $210F, the table $7F:102E or $7F:12E6 by `$0153`). With
+  // `$1DFD` set (C0/21E1's entry 0C alone, C0/2675) FD/C2C1 gives it the window wave's runs and each line has its own
+  // scroll (scene.c CtFieldSceneSetBg2Lines): picture row r shows the table's line r, the tilemap's line VOFS + 1 + r.
+  // NOT DRAWN: the same table over a tilemap 64 rows tall (BG2SC bit 1), a limit of the drawer. field_hdma_tables.md.
+  { static int16_t l2h[CAMH], l2v[CAMH]; int lines = 0;
+    const int bg2sc = fm->battlePhase ? 0x01 : CtVmHdmaAhead(pg, 0x14F1);   // (ct_vm.c: BG2SC as this picture's lines read it; a fight's `pg` is its own page: no $7F there)
+    if (!fm->battlePhase && (pg[0x0128] & 0x04)) {
+      static HdmaHeld ch2[CAMH];
+      fieldHdmaWalk(pg + 0x10000, (pg[0x0153] & 0x0F) ? 0x12E6 : 0x102E, 4, ch2, CAMH);
+      for (int r = 0; r < CAMH; r++) {
+        l2h[r] = (int16_t)(ch2[r].b[0] | (ch2[r].b[1] << 8));
+        l2v[r] = (int16_t)((ch2[r].b[2] | (ch2[r].b[3] << 8)) + 1);
+        if (l2h[r] != l2h[0] || l2v[r] != l2v[0]) lines = 1;
+      }
+      if (lines && (bg2sc & 0x02)) {
+        static int said = 0;
+        if (!said) { said = 1; fprintf(stderr, "bg2lines: BG2SC=%02X with a per-line BG2 scroll -- a tilemap 64 rows tall, drawn with one scroll\n", bg2sc); }
+        lines = 0;
+      }
+    }
+    if (CtFieldSceneSetBg2Lines(fm->f.sd, lines ? l2h : NULL, lines ? l2v : NULL, (bg2sc & 0x03) == 0)) fm->layerMoved = 1;
+  }
+}
+
+// main()'s frame loop, the block under `if (!fm->selftest && !fm->f.vm)`: moved out unchanged (D8).
+static void fieldDebugMenuKeys(FieldMain* fm) {
+  const Uint8* dks2 = SDL_GetKeyboardState(NULL);
+  int f5b = dks2[SDL_SCANCODE_F5];
+  if (f5b && !fm->prevF5) {
+    uint8_t* hs = CtWramSys(fieldWram());
+    uint8_t* hg = CtWramGlb(fieldWram());
+    int n = fieldDebugNextCapture();
+    char nw[64], ns[64]; snprintf(nw, sizeof nw, "ct_debug_%03d.wram", n); snprintf(ns, sizeof ns, "ct_debug_%03d.srm", n);
+    const char* wpaths[2] = { nw, "ct_debug.wram" };                // numbered, then the latest
+    const char* spaths[2] = { ns, "ct_debug.srm" };
+    for (int k = 0; k < 2; k++) {
+      FILE* wf = fopen(wpaths[k], "wb");
+      if (wf) { uint8_t* z = (uint8_t*)calloc(1, 0x10000);
+        fwrite(hs, 1, 0x10000, wf);
+        if (z) { memcpy(z, hg, 0x200); fwrite(z, 1, 0x10000, wf); free(z); }
+        fclose(wf); }
+      FILE* sf = fopen(spaths[k], "wb");
+      if (sf) { fwrite(fieldSram(), 1, CT_SRAM_BYTES, sf); fclose(sf); }
+    }
+    fieldDebugLogCapture(n, "world", fm->frameNo, hs, 0, 0);
+    fprintf(stderr, "[debug] F5: no scene (overworld/menu) -> wrote %s (128K) + %s (8K), and ct_debug.wram/.srm; "
+                    "logged in ct_debug_log.txt; replay with --menutest %s\n", nw, ns, nw);
+  }
+  // F9 from the world: ct_debug.state is a scene's, so enter its location the way an overworld entry does (at once,
+  // the destination's own spawn) and restore it when the entry ends -- the field's F9 above, pendStateLoc.
+  int f9b = dks2[SDL_SCANCODE_F9];
+  if (f9b && !fm->prevF9) {
+    int sl = CtSceneStateLoc("ct_debug.state", NULL);
+    if (sl < 0) fprintf(stderr, "[debug] F9: no/invalid ct_debug.state\n");
+    else if (!fm->inWorld || fm->menuPhase || fm->fade || fm->pendKind)
+      fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X -- only from the open overworld, press again\n", sl);
+    else {
+      fm->pendKind = 3; fm->pendDest = sl; fm->pendX = -1; fm->pendY = -1; fm->pendTileX = fm->pendTileY = -1; fm->pendFac = 0; fm->pendHasFlags = 0;
+      fm->fade = 1; fm->fadeBri = 0; g_arrivalFromSpawn = 1; fm->pendStateLoc = sl;
+      fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X (scene %d) -- entering it, then restoring\n", sl, sl);
+    }
+  }
+  fm->prevF5 = f5b; fm->prevF9 = f9b;
+}
+
+// main()'s frame loop, the block under `if (fm->gwPhase && !fm->rebootReq)`: moved out unchanged (D8).
+static void fieldGateWarpFrame(FieldMain* fm) {
+  uint8_t* gw = CtWramSys(fieldWram());
+  fm->fade = 0;                                   // the field's own transition machine is not running
+  // C0/3FBB-3FD1, the op's own fade before the jump, is the block above (ffPro): the warp starts on the frame after
+  // the jump's, like a $C3 sequence.
+  if (fm->gwPhase == 1) {
+    if (fm->ffGo) {
+      fm->fadeBri = 0;
+      fm->gwPhase = 2; fm->gwCtr = 0;
+      // The warp runs native (src/seq_gwarp.c, gate_warp_fd_family.md sec. 11) from C0/3FD3's quiesce to the `JML
+      // $C0:0000` that ends it, over a copy of the field's WRAM (its image is what the reboot gets), its picture
+      // through g_stagePic. It never talks to the SPC. CT_GWARP_FLOWONLY=1 keeps the flow-only machine below.
+      long xrl = 0; const uint8_t* xrb = CtBattleRom(&xrl);
+      if (xrb && gw && !getenv("CT_GWARP_FLOWONLY")) {
+        memcpy(g_gwWram, gw, sizeof g_gwWram);
+        stagePicOpen();
+        for (int ci = 0; ci < 0x100; ci++)
+          g_stagePic.p.cgram[ci] = (uint16_t)(gw[0x2200 + 2 * ci] | (gw[0x2201 + 2 * ci] << 8));
+        if (CtGwarpOpen(&g_gwarp, g_gwWram, (uint8_t)fm->gwOp, &g_stagePic, xrb, xrl) == 0) {
+          fm->gwN = &g_gwarp;
+          printf("gatewarp: the native program takes over at f%d (JML $FD:%04X)\n", fm->frameNo,
+                 fm->gwOp == 0x80 ? 0xFFF1 : fm->gwOp == 0x81 ? 0xFFEB : fm->gwOp == 0x82 ? 0xFFE8 : 0xFFE5);
+          fm->gwPhase = 3; fm->gwNState = 0; fm->gwOpenF = fm->frameNo;
+        }
+      }
+      if (!fm->gwN && gw) memcpy(gw + 0x10000 + 0x74B3, gw + 0x10000, 0x200);   // FD/EAA6, inside DB97's setup
+    }
+  } else if (fm->gwPhase == 3) {                  // the native warp: its exit (`JML $C0:0000`) is taken in its own frame,
+    fm->fadeBri = 0;                              //   after the picture (below, with the native stages' END)
+  } else {                                    // the setup, then the effect's own NMI loop
+    fm->fadeBri = 0;
+    fm->gwCtr++;
+    int c = fm->gwCtr - fm->GW_SETUP;                 // < 0 = still in FD/DB97; >= 0 = the counter $051B
+    if (c >= 0 && gw) { gw[0x051B] = (uint8_t)c; gw[0x051C] = (uint8_t)(c >> 8); }   // (flow only: black)
+    if (c >= fm->gwLoop) {                        // FD/EAC8 blank, FD/EAB7 restore, JML $C0:0000
+      if (gw) memcpy(gw + 0x10000, gw + 0x10000 + 0x74B3, 0x200);
+      CtSceneGateWarpDone(fm->f.vm); fm->gwPhase = 0; fm->rebootReq = 1; fm->stageExit = 1;
+      printf("gatewarp: op-0xFF %02X ran %d frames -> JML C0:0000\n", fm->gwOp, fm->gwCtr);
+    }
+  }
+}
+
+// main()'s frame loop, the block under `if (fm->playScript)`: moved out unchanged (D8).
+static void fieldPlayScriptFrame(FieldMain* fm) {
+  static const char* pp = NULL;        // cursor into the script
+  static int st = -1;                  // -1 = not started
+  static int tgx = 0, tgy = 0, argn = 0, stepFrames = 0, stall = 0, bestD = 1 << 30, done = 0;
+  static char op = 0;
+  if (st < 0) { pp = fm->playScript; st = 0; }
+  if (!done && st == 0) {                                   // ---- parse the next step
+    while (*pp == ' ' || *pp == ';' || *pp == ',') pp++;
+    if (!*pp) { done = 1; fprintf(stderr, "play: script complete at f%d\n", fm->frameNo); }
+    else {
+      op = *pp++;
+      if (op == 'g') {                                      // goto:TX,TY
+        while (*pp && *pp != ':') pp++; if (*pp == ':') pp++;
+        tgx = (int)strtol(pp, (char**)&pp, 10); if (*pp == ',') pp++;
+        tgy = (int)strtol(pp, (char**)&pp, 10);
+      } else {
+        while (*pp && *pp != ':' && *pp != ';' && *pp != ',') pp++;   // skip the rest of the word
+        argn = (*pp == ':') ? (pp++, (int)strtol(pp, (char**)&pp, 10)) : 1;
+      }
+      stepFrames = 0; stall = 0; bestD = 1 << 30; st = 1;
+      if (op == 'g') fprintf(stderr, "play: f%d goto (%d,%d) from (%d,%d)%s\n",
+                             fm->frameNo, tgx, tgy, fm->drvCx, fm->drvCy, fm->inWorld ? " [ow 8px cells]" : "");
+    }
+  }
+  if (!done && st == 1) {                                   // ---- run the current step
+    stepFrames++;
+    if (op == 'g') {
+      int cx = fm->drvCx, cy = fm->drvCy;
+      int ddx = tgx - cx, ddy = tgy - cy, d = (ddx < 0 ? -ddx : ddx) + (ddy < 0 ? -ddy : ddy);
+      if (d == 0) { fprintf(stderr, "play: f%d goto (%d,%d) OK in %df\n", fm->frameNo, tgx, tgy, stepFrames); st = 0; }
+      else {
+        if (d < bestD) { bestD = d; stall = 0; } else stall++;
+        // dominant axis first, and swap when this axis has been refused for a while
+        int useX = (ddx ? ((ddy == 0) || ((stall / 12) & 1) == 0) : 0);
+        if (useX) fm->wsDx = ddx > 0 ? 1 : -1; else if (ddy) fm->wsDy = ddy > 0 ? 1 : -1; else fm->wsDx = ddx > 0 ? 1 : -1;
+        if (stall > 90) {
+          fprintf(stderr, "play: f%d goto (%d,%d) FAILED -- stuck at (%d,%d), %d tiles away, %df with no "
+                          "progress. Run with CT_DRIVEDBG=1 to see whether the move is refused by the "
+                          "gate or by collision.\n", fm->frameNo, tgx, tgy, cx, cy, d, stall);
+          done = 1;
+        }
+      }
+    } else if (op == 'a') {
+      if ((stepFrames % 8) == 1) fm->talkPressed = 1;
+      if (stepFrames >= argn * 8) { fprintf(stderr, "play: f%d a x%d done\n", fm->frameNo, argn); st = 0; }
+    } else if (op == 'w') {
+      if (stepFrames >= argn) { st = 0; }
+    } else if (op == 'u' || op == 'd' || op == 'l' || op == 'r') {
+      if (op == 'u') fm->wsDy = -1; else if (op == 'd') fm->wsDy = 1;
+      else if (op == 'l') fm->wsDx = -1; else fm->wsDx = 1;
+      if (stepFrames >= argn) st = 0;
+    } else if (op == 'b' || op == 's' || op == 'm') {
+      // b = B (backspace/cancel), s = Start (accept), m = X (open the menu). One press, on the step's first
+      // frame; the step then burns its remaining frames, so `b:1; b:1; b:1` is three presses on three
+      // consecutive frames, as a throttle test needs ('a' spaces its presses by 8).
+      if (stepFrames == 1) { if (op == 'b') fm->wsB = 1; else if (op == 's') fm->wsStart = 1; else fm->wsMenu = 1; }
+      if (stepFrames >= argn) st = 0;
+    } else { fprintf(stderr, "play: f%d UNKNOWN step '%c' -- script stopped\n", fm->frameNo, op); done = 1; }
+  }
+}
+
+// main()'s frame loop, the block under `if (!fm->selftest && fm->f.vm)`: moved out unchanged (D8).
+static void fieldDebugSaveKeys(FieldMain* fm) {
+  const Uint8* dks = SDL_GetKeyboardState(NULL);
+  int f5 = dks[SDL_SCANCODE_F5], f9 = dks[SDL_SCANCODE_F9];
+  { const char* dk = getenv("CT_DEBUG_KEYS");                       // (test) "f5@N,f9@M": the key held on frame N
+    for (const char* q = dk; q && *q; ) {
+      int key = 0, at = -1;
+      if (sscanf(q, "f%d@%d", &key, &at) == 2 && at == fm->frameNo) { if (key == 5) f5 = 1; else if (key == 9) f9 = 1; }
+      q = strchr(q, ','); if (q) q++; } }
+  if (f5 && !fm->prevF5) {
+    double plr[4] = { fm->px, fm->py, (double)fm->pz, (double)fm->pfac };
+    int n = fieldDebugNextCapture();
+    char np[64]; snprintf(np, sizeof np, "ct_debug_%03d.state", n);
+    int ok = fieldStateSave(fm->f.vm, np, plr);
+    fieldStateSave(fm->f.vm, "ct_debug.state", plr);                  // the latest, for F9
+    if (ok) { fieldDebugLogCapture(n, "scene", fm->frameNo, CtSceneMem7E(fm->f.vm), fm->px, fm->py); hostDebugPictures(n); }
+    if (ok && g_fieldAudio) {                                       // ...and the SPC of the same moment (F9's music)
+      char na[72]; snprintf(na, sizeof na, "%s.apu", np);
+      CtAudioSaveState(g_fieldAudio, na); CtAudioSaveState(g_fieldAudio, "ct_debug.state.apu"); }
+    fprintf(stderr, ok ? "[debug] F5: saved %s (+ _frame/_screen.ppm; and ct_debug.state); logged in ct_debug_log.txt\n"
+                       : "[debug] F5: SAVE FAILED (%s)\n", np);
+  }
+  // A snapshot from another scene: the restore is same-scene only (the VM's static scene data must be the one it was
+  // taken over), so F9 first walks to the snapshot's location ($0100 of its image) through the door path -- at black,
+  // the destination's own spawn -- and restores once that entry has finished, as if F9 were pressed there.
+  int f9Now = f9 && !fm->prevF9;
+  if (f9Now) {
+    int sl = CtSceneStateLoc("ct_debug.state", NULL);
+    if (sl >= 0 && sl != fm->scene) {
+      f9Now = 0;
+      if (!fm->fade && !fm->pendKind) {
+        fm->pendKind = 1; fm->pendDest = sl; fm->pendX = -1; fm->pendY = -1; fm->pendTileX = fm->pendTileY = -1; fm->pendFac = 0; fm->pendHasFlags = 0;
+        fm->fade = 1; fm->fadeBri = 0; g_arrivalFromSpawn = 1; fm->pendStateLoc = sl;
+        fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X (scene %d) -- entering it, then restoring\n", sl, sl);
+      } else fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X -- not during a transition, press again\n", sl);
+    }
+  }
+  if (fm->pendStateLoc >= 0 && !fm->fade && !fm->pendKind) {
+    if (fm->scene == fm->pendStateLoc) f9Now = 1;
+    else fprintf(stderr, "[debug] F9: the entry ended in scene %d, not loc %03X -- nothing restored\n", fm->scene, fm->pendStateLoc);
+    fm->pendStateLoc = -1;
+  }
+  if (f9Now) {
+    double plr[4]; int r = fieldStateLoad(fm->f.vm, "ct_debug.state", plr);
+    if (r) fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "F9");
+    // The sound processor goes back with the WRAM: the restored WRAM holds the CPU's side of the APU protocol (the
+    // token it echoes, the song it believes is loaded), so against an SPC that kept running every later handshake
+    // would be out of step. A snapshot without the .apu sidecar restores without it.
+    if (r && g_fieldAudio && !CtAudioLoadState(g_fieldAudio, "ct_debug.state.apu"))
+      fprintf(stderr, "[debug] F9: no ct_debug.state.apu -- the SPC keeps running as it was (the music may break)\n");
+    if (r == 2) { fm->px = plr[0]; fm->py = plr[1]; fm->pz = (int)plr[2]; fm->pfac = (int)plr[3];
+      fprintf(stderr, "[debug] F9: loaded ct_debug.state -> (%.0f,%.0f)\n", fm->px, fm->py); }
+    else if (r == 1) {                                    // old snapshot (VM only): resync + derive Z
+      int pl, sp, ax, ay, fa;                                   // (the lead object, resolved here:
+      CtSceneActor(fm->f.vm, CtScenePlayerObj(fm->f.vm), &pl, &sp, &ax, &ay, &fa);   //  this block runs
+                                                                //  ahead of the field path's pObj)
+      fm->px = ax; fm->py = ay; fm->pfac = fa;
+      fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
+      fprintf(stderr, "[debug] F9: loaded ct_debug.state (VM only) -> (%d,%d)\n", ax, ay);
+    } else fprintf(stderr, "[debug] F9: no/invalid ct_debug.state\n");
+  }
+  fm->prevF5 = f5; fm->prevF9 = f9;
+}
+
+// main()'s frame loop, the block under `if (fm->wideW > CAMW)`: moved out unchanged (D8).
+static void fieldWideSides(FieldMain* fm) {
+  int wm0, wm1; fieldWideMask(&fm->f, fm->wideW, &wm0, &wm1);
+  const FieldWideExtPic* wext = fieldWideExtPic(&fm->f);   // (the Steam margins, a mod: they take the room's edge back)
+  // A room as wide as its map (fieldWideMask: it wraps) keeps the map going where the margins draw nothing: their
+  // pixels go over it, as over the black of a room inside a larger map.
+  const int wrapRoom = wm0 < -(1 << 29);
+  if (wext) { wm0 = fm->f.mx0; wm1 = fm->f.mx1; }
+  static CtSceneLayers beyondL; int det = 0;     // (past the edge: the layers scrolling on their own -- fieldBeyondPixel)
+  if (wm0 > -(1 << 29) && fm->f.sd && (det = fieldBeyondLayers()) != 0 &&
+      !CtFieldSceneLayers(fm->f.sd, &beyondL)) det = 0;
+  int haveL = wext && fm->f.sd && CtFieldSceneLayers(fm->f.sd, &beyondL);   // (the room's layers under / over the margins)
+  int wextL = haveL && (fieldBeyondLayers() & 4);   // (the room's BG3 over the margins when it scrolls on its own: fieldWideExtBg3)
+  // (each side's: without the margins drawn, a side the Steam release draws over has none -- fieldSteamCovers)
+  int detL = det, detR = det;
+  if (!wext) { int cv = fieldSteamCovers(fm->f.loc); if (cv & 1) detL = 0; if (cv & 2) detR = 0; }
+  // (...and with them drawn, such a side has none past their own columns: a 16:9 side ends inside them, a 21:9 one
+  //  goes past them)
+  int cutL = -(1 << 30), cutR = 1 << 30; g_wideCut = 0;
+  if (wext) { int cv = fieldSteamCovers(fm->f.loc), lo, hi; fieldWideExtCols(wext, &lo, &hi);
+              if (cv & 1) { g_wideCut |= 1; cutL = lo; }
+              if (cv & 2) { g_wideCut |= 2; cutR = hi; } }
+  g_wideCutL = cutL; g_wideCutR = cutR;
+  g_wideBeyond = detL | (detR << 8);
+  for (int y = 0; y < fm->ch; y++)
+    for (int x = 0; x < fm->wideW; x++) {
+      if (x == fm->wideX) x += CAMW;
+      if (x >= fm->wideW) break;
+      int ux = fm->camx + x;
+      if (ux >= wm0 && ux < wm1) continue;
+      uint8_t* d = fm->fb + ((size_t)y * fm->wideW + x) * 3;
+      uint8_t ext[3]; int el = wext ? fieldWideExtPixel(wext, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y, !(det & 2), ext) : 0;
+      if (el && wext->fill) {                      // a fill: the room's own continuation first (FieldWideExtPic)
+        if (wrapRoom) continue;
+        if (det) { uint8_t bp[3]; int b = fieldBeyondPixel(&beyondL, det, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, bp);
+                   if (b) { memcpy(d, bp, 3); fm->mot->own[y * fm->wideW + x] = (uint8_t)(b == 2 ? CT_MOT_BG2 : b == 4 ? CT_MOT_BG3 : CT_MOT_BG1); continue; } }
+      }
+      if (el) {                                    // a sprite stands over the margins' low layer, under the high one
+        int own = fm->mot->own[y * fm->wideW + x];
+        if ((own & 0x7F) >= CT_MOT_SPR && ((el & 9) || (own & CT_MOT_FRONT))) continue;
+        memcpy(d, ext, 3);
+        if (wextL) fieldWideExtBg3(&beyondL, ux, fm->camy + y, fm->mot->o3x, fm->mot->o3y, d);
+        fm->mot->own[y * fm->wideW + x] = CT_MOT_FIXED; fm->mot->world[y * fm->wideW + x] = (el & 8) ? 2 : 1; continue;
+      }
+      if (wrapRoom) continue;                      // (the map wrapping, as the composition drew it)
+      const int detS = ux < wm0 ? (ux < cutL ? 0 : detL) : (ux >= cutR ? 0 : detR);
+      if (detS) { int b = fieldBeyondPixel(&beyondL, detS, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, d);
+                 fm->mot->own[y * fm->wideW + x] = (uint8_t)(b == 2 ? CT_MOT_BG2 : b == 4 ? CT_MOT_BG3 : CT_MOT_BG1); }
+      // (past the margins' own columns, the room's end: black, since the room's BG2 going on there would show the
+      //  room's other end)
+      else if (wext && fieldWideExtInCols(wext, ux)) {   // (under the margins where they draw nothing: the room's BG2 going on,
+        int b = haveL ? fieldBeyondPixel(&beyondL, 2, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, d) : 0;   //  else
+        if (!b) fieldBackdropRgb(d);                //  the backdrop. The frames between take the BG2 pixel at BG2's
+        //  place at t and the backdrop where it is)
+        fm->mot->own[y * fm->wideW + x] = CT_MOT_FIXED; fm->mot->world[y * fm->wideW + x] = b ? 2 : 0;
+      }
+      else { memset(d, 0, 3); fm->mot->own[y * fm->wideW + x] = CT_MOT_BG1; }
+    }
+  fm->mot->mx0 = wrapRoom ? -(1 << 30) : wm0; fm->mot->mx1 = wrapRoom ? 1 << 30 : wm1;   // (the frames between: no edge in a
+                                                                                    //  wrapping room, the margins fixed)
+  for (int y = 0; y < fm->ch; y++) memcpy(fm->fbView + (size_t)y * CAMW * 3, fm->fb + ((size_t)y * fm->wideW + fm->wideX) * 3, (size_t)CAMW * 3);
+  fm->fb = fm->fbView; fm->camx += fm->wideX;
+}
+
+// main()'s frame loop, the block under `if (fm->selftest && !fm->worldTest && fm->frameNo >= fm->selftestFrames)`: moved out unchanged (D8).
+static void fieldSelftestEnd(FieldMain* fm) {
+  if (getenv("CT_MENUSFX_COUNT")) {                  // one summary, at the end -- see the tallies' note
+    printf("menusfx-count: %d post(s) from %d row change(s)\n", g_menuSfxPosts, g_menuSfxMoves);
+    if (g_nameSfxSeen) {                             // the naming screen's own tally, on its own line:
+      printf("namesfx-count: %d post(s) from %d event(s), %d silent\n",   // posts / sounding events /
+             g_nameSfxPosts, g_nameSfxEvents, g_nameSfxSilent);           // deliberate ROM silences
+      // A reject does not close the screen (C2/E231 BNE ->E22B RTS), so whether the modal is still
+      // up at the last frame is the reject's other half, pinned with the sound.
+      if (fm->nameId >= 0)
+        printf("namesfx-open: screen STILL OPEN at the last frame, committed name '%s'\n",
+               CtGetName(fm->nameId));
+    }
+    if (g_mnSfxSeen)                                   // a run that closed the menu ends here instead
+      printf("menusfx-menu-count: %d post(s) from %d event(s), %d silent\n",
+             g_mnSfxPosts, g_mnSfxEvents, g_mnSfxSilent);
+  }
+  uint32_t fnv = 2166136261u; for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fnv = (fnv ^ fm->fb[i]) * 16777619u;
+  { // The V-IRQ blank's own signature (field_irq_blank.md): lines 211..223 black, line 210 not, so a
+    // check can pin the line, which a whole-frame hash cannot name.
+    int blk = 1, nb210 = 0;
+    for (size_t k = (size_t)211 * CAMW * 3; k < (size_t)CAMH * CAMW * 3; k++) if (fm->fb[k]) { blk = 0; break; }
+    for (size_t k = (size_t)210 * CAMW * 3; k < (size_t)211 * CAMW * 3; k++) if (fm->fb[k]) { nb210 = 1; break; }
+    printf("selftest: irqblank rows211-223=%s row210=%s\n", blk ? "black" : "DRAWN", nb210 ? "drawn" : "BLACK");
+  }
+  { const uint8_t* iw = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;   // the iris: its bytes and the window the host clips with
+    int t = -1, b = -1, wl = 0, wr = -1;
+    for (int y = 0; g_bgWinOn && y < CAMH; y++) if (g_bgWinL[y] <= g_bgWinR[y]) { if (t < 0) t = y; b = y;
+      if (g_bgWinR[y] - g_bgWinL[y] > wr - wl) { wl = g_bgWinL[y]; wr = g_bgWinR[y]; } }
+    printf("selftest: iris on=%d state=%d $013A-$013D=%02X %02X %02X %02X rows %d..%d widest %d..%d\n", g_bgWinOn,
+           iw ? iw[0x0139] : -1, iw ? iw[0x013A] : 0, iw ? iw[0x013B] : 0, iw ? iw[0x013C] : 0, iw ? iw[0x013D] : 0, t, b, wl, wr);
+  }
+  // `textbox=` reports what is on screen, so a dismissed box still parking the VM through its close
+  // ramp (CtSceneAdvance) reads 0 here, the same adjustment the render path makes.
+  int tbT = 0, tbI = 0, tb = fm->f.vm ? CtSceneTextbox(fm->f.vm, &tbT, &tbI) : 0;
+  if (tb && CtSceneTextboxUnparking(fm->f.vm)) tb = 0;
+  int tbc = fm->f.vm ? CtSceneTextboxChoice(fm->f.vm) : 0;
+  int prc = 0; if (fm->f.prio) for (size_t i = 0; i < (size_t)fm->f.W * fm->f.H; i++) prc += fm->f.prio[i];
+  // The lead's OAM priority as the player render draws it: its stored pair $0C00/$0C01 (the foot-tile rule is the
+  // fallback without a scene).
+  int tf0, bf0; footPrio(&fm->f.C, (int)fm->px, (int)fm->py, &tf0, &bf0);
+  if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) { const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
+    tf0 = (w7[0x0C00 + fm->pObj * 2] & 0x30) == 0x30; bf0 = (w7[0x0C01 + fm->pObj * 2] & 0x30) == 0x30; }
+  // CT_SOLIDLIVE: is the object-solid path still reached? --sweepsolid grades the decision;
+  // this pins that the engine gets there at all (see the liveness note in ct_vm.c).
+  if (fm->f.vm && getenv("CT_SOLIDLIVE")) { int g = 0, d = 0, n = CtSceneSolidLive(&g, &d);
+    printf("solidlive: scene %d entered=%d gated=%d reached=%d deflected=%d\n", fm->scene, n, g, n - g, d); }
+  int nmId = fm->f.vm ? CtSceneNaming(fm->f.vm) : -1;
+  printf("selftest: scene %d naming=%d name='%s'%s, %d NPCs, player (%d,%d) cam(%d,%d) f%d topF=%d botF=%d, textbox=%d idx=%d choice=%d sel=%d page=%d/%d reveal=%d fgpx=%d fgskip=%d -> %dx%d fnv32=%08X\n",
+         fm->scene, nmId, nmId >= 0 ? CtGetName(nmId) : "",
+         fm->haveFlags ? " [flags]" : "", fm->n - 1, (int)fm->px, (int)fm->py, fm->camx, fm->lastCamY, fm->pfac, tf0, bf0, tb, tbI, tbc, fm->choiceSel, fm->tbPage, fm->tbN, fm->tbReveal, prc, fm->fgSkipped, CAMW, CAMH, fnv);
+  // The lead's anim state at capture: the tile-mode side-channel $1D34 that C0/9E84's first arm
+  // reads (bit 2 = ladder, C0/9BDD), the $1680 mode it chose, and the assembly frame that reached
+  // the compositor, so the ladder climb ($1D34=04 -> mode $1B -> frames 68-6B) is gradable headlessly.
+  { int po_ = fm->f.vm ? CtScenePlayerObj(fm->f.vm) : -1; int f16 = (po_ >= 0) ? CtSceneMem7E(fm->f.vm)[0x1600 + po_ * 2] : -1;
+    printf("selftest: playeranim $1D34=%02X mode=%02X af=%d lead$1600=%02X\n", g_collRam[0x1D34], fm->pAnimMode, fm->pLastAf, f16 & 0xFF); }
+    // The party, read back: each follower's position/facing and the velocity ring's head + cursors
+    // ($01AB/$01AC/$01AD), which a whole-frame hash names neither of (party_follower_ring.md; op 0xDA's
+    // ring reset in ct_vm.c).
+    if (fm->f.vm) { const uint8_t* pw = CtSceneMem7E(fm->f.vm);
+      printf("selftest-party: ring=%02X/%02X/%02X", pw[0x01AB], pw[0x01AC], pw[0x01AD]);
+      for (int o = 0; o < CtSceneActorCount(fm->f.vm); o++) {
+        int md = CtSceneActorMode(fm->f.vm, o);
+        if (md != 1 && md != 2) continue;
+        int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+        printf(" fol%d=obj%d(%d,%d)f%d", md, o, ax, ay, fa);
+      }
+      printf("\n"); }
+  // CT_BAGDUMP: the shared inventory + the purse ($7E:2400 ids, $7E:2500 counts, C1/D005; $7E:2C53 the 24-bit LE gold,
+  // C1/D0A2): the output of the seven script opcodes that call $C1:8003 (0xC7/0xC9/0xCA/0xCB items, 0xCC/0xCD/0xCE
+  // gold; move.c CtVmItemFamily); famops counts the ops that ran.
+  // CT_OBJDUMP=<n>: per object, $7E:1600,X (facing) and $7E:1801,X / $7E:1881,X (tile x/y), obj*2 strided: what the
+  // face-toward ops 0xA8/0xA9 and the party-slot table $0197 produce.
+  if (fm->f.vm && getenv("CT_OBJDUMP")) {
+    const uint8_t* s7 = CtSceneMem7E(fm->f.vm);
+    int nobj = atoi(getenv("CT_OBJDUMP")); if (nobj <= 0 || nobj > 64) nobj = 8;
+    printf("objs:");
+    for (int k = 0; k < nobj; k++)
+      printf(" %d=f%d(%d,%d)", k, s7[0x1600 + k * 2], s7[0x1801 + k * 2], s7[0x1881 + k * 2]);
+    printf("  slots=%02X/%02X/%02X\n", s7[0x0197], s7[0x0199], s7[0x019B]);
+  }
+  costSig("end", fm->frameNo, 0);                    // (CT_COSTSIG: the run's last state, for a drive with no load)
+  if (fm->f.vm && getenv("CT_BAGDUMP")) {
+    extern int g_ctVmItemOps, g_ctVmPartyOps;  // src/ct_vm.c -- how many family ops actually ran
+    const uint8_t* s7 = CtSceneMem7E(fm->f.vm);
+    int nslot = atoi(getenv("CT_BAGDUMP")); if (nslot <= 0 || nslot > 32) nslot = 8;
+    printf("bag:");
+    for (int k = 0; k < nslot; k++) printf(" %02X:%02X", s7[0x2400 + k], s7[0x2500 + k]);
+    printf("  gold=%ld famops=%d\n", (long)(s7[0x2C53] | (s7[0x2C54] << 8) | ((long)s7[0x2C55] << 16)),
+           g_ctVmItemOps);
+    // ...and the other family's stores: the active roster $7E:2980-82, the reserve roster $7E:2983-88,
+    // and each active member's live HP/MP out of its $2600 sheet (+3/+0x3F = cur/max HP, +7/+9 = cur/max
+    // MP, 0x50 stride): what ops 0xF8/0xF9/0xFA (heal), 0xD0/0xD1 (roster) and 0xCF (has-character)
+    // move. partyops counts the ops that ran, as famops does for the bag.
+    printf("party: %02X%02X%02X res=%02X%02X%02X%02X%02X%02X",
+           s7[0x2980], s7[0x2981], s7[0x2982],
+           s7[0x2983], s7[0x2984], s7[0x2985], s7[0x2986], s7[0x2987], s7[0x2988]);
+    for (int q = 0; q < 3; q++) {
+      int pid = s7[0x2980 + q]; if (pid & 0x80) continue;
+      const uint8_t* sh = s7 + 0x2600 + (size_t)(pid & 7) * 0x50;
+      printf(" %d:%d/%d,%d/%d", pid & 7, sh[3] | (sh[4] << 8), sh[0x3F] | (sh[0x40] << 8),
+             sh[7] | (sh[8] << 8), sh[9] | (sh[10] << 8));
+    }
+    printf("  partyops=%d\n", g_ctVmPartyOps);
+  }
+  if (fm->shot) { FILE* fp = fopen(fm->shot, "wb"); if (fp) { uint32_t w = CAMW, h = CAMH; fwrite(&w, 4, 1, fp); fwrite(&h, 4, 1, fp); fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); } }
+  if (dbg.tbTrace)
+    printf("tbtrace-sum: boxes=%d windows=%d reopen=%d\n", g_tbBoxes, g_tbWindows, g_tbReopen);
+  fm->running = 0;
 }
 
 // main()'s frame loop, the block under `if (fm->seqId >= 0 && fm->seqOpen != 0)`: moved out unchanged (D8).
