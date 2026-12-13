@@ -170,6 +170,7 @@ int CtVmShowFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* 
 int CtVmPlaceFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 8B 8C 8D 8E
 int CtVmObjByteFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 08 09 84 87 E3 0D 0E
 int CtVmFaceToFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // A8 A9
+int CtVmMenuReqFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // C8
 int CtVmChangeLocNow(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // DD DE
 int CtVmBattleReqFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // D8
 uint8_t ctVmApuPortHost(void* ctx, int k);   // the graded runner's ports: g_ctApuPort1 / g_ctApuPort3

@@ -1001,7 +1001,7 @@ static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHR
       || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h) || CtVmWramOpFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmWaitFamily(r, gRomImg, n, S, ip, X, h) || CtVmStageFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmYieldFamily(r, gRomImg, n, S, ip, X, h) || CtVmBattleReqFamily(r, gRomImg, n, S, ip, X, h)
-      || CtVmChangeLocNow(r, gRomImg, n, S, ip, X, h);
+      || CtVmChangeLocNow(r, gRomImg, n, S, ip, X, h) || CtVmMenuReqFamily(r, gRomImg, n, S, ip, X, h);
 }
 // Two shared bodies that have C mirrors here, so each runner calls these instead of vmSharedOp.
 // 0x89/0x8A (C0/4B49 / 4B58): move.c's CtVmSpeedFamily writes $1A00,X; this runner's mover reads the C copy
@@ -1337,10 +1337,6 @@ struct CtScene {
   int tbChoice, tbObj;         // 1 if the open box is a decision/choice box; the object that opened it
   int tbOp;                    // the opening opcode (0xBB auto / 0xC1 top / 0xC2 bottom / 0xC0,C3,C4 choice)
   int tbOpt;                   // decision op operand2: $64=(>>2)&3 first option line, $65=&3 last (-1 = none)
-  int naming, nameChar;        // op 0xC8 operand 0xC0+id: a name-entry screen is up for char id nameChar
-  int loader, loaderArg;       // op 0xC8 odd operand < $80: the mode-0 load/new-game shell is up
-                               //   (C0/0D00 -> C2/8000 -> screen $0E). loaderArg = the raw operand.
-  int shop, shopArg;           // op 0xC8 operand $80-$BF: menu mode 2 = the shop (screen $0C); shopArg = the operand
   int warpReq;                 // op 0xFF operand $80-$8F: the bank-$FD gate warp (C0/3FE4-3FFC)
   int ffFade;                  // op 0xFF < $90: 1 = its own fade loop (C0/3FC1-3FD1) took its first `DEC $19` in the
                                //   op's frame -- the host runs the rest before the jump (CtSceneFfFading)
@@ -2557,44 +2553,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // runner's `5AB4 BCC` closes the visit. (opLen gives 5 for 0x90/0x97 and 2 otherwise, C0/4036's four INXs and C0/41BA's
     // two.) src/move.c's CtFieldRunnerOne has the whole ladder (--sweepops FF:60). field_tick.md.
     return 1;
-  }
-  if (op == 0xC8) {                                 // Special-Dialog (ROM C0/3757). The operand lands in
-    int arg = B[addr + 1];                          // $0125 and the launcher dispatch C0/0CF2-0D18 turns
-    // it into a menu mode:
-    // 0CF4 BEQ: operand $00 -> mode 5 (BRL C0/19C7); 0CF6 BMI: >= $80 -> mode = (operand ROL x3) & 3 ($C0+id = 3; below $C0
-    // = mode 2, the shop); 0CF8 odd -> C0/0D00 `LDA #00` = mode 0, the loader; 0CFC even -> mode 6, the save point's save
-    // (screen $0B). menu2_form_screen.md.
-    if (arg >= 0xC0 && arg <= 0xC7) {               // mode 3 -> screen $0D: the ATB selector, then the
-      if (!s->nm) { sc->naming = 1; sc->nameChar = arg - 0xC0; s->nm = 1; return 1; }  // name-entry screen
-      if (sc->naming) return 1;                     // still on the naming screen -> keep yielding
-      s->nm = 0; s->addr = nxt; return 0;           // name entered (field cleared sc->naming) -> resume
-    }
-    // Mode 0 = the load / new-game shell (C2/8000 -> screen $0E); its only sites are scene 0's 0x0032 and 0x00CE.
-    // It blocks the script like naming, and in the ROM never resumes: both exits end `JML $C0:0000`, a reboot. The
-    // host clears sc->loader once it has rebooted; the resume arm lets a host that declines step over it.
-    if (arg && arg < 0x80 && (arg & 1)) {
-      if (!s->nm) { sc->loader = 1; sc->loaderArg = arg; s->nm = 1; return 1; }
-      if (sc->loader) return 1;
-      s->nm = 0; s->addr = nxt; return 0;
-    }
-    // Mode 2 = the shop (screen $0C; C2/808F[2]). C0/0D09: X = operand & $3F -> $0A01 = the shop number. The op is
-    // C0/3757's handshake: the first visit stores the operand in $0125 and arms $0117 bit6 (park, CLC); on the menu's
-    // return C0/0D33-0D39 sets $0118 bit6 and the next visit consumes it (`3774 TRB $18`) and continues (SEC).
-    // shop_screen.md.
-    if (arg >= 0x80 && arg < 0xC0) {
-      if (!s->nm) { sc->shop = 1; sc->shopArg = arg; s->nm = 1; return 1; }
-      if (sc->shop) return 1;
-      s->nm = 0; s->addr = nxt; return 0;
-    }
-    // Mode 6 = the save point's save (screen $0B; C2/808F[6]): an even operand (`C8 40`, C0/0CFC `LDA #06`). Mode 5 = the
-    // party exchange (operand $00: C0/0CF4 -> 0D04 `LDA #05 / BRL C0/19C7`, screen $07, return C0/19D2). Both use C0/3757's
-    // handshake and park in the shop's fields (CtSceneSavePoint / CtSceneExchange). menu2_form_screen.md.
-    if (!(arg & 1) && arg < 0x80) {
-      if (!s->nm) { sc->shop = 1; sc->shopArg = arg; s->nm = 1; return 1; }
-      if (sc->shop) return 1;
-      s->nm = 0; s->addr = nxt; return 0;
-    }
-    s->addr = nxt; return 0;
   }
   if (op == 0xC7 || op == 0xC9 || op == 0xCA || op == 0xCB ||
       op == 0xCC || op == 0xCD || op == 0xCE) {
@@ -6258,16 +6216,31 @@ int CtSceneTextboxOptLines(const CtScene* sc, int* first, int* last) {
 int CtSceneTextboxOp(const CtScene* sc) { return sc->textbox ? sc->tbOp : 0; }
 int CtSceneTextboxObj(const CtScene* sc) { return sc->textbox ? sc->tbObj : -1; }
 
-// Name-entry screen (op 0xC8 operand 0xC0+id): char-id being named, or -1 if no screen is up.
-int CtSceneNaming(const CtScene* sc) { return sc->naming ? sc->nameChar : -1; }
-// The mode-0 load/new-game shell request (op 0xC8, odd operand < $80 -> C0/0D00). -1 = not up.
-int CtSceneLoader(const CtScene* sc) { return sc->loader ? sc->loaderArg : -1; }
-// The mode-2 shop request (op 0xC8 operand $80-$BF -> C0/0D09 -> C2/8000 -> screen $0C). -1 = none; else the raw
-// operand (the shop number is operand & $3F).
-int CtSceneShop(const CtScene* sc) { return sc->shop ? sc->shopArg : -1; }
-int CtSceneSavePoint(const CtScene* sc) { return (sc->shop && !(sc->shopArg & 0x80) && sc->shopArg) ? sc->shopArg : -1; }
-int CtSceneExchange(const CtScene* sc) { return (sc->shop && sc->shopArg == 0) ? 1 : 0; }   // `C8 00`: mode 5
-void CtSceneShopDone(CtScene* sc) { sc->shop = 0; }
+// Op 0xC8 (C0/3757, move.c's CtVmMenuReqFamily) leaves its request in WRAM: $0117 bit 6 outstanding (only 376D sets
+// it) and the operand in $0125. The main loop's C0/0CF2 turns the operand into a menu mode: $00 -> mode 5 (the party
+// exchange, C0/0D04 BRL 19C7); >= $80 -> (operand ROL x3) & 3 with X = operand & $3F (0D09-0D16: $C0+ = 3, the naming
+// screen; $80-$BF = 2, the shop); odd -> mode 0 (0D00, the load / new-game shell, screen $0E); even -> mode 6 (0CFC, the
+// save point's save, screen $0B). The host reads the request here and answers it with the menu's return (see
+// c8Return). menu2_form_screen.md, shop_screen.md.
+static int c8Arg(const CtScene* sc) { const uint8_t* s = sc->mem->s; return (s[0x0117] & 0x40) ? s[0x0125] : -1; }
+// C0/0D33-0D39 (the menu's return) and C0/19EB-19F7 (the exchange's, gated on the bit): `LDA #40 / TRB $17 / TSB $18`,
+// so the op's next visit takes the ack (3774) and steps over itself.
+static void c8Return(CtScene* sc) {
+  uint8_t* s = sc->mem->s;
+  if (!(s[0x0117] & 0x40)) return;                                   // 19ED BIT #40 / BEQ
+  s[0x0117] = (uint8_t)(s[0x0117] & ~0x40); s[0x0118] = (uint8_t)(s[0x0118] | 0x40);
+}
+// Name-entry screen (mode 3, operand >= $C0): the char id being named (X = operand & $3F), or -1 if no screen is up.
+int CtSceneNaming(const CtScene* sc) { int a = c8Arg(sc); return (a >= 0xC0) ? (a & 0x3F) : -1; }
+// The mode-0 load/new-game shell request (odd operand < $80 -> C0/0D00). -1 = not up; else the raw operand.
+int CtSceneLoader(const CtScene* sc) { int a = c8Arg(sc); return (a > 0 && a < 0x80 && (a & 1)) ? a : -1; }
+// Mode 2, the shop (operand $80-$BF -> C0/0D09 -> C2/8000 -> screen $0C), and the two modes that park in its fields:
+// mode 6, the save point (an even operand), and mode 5, the exchange (`C8 00`). -1 = none; else the raw operand (the
+// shop number is operand & $3F).
+int CtSceneShop(const CtScene* sc) { int a = c8Arg(sc); return (a >= 0 && a < 0xC0 && !(a < 0x80 && (a & 1))) ? a : -1; }
+int CtSceneSavePoint(const CtScene* sc) { int a = CtSceneShop(sc); return (a > 0 && !(a & 0x80)) ? a : -1; }
+int CtSceneExchange(const CtScene* sc) { return CtSceneShop(sc) == 0 ? 1 : 0; }   // `C8 00`: mode 5
+void CtSceneShopDone(CtScene* sc) { c8Return(sc); }
 // The $C3 special-sequence request (op 0xFF, operand < $90 -> C0/3FE0 `JML $C3:0000`). -1 = none.
 int CtSceneSequence(const CtScene* sc) { return sc->seqHas ? sc->seqReq : -1; }
 void CtSceneSequenceDone(CtScene* sc) { sc->seqReq = 0; sc->seqHas = 0; sc->ffFade = 0; }
@@ -6286,7 +6259,7 @@ void CtSceneGateWarpDone(CtScene* sc) { sc->warpReq = 0; sc->ffFade = 0; }
 // shell, every mode) runs the menu program's own loop until it returns; op 0xFF < $90 (C0/3FD3 `JSR C0/0B4E / LDX
 // #06FF / TXS`, then `JML $C3:0000` or the $FD warp) and op 0xDF/0xE1 (spin on $4210, reboot) never come back.
 int CtSceneOffMainLoop(const CtScene* sc) {
-  return sc->naming || sc->loader || sc->shop || sc->seqHas || sc->warpReq || sc->rebootReq;
+  return c8Arg(sc) >= 0 || sc->seqHas || sc->warpReq || sc->rebootReq;
 }
 // The main loop is parked; asked before this frame's tick. A sound op's `JSL C7/0004` that crosses frames holds the
 // CPU inside the VM visit, and so does C0/21E1's entry 0C (C0/264F): no leg of the loop runs on those frames, and
@@ -6295,7 +6268,7 @@ int  CtSceneMainLoopParked(const CtScene* sc) { return sc ? (sc->sndPostResumeFr
 int  CtSceneFrameLegsOn(void) { return legsOn() && gRomImg != NULL; }   // the drain (C0/CA76) writes $0F01,X every tick
 // Field calls this after the player confirms a name (after CtSetName): the blocked 0xC8 op resumes the
 // script on the next tick (like CtSceneAdvance for textboxes).
-void CtSceneNameDone(CtScene* sc) { sc->naming = 0; }
+void CtSceneNameDone(CtScene* sc) { c8Return(sc); }
 
 // Active-party char-id at slot 0/1/2 (ROM $7E:2980/81/82). $7E2980 maps to mem.s[0x2980].
 // With no scene (sc==NULL) report the new-game default party the field engine seeds: Crono in
