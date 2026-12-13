@@ -731,7 +731,48 @@ stretch. With one command a PC every 1100 frames or more, the party does not out
 compares the port: no leg holds the fight. A way through it (another party, levels, a counter the scripts leave open) is
 not derived.
 
-Not in the legs: Ozzie's last stand and the end of the quest, 0B3's chests, and every other side quest.
+### The fort from end to end with the route's last party (2026-12-13)
+
+Five branch legs off leg 155, the party of the route's end (Marle, Crono, Ayla; levels 54 / 50 / 54; 99 Full Tonics):
+
+| leg | frames | what it plays | cartridge = port |
+|---|---|---|---|
+| `155b_strong_party_to_ozzies_fort` | 47904 | leg 156's own first 43760 frames (out of the Omen, Spekkio's heal, the Last Village's shop, the Epoch back at 1D9); then "Full speed ahead!" (156 disembarks), the gauge four eras down, the flight, the landing, the entrance, Ozzie's welcome | 23 locations in order, 0B1 last |
+| `155c_fort_flea_plus` | 4216 | the hall, 0B7, Flea Plus by attacks alone | 2000 G, control back |
+| `155d_fort_super_slash` | 6820 | 0B2's guillotines, 0B8, Super Slash by attacks alone | 2000 G, control back @6805 |
+| `155e_fort_traps` | 2192 | 0B3 to 0B4's door (137e's pad: the same frames, 0B3@159, 0B4@2060) | control taken @2103 |
+| `155f_fort_last_stand` | 23780 | 0B4's scene (eleven boxes), the fight with Great Ozzie, Super Slash and Flea Plus, the boxes after | 3000 G @23050, control back @23743 |
+
+Verdict: the five **SAME**, every chain on the same frames, end pictures 0 px, on the port's own clock and on the cartridge's.
+
+The last fight was played on the cartridge by `tools/battle_pilot.py` in two runs joined (`PILOT_TARGETS=a5,a0,a8`, then
+`a8`; `PILOT_TECH=1 PILOT_TECHROW=1:7`): seat 2 (Ayla) attacks, seat 1 (Crono) takes row 7 of his list at 2 MP a turn
+(the MP byte falls by 2 a turn, and seat 0's by 1: a combined tech; which one was not read off the screen). A5 falls
+first, then A0, then Great Ozzie from 6000; the party's HP never falls under 800. Some 22,000 frames of one battle with
+three scripted enemies, their counters and combined techniques, played by the port to the same frame.
+
+A leg cannot start inside a battle: `cmp` seeds the port as a field scene (`--scene <loc> --loadwram`). A first cut of
+155f that began on the fight's first frames compared as DIFFERENT with a scrambled port picture -- the harness's limit,
+not a finding about the port. 155e therefore ends on the field at 0B4's door.
+
+### The fort's end: 0B5 (2026-12-13)
+
+`155g_fort_ozzies_end` (8345 frames, from 155f's end):
+
+| stretch | what the pad does | cartridge = port |
+|---|---|---|
+| f0-f1227 | 0B4's upper door (tile (41,3)), up 0B5, the scene by its boxes: a fight opens | 0B5@207, control taken @446 |
+| f1228-f5227 | the fight: two enemies, id A7 and id F1 (10,000 HP). Plain A presses drew the box "What are you aiming at, you fool?"; the pilot's attacks on F1 (`PILOT_TARGETS=f1`) end the battle at once | -- |
+| f5228-f6007 | the boxes after: the party is back in 0B4 | 0B4@5718, control back @5978 |
+| f6008-end | up through the door again, 0B5, its last scene by its boxes | 0B5@6170, control taken @6421, back @8338 |
+
+Verdict: **SAME** on both clocks, every chain on the same frames, the end picture 0 px.
+
+What F1 and A7 are, and what the last scene shows, are not read from the scripts here: the leg is the cartridge's play
+and the port's equal play, nothing more. The storyline byte stays D5 through the whole fort; which flag marks the quest
+done was not looked for.
+
+Not played: 0B3's and 0B4's chests, and every other side quest.
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 

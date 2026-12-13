@@ -52522,7 +52522,13 @@
         "playthrough: 137c_ozzies_fort_flea_plus SAME -- locs 0B1 0B7 | story D5 | party 010605 | gold 55684 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
         "playthrough: 137d_ozzies_fort_super_slash SAME -- locs 0B7 0B2 0B8 | story D5 | party 010605 | gold 57684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137e_ozzies_fort_traps SAME -- locs 0B8 0B3 0B4 | story D5 | party 010605 | gold 57684 | hp 688 (1) | ctrl 6 | end picture 0 px at port -2",
-        "playthrough: 143/171 legs SAME"
+        "playthrough: 155b_strong_party_to_ozzies_fort SAME -- locs 135 136 135 136 135 134 1C1 1F6 1D9 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1AA 1F6 1D9 1F7 1D9 1F1 0B1 | story D5 | party 010605 010005 | gold 32504 | hp 939 (2) | ctrl 23 | end picture 0 px at port +0",
+        "playthrough: 155c_fort_flea_plus SAME -- locs 0B1 0B7 | story D5 | party 010005 | gold 34504 | hp 895 (2) | ctrl 3 | end picture 0 px at port +0",
+        "playthrough: 155d_fort_super_slash SAME -- locs 0B7 0B2 0B8 | story D5 | party 010005 | gold 36504 | hp 895 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 155e_fort_traps SAME -- locs 0B8 0B3 0B4 | story D5 | party 010005 | gold 36504 | hp 895 (1) | ctrl 6 | end picture 0 px at port -2",
+        "playthrough: 155f_fort_last_stand SAME -- locs 0B4 | story D5 | party 010005 | gold 39504 | hp 939 (2) | ctrl 2 | end picture 0 px at port +0",
+        "playthrough: 155g_fort_ozzies_end SAME -- locs 0B4 0B5 0B4 0B5 | story D5 | party 010005 | gold 39504 | hp 861 (2) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 149/177 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -52722,7 +52728,13 @@
         "playthrough: 137c_ozzies_fort_flea_plus SAME -- locs 0B1 0B7 | story D5 | party 010605 | gold 55684 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
         "playthrough: 137d_ozzies_fort_super_slash SAME -- locs 0B7 0B2 0B8 | story D5 | party 010605 | gold 57684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137e_ozzies_fort_traps SAME -- locs 0B8 0B3 0B4 | story D5 | party 010605 | gold 57684 | hp 688 (1) | ctrl 6 | end picture 0 px at port -2",
-        "playthrough: 171/171 legs SAME"
+        "playthrough: 155b_strong_party_to_ozzies_fort SAME -- locs 135 136 135 136 135 134 1C1 1F6 1D9 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1AA 1F6 1D9 1F7 1D9 1F1 0B1 | story D5 | party 010605 010005 | gold 32504 | hp 939 (2) | ctrl 23 | end picture 0 px at port +0",
+        "playthrough: 155c_fort_flea_plus SAME -- locs 0B1 0B7 | story D5 | party 010005 | gold 34504 | hp 895 (2) | ctrl 3 | end picture 0 px at port +0",
+        "playthrough: 155d_fort_super_slash SAME -- locs 0B7 0B2 0B8 | story D5 | party 010005 | gold 36504 | hp 895 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 155e_fort_traps SAME -- locs 0B8 0B3 0B4 | story D5 | party 010005 | gold 36504 | hp 895 (1) | ctrl 6 | end picture 0 px at port -2",
+        "playthrough: 155f_fort_last_stand SAME -- locs 0B4 | story D5 | party 010005 | gold 39504 | hp 939 (2) | ctrl 2 | end picture 0 px at port +0",
+        "playthrough: 155g_fort_ozzies_end SAME -- locs 0B4 0B5 0B4 0B5 | story D5 | party 010005 | gold 39504 | hp 861 (2) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 177/177 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -53605,6 +53617,47 @@
           "find": "  ram[0x0100] = (uint8_t)dest; ram[0x0101] = (uint8_t)(dest >> 8);",
           "replace": "  /* MUT: the entrance stores no destination */",
           "why": "A on the entrance cell reloads the world instead of entering 0B1: the location chain differs"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-side-quest-ozzies-fort-last-party-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "155b_strong_party_to_ozzies_fort,155c_fort_flea_plus,155d_fort_super_slash,155e_fort_traps,155f_fort_last_stand,155g_fort_ozzies_end"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 155b_strong_party_to_ozzies_fort SAME -- locs 135 136 135 136 135 134 1C1 1F6 1D9 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1AA 1F6 1D9 1F7 1D9 1F1 0B1 | story D5 | party 010605 010005 | gold 32504 | hp 939 (2) | ctrl 23 | end picture 0 px at port +0",
+        "playthrough: 155c_fort_flea_plus SAME -- locs 0B1 0B7 | story D5 | party 010005 | gold 34504 | hp 895 (2) | ctrl 3 | end picture 0 px at port +0",
+        "playthrough: 155d_fort_super_slash SAME -- locs 0B7 0B2 0B8 | story D5 | party 010005 | gold 36504 | hp 895 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 155e_fort_traps SAME -- locs 0B8 0B3 0B4 | story D5 | party 010005 | gold 36504 | hp 895 (1) | ctrl 6 | end picture 0 px at port -2",
+        "playthrough: 155f_fort_last_stand SAME -- locs 0B4 | story D5 | party 010005 | gold 39504 | hp 939 (2) | ctrl 2 | end picture 0 px at port +0",
+        "playthrough: 155g_fort_ozzies_end SAME -- locs 0B4 0B5 0B4 0B5 | story D5 | party 010005 | gold 39504 | hp 861 (2) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 6/6 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 155[b-g]_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 9000,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-13: the five legs SAME on the port's own clock and on the cartridge's (--clock), every chain on the same frames, end pictures 0 px.",
+      "notes": "2026-12-13, extended: 155g (0B5: Ozzie behind his barrier, the fight's other target F1 attacked, the fall back into 0B4 at f5718, up again at f6170, the last scene to the hand-back at f8338), SAME on both clocks. ROADMAP G1, side quests: Ozzie's Fort from end to end with the route's last party (Marle, Crono, Ayla; levels 54/50/54), five branch legs off leg 155. 155b is leg 156's own first 43760 frames (out of the Omen, Spekkio's heal, the Last Village's shop, the Epoch back at 1D9) and then 'Full speed ahead!', 600 A.D., the landing and the fort's entrance; 155c and 155d the fights with Flea Plus and Super Slash by attacks alone; 155e the rooms of 0B3 to 0B4's door; 155f 0B4's scene and the fight with Great Ozzie, Super Slash and Flea Plus, 22,000 frames played by tools/battle_pilot.py (Ayla's attacks, Crono's tech row 7, on A5, A0, then Ozzie): 3000 G at f23050, control back at f23743, the same frames on both sides. The party of leg 137 (the 137b-137e branch) lost this fight on the cartridge three times: disasm/notes/playthrough_leg_ledger.md, 'Side quests'. A leg cannot start inside a battle (the port is seeded as a field scene): 155e ends on the field at 0B4's door.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "  ram[0x0100] = (uint8_t)dest; ram[0x0101] = (uint8_t)(dest >> 8);",
+          "replace": "  /* MUT: the entrance stores no destination */",
+          "why": "the world's entrance stores no destination: 155b never reaches 0B1"
         }
       ]
     },
