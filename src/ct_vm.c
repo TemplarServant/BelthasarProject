@@ -1000,7 +1000,7 @@ static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHR
       || CtVmRandOp7F(r, gRomImg, n, S, ip, X, h) || CtVmScrollFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h) || CtVmWramOpFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmWaitFamily(r, gRomImg, n, S, ip, X, h) || CtVmStageFamily(r, gRomImg, n, S, ip, X, h)
-      || CtVmYieldFamily(r, gRomImg, n, S, ip, X, h);
+      || CtVmYieldFamily(r, gRomImg, n, S, ip, X, h) || CtVmBattleReqFamily(r, gRomImg, n, S, ip, X, h);
 }
 // Two shared bodies that have C mirrors here, so each runner calls these instead of vmSharedOp.
 // 0x89/0x8A (C0/4B49 / 4B58): move.c's CtVmSpeedFamily writes $1A00,X; this runner's mover reads the C copy
@@ -2386,12 +2386,15 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   }
   // Ops 0xB1 / 0xB2 (C0/353F / 3543, the plain yields: step over / park, CLC) are in vmSharedOp below: CtVmYieldFamily.
   // The shared bodies with no C mirror (vmSharedOp above): their IP and their carry, as the ROM's handler leaves them.
-  { CtHRet sh;
+  { CtHRet sh; uint8_t o117 = sc->mem->s[0x0117];
     if (vmSharedOp(sc->mem, B, sc->header, addr, obj, &sh)) {
       // Op 0xE7, scroll-to (C0/3E30, move.c's CtVmScrollFamily): its arm's STZ $1F (3E57) turns player control off for
       // the whole pan; the C copy follows the byte. The camera then seeks $1D0A/$1D0E toward $1D02/$1D03 while the op
       // parks on $1D00 (CtSceneCameraSeekTick, C0/91AC; battle_entry_camera.md A.2).
+      // Op 0xD8 (the battle request, C0/3A83, move.c's CtVmBattleReqFamily) issues with STZ $1F (3AA8) the same way: the
+      // request's consumer is the field tick (field.c, C0/1770-18D6); without one (ct.exe --vmdiff) the op parks forever.
       if (op == 0xE7) sc->explore = sc->mem->s[0x011F] ? 1 : 0;
+      if (op == 0xD8 && !(o117 & 0x01) && (sc->mem->s[0x0117] & 0x01)) sc->explore = 0;   // only the issuing visit
       // Op 0xB8 (C0/3557, move.c's CtVmStageFamily) stages the string table at $012B/$012C/$012D; sc->tbTable is the
       // host's file-address view of the same bytes. Op 0xBB's precondition is C0/3570 `LDA $2D / BNE`.
       if (op == 0xB8) sc->tbTable = (B[addr + 1] | (B[addr + 2] << 8) | (B[addr + 3] << 16)) - 0xC00000;
@@ -2840,22 +2843,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     g_ctVmAnimOps++;
     s->addr = ah.ip;
     return ah.carry ? 0 : 1;
-  }
-  if (op == 0xD8) {                                 // battle (C0/3A83, 3-byte op `D8 imm1 imm2`).
-    // The op blocks across the whole battle and completes on the $0118 ack. The request's consumer is in the
-    // field tick (field.c, C0/1770-18D6); in a harness without one (ct.exe --vmdiff) the op yields forever, as the
-    // ROM would if the main loop never serviced it.
-    Mem* mb = sc->mem;
-    if (mb->s[0x0117] & 0x01) return 1;             // already pending (C0/3A83-3A88): yield, IP parked
-    if (mb->s[0x0118] & 0x01) {                     // battle done (ack set at C0/18BD, seen at C0/3A89):
-      mb->s[0x0118] &= (uint8_t)~0x01;              // TRB $18 (C0/3AAF), IP += 3, CLC = end the visit
-      s->addr = nxt; return 1;                      // (C0/3AB1-3AB6: INX INX INX / RTS)
-    }
-    mb->s[0x2989] = B[addr + 1];                    // imm1 -> $7E2989 (C0/3A91-3A95, battle flags A)
-    mb->s[0x2A1F] = B[addr + 2];                    // imm2 -> $7E2A1F (C0/3A9A-3A9E, battle flags B)
-    mb->s[0x0117] |= 0x21;                          // ORA #21 (C0/3AA2-3AA6): bit0 battle + bit5 intro
-    mb->s[0x011F] = 0; sc->explore = 0;             // STZ $1F (C0/3AA8): kills $011F player control
-    return 1;                                       // first visit ends CLC/TYX/RTS: yield, IP unchanged
   }
   if (op == 0xD9) {                                 // MOVEPARTY, C0/326C: 1 + 3 coordinate pairs, one per party slot
     // The ROM does not walk the party itself. The first visit ($7F03FC == 0, 32C8) releases each present party slot onto
