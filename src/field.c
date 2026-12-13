@@ -6672,6 +6672,9 @@ static int fieldModeDumpMap(FieldMain* fm);
 static void fieldSeedFromLoadWram(FieldMain* fm);
 static void fieldSeedFromBattleWram(FieldMain* fm);
 static void fieldRestoreLoadState(FieldMain* fm);
+static int fieldModeOwBoatShot(FieldMain* fm);
+static int fieldModeOwRideTest(FieldMain* fm);
+static void fieldFreshEntry(FieldMain* fm);
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
 #ifdef _OPENMP
@@ -6809,34 +6812,7 @@ int main(int argc, char** argv) {
   fm->stateRestored = 0;                                 // (a restored snapshot already carries C0/B0E6's bytes)
   fieldRestoreLoadState(fm);                      // --loadstate: a debug F5 snapshot (D8)
   if (fm->camSeeded) fieldSeedVramTilemaps(&fm->f);             // the seed's tilemaps into the VRAM image (no fill ran)
-  if (!fm->camSeeded && fm->f.vm) {                              // fresh scene entry (no WRAM/state seed).
-    // The ROM's order (objpal_allocator.md sec 8): the scene load C0/56B0 places every object through its script-init
-    // runner C0/5709, and only then does the location entry C0/286C set the camera (0A50 -> 74A6 -> 7506/7553) and sweep
-    // the palette slots (2881 -> C0/B0E6). The lead is placed here first, as C0/5709 does, unless its own fn0 placed it
-    // (C0/42B8's arrival into $1800/$1880, or a later `8B`/`8D`: ct_vm.c pcLeadInitArm); the camera still takes the arrival
-    // tile (C0/7553 reads $0103).
-    int arrTX = (int)fm->px / 16, arrTY = (int)fm->py / 16;
-    { int L = CtScenePlayerObj(fm->f.vm);                    // (--at is the harness's own placement and wins)
-      if (fm->atX >= 0 || !CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py))
-        CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }            // the ROM's C0/5709 lead placement
-    if (!fm->stateRestored)                                  // a fresh load: the C0/7506 entry law alone (C0/A385-A4FB's BG2/BG3
-      CtSceneLoadCameraEntry(fm->f.vm, arrTX, arrTY);        //   scroll was decoded in fieldLoad, before the init, with the map)
-    else {                                               // a --loadstate snapshot: the $1D page re-cleared and re-decoded
-      CtSceneCameraEntry(fm->f.vm, arrTX, arrTY);            //   over the restored one, as this entry always did for it
-      uint8_t m1, m2, m3; CtFieldSceneMapHeader(fm->f.sd, &m1, &m2, &m3);
-      CtSceneLayerScrollLoad(fm->f.vm, m1, m2, m3);
-    }
-    fieldDoorListApply("load", g_sndTraceFrame);         // C0/286C's first JSR (the list C0/28AA just emptied)
-    fieldPaletteText(CtWramSys(fieldWram()));            // C0/2887 JSR C0/70E9: the text palette and the page copy
-    fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // ...then 0A50 -> A712
-    fieldEntryTilemapFill(&fm->f, fm->scene);                    // C0/0A73-0AC0: the entry builds the tilemaps and DMAs them
-                                                        //   clamp((arrTile-8)*16, mask), 16-aligned. The
-                                                        //   arrival tile = the spawn tile (foot = tile*16+8/+16).
-    fieldPassObjSlots();                                 // C0/2872 JSR C0/6F79
-    // C0/2881 -> C0/B0E6, needs both of the above. Not over a restored F5 snapshot: the sweep is a location load's, and the
-    // snapshot already holds what it wrote ($0F00, the slots, the animation timers) as the frame it was taken left them.
-    if (!fm->stateRestored) CtScenePalSweepEntry(fm->f.vm);
-  }
+  if (!fm->camSeeded && fm->f.vm) fieldFreshEntry(fm);   // fresh scene entry, no WRAM/state seed (D8: fieldFreshEntry)
   { const char* fl = getenv("CT_FIELDLOCK");            // the oracle lockstep, off unless asked
     if (fl && fm->f.vm) { fieldLockInit(fl); CtVmWmaskResetW(fieldWram(), g_lockOracle ? g_lockOracle->ram : NULL); }
   }
@@ -6861,82 +6837,12 @@ int main(int argc, char** argv) {
   if (getenv("CT_OWBOOTSTRAP") && fm->haveWorld) {
     return fieldModeOwBootstrap(fm);   // the CT_OWBOOTSTRAP headless mode (moved out of main() unchanged, D8)
   }
-  if (getenv("CT_OWBOAT_SHOT") && fm->haveWorld && (g_owObjFromCapture = 1) && worldInit(&fm->assets, &fm->wd, 0)) {
-    // These two fixtures enter the world without a location change, which the ROM never does: C0/0066 dispatches
-    // into bank C2 only after the loader has committed $0100/$0102/$0104, and worldEnterSong reads $0104 to pick
-    // the loader arm (C2's $7F:040C dispatch; bit 7 = the cutscene loader). So stage the entry as an exit does and
-    // commit it. Interactive entry = the cutscene bit clear (the oracle's forest exit: $0104 = 01).
-    { uint8_t* r0 = CtWramSys(fieldWram());
-      if (r0) { r0[0x0112] = 0xF0; r0[0x0113] = 0x01;        // dest loc $01F0 = world 0
-                r0[0x0114] = 0; r0[0x0115] = 0; r0[0x0116] = 0;   // arrival cell + flags, no bit7
-                CtWramCommitLocation(fieldWram(), 0); } }
-    int bx = 496, by = 336;
-    for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-      const uint8_t* B = fm->wd.objSnap + (b - OWOBJ_BASE);
-      if ((B[0] | (B[1] << 8)) == OWOBJ_CLASS_VM && B[OWOBJ_ATTR] == 0xB4) { bx = B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8); by = B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8); break; }
-    }
-    worldEnterAt(&fm->wd, bx + 48, by + 48);                  // camera centres on the player, boat up-left
-    int nfr = atoi(getenv("CT_OWBOAT_FRAMES") ? getenv("CT_OWBOAT_FRAMES") : "40");
-    uint8_t* sfb = malloc((size_t)CAMW * CAMH * 3);
-    for (int f = 0; f < nfr; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
-                                    owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v); }
-    worldCompose(&fm->wd, sfb);
-    FILE* of = fopen(getenv("CT_OWBOAT_SHOT"), "wb");
-    if (of) { uint16_t wh[2] = { CAMW, CAMH }; fwrite(wh, 2, 2, of); fwrite(sfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }
-    { uint32_t fnv = 2166136261u;                        // render canary over the composed OW view
-      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) { fnv ^= sfb[i]; fnv *= 16777619u; }
-      printf("owcompose: %dx%d fnv32=%08X\n", CAMW, CAMH, fnv); }
-    // The frame each live ambient object shows, decoded from the ROM descriptor its anim sub-VM is parked on
-    // (CtWorldAnimFrame): piece count, signed anchor and tile name, without pixels.
-    { int shown = 0;
-      for (int b = OWOBJ_BASE; b < OWOBJ_END && shown < 4; b += OWOBJ_STRIDE) {
-        const uint8_t* B = fm->wd.wram + b;
-        if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM || !B[OWOBJ_ATTR]) continue;
-        int dx, dy, nm, fl, n = CtWorldAnimFrame(B, &dx, &dy, &nm, &fl);
-        if (!n) continue;
-        int slot = -1;                                   // the derived atlas slot, when the tile is mapped
-        for (int m = 0; m < CT_OWGULLMAP_N; m++) if (ctOwGullMap[m].name == nm) { slot = ctOwGullMap[m].slot; break; }
-        printf("owframe: blk %04X attr=%02X anim=C3:%04X -> pieces=%d dx=%+d dy=%+d name=%03X flip=%d slot=%d\n",
-               b, B[OWOBJ_ATTR], (unsigned)(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8)), n, dx, dy, nm, fl, slot);
-        shown++;
-      } }
-    printf("owboat-shot: boat at world(%d,%d), %d ambient frames, boatN=%d -> %s\n",
-           bx, by, nfr, fm->wd.boatN, getenv("CT_OWBOAT_SHOT"));
-    free(sfb); return 0;
-  }
+  if (getenv("CT_OWBOAT_SHOT") && fm->haveWorld && (g_owObjFromCapture = 1) && worldInit(&fm->assets, &fm->wd, 0)) return fieldModeOwBoatShot(fm);   // (moved out of main() unchanged, D8)
   // headless check of the boat-ride VM: CT_OWRIDE_TEST=<wram> loads an oracle overworld WRAM
   // (e.g. the ferry .001 state) into the world engine and runs the ambient VM, printing the boat
   // object ($0C30) pc+pos whenever pc advances -- so its scripted sail path can be checked pc-for-pc
   // against the oracle's captured checkpoints. Pure VM test (no camera/render).
-  if (getenv("CT_OWRIDE_TEST") && fm->haveWorld && worldInit(&fm->assets, &fm->wd, 0)) {
-    static uint8_t owtmp[0x20000];
-    FILE* wf = fopen(getenv("CT_OWRIDE_TEST"), "rb");
-    size_t owgot = wf ? fread(owtmp, 1, 0x20000, wf) : 0;
-    if (wf) fclose(wf);
-    if (owgot != 0x20000) {                             // short read/open failure: comparing zeros/garbage
-      fprintf(stderr, "owride: FAILED to read 128KB wram from %s (got %u bytes)\n",
-              getenv("CT_OWRIDE_TEST"), (unsigned)owgot);   // below would be a false verdict -- bail
-      return 1;
-    }
-    // Does the base $7F:0400 blob already contain the ride scripts? Compare $7F:0400..1A00.
-    int d = -1; for (int i = 0x400; i < 0x1A00; i++) if (fm->wd.wram[0x10000 + i] != owtmp[0x10000 + i]) { d = i; break; }
-    printf("owride: base $7F:0400-1A00 vs oracle: %s (firstDiff=$7F:%04X)\n", d < 0 ? "IDENTICAL" : "DIFFERS", d);
-    // load objects only ($0B30-$1B30) keeping the base scripts, unless CT_OWRIDE_FULL=1
-    if (getenv("CT_OWRIDE_FULL")) memcpy(fm->wd.wram, owtmp, 0x20000);
-    else memcpy(fm->wd.wram + OWOBJ_BASE, owtmp + OWOBJ_BASE, 0x1000);
-    CtWorldCamSeed(&fm->wd.cam, fm->wd.wram);
-    int nfr = atoi(getenv("CT_OWRIDE_FRAMES") ? getenv("CT_OWRIDE_FRAMES") : "1200");
-    uint16_t lastpc = 0xFFFF;
-    for (int f = 0; f <= nfr; f++) {
-      const uint8_t* B = fm->wd.wram + OWOBJ_CHILD_BASE;
-      uint16_t pc = (uint16_t)(B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8));
-      int x = B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8), y = B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8);
-      if (pc != lastpc) { printf("owride f%d boat pc%04X pos(%d,%d)\n", f, pc, x, y); lastpc = pc; }
-      CtWorldDrawListReset(fm->wd.wram);
-      CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
-    }
-    printf("owride: done %d frames\n", nfr); return 0;
-  }
+  if (getenv("CT_OWRIDE_TEST") && fm->haveWorld && worldInit(&fm->assets, &fm->wd, 0)) return fieldModeOwRideTest(fm);   // (moved out of main() unchanged, D8)
   fm->inWorld = 0; fm->worldTick = 0; fm->wtStage = 0;
    fm->haveFlagsBuf = fm->haveFlags;
   if (fm->haveFlags) memcpy(fm->flagsBuf, gmem, 0x200);
@@ -12879,6 +12785,113 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// CT_OWBOAT_SHOT=<out.raw> (D8): the overworld next to the coastal boat, the ambient VM a few frames, the composed view.
+static int fieldModeOwBoatShot(FieldMain* fm) {
+  // These two fixtures enter the world without a location change, which the ROM never does: C0/0066 dispatches
+  // into bank C2 only after the loader has committed $0100/$0102/$0104, and worldEnterSong reads $0104 to pick
+  // the loader arm (C2's $7F:040C dispatch; bit 7 = the cutscene loader). So stage the entry as an exit does and
+  // commit it. Interactive entry = the cutscene bit clear (the oracle's forest exit: $0104 = 01).
+  { uint8_t* r0 = CtWramSys(fieldWram());
+    if (r0) { r0[0x0112] = 0xF0; r0[0x0113] = 0x01;        // dest loc $01F0 = world 0
+              r0[0x0114] = 0; r0[0x0115] = 0; r0[0x0116] = 0;   // arrival cell + flags, no bit7
+              CtWramCommitLocation(fieldWram(), 0); } }
+  int bx = 496, by = 336;
+  for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
+    const uint8_t* B = fm->wd.objSnap + (b - OWOBJ_BASE);
+    if ((B[0] | (B[1] << 8)) == OWOBJ_CLASS_VM && B[OWOBJ_ATTR] == 0xB4) { bx = B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8); by = B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8); break; }
+  }
+  worldEnterAt(&fm->wd, bx + 48, by + 48);                  // camera centres on the player, boat up-left
+  int nfr = atoi(getenv("CT_OWBOAT_FRAMES") ? getenv("CT_OWBOAT_FRAMES") : "40");
+  uint8_t* sfb = malloc((size_t)CAMW * CAMH * 3);
+  for (int f = 0; f < nfr; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
+                                  owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v); }
+  worldCompose(&fm->wd, sfb);
+  FILE* of = fopen(getenv("CT_OWBOAT_SHOT"), "wb");
+  if (of) { uint16_t wh[2] = { CAMW, CAMH }; fwrite(wh, 2, 2, of); fwrite(sfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }
+  { uint32_t fnv = 2166136261u;                        // render canary over the composed OW view
+    for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) { fnv ^= sfb[i]; fnv *= 16777619u; }
+    printf("owcompose: %dx%d fnv32=%08X\n", CAMW, CAMH, fnv); }
+  // The frame each live ambient object shows, decoded from the ROM descriptor its anim sub-VM is parked on
+  // (CtWorldAnimFrame): piece count, signed anchor and tile name, without pixels.
+  { int shown = 0;
+    for (int b = OWOBJ_BASE; b < OWOBJ_END && shown < 4; b += OWOBJ_STRIDE) {
+      const uint8_t* B = fm->wd.wram + b;
+      if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM || !B[OWOBJ_ATTR]) continue;
+      int dx, dy, nm, fl, n = CtWorldAnimFrame(B, &dx, &dy, &nm, &fl);
+      if (!n) continue;
+      int slot = -1;                                   // the derived atlas slot, when the tile is mapped
+      for (int m = 0; m < CT_OWGULLMAP_N; m++) if (ctOwGullMap[m].name == nm) { slot = ctOwGullMap[m].slot; break; }
+      printf("owframe: blk %04X attr=%02X anim=C3:%04X -> pieces=%d dx=%+d dy=%+d name=%03X flip=%d slot=%d\n",
+             b, B[OWOBJ_ATTR], (unsigned)(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8)), n, dx, dy, nm, fl, slot);
+      shown++;
+    } }
+  printf("owboat-shot: boat at world(%d,%d), %d ambient frames, boatN=%d -> %s\n",
+         bx, by, nfr, fm->wd.boatN, getenv("CT_OWBOAT_SHOT"));
+  free(sfb); return 0;
+}
+
+// CT_OWRIDE_TEST=<wram> (D8): the boat-ride VM on an oracle overworld WRAM, its pc and position as they advance.
+static int fieldModeOwRideTest(FieldMain* fm) {
+  static uint8_t owtmp[0x20000];
+  FILE* wf = fopen(getenv("CT_OWRIDE_TEST"), "rb");
+  size_t owgot = wf ? fread(owtmp, 1, 0x20000, wf) : 0;
+  if (wf) fclose(wf);
+  if (owgot != 0x20000) {                             // short read/open failure: comparing zeros/garbage
+    fprintf(stderr, "owride: FAILED to read 128KB wram from %s (got %u bytes)\n",
+            getenv("CT_OWRIDE_TEST"), (unsigned)owgot);   // below would be a false verdict -- bail
+    return 1;
+  }
+  // Does the base $7F:0400 blob already contain the ride scripts? Compare $7F:0400..1A00.
+  int d = -1; for (int i = 0x400; i < 0x1A00; i++) if (fm->wd.wram[0x10000 + i] != owtmp[0x10000 + i]) { d = i; break; }
+  printf("owride: base $7F:0400-1A00 vs oracle: %s (firstDiff=$7F:%04X)\n", d < 0 ? "IDENTICAL" : "DIFFERS", d);
+  // load objects only ($0B30-$1B30) keeping the base scripts, unless CT_OWRIDE_FULL=1
+  if (getenv("CT_OWRIDE_FULL")) memcpy(fm->wd.wram, owtmp, 0x20000);
+  else memcpy(fm->wd.wram + OWOBJ_BASE, owtmp + OWOBJ_BASE, 0x1000);
+  CtWorldCamSeed(&fm->wd.cam, fm->wd.wram);
+  int nfr = atoi(getenv("CT_OWRIDE_FRAMES") ? getenv("CT_OWRIDE_FRAMES") : "1200");
+  uint16_t lastpc = 0xFFFF;
+  for (int f = 0; f <= nfr; f++) {
+    const uint8_t* B = fm->wd.wram + OWOBJ_CHILD_BASE;
+    uint16_t pc = (uint16_t)(B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8));
+    int x = B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8), y = B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8);
+    if (pc != lastpc) { printf("owride f%d boat pc%04X pos(%d,%d)\n", f, pc, x, y); lastpc = pc; }
+    CtWorldDrawListReset(fm->wd.wram);
+    CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
+  }
+  printf("owride: done %d frames\n", nfr); return 0;
+}
+
+// main()'s fresh scene entry (D8): the lead's C0/5709 placement, the C0/7506 camera, then C0/286C's door list, text
+// palette, chests, tilemaps, object slots and palette sweep.
+static void fieldFreshEntry(FieldMain* fm) {
+  // The ROM's order (objpal_allocator.md sec 8): the scene load C0/56B0 places every object through its script-init
+  // runner C0/5709, and only then does the location entry C0/286C set the camera (0A50 -> 74A6 -> 7506/7553) and sweep
+  // the palette slots (2881 -> C0/B0E6). The lead is placed here first, as C0/5709 does, unless its own fn0 placed it
+  // (C0/42B8's arrival into $1800/$1880, or a later `8B`/`8D`: ct_vm.c pcLeadInitArm); the camera still takes the arrival
+  // tile (C0/7553 reads $0103).
+  int arrTX = (int)fm->px / 16, arrTY = (int)fm->py / 16;
+  { int L = CtScenePlayerObj(fm->f.vm);                    // (--at is the harness's own placement and wins)
+    if (fm->atX >= 0 || !CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py))
+      CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }            // the ROM's C0/5709 lead placement
+  if (!fm->stateRestored)                                  // a fresh load: the C0/7506 entry law alone (C0/A385-A4FB's BG2/BG3
+    CtSceneLoadCameraEntry(fm->f.vm, arrTX, arrTY);        //   scroll was decoded in fieldLoad, before the init, with the map)
+  else {                                               // a --loadstate snapshot: the $1D page re-cleared and re-decoded
+    CtSceneCameraEntry(fm->f.vm, arrTX, arrTY);            //   over the restored one, as this entry always did for it
+    uint8_t m1, m2, m3; CtFieldSceneMapHeader(fm->f.sd, &m1, &m2, &m3);
+    CtSceneLayerScrollLoad(fm->f.vm, m1, m2, m3);
+  }
+  fieldDoorListApply("load", g_sndTraceFrame);         // C0/286C's first JSR (the list C0/28AA just emptied)
+  fieldPaletteText(CtWramSys(fieldWram()));            // C0/2887 JSR C0/70E9: the text palette and the page copy
+  fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // ...then 0A50 -> A712
+  fieldEntryTilemapFill(&fm->f, fm->scene);                    // C0/0A73-0AC0: the entry builds the tilemaps and DMAs them
+                                                      //   clamp((arrTile-8)*16, mask), 16-aligned. The
+                                                      //   arrival tile = the spawn tile (foot = tile*16+8/+16).
+  fieldPassObjSlots();                                 // C0/2872 JSR C0/6F79
+  // C0/2881 -> C0/B0E6, needs both of the above. Not over a restored F5 snapshot: the sweep is a location load's, and the
+  // snapshot already holds what it wrote ($0F00, the slots, the animation timers) as the frame it was taken left them.
+  if (!fm->stateRestored) CtScenePalSweepEntry(fm->f.vm);
 }
 
 // --loadwram (D8): seed the VM, the lead, the camera, the window and the BG from a lake state's WRAM block.
