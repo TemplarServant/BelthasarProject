@@ -51,7 +51,6 @@
 #include "datapack.h"    // data-free build: the tables below come from the pack
 #endif
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
-#include "tables/battle_stance.h"  // battle-entry stance OBJs (battle_stance.md)
 #include "tables/battle_hetake.h"  // forest scenario: Hetake sprites (battle_scenario2.md)
 #include "oam.h"            // CtActorScreenCoords
 #include "menu.h"
@@ -5811,8 +5810,7 @@ static void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
           extY = (id == 0x92) ? CT_EXT_GATO_Y : CT_EXT_HETAKE_Y;
       int footX = 16 * r[0] + r[2], footY = 16 * r[1] + r[3];
       int bakedX = -1, bakedY = -1;
-      if (id == 0x92) { bakedX = ctBattleStanceActor[2].anchorX; bakedY = ctBattleStanceActor[2].anchorY; }
-      else if (id == 0x5E && slot < CT_HETAKE_NSLOT) { bakedX = ctHetakeIdle[slot].anchorX; bakedY = ctHetakeIdle[slot].anchorY; }
+      if (id == 0x5E && slot < CT_HETAKE_NSLOT) { bakedX = ctHetakeIdle[slot].anchorX; bakedY = ctHetakeIdle[slot].anchorY; }
       fprintf(stderr, "[anchor] slot%d id%02X rec=%02X %02X %02X %02X foot=(%d,%d) computed=(%d,%d) baked=(%d,%d) delta=(%d,%d)\n",
               slot, id, r[0], r[1], r[2], r[3], footX, footY, footX + extX, footY + extY,
               bakedX, bakedY, footX + extX - bakedX, footY + extY - bakedY);

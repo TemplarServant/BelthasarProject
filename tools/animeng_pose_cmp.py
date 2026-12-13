@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The pose engine's tile gather against the cartridge's VRAM: GATO's two idle poses and Crono's strike.
+"""The pose engine's tile gather against the cartridge's VRAM: GATO's two idle poses, Crono's strike and the stances.
 
     python tools/animeng_pose_cmp.py
 
@@ -9,17 +9,27 @@ retired generator of src/data/battle_anim.h):
     rest (the ROM's assembly 0x00), frame 460 inside the swap (0x05). His OBJ tiles 0x68-0x9F.
   - mash (A 16 frames on, 16 off): Crono attacks GATO. Frame 485 is inside the strike pose (Crono's E3 0x51). His OBJ
     tiles 0x08-0x0F and 0x18-0x1F.
-Tile t is read from the VRAM dump at byte t * 32.
+  - hold, frame 460: Crono's and Marle's stances (E3 0xC6 / 0xDA; the frame the retired generator of
+    src/data/battle_stance.h took): his tiles 0x08-0x0F / 0x18-0x1F, hers 0x20-0x27 / 0x30-0x37, and the OAM
+    entries that name each stance cell (0x08, 0x0A, 0x0C, 0x0E; 0x20, 0x22, 0x24, 0x26) for their x and y.
+Tile t is read from the VRAM dump at byte t * 32; OAM from the peek's .oam sidecar (tools/ctlib/oam.py).
 
 The port: `Belthasar` with CT_ANIMENG_SELFCHECK and CT_ANIMENG_POSEDUMP writes ctAnimengGather(0x00)'s and (0x05)'s 56
-tiles, then the PC gather of Crono's 0x51 over his 16.
+tiles, then the PC gather of Crono's 0x51 over his 16, of his stance over his 16 and of Marle's over hers, then the
+stances' 8 cells as (name, x, y) int16 triples.
 
 Prints one line a pose: `animeng-pose: <pose> vs the cartridge's VRAM at <frame> = N/M (...) -> BYTE-EXACT | MISMATCH`.
-(These replaced the comparisons the build made against the captured src/data/battle_anim.h: ROADMAP D7.)
+`animeng-pose: <who> stance cells vs the cartridge's OAM at hold f460 = N/4 -> BYTE-EXACT | MISMATCH` for each stance.
+(These replaced the comparisons the build made against the captured src/data/battle_anim.h and battle_stance.h:
+ROADMAP D7.)
 """
 import os
+import struct
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ctlib import oam  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'build', 'ct.exe')
@@ -29,6 +39,7 @@ TMP = os.path.join(ROOT, 'build', '_animeng_pose')
 
 GATO = list(range(0x68, 0xA0))
 CRONO = list(range(0x08, 0x10)) + list(range(0x18, 0x20))
+MARLE = list(range(0x20, 0x28)) + list(range(0x30, 0x38))
 
 
 def hold(frames):
@@ -47,20 +58,29 @@ def mash(frames):
     return ','.join(seq)
 
 
-def cart_tiles(tag, script, tiles):
+def peek(tag, script):
     raw = os.path.join(TMP, tag + '.raw')
-    subprocess.run([EXE, '--peek', STATE, raw, '--btnscript', script], check=True,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=ROOT)
-    vram = open(raw + '.vram', 'rb').read()
+    if not os.path.exists(raw + '.vram'):
+        subprocess.run([EXE, '--peek', STATE, raw, '--btnscript', script], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=ROOT)
+    return raw
+
+
+def cart_tiles(tag, script, tiles):
+    vram = open(peek(tag, script) + '.vram', 'rb').read()
     return [vram[t * 32:t * 32 + 32] for t in tiles]
 
 
 def main():
     os.makedirs(TMP, exist_ok=True)
+    for f in os.listdir(TMP):
+        os.remove(os.path.join(TMP, f))
     poses = [  # name, where, cartridge tiles
         ('idx00', 'the idle rest (hold f395)', cart_tiles('rest', hold(395), GATO)),
         ('idx05', 'the idle swap (hold f460)', cart_tiles('swap', hold(460), GATO)),
         ('crono 0x51', 'the strike (mash f485)', cart_tiles('strike', mash(485), CRONO)),
+        ('crono stance 0xC6', 'the stance (hold f460)', cart_tiles('swap', hold(460), CRONO)),
+        ('marle stance 0xDA', 'the stance (hold f460)', cart_tiles('swap', hold(460), MARLE)),
     ]
     dump = os.path.join(TMP, 'poses.bin')
     if os.path.exists(dump):
@@ -71,7 +91,7 @@ def main():
     if not os.path.exists(dump):
         sys.exit('animeng-pose: the port wrote no dump')
     port = open(dump, 'rb').read()
-    whole = len(port) == 32 * sum(len(c) for _, _, c in poses)
+    whole = len(port) == 32 * sum(len(c) for _, _, c in poses) + 8 * 6
     at = 0
     for name, where, cart in poses:
         n = sum(1 for k, c in enumerate(cart) if port[at + k * 32:at + k * 32 + 32] == c)
@@ -79,6 +99,17 @@ def main():
         at += 32 * len(cart)
         print("animeng-pose: %s vs the cartridge's VRAM at %s = %d/%d (%d of the cartridge's blank) -> %s"
               % (name, where, n, len(cart), blank, 'BYTE-EXACT' if n == len(cart) and whole else 'MISMATCH'))
+    sprites = oam.decode(oam.load(peek('swap', hold(460)) + '.oam'))
+    for who, pal in (('crono', 5), ('marle', 6)):
+        n = 0
+        for j in range(4):
+            name, x, y = struct.unpack_from('<hhh', port, at) if at + 6 <= len(port) else (-1, -999, -999)
+            at += 6
+            hit = [s for s in sprites if s['tile'] == name and s['pal'] == pal]
+            if len(hit) == 1 and hit[0]['x'] == x and hit[0]['y'] == y:
+                n += 1
+        print("animeng-pose: %s stance cells vs the cartridge's OAM at hold f460 = %d/4 -> %s"
+              % (who, n, 'BYTE-EXACT' if n == 4 and whole else 'MISMATCH'))
 
 
 if __name__ == '__main__':
