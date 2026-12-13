@@ -731,7 +731,33 @@ stretch. With one command a PC every 1100 frames or more, the party does not out
 compares the port: no leg holds the fight. A way through it (another party, levels, a counter the scripts leave open) is
 not derived.
 
-Not in the legs: Ozzie's last stand and the end of the quest, 0B3's chests, and every other side quest.
+### The fort from end to end with the route's last party (2026-12-13)
+
+Five branch legs off leg 155, the party of the route's end (Marle, Crono, Ayla; levels 54 / 50 / 54; 99 Full Tonics):
+
+| leg | frames | what it plays | cartridge = port |
+|---|---|---|---|
+| `155b_strong_party_to_ozzies_fort` | 47904 | leg 156's own first 43760 frames (out of the Omen, Spekkio's heal, the Last Village's shop, the Epoch back at 1D9); then "Full speed ahead!" (156 disembarks), the gauge four eras down, the flight, the landing, the entrance, Ozzie's welcome | 23 locations in order, 0B1 last |
+| `155c_fort_flea_plus` | 4216 | the hall, 0B7, Flea Plus by attacks alone | 2000 G, control back |
+| `155d_fort_super_slash` | 6820 | 0B2's guillotines, 0B8, Super Slash by attacks alone | 2000 G, control back @6805 |
+| `155e_fort_traps` | 2192 | 0B3 to 0B4's door (137e's pad: the same frames, 0B3@159, 0B4@2060) | control taken @2103 |
+| `155f_fort_last_stand` | 23780 | 0B4's scene (eleven boxes), the fight with Great Ozzie, Super Slash and Flea Plus, the boxes after | 3000 G @23050, control back @23743 |
+
+Verdict: the five **SAME**, every chain on the same frames, end pictures 0 px (155c-155f on both clocks; 155b on the
+port's own, its cartridge-clock compare noted in the check when run).
+
+The last fight was played on the cartridge by `tools/battle_pilot.py` in two runs joined (`PILOT_TARGETS=a5,a0,a8`, then
+`a8`; `PILOT_TECH=1 PILOT_TECHROW=1:7`): seat 2 (Ayla) attacks, seat 1 (Crono) takes row 7 of his list at 2 MP a turn
+(the MP byte falls by 2 a turn, and seat 0's by 1: a combined tech; which one was not read off the screen). A5 falls
+first, then A0, then Great Ozzie from 6000; the party's HP never falls under 800. Some 22,000 frames of one battle with
+three scripted enemies, their counters and combined techniques, played by the port to the same frame.
+
+A leg cannot start inside a battle: `cmp` seeds the port as a field scene (`--scene <loc> --loadwram`). A first cut of
+155f that began on the fight's first frames compared as DIFFERENT with a scrambled port picture -- the harness's limit,
+not a finding about the port. 155e therefore ends on the field at 0B4's door.
+
+After the fight the party has control in 0B4. Not played: what the quest still holds after it (Ozzie's flight upstairs
+and his end), 0B3's chests, and every other side quest.
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 

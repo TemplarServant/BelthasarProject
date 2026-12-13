@@ -279,6 +279,15 @@ whole-route checks (`cmp all`: 143/171 and, on the cartridge's clock, 171/171 --
 SAME legs; `cmp all` itself was not run again). The
 legs, stretch by stretch, and how the world's entrance list was read: disasm/notes/playthrough_leg_ledger.md, "Side quests".
 
+### playthrough-branch-side-quest-ozzies-fort-last-party-vs-rule-cartridge (`python tools/playthrough.py cmp 155b_strong_party_to_ozzies_fort,155c_fort_flea_plus,155d_fort_super_slash,155e_fort_traps,155f_fort_last_stand`)
+
+Ozzie's Fort from end to end with the route's last party (ROADMAP G1): five branch legs off leg 155 -- the way there
+(leg 156's opening, then the Epoch to 600 A.D.), Flea Plus, Super Slash, 0B3's rooms, and 0B4's fight with Great Ozzie,
+Super Slash and Flea Plus played by `tools/battle_pilot.py`. All SAME, every chain on the same frames. The five lines are
+also in the two whole-route checks (148/176 and 176/176, by addition; `cmp all` was not run again). The party of leg 137
+lost the last fight on the cartridge, which is why the fort is played twice: disasm/notes/playthrough_leg_ledger.md,
+"Side quests".
+
 ### shadow-route-magus-fight (`ct.exe --shadow --btnfile tools/shadow_routes/magus_fight.btn`, a route)
 
 The shadow's first route (docs/SHADOW_PROPOSAL.md, S2). The oracle boots with a public battery save,
