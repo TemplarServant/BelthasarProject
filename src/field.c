@@ -6721,6 +6721,8 @@ static int fieldModeWalkTest(FieldMain* fm);
 static void fieldAudioOpen(FieldMain* fm);
 static int fieldWindowOpen(FieldMain* fm);
 static void fieldStateInit(FieldMain* fm);
+static void fieldPowerOnAudio(FieldMain* fm);
+static void fieldWorldCaptureStart(FieldMain* fm);
 static void fieldMenuPhaseFrame(FieldMain* fm);
 static void fieldMenuShellFrame(FieldMain* fm);
 static void fieldMenuScreenDraw(FieldMain* fm, CtMenuHost* mh, int hoverOld, const uint8_t* hoverNow);
@@ -12882,6 +12884,20 @@ static void fieldStateInit(FieldMain* fm) {
   fm->atbTypeStep = 1 << 20;
 
   fm->powerOnLoad = 0;                               // the load below is the power-on's (its window begins on frame 0)
+  fieldPowerOnAudio(fm);   // the power-on's sound start (the driver boot and the first posts).
+  // ---- A world-map capture as the start: `--loadwram` of a state whose $0100 is a world (>= 0x1F0) ----
+  // The world loads (worldInit), the loader's placement runs on the capture's position (worldEnterAt; party $0283/$0285,
+  // camera $20 / $26 = the position less (128,112)) without the entry's song post, and the capture's WRAM goes back over
+  // what the placement rebuilt. No fade: the capture's screen is lit. Harness only.
+  fieldWorldCaptureStart(fm);   // a world-map capture as the start (--loadwram of a world state): the world loads and the loader's placement runs on the capture's position.
+  // The capture's objects are its entry's only: every later world entry is the ROM's (C2/2C1D's clear and the bootstrap
+  // script). Left set, the bridges would hold $1C/$1D lit under the exit's fade-out object, which then never reaches
+  // C2/2103 (`STZ $1BF6`), and the next world's fade-in dies on the bit (C2/2116).
+  g_owObjFromCapture = 0;
+}
+
+// the power-on's sound start (the driver boot and the first posts). Moved out of fieldStateInit unchanged (D8).
+static void fieldPowerOnAudio(FieldMain* fm) {
   if (fm->powerOn && fm->audio && CtAudioReady(fm->audio)) {
     uint8_t* cw = CtWramSys(fieldWram());
     // The frame grid: a slice runs vblank to vblank and frame k's posts follow the vblank that opens it. Power-on (c 0)
@@ -12904,10 +12920,10 @@ static void fieldStateInit(FieldMain* fm) {
       fm->fade = 1;
       printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb); }
   }
-  // ---- A world-map capture as the start: `--loadwram` of a state whose $0100 is a world (>= 0x1F0) ----
-  // The world loads (worldInit), the loader's placement runs on the capture's position (worldEnterAt; party $0283/$0285,
-  // camera $20 / $26 = the position less (128,112)) without the entry's song post, and the capture's WRAM goes back over
-  // what the placement rebuilt. No fade: the capture's screen is lit. Harness only.
+}
+
+// a world-map capture as the start (--loadwram of a world state): the world loads and the loader's placement runs on the capture's position. Moved out of fieldStateInit unchanged (D8).
+static void fieldWorldCaptureStart(FieldMain* fm) {
   if (fm->loadWramPath && g_owObjFromCapture && fm->haveWorld && fm->f.vm) {
     uint8_t* hw = CtWramSys(fieldWram());
     int wl = (hw[0x0100] | (hw[0x0101] << 8)) & 0x1FF;
@@ -12938,10 +12954,6 @@ static void fieldStateInit(FieldMain* fm) {
               wl - 0x1F0, wpx, wpy, fm->wd.cam.bg1h, fm->wd.cam.bg1v);
     }
   }
-  // The capture's objects are its entry's only: every later world entry is the ROM's (C2/2C1D's clear and the bootstrap
-  // script). Left set, the bridges would hold $1C/$1D lit under the exit's fade-out object, which then never reaches
-  // C2/2103 (`STZ $1BF6`), and the next world's fade-in dies on the bit (C2/2116).
-  g_owObjFromCapture = 0;
 }
 
 // --walktest <dir> (D8): walk through the engine's 8-way feeler collision until blocked.
