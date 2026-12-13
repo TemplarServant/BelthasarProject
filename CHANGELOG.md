@@ -10,17 +10,52 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+## [0.35.0-preview] - 2026-12-13
+
+Make the game data again: `ct_assets.dat` now carries a revision stamp, and five captured battle tables nothing read
+any more are gone. Belthasar checks the stamp when it starts and opens the setup by itself when the data was made by
+another version.
+
+### Battle
+- Ayla's Charm shows its message and holds the turn as on the cartridge, and a stolen item reaches the bag.
+- The last sparkle of Frog's tech 24 goes a frame before the wipe, as on the cartridge.
+- Dual techs 5B and 61 and triple 74: an effect object newly linked to another moves with it from the next frame, as
+  on the cartridge. Triple 71's rings arm as on the cartridge.
+- Duals 4A, 56 and 47: the picture's edges match the cartridge.
+- GATO is drawn like every other enemy (no visible change).
+
 ### Field
+- Soft reset: holding L+R+Select+Start restarts the game in the field, on the world map and in a fight, as on the
+  cartridge.
 - The screen layers and windows a picture shows follow the game's next step, as the console's video chip reads them:
   the last column of a curtain wipe in the opening demo, the first picture of the Lavos sequence on the summit and a
   window over Magus's hall now match the cartridge.
 - After a fight the field keeps the parts of its map the fight did not touch: a one-pixel column at the left edge in
   Ozzie's hall now matches the cartridge.
 
+### Audio
+- Sound command $30-$3F (play song 0-15) is handled as the sound driver does.
+
+### Options
+- Widescreen: a new size, "The display's", fits the picture to your screen in whole pixels with no border (1080p shows
+  480 x 270 at 4x); the lines above and below the game's 224 are black for now.
+- A new video option follows your screen's refresh (VSync on a screen within 1.25% of 60 Hz): one frame per refresh,
+  with the sound resampled to match, so no frame is dropped or repeated by the two clocks' beat. Off by default; not
+  yet tried on a real display.
+- Frames between (60+ fps) now also smooths the sequence stages (the gate warp, the attract's race and panorama).
+- Widescreen: the Flare's fire reaches the sides; in the attract's pan Zombor no longer blinks; the shake after the Ice
+  Sword no longer draws a stripe where the 4:3 view meets the sides.
+- Fill the bottom lines: the lines a lowered text box uncovers show their sprites again.
+
+### Linux
+- The package links gcc's OpenMP runtime statically and lets it sleep when idle (it spun a core before).
+
 ### Tools
 - `tools/chronoret.py` looks up a ROM routine's name and notes in [ChronoRET](https://github.com/ThisIsAkill/ChronoRET)
   (ThisIsAkill's matching disassembly, MIT; credited in CREDITS.md), and `tools/romdis.py` prints those names beside its
   listings. A reading aid for reverse engineering; the ROM and the oracle stay the reference.
+- The playthrough route reaches Ozzie's Fort as a side quest, end to end.
+- Large internal reorganisation of the field's and the battle's code into smaller files (no behaviour change).
 
 ## [0.34.0-preview] - 2026-12-09
 
@@ -241,7 +276,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.34.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.35.0-preview...HEAD
+[0.35.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.34.0-preview...v0.35.0-preview
 [0.34.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.33.0-preview...v0.34.0-preview
 [0.33.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.32.0-preview...v0.33.0-preview
 [0.32.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.31.0-preview...v0.32.0-preview
