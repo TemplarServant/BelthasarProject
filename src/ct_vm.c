@@ -1000,7 +1000,8 @@ static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHR
       || CtVmRandOp7F(r, gRomImg, n, S, ip, X, h) || CtVmScrollFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h) || CtVmWramOpFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmWaitFamily(r, gRomImg, n, S, ip, X, h) || CtVmStageFamily(r, gRomImg, n, S, ip, X, h)
-      || CtVmYieldFamily(r, gRomImg, n, S, ip, X, h) || CtVmBattleReqFamily(r, gRomImg, n, S, ip, X, h);
+      || CtVmYieldFamily(r, gRomImg, n, S, ip, X, h) || CtVmBattleReqFamily(r, gRomImg, n, S, ip, X, h)
+      || CtVmChangeLocNow(r, gRomImg, n, S, ip, X, h);
 }
 // Two shared bodies that have C mirrors here, so each runner calls these instead of vmSharedOp.
 // 0x89/0x8A (C0/4B49 / 4B58): move.c's CtVmSpeedFamily writes $1A00,X; this runner's mover reads the C copy
@@ -2395,6 +2396,13 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       // request's consumer is the field tick (field.c, C0/1770-18D6); without one (ct.exe --vmdiff) the op parks forever.
       if (op == 0xE7) sc->explore = sc->mem->s[0x011F] ? 1 : 0;
       if (op == 0xD8 && !(o117 & 0x01) && (sc->mem->s[0x0117] & 0x01)) sc->explore = 0;   // only the issuing visit
+      // Ops 0xDD / 0xDE (C0/3B1B / 3B45, move.c's CtVmChangeLocNow) changed $0100 here (the oracle's `--monitor 7E0100:2`
+      // shows it on this op's frame), so CT_LOCTRACE prints here as CtScenePollLocChange prints a commit's; style = $1E.
+      if (op == 0xDD || op == 0xDE) {
+        static int t = -1; if (t < 0) t = getenv("CT_LOCTRACE") ? 1 : 0;
+        if (t) printf("loctrace: -> loc %03X tile(%d,%d) facing=%d style=%d\n", (B[addr + 1] | (B[addr + 2] << 8)) & 0x1FF,
+                      B[addr + 3], B[addr + 4], (B[addr + 2] >> 1) & 3, op == 0xDE ? 1 : 0);
+      }
       // Op 0xB8 (C0/3557, move.c's CtVmStageFamily) stages the string table at $012B/$012C/$012D; sc->tbTable is the
       // host's file-address view of the same bytes. Op 0xBB's precondition is C0/3570 `LDA $2D / BNE`.
       if (op == 0xB8) sc->tbTable = (B[addr + 1] | (B[addr + 2] << 8) | (B[addr + 3] << 16)) - 0xC00000;
@@ -2946,34 +2954,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     w8(sc->mem, 0x7E0116, ((B[addr + 2] >> 1) & 0x0F) | (B[addr + 2] & 0x80));   // 3B64-3B6F
     sc->rebootReq = 1;
     return 1;                                       // park: s->addr stays on the op
-  }
-  if (op == 0xDD || op == 0xDE) {
-    // Unconditional ChangeLocation, the returning members: 0xDD C0/3B1B, 0xDE C0/3B45 (`LDA #01 / STA $1E / BRA ->3B1B`).
-    // Operands: the location word, tile X, tile Y. The handler is these stores and `SEC / RTS`: no latch, no fade, no load
-    // (C0/0066 reads $0100 only when something reboots the field). field_op_e0_fadechange.md.
-    int word = B[addr + 1] | (B[addr + 2] << 8);
-    w8(sc->mem, 0x7E01D9, word & 0xFF);                          // C0/3B23 STA $D9 (16-bit)
-    w8(sc->mem, 0x7E01DA, (word >> 8) & 0xFF);
-    // C0/3B34-3B3F: `LDA $DA / LSR / AND #0F / STA $04` then `LDA $DA / AND #80 / TSB $04`: the immediate arm
-    // writes the arrival flags byte $0104 itself (the deferred arm stages $0116 for C0/0CBC, CtWramCommitLocation).
-    w8(sc->mem, 0x7E0104, ((B[addr + 2] >> 1) & 0x0F) | (B[addr + 2] & 0x80));
-    // ...and the other two stores (DP = $0100): C0/3B28 `STA $00`, the masked location word into $0100/$0101, and
-    // C0/3B30 `STA $02`, the tile pair into $0102/$0103. The reboot (C0/0066 `LDX $0100`) reads them.
-    w8(sc->mem, 0x7E0100, word & 0xFF);                          // C0/3B25 AND #01FF / 3B28 STA $00 (16-bit)
-    w8(sc->mem, 0x7E0101, (word >> 8) & 0x01);
-    w8(sc->mem, 0x7E0102, (uint8_t)B[addr + 3]);                 // C0/3B30 STA $02 (16-bit)
-    w8(sc->mem, 0x7E0103, (uint8_t)B[addr + 4]);
-    // The flag is a WRAM byte: C0/3B45 (0xDE) is `LDA #01 / STA $1E` before its BRA into the 0xDD body. The load's
-    // constant init does not touch $011E; C0/286C ends `LDA $1E / RTS` and C0/2848's `BNE ->2866` skips its whole
-    // brightness ramp on it (field.c).
-    if (op == 0xDE) w8(sc->mem, 0x7E011E, 1);
-    // CT_LOCTRACE: $0100 changed here (the oracle's `--monitor 7E0100:2` shows it on this op's frame), so the trace
-    // prints here as CtScenePollLocChange prints a commit's; style = the $1E the DE set.
-    { static int t = -1; if (t < 0) t = getenv("CT_LOCTRACE") ? 1 : 0;
-      if (t) printf("loctrace: -> loc %03X tile(%d,%d) facing=%d style=%d\n", word & 0x1FF, B[addr + 3], B[addr + 4],
-                    (B[addr + 2] >> 1) & 3, op == 0xDE ? 1 : 0); }
-    s->addr = nxt;
-    return 0;
   }
   applyEffect(sc, obj, addr, op);
   s->addr = nxt;
