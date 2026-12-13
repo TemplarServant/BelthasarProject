@@ -6626,6 +6626,8 @@ static int g_bDriftAdj[4];   // a fight's drifting layers: the records' counter 
 static CtMenuShop menuShop;   // the shop (screen $0C), menu.c
 static CtMenuHost menuExchMh;   // the exchange's last host (its close's fade redraws with it)
 static void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7);   // the frame loop's world branch (after main())
+static void fieldBattleTestEnd(FieldMain* fm, uint8_t* s, uint8_t* g, int locW, int ackedBack);
+static void fieldMenuTestFrame(FieldMain* fm, CtMenuHost* mhp, int* closeReqp);
 static int fieldModeSprTest(FieldMain* fm);
 static int fieldModeRenderWram(FieldMain* fm, const char* rw);
 static int fieldModeOwBootstrap(FieldMain* fm);
@@ -10560,220 +10562,7 @@ int main(int argc, char** argv) {
           // (do not close here: the ribbon canary is captured; the Item screen is driven below)
         }
         if (fm->menuTest) {
-          // Scripted sub-screen drive (no SDL): the ribbon canary is pinned at menuT==20 (screen 0, opt 0).
-          // Then Right (opt 1 = Item), A (screen 2), assert the item name decoded from ROM $CC, dump the Item
-          // frame, B (back to the ribbon, screen 0), close the menu.
-          if (fm->menuT == 21) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 0 -> 1 (Item)
-          if (fm->menuT == 22) fm->menuScreen = fm->menuOpt + 1;                  // A (C2/9A77-9A81): $0067 := 2 (Item)
-          if (fm->menuT == 30) {                                          // Item screen settled (rendered above)
-            long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
-            int ids[8], cnts[8], nn = 0;
-            for (int i = 0; i < 0xF2 && nn < 8; i++) { int id = fm->s7[0x2400 + i]; if (!id) break;
-              ids[nn] = id; cnts[nn] = fm->s7[0x2500 + i]; nn++; }
-            char nm0[16] = ""; if (nn > 0) CtMenuItemName(rb, rl, ids[0], nm0, sizeof nm0);
-            int nameOk = (nn >= 1 && !strcmp(nm0, "Pendant"));        // 0xD6 -> "Pendant" (ROM $CC/0B5E)
-            printf("menuitem: screen=%d items=[%s%s] %s\n", fm->menuScreen, nm0, (nn > 1 ? ",..." : ""),
-                   (fm->menuScreen == 2 && nameOk) ? "PASS" : "FAIL");
-            if (fm->shot) {                                               // dump the Item frame (visual compare)
-              char ishot[600]; snprintf(ishot, sizeof ishot, "%s.item.raw", fm->shot);
-              FILE* fp = fopen(ishot, "wb");
-              if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
-                        fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
-            }
-            fm->mtItemOk = (fm->menuScreen == 2 && nameOk);
-          }
-          if (fm->menuT == 31) fm->mtItemOk = (fm->mtItemOk && fm->menuScreen == 2); // (still on Item before B)
-          if (fm->menuT == 32) { fm->menuScreen = 0;                          // B (C2/9A98): sub-screen -> ribbon (screen 0)
-                             fm->mtItemOk = (fm->mtItemOk && fm->menuScreen == 0); }
-          // Scripted Status drive: from the ribbon (opt 1 after the Item flow) Left -> opt 0 (Equip/Status),
-          // A -> screen 1 char select on the first PC (Crono, slot 0), A -> Crono's detail, assert the
-          // char-sheet decode (name/LV/HP + weapon + a few stats), dump the frame, B -> char select, B -> ribbon,
-          // then close.
-          if (fm->menuT == 34) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, -1);   // Left: opt 1 -> 0 (Equip/Status)
-          if (fm->menuT == 35) { fm->menuScreen = 1; fm->menuStatSub = 0; fm->menuStatSlot = 0;   // A -> screen 1 char-select
-            for (int k = 0; k < 3; k++) if (!(fm->s7[0x2980 + k] & 0x80)) { fm->menuStatSlot = k; break; } }
-          if (fm->menuT == 36 && fm->shot) {                                  // dump the char-select frame (hand on PC)
-            char cshot[600]; snprintf(cshot, sizeof cshot, "%s.select.raw", fm->shot);
-            FILE* fp = fopen(cshot, "wb");
-            if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
-                      fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
-          }
-          if (fm->menuT == 37) { fm->menuStatSub = 1; fm->menuStatChar = fm->s7[0x2980 + fm->menuStatSlot] & 7; }  // A -> detail
-          if (fm->menuT == 42) {                                          // Status detail settled (rendered above)
-            long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
-            const uint8_t* sh = fm->s7 + 0x2600 + (size_t)(fm->menuStatChar & 7) * 0x50;
-            const char* cnm = CtGetName(fm->menuStatChar & 7);
-            int lv = sh[0x12], hp = sh[3] | (sh[4] << 8);
-            char wpn[16] = ""; CtMenuItemName(rb, rl, sh[0x29], wpn, sizeof wpn);   // +0x29 Weapon id -> name
-            int pwr = sh[0x0B], mdef = sh[0x11], next = sh[0x2B] | (sh[0x2C] << 8);
-            int spd = sh[0x0D] + 1;                                  // Speed displays raw+1 (oracle: raw 12 -> 13)
-            int ok = (fm->menuScreen == 1 && fm->menuStatSub == 1 && !strcmp(cnm, "Crono")
-                      && lv == 1 && hp == 70 && !strcmp(wpn, "Wood Sword")
-                      && pwr == 5 && spd == 13 && mdef == 2 && next == 20);  // sheet $2600: +29 wpn, +0B pwr, +0D spd, +11 mdef, +2B next
-            printf("menustatus: screen=%d char=%s lv%d hp%d wpn=%s pwr%d spd%d mdef%d next%d %s\n",
-                   fm->menuScreen, cnm, lv, hp, wpn, pwr, spd, mdef, next, ok ? "PASS" : "FAIL");
-            if (fm->shot) {                                               // dump the Status frame (visual compare)
-              char sshot[600]; snprintf(sshot, sizeof sshot, "%s.status.raw", fm->shot);
-              FILE* fp = fopen(sshot, "wb");
-              if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
-                        fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
-            }
-            fm->mtStatusOk = ok;
-          }
-          if (fm->menuT == 44) { fm->menuStatSub = 0;                         // B: detail -> char-select (two-level back)
-                             fm->mtStatusOk = (fm->mtStatusOk && fm->menuScreen == 1 && fm->menuStatSub == 0); }
-          if (fm->menuT == 46) { fm->menuScreen = 0;                          // B: char-select -> ribbon (screen 0)
-                             fm->mtStatusOk = (fm->mtStatusOk && fm->menuScreen == 0); }
-          // Scripted Tech drive: from the ribbon (opt 0) Right,Right -> opt 2 (Tech), A -> screen 3 char select
-          // on Crono (slot 0), A -> Crono's Single-tech detail; assert the learned-tech decode (name + MP from
-          // the ROM $CC tables, gated on the FF/F850 learned bitfield), dump the frame, B -> char select,
-          // B -> ribbon.
-          if (fm->menuT == 48) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 0 -> 1
-          if (fm->menuT == 49) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 1 -> 2 (Tech)
-          if (fm->menuT == 50) { fm->menuScreen = 3; fm->menuStatSub = 0; fm->menuStatSlot = 0;   // A -> screen 3 char-select
-            for (int k = 0; k < 3; k++) if (!(fm->s7[0x2980 + k] & 0x80)) { fm->menuStatSlot = k; break; } }
-          if (fm->menuT == 51) { fm->menuStatSub = 1; fm->menuStatChar = fm->s7[0x2980 + fm->menuStatSlot] & 7; }  // A -> detail
-          if (fm->menuT == 56) {                                          // Tech detail settled (rendered above)
-            long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
-            int cid = fm->menuStatChar & 7; const char* cnm = CtGetName(cid);
-            int tids[8], mps[8]; int tn = CtMenuTechList(&mh, cid, 0, tids, mps, NULL, NULL, 8);   // tab 0 = Single
-            char t0[16] = ""; if (tn > 0) CtMenuTechName(rb, rl, tids[0], t0, sizeof t0);   // 1 -> "Cyclone"
-            int ok = (fm->menuScreen == 3 && fm->menuStatSub == 1 && !strcmp(cnm, "Crono")
-                      && tn == 1 && !strcmp(t0, "Cyclone") && tn > 0 && mps[0] == 2);
-            printf("menutech: screen=%d char=%s techs=%d tech0=%s mp%d %s\n",
-                   fm->menuScreen, cnm, tn, t0, tn > 0 ? mps[0] : 0, ok ? "PASS" : "FAIL");
-            if (fm->shot) {                                               // dump the Tech frame (visual compare)
-              char tshot[600]; snprintf(tshot, sizeof tshot, "%s.tech.raw", fm->shot);
-              FILE* fp = fopen(tshot, "wb");
-              if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
-                        fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
-            }
-            fm->mtTechOk = ok;
-          }
-          if (fm->menuT == 58) { fm->menuStatSub = 0;                         // B: detail -> char-select (two-level back)
-                             fm->mtTechOk = (fm->mtTechOk && fm->menuScreen == 3 && fm->menuStatSub == 0); }
-          if (fm->menuT == 60) { fm->menuScreen = 0;                          // B: char-select -> ribbon (screen 0)
-                             fm->mtTechOk = (fm->mtTechOk && fm->menuScreen == 0); }
-          // Scripted Config drive: from the ribbon (opt 2 after Tech) Right -> opt 3 (Config), A -> screen 4;
-          // assert the settings list decode (name + value from the ROM FF/D3FE table and the live $7E0D86
-          // config bytes, C2/C4BC's arithmetic, matched to the oracle's $0DCF), dump the frame, B -> ribbon.
-          if (fm->menuT == 62) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 2 -> 3 (Config)
-          if (fm->menuT == 63) { fm->menuScreen = fm->menuOpt + 1; fm->menuCfgCur = 0; }   // A (C2/9A77-9A81): $0067 := 4 (Config)
-          if (fm->menuT == 70) {                                          // Config screen settled (rendered above)
-            char line[512]; int ln = 0, c = 0;
-            for (int i = 0; i < CT_MENU_CONFIG_COUNT; i++) {          // build the full list
-              char nn[24], vv[12];
-              if (!CtMenuConfigItem(&mh, i, nn, sizeof nn, vv, sizeof vv)) break;
-              ln += snprintf(line + ln, sizeof line - ln, "%s%s=%s", i ? "|" : "", nn, vv);
-              c++;
-            }
-            int ok = (fm->menuScreen == 4 && c == 12                      // the pinned oracle values (menu_open_gato2):
-                      && strstr(line, "Stereo=On")                    //   cursor0 $0DCF=0x28 -> "On" (recon)
-                      && strstr(line, "Battle Mode=Active")           //   $0D89=1 base 0x18 -> 0x19 "Active"
-                      && strstr(line, "Battle Speed=|")               //   $0D91=0 base 0x1E -> 0x1E "" (blank)
-                      && strstr(line, "Control Pad=Standard")         //   $0D87=0 base 0x16 -> 0x16 "Standard"
-                      && strstr(line, "Skill/Item Info.=On")          //   $0D8F=1 base 0x1A -> 0x1B "On"
-                      && strstr(line, "Battle Mes. Speed=5"));        //   $0D90=4 base 0x2A -> 0x2E "5"
-            printf("menuconfig: screen=%d sets=%d %s %s\n", fm->menuScreen, c, line, ok ? "PASS" : "FAIL");
-            if (fm->shot) {                                               // dump the Config frame (visual compare)
-              char cshot[600]; snprintf(cshot, sizeof cshot, "%s.config.raw", fm->shot);
-              FILE* fp = fopen(cshot, "wb");
-              if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
-                        fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
-            }
-            fm->mtConfigOk = ok;
-          }
-          if (fm->menuT == 72) { fm->menuScreen = 0;                          // B: Config -> ribbon (screen 0)
-                             fm->mtConfigOk = (fm->mtConfigOk && fm->menuScreen == 0); }
-          // Scripted Form drive (menu_open_items.md 3.1). At storyline 08 the ROM refuses screen 5: its
-          // substate-0 handler C2/C627 computes ($0F0B + $0F0C) and bounces back to the ribbon when it is < 2,
-          // and Crono is locked by $7F01DF, leaving one exchangeable member. The drive goes through the
-          // player's A-handler and asserts the refusal, and tests CtMenuFormSwap (C2/C70C) as a direct call.
-          if (fm->menuT == 74) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 3 -> 4 (Form)
-          if (fm->menuT == 75) {                                          // A on opt 4 -> the gate decides
-            int gFree = 0, gRes = 0;
-            CtMenuFormRoster(fm->s7, fm->glb, &gFree, &gRes);
-            int wouldOpen = (gFree + gRes) >= 2;
-            fm->menuScreen = wouldOpen ? 5 : 0;                           // C2/C634 BCS open / C2/C636 STZ $67
-            fm->menuFormPick = -1;                                        // C2/C649 scans the panel array
-            fm->menuFormSlot = CtMenuFormEntryCell(fm->s7, fm->glb);              //   from cell 0, not $2980
-            printf("menugate: opt4 A -> $0F0B=%d $0F0C=%d $7F01DF=%02X sum=%d -> screen=%d (%s)\n",
-                   gFree, gRes, fm->glb[0x01DF], gFree + gRes, fm->menuScreen,
-                   wouldOpen ? "OPEN" : "REFUSE -- the ROM bounces to the ribbon");
-          }
-          if (fm->menuT == 76) fm->menuFormPick = fm->menuFormSlot;               // A: pick slot 0 (C2/C674 -> $0F00)
-          if (fm->menuT == 77) fm->menuFormSlot = 1;                          // Down: cursor -> slot 1 (Marle)
-          if (fm->menuT == 78) {                                          // A: pick slot 1 -> swap (C2/C70C)
-            int b0 = fm->s7[0x2980], b1 = fm->s7[0x2981];
-            // Roster slots, not cursor cells: the gate above refused, so there is no picker state (with
-            // Crono locked the cursor has one selectable cell). The routine C2/C70C is called directly; the
-            // player path's entry-vs-cell indexing is graded by field-menu-form-panels-compacted.
-            CtMenuFormSwap(fm->s7, 0, 1);
-            fm->menuFormPick = -1;
-            int a0 = fm->s7[0x2980], a1 = fm->s7[0x2981], a2 = fm->s7[0x2982];
-            // The verdict is about the swap routine (C2/C70C); the gate above is asserted separately.
-            int ok = (b0 == 0x00 && b1 == 0x01 && a0 == 0x01 && a1 == 0x00 && a2 == 0x80);
-            // The entry gate (C2/C627 + C2/CD2B) is printed with the swap: $0F0B/$0F0C and the lock
-            // bitfield decide whether screen 5 may open at all.
-            int fFree = 0, fRes = 0;
-            CtMenuFormRoster(fm->s7, fm->glb, &fFree, &fRes);
-            printf("menuform: screen=%d party %02X,%02X -> %02X,%02X swap %s (gate $0F0B=%d $0F0C=%d $7F01DF=%02X -> %s)\n",
-                   fm->menuScreen, b0, b1, a0, a1, ok ? "PASS" : "FAIL",
-                   fFree, fRes, fm->glb[0x01DF],
-                   (fFree + fRes) >= 2 ? "OPEN" : "REFUSE");
-            fm->mtFormOk = ok;
-          }
-          if (fm->menuT == 79 && fm->shot) {                                  // dump the Form frame (post-swap, visual)
-            char fshot[600]; snprintf(fshot, sizeof fshot, "%s.form.raw", fm->shot);
-            FILE* fp = fopen(fshot, "wb");
-            if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
-                      fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
-          }
-          if (fm->menuT == 80) { CtMenuFormSwap(fm->s7, 0, 1);                // swap back: restore 00 01 80 (the resume
-            fm->mtFormOk = (fm->mtFormOk && fm->s7[0x2980] == 0x00 && fm->s7[0x2981] == 0x01 && fm->s7[0x2982] == 0x80); }  // must match)
-          if (fm->menuT == 82) { fm->menuScreen = 0;                          // B: Form -> ribbon (screen 0)
-                             fm->mtFormOk = (fm->mtFormOk && fm->menuScreen == 0); }
-          // Scripted Save drive (menu_open_items.md 4.1). With no save point the ROM refuses screen 6: C2/CEDC tests bit
-          // 6 of ($0D34|$0294|$0299|$029E), and C2/9875 set $0D34 = 0xFFFF at the open ($0100 < 0x1F0, $7F01CE bit 15
-          // clear). The drive asserts the refusal and tests CtMenuSaveSlot (FF/F9C4 signature + C2/D19F summary) as a
-          // direct call.
-          if (fm->menuT == 84) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 4 -> 5 (Save)
-          if (fm->menuT == 85) {                                          // A on opt 5 -> the gate decides
-            int wouldOpen = CtMenuSaveCanOpen(fm->s7, fm->glb);
-            fm->menuScreen = wouldOpen ? 6 : 0; fm->menuSaveCur = 0;          // C2/CEEA BEQ open / C2/CEEC STZ $67
-            int loc = fm->s7[0x0100] | (fm->s7[0x0101] << 8);
-            printf("menusavegate: opt5 A -> $0100=%04X $7F01CE=%02X%02X $0294|99|9E=%02X -> screen=%d (%s)\n",
-                   loc, fm->glb[0x01CF], fm->glb[0x01CE],
-                   fm->s7[0x0294] | fm->s7[0x0299] | fm->s7[0x029E], fm->menuScreen,
-                   wouldOpen ? "OPEN" : "REFUSE -- the ROM bounces to the ribbon");
-          }
-          if (fm->menuT == 90) {                                          // slot reader under test (direct call)
-            char sl[64]; int sn = 0, used = 0;
-            for (int i = 0; i < CT_MENU_SAVE_SLOTS; i++) {            // read each slot (all empty: no SRAM)
-              CtMenuSaveSummary s; int u = CtMenuSaveSlot(&mh, i, &s);
-              sn += snprintf(sl + sn, sizeof sl - sn, "%s%s", i ? "," : "", u ? "used" : "empty");
-              used += u;
-            }
-            // The verdict is about the slot reader (the gate above decides screen 6): it must agree with
-            // the ROM's validity gate slot by slot, with no SRAM (every slot empty) and with a written one.
-            int ok = 1;
-            for (int i = 0; i < CT_MENU_SAVE_SLOTS; i++) {
-              CtMenuSaveSummary s2;
-              if (!!CtMenuSaveSlot(&mh, i, &s2) != !!CtMenuSaveSlotValid(mh.sram, mh.sramLen, i)) ok = 0;
-            }
-            (void)used;
-            printf("menusave: screen=%d slots=%d [%s] %s\n", fm->menuScreen, CT_MENU_SAVE_SLOTS, sl, ok ? "PASS" : "FAIL");
-            if (fm->shot) {                                               // dump the Save frame (visual compare)
-              char sshot[600]; snprintf(sshot, sizeof sshot, "%s.save.raw", fm->shot);
-              FILE* fp = fopen(sshot, "wb");
-              if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
-                        fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
-            }
-            fm->mtSaveOk = ok;
-          }
-          if (fm->menuT == 92) { fm->menuScreen = 0;                          // B: Save -> ribbon (screen 0)
-                             fm->mtSaveOk = (fm->mtSaveOk && fm->menuScreen == 0); }
-          if (fm->menuT == 94) closeReq = 1;                              // then close the whole menu (C2/82B4)
+          fieldMenuTestFrame(fm, &mh, &closeReq);   // the --menutest drive's frame (moved out of main() unchanged, D8; mh / closeReq by pointer)
         }
         // The picture: the $0D10 this frame's logic leaves for the NMI (C2/8455-845B), shown with the rest of the
         // frame's uploads: black through P+1, then 2, 4 .. 14, 15 over P+2..P+9 (sec. 2.4).
@@ -12241,104 +12030,7 @@ int main(int argc, char** argv) {
                                                                    // GATO's op-0x5B/0x58 Silver Points write), so the
                                                                    // check pins the clean ack instead.
       if (btDone || fm->frameNo >= fm->selftestFrames - 1) {
-        int ok = 0, tot = 0;
-#define BTCHK(cond, ...) do { tot++; if (cond) ok++; else { printf("battletest: MISMATCH "); printf(__VA_ARGS__); printf("\n"); } } while (0)
-        if (locW == 19) {
-          // ---- FOREST scenario (battle_scenario2.md T4.1/T4.4): 3x Hetake ----
-          // Staged enemy recs $29BF+12*slot (T4.1, against the oracle's forest_pre.raw.wram capture).
-          static const uint8_t kFRec[3][12] = {
-            { 0x07,0x03,0x08,0x0F,0x05,0x5E,0x00,0x00,0x01,0x40,0xC0,0x7F },
-            { 0x05,0x05,0x08,0x0F,0x05,0x5E,0x00,0x00,0x01,0x40,0xC0,0x7F },
-            { 0x0A,0x07,0x08,0x0F,0x04,0x5E,0x00,0x00,0x01,0x40,0xC0,0x7F },
-          };
-          // Byte +4 ($0F01,X, the animation frame) is excluded: a FIFO pop in C0/CA76's drain commits it, which the port
-          // runs to completion where the ROM's raster deadline stops it (frame_wiring.md); its values are printed below.
-          // +0..+4 come from the staging snapshot: the exit's CF/FC08 has rewritten them by now (g_stagedRecs).
-          for (int slot = 0; slot < 3; slot++) {
-            uint8_t got[12];
-            memcpy(got, s + 0x29BF + slot * 12, 12);
-            memcpy(got, g_stagedRecs + (0x29BF - 0x29B0) + slot * 12, 5);
-            int bad = 0;
-            for (int k = 0; k < 12; k++) if (k != 4 && got[k] != kFRec[slot][k]) bad = 1;
-            BTCHK(!bad,
-                  "$%04X slot%d rec mismatch (excl +4): got %02X %02X %02X %02X .. %02X... want %02X %02X %02X %02X .. %02X...",
-                  0x29BF + slot * 12, slot,
-                  got[0], got[1], got[2], got[3], got[5],
-                  kFRec[slot][0], kFRec[slot][1], kFRec[slot][2], kFRec[slot][3], kFRec[slot][5]);
-          }
-          printf("battletest: anim-frame bytes (+4 = $0F01, EXCLUDED -- the accepted 1-frame drain lead):"
-                 " got %02X %02X %02X, oracle %02X %02X %02X\n",
-                 g_stagedRecs[0x0F + 4], g_stagedRecs[0x0F + 12 + 4], g_stagedRecs[0x0F + 24 + 4],
-                 kFRec[0][4], kFRec[1][4], kFRec[2][4]);
-          // $AF0D (the id mirror, written by stageAll only; unlike $AF02, the live alive-list, it is never
-          // rewritten by battleApplyDamage on death) stays 5E 5E 5E FF.. through a whole fight, so this check
-          // holds under CT_BATTLE_DEBUGEND (pre-combat) and CT_BATTLE_MASHA (post-victory) alike.
-          static const uint8_t kIdMirror[8] = { 0x5E,0x5E,0x5E,0xFF,0xFF,0xFF,0xFF,0xFF };
-          BTCHK(memcmp(s + 0xAF0D, kIdMirror, 8) == 0, "$AF0D=%02X%02X%02X%02X.. want 5E5E5EFF.. (id mirror)",
-                s[0xAF0D], s[0xAF0E], s[0xAF0F], s[0xAF10]);
-          BTCHK(s[0x2989] == 0x02, "$2989=%02X want 02 (D8 imm1)", s[0x2989]);
-          BTCHK(s[0x2A1F] == 0x00, "$2A1F=%02X want 00 (D8 imm2)", s[0x2A1F]);
-          BTCHK(s[0x2980] == 0x00 && s[0x2981] == 0x01 && s[0x2982] == 0x80,
-                "$2980..2=%02X%02X%02X want 000180 (party: Crono+Marle)", s[0x2980], s[0x2981], s[0x2982]);
-          int hpMax = s[0x5FB2] | (s[0x5FB3] << 8);       // Hetake slot0 block $5FAD: +5 maxHP
-          char nm[16]; CtBattleEnemyName(0x5E, nm, sizeof nm);
-          int statsOk = (s[0x5FAD] == 0x5E && hpMax == 14 && strcmp(nm, "Hetake") == 0);
-          printf("battletest: battle f%d, id $5FAD=%02X maxHP=%d name='%s' ack=%s\n",
-                 fm->btBattleFrame, s[0x5FAD], hpMax, nm, ackedBack ? "clean" : "PENDING");
-          if (fm->liveHost.endReason == 1)
-            printf("battleloop: victory f%d pcAttacks=%d cronoHP=%d marleHP=%d\n",
-                   fm->liveHost.frames, fm->liveHost.pcAttacks,
-                   s[0x5E30] | (s[0x5E31] << 8),
-                   (s[0x2981] & 0x80) ? -1 : (s[0x5EB0] | (s[0x5EB1] << 8)));
-          if (fm->liveHost.endReason == 3)                     // the run-off end (battle_flee.md 5.2)
-            printf("battleloop: flee f%d cronoHP=%d marleHP=%d 1EC=%d\n", fm->liveHost.frames,
-                   s[0x5E30] | (s[0x5E31] << 8), (s[0x2981] & 0x80) ? -1 : (s[0x5EB0] | (s[0x5EB1] << 8)), fm->liveHost.glb[0x1EC]);
-          if (getenv("CT_SOLIDLIVE")) { int g = 0, d = 0, n = CtSceneSolidLive(&g, &d); printf("solidlive: battletest entered=%d gated=%d reached=%d deflected=%d\n", n, g, n - g, d); }
-          printf("battletest: %s (staging %d/%d, stats %s (Hetake HP 14), ack %s)\n",
-                 (ok == tot && statsOk && ackedBack) ? "PASS" : "FAIL",
-                 ok, tot, statsOk ? "OK" : "BAD", ackedBack ? "clean" : "PENDING");
-        } else {
-          // ---- GATO scenario ----
-          // GATO slot-3 record pinned from the oracle staging capture (gato_t2.raw.wram @ $29E3)
-          static const uint8_t kSlot3[12] = { 0x08,0x06,0x08,0x0F,0x04,0x92,0x00,0x42,0x01,0x00,0x80,0x7F };
-          for (int bi = 0; bi < 12; bi++) {
-            // +7 has two correct values: the staging holds 0x42 (bit 6 = the field object's move-mode 6, bit 1 = $1201 & 3)
-            // and C1/B3BB masks it to 0x40 at every battle exit (writer C1:B3C6) -- 0x42 after a pre-combat end
-            // (CT_BATTLE_DEBUGEND), 0x40 after a fought-out victory. +0..+4 come from the staging snapshot (the exit's
-            // CF/FC08 rewrites them).
-            int want = kSlot3[bi], got = (bi < 5) ? g_stagedRecs[0x29E3 - 0x29B0 + bi] : s[0x29E3 + bi];
-            BTCHK(got == want || (bi == 7 && got == (want & 0x40)),
-                  "$%04X=%02X want %02X (GATO slot-3 rec +%d)", 0x29E3 + bi, got, want, bi);
-          }
-          BTCHK(s[0x19D] == 0x10, "$019D=%02X want 10 (eligible list = obj8*2)", s[0x19D]);
-          BTCHK(s[0x19E] == 0x80, "$019E=%02X want 80 (list terminator)", s[0x19E]);
-          BTCHK(s[0x2989] == 0x92, "$2989=%02X want 92 (D8 imm1)", s[0x2989]);
-          BTCHK(s[0x2A1F] == 0x20, "$2A1F=%02X want 20 (D8 imm2)", s[0x2A1F]);
-          BTCHK(s[0x102] == 8 && s[0x103] == 11, "$0102/03=(%d,%d) want (8,11) (lead respawn cell)", s[0x102], s[0x103]);
-          BTCHK(s[0x1A3 + 3] == 0x10, "$01A6=%02X want 10 (slot-3 back-map)", s[0x1A3 + 3]);
-          int hpMax = s[0x6132] | (s[0x6133] << 8);        // GATO block $612D (slot 3): +5 maxHP
-          char nm[16]; CtBattleEnemyName(0x92, nm, sizeof nm);
-          int statsOk = (s[0x612D] == 0x92 && hpMax == 76 && strcmp(nm, "Gato") == 0);
-          int ptsOk = (g[0x52] == 0x0F);
-          printf("battletest: battle f%d, id $612D=%02X maxHP=%d name='%s' points=$%02X\n",
-                 fm->btBattleFrame, s[0x612D], hpMax, nm, g[0x52]);
-          // --- battleloop: pin a real (non-debug) HP-kill resolution (CT_BATTLE_MASHA fight). endReason==1
-          //     = the ATB loop's victory ($7F01EC=0). Module victory frame + PC attacks + final party HPs.
-          if (fm->liveHost.endReason == 1)
-            printf("battleloop: victory f%d pcAttacks=%d cronoHP=%d marleHP=%d\n",
-                   fm->liveHost.frames, fm->liveHost.pcAttacks,
-                   s[0x5E30] | (s[0x5E31] << 8),
-                   (s[0x2981] & 0x80) ? -1 : (s[0x5EB0] | (s[0x5EB1] << 8)));
-          if (fm->liveHost.endReason == 3)                     // the run-off end (battle_flee.md 5.2)
-            printf("battleloop: flee f%d cronoHP=%d marleHP=%d 1EC=%d\n", fm->liveHost.frames,
-                   s[0x5E30] | (s[0x5E31] << 8), (s[0x2981] & 0x80) ? -1 : (s[0x5EB0] | (s[0x5EB1] << 8)), fm->liveHost.glb[0x1EC]);
-          if (getenv("CT_SOLIDLIVE")) { int g = 0, d = 0, n = CtSceneSolidLive(&g, &d); printf("solidlive: battletest entered=%d gated=%d reached=%d deflected=%d\n", n, g, n - g, d); }
-          printf("battletest: %s (staging %d/%d, stats %s (Gato HP 76), points %s)\n",
-                 (ok == tot && statsOk && ptsOk) ? "PASS" : "FAIL",
-                 ok, tot, statsOk ? "OK" : "BAD", ptsOk ? "0F" : "MISSING");
-        }
-#undef BTCHK
-        fm->running = 0;
+        fieldBattleTestEnd(fm, s, g, locW, ackedBack);   // the --battletest end (moved out of main() unchanged, D8; s / g / locW / ackedBack by value: never assigned there)
       }
     }
     // Reachable at black as well as when idle: a deferred change commits when the screen reaches 0. Not while an op-0xC8
@@ -13578,6 +13270,326 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// main()'s frame loop, the block under `if (btDone || fm->frameNo >= fm->selftestFrames - 1)`: moved out unchanged (D8).
+static void fieldBattleTestEnd(FieldMain* fm, uint8_t* s, uint8_t* g, int locW, int ackedBack) {
+  int ok = 0, tot = 0;
+#define BTCHK(cond, ...) do { tot++; if (cond) ok++; else { printf("battletest: MISMATCH "); printf(__VA_ARGS__); printf("\n"); } } while (0)
+  if (locW == 19) {
+    // ---- FOREST scenario (battle_scenario2.md T4.1/T4.4): 3x Hetake ----
+    // Staged enemy recs $29BF+12*slot (T4.1, against the oracle's forest_pre.raw.wram capture).
+    static const uint8_t kFRec[3][12] = {
+      { 0x07,0x03,0x08,0x0F,0x05,0x5E,0x00,0x00,0x01,0x40,0xC0,0x7F },
+      { 0x05,0x05,0x08,0x0F,0x05,0x5E,0x00,0x00,0x01,0x40,0xC0,0x7F },
+      { 0x0A,0x07,0x08,0x0F,0x04,0x5E,0x00,0x00,0x01,0x40,0xC0,0x7F },
+    };
+    // Byte +4 ($0F01,X, the animation frame) is excluded: a FIFO pop in C0/CA76's drain commits it, which the port
+    // runs to completion where the ROM's raster deadline stops it (frame_wiring.md); its values are printed below.
+    // +0..+4 come from the staging snapshot: the exit's CF/FC08 has rewritten them by now (g_stagedRecs).
+    for (int slot = 0; slot < 3; slot++) {
+      uint8_t got[12];
+      memcpy(got, s + 0x29BF + slot * 12, 12);
+      memcpy(got, g_stagedRecs + (0x29BF - 0x29B0) + slot * 12, 5);
+      int bad = 0;
+      for (int k = 0; k < 12; k++) if (k != 4 && got[k] != kFRec[slot][k]) bad = 1;
+      BTCHK(!bad,
+            "$%04X slot%d rec mismatch (excl +4): got %02X %02X %02X %02X .. %02X... want %02X %02X %02X %02X .. %02X...",
+            0x29BF + slot * 12, slot,
+            got[0], got[1], got[2], got[3], got[5],
+            kFRec[slot][0], kFRec[slot][1], kFRec[slot][2], kFRec[slot][3], kFRec[slot][5]);
+    }
+    printf("battletest: anim-frame bytes (+4 = $0F01, EXCLUDED -- the accepted 1-frame drain lead):"
+           " got %02X %02X %02X, oracle %02X %02X %02X\n",
+           g_stagedRecs[0x0F + 4], g_stagedRecs[0x0F + 12 + 4], g_stagedRecs[0x0F + 24 + 4],
+           kFRec[0][4], kFRec[1][4], kFRec[2][4]);
+    // $AF0D (the id mirror, written by stageAll only; unlike $AF02, the live alive-list, it is never
+    // rewritten by battleApplyDamage on death) stays 5E 5E 5E FF.. through a whole fight, so this check
+    // holds under CT_BATTLE_DEBUGEND (pre-combat) and CT_BATTLE_MASHA (post-victory) alike.
+    static const uint8_t kIdMirror[8] = { 0x5E,0x5E,0x5E,0xFF,0xFF,0xFF,0xFF,0xFF };
+    BTCHK(memcmp(s + 0xAF0D, kIdMirror, 8) == 0, "$AF0D=%02X%02X%02X%02X.. want 5E5E5EFF.. (id mirror)",
+          s[0xAF0D], s[0xAF0E], s[0xAF0F], s[0xAF10]);
+    BTCHK(s[0x2989] == 0x02, "$2989=%02X want 02 (D8 imm1)", s[0x2989]);
+    BTCHK(s[0x2A1F] == 0x00, "$2A1F=%02X want 00 (D8 imm2)", s[0x2A1F]);
+    BTCHK(s[0x2980] == 0x00 && s[0x2981] == 0x01 && s[0x2982] == 0x80,
+          "$2980..2=%02X%02X%02X want 000180 (party: Crono+Marle)", s[0x2980], s[0x2981], s[0x2982]);
+    int hpMax = s[0x5FB2] | (s[0x5FB3] << 8);       // Hetake slot0 block $5FAD: +5 maxHP
+    char nm[16]; CtBattleEnemyName(0x5E, nm, sizeof nm);
+    int statsOk = (s[0x5FAD] == 0x5E && hpMax == 14 && strcmp(nm, "Hetake") == 0);
+    printf("battletest: battle f%d, id $5FAD=%02X maxHP=%d name='%s' ack=%s\n",
+           fm->btBattleFrame, s[0x5FAD], hpMax, nm, ackedBack ? "clean" : "PENDING");
+    if (fm->liveHost.endReason == 1)
+      printf("battleloop: victory f%d pcAttacks=%d cronoHP=%d marleHP=%d\n",
+             fm->liveHost.frames, fm->liveHost.pcAttacks,
+             s[0x5E30] | (s[0x5E31] << 8),
+             (s[0x2981] & 0x80) ? -1 : (s[0x5EB0] | (s[0x5EB1] << 8)));
+    if (fm->liveHost.endReason == 3)                     // the run-off end (battle_flee.md 5.2)
+      printf("battleloop: flee f%d cronoHP=%d marleHP=%d 1EC=%d\n", fm->liveHost.frames,
+             s[0x5E30] | (s[0x5E31] << 8), (s[0x2981] & 0x80) ? -1 : (s[0x5EB0] | (s[0x5EB1] << 8)), fm->liveHost.glb[0x1EC]);
+    if (getenv("CT_SOLIDLIVE")) { int g = 0, d = 0, n = CtSceneSolidLive(&g, &d); printf("solidlive: battletest entered=%d gated=%d reached=%d deflected=%d\n", n, g, n - g, d); }
+    printf("battletest: %s (staging %d/%d, stats %s (Hetake HP 14), ack %s)\n",
+           (ok == tot && statsOk && ackedBack) ? "PASS" : "FAIL",
+           ok, tot, statsOk ? "OK" : "BAD", ackedBack ? "clean" : "PENDING");
+  } else {
+    // ---- GATO scenario ----
+    // GATO slot-3 record pinned from the oracle staging capture (gato_t2.raw.wram @ $29E3)
+    static const uint8_t kSlot3[12] = { 0x08,0x06,0x08,0x0F,0x04,0x92,0x00,0x42,0x01,0x00,0x80,0x7F };
+    for (int bi = 0; bi < 12; bi++) {
+      // +7 has two correct values: the staging holds 0x42 (bit 6 = the field object's move-mode 6, bit 1 = $1201 & 3)
+      // and C1/B3BB masks it to 0x40 at every battle exit (writer C1:B3C6) -- 0x42 after a pre-combat end
+      // (CT_BATTLE_DEBUGEND), 0x40 after a fought-out victory. +0..+4 come from the staging snapshot (the exit's
+      // CF/FC08 rewrites them).
+      int want = kSlot3[bi], got = (bi < 5) ? g_stagedRecs[0x29E3 - 0x29B0 + bi] : s[0x29E3 + bi];
+      BTCHK(got == want || (bi == 7 && got == (want & 0x40)),
+            "$%04X=%02X want %02X (GATO slot-3 rec +%d)", 0x29E3 + bi, got, want, bi);
+    }
+    BTCHK(s[0x19D] == 0x10, "$019D=%02X want 10 (eligible list = obj8*2)", s[0x19D]);
+    BTCHK(s[0x19E] == 0x80, "$019E=%02X want 80 (list terminator)", s[0x19E]);
+    BTCHK(s[0x2989] == 0x92, "$2989=%02X want 92 (D8 imm1)", s[0x2989]);
+    BTCHK(s[0x2A1F] == 0x20, "$2A1F=%02X want 20 (D8 imm2)", s[0x2A1F]);
+    BTCHK(s[0x102] == 8 && s[0x103] == 11, "$0102/03=(%d,%d) want (8,11) (lead respawn cell)", s[0x102], s[0x103]);
+    BTCHK(s[0x1A3 + 3] == 0x10, "$01A6=%02X want 10 (slot-3 back-map)", s[0x1A3 + 3]);
+    int hpMax = s[0x6132] | (s[0x6133] << 8);        // GATO block $612D (slot 3): +5 maxHP
+    char nm[16]; CtBattleEnemyName(0x92, nm, sizeof nm);
+    int statsOk = (s[0x612D] == 0x92 && hpMax == 76 && strcmp(nm, "Gato") == 0);
+    int ptsOk = (g[0x52] == 0x0F);
+    printf("battletest: battle f%d, id $612D=%02X maxHP=%d name='%s' points=$%02X\n",
+           fm->btBattleFrame, s[0x612D], hpMax, nm, g[0x52]);
+    // --- battleloop: pin a real (non-debug) HP-kill resolution (CT_BATTLE_MASHA fight). endReason==1
+    //     = the ATB loop's victory ($7F01EC=0). Module victory frame + PC attacks + final party HPs.
+    if (fm->liveHost.endReason == 1)
+      printf("battleloop: victory f%d pcAttacks=%d cronoHP=%d marleHP=%d\n",
+             fm->liveHost.frames, fm->liveHost.pcAttacks,
+             s[0x5E30] | (s[0x5E31] << 8),
+             (s[0x2981] & 0x80) ? -1 : (s[0x5EB0] | (s[0x5EB1] << 8)));
+    if (fm->liveHost.endReason == 3)                     // the run-off end (battle_flee.md 5.2)
+      printf("battleloop: flee f%d cronoHP=%d marleHP=%d 1EC=%d\n", fm->liveHost.frames,
+             s[0x5E30] | (s[0x5E31] << 8), (s[0x2981] & 0x80) ? -1 : (s[0x5EB0] | (s[0x5EB1] << 8)), fm->liveHost.glb[0x1EC]);
+    if (getenv("CT_SOLIDLIVE")) { int g = 0, d = 0, n = CtSceneSolidLive(&g, &d); printf("solidlive: battletest entered=%d gated=%d reached=%d deflected=%d\n", n, g, n - g, d); }
+    printf("battletest: %s (staging %d/%d, stats %s (Gato HP 76), points %s)\n",
+           (ok == tot && statsOk && ptsOk) ? "PASS" : "FAIL",
+           ok, tot, statsOk ? "OK" : "BAD", ptsOk ? "0F" : "MISSING");
+  }
+#undef BTCHK
+  fm->running = 0;
+}
+
+// main()'s frame loop, the block under `if (fm->menuTest)`: moved out unchanged (D8).
+static void fieldMenuTestFrame(FieldMain* fm, CtMenuHost* mhp, int* closeReqp) {
+  // Scripted sub-screen drive (no SDL): the ribbon canary is pinned at menuT==20 (screen 0, opt 0).
+  // Then Right (opt 1 = Item), A (screen 2), assert the item name decoded from ROM $CC, dump the Item
+  // frame, B (back to the ribbon, screen 0), close the menu.
+  if (fm->menuT == 21) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 0 -> 1 (Item)
+  if (fm->menuT == 22) fm->menuScreen = fm->menuOpt + 1;                  // A (C2/9A77-9A81): $0067 := 2 (Item)
+  if (fm->menuT == 30) {                                          // Item screen settled (rendered above)
+    long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
+    int ids[8], cnts[8], nn = 0;
+    for (int i = 0; i < 0xF2 && nn < 8; i++) { int id = fm->s7[0x2400 + i]; if (!id) break;
+      ids[nn] = id; cnts[nn] = fm->s7[0x2500 + i]; nn++; }
+    char nm0[16] = ""; if (nn > 0) CtMenuItemName(rb, rl, ids[0], nm0, sizeof nm0);
+    int nameOk = (nn >= 1 && !strcmp(nm0, "Pendant"));        // 0xD6 -> "Pendant" (ROM $CC/0B5E)
+    printf("menuitem: screen=%d items=[%s%s] %s\n", fm->menuScreen, nm0, (nn > 1 ? ",..." : ""),
+           (fm->menuScreen == 2 && nameOk) ? "PASS" : "FAIL");
+    if (fm->shot) {                                               // dump the Item frame (visual compare)
+      char ishot[600]; snprintf(ishot, sizeof ishot, "%s.item.raw", fm->shot);
+      FILE* fp = fopen(ishot, "wb");
+      if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
+                fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
+    }
+    fm->mtItemOk = (fm->menuScreen == 2 && nameOk);
+  }
+  if (fm->menuT == 31) fm->mtItemOk = (fm->mtItemOk && fm->menuScreen == 2); // (still on Item before B)
+  if (fm->menuT == 32) { fm->menuScreen = 0;                          // B (C2/9A98): sub-screen -> ribbon (screen 0)
+                     fm->mtItemOk = (fm->mtItemOk && fm->menuScreen == 0); }
+  // Scripted Status drive: from the ribbon (opt 1 after the Item flow) Left -> opt 0 (Equip/Status),
+  // A -> screen 1 char select on the first PC (Crono, slot 0), A -> Crono's detail, assert the
+  // char-sheet decode (name/LV/HP + weapon + a few stats), dump the frame, B -> char select, B -> ribbon,
+  // then close.
+  if (fm->menuT == 34) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, -1);   // Left: opt 1 -> 0 (Equip/Status)
+  if (fm->menuT == 35) { fm->menuScreen = 1; fm->menuStatSub = 0; fm->menuStatSlot = 0;   // A -> screen 1 char-select
+    for (int k = 0; k < 3; k++) if (!(fm->s7[0x2980 + k] & 0x80)) { fm->menuStatSlot = k; break; } }
+  if (fm->menuT == 36 && fm->shot) {                                  // dump the char-select frame (hand on PC)
+    char cshot[600]; snprintf(cshot, sizeof cshot, "%s.select.raw", fm->shot);
+    FILE* fp = fopen(cshot, "wb");
+    if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
+              fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
+  }
+  if (fm->menuT == 37) { fm->menuStatSub = 1; fm->menuStatChar = fm->s7[0x2980 + fm->menuStatSlot] & 7; }  // A -> detail
+  if (fm->menuT == 42) {                                          // Status detail settled (rendered above)
+    long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
+    const uint8_t* sh = fm->s7 + 0x2600 + (size_t)(fm->menuStatChar & 7) * 0x50;
+    const char* cnm = CtGetName(fm->menuStatChar & 7);
+    int lv = sh[0x12], hp = sh[3] | (sh[4] << 8);
+    char wpn[16] = ""; CtMenuItemName(rb, rl, sh[0x29], wpn, sizeof wpn);   // +0x29 Weapon id -> name
+    int pwr = sh[0x0B], mdef = sh[0x11], next = sh[0x2B] | (sh[0x2C] << 8);
+    int spd = sh[0x0D] + 1;                                  // Speed displays raw+1 (oracle: raw 12 -> 13)
+    int ok = (fm->menuScreen == 1 && fm->menuStatSub == 1 && !strcmp(cnm, "Crono")
+              && lv == 1 && hp == 70 && !strcmp(wpn, "Wood Sword")
+              && pwr == 5 && spd == 13 && mdef == 2 && next == 20);  // sheet $2600: +29 wpn, +0B pwr, +0D spd, +11 mdef, +2B next
+    printf("menustatus: screen=%d char=%s lv%d hp%d wpn=%s pwr%d spd%d mdef%d next%d %s\n",
+           fm->menuScreen, cnm, lv, hp, wpn, pwr, spd, mdef, next, ok ? "PASS" : "FAIL");
+    if (fm->shot) {                                               // dump the Status frame (visual compare)
+      char sshot[600]; snprintf(sshot, sizeof sshot, "%s.status.raw", fm->shot);
+      FILE* fp = fopen(sshot, "wb");
+      if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
+                fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
+    }
+    fm->mtStatusOk = ok;
+  }
+  if (fm->menuT == 44) { fm->menuStatSub = 0;                         // B: detail -> char-select (two-level back)
+                     fm->mtStatusOk = (fm->mtStatusOk && fm->menuScreen == 1 && fm->menuStatSub == 0); }
+  if (fm->menuT == 46) { fm->menuScreen = 0;                          // B: char-select -> ribbon (screen 0)
+                     fm->mtStatusOk = (fm->mtStatusOk && fm->menuScreen == 0); }
+  // Scripted Tech drive: from the ribbon (opt 0) Right,Right -> opt 2 (Tech), A -> screen 3 char select
+  // on Crono (slot 0), A -> Crono's Single-tech detail; assert the learned-tech decode (name + MP from
+  // the ROM $CC tables, gated on the FF/F850 learned bitfield), dump the frame, B -> char select,
+  // B -> ribbon.
+  if (fm->menuT == 48) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 0 -> 1
+  if (fm->menuT == 49) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 1 -> 2 (Tech)
+  if (fm->menuT == 50) { fm->menuScreen = 3; fm->menuStatSub = 0; fm->menuStatSlot = 0;   // A -> screen 3 char-select
+    for (int k = 0; k < 3; k++) if (!(fm->s7[0x2980 + k] & 0x80)) { fm->menuStatSlot = k; break; } }
+  if (fm->menuT == 51) { fm->menuStatSub = 1; fm->menuStatChar = fm->s7[0x2980 + fm->menuStatSlot] & 7; }  // A -> detail
+  if (fm->menuT == 56) {                                          // Tech detail settled (rendered above)
+    long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
+    int cid = fm->menuStatChar & 7; const char* cnm = CtGetName(cid);
+    int tids[8], mps[8]; int tn = CtMenuTechList(mhp, cid, 0, tids, mps, NULL, NULL, 8);   // tab 0 = Single
+    char t0[16] = ""; if (tn > 0) CtMenuTechName(rb, rl, tids[0], t0, sizeof t0);   // 1 -> "Cyclone"
+    int ok = (fm->menuScreen == 3 && fm->menuStatSub == 1 && !strcmp(cnm, "Crono")
+              && tn == 1 && !strcmp(t0, "Cyclone") && tn > 0 && mps[0] == 2);
+    printf("menutech: screen=%d char=%s techs=%d tech0=%s mp%d %s\n",
+           fm->menuScreen, cnm, tn, t0, tn > 0 ? mps[0] : 0, ok ? "PASS" : "FAIL");
+    if (fm->shot) {                                               // dump the Tech frame (visual compare)
+      char tshot[600]; snprintf(tshot, sizeof tshot, "%s.tech.raw", fm->shot);
+      FILE* fp = fopen(tshot, "wb");
+      if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
+                fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
+    }
+    fm->mtTechOk = ok;
+  }
+  if (fm->menuT == 58) { fm->menuStatSub = 0;                         // B: detail -> char-select (two-level back)
+                     fm->mtTechOk = (fm->mtTechOk && fm->menuScreen == 3 && fm->menuStatSub == 0); }
+  if (fm->menuT == 60) { fm->menuScreen = 0;                          // B: char-select -> ribbon (screen 0)
+                     fm->mtTechOk = (fm->mtTechOk && fm->menuScreen == 0); }
+  // Scripted Config drive: from the ribbon (opt 2 after Tech) Right -> opt 3 (Config), A -> screen 4;
+  // assert the settings list decode (name + value from the ROM FF/D3FE table and the live $7E0D86
+  // config bytes, C2/C4BC's arithmetic, matched to the oracle's $0DCF), dump the frame, B -> ribbon.
+  if (fm->menuT == 62) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 2 -> 3 (Config)
+  if (fm->menuT == 63) { fm->menuScreen = fm->menuOpt + 1; fm->menuCfgCur = 0; }   // A (C2/9A77-9A81): $0067 := 4 (Config)
+  if (fm->menuT == 70) {                                          // Config screen settled (rendered above)
+    char line[512]; int ln = 0, c = 0;
+    for (int i = 0; i < CT_MENU_CONFIG_COUNT; i++) {          // build the full list
+      char nn[24], vv[12];
+      if (!CtMenuConfigItem(mhp, i, nn, sizeof nn, vv, sizeof vv)) break;
+      ln += snprintf(line + ln, sizeof line - ln, "%s%s=%s", i ? "|" : "", nn, vv);
+      c++;
+    }
+    int ok = (fm->menuScreen == 4 && c == 12                      // the pinned oracle values (menu_open_gato2):
+              && strstr(line, "Stereo=On")                    //   cursor0 $0DCF=0x28 -> "On" (recon)
+              && strstr(line, "Battle Mode=Active")           //   $0D89=1 base 0x18 -> 0x19 "Active"
+              && strstr(line, "Battle Speed=|")               //   $0D91=0 base 0x1E -> 0x1E "" (blank)
+              && strstr(line, "Control Pad=Standard")         //   $0D87=0 base 0x16 -> 0x16 "Standard"
+              && strstr(line, "Skill/Item Info.=On")          //   $0D8F=1 base 0x1A -> 0x1B "On"
+              && strstr(line, "Battle Mes. Speed=5"));        //   $0D90=4 base 0x2A -> 0x2E "5"
+    printf("menuconfig: screen=%d sets=%d %s %s\n", fm->menuScreen, c, line, ok ? "PASS" : "FAIL");
+    if (fm->shot) {                                               // dump the Config frame (visual compare)
+      char cshot[600]; snprintf(cshot, sizeof cshot, "%s.config.raw", fm->shot);
+      FILE* fp = fopen(cshot, "wb");
+      if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
+                fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
+    }
+    fm->mtConfigOk = ok;
+  }
+  if (fm->menuT == 72) { fm->menuScreen = 0;                          // B: Config -> ribbon (screen 0)
+                     fm->mtConfigOk = (fm->mtConfigOk && fm->menuScreen == 0); }
+  // Scripted Form drive (menu_open_items.md 3.1). At storyline 08 the ROM refuses screen 5: its
+  // substate-0 handler C2/C627 computes ($0F0B + $0F0C) and bounces back to the ribbon when it is < 2,
+  // and Crono is locked by $7F01DF, leaving one exchangeable member. The drive goes through the
+  // player's A-handler and asserts the refusal, and tests CtMenuFormSwap (C2/C70C) as a direct call.
+  if (fm->menuT == 74) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 3 -> 4 (Form)
+  if (fm->menuT == 75) {                                          // A on opt 4 -> the gate decides
+    int gFree = 0, gRes = 0;
+    CtMenuFormRoster(fm->s7, fm->glb, &gFree, &gRes);
+    int wouldOpen = (gFree + gRes) >= 2;
+    fm->menuScreen = wouldOpen ? 5 : 0;                           // C2/C634 BCS open / C2/C636 STZ $67
+    fm->menuFormPick = -1;                                        // C2/C649 scans the panel array
+    fm->menuFormSlot = CtMenuFormEntryCell(fm->s7, fm->glb);              //   from cell 0, not $2980
+    printf("menugate: opt4 A -> $0F0B=%d $0F0C=%d $7F01DF=%02X sum=%d -> screen=%d (%s)\n",
+           gFree, gRes, fm->glb[0x01DF], gFree + gRes, fm->menuScreen,
+           wouldOpen ? "OPEN" : "REFUSE -- the ROM bounces to the ribbon");
+  }
+  if (fm->menuT == 76) fm->menuFormPick = fm->menuFormSlot;               // A: pick slot 0 (C2/C674 -> $0F00)
+  if (fm->menuT == 77) fm->menuFormSlot = 1;                          // Down: cursor -> slot 1 (Marle)
+  if (fm->menuT == 78) {                                          // A: pick slot 1 -> swap (C2/C70C)
+    int b0 = fm->s7[0x2980], b1 = fm->s7[0x2981];
+    // Roster slots, not cursor cells: the gate above refused, so there is no picker state (with
+    // Crono locked the cursor has one selectable cell). The routine C2/C70C is called directly; the
+    // player path's entry-vs-cell indexing is graded by field-menu-form-panels-compacted.
+    CtMenuFormSwap(fm->s7, 0, 1);
+    fm->menuFormPick = -1;
+    int a0 = fm->s7[0x2980], a1 = fm->s7[0x2981], a2 = fm->s7[0x2982];
+    // The verdict is about the swap routine (C2/C70C); the gate above is asserted separately.
+    int ok = (b0 == 0x00 && b1 == 0x01 && a0 == 0x01 && a1 == 0x00 && a2 == 0x80);
+    // The entry gate (C2/C627 + C2/CD2B) is printed with the swap: $0F0B/$0F0C and the lock
+    // bitfield decide whether screen 5 may open at all.
+    int fFree = 0, fRes = 0;
+    CtMenuFormRoster(fm->s7, fm->glb, &fFree, &fRes);
+    printf("menuform: screen=%d party %02X,%02X -> %02X,%02X swap %s (gate $0F0B=%d $0F0C=%d $7F01DF=%02X -> %s)\n",
+           fm->menuScreen, b0, b1, a0, a1, ok ? "PASS" : "FAIL",
+           fFree, fRes, fm->glb[0x01DF],
+           (fFree + fRes) >= 2 ? "OPEN" : "REFUSE");
+    fm->mtFormOk = ok;
+  }
+  if (fm->menuT == 79 && fm->shot) {                                  // dump the Form frame (post-swap, visual)
+    char fshot[600]; snprintf(fshot, sizeof fshot, "%s.form.raw", fm->shot);
+    FILE* fp = fopen(fshot, "wb");
+    if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
+              fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
+  }
+  if (fm->menuT == 80) { CtMenuFormSwap(fm->s7, 0, 1);                // swap back: restore 00 01 80 (the resume
+    fm->mtFormOk = (fm->mtFormOk && fm->s7[0x2980] == 0x00 && fm->s7[0x2981] == 0x01 && fm->s7[0x2982] == 0x80); }  // must match)
+  if (fm->menuT == 82) { fm->menuScreen = 0;                          // B: Form -> ribbon (screen 0)
+                     fm->mtFormOk = (fm->mtFormOk && fm->menuScreen == 0); }
+  // Scripted Save drive (menu_open_items.md 4.1). With no save point the ROM refuses screen 6: C2/CEDC tests bit
+  // 6 of ($0D34|$0294|$0299|$029E), and C2/9875 set $0D34 = 0xFFFF at the open ($0100 < 0x1F0, $7F01CE bit 15
+  // clear). The drive asserts the refusal and tests CtMenuSaveSlot (FF/F9C4 signature + C2/D19F summary) as a
+  // direct call.
+  if (fm->menuT == 84) fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, +1);   // Right: opt 4 -> 5 (Save)
+  if (fm->menuT == 85) {                                          // A on opt 5 -> the gate decides
+    int wouldOpen = CtMenuSaveCanOpen(fm->s7, fm->glb);
+    fm->menuScreen = wouldOpen ? 6 : 0; fm->menuSaveCur = 0;          // C2/CEEA BEQ open / C2/CEEC STZ $67
+    int loc = fm->s7[0x0100] | (fm->s7[0x0101] << 8);
+    printf("menusavegate: opt5 A -> $0100=%04X $7F01CE=%02X%02X $0294|99|9E=%02X -> screen=%d (%s)\n",
+           loc, fm->glb[0x01CF], fm->glb[0x01CE],
+           fm->s7[0x0294] | fm->s7[0x0299] | fm->s7[0x029E], fm->menuScreen,
+           wouldOpen ? "OPEN" : "REFUSE -- the ROM bounces to the ribbon");
+  }
+  if (fm->menuT == 90) {                                          // slot reader under test (direct call)
+    char sl[64]; int sn = 0, used = 0;
+    for (int i = 0; i < CT_MENU_SAVE_SLOTS; i++) {            // read each slot (all empty: no SRAM)
+      CtMenuSaveSummary s; int u = CtMenuSaveSlot(mhp, i, &s);
+      sn += snprintf(sl + sn, sizeof sl - sn, "%s%s", i ? "," : "", u ? "used" : "empty");
+      used += u;
+    }
+    // The verdict is about the slot reader (the gate above decides screen 6): it must agree with
+    // the ROM's validity gate slot by slot, with no SRAM (every slot empty) and with a written one.
+    int ok = 1;
+    for (int i = 0; i < CT_MENU_SAVE_SLOTS; i++) {
+      CtMenuSaveSummary s2;
+      if (!!CtMenuSaveSlot(mhp, i, &s2) != !!CtMenuSaveSlotValid(mhp->sram, mhp->sramLen, i)) ok = 0;
+    }
+    (void)used;
+    printf("menusave: screen=%d slots=%d [%s] %s\n", fm->menuScreen, CT_MENU_SAVE_SLOTS, sl, ok ? "PASS" : "FAIL");
+    if (fm->shot) {                                               // dump the Save frame (visual compare)
+      char sshot[600]; snprintf(sshot, sizeof sshot, "%s.save.raw", fm->shot);
+      FILE* fp = fopen(sshot, "wb");
+      if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
+                fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
+    }
+    fm->mtSaveOk = ok;
+  }
+  if (fm->menuT == 92) { fm->menuScreen = 0;                          // B: Save -> ribbon (screen 0)
+                     fm->mtSaveOk = (fm->mtSaveOk && fm->menuScreen == 0); }
+  if (fm->menuT == 94) (*closeReqp) = 1;                              // then close the whole menu (C2/82B4)
 }
 
 // main()'s frame loop, the block under `if (fm->sprTest)`: moved out unchanged (D8).
