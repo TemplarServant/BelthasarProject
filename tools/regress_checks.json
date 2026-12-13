@@ -52716,7 +52716,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 680 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 681 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -63984,6 +63984,62 @@
           "find": "    w->wram[0xE7 + bg * 2] = (uint8_t)v; w->wram[0xE8 + bg * 2] = (uint8_t)(v >> 8);",
           "replace": "    (void)v; /* MUT: the cells after the rebuild */",
           "why": "the rebuild leaves BG1's scroll in $26, the fight loop's counter's high half"
+        }
+      ]
+    },
+    {
+      "name": "field-soft-reset-lrselstart-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/soft_reset_cmp.py"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/soft_reset_cmp.py",
+        "tools/playthrough.py",
+        "saves/field_re/s19_power_tab.state",
+        "saves/ow_w0.state",
+        "saves/battle_re/gato_press_action.state"
+      ],
+      "expect": [
+        "soft-reset: field tap: resets (C0/FF00): cartridge f51 port f51",
+        "soft-reset: field tap: the boot's first location ($0100 = 01B1): cartridge f104 port f104",
+        "soft-reset: field hold: resets (C0/FF00): cartridge f51 f88 f126 f164 f202 f240 f278 port f51 f88 f126 f164 f202 f240 f278",
+        "soft-reset: field hold: the boot's first location ($0100 = 01B1): cartridge f332 port f332",
+        "soft-reset: world tap: resets (C0/FF00): cartridge f31 port f31",
+        "soft-reset: world tap: the boot's first location ($0100 = 01B1): cartridge f92 port f92",
+        "soft-reset: world hold: resets (C0/FF00): cartridge f31 f76 f114 f152 f190 f228 f266 port f31 f76 f114 f152 f190 f228 f266",
+        "soft-reset: world hold: the boot's first location ($0100 = 01B1): cartridge f320 port f320",
+        "soft-reset: battle tap: resets (C0/FF00): cartridge f309 port f309",
+        "soft-reset: battle tap: the boot's first location ($0100 = 01B1): cartridge f362 port f362",
+        "soft-reset: battle hold: resets (C0/FF00): cartridge f309 f346 f384 f422 f460 f498 f536 port f309 f346 f384 f422 f460 f498 f536",
+        "soft-reset: battle hold: the boot's first location ($0100 = 01B1): cartridge f590 port f590",
+        "soft-reset: picture f40 (the forest before the press): 0 px differ at port +0",
+        "soft-reset: picture f700 (the attract after the reboot): 0 px differ at port +0"
+      ],
+      "pin": "^soft-reset: ",
+      "tier": "full",
+      "timeout_s": 1800,
+      "notes": "THE SOFT RESET (C2/851B, from the pad latch C2/84F0 every module's NMI calls): exactly L+R+Select+Start held -> JML C0:FF00 -> FD:C000 -> the cold init C0/000E -> the boot to 01B1. In the field, on the overworld and in GATO's fight, a 3-frame tap and a 240-frame hold (re-resets every ~38 frames: the cold init and the location load run with the NMI off, so no latch until the boot's first NMI). The reset frames, the boot's first location and two pictures are the cartridge's.",
+      "mutations": [
+        {
+          "file": "src/player.c",
+          "find": "  if (hw == 0x3030) return 1;",
+          "replace": "  if (hw == 0x3030 && 0) return 1;   /* MUT: no soft reset */",
+          "why": "C2/851B `CMP #3030 / BNE`: without it the combo does nothing"
+        },
+        {
+          "file": "src/field.c",
+          "find": "      if (!coldResetReq && !coldResetHold && fade != 3 && !loadAtTop) {",
+          "replace": "      if (!coldResetReq && !coldResetHold && fade != 3) {   /* MUT: latch in a load's last frame */",
+          "why": "the location load runs with the NMI off to its last frame; a held combo re-resets a frame early"
+        },
+        {
+          "file": "src/field.c",
+          "find": "        battlePhase = 0; coldResetReq = 1; coldResetWhy = \"C2/851B L+R+Select+Start JML C0:FF00\";",
+          "replace": "        coldResetReq = 1; coldResetWhy = \"C2/851B L+R+Select+Start JML C0:FF00\";   /* MUT: the fight keeps running */",
+          "why": "CD/091A's latch jumps out of the battle module; the port's fight kept running (the tap never booted)"
         }
       ]
     },

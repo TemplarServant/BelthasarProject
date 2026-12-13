@@ -21,7 +21,7 @@ static void ctJoyDecodePass(uint8_t* r, int x) {
   r[0x00F7 + x] = r[0x00F1 + x];                          // 285A7 LDA $F1,X / 285A9 STA $F7,X
 }
 
-void CtJoypadPoll(uint8_t* r, uint16_t hw) {
+int CtJoypadPoll(uint8_t* r, uint16_t hw) {
   // ---- C2/84F0: hardware -> $00F0-$00F5 -------------------------------------------------------
   int prev = r[0x00F2] | (r[0x00F3] << 8);                // 284FE LDX $F2 / 28500 STX $FE
   r[0x00FE] = (uint8_t)prev; r[0x00FF] = (uint8_t)(prev >> 8);
@@ -29,6 +29,9 @@ void CtJoypadPoll(uint8_t* r, uint16_t hw) {
   r[0x00F2] = (uint8_t)((l & 0xF0) | (h >> 4));           // 28505 AND #F0 / 28507 STA $F2
                                                           // 28510 LDA $4219 / LSR x4 / 28517 TSB $F2
   r[0x00F3] = (uint8_t)(h & 0x0F);                        // 2850C AND #0F / 2850E STA $F3
+  // 2851B REP #30 / LDA $4218 / CMP #3030 / BNE ->28527 / JML C0FF00: L+R+Select+Start and nothing else is the soft
+  // reset. The latch stops there ($F0/$F4/$FD and C2/8545's $F6-$FB keep last frame's); the caller takes the reset.
+  if (hw == 0x3030) return 1;
   int held = r[0x00F2] | (r[0x00F3] << 8);
   int edge = held & ~prev & 0xFFFF;                       // 28527 LDA $F2 / EOR $FE / AND $F2 -- 16-bit
   r[0x00F0] = (uint8_t)edge;      r[0x00F1] = (uint8_t)(edge >> 8);      // 2852D STA $F0
@@ -50,6 +53,7 @@ void CtJoypadPoll(uint8_t* r, uint16_t hw) {
   // ---- C2/8545: $00F0-$00F5 -> the decoded $00F6-$00FB ----------------------------------------
   // Two JSRs and a fall-through: three passes.
   for (int x = 0; x <= 4; x += 2) ctJoyDecodePass(r, x);
+  return 0;
 }
 
 // The HELD word alone: what C2/84F0 + C2/8545 make of the auto-read word `hw` in $F8 | $F9 << 8 (the $F2 repack, then
