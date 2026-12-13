@@ -1,11 +1,15 @@
 # The Nintendo Switch build (docs/SWITCH.md): Belthasar.nro from the shapes, so it holds no byte of the game.
-# Runs in devkitPro's own devkitA64 image; the .nro is the run's artifact.
+# Runs in devkitPro's own devkitA64 image; the .nro is the run's artifact, and a push to nx also publishes it as a
+# GitHub Release (switch-<run number>, marked Latest) so it has a permanent download link.
 name: Switch
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   nro:
@@ -30,3 +34,17 @@ jobs:
           name: Belthasar-switch
           path: build-switch/Belthasar.nro
           if-no-files-found: error
+      - name: Release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/nx'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: switch-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Belthasar for Switch (build ${{ github.run_number }})
+          make_latest: true
+          files: build-switch/Belthasar.nro
+          body: |
+            Belthasar.nro for Nintendo Switch homebrew, built from commit ${{ github.sha }}.
+            It contains none of the game: make ct_assets.dat on a PC from your own Chrono Trigger (USA) dump
+            with tools/setup.py on this same commit, then copy both files to sdmc:/switch/BelthasarNX/.
+            See docs/SWITCH.md.
