@@ -3590,8 +3590,9 @@ static void battleAdvanceAction(CtBattleHost* h) {
       // The charm roll (C1/E9D5 at the physical hit tail 1D34C; battle_drop_charm.md): a PC physical hit rolls to steal
       // the target's charm item iff the attacker's staged header byte +7 bit 1 ($AE4D) is set (Ayla's Charm only).
       // The header staging is ported (battle_formula.c battleStageAtkHeader, C1/D5EF -> C1/EB0E fills $AE4D), and a tech's
-      // D2DE runs the roll (battleTechCharmE9D5). Not ported: the physical path's own `D345 LDA $AE4D / AND #02` arm
-      // (battleD2DE has none), so here the roll is drawn only when CT_BATTLE_CHARMTEST=<chance> forces it.
+      // D2DE runs the roll (battleTechCharmE9D5). The physical path's own `D345 LDA $AE4D / AND #02` arm is never taken:
+      // no header a physical stages sets bit 1 (tools/charm_arm_census.py), so here the roll is drawn only when
+      // CT_BATTLE_CHARMTEST=<chance> forces it (a test of battleCharmRoll, not a game path).
       if (isPc && !h->actIsTech && h->actItemId == 0 && h->actTgtN >= 1) {
         const char* cf = getenv("CT_BATTLE_CHARMTEST");
         if (cf) battleCharmRoll(h, atk, h->actTgtList[0], atoi(cf));   // forced only

@@ -507,6 +507,9 @@ static int battleD2DE(CtBattleHost* h, int atk, int tgt) {
   if (getenv("CT_BATTLE_TRACE"))     // the whole physical, one line: base, the variance draw, the cut, the crit
     fprintf(stderr, "atkdmg f%d seat=%d type=%d base=%d bonus=%d def=%d crit=%d dmg=%d\n",
             h->frames, atk, battleIsPc(atk) ? pcType : etype, base, bonus, def, h->actCrit, dmg);
+  // C1/D345 `LDA $AE4D / AND #02 / BEQ / JSR C1/E9D5`, the charm arm: no header a physical can stage sets $AE4D bit 1
+  // (tools/charm_arm_census.py: the PCs' three and the enemies' 16 + 109 kind-03 headers, $B2CA included), so the arm
+  // is never taken here. A tech's is (battleTechHitD2DE). battle_status_gate.md sec. 4.
   s[BR_HIT_RESULT] = 0;                                                 // D34F-D351
   battleLastHitD508(s, tgt);                                     // D354
   return dmg;

@@ -64101,6 +64101,26 @@
       "tier": "quick",
       "timeout_s": 300,
       "notes": "WHO POSTS $30-$3F / $71 (disasm/notes/audio_commands.md sec. 14): no field script's op EC, no battle animation opcode (only $78-$7B reach C1/61A4 / 61D3: $18/$19), no constant store in the code banks. Not counted statically: the world VM's op 4B and the $C3 sequences' op 6."
+    },
+    {
+      "name": "charm-arm-physical-headers-census",
+      "argv": [
+        "python",
+        "tools/charm_arm_census.py"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/charm_arm_census.py"
+      ],
+      "expect": [
+        "charmarm: PC attacks (CC/213F): 3 headers, 3 of kind 03 (C1/D2DE); $AE4D bit 1 (the charm arm D345): 0; bit 2 (the status rider D338): 0",
+        "charmarm: enemy attacks (CC/89C6): 22 headers, 16 of kind 03 (C1/D2DE); $AE4D bit 1 (the charm arm D345): 0; bit 2 (the status rider D338): 8",
+        "charmarm: enemy class 2 (CC/7AC9): 128 headers, 109 of kind 03 (C1/D2DE); $AE4D bit 1 (the charm arm D345): 0; bit 2 (the status rider D338): 19"
+      ],
+      "pin": "^charmarm: ",
+      "tier": "quick",
+      "timeout_s": 120,
+      "notes": "THE PHYSICAL CHARM ARM (C1/D345 `LDA $AE4D / AND #02 / BEQ / JSR C1/E9D5`): battleD2DE has no such arm, and this census is why it needs none. Every header a physical can stage (the PCs' actions CC/2583 -> CC/1BEB -> CC/213F, $B2CA's 20 / 10 included; the enemies' 22 and 255 action records -> CC/89C6 / CC/7AC9) is read: none of kind 03 sets $AE4D bit 1. The bit-2 counts are pinned as liveness (the status rider is live: 8 + 19 enemy headers). battle_status_gate.md sec. 4 (its earlier 102 / 30 / 42 / 20 counts read past the tables)."
     }
   ],
   "excluded": [
