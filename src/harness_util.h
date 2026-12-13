@@ -8,6 +8,13 @@
 // it read is returned in *romOut for the caller to free. Defined in main.c.
 Snes* ctLoadStateOracle(const char* romPath, const char* statePath, uint8_t** romOut);
 
+// The input-driven lead actor's slot: Down/Up on Y, then Right/Left on X (a wall can block one axis). Defined in main.c.
+int ctFindLeadSlot(Snes* s);
+
+// A 24-bit SNES address (or a bare offset below 0x20000) as an index into s->ram (the flat $7E/$7F WRAM); -1 if it is
+// not WRAM. Defined in main.c.
+int ctWramOff(uint32_t addr);
+
 // The ROM the modes read when no --rom is given. Defined in main.c.
 extern const char* DEFAULT_ROM;
 
