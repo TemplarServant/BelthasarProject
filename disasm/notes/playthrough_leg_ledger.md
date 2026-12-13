@@ -755,8 +755,24 @@ A leg cannot start inside a battle: `cmp` seeds the port as a field scene (`--sc
 155f that began on the fight's first frames compared as DIFFERENT with a scrambled port picture -- the harness's limit,
 not a finding about the port. 155e therefore ends on the field at 0B4's door.
 
-After the fight the party has control in 0B4. Not played: what the quest still holds after it (Ozzie's flight upstairs
-and his end), 0B3's chests, and every other side quest.
+### The fort's end: 0B5 (2026-12-13)
+
+`155g_fort_ozzies_end` (8345 frames, from 155f's end):
+
+| stretch | what the pad does | cartridge = port |
+|---|---|---|
+| f0-f1227 | 0B4's upper door (tile (41,3)), up 0B5, the scene by its boxes: a fight opens | 0B5@207, control taken @446 |
+| f1228-f5227 | the fight: two enemies, id A7 and id F1 (10,000 HP). Plain A presses drew the box "What are you aiming at, you fool?"; the pilot's attacks on F1 (`PILOT_TARGETS=f1`) end the battle at once | -- |
+| f5228-f6007 | the boxes after: the party is back in 0B4 | 0B4@5718, control back @5978 |
+| f6008-end | up through the door again, 0B5, its last scene by its boxes | 0B5@6170, control taken @6421, back @8338 |
+
+Verdict: **SAME** on both clocks, every chain on the same frames, the end picture 0 px.
+
+What F1 and A7 are, and what the last scene shows, are not read from the scripts here: the leg is the cartridge's play
+and the port's equal play, nothing more. The storyline byte stays D5 through the whole fort; which flag marks the quest
+done was not looked for.
+
+Not played: 0B3's and 0B4's chests, and every other side quest.
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 

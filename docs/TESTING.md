@@ -279,12 +279,12 @@ whole-route checks (`cmp all`: 143/171 and, on the cartridge's clock, 171/171 --
 SAME legs; `cmp all` itself was not run again). The
 legs, stretch by stretch, and how the world's entrance list was read: disasm/notes/playthrough_leg_ledger.md, "Side quests".
 
-### playthrough-branch-side-quest-ozzies-fort-last-party-vs-rule-cartridge (`python tools/playthrough.py cmp 155b_strong_party_to_ozzies_fort,155c_fort_flea_plus,155d_fort_super_slash,155e_fort_traps,155f_fort_last_stand`)
+### playthrough-branch-side-quest-ozzies-fort-last-party-vs-rule-cartridge (`python tools/playthrough.py cmp 155b_strong_party_to_ozzies_fort,155c_fort_flea_plus,155d_fort_super_slash,155e_fort_traps,155f_fort_last_stand,155g_fort_ozzies_end`)
 
 Ozzie's Fort from end to end with the route's last party (ROADMAP G1): five branch legs off leg 155 -- the way there
 (leg 156's opening, then the Epoch to 600 A.D.), Flea Plus, Super Slash, 0B3's rooms, and 0B4's fight with Great Ozzie,
-Super Slash and Flea Plus played by `tools/battle_pilot.py`. All SAME, every chain on the same frames. The five lines are
-also in the two whole-route checks (148/176 and 176/176, by addition; `cmp all` was not run again). The party of leg 137
+Super Slash and Flea Plus played by `tools/battle_pilot.py`; a sixth, `155g`, plays the fort's last room (0B5). All SAME, every chain on the same frames. The six lines are
+also in the two whole-route checks (149/177 and 177/177, by addition; `cmp all` was not run again). The party of leg 137
 lost the last fight on the cartridge, which is why the fort is played twice: disasm/notes/playthrough_leg_ledger.md,
 "Side quests".
 
