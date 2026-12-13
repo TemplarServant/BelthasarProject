@@ -51,7 +51,6 @@
 #include "datapack.h"    // data-free build: the tables below come from the pack
 #endif
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
-#include "tables/battle_hetake.h"  // forest scenario: Hetake sprites (battle_scenario2.md)
 #include "oam.h"            // CtActorScreenCoords
 #include "menu.h"
 #include "menu_cost.h"         // the menu open's NMI-off stretch, priced
@@ -5817,19 +5816,6 @@ static void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
     for (int i = 0; i < 8; i++) fprintf(stderr, "%02X", s[0x1A3 + i]);
     fprintf(stderr, "\n");
   }
-  if (getenv("CT_BATTLE_ANCHORDBG"))                 // debug (V3): the computed formation anchor
-    for (int slot = 0; slot < 8; slot++) {           //   (16*rel+fine+extent) vs the baked absolute
-      const uint8_t* r = s + 0x29BF + slot * 12;
-      if (r[6] != 0) continue;                       // invalid slot
-      int id = r[5], extX = (id == 0x92) ? CT_EXT_GATO_X : CT_EXT_HETAKE_X,
-          extY = (id == 0x92) ? CT_EXT_GATO_Y : CT_EXT_HETAKE_Y;
-      int footX = 16 * r[0] + r[2], footY = 16 * r[1] + r[3];
-      int bakedX = -1, bakedY = -1;
-      if (id == 0x5E && slot < CT_HETAKE_NSLOT) { bakedX = ctHetakeIdle[slot].anchorX; bakedY = ctHetakeIdle[slot].anchorY; }
-      fprintf(stderr, "[anchor] slot%d id%02X rec=%02X %02X %02X %02X foot=(%d,%d) computed=(%d,%d) baked=(%d,%d) delta=(%d,%d)\n",
-              slot, id, r[0], r[1], r[2], r[3], footX, footY, footX + extX, footY + extY,
-              bakedX, bakedY, footX + extX - bakedX, footY + extY - bakedY);
-    }
   // The collision-plane windows (battle_ai_interp.md sec. 9, C0/039B-0407): 16 rows of 16 bytes from $7E:7000 /
   // $7E:7040 at the origin `($1D0A >> 1) & $1D1E` / `($1D0E >> 1) & $1D1F` into $2A23 / $2B23, which the boot merges
   // into the arena grid $7BFD. (C0/0409, the routine's tail, is on the module's tick 1: battle.c CtBattleTick.)

@@ -1421,7 +1421,6 @@ the final view; `WORLD_SHOT` writes it).
 | `CT_BATTLESHOT_FIELD_AT` | With `CT_BATTLESHOT_FIELD`: the battle frame at which the field-camera composite is written (every frame when unset). | src/field.c |
 | `CT_BATTLESHOT_HUD` | Battle shots also composite the HUD strip (the command-box queue, target select). | src/field.c |
 | `CT_BATTLESHOT_RESULTS` | Battle shots also composite the victory results box (disasm/notes/battle_results_box_timing.md). | src/field.c |
-| `CT_BATTLE_ANCHORDBG` | Prints the computed formation anchor per slot against the baked absolute. | src/field.c |
 | `CT_BATTLE_ATBTRACE` | Prints the ATB's initial load (`atbload ...`: `$B158`, `$AFAB`) before any tick. | src/battle.c |
 | `CT_BATTLE_CHARMTEST` | `<chance>`: forces the charm roll (`C1/E9D5`) on a PC physical hit; the natural gate is not ported. | src/battle.c |
 | `CT_BATTLE_CRONOHP` | `<n>`: Crono's staged battle HP (`$5E30`) := n, to reach the PC-death path headless. | src/battle.c |
