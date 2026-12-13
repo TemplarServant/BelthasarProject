@@ -6659,6 +6659,9 @@ static void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb);
 static void fieldAudioFrame(FieldMain* fm, Field* fq);
 static void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch);
 
+#define FIELD_ARGS_GO (-0x7FFF)                 // fieldParseArgs: no mode ran, go on into the game
+static int fieldParseArgs(FieldMain* fm, int argc, char** argv);
+static int fieldBattleTestSetup(FieldMain* fm);
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
 #ifdef _OPENMP
@@ -6721,110 +6724,8 @@ int main(int argc, char** argv) {
                                                        // scene N (pins the scroll-camera re-seed on scene entry)
   fm->newGame = 0; fm->sceneSet = 0; fm->bootNatural = 0; fm->loadWramPath = NULL; fm->loadStatePath = NULL;
   fm->battleTest = 0; fm->menuTest = 0; fm->btWramPath = "saves/battle_re/gato_t0.raw.wram";
-  for (int i = 1; i < argc; i++) {
-    if (!strcmp(argv[i], "--menucost") && i + 1 < argc) return fieldModeMenuCost(argc, argv, i);  // the menu open's priced slot scan for a battery (menu_cost.h),
-    // --passcost <wram> <loc hex>: C0/286C's pass priced over a WRAM image taken AT the pass (an oracle dump, `ct.exe
-    // --hookpc 286C` with CT_HOOK_DUMPWRAM) -- how field_cost.c is graded against the cartridge's traces
-    // (tools/reload_cost_cmp.py). --reloadcost <wram> <loc hex> <x|c8>: the whole reload stretch over the WRAM the menu
-    // leaves at its RTL.
-    if ((!strcmp(argv[i], "--passcost") || !strcmp(argv[i], "--reloadcost")) && i + 2 < argc) {
-      static uint8_t rom[0x400000], wr[0x20000];
-      FILE* fr = fopen("Chrono_Trigger_USA_SNES.sfc", "rb"); FILE* fw = fopen(argv[i + 1], "rb");
-      long rl = fr ? (long)fread(rom, 1, sizeof rom, fr) : 0;
-      if (fw) { size_t n = fread(wr, 1, sizeof wr, fw); (void)n; }
-      if (fr) fclose(fr); if (fw) fclose(fw);
-      int loc = (int)strtol(argv[i + 2], NULL, 16);
-      CtReloadCost rc; long v;
-      if (!strcmp(argv[i], "--passcost")) v = ct_field_pass_cycles(rom, rl, wr, loc, &rc);
-      else v = ct_field_reload_cycles(rom, rl, wr, loc, (i + 3 < argc && !strcmp(argv[i + 3], "c8"))
-                                      ? CT_RELOAD_CALLER_C8 : CT_RELOAD_CALLER_X, &rc);
-      printf("%s: loc %03X pre %ld pass %ld (slot-1 run %ld, %d drawn) total %ld%s%s\n", argv[i] + 2, loc, rc.pre,
-             rc.pass, rc.vm, rc.objects, v, rc.why ? " -- NOT WALKED: " : "", rc.why ? rc.why : "");
-      return 0;
-    }
-    if (!strcmp(argv[i], "--asccensus")) {                  // every PC anim script's opcodes (battle.c CtBattleAscCensus)
-      if (!CtBattleLoadRom("Chrono_Trigger_USA_SNES.sfc")) { printf("asccensus: no ROM\n"); return 1; }
-      CtBattleAscCensus(); return 0;
-    }
-    if (!strcmp(argv[i], "--walktest") && i + 1 < argc) { fm->walkDir = argv[++i][0]; continue; }  // headless sub-pixel walk
-    if ((!strcmp(argv[i], "--assets") || !strcmp(argv[i], "--datonly")) && i + 1 < argc) fm->datpath = argv[++i];
-    else if (!strcmp(argv[i], "--tables") && i + 1 < argc) i++;   // the table pack (a data-free build; read above)
-    else if (!strcmp(argv[i], "--scene") && i + 1 < argc) { fm->scene = atoi(argv[++i]); fm->sceneSet = 1; }
-    else if (!strcmp(argv[i], "--itemdemo")) g_itemDemo = 1;    // seed a wounded party + Tonic/items to test the item menu
-    else if (!strcmp(argv[i], "--boot")) fm->bootNatural = 1;      // the game's own cold entry (boot_loader.md):
-                                                              // C0/0057's SRAM scan decides $7F0061, scene 0's
-                                                              // boot script then routes title / load / new game.
-    else if (!strcmp(argv[i], "--newgame")) fm->newGame = 1;       // start a NEW GAME: scene 0 (naming + flag init,
-                                                              // glb[0x61]=1) -> the overworld-pan changeloc is
-                                                              // shortcut straight to the bedroom (loc 2), skipping
-                                                              // the C2 1000 A.D. intro cinematic (498..271 chain).
-    else if (!strcmp(argv[i], "--sramcheck") && i + 1 < argc) return fieldModeSramCheck(argc, argv, i);
-    else if (!strcmp(argv[i], "--loadcheck") && i + 1 < argc) return fieldModeLoadCheck(argc, argv, i);
-    else if (!strcmp(argv[i], "--loadflags") && i + 1 < argc) fm->flagsPath = argv[++i];
-    else if (!strcmp(argv[i], "--walkscript") && i + 1 < argc) fm->walkScript = argv[++i];  // selftest: "u:30,r:10,a:1,." per-frame input
-    else if (!strcmp(argv[i], "--walkpipe")) { fm->walkPipe = 1; fm->walkScript = ""; }   // a harness feeding the keys live
-    else if (!strcmp(argv[i], "--walkfile") && i + 1 < argc) {   // the same, read from a file (a route past the command line's 32 K)
-      FILE* wf = fopen(argv[++i], "rb"); long wn = 0; char* ws = NULL;
-      if (wf) { fseek(wf, 0, SEEK_END); wn = ftell(wf); fseek(wf, 0, SEEK_SET); ws = (char*)malloc((size_t)wn + 1);
-                if (ws) { wn = (long)fread(ws, 1, (size_t)wn, wf); ws[wn] = 0; } fclose(wf); }
-      if (!ws) { fprintf(stderr, "--walkfile: cannot read %s\n", argv[i]); return 1; }
-      fm->walkScript = ws;
-    }
-    else if (!strcmp(argv[i], "--play") && i + 1 < argc) fm->playScript = argv[++i];        // goal-directed drive (see the runner)
-    else if (!strcmp(argv[i], "--talk") && i + 1 < argc) fm->talkObj = atoi(argv[++i]);
-    else if ((!strcmp(argv[i], "--tframes") || !strcmp(argv[i], "--frames")) && i + 1 < argc) fm->tframes = atoi(argv[++i]);  // selftest: frames before capture
-    else if (!strcmp(argv[i], "--page") && i + 1 < argc) fm->targetPage = atoi(argv[++i]);  // selftest: auto-advance to page N
-    else if (!strcmp(argv[i], "--choose") && i + 1 < argc) fm->chooseSel = atoi(argv[++i]); // selftest: cursor on option N
-    else if (!strcmp(argv[i], "--select")) fm->doSelect = 1;                                 // selftest: actually pick it
-    else if (!strcmp(argv[i], "--at") && i + 2 < argc) { fm->atX = atoi(argv[i + 1]); fm->atY = atoi(argv[i + 2]); i += 2; }  // place the player (px py)
-    else if (!strcmp(argv[i], "--loadwram") && i + 1 < argc) fm->loadWramPath = argv[++i];  // seed the VM from a lake state's WRAM (reproduce a savestate)
-    else if (!strcmp(argv[i], "--loadstate") && i + 1 < argc) fm->loadStatePath = argv[++i];  // debug: restore an F5 snapshot at startup (same --scene)
-    else if (!strcmp(argv[i], "--showprio")) fm->showPrio = 1;                              // debug: tint foreground tiles red
-    else if (!strcmp(argv[i], "--gotoexit")) fm->gotoExit = 1;
-    else if (!strcmp(argv[i], "--worldtest")) fm->worldTest = 1;   // headless: house -> overworld -> market -> overworld
-    else if (!strcmp(argv[i], "--wramlife")) g_wramLifeOn = 1; // sentinel-probe the $7E lifetime per load
-    else if (!strcmp(argv[i], "--reentertest") && i + 1 < argc) { fm->reenterDest = atoi(argv[++i]); fm->selftest = 1; }  // enter scene N via a transition
-    else if (!strcmp(argv[i], "--battletest")) {               // headless: the GATO battle end-to-end (op 0xD8 ->
-      fm->battleTest = 1;                                          // staging -> module -> debug-end -> Silver Points),
-      if (i + 1 < argc && argv[i + 1][0] != '-') fm->btWramPath = argv[++i];   // checked against the pinned oracle bytes
-    }
-    else if (!strcmp(argv[i], "--menutest")) {                 // headless: X-menu open/close end-to-end (scripted X ->
-      fm->menuTest = 1;                                            // fade -> save -> menu screen fnv32 + panel data ->
-      if (i + 1 < argc && argv[i + 1][0] != '-') fm->btWramPath = argv[++i];   // B -> restore, resume byte-identical)
-    }
-    else if (!strcmp(argv[i], "--selftest")) { fm->selftest = 1; if (i + 1 < argc && argv[i + 1][0] != '-') fm->shot = argv[++i]; }
-    else if (!strcmp(argv[i], "--seqstage")) return fieldModeSeqStage(argc, argv, i);
-    else if (!strcmp(argv[i], "--owop05")) return fieldModeOwOp05(argc, argv, i);
-    else if (!strcmp(argv[i], "--wipecall") && i + 2 < argc) return fieldModeWipeCall(argc, argv, i);
-    else if (!strcmp(argv[i], "--owwincall") && i + 3 < argc) return fieldModeOwWinCall(argc, argv, i);
-    else if (!strcmp(argv[i], "--owwinmask") && i + 4 < argc) return fieldModeOwWinMask(argc, argv, i);
-    else if (!strcmp(argv[i], "--wipemask") && i + 1 < argc) return fieldModeWipeMask(argc, argv, i);
-    else if (!strcmp(argv[i], "--seqhdma")) return fieldModeSeqHdma(argc, argv, i);
-    else if (!strcmp(argv[i], "--seqtimeline")) return fieldModeSeqTimeline(argc, argv, i);
-    else if (!strcmp(argv[i], "--sprtest")) fm->sprTest = 1;   // (printed after the assets load)
-    else if (!strcmp(argv[i], "--desctest")) fm->descTest = 1;   // (printed after the assets load)
-    else if (!strcmp(argv[i], "--wingradtest")) return fieldModeWinGradTest(argc, argv, i);
-    else if (!strcmp(argv[i], "--techtest")) return fieldModeTechTest(argc, argv, i);
-    else if (!strcmp(argv[i], "--equiptest") && i + 1 < argc) return fieldModeEquipTest(argc, argv, i);
-    else if (!strcmp(argv[i], "--itemtest") && i + 2 < argc) return fieldModeItemTest(argc, argv, i);   // headless item Use/Move/Organize logic check
-  }
-  fm->btWram = NULL;                            // --battletest/--menutest: the raw 128KB oracle WRAM image
-  if (fm->battleTest || fm->menuTest) {
-    fm->selftest = 1;                                    // headless (SDL dummy driver + no frame governor)
-    if (!fm->sceneSet) fm->scene = 6;                        // the capture is a scene-6 state (loc from its $0100)
-    if (!fm->tframes) fm->tframes = fm->battleTest ? 3000 : 600; // frame cap (early exit on PASS/FAIL)
-    if (fm->battleTest && !dbg.tbAutoAdv) dbg.tbAutoAdv = "1";   // auto-advance the script's textboxes (BB 04 victory line)
-    // No automatic debug-end: --battletest runs the fight to the headless 4000-frame cap (fieldBattleConsumer) unless
-    // CT_BATTLE_DEBUGEND is given. Note: do not arm it here with SDL_setenv; on Windows that is SetEnvironmentVariable,
-    // which the CRT's getenv() never sees, so the platforms would differ.
-    FILE* bf = fopen(fm->btWramPath, "rb");
-    if (bf) {
-      fm->btWram = (uint8_t*)calloc(1, 0x20000);
-      if (fm->btWram && fread(fm->btWram, 1, 0x20000, bf) != 0x20000) { free(fm->btWram); fm->btWram = NULL; }
-      fclose(bf);
-    }
-    if (!fm->btWram) { printf("%s: FAIL (cannot read 128KB wram '%s')\n", fm->battleTest ? "battletest" : "menutest", fm->btWramPath); return 2; }
-  }
+  { int rc = fieldParseArgs(fm, argc, argv); if (rc != FIELD_ARGS_GO) return rc; }   // the options (D8: fieldParseArgs)
+  if (!fieldBattleTestSetup(fm)) return 2;      // --battletest/--menutest: the capture (D8: fieldBattleTestSetup)
   uint8_t gmem[0x200] = {0}; fm->haveFlags = 0;
   if (fm->flagsPath) { FILE* gf = fopen(fm->flagsPath, "rb"); if (gf) { fm->haveFlags = (fread(gmem, 1, 0x200, gf) == 0x200); fclose(gf); } }
   if (fm->btWram) { memcpy(gmem, fm->btWram + 0x10000, 0x200); fm->haveFlags = 1; }   // battletest: the capture's own
@@ -13270,6 +13171,121 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// --battletest / --menutest (D8): headless defaults and the 128KB oracle WRAM capture. 0 = the capture cannot be read.
+static int fieldBattleTestSetup(FieldMain* fm) {
+  fm->btWram = NULL;                            // --battletest/--menutest: the raw 128KB oracle WRAM image
+  if (fm->battleTest || fm->menuTest) {
+    fm->selftest = 1;                                    // headless (SDL dummy driver + no frame governor)
+    if (!fm->sceneSet) fm->scene = 6;                        // the capture is a scene-6 state (loc from its $0100)
+    if (!fm->tframes) fm->tframes = fm->battleTest ? 3000 : 600; // frame cap (early exit on PASS/FAIL)
+    if (fm->battleTest && !dbg.tbAutoAdv) dbg.tbAutoAdv = "1";   // auto-advance the script's textboxes (BB 04 victory line)
+    // No automatic debug-end: --battletest runs the fight to the headless 4000-frame cap (fieldBattleConsumer) unless
+    // CT_BATTLE_DEBUGEND is given. Note: do not arm it here with SDL_setenv; on Windows that is SetEnvironmentVariable,
+    // which the CRT's getenv() never sees, so the platforms would differ.
+    FILE* bf = fopen(fm->btWramPath, "rb");
+    if (bf) {
+      fm->btWram = (uint8_t*)calloc(1, 0x20000);
+      if (fm->btWram && fread(fm->btWram, 1, 0x20000, bf) != 0x20000) { free(fm->btWram); fm->btWram = NULL; }
+      fclose(bf);
+    }
+    if (!fm->btWram) { printf("%s: FAIL (cannot read 128KB wram '%s')\n", fm->battleTest ? "battletest" : "menutest", fm->btWramPath); return 0; }
+  }
+  return 1;
+}
+
+// main()'s option loop (D8): every `--option` sets FieldMain or runs a whole mode and returns its exit code;
+// FIELD_ARGS_GO = carry on into the game.
+static int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
+  for (int i = 1; i < argc; i++) {
+    if (!strcmp(argv[i], "--menucost") && i + 1 < argc) return fieldModeMenuCost(argc, argv, i);  // the menu open's priced slot scan for a battery (menu_cost.h),
+    // --passcost <wram> <loc hex>: C0/286C's pass priced over a WRAM image taken AT the pass (an oracle dump, `ct.exe
+    // --hookpc 286C` with CT_HOOK_DUMPWRAM) -- how field_cost.c is graded against the cartridge's traces
+    // (tools/reload_cost_cmp.py). --reloadcost <wram> <loc hex> <x|c8>: the whole reload stretch over the WRAM the menu
+    // leaves at its RTL.
+    if ((!strcmp(argv[i], "--passcost") || !strcmp(argv[i], "--reloadcost")) && i + 2 < argc) {
+      static uint8_t rom[0x400000], wr[0x20000];
+      FILE* fr = fopen("Chrono_Trigger_USA_SNES.sfc", "rb"); FILE* fw = fopen(argv[i + 1], "rb");
+      long rl = fr ? (long)fread(rom, 1, sizeof rom, fr) : 0;
+      if (fw) { size_t n = fread(wr, 1, sizeof wr, fw); (void)n; }
+      if (fr) fclose(fr); if (fw) fclose(fw);
+      int loc = (int)strtol(argv[i + 2], NULL, 16);
+      CtReloadCost rc; long v;
+      if (!strcmp(argv[i], "--passcost")) v = ct_field_pass_cycles(rom, rl, wr, loc, &rc);
+      else v = ct_field_reload_cycles(rom, rl, wr, loc, (i + 3 < argc && !strcmp(argv[i + 3], "c8"))
+                                      ? CT_RELOAD_CALLER_C8 : CT_RELOAD_CALLER_X, &rc);
+      printf("%s: loc %03X pre %ld pass %ld (slot-1 run %ld, %d drawn) total %ld%s%s\n", argv[i] + 2, loc, rc.pre,
+             rc.pass, rc.vm, rc.objects, v, rc.why ? " -- NOT WALKED: " : "", rc.why ? rc.why : "");
+      return 0;
+    }
+    if (!strcmp(argv[i], "--asccensus")) {                  // every PC anim script's opcodes (battle.c CtBattleAscCensus)
+      if (!CtBattleLoadRom("Chrono_Trigger_USA_SNES.sfc")) { printf("asccensus: no ROM\n"); return 1; }
+      CtBattleAscCensus(); return 0;
+    }
+    if (!strcmp(argv[i], "--walktest") && i + 1 < argc) { fm->walkDir = argv[++i][0]; continue; }  // headless sub-pixel walk
+    if ((!strcmp(argv[i], "--assets") || !strcmp(argv[i], "--datonly")) && i + 1 < argc) fm->datpath = argv[++i];
+    else if (!strcmp(argv[i], "--tables") && i + 1 < argc) i++;   // the table pack (a data-free build; read above)
+    else if (!strcmp(argv[i], "--scene") && i + 1 < argc) { fm->scene = atoi(argv[++i]); fm->sceneSet = 1; }
+    else if (!strcmp(argv[i], "--itemdemo")) g_itemDemo = 1;    // seed a wounded party + Tonic/items to test the item menu
+    else if (!strcmp(argv[i], "--boot")) fm->bootNatural = 1;      // the game's own cold entry (boot_loader.md):
+                                                              // C0/0057's SRAM scan decides $7F0061, scene 0's
+                                                              // boot script then routes title / load / new game.
+    else if (!strcmp(argv[i], "--newgame")) fm->newGame = 1;       // start a NEW GAME: scene 0 (naming + flag init,
+                                                              // glb[0x61]=1) -> the overworld-pan changeloc is
+                                                              // shortcut straight to the bedroom (loc 2), skipping
+                                                              // the C2 1000 A.D. intro cinematic (498..271 chain).
+    else if (!strcmp(argv[i], "--sramcheck") && i + 1 < argc) return fieldModeSramCheck(argc, argv, i);
+    else if (!strcmp(argv[i], "--loadcheck") && i + 1 < argc) return fieldModeLoadCheck(argc, argv, i);
+    else if (!strcmp(argv[i], "--loadflags") && i + 1 < argc) fm->flagsPath = argv[++i];
+    else if (!strcmp(argv[i], "--walkscript") && i + 1 < argc) fm->walkScript = argv[++i];  // selftest: "u:30,r:10,a:1,." per-frame input
+    else if (!strcmp(argv[i], "--walkpipe")) { fm->walkPipe = 1; fm->walkScript = ""; }   // a harness feeding the keys live
+    else if (!strcmp(argv[i], "--walkfile") && i + 1 < argc) {   // the same, read from a file (a route past the command line's 32 K)
+      FILE* wf = fopen(argv[++i], "rb"); long wn = 0; char* ws = NULL;
+      if (wf) { fseek(wf, 0, SEEK_END); wn = ftell(wf); fseek(wf, 0, SEEK_SET); ws = (char*)malloc((size_t)wn + 1);
+                if (ws) { wn = (long)fread(ws, 1, (size_t)wn, wf); ws[wn] = 0; } fclose(wf); }
+      if (!ws) { fprintf(stderr, "--walkfile: cannot read %s\n", argv[i]); return 1; }
+      fm->walkScript = ws;
+    }
+    else if (!strcmp(argv[i], "--play") && i + 1 < argc) fm->playScript = argv[++i];        // goal-directed drive (see the runner)
+    else if (!strcmp(argv[i], "--talk") && i + 1 < argc) fm->talkObj = atoi(argv[++i]);
+    else if ((!strcmp(argv[i], "--tframes") || !strcmp(argv[i], "--frames")) && i + 1 < argc) fm->tframes = atoi(argv[++i]);  // selftest: frames before capture
+    else if (!strcmp(argv[i], "--page") && i + 1 < argc) fm->targetPage = atoi(argv[++i]);  // selftest: auto-advance to page N
+    else if (!strcmp(argv[i], "--choose") && i + 1 < argc) fm->chooseSel = atoi(argv[++i]); // selftest: cursor on option N
+    else if (!strcmp(argv[i], "--select")) fm->doSelect = 1;                                 // selftest: actually pick it
+    else if (!strcmp(argv[i], "--at") && i + 2 < argc) { fm->atX = atoi(argv[i + 1]); fm->atY = atoi(argv[i + 2]); i += 2; }  // place the player (px py)
+    else if (!strcmp(argv[i], "--loadwram") && i + 1 < argc) fm->loadWramPath = argv[++i];  // seed the VM from a lake state's WRAM (reproduce a savestate)
+    else if (!strcmp(argv[i], "--loadstate") && i + 1 < argc) fm->loadStatePath = argv[++i];  // debug: restore an F5 snapshot at startup (same --scene)
+    else if (!strcmp(argv[i], "--showprio")) fm->showPrio = 1;                              // debug: tint foreground tiles red
+    else if (!strcmp(argv[i], "--gotoexit")) fm->gotoExit = 1;
+    else if (!strcmp(argv[i], "--worldtest")) fm->worldTest = 1;   // headless: house -> overworld -> market -> overworld
+    else if (!strcmp(argv[i], "--wramlife")) g_wramLifeOn = 1; // sentinel-probe the $7E lifetime per load
+    else if (!strcmp(argv[i], "--reentertest") && i + 1 < argc) { fm->reenterDest = atoi(argv[++i]); fm->selftest = 1; }  // enter scene N via a transition
+    else if (!strcmp(argv[i], "--battletest")) {               // headless: the GATO battle end-to-end (op 0xD8 ->
+      fm->battleTest = 1;                                          // staging -> module -> debug-end -> Silver Points),
+      if (i + 1 < argc && argv[i + 1][0] != '-') fm->btWramPath = argv[++i];   // checked against the pinned oracle bytes
+    }
+    else if (!strcmp(argv[i], "--menutest")) {                 // headless: X-menu open/close end-to-end (scripted X ->
+      fm->menuTest = 1;                                            // fade -> save -> menu screen fnv32 + panel data ->
+      if (i + 1 < argc && argv[i + 1][0] != '-') fm->btWramPath = argv[++i];   // B -> restore, resume byte-identical)
+    }
+    else if (!strcmp(argv[i], "--selftest")) { fm->selftest = 1; if (i + 1 < argc && argv[i + 1][0] != '-') fm->shot = argv[++i]; }
+    else if (!strcmp(argv[i], "--seqstage")) return fieldModeSeqStage(argc, argv, i);
+    else if (!strcmp(argv[i], "--owop05")) return fieldModeOwOp05(argc, argv, i);
+    else if (!strcmp(argv[i], "--wipecall") && i + 2 < argc) return fieldModeWipeCall(argc, argv, i);
+    else if (!strcmp(argv[i], "--owwincall") && i + 3 < argc) return fieldModeOwWinCall(argc, argv, i);
+    else if (!strcmp(argv[i], "--owwinmask") && i + 4 < argc) return fieldModeOwWinMask(argc, argv, i);
+    else if (!strcmp(argv[i], "--wipemask") && i + 1 < argc) return fieldModeWipeMask(argc, argv, i);
+    else if (!strcmp(argv[i], "--seqhdma")) return fieldModeSeqHdma(argc, argv, i);
+    else if (!strcmp(argv[i], "--seqtimeline")) return fieldModeSeqTimeline(argc, argv, i);
+    else if (!strcmp(argv[i], "--sprtest")) fm->sprTest = 1;   // (printed after the assets load)
+    else if (!strcmp(argv[i], "--desctest")) fm->descTest = 1;   // (printed after the assets load)
+    else if (!strcmp(argv[i], "--wingradtest")) return fieldModeWinGradTest(argc, argv, i);
+    else if (!strcmp(argv[i], "--techtest")) return fieldModeTechTest(argc, argv, i);
+    else if (!strcmp(argv[i], "--equiptest") && i + 1 < argc) return fieldModeEquipTest(argc, argv, i);
+    else if (!strcmp(argv[i], "--itemtest") && i + 2 < argc) return fieldModeItemTest(argc, argv, i);   // headless item Use/Move/Organize logic check
+  }
+  return FIELD_ARGS_GO;
 }
 
 // main()'s frame loop, the block under `if (btDone || fm->frameNo >= fm->selftestFrames - 1)`: moved out unchanged (D8).
