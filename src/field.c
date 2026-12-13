@@ -6669,6 +6669,9 @@ static void fieldLoadNamingAssets(FieldMain* fm);
 static void fieldLoadRomTables(FieldMain* fm);
 static int fieldModeSpriteProbe(FieldMain* fm);
 static int fieldModeDumpMap(FieldMain* fm);
+static void fieldSeedFromLoadWram(FieldMain* fm);
+static void fieldSeedFromBattleWram(FieldMain* fm);
+static void fieldRestoreLoadState(FieldMain* fm);
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
 #ifdef _OPENMP
@@ -6801,99 +6804,10 @@ int main(int argc, char** argv) {
     // plane-0 tile. A scene with no VM has no $0155 to mirror: the value C0/9DFE would have stored, the same rule.
     if (fm->f.vm) fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;
     else if (z >= 0) fm->pz = z & 3; }
-  if (fm->loadWramPath && fm->f.vm) {                           // --loadwram: seed the VM + player from a lake state's WRAM
-    FILE* lf = fopen(fm->loadWramPath, "rb");
-    uint8_t* fb = NULL; long sz = 0;
-    if (lf) {
-      fseek(lf, 0, SEEK_END); sz = ftell(lf); fseek(lf, 0, SEEK_SET);
-      fb = (sz > 0) ? (uint8_t*)malloc((size_t)sz) : NULL;
-      if (fb && fread(fb, 1, (size_t)sz, lf) != (size_t)sz) { free(fb); fb = NULL; }
-      fclose(lf);
-    }
-    if (!fb) fprintf(stderr, "[loadwram] FAILED to read %s\n", fm->loadWramPath);
-    else {
-      long i = 0; while (i < sz && fb[i] != '\n') i++; i++;          // skip the header line
-      uint8_t* wram = NULL;
-      while (i + 11 <= sz) {
-        if (fb[i + 3] != ':') break;
-        int bsz = atoi((char*)(fb + i + 4));                          // "TAG:NNNNNN:<data>"
-        if (memcmp(fb + i, "RAM", 3) == 0) {
-          long n = bsz < 0x20000 ? bsz : 0x20000;                     // clamp to the block size AND the
-          if (n > sz - i - 11) n = sz - i - 11;                       // file's actual remaining payload
-          if (n < 0) n = 0;
-          wram = (uint8_t*)calloc(1, 0x20000);
-          if (wram) memcpy(wram, fb + i + 11, (size_t)n);
-          break;
-        }
-        i += 11 + bsz;
-      }
-      if (wram) {
-        CtSceneSeedFromWram(fm->f.vm, wram);
-        // (Positions come from CtSceneSeedFromWram, which keeps the $1800/$1880 sub-pixel fraction; flooring
-        //  them here would move the D9 staging walk, battle_ai_interp.md sec. 12.)
-        int lead = wram[0x197] / 2;                                   // $0197 = lead-PC X-offset = index*2
-        int lx = wram[0x1800 + lead * 2] | (wram[0x1801 + lead * 2] << 8);
-        int ly = wram[0x1880 + lead * 2] | (wram[0x1881 + lead * 2] << 8);
-        if (lx || ly) {                                               // only override the spawn if the WRAM carries a
-          fm->px = lx / 16.0; fm->py = ly / 16.0;                             // real lead position (oracle states do; a hand-
-          fm->camSeeded = 1;                                              // built seed leaves $1800 zero -> keep the scene's
-          // ...and the plane the lead stands on. $0155 is the player's z (collision.c's `plane`, written back
-          // by C0/9C5C, defaulted to 1 by the location load at C0/0C4C LDA #01 / STA $55). `pz` is the host's
-          // mirror, and field.c pushes it into $0155 before every collision call, so it must take the seed's value.
-          fm->pz = wram[0x0155] & 3;
-          // ...and the lead's facing. The A handler probes with the lead's own byte (C0/1ACA LDX $97 /
-          // LDA $1600,X / ASL A / JSR C0/1CFC); `pfac` is the host's mirror of it.
-          fm->pfac = wram[0x1600 + lead * 2] & 3;
-        }
-        // the camera comes from the WRAM seed ($1D page memcpy'd by CtSceneSeedFromWram) -- live + mid-phase
-        fprintf(stderr, "[loadwram] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->loadWramPath, lead, fm->px, fm->py);
-        fieldWindowFromRom(CtSceneMem7E(fm->f.vm));          // the seed is a loaded location: its window is $2991's
-        // ...and its BG: the maps as its WRAM holds them (an open door is a bumped cell there, C0/0D4C) and the frame each
-        // animated record shows (the seed's VRAM is not in the image); the colours follow the live page every frame.
-        fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "loadwram");
-        memset(g_ctMapVouch, 1, sizeof g_ctMapVouch);   // (the seed is the cartridge's WRAM, every byte of it)
-        CtVmBgWramMark(0xC800, 0xE000, 1);
-        g_fieldVramReal = fieldSeedVramFromEnv("loadwram");   // (no VRAM with the seed: the OBJ words are not the cartridge's)
-        free(wram);
-      } else fprintf(stderr, "[loadwram] FAILED to find RAM block in %s\n", fm->loadWramPath);
-      free(fb);
-    }
-  }
-  if (fm->btWram && fm->f.vm) {                                 // --battletest: seed the VM + player from the raw
-    CtSceneSeedFromWram(fm->f.vm, fm->btWram);                  // 128KB WRAM image (reuses the --loadwram infra;
-                                                        // the sidecar has no state-file framing)
-    // (positions come from CtSceneSeedFromWram with their sub-pixel fraction, battle_ai_interp.md sec. 12.)
-    int btLead = fm->btWram[0x197] / 2;                     // $0197 = lead-PC X-offset (idx*2)
-    fm->px = (fm->btWram[0x1800 + btLead * 2] | (fm->btWram[0x1801 + btLead * 2] << 8)) / 16.0;
-    fm->py = (fm->btWram[0x1880 + btLead * 2] | (fm->btWram[0x1881 + btLead * 2] << 8)) / 16.0;
-    fm->camSeeded = 1;                                     // camera from the WRAM $1D page seed (mid-seek preserved)
-    fprintf(stderr, "[battletest] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->btWramPath, btLead, fm->px, fm->py);
-    g_fieldVramReal = fieldSeedVramFromEnv("battletest");
-    fieldWindowFromRom(CtSceneMem7E(fm->f.vm));              // the seed is a loaded location: its window is $2991's (the
-                                                        //   load's own C0/7084 pass read the WRAM the seed replaced)
-    // The arena is the field's BG as the IRQ last left it: a battle keeps the tile machine's records, its step tables and
-    // the $7F:6000 characters, so what each animated record shows is read from them as for a --loadwram seed
-    // (field_bg_anim.md). The map at $7E:3000 is not taken: nothing has checked it survives a battle.
-    if (fm->f.sd && fieldTileAnimSeedShown(fm->f.sd, CtSceneMem7E(fm->f.vm))) {
-      int nw = 0, nh = 0; uint8_t* nprio = NULL;
-      uint8_t* nb = CtFieldSceneBake(fm->f.sd, &nw, &nh, &nprio);
-      if (nb) { free(fm->f.base); free(fm->f.prio); fm->f.base = nb; fm->f.prio = nprio; fm->f.W = nw; fm->f.H = nh; } else free(nprio);
-    }
-  }
+  fieldSeedFromLoadWram(fm);                      // --loadwram: the VM + player from a lake state's WRAM (D8)
+  fieldSeedFromBattleWram(fm);                    // --battletest: the VM + player from the raw capture (D8)
   fm->stateRestored = 0;                                 // (a restored snapshot already carries C0/B0E6's bytes)
-  if (fm->loadStatePath && fm->f.vm) {                           // --loadstate: restore a debug F5 snapshot at startup
-    double plr[4]; int r = fieldStateLoad(fm->f.vm, fm->loadStatePath, plr);   // (scene already loaded, pointers match)
-    fm->stateRestored = r > 0;
-    if (r == 2) { fm->px = plr[0]; fm->py = plr[1]; fm->pz = (int)plr[2]; fm->pfac = (int)plr[3];   // full restore (incl. Z plane)
-      fprintf(stderr, "[loadstate] restored %s, lead at (%.0f,%.0f)\n", fm->loadStatePath, fm->px, fm->py); }
-    else if (r == 1) {                                   // older snapshot (VM only): resync from lead + derive Z
-      int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, CtScenePlayerObj(fm->f.vm), &pl, &sp, &ax, &ay, &fa);
-      fm->px = ax; fm->py = ay; fm->pfac = fa;
-      fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
-      fprintf(stderr, "[loadstate] restored %s (VM only), lead at (%d,%d)\n", fm->loadStatePath, ax, ay);
-    } else fprintf(stderr, "[loadstate] FAILED (wrong scene? rebuild?) for %s\n", fm->loadStatePath);
-    if (r) fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "loadstate");
-  }
+  fieldRestoreLoadState(fm);                      // --loadstate: a debug F5 snapshot (D8)
   if (fm->camSeeded) fieldSeedVramTilemaps(&fm->f);             // the seed's tilemaps into the VRAM image (no fill ran)
   if (!fm->camSeeded && fm->f.vm) {                              // fresh scene entry (no WRAM/state seed).
     // The ROM's order (objpal_allocator.md sec 8): the scene load C0/56B0 places every object through its script-init
@@ -12965,6 +12879,110 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// --loadwram (D8): seed the VM, the lead, the camera, the window and the BG from a lake state's WRAM block.
+static void fieldSeedFromLoadWram(FieldMain* fm) {
+  if (fm->loadWramPath && fm->f.vm) {                           // --loadwram: seed the VM + player from a lake state's WRAM
+    FILE* lf = fopen(fm->loadWramPath, "rb");
+    uint8_t* fb = NULL; long sz = 0;
+    if (lf) {
+      fseek(lf, 0, SEEK_END); sz = ftell(lf); fseek(lf, 0, SEEK_SET);
+      fb = (sz > 0) ? (uint8_t*)malloc((size_t)sz) : NULL;
+      if (fb && fread(fb, 1, (size_t)sz, lf) != (size_t)sz) { free(fb); fb = NULL; }
+      fclose(lf);
+    }
+    if (!fb) fprintf(stderr, "[loadwram] FAILED to read %s\n", fm->loadWramPath);
+    else {
+      long i = 0; while (i < sz && fb[i] != '\n') i++; i++;          // skip the header line
+      uint8_t* wram = NULL;
+      while (i + 11 <= sz) {
+        if (fb[i + 3] != ':') break;
+        int bsz = atoi((char*)(fb + i + 4));                          // "TAG:NNNNNN:<data>"
+        if (memcmp(fb + i, "RAM", 3) == 0) {
+          long n = bsz < 0x20000 ? bsz : 0x20000;                     // clamp to the block size AND the
+          if (n > sz - i - 11) n = sz - i - 11;                       // file's actual remaining payload
+          if (n < 0) n = 0;
+          wram = (uint8_t*)calloc(1, 0x20000);
+          if (wram) memcpy(wram, fb + i + 11, (size_t)n);
+          break;
+        }
+        i += 11 + bsz;
+      }
+      if (wram) {
+        CtSceneSeedFromWram(fm->f.vm, wram);
+        // (Positions come from CtSceneSeedFromWram, which keeps the $1800/$1880 sub-pixel fraction; flooring
+        //  them here would move the D9 staging walk, battle_ai_interp.md sec. 12.)
+        int lead = wram[0x197] / 2;                                   // $0197 = lead-PC X-offset = index*2
+        int lx = wram[0x1800 + lead * 2] | (wram[0x1801 + lead * 2] << 8);
+        int ly = wram[0x1880 + lead * 2] | (wram[0x1881 + lead * 2] << 8);
+        if (lx || ly) {                                               // only override the spawn if the WRAM carries a
+          fm->px = lx / 16.0; fm->py = ly / 16.0;                             // real lead position (oracle states do; a hand-
+          fm->camSeeded = 1;                                              // built seed leaves $1800 zero -> keep the scene's
+          // ...and the plane the lead stands on. $0155 is the player's z (collision.c's `plane`, written back
+          // by C0/9C5C, defaulted to 1 by the location load at C0/0C4C LDA #01 / STA $55). `pz` is the host's
+          // mirror, and field.c pushes it into $0155 before every collision call, so it must take the seed's value.
+          fm->pz = wram[0x0155] & 3;
+          // ...and the lead's facing. The A handler probes with the lead's own byte (C0/1ACA LDX $97 /
+          // LDA $1600,X / ASL A / JSR C0/1CFC); `pfac` is the host's mirror of it.
+          fm->pfac = wram[0x1600 + lead * 2] & 3;
+        }
+        // the camera comes from the WRAM seed ($1D page memcpy'd by CtSceneSeedFromWram) -- live + mid-phase
+        fprintf(stderr, "[loadwram] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->loadWramPath, lead, fm->px, fm->py);
+        fieldWindowFromRom(CtSceneMem7E(fm->f.vm));          // the seed is a loaded location: its window is $2991's
+        // ...and its BG: the maps as its WRAM holds them (an open door is a bumped cell there, C0/0D4C) and the frame each
+        // animated record shows (the seed's VRAM is not in the image); the colours follow the live page every frame.
+        fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "loadwram");
+        memset(g_ctMapVouch, 1, sizeof g_ctMapVouch);   // (the seed is the cartridge's WRAM, every byte of it)
+        CtVmBgWramMark(0xC800, 0xE000, 1);
+        g_fieldVramReal = fieldSeedVramFromEnv("loadwram");   // (no VRAM with the seed: the OBJ words are not the cartridge's)
+        free(wram);
+      } else fprintf(stderr, "[loadwram] FAILED to find RAM block in %s\n", fm->loadWramPath);
+      free(fb);
+    }
+  }
+}
+
+// --battletest / --menutest (D8): seed the VM and the lead from the raw 128KB WRAM capture, and the arena's BG.
+static void fieldSeedFromBattleWram(FieldMain* fm) {
+  if (fm->btWram && fm->f.vm) {                                 // --battletest: seed the VM + player from the raw
+    CtSceneSeedFromWram(fm->f.vm, fm->btWram);                  // 128KB WRAM image (reuses the --loadwram infra;
+                                                        // the sidecar has no state-file framing)
+    // (positions come from CtSceneSeedFromWram with their sub-pixel fraction, battle_ai_interp.md sec. 12.)
+    int btLead = fm->btWram[0x197] / 2;                     // $0197 = lead-PC X-offset (idx*2)
+    fm->px = (fm->btWram[0x1800 + btLead * 2] | (fm->btWram[0x1801 + btLead * 2] << 8)) / 16.0;
+    fm->py = (fm->btWram[0x1880 + btLead * 2] | (fm->btWram[0x1881 + btLead * 2] << 8)) / 16.0;
+    fm->camSeeded = 1;                                     // camera from the WRAM $1D page seed (mid-seek preserved)
+    fprintf(stderr, "[battletest] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->btWramPath, btLead, fm->px, fm->py);
+    g_fieldVramReal = fieldSeedVramFromEnv("battletest");
+    fieldWindowFromRom(CtSceneMem7E(fm->f.vm));              // the seed is a loaded location: its window is $2991's (the
+                                                        //   load's own C0/7084 pass read the WRAM the seed replaced)
+    // The arena is the field's BG as the IRQ last left it: a battle keeps the tile machine's records, its step tables and
+    // the $7F:6000 characters, so what each animated record shows is read from them as for a --loadwram seed
+    // (field_bg_anim.md). The map at $7E:3000 is not taken: nothing has checked it survives a battle.
+    if (fm->f.sd && fieldTileAnimSeedShown(fm->f.sd, CtSceneMem7E(fm->f.vm))) {
+      int nw = 0, nh = 0; uint8_t* nprio = NULL;
+      uint8_t* nb = CtFieldSceneBake(fm->f.sd, &nw, &nh, &nprio);
+      if (nb) { free(fm->f.base); free(fm->f.prio); fm->f.base = nb; fm->f.prio = nprio; fm->f.W = nw; fm->f.H = nh; } else free(nprio);
+    }
+  }
+}
+
+// --loadstate (D8): restore a debug F5 snapshot at start-up (the scene is already loaded, the pointers match).
+static void fieldRestoreLoadState(FieldMain* fm) {
+  if (fm->loadStatePath && fm->f.vm) {                           // --loadstate: restore a debug F5 snapshot at startup
+    double plr[4]; int r = fieldStateLoad(fm->f.vm, fm->loadStatePath, plr);   // (scene already loaded, pointers match)
+    fm->stateRestored = r > 0;
+    if (r == 2) { fm->px = plr[0]; fm->py = plr[1]; fm->pz = (int)plr[2]; fm->pfac = (int)plr[3];   // full restore (incl. Z plane)
+      fprintf(stderr, "[loadstate] restored %s, lead at (%.0f,%.0f)\n", fm->loadStatePath, fm->px, fm->py); }
+    else if (r == 1) {                                   // older snapshot (VM only): resync from lead + derive Z
+      int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, CtScenePlayerObj(fm->f.vm), &pl, &sp, &ax, &ay, &fa);
+      fm->px = ax; fm->py = ay; fm->pfac = fa;
+      fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
+      fprintf(stderr, "[loadstate] restored %s (VM only), lead at (%d,%d)\n", fm->loadStatePath, ax, ay);
+    } else fprintf(stderr, "[loadstate] FAILED (wrong scene? rebuild?) for %s\n", fm->loadStatePath);
+    if (r) fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "loadstate");
+  }
 }
 
 // main()'s reads of the naming screen's cursor, window and message box and the menu font (D8).
