@@ -6593,7 +6593,13 @@ static struct {                         // the C0/011B save block, mirrored on t
 } mSave;
 static const struct { uint16_t at, len; } kOwStash[6] = {
   { 0x0000, 0x00F0 }, { 0x0700, 0x1700 }, { 0xB000, 0x0508 }, { 0x4000, 0x3000 }, { 0x7200, 0x0C00 }, { 0x7E00, 0x0800 } };
+static int16_t arenaD[CAMH * 4]; static uint8_t arenaRow[CAMH];   // main() frame loop: the fight's per-row scroll records (D8)
+static const int FADE_STEP = 1;   // main(): brightness levels per frame of the fade (see fadeBri there)
+static CtTitleIntro titleIntro;   // main(): the title's intro stage (file scope since the loop's blocks moved out, D8)
 static void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7);   // the frame loop's world branch (after main())
+static void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb);
+static void fieldAudioFrame(FieldMain* fm, Field* fq);
+static void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch);
 
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
@@ -7965,7 +7971,7 @@ int main(int argc, char** argv) {
                                                               //   composed frame has been hashed
   // The sequence machine carries the PPU's VRAM (64 KB), so it lives in static storage rather
   // than on this frame -- there is only ever one of it, and Reset re-seeds it on every entry.
-  static CtTitleIntro titleIntro; CtTitleIntroReset(&titleIntro);
+  CtTitleIntroReset(&titleIntro);
   // ...and its exit's two sound commands ($7E:34AB / $34C2) reach the SPC through the same $7E:1E00
   // mailbox and the same `JSL $C7:0004` the field VM and the battle use. Attached even without an
   // SPC: the stores still land on the WRAM page, as they do on hardware with the driver's
@@ -8053,7 +8059,6 @@ int main(int argc, char** argv) {
   // own black window (see loadHold); fadeBri 0..15 scales the final frame; FADE_STEP = brightness levels per frame. A
   // frame of the load hands the CPU 357368 - 10480 (DRAM refresh) master cycles (field_load_cost.md).
   #define CT_LOAD_FRAME_CYCLES 346888
-  const int FADE_STEP = 1;
   fm->fade = 0; fm->fadeBri = 15;
   fm->gwPhase = 0; fm->gwCtr = 0; fm->gwOp = 0; fm->gwLoop = 0;   // op-0xFF $80-$8F gate warp (gate_warp_fd_family.md)
   fm->ffPro = 0;         // op-0xFF < $90's own fade C0/3FC1-3FD1, ahead of either target: 1 = DECing, 2 = the jump's
@@ -8313,166 +8318,7 @@ int main(int argc, char** argv) {
     // The SPC700 runs on its own clock (32040*32 cycles/s): advance it one video frame's worth and drain what it
     // produced. Queue-depth gated like the LakeSnes reference loop, so a slow frame does not pile up latency.
     if (fm->audio) {
-      // The mailbox is serviced unconditionally, scene or no scene: $7E belongs to the host for the whole run (fieldWram),
-      // and a location change never wipes the page (wram_lifetime.md 1-2). The overworld's own song change (C2/2F25 ->
-      // $02AE, C2/3009's region compare) is world.c's (overworld_music.md). CT_MAILTRACE: the mailbox at the moment it is
-      // serviced.
-      { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
-        if (mt) { uint8_t* mm = CtWramSys(fieldWram());
-          static uint32_t last = 0xFFFFFFFFu;         // print on change: a mailbox that reads 00 with its
-          uint32_t now = (uint32_t)mm[0x1E00] << 24 | (uint32_t)mm[0x1E01] << 16   // operands still staged is
-                       | (uint32_t)mm[0x1E02] << 8  | (uint32_t)mm[0x1E03];        // the eaten-command
-          if (now != last) {                                                        // signature, so 00 must be
-            last = now;                                                             // printable, not filtered.
-            fprintf(stderr, "mailtrace f%d SERVICE inWorld=%d $1E00=%02X %02X %02X %02X buf=%p\n",
-                    fm->frameNo, fm->inWorld, mm[0x1E00], mm[0x1E01], mm[0x1E02], mm[0x1E03], (void*)mm);
-          } } }
-      // C2/0454: the overworld post is gated on $1BEC (C2/0458 `LDA $1BEC / BEQ`, C2/045D `LDA #FF / STA $1BEC`, C2/0462
-      // `JSL C7/0004`, C2/0466 `STZ $1BEC`; CtWorldSoundRequest, C2/2ED9, sets it to 1), so the gate applies only while
-      // inWorld. Not while a stage program owns the SPC (gwN), nor while the menu program runs: its posts are inline
-      // (C2/EB03, C2/EB1A) and a throttled one (C2/EB0E BNE) ships nothing. audio_commands.md.
-      if (!fm->gwN && !fm->menuPhase)
-      { uint8_t* mm = CtWramSys(fieldWram());
-        int gated = fm->inWorld;
-        // the main loop's C2/0454 does not run while the world's NMI is held in its pass's JSL (owPassHold / owPassResume)
-        if (gated && (fm->owPassHold > 0 || fm->owPassResume)) gated = 2;
-        // ...nor while the main loop is still inside an earlier post's JSL (owMainStall), nor in its state 3, whose
-        // eighteen waits are C2/0346's alone (a request staged then is never posted: the exit's `82` overwrites it)
-        if (gated && fm->owMainStall > 0) { gated = 2; if (--fm->owMainStall == 0) mm[0x1BEC] = 0x00; }   // 20466, the JSL back
-        else if (gated && (mm[0x027C] == 3 || fm->owExitWait || fm->owExit3Pend)) gated = 2;
-        // ...nor after the world's first NMI when the loader turned the NMI on inside a vblank (owEntryEarly, above)
-        if (gated == 1 && fm->owEntryEarly && fm->fade != 3) { fm->owEntryEarly = 0; gated = 2; }
-        if (gated == 2) {}
-        else if (!gated || mm[0x1BEC]) {
-          if (gated) mm[0x1BEC] = 0xFF;                 // 2045D
-          CtAudioService(fm->audio, mm);                    // 20462
-          int fr = 0;
-          if (gated && fm->audio && g_ruleAudio) CtAudioLastPostRaster(fm->audio, &fr, NULL, NULL);
-          if (gated && fr > 0 && !hostSoundInstant()) fm->owMainStall = fr;   // the JSL crossed `fr` vblanks: the loop is in it
-          else if (gated) mm[0x1BEC] = 0x00;            // 20466
-        } }
-      // CT_AUDIO_VOICETRACE=1: the DSP voice count every frame. A post only writes the APU ports; the key-on happens
-      // when the driver next runs (CtAudioFrame, below), so this trace against the `battlesfxout` frames shows whether
-      // a staged effect turned into sound.
-      if (getenv("CT_AUDIO_VOICETRACE"))
-        fprintf(stderr, "voices f%d n=%d\n", fm->frameNo, CtAudioVoicesSounding(fm->audio));
-      // CT_AUDIO_SILENCE=<from>:<to> (debug, meant with CT_AUDIO_LOCKSTEP): over that frame window, how many
-      // frames had a voice sounding and the longest stretch with none -- "the music starts and stops" as a number.
-      { static int silFrom = -2, silTo = -1, silN = 0, silRun = 0, silMax = 0;
-        if (silFrom == -2) { const char* e = getenv("CT_AUDIO_SILENCE"); silFrom = -1;
-                             if (e && sscanf(e, "%d:%d", &silFrom, &silTo) != 2) silFrom = -1; }
-        if (silFrom >= 0 && fm->frameNo >= silFrom && fm->frameNo <= silTo) {
-          if (CtAudioVoicesSounding(fm->audio)) { silN++; silRun = 0; }
-          else if (++silRun > silMax) silMax = silRun;
-          if (fm->frameNo == silTo) { printf("audiosilence: f%d-%d sounding %d/%d frames, longest silent run %d\n",
-                                         silFrom, silTo, silN, silTo - silFrom + 1, silMax); fflush(stdout); } } }
-      // ---- how many SPC frames this pass runs ----
-      // A host mechanism, not a ROM one: the SPC runs one frame per engine frame, paced (hostPace) or not, so the picture
-      // and the song are one counter; the level gate below bounds the queue. audio_output_pacing.md.
-      { static long paceTicks = 0, paceQueued = 0, paceSkipped = 0, paceMaxQ = 0, paceIrregular = 0;
-        int ticks = 1;
-        // The load's sound posts come before this frame's SPC (field_load_cost.md sec. 11): the iteration that loads a
-        // location runs its slice after the load, so the posts (C0/1B73's `JSL C7/0004`, the $81, then C0/1B8B's $10) start
-        // where the cartridge's do, and the slice is owed to the next iteration. LOAD_SPC_LEAD for a change C0/0C9A commits
-        // ($0117 bit 7) and a load from the world (pendKind 3), REBOOT_SPC_LEAD for ops DF / E1's reboot; C3's `JML
-        // C0:0000` and a world-to-world exit (pendKind 2) keep the plain order.
-        { static int owed = 0;
-          uint8_t* rw = CtWramSys(fieldWram());
-          int rf = rw && (rw[0x0117] & 0x80) && !fm->inWorld && f.vm && !fm->gwPhase;
-          int fb = rf ? rw[0x0119] : fm->fadeBri - FADE_STEP;
-          int owLoad = g_owExitPosted && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 3;
-          int stLoad = g_stageRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
-          int dfLoad = g_dfRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
-          // The title's opening the same way: the iteration that opens `FF 02` (the op's own fade over -- ffPro 2 -- or it
-          // jumped in its own frame) posts the driver reset and the song inside the NMI-off stretch that starts after the
-          // vblank (TITLE_OPEN_AT, below at the open), so its slice is owed like a load's.
-          int tlOpen = f.vm && CtSceneSequence(f.vm) == 2 && !fm->seqOpen &&
-                       (fm->ffPro == 2 || (fm->ffPro == 0 && !CtSceneFfFading(f.vm)));
-          const int stKind = g_stageRebootLoad;     // 1 an overlay machine's END, 2 its teardown's, 3 the Gate warp's
-          g_loadSpcLead = 0; g_owExitPosted = 0; g_stageRebootLoad = 0; g_dfRebootLoad = 0; g_titleOpenSpc = 0;
-          // (A teardown's END -- kind 2 -- takes the plain END's lead: STAGE_TEARDOWN_SPC_LEAD was never applied -- the flag
-          // was read here after it had been cleared -- and with it the demo's last scenes come a frame off the cartridge's
-          // (attract-1b0-cockpit, the two 1F0 Epoch checks: measured 2026-11-20), so the measured figure is not the whole
-          // of that stretch. Left as it ran.)
-          if (fm->audio && ((rf && fb <= 0 && fm->pendKind == 1) || owLoad || stLoad || dfLoad) && !hostSyncFree()) {
-            owed += ticks; ticks = 0; g_loadSpcLead = owLoad ? 2 : stLoad ? (stKind == 3 ? 6 : 3) : dfLoad ? 4 : 1; }
-          else if (fm->audio && g_ruleAudio && tlOpen && !hostSyncFree()) { owed += ticks; ticks = 0; g_titleOpenSpc = 1; }
-          else if (owed) { ticks += owed; owed = 0; } }
-        if (ticks != 1) paceIrregular++;
-        for (int t = 0; t < ticks; t++) {
-          // (the rule, an SPC seeded from the lockstep oracle's state: the state stands at a vblank and the first frame's
-          // posts belong to that slice, so the first slice runs after them -- one pass later, as --vmdiff runs it)
-          static int ruleSeededFirst = 1;
-          if (fm->ruleSeeded && ruleSeededFirst) { ruleSeededFirst = 0; continue; }
-          CtAudioSetInstant(fm->audio, hostSoundInstant());   // (the mod: the next frames' uploads cost none)
-          CtAudioFrame(fm->audio);
-          if (fm->audioDev && fm->audioBuf) {
-            // The level gate, from the vendored LakeSnes reference (_vendor_LakeSnes/main.c:323
-            // `if (SDL_GetQueuedAudioSize(dev) <= wantedSamples * 4 * 6)`): queue only while the device holds at
-            // most 6 frames (100 ms). The device drains at 48000 Hz, so the queue self-levels and never needs a
-            // clear; the dropped block is one 1/60 s at a 100 ms backlog.
-            Uint32 q = SDL_GetQueuedAudioSize(fm->audioDev);
-            if ((long)q > paceMaxQ) paceMaxQ = (long)q;
-            // The frame's samples are taken every tick and only queued under the gate -- the reference's own order
-            // (it generates a frame of audio whether or not it hands it over), so the output stream a probe reads
-            // (CT_AUDIO_PCM) does not depend on how fast the device drains.
-            CtAudioSamples(fm->audio, fm->audioBuf, fm->audioSamplesPerFrame);
-            g_paceQueueB = (long)q;
-            if (g_dispSyncOn) { hostSyncSound(fm->audioDev, fm->audioBuf, fm->audioSamplesPerFrame, q, fm->frameNo); paceQueued++; }
-            else if (q <= (Uint32)fm->audioSamplesPerFrame * 4 * 6) {
-              { const CtSettings* st = CtSettingsGet();           // the player's volume (settings.h), on the output only
-                if (st->mute || st->volume < 100) {
-                  int g = st->mute ? 0 : st->volume;
-                  for (int i = 0; i < fm->audioSamplesPerFrame * 2; i++) fm->audioBuf[i] = (int16_t)(fm->audioBuf[i] * g / 100);
-                } }
-              SDL_QueueAudio(fm->audioDev, fm->audioBuf, (Uint32)fm->audioSamplesPerFrame * 4);
-              paceQueued++;
-            } else { paceSkipped++;
-                     if (hostTrace()) fprintf(stderr, "host: frame %d audio block dropped by the level gate (queue %u B)\n", fm->frameNo, (unsigned)q); }
-          }
-          paceTicks++;
-        }
-        // CT_AUDIO_PACE=<iterations>: the pacing signature over the window from pass 60 (past the boot's loads) to
-        // <iterations>: engine frames against the wall clock's 1/60 s, SPC ticks against frames. verdict=OK iff |frames -
-        // expect| < 2, ticks == frames and irregular == 0. audio_output_pacing.md.
-        { static int paceAt = -2, paceDone = 0, paceWarm = 0;
-          static double w0Ms = -1.0, w0Drop = 0.0; static long w0Frame = 0, w0Ticks = 0, w0Irr = 0, w0Skips = 0, w0Re = 0;
-          if (paceAt == -2) { const char* e = getenv("CT_AUDIO_PACE"); paceAt = e ? atoi(e) : -1;
-                              paceWarm = paceAt > 120 ? 60 : 0; }
-          if (paceAt > 0 && w0Ms < 0 && fm->frameNo >= paceWarm) {
-            w0Ms = hostNowMs(); w0Drop = g_hostDroppedMs; w0Frame = fm->frameNo; w0Ticks = paceTicks;
-            w0Irr = paceIrregular; w0Skips = g_hostPresentSkips; w0Re = g_hostReanchors;
-          }
-          if (paceAt > 0 && !paceDone && fm->frameNo >= paceAt) {
-            paceDone = 1;
-            double elapsed = hostNowMs() - w0Ms, dropped = g_hostDroppedMs - w0Drop;
-            double expect = (elapsed - dropped) * 60.0 / 1000.0;
-            long frames = fm->frameNo - w0Frame, ticks = paceTicks - w0Ticks, irregular = paceIrregular - w0Irr;
-            double drift = (double)frames - expect;
-            printf("audiopace: iters=%d frames=%ld ticks=%ld irregular=%ld queued=%ld skipped=%ld maxq=%ld"
-                   " elapsedMs=%.0f expect=%.1f drift=%+.1f presentskips=%ld reanchors=%ld droppedMs=%.0f verdict=%s\n",
-                   fm->frameNo, frames, ticks, irregular, paceQueued, paceSkipped, paceMaxQ, elapsed, expect, drift,
-                   g_hostPresentSkips - w0Skips, g_hostReanchors - w0Re, dropped,
-                   (drift > -2.0 && drift < 2.0 && ticks == frames && irregular == 0) ? "OK" : "DRIFT");
-            fflush(stdout); fm->running = 0;
-          } }
-      }
-      // CT_AUDIO_PROBE=<frame>: the end-to-end audio signature: the song shadow the engine committed, the live
-      // command channel and how many DSP voices are sounding, so a check can pin that the scene's music plays, not
-      // merely that the upload matched.
-      { static int probeAt = -2;
-        if (probeAt == -2) { const char* e = getenv("CT_AUDIO_PROBE"); probeAt = e ? atoi(e) : -1; }
-        if (probeAt >= 0 && fm->frameNo == probeAt) {
-          uint8_t pin[4], pout[4]; CtAudioPorts(fm->audio, pin, pout);
-          printf("audioprobe: f%d scene=%d inWorld=%d vm=%d song$29AE=%02X ports in=%02X %02X %02X %02X out=%02X %02X %02X %02X voices=%d aramfnv=%08X\n",
-                 fm->frameNo, fm->scene, fm->inWorld, f.vm ? 1 : 0, f.vm ? CtSceneMem7E(f.vm)[0x29AE] : 0xFF, pin[0], pin[1], pin[2], pin[3],
-                 pout[0], pout[1], pout[2], pout[3], CtAudioVoicesSounding(fm->audio), CtAudioAramFnv(fm->audio));
-          { const char* ap = getenv("CT_AUDIO_PROBE_ARAM");      // ...and the 64 KB ARAM itself, beside an oracle APU
-            if (ap && *ap && CtAudioAram(fm->audio)) { FILE* fo = fopen(ap, "wb");
-              if (fo) { fwrite(CtAudioAram(fm->audio), 1, 0x10000, fo); fclose(fo); } } }
-          fflush(stdout);
-          fm->running = 0;                                 // env-gated probe: print and exit, like the
-        } }                                            //   return probe (interactive mode has no frame cap)
+      fieldAudioFrame(fm, &f);   // the frame's sound (moved out of main() unchanged, D8)
     }
 
 
@@ -14402,7 +14248,7 @@ int main(int argc, char** argv) {
     // In battle the arena's BG1/BG2 scroll is the battle HDMA's (channels 1/2, CtBattleArenaScrollDelta): the shake and any
     // line wave move each row of the field picture by that row's (dx, dy). The field picture is one canvas of both layers,
     // so a row whose two layers move apart cannot be drawn from it: such a row keeps the staged view and is reported once.
-    static int16_t arenaD[CAMH * 4]; static uint8_t arenaRow[CAMH];
+    // (arenaD / arenaRow: the rows' scroll records, at file scope since the battle compose moved out of main(), D8)
     static int arenaApartOk = 0;
     // (the bottom lines drawn, a mod: the screen-fixed boxes keep their place in the taller picture -- fillBoxBegin. Where
     //  the V-IRQ blank would have run: the field and the fights, $010F bit 7 clear.)
@@ -15368,335 +15214,7 @@ int main(int argc, char** argv) {
     if (fm->endFeetSwap) { uint8_t* ew = CtSceneMem7E(f.vm);
       memcpy(endFeetField, ew + 0x1D0C, sizeof endFeetField); memcpy(ew + 0x1D0C, g_battleEndFeet, sizeof g_battleEndFeet); }
     if (fm->battleCompose) {
-      static uint8_t fxFrontFb[CAMW * CAMH * 3]; int fxFrontOn = 0;
-      static uint8_t cvwin[CAMW * CAMH];               // the arena composite's main-screen layer under the camera window
-      const uint8_t* bmem = CtSceneMem7E(f.vm);
-      // The picture held a line lower (the bottom lines drawn, a mod: fillHold above). The arena is drawn at the held
-      // origin; what the fight places on the screen (the combatants, the effects' sprites and BG3, the cursors, the
-      // numbers) is drawn over the arena raised by bRaise, as the SNES has it, and the whole is lowered back before the
-      // screen-fixed boxes: the fight moves with its arena, as the field's objects do.
-      static uint8_t bRaiseTop[CAMW * 16 * 3];
-      const size_t bRow = (size_t)CAMW * 3;
-      if (fm->bRaise) { memcpy(bRaiseTop, fb, bRow * (size_t)fm->bRaise); memmove(fb, fb + bRow * (size_t)fm->bRaise, bRow * (size_t)(CAMH - fm->bRaise)); }
-      const int bcamy = fm->camy + fm->bRaise;                 // (the SNES's origin, for what is drawn raised)
-      // The run-off's mosaic (battleMosaicApply), before the effect layer and the sprites. The line above the picture is
-      // the arena's own, as the rows below were drawn: the canvas at the row's scroll, under the frame's brightness.
-      static uint8_t mosFb[CAMW * CAMH * 3];           // (the mosaic's picture: the foreground pass puts its blocks back)
-      g_bMosOn = !fm->defeatHold && CtBattleMosaicRows(bmem, CAMH, g_bMosSize, g_bMosSrc) > 0;
-      if (g_bMosOn) {
-        static uint8_t mosPre[CAMW * CAMH * 3]; uint8_t mosAbove[CAMW * 3];
-        if (fm->bRaise) memcpy(mosAbove, bRaiseTop + bRow * (size_t)(fm->bRaise - 1), bRow);
-        else if (!f.base) memcpy(mosAbove, fb, bRow);
-        else
-          for (int x = 0; x < CAMW; x++) {
-            const uint8_t* c = f.base + fieldBaseAt(&f, fm->camx + x + arenaD[0], fm->camy - 1 + arenaD[1]) * 3;
-            for (int k = 0; k < 3; k++) mosAbove[x * 3 + k] = (uint8_t)(fm->defeatBr <= 0 ? 0 : fm->defeatBr < 15 ? c[k] * fm->defeatBr / 15 : c[k]);
-          }
-        battleMosaicApply(fb, CAMW, 0, mosAbove, mosPre);
-        memcpy(mosFb, fb, sizeof mosFb);
-        // ...and the BG pixel a sprite is the sub pixel of (g_objSubMask, built above from each pixel's own place) is the
-        // block's too: the PPU applies the mosaic per BG before priority, so the pixel on top of a block's every column is
-        // its first column's on the anchored row -- its layer, its priority, its colour. battle_flee.md.
-        if (g_objSubOn && f.sd) {
-          int be = 0, so = 0, hf = 0, both = 0, mw = 0, mh = 0;
-          const uint8_t* mainPre = CtFieldSceneMainScreen(f.sd, &be, &so, &hf, &both);
-          const uint8_t* mcov = CtFieldSceneCoverage(f.sd, &mw, &mh);
-          const uint8_t* mlvl = NULL; const uint8_t* slvl = NULL;
-          if (mainPre && mcov && mw == f.W && mh == f.H && (!both || CtFieldSceneObjLevels(f.sd, &mlvl, &slvl)))
-            for (int y = 0; y < CAMH; y++) {
-              const int mz = g_bMosSize[y];
-              if (mz <= 1) continue;
-              const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
-              for (int x = 0; x < CAMW; x++) {
-                size_t bi = fieldBaseAt(&f, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1]);
-                size_t i = (size_t)y * g_fw + x;
-                g_objSubMask[i] = 0; g_objSubTop[i] = 0;
-                if (!(mcov[bi] & be)) continue;
-                if (both) { if (mlvl[bi] < 1) continue; g_objSubMask[i] = mlvl[bi]; g_objSubTop[i] = slvl[bi]; }
-                else g_objSubMask[i] = 4;
-                memcpy(g_objSubRgb + i * 3, mainPre + bi * 3, 3);
-              }
-            }
-        }
-      }
-      // An arena layer's own picture under the view, at its own line records' place, with what the main screen has
-      // there (battle_effects.c CtBattleFxLayerAlone): the layer the sub screen carries and the main screen does not -- the
-      // sub pixel a BG3 pixel of the effect's layer adds (battleFxSubMore) -- and the one left where a window takes
-      // the other of the two away (W12SEL as CD/08B8 latched it). One layer's bake a frame, only while it is so.
-      static uint8_t bAlone[2][CAMW * CAMH * 4]; int bAloneOn = 0;
-      { int mt = 0, st = 0, me = 0;
-        if (f.sd && !fm->defeatHold && CtFieldSceneScreenLayers(f.sd, &mt, &st, &me)) {
-          int need = st & 0x03 & ~mt;
-          if (need == 3) need = 0;
-          { const int w1 = (fm->liveHost.fxWinSel[0] & 0x0A) != 0, w2 = (fm->liveHost.fxWinSel[0] & 0xA0) != 0;
-            if ((mt & 0x03) == 0x03 && w1 != w2) need |= w1 ? 2 : 1; }
-          for (int ex = 1; ex <= 2; ex++) {
-            if (!(need & ex)) continue;
-            int ew = 0, eh = 0, mw = 0, mh = 0; uint8_t* eprio = NULL; uint8_t* ecov = NULL;
-            uint8_t* e = CtFieldSceneBakeLayerAlone(f.sd, ex, &ew, &eh, &eprio, &ecov);
-            const uint8_t* mcov = CtFieldSceneCoverage(f.sd, &mw, &mh);
-            if (e && eprio && ecov && mcov && ew == f.W && eh == f.H && mw == f.W && mh == f.H) {
-              const int k = ex == 2 ? 2 : 0;
-              for (int y = 0; y < CAMH; y++) {
-                const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
-                for (int x = 0; x < CAMW; x++) {
-                  size_t pm = fieldBaseAt(&f, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);
-                  size_t pe = fieldBaseAt(&f, fm->camx + x + arenaD[ry * 4 + k], bcamy + y + arenaD[ry * 4 + k + 1]);
-                  uint8_t* o = bAlone[ex - 1] + ((size_t)y * CAMW + x) * 4;
-                  memcpy(o, e + pe * 3, 3);
-                  o[3] = (uint8_t)(((ecov[pe] & ex) ? 1 : 0) | (eprio[pe] ? 2 : 0) | ((mcov[pm] & 3) ? 4 : 0)
-                                   | ((f.prio && f.prio[pm]) ? 8 : 0) | (ex == 1 ? 16 : 0));
-                }
-              }
-              bAloneOn |= ex;
-            }
-            free(e); free(eprio); free(ecov);
-          }
-        } }
-      CtBattleFxLayerAlone(1, (bAloneOn & 1) ? bAlone[0] : NULL); CtBattleFxLayerAlone(2, (bAloneOn & 2) ? bAlone[1] : NULL);
-      CtBattleFxObjPrio(NULL);
-      { int cvW = 0, cvH = 0; const uint8_t* cvs = f.sd ? CtFieldSceneCoverage(f.sd, &cvW, &cvH) : NULL;
-        if (cvs && !fm->defeatHold) {
-          for (int y = 0; y < CAMH; y++) {                         // (the row's battle scroll, as the arena is drawn below)
-            const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
-            for (int x = 0; x < CAMW; x++) {
-              int sx = fm->camx + x + arenaD[ry * 4], sy = bcamy + y + arenaD[ry * 4 + 1];
-              if (cvW == f.W && cvH == f.H) { cvwin[y * CAMW + x] = cvs[fieldBaseAt(&f, sx, sy)]; continue; }
-              cvwin[y * CAMW + x] = (sx >= 0 && sy >= 0 && sx < cvW && sy < cvH) ? cvs[(size_t)sy * cvW + sx] : 0;
-            }
-          }
-          CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, bmem, &fm->liveHost);   // BG3 through the windows + colour math
-          memcpy(fxFrontFb, fb, sizeof fxFrontFb); fxFrontOn = 1;   // BG3's priority pixels come back after the sprites
-        } }
-      if (!fm->defeatHold) battleCritFlashRender(fb, &fm->liveHost);          // battle_crit.md sec. C: BG->white crit flash (before sprites)
-      { int bwW = fm->battlePhase ? hostWideW() : CAMW;   // the widescreen's arena (g_bwFb above)
-        int cvW = 0, cvH = 0; const uint8_t* cvs = f.sd ? CtFieldSceneCoverage(f.sd, &cvW, &cvH) : NULL;
-        if (bwW > CAMW && bwW <= FIELD_WMAX && f.base) {
-          int bx0 = (bwW - CAMW) / 2;
-          int bwm0, bwm1; fieldWideMask(&f, bwW, &bwm0, &bwm1);
-          g_bwXc = bx0;
-          bx0 = fieldWideViewX(&f, bwW, fm->camx);          // (the widescreen's camera, as the field's: inside the room)
-          static uint8_t bcov[FIELD_WMAX * CAMH];
-          static CtSceneLayers bBeyondL; int bdet = 0;
-          const FieldWideExtPic* bext = fieldWideExtPic(&f);   // (the Steam margins, a mod: the fight's sides as the field's)
-          if (bwm0 > -(1 << 29) && f.sd && (bdet = fieldBeyondLayers()) != 0 &&
-              !CtFieldSceneLayers(f.sd, &bBeyondL)) bdet = 0;
-          // The row's battle scroll (the shake, a line wave). The HUD band's rows carry no arena records (arenaRow != 3: the
-          // view's HUD covers them), but their sides are the arena: they take the nearest arena row's, towards the screen's
-          // middle first -- as their colour math does (btFxCompose's band rows) -- so the sides beside the HUD shake with the rest.
-          static int16_t bwD[CAMH * 2];
-          for (int y = 0; y < CAMH; y++) {
-            int src = y, dir = y < CAMH / 2 ? 1 : -1;
-            for (int d = 1; fm->arenaShift && arenaRow[src] != 3 && d < CAMH; d++) {
-              int a = y + dir * d, b = y - dir * d;
-              if (a >= 0 && a < CAMH && arenaRow[a] == 3) src = a;
-              else if (b >= 0 && b < CAMH && arenaRow[b] == 3) src = b;
-            }
-            bwD[y * 2] = arenaD[src * 4]; bwD[y * 2 + 1] = arenaD[src * 4 + 1];
-            g_bwBand[y] = (uint8_t)(src != y);
-          }
-          for (int y = 0; y < CAMH; y++)
-            for (int x = 0; x < bwW; x++) {
-              int ux = fm->camx - bx0 + x, sy = fm->camy + y; size_t i = (size_t)y * bwW + x;
-              int ax = ux + bwD[y * 2], ay = sy + bwD[y * 2 + 1];   // (the map moves under the room's edge with the shake)
-              if (bext && (ax < f.mx0 || ax >= f.mx1) && !(bext->fill && bwm0 < -(1 << 29))) {   // (the Steam margins
-                uint8_t bp[3]; int b = (bdet & 2) ?                                               //  past the room's edge:
-                  fieldBeyondPixel(&bBeyondL, bdet & 2, ax, ay, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, bp) : 0;   // a BG2 background
-                if (b) { memcpy(g_bwFb + i * 3, bp, 3); bcov[i] = (uint8_t)b; continue; }   // first -- its layer takes the fight's
-                int bel = fieldWideExtPixel(bext, ax, ay, fm->mot->o2x, fm->mot->o2y, !(bdet & 2), g_bwFb + i * 3);
-                if (bel && (bdet & 4))                   // (the room's BG3 over them as the field's bake composes it,
-                  fieldWideExtBg3(&bBeyondL, ax, ay, fm->mot->o3x, fm->mot->o3y, g_bwFb + i * 3);   //  the arena's f.base)
-                if (bel) {
-                                                         // (its layer for the fight's colour math: the room's own at its
-                  int ex = ax < f.mx0 ? f.mx0 : f.mx1 - 1;   //  edge on that row -- the margins go on from it)
-                  bcov[i] = (cvs && cvW > 0 && cvH > 0)
-                    ? cvs[(size_t)((sy % cvH + cvH) % cvH) * cvW + (size_t)((ex % cvW + cvW) % cvW)] : (uint8_t)(bel == 8 ? 2 : 1);
-                  continue; } }
-                // (colour math as in the view)
-              if (ax < bwm0 || ax >= bwm1) {             // the room's end (its self-scrolling layers go on: fieldBeyondPixel)
-                // ...and its coverage is the layer drawn there (1 BG1, 2 BG2, 4 BG3, 0 the backdrop), so the fight's colour
-                // math reaches it as it reaches that layer in the view.
-                if (bdet) bcov[i] = (uint8_t)fieldBeyondPixel(&bBeyondL, bdet, ax, ay, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, g_bwFb + i * 3);
-                else if (bext) { fieldBackdropRgb(g_bwFb + i * 3); bcov[i] = 0; }   // (the backdrop under
-                else { memset(g_bwFb + i * 3, 0, 3); bcov[i] = 0; }                                       //  the margins)
-                continue; }
-              memcpy(g_bwFb + i * 3, f.base + fieldBaseAt(&f, ax, ay) * 3, 3);
-              // (the arena's layer there, wrapping as the map does -- past a room as wide as its map is the map again)
-              //  (unshifted by the row's battle scroll, as the view's own lookup above)
-              bcov[i] = (cvs && cvW > 0 && cvH > 0) ? cvs[(size_t)((sy % cvH + cvH) % cvH) * cvW + (size_t)((ux % cvW + cvW) % cvW)] : 0;
-            }
-          static uint8_t bwRaiseTop[FIELD_WMAX * 16 * 3];   // (the held picture, a mod: the effects on the SNES's lines --
-          const size_t bwRow = (size_t)bwW * 3;              //  raised as the view is above, lowered back below)
-          if (fm->bRaise) {
-            memcpy(bwRaiseTop, g_bwFb, bwRow * (size_t)fm->bRaise);
-            memmove(g_bwFb, g_bwFb + bwRow * (size_t)fm->bRaise, bwRow * (size_t)(CAMH - fm->bRaise));
-            memmove(bcov, bcov + (size_t)bwW * fm->bRaise, (size_t)bwW * (CAMH - fm->bRaise));
-          }
-          if (g_bMosOn)                                // the flee's mosaic, on the view's own block grid
-            battleMosaicApply(g_bwFb, bwW, bx0, fm->bRaise ? bwRaiseTop + bwRow * (size_t)(fm->bRaise - 1) : NULL, g_bwPre);
-          if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, bmem, &fm->liveHost, bx0);
-          battleCritFlashRenderN(g_bwFb, (size_t)bwW * CAMH, &fm->liveHost);
-          if (fm->bRaise) {
-            memmove(g_bwFb + bwRow * (size_t)fm->bRaise, g_bwFb, bwRow * (size_t)(CAMH - fm->bRaise));
-            memcpy(g_bwFb, bwRaiseTop, bwRow * (size_t)fm->bRaise);
-          }
-          memcpy(g_bwPre, g_bwFb, (size_t)bwW * CAMH * 3);
-          g_bwW = bwW; g_bwX = bx0;
-        } }
-      // Z-order: the combatants are drawn in the ROM's own OAM order, a per-frame descending sort by
-      // screen Y ($1D23+cmb), PCs and enemies interleaved (battleObjOrder/battleCombatantsRender, the
-      // CF/E83F derivation).
-      static uint8_t objPrio[CAMW * CAMH];
-      memset(objPrio, 0xFF, sizeof objPrio); g_bObjPrioMask = objPrio;
-      static uint8_t objPal[CAMW * CAMH];              // the OBJ palette of the sprite on top, per pixel (plot stamps it)
-      memset(objPal, 0xFF, sizeof objPal); g_bObjPalMask = objPal; g_bObjPalCur = -1;
-      // The frames between (a mod): the battle's picture records its owners like the field's -- the arena as it stands
-      // before the combatants is the canvas (what a combatant moving off a pixel uncovers), each combatant's pixels move
-      // with its live foot (battleMotOwn), and whatever is drawn after them (the foreground tiles, the popups, the cursor,
-      // BG3's front tiles, the HUD) is screen-fixed (CtMotSettle). The camera does not move in a fight.
-      uint8_t* bMotCanvas = g_bMotCanvas;
-      int bMot = fm->battlePhase && f.vm;
-      if (bMot) {
-        memcpy(bMotCanvas, fb, sizeof g_bMotCanvas);
-        CtMotBegin(fm->mot, CAMW); memset(fm->mot->own, CT_MOT_BG1, (size_t)CAMW * CAMH);
-        fm->mot->scene = 0x20000; fm->mot->camX = fm->mot->camY = 0; fm->mot->canvas = bMotCanvas; fm->mot->cW = CAMW; fm->mot->cH = CAMH;
-        fm->mot->canvasX0 = fm->mot->canvasY0 = 0;
-        g_mot = fm->mot;
-      }
-      // (the combatants as the NMI uploaded them: the last compose's -- until a fight's first upload, the live ones)
-      const uint8_t* bOamMem = bmem;
-      const int bOam = fm->battlePhase && CtBattleOamShown(&fm->liveHost, &g_bOamHost, &bOamMem);
-      // (the arena as it stands under the sprites -- its tiles under the rows' colour math, the mosaic, a flash: what a
-      //  BG1 / BG2 priority tile shows where it covers a sprite, below)
-      static uint8_t bArenaFb[CAMW * CAMH * 3];
-      memcpy(bArenaFb, fb, sizeof bArenaFb);
-      // (the rising numbers are OAM too, each in its combatant's entry: CF/E781 animates them in the frame service,
-      //  ahead of the compose -- the mirror's)
-      g_bNoPopups = fm->defeatHold;
-      // (...and before the fight's first compose is uploaded, the field's OAM: battleFieldOamOrder. The compose shown is
-      //  the one of the frame before the picture's; the first is the band's arm frame's.)
-      g_bFieldOam = (fm->battlePhase && g_battleObjSaved
-                     && (bOam ? g_bOamHost.frames : fm->liveHost.frames) < CtBattleBootArmFrame(&fm->liveHost)) ? bmem : NULL;
-      g_bCellMode = 0; g_bCellN = 0;
-      if (fm->battlePhase && g_fw == CAMW && !(g_bFieldOam && g_bootHave && fieldOamRenderOn() && f.vm)) {
-        void* const km = g_mot; uint8_t* const kp = g_bObjPrioMask;   // (THE LINE LIMITS: the entries' list, plot's note)
-        g_mot = NULL; g_bObjPrioMask = NULL; g_bCellMode = 1;
-        battleCombatantsRender(fb, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
-        if (!fm->defeatHold) { battleFxCloudRender(fb, &fm->liveHost); battleBracketRender(fb, bmem, &fm->liveHost); battleTargetCursorRender(fb, bmem, &fm->liveHost); }
-        g_mot = km; g_bObjPrioMask = kp; g_motOwn = CT_MOT_FIXED; g_bObjPalCur = -1; g_bObjSubPrio = -1;
-        battleObjCellLimits(); g_bCellMode = 2; g_bCellSeq = 0;
-      }
-      // (CC/E1B0's sheet is in VRAM from the NMI at the head of the frame before the arm, and a fight's picture is the
-      //  cartridge's of the frame after: the boot's last two pictures)
-      if (fm->battlePhase && g_bootHave && fm->liveHost.frames >= CtBattleBootSheetFrame(&fm->liveHost) - 1) fieldBootObjSheet(bmem);   // (- 1: the fight picture is P + 1)
-      if (g_bFieldOam && g_bootHave && fieldOamRenderOn() && f.vm && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)
-        // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
-        //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)
-        g_oamOvOam = g_bootOam; g_oamOvVram = g_bootVram; g_oamOvCgram = fm->liveHost.fxCgram; g_oamOvBattle = 1;
-        fieldOamDraw(f.vm, fb, NULL, 0, -1, 0, NULL, bMot ? fm->mot : NULL);
-        g_oamOvOam = NULL; g_oamOvVram = NULL; g_oamOvCgram = NULL; g_oamOvBattle = 0;
-      } else
-      battleCombatantsRender(fb, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
-      g_bFieldOam = NULL;
-      g_bNoPopups = 0;
-      if (bMot) { g_mot = NULL; g_motOwn = CT_MOT_FIXED; memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3); fm->mot->valid = 1; }
-      g_bObjPrioMask = NULL;
-      // Foliage occlusion (battle_scenario2.md T1): the field foreground (prio-2/foot-tile) tiles draw over the
-      // combatant OBJs, over the whole combatant pass: PC and enemy cells carry the same OBJ priority (the fight's
-      // $A5E3, below), so whatever a BG prio-1 foreground tile does to one it does to the other. Being uniform inside
-      // a fight it cannot order combatants against each other; the Y sort does that.
-      int prioKept = 0, prioCovered = 0;               // CT_BATTLE_PRIOTRACE: cell pixels over a priority tile
-      if (f.prio && !dbg.noFg)
-        for (int y = 0; y < ch; y++)
-          for (int x = 0; x < cw; x++) {
-            const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;   // (raised: the SNES's line y is the held row y + bRaise)
-            // (under the mosaic the tile on top of a block is its first pixel's, on the anchored row: battleMosaicApply)
-            const int mz = g_bMosOn ? g_bMosSize[y] : 1;
-            size_t bo = mz > 1 ? fieldBaseAt(&f, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1])
-                               : fieldBaseAt(&f, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);   // the row's battle scroll
-            if (!f.prio[bo]) continue;
-            if (objPrio[y * CAMW + x] != 0xFF) { if (objPrio[y * CAMW + x] == 3) prioKept++; else prioCovered++; }
-            // ...but only over a cell of OBJ priority 0-2. Mode 1's order is OBJ3 > BG1H > BG2H > OBJ2 > ...: a
-            // priority-3 cell is in front of every BG1/BG2 priority tile. The battle's priority is one byte per fight,
-            // $A5E3 = ($2989 & 10) | 20 (CF/FBAE), copied to every combatant (CC/E3F9): 2 in the forest ($2989 bit 4
-            // clear: the canopy covers the fighters), 3 at GATO and in Manoria's cathedral.
-            if (objPrio[y * CAMW + x] == 3) continue;
-            if (bgWinAt(x, y)) continue;
-            if (fxFrontOn && y < 256 && x < 256 && gBattleFxArenaOff[y * 256 + x]) continue;   // the effect's windows took BG1 / BG2 away
-            // (the sprite under it is its sub pixel, mixed -- with OBJ on BOTH screens: the tile is the main screen's and
-            //  the sprite showed through it. With OBJ on the sub screen ALONE the tile is on the sub screen with the sprite
-            //  and beats it there like anywhere: the sub pixel is the tile's. battle_sprite_zorder.md.)
-            if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;
-            // The tile's pixel is the arena's as composed, not the raw tile: a priority tile is a BG1 / BG2 pixel like any
-            // other to the rows' colour math (e.g. GATO's song: the beam, BG3 on the sub screen added to BG1 / BG2, CGADSUB
-            // 03, tints the tree's canopy). battle_sprite_zorder.md.
-            memcpy(fb + ((size_t)y * CAMW + x) * 3, bArenaFb + ((size_t)y * CAMW + x) * 3, 3);
-            objPal[y * CAMW + x] = 0xFF;                 // the BG tile is on top here, not the sprite
-          }
-      // ...and a cell of OBJ priority 0 or 1 is behind EVERY BG1 / BG2 pixel, the low-priority tiles' too (mode 1: OBJ3 >
-      // BG1H > BG2H > OBJ2 > BG1L > BG2L > OBJ1 > BG3H > OBJ0 > BG3L): it shows only where the main screen has neither.
-      // With OBJ on the sub screen ALONE (TM without OBJ, the math on) it is the SUB screen's BG pixel that beats it: an
-      // OBJ of priority p loses where the sub screen's top BG pixel is above it (CtFieldSceneObjLevels' level > p).
-      // battle_sprite_zorder.md.
-      { int lw = 0, lh = 0; const uint8_t* lcov = (f.sd && !dbg.noFg) ? CtFieldSceneCoverage(f.sd, &lw, &lh) : NULL;
-        const uint8_t* oml = NULL; const uint8_t* osl = NULL;
-        const int objSubAlone = lcov && g_objSubOn && !g_objSubBoth && CtFieldSceneObjLevels(f.sd, &oml, &osl);
-        if (lcov && lw == f.W && lh == f.H)
-          for (int y = 0; y < ch; y++)
-            for (int x = 0; x < cw; x++) {
-              if (objPrio[y * CAMW + x] > 1) continue;         // (0xFF: no sprite; 2, 3: before the low tiles)
-              const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
-              const int mz = g_bMosOn ? g_bMosSize[y] : 1;
-              size_t bo = mz > 1 ? fieldBaseAt(&f, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1])
-                                 : fieldBaseAt(&f, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);
-              if (objSubAlone ? objPrio[y * CAMW + x] >= osl[bo] : !(lcov[bo] & 0x03)) continue;   // (the backdrop or BG3 there)
-              if (bgWinAt(x, y)) continue;
-              if (fxFrontOn && y < 256 && x < 256 && gBattleFxArenaOff[y * 256 + x]) continue;
-              if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;
-              memcpy(fb + ((size_t)y * CAMW + x) * 3, bArenaFb + ((size_t)y * CAMW + x) * 3, 3);
-              objPal[y * CAMW + x] = 0xFF; objPrio[y * CAMW + x] = 0xFF;
-            }
-      }
-      if ((prioKept || prioCovered) && getenv("CT_BATTLE_PRIOTRACE"))
-        fprintf(stderr, "battleprio f%d $A5E3=%02X cells over priority tiles: %d in front (OBJ 3), %d covered\n",
-                fm->liveHost.frames, bmem[0xA5E3], prioKept, prioCovered);
-      // (their own priorities on the pixels they draw: the effect layer's BG3 pass below reads them, CtBattleFxObjPrio.
-      //  MEASURED on the rule's cartridge, playthrough leg 159 (the Core's fight, f53550): the target hand, OAM 0 attribute
-      //  32 (priority 3), over an enemy of attribute 08 (priority 0) -- plain on the picture; with the enemy's 0 under it the
-      //  port's BG3 pass took the hand's pixels for an OBJ 0 sprite and added BG3 to them (45 px).)
-      g_bObjPrioMask = objPrio;
-      if (!fm->defeatHold) battleFxCloudRender(fb, &fm->liveHost);            // a program's sprite cloud (CD/2BFC), OAM 4-19
-      if (!fm->defeatHold) battleBracketRender(fb, bmem, &fm->liveHost);      // active-PC selection bracket ($9609==0; battle_stance.md ADD6)
-      if (!fm->defeatHold) battleTargetCursorRender(fb, bmem, &fm->liveHost); // target hand over the enemy (replaces bracket, $9609==1, P5/A6.4)
-      g_bObjPrioMask = NULL;
-      g_bCellMode = 0; g_bCellKeep = NULL;
-      CtBattleFxObjPrio(objPrio);                     // (the sprites' priorities, now that they are drawn)
-      if (fxFrontOn)                                  // mode 1 + $2105 bit 3 (ppu.c actMode 8): BG3's priority tiles are
-        CtBattleFxFrontApply(fb, CAMW, CAMH, fxFrontFb, cvwin, objPal);   // in front of every OBJ and BG1/BG2 priority tile --
-                                                       // and the Ice crystal's are added to what is under them
-      if (fxFrontOn) {                                 // ...and the sprites' own share of the rows' colour math: the clip,
-        long nm = CtBattleFxObjMath(fb, CAMW, CAMH, objPal, &fm->liveHost);   // and CGADSUB bit 4 on OBJ palettes 4-7
-        if (nm && getenv("CT_BATTLE_OBJMATHTRACE")) fprintf(stderr, "battleobjmath f%d %ld px\n", fm->liveHost.frames, nm);
-      }
-      g_bObjPalMask = NULL; g_bObjPalCur = -1;
-      if (fm->bRaise) {                                    // (lowered back: the held picture, its top rows the arena's as drawn)
-        const size_t up = bRow * (size_t)fm->bRaise, keep = bRow * (size_t)(CAMH - fm->bRaise);
-        memmove(fb + up, fb, keep); memcpy(fb, bRaiseTop, up);
-        if (bMot) {                                    // ...and the frames between's record of it, the same
-          memmove(bMotCanvas + up, bMotCanvas, keep); memcpy(bMotCanvas, bRaiseTop, up);
-          memmove(g_motPic + up, g_motPic, keep); memcpy(g_motPic, bRaiseTop, up);
-          memmove(fm->mot->own + CAMW * fm->bRaise, fm->mot->own, (size_t)CAMW * (CAMH - fm->bRaise)); memset(fm->mot->own, CT_MOT_BG1, (size_t)CAMW * fm->bRaise);
-          memmove(fm->mot->world + CAMW * fm->bRaise, fm->mot->world, (size_t)CAMW * (CAMH - fm->bRaise)); memset(fm->mot->world, 0, (size_t)CAMW * fm->bRaise);
-          for (int i = 0; i < fm->mot->nspx; i++) fm->mot->spx[i].y = (int16_t)(fm->mot->spx[i].y + fm->bRaise);
-          for (int i = 0; i < fm->mot->nspr; i++) fm->mot->sprY[i] += fm->bRaise;
-        }
-      }
-      memcpy(g_bWorld, fb, sizeof g_bWorld);           // (the widescreen: what the screen-fixed boxes below cover)
-      memset(g_bBoxRow, 0, sizeof g_bBoxRow);
-      { long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
-        int fdy = fm->defeatHold ? 0 : fillBoxBegin(fb, battleWindowsBottom(bmem) ? CT_BRESULT_Y_TOP : CT_BRESULT_Y_BOTTOM, CT_BRESULT_H);
-        if (!fm->defeatHold) battleResultsRender(fb, &fm->liveHost, fm->font, rr, rl);   // battle_results_window.md sec. V: victory results box (top)
-        fillBoxEnd(fb, fdy); }
+      fieldBattleCompose(fm, &f, fb, cw, ch);   // the fight's picture (moved out of main() unchanged, D8)
     }
     if (fm->endFeetSwap) memcpy(CtSceneMem7E(f.vm) + 0x1D0C, endFeetField, sizeof endFeetField);
 
@@ -15860,133 +15378,7 @@ int main(int argc, char** argv) {
     // `DEC $19` a frame, then C0/0B4E's black on the jump's frame -- ffPro above) and only then jumps to C3:0000; until then
     // the picture is the field's, fading.
     if (fm->seqId >= 0 && fm->seqOpen != 0) {
-      memset(fb, 0, (size_t)CAMW * CAMH * 3);
-      // The title is an animation: sequence 2 runs the overlay's own machine (the mode-7 pendulum swing, the clock
-      // spiralling out of its bob, the letters sliding out, the switch to mode 2, the TRIGGER logo scrolling in on an
-      // offset-per-tile ripple and the copyright fading up: about 1990 frames; title_intro.md). Start skips out at any
-      // point: $7F0060 on the next frame and the done flag $7E:0000 sixteen frames later (boot_loader.md sec. 3.2).
-      int drewSwing = 0;
-      if (fm->seqId == 2) {
-        if (fm->seqHold > 0) {
-          // still inside $7E:5978's own run: the tasks are installed but the NMI is not enabled,
-          // so nothing ticks and the screen stays black (the fb was cleared just above).
-          fm->seqHold--;
-          drewSwing = 1;
-        } else {
-          drewSwing = 1;
-          // One NMI, in the ROM's order: the vblank hooks latch the shadows this frame renders with,
-          // and only then do the tasks run (leaving the next frame's cells behind). So the tick comes
-          // before the render, and the render draws the latch.
-          seqNmiCount();                                   // C3/090F INC $08, inside the NMI
-          CtTitleIntroTick(&titleIntro);
-          CtTitleIntroRender(&titleIntro, fb, CAMW, CAMH);
-          hostTitleDrew(&titleIntro);
-          { static int bt = -1, lastBri = -1; if (bt < 0) bt = getenv("CT_SEQBRITRACE") ? 1 : 0;   // (CT_SEQBRITRACE, the title's)
-            if (bt && titleIntro.bri != lastBri) { lastBri = titleIntro.bri; printf("seqbri: f%d $038D=%02X\n", fm->frameNo, lastBri); } }
-          if (fm->selftest && fm->introShot != titleIntro.frame &&
-              (titleIntro.frame == 0 || titleIntro.frame == 100 || titleIntro.frame == 400 ||
-               titleIntro.frame == CtTitleIntroFrames() - 1)) {
-            fm->introShot = titleIntro.frame;
-            uint32_t af = 2166136261u;
-            for (size_t k = 0; k < (size_t)CAMW * CAMH * 3; k++) af = (af ^ fb[k]) * 16777619u;
-            printf("title-intro: swing frame %d drawn %dx%d fnv32=%08X\n",
-                   titleIntro.frame, CAMW, CAMH, af); }
-          // CT_INTROSHOT=<path> [+ CT_INTROSHOT_AT=<swing frame>]: dump the composed swing frame to diff it
-          // against the oracle's framebuffer at the same frame of the swing (the mode-7 render,
-          // title_intro.md sec. 3).
-          { const char* ip = getenv("CT_INTROSHOT");
-            if (ip) { const char* iat = getenv("CT_INTROSHOT_AT");
-              if (!iat || atoi(iat) == titleIntro.frame) {
-                FILE* io = fopen(ip, "wb");
-                if (io) { uint32_t wh[2] = { (uint32_t)CAMW, (uint32_t)CAMH };
-                          fwrite(wh, 4, 2, io); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, io); fclose(io); }
-                printf("introshot: swing frame %d -> %s\n", titleIntro.frame, ip);
-                if (iat) fm->running = 0; } } }
-        }
-      } else if (fm->seqOpen > 0 && fm->raceOn) {
-        // The race: one NMI of its stage (seq_race.c) with the frame's pad as C3/0A8E reads it ($4218: LakeSnes' serial
-        // order turned into the register's word), then its picture as that NMI left the PPU (seq_racepic.c; black while
-        // the opening holds).
-        drewSwing = 1;
-        stageWideBegin(0, 0, NULL);
-        if (fm->seqHold > 0) { if (--fm->seqHold == 0) raceSndDeferredFlush(CtWramSys(fieldWram())); }   // still inside C3:0000's opening: no NMI
-        else if (!fm->raceEnded) {
-          raceSndDeferredFlush(CtWramSys(fieldWram()));   // (an opening with no hold: before the first NMI)
-          static const uint16_t map[12] = { 0x8000, 0x4000, 0x2000, 0x1000, 0x0800, 0x0400, 0x0200, 0x0100,
-                                            0x0080, 0x0040, 0x0020, 0x0010 };
-          uint16_t joy = 0;
-          for (int b = 0; b < 12; b++) if (fm->padSerial & (1u << b)) joy |= map[b];
-          CtRaceIo rio = raceIoFor(CtWramSys(fieldWram())); rio.pic = &g_stagePic;
-          // A post this NMI makes meets the race's own HDMA on the beam (the win's fanfare crosses twenty frames of it).
-          if (g_ruleAudio && g_fieldAudio) {
-            uint8_t dm[8], bk[8]; uint16_t ad[8];
-            for (int c = 0; c < 8; c++) { dm[c] = g_stagePic.ch[c].dmap; ad[c] = g_stagePic.ch[c].aAdr; bk[c] = g_stagePic.ch[c].aBank; }
-            CtAudioSetRuleHdmaStage(g_fieldAudio, CtWramSys(fieldWram()), g_stagePic.hdmaen, dm, ad, bk);
-          }
-          int st = CtRaceStageFrame(CtWramSys(fieldWram()), joy, &rio);
-          if (g_ruleAudio && g_fieldAudio) CtAudioSetRuleHdma(g_fieldAudio, NULL, 0, 0, 0, -1);   // (back to the mean)
-          if (st) fm->raceEnded = st;
-          else CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);
-        }
-        stageWideEnd();
-      } else if (fm->seqOpen > 0 && fm->endOn) {
-        // The ending: one NMI of its stage (seq_ending.c) with the frame's pad, and its picture (entry 10's: black).
-        drewSwing = 1;
-        // (The widescreen sides leave out each stage's one-screen layers: entry 3's BG1 (or the stage's art draws it);
-        //  entry 7's BG1 planet and its sub-screen text sprites (the sides are space); entry 6's BG1 dashboard (the
-        //  Steam cockpit walls with the margins); the endings' mode-4 planet (BG1) and credits (BG2). The world
-        //  (mode 7) and the clouds (mode 1) go on.)
-        stageWideBegin(fm->endOn == 2 ? 1 : fm->endOn == 4 ? 0x11 : fm->endOn == 1 ? 0x03 : 0, fm->endOn == 1 ? 1 << 4 : 0,
-                       fm->endOn == 2 ? CtSceneArtEntry3 : fm->endOn == 5 ? CtSceneArtEntry6 : NULL);
-        if (fm->seqHold > 0) { if (--fm->seqHold == 0) raceSndDeferredFlush(CtWramSys(fieldWram()));    // still inside C3:0000's opening: no NMI
-                           if (fm->endOn == 6) memcpy(fb, g_e5Hold, sizeof g_e5Hold); }   // (entry 5's: the room stays on)
-        else if (!fm->endEnded) {
-          raceSndDeferredFlush(CtWramSys(fieldWram()));   // (an opening with no hold: before the first NMI)
-          static const uint16_t map[12] = { 0x8000, 0x4000, 0x2000, 0x1000, 0x0800, 0x0400, 0x0200, 0x0100,
-                                            0x0080, 0x0040, 0x0020, 0x0010 };
-          uint16_t joy = 0;
-          for (int b = 0; b < 12; b++) if (fm->padSerial & (1u << b)) joy |= map[b];
-          CtRaceIo rio = raceIoFor(CtWramSys(fieldWram()));
-          int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));
-          if (stagePic) rio.pic = &g_stagePic;                      // entries 3, 4, 7, 6, 5 and the ending's 11 / 14 / 15
-          int st = fm->endOn == 2 ? CtEntry3StageFrame(CtWramSys(fieldWram()), joy, &rio)
-                 : fm->endOn == 3 ? CtEntry4StageFrame(CtWramSys(fieldWram()), joy, &rio)
-                 : fm->endOn == 4 ? CtEntry7StageFrame(CtWramSys(fieldWram()), joy, &rio)
-                 : fm->endOn == 5 ? CtEntry6StageFrame(CtWramSys(fieldWram()), joy, &rio)
-                 : fm->endOn == 6 ? CtEntry5StageFrame(CtWramSys(fieldWram()), joy, &rio)
-                              : CtEndingStageFrame(CtWramSys(fieldWram()), joy, &rio);
-          if (st) fm->endEnded = st;
-          else if (stagePic) { CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);
-                               if (fm->endOn == 6) CtEntry5PicIrq(&g_stagePic, fb); }   // (entry 5: the field's V-IRQ, line 211)
-          else g_seqWideW = 0;                              // (a stage without a picture: no sides)
-          if (getenv("CT_STAGEPIC_TRACE")) { long sum = 0; for (int i = 0; i < CAMW * CAMH * 3; i++) sum += fb[i];
-            fprintf(stderr, "stagepic: f%d end=%d st=%d INIDISP=%02X TM=%02X hdmaen=%02X sum=%ld cg1=%04X\n", fm->frameNo, fm->endOn, st,
-                    g_stagePic.p.r[0], g_stagePic.p.r[0x2C], g_stagePic.hdmaen, sum, g_stagePic.p.cgram[1]); }
-        }
-        stageWideEnd();                                     // (entry 3's skip must not reach the gate warp's sides)
-      } else if (fm->seqOpen > 0) {
-        // Any other ported table entry, on the same engine and in the same order: tick first (the
-        // vblank hooks latch what this frame renders with), then draw the latch.
-        drewSwing = 1;
-        if (fm->seqHold > 0) fm->seqHold--;                         // still inside C3:0000's opening: no NMI, black (fb cleared above)
-        else {
-          seqNmiCount();                                   // C3/090F INC $08, inside the NMI
-          CtTitleIntroTick(&titleIntro);
-          CtTitleIntroRender(&titleIntro, fb, CAMW, CAMH);
-          hostTitleDrew(&titleIntro);
-          // CT_SEQBRITRACE=1: `seqbri: f<N> $038D=<v>` on every change of the entry's brightness (the INIDISP it writes),
-          // the like-for-like counterpart of the oracle's `--monitor 7E038D:1 --diff`.
-          { static int bt = -1, lastBri = -1; if (bt < 0) bt = getenv("CT_SEQBRITRACE") ? 1 : 0;
-            if (bt && titleIntro.bri != lastBri) { lastBri = titleIntro.bri; printf("seqbri: f%d $038D=%02X\n", fm->frameNo, lastBri); } }
-        }
-      }
-      // Event-anchored signature, printed on the first settled frame this stage draws (not at a fixed
-      // frame number, which would break when the boot's timing moves): the composed frame's own hash.
-      // During the swing this stage draws a different picture every frame, so it is skipped there.
-      if (!fm->seqShot && !drewSwing) { fm->seqShot = 1;
-        uint32_t sf = 2166136261u;
-        for (size_t k = 0; k < (size_t)CAMW * CAMH * 3; k++) sf = (sf ^ fb[k]) * 16777619u;
-        printf("sequence: %d drawn %dx%d fnv32=%08X\n", fm->seqId, CAMW, CAMH, sf); }
+      fieldSeqFrame(fm, &f, fb);   // the sequence stage's frame (moved out of main() unchanged, D8)
     }
 
     presentShot(fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8)), "field");
@@ -16249,6 +15641,634 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// main()'s frame loop, the block under `if (fm->seqId >= 0 && fm->seqOpen != 0)`: moved out unchanged (D8).
+static void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
+  memset(fb, 0, (size_t)CAMW * CAMH * 3);
+  // The title is an animation: sequence 2 runs the overlay's own machine (the mode-7 pendulum swing, the clock
+  // spiralling out of its bob, the letters sliding out, the switch to mode 2, the TRIGGER logo scrolling in on an
+  // offset-per-tile ripple and the copyright fading up: about 1990 frames; title_intro.md). Start skips out at any
+  // point: $7F0060 on the next frame and the done flag $7E:0000 sixteen frames later (boot_loader.md sec. 3.2).
+  int drewSwing = 0;
+  if (fm->seqId == 2) {
+    if (fm->seqHold > 0) {
+      // still inside $7E:5978's own run: the tasks are installed but the NMI is not enabled,
+      // so nothing ticks and the screen stays black (the fb was cleared just above).
+      fm->seqHold--;
+      drewSwing = 1;
+    } else {
+      drewSwing = 1;
+      // One NMI, in the ROM's order: the vblank hooks latch the shadows this frame renders with,
+      // and only then do the tasks run (leaving the next frame's cells behind). So the tick comes
+      // before the render, and the render draws the latch.
+      seqNmiCount();                                   // C3/090F INC $08, inside the NMI
+      CtTitleIntroTick(&titleIntro);
+      CtTitleIntroRender(&titleIntro, fb, CAMW, CAMH);
+      hostTitleDrew(&titleIntro);
+      { static int bt = -1, lastBri = -1; if (bt < 0) bt = getenv("CT_SEQBRITRACE") ? 1 : 0;   // (CT_SEQBRITRACE, the title's)
+        if (bt && titleIntro.bri != lastBri) { lastBri = titleIntro.bri; printf("seqbri: f%d $038D=%02X\n", fm->frameNo, lastBri); } }
+      if (fm->selftest && fm->introShot != titleIntro.frame &&
+          (titleIntro.frame == 0 || titleIntro.frame == 100 || titleIntro.frame == 400 ||
+           titleIntro.frame == CtTitleIntroFrames() - 1)) {
+        fm->introShot = titleIntro.frame;
+        uint32_t af = 2166136261u;
+        for (size_t k = 0; k < (size_t)CAMW * CAMH * 3; k++) af = (af ^ fb[k]) * 16777619u;
+        printf("title-intro: swing frame %d drawn %dx%d fnv32=%08X\n",
+               titleIntro.frame, CAMW, CAMH, af); }
+      // CT_INTROSHOT=<path> [+ CT_INTROSHOT_AT=<swing frame>]: dump the composed swing frame to diff it
+      // against the oracle's framebuffer at the same frame of the swing (the mode-7 render,
+      // title_intro.md sec. 3).
+      { const char* ip = getenv("CT_INTROSHOT");
+        if (ip) { const char* iat = getenv("CT_INTROSHOT_AT");
+          if (!iat || atoi(iat) == titleIntro.frame) {
+            FILE* io = fopen(ip, "wb");
+            if (io) { uint32_t wh[2] = { (uint32_t)CAMW, (uint32_t)CAMH };
+                      fwrite(wh, 4, 2, io); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, io); fclose(io); }
+            printf("introshot: swing frame %d -> %s\n", titleIntro.frame, ip);
+            if (iat) fm->running = 0; } } }
+    }
+  } else if (fm->seqOpen > 0 && fm->raceOn) {
+    // The race: one NMI of its stage (seq_race.c) with the frame's pad as C3/0A8E reads it ($4218: LakeSnes' serial
+    // order turned into the register's word), then its picture as that NMI left the PPU (seq_racepic.c; black while
+    // the opening holds).
+    drewSwing = 1;
+    stageWideBegin(0, 0, NULL);
+    if (fm->seqHold > 0) { if (--fm->seqHold == 0) raceSndDeferredFlush(CtWramSys(fieldWram())); }   // still inside C3:0000's opening: no NMI
+    else if (!fm->raceEnded) {
+      raceSndDeferredFlush(CtWramSys(fieldWram()));   // (an opening with no hold: before the first NMI)
+      static const uint16_t map[12] = { 0x8000, 0x4000, 0x2000, 0x1000, 0x0800, 0x0400, 0x0200, 0x0100,
+                                        0x0080, 0x0040, 0x0020, 0x0010 };
+      uint16_t joy = 0;
+      for (int b = 0; b < 12; b++) if (fm->padSerial & (1u << b)) joy |= map[b];
+      CtRaceIo rio = raceIoFor(CtWramSys(fieldWram())); rio.pic = &g_stagePic;
+      // A post this NMI makes meets the race's own HDMA on the beam (the win's fanfare crosses twenty frames of it).
+      if (g_ruleAudio && g_fieldAudio) {
+        uint8_t dm[8], bk[8]; uint16_t ad[8];
+        for (int c = 0; c < 8; c++) { dm[c] = g_stagePic.ch[c].dmap; ad[c] = g_stagePic.ch[c].aAdr; bk[c] = g_stagePic.ch[c].aBank; }
+        CtAudioSetRuleHdmaStage(g_fieldAudio, CtWramSys(fieldWram()), g_stagePic.hdmaen, dm, ad, bk);
+      }
+      int st = CtRaceStageFrame(CtWramSys(fieldWram()), joy, &rio);
+      if (g_ruleAudio && g_fieldAudio) CtAudioSetRuleHdma(g_fieldAudio, NULL, 0, 0, 0, -1);   // (back to the mean)
+      if (st) fm->raceEnded = st;
+      else CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);
+    }
+    stageWideEnd();
+  } else if (fm->seqOpen > 0 && fm->endOn) {
+    // The ending: one NMI of its stage (seq_ending.c) with the frame's pad, and its picture (entry 10's: black).
+    drewSwing = 1;
+    // (The widescreen sides leave out each stage's one-screen layers: entry 3's BG1 (or the stage's art draws it);
+    //  entry 7's BG1 planet and its sub-screen text sprites (the sides are space); entry 6's BG1 dashboard (the
+    //  Steam cockpit walls with the margins); the endings' mode-4 planet (BG1) and credits (BG2). The world
+    //  (mode 7) and the clouds (mode 1) go on.)
+    stageWideBegin(fm->endOn == 2 ? 1 : fm->endOn == 4 ? 0x11 : fm->endOn == 1 ? 0x03 : 0, fm->endOn == 1 ? 1 << 4 : 0,
+                   fm->endOn == 2 ? CtSceneArtEntry3 : fm->endOn == 5 ? CtSceneArtEntry6 : NULL);
+    if (fm->seqHold > 0) { if (--fm->seqHold == 0) raceSndDeferredFlush(CtWramSys(fieldWram()));    // still inside C3:0000's opening: no NMI
+                       if (fm->endOn == 6) memcpy(fb, g_e5Hold, sizeof g_e5Hold); }   // (entry 5's: the room stays on)
+    else if (!fm->endEnded) {
+      raceSndDeferredFlush(CtWramSys(fieldWram()));   // (an opening with no hold: before the first NMI)
+      static const uint16_t map[12] = { 0x8000, 0x4000, 0x2000, 0x1000, 0x0800, 0x0400, 0x0200, 0x0100,
+                                        0x0080, 0x0040, 0x0020, 0x0010 };
+      uint16_t joy = 0;
+      for (int b = 0; b < 12; b++) if (fm->padSerial & (1u << b)) joy |= map[b];
+      CtRaceIo rio = raceIoFor(CtWramSys(fieldWram()));
+      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));
+      if (stagePic) rio.pic = &g_stagePic;                      // entries 3, 4, 7, 6, 5 and the ending's 11 / 14 / 15
+      int st = fm->endOn == 2 ? CtEntry3StageFrame(CtWramSys(fieldWram()), joy, &rio)
+             : fm->endOn == 3 ? CtEntry4StageFrame(CtWramSys(fieldWram()), joy, &rio)
+             : fm->endOn == 4 ? CtEntry7StageFrame(CtWramSys(fieldWram()), joy, &rio)
+             : fm->endOn == 5 ? CtEntry6StageFrame(CtWramSys(fieldWram()), joy, &rio)
+             : fm->endOn == 6 ? CtEntry5StageFrame(CtWramSys(fieldWram()), joy, &rio)
+                          : CtEndingStageFrame(CtWramSys(fieldWram()), joy, &rio);
+      if (st) fm->endEnded = st;
+      else if (stagePic) { CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);
+                           if (fm->endOn == 6) CtEntry5PicIrq(&g_stagePic, fb); }   // (entry 5: the field's V-IRQ, line 211)
+      else g_seqWideW = 0;                              // (a stage without a picture: no sides)
+      if (getenv("CT_STAGEPIC_TRACE")) { long sum = 0; for (int i = 0; i < CAMW * CAMH * 3; i++) sum += fb[i];
+        fprintf(stderr, "stagepic: f%d end=%d st=%d INIDISP=%02X TM=%02X hdmaen=%02X sum=%ld cg1=%04X\n", fm->frameNo, fm->endOn, st,
+                g_stagePic.p.r[0], g_stagePic.p.r[0x2C], g_stagePic.hdmaen, sum, g_stagePic.p.cgram[1]); }
+    }
+    stageWideEnd();                                     // (entry 3's skip must not reach the gate warp's sides)
+  } else if (fm->seqOpen > 0) {
+    // Any other ported table entry, on the same engine and in the same order: tick first (the
+    // vblank hooks latch what this frame renders with), then draw the latch.
+    drewSwing = 1;
+    if (fm->seqHold > 0) fm->seqHold--;                         // still inside C3:0000's opening: no NMI, black (fb cleared above)
+    else {
+      seqNmiCount();                                   // C3/090F INC $08, inside the NMI
+      CtTitleIntroTick(&titleIntro);
+      CtTitleIntroRender(&titleIntro, fb, CAMW, CAMH);
+      hostTitleDrew(&titleIntro);
+      // CT_SEQBRITRACE=1: `seqbri: f<N> $038D=<v>` on every change of the entry's brightness (the INIDISP it writes),
+      // the like-for-like counterpart of the oracle's `--monitor 7E038D:1 --diff`.
+      { static int bt = -1, lastBri = -1; if (bt < 0) bt = getenv("CT_SEQBRITRACE") ? 1 : 0;
+        if (bt && titleIntro.bri != lastBri) { lastBri = titleIntro.bri; printf("seqbri: f%d $038D=%02X\n", fm->frameNo, lastBri); } }
+    }
+  }
+  // Event-anchored signature, printed on the first settled frame this stage draws (not at a fixed
+  // frame number, which would break when the boot's timing moves): the composed frame's own hash.
+  // During the swing this stage draws a different picture every frame, so it is skipped there.
+  if (!fm->seqShot && !drewSwing) { fm->seqShot = 1;
+    uint32_t sf = 2166136261u;
+    for (size_t k = 0; k < (size_t)CAMW * CAMH * 3; k++) sf = (sf ^ fb[k]) * 16777619u;
+    printf("sequence: %d drawn %dx%d fnv32=%08X\n", fm->seqId, CAMW, CAMH, sf); }
+}
+
+// main()'s frame loop, the block under `if (fm->audio)`: moved out unchanged (D8).
+static void fieldAudioFrame(FieldMain* fm, Field* fq) {
+  // The mailbox is serviced unconditionally, scene or no scene: $7E belongs to the host for the whole run (fieldWram),
+  // and a location change never wipes the page (wram_lifetime.md 1-2). The overworld's own song change (C2/2F25 ->
+  // $02AE, C2/3009's region compare) is world.c's (overworld_music.md). CT_MAILTRACE: the mailbox at the moment it is
+  // serviced.
+  { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
+    if (mt) { uint8_t* mm = CtWramSys(fieldWram());
+      static uint32_t last = 0xFFFFFFFFu;         // print on change: a mailbox that reads 00 with its
+      uint32_t now = (uint32_t)mm[0x1E00] << 24 | (uint32_t)mm[0x1E01] << 16   // operands still staged is
+                   | (uint32_t)mm[0x1E02] << 8  | (uint32_t)mm[0x1E03];        // the eaten-command
+      if (now != last) {                                                        // signature, so 00 must be
+        last = now;                                                             // printable, not filtered.
+        fprintf(stderr, "mailtrace f%d SERVICE inWorld=%d $1E00=%02X %02X %02X %02X buf=%p\n",
+                fm->frameNo, fm->inWorld, mm[0x1E00], mm[0x1E01], mm[0x1E02], mm[0x1E03], (void*)mm);
+      } } }
+  // C2/0454: the overworld post is gated on $1BEC (C2/0458 `LDA $1BEC / BEQ`, C2/045D `LDA #FF / STA $1BEC`, C2/0462
+  // `JSL C7/0004`, C2/0466 `STZ $1BEC`; CtWorldSoundRequest, C2/2ED9, sets it to 1), so the gate applies only while
+  // inWorld. Not while a stage program owns the SPC (gwN), nor while the menu program runs: its posts are inline
+  // (C2/EB03, C2/EB1A) and a throttled one (C2/EB0E BNE) ships nothing. audio_commands.md.
+  if (!fm->gwN && !fm->menuPhase)
+  { uint8_t* mm = CtWramSys(fieldWram());
+    int gated = fm->inWorld;
+    // the main loop's C2/0454 does not run while the world's NMI is held in its pass's JSL (owPassHold / owPassResume)
+    if (gated && (fm->owPassHold > 0 || fm->owPassResume)) gated = 2;
+    // ...nor while the main loop is still inside an earlier post's JSL (owMainStall), nor in its state 3, whose
+    // eighteen waits are C2/0346's alone (a request staged then is never posted: the exit's `82` overwrites it)
+    if (gated && fm->owMainStall > 0) { gated = 2; if (--fm->owMainStall == 0) mm[0x1BEC] = 0x00; }   // 20466, the JSL back
+    else if (gated && (mm[0x027C] == 3 || fm->owExitWait || fm->owExit3Pend)) gated = 2;
+    // ...nor after the world's first NMI when the loader turned the NMI on inside a vblank (owEntryEarly, above)
+    if (gated == 1 && fm->owEntryEarly && fm->fade != 3) { fm->owEntryEarly = 0; gated = 2; }
+    if (gated == 2) {}
+    else if (!gated || mm[0x1BEC]) {
+      if (gated) mm[0x1BEC] = 0xFF;                 // 2045D
+      CtAudioService(fm->audio, mm);                    // 20462
+      int fr = 0;
+      if (gated && fm->audio && g_ruleAudio) CtAudioLastPostRaster(fm->audio, &fr, NULL, NULL);
+      if (gated && fr > 0 && !hostSoundInstant()) fm->owMainStall = fr;   // the JSL crossed `fr` vblanks: the loop is in it
+      else if (gated) mm[0x1BEC] = 0x00;            // 20466
+    } }
+  // CT_AUDIO_VOICETRACE=1: the DSP voice count every frame. A post only writes the APU ports; the key-on happens
+  // when the driver next runs (CtAudioFrame, below), so this trace against the `battlesfxout` frames shows whether
+  // a staged effect turned into sound.
+  if (getenv("CT_AUDIO_VOICETRACE"))
+    fprintf(stderr, "voices f%d n=%d\n", fm->frameNo, CtAudioVoicesSounding(fm->audio));
+  // CT_AUDIO_SILENCE=<from>:<to> (debug, meant with CT_AUDIO_LOCKSTEP): over that frame window, how many
+  // frames had a voice sounding and the longest stretch with none -- "the music starts and stops" as a number.
+  { static int silFrom = -2, silTo = -1, silN = 0, silRun = 0, silMax = 0;
+    if (silFrom == -2) { const char* e = getenv("CT_AUDIO_SILENCE"); silFrom = -1;
+                         if (e && sscanf(e, "%d:%d", &silFrom, &silTo) != 2) silFrom = -1; }
+    if (silFrom >= 0 && fm->frameNo >= silFrom && fm->frameNo <= silTo) {
+      if (CtAudioVoicesSounding(fm->audio)) { silN++; silRun = 0; }
+      else if (++silRun > silMax) silMax = silRun;
+      if (fm->frameNo == silTo) { printf("audiosilence: f%d-%d sounding %d/%d frames, longest silent run %d\n",
+                                     silFrom, silTo, silN, silTo - silFrom + 1, silMax); fflush(stdout); } } }
+  // ---- how many SPC frames this pass runs ----
+  // A host mechanism, not a ROM one: the SPC runs one frame per engine frame, paced (hostPace) or not, so the picture
+  // and the song are one counter; the level gate below bounds the queue. audio_output_pacing.md.
+  { static long paceTicks = 0, paceQueued = 0, paceSkipped = 0, paceMaxQ = 0, paceIrregular = 0;
+    int ticks = 1;
+    // The load's sound posts come before this frame's SPC (field_load_cost.md sec. 11): the iteration that loads a
+    // location runs its slice after the load, so the posts (C0/1B73's `JSL C7/0004`, the $81, then C0/1B8B's $10) start
+    // where the cartridge's do, and the slice is owed to the next iteration. LOAD_SPC_LEAD for a change C0/0C9A commits
+    // ($0117 bit 7) and a load from the world (pendKind 3), REBOOT_SPC_LEAD for ops DF / E1's reboot; C3's `JML
+    // C0:0000` and a world-to-world exit (pendKind 2) keep the plain order.
+    { static int owed = 0;
+      uint8_t* rw = CtWramSys(fieldWram());
+      int rf = rw && (rw[0x0117] & 0x80) && !fm->inWorld && fq->vm && !fm->gwPhase;
+      int fb = rf ? rw[0x0119] : fm->fadeBri - FADE_STEP;
+      int owLoad = g_owExitPosted && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 3;
+      int stLoad = g_stageRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
+      int dfLoad = g_dfRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
+      // The title's opening the same way: the iteration that opens `FF 02` (the op's own fade over -- ffPro 2 -- or it
+      // jumped in its own frame) posts the driver reset and the song inside the NMI-off stretch that starts after the
+      // vblank (TITLE_OPEN_AT, below at the open), so its slice is owed like a load's.
+      int tlOpen = fq->vm && CtSceneSequence(fq->vm) == 2 && !fm->seqOpen &&
+                   (fm->ffPro == 2 || (fm->ffPro == 0 && !CtSceneFfFading(fq->vm)));
+      const int stKind = g_stageRebootLoad;     // 1 an overlay machine's END, 2 its teardown's, 3 the Gate warp's
+      g_loadSpcLead = 0; g_owExitPosted = 0; g_stageRebootLoad = 0; g_dfRebootLoad = 0; g_titleOpenSpc = 0;
+      // (A teardown's END -- kind 2 -- takes the plain END's lead: STAGE_TEARDOWN_SPC_LEAD was never applied -- the flag
+      // was read here after it had been cleared -- and with it the demo's last scenes come a frame off the cartridge's
+      // (attract-1b0-cockpit, the two 1F0 Epoch checks: measured 2026-11-20), so the measured figure is not the whole
+      // of that stretch. Left as it ran.)
+      if (fm->audio && ((rf && fb <= 0 && fm->pendKind == 1) || owLoad || stLoad || dfLoad) && !hostSyncFree()) {
+        owed += ticks; ticks = 0; g_loadSpcLead = owLoad ? 2 : stLoad ? (stKind == 3 ? 6 : 3) : dfLoad ? 4 : 1; }
+      else if (fm->audio && g_ruleAudio && tlOpen && !hostSyncFree()) { owed += ticks; ticks = 0; g_titleOpenSpc = 1; }
+      else if (owed) { ticks += owed; owed = 0; } }
+    if (ticks != 1) paceIrregular++;
+    for (int t = 0; t < ticks; t++) {
+      // (the rule, an SPC seeded from the lockstep oracle's state: the state stands at a vblank and the first frame's
+      // posts belong to that slice, so the first slice runs after them -- one pass later, as --vmdiff runs it)
+      static int ruleSeededFirst = 1;
+      if (fm->ruleSeeded && ruleSeededFirst) { ruleSeededFirst = 0; continue; }
+      CtAudioSetInstant(fm->audio, hostSoundInstant());   // (the mod: the next frames' uploads cost none)
+      CtAudioFrame(fm->audio);
+      if (fm->audioDev && fm->audioBuf) {
+        // The level gate, from the vendored LakeSnes reference (_vendor_LakeSnes/main.c:323
+        // `if (SDL_GetQueuedAudioSize(dev) <= wantedSamples * 4 * 6)`): queue only while the device holds at
+        // most 6 frames (100 ms). The device drains at 48000 Hz, so the queue self-levels and never needs a
+        // clear; the dropped block is one 1/60 s at a 100 ms backlog.
+        Uint32 q = SDL_GetQueuedAudioSize(fm->audioDev);
+        if ((long)q > paceMaxQ) paceMaxQ = (long)q;
+        // The frame's samples are taken every tick and only queued under the gate -- the reference's own order
+        // (it generates a frame of audio whether or not it hands it over), so the output stream a probe reads
+        // (CT_AUDIO_PCM) does not depend on how fast the device drains.
+        CtAudioSamples(fm->audio, fm->audioBuf, fm->audioSamplesPerFrame);
+        g_paceQueueB = (long)q;
+        if (g_dispSyncOn) { hostSyncSound(fm->audioDev, fm->audioBuf, fm->audioSamplesPerFrame, q, fm->frameNo); paceQueued++; }
+        else if (q <= (Uint32)fm->audioSamplesPerFrame * 4 * 6) {
+          { const CtSettings* st = CtSettingsGet();           // the player's volume (settings.h), on the output only
+            if (st->mute || st->volume < 100) {
+              int g = st->mute ? 0 : st->volume;
+              for (int i = 0; i < fm->audioSamplesPerFrame * 2; i++) fm->audioBuf[i] = (int16_t)(fm->audioBuf[i] * g / 100);
+            } }
+          SDL_QueueAudio(fm->audioDev, fm->audioBuf, (Uint32)fm->audioSamplesPerFrame * 4);
+          paceQueued++;
+        } else { paceSkipped++;
+                 if (hostTrace()) fprintf(stderr, "host: frame %d audio block dropped by the level gate (queue %u B)\n", fm->frameNo, (unsigned)q); }
+      }
+      paceTicks++;
+    }
+    // CT_AUDIO_PACE=<iterations>: the pacing signature over the window from pass 60 (past the boot's loads) to
+    // <iterations>: engine frames against the wall clock's 1/60 s, SPC ticks against frames. verdict=OK iff |frames -
+    // expect| < 2, ticks == frames and irregular == 0. audio_output_pacing.md.
+    { static int paceAt = -2, paceDone = 0, paceWarm = 0;
+      static double w0Ms = -1.0, w0Drop = 0.0; static long w0Frame = 0, w0Ticks = 0, w0Irr = 0, w0Skips = 0, w0Re = 0;
+      if (paceAt == -2) { const char* e = getenv("CT_AUDIO_PACE"); paceAt = e ? atoi(e) : -1;
+                          paceWarm = paceAt > 120 ? 60 : 0; }
+      if (paceAt > 0 && w0Ms < 0 && fm->frameNo >= paceWarm) {
+        w0Ms = hostNowMs(); w0Drop = g_hostDroppedMs; w0Frame = fm->frameNo; w0Ticks = paceTicks;
+        w0Irr = paceIrregular; w0Skips = g_hostPresentSkips; w0Re = g_hostReanchors;
+      }
+      if (paceAt > 0 && !paceDone && fm->frameNo >= paceAt) {
+        paceDone = 1;
+        double elapsed = hostNowMs() - w0Ms, dropped = g_hostDroppedMs - w0Drop;
+        double expect = (elapsed - dropped) * 60.0 / 1000.0;
+        long frames = fm->frameNo - w0Frame, ticks = paceTicks - w0Ticks, irregular = paceIrregular - w0Irr;
+        double drift = (double)frames - expect;
+        printf("audiopace: iters=%d frames=%ld ticks=%ld irregular=%ld queued=%ld skipped=%ld maxq=%ld"
+               " elapsedMs=%.0f expect=%.1f drift=%+.1f presentskips=%ld reanchors=%ld droppedMs=%.0f verdict=%s\n",
+               fm->frameNo, frames, ticks, irregular, paceQueued, paceSkipped, paceMaxQ, elapsed, expect, drift,
+               g_hostPresentSkips - w0Skips, g_hostReanchors - w0Re, dropped,
+               (drift > -2.0 && drift < 2.0 && ticks == frames && irregular == 0) ? "OK" : "DRIFT");
+        fflush(stdout); fm->running = 0;
+      } }
+  }
+  // CT_AUDIO_PROBE=<frame>: the end-to-end audio signature: the song shadow the engine committed, the live
+  // command channel and how many DSP voices are sounding, so a check can pin that the scene's music plays, not
+  // merely that the upload matched.
+  { static int probeAt = -2;
+    if (probeAt == -2) { const char* e = getenv("CT_AUDIO_PROBE"); probeAt = e ? atoi(e) : -1; }
+    if (probeAt >= 0 && fm->frameNo == probeAt) {
+      uint8_t pin[4], pout[4]; CtAudioPorts(fm->audio, pin, pout);
+      printf("audioprobe: f%d scene=%d inWorld=%d vm=%d song$29AE=%02X ports in=%02X %02X %02X %02X out=%02X %02X %02X %02X voices=%d aramfnv=%08X\n",
+             fm->frameNo, fm->scene, fm->inWorld, fq->vm ? 1 : 0, fq->vm ? CtSceneMem7E(fq->vm)[0x29AE] : 0xFF, pin[0], pin[1], pin[2], pin[3],
+             pout[0], pout[1], pout[2], pout[3], CtAudioVoicesSounding(fm->audio), CtAudioAramFnv(fm->audio));
+      { const char* ap = getenv("CT_AUDIO_PROBE_ARAM");      // ...and the 64 KB ARAM itself, beside an oracle APU
+        if (ap && *ap && CtAudioAram(fm->audio)) { FILE* fo = fopen(ap, "wb");
+          if (fo) { fwrite(CtAudioAram(fm->audio), 1, 0x10000, fo); fclose(fo); } } }
+      fflush(stdout);
+      fm->running = 0;                                 // env-gated probe: print and exit, like the
+    } }                                            //   return probe (interactive mode has no frame cap)
+}
+
+// main()'s frame loop, the block under `if (fm->battleCompose)`: moved out unchanged (D8).
+static void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch) {
+  static uint8_t fxFrontFb[CAMW * CAMH * 3]; int fxFrontOn = 0;
+  static uint8_t cvwin[CAMW * CAMH];               // the arena composite's main-screen layer under the camera window
+  const uint8_t* bmem = CtSceneMem7E(fq->vm);
+  // The picture held a line lower (the bottom lines drawn, a mod: fillHold above). The arena is drawn at the held
+  // origin; what the fight places on the screen (the combatants, the effects' sprites and BG3, the cursors, the
+  // numbers) is drawn over the arena raised by bRaise, as the SNES has it, and the whole is lowered back before the
+  // screen-fixed boxes: the fight moves with its arena, as the field's objects do.
+  static uint8_t bRaiseTop[CAMW * 16 * 3];
+  const size_t bRow = (size_t)CAMW * 3;
+  if (fm->bRaise) { memcpy(bRaiseTop, fb, bRow * (size_t)fm->bRaise); memmove(fb, fb + bRow * (size_t)fm->bRaise, bRow * (size_t)(CAMH - fm->bRaise)); }
+  const int bcamy = fm->camy + fm->bRaise;                 // (the SNES's origin, for what is drawn raised)
+  // The run-off's mosaic (battleMosaicApply), before the effect layer and the sprites. The line above the picture is
+  // the arena's own, as the rows below were drawn: the canvas at the row's scroll, under the frame's brightness.
+  static uint8_t mosFb[CAMW * CAMH * 3];           // (the mosaic's picture: the foreground pass puts its blocks back)
+  g_bMosOn = !fm->defeatHold && CtBattleMosaicRows(bmem, CAMH, g_bMosSize, g_bMosSrc) > 0;
+  if (g_bMosOn) {
+    static uint8_t mosPre[CAMW * CAMH * 3]; uint8_t mosAbove[CAMW * 3];
+    if (fm->bRaise) memcpy(mosAbove, bRaiseTop + bRow * (size_t)(fm->bRaise - 1), bRow);
+    else if (!fq->base) memcpy(mosAbove, fb, bRow);
+    else
+      for (int x = 0; x < CAMW; x++) {
+        const uint8_t* c = fq->base + fieldBaseAt(fq, fm->camx + x + arenaD[0], fm->camy - 1 + arenaD[1]) * 3;
+        for (int k = 0; k < 3; k++) mosAbove[x * 3 + k] = (uint8_t)(fm->defeatBr <= 0 ? 0 : fm->defeatBr < 15 ? c[k] * fm->defeatBr / 15 : c[k]);
+      }
+    battleMosaicApply(fb, CAMW, 0, mosAbove, mosPre);
+    memcpy(mosFb, fb, sizeof mosFb);
+    // ...and the BG pixel a sprite is the sub pixel of (g_objSubMask, built above from each pixel's own place) is the
+    // block's too: the PPU applies the mosaic per BG before priority, so the pixel on top of a block's every column is
+    // its first column's on the anchored row -- its layer, its priority, its colour. battle_flee.md.
+    if (g_objSubOn && fq->sd) {
+      int be = 0, so = 0, hf = 0, both = 0, mw = 0, mh = 0;
+      const uint8_t* mainPre = CtFieldSceneMainScreen(fq->sd, &be, &so, &hf, &both);
+      const uint8_t* mcov = CtFieldSceneCoverage(fq->sd, &mw, &mh);
+      const uint8_t* mlvl = NULL; const uint8_t* slvl = NULL;
+      if (mainPre && mcov && mw == fq->W && mh == fq->H && (!both || CtFieldSceneObjLevels(fq->sd, &mlvl, &slvl)))
+        for (int y = 0; y < CAMH; y++) {
+          const int mz = g_bMosSize[y];
+          if (mz <= 1) continue;
+          const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
+          for (int x = 0; x < CAMW; x++) {
+            size_t bi = fieldBaseAt(fq, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1]);
+            size_t i = (size_t)y * g_fw + x;
+            g_objSubMask[i] = 0; g_objSubTop[i] = 0;
+            if (!(mcov[bi] & be)) continue;
+            if (both) { if (mlvl[bi] < 1) continue; g_objSubMask[i] = mlvl[bi]; g_objSubTop[i] = slvl[bi]; }
+            else g_objSubMask[i] = 4;
+            memcpy(g_objSubRgb + i * 3, mainPre + bi * 3, 3);
+          }
+        }
+    }
+  }
+  // An arena layer's own picture under the view, at its own line records' place, with what the main screen has
+  // there (battle_effects.c CtBattleFxLayerAlone): the layer the sub screen carries and the main screen does not -- the
+  // sub pixel a BG3 pixel of the effect's layer adds (battleFxSubMore) -- and the one left where a window takes
+  // the other of the two away (W12SEL as CD/08B8 latched it). One layer's bake a frame, only while it is so.
+  static uint8_t bAlone[2][CAMW * CAMH * 4]; int bAloneOn = 0;
+  { int mt = 0, st = 0, me = 0;
+    if (fq->sd && !fm->defeatHold && CtFieldSceneScreenLayers(fq->sd, &mt, &st, &me)) {
+      int need = st & 0x03 & ~mt;
+      if (need == 3) need = 0;
+      { const int w1 = (fm->liveHost.fxWinSel[0] & 0x0A) != 0, w2 = (fm->liveHost.fxWinSel[0] & 0xA0) != 0;
+        if ((mt & 0x03) == 0x03 && w1 != w2) need |= w1 ? 2 : 1; }
+      for (int ex = 1; ex <= 2; ex++) {
+        if (!(need & ex)) continue;
+        int ew = 0, eh = 0, mw = 0, mh = 0; uint8_t* eprio = NULL; uint8_t* ecov = NULL;
+        uint8_t* e = CtFieldSceneBakeLayerAlone(fq->sd, ex, &ew, &eh, &eprio, &ecov);
+        const uint8_t* mcov = CtFieldSceneCoverage(fq->sd, &mw, &mh);
+        if (e && eprio && ecov && mcov && ew == fq->W && eh == fq->H && mw == fq->W && mh == fq->H) {
+          const int k = ex == 2 ? 2 : 0;
+          for (int y = 0; y < CAMH; y++) {
+            const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
+            for (int x = 0; x < CAMW; x++) {
+              size_t pm = fieldBaseAt(fq, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);
+              size_t pe = fieldBaseAt(fq, fm->camx + x + arenaD[ry * 4 + k], bcamy + y + arenaD[ry * 4 + k + 1]);
+              uint8_t* o = bAlone[ex - 1] + ((size_t)y * CAMW + x) * 4;
+              memcpy(o, e + pe * 3, 3);
+              o[3] = (uint8_t)(((ecov[pe] & ex) ? 1 : 0) | (eprio[pe] ? 2 : 0) | ((mcov[pm] & 3) ? 4 : 0)
+                               | ((fq->prio && fq->prio[pm]) ? 8 : 0) | (ex == 1 ? 16 : 0));
+            }
+          }
+          bAloneOn |= ex;
+        }
+        free(e); free(eprio); free(ecov);
+      }
+    } }
+  CtBattleFxLayerAlone(1, (bAloneOn & 1) ? bAlone[0] : NULL); CtBattleFxLayerAlone(2, (bAloneOn & 2) ? bAlone[1] : NULL);
+  CtBattleFxObjPrio(NULL);
+  { int cvW = 0, cvH = 0; const uint8_t* cvs = fq->sd ? CtFieldSceneCoverage(fq->sd, &cvW, &cvH) : NULL;
+    if (cvs && !fm->defeatHold) {
+      for (int y = 0; y < CAMH; y++) {                         // (the row's battle scroll, as the arena is drawn below)
+        const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
+        for (int x = 0; x < CAMW; x++) {
+          int sx = fm->camx + x + arenaD[ry * 4], sy = bcamy + y + arenaD[ry * 4 + 1];
+          if (cvW == fq->W && cvH == fq->H) { cvwin[y * CAMW + x] = cvs[fieldBaseAt(fq, sx, sy)]; continue; }
+          cvwin[y * CAMW + x] = (sx >= 0 && sy >= 0 && sx < cvW && sy < cvH) ? cvs[(size_t)sy * cvW + sx] : 0;
+        }
+      }
+      CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, bmem, &fm->liveHost);   // BG3 through the windows + colour math
+      memcpy(fxFrontFb, fb, sizeof fxFrontFb); fxFrontOn = 1;   // BG3's priority pixels come back after the sprites
+    } }
+  if (!fm->defeatHold) battleCritFlashRender(fb, &fm->liveHost);          // battle_crit.md sec. C: BG->white crit flash (before sprites)
+  { int bwW = fm->battlePhase ? hostWideW() : CAMW;   // the widescreen's arena (g_bwFb above)
+    int cvW = 0, cvH = 0; const uint8_t* cvs = fq->sd ? CtFieldSceneCoverage(fq->sd, &cvW, &cvH) : NULL;
+    if (bwW > CAMW && bwW <= FIELD_WMAX && fq->base) {
+      int bx0 = (bwW - CAMW) / 2;
+      int bwm0, bwm1; fieldWideMask(fq, bwW, &bwm0, &bwm1);
+      g_bwXc = bx0;
+      bx0 = fieldWideViewX(fq, bwW, fm->camx);          // (the widescreen's camera, as the field's: inside the room)
+      static uint8_t bcov[FIELD_WMAX * CAMH];
+      static CtSceneLayers bBeyondL; int bdet = 0;
+      const FieldWideExtPic* bext = fieldWideExtPic(fq);   // (the Steam margins, a mod: the fight's sides as the field's)
+      if (bwm0 > -(1 << 29) && fq->sd && (bdet = fieldBeyondLayers()) != 0 &&
+          !CtFieldSceneLayers(fq->sd, &bBeyondL)) bdet = 0;
+      // The row's battle scroll (the shake, a line wave). The HUD band's rows carry no arena records (arenaRow != 3: the
+      // view's HUD covers them), but their sides are the arena: they take the nearest arena row's, towards the screen's
+      // middle first -- as their colour math does (btFxCompose's band rows) -- so the sides beside the HUD shake with the rest.
+      static int16_t bwD[CAMH * 2];
+      for (int y = 0; y < CAMH; y++) {
+        int src = y, dir = y < CAMH / 2 ? 1 : -1;
+        for (int d = 1; fm->arenaShift && arenaRow[src] != 3 && d < CAMH; d++) {
+          int a = y + dir * d, b = y - dir * d;
+          if (a >= 0 && a < CAMH && arenaRow[a] == 3) src = a;
+          else if (b >= 0 && b < CAMH && arenaRow[b] == 3) src = b;
+        }
+        bwD[y * 2] = arenaD[src * 4]; bwD[y * 2 + 1] = arenaD[src * 4 + 1];
+        g_bwBand[y] = (uint8_t)(src != y);
+      }
+      for (int y = 0; y < CAMH; y++)
+        for (int x = 0; x < bwW; x++) {
+          int ux = fm->camx - bx0 + x, sy = fm->camy + y; size_t i = (size_t)y * bwW + x;
+          int ax = ux + bwD[y * 2], ay = sy + bwD[y * 2 + 1];   // (the map moves under the room's edge with the shake)
+          if (bext && (ax < fq->mx0 || ax >= fq->mx1) && !(bext->fill && bwm0 < -(1 << 29))) {   // (the Steam margins
+            uint8_t bp[3]; int b = (bdet & 2) ?                                               //  past the room's edge:
+              fieldBeyondPixel(&bBeyondL, bdet & 2, ax, ay, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, bp) : 0;   // a BG2 background
+            if (b) { memcpy(g_bwFb + i * 3, bp, 3); bcov[i] = (uint8_t)b; continue; }   // first -- its layer takes the fight's
+            int bel = fieldWideExtPixel(bext, ax, ay, fm->mot->o2x, fm->mot->o2y, !(bdet & 2), g_bwFb + i * 3);
+            if (bel && (bdet & 4))                   // (the room's BG3 over them as the field's bake composes it,
+              fieldWideExtBg3(&bBeyondL, ax, ay, fm->mot->o3x, fm->mot->o3y, g_bwFb + i * 3);   //  the arena's fq->base)
+            if (bel) {
+                                                     // (its layer for the fight's colour math: the room's own at its
+              int ex = ax < fq->mx0 ? fq->mx0 : fq->mx1 - 1;   //  edge on that row -- the margins go on from it)
+              bcov[i] = (cvs && cvW > 0 && cvH > 0)
+                ? cvs[(size_t)((sy % cvH + cvH) % cvH) * cvW + (size_t)((ex % cvW + cvW) % cvW)] : (uint8_t)(bel == 8 ? 2 : 1);
+              continue; } }
+            // (colour math as in the view)
+          if (ax < bwm0 || ax >= bwm1) {             // the room's end (its self-scrolling layers go on: fieldBeyondPixel)
+            // ...and its coverage is the layer drawn there (1 BG1, 2 BG2, 4 BG3, 0 the backdrop), so the fight's colour
+            // math reaches it as it reaches that layer in the view.
+            if (bdet) bcov[i] = (uint8_t)fieldBeyondPixel(&bBeyondL, bdet, ax, ay, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, g_bwFb + i * 3);
+            else if (bext) { fieldBackdropRgb(g_bwFb + i * 3); bcov[i] = 0; }   // (the backdrop under
+            else { memset(g_bwFb + i * 3, 0, 3); bcov[i] = 0; }                                       //  the margins)
+            continue; }
+          memcpy(g_bwFb + i * 3, fq->base + fieldBaseAt(fq, ax, ay) * 3, 3);
+          // (the arena's layer there, wrapping as the map does -- past a room as wide as its map is the map again)
+          //  (unshifted by the row's battle scroll, as the view's own lookup above)
+          bcov[i] = (cvs && cvW > 0 && cvH > 0) ? cvs[(size_t)((sy % cvH + cvH) % cvH) * cvW + (size_t)((ux % cvW + cvW) % cvW)] : 0;
+        }
+      static uint8_t bwRaiseTop[FIELD_WMAX * 16 * 3];   // (the held picture, a mod: the effects on the SNES's lines --
+      const size_t bwRow = (size_t)bwW * 3;              //  raised as the view is above, lowered back below)
+      if (fm->bRaise) {
+        memcpy(bwRaiseTop, g_bwFb, bwRow * (size_t)fm->bRaise);
+        memmove(g_bwFb, g_bwFb + bwRow * (size_t)fm->bRaise, bwRow * (size_t)(CAMH - fm->bRaise));
+        memmove(bcov, bcov + (size_t)bwW * fm->bRaise, (size_t)bwW * (CAMH - fm->bRaise));
+      }
+      if (g_bMosOn)                                // the flee's mosaic, on the view's own block grid
+        battleMosaicApply(g_bwFb, bwW, bx0, fm->bRaise ? bwRaiseTop + bwRow * (size_t)(fm->bRaise - 1) : NULL, g_bwPre);
+      if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, bmem, &fm->liveHost, bx0);
+      battleCritFlashRenderN(g_bwFb, (size_t)bwW * CAMH, &fm->liveHost);
+      if (fm->bRaise) {
+        memmove(g_bwFb + bwRow * (size_t)fm->bRaise, g_bwFb, bwRow * (size_t)(CAMH - fm->bRaise));
+        memcpy(g_bwFb, bwRaiseTop, bwRow * (size_t)fm->bRaise);
+      }
+      memcpy(g_bwPre, g_bwFb, (size_t)bwW * CAMH * 3);
+      g_bwW = bwW; g_bwX = bx0;
+    } }
+  // Z-order: the combatants are drawn in the ROM's own OAM order, a per-frame descending sort by
+  // screen Y ($1D23+cmb), PCs and enemies interleaved (battleObjOrder/battleCombatantsRender, the
+  // CF/E83F derivation).
+  static uint8_t objPrio[CAMW * CAMH];
+  memset(objPrio, 0xFF, sizeof objPrio); g_bObjPrioMask = objPrio;
+  static uint8_t objPal[CAMW * CAMH];              // the OBJ palette of the sprite on top, per pixel (plot stamps it)
+  memset(objPal, 0xFF, sizeof objPal); g_bObjPalMask = objPal; g_bObjPalCur = -1;
+  // The frames between (a mod): the battle's picture records its owners like the field's -- the arena as it stands
+  // before the combatants is the canvas (what a combatant moving off a pixel uncovers), each combatant's pixels move
+  // with its live foot (battleMotOwn), and whatever is drawn after them (the foreground tiles, the popups, the cursor,
+  // BG3's front tiles, the HUD) is screen-fixed (CtMotSettle). The camera does not move in a fight.
+  uint8_t* bMotCanvas = g_bMotCanvas;
+  int bMot = fm->battlePhase && fq->vm;
+  if (bMot) {
+    memcpy(bMotCanvas, fb, sizeof g_bMotCanvas);
+    CtMotBegin(fm->mot, CAMW); memset(fm->mot->own, CT_MOT_BG1, (size_t)CAMW * CAMH);
+    fm->mot->scene = 0x20000; fm->mot->camX = fm->mot->camY = 0; fm->mot->canvas = bMotCanvas; fm->mot->cW = CAMW; fm->mot->cH = CAMH;
+    fm->mot->canvasX0 = fm->mot->canvasY0 = 0;
+    g_mot = fm->mot;
+  }
+  // (the combatants as the NMI uploaded them: the last compose's -- until a fight's first upload, the live ones)
+  const uint8_t* bOamMem = bmem;
+  const int bOam = fm->battlePhase && CtBattleOamShown(&fm->liveHost, &g_bOamHost, &bOamMem);
+  // (the arena as it stands under the sprites -- its tiles under the rows' colour math, the mosaic, a flash: what a
+  //  BG1 / BG2 priority tile shows where it covers a sprite, below)
+  static uint8_t bArenaFb[CAMW * CAMH * 3];
+  memcpy(bArenaFb, fb, sizeof bArenaFb);
+  // (the rising numbers are OAM too, each in its combatant's entry: CF/E781 animates them in the frame service,
+  //  ahead of the compose -- the mirror's)
+  g_bNoPopups = fm->defeatHold;
+  // (...and before the fight's first compose is uploaded, the field's OAM: battleFieldOamOrder. The compose shown is
+  //  the one of the frame before the picture's; the first is the band's arm frame's.)
+  g_bFieldOam = (fm->battlePhase && g_battleObjSaved
+                 && (bOam ? g_bOamHost.frames : fm->liveHost.frames) < CtBattleBootArmFrame(&fm->liveHost)) ? bmem : NULL;
+  g_bCellMode = 0; g_bCellN = 0;
+  if (fm->battlePhase && g_fw == CAMW && !(g_bFieldOam && g_bootHave && fieldOamRenderOn() && fq->vm)) {
+    void* const km = g_mot; uint8_t* const kp = g_bObjPrioMask;   // (THE LINE LIMITS: the entries' list, plot's note)
+    g_mot = NULL; g_bObjPrioMask = NULL; g_bCellMode = 1;
+    battleCombatantsRender(fb, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
+    if (!fm->defeatHold) { battleFxCloudRender(fb, &fm->liveHost); battleBracketRender(fb, bmem, &fm->liveHost); battleTargetCursorRender(fb, bmem, &fm->liveHost); }
+    g_mot = km; g_bObjPrioMask = kp; g_motOwn = CT_MOT_FIXED; g_bObjPalCur = -1; g_bObjSubPrio = -1;
+    battleObjCellLimits(); g_bCellMode = 2; g_bCellSeq = 0;
+  }
+  // (CC/E1B0's sheet is in VRAM from the NMI at the head of the frame before the arm, and a fight's picture is the
+  //  cartridge's of the frame after: the boot's last two pictures)
+  if (fm->battlePhase && g_bootHave && fm->liveHost.frames >= CtBattleBootSheetFrame(&fm->liveHost) - 1) fieldBootObjSheet(bmem);   // (- 1: the fight picture is P + 1)
+  if (g_bFieldOam && g_bootHave && fieldOamRenderOn() && fq->vm && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)
+    // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
+    //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)
+    g_oamOvOam = g_bootOam; g_oamOvVram = g_bootVram; g_oamOvCgram = fm->liveHost.fxCgram; g_oamOvBattle = 1;
+    fieldOamDraw(fq->vm, fb, NULL, 0, -1, 0, NULL, bMot ? fm->mot : NULL);
+    g_oamOvOam = NULL; g_oamOvVram = NULL; g_oamOvCgram = NULL; g_oamOvBattle = 0;
+  } else
+  battleCombatantsRender(fb, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
+  g_bFieldOam = NULL;
+  g_bNoPopups = 0;
+  if (bMot) { g_mot = NULL; g_motOwn = CT_MOT_FIXED; memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3); fm->mot->valid = 1; }
+  g_bObjPrioMask = NULL;
+  // Foliage occlusion (battle_scenario2.md T1): the field foreground (prio-2/foot-tile) tiles draw over the
+  // combatant OBJs, over the whole combatant pass: PC and enemy cells carry the same OBJ priority (the fight's
+  // $A5E3, below), so whatever a BG prio-1 foreground tile does to one it does to the other. Being uniform inside
+  // a fight it cannot order combatants against each other; the Y sort does that.
+  int prioKept = 0, prioCovered = 0;               // CT_BATTLE_PRIOTRACE: cell pixels over a priority tile
+  if (fq->prio && !dbg.noFg)
+    for (int y = 0; y < ch; y++)
+      for (int x = 0; x < cw; x++) {
+        const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;   // (raised: the SNES's line y is the held row y + bRaise)
+        // (under the mosaic the tile on top of a block is its first pixel's, on the anchored row: battleMosaicApply)
+        const int mz = g_bMosOn ? g_bMosSize[y] : 1;
+        size_t bo = mz > 1 ? fieldBaseAt(fq, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1])
+                           : fieldBaseAt(fq, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);   // the row's battle scroll
+        if (!fq->prio[bo]) continue;
+        if (objPrio[y * CAMW + x] != 0xFF) { if (objPrio[y * CAMW + x] == 3) prioKept++; else prioCovered++; }
+        // ...but only over a cell of OBJ priority 0-2. Mode 1's order is OBJ3 > BG1H > BG2H > OBJ2 > ...: a
+        // priority-3 cell is in front of every BG1/BG2 priority tile. The battle's priority is one byte per fight,
+        // $A5E3 = ($2989 & 10) | 20 (CF/FBAE), copied to every combatant (CC/E3F9): 2 in the forest ($2989 bit 4
+        // clear: the canopy covers the fighters), 3 at GATO and in Manoria's cathedral.
+        if (objPrio[y * CAMW + x] == 3) continue;
+        if (bgWinAt(x, y)) continue;
+        if (fxFrontOn && y < 256 && x < 256 && gBattleFxArenaOff[y * 256 + x]) continue;   // the effect's windows took BG1 / BG2 away
+        // (the sprite under it is its sub pixel, mixed -- with OBJ on BOTH screens: the tile is the main screen's and
+        //  the sprite showed through it. With OBJ on the sub screen ALONE the tile is on the sub screen with the sprite
+        //  and beats it there like anywhere: the sub pixel is the tile's. battle_sprite_zorder.md.)
+        if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;
+        // The tile's pixel is the arena's as composed, not the raw tile: a priority tile is a BG1 / BG2 pixel like any
+        // other to the rows' colour math (e.g. GATO's song: the beam, BG3 on the sub screen added to BG1 / BG2, CGADSUB
+        // 03, tints the tree's canopy). battle_sprite_zorder.md.
+        memcpy(fb + ((size_t)y * CAMW + x) * 3, bArenaFb + ((size_t)y * CAMW + x) * 3, 3);
+        objPal[y * CAMW + x] = 0xFF;                 // the BG tile is on top here, not the sprite
+      }
+  // ...and a cell of OBJ priority 0 or 1 is behind EVERY BG1 / BG2 pixel, the low-priority tiles' too (mode 1: OBJ3 >
+  // BG1H > BG2H > OBJ2 > BG1L > BG2L > OBJ1 > BG3H > OBJ0 > BG3L): it shows only where the main screen has neither.
+  // With OBJ on the sub screen ALONE (TM without OBJ, the math on) it is the SUB screen's BG pixel that beats it: an
+  // OBJ of priority p loses where the sub screen's top BG pixel is above it (CtFieldSceneObjLevels' level > p).
+  // battle_sprite_zorder.md.
+  { int lw = 0, lh = 0; const uint8_t* lcov = (fq->sd && !dbg.noFg) ? CtFieldSceneCoverage(fq->sd, &lw, &lh) : NULL;
+    const uint8_t* oml = NULL; const uint8_t* osl = NULL;
+    const int objSubAlone = lcov && g_objSubOn && !g_objSubBoth && CtFieldSceneObjLevels(fq->sd, &oml, &osl);
+    if (lcov && lw == fq->W && lh == fq->H)
+      for (int y = 0; y < ch; y++)
+        for (int x = 0; x < cw; x++) {
+          if (objPrio[y * CAMW + x] > 1) continue;         // (0xFF: no sprite; 2, 3: before the low tiles)
+          const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
+          const int mz = g_bMosOn ? g_bMosSize[y] : 1;
+          size_t bo = mz > 1 ? fieldBaseAt(fq, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1])
+                             : fieldBaseAt(fq, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);
+          if (objSubAlone ? objPrio[y * CAMW + x] >= osl[bo] : !(lcov[bo] & 0x03)) continue;   // (the backdrop or BG3 there)
+          if (bgWinAt(x, y)) continue;
+          if (fxFrontOn && y < 256 && x < 256 && gBattleFxArenaOff[y * 256 + x]) continue;
+          if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;
+          memcpy(fb + ((size_t)y * CAMW + x) * 3, bArenaFb + ((size_t)y * CAMW + x) * 3, 3);
+          objPal[y * CAMW + x] = 0xFF; objPrio[y * CAMW + x] = 0xFF;
+        }
+  }
+  if ((prioKept || prioCovered) && getenv("CT_BATTLE_PRIOTRACE"))
+    fprintf(stderr, "battleprio f%d $A5E3=%02X cells over priority tiles: %d in front (OBJ 3), %d covered\n",
+            fm->liveHost.frames, bmem[0xA5E3], prioKept, prioCovered);
+  // (their own priorities on the pixels they draw: the effect layer's BG3 pass below reads them, CtBattleFxObjPrio.
+  //  MEASURED on the rule's cartridge, playthrough leg 159 (the Core's fight, f53550): the target hand, OAM 0 attribute
+  //  32 (priority 3), over an enemy of attribute 08 (priority 0) -- plain on the picture; with the enemy's 0 under it the
+  //  port's BG3 pass took the hand's pixels for an OBJ 0 sprite and added BG3 to them (45 px).)
+  g_bObjPrioMask = objPrio;
+  if (!fm->defeatHold) battleFxCloudRender(fb, &fm->liveHost);            // a program's sprite cloud (CD/2BFC), OAM 4-19
+  if (!fm->defeatHold) battleBracketRender(fb, bmem, &fm->liveHost);      // active-PC selection bracket ($9609==0; battle_stance.md ADD6)
+  if (!fm->defeatHold) battleTargetCursorRender(fb, bmem, &fm->liveHost); // target hand over the enemy (replaces bracket, $9609==1, P5/A6.4)
+  g_bObjPrioMask = NULL;
+  g_bCellMode = 0; g_bCellKeep = NULL;
+  CtBattleFxObjPrio(objPrio);                     // (the sprites' priorities, now that they are drawn)
+  if (fxFrontOn)                                  // mode 1 + $2105 bit 3 (ppu.c actMode 8): BG3's priority tiles are
+    CtBattleFxFrontApply(fb, CAMW, CAMH, fxFrontFb, cvwin, objPal);   // in front of every OBJ and BG1/BG2 priority tile --
+                                                   // and the Ice crystal's are added to what is under them
+  if (fxFrontOn) {                                 // ...and the sprites' own share of the rows' colour math: the clip,
+    long nm = CtBattleFxObjMath(fb, CAMW, CAMH, objPal, &fm->liveHost);   // and CGADSUB bit 4 on OBJ palettes 4-7
+    if (nm && getenv("CT_BATTLE_OBJMATHTRACE")) fprintf(stderr, "battleobjmath f%d %ld px\n", fm->liveHost.frames, nm);
+  }
+  g_bObjPalMask = NULL; g_bObjPalCur = -1;
+  if (fm->bRaise) {                                    // (lowered back: the held picture, its top rows the arena's as drawn)
+    const size_t up = bRow * (size_t)fm->bRaise, keep = bRow * (size_t)(CAMH - fm->bRaise);
+    memmove(fb + up, fb, keep); memcpy(fb, bRaiseTop, up);
+    if (bMot) {                                    // ...and the frames between's record of it, the same
+      memmove(bMotCanvas + up, bMotCanvas, keep); memcpy(bMotCanvas, bRaiseTop, up);
+      memmove(g_motPic + up, g_motPic, keep); memcpy(g_motPic, bRaiseTop, up);
+      memmove(fm->mot->own + CAMW * fm->bRaise, fm->mot->own, (size_t)CAMW * (CAMH - fm->bRaise)); memset(fm->mot->own, CT_MOT_BG1, (size_t)CAMW * fm->bRaise);
+      memmove(fm->mot->world + CAMW * fm->bRaise, fm->mot->world, (size_t)CAMW * (CAMH - fm->bRaise)); memset(fm->mot->world, 0, (size_t)CAMW * fm->bRaise);
+      for (int i = 0; i < fm->mot->nspx; i++) fm->mot->spx[i].y = (int16_t)(fm->mot->spx[i].y + fm->bRaise);
+      for (int i = 0; i < fm->mot->nspr; i++) fm->mot->sprY[i] += fm->bRaise;
+    }
+  }
+  memcpy(g_bWorld, fb, sizeof g_bWorld);           // (the widescreen: what the screen-fixed boxes below cover)
+  memset(g_bBoxRow, 0, sizeof g_bBoxRow);
+  { long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
+    int fdy = fm->defeatHold ? 0 : fillBoxBegin(fb, battleWindowsBottom(bmem) ? CT_BRESULT_Y_TOP : CT_BRESULT_Y_BOTTOM, CT_BRESULT_H);
+    if (!fm->defeatHold) battleResultsRender(fb, &fm->liveHost, fm->font, rr, rl);   // battle_results_window.md sec. V: victory results box (top)
+    fillBoxEnd(fb, fdy); }
 }
 
 // The frame loop's world branch (inWorld, no menu phase 2/4/5): moved out of main() unchanged (D8); main() goes on
