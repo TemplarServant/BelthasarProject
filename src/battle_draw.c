@@ -40,7 +40,6 @@
 #include "tables/battle_gato_atkfaces.h" // GATO attack poses up/left/right (battle_animeng_corpus.md)
 #include "tables/battle_fx.h"      // damage digits, rise table, hurt-flash palette (battle_actionfx.md)
 #include "tables/battle_dissolve.h"// enemy-death dissolve (battle_dissolve.md)
-#include "tables/battle_marleatk.h"// Marle's crossbow attack (battle_actionfx.md)
 #include "field_canvas.h"
 #include "battle_draw.h"
 
@@ -429,32 +428,6 @@ static void battlePcAnchorDelta(const uint8_t* mem, int seat, int extX, int extY
   *dy = (16 * r[1] + r[3] + extY) - bakedY;
 }
 
-// Marle's crossbow-attack pose for this frame (battle_actionfx.md ADDENDUM MA). Returns the keyframe index
-// 0..3 (MA1_aim/MA2_raise/MA3_fire/MA4_recover) + the per-frame drift, or -1 when she is not attacking / is in
-// her home stance (traj pose 0, drawn by the stance layer). Marle = the PC seat whose char id is 1 (PC_RANGED).
-// ctMarleAtkTraj F0 = dispatch = rel 0 (no Crono-style +7); traj pose 0=home, 1..4 -> keyframes 0..3.
-static int battleMarleAtkPose(const uint8_t* mem, const CtBattleHost* h, int* mdx, int* mdy) {
-  if (mdx) *mdx = 0; if (mdy) *mdy = 0;
-  if (!h || !h->actActive) return -1;
-  if (h->ascOn) return -1;                                        // a running script poses her (the pose engine)
-  // ...and so does an action that has a script (a tech, a physical running its own, an item), to its last frame: after
-  // the close's wipe (CC/F06B, C1/4119) the picture is the pose it published, `$9907,X`.
-  // battle_stance.md, Host drawing notes.
-  if (h->actTechId > 0 || h->actPhysScript || h->actItemId > 0) return -1;   // (THE SCRIPT'S ACTION)
-  int atk = h->actAttacker;
-  if (atk < 0 || atk >= 3 || mem[BR_PARTY_CHAR_ID + atk] != 1) return -1;   // not Marle (PC seat, char id 1)
-  int idx = h->frames - h->actStart;
-  if (idx < 0) idx = 0;
-  if (idx >= CT_MARLEATK_TRAJ_N) idx = CT_MARLEATK_TRAJ_N - 1;
-  const CtMarleAtkStep* st = &ctMarleAtkTraj[idx];
-  if (st->pose < 1 || st->pose > 4) return -1;                    // pose 0 = home stance (stance layer owns her)
-  int kf = st->pose - 1;
-  static const int rep[4] = { 33, 46, 58, 76 };                  // ctMarleAtkKf rep frames 905/918/930/948 - F0(872)
-  if (mdx) *mdx = st->dx - ctMarleAtkTraj[rep[kf]].dx;            // drift from the kf's rep frame
-  if (mdy) *mdy = st->dy - ctMarleAtkTraj[rep[kf]].dy;
-  return kf;
-}
-
 static void ctAnimengPcBlit(uint8_t* fb, int charId, int idx, int footX, int footY, const uint16_t* palw);  // sec. B.3 (charId-keyed)
 static void ctAnimengPcBlitOn(uint8_t* fb, int charId, int idx, int lay, int footX, int footY, const uint16_t* palw);   // (...its tiles, another record's offsets)
 
@@ -524,7 +497,6 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
   int gatoDead  = (mem[0xAF05] == 0xFF);              // enemy slot3 alive-list (FF = removed on death)
   int combatLive = h && CtBattleRenderClock(h) >= CT_BATTLE_COMBAT_LIVE_F;
   int cronoAtk = h && (h->fxAtkPose >= 0 || h->critAnim);  // Crono mid-swing (or mid-crit ladder) -> battleAttackRender
-  int marleAtk = battleMarleAtkPose(mem, h, NULL, NULL) >= 0;   // her crossbow attack owns her (ADD-MA)
   int flashPal = h ? h->fxFlashPal : -1;   // the flashing combatant's own stance palette number (-1 = none)
   // The PC stances come from the pose engine (battle_anim_engine.md sec. B.3; battle_3pc_lucca_frog.md sec. 2/4), for
   // each present seat < 3, dispatched on charId: pal = 5 + seat (an OBJ palette slot whose live CGRAM row holds the
@@ -542,7 +514,6 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
     // the first publish lands on the stepper's second call (C1/369A). -1 = the ladder is not the drawing owner: the seat
     // falls through to its idle stance (pcPub). A published ladder pose owns the seat. battle_pc_pose_ladder.md.
     if (ladderPose < 0 && charId == 0 && cronoAtk) continue;   // Crono mid-swing -> battleAttackRender
-    if (ladderPose < 0 && charId == 1 && marleAtk) continue;   // Marle crossbow -> battleMarleAttackRender
     const uint8_t* r = mem + 0x29B0 + seat * 5;            // staged foot = 16*rel + fine (the anchor identity)
     int footX = 16 * r[0] + r[2], footY = 16 * r[1] + r[3];
     // The live foot: the ROM's OAM for a PC is $1D0C/$1D23 + the E3 record's (dx,dy) and nothing else. The staged
@@ -631,7 +602,7 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
                   ladderPose >= 0 ? "ladder" : (h->ascOn && h->ascPmPose[seat] >= 0) ? "asc" : flinch >= 0 ? "flinch"
                   : (h->mvInited ? BT_PCPUB(h, seat) != 0xFF : mem[0x9907 + seat] != 0xFF) ? "pub" : "stance",
                   ladderPose, h->ascOn ? h->ascPmPose[seat] : -1, flinch, BT_PCPUB(h, seat) & 0xFF,
-                  charId == 0 ? cronoAtk : charId == 1 ? marleAtk : 0);
+                  charId == 0 ? cronoAtk : 0);
         } } }
     battleStatusIconRender(fb, mem, h, seat, footX, footY);     // after the pose: lower OAM index = on top
   }
@@ -1661,56 +1632,10 @@ static void battleAttackRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
   ctAnimengPcBlit(fb, 0, e3, footX, footY, ctBattleAnimPal[5]);
 }
 
-// Marle's crossbow attack render (battle_actionfx.md ADDENDUM MA, src/battle_marleatk.h): while her attack owns her
-// (battleMarleAtkPose >= 0) she is drawn in her pal6 pose, planted (MA.2). The shot's spark and impact rings are the
-// action script's effect objects (`$A1B0 / $A1D8 / $A240..`, battleFxObjRender), not drawn here.
-static void battleMarleAttackRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
-  if (!fb || !mem || !h) return;
-  if (BATTLE_ZSKIP(1)) return;                               // Z-sorted walk: Marle = combatant 1
-  int pose = battleMarleAtkPose(mem, h, NULL, NULL);
-  if (pose >= 0) {                                           // her crossbow pose (pal6), 4 cells
-    // Her poses come from the PC engine: battleMarleAtkPose keeps the selection, ctAnimengMarleAtkByPose (MA1 0x37 / MA2
-    // 0x8C / MA3 0x8D / MA4 0xD9) is the ROM-free fallback. This is her far crossbow ladder (selector 0x02); her close
-    // melee (0x03, span 125) is the ladder below (battle_polish3.md item 3).
-    int pdx = 0, pdy = 0;                                    // D.2: computed Marle anchor delta (0 for GATO)
-    battlePcAnchorDelta(mem, 1, CT_EXT_MARLE_X, CT_EXT_MARLE_Y,
-                        ctBattleStanceActor[1].anchorX, ctBattleStanceActor[1].anchorY, &pdx, &pdy);
-    int mfootX = CT_ANIMENG_MARLE_FOOT_X + pdx, mfootY = CT_ANIMENG_MARLE_FOOT_Y + pdy;
-    // battle_facing_engine.md ADDENDUM-MARLE-MELEE: her close melee ($9877 = 0x03, span 125) plays a per-facing window
-    // ladder of flat row offsets {rel 24: +0x18 (run[0] windup), 27: +0x2A (lunge), 42: +0xC9 / 52: +0xCA (the strike
-    // pair), 72: +0x38 (recover[0])}, idle from rel 77; facing = the victim aim. Planted (no mover). ROM absent -> the
-    // crossbow poses.
-    if (mem[BR_ANIM_SELECTOR] == 0x03 && h->actActive && h->actAttacker >= 0 && h->actAttacker < 3
-        && mem[BR_PARTY_CHAR_ID + h->actAttacker] == 1) {
-      static const struct { int rel, off; } ML[5] =
-        { { 24, 0x18 }, { 27, 0x2A }, { 42, 0xC9 }, { 52, 0xCA }, { 72, 0x38 } };
-      int rel = h->frames - h->actStart, off = -1;
-      for (int k = 0; k < 5; k++) if (rel >= ML[k].rel) off = ML[k].off;
-      int mfac = CtBattlePcFacing(mem, h, h->actAttacker);
-      if (h->actTarget >= 3) { int ax, ay, wx, wy;
-        if (battleEnemyComputedAnchor(mem, h->actTarget - 3, &ax, &ay)) {
-          battleEnemyLiveDelta(mem, h, h->actTarget - 3, &wx, &wy);
-          mfac = CtBattleAimFacing(mfootX, mfootY, ax + wx, ay + wy); } }
-      int idx = (rel >= 77 || off < 0) ? pcStanceIdx(1, mfac)        // pre-windup / post-recover = idle
-              : CtBattlePcWinPose(1, off, 0, mfac);
-      if (idx >= 0) { ctAnimengPcBlit(fb, 1, idx, mfootX, mfootY, ctBattleAnimPal[6]); return; }
-    }
-    // The crossbow poses are per-facing too (ADDENDUM-CROSSBOW-FACING): consecutive row offsets +0xC4/+0xC5/+0xC6, then
-    // idle[0] (+0x0C), of the victim-aim facing (the dispatch re-stamps $96DB). Timing and pose drift stay on the
-    // ctMarleAtkTraj fixture (the drift is the f2 capture's anchor wobble, an approximation on other facings).
-    {
-      int cfac = CtBattlePcFacing(mem, h, h->actAttacker >= 0 ? h->actAttacker : 1);
-      if (h && h->actActive && h->actTarget >= 3) { int ax, ay, wx, wy;
-        if (battleEnemyComputedAnchor(mem, h->actTarget - 3, &ax, &ay)) {
-          battleEnemyLiveDelta(mem, h, h->actTarget - 3, &wx, &wy);
-          cfac = CtBattleAimFacing(mfootX, mfootY, ax + wx, ay + wy); } }
-      int ci = (pose & 3) < 3 ? CtBattlePcWinPose(1, 0xC4 + (pose & 3), 0, cfac)
-                              : CtBattlePcWinPose(1, 0x0C, 0, cfac);
-      ctAnimengPcBlit(fb, 1, ci >= 0 ? ci : ctAnimengMarleAtkByPose[pose & 3],
-                      mfootX, mfootY, ctBattleAnimPal[6]);
-    }
-  }
-}
+// Marle's physical has no render of its own: a PC physical runs its CE script on the interpreter (battlePcAtkArm,
+// actPhysScript), which poses her like any tech. The route that posed her from a captured trajectory when no script
+// ran (ctMarleAtkTraj, src/data/battle_marleatk.h) was reached only without a ROM image and is gone with the table
+// (ROADMAP D7; disasm/notes/battle_pc_physical_script.md).
 
 // The rising damage-number popup (battle_actionfx.md item 2 + part 2): one 8x8 OBJ per digit, centred on the target's
 // origin (battle.c battlePopupOrigin), y = restY + the popup animator CF/E781's rise (battle.c battlePopupRise).
@@ -2015,7 +1940,6 @@ void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost*
     if (g_bDrawOnly >= 3 && g_bDrawOnly <= 10 && h && h->mvInited)
       battleStatusIconRender(fb, mem, h, g_bDrawOnly, BT_LIVEX(h, g_bDrawOnly), BT_LIVEY(h, g_bDrawOnly));
     battleAttackRender(fb, mem, h);                   // Crono swing pose
-    battleMarleAttackRender(fb, mem, h);              // Marle crossbow pose (her shot's sparks: the effect objects)
     }
     // The cells' OBJ priority: CF/EB1E `$37 = $9930,X | $99A9,X` with X = cmb + $0C, i.e. $99B5 + cmb -- CC/E3F9's
     // default ($A5E3 for all eleven) or what the anim-script ops C1/7555 / C1/7595 set for the role. Painted back to

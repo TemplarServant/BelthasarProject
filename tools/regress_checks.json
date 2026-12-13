@@ -55810,9 +55810,9 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "  if (h->actTechId > 0 || h->actPhysScript || h->actItemId > 0) return -1;   // (THE SCRIPT'S ACTION)",
-          "replace": "  /* MUT: the baked trajectory after the script's wipe */",
-          "why": "her picture in the close is the pose the script published, at her own seat"
+          "find": "    else if (h && h->mvInited ? (BT_PCPUB(h, seat) != 0xFF) : (mem[0x9907 + seat] != 0xFF))",
+          "replace": "    else if (0) /* MUT: the published pose is not drawn */",
+          "why": "her picture in the close is the pose the script published, at her own seat (2026-12-13: the baked trajectory this check first guarded against is gone with battle_marleatk.h, ROADMAP D7; the mutation moved to the published pose's own branch)"
         }
       ]
     },
