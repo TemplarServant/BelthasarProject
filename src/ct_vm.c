@@ -1930,6 +1930,8 @@ static int moveOp(CtScene* sc, int obj, int addr, uint8_t op) {   // 1 = yield, 
     // ...and only op 0x92 re-anims: of the thirteen `JSR C0/5614` sites (4EC0 4FA5 4FE3 5037 507D 50E4 5122 527B
     // 52B9 53C4 5409 54B0 54EE), 4EC0 is inside 0x92's body (C0/4E73) and none lies in 4EC7..4FA4, the bodies of
     // 0x9C (C0/4EC7) and 0x9D (C0/4F0A). So the vector moves never re-select the anim, in WRAM or in the C mirror.
+    { int rip = addr + sc->header;                           // 4EBB / 4F01 / 4F58 STY $C7 (16-bit) before JSR C0/ACFD:
+      sc->mem->s[0x01C7] = (uint8_t)rip; sc->mem->s[0x01C8] = (uint8_t)(rip >> 8); }   //   the op's own IP
     mvStartStep(sc, obj, angle, frames, op == 0x92); mvIssueRegs(sc, obj, op == 0x92);   // only 92 sets the facing
     sc->b00[obj] = -128;                                    // vector ops arm $7F0B00 = #80 (4EFA): negative, so
                                                             // AA07 free-integrates every frame (no clamp) and the
