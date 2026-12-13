@@ -3200,12 +3200,16 @@ static uint16_t g_padAutoRead = 0;   // the battle's $4218 | $4219 << 8: the pre
 // port's keys one frame after the cartridge's, so without it the battle meets each press one frame late (four at a
 // menu pass's edge). Nothing changes for a human or for CT_BATTLE_SCRIPT drives.
 static uint16_t g_padNow = 0;
+// C2/851B's soft reset: the latch met L+R+Select+Start alone (`CMP #3030` -> `JML C0FF00`); the frame loop takes the
+// cold init C0/000E in the latch's own frame, the way CF/E702's `JML C0:FF00` is taken.
+static int g_padSoftReset = 0;
+
 static void fieldPadNmi(uint16_t serial) {
   static uint16_t prevPort = 0;
   uint16_t port = 0;                               // snes_doAutoJoypad: bit N of the serial word -> bit 15-N
   for (int i = 0; i < 16; i++) if (serial & (1u << i)) port |= (uint16_t)(1u << (15 - i));
   g_padAutoRead = prevPort; g_padNow = port;
-  CtJoypadPoll(CtWramSys(fieldWram()), port);
+  if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;
   prevPort = port;
 }
 
@@ -3406,6 +3410,25 @@ static int g_loadSpcBaseOn = 0, g_loadSpcBaseF = 0;
 #define POWERON_TO_C7 676798L          // power-on (c 0) -> C0/0053's JSL C7:0000: the SPC's time before the upload
 #define RESET_SRAM_SCAN 102888L        // C0/0057 -> C0/005D, the blank cart's scan (CPU work in the reset's black)
 #define RESET_LOAD_SPC_LEAD (RESET_SRAM_SCAN + 3946L)   // the upload's RTL -> the reset load's first JSL C7:0004
+
+// C0/000E, the cold init a running game jumps into (C0:FF00 -> FD:C000 -> C0:000E): C0/2DF1's three clears ($7E:0000 x
+// $0500, $7E:0700 x $E900, $7F:5080 x $5080), `JSL C7:0000` (C0/0053) and the SRAM scan (C0/0057, $7F0061). Returns the
+// WRAM; *cyc is the CPU time owed as the load's black frames, *wall the driver upload's. reset.md.
+static uint8_t* fieldColdInit(CtAudio* audio, const char* why, int frameNo, long* cyc, long* wall) {
+  uint8_t* cw = CtWramSys(fieldWram());
+  memset(cw + 0x0000, 0, 0x0500); memset(cw + 0x0700, 0, 0xE900); memset(cw + 0x15080, 0, 0x5080);
+  // The DMA's own time (dma.c dma_doDma: a transfer's 8-cycle overhead, 8 per channel, 8 per byte).
+  *cyc = 8L * (0x0500 + 0xE900 + 0x5080) + 3L * 16 + RESET_SRAM_SCAN;
+  if (audio) { long long um = 0; int uf = 0;
+    if (CtAudioColdBoot(audio, &um, &uf)) *wall = (long)um;
+    CtAudioSeedMailboxPage(audio, cw);
+    printf("reset: C0/0053 JSL C7:0000 re-uploaded the driver on the running SPC: %lld master cycles, %d frame(s)\n", um, uf); }
+  cw[0x10061] = (uint8_t)CtMenuSaveBootScan(fieldSram(), CT_SRAM_BYTES, cw, ctCharBase, (long)sizeof ctCharBase);
+  printf("reset: %s -> C0/000E cold init at f%d%s: WRAM cleared, $7F0061=%d, reboot into loc %03X\n",
+         why, frameNo, strcmp(why, "CF/E702 JML C0:FF00") ? "" : " ($BB00 reached 0)",
+         cw[0x10061], cw[0x0100] | (cw[0x0101] << 8));
+  return cw;
+}
 // The wall cycles a load's sound JSLs took, from what the sink reports for them (CtSceneLoadSongPrice /
 // CtSceneLoadPostsFlush: NMIs crossed << 10 | the end line, for a clock that began on line 12): the elapsed lines are the
 // (end - 12) + 262k whose run from line 12 reaches line 225 exactly that many times; 1364 cycles a line.
@@ -8069,6 +8092,7 @@ int main(int argc, char** argv) {
     // C0/000E, the cold init, reached from a running game this frame (the demo battle's CF/E702, the defeat's C0/02CA):
     // requested where the ROM jumps, performed once below the battle block.
     int coldResetReq = 0; const char* coldResetWhy = "";
+    int loadAtTop = (fade == 3);                     // the frame began inside a load (the NMI off: C2/851B's reset gate)
     int talkPressed = 0, upPressed = 0, downPressed = 0, leftPressed = 0, rightPressed = 0;
     int owEnterReq = 0;                              // C2/3577 -> C2/35E5 this frame: the lead's input frame read A held
     int nmType = 0, nmDel = 0, nmOk = 0;             // name-entry edges: type char / backspace / confirm
@@ -10011,6 +10035,22 @@ int main(int argc, char** argv) {
             menuPhase = 0; menuT = 0;
             s7[0x027C] = 1;
           }
+        }
+      }
+      // C2/031B's latch met C2/851B's combo this frame: the cold init, then location 0 as on the field (below).
+      if (g_padSoftReset) {
+        g_padSoftReset = 0;
+        if (!coldResetHold && fade != 3 && !loadAtTop) {
+          uint8_t* cw = fieldColdInit(audio, "C2/851B L+R+Select+Start JML C0:FF00", frameNo, &coldResetCyc, &coldResetWall);
+          coldResetHold = 1; fadeBri = 0;
+          int rl = cw[0x0100] | (cw[0x0101] << 8), rtx = cw[0x0102], rty = cw[0x0103], rb = cw[0x0104];
+          pendKind = 1; pendDest = rl;
+          pendX = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0;
+          pendY = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0;
+          pendTileX = rtx; pendTileY = rty; pendFac = rb & 3;
+          pendHasFlags = 1; memcpy(pendFlags, cw + 0x10000, 0x200);
+          fade = 1;
+          printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb);
         }
       }
       fieldLockGrade(frameNo);                       // same close-the-window grading as the field path
@@ -14385,19 +14425,16 @@ int main(int argc, char** argv) {
     }
     // The cold init (C0/000E) a running game jumped into this frame -- see the demo battle's CF/E702 and the defeat's
     // C0/02CA above. Here, below both, so each reaches it in the frame it jumps.
+    if (g_padSoftReset) {                              // C2/851B, from this frame's pad latch (fieldPadNmi)
+      g_padSoftReset = 0;
+      // (no latch while the NMI is off: the reset's own C0/000E and a location's load, to the load's last frame)
+      if (!coldResetReq && !coldResetHold && fade != 3 && !loadAtTop) {
+        // (in a fight the battle NMI's latch, CD/091A -> C2/84D2, jumps out of the module as CF/E702 does)
+        battlePhase = 0; coldResetReq = 1; coldResetWhy = "C2/851B L+R+Select+Start JML C0:FF00";
+      }
+    }
     if (coldResetReq) {
-      uint8_t* cw = CtWramSys(fieldWram());
-      memset(cw + 0x0000, 0, 0x0500); memset(cw + 0x0700, 0, 0xE900); memset(cw + 0x15080, 0, 0x5080);
-      // The DMA's own time (dma.c dma_doDma: a transfer's 8-cycle overhead, 8 per channel, 8 per byte).
-      coldResetCyc = 8L * (0x0500 + 0xE900 + 0x5080) + 3L * 16 + RESET_SRAM_SCAN;
-      if (audio) { long long um = 0; int uf = 0;
-        if (CtAudioColdBoot(audio, &um, &uf)) coldResetWall = (long)um;
-        CtAudioSeedMailboxPage(audio, cw);
-        printf("reset: C0/0053 JSL C7:0000 re-uploaded the driver on the running SPC: %lld master cycles, %d frame(s)\n", um, uf); }
-      cw[0x10061] = (uint8_t)CtMenuSaveBootScan(fieldSram(), CT_SRAM_BYTES, cw, ctCharBase, (long)sizeof ctCharBase);
-      printf("reset: %s -> C0/000E cold init at f%d%s: WRAM cleared, $7F0061=%d, reboot into loc %03X\n",
-             coldResetWhy, frameNo, strcmp(coldResetWhy, "CF/E702 JML C0:FF00") ? "" : " ($BB00 reached 0)",
-             cw[0x10061], cw[0x0100] | (cw[0x0101] << 8));
+      uint8_t* cw = fieldColdInit(audio, coldResetWhy, frameNo, &coldResetCyc, &coldResetWall);
       coldResetHold = 1; fadeBri = 0;
       // C0/0066 `LDX $0100` -- a field location, since the clear left it 0: the reboot handler's own field arm
       // (`if (rebootReq)`), taken here because that handler has already run this frame. The reset's CPU time is owed
