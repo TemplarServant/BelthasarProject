@@ -6726,6 +6726,10 @@ static void fieldMenuShellFrame(FieldMain* fm);
 static void fieldMenuInput(FieldMain* fm);
 static void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);
 static void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);
+static void fieldMenuEquipSlotSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);
+static void fieldMenuTechTarget(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);
+static void fieldMenuTechList(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);
+static void fieldMenuEquipCharSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);
 static void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);
 static void fieldMenuSaveInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);
 static void fieldFadeFrame(FieldMain* fm);
@@ -11646,290 +11650,11 @@ static void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, 
       if (fm->s7[0x0071] != was71) menuSfx(fm->s7, 0x00, "charsel");            // 29D4E CMP $83 / JSR C2/EAC2
     }
   } else if (fm->menuStatSub == 0) {                   // char-select: hand on a party panel ($0054/$0412)
-    fm->menuEqExit = -1;                               // (C2/A2CD's frame is over)
-    // C2/9C39 on screen 1 is one branch a frame: Right ($5A bit 0) or A confirms, else B goes back, else C2/9D17
-    // moves the cursor (and only then runs C2/9E76 and stores $0412).
-    int eqKey = fm->menuScreen == 1 && ((rHeld && !fm->prevRBtn) || (aHeld && !fm->prevABtn) || (bHeld && !fm->prevBBtn));
-    if (fm->menuScreen == 1 && !eqKey) mbTone(fm->s7[0x0412]);   // C2/9D17 -> 9D40 JSR C2/9E76 every frame, before 9D45's store
-    if (!eqKey) fm->menuStatDimSlot = fm->menuStat0412;    // C2/9D40 JSR C2/9E76 reads $0412 before 9D45 stores it
-    if (fm->menuScreen == 1 && !eqKey && ((uHeld && !fm->prevUBtn) || (dHeld && !fm->prevDBtn))) {
-      // C2/9D17 on the member window: C2/E9E2 walks FF/B71E (rows 0-1-2, an edge Up from 0 and Down from 2);
-      // a list that fits ($0FC4 = 0) wraps over $85 (a row past it -> 0, the Up edge -> $85 - 1, the Down edge
-      // -> 0); a longer one scrolls $0413 at the edges instead (C2/9D5B, no wrap). Then $0412, $71, the blip.
-      int dir = (dHeld && !fm->prevDBtn) ? +1 : -1, row = fm->s7[0x0412], edge = 0;
-      if (dir > 0) { if (row < 2) row++; else edge = 1; } else { if (row > 0) row--; else edge = 1; }
-      int n85 = fm->s7[0x0085], fc4 = fm->s7[0x0FC4];
-      if (fc4) {
-        int sc = fm->s7[0x0413];
-        if (edge && dir > 0 && fm->s7[0x0413] < fc4) fm->s7[0x0413]++;        // 29D87 CMP $0FC4 / BCS / INC
-        else if (edge && dir < 0 && fm->s7[0x0413] > 0) fm->s7[0x0413]--;     // 29D61 DEC / BMI
-        if (fm->s7[0x0413] != sc) {                                        // C2/9DAF: its first step now
-          mbPoison("member slide");                                    //   (its C2/EF05 copies, C2/9EB0, FC06)
-          fm->menuMemSlide = 1; fm->menuMemDir = dir;
-          fm->s7[0x0D22] = (uint8_t)(4 * dir); fm->s7[0x0DAB] = fm->s7[0x0D22];    //   ($0D22 +-4, $0D24 12 - 1)
-          fm->s7[0x0D24] = 11; fm->s7[0x0D95] = (uint8_t)(fm->s7[0x0D95] + dir);   //   29E1A INC / 29E20 DEC $0D95
-          goto menuMemSlideStart;                                      //   (the rest after the loop)
-        }
-      } else {
-        if (row >= n85) row = 0;                                       // 29D2C CMP $85 / BCS -> 0
-        else if (edge) row = row ? 0 : (n85 ? n85 - 1 : 0);            // 29D34 LDA $54 / BNE; LDX $85 / DEX
-      }
-      int was71 = fm->s7[0x0071];
-      fm->s7[0x0412] = (uint8_t)row; fm->s7[0x0071] = (uint8_t)(row + fm->s7[0x0413]);   // 29D45 / 29D4C
-      fm->menuStatSlot = fm->s7[0x0D68 + fm->s7[0x0071]];
-      if (fm->s7[0x0071] != was71) menuSfx(fm->s7, 0x00, "charsel");        // 29D4E CMP $83 / JSR C2/EAC2
-      else menuSfxSilent("charsel-refused");
-    }
-    if (0) { menuMemSlideStart: ; }
-    if (fm->menuScreen == 3) fm->s7[0x0D18] = 0;           // C2/B545 STZ $0D18, every frame of the char select
-    if (fm->menuScreen == 3 && ((uHeld && !fm->prevUBtn) || (dHeld && !fm->prevDBtn))) {
-      // C2/B542 JSR C2/EA53 over cells 0B-0D (FF/B7A6: an edge Up from 0B and Down from 0D): no range, the
-      // edge wraps (Down -> $0DDB, Up -> $0DDC) and a cell past $0DDC -> $0DDB; a range -> C2/B568: Up while
-      // $041A > 0, Down while $041A + 3 < $85 (2B599 ADC #03 / CMP $85). $0419 = $54 - 0B (C2/B54D).
-      int dir = (dHeld && !fm->prevDBtn) ? +1 : -1, cell = 0x0B + fm->s7[0x0419], edge = 0;
-      if (dir > 0) { if (cell < 0x0D) cell++; else edge = 1; } else { if (cell > 0x0B) cell--; else edge = 1; }
-      int was71 = fm->s7[0x0071];
-      if (!fm->s7[0x0057]) {
-        if (edge) cell = dir > 0 ? fm->s7[0x0DDB] : fm->s7[0x0DDC];            // 2EA6A AND #04
-        if (fm->s7[0x0DDC] < cell) cell = fm->s7[0x0DDB];                       // 2EA78 CMP / BCC
-      } else if (edge) {
-        int sc = fm->s7[0x041A];
-        if (dir < 0 && fm->s7[0x041A] > 0) fm->s7[0x041A]--;                    // 2B56E DEC / BMI
-        else if (dir > 0 && fm->s7[0x041A] + 3 < fm->s7[0x0085]) fm->s7[0x041A]++;  // 2B599
-        if (fm->s7[0x041A] != sc) {                                        // C2/B5C8: its first step now
-          fm->menuMemSlide = 1; fm->menuMemDir = dir;
-          fm->s7[0x0D22] = (uint8_t)(4 * dir); fm->s7[0x0DAB] = fm->s7[0x0D22]; fm->s7[0x0D24] = 11;
-          fm->s7[0x0D30] = (uint8_t)(-4 * dir);                            // 2B60E $0D30 -= $0D22
-          fm->s7[0x0D95] = (uint8_t)(fm->s7[0x0D95] + dir);
-          goto menuTechSlideStart;                                     // (C2/B54D after the loop)
-        }
-      }
-      fm->s7[0x0419] = (uint8_t)(cell - 0x0B);
-      fm->s7[0x0071] = (uint8_t)(fm->s7[0x0419] + fm->s7[0x041A]);
-      fm->menuStatSlot = fm->s7[0x0D68 + fm->s7[0x0071]];
-      if (fm->s7[0x0071] != was71) menuSfx(fm->s7, 0x00, "charsel");           // (C2/BC6F's $84 changed)
-      else menuSfxSilent("charsel-refused");
-    }
-    if (0) { menuTechSlideStart: ; }
-    if (fm->menuScreen != 1 && fm->menuScreen != 3 && !eqKey && ((uHeld && !fm->prevUBtn) || (dHeld && !fm->prevDBtn))) {   // Up/Down cycle occupied slots (wrap, skip
-      int dir = (dHeld && !fm->prevDBtn) ? +1 : -1;           //   empty) -- oracle: Down 0<->1 on 2-member
-      int slotWas = fm->menuStatSlot;                         //   party; never lands on a $80-empty slot
-      for (int k = 0; k < 3; k++) {
-        fm->menuStatSlot = (fm->menuStatSlot + dir + 3) % 3;
-        if (!(fm->s7[0x2980 + fm->menuStatSlot] & 0x80)) break;
-      }
-      // C2/9D4E CMP $83 / STA $83 / C2/9D52 BEQ ->9D57 / C2/9D54 JSR C2/EAC2: the blip is on
-      // the composite cursor changing, so a one-character roster is silent.
-      if (fm->menuStatSlot != slotWas) menuSfx(fm->s7, 0x00, "charsel");   // C2/9D54 -> EAC2, id $00
-      else menuSfxSilent("charsel-refused");
-    }
-    if (!eqKey && !(aHeld && !fm->prevABtn) && !(bHeld && !fm->prevBBtn))
-      fm->menuStat0412 = fm->menuScreen == 1 ? fm->s7[0x0412] : fm->menuScreen == 3 ? fm->s7[0x0419] : fm->menuStatSlot;   // C2/9D45
-    if (fm->menuScreen != 3) fm->s7[0x0412] = (uint8_t)fm->menuStat0412;         //   (screen 1: the row; the Tech's is $0419)
-    if (fm->menuScreen == 3 && ((rHeld && !fm->prevRBtn) || (lHeld && !fm->prevLBtn))) {
-      // C2/B520: Left/Right move the tab with wrap, and the ROM's redraw gate is the composite
-      // $84 = (charIdx << 4) | tab changing -- so a tab move blips like a cursor move.
-      fm->menuTechTab = (fm->menuTechTab + ((rHeld && !fm->prevRBtn) ? 1 : 2)) % 3;
-      fm->s7[0x0418] = (uint8_t)fm->menuTechTab;           // C2/B53F STX $0418
-      fm->menuTechRow = 0; fm->menuTechScroll = 0;
-      menuSfx(fm->s7, 0x00, "tech-tab");
-    }
-    int eqGo = (aHeld && !fm->prevABtn) || (fm->menuScreen == 1 && rHeld && !fm->prevRBtn);   // C2/9C3C: Right confirms too
-    if (eqGo) {                                    // A confirms -> the detail (Equip slot-select / Tech list)
-      fm->menuClockKept = 1;                           // (C2/9C4C: C2/A71E's setup, not C2/9D17 -> C2/A22F)
-      if (fm->menuScreen == 3) {
-        // C2/B38F: A on a character whose list for this tab is empty is refused with the buzz.
-        CtMenuHost th; memset(&th, 0, sizeof th); th.mem = fm->s7;
-        { long rl2 = 0; th.rom = CtBattleRom(&rl2); th.romLen = rl2; }
-        int tt[64];
-        int tn = CtMenuTechList(&th, fm->s7[0x2980 + fm->menuStatSlot] & 7, fm->menuTechTab, tt, NULL, NULL, NULL, 64);
-        if (tn == 0) { menuSfx(fm->s7, 0x01, "tech-list-empty"); goto menuTechRefused; }
-        fm->menuTechRow = 0; fm->menuTechScroll = 0;      // C2/BC87 STZ $0F48
-        fm->s7[0x0D75] = 2;                           // C2/B39F JSR C2/B9E1: $0D75 = 2 (C2/B9E6)
-        fm->menuTechListRan = 0;
-        fm->s7[0x0D95] = 0; fm->s7[0x0DDB] = 0;           // C2/B3A2 JSR C2/BB50: $0D95 = $0F4A x 4, $0DDB 0,
-        CtMenuListWindow(fm->s7, 8, tn, 0x1500);      //   8 a page over $0F49, $4204 = 1500, $0D94 x 4,
-        fm->s7[0x0D94] = (uint8_t)(fm->s7[0x0D94] * 4);   //   X/Y E8/32
-        fm->s7[0x0D92] = 0xE8; fm->s7[0x0D93] = 0x32;
-      }
-      fm->menuStatSub = 1; fm->menuStatChar = fm->s7[0x2980 + fm->menuStatSlot] & 7;
-      if (fm->menuScreen != 1)                         // $71 = the member's index in the list C2/816A packed
-        for (int y = 0; y < 9; y++)                //   (screen 1 keeps it: $0412 + $0413)
-          if (fm->s7[0x0D68 + y] == fm->menuStatSlot && fm->s7[0x0D5F + y] != 0xFF) { fm->s7[0x0071] = (uint8_t)y; break; }
-      fm->menuEquipSlot = 0;                           // C2/A321 STZ $54
-      if (fm->menuScreen == 1) { fm->menuEqSlide = 0; fm->menuEqKey = -1; fm->menuEqA45D = 0;     // C2/9C4C $84 := FF; C2/9C55
-                             fm->s7[0x0D9A]--;                                      //   (C2/A76C DEC $0D9A)
-                             mbEquipOpen(fm->s7); }                                 //   (C2/A71E's setup)
-                                                                                //   JSR C2/A71E: this frame is its setup
-      fm->menuEqCount = menuEqCandidates(fm->s7, 0, fm->menuStatChar, fm->menuEqCand, fm->menuEqCnt);   // C2/9E9A
-      menuSfx(fm->s7, 0x00, "charsel-confirm");        // C2/9C52 -> EAC2, id $00 (blip #2 is C2/9C5E's, below)
-    }
-    menuTechRefused: ;
-    if (fm->menuScreen == 3) {
-      fm->menuTechFresh = 0;                           // substate 1 (C2/B365) then 2: the list is C2/BC6F's now
-      if (eqGo && fm->menuStatSub == 1) fm->s7[0x0D78]--;  // C2/B39C DEC $0D78: the tech line redraws in the list
-      else if (!eqGo && !(bHeld && !fm->prevBBtn))     // C2/B520 -> C2/B55B JSR C2/BE16: the tab name, ten
-        menuStrF2F3(fm->s7, 0x76 + fm->menuTechTab, 1, 96, 10);   //   characters a step at x 96
-    }
-    if (bHeld && !fm->prevBBtn && !(fm->menuScreen == 1 && eqGo)) {
-      fm->menuScreen = 0;                              // B -> ribbon ($0067 1->0)
-      mbProgram(fm->s7, 0xBD2E);                       // (C2/9B71's C2/9B8F; C2/A101 writes no tilemap)
-      fm->menuClockKept = 1;                           // (C2/9A98 -> C2/9B71 -> C2/A101: no C2/F28D)
-      menuSfx(fm->s7, 0x00, "back-to-ribbon");         // C2/9C6D -> C2/9A98 -> C2/9AAA JMP C2/EAC2
-    }
+    fieldMenuEquipCharSelect(fm, lHeld, rHeld, uHeld, dHeld, aHeld, bHeld);
   } else if (fm->menuStatSub == 1 && fm->menuScreen == 3) {   // ---- Tech list (ROM substate 3, C2/B6xx)
-    fm->menuTechListRan = 1;
-    CtMenuHost th; memset(&th, 0, sizeof th); th.mem = fm->s7;
-    { long rl2 = 0; th.rom = CtBattleRom(&rl2); th.romLen = rl2; }
-    int tt[64];
-    int tn = CtMenuTechList(&th, fm->menuStatChar, fm->menuTechTab, tt, NULL, NULL, NULL, 64);
-    if ((uHeld && !fm->prevUBtn) || (dHeld && !fm->prevDBtn)) {
-      int was = fm->menuTechRow;
-      // C2/BB66-BB70 `STZ $0DDB / LDA #08 / STA $00 / LDY $0F49 / JSR C2/EA81`: a page of 8 rows, `$57` =
-      // max(0, n - 8), `$0DDC` = min(n, 8) - 1. C2/B70A JSR C2/EA53: with no scroll range an edge wraps, with
-      // one C2/B72F scrolls `$0F4A` by a row and stops at its ends. menu2_tech_screen.md.
-      int down = dHeld && !fm->prevDBtn, rows = tn < 8 ? tn : 8, smax = tn > 8 ? tn - 8 : 0;
-      int last = rows ? rows - 1 : 0, cell = fm->menuTechRow - fm->menuTechScroll, edge = 0;
-      if (down) { if (cell >= 7) edge = 1; else cell++; }
-      else      { if (cell <= 0) edge = 1; else cell--; }
-      if (!smax) {                                              // 2EA53 LDA $57 / BEQ ->2EA66
-        if (edge) cell = down ? 0 : last;                       // 2EA6A AND #04: $0DDB / $0DDC
-        if (cell > last) cell = 0;                              // 2EA78 CMP $54 / BCC -> $0DDB
-      } else if (edge) {                                        // 2B72F
-        if (cell == 0) { if (fm->menuTechScroll > 0) fm->menuTechScroll--; }
-        else if (fm->menuTechScroll < smax) fm->menuTechScroll++;
-      }
-      fm->menuTechRow = fm->menuTechScroll + cell;
-      if (fm->menuTechRow != was) menuSfx(fm->s7, 0x00, "tech-row");
-      else menuSfxSilent("tech-row-edge");
-    }
-    if (!(aHeld && !fm->prevABtn) && !(bHeld && !fm->prevBBtn) && fm->menuTechRow < tn)
-      menuStrF2F3(fm->s7, tt[fm->menuTechRow], 1, 24, 1);  // C2/B6D3 -> C2/BE01 -> C2/BE33: $0F4C's description
-    if (aHeld && !fm->prevABtn) {
-      // C2/B3E6's gate ladder, in its order: a reserve caster, then "not usable outside
-      // battle" ($7700+id bit7, the nine ids FF/F82E marks), then "not enough MP" ($9A97 <
-      // $0F4F, 8-bit). All three refuse with the buzz id $01; otherwise blip and go to the
-      // target overlay -- the cast itself happens on the next A.
-      int tid = (fm->menuTechRow < tn) ? tt[fm->menuTechRow] : -1;
-      if (tid >= 0 && fm->s7[0x0071] < fm->s7[0x0073]                  // 2B3EB LDA $78 / BPL: not a reserve caster
-          && CtMenuTechFieldUsable(fm->s7, fm->menuStatChar, tid)
-          && fm->s7[0x2600 + (fm->menuStatChar & 7) * 0x50 + 7]
-             >= CtMenuTechMp(fm->menuStatChar, tid, fm->menuTechTab,
-                             fm->s7[0x2600 + (fm->menuStatChar & 7) * 0x50 + 0x2A])) {
-        fm->menuStatSub = 2; fm->menuTechTgt = 0; fm->menuTechPre = 0; fm->menuTechPopCurve = -1;
-        // C2/B466 `STZ $00D0`: task slot 4's state byte to 0 -- the scheduler (C2/81D1 `LDY $B0,X / DEY / BMI`)
-        // skips the scrollbar task from this frame on, its `$B1-$B7` and its OAM 30 / 31 ($0778 / $077C) left as
-        // they stand; C2/B4BA `INC $D0` (the overlay's B) revives it. $0D96 / $0D97 hold meanwhile.
-        if (fm->menuSbTask) fm->menuSbTask = 2;
-        fm->s7[0x0DBF] = fm->s7[0x2600 + (fm->menuStatChar & 7) * 0x50 + 0x39];   // C2/B469 LDA $9AC9 / STA $0DBF
-        fm->menuTechOvBuild = 1; fm->menuTechOvFirst = 1;               // C2/B488 JSR C2/BE79: C2/BA2F, then
-        menuSfx(fm->s7, 0x00, "tech-target-open");                   //   the yield (C2/BE98); C2/B43A's blip
-      } else {
-        menuSfx(fm->s7, 0x01, "tech-refused");                       // C2/B401 / C2/B42D -> C2/EACC
-      }
-    }
-    if (bHeld && !fm->prevBBtn) {
-      fm->menuStatSub = 0;                                           // back to char-select (the row
-      menuSfx(fm->s7, 0x00, "tech-back");                            // is kept, C2/B6xx leaves $0F48)
-      menuTechColumnSeeds(fm->s7);                                   // 2B3DD JSR C2/BA4F
-    }
+    fieldMenuTechList(fm, lHeld, rHeld, uHeld, dHeld, aHeld, bHeld);
   } else if (fm->menuStatSub == 2 && fm->menuScreen == 3) {   // ---- Tech target overlay (substate 4)
-    CtMenuHost th; memset(&th, 0, sizeof th); th.mem = fm->s7;
-    { long rl2 = 0; th.rom = CtBattleRom(&rl2); th.romLen = rl2; }
-    int tt[64];
-    int tn = CtMenuTechList(&th, fm->menuStatChar, fm->menuTechTab, tt, NULL, NULL, NULL, 64);
-    int tid = (fm->menuTechRow < tn) ? tt[fm->menuTechRow] : -1;
-    int tParty = 0; for (int k = 0; k < 3; k++) if (!(fm->s7[0x2980 + k] & 0x80)) tParty++;
-    if (fm->menuTechOvBuild) {
-      // C2/BE79's second half, after its yield (C2/BE98): C2/BEDC lays the party's panels and places the
-      // sprites (C2:BF2F), $0D75 = 3 (C2/BEAF), queues BECE/BED5/FC3E; no input. The list's A goes on to
-      // C2/B48B `INC $C1` here: the string task's count goes 1 -> 2 and the bar's line holds a frame.
-      // menu2_tech_screen.md.
-      if (fm->menuTechOvFirst && g_strRun) g_strWait++;
-      fm->menuTechOvBuild = 0; fm->menuTechOvFirst = 0; fm->s7[0x0D75] = 3;
-      menuTechPanelPoses(fm->s7);                       // C2/BEDC's BF22: the members' poses on their HP
-      for (int k = 0; k < 3; k++) {
-        int pid = fm->s7[0x2980 + k] & 7;
-        fm->menuTechShown[k][0] = (uint16_t)(fm->s7[0x2603 + pid * 0x50] | (fm->s7[0x2604 + pid * 0x50] << 8));
-        fm->menuTechShown[k][1] = (uint16_t)(fm->s7[0x2607 + pid * 0x50] | (fm->s7[0x2608 + pid * 0x50] << 8));
-      }
-      fm->menuTechShownMp = fm->s7[0x2607 + (fm->menuStatChar & 7) * 0x50] | (fm->s7[0x2608 + (fm->menuStatChar & 7) * 0x50] << 8);
-      fm->menuTechShownHp = fm->s7[0x2603 + (fm->menuStatChar & 7) * 0x50] | (fm->s7[0x2604 + (fm->menuStatChar & 7) * 0x50] << 8);
-    } else if (fm->menuTechPre > 0) {
-      // C2/B4F9 JSR C2/822B with A = 10: ten frames of sleep, block 7 on its cast pose; then C2/8F55 -- the
-      // heal lands on the sheets now (C2/8E2D), and C2/9016's chime and number start.
-      if (--fm->menuTechPre == 0) {
-        int shown[6];
-        if (CtMenuTechUse(fm->s7, fm->menuStatChar, tid, fm->menuTechTab, fm->menuTechTgt, fm->menuRngCur, shown)) {
-          int anyHp = 0, anyMp = 0;
-          for (int k = 0; k < 3; k++) {
-            fm->menuTechPopAmt[k][0] = shown[k]; fm->menuTechPopAmt[k][1] = shown[3 + k];
-            if (shown[k] >= 0) anyHp = 1;
-            if (shown[3 + k] >= 0) anyMp = 1;
-          }
-          if (anyHp) { fm->menuTechPopPool = 1; fm->menuTechPopCurve = 0;
-                       fieldMenuSfxCmd19(fm->s7, 0x06, "tech-heal-hp"); }   // C2/9047 -> C2/EAF9
-          else if (anyMp) { fm->menuTechPopPool = 2; fm->menuTechPopCurve = 0x2A;
-                            fieldMenuSfxCmd19(fm->s7, 0x07, "tech-heal-mp"); }
-          else { fm->s7[0x19D1] = 0; CtMenuSprRequest7(0, -1);
-                 CtMenuTechPay(fm->s7, fm->menuStatChar, tid, fm->menuTechTab); fm->menuTechOvBuild = 1; }
-          if (getenv("CT_MENUSFX"))
-            printf("menutechcast: tech=%02X caster=%d tgt=%d rng=%02X shown=[%d,%d,%d]\n",
-                   tid, fm->menuStatChar, fm->menuTechTgt, fm->menuRngCur, shown[0], shown[1], shown[2]);
-        }
-      }
-    } else if (fm->menuTechPopCurve >= 0) {
-      // C2/8F55 waits on $E8 while C2/9016 floats the number up FF/CEBA, one entry a frame (the Item's own run)
-      long rlp = 0; const uint8_t* rp = CtBattleRom(&rlp);
-      int nx = fm->menuTechPopCurve + 1;
-      if (!rp || rlp <= 0x3FCEBA + nx || (CtRomByte(rp, rlp, 0x3FCEBA + nx) & 0x80)) {
-        int more = 0;
-        if (fm->menuTechPopPool == 1) for (int k = 0; k < 3; k++) if (fm->menuTechPopAmt[k][1] >= 0) more = 1;
-        if (more) { fm->menuTechPopPool = 2; nx = 0x2A; fieldMenuSfxCmd19(fm->s7, 0x07, "tech-heal-mp"); }
-        else { nx = -1; fm->menuTechRet = 1; }                     // C2/9016 dies (JMP C2/8216) in slot 7
-      }
-      fm->menuTechPopCurve = nx;
-    } else if (fm->menuTechRet) {
-      // ... and slot 1's C2/8F6C sees $E8 clear on its next run: C2/8F55 returns into C2/B4FF -- STZ $19D1 (block
-      // 7 back to its animation), C2/B502-B516 the MP, C2/B516 JMP C2/BE79's first half and its yield.
-      fm->menuTechRet = 0; fm->s7[0x19D1] = 0; CtMenuSprRequest7(0, -1);
-      CtMenuTechPay(fm->s7, fm->menuStatChar, tid, fm->menuTechTab);
-      fm->menuTechOvBuild = 1;
-    } else {
-      fm->s7[0x0D75] = 2;                                           // C2/B83E -> C2/B869 every body frame
-      if ((uHeld && !fm->prevUBtn) || (dHeld && !fm->prevDBtn)) {
-        int was = fm->menuTechTgt;
-        fm->menuTechTgt += (dHeld && !fm->prevDBtn) ? +1 : -1;
-        if (fm->menuTechTgt < 0) fm->menuTechTgt = tParty - 1;
-        if (fm->menuTechTgt >= tParty) fm->menuTechTgt = 0;
-        if (fm->menuTechTgt != was) menuSfx(fm->s7, 0x00, "tech-target-cursor");
-      }
-      if (aHeld && !fm->prevABtn) {
-        // $0DBC, recomputed every frame the overlay is up: zero and the A buzzes without
-        // spending anything (C2/B1B5's shape, and C2/B839 zeroes it once the MP runs out).
-        if (tid >= 0 && CtMenuTechTargetMask(fm->s7, fm->menuStatChar, tid, fm->menuTechTab, fm->menuTechTgt)) {
-          fm->s7[0x19D1] = 0x90;                                       // C2/B4E6: arm the cast pose
-          fm->s7[0x19E1] = ctTechCastPoseByte(fm->menuStatChar);            // $C2:B519[charId]
-          CtMenuSprRequest7(0x90, fm->s7[0x19E1]);                      // (block 7: anim 10, looping at it)
-          fm->menuTechPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B
-          // (No sound here: C2/B4DE-B4FC is `LDA $0DBC / BNE / JMP C2/EACC` -- the buzz only when nothing is to be
-          // spent -- then the pose and the wait; the cast's sound is C2/EAF9's `19 06` ten frames on. MEASURED on the
-          // rule's cartridge, route leg 116 (f18144's A on the target): no post until `19` by C2/EAFE on f18156;
-          // the port blipped `18 00` on the A.)
-        } else {
-          menuSfx(fm->s7, 0x01, "tech-target-invalid");
-        }
-      }
-      if (bHeld && !fm->prevBBtn) {
-        fm->menuStatSub = 1; fm->s7[0x19D1] = 0; CtMenuSprRequest7(0, -1);  // back to the list
-        menuSfx(fm->s7, 0x00, "tech-target-back");
-        // C2/B4BA `INC $D0`: slot 4's state 0 -> 1, a fresh start at its entry `$B2` = C2/8BB8 (not C2/8B93:
-        // `$0D9A` stays); `$B1` still 01, so the runner steps it this same frame, after this handler. MEASURED,
-        // the rule's cartridge, playthrough leg 143 (f23623 A -> STZ, f23851 B -> INC): $0D96 = 01 frozen
-        // from f23622 to f23850, then the countdown and the blink go on from where they stopped.
-        if (fm->menuSbTask == 2) fm->menuSbTask = 1;
-      }
-    }
+    fieldMenuTechTarget(fm, lHeld, rHeld, uHeld, dHeld, aHeld, bHeld);
   } else if (fm->menuStatSub == 1 && fm->menuScreen == 1 && fm->menuEqSlide >= 0 && fm->menuEqSlide < 25) {
     // C2/A71E's loop: C2/A7B7 once a frame, 24 steps, C2/A321's build on the 24th; then C2/9C5B's yield, and the
     // frame after runs C2/9C5E-9C67 -- the second blip and the list (C2/8953, C2/A569, FC1B). No input is read.
@@ -11964,60 +11689,7 @@ static void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, 
     menuEqScrollbarSeed(fm->s7, fm->menuEqCount);           // C2/A463
     fm->menuSbTask = 1; fm->s7[0x0D9A] = 0;
   } else if (fm->menuStatSub == 1) {                   // gear-slot select (ROM substate 2, C2/9C70)
-    fm->menuEqSlide = -1;                              // (the build's tail is over: substate 2's own handler)
-    // C2/9C70 is one branch a frame: Left ($5A bit 1) goes back, else A opens the list, else B goes back, else
-    // C2/9ECD moves the cursor.
-    int eqBack = (lHeld && !fm->prevLBtn) || (!(aHeld && !fm->prevABtn) && bHeld && !fm->prevBBtn);
-    if (eqBack) {
-      fm->menuEqExit = 0;                              // C2/9C98 $68 := 1, C2/9C9C JSR C2/EAC2, C2/9C9F JSR C2/A85C
-      menuSfx(fm->s7, 0x00, "equip-back");
-    } else if (!(aHeld && !fm->prevABtn)) {            // Up/Down cycle the 4 gear slots (Weapon..Accessory).
-                                                   // The `&3` ring is the ROM's nav graph for cells
-      if (uHeld && !fm->prevUBtn) fm->menuEquipSlot = (fm->menuEquipSlot + 3) & 3;   // 0..3 (up=03 dn=01 / 00 02 /
-      if (dHeld && !fm->prevDBtn) fm->menuEquipSlot = (fm->menuEquipSlot + 1) & 3;   // 01 03 / 02 00).
-      // C2/A00B -- L/R switch the member: $0D1D's page bits (C2/E9B5: $F4 & $2999 -> bit1, the next member;
-      // $F4 & $299A -> bit0, the previous), X = $71 stepped over the list length $85 with wrap; a change
-      // stores $71 / $0412 / $0413 (the 3-wide window), blips, redraws the panel for the member (C2/A21F:
-      // $0D68 / C2/8820 / C2/9137 / the portrait) and yields -- C2/9ED6 onwards runs the next frame.
-      int pg = ((fm->s7[0x00F4] & fm->s7[0x2999]) ? 2 : 0) | ((fm->s7[0x00F4] & fm->s7[0x299A]) ? 1 : 0);
-      if (pg) {
-        int x = fm->s7[0x0071], n = fm->s7[0x0085];
-        if (pg & 2) { if (++x >= n) x = 0; }                     // 2A022 INX / CPX $85 / BCC / LDX #00
-        else if (--x < 0) x = n - 1;                             // 2A01B DEX / BPL / LDX $85 / DEX (DEX INX)
-        int was = fm->s7[0x0071];
-        fm->s7[0x0071] = (uint8_t)x; fm->s7[0x0412] = (uint8_t)x;        // 2A02B STX $71 / STX $0412
-        if (x != was) {
-          fm->s7[0x0413] = 0;                                        // 2A032 STZ $0413
-          if (x - 2 >= 0) { fm->s7[0x0413] = (uint8_t)(x - 2); fm->s7[0x0412] = 2; }
-          menuSfx(fm->s7, 0x00, "equip-member");                     // 2A043 JSR C2/EAC2
-          fm->menuStatSlot = fm->s7[0x0D68 + x];                         // C2/A242 $71 = $0412 + $0413 -> the sheet
-          fm->menuStatChar = fm->s7[0x2980 + fm->menuStatSlot] & 7;
-          fm->menuStat0412 = fm->s7[0x0412];
-          fm->menuEqLRYield = 1;                                     // 2A04C JSR C2/821E
-          mbPoison("gear panel member");                         //   (C2/A21F's redraw: not modelled)
-        }
-      }
-      if (!fm->menuEqLRYield) {
-      // C2/9ED6 LDA $54 / CMP $0FC5 / STA $0FC5 / BEQ / JSR C2/EAC2: against the saved gear cursor (zeroed by the
-      // open's fill, kept across visits), not the previous frame's
-      if (fm->menuEquipSlot != fm->s7[0x0FC5]) menuSfx(fm->s7, 0x00, "equip-slot");
-      fm->s7[0x0FC5] = (uint8_t)fm->menuEquipSlot;
-      // C2/9EF1: the dirty key $84 = $0077 + $71 (slot + roster index); a change yields (C2/9EFD) and the list
-      // is rebuilt the next frame (C2/A45D, above)
-      { int key = (fm->menuEquipSlot + fm->s7[0x0071]) & 0xFF;
-        if (key != fm->menuEqKey) { fm->menuEqKey = key; fm->menuEqA45D = 1; } }
-      }
-    } else {
-      // A on a gear row: C2/9C88 `LDA $0FC6 / BNE` enters the list; C2/9C8D `JMP C2/EACC` buzzes (id $01)
-      // when the count is zero.
-      fm->menuEqCount = menuEqCandidates(fm->s7, fm->menuEquipSlot, fm->menuStatChar, fm->menuEqCand, fm->menuEqCnt);
-      if (fm->menuEqCount > 0) { mbListOpen(fm->s7);                       // C2/9C95 JMP C2/A41A
-                             fm->menuStatSub = 2; fm->menuEqCell = 0; fm->menuEqScroll = 0; fm->menuEqListRise = 4;
-                             menuEqSlideDp(fm->s7, 1, 1); menuEqSlideDp(fm->s7, 0, 1);   // C2/A4AF's offsets, its first pass
-                             fm->s7[0x0D9A] = 0xE5;             // C2/A41A -> C2/A4AF's first step: 2A565
-                             menuSfx(fm->s7, 0x00, "equip-list-open"); }
-      else                   menuSfx(fm->s7, 0x01, "equip-list-empty");   // C2/9C8D -> C2/EACC, id $01
-    }
+    fieldMenuEquipSlotSelect(fm, lHeld, rHeld, uHeld, dHeld, aHeld, bHeld);
   } else if (fm->menuEqListRise >= 0) {                // C2/A4AF's loop: one pass a frame, no input read
     fm->menuEqListRise += 4;
     menuEqSlideDp(fm->s7, 0, 1);                       // C2/A518's pass: $22 / $24 += $26
@@ -12131,6 +11803,358 @@ static void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, 
       menuEqSlideDp(fm->s7, 1, 0);                     // C2/A64D -> C2/A697's offsets (C2/A6BE-A6CB)
       menuSfx(fm->s7, 0x00, "equip-cand-back");
     }
+  }
+}
+
+// fieldMenuEquipInput's arm for the gear-slot select (ROM substate 2, C2/9C70). Moved out unchanged (D8).
+static void fieldMenuEquipSlotSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld) {
+  fm->menuEqSlide = -1;                              // (the build's tail is over: substate 2's own handler)
+  // C2/9C70 is one branch a frame: Left ($5A bit 1) goes back, else A opens the list, else B goes back, else
+  // C2/9ECD moves the cursor.
+  int eqBack = (lHeld && !fm->prevLBtn) || (!(aHeld && !fm->prevABtn) && bHeld && !fm->prevBBtn);
+  if (eqBack) {
+    fm->menuEqExit = 0;                              // C2/9C98 $68 := 1, C2/9C9C JSR C2/EAC2, C2/9C9F JSR C2/A85C
+    menuSfx(fm->s7, 0x00, "equip-back");
+  } else if (!(aHeld && !fm->prevABtn)) {            // Up/Down cycle the 4 gear slots (Weapon..Accessory).
+                                                 // The `&3` ring is the ROM's nav graph for cells
+    if (uHeld && !fm->prevUBtn) fm->menuEquipSlot = (fm->menuEquipSlot + 3) & 3;   // 0..3 (up=03 dn=01 / 00 02 /
+    if (dHeld && !fm->prevDBtn) fm->menuEquipSlot = (fm->menuEquipSlot + 1) & 3;   // 01 03 / 02 00).
+    // C2/A00B -- L/R switch the member: $0D1D's page bits (C2/E9B5: $F4 & $2999 -> bit1, the next member;
+    // $F4 & $299A -> bit0, the previous), X = $71 stepped over the list length $85 with wrap; a change
+    // stores $71 / $0412 / $0413 (the 3-wide window), blips, redraws the panel for the member (C2/A21F:
+    // $0D68 / C2/8820 / C2/9137 / the portrait) and yields -- C2/9ED6 onwards runs the next frame.
+    int pg = ((fm->s7[0x00F4] & fm->s7[0x2999]) ? 2 : 0) | ((fm->s7[0x00F4] & fm->s7[0x299A]) ? 1 : 0);
+    if (pg) {
+      int x = fm->s7[0x0071], n = fm->s7[0x0085];
+      if (pg & 2) { if (++x >= n) x = 0; }                     // 2A022 INX / CPX $85 / BCC / LDX #00
+      else if (--x < 0) x = n - 1;                             // 2A01B DEX / BPL / LDX $85 / DEX (DEX INX)
+      int was = fm->s7[0x0071];
+      fm->s7[0x0071] = (uint8_t)x; fm->s7[0x0412] = (uint8_t)x;        // 2A02B STX $71 / STX $0412
+      if (x != was) {
+        fm->s7[0x0413] = 0;                                        // 2A032 STZ $0413
+        if (x - 2 >= 0) { fm->s7[0x0413] = (uint8_t)(x - 2); fm->s7[0x0412] = 2; }
+        menuSfx(fm->s7, 0x00, "equip-member");                     // 2A043 JSR C2/EAC2
+        fm->menuStatSlot = fm->s7[0x0D68 + x];                         // C2/A242 $71 = $0412 + $0413 -> the sheet
+        fm->menuStatChar = fm->s7[0x2980 + fm->menuStatSlot] & 7;
+        fm->menuStat0412 = fm->s7[0x0412];
+        fm->menuEqLRYield = 1;                                     // 2A04C JSR C2/821E
+        mbPoison("gear panel member");                         //   (C2/A21F's redraw: not modelled)
+      }
+    }
+    if (!fm->menuEqLRYield) {
+    // C2/9ED6 LDA $54 / CMP $0FC5 / STA $0FC5 / BEQ / JSR C2/EAC2: against the saved gear cursor (zeroed by the
+    // open's fill, kept across visits), not the previous frame's
+    if (fm->menuEquipSlot != fm->s7[0x0FC5]) menuSfx(fm->s7, 0x00, "equip-slot");
+    fm->s7[0x0FC5] = (uint8_t)fm->menuEquipSlot;
+    // C2/9EF1: the dirty key $84 = $0077 + $71 (slot + roster index); a change yields (C2/9EFD) and the list
+    // is rebuilt the next frame (C2/A45D, above)
+    { int key = (fm->menuEquipSlot + fm->s7[0x0071]) & 0xFF;
+      if (key != fm->menuEqKey) { fm->menuEqKey = key; fm->menuEqA45D = 1; } }
+    }
+  } else {
+    // A on a gear row: C2/9C88 `LDA $0FC6 / BNE` enters the list; C2/9C8D `JMP C2/EACC` buzzes (id $01)
+    // when the count is zero.
+    fm->menuEqCount = menuEqCandidates(fm->s7, fm->menuEquipSlot, fm->menuStatChar, fm->menuEqCand, fm->menuEqCnt);
+    if (fm->menuEqCount > 0) { mbListOpen(fm->s7);                       // C2/9C95 JMP C2/A41A
+                           fm->menuStatSub = 2; fm->menuEqCell = 0; fm->menuEqScroll = 0; fm->menuEqListRise = 4;
+                           menuEqSlideDp(fm->s7, 1, 1); menuEqSlideDp(fm->s7, 0, 1);   // C2/A4AF's offsets, its first pass
+                           fm->s7[0x0D9A] = 0xE5;             // C2/A41A -> C2/A4AF's first step: 2A565
+                           menuSfx(fm->s7, 0x00, "equip-list-open"); }
+    else                   menuSfx(fm->s7, 0x01, "equip-list-empty");   // C2/9C8D -> C2/EACC, id $01
+  }
+}
+
+// fieldMenuEquipInput's arm for the Tech target overlay (substate 4). Moved out unchanged (D8).
+static void fieldMenuTechTarget(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld) {
+  CtMenuHost th; memset(&th, 0, sizeof th); th.mem = fm->s7;
+  { long rl2 = 0; th.rom = CtBattleRom(&rl2); th.romLen = rl2; }
+  int tt[64];
+  int tn = CtMenuTechList(&th, fm->menuStatChar, fm->menuTechTab, tt, NULL, NULL, NULL, 64);
+  int tid = (fm->menuTechRow < tn) ? tt[fm->menuTechRow] : -1;
+  int tParty = 0; for (int k = 0; k < 3; k++) if (!(fm->s7[0x2980 + k] & 0x80)) tParty++;
+  if (fm->menuTechOvBuild) {
+    // C2/BE79's second half, after its yield (C2/BE98): C2/BEDC lays the party's panels and places the
+    // sprites (C2:BF2F), $0D75 = 3 (C2/BEAF), queues BECE/BED5/FC3E; no input. The list's A goes on to
+    // C2/B48B `INC $C1` here: the string task's count goes 1 -> 2 and the bar's line holds a frame.
+    // menu2_tech_screen.md.
+    if (fm->menuTechOvFirst && g_strRun) g_strWait++;
+    fm->menuTechOvBuild = 0; fm->menuTechOvFirst = 0; fm->s7[0x0D75] = 3;
+    menuTechPanelPoses(fm->s7);                       // C2/BEDC's BF22: the members' poses on their HP
+    for (int k = 0; k < 3; k++) {
+      int pid = fm->s7[0x2980 + k] & 7;
+      fm->menuTechShown[k][0] = (uint16_t)(fm->s7[0x2603 + pid * 0x50] | (fm->s7[0x2604 + pid * 0x50] << 8));
+      fm->menuTechShown[k][1] = (uint16_t)(fm->s7[0x2607 + pid * 0x50] | (fm->s7[0x2608 + pid * 0x50] << 8));
+    }
+    fm->menuTechShownMp = fm->s7[0x2607 + (fm->menuStatChar & 7) * 0x50] | (fm->s7[0x2608 + (fm->menuStatChar & 7) * 0x50] << 8);
+    fm->menuTechShownHp = fm->s7[0x2603 + (fm->menuStatChar & 7) * 0x50] | (fm->s7[0x2604 + (fm->menuStatChar & 7) * 0x50] << 8);
+  } else if (fm->menuTechPre > 0) {
+    // C2/B4F9 JSR C2/822B with A = 10: ten frames of sleep, block 7 on its cast pose; then C2/8F55 -- the
+    // heal lands on the sheets now (C2/8E2D), and C2/9016's chime and number start.
+    if (--fm->menuTechPre == 0) {
+      int shown[6];
+      if (CtMenuTechUse(fm->s7, fm->menuStatChar, tid, fm->menuTechTab, fm->menuTechTgt, fm->menuRngCur, shown)) {
+        int anyHp = 0, anyMp = 0;
+        for (int k = 0; k < 3; k++) {
+          fm->menuTechPopAmt[k][0] = shown[k]; fm->menuTechPopAmt[k][1] = shown[3 + k];
+          if (shown[k] >= 0) anyHp = 1;
+          if (shown[3 + k] >= 0) anyMp = 1;
+        }
+        if (anyHp) { fm->menuTechPopPool = 1; fm->menuTechPopCurve = 0;
+                     fieldMenuSfxCmd19(fm->s7, 0x06, "tech-heal-hp"); }   // C2/9047 -> C2/EAF9
+        else if (anyMp) { fm->menuTechPopPool = 2; fm->menuTechPopCurve = 0x2A;
+                          fieldMenuSfxCmd19(fm->s7, 0x07, "tech-heal-mp"); }
+        else { fm->s7[0x19D1] = 0; CtMenuSprRequest7(0, -1);
+               CtMenuTechPay(fm->s7, fm->menuStatChar, tid, fm->menuTechTab); fm->menuTechOvBuild = 1; }
+        if (getenv("CT_MENUSFX"))
+          printf("menutechcast: tech=%02X caster=%d tgt=%d rng=%02X shown=[%d,%d,%d]\n",
+                 tid, fm->menuStatChar, fm->menuTechTgt, fm->menuRngCur, shown[0], shown[1], shown[2]);
+      }
+    }
+  } else if (fm->menuTechPopCurve >= 0) {
+    // C2/8F55 waits on $E8 while C2/9016 floats the number up FF/CEBA, one entry a frame (the Item's own run)
+    long rlp = 0; const uint8_t* rp = CtBattleRom(&rlp);
+    int nx = fm->menuTechPopCurve + 1;
+    if (!rp || rlp <= 0x3FCEBA + nx || (CtRomByte(rp, rlp, 0x3FCEBA + nx) & 0x80)) {
+      int more = 0;
+      if (fm->menuTechPopPool == 1) for (int k = 0; k < 3; k++) if (fm->menuTechPopAmt[k][1] >= 0) more = 1;
+      if (more) { fm->menuTechPopPool = 2; nx = 0x2A; fieldMenuSfxCmd19(fm->s7, 0x07, "tech-heal-mp"); }
+      else { nx = -1; fm->menuTechRet = 1; }                     // C2/9016 dies (JMP C2/8216) in slot 7
+    }
+    fm->menuTechPopCurve = nx;
+  } else if (fm->menuTechRet) {
+    // ... and slot 1's C2/8F6C sees $E8 clear on its next run: C2/8F55 returns into C2/B4FF -- STZ $19D1 (block
+    // 7 back to its animation), C2/B502-B516 the MP, C2/B516 JMP C2/BE79's first half and its yield.
+    fm->menuTechRet = 0; fm->s7[0x19D1] = 0; CtMenuSprRequest7(0, -1);
+    CtMenuTechPay(fm->s7, fm->menuStatChar, tid, fm->menuTechTab);
+    fm->menuTechOvBuild = 1;
+  } else {
+    fm->s7[0x0D75] = 2;                                           // C2/B83E -> C2/B869 every body frame
+    if ((uHeld && !fm->prevUBtn) || (dHeld && !fm->prevDBtn)) {
+      int was = fm->menuTechTgt;
+      fm->menuTechTgt += (dHeld && !fm->prevDBtn) ? +1 : -1;
+      if (fm->menuTechTgt < 0) fm->menuTechTgt = tParty - 1;
+      if (fm->menuTechTgt >= tParty) fm->menuTechTgt = 0;
+      if (fm->menuTechTgt != was) menuSfx(fm->s7, 0x00, "tech-target-cursor");
+    }
+    if (aHeld && !fm->prevABtn) {
+      // $0DBC, recomputed every frame the overlay is up: zero and the A buzzes without
+      // spending anything (C2/B1B5's shape, and C2/B839 zeroes it once the MP runs out).
+      if (tid >= 0 && CtMenuTechTargetMask(fm->s7, fm->menuStatChar, tid, fm->menuTechTab, fm->menuTechTgt)) {
+        fm->s7[0x19D1] = 0x90;                                       // C2/B4E6: arm the cast pose
+        fm->s7[0x19E1] = ctTechCastPoseByte(fm->menuStatChar);            // $C2:B519[charId]
+        CtMenuSprRequest7(0x90, fm->s7[0x19E1]);                      // (block 7: anim 10, looping at it)
+        fm->menuTechPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B
+        // (No sound here: C2/B4DE-B4FC is `LDA $0DBC / BNE / JMP C2/EACC` -- the buzz only when nothing is to be
+        // spent -- then the pose and the wait; the cast's sound is C2/EAF9's `19 06` ten frames on. MEASURED on the
+        // rule's cartridge, route leg 116 (f18144's A on the target): no post until `19` by C2/EAFE on f18156;
+        // the port blipped `18 00` on the A.)
+      } else {
+        menuSfx(fm->s7, 0x01, "tech-target-invalid");
+      }
+    }
+    if (bHeld && !fm->prevBBtn) {
+      fm->menuStatSub = 1; fm->s7[0x19D1] = 0; CtMenuSprRequest7(0, -1);  // back to the list
+      menuSfx(fm->s7, 0x00, "tech-target-back");
+      // C2/B4BA `INC $D0`: slot 4's state 0 -> 1, a fresh start at its entry `$B2` = C2/8BB8 (not C2/8B93:
+      // `$0D9A` stays); `$B1` still 01, so the runner steps it this same frame, after this handler. MEASURED,
+      // the rule's cartridge, playthrough leg 143 (f23623 A -> STZ, f23851 B -> INC): $0D96 = 01 frozen
+      // from f23622 to f23850, then the countdown and the blink go on from where they stopped.
+      if (fm->menuSbTask == 2) fm->menuSbTask = 1;
+    }
+  }
+}
+
+// fieldMenuEquipInput's arm for the Tech list (ROM substate 3, C2/B6xx). Moved out unchanged (D8).
+static void fieldMenuTechList(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld) {
+  fm->menuTechListRan = 1;
+  CtMenuHost th; memset(&th, 0, sizeof th); th.mem = fm->s7;
+  { long rl2 = 0; th.rom = CtBattleRom(&rl2); th.romLen = rl2; }
+  int tt[64];
+  int tn = CtMenuTechList(&th, fm->menuStatChar, fm->menuTechTab, tt, NULL, NULL, NULL, 64);
+  if ((uHeld && !fm->prevUBtn) || (dHeld && !fm->prevDBtn)) {
+    int was = fm->menuTechRow;
+    // C2/BB66-BB70 `STZ $0DDB / LDA #08 / STA $00 / LDY $0F49 / JSR C2/EA81`: a page of 8 rows, `$57` =
+    // max(0, n - 8), `$0DDC` = min(n, 8) - 1. C2/B70A JSR C2/EA53: with no scroll range an edge wraps, with
+    // one C2/B72F scrolls `$0F4A` by a row and stops at its ends. menu2_tech_screen.md.
+    int down = dHeld && !fm->prevDBtn, rows = tn < 8 ? tn : 8, smax = tn > 8 ? tn - 8 : 0;
+    int last = rows ? rows - 1 : 0, cell = fm->menuTechRow - fm->menuTechScroll, edge = 0;
+    if (down) { if (cell >= 7) edge = 1; else cell++; }
+    else      { if (cell <= 0) edge = 1; else cell--; }
+    if (!smax) {                                              // 2EA53 LDA $57 / BEQ ->2EA66
+      if (edge) cell = down ? 0 : last;                       // 2EA6A AND #04: $0DDB / $0DDC
+      if (cell > last) cell = 0;                              // 2EA78 CMP $54 / BCC -> $0DDB
+    } else if (edge) {                                        // 2B72F
+      if (cell == 0) { if (fm->menuTechScroll > 0) fm->menuTechScroll--; }
+      else if (fm->menuTechScroll < smax) fm->menuTechScroll++;
+    }
+    fm->menuTechRow = fm->menuTechScroll + cell;
+    if (fm->menuTechRow != was) menuSfx(fm->s7, 0x00, "tech-row");
+    else menuSfxSilent("tech-row-edge");
+  }
+  if (!(aHeld && !fm->prevABtn) && !(bHeld && !fm->prevBBtn) && fm->menuTechRow < tn)
+    menuStrF2F3(fm->s7, tt[fm->menuTechRow], 1, 24, 1);  // C2/B6D3 -> C2/BE01 -> C2/BE33: $0F4C's description
+  if (aHeld && !fm->prevABtn) {
+    // C2/B3E6's gate ladder, in its order: a reserve caster, then "not usable outside
+    // battle" ($7700+id bit7, the nine ids FF/F82E marks), then "not enough MP" ($9A97 <
+    // $0F4F, 8-bit). All three refuse with the buzz id $01; otherwise blip and go to the
+    // target overlay -- the cast itself happens on the next A.
+    int tid = (fm->menuTechRow < tn) ? tt[fm->menuTechRow] : -1;
+    if (tid >= 0 && fm->s7[0x0071] < fm->s7[0x0073]                  // 2B3EB LDA $78 / BPL: not a reserve caster
+        && CtMenuTechFieldUsable(fm->s7, fm->menuStatChar, tid)
+        && fm->s7[0x2600 + (fm->menuStatChar & 7) * 0x50 + 7]
+           >= CtMenuTechMp(fm->menuStatChar, tid, fm->menuTechTab,
+                           fm->s7[0x2600 + (fm->menuStatChar & 7) * 0x50 + 0x2A])) {
+      fm->menuStatSub = 2; fm->menuTechTgt = 0; fm->menuTechPre = 0; fm->menuTechPopCurve = -1;
+      // C2/B466 `STZ $00D0`: task slot 4's state byte to 0 -- the scheduler (C2/81D1 `LDY $B0,X / DEY / BMI`)
+      // skips the scrollbar task from this frame on, its `$B1-$B7` and its OAM 30 / 31 ($0778 / $077C) left as
+      // they stand; C2/B4BA `INC $D0` (the overlay's B) revives it. $0D96 / $0D97 hold meanwhile.
+      if (fm->menuSbTask) fm->menuSbTask = 2;
+      fm->s7[0x0DBF] = fm->s7[0x2600 + (fm->menuStatChar & 7) * 0x50 + 0x39];   // C2/B469 LDA $9AC9 / STA $0DBF
+      fm->menuTechOvBuild = 1; fm->menuTechOvFirst = 1;               // C2/B488 JSR C2/BE79: C2/BA2F, then
+      menuSfx(fm->s7, 0x00, "tech-target-open");                   //   the yield (C2/BE98); C2/B43A's blip
+    } else {
+      menuSfx(fm->s7, 0x01, "tech-refused");                       // C2/B401 / C2/B42D -> C2/EACC
+    }
+  }
+  if (bHeld && !fm->prevBBtn) {
+    fm->menuStatSub = 0;                                           // back to char-select (the row
+    menuSfx(fm->s7, 0x00, "tech-back");                            // is kept, C2/B6xx leaves $0F48)
+    menuTechColumnSeeds(fm->s7);                                   // 2B3DD JSR C2/BA4F
+  }
+}
+
+// fieldMenuEquipInput's arm for the char-select (a hand on a party panel, $0054/$0412). Moved out unchanged (D8).
+static void fieldMenuEquipCharSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld) {
+  fm->menuEqExit = -1;                               // (C2/A2CD's frame is over)
+  // C2/9C39 on screen 1 is one branch a frame: Right ($5A bit 0) or A confirms, else B goes back, else C2/9D17
+  // moves the cursor (and only then runs C2/9E76 and stores $0412).
+  int eqKey = fm->menuScreen == 1 && ((rHeld && !fm->prevRBtn) || (aHeld && !fm->prevABtn) || (bHeld && !fm->prevBBtn));
+  if (fm->menuScreen == 1 && !eqKey) mbTone(fm->s7[0x0412]);   // C2/9D17 -> 9D40 JSR C2/9E76 every frame, before 9D45's store
+  if (!eqKey) fm->menuStatDimSlot = fm->menuStat0412;    // C2/9D40 JSR C2/9E76 reads $0412 before 9D45 stores it
+  if (fm->menuScreen == 1 && !eqKey && ((uHeld && !fm->prevUBtn) || (dHeld && !fm->prevDBtn))) {
+    // C2/9D17 on the member window: C2/E9E2 walks FF/B71E (rows 0-1-2, an edge Up from 0 and Down from 2);
+    // a list that fits ($0FC4 = 0) wraps over $85 (a row past it -> 0, the Up edge -> $85 - 1, the Down edge
+    // -> 0); a longer one scrolls $0413 at the edges instead (C2/9D5B, no wrap). Then $0412, $71, the blip.
+    int dir = (dHeld && !fm->prevDBtn) ? +1 : -1, row = fm->s7[0x0412], edge = 0;
+    if (dir > 0) { if (row < 2) row++; else edge = 1; } else { if (row > 0) row--; else edge = 1; }
+    int n85 = fm->s7[0x0085], fc4 = fm->s7[0x0FC4];
+    if (fc4) {
+      int sc = fm->s7[0x0413];
+      if (edge && dir > 0 && fm->s7[0x0413] < fc4) fm->s7[0x0413]++;        // 29D87 CMP $0FC4 / BCS / INC
+      else if (edge && dir < 0 && fm->s7[0x0413] > 0) fm->s7[0x0413]--;     // 29D61 DEC / BMI
+      if (fm->s7[0x0413] != sc) {                                        // C2/9DAF: its first step now
+        mbPoison("member slide");                                    //   (its C2/EF05 copies, C2/9EB0, FC06)
+        fm->menuMemSlide = 1; fm->menuMemDir = dir;
+        fm->s7[0x0D22] = (uint8_t)(4 * dir); fm->s7[0x0DAB] = fm->s7[0x0D22];    //   ($0D22 +-4, $0D24 12 - 1)
+        fm->s7[0x0D24] = 11; fm->s7[0x0D95] = (uint8_t)(fm->s7[0x0D95] + dir);   //   29E1A INC / 29E20 DEC $0D95
+        goto menuMemSlideStart;                                      //   (the rest after the loop)
+      }
+    } else {
+      if (row >= n85) row = 0;                                       // 29D2C CMP $85 / BCS -> 0
+      else if (edge) row = row ? 0 : (n85 ? n85 - 1 : 0);            // 29D34 LDA $54 / BNE; LDX $85 / DEX
+    }
+    int was71 = fm->s7[0x0071];
+    fm->s7[0x0412] = (uint8_t)row; fm->s7[0x0071] = (uint8_t)(row + fm->s7[0x0413]);   // 29D45 / 29D4C
+    fm->menuStatSlot = fm->s7[0x0D68 + fm->s7[0x0071]];
+    if (fm->s7[0x0071] != was71) menuSfx(fm->s7, 0x00, "charsel");        // 29D4E CMP $83 / JSR C2/EAC2
+    else menuSfxSilent("charsel-refused");
+  }
+  if (0) { menuMemSlideStart: ; }
+  if (fm->menuScreen == 3) fm->s7[0x0D18] = 0;           // C2/B545 STZ $0D18, every frame of the char select
+  if (fm->menuScreen == 3 && ((uHeld && !fm->prevUBtn) || (dHeld && !fm->prevDBtn))) {
+    // C2/B542 JSR C2/EA53 over cells 0B-0D (FF/B7A6: an edge Up from 0B and Down from 0D): no range, the
+    // edge wraps (Down -> $0DDB, Up -> $0DDC) and a cell past $0DDC -> $0DDB; a range -> C2/B568: Up while
+    // $041A > 0, Down while $041A + 3 < $85 (2B599 ADC #03 / CMP $85). $0419 = $54 - 0B (C2/B54D).
+    int dir = (dHeld && !fm->prevDBtn) ? +1 : -1, cell = 0x0B + fm->s7[0x0419], edge = 0;
+    if (dir > 0) { if (cell < 0x0D) cell++; else edge = 1; } else { if (cell > 0x0B) cell--; else edge = 1; }
+    int was71 = fm->s7[0x0071];
+    if (!fm->s7[0x0057]) {
+      if (edge) cell = dir > 0 ? fm->s7[0x0DDB] : fm->s7[0x0DDC];            // 2EA6A AND #04
+      if (fm->s7[0x0DDC] < cell) cell = fm->s7[0x0DDB];                       // 2EA78 CMP / BCC
+    } else if (edge) {
+      int sc = fm->s7[0x041A];
+      if (dir < 0 && fm->s7[0x041A] > 0) fm->s7[0x041A]--;                    // 2B56E DEC / BMI
+      else if (dir > 0 && fm->s7[0x041A] + 3 < fm->s7[0x0085]) fm->s7[0x041A]++;  // 2B599
+      if (fm->s7[0x041A] != sc) {                                        // C2/B5C8: its first step now
+        fm->menuMemSlide = 1; fm->menuMemDir = dir;
+        fm->s7[0x0D22] = (uint8_t)(4 * dir); fm->s7[0x0DAB] = fm->s7[0x0D22]; fm->s7[0x0D24] = 11;
+        fm->s7[0x0D30] = (uint8_t)(-4 * dir);                            // 2B60E $0D30 -= $0D22
+        fm->s7[0x0D95] = (uint8_t)(fm->s7[0x0D95] + dir);
+        goto menuTechSlideStart;                                     // (C2/B54D after the loop)
+      }
+    }
+    fm->s7[0x0419] = (uint8_t)(cell - 0x0B);
+    fm->s7[0x0071] = (uint8_t)(fm->s7[0x0419] + fm->s7[0x041A]);
+    fm->menuStatSlot = fm->s7[0x0D68 + fm->s7[0x0071]];
+    if (fm->s7[0x0071] != was71) menuSfx(fm->s7, 0x00, "charsel");           // (C2/BC6F's $84 changed)
+    else menuSfxSilent("charsel-refused");
+  }
+  if (0) { menuTechSlideStart: ; }
+  if (fm->menuScreen != 1 && fm->menuScreen != 3 && !eqKey && ((uHeld && !fm->prevUBtn) || (dHeld && !fm->prevDBtn))) {   // Up/Down cycle occupied slots (wrap, skip
+    int dir = (dHeld && !fm->prevDBtn) ? +1 : -1;           //   empty) -- oracle: Down 0<->1 on 2-member
+    int slotWas = fm->menuStatSlot;                         //   party; never lands on a $80-empty slot
+    for (int k = 0; k < 3; k++) {
+      fm->menuStatSlot = (fm->menuStatSlot + dir + 3) % 3;
+      if (!(fm->s7[0x2980 + fm->menuStatSlot] & 0x80)) break;
+    }
+    // C2/9D4E CMP $83 / STA $83 / C2/9D52 BEQ ->9D57 / C2/9D54 JSR C2/EAC2: the blip is on
+    // the composite cursor changing, so a one-character roster is silent.
+    if (fm->menuStatSlot != slotWas) menuSfx(fm->s7, 0x00, "charsel");   // C2/9D54 -> EAC2, id $00
+    else menuSfxSilent("charsel-refused");
+  }
+  if (!eqKey && !(aHeld && !fm->prevABtn) && !(bHeld && !fm->prevBBtn))
+    fm->menuStat0412 = fm->menuScreen == 1 ? fm->s7[0x0412] : fm->menuScreen == 3 ? fm->s7[0x0419] : fm->menuStatSlot;   // C2/9D45
+  if (fm->menuScreen != 3) fm->s7[0x0412] = (uint8_t)fm->menuStat0412;         //   (screen 1: the row; the Tech's is $0419)
+  if (fm->menuScreen == 3 && ((rHeld && !fm->prevRBtn) || (lHeld && !fm->prevLBtn))) {
+    // C2/B520: Left/Right move the tab with wrap, and the ROM's redraw gate is the composite
+    // $84 = (charIdx << 4) | tab changing -- so a tab move blips like a cursor move.
+    fm->menuTechTab = (fm->menuTechTab + ((rHeld && !fm->prevRBtn) ? 1 : 2)) % 3;
+    fm->s7[0x0418] = (uint8_t)fm->menuTechTab;           // C2/B53F STX $0418
+    fm->menuTechRow = 0; fm->menuTechScroll = 0;
+    menuSfx(fm->s7, 0x00, "tech-tab");
+  }
+  int eqGo = (aHeld && !fm->prevABtn) || (fm->menuScreen == 1 && rHeld && !fm->prevRBtn);   // C2/9C3C: Right confirms too
+  if (eqGo) {                                    // A confirms -> the detail (Equip slot-select / Tech list)
+    fm->menuClockKept = 1;                           // (C2/9C4C: C2/A71E's setup, not C2/9D17 -> C2/A22F)
+    if (fm->menuScreen == 3) {
+      // C2/B38F: A on a character whose list for this tab is empty is refused with the buzz.
+      CtMenuHost th; memset(&th, 0, sizeof th); th.mem = fm->s7;
+      { long rl2 = 0; th.rom = CtBattleRom(&rl2); th.romLen = rl2; }
+      int tt[64];
+      int tn = CtMenuTechList(&th, fm->s7[0x2980 + fm->menuStatSlot] & 7, fm->menuTechTab, tt, NULL, NULL, NULL, 64);
+      if (tn == 0) { menuSfx(fm->s7, 0x01, "tech-list-empty"); goto menuTechRefused; }
+      fm->menuTechRow = 0; fm->menuTechScroll = 0;      // C2/BC87 STZ $0F48
+      fm->s7[0x0D75] = 2;                           // C2/B39F JSR C2/B9E1: $0D75 = 2 (C2/B9E6)
+      fm->menuTechListRan = 0;
+      fm->s7[0x0D95] = 0; fm->s7[0x0DDB] = 0;           // C2/B3A2 JSR C2/BB50: $0D95 = $0F4A x 4, $0DDB 0,
+      CtMenuListWindow(fm->s7, 8, tn, 0x1500);      //   8 a page over $0F49, $4204 = 1500, $0D94 x 4,
+      fm->s7[0x0D94] = (uint8_t)(fm->s7[0x0D94] * 4);   //   X/Y E8/32
+      fm->s7[0x0D92] = 0xE8; fm->s7[0x0D93] = 0x32;
+    }
+    fm->menuStatSub = 1; fm->menuStatChar = fm->s7[0x2980 + fm->menuStatSlot] & 7;
+    if (fm->menuScreen != 1)                         // $71 = the member's index in the list C2/816A packed
+      for (int y = 0; y < 9; y++)                //   (screen 1 keeps it: $0412 + $0413)
+        if (fm->s7[0x0D68 + y] == fm->menuStatSlot && fm->s7[0x0D5F + y] != 0xFF) { fm->s7[0x0071] = (uint8_t)y; break; }
+    fm->menuEquipSlot = 0;                           // C2/A321 STZ $54
+    if (fm->menuScreen == 1) { fm->menuEqSlide = 0; fm->menuEqKey = -1; fm->menuEqA45D = 0;     // C2/9C4C $84 := FF; C2/9C55
+                           fm->s7[0x0D9A]--;                                      //   (C2/A76C DEC $0D9A)
+                           mbEquipOpen(fm->s7); }                                 //   (C2/A71E's setup)
+                                                                              //   JSR C2/A71E: this frame is its setup
+    fm->menuEqCount = menuEqCandidates(fm->s7, 0, fm->menuStatChar, fm->menuEqCand, fm->menuEqCnt);   // C2/9E9A
+    menuSfx(fm->s7, 0x00, "charsel-confirm");        // C2/9C52 -> EAC2, id $00 (blip #2 is C2/9C5E's, below)
+  }
+  menuTechRefused: ;
+  if (fm->menuScreen == 3) {
+    fm->menuTechFresh = 0;                           // substate 1 (C2/B365) then 2: the list is C2/BC6F's now
+    if (eqGo && fm->menuStatSub == 1) fm->s7[0x0D78]--;  // C2/B39C DEC $0D78: the tech line redraws in the list
+    else if (!eqGo && !(bHeld && !fm->prevBBtn))     // C2/B520 -> C2/B55B JSR C2/BE16: the tab name, ten
+      menuStrF2F3(fm->s7, 0x76 + fm->menuTechTab, 1, 96, 10);   //   characters a step at x 96
+  }
+  if (bHeld && !fm->prevBBtn && !(fm->menuScreen == 1 && eqGo)) {
+    fm->menuScreen = 0;                              // B -> ribbon ($0067 1->0)
+    mbProgram(fm->s7, 0xBD2E);                       // (C2/9B71's C2/9B8F; C2/A101 writes no tilemap)
+    fm->menuClockKept = 1;                           // (C2/9A98 -> C2/9B71 -> C2/A101: no C2/F28D)
+    menuSfx(fm->s7, 0x00, "back-to-ribbon");         // C2/9C6D -> C2/9A98 -> C2/9AAA JMP C2/EAC2
   }
 }
 
