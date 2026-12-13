@@ -5655,6 +5655,118 @@ void battleTurnHandler12(CtBattleHost* h) {
     battleH12TailRest(h, -1);
   else battleH12Tail(h, LL_CONT_DISPATCH, tookTurn ? -2 : -1);   // (-2: a no-action turn ran its C1/881C already)
 }
+// battleTickBody's iteration after the dead-flag sweep (C1/8130 on): the defeat and victory tests, the status, ATB and
+// cursor passes, the queue. Also where a lifeline revival's last message frame resumes. Moved out unchanged (D8).
+static int battleIterAfterSweep(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  // The end tests come right after the sweep (C1/8130 JSR C1/B223, then C1/8133 the defeat and C1/8167-818B the
+  // victory), before C1/8195's status flags and the timer pass with its turn scanner (C1/8461): a turn that kills its
+  // own actor (op 0A, C1/9CB3) opens its death action first, and only the iteration after it ends reaches the victory.
+  // (G) end check each tick (C1/817A victory / C1/813F defeat).
+  int anyEnemy = 0, anyPc = 0;
+  for (int slot = 0; slot < 8; slot++)
+    if (s[BR_ENEMY_ALIVE_ID + slot] != 0xFF && !(s[BR_ENEMY_HIDDEN_FLAGS + slot] & 0x40)) anyEnemy = 1;   // skip $AF15 bit6 hidden
+  for (int seat = 0; seat < 3; seat++)
+    if (!(s[BR_PARTY_CHAR_ID + seat] & 0x80) && !(s[0x5E2D + seat * 0x80 + 0x1D] & 0x80)) anyPc = 1;
+  // The defeat is tested first (C1/8133 `LDA $24 / BEQ -> 8167`, then C1/8167's enemy scan): a fight where the last PC
+  // and the last enemy fall together is a defeat.
+  // Defeat (C1/813F -> $7F01EC = 1): C1/8143 `JSR C1/B7F2` tears the command UI down too, dispatching C1/1BAA for
+  // seats 0/1/2 as the victory path does (battle_end_ui_teardown.md (2)), at once, with no death-routine wait.
+  if (!anyPc) {                                                 // C1/8133 `LDA $24 / BEQ`
+    battleStatusClearEA9D(h);                                     // C1/8137 JSR C1/EA9D
+    h->glb[0x1EC] = 1; h->endReason = 2;                          // C1/813D-8142 `STA $7F01EC` (1)
+    battleEndTeardown(h);                                         // C1/8143 JSR C1/B7F2
+    s[0xA10E] = 1;                                                // C1/8146-814B
+    h->defeatT = 1;                                               // the sequence's frames (battleDefeatStageTick)
+    battleTrace(h, "defeat");
+    return 0;
+  }
+  if (!anyEnemy) {                                            // victory (C1/817A -> $7F01EC = 0): enter the hold
+    h->glb[0x1EC] = 0; h->endReason = 1;
+    s[0xA5A9] = 0xFF;                                         // C1/817E-8183
+    battleStatusClearEA9D(h);                                 // C1/8183 JSR C1/EA9D
+    // C1/8186 #08 -> C1/356D opens with `JSL CD0009` (CD/04AA), before any wait: when no program is to be taken down
+    // (CD/04B5-04C2: `$CE11` = 0, `$CCEA` != 0 and `$A013` = 0 would enter CD/0453 first) it reaches CD/04DB `JSR
+    // CD/04DF`, one more typewriter step after the main loop's own this frame. battle_message_window.md.
+    if (s[0xCD05] && !(!s[0xCE11] && s[0xCCEA] && !s[BR_ACTION_ACTIVE])) battleTypewriterStep(h);
+    s[0xA0FE]++;                                              // C1/356D: INC $A0FE (C1:3574)
+    for (int x = 7; x >= 0; x--) BT_MVACTIVE(h, x) = 0;       // C1/3574-357B `LDX #0007 / STZ $98A7,X / DEX / BPL`: every
+                                                              //   segment in flight ends -- the NMI's stepper has nothing left
+    // C1/357D-3587 `LDX #0002 / STX $94 / JSR C1/30B6 / DEC $94 / BPL`: the three seats' icon arms cleared and, for
+    // each, its OBJ palette row put back from the base page ($2100 -> $2300, 26 bytes), which ends a status colour cycle
+    // (CF/E7D7: Slow, Haste, Protect, Magic Wall) with the fight; the field keeps those words after the ack.
+    for (int seat = 2; seat >= 0; seat--) battleIconClear(h, seat);
+    // battle_end.md T1: enter the celebration hold rather than end at once. Any open action window (the killing swing)
+    // is closed so the PC snaps to the victory pose; the killing-blow popup keeps aging out.
+    h->victoryHold = 1;
+    // C1/8186 `LDA #08 / JSR C1/0003` -> C1/0051[8] -> C1/356D, the victory stager. After the `JSL CD0009 / INC $A0FE /
+    // STZ $98A7,X x8 / JSR C1/30B6 x3` above come three per-seat queue removals, each followed by a whole rendered frame
+    // (`STZ $A1 / JSR C1/1BAA / JSR C1/007E`, `INC $A1` x2), and only then C1/35A1's `$95D5 = FF`, the C1/0C2D repaint
+    // and the ladder's arm (window +0x28): battleVictoryTeardownFrame. Seat 0's removal is this frame's.
+    battleVictoryTeardownFrame(h);
+    battleBuildResults(h);                                     // battle_results_window.md sec. V2: the reward line sequence
+    h->actActive = 0; h->actAttacker = -1; h->actTarget = -1; s[BR_ACTION_ACTIVE] = 0;   // ($A013 already 0 past the freeze gate)
+    h->fxAtkPal = -1; h->fxAtkPose = -1; h->fxFlashPal = -1; h->flashTarget = -1; h->flashLeft = 0;
+    h->fxKnockTarget = -1; h->fxEnemyRearup = 0;
+    battleTrace(h, "victory"); return 0;                     // hold: render victory poses, dismiss on the A-edge above
+  }
+  // C1/8195-81C8: C1/B093 (the low-HP bit) + C1/B0B6 (the status flags' bit 0, sleep's ATB stop, lock, chaos, stop),
+  // after the sweep and the end tests, before the Wait gate: they run on every iteration (battleStatusFlagsPass).
+  battleStatusFlagsPass(h);
+  // C1/81EC-81F6: `LDA $2989 / BIT #20 / BNE skip / LDA $99CD / BEQ skip` -> the flee end (battleFleeStageTick). The
+  // trigger frame itself: `$7F01EC = 0` (C1/81F8), FD/AA98 (every enemy block's +$1D := $80), and the "Ran away!" post
+  // CD/01B3 with id 8 (D1:EE99[8] = FF, no sound; the table $020D/E/F = CE:EF11; CD/025E's `$020C / STZ $CCED / STZ
+  // $02A1 / STZ $0214`; CD/027C-027F `LDA #40 / STA $0213`). The window preset follows in the stage machine.
+  // It runs before the timers (C1/81CA `LDA $99E0 / BEQ ->81EC`, the flee test, then C1/8221 ($AF25), C1/8231 the timer
+  // pass, C1/8313 the turns), so a turn the timers would start on the trigger's iteration is never dispatched.
+  if (!s[BR_ATB_WAIT_FREEZE] && !(s[BR_BATTLE_FLAGS] & 0x20) && s[0x99CD] && !h->fleeTriggered) {
+    h->fleeTriggered = 1; battleFleeTrace(h, "flee-trigger");
+    h->glb[0x1EC] = 0;                                              // C1/81F8-81FA
+    for (int slot = 0; slot < 8; slot++) s[ENEMY_BLOCK(slot) + 0x1D] = 0x80;   // FD/AA98-AAAC
+    { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);           // CD/01B6-01CF
+      s[0x020D] = 0x11; s[0x020E] = 0xEF; s[0x020F] = 0xCE;
+      int snd = (rom && rl > (long)(ROM_FLEE_MSG_SND_TBL + 8)) ? CtRomByte(rom, 0x400000L, (long)(ROM_FLEE_MSG_SND_TBL + 8)) : 0xFF;
+      if (snd != 0xFF) battleSfxPost(h, 0x18, (uint8_t)snd, 0x80); }
+    s[0x020C] = 0x08; s[0xCCED] = 0; s[0x02A1] = 0; s[0x0214] = 0;  // CD/025E-0272
+    s[0x0210] = 0x00; s[0x0211] = 0xB4; s[0x0212] = 0x7E;           // CD/0267-026F
+    memset(s + 0xB400, 0, 0x400);                                   // CD/0275 JSR CD/0239
+    battleMsgVwfBegin(h);                                           // CD/0278 JSL C2/0003
+    battleMsgVwfRun(h, 0x40);                                       // CD/027C -> CD/027F: `STA $0213 / JSL C2/0009`
+    h->fleeStage = 1; h->fleeT = 0;
+    battleFleeTrace(h, "ranaway-post");
+    return 0;
+  }
+  if (!s[BR_ATB_WAIT_FREEZE]) {                                              // C1/81CA LDA $99E0 / BEQ ->81EC
+    battleTimerPass(s);                                          // C1/8231-828E, all thirteen arrays
+    if (s[0x0027] & 1) {                                         // C1/82A2 / C1/8313: odd iterations only
+      battleCursorPass(s);                                       // C1/82A2-8311, all thirteen arrays
+      battleStatusDispatch(h, 0);                                // C1/8313-8340: the status handlers, then C1/8461
+    }
+  }
+  battleRemoveDead(h);                                        // Target 2(a): drop dead PCs from queue+FIFO (Q2)
+  // (battle_queue_death.md Q1, the hand re-resolving off a dead target, is the non-empty branch of
+  //  battleTargetSetRevalidate, run every render frame above.)
+  // (E) The PC turn is the ready scanner's (C1/8511, battleTurnHandler12): the cursor's $B163 walk sets the $93EE latch
+  //     and enqueues (battle_atb_reload.md sec. D, battle_status_pipeline.md sec. 5b).
+  // (F) No new turn dispatches while any window animates (battle_actionfx.md item 1: $95D5 reads FF through the whole
+  //     action span); the head PC stays queued until the window closes (battleAdvanceAction).
+  if (!h->actActive) {
+    // (F) The chooser between passes: the command row's $95DB = 0. The keys are the menu pass's (battleMenuPass, C1/10C6
+    //     above, before the timers, as C1/8129 runs the iteration first); `$95D5` is that pass's C1/0C4E rebuild's
+    //     (battleMenuPassHead), not a per-frame copy of the queue head.
+    int cur = battleQueueHead(s);
+    if (cur >= 0 && !h->techOpen && !h->itemOpen) s[BR_MENU_SUBMODE] = 0;
+  }
+  // (F.5) The committed PC command is dispatched by the handler (C1/8461 -> C1/8570, battleTurnHandler12) on an odd
+  // pass, then C1/4058's two waits (battleThinkTick).
+  // (G0) The demo pass returns: its tail C1/83AE is `LDA $2989 / BIT #20 / BNE ->83B8` where every other fight `JMP
+  // C1/8120`s. The demo ends instead: C1/83B8 JSR C1/B3D2 (each present, unhidden enemy slot's staging record +7 = `AND
+  // #40 / ORA #40`) and C1/83D2's second bit-5 test skips to the common exit C1/8423 -- no kill, no victory, no rewards.
+  // The max-HP words come back from $B316/$B318/$B31A at C1/83BB-83CF and C1/8425-8434 (battleMaxHpRestore).
+  if (h->demoPass && !h->actActive && h->schedN == 0) { battleDemoEnd(h); return 0; }
+  return 0;
+}
+
 static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   int mvDefer = -1;                                               // the frame-B C1/3714 kept for after the menu pass (below)
   if (!h || !h->mem || !h->glb) return 1;
@@ -5841,7 +5953,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
     int r = battleLifelineMsgTick(h, ((input & CT_BIN_AH) != 0) || masha);
     if (r != 2) return 0;
     h->iterHead = 1;                                           // (this frame is the iteration's, its head closes it)
-    goto iterAfterSweep;
+    return battleIterAfterSweep(h);
   }
   // ...and while a PC tech's command waits in CD/01B3 for the charm's message (C1/BC21, battleCmdMsgBC21): on its last
   // frame the command's close runs, and the next head with it.
@@ -6072,113 +6184,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // (A fallen PC with a lifeline is revived inside this sweep: its action and message run first, and the iteration goes
   //  on from here when they are done: battleLifelineMsgTick's last frame jumps back to iterAfterSweep.)
   if (battleDeadFlagSweep(h, 0, LL_CONT_ITER)) return 0;
- iterAfterSweep:
-  // The end tests come right after the sweep (C1/8130 JSR C1/B223, then C1/8133 the defeat and C1/8167-818B the
-  // victory), before C1/8195's status flags and the timer pass with its turn scanner (C1/8461): a turn that kills its
-  // own actor (op 0A, C1/9CB3) opens its death action first, and only the iteration after it ends reaches the victory.
-  // (G) end check each tick (C1/817A victory / C1/813F defeat).
-  int anyEnemy = 0, anyPc = 0;
-  for (int slot = 0; slot < 8; slot++)
-    if (s[BR_ENEMY_ALIVE_ID + slot] != 0xFF && !(s[BR_ENEMY_HIDDEN_FLAGS + slot] & 0x40)) anyEnemy = 1;   // skip $AF15 bit6 hidden
-  for (int seat = 0; seat < 3; seat++)
-    if (!(s[BR_PARTY_CHAR_ID + seat] & 0x80) && !(s[0x5E2D + seat * 0x80 + 0x1D] & 0x80)) anyPc = 1;
-  // The defeat is tested first (C1/8133 `LDA $24 / BEQ -> 8167`, then C1/8167's enemy scan): a fight where the last PC
-  // and the last enemy fall together is a defeat.
-  // Defeat (C1/813F -> $7F01EC = 1): C1/8143 `JSR C1/B7F2` tears the command UI down too, dispatching C1/1BAA for
-  // seats 0/1/2 as the victory path does (battle_end_ui_teardown.md (2)), at once, with no death-routine wait.
-  if (!anyPc) {                                                 // C1/8133 `LDA $24 / BEQ`
-    battleStatusClearEA9D(h);                                     // C1/8137 JSR C1/EA9D
-    h->glb[0x1EC] = 1; h->endReason = 2;                          // C1/813D-8142 `STA $7F01EC` (1)
-    battleEndTeardown(h);                                         // C1/8143 JSR C1/B7F2
-    s[0xA10E] = 1;                                                // C1/8146-814B
-    h->defeatT = 1;                                               // the sequence's frames (battleDefeatStageTick)
-    battleTrace(h, "defeat");
-    return 0;
-  }
-  if (!anyEnemy) {                                            // victory (C1/817A -> $7F01EC = 0): enter the hold
-    h->glb[0x1EC] = 0; h->endReason = 1;
-    s[0xA5A9] = 0xFF;                                         // C1/817E-8183
-    battleStatusClearEA9D(h);                                 // C1/8183 JSR C1/EA9D
-    // C1/8186 #08 -> C1/356D opens with `JSL CD0009` (CD/04AA), before any wait: when no program is to be taken down
-    // (CD/04B5-04C2: `$CE11` = 0, `$CCEA` != 0 and `$A013` = 0 would enter CD/0453 first) it reaches CD/04DB `JSR
-    // CD/04DF`, one more typewriter step after the main loop's own this frame. battle_message_window.md.
-    if (s[0xCD05] && !(!s[0xCE11] && s[0xCCEA] && !s[BR_ACTION_ACTIVE])) battleTypewriterStep(h);
-    s[0xA0FE]++;                                              // C1/356D: INC $A0FE (C1:3574)
-    for (int x = 7; x >= 0; x--) BT_MVACTIVE(h, x) = 0;       // C1/3574-357B `LDX #0007 / STZ $98A7,X / DEX / BPL`: every
-                                                              //   segment in flight ends -- the NMI's stepper has nothing left
-    // C1/357D-3587 `LDX #0002 / STX $94 / JSR C1/30B6 / DEC $94 / BPL`: the three seats' icon arms cleared and, for
-    // each, its OBJ palette row put back from the base page ($2100 -> $2300, 26 bytes), which ends a status colour cycle
-    // (CF/E7D7: Slow, Haste, Protect, Magic Wall) with the fight; the field keeps those words after the ack.
-    for (int seat = 2; seat >= 0; seat--) battleIconClear(h, seat);
-    // battle_end.md T1: enter the celebration hold rather than end at once. Any open action window (the killing swing)
-    // is closed so the PC snaps to the victory pose; the killing-blow popup keeps aging out.
-    h->victoryHold = 1;
-    // C1/8186 `LDA #08 / JSR C1/0003` -> C1/0051[8] -> C1/356D, the victory stager. After the `JSL CD0009 / INC $A0FE /
-    // STZ $98A7,X x8 / JSR C1/30B6 x3` above come three per-seat queue removals, each followed by a whole rendered frame
-    // (`STZ $A1 / JSR C1/1BAA / JSR C1/007E`, `INC $A1` x2), and only then C1/35A1's `$95D5 = FF`, the C1/0C2D repaint
-    // and the ladder's arm (window +0x28): battleVictoryTeardownFrame. Seat 0's removal is this frame's.
-    battleVictoryTeardownFrame(h);
-    battleBuildResults(h);                                     // battle_results_window.md sec. V2: the reward line sequence
-    h->actActive = 0; h->actAttacker = -1; h->actTarget = -1; s[BR_ACTION_ACTIVE] = 0;   // ($A013 already 0 past the freeze gate)
-    h->fxAtkPal = -1; h->fxAtkPose = -1; h->fxFlashPal = -1; h->flashTarget = -1; h->flashLeft = 0;
-    h->fxKnockTarget = -1; h->fxEnemyRearup = 0;
-    battleTrace(h, "victory"); return 0;                     // hold: render victory poses, dismiss on the A-edge above
-  }
-  // C1/8195-81C8: C1/B093 (the low-HP bit) + C1/B0B6 (the status flags' bit 0, sleep's ATB stop, lock, chaos, stop),
-  // after the sweep and the end tests, before the Wait gate: they run on every iteration (battleStatusFlagsPass).
-  battleStatusFlagsPass(h);
-  // C1/81EC-81F6: `LDA $2989 / BIT #20 / BNE skip / LDA $99CD / BEQ skip` -> the flee end (battleFleeStageTick). The
-  // trigger frame itself: `$7F01EC = 0` (C1/81F8), FD/AA98 (every enemy block's +$1D := $80), and the "Ran away!" post
-  // CD/01B3 with id 8 (D1:EE99[8] = FF, no sound; the table $020D/E/F = CE:EF11; CD/025E's `$020C / STZ $CCED / STZ
-  // $02A1 / STZ $0214`; CD/027C-027F `LDA #40 / STA $0213`). The window preset follows in the stage machine.
-  // It runs before the timers (C1/81CA `LDA $99E0 / BEQ ->81EC`, the flee test, then C1/8221 ($AF25), C1/8231 the timer
-  // pass, C1/8313 the turns), so a turn the timers would start on the trigger's iteration is never dispatched.
-  if (!s[BR_ATB_WAIT_FREEZE] && !(s[BR_BATTLE_FLAGS] & 0x20) && s[0x99CD] && !h->fleeTriggered) {
-    h->fleeTriggered = 1; battleFleeTrace(h, "flee-trigger");
-    h->glb[0x1EC] = 0;                                              // C1/81F8-81FA
-    for (int slot = 0; slot < 8; slot++) s[ENEMY_BLOCK(slot) + 0x1D] = 0x80;   // FD/AA98-AAAC
-    { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);           // CD/01B6-01CF
-      s[0x020D] = 0x11; s[0x020E] = 0xEF; s[0x020F] = 0xCE;
-      int snd = (rom && rl > (long)(ROM_FLEE_MSG_SND_TBL + 8)) ? CtRomByte(rom, 0x400000L, (long)(ROM_FLEE_MSG_SND_TBL + 8)) : 0xFF;
-      if (snd != 0xFF) battleSfxPost(h, 0x18, (uint8_t)snd, 0x80); }
-    s[0x020C] = 0x08; s[0xCCED] = 0; s[0x02A1] = 0; s[0x0214] = 0;  // CD/025E-0272
-    s[0x0210] = 0x00; s[0x0211] = 0xB4; s[0x0212] = 0x7E;           // CD/0267-026F
-    memset(s + 0xB400, 0, 0x400);                                   // CD/0275 JSR CD/0239
-    battleMsgVwfBegin(h);                                           // CD/0278 JSL C2/0003
-    battleMsgVwfRun(h, 0x40);                                       // CD/027C -> CD/027F: `STA $0213 / JSL C2/0009`
-    h->fleeStage = 1; h->fleeT = 0;
-    battleFleeTrace(h, "ranaway-post");
-    return 0;
-  }
-  if (!s[BR_ATB_WAIT_FREEZE]) {                                              // C1/81CA LDA $99E0 / BEQ ->81EC
-    battleTimerPass(s);                                          // C1/8231-828E, all thirteen arrays
-    if (s[0x0027] & 1) {                                         // C1/82A2 / C1/8313: odd iterations only
-      battleCursorPass(s);                                       // C1/82A2-8311, all thirteen arrays
-      battleStatusDispatch(h, 0);                                // C1/8313-8340: the status handlers, then C1/8461
-    }
-  }
-  battleRemoveDead(h);                                        // Target 2(a): drop dead PCs from queue+FIFO (Q2)
-  // (battle_queue_death.md Q1, the hand re-resolving off a dead target, is the non-empty branch of
-  //  battleTargetSetRevalidate, run every render frame above.)
-  // (E) The PC turn is the ready scanner's (C1/8511, battleTurnHandler12): the cursor's $B163 walk sets the $93EE latch
-  //     and enqueues (battle_atb_reload.md sec. D, battle_status_pipeline.md sec. 5b).
-  // (F) No new turn dispatches while any window animates (battle_actionfx.md item 1: $95D5 reads FF through the whole
-  //     action span); the head PC stays queued until the window closes (battleAdvanceAction).
-  if (!h->actActive) {
-    // (F) The chooser between passes: the command row's $95DB = 0. The keys are the menu pass's (battleMenuPass, C1/10C6
-    //     above, before the timers, as C1/8129 runs the iteration first); `$95D5` is that pass's C1/0C4E rebuild's
-    //     (battleMenuPassHead), not a per-frame copy of the queue head.
-    int cur = battleQueueHead(s);
-    if (cur >= 0 && !h->techOpen && !h->itemOpen) s[BR_MENU_SUBMODE] = 0;
-  }
-  // (F.5) The committed PC command is dispatched by the handler (C1/8461 -> C1/8570, battleTurnHandler12) on an odd
-  // pass, then C1/4058's two waits (battleThinkTick).
-  // (G0) The demo pass returns: its tail C1/83AE is `LDA $2989 / BIT #20 / BNE ->83B8` where every other fight `JMP
-  // C1/8120`s. The demo ends instead: C1/83B8 JSR C1/B3D2 (each present, unhidden enemy slot's staging record +7 = `AND
-  // #40 / ORA #40`) and C1/83D2's second bit-5 test skips to the common exit C1/8423 -- no kill, no victory, no rewards.
-  // The max-HP words come back from $B316/$B318/$B31A at C1/83BB-83CF and C1/8425-8434 (battleMaxHpRestore).
-  if (h->demoPass && !h->actActive && h->schedN == 0) { battleDemoEnd(h); return 0; }
-  return 0;
+  return battleIterAfterSweep(h);
 }
 
 // Synchronous convenience (headless): Begin, then a Tick loop. Input comes from the CT_BATTLE_MASHA / CT_BATTLE_SCRIPT
