@@ -846,6 +846,9 @@ void CtBattlePictureTables(CtBattleHost* h, int begin) {
 // the previous frame's last run (HDMA runs on lines 0..224). The compose walks channel 3 to line 224 and leaves its
 // components here for the next compose (--sweepfxcompose sets them from the oracle's PPU). R | G << 5 | B << 10.
 int gBattleFxFixCarry = 0;
+// ...and the carry as the view's compose of this frame began: the widescreen's compose of the same frame (a mod) starts
+// from it too, not from what the view's walk left for the next frame.
+static int gBattleFxFixFrameStart = 0;
 // The MOSAIC register row by row: HDMA channel 6 feeds $2106 (CD/0A91-0A9B, table $7E:C975; the shadows `$BE9A` /
 // `$C150`). A run on line L sets the lines after it and anchors the blocks' rows there; runs above a line cut read that
 // cut's copy. battle_flee.md, "The MOSAIC" and its source notes.
@@ -1145,7 +1148,9 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
   uint16_t from[6]; for (int i = 0; i < 6; i++) from[i] = ch[i].base;
   int hs3 = 0, vs3 = 0, sp = 0, sp2 = 0;
   const uint8_t* ws = h->fxWinSel;                                 // $2123 $2124 $2125 $212A $212B
-  int fixR = gBattleFxFixCarry & 0x1F, fixG = (gBattleFxFixCarry >> 5) & 0x1F, fixB = (gBattleFxFixCarry >> 10) & 0x1F;
+  if (!wide) gBattleFxFixFrameStart = gBattleFxFixCarry;
+  const int fix0 = wide ? gBattleFxFixFrameStart : gBattleFxFixCarry;
+  int fixR = fix0 & 0x1F, fixG = (fix0 >> 5) & 0x1F, fixB = (fix0 >> 10) & 0x1F;
   static int dbgF = -2; if (dbgF == -2) { const char* e = getenv("CT_BATTLE_FXLINES"); dbgF = e ? atoi(e) : -1; }
   for (int line = 0; line < H; line++) {
     const uint8_t* rd = mem;                                       // this run is line `line`'s (h 1104): the cuts
