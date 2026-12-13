@@ -354,7 +354,7 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
 // the cells were set (only when a cell uses one: the sprites' uploads change them every frame). A character whose words
 // the image does not know (g_ctRingLowKnown, the host's: another program wrote them) leaves the word not known either:
 // the map draws there, as under any word the ring does not know.
-typedef struct { uint16_t w[64 * 32]; uint8_t on[64 * 32]; int n, hx, vy, mx, my, tall;
+typedef struct { uint16_t w[64 * 32]; uint8_t on[64 * 32]; int n, hx, vy, mx, my, ml, mr, tall;
                  int lines, narrow; int16_t lh[224], lv[224]; int lowOn; uint8_t low[256 * 64]; } RingOv;
 static void ring_corner(uint16_t v, int bg3, Corner* c) {      // a tilemap word, as parse_metas reads a record's
   uint16_t chip = v & 0x3FF;
@@ -412,7 +412,7 @@ static int ring_cell_screen(const RingOv* o, int i, int* sx, int* sy) {
     if (x >= 256 + o->mx) x -= 512;
     if (y >= 224 + o->my) y -= 256;
   }
-  if (x <= -8 - o->mx || y <= -8 - o->my) return 0;
+  if (x <= -8 - o->ml || x >= 256 + o->mr || y <= -8 - o->my) return 0;
   *sx = x; *sy = y;
   return 1;
 }
@@ -449,7 +449,7 @@ static void draw_ring(uint8_t* px, uint8_t* cov, int W, int H, const RingOv* o, 
       int qy = sy + y; if (qy < -o->my || qy >= 224 + o->my) continue;
       int py = ((ocy + qy) % H + H) % H;
       for (int x = 0; x < 8; x++) {
-        int qx = sx + x; if (qx < -o->mx || qx >= 256 + o->mx) continue;
+        int qx = sx + x; if (qx < -o->ml || qx >= 256 + o->mr) continue;
         uint8_t v = tile[(c.fy ? 7 - y : y) * 8 + (c.fx ? 7 - x : x)];
         if (v == 0) continue;
         int idx = py * W + ((ocx + qx) % W + W) % W;
@@ -1366,10 +1366,11 @@ int CtFieldSceneScreenLayers(void* h, int* mainT, int* subT, int* mathEn) {
 // layer's tilemap word ($1D7C / $1D7E / $1D80; 64x32, the second 32 columns at +$400), scr[L * 2] / [L * 2 + 1] = the
 // tilemap pixel the screen's first pixel shows, (cx, cy) = the canvas pixel it is. Call after the layer offsets of the
 // frame are set. on = 0: none (another program's picture, a mod's wider one). margin: how far past the screen's edges
-// this frame's line records reach (0: none; < 0: not in a fight -- the canvas is the map's own size again, ringPad).
+// this frame's line records reach (0: none; < 0: not in a fight -- the canvas is the map's own size again, ringPad);
+// marginL / marginR (both >= 0) narrow it across to each side's own reach, -1: the margin on both.
 // Returns 1 when the cells or where they stand changed (re-bake).
 int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, const int* base, const int* scr,
-                        int cx, int cy, int on, int margin) {
+                        int cx, int cy, int on, int margin, int marginL, int marginR) {
   SceneData* sd = (SceneData*)h;
   if (!sd) return 0;
   int CW, CH, CW0, CH0; sceneCanvasCells(sd, &CW0, &CH0);
@@ -1415,13 +1416,18 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
       nv.hx = scr[L * 2]; nv.vy = scr[L * 2 + 1];
       if (margin > 16) margin = 16;                       // (the tilemap's 32 hidden lines, half on each side)
       nv.mx = (margin > 0 && W >= 256 + 32) ? margin : 0; nv.my = (margin > 0 && H >= 224 + 32) ? margin : 0;
+      nv.ml = nv.mr = nv.mx;                               // (the widescreen's fight, a mod: a side the lines do not
+      if (nv.mx && marginL >= 0 && marginR >= 0) {          //  move the view towards is not on the screen, and its
+        nv.ml = marginL < 16 ? marginL : 16;                //  cells are columns the tilemap has not streamed -- the
+        nv.mr = marginR < 16 ? marginR : 16;                //  sides show the map there)
+        nv.mx = nv.ml > nv.mr ? nv.ml : nv.mr; }
       for (int i = 0; i < 64 * 32; i++) {
         int sx, sy, col = i & 63, row = i >> 6;
         if (!ring_cell_screen(&nv, i, &sx, &sy)) continue;
         int a = base[L] + ((col & 32) ? 0x400 : 0) + row * 32 + (col & 31);
         if (a < 0x6000 || a >= 0x7800 || !known[a - 0x6000]) continue;
         // the corner the map draws on the cell's first pixel on the screen (draw_layer's law)
-        int qx = sx < -nv.mx ? -nv.mx : sx, qy = sy < -nv.my ? -nv.my : sy;
+        int qx = sx < -nv.ml ? -nv.ml : sx, qy = sy < -nv.my ? -nv.my : sy;
         int px = ((cx + qx) % W + W) % W, py = ((cy + qy) % H + H) % H;
         int lx = ((px + sox) % LW + LW) % LW, ly = ((py + soy) % LH + LH) % LH;
         int k = ((ly % 16) / 8) * 2 + (lx % 16) / 8, mr, mc;
@@ -1445,7 +1451,7 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
     if (nv.lowOn) memcpy(nv.low, lowNow, sizeof nv.low);
     RingOv* cur = &sd->rov[L];
     if (nv.n != cur->n) changed = 1;
-    else if (nv.n && (nv.hx != cur->hx || nv.vy != cur->vy || nv.mx != cur->mx || nv.my != cur->my || nv.tall != cur->tall ||
+    else if (nv.n && (nv.hx != cur->hx || nv.vy != cur->vy || nv.mx != cur->mx || nv.my != cur->my || nv.ml != cur->ml || nv.mr != cur->mr || nv.tall != cur->tall ||
                       nv.lines != cur->lines || nv.narrow != cur->narrow || nv.lowOn != cur->lowOn ||
                       (nv.lowOn && memcmp(nv.low, cur->low, sizeof nv.low)) ||
                       memcmp(nv.lh, cur->lh, sizeof nv.lh) || memcmp(nv.lv, cur->lv, sizeof nv.lv) ||
@@ -1477,7 +1483,7 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
         int qy = sy + y; if (qy < -o->my || qy >= 224 + o->my) continue;
         int py = ((cy + qy) % H + H) % H;
         for (int x = 0; x < 8; x++) {
-          int qx = sx + x; if (qx < -o->mx || qx >= 256 + o->mx) continue;
+          int qx = sx + x; if (qx < -o->ml || qx >= 256 + o->mr) continue;
           sd->rovMask[L][(size_t)py * W + ((cx + qx) % W + W) % W] = 1;
         }
       }
