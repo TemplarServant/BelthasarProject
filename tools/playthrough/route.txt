@@ -5075,3 +5075,16 @@ A0:16,20:320,0:336,100:2,0:10,100:2,0:442,20:2,0:10,100:2,(0:10,10:2)*8,0:10,20:
 100:2,0:130,1:2,0:60,20:2,0:8,20:2,0:8,20:2,0:8,100:2,0:120,20:2,0:8,100:2,0:120,100:2,0:180,100:2,0:150,20:2,0:8,
 100:2,0:120,100:2,0:150,20:2,0:8,20:2,0:8,20:2,0:8,100:2,0:120,100:2,0:150,100:2,0:120,20:2,0:8,100:2,0:90,200:2,0:60,
 100:2,0:30,100:2,0:30,20:2,0:10,20:2,0:3,0:7,100:2,0:9,1:2,0:14,100:2,0:60
+
+## 137b_ozzies_fort -- [branch of 137_lavos_spawns_summit] side quest: the End of Time (Spekkio's heal), the Epoch 1D9 to 600 A.D. (1F1), the flight and the landing by Ozzie's Fort, A on its entrance: 0B1, Ozzie's welcome played by its boxes to the hall
+10:168,0:60,80:16,10:36,100:2,0:50,100:2,0:60,100:2,0:60,100:2,0:60,100:2,0:60,100:2,0:60,100:2,0:60,100:2,0:60,100:2,0:60,100:2,0:60,100:2,0:60,100:2,0:60,100:2,0:660,100:2,0:72,100:2,0:536,40:32,20:64,0:30,80:16,20:16,80:16,0:6,100:2,0:12,10:8,80:16,20:16,80:16,20:16,80:16,20:32,80:64,20:16,100:2,0:60,80:32,20:32,100:2,0:40,100:2,0:40,100:2,0:40,100:2,0:540,100:2,0:222,0:68,20:2,0:30,20:2,0:90,20:2,0:30,20:2,0:60,0:10,100:2,0:1000,100:2,0:600,80:178,10:84,0:6,10:4,0:12,100:2,0:150,40:8,10:60,0:30,100:2,0:500,
+0:6,100:2,0:38,100:2,0:174,100:2,0:70,100:2,0:114,100:2,0:174,100:2,0:62,100:2,0:204
+
+## 137c_ozzies_fort_flea_plus -- [branch of 137b_ozzies_fort] side quest: up the hall into 0B7, Ozzie's scene by its boxes, the fight with Flea Plus (A held to its menus: attacks only) won, its boxes after to the hand-back
+10:400,0:60,(0:58,100:2)*25,(100:2,0:10)*250,(0:58,100:2)*7,0:60
+
+## 137d_ozzies_fort_super_slash -- [branch of 137c_ozzies_fort_flea_plus] side quest: 0B2, Ozzie's guillotines scene by its boxes, up into 0B8, the fight with Super Slash (A held to its menus: attacks only) won, to the hand-back
+10:300,0:60,10:400,(0:58,100:2)*10,(0:58,100:2)*30,10:300,(0:58,100:2)*20,(100:2,0:10)*175
+
+## 137e_ozzies_fort_traps -- [branch of 137d_ozzies_fort_super_slash] side quest: up into 0B3, its entry scene, the walk to the corridor and Ozzie's scene on the way by its boxes, the door into 0B4 where the last scene opens
+10:300,0:60,(0:58,100:2)*3,0:20,80:16,10:32,80:96,10:16,80:32,10:48,0:122,100:2,0:70,100:2,0:96,(0:58,100:2)*14,0:60,10:80,0:120

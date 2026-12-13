@@ -648,6 +648,91 @@ fixes): the cross-fade to the square after the collapse (TM 11 TS 02 CGADSUB 01 
 priority tiles take another mix, 7120 px on one sample), two samples where the vortex is a frame apart from the sprites
 (416 / 3631 px at port +0), and four samples of a menu list three frames apart (858-1005 px).
 
+## Side quests: the first branch, into Ozzie's Fort (2026-12-12)
+
+`137b_ozzies_fort`, a branch of leg 137 (Crono back from the summit, the End of Time, story D5, Ayla / Magus / Marle):
+
+| stretch | what the pad does | cartridge = port |
+|---|---|---|
+| f0-f2925 | leg 138's own opening: Spekkio's room 1D1 (the heal), back to 1D0, the pillar to the Epoch 1D9 | 1D1@110, 1D0@2379, 1D9@2926 |
+| f2926-f5334 | A at the Epoch (1F7@3511, back to 1D9@3548: the time gauge), Down four times -- "600 AD / Middle Ages" (leg 138 goes five, to 12000 B.C.) --, A, Marle's "Let's go!", A | 1F1@5335 |
+| f5335-f6152 | the flight from (624,600) to (984,432) at 2 px a frame, four frames up, A: the landing at (984,424) (`$027E` 02 -> 00); eight px left, up onto the entrance's cell -- the banner "Ozzie's Fort" --, A | 0B1@6153 |
+| f6153-end | the fort's hall: "OZZIE: Come on in! This's the Great Ozzie's place." and the rest of his welcome by its boxes, until the player has control | control back @7435 |
+
+Verdict: **SAME** on the port's own clock and on the cartridge's -- every chain on the same frames, the end picture 0 px.
+
+How the entrance was found (for the next ones): the world's entrance records are at `$7E:7E00`, seven bytes each, `$1B38`
+of them (world.c CtWorldLoadTriggers): byte 0 = the cell's x in 16-px cells, bit 7 apart (a second record of the same
+place has it set: Hero's Grave / Northern Ruins, the Magic Cave); byte 1 = y in 16-px cells; byte 2 = the name's index in
+the table at C6/F400 (the banner's, C2/6263); bytes 3-4 = the destination (& 1FF) and arrival flags; 5-6 the arrival
+tile. 600 A.D.'s list, decoded from the state: Ozzie's Fort 0B1 at (61,25), Fiona's Villa 09E at (25,42), the Sunken
+Desert 09F at (22,44-45), the Giant's Claw 0C3 at (59,37), the Sun Keep 0BF at (78,9), Hero's Grave / Northern Ruins 041
+at (77,43), the Denadoro Mts 091, the Cursed Woods 08C at (15,47). A world entrance takes an A press on its cell; the
+Epoch lands on A only where the ground lets it (at (984,432) it did not, four pixels up it did -- not derived).
+
+### The fort's first two fights (2026-12-12)
+
+Two more legs, each a branch of the one before it (a branch may name a branch: `prev_of` takes the named leg's end state).
+
+`137c_ozzies_fort_flea_plus` (5440 frames, from 137b's end):
+
+| stretch | what the pad does | cartridge = port |
+|---|---|---|
+| f0-f459 | Up the hall's carpet and stairs | 0B7@208, control taken @340 |
+| f460-f1959 | the scene in 0B7 by its boxes (A every 60 frames), the fight opens | -- |
+| f1960-f4959 | the fight with Flea Plus: A every 12 frames (the first command of whoever's menu is up: attacks only) | 2000 G @4858 |
+| f4960-end | the boxes after it | control back @5387 |
+
+`137d_ozzies_fort_super_slash` (6760 frames, from 137c's end):
+
+| stretch | what the pad does | cartridge = port |
+|---|---|---|
+| f0-f359 | Up through 0B7's door | 0B2@159 |
+| f360-f3159 | Up between the guillotines: Ozzie's scene by its boxes | control taken @379, back @3090 |
+| f3160-f4659 | Up into 0B8, the scene before the fight by its boxes | 0B8@3247, control taken @3383 |
+| f4660-end | the fight with Super Slash, A every 12 frames | 2000 G @6257, control back @6721 |
+
+Verdict: both **SAME** on the port's own clock and on the cartridge's, every chain on the same frames; end pictures 0 px
+(137c's at port -2, 137d's at +0). Both fights are whole boss fights the route never had (their enemies' scripts, counters
+and the rolls of some 3000 and 1600 frames of battle), played by the port from the cartridge's state.
+
+What the pads do not do: a tech, an item, a target choice.
+
+### 0B3 and the door to the last room (2026-12-12)
+
+`137e_ozzies_fort_traps` (2192 frames, from 137d's end). 0B3 and 0B4 are one map of several rooms (`$7E:30C0` /
+`$7E:7040` printed from the state); the walk is `playthrough.py goto`'s (a BFS over those planes).
+
+| stretch | what the pad does | cartridge = port |
+|---|---|---|
+| f0-f559 | Up through 0B8's door; 0B3's entry scene by its boxes | 0B3@159, control taken @292, back @548 |
+| f560-f1989 | from tile (2,40) right and up towards the corridor at (11,31): Ozzie's scene on the way, by its boxes | control taken @778, back @1984 |
+| f1990-end | Up through the corridor's door; 0B4 and the first frames of its scene | 0B4@2060, control taken @2103 |
+
+Verdict: **SAME** on both clocks, every chain on the same frames, the end picture 0 px at port -2.
+
+The pad takes neither chest of 0B3 (the one by the blade is not opened), and it does not use the room's other exits.
+
+### The last fight is not in a leg: this party lost it three times (2026-12-12)
+
+0B4's scene (A every 60 frames from 137e's end) opens the fight on the eleventh press: Great Ozzie (id A8, 6000 HP),
+and ids A5 and A0 (4000 HP each). The party arrives as the two fights left it (396/610, 568/678, 739/762; MP 80/85/74;
+no Tonic in the bag). Played on the cartridge by `tools/battle_pilot.py` from that state:
+
+| try | the pilot's options | how it ended |
+|---|---|---|
+| 1 | attacks on A5, heals by seat 0's tech row 3 under 50% | the party fell at about +9800 frames; A5 at 261, the others untouched |
+| 2 | seat 1's first tech (8 MP, it hit all three for about 660 each) instead of its attack | the party fell at about +4000; 4671 / 1356 / 2677 left |
+| 3 | as 2, with seat 0 casting row 5 | the same frames as 2: seat 0's window did not open before +2549 |
+
+Measured by hand from the fight's first frames (two commands, then idle, the state read every 150 frames): the gauges
+(`$AFAB`) stand still for some 600 frames at a time while `$95D5` reads FF, and each PC loses about 150 HP in such a
+stretch. With one command a PC every 1100 frames or more, the party does not outlast 14,000 HP of enemies. Nothing here
+compares the port: no leg holds the fight. A way through it (another party, levels, a counter the scripts leave open) is
+not derived.
+
+Not in the legs: Ozzie's last stand and the end of the quest, 0B3's chests, and every other side quest.
+
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 
 `python tools/playthrough.py cmp all -j --clock`: every leg from power-on to "The End" and the five branch legs are
