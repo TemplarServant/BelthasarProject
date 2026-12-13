@@ -2775,12 +2775,28 @@ int CtVmResultFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
   return 1;
 }
 
-// 0x20/0x23/0x24 (C0/658F / 65F8 / 661F) -- the lead's char id and an object's facing into a local.
+// 0x20/0x21/0x22/0x23/0x24 (C0/658F / 65AA / 65EB / 65F8 / 661F) -- the lead's char id, an object's tile pair and an
+// object's facing into locals.
 int CtVmObjQueryFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   int op = script[ip];
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
+      case 0x21: case 0x22: {
+        // C0/65AA and C0/65EB: read an object's tile pair into two scene variables. 0x22 names the object by party
+        // slot and BRAs into 0x21's body at 65B2; both are four bytes. LDA $97,X indexes by the operand as is (no
+        // ASL), unlike the stride-2 $7F0200 accesses here.
+        int o = (op == 0x21) ? script[((ip + 1) & 0xFFFF)]
+                             : ctVmPartySlotTarget(r, script[((ip + 1) & 0xFFFF)]);   // 65F4
+        r[0x01D9] = r[0x1801 + o];                            // 65B3 / 65B6 (8-bit; $01DA untouched)
+        r[0x01DB] = r[0x1881 + o];                            // 65B8 / 65BB (8-bit; $01DC untouched)
+        int vx = script[((ip + 2) & 0xFFFF)];            // 65BF
+        int vy = script[((ip + 3) & 0xFFFF)];            // 65D4
+        // Both bytes are loaded before either is stored, X first, so if vx == vy the Y byte survives.
+        r[0x10200 + ((vx * 2) & 0xFFFF)] = r[0x01D9];         // 65C8 ASL (16-bit) / 65CE
+        r[0x10200 + ((vy * 2) & 0xFFFF)] = r[0x01DB];         // 65DD ASL (16-bit) / 65E3
+        h.ip = (ip + 4) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      }
       case 0x20: {
         // C0/658F -- copy the party byte $7E2980 into a scene variable. The family's only reader of
         // $2980, and its only member with no per-object indexing at all.
@@ -2982,6 +2998,18 @@ int CtVmPadBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
+      case 0x2D: {
+        // C0/66A5 -- skip if nothing is held. $00F8 is the button latch and $00F9 the direction
+        // latch; either one non-zero falls through, and only both-zero branches.
+        if (r[0x00F8] != 0 || r[0x00F9] != 0) {               // 66A6/66A9 BNE, 66AB/66AE BEQ
+          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;    // 6701 INY / TYX
+        }
+        // The base is ip+1: C0/66D0 is a bare TYX with no INX (ops 0x27/0x28 do TYX / INX), which also makes this
+        // op two bytes where they are three.
+        int d = script[((ip + 1) & 0xFFFF)];             // 66D1
+        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;             // 66DA (16-bit)
+        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      }
       case 0x30: case 0x31: case 0x34: case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
       case 0x3B: case 0x3C: case 0x3F: case 0x40: case 0x41: case 0x42: case 0x43: case 0x44:
       case 0x47: {
@@ -3796,35 +3824,12 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         break;
       case 0x20: case 0x23: case 0x24:
         CtVmObjQueryFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x21: case 0x22: {
-        // C0/65AA and C0/65EB: read an object's tile pair into two scene variables. 0x22 names the object by party
-        // slot and BRAs into 0x21's body at 65B2; both are four bytes. LDA $97,X indexes by the operand as is (no
-        // ASL), unlike the stride-2 $7F0200 accesses here.
-        int o = (op == 0x21) ? r[0x12001 + ((ip + 1) & 0xFFFF)]
-                             : ctVmPartySlotTarget(r, r[0x12001 + ((ip + 1) & 0xFFFF)]);   // 65F4
-        r[0x01D9] = r[0x1801 + o];                            // 65B3 / 65B6 (8-bit; $01DA untouched)
-        r[0x01DB] = r[0x1881 + o];                            // 65B8 / 65BB (8-bit; $01DC untouched)
-        int vx = r[0x12001 + ((ip + 2) & 0xFFFF)];            // 65BF
-        int vy = r[0x12001 + ((ip + 3) & 0xFFFF)];            // 65D4
-        // Both bytes are loaded before either is stored, X first, so if vx == vy the Y byte survives.
-        r[0x10200 + ((vx * 2) & 0xFFFF)] = r[0x01D9];         // 65C8 ASL (16-bit) / 65CE
-        r[0x10200 + ((vy * 2) & 0xFFFF)] = r[0x01DB];         // 65DD ASL (16-bit) / 65E3
-        h.ip = (ip + 4) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      }
+      case 0x21: case 0x22:
+        CtVmObjQueryFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+      case 0x2D:
+        CtVmPadBranchFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x27: case 0x28:
         CtVmObjBranchFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x2D: {
-        // C0/66A5 -- skip if nothing is held. $00F8 is the button latch and $00F9 the direction
-        // latch; either one non-zero falls through, and only both-zero branches.
-        if (r[0x00F8] != 0 || r[0x00F9] != 0) {               // 66A6/66A9 BNE, 66AB/66AE BEQ
-          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;    // 6701 INY / TYX
-        }
-        // The base is ip+1: C0/66D0 is a bare TYX with no INX (ops 0x27/0x28 do TYX / INX), which also makes this
-        // op two bytes where they are three.
-        int d = r[0x12001 + ((ip + 1) & 0xFFFF)];             // 66D1
-        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;             // 66DA (16-bit)
-        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      }
       case 0xC0: case 0xC3: case 0xC4: {
         // C0/3643 / 36AA / 36DD: the decision-box request and wait: four arms over one issue tail at C0/3674; the three
         // differ only in the value put in $0130 (0, 1 or 2). Three bytes; not the 0xBB/0xC1/0xC2 family

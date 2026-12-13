@@ -991,6 +991,7 @@ static void vmSetFacing(Mem* m, CtVmActor* a, int obj, int fac);   // fwd: $1600
 // one of them (*h = IP, carry).
 static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHRet* h) {
   uint8_t* r = m->s; const uint8_t* S = B - hdr; int ip = addr + hdr, X = obj * 2, n = (int)gRomImgLen;
+  if (B[addr] == 0x22) (void)vmSlotTarget(m, 0x22, B[addr + 1]);   // CT_SLOTTRACE's line for 65F4 LDA $97,X (no effect)
   return CtVmResultFamily(r, gRomImg, n, S, ip, X, h) || CtVmObjQueryFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmObjBranchFamily(r, gRomImg, n, S, ip, X, h) || CtVmPadBranchFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmCaptionFamily(r, gRomImg, n, S, ip, X, h) || CtVmPalOp33(r, gRomImg, n, S, ip, X, h)
@@ -1176,16 +1177,8 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
     else if (op == 0x84 || op == 0x87 || op == 0x08 || op == 0x09) vmObjByteOp(mem, a, B, hdr, addr, obj);   // C0/4867 / 4876 / 6240 / 624B (see vmObjByteOp)
     // Op 0x0D writes the byte too: nearly every `0D` lives in fn0, and C0/5BA0 reads $1C80.
     else if (op == 0x0D || op == 0x0E) vmObjByteOp(mem, a, B, hdr, addr, obj);   // C0/6295 / 62A4 (see vmObjByteOp)
-    else if (op == 0x21 || op == 0x22) {               // GetObjCoords, C0/65AA / C0/65EB: an object's tile pair
-      // -> vars op2/op3. 0x21 names the object by its offset; 0x22 by party slot (`LDA $97,X` = $0197 + op1,
-      // DP = $0100) and BRAs into 0x21's body at 65B2: `TAX / LDA $1801,X / STA $D9 / LDA $1881,X / STA $DB`,
-      // then two 8-bit stores into the slots' low bytes (65CE / 65E3), the X var first. The bytes are the WRAM
-      // ones every placement arm has written, the lead's C0/42B8 arrival included.
-      int X = (op == 0x21) ? B[addr + 1] : r8(mem, 0x7E0197 + B[addr + 1]);
-      int tx = r8(mem, 0x7E1801 + (uint32_t)X), ty = r8(mem, 0x7E1881 + (uint32_t)X);
-      w8(mem, LOC + B[addr + 2] * 2, tx);
-      w8(mem, LOC + B[addr + 3] * 2, ty);
-    }
+    // 0x21 / 0x22 (GetObjCoords, C0/65AA / 65EB) and 0x2D (C0/66A5) are move.c's CtVmObjQueryFamily / CtVmPadBranchFamily,
+    // through vmSharedOp above.
     else if (op == 0xA8 || op == 0xA9) {               // face toward object / PC (C0/55A0/5605)
       // The ROM's body, as step() runs it. One decline only, the target's `$1100,X` bit 7 (55A9 `LDA $1100,X / BMI
       // ->5600`); no test that either object has been placed: the heading comes from the tile bytes `$1801/$1881` as they
@@ -1501,27 +1494,9 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
     return;
   }
   if (op == 0x84) { vmObjByteOp(m, a, B, sc->header, addr, obj); return; }   // $1B01,X solidity (C0/4867, see vmObjByteOp)
-  if (op == 0x22) {                                           // GetObjCoords (C0/65EB): PC[op1]'s
-    // The operand is a party slot into $0197 (already doubled): C0/65EB is op 0x21's handler with `65F4 LDA $97,X` inserted
-    // before 65B2's `TAX / LDA $1801,X`. The tile is the high byte of the words as the pass finds them (C0/65B2-65BA), i.e.
-    // last frame's commit; the frame's own step lands later, at C0/A810. field_party_slot_table.md.
-    int po = vmSlotTarget(m, op, B[addr + 1]) / 2;            // tile x/y -> op2/op3
-    if (po >= 0 && po < sc->nobj) {
-      uint32_t X2 = (uint32_t)po * 2;
-      int wx = r8(m, 0x7E1800 + X2) | (r8(m, 0x7E1801 + X2) << 8), wy = r8(m, 0x7E1880 + X2) | (r8(m, 0x7E1881 + X2) << 8);
-      w8(m, LOC + B[addr + 2] * 2, (wx >> 8) & 0xFF);
-      w8(m, LOC + B[addr + 3] * 2, (wy >> 8) & 0xFF);
-    }
-    return;
-  }
-  if (op == 0x21) {                                           // GetObjCoords (C0/65B0): object[op1/2]'s tile
-    int po = B[addr + 1] / 2;                                 // x/y -> locals op2/op3. Operand = a direct obj
-    if (po >= 0 && po < sc->nobj) {                           // index*2 (not a PC slot like 0x22). Reads the
-      w8(m, LOC + B[addr + 2] * 2, vmTileByte(sc->fx[po]));   // live fx/fy, not actors[].x (fixed at
-      w8(m, LOC + B[addr + 3] * 2, vmTileByte(sc->fy[po]));   // spawn for movers).
-    }
-    return;
-  }
+  // 0x21 / 0x22 (GetObjCoords, C0/65AA / C0/65EB: `TAX / LDA $1801,X / STA $D9 / LDA $1881,X / STA $DB`, then the two
+  // locals, X first) run move.c's CtVmObjQueryFamily through vmSharedOp: the tile bytes as the pass finds them (last frame's
+  // commit; the frame's own step lands later, at C0/A810), for any offset the operand names. field_party_slot_table.md.
   if (op == 0xA8 || op == 0xA9) {                            // face toward object / PC (C0/55A0/5605):
     // The two handlers differ by one instruction and share a body: 0xA8 is `55A4 LDA $7F2001,X / 55A8 TAX` (the
     // operand is the object offset), 0xA9 is `5609 LDA $7F2001,X / 560D TAX / 560E LDA $97,X / 5610 TAX / BRL
@@ -2806,14 +2781,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     CtVmC2Epilogue(sc->mem->s, gRomImg, (int)gRomImgLen);
     return 0;
   }
-  if (op == 0x2D) {
-    // C0/66A5: skip unless something is held: $00F8 (the button latch) or $00F9 (the direction latch) non-zero falls
-    // through (6701), both zero takes the jump (66D0). The jump base is addr+1, not addr+2: C0/66D0 is a bare `TYX` with no
-    // `INX`, which is why this op is two bytes. sequence_table.md.
-    if (r8(sc->mem, 0x7E00F8) || r8(sc->mem, 0x7E00F9)) s->addr = nxt;    // 6701
-    else s->addr = addr + 1 + B[addr + 1];                                // 66D1 / 66DE
-    return 0;
-  }
+  // (0x2D, C0/66A5's skip-unless-held: move.c's CtVmPadBranchFamily through vmSharedOp above)
   // (0x10-0x16 / 0x18, the jumps and the compare-and-branch ops: CtVmJumpCmpFamily through vmSharedOp above)
   if (op == 0x92 || op == 0x94 || op == 0x95 || op == 0x96 || op == 0x97 || op == 0x9A || op == 0x9C || op == 0x9D || op == 0xA0 || op == 0xA1 || op == 0xB5 || op == 0xB6 ||
       op == 0x9E || op == 0x9F || op == 0x98 || op == 0x99 || op == 0x8F) {
