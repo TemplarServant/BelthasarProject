@@ -6603,6 +6603,7 @@ typedef struct FieldMain {
   int tbBufN;
   char nmBuf[8];
   uint8_t nmCt[6];
+  int actorAf[64];
 } FieldMain;
 static FieldMain g_fieldMain;
 
@@ -6625,6 +6626,9 @@ static int g_bDriftAdj[4];   // a fight's drifting layers: the records' counter 
 static CtMenuShop menuShop;   // the shop (screen $0C), menu.c
 static CtMenuHost menuExchMh;   // the exchange's last host (its close's fade redraws with it)
 static void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7);   // the frame loop's world branch (after main())
+static void fieldSpriteOrder(FieldMain* fm);
+static void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst);
+static void fieldSpriteGather(FieldMain* fm);
 static void fieldPollEvents(FieldMain* fm);
 static void fieldMenuSfxCount(FieldMain* fm);
 static void fieldWalkScriptFrame(FieldMain* fm);
@@ -12675,54 +12679,7 @@ int main(int argc, char** argv) {
       // the pending change's commit (C0/0C9A: op 0xE0 or a positional exit)
       int lc, lx, ly, lf, lst;
       if (CtScenePollLocChange(fm->f.vm, &lc, &lx, &ly, &lf, &lst)) {
-        costSig("loc", fm->frameNo, lc & 0x1FF);
-        if (getenv("CT_EXITDBG")) { const uint8_t* cw = CtWramSys(fieldWram());   // the words C0/0C9A left (after the tick)
-          fprintf(stderr, "exitcommit: f%d $0100=%02X%02X $0105=%02X%02X $0107=%02X $0108=%02X $0109=%02X\n", fm->frameNo,
-                  cw[0x101], cw[0x100], cw[0x106], cw[0x105], cw[0x107], cw[0x108], cw[0x109]); }
-        if (lc >= 0x1F0 && !(fm->newGame && dbg.ngSkip && !fm->ngIntroDone)) {   // op-0xE0 to loc >= 0x1F0 is an overworld
-          int destWorld = lc - 0x1F0;                              // entry (world = loc - 0x1F0, so 496 = world 0),
-          // Always reload, as the ROM's C2 loader runs on every overworld entry: worldInit unpacks the world into
-          // the host $7E/$7F, including the tilemap at $7E:5800..6FFF, and the battle module runs on that same image
-          // (stageAll writes the PC and enemy blocks at $5E2D..$63AC, inside the tilemap).
-          owDirtyHook();                                            // CT_OWDIRTY test fixture
-          fm->haveWorld = worldInit(&fm->assets, &fm->wd, destWorld);          // not a field ChangeLocation; applies to any
-                                                                    // caller (e.g. the scene-18 boat-ride pay
-          if (fm->haveWorld) {                                         // `E0 F0 03 3F 28`)
-            fm->pendKind = 2;
-            if (fm->newGame && !fm->ngIntroDone) { fm->ngIntroDone = 1;              // the boot's one cinematic entry (see the decl)
-              fm->pendWX = 568; fm->pendWY = 564; fm->ngIntro = 1; fm->ngIntroT = 0;     // new-game: the scripted 1000 AD
-              // ...entered as every other world: at the op's tile (scene 0's `E0 F0 81 3F 38`), the cutscene's own
-              // objects from the world's bootstrap (owBootstrapObjects). The (568,564) above is the snapshot path's.
-              if (owBootstrapObjects()) { fm->pendWX = lx * 8; fm->pendWY = ly * 8; } }
-            else { fm->pendWX = lx * 8; fm->pendWY = ly * 8; fm->ngIntro = 0; }   // intro pan (568,564). Else: the arrival tile
-            if (fm->f.vm) { CtSceneGetFlags(fm->f.vm, fm->flagsBuf); fm->haveFlagsBuf = 1; }   // -> ow px. (A ferry pay is one of these:
-                                                                                // the world's bootstrap plays the ride.)
-            if (fm->selftest) printf("overworld entry: scene %d -> world %d at (%d,%d) ngIntro=%d f%d\n",   // (lx*8,ly*8)
-                                 fm->scene, destWorld, fm->pendWX, fm->pendWY, fm->ngIntro, fm->frameNo);
-            fm->fade = 1;
-          }
-        } else {
-          if (fm->newGame && lc >= 0x1F0) { fm->ngIntroDone = 1; lc = 2; lx = 8; ly = 8; lf = 1; }  // new-game shortcut: scene 0's op-0xE0
-                                                          // (consumes the same one-shot; the skip replaces the pan)
-                                                          // stages loc 496 (the 1000 A.D. overworld intro pan);
-                                                          // skip that C2 cinematic (498->271 router) and drop the
-                                                          // player into the bedroom (loc 2, tile 8,8), the
-                                                          // post-cinematic playable state. Flags carry.
-          fm->pendKind = 1;                                   // the committed field location: loaded at
-          fm->pendDest = lc;                                  // black, as every committed change is.
-          // Arrival placement = C0/42B8-430F, the lead PC's slot-0 arm of the location loader: the tile is the high byte of
-          // $1801/$1881 and the low byte comes from $0104 (C0/42EA BIT #08 -> $1880 = $7F else $FF; C0/42FC BIT #04 ->
-          // $1800 = $00 else $80). (px, py) = the words / 16. changeloc_arrival_subtile.md.
-          { const uint8_t* w7e = CtWramSys(fieldWram()); int la = w7e[0x0104];
-            fm->pendX = (lx * 256 + ((la & 0x04) ? 0x00 : 0x80)) / 16.0;
-            fm->pendY = (ly * 256 + ((la & 0x08) ? 0x7F : 0xFF)) / 16.0;
-            fm->pendTileX = lx; fm->pendTileY = ly; }
-          fm->pendFac = lf;
-          fm->pendHasFlags = 1; CtSceneGetFlags(fm->f.vm, fm->pendFlags);         // carry the story flags (storyline 10)
-          if (fm->selftest) printf("changeloc: scene %d -> %d at f%d tile(%d,%d) fac%d style%d\n",
-                               fm->scene, fm->pendDest, fm->frameNo, lx, ly, lf, lst);
-          fm->fade = 1;
-        }
+        fieldLocChangeFrame(fm, lc, lx, ly, lf, lst);   // the location change's commit (moved out of main() unchanged, D8; lc..lst by value: read after it nowhere)
       }
     }
     if (fm->f.vm && dbg.trigDbg && fm->frameNo == 1) {           // test: dump each object's trigger-ability
@@ -13214,7 +13171,7 @@ int main(int argc, char** argv) {
     fm->nact = fm->f.vm ? CtSceneActorCount(fm->f.vm) : 0;
     if (fm->nact > 64) fm->nact = 64;                           // keeps animPlay[64]/order[80] in bounds
 
-    int actorAf[64] = {0};
+    memset(fm->actorAf, 0, sizeof fm->actorAf);   // (a frame's actors: cleared every frame, as the loop-local it was)
     for (int i = 0; i < fm->nact; i++) {                     // anim tick for all actors (blocking
       int pl, sp, ax, ay, fa;                            // anime-once must finish even when the
       CtSceneActor(fm->f.vm, i, &pl, &sp, &ax, &ay, &fa);    // actor is culled off-screen)
@@ -13226,15 +13183,15 @@ int main(int argc, char** argv) {
       // every tick ($FF = "no frame yet"); the host ticker (animTickActor, a model of C0/C98A/CA0F) is the fallback without
       // the ROM image. Class 3 ($1201,X & 3 = 3) never goes through the drain: it shows frame 0, which C0/E12A staged when
       // op 0x83 loaded it (C0/47DC), also under the $FF the latch C0/A88D writes later (A902). anim_drain_cad9.md.
-      if (CtSceneFrameLegsOn() && i != fm->pObj && (CtSceneMem7E(fm->f.vm)[0x1201 + i * 2] & 3) == 3) { actorAf[i] = 0; continue; }
+      if (CtSceneFrameLegsOn() && i != fm->pObj && (CtSceneMem7E(fm->f.vm)[0x1201 + i * 2] & 3) == 3) { fm->actorAf[i] = 0; continue; }
       // THE DRAW GATE: the draw pass draws an object on C0/B701's carry alone (C0/B309 `JSR C0/B701 / BCC -> draw / RTS`).
       // After the tick's draw pass (move.c CtAnimDrawPass) `$1B00,X` bit 7 is "on the screen": the latch C0/A88D zeroes the
       // counter (A8FD) and every drawing arm leaves bit 7 set. `$0F01,X` is the drain's own byte: the host writes nothing
       // there. anim_drain_cad9.md.
-      if (CtSceneFrameLegsOn() && i != fm->pObj && !(CtSceneMem7E(fm->f.vm)[0x1B00 + i * 2] & 0x80)) { actorAf[i] = -1; continue; }   // (THE DRAW GATE)
+      if (CtSceneFrameLegsOn() && i != fm->pObj && !(CtSceneMem7E(fm->f.vm)[0x1B00 + i * 2] & 0x80)) { fm->actorAf[i] = -1; continue; }   // (THE DRAW GATE)
       if (CtSceneFrameLegsOn() && i != fm->pObj) {
         uint8_t f01 = CtSceneMem7E(fm->f.vm)[0x0F01 + i * 2];
-        if (f01 == 0xFF && CtAnimShownFrame(i) != 0xFF) { actorAf[i] = CtAnimShownFrame(i); continue; }   // the template on the screen
+        if (f01 == 0xFF && CtAnimShownFrame(i) != 0xFF) { fm->actorAf[i] = CtAnimShownFrame(i); continue; }   // the template on the screen
         if (f01 != 0xFF) {
           // A sprite staged over several drain visits shows its new frame when the LAST one writes the template and
           // queues the tiles, not at the commit: class 1 commits `$0F01,X` in pass 1 (C0/D28A, `$1B00,X` -> 1) and
@@ -13245,47 +13202,22 @@ int main(int argc, char** argv) {
           uint8_t ashown = CtAnimShownFrame(i);
           if (ashown != 0xFF && am7[0x1780 + i * 2] != 3 &&
               ((acls == 1 && apass == 1) || (acls == 2 && (apass == 1 || apass == 2)))) f01 = ashown;   // (THE TEMPLATE'S FRAME)
-          actorAf[i] = f01; continue;
+          fm->actorAf[i] = f01; continue;
         }
       }
       int am, ai, ail, alp, ast;
       int agen = CtSceneActorAnim(fm->f.vm, i, &am, &ai, &ail, &alp, &ast);
       uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
       int done = 0;
-      actorAf[i] = animTickActor(&fm->animPlay[i], an, al, am, ai, ail, alp, ast, agen, mv,
+      fm->actorAf[i] = animTickActor(&fm->animPlay[i], an, al, am, ai, ail, alp, ast, agen, mv,
                                  0, CtSceneActorMoveAnim(fm->f.vm, i), fa, &done);   // NPCs never run
       if (done) CtSceneAnimFinished(fm->f.vm, i);
       // $0F01,X mirror: the ROM's render pipeline writes each object's current OAM assembly frame
       // to $0F01,X every frame; the battle staging (C0/0557 +4 'prio') reads it. Maintain it in the
       // $7E image so the consumer reads the live pose as the ROM does.
-      if (i != fm->pObj && !CtSceneFrameLegsOn()) CtSceneMem7E(fm->f.vm)[0x0F01 + i * 2] = (uint8_t)actorAf[i];   // (NOT UNDER THE LEGS)
+      if (i != fm->pObj && !CtSceneFrameLegsOn()) CtSceneMem7E(fm->f.vm)[0x0F01 + i * 2] = (uint8_t)fm->actorAf[i];   // (NOT UNDER THE LEGS)
     }
-    for (int i = 0; i < fm->nact && fm->n < 78; i++) {
-      if (dbg.noNpc) break;                              // probe: hide all NPC sprites
-      if (dbg.hideObj && i == atoi(dbg.hideObj)) continue;  // probe: hide one obj
-      if (i == fm->pObj) continue;                           // the lead PC = the host's player (drawn separately at
-      if (actorAf[i] < 0) continue;                      // the draw gate's SEC (above): not on the screen
-      int pl, sp, ax, ay, fa;                            // px/py; drawing it here too would show it twice)
-      CtSceneActor(fm->f.vm, i, &pl, &sp, &ax, &ay, &fa);
-      int pv = CtSceneActorPrio(fm->f.vm, i);                // 0x8E fixed prio 0/1 on both halves:
-      // An occluder is an ordinary OBJ that loses to the BG and keeps its place in the OAM order: a $0F80 prio-0/1 sprite
-      // blanks a sprite pixel only where it is in front of it, so it cuts at its own turn in the draw list. The test reads
-      // the stored pair $0C00,X / $0C01,X as the anim drain does (C0/CD47..), both below priority 2, and not class 3 (a
-      // fixed 2, C0/E4D1). An object with only one such half is drawn below and drawSprite stencils that half's units.
-      // field_obj_priority_pair.md.
-      const uint8_t* w7o = CtSceneMem7E(fm->f.vm);
-      uint32_t ol = 0; const uint8_t* ob = pl ? CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)sp, &ol) : NULL;
-      if (pl && ((w7o[0x0C00 + i * 2] >> 4) & 3) < 2 && ((w7o[0x0C01 + i * 2] >> 4) & 3) < 2
-          && !(ob && ol > 0 && (ob[0] & 3) == 3)) {    // placed only -- a
-        if (dbg.stenDbg) fprintf(stderr, "[sten] obj%d spr=%d at(%d,%d) prio=%02X layer=%d\n", i, sp, ax, ay, pv, fieldPrioLayer(pv));
-        fm->order[fm->n] = i; fm->oy[fm->n] = ay; fm->lay[fm->n] = fieldPrioLayer(pv); fm->sten[fm->n] = 1; fm->n++; fm->nSten++;
-        continue;                                        // a see-through-to-the-map stencil
-      }                                                  // (the intro blanket over sleeping Crono)
-      // `pl` is already the ROM's camera-window test: $0F00,X, the latch C0/A810 maintains through C0/A88D (C0/A947 for
-      // class 7); the draw-list gate C0/B127 runs the same four compares ($C3 = $1D0A-4, $C4 = $1D0C+4, $C5 = $1D0E, $C6 =
-      // $1D10+5, against the object's tile doubled). In pixels: camX-32..camX+CAMW+31 and camY-16..camY+CAMH+47.
-      if (pl) { fm->order[fm->n] = i; fm->oy[fm->n] = ay; fm->lay[fm->n] = fieldPrioLayer(pv); fm->sten[fm->n] = 0; fm->n++; }
-    }
+    fieldSpriteOrder(fm);   // the actors' OAM order pass (moved out of main() unchanged, D8)
     // The player (lead PC) is drawn unless a script hides him (op 0x91; CtSceneActorHidden, not placed: scene 1's sleeping
     // Crono is drawn at px/py while its VM proxy obj2 is unplaced). A scene with no PC loaded ($0197 = 0x80: the LOADMON
     // cutscene maps 92 and 240, scenes 0, 11, 82) draws no player. The gate carries no object-count term: scene 0, the
@@ -13374,7 +13306,7 @@ int main(int argc, char** argv) {
         int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
         uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
         int af = an ? animTickActor(&sidePlay[o], an, al, am, ai, ail, alp, ast, agen, CtSceneActorMoving(fm->f.vm, o), 0,
-                                    CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : (actorAf[o] < 0 ? 0 : actorAf[o]);        g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
+                                    CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : (fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);        g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
         drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, sp, af, sx, sy, fm->front, tf, bf, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL);
         sideShown[o] = 1;
       }
@@ -13419,225 +13351,7 @@ int main(int argc, char** argv) {
     //  reports -- and plots nothing; fieldOamDraw draws the OAM mirror after it.)
     fm->oamPass = fieldOamRenderOn() && fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn();
     g_drawSpriteOff = fm->oamPass;
-    for (int i = 0; !fm->battleCompose && i < fm->n; i++) {
-      if (fm->sten[i] && fm->oamPass) { if (!fm->winOn) continue; }
-      else if (fm->sten[i]) {                                // a $0F80 prio-0/1 occluder, cutting at its
-        // own turn in the OAM order: its low index wins the overlap against everything painted
-        // before it, and its priority 0/1 then loses to the opaque room BG, so the net effect is a
-        // stencil back to the map (sleeping Crono's body under the blanket). Sprites drawn after it
-        // are in front of it and paint over the hole. The order alone decides; it is the ROM's.
-        int o = fm->order[i], pl, sp, ax, ay, fa;
-        CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-        int occTag = CtMotSprite(fm->mot, o, ax, ay);        // (its stencil is the map's colour, the occluder's place in depth)
-        uint32_t sl2 = 0;
-        const uint8_t* sb2 = pl ? CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)sp, &sl2) : NULL;
-        int sbx[4];
-        if (sb2 && CtComposeSpriteBox(sb2, sl2, actorAf[o], fm->sidx, fm->spal, sbx))
-          for (int y = sbx[1]; y <= sbx[3]; y++)
-            for (int x = sbx[0]; x <= sbx[2]; x++) {
-              if (!fm->sidx[y * CT_SPR_W + x]) continue;
-              const char* sdy = dbg.stenDy; const char* sdx = dbg.stenDx;
-              int px2 = ax - fm->camx - CT_SPR_OX + x + (sdx ? atoi(sdx) : 0);
-              int py2 = ay - fm->camy - CT_SPR_OY + y + (sdy ? atoi(sdy) : 1);   // SNES OBJ renders 1 scanline
-              if (px2 < 0 || px2 >= fm->cw || py2 < 0 || py2 >= fm->ch) continue;    // below OAM y; clip to the
-              if (fm->winOn && bgWinAt(px2, py2)) { fm->occlWin++; continue; }       // map region (cw/ch), so a room smaller
-              fm->occlCut++;                                                     // than the
-              size_t bo = fieldBaseAt(&fm->f, fm->camx + px2, fm->camy + py2);          // screen is not read OOB
-              if (dbg.stenViz) { uint8_t* dd = fm->fb + ((size_t)py2 * g_fw + px2) * 3;
-                dd[0] = 255; dd[1] = 0; dd[2] = 255; }
-              else memcpy(fm->fb + ((size_t)py2 * g_fw + px2) * 3, (bgWinPart(px2, py2, fm->f.W, fm->f.H) ? g_bgWinPic : fm->f.base) + bo * 3, 3);
-              fm->front[(size_t)py2 * g_fw + px2] = 0;
-              CtMotTag(fm->mot, px2, py2, occTag ? occTag : CtMotMapOwner(fm->motCov ? fm->motCov[bo] : 1, 0));
-              CtMotSpriteHole(fm->mot, px2, py2, occTag);
-            }
-        // An occluder only loses where BG1/BG2 are on screen, and a window can take them off it. The field's layer order is
-        // mode 1 with BG3's priority bit (BGMODE 09, C0/EA7D): BG3.1, OBJ3, BG1.1, BG2.1, OBJ2, BG1.0, BG2.0, OBJ1, BG3.0,
-        // OBJ0, backdrop; a layer a window masks off a pixel is not in the list (the Telepod iris: W12SEL=0x22). So the
-        // pixels the BG still owns are stencilled above and the ones the window took are drawn, through the ordinary sprite
-        // path and its clip. field_iris_window.md.
-        if (!fm->winOn) continue;
-      }
-      if (fm->order[i] < 0) {                                // player (Crono, sprite 0). Scripted
-        // anims targeted at PC1 (party-call ops 0x05-07 -> obj 1) override idle/walk: the
-        // raise-arms when opening the curtain etc. Facing follows the script while active.
-        // Player field anim mode (the lead's $1680): the collision clamp C0/8A6D never touches the anim state, and the
-        // phase advance C0/C98A cycles on the class $1100 + timer $1601. Modes: 0 idle, 1 walk (C0/5614; a walk into a wall
-        // keeps the cycle), 6 run ($00F8 bit 1, moving), 0x17 the run-into-wall head-shake (C0/A246), 0x21 the idle blink
-        // (C0/A1F7). Mode 1 below plays the chosen anim by index. player_anim_9e84.md.
-        int am = 0, ai = 0, ail = 0, alp = 0, ast = 0, agen = 0, pfa = fm->pfac, pmv = (fm->dx != 0 || fm->dy != 0);
-        // Use the script's anim for the lead PC whenever control is locked. The ROM's rule is $011F alone: the player
-        // controller (C0/8833) drives the lead's $1680 only when control is active, so while locked the script's last-set
-        // anim mode/frame holds, even between script beats; unlocking (E3 01) hands it back to the controller.
-        if (fm->f.vm && fm->ctlLocked && CtSceneActorCount(fm->f.vm) > 1) {
-          agen = CtSceneActorAnim(fm->f.vm, fm->pObj, &am, &ai, &ail, &alp, &ast);
-          if (am != 0) { int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, fm->pObj, &pl, &sp, &ax, &ay, &fa); pfa = fa; }
-          if (CtSceneActorMoving(fm->f.vm, fm->pObj) && !CtSceneActorVecMove(fm->f.vm, fm->pObj)) pmv = 1;  // scripted walk
-          // (a vector slide -- op 0x9C/0x9D, the bell-bob -- keeps the idle pose: no walk cycle)
-        } else {                                          // free-roam player: pick the ROM anim mode
-          // C0/9E84's first arm (9E88-9EA3), the tile-mode override (field_ladder_anim.md): `$1D34` is the tile
-          // side-channel of the collision commit (C0/9D6A; C0/9BDD sets 4 for collision shape 30, the ladder; C0/9D8C ORs
-          // in 08 for a conveyor). Ladder with vertical intent ($1D2D) -> A254, anim mode $1B; without, 9EA4 zeroes $1681,Y
-          // / $1601,Y and leaves $1680. The conveyor arm (`INC $E5`, 9E91) is not reachable in this host: $1D34 never gets
-          // bit 3 (an asset gap).
-          int d34 = g_collRam[0x1D34];                    // 9E88 LDA $1D34 / 9E8B BEQ ->9EAF
-          int pwant;
-          if (d34 & 0x04) {                               // 9E8D BIT #04 / 9E8F BNE ->9E95
-            if (g_collRam[0x1D2D] == 0) {                 // 9E95 LDA $1D2D / 9E98 BEQ ->9EA4
-              pwant = fm->pAnimMode;                          // 9EA4: the mode is not written at all...
-              fm->pPlay.frame = 0; fm->pPlay.delay = 0;           //   ...only $1681,Y / $1601,Y are zeroed
-            } else pwant = 0x1B;                          // 9EA1 BRL ->A254, k = $1B (ladder climb)
-          } else
-          pwant = (fm->dx || fm->dy) ? (fm->prun ? (fm->moved ? 6 : 0x17) : 1)   // run: moving->run / blocked->headshake; walk->walk
-                             : (fm->pBlink ? 0x21 : 0);               // idle -> blink after the random timer
-          fm->pAnimMode = pwant;                              // the $1680 the 9EA4 arm holds on to
-          am = 1; ai = pwant;                             // mode 1 = play anim `ai` directly (real frames+delays)
-          // C0/5614: the controller stamps the lead's $1680 anim mode every free-roam frame, so a stale script
-          // shape (op 0xAC) the lead still holds cannot resurface when control re-locks. Idle = 0 matches
-          // C0/5667/569C ($1680 := 0).
-          if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) CtSceneSetActorAnim(fm->f.vm, fm->pObj, 0, 0);
-        }
-        // The sleeping player draws as his animated sprite (the toss anim AA 17); the blanket/headboard BG hides his body
-        // through foreground priority (BG1/BG2 prio-1 tiles over OBJ-priority-2 sprites). No display override.
-        // The lead is the object $0197 names: drawn with the graphics its own character's load put in its record (the sheet
-        // of $1101,X), not with Crono's.
-        int leadSpr = 0;
-        if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1 && fm->pObj >= 0) {
-          int q0, q1 = -1, q2, q3, q4;
-          CtSceneActor(fm->f.vm, fm->pObj, &q0, &q1, &q2, &q3, &q4);
-          if (q1 >= 0) leadSpr = q1;
-        }
-        uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)leadSpr, &al);
-        int done = 0;
-        int pma = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorMoveAnim(fm->f.vm, fm->pObj) : 0;
-        int af = animTickActor(&fm->pPlay, an, al, am, ai, ail, alp, ast, agen, pmv, fm->prun, pma, pfa, &done);
-        // The lead is drawn from $0F01,X, like every object: the drain's commit C0:CC17 writes the lead's $0F01,X as it
-        // writes an NPC's. pPlay still runs: its `done` is the lead's anime-once completion. $FF = CAD9's "no frame yet".
-        if (CtSceneFrameLegsOn() && fm->f.vm) {
-          const uint8_t* m7 = CtSceneMem7E(fm->f.vm);
-          if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];
-        }
-        // The lead's $0F01 after a battle. Only the drain changes $0F01,X afterwards (C0/CBDC commits a frame when the
-        // lookup differs, C0/CC04 `CMP $0F01,X / BNE`), and the battle's epilogue writes it directly (C0/08CB, the
-        // fight's last pose; seeded at the ack) with the anim timer zeroed (C0/08FA STZ $1601). So that pose stays until
-        // the drain commits another frame, or the lead's own anim moves (the player-controlled walk, whose state pPlay owns).
-        if (fm->pLeadHold) {
-          int dr = fm->f.vm ? CtSceneMem7E(fm->f.vm)[0x0F01 + fm->pObj * 2] : fm->pLeadShown;
-          if (fm->pLeadHoldAf < 0) fm->pLeadHoldAf = af;
-          if (dr != fm->pLeadShown || af != fm->pLeadHoldAf) fm->pLeadHold = 0;
-          else af = fm->pLeadShown;
-        }
-        fm->pLastAf = af;                                     // the selftest's player-anim signature
-        if (done && fm->f.vm) CtSceneAnimFinished(fm->f.vm, fm->pObj);
-        if (fm->f.vm && !fm->pLeadHold) CtSceneMem7E(fm->f.vm)[0x0F01 + fm->pObj * 2] = (uint8_t)af;   // the lead's $0F01,X mirror (see actor loop)
-        if (dbg.pdbg)
-          fprintf(stderr, "[p f%d] scr=%d am=%d ai=%d agen=%d pfa=%d af=%d ctlLocked=%d nSten=%d\n", fm->frameNo,
-                  fm->f.vm ? CtSceneActorScripted(fm->f.vm, fm->pObj) : -1, am, ai, agen, pfa, af, fm->ctlLocked, fm->nSten);
-        // Foot tile for priority = the high byte of the lead's own $1880 (py = word/16, the word the collision
-        // probes): pressed against a solid foreground tile from above, the stored $1881 is T-1 (sub $FF), so the
-        // sprite keeps tile T-1's behind priority and draws behind it, not on top.
-        int footY = (int)fm->py;
-        // The lead's OAM priority is its stored pair, $0C00/$0C01,X, as the OAM builder reads it (C0/CE84 / CE8F;
-        // src/oam.c). Writers: the loader (C0/453B), op 0x8E (C0/4C74), the placement ops (C0/4B98..), C0/9DC3 at the load,
-        // the step commit C0/9D62, the mover's tile change (C0/ADB6) and the restores (C0/A2BD). Priority 3 ($30) = in
-        // front of the BG priority-1 foreground; below it, behind. field_obj_priority_pair.md.
-        int tf, bf, tp, bp;                               // tp/bp = the OBJ priority 0-3 of each byte
-        { const uint8_t* w7 = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
-          if (w7 && CtSceneActorCount(fm->f.vm) > 1) { tp = (w7[0x0C00 + fm->pObj * 2] >> 4) & 3; bp = (w7[0x0C01 + fm->pObj * 2] >> 4) & 3;
-            // ...as the lead's template took them, like every object's below (move.c CtAnimShownPrio): the step commit's
-            // store (C0/9D62) is on the screen only from his next template. field_obj_priority_pair.md.
-            { uint8_t lp0, lp1;
-              if (CtSceneFrameLegsOn() && CtAnimShownPrio(fm->pObj, &lp0, &lp1)) { tp = (lp0 >> 4) & 3; bp = (lp1 >> 4) & 3; } } }   // (THE LEAD'S TEMPLATE TOO)
-          else { footPrio(&fm->f.C, (int)fm->px, footY, &tf, &bf); tp = tf ? 3 : 2; bp = bf ? 3 : 2; }
-          tf = tp == 3; bf = bp == 3; }
-        // The step commit's rule (C0/9B41: $0C00/$0C01 = 0x20 | (footTileBit << 4)): base priority 2, behind the
-        // priority-1 room foreground, promoted to 3 only by a front foot tile. Through the bed intro the pair stays
-        // 0x20, so the bed frame cuts Crono's legs while the blanket sprite (the stencil pass) hides his upper body.
-        if (dbg.pdbg) fprintf(stderr, "  player pos(%d,%d) footY=%d foottile=(%d,%d) tf=%d bf=%d\n",
-                                       (int)fm->px, (int)fm->py, footY, (int)fm->px / 16, footY / 16, tf, bf);
-        // The lead PC is drawn here, not in the actor loop, so it also needs the lead's own op-0x88 effects and
-        // the window clip the actor loop applies (e.g. the scene-8 gate-entry warp, obj3 fn11 `88 20 1E 08`,
-        // cycles Crono's own palette, and the closing gate clips him).
-        int prstart = 0, prspan = 0, prphase = 0;
-        int prot = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorPalRot(fm->f.vm, fm->pObj, &prstart, &prspan, &prphase) : 0;
-        int pbstart = 0; uint16_t pbbgr[16];
-        int pbn = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorPalBlob(fm->f.vm, fm->pObj, &pbstart, pbbgr) : 0;
-        // The lead PC is not exempt from his own priority pair: the ROM parks the PC at OBJ priority 0 and lets the window
-        // decide (around the Telepod: $0F80 = 00, pair 00/00; the script promotes him to $0F80 33, pair 30/30 after). The
-        // pair is read per unit: drawSprite stencils a priority-0/1 pixel back to the map wherever the window has not taken
-        // BG1/BG2 off it. pOccl is the trace's "both halves".
-        int pPv = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorPrio(fm->f.vm, fm->pObj) : 0x80;
-        int pOccl = tp < 2 && bp < 2;
-        CtStencilSrc pStenSrc = { fm->f.base, fm->f.W, fm->f.H, fm->camx, fm->camy, fm->cw, fm->ch, NULL };
-        const uint8_t* pShadow = NULL;                     // the lead's OBJ palette slot row ($0F81,X >> 1)
-        if (fm->f.vm && fm->pObj >= 0) { const uint8_t* m7e = CtSceneMem7E(fm->f.vm);
-          pShadow = g_fieldCgram + 0x100 + ((m7e[0x0F81 + fm->pObj * 2] >> 1) & 7) * 32; }   // (the uploaded rows, C0/712E)
-        if (fm->f.vm && fm->pObj >= 0) g_bObjPalCur = (CtSceneMem7E(fm->f.vm)[0x0F81 + fm->pObj * 2] >> 1) & 7;   // its OAM palette
-        g_motOwn = CtMotSprite(fm->mot, fm->pObj, (int)fm->px, (int)fm->py);
-        // A frame whose main loop stops in a sound upload never reaches its integrate (the lead's `$1800/$1880 +=
-        // velocity`, C0/AAFD from C0/A810 at C0/00D3, comes after the event pass a script's `JSL C7/0004` holds). The
-        // host's (px, py) took the step on the first frame and the VM commits it on the resume, so the picture is drawn
-        // from the words.
-        double dpx = fm->px, dpy = fm->py;
-        if (fm->f.vm && fm->pObj >= 0 && CtSceneMainLoopParked(fm->f.vm) && CtSceneActorCount(fm->f.vm) > 1) {
-          const uint8_t* lw = CtSceneMem7E(fm->f.vm);
-          dpx = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
-          dpy = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0;
-        }
-        int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,
-                   prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,
-                   0, fm->pmask, pShadow, &pStenSrc);
-        g_bObjPalCur = -1;
-        // CT_ACTDBG: the lead PC's own depth answer, printed only when it changes: the byte, whether
-        // that makes him an occluder, whether a window is open, and whether he ended up on screen.
-        { static int lastPv = -1, lastOccl = -1, lastWin = -1, lastVis = -1;
-          int win = fm->winOn, vis = pnp > 0;
-          if (dbg.actDbg && (pPv != lastPv || pOccl != lastOccl || win != lastWin || vis != lastVis)) {
-            fprintf(stderr, "[pcprio f%d] $0F80=%02X occl=%d win=%d vis=%d\n", fm->frameNo, pPv & 0xFF, pOccl, win, vis);
-            lastPv = pPv; lastOccl = pOccl; lastWin = win; lastVis = vis;
-          } }
-        // (post-control the player walks behind room foreground tiles normally, via footPrio)
-      } else {
-        int o = fm->order[i], pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-        int pv = CtSceneActorPrio(fm->f.vm, o), tf, bf;
-        // The op-0x8E byte is the auto switch: $0F80 bit 7 chooses what fills $0C00/$0C01 in the three routines that write
-        // the pair (C0/4C74 the op, C0/4C42 the loader's re-derive, C0/AD90 + C0/ADFA the mover's). Set -> auto, the foot
-        // tile's prop bit 6 (C0/4C8B-4CA8: 0x20 | (prop & 0x40) >> 2); clear -> fixed: $0C01 (bottom) = pv & 0x30, $0C00
-        // (top) = (pv << 4) & 0x30 (C0/4CB7-4CC8, C0/ADD7-ADE8). The render reads the stored pair, since other writers
-        // (C0/9DC3, the restores) can change it after these. field_obj_priority_pair.md.
-        int tp, bp;                                            // each byte's OBJ priority 0-3 (drawSprite, per unit)
-        { const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
-          tp = (w7[0x0C00 + o * 2] >> 4) & 3;                     // $0C00, the top half
-          bp = (w7[0x0C01 + o * 2] >> 4) & 3;                     // $0C01, the bottom half
-          // ...as the object's template took them: the pieces' attributes are the template's (C0/CD47..), so a pair the
-          // mover changed since is on the screen only from the next template (move.c CtAnimShownPrio).
-          { uint8_t tp0, tp1;
-            if (CtSceneFrameLegsOn() && CtAnimShownPrio(o, &tp0, &tp1)) { tp = (tp0 >> 4) & 3; bp = (tp1 >> 4) & 3; } }   // (THE TEMPLATE'S PRIORITY)
-          tf = tp == 3; bf = bp == 3; }
-        int rstart = 0, rspan = 0, rphase = 0;                 // op-0x88 palette rotation (the Telepod swirl)
-        int rot = CtSceneActorPalRot(fm->f.vm, o, &rstart, &rspan, &rphase);
-        int bstart = 0; uint16_t bbgr[16];                     // op-0x88 blob (the contour ring)
-        int bn = CtSceneActorPalBlob(fm->f.vm, o, &bstart, bbgr);
-        if (dbg.drawDbg)
-          fprintf(stderr, "[draw f%d] obj%d spr=%d af=%d at(%d,%d) foot(%d,%d) prio=%02X mode=%02X topF=%d botF=%d layer=%d solid=%d rot=%d/%d/%d blob=%d@%d\n",
-                  fm->frameNo, o, sp, actorAf[o], ax, ay, ax/16, ay/16, pv, CtSceneActorMode(fm->f.vm, o) & 0xFF, tf, bf, fieldPrioLayer(pv), CtSceneActorSolid(fm->f.vm, o), rstart, rspan, rphase, bn, bstart);
-        // A PC revealed inside the gate shares the gate's priority through $0F80/$0C00/$0C01: the draw list reads it
-        // (a fixed prio-0/1 object is an occluder), and an occluder carries the window clip through `sten[i]`.
-        const uint8_t* aShadow = NULL;                     // the object's OBJ palette slot row ($0F81,X >> 1)
-        { const uint8_t* m7e = CtSceneMem7E(fm->f.vm);
-          aShadow = g_fieldCgram + 0x100 + ((m7e[0x0F81 + o * 2] >> 1) & 7) * 32; }
-        g_bObjPalCur = (CtSceneMem7E(fm->f.vm)[0x0F81 + o * 2] >> 1) & 7;   // its OAM palette (the colour window's math)
-        // A whole-object occluder (sten[i]) was already stencilled above and draws only inside the window here; any
-        // other object may still carry a priority-0/1 unit, which drawSprite stencils itself from the same map.
-        CtStencilSrc aStenSrc = { fm->f.base, fm->f.W, fm->f.H, fm->camx, fm->camy, fm->cw, fm->ch, NULL };
-        g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
-        int np = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, sp, actorAf[o], ax - fm->camx, ay - fm->camy, fm->front, tp, bp,
-                   rot ? rstart : 0, rot ? rspan : 0, rphase, bstart, bn, bbgr,
-                   (fm->winOn && (fm->sten[i] || CtSceneActorColorGated(fm->f.vm, o))) ? fm->winOn : 0, NULL, aShadow,
-                   fm->sten[i] ? NULL : &aStenSrc);
-        g_bObjPalCur = -1;
-        if (fm->sten[i]) fm->occlDrawn += np;
-      }
-    }
+    fieldSpriteGather(fm);   // the frame's sprite gather (moved out of main() unchanged, D8)
     g_drawSpriteOff = 0;
     if (fm->oamPass) {                                       // (stage 2) the OAM mirror, over the same BG and masks
       CtStencilSrc oStenSrc = { fm->f.base, fm->f.W, fm->f.H, fm->camx, fm->camy, fm->cw, fm->ch, NULL };
@@ -14190,6 +13904,311 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// main()'s frame loop, the block under `for (int i = 0; i < fm->nact && fm->n < 78; i++)`: moved out unchanged (D8).
+static void fieldSpriteOrder(FieldMain* fm) {
+  for (int i = 0; i < fm->nact && fm->n < 78; i++) {
+    if (dbg.noNpc) break;                              // probe: hide all NPC sprites
+    if (dbg.hideObj && i == atoi(dbg.hideObj)) continue;  // probe: hide one obj
+    if (i == fm->pObj) continue;                           // the lead PC = the host's player (drawn separately at
+    if (fm->actorAf[i] < 0) continue;                      // the draw gate's SEC (above): not on the screen
+    int pl, sp, ax, ay, fa;                            // px/py; drawing it here too would show it twice)
+    CtSceneActor(fm->f.vm, i, &pl, &sp, &ax, &ay, &fa);
+    int pv = CtSceneActorPrio(fm->f.vm, i);                // 0x8E fixed prio 0/1 on both halves:
+    // An occluder is an ordinary OBJ that loses to the BG and keeps its place in the OAM order: a $0F80 prio-0/1 sprite
+    // blanks a sprite pixel only where it is in front of it, so it cuts at its own turn in the draw list. The test reads
+    // the stored pair $0C00,X / $0C01,X as the anim drain does (C0/CD47..), both below priority 2, and not class 3 (a
+    // fixed 2, C0/E4D1). An object with only one such half is drawn below and drawSprite stencils that half's units.
+    // field_obj_priority_pair.md.
+    const uint8_t* w7o = CtSceneMem7E(fm->f.vm);
+    uint32_t ol = 0; const uint8_t* ob = pl ? CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)sp, &ol) : NULL;
+    if (pl && ((w7o[0x0C00 + i * 2] >> 4) & 3) < 2 && ((w7o[0x0C01 + i * 2] >> 4) & 3) < 2
+        && !(ob && ol > 0 && (ob[0] & 3) == 3)) {    // placed only -- a
+      if (dbg.stenDbg) fprintf(stderr, "[sten] obj%d spr=%d at(%d,%d) prio=%02X layer=%d\n", i, sp, ax, ay, pv, fieldPrioLayer(pv));
+      fm->order[fm->n] = i; fm->oy[fm->n] = ay; fm->lay[fm->n] = fieldPrioLayer(pv); fm->sten[fm->n] = 1; fm->n++; fm->nSten++;
+      continue;                                        // a see-through-to-the-map stencil
+    }                                                  // (the intro blanket over sleeping Crono)
+    // `pl` is already the ROM's camera-window test: $0F00,X, the latch C0/A810 maintains through C0/A88D (C0/A947 for
+    // class 7); the draw-list gate C0/B127 runs the same four compares ($C3 = $1D0A-4, $C4 = $1D0C+4, $C5 = $1D0E, $C6 =
+    // $1D10+5, against the object's tile doubled). In pixels: camX-32..camX+CAMW+31 and camY-16..camY+CAMH+47.
+    if (pl) { fm->order[fm->n] = i; fm->oy[fm->n] = ay; fm->lay[fm->n] = fieldPrioLayer(pv); fm->sten[fm->n] = 0; fm->n++; }
+  }
+}
+
+// main()'s frame loop, the block under `if (CtScenePollLocChange(fm->f.vm, &lc, &lx, &ly, &lf, &lst))`: moved out unchanged (D8).
+static void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst) {
+  costSig("loc", fm->frameNo, lc & 0x1FF);
+  if (getenv("CT_EXITDBG")) { const uint8_t* cw = CtWramSys(fieldWram());   // the words C0/0C9A left (after the tick)
+    fprintf(stderr, "exitcommit: f%d $0100=%02X%02X $0105=%02X%02X $0107=%02X $0108=%02X $0109=%02X\n", fm->frameNo,
+            cw[0x101], cw[0x100], cw[0x106], cw[0x105], cw[0x107], cw[0x108], cw[0x109]); }
+  if (lc >= 0x1F0 && !(fm->newGame && dbg.ngSkip && !fm->ngIntroDone)) {   // op-0xE0 to loc >= 0x1F0 is an overworld
+    int destWorld = lc - 0x1F0;                              // entry (world = loc - 0x1F0, so 496 = world 0),
+    // Always reload, as the ROM's C2 loader runs on every overworld entry: worldInit unpacks the world into
+    // the host $7E/$7F, including the tilemap at $7E:5800..6FFF, and the battle module runs on that same image
+    // (stageAll writes the PC and enemy blocks at $5E2D..$63AC, inside the tilemap).
+    owDirtyHook();                                            // CT_OWDIRTY test fixture
+    fm->haveWorld = worldInit(&fm->assets, &fm->wd, destWorld);          // not a field ChangeLocation; applies to any
+                                                              // caller (e.g. the scene-18 boat-ride pay
+    if (fm->haveWorld) {                                         // `E0 F0 03 3F 28`)
+      fm->pendKind = 2;
+      if (fm->newGame && !fm->ngIntroDone) { fm->ngIntroDone = 1;              // the boot's one cinematic entry (see the decl)
+        fm->pendWX = 568; fm->pendWY = 564; fm->ngIntro = 1; fm->ngIntroT = 0;     // new-game: the scripted 1000 AD
+        // ...entered as every other world: at the op's tile (scene 0's `E0 F0 81 3F 38`), the cutscene's own
+        // objects from the world's bootstrap (owBootstrapObjects). The (568,564) above is the snapshot path's.
+        if (owBootstrapObjects()) { fm->pendWX = lx * 8; fm->pendWY = ly * 8; } }
+      else { fm->pendWX = lx * 8; fm->pendWY = ly * 8; fm->ngIntro = 0; }   // intro pan (568,564). Else: the arrival tile
+      if (fm->f.vm) { CtSceneGetFlags(fm->f.vm, fm->flagsBuf); fm->haveFlagsBuf = 1; }   // -> ow px. (A ferry pay is one of these:
+                                                                          // the world's bootstrap plays the ride.)
+      if (fm->selftest) printf("overworld entry: scene %d -> world %d at (%d,%d) ngIntro=%d f%d\n",   // (lx*8,ly*8)
+                           fm->scene, destWorld, fm->pendWX, fm->pendWY, fm->ngIntro, fm->frameNo);
+      fm->fade = 1;
+    }
+  } else {
+    if (fm->newGame && lc >= 0x1F0) { fm->ngIntroDone = 1; lc = 2; lx = 8; ly = 8; lf = 1; }  // new-game shortcut: scene 0's op-0xE0
+                                                    // (consumes the same one-shot; the skip replaces the pan)
+                                                    // stages loc 496 (the 1000 A.D. overworld intro pan);
+                                                    // skip that C2 cinematic (498->271 router) and drop the
+                                                    // player into the bedroom (loc 2, tile 8,8), the
+                                                    // post-cinematic playable state. Flags carry.
+    fm->pendKind = 1;                                   // the committed field location: loaded at
+    fm->pendDest = lc;                                  // black, as every committed change is.
+    // Arrival placement = C0/42B8-430F, the lead PC's slot-0 arm of the location loader: the tile is the high byte of
+    // $1801/$1881 and the low byte comes from $0104 (C0/42EA BIT #08 -> $1880 = $7F else $FF; C0/42FC BIT #04 ->
+    // $1800 = $00 else $80). (px, py) = the words / 16. changeloc_arrival_subtile.md.
+    { const uint8_t* w7e = CtWramSys(fieldWram()); int la = w7e[0x0104];
+      fm->pendX = (lx * 256 + ((la & 0x04) ? 0x00 : 0x80)) / 16.0;
+      fm->pendY = (ly * 256 + ((la & 0x08) ? 0x7F : 0xFF)) / 16.0;
+      fm->pendTileX = lx; fm->pendTileY = ly; }
+    fm->pendFac = lf;
+    fm->pendHasFlags = 1; CtSceneGetFlags(fm->f.vm, fm->pendFlags);         // carry the story flags (storyline 10)
+    if (fm->selftest) printf("changeloc: scene %d -> %d at f%d tile(%d,%d) fac%d style%d\n",
+                         fm->scene, fm->pendDest, fm->frameNo, lx, ly, lf, lst);
+    fm->fade = 1;
+  }
+}
+
+// main()'s frame loop, the block under `for (int i = 0; !fm->battleCompose && i < fm->n; i++)`: moved out unchanged (D8).
+static void fieldSpriteGather(FieldMain* fm) {
+  for (int i = 0; !fm->battleCompose && i < fm->n; i++) {
+    if (fm->sten[i] && fm->oamPass) { if (!fm->winOn) continue; }
+    else if (fm->sten[i]) {                                // a $0F80 prio-0/1 occluder, cutting at its
+      // own turn in the OAM order: its low index wins the overlap against everything painted
+      // before it, and its priority 0/1 then loses to the opaque room BG, so the net effect is a
+      // stencil back to the map (sleeping Crono's body under the blanket). Sprites drawn after it
+      // are in front of it and paint over the hole. The order alone decides; it is the ROM's.
+      int o = fm->order[i], pl, sp, ax, ay, fa;
+      CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+      int occTag = CtMotSprite(fm->mot, o, ax, ay);        // (its stencil is the map's colour, the occluder's place in depth)
+      uint32_t sl2 = 0;
+      const uint8_t* sb2 = pl ? CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)sp, &sl2) : NULL;
+      int sbx[4];
+      if (sb2 && CtComposeSpriteBox(sb2, sl2, fm->actorAf[o], fm->sidx, fm->spal, sbx))
+        for (int y = sbx[1]; y <= sbx[3]; y++)
+          for (int x = sbx[0]; x <= sbx[2]; x++) {
+            if (!fm->sidx[y * CT_SPR_W + x]) continue;
+            const char* sdy = dbg.stenDy; const char* sdx = dbg.stenDx;
+            int px2 = ax - fm->camx - CT_SPR_OX + x + (sdx ? atoi(sdx) : 0);
+            int py2 = ay - fm->camy - CT_SPR_OY + y + (sdy ? atoi(sdy) : 1);   // SNES OBJ renders 1 scanline
+            if (px2 < 0 || px2 >= fm->cw || py2 < 0 || py2 >= fm->ch) continue;    // below OAM y; clip to the
+            if (fm->winOn && bgWinAt(px2, py2)) { fm->occlWin++; continue; }       // map region (cw/ch), so a room smaller
+            fm->occlCut++;                                                     // than the
+            size_t bo = fieldBaseAt(&fm->f, fm->camx + px2, fm->camy + py2);          // screen is not read OOB
+            if (dbg.stenViz) { uint8_t* dd = fm->fb + ((size_t)py2 * g_fw + px2) * 3;
+              dd[0] = 255; dd[1] = 0; dd[2] = 255; }
+            else memcpy(fm->fb + ((size_t)py2 * g_fw + px2) * 3, (bgWinPart(px2, py2, fm->f.W, fm->f.H) ? g_bgWinPic : fm->f.base) + bo * 3, 3);
+            fm->front[(size_t)py2 * g_fw + px2] = 0;
+            CtMotTag(fm->mot, px2, py2, occTag ? occTag : CtMotMapOwner(fm->motCov ? fm->motCov[bo] : 1, 0));
+            CtMotSpriteHole(fm->mot, px2, py2, occTag);
+          }
+      // An occluder only loses where BG1/BG2 are on screen, and a window can take them off it. The field's layer order is
+      // mode 1 with BG3's priority bit (BGMODE 09, C0/EA7D): BG3.1, OBJ3, BG1.1, BG2.1, OBJ2, BG1.0, BG2.0, OBJ1, BG3.0,
+      // OBJ0, backdrop; a layer a window masks off a pixel is not in the list (the Telepod iris: W12SEL=0x22). So the
+      // pixels the BG still owns are stencilled above and the ones the window took are drawn, through the ordinary sprite
+      // path and its clip. field_iris_window.md.
+      if (!fm->winOn) continue;
+    }
+    if (fm->order[i] < 0) {                                // player (Crono, sprite 0). Scripted
+      // anims targeted at PC1 (party-call ops 0x05-07 -> obj 1) override idle/walk: the
+      // raise-arms when opening the curtain etc. Facing follows the script while active.
+      // Player field anim mode (the lead's $1680): the collision clamp C0/8A6D never touches the anim state, and the
+      // phase advance C0/C98A cycles on the class $1100 + timer $1601. Modes: 0 idle, 1 walk (C0/5614; a walk into a wall
+      // keeps the cycle), 6 run ($00F8 bit 1, moving), 0x17 the run-into-wall head-shake (C0/A246), 0x21 the idle blink
+      // (C0/A1F7). Mode 1 below plays the chosen anim by index. player_anim_9e84.md.
+      int am = 0, ai = 0, ail = 0, alp = 0, ast = 0, agen = 0, pfa = fm->pfac, pmv = (fm->dx != 0 || fm->dy != 0);
+      // Use the script's anim for the lead PC whenever control is locked. The ROM's rule is $011F alone: the player
+      // controller (C0/8833) drives the lead's $1680 only when control is active, so while locked the script's last-set
+      // anim mode/frame holds, even between script beats; unlocking (E3 01) hands it back to the controller.
+      if (fm->f.vm && fm->ctlLocked && CtSceneActorCount(fm->f.vm) > 1) {
+        agen = CtSceneActorAnim(fm->f.vm, fm->pObj, &am, &ai, &ail, &alp, &ast);
+        if (am != 0) { int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, fm->pObj, &pl, &sp, &ax, &ay, &fa); pfa = fa; }
+        if (CtSceneActorMoving(fm->f.vm, fm->pObj) && !CtSceneActorVecMove(fm->f.vm, fm->pObj)) pmv = 1;  // scripted walk
+        // (a vector slide -- op 0x9C/0x9D, the bell-bob -- keeps the idle pose: no walk cycle)
+      } else {                                          // free-roam player: pick the ROM anim mode
+        // C0/9E84's first arm (9E88-9EA3), the tile-mode override (field_ladder_anim.md): `$1D34` is the tile
+        // side-channel of the collision commit (C0/9D6A; C0/9BDD sets 4 for collision shape 30, the ladder; C0/9D8C ORs
+        // in 08 for a conveyor). Ladder with vertical intent ($1D2D) -> A254, anim mode $1B; without, 9EA4 zeroes $1681,Y
+        // / $1601,Y and leaves $1680. The conveyor arm (`INC $E5`, 9E91) is not reachable in this host: $1D34 never gets
+        // bit 3 (an asset gap).
+        int d34 = g_collRam[0x1D34];                    // 9E88 LDA $1D34 / 9E8B BEQ ->9EAF
+        int pwant;
+        if (d34 & 0x04) {                               // 9E8D BIT #04 / 9E8F BNE ->9E95
+          if (g_collRam[0x1D2D] == 0) {                 // 9E95 LDA $1D2D / 9E98 BEQ ->9EA4
+            pwant = fm->pAnimMode;                          // 9EA4: the mode is not written at all...
+            fm->pPlay.frame = 0; fm->pPlay.delay = 0;           //   ...only $1681,Y / $1601,Y are zeroed
+          } else pwant = 0x1B;                          // 9EA1 BRL ->A254, k = $1B (ladder climb)
+        } else
+        pwant = (fm->dx || fm->dy) ? (fm->prun ? (fm->moved ? 6 : 0x17) : 1)   // run: moving->run / blocked->headshake; walk->walk
+                           : (fm->pBlink ? 0x21 : 0);               // idle -> blink after the random timer
+        fm->pAnimMode = pwant;                              // the $1680 the 9EA4 arm holds on to
+        am = 1; ai = pwant;                             // mode 1 = play anim `ai` directly (real frames+delays)
+        // C0/5614: the controller stamps the lead's $1680 anim mode every free-roam frame, so a stale script
+        // shape (op 0xAC) the lead still holds cannot resurface when control re-locks. Idle = 0 matches
+        // C0/5667/569C ($1680 := 0).
+        if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) CtSceneSetActorAnim(fm->f.vm, fm->pObj, 0, 0);
+      }
+      // The sleeping player draws as his animated sprite (the toss anim AA 17); the blanket/headboard BG hides his body
+      // through foreground priority (BG1/BG2 prio-1 tiles over OBJ-priority-2 sprites). No display override.
+      // The lead is the object $0197 names: drawn with the graphics its own character's load put in its record (the sheet
+      // of $1101,X), not with Crono's.
+      int leadSpr = 0;
+      if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1 && fm->pObj >= 0) {
+        int q0, q1 = -1, q2, q3, q4;
+        CtSceneActor(fm->f.vm, fm->pObj, &q0, &q1, &q2, &q3, &q4);
+        if (q1 >= 0) leadSpr = q1;
+      }
+      uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)leadSpr, &al);
+      int done = 0;
+      int pma = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorMoveAnim(fm->f.vm, fm->pObj) : 0;
+      int af = animTickActor(&fm->pPlay, an, al, am, ai, ail, alp, ast, agen, pmv, fm->prun, pma, pfa, &done);
+      // The lead is drawn from $0F01,X, like every object: the drain's commit C0:CC17 writes the lead's $0F01,X as it
+      // writes an NPC's. pPlay still runs: its `done` is the lead's anime-once completion. $FF = CAD9's "no frame yet".
+      if (CtSceneFrameLegsOn() && fm->f.vm) {
+        const uint8_t* m7 = CtSceneMem7E(fm->f.vm);
+        if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];
+      }
+      // The lead's $0F01 after a battle. Only the drain changes $0F01,X afterwards (C0/CBDC commits a frame when the
+      // lookup differs, C0/CC04 `CMP $0F01,X / BNE`), and the battle's epilogue writes it directly (C0/08CB, the
+      // fight's last pose; seeded at the ack) with the anim timer zeroed (C0/08FA STZ $1601). So that pose stays until
+      // the drain commits another frame, or the lead's own anim moves (the player-controlled walk, whose state pPlay owns).
+      if (fm->pLeadHold) {
+        int dr = fm->f.vm ? CtSceneMem7E(fm->f.vm)[0x0F01 + fm->pObj * 2] : fm->pLeadShown;
+        if (fm->pLeadHoldAf < 0) fm->pLeadHoldAf = af;
+        if (dr != fm->pLeadShown || af != fm->pLeadHoldAf) fm->pLeadHold = 0;
+        else af = fm->pLeadShown;
+      }
+      fm->pLastAf = af;                                     // the selftest's player-anim signature
+      if (done && fm->f.vm) CtSceneAnimFinished(fm->f.vm, fm->pObj);
+      if (fm->f.vm && !fm->pLeadHold) CtSceneMem7E(fm->f.vm)[0x0F01 + fm->pObj * 2] = (uint8_t)af;   // the lead's $0F01,X mirror (see actor loop)
+      if (dbg.pdbg)
+        fprintf(stderr, "[p f%d] scr=%d am=%d ai=%d agen=%d pfa=%d af=%d ctlLocked=%d nSten=%d\n", fm->frameNo,
+                fm->f.vm ? CtSceneActorScripted(fm->f.vm, fm->pObj) : -1, am, ai, agen, pfa, af, fm->ctlLocked, fm->nSten);
+      // Foot tile for priority = the high byte of the lead's own $1880 (py = word/16, the word the collision
+      // probes): pressed against a solid foreground tile from above, the stored $1881 is T-1 (sub $FF), so the
+      // sprite keeps tile T-1's behind priority and draws behind it, not on top.
+      int footY = (int)fm->py;
+      // The lead's OAM priority is its stored pair, $0C00/$0C01,X, as the OAM builder reads it (C0/CE84 / CE8F;
+      // src/oam.c). Writers: the loader (C0/453B), op 0x8E (C0/4C74), the placement ops (C0/4B98..), C0/9DC3 at the load,
+      // the step commit C0/9D62, the mover's tile change (C0/ADB6) and the restores (C0/A2BD). Priority 3 ($30) = in
+      // front of the BG priority-1 foreground; below it, behind. field_obj_priority_pair.md.
+      int tf, bf, tp, bp;                               // tp/bp = the OBJ priority 0-3 of each byte
+      { const uint8_t* w7 = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
+        if (w7 && CtSceneActorCount(fm->f.vm) > 1) { tp = (w7[0x0C00 + fm->pObj * 2] >> 4) & 3; bp = (w7[0x0C01 + fm->pObj * 2] >> 4) & 3;
+          // ...as the lead's template took them, like every object's below (move.c CtAnimShownPrio): the step commit's
+          // store (C0/9D62) is on the screen only from his next template. field_obj_priority_pair.md.
+          { uint8_t lp0, lp1;
+            if (CtSceneFrameLegsOn() && CtAnimShownPrio(fm->pObj, &lp0, &lp1)) { tp = (lp0 >> 4) & 3; bp = (lp1 >> 4) & 3; } } }   // (THE LEAD'S TEMPLATE TOO)
+        else { footPrio(&fm->f.C, (int)fm->px, footY, &tf, &bf); tp = tf ? 3 : 2; bp = bf ? 3 : 2; }
+        tf = tp == 3; bf = bp == 3; }
+      // The step commit's rule (C0/9B41: $0C00/$0C01 = 0x20 | (footTileBit << 4)): base priority 2, behind the
+      // priority-1 room foreground, promoted to 3 only by a front foot tile. Through the bed intro the pair stays
+      // 0x20, so the bed frame cuts Crono's legs while the blanket sprite (the stencil pass) hides his upper body.
+      if (dbg.pdbg) fprintf(stderr, "  player pos(%d,%d) footY=%d foottile=(%d,%d) tf=%d bf=%d\n",
+                                     (int)fm->px, (int)fm->py, footY, (int)fm->px / 16, footY / 16, tf, bf);
+      // The lead PC is drawn here, not in the actor loop, so it also needs the lead's own op-0x88 effects and
+      // the window clip the actor loop applies (e.g. the scene-8 gate-entry warp, obj3 fn11 `88 20 1E 08`,
+      // cycles Crono's own palette, and the closing gate clips him).
+      int prstart = 0, prspan = 0, prphase = 0;
+      int prot = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorPalRot(fm->f.vm, fm->pObj, &prstart, &prspan, &prphase) : 0;
+      int pbstart = 0; uint16_t pbbgr[16];
+      int pbn = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorPalBlob(fm->f.vm, fm->pObj, &pbstart, pbbgr) : 0;
+      // The lead PC is not exempt from his own priority pair: the ROM parks the PC at OBJ priority 0 and lets the window
+      // decide (around the Telepod: $0F80 = 00, pair 00/00; the script promotes him to $0F80 33, pair 30/30 after). The
+      // pair is read per unit: drawSprite stencils a priority-0/1 pixel back to the map wherever the window has not taken
+      // BG1/BG2 off it. pOccl is the trace's "both halves".
+      int pPv = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorPrio(fm->f.vm, fm->pObj) : 0x80;
+      int pOccl = tp < 2 && bp < 2;
+      CtStencilSrc pStenSrc = { fm->f.base, fm->f.W, fm->f.H, fm->camx, fm->camy, fm->cw, fm->ch, NULL };
+      const uint8_t* pShadow = NULL;                     // the lead's OBJ palette slot row ($0F81,X >> 1)
+      if (fm->f.vm && fm->pObj >= 0) { const uint8_t* m7e = CtSceneMem7E(fm->f.vm);
+        pShadow = g_fieldCgram + 0x100 + ((m7e[0x0F81 + fm->pObj * 2] >> 1) & 7) * 32; }   // (the uploaded rows, C0/712E)
+      if (fm->f.vm && fm->pObj >= 0) g_bObjPalCur = (CtSceneMem7E(fm->f.vm)[0x0F81 + fm->pObj * 2] >> 1) & 7;   // its OAM palette
+      g_motOwn = CtMotSprite(fm->mot, fm->pObj, (int)fm->px, (int)fm->py);
+      // A frame whose main loop stops in a sound upload never reaches its integrate (the lead's `$1800/$1880 +=
+      // velocity`, C0/AAFD from C0/A810 at C0/00D3, comes after the event pass a script's `JSL C7/0004` holds). The
+      // host's (px, py) took the step on the first frame and the VM commits it on the resume, so the picture is drawn
+      // from the words.
+      double dpx = fm->px, dpy = fm->py;
+      if (fm->f.vm && fm->pObj >= 0 && CtSceneMainLoopParked(fm->f.vm) && CtSceneActorCount(fm->f.vm) > 1) {
+        const uint8_t* lw = CtSceneMem7E(fm->f.vm);
+        dpx = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
+        dpy = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0;
+      }
+      int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,
+                 prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,
+                 0, fm->pmask, pShadow, &pStenSrc);
+      g_bObjPalCur = -1;
+      // CT_ACTDBG: the lead PC's own depth answer, printed only when it changes: the byte, whether
+      // that makes him an occluder, whether a window is open, and whether he ended up on screen.
+      { static int lastPv = -1, lastOccl = -1, lastWin = -1, lastVis = -1;
+        int win = fm->winOn, vis = pnp > 0;
+        if (dbg.actDbg && (pPv != lastPv || pOccl != lastOccl || win != lastWin || vis != lastVis)) {
+          fprintf(stderr, "[pcprio f%d] $0F80=%02X occl=%d win=%d vis=%d\n", fm->frameNo, pPv & 0xFF, pOccl, win, vis);
+          lastPv = pPv; lastOccl = pOccl; lastWin = win; lastVis = vis;
+        } }
+      // (post-control the player walks behind room foreground tiles normally, via footPrio)
+    } else {
+      int o = fm->order[i], pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+      int pv = CtSceneActorPrio(fm->f.vm, o), tf, bf;
+      // The op-0x8E byte is the auto switch: $0F80 bit 7 chooses what fills $0C00/$0C01 in the three routines that write
+      // the pair (C0/4C74 the op, C0/4C42 the loader's re-derive, C0/AD90 + C0/ADFA the mover's). Set -> auto, the foot
+      // tile's prop bit 6 (C0/4C8B-4CA8: 0x20 | (prop & 0x40) >> 2); clear -> fixed: $0C01 (bottom) = pv & 0x30, $0C00
+      // (top) = (pv << 4) & 0x30 (C0/4CB7-4CC8, C0/ADD7-ADE8). The render reads the stored pair, since other writers
+      // (C0/9DC3, the restores) can change it after these. field_obj_priority_pair.md.
+      int tp, bp;                                            // each byte's OBJ priority 0-3 (drawSprite, per unit)
+      { const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
+        tp = (w7[0x0C00 + o * 2] >> 4) & 3;                     // $0C00, the top half
+        bp = (w7[0x0C01 + o * 2] >> 4) & 3;                     // $0C01, the bottom half
+        // ...as the object's template took them: the pieces' attributes are the template's (C0/CD47..), so a pair the
+        // mover changed since is on the screen only from the next template (move.c CtAnimShownPrio).
+        { uint8_t tp0, tp1;
+          if (CtSceneFrameLegsOn() && CtAnimShownPrio(o, &tp0, &tp1)) { tp = (tp0 >> 4) & 3; bp = (tp1 >> 4) & 3; } }   // (THE TEMPLATE'S PRIORITY)
+        tf = tp == 3; bf = bp == 3; }
+      int rstart = 0, rspan = 0, rphase = 0;                 // op-0x88 palette rotation (the Telepod swirl)
+      int rot = CtSceneActorPalRot(fm->f.vm, o, &rstart, &rspan, &rphase);
+      int bstart = 0; uint16_t bbgr[16];                     // op-0x88 blob (the contour ring)
+      int bn = CtSceneActorPalBlob(fm->f.vm, o, &bstart, bbgr);
+      if (dbg.drawDbg)
+        fprintf(stderr, "[draw f%d] obj%d spr=%d af=%d at(%d,%d) foot(%d,%d) prio=%02X mode=%02X topF=%d botF=%d layer=%d solid=%d rot=%d/%d/%d blob=%d@%d\n",
+                fm->frameNo, o, sp, fm->actorAf[o], ax, ay, ax/16, ay/16, pv, CtSceneActorMode(fm->f.vm, o) & 0xFF, tf, bf, fieldPrioLayer(pv), CtSceneActorSolid(fm->f.vm, o), rstart, rspan, rphase, bn, bstart);
+      // A PC revealed inside the gate shares the gate's priority through $0F80/$0C00/$0C01: the draw list reads it
+      // (a fixed prio-0/1 object is an occluder), and an occluder carries the window clip through `sten[i]`.
+      const uint8_t* aShadow = NULL;                     // the object's OBJ palette slot row ($0F81,X >> 1)
+      { const uint8_t* m7e = CtSceneMem7E(fm->f.vm);
+        aShadow = g_fieldCgram + 0x100 + ((m7e[0x0F81 + o * 2] >> 1) & 7) * 32; }
+      g_bObjPalCur = (CtSceneMem7E(fm->f.vm)[0x0F81 + o * 2] >> 1) & 7;   // its OAM palette (the colour window's math)
+      // A whole-object occluder (sten[i]) was already stencilled above and draws only inside the window here; any
+      // other object may still carry a priority-0/1 unit, which drawSprite stencils itself from the same map.
+      CtStencilSrc aStenSrc = { fm->f.base, fm->f.W, fm->f.H, fm->camx, fm->camy, fm->cw, fm->ch, NULL };
+      g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
+      int np = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, sp, fm->actorAf[o], ax - fm->camx, ay - fm->camy, fm->front, tp, bp,
+                 rot ? rstart : 0, rot ? rspan : 0, rphase, bstart, bn, bbgr,
+                 (fm->winOn && (fm->sten[i] || CtSceneActorColorGated(fm->f.vm, o))) ? fm->winOn : 0, NULL, aShadow,
+                 fm->sten[i] ? NULL : &aStenSrc);
+      g_bObjPalCur = -1;
+      if (fm->sten[i]) fm->occlDrawn += np;
+    }
+  }
 }
 
 // main()'s frame loop, the block under `while (SDL_PollEvent(&fm->e))`: moved out unchanged (D8).
