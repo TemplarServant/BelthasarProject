@@ -50155,13 +50155,13 @@
         },
         {
           "file": "src/field.c",
-          "find": "top = (size_t)((H - CAMH) / 2) * k;",
+          "find": "top = (size_t)(rows ? g_tallVy : (H - CAMH) / 2) * k;",
           "replace": "top = 0;   /* MUT */",
           "why": "the game's 224 lines stand in the middle of the taller picture"
         }
       ],
       "note_pass": "the picture at the display's size (a mod, R1 of X13): W x H SNES pixels from the screen at the largest whole factor -- 1080p 480 x 270 at 4x, 1440p 426 x 240 at 6x, the Steam Deck's 800p 426 x 266 at 3x -- shown pixel for pixel with nothing lit outside it, the game's 224 lines in its middle",
-      "notes": "docs/ROADMAP.md, \"The picture at any resolution (X13)\", phase R1 (issue #52). A mod: `widescreen=display`, interactive runs only. hostDisplayPic (src/field.c) sizes the picture from the output; the game still composes its own 224 lines (W wide, as the widescreen does) and hostPadH stands them in the middle of the H lines -- nothing is drawn above or below yet (R2). The hidden window of CT_OVERLAY_SHOT_SIZE stands for the screen."
+      "notes": "docs/ROADMAP.md, \"The picture at any resolution (X13)\", phase R1 (issue #52). A mod: `widescreen=display`, interactive runs only. hostDisplayPic (src/field.c) sizes the picture from the output; the game still composes its own 224 lines (W wide, as the widescreen does) and hostPadH stands them in the middle of the H lines -- nothing is drawn above or below yet (R2). The hidden window of CT_OVERLAY_SHOT_SIZE stands for the screen. ==== 2026-12-13 (R2, the field's extra lines): the lines above and below the 224 now show the room's map where it goes on (display-extra-lines-show-the-room); scene 8's room is 224 lines tall, so its bands past the top and bottom stay black and the first lit row is still the view's. Mutation [1]'s find moved with hostPadH (the view's row is the field's g_tallVy when it drew the lines)."
     },
     {
       "name": "wide-battle-fx-flare-reaches-the-sides",
@@ -64452,6 +64452,51 @@
       "tier": "quick",
       "timeout_s": 120,
       "notes": "THE PHYSICAL CHARM ARM (C1/D345 `LDA $AE4D / AND #02 / BEQ / JSR C1/E9D5`): battleD2DE has no such arm, and this census is why it needs none. Every header a physical can stage (the PCs' actions CC/2583 -> CC/1BEB -> CC/213F, $B2CA's 20 / 10 included; the enemies' 22 and 255 action records -> CC/89C6 / CC/7AC9) is read: none of kind 03 sets $AE4D bit 1. The bit-2 counts are pinned as liveness (the status rider is live: 8 + 19 enemy headers). battle_status_gate.md sec. 4 (its earlier 102 / 30 / 42 / 20 counts read past the tables)."
+    },
+    {
+      "name": "display-extra-lines-show-the-room",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/display_tall_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "tools/display_tall_cmp.py"
+      ],
+      "expect": [
+        "display-tall: 5 480x270: the view from row 23, its lines 0-210 == the 256 picture (0 px differ); its lines 211-223 0 black px; extra 46 lines, 0 black px | past the edge black: 0 black px",
+        "display-tall: 8 480x270: the view from row 24, its lines 0-210 == the 256 picture (13063 px differ); its lines 211-223 3168 black px; extra 46 lines, 21824 black px | past the edge black: 21824 black px",
+        "display-tall: 6 480x270: the view from row 8, its lines 0-210 == the 256 picture (0 px differ); its lines 211-223 2912 black px; extra 46 lines, 13888 black px | past the edge black: 13888 black px",
+        "display-tall: 112 480x270: the view from row 23, its lines 0-210 == the 256 picture (0 px differ); its lines 211-223 30 black px; extra 46 lines, 8 black px | past the edge black: 8 black px",
+        "display-tall: 28 480x270: the view from row 23, its lines 0-210 == the 256 picture (10742 px differ); its lines 211-223 0 black px; extra 46 lines, 0 black px | past the edge black: 0 black px"
+      ],
+      "pin": [
+        "^display-tall: "
+      ],
+      "timeout_s": 600,
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  const int shown = lo > hi ? (lo + hi) >> 1 : camy < lo ? lo : camy > hi ? hi : camy;\n  const int vy = camy - shown + m0;",
+          "replace": "  const int shown = camy;   /* MUT */\n  const int vy = camy - shown + m0;",
+          "why": "the view is held inside the room vertically (the widescreen's clamp turned vertical): near the room's top (scene 6) it stands at row 8, not the middle"
+        },
+        {
+          "file": "src/field.c",
+          "find": "      if (inX && inY) { memcpy(d, fm->f.base + fieldBaseAt(&fm->f, ux, uy) * 3, 3); }",
+          "replace": "      if (inX && inY) { memset(d, 0, 3); }   /* MUT */",
+          "why": "inside the room the extra lines are the map's rows above and below the view, not black"
+        },
+        {
+          "file": "src/field.c",
+          "find": "        !(g_hostInteractive && CtSettingsGet()->fillBottomLines) && !fieldTallOn(fm)) {",
+          "replace": "        !(g_hostInteractive && CtSettingsGet()->fillBottomLines)) {   /* MUT */",
+          "why": "with the extra lines the field draws its lines 211-223 too: the V-IRQ's blank would cut a black band between the view and the lines below it"
+        }
+      ],
+      "note_pass": "the field's extra lines in the display's picture (a mod, R2 of X13): the room's map above and below the game's 224 lines, the view held inside the room as the widescreen's sides hold it, past a room's top or bottom what the sides show past an edge (or black, the option); the game's own lines untouched",
+      "notes": "docs/ROADMAP.md X13 R2 (issue #53). tools/display_tall_cmp.py runs five field scenes at 1920x1080 (480 x 270 at 4x) in the hidden window of CT_OVERLAY_SHOT_SIZE, with widescreen=display (extra_lines_past_edge sides and black) and with the widescreen off, and finds where the 256 picture's lines 0-210 stand in the taller one. src/field.c fieldTallRows draws the lines from the baked canvas (no objects: R3), fieldTallViewY places the view, hostPadH shows them. Scene 8 (a room 224 lines tall) differs 13063 px: \"Fill the bottom lines\"' hold, which the extra lines turn on, moves its world one line under the boxes; scene 28 differs 10742 px: the skywalk's still sky is held to the wide picture's middle (fieldWideStillBits), as in every widescreen. The option `black` changes none of these cases: none has a background past its top or bottom. The fill past a room's top and bottom is the open decision's recommended option (asked 2026-12-13): the sides' rule by default, black as an option."
     }
   ],
   "excluded": [

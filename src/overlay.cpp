@@ -187,8 +187,9 @@ extern "C" int CtOverlayFrame(void) {
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("\"The display's\": the picture takes its size from the screen -- the largest whole factor that fits\n"
                           "224 lines, then as many columns AND lines as fill the screen at that factor (1080p: 4x, 480 x 270).\n"
-                          "No border, every pixel square and whole. The lines above and below the game's 224 are black for\n"
-                          "now; the scale and aspect options above do not apply to it.\n\n"
+                          "No border, every pixel square and whole. In the field the lines above and below the game's 224 show\n"
+                          "the room's map there (its objects not yet; menus, fights, the world map: black for now); the\n"
+                          "scale and aspect options above do not apply to it.\n\n"
                           "The field, the world map, battles, the title and the special sequences (the race, the gate) show\n"
                           "more picture at the sides; menus and boxes stay in the middle. Outside the original camera's\n"
                           "area the game runs nothing extra: an object seen only in the extra strip is animated in the\n"
@@ -197,6 +198,16 @@ extern "C" int CtOverlayFrame(void) {
                           "background (a sky, the stars) goes on there, and not where the Steam release draws scenery over\n"
                           "it (the skywalk past its tower: black without the margins). A backdrop that never moves on the screen (the\n"
                           "prison skywalk's sky) is painted for 256 columns: the sides mirror it, not repeat it.");
+      { const char* edges[] = { "What the sides show past an edge", "Black" };
+        if (s->widescreen != CT_WIDE_DISPLAY) ImGui::BeginDisabled();
+        ImGui::Combo("Past a room's top and bottom", &s->tallEdgeBlack, edges, 2);
+        if (s->widescreen != CT_WIDE_DISPLAY) ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+          ImGui::SetTooltip("A mod, with \"The display's\" widescreen: what the field's extra lines above and below the\n"
+                            "game's 224 show where the room ends. The camera keeps a room's top and bottom at the screen's\n"
+                            "edges, so this shows only in rooms shorter than the screen (most interiors). \"What the sides\n"
+                            "show past an edge\": a background that goes on (a sky, the stars), else black, the same rule\n"
+                            "as the widescreen's sides. \"Black\": always black. Nothing else in the game changes."); }
       const bool haveWide = CtWideExtAvailable() != 0;   // (no ct_wide.dat: the option stays off and greyed)
       bool sm = haveWide && s->wideSteamMargins != 0;
       if (!haveWide) ImGui::BeginDisabled();

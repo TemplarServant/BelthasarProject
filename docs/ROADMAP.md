@@ -186,7 +186,7 @@ tooltip what it changes.
 | X6 | **The overworld's frames between flatten sprite layers** (#48): a sprite moving off another uncovers the map, not the sprite under it. The field already keeps every sprite's pixels. | Fix if reported. | `src/motion.c` | S |
 | X7 | **Zero-latency frames between** (#49): extrapolation instead of interpolation. | Skipped on purpose: extrapolation overshoots. Only if the owner asks. | `src/motion.c` | M |
 | X12 | **Objects that pop in the sides** (#50): scripts that show, hide or place an object just past the 256 columns, where the SNES never let it be seen (070's bird). `CT_WIDEPOP=1` lists them ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)). | Open: the owner's call on the approach. A picture-only version for 070, 087 and 091 was built and reverted (06cf078, the owner's decision 2026-10-29: for later). | `sidePlay` in `src/field.c` | M |
-| X13 | **The picture at any resolution** (#51): a picture whose size in SNES pixels follows the display, at an exact integer scale with no border. | R0 done (2026-11-06), R1's first step done (2026-12-12); R2-R6 open. The plan: [below](#the-picture-at-any-resolution-x13). | `hostDstRect`, `hostWideW` in `src/field.c`; `CAMH` in `src/field_canvas.h`; [WIDESCREEN.md](WIDESCREEN.md) | XL |
+| X13 | **The picture at any resolution** (#51): a picture whose size in SNES pixels follows the display, at an exact integer scale with no border. | R0 done (2026-11-06), R1's first step done (2026-12-12), R2 done (2026-12-13); R3-R6 open. The plan: [below](#the-picture-at-any-resolution-x13). | `hostDstRect`, `hostWideW` in `src/field.c`; `CAMH` in `src/field_canvas.h`; [WIDESCREEN.md](WIDESCREEN.md) | XL |
 | X14 | **Follow the screen's refresh** (#69): judder at 60 Hz when the screen is a little off 60 Hz. | The mod is in (2026-12-12, opt-in): with VSync on a screen within 1.25% of 60 Hz, one game frame per refresh, the sound resampled. Measured on a model of a VSync'd screen. **Open:** a real display and sound device; whether it is the reporter's judder (a `CT_PACE_LOG` from their machine tells); screens of 120 Hz and up. | `hostDisplaySync` in `src/field.c`, [host_display_sync.md](../disasm/notes/host_display_sync.md), `tools/pace_judder.py` | S |
 
 Closed:
@@ -226,7 +226,9 @@ rule of the mandate: everything past it is a mod's, drawn by the same rules the 
   in the host (`hostDisplayPic`, `hostPicH`, `hostDstRect`). **Left, for R2:** the composition buffers are still 224
   lines tall (`CAMH` in `src/field_canvas.h`, the 224s of `battle.c`, `seq_pic.c`, `world.c`, the title); `CT_SHOTS`
   still writes the composed 256 x 224.
-- **R2, the field's extra lines** (#53). The view's vertical place in the taller picture, as `fieldWideViewX` places it
+- **R2, the field's extra lines** (#53) -- **done 2026-12-13**: `fieldTallRows` / `fieldTallViewY` in `src/field.c`
+  ([WIDESCREEN.md](WIDESCREEN.md#the-displays-picture), check `display-extra-lines-show-the-room`); the bands past a room's
+  top and bottom take the sides' rule, black as the option `extra_lines_past_edge` (the recommended answer to the open decision (1) below). The view's vertical place in the taller picture, as `fieldWideViewX` places it
   horizontally: the 224 centred on the ROM's camera and clamped to the room; the map's rows above and below drawn from the
   map; past a room's top or bottom what the sides show past an edge. A room exactly one screen tall then shows black
   bands inside the picture: what fills them is open (below).
@@ -242,8 +244,9 @@ rule of the mandate: everything past it is a mod's, drawn by the same rules the 
   32 tile rows: past 256 lines they wrap), the special sequences and the title, each with its own height. The screens
   drawn for 256 x 224 (menus, shops, naming, loading) stay centred with a border until X3 gives them a layout.
 
-**Open decisions (the owner's).** (1) What fills the extra lines past a room's top and bottom: black, the room's own
-tiles continued, or new art -- the Steam release has no reference (it shows fewer lines, 192, not more). (2) Whether
+**Open decisions (the owner's).** (1) What fills the extra lines past a room's top and bottom: asked 2026-12-13; until the
+owner answers, R2 takes the recommended option -- what the sides show past an edge (a background going on, else black) --
+with black as a setting (`extra_lines_past_edge`). (2) Whether
 "the display's" picture replaces the fixed aspect list or joins it. (3) The menus' layout (X3).
 
 ---
