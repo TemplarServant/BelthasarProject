@@ -998,7 +998,7 @@ static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHR
       || CtVmCaptionFamily(r, gRomImg, n, S, ip, X, h) || CtVmPalOp33(r, gRomImg, n, S, ip, X, h)
       || CtVmRandOp7F(r, gRomImg, n, S, ip, X, h) || CtVmScrollFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h) || CtVmWramOpFamily(r, gRomImg, n, S, ip, X, h)
-      || CtVmWaitFamily(r, gRomImg, n, S, ip, X, h);
+      || CtVmWaitFamily(r, gRomImg, n, S, ip, X, h) || CtVmStageFamily(r, gRomImg, n, S, ip, X, h);
 }
 // Two shared bodies that have C mirrors here, so each runner calls these instead of vmSharedOp.
 // 0x89/0x8A (C0/4B49 / 4B58): move.c's CtVmSpeedFamily writes $1A00,X; this runner's mover reads the C copy
@@ -1086,7 +1086,6 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       vmObjEnableOp(mem, actors, nobj, NULL, B, hdr, addr, obj, &sh);
     }
     else if (op == 0x89 || op == 0x8A) vmSpeedOp(mem, a, NULL, B, hdr, addr, obj);   // fn0 sets it then RETURNs (scene 13's kids `89 28`)
-    else if (op == 0xB8) { w8(mem, 0x7E012B, B[addr + 1]); w8(mem, 0x7E012C, B[addr + 2]); w8(mem, 0x7E012D, B[addr + 3]); }   // C0/3557
     else if (op >= 0xC7 && op <= 0xCE && op != 0xC8) { int ni; CtVmItemFamily(mem->s, B - hdr, addr + hdr, &ni); nxt = ni - hdr; }
     else if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD3 || op == 0xD4 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||
              op == 0xF8 || op == 0xF9 || op == 0xFA) {
@@ -1119,7 +1118,6 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       int ni = addr + hdr;
       CtVmVarFamily(mem->s, B - hdr, addr + hdr, &ni);    // lengths = opLen's; nxt stays
     }
-    else if (op == 0x5A) w8(mem, GLB, B[addr + 1]);
     // The pointer read 0x48/0x49 and the local arithmetic (C0/6792..67C7, C0/6A1F..6C68): the same calls step() makes.
     else if (op == 0x48 || op == 0x49) { int ni = addr + hdr; CtVmReadPtrFamily(mem->s, B - hdr, addr + hdr, &ni); }
     // ...and the poke family 0x4A-0x4D (C0/67D7..6829).
@@ -1500,7 +1498,7 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   else if (op == 0x71 || op == 0x72 || op == 0x73 || op == 0x75 || op == 0x76 || op == 0x77) {
     int ni; CtVmLocalIncFamily(m->s, B - sc->header, addr + sc->header, &ni);
   }
-  else if (op == 0x5A) w8(m, GLB, B[addr + 1]);
+  else if (op == 0x5A) { CtHRet h5; CtVmStageFamily(m->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, obj * 2, &h5); }   // C0/6A12
   // The variable grid 0x50-0x59 and the local arithmetic 0x5B-0x6F (C0/6A1F..6C68, the rubber-band's 0x6F shift
   // included) are not here: step() hands them to move.c's CtVmVarFamily / CtVmLocalArithFamily.
   // C0/6299 `LDA $7F2001,X / LDX $6D / STA $1C80,X`: the whole operand byte. $1C80,X is the storage that
@@ -2393,6 +2391,9 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       // the whole pan; the C copy follows the byte. The camera then seeks $1D0A/$1D0E toward $1D02/$1D03 while the op
       // parks on $1D00 (CtSceneCameraSeekTick, C0/91AC; battle_entry_camera.md A.2).
       if (op == 0xE7) sc->explore = sc->mem->s[0x011F] ? 1 : 0;
+      // Op 0xB8 (C0/3557, move.c's CtVmStageFamily) stages the string table at $012B/$012C/$012D; sc->tbTable is the
+      // host's file-address view of the same bytes. Op 0xBB's precondition is C0/3570 `LDA $2D / BNE`.
+      if (op == 0xB8) sc->tbTable = (B[addr + 1] | (B[addr + 2] << 8) | (B[addr + 3] << 16)) - 0xC00000;
       s->addr = sh.ip - sc->header; return sh.carry ? 0 : 1; }
     if (op == 0x0A || op == 0x0B || op == 0x0C) {
       vmObjEnableOp(sc->mem, sc->actors, sc->nobj, sc->mode, B, sc->header, addr, obj, &sh);
@@ -2490,12 +2491,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     }
     w8(sc->mem, 0x7F0A00 + obj * 2, 0);           // C0/3635 LDA #00 / STA $7F0A00,X
     sc->textbox = 0; s->tb = 0; s->addr = nxt; return 0;
-  }
-  if (op == 0xB8) {                                // C0/3557: the string-table pointer lives at $012B/$012C/$012D
-    // (TYX / INX / LDA $7F2001,X / STA $2B / ... STA $2C / ... STA $2D, D = $0100). sc->tbTable is the host's
-    // file-address view of the same bytes. Op 0xBB's precondition is C0/3570 `LDA $2D / BNE`: no bank byte, no box.
-    w8(sc->mem, 0x7E012B, B[addr + 1]); w8(sc->mem, 0x7E012C, B[addr + 2]); w8(sc->mem, 0x7E012D, B[addr + 3]);
-    sc->tbTable = (B[addr + 1] | (B[addr + 2] << 8) | (B[addr + 3] << 16)) - 0xC00000; s->addr = nxt; return 0;
   }
   if (op == 0xFF) {                                  // screen/effect sub-commands (ROM C0/3FAF jumptable).
     // The operand splits the opcode at $90 (C0/3FB7 `CMP #90 / BCS ->4000`). The < $90 half leaves the field engine: it
