@@ -1337,6 +1337,8 @@ struct CtScene {
   int tbChoice, tbObj;         // 1 if the open box is a decision/choice box; the object that opened it
   int tbOp;                    // the opening opcode (0xBB auto / 0xC1 top / 0xC2 bottom / 0xC0,C3,C4 choice)
   int tbOpt;                   // decision op operand2: $64=(>>2)&3 first option line, $65=&3 last (-1 = none)
+  int c8Unused[6];             // unused (op 0xC8's request lives in WRAM now: $0125, $0117 bit 6); kept so the
+                               // debug scene states (CtSceneSaveState) keep their layout
   int warpReq;                 // op 0xFF operand $80-$8F: the bank-$FD gate warp (C0/3FE4-3FFC)
   int ffFade;                  // op 0xFF < $90: 1 = its own fade loop (C0/3FC1-3FD1) took its first `DEC $19` in the
                                //   op's frame -- the host runs the rest before the jump (CtSceneFfFading)
