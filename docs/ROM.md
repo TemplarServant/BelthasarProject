@@ -131,8 +131,8 @@ Everything derived from the ROM is generated on your machine:
 | Output | Made by | Used for |
 |---|---|---|
 | `ct_assets.dat` | [`assets/extract_assets.py`](../assets/extract_assets.py) | The asset container: scene palettes, tilesets, maps, sprites, the font, strings and dialogue, scene scripts, collision, exits. The field and the menus draw from it without the ROM. |
-| `src/data/*.h` | the generators in `tools/` | 43 tables the engine compiles in: battle animation records, menu chrome, the title sequence, the overworld placard, the field collision's slope tables, and so on. Of these, 12 are generated from the ROM alone and 31 by oracle runs from power-on (the recipes in `tools/recipes/`). |
-| `ct_tables.dat` | [`tools/gen/pack_tables.py`](../tools/gen/pack_tables.py) | The same 42 headers' tables (197 arrays) as a data file, which a data-free `Belthasar` loads at startup instead of compiling them in (see below). The player's setup (`--out`) writes them inside the `ct_assets.dat` it leaves in the data folder (`pack_tables.py into`). |
+| `src/data/*.h` | the generators in `tools/` | 41 tables the engine compiles in: battle animation records, menu chrome, the title sequence, the overworld placard, the field collision's slope tables, and so on. Of these, 12 are generated from the ROM alone and 29 by oracle runs from power-on (the recipes in `tools/recipes/`). |
+| `ct_tables.dat` | [`tools/gen/pack_tables.py`](../tools/gen/pack_tables.py) | The same 41 headers' tables (190 arrays) as a data file, which a data-free `Belthasar` loads at startup instead of compiling them in (see below). The player's setup (`--out`) writes them inside the `ct_assets.dat` it leaves in the data folder (`pack_tables.py into`). |
 | `src/xlat/*.c` | [`tools/gen/xlat_all.py`](../tools/gen/xlat_all.py) (traces) + [`tools/gen/xlat.py`](../tools/gen/xlat.py) | Five timing-sensitive ROM programs translated instruction by instruction into C, compiled into `ct.exe` only, as references for their native replacements (see [ARCHITECTURE.md](ARCHITECTURE.md#translated-stages)). |
 | Oracle states | recipes replayed by the oracle | The savestates the generators and the regression suite start from. Each recipe is a pad script played from power-on, optionally on top of a battery save that another recipe produced. |
 
@@ -195,8 +195,8 @@ loads them at startup from the table pack the setup makes from your dump: inside
   entry. 94 are run-time this way, 61 of them used by the engine's code. The MSVC build refuses any constant-expression
   use of a run-time one (an array bound, a case label, a static initializer), so a new such use is a compile error that
   names the `#define`, to be listed in `pack_tables.py`'s `COMPILED_IN` with its reason -- never a silent change.
-- **What stays compiled in.** 53 `#define`s, with the shapes' values (the loader checks each against the pack):
-  - the 56 that size a table (a dimension, directly or through another `#define`): the storage a data-free build
+- **What stays compiled in.** 51 `#define`s, with the shapes' values (the loader checks each against the pack):
+  - the 50 that size a table (a dimension, directly or through another `#define`): the storage a data-free build
     compiles has those sizes, so the executable states them whatever the headers say. `animeng_e3_gato.h`
     `CT_ANIMENG_E3_GATO_N`; `animeng_e3_pc.h` `CT_ANIMENG_E3_{CRONO,MARLE,LUCCA,FROG}_N`; `animeng_e4_pc.h`
     `CT_ANIMENG_CRONO_CRIT_N CT_ANIMENG_LUCCA_ATK_N`; `animeng_sheet_gato.h` `CT_ANIMENG_SHEET_GATO_N`;
@@ -204,7 +204,7 @@ loads them at startup from the table pack the setup makes from your dump: inside
     CT_ATBSEL_NPAL CT_ATBSEL_PATCH_W CT_ATBSEL_PATCH_H CT_ATBSEL_NLINES CT_ATBSEL_MAXSTEP CT_ATBSEL_EMPTY_W
     CT_ATBSEL_EMPTY_H`; `battle_anim.h` `CT_ANIM_NOBJ CT_ANIM_NKF CT_ANIM_NTILE CT_CRONO_ATK_N CT_GATO_IDLE_N
     CT_CRONO_BOB_N`; `battle_anim_add.h` `CTCRONOIDLEADD_NOBJ CTCRONOIDLEADD_NKF CTGATOSWIPE_NOBJ CTGATOSWIPE_NKF
-    CT_GATO_IDLE2_N`; `battle_fx.h` `CT_FX_RISE_N`; `battle_gato_atkfaces.h` `CT_GATO_ATK_NFACE CT_GATO_ATK_NTILE`;
+    CT_GATO_IDLE2_N`; `battle_fx.h` `CT_FX_RISE_N`;
     `battle_hetake.h` `CT_HETAKE_NSLOT CT_HETAKE_NTILE CT_HETAKE_ATK_N`;
     `battle_stance.h` `CT_STANCE_NOBJ CT_STANCE_NACTOR CT_STANCE_NTILE`; `coll_slope.h`
     `CT_COLL_SLOPE_N`; `menu_chrome.h`

@@ -2481,6 +2481,26 @@ int CtVmFadeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+// 0xC8 (C0/3757) -- the menu request, a rendezvous on $0117 / $0118 bit 6 (the shape of op 0x04's call-and-wait):
+// outstanding -> park (375B -> 377D TYX / CLC); answered -> clear the ack and step over the operand (3774 TRB $18, SEC);
+// neither -> publish the operand in $0125, TSB $17 / TRB $18 with A = $40, park (CLC). The main loop's dispatch C0/0CC7
+// turns $0125 into a menu mode (C0/0CF2) and the menu's return sets the ack (C0/0D33-0D39, C0/19EB-19F7). One body for
+// the graded runner and the live VM (F11). menu_shell_timing.md, menu2_form_screen.md.
+int CtVmMenuReqFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  (void)rom; (void)romLen; (void)idx;
+  if (script[ip] != 0xC8) return 0;
+  out->ok = 1;
+  if (r[0x0117] & 0x40) { out->ip = ip; out->carry = 0; return 1; }  // 375B / 377D TYX / CLC
+  if (r[0x0118] & 0x40) {
+    r[0x0118] = (uint8_t)(r[0x0118] & ~0x40);                         // 3774 LDA #40 / 3776 TRB $18
+    out->ip = (ip + 2) & 0xFFFF; out->carry = 1; return 1;            // 3778 TYX / INX / INX / SEC
+  }
+  r[0x0125] = script[(ip + 1) & 0xFFFF];                              // 3765 / 3769 STA $25
+  r[0x0117] = (uint8_t)(r[0x0117] | 0x40);                            // 376D TSB $17
+  r[0x0118] = (uint8_t)(r[0x0118] & ~0x40);                           // 376F TRB $18 -- A is still $40
+  out->ip = ip; out->carry = 0; return 1;                             // 3771 TYX / CLC
+}
+
 // 0xDD / 0xDE (C0/3B1B; C0/3B45 = `LDA #01 / STA $1E / BRA ->3B1B`) -- the unconditional location change: stage the
 // masked location word at $0100, the tile pair at $0102 and the arrival flags at $0104 (the reboot, C0/0066 `LDX $0100`,
 // reads them). Five bytes, no latch, no fade, SEC. 0xDF and 0xE1 (the LDA $4210 / BPL spin, then 3B91 LDX #06FF / TXS /
@@ -4466,20 +4486,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         break;
       case 0x4E:
         CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xC8: {
-        // C0/3757: request / ack / park on $0117 / $0118 bit 6 (the shape of op 0x04's call-and-wait): outstanding ->
-        // park; answered -> clear it and step over the operand (3774); neither -> publish the operand, latch $0117,
-        // park. menu_shell_timing.md.
-        if (r[0x0117] & 0x40) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 375B / 377D TYX / CLC
-        if (r[0x0118] & 0x40) {
-          r[0x0118] = (uint8_t)(r[0x0118] & ~0x40);                   // 3774 LDA #40 / 3776 TRB $18
-          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;     // 3778 TYX / INX / INX / SEC
-        }
-        r[0x0125] = r[0x12001 + ((ip + 1) & 0xFFFF)];                 // 3765 / 3769 STA $25
-        r[0x0117] = (uint8_t)(r[0x0117] | 0x40);                      // 376D TSB $17
-        r[0x0118] = (uint8_t)(r[0x0118] & ~0x40);                     // 376F TRB $18 -- A is still
-        h.ip = ip; h.carry = 0; h.ok = 1; break;                      //   $40; TSB does not alter it
-      }
+      case 0xC8:
+        CtVmMenuReqFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xDD: case 0xDE:
         CtVmChangeLocNow(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x30: case 0x31: case 0x34: case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
