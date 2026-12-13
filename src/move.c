@@ -2481,6 +2481,25 @@ int CtVmFadeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+// 0x5A / 0xB8 (C0/6A12, C0/3557) -- the two stage-a-byte ops: 0x5A stores its operand at $7F0000 (the storyline,
+// `STA $7F0000`, unmasked); 0xB8 stores three at $012B/$012C/$012D (the text machine's string table; op 0xBB reads
+// them). Both end SEC. One body for the graded runner and the live VM (F11).
+int CtVmStageFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  (void)rom; (void)romLen; (void)idx;
+  if (op == 0x5A) {                                                   // 6A12 INY / TYX / LDA $7F2001,X / STA $7F0000
+    r[0x10000] = script[(ip + 1) & 0xFFFF];
+    out->ip = (ip + 2) & 0xFFFF;                                      // 6A1C INX
+  } else if (op == 0xB8) {
+    r[0x012B] = script[(ip + 1) & 0xFFFF];                            // 3559 / 355D
+    r[0x012C] = script[(ip + 2) & 0xFFFF];                            // 3560 / 3564
+    r[0x012D] = script[(ip + 3) & 0xFFFF];                            // 3567 / 356B
+    out->ip = (ip + 4) & 0xFFFF;                                      // 356D INX
+  } else return 0;
+  out->carry = 1; out->ok = 1;                                        // 6A1D / 356E SEC
+  return 1;
+}
+
 // 0xAD / 0xB9 / 0xBA / 0xBC / 0xBD (C0/2F96, 2FC6-2FD2 -> the tail 2FD4) -- the visit-count waits on the object's own
 // counter $7F0A01,X (only these handlers write it). One body for the graded runner and the live VM (F11).
 // field_wait_ops.md.
@@ -3793,10 +3812,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         CtVmPokeFamily(r, r + 0x12001, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x5A:                                          // C0/6A12 -- set storyline
-        // 6A18 STA $7F0000, an absolute long store: the operand lands as is, unmasked.
-        r[0x10000] = r[0x12001 + ((ip + 1) & 0xFFFF)];
-        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      case 0x5A:
+        CtVmStageFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x08: case 0x09: case 0x84: case 0x87: case 0xE3: case 0x0D: case 0x0E:
         CtVmObjByteFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x89: case 0x8A:
@@ -3944,12 +3961,7 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       case 0x88:
         CtVmColorFx(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0xB8:
-        // C0/3557: stage the text machine's $012B/$012C/$012D. Four bytes, branchless, SEC; TYX / INX walk the
-        // operands and the INX at 356D gives ip+4. $012D must be non-zero for op 0xBB (else its panic handler runs).
-        r[0x012B] = r[0x12001 + ((ip + 1) & 0xFFFF)];      // 3559 / 355D
-        r[0x012C] = r[0x12001 + ((ip + 2) & 0xFFFF)];      // 3560 / 3564
-        r[0x012D] = r[0x12001 + ((ip + 3) & 0xFFFF)];      // 3567 / 356B
-        h.ip = (ip + 4) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+        CtVmStageFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x48: case 0x49: {
         // C0/6792 / C0/67C7 -- the pointer read; the body is CtVmReadPtrFamily (the live VM runs it too). SEC.
         int ni = ip;
