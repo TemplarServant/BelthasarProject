@@ -217,6 +217,7 @@ void CtVmColorSlotOp(uint8_t* ram, const uint8_t* script, int ip, CtHRet* out);
 
 // Op 0xE2, ROM C0/3B9E: op 0xE0's fade-change staged from four LOCALS ($0112 = the first's word, $0114/$0115/$0116 the
 // others' low bytes), the $0117 latch, $0119 = 0F, and the park on the op. Two callers, like CtVmColorSlotOp.
+void CtVmChangeLocFade(uint8_t* ram, const uint8_t* script, int ip, CtHRet* out);   // E0
 void CtVmChangeLocVars(uint8_t* ram, const uint8_t* script, int ip, CtHRet* out);
 
 // The animation family: 0xAA/0xAB/0xAC/0xAE/0xB3/0xB4/0xB7, ROM C0/2E67 / 2E9A / 2F71 / 2E8F / 2E87 / 2E8B / 2F01.

@@ -1586,6 +1586,31 @@ static int ctVmOp88Alloc(const uint8_t* r) {
   return -1;                                             // 4B47 SEC
 }
 
+// Op 0xE0 = C0/3AB7, the fade variant of ChangeLocation: one body for the graded runner and ct_vm.c's step() (F11).
+void CtVmChangeLocFade(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
+  CtHRet h;
+  // C0/3AB7: stage a location change, fade variant. Both exits are TYX / CLC with Y untouched, so the object
+  // parks on the op; the commit happens elsewhere and replaces the script, and a re-entry meanwhile hits the
+  // bit-7 guard.
+  if (r[0x0117] & 0x80) {                                       // 3AB9 BMI ->3AEE
+    h.ip = ip; h.carry = 0; h.ok = 1; *out = h; return;         // 3AEE TYX / CLC
+  }
+  int w1 = script[((ip + 1) & 0xFFFF)] | (script[((ip + 2) & 0xFFFF)] << 8);  // 3ABF
+  r[0x01D9] = (uint8_t)w1; r[0x01DA] = (uint8_t)(w1 >> 8);      // 3AC3 STA $D9 (16-bit)
+  int loc = w1 & 0x01FF;                                        // 3AC5 AND #01FF -- nine bits
+  r[0x0112] = (uint8_t)loc; r[0x0113] = (uint8_t)(loc >> 8);    // 3AC8 STA $12 (16-bit)
+  int w2 = script[((ip + 3) & 0xFFFF)] | (script[((ip + 4) & 0xFFFF)] << 8);  // 3ACC
+  r[0x0114] = (uint8_t)w2; r[0x0115] = (uint8_t)(w2 >> 8);      // 3AD0 STA $14 (16-bit)
+  // $0116 is built from the first operand's high byte: the shifted middle nibble is stored, then bit 7 is ORed
+  // in with TSB.
+  int hb = r[0x01DA];                                           // 3AD4 LDA $DA
+  r[0x0116] = (uint8_t)((hb >> 1) & 0x0F);                      // 3AD6/3AD7/3AD9
+  r[0x0116] = (uint8_t)(r[0x0116] | (hb & 0x80));               // 3ADF TSB $16
+  r[0x0117] = (uint8_t)(r[0x0117] | 0x80);                      // 3AE5 -- the one-shot latch
+  r[0x0119] = 0x0F;                                             // 3AE9 STA $19
+  h.ip = ip; h.carry = 0; h.ok = 1; *out = h;                   // 3AEB TYX / CLC -- no advance
+}
+
 // Op 0xE2, ROM C0/3B9E: stage a location change from four locals (op 0xE0's fade variant, C0/3AB7: the $0117 latch,
 // the $0119 counter, the park). The location is the local's whole word, the facing byte as it is. Shared with the
 // live VM (ct_vm.c step()); `script` = the $7F:2001 base. field_op_e0_fadechange.md.
@@ -3881,28 +3906,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         CtVmResultFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x65: case 0x66:
         CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xE0: {
-        // C0/3AB7: stage a location change, fade variant. Both exits are TYX / CLC with Y untouched, so the object
-        // parks on the op; the commit happens elsewhere and replaces the script, and a re-entry meanwhile hits the
-        // bit-7 guard.
-        if (r[0x0117] & 0x80) {                                       // 3AB9 BMI ->3AEE
-          h.ip = ip; h.carry = 0; h.ok = 1; break;                    // 3AEE TYX / CLC
-        }
-        int w1 = r[0x12001 + ((ip + 1) & 0xFFFF)] | (r[0x12001 + ((ip + 2) & 0xFFFF)] << 8);  // 3ABF
-        r[0x01D9] = (uint8_t)w1; r[0x01DA] = (uint8_t)(w1 >> 8);      // 3AC3 STA $D9 (16-bit)
-        int loc = w1 & 0x01FF;                                        // 3AC5 AND #01FF -- nine bits
-        r[0x0112] = (uint8_t)loc; r[0x0113] = (uint8_t)(loc >> 8);    // 3AC8 STA $12 (16-bit)
-        int w2 = r[0x12001 + ((ip + 3) & 0xFFFF)] | (r[0x12001 + ((ip + 4) & 0xFFFF)] << 8);  // 3ACC
-        r[0x0114] = (uint8_t)w2; r[0x0115] = (uint8_t)(w2 >> 8);      // 3AD0 STA $14 (16-bit)
-        // $0116 is built from the first operand's high byte: the shifted middle nibble is stored, then bit 7 is ORed
-        // in with TSB.
-        int hb = r[0x01DA];                                           // 3AD4 LDA $DA
-        r[0x0116] = (uint8_t)((hb >> 1) & 0x0F);                      // 3AD6/3AD7/3AD9
-        r[0x0116] = (uint8_t)(r[0x0116] | (hb & 0x80));               // 3ADF TSB $16
-        r[0x0117] = (uint8_t)(r[0x0117] | 0x80);                      // 3AE5 -- the one-shot latch
-        r[0x0119] = 0x0F;                                             // 3AE9 STA $19
-        h.ip = ip; h.carry = 0; h.ok = 1; break;                      // 3AEB TYX / CLC -- no advance
-      }
+      case 0xE0:
+        CtVmChangeLocFade(r, r + 0x12001, ip, &h); break;             // C0/3AB7, shared with ct_vm.c step()
       case 0xE2:
         CtVmChangeLocVars(r, r + 0x12001, ip, &h); break;             // C0/3B9E, shared with ct_vm.c step()
       case 0x2E:

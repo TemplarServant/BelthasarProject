@@ -2989,26 +2989,22 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     return 1;
   }
   if (op == 0xE0) {
-    // ChangeLocation with fade (C0/3AB7, D = $0100): unless $0117 bit7 is already set, the loc word -> $0112/$0113, the
-    // tile -> $0114/$0115, the facing -> $0116, $0117 |= 0x80, $0119 = 0x0F; the visit ends with the IP on this op either
-    // way (the skip path C0/3AEE too: the ROM's replay guard). The commit is the field frame's (C0/0C8A).
-    // field_op_e0_fadechange.md.
-    if (!(r8(sc->mem, 0x7E0117) & 0x80)) {
-      int word = B[addr + 1] | (B[addr + 2] << 8);
-      w8(sc->mem, 0x7E0112, word & 0xFF);
-      w8(sc->mem, 0x7E0113, (word >> 8) & 0x01);
-      w8(sc->mem, 0x7E0114, B[addr + 3]);
-      w8(sc->mem, 0x7E0115, B[addr + 4]);
-      w8(sc->mem, 0x7E0116, ((B[addr + 2] >> 1) & 0x0F) | (B[addr + 2] & 0x80));
-      w8(sc->mem, 0x7E0117, r8(sc->mem, 0x7E0117) | 0x80);
-      w8(sc->mem, 0x7E0119, 0x0F);
+    // ChangeLocation with fade (C0/3AB7, D = $0100; move.c's CtVmChangeLocFade, the graded body): unless $0117 bit 7 is
+    // already set, $D9 = the first word, $0112 = its nine-bit location, $0114 = the tile word, $0116 = the facing (+ bit
+    // 7), $0117 |= 0x80, $0119 = 0x0F; the visit ends with the IP on this op either way (the skip path C0/3AEE too: the
+    // ROM's replay guard). The commit is the field frame's (C0/0C8A). field_op_e0_fadechange.md.
+    uint8_t was = (uint8_t)r8(sc->mem, 0x7E0117);
+    CtHRet h; CtVmChangeLocFade(sc->mem->s, B - sc->header, addr + sc->header, &h);
+    if (!(was & 0x80)) {
+      const uint8_t* w = sc->mem->s;
       sc->bright = 0x0F;                      // 3AE7 LDA #0F / 3AE9 STA $19: the NMI of this frame shows it (C0/EC4E)
-      sc->lcLoc = word & 0x01FF;              // mirror for the field consumer (read at commit time)
-      sc->lcFacing = (B[addr + 2] >> 1) & 3;
-      sc->lcX = B[addr + 3];
-      sc->lcY = B[addr + 4];
+      sc->lcLoc = (w[0x0112] | (w[0x0113] << 8)) & 0x01FF;   // mirror for the field consumer (read at commit time)
+      sc->lcFacing = w[0x0116] & 3;
+      sc->lcX = w[0x0114];
+      sc->lcY = w[0x0115];
       sc->lcStyle = 0;
     }
+    s->addr = h.ip - sc->header;
     return 1;                                 // park: s->addr stays on the op, visit ends
   }
   if (op == 0xE2) {
