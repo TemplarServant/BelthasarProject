@@ -2332,6 +2332,57 @@ int CtVmSpeedFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
   return 1;
 }
 
+// 0x4E / 0x4F / 0x65 / 0x66 (C0/6846, C0/68A5, C0/6B76 / 6BA4) -- the plain WRAM writes: the inline blob copy, the local
+// variable = immediate, and the global flag page's set / clear bit. One body for the graded runner and the live VM (F11).
+int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
+  (void)rom; (void)romLen; (void)idx;
+  switch (op) {
+      case 0x4E: {
+        // C0/6846: copy an inline script blob to WRAM: `4E <dst16> <dstbank> <len16> <data...>`; 6872 MVN $7F,$7F, or
+        // 6897 MVN $7E,$7F when the bank operand is $7E. The count is len - 3 (685F-6864) and MVN moves count+1; the
+        // returned IP is ip+6+count. events.md.
+        int dst = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);  // 684A
+        int bank = script[(ip + 3) & 0xFFFF];                  // 6853 / 6857 CMP #7E
+        int len4E = script[(ip + 4) & 0xFFFF] | (script[(ip + 5) & 0xFFFF] << 8); // 685E
+        int cnt = (len4E - 3) & 0xFFFF;                               // 6862-6864 DEC A x3, 16-bit
+        r[0x01C1] = (uint8_t)cnt; r[0x01C2] = (uint8_t)(cnt >> 8);    // 6865 STA $C1 (16-bit)
+        // 6869 TXA / CLC / ADC #2001: the source is the script itself at $7F:2001 + ip + 6 (`script` is that page)
+        int dbase = (bank == 0x7E) ? 0x00000 : 0x10000;               // the only difference: MVN's
+        for (int k = 0; k <= cnt; k++)                                //   destination bank byte
+          r[dbase + ((dst + k) & 0xFFFF)] = script[(ip + 6 + k) & 0xFFFF];
+        h.ip = (ip + 6 + cnt + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 6876-687B / 687E SEC
+      }
+      case 0x4F: {
+        // C0/68A5: local variable = immediate. Three bytes: the value first (ip+1), the index second (ip+2). The index
+        // is doubled (68B7 ASL A, stride 2), and the store is 8-bit (SEP #20 at 68B9).
+        int v = script[(ip + 1) & 0xFFFF];          // 68A7
+        r[0x01D9] = (uint8_t)v;                            // 68AB STA $D9
+        int vi = script[(ip + 2) & 0xFFFF];         // 68AE
+        r[0x10200 + ((vi * 2) & 0xFFFF)] = (uint8_t)v;     // 68BD STA $7F0200,X
+        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      }
+      case 0x65: case 0x66: {
+        // C0/6B76 (0x65) and C0/6BA4 (0x66): set / clear a bit in the global flag page. Three bytes: the mask is
+        // C0:$FF20 / $FF28 [operand1 & $0F], the page bit 7 of operand 1 (6B88-6B95), the byte $7F0000 + page*256 +
+        // operand2. A low nibble >= 8 reads past each table's eight masks, as in the ROM (both read from `rom`).
+        // events.md.
+        int o1 = script[(ip + 1) & 0xFFFF];         // 6B7A
+        r[0x01DB] = (uint8_t)o1;                           // 6B7E STA $DB
+        int mt = (op == 0x65) ? 0xFF20 : 0xFF28;           // 6B83 / 6BB1 LDA $FFxx,X
+        int m = (mt + (o1 & 0x0F) < romLen) ? MR(mt + (o1 & 0x0F)) : 0;
+        r[0x01D9] = (uint8_t)m;                            // 6B86 STA $D9
+        int a = 0x10000 + ((((o1 >> 7) & 1) << 8) | script[(ip + 2) & 0xFFFF]);
+        r[a] = (uint8_t)(op == 0x65 ? (r[a] | m) : (r[a] & m));        // 6B9A ORA / 6BC8 AND
+        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      }
+      default: return 0;
+  }
+  *out = h;
+  return 1;
+}
+
 // 0x19/0x1C/0x1A (C0/653B / 654E / 6568) -- the op-result word $7F0A80,X and the case on it.
 int CtVmResultFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   int op = script[ip];
@@ -3714,31 +3765,12 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         }
         h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;
       }
-      case 0x4F: {
-        // C0/68A5: local variable = immediate. Three bytes: the value first (ip+1), the index second (ip+2). The index
-        // is doubled (68B7 ASL A, stride 2), and the store is 8-bit (SEP #20 at 68B9).
-        int v = r[0x12001 + ((ip + 1) & 0xFFFF)];          // 68A7
-        r[0x01D9] = (uint8_t)v;                            // 68AB STA $D9
-        int vi = r[0x12001 + ((ip + 2) & 0xFFFF)];         // 68AE
-        r[0x10200 + ((vi * 2) & 0xFFFF)] = (uint8_t)v;     // 68BD STA $7F0200,X
-        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      }
+      case 0x4F:
+        CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x19: case 0x1C: case 0x1A:
         CtVmResultFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x65: case 0x66: {
-        // C0/6B76 (0x65) and C0/6BA4 (0x66): set / clear a bit in the global flag page. Three bytes: the mask is
-        // C0:$FF20 / $FF28 [operand1 & $0F], the page bit 7 of operand 1 (6B88-6B95), the byte $7F0000 + page*256 +
-        // operand2. A low nibble >= 8 reads past each table's eight masks, as in the ROM (both read from `rom`).
-        // events.md.
-        int o1 = r[0x12001 + ((ip + 1) & 0xFFFF)];         // 6B7A
-        r[0x01DB] = (uint8_t)o1;                           // 6B7E STA $DB
-        int mt = (op == 0x65) ? 0xFF20 : 0xFF28;           // 6B83 / 6BB1 LDA $FFxx,X
-        int m = (mt + (o1 & 0x0F) < romLen) ? MR(mt + (o1 & 0x0F)) : 0;
-        r[0x01D9] = (uint8_t)m;                            // 6B86 STA $D9
-        int a = 0x10000 + ((((o1 >> 7) & 1) << 8) | r[0x12001 + ((ip + 2) & 0xFFFF)]);
-        r[a] = (uint8_t)(op == 0x65 ? (r[a] | m) : (r[a] & m));        // 6B9A ORA / 6BC8 AND
-        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      }
+      case 0x65: case 0x66:
+        CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x84:
         // C0/4867: set the solidity byte $1B01,X from the operand (4869 / 486F). Two INYs (4867, 4872) and a bare TYX /
         // SEC exit: ip+2. $1B01 is what C0/5B95's actor-collision scan tests at 5BDB; the object loaders set it to 1.
@@ -4217,21 +4249,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         // itself (the carry varies).
         CtVmPartyGateFamily(r, rom, romLen, r + 0x12001, ip, &h);
         break;
-      case 0x4E: {
-        // C0/6846: copy an inline script blob to WRAM: `4E <dst16> <dstbank> <len16> <data...>`; 6872 MVN $7F,$7F, or
-        // 6897 MVN $7E,$7F when the bank operand is $7E. The count is len - 3 (685F-6864) and MVN moves count+1; the
-        // returned IP is ip+6+count. events.md.
-        int dst = r[0x12001 + ((ip + 1) & 0xFFFF)] | (r[0x12001 + ((ip + 2) & 0xFFFF)] << 8);  // 684A
-        int bank = r[0x12001 + ((ip + 3) & 0xFFFF)];                  // 6853 / 6857 CMP #7E
-        int len4E = r[0x12001 + ((ip + 4) & 0xFFFF)] | (r[0x12001 + ((ip + 5) & 0xFFFF)] << 8); // 685E
-        int cnt = (len4E - 3) & 0xFFFF;                               // 6862-6864 DEC A x3, 16-bit
-        r[0x01C1] = (uint8_t)cnt; r[0x01C2] = (uint8_t)(cnt >> 8);    // 6865 STA $C1 (16-bit)
-        int src = (0x2001 + ip + 6) & 0xFFFF;                         // 6869 TXA / CLC / ADC #2001
-        int dbase = (bank == 0x7E) ? 0x00000 : 0x10000;               // the only difference: MVN's
-        for (int k = 0; k <= cnt; k++)                                //   destination bank byte
-          r[dbase + ((dst + k) & 0xFFFF)] = r[0x10000 + ((src + k) & 0xFFFF)];
-        h.ip = (ip + 6 + cnt + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 6876-687B / 687E SEC
-      }
+      case 0x4E:
+        CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xC8: {
         // C0/3757: request / ack / park on $0117 / $0118 bit 6 (the shape of op 0x04's call-and-wait): outstanding ->
         // park; answered -> clear it and step over the operand (3774); neither -> publish the operand, latch $0117,
