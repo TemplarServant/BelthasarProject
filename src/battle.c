@@ -1754,8 +1754,8 @@ int battleEnemyBonusScale(int stat) {
                                 //   the baked table)
 #define CT_CRONO_STRIKE    29   // rel: swing start -> strike (A2.1 A4 onset). Crono's physical uses CT_PC_ATK_FLASH;
                                 //   this is the fallback when no arrival is known (pre-init host / un-armed route).
-#define CT_MARLE_STRIKE    67   // rel: dispatch -> strike (battle_actionfx.md ADD-MA.4: CT_MARLEATK_STRIKE_F -
-                                //   CT_MARLEATK_TRAJ_F0)
+#define CT_MARLE_STRIKE    67   // rel: dispatch -> strike (battle_actionfx.md ADD-MA.4: frames 939 - 872 of its
+                                //   capture); read only when no script runs the physical (no ROM image)
 #define CT_CRONO_WINDOW    79   // rel: swing start -> snap to idle (A2.1), the animation length; the action window
                                 //   itself is the longer $A013 span (sec. I, h->actSpan / CT_SPAN_*).
 // ---- The crit is arrival-anchored too (disasm/notes/battle_crit_timeline.md sec. 5) ----
