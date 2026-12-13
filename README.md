@@ -2,15 +2,15 @@
 
 [![CI](https://github.com/TemplarServant/BelthasarProject/actions/workflows/ci.yml/badge.svg)](https://github.com/TemplarServant/BelthasarProject/actions/workflows/ci.yml)
 
-## Nintendo Switch port (this fork)
+## BelthasarNX: the Nintendo Switch port (this fork)
 
-<p align="center"><img src="switch/social-preview.png" alt="Belthasar for Nintendo Switch" width="640"></p>
+<p align="center"><img src="switch/social-preview.png" alt="BelthasarNX for Nintendo Switch" width="640"></p>
 
 This fork adds a **Nintendo Switch homebrew build** of Belthasar on the
-[`nx`](https://github.com/TitanNut88/BelthasarProject/tree/nx) branch. Everything below this section is the
+[`nx`](https://github.com/TitanNut88/BelthasarNX/tree/nx) branch. Everything below this section is the
 original project's README.
 
-- **Download:** `Belthasar.nro` from [the latest release](https://github.com/TitanNut88/BelthasarProject/releases/latest).
+- **Download:** `Belthasar.nro` from [the latest release](https://github.com/TitanNut88/BelthasarNX/releases/latest).
   Each push to `nx` builds a new one automatically (`.github/workflows/switch.yml`).
 - **It contains none of the game.** You make the game's data on a PC from your own Chrono Trigger (USA) cartridge
   dump: on the same commit as the release, run `python tools/setup.py --rom <your dump>`. The file you need is

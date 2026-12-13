@@ -55,7 +55,7 @@ endif()
 # SDL2 and what it links statically on the Switch (EGL, glapi, drm_nouveau, libnx).
 target_link_libraries(Belthasar ${SDL2_STATIC_LDFLAGS} EGL glapi drm_nouveau nx m)
 
-nx_generate_nacp(Belthasar.nacp NAME "Belthasar" AUTHOR "BelthasarProject" VERSION "${CT_NX_VERSION}")
+nx_generate_nacp(Belthasar.nacp NAME "BelthasarNX" AUTHOR "TitanNut88, BelthasarProject" VERSION "${CT_NX_VERSION}")
 set(CT_NX_ICON ${CMAKE_CURRENT_SOURCE_DIR}/switch/icon.jpg)
 if(EXISTS ${CT_NX_ICON})
   nx_create_nro(Belthasar NACP Belthasar.nacp ICON ${CT_NX_ICON})
