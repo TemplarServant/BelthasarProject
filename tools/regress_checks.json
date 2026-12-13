@@ -10215,20 +10215,51 @@
         "SDL_AUDIODRIVER": "dummy"
       },
       "expect": [
-        "animengcheck-atk: gather idx11-vs-atkUp=56/56 idx15-vs-swipeGS1=56/56 -> BYTE-EXACT"
+        "animengcheck-atk: gather idx15-vs-swipeGS1=56/56 -> BYTE-EXACT"
       ],
       "pin": [
         "^animengcheck-atk: "
       ],
       "tier": "quick",
       "timeout_s": 30,
-      "notes": "ANIM-ENGINE STAGE 2 (battle_anim_engine.md §B.2 STEP-3e): the engine-vs-fixture check extended to an ATTACK pose. The actual ctAnimengGather C code, fed the baked E3 cell-words (animeng_e3_gato.h) + $7F8000 sheet fixture, reproduces the RETIRED directional-attack bake ctGatoAtkTiles0 (UP rear-up, E3 idx0x11) AND the front claw-swipe bake ctGatoSwipeTiles[0] (GS1, E3 idx0x15) byte-for-byte over 0x68-0x9F (56/56 each). Every GATO attack/song assembly index was pinned this session from the ROM and cross-validated byte-exact vs BOTH the corpus captures (crono_left/right/up + gato_mid) AND these retired bakes (rear-up 0x11/0x15/0x19/0x1D, strike 0x1A/0x1E, song sway 0x0D/0x0E/0x0F). Byte-exact-vs-fixture pin: only legitimately changes if the E3 layout or the sheet capture is re-derived. ==== INPUT 2026-10-23 (the GitHub CI, docs/TESTING.md 'The GitHub CI'): the ROM, like field-battle-animeng-pc2-gather -- the check grades tables tools/setup.py generates from it and compiles in. On a fresh clone's shapes (every array zero) it used to run on zeros: it PASSed, zeros against zeros -- a pass that graded nothing. Without the ROM it SKIPs now, which is what a run without the ROM has tested. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (src/field.c:7918 ctAnimengGather (C1/1C4A gather from the $7F8000 sheet); ctAnimengSelfcheck (field.c:8050, dispatched from field.c:10186 on CT_ANIMENG_SELFCHECK) memcmps gather(0x11) vs ctGatoAtkTiles0 and gather(0x15) vs ctGatoSwipeTiles[0] over 0x68-0x9F and prints the animengcheck-atk line; any ). ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit.",
+      "notes": "2026-12-13 (ROADMAP D7): the up rear-up half (gather(0x11) against the captured ctGatoAtkTiles0) left the build with battle_gato_atkfaces.h; it is graded against the cartridge's VRAM by battle-animeng-gather-up-rearup-vs-cartridge-vram. This check keeps gather(0x15) against the swipe's GS1. Before: ANIM-ENGINE STAGE 2 (battle_anim_engine.md §B.2 STEP-3e): the engine-vs-fixture check extended to an ATTACK pose. The actual ctAnimengGather C code, fed the baked E3 cell-words (animeng_e3_gato.h) + $7F8000 sheet fixture, reproduces the RETIRED directional-attack bake ctGatoAtkTiles0 (UP rear-up, E3 idx0x11) AND the front claw-swipe bake ctGatoSwipeTiles[0] (GS1, E3 idx0x15) byte-for-byte over 0x68-0x9F (56/56 each). Every GATO attack/song assembly index was pinned this session from the ROM and cross-validated byte-exact vs BOTH the corpus captures (crono_left/right/up + gato_mid) AND these retired bakes (rear-up 0x11/0x15/0x19/0x1D, strike 0x1A/0x1E, song sway 0x0D/0x0E/0x0F). Byte-exact-vs-fixture pin: only legitimately changes if the E3 layout or the sheet capture is re-derived. ==== INPUT 2026-10-23 (the GitHub CI, docs/TESTING.md 'The GitHub CI'): the ROM, like field-battle-animeng-pc2-gather -- the check grades tables tools/setup.py generates from it and compiles in. On a fresh clone's shapes (every array zero) it used to run on zeros: it PASSed, zeros against zeros -- a pass that graded nothing. Without the ROM it SKIPs now, which is what a run without the ROM has tested. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (src/field.c:7918 ctAnimengGather (C1/1C4A gather from the $7F8000 sheet); ctAnimengSelfcheck (field.c:8050, dispatched from field.c:10186 on CT_ANIMENG_SELFCHECK) memcmps gather(0x11) vs ctGatoAtkTiles0 and gather(0x15) vs ctGatoSwipeTiles[0] over 0x68-0x9F and prints the animengcheck-atk line; any ). ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
           "file": "src/battle_draw.c",
           "find": "    const uint8_t* t = sheet[src];",
           "replace": "    const uint8_t* t = sheet[src - 1] /* MUT: the cell-word names the tile one before its own */;",
           "why": "ctAnimengGather ports C1/1C4A's cell-word pass: the word's bits 0-10 ARE the sheet tile; pulling the tile one slot early gathers wrong pixels into every non-blank cell, so gather(0x11)/gather(0x15) no longer match the atkUp / swipe-GS1 fixtures 56/56."
+        }
+      ]
+    },
+    {
+      "name": "battle-animeng-gather-up-rearup-vs-cartridge-vram",
+      "argv": [
+        "python",
+        "tools/animeng_gather_cmp.py"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "build/recipes/battle_gato_press_action.state",
+        "tools/animeng_gather_cmp.py"
+      ],
+      "env": {},
+      "expect": [
+        "animeng-gather: idx11 vs the cartridge's VRAM at the up rear-up = 56/56 (14 of the cartridge's blank) -> BYTE-EXACT"
+      ],
+      "pin": [
+        "^animeng-gather: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "2026-12-13: 56/56, 14 of them blank on the cartridge too.",
+      "notes": "ROADMAP D7: the pose engine's gather of GATO's assembly 0x11 (the up rear-up) against the cartridge's own OBJ tiles 0x68-0x9F, read from the VRAM of the recipe battle_gato_press_action run to the rear-up's dwell (400 frames, Crono poked above GATO and Marle fallen, 185 more: the frame tools/gen/battle_gato_atkfaces.py took). It replaces the same comparison made inside the build against that captured table (animengcheck-atk's first half), so the table is gone: the port's bytes meet the cartridge's with no capture between.",
+      "mutations": [
+        {
+          "file": "src/battle_draw.c",
+          "find": "    const uint8_t* t = sheet[src];",
+          "replace": "    const uint8_t* t = sheet[src - 1] /* MUT: the cell-word names the tile one before its own */;",
+          "why": "the gathered cells take the sheet tile before their own: the 42 non-blank tiles no longer meet the cartridge's VRAM"
         }
       ]
     },
