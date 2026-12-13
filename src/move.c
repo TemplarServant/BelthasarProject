@@ -2481,6 +2481,26 @@ int CtVmFadeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+// 0xD8 (C0/3A83) -- the battle request, a rendezvous on $0117 / $0118 bit 0. Three bytes, always CLC: a request in
+// flight parks (3A87 -> 3AAA); the ack (raised at C0/18BF / 18D4) is consumed (3AAF TRB $18) and the IP steps over the
+// op (3AB1-3AB5); otherwise 3A8F issues -- the two operands into $2989 / $2A1F, ORA #21 into $0117 (bit 0 battle, bit 5
+// intro), STZ $011F -- and parks. One body for the graded runner and the live VM (F11). events.md.
+int CtVmBattleReqFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  (void)rom; (void)romLen; (void)idx;
+  if (script[ip] != 0xD8) return 0;
+  out->ip = ip; out->carry = 0; out->ok = 1;                          // every exit is TYX(-ish) / CLC
+  if (r[0x0117] & 0x01) return 1;                                     // 3A87 -> 3AAA: pending, park
+  if (r[0x0118] & 0x01) {                                             // 3A8D -> 3AAD: the ack
+    r[0x0118] = (uint8_t)(r[0x0118] & (uint8_t)~0x01);                // 3AAF TRB $18
+    out->ip = (ip + 3) & 0xFFFF; return 1;                            // 3AB1-3AB5 INX x3
+  }
+  r[0x2989] = script[(ip + 1) & 0xFFFF];                              // 3A91 / 3A95
+  r[0x2A1F] = script[(ip + 2) & 0xFFFF];                              // 3A9A / 3A9E
+  r[0x0117] = (uint8_t)(r[0x0117] | 0x21);                            // 3AA4 ORA #21
+  r[0x011F] = 0x00;                                                   // 3AA8 STZ $1F
+  return 1;                                                           // falls into 3AAA: park
+}
+
 // 0xED / 0xEE (C0/3CBC `TYX / LDA $2141 / BNE / INX / CLC`, C0/3CC5 `TYX / LDA $2143 / AND #0F / BNE / INX / CLC`) --
 // the two APU mailbox polls, the only field ops that read outside WRAM: a zero port consumes the byte, else the op
 // parks; CLC either way. `port(ctx, k)` reads the SPC's output port k (the graded runner: g_ctApuPort1/3; the live VM:
@@ -3972,19 +3992,7 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         break;
       }
       case 0xD8:
-        // C0/3A83: a request/ack rendezvous on $0117/$0118 bit 0. Three bytes, always CLC: request in flight -> 3AAA
-        // park; ack set -> 3AAD (TRB $18, ip+3); otherwise 3A8F issues (ORA #21 into $0117, STZ $011F) and parks. The
-        // ack is raised at C0/18BF and C0/18D4. events.md.
-        if (r[0x0117] & 0x01) { h.ip = ip; h.carry = 0; h.ok = 1; break; }          // 3A87 -> 3AAA
-        if (r[0x0118] & 0x01) {                                                     // 3A8D -> 3AAD
-          r[0x0118] = (uint8_t)(r[0x0118] & (uint8_t)~0x01);                        // 3AAF TRB $18
-          h.ip = (ip + 3) & 0xFFFF; h.carry = 0; h.ok = 1; break;                   // 3AB1-3AB5
-        }
-        r[0x2989] = r[0x12001 + ((ip + 1) & 0xFFFF)];                               // 3A91 / 3A95
-        r[0x2A1F] = r[0x12001 + ((ip + 2) & 0xFFFF)];                               // 3A9A / 3A9E
-        r[0x0117] = (uint8_t)(r[0x0117] | 0x21);                                    // 3AA4 ORA #21
-        r[0x011F] = 0x00;                                                           // 3AA8 STZ $1F
-        h.ip = ip; h.carry = 0; h.ok = 1; break;                                    // falls into 3AAA
+        CtVmBattleReqFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0x88:
         CtVmColorFx(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0xB8:
