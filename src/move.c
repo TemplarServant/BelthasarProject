@@ -3390,12 +3390,26 @@ int CtVmRandOp7F(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
   return 1;
 }
 
-// 0xE6/0xF4 (C0/3DF4 / 3D84) -- the layer drift and the auto-scroll mode.
+// 0xE6/0xF4/0xE7 (C0/3DF4 / 3D84 / 3E30) -- the layer drift, the auto-scroll mode and the camera scroll-to.
 int CtVmScrollFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   int op = script[ip];
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
+      case 0xE7:
+        // C0/3E30: a three-state op on the counter $1D00: 0 -> 3E41 arms (both operands doubled into $1D02/$1D03, INC
+        // the counter, clear $011F) and parks (3E59); 1 -> parks, no writes; otherwise 3E38 clears the counter, ip+3,
+        // SEC. events.md.
+        if (r[0x1D00] == 0) {
+          r[0x1D02] = (uint8_t)(script[((ip + 1) & 0xFFFF)] << 1);   // 3E43-3E48
+          r[0x1D03] = (uint8_t)(script[((ip + 2) & 0xFFFF)] << 1);   // 3E4C-3E51
+          r[0x1D00] = (uint8_t)(r[0x1D00] + 1);                           // 3E54 INC $1D00
+          r[0x011F] = 0x00;                                               // 3E57 STZ $1F
+          h.ip = ip; h.carry = 0; h.ok = 1; break;
+        }
+        if (r[0x1D00] == 1) { h.ip = ip; h.carry = 0; h.ok = 1; break; }  // 3E36 -> 3E59
+        r[0x1D00] = 0x00;                                                 // 3E38 STZ $1D00
+        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       case 0xE6: {
         // C0/3DF4: write one 16-bit value into up to three scroll registers selected by a mask. Five bytes: the value
         // at ip+1, the mask at ip+3, and a byte at ip+4 for $1D4D. Mask bits 0/1/2 gate $1D24/$1D26/$1D28, each a
@@ -4041,22 +4055,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         // loop's C0/1770 copies (ct_vm.c, the $0117 bit-5 service). Exits CLC.
         CtVmTileStageE5(r, r + 0x12001, ip);
         h.ip = (ip + 8) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-      case 0xE6: case 0xF4:
+      case 0xE6: case 0xF4: case 0xE7:
         CtVmScrollFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xE7:
-        // C0/3E30: a three-state op on the counter $1D00: 0 -> 3E41 arms (both operands doubled into $1D02/$1D03, INC
-        // the counter, clear $011F) and parks (3E59); 1 -> parks, no writes; otherwise 3E38 clears the counter, ip+3,
-        // SEC. events.md.
-        if (r[0x1D00] == 0) {
-          r[0x1D02] = (uint8_t)(r[0x12001 + ((ip + 1) & 0xFFFF)] << 1);   // 3E43-3E48
-          r[0x1D03] = (uint8_t)(r[0x12001 + ((ip + 2) & 0xFFFF)] << 1);   // 3E4C-3E51
-          r[0x1D00] = (uint8_t)(r[0x1D00] + 1);                           // 3E54 INC $1D00
-          r[0x011F] = 0x00;                                               // 3E57 STZ $1F
-          h.ip = ip; h.carry = 0; h.ok = 1; break;
-        }
-        if (r[0x1D00] == 1) { h.ip = ip; h.carry = 0; h.ok = 1; break; }  // 3E36 -> 3E59
-        r[0x1D00] = 0x00;                                                 // 3E38 STZ $1D00
-        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       case 0x0D:
         // C0/6295: set the per-object collision gate $1C80,X from the operand (6299-629F). Two bytes, ip+2, carry set
         // (62A2 BRA ->62B1). $1C80 bit 0 is what C0/ACFD tests (ADA1-ADA6) to decide whether the bounce arm exists.
