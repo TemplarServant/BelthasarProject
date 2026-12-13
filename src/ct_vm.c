@@ -949,33 +949,19 @@ static int vmSoundPostAcc(Mem* mem, int blen, int* ln, int* fr) {
   if (r < 0) return 0;
   *fr += r >> 10; *ln = r & 1023; return 1;
 }
-static int vmSoundStage(Mem* mem, int blen, const uint8_t* B, int addr, uint8_t op, int startLine) {
-  uint8_t* m = mem->s;                             // $00:1E00 mirrors $7E:1E00
-  int ln = startLine, fr = 0, seen = 0;            // the visit's raster line, the frames its JSLs cost
-  switch (op) {
-    case 0xE8:                                     // C0/3C11: play SFX
-      m[0x1E01] = B[addr + 1]; m[0x1E02] = 0x80; m[0x1E00] = 0x18;
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);                   // $1E03 untouched: it persists
-      break;
-    case 0xEA:                                     // C0/3C2F: play song (+ the $29AE shadow)
-      m[0x29AE] = B[addr + 1];
-      m[0x1E01] = B[addr + 1]; m[0x1E00] = 0x10;
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);
-      break;
-    case 0xEB:                                     // C0/3C4C: three raw commands back to back
-      m[0x1E01] = B[addr + 1]; m[0x1E02] = B[addr + 2]; m[0x1E03] = 0xFF; m[0x1E00] = 0x81;
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);
-      m[0x1E01] = 0x00; m[0x1E02] = 0xFF; m[0x1E00] = 0x82;
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);
-      m[0x1E01] = 0x00; m[0x1E02] = 0xFF; m[0x1E00] = 0x83;
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);
-      break;
-    case 0xEC:                                     // C0/3C98: raw escape, any command byte
-      m[0x1E00] = B[addr + 1]; m[0x1E01] = B[addr + 2]; m[0x1E02] = B[addr + 3];
-      seen |= vmSoundPostAcc(mem, blen, &ln, &fr);
-      break;
-  }
-  return seen ? (fr * 1024 + ln) : -1;             // -1: no priced sink (ct.exe without audio, CT_NOAUDIO)
+// The four staging ops E8 / EA / EB / EC run move.c's CtVmSoundFamily, the graded body (F11): the $1E00 mailbox, the $29AE
+// song shadow, the $C7 IP spill; each JSL $C7:0004 is this file's priced driver post (vmSoundPostAcc), which always lets the
+// handler go on. Returns the frames and raster line the posts cost (fr * 1024 + line), -1 with no priced sink.
+typedef struct { Mem* mem; int blen, ln, fr, seen; } VmSoundCtx;
+static int vmSoundPostHook(uint8_t* r, void* ctx) {
+  VmSoundCtx* c = (VmSoundCtx*)ctx; (void)r;              // $00:1E00 mirrors $7E:1E00 (m->s)
+  c->seen |= vmSoundPostAcc(c->mem, c->blen, &c->ln, &c->fr);
+  return 1;
+}
+static int vmSoundStage(Mem* mem, int blen, const uint8_t* B, int hdr, int addr, int startLine) {
+  VmSoundCtx c = { mem, blen, startLine, 0, 0 }; CtHRet h;
+  CtVmSoundFamily(mem->s, B - hdr, addr + hdr, vmSoundPostHook, &c, &h);
+  return c.seen ? (c.fr * 1024 + c.ln) : -1;              // -1: no priced sink (ct.exe without audio, CT_NOAUDIO)
 }
 
 // The renderer's view of an object's scripted animation, derived from the bytes the anim family writes
@@ -1108,7 +1094,7 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       CtVmTileCopyE4(mem->s, B - hdr, addr + hdr);
     }
     // The four staging sound ops (fn0 can stage sound, e.g. loc 271's bell). Effect only; `nxt` is opLen's.
-    else if (op == 0xE8 || op == 0xEA || op == 0xEB || op == 0xEC) (void)vmSoundStage(mem, blen, B, addr, op, 12);   // init pass: the cost is not consumed here
+    else if (op == 0xE8 || op == 0xEA || op == 0xEB || op == 0xEC) (void)vmSoundStage(mem, blen, B, hdr, addr, 12);   // init pass: the cost is not consumed here
     // 0x10-0x16 / 0x18 (the jumps and the compare-and-branch ops) are in vmSharedOp above: CtVmJumpCmpFamily.
     // 0x19/0x1C/0x1A (C0/653B / 654E / 6568) are in vmSharedOp above: the result word $7F0A80,X and the case on
     // its low byte.
@@ -2467,7 +2453,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   if (op == 0xE8 || (op >= 0xEA && op <= 0xEE && op != 0xE9)) {
     switch (op) {
       case 0xE8: case 0xEA: case 0xEB: case 0xEC:  // the four staging ops -> the shared implementation
-        { int rr = vmSoundStage(sc->mem, sc->blen, B, addr, op, sc->rasterLine);   //   (also reached from the init pass, runFunc)
+        { int rr = vmSoundStage(sc->mem, sc->blen, B, sc->header, addr, sc->rasterLine);   //   (also reached from the init pass, runFunc)
           // The synchronous upload (song_load_freeze.md sec. 6): the JSL returned after `rr>>10` frame boundaries,
           // on raster line `rr & 1023`. The runner loop (CtSceneTick pass 2) reads these after this visit.
           if (rr >= 0) { sc->sndPosted = 1; sc->sndFreezeFrames += rr >> 10; sc->rasterLine = rr & 1023; sc->sndOpAddr = addr; } }
