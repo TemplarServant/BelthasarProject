@@ -6675,6 +6675,9 @@ static void fieldRestoreLoadState(FieldMain* fm);
 static int fieldModeOwBoatShot(FieldMain* fm);
 static int fieldModeOwRideTest(FieldMain* fm);
 static void fieldFreshEntry(FieldMain* fm);
+static int fieldModeWalkTest(FieldMain* fm);
+static void fieldAudioOpen(FieldMain* fm);
+static int fieldWindowOpen(FieldMain* fm);
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
 #ifdef _OPENMP
@@ -6859,19 +6862,7 @@ int main(int argc, char** argv) {
     }
 
   // headless walk test: walk via the engine 8-way feeler collision (fieldPlayerCollide) until blocked
-  if (fm->walkDir) {
-    int dx = fm->walkDir == 'r' ? 1 : fm->walkDir == 'l' ? -1 : 0, dy = fm->walkDir == 'd' ? 1 : fm->walkDir == 'u' ? -1 : 0;
-    int run = getenv("CT_RUN") != NULL;                                   // headless run test: CT_RUN=1
-    double sx0 = fm->px, sy0 = fm->py; int steps = 0;
-    for (int s = 0; s < 900; s++) {
-      if (!fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->f.vm ? CtScenePlayerObj(fm->f.vm) : 1, &fm->pz, &fm->px, &fm->py, dx, dy, run, 1, NULL, NULL)) break;   // engine feelers + actor collision
-      steps++;
-    }
-    printf("walktest: scene %d dir %c: (%.1f,%.1f) -> (%.1f,%.1f) subtile=(%d,%d)/256 %d steps %s\n",
-           fm->scene, fm->walkDir, sx0, sy0, fm->px, fm->py, ((int)(fm->px * 16)) & 0xFF, ((int)((fm->py - 1) * 16)) & 0xFF,
-           steps, steps < 899 ? "BLOCKED" : "open");
-    fieldFree(&fm->f); CtAssetsClose(&fm->assets); return 0;
-  }
+  if (fm->walkDir) return fieldModeWalkTest(fm);   // the headless walk test (moved out of main() unchanged, D8)
   if (fm->selftest) SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
   SDL_SetMainReady();
   // Audio is optional at every level: SDL_INIT_AUDIO may fail (headless CI runs with
@@ -6918,108 +6909,11 @@ int main(int argc, char** argv) {
   g_ruleAudio = CtAudioRuleOn() && (!fm->wramSeeded || fm->seedSpc);    // ...and a WRAM run with a device keeps the non-rule clock
   CtSceneSetRuleIfast(g_ruleAudio);                             //   (the VM's tail rule with it)
   if (fm->f.vm) CtSceneLoadOpsPriced(1);   // the loads are walked (ct_field_load_cycles): their ops are CPU time, SPC or not
-  if ((fm->audioOn && (!fm->selftest || getenv("CT_AUDIO_FORCE")) && !getenv("CT_NOAUDIO")) || fm->ruleSpc) {
-    SDL_AudioSpec want, have;
-    memset(&want, 0, sizeof want);
-    want.freq = fm->audioHz; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 2048;
-    if (fm->audioOn && (!fm->selftest || getenv("CT_AUDIO_FORCE")) && !getenv("CT_NOAUDIO"))
-      fm->audioDev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-    if (fm->audioDev || fm->ruleSpc) {
-      if (fm->audioDev) {
-        fm->audioHz = have.freq;
-        fm->audioSamplesPerFrame = fm->audioHz / 60;            // one NTSC frame's worth (snes/dsp.c's 534@32040*32)
-        fm->audioBuf = (int16_t*)calloc((size_t)fm->audioSamplesPerFrame * 2, sizeof(int16_t));
-      }
-      // the same cached ROM the battle gfx use -- or, for a reference that runs the sound processor's ROM program
-      // (CT_AUDIO_SPC=ref / lockstep, CT_AUDIO_FROM_ROM), the dump itself when the engine runs on the empty image
-      const char* spcMode = getenv("CT_AUDIO_SPC");
-      int audioRef = getenv("CT_AUDIO_FROM_ROM") || (spcMode && (!strcmp(spcMode, "ref") || !strcmp(spcMode, "lockstep")));
-      long arl = 0; const uint8_t* arom = audioRef ? CtBattleDumpRom(&arl) : CtBattleRom(&arl);
-      // the sound's data from the asset container (CT_ASSET_SND_*: the driver, songs, samples, effect sets) when it holds
-      // them -- the ROM is then not read for the sound; CT_AUDIO_FROM_ROM=1 takes them from the ROM (the comparison)
-      fm->audio = fm->powerOn ? CtAudioInitPowerOn(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets)
-                      : CtAudioInitWith(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets);
-      if (fm->audio && fm->ruleSeeded) CtAudioSeedFromApu(fm->audio, fm->seedSpc->apu);   // (the rule: the image's own SPC)
-      if (fm->audio && CtAudioRuleOn() && !g_ruleAudio) CtAudioSetRuleOff(fm->audio, 1);   // (the rule: not this SPC)
-      // --loadstate with the snapshot's SPC beside it (`<state>.apu`, written by F5): the restored WRAM already holds the
-      // CPU's side of the APU protocol, so neither the mailbox seed nor the song re-stage below may write over it -- the
-      // SPC goes back with it instead, as F9 does.
-      char stateApu[1024] = "";
-      if (fm->loadStatePath && fm->stateRestored && !fm->ruleSeeded) {
-        snprintf(stateApu, sizeof stateApu, "%s.apu", fm->loadStatePath);
-        FILE* af = fopen(stateApu, "rb");
-        if (af) fclose(af);
-        else { fprintf(stderr, "[loadstate] no %s -- the location's song starts from a cold driver\n", stateApu); stateApu[0] = 0; }
-      }
-      if (fm->audio && CtAudioReady(fm->audio) && fm->f.vm) {
-        if (!fm->ruleSeeded && !stateApu[0]) CtAudioSeedMailboxPage(fm->audio, CtSceneMem7E(fm->f.vm));     // the $C7:00FF tail incl. the $1E05 latch
-        g_fieldAudio = fm->audio;
-        CtWorldSetJsl(owSoundJsl);                    // the overworld pass's inline JSL (C2/2F0F)
-        { static CtSoundSink sink; sink.ctx = fm->audio; sink.post = fieldSoundPostVm; sink.port = fieldSoundPort; sink.songBytes = fieldSoundSongBytes;
-          CtSceneSetSoundSink(&sink); CtSceneLoadPostsMode(1); }   // the VM's six sound ops reach the SPC (a load's
-                                                                    //   last ones in its last frame: CtSceneLoadPostsFlush)
-        // ...and the battle module's anim-script SFX reach it through the same wire (battle.h's
-        // CtBattleSoundSink; disasm/notes/battle_sfx_ops_inputs.md sec. 6). Same `post`, because both sides
-        // stage the same $7E:1E00 mailbox on the same WRAM image -- battle.c runs on CtSceneMem7E too.
-        { static CtBattleSoundSink bsink; bsink.ctx = fm->audio; bsink.post = fieldSoundPost;
-          bsink.voices = fieldSoundVoices;          // so a battle SFX can be checked on its output
-          bsink.port = g_ruleAudio ? fieldSoundPort : NULL;   // CD/0432's `LDA $002141` (CtBattleExitPoll): only an SPC
-                                                     //   that stands for the cartridge's answers it; else it reads 0
-          bsink.postRule = g_ruleAudio ? fieldSoundPostBattleRule : NULL;   // the rule: priced, the main thread stalls
-          bsink.frameSpc = g_ruleAudio ? fieldSoundFrameSpc : NULL;          // ...and a headless fight's SPC runs
-          CtBattleSetSoundSink(&bsink); }
-        // In the ROM the $C7 upload tail seeds $1E00-$1EFF at boot, before any location load. Here the first
-        // scene loads before the SPC exists, and CtAudioSeedMailboxPage's memset wipes the command fieldLoad
-        // staged, so the scene's song is re-staged once after the seed (the same $F6 record through the same
-        // path). Later loads find the page live.
-        if (!fm->ruleSeeded && !stateApu[0] && !fm->powerOn) { int song = fieldLocationSong(fm->scene);   // (a seeded SPC already plays the image's song; the power-on's is the reset's load's, below)
-          uint8_t* mm = CtSceneMem7E(fm->f.vm);
-          if (fm->ruleSpc) CtAudioSetEngineMode(fm->audio, 2);         // (the rule: a location load's JSLs run with the NMI off)
-          mm[0x1E01] = 0x00; mm[0x1E02] = 0xFF; mm[0x1E03] = 0xFF; mm[0x1E00] = 0x81;
-          CtAudioService(fm->audio, mm);                            // C0/1B6E stop/prepare
-          if (song >= 0) { mm[0x29AE] = (uint8_t)song;
-                           mm[0x1E01] = (uint8_t)song; mm[0x1E00] = 0x10;
-                           CtAudioService(fm->audio, mm); }         // C0/1B86 load + play
-          if (fm->ruleSpc) CtAudioSetEngineMode(fm->audio, 0); }
-        if (stateApu[0] && !CtAudioLoadState(fm->audio, stateApu))
-          fprintf(stderr, "[loadstate] %s did not load -- the SPC stays cold (the music may break)\n", stateApu);
-        if (fm->audioDev) SDL_PauseAudioDevice(fm->audioDev, 0);
-        fprintf(stderr, "[audio] SPC700 up: driver in ARAM, %d Hz, %d samples/frame, the sound's data from %s\n",
-                fm->audioHz, fm->audioSamplesPerFrame, CtAudioFromAssets(fm->audio) ? "the asset container" : "the ROM");
-      } else {
-        fprintf(stderr, "[audio] no ROM (CT_ROM) or upload incomplete -- silent\n");
-        if (fm->audioDev) SDL_CloseAudioDevice(fm->audioDev);
-        fm->audioDev = 0;
-        free(fm->audioBuf); fm->audioBuf = NULL;
-        CtAudioFree(fm->audio); fm->audio = NULL;
-      }
-    }
-  }
+  fieldAudioOpen(fm);                             // the audio device and the SPC under the rule (D8: fieldAudioOpen)
   g_sndPaced = !fm->selftest && !g_noPace;                 // (the same test that picks the vsync'd renderer below)
   // The window and its backend (present.h). A headless run uses SDL's software renderer with the
   // picture under the logical size. An interactive one takes the player's window, backend, driver and vsync.
-   memset(&fm->pc, 0, sizeof fm->pc);
-  fm->pc.title = "Belthasar"; fm->pc.w = CAMW * 2; fm->pc.h = CAMH * 2; fm->pc.picW = CAMW; fm->pc.picH = CAMH;
-  fm->pc.software = !g_hostInteractive && (fm->selftest || g_noPace); fm->pc.logical = !g_hostInteractive; fm->pc.vsync = 1; fm->pc.sdlDriver = "";
-  if (g_hostInteractive) {
-    const CtSettings* st = CtSettingsGet();
-    hostWindowSize(&fm->pc.w, &fm->pc.h);
-    fm->pc.fullscreen = st->fullscreen; fm->pc.backend = st->backend; fm->pc.sdlDriver = st->renderDriver; fm->pc.vsync = st->vsync;
-    fm->pc.hidden = getenv("CT_OVERLAY_SHOT") != NULL;     // (the probe: no window on the player's screen)
-    { const char* sz = getenv("CT_OVERLAY_SHOT_SIZE"); int sw = 0, sh = 0;   // (the probe at a screen's size: the scale modes)
-      if (fm->pc.hidden && sz && sscanf(sz, "%dx%d", &sw, &sh) == 2 && sw > 0 && sh > 0) { fm->pc.w = sw; fm->pc.h = sh; fm->pc.fullscreen = 0; } }
-  }
-  fm->pr = CtPresentCreate(&fm->pc);
-  if (!fm->pr) { printf("FAIL: no window: %s\n", SDL_GetError()); return 4; }
-  fm->win = CtPresentWindow(fm->pr);
-  if (g_hostInteractive) {                             // the picture is placed by hostDstRect, the overlay on top
-    hostApplyVideo(fm->pr);
-    fprintf(stderr, "[video] %s\n", CtPresentName(fm->pr));
-    if (CtOverlayInit(fm->pr)) fprintf(stderr, "[options] F1: options (%s)\n", CtSettingsPath());
-#ifdef __APPLE__
-    if (CtOverlayAvailable()) CtMacInstallSettingsMenu();
-#endif
-  }
+  if (!fieldWindowOpen(fm)) return 4;             // the window and its backend (D8: fieldWindowOpen)
 
   fm->fb = (uint8_t*)calloc((size_t)CAMW * CAMH * 3, 1);   // zeroed: the pre-first-compose frame
                                                                 // (the --menutest f0 menu freeze) is black,
@@ -12785,6 +12679,131 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// --walktest <dir> (D8): walk through the engine's 8-way feeler collision until blocked.
+static int fieldModeWalkTest(FieldMain* fm) {
+  int dx = fm->walkDir == 'r' ? 1 : fm->walkDir == 'l' ? -1 : 0, dy = fm->walkDir == 'd' ? 1 : fm->walkDir == 'u' ? -1 : 0;
+  int run = getenv("CT_RUN") != NULL;                                   // headless run test: CT_RUN=1
+  double sx0 = fm->px, sy0 = fm->py; int steps = 0;
+  for (int s = 0; s < 900; s++) {
+    if (!fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->f.vm ? CtScenePlayerObj(fm->f.vm) : 1, &fm->pz, &fm->px, &fm->py, dx, dy, run, 1, NULL, NULL)) break;   // engine feelers + actor collision
+    steps++;
+  }
+  printf("walktest: scene %d dir %c: (%.1f,%.1f) -> (%.1f,%.1f) subtile=(%d,%d)/256 %d steps %s\n",
+         fm->scene, fm->walkDir, sx0, sy0, fm->px, fm->py, ((int)(fm->px * 16)) & 0xFF, ((int)((fm->py - 1) * 16)) & 0xFF,
+         steps, steps < 899 ? "BLOCKED" : "open");
+  fieldFree(&fm->f); CtAssetsClose(&fm->assets); return 0;
+}
+
+// main()'s audio bring-up (D8): the device (interactive or CT_AUDIO_FORCE) and/or the rule's headless SPC, the
+// driver upload; any failure degrades to a silent run.
+static void fieldAudioOpen(FieldMain* fm) {
+  if ((fm->audioOn && (!fm->selftest || getenv("CT_AUDIO_FORCE")) && !getenv("CT_NOAUDIO")) || fm->ruleSpc) {
+    SDL_AudioSpec want, have;
+    memset(&want, 0, sizeof want);
+    want.freq = fm->audioHz; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 2048;
+    if (fm->audioOn && (!fm->selftest || getenv("CT_AUDIO_FORCE")) && !getenv("CT_NOAUDIO"))
+      fm->audioDev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    if (fm->audioDev || fm->ruleSpc) {
+      if (fm->audioDev) {
+        fm->audioHz = have.freq;
+        fm->audioSamplesPerFrame = fm->audioHz / 60;            // one NTSC frame's worth (snes/dsp.c's 534@32040*32)
+        fm->audioBuf = (int16_t*)calloc((size_t)fm->audioSamplesPerFrame * 2, sizeof(int16_t));
+      }
+      // the same cached ROM the battle gfx use -- or, for a reference that runs the sound processor's ROM program
+      // (CT_AUDIO_SPC=ref / lockstep, CT_AUDIO_FROM_ROM), the dump itself when the engine runs on the empty image
+      const char* spcMode = getenv("CT_AUDIO_SPC");
+      int audioRef = getenv("CT_AUDIO_FROM_ROM") || (spcMode && (!strcmp(spcMode, "ref") || !strcmp(spcMode, "lockstep")));
+      long arl = 0; const uint8_t* arom = audioRef ? CtBattleDumpRom(&arl) : CtBattleRom(&arl);
+      // the sound's data from the asset container (CT_ASSET_SND_*: the driver, songs, samples, effect sets) when it holds
+      // them -- the ROM is then not read for the sound; CT_AUDIO_FROM_ROM=1 takes them from the ROM (the comparison)
+      fm->audio = fm->powerOn ? CtAudioInitPowerOn(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets)
+                      : CtAudioInitWith(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets);
+      if (fm->audio && fm->ruleSeeded) CtAudioSeedFromApu(fm->audio, fm->seedSpc->apu);   // (the rule: the image's own SPC)
+      if (fm->audio && CtAudioRuleOn() && !g_ruleAudio) CtAudioSetRuleOff(fm->audio, 1);   // (the rule: not this SPC)
+      // --loadstate with the snapshot's SPC beside it (`<state>.apu`, written by F5): the restored WRAM already holds the
+      // CPU's side of the APU protocol, so neither the mailbox seed nor the song re-stage below may write over it -- the
+      // SPC goes back with it instead, as F9 does.
+      char stateApu[1024] = "";
+      if (fm->loadStatePath && fm->stateRestored && !fm->ruleSeeded) {
+        snprintf(stateApu, sizeof stateApu, "%s.apu", fm->loadStatePath);
+        FILE* af = fopen(stateApu, "rb");
+        if (af) fclose(af);
+        else { fprintf(stderr, "[loadstate] no %s -- the location's song starts from a cold driver\n", stateApu); stateApu[0] = 0; }
+      }
+      if (fm->audio && CtAudioReady(fm->audio) && fm->f.vm) {
+        if (!fm->ruleSeeded && !stateApu[0]) CtAudioSeedMailboxPage(fm->audio, CtSceneMem7E(fm->f.vm));     // the $C7:00FF tail incl. the $1E05 latch
+        g_fieldAudio = fm->audio;
+        CtWorldSetJsl(owSoundJsl);                    // the overworld pass's inline JSL (C2/2F0F)
+        { static CtSoundSink sink; sink.ctx = fm->audio; sink.post = fieldSoundPostVm; sink.port = fieldSoundPort; sink.songBytes = fieldSoundSongBytes;
+          CtSceneSetSoundSink(&sink); CtSceneLoadPostsMode(1); }   // the VM's six sound ops reach the SPC (a load's
+                                                                    //   last ones in its last frame: CtSceneLoadPostsFlush)
+        // ...and the battle module's anim-script SFX reach it through the same wire (battle.h's
+        // CtBattleSoundSink; disasm/notes/battle_sfx_ops_inputs.md sec. 6). Same `post`, because both sides
+        // stage the same $7E:1E00 mailbox on the same WRAM image -- battle.c runs on CtSceneMem7E too.
+        { static CtBattleSoundSink bsink; bsink.ctx = fm->audio; bsink.post = fieldSoundPost;
+          bsink.voices = fieldSoundVoices;          // so a battle SFX can be checked on its output
+          bsink.port = g_ruleAudio ? fieldSoundPort : NULL;   // CD/0432's `LDA $002141` (CtBattleExitPoll): only an SPC
+                                                     //   that stands for the cartridge's answers it; else it reads 0
+          bsink.postRule = g_ruleAudio ? fieldSoundPostBattleRule : NULL;   // the rule: priced, the main thread stalls
+          bsink.frameSpc = g_ruleAudio ? fieldSoundFrameSpc : NULL;          // ...and a headless fight's SPC runs
+          CtBattleSetSoundSink(&bsink); }
+        // In the ROM the $C7 upload tail seeds $1E00-$1EFF at boot, before any location load. Here the first
+        // scene loads before the SPC exists, and CtAudioSeedMailboxPage's memset wipes the command fieldLoad
+        // staged, so the scene's song is re-staged once after the seed (the same $F6 record through the same
+        // path). Later loads find the page live.
+        if (!fm->ruleSeeded && !stateApu[0] && !fm->powerOn) { int song = fieldLocationSong(fm->scene);   // (a seeded SPC already plays the image's song; the power-on's is the reset's load's, below)
+          uint8_t* mm = CtSceneMem7E(fm->f.vm);
+          if (fm->ruleSpc) CtAudioSetEngineMode(fm->audio, 2);         // (the rule: a location load's JSLs run with the NMI off)
+          mm[0x1E01] = 0x00; mm[0x1E02] = 0xFF; mm[0x1E03] = 0xFF; mm[0x1E00] = 0x81;
+          CtAudioService(fm->audio, mm);                            // C0/1B6E stop/prepare
+          if (song >= 0) { mm[0x29AE] = (uint8_t)song;
+                           mm[0x1E01] = (uint8_t)song; mm[0x1E00] = 0x10;
+                           CtAudioService(fm->audio, mm); }         // C0/1B86 load + play
+          if (fm->ruleSpc) CtAudioSetEngineMode(fm->audio, 0); }
+        if (stateApu[0] && !CtAudioLoadState(fm->audio, stateApu))
+          fprintf(stderr, "[loadstate] %s did not load -- the SPC stays cold (the music may break)\n", stateApu);
+        if (fm->audioDev) SDL_PauseAudioDevice(fm->audioDev, 0);
+        fprintf(stderr, "[audio] SPC700 up: driver in ARAM, %d Hz, %d samples/frame, the sound's data from %s\n",
+                fm->audioHz, fm->audioSamplesPerFrame, CtAudioFromAssets(fm->audio) ? "the asset container" : "the ROM");
+      } else {
+        fprintf(stderr, "[audio] no ROM (CT_ROM) or upload incomplete -- silent\n");
+        if (fm->audioDev) SDL_CloseAudioDevice(fm->audioDev);
+        fm->audioDev = 0;
+        free(fm->audioBuf); fm->audioBuf = NULL;
+        CtAudioFree(fm->audio); fm->audio = NULL;
+      }
+    }
+  }
+}
+
+// main()'s window (D8, present.h): the software renderer under the logical size for a headless run, the player's
+// window, backend, driver and vsync for an interactive one, and the options overlay. 0 = no window.
+static int fieldWindowOpen(FieldMain* fm) {
+  memset(&fm->pc, 0, sizeof fm->pc);
+  fm->pc.title = "Belthasar"; fm->pc.w = CAMW * 2; fm->pc.h = CAMH * 2; fm->pc.picW = CAMW; fm->pc.picH = CAMH;
+  fm->pc.software = !g_hostInteractive && (fm->selftest || g_noPace); fm->pc.logical = !g_hostInteractive; fm->pc.vsync = 1; fm->pc.sdlDriver = "";
+  if (g_hostInteractive) {
+    const CtSettings* st = CtSettingsGet();
+    hostWindowSize(&fm->pc.w, &fm->pc.h);
+    fm->pc.fullscreen = st->fullscreen; fm->pc.backend = st->backend; fm->pc.sdlDriver = st->renderDriver; fm->pc.vsync = st->vsync;
+    fm->pc.hidden = getenv("CT_OVERLAY_SHOT") != NULL;     // (the probe: no window on the player's screen)
+    { const char* sz = getenv("CT_OVERLAY_SHOT_SIZE"); int sw = 0, sh = 0;   // (the probe at a screen's size: the scale modes)
+      if (fm->pc.hidden && sz && sscanf(sz, "%dx%d", &sw, &sh) == 2 && sw > 0 && sh > 0) { fm->pc.w = sw; fm->pc.h = sh; fm->pc.fullscreen = 0; } }
+  }
+  fm->pr = CtPresentCreate(&fm->pc);
+  if (!fm->pr) { printf("FAIL: no window: %s\n", SDL_GetError()); return 0; }
+  fm->win = CtPresentWindow(fm->pr);
+  if (g_hostInteractive) {                             // the picture is placed by hostDstRect, the overlay on top
+    hostApplyVideo(fm->pr);
+    fprintf(stderr, "[video] %s\n", CtPresentName(fm->pr));
+    if (CtOverlayInit(fm->pr)) fprintf(stderr, "[options] F1: options (%s)\n", CtSettingsPath());
+#ifdef __APPLE__
+    if (CtOverlayAvailable()) CtMacInstallSettingsMenu();
+#endif
+  }
+  return 1;
 }
 
 // CT_OWBOAT_SHOT=<out.raw> (D8): the overworld next to the coastal boat, the ambient VM a few frames, the composed view.
