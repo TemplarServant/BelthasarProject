@@ -2332,6 +2332,39 @@ int CtVmSpeedFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
   return 1;
 }
 
+// 0x90 / 0x91 / 0x7E / 0x7C / 0x7D (C0/4CD5, 4CE0, 4CE6, 4CEC, 4CF9) -- show / hide / remove, on the object itself or
+// (7C / 7D) on the operand's: one tail, C0/4CD9 STA $1A81,X. One body for the graded runner and the live VM (F11); the
+// live VM mirrors the result into its `draw` (vmShowOp).
+int CtVmShowFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
+  (void)rom; (void)romLen;
+  switch (op) {
+      case 0x90:
+        // C0/4CD5: show. The head of the family sharing the tail 4CD9 STA $1A81,X / TYX / INX / CLC / RTS: 0x90
+        // enters with #$01, 0x91 (C0/4CE0) with #$00, 0x7E (C0/4CE6) with #$80. One byte, ip+1, carry clear. $1A81 is
+        // the visibility latch C0/A88D rejects on (0 or bit 7 set).
+        r[0x1A81 + idx] = 0x01;                               // 4CD7 LDA #01 / 4CD9 STA $1A81,X
+        h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;
+      case 0x7C: case 0x7D:
+        // C0/4CEC (#01) and C0/4CF9 (#00): the other-object entries into the 4CD9 tail: they TAX an operand (4CF4), so
+        // the store lands on that object's $1A81. Two bytes each; the tail's CLC yields the visit. events.md.
+        r[0x1A81 + script[(ip + 1) & 0xFFFF]] = (uint8_t)(op == 0x7C ? 0x01 : 0x00);
+        h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;
+      case 0x7E:
+        // C0/4CE6: the third entry, with #$80. A88D also rejects on $1A81 bit 7 (A899 BMI ->A910).
+        r[0x1A81 + idx] = 0x80;                               // 4CE8 LDA #80 / 4CEA BRA ->4CD9
+        h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;
+      case 0x91:
+        // C0/4CE0: LDX $6D / LDA #00 / BRA ->4CD9, op 0x90's tail with 0 (hide). One byte, ip+1, carry clear (yield).
+        r[0x1A81 + idx] = 0;                              // 4CD9 with A = #00
+        h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;
+      default: return 0;
+  }
+  *out = h;
+  return 1;
+}
+
 // 0x4E / 0x4F / 0x65 / 0x66 (C0/6846, C0/68A5, C0/6B76 / 6BA4) -- the plain WRAM writes: the inline blob copy, the local
 // variable = immediate, and the global flag page's set / clear bit. One body for the graded runner and the live VM (F11).
 int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
@@ -4005,25 +4038,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       case 0xAC:
         CtVmAnimFamily(r, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
-      case 0x90:
-        // C0/4CD5: show. The head of the family sharing the tail 4CD9 STA $1A81,X / TYX / INX / CLC / RTS: 0x90
-        // enters with #$01, 0x91 (C0/4CE0) with #$00, 0x7E (C0/4CE6) with #$80. One byte, ip+1, carry clear. $1A81 is
-        // the visibility latch C0/A88D rejects on (0 or bit 7 set).
-        r[0x1A81 + idx] = 0x01;                               // 4CD7 LDA #01 / 4CD9 STA $1A81,X
-        h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-      case 0x7C: case 0x7D:
-        // C0/4CEC (#01) and C0/4CF9 (#00): the other-object entries into the 4CD9 tail: they TAX an operand (4CF4), so
-        // the store lands on that object's $1A81. Two bytes each; the tail's CLC yields the visit. events.md.
-        r[0x1A81 + r[0x12001 + ((ip + 1) & 0xFFFF)]] = (uint8_t)(op == 0x7C ? 0x01 : 0x00);
-        h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-      case 0x7E:
-        // C0/4CE6: the third entry, with #$80. A88D also rejects on $1A81 bit 7 (A899 BMI ->A910).
-        r[0x1A81 + idx] = 0x80;                               // 4CE8 LDA #80 / 4CEA BRA ->4CD9
-        h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-      case 0x91:
-        // C0/4CE0: LDX $6D / LDA #00 / BRA ->4CD9, op 0x90's tail with 0 (hide). One byte, ip+1, carry clear (yield).
-        r[0x1A81 + idx] = 0;                              // 4CD9 with A = #00
-        h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;
+      case 0x90: case 0x91: case 0x7C: case 0x7D: case 0x7E:
+        CtVmShowFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x92: {
         // C0/4E73: move along a fixed heading for a duration. Three bytes (heading, duration). It aims once (op 0x96
         // re-aims each visit) and runs the clock down, with $1A80,X as its progress flag. It parks on the op; only

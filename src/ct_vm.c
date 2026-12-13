@@ -1055,6 +1055,15 @@ static void vmObjEnableOp(Mem* m, CtVmActor* actors, int nobj, int* mode, const 
   else actors[t].cadPause = (m->s[0x1000 + t * 2] & 0x80) ? 1 : 0;
 }
 
+// 0x90 / 0x91 / 0x7E / 0x7C / 0x7D (C0/4CD5 .. 4CF9): move.c's CtVmShowFamily writes $1A81 of the object (or of the
+// operand's, 7C / 7D); the C field `draw` follows (0 shown / 1 hidden / 2 removed). gate_scene113_hidden_portal.md.
+static void vmShowOp(Mem* m, CtVmActor* actors, int nobj, const uint8_t* B, int hdr, int addr, int obj) {
+  uint8_t op = B[addr]; CtHRet h;
+  CtVmShowFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, obj * 2, &h);
+  int t = (op == 0x7C || op == 0x7D) ? B[addr + 1] / 2 : obj;
+  if (t < nobj) actors[t].draw = (op == 0x90 || op == 0x7C) ? 0 : (op == 0x91 || op == 0x7D) ? 1 : 2;
+}
+
 static void ctTileCopyQueue(CtScene* sc, int sl, int st, int el, int eb, int dl, int dt, int flags);   // fwd (needs CtScene)
 static int g_initLastOp = -1;   // C0/5906 TXY: the offset of the last op the init runner dispatched (C0/56CB's Y)
 // A script op wrote the lead's words $1800/$1880 at run time (8B C0/4B74, 8C C0/4BC3, 8D C0/4C31 / 4C3D): counted, so the
@@ -1263,11 +1272,7 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       CtVmAnimFamily(mem->s, B, addr, obj * 2, &ah);
       ctAnimSyncActor(a, (const uint8_t*)mem, obj * 2);
     }
-    else if (op == 0x90) a->draw = 0;
-    else if (op == 0x91) a->draw = 1;
-    else if (op == 0x7E) a->draw = 2;
-    else if (op == 0x7C) { int t = B[addr + 1] / 2; if (t < nobj) actors[t].draw = 0; }
-    else if (op == 0x7D) { int t = B[addr + 1] / 2; if (t < nobj) actors[t].draw = 1; }
+    else if (op == 0x90 || op == 0x91 || op == 0x7E || op == 0x7C || op == 0x7D) vmShowOp(mem, actors, nobj, B, hdr, addr, obj);
     else if (op == 0x2E) {                             // C0/4A4E: the shared body (move.c CtVmColorSlotOp) arms the $0520
       CtHRet cs; cs.ip = nxt; cs.carry = 1; cs.ok = 0; //   record / copies the blob; this runner ignores the carry
       CtVmColorSlotOp(mem->s, B - hdr, addr + hdr, &cs);
@@ -1676,20 +1681,10 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
     int ni, tg; CtVmFacingFamily(m->s, B - sc->header, addr + sc->header, obj * 2, &ni, &tg);
     if (tg / 2 < sc->nobj) sc->actors[tg / 2].facing = m->s[0x1600 + tg] & 3; }
   // SHOW / HIDE / REMOVE share one tail, C0/4CD9, which writes $1A81,X: op 0x90 C0/4CD5 #01, op 0x91 C0/4CE0 #00, op 0x7E
-  // C0/4CE6 #80. The activation pass tests it (C0/A894: hidden or removed -> not activated); the port's `draw` holds the
-  // same three states (0 shown / 1 hidden / 2 removed). gate_scene113_hidden_portal.md.
-  else if (op == 0x90 || op == 0x91 || op == 0x7E) {
-    a->draw = (op == 0x90) ? 0 : (op == 0x91) ? 1 : 2;
-    w8(sc->mem, 0x7E1A81 + (uint32_t)obj * 2, (op == 0x90) ? 0x01 : (op == 0x91) ? 0x00 : 0x80);
-  }
-  // The cross-object show/hide use the same C0/4CD9 tail and write the target's $1A81: op 0x7C = C0/4CEC
-  // (LDA #01), op 0x7D = C0/4CF9 (INY / TYX / LDA $7F2001,X / TAX -- the operand is the target index -- /
-  // LDA #00 / BRA ->4CD9).
-  else if (op == 0x7C || op == 0x7D) {
-    int t = B[addr + 1] / 2;
-    if (t < sc->nobj) { sc->actors[t].draw = (op == 0x7C) ? 0 : 1;
-                        w8(sc->mem, 0x7E1A81 + (uint32_t)t * 2, (op == 0x7C) ? 0x01 : 0x00); }
-  }
+  // C0/4CE6 #80, and the cross-object 0x7C (C0/4CEC, #01) / 0x7D (C0/4CF9, #00) on the operand's object. The activation
+  // pass tests it (C0/A894: hidden or removed -> not activated). move.c's CtVmShowFamily, the graded body (vmShowOp).
+  else if (op == 0x90 || op == 0x91 || op == 0x7E || op == 0x7C || op == 0x7D)
+    vmShowOp(sc->mem, sc->actors, sc->nobj, B, sc->header, addr, obj);
   // Op 0x88, colour effect (C0/4892): cmd 0x20-0x5F allocates the per-object effect slot (sets $7F0B80,X),
   // cmd 0 closes it. The blob form (0x80-0x8F) only copies palette data; it does not set the ref.
   else if (op == 0x88) {
