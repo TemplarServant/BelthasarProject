@@ -6665,6 +6665,10 @@ static int fieldBattleTestSetup(FieldMain* fm);
 static void fieldStoryFlagsSetup(FieldMain* fm, uint8_t* gmem);
 static void fieldLoadUiAssets(FieldMain* fm);
 static int fieldModeDescTest(FieldMain* fm);
+static void fieldLoadNamingAssets(FieldMain* fm);
+static void fieldLoadRomTables(FieldMain* fm);
+static int fieldModeSpriteProbe(FieldMain* fm);
+static int fieldModeDumpMap(FieldMain* fm);
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
 #ifdef _OPENMP
@@ -6737,57 +6741,9 @@ int main(int argc, char** argv) {
     return fieldModeSprTest(fm);   // the --sprtest headless mode (moved out of main() unchanged, D8)
   }
   if (fm->descTest) return fieldModeDescTest(fm);   // the --desctest headless mode (D8)
-  { uint32_t tl = 0; const uint8_t* tb = CtAssetGet(&fm->assets, CT_ASSET_NAMESPRITES, 1, &tl);  // cursor triangle
-    if (tb && tl >= 2 + (uint32_t)tb[0] * tb[1] * 4) nsTri = tb; }
-  { uint32_t nl = 0; const uint8_t* nb = CtAssetGet(&fm->assets, CT_ASSET_NAMEWIN, 0, &nl);       // window background
-    if (nb && nl >= 4) nsWin = nb; }
-  { uint32_t gl = 0; const uint8_t* gb = CtAssetGet(&fm->assets, CT_ASSET_NAMEMSG, 0, &gl);       // "Enter a name" box
-    if (gb && gl >= 8) nsMsg = gb; }
-  { uint32_t ml = 0; const uint8_t* mb = CtAssetGet(&fm->assets, CT_ASSET_MENUFONT, 0, &ml);     // menu font
-    if (mb && ml >= 256 * 16) {
-      menuFont = mb;
-      memcpy(menuFontC2Buf, mb, sizeof menuFontC2Buf);                                     // C2/968D: FF/8C60 ...
-      memcpy(menuFontC2Buf + 0x30 * 16, CtMenuFontOverlayC9FC(), 0x100);                   //   + FF/C9FC at 0x30
-      menuFontC2 = menuFontC2Buf; } }
+  fieldLoadNamingAssets(fm);                      // the naming cursor, window, message box and menu font (D8)
 
-  // The battle module's ROM tables (enemy stats CC/4700, names CC/6500, field enemy records E4/F600). Optional:
-  // without them only a D8 battle stages zeroed enemy stats. The E4/F600 table is wired into the VM so a fresh
-  // op-0x83 load writes the ROM's $1201,X byte (a WRAM-seeded scene already carries the oracle's value).
-  { const char* rp = getenv("CT_ROM"); if (!rp) rp = "Chrono_Trigger_USA_SNES.sfc";
-    const char* noRom = getenv("CT_NO_ROM");                     // the ROM-free gate: run as if no dump were here
-    int romOk = (noRom && *noRom) ? 0 : CtBattleLoadRom(rp);     // default = the ROM in the cwd
-    if (!romOk && fm->datpath && !(noRom && *noRom)) {                                     // not in cwd -> try next to the assets file, so
-      char alt[520];                                            // running from build/ (`--assets ../ct_assets.dat`)
-      const char* s1 = strrchr(fm->datpath, '/'); const char* s2 = strrchr(fm->datpath, '\\');   // still finds the ROM.
-      const char* sep = s1 > s2 ? s1 : s2;                       // (else the ROM-dependent char-init/item-names/
-      if (sep && (size_t)(sep - fm->datpath) < sizeof alt - 40) {    //  battle silently do nothing: $2600 stays
-        size_t n = (size_t)(sep - fm->datpath) + 1;                  //  zeroed and the menu shows Crono at level 0.)
-        memcpy(alt, fm->datpath, n); memcpy(alt + n, "Chrono_Trigger_USA_SNES.sfc", 28);
-        romOk = CtBattleLoadRom(alt);
-      }
-    }
-    // The ROM-free runtime (docs/ROM.md): a container made by the ROM-free setup holds every table and stream the
-    // engine reads (CT_ASSET_TABLE / CT_ASSET_LZ), so no dump is needed. The engine still takes an image to index
-    // through romview.h and src/lz.c: an empty one (zeros, never read; CT_ROM_CENSUS guards it like the dump).
-    if (!romOk) {
-      if (CtAssetsRomFree(&fm->assets) && CtBattleUseEmptyRom())
-        { romOk = 1; fprintf(stderr, "[rom] no dump: running from %s alone (the ROM-free runtime)\n", fm->datpath ? fm->datpath : "ct_assets.dat"); }
-      else
-        fprintf(stderr, "[rom] note: ROM not found ('%s' + the assets dir), and the container is not a ROM-free one: "
-                        "regenerate it (tools/setup.py) or name the dump with CT_ROM=<path>.\n", rp);
-    }
-    CtWorldSetOp4EHook(owWindowCallHook);                        // op 4E -> $C6:E241 / E27E through the translation
-    // The ROM's small tables from the container (CT_ASSET_TABLE, src/romview.h); CT_TABLES_FROM_ROM=1 keeps the ROM.
-    // (Before the handles below: the enemy records' pointer is the table's.)
-    if (!getenv("CT_TABLES_FROM_ROM")) { CtRomViewUse(&fm->assets); CtRomViewPatch(CtRomApplyMemPatch); }
-    if (romOk) { CtSceneSetEnemyRecTable(CtBattleFieldEnemyRecs(), 256 * 10);
-      long rl = 0; const uint8_t* rb = CtBattleRom(&rl);          // + the full image for the load-op
-      CtSceneSetRomImage(rb, rl); } }                             //   gfx/palette allocator mirrors
-  // The LZ streams from the container (CT_ASSET_LZ, src/lz.h): a decompression of the ROM image's stream is served
-  // from ct_assets.dat when it holds that stream (the bytes and both of C3/0557's costs); CT_LZ_FROM_ROM=1 keeps the ROM.
-  { long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
-    if (rb && !getenv("CT_LZ_FROM_ROM")) { ct_lz_use_assets(&fm->assets, rb); ct_lz_add_rom_image(CtRomImage(NULL)); } }
-  g_ctVramSink = fieldVramSink;                                   // the caption plane's DMAs (move.c) into this VRAM image
+  fieldLoadRomTables(fm);                         // the ROM (or the ROM-free container) and its tables (D8)
 
   // ---- CT_BATTLE_RENDERWRAM=<128KB wram>: render the three-PC battle surface (idle stances, active-PC bracket, HUD
   // strip) from a mid-battle WRAM seed through the interactive compose's own renderers, print a signature line and
@@ -6815,48 +6771,8 @@ int main(int argc, char** argv) {
     if (wf) {                                          // $7F goes out
       fwrite(CtSceneMem7E(fm->f.vm), 1, 0x20000, wf); fclose(wf);
       fprintf(stderr, "[dumpwram] wrote %s\n", dp); } }
-  if (getenv("CT_SPRITEPROBE")) {                      // probe: compose one sprite frame raw
-    int sp = 0, af = 0;
-    sscanf(getenv("CT_SPRITEPROBE"), "%d,%d", &sp, &af);
-    static uint8_t idx[CT_SPR_W * CT_SPR_H]; uint8_t pal[48];   // 72 KB: not on the stack
-    uint32_t sl = 0;
-    const uint8_t* sb = CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)sp, &sl);
-    int ok = sb ? CtComposeSprite(sb, sl, af, idx, pal) : -1;
-    printf("sprite %d frame %d: blob=%u ok=%d\n", sp, af, sl, ok);
-    FILE* pf = fopen("build/sprprobe.raw", "wb");
-    if (pf) { fwrite(pal, 48, 1, pf); fwrite(idx, sizeof idx, 1, pf); fclose(pf); }
-    return 0;
-  }
-  if (getenv("CT_DUMPMAP")) {                          // probe: write the full baked map (RGB)
-    const char* cps = getenv("CT_DUMPMAP_COPY");       // optional "x1,y1,x2,y2,dx,dy,flags;..."
-    if (cps && fm->f.sd) {
-      int v[7], vi = 0, acc = 0, any = 0;
-      for (const char* p = cps;; p++) {
-        if (*p >= '0' && *p <= '9') { acc = acc * 16 + (*p - '0'); any = 1; }
-        else if ((*p >= 'a' && *p <= 'f') || (*p >= 'A' && *p <= 'F')) { acc = acc * 16 + ((*p | 32) - 'a' + 10); any = 1; }
-        else {
-          if (any && vi < 7) v[vi++] = acc;
-          acc = 0; any = 0;
-          if (*p == ';' || !*p) {
-            if (vi == 7) CtFieldSceneCopyTiles(fm->f.sd, v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
-            vi = 0;
-            if (!*p) break;
-          }
-        }
-      }
-      int nw = 0, nh = 0; uint8_t* nprio = NULL;
-      uint8_t* nb = CtFieldSceneBake(fm->f.sd, &nw, &nh, &nprio);
-      if (nb) { free(fm->f.base); free(fm->f.prio); fm->f.base = nb; fm->f.prio = nprio; fm->f.W = nw; fm->f.H = nh; }
-      CtFieldSceneDumpTiles(fm->f.sd, 23, 5, 27, 11);
-    }
-    FILE* mf = fopen(getenv("CT_DUMPMAP"), "wb");
-    if (mf) { uint32_t dm[2] = {(uint32_t)fm->f.W, (uint32_t)fm->f.H};
-              fwrite(dm, 8, 1, mf); fwrite(fm->f.base, (size_t)fm->f.W * fm->f.H * 3, 1, mf);
-              if (fm->f.prio) fwrite(fm->f.prio, (size_t)fm->f.W * fm->f.H, 1, mf);   // + the FG prio mask
-              fclose(mf); }
-    printf("dumped %dx%d map\n", fm->f.W, fm->f.H);
-    return 0;
-  }
+  if (getenv("CT_SPRITEPROBE")) return fieldModeSpriteProbe(fm);   // probe: compose one sprite frame raw (D8)
+  if (getenv("CT_DUMPMAP")) return fieldModeDumpMap(fm);   // probe: write the full baked map (D8)
   fm->pfacInit = 1;
   if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) {           // PC1's scripted placement = the
     int pl, sp, ax, ay, fa;                            // spawn (scene 2: in bed, facing up)
@@ -13048,6 +12964,111 @@ int main(int argc, char** argv) {
   // (CD/1680 kills a slot on an opcode this port has not derived; the count is cumulative over the process).
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
+  return 0;
+}
+
+// main()'s reads of the naming screen's cursor, window and message box and the menu font (D8).
+static void fieldLoadNamingAssets(FieldMain* fm) {
+  { uint32_t tl = 0; const uint8_t* tb = CtAssetGet(&fm->assets, CT_ASSET_NAMESPRITES, 1, &tl);  // cursor triangle
+    if (tb && tl >= 2 + (uint32_t)tb[0] * tb[1] * 4) nsTri = tb; }
+  { uint32_t nl = 0; const uint8_t* nb = CtAssetGet(&fm->assets, CT_ASSET_NAMEWIN, 0, &nl);       // window background
+    if (nb && nl >= 4) nsWin = nb; }
+  { uint32_t gl = 0; const uint8_t* gb = CtAssetGet(&fm->assets, CT_ASSET_NAMEMSG, 0, &gl);       // "Enter a name" box
+    if (gb && gl >= 8) nsMsg = gb; }
+  { uint32_t ml = 0; const uint8_t* mb = CtAssetGet(&fm->assets, CT_ASSET_MENUFONT, 0, &ml);     // menu font
+    if (mb && ml >= 256 * 16) {
+      menuFont = mb;
+      memcpy(menuFontC2Buf, mb, sizeof menuFontC2Buf);                                     // C2/968D: FF/8C60 ...
+      memcpy(menuFontC2Buf + 0x30 * 16, CtMenuFontOverlayC9FC(), 0x100);                   //   + FF/C9FC at 0x30
+      menuFontC2 = menuFontC2Buf; } }
+}
+
+// main()'s ROM set-up (D8): the battle module's ROM image, the ROM-free fallback, the container's tables and LZ
+// streams, and the VM's hooks into them.
+static void fieldLoadRomTables(FieldMain* fm) {
+  // The battle module's ROM tables (enemy stats CC/4700, names CC/6500, field enemy records E4/F600). Optional:
+  // without them only a D8 battle stages zeroed enemy stats. The E4/F600 table is wired into the VM so a fresh
+  // op-0x83 load writes the ROM's $1201,X byte (a WRAM-seeded scene already carries the oracle's value).
+  { const char* rp = getenv("CT_ROM"); if (!rp) rp = "Chrono_Trigger_USA_SNES.sfc";
+    const char* noRom = getenv("CT_NO_ROM");                     // the ROM-free gate: run as if no dump were here
+    int romOk = (noRom && *noRom) ? 0 : CtBattleLoadRom(rp);     // default = the ROM in the cwd
+    if (!romOk && fm->datpath && !(noRom && *noRom)) {                                     // not in cwd -> try next to the assets file, so
+      char alt[520];                                            // running from build/ (`--assets ../ct_assets.dat`)
+      const char* s1 = strrchr(fm->datpath, '/'); const char* s2 = strrchr(fm->datpath, '\\');   // still finds the ROM.
+      const char* sep = s1 > s2 ? s1 : s2;                       // (else the ROM-dependent char-init/item-names/
+      if (sep && (size_t)(sep - fm->datpath) < sizeof alt - 40) {    //  battle silently do nothing: $2600 stays
+        size_t n = (size_t)(sep - fm->datpath) + 1;                  //  zeroed and the menu shows Crono at level 0.)
+        memcpy(alt, fm->datpath, n); memcpy(alt + n, "Chrono_Trigger_USA_SNES.sfc", 28);
+        romOk = CtBattleLoadRom(alt);
+      }
+    }
+    // The ROM-free runtime (docs/ROM.md): a container made by the ROM-free setup holds every table and stream the
+    // engine reads (CT_ASSET_TABLE / CT_ASSET_LZ), so no dump is needed. The engine still takes an image to index
+    // through romview.h and src/lz.c: an empty one (zeros, never read; CT_ROM_CENSUS guards it like the dump).
+    if (!romOk) {
+      if (CtAssetsRomFree(&fm->assets) && CtBattleUseEmptyRom())
+        { romOk = 1; fprintf(stderr, "[rom] no dump: running from %s alone (the ROM-free runtime)\n", fm->datpath ? fm->datpath : "ct_assets.dat"); }
+      else
+        fprintf(stderr, "[rom] note: ROM not found ('%s' + the assets dir), and the container is not a ROM-free one: "
+                        "regenerate it (tools/setup.py) or name the dump with CT_ROM=<path>.\n", rp);
+    }
+    CtWorldSetOp4EHook(owWindowCallHook);                        // op 4E -> $C6:E241 / E27E through the translation
+    // The ROM's small tables from the container (CT_ASSET_TABLE, src/romview.h); CT_TABLES_FROM_ROM=1 keeps the ROM.
+    // (Before the handles below: the enemy records' pointer is the table's.)
+    if (!getenv("CT_TABLES_FROM_ROM")) { CtRomViewUse(&fm->assets); CtRomViewPatch(CtRomApplyMemPatch); }
+    if (romOk) { CtSceneSetEnemyRecTable(CtBattleFieldEnemyRecs(), 256 * 10);
+      long rl = 0; const uint8_t* rb = CtBattleRom(&rl);          // + the full image for the load-op
+      CtSceneSetRomImage(rb, rl); } }                             //   gfx/palette allocator mirrors
+  // The LZ streams from the container (CT_ASSET_LZ, src/lz.h): a decompression of the ROM image's stream is served
+  // from ct_assets.dat when it holds that stream (the bytes and both of C3/0557's costs); CT_LZ_FROM_ROM=1 keeps the ROM.
+  { long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
+    if (rb && !getenv("CT_LZ_FROM_ROM")) { ct_lz_use_assets(&fm->assets, rb); ct_lz_add_rom_image(CtRomImage(NULL)); } }
+  g_ctVramSink = fieldVramSink;                                   // the caption plane's DMAs (move.c) into this VRAM image
+}
+
+// CT_SPRITEPROBE=<sprite>,<frame> (moved out of main() unchanged, D8).
+static int fieldModeSpriteProbe(FieldMain* fm) {
+  int sp = 0, af = 0;
+  sscanf(getenv("CT_SPRITEPROBE"), "%d,%d", &sp, &af);
+  static uint8_t idx[CT_SPR_W * CT_SPR_H]; uint8_t pal[48];   // 72 KB: not on the stack
+  uint32_t sl = 0;
+  const uint8_t* sb = CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)sp, &sl);
+  int ok = sb ? CtComposeSprite(sb, sl, af, idx, pal) : -1;
+  printf("sprite %d frame %d: blob=%u ok=%d\n", sp, af, sl, ok);
+  FILE* pf = fopen("build/sprprobe.raw", "wb");
+  if (pf) { fwrite(pal, 48, 1, pf); fwrite(idx, sizeof idx, 1, pf); fclose(pf); }
+  return 0;
+}
+
+// CT_DUMPMAP=<path> [CT_DUMPMAP_COPY] (moved out of main() unchanged, D8).
+static int fieldModeDumpMap(FieldMain* fm) {
+  const char* cps = getenv("CT_DUMPMAP_COPY");       // optional "x1,y1,x2,y2,dx,dy,flags;..."
+  if (cps && fm->f.sd) {
+    int v[7], vi = 0, acc = 0, any = 0;
+    for (const char* p = cps;; p++) {
+      if (*p >= '0' && *p <= '9') { acc = acc * 16 + (*p - '0'); any = 1; }
+      else if ((*p >= 'a' && *p <= 'f') || (*p >= 'A' && *p <= 'F')) { acc = acc * 16 + ((*p | 32) - 'a' + 10); any = 1; }
+      else {
+        if (any && vi < 7) v[vi++] = acc;
+        acc = 0; any = 0;
+        if (*p == ';' || !*p) {
+          if (vi == 7) CtFieldSceneCopyTiles(fm->f.sd, v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
+          vi = 0;
+          if (!*p) break;
+        }
+      }
+    }
+    int nw = 0, nh = 0; uint8_t* nprio = NULL;
+    uint8_t* nb = CtFieldSceneBake(fm->f.sd, &nw, &nh, &nprio);
+    if (nb) { free(fm->f.base); free(fm->f.prio); fm->f.base = nb; fm->f.prio = nprio; fm->f.W = nw; fm->f.H = nh; }
+    CtFieldSceneDumpTiles(fm->f.sd, 23, 5, 27, 11);
+  }
+  FILE* mf = fopen(getenv("CT_DUMPMAP"), "wb");
+  if (mf) { uint32_t dm[2] = {(uint32_t)fm->f.W, (uint32_t)fm->f.H};
+            fwrite(dm, 8, 1, mf); fwrite(fm->f.base, (size_t)fm->f.W * fm->f.H * 3, 1, mf);
+            if (fm->f.prio) fwrite(fm->f.prio, (size_t)fm->f.W * fm->f.H, 1, mf);   // + the FG prio mask
+            fclose(mf); }
+  printf("dumped %dx%d map\n", fm->f.W, fm->f.H);
   return 0;
 }
 
