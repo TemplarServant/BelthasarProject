@@ -47,7 +47,7 @@ extern "C" int CtOverlayInit(CtPresenter* pr) {
   // The built-in bitmap font at a whole multiple of its 13 px, from the window's height: sharp at 2x on a 1080p
   // fullscreen, 1x in the default 512x448 window.
   { int ow = 0, oh = 0; CtPresentOutputSize(pr, &ow, &oh);
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
     int k = (oh + 180) / 360; if (k < 1) k = 1; if (k > 4) k = 4;   // a phone's screen: big enough for a finger
 #else
     int k = (oh + 270) / 540; if (k < 1) k = 1; if (k > 4) k = 4;
@@ -156,6 +156,8 @@ extern "C" int CtOverlayFrame(void) {
   bool open = true;
 #ifdef __ANDROID__
   const char* title = "Options  (Back closes)";
+#elif defined(__SWITCH__)
+  const char* title = "Options  (R-stick click closes)";
 #else
   const char* title = "Options  (F1 / Esc closes)";
 #endif
@@ -164,7 +166,7 @@ extern "C" int CtOverlayFrame(void) {
   if (!open) ch |= CT_OVL_CLOSE;
   if (ImGui::BeginTabBar("tabs")) {
     if (ImGui::BeginTabItem("Video", NULL, g_selTab == 0 ? ImGuiTabItemFlags_SetSelected : 0)) {
-#ifndef __ANDROID__                                        // (a phone's window is always the whole screen)
+#if !defined(__ANDROID__) && !defined(__SWITCH__)          // (a phone's or a Switch's window is always the whole screen)
       bool fs = s->fullscreen != 0;
       if (ImGui::Checkbox("Fullscreen", &fs)) { s->fullscreen = fs; ch |= CT_OVL_VIDEO; }
 #endif
@@ -252,7 +254,7 @@ extern "C" int CtOverlayFrame(void) {
                           "drops a frame now and then (a judder while the camera scrolls). The game and its sound then run\n"
                           "at the screen's exact rate (59.94 Hz: 0.1%% slower). No effect without VSync or on a screen more\n"
                           "than 1.25%% from 60 Hz. Off: the game's own clock.");
-#ifndef __ANDROID__                                        // (Android: SDL_Renderer on OpenGL ES, the only backend)
+#if !defined(__ANDROID__) && !defined(__SWITCH__)          // (Android, Switch: SDL_Renderer on OpenGL ES, the only backend)
       if (!s->fullscreen && ImGui::SliderInt("Window size", &s->windowScale, 1, 8, "%dx")) ch |= CT_OVL_VIDEO;
       ImGui::Separator();
 #ifdef __APPLE__

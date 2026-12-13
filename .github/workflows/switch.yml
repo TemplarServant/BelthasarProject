@@ -1,0 +1,32 @@
+# The Nintendo Switch build (docs/SWITCH.md): Belthasar.nro from the shapes, so it holds no byte of the game.
+# Runs in devkitPro's own devkitA64 image; the .nro is the run's artifact.
+name: Switch
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  nro:
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkita64:latest
+    steps:
+      - name: Tools
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends python3 git ninja-build
+          dkp-pacman -Syu --noconfirm --needed switch-dev switch-sdl2 switch-cmake switch-pkg-config
+      - uses: actions/checkout@v4
+      - name: Dear ImGui (the F1 overlay)
+        run: python3 tools/get_imgui.py
+      - name: The shapes in place of the generated files
+        run: python3 tools/gen/shapes.py install
+      - name: Configure
+        run: cmake -B build-switch -G Ninja -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/Switch.cmake -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build-switch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Belthasar-switch
+          path: build-switch/Belthasar.nro
+          if-no-files-found: error

@@ -129,6 +129,8 @@ For experimental macOS support, see the [local app build guide](docs/MACOS.md).
   `requirements-optional.txt` (Pillow) serves a few tools no check runs, such as the map editor.
 - **Android (experimental):** the Android SDK and NDK, built from Windows with Gradle, with on-screen touch controls;
   see the [Android guide](docs/ANDROID.md).
+- **Nintendo Switch (experimental):** devkitPro (devkitA64, libnx, switch-sdl2), built with CMake into a homebrew
+  `.nro`; see the [Switch guide](docs/SWITCH.md).
 - Your own ROM, as described above.
 - On Windows, clone into a short path (for example `C:\src\BelthasarProject`): the build's object paths under a
   long directory exceed Windows' 260-character limit and the compiler check fails.
