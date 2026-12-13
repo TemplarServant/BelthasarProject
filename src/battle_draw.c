@@ -26,8 +26,6 @@
 #include "tables/battle_stance.h"  // battle-entry stance OBJs (battle_stance.md)
 #include "tables/battle_anim.h"    // attack/idle keyframes and trajectories (battle_actionfx.md A2/A3).
                             //   ctBattleAnimTiles[6]/[7] (GATO idle) are fixtures for ctAnimengSelfcheck.
-#include "tables/battle_anim_add.h"// Crono idle variants, GATO claw swipe (still used by stage 2), ctGatoIdleTrajV2:
-                            //   otherwise fixtures; the anim engine's idle tick draws these.
 // The GATO pose engine (battle_anim_engine.md sec. B.1): E3 sprite-assembly records, the per-facing pose windows
 // and the $7F8000 sheet fixture.
 #include "tables/animeng_e3_gato.h"
@@ -648,8 +646,6 @@ static int battleEnemyFlashing(const CtBattleHost* h, int idx) {
   return h->fxFlashPal >= 0 && h->flashTarget == idx;
 }
 
-// GATO combat animation (battle_stance.md ADD5 A5.2 idle; battle_actionfx.md A4 claw swipe): the 3-frame claw swipe
-// while GATO's own action window animates, else the idle cycle (ctGatoIdleTrajV2).
 // The Crono crit screen flash (battle_crit.md sec. C): the BG washes toward white before the sprites are drawn, a
 // sharp onset then a linear fade; intensity = critFlashLeft / duration.
 #define CT_CRIT_FLASH_PEAK 28   // peak lerp-toward-white % (battle_crit.md sec. C.2: fb-mean 80->~126 = ~+0.28)
@@ -957,18 +953,14 @@ int ctAnimengSelfcheck(void) {
   int ok = (m00 == 56 && m05 == 56 && period == 120 && rest == 0x04 && swap == 0x05);
   printf("animengcheck: gather idx00-vs-kf6=%d/56 idx05-vs-kf7=%d/56 idle-period=%d idle-rest=0x%02X idle-swap=0x%02X -> %s\n",
          m00, m05, period, rest, swap, ok ? "BYTE-EXACT" : "MISMATCH");
-  // Stage 2: the gather reproduces the attack poses. gather(0x15) == the front claw-swipe GS1 (ctGatoSwipeTiles[0]).
-  // gather(0x11), the up rear-up, is graded against the cartridge's own VRAM by tools/animeng_gather_cmp.py:
-  // CT_ANIMENG_GATHERDUMP=<file> writes its 56 tiles (0x68-0x9F, 32 bytes each) for it.
-  int mFr = 0;
-  ctAnimengGather(0x11, win);
+  // Stage 2: the gather reproduces the attack poses, graded against the cartridge's own VRAM by
+  // tools/animeng_gather_cmp.py: CT_ANIMENG_GATHERDUMP=<file> writes gather(0x11), the up rear-up, and gather(0x15),
+  // the front claw swipe's first pose -- 56 tiles each (0x68-0x9F, 32 bytes a tile).
   { const char* gd = getenv("CT_ANIMENG_GATHERDUMP");
     if (gd && *gd) { FILE* gf = fopen(gd, "wb");
-      if (gf) { fwrite(win[0x68], 32, 0xA0 - 0x68, gf); fclose(gf); printf("animengcheck-atk: gather idx11 written to %s\n", gd); } } }
-  ctAnimengGather(0x15, win);
-  for (int t = 0x68; t < 0xA0; t++) if (!memcmp(win[t], ctGatoSwipeTiles[0][t], 32)) mFr++;
-  int okA = (mFr == 56);
-  printf("animengcheck-atk: gather idx15-vs-swipeGS1=%d/56 -> %s\n", mFr, okA ? "BYTE-EXACT" : "MISMATCH");
+      if (gf) { ctAnimengGather(0x11, win); fwrite(win[0x68], 32, 0xA0 - 0x68, gf);
+                ctAnimengGather(0x15, win); fwrite(win[0x68], 32, 0xA0 - 0x68, gf);
+                fclose(gf); printf("animengcheck-atk: gather idx11 and idx15 written to %s\n", gd); } } }
   // Stage 3, PCs: the PC gather reproduces the stance bake and the E3 (dx,dy) the stance cell positions. Crono's stance
   // is E3 idx 0xC6, Marle's 0xDA; compares the 16 gathered 8x8 tiles (0x08-0x1F Crono / 0x20-0x37 Marle) to
   // ctBattleStanceObjTiles and the 4 cell offsets.
@@ -1059,7 +1051,7 @@ int ctAnimengSelfcheck(void) {
     printf("animengcheck-marlebow: f0=[%s] f2=[%s] -> %s\n", l0, l2, okX ? "BYTE-EXACT" : "MISMATCH");
     okPC2 &= okX;
   }
-  return (ok && okA && okPC && okPC2) ? 0 : 1;
+  return (ok && okPC && okPC2) ? 0 : 1;
 }
 // CT_ENEMY_STAGE_SELFCHECK: the ROM-driven staging resolver (CtBattleEnemyPoseStage, disasm/notes/battle_pose_staging.md)
 // must reproduce the oracle's staging for GATO/Naga-ette/Hetake/Diablos; the idle rest index (CtBattleEnemyIdleRest)
