@@ -16,7 +16,6 @@
 void CtHdmaTableBuild(uint8_t* wram128);   // ct_vm.c: `JSL FD/C2C1`, the field's HDMA table builder
 #include "lz.h"          // ct_lz_decompress: the CT LZ, used for the enemy sprite sheet (battle_sheet_decomp.md)
 #include "tables/battle_fx.h"   // action-feedback bake: CT_FX_RISE_N / CT_FX_LIFETIME (the popup aging bounds)
-#include "tables/battle_anim.h" // baked attack/idle trajectories: ctCronoAttackTraj (A2), ctGatoIdleTraj/Bob (ADD.4)
 #include "tables/battle_dissolve.h"  // enemy-death dissolve: CT_DISSOLVE_STEPS + the matrix (battle_dissolve.md part 2)
 #include "rom_verify.h"
 #include "rom_census.h"
@@ -1750,8 +1749,6 @@ int battleEnemyBonusScale(int stat) {
 #define CT_PC_ATK_POSE_RECOV  45  /* arrival -> recover window entry 1 published */
 #define CT_PC_ATK_SETTLE       2  /* retEnd -> recover window entry 0 */
 #define CT_PC_ATK_IDLE        19  /* retEnd -> the idle window resumes (fxAtkPose = -1) */
-#define CT_CRONO_ATK_IDX0  7    // ctCronoAttackTraj index at rel 0 (only the pre-init / no-host fixtures still use
-                                //   the baked table)
 #define CT_CRONO_STRIKE    29   // rel: swing start -> strike (A2.1 A4 onset). Crono's physical uses CT_PC_ATK_FLASH;
                                 //   this is the fallback when no arrival is known (pre-init host / un-armed route).
 #define CT_MARLE_STRIKE    67   // rel: dispatch -> strike (battle_actionfx.md ADD-MA.4: frames 939 - 872 of its
@@ -1974,67 +1971,16 @@ static int battleWaitIsC110FA(CtBattleHost* h) {
   if (!h->actActive || !h->mem[BR_ACTION_ACTIVE] || h->dissolveRunning >= 0) return 0;
   return h->frames - h->actStart >= battleActPreroll(h) - CT_FX_LOAD_TO_FIRST_OP + 1;
 }
+// Crono's physical swing had a route of its own here: a captured trajectory (ctCronoAttackTraj) and an arrival-anchored
+// ladder selecting the pose battleAttackRender drew, and the crit's double-slash ladder. It ran only for a seat-0
+// physical with no script, and with a ROM image every PC physical runs its CE script on the interpreter (battlePcAtkArm,
+// actPhysScript), which publishes the poses as for any tech; the game always has an image (the dump's or the ROM-free
+// runtime's empty one). The route went with src/data/battle_anim.h (ROADMAP D7; battle_pc_physical_script.md): the
+// swing's state stays at rest.
 static void battleSkeleton(CtBattleHost* h, int rel) {
+  (void)rel;
   h->fxAtkPal = -1; h->fxAtkDX = 0; h->fxAtkDY = 0; h->fxAtkPose = -1; h->critAnim = 0;
   h->fxAtkWin = -1; h->fxAtkEnt = 0;
-  if (h->actAttacker != 0) return;                              // idx0 = Crono (PC seat0, pal5); only Crono is baked
-  if (h->actTechId > 0) return;                                 // a PC tech: the interpreter publishes its poses
-  if (h->actPhysScript) return;                                 // ...and a physical running its own script
-  // ...and an item: its script publishes the user's poses like any other (C1/1C66 -> `$9907,X`). MEASURED on the
-  // rule's cartridge, playthrough leg 92 (Flea's fight, seat 0 uses item BE: `$A013` 01 from row f42523): `$9907` 2C on row f42546
-  // and 6C on f42561 -- the port's rows the same -- and the pictures show those poses, the arm raised facing the
-  // screen, where the port drew the swing's run-up instead (398 px on f42600).
-  if (h->actItemId > 0) return;
-  // The arrival-anchored ladder (battle_pc_attack_sequencing.md sec. 6.4): op 18 parks the script for the whole walk,
-  // so the run window loops until the stop probe fires and only then does the swing start. The fixed
-  // `idx = rel + CT_CRONO_ATK_IDX0` table below serves only when no route was armed (pre-init host / Marle / crit).
-  if (h->pcAtkAnchored && !h->actCrit) {
-    h->fxAtkPal = 5;
-    int arr = h->pcAtkArrRel, ret = h->pcAtkRetEndRel;
-    if (arr < 0) {                                              // pre-roll + the whole walk
-      if (rel < CT_PC_ATK_ARM + 1) { h->fxAtkPose = -1; return; }   // idle bob still owns him (no swing yet)
-      battlePcAtkRunTick(h);
-      h->fxAtkWin = CT_PC_ATK_WIN_RUN; h->fxAtkEnt = h->pcAtkRunCur; h->fxAtkPose = 0;   // facing class = approach
-      return;
-    }
-    int a = rel - arr;
-    if (a < CT_PC_ATK_SWING_P0) {                               // arrival..+2: the run entry still shows, but
-      battlePcAtkRunTick(h);                                    //   the `72 0D` victim aim already landed ->
-      h->fxAtkWin = CT_PC_ATK_WIN_RUN; h->fxAtkEnt = h->pcAtkRunCur; h->fxAtkPose = 2;   // facing class = strike
-    } else if (a < CT_PC_ATK_POSE_RECOV) {                      // strike window: ROM dwells 15/10/10 (ptrB 0xC4)
-      int d0 = CtBattlePcWinDwell(0, CT_PC_ATK_WIN_STRIKE, 0), d1 = CtBattlePcWinDwell(0, CT_PC_ATK_WIN_STRIKE, 1);
-      if (d0 <= 0) d0 = 15;
-      if (d1 <= 0) d1 = 10;
-      int k = a - CT_PC_ATK_SWING_P0;
-      h->fxAtkWin = CT_PC_ATK_WIN_STRIKE;
-      h->fxAtkEnt = (k < d0) ? 0 : (k < d0 + d1) ? 1 : 2;
-      h->fxAtkPose = 3;                                         // facing class = strike (the victim aim)
-    } else if (ret < 0 || rel < ret + CT_PC_ATK_SETTLE) {       // recover entry 1 (arrival+45 .. retEnd+1)
-      h->fxAtkWin = CT_PC_ATK_WIN_RECOVER; h->fxAtkEnt = 1; h->fxAtkPose = 4;   // facing class = return
-    } else if (rel < ret + CT_PC_ATK_IDLE) {                    // recover entry 0 (retEnd+2 .. retEnd+18)
-      h->fxAtkWin = CT_PC_ATK_WIN_RECOVER; h->fxAtkEnt = 0; h->fxAtkPose = 5;
-    } else {
-      h->fxAtkPal = -1; h->fxAtkPose = -1;                      // retEnd+19: the idle window/bob resumes
-      if (h->actAttacker >= 0 && h->actAttacker < 3) {          //   the script's own re-arm of the idle window publishes
-        int sa = h->actAttacker;                                 //   entry 0 into $9907,X (facing-0 win[0]);
-        int pv = CtBattlePcWinPose(h->mem[BR_PARTY_CHAR_ID + sa] & 7, 0x0C, 0, BT_PCFACING(h, sa) & 3);   // the walk then holds it
-        if (pv >= 0) BT_PCPUB(h, sa) = pv; }                        //   for a waiting seat (no idle re-publish, C1/2F09)
-    }
-    return;
-  }
-  int idx = rel + CT_CRONO_ATK_IDX0;                            // rel 0 -> table index 7 (the A1 start)
-  if (idx < 0) idx = 0;
-  if (idx >= CT_CRONO_ATK_N) idx = CT_CRONO_ATK_N - 1;
-  h->fxAtkPal = 5;
-  h->fxAtkPose = ctCronoAttackTraj[idx].poseId;                 // -1 idle / 0..5 pose (A1..A6)
-  // battle_anim_polish2.md item 4: Crono's crit anim ($9877=0x01, span 177) plays its own 8-pose double-slash ladder
-  // (battle_draw.c battleAttackRender, rel -> E3 idx). The flag keeps the "Crono is attacking" gates (battleStanceRender /
-  // battleCronoIdleRender and battleAttackRender's draw) for the whole crit span: the normal swing table clamps
-  // fxAtkPose to -1 past rel 79. The crit ladder is rel-driven, so fxAtkPose's value is unused for it.
-  if (h->actCrit && h->mem[BR_ANIM_SELECTOR] == 0x01) h->critAnim = 1;
-  // Anim-engine stage 3 (battle_anim_engine.md sec. B.3): the engine poses (animeng_e3_pc.h) are foot-relative and
-  // carry no travel, and the live route (mvLive[0], sec. 11) owns all of it, so fxAtkDX/DY stay 0. This only selects
-  // the pose (A1..A6) from ctCronoAttackTraj's timing; the pose cells come from the engine.
 }
 
 // ---- PC pose-window ladder (C1/34DB, C1/369A; disasm/notes/battle_pc_pose_ladder.md) ----

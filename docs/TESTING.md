@@ -514,13 +514,19 @@ line, never to bless a shifted line. Dossier: `disasm/notes/battle_results_text_
   OBJ tiles 0x68-0x9F, read from the VRAM of the recipe `battle_gato_press_action` run to each pose: 56/56 twice. It
   took the place of the comparisons the build made against the captured `battle_gato_atkfaces.h` and
   `battle_anim_add.h` (ROADMAP D7), which are gone.
+- **battle-animeng-gather-idle-and-strike-vs-cartridge-vram** (`python tools/animeng_pose_cmp.py`) — the pose
+  engine's gathers of GATO's idle assemblies 0x00 (rest) and 0x05 (swap), and the PC gather of Crono's strike (E3
+  0x51), against the cartridge's VRAM in the recipe `battle_gato_press_action` (hold driver f395 / f460, mash driver
+  f485): 56/56, 56/56, 16/16. It took the place of the comparisons the build made against the captured
+  `battle_anim.h` (ROADMAP D7), which is gone.
 - **field-battle-animeng-idle-gather** (`Belthasar.exe` + `CT_ANIMENG_SELFCHECK=1`) — the ANIM-ENGINE
   STAGE 1 acceptance (`battle_anim_engine.md` §B.1 STEP-4). The strongest engine regression + the ONLY
   non-canary battle pin of the stage: the actual `ctAnimengGather` C code, fed the baked E3 cell-words
   (`src/data/animeng_e3_gato.h`) + the `$7F8000` sheet fixture (`src/data/animeng_sheet_gato.h`), must reproduce
   the RETIRED idle bake `ctBattleAnimTiles[6]`/`[7]` (kf6 rest / kf7 swap) byte-for-byte over the GATO
   tile window 0x68-0x9F (`56/56` each) — and those tiles ARE the oracle idle VRAM (validated 48/48 vs
-  the LakeSnes oracle). Also asserts the facing-1 idle WINDOW is the period-120 claw-swap (`idx04` rest
+  the LakeSnes oracle). (2026-12-13, ROADMAP D7: that gather half left the build with `battle_anim.h`;
+  `battle-animeng-gather-idle-and-strike-vs-cartridge-vram` grades it against the cartridge's VRAM.) Also asserts the facing-1 idle WINDOW is the period-120 claw-swap (`idx04` rest
   cursor / `idx05` swap cursor). Byte-exact-vs-fixture pin: legitimately changes ONLY if the E3 record
   layout (`ADDENDUM 1`) or the sheet capture is re-derived — never a `--pin`-away brittle canary.
 
