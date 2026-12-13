@@ -10,6 +10,7 @@ says what each option draws that the SNES does not, and why. The history of each
 |---|---|---|
 | Widescreen 16:9 / 16:10 / 21:9 | `widescreen` | more picture at the sides of the field, the world map, fights and the special sequences |
 | Widescreen: The display's | `widescreen=display` | the picture's size from the screen, whole pixels, no border ([below](#the-displays-picture)) |
+| Past a room's top and bottom | `extra_lines_past_edge` | with "The display's": what the field's extra lines show past a room's top or bottom -- `sides` (the default: what the sides show past an edge) or `black` ([below](#the-displays-picture)) |
 | Steam margins | `steam_margins` | past a room's edge, the strip the Steam release draws there (needs a Steam copy; greyed without one) |
 | Scene adjustments | `scene_adjustments` | art direction for the wide picture, scene by scene ([below](#scene-adjustments); greyed without the widescreen) |
 | Fill the bottom lines | `fill_bottom_lines` | the field's and the fights' lines 211-223, which the SNES blanks, drawn; the dialogue window, the fight's HUD and its message window lowered in proportion |
@@ -258,10 +259,35 @@ with square, whole pixels and no border.
 | 1280 x 800 | 3 | 426 x 266 |
 | 1280 x 720 | 3 | 426 x 240 |
 
-The columns are the widescreen's, by its rules (everything above). The lines are new and **empty for now**: the game's
-224 stand in the middle and the rows above and below are black, until R2 draws the map there. The scale and aspect
-options do not apply to it. In a window the picture follows the window's size.
-(`tools/display_pic_cmp.py`, the check `display-picture-size-follows-the-screen`.)
+The columns are the widescreen's, by its rules (everything above). The scale and aspect options do not apply to it. In
+a window the picture follows the window's size. (`tools/display_pic_cmp.py`, the check
+`display-picture-size-follows-the-screen`.)
+
+**The field's extra lines** (R2, 2026-12-13; `fieldTallRows`, `fieldTallViewY` in `src/field.c`). The lines above and
+below the game's 224 show the room's map there, by the sides' rules turned vertical:
+
+- *The camera.* The view stands in the picture as the sides' camera stands it ([above](#the-camera-the-steam-releases)),
+  vertically: centred on the ROM's camera, the picture held inside the room's vertical scroll mask, so a room's top and
+  bottom stand at the screen's edges; a room shorter than the picture is held at its middle. The ROM's camera is
+  untouched; the boxes move with the view for now (R5 places them).
+- *Inside the room* the lines are the baked map (its layers as composed); past its left or right edge what the sides
+  show there; past its top or bottom the same (a background that goes on, else black) or black, the option
+  `extra_lines_past_edge` -- the sides' rule by default, the recommended answer to the owner's open question
+  ([ROADMAP.md](ROADMAP.md#the-picture-at-any-resolution-x13), open decision 1).
+- *The view's lines 211-223* are drawn, as "Fill the bottom lines" draws them, with its hold at a room's bottom: the
+  V-IRQ's blank would cut a black band between the view and the lines below it.
+- *The objects* (R3, 2026-12-13; `fieldTallSprites`): drawn over the extra lines from the sprite sheets, picture only, as
+  the sides draw the objects past the view. An object the ROM draws this frame shows the frame the view shows, so a
+  sprite crossing the view's edge goes on whole; one outside the ROM's window (C0/A88D latches only near the view) is
+  animated by its own playback, and nothing is written. Its halves' priorities ($0C00 / $0C01) meet the map as in the
+  view: a priority-0/1 half under BG1/BG2 where the bake's level says so, BG1/BG2's priority tiles and BG3's
+  priority-1 pixels over a sprite unless a priority-3 half is in front. `CT_TALL_NOOBJ` (measurement) leaves them out.
+- *Not yet:* the per-line effects (R4:
+  a frame with the iris, the colour window or BG3's line scroll on has black extra lines; the wipe's curtain takes its
+  nearest line's columns); the fights, the world map, the menus and the special sequences (R5-R6: black above and
+  below). The frames between draw the extra lines at the game frame's place.
+
+(`tools/display_tall_cmp.py`, the check `display-extra-lines-show-the-room`.)
 
 ## The frames between
 
@@ -319,4 +345,5 @@ reader and facts derived from an analysis (the 42 locations of `kSteamCovers`); 
 | `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
 | `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
+| `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (check `display-extra-lines-show-the-room`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |

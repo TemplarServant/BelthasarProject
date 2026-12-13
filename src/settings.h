@@ -28,7 +28,8 @@ enum { CT_ASPECT_PIXEL = 0, CT_ASPECT_4_3 = 1 };          // 256x224 square pixe
 enum { CT_SYNC_FRAME_PERFECT = 0, CT_SYNC_FREE = 1 };
 enum { CT_WIDE_OFF = 0, CT_WIDE_16_9 = 1, CT_WIDE_16_10 = 2, CT_WIDE_21_9 = 3,
        CT_WIDE_DISPLAY = 4 };  // the display's: W x H SNES pixels from the screen (k = floor(height / 224), H = height / k,
-                               //   W = width / k), shown at k with no border; the lines past the 224 are black for now (R1)
+                               //   W = width / k), shown at k with no border; the field's lines past the 224 drawn from the
+                               //   map (R2, field.c fieldTallRows), the rest's black
 
 typedef struct CtSettings {
   // video
@@ -42,6 +43,8 @@ typedef struct CtSettings {
   int widescreen;               // CT_WIDE_*: the field's picture wider than the SNES's 256 (the rest pillarboxed)
   int wideSteamMargins;         // a mod: past a room's edge, the Steam release's margins from the player's ct_wide.dat
                                 //   (tools/steam_wide.py, widext.h); off = the sides as above
+  int tallEdgeBlack;            // a mod, with the display's picture: past a room's top or bottom its extra lines are black;
+                                //   0 (the default) = what the widescreen's sides show past a room's edge
   int fillBottomLines;          // a mod: the field's and the fights' bottom 13 lines (211-223), which the ROM's V-IRQ
                                 //   blanks to upload VRAM, drawn like the rest; off = black, as on the SNES
   int sceneAdjust;              // a mod, with the widescreen: art direction for the wide picture -- new art past the edge of

@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+r"""The field's extra lines in the display's picture (a mod: widescreen=display, docs/ROADMAP.md X13 R2).
+
+    python tools/display_tall_cmp.py [case ...]
+
+For each case the port runs a field scene twice in a hidden window (CT_OVERLAY_SHOT, CT_OVERLAY_SHOT_SIZE stands for
+the screen; CT_WIDESHOTS writes the picture as presented): once with `widescreen=display` at 1920 x 1080 (480 x 270 at
+4x: 46 lines past the game's 224) and once with the widescreen off (the SNES's 256 x 224). Then:
+
+  - where the game's 224 lines stand in the taller picture: the row whose 256 columns in the middle match the 256
+    picture's lines 0-210 (211-223 are the V-IRQ's blank in the vanilla picture; the tall picture draws them);
+  - how many pixels of those lines differ there (0: the game's picture is untouched; a room whose last row the camera
+    shows on line 222 is held one line, "Fill the bottom lines"' hold, so its world moves a line under the boxes);
+  - the view's lines 211-223: how many of their pixels are black (drawn with the extra lines, as the mod "Fill the
+    bottom lines" draws them: the V-IRQ's blank would cut a black band between the view and the lines below);
+  - the extra lines: how many, how many of their pixels are black -- with the option `extra_lines_past_edge` at
+    `sides` (the default) and at `black` -- and how many the objects drew there (R3: against a run with CT_TALL_NOOBJ,
+    the lines without them).
+
+Cases: 5, the fair (a room taller than the picture, the camera inside it: the view centred, the map above and below);
+8, Taban's Telepod square (a room 224 lines tall: held at its middle, black bands past its top and bottom); 6, Gato's
+square at the fair (the camera near the room's top: the view held to row 8); 112, a cliffside forest (BG3's water
+going on); 28, the skywalk (its sky a background past the edge). DISPLAY_TALL_DUMP=<dir> writes the pictures as PNG.
+
+Prints, per case:
+    display-tall: <case> <W>x<H>: the view from row <vy>, its lines 0-210 == the 256 picture (<d> px differ);
+                  its lines 211-223 <l> black px; extra <n> lines, <b> black px, objects <o> px | past the edge black: <b2> black px
+"""
+import os, struct, subprocess, sys, tempfile
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EXE = os.path.join(ROOT, 'build', 'Belthasar.exe')
+SIZE = '1920x1080'
+
+# (argv after --assets, frame): a room taller than the picture with the camera inside it, the same at its top and
+# bottom, and an interior shorter than the picture (the bands past its top and bottom).
+CASES = {
+    '5': (['--scene', '5'], 150),                       # the fair: a tall map, the camera inside the room
+    '8': (['--scene', '8'], 300),                       # (display_pic_cmp's scene)
+    '6': (['--scene', '6'], 150),                       # a room as wide as its map
+    '112': (['--scene', '112'], 150),
+    '28': (['--scene', '28'], 150),                     # the skywalk: a sky that goes on past the room's edge
+}
+
+
+def run(args, at, ini, tmp, tag, extra=None):
+    ws = os.path.join(tmp, tag)
+    bmp = os.path.join(tmp, tag + '.bmp')
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_SETTINGS=ini,
+               CT_OVERLAY_SHOT=bmp + '@%d:9' % at, CT_OVERLAY_SHOT_SIZE=SIZE, CT_WIDESHOTS=ws,
+               CT_WIDESHOTS_EVERY='1', CT_WIDESHOTS_FROM=str(at - 1), **(extra or {}))
+    subprocess.run([EXE, '--assets', 'ct_assets.dat'] + args, cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=300)
+    raws = sorted((f for f in os.listdir(tmp) if f.startswith(tag + '_f') and f.endswith('.raw')),
+                  key=lambda f: int(f[len(tag) + 2:-4]))
+    if not raws:
+        return None
+    d = open(os.path.join(tmp, raws[-1]), 'rb').read()
+    w, h = struct.unpack('<II', d[:8])
+    return np.frombuffer(d[8:], dtype=np.uint8).reshape(h, w, 3)
+
+
+def ini(tmp, name, wide, edge):
+    p = os.path.join(tmp, name + '.ini')
+    open(p, 'w').write('[video]\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nvsync=0\n'
+                       'widescreen=%s\nextra_lines_past_edge=%s\n' % (wide, edge))
+    return p
+
+
+def one(case, tmp):
+    args, at = CASES[case]
+    tall = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case)
+    tallB = run(args, at, ini(tmp, 'b', 'display', 'black'), tmp, 'b' + case)
+    base = run(args, at, ini(tmp, 'o', 'off', 'sides'), tmp, 'o' + case)
+    bare = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 'n' + case, {'CT_TALL_NOOBJ': '1'})
+    if tall is None or base is None or tallB is None or bare is None:
+        return 'display-tall: %s: a picture is missing' % case
+    H, W = tall.shape[:2]
+    best = None
+    for x0 in sorted(range(0, W - 256 + 1), key=lambda x: abs(x - (W - 256) // 2)):
+        for vy in range(0, H - 224 + 1):
+            d = int((tall[vy:vy + 211, x0:x0 + 256] != base[:211]).any(2).sum())
+            if best is None or d < best[0]:
+                best = (d, vy, x0)
+            if d == 0:
+                break
+        if best[0] == 0:
+            break
+    d, vy, x0 = best
+    dump = os.environ.get('DISPLAY_TALL_DUMP')        # (a directory: the three pictures as PNG, to look at)
+    if dump:
+        from PIL import Image
+        os.makedirs(dump, exist_ok=True)
+        for nm, a in (('display', tall), ('black', tallB), ('off', base), ('noobj', bare)):
+            Image.fromarray(np.ascontiguousarray(a)).save(os.path.join(dump, '%s_%s.png' % (case, nm)))
+    rows = [r for r in range(H) if r < vy or r >= vy + 224]
+    ext = tall[rows] if rows else np.zeros((0, W, 3), np.uint8)
+    extB = tallB[rows] if rows else ext
+    low = int((~tall[vy + 211:vy + 224].any(2)).sum())
+    objs = int((tall[rows] != bare[rows]).any(2).sum()) if rows else 0   # (what the objects drew there)  # (the view's lines 211-223: drawn, not the V-IRQ's blank)
+    black = int((~ext.any(2)).sum())
+    blackB = int((~extB.any(2)).sum())
+    where = '' if x0 == (W - 256) // 2 else ' (the view at column %d)' % x0
+    return ('display-tall: %s %dx%d: the view from row %d%s, its lines 0-210 == the 256 picture (%d px differ); '
+            'its lines 211-223 %d black px; extra %d lines, %d black px, objects %d px | past the edge black: %d black px'
+            % (case, W, H, vy, where, d, low, len(rows), black, objs, blackB))
+
+
+def main():
+    cases = sys.argv[1:] or list(CASES)
+    with tempfile.TemporaryDirectory() as tmp:
+        for c in cases:
+            print(one(c, tmp), flush=True)
+
+
+if __name__ == '__main__':
+    main()
