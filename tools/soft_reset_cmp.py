@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+r"""The soft reset, port against the rule's cartridge: L+R+Select+Start held alone on the field.
+
+    python tools/soft_reset_cmp.py
+
+C2/84F0, the pad latch every module's NMI runs (C2/84D2), ends its hardware read with `2851B LDA $4218 / CMP #3030 / BNE
+/ JML C0FF00`: L, R, Select and Start, and nothing else, reset the machine -- C0:FF00 -> FD:C000 -> the cold init C0/000E,
+which clears the WRAM and boots through location 0 to 1B1 and the title. No flag gates it. The cold init runs with the NMI
+off, so a combo still held does not reset again until the boot's NMI runs the latch.
+
+Three states, one per module whose NMI runs the latch: Guardia Forest by the Power Tab (field, location 013), the
+overworld (1F0) and GATO's fight (battle), each made by its recipe (python tools/fixtures.py make). Two pads each: a tap (3 frames) and a long hold (240 frames, through the boot:
+the machine resets again each time the boot's first NMI runs the latch, until the combo is let go).
+
+    soft-reset: <where> <pad>: resets (C0/FF00): cartridge f<N>... port f<M>...
+    soft-reset: <where> <pad>: <event>: cartridge f<N> port f<M>
+    soft-reset: <pad>: picture f<T> (<what>): <d> px differ at port <lag>
+
+The resets are the frames the cartridge reaches C0/FF00 (--hookpc) and the port's `reset: C2/851B` lines; the event is
+`$0100` = 01B1, the boot's first location. The WRAM clear's own frame is not graded: on the cartridge it is inside the
+cold init, CPU time with the NMI off (CLAUDE.md, timing artefacts). Regression check: field-soft-reset-lrselstart-vs-cartridge.
+"""
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import playthrough as P  # noqa: E402
+
+CASES = [('field', os.path.join(ROOT, 'saves', 'field_re', 's19_power_tab.state'), [(0, 50)]),   # Guardia Forest, 013
+         ('world', os.path.join(ROOT, 'saves', 'ow_w0.state'), [(0, 30)]),                         # the overworld 1F0
+         # the field before GATO's fight: A boots it, and the combo comes 300 frames into the fight
+         ('battle', os.path.join(ROOT, 'saves', 'battle_re', 'gato_press_action.state'), [(0x100, 8), (0, 300)])]
+STATE = CASES[0][1]
+WORK = os.path.join(ROOT, 'build', '_softreset', 'run%d' % os.getpid())
+COMBO = 0xC0C                                          # serial order: L 400, R 800, Select 4, Start 8
+
+
+def pads(pre):
+    return [('tap', pre + [(COMBO, 3), (0, 250)]), ('hold', pre + [(COMBO, 240), (0, 60)])]
+WATCH = [('loc', '7E0100', '0100', 2)]
+PICTURES = [(40, 'the forest before the press'), (700, 'the attract after the reboot')]
+
+
+def cartridge(pad):
+    r = subprocess.run([P.CT, '--monitor', ','.join('%s:%d' % (a, n) for _, a, _, n in WATCH), '--from', STATE,
+                        '--btnscript', P.btnscript(pad), '--frames', str(sum(n for _, n in pad)), '--diff'], cwd=ROOT,
+                       env=P.RULE, capture_output=True, text=True, errors='replace')
+    rows = []
+    for l in r.stdout.splitlines():
+        m = re.match(r'\s*f(\d+)\s+(.*)', l)
+        if m:
+            kv = dict(re.findall(r'([0-9A-F]{6})=([0-9A-F]+)', m.group(2)))
+            rows.append((int(m.group(1)), {k: kv.get(a) for k, a, _, _ in WATCH}))
+    return rows
+
+
+def cartridge_resets(pad):
+    """The frames the cartridge reaches C0/FF00 (--hookpc numbers a frame one lower than --monitor: +1)."""
+    r = subprocess.run([P.CT, '--hookpc', 'FF00', '--from', STATE, '--btnscript', P.btnscript(pad), '--frames',
+                        str(sum(n for _, n in pad))], cwd=ROOT, env=P.RULE, capture_output=True, text=True,
+                       errors='replace')
+    return [int(m.group(1)) + 1 for m in re.finditer(r'^\s*f(\d+)\s+visits=[1-9]', r.stdout, re.M)]
+
+
+def port(pad):
+    mon = list(P.MON)
+    P.MON[:] = WATCH
+    try:
+        rows, _ = P.port_timeline(STATE, pad)
+    finally:
+        P.MON[:] = mon
+    resets = [int(m.group(1)) for m in re.finditer(r'^reset: C2/851B .* cold init at f(\d+)', P.PORT_STDOUT, re.M)]
+    return rows, resets
+
+
+def events(rows):
+    """Each change of the location word to 0000 or 01B1, in order, after frame 0."""
+    out, last = [], None
+    for f, kv in rows:
+        v = kv.get('loc')
+        if v != last and f > 0 and v == 'B101':
+            out.append((f, v))
+        last = v
+    return out
+
+
+def report(name, pad):
+    cr = cartridge_resets(pad)
+    prow, pr = port(pad)
+    print('soft-reset: %s: resets (C0/FF00): cartridge %s port %s' % (name, ' '.join('f%d' % f for f in cr) or 'none',
+                                                                  ' '.join('f%d' % f for f in pr) or 'none'))
+    c, p = events(cartridge(pad)), events(prow)
+    for i in range(max(len(c), len(p))):
+        fc = c[i] if i < len(c) else None
+        fp = p[i] if i < len(p) else None
+        what = "the boot's first location ($0100 = 01B1)"
+        print('soft-reset: %s: %s: cartridge %s port %s' % (name, what, 'f%d' % fc[0] if fc else 'never',
+                                                            'f%d' % fp[0] if fp else 'never'))
+
+
+def main():
+    global STATE
+    for _, st, _ in CASES:
+        if not os.path.exists(st):
+            print('soft-reset: no state (python tools/fixtures.py make %s)' % os.path.relpath(st, ROOT))
+            return 1
+    os.makedirs(WORK, exist_ok=True)
+    P.TMP = WORK
+    for where, STATE, pre in CASES:
+        for name, pad in pads(pre):
+            report('%s %s' % (where, name), pad)
+    STATE = CASES[0][1]
+    for t, what in PICTURES:
+        pad = [(0, t)] if t <= 50 else [(0, 50), (COMBO, 3), (0, t - 53)]
+        _, pics = P.port_timeline(STATE, pad)
+        cp = P.oracle_picture(STATE, pad)
+        if not pics:
+            print('soft-reset: picture f%d (%s): the port drew no picture' % (t, what))
+            continue
+        k, n = P.picture_grade(cp, pics)
+        print('soft-reset: picture f%d (%s): %d px differ at port %+d' % (t, what, n, k))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
