@@ -6640,6 +6640,11 @@ static int g_bDriftAdj[4];   // a fight's drifting layers: the records' counter 
 static CtMenuShop menuShop;   // the shop (screen $0C), menu.c
 static CtMenuHost menuExchMh;   // the exchange's last host (its close's fade redraws with it)
 static void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7);   // the frame loop's world branch (after main())
+static void fieldStateRoundTrip(FieldMain* fm);
+static void fieldColdResetFrame(FieldMain* fm);
+static void fieldArenaScrollFrame(FieldMain* fm);
+static void fieldBgWindowFrame(FieldMain* fm);
+static void fieldBg3WindowFrame(FieldMain* fm);
 static void fieldLoadPostsWalked(FieldMain* fm);
 static void fieldLoadPostsFrame(FieldMain* fm);
 static void fieldLoaderFrame(FieldMain* fm);
@@ -6711,6 +6716,13 @@ static void fieldStateInit(FieldMain* fm);
 static void fieldMenuPhaseFrame(FieldMain* fm);
 static void fieldFadeFrame(FieldMain* fm);
 static void fieldSequenceFrame(FieldMain* fm);
+// main()'s frame loop's own statics, at file scope so the loop's blocks can move into functions (D8).
+static int wsEv = -1;
+static int pkAt = -1;
+static int arenaApartOk = 0;
+static uint8_t fillArena[CAMH];                    // (...and the lines a lowered box of the fight's leaves: the arena's)
+static uint8_t colObjPal[FIELD_WMAX * CAMH];
+
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
 #ifdef _OPENMP
@@ -7109,7 +7121,6 @@ int main(int argc, char** argv) {
     // (tools/playthrough_events.py): `W<addr>=<val>` / `W<addr>!<val>` (hex; a $7F byte as 1xxxx) holds the script until
     // the byte reads (or no longer reads) the value, and the tokens after it run from that frame. A script with no `W`
     // keeps the absolute frames below.
-    static int wsEv = -1;
     if (fm->walkScript && wsEv < 0) wsEv = strchr(fm->walkScript, 'W') != NULL;
     if (fm->walkScript && wsEv) {
       static const char* wp; static int wleft, wfirst, wlast = -1; static char wc; static unsigned whm;
@@ -7320,23 +7331,7 @@ int main(int argc, char** argv) {
     // CT_STATEROUNDTRIP=<frame>: save, poison the live image, load it back, and report whether the 128 KB came back,
     // all in one process. `poisoned=yes` asserts the poison changed the fnv, so `image=MATCH` means the load undid it
     // rather than nothing having happened.
-    if (fm->f.vm && dbg.stateRound && fm->frameNo == atoi(dbg.stateRound)) {
-      const char* sp = "ct_roundtrip.state";
-      uint8_t* w7 = CtWramSys(fieldWram());
-      double plr[4] = { fm->px, fm->py, (double)fm->pz, (double)fm->pfac }, plr2[4] = { 0, 0, 0, 0 };
-      uint32_t f0 = ctFnv32(w7, 0x20000);
-      int saved = fieldStateSave(fm->f.vm, sp, plr);
-      for (int i = 0; i < 0x20000; i += 977) w7[i] ^= 0x5A;      // a coprime stride: every page poisoned
-      uint32_t fp = ctFnv32(w7, 0x20000);
-      int loaded = fieldStateLoad(fm->f.vm, sp, plr2);
-      uint32_t f1 = ctFnv32(w7, 0x20000);
-      printf("stateroundtrip: f%d save=%s poisoned=%s load=%d image=%s player=(%g,%g)\n",
-             fm->frameNo, saved ? "ok" : "FAIL", fp != f0 ? "yes" : "NO", loaded,
-             f1 == f0 ? "MATCH" : "DIFFER", plr2[0], plr2[1]);
-      fflush(stdout);
-      remove(sp);
-      fm->running = 0;
-    }
+    fieldStateRoundTrip(fm);   // the CT_STATEROUND save/load round trip.
 
     // ---- the menu phase machine (field frozen throughout - see the menuPhase state comment) ----
     // The load shell's exits are reboots: C2/832F (`$2100 = 80`, NMI off, `JML $C0:0000`) runs in the frame C2/8000 decides
@@ -7407,7 +7402,6 @@ int main(int argc, char** argv) {
           seg = e; if (*seg == ',') seg++;
         }
       } }
-    static int pkAt = -1;
     if (pkAt < 0) { const char* pa = getenv("CT_POKEWRAM_AT"); pkAt = pa ? atoi(pa) : 1; }
     if (fm->frameNo == pkAt) {
       static const char* pk; static int pkRead;
@@ -8140,22 +8134,7 @@ int main(int argc, char** argv) {
         fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = "C2/851B L+R+Select+Start JML C0:FF00";
       }
     }
-    if (fm->coldResetReq) {
-      uint8_t* cw = fieldColdInit(fm->audio, fm->coldResetWhy, fm->frameNo, &fm->coldResetCyc, &fm->coldResetWall);
-      fm->coldResetHold = 1; fm->fadeBri = 0;
-      // C0/0066 `LDX $0100` -- a field location, since the clear left it 0: the reboot handler's own field arm
-      // (`if (rebootReq)`), taken here because that handler has already run this frame. The reset's CPU time is owed
-      // as the load's black frames (coldResetCyc), so no host frame may sit between the JML and the load.
-      { int rl = cw[0x0100] | (cw[0x0101] << 8), rtx = cw[0x0102], rty = cw[0x0103], rb = cw[0x0104];
-        fm->pendKind = 1; fm->pendDest = rl;
-        fm->pendX = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0;
-        fm->pendY = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0;
-        fm->pendTileX = rtx; fm->pendTileY = rty; fm->pendFac = rb & 3;
-        fm->pendHasFlags = 1; memcpy(fm->pendFlags, cw + 0x10000, 0x200);
-        fm->fade = 1;
-        printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb); }
-      fm->gameOver = 0; fm->goPhase = 0;
-    }
+    fieldColdResetFrame(fm);   // the cold reset (C0/000E).
     if (fm->battleTest && fm->f.vm) {                            // --battletest: verify the pinned oracle bytes once the
       uint8_t* s = CtSceneMem7E(fm->f.vm);                   // post-battle script persisted the Silver Points
       uint8_t* g = CtSceneMemGlb(fm->f.vm);
@@ -8426,62 +8405,16 @@ int main(int argc, char** argv) {
     // line wave move each row of the field picture by that row's (dx, dy). The field picture is one canvas of both layers,
     // so a row whose two layers move apart cannot be drawn from it: such a row keeps the staged view and is reported once.
     // (arenaD / arenaRow: the rows' scroll records, at file scope since the battle compose moved out of main(), D8)
-    static int arenaApartOk = 0;
     // (the bottom lines drawn, a mod: the screen-fixed boxes keep their place in the taller picture -- fillBoxBegin. Where
     //  the V-IRQ blank would have run: the field and the fights, $010F bit 7 clear.)
     { const uint8_t* ib = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
       g_fillBoxOn = g_hostInteractive && CtSettingsGet()->fillBottomLines && !fm->inWorld && !(ib && (ib[0x010F] & 0x80)); }
-    static uint8_t fillArena[CAMH];                    // (...and the lines a lowered box of the fight's leaves: the arena's)
     fillBoxArenaRows(fm->f.vm && fm->battlePhase ? CtSceneMem7E(fm->f.vm) : NULL, fillArena);
     memcpy(gBattleFxArenaRows, fillArena, CAMH);
     // Only while the battle module runs (the interactive battlePhase): the scroll records and the channels are the battle
     // NMI's. The headless --battletest shot is composed after the synchronous run has ended, when they are not.
     fm->arenaShift = fm->f.vm && fm->battlePhase;
-    if (fm->arenaShift) {
-      CtBattleArenaScrollDelta(CtSceneMem7E(fm->f.vm), CAMH, arenaD, arenaRow);
-      static int apartSaid = 0;
-      // ...unless the room is BG1 over BG2 with BG1's math against a sub screen of BG2 alone (the one setup measured): then
-      // a row is BG2's pixel at BG2's place and BG1's own pixel (the main screen before its math) at BG1's, mixed in the
-      // base draw below. BG2 on the sub screen alone (TM 11) is the same mix: a layer is scrolled by its own line records
-      // whichever screen it is on. battle_fx_streamer.md.
-      { int be = 0, so = 0, hf = 0, both = 0, mt = 0, st = 0, me = 0;
-        arenaApartOk = 0;
-        if (fm->f.sd && CtFieldSceneMainPre(fm->f.sd, &be, &so, &hf) && CtFieldSceneScreenLayers(fm->f.sd, &mt, &st, &me)
-            && (mt & 0x01) && !(mt & 0x04) && (me & 0x07) == 0x01 && (st & 0x07) == 0x02 && !g_bMosOn)
-          arenaApartOk = 1; }
-      for (int y = 0; y < fm->ch; y++)
-        if ((arenaRow[y] == 1 || arenaRow[y] == 2) && arenaApartOk   // one layer on the arena's records, the other on a program's table (the Core's
-                 && (arenaD[y * 4] != arenaD[y * 4 + 2] || arenaD[y * 4 + 1] != arenaD[y * 4 + 3])) arenaRow[y] = 4;   // waving halo: BG2's line records are the effect program's sines): apart too
-        else if (arenaRow[y] != 3) arenaD[y * 4] = arenaD[y * 4 + 1] = 0;   // not the arena's records (the HUD band: drawn by the port itself)
-        else if (arenaD[y * 4] != arenaD[y * 4 + 2] || arenaD[y * 4 + 1] != arenaD[y * 4 + 3]) {
-          if (!apartSaid) { apartSaid = 1;
-            fprintf(stderr, "arena: f%d row %d BG1 moves (%d,%d) and BG2 (%d,%d) -- the field canvas holds both layers in one picture; "
-                            "rows like it keep the staged view\n", fm->frameNo, y, arenaD[y * 4], arenaD[y * 4 + 1], arenaD[y * 4 + 2], arenaD[y * 4 + 3]); }
-          if (!arenaApartOk) arenaD[y * 4] = arenaD[y * 4 + 1] = 0;
-        }
-      for (int y = 0; y < fm->ch; y++) {                   // (the mod's lines: the nearest arena row's, towards the middle first)
-        if (!fillArena[y] || arenaRow[y] == 3) continue;
-        int dir = y < CAMH / 2 ? 1 : -1;
-        for (int d = 1; d < CAMH; d++) {
-          int a = y + dir * d, b = y - dir * d, s = (a >= 0 && a < CAMH && arenaRow[a] == 3) ? a
-                                                    : (b >= 0 && b < CAMH && arenaRow[b] == 3) ? b : -1;
-          if (s >= 0) { arenaD[y * 4] = arenaD[s * 4]; arenaD[y * 4 + 1] = arenaD[s * 4 + 1]; break; }
-        }
-      }
-      if (getenv("CT_BATTLE_SHAKETRACE")) {               // the rows the battle scroll moves this frame
-        int nz = 0, fy = -1;
-        for (int y = 0; y < fm->ch; y++) if (arenaD[y * 4] | arenaD[y * 4 + 1]) { nz++; if (fy < 0) fy = y; }
-        if (fm->frameNo % 60 == 0) { int mt = 0, st = 0, me = 0, ap = 0, r2 = 0, mn = 0, mx = 0;
-          if (fm->f.sd) CtFieldSceneScreenLayers(fm->f.sd, &mt, &st, &me);
-          for (int y = 0; y < fm->ch; y++) { ap += arenaRow[y] >= 3 && (arenaD[y * 4] != arenaD[y * 4 + 2] || arenaD[y * 4 + 1] != arenaD[y * 4 + 3]);
-            r2 += arenaRow[y] == 2; if (arenaD[y * 4 + 2] < mn) mn = arenaD[y * 4 + 2]; if (arenaD[y * 4 + 2] > mx) mx = arenaD[y * 4 + 2]; }
-          fprintf(stderr, "arenarow f%d row100=%d d=(%d,%d,%d,%d) ok=%d TM=%X TS=%X math=%X apart=%d rows2=%d bg2dx=%d..%d\n", fm->frameNo,
-                  arenaRow[100], arenaD[400], arenaD[401], arenaD[402], arenaD[403], arenaApartOk, mt, st, me, ap, r2, mn, mx);
-          for (int y = 0; y < 5; y++)
-            fprintf(stderr, "arenatop f%d row%d=%d d=(%d,%d,%d,%d)\n", fm->frameNo, y, arenaRow[y], arenaD[y * 4], arenaD[y * 4 + 1], arenaD[y * 4 + 2], arenaD[y * 4 + 3]); }
-        if (nz) fprintf(stderr, "arenashift f%d rows=%d first=%d (%d,%d)\n", fm->frameNo, nz, fy, arenaD[fy * 4], arenaD[fy * 4 + 1]);
-      }
-    } else memset(arenaD, 0, sizeof arenaD);
+    fieldArenaScrollFrame(fm);   // the battle arena's scroll records.
     if (fm->bRaise) {                                    // (the picture held a line lower, a mod: its row y is the SNES's line
       memmove(arenaD + fm->bRaise * 4, arenaD, sizeof arenaD - sizeof arenaD[0] * 4 * (size_t)fm->bRaise);   //  y - bRaise, and
       memmove(arenaRow + fm->bRaise, arenaRow, (size_t)(CAMH - fm->bRaise));                                   //  takes its records)
@@ -8601,47 +8534,16 @@ int main(int argc, char** argv) {
     g_bgWinLayOn = 0;
     free(g_bgWinPic); free(g_bgWinPrio); g_bgWinPic = g_bgWinPrio = NULL;
     free(g_bg3WinPicCov); g_bg3WinPicCov = NULL;
-    if (g_bgWinOn && fm->f.sd) {
-      int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
-      const int part = g_bgWinMask != 0x03;              // (one of BG1 / BG2 stands inside the window: kept for the sprites' passes)
-      uint8_t* b3 = part ? CtFieldSceneBakeLayersOffPrio(fm->f.sd, g_bgWinMask, &bw, &bh, &c3, &p3)
-                         : CtFieldSceneBakeLayersOffCov(fm->f.sd, 0x03, &bw, &bh, &c3);
-      if (b3 && bw == fm->f.W && bh == fm->f.H)
-        for (int y = 0; y < fm->ch; y++)
-          for (int x = g_bgWinL[y] + g_fx; x <= g_bgWinR[y] + g_fx && x < fm->cw; x++) {
-            if (x < 0) continue;
-            const size_t bi = fieldBaseAt(&fm->f, fm->camx + x, fm->camy + y);
-            memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);
-            if (c3 && y < CAMH && x < FIELD_WMAX) { g_bgWinLay[(size_t)y * g_fw + x] = c3[bi]; g_bgWinLayOn = 1; }
-            CtMotTag(fm->mot, x, y, CT_MOT_BG3); }   // (BG1 and BG2 windowed off: BG3 or the backdrop)
-      if (part && b3 && bw == fm->f.W && bh == fm->f.H) { g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; }
-      else { free(b3); free(p3); }
-      free(c3);
-    }
+    fieldBgWindowFrame(fm);   // the BG1/BG2 window's picture.
     // ...and window 1 on BG3 (fieldBg3WindowRows): the masked pixels are the compose without BG3, kept for the sprites'
     // passes as the partial iris's (bgWinPart), and their layer for the colour math.
     fieldBg3WindowRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL, fm->cw, fm->ch);
-    if (g_bg3WinOn && fm->f.sd) {
-      int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
-      uint8_t* b3 = CtFieldSceneBakeLayersOffPrio(fm->f.sd, 0x04, &bw, &bh, &c3, &p3);
-      if (b3 && bw == fm->f.W && bh == fm->f.H) {
-        for (int y = 0; y < fm->ch && y < CAMH; y++)
-          for (int x = 0; x < fm->cw && x < g_fw; x++) {
-            if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
-            const size_t bi = fieldBaseAt(&fm->f, fm->camx + x, fm->camy + y);
-            memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);
-            if (c3) { g_bgWinLay[(size_t)y * g_fw + x] = c3[bi]; g_bgWinLayOn = 1; }
-          }
-        g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; g_bg3WinPicCov = c3; c3 = NULL;
-      } else { free(b3); free(p3); g_bg3WinOn = 0; }
-      free(c3);
-    }
+    fieldBg3WindowFrame(fm);   // the BG3 window's picture.
     // The colour window (fieldColWindowRows): its math needs each pixel's main layer, so while it is up the sprites stamp
     // their OBJ palette (plot's g_bObjPalMask) and the foreground pass below unstamps what it paints back.
     fieldColWindowRows(fm->f.vm ? CtWramSys(fieldWram()) : NULL);
     if (g_colWinOn && !fm->battlePhase) fillWinRowsHold(g_colWinL, g_colWinR, fm->fillHold);
     if (fm->battlePhase) g_colObjMath = 0;                 // (a fight's sprites are the battle compositor's)
-    static uint8_t colObjPal[FIELD_WMAX * CAMH];
     fm->colKeepMask = g_bObjPalMask;
     if (fieldColPassOn()) { memset(colObjPal, 0xFF, sizeof colObjPal); g_bObjPalMask = colObjPal; }
 
@@ -9242,6 +9144,136 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// main()'s frame loop: the CT_STATEROUND save/load round trip. Moved out unchanged (D8).
+static void fieldStateRoundTrip(FieldMain* fm) {
+  if (fm->f.vm && dbg.stateRound && fm->frameNo == atoi(dbg.stateRound)) {
+    const char* sp = "ct_roundtrip.state";
+    uint8_t* w7 = CtWramSys(fieldWram());
+    double plr[4] = { fm->px, fm->py, (double)fm->pz, (double)fm->pfac }, plr2[4] = { 0, 0, 0, 0 };
+    uint32_t f0 = ctFnv32(w7, 0x20000);
+    int saved = fieldStateSave(fm->f.vm, sp, plr);
+    for (int i = 0; i < 0x20000; i += 977) w7[i] ^= 0x5A;      // a coprime stride: every page poisoned
+    uint32_t fp = ctFnv32(w7, 0x20000);
+    int loaded = fieldStateLoad(fm->f.vm, sp, plr2);
+    uint32_t f1 = ctFnv32(w7, 0x20000);
+    printf("stateroundtrip: f%d save=%s poisoned=%s load=%d image=%s player=(%g,%g)\n",
+           fm->frameNo, saved ? "ok" : "FAIL", fp != f0 ? "yes" : "NO", loaded,
+           f1 == f0 ? "MATCH" : "DIFFER", plr2[0], plr2[1]);
+    fflush(stdout);
+    remove(sp);
+    fm->running = 0;
+  }
+}
+
+// main()'s frame loop: the cold reset (C0/000E). Moved out unchanged (D8).
+static void fieldColdResetFrame(FieldMain* fm) {
+  if (fm->coldResetReq) {
+    uint8_t* cw = fieldColdInit(fm->audio, fm->coldResetWhy, fm->frameNo, &fm->coldResetCyc, &fm->coldResetWall);
+    fm->coldResetHold = 1; fm->fadeBri = 0;
+    // C0/0066 `LDX $0100` -- a field location, since the clear left it 0: the reboot handler's own field arm
+    // (`if (rebootReq)`), taken here because that handler has already run this frame. The reset's CPU time is owed
+    // as the load's black frames (coldResetCyc), so no host frame may sit between the JML and the load.
+    { int rl = cw[0x0100] | (cw[0x0101] << 8), rtx = cw[0x0102], rty = cw[0x0103], rb = cw[0x0104];
+      fm->pendKind = 1; fm->pendDest = rl;
+      fm->pendX = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0;
+      fm->pendY = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0;
+      fm->pendTileX = rtx; fm->pendTileY = rty; fm->pendFac = rb & 3;
+      fm->pendHasFlags = 1; memcpy(fm->pendFlags, cw + 0x10000, 0x200);
+      fm->fade = 1;
+      printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb); }
+    fm->gameOver = 0; fm->goPhase = 0;
+  }
+}
+
+// main()'s frame loop: the battle arena's scroll records. Moved out unchanged (D8).
+static void fieldArenaScrollFrame(FieldMain* fm) {
+  if (fm->arenaShift) {
+    CtBattleArenaScrollDelta(CtSceneMem7E(fm->f.vm), CAMH, arenaD, arenaRow);
+    static int apartSaid = 0;
+    // ...unless the room is BG1 over BG2 with BG1's math against a sub screen of BG2 alone (the one setup measured): then
+    // a row is BG2's pixel at BG2's place and BG1's own pixel (the main screen before its math) at BG1's, mixed in the
+    // base draw below. BG2 on the sub screen alone (TM 11) is the same mix: a layer is scrolled by its own line records
+    // whichever screen it is on. battle_fx_streamer.md.
+    { int be = 0, so = 0, hf = 0, both = 0, mt = 0, st = 0, me = 0;
+      arenaApartOk = 0;
+      if (fm->f.sd && CtFieldSceneMainPre(fm->f.sd, &be, &so, &hf) && CtFieldSceneScreenLayers(fm->f.sd, &mt, &st, &me)
+          && (mt & 0x01) && !(mt & 0x04) && (me & 0x07) == 0x01 && (st & 0x07) == 0x02 && !g_bMosOn)
+        arenaApartOk = 1; }
+    for (int y = 0; y < fm->ch; y++)
+      if ((arenaRow[y] == 1 || arenaRow[y] == 2) && arenaApartOk   // one layer on the arena's records, the other on a program's table (the Core's
+               && (arenaD[y * 4] != arenaD[y * 4 + 2] || arenaD[y * 4 + 1] != arenaD[y * 4 + 3])) arenaRow[y] = 4;   // waving halo: BG2's line records are the effect program's sines): apart too
+      else if (arenaRow[y] != 3) arenaD[y * 4] = arenaD[y * 4 + 1] = 0;   // not the arena's records (the HUD band: drawn by the port itself)
+      else if (arenaD[y * 4] != arenaD[y * 4 + 2] || arenaD[y * 4 + 1] != arenaD[y * 4 + 3]) {
+        if (!apartSaid) { apartSaid = 1;
+          fprintf(stderr, "arena: f%d row %d BG1 moves (%d,%d) and BG2 (%d,%d) -- the field canvas holds both layers in one picture; "
+                          "rows like it keep the staged view\n", fm->frameNo, y, arenaD[y * 4], arenaD[y * 4 + 1], arenaD[y * 4 + 2], arenaD[y * 4 + 3]); }
+        if (!arenaApartOk) arenaD[y * 4] = arenaD[y * 4 + 1] = 0;
+      }
+    for (int y = 0; y < fm->ch; y++) {                   // (the mod's lines: the nearest arena row's, towards the middle first)
+      if (!fillArena[y] || arenaRow[y] == 3) continue;
+      int dir = y < CAMH / 2 ? 1 : -1;
+      for (int d = 1; d < CAMH; d++) {
+        int a = y + dir * d, b = y - dir * d, s = (a >= 0 && a < CAMH && arenaRow[a] == 3) ? a
+                                                  : (b >= 0 && b < CAMH && arenaRow[b] == 3) ? b : -1;
+        if (s >= 0) { arenaD[y * 4] = arenaD[s * 4]; arenaD[y * 4 + 1] = arenaD[s * 4 + 1]; break; }
+      }
+    }
+    if (getenv("CT_BATTLE_SHAKETRACE")) {               // the rows the battle scroll moves this frame
+      int nz = 0, fy = -1;
+      for (int y = 0; y < fm->ch; y++) if (arenaD[y * 4] | arenaD[y * 4 + 1]) { nz++; if (fy < 0) fy = y; }
+      if (fm->frameNo % 60 == 0) { int mt = 0, st = 0, me = 0, ap = 0, r2 = 0, mn = 0, mx = 0;
+        if (fm->f.sd) CtFieldSceneScreenLayers(fm->f.sd, &mt, &st, &me);
+        for (int y = 0; y < fm->ch; y++) { ap += arenaRow[y] >= 3 && (arenaD[y * 4] != arenaD[y * 4 + 2] || arenaD[y * 4 + 1] != arenaD[y * 4 + 3]);
+          r2 += arenaRow[y] == 2; if (arenaD[y * 4 + 2] < mn) mn = arenaD[y * 4 + 2]; if (arenaD[y * 4 + 2] > mx) mx = arenaD[y * 4 + 2]; }
+        fprintf(stderr, "arenarow f%d row100=%d d=(%d,%d,%d,%d) ok=%d TM=%X TS=%X math=%X apart=%d rows2=%d bg2dx=%d..%d\n", fm->frameNo,
+                arenaRow[100], arenaD[400], arenaD[401], arenaD[402], arenaD[403], arenaApartOk, mt, st, me, ap, r2, mn, mx);
+        for (int y = 0; y < 5; y++)
+          fprintf(stderr, "arenatop f%d row%d=%d d=(%d,%d,%d,%d)\n", fm->frameNo, y, arenaRow[y], arenaD[y * 4], arenaD[y * 4 + 1], arenaD[y * 4 + 2], arenaD[y * 4 + 3]); }
+      if (nz) fprintf(stderr, "arenashift f%d rows=%d first=%d (%d,%d)\n", fm->frameNo, nz, fy, arenaD[fy * 4], arenaD[fy * 4 + 1]);
+    }
+  } else memset(arenaD, 0, sizeof arenaD);
+}
+
+// main()'s frame loop: the BG1/BG2 window's picture. Moved out unchanged (D8).
+static void fieldBgWindowFrame(FieldMain* fm) {
+  if (g_bgWinOn && fm->f.sd) {
+    int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
+    const int part = g_bgWinMask != 0x03;              // (one of BG1 / BG2 stands inside the window: kept for the sprites' passes)
+    uint8_t* b3 = part ? CtFieldSceneBakeLayersOffPrio(fm->f.sd, g_bgWinMask, &bw, &bh, &c3, &p3)
+                       : CtFieldSceneBakeLayersOffCov(fm->f.sd, 0x03, &bw, &bh, &c3);
+    if (b3 && bw == fm->f.W && bh == fm->f.H)
+      for (int y = 0; y < fm->ch; y++)
+        for (int x = g_bgWinL[y] + g_fx; x <= g_bgWinR[y] + g_fx && x < fm->cw; x++) {
+          if (x < 0) continue;
+          const size_t bi = fieldBaseAt(&fm->f, fm->camx + x, fm->camy + y);
+          memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);
+          if (c3 && y < CAMH && x < FIELD_WMAX) { g_bgWinLay[(size_t)y * g_fw + x] = c3[bi]; g_bgWinLayOn = 1; }
+          CtMotTag(fm->mot, x, y, CT_MOT_BG3); }   // (BG1 and BG2 windowed off: BG3 or the backdrop)
+    if (part && b3 && bw == fm->f.W && bh == fm->f.H) { g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; }
+    else { free(b3); free(p3); }
+    free(c3);
+  }
+}
+
+// main()'s frame loop: the BG3 window's picture. Moved out unchanged (D8).
+static void fieldBg3WindowFrame(FieldMain* fm) {
+  if (g_bg3WinOn && fm->f.sd) {
+    int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
+    uint8_t* b3 = CtFieldSceneBakeLayersOffPrio(fm->f.sd, 0x04, &bw, &bh, &c3, &p3);
+    if (b3 && bw == fm->f.W && bh == fm->f.H) {
+      for (int y = 0; y < fm->ch && y < CAMH; y++)
+        for (int x = 0; x < fm->cw && x < g_fw; x++) {
+          if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
+          const size_t bi = fieldBaseAt(&fm->f, fm->camx + x, fm->camy + y);
+          memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);
+          if (c3) { g_bgWinLay[(size_t)y * g_fw + x] = c3[bi]; g_bgWinLayOn = 1; }
+        }
+      g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; g_bg3WinPicCov = c3; c3 = NULL;
+    } else { free(b3); free(p3); g_bg3WinOn = 0; }
+    free(c3);
+  }
 }
 
 // main()'s frame loop: the load's sound posts inside a walked load (field_load_cost.md sec. 17). Moved out unchanged (D8).
