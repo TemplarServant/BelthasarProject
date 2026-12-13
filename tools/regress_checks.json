@@ -14493,8 +14493,8 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "  r[0x016D] = (uint8_t)idx;",
-          "replace": "  r[0x006D] = (uint8_t)idx;",
+          "find": "  r[0x016D] = (uint8_t)idx;\n    int op = r[0x12001 + ip];",
+          "replace": "  r[0x006D] = (uint8_t)idx;\n    int op = r[0x12001 + ip];",
           "why": "5A9C's `STX $6D` with DP = $0100 writes $016D, NOT $006D. The latch had gone to $006D since the runner was written -- dead AND wrong, since every handler takes idx as a parameter, so no scenario check could see it. THIS sweep caught it on its first run, 600/600 mismatches all on $0006D, because it diffs the whole 128 KB image instead of a hand-listed write set."
         },
         {
