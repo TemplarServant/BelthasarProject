@@ -1341,7 +1341,7 @@ on a row.
 ### `ct.exe` micro-execution sweeps and checks
 
 Each sweep runs a ROM routine in the oracle over seeded inputs and compares it with the C function named. The
-function's header comment in `src/main.c` or, for the field sweeps (`--sweepactor` ... `--sweepowmusic`), `src/harness_sweep_field.c` (`runSweep*`, `runSheetCheck`) lists what is seeded, compared and excused.
+function's header comment in `src/main.c` or, for the field sweeps (`--sweepactor` ... `--sweepowmusic`), `src/harness_sweep_field.c`, for the overworld and battle sweeps (`--sweepowregion` ... `--sweepclamp`) `src/harness_sweep_battle.c` (`runSweep*`, `runSheetCheck`) lists what is seeded, compared and excused.
 One check pins each.
 
 | Flag | ROM routine | C function graded | Check |
