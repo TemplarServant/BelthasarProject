@@ -50,6 +50,7 @@ static void palSweepB0E6(CtScene* sc);                      // fwd (needs CtScen
 static uint8_t vmSoundPort(int k) {
   return gSoundSink.port ? gSoundSink.port(gSoundSink.ctx, k) : 0;   // no APU -> 0 -> waits pass
 }
+static uint8_t vmSoundPortHook(void* ctx, int k) { (void)ctx; return vmSoundPort(k); }   // ops ED / EE
 
 // op lengths (assets/script.py OPLEN); the 5 variable ops are handled in opLen().
 static const uint8_t OPLEN[256] = {
@@ -2412,12 +2413,10 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
           // on raster line `rr & 1023`. The runner loop (CtSceneTick pass 2) reads these after this visit.
           if (rr >= 0) { sc->sndPosted = 1; sc->sndFreezeFrames += rr >> 10; sc->rasterLine = rr & 1023; sc->sndOpAddr = addr; } }
         break;
-      case 0xED:                                  // C0/3CBC: wait until $2141 == 0
-        if (vmSoundPort(1) != 0) return 1;        // condition unmet: the handler does not INX,
-        break;                                    //   so the op re-executes next visit
-      case 0xEE:                                  // C0/3CC5: wait until ($2143 & $0F) == 0
-        if ((vmSoundPort(3) & 0x0F) != 0) return 1;
-        break;
+      case 0xED: case 0xEE: {                     // C0/3CBC / 3CC5: the port polls, move.c's CtVmApuPollFamily
+        CtHRet ph; CtVmApuPollFamily(B - sc->header, addr + sc->header, vmSoundPortHook, NULL, &ph);
+        s->addr = ph.ip - sc->header; return 1;   // a busy port parks: the op re-executes next visit
+      }
     }
     s->addr = nxt; return 1;
   }

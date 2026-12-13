@@ -2481,6 +2481,21 @@ int CtVmFadeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+// 0xED / 0xEE (C0/3CBC `TYX / LDA $2141 / BNE / INX / CLC`, C0/3CC5 `TYX / LDA $2143 / AND #0F / BNE / INX / CLC`) --
+// the two APU mailbox polls, the only field ops that read outside WRAM: a zero port consumes the byte, else the op
+// parks; CLC either way. `port(ctx, k)` reads the SPC's output port k (the graded runner: g_ctApuPort1/3; the live VM:
+// its sound sink). One body for both runners (F11). audio_commands.md.
+uint8_t ctVmApuPortHost(void* ctx, int k) { (void)ctx; return k == 1 ? g_ctApuPort1 : k == 3 ? g_ctApuPort3 : 0; }
+int CtVmApuPollFamily(const uint8_t* script, int ip, uint8_t (*port)(void*, int), void* ctx, CtHRet* out) {
+  int op = script[ip], busy;
+  if (op == 0xED) busy = port(ctx, 1) != 0;                           // 3CBD LDA $2141 / BNE
+  else if (op == 0xEE) busy = (port(ctx, 3) & 0x0F) != 0;             // 3CC6 LDA $2143 / AND #0F / BNE
+  else return 0;
+  out->ip = busy ? ip : ((ip + 1) & 0xFFFF);                          // INX only when the port reads zero
+  out->carry = 0; out->ok = 1;                                        // CLC
+  return 1;
+}
+
 // 0xB1 / 0xB2 (C0/353F `TYX / INX / CLC / RTS`, C0/3543 `TYX / CLC / RTS`) -- the two plain yields: 0xB1 steps over
 // itself and ends the visit, 0xB2 parks on itself for good. One body for the graded runner and the live VM (F11).
 int CtVmYieldFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
@@ -4019,11 +4034,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         CtBuildVelocityPriority(r, rom, idx);              // 4F03 JSR C0/ACFD (reads $01EE itself)
         h.ip = ip; h.carry = 0; h.ok = 1; break;           // 4F08 CLC -- the arm visit parks too
       }
-      case 0xED:
-        // C0/3CBC: wait on APU mailbox port 1. TYX / LDA $2141 / BNE ->3CC3 / INX / CLC / RTS. One byte, always CLC;
-        // non-zero parks, zero advances to ip+1. Unlike op 0xEE ($2143, AND #0F) it tests the whole byte.
-        h.ip = (g_ctApuPort1 == 0) ? ((ip + 1) & 0xFFFF) : ip;
-        h.carry = 0; h.ok = 1; break;
+      case 0xED: case 0xEE:
+        CtVmApuPollFamily(r + 0x12001, ip, ctVmApuPortHost, NULL, &h); break;   // one body, shared with ct_vm.c step()
       case 0x4F:
         CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x19: case 0x1C: case 0x1A:
@@ -4231,12 +4243,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         ctMoveStepAnim5614(r, idx);                       // 4EC0 JSR C0/5614
         h.ip = ip; h.carry = 0; h.ok = 1; break;          // 4EC3 LDX $C7 / 4EC5 CLC -- park and yield
       }
-      case 0xEE:
-        // C0/3CC5: wait on the sound driver, the only field op that reads outside WRAM: 3CC6 LDA $2143 / AND #0F;
-        // non-zero parks on the op, zero consumes the byte; CLC either way. The host supplies the port (g_ctApuPort3,
-        // move.h). src/ct_vm.c has the same test for the live VM: change both together. audio_commands.md.
-        h.ip = ((g_ctApuPort3 & 0x0F) == 0) ? ((ip + 1) & 0xFFFF) : ip;
-        h.carry = 0; h.ok = 1; break;
       case 0xA1: {
         // C0/5191: op 0x97 without the anim/facing layer. 51F1 JSR C0/ABA2 is followed directly by 51F4 JSR C0/5B95
         // (no F700 lookup, no STA $1600,X), so the collision test uses the old facing, the +$30 nudge writes only
