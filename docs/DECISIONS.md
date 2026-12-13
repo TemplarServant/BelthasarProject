@@ -10,6 +10,32 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-10: The legs' audit is closed; the load clock and the sound's pace stay timing
+
+**Decision (owner).** The audit of the playthrough's legs against the cartridge is closed with every differing frame
+classified, and both earlier timing decisions are kept: the NMI-off load clock (2026-10-13, below) and the sound's
+pace, the SPC fade lattice and the rolls it moves (2026-11-07, below) stay timing, not reproduced.
+
+**Consequences.** No difference is left open in that audit. A difference found later is a port bug until it is shown to
+belong to one of the recorded classes.
+
+**Where.** [disasm/notes/playthrough_leg_ledger.md](../disasm/notes/playthrough_leg_ledger.md), "The audit of the legs:
+CLOSED" (e12417e).
+
+## 2026-11-07: Random rolls moved by a timing artefact are timing
+
+**Decision (owner, option 2).** A battle exit's release follows the SPC fade lattice, which follows the song uploads'
+pace in bank `$C7` to a few hundred cycles; the port lands it 1-2 frames off, the play clock `$0400` with it, and
+`C0/0C70` seeds the field's `$01F8` cursor from that clock, so later rolls differ (other robot paths, another fight).
+This is not reproduced: no beam-clock HDMA alignment, no access-by-access pricing of `$C7`. The game works the same
+way with other rolls.
+
+**Consequences.** The playthrough harness puts the cartridge's clock and cursor back so a replayed pad still fits; the
+game itself never does.
+
+**Where.** CLAUDE.md, "Random rolls moved by a timing artefact are timing";
+[disasm/notes/battle_exit_fade_poll.md](../disasm/notes/battle_exit_fade_poll.md) (28ccdba).
+
 ## 2026-11-06: Not only widescreen -- the game at any resolution
 
 **Decision (owner).** "It will not be only widescreen: we will really support the game running at different
@@ -102,6 +128,18 @@ songs, samples, instruments and effect sets as assets. Its PCM is identical to t
 **Where.** `src/sound/`, `src/audio.c`; [disasm/notes/audio_spc_driver.md](../disasm/notes/audio_spc_driver.md),
 [disasm/notes/audio_mixer.md](../disasm/notes/audio_mixer.md).
 
+## 2026-10-13: The load clock is a timing artefact
+
+**Decision (owner).** A one-frame difference that comes from where a location load's NMI-off work ends against the
+beam (enemy 07's and B9's `$AE93` frame at a fight's end, and the play clock and palette animation a step behind after
+some loads) is closed as a timing artefact under the 2026-10-09 decision: the fight's outcome is the cartridge's, only
+where the acknowledge falls against the beam differs. Matching it would need the object init's script runs priced op by
+op.
+
+**Where.** [disasm/notes/attract_leg_clock.md](../disasm/notes/attract_leg_clock.md) sec. 7b;
+[disasm/notes/playthrough_leg_ledger.md](../disasm/notes/playthrough_leg_ledger.md) (the legs it closes). Kept on
+2026-12-10, above.
+
 ## 2026-10-10: Public release as BelthasarProject
 
 **Decision (owner).** Publish the project so others can collaborate:
@@ -169,7 +207,8 @@ not a goal in itself.
 - Never propose emulation as a solution: no cycle-exact cores, no running ROM code on the vendored CPU, no wider use
   of translated stages.
 - The existing emulated pieces are debt to retire as they are touched: the five translated stages in `src/xlat/` and
-  the vendored SPC700. The owner is asked before a large rewrite.
+  the vendored SPC700. The owner is asked before a large rewrite. (Done 2026-10-17/18: all six were replaced by native
+  C and stay only as references; 2026-10-18 above, [ARCHITECTURE.md](ARCHITECTURE.md#translated-stages).)
 - Timing-only residuals that come from hardware speed (the sound loader's clock, HDMA cost, a one-frame battle
   hand-back) are documented, not chased.
 - The oracle stays the reference for behaviour (logic, state, RNG, data), and no longer for hardware-timing
@@ -324,7 +363,7 @@ first chose "build the clock", then "whichever you think best". The clock was me
 cycle since power-on and never resets, so an exact route means a cycle-exact emulator from power-on. **Decided: not
 pursued.** The fixed beam stays, documented. The later rule (virtual beam, 2026-09-27) superseded the question.
 
-**Where.** `src/xlat/wipe_c3.c`, `src/seq_xlat.c`;
+**Where.** `src/xlat/wipe_c3.c`, `src/seq_xlat.c` (native since 2026-10-17/18: `src/wipe.c`);
 [disasm/notes/field_window_wipe.md](../disasm/notes/field_window_wipe.md), "The curtain turns SQUARE".
 
 ## 2026-09-14: Translate the clock-dependent stages
@@ -340,7 +379,8 @@ and an idiomatic port that stops at the clock.
 
 **Consequences.** Exact by construction, graded per instruction (`ct.exe --xlatcmp`). The same method later carried
 the window wipe, the overworld window, the gate warp (2026-09-26, 880 of 880 frames equal to the cartridge) and the
-HDMA table builder. All five became debt under the 2026-10-09 decision.
+HDMA table builder. All five became debt under the 2026-10-09 decision and were replaced by native C in 2026-10-17/18;
+the translations stay in `ct.exe` as references ([ARCHITECTURE.md](ARCHITECTURE.md#translated-stages)).
 
 **Where.** `src/seq_xlat.h`, `src/xlat/`;
 [disasm/notes/sequence_table.md](../disasm/notes/sequence_table.md) sec. 11.

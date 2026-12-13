@@ -25,17 +25,20 @@ mutations. `tools/regress.py` has no per-check logic.
 This is the one place the documentation keeps the suite's counts. They come from
 `python tools/regress.py --summary`, which reads `tools/regress_checks.json`; rerun it for today's numbers.
 
-| As of 2026-11-03 | |
+| As of 2026-12-13 | |
 |---|---|
-| Checks | **950** |
-| Quick tier | 612 (the pre-commit tier, chosen by measured runtime) |
-| Full tier | 317 (long oracle drives, the 512 x 3 asset verification, whole-demo comparisons) |
+| Checks | **1314** |
+| Quick tier | 629 (the pre-commit tier, chosen by measured runtime) |
+| Full tier | 664 (long oracle drives, the playthrough's legs, the 512 x 3 asset verification, whole-demo comparisons) |
 | Untiered | 21 (run only in the full run) |
 | Excluded candidates | 12, each with its reason: 3 with no stable signature (or, for one, nothing left to grade), 9 checks removed on 2026-10-24 ([MUTATION_AUDIT.md](MUTATION_AUDIT.md)) |
-| Checks with mutations | 931, carrying 2,205 mutations in all (the audit: [MUTATION_AUDIT.md](MUTATION_AUDIT.md)) |
-| Checks that must run alone | 60 (`exclusive`: one at a time in declared order, in one worker beside the parallel batch) |
+| Checks with mutations | 1291, carrying 2,701 mutations in all (the audit: [MUTATION_AUDIT.md](MUTATION_AUDIT.md)) |
+| Checks that must run alone | 61 (`exclusive`: one at a time in declared order, in one worker beside the parallel batch) |
 
-By default the suite runs max(4, min(12, CPUs - 2)) checks in parallel. The slowest single check sets the floor.
+By default the suite runs max(4, min(12, CPUs - 2)) checks in parallel. The slowest single check sets the floor. The last
+timed runs (`build/_regress_times.json`, 2026-12-12; checks that share one process counted once): the quick tier is
+591 processes and about 82 CPU-minutes, its longest 818 s (a group of attract checks sharing one port run); the full
+tier is 621 processes and about 1,550 CPU-minutes, its longest about 91 minutes (`playthrough-legs-vs-rule-cartridge`).
 
 ## How a check passes
 
@@ -71,12 +74,12 @@ By default the suite runs max(4, min(12, CPUs - 2)) checks in parallel. The slow
 
 ## Where a check's state comes from
 
-| Class | What it needs | Checks (2026-10-22) |
+| Class | What it needs | Checks (2026-12-13) |
 |---|---|---|
-| **A: ROM only** | The verified ROM, `ct_assets.dat`, the built programs, and the files `tools/setup.py` generates. These boot from power-on, sweep ROM routines, render scenes, or drive the engine headless. | every check but B2's (0): A, B1 and B3 were counted together, not split |
-| **B1: recipe fixtures** | An oracle state at a game moment (a fight, a cutscene, a menu with a given party), made on your machine by `python tools/fixtures.py make all` from a recipe (`tools/fixtures/<domain>.json` -> `tools/recipes/`). 233 fixture entries in 10 domain files; 228 of the 239 state files the checks read. `make all` builds the recipe chains side by side (`--jobs`, default the CPU count): 16 min in a clean clone, the longest chain (the playthrough's legs) the floor; a recipe is locked while it builds, so two checks asking for it at once build it once. | (counted with A) |
+| **A: ROM only** | The verified ROM, `ct_assets.dat`, the built programs, and the files `tools/setup.py` generates. These boot from power-on, sweep ROM routines, render scenes, or drive the engine headless. | 633: the checks that name no `saves/` state file (a state a tool opens by itself is not counted) |
+| **B1: recipe fixtures** | An oracle state at a game moment (a fight, a cutscene, a menu with a given party), made on your machine by `python tools/fixtures.py make all` from a recipe (`tools/fixtures/<domain>.json` -> `tools/recipes/`). 240 fixture entries in 10 domain files; 240 of the 251 state files the checks read. `make all` builds the recipe chains side by side (`--jobs`, default the CPU count): 16 min in a clean clone when measured on 2026-10-22, the longest chain (the playthrough's legs) the floor; a recipe is locked while it builds, so two checks asking for it at once build it once. | 677 read a recipe's state |
 | **B2: private captures** | A state captured from the owner's own playthrough that no recipe reproduces yet, listed in `tools/private_captures.json`: empty since 2026-10-23 (the last, `saves/field_re/pre_scene_19f.{state,lakewram}`, is made by the recipe `lg_ocean_palace_19f`); a check on one would SKIP with its name in a fresh clone. The list only shrinks: `tools/input_provenance.py` (the check `inputs-come-from-recipes-or-sources`) fails on a check reading a state file from none of A / B1 / B2 / B3. | 0 |
-| **B3: public battery saves** | Other players' 8 KB `.srm` files (zdiemer's set and Jackie's Game Saves: 78 files), downloaded by pinned URL and verified by SHA-256 by `python tools/fetch_saves.py` from `tools/third_party_saves.json`; Jackie's loaded states are recipes (`tools/recipes/jackie_*.json`). | (with B1) |
+| **B3: public battery saves** | Other players' 8 KB `.srm` files (zdiemer's set and Jackie's Game Saves: 78 files), downloaded by pinned URL and verified by SHA-256 by `python tools/fetch_saves.py` from `tools/third_party_saves.json`; Jackie's loaded states are recipes (`tools/recipes/jackie_*.json`). | 14 read a public save directly (10 of them a recipe's state too) |
 
 How a fixture became a recipe's twin: the twin is made, every check that reads it runs, and it is kept when they pass
 unchanged. A check whose expectation is specific to the old capture was re-pinned only when it compares the port with
@@ -128,7 +131,7 @@ The suite runs these, and they are also useful on their own:
 - `ct.exe --vm ct_assets.dat`: the 512-scene actor check (baseline 512 OK, 0 mismatch);
 - `ct.exe --sweep*`: micro-execution sweeps of ROM routines;
 - `tools/*_cmp.py`: scenario comparisons against the oracle;
-- `tools/battle_ab.py`: the battle census (run it in blocks; see [ROADMAP.md](ROADMAP.md) T4);
+- `tools/battle_ab.py`: the battle census (`BATTLE_AB_KEEP=1` keeps its frames; [ROADMAP.md](ROADMAP.md) T4);
 - `tools/attract_divergence.py`: the whole attract demo against the cartridge.
 
 [DEBUG_SURFACE.md](DEBUG_SURFACE.md) lists every mode and environment variable.

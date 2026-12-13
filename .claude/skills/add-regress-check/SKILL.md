@@ -14,16 +14,22 @@ appear in its output.
 ```json
 {
   "name": "field-battletest-gato",
-  "argv": ["build/Belthasar.exe", "--assets", "ct_assets.dat", "--battletest"],
-  "env": {"CT_BATTLE_DEBUGEND": "1"},          // optional
-  "inputs": ["ct_assets.dat", "saves/battle_re/gato_t0.raw.wram"],
+  "argv": ["build/Belthasar.exe", "--assets", "ct_assets.dat", "--battletest", "saves/battle_re/gato_t0.raw.wram"],
+  "env": {"CT_BATTLE_DEBUGEND": "60", "CT_NOPACE": "1", "SDL_AUDIODRIVER": "dummy"},   // optional
+  "inputs": ["ct_assets.dat", "saves/battle_re/gato_t0.raw.wram", "Chrono_Trigger_USA_SNES.sfc"],
   "expect": ["battletest: PASS (staging 18/18, stats OK (Gato HP 76), points 0F)"],
-  "pin": ["battletest: PASS.*"],               // regexes --pin uses to re-derive expect
+  "pin": ["^battletest: (PASS|FAIL)"],          // regexes --pin uses to re-derive expect
   "tier": "quick",                             // <20s observed -> quick, else full
-  "timeout_s": 30,                             // ceil(observed x5), min 30
-  "notes": "GATO D8->staging->module->debug-end->0x0F pinned"
+  "timeout_s": 60,                             // ceil(observed x5), min 30
+  "notes": "GATO D8->staging->module->debug-end->0x0F pinned",
+  "mutations": [{"file": "src/field.c", "find": "<exact source text>", "replace": "<the defect>",
+                 "why": "what the check must see break"}]   // "edits": [...] for a multi-edit mutation
 }
 ```
+
+A heavy or timing-sensitive check can add `"exclusive": true` (it runs alone, in its own lane beside the batch).
+`python tools/regress.py --summary` prints the suite's counts (checks per tier, exclusive, mutations) without running
+anything.
 
 ## Procedure
 

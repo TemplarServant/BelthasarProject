@@ -14,14 +14,15 @@ or endorsed by Square Enix or Nintendo.
 | Component | Where | Used for | License |
 |---|---|---|---|
 | [LakeSnes](https://github.com/elzo-d/LakeSnes) by angelo_wf (elzo-d) and contributors | `snes/` | The SNES core inside the *oracle* (`ct.exe`) that runs your ROM to grade the port; its SPC700/DSP are the reference the port's own sound machine was built and graded against (`CT_AUDIO_SPC=ref`) | MIT ([snes/LICENSE.LakeSnes.txt](snes/LICENSE.LakeSnes.txt)) |
+| [Gradle](https://gradle.org/)'s wrapper (the jar is SDL2 2.32.10's `android-project` copy, byte for byte) | `android/gradle/wrapper/`, `android/gradlew`, `android/gradlew.bat` | Builds the Android app; the CI checks the jar is the known one | Apache-2.0 |
 
 ## Libraries fetched at build time (not in the repository)
 
 | Library | Fetched by | Used for | License |
 |---|---|---|---|
-| [SDL2](https://github.com/libsdl-org/SDL) 2.32.10 | `tools/get_sdl2.ps1` (Linux/macOS: the system package) | Window, input, audio, the 2D presenter | zlib |
-| [Dear ImGui](https://github.com/ocornut/imgui) 1.91.5 | `tools/get_imgui.ps1` | The F1 options overlay | MIT |
-| [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) 1.3.296 | `tools/get_vulkan_headers.ps1` | The optional Vulkan presenter | Apache-2.0 / MIT |
+| [SDL2](https://github.com/libsdl-org/SDL) 2.32.10 | `tools/get_sdl2.ps1` (Linux/macOS: the system package; Android: its source, `tools/get_sdl2_src.ps1`) | Window, input, audio, the 2D presenter | zlib |
+| [Dear ImGui](https://github.com/ocornut/imgui) 1.91.5 | `tools/get_imgui.ps1` / `tools/get_imgui.py` | The F1 options overlay | MIT |
+| [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) 1.3.296 | `tools/get_vulkan_headers.ps1` / `tools/get_vulkan_headers.py` | The optional Vulkan presenter | Apache-2.0 / MIT |
 
 ## Methodology
 
@@ -63,6 +64,6 @@ The list of community sources consulted for the battle system, with what was tak
 ## Tools
 
 Built and tested with Visual Studio 2022 Build Tools (MSVC), CMake and Ninja on Windows; gcc/clang build the same
-sources on Linux. Python 3 runs the asset pipeline and the test suite. Much of the reverse engineering, the C and the
+sources on Linux and macOS, and the Android NDK builds the Android app. Python 3 runs the asset pipeline and the test suite. Much of the reverse engineering, the C and the
 documentation was written with [Claude Code](https://claude.com/claude-code) (Anthropic) under the project owner's
 direction; the decision log records which choices were the owner's.

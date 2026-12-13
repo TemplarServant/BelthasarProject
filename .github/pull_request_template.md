@@ -1,4 +1,4 @@
-<!-- CONTRIBUTING.md, "Workflow", step 8. Delete what does not apply. -->
+<!-- CONTRIBUTING.md, "Workflow", steps 8 and 9. Delete what does not apply. -->
 
 ## What the ROM does
 
@@ -24,3 +24,4 @@ their mutations, and every check that moved and why. -->
 - [ ] No scene-specific branch, no heuristic in place of the ROM's flag, no constant tuned by eye
 - [ ] A mod is off by default, leaves the vanilla game byte-identical, and says in its tooltip what it changes
 - [ ] No check re-pinned to turn it green without the oracle's evidence
+- [ ] A line in CHANGELOG.md under `[Unreleased]` (CONTRIBUTING.md, "Workflow", step 9)

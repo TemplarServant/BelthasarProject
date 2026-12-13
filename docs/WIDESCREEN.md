@@ -4,14 +4,17 @@ Belthasar's widescreen and its "frames between" (60+ fps) are **mods**: player o
 default, outside the ROM mandate ([DECISIONS.md](DECISIONS.md#2026-10-10-mods-are-outside-the-rom-mandate)). With every
 option at its default -- and in every headless run of the suite -- the game is the cartridge's, byte for byte. This page
 says what each option draws that the SNES does not, and why. The history of each choice is in
-[ROADMAP.md](ROADMAP.md) X2-X11; the owner's decisions are dated there and in [DECISIONS.md](DECISIONS.md).
+[ROADMAP.md](ROADMAP.md) X2-X14; the owner's decisions are dated there and in [DECISIONS.md](DECISIONS.md).
 
 | Option (F1, Video) | Setting (`ct_settings.ini`) | What it does |
 |---|---|---|
 | Widescreen 16:9 / 16:10 / 21:9 | `widescreen` | more picture at the sides of the field, the world map, fights and the special sequences |
+| Widescreen: The display's | `widescreen=display` | the picture's size from the screen, whole pixels, no border ([below](#the-displays-picture)) |
 | Steam margins | `steam_margins` | past a room's edge, the strip the Steam release draws there (needs a Steam copy; greyed without one) |
+| Scene adjustments | `scene_adjustments` | art direction for the wide picture, scene by scene ([below](#scene-adjustments); greyed without the widescreen) |
 | Fill the bottom lines | `fill_bottom_lines` | the field's and the fights' lines 211-223, which the SNES blanks, drawn; the dialogue window, the fight's HUD and its message window lowered in proportion |
 | Frames between (60+ fps) | `interpolation` | pictures between two game frames on a faster display |
+| Follow the screen's refresh (60 Hz) | `display_sync` | with VSync on a screen within 1.25% of 60 Hz, one game frame for each refresh, the game and its sound at the screen's exact rate ([ROADMAP.md](ROADMAP.md) X14) |
 | Scale: Integer, overscan | `scale=overscan` | the next integer scale up, filling the screen's height; only lines the game keeps empty are cut |
 
 ## The camera: the Steam release's
@@ -96,7 +99,7 @@ ROM's draw list holds it, while its foot is outside the view (the attract's Zomb
 14). On the world map, an object killed by its own visibility test (C2/78A1: the view plus 16 px -- the new-game
 pan's gulls) is drawn on past the 256 columns until it leaves the wide picture: when its script stood on op 0x31 (move +
 animate, the gulls' whole flight) a copy of its block takes that op's steps -- its 16.16 velocity and its anim sub-VM,
-the flaps and the 30-frame glide at their own dwell (`owGhosts`, world.c `CtWorldGhostStep`); the game's state is not
+the flaps and the 30-frame glide at their own dwell (`owGhosts` in host_world.c, world.c `CtWorldGhostStep`); the game's state is not
 changed.
 
 ## The special sequences and fights
@@ -104,7 +107,10 @@ changed.
 The `$C3` stages (the race, the panoramas, the ending) draw their sides from their own layers at their own scroll
 (`seq_pic.c`, `g_seqPicWideSide`); a stage's scene layer whose map is one screen wide is left out of the sides instead
 of repeated (`g_seqPicWideSkip`: the Black Omen panorama's machinery). A fight's arena is composed as wide as the
-picture round the battle's own 256 view, its colour math and the HUD's bands by line (`btFxCompose`). A line record that
+picture round the battle's own 256 view, its colour math and the HUD's bands by line (`btFxCompose`). An effect that
+fills BG3's map only across the view (the Flare's fire) goes on in the sides with the view's own columns mirrored at its
+edges, on the lines where BG3 has no pixel of its own beside the view (`src/battle_effects.c`; the dual and triple
+techs, the enemies' techs and the row shakes are not surveyed yet: ROADMAP X5). A line record that
 moves the arena (a shake, a wave) shows the tilemap's own cells past the view (scene.c RingOv); in the wide fight they
 are kept only on the side the lines move the view towards, as the other side's are columns the tilemap has not streamed
 for this camera (087's shake after the Ice Sword: the bridge's far end, a stripe beside the view).
@@ -127,7 +133,7 @@ art direction for the wide picture, scene by scene, where what the sides show by
   undo, the patch's border; the ROM's patch is locked). It draws from the player's ct_assets.dat and saves block
   numbers and the fill era only to `ct_mapedits.dat` (version 2: a fill table of 8 bytes, one per world, after the
   count; version 1 files keep the default) (CT_MAPEDITS, else the working folder, else the executable's), which Belthasar
-  reads every 60 frames: paint with the game open and the sides follow (`owExtGrids` in `src/field.c`).
+  reads every 60 frames: paint with the game open and the sides follow (`owExtGrids` in `src/host_world.c`).
 - **Magus's castle (0A5):** the sky is drawn 5 lines higher for the whole visit (BG2's offset in the picture only,
   `fieldWideBg2Dy`), so the pan ends with the band of flat grey over it just above the screen (the owner, 2026-10-24).
 - **The machine rising over the planet (sequence entry 3: `FF 23` after the Blackbird, `FF 63` in the attract):** its
@@ -260,8 +266,10 @@ options do not apply to it. In a window the picture follows the window's size.
 ## The frames between
 
 On a display faster than 60 Hz, Belthasar draws pictures between two game frames at `t` (0-256): the field natively
-from its layers (`fieldnative.c`), the world map natively (`owRasterNative`), anything else by reprojecting the frame's
-owners (`motion.c` `CtMotRaster`). Every moving thing is placed at a **continuous place** fitted over the last 32 frames
+from its layers (`fieldnative.c`), the world map natively (`owRasterNative`), a sequence stage (checked on the gate warp and
+the attract's race and panorama) from its compositor's record of each line (`seq_pic.c` `CtSeqPicBetween`; a stage frame it does not
+redraw byte for byte at t = 256 is shown still, check with `CT_SEQBETWEENCHECK`), anything else by reprojecting the
+frame's owners (`motion.c` `CtMotRaster`). Every moving thing is placed at a **continuous place** fitted over the last 32 frames
 (`CtMotFit`): the camera, each object, each self-scrolling layer -- so a pan of 0.75 px a frame (the Blackbird) moves
 0.75 px a frame instead of 1, 1, 1, 0.
 
@@ -289,8 +297,8 @@ owners (`motion.c` `CtMotRaster`). Every moving thing is placed at a **continuou
 ## Getting the Steam margins
 
 The setup ([ROM.md](ROM.md)) looks for an installed Steam copy of Chrono Trigger (the Steam registry key and
-`libraryfolders.vdf` on Windows, `~/.steam` / `~/.local/share/Steam` / the Flatpak's on Linux, `CT_STEAM_DIR` to name
-one) and, when it finds one, writes `ct_wide.dat` beside the game's data with `tools/steam_wide.py`. Without one the step
+`libraryfolders.vdf` on Windows, `~/.steam` / `~/.local/share/Steam` / the Flatpak's on Linux,
+`~/Library/Application Support/Steam` on macOS, `CT_STEAM_DIR` to name one) and, when it finds one, writes `ct_wide.dat` beside the game's data with `tools/steam_wide.py`. Without one the step
 says so and the option stays greyed in F1. By hand:
 
     python tools/steam_wide.py ["<Steam's Chrono Trigger folder>"] [-o ct_wide.dat]
@@ -309,4 +317,6 @@ reader and facts derived from an analysis (the 42 locations of `kSteamCovers`); 
 | `tools/steam_bgcover.py` | per room and side, whether the Steam release draws over the background: kSteamCovers' lines |
 | `tools/widescreen_check.py` | the 16:9 picture's middle against the 256 one (check `options-widescreen-view-equals-the-256-picture`) |
 | `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
+| `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`) |
+| `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |

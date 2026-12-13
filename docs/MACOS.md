@@ -54,7 +54,7 @@ See the [control bindings](../README.md#controls) and
 [options overlay](../README.md#the-f1-options-overlay) in the README. On a Mac,
 Return is Start and Delete is Select.
 
-Choose **Chrono Trigger > Settings…** or press **F1** to open the overlay.
+Choose **Belthasar > Settings…** or press **F1** to open the overlay.
 F1 or Escape closes it. F1 may require Fn/Globe. Command+Q quits.
 
 Resizing keeps the aspect ratio selected in the Video settings. Fullscreen
