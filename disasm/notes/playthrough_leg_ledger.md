@@ -696,12 +696,42 @@ Verdict: both **SAME** on the port's own clock and on the cartridge's, every cha
 (137c's at port -2, 137d's at +0). Both fights are whole boss fights the route never had (their enemies' scripts, counters
 and the rolls of some 3000 and 1600 frames of battle), played by the port from the cartridge's state.
 
-What the pads do not do: a tech, an item, a target choice. What the next room holds: 0B3 is one map of several rooms
-(`$7E:30C0` / `$7E:7040` printed from the state); from its entry at tile (2,40) the walk to (11,31) meets Ozzie's next
-scene (control taken). Not played yet.
+What the pads do not do: a tech, an item, a target choice.
 
-Not in the legs: the rest of the fort (0B3's rooms, the conveyor, the chests, Ozzie's last stand with Flea and Slash),
-and every other side quest.
+### 0B3 and the door to the last room (2026-12-12)
+
+`137e_ozzies_fort_traps` (2192 frames, from 137d's end). 0B3 and 0B4 are one map of several rooms (`$7E:30C0` /
+`$7E:7040` printed from the state); the walk is `playthrough.py goto`'s (a BFS over those planes).
+
+| stretch | what the pad does | cartridge = port |
+|---|---|---|
+| f0-f559 | Up through 0B8's door; 0B3's entry scene by its boxes | 0B3@159, control taken @292, back @548 |
+| f560-f1989 | from tile (2,40) right and up towards the corridor at (11,31): Ozzie's scene on the way, by its boxes | control taken @778, back @1984 |
+| f1990-end | Up through the corridor's door; 0B4 and the first frames of its scene | 0B4@2060, control taken @2103 |
+
+Verdict: **SAME** on both clocks, every chain on the same frames, the end picture 0 px at port -2.
+
+The pad takes neither chest of 0B3 (the one by the blade is not opened), and it does not use the room's other exits.
+
+### The last fight is not in a leg: this party lost it three times (2026-12-12)
+
+0B4's scene (A every 60 frames from 137e's end) opens the fight on the eleventh press: Great Ozzie (id A8, 6000 HP),
+and ids A5 and A0 (4000 HP each). The party arrives as the two fights left it (396/610, 568/678, 739/762; MP 80/85/74;
+no Tonic in the bag). Played on the cartridge by `tools/battle_pilot.py` from that state:
+
+| try | the pilot's options | how it ended |
+|---|---|---|
+| 1 | attacks on A5, heals by seat 0's tech row 3 under 50% | the party fell at about +9800 frames; A5 at 261, the others untouched |
+| 2 | seat 1's first tech (8 MP, it hit all three for about 660 each) instead of its attack | the party fell at about +4000; 4671 / 1356 / 2677 left |
+| 3 | as 2, with seat 0 casting row 5 | the same frames as 2: seat 0's window did not open before +2549 |
+
+Measured by hand from the fight's first frames (two commands, then idle, the state read every 150 frames): the gauges
+(`$AFAB`) stand still for some 600 frames at a time while `$95D5` reads FF, and each PC loses about 150 HP in such a
+stretch. With one command a PC every 1100 frames or more, the party does not outlast 14,000 HP of enemies. Nothing here
+compares the port: no leg holds the fight. A way through it (another party, levels, a counter the scripts leave open) is
+not derived.
+
+Not in the legs: Ozzie's last stand and the end of the quest, 0B3's chests, and every other side quest.
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 
