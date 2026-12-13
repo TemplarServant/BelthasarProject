@@ -13525,14 +13525,14 @@
         "tools/vm_shared_census.py"
       ],
       "expect": [
-        "vm-shared-census: 217 opcodes in the graded runner: 122 shared with the live VM, 95 private"
+        "vm-shared-census: 217 opcodes in the graded runner: 127 shared with the live VM, 90 private"
       ],
       "pin": [
         "^vm-shared-census: \\d+ opcodes"
       ],
       "timeout_s": 30,
-      "note_pass": "122 of the graded runner's 217 field opcodes run one body in the live VM too; the 95 private ones only go down",
-      "notes": "2026-12-12 (docs/ROADMAP.md F11, issue #30; disasm/notes/live_vm_op_gaps.md 'The jump and compare family, and the census'): a RATCHET, read from src/move.c and src/ct_vm.c. An opcode is shared when its arm in CtFieldRunnerOne (what --sweepops grades against the ROM) is a call to a CtVm... body that ct_vm.c calls too. Re-pin it only DOWN on the private side, when a family moves. 2026-12-13: 0x4E / 0x4F / 0x65 / 0x66 moved (CtVmWramOpFamily): 122 / 95.",
+      "note_pass": "127 of the graded runner's 217 field opcodes run one body in the live VM too; the 90 private ones only go down",
+      "notes": "2026-12-12 (docs/ROADMAP.md F11, issue #30; disasm/notes/live_vm_op_gaps.md 'The jump and compare family, and the census'): a RATCHET, read from src/move.c and src/ct_vm.c. An opcode is shared when its arm in CtFieldRunnerOne (what --sweepops grades against the ROM) is a call to a CtVm... body that ct_vm.c calls too. Re-pin it only DOWN on the private side, when a family moves. 2026-12-13: 0x4E / 0x4F / 0x65 / 0x66 moved (CtVmWramOpFamily): 122 / 95. 2026-12-13: 0x90 / 0x91 / 0x7C / 0x7D / 0x7E moved (CtVmShowFamily): 127 / 90.",
       "mutations": [
         {
           "file": "src/ct_vm.c",
