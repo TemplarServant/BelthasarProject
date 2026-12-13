@@ -40,7 +40,7 @@ pack carries it from the real header; the loader refuses a pack whose hash diffe
 a generator (a member added, a count changed) never lands in the wrong place. tables_storage.c also asserts at compile
 time that the compiler's sizeof/offsetof agree with this file's layout model.
 
-Only what the 40 headers use is understood: integer types, `char` arrays (string initializers), `const char*` members,
+Only what the 39 headers use is understood: integer types, `char` arrays (string initializers), `const char*` members,
 structs (named by typedef or anonymous), arrays of any of them, initializers with brace elision, integer expressions
 over the headers' own #defines. Anything else is an error, never a guess.
 """
@@ -274,8 +274,8 @@ class Table:
 
 
 class Headers:
-    """Every generated header parsed into one environment (the headers share types and #defines: battle_anim_add.h
-    uses battle_anim.h's CtAnimObj, menu_shop.h menu_chrome.h's sizes)."""
+    """Every generated header parsed into one environment (the headers share types and #defines: menu_shop.h uses
+    menu_chrome.h's sizes)."""
 
     def __init__(self):
         self.defines = {}             # name -> tokens
@@ -627,8 +627,7 @@ def parse_dir(d):
     if not paths:
         raise PackError('no headers in %s' % d)
     texts = {}
-    # battle_anim.h first: two headers include it for its types
-    for p in sorted(paths, key=lambda p: os.path.basename(p) != 'battle_anim.h'):
+    for p in paths:
         texts[os.path.basename(p)] = hs.parse_file(p)
     for t in hs.tables:
         t.headers = hs
@@ -897,7 +896,7 @@ def make_headers(hs, texts):
     lines.append('#define CT_TBL_EXTERN')
     lines.append('#define CT_TBL_CONST')
     lines.append('#include <stddef.h>')
-    order = sorted(texts, key=lambda h: h != 'battle_anim.h')
+    order = sorted(texts)
     for h in order:
         lines.append('#include "%s"' % h)
     lines.append('#include "../datapack.h"')

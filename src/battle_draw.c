@@ -24,8 +24,6 @@
 #include "seq_xlat.h"
 #include "seq_race.h"
 #include "tables/battle_stance.h"  // battle-entry stance OBJs (battle_stance.md)
-#include "tables/battle_anim.h"    // attack/idle keyframes and trajectories (battle_actionfx.md A2/A3).
-                            //   ctBattleAnimTiles[6]/[7] (GATO idle) are fixtures for ctAnimengSelfcheck.
 // The GATO pose engine (battle_anim_engine.md sec. B.1): E3 sprite-assembly records, the per-facing pose windows
 // and the $7F8000 sheet fixture.
 #include "tables/animeng_e3_gato.h"
@@ -452,7 +450,7 @@ static void battleStatusIconRender(uint8_t* fb, const uint8_t* mem, const CtBatt
     memcpy(cell[(q & 1) + (q >> 1) * 0x10], src, 32);
   }
   // The colours are the record's OBJ palette row of the CGRAM the battle's NMI uploaded (CF/E3C0; h->fxCgram), as
-  // the bracket and the seats read theirs -- not GATO's captured ctBattleAnimPal. A seed render (no live host) reads
+  // the bracket and the seats read theirs -- not a captured palette. A seed render (no live host) reads
   // the page $7E:2300 the upload ships.
   uint16_t palw[16];
   { const uint8_t* src = h ? h->fxCgram + (128 + (pal & 7) * 16) * 2 : mem + 0x2300 + (pal & 7) * 32;
@@ -493,7 +491,6 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
   if (!mem) return;
   int gatoDead  = (mem[0xAF05] == 0xFF);              // enemy slot3 alive-list (FF = removed on death)
   int combatLive = h && CtBattleRenderClock(h) >= CT_BATTLE_COMBAT_LIVE_F;
-  int cronoAtk = h && (h->fxAtkPose >= 0 || h->critAnim);  // Crono mid-swing (or mid-crit ladder) -> battleAttackRender
   int flashPal = h ? h->fxFlashPal : -1;   // the flashing combatant's own stance palette number (-1 = none)
   // The PC stances come from the pose engine (battle_anim_engine.md sec. B.3; battle_3pc_lucca_frog.md sec. 2/4), for
   // each present seat < 3, dispatched on charId: pal = 5 + seat (an OBJ palette slot whose live CGRAM row holds the
@@ -510,7 +507,6 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
     // The celebration never blanks a seat: the victory stager C1/356D and its copier C1/35DD never write $9907,X, and
     // the first publish lands on the stepper's second call (C1/369A). -1 = the ladder is not the drawing owner: the seat
     // falls through to its idle stance (pcPub). A published ladder pose owns the seat. battle_pc_pose_ladder.md.
-    if (ladderPose < 0 && charId == 0 && cronoAtk) continue;   // Crono mid-swing -> battleAttackRender
     const uint8_t* r = mem + 0x29B0 + seat * 5;            // staged foot = 16*rel + fine (the anchor identity)
     int footX = 16 * r[0] + r[2], footY = 16 * r[1] + r[3];
     // The live foot: the ROM's OAM for a PC is $1D0C/$1D23 + the E3 record's (dx,dy) and nothing else. The staged
@@ -595,11 +591,10 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
                     footX + pos[0], footY + pos[1], footX + pos[2], footY + pos[3],
                     footX + pos[4], footY + pos[5], footX + pos[6], footY + pos[7]);
           // which publisher the pose came from -- the hand-off arbiter's view, so a moved pin can be attributed
-          fprintf(stderr, "pcowner f%d seat%d %s ladder=%d asc=%d flinch=%d pub=%02X atk=%d\n", h->frames, seat,
+          fprintf(stderr, "pcowner f%d seat%d %s ladder=%d asc=%d flinch=%d pub=%02X\n", h->frames, seat,
                   ladderPose >= 0 ? "ladder" : (h->ascOn && h->ascPmPose[seat] >= 0) ? "asc" : flinch >= 0 ? "flinch"
                   : (h->mvInited ? BT_PCPUB(h, seat) != 0xFF : mem[0x9907 + seat] != 0xFF) ? "pub" : "stance",
-                  ladderPose, h->ascOn ? h->ascPmPose[seat] : -1, flinch, BT_PCPUB(h, seat) & 0xFF,
-                  charId == 0 ? cronoAtk : 0);
+                  ladderPose, h->ascOn ? h->ascPmPose[seat] : -1, flinch, BT_PCPUB(h, seat) & 0xFF);
         } } }
     battleStatusIconRender(fb, mem, h, seat, footX, footY);     // after the pose: lower OAM index = on top
   }
@@ -935,24 +930,23 @@ static void battleEnemyPoseTrace(const CtBattleHost* h, const char* tag, int fac
   static int on = -1; if (on < 0) { const char* t = getenv("CT_ANIMENG_ATKTRACE"); on = (t && *t) ? 1 : 0; }
   if (on) fprintf(stderr, "animengpose f%d %s facing=%d idx=0x%02X foot=(%d,%d)\n", h->frames, tag, fac, idx, fx, fy);
 }
-// CT_ANIMENG_SELFCHECK (battle_anim_engine.md sec. B.1): the pose engine's tile gather (ctAnimengGather) must reproduce
-// the idle bakes over GATO's tile window 0x68-0x9F (gather(idx00) == ctBattleAnimTiles[6], kf6 rest; gather(idx05) ==
-// ctBattleAnimTiles[7], kf7 swap), and the facing-1 tick window must be the period-120 claw swap (idx04 rest cursor /
-// idx05 swap cursor).
+// CT_ANIMENG_SELFCHECK (battle_anim_engine.md sec. B.1): the facing-1 tick window must be the period-120 claw swap
+// (idx04 rest cursor / idx05 swap cursor). The idle gathers themselves (idx00 rest, idx05 swap) are graded against the
+// cartridge's own VRAM by tools/animeng_pose_cmp.py: CT_ANIMENG_POSEDUMP=<file> writes gather(0x00) and gather(0x05),
+// 56 tiles each (0x68-0x9F, 32 bytes a tile), then Crono's strike (below).
 int ctAnimengSelfcheck(void) {
   static uint8_t win[0xA0][32];
-  int m00 = 0, m05 = 0;
-  ctAnimengGather(0x00, win);
-  for (int t = 0x68; t < 0xA0; t++) if (!memcmp(win[t], ctBattleAnimTiles[6][t], 32)) m00++;
-  ctAnimengGather(0x05, win);
-  for (int t = 0x68; t < 0xA0; t++) if (!memcmp(win[t], ctBattleAnimTiles[7][t], 32)) m05++;
+  const char* pd = getenv("CT_ANIMENG_POSEDUMP");
+  FILE* pf = (pd && *pd) ? fopen(pd, "wb") : NULL;
+  if (pf) { ctAnimengGather(0x00, win); fwrite(win[0x68], 32, 0xA0 - 0x68, pf);
+            ctAnimengGather(0x05, win); fwrite(win[0x68], 32, 0xA0 - 0x68, pf); }
   const CtAnimengWindow* w1 = &ctAnimengWinGato[1];
   int period = 0; for (int c = 0; c < 4; c++) period += w1->step[c].dwell;
   int rest = ctAnimengPoseIdx(1, CT_BATTLE_COMBAT_LIVE_F + 0);   // cursor 0 = idx04 (rest)
   int swap = ctAnimengPoseIdx(1, CT_BATTLE_COMBAT_LIVE_F + 90);  // phase 90 = cursor 3 = idx05 (swap)
-  int ok = (m00 == 56 && m05 == 56 && period == 120 && rest == 0x04 && swap == 0x05);
-  printf("animengcheck: gather idx00-vs-kf6=%d/56 idx05-vs-kf7=%d/56 idle-period=%d idle-rest=0x%02X idle-swap=0x%02X -> %s\n",
-         m00, m05, period, rest, swap, ok ? "BYTE-EXACT" : "MISMATCH");
+  int ok = (period == 120 && rest == 0x04 && swap == 0x05);
+  printf("animengcheck: idle-period=%d idle-rest=0x%02X idle-swap=0x%02X -> %s\n",
+         period, rest, swap, ok ? "BYTE-EXACT" : "MISMATCH");
   // Stage 2: the gather reproduces the attack poses, graded against the cartridge's own VRAM by
   // tools/animeng_gather_cmp.py: CT_ANIMENG_GATHERDUMP=<file> writes gather(0x11), the up rear-up, and gather(0x15),
   // the front claw swipe's first pose -- 56 tiles each (0x68-0x9F, 32 bytes a tile).
@@ -988,17 +982,16 @@ int ctAnimengSelfcheck(void) {
       if (s->tile == mt[j] && s->x == sx && s->y == sy) pM++;
     }
   }
-  // Stage 3, attack: the strike pose (A4 = E3 idx 0x51) reproduces the ctBattleAnimKf A4 strike bake (gather ==
-  // ctBattleAnimTiles[3] over Crono's 16 tiles). 0x52 is the within-pose sword-arc apex (O10 stream), not the A4 bake.
-  int mS = 0;
+  // Stage 3, attack: Crono's strike pose (A4 = E3 idx 0x51) over his 16 tiles (0x08-0x0F, 0x18-0x1F), written to the
+  // CT_ANIMENG_POSEDUMP file after GATO's idle poses for tools/animeng_pose_cmp.py.
   const CtAnimengPcRec* rs = ctAnimengPcRec(ctAnimengE3Crono, CT_ANIMENG_E3_CRONO_N, ctAnimengCronoAtkByPose[3]);
-  if (rs) { ctAnimengPcGather(rs, ctAnimengSheetCrono, CT_ANIMENG_SHEET_CRONO_N, 0x08, pcwin);
-    for (int c = 0; c < 2; c++) for (int t = 0x08 + c*0x10; t < 0x10 + c*0x10; t++)
-      if (!memcmp(pcwin[t], ctBattleAnimTiles[3][t], 32)) mS++;                       // 16 tiles vs A4_strike bake
-  }
-  int okPC = (mC == 16 && mM == 16 && pC == 4 && pM == 4 && mS == 16);
-  printf("animengcheck-pc: crono-stance gather=%d/16 pos=%d/4  marle-stance gather=%d/16 pos=%d/4  crono-strike gather=%d/16 -> %s\n",
-         mC, pC, mM, pM, mS, okPC ? "BYTE-EXACT" : "MISMATCH");
+  if (pf) { if (rs) { memset(pcwin, 0, sizeof pcwin);
+              ctAnimengPcGather(rs, ctAnimengSheetCrono, CT_ANIMENG_SHEET_CRONO_N, 0x08, pcwin);
+              fwrite(pcwin[0x08], 32, 8, pf); fwrite(pcwin[0x18], 32, 8, pf); }
+            fclose(pf); printf("animengcheck: idle and strike poses written to %s\n", pd); }
+  int okPC = (mC == 16 && mM == 16 && pC == 4 && pM == 4);
+  printf("animengcheck-pc: crono-stance gather=%d/16 pos=%d/4  marle-stance gather=%d/16 pos=%d/4 -> %s\n",
+         mC, pC, mM, pM, okPC ? "BYTE-EXACT" : "MISMATCH");
   // Stage 3, Lucca and Frog (battle_3pc_lucca_frog.md sec. 1.1/1.4/1.5): the per-charId binding gathers each PC's idle
   // stance from its ROM sheet with every non-blank cell-word resolved (Lucca 0x31: 8, Frog 0x3B: 9; the sheets $D36B40 /
   // $D30000 are uncompressed in ROM), plus the baked Lucca attack ladder (sec. 1.5, $9907[1] windup -> strike ->
@@ -1512,118 +1505,10 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
   }
 }
 
-// Crono's crit ($9877 = 0x01) double-slash ladder (battle_crit_timeline.md sec. 5.3), three-anchored: the crit base
-// script CE/03CC parks on its leap (`1E 2B` -> `98 02 28`), so the slash poses hang off the leap arrival A, the
-// settle/bob off the last return-travel frame R, idle/windup off the dispatch.
-typedef struct { int anchor; int off; uint8_t idx; } CtCronoCritStep;   // anchor 0 = dispatch, 1 = A, 2 = R
-static const CtCronoCritStep ctCronoCritLadder[] = {
-  { 0,   0, 0xC7 },   // idle hold (pre-leap)
-  { 0,  23, 0xD5 },   // leap / windup   (= CT_CRONO_CRIT_LEAP0, the leap's first travel frame)
-  { 1,   4, 0x50 },   // slash-1 raise   (cap1 rel 35 A=30 / cap2 37 A=33 / cap3 40 A=36)
-  { 1,  19, 0x51 },   // slash-1 strike  (50 / 52 / 55)
-  { 1,  32, 0x52 },   // slash-1 follow  (63 / 65 / 68)
-  { 1,  44, 0x53 },   // slash-2 raise   (75 / 77 / 80)
-  { 1,  59, 0x54 },   // slash-2 strike  (90 / 92 / 95)  <- must precede the return arm at A+92
-  { 1,  90, 0x8B },   // recover         (120 / 123 / 126)
-  { 2,   2, 0x47 },   // settle          (R+2, exact in all three)
-  { 2,  19, 0xC6 },   // idle bob        (R+19, exact in all three)
-};
-#define CT_CRONO_CRIT_LADDER_N ((int)(sizeof ctCronoCritLadder / sizeof ctCronoCritLadder[0]))
-static int ctAnimengCronoCritPose(int rel, int arrRel, int retEndRel) {
-  int idx = ctCronoCritLadder[0].idx;
-  for (int i = 0; i < CT_CRONO_CRIT_LADDER_N; i++) {
-    int base = (ctCronoCritLadder[i].anchor == 0) ? 0
-             : (ctCronoCritLadder[i].anchor == 1) ? arrRel : retEndRel;
-    if (base < 0) break;                                   // anchor not reached yet -> hold the last step
-    if (rel >= base + ctCronoCritLadder[i].off) idx = ctCronoCritLadder[i].idx; else break;
-  }
-  return idx;
-}
-// Crono's attack swing (battle_actionfx.md ADDENDUM A2): battle.c publishes the pose selection (fxAtkPose 0..5 =
-// A1..A6, or fxAtkWin/fxAtkEnt) and battleStanceRender skips him meanwhile. A crit (h->critAnim, $9877 = 0x01) plays
-// the double-slash ladder instead (battle_anim_polish2.md item 4). Not ported: the within-pose sword-arc tile stream.
-static void battleAttackRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
-  if (!fb || !h) return;
-  if (BATTLE_ZSKIP(0)) return;                           // Z-sorted walk: Crono = combatant 0
-  if (!h->critAnim && (h->fxAtkPose < 0 || h->fxAtkPose >= 6)) return;
-  // Anim engine, stage 3 (battle_anim_engine.md sec. B.3): the swing comes from the PC engine; the E3 index per pose
-  // (ctAnimengCronoAtkByPose: A1 0x20 / A2 0x41 / A3 0x50 / A4 0x51 / A5 0x8B / A6 0x47) is the ROM-free fallback. The
-  // poses are foot-relative and carry no travel; the live route (mvLive[0]) owns it.
-  int pdx = 0, pdy = 0, footX, footY;
-  // battle_ai_interp.md sec. 11: the swing foot is the live position: the op-18 grid walker, the crit leap and the op-98
-  // home slide all move mvLive[0] (the ROM keeps it at $1D0C/$1D23). At the strike it rests one clear cell from the
-  // victim (the walker's F454 stop probe); at dispatch/settle it is the staged home (the op-1B snap).
-  if (h->mvInited) {
-    footX = BT_LIVEX(h, 0);
-    footY = BT_LIVEY(h, 0);
-  } else {                                                         // pre-init synthetic host -> the staged foot
-    if (mem) battlePcAnchorDelta(mem, 0, CT_EXT_CRONO_X, CT_EXT_CRONO_Y,
-                        ctBattleStanceActor[0].anchorX, ctBattleStanceActor[0].anchorY, &pdx, &pdy);
-    footX = CT_ANIMENG_CRONO_FOOT_X + pdx;
-    footY = CT_ANIMENG_CRONO_FOOT_Y + pdy;
-  }
-  // battle_facing_engine.md sec. 4: the swing poses are per-facing window instances of Crono's row: approach = the run
-  // window (+0x18) of the travel direction, strike = the strike window (+0xC4) of the victim aim (the ROM re-stamps
-  // $96DB at arrival), recover/settle = the recover window (+0x38) of the home aim. ctAnimengCronoAtkByPose (the GATO
-  // fight's f0/f1 instances) is the ROM-free fallback.
-  int apFac, strkFac, retFac;
-  {
-    int vlx2 = footX, vly2 = footY;                                   // victim live foot for the strike aim
-    if (mem && h->actTarget >= 3) { int ax, ay, wx, wy;
-      if (battleEnemyComputedAnchor(mem, h->actTarget - 3, &ax, &ay)) {
-        battleEnemyLiveDelta(mem, h, h->actTarget - 3, &wx, &wy); vlx2 = ax + wx; vly2 = ay + wy; } }
-    strkFac = CtBattleAimFacing(footX, footY, vlx2, vly2);
-    apFac = (h->pcAtkApFac >= 0) ? h->pcAtkApFac : strkFac;           // the walker's CC/F434 stamp (sec. 11)
-    retFac = (h->pcAtkArrX != h->pcAtkHomeX || h->pcAtkArrY != h->pcAtkHomeY)   // whole return vector arr->home
-           ? CtBattleAimFacing(h->pcAtkArrX, h->pcAtkArrY, h->pcAtkHomeX, h->pcAtkHomeY)
-           : 1;   // planted action (no travel: techs / already-adjacent): recover facing 1 = the pinned
-                  //   GATO-instance fixture (8B/47); the ROM's planted-recover facing is not derived (sec. 7)
-  }
-  int e3;
-  if (h->critAnim) {
-    int fx0 = ctAnimengCronoCritPose(h->frames - h->actStart,         // step -> its per-facing window; the
-                                     h->pcAtkArrRel, h->pcAtkRetEndRel);  //   ladder is A/R-anchored (sec. 5.3)
-    int win = -1, ent = 0, fac = strkFac;
-    switch (fx0) {
-      case 0xC7: win = 0x0C; ent = 2; fac = CtBattlePcFacing(mem, h, 0); break;   // pre-leap idle hold
-      case 0xD5: win = 0x98; ent = 0; fac = apFac; break;             // leap/windup
-      case 0x50: win = 0xC4; ent = 0; break;                          // first slash raise
-      case 0x51: win = 0xC4; ent = 1; break;                          // first slash strike
-      case 0x52: win = 0xC4; ent = 2; break;                          // follow-through
-      case 0x53: win = 0xC8; ent = 0; break;                          // second slash raise
-      case 0x54: win = 0xC8; ent = 1; break;                          // second slash strike
-      case 0x8B: win = 0x38; ent = 1; fac = retFac; break;            // recover
-      case 0x47: win = 0x38; ent = 0; fac = retFac; break;            // recover settle
-      case 0xC6: win = 0x0C; ent = 0; fac = CtBattlePcFacing(mem, h, 0); break;   // idle bob return
-      default: break;
-    }
-    int v = (win >= 0) ? CtBattlePcWinPose(0, win, ent, fac) : -1;
-    e3 = (v >= 0) ? v : fx0;                                          // ROM absent -> the fixture ladder
-  } else if (h->fxAtkWin >= 0) {
-    // battle_pc_attack_sequencing.md sec. 6.4: battle.c publishes the ROM (window, entry) directly: the run window loops
-    // through its six entries for as long as the distance-dependent walk takes, then the strike window plays at its own
-    // ptrB dwells from arrival+3. fxAtkPose keeps only the facing class (0/1 approach = the walk facing, 2/3 strike =
-    // the victim aim, 4/5 recover = the home aim).
-    int fac = (h->fxAtkPose <= 1) ? apFac : (h->fxAtkPose <= 3) ? strkFac : retFac;
-    int v = CtBattlePcWinPose(0, h->fxAtkWin, h->fxAtkEnt, fac);
-    if (v < 0) v = CtBattlePcWinPose(0, h->fxAtkWin, 0, fac);          // out-of-window entry -> its first pose
-    e3 = (v >= 0) ? v : ctAnimengCronoAtkByPose[h->fxAtkPose < 6 ? h->fxAtkPose : 0];   // no ROM -> fixture
-  } else {
-    static const struct { int win, ent, fk; } P[6] = {                // fk 0=approach 1=strike 2=return
-      { 0x18, 0, 0 }, { 0x18, 1, 0 },                                 // A1/A2 run
-      { 0xC4, 0, 1 }, { 0xC4, 1, 1 },                                 // A3/A4 strike
-      { 0x38, 1, 2 }, { 0x38, 0, 2 },                                 // A5/A6 recover
-    };
-    int fac = P[h->fxAtkPose].fk == 0 ? apFac : P[h->fxAtkPose].fk == 1 ? strkFac : retFac;
-    int v = CtBattlePcWinPose(0, P[h->fxAtkPose].win, P[h->fxAtkPose].ent, fac);
-    e3 = (v >= 0) ? v : ctAnimengCronoAtkByPose[h->fxAtkPose];        // ROM absent -> the f0/f1 fixture
-  }
-  { static int on = -1; if (on < 0) { const char* t = getenv("CT_ANIMENG_PCTRACE"); on = (t && *t) ? 1 : 0; }
-    if (on) fprintf(stderr, "pcatk f%d pose=%d idx=0x%02X foot=(%d,%d) arr=(%d,%d) fac(a%d,s%d,r%d)%s\n", h->frames,
-                    h->fxAtkPose, e3, footX, footY, h->pcAtkArrX, h->pcAtkArrY, apFac, strkFac, retFac,
-                    h->critAnim ? " CRIT" : ""); }
-  ctAnimengPcBlit(fb, 0, e3, footX, footY, ctBattleAnimPal[5]);
-}
+// Crono's swing had a render of its own (battleAttackRender, with the crit's double-slash ladder), drawn from the pose
+// battle.c's route selected. That route ran only for a physical with no script, which needs a missing ROM image; a PC
+// physical runs its CE script on the interpreter and is drawn as a published pose. It went with src/data/battle_anim.h
+// (ROADMAP D7).
 
 // Marle's physical has no render of its own: a PC physical runs its CE script on the interpreter (battlePcAtkArm,
 // actPhysScript), which poses her like any tech. The route that posed her from a captured trajectory when no script
@@ -1932,7 +1817,6 @@ void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost*
     // An enemy's status icon: CF/EE2C runs for every combatant whose icon is armed, at its live foot ($1D0C/$1D23).
     if (g_bDrawOnly >= 3 && g_bDrawOnly <= 10 && h && h->mvInited)
       battleStatusIconRender(fb, mem, h, g_bDrawOnly, BT_LIVEX(h, g_bDrawOnly), BT_LIVEY(h, g_bDrawOnly));
-    battleAttackRender(fb, mem, h);                   // Crono swing pose
     }
     // The cells' OBJ priority: CF/EB1E `$37 = $9930,X | $99A9,X` with X = cmb + $0C, i.e. $99B5 + cmb -- CC/E3F9's
     // default ($A5E3 for all eleven) or what the anim-script ops C1/7555 / C1/7595 set for the role. Painted back to
