@@ -24,7 +24,7 @@ CALLS = re.compile(r'\b(time|clock|rand|srand|random|drand48|rand_r|gettimeofday
 ALLOWED = {
     ('field.c', 'hostNowMs', 'SDL_GetPerformanceCounter'),     # the presentation's pacing (hostPace): frame k due at T0 + k/60 s
     ('field.c', 'fieldDebugLogCapture', 'time'),              # the debug log's timestamp (ct_debug_log.txt)
-    ('main.c', '*', 'clock'),                                  # RACEPICCMP_BENCH: the compositor's time a frame (a harness)
+    ('harness_seq.c', 'runRacePicCmp', 'clock'),               # RACEPICCMP_BENCH: the compositor's time a frame (a harness)
     ('field.c', 'hostCursorEvent', 'SDL_GetTicks'),            # the mouse cursor's idle hide (the window, not the game)
     ('field.c', 'hostCursorUpdate', 'SDL_GetTicks'),
     ('field.c', 'fieldOptionsModal', 'SDL_GetTicks'),          # the F1 overlay's close restarts the cursor's idle time
