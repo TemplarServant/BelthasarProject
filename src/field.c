@@ -6694,6 +6694,8 @@ static void fieldAudioOpen(FieldMain* fm);
 static int fieldWindowOpen(FieldMain* fm);
 static void fieldStateInit(FieldMain* fm);
 static void fieldMenuPhaseFrame(FieldMain* fm);
+static void fieldFadeFrame(FieldMain* fm);
+static void fieldSequenceFrame(FieldMain* fm);
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
 #ifdef _OPENMP
@@ -7027,207 +7029,7 @@ int main(int argc, char** argv) {
       // ...but not while a gate warp owns the screen: C0/3FAF ramps $0119 itself (3FBB) and leaves the field main
       // loop for good, so the drain never drives this fade or commits; the warp's own reboot delivers the location.
       if (rw && (rw[0x0117] & 0x80) && !fm->inWorld && fm->f.vm && !fm->gwPhase) { fm->romFade = 1; fm->fade = 1; fm->fadeBri = rw[0x0119]; } }
-    if (fm->fade == 1) {                                    // fading out (15 -> 0)
-      if (!fm->romFade) fm->fadeBri -= FADE_STEP;               // the host ramp only when the ROM is not driving
-      if (fm->fadeBri <= 0) {                               // black -> perform the captured transition
-        fm->fadeBri = 0;
-        // Apply the ROM's pending location change: C0/0C76's head, on the frame whose `0C91 LDA $19 / BEQ ->0C9A` reads
-        // $0119 = 0. It commits once, through the VM's C0/0C9A (CtSceneExitCommit), the frame's tick returns at once and
-        // the load follows on the next frame. Guarded on the staged change not having landed ($0100 != $0112), and not when
-        // leaving the overworld: the world exit C2/1100 writes $0100-$0108 itself, and the ROM never clears $0117.
-        { uint8_t* rl2 = CtWramSys(fieldWram());
-          if (rl2 && !fm->inWorld && fm->f.vm && (rl2[0x0117] & 0x80) &&
-              (rl2[0x0100] != rl2[0x0112] || rl2[0x0101] != rl2[0x0113]))
-            CtSceneExitCommit(fm->f.vm); }
-        if (fm->pendKind == 1 || fm->pendKind == 3) {          // -> a scene (a field door, or an overworld entry)
-          // Not the story flags either: $7F:0000-01FF is WRAM too and the ROM writes none of it on a load
-          // (wram_load_census.md 5). The scene is built in the host's image, which already holds them, so flags
-          // written during the fade-out or an overworld visit stay (gm = NULL).
-          const uint8_t* gm = NULL;
-          (void)fm->pendHasFlags; (void)fm->pendFlags;
-          // Nothing to carry across the door: the active party ($2980-82), the packed battle-mode config
-          // byte ($2990 bit6) and the live char sheet ($2600) are plain $7E, and $7E outlives the scene.
-          fieldFree(&fm->f);
-          fm->coldResetHold = 0;                          // a location is being loaded: C0/0097 runs again after it
-          g_ctLzSpriteCycles = 0;                     // ...and this load's object pass owns the sprite decompressions
-          // the CPU work from the vblank to C0/1B73's JSL: C0/0B86 stands at line 229 h ~295 on every field-to-field load
-          // traced (5,751 master: the pad latch's 4,224, then the NMI-off stretch's start), and C0/0B86 -> the JSL is
-          // 3,018-3,102 (C0/00F4's head, C0/092B, C0/1B53's arm)
-          g_loadSpcBaseOn = (g_loadSpcLead == 1 && fm->audio) ? 1 : 0;   // the vblank the stretch starts after (C0/0C9A's commit)
-          if (g_loadSpcBaseOn) { g_loadSpcBase = CtAudioApuCycles(fm->audio); g_loadSpcBaseF = fm->frameNo; }
-          if (g_loadSpcLead && fm->audio)
-            CtAudioAdvance(fm->audio, g_loadSpcLead == 2 ? OW_EXIT_SPC_LEAD : g_loadSpcLead == 3 ? STAGE_END_SPC_LEAD :
-                                  g_loadSpcLead == 4 ? REBOOT_SPC_LEAD : g_loadSpcLead == 5 ? STAGE_TEARDOWN_SPC_LEAD :
-                                  g_loadSpcLead == 6 ? GATE_WARP_SPC_LEAD : LOAD_SPC_LEAD);
-          else if (fm->coldResetCyc && fm->audio) CtAudioAdvance(fm->audio, RESET_LOAD_SPC_LEAD);   // a reset's load: the scan and C0/005D first
-          g_loadSpcLead = 0;
-          if (!fieldLoad(&fm->assets, &fm->f, fm->pendDest, gm)) fm->running = 0;
-          else {
-            fm->noPcShot = -1;              // a reload re-arms the no-PC check below: the New Game
-                                        //   reboot re-enters the same scene 0, and the window the
-                                        //   user sees is that one, not the one under the shell
-            fm->scene = fm->pendDest; fm->px = (fm->pendX >= 0) ? fm->pendX : fm->f.spawnX;   // pendX/Y = -1 (--reentertest) -> the
-            fm->py = (fm->pendY >= 0) ? fm->pendY : fm->f.spawnY; fm->pfac = fm->pendFac; fm->pz = 1;   // dest scene's own spawn (C0/0C4C's 01;
-                                                                            //   C0/9DC3 below stores the arrival's)
-            // The entry law reads the arrival tile, not the foot: C0/7553 `LDA $0103 / CMP $52` (and C0/7506 the
-            // $0102 twin). py is a foot anchor, `(tile*256 + $FF + 1)/16` = (tile+1)*16 whenever arrival bit 3 is
-            // clear (the ChangeLocation and reboot sites), so `py / 16` would put the camera 16 px low. Each staging
-            // site carries the tile it staged; an entry that has none (a --reentertest spawn) keeps the foot's tile.
-            // (the map header's BG2/BG3 scroll, C0/A385-A4FB, was decoded in fieldLoad before the init: CtWramLayerScrollDecode)
-            if (fm->f.vm) CtSceneLoadCameraEntry(fm->f.vm, fm->pendTileX >= 0 ? fm->pendTileX : (int)fm->px / 16,
-                                                    fm->pendTileY >= 0 ? fm->pendTileY : (int)fm->py / 16);
-            // The load, priced as the ROM runs it (field_cost.c ct_field_load_cycles), on the WRAM the load left -- once the
-            // map header's layer bytes are in (C0/A385-A4FB's $0BC9/$0BCA, which decide C0/286C's BG3 builder: 315,802
-            // cycles on loc 002) and before the host's own halves of C0/286C below write their part of the pass into it
-            // (the doors, the chests' cells, the tilemap): the walk takes those arms itself, on the bytes the pass starts from.
-            { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
-              fm->loadWalkCyc = (rimg && fm->f.vm) ? ct_field_load_cycles(rimg, rl, CtWramSys(fieldWram()), fm->pendDest, &fm->loadWalk) : -1;
-              const char* dw = getenv("CT_LOADWALK_DUMP");   // CT_LOADWALK_DUMP=<prefix>: the WRAM the walk read, per load
-              if (dw && *dw) { char fn[512]; snprintf(fn, sizeof fn, "%s_%03X.wram", dw, fm->pendDest);
-                FILE* fo = fopen(fn, "wb"); if (fo) { fwrite(CtWramSys(fieldWram()), 1, 0x20000, fo); fclose(fo); } } }
-            if (fm->f.vm) fieldDoorListApply("load", fm->frameNo);   // C0/286C's first JSR (the list C0/28AA just emptied)
-            fieldPaletteText(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9: the text palette and the page copy
-            fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // 0A50 -> A712
-            fieldEntryTilemapFill(&fm->f, fm->scene);            // C0/0A73-0AC0: the entry's tilemap build + DMA
-            fieldPassObjSlots();                         // C0/2872 JSR C0/6F79
-            // The ROM's C0/7506 entry law (cam = clamp((arrTile-8)*16, mask $1D1A-$1D1D), 16-aligned) runs on every
-            // scene load: fieldLoad seeded the new mask, and CtSceneLoadCameraEntry above seeds the camera from the
-            // arrival tile.
-            memset(fm->animPlay, 0, sizeof fm->animPlay); memset(&fm->pPlay, 0, sizeof fm->pPlay); memset(fm->sidePlay, 0, sizeof fm->sidePlay); memset(fm->sideShown, 0, sizeof fm->sideShown);
-            fm->pIdleCtr = 0; fm->pBlink = 0; fm->pAnimMode = 0;        // reset the field idle-blink timer on a scene change
-            // C0/0103 / C0/01CC JSR C0/7F7E -> 7F87-7F95: the load clears the whole page $7E:1D00-1DFF by DMA (C0/2DF1), the
-            // controller's momentum $1D2A/$1D2B with it; this host's controller page is that page (MEASURED, leg 134, loc 0F4 -> 0F5:
-            // the wind's $1D2B = 10 reached the new room's first step, the lead one pixel down).
-            memset(g_collRam + 0x1D00, 0, 0x100);
-            const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->px, fm->py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the
-                                                            //   arrival tile (else a ladder's climb flag walks through the door)
-            fm->load9dc3 = ct_load_9dc3_cycles(g_collRam[0x1D58], g_collRam[0x1D6A], g_collRam[0x1D30]);   // ...and its arm's cost
-            if (fm->f.vm) fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;  // pz mirrors the byte C0/9DC3 just stored
-            else if (arrZ >= 0) fm->pz = arrZ & 3;              // (no scene VM: the value C0/9DFE stores)
-            // The lead starts where its fn0 last wrote $1800/$1880: C0/42B8's arrival, or a later `8B`/`8D` in the same fn0
-            // (ct_vm.c pcLeadInitArm, which leaves the arrival's write to the host). The plane and $1D34 above stay the
-            // arrival tile's (C0/9DDE reads $0102/$0103).
-            if (fm->f.vm) { int L = CtScenePlayerObj(fm->f.vm);
-                        if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py)) CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }
-            // ...and C0/2881 -> C0/B0E6, the entry's sweep: the objects in the window are latched ($0F00,X = 80, C0:B175)
-            // before any script's first visit, so one that dies on its first visit gets C0/A910's falling edge and its box
-            // is cancelled. It runs where C0/286C does, C0/2848's first JSR, on the first frame of the entry ramp.
-            fm->entrySweepPend = fm->f.vm != NULL;
-            fm->inWorld = 0;
-            if (fm->worldTest && fm->pendKind == 3) { fm->wtStage = 2;
-              printf("worldtest: ENTERED location %03X at tile (%d,%d)\n", fm->pendDest, (int)fm->pendX / 16, ((int)fm->pendY - 15) / 16); }
-          }
-        } else if (fm->pendKind == 2) {                    // scene -> overworld (wd was set up at the trigger)
-          // The $7E image is the host's for the whole run, so scene 0 -> overworld -> loc 271 -> loc 2 keeps a
-          // new-game choice (the ATB selector) through both hops with nothing captured here.
-          fieldFree(&fm->f);
-          if (fm->pendWorld >= 0) { fm->haveWorld = worldInit(&fm->assets, &fm->wd, fm->pendWorld); fm->pendWorld = -1; }   // a world's own exit
-          worldEnterAt(&fm->wd, fm->pendWX, fm->pendWY);
-          // C2/012F zero-fills $0000-$00EF (`STZ $00 / MVN $00,$00` over $EF bytes) and C2/0143 `LDA #80 / STA $1C`: the
-          // world opens force-blanked at brightness 0, and only a fade object (op 0x29 in the world's own script) lights it.
-          // Measured on the forest hop: `$1C = 80 00` written at C2:0147 on the $0100 frame.
-          if (fm->wd.wram) { fm->wd.wram[0x1C] = 0x80; fm->wd.wram[0x1D] = 0x00; }
-          { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); if (rimg) CtWorldSetRom(rimg, rl); CtWorldSetIrisCircle(CtIrisCircleImage); }   // bank-$C2 VM scripts
-          if (fm->ngIntro) {                               // --newgame 496-pan only: swap the base (sparse,
-            if (!owBootstrapObjects()) {               // (the snapshot path: the capture's objects and camera)
-              worldOverlayIntroSeed(&fm->wd);
-              // ...and the camera of the same instant (saves/field_re/start_scene.state f0: $20 = 0178, $26 = 014B, $E3 = 2F, $E7 = 29).
-              // From here the pan is the cutscene's own object scripts -- C2/066C / C2/0568 scroll $20/$26 and keep
-              // the cells $E3/$E7 (see the ngIntro frame below) -- so the cells must be the camera's, as the ROM's are.
-              fm->wd.cam.bg1h = fm->wd.cam.bg2h = NG_PAN_START_X; fm->wd.cam.bg1v = fm->wd.cam.bg2v = NG_PAN_START_Y;
-              fm->wd.cam.pendDx = fm->wd.cam.pendDy = 0;
-              CtWorldTilemapBuild(&fm->wd.stm, fm->wd.wram, &fm->wd.cam);
-            }
-            // The cells follow the camera the entry placed (the bootstrap path: the op's tile, CtWorldEnter); left at the
-            // loader's zero-fill, the first frame read them as a script's move to tile (0,0).
-            for (int b = 0; b < 2; b++) {
-              fm->wd.wram[0xE3 + b * 2] = (uint8_t)fm->wd.stm.e3[b]; fm->wd.wram[0xE4 + b * 2] = (uint8_t)(fm->wd.stm.e3[b] >> 8);
-              fm->wd.wram[0xE7 + b * 2] = (uint8_t)fm->wd.stm.e7[b]; fm->wd.wram[0xE8 + b * 2] = (uint8_t)(fm->wd.stm.e7[b] >> 8);
-            }
-          }
-          // interactive) object seed for the intro cutscene's flock+fair spawner-master seed (pc=06CD).
-          // Interactive overworld entry (ngIntro==0) leaves the sparse base seed intact -> no fair, gulls->0.
-          g_owNoMarker = fm->ngIntro ? 1 : 0;              // era-OBJ suppression tracks cutscene mode ($027C=0):
-          // 1 = the intro pan + its post-pan fade-out (non-interactive); 0 = an interactive overworld entry
-          // (a normal door/world-exit), where the "1000 A.D." placard is allowed once the player idles >=84.
-          fm->inWorld = 1; fm->worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0);
-          if (fm->worldTest) { fm->wtStage = (fm->wtStage == 2) ? 3 : 1;
-            printf("worldtest: on the OVERWORLD at (%d,%d), stage %d\n", fm->pendWX, fm->pendWY, fm->wtStage); }
-        }
-        // Arrive only once a destination has been captured (the commit lands at black; the poll further down names it).
-        // Arrived -> the load's own fade-in: this frame is C0/2848's entry frame (`JSR C0/286C`, brightness 0, no C0/00BF
-        // in it), so it runs no VM tick (loadFadeEntry). The port loads at once and owes the load's frames back, priced
-        // from the ROM's work (disasm/notes/field_load_cost.md; the overworld loader, sec. 10, ct_lz_world_load_cycles);
-        // CT_OW_LOAD_REST is only the fallback for the rest of C2's window, measured on world 0.
-        #define CT_OW_LOAD_REST  3087224L   /* 8.90 load frames, measured on world 0 */
-        // No entry ramp of the host's own: the window runs from the commit to the world counter's first tick (the first
-        // NMI, the first object pass). The world's own script lights it: every bootstrap spawns a fade-in object (op 0x29
-        // -> C2/2105; `29 02` on an ordinary entry, `29 06` on world 0's cutscene arm, `29 00` = a cut on the attract's
-        // flyover), which steps $1D itself.
-        if (fm->pendKind) {
-          fieldPendingFrame(fm);   // the pending transition's frame (moved out of main() unchanged, D8)
-        }
-      }
-    } else if (fm->fade == 3) {                             // the load: black, and nothing runs
-      // The cartridge's clock (a HARNESS mode, CT_LITTAPE; never the game's): the frames the cartridge's `$0119` left 00 on.
-      // A load whose own count ends within three frames of one ends on it -- the NMI-off load clock is the timing class
-      // the game does not reproduce (CLAUDE.md), and a leg graded on the cartridge's clock takes its loads' lengths too.
-      { int L = fieldLitTapeNext(fm->frameNo);
-        int lit = 0;
-        if (L >= 0 && !fm->inWorld) { int want = L - fm->frameNo; if (want >= 1 && want - fm->loadHold <= 3 && fm->loadHold - want <= 3) { fm->loadHold = want; lit = 1; } }
-        int R = lit ? -1 : fieldClkTapeNext(fm->frameNo);           // ...else the cartridge's clock resumes where its load ended
-        if (R >= 0 && !fm->inWorld) { int want = R - fm->frameNo; if (want >= 1 && want - fm->loadHold <= 3 && fm->loadHold - want <= 3) fm->loadHold = want; } }
-      if (--fm->loadHold <= 0) {
-        if (fm->inWorld) { fm->fade = 0; fm->fadeBri = 15; }        // C2's first NMI: the world's own fade object takes the screen
-        else { fm->fade = 2; fm->fadeBri = 0; fm->loadFadeEntry = 1; fm->loadRamp = 1; fm->loadFadeF0 = fm->frameNo; }
-      }
-    } else if (fm->fade == 2) {                             // fading in
-      if (fm->entrySweepPend && fm->f.vm) { CtScenePalSweepEntry(fm->f.vm); CtSceneOamHideLow(fm->f.vm); fm->entrySweepPend = 0; }   // C0/2848 JSR C0/286C -> C0/B0E6, B262
-      // C0/2848, the load's own ramp, is a loop inside the loader (C0/0094 calls it once): `JSR C0/286C / BNE ->2866`
-      // ($011E != 0 skips the ramp), then 284D `INC $19`, C0/881E with $1F = 0, C0/00BF, C0/EC60 while $0119 < $0F, and
-      // 2866 `STZ $1E / STZ $0407`. The counter is $0119 itself; the main loop resumes on the frame after the $0F
-      // iteration.
-      // ...unless its scripts met op 0xFF < $90 (C0/3FAF), whose own fade loop runs inside the C0/00BF call: $0119 is the
-      // op's from its frame on (see ffPro). load_ramp_gate.md.
-      if (fm->loadRamp && !fm->inWorld && fm->f.vm && (CtSceneSequence(fm->f.vm) >= 0 || CtSceneGateWarp(fm->f.vm) >= 0)) {
-        fm->loadRamp = 0; fm->fade = 0;
-      } else if (fm->loadRamp && !fm->inWorld && fm->f.vm) {
-        uint8_t* rwi = CtWramSys(fieldWram());
-        int b = rwi ? rwi[0x0119] : fm->fadeBri;
-        // 2848 `JSR C0/286C / BNE ->2866`: C0/286C ends `LDA $1E / RTS`, so a location entered by op 0xDE/0xDF
-        // ($011E = 1) runs no ramp: $0119 stays what the load left (0, C0/0BA2) and the scene lights itself, by its
-        // own `F0 F4` (C0:1F3F, loc 0AD) or by a wipe (`FF 93` with C0/22D8 holding `$19 = 0F`, loc 01C; ct_vm.c
-        // ctWipeFrame).
-        if (fm->loadRampSkip) {                             // 284B BNE ->2866 (latched at the load, above)
-          if (rwi) rwi[0x011E] = 0;                     // 2866 STZ $1E
-          rwi[0x0407] = 0;                              // 2868 STZ $0407
-          fm->fade = 0; fm->loadRamp = 0; fm->fadeBri = 15;         // the scene's own $0119 (sc->bright) is what shows
-          CtSceneSyncBright(fm->f.vm);
-          if (fm->selftest || getenv("CT_LOADCOST")) printf("loadfade: C0/2848 skipped ($011E) -- $0119=%02X vmb=%d, main loop resumes at f%d\n",
-                               rwi[0x0119], CtSceneBright(fm->f.vm), fm->frameNo);
-        }
-        else if (b >= 0x0F) {                                // 2860: the $0F iteration has already run -> main loop
-          if (rwi) rwi[0x011E] = 0;                     // 2866 STZ $1E
-          fm->fade = 0; fm->loadRamp = 0; fm->fadeBri = 15;         // ($0119 is $0F here -- the screen is up)
-          if (fm->selftest || getenv("CT_LOADCOST")) printf("loadfade: C0/2848 ramp done -- $0119 01->0F, main loop resumes at f%d"
-                               " (entry f%d, %d frames)\n", fm->frameNo, fm->loadFadeF0, fm->frameNo - fm->loadFadeF0);
-        }
-        // The loop's C0/00BF can make a script's `JSL $C7:0004` whose handshake holds the CPU in C7's poll (C7/0A74-0A77)
-        // for frames: the iteration has not come back round to 284D. And on the frame it returns C0/EC60 still waits (`INC
-        // $0152`, the NMI clears it): 284D is the next frame's. Measured on route leg 00: load_ramp_gate.md.
-        else if (CtSceneMainLoopParked(fm->f.vm)) { }       // (still inside that iteration's C0/00BF: no INC)
-        else { b = (b + 1) & 0xFF;                      // 284D INC $19
-               if (rwi) rwi[0x0119] = (uint8_t)b;
-               CtSceneSyncBright(fm->f.vm);                 // one byte: an init `F0 00` is ramped up by this INC,
-                                                        // so an armed `F0 F4` finds its target met (loc 2: C0:1F59
-                                                        // clears $0118 on the first main-loop frame, f77)
-               fm->fadeBri = (b > 15) ? 15 : b; }
-      } else {                                          // the overworld's entry fade, and the naming
-                                                        // screen's, are bank C2's -- not derived:
-        fm->fadeBri += FADE_STEP;                           // the port's own ramp stands in for them.
-        if (fm->fadeBri >= 15) { fm->fadeBri = 15; fm->fade = 0; }
-      }
-    }
+    fieldFadeFrame(fm);                             // the location change's fade out, load and fade in (D8: fieldFadeFrame)
     // This frame belongs to C0/2848, not to C0/0097: no joypad (C0/881E with $011F forced to 0), no box machine, no menu
     // check, no C0/0C76; the entry frame runs no C0/00BF either. The entry frame flips the table-set bit once: its `JSR
     // C0/286C` ends in C0/0B28 (`JSL FD/C124 / JSL FD/C2C1 / JSL FD/C1EE` and a vblank wait), and FD/C2C1 flips $0153 bit 0
@@ -8008,285 +7810,7 @@ int main(int argc, char** argv) {
       fieldGateWarpFrame(fm);   // the gate warp's frame (moved out of main() unchanged, D8)
     }
     fm->seqId = fm->f.vm ? CtSceneSequence(fm->f.vm) : -1;
-    if (fm->seqId >= 0 && !fm->rebootReq && (fm->seqOpen || fm->ffGo)) {   // (not before the op's own fade is over: ffPro)
-      uint8_t* w = CtWramSys(fieldWram());
-      // C0/3FD6 `LDX #06FF / TXS` throws away whatever the field was inside, C0/2848's ramp included: its tail `2866 STZ
-      // $1E / STZ $0407` never runs, so a `DE` staged by the same scripts leaves $011E = 1 for the location the sequence
-      // reboots into (disasm/notes/load_ramp_gate.md). The ramp stops itself on the frame after the op; this is the same
-      // stop for a request that meets no ramp.
-      if (fm->loadRamp) { fm->loadRamp = 0; fm->fade = 0; }
-      if (!CtEntry5StageHas((uint8_t)fm->seqId)) w[0x0384] = (uint8_t)fm->seqId;   // C3/0038 STA $0384 (entry 5's: after C0/260E's waits)
-      // $7E:3003 `AND #$1F / ASL A / TAX / JSR ($3043,X)`: the operand is masked to a table index, so `FF 61` is
-      // entry 1 (the staff credits) and `FF 02` entry 2 (the title); sequence_table.md is the map.
-      int seqEntry = fm->seqId & 0x1F;
-      // Entry 2 is opened like every other, once per request: a second `FF 02` in a run (the attract aborted by a
-      // button: its world script zeroes $7F0062 and 1B1 reads 0 as "title") plays the whole title again.
-      if (fm->seqId == 2 && !fm->seqOpen) {
-        CtTitleIntroReset(&titleIntro);                     // $7E:3000 -> `JSR ($3043,X)` = $7E:5978
-        fm->seqOpen = seqEntry + 1;
-        seqCommonInitWram(w, (uint8_t)fm->seqId);
-        // (the reset's sends, the setup's JSL and its spin run with the NMI off: C3/0014 `STA $4200 = 01`, the NMI on
-        // only at 7E:3019 `STA $4200 = A1` after them, so they keep the listing's clock, NMI-off work's own rule)
-        if (fm->audio) CtAudioSetRuleNmiOff(fm->audio, 1);
-        // ...on the quiet background: C3:0014 left no NMI and no HDMA
-        if (fm->audio && g_ruleAudio) CtAudioSetEngineMode(fm->audio, 2);
-        g_titleWall = 0;
-        int titleTimed = fm->audio && g_titleOpenSpc;            // the iteration's slice waits (above): the posts are the stretch's
-        if (titleTimed) CtAudioAdvance(fm->audio, TITLE_OPEN_AT + TITLE_RESET_LEAD);
-        CtTitleIntroDriverReset(&titleIntro, (uint8_t)fm->seqId);   // 30E9 JSR $3177, before the entry's setup
-        if (titleTimed) CtAudioAdvance(fm->audio, TITLE_SONG_LEAD);
-        CtTitleIntroSetupSound(&titleIntro); fm->seqHold = CT_TITLE_SETUP_HOLD;
-        if (fm->audio) CtAudioSetRuleNmiOff(fm->audio, 0);
-        if (fm->audio && g_ruleAudio) CtAudioSetEngineMode(fm->audio, 0);
-        if (titleTimed) CtAudioAdvance(fm->audio, TITLE_TAIL);
-        g_titleOpenSpc = 0;
-        // ...and the hold is the setup's own waits: $3775 `JSL $C7:0004` is synchronous (song_load_freeze.md) and $5AAA
-        // then spins on $2143, both NMI off, so the animation starts U + S frames after the post (title_intro.md). The
-        // loader clock prices them where the SPC's state at the post is the console's; an unpaced run keeps the power-on
-        // figure.
-        { static int ls = -1; if (ls < 0) ls = getenv("CT_AUDIO_LOCKSTEP") ? 1 : 0;
-          if (fm->audio && hostSoundInstant()) fm->seqHold = 0;   // (instant uploads: the song lands at once, the picture with it)
-          else if (titleTimed) {
-            // the whole stretch at phase 0 past the vblank: its frames are the boundaries it crosses
-            long long W = TITLE_OPEN_AT + TITLE_RESET_LEAD + TITLE_SONG_LEAD + TITLE_TAIL + g_titleWall;
-            fm->seqHold = (int)(W / LD_FRAME_MASTER);
-          }
-          else if (fm->audio && (ls || g_sndPaced || g_ruleAudio)) fm->seqHold = g_titlePostFrames + g_titleSpinFrames; }
-      }
-      // CT_STAGE_HANDOFF_WRAM=<path>: the 128 KB a native stage opens on (before its C3:0000), to diff against the cartridge's
-      // (ct.exe --xlatentries / --peek); `stage-handoff: frame F $0384=XX` names the frame (tools/stage_rule_cmp.py).
-      int seqWasOpen = fm->seqOpen;
-      if (fm->seqId != 2 && !fm->seqOpen) { const char* hp = getenv("CT_STAGE_HANDOFF_WRAM");
-        if (hp) { FILE* hf = fopen(hp, "wb"); if (hf) { fwrite(w, 1, 0x20000, hf); fclose(hf); } }
-        // CT_STAGE_HANDOFF_VRAM=<path>: the VRAM a stage opens on (the field's image, g_fieldVram) and the live CGRAM page
-        // $7E:2200 -- 64 KB + 512 bytes, the cartridge --peek's .vram / .oam layout (tools/entry3_stage_cmp.py).
-        const char* vp = getenv("CT_STAGE_HANDOFF_VRAM");
-        if (vp && *vp) { FILE* vf = fopen(vp, "wb");
-          if (vf) { fwrite(g_fieldVram, 2, 0x8000, vf); fwrite(w + 0x2200, 1, 0x200, vf); fclose(vf);
-                    printf("stage-handoff: vram+cgram of loc %03X -> %s\n", fm->scene, vp); } } }
-      // The race: `FF 00` / `FF 09` (entries 0 and 9 are one routine, $7E:3B48) and the attract's `FF 60` ($0384 bit 6).
-      // seq_race.c runs the whole stage over the host's WRAM and ends in the teardown's reboot into the staged location;
-      // its opening is priced like the other entries' (CtRaceStageSetupCycles; sequence_table.md sec. 12).
-      if (fm->seqId != 2 && !fm->seqOpen && (seqEntry == 0 || seqEntry == 9)) {
-        CtRaceIo rio = raceIoFor(w);
-        stagePicOpen(); rio.pic = &g_stagePic;
-        g_raceOpening = 1; g_raceOpenPostMaster = 0; g_raceDeferredN = 0;
-        stageOpenSpcLead(fm->audio, fm->seqId);
-        int opened = CtRaceStageOpen(w, (uint8_t)fm->seqId, &rio) == 0;
-        g_raceOpening = 0;
-        if (opened) {
-          fm->seqOpen = seqEntry + 1; fm->raceOn = 1; fm->raceEnded = 0;
-          long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-          if (orb && orl > 0x3E0005) {
-            uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
-            long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
-            long od = 8L * (0x100 + 0x1500 + 0x200), os = CtRaceStageSetupCycles((uint8_t)fm->seqId);
-            long sp = (long)g_raceOpenPostMaster;
-            if (oc > 0) fm->seqHold = (int)((oc + od + os + sp) / CT_LOAD_FRAME_CYCLES);
-            printf("sequence: entry %d (the race) opening at f%d -- %ld + %ld + %ld + the song's %ld cycles = %d black frame(s)\n",
-                   seqEntry, fm->frameNo, oc, od, os, sp, fm->seqHold);
-          }
-        } else printf("sequence: entry %d -- the native race declined (CtRaceStageOpen)\n", seqEntry);
-      }
-      // The ending (stage 1: its logic). Entries 10, 11, 14, 15 (`FF 2A` / `FF 2B`, `FF 2E` / `FF 2F`) are one setup,
-      // $7E:8538: seq_ending.c runs the stage over the host's WRAM (bit 5: no driver reset); the opening is priced per
-      // entry (CtEndingStageSetupCycles; sequence_table.md sec. 13). All four draw their picture (CtEndingPicHas;
-      // ending-ff2a/ff2b/ff2e/ff2f-picture-native-vs-oracle).
-      if (fm->seqId != 2 && !fm->seqOpen && CtEndingStageHas((uint8_t)fm->seqId)) {
-        CtRaceIo rio = raceIoFor(w);
-        if (CtEndingPicHas((uint8_t)fm->seqId)) { stagePicOpen(); rio.pic = &g_stagePic; }
-        g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
-        stageOpenSpcLead(fm->audio, fm->seqId);
-        if (CtEndingStageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
-          fm->seqOpen = seqEntry + 1; fm->endOn = 1; fm->endEnded = 0;
-          long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-          if (orb && orl > 0x3E0005) {
-            uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
-            long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
-            long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEndingStageSetupCycles((uint8_t)fm->seqId);
-            if (oc > 0) fm->seqHold = seqOpeningHold(oc, os);
-            printf("sequence: entry %d (the ending) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
-                   seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
-          }
-        } else printf("sequence: entry %d -- the native ending declined (CtEndingStageOpen)\n", seqEntry);
-      }
-      // Entry 3 from the story (stage 1: its logic): `FF 23` in scenes 102-107; the teardown reboots into the Epoch's
-      // world 1F6. The attract's `FF 63` (bit 6) is the same stage on its other arm. Priced like the others
-      // (sequence_table.md sec. 14).
-      if (fm->seqId != 2 && !fm->seqOpen && CtEntry3StageHas((uint8_t)fm->seqId)) {
-        CtRaceIo rio = raceIoFor(w);
-        stagePicOpen(); rio.pic = &g_stagePic;                      // its picture (stage 2, seq_entry3pic.c)
-        g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
-        stageOpenSpcLead(fm->audio, fm->seqId);
-        if (CtEntry3StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
-          fm->seqOpen = seqEntry + 1; fm->endOn = 2; fm->endEnded = 0;
-          long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-          if (orb && orl > 0x3E0005) {
-            uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
-            long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
-            long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry3StageSetupCycles((uint8_t)fm->seqId);
-            if (oc > 0) fm->seqHold = seqOpeningHold(oc, os);
-            printf("sequence: entry %d (the story's panorama) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
-                   seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
-          }
-        } else printf("sequence: entry %d -- the native entry 3 declined (CtEntry3StageOpen)\n", seqEntry);
-      }
-      // Entry 4 (stage 1: its logic). `FF 24` in scene 301 after the Black Tyranno (obj21 fn3, glb[236] bit 7 set):
-      // Lavos falls through space onto the planet, the two scripts run to their end and the teardown reboots into 301, whose
-      // obj0 fn1 now hides Azala and the Tyranno. Priced like the others: the overlay's C3/0557 cycles, the init's DMAs, the
-      // setup's 1938002 (sequence_table.md sec. 15).
-      if (fm->seqId != 2 && !fm->seqOpen && CtEntry4StageHas((uint8_t)fm->seqId)) {
-        CtRaceIo rio = raceIoFor(w);
-        stagePicOpen(); rio.pic = &g_stagePic;                      // its picture (stage 2, seq_entry4pic.c)
-        g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
-        stageOpenSpcLead(fm->audio, fm->seqId);
-        if (CtEntry4StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
-          fm->seqOpen = seqEntry + 1; fm->endOn = 3; fm->endEnded = 0;
-          long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-          if (orb && orl > 0x3E0005) {
-            uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
-            long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
-            long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry4StageSetupCycles();
-            if (oc > 0) fm->seqHold = seqOpeningHold(oc, os);
-            printf("sequence: entry %d (Lavos falls) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
-                   seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
-          }
-        } else printf("sequence: entry %d -- the native entry 4 declined (CtEntry4StageOpen)\n", seqEntry);
-      }
-      // Entry 5 (stage 1: its logic). Not an `FF` op: `$0139 = 0B`, C0/21E1's entry 0B (C0/260E, ct_vm.c) requests A =
-      // 85. Its opening is NOT the others' NMI-off load: C3:003B `BIT #80` turns the NMI back on before the overlay's
-      // C3/0557, so the frames are the waits alone: C0/260E's two C0/EC60 and the `JSR $31B0`s (sequence_table.md sec.
-      // 17).
-      if (fm->seqId != 2 && !fm->seqOpen && CtEntry5StageHas((uint8_t)fm->seqId)) {
-        CtRaceIo rio = raceIoFor(w);
-        stagePicOpen(); stagePicFieldRegs(w); rio.pic = &g_stagePic;   // its picture (seq_entry5pic.c): the room's, kept
-        memcpy(g_e5Hold, fm->fb, sizeof g_e5Hold);                     // (the opening's picture: the field's last)
-        uint8_t e5List[13]; const int e5Enemies = fieldEnemyList0617(fm->f.vm, e5List);   // (C0/024C's, on the field's WRAM)
-        g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
-        stageOpenSpcLead(fm->audio, fm->seqId);
-        const uint8_t e5Was0384 = w[0x0384];
-        if (CtEntry5StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
-          w[0x0384] = e5Was0384;                    // (C3/0038's store comes after C0/260E's waits: e5FieldWaits)
-          fm->seqOpen = seqEntry + 1; fm->endOn = 6; fm->endEnded = 0;
-          long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-          if (orb && orl > 0x3E0005) {
-            uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
-            long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
-            long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry5StageSetupCycles();
-            // 260E's two EC60, then 710F and 3010 JSR $31B0 -- and between the two EC60, C0/2628 `JSR C0/024C`: with no
-            // enemy (`$019D` = 80) 0253 `LDA $9D / BMI` takes C0/034B, the regroup, whose tail `BRL C0/00EB` waits a
-            // frame (with one the call returns at once: 0257-027D). sequence_table.md sec. 17.
-            fm->seqHold = 2 + (e5Enemies == 0 ? 1 : 0) + 2;
-            fm->e5FieldWaits = 2 + (e5Enemies == 0 ? 1 : 0); fm->e5Seq = fm->seqId;   // (the open frame and the next: the field's NMI, the clock ticks)
-            printf("sequence: entry %d (the vortex after Magus) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
-                   seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
-          }
-        } else printf("sequence: entry %d -- the native entry 5 declined (CtEntry5StageOpen)\n", seqEntry);
-      }
-      // Entry 7 (stage 1: its logic). `FF 07` in scene 476 (loc 1DC, the Day of Lavos after the lost final battle; obj1's
-      // loop with glb[170] bit 5 set): the script runs to its endless yield, task $63D5 waits for a pad press, and 128 frames
-      // after it $63F5 resets the console (`JML $00FF00` -> C0/FF00 -> FD/C000: the cold init, back to the title). Priced like
-      // the others: the overlay's C3/0557 cycles, the init's DMAs, the setup's 2534972 (sequence_table.md sec. 16).
-      if (fm->seqId != 2 && !fm->seqOpen && CtEntry7StageHas((uint8_t)fm->seqId)) {
-        CtRaceIo rio = raceIoFor(w);
-        stagePicOpen(); rio.pic = &g_stagePic;                      // its picture (stage 2, seq_entry7pic.c)
-        g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
-        stageOpenSpcLead(fm->audio, fm->seqId);
-        if (CtEntry7StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
-          fm->seqOpen = seqEntry + 1; fm->endOn = 4; fm->endEnded = 0;
-          long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-          if (orb && orl > 0x3E0005) {
-            uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
-            long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
-            long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry7StageSetupCycles();
-            if (oc > 0) fm->seqHold = seqOpeningHold(oc, os);
-            printf("sequence: entry %d (the Day of Lavos) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
-                   seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
-          }
-        } else printf("sequence: entry %d -- the native entry 7 declined (CtEntry7StageOpen)\n", seqEntry);
-      }
-      // Entry 6 (stage 1: its logic). `FF 26` in scene 432 (loc 1B0, the Epoch's cockpit after the time gauge's 1999
-      // A.D.; obj11 fn3 with glb[186] bit 7): the Epoch dives into Lavos's shell, the scripts run to their end ($34E3) and the
-      // teardown reboots into loc 1DA, which obj11 staged (`CHANGELOC 1DA`). Priced like the others: the overlay's C3/0557
-      // cycles, the init's DMAs, the setup's 5216178 (sequence_table.md sec. 17).
-      if (fm->seqId != 2 && !fm->seqOpen && CtEntry6StageHas((uint8_t)fm->seqId)) {
-        CtRaceIo rio = raceIoFor(w);
-        stagePicOpen(); rio.pic = &g_stagePic;                      // its picture (stage 2, seq_entry6pic.c)
-        g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
-        stageOpenSpcLead(fm->audio, fm->seqId);
-        if (CtEntry6StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
-          fm->seqOpen = seqEntry + 1; fm->endOn = 5; fm->endEnded = 0;
-          long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-          if (orb && orl > 0x3E0005) {
-            uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
-            long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
-            long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry6StageSetupCycles();
-            if (oc > 0) fm->seqHold = seqOpeningHold(oc, os);
-            printf("sequence: entry %d (the Epoch into Lavos) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
-                   seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
-          }
-        } else printf("sequence: entry %d -- the native entry 6 declined (CtEntry6StageOpen)\n", seqEntry);
-      }
-      if (fm->seqId != 2 && !fm->seqOpen) {
-        fm->seqOpen = CtTitleIntroResetStage(&titleIntro, seqEntry) ? seqEntry + 1 : -1;
-        if (fm->seqOpen > 0) { seqCommonInitWram(w, (uint8_t)fm->seqId);  // a native entry: the overlay's init is ours to make
-                           CtTitleIntroDriverReset(&titleIntro, (uint8_t)fm->seqId); }   // (30E9: skipped for $0384 bit 5)
-        // ...and its opening costs frames: C3/0014 (`LDA #01 / STA $4200`, no NMI), C3/0056-006F's overlay decompression
-        // (JSL C3/0557), then the common init ($3063) and the entry's setup, all black. Priced: ct_lz_rom_cycles, the
-        // setup's (CtTitleIntroStageSetupCycles) and the init's three DMAs at eight cycles a byte, over
-        // CT_LOAD_FRAME_CYCLES.
-        if (fm->seqOpen > 0) { long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-          if (orb && orl > 0x3E0005) {
-            uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);       // C3/0056 LDA $FE0003
-            long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);      // dst $7E: the even arm
-            long od = 8L * (0x100 + ((fm->seqId & 0x80) ? 0x14E0 : 0x1500) + 0x200);         // $3092 / $30BD / $3843 DMAs
-            long os = CtTitleIntroStageSetupCycles(seqEntry);
-            if (oc > 0) fm->seqHold = (int)((oc + od + os) / CT_LOAD_FRAME_CYCLES);
-            printf("sequence: entry %d opening at f%d -- %ld cycles of C3/0557 + %ld DMA + %ld setup = %d black frame(s)\n",
-                   seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
-          } }
-      }
-      if (fm->seqOpen > 0 && !seqWasOpen && fm->seqId != 2) {
-        fm->seqOpenFrame = fm->frameNo;
-        if (getenv("CT_STAGE_HANDOFF_WRAM")) printf("stage-handoff: frame %d $0384=%02X -> %s\n", fm->frameNo, fm->seqId, getenv("CT_STAGE_HANDOFF_WRAM"));
-      }
-      if (fm->seqSeen != fm->scene) { fm->seqSeen = fm->scene;
-        char seqMsg[96];
-        snprintf(seqMsg, sizeof seqMsg, " = sequence-table entry %d, and the overlay's machine plays it.", seqEntry);
-        printf("sequence: op-0xFF %02X -> JML $C3:0000 ($0384=%d)%s (at f%d)\n", fm->seqId, fm->seqId,
-               fm->seqId == 2 ? " = the TITLE screen ($7E:5978), and the overlay's machine plays it."
-             : fm->seqOpen > 0 ? seqMsg
-                           : " -- overlay not ported: holding.", fm->frameNo);
-        /* (the title's setup sound and hold happen at its open, above) */ }
-      if (fm->seqId == 2) {
-        // The exit is the overlay's: $7E:5B99 leaves on any button, latches so it fires once, installs $7E:34AB and
-        // only then decides about $7F0060 (`BIT #$30`: holding L or R suppresses it, which drops the boot into the
-        // attract demo). $34AB hands over to $34C2, which walks the brightness 15 -> 0 and sets $7E:0000 fifteen
-        // frames later. The host hands the machine the pad and reads what it decided.
-        if (!fm->seqBri0) fm->seqBri0 = titleIntro.bri;             // full brightness, before any fade
-        uint16_t joy = 0;                                   // the $4218 layout C3/0A8E puts in $0002
-        if (fm->nmOk || fm->wsStart) joy |= 0x1000;                 // Start
-        if (fm->talkPressed || fm->wsB) joy |= 0x0080;              // A
-        CtTitleIntroInput(&titleIntro, joy);
-        if (titleIntro.exitFlag && !w[0x10000 + 0x60]) {    // 7E:5BB5 LDA #01 / STA $7F0060
-          w[0x10000 + 0x60] = 1;
-          printf("sequence: START -> $7F0060=1, reboot into loc %03X\n", w[0x0100] | (w[0x0101] << 8));
-        }
-        // (The fade's end, $34C2 setting $7E:0000, is taken in its own frame, below with the native stages'.)
-        if (!titleIntro.done && titleIntro.bri == fm->seqBri0) fm->seqFadeAt = titleIntro.frame;
-      } else if (fm->seqOpen > 0 && (fm->raceOn || fm->endOn)) {
-        // The native stages' end is taken in the frame of the NMI that ended (below, after the frame's picture), except the
-        // Day of Lavos' console reset, whose cold init is this frame's (coldResetReq, below).
-        if (fm->endOn == 4 && fm->endEnded) {
-          CtRaceIo rio = raceIoFor(w);
-          CtEntry7StageClose(w, &rio);
-          CtSceneSequenceDone(fm->f.vm);
-          fm->coldResetReq = 1; fm->coldResetWhy = "7E:63FA JML 00:FF00";   // $63F5's `JML $00FF00`: the console's reset (C0/FF00 ->
-          printf("sequence: the Day of Lavos ended -> reset\n");    //   FD/C000) -- the cold init below, not $0100's reboot
-          fm->seqOpen = 0; fm->endOn = 0; fm->endEnded = 0;
-        }
-      }   // (every other entry's end, the plain fade $7E:34E3, is taken in its own frame too: below)
-    }
+    if (fm->seqId >= 0 && !fm->rebootReq && (fm->seqOpen || fm->ffGo)) fieldSequenceFrame(fm);   // (not before the op's own fade is over: ffPro) (D8)
     // ---- The shared reboot: C0/0000 -> C0/005D -> C0/0066 `LDX $0100`. The location word, its arrival tile
     // $0102/$0103 and arrival bits $0104 (record 3 of a save covers $0100..$010F) are where the game resumes.
     // The port expresses it with the at-black transition machinery, which lands there through the same loader.
@@ -10293,6 +9817,493 @@ int main(int argc, char** argv) {
   if (getenv("CT_BATTLE_TRACE")) printf("fleeprog: run total stops=%d\n", CtBattleFxProgStops());
   CtAssetsClose(&fm->assets);
   return 0;
+}
+
+// The frame loop's location-change machine (D8): fade 1 = the 15 -> 0 ramp out, 3 = the load (black, nothing runs),
+// 2 = the ramp in.
+static void fieldFadeFrame(FieldMain* fm) {
+  if (fm->fade == 1) {                                    // fading out (15 -> 0)
+    if (!fm->romFade) fm->fadeBri -= FADE_STEP;               // the host ramp only when the ROM is not driving
+    if (fm->fadeBri <= 0) {                               // black -> perform the captured transition
+      fm->fadeBri = 0;
+      // Apply the ROM's pending location change: C0/0C76's head, on the frame whose `0C91 LDA $19 / BEQ ->0C9A` reads
+      // $0119 = 0. It commits once, through the VM's C0/0C9A (CtSceneExitCommit), the frame's tick returns at once and
+      // the load follows on the next frame. Guarded on the staged change not having landed ($0100 != $0112), and not when
+      // leaving the overworld: the world exit C2/1100 writes $0100-$0108 itself, and the ROM never clears $0117.
+      { uint8_t* rl2 = CtWramSys(fieldWram());
+        if (rl2 && !fm->inWorld && fm->f.vm && (rl2[0x0117] & 0x80) &&
+            (rl2[0x0100] != rl2[0x0112] || rl2[0x0101] != rl2[0x0113]))
+          CtSceneExitCommit(fm->f.vm); }
+      if (fm->pendKind == 1 || fm->pendKind == 3) {          // -> a scene (a field door, or an overworld entry)
+        // Not the story flags either: $7F:0000-01FF is WRAM too and the ROM writes none of it on a load
+        // (wram_load_census.md 5). The scene is built in the host's image, which already holds them, so flags
+        // written during the fade-out or an overworld visit stay (gm = NULL).
+        const uint8_t* gm = NULL;
+        (void)fm->pendHasFlags; (void)fm->pendFlags;
+        // Nothing to carry across the door: the active party ($2980-82), the packed battle-mode config
+        // byte ($2990 bit6) and the live char sheet ($2600) are plain $7E, and $7E outlives the scene.
+        fieldFree(&fm->f);
+        fm->coldResetHold = 0;                          // a location is being loaded: C0/0097 runs again after it
+        g_ctLzSpriteCycles = 0;                     // ...and this load's object pass owns the sprite decompressions
+        // the CPU work from the vblank to C0/1B73's JSL: C0/0B86 stands at line 229 h ~295 on every field-to-field load
+        // traced (5,751 master: the pad latch's 4,224, then the NMI-off stretch's start), and C0/0B86 -> the JSL is
+        // 3,018-3,102 (C0/00F4's head, C0/092B, C0/1B53's arm)
+        g_loadSpcBaseOn = (g_loadSpcLead == 1 && fm->audio) ? 1 : 0;   // the vblank the stretch starts after (C0/0C9A's commit)
+        if (g_loadSpcBaseOn) { g_loadSpcBase = CtAudioApuCycles(fm->audio); g_loadSpcBaseF = fm->frameNo; }
+        if (g_loadSpcLead && fm->audio)
+          CtAudioAdvance(fm->audio, g_loadSpcLead == 2 ? OW_EXIT_SPC_LEAD : g_loadSpcLead == 3 ? STAGE_END_SPC_LEAD :
+                                g_loadSpcLead == 4 ? REBOOT_SPC_LEAD : g_loadSpcLead == 5 ? STAGE_TEARDOWN_SPC_LEAD :
+                                g_loadSpcLead == 6 ? GATE_WARP_SPC_LEAD : LOAD_SPC_LEAD);
+        else if (fm->coldResetCyc && fm->audio) CtAudioAdvance(fm->audio, RESET_LOAD_SPC_LEAD);   // a reset's load: the scan and C0/005D first
+        g_loadSpcLead = 0;
+        if (!fieldLoad(&fm->assets, &fm->f, fm->pendDest, gm)) fm->running = 0;
+        else {
+          fm->noPcShot = -1;              // a reload re-arms the no-PC check below: the New Game
+                                      //   reboot re-enters the same scene 0, and the window the
+                                      //   user sees is that one, not the one under the shell
+          fm->scene = fm->pendDest; fm->px = (fm->pendX >= 0) ? fm->pendX : fm->f.spawnX;   // pendX/Y = -1 (--reentertest) -> the
+          fm->py = (fm->pendY >= 0) ? fm->pendY : fm->f.spawnY; fm->pfac = fm->pendFac; fm->pz = 1;   // dest scene's own spawn (C0/0C4C's 01;
+                                                                          //   C0/9DC3 below stores the arrival's)
+          // The entry law reads the arrival tile, not the foot: C0/7553 `LDA $0103 / CMP $52` (and C0/7506 the
+          // $0102 twin). py is a foot anchor, `(tile*256 + $FF + 1)/16` = (tile+1)*16 whenever arrival bit 3 is
+          // clear (the ChangeLocation and reboot sites), so `py / 16` would put the camera 16 px low. Each staging
+          // site carries the tile it staged; an entry that has none (a --reentertest spawn) keeps the foot's tile.
+          // (the map header's BG2/BG3 scroll, C0/A385-A4FB, was decoded in fieldLoad before the init: CtWramLayerScrollDecode)
+          if (fm->f.vm) CtSceneLoadCameraEntry(fm->f.vm, fm->pendTileX >= 0 ? fm->pendTileX : (int)fm->px / 16,
+                                                  fm->pendTileY >= 0 ? fm->pendTileY : (int)fm->py / 16);
+          // The load, priced as the ROM runs it (field_cost.c ct_field_load_cycles), on the WRAM the load left -- once the
+          // map header's layer bytes are in (C0/A385-A4FB's $0BC9/$0BCA, which decide C0/286C's BG3 builder: 315,802
+          // cycles on loc 002) and before the host's own halves of C0/286C below write their part of the pass into it
+          // (the doors, the chests' cells, the tilemap): the walk takes those arms itself, on the bytes the pass starts from.
+          { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
+            fm->loadWalkCyc = (rimg && fm->f.vm) ? ct_field_load_cycles(rimg, rl, CtWramSys(fieldWram()), fm->pendDest, &fm->loadWalk) : -1;
+            const char* dw = getenv("CT_LOADWALK_DUMP");   // CT_LOADWALK_DUMP=<prefix>: the WRAM the walk read, per load
+            if (dw && *dw) { char fn[512]; snprintf(fn, sizeof fn, "%s_%03X.wram", dw, fm->pendDest);
+              FILE* fo = fopen(fn, "wb"); if (fo) { fwrite(CtWramSys(fieldWram()), 1, 0x20000, fo); fclose(fo); } } }
+          if (fm->f.vm) fieldDoorListApply("load", fm->frameNo);   // C0/286C's first JSR (the list C0/28AA just emptied)
+          fieldPaletteText(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9: the text palette and the page copy
+          fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // 0A50 -> A712
+          fieldEntryTilemapFill(&fm->f, fm->scene);            // C0/0A73-0AC0: the entry's tilemap build + DMA
+          fieldPassObjSlots();                         // C0/2872 JSR C0/6F79
+          // The ROM's C0/7506 entry law (cam = clamp((arrTile-8)*16, mask $1D1A-$1D1D), 16-aligned) runs on every
+          // scene load: fieldLoad seeded the new mask, and CtSceneLoadCameraEntry above seeds the camera from the
+          // arrival tile.
+          memset(fm->animPlay, 0, sizeof fm->animPlay); memset(&fm->pPlay, 0, sizeof fm->pPlay); memset(fm->sidePlay, 0, sizeof fm->sidePlay); memset(fm->sideShown, 0, sizeof fm->sideShown);
+          fm->pIdleCtr = 0; fm->pBlink = 0; fm->pAnimMode = 0;        // reset the field idle-blink timer on a scene change
+          // C0/0103 / C0/01CC JSR C0/7F7E -> 7F87-7F95: the load clears the whole page $7E:1D00-1DFF by DMA (C0/2DF1), the
+          // controller's momentum $1D2A/$1D2B with it; this host's controller page is that page (MEASURED, leg 134, loc 0F4 -> 0F5:
+          // the wind's $1D2B = 10 reached the new room's first step, the lead one pixel down).
+          memset(g_collRam + 0x1D00, 0, 0x100);
+          const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->px, fm->py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the
+                                                          //   arrival tile (else a ladder's climb flag walks through the door)
+          fm->load9dc3 = ct_load_9dc3_cycles(g_collRam[0x1D58], g_collRam[0x1D6A], g_collRam[0x1D30]);   // ...and its arm's cost
+          if (fm->f.vm) fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;  // pz mirrors the byte C0/9DC3 just stored
+          else if (arrZ >= 0) fm->pz = arrZ & 3;              // (no scene VM: the value C0/9DFE stores)
+          // The lead starts where its fn0 last wrote $1800/$1880: C0/42B8's arrival, or a later `8B`/`8D` in the same fn0
+          // (ct_vm.c pcLeadInitArm, which leaves the arrival's write to the host). The plane and $1D34 above stay the
+          // arrival tile's (C0/9DDE reads $0102/$0103).
+          if (fm->f.vm) { int L = CtScenePlayerObj(fm->f.vm);
+                      if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py)) CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }
+          // ...and C0/2881 -> C0/B0E6, the entry's sweep: the objects in the window are latched ($0F00,X = 80, C0:B175)
+          // before any script's first visit, so one that dies on its first visit gets C0/A910's falling edge and its box
+          // is cancelled. It runs where C0/286C does, C0/2848's first JSR, on the first frame of the entry ramp.
+          fm->entrySweepPend = fm->f.vm != NULL;
+          fm->inWorld = 0;
+          if (fm->worldTest && fm->pendKind == 3) { fm->wtStage = 2;
+            printf("worldtest: ENTERED location %03X at tile (%d,%d)\n", fm->pendDest, (int)fm->pendX / 16, ((int)fm->pendY - 15) / 16); }
+        }
+      } else if (fm->pendKind == 2) {                    // scene -> overworld (wd was set up at the trigger)
+        // The $7E image is the host's for the whole run, so scene 0 -> overworld -> loc 271 -> loc 2 keeps a
+        // new-game choice (the ATB selector) through both hops with nothing captured here.
+        fieldFree(&fm->f);
+        if (fm->pendWorld >= 0) { fm->haveWorld = worldInit(&fm->assets, &fm->wd, fm->pendWorld); fm->pendWorld = -1; }   // a world's own exit
+        worldEnterAt(&fm->wd, fm->pendWX, fm->pendWY);
+        // C2/012F zero-fills $0000-$00EF (`STZ $00 / MVN $00,$00` over $EF bytes) and C2/0143 `LDA #80 / STA $1C`: the
+        // world opens force-blanked at brightness 0, and only a fade object (op 0x29 in the world's own script) lights it.
+        // Measured on the forest hop: `$1C = 80 00` written at C2:0147 on the $0100 frame.
+        if (fm->wd.wram) { fm->wd.wram[0x1C] = 0x80; fm->wd.wram[0x1D] = 0x00; }
+        { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); if (rimg) CtWorldSetRom(rimg, rl); CtWorldSetIrisCircle(CtIrisCircleImage); }   // bank-$C2 VM scripts
+        if (fm->ngIntro) {                               // --newgame 496-pan only: swap the base (sparse,
+          if (!owBootstrapObjects()) {               // (the snapshot path: the capture's objects and camera)
+            worldOverlayIntroSeed(&fm->wd);
+            // ...and the camera of the same instant (saves/field_re/start_scene.state f0: $20 = 0178, $26 = 014B, $E3 = 2F, $E7 = 29).
+            // From here the pan is the cutscene's own object scripts -- C2/066C / C2/0568 scroll $20/$26 and keep
+            // the cells $E3/$E7 (see the ngIntro frame below) -- so the cells must be the camera's, as the ROM's are.
+            fm->wd.cam.bg1h = fm->wd.cam.bg2h = NG_PAN_START_X; fm->wd.cam.bg1v = fm->wd.cam.bg2v = NG_PAN_START_Y;
+            fm->wd.cam.pendDx = fm->wd.cam.pendDy = 0;
+            CtWorldTilemapBuild(&fm->wd.stm, fm->wd.wram, &fm->wd.cam);
+          }
+          // The cells follow the camera the entry placed (the bootstrap path: the op's tile, CtWorldEnter); left at the
+          // loader's zero-fill, the first frame read them as a script's move to tile (0,0).
+          for (int b = 0; b < 2; b++) {
+            fm->wd.wram[0xE3 + b * 2] = (uint8_t)fm->wd.stm.e3[b]; fm->wd.wram[0xE4 + b * 2] = (uint8_t)(fm->wd.stm.e3[b] >> 8);
+            fm->wd.wram[0xE7 + b * 2] = (uint8_t)fm->wd.stm.e7[b]; fm->wd.wram[0xE8 + b * 2] = (uint8_t)(fm->wd.stm.e7[b] >> 8);
+          }
+        }
+        // interactive) object seed for the intro cutscene's flock+fair spawner-master seed (pc=06CD).
+        // Interactive overworld entry (ngIntro==0) leaves the sparse base seed intact -> no fair, gulls->0.
+        g_owNoMarker = fm->ngIntro ? 1 : 0;              // era-OBJ suppression tracks cutscene mode ($027C=0):
+        // 1 = the intro pan + its post-pan fade-out (non-interactive); 0 = an interactive overworld entry
+        // (a normal door/world-exit), where the "1000 A.D." placard is allowed once the player idles >=84.
+        fm->inWorld = 1; fm->worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0);
+        if (fm->worldTest) { fm->wtStage = (fm->wtStage == 2) ? 3 : 1;
+          printf("worldtest: on the OVERWORLD at (%d,%d), stage %d\n", fm->pendWX, fm->pendWY, fm->wtStage); }
+      }
+      // Arrive only once a destination has been captured (the commit lands at black; the poll further down names it).
+      // Arrived -> the load's own fade-in: this frame is C0/2848's entry frame (`JSR C0/286C`, brightness 0, no C0/00BF
+      // in it), so it runs no VM tick (loadFadeEntry). The port loads at once and owes the load's frames back, priced
+      // from the ROM's work (disasm/notes/field_load_cost.md; the overworld loader, sec. 10, ct_lz_world_load_cycles);
+      // CT_OW_LOAD_REST is only the fallback for the rest of C2's window, measured on world 0.
+      #define CT_OW_LOAD_REST  3087224L   /* 8.90 load frames, measured on world 0 */
+      // No entry ramp of the host's own: the window runs from the commit to the world counter's first tick (the first
+      // NMI, the first object pass). The world's own script lights it: every bootstrap spawns a fade-in object (op 0x29
+      // -> C2/2105; `29 02` on an ordinary entry, `29 06` on world 0's cutscene arm, `29 00` = a cut on the attract's
+      // flyover), which steps $1D itself.
+      if (fm->pendKind) {
+        fieldPendingFrame(fm);   // the pending transition's frame (moved out of main() unchanged, D8)
+      }
+    }
+  } else if (fm->fade == 3) {                             // the load: black, and nothing runs
+    // The cartridge's clock (a HARNESS mode, CT_LITTAPE; never the game's): the frames the cartridge's `$0119` left 00 on.
+    // A load whose own count ends within three frames of one ends on it -- the NMI-off load clock is the timing class
+    // the game does not reproduce (CLAUDE.md), and a leg graded on the cartridge's clock takes its loads' lengths too.
+    { int L = fieldLitTapeNext(fm->frameNo);
+      int lit = 0;
+      if (L >= 0 && !fm->inWorld) { int want = L - fm->frameNo; if (want >= 1 && want - fm->loadHold <= 3 && fm->loadHold - want <= 3) { fm->loadHold = want; lit = 1; } }
+      int R = lit ? -1 : fieldClkTapeNext(fm->frameNo);           // ...else the cartridge's clock resumes where its load ended
+      if (R >= 0 && !fm->inWorld) { int want = R - fm->frameNo; if (want >= 1 && want - fm->loadHold <= 3 && fm->loadHold - want <= 3) fm->loadHold = want; } }
+    if (--fm->loadHold <= 0) {
+      if (fm->inWorld) { fm->fade = 0; fm->fadeBri = 15; }        // C2's first NMI: the world's own fade object takes the screen
+      else { fm->fade = 2; fm->fadeBri = 0; fm->loadFadeEntry = 1; fm->loadRamp = 1; fm->loadFadeF0 = fm->frameNo; }
+    }
+  } else if (fm->fade == 2) {                             // fading in
+    if (fm->entrySweepPend && fm->f.vm) { CtScenePalSweepEntry(fm->f.vm); CtSceneOamHideLow(fm->f.vm); fm->entrySweepPend = 0; }   // C0/2848 JSR C0/286C -> C0/B0E6, B262
+    // C0/2848, the load's own ramp, is a loop inside the loader (C0/0094 calls it once): `JSR C0/286C / BNE ->2866`
+    // ($011E != 0 skips the ramp), then 284D `INC $19`, C0/881E with $1F = 0, C0/00BF, C0/EC60 while $0119 < $0F, and
+    // 2866 `STZ $1E / STZ $0407`. The counter is $0119 itself; the main loop resumes on the frame after the $0F
+    // iteration.
+    // ...unless its scripts met op 0xFF < $90 (C0/3FAF), whose own fade loop runs inside the C0/00BF call: $0119 is the
+    // op's from its frame on (see ffPro). load_ramp_gate.md.
+    if (fm->loadRamp && !fm->inWorld && fm->f.vm && (CtSceneSequence(fm->f.vm) >= 0 || CtSceneGateWarp(fm->f.vm) >= 0)) {
+      fm->loadRamp = 0; fm->fade = 0;
+    } else if (fm->loadRamp && !fm->inWorld && fm->f.vm) {
+      uint8_t* rwi = CtWramSys(fieldWram());
+      int b = rwi ? rwi[0x0119] : fm->fadeBri;
+      // 2848 `JSR C0/286C / BNE ->2866`: C0/286C ends `LDA $1E / RTS`, so a location entered by op 0xDE/0xDF
+      // ($011E = 1) runs no ramp: $0119 stays what the load left (0, C0/0BA2) and the scene lights itself, by its
+      // own `F0 F4` (C0:1F3F, loc 0AD) or by a wipe (`FF 93` with C0/22D8 holding `$19 = 0F`, loc 01C; ct_vm.c
+      // ctWipeFrame).
+      if (fm->loadRampSkip) {                             // 284B BNE ->2866 (latched at the load, above)
+        if (rwi) rwi[0x011E] = 0;                     // 2866 STZ $1E
+        rwi[0x0407] = 0;                              // 2868 STZ $0407
+        fm->fade = 0; fm->loadRamp = 0; fm->fadeBri = 15;         // the scene's own $0119 (sc->bright) is what shows
+        CtSceneSyncBright(fm->f.vm);
+        if (fm->selftest || getenv("CT_LOADCOST")) printf("loadfade: C0/2848 skipped ($011E) -- $0119=%02X vmb=%d, main loop resumes at f%d\n",
+                             rwi[0x0119], CtSceneBright(fm->f.vm), fm->frameNo);
+      }
+      else if (b >= 0x0F) {                                // 2860: the $0F iteration has already run -> main loop
+        if (rwi) rwi[0x011E] = 0;                     // 2866 STZ $1E
+        fm->fade = 0; fm->loadRamp = 0; fm->fadeBri = 15;         // ($0119 is $0F here -- the screen is up)
+        if (fm->selftest || getenv("CT_LOADCOST")) printf("loadfade: C0/2848 ramp done -- $0119 01->0F, main loop resumes at f%d"
+                             " (entry f%d, %d frames)\n", fm->frameNo, fm->loadFadeF0, fm->frameNo - fm->loadFadeF0);
+      }
+      // The loop's C0/00BF can make a script's `JSL $C7:0004` whose handshake holds the CPU in C7's poll (C7/0A74-0A77)
+      // for frames: the iteration has not come back round to 284D. And on the frame it returns C0/EC60 still waits (`INC
+      // $0152`, the NMI clears it): 284D is the next frame's. Measured on route leg 00: load_ramp_gate.md.
+      else if (CtSceneMainLoopParked(fm->f.vm)) { }       // (still inside that iteration's C0/00BF: no INC)
+      else { b = (b + 1) & 0xFF;                      // 284D INC $19
+             if (rwi) rwi[0x0119] = (uint8_t)b;
+             CtSceneSyncBright(fm->f.vm);                 // one byte: an init `F0 00` is ramped up by this INC,
+                                                      // so an armed `F0 F4` finds its target met (loc 2: C0:1F59
+                                                      // clears $0118 on the first main-loop frame, f77)
+             fm->fadeBri = (b > 15) ? 15 : b; }
+    } else {                                          // the overworld's entry fade, and the naming
+                                                      // screen's, are bank C2's -- not derived:
+      fm->fadeBri += FADE_STEP;                           // the port's own ramp stands in for them.
+      if (fm->fadeBri >= 15) { fm->fadeBri = 15; fm->fade = 0; }
+    }
+  }
+}
+
+// The frame loop's $C3 special sequence (D8): one frame of the stage op 0xFF < $80 asked for, once its own fade is over.
+static void fieldSequenceFrame(FieldMain* fm) {
+  uint8_t* w = CtWramSys(fieldWram());
+  // C0/3FD6 `LDX #06FF / TXS` throws away whatever the field was inside, C0/2848's ramp included: its tail `2866 STZ
+  // $1E / STZ $0407` never runs, so a `DE` staged by the same scripts leaves $011E = 1 for the location the sequence
+  // reboots into (disasm/notes/load_ramp_gate.md). The ramp stops itself on the frame after the op; this is the same
+  // stop for a request that meets no ramp.
+  if (fm->loadRamp) { fm->loadRamp = 0; fm->fade = 0; }
+  if (!CtEntry5StageHas((uint8_t)fm->seqId)) w[0x0384] = (uint8_t)fm->seqId;   // C3/0038 STA $0384 (entry 5's: after C0/260E's waits)
+  // $7E:3003 `AND #$1F / ASL A / TAX / JSR ($3043,X)`: the operand is masked to a table index, so `FF 61` is
+  // entry 1 (the staff credits) and `FF 02` entry 2 (the title); sequence_table.md is the map.
+  int seqEntry = fm->seqId & 0x1F;
+  // Entry 2 is opened like every other, once per request: a second `FF 02` in a run (the attract aborted by a
+  // button: its world script zeroes $7F0062 and 1B1 reads 0 as "title") plays the whole title again.
+  if (fm->seqId == 2 && !fm->seqOpen) {
+    CtTitleIntroReset(&titleIntro);                     // $7E:3000 -> `JSR ($3043,X)` = $7E:5978
+    fm->seqOpen = seqEntry + 1;
+    seqCommonInitWram(w, (uint8_t)fm->seqId);
+    // (the reset's sends, the setup's JSL and its spin run with the NMI off: C3/0014 `STA $4200 = 01`, the NMI on
+    // only at 7E:3019 `STA $4200 = A1` after them, so they keep the listing's clock, NMI-off work's own rule)
+    if (fm->audio) CtAudioSetRuleNmiOff(fm->audio, 1);
+    // ...on the quiet background: C3:0014 left no NMI and no HDMA
+    if (fm->audio && g_ruleAudio) CtAudioSetEngineMode(fm->audio, 2);
+    g_titleWall = 0;
+    int titleTimed = fm->audio && g_titleOpenSpc;            // the iteration's slice waits (above): the posts are the stretch's
+    if (titleTimed) CtAudioAdvance(fm->audio, TITLE_OPEN_AT + TITLE_RESET_LEAD);
+    CtTitleIntroDriverReset(&titleIntro, (uint8_t)fm->seqId);   // 30E9 JSR $3177, before the entry's setup
+    if (titleTimed) CtAudioAdvance(fm->audio, TITLE_SONG_LEAD);
+    CtTitleIntroSetupSound(&titleIntro); fm->seqHold = CT_TITLE_SETUP_HOLD;
+    if (fm->audio) CtAudioSetRuleNmiOff(fm->audio, 0);
+    if (fm->audio && g_ruleAudio) CtAudioSetEngineMode(fm->audio, 0);
+    if (titleTimed) CtAudioAdvance(fm->audio, TITLE_TAIL);
+    g_titleOpenSpc = 0;
+    // ...and the hold is the setup's own waits: $3775 `JSL $C7:0004` is synchronous (song_load_freeze.md) and $5AAA
+    // then spins on $2143, both NMI off, so the animation starts U + S frames after the post (title_intro.md). The
+    // loader clock prices them where the SPC's state at the post is the console's; an unpaced run keeps the power-on
+    // figure.
+    { static int ls = -1; if (ls < 0) ls = getenv("CT_AUDIO_LOCKSTEP") ? 1 : 0;
+      if (fm->audio && hostSoundInstant()) fm->seqHold = 0;   // (instant uploads: the song lands at once, the picture with it)
+      else if (titleTimed) {
+        // the whole stretch at phase 0 past the vblank: its frames are the boundaries it crosses
+        long long W = TITLE_OPEN_AT + TITLE_RESET_LEAD + TITLE_SONG_LEAD + TITLE_TAIL + g_titleWall;
+        fm->seqHold = (int)(W / LD_FRAME_MASTER);
+      }
+      else if (fm->audio && (ls || g_sndPaced || g_ruleAudio)) fm->seqHold = g_titlePostFrames + g_titleSpinFrames; }
+  }
+  // CT_STAGE_HANDOFF_WRAM=<path>: the 128 KB a native stage opens on (before its C3:0000), to diff against the cartridge's
+  // (ct.exe --xlatentries / --peek); `stage-handoff: frame F $0384=XX` names the frame (tools/stage_rule_cmp.py).
+  int seqWasOpen = fm->seqOpen;
+  if (fm->seqId != 2 && !fm->seqOpen) { const char* hp = getenv("CT_STAGE_HANDOFF_WRAM");
+    if (hp) { FILE* hf = fopen(hp, "wb"); if (hf) { fwrite(w, 1, 0x20000, hf); fclose(hf); } }
+    // CT_STAGE_HANDOFF_VRAM=<path>: the VRAM a stage opens on (the field's image, g_fieldVram) and the live CGRAM page
+    // $7E:2200 -- 64 KB + 512 bytes, the cartridge --peek's .vram / .oam layout (tools/entry3_stage_cmp.py).
+    const char* vp = getenv("CT_STAGE_HANDOFF_VRAM");
+    if (vp && *vp) { FILE* vf = fopen(vp, "wb");
+      if (vf) { fwrite(g_fieldVram, 2, 0x8000, vf); fwrite(w + 0x2200, 1, 0x200, vf); fclose(vf);
+                printf("stage-handoff: vram+cgram of loc %03X -> %s\n", fm->scene, vp); } } }
+  // The race: `FF 00` / `FF 09` (entries 0 and 9 are one routine, $7E:3B48) and the attract's `FF 60` ($0384 bit 6).
+  // seq_race.c runs the whole stage over the host's WRAM and ends in the teardown's reboot into the staged location;
+  // its opening is priced like the other entries' (CtRaceStageSetupCycles; sequence_table.md sec. 12).
+  if (fm->seqId != 2 && !fm->seqOpen && (seqEntry == 0 || seqEntry == 9)) {
+    CtRaceIo rio = raceIoFor(w);
+    stagePicOpen(); rio.pic = &g_stagePic;
+    g_raceOpening = 1; g_raceOpenPostMaster = 0; g_raceDeferredN = 0;
+    stageOpenSpcLead(fm->audio, fm->seqId);
+    int opened = CtRaceStageOpen(w, (uint8_t)fm->seqId, &rio) == 0;
+    g_raceOpening = 0;
+    if (opened) {
+      fm->seqOpen = seqEntry + 1; fm->raceOn = 1; fm->raceEnded = 0;
+      long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
+      if (orb && orl > 0x3E0005) {
+        uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
+        long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
+        long od = 8L * (0x100 + 0x1500 + 0x200), os = CtRaceStageSetupCycles((uint8_t)fm->seqId);
+        long sp = (long)g_raceOpenPostMaster;
+        if (oc > 0) fm->seqHold = (int)((oc + od + os + sp) / CT_LOAD_FRAME_CYCLES);
+        printf("sequence: entry %d (the race) opening at f%d -- %ld + %ld + %ld + the song's %ld cycles = %d black frame(s)\n",
+               seqEntry, fm->frameNo, oc, od, os, sp, fm->seqHold);
+      }
+    } else printf("sequence: entry %d -- the native race declined (CtRaceStageOpen)\n", seqEntry);
+  }
+  // The ending (stage 1: its logic). Entries 10, 11, 14, 15 (`FF 2A` / `FF 2B`, `FF 2E` / `FF 2F`) are one setup,
+  // $7E:8538: seq_ending.c runs the stage over the host's WRAM (bit 5: no driver reset); the opening is priced per
+  // entry (CtEndingStageSetupCycles; sequence_table.md sec. 13). All four draw their picture (CtEndingPicHas;
+  // ending-ff2a/ff2b/ff2e/ff2f-picture-native-vs-oracle).
+  if (fm->seqId != 2 && !fm->seqOpen && CtEndingStageHas((uint8_t)fm->seqId)) {
+    CtRaceIo rio = raceIoFor(w);
+    if (CtEndingPicHas((uint8_t)fm->seqId)) { stagePicOpen(); rio.pic = &g_stagePic; }
+    g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
+    stageOpenSpcLead(fm->audio, fm->seqId);
+    if (CtEndingStageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
+      fm->seqOpen = seqEntry + 1; fm->endOn = 1; fm->endEnded = 0;
+      long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
+      if (orb && orl > 0x3E0005) {
+        uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
+        long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
+        long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEndingStageSetupCycles((uint8_t)fm->seqId);
+        if (oc > 0) fm->seqHold = seqOpeningHold(oc, os);
+        printf("sequence: entry %d (the ending) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
+               seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
+      }
+    } else printf("sequence: entry %d -- the native ending declined (CtEndingStageOpen)\n", seqEntry);
+  }
+  // Entry 3 from the story (stage 1: its logic): `FF 23` in scenes 102-107; the teardown reboots into the Epoch's
+  // world 1F6. The attract's `FF 63` (bit 6) is the same stage on its other arm. Priced like the others
+  // (sequence_table.md sec. 14).
+  if (fm->seqId != 2 && !fm->seqOpen && CtEntry3StageHas((uint8_t)fm->seqId)) {
+    CtRaceIo rio = raceIoFor(w);
+    stagePicOpen(); rio.pic = &g_stagePic;                      // its picture (stage 2, seq_entry3pic.c)
+    g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
+    stageOpenSpcLead(fm->audio, fm->seqId);
+    if (CtEntry3StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
+      fm->seqOpen = seqEntry + 1; fm->endOn = 2; fm->endEnded = 0;
+      long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
+      if (orb && orl > 0x3E0005) {
+        uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
+        long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
+        long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry3StageSetupCycles((uint8_t)fm->seqId);
+        if (oc > 0) fm->seqHold = seqOpeningHold(oc, os);
+        printf("sequence: entry %d (the story's panorama) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
+               seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
+      }
+    } else printf("sequence: entry %d -- the native entry 3 declined (CtEntry3StageOpen)\n", seqEntry);
+  }
+  // Entry 4 (stage 1: its logic). `FF 24` in scene 301 after the Black Tyranno (obj21 fn3, glb[236] bit 7 set):
+  // Lavos falls through space onto the planet, the two scripts run to their end and the teardown reboots into 301, whose
+  // obj0 fn1 now hides Azala and the Tyranno. Priced like the others: the overlay's C3/0557 cycles, the init's DMAs, the
+  // setup's 1938002 (sequence_table.md sec. 15).
+  if (fm->seqId != 2 && !fm->seqOpen && CtEntry4StageHas((uint8_t)fm->seqId)) {
+    CtRaceIo rio = raceIoFor(w);
+    stagePicOpen(); rio.pic = &g_stagePic;                      // its picture (stage 2, seq_entry4pic.c)
+    g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
+    stageOpenSpcLead(fm->audio, fm->seqId);
+    if (CtEntry4StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
+      fm->seqOpen = seqEntry + 1; fm->endOn = 3; fm->endEnded = 0;
+      long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
+      if (orb && orl > 0x3E0005) {
+        uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
+        long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
+        long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry4StageSetupCycles();
+        if (oc > 0) fm->seqHold = seqOpeningHold(oc, os);
+        printf("sequence: entry %d (Lavos falls) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
+               seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
+      }
+    } else printf("sequence: entry %d -- the native entry 4 declined (CtEntry4StageOpen)\n", seqEntry);
+  }
+  // Entry 5 (stage 1: its logic). Not an `FF` op: `$0139 = 0B`, C0/21E1's entry 0B (C0/260E, ct_vm.c) requests A =
+  // 85. Its opening is NOT the others' NMI-off load: C3:003B `BIT #80` turns the NMI back on before the overlay's
+  // C3/0557, so the frames are the waits alone: C0/260E's two C0/EC60 and the `JSR $31B0`s (sequence_table.md sec.
+  // 17).
+  if (fm->seqId != 2 && !fm->seqOpen && CtEntry5StageHas((uint8_t)fm->seqId)) {
+    CtRaceIo rio = raceIoFor(w);
+    stagePicOpen(); stagePicFieldRegs(w); rio.pic = &g_stagePic;   // its picture (seq_entry5pic.c): the room's, kept
+    memcpy(g_e5Hold, fm->fb, sizeof g_e5Hold);                     // (the opening's picture: the field's last)
+    uint8_t e5List[13]; const int e5Enemies = fieldEnemyList0617(fm->f.vm, e5List);   // (C0/024C's, on the field's WRAM)
+    g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
+    stageOpenSpcLead(fm->audio, fm->seqId);
+    const uint8_t e5Was0384 = w[0x0384];
+    if (CtEntry5StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
+      w[0x0384] = e5Was0384;                    // (C3/0038's store comes after C0/260E's waits: e5FieldWaits)
+      fm->seqOpen = seqEntry + 1; fm->endOn = 6; fm->endEnded = 0;
+      long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
+      if (orb && orl > 0x3E0005) {
+        uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
+        long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
+        long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry5StageSetupCycles();
+        // 260E's two EC60, then 710F and 3010 JSR $31B0 -- and between the two EC60, C0/2628 `JSR C0/024C`: with no
+        // enemy (`$019D` = 80) 0253 `LDA $9D / BMI` takes C0/034B, the regroup, whose tail `BRL C0/00EB` waits a
+        // frame (with one the call returns at once: 0257-027D). sequence_table.md sec. 17.
+        fm->seqHold = 2 + (e5Enemies == 0 ? 1 : 0) + 2;
+        fm->e5FieldWaits = 2 + (e5Enemies == 0 ? 1 : 0); fm->e5Seq = fm->seqId;   // (the open frame and the next: the field's NMI, the clock ticks)
+        printf("sequence: entry %d (the vortex after Magus) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
+               seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
+      }
+    } else printf("sequence: entry %d -- the native entry 5 declined (CtEntry5StageOpen)\n", seqEntry);
+  }
+  // Entry 7 (stage 1: its logic). `FF 07` in scene 476 (loc 1DC, the Day of Lavos after the lost final battle; obj1's
+  // loop with glb[170] bit 5 set): the script runs to its endless yield, task $63D5 waits for a pad press, and 128 frames
+  // after it $63F5 resets the console (`JML $00FF00` -> C0/FF00 -> FD/C000: the cold init, back to the title). Priced like
+  // the others: the overlay's C3/0557 cycles, the init's DMAs, the setup's 2534972 (sequence_table.md sec. 16).
+  if (fm->seqId != 2 && !fm->seqOpen && CtEntry7StageHas((uint8_t)fm->seqId)) {
+    CtRaceIo rio = raceIoFor(w);
+    stagePicOpen(); rio.pic = &g_stagePic;                      // its picture (stage 2, seq_entry7pic.c)
+    g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
+    stageOpenSpcLead(fm->audio, fm->seqId);
+    if (CtEntry7StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
+      fm->seqOpen = seqEntry + 1; fm->endOn = 4; fm->endEnded = 0;
+      long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
+      if (orb && orl > 0x3E0005) {
+        uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
+        long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
+        long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry7StageSetupCycles();
+        if (oc > 0) fm->seqHold = seqOpeningHold(oc, os);
+        printf("sequence: entry %d (the Day of Lavos) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
+               seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
+      }
+    } else printf("sequence: entry %d -- the native entry 7 declined (CtEntry7StageOpen)\n", seqEntry);
+  }
+  // Entry 6 (stage 1: its logic). `FF 26` in scene 432 (loc 1B0, the Epoch's cockpit after the time gauge's 1999
+  // A.D.; obj11 fn3 with glb[186] bit 7): the Epoch dives into Lavos's shell, the scripts run to their end ($34E3) and the
+  // teardown reboots into loc 1DA, which obj11 staged (`CHANGELOC 1DA`). Priced like the others: the overlay's C3/0557
+  // cycles, the init's DMAs, the setup's 5216178 (sequence_table.md sec. 17).
+  if (fm->seqId != 2 && !fm->seqOpen && CtEntry6StageHas((uint8_t)fm->seqId)) {
+    CtRaceIo rio = raceIoFor(w);
+    stagePicOpen(); rio.pic = &g_stagePic;                      // its picture (stage 2, seq_entry6pic.c)
+    g_raceDeferredN = 0;                         // (its setup NMI's posts: raceSndPost)
+    stageOpenSpcLead(fm->audio, fm->seqId);
+    if (CtEntry6StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
+      fm->seqOpen = seqEntry + 1; fm->endOn = 5; fm->endEnded = 0;
+      long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
+      if (orb && orl > 0x3E0005) {
+        uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
+        long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
+        long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry6StageSetupCycles();
+        if (oc > 0) fm->seqHold = seqOpeningHold(oc, os);
+        printf("sequence: entry %d (the Epoch into Lavos) opening at f%d -- %ld + %ld + %ld cycles = %d black frame(s)\n",
+               seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
+      }
+    } else printf("sequence: entry %d -- the native entry 6 declined (CtEntry6StageOpen)\n", seqEntry);
+  }
+  if (fm->seqId != 2 && !fm->seqOpen) {
+    fm->seqOpen = CtTitleIntroResetStage(&titleIntro, seqEntry) ? seqEntry + 1 : -1;
+    if (fm->seqOpen > 0) { seqCommonInitWram(w, (uint8_t)fm->seqId);  // a native entry: the overlay's init is ours to make
+                       CtTitleIntroDriverReset(&titleIntro, (uint8_t)fm->seqId); }   // (30E9: skipped for $0384 bit 5)
+    // ...and its opening costs frames: C3/0014 (`LDA #01 / STA $4200`, no NMI), C3/0056-006F's overlay decompression
+    // (JSL C3/0557), then the common init ($3063) and the entry's setup, all black. Priced: ct_lz_rom_cycles, the
+    // setup's (CtTitleIntroStageSetupCycles) and the init's three DMAs at eight cycles a byte, over
+    // CT_LOAD_FRAME_CYCLES.
+    if (fm->seqOpen > 0) { long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
+      if (orb && orl > 0x3E0005) {
+        uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);       // C3/0056 LDA $FE0003
+        long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);      // dst $7E: the even arm
+        long od = 8L * (0x100 + ((fm->seqId & 0x80) ? 0x14E0 : 0x1500) + 0x200);         // $3092 / $30BD / $3843 DMAs
+        long os = CtTitleIntroStageSetupCycles(seqEntry);
+        if (oc > 0) fm->seqHold = (int)((oc + od + os) / CT_LOAD_FRAME_CYCLES);
+        printf("sequence: entry %d opening at f%d -- %ld cycles of C3/0557 + %ld DMA + %ld setup = %d black frame(s)\n",
+               seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
+      } }
+  }
+  if (fm->seqOpen > 0 && !seqWasOpen && fm->seqId != 2) {
+    fm->seqOpenFrame = fm->frameNo;
+    if (getenv("CT_STAGE_HANDOFF_WRAM")) printf("stage-handoff: frame %d $0384=%02X -> %s\n", fm->frameNo, fm->seqId, getenv("CT_STAGE_HANDOFF_WRAM"));
+  }
+  if (fm->seqSeen != fm->scene) { fm->seqSeen = fm->scene;
+    char seqMsg[96];
+    snprintf(seqMsg, sizeof seqMsg, " = sequence-table entry %d, and the overlay's machine plays it.", seqEntry);
+    printf("sequence: op-0xFF %02X -> JML $C3:0000 ($0384=%d)%s (at f%d)\n", fm->seqId, fm->seqId,
+           fm->seqId == 2 ? " = the TITLE screen ($7E:5978), and the overlay's machine plays it."
+         : fm->seqOpen > 0 ? seqMsg
+                       : " -- overlay not ported: holding.", fm->frameNo);
+    /* (the title's setup sound and hold happen at its open, above) */ }
+  if (fm->seqId == 2) {
+    // The exit is the overlay's: $7E:5B99 leaves on any button, latches so it fires once, installs $7E:34AB and
+    // only then decides about $7F0060 (`BIT #$30`: holding L or R suppresses it, which drops the boot into the
+    // attract demo). $34AB hands over to $34C2, which walks the brightness 15 -> 0 and sets $7E:0000 fifteen
+    // frames later. The host hands the machine the pad and reads what it decided.
+    if (!fm->seqBri0) fm->seqBri0 = titleIntro.bri;             // full brightness, before any fade
+    uint16_t joy = 0;                                   // the $4218 layout C3/0A8E puts in $0002
+    if (fm->nmOk || fm->wsStart) joy |= 0x1000;                 // Start
+    if (fm->talkPressed || fm->wsB) joy |= 0x0080;              // A
+    CtTitleIntroInput(&titleIntro, joy);
+    if (titleIntro.exitFlag && !w[0x10000 + 0x60]) {    // 7E:5BB5 LDA #01 / STA $7F0060
+      w[0x10000 + 0x60] = 1;
+      printf("sequence: START -> $7F0060=1, reboot into loc %03X\n", w[0x0100] | (w[0x0101] << 8));
+    }
+    // (The fade's end, $34C2 setting $7E:0000, is taken in its own frame, below with the native stages'.)
+    if (!titleIntro.done && titleIntro.bri == fm->seqBri0) fm->seqFadeAt = titleIntro.frame;
+  } else if (fm->seqOpen > 0 && (fm->raceOn || fm->endOn)) {
+    // The native stages' end is taken in the frame of the NMI that ended (below, after the frame's picture), except the
+    // Day of Lavos' console reset, whose cold init is this frame's (coldResetReq, below).
+    if (fm->endOn == 4 && fm->endEnded) {
+      CtRaceIo rio = raceIoFor(w);
+      CtEntry7StageClose(w, &rio);
+      CtSceneSequenceDone(fm->f.vm);
+      fm->coldResetReq = 1; fm->coldResetWhy = "7E:63FA JML 00:FF00";   // $63F5's `JML $00FF00`: the console's reset (C0/FF00 ->
+      printf("sequence: the Day of Lavos ended -> reset\n");    //   FD/C000) -- the cold init below, not $0100's reboot
+      fm->seqOpen = 0; fm->endOn = 0; fm->endEnded = 0;
+    }
+  }   // (every other entry's end, the plain fade $7E:34E3, is taken in its own frame too: below)
 }
 
 // The frame loop's menu block (D8): one frame of the field menu, the shop, the naming, the save point, the exchange
