@@ -748,13 +748,16 @@ static void loadGfxMirror(Mem* m, int obj, const uint8_t* hdr, int directGfx) {
 // (C0/4590) allocates (JSR C0/5C90 at C0/4626 and the $71 advance).
 // Ops 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 (C0/6240, 624B, 4867, 4876, 3C05) run move.c's CtVmObjByteFamily, the graded body
 // (F11): the busy flag $1C01,X, the solidity byte $1B01,X, the scheduler period $1000/$1001,X (and $D9) and the control
-// lock $011F. This file mirrors its C fields from the stored bytes: `solid` ($1B01 bit 0, what the C collision reads) and
-// `moveAnim` (the period before the bit-7 merge, $D9). The explore flag ($011F != 0) is each caller's.
+// lock $011F, plus 0x0D / 0x0E (C0/6295 / 62A4: $1C80,X / $1C81,X). This file mirrors its C fields from the stored bytes:
+// `solid` ($1B01 bit 0, what the C collision reads), `moveAnim` (the period before the bit-7 merge, $D9), `coll` /
+// `collMap` ($1C80 bits 1 / 0, the gate C0/5BA0 reads) and `snap` ($1C81). The explore flag ($011F != 0) is each caller's.
 static void vmObjByteOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
   uint8_t op = B[addr]; CtHRet h; uint32_t X = (uint32_t)obj * 2;
   CtVmObjByteFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
   if (op == 0x84) a->solid = m->s[0x1B01 + X] & 1;
   else if (op == 0x87) a->moveAnim = m->s[0x01D9];
+  else if (op == 0x0D) { a->coll = (m->s[0x1C80 + X] >> 1) & 1; a->collMap = m->s[0x1C80 + X] & 1; }   // the decoded copies
+  else if (op == 0x0E) a->snap = m->s[0x1C81 + X];
 }
 // The placement ops 0x8B (C0/4B74, a tile), 0x8C (C0/4BC3, two locals' tile), 0x8D (C0/4C27, raw 1/16 px words) and the
 // OAM priority byte op 0x8E (C0/4C74) run move.c's CtVmPlaceFamily, the graded body (F11): the position words
@@ -1172,10 +1175,7 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
     // solidity byte the object-solid scan reads (C0/5BDB). Nearly every `84` lives in fn0.
     else if (op == 0x84 || op == 0x87 || op == 0x08 || op == 0x09) vmObjByteOp(mem, a, B, hdr, addr, obj);   // C0/4867 / 4876 / 6240 / 624B (see vmObjByteOp)
     // Op 0x0D writes the byte too: nearly every `0D` lives in fn0, and C0/5BA0 reads $1C80.
-    else if (op == 0x0D) { a->coll = (B[addr + 1] >> 1) & 1; a->collMap = B[addr + 1] & 1;
-      w8(mem, 0x7E1C80 + (uint32_t)obj * 2, B[addr + 1]); }      // C0/629F, the whole operand byte
-    else if (op == 0x0E) { a->snap = B[addr + 1];
-      w8(mem, 0x7E1C81 + (uint32_t)obj * 2, B[addr + 1]); }      // C0/62AE
+    else if (op == 0x0D || op == 0x0E) vmObjByteOp(mem, a, B, hdr, addr, obj);   // C0/6295 / 62A4 (see vmObjByteOp)
     else if (op == 0x21 || op == 0x22) {               // GetObjCoords, C0/65AA / C0/65EB: an object's tile pair
       // -> vars op2/op3. 0x21 names the object by its offset; 0x22 by party slot (`LDA $97,X` = $0197 + op1,
       // DP = $0100) and BRAs into 0x21's body at 65B2: `TAX / LDA $1801,X / STA $D9 / LDA $1881,X / STA $DB`,
@@ -1559,12 +1559,10 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   // included) are not here: step() hands them to move.c's CtVmVarFamily / CtVmLocalArithFamily.
   // C0/6299 `LDA $7F2001,X / LDX $6D / STA $1C80,X`: the whole operand byte. $1C80,X is the storage that
   // C0/5BA0 reads to gate the object-solid test; sc->coll/collMap are decoded copies.
-  else if (op == 0x0D) { uint8_t v = B[addr + 1];
-    sc->coll[obj] = (v >> 1) & 1; sc->collMap[obj] = v & 1;
-    sc->actors[obj].coll = sc->coll[obj]; sc->actors[obj].collMap = sc->collMap[obj];
-    w8(m, 0x7E1C80 + (uint32_t)obj * 2, v); }                    // C0/629F
-  else if (op == 0x0E) { sc->c1C81[obj] = B[addr + 1];           // C0/62AE STA $1C81,X, same shape
-    w8(m, 0x7E1C81 + (uint32_t)obj * 2, B[addr + 1]); }
+  else if (op == 0x0D) { vmObjByteOp(m, a, B, sc->header, addr, obj);   // C0/6299-629F (see vmObjByteOp)
+    sc->coll[obj] = a->coll; sc->collMap[obj] = a->collMap; }
+  else if (op == 0x0E) { vmObjByteOp(m, a, B, sc->header, addr, obj);   // C0/62AE STA $1C81,X, same shape
+    sc->c1C81[obj] = m->s[0x1C81 + obj * 2]; }
   else if ((ps = pcSprite(op)) >= 0) { a->sprite = ps; a->defined = 1;
     a->moveMode = (ps == r8(sc->mem, 0x7E2980)) ? 0 : (ps == r8(sc->mem, 0x7E2981)) ? 1
                 : (ps == r8(sc->mem, 0x7E2982)) ? 2 : 0x80; sc->mode[obj] = a->moveMode;   // $1100 at the live load site too

@@ -2525,8 +2525,8 @@ int CtVmWaitFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
-// 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 (C0/6240, 624B, 4867, 4876, 3C05) -- one-byte state stores: the busy flag $1C01,X, the
-// solidity byte $1B01,X, the scheduler period $1000/$1001,X and the control lock $011F. One body for the graded runner
+// 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 / 0x0D / 0x0E (C0/6240, 624B, 4867, 4876, 3C05, 6295, 62A4) -- one-byte state stores: the
+// busy flag $1C01,X, the solidity byte $1B01,X, the collision gate $1C80,X and the snap byte $1C81,X, the scheduler period $1000/$1001,X and the control lock $011F. One body for the graded runner
 // and the live VM (F11); ct_vm.c mirrors its C fields from the stored bytes (vmObjByteOp).
 int CtVmObjByteFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   int op = script[ip];
@@ -2559,6 +2559,17 @@ int CtVmObjByteFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         r[0x1001 + idx] = (uint8_t)((old & 0x80) | v);    // 488B
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
+      case 0x0D:
+        // C0/6295: set the per-object collision gate $1C80,X from the operand (6299-629F). Two bytes, ip+2, carry set
+        // (62A2 BRA ->62B1). $1C80 bit 0 is what C0/ACFD tests (ADA1-ADA6) to decide whether the bounce arm exists.
+        // collision.md.
+        r[0x1C80 + idx] = script[((ip + 1) & 0xFFFF)];
+        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+      case 0x0E:
+        // C0/62A4: op 0x0D with STA $1C81,X, and its own tail (`BB E8 38 60`). $1C81 bit 0 is op 0x96's
+        // snap-to-tile-centre opt-in (C0/4F90 BIT #01).
+        r[0x1C81 + idx] = script[((ip + 1) & 0xFFFF)];
+        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       case 0xE3:                                          // C0/3C05 -- the control-lock flag $011F
         // 3C0B STA $1F with A 8-bit: one byte (a 16-bit store would spill into $0120, which C0/8840 tests to gate
         // the player collision). The operand is stored as is (values 2/3/4 occur).
@@ -3719,7 +3730,7 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         // 6A18 STA $7F0000, an absolute long store: the operand lands as is, unmasked.
         r[0x10000] = r[0x12001 + ((ip + 1) & 0xFFFF)];
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0x08: case 0x09: case 0x84: case 0x87: case 0xE3:
+      case 0x08: case 0x09: case 0x84: case 0x87: case 0xE3: case 0x0D: case 0x0E:
         CtVmObjByteFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x89: case 0x8A:
         CtVmSpeedFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
@@ -4144,17 +4155,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         h.ip = (ip + 8) & 0xFFFF; h.carry = 0; h.ok = 1; break;
       case 0xE6: case 0xF4: case 0xE7:
         CtVmScrollFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x0D:
-        // C0/6295: set the per-object collision gate $1C80,X from the operand (6299-629F). Two bytes, ip+2, carry set
-        // (62A2 BRA ->62B1). $1C80 bit 0 is what C0/ACFD tests (ADA1-ADA6) to decide whether the bounce arm exists.
-        // collision.md.
-        r[0x1C80 + idx] = r[0x12001 + ((ip + 1) & 0xFFFF)];
-        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0x0E:
-        // C0/62A4: op 0x0D with STA $1C81,X, and its own tail (`BB E8 38 60`). $1C81 bit 0 is op 0x96's
-        // snap-to-tile-centre opt-in (C0/4F90 BIT #01).
-        r[0x1C81 + idx] = r[0x12001 + ((ip + 1) & 0xFFFF)];
-        h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       case 0xAC:
         CtVmAnimFamily(r, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
       case 0x90: case 0x91: case 0x7C: case 0x7D: case 0x7E:
