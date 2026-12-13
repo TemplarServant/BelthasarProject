@@ -170,6 +170,7 @@ int CtVmShowFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* 
 int CtVmPlaceFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 8B 8C 8D 8E
 int CtVmObjByteFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 08 09 84 87 E3
 int CtVmWaitFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // AD B9 BA BC BD
+int CtVmFadeFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // F0 F2 F3
 int CtVmWramOpFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 4E 4F 65 66
 int CtVmJumpCmpFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 10 11 12 13 14 15 16 18
 int CtVmObjBranchFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out); // 27 28

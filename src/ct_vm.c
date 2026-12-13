@@ -896,10 +896,11 @@ static void pcFollowerArm(Mem* m, int obj, CtVmActor* a) {
 // C0/3CD0, op 0xF0's timed arm (operand low nibble != 0): rate and countdown $1C = $1D = the low nibble (3CDD/3CDF),
 // target brightness $1B = the high nibble (3CE1-3CE9), `3CEB LDA #02 / TSB $18` arms the ramp (the bit C0/0C76 tests and
 // op 0xF2 waits on). The immediate arm (low nibble 0) is `STA $19` alone.
-static void vmOpF0Arm(Mem* m, uint8_t v) {
-  w8(m, 0x7E011C, v & 0x0F); w8(m, 0x7E011D, v & 0x0F);
-  w8(m, 0x7E011B, (v >> 4) & 0x0F);
-  w8(m, 0x7E0118, r8(m, 0x7E0118) | 0x02);
+// Ops 0xF0 / 0xF2 / 0xF3 (C0/3CD0, 3CFD, 3D7A) run move.c's CtVmFadeFamily, the graded body (F11): op 0xF0's $D9 and
+// either the instant brightness $0119 (low nibble 0) or the timed arm $011B-$011D + `TSB $18` bit 1 that C0/1F24 ticks;
+// ops 0xF2 / 0xF3 park while $0118 bit 1 / bit 3 is set. Returns the body's verdict in *h.
+static void vmFadeOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHRet* h) {
+  CtVmFadeFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, obj * 2, h);
 }
 // The lead's arm inside the init pass. C0/42B8 stores the arrival into $1800/$1880 when the load op runs; a
 // later `8B`/`8D` in the same fn0 writes the words again, and the last writer is where the location starts.
@@ -1216,11 +1217,12 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
     }
     // Op 0xE3, C0/3C05 `LDA $7F2001,X / STA $1F` (D = $0100): the byte is the op's whole effect, here as in step().
     else if (op == 0xE3) { vmObjByteOp(mem, a, B, hdr, addr, obj); if (explore) *explore = mem->s[0x011F] ? 1 : 0; }   // C0/3C05
-    else if (op == 0xF0) { if (bright) {                // screen fade (C0/3CD0): high nibble =
-      int tg = (B[addr + 1] >> 4) & 0xF;                 // target, low = speed; speed 0 = instant
-      if ((B[addr + 1] & 0x0F) == 0) { bright[0] = tg; bright[1] = tg; w8(mem, 0x7E0119, (uint8_t)tg); }   // 3CF9 STA $19
-      else { bright[1] = tg; vmOpF0Arm(mem, B[addr + 1]); }   // armed: ticks toward the target (C0/1F24)
-    } }
+    else if (op == 0xF0) { CtHRet fh; vmFadeOp(mem, B, hdr, addr, obj, &fh);   // screen fade (C0/3CD0, see vmFadeOp): high
+      if (bright) {                                       // nibble = the target, low = the speed; speed 0 = instant
+        int tg = (B[addr + 1] >> 4) & 0xF;
+        if ((B[addr + 1] & 0x0F) == 0) bright[0] = tg;    // 3CF9 STA $19
+        bright[1] = tg;                                   // armed: ticks toward the target (C0/1F24)
+      } }
     // Anim ops in fn0 set the object's standing anim (fn0 sets it and returns; the runtime never reaches it).
     else if (op == 0xAA || op == 0xAB || op == 0xAC || op == 0xAE || op == 0xB3 || op == 0xB4 || op == 0xB7) {
       // The handlers' stores ($1680/$1681/$1601/$1780/$1781/$1301,X, $7F0B01,X) through move.c's CtVmAnimFamily;
@@ -1498,10 +1500,10 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
       fprintf(stderr, "  [vm obj%d blen=%d rawloc=%d story=%d] @%04X op=%02X (%02X %02X %02X)\n", obj,
               sc->blen, m->s[0x0100] | (m->s[0x0101] << 8), m->g[0], addr, op, B[addr+1], B[addr+2], B[addr+3]); }
   if (op == 0x8E) { vmPlaceOp(sc->mem, a, B, sc->header, addr, obj); return; }   // C0/4C74 (see vmPlaceOp)
-  if (op == 0xF0) {                                      // screen fade (see runFunc)
+  if (op == 0xF0) {                                      // screen fade (see runFunc and vmFadeOp)
+    CtHRet fh; vmFadeOp(m, B, sc->header, addr, obj, &fh);
     int tg = (B[addr + 1] >> 4) & 0xF;
-    if ((B[addr + 1] & 0x0F) == 0) { sc->bright = tg; w8(m, 0x7E0119, (uint8_t)tg); }   // 3CF9 STA $19
-    else vmOpF0Arm(m, B[addr + 1]);                      // 3CDD-3CED: the timed arm's four stores
+    if ((B[addr + 1] & 0x0F) == 0) sc->bright = tg;      // 3CF9 STA $19
     sc->brightTarget = tg;
     return;
   }
@@ -2977,15 +2979,12 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   }
   // 0xE6 (C0/3DF4, the per-layer drift $1D24-$1D29 + $1D4D; the camera bit feeds the commit accumulate 9238) and 0xF4
   // (C0/3D84, the auto-scroll mode $01BC; 0 also zeroes $1D4E/$1D4F) run move.c's CtVmScrollFamily through vmSharedOp.
-  if (op == 0xF2 && (r8(sc->mem, 0x7E0118) & 0x02)) {
-    // C0/3CFD, wait for the armed fade: `TYX / LDA $18 / BIT #02 / BNE ->3D05 / INX / CLC / RTS`. While op 0xF0's
-    // bit is set the INX is skipped, so the IP stays on this op and the visit ends; once C0/1F24 clears the bit the
-    // op advances.
-    return 1;                                 // park: s->addr stays on the op, visit ends
-  }
-  if (op == 0xF3 && (r8(sc->mem, 0x7E0118) & 0x08)) {
-    // C0/3D7A, wait for the colour-math fade: `TYX / LDA $18 / BIT #08 / BNE ->3D82 / INX / CLC / RTS`, op 0xF2's twin on
-    // bit 3 (op 0xF1's request, cleared by C0/1F5A when $0121 reaches $0122). Parked, the op runs again next visit.
+  if (op == 0xF2 || op == 0xF3) {
+    // C0/3CFD / C0/3D7A, the waits on $0118: bit 1 (op 0xF0's timed fade, cleared by C0/1F24) and bit 3 (op 0xF1's
+    // colour-math fade, cleared by C0/1F5A when $0121 reaches $0122). `TYX / LDA $18 / BIT #n / BNE / INX / CLC / RTS`:
+    // set parks on the op, clear advances; CLC either way, so the visit ends (vmFadeOp).
+    CtHRet fh; vmFadeOp(sc->mem, B, sc->header, addr, obj, &fh);
+    s->addr = fh.ip - sc->header;
     return 1;
   }
   if (op == 0xE0) {
@@ -3072,7 +3071,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       op == 0x2A || op == 0x2C || op == 0xAC ||                               // C0/3ED6 3EE6 2F71
       op == 0xE4 || op == 0xE5 ||                                            // C0/3D97 3DC5 (tile copy)
       op == 0xE8 || op == 0xEA || op == 0xEC || op == 0xED || op == 0xEE ||   // C0/3C11 3C2F 3C98 3CBC 3CC5
-      op == 0xF0 || op == 0xF2 || op == 0xF3 ||                               // C0/3CD0 3CFD 3D7A
+      op == 0xF0 ||                                                          // C0/3CD0
       // 0x2B (C0/3EDE) and 0x32 (C0/3EE2) are `LDA #n / BRA ->3ED8` into 0x2A's tail:
       //     3ED6: LDA #04 / 3ED8: TSB $54 / TYX / INX / CLC / RTS
       // differing only in the bit written to $54 (04 / 08 / 10). 0xFE (C0/3F26) has one reachable RTS,
