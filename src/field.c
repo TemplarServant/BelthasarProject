@@ -41,6 +41,16 @@
 #ifdef __ANDROID__
 #include "android.h"     // the device's data paths
 #endif
+#ifdef __SWITCH__
+#include "nx.h"          // the Switch's data folder on the SD card (docs/SWITCH.md)
+#endif
+// The controller button that opens and closes the F1 overlay: the Guide button, which a Switch pad lacks (its HOME
+// belongs to the system), so there the right stick's click.
+#ifdef __SWITCH__
+#define CT_PAD_OPTIONS_BUTTON SDL_CONTROLLER_BUTTON_RIGHTSTICK
+#else
+#define CT_PAD_OPTIONS_BUTTON SDL_CONTROLLER_BUTTON_GUIDE
+#endif
 #include "launcher.h"    // data folder and ROM screen (Windows, Linux)
 #include "present.h"     // window and render backend
 #include "motion.h"      // internal scale and frames between (mods)
@@ -2784,7 +2794,7 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
 #ifdef __ANDROID__
       if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_AC_BACK) open = 0;   // the Back button
 #endif
-      if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE) open = 0;
+      if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == CT_PAD_OPTIONS_BUTTON) open = 0;
     }
     int ch = CtOverlayFrame();
     if (ch & CT_OVL_VIDEO) hostApplyVideo(pr);
@@ -2935,7 +2945,11 @@ int main(int argc, char** argv) {
   int androidStatus = CtAndroidConfigure(&argc, &argv);
   if (androidStatus) return androidStatus;
 #endif
-#if !defined(__APPLE__) && !defined(__ANDROID__)
+#ifdef __SWITCH__
+  int nxStatus = CtSwitchConfigure(&argc, &argv);
+  if (nxStatus) return nxStatus;
+#endif
+#if !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__SWITCH__)
   // The player's start (launcher.h): with no arguments (or a dropped file) the game runs from the player's data
   // folder, and the ROM screen first makes that folder's data from their dump. Any '-' argument skips it.
   { int launcherStatus = CtLauncherConfigure(&argc, &argv);
@@ -3110,7 +3124,7 @@ int main(int argc, char** argv) {
     g_hostInteractive = !fm->selftest && !g_noPace && !(vd && !strcmp(vd, "dummy"));
     if (getenv("CT_OVERLAY_SHOT")) g_hostInteractive = 1; }   // (the probe below: the overlay without a visible window)
   CtSettingsLoad(g_hostInteractive);
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
   { CtSettings* st = CtSettingsGet(); st->fullscreen = 1; st->backend = CT_BACKEND_SDL; }   // the screen; OpenGL ES
 #endif
   if (g_hostInteractive && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();
@@ -7149,7 +7163,7 @@ static void fieldPollEvents(FieldMain* fm) {
         SDL_GameControllerClose(g_pad); g_pad = NULL; g_padUsed = 0; fieldPadOpen(); } }
     else if (fm->e.type == SDL_CONTROLLERBUTTONDOWN) {
       if (!g_padUsed) { g_padUsed = 1; CtTouchPadReset(); }   // the controller in use: the touch pad hides
-      if (fm->e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }
+      if (fm->e.cbutton.button == CT_PAD_OPTIONS_BUTTON && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }
       uint16_t pb = fieldPadButtonOf(fm->e.cbutton.button);   // the same edges a key gives (below)
       if (pb & PAD_A) { fm->talkPressed = 1; fm->nmType = 1; }
       if (pb & PAD_UP) fm->upPressed = 1;
