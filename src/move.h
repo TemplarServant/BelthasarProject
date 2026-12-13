@@ -165,7 +165,7 @@ int CtVmLocalArithFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uin
 int CtVmObjEnableFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out); // 0A 0B 0C
 int CtVmSpeedFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);     // 89 8A
 int CtVmResultFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);    // 19 1A 1C
-int CtVmObjQueryFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);  // 20 23 24
+int CtVmObjQueryFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);  // 20-24
 int CtVmShowFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 90 91 7C 7D 7E
 int CtVmPlaceFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 8B 8C 8D 8E
 int CtVmObjByteFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 08 09 84 87 E3 0D 0E
@@ -175,7 +175,7 @@ int CtVmSoundFamily(uint8_t* ram, const uint8_t* script, int ip, int (*post)(uin
 int CtVmWramOpFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 4E 4F 65 66
 int CtVmJumpCmpFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 10 11 12 13 14 15 16 18
 int CtVmObjBranchFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out); // 27 28
-int CtVmPadBranchFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out); // 30 31 34-39 3B 3C 3F-44 47
+int CtVmPadBranchFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out); // 2D 30 31 34-39 3B 3C 3F-44 47
 int CtVmCaptionFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 29 2A 2B 2C 2F 32
 // Their consumers: the main loop's C0/274D leg (bits 2/3/4 of $0154; 1 = an arm ran) and the field NMI's $46 arms 08/10/20
 // (C0/EB46-EB77; returns the arm). A DMA they fire into VRAM goes to g_ctVramSink when a host keeps a VRAM image.

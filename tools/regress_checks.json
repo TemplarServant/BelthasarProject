@@ -13525,14 +13525,14 @@
         "tools/vm_shared_census.py"
       ],
       "expect": [
-        "vm-shared-census: 217 opcodes in the graded runner: 157 shared with the live VM, 60 private"
+        "vm-shared-census: 217 opcodes in the graded runner: 160 shared with the live VM, 57 private"
       ],
       "pin": [
         "^vm-shared-census: \\d+ opcodes"
       ],
       "timeout_s": 30,
-      "note_pass": "157 of the graded runner's 217 field opcodes run one body in the live VM too; the 60 private ones only go down",
-      "notes": "2026-12-12 (docs/ROADMAP.md F11, issue #30; disasm/notes/live_vm_op_gaps.md 'The jump and compare family, and the census'): a RATCHET, read from src/move.c and src/ct_vm.c. An opcode is shared when its arm in CtFieldRunnerOne (what --sweepops grades against the ROM) is a call to a CtVm... body that ct_vm.c calls too. Re-pin it only DOWN on the private side, when a family moves. 2026-12-13: 0x4E / 0x4F / 0x65 / 0x66 moved (CtVmWramOpFamily): 122 / 95. 2026-12-13: 0x90 / 0x91 / 0x7C / 0x7D / 0x7E moved (CtVmShowFamily): 127 / 90. 2026-12-13: 0x8B / 0x8C / 0x8D / 0x8E moved (CtVmPlaceFamily): 131 / 86. 2026-12-13: 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 moved (CtVmObjByteFamily): 136 / 81. 2026-12-13: 0xE7 moved (CtVmScrollFamily): 137 / 80. 2026-12-13: 0xAD / 0xB9 / 0xBA / 0xBC / 0xBD moved (CtVmWaitFamily): 142 / 75. 2026-12-13: 0xE0 moved (CtVmChangeLocFade): 143 / 74. 2026-12-13: 0xF0 / 0xF2 / 0xF3 moved (CtVmFadeFamily): 146 / 71. 2026-12-13: 0xE8 / 0xEA / 0xEB / 0xEC moved (CtVmSoundFamily): 150 / 67. 2026-12-13: 0x0D / 0x0E joined CtVmObjByteFamily: 152 / 65. 2026-12-13: the census reads the runner without its comments -- a comment between C0/554B's case labels had split one arm in three and left 0x0F / 0x17 / 0x1B / 0x1D / 0xA6 counted private though they call CtVmFacingFamily: 157 / 60.",
+      "note_pass": "160 of the graded runner's 217 field opcodes run one body in the live VM too; the 57 private ones only go down",
+      "notes": "2026-12-12 (docs/ROADMAP.md F11, issue #30; disasm/notes/live_vm_op_gaps.md 'The jump and compare family, and the census'): a RATCHET, read from src/move.c and src/ct_vm.c. An opcode is shared when its arm in CtFieldRunnerOne (what --sweepops grades against the ROM) is a call to a CtVm... body that ct_vm.c calls too. Re-pin it only DOWN on the private side, when a family moves. 2026-12-13: 0x4E / 0x4F / 0x65 / 0x66 moved (CtVmWramOpFamily): 122 / 95. 2026-12-13: 0x90 / 0x91 / 0x7C / 0x7D / 0x7E moved (CtVmShowFamily): 127 / 90. 2026-12-13: 0x8B / 0x8C / 0x8D / 0x8E moved (CtVmPlaceFamily): 131 / 86. 2026-12-13: 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 moved (CtVmObjByteFamily): 136 / 81. 2026-12-13: 0xE7 moved (CtVmScrollFamily): 137 / 80. 2026-12-13: 0xAD / 0xB9 / 0xBA / 0xBC / 0xBD moved (CtVmWaitFamily): 142 / 75. 2026-12-13: 0xE0 moved (CtVmChangeLocFade): 143 / 74. 2026-12-13: 0xF0 / 0xF2 / 0xF3 moved (CtVmFadeFamily): 146 / 71. 2026-12-13: 0xE8 / 0xEA / 0xEB / 0xEC moved (CtVmSoundFamily): 150 / 67. 2026-12-13: 0x0D / 0x0E joined CtVmObjByteFamily: 152 / 65. 2026-12-13: the census reads the runner without its comments -- a comment between C0/554B's case labels had split one arm in three and left 0x0F / 0x17 / 0x1B / 0x1D / 0xA6 counted private though they call CtVmFacingFamily: 157 / 60. 2026-12-13: 0x21 / 0x22 joined CtVmObjQueryFamily and 0x2D CtVmPadBranchFamily: 160 / 57.",
       "mutations": [
         {
           "file": "src/ct_vm.c",
