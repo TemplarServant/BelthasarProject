@@ -40,7 +40,7 @@ are never the implementation basis. ("it doesn't matter what I want", translated
    divergence) and the 512-scene `--vm`. **If you cannot derive it from the ROM/oracle, STOP and say so —
    do not guess, do not approximate, do not scope to a scene.**
 
-See [[no-invention-rule]] in the memory for the longer-form rule and prior violations.
+See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) sec. 3 for the longer-form rule.
 
 ## ⭐ MODS ARE OUTSIDE THE MANDATE (user decision 2026-10-10)
 
@@ -156,8 +156,9 @@ When in doubt about a timing read, do what zelda3 did.
   (battle_exit_fade_poll.md); the port lands it +-1-2 frames off, the play clock `$0400` with it, and C0/0C70 seeds the
   field's `$01F8` cursor from that clock -- other robot paths, another fight. Not reproduced (no beam-clock HDMA
   alignment, no access-by-access C7 pricing): the game works the same way with other rolls. The playthrough harness
-  (build/_pt77/chain5.py, CHAIN_CLOCK) puts the cartridge's clock and cursor back so a replayed pad still fits; the game
-  itself never does.
+  grades on the cartridge's clock so a replayed pad still fits (tools/playthrough.py --clock feeds the port's SPC the
+  cartridge's stores; the earlier chained runner, build/_pt77/chain5.py CHAIN_CLOCK, local only, put the clock and the
+  cursor back by hand); the game itself never does.
 
 Everything else keeps the mandate above unchanged: the ROM + the oracle are the truth. The rule is not a license to
 invent anything that is not a read of the beam counters or a CPU-overrun frame.
@@ -174,8 +175,8 @@ invent anything that is not a read of the beam counters or a CPU-overrun frame.
   tools/fetch_saves.py` (public battery saves, verified by SHA-256) then `python tools/fixtures.py make all` (states from
   the ROM by recipes). A new check reads its states from a recipe (`tools/fixtures/`) or a public source
   (`tools/third_party_saves.json`), never a local capture: `tools/input_provenance.py` (check
-  `inputs-come-from-recipes-or-sources`) fails otherwise, and `tools/private_captures.json` (the owner's captures still
-  waiting for recipes, docs/ROADMAP.md 1.1) only shrinks. A run where those checks SKIP has not tested them.
+  `inputs-come-from-recipes-or-sources`) fails otherwise, and `tools/private_captures.json` (the owner's captures
+  waiting for recipes) is empty since 2026-10-23 and stays empty. A run where those checks SKIP has not tested them.
 - `docs/INFRA.md` = build/layout/oracle-workflow guide; `docs/DEBUG_SURFACE.md` = every `ct.exe` CLI mode + every debug env var.
 - `tools/ct.py` (+ `tools/ctlib/`) = the agent-facing scripted wrapper over the oracle harness.
 - **RE playbooks** (step-by-step, command-exact — follow them literally): `.claude/skills/`
