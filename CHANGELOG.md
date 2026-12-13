@@ -11,10 +11,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Options
+- "The display's" widescreen draws the objects in the field's extra lines too: a sprite crossing the view's top or
+  bottom edge goes on whole, and the people above and below the view are there (ROADMAP X13 R3).
 - "The display's" widescreen draws the field's extra lines: above and below the game's 224 the room's map goes on, the
   view held inside the room as the sides hold it. Past a room's top or bottom the lines show what the sides show past an
-  edge, or black (the new option "Past a room's top and bottom", `extra_lines_past_edge`). Objects there, the per-line
-  effects, the fights, the world map and the menus come next (ROADMAP X13, R3-R6).
+  edge, or black (the new option "Past a room's top and bottom", `extra_lines_past_edge`). The per-line effects, the
+  fights, the world map and the menus come next (ROADMAP X13, R4-R6).
 
 ### Tools
 - A crash report: if Belthasar crashes, it writes `ct_crash.txt` in its folder (the version's path, the game data's

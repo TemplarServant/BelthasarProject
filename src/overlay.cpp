@@ -188,7 +188,7 @@ extern "C" int CtOverlayFrame(void) {
         ImGui::SetTooltip("\"The display's\": the picture takes its size from the screen -- the largest whole factor that fits\n"
                           "224 lines, then as many columns AND lines as fill the screen at that factor (1080p: 4x, 480 x 270).\n"
                           "No border, every pixel square and whole. In the field the lines above and below the game's 224 show\n"
-                          "the room's map there (its objects not yet; menus, fights, the world map: black for now); the\n"
+                          "the room's map there and its objects (menus, fights, the world map: black for now); the\n"
                           "scale and aspect options above do not apply to it.\n\n"
                           "The field, the world map, battles, the title and the special sequences (the race, the gate) show\n"
                           "more picture at the sides; menus and boxes stay in the middle. Outside the original camera's\n"
