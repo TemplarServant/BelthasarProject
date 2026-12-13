@@ -2481,6 +2481,28 @@ int CtVmFadeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   return 1;
 }
 
+// 0xDD / 0xDE (C0/3B1B; C0/3B45 = `LDA #01 / STA $1E / BRA ->3B1B`) -- the unconditional location change: stage the
+// masked location word at $0100, the tile pair at $0102 and the arrival flags at $0104 (the reboot, C0/0066 `LDX $0100`,
+// reads them). Five bytes, no latch, no fade, SEC. 0xDF and 0xE1 (the LDA $4210 / BPL spin, then 3B91 LDX #06FF / TXS /
+// BRL ->0000) are not here. One body for the graded runner and the live VM (F11). field_op_e0_fadechange.md.
+int CtVmChangeLocNow(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  (void)rom; (void)romLen; (void)idx;
+  if (op != 0xDD && op != 0xDE) return 0;
+  if (op == 0xDE) r[0x011E] = 0x01;                                   // 3B45 LDA #01 / 3B47 STA $1E
+  int w1 = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);   // 3B1F
+  r[0x01D9] = (uint8_t)w1; r[0x01DA] = (uint8_t)(w1 >> 8);            // 3B23 STA $D9 (16-bit)
+  int loc = w1 & 0x01FF;                                              // 3B25 AND #01FF -- nine bits
+  r[0x0100] = (uint8_t)loc; r[0x0101] = (uint8_t)(loc >> 8);          // 3B28 STA $00 (16-bit)
+  int w2 = script[(ip + 3) & 0xFFFF] | (script[(ip + 4) & 0xFFFF] << 8);   // 3B2C
+  r[0x0102] = (uint8_t)w2; r[0x0103] = (uint8_t)(w2 >> 8);            // 3B30 STA $02 (16-bit)
+  int hb = r[0x01DA];                                                 // 3B34 LDA $DA
+  r[0x0104] = (uint8_t)((hb >> 1) & 0x0F);                            // 3B36 LSR / 3B37 AND #0F
+  r[0x0104] = (uint8_t)(r[0x0104] | (hb & 0x80));                     // 3B3F TSB $04
+  out->ip = (ip + 5) & 0xFFFF; out->carry = 1; out->ok = 1;           // 3B41 INX / INX / 3B43 SEC
+  return 1;
+}
+
 // 0xD8 (C0/3A83) -- the battle request, a rendezvous on $0117 / $0118 bit 0. Three bytes, always CLC: a request in
 // flight parks (3A87 -> 3AAA); the ack (raised at C0/18BF / 18D4) is consumed (3AAF TRB $18) and the IP steps over the
 // op (3AB1-3AB5); otherwise 3A8F issues -- the two operands into $2989 / $2A1F, ORA #21 into $0117 (bit 0 battle, bit 5
@@ -4458,22 +4480,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         r[0x0118] = (uint8_t)(r[0x0118] & ~0x40);                     // 376F TRB $18 -- A is still
         h.ip = ip; h.carry = 0; h.ok = 1; break;                      //   $40; TSB does not alter it
       }
-      case 0xDD: case 0xDE: {
-        // C0/3B1B (0xDD) and C0/3B45 (0xDE): stage a location change; 0xDE is 0xDD with LDA #01 / STA $1E in front. Five
-        // bytes. 0xDF and 0xE1 (the LDA $4210 / BPL spin, then 3B91 LDX #06FF / TXS / BRL ->0000) have no case here:
-        // they trap. field_op_e0_fadechange.md.
-        if (op == 0xDE) r[0x011E] = 0x01;                             // 3B45 LDA #01 / 3B47 STA $1E
-        int w1 = r[0x12001 + ((ip + 1) & 0xFFFF)] | (r[0x12001 + ((ip + 2) & 0xFFFF)] << 8);  // 3B1F
-        r[0x01D9] = (uint8_t)w1; r[0x01DA] = (uint8_t)(w1 >> 8);      // 3B23 STA $D9 (16-bit)
-        int loc = w1 & 0x01FF;                                        // 3B25 AND #01FF -- nine bits
-        r[0x0100] = (uint8_t)loc; r[0x0101] = (uint8_t)(loc >> 8);    // 3B28 STA $00 (16-bit)
-        int w2 = r[0x12001 + ((ip + 3) & 0xFFFF)] | (r[0x12001 + ((ip + 4) & 0xFFFF)] << 8);  // 3B2C
-        r[0x0102] = (uint8_t)w2; r[0x0103] = (uint8_t)(w2 >> 8);      // 3B30 STA $02 (16-bit)
-        int hb = r[0x01DA];                                           // 3B34 LDA $DA
-        r[0x0104] = (uint8_t)((hb >> 1) & 0x0F);                      // 3B36 LSR / 3B37 AND #0F
-        r[0x0104] = (uint8_t)(r[0x0104] | (hb & 0x80));               // 3B3F TSB $04
-        h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break;       // 3B41 INX / INX / 3B43 SEC
-      }
+      case 0xDD: case 0xDE:
+        CtVmChangeLocNow(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x30: case 0x31: case 0x34: case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
       case 0x3B: case 0x3C: case 0x3F: case 0x40: case 0x41: case 0x42: case 0x43: case 0x44:
       case 0x47:
