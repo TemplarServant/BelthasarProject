@@ -50208,6 +50208,39 @@
       ]
     },
     {
+      "name": "wide-battle-fx-enemy-5c-shake-moves-the-sides",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "enemy",
+        "5C"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py"
+      ],
+      "expect": [
+        "wide-fx: enemy 5C: 676 frames, 5 action(s) 11, worst excess 10 at f1394 (seam 95), frames with excess >= 40: 0"
+      ],
+      "pin": [
+        "^wide-fx: enemy 5C: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): enemy 5C's attack 11 shakes the screen for 629 frames and the sides shake with the view (no seam at column 255/256)",
+      "notes": "2026-12-13 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate). The row shakes surveyed: of the 210 enemy ids that act in the forest's fight, 30 arm the screen shake (CT_BATTLE_SHAKETRACE: $CCB0 or $CCB8 non-zero; 5C and 62 the longest, 629 / 620 frames), and every frame of each was graded by the enemy survey: worst excess 30, none at 40. Enemy 5C's attack 11 is pinned: with the sides' rows not taking the shake (field.c bwD zeroed) its worst excess goes 10 -> 34 (seam 95 -> 110).",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "        bwD[y * 2] = arenaD[src * 4]; bwD[y * 2 + 1] = arenaD[src * 4 + 1];\n",
+          "replace": "        bwD[y * 2] = 0; bwD[y * 2 + 1] = 0;\n",
+          "why": "The sides do not shake: enemy 5C's worst excess goes 10 -> 34 (seam 110)."
+        }
+      ]
+    },
+    {
       "name": "wide-attract-087-zombor-side-hold-and-shake-margin",
       "tier": "full",
       "argv": [
@@ -52879,7 +52912,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 683 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 684 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
