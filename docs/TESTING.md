@@ -509,6 +509,10 @@ line, never to bless a shifted line. Dossier: `disasm/notes/battle_results_text_
   and from attack-A's single swipe (7 cycles over the 49f rear-up window). fnv32 canary; re-pin
   via `--pin` after re-verifying the flurry render intent.
 
+- **battle-animeng-gather-up-rearup-vs-cartridge-vram** (`python tools/animeng_gather_cmp.py`) — the pose engine's
+  gather of GATO's assembly 0x11 (the up rear-up) against the cartridge's OBJ tiles 0x68-0x9F, read from the VRAM of the
+  recipe `battle_gato_press_action` run to that pose's dwell: 56/56. It took the place of the comparison the build made
+  against the captured `battle_gato_atkfaces.h` (ROADMAP D7), which is gone.
 - **field-battle-animeng-idle-gather** (`Belthasar.exe` + `CT_ANIMENG_SELFCHECK=1`) — the ANIM-ENGINE
   STAGE 1 acceptance (`battle_anim_engine.md` §B.1 STEP-4). The strongest engine regression + the ONLY
   non-canary battle pin of the stage: the actual `ctAnimengGather` C code, fed the baked E3 cell-words

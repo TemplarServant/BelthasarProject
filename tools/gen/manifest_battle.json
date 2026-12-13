@@ -58,13 +58,6 @@
       "proof_doc": "Made from the recipe since 2026-10-11. Against the old bake from saves/battle_re/gato_press_action.state every keyframe, tile sheet and trajectory is the same; ctBattleAnimPal rows pal2/pal3/pal4 colours 1-12 and pal7 colours 0 and 2-12 changed (the field leftovers of battle_stance.h, the cartridge's CGRAM on the recipe state). The engine reads rows 1/5/6 (GATO, Crono, Marle) and, for the status icons (field.c battleStatusIconRender), rows 2/3 -- the palettes of the CC/F6D4 records -- whose tiles (D1/3900) use colours 0/13/14/15 only, the same on both; rows 4 and 7 have no reader."
     },
     {
-      "out": ["src/data/battle_gato_atkfaces.h"],
-      "cmd": ["tools/gen/battle_gato_atkfaces.py"],
-      "recipes": ["battle_gato_press_action"],
-      "status": "power-on",
-      "proof_doc": "Made from the recipe since 2026-10-11. The UP rear-up is baked at f185, the middle of the recipe's dwell f175-f194 (the capture's f195 is already the next frame of GATO's stream on the recipe: the capture's lag frames had put its dwell later). GATO's tiles 0x68-0x9F of every pose and every cell are then the capture's, so field.c's animengcheck-atk (the gather of the ROM's assembly 0x11 against ctGatoAtkTiles0 over 0x68-0x9F) stays 56/56. What changed is Crono's tiles, the frame of his own stream where the poke puts him: 0x0A/0x0B/0x0E/0x1A/0x1B in the UP sheet and 0x08/0x0B/0x0C/0x0F/0x18/0x1A/0x1B/0x1C/0x1E/0x1F in both LEFT sheets. Nothing reads them: ctGatoAtkTiles0 is read over 0x68-0x9F only, and ctGatoAtkTiles1-4, ctGatoAtkCell and ctGatoAtkFace have no reader in src/."
-    },
-    {
       "out": ["src/data/battle_hetake.h"],
       "cmd": ["tools/gen/battle_hetake.py"],
       "recipes": ["battle_forest_3hetake"],
