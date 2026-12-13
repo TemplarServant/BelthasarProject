@@ -15,16 +15,17 @@ the screen; CT_WIDESHOTS writes the picture as presented): once with `widescreen
     bottom lines" draws them: the V-IRQ's blank would cut a black band between the view and the lines below);
   - the extra lines: how many, how many of their pixels are black -- with the option `extra_lines_past_edge` at
     `sides` (the default) and at `black` -- and how many the objects drew there (R3: against a run with CT_TALL_NOOBJ,
-    the lines without them).
+    the lines without them) and how many the per-line effects changed there (R4: against a run with CT_TALL_NOFX).
 
 Cases: 5, the fair (a room taller than the picture, the camera inside it: the view centred, the map above and below);
 8, Taban's Telepod square (a room 224 lines tall: held at its middle, black bands past its top and bottom); 6, Gato's
 square at the fair (the camera near the room's top: the view held to row 8); 112, a cliffside forest (BG3's water
-going on); 28, the skywalk (its sky a background past the edge). DISPLAY_TALL_DUMP=<dir> writes the pictures as PNG.
+going on); 28, the skywalk (its sky a background past the edge); 423 and 246, rooms taller than the picture with BG3 scrolled a line
+at a time (R4: the extra lines take the scroll of the nearest line, the wave goes on). DISPLAY_TALL_DUMP=<dir> writes the pictures as PNG.
 
 Prints, per case:
     display-tall: <case> <W>x<H>: the view from row <vy>, its lines 0-210 == the 256 picture (<d> px differ);
-                  its lines 211-223 <l> black px; extra <n> lines, <b> black px, objects <o> px | past the edge black: <b2> black px
+                  its lines 211-223 <l> black px; extra <n> lines, <b> black px, objects <o> px, effects <e> px | past the edge black: <b2> black px
 """
 import os, struct, subprocess, sys, tempfile
 import numpy as np
@@ -41,6 +42,8 @@ CASES = {
     '6': (['--scene', '6'], 150),                       # a room as wide as its map
     '112': (['--scene', '112'], 150),
     '28': (['--scene', '28'], 150),                     # the skywalk: a sky that goes on past the room's edge
+    '423': (['--scene', '423'], 150),                   # BG3 scrolled a line at a time, a tall room (R4)
+    '246': (['--scene', '246'], 150),                   # (the same)
 }
 
 
@@ -74,7 +77,8 @@ def one(case, tmp):
     tallB = run(args, at, ini(tmp, 'b', 'display', 'black'), tmp, 'b' + case)
     base = run(args, at, ini(tmp, 'o', 'off', 'sides'), tmp, 'o' + case)
     bare = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 'n' + case, {'CT_TALL_NOOBJ': '1'})
-    if tall is None or base is None or tallB is None or bare is None:
+    nofx = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 'e' + case, {'CT_TALL_NOFX': '1'})
+    if tall is None or base is None or tallB is None or bare is None or nofx is None:
         return 'display-tall: %s: a picture is missing' % case
     H, W = tall.shape[:2]
     best = None
@@ -99,12 +103,13 @@ def one(case, tmp):
     extB = tallB[rows] if rows else ext
     low = int((~tall[vy + 211:vy + 224].any(2)).sum())
     objs = int((tall[rows] != bare[rows]).any(2).sum()) if rows else 0   # (what the objects drew there)  # (the view's lines 211-223: drawn, not the V-IRQ's blank)
+    fx = int((tall[rows] != nofx[rows]).any(2).sum()) if rows else 0     # (what the per-line effects changed there)
     black = int((~ext.any(2)).sum())
     blackB = int((~extB.any(2)).sum())
     where = '' if x0 == (W - 256) // 2 else ' (the view at column %d)' % x0
     return ('display-tall: %s %dx%d: the view from row %d%s, its lines 0-210 == the 256 picture (%d px differ); '
-            'its lines 211-223 %d black px; extra %d lines, %d black px, objects %d px | past the edge black: %d black px'
-            % (case, W, H, vy, where, d, low, len(rows), black, objs, blackB))
+            'its lines 211-223 %d black px; extra %d lines, %d black px, objects %d px, effects %d px | past the edge black: '
+            '%d black px' % (case, W, H, vy, where, d, low, len(rows), black, objs, fx, blackB))
 
 
 def main():

@@ -186,7 +186,7 @@ tooltip what it changes.
 | X6 | **The overworld's frames between flatten sprite layers** (#48): a sprite moving off another uncovers the map, not the sprite under it. The field already keeps every sprite's pixels. | Fix if reported. | `src/motion.c` | S |
 | X7 | **Zero-latency frames between** (#49): extrapolation instead of interpolation. | Skipped on purpose: extrapolation overshoots. Only if the owner asks. | `src/motion.c` | M |
 | X12 | **Objects that pop in the sides** (#50): scripts that show, hide or place an object just past the 256 columns, where the SNES never let it be seen (070's bird). `CT_WIDEPOP=1` lists them ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)). | Open: the owner's call on the approach. A picture-only version for 070, 087 and 091 was built and reverted (06cf078, the owner's decision 2026-10-29: for later). | `sidePlay` in `src/field.c` | M |
-| X13 | **The picture at any resolution** (#51): a picture whose size in SNES pixels follows the display, at an exact integer scale with no border. | R0 done (2026-11-06), R1's first step done (2026-12-12), R2 and R3 done (2026-12-13); R4-R6 open. The plan: [below](#the-picture-at-any-resolution-x13). | `hostDstRect`, `hostWideW` in `src/field.c`; `CAMH` in `src/field_canvas.h`; [WIDESCREEN.md](WIDESCREEN.md) | XL |
+| X13 | **The picture at any resolution** (#51): a picture whose size in SNES pixels follows the display, at an exact integer scale with no border. | R0 done (2026-11-06), R1's first step done (2026-12-12), R2-R4 done (2026-12-13); R5-R6 open. The plan: [below](#the-picture-at-any-resolution-x13). | `hostDstRect`, `hostWideW` in `src/field.c`; `CAMH` in `src/field_canvas.h`; [WIDESCREEN.md](WIDESCREEN.md) | XL |
 | X14 | **Follow the screen's refresh** (#69): judder at 60 Hz when the screen is a little off 60 Hz. | The mod is in (2026-12-12, opt-in): with VSync on a screen within 1.25% of 60 Hz, one game frame per refresh, the sound resampled. Measured on a model of a VSync'd screen. **Open:** a real display and sound device; whether it is the reporter's judder (a `CT_PACE_LOG` from their machine tells); screens of 120 Hz and up. | `hostDisplaySync` in `src/field.c`, [host_display_sync.md](../disasm/notes/host_display_sync.md), `tools/pace_judder.py` | S |
 
 Closed:
@@ -237,7 +237,7 @@ rule of the mandate: everything past it is a mod's, drawn by the same rules the 
   window (C0/A88D's view and band); one it draws shows the view's frame, one seen only in the extra lines is drawn
   picture-only with its own playback (`tallPlay`, as the sides' `sidePlay`). Objects that pop in or out just past the view (X12) do so
   vertically.
-- **R4, the per-line effects** (#55). The tables the SNES applies line by line hold 224 entries: the windows and the iris
+- **R4, the per-line effects** (#55) -- done 2026-12-13 (WIDESCREEN.md, "The field's extra lines"; the check's `effects` count). The tables the SNES applies line by line hold 224 entries: the windows and the iris
   (channel 5), the wipes, the wave on channel 3, the colour gradients, the fights' per-line records. Each needs a rule for
   the lines past 224 -- the nearest line's entry, as the sides take the nearest column's -- checked per effect, like X5.
 - **R5, the boxes and the HUD** (#56). The dialogue window, the fights' HUD strip and message window placed in proportion

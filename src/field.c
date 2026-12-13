@@ -978,6 +978,7 @@ int g_motViewX;                           // the 256-wide view's left in this fr
 // rest draw on, as always. g_fw / g_fx are the picture being composed: its width and the view's left (256 / 0 outside
 // the compositor, and always without the option).
 #define FIELD_WMAX CT_MOT_W
+#define CT_TALL_HMAX 448                         // the display's picture's lines at most (hostDisplayPic: under 2 x 224)
 static int g_fw = CAMW, g_fx = 0;
 static uint8_t g_wfb[FIELD_WMAX * CAMH * 3];     // the wide picture (the compositor's target while it is wide)
 static uint8_t g_wide[FIELD_WMAX * CAMH * 3];    // the frame shown: the wide picture's sides around the finished view
@@ -1042,6 +1043,11 @@ static const uint8_t* g_hostLastUp; static int g_hostLastUpW, g_hostLastUpH;   /
 // the frame being presented (fieldTallRows), with the game's 224 lines from row g_tallVy. g_tallNext: the field drew one
 // for the picture it hands to hostPresentMot next; g_tallCur: the picture on the screen has one (hostPresentMot moves it).
 static uint8_t* g_tallPic; static size_t g_tallN; static int g_tallW, g_tallH, g_tallVy, g_tallNext, g_tallCur;
+static uint8_t g_tallPal[CT_MOT_W * 448];   // (per extra-line pixel: the OBJ palette on top, 0xFF = the map; the colour math)
+static uint8_t g_tallMap[CT_MOT_W * 448];   // (...and 1 where it is the room's map: the colour math's operand; 0 past an edge)
+// CT_TALL_NOFX (measurement): the extra lines without the per-line effects' rules (R4) -- the windows, the colour math,
+// BG3's line scroll run over them -- for tools/display_tall_cmp.py's count of what they change.
+static int tallNoFx(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOFX") ? 1 : 0; return v; }
 // The game's 224 lines (at the internal scale h / 224) in the picture's own height (hostPicH): the field's extra lines
 // around them where it drew them (g_tallCur: from row g_tallVy, each line k times), else centred with black above and
 // below (the menus, the fights, the world map: R5-R6). The picture itself when the height is the game's.
@@ -1548,6 +1554,9 @@ static int g_bgWinOn = 0;
 // layers off).
 static int g_bgWinMask = 0;
 static uint8_t* g_bgWinPic = NULL; static uint8_t* g_bgWinPrio = NULL; static int g_bgWinPicW, g_bgWinPicH;
+// (the extra lines of the display's picture, a mod -- fieldTallRows: the compose window 1 shows inside it, whichever layers
+//  it takes; this frame's, owned here when g_bgWinPic does not keep it)
+static uint8_t* g_tallWinOwn = NULL; static const uint8_t* g_tallWinPic = NULL;
 // ...and inside it the layer each pixel is with BG1 and BG2 gone -- BG3, or 0 for the backdrop -- for the colour math
 // (fieldColWindowApply: the backdrop is in the math only with CGADSUB bit 5). disasm/notes/field_iris_window.md.
 static uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; static int g_bgWinLayOn;
@@ -6711,6 +6720,7 @@ static void fieldPlayScriptFrame(FieldMain* fm);
 static void fieldDebugSaveKeys(FieldMain* fm);
 static void fieldWideSides(FieldMain* fm);
 static int fieldTallOn(const FieldMain* fm);
+static int fieldTallViewY(const Field* f, int H, int camy);
 static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w);
 static void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows);
 static void fieldSelftestEnd(FieldMain* fm);
@@ -8480,6 +8490,7 @@ int main(int argc, char** argv) {
     fieldHdmaTmRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL);   // the box text's BG3 lines (drawTbSlots)
     g_bgWinLayOn = 0;
     free(g_bgWinPic); free(g_bgWinPrio); g_bgWinPic = g_bgWinPrio = NULL;
+    free(g_tallWinOwn); g_tallWinOwn = NULL; g_tallWinPic = NULL;
     free(g_bg3WinPicCov); g_bg3WinPicCov = NULL;
     fieldBgWindowFrame(fm);   // the BG1/BG2 window's picture.
     // ...and window 1 on BG3 (fieldBg3WindowRows): the masked pixels are the compose without BG3, kept for the sprites'
@@ -9344,7 +9355,8 @@ static void fieldBgWindowFrame(FieldMain* fm) {
           memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);
           if (c3 && y < CAMH && x < FIELD_WMAX) { g_bgWinLay[(size_t)y * g_fw + x] = c3[bi]; g_bgWinLayOn = 1; }
           CtMotTag(fm->mot, x, y, CT_MOT_BG3); }   // (BG1 and BG2 windowed off: BG3 or the backdrop)
-    if (part && b3 && bw == fm->f.W && bh == fm->f.H) { g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; }
+    if (part && b3 && bw == fm->f.W && bh == fm->f.H) { g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; g_tallWinPic = b3; }
+    else if (b3 && bw == fm->f.W && bh == fm->f.H && fieldTallOn(fm)) { g_tallWinOwn = b3; g_tallWinPic = b3; free(p3); }
     else { free(b3); free(p3); }
     free(c3);
   }
@@ -9363,7 +9375,7 @@ static void fieldBg3WindowFrame(FieldMain* fm) {
           memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);
           if (c3) { g_bgWinLay[(size_t)y * g_fw + x] = c3[bi]; g_bgWinLayOn = 1; }
         }
-      g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; g_bg3WinPicCov = c3; c3 = NULL;
+      g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; g_bg3WinPicCov = c3; c3 = NULL; g_tallWinPic = b3;
     } else { free(b3); free(p3); g_bg3WinOn = 0; }
     free(c3);
   }
@@ -15858,7 +15870,14 @@ static void fieldBattleDriftFrame(FieldMain* fm) {
     }
   }
   fm->layerMoved = CtFieldSceneSetLayerOffsets(fm->f.sd, o2x, o2y, o3x, o3y, pg[0x1D35]);
-  if (CtFieldSceneSetBg3Rows(fm->f.sd, g_bg3RowOn ? g_bg3RowDx : NULL, g_bg3RowOn ? CAMH : 0, g_bg3RowY0)) fm->layerMoved = 1;
+  // (the display's taller picture, a mod: its extra lines take the nearest line's scroll -- R4 -- so the table runs over
+  //  them too, from the line above the view's first; the view's own lines are the same)
+  { static int16_t tallDx[CT_TALL_HMAX]; const int H = hostPicH();
+    if (g_bg3RowOn && fieldTallOn(fm) && H > CAMH && H <= CT_TALL_HMAX && !tallNoFx()) {
+      const int vy = fieldTallViewY(&fm->f, H, fm->camy);
+      for (int r = 0; r < H; r++) { int q = r - vy; tallDx[r] = g_bg3RowDx[q < 0 ? 0 : q >= CAMH ? CAMH - 1 : q]; }
+      if (CtFieldSceneSetBg3Rows(fm->f.sd, tallDx, H, g_bg3RowY0 - vy)) fm->layerMoved = 1;
+    } else if (CtFieldSceneSetBg3Rows(fm->f.sd, g_bg3RowOn ? g_bg3RowDx : NULL, g_bg3RowOn ? CAMH : 0, g_bg3RowY0)) fm->layerMoved = 1; }
   // BG2's scroll is HDMA channel 2's (FD/C1EE: DMAP 43 on $210F, the table $7F:102E or $7F:12E6 by `$0153`). With
   // `$1DFD` set (C0/21E1's entry 0C alone, C0/2675) FD/C2C1 gives it the window wave's runs and each line has its own
   // scroll (scene.c CtFieldSceneSetBg2Lines): picture row r shows the table's line r, the tilemap's line VOFS + 1 + r.
@@ -16148,8 +16167,10 @@ static void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
   }
   if (!n) return;
   const int fw0 = g_fw; CtMotFrame* mot0 = g_mot; uint8_t* palMask0 = g_bObjPalMask;
-  const int subOn0 = g_objSubOn, noScr0 = g_objNoScreen;
-  g_fw = w; g_mot = NULL; g_bObjPalMask = NULL; g_objSubOn = 0; g_objNoScreen = 0;
+  const int subOn0 = g_objSubOn, noScr0 = g_objNoScreen, win0 = g_bgWinOn, win30 = g_bg3WinOn;
+  uint8_t* const pal = g_tallPal + (size_t)top * w;   // (the band's rows of the palette record)
+  g_fw = w; g_mot = NULL; g_bObjPalMask = pal; g_objSubOn = 0; g_objNoScreen = 0;
+  g_bgWinOn = 0; g_bg3WinOn = 0;                     // (the windows' lines are the view's: the band's map took its nearest)
   int lw = 0, lh = 0; const uint8_t* ml = NULL; const uint8_t* sl = NULL;
   const uint8_t* lc = fm->f.sd ? CtFieldSceneCoverage(fm->f.sd, &lw, &lh) : NULL;
   if (!(lc && lw == fm->f.W && lh == fm->f.H && CtFieldSceneObjLevels(fm->f.sd, &ml, &sl))) ml = NULL;
@@ -16170,6 +16191,7 @@ static void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
                drawn, shadow, &st);
   }
   g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0; g_objNoScreen = noScr0;
+  g_bgWinOn = win0; g_bg3WinOn = win30;
   int wm0, wm1; fieldWideMask(&fm->f, w, &wm0, &wm1);
   for (int y = 0; y < rows; y++)                     // the foreground pass over the sprites, then the band back
     for (int x = 0; x < w; x++) {
@@ -16179,7 +16201,7 @@ static void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
       if (uy < fm->f.my0 || uy >= fm->f.my1) continue;   // (past the room's edge: no map there)
       if (wm0 > -(1 << 29) && (ux < wm0 || ux >= wm1)) continue;
       const size_t bo = fieldBaseAt(&fm->f, ux, uy);
-      if ((fm->f.prio[bo] && !front[i]) || (ml && ml[bo] == 4)) memcpy(band + i * 3, fm->f.base + bo * 3, 3);
+      if ((fm->f.prio[bo] && !front[i]) || (ml && ml[bo] == 4)) { memcpy(band + i * 3, fm->f.base + bo * 3, 3); pal[i] = 0xFF; }
     }
   memcpy(g_tallPic + (size_t)top * w * 3, band, (size_t)w * rows * 3);
 }
@@ -16188,9 +16210,10 @@ static void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
 // (fieldTallSprites);
 // past the room's left or right edge what the sides show there (fieldWideSides: a background going on, the Steam
 // margins, else black); past its top or bottom the same rule, or black (settings.h tallEdgeBlack). Under the frame's
-// brightness, and the wipe's curtain on the nearest line's columns (the rule the sides' columns take). A frame with a
-// per-line effect on (the iris, the colour window, BG3's line scroll) has black extra lines until R4 gives each its rule.
-// Returns 1 when the lines were drawn (the frame's g_tallNext).
+// brightness. The per-line effects (R4) take the nearest line's entry, as the sides take the nearest column's: window 1
+// on BG1/BG2 (the iris) or on BG3 -- inside it the compose without those layers, g_tallWinPic --, the colour window's
+// math, the wipe's curtain (its columns scaled to the width, as fieldWideAssemble does), BG3's line scroll (the bake's
+// rows run over the extra lines, fieldPictureFrame). Returns 1 when the lines were drawn (the frame's g_tallNext).
 static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
   const int H = hostPicH();
   if (H <= CAMH || w > FIELD_WMAX || !fm->f.base || !fm->f.sd || !fm->mot || fm->f.W <= 0 || fm->f.H <= 0) return 0;
@@ -16202,7 +16225,7 @@ static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
   g_tallW = w; g_tallH = H; g_tallVy = vy;
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
   const int bright = fm->motBright;
-  const int lineFx = g_bgWinOn || g_colWinOn || g_bg3RowOn;
+  const int winOn = (g_bgWinOn || g_bg3WinOn) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
   int wm0, wm1; fieldWideMask(&fm->f, w, &wm0, &wm1);
   const int wrapX = wm0 < -(1 << 29), wrapY = fm->f.my1 - fm->f.my0 > fm->f.H;
   const FieldWideExtPic* wext = w > CAMW ? fieldWideExtPic(&fm->f) : NULL;
@@ -16217,12 +16240,15 @@ static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
   for (int r = 0; r < H; r++) {
     if (r == vy) { r += CAMH - 1; continue; }
     uint8_t* o = g_tallPic + (size_t)r * w * 3;
-    if (bright <= 0 || lineFx) { memset(o, 0, (size_t)w * 3); continue; }
-    const int uy = cy + r - vy, inY = wrapY || (uy >= fm->f.my0 && uy < fm->f.my1);
+    memset(g_tallPal + (size_t)r * w, 0xFF, (size_t)w);
+    memset(g_tallMap + (size_t)r * w, 0, (size_t)w);
+    if (bright <= 0) { memset(o, 0, (size_t)w * 3); continue; }
+    const int uy = cy + r - vy, inY = wrapY || (uy >= fm->f.my0 && uy < fm->f.my1), ny = r < vy ? 0 : CAMH - 1;
     for (int x = 0; x < w; x++) {
       const int ux = cx + x, inX = wrapX || (ux >= wm0 && ux < wm1);
       uint8_t* d = o + (size_t)x * 3;
-      if (inX && inY) { memcpy(d, fm->f.base + fieldBaseAt(&fm->f, ux, uy) * 3, 3); }
+      if (inX && inY) { const size_t bo = fieldBaseAt(&fm->f, ux, uy); g_tallMap[(size_t)r * w + x] = 1;
+                        memcpy(d, (winOn && bgWinIn(x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }
       else {
         const int dS = !inY ? detV : ux < wm0 ? detL : detR;
         uint8_t ext[3]; int el = 0;
@@ -16235,14 +16261,32 @@ static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
     }
   }
   static int noObj = -1; if (noObj < 0) noObj = getenv("CT_TALL_NOOBJ") ? 1 : 0;   // (measurement: the lines without them)
-  if (!lineFx && bright > 0 && !noObj) {            // the objects over them (R3), before the brightness
+  if (bright > 0 && !noObj) {                       // the objects over them (R3), before the brightness
     fieldTallSprites(fm, w, vy, 0, vy);
     fieldTallSprites(fm, w, vy, vy + CAMH, H - vy - CAMH);
+  }
+  int cvW = 0, cvH = 0; const uint8_t* cvs = fieldColPassOn() ? CtFieldSceneCoverage(fm->f.sd, &cvW, &cvH) : NULL;
+  if (cvs && cvW > 0 && cvH > 0 && bright > 0 && !tallNoFx()) {   // the colour math, a line at a time on its nearest
+                                                    //   line's window, on the map's pixels and the objects over them
+    const int16_t l0 = g_colWinL[0], r0 = g_colWinR[0]; const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn, fw0 = g_fw;
+    g_objSubOn = 0; g_bgWinLayOn = 0; g_fw = w;
+    for (int r = 0; r < H; r++) {
+      if (r == vy) { r += CAMH - 1; continue; }
+      const int ny = r < vy ? 0 : CAMH - 1;
+      g_colWinL[0] = g_colWinL[ny]; g_colWinR[0] = g_colWinR[ny];
+      static uint8_t keep[CT_MOT_W * 3]; uint8_t* row = g_tallPic + (size_t)r * w * 3;
+      memcpy(keep, row, (size_t)w * 3);
+      fieldColWindowApply(row, w, 1, g_tallPal + (size_t)r * w, cvs, cvW, cvH, cx, cy + r - vy, fm->f.sd);
+      for (int x = 0; x < w; x++)                    // (past an edge: no map, so none of its math)
+        if (!g_tallMap[(size_t)r * w + x] && g_tallPal[(size_t)r * w + x] == 0xFF) memcpy(row + (size_t)x * 3, keep + (size_t)x * 3, 3);
+      g_colWinL[0] = l0; g_colWinR[0] = r0;
+    }
+    g_objSubOn = subOn0; g_bgWinLayOn = layOn0; g_fw = fw0;
   }
   for (int r = 0; r < H; r++) {
     if (r == vy) { r += CAMH - 1; continue; }
     uint8_t* o = g_tallPic + (size_t)r * w * 3;
-    if (bright <= 0 || lineFx) continue;
+    if (bright <= 0) continue;
     if (bright < 15) for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(o[i] * bright / 15);
     const int ny = r < vy ? 0 : CAMH - 1;           // (the wipe: its nearest line's window, across the width)
     if (g_wipeOn[ny]) {
