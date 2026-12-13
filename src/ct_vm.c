@@ -1033,7 +1033,7 @@ static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHR
       || CtVmObjBranchFamily(r, gRomImg, n, S, ip, X, h) || CtVmPadBranchFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmCaptionFamily(r, gRomImg, n, S, ip, X, h) || CtVmPalOp33(r, gRomImg, n, S, ip, X, h)
       || CtVmRandOp7F(r, gRomImg, n, S, ip, X, h) || CtVmScrollFamily(r, gRomImg, n, S, ip, X, h)
-      || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h);
+      || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h) || CtVmWramOpFamily(r, gRomImg, n, S, ip, X, h);
 }
 // Two shared bodies that have C mirrors here, so each runner calls these instead of vmSharedOp.
 // 0x89/0x8A (C0/4B49 / 4B58): move.c's CtVmSpeedFamily writes $1A00,X; this runner's mover reads the C copy
@@ -1135,7 +1135,6 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       if (!present) nxt = addr + 2 + B[addr + 2];        // absent -> jump; present falls through (addr+3)
       CtVmC2Epilogue(mem->s, gRomImg, (int)gRomImgLen);  // C2/834D after the leaf, as step()'s arm runs it
     }
-    else if (op == 0x4F) w8(mem, LOC + B[addr + 2] * 2, B[addr + 1]);
     // The local INC/DEC/SET 0x71-0x77 (C0/6C69..6CF0) through move.c's CtVmLocalIncFamily, as step() does.
     else if (op == 0x71 || op == 0x72 || op == 0x73 || op == 0x75 || op == 0x76 || op == 0x77) {
       int ni = addr + hdr; CtVmLocalIncFamily(mem->s, B - hdr, addr + hdr, &ni);
@@ -1156,8 +1155,6 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       int ni = addr + hdr;
       CtVmLocalArithFamily(mem->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, &ni);
     }
-    else if (op == 0x65) { int li = B[addr + 2], bit = B[addr + 1]; if (bit & 0x80) li += 0x100; w8(mem, GLB + li, r8(mem, GLB + li) | (1 << (bit & 7))); }
-    else if (op == 0x66) { int li = B[addr + 2], bit = B[addr + 1]; if (bit & 0x80) li += 0x100; w8(mem, GLB + li, r8(mem, GLB + li) & ~(1 << (bit & 7))); }
     else if ((ps = pcSprite(op)) >= 0) { a->sprite = ps; a->defined = 1; a->solid = 1;
       // $1100,X via the PC slot match C0/426A: char id ps vs the active party $7E2980/81/82
       // -> slot0 = 0 (the lead, AAFD smooth), slot1 = 1, slot2 = 2, not in the party = 0x80.
@@ -1605,16 +1602,11 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
     }
     return;
   }
-  if (op == 0x4F) w8(m, LOC + B[addr + 2] * 2, B[addr + 1]);
-  // Memory-init ops (scene 0's bootstrap among their users). 0x48/0x49 (C0/6792/67C7) and 0x4A-0x4D
-  // (C0/67D7..6829) are not here: step() hands them to move.c's CtVmReadPtrFamily / CtVmPokeFamily.
-  else if (op == 0x4E) {                           // MemCopyLiteral (MVN): copy lenword-2 literal bytes
-    uint32_t dst = (uint32_t)B[addr + 1] | ((uint32_t)B[addr + 2] << 8) | ((uint32_t)B[addr + 3] << 16);
-    int cnt = (B[addr + 4] | (B[addr + 5] << 8)) - 2;       // source = body[addr+6..]; dest e.g. $7E2980 party
-    for (int k = 0; k < cnt; k++) w8(m, dst + (uint32_t)k, B[addr + 6 + k]);
-  }
+  // 0x4E / 0x4F / 0x65 / 0x66 (the blob copy, local = immediate, the flag page's bits) are not here: step() and the init
+  // pass run move.c's CtVmWramOpFamily through vmSharedOp (F11). 0x48/0x49 (C0/6792/67C7) and 0x4A-0x4D (C0/67D7..6829)
+  // are not here either: step() hands them to move.c's CtVmReadPtrFamily / CtVmPokeFamily.
   // Ops 0x89/0x8A set $1A00 (the fair race's speeds come from these, driven by op 0x7F's random draws).
-  else if (op == 0x89 || op == 0x8A) vmSpeedOp(m, a, &sc->mspd[obj], B, sc->header, addr, obj);   // C0/4B49 / 4B58
+  if (op == 0x89 || op == 0x8A) vmSpeedOp(m, a, &sc->mspd[obj], B, sc->header, addr, obj);   // C0/4B49 / 4B58
   // The local INC/DEC/SET 0x71-0x77 (C0/6C69..6CF0), 8- and 16-bit: move.c's CtVmLocalIncFamily.
   else if (op == 0x71 || op == 0x72 || op == 0x73 || op == 0x75 || op == 0x76 || op == 0x77) {
     int ni; CtVmLocalIncFamily(m->s, B - sc->header, addr + sc->header, &ni);
@@ -1622,8 +1614,6 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   else if (op == 0x5A) w8(m, GLB, B[addr + 1]);
   // The variable grid 0x50-0x59 and the local arithmetic 0x5B-0x6F (C0/6A1F..6C68, the rubber-band's 0x6F shift
   // included) are not here: step() hands them to move.c's CtVmVarFamily / CtVmLocalArithFamily.
-  else if (op == 0x65) { int li = B[addr + 2], bit = B[addr + 1]; if (bit & 0x80) li += 0x100; w8(m, GLB + li, r8(m, GLB + li) | (1 << (bit & 7))); }
-  else if (op == 0x66) { int li = B[addr + 2], bit = B[addr + 1]; if (bit & 0x80) li += 0x100; w8(m, GLB + li, r8(m, GLB + li) & ~(1 << (bit & 7))); }
   // C0/6299 `LDA $7F2001,X / LDX $6D / STA $1C80,X`: the whole operand byte. $1C80,X is the storage that
   // C0/5BA0 reads to gate the object-solid test; sc->coll/collMap are decoded copies.
   else if (op == 0x0D) { uint8_t v = B[addr + 1];
