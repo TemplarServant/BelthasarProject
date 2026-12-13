@@ -985,6 +985,7 @@ static void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x) {
 }
 
 static void vmSetFacing(Mem* m, CtVmActor* a, int obj, int fac);   // fwd: $1600,X + the C field (defined with the move family)
+static void vmFaceToOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj);   // fwd: ops 0xA8 / 0xA9
 // The shared bodies with no C mirror, one dispatch for both runners of this file (step() and the init pass runFunc);
 // each is move.c's body. The init runner C0/58ED dispatches through the same table C0/5D6E as the event runner and
 // ignores the carry (disasm/notes/live_vm_op_gaps.md). `B` is the body, `hdr` its header length; returns 1 if the op was
@@ -1179,21 +1180,7 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
     else if (op == 0x0D || op == 0x0E) vmObjByteOp(mem, a, B, hdr, addr, obj);   // C0/6295 / 62A4 (see vmObjByteOp)
     // 0x21 / 0x22 (GetObjCoords, C0/65AA / 65EB) and 0x2D (C0/66A5) are move.c's CtVmObjQueryFamily / CtVmPadBranchFamily,
     // through vmSharedOp above.
-    else if (op == 0xA8 || op == 0xA9) {               // face toward object / PC (C0/55A0/5605)
-      // The ROM's body, as step() runs it. One decline only, the target's `$1100,X` bit 7 (55A9 `LDA $1100,X / BMI
-      // ->5600`); no test that either object has been placed: the heading comes from the tile bytes `$1801/$1881` as they
-      // stand, through C0/ABA2 and 55F0 `LDA $F700,X / STA $1600,X / STZ $1601,X`. field_tick.md.
-      int off = (op == 0xA8) ? B[addr + 1] : vmSlotTarget(mem, op, B[addr + 1]);   // 55A4-55A8 / 5609-5610
-      if (!(r8(mem, 0x7E1100 + (uint32_t)off) & 0x80)) {
-        uint32_t T = (uint32_t)off, S = (uint32_t)obj * 2;
-        int f2 = r8(mem, 0x7E1801 + T), f3 = r8(mem, 0x7E1881 + T), f0 = r8(mem, 0x7E1801 + S), f1 = r8(mem, 0x7E1881 + S);
-        if (f1 == f3 && f0 == f2) {
-          f0 = r8(mem, 0x7E1800 + S); f1 = r8(mem, 0x7E1880 + S); f2 = r8(mem, 0x7E1800 + T); f3 = r8(mem, 0x7E1880 + T);
-        }
-        vmSetFacing(mem, a, obj, mvTables()[0x400 + mvAngle(f2 - f0, f3 - f1)]);
-        w8(mem, 0x7E1601 + S, 0);
-      }
-    }
+    else if (op == 0xA8 || op == 0xA9) vmFaceToOp(mem, a, B, hdr, addr, obj);   // face toward object / PC (C0/55A0/5605)
     // Op 0xE3, C0/3C05 `LDA $7F2001,X / STA $1F` (D = $0100): the byte is the op's whole effect, here as in step().
     else if (op == 0xE3) { vmObjByteOp(mem, a, B, hdr, addr, obj); if (explore) *explore = mem->s[0x011F] ? 1 : 0; }   // C0/3C05
     else if (op == 0xF0) { CtHRet fh; vmFadeOp(mem, B, hdr, addr, obj, &fh);   // screen fade (C0/3CD0, see vmFadeOp): high
@@ -1497,27 +1484,11 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   // 0x21 / 0x22 (GetObjCoords, C0/65AA / C0/65EB: `TAX / LDA $1801,X / STA $D9 / LDA $1881,X / STA $DB`, then the two
   // locals, X first) run move.c's CtVmObjQueryFamily through vmSharedOp: the tile bytes as the pass finds them (last frame's
   // commit; the frame's own step lands later, at C0/A810), for any offset the operand names. field_party_slot_table.md.
-  if (op == 0xA8 || op == 0xA9) {                            // face toward object / PC (C0/55A0/5605):
-    // The two handlers differ by one instruction and share a body: 0xA8 is `55A4 LDA $7F2001,X / 55A8 TAX` (the
-    // operand is the object offset), 0xA9 is `5609 LDA $7F2001,X / 560D TAX / 560E LDA $97,X / 5610 TAX / BRL
-    // ->55A9` (the offset at $0197 + operand), as move.c's ctVmPartySlotTarget reads it. The init runner's arm is the same body.
-    int off = (op == 0xA8) ? B[addr + 1] : vmSlotTarget(m, op, B[addr + 1]);
-    // 55A9 `LDA $1100,X / BMI ->5600`: the target's move-mode bit 7 declines the op, for 0xA8 too (shared body).
-    // Not an emptiness test: an empty slot's 0x80 makes the ROM read $7E:1180, which happens to be negative.
-    if (r8(m, 0x7E1100 + (uint32_t)off) & 0x80) return;
-    // 55AE-55E4: the heading from the tile bytes `$1801/$1881` (the target's, then its own), or, on the same tile,
-    // from the low bytes `$1800/$1880`; 55E6 JSR C0/ABA2 (an unsigned compare per axis: mvAngle's signs), then
-    // 55F0-55F8 `LDA $F700,X / STA $1600,X / STZ $1601,X`: the frame timer restarts on every visit.
-    {
-      uint32_t T = (uint32_t)off, S = (uint32_t)obj * 2;
-      int f2 = r8(m, 0x7E1801 + T), f3 = r8(m, 0x7E1881 + T), f0 = r8(m, 0x7E1801 + S), f1 = r8(m, 0x7E1881 + S);
-      if (f1 == f3 && f0 == f2) {
-        f0 = r8(m, 0x7E1800 + S); f1 = r8(m, 0x7E1880 + S); f2 = r8(m, 0x7E1800 + T); f3 = r8(m, 0x7E1880 + T);
-      }
-      vmSetFacing(sc->mem, a, obj, mvTables()[0x400 + mvAngle(f2 - f0, f3 - f1)]);
-      w8(m, 0x7E1601 + S, 0);
-      ctAnimSyncActor(&sc->actors[obj], sc->mem->s, (int)S);
-    }
+  if (op == 0xA8 || op == 0xA9) {                            // face toward object / PC (C0/55A0/5605): one body for
+    // 0xA8 (`55A4 LDA $7F2001,X / 55A8 TAX`, the object offset) and 0xA9 (`560E LDA $97,X`, the offset at $0197 + operand),
+    // move.c's CtVmFaceToFamily (vmFaceToOp); the frame timer restarts on every visit (55F8 STZ $1601,X).
+    vmFaceToOp(m, a, B, sc->header, addr, obj);
+    ctAnimSyncActor(&sc->actors[obj], sc->mem->s, obj * 2);
     return;
   }
   // 0x4E / 0x4F / 0x65 / 0x66 (the blob copy, local = immediate, the flag page's bits) are not here: step() and the init
@@ -1838,6 +1809,15 @@ static int mvCrossesSolid(const CtScene* sc, int obj, double staleX) {
 static void vmSetFacing(Mem* m, CtVmActor* a, int obj, int fac) {
   a->facing = fac & 3;
   w8(m, 0x7E1600u + (uint32_t)obj * 2, (uint8_t)(fac & 3));
+}
+// Ops 0xA8 / 0xA9 (C0/55A0 / C0/5605, face toward an object / a party slot's object) run move.c's CtVmFaceToFamily, the
+// graded body (F11): the 55A9 decline on the target's $1100 bit 7, the tile (or same-tile sub-position) staging in
+// $F0-$F3, C0/ABA2's heading and `55F0 LDA $F700,X / STA $1600,X / STZ $1601,X`. The C facing follows $1600,X.
+static void vmFaceToOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
+  CtHRet h; uint32_t X = (uint32_t)obj * 2;
+  if (B[addr] == 0xA9) (void)vmSlotTarget(m, 0xA9, B[addr + 1]);   // CT_SLOTTRACE's line for 560E LDA $97,X (no effect)
+  CtVmFaceToFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
+  a->facing = m->s[0x1600 + X] & 3;
 }
 // C0/568B, the move-op family's arrival / decline exit: with $1780,X = 0 (the script does not own the anim) and $1680,X
 // != 0 it forces the auto anim idle (569A: $1680,X = 0, STZ $1681,X / $1601,X). Called from the seven move-op exits
