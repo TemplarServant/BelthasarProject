@@ -2459,6 +2459,9 @@ int main(int argc, char** argv) {
       if (nameIdRaw >= 0 && fm->selftest && dbg.nameAs && *dbg.nameAs) {
         uint8_t* n7 = CtSceneMem7E(fm->f.vm);
         int id = nameIdRaw & 0x3F;
+        { uint8_t keep[14]; memcpy(keep, n7 + 0x0D38, sizeof keep);   // the shell's open, C2/8139 -> C2/9875: the bag
+          CtMenuOpenSheets(n7);                                       // cleanup and the seven sheets' derived blocks
+          memcpy(n7 + 0x0D38, keep, sizeof keep); }                   // ($0D38 lies in the block the RTL puts back)
         n7[0x299F] |= (uint8_t)id;                       // C2/E1ED
         if (!n7[0x299F]) {                               // C2/E24C with the row CT_ATBSEL names
           int row = (dbg.atbSel && *dbg.atbSel && atoi(dbg.atbSel)) ? 1 : 0;

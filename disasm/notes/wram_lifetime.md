@@ -271,9 +271,13 @@ overworld→field entry: `C0 83 → 20 89` and `C0 83 → E0 9B`; the port never
 * **Character-sheet init ($7E2600)** (`src/field.c`). The ROM seeds the 8 char records once at new game (C2/956E: `LDX
   #0; LDY #2600; LDA #027F; MVN $7E,$CC` copies $CC:0000..0280 -> $7E:2600); they then live in $2600 across every
   scene and battle (the battle writes post-fight HP/MP back at C1/B442; see fieldBattleFinish). The port's source is
-  the baked ctCharBase table (tools/_gen_charbase.py), so no runtime ROM is needed. Seeded once: a location load does
-  not touch $2600, and re-seeding per load would wipe live HP. A --loadwram/--menutest seed or a state load still
-  overwrites $2600 after.
+  ctCharBase, $CC:0000 as the ROM has it (tools/gen/ct_charbase.py), so no runtime ROM is needed. Seeded once: a
+  location load does not touch $2600, and re-seeding per load would wipe live HP. A --loadwram/--menutest seed or a
+  state load still overwrites $2600 after. The ROM's records hold the derived block +0x36..+0x40 at 0xFF for chars 0-6;
+  the menu shell's open recomputes it (C2/8139 -> C2/9875 -> C2/99B2 -> C2/9137 / C2/916E), on the cartridge at
+  f372-f374 after the power-on wipe (the ATB/naming shell), so the direct load's seed runs the same pass, and so does
+  CT_NAMEAS's bypass of the naming screen (2026-12-14; tools/charbase_cmp.py, check
+  field-newgame-char-sheets-vs-cartridge). Until then the generator took that block from the oracle's gato_wait.
 * **No name or gold seed.** The eight name records ($7E:2C23, 6 bytes each) and the starting gold ($7E:2C53 = 400) are
   written by the new-game event script's own `4E 23 2C 7E 32 00 <48 bytes>` and `4E 53 2C 7E 05 00 90 01 00` (op
   0x4E), by each naming screen (C2/E489 over $2C23 + id * 6) and by a save load. C2/956E, the boot wipe, leaves both
