@@ -253,6 +253,7 @@ def effect_tables(rom):
     t('fade records A/B ($CE:F0E6/F0EE, ($53 & F0) + 8)', CE + 0xF0E6, 0xF8 + 8)
     t('fade ticks and steps ($CE:F126, $CE:F146)', CE + 0xF126, 0x20 + 0x10)
     t('effect load sizes ($CE:F156, 8 words)', CE + 0xF156, 16)
+    t('dissolve masks ($CE:F1C2, 8 words: CD/013A)', CE + 0xF1C2, 16)
     t('wobble steps ($CE:F1D2, 8-bit)', CE + 0xF1D2, 256)
     t('rim vectors ($CE:F28E, 2 x 256)', CE + 0xF28E, 512)
     t('magnitudes ($CE:F48E, 8-bit)', CE + 0xF48E, 256)

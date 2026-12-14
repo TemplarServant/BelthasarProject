@@ -296,3 +296,22 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   has cells 40-4E (tiles 40-5F, the first packet) a level ahead of the rest -- dither 11 cleared there only on f9000;
   the port drew the whole corpse at one level (33-44 px a picture, f8972-f9100).
   ```
+
+## 2026-12-14: the dither decoded -- the bake is retired
+
+S3's matrix was measured; it is CD/010A's walk. CD/00C4-00C7 clears `$CCFE` (the level) and `$CCFF` (the walk), and
+each level (CD/00CA-0107, `CMP #20`: 32 levels) calls CD/010A twice. One call:
+
+- CD/0121-012F: `$CCFF += CE:EFEA[$CD01 & 7]` (8-bit). The steps are `01 05 07 09 0F 11 15 17`, all odd, so 64 calls
+  visit every value of the low six bits once. CD/00A0-00A2 sets `$CD01 = 7` before the loop (its only writer), so
+  the step is 0x17.
+- CD/0132-0146: v = `$CCFF`; the word mask CE:F1C2[v & 7] (`7F7F BFBF .. FEFE`: one column, in both bytes) and the
+  row offset `((v & 0x38) >> 2)` (two bytes a row).
+- CD/0151-0197: in every tile of the corpse's mirror (CE:F166[cmb], CE:F192's two ranges for its type, 0x20 a
+  tile), that row of planes 0-1 and of planes 2-3 ANDed with the mask: one pixel cleared, at the same tile-local
+  (x, y) in every tile.
+
+So pixel (x, y) is cleared by call k where v_k = 0x17 (k + 1) mod 256 has v & 7 = the mask of column x and
+(v >> 3) & 7 = y; its level is k >> 1. Built this way (src/battle_draw.c battleDissolveMatrix) the matrix equals
+S3's measured one in all 64 cells, and none of the other seven steps does. `src/data/battle_dissolve.h`, its
+generator and the recipe's use for it are gone; the palette was already the live CGRAM's (PART 5).

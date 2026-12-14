@@ -15,7 +15,6 @@
 #include "move.h"       // ctVmC1Gate: C1/D005, the drops' AddItem
 void CtHdmaTableBuild(uint8_t* wram128);   // ct_vm.c: `JSL FD/C2C1`, the field's HDMA table builder
 #include "lz.h"          // ct_lz_decompress: the CT LZ, used for the enemy sprite sheet (battle_sheet_decomp.md)
-#include "tables/battle_dissolve.h"  // enemy-death dissolve: CT_DISSOLVE_STEPS + the matrix (battle_dissolve.md part 2)
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "tables/battle_trig.h"  // enemy-movement trig tables: ctBattleAtanTab/SinTab/FaceTab (battle_enemy_move_target.md sec. A)
@@ -3110,7 +3109,8 @@ static void battleDeathSfxTick(CtBattleHost* h) {
                                                                  //   after this frame's menu pass (battleDeathSfxFlush)
     // CD/00A0 `$CD01 = 7`, then CD/00A5: with `$99D2 == 0` the death's fade record CE:EFE1-EFE9 into $CCD9..$CCE1 and
     // `$CCE5 |= 80`; the NMI's CD/0C4F makes it record 10 ($0598) and FD/E39C pulls every colour's red toward 31 over
-    // 16 frames (FD:E989). battle_death_dissolve_gate.md.
+    // 16 frames (FD:E989). battle_death_dissolve_gate.md. ($CD01 picks the dither's step: battleDissolveMatrix.)
+    if (h->dissolveActive[slot]) s[0xCD01] = 0x07;                // CD/00A0-00A2 `LDA #07 / STA $CD01`
     if (h->dissolveActive[slot] && !s[0x99D2]) {
       long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       if (rom && rl > 0x0EEFE9) {
