@@ -37,4 +37,10 @@ extern int g_motIdx;
 extern int g_motViewX;
 extern int g_fillBoxOn;
 
+// ---- shared with field_window.c ----
+#ifndef FIELD_WMAX
+#define FIELD_WMAX CT_MOT_W
+#endif
+extern int g_fw, g_fx;                    // the picture being composed: its width and the view's left
+
 #endif
