@@ -1585,7 +1585,7 @@ static void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R) {
     unsigned cnt = n == 0x80 ? 128 : (n & 0x7F), rep = n > 0x80;
     for (unsigned k = 0; k < cnt && line < 256; k++, line++) {
       if (rep || k == 0) { unsigned q = a + (rep ? 2 * k : 0); l = b7f[q & 0xFFFF]; r = b7f[(q + 1) & 0xFFFF]; }
-      if (g_fillBoxOn && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)
+      if ((g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)
         unsigned q = buf + 2 * line; L[line] = b7f[q & 0xFFFF]; R[line] = b7f[(q + 1) & 0xFFFF]; continue; }
       L[line] = (int16_t)l; R[line] = (int16_t)r;
     }
@@ -6722,6 +6722,9 @@ static void fieldWideSides(FieldMain* fm);
 static int fieldTallOn(const FieldMain* fm);
 static int fieldTallViewY(const Field* f, int H, int camy);
 static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w);
+static int fieldTallShown(const FieldMain* fm);
+static void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band);
+static int tallNoBox(void);
 static void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows);
 static void fieldSelftestEnd(FieldMain* fm);
 static void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb);
@@ -8403,7 +8406,10 @@ int main(int argc, char** argv) {
     // (the bottom lines drawn, a mod: the screen-fixed boxes keep their place in the taller picture -- fillBoxBegin. Where
     //  the V-IRQ blank would have run: the field and the fights, $010F bit 7 clear.)
     { const uint8_t* ib = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
-      g_fillBoxOn = g_hostInteractive && CtSettingsGet()->fillBottomLines && !fm->inWorld && !(ib && (ib[0x010F] & 0x80)); }
+      g_fillBoxOn = g_hostInteractive && CtSettingsGet()->fillBottomLines && !fm->inWorld && !(ib && (ib[0x010F] & 0x80));
+      g_tallBoxOn = g_hostInteractive && fieldTallShown(fm) && !tallNoBox();   // (the taller picture: the box at its own
+      g_tallBoxTop = -1;                                                         //  place there, fieldTallBoxPlace -- R5)
+      if (g_tallBoxOn) g_fillBoxOn = 0; }
     fillBoxArenaRows(fm->f.vm && fm->battlePhase ? CtSceneMem7E(fm->f.vm) : NULL, fillArena);
     memcpy(gBattleFxArenaRows, fillArena, CAMH);
     // Only while the battle module runs (the interactive battlePhase): the scroll records and the channels are the battle
@@ -8452,6 +8458,12 @@ int main(int argc, char** argv) {
         if (boxDy > 0 && fm->tbTop > 0 && fm->tbTop + boxDy < CAMH) {
           memmove(g_objNoScreenRow + fm->tbTop + boxDy, g_objNoScreenRow + fm->tbTop, (size_t)(CAMH - fm->tbTop - boxDy));
           memset(g_objNoScreenRow + fm->tbTop, g_objNoScreenRow[fm->tbTop - 1], (size_t)boxDy);
+        }
+        // (...and in "the display's" taller picture, a mod (R5), the box leaves the view for its own place: every line of
+        //  its band takes the picture's line next to it.)
+        if (g_tallBoxOn && (fm->tbActive || fm->tbClose) && fm->tbTop >= 0 && fm->tbTop + TB_H <= CAMH) {
+          const int nb = fm->tbTop > 0 ? fm->tbTop - 1 : fm->tbTop + TB_H < CAMH ? fm->tbTop + TB_H : -1;
+          if (nb >= 0) memset(g_objNoScreenRow + fm->tbTop, g_objNoScreenRow[nb], (size_t)TB_H);
         }
       }
       g_objSubBoth = (uint8_t)(g_objSubOn && both);
@@ -8963,9 +8975,9 @@ int main(int argc, char** argv) {
           fm->mot->canvas = bwCanvas; fm->mot->cW = g_bwW; fm->mot->cH = CAMH;
         }
       }
+      fieldTallBoxPlace(fm, (uint8_t*)shown, shownW, 0);   // (a box taken out of the view: its place, R5 -- before the settle)
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, fm->motBright);
-      if (fieldTallOn(fm) && !fm->gwN && !(fm->seqId >= 0 && fm->seqOpen != 0) && fm->ldrCur < 0 && fm->nameId < 0 &&
-          !fm->atbGate && shownW == hostWideW())       // (the field's own picture: its extra lines, a mod -- R2)
+      if (fieldTallShown(fm) && shownW == hostWideW())   // (the field's own picture: its extra lines, a mod -- R2)
         g_tallNext = fieldTallRows(fm, shown, shownW);
       hostPresentMot(fm->pr, shown, shownW, fm->mot->valid); }
     // The overlay machine's end, in its own frame. The title's exit fade $7E:34C2 and every other entry's plain fade
@@ -16120,6 +16132,46 @@ static void fieldDebugSaveKeys(FieldMain* fm) {
 static int fieldTallOn(const FieldMain* fm) {
   return hostPicH() > CAMH && !fm->battlePhase && !fm->battleTest && !fm->inWorld && !fm->gameOver;
 }
+// The field's taller picture is presented this frame (the frame's own picture: no gate warp, sequence, loader, naming or
+// ATB gate over it).
+static int fieldTallShown(const FieldMain* fm) {
+  return fieldTallOn(fm) && !fm->gwN && !(fm->seqId >= 0 && fm->seqOpen != 0) && fm->ldrCur < 0 && fm->nameId < 0 && !fm->atbGate;
+}
+// CT_TALL_NOBOX (measurement): the taller picture's boxes left in the view, at the SNES's lines (before R5).
+static int tallNoBox(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOBOX") ? 1 : 0; return v; }
+// The boxes in the taller picture (a mod, R5): a screen-fixed box (the dialogue window, the choice box), taken out of the
+// view as it was drawn (fillBoxEnd: g_tallBoxPx / g_tallBoxM), stands in proportion of the H lines as "Fill the bottom
+// lines" places it in 224 (fillBoxDyOf): the SNES's box at `top` of the 211 lines a box shares, h lines tall, goes to
+// row top + (H - 211) * top / (211 - h) -- the top window (line 8) near the picture's top, the bottom one (131, its last
+// line 210) on the picture's last line. Its pixels go over the view's lines it reaches (band 0: before the motion settle,
+// so the frames between keep them) and over the extra lines (band 1: fieldTallRows), at the screen's middle, with the
+// frame's brightness. A frame whose taller picture is not shown puts the box back at its own lines.
+static void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
+  if (!g_tallBoxOn || g_tallBoxTop < 0 || !shown) return;
+  const int H = hostPicH(), top = g_tallBoxAt, h = g_tallBoxAtH, room = 211 - h;
+  const int tall = H > CAMH && fm->mot && fieldTallShown(fm) && w == hostWideW();
+  if (band && !tall) return;
+  int vy = 0, dy = 0;
+  if (tall) {
+    vy = fieldTallViewY(&fm->f, H, fm->mot->camY);
+    if (room > 0 && top >= 0) dy = ((H - 211) * top + room / 2) / room;
+    if (top + dy + h > H) dy = H - h - top;
+  }
+  const int xc = w > CAMW ? fm->wideXc : 0, bright = fm->motBright;
+  for (int y = g_tallBoxTop; y < g_tallBoxTop + g_tallBoxH && y < CAMH; y++) {
+    const int r = y + dy;                              // (its row in the taller picture; the view's is r - vy)
+    if (r < 0 || r >= (tall ? H : CAMH)) continue;
+    const int inView = r >= vy && r < vy + CAMH;
+    if (inView == band) continue;
+    uint8_t* o = band ? g_tallPic + (size_t)r * w * 3 : shown + (size_t)(r - vy) * w * 3;
+    for (int x = 0; x < CAMW; x++) {
+      if (!g_tallBoxM[y * CAMW + x]) continue;
+      const uint8_t* q = g_tallBoxPx + ((size_t)y * CAMW + x) * 3;
+      uint8_t* d = o + (size_t)(xc + x) * 3;
+      for (int c = 0; c < 3; c++) d[c] = (uint8_t)(bright >= 15 ? q[c] : bright <= 0 ? 0 : q[c] * bright / 15);
+    }
+  }
+}
 // Where the game's 224 lines stand in the H-line picture: the vertical twin of fieldWideViewX (the Steam release's clamp,
 // turned vertical). The view is centred on the ROM's camera and the picture is held inside the room's vertical scroll
 // mask, so a room's top and bottom stand at the screen's edges; a room shorter than the picture is held at its middle
@@ -16295,6 +16347,7 @@ static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
       for (int x = L0 < 0 ? 0 : L0; x <= R0 && x < w; x++) memcpy(o + (size_t)x * 3, bd, 3);
     }
   }
+  fieldTallBoxPlace(fm, g_tallPic, w, 1);           // (a box's lines that stand in the extra lines, R5)
   return 1;
 }
 

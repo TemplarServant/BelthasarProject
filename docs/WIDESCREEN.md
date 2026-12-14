@@ -269,7 +269,7 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
 - *The camera.* The view stands in the picture as the sides' camera stands it ([above](#the-camera-the-steam-releases)),
   vertically: centred on the ROM's camera, the picture held inside the room's vertical scroll mask, so a room's top and
   bottom stand at the screen's edges; a room shorter than the picture is held at its middle. The ROM's camera is
-  untouched; the boxes move with the view for now (R5 places them).
+  untouched; the boxes keep their own place in the picture (R5, below).
 - *Inside the room* the lines are the baked map (its layers as composed); past its left or right edge what the sides
   show there; past its top or bottom the same (a background that goes on, else black) or black, the option
   `extra_lines_past_edge` -- the sides' rule by default, the recommended answer to the owner's open question
@@ -288,6 +288,14 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   the map's pixels and the objects over them (none past a room's edge); BG3's line scroll: the scene's table extended
   past 224 (`CtFieldSceneSetBg3Rows`, up to 448 lines), so a wave goes on; the wipe's curtain: its nearest line's
   columns. `CT_TALL_NOFX` (measurement) draws the extra lines without these rules.
+- *The boxes* (R5, 2026-12-13; `fieldTallBoxPlace`): the dialogue window and the choice box stand in proportion of the
+  taller picture, as "Fill the bottom lines" places them in 224 (`fillBoxDyOf`): a box at line `top` of the 211 lines a
+  box shares, `h` lines tall, goes to row top + (H - 211) x top / (211 - h) -- the top window (line 8) at row 12 of 270,
+  the bottom one (131-210) on the picture's last line. It is drawn at its own lines and taken out of the view
+  (`fillBoxEnd`: its band's rows whole, as drawCtWindow marks them, and what else it changed), the view's lines put
+  back -- the world under it shows -- and its lines take the picture's window and OBJ lines (the box's own words on
+  channels 4 and 5 hide the world only under the box). At the screen's middle, with the frame's brightness; the frames
+  between keep it. `CT_TALL_NOBOX` (measurement) leaves the box at the SNES's lines.
 - *Not yet:* the fights, the world map, the menus and the special sequences (R5-R6: black above and
   below). The frames between draw the extra lines at the game frame's place.
 

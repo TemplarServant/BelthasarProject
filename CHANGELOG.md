@@ -11,6 +11,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Options
+- "The display's" widescreen places the dialogue boxes in proportion of the taller picture: the top window near its top,
+  the bottom one on its last line, and the world under the box's old lines shows (ROADMAP X13 R5).
 - "The display's" widescreen carries the per-line effects into the field's extra lines: the iris, the windows, the colour
   math and BG3's line-by-line scroll (a wave) go on above and below the view, each line taking the nearest game line's
   rule (ROADMAP X13 R4).

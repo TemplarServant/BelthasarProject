@@ -52946,7 +52946,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 684 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 685 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -64441,16 +64441,19 @@
       ],
       "inputs": [
         "ct_assets.dat",
-        "tools/display_tall_cmp.py"
+        "tools/display_tall_cmp.py",
+        "saves/field_re/wide_box_07a.state"
       ],
       "expect": [
         "display-tall: 5 480x270: the view from row 23, its lines 0-210 == the 256 picture (0 px differ); its lines 211-223 0 black px; extra 46 lines, 0 black px, objects 476 px, effects 0 px | past the edge black: 0 black px",
-        "display-tall: 8 480x270: the view from row 24, its lines 0-210 == the 256 picture (13063 px differ); its lines 211-223 3168 black px; extra 46 lines, 21824 black px, objects 0 px, effects 0 px | past the edge black: 21824 black px",
+        "display-tall: 8 480x270: the view from row 24, its lines 0-210 == the 256 picture (20081 px differ); its lines 211-223 2924 black px; extra 46 lines, 16765 black px, objects 0 px, effects 0 px | past the edge black: 16765 black px",
         "display-tall: 6 480x270: the view from row 8, its lines 0-210 == the 256 picture (0 px differ); its lines 211-223 2912 black px; extra 46 lines, 13888 black px, objects 0 px, effects 0 px | past the edge black: 13888 black px",
         "display-tall: 112 480x270: the view from row 23, its lines 0-210 == the 256 picture (0 px differ); its lines 211-223 30 black px; extra 46 lines, 8 black px, objects 0 px, effects 0 px | past the edge black: 8 black px",
         "display-tall: 28 480x270: the view from row 23, its lines 0-210 == the 256 picture (10742 px differ); its lines 211-223 0 black px; extra 46 lines, 0 black px, objects 0 px, effects 0 px | past the edge black: 0 black px",
         "display-tall: 423 480x270: the view from row 23, its lines 0-210 == the 256 picture (0 px differ); its lines 211-223 0 black px; extra 46 lines, 0 black px, objects 0 px, effects 2790 px | past the edge black: 0 black px",
-        "display-tall: 246 480x270: the view from row 23, its lines 0-210 == the 256 picture (0 px differ); its lines 211-223 0 black px; extra 46 lines, 0 black px, objects 0 px, effects 4304 px | past the edge black: 0 black px"
+        "display-tall: 246 480x270: the view from row 23, its lines 0-210 == the 256 picture (0 px differ); its lines 211-223 0 black px; extra 46 lines, 0 black px, objects 0 px, effects 4304 px | past the edge black: 0 black px",
+        "display-tall: box-top 480x270: the box on rows 12-91 (without R5 31-110), its 256 columns == the box (0 px differ)",
+        "display-tall: box-bottom 480x270: the box on rows 190-269 (without R5 154-233), its 256 columns == the box (0 px differ)"
       ],
       "pin": [
         "^display-tall: "
@@ -64486,10 +64489,22 @@
           "find": "    if (g_bg3RowOn && fieldTallOn(fm) && H > CAMH && H <= CT_TALL_HMAX && !tallNoFx()) {",
           "replace": "    if (0 && g_bg3RowOn && fieldTallOn(fm) && H > CAMH && H <= CT_TALL_HMAX && !tallNoFx()) {   /* MUT */",
           "why": "BG3's line scroll goes on into the extra lines (R4): each takes the scroll of the game's line nearest to it, so the wave of scenes 423 and 246 does not stop at the view's edge"
+        },
+        {
+          "file": "src/field.c",
+          "find": "    if (room > 0 && top >= 0) dy = ((H - 211) * top + room / 2) / room;",
+          "replace": "    if (0 && room > 0 && top >= 0) dy = ((H - 211) * top + room / 2) / room;   /* MUT */",
+          "why": "a box stands in proportion of the taller picture (R5): the top window near its top (row 12 of 270), the bottom one on its last line, not at the SNES's lines in the view"
+        },
+        {
+          "file": "src/host_text.c",
+          "find": "    if (g_tallBoxOn) { if (y >= 0 && y >= y0c && y < y1c) g_tallBoxM[y * CAMW] = 2; }",
+          "replace": "    if (g_tallBoxOn) { (void)0; }   /* MUT */",
+          "why": "the box's band rows move whole: a box pixel equal to the world under it (the Queen's chamber's black floor and the box's darkest colour) is still the box's, not a hole to the world at its new place"
         }
       ],
-      "note_pass": "the field's extra lines in the display's picture (a mod, R2 of X13): the room's map above and below the game's 224 lines, the view held inside the room as the widescreen's sides hold it, past a room's top or bottom what the sides show past an edge (or black, the option); the objects drawn there too (R3), and the per-line effects (BG3's line scroll, the windows, the colour math) taken from the nearest line (R4); the game's own lines untouched",
-      "notes": "docs/ROADMAP.md X13 R2 (issue #53). tools/display_tall_cmp.py runs seven field scenes at 1920x1080 (480 x 270 at 4x) in the hidden window of CT_OVERLAY_SHOT_SIZE, with widescreen=display (extra_lines_past_edge sides and black) and with the widescreen off, and finds where the 256 picture's lines 0-210 stand in the taller one. src/field.c fieldTallRows draws the lines from the baked canvas (no objects: R3), fieldTallViewY places the view, hostPadH shows them. Scene 8 (a room 224 lines tall) differs 13063 px: \"Fill the bottom lines\"' hold, which the extra lines turn on, moves its world one line under the boxes; scene 28 differs 10742 px: the skywalk's still sky is held to the wide picture's middle (fieldWideStillBits), as in every widescreen. The option `black` changes none of these cases: none has a background past its top or bottom. The fill past a room's top and bottom is the open decision's recommended option (asked 2026-12-13): the sides' rule by default, black as an option. ==== 2026-12-13 R3 (the objects in the extra lines, fieldTallSprites): each line adds 'objects N px', the extra lines' pixels that differ from a run with CT_TALL_NOOBJ (the lines without objects). Scene 5: 476 px -- the girl whose feet stood on the view's top line drawn whole above it, an NPC in the lines below; the other cases have no object there. Every value pinned before is unchanged. R4 (issue #55): scenes 423 and 246 scroll BG3 a line at a time in rooms taller than the picture; `effects` counts what the per-line effects change in the extra lines against a run with CT_TALL_NOFX."
+      "note_pass": "the field's extra lines in the display's picture (a mod, R2 of X13): the room's map above and below the game's 224 lines, the view held inside the room as the widescreen's sides hold it, past a room's top or bottom what the sides show past an edge (or black, the option); the objects drawn there too (R3), and the per-line effects (BG3's line scroll, the windows, the colour math) taken from the nearest line (R4); the dialogue boxes placed in proportion of the taller picture (R5); the game's own lines untouched",
+      "notes": "docs/ROADMAP.md X13 R2 (issue #53). tools/display_tall_cmp.py runs seven field scenes at 1920x1080 (480 x 270 at 4x) in the hidden window of CT_OVERLAY_SHOT_SIZE, with widescreen=display (extra_lines_past_edge sides and black) and with the widescreen off, and finds where the 256 picture's lines 0-210 stand in the taller one. src/field.c fieldTallRows draws the lines from the baked canvas (no objects: R3), fieldTallViewY places the view, hostPadH shows them. Scene 8 (a room 224 lines tall) differs 13063 px: \"Fill the bottom lines\"' hold, which the extra lines turn on, moves its world one line under the boxes; scene 28 differs 10742 px: the skywalk's still sky is held to the wide picture's middle (fieldWideStillBits), as in every widescreen. The option `black` changes none of these cases: none has a background past its top or bottom. The fill past a room's top and bottom is the open decision's recommended option (asked 2026-12-13): the sides' rule by default, black as an option. ==== 2026-12-13 R3 (the objects in the extra lines, fieldTallSprites): each line adds 'objects N px', the extra lines' pixels that differ from a run with CT_TALL_NOOBJ (the lines without objects). Scene 5: 476 px -- the girl whose feet stood on the view's top line drawn whole above it, an NPC in the lines below; the other cases have no object there. Every value pinned before is unchanged. R4 (issue #55): scenes 423 and 246 scroll BG3 a line at a time in rooms taller than the picture; `effects` counts what the per-line effects change in the extra lines against a run with CT_TALL_NOFX. R5 (issue #56): box-top / box-bottom load saves/field_re/wide_box_07a.state (the Queen's chamber) and press A to open the cutscene's boxes; the box is found as the rows the run with CT_TALL_NOBOX (the box at the SNES's lines in the view) shows elsewhere. Scene 8's 256-picture difference grows (13063 -> 20081 px) because its Taban box left the view for the picture's bottom."
     }
   ],
   "excluded": [
