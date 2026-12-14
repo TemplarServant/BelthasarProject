@@ -11,7 +11,6 @@
 #include "animeng_e3_pc.h"
 #include "animeng_e4_pc.h"
 #include "animeng_sheet_pc.h"
-#include "atbsel.h"
 #include "battle_dissolve.h"
 #include "battle_fx.h"
 #include "battle_trig.h"
@@ -93,136 +92,130 @@ CT_TBL_CHECK(t43, sizeof(ctAnimengSheetCrono) == 3230);
 CT_TBL_CHECK(t44, sizeof(ctAnimengSheetFrog) == 306);
 CT_TBL_CHECK(t45, sizeof(ctAnimengSheetLucca) == 2924);
 CT_TBL_CHECK(t46, sizeof(ctAnimengSheetMarle) == 1904);
-CT_TBL_CHECK(t47, sizeof(ctAtbSelEmpty) == 13608);
-CT_TBL_CHECK(t48, sizeof(ctAtbSelFrame0) == 57344);
-CT_TBL_CHECK(t49, sizeof(ctAtbSelPal) == 246);
-CT_TBL_CHECK(t50, sizeof(ctAtbSelPatch1) == 13608);
-CT_TBL_CHECK(t51, sizeof(ctAtbSelPen) == 60);
-CT_TBL_CHECK(t52, sizeof(ctAtbSelPenN) == 4);
-CT_TBL_CHECK(t53, sizeof(ctBattleAtanTab) == 1024);
-CT_TBL_CHECK(t54, sizeof(ctBattleDissolveDither) == 64);
-CT_TBL_CHECK(t55, sizeof(ctBattleFaceTab) == 1024);
-CT_TBL_CHECK(t56, sizeof(ctBattleFxDigitPal) == 32);
-CT_TBL_CHECK(t57, sizeof(ctBattleFxDigitTile) == 320);
-CT_TBL_CHECK(t58, sizeof(ctBattleFxFlashPal) == 32);
-CT_TBL_CHECK(t59, sizeof(ctBattleFxHealPal) == 32);
-CT_TBL_CHECK(t60, sizeof(ctBattleFxMissTile) == 64);
-CT_TBL_CHECK(t61, sizeof(ctBattleFxRiseDY) == 25);
-CT_TBL_CHECK(t62, sizeof(ctBattleSinTab) == 1024);
-CT_TBL_CHECK(t63, sizeof(ctCfgDefaults) == 12);
-CT_TBL_CHECK(t64, sizeof(ctCfgNav) == 126);
-CT_TBL_CHECK(t65, sizeof(ctCharBase) == 640);
-CT_TBL_CHECK(t66, sizeof(ctCollSlopeBF5) == 22);
-CT_TBL_CHECK(t67, sizeof(ctCollSlopeC0B) == 22);
-CT_TBL_CHECK(t68, sizeof(ctCollSlopeC21) == 22);
-CT_TBL_CHECK(t69, sizeof(ctCredBgPtr) == 10);
-CT_TBL_CHECK(t70, sizeof(ctCredFont) == 2048);
-CT_TBL_CHECK(t71, sizeof(ctCredOamPtr) == 10);
-CT_TBL_CHECK(t72, sizeof(ctCredText) == 386);
-CT_TBL_CHECK(t73, sizeof(ctEqAyla) == 200);
-CT_TBL_CHECK(t74, sizeof(ctEqBonusIdx) == 242);
-CT_TBL_CHECK(t75, sizeof(ctEqBonusSet) == 512);
-CT_TBL_CHECK(t76, sizeof(ctEqMask) == 242);
-CT_TBL_CHECK(t77, sizeof(ctEqPower) == 148);
-CT_TBL_CHECK(t78, sizeof(ctEqRange) == 8);
-CT_TBL_CHECK(t79, sizeof(ctEqSheetOff) == 4);
-CT_TBL_CHECK(t80, sizeof(ctEqStatCap) == 7);
-CT_TBL_CHECK(t81, sizeof(ctEqStatOff) == 7);
-CT_TBL_CHECK(t82, sizeof(ctItemCat) == 3072);
-CT_TBL_CHECK(t83, sizeof(ctItemDesc) == 8712);
-CT_TBL_CHECK(t84, sizeof(ctItemFxAll) == 20);
-CT_TBL_CHECK(t85, sizeof(ctItemFxAmt) == 40);
-CT_TBL_CHECK(t86, sizeof(ctItemFxDbf) == 20);
-CT_TBL_CHECK(t87, sizeof(ctItemFxKind) == 20);
-CT_TBL_CHECK(t88, sizeof(ctItemFxNib) == 20);
-CT_TBL_CHECK(t89, sizeof(ctItemFxPool) == 20);
-CT_TBL_CHECK(t90, sizeof(ctItemNav) == 90);
-CT_TBL_CHECK(t91, sizeof(ctItemOverlayWinTM) == 448);
-CT_TBL_CHECK(t92, sizeof(ctItemProp) == 243);
-CT_TBL_CHECK(t93, sizeof(ctLoaderChapThr) == 26);
-CT_TBL_CHECK(t94, sizeof(ctLoaderChapter) == 216);
-CT_TBL_CHECK(t95, sizeof(ctLoaderEra) == 64);
-CT_TBL_CHECK(t96, sizeof(ctLoaderEraOf) == 512);
-CT_TBL_CHECK(t97, sizeof(ctLoaderIcon) == 7168);
-CT_TBL_CHECK(t98, sizeof(ctLoaderNumeral) == 3072);
-CT_TBL_CHECK(t99, sizeof(ctLoaderVwfTone) == 12);
-CT_TBL_CHECK(t100, sizeof(ctMenuArrow) == 1024);
-CT_TBL_CHECK(t101, sizeof(ctMenuChromeEnteredTM) == 10752);
-CT_TBL_CHECK(t102, sizeof(ctMenuChromeEquipListTM) == 1792);
-CT_TBL_CHECK(t103, sizeof(ctMenuChromeEquipTM) == 1792);
-CT_TBL_CHECK(t104, sizeof(ctMenuChromeExchTM) == 1792);
-CT_TBL_CHECK(t105, sizeof(ctMenuChromeLoaderPal) == 384);
-CT_TBL_CHECK(t106, sizeof(ctMenuChromeLoaderTM) == 4096);
-CT_TBL_CHECK(t107, sizeof(ctMenuChromePal) == 384);
-CT_TBL_CHECK(t108, sizeof(ctMenuChromeRibbonTM) == 10752);
-CT_TBL_CHECK(t109, sizeof(ctMenuChromeSavePal) == 384);
-CT_TBL_CHECK(t110, sizeof(ctMenuChromeShopEquipTM) == 1792);
-CT_TBL_CHECK(t111, sizeof(ctMenuChromeShopTM) == 1792);
-CT_TBL_CHECK(t112, sizeof(ctMenuChromeTile) == 15360);
-CT_TBL_CHECK(t113, sizeof(ctMenuFontC9FC) == 256);
-CT_TBL_CHECK(t114, sizeof(ctMenuIconBase) == 6144);
-CT_TBL_CHECK(t115, sizeof(ctMenuIconSel) == 6144);
-CT_TBL_CHECK(t116, sizeof(ctMenuLoaderBand) == 18);
-CT_TBL_CHECK(t117, sizeof(ctMenuWinList) == 160);
-CT_TBL_CHECK(t118, sizeof(ctOrgLen) == 5);
-CT_TBL_CHECK(t119, sizeof(ctOrgStart) == 5);
-CT_TBL_CHECK(t120, sizeof(ctOwAnimC3) == 8192);
-CT_TBL_CHECK(t121, sizeof(ctOwGullMap) == 12);
-CT_TBL_CHECK(t122, sizeof(ctPlacardEra) == 36);
-CT_TBL_CHECK(t123, sizeof(ctPlacardPx) == 23040);
-CT_TBL_CHECK(t124, sizeof(ctRegroupD9) == 32);
-CT_TBL_CHECK(t125, sizeof(ctRegroupReturn) == 32);
-CT_TBL_CHECK(t126, sizeof(ctRegroupTail) == 6);
-CT_TBL_CHECK(t127, sizeof(ctRomC2) == 2163);
-CT_TBL_CHECK(t128, sizeof(ctRomCC) == 6685);
-CT_TBL_CHECK(t129, sizeof(ctRomCfg) == 380);
-CT_TBL_CHECK(t130, sizeof(ctRomMaxCnt) == 8);
-CT_TBL_CHECK(t131, sizeof(ctShopNarrowTiles) == 2176);
-CT_TBL_CHECK(t132, sizeof(ctShopTextPal) == 96);
-CT_TBL_CHECK(t133, sizeof(ctTechBound) == 38);
-CT_TBL_CHECK(t134, sizeof(ctTechCastPose) == 7);
-CT_TBL_CHECK(t135, sizeof(ctTechDesc) == 3904);
-CT_TBL_CHECK(t136, sizeof(ctTechFx) == 117);
-CT_TBL_CHECK(t137, sizeof(ctTechGroupMask) == 37);
-CT_TBL_CHECK(t138, sizeof(ctTechMpCost) == 256);
-CT_TBL_CHECK(t139, sizeof(ctTechMpIdx) == 444);
-CT_TBL_CHECK(t140, sizeof(ctTechNextCap) == 8);
-CT_TBL_CHECK(t141, sizeof(ctTechNib) == 117);
-CT_TBL_CHECK(t142, sizeof(ctTechRng) == 272);
-CT_TBL_CHECK(t143, sizeof(ctTechTabWin) == 6);
-CT_TBL_CHECK(t144, sizeof(ctTitleM7Chr) == 9600);
-CT_TBL_CHECK(t145, sizeof(ctTitleM7Map) == 216);
-CT_TBL_CHECK(t146, sizeof(ctTitlePal0) == 512);
-CT_TBL_CHECK(t147, sizeof(ctTitlePkg) == 467);
-CT_TBL_CHECK(t148, sizeof(ctTitleScript) == 148);
-CT_TBL_CHECK(t149, sizeof(ctTitleSeedCell) == 38);
-CT_TBL_CHECK(t150, sizeof(ctTitleSeedCtr) == 32);
-CT_TBL_CHECK(t151, sizeof(ctTitleSeedOam) == 544);
-CT_TBL_CHECK(t152, sizeof(ctTitleSeedPalShadow) == 512);
-CT_TBL_CHECK(t153, sizeof(ctTitleSeedReg) == 32);
-CT_TBL_CHECK(t154, sizeof(ctTitleSeedScratch) == 10);
-CT_TBL_CHECK(t155, sizeof(ctTitleSeedSlide) == 10);
-CT_TBL_CHECK(t156, sizeof(ctTitleSeedTask) == 32);
-CT_TBL_CHECK(t157, sizeof(ctTitleSeedTgt) == 10);
-CT_TBL_CHECK(t158, sizeof(ctTitleSeedVbl) == 16);
-CT_TBL_CHECK(t159, sizeof(ctTitleSeedWave) == 128);
-CT_TBL_CHECK(t160, sizeof(ctTitleSin) == 1024);
-CT_TBL_CHECK(t161, sizeof(ctTitleSlidePkg) == 10);
-CT_TBL_CHECK(t162, sizeof(ctTitleSlideSpd) == 10);
-CT_TBL_CHECK(t163, sizeof(ctTitleVram) == 24576);
-CT_TBL_CHECK(t164, sizeof(dlgCursorRGBA) == 768);
-CT_TBL_CHECK(t165, sizeof(gen_opt0_icon_accessory) == 64);
-CT_TBL_CHECK(t166, sizeof(gen_opt0_icon_armor) == 64);
-CT_TBL_CHECK(t167, sizeof(gen_opt0_icon_helm) == 64);
-CT_TBL_CHECK(t168, sizeof(gen_opt0_icon_tiles) == 640);
-CT_TBL_CHECK(t169, sizeof(gen_opt0_icon_weapon) == 64);
-CT_TBL_CHECK(t170, sizeof(gen_opt0_pal0) == 64);
-CT_TBL_CHECK(t171, sizeof(itemCursorIdx) == 256);
-CT_TBL_CHECK(t172, sizeof(itemCursorPal) == 48);
-CT_TBL_CHECK(t173, sizeof(itemCursorRGBA) == 1024);
-CT_TBL_CHECK(t174, sizeof(techTabPal) == 96);
-CT_TBL_CHECK(t175, sizeof(techTabTiles) == 768);
-CT_TBL_CHECK(t176, sizeof(techTabX) == 6);
+CT_TBL_CHECK(t47, sizeof(ctBattleAtanTab) == 1024);
+CT_TBL_CHECK(t48, sizeof(ctBattleDissolveDither) == 64);
+CT_TBL_CHECK(t49, sizeof(ctBattleFaceTab) == 1024);
+CT_TBL_CHECK(t50, sizeof(ctBattleFxDigitPal) == 32);
+CT_TBL_CHECK(t51, sizeof(ctBattleFxDigitTile) == 320);
+CT_TBL_CHECK(t52, sizeof(ctBattleFxFlashPal) == 32);
+CT_TBL_CHECK(t53, sizeof(ctBattleFxHealPal) == 32);
+CT_TBL_CHECK(t54, sizeof(ctBattleFxMissTile) == 64);
+CT_TBL_CHECK(t55, sizeof(ctBattleFxRiseDY) == 25);
+CT_TBL_CHECK(t56, sizeof(ctBattleSinTab) == 1024);
+CT_TBL_CHECK(t57, sizeof(ctCfgDefaults) == 12);
+CT_TBL_CHECK(t58, sizeof(ctCfgNav) == 126);
+CT_TBL_CHECK(t59, sizeof(ctCharBase) == 640);
+CT_TBL_CHECK(t60, sizeof(ctCollSlopeBF5) == 22);
+CT_TBL_CHECK(t61, sizeof(ctCollSlopeC0B) == 22);
+CT_TBL_CHECK(t62, sizeof(ctCollSlopeC21) == 22);
+CT_TBL_CHECK(t63, sizeof(ctCredBgPtr) == 10);
+CT_TBL_CHECK(t64, sizeof(ctCredFont) == 2048);
+CT_TBL_CHECK(t65, sizeof(ctCredOamPtr) == 10);
+CT_TBL_CHECK(t66, sizeof(ctCredText) == 386);
+CT_TBL_CHECK(t67, sizeof(ctEqAyla) == 200);
+CT_TBL_CHECK(t68, sizeof(ctEqBonusIdx) == 242);
+CT_TBL_CHECK(t69, sizeof(ctEqBonusSet) == 512);
+CT_TBL_CHECK(t70, sizeof(ctEqMask) == 242);
+CT_TBL_CHECK(t71, sizeof(ctEqPower) == 148);
+CT_TBL_CHECK(t72, sizeof(ctEqRange) == 8);
+CT_TBL_CHECK(t73, sizeof(ctEqSheetOff) == 4);
+CT_TBL_CHECK(t74, sizeof(ctEqStatCap) == 7);
+CT_TBL_CHECK(t75, sizeof(ctEqStatOff) == 7);
+CT_TBL_CHECK(t76, sizeof(ctItemCat) == 3072);
+CT_TBL_CHECK(t77, sizeof(ctItemDesc) == 8712);
+CT_TBL_CHECK(t78, sizeof(ctItemFxAll) == 20);
+CT_TBL_CHECK(t79, sizeof(ctItemFxAmt) == 40);
+CT_TBL_CHECK(t80, sizeof(ctItemFxDbf) == 20);
+CT_TBL_CHECK(t81, sizeof(ctItemFxKind) == 20);
+CT_TBL_CHECK(t82, sizeof(ctItemFxNib) == 20);
+CT_TBL_CHECK(t83, sizeof(ctItemFxPool) == 20);
+CT_TBL_CHECK(t84, sizeof(ctItemNav) == 90);
+CT_TBL_CHECK(t85, sizeof(ctItemOverlayWinTM) == 448);
+CT_TBL_CHECK(t86, sizeof(ctItemProp) == 243);
+CT_TBL_CHECK(t87, sizeof(ctLoaderChapThr) == 26);
+CT_TBL_CHECK(t88, sizeof(ctLoaderChapter) == 216);
+CT_TBL_CHECK(t89, sizeof(ctLoaderEra) == 64);
+CT_TBL_CHECK(t90, sizeof(ctLoaderEraOf) == 512);
+CT_TBL_CHECK(t91, sizeof(ctLoaderIcon) == 7168);
+CT_TBL_CHECK(t92, sizeof(ctLoaderNumeral) == 3072);
+CT_TBL_CHECK(t93, sizeof(ctLoaderVwfTone) == 12);
+CT_TBL_CHECK(t94, sizeof(ctMenuArrow) == 1024);
+CT_TBL_CHECK(t95, sizeof(ctMenuChromeEnteredTM) == 10752);
+CT_TBL_CHECK(t96, sizeof(ctMenuChromeEquipListTM) == 1792);
+CT_TBL_CHECK(t97, sizeof(ctMenuChromeEquipTM) == 1792);
+CT_TBL_CHECK(t98, sizeof(ctMenuChromeExchTM) == 1792);
+CT_TBL_CHECK(t99, sizeof(ctMenuChromeLoaderPal) == 384);
+CT_TBL_CHECK(t100, sizeof(ctMenuChromeLoaderTM) == 4096);
+CT_TBL_CHECK(t101, sizeof(ctMenuChromePal) == 384);
+CT_TBL_CHECK(t102, sizeof(ctMenuChromeRibbonTM) == 10752);
+CT_TBL_CHECK(t103, sizeof(ctMenuChromeSavePal) == 384);
+CT_TBL_CHECK(t104, sizeof(ctMenuChromeShopEquipTM) == 1792);
+CT_TBL_CHECK(t105, sizeof(ctMenuChromeShopTM) == 1792);
+CT_TBL_CHECK(t106, sizeof(ctMenuChromeTile) == 15360);
+CT_TBL_CHECK(t107, sizeof(ctMenuFontC9FC) == 256);
+CT_TBL_CHECK(t108, sizeof(ctMenuIconBase) == 6144);
+CT_TBL_CHECK(t109, sizeof(ctMenuIconSel) == 6144);
+CT_TBL_CHECK(t110, sizeof(ctMenuLoaderBand) == 18);
+CT_TBL_CHECK(t111, sizeof(ctMenuWinList) == 160);
+CT_TBL_CHECK(t112, sizeof(ctOrgLen) == 5);
+CT_TBL_CHECK(t113, sizeof(ctOrgStart) == 5);
+CT_TBL_CHECK(t114, sizeof(ctOwAnimC3) == 8192);
+CT_TBL_CHECK(t115, sizeof(ctOwGullMap) == 12);
+CT_TBL_CHECK(t116, sizeof(ctPlacardEra) == 36);
+CT_TBL_CHECK(t117, sizeof(ctPlacardPx) == 23040);
+CT_TBL_CHECK(t118, sizeof(ctRegroupD9) == 32);
+CT_TBL_CHECK(t119, sizeof(ctRegroupReturn) == 32);
+CT_TBL_CHECK(t120, sizeof(ctRegroupTail) == 6);
+CT_TBL_CHECK(t121, sizeof(ctRomC2) == 2163);
+CT_TBL_CHECK(t122, sizeof(ctRomCC) == 6685);
+CT_TBL_CHECK(t123, sizeof(ctRomCfg) == 380);
+CT_TBL_CHECK(t124, sizeof(ctRomMaxCnt) == 8);
+CT_TBL_CHECK(t125, sizeof(ctShopNarrowTiles) == 2176);
+CT_TBL_CHECK(t126, sizeof(ctShopTextPal) == 96);
+CT_TBL_CHECK(t127, sizeof(ctTechBound) == 38);
+CT_TBL_CHECK(t128, sizeof(ctTechCastPose) == 7);
+CT_TBL_CHECK(t129, sizeof(ctTechDesc) == 3904);
+CT_TBL_CHECK(t130, sizeof(ctTechFx) == 117);
+CT_TBL_CHECK(t131, sizeof(ctTechGroupMask) == 37);
+CT_TBL_CHECK(t132, sizeof(ctTechMpCost) == 256);
+CT_TBL_CHECK(t133, sizeof(ctTechMpIdx) == 444);
+CT_TBL_CHECK(t134, sizeof(ctTechNextCap) == 8);
+CT_TBL_CHECK(t135, sizeof(ctTechNib) == 117);
+CT_TBL_CHECK(t136, sizeof(ctTechRng) == 272);
+CT_TBL_CHECK(t137, sizeof(ctTechTabWin) == 6);
+CT_TBL_CHECK(t138, sizeof(ctTitleM7Chr) == 9600);
+CT_TBL_CHECK(t139, sizeof(ctTitleM7Map) == 216);
+CT_TBL_CHECK(t140, sizeof(ctTitlePal0) == 512);
+CT_TBL_CHECK(t141, sizeof(ctTitlePkg) == 467);
+CT_TBL_CHECK(t142, sizeof(ctTitleScript) == 148);
+CT_TBL_CHECK(t143, sizeof(ctTitleSeedCell) == 38);
+CT_TBL_CHECK(t144, sizeof(ctTitleSeedCtr) == 32);
+CT_TBL_CHECK(t145, sizeof(ctTitleSeedOam) == 544);
+CT_TBL_CHECK(t146, sizeof(ctTitleSeedPalShadow) == 512);
+CT_TBL_CHECK(t147, sizeof(ctTitleSeedReg) == 32);
+CT_TBL_CHECK(t148, sizeof(ctTitleSeedScratch) == 10);
+CT_TBL_CHECK(t149, sizeof(ctTitleSeedSlide) == 10);
+CT_TBL_CHECK(t150, sizeof(ctTitleSeedTask) == 32);
+CT_TBL_CHECK(t151, sizeof(ctTitleSeedTgt) == 10);
+CT_TBL_CHECK(t152, sizeof(ctTitleSeedVbl) == 16);
+CT_TBL_CHECK(t153, sizeof(ctTitleSeedWave) == 128);
+CT_TBL_CHECK(t154, sizeof(ctTitleSin) == 1024);
+CT_TBL_CHECK(t155, sizeof(ctTitleSlidePkg) == 10);
+CT_TBL_CHECK(t156, sizeof(ctTitleSlideSpd) == 10);
+CT_TBL_CHECK(t157, sizeof(ctTitleVram) == 24576);
+CT_TBL_CHECK(t158, sizeof(dlgCursorRGBA) == 768);
+CT_TBL_CHECK(t159, sizeof(gen_opt0_icon_accessory) == 64);
+CT_TBL_CHECK(t160, sizeof(gen_opt0_icon_armor) == 64);
+CT_TBL_CHECK(t161, sizeof(gen_opt0_icon_helm) == 64);
+CT_TBL_CHECK(t162, sizeof(gen_opt0_icon_tiles) == 640);
+CT_TBL_CHECK(t163, sizeof(gen_opt0_icon_weapon) == 64);
+CT_TBL_CHECK(t164, sizeof(gen_opt0_pal0) == 64);
+CT_TBL_CHECK(t165, sizeof(itemCursorIdx) == 256);
+CT_TBL_CHECK(t166, sizeof(itemCursorPal) == 48);
+CT_TBL_CHECK(t167, sizeof(itemCursorRGBA) == 1024);
+CT_TBL_CHECK(t168, sizeof(techTabPal) == 96);
+CT_TBL_CHECK(t169, sizeof(techTabTiles) == 768);
+CT_TBL_CHECK(t170, sizeof(techTabX) == 6);
 
 /* Where each table holds pointers: the offsets inside one element (the type under every dimension). */
 static const unsigned ctTblPtr_ctLoaderChapter[] = { 0 };
@@ -256,12 +249,6 @@ const CtTableDesc ctTableDescs[] = {
   { "ctAnimengSheetFrog", (void*)ctAnimengSheetFrog, sizeof ctAnimengSheetFrog, 0xA824914D9754DF47ULL, 34, NULL, 0 },
   { "ctAnimengSheetLucca", (void*)ctAnimengSheetLucca, sizeof ctAnimengSheetLucca, 0x61F7D92A58D2EA64ULL, 34, NULL, 0 },
   { "ctAnimengSheetMarle", (void*)ctAnimengSheetMarle, sizeof ctAnimengSheetMarle, 0x0B4F32F5076F5456ULL, 34, NULL, 0 },
-  { "ctAtbSelEmpty", (void*)ctAtbSelEmpty, sizeof ctAtbSelEmpty, 0xC23B41D2876A0DD0ULL, 1, NULL, 0 },
-  { "ctAtbSelFrame0", (void*)ctAtbSelFrame0, sizeof ctAtbSelFrame0, 0xCDFBFD73B49B1B15ULL, 1, NULL, 0 },
-  { "ctAtbSelPal", (void*)ctAtbSelPal, sizeof ctAtbSelPal, 0x6BF4E1C7BF32CEFFULL, 1, NULL, 0 },
-  { "ctAtbSelPatch1", (void*)ctAtbSelPatch1, sizeof ctAtbSelPatch1, 0xA60177541484B50EULL, 1, NULL, 0 },
-  { "ctAtbSelPen", (void*)ctAtbSelPen, sizeof ctAtbSelPen, 0x6636E4A9F5147C5CULL, 1, NULL, 0 },
-  { "ctAtbSelPenN", (void*)ctAtbSelPenN, sizeof ctAtbSelPenN, 0x34CB48019C6DA888ULL, 1, NULL, 0 },
   { "ctBattleAtanTab", (void*)ctBattleAtanTab, sizeof ctBattleAtanTab, 0xF3A1F69BD970D288ULL, 1, NULL, 0 },
   { "ctBattleDissolveDither", (void*)ctBattleDissolveDither, sizeof ctBattleDissolveDither, 0x81E4919F5BB2303FULL, 1, NULL, 0 },
   { "ctBattleFaceTab", (void*)ctBattleFaceTab, sizeof ctBattleFaceTab, 0x1B864824E5C9C253ULL, 1, NULL, 0 },
@@ -388,7 +375,7 @@ const CtTableDesc ctTableDescs[] = {
   { "techTabX", (void*)techTabX, sizeof techTabX, 0xAEE8A310BE855BD6ULL, 2, NULL, 0 },
 };
 const int ctTableDescCount = (int)(sizeof ctTableDescs / sizeof ctTableDescs[0]);
-const unsigned long long ctTableSetHash = 0x64C3188B17E304ABULL;
+const unsigned long long ctTableSetHash = 0x257FC7EC8B7ADAA9ULL;
 
 /* The #defines: a compiled-in one (an array bound) with the shapes' value, which the loader compares with
    the pack's; a run-time one with its variable, which the loader fills from the pack. */
@@ -415,20 +402,6 @@ const CtTableDefine ctTableDefines[] = {
   { "CT_ANIMENG_SHEET_MARLE_N", (long long)(CT_ANIMENG_SHEET_MARLE_N), NULL, 0 },
   { "CT_ANIMENG_SHEET_LUCCA_N", (long long)(CT_ANIMENG_SHEET_LUCCA_N), NULL, 0 },
   { "CT_ANIMENG_SHEET_FROG_N", (long long)(CT_ANIMENG_SHEET_FROG_N), NULL, 0 },
-  { "CT_ATBSEL_W", (long long)(CT_ATBSEL_W), NULL, 0 },
-  { "CT_ATBSEL_HGT", (long long)(CT_ATBSEL_HGT), NULL, 0 },
-  { "CT_ATBSEL_NPAL", (long long)(CT_ATBSEL_NPAL), NULL, 0 },
-  { "CT_ATBSEL_PATCH_X", 0, &ctDef_CT_ATBSEL_PATCH_X, CT_TBL_DEF_INT },
-  { "CT_ATBSEL_PATCH_Y", 0, &ctDef_CT_ATBSEL_PATCH_Y, CT_TBL_DEF_INT },
-  { "CT_ATBSEL_PATCH_W", (long long)(CT_ATBSEL_PATCH_W), NULL, 0 },
-  { "CT_ATBSEL_PATCH_H", (long long)(CT_ATBSEL_PATCH_H), NULL, 0 },
-  { "CT_ATBSEL_TEXT_X", 0, &ctDef_CT_ATBSEL_TEXT_X, CT_TBL_DEF_INT },
-  { "CT_ATBSEL_NLINES", (long long)(CT_ATBSEL_NLINES), NULL, 0 },
-  { "CT_ATBSEL_MAXSTEP", (long long)(CT_ATBSEL_MAXSTEP), NULL, 0 },
-  { "CT_ATBSEL_EMPTY_X", 0, &ctDef_CT_ATBSEL_EMPTY_X, CT_TBL_DEF_INT },
-  { "CT_ATBSEL_EMPTY_Y", 0, &ctDef_CT_ATBSEL_EMPTY_Y, CT_TBL_DEF_INT },
-  { "CT_ATBSEL_EMPTY_W", (long long)(CT_ATBSEL_EMPTY_W), NULL, 0 },
-  { "CT_ATBSEL_EMPTY_H", (long long)(CT_ATBSEL_EMPTY_H), NULL, 0 },
   { "CT_DISSOLVE_STEPS", 0, &ctDef_CT_DISSOLVE_STEPS, CT_TBL_DEF_INT },
   { "CT_DISSOLVE_RATE_PX", 0, &ctDef_CT_DISSOLVE_RATE_PX, CT_TBL_DEF_INT },
   { "CT_FX_DIGIT_BASE", 0, &ctDef_CT_FX_DIGIT_BASE, CT_TBL_DEF_INT },

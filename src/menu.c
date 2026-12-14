@@ -4115,6 +4115,167 @@ static void mRomWindowCells(const CtMenuHost* h, uint16_t* tm, const uint8_t* a,
   MRomWinTm m = { tm, a[2], a[3] };
   CtMenuWindowOp04(h->rom, h->romLen, a, d8C, mRomWindowPut, &m);
 }
+// ---- Screen $0D's battle-mode selector (C2/E1E3 -> C2/E576; disasm/notes/battle_atbmode.md) ----
+// The picture is the ROM's: C2/E576 copies the title's characters $FF:F008 (0x480 bytes, 4bpp tiles 0x180-0x1A3) and
+// twelve 2bpp tiles $FF:F488 (16 bytes each into the low planes of tiles 0x1A4-0x1AF) and runs $FF:C429 through C2/ED31:
+// op 06 lays string $24 of $FF:C457 in BG1 at (10, 3), op 04 the window (2, 16) 28 x 10 in BG2, op 0E the HDMA lists
+// ($FF:BA1B BG1's VOFS -> $9100, $FF:B7FA the node graph -> $9380, $FF:BC5E the window list -> $9D99 = mWinGrad's list 9).
+// The palettes: BG1's 0 = $FF:9C68, its 4 (the title) = $FF:CE9A (C2/E5A6 -> $9500), BG3's 4 = $FF:9C78. The
+// description is C2/E5D3's: string $54 + 1 of $FF:CF3B through the VWF (C2/57DF, C2/5823) into the strip $7E:5E00, typed
+// by C2/FA49's task two characters a frame ($0DC9), and laid in BG3's map $5248 by C2/FAE9.
+static uint8_t asW[0x20000];          // the typewriter's WRAM: the VWF's page $0200-$02A1, $0DC1-$0DD7, the strip, the map
+static uint8_t asV3[0x1000];          // BG3's characters at VRAM $7800-$7FFF (words) as C2/FAE9's uploads leave them
+static int asTask;                    // slot 2's task: 1 while it types
+static int asW16(int a) { return asW[a] | (asW[a + 1] << 8); }
+static void asS16(int a, int v) { asW[a] = (uint8_t)v; asW[a + 1] = (uint8_t)(v >> 8); }
+void CtMenuAtbSelOpen(void) {                                     // C2/9819's fill: $7E:2E00-$6DFF zero
+  memset(asW, 0, sizeof asW); memset(asV3, 0, sizeof asV3); asTask = 0;
+}
+// C2/FAE9: a new strip page ($0217 against $0DC3) sends the strip ($0DD6, 0x400 bytes) to VRAM $0DD4 and lays the cells
+// from the old pen's column ($0DD2) to the new pen's ($0234, rounded up), top tile T and bottom T | 10.
+static void asUpload(void) {
+  if (asW[0x0217] == asW[0x0DC3]) return;                         // 2FAEC-2FAF4 -> C2/FB72 (the map's DMA only)
+  asW[0x0DC3] = asW[0x0217];
+  int dst = asW16(0x0DD4), src = asW16(0x0DD6);
+  for (int i = 0; i < 0x400; i++) {
+    long va = 2L * dst + i - 2L * 0x7800;
+    if (va >= 0 && va < (long)sizeof asV3) asV3[va] = asW[(src + i) & 0xFFFF];
+  }
+  int c = asW[0x0234];                                            // 2FB1C-2FB26: LSR / ADC #00, three times
+  for (int k = 0; k < 3; k++) c = (c >> 1) + (c & 1);
+  int b = (asW16(0x0DD2) & 0xF8) >> 2;                            // 2FB30-2FB37
+  int x = (b + asW16(0x0DC1) + asW16(0x0DC5)) & 0xFFFF;
+  int col = b >> 1;
+  int y = (c - col) & 0xFFFF;
+  int a = (col - 1 + asW16(0x0DC7) + 0x10) & 0xFFFF;              // 2FB4D-2FB55
+  for (int guard = 0; guard < 64; guard++) {                      // 2FB58-2FB68 (DEY / BNE)
+    a &= 0xFFEF; asS16(x, a); a |= 0x10; asS16(x + 0x40, a); a = (a + 1) & 0xFFFF; x += 2;
+    y = (y - 1) & 0xFFFF;
+    if (!y) break;
+  }
+  asW[0x0DD2] = asW[0x0234];                                      // 2FB6C-2FB6F
+}
+// C2/E5D3 on a new row, then C2/FA49: the map rows cleared, the strip and the cells' base, the task, C2/57DF.
+void CtMenuAtbSelRestage(const uint8_t* rom, long romLen, int row) {
+  if (!rom) return;
+  asW[0x0D77] = (uint8_t)(row + 1); asW[0x020C] = (uint8_t)(row + 1);   // 2E5DE-2E5E1
+  asS16(0x0DC5, 0x5248); asS16(0x0DCC, 0x6A20);                  // 2E5E4-2E5ED
+  asS16(0x020D, 0xCF3B); asW[0x020F] = 0xFF;                      // 2E5F0-2E5F8
+  asW[0x0DC9] = 2; asS16(0x0DD0, 0x0200);                         // 2E5FA-2E603
+  asW[0x0214] = 0; asW[0x0212] = 0x7E; asW[0x0DC3] = 0; asS16(0x0DC1, 0);   // 2FA4C-2FA59
+  memset(asW + (asW16(0x0DC5) & 0xFFC0), 0, (size_t)asW16(0x0DD0));        // 2FA5C-2FA6F: STZ + MVN
+  asS16(0x0210, 0x5E00); asS16(0x0DC7, 0x3101); asS16(0x0DD2, 8);         // 2FA72-2FA81
+  asS16(0x0DD4, 0x7800); asS16(0x0DD6, 0x5E00);                   // 2FA84-2FA8D
+  CtVwfBegin(asW, rom, romLen);                                   // 2FA99 JSL C2/0003
+  asTask = 1;                                                     // 2FA90-2FA96: slot 2
+}
+// One frame of the task (C2/FAA8): C2/5823 with the quota $0DC9, C2/FAE9; the end kills it, a newline (05) moves the map
+// two rows down, the cells to the next group of 64 and the strip's VRAM 0x200 words on.
+int CtMenuAtbSelTick(const uint8_t* rom, long romLen) {
+  if (!asTask || !rom) return 0;
+  asW[0x0213] = asW[0x0DC9];
+  CtVwfRun(asW, rom, romLen);                                     // 2FAB2 JSL C2/0009
+  asUpload();                                                     // 2FAB6 JSR C2/FAE9
+  int r = asW[0x0215];
+  if (r == 0) { asTask = 0; return 0; }                           // 2FABC BEQ -> RTS (C2/8216)
+  if (r == 5) {                                                   // 2FAC2-2FAE3
+    asW[0x0DC1] = (uint8_t)((asW[0x0DC1] & 0xE0) + 0x80);
+    asW[0x0DC7] = (uint8_t)((asW[0x0DC7] & 0xC0) + 0x41);
+    asW[0x0DC3] = 0; asW[0x0DD5] = (uint8_t)(asW[0x0DD5] + 2); asW[0x0DD2] = 8;
+  }
+  return 1;
+}
+void CtMenuAtbSelKill(void) { asTask = 0; }                       // C2/E25F `LDA #74 / JSR C2/8255`: slot 2
+int CtMenuAtbSelTyping(void) { return asTask; }
+// BG1's string (C2/EF48 -> C2/EF7E as $FF:C429's op 06 runs it, $5F = 80): 01 a row down, 02 goto ($2E00 + word), 0A the
+// attribute byte, a code >= 10 a cell.
+static void asBg1Map(const CtMenuHost* h, uint16_t map[32][32]) {
+  memset(map, 0, sizeof(uint16_t) * 32 * 32);
+  int idx = CtRomByte(h->rom, h->romLen, 0x3FC42DL) | (CtRomByte(h->rom, h->romLen, 0x3FC42EL) << 8);
+  int x0 = CtRomByte(h->rom, h->romLen, 0x3FC42FL), y0 = CtRomByte(h->rom, h->romLen, 0x3FC430L);
+  int f88 = CtRomByte(h->rom, h->romLen, 0x3FC431L);
+  long a = 0x3F0000L + (CtRomByte(h->rom, h->romLen, 0x3FC457L + 2L * idx) | (CtRomByte(h->rom, h->romLen, 0x3FC458L + 2L * idx) << 8));
+  int pos = y0 * 32 + x0, line = pos, attr = 0;
+  for (int guard = 0; guard < 256; guard++) {
+    int c = CtRomByte(h->rom, h->romLen, a++);
+    if (c == 0x00) break;
+    if (c >= 0x10) { if (pos >= 0 && pos < 32 * 32) map[pos / 32][pos % 32] = (uint16_t)((attr << 8) | c); pos++; continue; }
+    if (c == 0x01) { line += (f88 & 0x80) ? 32 : 64; pos = line; }
+    else if (c == 0x02) { int w = CtRomByte(h->rom, h->romLen, a) | (CtRomByte(h->rom, h->romLen, a + 1) << 8); a += 2; line = pos = w / 2; }
+    else if (c == 0x0A) attr = CtRomByte(h->rom, h->romLen, a++);
+    else break;                                                   // (codes this string does not use)
+  }
+}
+static void asRgb(const CtMenuHost* h, long pal, int ci, uint8_t* d) {   // a BGR555 colour of the ROM, 8-bit per channel
+  int cw = CtRomByte(h->rom, h->romLen, pal + 2L * ci) | (CtRomByte(h->rom, h->romLen, pal + 2L * ci + 1) << 8);
+  int r = cw & 31, g = (cw >> 5) & 31, b = (cw >> 10) & 31;
+  d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
+}
+void CtMenuRenderAtbSel(const CtMenuHost* h, uint8_t* fb, int row) {
+  if (!h || !fb) return;
+  memset(fb, 0, (size_t)MW * MH * 3);                            // the backdrop, CGRAM 0
+  if (!h->rom || h->romLen < 0x400000L) return;
+  // BG2: $FF:C429's op 04 window, in the window colour's cells and the list's ramp (C2/86DD over $FF:BC5E).
+  static uint16_t tm[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
+  memset(tm, 0, sizeof tm);
+  mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC436L, 6), h->mem ? h->mem[0x0D8C] : 0);
+  mChromeTMPal2L(fb, tm, 2, ctMenuChromePal, mWinGrad(9), 0);
+  // BG1: the string's cells at the VOFS of $FF:BA1B's HDMA (lines 0-79 FFFF, then 0003).
+  static uint16_t map[32][32];
+  asBg1Map(h, map);
+  for (int y = 0; y < MH; y++) {
+    int L = y + 1, line = (L + (L < 80 ? -1 : 3)) & 0xFF;
+    for (int col = 0; col < 32; col++) {
+      uint16_t e = map[line >> 3][col];
+      int t = e & 0x3FF, pl = (e >> 10) & 7, gy = (e & 0x8000) ? 7 - (line & 7) : (line & 7);
+      if (!t) continue;
+      for (int xx = 0; xx < 8; xx++) {
+        int gx = (e & 0x4000) ? 7 - xx : xx, v = 0;
+        if (t >= 0x180 && t < 0x1A4) {                            // $FF:F008, 4bpp
+          long g = 0x3FF008L + 32L * (t - 0x180);
+          int p0 = CtRomByte(h->rom, h->romLen, g + 2 * gy), p1 = CtRomByte(h->rom, h->romLen, g + 2 * gy + 1);
+          int p2 = CtRomByte(h->rom, h->romLen, g + 16 + 2 * gy), p3 = CtRomByte(h->rom, h->romLen, g + 17 + 2 * gy);
+          int bit = 7 - gx;
+          v = ((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1) | (((p2 >> bit) & 1) << 2) | (((p3 >> bit) & 1) << 3);
+        } else if (t >= 0x1A4 && t < 0x1B0) {                     // $FF:F488, the low planes
+          long g = 0x3FF488L + 16L * (t - 0x1A4);
+          int p0 = CtRomByte(h->rom, h->romLen, g + 2 * gy), p1 = CtRomByte(h->rom, h->romLen, g + 2 * gy + 1), bit = 7 - gx;
+          v = ((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1);
+        } else if (t < 0x100 && h->menuFont2bpp) {                // the menu font (C2/968D), the low planes
+          const uint8_t* g = h->menuFont2bpp + t * 16;
+          int bit = 7 - gx;
+          v = ((g[2 * gy] >> bit) & 1) | (((g[2 * gy + 1] >> bit) & 1) << 1);
+        }
+        if (!v) continue;
+        int px = col * 8 + xx;
+        if (px >= MW) continue;
+        long pal = (pl == 4) ? 0x3FCE9AL : 0x3F9C68L;             // CGRAM rows 4 ($9500 <- $FF:CE9A) and 0
+        asRgb(h, pal, v, fb + ((size_t)y * MW + px) * 3);
+      }
+    }
+  }
+  // OBJ: the hand at the row's node of $FF:B7FA's graph ($9380: x, y per six-byte record).
+  { long nd = 0x3FB7FBL + 6L * (row & 1);
+    mHandCursor(h, fb, CtRomByte(h->rom, h->romLen, nd), CtRomByte(h->rom, h->romLen, nd + 1)); }
+  // BG3 (priority 1): the description's map rows ($5240-$543F) at VOFS 1, its characters as C2/FAE9 sent them.
+  for (int y = 0; y < MH; y++) {
+    int line = (y + 2) & 0xFF, r = line >> 3;
+    if (r < 17 || r > 24) continue;
+    for (int col = 0; col < 32; col++) {
+      int e = asW16(0x4E00 + r * 64 + col * 2), t = e & 0x3FF;
+      long o = 16L * (t - 0x100);
+      if (t < 0x100 || o + 16 > (long)sizeof asV3) continue;
+      int gy = (e & 0x8000) ? 7 - (line & 7) : (line & 7);
+      for (int xx = 0; xx < 8; xx++) {
+        int gx = (e & 0x4000) ? 7 - xx : xx, bit = 7 - gx;
+        int v = ((asV3[o + 2 * gy] >> bit) & 1) | (((asV3[o + 2 * gy + 1] >> bit) & 1) << 1);
+        if (!v) continue;
+        asRgb(h, 0x3F9C78L, v, fb + ((size_t)y * MW + col * 8 + xx) * 3);   // BG3 palette 4: $FF:9C78
+      }
+    }
+  }
+}
+
 static int mSavePromptOn = 0, svLastCursor = -1, mSaveHoverPanel = -1;
 void CtMenuSavePromptUp(int on) { mSavePromptOn = on; }
 // B off the Save screen (C2/9A98 -> C2/9B71 -> C2:9B83[5] = C2/D0DB) only sets $0D13 = 19: nothing is redrawn, so the

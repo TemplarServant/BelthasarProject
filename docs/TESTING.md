@@ -382,9 +382,10 @@ to press through it -- the selector no longer auto-resolves under `--selftest`. 
 f13, the selector's P is f45 (first call, A dropped, f46), and an A at f60 puts the prompt up from f74: that is why
 every `field-naming-*` drive starts `wait:60; a:1;`.
 
-* The screen is drawn at the PICTURE's lines. Its bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG, src/data/atbsel.h) were
+* The screen is drawn at the PICTURE's lines. The naming's bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG) were
   cut from the oracle's FRAME, which centres the 224-line picture in a 239-line frame (snes/ppu.c ppu_putPixels:
-  line y at frame row 2y + 16), and keep its 8-line head: field.c draws them `NS_HEAD` lines up. Until 2026-11-13 the
+  line y at frame row 2y + 16), and keep its 8-line head: field.c draws them `NS_HEAD` lines up (the selector,
+  drawn from the ROM since 2026-12-14, is at the picture's lines by construction). Until 2026-11-13 the
   whole screen was 8 lines below the cartridge's (leg 49, Robo's naming: ink on lines 16-222 for the cartridge's
   8-214) and `tools/naming_cmp.py` compared it four thumbnail rows off to fit; it compares row for row now. The
   mutation `NS_HEAD 0` turns the keyboard's and the selector's checks red.
@@ -400,9 +401,12 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   op is stepped over at its park with the RAM the screen would leave ($2990 bit 6 from `CT_ATBSEL` when the router
   would run the selector, $299F, the name record) and no frame of the screen is drawn.
 
-The selector's picture is still src/data/atbsel.h's bake (tools/_gen_atbsel.py, untracked); the typewriter's empty
-box is held to the description window ($FF:C429 op 04, tile row 16) and its line-0 x = 53 column comes from the ACTIVE
-reveal's first frame (see the header). Derivations: disasm/notes/battle_atbmode.md, disasm/notes/naming_screen_sfx.md.
+The selector's picture is the menu engine's (`CtMenuRenderAtbSel`, src/menu.c; the bake src/data/atbsel.h is retired,
+2026-12-14): C2/E576's display list `$FF:C429` (BG1's string 0x24 over the title characters `$FF:F008` and `$FF:F488`,
+its VOFS HDMA `$FF:BA1B`; BG2's window, op 04, with window list 9's gradient), the hand at the row's node of `$FF:B7FA`,
+and the description typed into BG3 by the task C2/FA49 / C2/FAA8 (the shell's typewriter, two characters a call from
+the `$FF:CF3B` string, $0DC9 = 2) with C2/FAE9's upload of the strip at $5E00 to VRAM $7800 and its map cells.
+Derivations: disasm/notes/battle_atbmode.md, disasm/notes/naming_screen_sfx.md.
 
 ### field-battleloop-gato (`Belthasar.exe --battletest` + `CT_BATTLE_MASHA=1`)
 

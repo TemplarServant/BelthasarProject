@@ -7,12 +7,6 @@
       "status": "rom"
     },
     {
-      "out": ["src/data/atbsel.h"],
-      "cmd": ["tools/gen/atbsel.py"],
-      "recipes": ["atb_vram"],
-      "status": "power-on"
-    },
-    {
       "out": ["src/data/battle_dissolve.h"],
       "cmd": ["tools/gen/battle_dissolve.py"],
       "recipes": ["forest_battle_3hetake"],

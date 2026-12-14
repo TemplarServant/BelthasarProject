@@ -371,7 +371,7 @@ def menu_tables(rom):
             t('plaque ($FF:D5E4, 12 tiles)', a, a + 12 * 32)
             t('plaque palette', FF + ep, FF + ep + 32)
     # the cursor graphs (a length byte, then 6-byte cells) the menus load
-    for g in (0xB63D, 0xB6B0, 0xB731, 0xB77A, 0xB7A5):
+    for g in (0xB63D, 0xB6B0, 0xB731, 0xB77A, 0xB7A5, 0xB7FA):   # (+ the battle-mode selector's, C2/E576)
         t('cursor graph ($FF:%04X)' % g, FF + g, FF + g + 1 + rom[FF + g])
     # the window programs (C2/ED31) and their operand lengths ($FF:BD18, ops 00-14: C2:ED59's eleven handlers)
     t('window program operand lengths ($FF:BD18)', FF + 0xBD18, FF + 0xBD18 + 0x15)
@@ -381,6 +381,13 @@ def menu_tables(rom):
     for p in (0xBD2E, 0xBD51, 0xBD74, 0xBDCD, 0xBDEF, 0xBE26, 0xBE5B, 0xBE6D, 0xBEA4, 0xBEBD, 0xBEEC):
         t('menu window program ($FF:%04X)' % p, FF + p, window_program(rom, FF + p))
     t('window cell pattern ($C2:EEF5, 4 x 4)', C2 + 0xEEF5, C2 + 0xEEF5 + 16)
+    # the new game's battle-mode selector (screen $0D, C2/E576): its window program, the title's characters (the MVN
+    # $FF:F008 -> $7E:3600, 0x480 bytes) and the subtitle's (the twelve 16-byte halves of $FF:F488, 32 apart), the
+    # title's palette row ($FF:CE9A -> $7E:9500)
+    t('battle-mode selector window program ($FF:C429)', FF + 0xC429, window_program(rom, FF + 0xC429))
+    t('battle-mode title characters ($FF:F008, 0x480)', FF + 0xF008, FF + 0xF008 + 0x480)
+    t('battle-mode subtitle characters ($FF:F488, 12 x 16 of 32)', FF + 0xF488, FF + 0xF488 + 11 * 32 + 16)
+    t('battle-mode title palette ($FF:CE9A, 16 colours)', FF + 0xCE9A, FF + 0xCE9A + 32)
     # the menus' HDMA tables: the ribbon's window ($FF:BAAA, 5-byte groups; $FF:BAE3, 2-byte) and the save screen's
     # register record ($FF:BCE6, $2123-$212F); the shop's scroll and mode tables (a count byte, then [n, value])
     t('ribbon window ($FF:BAAA)', FF + 0xBAAA, hdma_runs(rom, FF + 0xBAAA, 4))

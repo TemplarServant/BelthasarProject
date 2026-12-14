@@ -69,7 +69,6 @@
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
 #include "move.h"        // CtPlayerAnimSelect, the lead's facing/anim (C0/9E84)
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
-#include "tables/atbsel.h"         // new-game ATB mode selector frames (battle_atbmode.md)
 #include "world.h"       // the overworld engine
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
@@ -665,9 +664,10 @@ void fieldMenuFrame(FieldMain* fm) {
   if (fm->menuNameOn && fm->menuShellF == fm->menuShellS0 && fm->menuName68 == 0) {   // S0: C2/E1ED, the router
     fm->s7[0x299F] |= fm->s7[0x0071];                          // 2E1ED LDA $299F / ORA $71 / STA $299F / BNE
     if (!fm->s7[0x299F]) {                                 // 2E1F7 JSR C2/E576: the selector (the ROM's MVNs, C2/ED31
-      fm->s7[0x0D0E] = 1; fm->s7[0x0D0F] = 0;                  //   $FF:C429, C2/86DD -- the picture is src/atbsel.h's),
+      fm->s7[0x0D0E] = 1; fm->s7[0x0D0F] = 0;                  //   $FF:C429, C2/86DD -- CtMenuRenderAtbSel draws them),
       fm->s7[0x0D13] = 5;                                  //   $0D0E = 1, $0D13 = 5; $54 is the fill's 0 (ACTIVE)
       fm->atbSelRow = 0; fm->atbTypeStep = 1 << 20;            //   and $0D77 too, so the first call types (C2/E5D3)
+      CtMenuAtbSelOpen();                                  //   (the typewriter's RAM as C2/9819's fill leaves it)
       fm->menuName68 = 2;                                  // 2E1FA LDA #02 / STA $68 / JMP C2/83B2
     }
   }

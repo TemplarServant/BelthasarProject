@@ -526,6 +526,16 @@ const char* CtMenuLoaderChapter(int storyline, int used);              // C2/D26
 const char* CtMenuLoaderEra(int locId);                                // C2/D3AD -> $FF:D296/$FF:D396
 void CtMenuChromeLoaderAt(uint8_t* fb, int cursor);   // cursor row = the one not halved (-1 = none)
 void CtMenuRenderLoader(const CtMenuHost* h, uint8_t* fb, int cursor);
+// Screen $0D's battle-mode selector (C2/E576), drawn from the ROM: the title and the labels (string $24 of $FF:C457 over
+// $FF:F008 / $FF:F488 and the menu font), the window ($FF:C429's op 04), the hand at the row's node ($FF:B7FA) and the
+// description, typed by C2/FA49's task through the VWF. Open = the shell's fill; Restage = C2/E5D3 on a new row; Tick =
+// one frame of the task (0 once it ended); Kill = the confirm's C2/8255. disasm/notes/battle_atbmode.md.
+void CtMenuAtbSelOpen(void);
+void CtMenuAtbSelRestage(const uint8_t* rom, long romLen, int row);
+int  CtMenuAtbSelTick(const uint8_t* rom, long romLen);
+void CtMenuAtbSelKill(void);
+int  CtMenuAtbSelTyping(void);
+void CtMenuRenderAtbSel(const CtMenuHost* h, uint8_t* fb, int row);
 typedef struct CtMenuSaveSummary {
   int used;      // 1 = valid save present (FF/F9C4 signature $E41B), 0 = empty / no-data
   int leaderId;  // party leader char id (save-file $+0x0580, bit7 = empty slot)
