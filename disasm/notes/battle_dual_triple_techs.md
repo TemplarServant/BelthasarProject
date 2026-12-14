@@ -581,7 +581,10 @@ the tilemap's words there, which are not the map's wrap -- MEASURED (the `--peek
 row 2, columns 58-63: `0D00 0D00 3AAD 0D00 1E5D 1E5E`; BG2 `$6800`: `17D6 17D7 1E6A 1E6B 1E6A 1E6B`), and the port's
 VRAM image holds the same words. Fix (scene.c `ringPad`, `sceneCanvasCells`): the first margin a fight asks for pads
 a canvas narrower than 256 + 32 (or shorter than 224 + 32) to twice its size -- the tilemap's 512 -- so the margin
-cells have canvas pixels of their own; field.c hands margin -1 outside a fight, which ends the padding. The ring draws
+cells have canvas pixels of their own; field.c hands margin -1 outside a fight, which ends the padding. The hidden
+half is there only for a layer 64 columns wide: GATO's room ships BG2SC `$69`; a fight whose `$2A21` bit 0 is set ships
+`$68` (32x32, the Lavos Core's), and its edge shows the tilemap's own wrap (field_bg_tilemap.md, "A tilemap 32 columns
+wide"). The ring draws
 a word only where the port KNOWS what VRAM holds (`g_ringKnown`, field_bg_tilemap.md): in the game the room's fill
 marked them; a `--loadwram` seed carries no VRAM, so `tools/battle_ab.py` now can start the port's image as the
 cartridge's (`vram=True` / `BATTLE_AB_VRAM=1`: CT_SEED_VRAM from a one-frame `--peek`, with CT_SEED_VRAM_KNOWN=1:

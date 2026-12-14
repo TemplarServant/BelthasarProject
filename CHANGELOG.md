@@ -15,6 +15,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   own `ct_assets.dat` from the SD card; built by devkitPro's toolchain and checked by the `Switch` workflow
   (docs/SWITCH.md).
 
+### Battle
+- Lavos Core's fight: while the wave moves the background, the two columns of pixels at each edge of the screen show
+  the background's own tiles again, as on the cartridge (the known difference of 0.35.0). A fight's background 32
+  tiles wide wraps around at the screen's width; only a wider one shows its hidden columns there.
+
 ### Options
 - The frames between move a stage's mode 7 plane (the race) finer than a step between two frames.
 - The frames between move a sequence stage's layers and sprites finer than a pixel at the internal resolution: a slow pan
