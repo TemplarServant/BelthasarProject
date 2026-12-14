@@ -1,4 +1,4 @@
-// field_window.h - the iris window (field_window.c): window 1 on BG1/BG2 (C0/21E1's circle through HDMA channel 5) and
+// field_window.h - the field's windows (field_window.c): the iris window: window 1 on BG1/BG2 (C0/21E1's circle through HDMA channel 5) and
 // on BG3 (C0/2514 / 2589), as the compositor reads it. Private to the Belthasar program. disasm/notes/field_iris_window.md.
 #ifndef CT_FIELD_WINDOW_H
 #define CT_FIELD_WINDOW_H
@@ -30,5 +30,18 @@ static inline int bgWinAt(int x, int y) { return !g_bgWinPic && bgWinIn(x, y); }
 // ...where it takes one of them and the other stands (g_bgWinPic): the map there is that compose.
 // (W x H: the map the caller reads, which the kept compose must be)
 static inline int bgWinPart(int x, int y, int W, int H) { return g_bgWinPic && g_bgWinPicW == W && g_bgWinPicH == H && bgWinIn(x, y); }
+
+// ---- The colour window (C0/2409, ct_vm.c ctLineStep): window 1 as the colour math's window, CGWSEL / CGADSUB / COLDATA ----
+extern int16_t g_colWinL[256], g_colWinR[256];
+extern int g_colWinOn, g_colWinHalf, g_colWinAddSub, g_colWinPrevent, g_colObjMath, g_colFixMap, g_colObjOnSub;
+extern uint8_t g_colWinMath, g_colWinFix[3];
+extern uint8_t g_fieldCgram[0x200];                  // (field.c: what C0/712E last uploaded)
+extern uint8_t g_objSubOn, g_objSubSub, g_objSubHalf; // (field.c: the sprites' colour math this frame)
+extern uint8_t g_objSubTop[FIELD_WMAX * CAMH], g_objSubDone[FIELD_WMAX * CAMH], g_objSubBoth;
+static inline int fieldColPassOn(void) { return g_colWinOn || g_colObjMath || g_colFixMap; }
+uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix);
+void fieldColWindowRows(const uint8_t* w128);
+void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
+                         int camx, int camy, void* sd);
 
 #endif
