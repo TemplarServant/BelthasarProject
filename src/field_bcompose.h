@@ -1,0 +1,21 @@
+// field_bcompose.h - field.c main()'s frame-loop block that draws a fight's picture (field_bcompose.c): the arena,
+// the combatants, the effects, the HUD and the boxes, under `if (fm->battleCompose)`. Moved out of field.c
+// (docs/ROADMAP.md D8). Private to the Belthasar program; needs field_main.h (FieldMain) before it.
+#ifndef CT_FIELD_BCOMPOSE_H
+#define CT_FIELD_BCOMPOSE_H
+
+void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch);
+
+// field.c's, used here
+extern int g_bwW, g_bwX, g_bwXc;                  // a fight's wide picture: its width, where the 256 view stands, the middle
+extern uint8_t g_bwFb[FIELD_WMAX * CAMH * 3], g_bwPre[FIELD_WMAX * CAMH * 3];   // (Pre: before the brightness)
+extern uint8_t g_bwBand[CAMH];                    // the rows whose wide arena borrows an arena row's scroll
+extern uint8_t g_bWorld[CAMW * CAMH * 3];         // the battle's view before its screen-fixed boxes
+extern uint8_t* g_bObjPalMask;
+extern uint8_t g_bMotCanvas[CAMW * CAMH * 3];     // the battle's frames between: the arena before the combatants
+extern int g_bCellN, g_bCellSeq;                  // the PPU's per-line OBJ limits in a fight
+extern const uint8_t* g_bCellKeep;
+extern int16_t arenaD[CAMH * 4];                  // the fight's per-row scroll records
+extern uint8_t arenaRow[CAMH];
+void battleObjCellLimits(void);
+#endif
