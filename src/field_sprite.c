@@ -1,0 +1,448 @@
+// The field's sprites (field_sprite.h): animation player, sprite plot, drawSprite and the OAM pass. Moved out of
+// field.c unchanged (docs/ROADMAP.md D8).
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include "scene.h"
+#include "assets.h"
+#include "ct_vm.h"
+#include "field_vm.h"
+#include "move.h"
+#include "collision.h"
+#include "player.h"
+#include "motion.h"
+#include "audio.h"
+#include "field_host.h"
+#include "field_collide.h"
+#include "field_window.h"
+#include "field_sprite.h"
+
+// ---- Sprite animation: the packed CT_ASSET_SPRITEANIM blob is the full anim set ([nAnims u8] then per anim [n u8] +
+// n x {U,D,L,R asm frame, delay}). animFrames() finds anim `ai` (falling back to 0 like the engine's get_anim); AnimPlay
+// ticks playback like engine.py tick_anim: modes none (idle 0/walk 1 auto), loop, loopcount (freeze on the last frame
+// when the loops run out), static. ----
+const uint8_t* animFrames(const uint8_t* an, uint32_t al, int ai, int* n) {
+  *n = 0;
+  if (!an || al < 2) return NULL;
+  int nAnims = an[0];
+  if (ai < 0 || ai >= nAnims) ai = 0;
+  const uint8_t* p = an + 1;
+  const uint8_t* end = an + al;
+  for (int k = 0; k < ai; k++) {
+    if (p >= end) return NULL;
+    p += 1 + p[0] * 5;
+  }
+  if (p >= end || p + 1 + p[0] * 5 > end) return NULL;
+  *n = p[0];
+  return p + 1;
+}
+// One playback tick; returns the assembly frame to draw.
+int animTickActor(AnimPlay* ap, const uint8_t* an, uint32_t al,
+                         int mode, int index, int il, int loops0, int staticF, int gen,
+                         int walking, int running, int moveAnim, int facing, int* done) {
+  if (done) *done = 0;
+  // gen change: a fresh arm. Mode 2 may resume mid-play from $1681 (staticF = the seed step when
+  // CtSceneSeedFromWram restored a mid-AB; see ct_vm.h animSeedFrame), so a savestate taken mid-animation
+  // does not replay the whole once-anim.
+  if (gen != ap->gen) {
+    ap->gen = gen; ap->delay = -1; ap->loops = loops0; ap->ai = -1;
+    ap->frame = (mode == 2 && staticF > 0) ? staticF : 0;
+  }
+  if (mode == 3) return staticF;                   // static: frozen assembly frame
+  (void)moveAnim;                                // 0x87 stored but not an anim override.
+  // ROM ticker (C0/C98A advance + C0/CA0F step fetch): the anim slot = $1781 for
+  // mode>=2, else $1680 (mode 1 = the animeset op's index; mode 0 = the engine's
+  // idle/walk selection -- B4 'animates' walkers simply because anim 1 IS the walk).
+  // mode 0 (auto): idle 0 when still, walk 1 when moving, run 6 when moving+running (the run
+  // key). Anim 6 is the ROM's own run set (sprites.py 0=idle/1=walk/6=run); if a sprite lacks
+  // run frames, fall back to the walk cycle.
+  int want = (mode == 2) ? il : (mode == 1) ? index : (walking ? (running ? 6 : 1) : 0);
+  if (want == 6) { int rn = 0; animFrames(an, al, 6, &rn); if (rn <= 0) want = 1; }
+  if (want != ap->ai) {
+    ap->ai = want;
+    if (mode == 2 && staticF > 0 && ap->frame == staticF) ap->delay = 0;  // keep seeded step
+    else { ap->frame = 0; ap->delay = 0; }
+  }
+  int n = 0;
+  const uint8_t* fr = animFrames(an, al, want, &n);
+  if (!fr || n <= 0) { if (done && mode == 2) *done = 1; return 0; }
+  // ROM C0/C98C: if the countdown is 0 (or just reached 0) advance this frame;
+  // the op handlers arm with step=0 count=0, so step 0 shows for a single frame on a
+  // fresh arm, while a loop wrap restarts step 0 with its full duration (C0/CA42).
+  int adv = 0;
+  if (ap->delay == 0) adv = 1;
+  else { ap->delay--; if (ap->delay == 0) adv = 1; }
+  if (adv) {
+    ap->frame++;
+    if (ap->frame < n) ap->delay = fr[ap->frame * 5 + 4];
+    else if (mode == 2 && ap->loops > 0) {           // AB/B7: the $7F0B01 countdown --
+      if (ap->loops <= 2) {                          // exhausted -> hold the last step
+        ap->loops = 1; ap->frame = n - 1; ap->delay = 0; if (done) *done = 1;
+      } else { ap->loops -= 2; ap->frame = 0; ap->delay = fr[4]; }
+    } else {                                         // modes 0/1: STZ $1681 + reload
+      ap->frame = 0; ap->delay = fr[4];              // dur[0] -> loop forever
+    }
+  }
+  int fi = (ap->frame >= 0 && ap->frame < n) ? ap->frame : 0;
+  int fc = (facing >= 0 && facing < 4) ? facing : 1;
+  return fr[fi * 5 + fc];
+}
+
+// (drawSprite, below: each opaque pixel takes the OBJ priority of its unit -- `topPrio` = $0C00,X >> 4, `botPrio` =
+// $0C01,X >> 4, chosen per unit as the anim drain does (CtComposeSpriteHalves) -- priority 3 marks `front` so the
+// foreground overlay skips it, 2 goes behind that overlay, and 0/1 is stencilled back to the map where BG1/BG2 are.)
+// Read a `#lakewram` sidecar (one header line, then "RAM:131072:" + the raw 128 KB oracle WRAM) into a
+// calloc'd 0x20000 image. NULL if unreadable. The --loadwram seed parses the same layout below; this
+// early read exists so the story flags ($7F:0000 page) reach fieldLoad's create-time prescan.
+uint8_t* fieldReadLakeWram(const char* path) {
+  FILE* lf = fopen(path, "rb");
+  if (!lf) return NULL;
+  fseek(lf, 0, SEEK_END); long sz = ftell(lf); fseek(lf, 0, SEEK_SET);
+  uint8_t* fbuf = (sz > 0) ? (uint8_t*)malloc((size_t)sz) : NULL;
+  if (fbuf && fread(fbuf, 1, (size_t)sz, lf) != (size_t)sz) { free(fbuf); fbuf = NULL; }
+  fclose(lf);
+  if (!fbuf) return NULL;
+  long i = 0; while (i < sz && fbuf[i] != '\n') i++; i++;
+  uint8_t* wram = NULL;
+  while (i + 11 <= sz) {
+    if (fbuf[i + 3] != ':') break;
+    int bsz = atoi((char*)(fbuf + i + 4));
+    if (memcmp(fbuf + i, "RAM", 3) == 0) {
+      long n = bsz < 0x20000 ? bsz : 0x20000;
+      if (n > sz - i - 11) n = sz - i - 11;
+      if (n < 0) n = 0;
+      wram = (uint8_t*)calloc(1, 0x20000);
+      if (wram) memcpy(wram, fbuf + i + 11, (size_t)n);
+      break;
+    }
+    i += 11 + bsz;
+  }
+  free(fbuf);
+  return wram;
+}
+
+// Where a prio-0/1 OBJ pixel loses to BG1/BG2, the map is what belongs there -- this is the source
+// to put back (the composed scene image plus the camera, so a sprite pixel maps to its map pixel).
+
+// The PPU's rules for one sprite's opaque pixels, shared by the asset drawer (drawSprite) and the OAM pass
+// (fieldOamDraw): `idx` (stride CT_SPR_W) inside `box` the colour indices, `pal` the 16 colours (RGB), `half` per pixel
+// the unit (0 top -> topPrio, 1 bottom -> botPrio, 2 a fixed priority 2; NULL: every pixel topPrio); pixel (x, y) lands
+// on the frame at (ox + x, oy + y). Returns the pixels it put on screen.
+int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t* pal, const uint8_t* half,
+                        int topPrio, int botPrio, int ox, int oy, uint8_t* front, int winClip, uint8_t* allMask,
+                        const CtStencilSrc* sten) {
+  int nplot = 0;
+  for (int y = box[1]; y <= box[3]; y++)
+    for (int x = box[0]; x <= box[2]; x++) {
+      uint8_t v = idx[y * CT_SPR_W + x];
+      if (!v) continue;
+      // SNES OBJs render 1 scanline below their OAM Y value, so the anchor (sy) maps to OAM Y = sy-CT_SPR_OY and the
+      // sprite is drawn 1px lower (+1): in loc 002 Crono's tiles at OAM Y 95/111/127 render at 96/112/128.
+      int px = ox + x, py = oy + y;
+      // The pixel's OBJ priority is its unit's: the anim drain ORs $0C00,X or $0C01,X into each unit's attr by the
+      // unit's Y offset (class 0, C0/CD4F `CMP #E8`) or its index (classes 1/2), and class 3 takes a fixed 2
+      // (CtComposeSpriteHalves).
+      int hs = half ? half[y * CT_SPR_W + x] : 0;
+      int p = hs == 0 ? topPrio : hs == 1 ? botPrio : 2;
+      int win = bgWinAt(px, py);                           // the ROM's window 1 took BG1/BG2 off this pixel
+      // Priority 0/1 loses to BG1/BG2 at either priority (the field's slots, mode 1 with BG3's priority bit -- BGMODE
+      // 09, C0/EA7D: BG3.1, OBJ3, BG1.1, BG2.1, OBJ2, BG1.0, BG2.0, OBJ1, BG3.0, OBJ0; BG3.1 is the foreground pass's),
+      // per unit: the 600 A.D. castle's seated soldiers (`8E 12`, $0C00 = 20 / $0C01 = 10,
+      // loc 07B) have their lower unit hidden behind the chair. Where the window took BG1/BG2 away it shows.
+      if (p < 2 && sten && !win) {
+        if (px >= 0 && px < sten->cw && py >= 0 && py < sten->ch) {   // BG1/BG2 are on screen here and win
+          // (the map's pixel as the BG draws it: the map wraps, fieldBaseAt -- a camera past the map's edge, the ending's
+          //  stars over loc 05A, read past the buffer before)
+          int mx = (sten->camX + px) % sten->W, my = (sten->camY + py) % sten->H;
+          if (mx < 0) mx += sten->W;
+          if (my < 0) my += sten->H;
+          // ...where a BG pixel beats it: the bake's level there is the lowest OBJ priority that wins the pixel (BG1 / BG2
+          // at priority 0 = 2, BG3 at priority 0 = 1, no BG pixel = 0), so a priority-1 pixel over BG3.0 or the backdrop,
+          // and a priority-0 one over the backdrop, is the sprite's (field_obj_unit_priority.md).
+          if (sten->lvl && sten->lvl[(size_t)my * sten->W + mx] <= p) goto shown;
+          // (inside a window that leaves one of BG1 / BG2: that compose's pixel, bgWinPart)
+          memcpy(fb + ((size_t)py * g_fw + px) * 3, (bgWinPart(px, py, sten->W, sten->H) ? g_bgWinPic : sten->base) + ((size_t)my * sten->W + mx) * 3, 3);
+          if (front) front[(size_t)py * g_fw + px] = 0;
+          CtMotTag(g_mot, px, py, g_motOwn);                         // (the map's pixel, the occluder's: it covers)
+          CtMotSpriteHole(g_mot, px, py, g_motOwn);
+        }
+        continue;
+      }
+      shown:
+      if (winClip && !win) continue;                       // clip-only (no stencil): just not drawn here
+      if (g_objNoScreen && py >= 0 && py < CAMH && g_objNoScreenRow[py]) continue;   // OBJ on no screen that shows on this line
+      if (g_objSubOn && px >= 0 && px < g_fw && py >= 0 && py < CAMH) g_objSubDone[(size_t)py * g_fw + px] = 0;
+      if (g_objSubOn && px >= 0 && px < g_fw && py >= 0 && py < CAMH && p < g_objSubMask[(size_t)py * g_fw + px] &&
+          p >= g_objSubTop[(size_t)py * g_fw + px]) {
+        const uint8_t* m = g_objSubRgb + ((size_t)py * g_fw + px) * 3;
+        g_objSubDone[(size_t)py * g_fw + px] = 1;
+        if (g_objSubBoth) g_objSubMixed++;
+        // A fight's boot draw (fieldOamDraw's g_oamOvBattle: g_bObjSubPrio is the entry's priority) is a battle sprite's
+        // pixel to plot(), which makes it the sub pixel itself: the PPU mixes a pixel once. disasm/notes/oam.md.
+        if (g_bObjSubPrio >= 0) { plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]); }
+        else {
+        uint8_t c[3];
+        for (int k = 0; k < 3; k++) {                       // ppu_handlePixel: main5 +/- sub5, halved, clamped
+          int d = m[k] >> 3, sv = pal[v * 3 + k] >> 3, r5 = g_objSubSub ? d - sv : d + sv;
+          if (g_objSubHalf) r5 >>= 1;
+          if (r5 < 0) r5 = 0; if (r5 > 31) r5 = 31;
+          c[k] = (uint8_t)((r5 << 3) | (r5 >> 2));
+        }
+        plot(fb, px, py, c[0], c[1], c[2]); }
+      } else
+      plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]);
+      if (px >= 0 && px < g_fw && py >= 0 && py < CAMH) {
+        nplot++;
+        // The pixel that wins OBJ-vs-OBJ carries its priority against the BG: a priority-2 unit drawn over an
+        // earlier priority-3 one goes behind the foreground again (the mask is per pixel, not a latch).
+        if (front) {
+          front[py * g_fw + px] = (uint8_t)(p == 3);
+          if (g_mot && p == 3) { g_mot->own[py * g_fw + px] |= CT_MOT_FRONT;
+                       if (g_mot->nspx && g_mot->spx[g_mot->nspx - 1].x == px && g_mot->spx[g_mot->nspx - 1].y == py)
+                         g_mot->spx[g_mot->nspx - 1].own |= CT_MOT_FRONT; } }
+        if (allMask) allMask[py * g_fw + px] = 1;        // every opaque pixel (for stencil exclusion)
+      }
+    }
+  return nplot;
+}
+int g_drawSpriteOff;   // the OAM pass draws this frame: drawSprite keeps its callers and plots nothing
+// Returns the number of pixels it put on screen -- CT_ACTDBG's occluder census reads it, so a
+// window-clipped draw that silently plots nothing shows up as a number and not only as a picture.
+// `sten` makes the sprite an occluder: a pixel the window did not take from BG1/BG2 is restored
+// from the map instead of plotted (see the OBJ-vs-BG rule at the draw list). With `sten` and no
+// `iris` there is no window at all and the whole sprite is stencilled -- which is what an OBJ
+// priority-0 object looks like in an ordinary room.
+int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, int af, int sx, int sy,
+                       uint8_t* front, int topPrio, int botPrio, int rotStart, int rotSpan, int rotPhase,
+                       int blobStart, int blobN, const uint16_t* blobBGR, int winClip, uint8_t* allMask,
+                       const uint8_t* shadowRow, const CtStencilSrc* sten) {
+  if (spr < 0 || g_drawSpriteOff) return 0;
+  uint32_t sl = 0;
+  const uint8_t* sb = CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)spr, &sl);
+  int box[4];                                       // the opaque pixels' bounds: the loop below walks only them
+  static uint8_t half[CT_SPR_W * CT_SPR_H];         // per pixel: its unit's priority byte (CtComposeSpriteHalves)
+  if (!sb || !CtComposeSpriteHalves(sb, sl, af, idx, pal, box, half)) return 0;
+  // The sprite's colours are its OBJ palette slot in the CGRAM shadow, not the asset's baked 48 bytes (the
+  // record's 12 colours, 13-15 padded black): `shadowRow` = the 32-byte row for the object's slot ($0F81,X >> 1)
+  // on the live page $7E:2300, the one the NMI uploads and every writer meets on (the allocator C0/71BC/724B/72E3,
+  // op 0x88's blob C0/49F8, the effect records FD/E39C, C2/8358's weapon rows). Colour 0 is transparent. A row of
+  // zeros is the row -- fifteen black colours, where a record's fade-in starts; only a caller with no row keeps
+  // the sheet's. disasm/notes/oam.md.
+  int fromShadow = shadowRow != NULL;                // (A ZEROED ROW IS BLACK)
+  if (shadowRow) {
+    if (fromShadow)
+      for (int k = 0; k < 16; k++) {
+        uint16_t w = (uint16_t)(shadowRow[k * 2] | (shadowRow[k * 2 + 1] << 8));
+        int r5 = w & 0x1F, g5 = (w >> 5) & 0x1F, b5 = (w >> 10) & 0x1F;
+        pal[k * 3]     = (uint8_t)((r5 << 3) | (r5 >> 2));
+        pal[k * 3 + 1] = (uint8_t)((g5 << 3) | (g5 >> 2));
+        pal[k * 3 + 2] = (uint8_t)((b5 << 3) | (b5 >> 2));
+      }
+  }
+  // op-0x88 blob: overwrite palette colours (BGR555 -> RGB via (c<<3)|(c>>2), as CtComposeSprite does).
+  // The Telepod open writes 3 blues to colours 13-15, the contour ring (the extracted palette pads them black).
+  // Only the fallback path needs this: a populated shadow row already holds the blob (the op's MVN wrote it
+  // there, C0/49F8-4A43).
+  for (int i = 0; !fromShadow && i < blobN && blobStart + i >= 0 && blobStart + i < 16; i++) {
+    uint16_t w = blobBGR[i]; int r5 = w & 0x1F, g5 = (w >> 5) & 0x1F, b5 = (w >> 10) & 0x1F;
+    pal[(blobStart + i) * 3]     = (uint8_t)((r5 << 3) | (r5 >> 2));
+    pal[(blobStart + i) * 3 + 1] = (uint8_t)((g5 << 3) | (g5 >> 2));
+    pal[(blobStart + i) * 3 + 2] = (uint8_t)((b5 << 3) | (b5 >> 2));
+  }
+  // op-0x88 palette rotation (the Telepod swirl), ROM FD/E532: cyclic left shift of the colours
+  // [rotStart .. rotStart+rotSpan] -- rotSpan+1 colours (the span byte is one less than the count) -- by
+  // `rotPhase` steps (one step every `rate` frames): pal[start+i] := orig[(i+phase) mod (span+1)].
+  // Only the fallback path, like the blob: FD/E39C's mode 2 (E532) rotates the live page itself (src/objslot.c,
+  // the record op 0x88 `88 20` / `88 30` arms at C0/4919), so a populated shadow row already carries it.
+  int rotCnt = rotSpan + 1;
+  if (!fromShadow && rotCnt > 1 && rotStart >= 0 && rotStart + rotCnt <= 16) {
+    uint8_t orig[16 * 3];
+    memcpy(orig, pal + (size_t)rotStart * 3, (size_t)rotCnt * 3);
+    int ph = ((rotPhase % rotCnt) + rotCnt) % rotCnt;
+    for (int i = 0; i < rotCnt; i++)
+      memcpy(pal + (size_t)(rotStart + i) * 3, orig + (size_t)((i + ph) % rotCnt) * 3, 3);
+  }
+  return spritePixels(fb, idx, box, pal, half, topPrio, botPrio, sx - CT_SPR_OX, sy - CT_SPR_OY + 1, front, winClip,
+                      allMask, sten);
+}
+
+// Stage 2 of the OAM renderer (disasm/notes/oam.md): the field's sprites drawn from what the PPU draws them from -- the
+// OAM mirror ($7E:0700-$091F, move.c ctOamStage2Copy), the OBJ tiles in the VRAM image (g_fieldVram; OBSEL 00, tile t
+// at word t * 16) and the OBJ palettes in CGRAM (row 8 + the attribute's bits 1-3). Entries go from 127 to 0; each
+// pixel meets the BG by its entry's priority (bits 4-5) through spritePixels; each entry's tag (CtFieldOamTag) names
+// its object. The per-line limits are the PPU's (ppu_evaluateSprites): the first 32 entries in range, their slivers
+// fetched from the last kept back, at most 34. CT_OAMRENDER=0 draws from the sprite sheets instead.
+int fieldOamRenderOn(void) {
+  static int on = -1;
+  // ON by default since 2026-11-17 (the user's stages: the default flips once the pictures are the cartridge's wherever
+  // the sheet drawer's were -- the suite, the 140 playthrough legs and the demo); CT_OAMRENDER=0 = the sheet drawer.
+  if (on < 0) { const char* e = getenv("CT_OAMRENDER"); on = (e && *e == '0') ? 0 : 1; }
+  return on;
+}
+// A fight's boot shows the field's last OAM upload: the boot's NMI uploads no OAM (`$7E` = 0, CD/09F1) until the band's
+// seed (CF:EB60's first store), so the PPU keeps the OAM, OBJ tiles and OBJ palettes the field's NMI last shipped. The
+// entry keeps them (fieldBootOamSnapshot, at C0/0918's save) and the boot's pictures draw them through this pass
+// (g_oamOv*), stamping each entry's OBJ priority for the fight's foreground pass. disasm/notes/battle_picture_lags.md.
+uint8_t g_bootOam[0x220]; uint16_t g_bootVram[0x8000]; int g_bootHave;
+// ...but the OBJ tiles 180-1DF: the boot NMI's step machine (`$98CA`, CC/E000) ships the fight's common OBJ sheet in
+// its step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 -- while the field's OAM still stands, and the words
+// stay in the field's VRAM after the fight until the field's drain uploads its frame again (C0/CC78 -> C0/B1B2).
+// disasm/notes/battle_boot.md.
+// BG1 / BG2's characters 0-255 are VRAM $1000-$1FFF (FD/C0D7 `$210B` = 11): the OBJ's second name table, which the
+// field's sprite uploads, a fight's sheets, the menu and the location's window write. g_lowKnown[a - $1000] = 1: the
+// image holds the cartridge's word a; the ring draws a tilemap word naming one of these characters from the image only
+// when the character's 16 words are known (scene.c ring_low_decode). disasm/notes/field_bg_tilemap.md.
+uint8_t g_lowKnown[0x1000];
+extern const uint8_t* g_ctRingLowKnown;                         // (scene.c's: the ring reads these flags)
+void fieldLowKnown(int lo, int n, int known) {          // words lo..lo+n-1 of the image: (not) known
+  for (int i = 0; i < n; i++) { int a = (lo + i) & 0x7FFF; if (a >= 0x1000 && a < 0x2000) g_lowKnown[a - 0x1000] = (uint8_t)known; }
+}
+int g_bootSheetDone;
+void fieldBootObjSheet(const uint8_t* s) {
+  if (!s || g_bootSheetDone) return;
+  for (int k = 0; k < 0x600; k++) {
+    uint16_t w = (uint16_t)(s[0x2D00 + 2 * k] | (s[0x2D01 + 2 * k] << 8));
+    g_bootVram[0x1800 + k] = w; g_fieldVram[0x1800 + k] = w;
+  }
+  fieldLowKnown(0x1800, 0x600, 1);
+  g_bootSheetDone = 1;
+}
+const uint8_t* g_oamOvOam; const uint16_t* g_oamOvVram; const uint8_t* g_oamOvCgram; int g_oamOvBattle;
+int fieldOamDraw(CtScene* vm, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
+                        const CtStencilSrc* sten, CtMotFrame* mot) {
+  const uint8_t* m7 = CtSceneMem7E(vm);
+  const uint8_t* oam = g_oamOvOam ? g_oamOvOam : m7 + 0x0700;
+  static uint8_t idx[CT_SPR_W * CT_SPR_H];
+  int nplot = 0;
+  static uint8_t keep[128][16];                            // per entry and sprite row: the slivers drawn (bit per 8 px)
+  memset(keep, 0, sizeof keep);
+  for (int p = 1; p <= 224; p++) {                        // the PPU's lines 1-224 = the picture's rows 0-223
+    int found[32], nf = 0;
+    for (int e = 0; e < 128; e++) {                        // range: the first 32 in range, index 0 up
+      int y = oam[e * 4 + 1], hi = (oam[0x200 + (e >> 2)] >> ((e & 3) * 2)) & 3, size = (hi & 2) ? 16 : 8;
+      int x = oam[e * 4] | ((hi & 1) << 8); if (x > 255) x -= 512;
+      int row = (p - (y + 1)) & 0xFF;
+      if (row >= size || x <= -size) continue;
+      if (nf == 32) break;                                 // range over
+      found[nf++] = e;
+    }
+    int tiles = 0;
+    for (int k = nf - 1; k >= 0 && tiles <= 34; k--) {     // time: the slivers, last found first, at most 34
+      int e = found[k], y = oam[e * 4 + 1], hi = (oam[0x200 + (e >> 2)] >> ((e & 3) * 2)) & 3, size = (hi & 2) ? 16 : 8;
+      int x = oam[e * 4] | ((hi & 1) << 8); if (x > 255) x -= 512;
+      int row = (p - (y + 1)) & 0xFF;
+      for (int col = 0; col < size; col += 8)
+        if (col + x > -8 && col + x < 256) { if (++tiles > 34) break; keep[e][row] |= (uint8_t)(1 << (col >> 3)); }
+    }
+  }
+  // The VRAM the NMI shows this mirror with: the NMI that ships the mirror (C0/EB8C -> C0/B1B2) first sends the upload
+  // queue this iteration's drain filled ($0940-$09A0), which the port flushes at its next tick's head -- so the tiles
+  // the new entries name are the image plus the queue, a copy, the image itself untouched.
+  static uint16_t vr[0x8000];
+  memcpy(vr, g_oamOvVram ? g_oamOvVram : g_fieldVram, sizeof vr);
+  for (int q = 0; !g_oamOvVram && q < 0x80 && m7[0x09A0 + q]; q += 2)
+    for (int ab = 0; ab < 2; ab++) {
+      int dst = m7[0x0950 + ab * 0x20 + q] | (m7[0x0951 + ab * 0x20 + q] << 8);
+      int src = m7[0x0940 + ab * 0x20 + q] | (m7[0x0941 + ab * 0x20 + q] << 8);
+      int len = m7[0x0980 + ab * 0x10 + q] | (m7[0x0981 + ab * 0x10 + q] << 8);
+      if (!len) len = 0x10000;
+      for (int k = 0; k + 1 < len; k += 2)                 // the source bank is $7F (C0/B1C9)
+        vr[(dst + k / 2) & 0x7FFF] = (uint16_t)(m7[0x10000 + ((src + k) & 0xFFFF)] | (m7[0x10000 + ((src + k + 1) & 0xFFFF)] << 8));
+    }
+  // THE WIDESCREEN (a mod; the vanilla picture is 256 wide and none of this applies): the sides show what the ROM put
+  // just outside the view -- it latches objects two tiles past the window's edges (C0/A88D) and emits their pieces with
+  // a 9-bit X, so a piece at screen x 270 is stored as X 14 + bit 8, which the PPU reads as -242. In a wide picture a
+  // piece that lands left of the left side is the right side's (X + 512), and the side columns draw outside the PPU's
+  // per-line evaluation (the SNES never shows them, so they spend none of its limits).
+  const int sideL = viewX, sideR = g_fw - viewX - CAMW, wide = g_fw > CAMW;
+  for (int e = 127; e >= 0; e--) {
+    int x = oam[e * 4], y = oam[e * 4 + 1], name = oam[e * 4 + 2], attr = oam[e * 4 + 3];
+    int hi = (oam[0x200 + (e >> 2)] >> ((e & 3) * 2)) & 3, size = (hi & 2) ? 16 : 8;
+    if (hi & 1) x -= 256;                                  // the high table's bit 0: X bit 8
+    if (wide && x + size <= -sideL && x + 512 < CAMW + sideR) x += 512;   // (the mod: the right side's piece)
+    int t9 = name | ((attr & 1) << 8), any = 0;
+    for (int r = 0; r < size; r++) {
+      int line = (y + 1 + r) & 0xFF;                       // the PPU shows an entry from the line after its Y (row line - 1)
+      for (int c = 0; c < size; c++) {
+        int v = 0, sx = x + c;
+        int inView = sx >= 0 && sx < 256, inSide = wide && !inView && sx >= -sideL && sx < CAMW + sideR;
+        if (line >= 1 && line <= 224 && ((inView && (keep[e][r] >> (c >> 3) & 1)) || inSide)) {
+          int rr = (attr & 0x80) ? size - 1 - r : r, cc = (attr & 0x40) ? size - 1 - c : c;   // V / H flip
+          int tile = (t9 & 0x100) | ((((t9 >> 4) + (rr >> 3)) & 0x0F) << 4) | (((t9 & 0x0F) + (cc >> 3)) & 0x0F);
+          int w = tile * 16 + (rr & 7), b = 7 - (cc & 7);
+          uint16_t p01 = vr[w & 0x7FFF], p23 = vr[(w + 8) & 0x7FFF];
+          v = ((p01 >> b) & 1) | (((p01 >> (8 + b)) & 1) << 1) | (((p23 >> b) & 1) << 2) | (((p23 >> (8 + b)) & 1) << 3);
+        }
+        idx[r * CT_SPR_W + c] = (uint8_t)v; any |= v;
+      }
+    }
+    if (!any) continue;
+    uint8_t pal[16 * 3];
+    const uint8_t* row = (g_oamOvCgram ? g_oamOvCgram : g_fieldCgram) + 0x100 + ((attr >> 1) & 7) * 32;
+    for (int k = 0; k < 16; k++) {
+      uint16_t w = (uint16_t)(row[k * 2] | (row[k * 2 + 1] << 8));
+      int r5 = w & 0x1F, g5 = (w >> 5) & 0x1F, b5 = (w >> 10) & 0x1F;
+      pal[k * 3] = (uint8_t)((r5 << 3) | (r5 >> 2)); pal[k * 3 + 1] = (uint8_t)((g5 << 3) | (g5 >> 2));
+      pal[k * 3 + 2] = (uint8_t)((b5 << 3) | (b5 >> 2));
+    }
+    int obj = -1, winClip = 0;
+    if (!g_oamOvBattle && CtFieldOamTag(e, &obj, NULL, NULL) && obj >= 0 && obj < CtSceneActorCount(vm)) {
+      int pl, sp, ax, ay, fa; CtSceneActor(vm, obj, &pl, &sp, &ax, &ay, &fa);
+      g_motOwn = CtMotSprite(mot, obj, ax, ay);
+      winClip = winOn && CtSceneActorColorGated(vm, obj) ? winOn : 0;
+    } else g_motOwn = CtMotSprite(mot, 0x10000 + e, x, y);
+    g_bObjPalCur = (attr >> 1) & 7;                        // its palette (the colour window's math)
+    int box[4] = { 0, 0, size - 1, size - 1 }, pr = (attr >> 4) & 3;
+    // An entry whose Y is 224 or more shows only its rows that wrap past line 255 onto the top: it stands at Y - 256.
+    if (g_oamOvBattle) g_bObjSubPrio = pr;                // (a fight's boot: its foreground pass reads the priority)
+    nplot += spritePixels(fb, idx, box, pal, NULL, pr, pr, viewX + x, viewY + (y >= 224 ? y - 256 : y) + 1, front, winClip,
+                          NULL, sten);
+    if (g_oamOvBattle) g_bObjSubPrio = -1;
+    g_bObjPalCur = -1;
+  }
+  return nplot;
+}
+
+// CT_DUMPOBJROW[=obj] / CT_DUMPOBJROW_AT[=frame] -- one object's $7E load-mirror row: the bytes the
+// op-0x81/0x82/0x83 loader arms write, the graphics/palette allocator tables, and the three bytes the
+// PC slot arms add ($1C80 / $1A81 / $1B01). For oracle fresh-load comparison.
+void fieldDumpObjRow(CtScene* vm, int o, int frame) {
+  uint8_t* s = CtSceneMem7E(vm);
+  int X = o * 2;
+  if (frame >= 0) fprintf(stderr, "[objrow@f%d] ", frame);
+  // ...plus the three bytes the PC slot arms write and the NPC arm does not: $1C80 (C0/42A1 STZ; bit1 is the gate
+  // C0/5B95 tests), $1A81 (42A6) and $1B01 (42AB, solid). ...and $1180,X, the object's script pointer, which the
+  // runner writes back after every visit (C0/5ABC-5ABF `TXA / LDX $6D / STA $1180,X`; C0/59AB on the autorun path),
+  // printed little-endian as the ROM stores it: the live-image ip --followvm and ct.py objs show for the oracle.
+  fprintf(stderr, "[objrow %d] 0F80=%02X%02X 1100=%02X%02X 1180=%02X%02X 1200=%02X%02X 1280=%02X%02X 1300=%02X "
+          "1380=%02X%02X 1400=%02X%02X 1480=%02X%02X 1500=%02X%02X 1580=%02X%02X 0D00=%02X 0C00=%02X%02X "
+          "1C80=%02X 1A81=%02X 1B01=%02X 1000=%02X%02X 1080=%02X%02X 1C00=%02X\n",
+          o, s[0x0F80 + X], s[0x0F81 + X], s[0x1100 + X], s[0x1101 + X], s[0x1181 + X], s[0x1180 + X],
+          s[0x1200 + X], s[0x1201 + X],
+          s[0x1280 + X], s[0x1281 + X], s[0x1300 + X], s[0x1380 + X], s[0x1381 + X],
+          s[0x1400 + X], s[0x1401 + X], s[0x1480 + X], s[0x1481 + X], s[0x1500 + X], s[0x1501 + X],
+          s[0x1580 + X], s[0x1581 + X], s[0x0D00 + X], s[0x0C00 + X], s[0x0C01 + X],
+          s[0x1C80 + X], s[0x1A81 + X], s[0x1B01 + X],
+          // ...and the three the location load's per-object fill owns (C0/571A-58AA, CtObjSceneDefaults):
+          // $1000 = the scheduler period, whose bit 7 is the op-0x0B pause the activate guard C0/5AD1
+          // refuses on; $1080 = the anim FIFO's free/link pair; $1C00 = the cold priority.
+          s[0x1000 + X], s[0x1001 + X], s[0x1080 + X], s[0x1081 + X], s[0x1C00 + X]);
+  fprintf(stderr, "[alloc] $71=%02X%02X 0920=", s[0x71], s[0x72]);
+  for (int k = 0; k < 16; k++) fprintf(stderr, "%02X", s[0x920 + k]);
+  fprintf(stderr, " 0930=");
+  for (int k = 0; k < 16; k++) fprintf(stderr, "%02X", s[0x930 + k]);
+  fprintf(stderr, " 0B80=");
+  for (int k = 0; k < 8; k++) fprintf(stderr, "%02X", s[0xB80 + k]);
+  fprintf(stderr, "\n");
+}
+
+// Sprite-vs-sprite OAM layer from the op-0x8E priority byte ($0F80): bits 2-3 select one of the engine's 3 OAM write
+// groups (C0/B276/B330: g0 default @0x70, gB @0x1A0, gC @0x10). A lower OAM offset is drawn in front, so gC (0x10) is
+// the top layer and gB (0x1A0) the bottom, independent of the front/back-of-FG bits ($0C00/$0C01). Returns 0=back,
+// 1=mid, 2=front; auto sprites ($0F80 bit7, byte 0x80) land in group 0 (mid). (The scene-13 save sparkle, obj 9,
+// $0F80=0x3B -> group C, draws over the NPC standing on it.)
+int fieldPrioLayer(int pv) {
+  int grp = pv & 0x0C;
+  return (grp == 0) ? 1 : (grp & 4) ? 0 : 2;        // g0 mid, gB(4/0xC) back, gC(8) front
+}
