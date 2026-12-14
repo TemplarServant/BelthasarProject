@@ -102,6 +102,7 @@ typedef struct {
   int m7sx, m7sy;
   uint8_t objPix[256], objPri[256];
   uint8_t lum[32];                  // a 5-bit channel at the line's brightness, as 8 bits (shade)
+  int m7Fine, m7Part[4];            // (the frames between, a mod) mode 7's centre and scroll finer than a step: + m7Part / 256
 } Line;
 
 static void decode(const CtSeqPic* p, Line* L) {
@@ -287,6 +288,13 @@ static void m7Start(const CtSeqPic* p, Line* L, int y) {
   cv = (cv & 0x2000) ? (cv | ~1023) : (cv & 1023);
   if (L->mosaicOn[0] && L->mosaic > 1) y -= (y - p->mosaicStart) % L->mosaic;
   int ry = L->m7yflip ? 255 - y : y;                                   // (0-255 on the screen's lines; past them, a taller picture's)
+  if (L->m7Fine) {                                                     // (the frames between: the centre and the scroll part
+    const int chF = ch * 256 + L->m7Part[2] - L->m7Part[0], cvF = cv * 256 + L->m7Part[3] - L->m7Part[1];   // of the way,
+    const long long a = p->m7[0], b = p->m7[1], c = p->m7[2], d = p->m7[3];                                 // in 1/256)
+    L->m7sx = (int)((a * chF + b * cvF) >> 8) + p->m7[1] * ry + (xc << 8) + L->m7Part[0];
+    L->m7sy = (int)((c * chF + d * cvF) >> 8) + p->m7[3] * ry + (yc << 8) + L->m7Part[1];
+    return;
+  }
   L->m7sx = ((p->m7[0] * ch) & ~63) + ((p->m7[1] * ry) & ~63) + ((p->m7[1] * cv) & ~63) + (xc << 8);
   L->m7sy = ((p->m7[2] * ch) & ~63) + ((p->m7[3] * ry) & ~63) + ((p->m7[3] * cv) & ~63) + (yc << 8);
 }
@@ -367,6 +375,7 @@ static void shade(CtSeqPic* p, Line* L, int x, int line, uint8_t* o);
 // the registers and the memories, so lines can be drawn at once (CtSeqPicFrame, the widescreen's sides).
 static void linePrep(CtSeqPic* p, Line* L, int line) {
   decode(p, L);
+  L->m7Fine = 0;
   if (p->r[0x33] & 0x0B) {                                             // pseudo-hires / interlace / overscan
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "seqpic: SETINI $%02X asks for hires / interlace -- drawn as the plain picture\n", p->r[0x33]); }
@@ -575,7 +584,7 @@ void CtSeqPicFrame(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRe
 static int wrapDiff(int c, int p, int bits) { int m = (1 << bits) - 1, d = (c - p) & m; return d > (m >> 1) ? d - m - 1 : d; }
 static int lerpBack(int d, int t) { int n = d * (256 - t); return n >= 0 ? (n + 128) >> 8 : -((-n + 128) >> 8); }   // what is left to go
 long g_seqPicBetweenStat[3];
-int g_seqPicBetweenPics;
+int g_seqPicBetweenPics, g_seqPicBetweenWhole;
 int g_seqPicBetweenReach = 32;
 static int floorDiv(int a, int k) { return a >= 0 ? a / k : -((-a + k - 1) / k); }
 // The frame of `cur` at t / 256 of the way from `prev`, the places counted in 1 / k of a pixel: the picture's sub-sample
@@ -617,7 +626,7 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
   for (int line = 1; line <= 224; line++) {
     CtSeqPicRecLine g = cur->line[line];
     const CtSeqPicRecLine* h = prev ? &prev->line[line] : NULL;
-    int bri256 = -1;                                                   // (the brightness part of the way: a fade's step)
+    int bri256 = -1, m7Part[4] = { 0, 0, 0, 0 };                                                   // (the brightness part of the way: a fade's step)
     // the same picture on this line in both frames (the mode, the layers' maps and art, the screens): only then is a
     // register's change a movement
     if (h && t < 256 && g.r[0x05] == h->r[0x05] && !memcmp(g.r + 0x07, h->r + 0x07, 6) && g.r[0x1A] == h->r[0x1A] &&
@@ -637,7 +646,13 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
           int lim = i < 4 ? 0x100 : reach;
           if (d[i] > lim || d[i] < -lim) ok = 0;
         }
-        if (ok) for (int i = 0; i < 8; i++) { if (d[i]) moved = 1; g.m7[i] = (int16_t)(g.m7[i] - lerpBack(d[i], t)); }
+        if (ok) for (int i = 0; i < 8; i++) {
+          if (d[i]) moved = 1;
+          if (i >= 4 && d[i] && !g_seqPicBetweenWhole) {               // (the centre and the scroll finer than a step)
+            const int F = g.m7[i] * 256 - lerpBack(d[i] * 256, t), w = floorDiv(F, 256);
+            g.m7[i] = (int16_t)w; m7Part[i - 4] = F - w * 256;
+          } else g.m7[i] = (int16_t)(g.m7[i] - lerpBack(d[i], t));
+        }
         else cut = 1;
       }
       for (int i = 0x26; i <= 0x29; i++) {                             // the windows' edges
@@ -655,6 +670,10 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
     linePrep(q, &Ls[line], line);
     if (bri256 >= 0)                                                   // (its channels at that brightness, finer than a step)
       for (int v = 0; v < 32; v++) Ls[line].lum[v] = (uint8_t)(((v << 3) | (v >> 2)) * bri256 / (15 * 256));
+    if (m7Part[0] | m7Part[1] | m7Part[2] | m7Part[3]) {             // (mode 7's centre and scroll part of the way)
+      Ls[line].m7Fine = 1; memcpy(Ls[line].m7Part, m7Part, sizeof m7Part);
+      if (Ls[line].mode == 7) m7Start(q, &Ls[line], line);
+    }
   }
   if (sig) {                                                          // (FNV-1a over the places)
     uint64_t hsh = 1469598103934665603ull;

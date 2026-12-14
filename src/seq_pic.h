@@ -110,6 +110,8 @@ int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec
 // k x k. g_seqPicBetweenPics: how many whole-pixel pictures the last call drew.
 int CtSeqPicBetweenK(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec* prev, int t, int k, uint8_t* out);
 extern int g_seqPicBetweenPics;
+// (measurement) 1: the frames between stand mode 7's centre and scroll in whole steps, as before 2026-12-14 (CT_SEQBETWEEN_WHOLE).
+extern int g_seqPicBetweenWhole;
 
 // A stage's picture: the compositor's state plus what the stage's code sets around it -- the HDMA channels it programmed, HDMAEN,
 // and the data ports' addresses ($2116 / $2115 VRAM, $2121 CGRAM) its DMAs go through.
