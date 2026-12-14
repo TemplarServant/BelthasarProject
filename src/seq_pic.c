@@ -381,15 +381,22 @@ static void drawLine(CtSeqPic* p, Line* L, int line, uint8_t* out) {
 }
 // The taller picture's extra lines (a mod, the display's picture: seq_pic.h g_seqPicTallTop): above line 1 and below line
 // 224, the layers at their own place past the screen's top and bottom, under the nearest line's registers (its scroll, mode,
-// windows, colour math and brightness -- what an HDMA table set for it), as wide as the sides; no sprite, as in the sides.
+// windows, colour math and brightness -- what an HDMA table set for it), as wide as the sides; no sprite, as in the sides
+// (but a sub-screen texture, g_seqPicWideSubTexture: the screen's, 224 lines along).
 static void tallRows(CtSeqPic* p, const Line* L, int line) {
   const int side = g_seqPicWideOut ? g_seqPicWideSide : 0, w = 256 + 2 * side;
   const int n = line == 1 ? g_seqPicTallTop : g_seqPicTallBottom;
   Line B = *L; memset(B.objPix, 0, sizeof B.objPix);
+  const int tex = g_seqPicWideSubTexture && !L->main[4];               // (sprites on the sub screen alone: a texture)
   for (int r = 0; r < n; r++) {
     const int y = line == 1 ? r - n + 1 : 225 + r;                       // (the line it would be: <= 0 above, >= 225 below)
     uint8_t* row = g_seqPicTallOut + (size_t)(line == 1 ? r : g_seqPicTallTop + r) * w * 3;
     if (B.mode == 7) m7Start(p, &B, y);
+    if (tex) {                                                           // (...repeated 224 lines along, as the sides repeat
+      const int over = p->rangeOver, time = p->timeOver;                //  it 256 columns along; the STAT flags kept)
+      sprites(p, &B, ((y - 1) % 224 + 224) % 224);
+      p->rangeOver = over; p->timeOver = time;
+    }
     for (int x = -side; x < 256 + side; x++) shade(p, &B, x, y, row + (x + side) * 3);
   }
 }

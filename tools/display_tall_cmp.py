@@ -72,7 +72,19 @@ FIGHT_CASES = {'fight': 400, 'fight-flare': 918}
 # The stages (R6): entry 3's story run (the Blackbird over the ocean: saves/blackbird_re/ff23_story_f18.*, from its recipe),
 # frame 200 -- the sky, the planet and the sea past the screen's top and bottom, against CT_TALL_NOSTAGE's black bands.
 STAGE_SEED = 'saves/blackbird_re/ff23_story_f18'
-STAGE_CASES = {'stage': 200}
+STAGE_CASES = {'stage': 200, 'gate': 2900}
+# ...and the gate warp (R6): the Telepod's warp of field-scene8-gate-warp-flow at f2900 -- the tunnel's layer and its
+# sub-screen sprite texture past the top and bottom (the sides take it too).
+GATE_FLAGS = 'saves/field_re/telepod_entry09.flags'
+
+
+def stage_run(case):
+    if case == 'gate':
+        ws = 'i:110' + ',a:1,i:29' * 117
+        return (['--scene', '8', '--loadflags', GATE_FLAGS, '--walkscript', ws, '--selftest', '--frames', '3644'],
+                {'CT_NOPACE': '1', 'TB_AUTOADV': '1', 'CT_CALLFN': '11:1:2:100'}, [GATE_FLAGS])
+    return (['--scene', '107', '--loadwram', STAGE_SEED + '.lakewram', '--walkscript', 'n:1200'],
+            {'CT_SEED_VRAM': STAGE_SEED + '.state', 'CT_NOPACE': '1'}, [STAGE_SEED + '.lakewram', STAGE_SEED + '.state'])
 
 
 # The title (R6): a fresh boot's title sequence at f450, the pendulum's rod going on past the screen's top (mode 7's plane;
@@ -246,11 +258,10 @@ def world(case, tmp):
 
 def stage(case, tmp):
     at = STAGE_CASES[case]
-    for ext in ('.lakewram', '.state'):
-        if not os.path.exists(os.path.join(ROOT, STAGE_SEED + ext)):
-            return 'display-tall: %s: SKIP, no %s (tools/fixtures.py make %s)' % (case, STAGE_SEED + ext, STAGE_SEED + ext)
-    args = ['--scene', '107', '--loadwram', STAGE_SEED + '.lakewram', '--walkscript', 'n:1200']
-    env = {'CT_SEED_VRAM': STAGE_SEED + '.state', 'CT_NOPACE': '1'}
+    args, env, need = stage_run(case)
+    for f in need:
+        if not os.path.exists(os.path.join(ROOT, f)):
+            return 'display-tall: %s: SKIP, no %s (tools/fixtures.py make %s)' % (case, f, f)
     tall = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case, env)
     bare = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 's' + case, dict(env, CT_TALL_NOSTAGE='1'))
     if tall is None or bare is None:

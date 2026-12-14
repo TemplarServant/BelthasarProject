@@ -70,7 +70,8 @@ extern uint8_t* g_seqPicWideOut;
 extern int g_seqPicTallTop, g_seqPicTallBottom;
 extern uint8_t* g_seqPicTallOut;
 // Sprites only on the sub screen as a texture laid over the picture (snes/ppu.c's gate warp tunnel): 1 = the sides take the
-// screen's pattern, 256 columns along. 0 (every native stage: their sub-screen sprites are text and objects -- the endings'
+// screen's pattern, 256 columns along (the gate warp; the taller picture's lines take it 224 lines along). 0 (every other
+// native stage: their sub-screen sprites are text and objects -- the endings'
 // credits and "The End", entry 7's line -- which would appear three times): no sprite past the 256.
 extern int g_seqPicWideSubTexture;
 // A scene's new art past its edge (the scene adjustments, a mod: scene_art.h; never set by a grading harness): while the sides

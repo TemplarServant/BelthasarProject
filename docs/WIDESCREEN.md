@@ -322,7 +322,10 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   drawn there: mode 7's plane (the pendulum, the clock) goes on past the screen's top and bottom, each extra line under its
   nearest line's registers, unwrapped; no sprite; the tiled modes (the logo) stay black there, as past the sides.
   `CT_TALL_NOTITLE` (measurement) leaves the bands black.
-- *Not yet:* the menus and the gate warp (black above and below). The frames between
+- *The gate warp* (R6, 2026-12-14): its native picture (seq_gwarp.c) takes the sides and the extra lines as the other
+  stages do; its tunnel's sprites, on the sub screen alone, are a texture laid over it, taken 256 columns along into the
+  sides and 224 lines along into the extra lines (`g_seqPicWideSubTexture`). `CT_TALL_NOSTAGE` leaves its bands black.
+- *Not yet:* the menus (black above and below). The frames between
   draw the extra lines at the game frame's place.
 
 (`tools/display_tall_cmp.py`, the check `display-extra-lines-show-the-room`.)

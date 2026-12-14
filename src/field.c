@@ -8902,7 +8902,12 @@ int main(int argc, char** argv) {
       // cartridge's under the rule -- then its picture. The frame it reaches `JML $C0:0000` inside the vblank draws nothing:
       // the screen keeps the last picture (g_gwPic). The SPC runs its frame with the field's (CtAudioFrame: it is not a
       // translated stage's bus).
-      if (fm->gwNState == 0) fm->gwNState = CtGwarpFrame(fm->gwN, g_gwWram, &g_stagePic, g_gwPic);
+      if (fm->gwNState == 0) {
+        stageWideBegin(0, 0, NULL);                    // (the widescreen's sides and the taller picture's lines: a mod)
+        g_seqPicWideSubTexture = 1;                    // (the tunnel: sprites on the sub screen alone, a texture over it)
+        fm->gwNState = CtGwarpFrame(fm->gwN, g_gwWram, &g_stagePic, g_gwPic);
+        stageWideEnd(); g_seqPicWideSubTexture = 0;
+      }
       memcpy(fm->fb, g_gwPic, sizeof g_gwPic);
     }
     g_memmonStage = fm->gwN ? g_gwWram : NULL;
@@ -8919,7 +8924,7 @@ int main(int argc, char** argv) {
       if (fm->wideW > CAMW && !fm->gwN && !(fm->seqId >= 0 && fm->seqOpen != 0)) {   // the widescreen: its sides around the finished view
         fieldWideAssemble(g_wide, g_wfb, fm->fb, fm->wideW, fm->wideX, fm->wideXc, fm->motBright, fm->fieldBlank, fm->mot);
         shown = g_wide; shownW = fm->wideW;
-      } else if (g_seqWideW > CAMW && (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))) {   // a stage, wide: its side columns
+      } else if (g_seqWideW > CAMW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn)))) {   // a stage, wide: its side columns
         const int sx0 = (g_seqWideW - CAMW) / 2;
         for (int y = 0; y < CAMH; y++) {
           memcpy(g_wide + (size_t)y * g_seqWideW * 3, g_seqWide + (size_t)y * g_seqWideW * 3, (size_t)g_seqWideW * 3);
@@ -8987,7 +8992,7 @@ int main(int argc, char** argv) {
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, fm->motBright);
       if (fieldTallPresented(fm) && shownW == hostWideW())   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
         g_tallNext = fieldTallRows(fm, shown, shownW);
-      else if (g_seqTallW && g_seqTallW == shownW && fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))
+      else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
         g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
       hostPresentMot(fm->pr, shown, shownW, fm->mot->valid); }
     // The overlay machine's end, in its own frame. The title's exit fade $7E:34C2 and every other entry's plain fade
