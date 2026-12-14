@@ -1,11 +1,16 @@
 # The Nintendo Switch build (docs/SWITCH.md): Belthasar.nro from the shapes, so it holds no byte of the game.
-# Runs in devkitPro's own devkitA64 image; the .nro is the run's artifact.
+# Runs in devkitPro's own devkitA64 image; the .nro is the run's artifact. It publishes nothing: releases go through
+# release.yml and its scan (docs/RELEASE.md).
 name: Switch
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   nro:

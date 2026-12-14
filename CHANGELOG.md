@@ -10,6 +10,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Nintendo Switch
+- A Nintendo Switch homebrew build (experimental): `Belthasar.nro`, data-free like the Android app, reads the player's
+  own `ct_assets.dat` from the SD card; built by devkitPro's toolchain and checked by the `Switch` workflow
+  (docs/SWITCH.md).
+
 ### Options
 - The frames between move a stage's mode 7 plane (the race) finer than a step between two frames.
 - The frames between move a sequence stage's layers and sprites finer than a pixel at the internal resolution: a slow pan

@@ -19,7 +19,7 @@ endforeach()
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL2 REQUIRED sdl2)
 
-set(CT_NX_VERSION "0.27.0" CACHE STRING "The version the homebrew menu shows")
+set(CT_NX_VERSION "dev" CACHE STRING "The version the homebrew menu shows (as the Android build's ctVersionName)")
 option(CT_NX_NXLINK "Send stdout/stderr to nxlink -s instead of latest.log (a debug build)" OFF)
 
 # The desktop's crash report (src/crash_report.c) needs POSIX signals the Switch lacks: a stand-in with no-ops.

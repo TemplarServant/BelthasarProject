@@ -56,8 +56,9 @@ cmake --build build-switch            # -> build-switch/Belthasar.nro
 `-DCT_NX_NXLINK=ON` makes a debug build that sends its output to `nxlink -s` instead of `latest.log`
 (`nxlink -s -a <switch-ip> build-switch/Belthasar.nro` sends and starts it over Wi-Fi).
 
-The `Switch` workflow (`.github/workflows/switch.yml`) does the same in devkitPro's `devkitpro/devkita64` image on every
-push and keeps `Belthasar.nro` as the run's artifact.
+The `Switch` workflow (`.github/workflows/switch.yml`) does the same in devkitPro's `devkitpro/devkita64` image on
+every push to `main` and every pull request, and keeps `Belthasar.nro` as the run's artifact. It publishes nothing:
+releases go through `release.yml` and its scan ([RELEASE.md](RELEASE.md)).
 
 ### How it is put together
 
@@ -78,7 +79,6 @@ push and keeps `Belthasar.nro` as the run's artifact.
 
 ### Not done
 
-- Untested on hardware so far: the build is checked to compile against libnx, devkitPro's newlib and switch-sdl2's
-  headers, and the desktop build is unchanged.
+- Runs on real hardware (the title, a new game); wider play-testing is still to do.
 - No touch controls in handheld mode (the Joy-Con are the pad), no on-screen keyboard (the game needs none).
 - Performance of the heavier mods on the Switch's CPU is unknown.
