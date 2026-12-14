@@ -2,15 +2,10 @@
    generated headers themselves (src/data/*.h), for the byte-for-byte proof against a pack
    (tools/gen/tables_proof.py). Builds only where src/data holds the real headers. */
 #include <stddef.h>
-#include "../data/animeng_e3_gato.h"
 #include "../data/animeng_e3_pc.h"
-#include "../data/animeng_e4_gato.h"
 #include "../data/animeng_e4_pc.h"
-#include "../data/animeng_sheet_gato.h"
 #include "../data/animeng_sheet_pc.h"
-#include "../data/atbsel.h"
 #include "../data/battle_dissolve.h"
-#include "../data/battle_fx.h"
 #include "../data/battle_trig.h"
 #include "../data/coll_slope.h"
 #include "../data/ct_charbase.h"
@@ -60,36 +55,17 @@ const CtTableReal ctTablesReal[] = {
   { "ctAnimengCronoIdleByState", ctAnimengCronoIdleByState, sizeof ctAnimengCronoIdleByState },
   { "ctAnimengE3Crono", ctAnimengE3Crono, sizeof ctAnimengE3Crono },
   { "ctAnimengE3Frog", ctAnimengE3Frog, sizeof ctAnimengE3Frog },
-  { "ctAnimengE3Gato", ctAnimengE3Gato, sizeof ctAnimengE3Gato },
   { "ctAnimengE3Lucca", ctAnimengE3Lucca, sizeof ctAnimengE3Lucca },
   { "ctAnimengE3Marle", ctAnimengE3Marle, sizeof ctAnimengE3Marle },
-  { "ctAnimengGatoAtk", ctAnimengGatoAtk, sizeof ctAnimengGatoAtk },
-  { "ctAnimengGatoFlurryPair", ctAnimengGatoFlurryPair, sizeof ctAnimengGatoFlurryPair },
-  { "ctAnimengGatoFrontSwing", ctAnimengGatoFrontSwing, sizeof ctAnimengGatoFrontSwing },
-  { "ctAnimengGatoSongSway", ctAnimengGatoSongSway, sizeof ctAnimengGatoSongSway },
   { "ctAnimengLuccaAtkLadder", ctAnimengLuccaAtkLadder, sizeof ctAnimengLuccaAtkLadder },
   { "ctAnimengMarleAtkByPose", ctAnimengMarleAtkByPose, sizeof ctAnimengMarleAtkByPose },
   { "ctAnimengSheetCrono", ctAnimengSheetCrono, sizeof ctAnimengSheetCrono },
   { "ctAnimengSheetFrog", ctAnimengSheetFrog, sizeof ctAnimengSheetFrog },
-  { "ctAnimengSheetGato", ctAnimengSheetGato, sizeof ctAnimengSheetGato },
   { "ctAnimengSheetLucca", ctAnimengSheetLucca, sizeof ctAnimengSheetLucca },
   { "ctAnimengSheetMarle", ctAnimengSheetMarle, sizeof ctAnimengSheetMarle },
-  { "ctAnimengWinGato", ctAnimengWinGato, sizeof ctAnimengWinGato },
-  { "ctAtbSelEmpty", ctAtbSelEmpty, sizeof ctAtbSelEmpty },
-  { "ctAtbSelFrame0", ctAtbSelFrame0, sizeof ctAtbSelFrame0 },
-  { "ctAtbSelPal", ctAtbSelPal, sizeof ctAtbSelPal },
-  { "ctAtbSelPatch1", ctAtbSelPatch1, sizeof ctAtbSelPatch1 },
-  { "ctAtbSelPen", ctAtbSelPen, sizeof ctAtbSelPen },
-  { "ctAtbSelPenN", ctAtbSelPenN, sizeof ctAtbSelPenN },
   { "ctBattleAtanTab", ctBattleAtanTab, sizeof ctBattleAtanTab },
   { "ctBattleDissolveDither", ctBattleDissolveDither, sizeof ctBattleDissolveDither },
   { "ctBattleFaceTab", ctBattleFaceTab, sizeof ctBattleFaceTab },
-  { "ctBattleFxDigitPal", ctBattleFxDigitPal, sizeof ctBattleFxDigitPal },
-  { "ctBattleFxDigitTile", ctBattleFxDigitTile, sizeof ctBattleFxDigitTile },
-  { "ctBattleFxFlashPal", ctBattleFxFlashPal, sizeof ctBattleFxFlashPal },
-  { "ctBattleFxHealPal", ctBattleFxHealPal, sizeof ctBattleFxHealPal },
-  { "ctBattleFxMissTile", ctBattleFxMissTile, sizeof ctBattleFxMissTile },
-  { "ctBattleFxRiseDY", ctBattleFxRiseDY, sizeof ctBattleFxRiseDY },
   { "ctBattleSinTab", ctBattleSinTab, sizeof ctBattleSinTab },
   { "ctCfgDefaults", ctCfgDefaults, sizeof ctCfgDefaults },
   { "ctCfgNav", ctCfgNav, sizeof ctCfgNav },
@@ -209,20 +185,10 @@ const CtTableReal ctTablesReal[] = {
 const int ctTablesRealCount = (int)(sizeof ctTablesReal / sizeof ctTablesReal[0]);
 typedef struct { const char* name; long long value; } CtDefineReal;
 const CtDefineReal ctDefinesReal[] = {
-  { "CT_ANIMENG_E3_GATO_N", (long long)(CT_ANIMENG_E3_GATO_N) },
   { "CT_ANIMENG_E3_CRONO_N", (long long)(CT_ANIMENG_E3_CRONO_N) },
   { "CT_ANIMENG_E3_MARLE_N", (long long)(CT_ANIMENG_E3_MARLE_N) },
   { "CT_ANIMENG_E3_LUCCA_N", (long long)(CT_ANIMENG_E3_LUCCA_N) },
   { "CT_ANIMENG_E3_FROG_N", (long long)(CT_ANIMENG_E3_FROG_N) },
-  { "CT_ANIMENG_GATO_HURT", (long long)(CT_ANIMENG_GATO_HURT) },
-  { "CT_ANIMENG_GATO_HURT_DWELL", (long long)(CT_ANIMENG_GATO_HURT_DWELL) },
-  { "CT_ANIMENG_GATO_FLURRY_DWELL", (long long)(CT_ANIMENG_GATO_FLURRY_DWELL) },
-  { "CT_ANIMENG_GATO_FLURRY_CYCLES", (long long)(CT_ANIMENG_GATO_FLURRY_CYCLES) },
-  { "CT_ANIMENG_GATO_FLURRY_WINDUP", (long long)(CT_ANIMENG_GATO_FLURRY_WINDUP) },
-  { "CT_ANIMENG_GATO_SONG_ARMSOUT", (long long)(CT_ANIMENG_GATO_SONG_ARMSOUT) },
-  { "CT_ANIMENG_GATO_SONG_SWAY_DWELL", (long long)(CT_ANIMENG_GATO_SONG_SWAY_DWELL) },
-  { "CT_ANIMENG_GATO_SONG_LIT0", (long long)(CT_ANIMENG_GATO_SONG_LIT0) },
-  { "CT_ANIMENG_GATO_SONG_LIT1", (long long)(CT_ANIMENG_GATO_SONG_LIT1) },
   { "CT_ANIMENG_CRONO_FOOT_X", (long long)(CT_ANIMENG_CRONO_FOOT_X) },
   { "CT_ANIMENG_CRONO_FOOT_Y", (long long)(CT_ANIMENG_CRONO_FOOT_Y) },
   { "CT_ANIMENG_CRONO_ATK_FOOT_Y", (long long)(CT_ANIMENG_CRONO_ATK_FOOT_Y) },
@@ -237,36 +203,12 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_ANIMENG_LUCCA_STANCE_ALT", (long long)(CT_ANIMENG_LUCCA_STANCE_ALT) },
   { "CT_ANIMENG_LUCCA_ATK_N", (long long)(CT_ANIMENG_LUCCA_ATK_N) },
   { "CT_ANIMENG_FROG_STANCE", (long long)(CT_ANIMENG_FROG_STANCE) },
-  { "CT_ANIMENG_SHEET_GATO_N", (long long)(CT_ANIMENG_SHEET_GATO_N) },
   { "CT_ANIMENG_SHEET_CRONO_N", (long long)(CT_ANIMENG_SHEET_CRONO_N) },
   { "CT_ANIMENG_SHEET_MARLE_N", (long long)(CT_ANIMENG_SHEET_MARLE_N) },
   { "CT_ANIMENG_SHEET_LUCCA_N", (long long)(CT_ANIMENG_SHEET_LUCCA_N) },
   { "CT_ANIMENG_SHEET_FROG_N", (long long)(CT_ANIMENG_SHEET_FROG_N) },
-  { "CT_ATBSEL_W", (long long)(CT_ATBSEL_W) },
-  { "CT_ATBSEL_HGT", (long long)(CT_ATBSEL_HGT) },
-  { "CT_ATBSEL_NPAL", (long long)(CT_ATBSEL_NPAL) },
-  { "CT_ATBSEL_PATCH_X", (long long)(CT_ATBSEL_PATCH_X) },
-  { "CT_ATBSEL_PATCH_Y", (long long)(CT_ATBSEL_PATCH_Y) },
-  { "CT_ATBSEL_PATCH_W", (long long)(CT_ATBSEL_PATCH_W) },
-  { "CT_ATBSEL_PATCH_H", (long long)(CT_ATBSEL_PATCH_H) },
-  { "CT_ATBSEL_TEXT_X", (long long)(CT_ATBSEL_TEXT_X) },
-  { "CT_ATBSEL_NLINES", (long long)(CT_ATBSEL_NLINES) },
-  { "CT_ATBSEL_MAXSTEP", (long long)(CT_ATBSEL_MAXSTEP) },
-  { "CT_ATBSEL_EMPTY_X", (long long)(CT_ATBSEL_EMPTY_X) },
-  { "CT_ATBSEL_EMPTY_Y", (long long)(CT_ATBSEL_EMPTY_Y) },
-  { "CT_ATBSEL_EMPTY_W", (long long)(CT_ATBSEL_EMPTY_W) },
-  { "CT_ATBSEL_EMPTY_H", (long long)(CT_ATBSEL_EMPTY_H) },
   { "CT_DISSOLVE_STEPS", (long long)(CT_DISSOLVE_STEPS) },
   { "CT_DISSOLVE_RATE_PX", (long long)(CT_DISSOLVE_RATE_PX) },
-  { "CT_FX_DIGIT_BASE", (long long)(CT_FX_DIGIT_BASE) },
-  { "CT_FX_DIGIT_W", (long long)(CT_FX_DIGIT_W) },
-  { "CT_FX_DIGIT_PAL", (long long)(CT_FX_DIGIT_PAL) },
-  { "CT_FX_FLASH_PAL", (long long)(CT_FX_FLASH_PAL) },
-  { "CT_FX_MISS_BASE", (long long)(CT_FX_MISS_BASE) },
-  { "CT_FX_MISS_NTILE", (long long)(CT_FX_MISS_NTILE) },
-  { "CT_FX_RISE_N", (long long)(CT_FX_RISE_N) },
-  { "CT_FX_HOLD", (long long)(CT_FX_HOLD) },
-  { "CT_FX_LIFETIME", (long long)(CT_FX_LIFETIME) },
   { "CT_COLL_SLOPE_N", (long long)(CT_COLL_SLOPE_N) },
   { "CT_CHARBASE_STRIDE", (long long)(CT_CHARBASE_STRIDE) },
   { "CT_CHARBASE_COUNT", (long long)(CT_CHARBASE_COUNT) },

@@ -41,6 +41,9 @@
 #ifdef __ANDROID__
 #include "android.h"     // the device's data paths
 #endif
+#ifdef __SWITCH__
+#include "nx.h"          // the Switch's data folder on the SD card (docs/SWITCH.md)
+#endif
 #include "launcher.h"    // data folder and ROM screen (Windows, Linux)
 #include "present.h"     // window and render backend
 #include "motion.h"      // internal scale and frames between (mods)
@@ -82,7 +85,6 @@
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
 #include "move.h"        // CtPlayerAnimSelect, the lead's facing/anim (C0/9E84)
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
-#include "tables/atbsel.h"         // new-game ATB mode selector frames (battle_atbmode.md)
 #include "world.h"       // the overworld engine
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
@@ -1416,64 +1418,6 @@ void menuShellPrelude(uint8_t* m, const char* who) {
     printf("menusfx-menu: %s prelude 5 -> 70/00, 18/FF, 19/FF, 82/01, 83/01 (C2/8096, unthrottled)\n", who);
 }
 
-// The description typewriter. `step` = drawn frames since the row changed; < 0 = settled. The ROM redraws this text 2
-// characters a frame on every row change (C2/E5D3 stages it at C2/E239; $0DC9 = 2 at C2/E5FB; the task yield C2/821E),
-// and a line ends with one frame that draws nothing (the newline 0x05 and the terminator 0x00 return early from
-// C2/58B2). The pens are ROM data (the $C2:60E6 width table over the $FF:CF3B string, from the $0DD2 = 8 indent).
-// disasm/notes/battle_atbmode.md. The two rows below are the bake's (the oracle frame's lines):
-#define ATBSEL_LINE1_Y 161   // the band split, measured: line 0 inks y146..159, line 1 y162..173
-#define ATBSEL_DESC_Y0 128    // the top of the rows the typewriter may blank: 8 above the description window's
-                              // ($FF:C429 op 04, tile row 16 = the picture's line 128, the bake's row 136)
-int atbSelRevealFrames(int row) {
-  return ctAtbSelPenN[row][0] + 1 + ctAtbSelPenN[row][1] + 1;   // +1 newline, +1 terminator
-}
-// The cut for line `li` at `step`: -1 = nothing drawn yet, >= 0 = a screen x, INT_MAX-ish = all of it.
-static int atbSelLineCut(int row, int li, int step) {
-  int n0 = ctAtbSelPenN[row][0], n1 = ctAtbSelPenN[row][1];
-  if (step < 0) return 1 << 20;                       // settled
-  if (li == 0) {
-    if (step >= n0) return 1 << 20;                   // line 0 finished (the newline frame and on)
-    return CT_ATBSEL_TEXT_X + ctAtbSelPen[row][0][step];
-  }
-  int s1 = step - n0 - 1;                             // line 1 starts after line 0 + the newline frame
-  if (s1 < 0) return -1;                              // not started: the whole line is still empty
-  if (s1 >= n1) return 1 << 20;
-  return CT_ATBSEL_TEXT_X + ctAtbSelPen[row][1][s1];
-}
-
-void drawAtbSelScreen(uint8_t* fb, int row, int fade, int step) {
-  // The bake is the oracle's FRAME, its row y the picture's line y - NS_HEAD (see NS_HEAD): the frame's 8-line head is
-  // not drawn, and the picture's last 8 lines -- below the bake, black on the cartridge (its ink ends on line 206) --
-  // are cleared.
-  memset(fb + (size_t)(224 - NS_HEAD) * CAMW * 3, 0, (size_t)NS_HEAD * CAMW * 3);
-  for (int y = NS_HEAD; y < CT_ATBSEL_HGT; y++) {
-    for (int x = 0; x < CT_ATBSEL_W; x++) {
-      uint8_t pidx = ctAtbSelFrame0[y][x];
-      if (row == 1 && x >= CT_ATBSEL_PATCH_X && x < CT_ATBSEL_PATCH_X + CT_ATBSEL_PATCH_W &&
-                       y >= CT_ATBSEL_PATCH_Y && y < CT_ATBSEL_PATCH_Y + CT_ATBSEL_PATCH_H)
-        pidx = ctAtbSelPatch1[y - CT_ATBSEL_PATCH_Y][x - CT_ATBSEL_PATCH_X];
-      // mid-reveal: right of the write head the line still shows the empty box, inside the description window only
-      // (BG1 there: $FF:C429, C2/E576's display list, op 04 at tile (2,16), 28 x 10); the hand is a sprite, which the
-      // typewriter never touches. disasm/notes/battle_atbmode.md.
-      if (step >= 0 && x >= CT_ATBSEL_EMPTY_X && x < CT_ATBSEL_EMPTY_X + CT_ATBSEL_EMPTY_W &&
-                       y >= ATBSEL_DESC_Y0 && y < CT_ATBSEL_EMPTY_Y + CT_ATBSEL_EMPTY_H) {
-        int li = (y >= ATBSEL_LINE1_Y) ? 1 : 0;         // the two text bands
-        if (x >= atbSelLineCut(row, li, step))
-          pidx = ctAtbSelEmpty[y - CT_ATBSEL_EMPTY_Y][x - CT_ATBSEL_EMPTY_X];
-      }
-      const uint8_t* c = ctAtbSelPal[pidx];
-      plot(fb, x, y - NS_HEAD, c[0], c[1], c[2]);
-    }
-  }
-  if (fade < 16) {                                       // fade in/out: mirrors drawNameScreen's ramp
-    uint8_t* p = fb;
-    for (int i = 0; i < CAMW * 224; i++, p += 3) {
-      p[0] = (uint8_t)(p[0] * fade / 16); p[1] = (uint8_t)(p[1] * fade / 16); p[2] = (uint8_t)(p[2] * fade / 16);
-    }
-  }
-}
-
-
 // ---- scene state (rebuilt on a door transition) ----
 // (Field, the scene state: field_collide.h)
 
@@ -1494,7 +1438,7 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
 #ifdef __ANDROID__
       if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_AC_BACK) open = 0;   // the Back button
 #endif
-      if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE) open = 0;
+      if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == CT_PAD_OPTIONS_BUTTON) open = 0;
     }
     int ch = CtOverlayFrame();
     if (ch & CT_OVL_VIDEO) hostApplyVideo(pr);
@@ -1582,7 +1526,11 @@ int main(int argc, char** argv) {
   int androidStatus = CtAndroidConfigure(&argc, &argv);
   if (androidStatus) return androidStatus;
 #endif
-#if !defined(__APPLE__) && !defined(__ANDROID__)
+#ifdef __SWITCH__
+  int nxStatus = CtSwitchConfigure(&argc, &argv);
+  if (nxStatus) return nxStatus;
+#endif
+#if !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__SWITCH__)
   // The player's start (launcher.h): with no arguments (or a dropped file) the game runs from the player's data
   // folder, and the ROM screen first makes that folder's data from their dump. Any '-' argument skips it.
   { int launcherStatus = CtLauncherConfigure(&argc, &argv);
@@ -1757,7 +1705,7 @@ int main(int argc, char** argv) {
     g_hostInteractive = !fm->selftest && !g_noPace && !(vd && !strcmp(vd, "dummy"));
     if (getenv("CT_OVERLAY_SHOT")) g_hostInteractive = 1; }   // (the probe below: the overlay without a visible window)
   CtSettingsLoad(g_hostInteractive);
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
   { CtSettings* st = CtSettingsGet(); st->fullscreen = 1; st->backend = CT_BACKEND_SDL; }   // the screen; OpenGL ES
 #endif
   if (g_hostInteractive && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();
@@ -2452,6 +2400,9 @@ int main(int argc, char** argv) {
       if (nameIdRaw >= 0 && fm->selftest && dbg.nameAs && *dbg.nameAs) {
         uint8_t* n7 = CtSceneMem7E(fm->f.vm);
         int id = nameIdRaw & 0x3F;
+        { uint8_t keep[14]; memcpy(keep, n7 + 0x0D38, sizeof keep);   // the shell's open, C2/8139 -> C2/9875: the bag
+          CtMenuOpenSheets(n7);                                       // cleanup and the seven sheets' derived blocks
+          memcpy(n7 + 0x0D38, keep, sizeof keep); }                   // ($0D38 lies in the block the RTL puts back)
         n7[0x299F] |= (uint8_t)id;                       // C2/E1ED
         if (!n7[0x299F]) {                               // C2/E24C with the row CT_ATBSEL names
           int row = (dbg.atbSel && *dbg.atbSel && atoi(dbg.atbSel)) ? 1 : 0;

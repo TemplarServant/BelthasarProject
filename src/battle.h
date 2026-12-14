@@ -103,7 +103,7 @@
 // One active rising damage-number popup (disasm/notes/battle_actionfx.md P1). value = the damage dealt;
 // centerX/restY = the target's per-combatant origin (P1.3/P1.6); age = render frames since birth (drives the
 // P1.4 rise table and the P1.5 lifetime). battle.c owns the pool; field.c renders it.
-// `kind` is the port's render selector: 0 = decimal number (ctBattleFxDigitTile), 1 = the "MISS" glyph
+// `kind` is the port's render selector: 0 = decimal number (the D1/4C80 digits), 1 = the "MISS" glyph
 // (battle_miss_evade.md sec. 2: OBJ tiles 0x19A/0x19B pal 0). `romKind` is the ROM's $AD9E popup kind
 // (1 = HP restore, 2 = MP restore, 3 = damage, 5 = miss), which C1/5B99-5BAD turns into the digit palette
 // (kinds 1/2 -> 0x39 = OBJ pal 4, green).
@@ -411,11 +411,11 @@ typedef struct CtBattleHost {
                              //   (disasm/notes/battle_tech_cyclone_fx.md): 4 frames on / 5 off from rel 74,
                              //   then one sustained 9f flash, on the victims the radius selected.
   int flashTarget;           // combatant idx currently hurt-flashing (-1 none)
-  int fxFlashPal;            // that target's stance OBJ palette to swap to ctBattleFxFlashPal white (-1 none)
+  int fxFlashPal;            // that target's stance OBJ palette to swap to op 69's white row (-1 none)
   int flashLeft;             // hurt-flash render frames remaining (dossier P3, ~9)
   // ---- $993C / $9888: the ROM's hurt-flash state (disasm/notes/battle_hurt_flash_sync.md). The white flash is
   // a per-combatant OAM palette field the action's anim script flips: op 0x69 (C1/5DFA `LDA #08 / STA $993C,X`)
-  // sets pal 4 (the all-white bake staged from D1/4D90 = ctBattleFxFlashPal), op 0x6A (C1/5EA8 `LDA $9888,X /
+  // sets pal 4 (the white row staged from D1/4D90), op 0x6A (C1/5EA8 `LDA $9888,X /
   // STA $993C,X`) restores the default, so on and off both come from the bytecode. Boot fill: PCs CC/E6F8-E70D
   // (0x0A/0x0C/0x0E by seat); enemies the CC/EA5B loop ($29C7 of block CC/F939[i], `ASL A`, slot = i+3). The byte
   // `>> 1` is the OBJ palette number.

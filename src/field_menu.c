@@ -356,7 +356,7 @@ void fieldMenuScreenDraw(FieldMain* fm, CtMenuHost* mh, int hoverOld, const uint
   if (fm->menuScreen == 0x0D) {                                    // screen $0D: the selector ($68 = 2, and C2/83CA's
     if (fm->menuName68 == 2)                                       //   fade-out over it), the naming ($68 = 4 / 1)
     { if (getenv("CT_NAMETRACE")) printf("naming: f%d atb row=%d step=%d bri=%d\n", fm->frameNo, fm->atbSelRow, fm->atbTypeStep, fm->menuBri);
-      drawAtbSelScreen(fm->fb, fm->atbSelRow, 16, fm->atbTypeStep < atbSelRevealFrames(fm->atbSelRow) ? fm->atbTypeStep : -1); }
+      CtMenuRenderAtbSel(mh, fm->fb, fm->atbSelRow); }
     else if (fm->menuName68 == 1 || fm->menuName68 == 4)
       drawNameScreen(fm->fb, fm->font, fm->menuNameId, fm->nmBuf, fm->nmPos, fm->nmRow, fm->nmCol, 16, fm->nmMsgShow);
     else memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
@@ -709,15 +709,19 @@ void fieldMenuInput(FieldMain* fm) {
         int rowWas = fm->atbSelRow;                        // C2/E9E5 `LDA $54 / STA $81`
         if (uE || dE) fm->atbSelRow ^= 1;                  // C2/E9E2 over $7E:9500 (FF/CE9A): Up or Down is the other
                                                        //   node, Left or Right the node itself (inert)
+        long arl = 0; const uint8_t* arom = CtBattleRom(&arl);
         if (fm->s7[0x0D77] != fm->atbSelRow + 1) {             // C2/E5D3 `LDA $54 / INC A / CMP $0D77 / BEQ`: a new row
           fm->s7[0x0D77] = (uint8_t)(fm->atbSelRow + 1);       //   restages the description (C2/FA49: the task in slot 2,
           fm->atbTypeStep = 0;                             //   whose first pair is on this frame)
-        } else if (!aE && fm->atbTypeStep < atbSelRevealFrames(fm->atbSelRow)) fm->atbTypeStep++;   // (the A kills slot 2 first)
+          CtMenuAtbSelRestage(arom, arl, fm->atbSelRow);
+          CtMenuAtbSelTick(arom, arl);
+        } else if (!aE && CtMenuAtbSelTyping()) { fm->atbTypeStep++; CtMenuAtbSelTick(arom, arl); }   // (the A kills slot 2 first)
         if (aE) {                                      // C2/E24C: the confirm
           CtSceneSetAtbMode(fm->f.vm, fm->atbSelRow == 0);     // 2E24C LDA $54 / LSR / BCS: row 0 TSB, row 1 TRB $2990 bit 6
           if (fm->selftest) printf("atbselcfg: row=%d 2990=%02X bit6=%s\n", fm->atbSelRow, fm->s7[0x2990],
                                (fm->s7[0x2990] & 0x40) ? "SET" : "CLEAR");
           fm->menuNameOut = 1; fadeStep = 1;               // 2E25B $68 = 3, 2E25F `LDA #74 / JSR C2/8255` (slots 2, 4,
+          CtMenuAtbSelKill();
         }                                              //   5, 6 killed: the typing stops), 2E264 JMP C2/83CA
         else if (fm->atbSelRow != rowWas) fieldMenuSfx(fm->s7, 0x00);   // C2/E241 `LDA $0081 / CMP $54` / C2/E248 EAC2
       } else if (fm->menuName68 == 4) {                    // C2/E209, the prompt: `LDX $00F0 / BEQ` with X sixteen bits

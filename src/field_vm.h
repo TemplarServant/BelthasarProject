@@ -18,6 +18,9 @@ uint8_t* CtFieldSceneBakeLayersOffPrio(void* h, int layersOff, int* outW, int* o
 int   CtFieldSceneSetBg2Lines(void* h, const int16_t* hofs, const int16_t* vofs, int narrow);   // BG2's scroll, a pair a line (HDMA channel 2); NULL = one scroll
 
 // battle.c: the boot's timeline, for the field's picture of a fight's first frames.
+// scene.c: the layers' tilemap sizes for CtFieldSceneSetRing -- size[L] = the BGnSC size bits as this frame's lines read
+// them, NULL / -1: 64x32 (a 32-wide tilemap wraps every 256 pixels across). Returns 1 when one changed.
+int  CtFieldSceneSetRingSize(void* h, const int* size);
 struct CtBattleHost;
 int  CtBattleFightNmiOn(const struct CtBattleHost* h);       // the fight's NMI installed (D1/F1B0, the third tick)
 int  CtBattleBootSheetFrame(const struct CtBattleHost* h);   // the frame CC/E1B0 ships the fight's OBJ sheet to word $1800

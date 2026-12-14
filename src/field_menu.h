@@ -26,6 +26,4 @@ void menuItemPanelPoses(const uint8_t* s7);
 void menuTechPanelPoses(const uint8_t* s7);
 void fieldMenuTestFrame(FieldMain* fm, CtMenuHost* mhp, int* closeReqp);
 void fieldLoaderHost(CtMenuHost* o);
-void drawAtbSelScreen(uint8_t* fb, int row, int fade, int step);
-int atbSelRevealFrames(int row);
 #endif

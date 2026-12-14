@@ -42,6 +42,8 @@ void CtSettingsDefaults(CtSettings* s) {
   s->padStick = 1;
 #ifdef __ANDROID__
   s->touchPad = 1; s->fullscreen = 1;               // a phone: the whole screen, the fingers as the pad
+#elif defined(__SWITCH__)
+  s->touchPad = 0; s->fullscreen = 1;               // the TV or the handheld screen, whole
 #else
   s->touchPad = 0;
 #endif

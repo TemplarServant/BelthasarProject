@@ -84,6 +84,13 @@ if(ANDROID)
   return()
 endif()
 
+# NINTENDO SWITCH (docs/SWITCH.md): only the playable host, as a homebrew .nro. devkitPro's toolchain
+# ($DEVKITPRO/cmake/Switch.cmake) sets NINTENDO_SWITCH.
+if(NINTENDO_SWITCH)
+  include(${CMAKE_CURRENT_SOURCE_DIR}/switch/CMakeLists.cmake)
+  return()
+endif()
+
 # The MSVC defaults of ct, ct_oracle, ct_viewer, Belthasar and ct_world: the CRT's "secure" warnings off, and /W2 with
 # the benign implicit-conversion warnings the LakeSnes core emits quieted. Extra options (ct_oracle's /wd4505) follow
 # the set. ct_tables_proof takes the define only (below).

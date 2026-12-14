@@ -15,7 +15,6 @@
 #include "move.h"       // ctVmC1Gate: C1/D005, the drops' AddItem
 void CtHdmaTableBuild(uint8_t* wram128);   // ct_vm.c: `JSL FD/C2C1`, the field's HDMA table builder
 #include "lz.h"          // ct_lz_decompress: the CT LZ, used for the enemy sprite sheet (battle_sheet_decomp.md)
-#include "tables/battle_fx.h"   // action-feedback bake: CT_FX_RISE_N / CT_FX_LIFETIME (the popup aging bounds)
 #include "tables/battle_dissolve.h"  // enemy-death dissolve: CT_DISSOLVE_STEPS + the matrix (battle_dissolve.md part 2)
 #include "rom_verify.h"
 #include "rom_census.h"
@@ -1772,8 +1771,8 @@ int battleEnemyBonusScale(int stat) {
 // ported; field.c shows the results box after it.
 #define CT_FX_FLASH_DUR    9    // hurt-flash render frames from the strike (P3: ~9 f)
 // battle_polish3.md item 1: GATO's attack-B flurry flash belongs to the victim (the struck PC), which pulses pal4 6x,
-// one pulse per fist. These mirror the flurry pose cadence in animeng_e4_gato.h (CT_ANIMENG_GATO_FLURRY_WINDUP 26 /
-// _DWELL 8 / _CYCLES 6) and key on the same rel (frames - actStart); keep them in sync with that generated header.
+// one pulse per fist. These mirror the flurry pose cadence (a 26-frame windup, then 6 cycles of 8-frame poses; the
+// retired captured windows animeng_e4_gato.h held the same) and key on rel (frames - actStart).
 #define CT_FLURRY_FLASH_WINDUP 26   // rel of the first fist (0..25 = idle-rest windup)
 #define CT_FLURRY_FLASH_DWELL  8    // frames per pose (fist / retract half)
 #define CT_FLURRY_FLASH_CYCLES 6    // fist<->retract cycles -> 6 flash pulses
@@ -1786,12 +1785,13 @@ int battleEnemyBonusScale(int stat) {
 // Completion model (battle_span_emergence.md sec. 0.2, sec. 5): span = WINDUP + POPUP (58) + TAIL, so the popup's
 // birth = span_end - CT_FX_POPUP_LIFE - TAIL. Op 50 sets $A3D1 (C1:5AE3) and C1/5CE9 clears it 58 frames later; op 01
 // (C1/4CF7) waits on it, then `INC $9876` (C1:4D00) ends C1/4090's wait: the tail, 5 f (PC) / 7 f (enemy). The drawn
-// number ages over CT_FX_LIFETIME = 57 (rise 25 + hold 32), so it vanishes ~TAIL+1 frames before the HP write.
+// number ages over battlePopupLife() = 57 (D1/5E10's 56 steps + the birth), so it vanishes ~TAIL+1 frames before the
+// HP write.
 #define CT_FX_POPUP_LIFE  58   // the ShowDamage popup's $A3D1-nonzero lifetime (op-50 spawn -> C1/5CE9 reset)
 #define CT_ACT_TAIL_PC     5   // EndTech($9876)->freeze-off($A013=0) handshake after the popup dies -- PC side
 #define CT_ACT_TAIL_ENEMY  7   //   ...enemy side (sec. 0.2: tail 5 PC / 7 enemy)
 // Per-target damage-number origin (battle_actionfx.md P1.3/P1.6): GATO leftX 128, restY 96; Crono leftX 126, restY 129.
-// centerX = leftX + CT_FX_DIGIT_W (the 2-digit span's centre), so field.c's leftX = centerX - len(s)*CT_FX_DIGIT_W/2
+// centerX = leftX + 8 (the 2-digit span's centre, 8 px a digit), so field.c's leftX = centerX - len(s)*8/2
 // recentres any digit count.
 #define CT_FX_GATO_CX  136
 #define CT_FX_GATO_RY  96
@@ -1843,10 +1843,17 @@ static int battlePopupStep(const CtBattleHost* h, int cmb, int i) {
   int row2 = cmb >= 0 && cmb < 11 && h->mem[0xA0DC + cmb];
   return (int8_t)(row2 ? CtRomByte(rom, 0x400000L, (long)(0x115E49 + i)) : CtRomByte(rom, 0x400000L, (long)(0x115E10 + i)));
 }
+// A number's life: CF/E781 steps the curve until D1/5E10's 0x80, where CF/E7D3 `STZ $AC5A` ends op 50's wait (C1/5CE0)
+// and with it the numbers -- the terminator's index (56) plus the birth frame.
+static int battlePopupLife(void) {
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  int i = 0;
+  while (i < 0x39 && CtRomByte(rom, 0x400000L, (long)(0x115E10 + i)) != 0x80) i++;
+  return i + 1;
+}
 static void battlePopupRise(CtBattleHost* h, CtFxPopup* p, int cmb) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!rom || rl < 0x115E49L + 0x40) {                          // no ROM: the baked first curve
-    p->rise = ctBattleFxRiseDY[p->age < CT_FX_RISE_N ? p->age : CT_FX_RISE_N - 1]; return; }
+  if (!rom || rl < 0x115E49L + 0x40) { p->rise = 0; return; }
   if (p->age == 0) {                                            // the birth offset: the first curve's net rise, negated
     p->rise = 0;
     for (int i = 0; i < 0x39 && CtRomByte(rom, 0x400000L, (long)(0x115E10 + i)) != 0x80; i++) p->rise -= (int8_t)CtRomByte(rom, 0x400000L, (long)(0x115E10 + i));
@@ -3241,7 +3248,7 @@ static void battleAdvanceAction(CtBattleHost* h) {
   h->deathCceaSeen = h->mem[0xCCEA];                             // what next frame's wait loop reads (CD/3E75 first)
   for (int i = 0; i < CT_BATTLE_FX_POOL; i++)                    // age every live popup (per render frame), and step its
     if (h->popups[i].active) {                                   //   row along the curve its `$A0DC` picks (battlePopupRise)
-      if (++h->popups[i].age >= CT_FX_LIFETIME) h->popups[i].active = 0;
+      if (++h->popups[i].age >= battlePopupLife()) h->popups[i].active = 0;
       else battlePopupRise(h, &h->popups[i], i);
     }
   if (s[BR_ACTION_ACTIVE]) battlePopupAnimator(h);                         // CF/E74B `LDA $A013 / BEQ` .. CF/E759 `JSR CF/E781`
@@ -5522,7 +5529,7 @@ void CtBattleStripVramSeed(const uint8_t* mem, uint8_t* out) {
 int battleBootIntro(const CtBattleHost* h) {
   return battleBootBandArm(h) + 76 + CT_BATTLE_BOOT_CPU;
 }
-// The render layer's clock: field.c draws GATO's pose cursor (ctAnimengPoseIdx, deadStandFrame), the low-HP digits'
+// The render layer's clock: field.c draws GATO's dead-stand frame (deadStandFrame), the low-HP digits'
 // blink (C1/0620's `$A110`, CF/E58A's 12-frame countdown) and the combat-live gate CT_BATTLE_COMBAT_LIVE_F on the
 // module's frames, calibrated on the pinned fixture boot (CT_BHUD_ARM_FRAME). When a fixture's pinned boot moves
 // (battleBootBandArm) the clock moves with the fight; a boot whose upload is priced (bootApuFrames) keeps the module's

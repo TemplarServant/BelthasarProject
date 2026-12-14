@@ -382,9 +382,10 @@ to press through it -- the selector no longer auto-resolves under `--selftest`. 
 f13, the selector's P is f45 (first call, A dropped, f46), and an A at f60 puts the prompt up from f74: that is why
 every `field-naming-*` drive starts `wait:60; a:1;`.
 
-* The screen is drawn at the PICTURE's lines. Its bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG, src/data/atbsel.h) were
+* The screen is drawn at the PICTURE's lines. The naming's bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG) were
   cut from the oracle's FRAME, which centres the 224-line picture in a 239-line frame (snes/ppu.c ppu_putPixels:
-  line y at frame row 2y + 16), and keep its 8-line head: field.c draws them `NS_HEAD` lines up. Until 2026-11-13 the
+  line y at frame row 2y + 16), and keep its 8-line head: field.c draws them `NS_HEAD` lines up (the selector,
+  drawn from the ROM since 2026-12-14, is at the picture's lines by construction). Until 2026-11-13 the
   whole screen was 8 lines below the cartridge's (leg 49, Robo's naming: ink on lines 16-222 for the cartridge's
   8-214) and `tools/naming_cmp.py` compared it four thumbnail rows off to fit; it compares row for row now. The
   mutation `NS_HEAD 0` turns the keyboard's and the selector's checks red.
@@ -400,9 +401,12 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   op is stepped over at its park with the RAM the screen would leave ($2990 bit 6 from `CT_ATBSEL` when the router
   would run the selector, $299F, the name record) and no frame of the screen is drawn.
 
-The selector's picture is still src/data/atbsel.h's bake (tools/_gen_atbsel.py, untracked); the typewriter's empty
-box is held to the description window ($FF:C429 op 04, tile row 16) and its line-0 x = 53 column comes from the ACTIVE
-reveal's first frame (see the header). Derivations: disasm/notes/battle_atbmode.md, disasm/notes/naming_screen_sfx.md.
+The selector's picture is the menu engine's (`CtMenuRenderAtbSel`, src/menu.c; the bake src/data/atbsel.h is retired,
+2026-12-14): C2/E576's display list `$FF:C429` (BG1's string 0x24 over the title characters `$FF:F008` and `$FF:F488`,
+its VOFS HDMA `$FF:BA1B`; BG2's window, op 04, with window list 9's gradient), the hand at the row's node of `$FF:B7FA`,
+and the description typed into BG3 by the task C2/FA49 / C2/FAA8 (the shell's typewriter, two characters a call from
+the `$FF:CF3B` string, $0DC9 = 2) with C2/FAE9's upload of the strip at $5E00 to VRAM $7800 and its map cells.
+Derivations: disasm/notes/battle_atbmode.md, disasm/notes/naming_screen_sfx.md.
 
 ### field-battleloop-gato (`Belthasar.exe --battletest` + `CT_BATTLE_MASHA=1`)
 
@@ -521,16 +525,11 @@ line, never to bless a shifted line. Dossier: `disasm/notes/battle_results_text_
   `battle_anim.h` (ROADMAP D7), which is gone. Since the retirement of `battle_stance.h` it also grades Crono's and
   Marle's stances (E3 0xC6 / 0xDA) at hold f460: their 16 tiles each against the VRAM and their 4 cells each against
   the OAM entries that name them (taking the place of `field-battle-animeng-pc-gather`).
-- **field-battle-animeng-idle-gather** (`Belthasar.exe` + `CT_ANIMENG_SELFCHECK=1`) — the ANIM-ENGINE
-  STAGE 1 acceptance (`battle_anim_engine.md` §B.1 STEP-4). The strongest engine regression + the ONLY
-  non-canary battle pin of the stage: the actual `ctAnimengGather` C code, fed the baked E3 cell-words
-  (`src/data/animeng_e3_gato.h`) + the `$7F8000` sheet fixture (`src/data/animeng_sheet_gato.h`), must reproduce
-  the RETIRED idle bake `ctBattleAnimTiles[6]`/`[7]` (kf6 rest / kf7 swap) byte-for-byte over the GATO
-  tile window 0x68-0x9F (`56/56` each) — and those tiles ARE the oracle idle VRAM (validated 48/48 vs
-  the LakeSnes oracle). (2026-12-13, ROADMAP D7: that gather half left the build with `battle_anim.h`;
-  `battle-animeng-gather-idle-strike-and-stances-vs-cartridge` grades it against the cartridge's VRAM.) Also asserts the facing-1 idle WINDOW is the period-120 claw-swap (`idx04` rest
-  cursor / `idx05` swap cursor). Byte-exact-vs-fixture pin: legitimately changes ONLY if the E3 record
-  layout (`ADDENDUM 1`) or the sheet capture is re-derived — never a `--pin`-away brittle canary.
+- (2026-12-14, ROADMAP D7) `field-battle-animeng-idle-gather` is retired with the captured E3 records, windows and
+  sheet `animeng_{e3,e4,sheet}_gato.h` it checked. GATO's poses are gathered the ROM's way (C1/1C4A for combatant 6,
+  `CtBattleEnemyGatherTiles`) over his sheet decompressed from `$DF:0000`, and graded against the cartridge by the
+  two checks above, the sheet itself against the cartridge's `$7F:8000`; his idle cadence is the cartridge's picture
+  in `battle-picture-seq-gato-idle-vs-cartridge`.
 
 ### WAVE: ANIM-ENGINE PORT STAGE 1 (GATO idle/walk/facings from the real E3 pose engine)
 

@@ -343,7 +343,8 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
 // lines: the layer's scroll is one pair a screen line (CtFieldSceneSetBg2Lines) -- screen pixel (x, y) shows the tilemap's
 // pixel (x + lh[y], y + lv[y]); every known cell is the tilemap's own then (there is no one place the map would put a
 // word), and the whole screen is the tilemap's. narrow: the tilemap is 32x32 (BGnSC's size bits clear): it wraps every 256
-// pixels and its columns 32-63 are its columns 0-31.
+// pixels and its columns 32-63 are its columns 0-31 -- one scroll or a line at a time (ring_cell_screens: a cell at one
+// edge shows again in the margin past the other).
 // low: a BG1 / BG2 word's characters 0-255. FD/C0D7 sets `$210B` = 11 (C0/0A5D's JSL), so BG1's and BG2's character t is
 // at VRAM `$1000 + 16 t`: 256 and up are the room's own characters ($2000.., the scene's chips), 0-255 are `$1000-$1FFF`,
 // the OBJ's second name table (OBSEL), whatever the sprites' uploads left there -- not a blank. The PPU draws them like any
@@ -416,6 +417,18 @@ static int ring_cell_screen(const RingOv* o, int i, int* sx, int* sy) {
   *sx = x; *sy = y;
   return 1;
 }
+// Every place cell i stands on the screen and its margin (sx[0..n-1], sy), n returned (0-2). A narrow tilemap (32x32)
+// repeats every 256 pixels across, so a cell near one edge shows again in the margin past the other.
+static int ring_cell_screens(const RingOv* o, int i, int sx[3], int* sy) {
+  if (!o->narrow || o->tall) return ring_cell_screen(o, i, &sx[0], sy);
+  int x = ((i & 31) * 8 - o->hx) & 255, y = ((i >> 6) * 8 - o->vy) & 255, n = 0;
+  if (y >= 224 + o->my) y -= 256;
+  if (y <= -8 - o->my) return 0;
+  for (int k = -1; k <= 1; k++)
+    if (x + k * 256 > -8 - o->ml && x + k * 256 < 256 + o->mr) sx[n++] = x + k * 256;
+  *sy = y;
+  return n;
+}
 // The cells' pixels on a canvas whose pixel (ocx, ocy) is the screen's first (the canvas wraps, as the field reads it).
 static void draw_ring(uint8_t* px, uint8_t* cov, int W, int H, const RingOv* o, int ocx, int ocy, const uint8_t* chips,
                       const uint8_t* present, int nchips, uint8_t pal[128][3], int prio, uint8_t bit, uint8_t* priomask) {
@@ -441,15 +454,16 @@ static void draw_ring(uint8_t* px, uint8_t* cov, int W, int H, const RingOv* o, 
     return;
   }
   for (int i = 0; i < 64 * 32; i++) {
-    int sx, sy; Corner c;
-    if (!o->on[i] || !ring_cell_screen(o, i, &sx, &sy)) continue;
+    int sxs[3], sy, ns; Corner c;
+    if (!o->on[i] || !(ns = ring_cell_screens(o, i, sxs, &sy))) continue;
     const uint8_t* tile = ring_tile(o, o->w[i], bit == BL3, chips, present, nchips, prio, &c);
     if (!tile) continue;
+    for (int s = 0; s < ns; s++)
     for (int y = 0; y < 8; y++) {
       int qy = sy + y; if (qy < -o->my || qy >= 224 + o->my) continue;
       int py = ((ocy + qy) % H + H) % H;
       for (int x = 0; x < 8; x++) {
-        int qx = sx + x; if (qx < -o->ml || qx >= 256 + o->mr) continue;
+        int qx = sxs[s] + x; if (qx < -o->ml || qx >= 256 + o->mr) continue;
         uint8_t v = tile[(c.fy ? 7 - y : y) * 8 + (c.fx ? 7 - x : x)];
         if (v == 0) continue;
         int idx = py * W + ((ocx + qx) % W + W) % W;
@@ -583,6 +597,8 @@ typedef struct {
   // in GATO's room (16x16): the dual 4A's wave shows at x = 0-4 the tilemap's columns 62-63 (words 1E5D 1E5E.., what an
   // earlier upload left there), where the port drew the screen's right edge (240 px at f1125).
   int ringPad;
+  // A layer whose tilemap is 32 columns wide as this frame's lines read it (CtFieldSceneSetRingSize); 0: 64x32.
+  int ringNarrow[3];
 } SceneData;
 
 // The canvas in metatiles: the largest layer's, and twice that along a side whose margin a fight asked for and the
@@ -1369,6 +1385,7 @@ int CtFieldSceneScreenLayers(void* h, int* mainT, int* subT, int* mathEn) {
 // frame are set. on = 0: none (another program's picture, a mod's wider one). margin: how far past the screen's edges
 // this frame's line records reach (0: none; < 0: not in a fight -- the canvas is the map's own size again, ringPad);
 // marginL / marginR (both >= 0) narrow it across to each side's own reach, -1: the margin on both.
+// The layers' tilemap sizes come from CtFieldSceneSetRingSize (below).
 // Returns 1 when the cells or where they stand changed (re-bake).
 int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, const int* base, const int* scr,
                         int cx, int cy, int on, int margin, int marginL, int marginR) {
@@ -1422,29 +1439,40 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
         nv.ml = marginL < 16 ? marginL : 16;                //  cells are columns the tilemap has not streamed -- the
         nv.mr = marginR < 16 ? marginR : 16;                //  sides show the map there)
         nv.mx = nv.ml > nv.mr ? nv.ml : nv.mr; }
+      // A tilemap 32 columns wide (size bit 0 clear) wraps every 256 pixels across: its columns 32-63 are its columns
+      // 0-31, and a cell at one edge shows again past the other. MEASURED, the rule's cartridge, playthrough leg 159
+      // (the Lavos Core, loc 1DF, f76200): `$BC85-$BC88` = 61 68 71 00 -- BG2SC $68, 32x32 -- and the wave's edge
+      // columns are the tilemap's own columns 31 / 0, not the hidden half (+$400) a 64-wide BG2 would show (GATO's
+      // room: 61 69 71, battle_dual_triple_techs.md). field_bg_tilemap.md, "The cells past the screen's edge".
+      nv.narrow = !nv.tall && sd->ringNarrow[L];
       for (int i = 0; i < 64 * 32; i++) {
-        int sx, sy, col = i & 63, row = i >> 6;
-        if (!ring_cell_screen(&nv, i, &sx, &sy)) continue;
+        int sx[3], sy, ns, col = i & 63, row = i >> 6, differs = 0;
+        if (nv.narrow && col >= 32) continue;
+        if (!(ns = ring_cell_screens(&nv, i, sx, &sy))) continue;
         int a = base[L] + ((col & 32) ? 0x400 : 0) + row * 32 + (col & 31);
         if (a < 0x6000 || a >= 0x7800 || !known[a - 0x6000]) continue;
-        // the corner the map draws on the cell's first pixel on the screen (draw_layer's law)
-        int qx = sx < -nv.ml ? -nv.ml : sx, qy = sy < -nv.my ? -nv.my : sy;
-        int px = ((cx + qx) % W + W) % W, py = ((cy + qy) % H + H) % H;
-        int lx = ((px + sox) % LW + LW) % LW, ly = ((py + soy) % LH + LH) % LH;
-        int k = ((ly % 16) / 8) * 2 + (lx % 16) / 8, mr, mc;
-        if (!mapRing) { mr = (ly / 16) % lh; mc = (lx / 16) % lw; }
-        else mapRingCell(lw, lh, lx / 16, ly / 16, &mr, &mc);
-        int ti = t[mr * lw + mc];
-        if (sd->held[L]) { uint16_t hv = sd->held[L][(mr * 2 + k / 2) * (lw * 2) + mc * 2 + (k & 1)]; if (hv != 0xFFFF) ti = hv; }
-        const Corner* e = ti < nmeta ? &metas[ti].c[k] : NULL;
-        int eNone = !e || e->chip >= nchips || !present[e->chip];
         Corner r; ring_corner(vram[a], L == 2, &r);
         int rLow = ring_low(vram[a], L == 2);                // (a character of `$1000-$1FFF`: the map has none such)
         if (rLow && !lowOk[vram[a] & 0xFF]) continue;       // (its character not known: nor is the word)
         int rNone = rLow ? ring_low_blank(lowNow, vram[a]) : r.chip >= nchips || !present[r.chip];
-        if (eNone && rNone) continue;
-        if (!eNone && !rNone && !rLow && e->chip == r.chip && e->base == r.base && e->fx == r.fx && e->fy == r.fy &&
-            e->prio == r.prio) continue;
+        for (int s = 0; s < ns && !differs; s++) {
+          // the corner the map draws on the cell's first pixel on the screen (draw_layer's law)
+          int qx = sx[s] < -nv.ml ? -nv.ml : sx[s], qy = sy < -nv.my ? -nv.my : sy;
+          int px = ((cx + qx) % W + W) % W, py = ((cy + qy) % H + H) % H;
+          int lx = ((px + sox) % LW + LW) % LW, ly = ((py + soy) % LH + LH) % LH;
+          int k = ((ly % 16) / 8) * 2 + (lx % 16) / 8, mr, mc;
+          if (!mapRing) { mr = (ly / 16) % lh; mc = (lx / 16) % lw; }
+          else mapRingCell(lw, lh, lx / 16, ly / 16, &mr, &mc);
+          int ti = t[mr * lw + mc];
+          if (sd->held[L]) { uint16_t hv = sd->held[L][(mr * 2 + k / 2) * (lw * 2) + mc * 2 + (k & 1)]; if (hv != 0xFFFF) ti = hv; }
+          const Corner* e = ti < nmeta ? &metas[ti].c[k] : NULL;
+          int eNone = !e || e->chip >= nchips || !present[e->chip];
+          if (eNone && rNone) continue;
+          if (!eNone && !rNone && !rLow && e->chip == r.chip && e->base == r.base && e->fx == r.fx && e->fy == r.fy &&
+              e->prio == r.prio) continue;
+          differs = 1;
+        }
+        if (!differs) continue;
         nv.on[i] = 1; nv.w[i] = vram[a]; nv.n++;
         if (rLow && !rNone) nv.lowOn = 1;
       }
@@ -1478,19 +1506,34 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
       continue;
     }
     for (int i = 0; i < 64 * 32; i++) {
-      int sx, sy;
-      if (!o->on[i] || !ring_cell_screen(o, i, &sx, &sy)) continue;
+      int sxs[3], sy, ns;
+      if (!o->on[i] || !(ns = ring_cell_screens(o, i, sxs, &sy))) continue;
+      for (int s = 0; s < ns; s++)
       for (int y = 0; y < 8; y++) {
         int qy = sy + y; if (qy < -o->my || qy >= 224 + o->my) continue;
         int py = ((cy + qy) % H + H) % H;
         for (int x = 0; x < 8; x++) {
-          int qx = sx + x; if (qx < -o->ml || qx >= 256 + o->mr) continue;
+          int qx = sxs[s] + x; if (qx < -o->ml || qx >= 256 + o->mr) continue;
           sd->rovMask[L][(size_t)py * W + ((cx + qx) % W + W) % W] = 1;
         }
       }
     }
   }
   return 1;
+}
+// The layers' tilemap sizes for CtFieldSceneSetRing (field_vm.h): size[L] = the BGnSC size bits as this frame's lines
+// read them, or NULL / -1: 64x32 (the field's FD/C0D7). A fight ships its own (HDMA channel 0 from `$BC85`: CD/0CA1-0CBF,
+// `$2A21` bit 0 clears BG2SC's bit 0); size bit 0 clear is a tilemap 32 columns wide (RingOv narrow). Returns 1 when a
+// size changed.
+int CtFieldSceneSetRingSize(void* h, const int* size) {
+  SceneData* sd = (SceneData*)h;
+  if (!sd) return 0;
+  int changed = 0;
+  for (int L = 0; L < 3; L++) {
+    const int v = size && size[L] >= 0 && !(size[L] & 1);
+    if (sd->ringNarrow[L] != v) { sd->ringNarrow[L] = v; changed = 1; }
+  }
+  return changed;
 }
 // The number of such cells per layer (out[3], may be NULL); returns their sum.
 int CtFieldSceneRingCells(void* h, int* out) {

@@ -10226,37 +10226,6 @@
       ]
     },
     {
-      "name": "field-battle-animeng-idle-gather",
-      "argv": [
-        "build/Belthasar.exe"
-      ],
-      "inputs": [
-        "Chrono_Trigger_USA_SNES.sfc"
-      ],
-      "env": {
-        "CT_ANIMENG_SELFCHECK": "1",
-        "CT_NOPACE": "1",
-        "SDL_AUDIODRIVER": "dummy"
-      },
-      "expect": [
-        "animengcheck: idle-period=120 idle-rest=0x04 idle-swap=0x05 -> BYTE-EXACT"
-      ],
-      "pin": [
-        "^animengcheck: "
-      ],
-      "tier": "quick",
-      "timeout_s": 30,
-      "notes": "2026-12-13 (ROADMAP D7): the gather half (idx00/idx05 against the captured ctBattleAnimTiles[6]/[7]) left the build with battle_anim.h; battle-animeng-gather-idle-strike-and-stances-vs-cartridge grades it against the cartridge's VRAM. This check keeps the idle window (period 120, the rest and swap cursors). Before: ANIM-ENGINE STAGE 1 (battle_anim_engine.md §B.1 STEP-4): the strongest engine regression. The actual ctAnimengGather C code, fed the baked E3 cell-words (animeng_e3_gato.h) + $7F8000 sheet fixture (animeng_sheet_gato.h), reproduces the RETIRED idle bake ctBattleAnimTiles[6]/[7] (kf6 rest / kf7 swap) byte-for-byte over the GATO tile window 0x68-0x9F (56/56 each) -- and those tiles are the oracle idle VRAM (validated 48/48 vs the LakeSnes oracle this session). Also asserts the facing-1 idle WINDOW is the period-120 claw-swap (idx04 rest cursor / idx05 swap cursor). A gather/layout/sheet regression breaks this. Byte-exact-vs-fixture pin: only legitimately changes if the E3 layout (ADDENDUM 1) or the sheet capture is re-derived. ==== INPUT 2026-10-23 (the GitHub CI, docs/TESTING.md 'The GitHub CI'): the ROM, like field-battle-animeng-pc2-gather -- the check grades tables tools/setup.py generates from it and compiles in. On a fresh clone's shapes (every array zero) it used to run on zeros: it FAILed (signature missing), not a regression. Without the ROM it SKIPs now, which is what a run without the ROM has tested. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (src/field.c:7934 ctAnimengPoseIdx; the selfcheck prints idle-rest = ctAnimengPoseIdx(1, LIVE_F+0) and idle-swap = (1, LIVE_F+90) (field.c:8058-8059). With the -1 the rest cursor reads phase 119 -> cursor 3 = idx05 (rest 0x05 != 0x04). The gather counts (idx00/idx05) are covered by the attack-gather ). ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit.",
-      "mutations": [
-        {
-          "file": "src/battle_draw.c",
-          "find": "  int phase = (clk - CT_BATTLE_COMBAT_LIVE_F) % period; if (phase < 0) phase += period;",
-          "replace": "  int phase = (clk - CT_BATTLE_COMBAT_LIVE_F - 1) /* MUT: the pose clock one frame behind the combat-live origin */ % period; if (phase < 0) phase += period;",
-          "why": "ctAnimengPoseIdx is the closed form of the C1/3360 pose tick: the phase counts from the combat-live frame. Off by one, phase 0 wraps to period-1 and lands in the LAST cursor (the idx05 swap), so idle-rest prints 0x05 instead of 0x04."
-        }
-      ]
-    },
-    {
       "name": "battle-animeng-gather-attack-poses-vs-cartridge-vram",
       "argv": [
         "python",
@@ -10282,9 +10251,57 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "    const uint8_t* t = sheet[src];",
-          "replace": "    const uint8_t* t = sheet[src - 1] /* MUT: the cell-word names the tile one before its own */;",
+          "find": "    const uint8_t* s = sheet + src * 32;",
+          "replace": "    const uint8_t* s = sheet + (src - 1) * 32; /* MUT: the cell-word names the tile one before its own */",
           "why": "the gathered cells take the sheet tile before their own: the non-blank tiles of both poses no longer meet the cartridge's VRAM"
+        }
+      ]
+    },
+    {
+      "name": "field-newgame-char-sheets-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/charbase_cmp.py"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "build/recipes/bedroom.state",
+        "build/recipes/attract_boot.state",
+        "tools/charbase_cmp.py"
+      ],
+      "env": {},
+      "expect": [
+        "charbase: wipe (port f291, cartridge f340) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
+        "charbase: shell (port f420, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
+        "charbase: bypass (CT_NAMEAS, port f420, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
+        "charbase: seed (scene 2 loaded directly, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT"
+      ],
+      "pin": [
+        "^charbase: "
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "2026-12-14: the sheets $2600-287F, 640/640 bytes in all four cases.",
+      "notes": "ROADMAP D7 (#41): ct_charbase.h is ROM $CC:0000 as the ROM has it (tools/gen/ct_charbase.py, no oracle run), the derived block +0x36..+0x40 at 0xFF for chars 0-6. The cartridge from power-on on a blank cart (attract_boot, the title's B at f239): C2/956E's wipe at f21 and at C2/8000's short circuit f322 (C2/8048) leaves the block at 0xFF; the ATB/naming shell's open recomputes it at f372-f374 (C2/8139 -> C2/9875 -> C2/99B2 -> C2/9137 / C2/916E; --monitor --writer: C2:9160, then $0D38 by C2:8163). Graded on the whole 0x280 bytes: the port's natural boot 10 frames after its wipe against the cartridge's f340 (the 0xFF window); past the naming shell's open against the cartridge at the bedroom (recipe bedroom; nothing else writes $2600 between); the same with CT_NAMEAS, whose bypass now leaves the open's sheets; and a direct scene load, whose seed (field_load.c) runs the C2/99B2 pass on the ROM records. It replaces the baked block the generator took from the oracle's gato_wait.",
+      "mutations": [
+        {
+          "file": "src/field_load.c",
+          "find": "        CtMenuRecalcDerived(sh, d);\n        memcpy(sh + 0x36, d, 11);",
+          "replace": "        CtMenuRecalcDerived(sh, d); /* MUT: the seed skips C2/99B2's store */",
+          "why": "a direct scene load keeps the ROM's 0xFF derived blocks: the seed case no longer meets the cartridge's sheets"
+        },
+        {
+          "file": "src/field.c",
+          "find": "          CtMenuOpenSheets(n7);                                       // cleanup and the seven sheets' derived blocks",
+          "replace": "          /* MUT: the bypass skips the shell's open */",
+          "why": "CT_NAMEAS's bypass leaves the 0xFF blocks: the bypass case no longer meets the cartridge's sheets"
+        },
+        {
+          "file": "src/menu.c",
+          "find": "  if (charBase && charBaseLen >= 0x280) memcpy(wram + 0x2600, charBase, 0x280);   // 9583-958C",
+          "replace": "  if (charBase && charBaseLen >= 0x280) { memcpy(wram + 0x2600, charBase, 0x280); for (int c = 0; c < 7; c++) CtMenuEquipWriteBack(wram, c); } /* MUT: the wipe recomputes */",
+          "why": "the wipe recomputes the derived blocks itself (the baked table's picture): the wipe case no longer meets the cartridge's 0xFF window"
         }
       ]
     },
@@ -10307,15 +10324,16 @@
         "animeng-pose: crono stance 0xC6 vs the cartridge's VRAM at the stance (hold f460) = 16/16 (6 of the cartridge's blank) -> BYTE-EXACT",
         "animeng-pose: marle stance 0xDA vs the cartridge's VRAM at the stance (hold f460) = 16/16 (5 of the cartridge's blank) -> BYTE-EXACT",
         "animeng-pose: crono stance cells vs the cartridge's OAM at hold f460 = 4/4 -> BYTE-EXACT",
-        "animeng-pose: marle stance cells vs the cartridge's OAM at hold f460 = 4/4 -> BYTE-EXACT"
+        "animeng-pose: marle stance cells vs the cartridge's OAM at hold f460 = 4/4 -> BYTE-EXACT",
+        "animeng-pose: gato sheet vs the cartridge's $7F:8000 at hold f460 = 11392/11392 bytes -> BYTE-EXACT"
       ],
       "pin": [
         "^animeng-pose: "
       ],
       "tier": "quick",
       "timeout_s": 120,
-      "note_pass": "2026-12-13: 56/56, 56/56, 16/16; the stances 16/16 and 4/4 each.",
-      "notes": "ROADMAP D7: the pose engine's gathers of GATO's idle assemblies 0x00 (arms at rest) and 0x05 (the swap) against the cartridge's own OBJ tiles 0x68-0x9F, and the PC gather of Crono's strike (E3 0x51) against his tiles 0x08-0x0F / 0x18-0x1F, read from the VRAM of the recipe battle_gato_press_action at the frames the retired generator of battle_anim.h took (hold driver f395 / f460, mash driver f485). It replaces the comparisons made inside the build against that captured table (animengcheck's gather half, animengcheck-pc's crono-strike), so the table is gone. 2026-12-13, the stances: the PC gathers of Crono's E3 0xC6 and Marle's 0xDA against their tiles at hold f460, and the 4 cells of each (the staged foot + the E3 dx,dy) against the cartridge's OAM entries naming them -- the frame tools/gen/battle_stance.py took. It replaces field-battle-animeng-pc-gather, which compared them inside the build against the captured battle_stance.h; that table is gone too.",
+      "note_pass": "2026-12-13: 56/56, 56/56, 16/16; the stances 16/16 and 4/4 each; GATO's sheet 11392/11392 bytes.",
+      "notes": "ROADMAP D7: the pose engine's gathers of GATO's idle assemblies 0x00 (arms at rest) and 0x05 (the swap) against the cartridge's own OBJ tiles 0x68-0x9F, and the PC gather of Crono's strike (E3 0x51) against his tiles 0x08-0x0F / 0x18-0x1F, read from the VRAM of the recipe battle_gato_press_action at the frames the retired generator of battle_anim.h took (hold driver f395 / f460, mash driver f485). It replaces the comparisons made inside the build against that captured table (animengcheck's gather half, animengcheck-pc's crono-strike), so the table is gone. 2026-12-13, the stances: the PC gathers of Crono's E3 0xC6 and Marle's 0xDA against their tiles at hold f460, and the 4 cells of each (the staged foot + the E3 dx,dy) against the cartridge's OAM entries naming them -- the frame tools/gen/battle_stance.py took. It replaces field-battle-animeng-pc-gather, which compared them inside the build against the captured battle_stance.h; that table is gone too. 2026-12-14: GATO's poses are gathered the ROM's way (C1/1C4A for combatant 6, type 2: CtBattleEnemyGatherTiles) over his sheet decompressed from $DF:0000, which is itself graded against the cartridge's $7F:8000 -- the captured E3 records, windows and sheet (animeng_{e3,e4,sheet}_gato.h) are retired.",
       "mutations": [
         {
           "file": "src/battle_draw.c",
@@ -10325,8 +10343,8 @@
         },
         {
           "file": "src/battle_draw.c",
-          "find": "    const uint8_t* t = sheet[src];",
-          "replace": "    const uint8_t* t = sheet[src - 1] /* MUT: the cell-word names the tile one before its own */;",
+          "find": "    const uint8_t* s = sheet + src * 32;",
+          "replace": "    const uint8_t* s = sheet + (src - 1) * 32; /* MUT: the cell-word names the tile one before its own */",
           "why": "GATO's gathered cells take the sheet tile before their own: the idle poses' non-blank tiles no longer meet the cartridge's VRAM"
         },
         {
@@ -10656,7 +10674,7 @@
         "Naga-ette id 0x1E src $D6:C77E size 0x3000 fnv32=03E521F2",
         "Hetake    id 0x5E src $D7:2AD8 size 0x1000 fnv32=C2043E31",
         "Diablos   id 0x48 src $D7:0D18 size 0x2780 fnv32=D7BA8BC9",
-        "=== sheetcheck: 4/4 sources CT-LZ; GATO fixture 11264/11264 byte-exact ==="
+        "=== sheetcheck: 4/4 sources CT-LZ ==="
       ],
       "pin": [
         "^  GATO ",
@@ -10668,7 +10686,7 @@
       "tier": "quick",
       "timeout_s": 30,
       "notes": "ENEMY SPRITE-SHEET decompressor + pointer chain (disasm/notes/battle_sheet_decomp.md, anim-engine O3/C5 close): enemy id -> E4:F600[id*10+0] (battle-sheet index) -> E4:2000[idx*3] (24-bit ROM ptr) -> ct_lz_decompress (the CT 'Evil Peer' LZ, src/lz.c). 4 enemies byte-verified vs the live oracle $7F sheets (GATO $DF:0000->$7F8000, Naga-ette $D6:C77E->$7F8CE0, Hetake $D7:2AD8->$7FC040, Diablos $D7:0D18->$7FB0A0); GATO ALSO diffed byte-for-byte vs the baked fixture animeng_sheet_gato.h (11264/11264). Needs the CT USA ROM -> SKIP if absent. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (--sheetcheck (src/main.c runSheetCheck ~line 1122) resolves E4:F600 -> E4:2000 and decompresses with ct_lz_decompress (src/lz.c) on a ROM buffer read by CtReadFile, which is not the registered ROM image, so the container branch is not taken and lz_copy_bytes runs. Its `count += 2` (lz.c line ~33) is).",
-      "note_pass": "4/4 CT-LZ sources + GATO fixture byte-exact",
+      "note_pass": "4/4 CT-LZ sources (GATO's sheet graded against the cartridge by battle-animeng-gather-idle-strike-and-stances-vs-cartridge)",
       "mutations": [
         {
           "file": "src/lz.c",
@@ -19037,9 +19055,15 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "    const uint16_t* dpal = (p->romKind == 1 || p->romKind == 2) ? ctBattleFxHealPal : ctBattleFxDigitPal;",
-          "replace": "    const uint16_t* dpal = ctBattleFxDigitPal;   // MUT: every number takes the damage palette again",
+          "find": "    const uint16_t* dpal = battleFxObjRow(h, (p->romKind == 1 || p->romKind == 2) ? 4 : 0);",
+          "replace": "    const uint16_t* dpal = battleFxObjRow(h, 0);   // MUT: every number takes the damage palette again",
           "why": "the heal number goes back to white -- the exact 'HP colour' the user reported"
+        },
+        {
+          "file": "src/battle_draw.c",
+          "find": "  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, 0x114C80L + 16L * k + i); t[16 + i] = 0; }",
+          "replace": "  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, 0x114C90L + 16L * k + i); t[16 + i] = 0; }   /* MUT */",
+          "why": "the glyphs one tile off CC/EE8F's D1:4C80 (each digit drawn as the next): the number is not the cartridge's"
         }
       ]
     },
@@ -39935,7 +39959,7 @@
       "note_pass": "a blank cartridge from power-on to the field after the naming, every frame the cartridge's: op C8 C0 parked inside loc 0's C0/2848 ramp and C0/0C76's fade after it, the shell's open (P = S0: C2/E576 without a yield), the ATB selector and its typewriter, Down/Up/Down, the WAIT confirm's C2/83CA fade-out, C2/E40E's four frames, the prompt, the keyboard, the close and the reload",
       "mutations": [
         {
-          "file": "src/field.c",
+          "file": "src/field_menuloop.c",
           "find": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[0x299F] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);",
           "replace": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[0x299F] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 1);   /* MUT */",
           "why": "the selector's build yields once: the fade-in a frame late"
@@ -39953,16 +39977,22 @@
           "why": "C2/E40E one frame cheaper"
         },
         {
-          "file": "src/field.c",
-          "find": "                       y >= ATBSEL_DESC_Y0 && y < CT_ATBSEL_EMPTY_Y + CT_ATBSEL_EMPTY_H) {\n",
-          "replace": "                       y >= CT_ATBSEL_EMPTY_Y && y < CT_ATBSEL_EMPTY_Y + CT_ATBSEL_EMPTY_H) {   /* MUT */\n",
-          "why": "the empty-box bake over the whole patch rect: the WAIT hand leaks onto ACTIVE while the pen is short"
+          "file": "src/menu.c",
+          "find": "    int L = y + 1, line = (L + (L < 80 ? -1 : 3)) & 0xFF;",
+          "replace": "    int L = y + 1, line = (L + (L < 80 ? -1 : -1)) & 0xFF;   /* MUT */",
+          "why": "BG1's V scroll without $FF:BA1B's second record (3 from line 0x50): the row words and the description window's title band 4 lines off"
+        },
+        {
+          "file": "src/menu.c",
+          "find": "  { long nd = 0x3FB7FBL + 6L * (row & 1);",
+          "replace": "  { long nd = 0x3FB7FBL;   /* MUT */",
+          "why": "the hand always at the graph's first node: WAIT's hand on ACTIVE"
         },
         {
           "file": "src/host_text.h",
           "find": "#define NS_HEAD 8\n",
           "replace": "#define NS_HEAD 0   /* MUT: the oracle frame's lines as the picture's */\n",
-          "why": "the selector's bake is the oracle FRAME's lines (its 8-line head first): drawn row for line the Battle Mode screen is 8 lines below the cartridge's"
+          "why": "the naming's bakes are the oracle FRAME's lines (its 8-line head first): drawn row for line the keyboard and its prompt are 8 lines below the cartridge's"
         }
       ],
       "notes": "tools/naming_cmp.py drive boot: the cartridge boots from a zeroed battery (ct.exe --fb to f120, Start at +13 and +115), the port --boot with a fresh one (Start at 133); aligned on the op's park (cartridge f217, port f207; the port's field VM runs a frame ahead of its menu pictures, as the shop's park shows: D = 9). MEASURED on the logical oracle: `C8 C0` parks at f217 with $0119 still climbing (0F at f219), the first DEC $19 at f220, C ($0A00 = 3) f235, $0067 = 0D f250, $00BE = 02 at S0 f251, $0D10 2 .. 15 over f253-260; A at f318: $0D10 0D .. 01, 00 at f325, $00BE = 04 and $0D13 = 7F at f331, $0D10 2 .. 15 over f333-340; the prompt dismissed at f399 ($00BE = 01, $0D13 = 1D). The selector picture is still src/data/atbsel.h's bake (its empty box now held to the description window, FF:C429 op 04 at tile row 16, and its x = 53 column taken from the ACTIVE reveal). ==== 2026-09-30, THE f120 POWER-ON STATE IS THIS ORACLE'S, made on every run in the drive's own directory (build/_namingcmp/<drive>/boot_f120.state, ~0.5 s; a cached oracle state outlives the oracle that made it -- ow-window-object-routine-and-mask-vs-oracle sat green three days on a 2026-09-18 state; field_window_wipe.md \"The virtual beam\", 2026-09-30). tools/naming_cmp.py kept one build/_namingcmp/boot_f120.state from its first run (the main checkout's: 2026-09-25), shared by boot and bootfast -- which the suite runs in parallel, so a shared file rebuilt on every run would race. MEASURED in a fresh worktree at 863a18f: the current oracle's state is byte-identical to the 2026-09-25 one, and both checks pass on it. Graded parts untouched. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). Parks: the rule's cartridge f217, port f240 (D = -24), 0 of 429 frames differ. ==== 2026-11-13: the selector and the naming are drawn at the PICTURE's lines (see menu-naming-screen-vs-oracle); the bake src/data/atbsel.h is the oracle frame's first 224 lines, its row y the picture's line y - 8 (the selector's ink: the frame's lines 32-214, the picture's 24-206), and drawAtbSelScreen draws it NS_HEAD lines up. ==== MUTATION [4] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.h; its find is there verbatim, the same edit. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
@@ -40027,7 +40057,7 @@
       "note_pass": "Marle's naming at the fair (C8 C1): C2/E1ED straight to C2/E201 -- no selector, no prompt, P = S0 + 4 -- the keyboard, the cursor, Start, the close, frame for frame from the end of C0/0CC7's fade to the field's return",
       "mutations": [
         {
-          "file": "src/field.c",
+          "file": "src/field_menuloop.c",
           "find": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[0x299F] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);",
           "replace": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[0x299F] | fm->menuNameId) & 0xFF) ? nameBuildFrames() - 1 : 0);   /* MUT */",
           "why": "C2/E40E one frame cheaper at S0"
@@ -52347,7 +52377,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "tab-data: 389 tables, 1034275 bytes identical"
+        "tab-data: 389 tables, 1035884 bytes identical"
       ],
       "pin": [
         "^tab-data: "
@@ -64218,7 +64248,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the Lavos Core's face cell and the era background's rows above the staged view are the cartridge's",
-      "notes": "TWO THINGS ON ONE PICTURE of the end's fight (playthrough leg 159, loc 1DF, f76200: pose 2B, BG2's record at -1 on the top line; the cartridge's clock; 496 px with neither rule, 240 with the face alone). (1) A SHEET MAY HOLD 0x800 TILES: the gather's source is `(w & 7FF) << 5` (C1/1D4A); the Core's sheet is 0x2E7 tiles and its face cell takes tiles 2DF-2E6 in poses 2B / 2C; the port's per-slot sheet buffer held 0x200 tiles and the face was a 16x16 hole (256 px). (2) THE TILEMAP'S CELLS PAST THE SCREEN'S EDGE: BG2's line records wave by -2..2 against a staged (0,0), so the picture's top rows are tilemap rows 254-255 -- the era background a program shipped to $6800 -- and the port laid the tilemap's own cells over the map inside the screen's window only (496 px at -2). The overlay keeps the cells as far past the screen as the frame's own line records move a layer (scene.c RingOv mx / my, field.c ringMargin). disasm/notes/battle_enemy_cells.md, field_bg_tilemap.md. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit.",
+      "notes": "TWO THINGS ON ONE PICTURE of the end's fight (playthrough leg 159, loc 1DF, f76200: pose 2B, BG2's record at -1 on the top line; the cartridge's clock; 496 px with neither rule, 240 with the face alone). (1) A SHEET MAY HOLD 0x800 TILES: the gather's source is `(w & 7FF) << 5` (C1/1D4A); the Core's sheet is 0x2E7 tiles and its face cell takes tiles 2DF-2E6 in poses 2B / 2C; the port's per-slot sheet buffer held 0x200 tiles and the face was a 16x16 hole (256 px). (2) THE TILEMAP'S CELLS PAST THE SCREEN'S EDGE: BG2's line records wave by -2..2 against a staged (0,0), so the picture's top rows are tilemap rows 254-255 -- the era background a program shipped to $6800 -- and the port laid the tilemap's own cells over the map inside the screen's window only (496 px at -2). The overlay keeps the cells as far past the screen as the frame's own line records move a layer (scene.c RingOv mx / my, field.c ringMargin). disasm/notes/battle_enemy_cells.md, field_bg_tilemap.md. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit. (3) A 32-COLUMN TILEMAP: the fight's channel 0 ships BG2SC $68 here (`$BC85-$BC88` = 61 68 71 00; CD/0CA1-0CBF, `$2A21` bit 0), so BG2 wraps every 256 px and the wave's edge columns are its own columns 31 / 0 -- not the hidden half a 64-wide BG2 shows (GATO's room, $69: battle-dual-edges). The ring reads the sizes (field_frameloop.c ringSize, scene.c ringNarrow / ring_cell_screens); 71 px at x 0-1 / 254-255 without them.",
       "mutations": [
         {
           "file": "src/battle_draw.c",
@@ -64231,6 +64261,12 @@
           "find": "      if (CtFieldSceneSetRing(f.sd, g_fieldVram, g_ringKnown, rb, rs, camx, camy, ringOn, ringMargin)) {",
           "replace": "      if (CtFieldSceneSetRing(f.sd, g_fieldVram, g_ringKnown, rb, rs, camx, camy, ringOn, 0 * ringMargin)) { /* MUT */",
           "why": "a line its record moves shows the tilemap's cells past the staged view"
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "    for (int L = 0; L < 3; L++) ringSize[L] = bm[0xBC85 + L] & 0x03;",
+          "replace": "    (void)bm;   /* MUT: every layer 64x32 in a fight */",
+          "why": "with BG2 taken as 64 columns wide the wave's edge columns show the tilemap's hidden half, not its own wrap (71 px at x 0-1 / 254-255)"
         }
       ]
     },

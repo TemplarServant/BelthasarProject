@@ -625,3 +625,22 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   BG2SC BG3SC BG4SC). An effect's load can rewrite both (Fire Whirl, 3C: `$BE8D` 04 13 -> 13 13, `$BC87` 71 -> 7C,
   CD/0F42..: BG3 to the effect's map), so BG1/BG2 move from the sub screen to the main one. BG3 on the effect's
   tilemap ($7C00 on: battleFxBg3PixelP's window) is the compositor's, so the bake leaves it out.
+
+## 2026-12-14: the bake is retired -- the popup from the ROM
+
+`src/data/battle_fx.h` (its generator `tools/gen/battle_fx.py`, recipe `battle_gato_press_action`) is gone; P1's baked
+tables above are history. Where each piece comes from now (src/battle_draw.c, src/battle.c):
+
+- **Glyphs.** CC/EE8F-EEB3 (in the boot's JSL CC/ED87) builds sixteen 4bpp tiles at `$7E:2F00`, the strip that is
+  OBJ 0x190-0x19F: for each, the sixteen bytes `$D1:4C80 + 16k` (the low planes) and sixteen zeros (the high
+  planes). k 0-9 are the digits, 10-11 MISS (0x19A / 0x19B). The bake's 12 tiles are these bytes exactly.
+- **Colours.** CC/EF07-EF14 stages `$D1:4D80` (16 bytes: OBJ palette 0's colours 0-3, then palette 4's) at `$999F`;
+  op 50's first visit puts them in the live page (`$2300`, `$2380`). The numbers draw with the CGRAM the NMI uploaded
+  (h->fxCgram): palette 0 for damage and MISS (attr 0x31), 4 for a restore (attr 0x39). The bake's palettes were that
+  CGRAM in the GATO fight (colours 1-3 = `$D1:4D82` / `$D1:4D8A`; the glyphs use no others).
+- **Flash.** A script's op 69 (C1/5E20) writes `$D1:4D90 + 24k` to `$2382` (OBJ palette 4, colours 1-12) and six 0xFF
+  bytes after it (colours 13-15). The flash the port raises itself (no parsed script; the crit's second slash) takes
+  operand 0's row; the bake (`0x7FFF` x 12, `0xFFFF` x 3) was that row.
+- **Rise and life.** CF/E781 adds `$D1:5E10[$A3D2]` (or `$D1:5E49` where `$A0DC`) to each row a frame until the 0x80
+  at index 56, where CF/E7D3 `STZ $AC5A` ends op 50's wait (C1/5CE0) and the numbers. The life is 56 + 1 (the birth),
+  the bake's measured 57; its rise table was the running sum of `$D1:5E10` from the birth offset +15.

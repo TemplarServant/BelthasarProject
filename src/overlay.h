@@ -20,6 +20,13 @@ enum {
 int  CtOverlayInit(CtPresenter* pr);                      // 1 = the overlay is available (on pr's backend)
 void CtOverlayShutdown(void);
 int  CtOverlayAvailable(void);
+// The controller button that opens and closes the F1 overlay (field.c, field_nmi.c): the Guide button, which a Switch
+// pad lacks (its HOME belongs to the system), so there the right stick's click.
+#ifdef __SWITCH__
+#define CT_PAD_OPTIONS_BUTTON SDL_CONTROLLER_BUTTON_RIGHTSTICK
+#else
+#define CT_PAD_OPTIONS_BUTTON SDL_CONTROLLER_BUTTON_GUIDE
+#endif
 // 1 = the overlay consumed the event (a key being bound, typing in a widget): the host must not act on it.
 int  CtOverlayProcessEvent(const SDL_Event* e);
 // Build this frame's options window; returns CT_OVL_* flags.

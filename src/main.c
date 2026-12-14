@@ -988,9 +988,6 @@ static int runLzTest(const char* romPath, long offset) {
   return 0;
 }
 
-// The baked GATO sheet, kept only as the check datum --sheetcheck diffs the ROM-decompressed sheet against.
-#include "data/animeng_sheet_gato.h"
-
 // enemy `gfxid` -> compressed battle-sheet ROM file offset, via the chain derived in
 // disasm/notes/battle_sheet_decomp.md: E4:F600[id*10 + 0] (battle-sheet index) -> E4:2000[idx*3]
 // (24-bit ptr). Duplicated here (ct.exe does not link battle.c) so the check is ROM-only. -1 = out of range.
@@ -1006,9 +1003,8 @@ static long ctSheetSrc(const uint8_t* rom, long romLen, int gfxid) {
 }
 
 // --sheetcheck: the enemy-sheet decompressor and pointer chain end to end (battle_sheet_decomp.md). For each
-// listed enemy resolve gfxid -> source, decompress with lz.c and print src/size/FNV; for GATO diff the
-// sheet against the baked fixture (animeng_sheet_gato.h). Passes when every chain decompresses and the
-// GATO diff is clean.
+// listed enemy resolve gfxid -> source, decompress with lz.c and print src/size/FNV. Passes when every chain
+// decompresses. (GATO's sheet is graded against the cartridge's $7F:8000 by tools/animeng_pose_cmp.py.)
 static int runSheetCheck(const char* romPath) {
   int len = 0;
   uint8_t* rom = CtReadFile(romPath, &len);
@@ -1016,8 +1012,7 @@ static int runSheetCheck(const char* romPath) {
   static const struct { const char* name; int id; } E[] = {
     { "GATO",      0x92 }, { "Naga-ette", 0x1E }, { "Hetake", 0x5E }, { "Diablos", 0x48 } };
   uint8_t* out = (uint8_t*)malloc(1 << 18);
-  int clean = 0, gatoMatch = -1;
-  const int gatoN = CT_ANIMENG_SHEET_GATO_N * 32;             // fixture bytes (0x160 tiles)
+  int clean = 0;
   printf("sheetcheck: enemy sheet decompressor (E4:F600[+0] -> E4:2000 -> ct_lz_decompress)\n");
   for (int e = 0; e < 4; e++) {
     long src = ctSheetSrc(rom, len, E[e].id);
@@ -1027,16 +1022,10 @@ static int runSheetCheck(const char* romPath) {
     printf("  %-9s id 0x%02X src $%02X:%04X size 0x%zX fnv32=%08X\n",
            E[e].name, E[e].id, 0xC0 + (int)(src >> 16), (int)(src & 0xFFFF), n, h);
     if (n >= 0x400) clean++;
-    if (E[e].id == 0x92) {                                    // GATO: byte-diff vs the baked fixture
-      const uint8_t* fx = (const uint8_t*)ctAnimengSheetGato;
-      int lim = (int)n < gatoN ? (int)n : gatoN, m = 0;
-      for (int i = 0; i < lim; i++) if (out[i] == fx[i]) m++;
-      gatoMatch = m;
-    }
   }
-  printf("=== sheetcheck: %d/4 sources CT-LZ; GATO fixture %d/%d byte-exact ===\n", clean, gatoMatch, gatoN);
+  printf("=== sheetcheck: %d/4 sources CT-LZ ===\n", clean);
   free(out); free(rom);
-  return (clean == 4 && gatoMatch == gatoN) ? 0 : 1;
+  return clean == 4 ? 0 : 1;
 }
 
 #ifndef CT_ORACLE_ONLY   // modes main() dispatches only outside the oracle build (see main)

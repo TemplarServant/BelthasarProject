@@ -342,7 +342,16 @@ void fieldPictureFrame(FieldMain* fm) {
   if (getenv("CT_RINGDBG") && atoi(getenv("CT_RINGDBG")) >= 4) {   // (every frame: what the ring is handed)
     printf("ringin: f%d on %d battle %d scroll %d,%d %d,%d %d,%d cam %d,%d margin %d canvas %dx%d\n", fm->frameNo, ringOn,
            fm->battlePhase, rs[0], rs[1], rs[2], rs[3], rs[4], rs[5], fm->camx, fm->camy, ringMargin, fm->f.W, fm->f.H); fflush(stdout); }
+  // The layers' tilemap sizes: a fight's are the BGnSC its HDMA channel 0 ships from `$BC85` (CD/0CA1-0CBF; `$2A21` bit 0
+  // clears BG2SC's bit 0: a 32x32 BG2, the Lavos Core's) -- once its NMI has shipped them, as the screens above; the
+  // field's are FD/C0D7's 64x32 (-1). battle_boot.md, field_bg_tilemap.md.
+  int ringSize[3] = { -1, -1, -1 };
+  if (fm->battlePhase && fm->liveHost.frames > 0) {
+    const uint8_t* bm = CtSceneMem7E(fm->f.vm);
+    for (int L = 0; L < 3; L++) ringSize[L] = bm[0xBC85 + L] & 0x03;
+  }
   g_ctRingLowKnown = g_lowKnown;
+  CtFieldSceneSetRingSize(fm->f.sd, ringSize);
   if (CtFieldSceneSetRing(fm->f.sd, g_fieldVram, g_ringKnown, rb, rs, fm->camx, fm->camy, ringOn, ringMargin,
                           ringSides ? ringL : -1, ringSides ? ringR : -1)) {
     fm->bgDirty = 1;

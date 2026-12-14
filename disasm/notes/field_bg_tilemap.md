@@ -222,6 +222,18 @@ and read the map above it (496 px a picture with the wave at -2, 256 at -1). The
 now keeps the cells 16 px past each edge where the canvas has that room beside the screen, so each tilemap pixel still
 has one place on the canvas.
 
+**A tilemap 32 columns wide (2026-12-14).** How far the hidden columns reach depends on the layer's BGnSC size bits, and
+a fight ships its own: HDMA channel 0 from `$BC85` (BG1SC BG2SC BG3SC BG4SC; CD/0CA1-0CBF copies `$2C56..$2C59`, and
+`$2A21` bit 0 clears `$BC86`'s bit 0 -- a 32x32 BG2). MEASURED, the rule's cartridge, leg 159 at f76200 (the Lavos Core,
+loc 1DF): `$BC85-$BC88` = `61 68 71 00` -- BG2SC `$68`, 32x32 -- where GATO's room has `61 69 71` (64x32). A 32-wide
+tilemap wraps every 256 pixels across, so the wave's edge columns are its own columns 31 / 0, not the half at +`$400`
+(which holds nothing BG2 reads: the cartridge's half 1 differs from half 0 in all 1024 words). The padded canvas
+(`ringPad`, battle_dual_triple_techs.md) drew that half there: 71 px at x 0-1 / 254-255 from 3ff908e to this fix
+(0.35.0-preview). The ring takes the sizes from the fight's records once its NMI has shipped them (field_frameloop.c
+`ringSize`, scene.c `CtFieldSceneSetRingSize` / `ringNarrow`): a narrow layer reads only columns 0-31, and a cell
+near one edge is drawn again in the margin past the other (`ring_cell_screens`). Outside a fight the field's FD/C0D7
+sizes (64x32) stand. Check field-picture-core-wave-top-rows-and-face-vs-cartridge (its mutation drops the sizes).
+
 ### 7.6 The second half below: a map-built layer taller than 16 (2026-11-28)
 
 C0/794E's second half for a map that is taller than 16 metatiles and not wider (`$0BCF` = `$10`, `$0BD1` != `$10`) is
