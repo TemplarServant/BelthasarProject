@@ -157,5 +157,10 @@ void CtTitleIntroRender(const CtTitleIntro* t, unsigned char* fb, int w, int h);
 // Defined in title_intro_mods.c, which title_intro.c includes at its end.
 void CtTitleIntroRenderEx(const CtTitleIntro* t, const struct CtTiLatch* prev, int t256, unsigned char* out,
                           int w1, int x0, int k);
+// ...in a picture taller than the 224 lines (a host mod, the display's picture): `top` lines above and `bottom` below them,
+// the game's lines from row top * k. Past the top and bottom only mode 7's plane goes on (each line takes its nearest
+// line's registers; no sprite); the tiled modes leave them black. Output: (w1 * k) x ((224 + top + bottom) * k).
+void CtTitleIntroRenderTall(const CtTitleIntro* t, const struct CtTiLatch* prev, int t256, unsigned char* out,
+                            int w1, int x0, int k, int top, int bottom);
 
 #endif

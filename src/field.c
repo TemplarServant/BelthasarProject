@@ -1089,17 +1089,21 @@ static const CtSeqPic* g_hostSeqMem; static int g_hostSeqOk;
 static uint8_t g_hostSeqBuf[FIELD_WMAX * CAMH * 3];
 static const CtSeqPicRec* hostSeqPrev(void) { return &g_seqRecs[g_seqRecIdx ^ 1]; }   // (not valid when that present drew no stage)
 static struct CtTiLatch g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
+// CT_TALL_NOTITLE (measurement): the title's taller picture with black bands, as before R6.
+static int tallNoTitle(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOTITLE") ? 1 : 0; return v; }
 static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t, int interp) {
   int k = g_hostInteractive ? CtSettingsGet()->renderScale : 1;
   if (k < 1) k = 1; if (k > 4) k = 4;
   if (interp && k == 1) k = 4;                     // (between two frames a whole pixel is too coarse a step)
-  if (g_hostTi && (k > 1 || hostWideW() > CAMW || t < 256)) {
+  const int tallH = hostPicH() > CAMH && hostPicH() - CAMH <= CAMH && !tallNoTitle() ? hostPicH() : CAMH;
+  if (g_hostTi && (k > 1 || hostWideW() > CAMW || t < 256 || tallH > CAMH)) {
     int W = hostWideW();
-    size_t n = (size_t)W * k * CAMH * k * 3;
+    size_t n = (size_t)W * k * tallH * k * 3;
     if (g_hostPicN < n) { free(g_hostPic); g_hostPic = (uint8_t*)malloc(n); g_hostPicN = g_hostPic ? n : 0; }
-    if (g_hostPic) {
-      CtTitleIntroRenderEx(g_hostTi, g_hostTiPrevOk ? &g_hostTiPrev : NULL, t, g_hostPic, W, (W - CAMW) / 2, k);
-      hostUpload(pr, g_hostPic, W * k, CAMH * k);
+    if (g_hostPic) {                               // (the taller picture: the pendulum's plane past the top and bottom, R6)
+      const int top = (tallH - CAMH) / 2;
+      CtTitleIntroRenderTall(g_hostTi, g_hostTiPrevOk ? &g_hostTiPrev : NULL, t, g_hostPic, W, (W - CAMW) / 2, k, top, tallH - CAMH - top);
+      hostUpload(pr, g_hostPic, W * k, tallH * k);
       return;
     }
   }
