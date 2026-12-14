@@ -37,6 +37,8 @@ extern int g_colWinOn, g_colWinHalf, g_colWinAddSub, g_colWinPrevent, g_colObjMa
 extern uint8_t g_colWinMath, g_colWinFix[3];
 extern uint8_t g_fieldCgram[0x200];                  // (field.c: what C0/712E last uploaded)
 extern uint8_t g_objSubOn, g_objSubSub, g_objSubHalf; // (field.c: the sprites' colour math this frame)
+extern int g_objNoScreen, g_objSubMixed;            // (field.c: OBJ on no screen; sprite pixels mixed)
+extern uint8_t g_objNoScreenRow[CAMH], g_objSubMask[FIELD_WMAX * CAMH], g_objSubRgb[FIELD_WMAX * CAMH * 3];
 extern uint8_t g_objSubTop[FIELD_WMAX * CAMH], g_objSubDone[FIELD_WMAX * CAMH], g_objSubBoth;
 static inline int fieldColPassOn(void) { return g_colWinOn || g_colObjMath || g_colFixMap; }
 uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix);
