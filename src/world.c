@@ -423,6 +423,9 @@ void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c) {
 // side (144 px) and its fine scroll.
 void CtWorldTilemapView(CtWorldStream* st, const uint8_t* ram, const CtWorldCam* c) {
   static uint16_t view[2][CT_WORLD_VIEW_W * 32];
+  CtWorldTilemapViewInto(st, ram, c, view);
+}
+void CtWorldTilemapViewInto(CtWorldStream* st, const uint8_t* ram, const CtWorldCam* c, uint16_t (*view)[CT_WORLD_VIEW_W * 32]) {
   if (!ram) return;
   st->view = view;
   for (int bg = 0; bg < 2; bg++) {

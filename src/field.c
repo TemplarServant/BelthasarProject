@@ -6723,6 +6723,8 @@ static int fieldTallOn(const FieldMain* fm);
 static int fieldTallViewY(const Field* f, int H, int camy);
 static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w);
 static int fieldTallShown(const FieldMain* fm);
+static int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int bright);
+static int fieldTallWorldOn(const FieldMain* fm);
 static void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band);
 static int tallNoBox(void);
 static void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows);
@@ -16139,6 +16141,8 @@ static int fieldTallShown(const FieldMain* fm) {
 }
 // CT_TALL_NOBOX (measurement): the taller picture's boxes left in the view, at the SNES's lines (before R5).
 static int tallNoBox(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOBOX") ? 1 : 0; return v; }
+// CT_TALL_NOWORLD (measurement): the world map's extra lines black (before R6).
+static int tallNoWorld(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOWORLD") ? 1 : 0; return v; }
 // The boxes in the taller picture (a mod, R5): a screen-fixed box (the dialogue window, the choice box), taken out of the
 // view as it was drawn (fillBoxEnd: g_tallBoxPx / g_tallBoxM), stands in proportion of the H lines as "Fill the bottom
 // lines" places it in 224 (fillBoxDyOf): the SNES's box at `top` of the 211 lines a box shares, h lines tall, goes to
@@ -16171,6 +16175,61 @@ static void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
       for (int c = 0; c < 3; c++) d[c] = (uint8_t)(bright >= 15 ? q[c] : bright <= 0 ? 0 : q[c] * bright / 15);
     }
   }
+}
+// The world's extra lines (a mod, R6): the map's rows above and below the view, composed by the world's own pass with
+// the picture moved by the band's lines (host_world.c g_owY0: the map's rows from a tilemap built round the moved
+// camera, each per-line table at its nearest view line, the objects from their uncut pieces), with the frame's
+// brightness and its nearest line's curtain. The world wraps: the view stands in the picture's middle. Not under the
+// mode-7 pictures (the time gauge, the world map) nor the menu's shell: black there.
+extern int g_owY0, g_owBand;
+static int fieldTallWorldOn(const FieldMain* fm) {
+  return g_hostInteractive && hostPicH() > CAMH && fm->wd.wram && fm->inWorld && !fm->battlePhase && !fm->gameOver &&
+         fm->menuPhase != 2 && !fm->owGaugePh && !fm->owMapPh && !tallNoWorld();
+}
+static int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int bright) {
+  const int H = hostPicH();
+  if (w > FIELD_WMAX || !fieldTallWorldOn(fm)) return 0;
+  const size_t n = (size_t)w * H * 3;
+  if (g_tallN < n) { free(g_tallPic); g_tallPic = (uint8_t*)malloc(n); g_tallN = g_tallPic ? n : 0; }
+  if (!g_tallPic) return 0;
+  const int vy = (H - CAMH) / 2, nb = H - CAMH - vy;
+  g_tallW = w; g_tallH = H; g_tallVy = vy;
+  memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
+  static uint8_t band[FIELD_WMAX * CAMH * 3];
+  static uint16_t viewMap[2][CT_WORLD_VIEW_W * 32];
+  static CtWorldStream stm;
+  const CtWorldCam* cs = fm->wd.haveShow ? &fm->wd.camShow : &fm->wd.cam;
+  const uint8_t* eg[2] = { NULL, NULL };
+  if (CtSettingsGet()->sceneAdjust && fm->wd.extOn && w > CAMW) owExtGrids(&fm->wd, eg);
+  uint8_t bd[3]; for (int c = 0; c < 3; c++) bd[c] = (uint8_t)(bright >= 15 ? g_wipeBd[c] : bright <= 0 ? 0 : g_wipeBd[c] * bright / 15);
+  for (int side = 0; side < 2; side++) {
+    const int rows = side ? nb : vy, y0 = side ? -(CAMH - nb) : 0;   // (the band's rows; the moved picture's first row)
+    if (rows <= 0) continue;
+    const int shift = side ? nb : -vy;                 // (row y of the moved picture shows the view's line y + shift)
+    CtWorldCam c2 = *cs; c2.bg1v = (uint16_t)(c2.bg1v + shift); c2.bg2v = (uint16_t)(c2.bg2v + shift);
+    memset(&stm, 0, sizeof stm); stm.ext[0] = eg[0]; stm.ext[1] = eg[1];
+    CtWorldTilemapViewInto(&stm, fm->wd.wram, &c2, viewMap);
+    uint8_t wipeSave[CAMH]; memcpy(wipeSave, g_wipeOn, sizeof wipeSave);
+    g_owY0 = shift; g_owBand = 1;
+    worldComposeAt(&fm->wd, band, w, X0, &stm);
+    g_owY0 = 0; g_owBand = 0;
+    memcpy(g_wipeOn, wipeSave, sizeof wipeSave);
+    for (int r = 0; r < rows; r++) {                   // (the band's row r: the moved picture's row r - y0)
+      const int my = r - y0, ty = side ? vy + CAMH + r : r;
+      uint8_t* o = g_tallPic + (size_t)ty * w * 3;
+      const uint8_t* q = band + (size_t)my * w * 3;
+      if (bright <= 0) { memset(o, 0, (size_t)w * 3); continue; }
+      if (bright >= 15) memcpy(o, q, (size_t)w * 3);
+      else for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(q[i] * bright / 15);
+      const int ny = side ? CAMH - 1 : 0;              // (the curtain: its nearest line's, across the width)
+      if (g_wipeOn[ny]) {
+        int L0 = wideWipeEdge(g_wipeL[ny], w), R0 = wideWipeEdge(g_wipeR[ny], w);
+        if (w == CAMW) { L0 = g_wipeL[ny]; R0 = g_wipeR[ny]; }
+        for (int x = L0 < 0 ? 0 : L0; x <= R0 && x < w; x++) memcpy(o + (size_t)x * 3, bd, 3);
+      }
+    }
+  }
+  return 1;
 }
 // Where the game's 224 lines stand in the H-line picture: the vertical twin of fieldWideViewX (the Steam release's clamp,
 // turned vertical). The view is centred on the ROM's camera and the picture is held inside the room's vertical scroll
@@ -17236,15 +17295,17 @@ static void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t
   int owWideW = hostWideW(), owWideX = (owWideW - CAMW) / 2;
   g_owWide = owWideW > CAMW;
   memset(g_wipeOn, 0, sizeof g_wipeOn);
-  g_owPlacardDx = 0; g_owPlacardN = 0;
-  if (g_owWide && fm->wd.wram)                     // the placard's pieces: the descriptor its own script parked on
+  g_owPlacardDx = 0; g_owPlacardDy = 0; g_owPlacardN = 0;
+  const int owTall = fieldTallWorldOn(fm);           // (the display's taller picture's world, R6)
+  if ((g_owWide || owTall) && fm->wd.wram)                     // the placard's pieces: the descriptor its own script parked on
     for (int b = OWOBJ_BASE; b < OWOBJ_END && !g_owPlacardN; b += OWOBJ_STRIDE) {
       const uint8_t* B = fm->wd.wram + b;
       if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM || B[OWOBJ_ATTR] != 0x31 || B[OWOBJ_ANIMBK] != 0xC3) continue;
       if (CtWorldAnimIdForPtr(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8), 0x75, 0x7B) < 0) continue;
       int dx, dy, nm, fl, n = CtWorldAnimPiece(B, 0, &dx, &dy, &nm, &fl);
       for (int q = 0; q < n && q < 8; q++) { CtWorldAnimPiece(B, q, &dx, &dy, &nm, &fl); g_owPlacardName[g_owPlacardN++] = nm; }
-      g_owPlacardDx = -owWideX;
+      g_owPlacardDx = g_owWide ? -owWideX : 0;
+      g_owPlacardDy = owTall ? hostPicH() - CAMH - (hostPicH() - CAMH) / 2 : 0;   // (the bottom band's lines)
     }
   CtMotFrame* owMot = &g_motBuf[g_motIdx];
   CtMotBegin(owMot, owWideW); g_motViewX = owWideX;
@@ -17414,6 +17475,7 @@ static void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t
       shown = g_wide; shownW = owWideW;
     }
     if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, owBri);
+    if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fm, shown, shownW, owWideW > CAMW ? owWideX : 0, owBri);   // (R6)
     hostPresentMot(pr, shown, shownW, owMot->valid); }
   if (!fm->selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
   if (fm->menuPhase == 1 || fm->menuPhase == 3) {       // the overworld's own 17-frame menu fade clock

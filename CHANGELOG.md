@@ -11,6 +11,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Options
+- "The display's" widescreen draws the world map's extra lines: the map goes on above and below the view, and the era
+  placard keeps its place at the picture's bottom left (ROADMAP X13 R6).
 - "The display's" widescreen places the dialogue boxes in proportion of the taller picture: the top window near its top,
   the bottom one on its last line, and the world under the box's old lines shows (ROADMAP X13 R5).
 - "The display's" widescreen carries the per-line effects into the field's extra lines: the iris, the windows, the colour
