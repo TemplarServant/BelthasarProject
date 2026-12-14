@@ -575,11 +575,18 @@ void CtSeqPicFrame(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRe
 static int wrapDiff(int c, int p, int bits) { int m = (1 << bits) - 1, d = (c - p) & m; return d > (m >> 1) ? d - m - 1 : d; }
 static int lerpBack(int d, int t) { int n = d * (256 - t); return n >= 0 ? (n + 128) >> 8 : -((-n + 128) >> 8); }   // what is left to go
 long g_seqPicBetweenStat[3];
+int g_seqPicBetweenPics;
 int g_seqPicBetweenReach = 32;
-int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec* prev, int t, uint8_t* out) {
+static int floorDiv(int a, int k) { return a >= 0 ? a / k : -((-a + k - 1) / k); }
+// The frame of `cur` at t / 256 of the way from `prev`, the places counted in 1 / k of a pixel: the picture's sub-sample
+// (fx, fy) of each pixel (0..k-1 across and down) -- a layer scrolled V / k pixels shows, at that sub-sample, the whole-pixel
+// scroll floor((V + fx) / k); a sprite at P / k pixels stands at ceil((P - fx) / k). k = 1 is the whole-pixel frame. With
+// `sig`, the places it drew from (every line's registers and the sprites) as a hash; `out` NULL draws nothing.
+static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec* prev, int t, int k, int fx, int fy,
+                     uint8_t* out, uint64_t* sig) {
   static CtSeqPic* q; static Line Ls[225]; static CtSeqPicRecLine regs[225];
   static uint8_t mid[224 * 256 * 3];
-  if (!cur || !cur->valid || cur->art || !out) return 0;
+  if (!cur || !cur->valid || cur->art || (!out && !sig)) return 0;
   if (!q && !(q = (CtSeqPic*)malloc(sizeof *q))) return 0;
   if (!prev || !prev->valid || prev->side != cur->side) prev = NULL;
   if (t < 0) t = 0; if (t > 256) t = 256;
@@ -597,7 +604,7 @@ int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec
       int dx = wrapDiff(xc, xp, 9), dy = wrapDiff(yc, yp, 8);
       if (!dx && !dy) continue;
       if (dx > reach || dx < -reach || dy > reach || dy < -reach) { g_seqPicBetweenStat[2]++; continue; }
-      int x = (xc - lerpBack(dx, t)) & 0x1FF, y = (yc - lerpBack(dy, t)) & 0xFF;
+      int x = floorDiv(xc * k - lerpBack(dx * k, t) - fx + k - 1, k) & 0x1FF, y = floorDiv(yc * k - lerpBack(dy * k, t) - fy + k - 1, k) & 0xFF;
       q->oam[i * 2] = (uint16_t)((y << 8) | (x & 0xFF));
       q->highOam[i >> 2] = (uint8_t)((q->highOam[i >> 2] & ~(1 << ((i & 3) * 2))) | ((x >> 8) << ((i & 3) * 2)));
     }
@@ -620,8 +627,8 @@ int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec
         int dh = wrapDiff(g.hofs[i], h->hofs[i], 10), dv = wrapDiff(g.vofs[i], h->vofs[i], 10);
         if (dh > reach || dh < -reach || dv > reach || dv < -reach) { if (dh || dv) cut = 1; continue; }
         if (dh || dv) moved = 1;
-        g.hofs[i] = (uint16_t)((g.hofs[i] - lerpBack(dh, t)) & 0x3FF) | (g.hofs[i] & ~0x3FF);
-        g.vofs[i] = (uint16_t)((g.vofs[i] - lerpBack(dv, t)) & 0x3FF) | (g.vofs[i] & ~0x3FF);
+        g.hofs[i] = (uint16_t)(floorDiv((g.hofs[i] & 0x3FF) * k - lerpBack(dh * k, t) + fx, k) & 0x3FF) | (g.hofs[i] & ~0x3FF);
+        g.vofs[i] = (uint16_t)(floorDiv((g.vofs[i] & 0x3FF) * k - lerpBack(dv * k, t) + fy, k) & 0x3FF) | (g.vofs[i] & ~0x3FF);
       }
       if ((g.r[0x05] & 7) == 7) {                                      // mode 7: the matrix, its centre and its scroll (13 bits)
         int ok = 1, d[8];
@@ -649,11 +656,59 @@ int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec
     if (bri256 >= 0)                                                   // (its channels at that brightness, finer than a step)
       for (int v = 0; v < 32; v++) Ls[line].lum[v] = (uint8_t)(((v << 3) | (v >> 2)) * bri256 / (15 * 256));
   }
-  linesAtOnce(q, Ls, regs, mid);
-  const int W = 256 + 2 * cur->side;
-  for (int y = 0; y < 224; y++) memcpy(out + ((size_t)y * W + cur->side) * 3, mid + (size_t)y * 256 * 3, 256 * 3);
+  if (sig) {                                                          // (FNV-1a over the places)
+    uint64_t hsh = 1469598103934665603ull;
+    const uint8_t* parts[3] = { (const uint8_t*)(regs + 1), (const uint8_t*)q->oam, q->highOam };
+    const size_t lens[3] = { sizeof regs[0] * 224, sizeof q->oam, sizeof q->highOam };
+    for (int j = 0; j < 3; j++) for (size_t i = 0; i < lens[j]; i++) hsh = (hsh ^ parts[j][i]) * 1099511628211ull;
+    *sig = hsh;
+  }
+  if (out) {
+    linesAtOnce(q, Ls, regs, mid);
+    const int W = 256 + 2 * cur->side;
+    for (int y = 0; y < 224; y++) memcpy(out + ((size_t)y * W + cur->side) * 3, mid + (size_t)y * 256 * 3, 256 * 3);
+  }
   g_seqPicWideSide = saveSide; g_seqPicWideSkip = saveSkip; g_seqPicWideSkipModes = saveModes; g_seqPicWideSubTexture = saveTex;
   g_seqPicWideOut = saveOut; g_seqPicArt = saveArt; g_seqPicRec = saveRec; g_seqPicTallOut = saveTall;
+  return 1;
+}
+int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec* prev, int t, uint8_t* out) {
+  return betweenAt(p, cur, prev, t, 1, 0, 0, out, NULL);
+}
+int CtSeqPicBetweenK(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec* prev, int t, int k, uint8_t* out) {
+  enum { KMAX = 4 };
+  static uint8_t* pics[KMAX * KMAX]; static size_t picN;
+  if (!cur || !cur->valid || cur->art || !out || k < 1 || k > KMAX) return 0;
+  const int W = 256 + 2 * cur->side; const size_t n = (size_t)W * 224 * 3;
+  if (picN < n) {
+    picN = 0;
+    for (int i = 0; i < KMAX * KMAX; i++) { free(pics[i]); if (!(pics[i] = (uint8_t*)malloc(n))) return 0; }
+    picN = n;
+  }
+  // the sub-samples that stand every line and sprite at the same whole-pixel places draw one picture (a pan of one layer
+  // a / k of a pixel along: two pictures across, the columns before k - a and from it)
+  int cls[KMAX * KMAX], nd = 0; uint64_t sigs[KMAX * KMAX];
+  long stat[3];
+  for (int i = 0; i < k * k; i++) {
+    uint64_t sg = 0;
+    if (!betweenAt(p, cur, prev, t, k, i % k, i / k, NULL, &sg)) return 0;
+    if (!i) memcpy(stat, g_seqPicBetweenStat, sizeof stat);              // (the probe's counts: the frame's once)
+    cls[i] = -1;
+    for (int j = 0; j < nd; j++) if (sigs[j] == sg) { cls[i] = j; break; }
+    if (cls[i] < 0) {
+      if (!betweenAt(p, cur, prev, t, k, i % k, i / k, pics[nd], NULL)) return 0;
+      sigs[nd] = sg; cls[i] = nd++;
+    }
+  }
+  memcpy(g_seqPicBetweenStat, stat, sizeof stat);
+  g_seqPicBetweenPics = nd;
+  const size_t rowK = (size_t)W * k * 3;
+  for (int y = 0; y < 224; y++)
+    for (int fy = 0; fy < k; fy++) {
+      uint8_t* o = out + ((size_t)y * k + fy) * rowK;
+      for (int x = 0; x < W; x++)
+        for (int fx = 0; fx < k; fx++) memcpy(o + ((size_t)x * k + fx) * 3, pics[cls[fy * k + fx]] + ((size_t)y * W + x) * 3, 3);
+    }
   return 1;
 }
 

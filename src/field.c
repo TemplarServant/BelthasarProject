@@ -1088,6 +1088,7 @@ static const CtTitleIntro* g_hostTi;
 static CtSeqPicRec g_seqRecs[2]; static int g_seqRecIdx;
 static const CtSeqPic* g_hostSeqMem; static int g_hostSeqOk;
 static uint8_t g_hostSeqBuf[FIELD_WMAX * CAMH * 3];
+static uint8_t* g_hostSeqK; static size_t g_hostSeqKN;   // (the picture at k x, CtSeqPicBetweenK)
 static const CtSeqPicRec* hostSeqPrev(void) { return &g_seqRecs[g_seqRecIdx ^ 1]; }   // (not valid when that present drew no stage)
 static struct CtTiLatch g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
 // CT_TALL_NOTITLE (measurement): the title's taller picture with black bands, as before R6.
@@ -1108,7 +1109,22 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
       return;
     }
   }
-  if (g_hostSeqOk && t < 256 && g_hostSeqMem &&     // a stage's picture between its two frames (whole pixels)
+  if (g_hostSeqOk && t < 256 && g_hostSeqMem && k > 1 && !getenv("CT_SEQBETWEEN_WHOLE")) {   // a stage's picture between its
+    const int sw = CAMW + 2 * g_seqRecs[g_seqRecIdx].side, W = sw > hostWideW() ? sw : hostWideW(); //  two frames, its places
+    size_t n = (size_t)W * k * CAMH * k * 3;                                                         //  k times finer
+    if (g_hostSeqKN < (size_t)sw * k * CAMH * k * 3) {
+      free(g_hostSeqK); g_hostSeqK = (uint8_t*)malloc((size_t)sw * k * CAMH * k * 3); g_hostSeqKN = g_hostSeqK ? (size_t)sw * k * CAMH * k * 3 : 0; }
+    if (g_hostPicN < n) { free(g_hostPic); g_hostPic = (uint8_t*)malloc(n); g_hostPicN = g_hostPic ? n : 0; }
+    if (g_hostPic && g_hostSeqK && CtSeqPicBetweenK(g_hostSeqMem, &g_seqRecs[g_seqRecIdx], hostSeqPrev(), t, k, g_hostSeqK)) {
+      const int x0 = (W - sw) / 2 * k;                   // (pillarboxed as hostFitWidth does)
+      if (W > sw) memset(g_hostPic, 0, n);
+      for (int y = 0; y < CAMH * k; y++)
+        memcpy(g_hostPic + ((size_t)y * W * k + x0) * 3, g_hostSeqK + (size_t)y * sw * k * 3, (size_t)sw * k * 3);
+      hostUpload(pr, g_hostPic, W * k, CAMH * k);
+      return;
+    }
+  }
+  if (g_hostSeqOk && t < 256 && g_hostSeqMem &&     // (at 1x: whole pixels)
       CtSeqPicBetween(g_hostSeqMem, &g_seqRecs[g_seqRecIdx], hostSeqPrev(), t, g_hostSeqBuf)) {
     fb = g_hostSeqBuf; w = CAMW + 2 * g_seqRecs[g_seqRecIdx].side;
   }
@@ -1277,10 +1293,20 @@ static int g_presentFrame0 = 0;                   // the first present's number:
 // run, and what the drawer does between -- at exit, `seqbetween: N stage frames, D differ at t=256; M moved between (K of
 // them back on the previous frame at t=0); lines still S, moved V, past the reach C`.
 static int g_seqChk = -1; static long g_seqChkN, g_seqChkBad, g_seqChkMoved, g_seqChkBack;
+static long g_seqChkKBad, g_seqChkKFiner, g_seqChkKPics;   // (the same at 4x: CtSeqPicBetweenK)
 static void hostSeqReport(void) {
   printf("seqbetween: %ld stage frames, %ld differ at t=256; %ld moved between (%ld of them back on the previous frame at t=0); "
          "lines still %ld, moved %ld, past the reach %ld\n", g_seqChkN, g_seqChkBad, g_seqChkMoved, g_seqChkBack,
          g_seqPicBetweenStat[0], g_seqPicBetweenStat[1], g_seqPicBetweenStat[2]);
+  printf("seqbetween at 4x: %ld differ at t=256 from the frame's pixels 4 x 4; %ld of the moved finer than a pixel at t=128 "
+         "(%ld whole-pixel pictures drawn for them)\n", g_seqChkKBad, g_seqChkKFiner, g_seqChkKPics);
+}
+// (the check's) does the 4x picture `k4` hold, pixel for pixel, the 1x picture `one` (w x CAMH) each 4 x 4?
+static int hostSeqIs4x(const uint8_t* k4, const uint8_t* one, int w) {
+  for (int y = 0; y < CAMH * 4; y++)
+    for (int x = 0; x < w * 4; x++)
+      if (memcmp(k4 + ((size_t)y * w * 4 + x) * 3, one + ((size_t)(y >> 2) * w + (x >> 2)) * 3, 3)) return 0;
+  return 1;
 }
 static void hostSeqFrame(const CtMotFrame* cur, const uint8_t* fb, int w, int interp, int frameNo) {
   static uint8_t prevFb[FIELD_WMAX * CAMH * 3]; static int prevW; static long presentNo, prevNo = -9;
@@ -1295,12 +1321,20 @@ static void hostSeqFrame(const CtMotFrame* cur, const uint8_t* fb, int w, int in
   memcpy(g_seqPicBetweenStat, stat, sizeof stat);
   if (!g_seqChk) return;
   g_seqChkN++; if (!g_hostSeqOk) g_seqChkBad++;
+  static uint8_t* k4; if (!k4) k4 = (uint8_t*)malloc((size_t)FIELD_WMAX * 4 * CAMH * 4 * 3);
+  { long st[3]; memcpy(st, g_seqPicBetweenStat, sizeof st);
+    if (k4 && g_hostSeqOk && CtSeqPicBetweenK(g_hostSeqMem, rc, hostSeqPrev(), 256, 4, k4) && !hostSeqIs4x(k4, fb, w)) g_seqChkKBad++;
+    memcpy(g_seqPicBetweenStat, st, sizeof st); }
   if (!g_hostSeqOk && g_seqChk > 1) printf("seqbetween: f%d differs at t=256\n", frameNo);
   if (g_hostSeqOk && hostSeqPrev()->valid) {
     static uint8_t half[FIELD_WMAX * CAMH * 3];
     CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), 128, half);
     if (memcmp(half, fb, (size_t)w * CAMH * 3)) {
       g_seqChkMoved++;
+      { long st[3]; memcpy(st, g_seqPicBetweenStat, sizeof st);
+        if (k4 && CtSeqPicBetweenK(g_hostSeqMem, rc, hostSeqPrev(), 128, 4, k4) && !hostSeqIs4x(k4, half, w)) {
+          g_seqChkKFiner++; g_seqChkKPics += g_seqPicBetweenPics; }
+        memcpy(g_seqPicBetweenStat, st, sizeof st); }
       memcpy(stat, g_seqPicBetweenStat, sizeof stat);
       CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), 0, half);
       memcpy(g_seqPicBetweenStat, stat, sizeof stat);
@@ -1314,6 +1348,10 @@ static void hostSeqFrame(const CtMotFrame* cur, const uint8_t* fb, int w, int in
             if (q < 2) CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), q * 128, half);
             FILE* pf = fopen(path, "wb");
             if (pf) { fprintf(pf, "P6 %d %d 255 ", w, CAMH); fwrite(q < 2 ? half : fb, 1, (size_t)w * CAMH * 3, pf); fclose(pf); } }
+          if (k4 && CtSeqPicBetweenK(g_hostSeqMem, rc, hostSeqPrev(), 128, 4, k4)) {   // (...and t = 128 at 4x)
+            char path[600]; snprintf(path, sizeof path, "%.*s_k4_t128.ppm", (int)(strchr(d, '@') - d), d);
+            FILE* pf = fopen(path, "wb");
+            if (pf) { fprintf(pf, "P6 %d %d 255 ", w * 4, CAMH * 4); fwrite(k4, 1, (size_t)w * 4 * CAMH * 4 * 3, pf); fclose(pf); } }
           memcpy(g_seqPicBetweenStat, stat, sizeof stat); } }
     }
   }

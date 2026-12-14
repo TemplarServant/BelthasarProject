@@ -104,6 +104,12 @@ extern CtSeqPicRec* g_seqPicRec;
 extern int g_seqPicBetweenReach;
 extern long g_seqPicBetweenStat[3];   // (probe) lines: still, moved between, changed past the reach
 int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec* prev, int t, uint8_t* out);
+// ...and the same frame at k x (k 1..4; `out` (256 + 2 * cur->side) * k x 224 * k RGB) with the places finer than a pixel:
+// the layers' scroll and the sprites stand k times finer between the two frames (each sub-sample of a pixel drawn whole from
+// the places it sees; mode 7, the windows, the brightness as in CtSeqPicBetween). At t = 256 it is the frame, each pixel
+// k x k. g_seqPicBetweenPics: how many whole-pixel pictures the last call drew.
+int CtSeqPicBetweenK(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec* prev, int t, int k, uint8_t* out);
+extern int g_seqPicBetweenPics;
 
 // A stage's picture: the compositor's state plus what the stage's code sets around it -- the HDMA channels it programmed, HDMAEN,
 // and the data ports' addresses ($2116 / $2115 VRAM, $2121 CGRAM) its DMAs go through.
