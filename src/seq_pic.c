@@ -137,6 +137,8 @@ static void decode(const CtSeqPic* p, Line* L) {
 
 int g_seqPicWideSide = 0, g_seqPicWideSkip = 0, g_seqPicWideSkipModes = 0;
 uint8_t* g_seqPicWideOut = NULL;
+int g_seqPicTallTop = 0, g_seqPicTallBottom = 0;
+uint8_t* g_seqPicTallOut = NULL;
 CtSeqPicArtFn g_seqPicArt = NULL;
 int g_seqPicWideSubTexture = 0;
 // x inside the window's span [l, r]: the hardware's test, or -- while the widescreen's sides are drawn -- snes/ppu.c
@@ -284,7 +286,7 @@ static void m7Start(const CtSeqPic* p, Line* L, int y) {
   ch = (ch & 0x2000) ? (ch | ~1023) : (ch & 1023);
   cv = (cv & 0x2000) ? (cv | ~1023) : (cv & 1023);
   if (L->mosaicOn[0] && L->mosaic > 1) y -= (y - p->mosaicStart) % L->mosaic;
-  uint8_t ry = (uint8_t)(L->m7yflip ? 255 - y : y);
+  int ry = L->m7yflip ? 255 - y : y;                                   // (0-255 on the screen's lines; past them, a taller picture's)
   L->m7sx = ((p->m7[0] * ch) & ~63) + ((p->m7[1] * ry) & ~63) + ((p->m7[1] * cv) & ~63) + (xc << 8);
   L->m7sy = ((p->m7[2] * ch) & ~63) + ((p->m7[3] * ry) & ~63) + ((p->m7[3] * cv) & ~63) + (yc << 8);
 }
@@ -334,8 +336,9 @@ static int pixel(const CtSeqPic* p, const Line* L, int x, int y, int sub, int* r
     int cl = kLayers[L->actMode][i], cp = kPrio[L->actMode][i];
     int on = sub ? L->sub[cl] && (!L->subWin[cl] || !winState(p, L, cl, x))
                  : L->main[cl] && (!L->mainWin[cl] || !winState(p, L, cl, x));
-    if ((x < 0 || x > 255) && (g_seqPicWideSkip >> cl & 1) && (!g_seqPicWideSkipModes || (g_seqPicWideSkipModes >> L->mode & 1)))
-      on = 0;                                                          // (a scene layer: no copy of it in the sides)
+    if ((x < 0 || x > 255 || y < 1 || y > 224) && (g_seqPicWideSkip >> cl & 1) && (!g_seqPicWideSkipModes || (g_seqPicWideSkipModes >> L->mode & 1)))
+      on = 0;                                                          // (a scene layer: no copy of it in the sides, nor
+                                                                       //  past the top and bottom)
     if (!on) continue;
     if (cl < 4) {
       px = bgLayer(p, L, x, y, cl, cp, sub);
@@ -376,6 +379,20 @@ static void drawLine(CtSeqPic* p, Line* L, int line, uint8_t* out) {
   linePrep(p, L, line);
   linePixels(p, L, line, out);
 }
+// The taller picture's extra lines (a mod, the display's picture: seq_pic.h g_seqPicTallTop): above line 1 and below line
+// 224, the layers at their own place past the screen's top and bottom, under the nearest line's registers (its scroll, mode,
+// windows, colour math and brightness -- what an HDMA table set for it), as wide as the sides; no sprite, as in the sides.
+static void tallRows(CtSeqPic* p, const Line* L, int line) {
+  const int side = g_seqPicWideOut ? g_seqPicWideSide : 0, w = 256 + 2 * side;
+  const int n = line == 1 ? g_seqPicTallTop : g_seqPicTallBottom;
+  Line B = *L; memset(B.objPix, 0, sizeof B.objPix);
+  for (int r = 0; r < n; r++) {
+    const int y = line == 1 ? r - n + 1 : 225 + r;                       // (the line it would be: <= 0 above, >= 225 below)
+    uint8_t* row = g_seqPicTallOut + (size_t)(line == 1 ? r : g_seqPicTallTop + r) * w * 3;
+    if (B.mode == 7) m7Start(p, &B, y);
+    for (int x = -side; x < 256 + side; x++) shade(p, &B, x, y, row + (x + side) * 3);
+  }
+}
 static void linePixels(CtSeqPic* p, Line* L, int line, uint8_t* out) {
   for (int x = 0; x < 256; x++) shade(p, L, x, line, out + x * 3);
   if (g_seqPicWideSide > 0 && g_seqPicWideOut && line >= 1 && line <= 224) {   // the widescreen's sides (a mod)
@@ -385,6 +402,8 @@ static void linePixels(CtSeqPic* p, Line* L, int line, uint8_t* out) {
       shade(p, L, 256 + c, line, row + (g_seqPicWideSide + 256 + c) * 3);
     }
   }
+  if (g_seqPicTallOut && ((line == 1 && g_seqPicTallTop > 0) || (line == 224 && g_seqPicTallBottom > 0)))
+    tallRows(p, L, line);                                              // (the taller picture's lines past the edges, a mod)
 }
 // One column of the line: the main screen, the colour window's clip, the colour math, the brightness.
 static void shade(CtSeqPic* p, Line* L, int x, int line, uint8_t* o) {
@@ -578,6 +597,7 @@ int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec
   }
   const int saveSide = g_seqPicWideSide, saveSkip = g_seqPicWideSkip, saveModes = g_seqPicWideSkipModes, saveTex = g_seqPicWideSubTexture;
   uint8_t* const saveOut = g_seqPicWideOut; const CtSeqPicArtFn saveArt = g_seqPicArt; CtSeqPicRec* const saveRec = g_seqPicRec;
+  uint8_t* const saveTall = g_seqPicTallOut; g_seqPicTallOut = NULL;   // (the extra lines stay the drawn frame's)
   g_seqPicWideSide = cur->side; g_seqPicWideSkip = cur->skip; g_seqPicWideSkipModes = cur->skipModes;
   g_seqPicWideSubTexture = cur->subTexture; g_seqPicWideOut = cur->side > 0 ? out : NULL; g_seqPicArt = NULL; g_seqPicRec = NULL;
   for (int line = 1; line <= 224; line++) {
@@ -619,7 +639,7 @@ int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec
   const int W = 256 + 2 * cur->side;
   for (int y = 0; y < 224; y++) memcpy(out + ((size_t)y * W + cur->side) * 3, mid + (size_t)y * 256 * 3, 256 * 3);
   g_seqPicWideSide = saveSide; g_seqPicWideSkip = saveSkip; g_seqPicWideSkipModes = saveModes; g_seqPicWideSubTexture = saveTex;
-  g_seqPicWideOut = saveOut; g_seqPicArt = saveArt; g_seqPicRec = saveRec;
+  g_seqPicWideOut = saveOut; g_seqPicArt = saveArt; g_seqPicRec = saveRec; g_seqPicTallOut = saveTall;
   return 1;
 }
 

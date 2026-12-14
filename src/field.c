@@ -995,6 +995,8 @@ static int g_wideBeyond;                          // (this frame's fieldBeyondLa
 static int g_wideCut, g_wideCutL, g_wideCutR;     // (...and where it ends on each side: CtSceneLayers.cut)
 static uint8_t g_seqWide[FIELD_WMAX * CAMH * 3];  // a translated stage's picture, wide (its PPU's side columns); 0 = none
 static int g_seqWideW;
+static uint8_t g_seqTall[FIELD_WMAX * CAMH * 3];  // ...its extra lines in the taller picture (seq_pic.h g_seqPicTallOut, R6)
+static int g_seqTallW, g_seqTallTop, g_seqTallBottom;   // (this frame's: 0 = none)
 static uint8_t g_motPic[FIELD_WMAX * CAMH * 3];  // the picture as the compositor left it, before the overlays
 // The picture's width under the option: 224 lines at the aspect, with the pixel the picture options give (square, or the
 // 4:3 television's 7:6). 256 = off, and always headless.
@@ -4067,8 +4069,17 @@ static int fieldPpuField(void* c) { (void)c; return !(g_sndTraceFrame & 1); }
 // black while the stage's opening holds, and the host shows them round the 256 (g_seqWideW). `art`: the stage's art past
 // its edge (scene_art.h), from the Steam release (the Steam margins mod) or the scene adjustments mod (settings.h
 // sceneAdjust), drawn in place of the layers `skip` leaves out.
+// CT_TALL_NOSTAGE (measurement): a stage's taller picture with black bands, as before R6.
+static int tallNoStage(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOSTAGE") ? 1 : 0; return v; }
 static void stageWideBegin(int skip, int skipModes, CtSeqPicArtFn art) {
   int sw = hostWideW(); g_seqWideW = 0; g_seqPicWideSkip = skip; g_seqPicWideSkipModes = skipModes; g_seqPicArt = NULL;
+  g_seqTallW = 0; g_seqPicTallOut = NULL; g_seqPicTallTop = g_seqPicTallBottom = 0;
+  { const int H = hostPicH(), w = sw > CAMW && sw <= FIELD_WMAX ? sw : CAMW;   // (the taller picture: its lines past the
+    if (H > CAMH && H - CAMH <= CAMH && !tallNoStage()) {                     //  screen's top and bottom, a mod -- R6)
+      g_seqTallTop = (H - CAMH) / 2; g_seqTallBottom = H - CAMH - g_seqTallTop; g_seqTallW = w;
+      g_seqPicTallTop = g_seqTallTop; g_seqPicTallBottom = g_seqTallBottom; g_seqPicTallOut = g_seqTall;
+      memset(g_seqTall, 0, (size_t)w * (H - CAMH) * 3);                       // (black while the stage's opening holds)
+    } }
   if (sw > CAMW && sw <= FIELD_WMAX) {
     g_seqPicWideSide = (sw - CAMW) / 2; g_seqPicWideOut = g_seqWide; memset(g_seqWide, 0, (size_t)sw * CAMH * 3);
     g_seqWideW = sw;
@@ -4080,7 +4091,7 @@ static void stageWideBegin(int skip, int skipModes, CtSeqPicArtFn art) {
     }
   }
 }
-static void stageWideEnd(void) { g_seqPicWideSide = 0; g_seqPicWideSkip = 0; g_seqPicWideSkipModes = 0; g_seqPicWideOut = NULL; g_seqPicArt = NULL; }
+static void stageWideEnd(void) { g_seqPicTallOut = NULL; g_seqPicTallTop = g_seqPicTallBottom = 0; g_seqPicWideSide = 0; g_seqPicWideSkip = 0; g_seqPicWideSkipModes = 0; g_seqPicWideOut = NULL; g_seqPicArt = NULL; }
 static CtRaceIo raceIoFor(uint8_t* w) {
   CtRaceIo io; memset(&io, 0, sizeof io);
   long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
@@ -6728,6 +6739,7 @@ static int fieldTallPresented(const FieldMain* fm);
 static int fieldTallViewYOf(const FieldMain* fm, int H);
 static int fieldTallBright(const FieldMain* fm);
 static int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int bright);
+static int fieldTallStageRows(const uint8_t* shown, int w);
 static int fieldTallWorldOn(const FieldMain* fm);
 static void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band);
 static int tallNoBox(void);
@@ -8985,6 +8997,8 @@ int main(int argc, char** argv) {
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, fm->motBright);
       if (fieldTallPresented(fm) && shownW == hostWideW())   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
         g_tallNext = fieldTallRows(fm, shown, shownW);
+      else if (g_seqTallW && g_seqTallW == shownW && fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))
+        g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
       hostPresentMot(fm->pr, shown, shownW, fm->mot->valid); }
     // The overlay machine's end, in its own frame. The title's exit fade $7E:34C2 and every other entry's plain fade
     // $7E:34E3 end the same way: `INC $00` in the NMI that took the brightness to 0, and the main loop at $7E:3026
@@ -16209,6 +16223,19 @@ static int fieldTallWorldOn(const FieldMain* fm) {
   return g_hostInteractive && hostPicH() > CAMH && fm->wd.wram && fm->inWorld && !fm->battlePhase && !fm->gameOver &&
          fm->menuPhase != 2 && !fm->owGaugePh && !fm->owMapPh && !tallNoWorld();
 }
+// A stage's taller picture (the race, the endings: seq_pic.c drew its extra lines into g_seqTall).
+static int fieldTallStageRows(const uint8_t* shown, int w) {
+  const int H = CAMH + g_seqTallTop + g_seqTallBottom;
+  if (H != hostPicH()) return 0;
+  const size_t n = (size_t)w * H * 3;
+  if (g_tallN < n) { free(g_tallPic); g_tallPic = (uint8_t*)malloc(n); g_tallN = g_tallPic ? n : 0; }
+  if (!g_tallPic) return 0;
+  g_tallW = w; g_tallH = H; g_tallVy = g_seqTallTop;
+  memcpy(g_tallPic, g_seqTall, (size_t)w * g_seqTallTop * 3);
+  memcpy(g_tallPic + (size_t)g_seqTallTop * w * 3, shown, (size_t)w * CAMH * 3);
+  memcpy(g_tallPic + (size_t)(g_seqTallTop + CAMH) * w * 3, g_seqTall + (size_t)g_seqTallTop * w * 3, (size_t)w * g_seqTallBottom * 3);
+  return 1;
+}
 static int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int bright) {
   const int H = hostPicH();
   if (w > FIELD_WMAX || !fieldTallWorldOn(fm)) return 0;
@@ -16714,8 +16741,9 @@ static void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
                           : CtEndingStageFrame(CtWramSys(fieldWram()), joy, &rio);
       if (st) fm->endEnded = st;
       else if (stagePic) { CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);
-                           if (fm->endOn == 6) CtEntry5PicIrq(&g_stagePic, fb); }   // (entry 5: the field's V-IRQ, line 211)
-      else g_seqWideW = 0;                              // (a stage without a picture: no sides)
+                           if (fm->endOn == 6) { CtEntry5PicIrq(&g_stagePic, fb);   // (its blank runs on below the picture)
+                             if (g_seqTallW) memset(g_seqTall + (size_t)g_seqTallTop * g_seqTallW * 3, 0, (size_t)g_seqTallBottom * g_seqTallW * 3); } }   // (entry 5: the field's V-IRQ, line 211)
+      else g_seqWideW = g_seqTallW = 0;                 // (a stage without a picture: no sides, no extra lines)
       if (getenv("CT_STAGEPIC_TRACE")) { long sum = 0; for (int i = 0; i < CAMW * CAMH * 3; i++) sum += fb[i];
         fprintf(stderr, "stagepic: f%d end=%d st=%d INIDISP=%02X TM=%02X hdmaen=%02X sum=%ld cg1=%04X\n", fm->frameNo, fm->endOn, st,
                 g_stagePic.p.r[0], g_stagePic.p.r[0x2C], g_stagePic.hdmaen, sum, g_stagePic.p.cgram[1]); }
