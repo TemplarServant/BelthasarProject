@@ -27,7 +27,6 @@
 #include "tables/animeng_e3_pc.h"     // sprite-assembly records: Crono $DC27B0, Marle $DC9AD8 (sparse)
 #include "tables/animeng_sheet_pc.h"  // sheets: Crono $D272C0, Marle $D40000 (uncompressed in ROM)
 #include "tables/animeng_e4_pc.h"     // pose selections: idle cycle, attack ladder, foot origins
-#include "tables/battle_dissolve.h"// enemy-death dissolve (battle_dissolve.md)
 #include "field_canvas.h"
 #include "battle_draw.h"
 
@@ -1355,12 +1354,30 @@ static void battleDissolveLivePal(const CtBattleHost* h, int cmb, uint16_t* out)
   }
 }
 
-// Generic death-dissolve compositor (battle_dissolve.md part 2, src/battle_dissolve.h): the last-alive pose cells in
-// the corpse's palette `pal4`, each pixel gated on ctBattleDissolveDither[y][x] >= step (negative = the whole sprite).
+// The dither, as CD/00CA's level loop clears the corpse's mirror: CD/00C7 `STZ $CCFF`, then two CD/010A calls a level
+// (CD/00CA, CD/00CD), each `$CCFF += CE:EFEA[$CD01 & 7]` (CD/0121-012F; CD/00A0 set $CD01 = 7: step 0x17) and, in
+// every tile of the corpse (CE:F192's ranges, 0x20 apart), the word mask CE:F1C2[v & 7] ANDed into the row
+// (v >> 3) & 7 of planes 0-1 and 2-3 (CD/0132-0197): one pixel a call. D[y][x] = the level whose call clears (x, y),
+// so a pixel stands while D >= the level; 32 levels x 2 calls clear all 64.
+static void battleDissolveMatrix(const uint8_t* mem, uint8_t D[8][8]) {
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  memset(D, 0xFF, 64);
+  int stepv = CtRomByte(rom, 0x400000L, 0x0EEFEAL + (mem ? (mem[0xCD01] & 7) : 7));
+  uint8_t v = 0;
+  for (int k = 0; k < 2 * BT_DISSOLVE_LEVELS; k++) {
+    v = (uint8_t)(v + stepv);
+    int m = CtRomByte(rom, 0x400000L, 0x0EF1C2L + 2 * (v & 7)), y = (v >> 3) & 7;   // the mask's low byte (plane 0)
+    for (int x = 0; x < 8; x++)
+      if (!(m >> (7 - x) & 1) && D[y][x] == 0xFF) D[y][x] = (uint8_t)(k >> 1);
+  }
+}
+// Generic death-dissolve compositor (battle_dissolve.md part 2): the last-alive pose cells in the corpse's palette
+// `pal4`, each pixel gated on the dither D[y][x] >= step (battleDissolveMatrix; negative = the whole sprite).
 // A level ships in packets, one an NMI (CD/3ED2): the tiles of the `pkt` packets already shipped show it, the others
 // the level before; `pktTiles` = a packet's tiles (32 or 128).
 static void battleDissolveBlitCells(uint8_t* fb, const CtDissolveCell* cells, int ncell, int step,
-                                    const uint8_t (*tiles)[32], int ntile, const uint16_t* pal4, int pkt, int pktTiles) {
+                                    const uint8_t (*tiles)[32], int ntile, const uint16_t* pal4, int pkt, int pktTiles,
+                                    const uint8_t (*D)[8]) {
   for (int c = 0; c < ncell; c++) {
     int ti0 = cells[c].tile;
     if (!battleObjCellBegin(cells[c].x, cells[c].y, 16)) continue;
@@ -1376,7 +1393,7 @@ static void battleDissolveBlitCells(uint8_t* fb, const CtDissolveCell* cells, in
             int b = 7 - xx;
             int v = ((p0>>b)&1) | (((p1>>b)&1)<<1) | (((p2>>b)&1)<<2) | (((p3>>b)&1)<<3);
             if (v == 0) continue;                          // CGRAM index 0 = transparent
-            if (ctBattleDissolveDither[yy][xx] < lv) continue;     // this pixel already dither-cleared
+            if (D[yy][xx] < lv) continue;                  // this pixel already dither-cleared
             uint16_t w = pal4[v];                          // the corpse's live OBJ palette (battleDissolveLivePal)
             plot(fb, cells[c].x + cx*8 + xx, cells[c].y + cy*8 + yy,
                  ((w&31)<<3)|((w&31)>>2), (((w>>5)&31)<<3)|(((w>>5)&31)>>2), (((w>>10)&31)<<3)|(((w>>10)&31)>>2));
@@ -1464,8 +1481,9 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
       }
       uint16_t livePal[16];
       battleDissolveLivePal(h, 3 + slot, livePal);
+      uint8_t D[8][8]; battleDissolveMatrix(mem, D);
       battleDissolveBlitCells(fb, cells, ncell, step, scratch, 0x60, livePal, h->dissolvePktShown[slot],
-                              mem[0xCE0F] ? 0x80 : 0x20);   // CD/3EF8: the packet $1000 or $400 bytes
+                              mem[0xCE0F] ? 0x80 : 0x20, (const uint8_t (*)[8])D);   // CD/3EF8: the packet $1000 or $400 bytes
     }
     // types above 3: not drawn (as in the alive render)
   }
