@@ -23,11 +23,6 @@
 #include "title_intro.h"
 #include "seq_xlat.h"
 #include "seq_race.h"
-// The GATO pose engine (battle_anim_engine.md sec. B.1): E3 sprite-assembly records, the per-facing pose windows
-// and the $7F8000 sheet fixture.
-#include "tables/animeng_e3_gato.h"
-#include "tables/animeng_e4_gato.h"
-#include "tables/animeng_sheet_gato.h"
 // The PC pose engine, Crono and Marle (battle_anim_engine.md sec. B.3); the same builder as GATO.
 #include "tables/animeng_e3_pc.h"     // sprite-assembly records: Crono $DC27B0, Marle $DC9AD8 (sparse)
 #include "tables/animeng_sheet_pc.h"  // sheets: Crono $D272C0, Marle $D40000 (uncompressed in ROM)
@@ -766,19 +761,13 @@ void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_t* font
   // the strip itself ($7E:B400-$B7FF is the two halves in VRAM's order) -- a host staged by hand.
   battleMsgWindowDraw(fb, h->mem, h->msgStripLive ? h->msgStripVram : h->mem + 0xB400, boxTop);
 }
-// ---- Anim engine, stage 1: GATO's pose tick, assembly builder and tile gather (battle_anim_engine.md sec. B.1) ----
-// C1/3360 tick -> $967B -> C1/1C4A gather + CF/EB60 compose. The per-facing pose window (animeng_e4_gato.h) is a
-// 4-cursor loop of E3 assembly indices; each E3 record (animeng_e3_gato.h, ADDENDUM 1 layout) carries the 12 (dx,dy)
-// OAM positions and the 48 cell-words that gather the pose's tiles from the $7F8000 sheet (animeng_sheet_gato.h).
+// ---- GATO's pose gather for the self-check (battle_anim_engine.md sec. B.1) ----
+// The fight draws GATO through the general enemy path (battleEnemyGenRender: the ROM's E3 records, CtBattleEnemyCells,
+// and his sheet decompressed from $DF:0000). The self-check gathers his poses the same way -- the ROM's gather
+// C1/1C4A for combatant 6, type 2 (CtBattleEnemyGatherTiles) over that sheet -- so tools/animeng_gather_cmp.py and
+// tools/animeng_pose_cmp.py grade the engine's own tiles against the cartridge's VRAM. (The captured E3 records,
+// windows and sheet, src/data/animeng_{e3,e4,sheet}_gato.h, are retired: ROADMAP D7.)
 
-// GATO's fixed OBJ-cell tile order (compose walks these in lockstep with the 12 positions; builder sec. 4).
-static const uint16_t ctAnimengGatoTileOrder[12] =
-  { 0x68,0x6A,0x6C,0x6E,0x80,0x82,0x84,0x86,0x88,0x8A,0x8C,0x8E };
-// cell-word raster index (0..47) -> destination VRAM 8x8 tile number (the tiles dossier's sec. 3 map).
-static int ctAnimengVramRaster(int i) {
-  static const uint16_t row[6] = { 0x68,0x78,0x80,0x90,0x88,0x98 };
-  return row[i >> 3] + (i & 7);
-}
 // reverse8(b) = the C0/FD00 bit-reversal table (H-flip a 4bpp tile byte; tiles sec. 2).
 static uint8_t ctAnimengRev8(uint8_t b) {
   b = (uint8_t)(((b & 0xF0u) >> 4) | ((b & 0x0Fu) << 4));
@@ -786,44 +775,30 @@ static uint8_t ctAnimengRev8(uint8_t b) {
   b = (uint8_t)(((b & 0xAAu) >> 1) | ((b & 0x55u) << 1));
   return b;
 }
-// GATO's sheet from the ROM (disasm/notes/battle_sheet_decomp.md): with the ROM loaded, GATO's compressed sheet
-// ($DF:0000, via the enemy-gfx pointer chain E4:F600[+0] -> E4:2000) is decompressed once and gathered from;
-// otherwise the baked fixture, which holds the same 0x160 tiles and stays the check datum (--sheetcheck).
-static uint8_t g_gatoSheetRom[CT_ANIMENG_SHEET_GATO_N][32];
-static int g_gatoSheetRomState = 0;   // 0 = untried, 1 = ROM-decompressed in use, -1 = baked-fixture fallback
-static const uint8_t (*ctAnimengGatoSheet(void))[32] {
-  if (g_gatoSheetRomState == 0) {
-    int n = CtBattleDecompressEnemySheet(0x92, (uint8_t*)g_gatoSheetRom, (int)sizeof g_gatoSheetRom);
-    g_gatoSheetRomState = (n == (int)sizeof g_gatoSheetRom) ? 1 : -1;
-  }
-  return (g_gatoSheetRomState == 1) ? (const uint8_t (*)[32])g_gatoSheetRom : ctAnimengSheetGato;
+#define CT_GATO_ID      0x92
+#define CT_GATO_CMB     6        // the fair's formation stages GATO in enemy slot 3 ($5FAD + 3 * 0x80 = 92): combatant 6
+#define CT_GATO_TYPE    2        // his staged record's +7 & 7 ($967C): 12 cells
+static uint8_t g_gatoSheet[0x4000];
+static int g_gatoSheetBytes = -1;   // -1 = not yet decompressed
+static const uint8_t* ctGatoSheet(int* bytes) {
+  if (g_gatoSheetBytes < 0) g_gatoSheetBytes = CtBattleDecompressEnemySheet(CT_GATO_ID, g_gatoSheet, (int)sizeof g_gatoSheet);
+  *bytes = g_gatoSheetBytes > 0 ? g_gatoSheetBytes : 0;
+  return g_gatoSheet;
 }
-// Gather (C1/1C4A cell-word pass): E3 record `idx` cell-words -> a 0xA0-entry 8x8 tile buffer (indexed by
-// VRAM tile 0x68-0x9F), pulling pixels from the sheet (bit-reversed when the cell-word's Hflip bit14 is set).
+// Gather (C1/1C4A): GATO's E3 record `idx` -> a 0xA0-entry 8x8 tile buffer indexed by VRAM tile (0x68-0x9F for
+// combatant 6); a word's tile from the sheet, bit-reversed on bit 14 (C0/FD00); word 0 clears its tile (C1/1D01).
 static void ctAnimengGather(int idx, uint8_t win[0xA0][32]) {
   memset(win, 0, 0xA0 * 32);
-  if (idx < 0 || idx >= CT_ANIMENG_E3_GATO_N) return;
-  const CtAnimengE3Rec* r = &ctAnimengE3Gato[idx];
-  const uint8_t (*sheet)[32] = ctAnimengGatoSheet();
-  for (int i = 0; i < 48; i++) {
-    uint16_t w = r->cw[i];
-    int src = w & 0x07FF, vt = ctAnimengVramRaster(i);
-    if (src == 0 || vt >= 0xA0 || src >= CT_ANIMENG_SHEET_GATO_N) continue;   // word 0 = blank/skip
-    const uint8_t* t = sheet[src];
-    if (w & 0x4000) for (int k = 0; k < 32; k++) win[vt][k] = ctAnimengRev8(t[k]);   // H-flip
-    else            memcpy(win[vt], t, 32);
+  int16_t vt[96]; uint16_t wd[96];
+  int n = CtBattleEnemyGatherTiles(CT_GATO_CMB, CT_GATO_ID, idx, CT_GATO_TYPE, vt, wd, 96), bytes;
+  const uint8_t* sheet = ctGatoSheet(&bytes);
+  for (int i = 0; i < n; i++) {
+    int src = wd[i] & 0x07FF;
+    if (vt[i] < 0 || vt[i] >= 0xA0 || src == 0 || (src + 1) * 32 > bytes) continue;
+    const uint8_t* s = sheet + src * 32;
+    if (wd[i] & 0x4000) for (int k = 0; k < 32; k++) win[vt[i]][k] = ctAnimengRev8(s[k]);
+    else                memcpy(win[vt[i]], s, 32);
   }
-}
-// The pose tick (closed form of C1/3360 for the fixed per-facing loop): facing window + anim clock ->
-// current E3 assembly index. phase (clk-82)%period walks the 4 cursor dwells (period 120 for idle).
-static int ctAnimengPoseIdx(int facing, int clk) {
-  if (facing < 0 || facing > 3) facing = 1;
-  const CtAnimengWindow* wnd = &ctAnimengWinGato[facing];
-  int period = 0; for (int c = 0; c < 4; c++) period += wnd->step[c].dwell;
-  if (period <= 0) return wnd->step[0].idx;
-  int phase = (clk - CT_BATTLE_COMBAT_LIVE_F) % period; if (phase < 0) phase += period;
-  int cur = 0; while (cur < 3 && phase >= wnd->step[cur].dwell) { phase -= wnd->step[cur].dwell; cur++; }
-  return wnd->step[cur].idx;
 }
 // ---- Anim engine, stage 3: the PC pose engine, parallel to GATO's above ----
 // The same builder and compose (C1/1C4A); the tick source (C1/2E00) and the 4-cell record form differ. Records:
@@ -929,23 +904,20 @@ static void battleEnemyPoseTrace(const CtBattleHost* h, const char* tag, int fac
   static int on = -1; if (on < 0) { const char* t = getenv("CT_ANIMENG_ATKTRACE"); on = (t && *t) ? 1 : 0; }
   if (on) fprintf(stderr, "animengpose f%d %s facing=%d idx=0x%02X foot=(%d,%d)\n", h->frames, tag, fac, idx, fx, fy);
 }
-// CT_ANIMENG_SELFCHECK (battle_anim_engine.md sec. B.1): the facing-1 tick window must be the period-120 claw swap
-// (idx04 rest cursor / idx05 swap cursor). The idle gathers themselves (idx00 rest, idx05 swap) are graded against the
-// cartridge's own VRAM by tools/animeng_pose_cmp.py: CT_ANIMENG_POSEDUMP=<file> writes gather(0x00) and gather(0x05),
-// 56 tiles each (0x68-0x9F, 32 bytes a tile), then Crono's strike (below).
+// CT_ANIMENG_SELFCHECK (battle_anim_engine.md sec. B.1): the pose gathers for the cartridge comparisons.
+// tools/animeng_pose_cmp.py: CT_ANIMENG_POSEDUMP=<file> writes GATO's gather(0x00) and gather(0x05), 56 tiles each
+// (0x68-0x9F, 32 bytes a tile), then the PCs' poses (below), then GATO's decompressed sheet (a uint32 byte count and
+// the bytes), which the tool meets with the cartridge's $7F:8000.
 int ctAnimengSelfcheck(void) {
   static uint8_t win[0xA0][32];
+  if (!CtBattleRom(0)) {                                   // the selfcheck runs before the battle ROM load
+    const char* rp = getenv("CT_ROM"); if (!rp) rp = "Chrono_Trigger_USA_SNES.sfc";
+    CtBattleLoadRom(rp);
+  }
   const char* pd = getenv("CT_ANIMENG_POSEDUMP");
   FILE* pf = (pd && *pd) ? fopen(pd, "wb") : NULL;
   if (pf) { ctAnimengGather(0x00, win); fwrite(win[0x68], 32, 0xA0 - 0x68, pf);
             ctAnimengGather(0x05, win); fwrite(win[0x68], 32, 0xA0 - 0x68, pf); }
-  const CtAnimengWindow* w1 = &ctAnimengWinGato[1];
-  int period = 0; for (int c = 0; c < 4; c++) period += w1->step[c].dwell;
-  int rest = ctAnimengPoseIdx(1, CT_BATTLE_COMBAT_LIVE_F + 0);   // cursor 0 = idx04 (rest)
-  int swap = ctAnimengPoseIdx(1, CT_BATTLE_COMBAT_LIVE_F + 90);  // phase 90 = cursor 3 = idx05 (swap)
-  int ok = (period == 120 && rest == 0x04 && swap == 0x05);
-  printf("animengcheck: idle-period=%d idle-rest=0x%02X idle-swap=0x%02X -> %s\n",
-         period, rest, swap, ok ? "BYTE-EXACT" : "MISMATCH");
   // Stage 2: the gather reproduces the attack poses, graded against the cartridge's own VRAM by
   // tools/animeng_gather_cmp.py: CT_ANIMENG_GATHERDUMP=<file> writes gather(0x11), the up rear-up, and gather(0x15),
   // the front claw swipe's first pose -- 56 tiles each (0x68-0x9F, 32 bytes a tile).
@@ -984,7 +956,9 @@ int ctAnimengSelfcheck(void) {
         fwrite(rec, sizeof rec, 1, pf);
       }
     }
-    fclose(pf); printf("animengcheck: idle, strike and stance poses written to %s\n", pd);
+    { int bytes; const uint8_t* sh = ctGatoSheet(&bytes); uint32_t nb = (uint32_t)bytes;
+      fwrite(&nb, 4, 1, pf); fwrite(sh, 1, nb, pf); }
+    fclose(pf); printf("animengcheck: idle, strike and stance poses and GATO's sheet written to %s\n", pd);
   }
   // Stage 3, Lucca and Frog (battle_3pc_lucca_frog.md sec. 1.1/1.4/1.5): the per-charId binding gathers each PC's idle
   // stance from its ROM sheet with every non-blank cell-word resolved (Lucca 0x31: 8, Frog 0x3B: 9; the sheets $D36B40 /
@@ -1038,7 +1012,7 @@ int ctAnimengSelfcheck(void) {
     printf("animengcheck-marlebow: f0=[%s] f2=[%s] -> %s\n", l0, l2, okX ? "BYTE-EXACT" : "MISMATCH");
     okPC2 &= okX;
   }
-  return (ok && okPC2) ? 0 : 1;
+  return okPC2 ? 0 : 1;
 }
 // CT_ENEMY_STAGE_SELFCHECK: the ROM-driven staging resolver (CtBattleEnemyPoseStage, disasm/notes/battle_pose_staging.md)
 // must reproduce the oracle's staging for GATO/Naga-ette/Hetake/Diablos; the idle rest index (CtBattleEnemyIdleRest)

@@ -1772,8 +1772,8 @@ int battleEnemyBonusScale(int stat) {
 // ported; field.c shows the results box after it.
 #define CT_FX_FLASH_DUR    9    // hurt-flash render frames from the strike (P3: ~9 f)
 // battle_polish3.md item 1: GATO's attack-B flurry flash belongs to the victim (the struck PC), which pulses pal4 6x,
-// one pulse per fist. These mirror the flurry pose cadence in animeng_e4_gato.h (CT_ANIMENG_GATO_FLURRY_WINDUP 26 /
-// _DWELL 8 / _CYCLES 6) and key on the same rel (frames - actStart); keep them in sync with that generated header.
+// one pulse per fist. These mirror the flurry pose cadence (a 26-frame windup, then 6 cycles of 8-frame poses; the
+// retired captured windows animeng_e4_gato.h held the same) and key on rel (frames - actStart).
 #define CT_FLURRY_FLASH_WINDUP 26   // rel of the first fist (0..25 = idle-rest windup)
 #define CT_FLURRY_FLASH_DWELL  8    // frames per pose (fist / retract half)
 #define CT_FLURRY_FLASH_CYCLES 6    // fist<->retract cycles -> 6 flash pulses
@@ -5522,7 +5522,7 @@ void CtBattleStripVramSeed(const uint8_t* mem, uint8_t* out) {
 int battleBootIntro(const CtBattleHost* h) {
   return battleBootBandArm(h) + 76 + CT_BATTLE_BOOT_CPU;
 }
-// The render layer's clock: field.c draws GATO's pose cursor (ctAnimengPoseIdx, deadStandFrame), the low-HP digits'
+// The render layer's clock: field.c draws GATO's dead-stand frame (deadStandFrame), the low-HP digits'
 // blink (C1/0620's `$A110`, CF/E58A's 12-frame countdown) and the combat-live gate CT_BATTLE_COMBAT_LIVE_F on the
 // module's frames, calibrated on the pinned fixture boot (CT_BHUD_ARM_FRAME). When a fixture's pinned boot moves
 // (battleBootBandArm) the clock moves with the fight; a boot whose upload is priced (bootApuFrames) keeps the module's
