@@ -97,7 +97,8 @@
 #include "field_sprite.h"
 #include "field_tilecopy.h"
 #include "field_load.h"
-#include "field_battle.h"     // the fight's entry from the field and CT_BATTLESHOT_AT (moved out of field.c, D8)       // the location load and its exits (moved out of field.c, D8)   // the tile DMAs and the picture following the ROM's tilemap uploads (moved out of field.c, D8)   // sprite animation and the OAM draw (files moved out of field.c, D8)
+#include "field_battle.h"
+#include "field_pad.h"        // the controller, the keyboard and the pad latch (moved out of field.c, D8)     // the fight's entry from the field and CT_BATTLESHOT_AT (moved out of field.c, D8)       // the location load and its exits (moved out of field.c, D8)   // the tile DMAs and the picture following the ROM's tilemap uploads (moved out of field.c, D8)   // sprite animation and the OAM draw (files moved out of field.c, D8)
 #include "crash_report.h"
 
 
@@ -413,7 +414,7 @@ static void hostDstRect(CtPresenter* pr, SDL_Rect* r) {
 // Virtual gamepad (touchpad.h): read and drawn while g_touchOn (an interactive run, the option on, no physical
 // controller in use), except while the options overlay is open. g_padUsed: a controller's button or stick moved since
 // the last touch. Being connected is not enough, since a phone's own keys can enumerate as a controller.
-static int g_touchOn = 0, g_hostInOptions = 0, g_padUsed = 0;
+int g_touchOn = 0; static int g_hostInOptions = 0, g_padUsed = 0;
 static void hostDrawPicture(CtPresenter* pr) {
   if (g_hostInteractive) { SDL_Rect d; hostDstRect(pr, &d); CtPresentDraw(pr, &d, CtSettingsGet()->linearFilter);
     if (g_touchOn && !g_hostInOptions) {
@@ -1926,137 +1927,6 @@ static Snes* fieldSeedStateLoad(const char* statePath) {
 static int g_lockHopF = -1;       // the frame the run crossed field -> overworld (-1 = never)
 static int g_lockOwFrames = 0;    // frames graded on the overworld
 
-// The controller word, in LakeSnes serial order (B = 0x001 Y = 0x002 Sel = 0x004 St = 0x008 Up = 0x010 Down = 0x020
-// Left = 0x040 Right = 0x080 A = 0x100 X = 0x200 L = 0x400 R = 0x800). One definition for everything handed the pad:
-// the oracle's drive on the field and the overworld (both machines must get the same buttons on the same frame) and the
-// port's own pad latch (fieldPadNmi), so the ROM's input bytes $00F0-$00FB are made from what the oracle is given.
-// The keys are fieldKeyPad's (below); b/s/m are the drive grammar's B/START/X edges; CT_HOLDBTN="mask@from:len,..." ORs
-// a mask in CT's $00F2 layout (A=80 X=40 L=20 R=10 B=08 Y=04 Sel=02 St=01) over a frame window (a test hook: the drive
-// grammar has no Y/L/R/Select tokens and scene 7's autorun polls them).
-// The keyboard as a pad, the default bindings:
-//   A = Z   B = X   X = A   Y = S   L = D   R = C   Select = Backspace   Start = Enter   d-pad = the arrows
-#define PAD_B 0x001
-#define PAD_Y 0x002
-#define PAD_SEL 0x004
-#define PAD_ST 0x008
-#define PAD_UP 0x010
-#define PAD_DOWN 0x020
-#define PAD_LEFT 0x040
-#define PAD_RIGHT 0x080
-#define PAD_A 0x100
-#define PAD_X 0x200
-#define PAD_L 0x400
-#define PAD_R 0x800
-// The player's bindings (settings.h, the F1 overlay's Controls tab): each SNES button has up to two keys and one
-// controller button; the defaults are the table above. The left stick also drives the d-pad when padStick is set.
-static const uint16_t PAD_OF_BTN[CT_BTN_COUNT] = {
-  PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_A, PAD_B, PAD_X, PAD_Y, PAD_L, PAD_R, PAD_SEL, PAD_ST };
-static SDL_GameController* g_pad;                 // the first connected controller (an interactive run only)
-#define PAD_STICK_DEAD 16000
-static uint16_t fieldStickPad(void) {
-  if (!g_pad || !CtSettingsGet()->padStick) return 0;
-  int x = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTX);
-  int y = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTY);
-  uint16_t ob = 0;
-  if (x > PAD_STICK_DEAD) ob |= PAD_RIGHT; else if (x < -PAD_STICK_DEAD) ob |= PAD_LEFT;
-  if (y > PAD_STICK_DEAD) ob |= PAD_DOWN;  else if (y < -PAD_STICK_DEAD) ob |= PAD_UP;
-  return ob;
-}
-// The fingers on the virtual gamepad (touchpad.h), as the same buttons: like the stick, a level with no events.
-static uint16_t fieldTouchPad(void) {
-  if (!g_touchOn) return 0;
-  uint32_t m = CtTouchPadButtons();
-  uint16_t ob = 0;
-  for (int b = 0; b < CT_BTN_COUNT; b++) if (m & (1u << b)) ob |= PAD_OF_BTN[b];
-  return ob;
-}
-static uint16_t fieldKeyPad(void) {
-  const Uint8* kb = SDL_GetKeyboardState(NULL);   // whatever a human is holding
-  const CtSettings* st = CtSettingsGet();
-  uint16_t ob = 0;
-  if (kb)
-    for (int b = 0; b < CT_BTN_COUNT; b++)
-      for (int k = 0; k < CT_BIND_KEYS; k++)
-        if (st->keys[b][k] > 0 && st->keys[b][k] < SDL_NUM_SCANCODES && kb[st->keys[b][k]]) ob |= PAD_OF_BTN[b];
-  if (g_pad) {
-    for (int b = 0; b < CT_BTN_COUNT; b++)
-      if (st->pad[b] >= 0 && SDL_GameControllerGetButton(g_pad, (SDL_GameControllerButton)st->pad[b])) ob |= PAD_OF_BTN[b];
-    ob |= fieldStickPad();
-  }
-  ob |= fieldTouchPad();
-  return ob;
-}
-// The pad buttons a key event names (0 = none): the edge half of fieldKeyPad, for the event loop.
-static uint16_t fieldKeyPadOf(SDL_Scancode sc) {
-  const CtSettings* st = CtSettingsGet();
-  uint16_t ob = 0;
-  for (int b = 0; b < CT_BTN_COUNT; b++)
-    for (int k = 0; k < CT_BIND_KEYS; k++) if (st->keys[b][k] && st->keys[b][k] == (int)sc) ob |= PAD_OF_BTN[b];
-  return ob;
-}
-static uint16_t fieldPadButtonOf(int button) {      // ...and a controller button event
-  const CtSettings* st = CtSettingsGet();
-  uint16_t ob = 0;
-  for (int b = 0; b < CT_BTN_COUNT; b++) if (st->pad[b] >= 0 && st->pad[b] == button) ob |= PAD_OF_BTN[b];
-  return ob;
-}
-static void fieldPadOpen(void) {                    // the first controller SDL knows, if none is open
-  if (g_pad) return;
-  for (int i = 0; i < SDL_NumJoysticks(); i++)
-    if (SDL_IsGameController(i) && (g_pad = SDL_GameControllerOpen(i)) != NULL) break;
-  CtOverlaySetPadName(g_pad ? SDL_GameControllerName(g_pad) : NULL);
-}
-
-static uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, int st, int x, int frameNo) {
-  uint16_t ob = fieldKeyPad();
-  if (scripted) {                                 // headless drive, on top (kb is all-zero there)
-    if (dx > 0) ob |= 0x080; else if (dx < 0) ob |= 0x040;
-    if (dy > 0) ob |= 0x020; else if (dy < 0) ob |= 0x010;
-    if (a) ob |= 0x100;
-    if (b) ob |= 0x001;
-    if (st) ob |= 0x008;
-    if (x) ob |= 0x200;
-    // CT_RUN: the drive holds B (the factory map's Dash, C2/FCA9, $2996 = 08) while it holds a direction, as the
-    // oracle drives beside it do (door_list_cmp.py). It reaches the lead through the pad latch ($00F8 bit 1, C0/8925).
-    { static int rh = -1; if (rh < 0) rh = getenv("CT_RUN") != NULL;
-      if (rh && (dx || dy)) ob |= 0x001; }
-  }
-  { static const char* hb = (const char*)1;
-    if (hb == (const char*)1) hb = getenv("CT_HOLDBTN");
-    if (hb) { const char* q = hb;
-      while (*q) { unsigned mk = 0, f0 = 0, ln = 0;
-        if (sscanf(q, "%x@%u:%u", &mk, &f0, &ln) == 3 && (unsigned)frameNo >= f0 && (unsigned)frameNo < f0 + ln) {
-          static const uint16_t SER[8] = { 0x008, 0x004, 0x002, 0x001, 0x800, 0x400, 0x200, 0x100 };   // $00F2 bit 0..7
-          for (int k = 0; k < 8; k++) if (mk & (1u << k)) ob |= SER[k];
-          static const uint16_t DPAD[4] = { 0x080, 0x040, 0x020, 0x010 };   // bits 8..11 = $00F3 bit 0..3: R, L, Down, Up
-          for (int k = 0; k < 4; k++) if (mk & (0x100u << k)) ob |= DPAD[k];
-        }
-        while (*q && *q != ',') q++;  if (*q == ',') q++; } } }
-  return ob;
-}
-
-// C2/84D2 (`JSL C2/8002`), the pad latch, called from all three modules' NMI (field C0/EC15, overworld C2/031B, battle
-// CD/091A / CD/09C6): C2/84EC (auto-joypad $4218/$4219 -> held $F2/$F3, previous $FE/$FF, new $F0/$F4, autorepeat),
-// C2/8545 (the button config $2993-$299A -> $F6-$FB) and C2/85AE (the play clock, CtMenuClockTick). CtJoypadPoll is the
-// first two. The latch is built from this frame's word, before the tick (this host's phase convention); the battle
-// keeps the previous frame's (g_padAutoRead). disasm/notes/frame_wiring.md.
-static uint16_t g_padAutoRead = 0;   // the battle's $4218 | $4219 << 8: the previous frame's controller
-// CT_WS_BATTLE_LEAD=1 (harness only, route drives): the battle takes this frame's word instead. A route drives the
-// port's keys one frame after the cartridge's, so without it the battle meets each press one frame late (four at a
-// menu pass's edge). Nothing changes for a human or for CT_BATTLE_SCRIPT drives.
-static uint16_t g_padNow = 0;
-// C2/851B's soft reset: the latch met L+R+Select+Start alone (`CMP #3030` -> `JML C0FF00`); the frame loop takes the
-// cold init C0/000E in the latch's own frame, the way CF/E702's `JML C0:FF00` is taken.
-static int g_padSoftReset = 0;
-
-static void fieldPadNmi(uint16_t serial) {
-  static uint16_t prevPort = 0;
-  uint16_t port = 0;                               // snes_doAutoJoypad: bit N of the serial word -> bit 15-N
-  for (int i = 0; i < 16; i++) if (serial & (1u << i)) port |= (uint16_t)(1u << (15 - i));
-  g_padAutoRead = prevPort; g_padNow = port;
-  if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;
-  prevPort = port;
-}
 
 // One oracle frame per engine frame, the CT_PROJECT comparisons and the per-projection verdict, reached from both
 // the field and the overworld paths. Neither needs a scene: the projections read the host's single $7E image (one
