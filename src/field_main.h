@@ -540,4 +540,23 @@ typedef struct FieldMain {
   int tbSlotPos[4], tbSlotN[4];
   int menuShellFirst, menuCloseReq;   // the menu shell frame's first-frame flag and B-close request (per frame, D8)
 } FieldMain;
+
+// main()'s C0/011B save block (mSave) and the overworld stash's six blocks (kOwStash), field.c's.
+typedef struct {                         // the C0/011B save block, mirrored on the live values:
+  int valid;                     //   $0102-4 lead tile/facing (written into the $7E image),
+  double px, py;                 //   the player's own position ($7F1D09/0F/15, the three slots' position words
+  int pz, pfac;                  //   and $0C00 pairs, are kept in the WRAM image itself). The camera is not saved
+  //                                  here: it lives in the VM mem.s ($1D0A/$1D0E/$1D93/$1D96), which the menu freeze
+  //                                  holds untouched (field_camera_unification.md G.2).
+  uint8_t party[3];              //   ...and $0194-0196, the party shadow C0/1A1B compares on the way out.
+} FieldSaveBlock;
+extern FieldSaveBlock mSave;
+typedef struct { uint16_t at, len; } FieldOwStash;
+extern const FieldOwStash kOwStash[6];
+
+// main()'s macros its frame-loop blocks use (they were defined inside main() before the blocks moved out).
+#define MENU_VIA_C8() (fm->menuShopOn || fm->menuNameOn || fm->menuLoaderOn || fm->menuSavePtOn || fm->menuExchOn == 2)
+#define MENU_RIBBON() (!MENU_VIA_C8() && !fm->menuExchOn)
+#define CT_LOAD_FRAME_CYCLES 346888
+#define CT_OW_LOAD_REST  3087224L   /* 8.90 load frames, measured on world 0 */
 #endif
