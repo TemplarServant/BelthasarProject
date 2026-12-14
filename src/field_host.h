@@ -41,6 +41,10 @@ extern int g_fillBoxOn;
 #ifndef FIELD_WMAX
 #define FIELD_WMAX CT_MOT_W
 #endif
-extern int g_fw, g_fx;                    // the picture being composed: its width and the view's left
+extern int g_fw, g_fx;
+
+// ---- shared with field_caption.c ----
+extern uint8_t g_ringKnown[0x1800];      // the VRAM words the field's image knows
+extern int g_sndTraceFrame;              // CT_SNDTRACE: the field loop's frame                    // the picture being composed: its width and the view's left
 
 #endif
