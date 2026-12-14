@@ -23,7 +23,8 @@ square at the fair (the camera near the room's top: the view held to row 8); 112
 going on); 28, the skywalk (its sky a background past the edge); 423 and 246, rooms taller than the picture with BG3 scrolled a line
 at a time (R4: the extra lines take the scroll of the nearest line, the wave goes on); box-top and box-bottom, the
 Queen's chamber's cutscene with a window at the top and at the bottom (R5: the box placed in proportion of the taller
-picture, found against a run with CT_TALL_NOBOX). DISPLAY_TALL_DUMP=<dir> writes the pictures as PNG.
+picture, found against a run with CT_TALL_NOBOX); world, 1000 A.D. outside Crono's house (R6: the map's rows above and
+below the view, against CT_TALL_NOWORLD's black bands; the extra lines pinned by their FNV-1a). DISPLAY_TALL_DUMP=<dir> writes the pictures as PNG.
 
 Prints, per case:
     display-tall: <case> <W>x<H>: the view from row <vy>, its lines 0-210 == the 256 picture (<d> px differ);
@@ -52,6 +53,11 @@ CASES = {
 # A pressed every 30 frames opens the next one.
 BOX_STATE = 'saves/field_re/wide_box_07a.state'
 BOX_CASES = {'box-top': 100, 'box-bottom': 260}
+
+
+# The world map (R6): 1000 A.D. outside Crono's house (saves/field_re/ow_w0.lakewram, from its recipe), frame 60.
+WORLD_SEED = 'saves/field_re/ow_w0.lakewram'
+WORLD_CASES = {'world': 60}
 
 
 def box_args(frame):
@@ -119,9 +125,38 @@ def box(case, tmp):
             % (case, W, H, theirs[0] + off, theirs[-1] + off, theirs[0], theirs[-1], d))
 
 
+def world(case, tmp):
+    at = WORLD_CASES[case]
+    if not os.path.exists(os.path.join(ROOT, WORLD_SEED)):
+        return 'display-tall: %s: SKIP, no %s (tools/fixtures.py make %s)' % (case, WORLD_SEED, WORLD_SEED)
+    args = ['--loadwram', WORLD_SEED]
+    tall = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case)
+    bare = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 'w' + case, {'CT_TALL_NOWORLD': '1'})
+    if tall is None or bare is None:
+        return 'display-tall: %s: a picture is missing' % case
+    H, W = tall.shape[:2]
+    vy = (H - 224) // 2
+    dump = os.environ.get('DISPLAY_TALL_DUMP')
+    if dump:
+        from PIL import Image
+        os.makedirs(dump, exist_ok=True)
+        for nm, a in (('display', tall), ('noworld', bare)):
+            Image.fromarray(np.ascontiguousarray(a)).save(os.path.join(dump, '%s_%s.png' % (case, nm)))
+    rows = [r for r in range(H) if r < vy or r >= vy + 224]
+    view = int((tall[vy:vy + 224] != bare[vy:vy + 224]).any(2).sum())      # (the view: only the placard moved)
+    h = 2166136261                                                          # (FNV-1a/32 of the extra lines: a pin)
+    for b in tall[rows].tobytes():
+        h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+    return ('display-tall: %s %dx%d: the view from row %d, %d px differ from it without R6 (the era placard moved); '
+            'extra %d lines, %d black px (without R6 %d), fnv %08X'
+            % (case, W, H, vy, view, len(rows), int((~tall[rows].any(2)).sum()), int((~bare[rows].any(2)).sum()), h))
+
+
 def one(case, tmp):
     if case in BOX_CASES:
         return box(case, tmp)
+    if case in WORLD_CASES:
+        return world(case, tmp)
     args, at = CASES[case]
     tall = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case)
     tallB = run(args, at, ini(tmp, 'b', 'display', 'black'), tmp, 'b' + case)
@@ -163,7 +198,7 @@ def one(case, tmp):
 
 
 def main():
-    cases = sys.argv[1:] or list(CASES) + list(BOX_CASES)
+    cases = sys.argv[1:] or list(CASES) + list(BOX_CASES) + list(WORLD_CASES)
     with tempfile.TemporaryDirectory() as tmp:
         for c in cases:
             print(one(c, tmp), flush=True)

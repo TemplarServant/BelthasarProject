@@ -111,7 +111,7 @@ typedef struct {
 extern int g_owObjFromCapture;
 extern int g_owCaptureStart;
 extern int g_owNoMarker;
-extern int g_owPlacardDx, g_owPlacardN, g_owPlacardName[8];
+extern int g_owPlacardDx, g_owPlacardDy, g_owPlacardN, g_owPlacardName[8];
 extern int g_owWide;
 extern OwNat g_owNat[2];
 extern OwNat* g_owNatRec;

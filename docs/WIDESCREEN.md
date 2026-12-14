@@ -296,8 +296,16 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   back -- the world under it shows -- and its lines take the picture's window and OBJ lines (the box's own words on
   channels 4 and 5 hide the world only under the box). At the screen's middle, with the frame's brightness; the frames
   between keep it. `CT_TALL_NOBOX` (measurement) leaves the box at the SNES's lines.
-- *Not yet:* the fights, the world map, the menus and the special sequences (R5-R6: black above and
-  below). The frames between draw the extra lines at the game frame's place.
+- *The world map* (R6, 2026-12-14; `fieldTallWorldRows`): the map's rows above and below the view, composed by the
+  world's own pass with the picture moved by the band's lines (host_world.c `g_owY0`): the map's tiles from a tilemap
+  built round the moved camera, each per-line table (HDMA scroll, the windows, the fixed colour) at its nearest view
+  line, the objects from their uncut pieces (never from OAM past the view: a parked entry would show). The world wraps,
+  so the view stands in the picture's middle. The era placard, screen-fixed at the bottom left, keeps its place against
+  the picture's bottom edge as the widescreen keeps it against the left one (`g_owPlacardDy`). Not under the mode-7
+  pictures (the time gauge, the world map screen) nor the menu's shell: black there. `CT_TALL_NOWORLD` (measurement)
+  leaves the world's bands black.
+- *Not yet:* the fights, the menus, the title and the special sequences (R6: black above and below). The frames between
+  draw the extra lines at the game frame's place.
 
 (`tools/display_tall_cmp.py`, the check `display-extra-lines-show-the-room`.)
 
