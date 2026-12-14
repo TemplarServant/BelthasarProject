@@ -63,6 +63,12 @@ extern int g_seqPicWideSkip;
 // the world in mode 7 and the clouds in mode 1 go on into the sides, the planet and the credits in mode 4 do not).
 extern int g_seqPicWideSkipModes;
 extern uint8_t* g_seqPicWideOut;
+// The taller picture (a host mod, the display's picture: settings.h; never set by a grading harness): g_seqPicTallTop rows
+// above line 1 and g_seqPicTallBottom below line 224 drawn into g_seqPicTallOut (RGB, as wide as the sides' picture -- 256 +
+// 2 * g_seqPicWideSide when g_seqPicWideOut is set, else 256 --, the top rows first, then the bottom ones): the layers at
+// their own place past the screen's top and bottom under the nearest line's registers, no sprite. NULL = none.
+extern int g_seqPicTallTop, g_seqPicTallBottom;
+extern uint8_t* g_seqPicTallOut;
 // Sprites only on the sub screen as a texture laid over the picture (snes/ppu.c's gate warp tunnel): 1 = the sides take the
 // screen's pattern, 256 columns along. 0 (every native stage: their sub-screen sprites are text and objects -- the endings'
 // credits and "The End", entry 7's line -- which would appear three times): no sprite past the 256.

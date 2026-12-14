@@ -69,6 +69,12 @@ FIGHT_SEED = 'saves/battle_re/forest_pre_wrapped.lakewram'
 FIGHT_CASES = {'fight': 400, 'fight-flare': 918}
 
 
+# The stages (R6): entry 3's story run (the Blackbird over the ocean: saves/blackbird_re/ff23_story_f18.*, from its recipe),
+# frame 200 -- the sky, the planet and the sea past the screen's top and bottom, against CT_TALL_NOSTAGE's black bands.
+STAGE_SEED = 'saves/blackbird_re/ff23_story_f18'
+STAGE_CASES = {'stage': 200}
+
+
 def fight_args(case, tmp):
     if case != 'fight-flare':
         return ['--scene', '19', '--loadwram', FIGHT_SEED], {'CT_NOPACE': '1'}
@@ -98,7 +104,7 @@ def run(args, at, ini, tmp, tag, extra=None):
                CT_OVERLAY_SHOT=bmp + '@%d:9' % at, CT_OVERLAY_SHOT_SIZE=SIZE, CT_WIDESHOTS=ws,
                CT_WIDESHOTS_EVERY='1', CT_WIDESHOTS_FROM=str(at - 1), **(extra or {}))
     subprocess.run([EXE, '--assets', 'ct_assets.dat'] + args, cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
-                   stderr=subprocess.DEVNULL, timeout=300)
+                   stderr=subprocess.DEVNULL, timeout=int(os.environ.get("DISPLAY_TALL_TIMEOUT", "300")))
     raws = sorted((f for f in os.listdir(tmp) if f.startswith(tag + '_f') and f.endswith('.raw')),
                   key=lambda f: int(f[len(tag) + 2:-4]))
     if not raws:
@@ -233,7 +239,39 @@ def world(case, tmp):
             % (case, W, H, vy, view, len(rows), int((~tall[rows].any(2)).sum()), int((~bare[rows].any(2)).sum()), h))
 
 
+def stage(case, tmp):
+    at = STAGE_CASES[case]
+    for ext in ('.lakewram', '.state'):
+        if not os.path.exists(os.path.join(ROOT, STAGE_SEED + ext)):
+            return 'display-tall: %s: SKIP, no %s (tools/fixtures.py make %s)' % (case, STAGE_SEED + ext, STAGE_SEED + ext)
+    args = ['--scene', '107', '--loadwram', STAGE_SEED + '.lakewram', '--walkscript', 'n:1200']
+    env = {'CT_SEED_VRAM': STAGE_SEED + '.state', 'CT_NOPACE': '1'}
+    tall = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case, env)
+    bare = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 's' + case, dict(env, CT_TALL_NOSTAGE='1'))
+    if tall is None or bare is None:
+        return 'display-tall: %s: a picture is missing' % case
+    H, W = tall.shape[:2]
+    vy = (H - 224) // 2
+    dump = os.environ.get('DISPLAY_TALL_DUMP')
+    if dump:
+        from PIL import Image
+        os.makedirs(dump, exist_ok=True)
+        for nm, a in (('display', tall), ('nostage', bare)):
+            Image.fromarray(np.ascontiguousarray(a)).save(os.path.join(dump, '%s_%s.png' % (case, nm)))
+    rows = [r for r in range(H) if r < vy or r >= vy + 224]
+    view = int((tall[vy:vy + 224] != bare[vy:vy + 224]).any(2).sum())      # (the view: untouched)
+    # (the lines next to the view go on from its first and last lines: how many columns of the nearest extra line have the
+    #  view's edge line's colour)
+    near = int((tall[vy - 1] == tall[vy]).all(1).sum()) + int((tall[vy + 224] == tall[vy + 223]).all(1).sum())
+    return ('display-tall: %s %dx%d: the view from row %d, %d px differ from it without R6; extra %d lines, %d black px '
+            '(without R6 %d), %d of %d columns go on from the view\'s edge lines, fnv %08X'
+            % (case, W, H, vy, view, len(rows), int((~tall[rows].any(2)).sum()), int((~bare[rows].any(2)).sum()),
+               near, 2 * W, fnv(tall[rows])))
+
+
 def one(case, tmp):
+    if case in STAGE_CASES:
+        return stage(case, tmp)
     if case in BOX_CASES:
         return box(case, tmp)
     if case in WORLD_CASES:
@@ -281,7 +319,7 @@ def one(case, tmp):
 
 
 def main():
-    cases = sys.argv[1:] or list(CASES) + list(BOX_CASES) + list(WORLD_CASES) + list(FIGHT_CASES)
+    cases = sys.argv[1:] or list(CASES) + list(BOX_CASES) + list(WORLD_CASES) + list(FIGHT_CASES) + list(STAGE_CASES)
     with tempfile.TemporaryDirectory() as tmp:
         for c in cases:
             print(one(c, tmp), flush=True)

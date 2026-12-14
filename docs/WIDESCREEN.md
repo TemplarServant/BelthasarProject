@@ -311,7 +311,14 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   rows it drew, `g_bBoxRow`) placed in proportion, and the lines they leave take the nearest arena line's effects
   (`fillBoxArenaRows`). Not yet in the bands: the fighters and the fight's own per-line colour effects (a spell's
   window keeps to the view's lines). `CT_TALL_NOBATTLE` (measurement) leaves a fight's bands black.
-- *Not yet:* the menus, the title and the special sequences (R6: black above and below). The frames between
+- *The special sequences* (R6, 2026-12-14): a native stage's picture (seq_pic.c: the race, the endings, entries 3-7)
+  draws its extra lines as it draws the sides: above line 1 and below line 224 each BG layer at its own place past the
+  screen's top and bottom, under the nearest line's registers (its scroll, mode 7's matrix at the line, the windows, the
+  colour math, the brightness: what an HDMA table set for that line), no sprite (`g_seqPicTallTop`/`g_seqPicTallOut`).
+  The layers a stage leaves out of the sides (its one-screen scene layers, `g_seqPicWideSkip`) are left out there too; a
+  background layer whose map is 32 tile rows repeats past 256 lines, as it repeats past 256 columns in the sides. The
+  stage's own V-IRQ blank (entry 5's, line 211) runs on below. `CT_TALL_NOSTAGE` (measurement) leaves them black.
+- *Not yet:* the menus, the title and the gate warp (black above and below). The frames between
   draw the extra lines at the game frame's place.
 
 (`tools/display_tall_cmp.py`, the check `display-extra-lines-show-the-room`.)
