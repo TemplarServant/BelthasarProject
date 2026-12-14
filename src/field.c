@@ -41,6 +41,9 @@
 #ifdef __ANDROID__
 #include "android.h"     // the device's data paths
 #endif
+#ifdef __SWITCH__
+#include "nx.h"          // the Switch's data folder on the SD card (docs/SWITCH.md)
+#endif
 #include "launcher.h"    // data folder and ROM screen (Windows, Linux)
 #include "present.h"     // window and render backend
 #include "motion.h"      // internal scale and frames between (mods)
@@ -1494,7 +1497,7 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
 #ifdef __ANDROID__
       if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_AC_BACK) open = 0;   // the Back button
 #endif
-      if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE) open = 0;
+      if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == CT_PAD_OPTIONS_BUTTON) open = 0;
     }
     int ch = CtOverlayFrame();
     if (ch & CT_OVL_VIDEO) hostApplyVideo(pr);
@@ -1582,7 +1585,11 @@ int main(int argc, char** argv) {
   int androidStatus = CtAndroidConfigure(&argc, &argv);
   if (androidStatus) return androidStatus;
 #endif
-#if !defined(__APPLE__) && !defined(__ANDROID__)
+#ifdef __SWITCH__
+  int nxStatus = CtSwitchConfigure(&argc, &argv);
+  if (nxStatus) return nxStatus;
+#endif
+#if !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__SWITCH__)
   // The player's start (launcher.h): with no arguments (or a dropped file) the game runs from the player's data
   // folder, and the ROM screen first makes that folder's data from their dump. Any '-' argument skips it.
   { int launcherStatus = CtLauncherConfigure(&argc, &argv);
@@ -1757,7 +1764,7 @@ int main(int argc, char** argv) {
     g_hostInteractive = !fm->selftest && !g_noPace && !(vd && !strcmp(vd, "dummy"));
     if (getenv("CT_OVERLAY_SHOT")) g_hostInteractive = 1; }   // (the probe below: the overlay without a visible window)
   CtSettingsLoad(g_hostInteractive);
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
   { CtSettings* st = CtSettingsGet(); st->fullscreen = 1; st->backend = CT_BACKEND_SDL; }   // the screen; OpenGL ES
 #endif
   if (g_hostInteractive && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();

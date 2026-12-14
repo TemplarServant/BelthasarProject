@@ -419,7 +419,7 @@ void fieldPollEvents(FieldMain* fm) {
         SDL_GameControllerClose(g_pad); g_pad = NULL; g_padUsed = 0; fieldPadOpen(); } }
     else if (fm->e.type == SDL_CONTROLLERBUTTONDOWN) {
       if (!g_padUsed) { g_padUsed = 1; CtTouchPadReset(); }   // the controller in use: the touch pad hides
-      if (fm->e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }
+      if (fm->e.cbutton.button == CT_PAD_OPTIONS_BUTTON && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }
       uint16_t pb = fieldPadButtonOf(fm->e.cbutton.button);   // the same edges a key gives (below)
       if (pb & PAD_A) { fm->talkPressed = 1; fm->nmType = 1; }
       if (pb & PAD_UP) fm->upPressed = 1;

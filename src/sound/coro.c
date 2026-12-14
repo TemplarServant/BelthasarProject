@@ -1,7 +1,7 @@
 // sound/coro.c -- SndCoro (coro.h): Windows' fibers; elsewhere ucontext's makecontext / swapcontext (Linux, macOS); on
 // Android (bionic has no ucontext) a switch of its own on arm64 and x86_64, the two ABIs the APK carries, and on any
 // other ABI a thread taking turns with its resumer.
-#if !defined(_WIN32) && !defined(__ANDROID__)
+#if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__SWITCH__)
 #define _XOPEN_SOURCE 700   // (macOS declares the ucontext routines only with it; before any header)
 #endif
 #include "sound/coro.h"
@@ -9,7 +9,8 @@
 #include <stdlib.h>
 
 // CT_SND_CORO_ASM (a build define): the Android switch on another x86_64 / arm64 system -- how it is checked on a desktop.
-#if (defined(__ANDROID__) || defined(CT_SND_CORO_ASM)) && (defined(__aarch64__) || defined(__x86_64__)) && !defined(_WIN32)
+// The Switch (newlib: no ucontext either) takes the same arm64 switch.
+#if (defined(__ANDROID__) || defined(__SWITCH__) || defined(CT_SND_CORO_ASM)) && (defined(__aarch64__) || defined(__x86_64__)) && !defined(_WIN32)
 #define SND_CORO_SWITCH 1
 #endif
 
@@ -137,7 +138,7 @@ void SndCoroResume(SndCoro* c) {
 void SndCoroYield(SndCoro* c) { ct_snd_switch(&c->sp, c->callerSp); }
 void SndCoroFree(SndCoro* c) { if (!c) return; free(c->stack); free(c); }   // (a program never left: its stack dropped)
 
-#elif !defined(__ANDROID__)
+#elif !defined(__ANDROID__) && !defined(__SWITCH__)
 #include <ucontext.h>
 
 struct SndCoro {
