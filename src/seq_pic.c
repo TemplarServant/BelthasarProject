@@ -610,6 +610,7 @@ int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec
   for (int line = 1; line <= 224; line++) {
     CtSeqPicRecLine g = cur->line[line];
     const CtSeqPicRecLine* h = prev ? &prev->line[line] : NULL;
+    int bri256 = -1;                                                   // (the brightness part of the way: a fade's step)
     // the same picture on this line in both frames (the mode, the layers' maps and art, the screens): only then is a
     // register's change a movement
     if (h && t < 256 && g.r[0x05] == h->r[0x05] && !memcmp(g.r + 0x07, h->r + 0x07, 6) && g.r[0x1A] == h->r[0x1A] &&
@@ -636,11 +637,17 @@ int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec
         int d = g.r[i] - h->r[i];
         if (d && d <= reach && d >= -reach) { moved = 1; g.r[i] = (uint8_t)(g.r[i] - lerpBack(d, t)); }
       }
+      {                                                                // the screen's brightness (INIDISP's 4 bits): a fade
+        const int bc = g.r[0x00] & 0x0F, bp = h->r[0x00] & 0x0F;      //  moves it a step a frame or so, drawn between
+        if (bc != bp) { moved = 1; bri256 = bc * 256 - lerpBack((bc - bp) * 256, t); }
+      }
       g_seqPicBetweenStat[cut ? 2 : moved ? 1 : 0]++;
     }
     regs[line] = g;
     regsPut(q, &g); q->oamAdr = g.oamAdr;
     linePrep(q, &Ls[line], line);
+    if (bri256 >= 0)                                                   // (its channels at that brightness, finer than a step)
+      for (int v = 0; v < 32; v++) Ls[line].lum[v] = (uint8_t)(((v << 3) | (v >> 2)) * bri256 / (15 * 256));
   }
   linesAtOnce(q, Ls, regs, mid);
   const int W = 256 + 2 * cur->side;
