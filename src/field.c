@@ -6723,6 +6723,10 @@ static int fieldTallOn(const FieldMain* fm);
 static int fieldTallViewY(const Field* f, int H, int camy);
 static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w);
 static int fieldTallShown(const FieldMain* fm);
+static int fieldTallBattle(const FieldMain* fm);
+static int fieldTallPresented(const FieldMain* fm);
+static int fieldTallViewYOf(const FieldMain* fm, int H);
+static int fieldTallBright(const FieldMain* fm);
 static int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int bright);
 static int fieldTallWorldOn(const FieldMain* fm);
 static void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band);
@@ -8332,7 +8336,7 @@ int main(int argc, char** argv) {
     // objects move on the screen instead -- only when that row would be one of the mod's lines, never above the room's
     // top. A fight draws over its arena raised by the same lines and lowers it back (bRaise, below).
     fm->fillHold = 0;                                 // (the lines the picture's origin moved up)
-    if (((g_hostInteractive && CtSettingsGet()->fillBottomLines) || fieldTallOn(fm)) && fm->f.vm && !fm->gameOver) {
+    if (((g_hostInteractive && CtSettingsGet()->fillBottomLines) || fieldTallOn(fm) || fieldTallBattle(fm)) && fm->f.vm && !fm->gameOver) {
       int last = fm->f.my1 - 1 - fm->camy;                    // the screen line of the room's last row
       if (last >= 210 && last < CAMH - 1 && fm->camy - (CAMH - 1 - last) >= fm->f.my0) { fm->fillHold = CAMH - 1 - last; fm->camy -= fm->fillHold; }
     }
@@ -8409,8 +8413,8 @@ int main(int argc, char** argv) {
     //  the V-IRQ blank would have run: the field and the fights, $010F bit 7 clear.)
     { const uint8_t* ib = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
       g_fillBoxOn = g_hostInteractive && CtSettingsGet()->fillBottomLines && !fm->inWorld && !(ib && (ib[0x010F] & 0x80));
-      g_tallBoxOn = g_hostInteractive && fieldTallShown(fm) && !tallNoBox();   // (the taller picture: the box at its own
-      g_tallBoxTop = -1;                                                         //  place there, fieldTallBoxPlace -- R5)
+      g_tallBoxOn = g_hostInteractive && fieldTallPresented(fm) && !tallNoBox();   // (the taller picture: the box at its own
+      tallBoxReset();                                                            //  place there, fieldTallBoxPlace -- R5)
       if (g_tallBoxOn) g_fillBoxOn = 0; }
     fillBoxArenaRows(fm->f.vm && fm->battlePhase ? CtSceneMem7E(fm->f.vm) : NULL, fillArena);
     memcpy(gBattleFxArenaRows, fillArena, CAMH);
@@ -8886,7 +8890,7 @@ int main(int argc, char** argv) {
     // that replace the buffer; op 0xFF's ramp (C0/3FC1) is still under the blank. The mod fillBottomLines (interactive
     // runs only) draws those lines. field_irq_blank.md.
     if (!fm->inWorld && (fm->seqId < 0 || !fm->seqOpen) && fm->ldrCur < 0 && fm->nameId < 0 && !fm->atbGate &&
-        !(g_hostInteractive && CtSettingsGet()->fillBottomLines) && !fieldTallOn(fm)) {
+        !(g_hostInteractive && CtSettingsGet()->fillBottomLines) && !fieldTallOn(fm) && !fieldTallBattle(fm)) {
       const uint8_t* ib = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
       if (!(ib && (ib[0x010F] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fm->fieldBlank = 1;
         for (int y = 211; y < CAMH; y++) CtMotFixRow(fm->mot, y); }
@@ -8979,7 +8983,7 @@ int main(int argc, char** argv) {
       }
       fieldTallBoxPlace(fm, (uint8_t*)shown, shownW, 0);   // (a box taken out of the view: its place, R5 -- before the settle)
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, fm->motBright);
-      if (fieldTallShown(fm) && shownW == hostWideW())   // (the field's own picture: its extra lines, a mod -- R2)
+      if (fieldTallPresented(fm) && shownW == hostWideW())   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
         g_tallNext = fieldTallRows(fm, shown, shownW);
       hostPresentMot(fm->pr, shown, shownW, fm->mot->valid); }
     // The overlay machine's end, in its own frame. The title's exit fade $7E:34C2 and every other entry's plain fade
@@ -16136,6 +16140,21 @@ static int fieldTallOn(const FieldMain* fm) {
 }
 // The field's taller picture is presented this frame (the frame's own picture: no gate warp, sequence, loader, naming or
 // ATB gate over it).
+// ...and a fight's (R6): the arena is the room's map, the fight's camera inside it; its HUD strip and message window are
+// boxes (R5's). CT_TALL_NOBATTLE (measurement): black bands, as before.
+static int tallNoBattle(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOBATTLE") ? 1 : 0; return v; }
+static int fieldTallBattle(const FieldMain* fm) {
+  return hostPicH() > CAMH && fm->battlePhase && !fm->battleTest && !fm->inWorld && !fm->gameOver && fm->f.vm &&
+         !fm->gwN && !(fm->seqId >= 0 && fm->seqOpen != 0) && !tallNoBattle();
+}
+static int fieldTallPresented(const FieldMain* fm) { return fieldTallShown(fm) || fieldTallBattle(fm); }
+static int fieldTallViewYOf(const FieldMain* fm, int H) {
+  return fieldTallViewY(&fm->f, H, fm->battlePhase ? fm->camy : fm->mot->camY);
+}
+static int fieldTallBright(const FieldMain* fm) {    // (the frame's brightness: a fight's is its $2100)
+  if (!fm->battlePhase) return fm->motBright;
+  return (fm->battleInidisp & 0x80) ? 0 : (fm->battleInidisp & 0x0F);
+}
 static int fieldTallShown(const FieldMain* fm) {
   return fieldTallOn(fm) && !fm->gwN && !(fm->seqId >= 0 && fm->seqOpen != 0) && fm->ldrCur < 0 && fm->nameId < 0 && !fm->atbGate;
 }
@@ -16151,28 +16170,32 @@ static int tallNoWorld(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL
 // so the frames between keep them) and over the extra lines (band 1: fieldTallRows), at the screen's middle, with the
 // frame's brightness. A frame whose taller picture is not shown puts the box back at its own lines.
 static void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
-  if (!g_tallBoxOn || g_tallBoxTop < 0 || !shown) return;
-  const int H = hostPicH(), top = g_tallBoxAt, h = g_tallBoxAtH, room = 211 - h;
-  const int tall = H > CAMH && fm->mot && fieldTallShown(fm) && w == hostWideW();
+  if (!g_tallBoxOn || !g_tallBoxN || !shown) return;
+  const int H = hostPicH();
+  const int tall = H > CAMH && fm->mot && fieldTallPresented(fm) && w == hostWideW();
   if (band && !tall) return;
-  int vy = 0, dy = 0;
-  if (tall) {
-    vy = fieldTallViewY(&fm->f, H, fm->mot->camY);
-    if (room > 0 && top >= 0) dy = ((H - 211) * top + room / 2) / room;
-    if (top + dy + h > H) dy = H - h - top;
-  }
-  const int xc = w > CAMW ? fm->wideXc : 0, bright = fm->motBright;
-  for (int y = g_tallBoxTop; y < g_tallBoxTop + g_tallBoxH && y < CAMH; y++) {
-    const int r = y + dy;                              // (its row in the taller picture; the view's is r - vy)
-    if (r < 0 || r >= (tall ? H : CAMH)) continue;
-    const int inView = r >= vy && r < vy + CAMH;
-    if (inView == band) continue;
-    uint8_t* o = band ? g_tallPic + (size_t)r * w * 3 : shown + (size_t)(r - vy) * w * 3;
-    for (int x = 0; x < CAMW; x++) {
-      if (!g_tallBoxM[y * CAMW + x]) continue;
-      const uint8_t* q = g_tallBoxPx + ((size_t)y * CAMW + x) * 3;
-      uint8_t* d = o + (size_t)(xc + x) * 3;
-      for (int c = 0; c < 3; c++) d[c] = (uint8_t)(bright >= 15 ? q[c] : bright <= 0 ? 0 : q[c] * bright / 15);
+  const int vy = tall ? fieldTallViewYOf(fm, H) : 0;
+  const int xc = w > CAMW ? (fm->battlePhase ? g_bwXc : fm->wideXc) : 0, bright = fieldTallBright(fm);
+  for (int k = 0; k < g_tallBoxN; k++) {
+    if (g_tallBoxTop[k] < 0) continue;
+    const int top = g_tallBoxAt[k], h = g_tallBoxAtH[k], room = 211 - h;
+    int dy = 0;
+    if (tall) {
+      if (room > 0 && top >= 0) dy = ((H - 211) * top + room / 2) / room;
+      if (top + dy + h > H) dy = H - h - top;
+    }
+    for (int y = g_tallBoxTop[k]; y < g_tallBoxTop[k] + g_tallBoxH[k] && y < CAMH; y++) {
+      const int r = y + dy;                            // (its row in the taller picture; the view's is r - vy)
+      if (r < 0 || r >= (tall ? H : CAMH)) continue;
+      const int inView = r >= vy && r < vy + CAMH;
+      if (inView == band) continue;
+      uint8_t* o = band ? g_tallPic + (size_t)r * w * 3 : shown + (size_t)(r - vy) * w * 3;
+      for (int x = 0; x < CAMW; x++) {
+        if (g_tallBoxM[y * CAMW + x] != k + 1) continue;
+        const uint8_t* q = g_tallBoxPx + ((size_t)y * CAMW + x) * 3;
+        uint8_t* d = o + (size_t)(xc + x) * 3;
+        for (int c = 0; c < 3; c++) d[c] = (uint8_t)(bright >= 15 ? q[c] : bright <= 0 ? 0 : q[c] * bright / 15);
+      }
     }
   }
 }
@@ -16331,12 +16354,19 @@ static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
   const size_t n = (size_t)w * H * 3;
   if (g_tallN < n) { free(g_tallPic); g_tallPic = (uint8_t*)malloc(n); g_tallN = g_tallPic ? n : 0; }
   if (!g_tallPic) return 0;
-  const int cx = fm->mot->camX, cy = fm->mot->camY;  // (the picture's column 0 and the view's row 0, in the map)
-  const int vy = fieldTallViewY(&fm->f, H, cy);
+  const int bt = fm->battlePhase;                    // (a fight, R6: its arena is the room's map at the fight's camera)
+  const int cx = bt ? fm->camx - (w > CAMW && w == g_bwW ? g_bwX : 0) : fm->mot->camX;   // (the picture's column 0 and
+  const int cy = bt ? fm->camy : fm->mot->camY;                                          //  the view's row 0, in the map)
+  const int vy = fieldTallViewYOf(fm, H);
   g_tallW = w; g_tallH = H; g_tallVy = vy;
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
-  const int bright = fm->motBright;
-  const int winOn = (g_bgWinOn || g_bg3WinOn) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
+  const int bright = fieldTallBright(fm);
+  const int winOn = !bt && (g_bgWinOn || g_bg3WinOn) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
+  int shk[2][2] = { { 0, 0 }, { 0, 0 } };            // (a fight's shake: the nearest arena row's scroll, each band its own)
+  if (bt && fm->arenaShift)
+    for (int side = 0; side < 2; side++)
+      for (int k = 0; k < CAMH; k++) { const int y = side ? CAMH - 1 - k : k;
+        if (arenaRow[y] == 3) { shk[side][0] = arenaD[y * 4]; shk[side][1] = arenaD[y * 4 + 1]; break; } }
   int wm0, wm1; fieldWideMask(&fm->f, w, &wm0, &wm1);
   const int wrapX = wm0 < -(1 << 29), wrapY = fm->f.my1 - fm->f.my0 > fm->f.H;
   const FieldWideExtPic* wext = w > CAMW ? fieldWideExtPic(&fm->f) : NULL;
@@ -16354,9 +16384,9 @@ static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
     memset(g_tallPal + (size_t)r * w, 0xFF, (size_t)w);
     memset(g_tallMap + (size_t)r * w, 0, (size_t)w);
     if (bright <= 0) { memset(o, 0, (size_t)w * 3); continue; }
-    const int uy = cy + r - vy, inY = wrapY || (uy >= fm->f.my0 && uy < fm->f.my1), ny = r < vy ? 0 : CAMH - 1;
+    const int sd = r > vy, uy = cy + r - vy + shk[sd][1], inY = wrapY || (uy >= fm->f.my0 && uy < fm->f.my1), ny = r < vy ? 0 : CAMH - 1;
     for (int x = 0; x < w; x++) {
-      const int ux = cx + x, inX = wrapX || (ux >= wm0 && ux < wm1);
+      const int ux = cx + x + shk[sd][0], inX = wrapX || (ux >= wm0 && ux < wm1);
       uint8_t* d = o + (size_t)x * 3;
       if (inX && inY) { const size_t bo = fieldBaseAt(&fm->f, ux, uy); g_tallMap[(size_t)r * w + x] = 1;
                         memcpy(d, (winOn && bgWinIn(x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }
@@ -16372,12 +16402,12 @@ static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
     }
   }
   static int noObj = -1; if (noObj < 0) noObj = getenv("CT_TALL_NOOBJ") ? 1 : 0;   // (measurement: the lines without them)
-  if (bright > 0 && !noObj) {                       // the objects over them (R3), before the brightness
+  if (bright > 0 && !noObj && !bt) {                // the objects over them (R3), before the brightness (a fight's: not yet)
     fieldTallSprites(fm, w, vy, 0, vy);
     fieldTallSprites(fm, w, vy, vy + CAMH, H - vy - CAMH);
   }
   int cvW = 0, cvH = 0; const uint8_t* cvs = fieldColPassOn() ? CtFieldSceneCoverage(fm->f.sd, &cvW, &cvH) : NULL;
-  if (cvs && cvW > 0 && cvH > 0 && bright > 0 && !tallNoFx()) {   // the colour math, a line at a time on its nearest
+  if (cvs && cvW > 0 && cvH > 0 && bright > 0 && !tallNoFx() && !bt) {   // the colour math, a line at a time on its nearest
                                                     //   line's window, on the map's pixels and the objects over them
     const int16_t l0 = g_colWinL[0], r0 = g_colWinR[0]; const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn, fw0 = g_fw;
     g_objSubOn = 0; g_bgWinLayOn = 0; g_fw = w;

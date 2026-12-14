@@ -11,6 +11,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Options
+- "The display's" widescreen draws the fights' extra lines: the arena goes on above and below the view, and the HUD strip
+  and the message window stand in proportion of the taller picture (ROADMAP X13 R6).
 - "The display's" widescreen draws the world map's extra lines: the map goes on above and below the view, and the era
   placard keeps its place at the picture's bottom left (ROADMAP X13 R6).
 - "The display's" widescreen places the dialogue boxes in proportion of the taller picture: the top window near its top,

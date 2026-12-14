@@ -237,29 +237,35 @@ int fillBoxDyOf(int top, int h) {
   int dy = (extra * top + room / 2) / room;
   return dy > extra ? extra : dy;
 }
-// ...and in a fight the lines a lowered box leaves -- the top `dy` of its own band, which the SNES never shows as the arena
+// ...and in a fight the lines a lowered box leaves -- the top `dy` of its own band (the whole band when the taller
+// picture takes the box out, g_tallBoxOn), which the SNES never shows as the arena
 // -- show the arena, so they take the arena's shake and its effects as the nearest arena line has them (as the widescreen's
 // sides of the band do): rows[y] = 1 for those lines, both boxes' sides (the HUD's and the message window's, $CA22).
 void fillBoxArenaRows(const uint8_t* mem, uint8_t* rows) {
   memset(rows, 0, CAMH);
-  if (!g_fillBoxOn || !mem) return;
+  if ((!g_fillBoxOn && !g_tallBoxOn) || !mem) return;
   const int bottom = battleWindowsBottom(mem);
   const int top[2] = { bottom ? CT_BHUD_Y0 : CT_BHUD_Y0_TOP, bottom ? CT_BRESULT_Y_TOP : CT_BRESULT_Y_BOTTOM };
   const int h[2] = { CT_BHUD_H, CT_BRESULT_H };
-  for (int k = 0; k < 2; k++)
-    for (int y = top[k], dy = fillBoxDyOf(top[k], h[k]); y < top[k] + dy && y < CAMH; y++) rows[y] = 1;
+  for (int k = 0; k < 2; k++)                      // (the taller picture's, R6: the boxes leave their whole bands)
+    for (int y = top[k], dy = g_tallBoxOn ? h[k] : fillBoxDyOf(top[k], h[k]); y < top[k] + dy && y < CAMH; y++) rows[y] = 1;
 }
-// "The display's" taller picture (a mod, X13 R5; g_tallBoxOn set per frame by the compose): a screen-fixed box is not
-// drawn into the view but taken out of it -- drawn at its own lines over the view, its pixels (those it changed) kept in
-// g_tallBoxPx / g_tallBoxM and the view's lines put back -- and placed in proportion of the taller picture where it is
-// presented (fieldTallBoxPlace). fillBoxBegin then answers -1 and fillBoxEnd takes the box out.
+// "The display's" taller picture (a mod, X13 R5; g_tallBoxOn set per frame by the compose, which also empties the list,
+// tallBoxReset): a screen-fixed box is not drawn into the view but taken out of it -- drawn at its own lines over the view,
+// its pixels kept in g_tallBoxPx (g_tallBoxM: its number, 1..) and the view's lines put back -- and placed in proportion
+// of the taller picture where it is presented (fieldTallBoxPlace). fillBoxBegin then answers -1 and fillBoxEnd takes
+// the box out. A frame holds several (a fight's HUD strip and its message window).
 int g_tallBoxOn;
-int g_tallBoxTop = -1, g_tallBoxH, g_tallBoxAt, g_tallBoxAtH;   // (the rows it drew; the box's own place, top and height)
+int g_tallBoxN, g_tallBoxTop[CT_TALL_BOXES], g_tallBoxH[CT_TALL_BOXES], g_tallBoxAt[CT_TALL_BOXES], g_tallBoxAtH[CT_TALL_BOXES];
 uint8_t g_tallBoxPx[CAMW * CAMH * 3], g_tallBoxM[CAMW * CAMH];
+void tallBoxReset(void) { g_tallBoxN = 0; memset(g_tallBoxM, 0, sizeof g_tallBoxM); }
 int fillBoxBegin(uint8_t* fb, int top, int h) {
   const int row = CAMW * 3;
-  if (g_tallBoxOn) { memcpy(g_fillBoxSave, fb, (size_t)row * CAMH); memset(g_tallBoxM, 0, sizeof g_tallBoxM);
-                    g_tallBoxAt = top; g_tallBoxAtH = h; return -1; }
+  if (g_tallBoxOn && g_tallBoxN < CT_TALL_BOXES) {
+    memcpy(g_fillBoxSave, fb, (size_t)row * CAMH);
+    g_tallBoxAt[g_tallBoxN] = top; g_tallBoxAtH[g_tallBoxN] = h; g_tallBoxTop[g_tallBoxN] = -1; g_tallBoxH[g_tallBoxN] = 0;
+    return -1;
+  }
   int dy = fillBoxDyOf(top, h);
   if (dy <= 0) return 0;
   memcpy(g_fillBoxSave, fb, (size_t)row * CAMH);
@@ -270,18 +276,22 @@ int fillBoxBegin(uint8_t* fb, int top, int h) {
 void fillBoxEnd(uint8_t* fb, int dy) {
   const int row = CAMW * 3;
   if (dy == -1) {                                  // (the taller picture's box: out of the view, kept for its own place)
-    int y0 = CAMH, y1 = -1;                        // (the window's band rows, whole: drawCtWindow marked them -- a box
-    for (int y = 0; y < CAMH; y++) {               //  pixel equal to the world under it is still the box's; elsewhere
-      uint8_t* f = fb + (size_t)y * row; const uint8_t* s = g_fillBoxSave + (size_t)y * row;   //  what it changed)
-      const int band = g_tallBoxM[y * CAMW] == 2;
+    const int k = g_tallBoxN, at = g_tallBoxAt[k], ah = g_tallBoxAtH[k];
+    int y0 = CAMH, y1 = -1;                        // (its band's rows, whole: drawCtWindow marked them, and the rows a
+    for (int y = 0; y < CAMH; y++) {               //  fight's box drew, g_bBoxRow -- a box pixel equal to the world under
+      uint8_t* f = fb + (size_t)y * row; const uint8_t* s = g_fillBoxSave + (size_t)y * row;   //  it is still the box's;
+      const int band = g_tallBoxM[y * CAMW] == 0x80 || (g_bBoxRow[y] && y >= at && y < at + ah);   // elsewhere what it changed)
+      if (g_tallBoxM[y * CAMW] == 0x80) g_tallBoxM[y * CAMW] = 0;
       if (!band && !memcmp(f, s, (size_t)row)) continue;
       for (int x = 0; x < CAMW; x++)
-        if (band || memcmp(f + x * 3, s + x * 3, 3)) { g_tallBoxM[y * CAMW + x] = 1; memcpy(g_tallBoxPx + ((size_t)y * CAMW + x) * 3, f + x * 3, 3); }
+        if (band || memcmp(f + x * 3, s + x * 3, 3)) { g_tallBoxM[y * CAMW + x] = (uint8_t)(k + 1); memcpy(g_tallBoxPx + ((size_t)y * CAMW + x) * 3, f + x * 3, 3); }
       memcpy(f, s, (size_t)row);
+      if (band) g_bBoxRow[y] = 0;                  // (the line is the world's again)
       if (y < y0) y0 = y;
       y1 = y;
     }
-    g_tallBoxTop = y1 < 0 ? -1 : y0; g_tallBoxH = y1 < 0 ? 0 : y1 + 1 - y0;
+    g_tallBoxTop[k] = y1 < 0 ? -1 : y0; g_tallBoxH[k] = y1 < 0 ? 0 : y1 + 1 - y0;
+    g_tallBoxN++;
     return;
   }
   if (dy <= 0) return;
@@ -293,7 +303,7 @@ void drawCtWindow(uint8_t* fb, int top, int h) {
   int mid = top + h / 2;
   int y0c = mid - tbAnimBand, y1c = mid + tbAnimBand;
   for (int y = top; y < top + h && y + g_fillBoxDy < CAMH; y++)                  // (the box is screen-fixed: the rows
-    if (g_tallBoxOn) { if (y >= 0 && y >= y0c && y < y1c) g_tallBoxM[y * CAMW] = 2; }   //  its opening band draws; the
+    if (g_tallBoxOn) { if (y >= 0 && y >= y0c && y < y1c) g_tallBoxM[y * CAMW] = 0x80; }   //  its opening band draws; the
     else if (y >= 0 && y >= y0c && y < y1c)                                      //  taller picture's box: fillBoxEnd)                                           //  its opening band draws)
       memset(g_motBuf[g_motIdx].own + (y + g_fillBoxDy) * g_motBuf[g_motIdx].w + g_motViewX, CT_MOT_FIXED, CAMW);
   if (h == TB_H && drawCtWindowPpu(fb, top, y0c, y1c)) return;     // the field box: the PPU's own picture
