@@ -64236,7 +64236,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the Lavos Core's face cell and the era background's rows above the staged view are the cartridge's",
-      "notes": "TWO THINGS ON ONE PICTURE of the end's fight (playthrough leg 159, loc 1DF, f76200: pose 2B, BG2's record at -1 on the top line; the cartridge's clock; 496 px with neither rule, 240 with the face alone). (1) A SHEET MAY HOLD 0x800 TILES: the gather's source is `(w & 7FF) << 5` (C1/1D4A); the Core's sheet is 0x2E7 tiles and its face cell takes tiles 2DF-2E6 in poses 2B / 2C; the port's per-slot sheet buffer held 0x200 tiles and the face was a 16x16 hole (256 px). (2) THE TILEMAP'S CELLS PAST THE SCREEN'S EDGE: BG2's line records wave by -2..2 against a staged (0,0), so the picture's top rows are tilemap rows 254-255 -- the era background a program shipped to $6800 -- and the port laid the tilemap's own cells over the map inside the screen's window only (496 px at -2). The overlay keeps the cells as far past the screen as the frame's own line records move a layer (scene.c RingOv mx / my, field.c ringMargin). disasm/notes/battle_enemy_cells.md, field_bg_tilemap.md. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit.",
+      "notes": "TWO THINGS ON ONE PICTURE of the end's fight (playthrough leg 159, loc 1DF, f76200: pose 2B, BG2's record at -1 on the top line; the cartridge's clock; 496 px with neither rule, 240 with the face alone). (1) A SHEET MAY HOLD 0x800 TILES: the gather's source is `(w & 7FF) << 5` (C1/1D4A); the Core's sheet is 0x2E7 tiles and its face cell takes tiles 2DF-2E6 in poses 2B / 2C; the port's per-slot sheet buffer held 0x200 tiles and the face was a 16x16 hole (256 px). (2) THE TILEMAP'S CELLS PAST THE SCREEN'S EDGE: BG2's line records wave by -2..2 against a staged (0,0), so the picture's top rows are tilemap rows 254-255 -- the era background a program shipped to $6800 -- and the port laid the tilemap's own cells over the map inside the screen's window only (496 px at -2). The overlay keeps the cells as far past the screen as the frame's own line records move a layer (scene.c RingOv mx / my, field.c ringMargin). disasm/notes/battle_enemy_cells.md, field_bg_tilemap.md. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit. (3) A 32-COLUMN TILEMAP: the fight's channel 0 ships BG2SC $68 here (`$BC85-$BC88` = 61 68 71 00; CD/0CA1-0CBF, `$2A21` bit 0), so BG2 wraps every 256 px and the wave's edge columns are its own columns 31 / 0 -- not the hidden half a 64-wide BG2 shows (GATO's room, $69: battle-dual-edges). The ring reads the sizes (field_frameloop.c ringSize, scene.c ringNarrow / ring_cell_screens); 71 px at x 0-1 / 254-255 without them.",
       "mutations": [
         {
           "file": "src/battle_draw.c",
@@ -64249,6 +64249,12 @@
           "find": "      if (CtFieldSceneSetRing(f.sd, g_fieldVram, g_ringKnown, rb, rs, camx, camy, ringOn, ringMargin)) {",
           "replace": "      if (CtFieldSceneSetRing(f.sd, g_fieldVram, g_ringKnown, rb, rs, camx, camy, ringOn, 0 * ringMargin)) { /* MUT */",
           "why": "a line its record moves shows the tilemap's cells past the staged view"
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "    for (int L = 0; L < 3; L++) ringSize[L] = bm[0xBC85 + L] & 0x03;",
+          "replace": "    (void)bm;   /* MUT: every layer 64x32 in a fight */",
+          "why": "with BG2 taken as 64 columns wide the wave's edge columns show the tilemap's hidden half, not its own wrap (71 px at x 0-1 / 254-255)"
         }
       ]
     },
