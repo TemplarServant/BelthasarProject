@@ -73,6 +73,7 @@ macOS integration's interface).
 | `harness_seq.c` | The sequence stages' harness (the native stages and the translations against the oracle). |
 | `harness_ow.c` | The overworld's probes and checks (`--owwatch` ... `--owprobe`). |
 | `harness_fieldcheck.c` | The field's player, collision and mover checks (`--checkjoy` ... `--checksort`), frame by frame against the oracle. |
+| `harness_probe.c` | The agent-facing oracle probes (`--read`, `--monitor`, `--followscene`, `--followvm`, `--teleport`, `--lifetrace`, `--callrom`, `--loadcost`) and their WRAM watch helpers. Linked into `ct_oracle` too, which dispatches `--peek` / `--monitor`. |
 | `harness_drive.c` | Timed pad scripts that drive the oracle from power-on (for example, to Crono's bedroom). |
 | `ct_cpu_infra.c` | The comparison core: loads the ROM into the oracle (`CtOracleCreate`), snapshots, verification, micro-execution of single routines. |
 | `ct_lake_state.c` | The `CTLS` savestate container (magic, length, CRC-32) around LakeSnes's state stream. |
