@@ -10258,6 +10258,54 @@
       ]
     },
     {
+      "name": "field-newgame-char-sheets-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/charbase_cmp.py"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "build/recipes/bedroom.state",
+        "build/recipes/attract_boot.state",
+        "tools/charbase_cmp.py"
+      ],
+      "env": {},
+      "expect": [
+        "charbase: wipe (port f291, cartridge f340) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
+        "charbase: shell (port f420, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
+        "charbase: bypass (CT_NAMEAS, port f420, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
+        "charbase: seed (scene 2 loaded directly, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT"
+      ],
+      "pin": [
+        "^charbase: "
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "2026-12-14: the sheets $2600-287F, 640/640 bytes in all four cases.",
+      "notes": "ROADMAP D7 (#41): ct_charbase.h is ROM $CC:0000 as the ROM has it (tools/gen/ct_charbase.py, no oracle run), the derived block +0x36..+0x40 at 0xFF for chars 0-6. The cartridge from power-on on a blank cart (attract_boot, the title's B at f239): C2/956E's wipe at f21 and at C2/8000's short circuit f322 (C2/8048) leaves the block at 0xFF; the ATB/naming shell's open recomputes it at f372-f374 (C2/8139 -> C2/9875 -> C2/99B2 -> C2/9137 / C2/916E; --monitor --writer: C2:9160, then $0D38 by C2:8163). Graded on the whole 0x280 bytes: the port's natural boot 10 frames after its wipe against the cartridge's f340 (the 0xFF window); past the naming shell's open against the cartridge at the bedroom (recipe bedroom; nothing else writes $2600 between); the same with CT_NAMEAS, whose bypass now leaves the open's sheets; and a direct scene load, whose seed (field_load.c) runs the C2/99B2 pass on the ROM records. It replaces the baked block the generator took from the oracle's gato_wait.",
+      "mutations": [
+        {
+          "file": "src/field_load.c",
+          "find": "        CtMenuRecalcDerived(sh, d);\n        memcpy(sh + 0x36, d, 11);",
+          "replace": "        CtMenuRecalcDerived(sh, d); /* MUT: the seed skips C2/99B2's store */",
+          "why": "a direct scene load keeps the ROM's 0xFF derived blocks: the seed case no longer meets the cartridge's sheets"
+        },
+        {
+          "file": "src/field.c",
+          "find": "          CtMenuOpenSheets(n7);                                       // cleanup and the seven sheets' derived blocks",
+          "replace": "          /* MUT: the bypass skips the shell's open */",
+          "why": "CT_NAMEAS's bypass leaves the 0xFF blocks: the bypass case no longer meets the cartridge's sheets"
+        },
+        {
+          "file": "src/menu.c",
+          "find": "  if (charBase && charBaseLen >= 0x280) memcpy(wram + 0x2600, charBase, 0x280);   // 9583-958C",
+          "replace": "  if (charBase && charBaseLen >= 0x280) { memcpy(wram + 0x2600, charBase, 0x280); for (int c = 0; c < 7; c++) CtMenuEquipWriteBack(wram, c); } /* MUT: the wipe recomputes */",
+          "why": "the wipe recomputes the derived blocks itself (the baked table's picture): the wipe case no longer meets the cartridge's 0xFF window"
+        }
+      ]
+    },
+    {
       "name": "battle-animeng-gather-idle-strike-and-stances-vs-cartridge",
       "argv": [
         "python",

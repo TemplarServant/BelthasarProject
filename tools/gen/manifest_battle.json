@@ -4,8 +4,7 @@
     {
       "out": ["src/data/ct_charbase.h"],
       "cmd": ["tools/gen/ct_charbase.py"],
-      "recipes": ["gato_wait"],
-      "status": "power-on"
+      "status": "rom"
     },
     {
       "out": ["src/data/atbsel.h"],

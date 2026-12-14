@@ -410,12 +410,20 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   f->vm = raw ? CtSceneCreateIn(fieldWram(), raw, (int)rl, gmem, scene) : NULL;
   if (g_fieldAudio) CtAudioSetEngineMode(g_fieldAudio, 0);
   // Character-sheet init ($7E2600): the ROM seeds the 8 records once at new game (C2/956E: `MVN $7E,$CC` of $CC:0000..
-  // 0280) and a location load does not touch them. The source is the baked ctCharBase table
-  // (tools/_gen_charbase.py). wram_lifetime.md, "Source notes".
+  // 0280) and a location load does not touch them. The source is ctCharBase, $CC:0000 as the ROM has it
+  // (tools/gen/ct_charbase.py). wram_lifetime.md, "Source notes". The ROM's records leave the derived block
+  // +0x36..+0x40 at 0xFF for chars 0-6; on the cartridge the menu shell's open recomputes it before any field
+  // (C2/8139 -> C2/9875 -> C2/99B2, f372-f374 after the power-on wipe), so this seed, which stands for the new game
+  // a direct scene load skips, runs the same pass: C2/99B2's C2/9137 (C2/916E) on each of the seven sheets.
   if (f->vm) {
     uint8_t* s7 = CtSceneMem7E(f->vm);
     if (!g_sheetSeeded) {                                      // first load this session: seed the new-game base
       memcpy(s7 + 0x2600, ctCharBase, sizeof ctCharBase);
+      for (int c = 0; c < 7; c++) {                            // C2/99B2: C2/9137 -> C2/916E, the derived block
+        uint8_t* sh = s7 + 0x2600 + c * 0x50, d[11];
+        CtMenuRecalcDerived(sh, d);
+        memcpy(sh + 0x36, d, 11);                              // +36..3C stats, +3D ATK, +3E DEF, +3F/+40 max HP
+      }
       // ...and the config defaults, next to C2/956E in the same new-game init: C2/95D4..C2/960A MVNs 12 bytes from
       // C2/FCA6 -> $2990..$299B (the three packed config bytes plus the live button map) and 9 from C2/FCA9 ->
       // $0408..$0410 (the custom map). Once only for the same reason: every other way into a field map is a save load,
