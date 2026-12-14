@@ -90,7 +90,8 @@
 #include "field_modes.h"
 #include "field_treasure.h"
 #include "field_window.h"
-#include "field_sfx.h"       // the field's, the naming's and the menu's sound posts (moved out of field.c, D8)    // the iris window (moved out of field.c, D8)  // the location's treasure chests (moved out of field.c, D8)
+#include "field_sfx.h"
+#include "field_caption.h"   // the caption plane (moved out of field.c, D8)       // the field's, the naming's and the menu's sound posts (moved out of field.c, D8)    // the iris window (moved out of field.c, D8)  // the location's treasure chests (moved out of field.c, D8)
 #include "crash_report.h"
 
 
@@ -2556,7 +2557,7 @@ static void fieldLockInit(const char* statePath) {
 // .vram, 64 KB, or the oracle state (CTLS)>: the seed's VRAM into the field's VRAM image, read only while the OAM
 // renderer is on; a state's VRAM is its payload's 0x10000 bytes at 131537. No word is marked known (g_ringKnown).
 // --loadwram and --battletest call it. disasm/notes/oam.md.
-static uint8_t g_ringKnown[0x1800];                       // (defined below with its story)
+uint8_t g_ringKnown[0x1800];                       // (defined below with its story)
 static int g_seedVramKnown;                               // (CT_SEED_VRAM_KNOWN, below)
 static int fieldSeedVramFromEnv(const char* tag) {
   const char* vp = fieldOamRenderOn() ? getenv("CT_SEED_VRAM") : NULL;
@@ -2922,7 +2923,7 @@ static int fieldSoundPostBattleRule(void* ctx, uint8_t* mem7E, int nmiLine, int 
 static void fieldSoundFrameSpc(void* ctx) { CtAudioFrame((CtAudio*)ctx); }   // a headless fight's frame of SPC (the rule)
 // The event VM's sink: the same JSL, priced (the loader clock's frames crossed and return line), so the VM loses the
 // frames a synchronous song upload costs the ROM (song_load_freeze.md section 6).
-static int g_sndTraceFrame = 0;   // CT_SNDTRACE: the field loop's frame, stamped on every post below
+int g_sndTraceFrame = 0;   // CT_SNDTRACE: the field loop's frame, stamped on every post below
 static int g_loadSpcLead = 0;   // this iteration loads a location: its sound posts run before the SPC's slice (below)
 static int g_titleOpenSpc = 0;     // this iteration opens the title (`FF 02`): its sound posts come before the frame's slice
 static int g_dfRebootLoad = 0;     // op 0xDF / 0xE1 rebooted this iteration (C0/3B71's spin saw the vblank): the load follows
@@ -3507,7 +3508,7 @@ static void fieldRingMenuExchChars(const uint8_t* s7, int ok) {
 // A door / chest handler writes its block to VRAM itself (C0/0D78..1454, C0/1705), words the port's image does not
 // take: BG1's cells of those metatiles are no longer known (the picture there is the map's). A chip stands at the
 // tilemap's origin ($1D99 / $1D9A) plus its distance from the window's first ($1D0A / $1D0E), C0/7F9A.
-static void fieldVramSink(int word, const uint8_t* src, int bytes);
+// (fieldVramSink: field_caption.h)
 // The chest handler's half, C0/16E5-1701: the lid's family into $0161 (0 = $FE, 1 = $E0) and the WRAM map's cell
 // $7E:3000,X bumped (the edge streamer builds from it). Returns the family, -1 for a cell that is no lid (16FE BRA
 // ->1770: no request). The four tilemap words (C0/1705-1767) and the IRQ arm C0/EFD6: field_treasure_chests.md.
@@ -3640,92 +3641,6 @@ static int menuExchBusy(void) {
 // The field's VRAM image: what C0/0960 / 6D2F / 6DCF upload and C0/09DD's assembly at $7E:B000, kept for the stages
 // that inherit the PPU (entry 3). sequence_table.md 11.11 and "Source notes".
 static int g_fieldVramFillPending = 0;
-// ---- Caption plane (disasm/notes/field_caption_plane.md) ----
-// The endings' staff roll writes BG3 through WRAM (ops 0x2A/0x2B: C0/274D, $7E:C800; op 0x32: C0/278F, $7E:D800,
-// uploaded by C0/EC77 at $0BE5; op 0x29: the font at $5000). From the first such upload the bake leaves BG3 out and
-// the compose draws it from this image (fieldBg3PlaneRow), until a build from the map replaces it.
-uint8_t g_fieldCgram[0x200];   // (defined below with its story: what C0/712E last uploaded)
-static int g_bg3Plane = 0;
-static void fieldVramSink(int word, const uint8_t* src, int bytes) {
-  if (getenv("CT_CAPTIONTRACE")) printf("caption: f%d DMA VRAM $%04X <- %d bytes\n", g_sndTraceFrame, word & 0xFFFF, bytes);
-  { static int vlo = -2, vhi = 0; if (vlo == -2) { const char* e = getenv("CT_VRAMSINKTRACE"); vlo = -1;   // probe: lo-hi (hex words)
-      if (e && sscanf(e, "%x-%x", &vlo, &vhi) != 2) vlo = -1; }
-    if (vlo >= 0 && (word & 0x7FFF) <= vhi && (word & 0x7FFF) + bytes / 2 > vlo)
-      fprintf(stderr, "vramsink: f%d VRAM $%04X <- %d bytes (%02X %02X ..)\n", g_sndTraceFrame, word & 0x7FFF, bytes, src[0], src[1]); }
-  for (int i = 0; i < bytes / 2; i++) {
-    int a = (word + i) & 0x7FFF;
-    g_fieldVram[a] = (uint16_t)(src[2 * i] | (src[2 * i + 1] << 8));
-    if (a >= 0x6000 && a < 0x7800) g_ringKnown[a - 0x6000] = (uint8_t)(g_ctVramMapDma != 2);   // (2: a column's leftover words)
-  }
-  fieldLowKnown(word, bytes / 2, 1);
-  const uint8_t* s = CtWramSys(fieldWram());
-  int map3 = s ? ((s[0x1D80] | (s[0x1D81] << 8)) & 0x7C00) : 0x7000;   // BG3's tilemap: $1D80 (C0/0A7F `LDX #7000`)
-  int lo = word & 0x7FFF, hi = lo + bytes / 2;
-  if (!g_ctVramMapDma && lo < map3 + 0x800 && hi > map3) g_bg3Plane = 1;   // two 32x32 halves (BG3SC size 1 or 2): words
-                                                                         //   that are not the map's (the streamer's are)
-}
-// One screen row of BG3 from the VRAM image, priority `pr` (0 / 1), into `fb` row y at BG3 line `line` and scroll `hofs`:
-// BG3SC = channel 0's byte $7F:14F2 (FD/C124: $1D81 | $1D86), 2bpp characters at $5000 (FD/C0E8 `LDA #05 / STA $210C`), the colours
-// from the CGRAM image (palette p = CGRAM 4p..4p+3). `cov` (NULL = every pixel) limits it to the bake's backdrop.
-static void fieldBg3PlaneRow(uint8_t* fb, int y, int line, int hofs, int pr, const uint8_t* s,
-                             const uint8_t* covRow, int covW, int covX0) {
-  int sc = CtVmHdmaAhead(s, 0x14F2), base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;   // $7F:14F2 (FD/C13F)
-  int ty = (line >> 3) & (high ? 63 : 31), fine = line & 7;
-  for (int x = g_fx; x < g_fx + CAMW && x < g_fw; x++) {   // (the view's columns: the plane is 256 wide and wraps)
-    if (covRow) { int cx = (covX0 + x) % covW; if (cx < 0) cx += covW; if (covRow[cx]) continue; }
-    int bx = hofs + x, tx = (bx >> 3) & (wide ? 63 : 31);
-    int a = base + (ty & 31) * 32 + (tx & 31);
-    if (tx >= 32) a += 0x400;
-    if (ty >= 32) a += wide ? 0x800 : 0x400;
-    uint16_t w = g_fieldVram[a & 0x7FFF];
-    if (((w >> 13) & 1) != pr) continue;
-    int fy = (w & 0x8000) ? 7 - fine : fine, px = bx & 7, bit = (w & 0x4000) ? px : 7 - px;
-    uint16_t pl = g_fieldVram[(0x5000 + (w & 0x3FF) * 8 + fy) & 0x7FFF];
-    int v = ((pl >> bit) & 1) | (((pl >> (8 + bit)) & 1) << 1);
-    if (!v) continue;
-    int ci = ((w >> 10) & 7) * 4 + v;
-    uint16_t c = (uint16_t)(g_fieldCgram[ci * 2] | (g_fieldCgram[ci * 2 + 1] << 8));
-    uint8_t* d = fb + ((size_t)y * g_fw + x) * 3;
-    int r5 = c & 31, g5 = (c >> 5) & 31, b5 = (c >> 10) & 31;
-    d[0] = (uint8_t)((r5 << 3) | (r5 >> 2)); d[1] = (uint8_t)((g5 << 3) | (g5 >> 2)); d[2] = (uint8_t)((b5 << 3) | (b5 >> 2));
-    CtMotTag(g_mot, x, y, pr ? CT_MOT_CAPF : CT_MOT_CAPB);
-  }
-}
-// The caption plane's whole picture for the native frames between (fieldnative.h CtFieldNativeFx): one period of its map,
-// each priority apart -- fieldBg3PlaneRow's sample at every pixel.
-static void fieldCaptionPlaneImage(const uint8_t* s, CtFieldNativeFx* fx) {
-  int sc = CtVmHdmaAhead(s, 0x14F2), base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;
-  int W = wide ? 512 : 256, H = high ? 512 : 256;
-  if (fx->capW != W || fx->capH != H || !fx->capRgb[0]) {
-    for (int p = 0; p < 2; p++) { free(fx->capRgb[p]); free(fx->capOpq[p]);
-      fx->capRgb[p] = (uint8_t*)malloc((size_t)W * H * 3); fx->capOpq[p] = (uint8_t*)malloc((size_t)W * H); }
-    fx->capW = W; fx->capH = H;
-  }
-  if (!fx->capRgb[0] || !fx->capRgb[1] || !fx->capOpq[0] || !fx->capOpq[1]) { fx->capOn = 0; return; }
-  memset(fx->capOpq[0], 0, (size_t)W * H); memset(fx->capOpq[1], 0, (size_t)W * H);
-  for (int line = 0; line < H; line++) {
-    int ty = (line >> 3) & (high ? 63 : 31), fine = line & 7;
-    for (int bx = 0; bx < W; bx++) {
-      int tx = (bx >> 3) & (wide ? 63 : 31);
-      int a = base + (ty & 31) * 32 + (tx & 31);
-      if (tx >= 32) a += 0x400;
-      if (ty >= 32) a += wide ? 0x800 : 0x400;
-      uint16_t w = g_fieldVram[a & 0x7FFF];
-      int pr = (w >> 13) & 1;
-      int fy = (w & 0x8000) ? 7 - fine : fine, px = bx & 7, bit = (w & 0x4000) ? px : 7 - px;
-      uint16_t pl = g_fieldVram[(0x5000 + (w & 0x3FF) * 8 + fy) & 0x7FFF];
-      int v = ((pl >> bit) & 1) | (((pl >> (8 + bit)) & 1) << 1);
-      if (!v) continue;
-      int ci = ((w >> 10) & 7) * 4 + v;
-      uint16_t c = (uint16_t)(g_fieldCgram[ci * 2] | (g_fieldCgram[ci * 2 + 1] << 8));
-      size_t o = (size_t)line * W + bx;
-      int r5 = c & 31, g5 = (c >> 5) & 31, b5 = (c >> 10) & 31;
-      fx->capRgb[pr][o * 3] = (uint8_t)((r5 << 3) | (r5 >> 2)); fx->capRgb[pr][o * 3 + 1] = (uint8_t)((g5 << 3) | (g5 >> 2));
-      fx->capRgb[pr][o * 3 + 2] = (uint8_t)((b5 << 3) | (b5 >> 2));
-      fx->capOpq[pr][o] = 1;
-    }
-  }
-}
 // The CGRAM the field shows: what C0/712E last DMA'd from the live page $7E:2200 ($200 bytes, BG rows then OBJ rows).
 // The field NMI runs it on every frame but one a style tilemap takes (ct_vm.c CtFieldNmiTilemapArm: `EAD1 LDA $46 /
 // BNE` -> `BRL EC15`), so the picture reads this image, not the page: during C0/179A's hold FD/E39C keeps stepping the
