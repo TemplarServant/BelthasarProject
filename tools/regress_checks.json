@@ -52702,7 +52702,9 @@
         "playthrough: 155e_fort_traps SAME -- locs 0B8 0B3 0B4 | story D5 | party 010005 | gold 36504 | hp 895 (1) | ctrl 6 | end picture 0 px at port -2",
         "playthrough: 155f_fort_last_stand SAME -- locs 0B4 | story D5 | party 010005 | gold 39504 | hp 939 (2) | ctrl 2 | end picture 0 px at port +0",
         "playthrough: 155g_fort_ozzies_end SAME -- locs 0B4 0B5 0B4 0B5 | story D5 | party 010005 | gold 39504 | hp 861 (2) | ctrl 5 | end picture 0 px at port +0",
-        "playthrough: 149/177 legs SAME"
+        "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 151/179 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -52908,7 +52910,9 @@
         "playthrough: 155e_fort_traps SAME -- locs 0B8 0B3 0B4 | story D5 | party 010005 | gold 36504 | hp 895 (1) | ctrl 6 | end picture 0 px at port -2",
         "playthrough: 155f_fort_last_stand SAME -- locs 0B4 | story D5 | party 010005 | gold 39504 | hp 939 (2) | ctrl 2 | end picture 0 px at port +0",
         "playthrough: 155g_fort_ozzies_end SAME -- locs 0B4 0B5 0B4 0B5 | story D5 | party 010005 | gold 39504 | hp 861 (2) | ctrl 5 | end picture 0 px at port +0",
-        "playthrough: 177/177 legs SAME"
+        "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 179/179 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -53832,6 +53836,43 @@
           "find": "  ram[0x0100] = (uint8_t)dest; ram[0x0101] = (uint8_t)(dest >> 8);",
           "replace": "  /* MUT: the entrance stores no destination */",
           "why": "the world's entrance stores no destination: 155b never reaches 0B1"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-side-quest-fiona-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137f_sapling_planted,137g_fiona_marco_sunken_desert"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 2/2 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137[fg]_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 4800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-13: SAME on the first compare, on the port's own clock and on the cartridge's (--clock): every chain on the same frames, the end picture 0 px.",
+      "notes": "ROADMAP G1, the second side quest a leg enters: Fiona's Forest. 137f, a branch of leg 137: the Epoch to 12000 B.C., the Last Village, the Commons 1A8, and the woman with the Guru of Time's sapling (obj25, there from story D2): \"Plant it, with hope.\" sets $7F00F7 bit 1 (`65 01 F7`). 137g, from 137f's end: the Epoch's gauge on the world map to 600 A.D., Robo for Ayla, Fiona's Villa where Marco is home (her talk branches on that bit), and the Sunken Desert's world entrance, OFF until the bit is set, entered from (360,712). The ledger, 'Side quests: Fiona's Forest', holds the derivation. Graded as every leg.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x04) ram[0x0282] |= 0x03;",
+          "replace": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x40) ram[0x0282] |= 0x03;",
+          "why": "C2/375F tests bit 2 of the two map tiles above the lead: with another bit the scanner never looks at the cell, A on the Commons' and the desert's cells enters nothing and the location chains differ"
         }
       ]
     },

@@ -774,6 +774,36 @@ done was not looked for.
 
 Not played: 0B3's and 0B4's chests, and every other side quest.
 
+## Side quests: Fiona's Forest (2026-12-13)
+
+What opens it, read from the ROM (not from a guide). Fiona's talk (09E obj8 fn1) branches on `$7F00F7` bit 1 (op `16 F7
+02 06`; C0/63E6 reads `$7F0000 + index`, bit 7 of the mode byte would add $100): clear, she says string 102 or 103 (the
+trees, no Marco); set, Marco is home and string 106 plays once (`$7F01AD` bit 7), 104/105 after. The same bit hides
+an object in the Zeal Palace (191 obj11) and gates C2/7BC4 (`C2Scene_TestUnk7F00F7Bit1`). Its only writer is the
+woman with the Guru of Time's sapling, 1A8 (the Commons) obj25 -- `C0 B6 06` the choice box (string 182), `1A 02 08`
+"Plant it, with hope." -> string 184 and `65 01 F7` (`tools/ct.py script` misreads `C0`'s length and hides the store;
+the raw bytes are at the object's fn1 +0x0D). She is there only from story D2 (fn0 `16 00 D2 03 03`: KILL while the
+storyline is below D2), so the route's own pass through the Commons (leg 123, story CD) cannot meet her; a branch of
+137 (story D5) can. The world's Sunken Desert record (600 A.D., cells (22,44) / (22,45), destination 09F) is OFF (bit 7
+of its first byte clear) until the bit is set.
+
+How a world entrance is reached (for the next ones): the scanner C2/3264 looks at the cell only after the lead's arrival
+sets `$0282` bit 0 (C2/375F, `CtWorldLeadArrive`), and that needs bit 2 on BOTH 8-px map tiles (x/8 - 1, y/8 - 1) and
+(x/8, y/8 - 1) of the lead's position (`$0283/$0285`); the cell it then scans is `$0283 >> 4, $0285 >> 4`. The desert's
+spot is (360, 712): (352, 704), on the record's cell, finds nothing. The Commons' is (1128, 368), reached from below.
+
+`137f_sapling_planted` (7166 frames, a branch of 137): leg 137b's pad to the time gauge with one Down more (12000 B.C.,
+1F6@5371, as leg 138), the flight to (1160, 408) and the landing (leg 138's own), up 32 and left 32 to (1128, 384), up
+16: 1A8. Up the Commons as leg 123 walks it, to the woman's left and over her (she stands 14 px lower), A, the boxes,
+Down, A: `$7F00F7` = 02. **SAME** on both clocks, the end picture 0 px.
+
+`137g_fiona_marco_sunken_desert` (4999 frames, from 137f's end): out of the Commons, onto the Epoch, Y (the gauge on
+the world map), Up, A: 600 A.D. at the same position; the flight to (336, 624), the landing; the exchange (Y, Ayla's
+row, A, Right, Down, A: Robo for Ayla); Fiona's Villa (A on its cell from (392, 664)), Fiona's talk by its boxes (Marco
+is home); out, to the desert's spot, A: 09F. **SAME** on both clocks, the end picture 0 px.
+
+Left: the Sunken Desert itself (Retinite), Fiona's talk after it, Robo's choice to stay, and the 1000 A.D. shrine.
+
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 
 `python tools/playthrough.py cmp all -j --clock`: every leg from power-on to "The End" and the five branch legs are

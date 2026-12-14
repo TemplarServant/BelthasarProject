@@ -5107,3 +5107,16 @@ A0:16,20:320,0:336,100:2,0:10,100:2,0:442,20:2,0:10,100:2,(0:10,10:2)*8,0:10,20:
 
 ## 155g_fort_ozzies_end -- [branch of 155f_fort_last_stand] side quest: up into 0B5, Ozzie behind his barrier -- the fight's other target (id F1) attacked, the floor opens: back in 0B4; up again, 0B5's last scene by its boxes to the hand-back
 80:32,10:176,0:120,10:300,(0:58,100:2)*10,0:1445,100:2,0:10,20:2,0:10,100:2,0:10,100:2,0:10,20:2,0:10,100:2,0:2494,(0:58,100:2)*13,10:176,0:120,10:300,(0:58,100:2)*29
+
+## 137f_sapling_planted -- [branch of 137_lavos_spawns_summit] side quest (Fiona's Forest, its first step): the End of Time (Spekkio's heal), the Epoch 1D9 five eras down to 12000 B.C. (1F6), the flight to the Last Village and the landing; up onto the Commons' cell (70,23) from below, A: 1A8; the woman with the Guru of Time's sapling (obj25, there from story D2), "Plant it, with hope." (F00F7 bit 1, C2/7BC4's flag: the Sunken Desert in 600 A.D.)
+10:168,0:60,80:16,10:36,100:2,0:50,(100:2,0:60)*11,100:2,0:660,100:2,0:72,100:2,0:536,40:32,20:64,0:30,80:16,20:16,
+80:16,0:6,100:2,0:12,10:8,80:16,20:16,80:16,20:16,80:16,20:32,80:64,20:16,100:2,0:60,80:32,20:32,(100:2,0:40)*3,100:2,
+0:540,100:2,0:222,0:68,20:2,0:30,20:2,0:90,20:2,0:30,20:2,0:60,20:2,0:30,0:10,100:2,0:1000,100:2,0:600,80:40,10:40,
+80:226,10:56,0:10,100:2,0:120,10:32,40:32,0:10,10:12,0:10,100:2,0:200,10:12,90:84,10:14,0:8,10:16,80:16,80:4,0:6,100:2,
+0:90,80:12,20:2,0:8,100:2,0:120,100:2,0:90,20:2,0:10,(100:2,0:58)*3,100:2,0:60
+
+## 137g_fiona_marco_sunken_desert -- [branch of 137f_sapling_planted] side quest: out of the Commons, the Epoch boarded and its gauge (Y) one era up to 600 A.D., the flight to (336,624) and the landing; the exchange (Y): Robo for Ayla; Fiona's Villa 09E: Marco is home ($7F00F7 bit 1), Fiona's boxes ($7F01AD bit 7); out, south-west onto the Sunken Desert's cell at (360,712) (C2/39AE's two tiles above the lead carry bit 2), A: 09F
+40:32,20:30,60:84,20:40,0:150,20:8,80:32,20:24,0:6,100:2,0:120,2:4,0:120,10:2,0:60,100:2,0:900,40:412,20:108,0:10,
+100:2,0:150,2:2,0:60,20:2,0:10,20:2,0:10,100:2,0:30,80:2,0:20,20:2,0:20,100:2,0:30,1:2,0:120,80:35,20:25,0:10,80:15,
+20:10,0:20,100:2,0:300,80:40,10:40,0:10,10:30,80:40,0:10,(100:2,0:58)*12,100:2,0:120,100:2,0:60,40:40,20:90,0:120,40:8,
+20:60,0:120,20:16,40:24,0:20,40:16,20:6,0:20,40:16,0:10,80:8,20:8,0:10,100:2,0:300
