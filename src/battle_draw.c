@@ -27,7 +27,6 @@
 #include "tables/animeng_e3_pc.h"     // sprite-assembly records: Crono $DC27B0, Marle $DC9AD8 (sparse)
 #include "tables/animeng_sheet_pc.h"  // sheets: Crono $D272C0, Marle $D40000 (uncompressed in ROM)
 #include "tables/animeng_e4_pc.h"     // pose selections: idle cycle, attack ladder, foot origins
-#include "tables/battle_fx.h"      // damage digits, rise table, hurt-flash palette (battle_actionfx.md)
 #include "tables/battle_dissolve.h"// enemy-death dissolve (battle_dissolve.md)
 #include "field_canvas.h"
 #include "battle_draw.h"
@@ -288,11 +287,20 @@ static int battleObjOrder(const uint8_t* mem, const CtBattleHost* h, int* out) {
 }
 
 // The colours a flashing combatant is drawn with. A script's op 69 (h->fxScriptFlashMask) puts its attribute on
-// OBJ palette 4 and its colours in that CGRAM row (D1:4D90[k]), so the row is read from the uploaded CGRAM; the other
-// gate (the pinned physical flash) keeps the all-white table.
+// OBJ palette 4 and its colours in that CGRAM row (D1:4D90[k]), so the row is read from the uploaded CGRAM. The other
+// gate (the flash the port raises itself when no script was parsed, and the crit's second slash) takes the row op 69
+// writes for its operand 0: C1/5E32-5E3E `LDA $D14D90,X / STA $2382,Y` for colours 1-12, then C1/5E40-5E4E six 0xFF
+// bytes for colours 13-15 (colour 0 is transparent).
 static const uint16_t* battleFlashPalFor(const CtBattleHost* h, int idx) {
   static uint16_t row4[16];
-  if (!h || idx < 0 || idx >= 11 || !(h->fxScriptFlashMask & (1 << idx))) return ctBattleFxFlashPal;
+  if (!h || idx < 0 || idx >= 11 || !(h->fxScriptFlashMask & (1 << idx))) {
+    long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+    row4[0] = 0;
+    for (int k = 1; k < 16; k++)
+      row4[k] = k <= 12 ? (uint16_t)(CtRomByte(rom, 0x400000L, 0x114D90L + 2 * (k - 1)) |
+                                     (CtRomByte(rom, 0x400000L, 0x114D90L + 2 * (k - 1) + 1) << 8)) : 0xFFFF;
+    return row4;
+  }
   for (int k = 0; k < 16; k++) row4[k] = (uint16_t)(h->fxCgram[(128 + 64 + k) * 2] | (h->fxCgram[(128 + 64 + k) * 2 + 1] << 8));
   return row4;
 }
@@ -526,7 +534,7 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
             fputc('\n', stderr);
           } } } }
     const uint16_t* palw = (h && (h->fxScriptFlashMask & (1 << seat))) ? battleFlashPalFor(h, seat)   // a script's op 69
-                         : (flashPal == pal) ? ctBattleFxFlashPal : livePal;   // P3 hurt-flash swap
+                         : (flashPal == pal) ? battleFlashPalFor(h, -1) : livePal;   // P3 hurt-flash swap (op 69's 0)
     // The song's target PC's flinch (battleSongFlinchPose; the pose engine draws it), else the settled stance.
     int flinch = battleSongFlinchPose(mem, h, seat);
     // ---- Status -> pose + icon (disasm/notes/battle_status_render.md) ----
@@ -1475,8 +1483,24 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
 
 // The rising damage-number popup (battle_actionfx.md item 2 + part 2): one 8x8 OBJ per digit, centred on the target's
 // origin (battle.c battlePopupOrigin), y = restY + the popup animator CF/E781's rise (battle.c battlePopupRise).
-// One 8x8 4bpp OBJ tile blit at (x,y), palette = ctBattleFxDigitPal (OBJ pal0; battle_miss_evade.md sec. 2). idx 0 =
-// clear.
+// The digits' and the MISS glyph's tiles: OBJ 0x190 + k, the boot's strip CC/EE8F-EEB3 builds at $7E:2F00 -- sixteen
+// 4bpp tiles, each the sixteen bytes of D1:4C80 + 16k (its low planes) and sixteen zeros (its high planes). k 0-9 are
+// the digits, k 10-11 MISS (0x19A / 0x19B, battle_miss_evade.md sec. 2).
+#define FX_GLYPH_MISS  10
+#define FX_GLYPH_W     8                              // one 8x8 OBJ a glyph (sz 0)
+static const uint8_t* battleFxGlyph(int k) {
+  static uint8_t t[32];
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, 0x114C80L + 16L * k + i); t[16 + i] = 0; }
+  return t;
+}
+// The OBJ palette row `row` as the battle's NMI uploaded it (CF/E3C0; h->fxCgram).
+static const uint16_t* battleFxObjRow(const CtBattleHost* h, int row) {
+  static uint16_t w[16];
+  for (int k = 0; k < 16; k++) w[k] = (uint16_t)(h->fxCgram[(128 + 16 * row + k) * 2] | (h->fxCgram[(128 + 16 * row + k) * 2 + 1] << 8));
+  return w;
+}
+// One 8x8 4bpp OBJ tile blit at (x,y) in the palette `pal` (16 colours). idx 0 = clear.
 static void battleFxBlitTile(uint8_t* fb, const uint8_t* t, int x, int y, const uint16_t* pal) {
   if (!battleObjCellBegin(x, y, 8)) return;
   for (int yy = 0; yy < 8; yy++) {
@@ -1506,15 +1530,15 @@ static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
     int dy = p->rise;                                // CF/E781's steps so far (battle.c battlePopupRise: D1/5E10, or
     int y = p->restY + dy;                            //   D1/5E49 on a row whose $A0DC is set -- the MP restore's)
     g_motOwn = g_mot ? CtMotSprite(g_mot, 0x31000 + i, p->centerX, y) : CT_MOT_FIXED;   // (the frames between: it rises)
-    // battle_miss_evade.md sec. 2: a miss popup (kind 1) draws the 2-tile "MISS" glyph (OBJ tiles 0x19A/0x19B,
-    // ctBattleFxMissTile, pal0) instead of digits, with the same anchor, rise arc and 58-frame life.
+    // battle_miss_evade.md sec. 2: a miss popup (kind 1) draws the 2-tile "MISS" glyph (OBJ tiles 0x19A/0x19B, pal0)
+    // instead of digits, with the same anchor, rise arc and life.
     if (p->kind == 1) {
-      int leftX = p->centerX - (CT_FX_MISS_NTILE * CT_FX_DIGIT_W) / 2;
+      int leftX = p->centerX - (2 * FX_GLYPH_W) / 2;
       if (g_bCellMode != 1 && getenv("CT_FX_DEBUG")) fprintf(stderr, "[fxpopup] slot=%d MISS age=%d dy=%d centerX=%d restY=%d leftX=%d y=%d\n",
                                           i, p->age, dy, p->centerX, p->restY, leftX, y);
       g_bObjPalCur = 0;                                         // attr 0x31: OBJ palette 0 (the sprites' colour math)
-      for (int k = 0; k < CT_FX_MISS_NTILE; k++)
-        battleFxBlitTile(fb, ctBattleFxMissTile[k], leftX + k * CT_FX_DIGIT_W, y, ctBattleFxDigitPal);
+      for (int k = 0; k < 2; k++)
+        battleFxBlitTile(fb, battleFxGlyph(FX_GLYPH_MISS + k), leftX + k * FX_GLYPH_W, y, battleFxObjRow(h, 0));
       g_bObjPalCur = -1;
       g_motOwn = CT_MOT_FIXED;
       return;
@@ -1527,17 +1551,19 @@ static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
     if (v == 0) digits[nd++] = 0;
     else { char tmp[6]; int nt = 0; while (v > 0 && nt < 6) { tmp[nt++] = (char)(v % 10); v /= 10; }
            for (int k = nt - 1; k >= 0; k--) digits[nd++] = tmp[k]; }
-    int leftX = p->centerX - (nd * CT_FX_DIGIT_W) / 2;   // centered on the target origin (dossier render rule)
+    int leftX = p->centerX - (nd * FX_GLYPH_W) / 2;      // centered on the target origin (dossier render rule)
     // CT_FX_DEBUG=1: print each live popup's computed placement (stderr only).
     if (g_bCellMode != 1 && getenv("CT_FX_DEBUG")) fprintf(stderr, "[fxpopup] slot=%d value=%d nd=%d age=%d dy=%d centerX=%d restY=%d leftX=%d y=%d romKind=%d pal=%s\n",
                                         i, p->value, nd, p->age, dy, p->centerX, p->restY, leftX, y, p->romKind,
                                         (p->romKind == 1 || p->romKind == 2) ? "4-green" : "0");
     // The palette is the ROM's kind (C1/5B99-5BAD): a restore number (kind 1 HP / kind 2 MP) draws with
-    // OAM attr 0x39 = OBJ palette 4 = the green ramp D1/4D88; damage and MISS keep attr 0x31 = pal 0.
-    const uint16_t* dpal = (p->romKind == 1 || p->romKind == 2) ? ctBattleFxHealPal : ctBattleFxDigitPal;
+    // OAM attr 0x39 = OBJ palette 4 (its colours 0-3 the green ramp D1/4D88, staged at $99A7 by CC/EF09 and put in the
+    // live page by op 50's first visit); damage and MISS keep attr 0x31 = pal 0 (D1/4D80, $999F). The rows are the
+    // CGRAM the NMI uploaded.
+    const uint16_t* dpal = battleFxObjRow(h, (p->romKind == 1 || p->romKind == 2) ? 4 : 0);
     g_bObjPalCur = (p->romKind == 1 || p->romKind == 2) ? 4 : 0;   // attr 0x39 / 0x31 (the sprites' colour math)
     for (int k = 0; k < nd; k++)
-      battleFxBlitTile(fb, ctBattleFxDigitTile[(int)digits[k]], leftX + k * CT_FX_DIGIT_W, y, dpal);
+      battleFxBlitTile(fb, battleFxGlyph(digits[k]), leftX + k * FX_GLYPH_W, y, dpal);
     g_bObjPalCur = -1;
   }
   g_motOwn = CT_MOT_FIXED;

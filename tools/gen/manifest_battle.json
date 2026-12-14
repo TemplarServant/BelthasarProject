@@ -11,12 +11,6 @@
       "cmd": ["tools/gen/battle_dissolve.py"],
       "recipes": ["forest_battle_3hetake"],
       "status": "power-on"
-    },
-    {
-      "out": ["src/data/battle_fx.h"],
-      "cmd": ["tools/gen/battle_fx.py"],
-      "recipes": ["battle_gato_press_action"],
-      "status": "power-on"
     }
   ]
 }
