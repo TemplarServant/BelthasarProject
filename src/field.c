@@ -1109,7 +1109,8 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
       return;
     }
   }
-  if (g_hostSeqOk && t < 256 && g_hostSeqMem && k > 1 && !getenv("CT_SEQBETWEEN_WHOLE")) {   // a stage's picture between its
+  g_seqPicBetweenWhole = getenv("CT_SEQBETWEEN_WHOLE") != NULL;
+  if (g_hostSeqOk && t < 256 && g_hostSeqMem && k > 1 && !g_seqPicBetweenWhole) {   // a stage's picture between its
     const int sw = CAMW + 2 * g_seqRecs[g_seqRecIdx].side, W = sw > hostWideW() ? sw : hostWideW(); //  two frames, its places
     size_t n = (size_t)W * k * CAMH * k * 3;                                                         //  k times finer
     if (g_hostSeqKN < (size_t)sw * k * CAMH * k * 3) {
@@ -1294,12 +1295,14 @@ static int g_presentFrame0 = 0;                   // the first present's number:
 // them back on the previous frame at t=0); lines still S, moved V, past the reach C`.
 static int g_seqChk = -1; static long g_seqChkN, g_seqChkBad, g_seqChkMoved, g_seqChkBack;
 static long g_seqChkKBad, g_seqChkKFiner, g_seqChkKPics;   // (the same at 4x: CtSeqPicBetweenK)
+static long g_seqChkM7Finer;                               // (mode 7's centre and scroll finer than a step at t = 128)
 static void hostSeqReport(void) {
   printf("seqbetween: %ld stage frames, %ld differ at t=256; %ld moved between (%ld of them back on the previous frame at t=0); "
          "lines still %ld, moved %ld, past the reach %ld\n", g_seqChkN, g_seqChkBad, g_seqChkMoved, g_seqChkBack,
          g_seqPicBetweenStat[0], g_seqPicBetweenStat[1], g_seqPicBetweenStat[2]);
   printf("seqbetween at 4x: %ld differ at t=256 from the frame's pixels 4 x 4; %ld of the moved finer than a pixel at t=128 "
          "(%ld whole-pixel pictures drawn for them)\n", g_seqChkKBad, g_seqChkKFiner, g_seqChkKPics);
+  printf("seqbetween mode 7: %ld of the moved drawn otherwise at t=128 with the centre and scroll finer than a step\n", g_seqChkM7Finer);
 }
 // (the check's) does the 4x picture `k4` hold, pixel for pixel, the 1x picture `one` (w x CAMH) each 4 x 4?
 static int hostSeqIs4x(const uint8_t* k4, const uint8_t* one, int w) {
@@ -1314,6 +1317,7 @@ static void hostSeqFrame(const CtMotFrame* cur, const uint8_t* fb, int w, int in
   if (g_seqChk < 0) { g_seqChk = getenv("CT_SEQBETWEENCHECK") ? atoi(getenv("CT_SEQBETWEENCHECK")) : 0; if (g_seqChk) atexit(hostSeqReport); }
   const CtSeqPicRec* rc = &g_seqRecs[g_seqRecIdx];
   g_hostSeqOk = 0;
+  g_seqPicBetweenWhole = getenv("CT_SEQBETWEEN_WHOLE") != NULL;
   if (!(interp || g_seqChk) || cur->valid || g_hostTi || !g_hostSeqMem || !rc->valid || w != CAMW + 2 * rc->side) return;
   long stat[3]; memcpy(stat, g_seqPicBetweenStat, sizeof stat);
   if (!CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), 256, g_hostSeqBuf)) return;
@@ -1332,6 +1336,10 @@ static void hostSeqFrame(const CtMotFrame* cur, const uint8_t* fb, int w, int in
     if (memcmp(half, fb, (size_t)w * CAMH * 3)) {
       g_seqChkMoved++;
       { long st[3]; memcpy(st, g_seqPicBetweenStat, sizeof st);
+        static uint8_t whole[FIELD_WMAX * CAMH * 3];
+        const int wh = g_seqPicBetweenWhole; g_seqPicBetweenWhole = 1;
+        if (CtSeqPicBetween(g_hostSeqMem, rc, hostSeqPrev(), 128, whole) && memcmp(whole, half, (size_t)w * CAMH * 3)) g_seqChkM7Finer++;
+        g_seqPicBetweenWhole = wh;
         if (k4 && CtSeqPicBetweenK(g_hostSeqMem, rc, hostSeqPrev(), 128, 4, k4) && !hostSeqIs4x(k4, half, w)) {
           g_seqChkKFiner++; g_seqChkKPics += g_seqPicBetweenPics; }
         memcpy(g_seqPicBetweenStat, st, sizeof st); }

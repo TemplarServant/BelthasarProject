@@ -25060,11 +25060,13 @@
       ],
       "expect": [
         "seqbetween: 656 stage frames, 0 differ at t=256; 608 moved between (347 of them back on the previous frame at t=0); lines still 14409, moved 128839, past the reach 1025",
-        "seqbetween at 4x: 0 differ at t=256 from the frame's pixels 4 x 4; 419 of the moved finer than a pixel at t=128 (1332 whole-pixel pictures drawn for them)"
+        "seqbetween at 4x: 0 differ at t=256 from the frame's pixels 4 x 4; 419 of the moved finer than a pixel at t=128 (1332 whole-pixel pictures drawn for them)",
+        "seqbetween mode 7: 198 of the moved drawn otherwise at t=128 with the centre and scroll finer than a step"
       ],
       "pin": [
         "^seqbetween: ",
-        "^seqbetween at 4x: "
+        "^seqbetween at 4x: ",
+        "^seqbetween mode 7: "
       ],
       "timeout_s": 300,
       "mutations": [
@@ -25097,10 +25099,16 @@
           "find": "    for (int j = 0; j < nd; j++) if (sigs[j] == sg) { cls[i] = j; break; }",
           "replace": "    for (int j = 0; j < nd; j++) { cls[i] = j; break; }   /* MUT */",
           "why": "each sub-sample draws the picture of its own places, not the first one's"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "          if (i >= 4 && d[i] && !g_seqPicBetweenWhole) {",
+          "replace": "          if (0) {   /* MUT */",
+          "why": "mode 7's centre and scroll stand between two frames finer than a step"
         }
       ],
-      "note_pass": "the sequence stages' frames between (a mod, X1) over the attract's race (mode 7) and its Black Omen panorama: 656 pictures redrawn from their records are the frames themselves at t = 256; 608 move between, 347 of them back exactly on the frame before at t = 0; at 4x the race's 419 of them move finer than a pixel (CtSeqPicBetweenK), the frame itself at t = 256",
-      "notes": "See seq-frames-between-gate-warp-redraws-the-frame. The attract (scene 433, selftest) plays the race (entry 0: the road in mode 7 under a per-line matrix, the bikes as sprites) and the panorama (entry 3: layers scrolling at their own speeds). X1 step 2026-12-14: CtSeqPicBetweenK draws the frame between at k x with the layers' scroll and the sprites k times finer (each sub-sample of a pixel a whole-pixel picture of the places it sees, pictures with the same places drawn once); the 4x line counts the moved frames whose 4x picture at t = 128 is not the 1x one pixel for pixel."
+      "note_pass": "the sequence stages' frames between (a mod, X1) over the attract's race (mode 7) and its Black Omen panorama: 656 pictures redrawn from their records are the frames themselves at t = 256; 608 move between, 347 of them back exactly on the frame before at t = 0; at 4x the race's 419 of them move finer than a pixel (CtSeqPicBetweenK), the frame itself at t = 256; the race's mode 7 centre and scroll stand finer than a step between frames on 198 of them",
+      "notes": "See seq-frames-between-gate-warp-redraws-the-frame. The attract (scene 433, selftest) plays the race (entry 0: the road in mode 7 under a per-line matrix, the bikes as sprites) and the panorama (entry 3: layers scrolling at their own speeds). X1 step 2026-12-14: CtSeqPicBetweenK draws the frame between at k x with the layers' scroll and the sprites k times finer (each sub-sample of a pixel a whole-pixel picture of the places it sees, pictures with the same places drawn once); the 4x line counts the moved frames whose 4x picture at t = 128 is not the 1x one pixel for pixel. Mode 7 step 2026-12-14: the centre and scroll (M7X/M7Y/M7HOFS/M7VOFS) stand between two frames in 1/256 (seq_pic.c m7Part, m7Start's fine branch); the mode 7 line counts the moved frames whose t = 128 picture differs from the whole-step one (CT_SEQBETWEEN_WHOLE). The count grades that the fraction is drawn, not the transform's exact use of it (measured by hand: on f7159 and f7279 the finer t = 128 picture stands nearer the middle of the two frames than the whole-step one)."
     },
     {
       "name": "seq-frames-between-entry3-fades-in-between",
