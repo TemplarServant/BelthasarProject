@@ -111,6 +111,7 @@ add_executable(ct
   src/harness_fieldcheck.c  # out of main.c (D8)
   src/harness_probe.c  # the oracle probes, out of main.c (D8)
   src/main_args.c  # main()'s command line, out of main.c (D8)
+  src/harness_audio.c  # the sound harness, out of main.c (D8)
   src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.c
   src/ct_shadow.c  # --shadow: the routine-level shadow (docs/SHADOW_PROPOSAL.md)
   src/ct_lake_state.c

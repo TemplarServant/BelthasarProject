@@ -2,6 +2,7 @@
 // Moved out of main.c (docs/ROADMAP.md D8).
 #pragma once
 #include <stdint.h>
+#include "harness_audio.h"   // (--sndassets / --sndtiming run during the parse)
 
 // main()'s command line: the options and the modes they select (D8: main()'s locals are MainArgs, its option loop
 // mainParseArgs). A mode that runs during the parse returns its exit code; MAIN_ARGS_GO means "go on to the dispatch".
@@ -242,6 +243,4 @@ int runLzPack(int argc, char** argv, int i);
 int runAnimOpLen(int argc, char** argv, int i);
 int runLzAssets(int argc, char** argv, int i);
 int runTabAssets(int argc, char** argv, int i);
-int runSndAssets(int argc, char** argv, int i);
-int runSndTiming(int argc, char** argv, int i);
 #endif
