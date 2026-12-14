@@ -110,6 +110,7 @@ add_executable(ct
   src/harness_ow.c  # out of main.c (D8)
   src/harness_fieldcheck.c  # out of main.c (D8)
   src/harness_probe.c  # the oracle probes, out of main.c (D8)
+  src/main_args.c  # main()'s command line, out of main.c (D8)
   src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.c
   src/ct_shadow.c  # --shadow: the routine-level shadow (docs/SHADOW_PROPOSAL.md)
   src/ct_lake_state.c
@@ -165,6 +166,7 @@ ct_msvc_defaults(ct)
 add_executable(ct_oracle
   src/main.c
   src/harness_probe.c  # --peek / --monitor: the oracle probes, out of main.c (D8)
+  src/main_args.c  # main()'s command line (D8)
   src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/ct_lake_state.c src/harness_drive.c
   ${SNES_SRC}
 )
