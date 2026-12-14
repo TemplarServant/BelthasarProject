@@ -25083,6 +25083,59 @@
       "notes": "See seq-frames-between-gate-warp-redraws-the-frame. The attract (scene 433, selftest) plays the race (entry 0: the road in mode 7 under a per-line matrix, the bikes as sprites) and the panorama (entry 3: layers scrolling at their own speeds)."
     },
     {
+      "name": "seq-frames-between-entry3-fades-in-between",
+      "tier": "quick",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "107",
+        "--loadwram",
+        "saves/blackbird_re/ff23_story_f18.lakewram",
+        "--walkscript",
+        "n:1200",
+        "--selftest",
+        "--frames",
+        "1200"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_SEQBETWEENCHECK": "1",
+        "CT_SEED_VRAM": "saves/blackbird_re/ff23_story_f18.state"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "saves/blackbird_re/ff23_story_f18.lakewram",
+        "saves/blackbird_re/ff23_story_f18.state"
+      ],
+      "expect": [
+        "seqbetween: 581 stage frames, 0 differ at t=256; 454 moved between (116 of them back on the previous frame at t=0); lines still 30030, moved 98994, past the reach 0"
+      ],
+      "pin": [
+        "^seqbetween: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the sequence stages' frames between (a mod, X1) draw a fade's brightness part of the way: entry 3's story run (the Blackbird) -- every frame redrawn at t = 256 is the frame; 16 more of them (the fade's) land exactly on the frame before at t = 0 than with the brightness held",
+      "notes": "docs/ROADMAP.md X1 (#43): CtSeqPicBetween interpolates INIDISP's brightness (4 bits) as a line's channel table at a fraction of a step (seq_pic.c, the line's lum). Before: 439 moved, 100 back on the previous frame at t=0, lines still 33166 / moved 95858. The record grades every frame at t=256 (the frame itself) and at t=0 (the frame before); a fade line drawn between is counted as moved.",
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "        if (bc != bp) { moved = 1; bri256 = bc * 256 - lerpBack((bc - bp) * 256, t); }",
+          "replace": "        ;   /* MUT */",
+          "why": "a fade's brightness is drawn part of the way between two frames, not held at the newer frame's"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "      for (int v = 0; v < 32; v++) Ls[line].lum[v] = (uint8_t)(((v << 3) | (v >> 2)) * bri256 / (15 * 256));",
+          "replace": "      ;   /* MUT */",
+          "why": "the line's channels take the brightness between"
+        }
+      ]
+    },
+    {
       "name": "field-scene8-crono-stands-after-fn8",
       "tier": "quick",
       "argv": [
@@ -52950,7 +53003,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 685 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 686 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
