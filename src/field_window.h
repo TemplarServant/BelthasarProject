@@ -44,4 +44,13 @@ void fieldColWindowRows(const uint8_t* w128);
 void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
                          int camx, int camy, void* sd);
 
+// ---- The text box's HDMA rows (disasm/notes/field_hdma_tables.md) ----
+// One indirect HDMA channel run over `lines` lines as dma_doHdma does: per row, the `unit` bytes it last wrote and their
+// address. live: the table not yet ended.
+typedef struct { uint8_t b[4]; uint16_t adr; uint8_t live; } HdmaHeld;
+void fieldHdmaWalk(const uint8_t* b7f, uint16_t tbl, int unit, HdmaHeld* out, int lines);
+void fieldColdata(uint8_t* fix, uint8_t v);                  // COLDATA ($2132) into fix[3]
+void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4);   // channel 6, the box's gradient (g_tbMath...)
+void fieldHdmaTmRows(const uint8_t* w128);                   // channel 4, the box's BG3 lines (g_tbBg3Row, g_tbBoxRow)
+
 #endif
