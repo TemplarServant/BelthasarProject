@@ -3,6 +3,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __SWITCH__
+// The census (CT_ROM_CENSUS) guards pages with mmap/mprotect and a SIGSEGV handler: a desktop tool the Switch has no
+// use for and no API for. The images pass through untouched.
+const uint8_t* CtRomCensusWrap(const uint8_t* img, long len, const char* name) { (void)len; (void)name; return img; }
+uint8_t* CtRomCensusWrapMutable(uint8_t* img, long len, const char* name) { (void)len; (void)name; return img; }
+#else
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -136,3 +142,4 @@ uint8_t* CtRomCensusWrapMutable(uint8_t* img, long len, const char* name) {
 const uint8_t* CtRomCensusWrap(const uint8_t* img, long len, const char* name) {
   return CtRomCensusWrapMutable((uint8_t*)img, len, name);
 }
+#endif  // __SWITCH__
