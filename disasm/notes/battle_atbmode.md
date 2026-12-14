@@ -404,3 +404,24 @@ From `src/field.c` (the ATB selector's host drawing).
   typewriter's text is BG1 in that window ($FF:C429, C2/E576's display list: op 04 at tile (2,16), 28 x 10; BG1/BG2 V
   scroll 1023: the picture's lines 128-207, the bake's rows 136-215); the hand is a sprite above it, which the typewriter
   never touches. (The empty-box bake spans the patch rect y93-173 with the hand on WAIT, so it is used from row 128.)
+
+## 2026-12-14: the bake is retired -- the selector drawn from the ROM
+
+`src/data/atbsel.h` (and its generator `tools/gen/atbsel.py`, recipe `atb_vram`) is gone; the sections above that
+describe the bake are history. `CtMenuRenderAtbSel` (src/menu.c) draws screen $0D's selector the way C2/E576 builds it:
+
+- BG1: the display list `$FF:C429` (C2/ED31's ops): op 08 base $2E00, op 06 string 0x24 (`$FF:C8C4`) at (0x0A, 3),
+  flag 0x80 -- the title (characters 0x180-0x1A3, 4bpp from `$FF:F008`, MVN'd to $7E:3600 = VRAM $1800), the subtitle
+  (0x1A4-0x1AF, the twelve 2bpp halves of `$FF:F488`) and the row words ACTIVE / WAIT in the menu font; palette row 4
+  from `$FF:CE9A` ($7E:9500), the rest from `$FF:9C68`. Its V scroll is the HDMA `$FF:BA1B` ($9100: 0xFFFF for 0x50
+  lines, then 3): the picture's line y reads BG1's line y (= y + 1 - 1) while y + 1 < 0x50, y + 4 after.
+- BG2: op 04 `8B 03 02 10 1C 0A` -- the description window at tile (2, 16), 28 x 10, with window list 9 (`$FF:BC5E`
+  -> $9D99) and C2/86DD's colour-math gradient, as every menu window.
+- OBJ: the hand at the row's node of the graph `$FF:B7FA` ($9380): (0x58, 0x53) ACTIVE, (0x58, 0x63) WAIT.
+- BG3: the description, typed by the task C2/FA49 (staging: $0DC5 = $5248, $0DCC = $6A20, string `$FF:CF3B` + row,
+  $0DC9 = 2 characters a call, pen $0DD2 = 8) and C2/FAA8 (the shell's typewriter, then C2/FAE9: when the strip's
+  generation $0217 moved, the strip at $0DD6 ($5E00) goes to VRAM $0DD4 ($7800) and the map cells up to the pen are
+  written at $0DC1 + $0DC5; a newline (op 5) moves to the next line pair). Palette `$FF:9C78`, V scroll 1.
+
+Graded against the cartridge frame by frame: `tools/naming_cmp.py boot` 0 of 429 frames differ, `bootfast` 0 of 119,
+`type` 0 of 291, `marle` 0 of 135 (`menu-naming-*-vs-oracle`).

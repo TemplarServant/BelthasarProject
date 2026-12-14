@@ -69,7 +69,6 @@
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
 #include "move.h"        // CtPlayerAnimSelect, the lead's facing/anim (C0/9E84)
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
-#include "tables/atbsel.h"         // new-game ATB mode selector frames (battle_atbmode.md)
 #include "world.h"       // the overworld engine
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle

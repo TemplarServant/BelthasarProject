@@ -44,8 +44,8 @@
 
 // The shell's screen $0D (the selector, the naming) was measured on, and its bakes cut from, the oracle's FRAME
 // (ct.exe --peek's buffer), which centres the 224-line picture in a 239-line frame: snes/ppu.c ppu_putPixels puts the
-// picture's line y at frame row 2y + 16, eight frame lines down. The bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG,
-// tables/atbsel.h) keep that 8-line head; the positions below are the PICTURE's lines (the frame's minus NS_HEAD), and
+// picture's line y at frame row 2y + 16, eight frame lines down. The bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG)
+// keep that 8-line head; the positions below are the PICTURE's lines (the frame's minus NS_HEAD), and
 // the bakes are drawn NS_HEAD lines up. Measured on the rule's cartridge, playthrough leg 49 (Robo's naming, f11160):
 // the windows' ink on the picture's lines 8-214 (BG2's V scroll 1023: the name window is tile rows 1-8), where the
 // port, drawing the frame's lines as the picture's, had 16-222 -- the whole screen identical 8 lines up.
