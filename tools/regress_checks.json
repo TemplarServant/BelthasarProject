@@ -19058,6 +19058,12 @@
           "find": "    const uint16_t* dpal = battleFxObjRow(h, (p->romKind == 1 || p->romKind == 2) ? 4 : 0);",
           "replace": "    const uint16_t* dpal = battleFxObjRow(h, 0);   // MUT: every number takes the damage palette again",
           "why": "the heal number goes back to white -- the exact 'HP colour' the user reported"
+        },
+        {
+          "file": "src/battle_draw.c",
+          "find": "  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, 0x114C80L + 16L * k + i); t[16 + i] = 0; }",
+          "replace": "  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, 0x114C90L + 16L * k + i); t[16 + i] = 0; }   /* MUT */",
+          "why": "the glyphs one tile off CC/EE8F's D1:4C80 (each digit drawn as the next): the number is not the cartridge's"
         }
       ]
     },
