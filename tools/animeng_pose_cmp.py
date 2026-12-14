@@ -12,16 +12,19 @@ retired generator of src/data/battle_anim.h):
   - hold, frame 460: Crono's and Marle's stances (E3 0xC6 / 0xDA; the frame the retired generator of
     src/data/battle_stance.h took): his tiles 0x08-0x0F / 0x18-0x1F, hers 0x20-0x27 / 0x30-0x37, and the OAM
     entries that name each stance cell (0x08, 0x0A, 0x0C, 0x0E; 0x20, 0x22, 0x24, 0x26) for their x and y.
+  - hold, frame 460: GATO's sheet as the battle's boot decompressed it to $7F:8000 (the .wram dump at 0x18000).
 Tile t is read from the VRAM dump at byte t * 32; OAM from the peek's .oam sidecar (tools/ctlib/oam.py).
 
 The port: `Belthasar` with CT_ANIMENG_SELFCHECK and CT_ANIMENG_POSEDUMP writes ctAnimengGather(0x00)'s and (0x05)'s 56
 tiles, then the PC gather of Crono's 0x51 over his 16, of his stance over his 16 and of Marle's over hers, then the
-stances' 8 cells as (name, x, y) int16 triples.
+stances' 8 cells as (name, x, y) int16 triples, then GATO's sheet as the port decompresses it from $DF:0000 (a
+uint32 byte count, the bytes). GATO's poses are gathered the ROM's way (C1/1C4A for combatant 3, CtBattleEnemyGatherTiles).
 
 Prints one line a pose: `animeng-pose: <pose> vs the cartridge's VRAM at <frame> = N/M (...) -> BYTE-EXACT | MISMATCH`.
 `animeng-pose: <who> stance cells vs the cartridge's OAM at hold f460 = N/4 -> BYTE-EXACT | MISMATCH` for each stance.
-(These replaced the comparisons the build made against the captured src/data/battle_anim.h and battle_stance.h:
-ROADMAP D7.)
+`animeng-pose: gato sheet vs the cartridge's $7F:8000 at hold f460 = N/M bytes -> BYTE-EXACT | MISMATCH`.
+(These replaced the comparisons the build made against the captured src/data/battle_anim.h, battle_stance.h and
+animeng_{e3,e4,sheet}_gato.h: ROADMAP D7.)
 """
 import os
 import struct
@@ -91,7 +94,9 @@ def main():
     if not os.path.exists(dump):
         sys.exit('animeng-pose: the port wrote no dump')
     port = open(dump, 'rb').read()
-    whole = len(port) == 32 * sum(len(c) for _, _, c in poses) + 8 * 6
+    fixed = 32 * sum(len(c) for _, _, c in poses) + 8 * 6
+    nsheet = struct.unpack_from('<I', port, fixed)[0] if fixed + 4 <= len(port) else -1
+    whole = nsheet > 0 and len(port) == fixed + 4 + nsheet
     at = 0
     for name, where, cart in poses:
         n = sum(1 for k, c in enumerate(cart) if port[at + k * 32:at + k * 32 + 32] == c)
@@ -110,6 +115,12 @@ def main():
                 n += 1
         print("animeng-pose: %s stance cells vs the cartridge's OAM at hold f460 = %d/4 -> %s"
               % (who, n, 'BYTE-EXACT' if n == 4 and whole else 'MISMATCH'))
+    wram = open(peek('swap', hold(460)) + '.wram', 'rb').read()
+    sheet = port[fixed + 4:fixed + 4 + max(nsheet, 0)]
+    cart = wram[0x18000:0x18000 + len(sheet)]
+    n = sum(1 for a, b in zip(sheet, cart) if a == b)
+    print("animeng-pose: gato sheet vs the cartridge's $7F:8000 at hold f460 = %d/%d bytes -> %s"
+          % (n, len(sheet), 'BYTE-EXACT' if whole and n == len(sheet) else 'MISMATCH'))
 
 
 if __name__ == '__main__':

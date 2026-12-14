@@ -20,12 +20,6 @@
       "status": "power-on"
     },
     {
-      "out": ["src/data/animeng_e3_gato.h", "src/data/animeng_e4_gato.h", "src/data/animeng_sheet_gato.h"],
-      "cmd": ["tools/gen/animeng_gato.py"],
-      "recipes": ["gato_inbattle"],
-      "status": "power-on"
-    },
-    {
       "out": ["src/data/battle_fx.h"],
       "cmd": ["tools/gen/battle_fx.py"],
       "recipes": ["battle_gato_press_action"],
