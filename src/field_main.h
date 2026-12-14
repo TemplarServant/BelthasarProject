@@ -561,4 +561,31 @@ extern const FieldOwStash kOwStash[6];
 #define CT_TALL_HMAX 448                         // the display's picture's lines at most (hostDisplayPic: under 2 x 224)
 #define CT_LOAD_FRAME_CYCLES 346888
 #define CT_OW_LOAD_REST  3087224L   /* 8.90 load frames, measured on world 0 */
+// The shared reboot's at-black pend from $0100-$0104 (C0/0000 -> C0/005D -> C0/0066 `LDX $0100`): main()'s reboots and
+// a native stage's end frame. Needs `fm` in scope.
+#define FIELD_REBOOT_PEND(w) do { \
+      /* The reboot is at forced blank and does not ramp: C2/832F (the menu shell's last step before */ \
+      /* `JML $C0:0000`) is `LDA #80 / STA $2100`, and C0/005D's first call (C0/0B4E) writes INIDISP */ \
+      /* $80 again, so nothing is on screen until the destination fades itself in. */ \
+      fm->fadeBri = 0; \
+      int rl = w[0x0100] | (w[0x0101] << 8), rtx = w[0x0102], rty = w[0x0103], rb = w[0x0104]; \
+      if (fm->rebootLoaded >= 0) { fm->newGame = 0; fm->ngIntroDone = 1; } /* a loaded game is not */ \
+      else if (fm->ldrDone)      { fm->newGame = 1; } /* the new-game cinematic; a wiped one is */ \
+      if (rl >= 0x1F0) { /* C0/006B `CPX #01F0 / BMI` -> the overworld */ \
+        fm->haveWorld = worldInit(&fm->assets, &fm->wd, rl - 0x1F0); \
+        if (fm->haveWorld) { fm->pendKind = 2; fm->pendWX = rtx * 8; fm->pendWY = rty * 8; fm->ngIntro = 0; \
+                         memcpy(fm->flagsBuf, w + 0x10000, 0x200); fm->haveFlagsBuf = 1; fm->fade = 1; } \
+      } else { /* a field location: C0/42B8's arrival rule */ \
+        fm->pendKind = 1; fm->pendDest = rl; \
+        fm->pendX = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0; \
+        fm->pendY = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0; \
+        fm->pendTileX = rtx; fm->pendTileY = rty; \
+        fm->pendFac = rb & 3; \
+        fm->pendHasFlags = 1; memcpy(fm->pendFlags, w + 0x10000, 0x200); \
+        fm->fade = 1; \
+      } \
+      printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X%s\n", rl, rtx, rty, rb, \
+             fm->rebootLoaded >= 0 ? " [from a save]" : ""); \
+    } while (0)
+
 #endif
