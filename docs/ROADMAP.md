@@ -25,6 +25,10 @@ Contents:
 
 ## 1. The public release and what it left open
 
+**Version 1.0** is the main story played from New Game to "The End" with every graded leg the cartridge's (the owner,
+2026-12-14; [DECISIONS.md](DECISIONS.md)). The route already meets it, so 1.0 waits on the open items of this section.
+The side quests (G1) are coverage after it, not part of the criterion.
+
 The public tree builds from the ROM alone (`python tools/setup.py --rom`), and every state a check reads is made by a
 recipe (`python tools/fixtures.py make all`) or is a public save (`python tools/fetch_saves.py`).
 

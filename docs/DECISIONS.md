@@ -10,6 +10,20 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-14: Version 1.0 means the main route
+
+**Decision (owner).** Belthasar is 1.0 when the main story plays from New Game to "The End" with every leg of the
+graded route the cartridge's (`playthrough-legs-on-the-cartridges-clock`, legs 00-160). The side quests, the other
+parties and the other endings are not part of the criterion. Picked from three choices: the main route, the main route
+plus the side quests, or everything.
+
+**Consequences.** The main route already meets the bar, so 1.0 waits on the open release items (ROADMAP section 1),
+not on more legs. G1's side-quest branches go on after 1.0 as coverage, and a player report from outside the route
+is a bug to fix, not a release blocker.
+
+**Where.** [ROADMAP.md](ROADMAP.md) section 1; the route and its ledger,
+[disasm/notes/playthrough_leg_ledger.md](../disasm/notes/playthrough_leg_ledger.md).
+
 ## 2026-12-10: The legs' audit is closed; the load clock and the sound's pace stay timing
 
 **Decision (owner).** The audit of the playthrough's legs against the cartridge is closed with every differing frame
