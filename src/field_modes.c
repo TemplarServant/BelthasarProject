@@ -31,7 +31,6 @@
 #include "tileanim.h"    // FD/DE98, FD/E022: animated BG tiles
 #include "datapack.h"    // data-free build: the tables below come from the pack
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
-#include "tables/battle_hetake.h"  // forest scenario: Hetake sprites (battle_scenario2.md)
 #include "oam.h"            // CtActorScreenCoords
 #include "menu.h"
 #include "menu_cost.h"         // the menu open's NMI-off stretch, priced

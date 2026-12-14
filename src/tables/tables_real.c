@@ -11,7 +11,6 @@
 #include "../data/atbsel.h"
 #include "../data/battle_dissolve.h"
 #include "../data/battle_fx.h"
-#include "../data/battle_hetake.h"
 #include "../data/battle_trig.h"
 #include "../data/coll_slope.h"
 #include "../data/ct_charbase.h"
@@ -111,13 +110,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctEqSheetOff", ctEqSheetOff, sizeof ctEqSheetOff },
   { "ctEqStatCap", ctEqStatCap, sizeof ctEqStatCap },
   { "ctEqStatOff", ctEqStatOff, sizeof ctEqStatOff },
-  { "ctHetakeAtkTraj", ctHetakeAtkTraj, sizeof ctHetakeAtkTraj },
-  { "ctHetakeAttackKf", ctHetakeAttackKf, sizeof ctHetakeAttackKf },
-  { "ctHetakeAttackTiles", ctHetakeAttackTiles, sizeof ctHetakeAttackTiles },
-  { "ctHetakeCursor", ctHetakeCursor, sizeof ctHetakeCursor },
-  { "ctHetakeIdle", ctHetakeIdle, sizeof ctHetakeIdle },
-  { "ctHetakeObjPal", ctHetakeObjPal, sizeof ctHetakeObjPal },
-  { "ctHetakeObjTiles", ctHetakeObjTiles, sizeof ctHetakeObjTiles },
   { "ctItemCat", ctItemCat, sizeof ctItemCat },
   { "ctItemDesc", ctItemDesc, sizeof ctItemDesc },
   { "ctItemFxAll", ctItemFxAll, sizeof ctItemFxAll },
@@ -275,9 +267,6 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_FX_RISE_N", (long long)(CT_FX_RISE_N) },
   { "CT_FX_HOLD", (long long)(CT_FX_HOLD) },
   { "CT_FX_LIFETIME", (long long)(CT_FX_LIFETIME) },
-  { "CT_HETAKE_NSLOT", (long long)(CT_HETAKE_NSLOT) },
-  { "CT_HETAKE_NTILE", (long long)(CT_HETAKE_NTILE) },
-  { "CT_HETAKE_ATK_N", (long long)(CT_HETAKE_ATK_N) },
   { "CT_COLL_SLOPE_N", (long long)(CT_COLL_SLOPE_N) },
   { "CT_CHARBASE_STRIDE", (long long)(CT_CHARBASE_STRIDE) },
   { "CT_CHARBASE_COUNT", (long long)(CT_CHARBASE_COUNT) },
