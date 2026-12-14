@@ -1,0 +1,266 @@
+// The lockstep oracle inside Belthasar (field_lock.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include "scene.h"
+#include "assets.h"
+#include "ct_vm.h"
+#include "field_vm.h"
+#include "move.h"
+#include "collision.h"
+#include "player.h"
+#include "motion.h"
+#include "tileanim.h"
+#include "objslot.h"
+#include "battle.h"
+#include "audio.h"
+#include "field_host.h"
+#include "field_collide.h"
+#include "field_window.h"
+#include "overlay.h"
+#include "touchpad.h"
+#include "ct_cpu_infra.h"
+#include "ct_lake_state.h"
+#include "field_lock.h"
+
+// ---- CT_FIELDLOCK: the oracle, running inside Belthasar ----
+// The oracle (the LakeSnes core) and the engine in one binary, grading the WRAM --vmdiff cannot see (the battle staging
+// $019D/$01A3, the battle boot $AEC6, field.c's own stores) with --vmdiff's write mask (ct_vm.h) union a per-frame
+// shadow diff. The lead is synced at the ROM's phase: the VM reads $1801 as of the end of the previous frame (C0/881E
+// -> C0/5A46 -> C0/A810's commit, writer C0:AB28), so the previous frame's is injected. disasm/notes/field_tick.md.
+Snes*    g_lockOracle = NULL;
+static uint8_t* g_lockRom = NULL;
+int      g_lockPrevX = -1, g_lockPrevY = -1;
+static int      g_lockFirstF = -1, g_lockDiffs = 0;
+
+void fieldLockInit(const char* statePath) {
+  long rl = 0; const uint8_t* rb = CtBattleDumpRom(&rl);  // the dump (the oracle runs the ROM's code), even with no ROM-free one
+  if (!rb || rl <= 0) { fprintf(stderr, "[fieldlock] no ROM image -- disabled\n"); return; }
+  g_lockRom = (uint8_t*)malloc((size_t)rl);
+  if (!g_lockRom) return;
+  memcpy(g_lockRom, rb, (size_t)rl);
+  uint8_t* sdata = NULL; int slen = 0, fmt = 0;
+  if (CtLakeStateLoadPath(statePath, &sdata, &slen, &fmt) != 0) {
+    fprintf(stderr, "[fieldlock] cannot load '%s' -- disabled\n", statePath);
+    free(g_lockRom); g_lockRom = NULL; return;
+  }
+  g_lockOracle = CtOracleCreate(g_lockRom, (int)rl, NULL);
+  if (!g_lockOracle) { fprintf(stderr, "[fieldlock] oracle init failed\n"); free(sdata); return; }
+  StateHandler* sh = sh_init(false, sdata, slen);
+  snes_handleState(g_lockOracle, sh);
+  sh_free(sh); free(sdata);
+  CtVmWmaskEnable(1);
+  fprintf(stderr, "[fieldlock] oracle up from %s\n", statePath);
+}
+// CT_AUDIO_SEEDSTATE=<lake .state>: the SPC half of the lockstep alone -- a harness whose image is a state's WRAM hands
+// the port that state's own SPC, DSP and ARAM, loaded into a scratch oracle (its ->apu). CT_SEED_VRAM=<a cartridge's
+// .vram, 64 KB, or the oracle state (CTLS)>: the seed's VRAM into the field's VRAM image, read only while the OAM
+// renderer is on; a state's VRAM is its payload's 0x10000 bytes at 131537. No word is marked known (g_ringKnown).
+// --loadwram and --battletest call it. disasm/notes/oam.md.
+uint8_t g_ringKnown[0x1800];                       // (defined below with its story)
+int g_seedVramKnown;                               // (CT_SEED_VRAM_KNOWN, below)
+int fieldSeedVramFromEnv(const char* tag) {
+  const char* vp = fieldOamRenderOn() ? getenv("CT_SEED_VRAM") : NULL;
+  FILE* vf = vp && *vp ? fopen(vp, "rb") : NULL;
+  if (!vf) { fieldLowKnown(0x1000, 0x1000, 0); return 0; }      // (a WRAM seed alone: the image is not the cartridge's)
+  static uint8_t vb[0x10000];
+  size_t n = fread(vb, 1, sizeof vb, vf); fclose(vf);
+  if (n >= 4 && !memcmp(vb, "CTLS", 4)) {
+    uint8_t* pl = NULL; int pn = 0; n = 0;
+    if (CtLakeStateLoadPath(vp, &pl, &pn, NULL) == 0 && pn >= 131537 + 0x10000) { memcpy(vb, pl + 131537, 0x10000); n = 0x10000; }
+    free(pl);
+  }
+  for (size_t k = 0; k + 1 < n; k += 2) g_fieldVram[k / 2] = (uint16_t)(vb[k] | (vb[k + 1] << 8));
+  fieldLowKnown(0x1000, 0x1000, n >= 0x4000);                    // (the cartridge's words: BG1/BG2's characters 0-255 known)
+  // CT_SEED_VRAM_KNOWN=1: ...and its three tilemaps ($6000-$77FF) are known word by word, and the seed's own build of
+  // them from the map (fieldSeedVramTilemaps) is left out -- the words a fight's line scroll brings in from the hidden
+  // columns are then the console's (tools/battle_ab.py vram=True; battle_dual_triple_techs.md, "the picture's edge").
+  g_seedVramKnown = n >= 0x10000 && getenv("CT_SEED_VRAM_KNOWN") && atoi(getenv("CT_SEED_VRAM_KNOWN"));
+  if (g_seedVramKnown) memset(g_ringKnown, 1, sizeof g_ringKnown);
+  fprintf(stderr, "[%s] VRAM seeded from %s (%u bytes)\n", tag, vp, (unsigned)n);
+  return n >= 0x2000;
+}
+
+// The F5/F9 snapshot (CtSceneSaveState's CTFS file) and the field's VRAM image: a tail after the WRAM image -- "VRAM",
+// its length (u32 LE, 0x10000), the 0x8000 words LE. A WRAM image carries no VRAM, and the sprites drawn from OAM
+// (CT_OAMRENDER=1) take their tiles from it, so a state brings it back; a state without the tail (older) loads as before,
+// the VRAM image left as it is.
+int fieldStateSave(CtScene* vm, const char* path, const double plr[4]) {
+  int ok = CtSceneSaveState(vm, path, plr);
+  if (!ok) return 0;
+  FILE* f = fopen(path, "ab");
+  if (!f) return 0;
+  static uint8_t vb[0x10000];
+  for (int k = 0; k < 0x8000; k++) { vb[2 * k] = (uint8_t)g_fieldVram[k]; vb[2 * k + 1] = (uint8_t)(g_fieldVram[k] >> 8); }
+  const uint8_t hdr[8] = { 'V', 'R', 'A', 'M', 0x00, 0x00, 0x01, 0x00 };
+  ok = fwrite(hdr, 1, 8, f) == 8 && fwrite(vb, 1, sizeof vb, f) == sizeof vb;
+  fclose(f);
+  return ok;
+}
+int fieldStateLoad(CtScene* vm, const char* path, double plr[4]) {
+  int r = CtSceneLoadState(vm, path, plr);
+  if (r <= 0) return r;
+  FILE* f = fopen(path, "rb");
+  if (!f) return r;
+  static uint8_t vb[0x10000]; uint8_t hdr[8];
+  if (fseek(f, -(long)(8 + sizeof vb), SEEK_END) == 0 && fread(hdr, 1, 8, f) == 8 && !memcmp(hdr, "VRAM", 4)
+      && (hdr[4] | (hdr[5] << 8) | (hdr[6] << 16) | ((uint32_t)hdr[7] << 24)) == sizeof vb && fread(vb, 1, sizeof vb, f) == sizeof vb)
+    { for (int k = 0; k < 0x8000; k++) g_fieldVram[k] = (uint16_t)(vb[2 * k] | (vb[2 * k + 1] << 8));
+      fieldLowKnown(0x1000, 0x1000, 1); }                       // (the port's own image, saved with the state)
+  fclose(f);
+  return r;
+}
+
+Snes* fieldSeedStateLoad(const char* statePath) {
+  long rl = 0; const uint8_t* rb = CtBattleDumpRom(&rl);   // the dump: the state's SPC runs the ROM's driver
+  if (!rb || rl <= 0) { fprintf(stderr, "[seedstate] no ROM image -- ignored\n"); return NULL; }
+  uint8_t* rom = (uint8_t*)malloc((size_t)rl);            // the oracle keeps its ROM: this copy lives with it
+  if (!rom) return NULL;
+  memcpy(rom, rb, (size_t)rl);
+  uint8_t* sdata = NULL; int slen = 0, fmt = 0;
+  if (CtLakeStateLoadPath(statePath, &sdata, &slen, &fmt) != 0) {
+    fprintf(stderr, "[seedstate] cannot load '%s' -- ignored\n", statePath); free(rom); return NULL;
+  }
+  Snes* s = CtOracleCreate(rom, (int)rl, NULL);
+  if (!s) { fprintf(stderr, "[seedstate] oracle init failed -- ignored\n"); free(sdata); free(rom); return NULL; }
+  StateHandler* sh = sh_init(false, sdata, slen);
+  snes_handleState(s, sh);
+  sh_free(sh); free(sdata);
+  fprintf(stderr, "[seedstate] the SPC from %s\n", statePath);
+  return s;
+}
+static int g_lockHopF = -1;       // the frame the run crossed field -> overworld (-1 = never)
+static int g_lockOwFrames = 0;    // frames graded on the overworld
+
+
+// One oracle frame per engine frame, the CT_PROJECT comparisons and the per-projection verdict, reached from both
+// the field and the overworld paths. Neither needs a scene: the projections read the host's single $7E image (one
+// CtWram for the whole process; worldInit takes the same one). The lead sync and the camera-cell injection are
+// field-only and stay at their call site.
+// Phase: the oracle runs its whole frame before ours, so a quantity the ROM commits late in the frame (`loc`, for
+// one) reads one frame ahead on the oracle side. That is a property of the comparison, not of the engine.
+void fieldLockFrame(uint16_t ob, int frameNo, int tframes, int inWorld, int owPx, int owPy) {
+  if (!g_lockOracle) return;
+  g_lockOracle->input1->currentState = ob;
+  CtOracleRunFrame(g_lockOracle);
+  if (inWorld) { if (g_lockHopF < 0) g_lockHopF = frameNo; g_lockOwFrames++; }
+
+  static int pinit = 0; static unsigned pmask = 0; static int pseen[7]; static int pdiv = 0;
+  static int pat[7] = { -1, -1, -1, -1, -1, -1, -1 };    // the frame each projection first diverged
+  static int pow[7] = { 0, 0, 0, 0, 0, 0, 0 };          // ...and whether that was on the overworld
+  static int plast[7] = { -1, -1, -1, -1, -1, -1, -1 };  // the last frame it disagreed (see RECONVERGED)
+  static int pn = 1;                             // how many samples of each divergence to print
+  if (!pinit) {
+    pinit = 1; const char* e = getenv("CT_PROJECT");
+    // CT_PROJECT_N=<k>: print the first k samples of each divergence. One sample cannot tell a defect from the
+    // phase offset above: a quantity that disagrees at fN and agrees again at fN+1 is the seam, one that stays
+    // apart is a real divergence.
+    { const char* k = getenv("CT_PROJECT_N"); if (k && *k) { pn = atoi(k); if (pn < 1) pn = 1; } }
+    if (e && *e) {
+      if (strstr(e, "all")) pmask = 0x7F;
+      else { if (strstr(e, "mail")) pmask |= 1; if (strstr(e, "song")) pmask |= 2;
+             if (strstr(e, "tilemap")) pmask |= 4; if (strstr(e, "loc")) pmask |= 8;
+             if (strstr(e, "pos")) pmask |= 16; if (strstr(e, "box")) pmask |= 32; if (strstr(e, "pad")) pmask |= 64; }
+      fprintf(stderr, "project: watching%s%s%s%s%s%s%s (ours vs oracle, per frame)\n",
+              (pmask & 1) ? " mail" : "", (pmask & 2) ? " song" : "",
+              (pmask & 4) ? " tilemap" : "", (pmask & 8) ? " loc" : "", (pmask & 16) ? " pos" : "",
+              (pmask & 32) ? " box" : "", (pmask & 64) ? " pad" : "");
+    }
+  }
+  if (!pmask) return;
+  const uint8_t* o = g_lockOracle->ram;            // the oracle's $7E
+  uint8_t* m = CtWramSys(fieldWram());             // ours -- the SAME image on both sides of the hop
+  if (!m) return;
+  // Records every frame the quantity disagrees (plast) and prints the first pn of them; the verdict uses plast to
+  // tell a transition that heals from one that does not (the RECONVERGED arm below).
+  #define PDIV(bit, idx, fmt, ...) do { if (pmask & (bit)) {                                     \
+        plast[idx] = frameNo;                                                                    \
+        if (!pseen[idx]) { pat[idx] = frameNo; pow[idx] = inWorld; pdiv++; }                     \
+        if (pseen[idx] < pn) { pseen[idx]++;                                                     \
+          fprintf(stderr, "project: f%d DIVERGE %s" fmt "\n", frameNo,                           \
+                  inWorld ? "[ow] " : "", __VA_ARGS__); } } } while (0)
+  if ((pmask & 1) && memcmp(m + 0x1E00, o + 0x1E00, 4))
+    PDIV(1, 0, "mail ours=%02X %02X %02X %02X oracle=%02X %02X %02X %02X",
+         m[0x1E00], m[0x1E01], m[0x1E02], m[0x1E03], o[0x1E00], o[0x1E01], o[0x1E02], o[0x1E03]);
+  if ((pmask & 2) && (m[0x02AE] != o[0x02AE] || m[0x29AE] != o[0x29AE]))
+    PDIV(2, 1, "song ours $02AE=%02X $29AE=%02X oracle $02AE=%02X $29AE=%02X",
+         m[0x02AE], m[0x29AE], o[0x02AE], o[0x29AE]);
+  if (pmask & 4) { uint32_t a = ctFnv32(m + 0x5800, 0x1800), b = ctFnv32(o + 0x5800, 0x1800);
+    if (a != b) PDIV(4, 2, "tilemap $5800..6FFF ours fnv=%08X oracle fnv=%08X", a, b); }
+  if ((pmask & 8) && (m[0x0100] != o[0x0100] || m[0x0101] != o[0x0101]))
+    PDIV(8, 3, "loc ours=%02X%02X oracle=%02X%02X", m[0x0101], m[0x0100], o[0x0101], o[0x0100]);
+  // box: the textbox machine C0/1F87 -- $0129 its state (1-5 open ramp, 6 typewriter, 7 waiting, 0D close ramp),
+  // $0126 the window, $0134 the accepted-press latch (FFFF = a press spent, C0/1AB4-1ABD), $0131 the line cursor
+  // (which of the window's four lines is typing). It grades our press handling and the page layout; the vmdiff
+  // mirrors the oracle's own accept instead.
+  if ((pmask & 32) && (m[0x0129] != o[0x0129] || m[0x0126] != o[0x0126] || m[0x0134] != o[0x0134] || m[0x0135] != o[0x0135]
+                       || m[0x0131] != o[0x0131]))
+    PDIV(32, 5, "box ours $0129=%02X $0126=%02X $0134=%02X%02X $0131=%02X oracle $0129=%02X $0126=%02X $0134=%02X%02X $0131=%02X",
+         m[0x0129], m[0x0126], m[0x0135], m[0x0134], m[0x0131], o[0x0129], o[0x0126], o[0x0135], o[0x0134], o[0x0131]);
+  // pad: the NMI's pad latch $00F0-$00FF (C2/84D2), fieldPadNmi's bytes, read by field ops 0x2D/0x34-0x39, C0/0097
+  // and overworld op 0x23. Both machines get the same controller word, so this grades the phase as well as the decode.
+  if ((pmask & 64) && memcmp(m + 0x00F0, o + 0x00F0, 16))
+    PDIV(64, 6, "pad ours $F0..FF=%02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X oracle=%02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X",
+         m[0xF0], m[0xF1], m[0xF2], m[0xF3], m[0xF4], m[0xF5], m[0xF6], m[0xF7], m[0xF8], m[0xF9], m[0xFA], m[0xFB], m[0xFC], m[0xFD], m[0xFE], m[0xFF],
+         o[0xF0], o[0xF1], o[0xF2], o[0xF3], o[0xF4], o[0xF5], o[0xF6], o[0xF7], o[0xF8], o[0xF9], o[0xFA], o[0xFB], o[0xFC], o[0xFD], o[0xFE], o[0xFF]);
+  // pos: the overworld player. $0D84/$0D88 is the lead world position (C2/3404's block, B+$14/$18, world.h
+  // CtWorldMover). Ours is read from the mover struct, which holds the authoritative copy (the port mirrors only
+  // $0283/$0285 to $7E). Overworld only (owPx < 0 on the field); the only projection that sees the player move.
+  if ((pmask & 16) && inWorld && owPx >= 0) {
+    int opx = o[0x0283] | (o[0x0284] << 8), opy = o[0x0285] | (o[0x0286] << 8);
+    int bpx = o[0x0D84] | (o[0x0D85] << 8), bpy = o[0x0D88] | (o[0x0D89] << 8);
+    if (owPx != opx || owPy != opy)
+      PDIV(16, 4, "pos ours=(%d,%d) oracle $0283/$0285=(%d,%d) [$0D84=(%d,%d)]",
+           owPx, owPy, opx, opy, bpx, bpy);
+  }
+  #undef PDIV
+
+  static int said = 0;                             // one pinnable verdict PER projection, at the end
+  if (!said && tframes > 0 && frameNo >= tframes - 2) {
+    said = 1;
+    // The hop is part of the verdict: a run that never reached the overworld says so, and cannot read as a clean
+    // crossing. Two lines: a frame-free one for checks to pin, and the numbers for a human.
+    fprintf(stderr, "project: hop     %s\n", g_lockHopF < 0 ? "NONE -- never left the field" : "CROSSED -- graded on both sides");
+    if (g_lockHopF >= 0) fprintf(stderr, "project: hop at f%d, %d frames on the overworld\n", g_lockHopF, g_lockOwFrames);
+    // Three verdicts: CLEAN, DIVERGED (still apart at the end) and RECONVERGED (apart for a window, then together
+    // to the end -- a settle-time offset, e.g. `pos` while the two overworld entries finish at their own pace).
+    static const char* nm[7] = { "mail", "song", "tilemap", "loc", "pos", "box", "pad" };
+    for (int k = 0; k < 7; k++) if (pmask & (1u << k)) {
+      const char* ow = pow[k] ? " (on the overworld)" : "";
+      if (pat[k] < 0)
+        fprintf(stderr, "project: %-7s CLEAN over %d frames\n", nm[k], frameNo + 1);
+      else if (plast[k] < frameNo - 1)
+        fprintf(stderr, "project: %-7s RECONVERGED%s -- apart f%d..f%d, together for the last %d\n",
+                nm[k], ow, pat[k], plast[k], frameNo - plast[k]);
+      else
+        fprintf(stderr, "project: %-7s DIVERGED%s over %d frames\n", nm[k], ow, frameNo + 1);
+    }
+  }
+}
+
+// Close the frame's window and report every claimed byte that now disagrees. Wram-addressed, so it
+// keeps grading with no scene -- see the CtVmWmask*W note in ct_vm.h.
+void fieldLockGrade(int frameNo) {
+  if (!g_lockOracle) return;
+  CtVmWmaskFramePostW(fieldWram(), g_lockOracle->ram);
+  CtVmByteDiff bd[16];
+  int nb = CtSceneDiffWramMaskedW(fieldWram(), g_lockOracle->ram, frameNo, bd, 16);
+  for (int k = 0; k < nb; k++) {
+    if (g_lockFirstF < 0) g_lockFirstF = frameNo;
+    g_lockDiffs++;
+    fprintf(stderr, "  [fieldlock] f%-4d $%06X m=%02X ours=%02X oracle=%02X seed=%02X\n",
+            bd[k].frame, bd[k].addr, bd[k].mask, bd[k].ours, bd[k].oracle, bd[k].seed);
+  }
+  // CT_FIELDLOCK_CENSUS=<f>: the mask census on field.c's own $7E image at frame f. ct.exe's --vmdiff census grades
+  // the field VM alone, so the bytes only the live engine writes show up as the difference between the two lists.
+  { static int at = -2;
+    if (at == -2) { const char* e = getenv("CT_FIELDLOCK_CENSUS"); at = e ? atoi(e) : -1; }
+    if (at >= 0 && frameNo == at) {
+      int mk, ex, oc, un, dr; CtVmWmaskStats(&mk, &ex, &oc, &un, &dr);
+      fprintf(stderr, "  [census] LIVE ENGINE at f%d -- mask %d / excluded %d / oracle-changed %d /"
+                      " unmodelled %d / dropped %d\n", frameNo, mk, ex, oc, un, dr);
+      CtVmWmaskCensusReport(0);
+    }
+  }
+}
