@@ -1,0 +1,34 @@
+// field_window.h - the iris window (field_window.c): window 1 on BG1/BG2 (C0/21E1's circle through HDMA channel 5) and
+// on BG3 (C0/2514 / 2589), as the compositor reads it. Private to the Belthasar program. disasm/notes/field_iris_window.md.
+#ifndef CT_FIELD_WINDOW_H
+#define CT_FIELD_WINDOW_H
+#include <stdint.h>
+#include "field_host.h"
+
+extern int16_t g_bgWinL[256], g_bgWinR[256];
+extern int g_bgWinOn, g_bgWinMask;
+extern uint8_t* g_bgWinPic; extern uint8_t* g_bgWinPrio; extern int g_bgWinPicW, g_bgWinPicH;
+extern uint8_t* g_tallWinOwn; extern const uint8_t* g_tallWinPic;
+extern uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; extern int g_bgWinLayOn;
+extern int g_bg3WinOn; extern uint8_t* g_bg3WinPicCov; extern uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
+
+// Window 1's edges, row by row, as channel 5's table hands them out this frame.
+void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R);
+// ...moved `hold` lines down (the bottom lines' hold, a mod).
+void fillWinRowsHold(int16_t* L, int16_t* R, int hold);
+// This frame's window on BG1/BG2 (g_bgWinOn, g_bgWinL/R, g_bgWinMask) and on BG3 (g_bg3WinOn, g_bg3WinM).
+void fieldBgWindowRows(const uint8_t* w128);
+void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch);
+
+static inline int bgWinIn(int x, int y) {
+  if (!g_bgWinOn && g_bg3WinOn) return y >= 0 && y < CAMH && x >= 0 && x < g_fw && g_bg3WinM[(size_t)y * g_fw + x];
+  x -= g_fx;                                     // (the widescreen picture's x -> the view's)
+  return g_bgWinOn && y >= 0 && y < CAMH && x >= g_bgWinL[y] && x <= g_bgWinR[y];
+}
+// ...where it takes BG1 AND BG2 away: nothing of them is left for a sprite to lose to.
+static inline int bgWinAt(int x, int y) { return !g_bgWinPic && bgWinIn(x, y); }
+// ...where it takes one of them and the other stands (g_bgWinPic): the map there is that compose.
+// (W x H: the map the caller reads, which the kept compose must be)
+static inline int bgWinPart(int x, int y, int W, int H) { return g_bgWinPic && g_bgWinPicW == W && g_bgWinPicH == H && bgWinIn(x, y); }
+
+#endif
