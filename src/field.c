@@ -102,12 +102,13 @@
 #include "field_menubuf.h"
 #include "field_lock.h"
 #include "field_main.h"
-#include "field_menu.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
+#include "field_menu.h"
+#include "field_setup.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "crash_report.h"
 
 
 HostDbg dbg;   // the debug env vars, read once at main() entry (field_host.h)
-static int g_noPace = 0;            // CT_NOPACE: no 60fps governor / vsync (headless drives)
+int g_noPace = 0;            // CT_NOPACE: no 60fps governor / vsync (headless drives)
 int g_ruleAudio = 0;         // the rule (CtAudioRuleOn) applies to this run's SPC: it stands for the cartridge's
                                     //   (not a WRAM-seeded run without the oracle's SPC); set in main()
 static int g_vmTickedFrame;         // this frame ran the event VM's tick (CtSceneTick): the look-ahead follows it
@@ -427,14 +428,14 @@ static void hostDrawPicture(CtPresenter* pr) {
   else CtPresentDraw(pr, NULL, 0);
 }
 // The window's size for the options: the picture at `windowScale` (4:3 widens it).
-static void hostWindowSize(int* w, int* h) {
+void hostWindowSize(int* w, int* h) {
   const CtSettings* st = CtSettingsGet();
   int k = st->windowScale < 1 ? 1 : st->windowScale;
   *h = CAMH * k;
   *w = (int)(hostWideW() * k * (st->aspect == CT_ASPECT_4_3 ? 7.0 / 6.0 : 1.0) + 0.5);
 }
 // Apply the picture options to a live window (the overlay changed them).
-static void hostApplyVideo(CtPresenter* pr) {
+void hostApplyVideo(CtPresenter* pr) {
   const CtSettings* st = CtSettingsGet();
   SDL_Window* win = CtPresentWindow(pr);
 #ifdef __APPLE__
@@ -1046,7 +1047,7 @@ static void hostDebugPictures(int n) {
           CtSettingsGet()->renderScale, CtSettingsGet()->interpolate);
   fclose(lf);
 }
-static int g_presentFrame0 = 0;                   // the first present's number: the main loop's first frame (the attract
+int g_presentFrame0 = 0;                   // the first present's number: the main loop's first frame (the attract
                                                   //   vehicle's -27), so the probes below name the frames as CT_SHOTS does
 // This present's frame as a stage's picture: is it the one the stage's compositor recorded (CtSeqPicBetween at t = 256 gives
 // the frame shown)? CT_SEQBETWEENCHECK=1 (check; =2 lists the frames): the same question on every stage frame of a headless
@@ -1776,9 +1777,7 @@ static const char* fieldSramPath(void) {
   const char* p = getenv("CT_SRAM");
   return (p && *p) ? p : "ct_sram.srm";
 }
-static int g_sramForceFresh = 0;                  // the attract vehicle (`--scene 433` from cold): a blank cart
-#define ATTRACT_LOC 433                           // loc 1B1: where scene 0's boot script (0x001B) sends a blank cart
-#define ATTRACT_FRAME0 91                         // and the power-on run's frame the cold start's frame 0 stands for
+int g_sramForceFresh = 0;                  // the attract vehicle (`--scene 433` from cold): a blank cart
 uint8_t* fieldSram(void) {
   if (!g_sramReady) {
     memset(g_sram, 0xFF, sizeof g_sram);          // an erased cart
@@ -1800,7 +1799,7 @@ void fieldSramStore(void) {                // only ever called by an actual save
 // (CT_WRAMLIFE=1 / --wramlife, the $7E lifetime probe: field_load.c)
 int g_wramLifeOn = 0;
 
-static void fieldFree(Field* f) {
+void fieldFree(Field* f) {
   if (f->base) free(f->base);
   if (f->prio) free(f->prio);
   if (f->vm) CtSceneFree(f->vm);
@@ -1830,7 +1829,7 @@ static void menuPreludeSpc(int phase) {          // the menu open's SPC time (me
 #define FIGHT_IRQ_LINE 211
 // A field script's JSL meets the field's V-IRQ (g_fieldIrqLine, set per frame in main()), a fight's JSL the fight's
 // (FIGHT_IRQ_LINE); every other post of this host (menus, shops, the world) meets none (CtAudioSetRuleIrq -1, the default).
-static void fieldSoundPost(void* ctx, uint8_t* mem7E) {
+void fieldSoundPost(void* ctx, uint8_t* mem7E) {
   if (g_ruleAudio) CtAudioSetRuleIrq((CtAudio*)ctx, g_fieldIrqLine);
   CtAudioService((CtAudio*)ctx, mem7E);
   if (g_ruleAudio) CtAudioSetRuleIrq((CtAudio*)ctx, -1);
@@ -1838,7 +1837,7 @@ static void fieldSoundPost(void* ctx, uint8_t* mem7E) {
 // The battle's JSL under the rule (CtBattleSoundSink.postRule; CtAudioRuleOn): it starts where the battle NMI's own waits
 // left the beam (its last raster wait's line, else the pad latch's auto-read, else the vblank), and every NMI the JSL
 // spans waits the same. Returns the vblanks it crossed.
-static int fieldSoundPostBattleRule(void* ctx, uint8_t* mem7E, int nmiLine, int padLatch) {
+int fieldSoundPostBattleRule(void* ctx, uint8_t* mem7E, int nmiLine, int padLatch) {
   CtAudio* a = (CtAudio*)ctx; int fr = 0;
   long at = nmiLine ? CtAudioRuleLineAt(nmiLine) : (padLatch ? CtAudioRulePadWait() : 0);
   CtAudioSetRulePost(a, at, at); CtAudioSetRuleIrq(a, FIGHT_IRQ_LINE);
@@ -1848,7 +1847,7 @@ static int fieldSoundPostBattleRule(void* ctx, uint8_t* mem7E, int nmiLine, int 
   CtAudioSetRuleIrq(a, -1);
   return hostSoundInstant() ? 0 : fr;                // (instant uploads: the fight never stalls on its SPC)
 }
-static void fieldSoundFrameSpc(void* ctx) { CtAudioFrame((CtAudio*)ctx); }   // a headless fight's frame of SPC (the rule)
+void fieldSoundFrameSpc(void* ctx) { CtAudioFrame((CtAudio*)ctx); }   // a headless fight's frame of SPC (the rule)
 // The event VM's sink: the same JSL, priced (the loader clock's frames crossed and return line), so the VM loses the
 // frames a synchronous song upload costs the ROM (song_load_freeze.md section 6).
 int g_sndTraceFrame = 0;   // CT_SNDTRACE: the field loop's frame, stamped on every post below
@@ -1877,7 +1876,6 @@ static int g_loadSpcBaseOn = 0, g_loadSpcBaseF = 0;
 // The reset (C0/000E), measured from power-on with --cputrace: C0/0053's `JSL C7:0000` at 676,798 (after the clears'
 // DMA); the upload and its tail to C0:0057 (CtAudioColdBoot); C0/0057's C2/8D6A SRAM scan to C0/005D, 102,888 on a blank
 // cart; C0/005D -> C0/0066 -> C0/0B86 -> the first location JSL at C0/1B73, 3,946 more.
-#define LD_FRAME_MASTER 357368L        // a frame, 262 lines of 1,364 master cycles
 // The title's opening (entry 2, `FF 02`): one NMI-off stretch from C3:0014 (`STA $4200 = 01`, 4,468 past the vblank) to
 // $7E:3019's `STA $4200 = A1`, measured with --cputrace: C3:0014 -> the first $377E of $3177's driver reset; the last
 // $377E's return (30F6) -> $3775's JSL C7:0004 for the song; the spin's end ($5AB1) -> $3019's NMI on. The JSLs and the
@@ -1886,8 +1884,6 @@ static int g_loadSpcBaseOn = 0, g_loadSpcBaseF = 0;
 #define TITLE_RESET_LEAD 5950182L
 #define TITLE_SONG_LEAD 5669358L
 #define TITLE_TAIL 302722L
-#define POWERON_TO_C7 676798L          // power-on (c 0) -> C0/0053's JSL C7:0000: the SPC's time before the upload
-#define RESET_SRAM_SCAN 102888L        // C0/0057 -> C0/005D, the blank cart's scan (CPU work in the reset's black)
 #define RESET_LOAD_SPC_LEAD (RESET_SRAM_SCAN + 3946L)   // the upload's RTL -> the reset load's first JSL C7:0004
 
 // C0/000E, the cold init a running game jumps into (C0:FF00 -> FD:C000 -> C0:000E): C0/2DF1's three clears ($7E:0000 x
@@ -1942,7 +1938,7 @@ static int fieldLitTapeNext(int frame) { return fieldTapeNext("CT_LITTAPE", fram
 static int fieldClkTapeNext(int frame) { return fieldTapeNext("CT_CLKTAPE", frame); }
 // C7/0A39-0A51, what a song command leaves in the mailbox's third and fourth bytes (ct_vm.h CtSoundSink.songBytes): only
 // a command the dispatch takes to C7/01A1 ($10, $11, $14, $15 with the driver latch up) with a song id under the count.
-static int fieldSoundSongBytes(void* ctx, const uint8_t* mem7E, uint8_t out[2]) {
+int fieldSoundSongBytes(void* ctx, const uint8_t* mem7E, uint8_t out[2]) {
   CtAudio* a = (CtAudio*)ctx; int edl = 0, scalar = 0;
   if (!a || !mem7E || !(mem7E[0x1E05] & 0x80)) return 0;
   uint8_t c = mem7E[0x1E00];
@@ -1952,7 +1948,7 @@ static int fieldSoundSongBytes(void* ctx, const uint8_t* mem7E, uint8_t out[2]) 
   return 1;
 }
 static int g_loadPostLine = -1;        // a load's queued JSL placed inside its frame: the line it begins on (else the caller's)
-static int fieldSoundPostVm(void* ctx, uint8_t* mem7E, int startLine) {
+int fieldSoundPostVm(void* ctx, uint8_t* mem7E, int startLine) {
   if (g_loadPostLine >= 0) startLine = g_loadPostLine;
   CtAudio* a = (CtAudio*)ctx; int fr = 0, el = startLine;
   uint8_t c0 = mem7E ? mem7E[0x1E00] : 0, c1 = mem7E ? mem7E[0x1E01] : 0;
@@ -2264,7 +2260,7 @@ static void fieldPaletteRows(uint8_t* s, int loc) {
     const uint8_t* p = CtRomPtr(rom, rl, (long)src, 0x1E);
     if (p) memcpy(s + 0x2022 + r * 0x20, p, 0x1E); }
 }
-static void fieldPaletteText(uint8_t* s) {
+void fieldPaletteText(uint8_t* s) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!s) return;
   { long t = 0x3FB210L + (long)(s[0x2991] & 7) * 16 + 2;                       // 70E9-7107
@@ -2311,7 +2307,7 @@ void fieldDoorListApply(const char* site, int frameNo) {
 // C0/2872 `JSR C0/6F79`: C0/286C frees the 30 OBJ slots $0B88-$0BA5 again (0x80 through the $2180 port) after every
 // script's fn0 has run. The location load did it once already (C0/56B3, before them); the PC loaders' `STX $0B89` /
 // `$0B8A` / `$0B8B` (C0/42C4, 4339, 43EC) and the monster loaders' claims (C0/47AC) land in between.
-static void fieldPassObjSlots(void) {
+void fieldPassObjSlots(void) {
   uint8_t* s = CtWramSys(fieldWram());
   if (s) memset(s + 0x0B88, 0x80, 0x1E);                    // 6F8D LDX #1E / 6F8F LDA #80 / STA $2180 / DEX / BNE
 }
@@ -2442,7 +2438,7 @@ static void fieldWindowGradientD52D(uint8_t* w7) {
   }
   for (int i = 0; i < 0x100; i++) b7f[0x1600 + i] = b7f[0x1538 + i];                         // D5C3-D5CE MVN
 }
-static void fieldEntryTilemapFill(Field* f, int scene) {
+void fieldEntryTilemapFill(Field* f, int scene) {
   if (!g_fieldVramFillPending || !f->sd || !f->vm) return;
   { const uint8_t* s7 = CtSceneMem7E(f->vm);
     uint8_t* w7 = (uint8_t*)s7;
@@ -2560,8 +2556,8 @@ static int fieldBattleBootPost(CtAudio* audio, CtScene* vm) {
 // The overlay stages into the same $7E:1E00 mailbox the field and the battle use. $1E03 is persistent RAM
 // (audio_commands.md sec. 10.4): $34AB writes only $1E01/$1E02 and $34D5 only $1E00, so whatever the previous command
 // left in $1E03 goes out to $2143. Modelling the mailbox as the WRAM page keeps that.
-static uint8_t* g_titleMail = NULL;
-static void titleSoundMail(void* ctx, int off, uint8_t v) {
+uint8_t* g_titleMail = NULL;
+void titleSoundMail(void* ctx, int off, uint8_t v) {
   (void)ctx;
   if (g_titleMail && off >= 0 && off < 4) g_titleMail[0x1E00 + off] = v;
 }
@@ -2569,7 +2565,7 @@ static void titleSoundMail(void* ctx, int off, uint8_t v) {
 // same way the field VM loses a song upload's (song_load_freeze.md sec. 6).
 static int g_titleSpinFrames = 0;
 static long long g_titleWall = 0;          // the title opening's sound JSLs and spin: their master cycles (the hold's W)
-static void titleSoundWait(void* ctx) {
+void titleSoundWait(void* ctx) {
   int fr = 0;
   if (ctx) {
     int ok = CtAudioWaitReplyNibble((CtAudio*)ctx, &fr);
@@ -2582,7 +2578,7 @@ static void titleSoundWait(void* ctx) {
 }
 static int g_titlePosts = 0;               // how many `JSL $C7:0004` the sequence has issued
 static int g_titlePostFrames = 0;          // the NMIs the last post's JSL crossed on the loader clock (the song's, at the open)
-static void titleSoundPost(void* ctx) {
+void titleSoundPost(void* ctx) {
   uint8_t* m = g_titleMail;
   if (!m) return;
   g_titlePosts++;
@@ -2596,8 +2592,8 @@ static void titleSoundPost(void* ctx) {
     if (mt) fprintf(stderr, "mailtrace   TITLE posted -> $1E00=%02X (00 = the driver consumed it) priced %lld cycles, %d NMI(s)\n",
                     m[0x1E00], mc, fr); }
 }
-static int fieldSoundVoices(void* ctx) { return CtAudioVoicesSounding((CtAudio*)ctx); }
-static uint8_t fieldSoundPort(void* ctx, int k) {
+int fieldSoundVoices(void* ctx) { return CtAudioVoicesSounding((CtAudio*)ctx); }
+uint8_t fieldSoundPort(void* ctx, int k) {
   uint8_t in[4], out[4];
   CtAudioPorts((CtAudio*)ctx, in, out);
   return out[k & 3];
@@ -2819,11 +2815,12 @@ static struct {                         // the C0/011B save block, mirrored on t
   //                                  holds untouched (field_camera_unification.md G.2).
   uint8_t party[3];              //   ...and $0194-0196, the party shadow C0/1A1B compares on the way out.
 } mSave;
+void fieldMSaveClear(void) { memset(&mSave, 0, sizeof mSave); }   // (main()'s clear at its start, from fieldStateInit)
 static const struct { uint16_t at, len; } kOwStash[6] = {
   { 0x0000, 0x00F0 }, { 0x0700, 0x1700 }, { 0xB000, 0x0508 }, { 0x4000, 0x3000 }, { 0x7200, 0x0C00 }, { 0x7E00, 0x0800 } };
 static int16_t arenaD[CAMH * 4]; static uint8_t arenaRow[CAMH];   // main() frame loop: the fight's per-row scroll records (D8)
 static const int FADE_STEP = 1;   // main(): brightness levels per frame of the fade (see fadeBri there)
-static CtTitleIntro titleIntro;   // main(): the title's intro stage (file scope since the loop's blocks moved out, D8)
+CtTitleIntro titleIntro;   // main(): the title's intro stage (file scope since the loop's blocks moved out, D8)
 static int g_bDriftAdj[4];   // a fight's drifting layers: the records' counter less the live one
 CtMenuShop menuShop;   // the shop (screen $0C), menu.c
 CtMenuHost menuExchMh;   // the exchange's last host (its close's fade redraws with it)
@@ -2902,28 +2899,6 @@ static void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb);
 static void fieldAudioFrame(FieldMain* fm, Field* fq);
 static void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch);
 
-#define FIELD_ARGS_GO (-0x7FFF)                 // fieldParseArgs: no mode ran, go on into the game
-static int fieldParseArgs(FieldMain* fm, int argc, char** argv);
-static int fieldBattleTestSetup(FieldMain* fm);
-static void fieldStoryFlagsSetup(FieldMain* fm, uint8_t* gmem);
-static void fieldLoadUiAssets(FieldMain* fm);
-static int fieldModeDescTest(FieldMain* fm);
-static void fieldLoadNamingAssets(FieldMain* fm);
-static void fieldLoadRomTables(FieldMain* fm);
-static int fieldModeSpriteProbe(FieldMain* fm);
-static int fieldModeDumpMap(FieldMain* fm);
-static void fieldSeedFromLoadWram(FieldMain* fm);
-static void fieldSeedFromBattleWram(FieldMain* fm);
-static void fieldRestoreLoadState(FieldMain* fm);
-static int fieldModeOwBoatShot(FieldMain* fm);
-static int fieldModeOwRideTest(FieldMain* fm);
-static void fieldFreshEntry(FieldMain* fm);
-static int fieldModeWalkTest(FieldMain* fm);
-static void fieldAudioOpen(FieldMain* fm);
-static int fieldWindowOpen(FieldMain* fm);
-static void fieldStateInit(FieldMain* fm);
-static void fieldPowerOnAudio(FieldMain* fm);
-static void fieldWorldCaptureStart(FieldMain* fm);
 static void fieldMenuPhaseFrame(FieldMain* fm);
 static void fieldFadeFrame(FieldMain* fm);
 static void fieldSequenceFrame(FieldMain* fm);
@@ -6876,1138 +6851,6 @@ static void fieldMenuPhaseFrame(FieldMain* fm) {
 }
 
 
-// main()'s state before the first frame (D8): the frame loop's buffers, the animation, menu, textbox, battle, world
-// and fade machines' starting values.
-static void fieldStateInit(FieldMain* fm) {
-  fm->fb = (uint8_t*)calloc((size_t)CAMW * CAMH * 3, 1);   // zeroed: the pre-first-compose frame
-                                                                // (the --menutest f0 menu freeze) is black,
-                                                                // not malloc garbage - deterministic canary
-  fm->sidx = (uint8_t*)malloc(CT_SPR_W * CT_SPR_H); 
-  fm->front = (uint8_t*)malloc((size_t)FIELD_WMAX * CAMH);   // per-frame: pixels a prio-3 sprite half covers
-  fm->pmask = (uint8_t*)malloc((size_t)FIELD_WMAX * CAMH);   // per-frame: every player pixel (stencil exclusion)
-   memset(fm->animPlay, 0, sizeof fm->animPlay);   // per-actor scripted playback
-  memset(fm->sidePlay, 0, sizeof fm->sidePlay);   // (the widescreen's side objects' own, picture only)
-  memset(fm->tallPlay, 0, sizeof fm->tallPlay);   // (the extra lines' own, picture only)
-  memset(fm->sideShown, 0, sizeof fm->sideShown);   // ...and which of them the sides drew last frame
-   memset(&fm->pPlay, 0, sizeof fm->pPlay);                // the player (idle/walk/run + idle-blink/headshake)
-  fm->pIdleCtr = 0; fm->pBlink = 0;     // field idle-anim timer (C0/A1FD $58, threshold 0x2FF) + the blink-armed flag
-  fm->pAnimMode = 0;                // the lead's live $1680 anim mode -- what C0/9E84's 9EA4 arm holds
-  fm->pLastAf = -1;                 // ...and the assembly frame it drew (the selftest anim signature)
-  fm->pLeadHold = 0; fm->pLeadShown = -1; fm->pLeadHoldAf = -1;   // the battle epilogue's $0F01 for the lead, held for the drain
-  fm->pRng = 0x2C9E3D1Bu;      // advanced each frame -> the random idle-blink trigger (ROM gates on $FE00[$F8])
-  fm->owExitWait = 0; fm->owExitOff = 0;              // the overworld's state 3 (C2/2402): NMIs left before $0100, and the record
-  // The world's main loop inside C2/0462's `JSL C7/0004`: the NMIs go on (the object pass, the lead), but `$1BEC` stands
-  // at FF (C2/045D), so C2/2ED9 refuses every request (C2/2EDE BMI), and a `$027C` = 3 the pass sets (C2/35E5) is taken up
-  // only when the JSL returns. Measured on playthrough leg 72: audio_commands.md.
-  fm->owMainStall = 0; fm->owExit3Pend = 0;
-  fm->owEnterCd = 0; fm->running = 1; fm->frameNo = fm->vehicleFrameBase;   // the overworld entry debounce (an A press held across an
-  fm->gameOver = 0;                // battle outcome-1 with $2A1F bit5 clear -> the C0/02A0 defeat sequence
-  fm->goPhase = 0;                 //   0 = not in it; 1 = (a) awaiting a button edge, world still
-                                   //   ticking; 2 = (b) the screen fade, world still ticking
-  fm->goBri = 15;                  //   the $0119 analogue drained one step per frame during (b)
-  // ---- Battle phase (op-0xD8 handoff -> JSL C1/0000) ----
-  // While battlePhase != 0 the field's per-frame pipeline is skipped, but compose/present still runs: the ROM battle plays
-  // on the live field map. One CtBattleTick a frame; on the end frame fieldBattleFinish runs (ack + C0/0283), so the
-  // parked op 0xD8 sees $0118 with no VM tick in between. F8 = the ROM's controller-2 debug instant end (C1/8357).
-  fm->battlePhase = 0;  memset(&fm->liveHost, 0, sizeof fm->liveHost);
-  fm->battleReturnHold = 0;   // frames the field's return from a battle still owes (C0/0304's reload, after the ack)
-  fm->battleReturnWait = -1;  // under the rule: which of the chain's five C0/00EB this frame ends in (0 = the ack's), else -1
-  fm->battleReturnStall = 0;  // ...and frames the chain spends in C7's poll inside a segment (C0/0330's sound posts)
-  fm->fieldIrqPreFlip = 0;    // this frame's line-211 IRQ came before its main thread's C0/00DE flip (see the return chain)
-  fm->fieldIrqLoadPrev = 0;   // the last frame was inside a location load (fade == 3): no NMI has armed this frame's IRQ
-  fm->fieldIrqCommit = 0;     // this frame's iteration committed a location change (C0/0C9A): the load starts in it
-  fm->battleExitPoll = 0;     // the module is in CD/0428-0436's SPC poll (CtBattleExitPoll), before CD/043E's chain
-  fm->battleBootPostAt = -1;  // the rule: the host frame C1/0000 posts C0/1BAB's JSL (the entry + 2)
-  fm->battleTailLeft = 0;     // frames of the module's exit tail still to run before the ack (CD/043E's upload + CD/0444)
-  // The reset (C0:FF00 -> FD:C000 -> C0/000E), taken by the attract's demo battle on a button (battle.c
-  // battleDemoAbortFrame). coldResetHold: the field frame loop is
-  // dead until that reboot's load (the CPU is in the reset, not in C0/0097); coldResetCyc: the reset's CPU time, owed
-  // as black frames by the load; battleInidisp: $2100 as the battle's NMI wrote it this frame (CD/0900-0925).
-  fm->coldResetHold = 0; fm->coldResetCyc = 0; fm->coldResetWall = 0; fm->battleInidisp = 0x0F;
-  fm->prevBattleA = 0;             // A-key held-state for the battle command edge (Z/Space; F8 is separate)
-  fm->prevBattleU = 0; fm->prevBattleD = 0;   // Up/Down held-state -> the battle menu-nav edges (sec. B); field frozen
-  fm->prevBattleL = 0; fm->prevBattleR = 0;   // Left/Right held-state -> target-select nav (battle_scenario2.md T3.1)
-  fm->prevBattleB = 0;             // B-key held-state (X/Backspace) -> the target-select cancel edge (P5.1)
-  fm->battleAReleased = 0;         // mode-entry isolation: the A that confirmed the field trigger may still be
-                                   // held when battle begins; it must go up once after entry before the
-                                   // first command edge counts (ROM $00F6 fresh-press semantics)
-  // ---- X-button menu (C0/1920 X edge -> C0/192F gates -> JSL C2/8000 A=1 at C0/1960; exit C2/82B4 RTL -> resume
-  // C0/1964-1984) ----
-  // menuPhase: 0 off; 1 = entry fade (15 frames, C0/1949 DEC $19 1/frame); 2 = the menu screen (the module owns the
-  // frame); 3 = resume fade-in (C0/2824, 15 frames). During phases 1 and 3 the field is frozen (both ROM fades are
-  // synchronous EC60 loops). menu_entry.md.
-  fm->menuPhase = 0; fm->menuT = 0; fm->prevXBtn = 0; fm->prevBBtn = 0;
-  // The menu shell's clock (disasm/notes/menu_shell_timing.md). menuShellF counts the frames since the switch C (the `JSL
-  // $C2:8000` of C0/1960 / C0/0D18 / C2/2552): C..C+15 the NMI-off init chain, S0 = C+16 the first scheduler scan, P =
-  // where C2/83B2 spawns the fade-in ($0D10 climbs over P+2..P+9, C2/83D0); the close is phases 4 (C2/83CA's fade-out) and
-  // 5 (the field's reload, C0/01A5 .. C0/286C). menuBri = $0D10; the picture shows the previous frame's value (C2/8455),
-  // menuBriPic.
-  fm->menuShellF = 0; fm->menuShellP = 0; fm->menuBri = 15; fm->menuBriPic = 15; fm->menuReloadW = 0; fm->menuReloadT = 0;
-  fm->menuFadeLive = 0;   // C2/83B2's task (slot 0) is alive: spawned at P, it ends at 15 (or at 0)
-  // S0, the scheduler's first scan, as menuShellF: the init chain's NMI-off stretch (C0/0B5D .. C2/8087) crosses
-  // floor(cycles / CT_FRAME_CPU_CYCLES) frame boundaries (menu_cost.h, priced at C); 16 on the overworld's path
-  fm->menuShellS0 = 16;
-  fm->menuFrozen = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);   // the image C2/82B6's task kill freezes
-  // The caller's RAM, put aside for the menu and put back after it (the menu program owns WRAM while it runs): the field's
-  // C0/011B `$7E:0920-1DFF -> $7F:2000` and C0/01A5 -> C0/0905 the reverse; the overworld's C2/2E23 six blocks (kOwStash)
-  // and C2/2E72 the reverse. The copies live here, not at the ROM's $7F addresses: the port keeps the field's event script
-  // at $7F:2000 live. menu_shell_timing.md, menu2_overworld_entry.md.
-  fm->menuStash = (uint8_t*)malloc(0x60F8);        // the larger of the two: the overworld's six blocks, 0x60F8 bytes
-  fm->menuStashOw = -1;                                   // -1 none, 0 the field's block, 1 the overworld's six
-  // C2/2535 -> C2/2E23 -> C2/2552: after the overworld's fade object, NMI off and the six-block stash before `JSL
-  // C2:8000`. The six MVNs move 0x60F8 bytes at 7 CPU cycles a byte (three FastROM fetches of the instruction at 6
-  // master cycles, the WRAM read and write at 8, two internal at 6 = 46 master cycles): 1,141,904 cycles, 3.29 of a
-  // load frame's CPU (CT_LOAD_FRAME_CYCLES), so three whole black frames, C2/8000 in the fourth.
-  fm->menuOwStashT = -1;
-  fm->menuPrevDx = 0; fm->menuPrevDy = 0;   // headless drive: last script direction, so a new one is a new press
-  fm->menuOpt = 0; fm->prevLBtn = 0; fm->prevRBtn = 0; fm->prevABtn = 0;   // the ribbon: selected option 0..5
-  fm->menuEnterPending = 0; fm->menuEnterFirst = 0;              // C2/9A77's screen (built next frame) / its first E984 call
-  fm->menuOptShown = 0; fm->menuRibbonWait = 0;                  // the hover on screen while C2/9B54 builds the new tab
-  // ...and what that hover was BUILT from: the screens' cursor cells $0412-$041A as they stood at the move, before
-  // C2/9A4D-9A62's STZs ($0415 $0416 $0412 $0413 $0417 $0418 $0419 $041A), with the port's own mirrors of them (the Equip
-  // hover's bright member, the Save hover's panel). The move rebuilds nothing of the old tab, so its picture stays as
-  // built for the builder's yields: the Item list's top row, the Tech tab, the member windows.
-  memset(fm->menuHoverCells, 0, sizeof fm->menuHoverCells); fm->menuHoverStat0412 = 0; fm->menuHoverSavePanel = -1;
-  // 1 = this frame's handler reaches no C2/F28D (the clock into the tilemap, $7E:3390): the TIME cells on screen are the
-  // last build's. Its four callers (C2/9A3A, A0B7, A238, D3AA) and the frames that skip them: menu_shell_timing.md.
-  fm->menuClockKept = 0;
-  fm->menuScreen = 0;                                         // $7E0067 screen id (0 ribbon; 1..6 sub)
-  // (menuShop: at file scope since the menu frame moved out of main(), D8)
-  fm->menuShopOn = 0;                                         // 1 = this menu open came from a parked op 0xC8 $80-$BF
-  fm->menuSavePtOn = 0;                                       // 1 = from a parked op 0xC8 with an even operand: mode 6
-  // Screen $07, the party exchange (menu mode 5, C2/C7A6; menu.c CtMenuExch*): menuExchOn 1 = the field's Y (C0/1985 ->
-  // C0/19A7's fade, the X path's), 2 = a parked op `C8 00` (C0/0CC7's fade, the shop's). menuExch68 is its $68 (1 the
-  // picker C2/C7E0, 2 the second pick C2/C6B9), menuExchSong C2/CB8B's $0F0F (song $3E was posted), menuExchOld its $0F0E.
-  fm->menuExchOn = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchOld = 0; fm->menuExchHold = 0; fm->prevYBtn = 0;
-  fm->menuExchTail = 0;                                  // screen $07's close: C2/82B2's second C2/83CA wait (no song) done
-  fm->menuExchWaveP = -1;   // the frame the exchange's BG3 wave task (C2/CECE -> FF/F716) first ran: P
-  // Screen $0D (op 0xC8 $C0-$FF -> mode 3, C2/808F[3]): the ATB selector and the naming keyboard are one screen of the
-  // shell, C2/E1E3's substates -- 0 the router C2/E1ED, 1 the keyboard C2/E21E, 2 the selector C2/E236, 3 the naming
-  // build C2/E201, 4 the "Enter a name" prompt C2/E209. menuName68 is its $68, menuNameOut C2/83CA's fade-out running
-  // (the selector's confirm, C2/E264), menuNameId the character ($0A01 -> $71, C2/806B).
-  fm->menuNameOn = 0; fm->menuName68 = 0; fm->menuNameOut = 0; fm->menuNameId = 0;
-  // Screen $0E, the load list (op 0xC8, operand odd -> C0/0D00 `LDA #00`: mode 0). Its exits are reboots, not the
-  // shell's RTL: C2/8000's blank-cart short circuit (28061 JMP C2/832F) at C, and C2/8320 after the list's A.
-  // ldrRebootPend is the reboot the shell hands the field path: -1 = the new game ($0100 = 0), >= 0 = a loaded
-  // slot, -2 = none.
-  fm->menuLoaderOn = 0; fm->ldrRebootPend = -2;
-                                                               // + L/R/A edge state (edge-detected like B)
-  // $0412 = the member cursor as C2/9D17 stores it after that frame's C2/9E76 (fm->menuStat0412); the dim a frame shows is
-  // the $0412 C2/9E76 read, i.e. before the store (fm->menuStatDimSlot) -- the boxes follow the hand one frame late.
-  fm->menuStat0412 = 0; fm->menuStatDimSlot = 0;
-  fm->menuStatSub = 0; fm->menuStatSlot = 0; fm->menuStatChar = 0;    // screen 1 (Equip/Status): sub 0=char-select
-  fm->menuEqListRise = -1;   // C2/A4AF's climb into the candidate list: 4 on the A frame (C2/A518 runs before the loop's
-                             // first yield), +4 a frame, -1 when done
-  // ...and the way back, C2/A64D -> C2/A697 (after B, or after a commit): 36 on the press frame, -4 a frame; 36/32 are
-  // the settled list (the press frame and C2/A64D's one yield), 28..4 the column coming down, 0 = the gear panel
-  fm->menuEqListFall = 0;
-  fm->menuEqRowsHold = 0;    // the frame the descent ends: the gear panel's list is C2/A45D's, drawn the next frame
-  fm->menuEqListFresh = 0;   // the climb's last frame: the list and its hand are up, the preview (C2/A5C3) is next frame's
-  fm->menuEquipSlot = 0;     // screen 1 sub 1 = Equip: slot cursor 0..3
-  fm->menuEqSlide = -1;      // the entry (C2/9C4C): 0 = the A frame (C2/A71E's setup), 1..24 = C2/A7B7's steps (the 24th
-                             //   also C2/A321's build), 25 = C2/9C5E's tail (blip #2 + the list), -1 = the gear select
-  fm->menuEqExit = -1;       // the way back (C2/9C98): 0 = the B frame, 1 = C2/A85C's build, 2 = its setup, 3..26 = C2/A970's
-                             //   steps (the 24th also C2/A2CD's member select, still without its hand), -1 = none
-  fm->menuEqKey = -1;        // $84, the gear select's dirty key = $0077 + $71 (FF forces a rebuild: C2/9C4C, C2/9CEF)
-  fm->menuEqA45D = 0;        // C2/9EFD yielded: the next frame is C2/A45D's (the list rebuilt, the scrollbar spawned)
-  fm->menuEqLRYield = 0;     // C2/A04C yielded (an L/R member switch): the next frame is C2/9ED6's, no input read
-  fm->menuEqSlideStep = 0; fm->menuEqSlideO = 0;   // C2/9F90's one-row slide: the step on screen (1..3) and its $0DAB
-  fm->menuEqPrevId = -1;     // the candidate C2/A5C3 last previewed (the slide's frames skip it)
-  fm->menuItemSlideStep = 0; fm->menuItemSlideO = 0;   // the Item list's one-row slide (C2/ACC3's loop), as the Equip's
-  fm->menuTechListRan = 0;   // the Tech list's handler has run since its A (C2/BDEB's "Skill Pts" block is that handler's)
-  fm->menuMemSlide = 0; fm->menuMemDir = 0;            // C2/9DAF, the member select's scroll: steps done (1..11) and its way
-  fm->menuSbTask = 0;        // task slot 4 = C2/8BB8, the scrollbar (spawned by C2/8B93, killed by C2/8255 masks with 0x10;
-                             //   2 = held by the Tech target's C2/B466 STZ $00D0 until C2/B4BA INC $D0: not stepped, still drawn)
-  fm->prevUBtn = 0; fm->prevDBtn = 0;                             // (hand on party $0054/$0412), 1=detail; +Up/Dn edge
-  // Screen 1's candidate list (ROM substate 3, C2/9CA5; menuStatSub == 2 here, menuEqCand below): the ROM keeps it
-  // in $7E:0F00 (ids) / $0F62 (counts), the count in $0FC6 and the scroll in $0FC8; the host holds it because the
-  // menu module only renders over $7E. Screen 3's tab and list cursor (menuTech* below): $7E:0418 (0 Single /
-  // 1 Double / 2 Triple, Left/Right with wrap, C2/B520), $0F48 (the list row) and $0F4A (its scroll).
-  fm->menuSaveDoWrite = 0;                                    // a Yes on the prompt falls into the same
-                                                              //   C2/CF37 arm an empty slot takes
-  // C2/CF37 = the write, `JSR C2/821E` (a frame), C2/D19F, `JMP C2/821E` (another); then C2/CF21 queues the rows' BG2 /
-  // BG3 uploads and C2/D32C redraws the summary panel. So the old rows show two more frames, the old panel three, and a
-  // Yes keeps the prompt up through the two yields (C2/CF7B -> C2/CF37, then C2/D4D5).
-  memset(fm->menuSaveShowSram, 0, sizeof fm->menuSaveShowSram);
-  fm->menuSaveRowsHold = 0; fm->menuSavePanelHold = 0; fm->menuSavePromptHold = 0; fm->menuSavePromptShown = 0;
-  fm->menuSavePrompt = 0;                                     // screen 6 sub-state 2: the overwrite prompt.
-                                                              //   0 = down; 3 = Yes, 4 = No (the ROM's $0054
-                                                              //   over the same $7E:9380 node graph).
-  { const CtMenuRepeat r0 = { 0, 0, 1 }; fm->menuRepU = r0; fm->menuRepD = r0;   // the d-pad repeat machine, one per
-    fm->menuRepL = r0; fm->menuRepR = r0; }   //   direction ($00F4/$00F5)
-  fm->menuTechTab = 0; fm->menuTechRow = 0; fm->menuTechScroll = 0;
-  fm->menuTechTgt = 0;          // the target overlay's cursor (ROM $0054 - $0DBB)
-  fm->menuTechPre = 0;          // C2/B4F7 LDA #0A / JSR C2/822B: the cast's 10-frame sleep, then C2/8F55
-  fm->menuTechOvBuild = 0;      // C2/BE79 yielded after its first half (C2/BA2F): its second (C2/BEDC) runs next frame
-  fm->menuTechOvFirst = 0;      // ... and it is the overlay's FIRST build: nothing of it is on screen yet (the list is)
-  fm->menuTechRet = 0;          // C2/9016 is dead: C2/8F55 returns on the next frame (the MP, C2/BE79)
-  memset(fm->menuTechShown, 0, sizeof fm->menuTechShown);                      // the HP/MP C2/BEDC last drew into the party panels
-  fm->menuTechShownMp = -1;                                  // ... and the caster panel's MP (C2/BA2F)
-  fm->menuTechShownHp = -1;                                  // ... and its HP, the same draw's
-  fm->menuTechPopCurve = -1; fm->menuTechPopPool = 0;            // C2/9016's FF/CEBA index and pool (1 HP / 2 MP)
-                                    // C2/8E82's numbers per party slot (-1 = none)
-  fm->menuRngCur = 0;      // $7E:0D00 -- +1 every menu frame, for the whole menu
-            // the list rows C2/A569 last drew, while the bag has moved
-  fm->menuEqShowCount = 0;
-  fm->menuEqCount = 0; fm->menuEqCell = 0; fm->menuEqScroll = 0;
-  memset(fm->menuEqCand, 0, sizeof fm->menuEqCand); memset(fm->menuEqCnt, 0, sizeof fm->menuEqCnt);
-  fm->menuCfgCur = 0;                                         // screen 4 (Config): the cell id 0..20 ($0054)
-  fm->menuCfgSub = 1;                                         //   and its substate ($0068): 1 grid, 2 button
-                                                              //   editor, 3 the Battle-Gauge 3-option row
-  fm->menuSaveCur = 0;                                        // screen 6 (Save, C2/CED4): slot cursor 0..2 ($0079)
-  fm->menuSaveHoverPanel = -1;                                // the ribbon's Save preview = the screen left by B (C2/D0DB)
-  fm->ldrCur = -1;                                            // load screen ($0E): row cursor $0054 (0..2 slots,
-  fm->ldrPrevDir = 0; fm->ldrDone = 0;                            //   3 = New Game); -1 = the shell is not up yet
-  fm->seqSeen = -1;                                           // scene a $C3 sequence (op 0xFF < $90)
-  fm->ldrPendSlot = -1;                                       // the list's pick: a slot, or -1 = New Game
-  fm->ldrFadeF = 0;                                           // C2/8320's C2/83CA: how many steps it took
-  fm->noPcVisit = 0;                                          // ...and how many have been checked
-  fm->noPcShot = -1;                                          // scene whose "no PC loaded" composition
-                                                              //   was already checked (once per scene)
-  fm->ldrShot = -1;                                           // load screen: the cursor row whose
-                                                              //   composed frame has been hashed
-  // The sequence machine carries the PPU's VRAM (64 KB), so it lives in static storage rather
-  // than on this frame -- there is only ever one of it, and Reset re-seeds it on every entry.
-  CtTitleIntroReset(&titleIntro);
-  // ...and its exit's two sound commands ($7E:34AB / $34C2) reach the SPC through the same $7E:1E00
-  // mailbox and the same `JSL $C7:0004` the field VM and the battle use. Attached even without an
-  // SPC: the stores still land on the WRAM page, as they do on hardware with the driver's
-  // latch down, and `post` is then inert.
-  { static CtTitleSoundSink tsink; tsink.ctx = fm->audio; tsink.mail = titleSoundMail;
-    tsink.post = titleSoundPost; tsink.wait = titleSoundWait;
-    g_titleMail = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
-    CtTitleIntroSetSoundSink(&titleIntro, &tsink); }
-  fm->introShot = -1;                                       // last swing frame checked
-  fm->seqFadeAt = 0; fm->seqBri0 = 0;                           // where $7E:34C2's brightness ramp began
-  fm->seqShot = 0;                                            // the parked sequence's frame signature
-  fm->seqOpen = 0;                                            // a non-title table entry is running
-  fm->seqOpenFrame = 0;                                       // ...the frame its C3:0000 ran on
-  fm->raceOn = 0; fm->raceEnded = 0;                              // ...as the native race (seq_race.h): open / END met
-  fm->endOn = 0; fm->endEnded = 0;                                // ...as the native ending (seq_ending.h: 1), entry 3 (seq_entry3.h: 2)
-                                                              //    or entry 4 (seq_entry4.h: 3)
-  fm->gwN = NULL;                                        // the gate warp ($FD), native (seq_gwarp.c)
-  fm->gwNState = 0;
-  fm->gwOpenF = -0x7FFFFFF;                      // the frame the native warp took over on (its head's NMI was still the field's)
-  fm->seqHold = 0;                                            // frames of the setup still to run
-  fm->e5FieldWaits = 0; fm->e5Seq = 0; fm->e5TickFrame = -0x7FFFFFF;                                       // entry 5: C0/260E's waits still on the field's NMI (the clock)
-                                                              //   before the machine's first NMI
-                                                              //   (>0 = its index + 1, -1 = not ported)
-                                                              //   is printed once, on its first draw
-                                                              //   was announced for (-1 = none yet)
-  fm->menuFormSlot = 0; fm->menuFormPick = -1;
-  memset(fm->mtSprSeq, 0, sizeof fm->mtSprSeq);            /* the animating member's pose, one per menu frame */
-  fm->mtSprChar = -1;                   // screen 5 (Form, C2/C621): picker slot ($0054 /
-                                                             // $0F0D) + first-picked slot (-1 = none, $0F00)
-  fm->menuItemRow = 0; fm->menuItemScroll = 0;                   // screen 2 (Item, C2/AA34): list cursor row 0..9 +
-  fm->menuItemLabel = -1; fm->menuItemPicked = -1; fm->menuItemTgt = -1;  // scroll ($0416); label cell (-1 list, 0 Use/Move,
-                                                             // 1 Organize); picked abs slot ($0F00, -1 none);
-                                                             // target-select member (-1 not in it, 0..2 = $54-0x0C)
-  fm->menuItemInfo = -1;       // Item substate 5: the equipment info panel's item (C2/AE91), -1 = none
-  fm->menuItemSub = 2; fm->menuItemSubSeen = 0xFF;               // the Item screen's $68 (1 labels, 2 list, 3 picked, 4
-                                                             //   organize) and C2/E984's copy of it, $0D17
-  fm->menuTechFresh = 0;                                     // the Tech build's frame (C2/B979): no list, no bar
-  fm->menuWinColour = 0;                                     // the window colour in VRAM/CGRAM (C2/C511: open + cell 6)
-  fm->menuWinDim = -1;                                       // the colour the last C2/A0E7 halved into CGRAM row 4
-  fm->menuCfgFresh = 0;                                      // the Config build's frame (C2/C3B5): no bar, the ribbon's
-                                                             //   colour window still up ($0D13 untouched until C2/BF47)
-  fm->menuItemOrg = 0;                                       // C2/AB4A: 1 = the sort's frame (C2/AB62 + its yield),
-                                                             //   2 = C2/AE43's (the rows rebuilt, $54 := 0A, $68 := 1)
-  memset(fm->menuItemShowBag, 0, sizeof fm->menuItemShowBag);                     // the rows on screen until C2/AE43 + FBE3 redraw them
-  fm->menuItemTgtBuild = 0;                                  // C2/AF42's frames: 1 = the A's (C2/AFB5), 2 = C2/AFED's
-                                                             //   (the panels), 0 = the overlay up ($0D13 bit 2)
-  memset(fm->menuItemShown, 0, sizeof fm->menuItemShown);                      // the HP/MP C2/AFED last drew into the overlay's panels
-  fm->menuItemPopCurve = -1; fm->menuItemPopPool = 0; fm->menuItemPopBits = 0;   // C2/9016: FF/CEBA index, 1 HP / 2 MP, $0F5D
-                                    // C2/8E82 / C2/8EAB's numbers per party slot
-  fm->menuItemB31C = 0;                                      // the pop-up is over: C2/B31C next frame
-  fm->menuItemTabX = 0;                                      // a Tab's `$0DBD` (C2/B200): C2/B2E0 runs before C2/B31C
-  fm->menuItemAllTask = 0;                                   // task slot 6 = C2/8AFD, an all-party item's three hands
-  fm->menuNavHandOk = 1;                                     // C2/E954: this frame's nav hand ($0D9B was 0)
-  fm->menuItemPopPal = 0x3FCB9CL;                           // the pop-up's colours: C2/8F55 FF/CB9C, C2/B2A7 FF/CBAC
-  fm->menuItemPinTask = 0;                                   // task slot 6 = C2/89F2, the picked row's blinking hand
-  fm->menuFormPickTask = 0;                                  // task slot 6 = C2/8A45, the Form's picked panel's hand
-  fm->menuFormAnimReq = 0;                                   // C2/C805 ran this frame: its C2/C840 JSR C2/C973;
-                                                             //   -1 = C2/C6E7's STZ $1811 for all seven (all still)
-  fm->menuSprBuiltAtP = 0;                                  // the exchange's build played the blocks at P (C2/F643)
-  fm->menuExchMhOk = 0;      // the exchange's last host (its close's fade redraws with it)
-  fm->menuItemAAFF = 0;                                      // C2/AAFF yielded: the next frame redraws the rows, $68 := 2
-  fm->menuFb = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);
-  memset(&mSave, 0, sizeof mSave);
-              // --menutest: press-instant vs resume-instant fidelity
-  memset(&fm->mtPre, 0, sizeof fm->mtPre); memset(&fm->mtPost, 0, sizeof fm->mtPost);
-  fm->mtNp = 0; fm->mtDataOk = 0; fm->mtResumeOk = 0; fm->mtFnv = 0;
-  fm->mtItemOk = 0;                // scripted Right+A -> Item screen decodes "Pendant" + B returns
-  fm->mtStatusOk = 0;              // scripted Left+A+A -> Status screen 1 detail decodes correctly
-  fm->mtTechOk = 0;                // scripted RR+A+A -> Tech screen 3 lists Crono's learned singles
-  fm->mtConfigOk = 0;              // scripted R+A -> Config screen 4 decodes the settings list
-  fm->mtFormOk = 0;                // scripted R+A+pick0+Down+pick1 -> Form swap $2980 00,01->01,00
-  fm->mtSaveOk = 0;                // scripted R+A -> Save screen 6 reads the 3 SRAM slots (all empty)
-  memset(fm->mtHp, 0, sizeof fm->mtHp);         // Crono cur/max, Marle cur/max (for the verdict line)
-  fm->btBattleFrame = 0;           // --battletest: the frame the battle module ran (0 = not yet)
-  fm->battleResolved = 0; fm->battleResolveFrame = 0;  // set the frame an interactive battle hands back (battlePhase
-                                   // 1->0), for the post-victory return probe (battle_forest_return.md AD.5 step 6)
-  fm->ngIntro = 0; fm->ngIntroT = 0;   // new-game 1000 A.D. overworld intro: 1 = the scripted pan is running; ngIntroT = its frame
-  // One-shot for the boot cinematic. `newGame` is a session flag that is never consumed, and every exit goes
-  // through the one overworld-entry handler, so without this every overworld entry would replay the 1000 A.D. pan
-  // and the flock/fair cutscene seed. The boot chain stages one overworld entry (loc 496); this consumes it.
-  // Not derived: the ROM's own gate lives in the C2 cinematic's script (story state).
-  fm->ngIntroDone = 0;
-  // Scene-transition fade (the SNES INIDISP model, like op 0xF0): 0 = none, 1 = fading out, 2 = fading in, 3 = the load's
-  // own black window (see loadHold); fadeBri 0..15 scales the final frame; FADE_STEP = brightness levels per frame. A
-  // frame of the load hands the CPU 357368 - 10480 (DRAM refresh) master cycles (field_load_cost.md).
-  fm->fade = 0; fm->fadeBri = 15;
-  fm->gwPhase = 0; fm->gwCtr = 0; fm->gwOp = 0; fm->gwLoop = 0;   // op-0xFF $80-$8F gate warp (gate_warp_fd_family.md)
-  fm->ffPro = 0;         // op-0xFF < $90's own fade C0/3FC1-3FD1, ahead of either target: 1 = DECing, 2 = the jump's
-                         //   frame (3FD3), 3 = over (or never ran: $0119 was 0 at the op) -- see the block before the warp
-  fm->GW_SETUP = 113;      // FD/DB97's cost with NMI off, measured: the frames between the $0119
-                                 // ramp reaching 0 and the effect counter's first 0, on both oracle
-                                 // states (scene8_gate_cutscene f2360->f2473, taban f2465->f2578)
-  fm->loadFadeF0 = -1;   // the frame the location landed = C0/2848's entry frame; the ramp ends 15 later
-  // Whose fade-in `fade == 2` is: C0/2848's ramp belongs to the location load and is clocked by the ROM's $0119; the
-  // naming screen and the ATB selector fade the field back in through a different routine with no $0119 ramp behind it.
-  // (The brightness is this frame's $0119: the NMI uploads INIDISP, OAM and CGRAM together. The wipe's first frame also
-  // takes the window the next C0/22D8 call writes: fieldWipeMask.)
-  fm->loadRamp = 0;
-  // C0/2848 decides at its entry, not at its end. `2848 JSR C0/286C / 284B BNE ->2866` reads `$011E` (C0/286C ends
-  // `LDA $1E / RTS`) on the frame the load finishes, and only the tail `2866 STZ $1E` clears it, after the ramp has
-  // run or been skipped. The ramp's iterations tick the new location's scripts (C0/00BF), so a script that stages
-  // the next location with op 0xDE/0xDF sets `$011E` again during them. Latched here, at the load.
-  fm->loadRampSkip = 0;
-  // A WRAM seed taken inside that ramp (the CPU in the loop C0/284D-2864, `$0119` between 01 and 0E): no byte of WRAM says
-  // so, so the harness that made the seed does, CT_SEED_LOADFADE=1 (tools/playthrough.py). The ramp goes on from the
-  // seed's `$0119`. playthrough_leg_ledger.md.
-  { const char* sl = getenv("CT_SEED_LOADFADE");
-    if (sl && *sl == '1' && fm->loadWramPath) { fm->fade = 2; fm->loadRamp = 1; fm->loadFadeF0 = 0; } }
-  fm->owVehicleModule = 0;   // the last overworld frame ran a vehicle's lead module ($027E != 0; world.c obLeadModule)
-  fm->owEventModule = 0;     // ...or an event cell's ($0280 / $0281 != 0: the lead's own row in the pass)
-  // The time gauge's phases ($027C = 8, C2/261D -> C2/6A34, disasm/notes/ow_time_gauge.md): 1 the world fading out (C2:2EC1,
-  // 18 NMIs), 2 the NMI-off load (C2/2E23 + C2/6A34's half), 3 the gauge live (its own 18 NMIs, then a check after each),
-  // 4 its fade-out (C2:74B3, 18 NMIs), 5 the NMI-off return (C2/2E72 + C2/2C93), 6 the world fading in (C2:2EC4, 17 NMIs).
-  fm->owGaugePh = 0; fm->owGaugeT = 0; fm->owGaugeN = 0; fm->owGaugeEarly = 0; fm->owGaugeTrip = 0;
-  // The world map's phases ($027C = 6, C2/258D -> C2/631F, disasm/notes/ow_world_map.md), the same shape: 1 the world's mosaic
-  // and fade (C2:2EC7, 34 NMIs), 2 the NMI-off load (the stash + C2/631F's half), 3 the map live (a check after each NMI),
-  // 4 its last 17 NMIs, 5 the NMI-off return (the stash back, C2/03EF, C2/2C93), 6 the world coming back (C2:2ED0, 41 NMIs).
-  fm->owMapPh = 0; fm->owMapT = 0; fm->owMapEarly = 0;
-  fm->owEntryEarly = 0;                                 // the world loader's NMI taken at once (C2/23CC in a vblank)
-  fm->owPassHold = 0;   // frames the overworld stands still inside its pass's inline JSL (world.c obNative)
-  fm->owPassResume = 0;  // ...and the suspended pass resumes on the frame after them
-  fm->entrySweepPend = 0;   // C0/286C's C0/B0E6 owed by a location change, made on the entry ramp's first frame (fade 2)
-  fm->loadPostTotal = 0;  // the load's object-pass cycles (g_ctLzSpriteCycles) when its scripts' init was done: where its
-                           //   queued sound JSLs stand from its end (CtSceneLoadPostCycles)
-   fm->loadWalkCyc = -1;   // the location load walked (field_cost.c) on the WRAM fieldLoad left
-  fm->load9dc3 = 1928;    // ...and C0/9DC3's arm on the arrival tile (ct_load_9dc3_cycles), the host's half
-  fm->loadW = 0; fm->loadW0 = 0;   // a walked load's CPU + sound-driver work from the NMI-off, and the hold it gave
-  memset(&fm->loadWalk, 0, sizeof fm->loadWalk);
-  fm->loadHold = 0;      // frames still owed to the load itself (fade == 3): the ROM is inside
-                         // C0/00F4 with the screen blank and nothing else running at all
-  fm->pendKind = 0;   // transition captured at fade-out start: 0 none, 1 scene->scene door, 2 scene->overworld, 3 overworld->scene
-  fm->pendWorld = -1; // pendKind 2 from the overworld itself: the world C0:0000 loads (worldInit at the commit)
-  fm->pendDest = 0; fm->pendFac = 0; fm->pendHasFlags = 0;
-  fm->pendStateLoc = -1;   // debug F9 across scenes: the location being entered, whose ct_debug.state is restored at its end
-  // pendX/pendY are the 16-bit ROM position scaled to pixels, so they carry the 4 fractional bits C0/42EE-430A puts
-  // in the low byte ($FF = .9375, $7F = 7.9375); see the arrival-flag rule at the changeloc consumer below. -1 stays
-  // the sentinel.
-  fm->pendX = 0; fm->pendY = 0;
-  fm->pendTileX = -1; fm->pendTileY = -1;   // the arrival tile the entry was staged with ($0102/$0103) -- what the
-                                        //   camera entry law reads (C0/7506 / C0/755A); -1 = the dest's own spawn
-  fm->pendWX = 0; fm->pendWY = 0;                                              // overworld destination pixels
-  fm->selftestFrames = (fm->tframes > 0) ? fm->tframes : (fm->talkObj >= 0 ? 50 : 1);  // --frames honored; talk default 50
-  // dialogue paging + typewriter state (per open box)
-  fm->tbStr = NULL; fm->tbStrLen = 0; fm->tbPage = 0; fm->tbReveal = 0; fm->tbN = 1;
-  fm->tbLastIdx = -1; fm->tbLastTbl = -2;
-  // plain text uses the line model (smooth scroll); choices keep the page model
-  fm->tbNL = 1; fm->tbLine = 0; fm->tbTop = 8; fm->tbAdv = 0; fm->lastCamY = 0;
-  fm->tbAnim = 0;   // a view of the machine's $0127 (C0/1FFF, C0/2036), read where it is used; the host never counts it
-  fm->tbPageFollowed = 0;  // the window already moved for the page the machine is ramping (8..C)
-  // The window's four line slots, as VRAM holds them (drawTbSlots), and the line buffer $7E:F000 they are filled from:
-  // tbBufPos/tbBufN = the line being typed and how many of its characters, cleared by C0/20B2 at every break (215B /
-  // 2161) and page (1FB4). The field NMI (C0/EB79) copies the buffer into window line $0131 while $0136 != 0.
-  for (int k = 0; k < 4; k++) { fm->tbSlotPos[k] = -1; fm->tbSlotN[k] = 0; } fm->tbBufPos = -1; fm->tbBufN = 0;
-  fm->tbLineStepDue = 0; fm->tbBreakAt = -1;   // a break's iteration was spent (the next one steps $0131) / the break paid for
-  fm->tbNPause = 0; fm->tbPauseNext = 0; fm->tbAutoEnd = 0;   // code 03 (TB_PAUSE)
-  fm->tbClose = 0; fm->tbWasActive = 0; fm->tbWasChoice = 0;   // the close ramp (C0/2032) + the edge that arms it
-  fm->choiceSel = 0; fm->didSelect = 0;                    // selected option in a decision box
-  fm->nmLastId = -1; fm->nmRow = 0; fm->nmCol = 0; fm->nmPos = 0; memset(fm->nmBuf, 0, sizeof fm->nmBuf);  // name-entry screen state
-                                                                            // (5-slot buffer, nmPos = cursor)
-  // nmCt = the ROM's working buffer $0F00..$0F05 in its own encoding: prefilled by a 6-byte MVN of the character's name
-  // record (C2/E489-E49A); a typed key stores the raw grid byte (C2/E33D), a backspace $FF (C2/E302). The commit's trim
-  // and the duplicate validator read this (CT glyph codes against the $7E:2C23 records; $FF erased, $EF a typed space).
-  memset(fm->nmCt, 0, sizeof fm->nmCt);
-  fm->nmMsgShow = 0;                             // the "Enter a name" prompt is up (C2/E40E's $0D13 = 7F, until C2/E209)
-
-  // the selector's cursor row ($54: 0 ACTIVE, 1 WAIT) and its description typewriter (drawn frames since C2/E5D3
-  // restaged it; huge = settled) -- screen $0D's, run in the menu block
-  fm->atbSelRow = 0;
-  fm->atbTypeStep = 1 << 20;
-
-  fm->powerOnLoad = 0;                               // the load below is the power-on's (its window begins on frame 0)
-  fieldPowerOnAudio(fm);   // the power-on's sound start (the driver boot and the first posts).
-  // ---- A world-map capture as the start: `--loadwram` of a state whose $0100 is a world (>= 0x1F0) ----
-  // The world loads (worldInit), the loader's placement runs on the capture's position (worldEnterAt; party $0283/$0285,
-  // camera $20 / $26 = the position less (128,112)) without the entry's song post, and the capture's WRAM goes back over
-  // what the placement rebuilt. No fade: the capture's screen is lit. Harness only.
-  fieldWorldCaptureStart(fm);   // a world-map capture as the start (--loadwram of a world state): the world loads and the loader's placement runs on the capture's position.
-  // The capture's objects are its entry's only: every later world entry is the ROM's (C2/2C1D's clear and the bootstrap
-  // script). Left set, the bridges would hold $1C/$1D lit under the exit's fade-out object, which then never reaches
-  // C2/2103 (`STZ $1BF6`), and the next world's fade-in dies on the bit (C2/2116).
-  g_owObjFromCapture = 0;
-}
-
-// the power-on's sound start (the driver boot and the first posts). Moved out of fieldStateInit unchanged (D8).
-static void fieldPowerOnAudio(FieldMain* fm) {
-  if (fm->powerOn && fm->audio && CtAudioReady(fm->audio)) {
-    uint8_t* cw = CtWramSys(fieldWram());
-    // The frame grid: a slice runs vblank to vblank and frame k's posts follow the vblank that opens it. Power-on (c 0)
-    // is line 0, inside the frame the first vblank (line 225, 37 lines before the next line 0) closes, so frame 0 has
-    // no SPC at all. On the rule's cartridge (PEEK_APUTRACE) every END f<k> from f3 on is at APU k x 17,088 - 2,414.
-    CtAudioFrameOrigin(fm->audio, LD_FRAME_MASTER + (262L - 225L) * 1364L);
-    CtAudioAdvance(fm->audio, POWERON_TO_C7);            // FD:C000, C0/000E's clears: the SPC runs from its own power-on
-    long long um = 0; int uf = 0;
-    if (CtAudioColdBoot(fm->audio, &um, &uf)) fm->coldResetWall = POWERON_TO_C7 + (long)um;
-    CtAudioSeedMailboxPage(fm->audio, cw);
-    fm->coldResetCyc = RESET_SRAM_SCAN;
-    printf("power-on: C0/0053 JSL C7:0000 uploaded the driver from the SPC's boot ROM: %lld master cycles, %d frame(s)\n", um, uf);
-    fm->coldResetHold = 1; fm->fadeBri = 0; fm->powerOnLoad = 1;
-    { int rl = cw[0x0100] | (cw[0x0101] << 8), rtx = cw[0x0102], rty = cw[0x0103], rb = cw[0x0104];
-      fm->pendKind = 1; fm->pendDest = rl;
-      fm->pendX = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0;
-      fm->pendY = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0;
-      fm->pendTileX = rtx; fm->pendTileY = rty; fm->pendFac = rb & 3;
-      fm->pendHasFlags = 1; memcpy(fm->pendFlags, cw + 0x10000, 0x200);
-      fm->fade = 1;
-      printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb); }
-  }
-}
-
-// a world-map capture as the start (--loadwram of a world state): the world loads and the loader's placement runs on the capture's position. Moved out of fieldStateInit unchanged (D8).
-static void fieldWorldCaptureStart(FieldMain* fm) {
-  if (fm->loadWramPath && g_owObjFromCapture && fm->haveWorld && fm->f.vm) {
-    uint8_t* hw = CtWramSys(fieldWram());
-    int wl = (hw[0x0100] | (hw[0x0101] << 8)) & 0x1FF;
-    int wpx = hw[0x0283] | (hw[0x0284] << 8), wpy = hw[0x0285] | (hw[0x0286] << 8);
-    static uint8_t keepCap[0x20000];
-    memcpy(keepCap, hw, sizeof keepCap);
-    fieldFree(&fm->f);
-    fm->haveWorld = worldInit(&fm->assets, &fm->wd, wl - 0x1F0);
-    if (fm->haveWorld) {
-      g_owCaptureStart = 1; worldEnterAt(&fm->wd, wpx, wpy); g_owCaptureStart = 0;
-      memcpy(hw, keepCap, sizeof keepCap);
-      // ...and its colours: the capture's CGRAM is its shadow $0920 as the NMI last uploaded it (C2/01A6), which the
-      // loader's writes past its own CGRAM DMA reach only that way (C2/2D91's OBJ palette 1 at $0A40).
-      for (int c = 0; c < 256; c++) fm->wd.cgw[c] = (uint16_t)(hw[0x0920 + c * 2] | (hw[0x0921 + c * 2] << 8));
-      worldPalRefresh(&fm->wd, 0, 256);
-      // (...and the rest of the camera is the capture's as well: BG3's scroll `$24` / `$2A`, the drift's fractions and
-      //  the dust wave's phase, which the placement began afresh -- leg 132, seeded on 2300 A.D.'s world: `$24` F4DC on
-      //  the cartridge's row f0 and FFFC in the port, the dust 3668-4003 px off on every picture)
-      CtWorldCamSeed(&fm->wd.cam, hw);
-      fm->wd.mv.posX = fm->wd.mv.probeX = (uint16_t)wpx; fm->wd.mv.posY = fm->wd.mv.probeY = (uint16_t)wpy;   // the exact pixel (the
-      fm->wd.cam.bg1h = fm->wd.cam.bg2h = (uint16_t)(hw[0x20] | (hw[0x21] << 8));                  //   entry rounds to the
-      fm->wd.cam.bg1v = fm->wd.cam.bg2v = (uint16_t)(hw[0x26] | (hw[0x27] << 8));                  //   8-px cell)
-      CtWorldTilemapBuild(&fm->wd.stm, fm->wd.wram, &fm->wd.cam);
-      fm->wd.entryLatch = (uint16_t)(hw[0x1B32] | (hw[0x1B33] << 8));
-      { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); if (rimg) CtWorldSetRom(rimg, rl); CtWorldSetIrisCircle(CtIrisCircleImage); }
-      g_owNoMarker = 0; fm->inWorld = 1; fm->worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); fm->fade = 0; fm->fadeBri = 15; fm->pendKind = 0;
-      fprintf(stderr, "[loadwram] a world capture: world %d entered at its own (%d,%d), camera (%d,%d)\n",
-              wl - 0x1F0, wpx, wpy, fm->wd.cam.bg1h, fm->wd.cam.bg1v);
-    }
-  }
-}
-
-// --walktest <dir> (D8): walk through the engine's 8-way feeler collision until blocked.
-static int fieldModeWalkTest(FieldMain* fm) {
-  int dx = fm->walkDir == 'r' ? 1 : fm->walkDir == 'l' ? -1 : 0, dy = fm->walkDir == 'd' ? 1 : fm->walkDir == 'u' ? -1 : 0;
-  int run = getenv("CT_RUN") != NULL;                                   // headless run test: CT_RUN=1
-  double sx0 = fm->px, sy0 = fm->py; int steps = 0;
-  for (int s = 0; s < 900; s++) {
-    if (!fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->f.vm ? CtScenePlayerObj(fm->f.vm) : 1, &fm->pz, &fm->px, &fm->py, dx, dy, run, 1, NULL, NULL)) break;   // engine feelers + actor collision
-    steps++;
-  }
-  printf("walktest: scene %d dir %c: (%.1f,%.1f) -> (%.1f,%.1f) subtile=(%d,%d)/256 %d steps %s\n",
-         fm->scene, fm->walkDir, sx0, sy0, fm->px, fm->py, ((int)(fm->px * 16)) & 0xFF, ((int)((fm->py - 1) * 16)) & 0xFF,
-         steps, steps < 899 ? "BLOCKED" : "open");
-  fieldFree(&fm->f); CtAssetsClose(&fm->assets); return 0;
-}
-
-// main()'s audio bring-up (D8): the device (interactive or CT_AUDIO_FORCE) and/or the rule's headless SPC, the
-// driver upload; any failure degrades to a silent run.
-static void fieldAudioOpen(FieldMain* fm) {
-  if ((fm->audioOn && (!fm->selftest || getenv("CT_AUDIO_FORCE")) && !getenv("CT_NOAUDIO")) || fm->ruleSpc) {
-    SDL_AudioSpec want, have;
-    memset(&want, 0, sizeof want);
-    want.freq = fm->audioHz; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 2048;
-    if (fm->audioOn && (!fm->selftest || getenv("CT_AUDIO_FORCE")) && !getenv("CT_NOAUDIO"))
-      fm->audioDev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-    if (fm->audioDev || fm->ruleSpc) {
-      if (fm->audioDev) {
-        fm->audioHz = have.freq;
-        fm->audioSamplesPerFrame = fm->audioHz / 60;            // one NTSC frame's worth (snes/dsp.c's 534@32040*32)
-        fm->audioBuf = (int16_t*)calloc((size_t)fm->audioSamplesPerFrame * 2, sizeof(int16_t));
-      }
-      // the same cached ROM the battle gfx use -- or, for a reference that runs the sound processor's ROM program
-      // (CT_AUDIO_SPC=ref / lockstep, CT_AUDIO_FROM_ROM), the dump itself when the engine runs on the empty image
-      const char* spcMode = getenv("CT_AUDIO_SPC");
-      int audioRef = getenv("CT_AUDIO_FROM_ROM") || (spcMode && (!strcmp(spcMode, "ref") || !strcmp(spcMode, "lockstep")));
-      long arl = 0; const uint8_t* arom = audioRef ? CtBattleDumpRom(&arl) : CtBattleRom(&arl);
-      // the sound's data from the asset container (CT_ASSET_SND_*: the driver, songs, samples, effect sets) when it holds
-      // them -- the ROM is then not read for the sound; CT_AUDIO_FROM_ROM=1 takes them from the ROM (the comparison)
-      fm->audio = fm->powerOn ? CtAudioInitPowerOn(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets)
-                      : CtAudioInitWith(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets);
-      if (fm->audio && fm->ruleSeeded) CtAudioSeedFromApu(fm->audio, fm->seedSpc->apu);   // (the rule: the image's own SPC)
-      if (fm->audio && CtAudioRuleOn() && !g_ruleAudio) CtAudioSetRuleOff(fm->audio, 1);   // (the rule: not this SPC)
-      // --loadstate with the snapshot's SPC beside it (`<state>.apu`, written by F5): the restored WRAM already holds the
-      // CPU's side of the APU protocol, so neither the mailbox seed nor the song re-stage below may write over it -- the
-      // SPC goes back with it instead, as F9 does.
-      char stateApu[1024] = "";
-      if (fm->loadStatePath && fm->stateRestored && !fm->ruleSeeded) {
-        snprintf(stateApu, sizeof stateApu, "%s.apu", fm->loadStatePath);
-        FILE* af = fopen(stateApu, "rb");
-        if (af) fclose(af);
-        else { fprintf(stderr, "[loadstate] no %s -- the location's song starts from a cold driver\n", stateApu); stateApu[0] = 0; }
-      }
-      if (fm->audio && CtAudioReady(fm->audio) && fm->f.vm) {
-        if (!fm->ruleSeeded && !stateApu[0]) CtAudioSeedMailboxPage(fm->audio, CtSceneMem7E(fm->f.vm));     // the $C7:00FF tail incl. the $1E05 latch
-        g_fieldAudio = fm->audio;
-        CtWorldSetJsl(owSoundJsl);                    // the overworld pass's inline JSL (C2/2F0F)
-        { static CtSoundSink sink; sink.ctx = fm->audio; sink.post = fieldSoundPostVm; sink.port = fieldSoundPort; sink.songBytes = fieldSoundSongBytes;
-          CtSceneSetSoundSink(&sink); CtSceneLoadPostsMode(1); }   // the VM's six sound ops reach the SPC (a load's
-                                                                    //   last ones in its last frame: CtSceneLoadPostsFlush)
-        // ...and the battle module's anim-script SFX reach it through the same wire (battle.h's
-        // CtBattleSoundSink; disasm/notes/battle_sfx_ops_inputs.md sec. 6). Same `post`, because both sides
-        // stage the same $7E:1E00 mailbox on the same WRAM image -- battle.c runs on CtSceneMem7E too.
-        { static CtBattleSoundSink bsink; bsink.ctx = fm->audio; bsink.post = fieldSoundPost;
-          bsink.voices = fieldSoundVoices;          // so a battle SFX can be checked on its output
-          bsink.port = g_ruleAudio ? fieldSoundPort : NULL;   // CD/0432's `LDA $002141` (CtBattleExitPoll): only an SPC
-                                                     //   that stands for the cartridge's answers it; else it reads 0
-          bsink.postRule = g_ruleAudio ? fieldSoundPostBattleRule : NULL;   // the rule: priced, the main thread stalls
-          bsink.frameSpc = g_ruleAudio ? fieldSoundFrameSpc : NULL;          // ...and a headless fight's SPC runs
-          CtBattleSetSoundSink(&bsink); }
-        // In the ROM the $C7 upload tail seeds $1E00-$1EFF at boot, before any location load. Here the first
-        // scene loads before the SPC exists, and CtAudioSeedMailboxPage's memset wipes the command fieldLoad
-        // staged, so the scene's song is re-staged once after the seed (the same $F6 record through the same
-        // path). Later loads find the page live.
-        if (!fm->ruleSeeded && !stateApu[0] && !fm->powerOn) { int song = fieldLocationSong(fm->scene);   // (a seeded SPC already plays the image's song; the power-on's is the reset's load's, below)
-          uint8_t* mm = CtSceneMem7E(fm->f.vm);
-          if (fm->ruleSpc) CtAudioSetEngineMode(fm->audio, 2);         // (the rule: a location load's JSLs run with the NMI off)
-          mm[0x1E01] = 0x00; mm[0x1E02] = 0xFF; mm[0x1E03] = 0xFF; mm[0x1E00] = 0x81;
-          CtAudioService(fm->audio, mm);                            // C0/1B6E stop/prepare
-          if (song >= 0) { mm[0x29AE] = (uint8_t)song;
-                           mm[0x1E01] = (uint8_t)song; mm[0x1E00] = 0x10;
-                           CtAudioService(fm->audio, mm); }         // C0/1B86 load + play
-          if (fm->ruleSpc) CtAudioSetEngineMode(fm->audio, 0); }
-        if (stateApu[0] && !CtAudioLoadState(fm->audio, stateApu))
-          fprintf(stderr, "[loadstate] %s did not load -- the SPC stays cold (the music may break)\n", stateApu);
-        if (fm->audioDev) SDL_PauseAudioDevice(fm->audioDev, 0);
-        fprintf(stderr, "[audio] SPC700 up: driver in ARAM, %d Hz, %d samples/frame, the sound's data from %s\n",
-                fm->audioHz, fm->audioSamplesPerFrame, CtAudioFromAssets(fm->audio) ? "the asset container" : "the ROM");
-      } else {
-        fprintf(stderr, "[audio] no ROM (CT_ROM) or upload incomplete -- silent\n");
-        if (fm->audioDev) SDL_CloseAudioDevice(fm->audioDev);
-        fm->audioDev = 0;
-        free(fm->audioBuf); fm->audioBuf = NULL;
-        CtAudioFree(fm->audio); fm->audio = NULL;
-      }
-    }
-  }
-}
-
-// main()'s window (D8, present.h): the software renderer under the logical size for a headless run, the player's
-// window, backend, driver and vsync for an interactive one, and the options overlay. 0 = no window.
-static int fieldWindowOpen(FieldMain* fm) {
-  memset(&fm->pc, 0, sizeof fm->pc);
-  fm->pc.title = "Belthasar"; fm->pc.w = CAMW * 2; fm->pc.h = CAMH * 2; fm->pc.picW = CAMW; fm->pc.picH = CAMH;
-  fm->pc.software = !g_hostInteractive && (fm->selftest || g_noPace); fm->pc.logical = !g_hostInteractive; fm->pc.vsync = 1; fm->pc.sdlDriver = "";
-  if (g_hostInteractive) {
-    const CtSettings* st = CtSettingsGet();
-    hostWindowSize(&fm->pc.w, &fm->pc.h);
-    fm->pc.fullscreen = st->fullscreen; fm->pc.backend = st->backend; fm->pc.sdlDriver = st->renderDriver; fm->pc.vsync = st->vsync;
-    fm->pc.hidden = getenv("CT_OVERLAY_SHOT") != NULL;     // (the probe: no window on the player's screen)
-    { const char* sz = getenv("CT_OVERLAY_SHOT_SIZE"); int sw = 0, sh = 0;   // (the probe at a screen's size: the scale modes)
-      if (fm->pc.hidden && sz && sscanf(sz, "%dx%d", &sw, &sh) == 2 && sw > 0 && sh > 0) { fm->pc.w = sw; fm->pc.h = sh; fm->pc.fullscreen = 0; } }
-  }
-  fm->pr = CtPresentCreate(&fm->pc);
-  if (!fm->pr) { printf("FAIL: no window: %s\n", SDL_GetError()); return 0; }
-  fm->win = CtPresentWindow(fm->pr);
-  if (g_hostInteractive) {                             // the picture is placed by hostDstRect, the overlay on top
-    hostApplyVideo(fm->pr);
-    fprintf(stderr, "[video] %s\n", CtPresentName(fm->pr));
-    if (CtOverlayInit(fm->pr)) fprintf(stderr, "[options] F1: options (%s)\n", CtSettingsPath());
-#ifdef __APPLE__
-    if (CtOverlayAvailable()) CtMacInstallSettingsMenu();
-#endif
-  }
-  return 1;
-}
-
-// CT_OWBOAT_SHOT=<out.raw> (D8): the overworld next to the coastal boat, the ambient VM a few frames, the composed view.
-static int fieldModeOwBoatShot(FieldMain* fm) {
-  // These two fixtures enter the world without a location change, which the ROM never does: C0/0066 dispatches
-  // into bank C2 only after the loader has committed $0100/$0102/$0104, and worldEnterSong reads $0104 to pick
-  // the loader arm (C2's $7F:040C dispatch; bit 7 = the cutscene loader). So stage the entry as an exit does and
-  // commit it. Interactive entry = the cutscene bit clear (the oracle's forest exit: $0104 = 01).
-  { uint8_t* r0 = CtWramSys(fieldWram());
-    if (r0) { r0[0x0112] = 0xF0; r0[0x0113] = 0x01;        // dest loc $01F0 = world 0
-              r0[0x0114] = 0; r0[0x0115] = 0; r0[0x0116] = 0;   // arrival cell + flags, no bit7
-              CtWramCommitLocation(fieldWram(), 0); } }
-  int bx = 496, by = 336;
-  for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-    const uint8_t* B = fm->wd.objSnap + (b - OWOBJ_BASE);
-    if ((B[0] | (B[1] << 8)) == OWOBJ_CLASS_VM && B[OWOBJ_ATTR] == 0xB4) { bx = B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8); by = B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8); break; }
-  }
-  worldEnterAt(&fm->wd, bx + 48, by + 48);                  // camera centres on the player, boat up-left
-  int nfr = atoi(getenv("CT_OWBOAT_FRAMES") ? getenv("CT_OWBOAT_FRAMES") : "40");
-  uint8_t* sfb = malloc((size_t)CAMW * CAMH * 3);
-  for (int f = 0; f < nfr; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
-                                  owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v); }
-  worldCompose(&fm->wd, sfb);
-  FILE* of = fopen(getenv("CT_OWBOAT_SHOT"), "wb");
-  if (of) { uint16_t wh[2] = { CAMW, CAMH }; fwrite(wh, 2, 2, of); fwrite(sfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }
-  { uint32_t fnv = 2166136261u;                        // render canary over the composed OW view
-    for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) { fnv ^= sfb[i]; fnv *= 16777619u; }
-    printf("owcompose: %dx%d fnv32=%08X\n", CAMW, CAMH, fnv); }
-  // The frame each live ambient object shows, decoded from the ROM descriptor its anim sub-VM is parked on
-  // (CtWorldAnimFrame): piece count, signed anchor and tile name, without pixels.
-  { int shown = 0;
-    for (int b = OWOBJ_BASE; b < OWOBJ_END && shown < 4; b += OWOBJ_STRIDE) {
-      const uint8_t* B = fm->wd.wram + b;
-      if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM || !B[OWOBJ_ATTR]) continue;
-      int dx, dy, nm, fl, n = CtWorldAnimFrame(B, &dx, &dy, &nm, &fl);
-      if (!n) continue;
-      int slot = -1;                                   // the derived atlas slot, when the tile is mapped
-      for (int m = 0; m < CT_OWGULLMAP_N; m++) if (ctOwGullMap[m].name == nm) { slot = ctOwGullMap[m].slot; break; }
-      printf("owframe: blk %04X attr=%02X anim=C3:%04X -> pieces=%d dx=%+d dy=%+d name=%03X flip=%d slot=%d\n",
-             b, B[OWOBJ_ATTR], (unsigned)(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8)), n, dx, dy, nm, fl, slot);
-      shown++;
-    } }
-  printf("owboat-shot: boat at world(%d,%d), %d ambient frames, boatN=%d -> %s\n",
-         bx, by, nfr, fm->wd.boatN, getenv("CT_OWBOAT_SHOT"));
-  free(sfb); return 0;
-}
-
-// CT_OWRIDE_TEST=<wram> (D8): the boat-ride VM on an oracle overworld WRAM, its pc and position as they advance.
-static int fieldModeOwRideTest(FieldMain* fm) {
-  static uint8_t owtmp[0x20000];
-  FILE* wf = fopen(getenv("CT_OWRIDE_TEST"), "rb");
-  size_t owgot = wf ? fread(owtmp, 1, 0x20000, wf) : 0;
-  if (wf) fclose(wf);
-  if (owgot != 0x20000) {                             // short read/open failure: comparing zeros/garbage
-    fprintf(stderr, "owride: FAILED to read 128KB wram from %s (got %u bytes)\n",
-            getenv("CT_OWRIDE_TEST"), (unsigned)owgot);   // below would be a false verdict -- bail
-    return 1;
-  }
-  // Does the base $7F:0400 blob already contain the ride scripts? Compare $7F:0400..1A00.
-  int d = -1; for (int i = 0x400; i < 0x1A00; i++) if (fm->wd.wram[0x10000 + i] != owtmp[0x10000 + i]) { d = i; break; }
-  printf("owride: base $7F:0400-1A00 vs oracle: %s (firstDiff=$7F:%04X)\n", d < 0 ? "IDENTICAL" : "DIFFERS", d);
-  // load objects only ($0B30-$1B30) keeping the base scripts, unless CT_OWRIDE_FULL=1
-  if (getenv("CT_OWRIDE_FULL")) memcpy(fm->wd.wram, owtmp, 0x20000);
-  else memcpy(fm->wd.wram + OWOBJ_BASE, owtmp + OWOBJ_BASE, 0x1000);
-  CtWorldCamSeed(&fm->wd.cam, fm->wd.wram);
-  int nfr = atoi(getenv("CT_OWRIDE_FRAMES") ? getenv("CT_OWRIDE_FRAMES") : "1200");
-  uint16_t lastpc = 0xFFFF;
-  for (int f = 0; f <= nfr; f++) {
-    const uint8_t* B = fm->wd.wram + OWOBJ_CHILD_BASE;
-    uint16_t pc = (uint16_t)(B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8));
-    int x = B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8), y = B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8);
-    if (pc != lastpc) { printf("owride f%d boat pc%04X pos(%d,%d)\n", f, pc, x, y); lastpc = pc; }
-    CtWorldDrawListReset(fm->wd.wram);
-    CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
-  }
-  printf("owride: done %d frames\n", nfr); return 0;
-}
-
-// main()'s fresh scene entry (D8): the lead's C0/5709 placement, the C0/7506 camera, then C0/286C's door list, text
-// palette, chests, tilemaps, object slots and palette sweep.
-static void fieldFreshEntry(FieldMain* fm) {
-  // The ROM's order (objpal_allocator.md sec 8): the scene load C0/56B0 places every object through its script-init
-  // runner C0/5709, and only then does the location entry C0/286C set the camera (0A50 -> 74A6 -> 7506/7553) and sweep
-  // the palette slots (2881 -> C0/B0E6). The lead is placed here first, as C0/5709 does, unless its own fn0 placed it
-  // (C0/42B8's arrival into $1800/$1880, or a later `8B`/`8D`: ct_vm.c pcLeadInitArm); the camera still takes the arrival
-  // tile (C0/7553 reads $0103).
-  int arrTX = (int)fm->px / 16, arrTY = (int)fm->py / 16;
-  { int L = CtScenePlayerObj(fm->f.vm);                    // (--at is the harness's own placement and wins)
-    if (fm->atX >= 0 || !CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py))
-      CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }            // the ROM's C0/5709 lead placement
-  if (!fm->stateRestored)                                  // a fresh load: the C0/7506 entry law alone (C0/A385-A4FB's BG2/BG3
-    CtSceneLoadCameraEntry(fm->f.vm, arrTX, arrTY);        //   scroll was decoded in fieldLoad, before the init, with the map)
-  else {                                               // a --loadstate snapshot: the $1D page re-cleared and re-decoded
-    CtSceneCameraEntry(fm->f.vm, arrTX, arrTY);            //   over the restored one, as this entry always did for it
-    uint8_t m1, m2, m3; CtFieldSceneMapHeader(fm->f.sd, &m1, &m2, &m3);
-    CtSceneLayerScrollLoad(fm->f.vm, m1, m2, m3);
-  }
-  fieldDoorListApply("load", g_sndTraceFrame);         // C0/286C's first JSR (the list C0/28AA just emptied)
-  fieldPaletteText(CtWramSys(fieldWram()));            // C0/2887 JSR C0/70E9: the text palette and the page copy
-  fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // ...then 0A50 -> A712
-  fieldEntryTilemapFill(&fm->f, fm->scene);                    // C0/0A73-0AC0: the entry builds the tilemaps and DMAs them
-                                                      //   clamp((arrTile-8)*16, mask), 16-aligned. The
-                                                      //   arrival tile = the spawn tile (foot = tile*16+8/+16).
-  fieldPassObjSlots();                                 // C0/2872 JSR C0/6F79
-  // C0/2881 -> C0/B0E6, needs both of the above. Not over a restored F5 snapshot: the sweep is a location load's, and the
-  // snapshot already holds what it wrote ($0F00, the slots, the animation timers) as the frame it was taken left them.
-  if (!fm->stateRestored) CtScenePalSweepEntry(fm->f.vm);
-}
-
-// --loadwram (D8): seed the VM, the lead, the camera, the window and the BG from a lake state's WRAM block.
-static void fieldSeedFromLoadWram(FieldMain* fm) {
-  if (fm->loadWramPath && fm->f.vm) {                           // --loadwram: seed the VM + player from a lake state's WRAM
-    FILE* lf = fopen(fm->loadWramPath, "rb");
-    uint8_t* fb = NULL; long sz = 0;
-    if (lf) {
-      fseek(lf, 0, SEEK_END); sz = ftell(lf); fseek(lf, 0, SEEK_SET);
-      fb = (sz > 0) ? (uint8_t*)malloc((size_t)sz) : NULL;
-      if (fb && fread(fb, 1, (size_t)sz, lf) != (size_t)sz) { free(fb); fb = NULL; }
-      fclose(lf);
-    }
-    if (!fb) fprintf(stderr, "[loadwram] FAILED to read %s\n", fm->loadWramPath);
-    else {
-      long i = 0; while (i < sz && fb[i] != '\n') i++; i++;          // skip the header line
-      uint8_t* wram = NULL;
-      while (i + 11 <= sz) {
-        if (fb[i + 3] != ':') break;
-        int bsz = atoi((char*)(fb + i + 4));                          // "TAG:NNNNNN:<data>"
-        if (memcmp(fb + i, "RAM", 3) == 0) {
-          long n = bsz < 0x20000 ? bsz : 0x20000;                     // clamp to the block size AND the
-          if (n > sz - i - 11) n = sz - i - 11;                       // file's actual remaining payload
-          if (n < 0) n = 0;
-          wram = (uint8_t*)calloc(1, 0x20000);
-          if (wram) memcpy(wram, fb + i + 11, (size_t)n);
-          break;
-        }
-        i += 11 + bsz;
-      }
-      if (wram) {
-        CtSceneSeedFromWram(fm->f.vm, wram);
-        // (Positions come from CtSceneSeedFromWram, which keeps the $1800/$1880 sub-pixel fraction; flooring
-        //  them here would move the D9 staging walk, battle_ai_interp.md sec. 12.)
-        int lead = wram[0x197] / 2;                                   // $0197 = lead-PC X-offset = index*2
-        int lx = wram[0x1800 + lead * 2] | (wram[0x1801 + lead * 2] << 8);
-        int ly = wram[0x1880 + lead * 2] | (wram[0x1881 + lead * 2] << 8);
-        if (lx || ly) {                                               // only override the spawn if the WRAM carries a
-          fm->px = lx / 16.0; fm->py = ly / 16.0;                             // real lead position (oracle states do; a hand-
-          fm->camSeeded = 1;                                              // built seed leaves $1800 zero -> keep the scene's
-          // ...and the plane the lead stands on. $0155 is the player's z (collision.c's `plane`, written back
-          // by C0/9C5C, defaulted to 1 by the location load at C0/0C4C LDA #01 / STA $55). `pz` is the host's
-          // mirror, and field.c pushes it into $0155 before every collision call, so it must take the seed's value.
-          fm->pz = wram[0x0155] & 3;
-          // ...and the lead's facing. The A handler probes with the lead's own byte (C0/1ACA LDX $97 /
-          // LDA $1600,X / ASL A / JSR C0/1CFC); `pfac` is the host's mirror of it.
-          fm->pfac = wram[0x1600 + lead * 2] & 3;
-        }
-        // the camera comes from the WRAM seed ($1D page memcpy'd by CtSceneSeedFromWram) -- live + mid-phase
-        fprintf(stderr, "[loadwram] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->loadWramPath, lead, fm->px, fm->py);
-        fieldWindowFromRom(CtSceneMem7E(fm->f.vm));          // the seed is a loaded location: its window is $2991's
-        // ...and its BG: the maps as its WRAM holds them (an open door is a bumped cell there, C0/0D4C) and the frame each
-        // animated record shows (the seed's VRAM is not in the image); the colours follow the live page every frame.
-        fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "loadwram");
-        memset(g_ctMapVouch, 1, sizeof g_ctMapVouch);   // (the seed is the cartridge's WRAM, every byte of it)
-        CtVmBgWramMark(0xC800, 0xE000, 1);
-        g_fieldVramReal = fieldSeedVramFromEnv("loadwram");   // (no VRAM with the seed: the OBJ words are not the cartridge's)
-        free(wram);
-      } else fprintf(stderr, "[loadwram] FAILED to find RAM block in %s\n", fm->loadWramPath);
-      free(fb);
-    }
-  }
-}
-
-// --battletest / --menutest (D8): seed the VM and the lead from the raw 128KB WRAM capture, and the arena's BG.
-static void fieldSeedFromBattleWram(FieldMain* fm) {
-  if (fm->btWram && fm->f.vm) {                                 // --battletest: seed the VM + player from the raw
-    CtSceneSeedFromWram(fm->f.vm, fm->btWram);                  // 128KB WRAM image (reuses the --loadwram infra;
-                                                        // the sidecar has no state-file framing)
-    // (positions come from CtSceneSeedFromWram with their sub-pixel fraction, battle_ai_interp.md sec. 12.)
-    int btLead = fm->btWram[0x197] / 2;                     // $0197 = lead-PC X-offset (idx*2)
-    fm->px = (fm->btWram[0x1800 + btLead * 2] | (fm->btWram[0x1801 + btLead * 2] << 8)) / 16.0;
-    fm->py = (fm->btWram[0x1880 + btLead * 2] | (fm->btWram[0x1881 + btLead * 2] << 8)) / 16.0;
-    fm->camSeeded = 1;                                     // camera from the WRAM $1D page seed (mid-seek preserved)
-    fprintf(stderr, "[battletest] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->btWramPath, btLead, fm->px, fm->py);
-    g_fieldVramReal = fieldSeedVramFromEnv("battletest");
-    fieldWindowFromRom(CtSceneMem7E(fm->f.vm));              // the seed is a loaded location: its window is $2991's (the
-                                                        //   load's own C0/7084 pass read the WRAM the seed replaced)
-    // The arena is the field's BG as the IRQ last left it: a battle keeps the tile machine's records, its step tables and
-    // the $7F:6000 characters, so what each animated record shows is read from them as for a --loadwram seed
-    // (field_bg_anim.md). The map at $7E:3000 is not taken: nothing has checked it survives a battle.
-    if (fm->f.sd && fieldTileAnimSeedShown(fm->f.sd, CtSceneMem7E(fm->f.vm))) {
-      int nw = 0, nh = 0; uint8_t* nprio = NULL;
-      uint8_t* nb = CtFieldSceneBake(fm->f.sd, &nw, &nh, &nprio);
-      if (nb) { free(fm->f.base); free(fm->f.prio); fm->f.base = nb; fm->f.prio = nprio; fm->f.W = nw; fm->f.H = nh; } else free(nprio);
-    }
-  }
-}
-
-// --loadstate (D8): restore a debug F5 snapshot at start-up (the scene is already loaded, the pointers match).
-static void fieldRestoreLoadState(FieldMain* fm) {
-  if (fm->loadStatePath && fm->f.vm) {                           // --loadstate: restore a debug F5 snapshot at startup
-    double plr[4]; int r = fieldStateLoad(fm->f.vm, fm->loadStatePath, plr);   // (scene already loaded, pointers match)
-    fm->stateRestored = r > 0;
-    if (r == 2) { fm->px = plr[0]; fm->py = plr[1]; fm->pz = (int)plr[2]; fm->pfac = (int)plr[3];   // full restore (incl. Z plane)
-      fprintf(stderr, "[loadstate] restored %s, lead at (%.0f,%.0f)\n", fm->loadStatePath, fm->px, fm->py); }
-    else if (r == 1) {                                   // older snapshot (VM only): resync from lead + derive Z
-      int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, CtScenePlayerObj(fm->f.vm), &pl, &sp, &ax, &ay, &fa);
-      fm->px = ax; fm->py = ay; fm->pfac = fa;
-      fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
-      fprintf(stderr, "[loadstate] restored %s (VM only), lead at (%d,%d)\n", fm->loadStatePath, ax, ay);
-    } else fprintf(stderr, "[loadstate] FAILED (wrong scene? rebuild?) for %s\n", fm->loadStatePath);
-    if (r) fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "loadstate");
-  }
-}
-
-// main()'s reads of the naming screen's cursor, window and message box and the menu font (D8).
-static void fieldLoadNamingAssets(FieldMain* fm) {
-  { uint32_t tl = 0; const uint8_t* tb = CtAssetGet(&fm->assets, CT_ASSET_NAMESPRITES, 1, &tl);  // cursor triangle
-    if (tb && tl >= 2 + (uint32_t)tb[0] * tb[1] * 4) nsTri = tb; }
-  { uint32_t nl = 0; const uint8_t* nb = CtAssetGet(&fm->assets, CT_ASSET_NAMEWIN, 0, &nl);       // window background
-    if (nb && nl >= 4) nsWin = nb; }
-  { uint32_t gl = 0; const uint8_t* gb = CtAssetGet(&fm->assets, CT_ASSET_NAMEMSG, 0, &gl);       // "Enter a name" box
-    if (gb && gl >= 8) nsMsg = gb; }
-  { uint32_t ml = 0; const uint8_t* mb = CtAssetGet(&fm->assets, CT_ASSET_MENUFONT, 0, &ml);     // menu font
-    if (mb && ml >= 256 * 16) {
-      menuFont = mb;
-      memcpy(menuFontC2Buf, mb, sizeof menuFontC2Buf);                                     // C2/968D: FF/8C60 ...
-      memcpy(menuFontC2Buf + 0x30 * 16, CtMenuFontOverlayC9FC(), 0x100);                   //   + FF/C9FC at 0x30
-      menuFontC2 = menuFontC2Buf; } }
-}
-
-// main()'s ROM set-up (D8): the battle module's ROM image, the ROM-free fallback, the container's tables and LZ
-// streams, and the VM's hooks into them.
-static void fieldLoadRomTables(FieldMain* fm) {
-  // The battle module's ROM tables (enemy stats CC/4700, names CC/6500, field enemy records E4/F600). Optional:
-  // without them only a D8 battle stages zeroed enemy stats. The E4/F600 table is wired into the VM so a fresh
-  // op-0x83 load writes the ROM's $1201,X byte (a WRAM-seeded scene already carries the oracle's value).
-  { const char* rp = getenv("CT_ROM"); if (!rp) rp = "Chrono_Trigger_USA_SNES.sfc";
-    const char* noRom = getenv("CT_NO_ROM");                     // the ROM-free gate: run as if no dump were here
-    int romOk = (noRom && *noRom) ? 0 : CtBattleLoadRom(rp);     // default = the ROM in the cwd
-    if (!romOk && fm->datpath && !(noRom && *noRom)) {                                     // not in cwd -> try next to the assets file, so
-      char alt[520];                                            // running from build/ (`--assets ../ct_assets.dat`)
-      const char* s1 = strrchr(fm->datpath, '/'); const char* s2 = strrchr(fm->datpath, '\\');   // still finds the ROM.
-      const char* sep = s1 > s2 ? s1 : s2;                       // (else the ROM-dependent char-init/item-names/
-      if (sep && (size_t)(sep - fm->datpath) < sizeof alt - 40) {    //  battle silently do nothing: $2600 stays
-        size_t n = (size_t)(sep - fm->datpath) + 1;                  //  zeroed and the menu shows Crono at level 0.)
-        memcpy(alt, fm->datpath, n); memcpy(alt + n, "Chrono_Trigger_USA_SNES.sfc", 28);
-        romOk = CtBattleLoadRom(alt);
-      }
-    }
-    // The ROM-free runtime (docs/ROM.md): a container made by the ROM-free setup holds every table and stream the
-    // engine reads (CT_ASSET_TABLE / CT_ASSET_LZ), so no dump is needed. The engine still takes an image to index
-    // through romview.h and src/lz.c: an empty one (zeros, never read; CT_ROM_CENSUS guards it like the dump).
-    if (!romOk) {
-      if (CtAssetsRomFree(&fm->assets) && CtBattleUseEmptyRom())
-        { romOk = 1; fprintf(stderr, "[rom] no dump: running from %s alone (the ROM-free runtime)\n", fm->datpath ? fm->datpath : "ct_assets.dat"); }
-      else
-        fprintf(stderr, "[rom] note: ROM not found ('%s' + the assets dir), and the container is not a ROM-free one: "
-                        "regenerate it (tools/setup.py) or name the dump with CT_ROM=<path>.\n", rp);
-    }
-    CtWorldSetOp4EHook(owWindowCallHook);                        // op 4E -> $C6:E241 / E27E through the translation
-    // The ROM's small tables from the container (CT_ASSET_TABLE, src/romview.h); CT_TABLES_FROM_ROM=1 keeps the ROM.
-    // (Before the handles below: the enemy records' pointer is the table's.)
-    if (!getenv("CT_TABLES_FROM_ROM")) { CtRomViewUse(&fm->assets); CtRomViewPatch(CtRomApplyMemPatch); }
-    if (romOk) { CtSceneSetEnemyRecTable(CtBattleFieldEnemyRecs(), 256 * 10);
-      long rl = 0; const uint8_t* rb = CtBattleRom(&rl);          // + the full image for the load-op
-      CtSceneSetRomImage(rb, rl); } }                             //   gfx/palette allocator mirrors
-  // The LZ streams from the container (CT_ASSET_LZ, src/lz.h): a decompression of the ROM image's stream is served
-  // from ct_assets.dat when it holds that stream (the bytes and both of C3/0557's costs); CT_LZ_FROM_ROM=1 keeps the ROM.
-  { long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
-    if (rb && !getenv("CT_LZ_FROM_ROM")) { ct_lz_use_assets(&fm->assets, rb); ct_lz_add_rom_image(CtRomImage(NULL)); } }
-  g_ctVramSink = fieldVramSink;                                   // the caption plane's DMAs (move.c) into this VRAM image
-}
-
-// CT_SPRITEPROBE=<sprite>,<frame> (moved out of main() unchanged, D8).
-static int fieldModeSpriteProbe(FieldMain* fm) {
-  int sp = 0, af = 0;
-  sscanf(getenv("CT_SPRITEPROBE"), "%d,%d", &sp, &af);
-  static uint8_t idx[CT_SPR_W * CT_SPR_H]; uint8_t pal[48];   // 72 KB: not on the stack
-  uint32_t sl = 0;
-  const uint8_t* sb = CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)sp, &sl);
-  int ok = sb ? CtComposeSprite(sb, sl, af, idx, pal) : -1;
-  printf("sprite %d frame %d: blob=%u ok=%d\n", sp, af, sl, ok);
-  FILE* pf = fopen("build/sprprobe.raw", "wb");
-  if (pf) { fwrite(pal, 48, 1, pf); fwrite(idx, sizeof idx, 1, pf); fclose(pf); }
-  return 0;
-}
-
-// CT_DUMPMAP=<path> [CT_DUMPMAP_COPY] (moved out of main() unchanged, D8).
-static int fieldModeDumpMap(FieldMain* fm) {
-  const char* cps = getenv("CT_DUMPMAP_COPY");       // optional "x1,y1,x2,y2,dx,dy,flags;..."
-  if (cps && fm->f.sd) {
-    int v[7], vi = 0, acc = 0, any = 0;
-    for (const char* p = cps;; p++) {
-      if (*p >= '0' && *p <= '9') { acc = acc * 16 + (*p - '0'); any = 1; }
-      else if ((*p >= 'a' && *p <= 'f') || (*p >= 'A' && *p <= 'F')) { acc = acc * 16 + ((*p | 32) - 'a' + 10); any = 1; }
-      else {
-        if (any && vi < 7) v[vi++] = acc;
-        acc = 0; any = 0;
-        if (*p == ';' || !*p) {
-          if (vi == 7) CtFieldSceneCopyTiles(fm->f.sd, v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
-          vi = 0;
-          if (!*p) break;
-        }
-      }
-    }
-    int nw = 0, nh = 0; uint8_t* nprio = NULL;
-    uint8_t* nb = CtFieldSceneBake(fm->f.sd, &nw, &nh, &nprio);
-    if (nb) { free(fm->f.base); free(fm->f.prio); fm->f.base = nb; fm->f.prio = nprio; fm->f.W = nw; fm->f.H = nh; }
-    CtFieldSceneDumpTiles(fm->f.sd, 23, 5, 27, 11);
-  }
-  FILE* mf = fopen(getenv("CT_DUMPMAP"), "wb");
-  if (mf) { uint32_t dm[2] = {(uint32_t)fm->f.W, (uint32_t)fm->f.H};
-            fwrite(dm, 8, 1, mf); fwrite(fm->f.base, (size_t)fm->f.W * fm->f.H * 3, 1, mf);
-            if (fm->f.prio) fwrite(fm->f.prio, (size_t)fm->f.W * fm->f.H, 1, mf);   // + the FG prio mask
-            fclose(mf); }
-  printf("dumped %dx%d map\n", fm->f.W, fm->f.H);
-  return 0;
-}
-
-// main()'s start-up choice (D8): the story flags $7F0000 the create-time prescan reads (--flags, the battletest
-// capture, --loadwram, --loadstate, --newgame, the --boot SRAM scan) and the cold attract's power-on start.
-static void fieldStoryFlagsSetup(FieldMain* fm, uint8_t* gmem) {
-  if (fm->flagsPath) { FILE* gf = fopen(fm->flagsPath, "rb"); if (gf) { fm->haveFlags = (fread(gmem, 1, 0x200, gf) == 0x200); fclose(gf); } }
-  if (fm->btWram) { memcpy(gmem, fm->btWram + 0x10000, 0x200); fm->haveFlags = 1; }   // battletest: the capture's own
-                                                     // $7F0000 story flags (storyline 8 gates scene 6's cast)
-  // --loadwram: the seed's own story flags must reach the create-time prescan too. fieldLoad runs every object's
-  // fn0 before CtSceneSeedFromWram overlays the WRAM, and a storyline branch there (op 0x18, C0/6442 `LDA $7F0000 /
-  // CMP op1 / BCS`) tested against zero flags takes the wrong arm (scene 129 would kill its cutscene controller).
-  if (fm->loadWramPath && !fm->haveFlags) {
-    uint8_t* lw = fieldReadLakeWram(fm->loadWramPath);
-    if (lw) { memcpy(gmem, lw + 0x10000, 0x200); fm->haveFlags = 1; free(lw); }
-  }
-  // Only a seed that is an overworld capture restores the captured object array (owBootstrapObjects). A field seed's later
-  // world entry is an ordinary entry, and the ROM bootstraps it like any other -- the ferry's pay (scene 18 / 56, `E0 F0 03
-  // 3F 28`) reaches its ride only through that bootstrap.
-  if (fm->loadWramPath) {
-    uint8_t* lw = fieldReadLakeWram(fm->loadWramPath);
-    if (lw) { g_owObjFromCapture = (lw[0x0100] | (lw[0x0101] << 8)) >= 0x1F0; free(lw); }
-  }
-  // --loadstate: the snapshot names its own scene ($0100 of the image it carries) and story page, so `--scene` is
-  // optional. The restore below is same-scene only; a `--scene` that disagrees is reported, and the snapshot wins.
-  if (fm->loadStatePath) {
-    uint8_t sf[0x200]; int sl = CtSceneStateLoc(fm->loadStatePath, sf);
-    if (sl >= 0) {
-      if (fm->sceneSet && fm->scene != sl)
-        fprintf(stderr, "[loadstate] %s was taken in loc %03X (scene %d), not scene %d -- loading its own\n",
-                fm->loadStatePath, sl, sl, fm->scene);
-      fm->scene = sl; fm->sceneSet = 1;
-      if (!fm->haveFlags) { memcpy(gmem, sf, 0x200); fm->haveFlags = 1; }
-    }
-  }
-  if (fm->newGame) {                       // new game: start at the title/naming scene 0 with the New-Game menu
-    if (!fm->sceneSet) fm->scene = 0;          // flag glb[0x61]($7F0061)=1 set, so scene 0 runs the new-game setup
-    gmem[0x61] = 1; fm->haveFlags = 1;     // (Crono naming + $54 bit7 + party init), not the attract demo (-> 433).
-  }
-  // ---- `--scene 433` from cold: the attract as the power-on reaches it ----
-  // A cold `--scene` start into the attract (loc 1B1) plays the power-on that enters it (the reset C0/000E with its
-  // driver upload, scene 0's boot script, 1B1's load with its sound posts C0/1B73 / C0/1B8B), on a blank cart. Frames
-  // are numbered from the title's first tick; the 91 before it are -91..-1. boot_loader.md, "Source notes".
-  fm->vehicleFrameBase = 0;
-  if (fm->sceneSet && fm->scene == ATTRACT_LOC && !fm->loadWramPath && !fm->loadStatePath && !fm->newGame && !fm->bootNatural && fm->atX < 0 &&
-      !fm->worldTest && !fm->battleTest && !fm->menuTest && fm->reenterDest < 0) {
-    fm->bootNatural = 1; fm->scene = 0; fm->vehicleFrameBase = -ATTRACT_FRAME0; g_sramForceFresh = 1;
-  }
-  g_presentFrame0 = fm->vehicleFrameBase;
-  // ---- --boot: the game's own cold entry (disasm/notes/boot_loader.md sec. 1) ----
-  // The reset (C0/000E) runs C0/0057 `LDA #09 / JSL $C2:8004`, the SRAM scan C2/8D6A: a valid slot -> C2/95BB and
-  // $7F0061 = 2, none -> C2/956E and $7F0061 = 0; scene 0's boot script routes on it. `--newgame` sets glb[0x61] = 1.
-  if (fm->bootNatural) {
-    if (!fm->sceneSet) fm->scene = 0;
-    gmem[0x61] = (uint8_t)CtMenuSaveBootScan(fieldSram(), CT_SRAM_BYTES, CtWramSys(fieldWram()),
-                                             ctCharBase, (long)sizeof ctCharBase);
-    fm->haveFlags = 1;
-    if (gmem[0x61] == 1) fm->newGame = 1;  // (never on the first pass -- the scan writes only 0 or 2)
-    if (fm->selftest) printf("boot: SRAM scan (C2/8D6A) -> $7F0061=%d (%s)\n", gmem[0x61],
-                         gmem[0x61] == 2 ? "cart holds a save" : "blank cart");
-  }
-}
-
-// main()'s asset reads for the boxes, the naming screen and the menu's standing sprites (D8).
-static void fieldLoadUiAssets(FieldMain* fm) {
-  fm->fontLen = 0; fm->font = CtAssetGet(&fm->assets, CT_ASSET_FONT, 0, &fm->fontLen);
-  if (fm->font && fm->fontLen < FONT_GLYPHS + FONT_GLYPHS * 48u) fm->font = NULL;  // widths + 84 glyphs x 48B =
-                                                     // cDrawGlyphP's reach; renderers null-check font
-  g_font = fm->font;                                     // for the headless battle-shot compose (see g_font)
-  { uint32_t wl = 0; const uint8_t* wb = CtAssetGet(&fm->assets, CT_ASSET_WINDOW, 0, &wl);
-    if (wb && wl >= 1 + (uint32_t)wb[0] * 256 * 3) { tbWinH = wb[0]; tbWinPx = wb + 1; } }
-  for (int c = 0; c < 8; c++) {                                                            // the naming's portraits
-    uint32_t pl = 0; const uint8_t* pb = CtAssetGet(&fm->assets, CT_ASSET_PORTRAIT, c, &pl);
-    if (pb && pl >= 2 + (uint32_t)pb[0] * pb[1] * 3) nsPortrait[c] = pb;
-  }
-  { uint32_t sl = 0; const uint8_t* sb = CtAssetGet(&fm->assets, CT_ASSET_NAMESPRITES, 0, &sl);  // hand
-    if (sb && sl >= 2 + (uint32_t)sb[0] * sb[1] * 4) nsHand = sb; }
-  // The seven menu standing sprites. sprite id == charId for the PCs (the VM's own op->charId map,
-  // pcSprite() in ct_vm.c: ops 0x57/5C/62/68/6A/6C/6D -> 0..6), so CT_ASSET_SPRITE[c] is character c.
-  for (int c = 0; c < 7; c++) {
-    uint32_t sl2 = 0, al2 = 0;
-    const uint8_t* sb2 = CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)c, &sl2);
-    const uint8_t* an2 = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)c, &al2);
-    if (!sb2 || !an2 || al2 < 5 || !an2[0]) continue;
-    mnSprBlob[c] = sb2; mnSprBlobLen[c] = sl2;         // kept for the animator's compose-any-frame hook
-    mnSprAnim[c] = an2; mnSprAnimLen[c] = al2;
-    int af2 = an2[3];                                  // the standing frame (measured on all seven)
-    uint8_t* sidx2 = (uint8_t*)malloc(CT_SPR_W * CT_SPR_H); uint8_t spal2[48];
-    if (!sidx2) continue;
-    if (CtComposeSprite(sb2, sl2, af2, sidx2, spal2)) {
-      int x0 = CT_SPR_W, x1 = -1, y0 = CT_SPR_H, y1 = -1;
-      for (int yy = 0; yy < CT_SPR_H; yy++)
-        for (int xx = 0; xx < CT_SPR_W; xx++)
-          if (sidx2[yy * CT_SPR_W + xx]) {
-            if (xx < x0) x0 = xx; if (xx > x1) x1 = xx;
-            if (yy < y0) y0 = yy; if (yy > y1) y1 = yy;
-          }
-      if (x1 >= x0 && y1 >= y0 && (x1 - x0 + 1) <= 255 && (y1 - y0 + 1) <= 255) {
-        int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-        uint8_t* blob = (uint8_t*)malloc(2 + (size_t)bw * bh * 4);
-        if (blob) {
-          blob[0] = (uint8_t)bw; blob[1] = (uint8_t)bh;
-          for (int yy = 0; yy < bh; yy++)
-            for (int xx = 0; xx < bw; xx++) {
-              uint8_t v = sidx2[(y0 + yy) * CT_SPR_W + (x0 + xx)];
-              uint8_t* d = blob + 2 + ((size_t)yy * bw + xx) * 4;
-              d[0] = v ? spal2[v * 3] : 0; d[1] = v ? spal2[v * 3 + 1] : 0;
-              d[2] = v ? spal2[v * 3 + 2] : 0; d[3] = v;   // alpha = the colour index (menu.c: F5ED/F628)
-            }
-          free(mnPartySprBuf[c]); mnPartySprBuf[c] = blob; mnPartySpr[c] = blob;
-        }
-      }
-    }
-    free(sidx2);
-  }
-}
-
-// --desctest (moved out of main() unchanged, D8).
-static int fieldModeDescTest(FieldMain* fm) {
-  (void)fm;
-  // --desctest: the item/equip description line through the renderer path (CtMenuEquipDesc, the Equip screen's
-  // bottom bar), which reads the ROM's table ($CC:2EB1 via C2/F2F3, baked by tools/_gen_menudesc.py). No other
-  // check covers this text. The ids span a plain heal, three other line kinds, a tab (its ROM form carries
-  // quotes), two stat bonuses, an id whose ROM string is empty, and the longest string in the table.
-  static const int ids[] = { 0xBD, 0xC6, 0xC7, 0xC8, 0xCD, 0x95, 0x96, 0x98, 0xB6, 0xD6, 0x74 };
-  int n = 0, empty = 0;
-  for (int k = 0; k < (int)(sizeof ids / sizeof ids[0]); k++) {
-    char d[40];
-    int got = CtMenuEquipDesc(ids[k], d, sizeof d);
-    // a raw CT code (the closing quote 0xE2; the opening one is ASCII '"') prints as {E2}, so the check sees it
-    char pr[160]; int o = 0;
-    for (const unsigned char* q = (const unsigned char*)(got > 0 ? d : ""); *q && o < (int)sizeof pr - 5; q++)
-      o += (*q >= 0x80) ? snprintf(pr + o, sizeof pr - o, "{%02X}", *q) : snprintf(pr + o, sizeof pr - o, "%c", *q);
-    pr[o] = 0;
-    printf("desctest: %02X -> \"%s\"\n", ids[k], pr);
-    if (got > 0) n++; else empty++;
-  }
-  { int tot = 0, cnt = CtMenuDescTable(&tot);
-    printf("desctest: %d shown, %d empty; table %d entries, %d non-empty (CC/2EB1)\n",
-           n, empty, cnt, tot); }
-  return 0;
-}
-
-// --battletest / --menutest (D8): headless defaults and the 128KB oracle WRAM capture. 0 = the capture cannot be read.
-static int fieldBattleTestSetup(FieldMain* fm) {
-  fm->btWram = NULL;                            // --battletest/--menutest: the raw 128KB oracle WRAM image
-  if (fm->battleTest || fm->menuTest) {
-    fm->selftest = 1;                                    // headless (SDL dummy driver + no frame governor)
-    if (!fm->sceneSet) fm->scene = 6;                        // the capture is a scene-6 state (loc from its $0100)
-    if (!fm->tframes) fm->tframes = fm->battleTest ? 3000 : 600; // frame cap (early exit on PASS/FAIL)
-    if (fm->battleTest && !dbg.tbAutoAdv) dbg.tbAutoAdv = "1";   // auto-advance the script's textboxes (BB 04 victory line)
-    // No automatic debug-end: --battletest runs the fight to the headless 4000-frame cap (fieldBattleConsumer) unless
-    // CT_BATTLE_DEBUGEND is given. Note: do not arm it here with SDL_setenv; on Windows that is SetEnvironmentVariable,
-    // which the CRT's getenv() never sees, so the platforms would differ.
-    FILE* bf = fopen(fm->btWramPath, "rb");
-    if (bf) {
-      fm->btWram = (uint8_t*)calloc(1, 0x20000);
-      if (fm->btWram && fread(fm->btWram, 1, 0x20000, bf) != 0x20000) { free(fm->btWram); fm->btWram = NULL; }
-      fclose(bf);
-    }
-    if (!fm->btWram) { printf("%s: FAIL (cannot read 128KB wram '%s')\n", fm->battleTest ? "battletest" : "menutest", fm->btWramPath); return 0; }
-  }
-  return 1;
-}
-
-// main()'s option loop (D8): every `--option` sets FieldMain or runs a whole mode and returns its exit code;
-// FIELD_ARGS_GO = carry on into the game.
-static int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
-  for (int i = 1; i < argc; i++) {
-    if (!strcmp(argv[i], "--menucost") && i + 1 < argc) return fieldModeMenuCost(argc, argv, i);  // the menu open's priced slot scan for a battery (menu_cost.h),
-    // --passcost <wram> <loc hex>: C0/286C's pass priced over a WRAM image taken AT the pass (an oracle dump, `ct.exe
-    // --hookpc 286C` with CT_HOOK_DUMPWRAM) -- how field_cost.c is graded against the cartridge's traces
-    // (tools/reload_cost_cmp.py). --reloadcost <wram> <loc hex> <x|c8>: the whole reload stretch over the WRAM the menu
-    // leaves at its RTL.
-    if ((!strcmp(argv[i], "--passcost") || !strcmp(argv[i], "--reloadcost")) && i + 2 < argc) {
-      static uint8_t rom[0x400000], wr[0x20000];
-      FILE* fr = fopen("Chrono_Trigger_USA_SNES.sfc", "rb"); FILE* fw = fopen(argv[i + 1], "rb");
-      long rl = fr ? (long)fread(rom, 1, sizeof rom, fr) : 0;
-      if (fw) { size_t n = fread(wr, 1, sizeof wr, fw); (void)n; }
-      if (fr) fclose(fr); if (fw) fclose(fw);
-      int loc = (int)strtol(argv[i + 2], NULL, 16);
-      CtReloadCost rc; long v;
-      if (!strcmp(argv[i], "--passcost")) v = ct_field_pass_cycles(rom, rl, wr, loc, &rc);
-      else v = ct_field_reload_cycles(rom, rl, wr, loc, (i + 3 < argc && !strcmp(argv[i + 3], "c8"))
-                                      ? CT_RELOAD_CALLER_C8 : CT_RELOAD_CALLER_X, &rc);
-      printf("%s: loc %03X pre %ld pass %ld (slot-1 run %ld, %d drawn) total %ld%s%s\n", argv[i] + 2, loc, rc.pre,
-             rc.pass, rc.vm, rc.objects, v, rc.why ? " -- NOT WALKED: " : "", rc.why ? rc.why : "");
-      return 0;
-    }
-    if (!strcmp(argv[i], "--asccensus")) {                  // every PC anim script's opcodes (battle.c CtBattleAscCensus)
-      if (!CtBattleLoadRom("Chrono_Trigger_USA_SNES.sfc")) { printf("asccensus: no ROM\n"); return 1; }
-      CtBattleAscCensus(); return 0;
-    }
-    if (!strcmp(argv[i], "--walktest") && i + 1 < argc) { fm->walkDir = argv[++i][0]; continue; }  // headless sub-pixel walk
-    if ((!strcmp(argv[i], "--assets") || !strcmp(argv[i], "--datonly")) && i + 1 < argc) fm->datpath = argv[++i];
-    else if (!strcmp(argv[i], "--tables") && i + 1 < argc) i++;   // the table pack (a data-free build; read above)
-    else if (!strcmp(argv[i], "--scene") && i + 1 < argc) { fm->scene = atoi(argv[++i]); fm->sceneSet = 1; }
-    else if (!strcmp(argv[i], "--itemdemo")) g_itemDemo = 1;    // seed a wounded party + Tonic/items to test the item menu
-    else if (!strcmp(argv[i], "--boot")) fm->bootNatural = 1;      // the game's own cold entry (boot_loader.md):
-                                                              // C0/0057's SRAM scan decides $7F0061, scene 0's
-                                                              // boot script then routes title / load / new game.
-    else if (!strcmp(argv[i], "--newgame")) fm->newGame = 1;       // start a NEW GAME: scene 0 (naming + flag init,
-                                                              // glb[0x61]=1) -> the overworld-pan changeloc is
-                                                              // shortcut straight to the bedroom (loc 2), skipping
-                                                              // the C2 1000 A.D. intro cinematic (498..271 chain).
-    else if (!strcmp(argv[i], "--sramcheck") && i + 1 < argc) return fieldModeSramCheck(argc, argv, i);
-    else if (!strcmp(argv[i], "--loadcheck") && i + 1 < argc) return fieldModeLoadCheck(argc, argv, i);
-    else if (!strcmp(argv[i], "--loadflags") && i + 1 < argc) fm->flagsPath = argv[++i];
-    else if (!strcmp(argv[i], "--walkscript") && i + 1 < argc) fm->walkScript = argv[++i];  // selftest: "u:30,r:10,a:1,." per-frame input
-    else if (!strcmp(argv[i], "--walkpipe")) { fm->walkPipe = 1; fm->walkScript = ""; }   // a harness feeding the keys live
-    else if (!strcmp(argv[i], "--walkfile") && i + 1 < argc) {   // the same, read from a file (a route past the command line's 32 K)
-      FILE* wf = fopen(argv[++i], "rb"); long wn = 0; char* ws = NULL;
-      if (wf) { fseek(wf, 0, SEEK_END); wn = ftell(wf); fseek(wf, 0, SEEK_SET); ws = (char*)malloc((size_t)wn + 1);
-                if (ws) { wn = (long)fread(ws, 1, (size_t)wn, wf); ws[wn] = 0; } fclose(wf); }
-      if (!ws) { fprintf(stderr, "--walkfile: cannot read %s\n", argv[i]); return 1; }
-      fm->walkScript = ws;
-    }
-    else if (!strcmp(argv[i], "--play") && i + 1 < argc) fm->playScript = argv[++i];        // goal-directed drive (see the runner)
-    else if (!strcmp(argv[i], "--talk") && i + 1 < argc) fm->talkObj = atoi(argv[++i]);
-    else if ((!strcmp(argv[i], "--tframes") || !strcmp(argv[i], "--frames")) && i + 1 < argc) fm->tframes = atoi(argv[++i]);  // selftest: frames before capture
-    else if (!strcmp(argv[i], "--page") && i + 1 < argc) fm->targetPage = atoi(argv[++i]);  // selftest: auto-advance to page N
-    else if (!strcmp(argv[i], "--choose") && i + 1 < argc) fm->chooseSel = atoi(argv[++i]); // selftest: cursor on option N
-    else if (!strcmp(argv[i], "--select")) fm->doSelect = 1;                                 // selftest: actually pick it
-    else if (!strcmp(argv[i], "--at") && i + 2 < argc) { fm->atX = atoi(argv[i + 1]); fm->atY = atoi(argv[i + 2]); i += 2; }  // place the player (px py)
-    else if (!strcmp(argv[i], "--loadwram") && i + 1 < argc) fm->loadWramPath = argv[++i];  // seed the VM from a lake state's WRAM (reproduce a savestate)
-    else if (!strcmp(argv[i], "--statesize")) { printf("ctfs: sizeof(CtScene)=%u\n", CtSceneStateSize()); exit(0); }   // debug: the CTFS layout this build loads (tools/fixtures.py)
-    else if (!strcmp(argv[i], "--loadstate") && i + 1 < argc) fm->loadStatePath = argv[++i];  // debug: restore an F5 snapshot at startup (same --scene)
-    else if (!strcmp(argv[i], "--showprio")) fm->showPrio = 1;                              // debug: tint foreground tiles red
-    else if (!strcmp(argv[i], "--gotoexit")) fm->gotoExit = 1;
-    else if (!strcmp(argv[i], "--worldtest")) fm->worldTest = 1;   // headless: house -> overworld -> market -> overworld
-    else if (!strcmp(argv[i], "--wramlife")) g_wramLifeOn = 1; // sentinel-probe the $7E lifetime per load
-    else if (!strcmp(argv[i], "--reentertest") && i + 1 < argc) { fm->reenterDest = atoi(argv[++i]); fm->selftest = 1; }  // enter scene N via a transition
-    else if (!strcmp(argv[i], "--battletest")) {               // headless: the GATO battle end-to-end (op 0xD8 ->
-      fm->battleTest = 1;                                          // staging -> module -> debug-end -> Silver Points),
-      if (i + 1 < argc && argv[i + 1][0] != '-') fm->btWramPath = argv[++i];   // checked against the pinned oracle bytes
-    }
-    else if (!strcmp(argv[i], "--menutest")) {                 // headless: X-menu open/close end-to-end (scripted X ->
-      fm->menuTest = 1;                                            // fade -> save -> menu screen fnv32 + panel data ->
-      if (i + 1 < argc && argv[i + 1][0] != '-') fm->btWramPath = argv[++i];   // B -> restore, resume byte-identical)
-    }
-    else if (!strcmp(argv[i], "--selftest")) { fm->selftest = 1; if (i + 1 < argc && argv[i + 1][0] != '-') fm->shot = argv[++i]; }
-    else if (!strcmp(argv[i], "--seqstage")) return fieldModeSeqStage(argc, argv, i);
-    else if (!strcmp(argv[i], "--owop05")) return fieldModeOwOp05(argc, argv, i);
-    else if (!strcmp(argv[i], "--wipecall") && i + 2 < argc) return fieldModeWipeCall(argc, argv, i);
-    else if (!strcmp(argv[i], "--owwincall") && i + 3 < argc) return fieldModeOwWinCall(argc, argv, i);
-    else if (!strcmp(argv[i], "--owwinmask") && i + 4 < argc) return fieldModeOwWinMask(argc, argv, i);
-    else if (!strcmp(argv[i], "--wipemask") && i + 1 < argc) return fieldModeWipeMask(argc, argv, i);
-    else if (!strcmp(argv[i], "--seqhdma")) return fieldModeSeqHdma(argc, argv, i);
-    else if (!strcmp(argv[i], "--seqtimeline")) return fieldModeSeqTimeline(argc, argv, i);
-    else if (!strcmp(argv[i], "--sprtest")) fm->sprTest = 1;   // (printed after the assets load)
-    else if (!strcmp(argv[i], "--desctest")) fm->descTest = 1;   // (printed after the assets load)
-    else if (!strcmp(argv[i], "--wingradtest")) return fieldModeWinGradTest(argc, argv, i);
-    else if (!strcmp(argv[i], "--techtest")) return fieldModeTechTest(argc, argv, i);
-    else if (!strcmp(argv[i], "--equiptest") && i + 1 < argc) return fieldModeEquipTest(argc, argv, i);
-    else if (!strcmp(argv[i], "--itemtest") && i + 2 < argc) return fieldModeItemTest(argc, argv, i);   // headless item Use/Move/Organize logic check
-  }
-  return FIELD_ARGS_GO;
-}
 
 // main()'s frame loop, the block under `if (btDone || fm->frameNo >= fm->selftestFrames - 1)`: moved out unchanged (D8).
 static void fieldBattleTestEnd(FieldMain* fm, uint8_t* s, uint8_t* g, int locW, int ackedBack) {
