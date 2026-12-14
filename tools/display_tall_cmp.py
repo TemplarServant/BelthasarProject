@@ -21,11 +21,14 @@ Cases: 5, the fair (a room taller than the picture, the camera inside it: the vi
 8, Taban's Telepod square (a room 224 lines tall: held at its middle, black bands past its top and bottom); 6, Gato's
 square at the fair (the camera near the room's top: the view held to row 8); 112, a cliffside forest (BG3's water
 going on); 28, the skywalk (its sky a background past the edge); 423 and 246, rooms taller than the picture with BG3 scrolled a line
-at a time (R4: the extra lines take the scroll of the nearest line, the wave goes on). DISPLAY_TALL_DUMP=<dir> writes the pictures as PNG.
+at a time (R4: the extra lines take the scroll of the nearest line, the wave goes on); box-top and box-bottom, the
+Queen's chamber's cutscene with a window at the top and at the bottom (R5: the box placed in proportion of the taller
+picture, found against a run with CT_TALL_NOBOX). DISPLAY_TALL_DUMP=<dir> writes the pictures as PNG.
 
 Prints, per case:
     display-tall: <case> <W>x<H>: the view from row <vy>, its lines 0-210 == the 256 picture (<d> px differ);
                   its lines 211-223 <l> black px; extra <n> lines, <b> black px, objects <o> px, effects <e> px | past the edge black: <b2> black px
+    display-tall: box-<side> <W>x<H>: the box on rows <a>-<b> (without R5 <a0>-<b0>), its 256 columns == the box (<d> px differ)
 """
 import os, struct, subprocess, sys, tempfile
 import numpy as np
@@ -45,6 +48,15 @@ CASES = {
     '423': (['--scene', '423'], 150),                   # BG3 scrolled a line at a time, a tall room (R4)
     '246': (['--scene', '246'], 150),                   # (the same)
 }
+# The boxes (R5): the Queen's chamber (loc 07A, scene 122) between two boxes of a cutscene (wide_box_cmp.py's state);
+# A pressed every 30 frames opens the next one.
+BOX_STATE = 'saves/field_re/wide_box_07a.state'
+BOX_CASES = {'box-top': 100, 'box-bottom': 260}
+
+
+def box_args(frame):
+    ws = 'n:20' + ''.join(',a:2,n:28' for _ in range(frame // 30 + 2))
+    return ['--scene', '122', '--loadstate', BOX_STATE, '--walkscript', ws]
 
 
 def run(args, at, ini, tmp, tag, extra=None):
@@ -71,7 +83,45 @@ def ini(tmp, name, wide, edge):
     return p
 
 
+def box(case, tmp):
+    at = BOX_CASES[case]
+    if not os.path.exists(os.path.join(ROOT, BOX_STATE)):
+        return 'display-tall: %s: SKIP, no %s (tools/fixtures.py make %s)' % (case, BOX_STATE, BOX_STATE)
+    args = box_args(at)
+    tall = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case)
+    nobox = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 'x' + case, {'CT_TALL_NOBOX': '1'})
+    if tall is None or nobox is None:
+        return 'display-tall: %s: a picture is missing' % case
+    H, W = tall.shape[:2]
+    x0 = (W - 256) // 2
+    dump = os.environ.get('DISPLAY_TALL_DUMP')
+    if dump:
+        from PIL import Image
+        os.makedirs(dump, exist_ok=True)
+        for nm, a in (('display', tall), ('nobox', nobox)):
+            Image.fromarray(np.ascontiguousarray(a)).save(os.path.join(dump, '%s_%s.png' % (case, nm)))
+    diff = [r for r in range(H) if (tall[r] != nobox[r]).any()]
+    if not diff:
+        return 'display-tall: %s %dx%d: no box moved' % (case, W, H)
+    # (the box: the rows that differ between the two runs whose middle 256 columns the other run shows on another row)
+    def boxrows(a, b):
+        keys = {}
+        for q in range(H):
+            keys.setdefault(b[q, x0:x0 + 256].tobytes(), q)
+        return [r for r in diff if keys.get(a[r, x0:x0 + 256].tobytes(), r) != r]
+    mine, theirs = boxrows(tall, nobox), boxrows(nobox, tall)
+    if not mine or not theirs:
+        return 'display-tall: %s %dx%d: the box not found (%d rows differ)' % (case, W, H, len(diff))
+    off = mine[0] - theirs[0]                          # (the whole box, its first row to its last, moved by `off`)
+    d = int(sum((tall[r + off, x0:x0 + 256] != nobox[r, x0:x0 + 256]).any(1).sum()
+                for r in range(theirs[0], theirs[-1] + 1) if 0 <= r + off < H))
+    return ('display-tall: %s %dx%d: the box on rows %d-%d (without R5 %d-%d), its 256 columns == the box (%d px differ)'
+            % (case, W, H, theirs[0] + off, theirs[-1] + off, theirs[0], theirs[-1], d))
+
+
 def one(case, tmp):
+    if case in BOX_CASES:
+        return box(case, tmp)
     args, at = CASES[case]
     tall = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case)
     tallB = run(args, at, ini(tmp, 'b', 'display', 'black'), tmp, 'b' + case)
@@ -113,7 +163,7 @@ def one(case, tmp):
 
 
 def main():
-    cases = sys.argv[1:] or list(CASES)
+    cases = sys.argv[1:] or list(CASES) + list(BOX_CASES)
     with tempfile.TemporaryDirectory() as tmp:
         for c in cases:
             print(one(c, tmp), flush=True)
