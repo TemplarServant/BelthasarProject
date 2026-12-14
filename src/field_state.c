@@ -1,0 +1,369 @@
+// field_state.c - field.c's process state and small host helpers: the process-lifetime $7E image, the cart's SRAM,
+// a scene's free, the title sequence's sound mailbox, the location song's lookup, the X-menu resume snapshot, the
+// loader's menu host, the window wipe's per-line window 2 and the wide picture's assembly. Moved out of field.c
+// unchanged (docs/ROADMAP.md D8).
+#include "rom_verify.h"
+#include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
+#include "SDL.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <limits.h>
+#include <time.h>
+#include <math.h>
+#ifdef __APPLE__
+#include "macos.h"
+#endif
+#include "scene.h"
+#include "assets.h"
+#include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
+#include "ct_vm.h"
+#include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
+#include "ct_cpu_infra.h"    // the oracle, linked in for CT_FIELDLOCK
+#include "ct_lake_state.h"
+#include "battle.h"      // the battle module (the op 0xD8 handoff)
+#include "objslot.h"     // FD/E292, FD/E39C: the location's colour animation records
+#include "settings.h"    // player options (ct_settings.ini)
+#include "overlay.h"     // the F1 options overlay (a stub without third_party/imgui)
+#include "touchpad.h"    // on-screen gamepad (on by default on Android only)
+#ifdef __ANDROID__
+#include "android.h"     // the device's data paths
+#endif
+#include "launcher.h"    // data folder and ROM screen (Windows, Linux)
+#include "present.h"     // window and render backend
+#include "motion.h"      // internal scale and frames between (mods)
+#include "fieldnative.h" // frames between, drawn from the map layers and sprites
+#include "widext.h"      // widescreen margins from ct_wide.dat (a mod)
+#include "tileanim.h"    // FD/DE98, FD/E022: animated BG tiles
+#ifdef CT_DATAFREE
+#include "datapack.h"    // data-free build: the tables below come from the pack
+#endif
+#include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
+#include "oam.h"            // CtActorScreenCoords
+#include "menu.h"
+#include "menu_cost.h"         // the menu open's NMI-off stretch, priced
+#include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
+#include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
+#include "audio.h"       // sound: driver upload, $2140-43 ports
+#include "seq_xlat.h"    // $C3 stages translated from the ROM
+#include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
+#include "seq_gwarp.h"   // the gate warp (op 0xFF $80-$8F, bank $FD)
+#include "seq_race.h"    // the race (entry 0, `FF 00` / `FF 09`): logic
+#include "seq_pic.h"     // the race's picture (src/seq_racepic.c)
+#include "seq_ending.h"   // the ending's $C3 stage (FF 2A/2B/2E/2F)
+#include "seq_endingpic.h"   // its picture (entries 11, 14, 15)
+#include "seq_entry3.h"   // entry 3 (FF 23, after the Blackbird)
+#include "seq_entry4.h"   // entry 4 (FF 24, the Tyranno Lair: Lavos falls)
+#include "debug_sections.h"
+#include "seq_entry5pic.h"
+#include "seq_entry5.h"   // entry 5 (C0/260E's A = 85: the vortex after Magus)
+#include "seq_entry6.h"   // entry 6 (FF 26, the Epoch into Lavos's shell)
+#include "seq_entry7.h"   // entry 7 (FF 07, the Day of Lavos after the lost final battle)
+#include "host_text.h"
+#include "field_host.h"
+#include "host_world.h"
+#include "field_canvas.h"  // the compositor's surface the other drawers plot through
+#include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
+#include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
+#include "tables/ct_charbase.h" // $CC:0000 character base stats (new game)
+#include "collision.h"   // CtCollisionShapeSolid (C0/9AD3)
+#include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
+#include "move.h"        // CtPlayerAnimSelect, the lead's facing/anim (C0/9E84)
+#include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
+#include "tables/atbsel.h"         // new-game ATB mode selector frames (battle_atbmode.md)
+#include "world.h"       // the overworld engine
+#include "ct_owobj.h"    // overworld object block layout (shared with world.c)
+#include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
+#include "ct_owobj.h"        // (the placard is an overworld object)
+#include "field_modes.h"
+#include "field_treasure.h"
+#include "field_window.h"
+#include "field_sfx.h"
+#include "field_caption.h"
+#include "field_winrom.h"
+#include "field_collide.h"
+#include "field_wide.h"
+#include "field_sprite.h"
+#include "field_tilecopy.h"
+#include "field_load.h"
+#include "field_battle.h"
+#include "field_pad.h"
+#include "field_menubuf.h"
+#include "field_lock.h"
+#include "field_main.h"
+#include "field_menu.h"
+#include "field_setup.h"
+#include "field_tests.h"
+#include "field_menuloop.h"
+#include "field_worldloop.h"
+#include "field_audioloop.h"
+#include "field_bcompose.h"
+#include "field_tall.h"
+#include "field_frameloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
+#include "crash_report.h"
+#include "field_flow.h"
+#include "field_sound.h"
+#include "field_scene.h"
+#include "field_state.h"
+
+// ---- The process-lifetime $7E (disasm/notes/wram_lifetime.md, wram_load_census.md) ----
+// In the ROM these 64 KB outlive every scene: a location change writes an enumerable set of spans into a surviving
+// image and clears four windows, all by DMA (C0/2DF1). So there is one image, created once and handed to every scene
+// (and to the overworld, which keeps the sound mailbox $1E00-$1E03 in it too).
+static CtWram* g_wram = NULL;
+CtWram* fieldWram(void) { if (!g_wram) g_wram = CtWramCreate(); return g_wram; }
+
+// ---- The cart's SRAM: 8 KB at $30:6000-7FFF, where the save files live ----
+// Image offset = addr - 0x6000: the slots $6000/$6A00/$7400, the signature/checksum tables $30:7FF8/$7FF0. A fresh cart
+// reads $FF, and the checksum FF/FBE7 spans the whole $0A00 slot (the 0x1CC tail bytes too). It persists to a file as
+// the battery does; CT_SRAM overrides the path. disasm/notes/save_write.md.
+// (CT_SRAM_BYTES: field_menu.h)
+static uint8_t g_sram[CT_SRAM_BYTES];
+static int g_sramReady = 0;
+static const char* fieldSramPath(void) {
+  const char* p = getenv("CT_SRAM");
+  return (p && *p) ? p : "ct_sram.srm";
+}
+int g_sramForceFresh = 0;                  // the attract vehicle (`--scene 433` from cold): a blank cart
+uint8_t* fieldSram(void) {
+  if (!g_sramReady) {
+    memset(g_sram, 0xFF, sizeof g_sram);          // an erased cart
+    // CT_SRAM_FRESH=1 boots from the erased cart and ignores any file on disk, so a save-write check is
+    // idempotent (a second run would otherwise find the slot the first one wrote).
+    if (!getenv("CT_SRAM_FRESH") && !g_sramForceFresh) {
+      FILE* f = fopen(fieldSramPath(), "rb");
+      if (f) { size_t n = fread(g_sram, 1, sizeof g_sram, f); (void)n; fclose(f); }
+    }
+    g_sramReady = 1;
+  }
+  return g_sram;
+}
+void fieldSramStore(void) {                // only ever called by an actual save
+  FILE* f = fopen(fieldSramPath(), "wb");
+  if (f) { fwrite(g_sram, 1, sizeof g_sram, f); fclose(f); }
+}
+
+// (CT_WRAMLIFE=1 / --wramlife, the $7E lifetime probe: field_load.c)
+int g_wramLifeOn = 0;
+
+void fieldFree(Field* f) {
+  if (f->base) free(f->base);
+  if (f->prio) free(f->prio);
+  if (f->vm) CtSceneFree(f->vm);
+  if (f->sd) CtFieldSceneClose(f->sd);
+  free(f->C.shp); free(f->C.zb); free(f->C.mv);
+  f->C.shp = f->C.zb = f->C.mv = NULL;
+  f->base = NULL; f->prio = NULL; f->vm = NULL; f->sd = NULL;
+}
+// ---- Title sequence mailbox ($7E:34AB / $7E:34C2, title_intro.md sec. 6.6) ----
+// The overlay stages into the same $7E:1E00 mailbox the field and the battle use. $1E03 is persistent RAM
+// (audio_commands.md sec. 10.4): $34AB writes only $1E01/$1E02 and $34D5 only $1E00, so whatever the previous command
+// left in $1E03 goes out to $2143. Modelling the mailbox as the WRAM page keeps that.
+uint8_t* g_titleMail = NULL;
+void titleSoundMail(void* ctx, int off, uint8_t v) {
+  (void)ctx;
+  if (g_titleMail && off >= 0 && off < 4) g_titleMail[0x1E00 + off] = v;
+}
+// $7E:5AAA: the setup's wait for the driver. It costs the ROM's CPU just over six frames, which the engine loses the
+// same way the field VM loses a song upload's (song_load_freeze.md sec. 6).
+int g_titleSpinFrames = 0;
+long long g_titleWall = 0;          // the title opening's sound JSLs and spin: their master cycles (the hold's W)
+void titleSoundWait(void* ctx) {
+  int fr = 0;
+  if (ctx) {
+    int ok = CtAudioWaitReplyNibble((CtAudio*)ctx, &fr);
+    g_titleWall += CtAudioLastPostRaster((CtAudio*)ctx, NULL, NULL, NULL);
+    { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
+      if (mt) fprintf(stderr, "mailtrace   TITLE $2143 wait -> %s after %d frame(s)\n",
+                      ok ? "driver answered" : "GAVE UP", fr); }
+  }
+  g_titleSpinFrames = fr;
+}
+int g_titlePosts = 0;               // how many `JSL $C7:0004` the sequence has issued
+int g_titlePostFrames = 0;          // the NMIs the last post's JSL crossed on the loader clock (the song's, at the open)
+void titleSoundPost(void* ctx) {
+  uint8_t* m = g_titleMail;
+  if (!m) return;
+  g_titlePosts++;
+  { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
+    if (mt) fprintf(stderr, "mailtrace   TITLE staged $1E00=%02X %02X %02X %02X\n",
+                    m[0x1E00], m[0x1E01], m[0x1E02], m[0x1E03]); }
+  if (ctx) CtAudioService((CtAudio*)ctx, m);
+  { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
+    int fr = 0, el = 0; long long mc = ctx ? CtAudioLastPostRaster((CtAudio*)ctx, &fr, &el, NULL) : 0;
+    g_titlePostFrames = fr; g_titleWall += mc;
+    if (mt) fprintf(stderr, "mailtrace   TITLE posted -> $1E00=%02X (00 = the driver consumed it) priced %lld cycles, %d NMI(s)\n",
+                    m[0x1E00], mc, fr); }
+}
+int fieldSoundVoices(void* ctx) { return CtAudioVoicesSounding((CtAudio*)ctx); }
+uint8_t fieldSoundPort(void* ctx, int k) {
+  uint8_t in[4], out[4];
+  CtAudioPorts((CtAudio*)ctx, in, out);
+  return out[k & 3];
+}
+int fieldLocationSong(int loc) {
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  long rec = 0x360000L + (long)loc * 14;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16
+  if (!rom || rec >= rl) return -1;                   // no ROM -> same as "declined": leave $29AE alone
+  uint8_t song = FR(rec);
+  return (song & 0x80) ? -1 : song;                   // C0/1B7D BMI
+}
+
+
+// The show/hide timeline, so the draw-list gate is checked and not only its shown end (an idling drive draws a gated
+// placard and an always-on one alike on the last frame).
+int g_placardFlipN = 0, g_placardFirstShown = -1, g_placardPrevShown = -1;
+// What the show is worth in the ROM's own number: $7E:1BF7 on the frame the placard comes back. The script's gate is
+// `4C F7 1B 78 0A`, so it must be $78. (The frame count between step and show is 119 or 120, depending on the object's
+// phase in its 2-frame op-38 cycle; the counter value is the constant.)
+int g_placardShowAt = -1;
+int g_placardFlipF[8]; uint8_t g_placardFlipTo[8];
+int g_placardEra = -1, g_placardX, g_placardW, g_placardPx;   // the era placard this OW compose drew
+                                                                     // (-1 = none: not on this frame's draw list)
+
+
+// ---- X-menu resume snapshot (--menutest): everything the menu must not perturb ----
+// menu_entry.md sec. 4: the field is frozen across the menu (the fades C0/193E and C0/2824 are synchronous EC60
+// loops), so the state at the press must equal the state at the resume: player, camera, every actor's
+// position/facing, every VM IP, party.
+// (MtSnap: field_main.h)
+void mtSnapshot(CtScene* vm, double px, double py, int pz, int pfac, MtSnap* o) {
+  memset(o, 0, sizeof *o);
+  o->px = px; o->py = py; o->pz = pz; o->pfac = pfac;
+  if (!vm) return;
+  CtSceneCameraPx(vm, &o->camX, NULL);              // the camera lives in mem.s -- read it (menu-frozen => pre==post)
+  CtSceneGetParty(vm, &o->party[0], &o->party[1], &o->party[2]);
+  o->n = CtSceneActorCount(vm); if (o->n > 64) o->n = 64;
+  for (int i = 0; i < o->n; i++) {
+    int pl, sp;
+    CtSceneActor(vm, i, &pl, &sp, &o->ax[i], &o->ay[i], &o->afc[i]);
+    o->ip[i] = CtSceneObjIp(vm, i, &o->pr[i]);
+  }
+}
+
+// The CtMenuHost the load screen (menu mode 0 / screen $0E) renders through: the X-menu host's hooks (the chrome plane
+// and the engine's menu font) plus the cart's 8 KB, so the slot rows read back through the ROM's own FF/F9C4 gate.
+// See boot_loader.md.
+void fieldLoaderHost(CtMenuHost* o) {
+  memset(o, 0, sizeof *o);
+  o->mem = CtWramSys(fieldWram()); o->glb = o->mem + 0x10000;
+  o->drawGlyph = drawMenuGlyph; o->drawGlyphDim = drawMenuGlyphDim;
+  o->drawGlyphDim2 = drawMenuGlyphDim2; o->drawGlyphYellow = drawMenuGlyphYellow; o->drawGlyphCyan = drawMenuGlyphCyan;
+  o->drawGlyphSave = drawMenuGlyphSave;
+  o->handCursor = nsHand; o->arrowTri = nsTri;
+  { long rl = 0; o->rom = CtBattleRom(&rl); o->romLen = rl; }
+  o->vwfWidth = mVwfWidth; o->vwfDraw = mVwfDraw;   // the dialogue VWF the slot rows use
+  o->sram = fieldSram(); o->sramLen = CT_SRAM_BYTES;
+}
+
+// ---- the window wipe's per-line window 2 (field_window_wipe.md sec. 5) ----
+// The edge HDMA channel 7 hands line `line` (1..224) while a wipe's shadows are armed: FD/C477's table `E4 <T> F0
+// <T+64> 00` with T = $7F:17C8 or $7F:18A8, the data C3/01E4 wrote. Returns the window's [l, r] and 1, or 0 when
+// nothing is masked: TMW ($7F:1522) clear, or no wipe ($0350 = 0).
+int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line, int* l, int* r) {
+  // The mask outlives the wipe: TMW ($7F:1522) decides whether the layers are windowed. The opening wipes clear it
+  // (C0/406C, C0/40FE, C0/2307); the closing ones (94/95) leave TMW at $17 with the edge closed, so the screen stays
+  // black. field_window_wipe.md.
+  if (!wram || !(CtVmHdmaAhead(wram, 0x1522) & 0x17)) return 0;   // (TMW as this picture's lines read it: ct_vm.c CtVmHdmaAhead)
+  // ...and only window 2's. The wipe hands window 2 to every layer (C0/22D8: $0BD9/$0BDA/$0BDB = $88); the iris (C0/2214)
+  // arms TMW = $17 too, but with W12SEL = $22 (window 1 on BG1/BG2) and tables of (left, right) pairs.
+  if (!(wram[0x0BD9] & 0x88)) return 0;
+  // Which table the channel reads this frame: read after this frame's C0/00C7, $0153 bit 0 set -> set A ($7F:11E1,
+  // data $18A8), clear -> set B ($7F:1499, data $17C8); the calls write $17C8 on an odd $0351 and $18A8 on an even
+  // one, so the channel shows each call's table one frame later. field_window_wipe.md.
+  const uint8_t* t = tab + 0x10000 + (setA ? 0x18A8 : 0x17C8);
+  int i = line - 1; if (i < 0) i = 0; if (i > 211) i = 211;                          // E4 (100) + F0 (112) lines, then held
+  int v = t[i];
+  if (wram[0x013C] & 1) { *l = wram[0x0BDC]; *r = v; }                                // FD/C233 BIT #01 -> $2129 (WH3, right)
+  else                  { *l = v; *r = wram[0x0BDD]; }                                //                 -> $2128 (WH2, left)
+  return 1;
+}
+// What the frame after this one's NMI shows (the field's logic frame P is the cartridge's picture P+2): that NMI
+// programs channel 7 with the set $0153 names now, and the data is the buffer after the next C0/22D8 call (C0/00B1,
+// before the lines are drawn). The shadows the gates read are this frame's. field_window_wipe.md;
+// gate_warp_fd_family.md sec. 10.
+uint8_t g_wipeNext[0x20000];
+// The wipe's window on each row (in the view's columns, before the clip) and its colour: the widescreen draws it across the
+// whole width (fieldWideAssemble).
+void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram) {
+  memset(g_wipeOn, 0, sizeof g_wipeOn);
+  int l, r;
+  const uint8_t* tab = wram;
+  if (wram && wram[0x0139] == 3 && wram[0x0350]) {             // the next C0/22D8 steps C3/01E4 (22D8's first arm)
+    long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+    memcpy(g_wipeNext, wram, sizeof g_wipeNext);
+    if (CtWipePeek(rom, rl, g_wipeNext, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB) == 0) tab = g_wipeNext;
+  }
+  int setA = wram && !(wram[0x0153] & 1);
+  { static int tr = -1; if (tr < 0) tr = getenv("CT_WIPETRACE") ? 1 : 0;      // why a frame is (not) masked
+    if (tr && wram && (wram[0x0350] || (wram[0x11522] & 0x17)))   // a wipe runs, or its window still stands
+      { int on = fieldWipeWindow(wram, tab, setA, 1, &l, &r);
+        printf("wipemask: $0350=%02X $0139=%02X $7F1522=%02X $013C=%02X $0119=%02X $0351=%02X $0153=%02X $0386=%02X "
+               "17C8=%02X,%02X,%02X 18A8=%02X,%02X,%02X -> %s l=%d r=%d\n",
+               wram[0x0350], wram[0x0139], wram[0x11522], wram[0x013C], wram[0x0119], wram[0x0351], wram[0x0153], wram[0x0386],
+               wram[0x117C8], wram[0x117C8 + 60], wram[0x117C8 + 120],
+               wram[0x118A8], wram[0x118A8 + 60], wram[0x118A8 + 120],
+               on ? "masked" : "NOT masked", on ? l : -1, on ? r : -1); } }
+  if (!fieldWipeWindow(wram, tab, setA, 1, &l, &r)) return;
+  uint16_t c0 = (uint16_t)(g_fieldCgram[0] | (g_fieldCgram[1] << 8));               // CGRAM 0, the backdrop
+  int cr = c0 & 0x1F, cg = (c0 >> 5) & 0x1F, cb = (c0 >> 10) & 0x1F;
+  uint8_t bd[3] = { (uint8_t)((cr << 3) | (cr >> 2)), (uint8_t)((cg << 3) | (cg >> 2)), (uint8_t)((cb << 3) | (cb >> 2)) };
+  for (int y = 0; y < h; y++) {
+    if (!fieldWipeWindow(wram, tab, setA, y + 1, &l, &r) || l > r) continue;
+    if (y < CAMH) { g_wipeOn[y] = 1; g_wipeL[y] = (int16_t)l; g_wipeR[y] = (int16_t)r; memcpy(g_wipeBd, bd, 3); }
+    if (r >= w) r = w - 1;
+    { CtMotFrame* m = &g_motBuf[g_motIdx];           // (the curtain is screen-fixed; a wide record is the assembly's)
+      if (m->w == w) for (int x = l < 0 ? 0 : l; x <= r; x++) m->own[y * w + x] = CT_MOT_FIXED; }
+    for (int x = l; x <= r; x++) memcpy(fb + ((size_t)y * w + x) * 3, bd, 3);
+  }
+}
+
+// The widescreen frame: the wide picture's sides under the frame's brightness (and its blank lines) around the finished
+// 256-wide view. The wipe spans the whole width: its window's edges are the view's scaled to the picture (an edge at the
+// view's column 0 at the picture's 0, at 255 at its last), so the curtain crosses the wide screen in the same frames; where
+// the view's own mask no longer falls, the picture before the overlays shows (it was masked in the view).
+int wideWipeEdge(int e, int w) { return e <= 0 ? (e < 0 ? -1 : 0) : e >= CAMW - 1 ? (e >= CAMW ? w : w - 1) : (e * (w - 1) + (CAMW - 1) / 2) / (CAMW - 1); }
+// x0 = where the 256 view stands in the picture; xc = the picture's middle. When the camera stopped at a room's edge they
+// differ: the view's screen-fixed pixels (what the overlays drew over the composed picture: the box, a menu's strip) go
+// to the middle, as a screen's UI does, and the world (the composed picture) stays where the camera put it.
+void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc, int bright,
+                              int blank, CtMotFrame* m) {
+  for (int y = 0; y < CAMH; y++) {
+    uint8_t* o = out + (size_t)y * w * 3; const uint8_t* s = wpic + (size_t)y * w * 3;
+    if (bright <= 0 || (blank && y >= 211)) memset(o, 0, (size_t)w * 3);
+    else if (bright >= 15) memcpy(o, s, (size_t)w * 3);
+    else for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(s[i] * bright / 15);
+    if (g_wipeOn[y] && !(blank && y >= 211) && bright > 0) {
+      int l = g_wipeL[y], r = g_wipeR[y], L = wideWipeEdge(l, w), R = wideWipeEdge(r, w);
+      uint8_t bdd[3]; for (int c = 0; c < 3; c++) bdd[c] = (uint8_t)(bright >= 15 ? g_wipeBd[c] : g_wipeBd[c] * bright / 15);
+      for (int x = 0; x < w; x++) {
+        int masked = x >= L && x <= R, vx = x - x0;
+        if (masked) { memcpy(o + x * 3, bdd, 3); if (m && m->w == w) m->own[y * w + x] = CT_MOT_FIXED; }
+        else if (vx >= 0 && vx < CAMW && !(vx >= l && vx <= r)) memcpy(o + x * 3, view + ((size_t)y * CAMW + vx) * 3, 3);
+        // (else: the picture's own pixel, already in o -- a side, or a view pixel the view had masked)
+      }
+      continue;
+    }
+    if (xc == x0) { memcpy(o + (size_t)x0 * 3, view + (size_t)y * CAMW * 3, (size_t)CAMW * 3); continue; }
+    const uint8_t* v = view + (size_t)y * CAMW * 3; const uint8_t* p = wpic + ((size_t)y * w + x0) * 3;
+    // A view pixel is screen-fixed when an overlay recorded it so (the box: drawCtWindow's CT_MOT_FIXED at the view's
+    // place) or, for the overlays that record nothing, when it differs from the world's pixel there. (By colour alone,
+    // a box pixel equal to the world under it would stay with the world.)
+    uint8_t foRow[CAMW]; const uint8_t* fo = NULL;  // (a copy: the middle's marks are written into the same row below)
+    if (m && m->w == w) { memcpy(foRow, m->own + (size_t)y * w + x0, CAMW); fo = foRow; }
+    for (int vx = 0; vx < CAMW; vx++) {              // (the world's pixels at the camera's place first...)
+      int same = !(fo && fo[vx] == CT_MOT_FIXED);
+      for (int c = 0; c < 3 && same; c++) { int e = bright >= 15 ? p[vx * 3 + c] : bright <= 0 ? 0 : p[vx * 3 + c] * bright / 15;
+                                            if (e != v[vx * 3 + c]) same = 0; }
+      if (same) memcpy(o + ((size_t)x0 + vx) * 3, v + vx * 3, 3);
+    }
+    for (int vx = 0; vx < CAMW; vx++) {              // (...then the screen-fixed ones at the middle)
+      int same = !(fo && fo[vx] == CT_MOT_FIXED);
+      for (int c = 0; c < 3 && same; c++) { int e = bright >= 15 ? p[vx * 3 + c] : bright <= 0 ? 0 : p[vx * 3 + c] * bright / 15;
+                                            if (e != v[vx * 3 + c]) same = 0; }
+      if (!same) { memcpy(o + ((size_t)xc + vx) * 3, v + vx * 3, 3);
+                   if (m && m->w == w) m->own[y * w + xc + vx] = CT_MOT_FIXED; }
+    }
+  }
+}

@@ -47,8 +47,6 @@ void fieldMenuPhaseFrame(FieldMain* fm);
 #define RESET_LOAD_SPC_LEAD (RESET_SRAM_SCAN + 3946L)   // the upload's RTL -> the reset load's first JSL C7:0004
 
 // field.c's, used here
-extern int g_titlePostFrames, g_titleSpinFrames;
-extern long long g_titleWall;
 int fieldBattleBootPost(CtAudio* audio, CtScene* vm);
 int fieldChestBump(uint8_t* w7, int ci);
 void fieldDoorListPrint(void);
