@@ -47,21 +47,12 @@ void fieldMenuPhaseFrame(FieldMain* fm);
 #define RESET_LOAD_SPC_LEAD (RESET_SRAM_SCAN + 3946L)   // the upload's RTL -> the reset load's first JSL C7:0004
 
 // field.c's, used here
-extern uint32_t g_loadSpcBase;
-extern int g_loadSpcBaseOn, g_loadSpcBaseF;
-extern int g_raceOpening;
-extern long long g_raceOpenPostMaster;
-extern int g_raceDeferredN;
 extern int g_titlePostFrames, g_titleSpinFrames;
 extern long long g_titleWall;
 int fieldBattleBootPost(CtAudio* audio, CtScene* vm);
 int fieldChestBump(uint8_t* w7, int ci);
-int fieldClkTapeNext(int frame);
-int fieldLitTapeNext(int frame);
 void fieldDoorListPrint(void);
 void fieldRingSpan(int lo, int hi, int known);
 void seqCommonInitWram(uint8_t* w, uint8_t seq);
-int seqOpeningHold(long oc, long os);
-void stageOpenSpcLead(CtAudio* audio, int seqId);
 void stagePicFieldRegs(const uint8_t* w);
 #endif
