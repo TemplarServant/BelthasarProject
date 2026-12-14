@@ -304,7 +304,14 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   the picture's bottom edge as the widescreen keeps it against the left one (`g_owPlacardDy`). Not under the mode-7
   pictures (the time gauge, the world map screen) nor the menu's shell: black there. `CT_TALL_NOWORLD` (measurement)
   leaves the world's bands black.
-- *Not yet:* the fights, the menus, the title and the special sequences (R6: black above and below). The frames between
+- *The fights* (R6, 2026-12-14): the arena is the room's map, so its extra lines are drawn as the field's
+  (`fieldTallRows`) at the fight's camera, the view placed as in the field (`fieldTallViewY`, with the fill's hold on the
+  room's last row: `bRaise`), each band shaken with its nearest arena row's scroll, at the fight's brightness ($2100).
+  The HUD strip and the message window are R5's boxes (several a frame: `g_tallBoxN`; a fight's box rows are the whole
+  rows it drew, `g_bBoxRow`) placed in proportion, and the lines they leave take the nearest arena line's effects
+  (`fillBoxArenaRows`). Not yet in the bands: the fighters and the fight's own per-line colour effects (a spell's
+  window keeps to the view's lines). `CT_TALL_NOBATTLE` (measurement) leaves a fight's bands black.
+- *Not yet:* the menus, the title and the special sequences (R6: black above and below). The frames between
   draw the extra lines at the game frame's place.
 
 (`tools/display_tall_cmp.py`, the check `display-extra-lines-show-the-room`.)

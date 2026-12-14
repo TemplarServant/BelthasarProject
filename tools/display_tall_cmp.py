@@ -24,7 +24,9 @@ going on); 28, the skywalk (its sky a background past the edge); 423 and 246, ro
 at a time (R4: the extra lines take the scroll of the nearest line, the wave goes on); box-top and box-bottom, the
 Queen's chamber's cutscene with a window at the top and at the bottom (R5: the box placed in proportion of the taller
 picture, found against a run with CT_TALL_NOBOX); world, 1000 A.D. outside Crono's house (R6: the map's rows above and
-below the view, against CT_TALL_NOWORLD's black bands; the extra lines pinned by their FNV-1a). DISPLAY_TALL_DUMP=<dir> writes the pictures as PNG.
+below the view, against CT_TALL_NOWORLD's black bands; the extra lines pinned by their FNV-1a); fight and fight-flare,
+the forest fight (R6: the arena past the view against CT_TALL_NOBATTLE's black bands, the HUD strip placed as R5's
+boxes, against CT_TALL_NOBOX). DISPLAY_TALL_DUMP=<dir> writes the pictures as PNG.
 
 Prints, per case:
     display-tall: <case> <W>x<H>: the view from row <vy>, its lines 0-210 == the 256 picture (<d> px differ);
@@ -58,6 +60,30 @@ BOX_CASES = {'box-top': 100, 'box-bottom': 260}
 # The world map (R6): 1000 A.D. outside Crono's house (saves/field_re/ow_w0.lakewram, from its recipe), frame 60.
 WORLD_SEED = 'saves/field_re/ow_w0.lakewram'
 WORLD_CASES = {'world': 60}
+
+
+# The fights (R6): the forest fight of wide_fx_cmp.py (saves/battle_re/forest_pre_wrapped.lakewram), its command menu
+# up at f400 (the camera at the room's bottom: the view held at the picture's bottom, the arena above it); at f918
+# Lucca's Flare (the tech poked as wide_fx_cmp's case `flare` does) covers the arena.
+FIGHT_SEED = 'saves/battle_re/forest_pre_wrapped.lakewram'
+FIGHT_CASES = {'fight': 400, 'fight-flare': 918}
+
+
+def fight_args(case, tmp):
+    if case != 'fight-flare':
+        return ['--scene', '19', '--loadwram', FIGHT_SEED], {'CT_NOPACE': '1'}
+    import battle_ab as B
+    b = bytearray(open(os.path.join(ROOT, FIGHT_SEED), 'rb').read())
+    o = b.index(b'RAM:131072:') + 11
+    for a, v in B.tech_pokes(2, 7).items():
+        b[o + a] = v
+    lw = os.path.join(tmp, 'flare.lakewram')
+    open(lw, 'wb').write(bytes(b))
+    seq = ['n:300']
+    for x in ['d', 'a'] + ['d'] * 7 + ['a', 'a']:
+        seq += ['%s:2' % x, 'n:10']
+    seq.append('n:2000')
+    return ['--scene', '19', '--loadwram', lw], {'CT_NOPACE': '1', 'CT_BATTLE_SCRIPT_ABS': '1', 'CT_BATTLE_SCRIPT': ','.join(seq)}
 
 
 def box_args(frame):
@@ -125,6 +151,63 @@ def box(case, tmp):
             % (case, W, H, theirs[0] + off, theirs[-1] + off, theirs[0], theirs[-1], d))
 
 
+def fnv(a):
+    h = 2166136261                                                          # (FNV-1a/32: a pin)
+    for b in a.tobytes():
+        h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+    return h
+
+
+def boxes_moved(tall, nobox, x0):
+    # (the boxes: the rows that differ between the two runs whose middle 256 columns the other run shows on another
+    #  row; each box a run of such rows, moved as a whole)
+    H = tall.shape[0]
+    diff = [r for r in range(H) if (tall[r] != nobox[r]).any()]
+    def boxrows(a, b):
+        keys = {}
+        for q in range(H):
+            keys.setdefault(b[q, x0:x0 + 256].tobytes(), q)
+        return [r for r in diff if keys.get(a[r, x0:x0 + 256].tobytes(), r) != r]
+    return diff, boxrows(tall, nobox), boxrows(nobox, tall)
+
+
+def fight(case, tmp):
+    at = FIGHT_CASES[case]
+    if not os.path.exists(os.path.join(ROOT, FIGHT_SEED)):
+        return 'display-tall: %s: SKIP, no %s (tools/fixtures.py make %s)' % (case, FIGHT_SEED, FIGHT_SEED)
+    args, env = fight_args(case, tmp)
+    tall = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case, env)
+    bare = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 'f' + case, dict(env, CT_TALL_NOBATTLE='1'))
+    nobox = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 'x' + case, dict(env, CT_TALL_NOBOX='1'))
+    if tall is None or bare is None or nobox is None:
+        return 'display-tall: %s: a picture is missing' % case
+    H, W = tall.shape[:2]
+    x0 = (W - 256) // 2
+    dump = os.environ.get('DISPLAY_TALL_DUMP')
+    if dump:
+        from PIL import Image
+        os.makedirs(dump, exist_ok=True)
+        for nm, a in (('display', tall), ('nobattle', bare), ('nobox', nobox)):
+            Image.fromarray(np.ascontiguousarray(a)).save(os.path.join(dump, '%s_%s.png' % (case, nm)))
+    lit = [r for r in range(H) if bare[r].any()]       # (the view: the run without R6 lights only its 224 lines)
+    if not lit:
+        return 'display-tall: %s %dx%d: the view not found' % (case, W, H)
+    vb = min(lit[0], H - 224)                           # (...and in the R6 picture, its lines 0-210 where they fit best)
+    vy = min(range(H - 224 + 1), key=lambda r: int((nobox[r:r + 211, x0:x0 + 256] != bare[vb:vb + 211, x0:x0 + 256]).any(2).sum()))
+    rows = [r for r in range(H) if r < vy or r >= vy + 224]
+    diff, mine, theirs = boxes_moved(tall, nobox, x0)
+    if not mine or not theirs:
+        box = 'no box moved'
+    else:
+        off = mine[0] - theirs[0]
+        d = int(sum((tall[r + off, x0:x0 + 256] != nobox[r, x0:x0 + 256]).any(1).sum()
+                    for r in range(theirs[0], theirs[-1] + 1) if 0 <= r + off < H))
+        box = 'the HUD on rows %d-%d (without R5 %d-%d), %d px differ' % (theirs[0] + off, theirs[-1] + off, theirs[0], theirs[-1], d)
+    return ('display-tall: %s %dx%d: the view from row %d; extra %d lines, %d black px (without R6 %d), fnv %08X; %s'
+            % (case, W, H, vy, len(rows), int((~nobox[rows].any(2)).sum()), int((~bare[rows].any(2)).sum()),
+               fnv(nobox[rows]), box))
+
+
 def world(case, tmp):
     at = WORLD_CASES[case]
     if not os.path.exists(os.path.join(ROOT, WORLD_SEED)):
@@ -144,9 +227,7 @@ def world(case, tmp):
             Image.fromarray(np.ascontiguousarray(a)).save(os.path.join(dump, '%s_%s.png' % (case, nm)))
     rows = [r for r in range(H) if r < vy or r >= vy + 224]
     view = int((tall[vy:vy + 224] != bare[vy:vy + 224]).any(2).sum())      # (the view: only the placard moved)
-    h = 2166136261                                                          # (FNV-1a/32 of the extra lines: a pin)
-    for b in tall[rows].tobytes():
-        h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+    h = fnv(tall[rows])                                                     # (the extra lines: a pin)
     return ('display-tall: %s %dx%d: the view from row %d, %d px differ from it without R6 (the era placard moved); '
             'extra %d lines, %d black px (without R6 %d), fnv %08X'
             % (case, W, H, vy, view, len(rows), int((~tall[rows].any(2)).sum()), int((~bare[rows].any(2)).sum()), h))
@@ -157,6 +238,8 @@ def one(case, tmp):
         return box(case, tmp)
     if case in WORLD_CASES:
         return world(case, tmp)
+    if case in FIGHT_CASES:
+        return fight(case, tmp)
     args, at = CASES[case]
     tall = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case)
     tallB = run(args, at, ini(tmp, 'b', 'display', 'black'), tmp, 'b' + case)
@@ -198,7 +281,7 @@ def one(case, tmp):
 
 
 def main():
-    cases = sys.argv[1:] or list(CASES) + list(BOX_CASES) + list(WORLD_CASES)
+    cases = sys.argv[1:] or list(CASES) + list(BOX_CASES) + list(WORLD_CASES) + list(FIGHT_CASES)
     with tempfile.TemporaryDirectory() as tmp:
         for c in cases:
             print(one(c, tmp), flush=True)

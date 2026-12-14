@@ -89,8 +89,11 @@ void fillBoxArenaRows(const uint8_t* mem, uint8_t* rows);
 int fillBoxDyOf(int top, int h);   // the lines a box at `top`, `h` lines tall, is lowered by (0 with the mod off)
 int fillBoxBegin(uint8_t* fb, int top, int h);
 void fillBoxEnd(uint8_t* fb, int dy);
-extern int g_tallBoxOn, g_tallBoxTop, g_tallBoxH, g_tallBoxAt, g_tallBoxAtH;   // the taller picture's box (a mod, X13 R5): taken out of the view
-extern uint8_t g_tallBoxPx[], g_tallBoxM[];         //   at fillBoxEnd, its pixels and mask (CAMW x CAMH, rows top..top+h)
+#define CT_TALL_BOXES 4                             // the taller picture's boxes (a mod, X13 R5/R6): taken out of the view
+extern int g_tallBoxOn, g_tallBoxN;                 //   at fillBoxEnd: per box the rows it drew (Top, H) and its own place
+extern int g_tallBoxTop[], g_tallBoxH[], g_tallBoxAt[], g_tallBoxAtH[];   //   (At, AtH); its pixels and number (1..) per
+extern uint8_t g_tallBoxPx[], g_tallBoxM[];         //   pixel, CAMW x CAMH
+void tallBoxReset(void);
 void drawCtWindow(uint8_t* fb, int top, int h);
 int pageChars(const char* s, int start, int end);
 int layoutLines(const uint8_t* font, const char* s, int len, int* lineStart, uint8_t* lineBrk, int maxLines);
