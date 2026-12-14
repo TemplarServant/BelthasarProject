@@ -25059,10 +25059,12 @@
         "ct_assets.dat"
       ],
       "expect": [
-        "seqbetween: 656 stage frames, 0 differ at t=256; 608 moved between (347 of them back on the previous frame at t=0); lines still 14409, moved 128839, past the reach 1025"
+        "seqbetween: 656 stage frames, 0 differ at t=256; 608 moved between (347 of them back on the previous frame at t=0); lines still 14409, moved 128839, past the reach 1025",
+        "seqbetween at 4x: 0 differ at t=256 from the frame's pixels 4 x 4; 419 of the moved finer than a pixel at t=128 (1332 whole-pixel pictures drawn for them)"
       ],
       "pin": [
-        "^seqbetween: "
+        "^seqbetween: ",
+        "^seqbetween at 4x: "
       ],
       "timeout_s": 300,
       "mutations": [
@@ -25077,10 +25079,28 @@
           "find": "static int lerpBack(int d, int t) { int n = d * (256 - t);",
           "replace": "static int lerpBack(int d, int t) { int n = 0 * d * (256 - t);   /* MUT */",
           "why": "between two frames the scroll, the matrix and the sprites stand part of the way: with nothing left to go every frame between is the frame itself"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "        g.hofs[i] = (uint16_t)(floorDiv((g.hofs[i] & 0x3FF) * k - lerpBack(dh * k, t) + fx, k) & 0x3FF) | (g.hofs[i] & ~0x3FF);",
+          "replace": "        g.hofs[i] = (uint16_t)((g.hofs[i] - lerpBack(dh, t)) & 0x3FF) | (g.hofs[i] & ~0x3FF);   /* MUT */",
+          "why": "a layer's horizontal scroll stands between the frames in 1 / k of a pixel at k x"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "      int x = floorDiv(xc * k - lerpBack(dx * k, t) - fx + k - 1, k) & 0x1FF, y = floorDiv(yc * k - lerpBack(dy * k, t) - fy + k - 1, k) & 0xFF;",
+          "replace": "      int x = (xc - lerpBack(dx, t)) & 0x1FF, y = (yc - lerpBack(dy, t)) & 0xFF;   /* MUT */",
+          "why": "a sprite stands between its two places in 1 / k of a pixel at k x"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "    for (int j = 0; j < nd; j++) if (sigs[j] == sg) { cls[i] = j; break; }",
+          "replace": "    for (int j = 0; j < nd; j++) { cls[i] = j; break; }   /* MUT */",
+          "why": "each sub-sample draws the picture of its own places, not the first one's"
         }
       ],
-      "note_pass": "the sequence stages' frames between (a mod, X1) over the attract's race (mode 7) and its Black Omen panorama: 656 pictures redrawn from their records are the frames themselves at t = 256; 608 move between, 347 of them back exactly on the frame before at t = 0",
-      "notes": "See seq-frames-between-gate-warp-redraws-the-frame. The attract (scene 433, selftest) plays the race (entry 0: the road in mode 7 under a per-line matrix, the bikes as sprites) and the panorama (entry 3: layers scrolling at their own speeds)."
+      "note_pass": "the sequence stages' frames between (a mod, X1) over the attract's race (mode 7) and its Black Omen panorama: 656 pictures redrawn from their records are the frames themselves at t = 256; 608 move between, 347 of them back exactly on the frame before at t = 0; at 4x the race's 419 of them move finer than a pixel (CtSeqPicBetweenK), the frame itself at t = 256",
+      "notes": "See seq-frames-between-gate-warp-redraws-the-frame. The attract (scene 433, selftest) plays the race (entry 0: the road in mode 7 under a per-line matrix, the bikes as sprites) and the panorama (entry 3: layers scrolling at their own speeds). X1 step 2026-12-14: CtSeqPicBetweenK draws the frame between at k x with the layers' scroll and the sprites k times finer (each sub-sample of a pixel a whole-pixel picture of the places it sees, pictures with the same places drawn once); the 4x line counts the moved frames whose 4x picture at t = 128 is not the 1x one pixel for pixel."
     },
     {
       "name": "seq-frames-between-entry3-fades-in-between",
@@ -25112,10 +25132,12 @@
         "saves/blackbird_re/ff23_story_f18.state"
       ],
       "expect": [
-        "seqbetween: 581 stage frames, 0 differ at t=256; 454 moved between (116 of them back on the previous frame at t=0); lines still 30030, moved 98994, past the reach 0"
+        "seqbetween: 581 stage frames, 0 differ at t=256; 454 moved between (116 of them back on the previous frame at t=0); lines still 30030, moved 98994, past the reach 0",
+        "seqbetween at 4x: 0 differ at t=256 from the frame's pixels 4 x 4; 296 of the moved finer than a pixel at t=128 (694 whole-pixel pictures drawn for them)"
       ],
       "pin": [
-        "^seqbetween: "
+        "^seqbetween: ",
+        "^seqbetween at 4x: "
       ],
       "timeout_s": 300,
       "note_pass": "the sequence stages' frames between (a mod, X1) draw a fade's brightness part of the way: entry 3's story run (the Blackbird) -- every frame redrawn at t = 256 is the frame; 16 more of them (the fade's) land exactly on the frame before at t = 0 than with the brightness held",

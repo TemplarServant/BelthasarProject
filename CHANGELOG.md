@@ -11,6 +11,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Options
+- The frames between move a sequence stage's layers and sprites finer than a pixel at the internal resolution: a slow pan
+  no longer steps a whole pixel at a time between two frames (ROADMAP X1).
 - The frames between draw a sequence stage's fades part of the way: the brightness steps no longer hold between two
   frames (ROADMAP X1).
 - "The display's" widescreen carries a fight's spell effects into the extra lines: a fire or a flash that covers the
