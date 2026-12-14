@@ -1045,6 +1045,7 @@ static const uint8_t* g_hostLastUp; static int g_hostLastUpW, g_hostLastUpH;   /
 // for the picture it hands to hostPresentMot next; g_tallCur: the picture on the screen has one (hostPresentMot moves it).
 static uint8_t* g_tallPic; static size_t g_tallN; static int g_tallW, g_tallH, g_tallVy, g_tallNext, g_tallCur;
 static uint8_t g_tallPal[CT_MOT_W * 448];   // (per extra-line pixel: the OBJ palette on top, 0xFF = the map; the colour math)
+static uint8_t g_tallCov[CT_MOT_W * 448];   // (...a fight's: the arena's layer under each pixel, for its effects)
 static uint8_t g_tallMap[CT_MOT_W * 448];   // (...and 1 where it is the room's map: the colour math's operand; 0 past an edge)
 // CT_TALL_NOFX (measurement): the extra lines without the per-line effects' rules (R4) -- the windows, the colour math,
 // BG3's line scroll run over them -- for tools/display_tall_cmp.py's count of what they change.
@@ -16400,6 +16401,8 @@ static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
   const int detV = CtSettingsGet()->tallEdgeBlack ? 0 : det;
   uint8_t bd[3]; fieldBackdropRgb(bd);
   for (int c = 0; c < 3; c++) bd[c] = (uint8_t)(bright >= 15 ? bd[c] : bright <= 0 ? 0 : bd[c] * bright / 15);
+  int bcvW = 0, bcvH = 0; const uint8_t* bcvs = bt ? CtFieldSceneCoverage(fm->f.sd, &bcvW, &bcvH) : NULL;   // (a fight's: the
+  if (bcvs && (bcvW <= 0 || bcvH <= 0)) bcvs = NULL;                                                          //  arena's layers)
   for (int r = 0; r < H; r++) {
     if (r == vy) { r += CAMH - 1; continue; }
     uint8_t* o = g_tallPic + (size_t)r * w * 3;
@@ -16410,6 +16413,7 @@ static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
     for (int x = 0; x < w; x++) {
       const int ux = cx + x + shk[sd][0], inX = wrapX || (ux >= wm0 && ux < wm1);
       uint8_t* d = o + (size_t)x * 3;
+      if (bt) g_tallCov[(size_t)r * w + x] = (inX && inY && bcvs) ? bcvs[(size_t)((uy % bcvH + bcvH) % bcvH) * bcvW + (size_t)((ux % bcvW + bcvW) % bcvW)] : 0;
       if (inX && inY) { const size_t bo = fieldBaseAt(&fm->f, ux, uy); g_tallMap[(size_t)r * w + x] = 1;
                         memcpy(d, (winOn && bgWinIn(x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }
       else {
@@ -16421,6 +16425,14 @@ static int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
         else if (wext && inY && fieldWideExtInCols(wext, ux)) fieldBackdropRgb(d);
         else memset(d, 0, 3);
       }
+    }
+  }
+  if (bt && bcvs && bright > 0 && !tallNoFx() && w == g_bwW) {   // a fight's own effects (a spell's window, its colour math, BG3):
+    for (int r = 0; r < H; r++) {                    //  the arena row nearest the band's edge, as the sides beside the HUD take it
+      if (r == vy) { r += CAMH - 1; continue; }
+      uint8_t* row = g_tallPic + (size_t)r * w * 3;
+      CtBattleFxBandRow(row, w, g_tallCov + (size_t)r * w, &fm->liveHost, g_bwX, r - vy, r > vy);
+      battleCritFlashRenderN(row, (size_t)w, &fm->liveHost);
     }
   }
   static int noObj = -1; if (noObj < 0) noObj = getenv("CT_TALL_NOOBJ") ? 1 : 0;   // (measurement: the lines without them)

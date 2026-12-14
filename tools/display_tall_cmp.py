@@ -66,7 +66,7 @@ WORLD_CASES = {'world': 60}
 # up at f400 (the camera at the room's bottom: the view held at the picture's bottom, the arena above it); at f918
 # Lucca's Flare (the tech poked as wide_fx_cmp's case `flare` does) covers the arena.
 FIGHT_SEED = 'saves/battle_re/forest_pre_wrapped.lakewram'
-FIGHT_CASES = {'fight': 400, 'fight-flare': 918}
+FIGHT_CASES = {'fight': 400, 'fight-flare': 918, 'fight-flare-column': 940}   # (940: the fire a column of the whole height)
 
 
 # The stages (R6): entry 3's story run (the Blackbird over the ocean: saves/blackbird_re/ff23_story_f18.*, from its recipe),
@@ -93,7 +93,7 @@ TITLE_CASES = {'title': 450}
 
 
 def fight_args(case, tmp):
-    if case != 'fight-flare':
+    if not case.startswith('fight-flare'):
         return ['--scene', '19', '--loadwram', FIGHT_SEED], {'CT_NOPACE': '1'}
     import battle_ab as B
     b = bytearray(open(os.path.join(ROOT, FIGHT_SEED), 'rb').read())
@@ -202,7 +202,8 @@ def fight(case, tmp):
     tall = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case, env)
     bare = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 'f' + case, dict(env, CT_TALL_NOBATTLE='1'))
     nobox = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 'x' + case, dict(env, CT_TALL_NOBOX='1'))
-    if tall is None or bare is None or nobox is None:
+    nofx = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 'e' + case, dict(env, CT_TALL_NOFX='1'))
+    if tall is None or bare is None or nobox is None or nofx is None:
         return 'display-tall: %s: a picture is missing' % case
     H, W = tall.shape[:2]
     x0 = (W - 256) // 2
@@ -226,9 +227,11 @@ def fight(case, tmp):
         d = int(sum((tall[r + off, x0:x0 + 256] != nobox[r, x0:x0 + 256]).any(1).sum()
                     for r in range(theirs[0], theirs[-1] + 1) if 0 <= r + off < H))
         box = 'the HUD on rows %d-%d (without R5 %d-%d), %d px differ' % (theirs[0] + off, theirs[-1] + off, theirs[0], theirs[-1], d)
-    return ('display-tall: %s %dx%d: the view from row %d; extra %d lines, %d black px (without R6 %d), fnv %08X; %s'
+    fx = int((tall[rows] != nofx[rows]).any(2).sum())  # (the fight's own effects in the extra lines: against CT_TALL_NOFX)
+    return ('display-tall: %s %dx%d: the view from row %d; extra %d lines, %d black px (without R6 %d), fnv %08X; %s; '
+            'effects %d px'
             % (case, W, H, vy, len(rows), int((~nobox[rows].any(2)).sum()), int((~bare[rows].any(2)).sum()),
-               fnv(nobox[rows]), box))
+               fnv(nobox[rows]), box, fx))
 
 
 def world(case, tmp):

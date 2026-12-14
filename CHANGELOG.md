@@ -11,6 +11,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Options
+- "The display's" widescreen carries a fight's spell effects into the extra lines: a fire or a flash that covers the
+  screen goes on above and below it (ROADMAP X13 R6).
 - The gate warp's tunnel fills the widescreen's sides and "the display's" extra lines: its texture goes on with no seam
   (ROADMAP X13 R6).
 - "The display's" widescreen draws the title's extra lines: the pendulum's plane goes on above and below the game's 224

@@ -947,7 +947,7 @@ static int battleFxSubObjOnly(int TS, int TSW, int cgwsel, int cgadsub, const ui
 // One row's pixels under the row's registers (btFxCompose; R = what its HDMA left for the line).
 typedef struct { int TM, TS, TMW, TSW, cgwsel, cgadsub, fixR, fixG, fixB, hs3, vs3; uint8_t reg[0x40]; } BtFxRegs;
 static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattleHost* h, int x0, int wide, int line,
-                          const BtFxRegs* R) {
+                          const BtFxRegs* R, uint8_t* dRow, const uint8_t* cvRow) {
     const uint8_t* ws = h->fxWinSel;
     const int TM = R->TM, TS = R->TS, TMW = R->TMW, TSW = R->TSW, cgwsel = R->cgwsel, cgadsub = R->cgadsub;
     const int fixR = R->fixR, fixG = R->fixG, fixB = R->fixB, hs3 = R->hs3, vs3 = R->vs3; const uint8_t* reg = R->reg;
@@ -971,18 +971,26 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
     int w1l = reg[0x26], w1r = reg[0x27], w2l = reg[0x28], w2r = reg[0x29];
     int e31 = (ws[1] >> 1) & 1, i31 = ws[1] & 1, e32 = (ws[1] >> 3) & 1, i32 = (ws[1] >> 2) & 1, l3 = (ws[3] >> 4) & 3;
     int e51 = (ws[2] >> 5) & 1, i51 = (ws[2] >> 4) & 1, e52 = (ws[2] >> 7) & 1, i52 = (ws[2] >> 6) & 1, l5 = (ws[4] >> 2) & 3;
-    uint8_t* d = fb + (size_t)line * W * 3;
-    const uint8_t* cv = cov + (size_t)line * W;
+    uint8_t* d = dRow ? dRow : fb + (size_t)line * W * 3;            // (dRow / cvRow: a row of its own -- a taller picture's
+    const uint8_t* cv = cvRow ? cvRow : cov + (size_t)line * W;      //  line past the screen's, `line` the line it would be)
     // The widescreen's sides (a mod): an effect that fills only the view's 256 columns of BG3's map (the Flare's fire:
     // 16-pixel tiles, a 512-wide map, its other half blank) has nothing of its own beside the view. On such a line the
     // sides go on with the view's own columns mirrored at its edges, so the layer has no seam there; a line with BG3
     // pixels of its own outside the view keeps them.
+    // ...and the taller picture's lines past the screen (dRow): a line of BG3's map with nothing of its own across the row
+    // takes the screen's own line mirrored at its edge (line -1 is line 0, line 224 is line 223), as the sides do.
+    int ly = line;
+    if (dRow && (bg3Main || sub3)) {
+      int own = 0;
+      for (int x = 0; x < W && !own; x++) if (battleFxBg3Pixel(h, x - x0, line + 1, reg[0x09], hs3, vs3, big3)) own = 1;
+      if (!own) ly = line < 0 ? -1 - line : 447 - line;
+    }
     int mir3 = 0;
     if (wide && (bg3Main || sub3)) {
       mir3 = 1;
       for (int x = 0; x < W && mir3; x++) {
         const int xs = x - x0;
-        if ((xs < 0 || xs > 255) && battleFxBg3Pixel(h, xs, line + 1, reg[0x09], hs3, vs3, big3)) mir3 = 0;
+        if ((xs < 0 || xs > 255) && battleFxBg3Pixel(h, xs, ly + 1, reg[0x09], hs3, vs3, big3)) mir3 = 0;
       }
     }
     for (int x = 0; x < W; x++, d += 3) {
@@ -1019,7 +1027,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
         w3 = battleFxWinState(e31, i31, e32, i32, l3, xw, w1l, w1r, w2l, w2r);   // or, in actMode 8, its priority tiles
         if (!(win3M && w3)) {                                      //   in front of the arena's BG1/BG2
           int pri3 = 0;
-          px3 = battleFxBg3PixelP(h, xb, line + 1, reg[0x09], hs3, vs3, big3, &pri3);
+          px3 = battleFxBg3PixelP(h, xb, ly + 1, reg[0x09], hs3, vs3, big3, &pri3);
           if (px3 && (layer == 5 || pri3)) {
             int wv = h->fxCgram[px3 * 2] | (h->fxCgram[px3 * 2 + 1] << 8);
             r = wv & 0x1F; g = (wv >> 5) & 0x1F; b = (wv >> 10) & 0x1F; layer = 2;
@@ -1096,7 +1104,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
         if (addSub && sub3) {
           if (w3 < 0) w3 = battleFxWinState(e31, i31, e32, i32, l3, xw, w1l, w1r, w2l, w2r);
           if (!(win3S && w3)) {
-            int p = battleFxBg3Pixel(h, xb, line + 1, reg[0x09], hs3, vs3, big3);
+            int p = battleFxBg3Pixel(h, xb, ly + 1, reg[0x09], hs3, vs3, big3);
             if (p) { int wv = h->fxCgram[p * 2] | (h->fxCgram[p * 2 + 1] << 8);
                      sr = wv & 0x1F; sg = (wv >> 5) & 0x1F; sb = (wv >> 10) & 0x1F; subLayer = 2; }
           }
@@ -1120,8 +1128,9 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
       d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
     }
 }
+static BtFxRegs wideRegs[256]; static uint8_t wideOk[256], wideHud[256];
+static int gBtWideSig = -1, gBtWideH, gBtWideFrame = -1;   // (the last widescreen compose's arena setup, its rows, its frame)
 static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h, int x0, int wide) {
-  static BtFxRegs wideRegs[256]; static uint8_t wideOk[256], wideHud[256];
   static uint8_t widePre[256 * 1024 * 3];                       // (the wide rows before their math: a band's edge line's undone)
   int arenaRows = 0;                                               // (the view's band rows shown as arena: the same rule)
   if (!wide) for (int l = 0; l < 256 && l < H; l++) arenaRows |= gBattleFxArenaRows[l];
@@ -1222,7 +1231,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
       BtFxRegs R; R.TM = TM; R.TS = TS; R.TMW = TMW; R.TSW = TSW; R.cgwsel = cgwsel; R.cgadsub = cgadsub;
       R.fixR = fixR; R.fixG = fixG; R.fixB = fixB; R.hs3 = hs3; R.vs3 = vs3; memcpy(R.reg, reg, sizeof R.reg);
       if (wide && line < 256 && W <= 1024) memcpy(widePre + (size_t)line * W * 3, fb + (size_t)line * W * 3, (size_t)W * 3);
-      btFxRowPixels(fb, W, cov, h, x0, wide, line, &R);
+      btFxRowPixels(fb, W, cov, h, x0, wide, line, &R, NULL, NULL);
     }
   }
   // The widescreen's sides of the HUD band: the middle is the HUD's own (CtBattleHudRender), but the sides show the
@@ -1239,6 +1248,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
       if (k == ns) { sigs[ns] = s; cnts[ns++] = 0; }
       if (++cnts[k] > bestN) { bestN = cnts[k]; sigBulk = s; tmBulk = wideRegs[l].TM; }
     } }
+  if (wide) { gBtWideSig = sigBulk; gBtWideH = H < 256 ? H : 256; gBtWideFrame = h->frames; }
   if (wide)
     for (int line = 0; line < H && line < 256; line++) {
       // (the band's rows, and its border lines: an arena row touching the band whose layer set is not the arena's -- the
@@ -1257,7 +1267,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
       if (best < 0) continue;
       if (wideOk[line] && W <= 1024)                          // (an edge line the pass above drew with its own math -- the
         memcpy(fb + (size_t)line * W * 3, widePre + (size_t)line * W * 3, (size_t)W * 3);   //  shading under the opening HUD: undone)
-      btFxRowPixels(fb, W, cov, h, x0, wide, line, &wideRegs[best]);
+      btFxRowPixels(fb, W, cov, h, x0, wide, line, &wideRegs[best], NULL, NULL);
     }
   // The band rows the view shows as arena (a mod: a lowered HUD or message window leaves the top of its band to the
   // arena, host_text.c fillBoxArenaRows): the same rule as the widescreen's sides of the band, and the sprites there take
@@ -1273,7 +1283,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
       }
       if (best < 0) continue;
       gBattleFxRow[line] = gBattleFxRow[best];
-      btFxRowPixels(fb, W, cov, h, x0, wide, line, &wideRegs[best]);
+      btFxRowPixels(fb, W, cov, h, x0, wide, line, &wideRegs[best], NULL, NULL);
     }
   for (int line = H; line <= 224; line++) {                        // the runs below the picture: channel 3, for the carry
     const uint8_t* rd = mem;
@@ -3106,4 +3116,20 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
   #undef PB
   #undef PBP
   return 0;
+}
+
+// The taller picture's lines past the screen (a mod, the display's picture: field.c fieldTallRows): `row` (W wide, the
+// view's column 0 at x0) is the line `line` would be (< 0 above, >= 224 below), `covRow` its arena layers; it takes the
+// effect of the arena row nearest its edge (`edge` 0 the top, 1 the bottom) as this frame's widescreen compose read it --
+// the sides' rule for the HUD band's rows. 0 when no widescreen compose ran this frame or no row is the arena's.
+int CtBattleFxBandRow(uint8_t* row, int W, const uint8_t* covRow, const CtBattleHost* h, int x0, int line, int edge) {
+  if (!row || !covRow || !h || gBtWideFrame != h->frames || gBtWideSig < 0) return 0;
+  int best = -1;
+  for (int k = 0; k < gBtWideH && best < 0; k++) {
+    const int l = edge ? gBtWideH - 1 - k : k;
+    if (wideOk[l] && BT_FX_SIG(wideRegs[l]) == gBtWideSig) best = l;
+  }
+  if (best < 0) return 0;
+  btFxRowPixels(NULL, W, NULL, h, x0, 1, line, &wideRegs[best], row, covRow);
+  return 1;
 }

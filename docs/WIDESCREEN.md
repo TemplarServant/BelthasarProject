@@ -310,8 +310,9 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   The HUD strip and the message window are R5's boxes (several a frame: `g_tallBoxN`; a fight's box rows are the whole
   rows it drew, `g_bBoxRow`) placed in proportion, and the lines they leave take the nearest arena line's effects
   (`fillBoxArenaRows`). No fighter is drawn in the bands, as none is in the sides (the battle's sprites are the
-  view's). Not yet in the bands: the fight's own per-line colour effects (a spell's window and colour math keep to the
-  view's lines; the sides take them, `CtBattleFxLayerComposeWide`). `CT_TALL_NOBATTLE` (measurement) leaves a fight's bands black.
+  view's). A fight's own effects (a spell's window, its colour math, BG3's fire) go on into the bands as into the sides: each band
+  under the arena row nearest its edge as the frame's widescreen compose read it (`CtBattleFxBandRow`), BG3 mirrored at
+  the screen's edge where its map has nothing past it, the crit flash over them; `CT_TALL_NOFX` leaves them out. `CT_TALL_NOBATTLE` (measurement) leaves a fight's bands black.
 - *The special sequences* (R6, 2026-12-14): a native stage's picture (seq_pic.c: the race, the endings, entries 3-7)
   draws its extra lines as it draws the sides: above line 1 and below line 224 each BG layer at its own place past the
   screen's top and bottom, under the nearest line's registers (its scroll, mode 7's matrix at the line, the windows, the
