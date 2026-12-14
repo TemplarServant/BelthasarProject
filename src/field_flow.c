@@ -102,6 +102,7 @@
 #include "field_frameloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "crash_report.h"
 #include "field_flow.h"
+#include "field_sound.h"
 
 // main()'s frame loop: the X press that opens the menu (C2/3567, C0/2783). Moved out unchanged (D8).
 void fieldMenuOpenInput(FieldMain* fm) {
