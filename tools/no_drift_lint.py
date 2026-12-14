@@ -23,7 +23,7 @@ CALLS = re.compile(r'\b(time|clock|rand|srand|random|drand48|rand_r|gettimeofday
 # (file relative to src/, enclosing function, token): the host's own clock, never the game's state.
 ALLOWED = {
     ('field.c', 'hostNowMs', 'SDL_GetPerformanceCounter'),     # the presentation's pacing (hostPace): frame k due at T0 + k/60 s
-    ('field.c', 'fieldDebugLogCapture', 'time'),              # the debug log's timestamp (ct_debug_log.txt)
+    ('field_load.c', 'fieldDebugLogCapture', 'time'),         # the debug log's timestamp (ct_debug_log.txt)
     ('crash_report.c', 'reportHead', 'time'),                 # the crash report's timestamp (ct_crash.txt, after a fault)
     ('harness_seq.c', 'runRacePicCmp', 'clock'),               # RACEPICCMP_BENCH: the compositor's time a frame (a harness)
     ('field.c', 'hostCursorEvent', 'SDL_GetTicks'),            # the mouse cursor's idle hide (the window, not the game)
