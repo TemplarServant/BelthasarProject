@@ -19055,8 +19055,8 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "    const uint16_t* dpal = (p->romKind == 1 || p->romKind == 2) ? ctBattleFxHealPal : ctBattleFxDigitPal;",
-          "replace": "    const uint16_t* dpal = ctBattleFxDigitPal;   // MUT: every number takes the damage palette again",
+          "find": "    const uint16_t* dpal = battleFxObjRow(h, (p->romKind == 1 || p->romKind == 2) ? 4 : 0);",
+          "replace": "    const uint16_t* dpal = battleFxObjRow(h, 0);   // MUT: every number takes the damage palette again",
           "why": "the heal number goes back to white -- the exact 'HP colour' the user reported"
         }
       ]

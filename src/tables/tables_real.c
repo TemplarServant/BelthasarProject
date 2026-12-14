@@ -6,7 +6,6 @@
 #include "../data/animeng_e4_pc.h"
 #include "../data/animeng_sheet_pc.h"
 #include "../data/battle_dissolve.h"
-#include "../data/battle_fx.h"
 #include "../data/battle_trig.h"
 #include "../data/coll_slope.h"
 #include "../data/ct_charbase.h"
@@ -67,12 +66,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctBattleAtanTab", ctBattleAtanTab, sizeof ctBattleAtanTab },
   { "ctBattleDissolveDither", ctBattleDissolveDither, sizeof ctBattleDissolveDither },
   { "ctBattleFaceTab", ctBattleFaceTab, sizeof ctBattleFaceTab },
-  { "ctBattleFxDigitPal", ctBattleFxDigitPal, sizeof ctBattleFxDigitPal },
-  { "ctBattleFxDigitTile", ctBattleFxDigitTile, sizeof ctBattleFxDigitTile },
-  { "ctBattleFxFlashPal", ctBattleFxFlashPal, sizeof ctBattleFxFlashPal },
-  { "ctBattleFxHealPal", ctBattleFxHealPal, sizeof ctBattleFxHealPal },
-  { "ctBattleFxMissTile", ctBattleFxMissTile, sizeof ctBattleFxMissTile },
-  { "ctBattleFxRiseDY", ctBattleFxRiseDY, sizeof ctBattleFxRiseDY },
   { "ctBattleSinTab", ctBattleSinTab, sizeof ctBattleSinTab },
   { "ctCfgDefaults", ctCfgDefaults, sizeof ctCfgDefaults },
   { "ctCfgNav", ctCfgNav, sizeof ctCfgNav },
@@ -216,15 +209,6 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_ANIMENG_SHEET_FROG_N", (long long)(CT_ANIMENG_SHEET_FROG_N) },
   { "CT_DISSOLVE_STEPS", (long long)(CT_DISSOLVE_STEPS) },
   { "CT_DISSOLVE_RATE_PX", (long long)(CT_DISSOLVE_RATE_PX) },
-  { "CT_FX_DIGIT_BASE", (long long)(CT_FX_DIGIT_BASE) },
-  { "CT_FX_DIGIT_W", (long long)(CT_FX_DIGIT_W) },
-  { "CT_FX_DIGIT_PAL", (long long)(CT_FX_DIGIT_PAL) },
-  { "CT_FX_FLASH_PAL", (long long)(CT_FX_FLASH_PAL) },
-  { "CT_FX_MISS_BASE", (long long)(CT_FX_MISS_BASE) },
-  { "CT_FX_MISS_NTILE", (long long)(CT_FX_MISS_NTILE) },
-  { "CT_FX_RISE_N", (long long)(CT_FX_RISE_N) },
-  { "CT_FX_HOLD", (long long)(CT_FX_HOLD) },
-  { "CT_FX_LIFETIME", (long long)(CT_FX_LIFETIME) },
   { "CT_COLL_SLOPE_N", (long long)(CT_COLL_SLOPE_N) },
   { "CT_CHARBASE_STRIDE", (long long)(CT_CHARBASE_STRIDE) },
   { "CT_CHARBASE_COUNT", (long long)(CT_CHARBASE_COUNT) },

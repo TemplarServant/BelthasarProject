@@ -266,6 +266,7 @@ def effect_tables(rom):
     # D1's
     t('one-cell records ($D1:50A2, 6 x 16)', D1 + 0x50A2, 6 * 16)
     t('bracket pulse ($D1:5980, 62 words)', D1 + 0x5980, 2 * 0x3E)
+    t('popup glyphs ($D1:4C80: digits 0-9, MISS; CC/EE8F\'s low planes of OBJ 190-19B)', D1 + 0x4C80, 12 * 16)
     t('status icon sheet ($D1:3900, tiles 1A0-1FF)', D1 + 0x3900, 32 * 0x60)
     t('battle shadow and UI tiles ($D1:5A50-5FFF)', D1 + 0x5A50, 0x5FFF - 0x5A50)
     t('PC down poses ($D1:5F42, 4 x 8)', D1 + 0x5F42, 32)
@@ -365,6 +366,7 @@ def misc_tables(rom):
     t('HUD chrome ($D1:5800, 0x180; $D1:59FC, 6 x 14)', D1 + 0x5800, 0x5A50 - 0x5800)
     t('boot palettes ($D1:38F2, $D1:38FA)', D1 + 0x38F2, 14)
     t('boot palette ($D1:4D80, 16)', D1 + 0x4D80, 16)
+    t('flash row, op 69 operand 0 ($D1:4D90, 12 colours: the flash the port raises without a script)', D1 + 0x4D90, 24)
     a = E1 + 0xDE00
     while not _w(rom, a) & 0x8000:
         a += 4
