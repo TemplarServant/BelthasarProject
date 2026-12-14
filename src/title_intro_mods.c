@@ -208,8 +208,14 @@ static void tiPixEx(const CtTitleIntro* t, const TiLine* Ly, int xv, int m7px, i
 
 void CtTitleIntroRenderEx(const CtTitleIntro* t, const struct CtTiLatch* prev, int t256, unsigned char* out,
                           int w1, int x0, int k) {
+  CtTitleIntroRenderTall(t, prev, t256, out, w1, x0, k, 0, 0);
+}
+void CtTitleIntroRenderTall(const CtTitleIntro* t, const struct CtTiLatch* prev, int t256, unsigned char* out,
+                            int w1, int x0, int k, int top, int bottom) {
   if (k < 1) k = 1;
-  const int W = w1 * k, H = 224 * k;
+  if (top < 0) top = 0; if (bottom < 0) bottom = 0;
+  if (top > 224) top = 224; if (bottom > 224) bottom = 224;
+  const int W = w1 * k, H = (224 + top + bottom) * k;
   memset(out, 0, (size_t)W * H * 3);
   if (t->l.bri & 0x80) return;
   int bri = t->l.bri & 0x0F;
@@ -263,24 +269,28 @@ void CtTitleIntroRenderEx(const CtTitleIntro* t, const struct CtTiLatch* prev, i
     memset(objPrioL[y], 0, (size_t)w1);
     tiEvalSpritesEx(t, y, objPixL[y], objPrioL[y], w1, x0);
   }
+  static const uint8_t noObj[TI_WMAX] = { 0 };
   int yy;
   #pragma omp parallel for schedule(dynamic, 8)
-  for (yy = 0; yy < 224; yy++) {
-    const int y = yy;
-    const TiLine* Ly = &lines[y];
-    const uint8_t* objPix = objPixL[y]; const uint8_t* objPrio = objPrioL[y];
+  for (yy = -top; yy < 224 + bottom; yy++) {
+    // (the taller picture, a mod: the lines past the screen's top and bottom take the nearest line's registers, and only
+    //  mode 7's plane goes on there -- the tiled modes' maps wrap, black as past the sides; no sprite there)
+    const int y = yy, past = y < 0 || y >= 224, yl = y < 0 ? 0 : y >= 224 ? 223 : y;
+    const TiLine* Ly = &lines[yl];
+    if (past && Ly->mode != 7) continue;
+    const uint8_t* objPix = past ? noObj : objPixL[yl]; const uint8_t* objPrio = past ? noObj : objPrioL[yl];
     const uint8_t* objPixV = objPix + x0; const uint8_t* objPrioV = objPrio + x0;   // (indexed by the view's x)
     int line = y + 1;
-    TiM7Start m0 = tiM7Starts(Ly, line & 0xFF), m1 = tiM7Starts(Ly, (line + 1) & 0xFF);
+    TiM7Start m0 = tiM7Starts(Ly, past ? line : line & 0xFF), m1 = tiM7Starts(Ly, past ? line + 1 : (line + 1) & 0xFF);
     int fast = Ly->mode == 7 && !Ly->tmw && !Ly->tsw && !Ly->clipMode && !Ly->preventMath;
     const int mathEnabled[6] = { Ly->cgadsub & 1, (Ly->cgadsub >> 1) & 1, (Ly->cgadsub >> 2) & 1,
                                  (Ly->cgadsub >> 3) & 1, (Ly->cgadsub >> 4) & 1, (Ly->cgadsub >> 5) & 1 };
     for (int j = 0; j < k; j++) {
-      unsigned char* row = out + (size_t)(y * k + j) * W * 3;
+      unsigned char* row = out + (size_t)((y + top) * k + j) * W * 3;
       long sxk = (long)m0.sx * k + (long)(m1.sx - m0.sx) * j, syk = (long)m0.sy * k + (long)(m1.sy - m0.sy) * j;
       if (fast) { tiRowM7(t, Ly, objPix, objPrio, sxk, syk, k, x0, W, bri, row); continue; }
       if (Ly->mode != 7) {                             // the tiled modes have nothing below the pixel: one 1x row, widened
-        if (j > 0) { memcpy(row, out + (size_t)(y * k) * W * 3, (size_t)W * 3); continue; }
+        if (j > 0) { memcpy(row, out + (size_t)((y + top) * k) * W * 3, (size_t)W * 3); continue; }
         for (int xw = 0; xw < w1; xw++) {
           int xv = xw - x0, inView = xv >= 0 && xv < 256;
           if (!inView && !Ly->bg1Wide) continue;   // (black: the pillarbox)

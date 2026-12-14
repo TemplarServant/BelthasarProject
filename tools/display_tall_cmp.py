@@ -75,6 +75,11 @@ STAGE_SEED = 'saves/blackbird_re/ff23_story_f18'
 STAGE_CASES = {'stage': 200}
 
 
+# The title (R6): a fresh boot's title sequence at f450, the pendulum's rod going on past the screen's top (mode 7's plane;
+# the host draws the title itself, so the picture is the screen's, CT_OVERLAY_SHOT's, at 1x), against CT_TALL_NOTITLE.
+TITLE_CASES = {'title': 450}
+
+
 def fight_args(case, tmp):
     if case != 'fight-flare':
         return ['--scene', '19', '--loadwram', FIGHT_SEED], {'CT_NOPACE': '1'}
@@ -269,7 +274,38 @@ def stage(case, tmp):
                near, 2 * W, fnv(tall[rows])))
 
 
+def screen(tmp, tag):
+    from PIL import Image
+    a = np.array(Image.open(os.path.join(tmp, tag + '.bmp')).convert('RGB'))
+    k = a.shape[0] // 270
+    return a[::k, ::k]
+
+
+def title(case, tmp):
+    at = TITLE_CASES[case]
+    env = {'CT_NOPACE': '1', 'CT_SRAM_FRESH': '1'}
+    if run(['--boot'], at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case, env) is None:
+        return 'display-tall: %s: a picture is missing' % case
+    run(['--boot'], at, ini(tmp, 'd', 'display', 'sides'), tmp, 'n' + case, dict(env, CT_TALL_NOTITLE='1'))
+    tall, bare = screen(tmp, 't' + case), screen(tmp, 'n' + case)
+    H, W = tall.shape[:2]
+    vy = (H - 224) // 2
+    dump = os.environ.get('DISPLAY_TALL_DUMP')
+    if dump:
+        from PIL import Image
+        os.makedirs(dump, exist_ok=True)
+        for nm, a in (('display', tall), ('notitle', bare)):
+            Image.fromarray(np.ascontiguousarray(a)).save(os.path.join(dump, '%s_%s.png' % (case, nm)))
+    rows = [r for r in range(H) if r < vy or r >= vy + 224]
+    view = int((tall[vy:vy + 224] != bare[vy:vy + 224]).any(2).sum())
+    return ('display-tall: %s %dx%d: the view from row %d, %d px differ from it without R6; extra %d lines, %d px drawn '
+            '(without R6 %d), fnv %08X'
+            % (case, W, H, vy, view, len(rows), int(tall[rows].any(2).sum()), int(bare[rows].any(2).sum()), fnv(tall[rows])))
+
+
 def one(case, tmp):
+    if case in TITLE_CASES:
+        return title(case, tmp)
     if case in STAGE_CASES:
         return stage(case, tmp)
     if case in BOX_CASES:
@@ -319,7 +355,7 @@ def one(case, tmp):
 
 
 def main():
-    cases = sys.argv[1:] or list(CASES) + list(BOX_CASES) + list(WORLD_CASES) + list(FIGHT_CASES) + list(STAGE_CASES)
+    cases = sys.argv[1:] or list(CASES) + list(BOX_CASES) + list(WORLD_CASES) + list(FIGHT_CASES) + list(STAGE_CASES) + list(TITLE_CASES)
     with tempfile.TemporaryDirectory() as tmp:
         for c in cases:
             print(one(c, tmp), flush=True)

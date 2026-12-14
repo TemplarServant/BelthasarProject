@@ -318,7 +318,11 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   The layers a stage leaves out of the sides (its one-screen scene layers, `g_seqPicWideSkip`) are left out there too; a
   background layer whose map is 32 tile rows repeats past 256 lines, as it repeats past 256 columns in the sides. The
   stage's own V-IRQ blank (entry 5's, line 211) runs on below. `CT_TALL_NOSTAGE` (measurement) leaves them black.
-- *Not yet:* the menus, the title and the gate warp (black above and below). The frames between
+- *The title* (R6, 2026-12-14): the host draws the title itself (`CtTitleIntroRenderTall`), so its taller picture is
+  drawn there: mode 7's plane (the pendulum, the clock) goes on past the screen's top and bottom, each extra line under its
+  nearest line's registers, unwrapped; no sprite; the tiled modes (the logo) stay black there, as past the sides.
+  `CT_TALL_NOTITLE` (measurement) leaves the bands black.
+- *Not yet:* the menus and the gate warp (black above and below). The frames between
   draw the extra lines at the game frame's place.
 
 (`tools/display_tall_cmp.py`, the check `display-extra-lines-show-the-room`.)

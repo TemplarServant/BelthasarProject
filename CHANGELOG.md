@@ -11,6 +11,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Options
+- "The display's" widescreen draws the title's extra lines: the pendulum's plane goes on above and below the game's 224
+  lines (ROADMAP X13 R6).
 - "The display's" widescreen draws the special sequences' extra lines: in the race and the endings the stage's layers go
   on above and below the game's 224 lines, each with its nearest line's effects (ROADMAP X13 R6).
 - "The display's" widescreen draws the fights' extra lines: the arena goes on above and below the view, and the HUD strip
