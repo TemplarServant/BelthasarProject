@@ -106,7 +106,8 @@
 #include "field_setup.h"
 #include "field_tests.h"
 #include "field_menuloop.h"
-#include "field_worldloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
+#include "field_worldloop.h"
+#include "field_audioloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "crash_report.h"
 
 
@@ -129,8 +130,8 @@ static double g_hostT0 = -1.0;          // ms (performance counter), the anchor 
 static long   g_hostFrames = 0;         // engine frames paced since the anchor
 static int    g_hostSkipPresent = 0;    // a whole frame behind: this pass's present is skipped
 static double g_hostSkipLate = 0.0;     // ...how late the pass that chose the skip ended
-static long   g_hostPresentSkips = 0, g_hostReanchors = 0;   // CT_AUDIO_PACE reports these
-static double g_hostDroppedMs = 0.0;
+long   g_hostPresentSkips = 0, g_hostReanchors = 0;   // CT_AUDIO_PACE reports these
+double g_hostDroppedMs = 0.0;
 // CT_PACE_SIM=<hz>[,lock] (check): the host clock on a virtual time line, for the pace's own logic -- no real waiting, the
 // same numbers on any machine. The clock reads a counter that only the pace moves: a sleep adds its milliseconds, each
 // present adds a pass's work (3 ms) and then waits for the next refresh of a screen of <hz>, as a VSync'd swap does.
@@ -141,14 +142,14 @@ static double hostSimHz(void) {
                      g_simLock = e && strstr(e, ",lock") != NULL; }
   return g_simHz;
 }
-static double hostNowMs(void) {
+double hostNowMs(void) {
   if (hostSimHz() > 0) return g_simNow;
   return (double)SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency();
 }
 static void hostSleepMs(Uint32 d) { if (hostSimHz() > 0) g_simNow += d ? (double)d : 0.05; else SDL_Delay(d); }
 // CT_HOST_TRACE=1 (debug): a stderr line per pass that ends a whole frame or more behind, per re-anchor, and per
 // audio block the level gate drops.
-static int hostTrace(void) {
+int hostTrace(void) {
   static int tr = -1;
   if (tr < 0) { const char* e = getenv("CT_HOST_TRACE"); tr = (e && *e) ? 1 : 0; }
   return tr;
@@ -164,9 +165,9 @@ static double g_hostWorkT = -1.0;       // (CT_HOST_TRACE=2: where the last pace
 // tools/pace_judder.py reads it.
 static double g_swapRetMs = -1.0; static int g_swapDone = 0, g_swapHz = 60;   // (Hz: the screen's rate as SDL names it)
 static int hostRefreshHz(CtPresenter* pr);
-static int g_dispSyncOn = 0;            // the mod holds the clock this frame
+int g_dispSyncOn = 0;            // the mod holds the clock this frame
 static double g_dispSyncPeriod = HOST_FRAME_MS;   // ...and the screen's refresh period as the presents measure it (ms)
-static long g_paceQueueB = 0; static double g_paceRatio = 1.0;   // (the log's: the sound queue, the ratio)
+long g_paceQueueB = 0; static double g_paceRatio = 1.0;   // (the log's: the sound queue, the ratio)
 static double hostFakeVsyncHz(void) {
   static double hz = -1.0;
   if (hz < 0) { const char* e = getenv("CT_FAKE_VSYNC_HZ"); hz = e ? atof(e) : 0.0; if (hz < 1.0) hz = 0.0; }
@@ -309,7 +310,7 @@ static void hostPaceDo(void) {
 // the phase carried across blocks) by the measured refresh period over the 60 Hz frame -- at most 1.25%, the lock's own
 // range -- and by up to 0.3% more toward a queue of four frames, the queue's level smoothed over about a second since the
 // device takes it in 2048-sample bites. Past eight frames a block is dropped, as the own clock's gate does.
-static void hostSyncSound(SDL_AudioDeviceID dev, int16_t* in, int n, Uint32 q, int frameNo) {
+void hostSyncSound(SDL_AudioDeviceID dev, int16_t* in, int n, Uint32 q, int frameNo) {
   static double qEma = -1.0, pos = 0.0; static int16_t last[2]; static int16_t out[(960 + 16) * 2];
   const double target = (double)n * 4 * 4;
   if (qEma < 0) qEma = (double)q;
@@ -1854,10 +1855,10 @@ void fieldSoundFrameSpc(void* ctx) { CtAudioFrame((CtAudio*)ctx); }   // a headl
 // The event VM's sink: the same JSL, priced (the loader clock's frames crossed and return line), so the VM loses the
 // frames a synchronous song upload costs the ROM (song_load_freeze.md section 6).
 int g_sndTraceFrame = 0;   // CT_SNDTRACE: the field loop's frame, stamped on every post below
-static int g_loadSpcLead = 0;   // this iteration loads a location: its sound posts run before the SPC's slice (below)
-static int g_titleOpenSpc = 0;     // this iteration opens the title (`FF 02`): its sound posts come before the frame's slice
-static int g_dfRebootLoad = 0;     // op 0xDF / 0xE1 rebooted this iteration (C0/3B71's spin saw the vblank): the load follows
-static int g_stageRebootLoad = 0;  // an overlay machine's END rebooted this iteration (no $3177): the load follows on the next
+int g_loadSpcLead = 0;   // this iteration loads a location: its sound posts run before the SPC's slice (below)
+int g_titleOpenSpc = 0;     // this iteration opens the title (`FF 02`): its sound posts come before the frame's slice
+int g_dfRebootLoad = 0;     // op 0xDF / 0xE1 rebooted this iteration (C0/3B71's spin saw the vblank): the load follows
+int g_stageRebootLoad = 0;  // an overlay machine's END rebooted this iteration (no $3177): the load follows on the next
 #define LOAD_SPC_LEAD (5751L + 3060L)   // master cycles from the vblank to C0/1B73's JSL C7:0004 (the traces' mean)
 #define LOAD_NMIOFF_AT (5751L - 716L)   // ...and to C0/0B5D's NMI-off write, where the walk's W starts (0B5D -> 0B86: 716)
 static uint32_t g_loadSpcBase = 0;     // a field load's SPC cycle at that vblank, and the iteration that loaded
@@ -2815,7 +2816,7 @@ void fieldMSaveClear(void) { memset(&mSave, 0, sizeof mSave); }   // (main()'s c
 const FieldOwStash kOwStash[6] = {
   { 0x0000, 0x00F0 }, { 0x0700, 0x1700 }, { 0xB000, 0x0508 }, { 0x4000, 0x3000 }, { 0x7200, 0x0C00 }, { 0x7E00, 0x0800 } };
 static int16_t arenaD[CAMH * 4]; static uint8_t arenaRow[CAMH];   // main() frame loop: the fight's per-row scroll records (D8)
-static const int FADE_STEP = 1;   // main(): brightness levels per frame of the fade (see fadeBri there)
+const int FADE_STEP = 1;   // main(): brightness levels per frame of the fade (see fadeBri there)
 CtTitleIntro titleIntro;   // main(): the title's intro stage (file scope since the loop's blocks moved out, D8)
 static int g_bDriftAdj[4];   // a fight's drifting layers: the records' counter less the live one
 CtMenuShop menuShop;   // the shop (screen $0C), menu.c
@@ -2880,7 +2881,6 @@ static int tallNoBox(void);
 static void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows);
 static void fieldSelftestEnd(FieldMain* fm);
 static void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb);
-static void fieldAudioFrame(FieldMain* fm, Field* fq);
 static void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch);
 
 static void fieldMenuPhaseFrame(FieldMain* fm);
@@ -8522,169 +8522,6 @@ static void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
     printf("sequence: %d drawn %dx%d fnv32=%08X\n", fm->seqId, CAMW, CAMH, sf); }
 }
 
-// main()'s frame loop, the block under `if (fm->audio)`: moved out unchanged (D8).
-static void fieldAudioFrame(FieldMain* fm, Field* fq) {
-  // The mailbox is serviced unconditionally, scene or no scene: $7E belongs to the host for the whole run (fieldWram),
-  // and a location change never wipes the page (wram_lifetime.md 1-2). The overworld's own song change (C2/2F25 ->
-  // $02AE, C2/3009's region compare) is world.c's (overworld_music.md). CT_MAILTRACE: the mailbox at the moment it is
-  // serviced.
-  { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
-    if (mt) { uint8_t* mm = CtWramSys(fieldWram());
-      static uint32_t last = 0xFFFFFFFFu;         // print on change: a mailbox that reads 00 with its
-      uint32_t now = (uint32_t)mm[0x1E00] << 24 | (uint32_t)mm[0x1E01] << 16   // operands still staged is
-                   | (uint32_t)mm[0x1E02] << 8  | (uint32_t)mm[0x1E03];        // the eaten-command
-      if (now != last) {                                                        // signature, so 00 must be
-        last = now;                                                             // printable, not filtered.
-        fprintf(stderr, "mailtrace f%d SERVICE inWorld=%d $1E00=%02X %02X %02X %02X buf=%p\n",
-                fm->frameNo, fm->inWorld, mm[0x1E00], mm[0x1E01], mm[0x1E02], mm[0x1E03], (void*)mm);
-      } } }
-  // C2/0454: the overworld post is gated on $1BEC (C2/0458 `LDA $1BEC / BEQ`, C2/045D `LDA #FF / STA $1BEC`, C2/0462
-  // `JSL C7/0004`, C2/0466 `STZ $1BEC`; CtWorldSoundRequest, C2/2ED9, sets it to 1), so the gate applies only while
-  // inWorld. Not while a stage program owns the SPC (gwN), nor while the menu program runs: its posts are inline
-  // (C2/EB03, C2/EB1A) and a throttled one (C2/EB0E BNE) ships nothing. audio_commands.md.
-  if (!fm->gwN && !fm->menuPhase)
-  { uint8_t* mm = CtWramSys(fieldWram());
-    int gated = fm->inWorld;
-    // the main loop's C2/0454 does not run while the world's NMI is held in its pass's JSL (owPassHold / owPassResume)
-    if (gated && (fm->owPassHold > 0 || fm->owPassResume)) gated = 2;
-    // ...nor while the main loop is still inside an earlier post's JSL (owMainStall), nor in its state 3, whose
-    // eighteen waits are C2/0346's alone (a request staged then is never posted: the exit's `82` overwrites it)
-    if (gated && fm->owMainStall > 0) { gated = 2; if (--fm->owMainStall == 0) mm[0x1BEC] = 0x00; }   // 20466, the JSL back
-    else if (gated && (mm[0x027C] == 3 || fm->owExitWait || fm->owExit3Pend)) gated = 2;
-    // ...nor after the world's first NMI when the loader turned the NMI on inside a vblank (owEntryEarly, above)
-    if (gated == 1 && fm->owEntryEarly && fm->fade != 3) { fm->owEntryEarly = 0; gated = 2; }
-    if (gated == 2) {}
-    else if (!gated || mm[0x1BEC]) {
-      if (gated) mm[0x1BEC] = 0xFF;                 // 2045D
-      CtAudioService(fm->audio, mm);                    // 20462
-      int fr = 0;
-      if (gated && fm->audio && g_ruleAudio) CtAudioLastPostRaster(fm->audio, &fr, NULL, NULL);
-      if (gated && fr > 0 && !hostSoundInstant()) fm->owMainStall = fr;   // the JSL crossed `fr` vblanks: the loop is in it
-      else if (gated) mm[0x1BEC] = 0x00;            // 20466
-    } }
-  // CT_AUDIO_VOICETRACE=1: the DSP voice count every frame. A post only writes the APU ports; the key-on happens
-  // when the driver next runs (CtAudioFrame, below), so this trace against the `battlesfxout` frames shows whether
-  // a staged effect turned into sound.
-  if (getenv("CT_AUDIO_VOICETRACE"))
-    fprintf(stderr, "voices f%d n=%d\n", fm->frameNo, CtAudioVoicesSounding(fm->audio));
-  // CT_AUDIO_SILENCE=<from>:<to> (debug, meant with CT_AUDIO_LOCKSTEP): over that frame window, how many
-  // frames had a voice sounding and the longest stretch with none -- "the music starts and stops" as a number.
-  { static int silFrom = -2, silTo = -1, silN = 0, silRun = 0, silMax = 0;
-    if (silFrom == -2) { const char* e = getenv("CT_AUDIO_SILENCE"); silFrom = -1;
-                         if (e && sscanf(e, "%d:%d", &silFrom, &silTo) != 2) silFrom = -1; }
-    if (silFrom >= 0 && fm->frameNo >= silFrom && fm->frameNo <= silTo) {
-      if (CtAudioVoicesSounding(fm->audio)) { silN++; silRun = 0; }
-      else if (++silRun > silMax) silMax = silRun;
-      if (fm->frameNo == silTo) { printf("audiosilence: f%d-%d sounding %d/%d frames, longest silent run %d\n",
-                                     silFrom, silTo, silN, silTo - silFrom + 1, silMax); fflush(stdout); } } }
-  // ---- how many SPC frames this pass runs ----
-  // A host mechanism, not a ROM one: the SPC runs one frame per engine frame, paced (hostPace) or not, so the picture
-  // and the song are one counter; the level gate below bounds the queue. audio_output_pacing.md.
-  { static long paceTicks = 0, paceQueued = 0, paceSkipped = 0, paceMaxQ = 0, paceIrregular = 0;
-    int ticks = 1;
-    // The load's sound posts come before this frame's SPC (field_load_cost.md sec. 11): the iteration that loads a
-    // location runs its slice after the load, so the posts (C0/1B73's `JSL C7/0004`, the $81, then C0/1B8B's $10) start
-    // where the cartridge's do, and the slice is owed to the next iteration. LOAD_SPC_LEAD for a change C0/0C9A commits
-    // ($0117 bit 7) and a load from the world (pendKind 3), REBOOT_SPC_LEAD for ops DF / E1's reboot; C3's `JML
-    // C0:0000` and a world-to-world exit (pendKind 2) keep the plain order.
-    { static int owed = 0;
-      uint8_t* rw = CtWramSys(fieldWram());
-      int rf = rw && (rw[0x0117] & 0x80) && !fm->inWorld && fq->vm && !fm->gwPhase;
-      int fb = rf ? rw[0x0119] : fm->fadeBri - FADE_STEP;
-      int owLoad = g_owExitPosted && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 3;
-      int stLoad = g_stageRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
-      int dfLoad = g_dfRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
-      // The title's opening the same way: the iteration that opens `FF 02` (the op's own fade over -- ffPro 2 -- or it
-      // jumped in its own frame) posts the driver reset and the song inside the NMI-off stretch that starts after the
-      // vblank (TITLE_OPEN_AT, below at the open), so its slice is owed like a load's.
-      int tlOpen = fq->vm && CtSceneSequence(fq->vm) == 2 && !fm->seqOpen &&
-                   (fm->ffPro == 2 || (fm->ffPro == 0 && !CtSceneFfFading(fq->vm)));
-      const int stKind = g_stageRebootLoad;     // 1 an overlay machine's END, 2 its teardown's, 3 the Gate warp's
-      g_loadSpcLead = 0; g_owExitPosted = 0; g_stageRebootLoad = 0; g_dfRebootLoad = 0; g_titleOpenSpc = 0;
-      // (A teardown's END -- kind 2 -- takes the plain END's lead: STAGE_TEARDOWN_SPC_LEAD was never applied -- the flag
-      // was read here after it had been cleared -- and with it the demo's last scenes come a frame off the cartridge's
-      // (attract-1b0-cockpit, the two 1F0 Epoch checks: measured 2026-11-20), so the measured figure is not the whole
-      // of that stretch. Left as it ran.)
-      if (fm->audio && ((rf && fb <= 0 && fm->pendKind == 1) || owLoad || stLoad || dfLoad) && !hostSyncFree()) {
-        owed += ticks; ticks = 0; g_loadSpcLead = owLoad ? 2 : stLoad ? (stKind == 3 ? 6 : 3) : dfLoad ? 4 : 1; }
-      else if (fm->audio && g_ruleAudio && tlOpen && !hostSyncFree()) { owed += ticks; ticks = 0; g_titleOpenSpc = 1; }
-      else if (owed) { ticks += owed; owed = 0; } }
-    if (ticks != 1) paceIrregular++;
-    for (int t = 0; t < ticks; t++) {
-      // (the rule, an SPC seeded from the lockstep oracle's state: the state stands at a vblank and the first frame's
-      // posts belong to that slice, so the first slice runs after them -- one pass later, as --vmdiff runs it)
-      static int ruleSeededFirst = 1;
-      if (fm->ruleSeeded && ruleSeededFirst) { ruleSeededFirst = 0; continue; }
-      CtAudioSetInstant(fm->audio, hostSoundInstant());   // (the mod: the next frames' uploads cost none)
-      CtAudioFrame(fm->audio);
-      if (fm->audioDev && fm->audioBuf) {
-        // The level gate, from the vendored LakeSnes reference (_vendor_LakeSnes/main.c:323
-        // `if (SDL_GetQueuedAudioSize(dev) <= wantedSamples * 4 * 6)`): queue only while the device holds at
-        // most 6 frames (100 ms). The device drains at 48000 Hz, so the queue self-levels and never needs a
-        // clear; the dropped block is one 1/60 s at a 100 ms backlog.
-        Uint32 q = SDL_GetQueuedAudioSize(fm->audioDev);
-        if ((long)q > paceMaxQ) paceMaxQ = (long)q;
-        // The frame's samples are taken every tick and only queued under the gate -- the reference's own order
-        // (it generates a frame of audio whether or not it hands it over), so the output stream a probe reads
-        // (CT_AUDIO_PCM) does not depend on how fast the device drains.
-        CtAudioSamples(fm->audio, fm->audioBuf, fm->audioSamplesPerFrame);
-        g_paceQueueB = (long)q;
-        if (g_dispSyncOn) { hostSyncSound(fm->audioDev, fm->audioBuf, fm->audioSamplesPerFrame, q, fm->frameNo); paceQueued++; }
-        else if (q <= (Uint32)fm->audioSamplesPerFrame * 4 * 6) {
-          { const CtSettings* st = CtSettingsGet();           // the player's volume (settings.h), on the output only
-            if (st->mute || st->volume < 100) {
-              int g = st->mute ? 0 : st->volume;
-              for (int i = 0; i < fm->audioSamplesPerFrame * 2; i++) fm->audioBuf[i] = (int16_t)(fm->audioBuf[i] * g / 100);
-            } }
-          SDL_QueueAudio(fm->audioDev, fm->audioBuf, (Uint32)fm->audioSamplesPerFrame * 4);
-          paceQueued++;
-        } else { paceSkipped++;
-                 if (hostTrace()) fprintf(stderr, "host: frame %d audio block dropped by the level gate (queue %u B)\n", fm->frameNo, (unsigned)q); }
-      }
-      paceTicks++;
-    }
-    // CT_AUDIO_PACE=<iterations>: the pacing signature over the window from pass 60 (past the boot's loads) to
-    // <iterations>: engine frames against the wall clock's 1/60 s, SPC ticks against frames. verdict=OK iff |frames -
-    // expect| < 2, ticks == frames and irregular == 0. audio_output_pacing.md.
-    { static int paceAt = -2, paceDone = 0, paceWarm = 0;
-      static double w0Ms = -1.0, w0Drop = 0.0; static long w0Frame = 0, w0Ticks = 0, w0Irr = 0, w0Skips = 0, w0Re = 0;
-      if (paceAt == -2) { const char* e = getenv("CT_AUDIO_PACE"); paceAt = e ? atoi(e) : -1;
-                          paceWarm = paceAt > 120 ? 60 : 0; }
-      if (paceAt > 0 && w0Ms < 0 && fm->frameNo >= paceWarm) {
-        w0Ms = hostNowMs(); w0Drop = g_hostDroppedMs; w0Frame = fm->frameNo; w0Ticks = paceTicks;
-        w0Irr = paceIrregular; w0Skips = g_hostPresentSkips; w0Re = g_hostReanchors;
-      }
-      if (paceAt > 0 && !paceDone && fm->frameNo >= paceAt) {
-        paceDone = 1;
-        double elapsed = hostNowMs() - w0Ms, dropped = g_hostDroppedMs - w0Drop;
-        double expect = (elapsed - dropped) * 60.0 / 1000.0;
-        long frames = fm->frameNo - w0Frame, ticks = paceTicks - w0Ticks, irregular = paceIrregular - w0Irr;
-        double drift = (double)frames - expect;
-        printf("audiopace: iters=%d frames=%ld ticks=%ld irregular=%ld queued=%ld skipped=%ld maxq=%ld"
-               " elapsedMs=%.0f expect=%.1f drift=%+.1f presentskips=%ld reanchors=%ld droppedMs=%.0f verdict=%s\n",
-               fm->frameNo, frames, ticks, irregular, paceQueued, paceSkipped, paceMaxQ, elapsed, expect, drift,
-               g_hostPresentSkips - w0Skips, g_hostReanchors - w0Re, dropped,
-               (drift > -2.0 && drift < 2.0 && ticks == frames && irregular == 0) ? "OK" : "DRIFT");
-        fflush(stdout); fm->running = 0;
-      } }
-  }
-  // CT_AUDIO_PROBE=<frame>: the end-to-end audio signature: the song shadow the engine committed, the live
-  // command channel and how many DSP voices are sounding, so a check can pin that the scene's music plays, not
-  // merely that the upload matched.
-  { static int probeAt = -2;
-    if (probeAt == -2) { const char* e = getenv("CT_AUDIO_PROBE"); probeAt = e ? atoi(e) : -1; }
-    if (probeAt >= 0 && fm->frameNo == probeAt) {
-      uint8_t pin[4], pout[4]; CtAudioPorts(fm->audio, pin, pout);
-      printf("audioprobe: f%d scene=%d inWorld=%d vm=%d song$29AE=%02X ports in=%02X %02X %02X %02X out=%02X %02X %02X %02X voices=%d aramfnv=%08X\n",
-             fm->frameNo, fm->scene, fm->inWorld, fq->vm ? 1 : 0, fq->vm ? CtSceneMem7E(fq->vm)[0x29AE] : 0xFF, pin[0], pin[1], pin[2], pin[3],
-             pout[0], pout[1], pout[2], pout[3], CtAudioVoicesSounding(fm->audio), CtAudioAramFnv(fm->audio));
-      { const char* ap = getenv("CT_AUDIO_PROBE_ARAM");      // ...and the 64 KB ARAM itself, beside an oracle APU
-        if (ap && *ap && CtAudioAram(fm->audio)) { FILE* fo = fopen(ap, "wb");
-          if (fo) { fwrite(CtAudioAram(fm->audio), 1, 0x10000, fo); fclose(fo); } } }
-      fflush(stdout);
-      fm->running = 0;                                 // env-gated probe: print and exit, like the
-    } }                                            //   return probe (interactive mode has no frame cap)
-}
 
 // main()'s frame loop, the block under `if (fm->battleCompose)`: moved out unchanged (D8).
 static void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch) {
