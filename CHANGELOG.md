@@ -11,6 +11,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Options
+- The gate warp's tunnel fills the widescreen's sides and "the display's" extra lines: its texture goes on with no seam
+  (ROADMAP X13 R6).
 - "The display's" widescreen draws the title's extra lines: the pendulum's plane goes on above and below the game's 224
   lines (ROADMAP X13 R6).
 - "The display's" widescreen draws the special sequences' extra lines: in the race and the endings the stage's layers go
