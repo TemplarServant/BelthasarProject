@@ -117,19 +117,19 @@
           "why": "FF/FAA3's MVN source index runs ON across the records (X is never reloaded), so record k reads from base + the sum of the preceding lengths. Dropping the running offset makes every record read the slot base -- loc/tile/party/gold/storyline all move."
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_load.c",
           "find": "  return ctLoaderEra[ctLoaderEraOf[locId & 0x1FF] & 7];",
           "replace": "  return ctLoaderEra[1];  /* MUT */",
           "why": "C2/D3AD's per-location era NIBBLE table: pinning the era to 'Present' proves the check reads the table and not a constant"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_load.c",
           "find": "  do { x--; } while (x > 0 && storyline < ctLoaderChapThr[x]);  // C2/D27F CMP / D283 BCC",
           "replace": "  x = 1;  /* MUT */",
           "why": "C2/D27C's threshold walk over $FF:D024: freezing the index proves the chapter title is derived from the SAVE's storyline byte, not fixed"
         }
       ],
-      "notes": "FF/FAA3 (CtMenuSaveLoad) run over saves/ct_real_save.srm -- a game CHRONO TRIGGER ITSELF saved -- so every field printed comes out of that cartridge file through the ROM's own 8-record table (disasm/notes/boot_loader.md S6). A wrong record address, bank or length moves one of them: loc/tile/bits are record 3 ($00:0100+0x10), party is record 0 (+0x0580 -> $7E:2980), gold is record 1 ($2C53), storyline is record 4's first byte ($7F:0000). 'era' and 'chapter' additionally grade the two ROM string lookups the load screen shows -- the per-location nibble table $FF:D296 -> $FF:D396 (C2/D3AD) and the storyline threshold walk $FF:D024 -> $FF:D03E (C2/D266) -- against the strings the ORACLE draws for this same save. Slots 1/2 EMPTY grades the FF/F9C4 gate's signature arm. The chapter string carries its LEADING SPACES because the ROM does not centre it -- the pen starts at the block's left edge and those spaces are what position it (measured on the oracle's own rendered tiles), so the table holds the string verbatim. | 2026-10-10 re-pinned on the recipe-made fixture (name_saved): gold 1105 -> 1035, every other field unchanged. The recipe's game carries 1035 G: the oracle's own $2C53 when it saved (build/recipes/name_saved.state) and the battery's record 1; the cartridge's Load screen with this battery equals the port's pixel for pixel (python tools/boot_loader_cmp.py saves/ct_real_save.srm: 57344 / 57344), era and chapter strings included.",
+      "notes": "FF/FAA3 (CtMenuSaveLoad) run over saves/ct_real_save.srm -- a game CHRONO TRIGGER ITSELF saved -- so every field printed comes out of that cartridge file through the ROM's own 8-record table (disasm/notes/boot_loader.md S6). A wrong record address, bank or length moves one of them: loc/tile/bits are record 3 ($00:0100+0x10), party is record 0 (+0x0580 -> $7E:2980), gold is record 1 ($2C53), storyline is record 4's first byte ($7F:0000). 'era' and 'chapter' additionally grade the two ROM string lookups the load screen shows -- the per-location nibble table $FF:D296 -> $FF:D396 (C2/D3AD) and the storyline threshold walk $FF:D024 -> $FF:D03E (C2/D266) -- against the strings the ORACLE draws for this same save. Slots 1/2 EMPTY grades the FF/F9C4 gate's signature arm. The chapter string carries its LEADING SPACES because the ROM does not centre it -- the pen starts at the block's left edge and those spaces are what position it (measured on the oracle's own rendered tiles), so the table holds the string verbatim. | 2026-10-10 re-pinned on the recipe-made fixture (name_saved): gold 1105 -> 1035, every other field unchanged. The recipe's game carries 1035 G: the oracle's own $2C53 when it saved (build/recipes/name_saved.state) and the battery's record 1; the cartridge's Load screen with this battery equals the port's pixel for pixel (python tools/boot_loader_cmp.py saves/ct_real_save.srm: 57344 / 57344), era and chapter strings included. ==== MUTATIONS [1], [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_load.c; the same edit.",
       "env": {
         "CT_NOPACE": "1",
         "SDL_AUDIODRIVER": "dummy"
@@ -499,37 +499,37 @@
           "why": "$0283/$0285 are in NO save record -- the resume position is DERIVED from record 3's arrival tile $0102/$0103. Zeroing one axis moves mover(232,336), which is the oracle's own post-load position."
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_load.c",
           "find": "    x = up ? ((x + 3) & 3) : ((x + 1) & 3);            // E753-E755: DEX on Up, INX INX DEX otherwise",
           "replace": "    x = up ? ((x + 1) & 3) : ((x + 3) & 3);  /* MUT */",
           "why": "C2/E743 steps MINUS ONE on an UP press (E751 BNE skips the INX INX) and PLUS ONE otherwise. With one save on the cart the valid rows are {slot 0, New Game}, and the wrong sign makes Up-from-New-Game and Down-from-slot-0 both dead ends -- the cursor can leave the save row and never come back. Measured on the oracle: 0-Up->3, 3-Up->0, 0-Down->3, 3-Down->0, a toggle in BOTH directions."
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_load.c",
           "find": "    int ml = (py + v) & 0x1FF;                         // 32x64 map = 512 lines, second screen at +32 rows",
           "replace": "    int ml = py & 0x1FF;  /* MUT */",
           "why": "this screen is NOT a flat tilemap -- BG2VOFS ($2110) is HDMA-d in three bands and the map line a scanline shows is (y + vofs) & 0x1FF, which is what draws FOUR bars out of three button blocks. Dropping the scroll replays it flat: three bars, no New Game row, the bottom windows 16 px high, and the hand on the wrong bar. The composed-frame hash is the only thing that catches it."
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_load.c",
           "find": "          if (dim) { c0 >>= 1; c1 >>= 1; c2 >>= 1; }",
           "replace": "          if (dim) { c0 = c0 > 31 ? 31 : c0; c1 = c1 > 31 ? 31 : c1; c2 = c2 > 31 ? 31 : c2; c0 >>= 1; c1 >>= 1; c2 >>= 1; }  /* MUT */",
           "why": "the ORDER of the colour math: --hdma shows the non-cursor rows run `math=07 half=1`, and the halve is part of the SAME ALU pass -- the sum is clamped at ZERO, halved, and only then capped at 31. Capping at 31 first (the obvious reading) is measurably too dark: on the top line of each dimmed row the oracle reads (156,156,148) where that order gives 123. With it the chrome is byte-exact on every band; without it three of the four rows are wrong."
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_load.c",
           "find": "      mBlit16(fb, ctLoaderIcon[id & 7], 120, y);                     // BG1 cols 15-16",
           "replace": "      mBlit16(fb, ctLoaderIcon[0], 120, y);  /* MUT */",
           "why": "the face icons are PER CHARACTER: four 4bpp tiles at $FF:E55C + charId * 0x80 with a sixteen-colour palette of their own at $FF:CC84 + charId * 0x20 (the three party rows' cells carry CGRAM rows 4/5/6). Pinning them all to Crono's draws three Cronos."
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_load.c",
           "find": "    int y = 49 + i * 32;",
           "replace": "    int y = 48 + i * 32;  /* MUT */",
           "why": "BG3 rows 3/7/11 inverted through band 2 are (24 - 487) & 0x1FF = 49, not 48 -- the modulo, not the subtraction. One pixel high on every slot row, and it is what stood between 1.94% and 0.00%."
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_load.c",
           "find": "  h->vwfDraw(fb, s, x0, y, ctLoaderVwfTone);",
           "replace": "  mText(h, fb, s, x0, y);  /* MUT */",
           "why": "the slot descriptions and the era are the DIALOGUE VWF (measured: the tiles the ROM renders them into are the same glyphs and the same advances as CT_ASSET_FONT), drawn VERBATIM at the block's left edge -- the ROM string's own leading spaces position it. Drawing them in the 8x8 menu font is what they looked like before."
@@ -541,7 +541,7 @@
           "why": "C2/8320 runs C2/83CA -- `LDA #FE`, minus two on the brightness nibble per pass -- BEFORE 2832F forces the blank, so the load screen is still up, dimming, for eight frames. Cutting straight to the reboot shows the scene underneath the shell instead: location 0's black map with the lead PC on it, a sprite the ROM never draws here. Measured on the oracle: brightness ~5, ~3, ~1, 0 on consecutive frames after the press."
         }
       ],
-      "notes": "CONTINUE A SAVED GAME, end to end, on a cart carrying a save the ROM itself made. The scan's OTHER arm ($7F0061=2) is what makes scene 0 reach its second `C8 41` (0x00CE) and the mode-0 shell actually DRAW screen $0E; '1 slot(s), cursor row 0' grades the FF/F9C4 occupancy scan plus C2/E7CF's default row ($30:7FE0). A on the row runs FF/FAA3 and the C2/8320 reboot re-enters at the LOADED $0100. ** mover(232,336) is the ORACLE's own post-load position **: the ROM's live $0283/$0285 after IT loads this same slot read 232/336, and those bytes are in NO save record -- they are derived from the arrival tile $0102/$0103 = (29,42)*8 at overworld entry. So this line grades the resume against the cartridge, not our arithmetic against itself. ⚠ The walkscript presses START at frame 90, not 40: $7E:5B99, the overlay task that reads the button, is not installed until the title sequence's 50th frame, and the ROM IGNORES the button before that (measured -- a press at boot 150 leaves $7F0060 and $0070 at zero for the next 120 frames). The 50 extra frames and the 16 of $7E:34C2's fade-out are why every later token moved with it; the SPACING between the cursor presses is unchanged, and it has to be (at 20-frame gaps the d-pad's own repeat is what the loader sees).\n\nRE-TIMED (+43) when the title's SETUP HOLD landed. $7E:5978 keeps working for 43 frames after it loads the song, with the NMI still disabled and the screen black, so the port now holds too -- which pushed every machine frame 43 later in the boot. The START press has to stay on the far side of MACHINE frame 48, which is where $7E:5B99 enters the task list (measured: `--monitor 7E0920:12 --from build/_ti/f140.state --diff` shows it appear at f48); at frame 90 it would now land at machine frame ~22 and the ROM would ignore it, which is the SECOND time this exact trap has bitten these checks. The cursor-press SPACING is unchanged.\n2026-09-25: the load list is the menu shell's screen $0E (C0/0CC7's fade, C2/8000 mode 0, P = S0 + 1), live from f236 -- the drive's presses moved 50 frames on; the fade-out line is the shell's close (C2/8320 -> C2/83CA) counted on the list. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/attract.json): PASS as is -- passes unchanged under the switches (the triage's CONTENT flag came from pin lines that are a subset of the expect lines; every expect line is printed under the rule on the final binary). The loader screen, its cursor and the load of slot 0 into loc 1F1 are unchanged. | 2026-10-10 re-pinned on the recipe-made fixture (name_saved): the row-0 picture's hash E22C51EE -> 30ECB0BF (the slot's gold, time and party are the recipe's game); row 3, the load, the reboot and mover(232,336) unchanged. Re-validated: the cartridge booted with this battery (CT_ORACLE_SRAM, Start x3) draws the same Load screen as the port, 57344 / 57344 (python tools/boot_loader_cmp.py saves/ct_real_save.srm). | RE-PINNED 2026-10-22 (the power-on, disasm/notes/boot_loader.md sec. 10 and field_load_cost.md sec. 12): --boot and a cold --scene 433 start at the reset now -- the SPC in its boot ROM, C0/0053's driver upload on the loader clock, the cartridge's 33 black frames before loc 0, the title's opening priced (74 frames), the overlay's END in its own frame; --scene 433 numbers the power-on run from frame 91 (ATTRACT_FRAME0). UNVERIFIED HERE (its saves are not in this checkout): the Start press moves to the power-on's title (n:133 -> n:198) and every port frame after it +65 (the tools' port offsets with it); to be confirmed on a machine with the inputs. ==== MUTATION [2] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_main.h; its find is there verbatim, the same edit."
+      "notes": "CONTINUE A SAVED GAME, end to end, on a cart carrying a save the ROM itself made. The scan's OTHER arm ($7F0061=2) is what makes scene 0 reach its second `C8 41` (0x00CE) and the mode-0 shell actually DRAW screen $0E; '1 slot(s), cursor row 0' grades the FF/F9C4 occupancy scan plus C2/E7CF's default row ($30:7FE0). A on the row runs FF/FAA3 and the C2/8320 reboot re-enters at the LOADED $0100. ** mover(232,336) is the ORACLE's own post-load position **: the ROM's live $0283/$0285 after IT loads this same slot read 232/336, and those bytes are in NO save record -- they are derived from the arrival tile $0102/$0103 = (29,42)*8 at overworld entry. So this line grades the resume against the cartridge, not our arithmetic against itself. ⚠ The walkscript presses START at frame 90, not 40: $7E:5B99, the overlay task that reads the button, is not installed until the title sequence's 50th frame, and the ROM IGNORES the button before that (measured -- a press at boot 150 leaves $7F0060 and $0070 at zero for the next 120 frames). The 50 extra frames and the 16 of $7E:34C2's fade-out are why every later token moved with it; the SPACING between the cursor presses is unchanged, and it has to be (at 20-frame gaps the d-pad's own repeat is what the loader sees).\n\nRE-TIMED (+43) when the title's SETUP HOLD landed. $7E:5978 keeps working for 43 frames after it loads the song, with the NMI still disabled and the screen black, so the port now holds too -- which pushed every machine frame 43 later in the boot. The START press has to stay on the far side of MACHINE frame 48, which is where $7E:5B99 enters the task list (measured: `--monitor 7E0920:12 --from build/_ti/f140.state --diff` shows it appear at f48); at frame 90 it would now land at machine frame ~22 and the ROM would ignore it, which is the SECOND time this exact trap has bitten these checks. The cursor-press SPACING is unchanged.\n2026-09-25: the load list is the menu shell's screen $0E (C0/0CC7's fade, C2/8000 mode 0, P = S0 + 1), live from f236 -- the drive's presses moved 50 frames on; the fade-out line is the shell's close (C2/8320 -> C2/83CA) counted on the list. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/attract.json): PASS as is -- passes unchanged under the switches (the triage's CONTENT flag came from pin lines that are a subset of the expect lines; every expect line is printed under the rule on the final binary). The loader screen, its cursor and the load of slot 0 into loc 1F1 are unchanged. | 2026-10-10 re-pinned on the recipe-made fixture (name_saved): the row-0 picture's hash E22C51EE -> 30ECB0BF (the slot's gold, time and party are the recipe's game); row 3, the load, the reboot and mover(232,336) unchanged. Re-validated: the cartridge booted with this battery (CT_ORACLE_SRAM, Start x3) draws the same Load screen as the port, 57344 / 57344 (python tools/boot_loader_cmp.py saves/ct_real_save.srm). | RE-PINNED 2026-10-22 (the power-on, disasm/notes/boot_loader.md sec. 10 and field_load_cost.md sec. 12): --boot and a cold --scene 433 start at the reset now -- the SPC in its boot ROM, C0/0053's driver upload on the loader clock, the cartridge's 33 black frames before loc 0, the title's opening priced (74 frames), the overlay's END in its own frame; --scene 433 numbers the power-on run from frame 91 (ATTRACT_FRAME0). UNVERIFIED HERE (its saves are not in this checkout): the Start press moves to the power-on's title (n:133 -> n:198) and every port frame after it +65 (the tools' port offsets with it); to be confirmed on a machine with the inputs. ==== MUTATION [2] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_main.h; its find is there verbatim, the same edit. ==== MUTATIONS [2], [3], [4], [5], [6], [7] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_load.c; the same edit."
     },
     {
       "name": "boot-natural-new-game-row",
@@ -22913,34 +22913,34 @@
       "tier": "quick",
       "timeout_s": 120,
       "note_pass": "the fair merchant's shop ($10) buys a Karate Gi for 300 G and sells it back for 150 G with the cartridge's windows, bag and gold, and the script resumes when it closes",
-      "notes": "USER REQUEST 2026-09-24 (translated from Portuguese): 'implement the shops'. Event op 0xC8 $80-$BF (C0/3757's $0117/$0118 bit6 handshake, C0/0D09: mode 2, X = operand & $3F) opens menu screen $0C, whose substates C2/D519 = D52B build / D546 Buy-Sell / D58B buy list / D645 sell list / D690 sell qty / D618 buy qty are ported (menu.c CtMenuShop*; the equip sub-mode 6-8 is not). Dossier disasm/notes/shop_screen.md. THE ORACLE, saves/field_re/shop90_lake.state (loc 5, Crono under obj16 = `C8 90`, 400 G, bag D6 Pendant), bs_a = A f10 / A f100 Buy / A f142 Karate Gi / A f184 confirm / B f220 / Right f250 / A f280 Sell / A f320 / A f360 / B f400 / B f430 (shop_screen.md 10): the buy window $04CA = 02 (max 1 = 400/300) $1044 = 012C at f143; the commit f185 gold 640000 (C2:FDD3) and $2400/$2500 = D6 5C / 01 01 (C2:87BD / 87D0); the sell window $1044 = 0096; the commit f361 gold FA0000 (C2:FDAF), bag D6 00 / 01 00 (C2:87F3); both commits ship $55 (CPUTRACE C2/D633 -> EB03) and the tail's blip is throttled. The port's frames here are its own drive's: its shell opens the shop 22 frames sooner (the menu shell's black + C2/83B2 fade-in are not modelled, shared with the X menu) and it reads a menu press on the press frame -- tools/shop_screen_cmp.py states the alignment and grades the pictures (shop-screens-vs-oracle). RE-ANCHORED 2026-09-24 (the menu shell's canonical open/close, disasm/notes/menu_shell_timing.md): the shop's switch is the frame after the 15th DEC (C0/0CCE starts the frame after the op), then 16 black init frames and C2/DACA's 4 (logical oracle) before the screen reads input -- the drive moved by +22 and these lines' frames with it; the RAM, the windows and the sounds are unchanged. The close now runs C2/83CA's 8-frame fade-out and the field's reload before the script resumes. 2026-09-25: the close lands at f557 (was f555): the reload after the shop is priced cycle for cycle now (src/field_cost.c) -- 37 black frames, the cartridge's (menu-shell-open-close-vs-logical-oracle shop-close f428-f499). ==== MUTATION [3] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now.",
+      "notes": "USER REQUEST 2026-09-24 (translated from Portuguese): 'implement the shops'. Event op 0xC8 $80-$BF (C0/3757's $0117/$0118 bit6 handshake, C0/0D09: mode 2, X = operand & $3F) opens menu screen $0C, whose substates C2/D519 = D52B build / D546 Buy-Sell / D58B buy list / D645 sell list / D690 sell qty / D618 buy qty are ported (menu.c CtMenuShop*; the equip sub-mode 6-8 is not). Dossier disasm/notes/shop_screen.md. THE ORACLE, saves/field_re/shop90_lake.state (loc 5, Crono under obj16 = `C8 90`, 400 G, bag D6 Pendant), bs_a = A f10 / A f100 Buy / A f142 Karate Gi / A f184 confirm / B f220 / Right f250 / A f280 Sell / A f320 / A f360 / B f400 / B f430 (shop_screen.md 10): the buy window $04CA = 02 (max 1 = 400/300) $1044 = 012C at f143; the commit f185 gold 640000 (C2:FDD3) and $2400/$2500 = D6 5C / 01 01 (C2:87BD / 87D0); the sell window $1044 = 0096; the commit f361 gold FA0000 (C2:FDAF), bag D6 00 / 01 00 (C2:87F3); both commits ship $55 (CPUTRACE C2/D633 -> EB03) and the tail's blip is throttled. The port's frames here are its own drive's: its shell opens the shop 22 frames sooner (the menu shell's black + C2/83B2 fade-in are not modelled, shared with the X menu) and it reads a menu press on the press frame -- tools/shop_screen_cmp.py states the alignment and grades the pictures (shop-screens-vs-oracle). RE-ANCHORED 2026-09-24 (the menu shell's canonical open/close, disasm/notes/menu_shell_timing.md): the shop's switch is the frame after the 15th DEC (C0/0CCE starts the frame after the op), then 16 black init frames and C2/DACA's 4 (logical oracle) before the screen reads input -- the drive moved by +22 and these lines' frames with it; the RAM, the windows and the sounds are unchanged. The close now runs C2/83CA's 8-frame fade-out and the field's reload before the script resumes. 2026-09-25: the close lands at f557 (was f555): the reload after the shop is priced cycle for cycle now (src/field_cost.c) -- 37 black frames, the cartridge's (menu-shell-open-close-vs-logical-oracle shop-close f428-f499). ==== MUTATION [3] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATIONS [0], [1], [2], [3], [4] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_shop.c; the same edit.",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  uint32_t r = (q >> 8) & 0xFFFF;",
           "replace": "  uint32_t r = (q >> 7) & 0xFFFF;   // MUT: the multiplier read as x/128",
           "why": "C2/DB9F's /256 lost: the Karate Gi costs 600, the window's total says so and the buy is refused (400 G)"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  return ((p >> 1) + (p & 1)) & 0xFFFF;",
           "replace": "  return p & 0xFFFF;   // MUT: sell at the full price",
           "why": "C2/DF51's halving lost: the sell window totals 300 and the gold ends at 400"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "            if ((int)qt < s->curMax1) s->curMax1 = (int)qt;                      // 2D5BE CMP / BCS",
           "replace": "            (void)qt;   // MUT: the gold does not bound the quantity",
           "why": "C2/D5BE's affordability clamp lost: max1 = 99 on 400 G"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "          CtMenuInvAdd(mem, s->curId, s->qty);                                   // C2/8791 (the \"full\" return is ignored)",
           "replace": "          (void)0;   // MUT: the purchase adds nothing to the bag",
           "why": "C2/8791 skipped: the bag stays D6 / 01 after paying"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "          mShopGoldSub(mem, s->total);                                           // C2/FDBB",
           "replace": "          (void)0;   // MUT: the purchase is free",
           "why": "C2/FDBB skipped: the gold stays 190"
@@ -22984,16 +22984,16 @@
       "tier": "full",
       "timeout_s": 900,
       "note_pass": "the shop screen is the cartridge's, whole frame, at ten moments of a buy and a sell (and shop $11's description): chrome, the band-scrolled BG1 text, the quantity window, the hand, the blinking arrow and the animating party",
-      "notes": "The shop's picture, graded whole-frame against the oracle (tools/shop_screen_cmp.py; its docstring states the measured alignment: the port opens the shop 22 frames sooner, the peek picture lags one frame, a menu press is read one frame later on the cartridge). What it took, all measured: BG2 = one captured tilemap (identical on every state, menu_shop.h) under the window list FF/BC53 (C2:F376 copies it to $9D99); BG1 = the ROM's $2E00 buffer written at the ROM's own addresses from the ROM's own strings ($FF:C457 $33-$3C) and composed per scanline -- 12-line HDMA bands with +4 scroll steps, mode 2 offset-per-tile columns 2-12 (C2/DB49, 61FF) and 14-29 under the quantity window (C2/DF8C, 216F; entry e applies to column e+1), H scroll 252 from line 193, and the priority bit (OBJ prio 2 sits between BG1 prio 0 and 1); the narrow panel digits (tiles 0x100-0x187, captured) coloured 0/2/7 by C2/DE62; the description is PROPORTIONAL (C2/FA49 -> BG3 tiles 0x101.., the load screen's VWF); the menu sprite machine shows a new pose one frame after it sets it and takes at most one new pose per frame (the $0D73/$0D75 budget); $7A00 is zeroed for ids BC-F1 (C2/9906), so a consumable animates no one; and the OBJ mid grey of the hand and the arrow is 107,99,99, not the baked 106,98,98. RE-ALIGNED 2026-09-24: the port now runs the menu shell's canonical open (menu_shell_timing.md), i.e. the LOGICAL oracle's clock; against the real-time oracle this tool peeks it is one frame earlier (the lag frame inside C2/DACA), so OPEN = 1 and a press lands on the same frame on both sides. All eleven moments stay at 0 px. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (menu.c:6303, shopHdma (the shop's HDMA scroll tables $FF:B8A4.. ): h->rom[] became CtRomByte; the 2-byte value read +1 as before). ==== MUTATION [2].1 RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now.",
+      "notes": "The shop's picture, graded whole-frame against the oracle (tools/shop_screen_cmp.py; its docstring states the measured alignment: the port opens the shop 22 frames sooner, the peek picture lags one frame, a menu press is read one frame later on the cartridge). What it took, all measured: BG2 = one captured tilemap (identical on every state, menu_shop.h) under the window list FF/BC53 (C2:F376 copies it to $9D99); BG1 = the ROM's $2E00 buffer written at the ROM's own addresses from the ROM's own strings ($FF:C457 $33-$3C) and composed per scanline -- 12-line HDMA bands with +4 scroll steps, mode 2 offset-per-tile columns 2-12 (C2/DB49, 61FF) and 14-29 under the quantity window (C2/DF8C, 216F; entry e applies to column e+1), H scroll 252 from line 193, and the priority bit (OBJ prio 2 sits between BG1 prio 0 and 1); the narrow panel digits (tiles 0x100-0x187, captured) coloured 0/2/7 by C2/DE62; the description is PROPORTIONAL (C2/FA49 -> BG3 tiles 0x101.., the load screen's VWF); the menu sprite machine shows a new pose one frame after it sets it and takes at most one new pose per frame (the $0D73/$0D75 budget); $7A00 is zeroed for ids BC-F1 (C2/9906), so a consumable animates no one; and the OBJ mid grey of the hand and the arrow is 107,99,99, not the baked 106,98,98. RE-ALIGNED 2026-09-24: the port now runs the menu shell's canonical open (menu_shell_timing.md), i.e. the LOGICAL oracle's clock; against the real-time oracle this tool peeks it is one frame earlier (the lag frame inside C2/DACA), so OPEN = 1 and a press lands on the same frame on both sides. All eleven moments stay at 0 px. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (menu.c:6303, shopHdma (the shop's HDMA scroll tables $FF:B8A4.. ): h->rom[] became CtRomByte; the 2-byte value read +1 as before). ==== MUTATION [2].1 RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATIONS [0], [1], [4], [5], [6] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_shop.c; the same edit.",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "    v = (bytes == 2) ? (CtRomByte(h->rom, 0x400000L, (long)(a + 1)) | (CtRomByte(h->rom, 0x400000L, (long)(a + 2)) << 8)) : CtRomByte(h->rom, 0x400000L, (long)(a + 1));",
           "replace": "    v = (bytes == 2) ? ((CtRomByte(h->rom, 0x400000L, (long)(a + 1)) | (CtRomByte(h->rom, 0x400000L, (long)(a + 2)) << 8)) + 1) : CtRomByte(h->rom, 0x400000L, (long)(a + 1));   // MUT",
           "why": "every scroll band read one line off: all the band-scrolled text (label, gold, list rows, panel) moves a line"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "    if (qtyOpen && e >= 13 && e <= 28) return 0x16F;",
           "replace": "    if (qtyOpen && e >= 13 && e <= 27) return 0x16F;   // MUT: C2/DF8C's MVN one word short",
           "why": "column 29 keeps the list's last price digit beside the quantity window"
@@ -23020,19 +23020,19 @@
           "why": "Marle takes anim 0x0B on the same frame as Crono instead of one later, so her pose 62 shows at f181 (oracle: logic f180 + the tile lag = f182) -- the buy-list-marle moment"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  if ((id & 0xFF) >= 0xBC) return 0;                                             // C2/9906 STZ $7ABC + a 0x34-byte",
           "replace": "  (void)0;   // MUT: consumables keep the next record's byte as a mask",
           "why": "Crono cheers over a Tonic (anim 0x0B) where the cartridge stands still"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "      if (h->vwfDraw) h->vwfDraw(fb, desc, SHOP_DESC_X, SHOP_DESC_Y, ctLoaderVwfTone);   // C2/FA49 is a VWF render",
           "replace": "      if (0) h->vwfDraw(fb, desc, SHOP_DESC_X, SHOP_DESC_Y, ctLoaderVwfTone);   // MUT: the fixed-pitch font",
           "why": "the description drawn monospaced: 'Restores 50 HP' is the wrong width and the wrong glyphs"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  shopDrawBg1(h, fb, s, &b, qtyOpen, 1);\n",
           "replace": "  (void)0;   // MUT: BG1 prio 1 never drawn\n",
           "why": "every text cell vanishes"
@@ -23222,52 +23222,52 @@
       "tier": "full",
       "timeout_s": 900,
       "note_pass": "the shop's equip sub-mode (substates 6-8) is the cartridge's, every frame: the party row, the gear rows, the member switch, the candidate list, the live preview, the commit and the way back; the bag and the sheet after it are the cartridge's bytes",
-      "notes": "Task 4 of the 2026-09-24 queue (disasm/notes/shop_screen.md section 8, section 12). Up/Down on Buy/Sell ran nothing in the port. The ROM: C2/E017 (substate 6: $80 = Buy/Sell, the cursor on the party row, the label ' Equip   '), C2/E0A5 (A: the compares cleared, $71, the sheet copy C2/8820, C2:C309 = the stat labels string $03 + the node graph $FF:B6B0 + the stat numbers string $05, the gear rows C2/A6F0, a YIELD, then E0F1 = the gear highlight C2/A3ED + the candidates C2/8953 into BG3 C2/A569, $0D13 = $55 and $0D0B = 0, a forced blank description, C2/E072 = the other members' panel cells masked to palette|4 and their sprite palettes halved FF/F628), substate 7 (L/R C2/E108 = another member with a yield; A -> the list or a buzz on no candidates; B -> C2/D745 = the graph back from $9990, everyone undimmed, $0D13 = $2F, INC $0D0B), substate 8 (C2/9F05 the cursor, C2/E162 the preview every frame = the copy reloaded, the candidate patched in, C2/E18A = C2/916E, the seven stat rows compared 00/08/1C through C2/E1DC, the member's panel cells C2/DE21, string $05, the description), the commit C2/D792 (the old piece to the bag, the new one out, SFX B5, C2/9137, the gear rows) and C2/D7BB, and C2/D6E6 back to Buy/Sell (C2/F5A7: every sprite palette back AND the weapon colours 13-15 from $D1 via C2/F5ED; the panel cells' priority cleared). THE PICTURE is three mechanisms the port did not have: $0D13 is the NMI's HDMA enable mask (C2/8442), so the equip mode swaps the scroll tables to channels 4/6 (BG1 V $FF:B9CA, BG3 V $FF:B9F0 -- the shop now reads all its bands from the ROM tables C2:C213 installs); BG2 V = $0D0A | $0D0B << 8 (C2/85D6 copies $0D04-$0D0F to the six scroll registers), so $0D0B = 00 shows the second window layout C2:C213 drew into BG2 map rows 32-59 (captured beside the first, menu_shop.h); and a buffer write reaches the screen only through a C2/8385 record (FBE3 rows 2-26, FBF1 rows 24-47, FC1B BG3), so the commit's redraw (no record) shows one frame late and the member switch's palettes one frame before its text. The DESCRIPTION types in: C2/FA49's task runs C2/0009 once per frame, one DECODED character each ('Power +6' = 6 codes, 8 frames), from the frame F2F3 is called, with F2F3's cache $0D77/$0D78 -- shared by the buy and sell lists too. The drive (fair merchant, a Power Ring and a Third Eye poked into the bag): Down, Right, Left, A, R, L, Up, A, Down, Up, A (commit), Down, B, B, A (buy list), B, B (close); thumbnails of every frame on both sides (PEEK_THUMBS / CT_SHOTS_THUMBS), port P = oracle thumbnail P+2, a press on the port one frame after the oracle's (the menu reads it a frame after the latch). The nine frames listed after the mode are the MENU SPRITE MACHINE's pose changes (the frame a new pose's OAM meets the old tiles) -- they differ the same way in a plain buy-list visit and are pinned here as that open item, not as this mode. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot).",
+      "notes": "Task 4 of the 2026-09-24 queue (disasm/notes/shop_screen.md section 8, section 12). Up/Down on Buy/Sell ran nothing in the port. The ROM: C2/E017 (substate 6: $80 = Buy/Sell, the cursor on the party row, the label ' Equip   '), C2/E0A5 (A: the compares cleared, $71, the sheet copy C2/8820, C2:C309 = the stat labels string $03 + the node graph $FF:B6B0 + the stat numbers string $05, the gear rows C2/A6F0, a YIELD, then E0F1 = the gear highlight C2/A3ED + the candidates C2/8953 into BG3 C2/A569, $0D13 = $55 and $0D0B = 0, a forced blank description, C2/E072 = the other members' panel cells masked to palette|4 and their sprite palettes halved FF/F628), substate 7 (L/R C2/E108 = another member with a yield; A -> the list or a buzz on no candidates; B -> C2/D745 = the graph back from $9990, everyone undimmed, $0D13 = $2F, INC $0D0B), substate 8 (C2/9F05 the cursor, C2/E162 the preview every frame = the copy reloaded, the candidate patched in, C2/E18A = C2/916E, the seven stat rows compared 00/08/1C through C2/E1DC, the member's panel cells C2/DE21, string $05, the description), the commit C2/D792 (the old piece to the bag, the new one out, SFX B5, C2/9137, the gear rows) and C2/D7BB, and C2/D6E6 back to Buy/Sell (C2/F5A7: every sprite palette back AND the weapon colours 13-15 from $D1 via C2/F5ED; the panel cells' priority cleared). THE PICTURE is three mechanisms the port did not have: $0D13 is the NMI's HDMA enable mask (C2/8442), so the equip mode swaps the scroll tables to channels 4/6 (BG1 V $FF:B9CA, BG3 V $FF:B9F0 -- the shop now reads all its bands from the ROM tables C2:C213 installs); BG2 V = $0D0A | $0D0B << 8 (C2/85D6 copies $0D04-$0D0F to the six scroll registers), so $0D0B = 00 shows the second window layout C2:C213 drew into BG2 map rows 32-59 (captured beside the first, menu_shop.h); and a buffer write reaches the screen only through a C2/8385 record (FBE3 rows 2-26, FBF1 rows 24-47, FC1B BG3), so the commit's redraw (no record) shows one frame late and the member switch's palettes one frame before its text. The DESCRIPTION types in: C2/FA49's task runs C2/0009 once per frame, one DECODED character each ('Power +6' = 6 codes, 8 frames), from the frame F2F3 is called, with F2F3's cache $0D77/$0D78 -- shared by the buy and sell lists too. The drive (fair merchant, a Power Ring and a Third Eye poked into the bag): Down, Right, Left, A, R, L, Up, A, Down, Up, A (commit), Down, B, B, A (buy list), B, B (close); thumbnails of every frame on both sides (PEEK_THUMBS / CT_SHOTS_THUMBS), port P = oracle thumbnail P+2, a press on the port one frame after the oracle's (the menu reads it a frame after the latch). The nine frames listed after the mode are the MENU SPRITE MACHINE's pose changes (the frame a new pose's OAM meets the old tiles) -- they differ the same way in a plain buy-list visit and are pinned here as that open item, not as this mode. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). ==== MUTATIONS [0], [1], [2], [3], [4], [5], [6], [7] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_shop.c; the same edit.",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  s->d0b = 0;                                                                    // STZ $0D0B: BG2 V 255",
           "replace": "  s->d0b = 0xFF;   // MUT: the shop's own windows stay",
           "why": "BG2 V stays -1: the equip mode shows the Buy/Sell window layout"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  s->equipHdma = 1;                                                              // $0D13 = 55",
           "replace": "  s->equipHdma = 0;   // MUT: $0D13 stays 2F",
           "why": "the scroll tables stay on channels 1/3/5: no gear rows, no list"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  mShopDimParty(s, s->member, 0x10);                                             // C2/E072, $02 = 1004\n  s->sub = 7;",
           "replace": "  mShopDimParty(s, s->member, 0x00);   // MUT: nobody dimmed\n  s->sub = 7;",
           "why": "the other members keep their palettes and bright panel cells"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  if (s->descN < n) s->descN++;                                                  // one C2/0009 step",
           "replace": "  if (s->descN < n) s->descN = n;   // MUT: the whole line at once",
           "why": "the description appears whole instead of one character per frame"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  s->sub = 7; s->cell = s->slot;\n}",
           "replace": "  s->sub = 7; s->cell = s->slot; s->upQ |= SHOP_UP_FBF1;   // MUT: the redraw uploaded at once\n}",
           "why": "the commit's gear/stat redraw shows on its own frame instead of the next"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  s->wpnOn = 1;\n",
           "replace": "  s->wpnOn = 0;   // MUT: no weapon colours\n",
           "why": "after the mode the party's weapon pixels stay black (C2/F5ED not modelled)"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  s->slot = s->cell & 3; mShopGearHi(s);                                         // C2/E150\n  return 1;",
           "replace": "  s->slot = s->cell & 3; mShopGearHi(s); s->upQ |= SHOP_UP_FBF1;   // MUT\n  return 1;",
           "why": "the member switch's text shows with its palettes instead of a frame later"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  CtMenuInvAdd(mem, sh[s->sheetOff], 1);                                         // 2D79F JSR C2/8791",
           "replace": "  (void)0;   // MUT: the old piece is not returned",
           "why": "the Bandana never goes back to the bag"
@@ -39509,37 +39509,37 @@
       "note_pass": "a 16-item buy list (shop $09) on the cartridge's frames: C2/8BB8's arrows on C2/DC7B's seeds (2AF0, 5400 over the count) with the backdrop black past the chrome, C2/D82B's one-row slide over BG1's bands (lines 48-143, the incoming row in slot 8), and the L/R page whose rows show a frame late (C2/D7E7's yield: the upload is the next frame's C2/D7F1)",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  memset(fb, 0, (size_t)MW * MH * 3);\n",
           "replace": "  (void)0;   // MUT\n",
           "why": "no backdrop: the arrow's pixels past the chrome stay on its off frames"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "          s->sbTask = 1; mem[0x0D9A] = 0;                                        // 2DCB3 JSR C2/8B93\n",
           "replace": "          (void)0;   // MUT\n",
           "why": "the buy list spawns no scrollbar"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  if (s->slideO && !s->equipHdma && L - 1 >= 48 && L - 1 < 144) {\n",
           "replace": "  if (0) {   // MUT\n",
           "why": "the bands never move: the buffer's old rows shown still through the slide"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "                                     s->resume = 3; return; }                    // C2/DD02's rows, then C2/D7E7's yield:\n",
           "replace": "                                     mShopRowUpdate(s, mem, rom, romLen, o, sell); return; }   // MUT\n",
           "why": "no yield after a page: the description, the box and the poses a frame early"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "      int x = r + (sdir ? (showSell ? s->sellScroll : s->buyScroll) : (showSell ? s->shownSellScroll : s->shownBuyScroll)) - sdir;\n",
           "replace": "      int x = r + (showSell ? s->sellScroll : s->buyScroll) - sdir;   // MUT\n",
           "why": "the rows from the live scroll: a page's new rows on its own frame"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drive shopscroll: saves/field_re/shop90_lake.state (the oracle, $7F:2866 poked to 89: shop $09) / shop90.lakewram with CT_SHOPNO=09 (the port, menu_audit_cmp.PORT_ENV); the talk as a field A (not shifted), Buy, Down x10 (three slides), Up x10, L, R, B, B. Graded from f150 (the field before the talk differs a little, which shop_screen_cmp.py does not grade either). MEASURED with ct.exe --hdma: channel 1 ($210E) holds 48 lines at 0CF, then eight bands of 12 at 1F3 + 4k; mid-slide 9 lines at 1F6 .. 3 at 016 before line 144 (disasm/notes/shop_screen.md section 14). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot)."
+      "notes": "tools/menu_audit_cmp.py drive shopscroll: saves/field_re/shop90_lake.state (the oracle, $7F:2866 poked to 89: shop $09) / shop90.lakewram with CT_SHOPNO=09 (the port, menu_audit_cmp.PORT_ENV); the talk as a field A (not shifted), Buy, Down x10 (three slides), Up x10, L, R, B, B. Graded from f150 (the field before the talk differs a little, which shop_screen_cmp.py does not grade either). MEASURED with ct.exe --hdma: channel 1 ($210E) holds 48 lines at 0CF, then eight bands of 12 at 1F3 + 4k; mid-slide 9 lines at 1F6 .. 3 at 016 before line 144 (disasm/notes/shop_screen.md section 14). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). ==== MUTATIONS [0], [1], [2], [3], [4] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_shop.c; the same edit."
     },
     {
       "name": "menu-shop-sell-list-scrollbar-slide-page-vs-oracle",
@@ -39568,13 +39568,13 @@
       "note_pass": "a 15-item sell list on the cartridge's frames: the scrollbar on C2/DE98's seeds and C2/DECC's window, C2/D90E's one-row slide both ways, the L/R page",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  mem[0x0DDB] = 0; CtMenuListWindow(mem, 8, s->nSell, 0x5400);                 // 2DF10 JSR C2/DD40\n",
           "replace": "  mem[0x0DDB] = 0; CtMenuListWindow(mem, 8, s->nSell, 0x4400);   // MUT\n",
           "why": "the sell list's scrollbar step from the wrong dividend"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drive shopsell: weapons 02-0F poked into bag slots 1-14 of shop $10's seeds; the talk, Right (Sell), A, Down x10, Up x10, L, R, B, B. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot)."
+      "notes": "tools/menu_audit_cmp.py drive shopsell: weapons 02-0F poked into bag slots 1-14 of shop $10's seeds; the talk, Right (Sell), A, Down x10, Up x10, L, R, B, B. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_shop.c; the same edit."
     },
     {
       "name": "menu-equip-whole-roster-member-select-vs-oracle",
@@ -39876,31 +39876,31 @@
       "note_pass": "the shop's equip sub-mode with a twelve-sword list on the cartridge's frames: C2/E0F1's scrollbar (2A68, C2/A463's window in quarter rows), C2/9F05's one-row slide over BG3's bands (lines 48-143, the incoming row in slot 8), the L/R page, and C2/D745's kill of the task on the way back to the party row",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "    s->sbTask = 1; mem[0x0D9A] = 0;                                              //   (C2/8B93)\n",
           "replace": "    (void)0;   // MUT\n",
           "why": "no C2/A463 spawn: the equip list's scrollbar missing"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "  if (mem && !(mem[0x0D18] & 0x80)) {                                            // 29F90: the loop, its first step\n",
           "replace": "  if (0) {   // MUT\n",
           "why": "no slide: the list jumps a row"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "    if (s->eqSlideO && s->equipHdma && y >= 48 && y < 144) {                    // C2/EB1F's table over the list's\n",
           "replace": "    if (0) {   // MUT\n",
           "why": "the bands never move: the old window shown still through the slide"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "        s->sbTask = 0;                                                           // 2D76D LDA #50 / JSR C2/8255: slots 4, 6\n",
           "replace": "        (void)0;   // MUT\n",
           "why": "the scrollbar left alive on the party row"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drive shopeqscroll: the fair merchant with swords 02-0D in bag slots 1-12; the talk, Down (the party row), A (Crono's gear rows), A (the weapon list), Down x10, Up x10, L, R, B x4. MEASURED with ct.exe --hdma: channel 6 ($2112) 48 lines at FFFF, eight bands of 12 from line 48 at 003 + 4k; mid-slide 9 at 006 .. 3 at 026 before 144 (disasm/notes/shop_screen.md section 15). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot)."
+      "notes": "tools/menu_audit_cmp.py drive shopeqscroll: the fair merchant with swords 02-0D in bag slots 1-12; the talk, Down (the party row), A (Crono's gear rows), A (the weapon list), Down x10, Up x10, L, R, B x4. MEASURED with ct.exe --hdma: channel 6 ($2112) 48 lines at FFFF, eight bands of 12 from line 48 at 003 + 4k; mid-slide 9 at 006 .. 3 at 026 before 144 (disasm/notes/shop_screen.md section 15). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). ==== MUTATIONS [0], [1], [2], [3] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_shop.c; the same edit."
     },
     {
       "name": "menu-naming-screen-vs-oracle",
@@ -61329,10 +61329,10 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a sale's close zeroes the shop scrollbar's blink bit $0D97 (C2/D6AD); the arrows blink in the cartridge's phase after it",
-      "notes": "THE SALE RESTARTS THE SCROLLBAR'S BLINK. The scrollbar task C2/8BB8 steps `$0D96` (`TRB #F8 / DEC / BPL`) and toggles `$0D97` bit 0 on each wrap; the arrows (OAM 30 / 31) show in its on phase. Its spawn C2/8B93 resets only `$0D9A`, so the phase carries the task's whole history -- except for one writer in bank C2: C2/D6AD `STZ $0D97`, in the sell quantity window's tail (C2/D690: A confirms through C2/87D5 / C2/FD97, B goes straight to it). The buy window's tail (C2/D618 -> C2/D638) has none. MEASURED on the rule's cartridge, playthrough leg 154 (the Black Omen's shop, Mid Ethers sold): the sale closes on f34565, `$0D97` 01 -> 00 with `$0D96` = 03; the port kept 01 and blinked the arrows in the opposite phase from there on (82 px at every lag, f35100: the up arrow by the list's last row). menu.c (the shop's sub-states 4 / 5). On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "notes": "THE SALE RESTARTS THE SCROLLBAR'S BLINK. The scrollbar task C2/8BB8 steps `$0D96` (`TRB #F8 / DEC / BPL`) and toggles `$0D97` bit 0 on each wrap; the arrows (OAM 30 / 31) show in its on phase. Its spawn C2/8B93 resets only `$0D9A`, so the phase carries the task's whole history -- except for one writer in bank C2: C2/D6AD `STZ $0D97`, in the sell quantity window's tail (C2/D690: A confirms through C2/87D5 / C2/FD97, B goes straight to it). The buy window's tail (C2/D618 -> C2/D638) has none. MEASURED on the rule's cartridge, playthrough leg 154 (the Black Omen's shop, Mid Ethers sold): the sale closes on f34565, `$0D97` 01 -> 00 with `$0D96` = 03; the port kept 01 and blinked the arrows in the opposite phase from there on (82 px at every lag, f35100: the up arrow by the list's last row). menu.c (the shop's sub-states 4 / 5). On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_shop.c; the same edit.",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_shop.c",
           "find": "      if (sell) mem[0x0D97] = 0;",
           "replace": "      ; /* MUT: the sale keeps the phase */",
           "why": "the sale's close leaves the blink bit as it was"
