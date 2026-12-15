@@ -161,6 +161,7 @@ macOS integration's interface).
 | `menu_load.c` | The load screen (menu mode 0, screen `$0E`): the slot rows, the faces and the cursor, moved out of `menu.c` unchanged. |
 | `menu_config.c` | The Config screen (menu screen 4) and its toggle machine, moved out of `menu.c` unchanged. |
 | `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu.c` unchanged. |
+| `menu_tech.c` | The Tech screen (menu screen 3): the tech lists, the MP-used line and the tabs' picture, moved out of `menu.c` unchanged. |
 | `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
 | `title_intro.c` | The title sequence as the overlay's own machine (the `$C3` script interpreter and its NMI hooks), not a recording. |
 | `title_intro_mods.c` | The title sequence's picture at the host's options (wider, sharper, frames between: `CtTitleIntroRenderEx`). A mod, outside the ROM mandate; compiled as part of `title_intro.c`, whose static compositor it draws with. |
