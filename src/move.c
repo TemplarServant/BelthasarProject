@@ -4010,6 +4010,161 @@ const CtVmOpInfo g_ctVmOps[CT_VM_NOPS] = {
   { 0x7A, 0x4D06, "movetick" },
 };
 
+static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int idx, int ip, int state);
+
+// The object loaders -- the PC loaders 0x80 (C0/421E, party-aware) and 0x57 / 0x5C / 0x62 / 0x68 / 0x6A / 0x6C / 0x6D (C0/41E4..
+// 4214, the char id hardwired), the NPC loaders 0x81 (C0/4476, ROM-direct) and 0x82 (C0/4590, allocated), and the field
+// enemy 0x83 (C0/46DF). One body for the graded runner (`ct.exe --sweepops` / `--sweeploader`) and ct_vm.c's step() and
+// init pass (F11); the live VM mirrors its C fields from the bytes this body stores. pc_loader_op80.md, object_loader.md.
+int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  CtHRet h; h.ip = ip; h.carry = 0; h.ok = 0;
+  switch (op) {
+      case 0x80: {
+        // C0/421E: load a PC, party-aware. Two bytes, SEC on every path (disasm/notes/pc_loader_op80.md). Not the
+        // same as op 0x81 (C0/4476), the always-NPC loader.
+        int id = script[(ip + 1) & 0xFFFF];           // 4220 LDA $7F2001,X
+        r[0x01D9] = (uint8_t)id;                             // 4224 STA $D9 (8-bit)
+        // 4226-4268: a seven-way CMP #n / BNE chain storing this object's index into $018D + id (which object holds
+        // PC id); there is no default arm, so an id > 6 stores nothing.
+        if (id <= 6) r[0x018D + id] = (uint8_t)idx;          // 422A LDA $6D / STA $8D (8-bit)
+        ctVmPcLoad(r, rom, romLen, idx, id, (ip + 1) & 0xFFFF, &h);   // 421E INY, then join 426A
+        break;
+      }
+      case 0x57: case 0x5C: case 0x62: case 0x68: case 0x6A: case 0x6C: case 0x6D: {
+        // C0/41E4 / 41EC / 41F4 / 41FC / 4204 / 420C / 4214: seven one-byte siblings of op 0x80 with the PC id
+        // hardwired: LDA $6D / STA $8D+id / LDA #id / BRA ->421A (STA $D9 / BRA ->426A, op 0x80's party test). Y stays
+        // the op's own IP, so C0/448D's INY gives ip+1. The op -> id mapping is not in address order: op 0x68
+        // (C0/41FC) is id 4 and op 0x6A (C0/4204) id 3.
+        static const struct { int op, id; } PCIMM[7] = {
+          { 0x57, 0 }, { 0x5C, 1 }, { 0x62, 2 }, { 0x6A, 3 },     // 41E4 / 41EC / 41F4 / 4204
+          { 0x68, 4 }, { 0x6C, 5 }, { 0x6D, 6 },                  // 41FC / 420C / 4214
+        };
+        int id = 0;
+        for (int k = 0; k < 7; k++) if (PCIMM[k].op == op) { id = PCIMM[k].id; break; }
+        r[0x018D + id] = (uint8_t)idx;                     // 41E4/41E6 LDA $6D / STA $8D+id
+        r[0x01D9] = (uint8_t)id;                           // 421A STA $D9
+        ctVmPcLoad(r, rom, romLen, idx, id, ip, &h);       // 421C BRA ->426A, with Y unmoved
+        break;
+      }
+      case 0x81: {
+        // C0/4476: the always-NPC object loader: straight-line, ip+2, carry set; a four-store prologue ($1100,X = 3, the
+        // always-NPC marker) that falls into the descriptor walk at C0/448D (ctPcLoad, record base $E4:F000). Nothing
+        // overwrites $1600,X afterwards. pc_loader_op80.md.
+        r[0x1100 + idx] = 0x03;                             // 4476 LDA #03 / 4478 LDX $6D / 447A
+        r[0x1B01 + idx] = 0x01;                             // 447D LDA #01 / 447F -- before the id
+        int id = script[(ip + 1) & 0xFFFF];          // 4482 INY / 4483 TYX / 4484
+        r[0x1101 + idx] = (uint8_t)id;                      // 4488 LDX $6D / 448A -- the raw operand
+        // Y is ip+1 at the fall-through; ctPcLoad does 4490's own INY, so the exit is ip+2.
+        h.ip = ctPcLoad(r, rom, romLen, idx, id, (ip + 1) & 0xFFFF);
+        h.carry = 1; h.ok = 1; break;                       // 4555 SEC
+      }
+      case 0x82: {
+        // C0/4590: load an NPC: LDA #04 / JSR C0/4557 (the $1100,X state, 4559), then the object loader CtObjLoad
+        // (`ct.exe --sweeploader`). Two bytes (459A STY $C7; 4667 / 46DB LDX $C7), carry always set. Op 0x83 (C0/46DF) is
+        // a separate handler. object_loader.md.
+        h.ip = ctObjLoadS(r, rom, romLen, script, idx, ip, 4) & 0xFFFF;
+        h.carry = 1; h.ok = 1; break;
+      }
+      case 0x83: {
+        // C0/46DF: load a field enemy / big sprite. Body C0/46DF..4866, three bytes, one RTS (47FD), carry always set.
+        // Its first half is the object loader: C0/4557 is shared (JSR at 46E1 with A = 5), and C0/46E4-476A is
+        // C0/4595-461B with the stride and five table offsets changed. The tail differs: no ctLoaderPartySlot and no
+        // INC $73. The only out-of-bank transfer is 4825 JSL $C3:0002, the shared LZ.
+        r[0x1100 + idx] = 0x05;                                  // 4559 -- state 5 = enemy
+        int ip831 = (ip + 1) & 0xFFFF, ip832 = (ip + 2) & 0xFFFF;
+        int id83 = script[ip831];                           // 455E
+        r[0x1101 + idx] = (uint8_t)id83;                         // 4564
+        r[0x1280 + idx] = r[0x0171]; r[0x1281 + idx] = r[0x0172]; // 456C (16-bit) -- staging address
+        r[0x0C00 + idx] = 0x20; r[0x0C01 + idx] = 0x20;          // 4571
+        r[0x1200 + idx] = 0x7F;                                  // 4579 -- the graphics bank
+        r[0x1600 + idx] = 0x01;                                  // 457E
+        r[0x1680 + idx] = 0x00; r[0x1681 + idx] = 0x00;          // 4583 / 4588
+        r[0x01C7] = (uint8_t)ip832; r[0x01C8] = (uint8_t)(ip832 >> 8);  // 46E9 STY $C7, 16-bit --
+        r[0x1B01 + idx] = 0x01;                                  // 46EF    the only surviving IP
+        int rec83 = ctLoaderWalk(r, rom, romLen, idx, id83, 0x24F600, 10);   // 46E4-476A
+        int e383 = (romLen > rec83) ? MR(rec83) : 0;            // 476F $E4F600,X
+        r[0x01E3] = (uint8_t)e383;                               // 4773 STA $E3
+        // The three graphics arms. 4777 LDA $1101,X / CMP #F8 / BCC; the walk above has already run for every id.
+        if (id83 >= 0xF8) {
+          // 4845 ROM-direct: the sheet is read straight out of a ROM bank, not staged in $7F, so 4861 overwrites the
+          // prologue's $1200,X = $7F. 8 of 1471 sites.
+          r[0x01D9] = (uint8_t)e383; r[0x01DA] = 0x00;           // 484C (16-bit, high byte zeroed)
+          int a83 = ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3, 1);          // 4858
+          r[0x1280 + idx] = (uint8_t)a83; r[0x1281 + idx] = (uint8_t)(a83 >> 8);
+          r[0x1200 + idx] = (uint8_t)ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3 + 2, 0);  // 4861
+        } else {
+          int k83; for (k83 = 0; k83 < 16; k83++) if (r[0x0920 + k83] == (uint8_t)e383) break;
+          if (k83 < 16) {
+            // 4781 dedup hit: share the owner's staging address. C0/5C90 writes nothing on a hit, and unlike op
+            // 0x82's hit arm (4639-4663) there is no party-slot store.
+            int own83 = r[0x0930 + k83];                         // 5CC2 LDA $0930,X
+            r[0x1280 + idx] = r[0x1280 + own83];                 // 4794 (16-bit)
+            r[0x1281 + idx] = r[0x1281 + own83];
+          } else {
+            // 47FE dedup miss: claim a slot, decompress, advance the cursor.
+            for (k83 = 0; k83 < 16; k83++) if (r[0x0920 + k83] == 0xFF) break;   // 5CA5 CMP #FF
+            if (k83 >= 16) { h.ip = ip; h.carry = 0; h.ok = 0; break; }  // 5CB0 LDX #4010 / BRL
+            r[0x0920 + k83] = (uint8_t)e383;                     // 5CB6-5CBD    C0/2E1E: SEI, force
+            r[0x0930 + k83] = (uint8_t)idx;                      //   blank, then `2E65 BRA ->2E65`
+            r[0x01D9] = (uint8_t)e383; r[0x01DA] = 0x00;         // 4805 -- the second $D9 spill
+            int sLo83 = ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3, 1);       // 480F
+            int sBk83 = ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3 + 2, 0);   // 481D
+            int cur83 = r[0x0171] | (r[0x0172] << 8);
+            r[0x0300] = (uint8_t)sLo83; r[0x0301] = (uint8_t)(sLo83 >> 8);
+            r[0x0302] = (uint8_t)sBk83;
+            r[0x0303] = (uint8_t)cur83; r[0x0304] = (uint8_t)(cur83 >> 8);    // 4814
+            r[0x0305] = 0x7F;                                                 // 4822
+            if (sBk83 >= 0xC0) {
+              static uint8_t scr83[0x10000];
+              int src83 = ((sBk83 - 0xC0) << 16) | (sLo83 & 0xFFFF);
+              if (src83 + 2 <= romLen) {
+                int sz83 = (int)ct_lz_decompress_bounded(rom, (size_t)romLen, scr83,
+                                                         sizeof scr83, (size_t)src83);
+                r[0x0306] = (uint8_t)sz83; r[0x0307] = (uint8_t)(sz83 >> 8);  // 4825 JSL $C3:0002
+                g_ctLzSpriteCycles += ct_lz_rom_cycles(rom, (size_t)romLen, (size_t)src83, 1);   // the load's black window
+                for (int q = 0; q < sz83 && cur83 + q < 0x10000; q++)
+                  r[0x10000 + cur83 + q] = scr83[q];
+                cur83 = (cur83 + sz83) & 0xFFFF;                              // 4831 $71 += $0306
+                r[0x0171] = (uint8_t)cur83; r[0x0172] = (uint8_t)(cur83 >> 8);
+              }
+            }
+            // 4833 CMP #8000 / BPL (16-bit): the halt fires when the cursor is below $8000, i.e. the staging heap
+            // wrapped past $FFFF.
+            if (cur83 < 0x8000) { h.ip = ip; h.carry = 0; h.ok = 0; break; }  // 4838 / BRL C0/2E1E
+          }
+        }
+        // Common tail, C0/4799-47FD; all three arms converge here.
+        int op283 = script[ip832];                          // 479B, read back via the $C7 spill
+        r[0x01E1] = (uint8_t)op283;                              // 479F
+        int n83 = ((op283 & 0x7F) + 1) & 0xFF;                   // 47A1/47A3 -- INC A is 8-bit
+        // No allocation here: 47A9 claims $0B88+n unconditionally (`E2 10 AA A5 6D 9D 88 0B`: no scan, no test, no
+        // branch).
+        r[0x0B88 + n83] = (uint8_t)idx;                          // 47A9 STA $0B88,X
+        int v83 = ((n83 & 0xFE) << 4) & 0xFFFF;                  // 47AF-47B5 AND #00FE / ASL x4
+        r[0x01D9] = (uint8_t)v83; r[0x01DA] = (uint8_t)(v83 >> 8);            // 47B6 STA $D9, 16-bit
+        int dv83 = (v83 + ((n83 & 1) << 3)) & 0xFFFF;            // 47B9-47C0 AND #0001 / ASL x3 / ADC
+        // 47C2 STX $D9 runs under SEP #10, so only $01D9 is written; $01DA keeps the high half of the store above.
+        r[0x01D9] = (uint8_t)n83;                                             // 47C2 STX $D9, 8-bit
+        r[0x0D00 + idx] = (uint8_t)dv83; r[0x0D01 + idx] = (uint8_t)(dv83 >> 8);   // 47C6, 16-bit
+        int tv83 = (n83 << 5) & 0xFFFF;                          // 47CF AND #00FF (clears B) / 47D2 ASL x5
+        r[0x1700 + idx] = (uint8_t)tv83;
+        r[0x1701 + idx] = (uint8_t)(tv83 >> 8);
+        if ((r[0x1201 + idx] & 0x03) == 0x03) {                  // 47DC-47E3
+          // 47E5: the big-sprite arm: STX $AE (8-bit X, $01AF untouched), then JSR C0/E12A (frame 0's chips staged and
+          // their DMA to VRAM word $0400, the live records: CtObjStageBig). Reached by 10 of the 1471 sites (record
+          // byte+4 = $23). object_loader.md (THE BIG SPRITE'S STAGING).
+          CtObjStageBig(r, rom, romLen, idx);
+        }
+        if (op283 & 0x80) r[0x1100 + idx] = 0x06;                // 47EC-47F4 -- 73 of 1471 sites
+        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;  // 47F9 LDX $C7 / INX / 47FC SEC
+      }
+      default:
+        return 0;
+  }
+  *out = h; return 1;
+}
+
 int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip, CtHRet* out) {
   // 5A9C STX $6D with DP = $0100 writes $016D. X is still 8-bit here (5A9E's REP #10 comes after), so $016E is
   // left alone.
@@ -4019,13 +4174,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
     switch (op) {
       case 0x00:                                          // C0/5F74 -- return (op 0x02's partner)
         h.ip = ctVmOp00(r, idx, ip, &h.carry); h.ok = 1; break;
-      case 0x82: {
-        // C0/4590: load an NPC: LDA #04 / JSR C0/4557 (the $1100,X state, 4559), then the object loader CtObjLoad
-        // (`ct.exe --sweeploader`). Two bytes (459A STY $C7; 4667 / 46DB LDX $C7), carry always set. Op 0x83 (C0/46DF) is
-        // a separate handler. object_loader.md.
-        h.ip = CtObjLoad(r, rom, romLen, idx, ip, 4) & 0xFFFF;
-        h.carry = 1; h.ok = 1; break;
-      }
+      case 0x82:
+        CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x4A: case 0x4B: case 0x4C: case 0x4D: {
         // C0/67D7 / 67FB / 680C / 6829, the poke family; the body (CtVmPokeFamily) is shared with the live VM. SEC
         // on every exit.
@@ -4059,33 +4209,10 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         h.ip = CtVmOp02(r, ip, &h.carry); h.ok = 1; break;
       case 0x04:                                          // C0/6109 -- the blocking priority call
         h.ip = CtVmOp04(r, idx, ip, &h.carry); h.ok = 1; break;
-      case 0x80: {
-        // C0/421E: load a PC, party-aware. Two bytes, SEC on every path (disasm/notes/pc_loader_op80.md). Not the
-        // same as op 0x81 (C0/4476), the always-NPC loader.
-        int id = r[0x12001 + ((ip + 1) & 0xFFFF)];           // 4220 LDA $7F2001,X
-        r[0x01D9] = (uint8_t)id;                             // 4224 STA $D9 (8-bit)
-        // 4226-4268: a seven-way CMP #n / BNE chain storing this object's index into $018D + id (which object holds
-        // PC id); there is no default arm, so an id > 6 stores nothing.
-        if (id <= 6) r[0x018D + id] = (uint8_t)idx;          // 422A LDA $6D / STA $8D (8-bit)
-        ctVmPcLoad(r, rom, romLen, idx, id, (ip + 1) & 0xFFFF, &h);   // 421E INY, then join 426A
-        break;
-      }
-      case 0x57: case 0x5C: case 0x62: case 0x68: case 0x6A: case 0x6C: case 0x6D: {
-        // C0/41E4 / 41EC / 41F4 / 41FC / 4204 / 420C / 4214: seven one-byte siblings of op 0x80 with the PC id
-        // hardwired: LDA $6D / STA $8D+id / LDA #id / BRA ->421A (STA $D9 / BRA ->426A, op 0x80's party test). Y stays
-        // the op's own IP, so C0/448D's INY gives ip+1. The op -> id mapping is not in address order: op 0x68
-        // (C0/41FC) is id 4 and op 0x6A (C0/4204) id 3.
-        static const struct { int op, id; } PCIMM[7] = {
-          { 0x57, 0 }, { 0x5C, 1 }, { 0x62, 2 }, { 0x6A, 3 },     // 41E4 / 41EC / 41F4 / 4204
-          { 0x68, 4 }, { 0x6C, 5 }, { 0x6D, 6 },                  // 41FC / 420C / 4214
-        };
-        int id = 0;
-        for (int k = 0; k < 7; k++) if (PCIMM[k].op == op) { id = PCIMM[k].id; break; }
-        r[0x018D + id] = (uint8_t)idx;                     // 41E4/41E6 LDA $6D / STA $8D+id
-        r[0x01D9] = (uint8_t)id;                           // 421A STA $D9
-        ctVmPcLoad(r, rom, romLen, idx, id, ip, &h);       // 421C BRA ->426A, with Y unmoved
-        break;
-      }
+      case 0x80:
+        CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+      case 0x57: case 0x5C: case 0x62: case 0x68: case 0x6A: case 0x6C: case 0x6D:
+        CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16: case 0x18:
         CtVmJumpCmpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x0A: case 0x0B: case 0x0C:
@@ -4476,18 +4603,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       case 0x1E: case 0x1F: case 0x25: case 0x26: case 0xA7: {   // the anim timer $1601,X
         int ni, tg; CtVmFacingFamily(r, r + 0x12001, ip, idx, &ni, &tg);
         h.ip = ni; h.carry = 0; h.ok = 1; break; }
-      case 0x81: {
-        // C0/4476: the always-NPC object loader: straight-line, ip+2, carry set; a four-store prologue ($1100,X = 3, the
-        // always-NPC marker) that falls into the descriptor walk at C0/448D (ctPcLoad, record base $E4:F000). Nothing
-        // overwrites $1600,X afterwards. pc_loader_op80.md.
-        r[0x1100 + idx] = 0x03;                             // 4476 LDA #03 / 4478 LDX $6D / 447A
-        r[0x1B01 + idx] = 0x01;                             // 447D LDA #01 / 447F -- before the id
-        int id = r[0x12001 + ((ip + 1) & 0xFFFF)];          // 4482 INY / 4483 TYX / 4484
-        r[0x1101 + idx] = (uint8_t)id;                      // 4488 LDX $6D / 448A -- the raw operand
-        // Y is ip+1 at the fall-through; ctPcLoad does 4490's own INY, so the exit is ip+2.
-        h.ip = ctPcLoad(r, rom, romLen, idx, id, (ip + 1) & 0xFFFF);
-        h.carry = 1; h.ok = 1; break;                       // 4555 SEC
-      }
+      case 0x81:
+        CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x7F:
         CtVmRandOp7F(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x33:
@@ -4518,98 +4635,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       case 0x3B: case 0x3C: case 0x3F: case 0x40: case 0x41: case 0x42: case 0x43: case 0x44:
       case 0x47:
         CtVmPadBranchFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x83: {
-        // C0/46DF: load a field enemy / big sprite. Body C0/46DF..4866, three bytes, one RTS (47FD), carry always set.
-        // Its first half is the object loader: C0/4557 is shared (JSR at 46E1 with A = 5), and C0/46E4-476A is
-        // C0/4595-461B with the stride and five table offsets changed. The tail differs: no ctLoaderPartySlot and no
-        // INC $73. The only out-of-bank transfer is 4825 JSL $C3:0002, the shared LZ.
-        r[0x1100 + idx] = 0x05;                                  // 4559 -- state 5 = enemy
-        int ip831 = (ip + 1) & 0xFFFF, ip832 = (ip + 2) & 0xFFFF;
-        int id83 = r[0x12001 + ip831];                           // 455E
-        r[0x1101 + idx] = (uint8_t)id83;                         // 4564
-        r[0x1280 + idx] = r[0x0171]; r[0x1281 + idx] = r[0x0172]; // 456C (16-bit) -- staging address
-        r[0x0C00 + idx] = 0x20; r[0x0C01 + idx] = 0x20;          // 4571
-        r[0x1200 + idx] = 0x7F;                                  // 4579 -- the graphics bank
-        r[0x1600 + idx] = 0x01;                                  // 457E
-        r[0x1680 + idx] = 0x00; r[0x1681 + idx] = 0x00;          // 4583 / 4588
-        r[0x01C7] = (uint8_t)ip832; r[0x01C8] = (uint8_t)(ip832 >> 8);  // 46E9 STY $C7, 16-bit --
-        r[0x1B01 + idx] = 0x01;                                  // 46EF    the only surviving IP
-        int rec83 = ctLoaderWalk(r, rom, romLen, idx, id83, 0x24F600, 10);   // 46E4-476A
-        int e383 = (romLen > rec83) ? MR(rec83) : 0;            // 476F $E4F600,X
-        r[0x01E3] = (uint8_t)e383;                               // 4773 STA $E3
-        // The three graphics arms. 4777 LDA $1101,X / CMP #F8 / BCC; the walk above has already run for every id.
-        if (id83 >= 0xF8) {
-          // 4845 ROM-direct: the sheet is read straight out of a ROM bank, not staged in $7F, so 4861 overwrites the
-          // prologue's $1200,X = $7F. 8 of 1471 sites.
-          r[0x01D9] = (uint8_t)e383; r[0x01DA] = 0x00;           // 484C (16-bit, high byte zeroed)
-          int a83 = ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3, 1);          // 4858
-          r[0x1280 + idx] = (uint8_t)a83; r[0x1281 + idx] = (uint8_t)(a83 >> 8);
-          r[0x1200 + idx] = (uint8_t)ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3 + 2, 0);  // 4861
-        } else {
-          int k83; for (k83 = 0; k83 < 16; k83++) if (r[0x0920 + k83] == (uint8_t)e383) break;
-          if (k83 < 16) {
-            // 4781 dedup hit: share the owner's staging address. C0/5C90 writes nothing on a hit, and unlike op
-            // 0x82's hit arm (4639-4663) there is no party-slot store.
-            int own83 = r[0x0930 + k83];                         // 5CC2 LDA $0930,X
-            r[0x1280 + idx] = r[0x1280 + own83];                 // 4794 (16-bit)
-            r[0x1281 + idx] = r[0x1281 + own83];
-          } else {
-            // 47FE dedup miss: claim a slot, decompress, advance the cursor.
-            for (k83 = 0; k83 < 16; k83++) if (r[0x0920 + k83] == 0xFF) break;   // 5CA5 CMP #FF
-            if (k83 >= 16) { h.ip = ip; h.carry = 0; h.ok = 0; break; }  // 5CB0 LDX #4010 / BRL
-            r[0x0920 + k83] = (uint8_t)e383;                     // 5CB6-5CBD    C0/2E1E: SEI, force
-            r[0x0930 + k83] = (uint8_t)idx;                      //   blank, then `2E65 BRA ->2E65`
-            r[0x01D9] = (uint8_t)e383; r[0x01DA] = 0x00;         // 4805 -- the second $D9 spill
-            int sLo83 = ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3, 1);       // 480F
-            int sBk83 = ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3 + 2, 0);   // 481D
-            int cur83 = r[0x0171] | (r[0x0172] << 8);
-            r[0x0300] = (uint8_t)sLo83; r[0x0301] = (uint8_t)(sLo83 >> 8);
-            r[0x0302] = (uint8_t)sBk83;
-            r[0x0303] = (uint8_t)cur83; r[0x0304] = (uint8_t)(cur83 >> 8);    // 4814
-            r[0x0305] = 0x7F;                                                 // 4822
-            if (sBk83 >= 0xC0) {
-              static uint8_t scr83[0x10000];
-              int src83 = ((sBk83 - 0xC0) << 16) | (sLo83 & 0xFFFF);
-              if (src83 + 2 <= romLen) {
-                int sz83 = (int)ct_lz_decompress_bounded(rom, (size_t)romLen, scr83,
-                                                         sizeof scr83, (size_t)src83);
-                r[0x0306] = (uint8_t)sz83; r[0x0307] = (uint8_t)(sz83 >> 8);  // 4825 JSL $C3:0002
-                for (int q = 0; q < sz83 && cur83 + q < 0x10000; q++)
-                  r[0x10000 + cur83 + q] = scr83[q];
-                cur83 = (cur83 + sz83) & 0xFFFF;                              // 4831 $71 += $0306
-                r[0x0171] = (uint8_t)cur83; r[0x0172] = (uint8_t)(cur83 >> 8);
-              }
-            }
-            // 4833 CMP #8000 / BPL (16-bit): the halt fires when the cursor is below $8000, i.e. the staging heap
-            // wrapped past $FFFF.
-            if (cur83 < 0x8000) { h.ip = ip; h.carry = 0; h.ok = 0; break; }  // 4838 / BRL C0/2E1E
-          }
-        }
-        // Common tail, C0/4799-47FD; all three arms converge here.
-        int op283 = r[0x12001 + ip832];                          // 479B, read back via the $C7 spill
-        r[0x01E1] = (uint8_t)op283;                              // 479F
-        int n83 = ((op283 & 0x7F) + 1) & 0xFF;                   // 47A1/47A3 -- INC A is 8-bit
-        // No allocation here: 47A9 claims $0B88+n unconditionally (`E2 10 AA A5 6D 9D 88 0B`: no scan, no test, no
-        // branch).
-        r[0x0B88 + n83] = (uint8_t)idx;                          // 47A9 STA $0B88,X
-        int v83 = ((n83 & 0xFE) << 4) & 0xFFFF;                  // 47AF-47B5 AND #00FE / ASL x4
-        r[0x01D9] = (uint8_t)v83; r[0x01DA] = (uint8_t)(v83 >> 8);            // 47B6 STA $D9, 16-bit
-        int dv83 = (v83 + ((n83 & 1) << 3)) & 0xFFFF;            // 47B9-47C0 AND #0001 / ASL x3 / ADC
-        // 47C2 STX $D9 runs under SEP #10, so only $01D9 is written; $01DA keeps the high half of the store above.
-        r[0x01D9] = (uint8_t)n83;                                             // 47C2 STX $D9, 8-bit
-        r[0x0D00 + idx] = (uint8_t)dv83; r[0x0D01 + idx] = (uint8_t)(dv83 >> 8);   // 47C6, 16-bit
-        int tv83 = (n83 << 5) & 0xFFFF;                          // 47CF AND #00FF (clears B) / 47D2 ASL x5
-        r[0x1700 + idx] = (uint8_t)tv83;
-        r[0x1701 + idx] = (uint8_t)(tv83 >> 8);
-        if ((r[0x1201 + idx] & 0x03) == 0x03) {                  // 47DC-47E3
-          // 47E5: the big-sprite VRAM upload arm: STX $AE (8-bit X, $01AF untouched), then JSR C0/E12A.
-          // Not ported: C0/E12A (decompresses 96 tiles to $7F:3800-43FF, DMAs $0C00 bytes to VRAM word $0400, lays a
-          // 24x8 OAM template at $7F:4BC2), so this traps. Reached by 10 of the 1471 sites (record byte+4 = $23).
-          h.ip = ip; h.carry = 0; h.ok = 0; break;
-        }
-        if (op283 & 0x80) r[0x1100 + idx] = 0x06;                // 47EC-47F4 -- 73 of 1471 sites
-        h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;  // 47F9 LDX $C7 / INX / 47FC SEC
-      }
+      case 0x83:
+        CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xE8: case 0xEA: case 0xEB: case 0xEC:
         CtVmSoundFamily(r, r + 0x12001, ip, ctVmSoundPostHook, NULL, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x71: case 0x72: case 0x73: case 0x75: case 0x76: case 0x77: {
@@ -5389,11 +5416,11 @@ static int ctLoaderWalk(uint8_t* r, const uint8_t* rom, int romLen, int idx, int
   return rec;
 }
 
-int CtObjLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip, int state) {
+static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int idx, int ip, int state) {
   // C0/4557, the shared prologue.
   r[0x1100 + idx] = (uint8_t)state;                        // 4559: 4 = NPC (4590), 5 = enemy (46E1)
   ip = (ip + 1) & 0xFFFF;                                  // 455C INY
-  int id = r[0x12001 + ip];                                // 455E LDA $7F2001,X -- the script byte
+  int id = script[ip];                                     // 455E LDA $7F2001,X -- the script byte
   r[0x1101 + idx] = (uint8_t)id;                           // 4564
   r[0x1280 + idx] = r[0x0171];                             // 456C LDA $71 / STA $1280,X (16-bit) --
   r[0x1281 + idx] = r[0x0172];                             //   the graphics staging address
@@ -5465,6 +5492,9 @@ int CtObjLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip, int s
   }
   r[0x0173] = (uint8_t)((r[0x0173] + 1) & 0xFF);           // 4665 / 46D9 INC $73
   return ip;
+}
+int CtObjLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip, int state) {
+  return ctObjLoadS(r, rom, romLen, r + 0x12001, idx, ip, state);
 }
 
 // C0/448D: the PC descriptor loader, op 0x80's worker: the walk above with record base $E4:F000; its tail reads the

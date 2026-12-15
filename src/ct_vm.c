@@ -365,44 +365,10 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
       int ni = addr + hdr;
       CtVmLocalArithFamily(mem->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, &ni);
     }
-    else if ((ps = pcSprite(op)) >= 0) { a->sprite = ps; a->defined = 1; a->solid = 1;
-      // $1100,X via the PC slot match C0/426A: char id ps vs the active party $7E2980/81/82
-      // -> slot0 = 0 (the lead, AAFD smooth), slot1 = 1, slot2 = 2, not in the party = 0x80.
-      a->moveMode = (ps == r8(mem, 0x7E2980)) ? 0 : (ps == r8(mem, 0x7E2981)) ? 1
-                  : (ps == r8(mem, 0x7E2982)) ? 2 : 0x80;
-      // $1100,X is the load op's own store, the first thing each arm of C0/426A does (429E slot 0 / 4312 / 43C5
-      // `LDX $6D / STA $1100,X`, 4290 the not-in-party 80), so the object's own fn0 can read it back at once.
-      w8(mem, 0x7E1100 + (uint32_t)obj * 2, (uint8_t)a->moveMode);
-      pcLoaderIdStores(mem, obj, ps);                          // 41E4.. STA $8D+id / 4295-43D7 STA $1101,X
-      // The in-party arms clear $1C80 (map + object collision) for all three slots (pcSlotArmCommon), so a
-      // scripted lead move does not test the mover-solid plane. Only an in-party arm shows the object and brings
-      // it back from a kill: the not-in-party arm C0/428C stores $1100 = 80 and $1101, never $1A81.
-      if (a->moveMode != 0x80) { a->moveAnim = 1; a->draw = 0; a->dead = 0; pcSlotArmCommon(mem, obj, a); }
-      if (a->moveMode != 0x80) { pcLoadMirror(mem, obj, ps);
-        if (a->moveMode == 0) pcLeadInitArm(mem, obj, a); else pcFollowerArm(mem, obj, a); } }   // a PC's $1000 cadence = 1; + C0/448D's tables, then 42B8 (lead) / 4356 (follower)
-    else if (op == 0x80) { uint8_t id = B[addr + 1]; a->sprite = id; a->defined = 1; a->solid = 1;
-      // Op 0x80 (C0/421E), the party-aware PC loader: operand = char id, routed through C0/426A, which compares
-      // $D9 with $7E2980/81/82 -> mode 0 (lead), 1, 2, else 0x80. The same slot match as the fixed-char ops.
-      a->moveMode = (id == r8(mem, 0x7E2980)) ? 0 : (id == r8(mem, 0x7E2981)) ? 1
-                  : (id == r8(mem, 0x7E2982)) ? 2 : 0x80;
-      w8(mem, 0x7E1100 + (uint32_t)obj * 2, (uint8_t)a->moveMode);   // C0/426A's arms, as above (4290/429E/4312/43C5)
-      pcLoaderIdStores(mem, obj, id);                          // 422A-4268 STA $8D+id / 4295-43D7 STA $1101,X
-      if (a->moveMode != 0x80) { a->draw = 0; a->dead = 0; pcSlotArmCommon(mem, obj, a); }   // the three arms' prologue, all slots
-      if (a->moveMode != 0x80) { a->moveAnim = 1; pcLoadMirror(mem, obj, id);
-        if (a->moveMode == 0) pcLeadInitArm(mem, obj, a); else pcFollowerArm(mem, obj, a); } }   // PC $1000 cadence = 1; + C0/448D's tables (42B5/4329/43DC), then 42B8 (lead) / 4356 (follower)
-    // Note: the NPC/monster loaders (C0/4476, C0/4559+4590, C0/46DF) do not touch the visibility byte $1A81, so a preceding
-    // hide (op 0x91) stands; they do rewrite $1100, which op 0x0A's kill set to 80 (C0/6254). `dead` is the port's name for
-    // that $1100 bit 7, so every load op clears it. gate_scene113_hidden_portal.md.
-    else if (op == 0x81) { a->sprite = B[addr + 1]; a->defined = 1; a->solid = 1; a->moveMode = 3; a->dead = 0;   // op 0x81 C0/4476: $1100 = 3 (the NPC loader)
-      w8(mem, 0x7E1100 + (uint32_t)obj * 2, 0x03);                                                                              // 4476 LDA #03 / 447A STA $1100,X
-      npcLoadMirror(mem, obj, B[addr + 1], 3); a->facing = 1; }                                                                    // + gfx/palette allocator claims ($E4:F000 + id*5)
-    else if (op == 0x82) { a->sprite = B[addr + 1] + 7; a->defined = 1; a->solid = 1; a->moveMode = 4; a->dead = 0; // op 0x82 C0/4559: $1100=4
-      w8(mem, 0x7E1100 + (uint32_t)obj * 2, 0x04);                                                                              // 4559 STA $1100,X
-      npcLoadMirror(mem, obj, B[addr + 1] + 7, 4); a->facing = 1;                                                                  // header $E4:F000 + (id+7)*5 (C0/45A8 E4F024,X = id*5)
-      w8(mem, 0x7E0173, (r8(mem, 0x7E0173) + 1) & 0xFF); }                                                                         // 4665 / 46D9 INC $73, both arms
-    else if (op == 0x83) { a->sprite = B[addr + 1] + 256; a->defined = 1; a->solid = 1; a->dead = 0;
-      a->moveMode = (B[addr + 2] & 0x80) ? 6 : 5;      // op 0x83 C0/46DF: $1100=5 (via C0/4557), operand2
-      loadMonMirror(mem, obj, B[addr + 1], B[addr + 2]); a->facing = 1; }   // bit7 -> 6 (C0/47EC-47F4); + the $7E per-object mirror
+    // The object loaders 0x57-0x6D / 0x80 (the PCs), 0x81 / 0x82 (the NPCs) and 0x83 (a field enemy): move.c's
+    // CtVmLoaderFamily, the graded body, and the C fields from its stores (vmLoaderOp). The lead PC's placement is the
+    // host's here (sc NULL).
+    else if (pcSprite(op) >= 0 || (op >= 0x80 && op <= 0x83)) vmLoaderOp(NULL, mem, a, B, hdr, addr, obj);
     else if (op == 0x8B || op == 0x8C || op == 0x8D) vmPlaceOp(mem, a, B, hdr, addr, obj);   // C0/4B74 / 4BC3 / 4C27 (see vmPlaceOp)
     else if (op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D || op == 0xA6 || op == 0xA7 ||   // C0/5535..5593 ->
              op == 0x1E || op == 0x1F || op == 0x25 || op == 0x26) {                                  //   the 554B tail
@@ -578,36 +544,9 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
     sc->coll[obj] = a->coll; sc->collMap[obj] = a->collMap; }
   else if (op == 0x0E) { vmObjByteOp(m, a, B, sc->header, addr, obj);   // C0/62AE STA $1C81,X, same shape
     sc->c1C81[obj] = m->s[0x1C81 + obj * 2]; }
-  else if ((ps = pcSprite(op)) >= 0) { a->sprite = ps; a->defined = 1;
-    a->moveMode = (ps == r8(sc->mem, 0x7E2980)) ? 0 : (ps == r8(sc->mem, 0x7E2981)) ? 1
-                : (ps == r8(sc->mem, 0x7E2982)) ? 2 : 0x80; sc->mode[obj] = a->moveMode;   // $1100 at the live load site too
-    pcLoaderIdStores(m, obj, ps);                                                         // 41E4.. STA $8D+id / 4295-43D7 STA $1101,X
-    w8(m, 0x7E1100 + (uint32_t)obj * 2, a->moveMode);                                     // $7E mirror (battle transfer reads it)
-    if (a->moveMode <= 2) w8(m, 0x7E0197 + (uint32_t)a->moveMode * 2, obj * 2);           // party-slot -> obj-X table (C0/426A)
-    if (a->moveMode <= 2) { sc->coll[obj] = 0; sc->collMap[obj] = 0; a->coll = 0; a->collMap = 0;
-      w8(m, 0x7E1C80 + (uint32_t)obj * 2, 0); }
-    if (a->moveMode != 0x80) { a->draw = 0; a->dead = 0; pcLoadMirror(m, obj, ps);   // in-party only (see the init site)
-      if (a->moveMode == 0) pcArrivalArm(m, obj, a);
-      else { pcFollowerArm(m, obj, a); sc->fx[obj] = a->px16 / 16.0; sc->fy[obj] = a->py16 / 16.0; } } }   // STZ $1C80,X in all three party arms (C0/42A1 / 4315 / 43C8)
-  else if (op == 0x80) { uint8_t id = B[addr + 1]; a->sprite = id; a->defined = 1;   // party-aware PC loader (C0/421E->426A); see init site
-    a->moveMode = (id == r8(sc->mem, 0x7E2980)) ? 0 : (id == r8(sc->mem, 0x7E2981)) ? 1
-                : (id == r8(sc->mem, 0x7E2982)) ? 2 : 0x80; sc->mode[obj] = a->moveMode;
-    pcLoaderIdStores(m, obj, id);                                                         // 422A-4268 STA $8D+id / 4295-43D7 STA $1101,X
-    w8(m, 0x7E1100 + (uint32_t)obj * 2, a->moveMode);                                     // $7E mirror
-    if (a->moveMode <= 2) w8(m, 0x7E0197 + (uint32_t)a->moveMode * 2, obj * 2);
-    if (a->moveMode <= 2) { sc->coll[obj] = 0; sc->collMap[obj] = 0; a->coll = 0; a->collMap = 0;
-      w8(m, 0x7E1C80 + (uint32_t)obj * 2, 0); }
-    if (a->moveMode != 0x80) { a->draw = 0; a->dead = 0; pcLoadMirror(m, obj, id);   // in-party only (see the init site)
-      if (a->moveMode == 0) pcArrivalArm(m, obj, a);
-      else { pcFollowerArm(m, obj, a); sc->fx[obj] = a->px16 / 16.0; sc->fy[obj] = a->py16 / 16.0; } } }   // STZ $1C80,X in all three party arms (C0/42A1 / 4315 / 43C8)
-  // No `draw` write: C0/4476 / C0/4559 / C0/46DF do not touch $1A81 (see the init-runner arms above).
-  else if (op == 0x81) { a->sprite = B[addr + 1]; a->defined = 1; a->moveMode = 3; sc->mode[obj] = 3; a->dead = 0;
-    npcLoadMirror(m, obj, B[addr + 1], 3); a->facing = 1; }         // NPC loader (C0/4476) + allocator claims
-  else if (op == 0x82) { a->sprite = B[addr + 1] + 7; a->defined = 1; a->moveMode = 4; sc->mode[obj] = 4; a->dead = 0;
-    npcLoadMirror(m, obj, B[addr + 1] + 7, 4); a->facing = 1; }
-  else if (op == 0x83) { a->sprite = B[addr + 1] + 256; a->defined = 1; a->dead = 0;
-    a->moveMode = (B[addr + 2] & 0x80) ? 6 : 5; sc->mode[obj] = a->moveMode;   // C0/47EC: op2 bit7 -> mode 6
-    loadMonMirror(m, obj, B[addr + 1], B[addr + 2]); a->facing = 1; }                          // + the $7E per-object mirror (staging reads it)
+  // The object loaders (0x57-0x6D / 0x80 the PCs, 0x81 / 0x82 the NPCs, 0x83 a field enemy): move.c's CtVmLoaderFamily,
+  // the graded body; vmLoaderOp mirrors the C fields from its stores.
+  else if (pcSprite(op) >= 0 || (op >= 0x80 && op <= 0x83)) vmLoaderOp(sc, m, a, B, sc->header, addr, obj);
   // The ROM stores X at the tile centre ($1800 low = 0x80, e.g. tile 26 -> 0x1A80 = 424.0) and Y at the foot
   // ($1880 low = 0xFF = anchor - 1/16); op 0x8D (C0/4C27) stores the script's raw words, with no foot anchor (a -1/16
   // there would cross a tile boundary on a tile-aligned word, which the C0/A947 camera-window test reads). The live
