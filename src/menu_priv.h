@@ -26,4 +26,15 @@ uint8_t mnuRom(long off);                                          // a byte of 
 void mCodeAt(const CtMenuHost* h, uint8_t* fb, int code, int x, int y);
 void mBarVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y, const uint8_t tone[4][3]);
 
+void mBlitPartySprPose(const CtMenuHost* h, uint8_t* fb, int charId, int pose, int cx, int feetY, int dim);
+void mCharPanel(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtMenuPanel* p, int textInset, int dim);
+void mItemPopDigits(const CtMenuHost* h, uint8_t* fb, int value, int positions, int cx, int y, long palOff);
+void mPartyPanels(const CtMenuHost* h, uint8_t* fb, int textInset, int focusChar);
+void mPartySprites(const CtMenuHost* h, uint8_t* fb);
+void mTechMpUsed(const CtMenuHost* h, uint8_t* fb, int mpSlot, int mpUsed);
+void mTechMpUsedOne(const CtMenuHost* h, uint8_t* fb, int panel, int mpUsed, int curMp);
+const uint8_t* mTechObjRows(const CtMenuHost* h);
+void mTechTabs(uint8_t* fb, int active);
+extern const uint8_t* mSprRowsOn;   // the menu sprite rows the screens turn on
+
 #endif
