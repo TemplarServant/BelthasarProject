@@ -181,6 +181,12 @@ switch ($1D5A & 0x03):
 `$1D2A/$1D2B` are the **seed** for next frame's `$1D2E/$1D30` (C0/88E5), so a conveyor tile injects
 a persistent velocity = "momentum."
 
+The momentum is a byte of the scene's WRAM, and a script may write it: the Sunken Desert's ambush (loc 0A0) runs event op
+4B (C0/67FB, writer C0/6806) `$7E:1D2A = 0000` on the frame it takes control (`$011F` = 0 at C0/3E59), and the cartridge's
+lead stops on the sand. The port runs C0/881E on its own image (`g_collRam`, src/field_collide.c `fieldPlayerCollide`), so
+the image takes `$1D2A/$1D2B` from the scene's WRAM before C0/881E and hands them back after it (playthrough leg 137h,
+2026-12-15). Before that the port's lead kept sliding, the camera moved on, and C0/0617's window held one Mohavor of three.
+
 ### 3e. Scene-load init — C0/9DC3 (sets the player's initial plane `$0155`)
 Fetches the spawn tile's props, `$0155 = $1D6A` (or 1 if 0); player gets `($1D6E,$1D6F)` priority,
 party 2 & 3 get **`$1D6F` in both** of their `$0C00/$0C01` bytes (a quirk, verified).
