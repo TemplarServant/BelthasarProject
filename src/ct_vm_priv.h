@@ -229,5 +229,7 @@ extern int g_leadTk;                          // the lead's step ticket (C0/3040
 extern int g_folPushed; extern uint8_t g_folInl[64]; extern int8_t g_folVx[64], g_folVy[64];   // the followers' ring
 extern int g_daRingPend, g_daObj, g_daSaveIdx; extern uint8_t g_daPreAC, g_daPreAD, g_daSave[3];   // op 0xDA's ring reset
 void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x);
+extern int gHdmaBuilt;                        // the tables in $7F are a builder's (CtScenePubCounter)
+int legsOn(void);                             // the frame legs switch (frame_wiring.md)
 
 #endif
