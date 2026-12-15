@@ -93,6 +93,7 @@ macOS integration's interface).
 | `scene.c` | Field-scene rendering: one load path (ROM or `ct_assets.dat`) feeding one compose path (layers, priorities, colour math). |
 | `tileanim.c` | The field's animated background tiles (`FD/DE98`, `FD/E022`). |
 | `ct_vm.c` | The live field event-script VM and its scheduler, the textbox and naming machines, and `CtWram` (the engine's `$7E`/`$7F` work RAM). |
+| `ct_vm_window.c` | The field's window effects out of `ct_vm.c`: the window wipe (ops `FF 92`-`95`), the iris (C0/21E1 entries 1-2, C3/0077's circle), the colour-window circle (4-5), the fixed circles (7-A) and the quad window (6/0E, C3/0EFA). `ct_vm_priv.h` is the private model the `ct_vm*.c` files share (`Mem`, `r8`/`w8`, `struct CtScene`). |
 | `move.c` | The mover chain, the object loader, the animation drain (`C0/CA76`), and the graded field-op runner `CtFieldRunnerOne` that `--sweepops` checks. Shared op families are called from both runners. |
 | `collision.c` | Field tile collision and z-planes. |
 | `player.c` | The lead's input-to-velocity controller (`C0/881E` and its helpers). |
