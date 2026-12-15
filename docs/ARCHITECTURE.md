@@ -100,6 +100,7 @@ macOS integration's interface).
 | `ct_vm_textbox.c` | The textbox unpark out of `ct_vm.c`: the box machine's own `$0129` (C0/1F87's arms after a box opens, the reveal, the A press, the close), field_textbox_unpark.md. |
 | `ct_vm_objload.c` | The OBJ palette allocator (C0/7170 / C0/734C) and the object loaders' WRAM mirrors (NPC, PC, monster; the PC slot and follower arms; the op bodies' C-field mirrors `vmObjByteOp` / `vmPlaceOp` / `vmFadeOp`) out of `ct_vm.c`. |
 | `ct_vm_wram.c` | The WRAM image's life out of `ct_vm.c`: cold init (C0/000E), the location load's clears (C0/58CA), `CT_WATCH`, the `CtWram*` API and the opened-door list `$7F:1CC8`. |
+| `ct_vm_mover.c` | The movers out of `ct_vm.c`: the C0/4E73-5215 handlers, the C0/ABA2 angle and the C0/ACFD step, the object-solid test C0/5B95 and its scan, and the move ops' arm `moveOp`. |
 | `move.c` | The mover chain, the object loader, the animation drain (`C0/CA76`), and the graded field-op runner `CtFieldRunnerOne` that `--sweepops` checks. Shared op families are called from both runners. |
 | `collision.c` | Field tile collision and z-planes. |
 | `player.c` | The lead's input-to-velocity controller (`C0/881E` and its helpers). |

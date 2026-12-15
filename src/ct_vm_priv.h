@@ -238,6 +238,9 @@ extern int gE0CWait;                        // C0/21E1's entry 0C (C0/264F) wait
 extern int gTbResumeArmed;                  // the box machine's resume
 int palAllocScan(Mem* m, int objX, int lo, int end);   // C0/7170's scan
 extern const uint8_t* gEnemyRecTab; extern int gEnemyRecLen;   // the enemy records (CtSceneSetEnemyRecTable)
+int vmSlotTarget(Mem* m, int op, int n);    // the party-slot indirection (ctVmPartySlotTarget)
+extern int gMvaCalls, gMvaGated, gSolidHit; // (ct_vm_mover.c) the solid test's liveness
+extern uint8_t gUnplMover[64];              // (ct_vm_mover.c) a mover no script placed
 #define CTW_IPOFF(sc) ((sc)->header)                // body addr  <-> raw $1180 IP (opcode at $7F2001+IP)
 
 #endif
