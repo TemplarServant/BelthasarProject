@@ -19,7 +19,7 @@ static inline size_t fieldBaseAt(const Field* f, int x, int y) {
 }
 
 typedef struct { void* sd; int loc, w, h, xo, fill, mx0, mx1; uint8_t* rgb; uint8_t* cov; uint8_t* rgb2; uint8_t* cov2;
-                 uint8_t* rgb3; uint8_t* cov3; } FieldWideExtPic;
+                 uint8_t* rgb3; uint8_t* cov3; int bg3Flags; } FieldWideExtPic;
 
 extern int g_wideStill, g_wideStillVx, g_wideStillVw;   // this frame's still layers, the 256 view's map
 extern int16_t g_bg3RowDx[CAMH];
@@ -42,6 +42,9 @@ int fieldWideExtPixel(const FieldWideExtPic* p, int mx, int my, int o2x, int o2y
 int fieldWideStillBits(const uint8_t* pg);
 int fieldStillCol(int bit, int mx);
 void fieldWideExtBg3(const CtSceneLayers* L, int mx, int my, int o3x, int o3y, uint8_t* d);
+int fieldWideExtBg3Px(const FieldWideExtPic* p, int mx, int my, int o3x, int o3y, uint8_t* out);
+int fieldWideExtGlowEnd(const FieldWideExtPic* p, int mx, int my);
+void fieldWideExtBg3Under(const CtSceneLayers* L, const uint8_t* under, int ul, const uint8_t* bg3, uint8_t* d);
 int fieldBeyondLayers(void);
 int fieldBeyondPixel(const CtSceneLayers* L, int det, int mx, int my, int o2x, int o2y, int o3x, int o3y, uint8_t* out);
 #endif

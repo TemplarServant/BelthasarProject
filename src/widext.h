@@ -29,6 +29,7 @@ typedef struct {
 } CtWideExt;
 #define CT_WIDEXT_BG3_OPAQUE 1      // plane 4 drawn opaque: colour 0 too (the Steam executable's 0x550260)
 #define CT_WIDEXT_BG3_WIDTH 2       // ... in BG3's own columns only, from column 0 (0x550190: the Blackbird's rooms)
+#define CT_WIDEXT_BG3_PLANE2 4      // a table drawn as plane 2, see-through (0x4DEF81: 06B's air band)
 
 int CtWideExtGet(int location, CtWideExt* out);   // 1 = ct_wide.dat (CT_WIDE_DAT overrides the path) has this location
 int CtWideExtAvailable(void);                     // 1 = a ct_wide.dat was read (the setup writes one from a Steam copy it finds)

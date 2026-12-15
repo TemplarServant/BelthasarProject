@@ -227,7 +227,7 @@ const FieldWideExtPic* fieldWideExtPic(const Field* f) {
   p.sd = f->sd; p.loc = f->loc;
   CtWideExt e;
   if (!CtWideExtGet(f->loc, &e)) return NULL;
-  p.w = e.w; p.h = e.h; p.xo = (e.w - f->mx1 / 16) / 2; p.mx0 = f->mx0; p.mx1 = f->mx1;
+  p.w = e.w; p.h = e.h; p.xo = (e.w - f->mx1 / 16) / 2; p.mx0 = f->mx0; p.mx1 = f->mx1; p.bg3Flags = e.bg3Flags;
   { int v0 = 0; p.fill = 1;                         // (one tile in every drawn cell of every plane)
     for (int i = 0; i < 5 * e.w * e.h && p.fill; i++) { int v = e.planes[i]; if (v) { if (!v0) v0 = v; else if (v != v0) p.fill = 0; } } }
   size_t px = (size_t)e.w * 16 * e.h * 16;
@@ -287,7 +287,7 @@ int fieldWideExtPixel(const FieldWideExtPic* p, int mx, int my, int o2x, int o2y
   int ex = mx + p->xo * 16, W = p->w * 16, H = p->h * 16;
   const uint8_t* pal = CtFieldScenePalette(p->sd);   // (a pixel holds its CGRAM index: the live palette colours it)
   if (!pal) return 0;
-  if (ex >= 0 && ex < W && my >= 0 && my < H) {
+  if (p->cov && ex >= 0 && ex < W && my >= 0 && my < H) {
     size_t q = (size_t)my * W + ex;
     if (p->cov[q]) { memcpy(out, pal + p->rgb[q * 3] * 3, 3); return p->cov[q]; }
   }
@@ -302,6 +302,24 @@ int fieldWideExtPixel(const FieldWideExtPic* p, int mx, int my, int o2x, int o2y
     memcpy(out, pal + (k ? p->rgb3 : p->rgb2)[q * 3] * 3, 3); return k ? 16 : 8;
   }
   return 0;
+}
+// The margins' BG3 plane alone at map pixel (mx, my), at BG3's scroll: 1 and its colour in out, or 0 (what lies under
+// the margins' other planes, for fieldWideExtBg3Under).
+int fieldWideExtBg3Px(const FieldWideExtPic* p, int mx, int my, int o3x, int o3y, uint8_t* out) {
+  FieldWideExtPic q = *p; q.cov = NULL;              // (fieldWideExtPixel with its main and BG2 planes left out)
+  return fieldWideExtPixel(&q, mx, my, 0, 0, 0, o3x, o3y, 1, out) == 16;
+}
+// The glow's lowest row gives way to the air's band (a mod, the Steam margins' look of the Black Omen's exterior, 06B: the
+// owner, 2026-12-15, as the panorama's sides draw it -- src/scene_art.c horizonPx, 2026-10-25): where a location's BG3
+// plane is a table the Steam executable draws see-through (CT_WIDEXT_BG3_PLANE2: 06B's band), a pixel of the margins'
+// priority planes (the glow) with none of them under it is drawn as the band over what lies below -- the glow's dark
+// last row stood as a pixel's gap between its white line and the band. 1 = that pixel (the caller takes the BG3 plane's).
+int fieldWideExtGlowEnd(const FieldWideExtPic* p, int mx, int my) {
+  if (!(p->bg3Flags & CT_WIDEXT_BG3_PLANE2) || !fieldWideExtInCols(p, mx)) return 0;
+  int ex = mx + p->xo * 16, W = p->w * 16, H = p->h * 16;
+  if (ex < 0 || ex >= W || my < 0 || my + 1 >= H) return 0;
+  size_t q = (size_t)my * W + ex;
+  return p->cov[q] == 2 && !p->cov[q + (size_t)W];
 }
 // The widescreen's still backdrop (a mod): a layer the ROM detaches from the camera ($1D36 bit 1 BG2 / bit 2 BG3: the map
 // header's md[1] bits 4/5, C0/A3A9-A3BF) and moves neither at a speed of its own ($1D37/$1D38, $1D39/$1D3A: md[2]/md[3])
@@ -359,6 +377,28 @@ void fieldWideExtBg3(const CtSceneLayers* L, int mx, int my, int o3x, int o3y, u
   if (!m) { if (sb) memcpy(d, sb, 3); return; }
   memcpy(d, m, 3);
   if (!sb || !(mb & L->blendEn)) return;
+  for (int ch = 0; ch < 3; ch++) {
+    int c = d[ch] >> 3, v = sb[ch] >> 3, r = L->subOp ? c - v : c + v;
+    if (L->half) r >>= 1;
+    if (r < 0) r = 0; if (r > 31) r = 31;
+    d[ch] = (uint8_t)((r << 3) | (r >> 2));
+  }
+}
+// The margins' own BG3 plane (fieldWideExtPixel's 16) over what lies under it there -- the room's BG2 going on
+// (fieldBeyondPixel), or the margins' other planes -- of layer ul (1 BG1, 2 BG2), or nothing (under = NULL: the backdrop)
+// -- with the room's colour math, as the layers compose in the room: each screen takes its top layer (that one, then BG3), and where the main one is in CGADSUB the sub one is added
+// or subtracted, halved or not. Drawn alone it hid the planet in 06B's sides (its BG3 is the air's band, which the room
+// ADDS to the planet: docs/WIDESCREEN.md, the band).
+void fieldWideExtBg3Under(const CtSceneLayers* L, const uint8_t* under, int ul, const uint8_t* bg3, uint8_t* d) {
+  uint8_t bd[3]; fieldBackdropRgb(bd);
+  const uint8_t* m = NULL; int mb = 0x20;             // (nothing on the main screen: the backdrop, CGADSUB bit 5)
+  if (under && (L->mainT & ul)) { m = under; mb = ul; }
+  else if (L->mainT & 4) { m = bg3; mb = 4; }
+  const uint8_t* sb = NULL;
+  if (under && (L->subT & ul)) sb = under;
+  else if (L->subT & 4) sb = bg3;
+  memcpy(d, m ? m : bd, 3);
+  if (!sb || sb == m || !(mb & L->blendEn)) return;
   for (int ch = 0; ch < 3; ch++) {
     int c = d[ch] >> 3, v = sb[ch] >> 3, r = L->subOp ? c - v : c + v;
     if (L->half) r >>= 1;

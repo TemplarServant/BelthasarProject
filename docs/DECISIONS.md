@@ -10,6 +10,27 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-15: Decouple the engine from the SNES, all the way, before 1.0
+
+**Decision (owner).** The engine moves to the layered shape of [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md) (ports and
+adapters: the core in the middle; the renderers, the sound and the oracle's verifiers at the edge). The four questions
+were answered as follows:
+1. **When:** before 1.0.
+2. **How far:** to P6. That covers typed storage where an extension needs it, the asset overrides and a proof-of-concept
+   HD backend.
+3. **The UI in the frame:** widgets. Text, menus and the HUD are lifted out of their tile surfaces.
+4. **The frame's module order:** as proposed: field, battle, overworld, stages, title, menus.
+
+**Consequences.**
+- Every phase keeps the vanilla game byte-identical on the oracle (pixel-identical for the frame's reference backend).
+  The mandate is unchanged: the seams are cut where the ROM itself changes from game terms to hardware terms.
+- The widgets are no exception. Their structure is the ROM's own: the window programs and list screens of bank C2, the
+  textbox machine C0/1F87, the battle HUD CD/05B2. The reference backend lowers them to the same tiles, pixel-identical.
+  A widget is never a layout drawn to look right.
+- P0 starts now. P1 waits for F11 (one VM), so the field's state moves once.
+
+**Where.** [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md); [ROADMAP.md](ROADMAP.md).
+
 ## 2026-12-14: Version 1.0 means the main route
 
 **Decision (owner).** Belthasar is 1.0 when the main story plays from New Game to "The End" with every leg of the
@@ -421,5 +442,4 @@ register and WRAM init ported and checked against the oracle (`M1`).
 
 ## Decisions waiting for the owner
 
-None at present. The last two were settled: the suite's attract vehicle (2026-10-21) and the replacement of the
-vendored SPC700 (2026-10-18), both above.
+None at present. The last one settled was the decoupling from the SNES (2026-12-15, above).

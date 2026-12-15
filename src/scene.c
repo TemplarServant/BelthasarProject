@@ -561,6 +561,7 @@ typedef struct {
   int l2ox, l2oy, l3ox, l3oy;
   uint8_t mapBuilt;            // $1D35 & 6 as the field last passed it: bit1 BG2, bit2 BG3 built from the map (see draw_layer)
   uint8_t vramOff;             // CtFieldSceneSetVramLayers: layers whose VRAM tilemap is no longer the map's (BL3: the caption plane)
+  uint8_t glowBand;             // CtFieldSceneSetGlowBand (a mod): BG1's lowest row over BG3 shows BG2 + BG3
   uint8_t stillBits; int stillVx, stillVw;   // CtFieldSceneSetStill (a mod, the widescreen): the still backdrop's layers,
                                              //   the view's canvas column and the one its middle 256 stand at
   int sm_l, sm_t, sm_r, sm_b, sm_full;
@@ -804,6 +805,22 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   draw_pass(sub_px, sub_cov, W, H, sub_t, palc, &li1, &li2, &li3, priomask, sd->stillBits, sd->stillVx, sd->stillVw);
   gDrawLvl = NULL;
   gDrawRowDx = NULL;
+  if (sd->glowBand && (main_t & BL1) && (sub_t & BL3)) {   // (CtFieldSceneSetGlowBand: the glow's lowest row, the band's)
+    uint8_t* gp = calloc((size_t)W * H, 3); uint8_t* gc = calloc((size_t)W * H, 1);
+    uint8_t* up = calloc((size_t)W * H, 3); uint8_t* uc = calloc((size_t)W * H, 1);
+    if (gp && gc && up && uc) {
+      draw_pass(gp, gc, W, H, BL1, palc, &li1, &li2, &li3, NULL, sd->stillBits, sd->stillVx, sd->stillVw);   // BG1 alone
+      draw_pass(up, uc, W, H, main_t & ~BL1, palc, &li1, &li2, &li3, NULL, sd->stillBits, sd->stillVx, sd->stillVw);
+      for (int y = 0; y + 1 < H; y++)                  // (...and what the main screen holds under it)
+        for (int x = 0; x < W; x++) {
+          size_t i = (size_t)y * W + x;
+          if (main_cov[i] != BL1 || gc[i + (size_t)W] || !(sub_cov[i] & BL3)) continue;
+          memcpy(main_px + i * 3, up + i * 3, 3); main_cov[i] = uc[i];
+          if (priomask) priomask[i] = 0;
+        }
+    }
+    free(gp); free(gc); free(up); free(uc);
+  }
 
   // The colour math is the PPU's, in 5 bits (snes/ppu.c ppu_handlePixel): add or subtract the sub-screen colour,
   // halve, then clamp to 0..31. The palette holds conv5 values, so >> 3 recovers each channel's 5 bits exactly.
@@ -1604,6 +1621,16 @@ int CtFieldSceneSetBg3Rows(void* h, const int16_t* dx, int n, int y0) {
 // The widescreen's still backdrop (a mod: field.c fieldWideStill): the layers (BL2 2 / BL3 4) the bake holds to the wide
 // picture -- the 256 view's columns (canvas column vx on) drawn from canvas column vw, the picture's middle -- and mirrors
 // past them instead of repeating; 0 = none, the bake as the PPU repeats a layer. Returns 1 when that changed (re-bake).
+// The glow's lowest row gives way to the air's band (a mod, field_wide.c fieldWideExtGlowEnd, the room's side of it): a
+// BG1 pixel with no BG1 under it, over BG3 on the sub screen, shows the main screen's other layers there
+// (and the math adds BG3 as it does to them). 06B with the Steam margins on: its last row of the glow over the band.
+// Returns 1 when that changed (re-bake).
+int CtFieldSceneSetGlowBand(void* h, int on) {
+  SceneData* sd = (SceneData*)h;
+  if (!sd || sd->glowBand == (on != 0)) return 0;
+  sd->glowBand = (uint8_t)(on != 0);
+  return 1;
+}
 int CtFieldSceneSetStill(void* h, int bits, int vx, int vw) {
   SceneData* sd = (SceneData*)h;
   if (!sd) return 0;

@@ -3060,6 +3060,10 @@ int main(int argc, char** argv) {
       g_wideStill = fieldWideStillBits(pg); g_wideStillVx = fm->camx; g_wideStillVw = fm->camx - vx + (pw - CAMW) / 2;
     }
     if (fm->f.sd) fm->bgDirty |= CtFieldSceneSetStill(fm->f.sd, g_wideStill, g_wideStillVx, g_wideStillVw);
+    if (fm->f.sd) {                                  // (the glow's lowest row, the band's: a mod, fieldWideExtGlowEnd)
+      const FieldWideExtPic* we = !fm->battlePhase && hostWideW() > CAMW ? fieldWideExtPic(&fm->f) : NULL;
+      fm->bgDirty |= CtFieldSceneSetGlowBand(fm->f.sd, we && (we->bg3Flags & CT_WIDEXT_BG3_PLANE2));
+    }
     // The tilemaps' own cells (scene.c RingOv): each layer's scroll is its counter ($1D87.. / $1D8B.. / $1D8F..) as the
     // picture shows it -- the camera's lag behind the HDMA set and the +1 line above, the same for the three -- and the
     // canvas pixel under the screen's first is the camera. The field's picture only, 256 wide (the widescreen, a mod,

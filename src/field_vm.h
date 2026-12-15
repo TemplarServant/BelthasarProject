@@ -25,4 +25,11 @@ struct CtBattleHost;
 int  CtBattleFightNmiOn(const struct CtBattleHost* h);       // the fight's NMI installed (D1/F1B0, the third tick)
 int  CtBattleBootSheetFrame(const struct CtBattleHost* h);   // the frame CC/E1B0 ships the fight's OBJ sheet to word $1800
 
+// The field's work-RAM bytes by name (offsets into the $7E plane), as the ROM addresses them -- phase P1 of
+// docs/DECOUPLING_PLAN.md, one byte at a time, as src/battle_ram.h does for the battle.
+enum {
+  FV_SPRITE_HEAP_CURSOR = 0x0171,   // 16-bit: the $7F sprite heap's next free byte; C0/58D7 LDX #8000 / STX $71 under
+                                    // D = $0100 (C0/58AA PLD), read by the loaders (C0/456C LDA $71)
+};
+
 #endif

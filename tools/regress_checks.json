@@ -13629,7 +13629,7 @@
         "^vm-shared-census: \\d+ opcodes"
       ],
       "timeout_s": 30,
-      "note_pass": "172 of the graded runner's 217 field opcodes run one body in the live VM too; the 45 private ones only go down",
+      "note_pass": "191 of the graded runner's 217 field opcodes run one body in the live VM too; the 26 private ones only go down",
       "notes": "2026-12-12 (docs/ROADMAP.md F11, issue #30; disasm/notes/live_vm_op_gaps.md 'The jump and compare family, and the census'): a RATCHET, read from src/move.c and src/ct_vm.c. An opcode is shared when its arm in CtFieldRunnerOne (what --sweepops grades against the ROM) is a call to a CtVm... body that ct_vm.c calls too. Re-pin it only DOWN on the private side, when a family moves. 2026-12-13: 0x4E / 0x4F / 0x65 / 0x66 moved (CtVmWramOpFamily): 122 / 95. 2026-12-13: 0x90 / 0x91 / 0x7C / 0x7D / 0x7E moved (CtVmShowFamily): 127 / 90. 2026-12-13: 0x8B / 0x8C / 0x8D / 0x8E moved (CtVmPlaceFamily): 131 / 86. 2026-12-13: 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 moved (CtVmObjByteFamily): 136 / 81. 2026-12-13: 0xE7 moved (CtVmScrollFamily): 137 / 80. 2026-12-13: 0xAD / 0xB9 / 0xBA / 0xBC / 0xBD moved (CtVmWaitFamily): 142 / 75. 2026-12-13: 0xE0 moved (CtVmChangeLocFade): 143 / 74. 2026-12-13: 0xF0 / 0xF2 / 0xF3 moved (CtVmFadeFamily): 146 / 71. 2026-12-13: 0xE8 / 0xEA / 0xEB / 0xEC moved (CtVmSoundFamily): 150 / 67. 2026-12-13: 0x0D / 0x0E joined CtVmObjByteFamily: 152 / 65. 2026-12-13: the census reads the runner without its comments -- a comment between C0/554B's case labels had split one arm in three and left 0x0F / 0x17 / 0x1B / 0x1D / 0xA6 counted private though they call CtVmFacingFamily: 157 / 60. 2026-12-13: 0x21 / 0x22 joined CtVmObjQueryFamily and 0x2D CtVmPadBranchFamily: 160 / 57. 2026-12-13: 0xA8 / 0xA9 moved (CtVmFaceToFamily): 162 / 55. 2026-12-13: 5A / B8 (the storyline byte, the string-table stage) moved into CtVmStageFamily: 164 / 53. B1 / B2 (the plain yields) into CtVmYieldFamily: 166 / 51. ED / EE (the APU port polls) into CtVmApuPollFamily, the port read through a hook: 168 / 49. D8 (the battle request) into CtVmBattleReqFamily: 169 / 48. DD / DE (the unconditional location change) into CtVmChangeLocNow: 171 / 46. C8 (the menu request) into CtVmMenuReqFamily; the host reads the request from $0117 bit 6 / $0125: 172 / 45. 2026-12-15: BB / C1 / C2 and C0 / C3 / C4 (the text and decision box requests) moved into CtVmTextFamily; the live VM mirrors its box fields from the body's outcome: 180 / 37. 2026-12-15: the object loaders 57 5C 62 68 6A 6C 6D 80 81 82 83 moved into CtVmLoaderFamily; the live VM's own mirrors (npcLoadMirror, pcLoadMirror, loadMonMirror, the PC arms) are gone, its C fields follow the body's stores, and the sprite heap's cursor is at the ROM's $0171 (C0/58DA): 191 / 26.",
       "mutations": [
         {
@@ -13637,6 +13637,41 @@
           "find": "\n      || CtVmJumpCmpFamily(r, gRomImg, n, S, ip, X, h) || CtVmWramOpFamily(r, gRomImg, n, S, ip, X, h)\n      || CtVmWaitFamily(r, gRomImg, n, S, ip, X, h) || CtVmStageFamily(r, gRomImg, n, S, ip, X, h)\n      || CtVmYieldFamily(r, gRomImg, n, S, ip, X, h) || CtVmBattleReqFamily(r, gRomImg, n, S, ip, X, h)\n      || CtVmChangeLocNow(r, gRomImg, n, S, ip, X, h) || CtVmMenuReqFamily(r, gRomImg, n, S, ip, X, h);",
           "replace": ";",
           "why": "The live VM no longer calls the jump / compare, WRAM, wait, stage and yield bodies: their opcodes are private again and the census says so (the build may fail on the removed arms' absence being the only runner -- then inconclusive)."
+        }
+      ]
+    },
+    {
+      "name": "layer-check-ratchet",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/layer_check.py"
+      ],
+      "inputs": [
+        "tools/layer_check.py",
+        "tools/layer_baseline.json"
+      ],
+      "expect": [
+        "layer-check: ratchet OK"
+      ],
+      "pin": [
+        "^layer-check: ratchet"
+      ],
+      "timeout_s": 30,
+      "note_pass": "no source crosses the layer rules or writes raw WRAM offsets beyond tools/layer_baseline.json",
+      "notes": "2026-12-15 (docs/DECOUPLING_PLAN.md, phase P0; docs/ROADMAP.md D9): a RATCHET read from the sources, no build. Every file in src/ is in one layer of the plan's target (core, data, render, audio, mod, platform, host, verify). Two measures, per file, against tools/layer_baseline.json: the #includes that cross the plan's dependency rules (core includes core and data only; nothing outside verify includes the vendored snes headers; ...) and the hex WRAM-style indexes ([0x1D2A], r8(m, 0x7E....)) outside the verify layer. Neither may rise; a new file must be put in a layer. Lower the baseline with `python tools/layer_check.py --update` when a phase removes crossings or names bytes. Baseline 2026-12-15: 132 crossings (core 60, render 9, audio 6, host 57), 12,960 raw offsets.",
+      "mutations": [
+        {
+          "file": "src/collision.c",
+          "find": "#include \"collision.h\"",
+          "replace": "#include \"collision.h\"\n#include \"scene.h\"",
+          "why": "A core file includes a render header: a crossing not in the baseline, the ratchet fails."
+        },
+        {
+          "file": "src/player.c",
+          "find": "#include \"player.h\"",
+          "replace": "#include \"player.h\"\nstatic int layerCheckMutant(unsigned char* m) { return m[0x1D2A]; }",
+          "why": "One more raw WRAM offset in a core file than its baseline: the ratchet fails."
         }
       ]
     },

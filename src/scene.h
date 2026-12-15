@@ -30,6 +30,7 @@ uint8_t* CtFieldSceneBakeLayerAlone(void* h, int layer, int* outW, int* outH, ui
 // the 256 view's columns (canvas column vx on) drawn from canvas column vw -- and mirrored past them instead of
 // repeated; 0 = the plain bake. Returns 1 when changed (re-bake).
 int CtFieldSceneSetStill(void* h, int bits, int vx, int vw);
+int CtFieldSceneSetGlowBand(void* h, int on);
 // A mod's picture (widext.h): five planes of w x h metatile ids drawn with this scene's palette and the given chip sets,
 // metatile definitions (else this scene's) and pixel sheets into rgb ((16 w) x (16 h) x 3) and cov (BL1 under the
 // sprites, BL2 / BL3 over them, 0 = nothing); 1 = done. steamPal (128 LE BGR555, or NULL): the colours the sheets were

@@ -44,7 +44,7 @@ ct_wide.dat (all LE): b"CTWD", u32 version 4, u32 locations, u32 sets, u32 sheet
 (0..15); per sheet: 256 x 256 CGRAM indices; per location: u16 location, u8 w, u8 h, 5 * w * h u16 (planes 0-4; the
 fifth zero where the Steam release has none), u8 slot set[6] (0xFF none), u16 metatiles, per metatile: u16 id, 4 corners
 x (u16 chip, u8 palette, u8 flags: H 1, V 2, priority 4), u8 pages, per page: u8 page, u16 sheet, u8 BG3 flags (the
-fifth plane's drawing: BG3_OPAQUE, BG3_BG3_WIDTH; its rows stop at BG3's height, 0x54FD35). Then b"SPCL", u32
+fifth plane's drawing: BG3_OPAQUE, BG3_BG3_WIDTH, BG3_AS_PLANE2; its rows stop at BG3's height, 0x54FD35). Then b"SPCL", u32
 images, per image: u8 name length, the name, u16 w, u16 h, w * h RGBA -- the special scenes' extension art (SPECIAL),
 halved to the SNES's pixels. Then b"PALS", u32 palettes, per palette: u16 location, 128 LE BGR555 -- the Steam release's
 colours of the location's BG half, for the locations with added sheets: never drawn, a key to their indices
@@ -155,6 +155,7 @@ TABLE_BASE = (0x29094, 0x1604, 0x29794, 0x28A04, 0x24204, 0xB304, 0xD904, 0x9504
 
 BG3_OPAQUE = 1          # every cell of the fifth plane drawn, colour 0 too (0x550260): a 0 cell is metatile 0 (0x54FD3F)
 BG3_BG3_WIDTH = 2       # ... and only BG3's own columns (0x550190: from the margins' column 0, BG3's width in cells)
+BG3_AS_PLANE2 = 4       # a table drawn into BG3 as plane 2 (0x4DEF81: see-through, not opaque) -- 06B's air band
 
 # The builder's cases by location, as it runs when a location loads (the location in [ebp + 0xC]; the state flags it
 # also reads, [this + 4] -- 0x4DEC11, 0x4DEC7B, 0x4DE4BF -- are cleared at the load, 0x559266, and only set by event
@@ -259,6 +260,8 @@ def room_cases(loc, w, h, planes, fifth_flag, tables):
             planes[4] = _table_plane(tables[k], w, h, tw or w, th or h)
             if loc not in BG3_TRANSPARENT:
                 flags, extent = BG3_OPAQUE, (tw or w, th or h)
+            else:
+                flags = BG3_AS_PLANE2
     elif fifth_flag and loc in BG3_FILL:
         planes[4] = [1] * (w * h)
         flags = BG3_OPAQUE | BG3_BG3_WIDTH
