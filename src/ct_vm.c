@@ -684,19 +684,17 @@ int g_daRingPend = 0;
 int g_daObj = -1;                   // the object whose op 0xDA reset the ring in this pass (-1: none)
 uint8_t g_daPreAC, g_daPreAD;       // $01AC / $01AD before the reset
 int g_daSaveIdx = -1; uint8_t g_daSave[3];   // the entry the reset zeroed ($7F0C00/0D00/0F00 at the head)
-// The ring reset itself, op 0xDA's C0/347D-3496 and op 0xD9's C0/327D-3296: both cursors := the head $AB, and the head's
-// entry zeroed in the velX / pre-adjust-X / shape rows (the 0C80 / 0D80 rows are left). The pass's first reset is
-// recorded for the followers below `obj` (g_daObj); the head includes this frame's push when the lead's B0 came first
-// (g_daRingPend). party_follower_ring.md.
-static void ctRingReset(Mem* m, int obj) {
+// The ring reset, op 0xDA's C0/347D-3496 and op 0xD9's C0/327D-3296 (move.c's ctVmPartyClear: both cursors := the head $AB,
+// and the head's entry zeroed in the velX / pre-adjust-X / shape rows), is the shared body's; this is its bookkeeping, run
+// just before it (CtVmPartyHooks.ringReset). The pass's first reset is recorded for the followers below `obj` (g_daObj);
+// the head includes this frame's push when the lead's B0 came first (g_daRingPend). party_follower_ring.md.
+static void ctRingNote(Mem* m, int obj) {
   unsigned hd = r8(m, 0x7E01AB) & 0xFF;
   if (g_daObj < 0) {                                  // the first reset of the pass: what a follower below it saw
     g_daObj = obj; g_daPreAC = r8(m, 0x7E01AC); g_daPreAD = r8(m, 0x7E01AD);
     g_daSaveIdx = (int)hd;
     g_daSave[0] = r8(m, 0x7F0C00 + hd); g_daSave[1] = r8(m, 0x7F0D00 + hd); g_daSave[2] = r8(m, 0x7F0F00 + hd);
   }
-  w8(m, 0x7E01AC, hd); w8(m, 0x7E01AD, hd);
-  w8(m, 0x7F0C00 + hd, 0); w8(m, 0x7F0D00 + hd, 0); w8(m, 0x7F0F00 + hd, 0);
   if (g_leadTk != -1 && !g_folPushed) g_daRingPend = 1;   // (a push already made: this reset took its head)
 }
 static int g_leadDefer, g_leadDeferTick; static double g_leadDeferX, g_leadDeferY;   // a busy lead's step (below)
@@ -711,6 +709,53 @@ static void vmTicketStop(CtScene* sc, int o) {   // `STZ $1A80,X / STZ $1A01,X` 
   if (o == sc->playerObj) g_leadInstalled = 1;
 }
 int CtSceneLeadInstalled(const CtScene* sc) { (void)sc; return g_leadInstalled; }
+// Ops 0xD9 / 0xDA run move.c's CtVmPartyWalkFamily on WRAM. This runner keeps the scheduler in C, so the party slots'
+// priority ($1C00,X: the completion test C0/329A-32B6 reads it) is published before the body, and a slot's IP ($1180,X:
+// C0/32E3 pushes it onto $7F0580,X) as its release starts (`claim`); after each release the hook mirrors the scheduler
+// (the IP the body parked in $1180, the pushed return slot, priority 0, the cadence shadow, the ticket), and the walk
+// programs' destination bytes ($7F3728 / 3748 / 3768 +0/+1/+3) go to the runner's private script copy.
+typedef struct { CtScene* sc; int obj, op; } VmPartyCtx;
+static void vmPartyRing(void* c) { VmPartyCtx* x = (VmPartyCtx*)c; ctRingNote(x->sc->mem, x->obj); }
+static void vmPartyClaim(void* c, int xr) {
+  VmPartyCtx* x = (VmPartyCtx*)c; CtScene* sc = x->sc; uint8_t* r = sc->mem->s;
+  if ((xr & 1) || xr / 2 >= sc->nobj) return;
+  CtSS* ps = &sc->st[xr / 2]; int a = ssPushAddr(ps);
+  r[0x1C00 + xr] = (uint8_t)ps->prio;
+  if (a >= 0) { r[0x1180 + xr] = (uint8_t)(a + sc->header); r[0x1181 + xr] = (uint8_t)((a + sc->header) >> 8); }
+}
+static void vmPartyRelease(void* c, int x8) {
+  VmPartyCtx* x = (VmPartyCtx*)c; CtScene* sc = x->sc; int o = x8 >> 1;
+  if ((x8 & 1) || o >= sc->nobj) return;
+  CtSS* fs = &sc->st[o];
+  if (fs->addr >= 0) fs->ret[fs->prio] = ssPushAddr(fs);          // 32E8 STA $7F0580,X: the current IP
+  fs->addr = (r8(sc->mem, 0x7E1180u + (uint32_t)x8) | (r8(sc->mem, 0x7E1181u + (uint32_t)x8) << 8)) - sc->header;   // 32F1
+  fs->prio = 0;                                                     // 32F6 STA $1C00,X
+  ctSetDc(sc, o, 0);                                                // 3301 STZ $1001,X
+  fs->nm = 0;                                                       // (the call latch $7F0980 survives: 32C8 does not touch it)
+  vmTicketStop(sc, o);                                              // 32FB STZ $1A80,X / 32FE STZ $1A01,X
+  sc->mx[o] = sc->my[o] = 0; sc->vecMove[o] = 0;
+  // 0xD9's walk is a new move: the conga's handover must not clear it again
+  if (x->op == 0xD9) sc->folRoamPrev[o] = 0;
+}
+static int vmPartyWalkOp(CtScene* sc, CtSS* s, const uint8_t* B, int addr, int obj) {
+  Mem* m = sc->mem; uint8_t* r = m->s; int hdr = sc->header;
+  for (int k = 0; k < 3; k++) {                                     // the slots $0197 / $0199 / $019B
+    int v = r[0x0197 + 2 * k];
+    if (!(v & 0x81) && v / 2 < sc->nobj) r[0x1C00 + v] = (uint8_t)sc->st[v / 2].prio;
+  }
+  VmPartyCtx cx = { sc, obj, B[addr] };
+  CtVmPartyHooks hk = { vmPartyRing, vmPartyClaim, vmPartyRelease, &cx };
+  CtHRet h; h.ip = addr + hdr; h.carry = 0; h.ok = 0;
+  int ctl = r[0x011F];
+  CtVmPartyWalkFamily(r, B - hdr, addr + hdr, &hk, &h);
+  if (ctl && !r[0x011F]) sc->explore = 0;                           // 32C8 STZ $1F
+  if (B[addr] == 0xD9)
+    for (int k = 0; k < 3; k++)
+      for (int q = 0; q < 4; q++) if (q != 2)
+        sc->raw[0x1728 + 0x20 * k + q] = r[0x13728 + 0x20 * k + q];
+  s->addr = h.ip - hdr;
+  return h.carry ? 0 : 1;
+}
 void CtSceneLeadStepFrom(CtScene* sc, double x, double y) {
   (void)sc; g_leadFromOk = 1; g_leadFromTick = gVmTick; g_leadFromX = x; g_leadFromY = y;   // this frame's, the tick to come
   g_leadFromLocked = 0;
@@ -1311,38 +1356,10 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     s->addr = nxt;
     return 0;
   }
-  if (op == 0xDA) {
-    // Op 0xDA = C0/345A, "hand back to the player": a blocking, follower-releasing op
-    // (disasm/notes/scene439_control_release.md) on its re-entry latch $7E0154 bit0 and the phase $7F03FE (park while < 3).
-    // The released follower's IP is set to $16FF, the regroup block C0/5CEC copies to $7F3700 (sc->rgBase, ct_regroup.h).
-    Mem* m = sc->mem;
-    int fol[2] = { -1, -1 };
-    int nf = ctPartyFollowers(sc, fol);            // 345F `LDA $99 / BPL`, 34E2 `LDA $9B / BPL`
-    // 3461 BPL -> 3463 INX / CLC: no follower -- the IP steps past it and the visit ends.
-    if (nf == 0) { s->addr = nxt; return 1; }
-    if (r8(m, 0x7E0154) & 1) {                     // 3468 BIT #01: a later visit
-      if (r8(m, LOC + 0xFF * 2) < 3) return 1;     // 3472 BCC: the walk is still running -> park the IP
-      w8(m, 0x7E0154, (uint8_t)(r8(m, 0x7E0154) & ~1u));   // 3477 LDA #01 / 3479 TRB $54
-      // 347D-3496 reset the party velocity ring: both cursors $AC/$AD := the head $AB, and the head's entry zeroed in the
-      // $7F:0C00 / 0D00 / 0F00 rows (velX / pre-adjust-X / shape; not 0C80 / 0D80). party_follower_ring.md.
-      ctRingReset(m, obj);
-      s->addr = nxt;                                       // 349A LDX $C7 / 349C INX / 349D SEC
-      return 0;
-    }
-    if (sc->rgBase < 0) { s->addr = nxt; return 0; }  // block never materialized -> do not park forever
-    for (int i = 0; i < nf; i++) {                 // 349F / 34F6: the C0/32C8 release, per follower
-      int o = fol[i]; CtSS* fs = &sc->st[o];
-      if (fs->addr >= 0) fs->ret[fs->prio] = ssPushAddr(fs);   // 32E8: push the current IP ($1180) onto $7F0580,X
-      fs->addr = sc->rgBase;                             // 3519 LDA #16FF / 351C STA $1180,X
-      fs->prio = 0;                                      // 3521 LDA #00 / 3523 STA $1C00,X
-      ctSetDc(sc, o, 0);                                 // 352C STZ $1001,X
-      fs->nm = 0;                          // (the call latch $7F0980 survives: 32C8 does not touch it)
-      vmTicketStop(sc, o);                               // 3526 STZ $1A80,X / 3529 STZ $1A01,X
-      sc->mx[o] = sc->my[o] = 0; sc->vecMove[o] = 0;
-    }
-    w8(m, LOC + 0xFF * 2, (uint8_t)(3 - nf));      // 34E8 #02 (slot 2 absent) / 3535 #01 (both released)
-    w8(m, 0x7E0154, (uint8_t)(r8(m, 0x7E0154) | 1u));    // 34F0 / 353B LDA #01 / TSB $54
-    return 1;                                      // 34F2 / 353D CLC / RTS: park on the op
+  if (op == 0xD9 || op == 0xDA) {
+    // MOVEPARTY 0xD9 (C0/326C) and the hand-back 0xDA (C0/345A): move.c's CtVmPartyWalkFamily (vmPartyWalkOp).
+    // field_d9_party_walk.md, scene439_control_release.md.
+    return vmPartyWalkOp(sc, s, B, addr, obj);
   }
   if (op == 0xE5) {
     // C0/3DC5: the queued copy stages and yields: $013E/$0140/$0142 (16-bit), $0144, $0145 = $0144 & 7, `TSB $17`
@@ -1382,52 +1399,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     g_ctVmAnimOps++;
     s->addr = ah.ip;
     return ah.carry ? 0 : 1;
-  }
-  if (op == 0xD9) {                                 // MOVEPARTY, C0/326C: 1 + 3 coordinate pairs, one per party slot
-    // The ROM does not walk the party itself. The first visit ($7F03FC == 0, 32C8) releases each present party slot onto
-    // the walk program C0/5CEC copied to $7F3720 / 3740 / 3760; the op parks while $7F03FC < 4, resets the party ring
-    // (327B-3296), waits for the slots to leave priority 0 (329A-32B6), then IP += 7, visit over. field_d9_party_walk.md.
-    Mem* m = sc->mem;
-    static const int slotDp[3] = { 0x0197, 0x0199, 0x019B };
-    int ph = r8(m, 0x7F03FC);                                       // 326E LDA $7F03FC / BEQ ->32C8
-    if (ph != 0) {
-      if (ph < 4) return 1;                                        // 3274 CMP #04 / BCS / 3278 TYX / CLC: park
-      ctRingReset(m, obj);                                         // 327D-3296: the same ring reset as op 0xDA's 347D
-      for (int k = 0; k < 3; k++) {                                // 329A / 32A4 / 32AE
-        int v = r8(m, 0x7E0000u + (uint32_t)slotDp[k]);
-        if (v & 0x80) continue;                                    //   BMI: the slot is empty
-        if (v / 2 < sc->nobj && sc->st[v / 2].prio == 0) return 1; //   LDA $1C00,X / BEQ ->3278: still walking
-      }
-      w8(m, 0x7F03FC, 0);                                          // 32B8 LDA #00 / STA $7F03FC
-      s->addr = addr + 7; return 1;                                // 32BE INY x7 / TYX / CLC
-    }
-    w8(m, 0x7E011F, 0); sc->explore = 0;                            // 32C8 STZ $1F
-    for (int k = 0; k < 3; k++) {
-      int v = r8(m, 0x7E0000u + (uint32_t)slotDp[k]);
-      if (k == 0) v |= r8(m, 0x7E0198) << 8;                        // 32CA LDX $97: 16-bit, no bit-7 test
-      else if (v & 0x80) { w8(m, 0x7F03FC, (uint8_t)(4 - k)); return 1; }   // 3346 #03 / 33CD #02, park
-      int o = v / 2;
-      if (!(v & 1) && o < sc->nobj && sc->d9Base >= 0) {
-        CtSS* ps = &sc->st[o];
-        if (ps->addr >= 0) ps->ret[ps->prio] = ssPushAddr(ps);     // 32E3 LDA $1180,X / 32E8 / 336D / 33F4 STA $7F0580,X
-        ps->addr = sc->d9Base + 0x20 * k;                          // 32EE / 3373 / 33FA #171F / #173F / #175F
-        { uint32_t ipw = (uint32_t)(ps->addr + sc->header);        // 32F1 STA $1180,X, in WRAM now: a lead that
-          w8(m, 0x7E1180 + (uint32_t)o * 2, ipw & 0xFF);           //   already had this frame's visit (it heads the
-          w8(m, 0x7E1181 + (uint32_t)o * 2, (ipw >> 8) & 0xFF); }  //   queue) commits no visit-end mirror until next frame
-        ps->prio = 0;                                              // 32F6 LDA #00 / STA $1C00,X
-        ctSetDc(sc, o, 0);                                         // 3301 STZ $1001,X
-        ps->nm = 0;                                  // (the call latch $7F0980 survives: not 32C8's)
-        vmTicketStop(sc, o);                                       // 32FB STZ $1A80,X / 32FE STZ $1A01,X
-        sc->mx[o] = sc->my[o] = 0; sc->vecMove[o] = 0;
-        sc->folRoamPrev[o] = 0;                                    // those STZs are the follower's walk-cycle release:
-      }                                                            //   the conga's handover must not clear the new move again
-      int a = B[addr + 1 + 2 * k], b = B[addr + 2 + 2 * k];        // 3309 / 3316: ip+1+2k, ip+2+2k
-      uint8_t* prog = sc->raw + 0x1720 + 0x20 * k;                 // $7F3720 / 3740 / 3760
-      prog[8] = (uint8_t)(a & 0x7F); prog[9] = (uint8_t)(b & 0x7F);   // 3311 / 331E STA $7F3728 / 3729
-      prog[11] = (uint8_t)(((a & 0x80) ? 2 : 0) | ((b & 0x80) ? 1 : 0));   // 3322-333C STA $7F372B
-    }
-    w8(m, 0x7F03FC, 1);                                             // 3450 LDA #01 / STA $7F03FC
-    return 1;                                                       // 3456 LDX $C7 / CLC: park on the op
   }
   // 0xE6 (C0/3DF4, the per-layer drift $1D24-$1D29 + $1D4D; the camera bit feeds the commit accumulate 9238) and 0xF4
   // (C0/3D84, the auto-scroll mode $01BC; 0 also zeroes $1D4E/$1D4F) run move.c's CtVmScrollFamily through vmSharedOp.

@@ -135,6 +135,25 @@ called by the graded runner and, through `vmSharedOp`, by step() and the init pa
 
 `ct.exe --sweepops` after the move: 12660 / 12660 byte-exact, 0 mismatch, 0 lost.
 
+## The party ops D9 / DA (2026-12-15, docs/ROADMAP.md F11; census 174 / 43)
+
+0xD9 (C0/326C: the party scattered onto the walk programs C0/5CEC copied to $7F3720 / 3740 / 3760) and 0xDA (C0/345A: the
+followers handed back to the regroup program $7F3700) are `CtVmPartyWalkFamily` in `src/move.c`, the graded runner's arms
+as they were. The live VM keeps its scheduler in C (`CtSS`: the IP, the priority, the return slots), so it runs the body
+through `vmPartyWalkOp` with three hooks:
+
+* before the body, the three party slots' priority goes to $1C00,X (the completion test C0/329A-32B6 reads it);
+* `claim`, as a slot's release starts: its priority and IP ($1180,X, which C0/32E3 pushes onto $7F0580,X) from `CtSS`;
+* `release`, after it: `CtSS` takes the IP the body parked in $1180,X (16FF / 171F / 173F / 175F) and the pushed
+  return slot, priority 0, the cadence shadow (`ctSetDc`) and the ticket stop (`vmTicketStop`), as before;
+* `ringReset`, before the ring clear C0/327D / 347D: the follower bookkeeping (`ctRingNote`, g_daObj); the clear itself is
+  the body's.
+
+What changes on the live side: the ops write what the ROM writes and the live arms skipped -- the scratch $01C3 / $01C4,
+$01C7 / $01C8, $01D9 / $01DA, $01DB / $01DD, the return slot in $7F0580 and DA's $1180 -- and the walk programs'
+destination bytes come from the body's stores in WRAM (copied to the runner's private script image). The live arms'
+port-only guards are gone (DA's `rgBase < 0`, D9's `d9Base < 0`: both are set whenever the scene has a body).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
