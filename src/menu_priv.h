@@ -37,4 +37,13 @@ const uint8_t* mTechObjRows(const CtMenuHost* h);
 void mTechTabs(uint8_t* fb, int active);
 extern const uint8_t* mSprRowsOn;   // the menu sprite rows the screens turn on
 
+void mBlitIcon(uint8_t* fb, const uint8_t* rgba, int x0, int y0);
+void mChromeTMPal2L(uint8_t* fb, const uint16_t* tm, int mode, const uint8_t (*pal)[16][3],
+                           const int8_t* d5, int csTone);
+void mFormSprites(const CtMenuHost* h, uint8_t* fb, const uint8_t* pan);
+void mPanelAtkDefOne(const CtMenuHost* h, uint8_t* fb, int textInset, int y, int charId, int dim);
+extern uint8_t* mChromeZero;   // mChromeTMPal2L marks colour-0 pixels here when set
+extern int mHandFlip;          // the hand cursor drawn mirrored
+#define MFORM_LOCKMASK(id) ((uint8_t)(0x80u >> ((id) & 7)))   // FF/F9BB[id]
+
 #endif
