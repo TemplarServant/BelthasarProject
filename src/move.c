@@ -1636,33 +1636,77 @@ static void ctVmBranchTakenAt(uint8_t* r, int base, CtHRet* h) {
   h->ip = (base + disp) & 0xFFFF; h->carry = 1; h->ok = 1;
 }
 
-// C0/3570 (op 0xBB) and its two siblings C0/35B5 (0xC1) / C0/35FC (0xC2) are one routine with
-// a single hardwired difference: the value stored to $0130. `pos` is that value.
-static void ctVmTextRequest(uint8_t* r, int idx, int ip, CtHRet* hp, int pos) {
-  CtHRet h = *hp;
-
-        // C0/3570: arm a dialogue/text request and wait on it; four arms, only one consumes the op's two bytes. Arm 1:
-        // $012D == 0 falls into 3574 LDX #$7FE0 / 3577 BRL C0/2E1E, a fatal-error hang; the port traps. textbox.md.
-        if (r[0x012D] == 0) { h.ip = ip; h.carry = 0; h.ok = 0; *hp = h; return; }
-        // 357C: a request is already in flight -- park on the opcode and yield, changing nothing.
-        if (r[0x0129] != 0) { h.ip = ip; h.carry = 0; h.ok = 1; *hp = h; return; }   // 35B2 TYX / 35B3 CLC
-        // 3584: our request has completed (the per-object flag is set): clear it and advance. The only arm that
-        // advances the IP.
-        if (r[0x10A00 + idx] != 0) {
-          r[0x10A00 + idx] = 0x00;                          // 35A7 LDA #00 / 35A9 STA $7F0A00,X
-          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; *hp = h; return;   // 35AD TYX/INX/INX + 35B0 SEC
-        }
-        // 3586: issue the request, then park and yield until it completes.
-        r[0x10A00 + idx] = 0x01;                            // 3586/3588
-        r[0x012A] = r[0x12001 + ((ip + 1) & 0xFFFF)];       // 358C-358E operand / 3592 STA $2A
-        r[0x012E] = r[0x016D];                              // 3594/3596 -- 8-bit, so the low byte only
-        r[0x0132] = 0x00;                                   // 3598 STZ $32
-        r[0x0129] = 0x01;                                   // 359A/359C STA $29 -- the in-flight latch
-        r[0x0130] = (uint8_t)pos;   // 359E STZ $30 (0xBB) | 35E3/362A LDA #imm / STA $30
-        // 35A0 LDA #20 / 35A2 TRB $54 clears bit 5 of $0154 and leaves the other bits.
-        r[0x0154] = (uint8_t)(r[0x0154] & (uint8_t)~0x20);
-        h.ip = ip; h.carry = 0; h.ok = 1; *hp = h; return;            // 35A4 TYX / 35A5 CLC -- park on the op
-        *hp = h;
+// Ops 0xBB / 0xC1 / 0xC2 and 0xC0 / 0xC3 / 0xC4 -- the text box and the decision box: request, park, complete. One body
+// for the graded runner and ct_vm.c's step() (F11); the live VM mirrors its host fields (the box's string, the decision's
+// option lines) from what the body did. `idx` is X (the object's index, $016D). textbox.md,
+// field_doors_occluders_decisionbox.md.
+int CtVmTextFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  (void)rom; (void)romLen;
+  CtHRet h;
+  if (op == 0xBB || op == 0xC1 || op == 0xC2) {
+    // C0/3570 (op 0xBB) and its two siblings C0/35B5 (0xC1) / C0/35FC (0xC2) are one routine with a single hardwired
+    // difference: STZ $30 (359E, two bytes) becomes LDA #01 / STA $30 (35E3) or LDA #02 / STA $30 (362A), and every branch
+    // displacement around it shifts by 2. All three BRLs reach the same panic handler C0/2E1E. So $0130 is a
+    // three-valued selector, 0/1/2.
+    int pos = op == 0xBB ? 0 : op == 0xC1 ? 1 : 2;
+    // C0/3570: four arms, only one consumes the op's two bytes. Arm 1: $012D == 0 falls into 3574 LDX #$7FE0 / 3577 BRL
+    // C0/2E1E, a fatal-error hang; the port traps (ok = 0).
+    if (r[0x012D] == 0) { h.ip = ip; h.carry = 0; h.ok = 0; *out = h; return 1; }
+    // 357C: a request is already in flight -- park on the opcode and yield, changing nothing.
+    if (r[0x0129] != 0) { h.ip = ip; h.carry = 0; h.ok = 1; *out = h; return 1; }   // 35B2 TYX / 35B3 CLC
+    // 3584: our request has completed (the per-object flag is set): clear it and advance. The only arm that advances.
+    if (r[0x10A00 + idx] != 0) {
+      r[0x10A00 + idx] = 0x00;                          // 35A7 LDA #00 / 35A9 STA $7F0A00,X
+      h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; *out = h; return 1;   // 35AD TYX/INX/INX + 35B0 SEC
+    }
+    // 3586: issue the request, then park and yield until it completes.
+    r[0x10A00 + idx] = 0x01;                            // 3586/3588
+    r[0x012A] = script[(ip + 1) & 0xFFFF];              // 358C-358E operand / 3592 STA $2A
+    r[0x012E] = (uint8_t)idx;                           // 3594/3596 LDA $6D -- 8-bit, so the low byte only
+    r[0x0132] = 0x00;                                   // 3598 STZ $32
+    r[0x0129] = 0x01;                                   // 359A/359C STA $29 -- the in-flight latch
+    r[0x0130] = (uint8_t)pos;                           // 359E STZ $30 (0xBB) | 35E3/362A LDA #imm / STA $30
+    // 35A0 LDA #20 / 35A2 TRB $54 clears bit 5 of $0154 and leaves the other bits.
+    r[0x0154] = (uint8_t)(r[0x0154] & (uint8_t)~0x20);
+    h.ip = ip; h.carry = 0; h.ok = 1; *out = h; return 1;   // 35A4 TYX / 35A5 CLC -- park on the op
+  }
+  if (op != 0xC0 && op != 0xC3 && op != 0xC4) return 0;
+  // C0/3643 / 36AA / 36DD: the decision-box request and wait: four arms over one issue tail at C0/3674; the three differ
+  // only in the value put in $0130 (0, 1 or 2). Three bytes.
+  if (r[0x012D] == 0) {                                  // 3643 / 3645 BNE -- non-zero continues
+    // 3647 LDX #$7FE0 / 364A BRL C0/2E1E: the fatal hang (as above). The port traps.
+    h.ip = ip; h.carry = 0; h.ok = 0; *out = h; return 1;
+  }
+  if (r[0x0129] != 0) {                                  // 364D / 364F -- a request in flight
+    h.ip = ip; h.carry = 0; h.ok = 1; *out = h; return 1;   // 3671 TYX / CLC -- no writes
+  }
+  // 3651 LDX $6D is 16-bit, so this index takes $016E as its high byte (5A9C's STX $6D wrote the low byte only; 3699's
+  // LDA $6D takes the low byte only).
+  int x6 = (idx & 0xFF) | (r[0x016E] << 8);
+  int a0 = 0x10000 + ((0x0A00 + x6) & 0xFFFF);
+  if (r[a0] != 0) {                                      // 3653 / 3657 BNE -- ours completed
+    r[a0] = 0x00;                                        // 365D / 365F
+    r[0x10000 + ((0x0A80 + x6) & 0xFFFF)] = r[0x0166];   // 3663 LDA $66 / 3665 -- 8-bit both
+    r[0x0162] = 0x00;                                    // 3669 STZ $62
+    h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; *out = h; return 1;   // 366B TYX / three INX / SEC
+  }
+  // Arm D: arm the request, then park. Both operands are read without moving the IP (36A7 TYX restores ip); only the
+  // completion arm consumes the bytes.
+  r[0x0130] = (uint8_t)(op == 0xC0 ? 0x00 : op == 0xC3 ? 0x01 : 0x02);   // 3659/36C0/36F3
+  r[a0] = 0x01;                                          // 3674 / 3676
+  r[0x012A] = script[(ip + 1) & 0xFFFF];                 // 367C / 3680
+  int o2 = script[(ip + 2) & 0xFFFF];                    // 3683
+  r[0x01D9] = (uint8_t)o2;                               // 3687 STA $D9 -- the whole byte
+  r[0x0165] = (uint8_t)(o2 & 0x03);                      // 3689 AND #03 / 368B
+  r[0x0164] = (uint8_t)((o2 >> 2) & 0x03);               // 368D LDA $D9 / LSR / LSR / 3691 / 3693
+  r[0x0162] = 0x01;                                      // 3695 / 3697 -- the pair of 3669's 0
+  r[0x012E] = (uint8_t)idx;                              // 3699 LDA $6D -- 8-bit, low byte only
+  r[0x0132] = 0x00;                                      // 369D STZ $32
+  r[0x0129] = 0x01;                                      // 369F / 36A1 -- arms arm B next frame
+  // 36A5 TRB $54 clears bit 5 (ops 0x2A/0x2B/0x32 set bits of the same byte with TSB).
+  r[0x0154] = (uint8_t)(r[0x0154] & (uint8_t)~0x20);
+  h.ip = ip; h.carry = 0; h.ok = 1; *out = h; return 1;   // 36A7 TYX / CLC -- IP unchanged
 }
 
 // C0/4B2C -- op 0x88's colour-effect slot allocator. Walks $0520 in steps of 12 up to $60, so eight
@@ -4046,15 +4090,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         CtVmJumpCmpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x0A: case 0x0B: case 0x0C:
         CtVmObjEnableFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xC1: case 0xC2:
-        // C0/35B5 and C0/35FC: op 0xBB's routine with one instruction changed: STZ $30 (359E, two bytes) becomes LDA
-        // #01 / STA $30 (35E3) or LDA #02 / STA $30 (362A), and every branch displacement around it shifts by 2. All
-        // three BRLs reach the same panic handler C0/2E1E. So $0130 is a three-valued selector, 0/1/2.
-        ctVmTextRequest(r, idx, ip, &h, (op == 0xC1) ? 1 : 2);
-        break;
-      case 0xBB:
-        ctVmTextRequest(r, idx, ip, &h, 0);
-        break;
+      case 0xBB: case 0xC1: case 0xC2:
+        CtVmTextFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0x20: case 0x23: case 0x24:
         CtVmObjQueryFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x21: case 0x22:
@@ -4063,44 +4100,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         CtVmPadBranchFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x27: case 0x28:
         CtVmObjBranchFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xC0: case 0xC3: case 0xC4: {
-        // C0/3643 / 36AA / 36DD: the decision-box request and wait: four arms over one issue tail at C0/3674; the three
-        // differ only in the value put in $0130 (0, 1 or 2). Three bytes; not the 0xBB/0xC1/0xC2 family
-        // (ctVmTextRequest). field_doors_occluders_decisionbox.md.
-        if (r[0x012D] == 0) {                                  // 3643 / 3645 BNE -- non-zero continues
-          // 3647 LDX #$7FE0 / 364A BRL C0/2E1E: the fatal hang (see ctVmTextRequest). The port traps.
-          h.ip = ip; h.carry = 0; h.ok = 0; break;
-        }
-        if (r[0x0129] != 0) {                                  // 364D / 364F -- a request in flight
-          h.ip = ip; h.carry = 0; h.ok = 1; break;             // 3671 TYX / CLC -- no writes
-        }
-        // 3651 LDX $6D is 16-bit, so this index takes $016E as its high byte (3699's LDA $6D takes the low byte only).
-        int x6 = r[0x016D] | (r[0x016E] << 8);
-        int a0 = 0x10000 + ((0x0A00 + x6) & 0xFFFF);
-        if (r[a0] != 0) {                                      // 3653 / 3657 BNE -- ours completed
-          r[a0] = 0x00;                                        // 365D / 365F
-          r[0x10000 + ((0x0A80 + x6) & 0xFFFF)] = r[0x0166];   // 3663 LDA $66 / 3665 -- 8-bit both
-          r[0x0162] = 0x00;                                    // 3669 STZ $62
-          // 366B TYX / three INX / SEC: three bytes.
-          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-        }
-        // Arm D: arm the request, then park. Both operands are read without moving the IP (36A7 TYX restores ip);
-        // only the completion arm consumes the bytes.
-        r[0x0130] = (uint8_t)(op == 0xC0 ? 0x00 : op == 0xC3 ? 0x01 : 0x02);   // 3659/36C0/36F3
-        r[a0] = 0x01;                                          // 3674 / 3676
-        r[0x012A] = r[0x12001 + ((ip + 1) & 0xFFFF)];          // 367C / 3680
-        int o2 = r[0x12001 + ((ip + 2) & 0xFFFF)];             // 3683
-        r[0x01D9] = (uint8_t)o2;                               // 3687 STA $D9 -- the whole byte
-        r[0x0165] = (uint8_t)(o2 & 0x03);                      // 3689 AND #03 / 368B
-        r[0x0164] = (uint8_t)((o2 >> 2) & 0x03);               // 368D LDA $D9 / LSR / LSR / 3691 / 3693
-        r[0x0162] = 0x01;                                      // 3695 / 3697 -- the pair of 3669's 0
-        r[0x012E] = r[0x016D];                                 // 3699 -- 8-bit, low byte only
-        r[0x0132] = 0x00;                                      // 369D STZ $32
-        r[0x0129] = 0x01;                                      // 369F / 36A1 -- arms arm B next frame
-        // 36A5 TRB $54 clears bit 5 (ops 0x2A/0x2B/0x32 set bits of the same byte with TSB).
-        r[0x0154] = (uint8_t)(r[0x0154] & (uint8_t)~0x20);
-        h.ip = ip; h.carry = 0; h.ok = 1; break;               // 36A7 TYX / CLC -- IP unchanged
-      }
+      case 0xC0: case 0xC3: case 0xC4:
+        CtVmTextFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0x03:
         // C0/607E: the middle member of the call family. TYX / INX and no INY, so Y stays at the op's own IP (see
         // ctVmCall03).

@@ -154,6 +154,26 @@ $01C7 / $01C8, $01D9 / $01DA, $01DB / $01DD, the return slot in $7F0580 and DA's
 destination bytes come from the body's stores in WRAM (copied to the runner's private script image). The live arms'
 port-only guards are gone (DA's `rgBase < 0`, D9's `d9Base < 0`: both are set whenever the scene has a body).
 
+## The text and decision boxes BB / C1 / C2, C0 / C3 / C4 (2026-12-15, docs/ROADMAP.md F11; census 180 / 37)
+
+0xBB / 0xC1 / 0xC2 (C0/3570 / 35B5 / 35FC: the text box) and 0xC0 / 0xC3 / 0xC4 (C0/3643 / 36AA / 36DD: the decision box)
+are `CtVmTextFamily` in `src/move.c`, the graded runner's arms as they were (`ctVmTextRequest` and the decision arm),
+now reading the operands through the script pointer and X from the caller. The live VM runs the body and mirrors the
+host's box fields from what it did:
+
+* the request arm (the only arm that parks with $0129 clear, which it sets): the string, the table at show time, the
+  decision flag, the speaker and the option-line operand (`tbIndex`, `tbTableAtShow`, `tbChoice`, `tbObj`, `tbOpt`,
+  `tbOp`, the slot's `tb`);
+* the completion arm (carry set): the fields come down, and a decision's result ($7F0A80,X) goes to op 0x1A's C mirror.
+
+What changes on the live side, all from the ROM:
+
+* the decision request now writes $01D9 (3687 STA $D9, the whole operand byte), which the live arm skipped;
+* the decision ops index their latch with X's high byte from $016E (3651 LDX $6D is 16-bit: 5A9C's STX $6D wrote the
+  low byte only), as the graded runner did;
+* $012D == 0 (no string table staged by B8) is the ROM's fatal hang C0/2E1E (3574 / 3647 BRL): the object parks for
+  good, as the runner's trap does; the live arms ignored $012D.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
