@@ -19,3 +19,4 @@ int runHdmaFuzz(int argc, char** argv);
 int runRaceStep(int argc, char** argv);
 int runRaceStage(int argc, char** argv);
 int runSeqStage(int argc, char** argv);
+int runSeqBetweenFix(void);   // --seqbetweenfix: the frames between's fixed colour (a mod), on a picture of its own

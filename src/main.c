@@ -95,6 +95,7 @@ int main(int argc, char** argv) {
   if ((argc == 3 || argc == 4) && !strcmp(argv[1], "--racestep")) return runRaceStep(argc, argv);
   if (argc == 7 && !strcmp(argv[1], "--racestage")) return runRaceStage(argc, argv);
   if ((argc == 7 || argc == 8) && !strcmp(argv[1], "--seqstage")) return runSeqStage(argc, argv);
+  if (argc == 2 && !strcmp(argv[1], "--seqbetweenfix")) return runSeqBetweenFix();
 #endif
   // CT_ORACLE_VIRTUAL_BEAM (on by default under CT_ORACLE_LOGICAL; 0 turns it off): C3/02DD reads the virtual beam
   // (snes.c g_ctVirtualBeam = 2), the oracle side of every field-wipe / world-window comparison (CLAUDE.md, zelda3 model).

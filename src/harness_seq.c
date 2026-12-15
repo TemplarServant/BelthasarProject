@@ -1367,3 +1367,70 @@ int runSeqStage(int argc, char** argv) {
   return 0;
 }
 #endif
+
+// --seqbetweenfix: the frames between (a mod) with the fixed colour part of the way, on a picture of its own -- no stage the
+// checks reach changes COLDATA from one frame to the next, so the drawer is proved here: the backdrop alone ($0000 + the
+// colour math on it, CGADSUB bit 5), two frames whose fixed colour differs, CtSeqPicBetween at t = 256 (the frame), t = 0
+// (the frame before) and t = 128 (each channel at its fraction of the way: a whole step drawn as the sum, half a step as the
+// two sums' shades blended). Adding, then subtracting with the half; and g_seqPicBetweenFixStill (the measurement) keeps the
+// frame's colour as before 2026-12-15. Prints `seqbetweenfix: <case> ... -> OK|MISMATCH`, then the count.
+static int seqBetweenFixCase(const char* name, uint8_t cgadsub, const int fa[3], const int fb[3], uint16_t backdrop) {
+  static CtSeqPic p; static CtSeqPicRec ra, rb;
+  static uint8_t pa[256 * 224 * 3], pb[256 * 224 * 3], q[256 * 224 * 3];
+  CtSeqPicHdma ch[8]; memset(ch, 0, sizeof ch);
+  CtSeqPicReset(&p);
+  p.cgram[0] = backdrop;
+  CtSeqPicWrite(&p, 0x2C, 0x00, 0); CtSeqPicWrite(&p, 0x2D, 0x00, 0);   // TM / TS: no layer, the backdrop alone
+  CtSeqPicWrite(&p, 0x30, 0x00, 0); CtSeqPicWrite(&p, 0x31, cgadsub, 0); // CGWSEL: the fixed colour; CGADSUB: on the backdrop
+  CtSeqPicWrite(&p, 0x00, 0x0F, 0);                                      // INIDISP: full brightness
+  CtSeqPicRec* const save = g_seqPicRec;
+  CtSeqPicWrite(&p, 0x32, (uint8_t)(0x20 | fa[0]), 0); CtSeqPicWrite(&p, 0x32, (uint8_t)(0x40 | fa[1]), 0);
+  CtSeqPicWrite(&p, 0x32, (uint8_t)(0x80 | fa[2]), 0);
+  g_seqPicRec = &ra; CtSeqPicFrame(&p, ch, 0, NULL, NULL, pa);
+  CtSeqPicWrite(&p, 0x32, (uint8_t)(0x20 | fb[0]), 0); CtSeqPicWrite(&p, 0x32, (uint8_t)(0x40 | fb[1]), 0);
+  CtSeqPicWrite(&p, 0x32, (uint8_t)(0x80 | fb[2]), 0);
+  g_seqPicRec = &rb; CtSeqPicFrame(&p, ch, 0, NULL, NULL, pb);
+  g_seqPicRec = save;
+  const size_t n = sizeof pa;
+  int ok = 1;
+  int at256 = CtSeqPicBetween(&p, &rb, &ra, 256, q) && !memcmp(q, pb, n);
+  int at0 = CtSeqPicBetween(&p, &rb, &ra, 0, q) && !memcmp(q, pa, n);
+  ok &= at256 && at0;
+  // t = 128: each channel's sum at the two whole steps either side of the fixed colour half-way, its shade blended
+  CtSeqPicBetween(&p, &rb, &ra, 128, q);
+  const int sub = (cgadsub & 0x80) != 0, half = (cgadsub & 0x40) != 0;
+  const int bd[3] = { backdrop & 0x1F, (backdrop >> 5) & 0x1F, (backdrop >> 10) & 0x1F };
+  int want[3], mid = 1;
+  for (int i = 0; i < 3; i++) {
+    const int f256 = fb[i] * 256 - ((fb[i] - fa[i]) * 256 * 128 + (fb[i] >= fa[i] ? 128 : -128)) / 256, lo = f256 >> 8, fr = f256 & 0xFF;
+    int v[2];
+    for (int j = 0; j < 2; j++) {
+      int f = lo + j > 31 ? 31 : lo + j, s = sub ? bd[i] - f : bd[i] + f;
+      if (half) s >>= 1;
+      s = s > 31 ? 31 : s < 0 ? 0 : s;
+      v[j] = (s << 3) | (s >> 2);
+    }
+    want[i] = v[0] + (((v[1] - v[0]) * fr + 128) >> 8);
+    for (size_t k = 0; k < 256 * 224; k++) if (q[k * 3 + i] != want[i]) { mid = 0; break; }
+  }
+  ok &= mid;
+  const uint8_t m0 = q[0], m1 = q[1], m2 = q[2];
+  g_seqPicBetweenFixStill = 1;
+  int still = CtSeqPicBetween(&p, &rb, &ra, 128, q) && !memcmp(q, pb, n);
+  g_seqPicBetweenFixStill = 0;
+  ok &= still;
+  printf("seqbetweenfix: %s: t=256 %s, t=0 %s, t=128 %d %d %d (frame %d %d %d, before %d %d %d) %s, still %s -> %s\n", name,
+         at256 ? "the frame" : "NOT the frame", at0 ? "the frame before" : "NOT the frame before", m0, m1, m2,
+         pb[0], pb[1], pb[2], pa[0], pa[1], pa[2], mid ? "part of the way" : "NOT part of the way",
+         still ? "the frame" : "NOT the frame", ok ? "OK" : "MISMATCH");
+  return ok;
+}
+int runSeqBetweenFix(void) {
+  static const int a1[3] = { 4, 0, 12 }, b1[3] = { 20, 9, 12 };   // red a whole step half-way, green half a step, blue still
+  static const int a2[3] = { 2, 31, 7 }, b2[3] = { 17, 6, 0 };
+  int ok = 0;
+  ok += seqBetweenFixCase("add", 0x20, a1, b1, 0x2108);              // backdrop 8 8 8, adding
+  ok += seqBetweenFixCase("subtract half", 0xE0, a2, b2, 0x7EFF);    // backdrop 31 23 31, subtracting with the half
+  printf("seqbetweenfix: %d/2 cases OK\n", ok);
+  return ok == 2 ? 0 : 1;
+}
