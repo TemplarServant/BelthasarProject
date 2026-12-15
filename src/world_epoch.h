@@ -36,4 +36,25 @@ extern long g_owRomLen;
 static inline uint8_t owRB(long o) { return CtRomByte(g_owRom, g_owRomLen, o); }
 extern const uint8_t kLeadWalkId[8];   // C2:397F, the lead's walk ids (world.c)
 
+extern CtWorldStream* g_obStream;
+extern CtWorldJslFn g_owJsl;
+extern CtWorldLeadSlotFn g_owLeadSlot;
+extern void* g_owLeadSlotCtx;
+extern int g_owResumeBlock;
+extern int g_owSuspendNmis;
+void obAllocNative(uint8_t* ram, const uint8_t* B, uint16_t cls);
+int obClass7849(uint8_t* ram, uint8_t* B, CtWorldCam* c);
+int obFade(uint8_t* ram, uint8_t* B, uint16_t cls);
+int obFollower(uint8_t* ram, uint8_t* B, CtWorldCam* c);
+int obMosaic(uint8_t* ram, uint8_t* B, uint16_t cls);
+int obPalRow(uint8_t* ram, uint8_t* B);
+int obRowFade(uint8_t* ram, uint8_t* B);
+int obVramUp(uint8_t* ram, uint8_t* B);
+int owBg3Drift(CtWorldCam* c, const uint8_t* ram, uint16_t cls, uint8_t* ctrW);
+void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr);
+void owDispatchScratch(uint8_t* ram, int bg, int step);
+int owSine(int i);
+void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step);
+void owStepV(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step);
+
 #endif
