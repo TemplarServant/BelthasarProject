@@ -1,6 +1,9 @@
 # Decoupling the engine from the SNES (proposal)
 
-> **Status (2026-12-15): approved by the owner, P0 in progress.** The owner's answers
+> **Status (2026-12-15): approved by the owner, P0 in progress.** P0's ratchet is in: `tools/layer_check.py`
+> (check `layer-check-ratchet`). Baseline: 186 files in layers, 132 rule crossings, 12,960 raw WRAM offsets.
+>
+> The owner's answers
 > ([DECISIONS.md](DECISIONS.md), 2026-12-15):
 > - before 1.0;
 > - to P6;
@@ -111,8 +114,8 @@ Both depend on the core, and neither on the other.
             +------------------------------------------------------------------------+
 ```
 
-**Dependency rules.** A check (`tools/layer_check.py`, new, a ratchet like `vm-shared-census-ratchet`) enforces them on
-the include graph:
+**Dependency rules.** A check (`tools/layer_check.py`, a ratchet like `vm-shared-census-ratchet`; check
+`layer-check-ratchet`) enforces them on the include graph. The file-to-layer table is in the tool.
 1. Core and State include nothing from the edge. They include no SDL, no `present.h`, no `snes/*.h`, no
    `field_canvas.h`.
 2. A render backend reads a `Frame`. It reads neither WRAM nor `CtScene`.
@@ -197,7 +200,7 @@ is the check that keeps the phase's progress from going back.
 
 | # | Phase | Scope | Gate | Ratchet | Size |
 |---|---|---|---|---|---|
-| P0 | **Ground** | `tools/layer_check.py` (the include rules, today's violations as the baseline); the measurements below as a check; F11 (one VM) finished first, so the field's state moves once, not twice | the suite as today | violations, raw-offset count | S |
+| P0 | **Ground** | `tools/layer_check.py` (the include rules, today's violations as the baseline; **in**, 2026-12-15: check `layer-check-ratchet`, `tools/layer_baseline.json`); the measurements below as a check; F11 (one VM) finished first, so the field's state moves once, not twice | the suite as today | violations, raw-offset count | S |
 | P1 | **Names over the image** | every WRAM byte the port uses gets its map entry and an accessor; code reads `st->party.charId[seat]`, not `mem[0x2980+seat]`. **Storage does not change**: the accessors index the same 128 KB. Subsystem by subsystem: battle (finish `BR_*`), field objects, camera, menus, world, stages | the whole suite identical; the sweeps' and shadow's outputs identical | raw-offset count per file, down only | L |
 | P2 | **One truth per byte** | the field VM's C copies go: `fx/fy`, `mode`, `b00`, `coll/collMap`, `c1C81`, `mspd`, `cycles` read the image through P1's accessors; render-only state (`folMoving`, `vecMove`) moves to the frame | `--vmdiff`, `--vm` 512 scenes, the playthrough on the cartridge's clock, unchanged | the `CtScene` fields that mirror an address (from the map), down only | M |
 | P3 | **The frame, field first** | `Frame` + the reference backend for the field; then the battle, the overworld, the stages, the title, the menus; the mods move onto it | pixel-identical on every picture check and every leg's end picture; mod checks (widescreen, frames between) unchanged | compositors left, raster share, down only | XL |

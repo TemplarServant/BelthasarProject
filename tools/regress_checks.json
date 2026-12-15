@@ -13641,6 +13641,41 @@
       ]
     },
     {
+      "name": "layer-check-ratchet",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/layer_check.py"
+      ],
+      "inputs": [
+        "tools/layer_check.py",
+        "tools/layer_baseline.json"
+      ],
+      "expect": [
+        "layer-check: ratchet OK"
+      ],
+      "pin": [
+        "^layer-check: ratchet"
+      ],
+      "timeout_s": 30,
+      "note_pass": "no source crosses the layer rules or writes raw WRAM offsets beyond tools/layer_baseline.json",
+      "notes": "2026-12-15 (docs/DECOUPLING_PLAN.md, phase P0; docs/ROADMAP.md D9): a RATCHET read from the sources, no build. Every file in src/ is in one layer of the plan's target (core, data, render, audio, mod, platform, host, verify). Two measures, per file, against tools/layer_baseline.json: the #includes that cross the plan's dependency rules (core includes core and data only; nothing outside verify includes the vendored snes headers; ...) and the hex WRAM-style indexes ([0x1D2A], r8(m, 0x7E....)) outside the verify layer. Neither may rise; a new file must be put in a layer. Lower the baseline with `python tools/layer_check.py --update` when a phase removes crossings or names bytes. Baseline 2026-12-15: 132 crossings (core 60, render 9, audio 6, host 57), 12,960 raw offsets.",
+      "mutations": [
+        {
+          "file": "src/collision.c",
+          "find": "#include \"collision.h\"",
+          "replace": "#include \"collision.h\"\n#include \"scene.h\"",
+          "why": "A core file includes a render header: a crossing not in the baseline, the ratchet fails."
+        },
+        {
+          "file": "src/player.c",
+          "find": "#include \"player.h\"",
+          "replace": "#include \"player.h\"\nstatic int layerCheckMutant(unsigned char* m) { return m[0x1D2A]; }",
+          "why": "One more raw WRAM offset in a core file than its baseline: the ratchet fails."
+        }
+      ]
+    },
+    {
       "name": "vmdiff-framelegs-party3",
       "argv": [
         "build/ct.exe",
