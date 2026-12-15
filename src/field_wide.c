@@ -197,14 +197,15 @@ int fieldHiddenBg(const Field* f, int bits) {
 // Where the Steam release draws over a room's background (widescreen, a mod): the locations whose background layers (the
 // map header's md[1..3]: BG2 / BG3 detached or scrolling on their own) the sides would carry past the room's edge, but
 // where the Steam release draws scenery of its own beside the edge: 1 the left side, 2 the right, 3 both.
-// tools/steam_bgcover.py prints this table from a Steam copy (location numbers and sides only; none of its data is here).
+// tools/steam_bgcover.py prints this table from a Steam copy (location numbers and sides only; none of its data is here),
+// with the Steam builder's cases by location applied (steam_wide.py room_cases: no BG2 plane where BG2 is a background).
 // Without the Steam margins drawn, such a side ends black past the edge. docs/WIDESCREEN.md, "Past a room's edge".
 const struct { uint16_t loc; uint8_t sides; } kSteamCovers[] = {
   {0x008, 3}, {0x014, 3}, {0x01C, 3}, {0x020, 3}, {0x053, 3}, {0x055, 3}, {0x06B, 3}, {0x071, 3}, {0x085, 3}, {0x087, 3},
   {0x0AC, 3}, {0x0B0, 3}, {0x0DD, 2}, {0x0F4, 3}, {0x0F5, 3}, {0x0F6, 3}, {0x0F7, 3}, {0x104, 3}, {0x106, 3}, {0x107, 3},
-  {0x109, 3}, {0x110, 3}, {0x133, 3}, {0x15D, 3}, {0x16B, 3}, {0x16D, 2}, {0x16F, 3}, {0x188, 3}, {0x189, 3}, {0x18A, 3},
-  {0x18B, 3}, {0x1A6, 3}, {0x1AD, 3}, {0x1B0, 3}, {0x1BE, 3}, {0x1C1, 3}, {0x1C9, 3}, {0x1CB, 3}, {0x1D2, 3}, {0x1D3, 3},
-  {0x1E1, 3}, {0x1EF, 3},
+  {0x109, 3}, {0x110, 3}, {0x133, 3}, {0x15D, 3}, {0x16B, 2}, {0x16C, 1}, {0x16D, 2}, {0x16F, 3}, {0x188, 3}, {0x189, 3},
+  {0x18A, 3}, {0x18B, 2}, {0x1AD, 3}, {0x1B0, 3}, {0x1BE, 3}, {0x1C1, 3}, {0x1C9, 3}, {0x1CB, 3}, {0x1D2, 3}, {0x1D3, 3},
+  {0x1EF, 3},
 };
 int fieldSteamCovers(int loc) {
   for (size_t i = 0; i < sizeof kSteamCovers / sizeof kSteamCovers[0]; i++) if (kSteamCovers[i].loc == loc) return kSteamCovers[i].sides;
@@ -216,12 +217,13 @@ int fieldSteamCovers(int loc) {
 // margins here. A fill (one tile everywhere, 266 of the 412 locations: the dark around an interior, the black of space)
 // is not scenery: where the room has something of its own past the edge (fieldBeyondPixel) that shows, and the fill
 // stands only where the side would be black. Plane 3 is BG2's low tiles, which the Steam release scrolls with BG2, so it
-// is baked apart (rgb2/cov2) and read at BG2's own scroll (fieldWideExtPixel's o2x / o2y).
+// is baked apart (rgb2/cov2) and read at BG2's own scroll (fieldWideExtPixel's o2x / o2y); plane 4, BG3's, likewise
+// (rgb3/cov3, o3x / o3y).
 const FieldWideExtPic* fieldWideExtPic(const Field* f) {
   static FieldWideExtPic p;
   if (!CtSettingsGet()->wideSteamMargins || !f->sd) return NULL;
   if (p.sd == f->sd && p.loc == f->loc) return p.rgb ? &p : NULL;
-  free(p.rgb); free(p.cov); free(p.rgb2); free(p.cov2); memset(&p, 0, sizeof p);
+  free(p.rgb); free(p.cov); free(p.rgb2); free(p.cov2); free(p.rgb3); free(p.cov3); memset(&p, 0, sizeof p);
   p.sd = f->sd; p.loc = f->loc;
   CtWideExt e;
   if (!CtWideExtGet(f->loc, &e)) return NULL;
@@ -230,10 +232,13 @@ const FieldWideExtPic* fieldWideExtPic(const Field* f) {
     for (int i = 0; i < 5 * e.w * e.h && p.fill; i++) { int v = e.planes[i]; if (v) { if (!v0) v0 = v; else if (v != v0) p.fill = 0; } } }
   size_t px = (size_t)e.w * 16 * e.h * 16;
   p.rgb = (uint8_t*)malloc(px * 3); p.cov = (uint8_t*)malloc(px); p.rgb2 = (uint8_t*)malloc(px * 3); p.cov2 = (uint8_t*)malloc(px);
-  if (!p.rgb || !p.cov || !p.rgb2 || !p.cov2 ||
-      !CtFieldSceneBakeExt(f->sd, e.planes, e.w, e.h, e.slotChips, e.nMeta, e.metaIds, e.metaCorners, e.pageSheet, e.steamPal, 0x17, p.rgb, p.cov) ||
-      !CtFieldSceneBakeExt(f->sd, e.planes, e.w, e.h, e.slotChips, e.nMeta, e.metaIds, e.metaCorners, e.pageSheet, e.steamPal, 0x08, p.rgb2, p.cov2)) {
-    free(p.rgb); free(p.cov); free(p.rgb2); free(p.cov2); p.rgb = p.cov = p.rgb2 = p.cov2 = NULL; return NULL;
+  p.rgb3 = (uint8_t*)malloc(px * 3); p.cov3 = (uint8_t*)malloc(px);
+  if (!p.rgb || !p.cov || !p.rgb2 || !p.cov2 || !p.rgb3 || !p.cov3 ||
+      !CtFieldSceneBakeExt(f->sd, e.planes, e.w, e.h, e.slotChips, e.nMeta, e.metaIds, e.metaCorners, e.pageSheet, e.steamPal, e.bg3Flags, 0x07, p.rgb, p.cov) ||
+      !CtFieldSceneBakeExt(f->sd, e.planes, e.w, e.h, e.slotChips, e.nMeta, e.metaIds, e.metaCorners, e.pageSheet, e.steamPal, e.bg3Flags, 0x08, p.rgb2, p.cov2) ||
+      !CtFieldSceneBakeExt(f->sd, e.planes, e.w, e.h, e.slotChips, e.nMeta, e.metaIds, e.metaCorners, e.pageSheet, e.steamPal, e.bg3Flags, 0x10, p.rgb3, p.cov3)) {
+    free(p.rgb); free(p.cov); free(p.rgb2); free(p.cov2); free(p.rgb3); free(p.cov3);
+    p.rgb = p.cov = p.rgb2 = p.cov2 = p.rgb3 = p.cov3 = NULL; return NULL;
   }
   return &p;
 }
@@ -264,11 +269,14 @@ int fieldWideExtSpan(const Field* f, int* lo, int* hi) {
   fieldWideExtCols(p, lo, hi);
   return 1;
 }
-// The margins' pixel at map pixel (mx, my) -- BG2's plane at (mx + o2x, my + o2y), under the rest, unless bg2 is 0.
-// Returns its layer (scene.c CtFieldSceneBakeExt: 1 under the sprites, 2 or 4 over them; 8 = BG2's plane, under them
-// too, which a fight's colour math takes as BG2), 0 = nothing. A BG2 the ROM marks a background (fieldBeyondLayers) is
-// drawn live instead: the margins hold one still picture of it, and it moves.
-int fieldWideExtPixel(const FieldWideExtPic* p, int mx, int my, int o2x, int o2y, int bg2, uint8_t* out) {
+// The margins' pixel at map pixel (mx, my) -- BG2's plane at (mx + o2x, my + o2y), under the rest, unless bg2 is 0; BG3's
+// at (mx + o3x, my + o3y), under that, unless bg3 is 0 (the Steam release's BG3 is its bottom layer: drawn opaque, as in
+// the Blackbird's rooms, it would hide the rest otherwise). Returns its layer (scene.c CtFieldSceneBakeExt: 1 under the
+// sprites, 2 over them; 8 = BG2's plane and 16 = BG3's, under them too, which a fight's colour math takes as BG2 / BG3),
+// 0 = nothing. A BG2 or BG3 the ROM marks a background (fieldBeyondLayers) is drawn live instead: the margins hold one
+// still picture of it, and it moves.
+int fieldWideExtPixel(const FieldWideExtPic* p, int mx, int my, int o2x, int o2y, int bg2, int o3x, int o3y, int bg3,
+                      uint8_t* out) {
   static int dx = -99999, dy, dxl, dxr;            // CT_WIDE_EXT_DX / _DY (+ _DXL / _DXR per side): pixels added to the
   if (dx == -99999) { dx = getenv("CT_WIDE_EXT_DX") ? atoi(getenv("CT_WIDE_EXT_DX")) : 0;    //   margins' place (study knobs)
                       dy = getenv("CT_WIDE_EXT_DY") ? atoi(getenv("CT_WIDE_EXT_DY")) : 0;
@@ -283,13 +291,17 @@ int fieldWideExtPixel(const FieldWideExtPic* p, int mx, int my, int o2x, int o2y
     size_t q = (size_t)my * W + ex;
     if (p->cov[q]) { memcpy(out, pal + p->rgb[q * 3] * 3, 3); return p->cov[q]; }
   }
-  if (!bg2) return 0;
-  ex += o2x; my += o2y;                              // (BG2's plane, at BG2's scroll, wrapping down the map's height as
-  my = ((my % H) + H) % H;                           //  the layer does)
-  if (ex < 0 || ex >= W) return 0;
-  size_t q = (size_t)my * W + ex;
-  if (!p->cov2[q]) return 0;
-  memcpy(out, pal + p->rgb2[q * 3] * 3, 3); return 8;
+  for (int k = 0; k < 2; k++) {                      // (BG2's plane, then BG3's, each at its layer's scroll, wrapping
+    if (!(k ? bg3 : bg2)) continue;                  //  down the map's height as the layer does)
+    int lx = ex + (k ? o3x : o2x), ly = my + (k ? o3y : o2y);
+    ly = ((ly % H) + H) % H;
+    if (lx < 0 || lx >= W) continue;
+    size_t q = (size_t)ly * W + lx;
+    const uint8_t* c = k ? p->cov3 : p->cov2;
+    if (!c[q]) continue;
+    memcpy(out, pal + (k ? p->rgb3 : p->rgb2)[q * 3] * 3, 3); return k ? 16 : 8;
+  }
+  return 0;
 }
 // The widescreen's still backdrop (a mod): a layer the ROM detaches from the camera ($1D36 bit 1 BG2 / bit 2 BG3: the map
 // header's md[1] bits 4/5, C0/A3A9-A3BF) and moves neither at a speed of its own ($1D37/$1D38, $1D39/$1D3A: md[2]/md[3])

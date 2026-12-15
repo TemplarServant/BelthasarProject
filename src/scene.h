@@ -33,10 +33,10 @@ int CtFieldSceneSetStill(void* h, int bits, int vx, int vw);
 // A mod's picture (widext.h): five planes of w x h metatile ids drawn with this scene's palette and the given chip sets,
 // metatile definitions (else this scene's) and pixel sheets into rgb ((16 w) x (16 h) x 3) and cov (BL1 under the
 // sprites, BL2 / BL3 over them, 0 = nothing); 1 = done. steamPal (128 LE BGR555, or NULL): the colours the sheets were
-// painted with, to read their indices as the room's own (never drawn).
+// painted with, to read their indices as the room's own (never drawn). bg3Flags: plane 4's (widext.h CT_WIDEXT_BG3_*).
 int CtFieldSceneBakeExt(void* h, const uint16_t* planes, int w, int hgt, const uint8_t* const slotChips[6], int nMeta,
                         const uint16_t* metaIds, const uint8_t* metaCorners, const uint8_t* const pageSheet[8],
-                        const uint8_t* steamPal, int planeMask, uint8_t* rgb, uint8_t* cov);
+                        const uint8_t* steamPal, int bg3Flags, int planeMask, uint8_t* rgb, uint8_t* cov);
 // The scene's live BG palette, 128 x RGB (it follows CtFieldSceneSetCgram and the palette cycles).
 const uint8_t* CtFieldScenePalette(void* h);
 // The last bake's MAIN-screen coverage, one byte per pixel: the layer bit (L1 1, L2 2, L3 4) on top, 0 = backdrop.

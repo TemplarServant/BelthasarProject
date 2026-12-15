@@ -72,16 +72,16 @@ static const CtWideExt* g_e3Steam;
 static CtWideExt g_e3SteamExt;
 static int g_e3Own = 1;                                               // the scene adjustments' own art
 static uint8_t g_e3WingMap[128];                                      // (the wings' sheet index -> the machine's, below)
-// The Steam sheet's CGRAM index at the room's pixel (x, y) of a plane, its cell's page moved on by dpage (| 0x80: the
-// sheet's tile row under the cell's): 0 = nothing there, -1 = not a sheet's cell (the room's own metatiles).
-static int steamPx(int plane, int x, int y, int dpage) {
+// The Steam sheet's CGRAM index at the room's pixel (x, y) of a plane: 0 = nothing there, -1 = not a sheet's cell (the
+// room's own metatiles).
+static int steamPx(int plane, int x, int y) {
   const CtWideExt* e = g_e3Steam;
   int c = (x >> 4) + (e->w - 16) / 2, r = y >> 4;
   if (c < 0 || c >= e->w || r < 0 || r >= e->h) return 0;
   unsigned v = e->planes[(size_t)plane * e->w * e->h + (size_t)r * e->w + c];
   if (!v) return 0;
-  unsigned t = v - 1, page = (t >> 8) + (unsigned)(dpage & 0x7F), trow = ((t >> 4) & 15) + (dpage & 0x80 ? 1 : 0);
-  if ((t >> 8) < 1 || page > 7 || !e->pageSheet[page] || trow > 15) return -1;
+  unsigned t = v - 1, page = t >> 8, trow = (t >> 4) & 15;
+  if (page < 1 || page > 7 || !e->pageSheet[page]) return -1;
   return e->pageSheet[page][(trow * 16 + (y & 15)) * 256 + (t & 15) * 16 + (x & 15)];
 }
 // The wings' sheet was painted in the Steam release's recoloured palette, which the port never draws: a sheet index takes
@@ -95,7 +95,7 @@ static void entry3WingMap(void) {
   static int votes[128][128]; memset(votes, 0, sizeof votes);
   for (int y = 0; y < 256; y++)
     for (int side = 0; side < 2; side++) {
-      const int a = steamPx(2, side ? 256 : -1, y, 0), b = g_e3Orig[y][side ? 255 : 0];
+      const int a = steamPx(2, side ? 256 : -1, y), b = g_e3Orig[y][side ? 255 : 0];
       if (a > 0 && a < 128 && b && b < 128 && sp[2 * a] == sp[2 * b] && sp[2 * a + 1] == sp[2 * b + 1]) votes[a][b]++;
     }
   for (int i = 1; i < 128; i++) {
@@ -105,16 +105,15 @@ static void entry3WingMap(void) {
     g_e3WingMap[i] = (uint8_t)best;
   }
 }
-// The art's band index at the room's pixel (x, y) of the glow's cells (0 = none): the band runs ~5 pixels past the glow's
-// cells (sky rows 3-4) into the sheet's next tile row, which no cell of the map names -- below the cells it is read on from
-// that row, as one picture.
+// The art's band index at the room's pixel (x, y) (0 = none): 06B's BG3 plane, the table the Steam executable draws for
+// it into BG3 (0x4DEF81, table 1 of 0x4DFA30; tools/steam_wide.py BG3_TABLE) -- the glow's cells (sky rows 3-4) two pages
+// on, and the row under them (5) the next tile row of the sheet, where the band runs on ~5 pixels past the glow.
 static int bandRow(int x, int y) {
-  int b = steamPx(0, x, y, 2);
-  if (b <= 0 && y >= 80) b = steamPx(0, x, y - 16, 0x82);
+  int b = steamPx(4, x, y);
   return b > 0 ? b : 0;
 }
-// The round planet (WIDESCREEN.md has the full account): the glow (plane 0, sheet 0) bends down towards the sides; the same
-// cells two pages on (sheet 2) are the air's band under it, palette 1's 1-3, added to what lies under it. The stage shows
+// The round planet (WIDESCREEN.md has the full account): the glow (plane 0, sheet 0) bends down towards the sides; BG3's
+// plane (bandRow: the same cells two pages on, sheet 2) is the air's band under it, palette 1's 1-3, added to what lies under it. The stage shows
 // the sky's map above line 70 only, so in the sides the bend is laid at the sky's own rows on every line (row = line + the
 // sky lines' V scroll). Past the art's own columns the bend follows the planet's limb, fitted each frame as
 // Q(x) = q0 + q2 (x - 127.5)^2: past the art's last column whose glow its cells do not cut, a column is that column lowered
@@ -159,11 +158,11 @@ static int horizonPx(int x, int ys, int* band) {
     const double u = x - 127.5, ue = xe - 127.5;
     dy = (int)floor(g_e3Q2 * (u * u - ue * ue) + 0.5);
   }
-  int v = steamPx(0, xe, ys - dy, 0);
-  if (v < 0 && ys >= 48 && ys - dy < 48) v = steamPx(0, xe, 48, 0);  // (lowered: the rows it opens above are the art's sky,
+  int v = steamPx(0, xe, ys - dy);
+  if (v < 0 && ys >= 48 && ys - dy < 48) v = steamPx(0, xe, 48);  // (lowered: the rows it opens above are the art's sky,
                                                                      //  not the stage's glow row there -- white in the flash)
   *band = bandRow(xe, ys - dy);
-  if (v > 0 && *band && steamPx(0, xe, ys - dy + 1, 0) <= 0) v = 0;   // (the glow's lowest row: the band's)
+  if (v > 0 && *band && steamPx(0, xe, ys - dy + 1) <= 0) v = 0;   // (the glow's lowest row: the band's)
   return v > 0 ? horizonIndex(v) : v;
 }
 // BG2's CGRAM index at its map place (mx, my) of the map sc (BG2SC; 0 = see-through).
@@ -186,7 +185,7 @@ static int bandOver(const CtSeqPic* p, int band, int under) {
 // The glow's lowest row in a column (its sky rows 48-79), for the slope past the art.
 static int glowBottom(int x) {
   int b = 48;
-  for (int y = 48; y < 80; y++) if (steamPx(0, x, y, 0) > 0) b = y;
+  for (int y = 48; y < 80; y++) if (steamPx(0, x, y) > 0) b = y;
   return b;
 }
 
@@ -203,8 +202,8 @@ static int8_t g_e3MidGb[256];                                         // (the mi
 static int g_e3Thick[2];
 static void bandProfile(int side, int x) {
   int gb = glowBottom(x), n = 0, top = 48;
-  const int sky = steamPx(0, x, 48, 0);
-  while (top < gb && steamPx(0, x, top, 0) == sky) top++;
+  const int sky = steamPx(0, x, 48);
+  while (top < gb && steamPx(0, x, top) == sky) top++;
   g_e3Thick[side] = gb - top + 1;
   while (n < 8 && bandRow(x, gb + n)) { g_e3Prof[side][n] = (uint8_t)bandRow(x, gb + n); n++; }
   g_e3ProfN[side] = n;
@@ -291,7 +290,7 @@ int CtSceneArtEntry3(const CtSeqPic* p, int layer, int* pmx, int my, int pri) {
   if (layer != 0 || (mx >= 8 && mx < 256)) return -1;                // (BG1 inside its own 256 columns: the ROM's)
   if (pri != E3_ART_PRI) return 0;                                   // (the machine's tiles are all of priority 0)
   int u = mx - 8, y = my & 255;                                      // u: the field's column (the machine's middle at 127.5)
-  if (g_e3Steam && (u < 0 || u >= 256)) { int v = steamPx(2, u, y, 0); if (v > 0) return v < 128 ? g_e3WingMap[v] : v; }   // (the Steam release's wings)
+  if (g_e3Steam && (u < 0 || u >= 256)) { int v = steamPx(2, u, y); if (v > 0) return v < 128 ? g_e3WingMap[v] : v; }   // (the Steam release's wings)
   if (u >= 128) u = 255 - u;                                         // the right side: the left's mirror
   if (u >= 0) return g_e3Orig[y][u];                                 // (the field's own columns past the display's wrap)
   int col = u + E3_ART_W;
