@@ -184,6 +184,7 @@ typedef struct CtVmPartyHooks {
 int CtVmPartyWalkFamily(uint8_t* ram, const uint8_t* script, int ip, const CtVmPartyHooks* hk, CtHRet* out);   // D9 DA
 int CtVmYieldFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // B1 B2
 int CtVmStageFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 5A B8
+int CtVmTextFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // BB C1 C2 C0 C3 C4
 int CtVmWaitFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // AD B9 BA BC BD
 int CtVmFadeFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // F0 F2 F3
 int CtVmSoundFamily(uint8_t* ram, const uint8_t* script, int ip, int (*post)(uint8_t* ram, void* ctx), void* ctx, CtHRet* out);   // E8 EA EB EC
