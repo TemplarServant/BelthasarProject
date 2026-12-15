@@ -3,6 +3,7 @@
 #define WORLD_EPOCH_H
 #include <stdint.h>
 #include "world.h"
+#include "romview.h"   // CtRomByte (owRB)
 
 void owLeadCells(uint8_t* ram);
 void owScrollBoth(uint8_t* ram, CtWorldCam* c, int vert, uint16_t vel);
@@ -28,6 +29,11 @@ int owEventMember(uint8_t* ram, uint8_t* B, CtWorldCam* c, int slot);
 unsigned owRomW(unsigned bankC2off);
 void owVehicleAboard(uint8_t* ram);
 void owVehicleLeave(uint8_t* ram, uint8_t* B, int lead);
+void obWrapWorld(uint8_t* B);                              // C2/1CB8
+void obNeg32(uint8_t* frac, uint8_t* iw);                  // C2/1C84/1C9E
+extern const uint8_t* g_owRom;   // the host's ROM image (CtWorldSetRom)
+extern long g_owRomLen;
+static inline uint8_t owRB(long o) { return CtRomByte(g_owRom, g_owRomLen, o); }
 extern const uint8_t kLeadWalkId[8];   // C2:397F, the lead's walk ids (world.c)
 
 #endif
