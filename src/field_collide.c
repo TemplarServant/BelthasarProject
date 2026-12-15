@@ -154,6 +154,12 @@ int g_touchLatchSeq = 0;   // the touch latch was written by this host's C0/881E
 int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz, double* px, double* py, int dx, int dy, int run, int applyMove, int* outReqX, int* outReqY) {
   uint8_t* ram = g_collRam; uint8_t* d = ram + 0x1D00;
   if (outReqX) *outReqX = 0; if (outReqY) *outReqY = 0;
+  // The conveyor momentum $1D2A/$1D2B (C0/9DA2-9DBE's, C0/88E5 carries it into the step) is a byte of the scene's
+  // WRAM: a script writes it there -- the Sunken Desert's ambush runs op 4B (C0/67FB) `$7E:1D2A = 0000` as it takes
+  // control, and the cartridge's lead stops on the sand (leg 137h). This host's image takes the scene's on entry and
+  // hands it back below.
+  uint8_t* const mw = vm ? CtSceneMem7E(vm) : NULL;
+  if (mw) { d[0x2A] = mw[0x1D2A]; d[0x2B] = mw[0x1D2B]; }
   // g_fieldExitDue: C0/0C76 runs at C0/00A4, ahead of C0/881E, and a drained $0119 leaves the main loop there (CtSceneExitCommit); this
   // host runs the controller before its tick. MEASURED, leg 20: one more commit on row 30 armed the conveyor momentum $1D2A the
   // cartridge never sets, and the idle lead took a step in the next location.
@@ -244,6 +250,7 @@ int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz, doubl
     else { ram[0x1D1A] = 0; ram[0x1D1B] = (uint8_t)(c->cw - 1); ram[0x1D1C] = 0; ram[0x1D1D] = (uint8_t)(c->ch - 1); } }
   g_collPairCommit = 0;
   CtPlayerControl(ram);                                     // C0/881E: seed + d-pad + 8A6D + 9175 -> $1D32/$1D33
+  if (mw) { mw[0x1D2A] = d[0x2A]; mw[0x1D2B] = d[0x2B]; }   // (the momentum C0/9DA2-9DBE left, back in the scene's WRAM)
   // The commit's pair: C0/9D54-9D67 (`$6C` == 0) writes the plane $0155 and the lead's OAM priority pair `$0C00/$0C01,X`
   // (X = $0197) from the tile the step lands on ($6A/$6E/$6F); the collision engine runs on its own RAM image
   // (g_collRam, the lead at a fixed slot), so the scene's WRAM -- which the renderer reads -- takes them here.

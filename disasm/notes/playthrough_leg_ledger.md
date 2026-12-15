@@ -802,7 +802,19 @@ the world map), Up, A: 600 A.D. at the same position; the flight to (336, 624), 
 row, A, Right, Down, A: Robo for Ayla); Fiona's Villa (A on its cell from (392, 664)), Fiona's talk by its boxes (Marco
 is home); out, to the desert's spot, A: 09F. **SAME** on both clocks, the end picture 0 px.
 
-Left: the Sunken Desert itself (Retinite), Fiona's talk after it, Robo's choice to stay, and the 1000 A.D. shrine.
+`137h_sunken_desert_to_retinite` (23451 frames, from 137g's end): up onto the whirlpool, 0A0; its sand flows (the lead
+runs against it, B held); three ambushes out of the sand (enemy 65 Mohavor x3, 400 HP each; the pilot with
+`PILOT_ANY=1 PILOT_TECH=1,2 PILOT_HEALTECH=0:0 PILOT_HEAL=50`); the menu between them (the Lapis, Marle's Cure 2); down
+the west side and along row 24 past the last ambush to the south exit (15, 30): 0A1; the menu again (Cure 2 on all
+three, an Elixir on Magus); down the ladder to (7, 12), short of Retinite. **SAME** on the cartridge's clock (the end
+picture 0 px). On the port's own clock DIFFERENT: fight 2's exit lands a frame later (the SPC lattice's timing class,
+CLAUDE.md 2026-11-07), the pilot's inputs fall out of step in fight 3 and the party is lost.
+What it found: the ambush writes the conveyor momentum `$7E:1D2A = 0000` with op 4B as it takes control, and the port's
+collision image kept its own copy, so its lead slid on and the room staged one Mohavor where the cartridge has three
+(src/field_collide.c now takes the momentum from the scene's WRAM and hands it back; [collision.md](collision.md) 3d).
+
+Left: Retinite (a fight the pilot has not won yet: the core 3A, 1000 HP, and the two parts B5/B6 that counter physical
+hits), Fiona's talk after it, Robo's choice to stay, and the 1000 A.D. shrine.
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 

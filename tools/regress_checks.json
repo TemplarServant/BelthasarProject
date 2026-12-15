@@ -52823,7 +52823,8 @@
         "playthrough: 155g_fort_ozzies_end SAME -- locs 0B4 0B5 0B4 0B5 | story D5 | party 010005 | gold 39504 | hp 861 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
-        "playthrough: 151/179 legs SAME"
+        "playthrough: 137h_sunken_desert_to_retinite DIFFERENT -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 54140 px at port +0",
+        "playthrough: 151/180 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -53031,7 +53032,8 @@
         "playthrough: 155g_fort_ozzies_end SAME -- locs 0B4 0B5 0B4 0B5 | story D5 | party 010005 | gold 39504 | hp 861 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
-        "playthrough: 179/179 legs SAME"
+        "playthrough: 137h_sunken_desert_to_retinite SAME -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 0 px at port -2",
+        "playthrough: 180/180 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -53992,6 +53994,43 @@
           "find": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x04) ram[0x0282] |= 0x03;",
           "replace": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x40) ram[0x0282] |= 0x03;",
           "why": "C2/375F tests bit 2 of the two map tiles above the lead: with another bit the scanner never looks at the cell, A on the Commons' and the desert's cells enters nothing and the location chains differ"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-sunken-desert-on-the-cartridges-clock",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137h_sunken_desert_to_retinite",
+        "--clock"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137h_sunken_desert_to_retinite SAME -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 0 px at port -2",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137h_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 4800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-15: SAME on the cartridge's clock (the three Mohavor ambushes on the cartridge's frames, the end picture 0 px). On the port's own clock the leg is DIFFERENT: fight 2's exit lands a frame later (the SPC lattice's timing class, CLAUDE.md 2026-11-07) and the pilot's pad falls out of step in fight 3.",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137h, a branch of 137g -- the Sunken Desert (0A0), its sand flows, three ambushes out of the sand (event op 4B C0/67FB writes $7E:1D2A = 0000, the conveyor momentum, as each takes control), down to 0A1 short of Retinite. disasm/notes/playthrough_leg_ledger.md, disasm/notes/collision.md 3d.",
+      "mutations": [
+        {
+          "file": "src/field_collide.c",
+          "find": "  if (mw) { d[0x2A] = mw[0x1D2A]; d[0x2B] = mw[0x1D2B]; }",
+          "replace": "  /* MUT: the collision image keeps its own momentum */",
+          "why": "the ambush's op 4B clears $1D2A in the scene's WRAM only: the port's lead slides on with the sand, the camera moves on and C0/0617's window stages one Mohavor of three; the chains part from the cartridge's"
         }
       ]
     },
