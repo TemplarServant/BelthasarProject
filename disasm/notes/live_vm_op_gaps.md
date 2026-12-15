@@ -257,6 +257,28 @@ C0/3FAF is `CtVmScreenModeFamily` in `src/move.c`. 3FB1 reads the sub and 3FB5 `
 * --sweepops now seeds 9F too (`FF:60` over fifteen subs); its deepest SP falls to `$01E7` (the JSR + JSL), which the
   "not compared" line measures.
 
+## The scheduler 00 / 02-07 (2026-12-15, docs/ROADMAP.md F11; census 201 / 16)
+
+The return C0/5F74 (00) and the call family C0/5FB6 (02), 607E (03), 6109 (04), with their party-slot forms C0/61E9 /
+61FE / 6214 (05-07), are `CtVmSchedFamily` in `src/move.c`, on the ROM's bytes: the IP $1180,X, the level $1C00,X, the
+saved IPs $7F0580 (a $80-byte row per level), the busy byte $1C01,X and the caller's latch $7F0980,X.
+
+* **The live VM keeps its scheduler in C** (`CtSS`: `addr`, `prio`, `ret[]`), because the touch invokes, the
+  pre-empts, the menu's and the battle's returns and the queue build all read it. `vmSchedOp` publishes the objects
+  an op touches (itself for 00, the target for 02-07) into $1C00 / the $7F0580 row / $1180 before the body and reads
+  them back after; an install arm (the target's level changed) also takes the target's IP and drops its mover
+  (`vmTicketStop`, the C side of 6031 / 60FA / 6196's STZs).
+* **The wait is the ROM's.** A 04/07 parks on its own byte (61A4 `TYX / CLC`) with $7F0980,X armed and polls through
+  61A7 on every visit; the port's own model (the IP past the call, `waitObj` / `callAddr`, the pre-dispatch poll
+  `ssCallBusy`, the seed's reconstruction in ct_vm_bridge.c) is gone. call_wait_latch_preempt.md.
+* **Idle.** The ROM has no idle state: a function ends on a 00 at level 7, which parks (5F7B BEQ ->5FB3). The port
+  holds such an object as `addr < 0`; its $1180 now keeps that 00 (the visit's write-back skips an idle object), so a
+  call on it saves the 00 at level 7 as the ROM does. A function the port's C paths started on an idle object saved
+  no IP (they push only `addr >= 0`); its 00 then publishes itself as level 7's slot -- the scan lands on a 00 at
+  level 7, which parks the same way.
+* The body writes the whole staging the old copy skipped ($D9 / $DB / $DD / $DF; reqScratch wrote only $E1 / $E3):
+  `vmdiff-wmask-party3` now meets obj32's pre-existing divergence at f122 ($01DF) as well as f125 ($01E1).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
