@@ -347,8 +347,8 @@ pair: `python tools/romdis.py 28030 0x40 1 0` →
 the save: `C2/E8DA` clears it when all three `$0D49` bytes are 0 (`LDA $0D49 / ORA $0D4A / ORA $0D4B /
 BNE ->E8E3 / STA $307FE2 / LDA #08 / STA $9392`), and `C2/E66D`, `C2/E75D`, `C2/E7F9` gate the title
 screen's fourth option (`$54 == 3` there, extra display list `$C2:C36B`, and a `$9392 ^= $70` blink) on
-it. It is never written by `FF/F9FB`. What *sets* it (as opposed to clearing it) is still NOT DERIVED
-(`C2/8D65` is the remaining `STA $307FE2` and was not traced).
+it. It is never written by `FF/F9FB`. What *sets* it: `C2/8D65` (`LDA #FF / STA $307FE2`), leaf 8 of the C2 gate, reached
+by the event op `FF 9F` (C0/3E7C) -- live_vm_op_gaps.md "The screen mode FF" (2026-12-15).
 
 ---
 

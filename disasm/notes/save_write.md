@@ -519,8 +519,9 @@ the jingle is unconditional.
 
 ## 4. WHAT IS NOT DERIVED
 
-**4.1 `$30:7FE2`.** Read at `C2/E66D` (`LDA $307FE2 / BEQ ->E683`) and never written by the save. What
-sets it, and what it means, is NOT DERIVED.
+**4.1 `$30:7FE2`.** Read at `C2/E66D` (`LDA $307FE2 / BEQ ->E683`) and never written by the save. What it means:
+menu2_save_rest.md (the title screen's fourth-option flag). What sets it (2026-12-15): C2/8D63, leaf 8 of the C2 gate,
+`LDA #FF / STA $307FE2`, reached by the event op `FF 9F` (C0/3E7C); live_vm_op_gaps.md "The screen mode FF".
 
 **4.2 The prompt's label strings.** `$0D13 := $75` is the message id for the overwrite prompt and node
 3 is the branch that saves. That node 3 is the one reading "Yes" is *inferred* from it being the save

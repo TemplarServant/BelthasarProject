@@ -225,6 +225,38 @@ Each of the three arms stores `$1A01,X = 1` before its JSR; C0/A810's integrate 
 * The ring's and the party's bytes are named in `src/field_vm.h` (`FV_RING_*`, `FV_PARTY_*`, `FV_OBJ_*`), the first
   of phase P1 (docs/DECOUPLING_PLAN.md).
 
+## The screen mode FF (2026-12-15, docs/ROADMAP.md F11; census 194 / 23)
+
+C0/3FAF is `CtVmScreenModeFamily` in `src/move.c`. 3FB1 reads the sub and 3FB5 `STA $DF` stores it on every call, before
+3FB7 `CMP #90` splits it; the live VM had never written `$01DF`. The >= $90 half is the 20-entry table C0/400E
+(`4009 JSR ($400E,X) / 400C CLC`: every sub ends the visit):
+
+| sub | handler | |
+|---|---|---|
+| 90 / 97 | C0/4036 / 4191 | `$013A / $013B / $013D` from the three operands, `$013C = 0`, `$0139 = 1` (the iris) / `4` (the colour circle); five bytes |
+| 91 | C0/4055 | `$0139 = 2` (the iris closes) |
+| 92 / 93 / 94 / 95 | C0/405D / 40EF / 40B3 / 4145 | the window wipe's handshake with C3/01E4 on `$0139` / `$0350` (the live VM's own copy, `ctWipeOp`, is gone) |
+| 96 | C0/4181 | the vblank-flag spin and `JML FD/C000` (hook `reboot`) |
+| 98-9C | C0/41B0-41C4 | `$0139 = 05 / 07 / 09 / 0B / 0E` |
+| 9D | C0/41DC | `TRB $54` bit 1 |
+| 9E | C0/41C8 | request entry 0C and park until it ends in 0D |
+| 9F | C0/3E7C | `INY / INY / STY $C7 / LDA #08 / JSL C2:8004 / LDX $C7` |
+| A0-A3 | $5F6E | the invalid-op stub; past A3 the index runs into code -- not ported (the graded runner traps, the live VM steps over) |
+
+* **9F is the C2 gate's leaf 8**, C2/8D63 `LDA #FF / STA $30:7FE2 / RTS`: X at the JSL is 4008's `TAX` of
+  `(9F - 90) * 2 = $1E` (C0/3E7C loads none), so `$04C9 = $1E`, `$04C0 = ip + 2`, `$04C1 = FF`, and the epilogue C2/834D
+  runs as for every leaf. `$30:7FE2` is the cart's SRAM: the title screen's fourth-option flag that
+  menu2_save_rest.md found cleared by C2/E8DA and by the blank-cart route 28053, whose SETTER was open
+  (save_write.md sec. 4.1). This is it. The body hands the store to `hk->sram`; the live VM's goes to
+  `g_ctSramSink` (field_state.c `fieldSramSink`: the byte and the battery file, as the cart keeps it at once), never on
+  the look-ahead's copy. A linear walk of the 512 scene scripts from every function pointer finds no `FF 9F` (nor 93,
+  94, 9A, 9D): the op is ported for the ROM's table, not for a script known to reach it.
+* **The < $90 half and 96 leave the runner** (3FD6 `LDX #06FF / TXS`, then a JML): hooks `leave` (the fade loop's first
+  `DEC $19`, then the sequence or the bank-$FD warp request) and `reboot`, both parked on the op. With no hook (the
+  graded runner, the sweep) they trap.
+* --sweepops now seeds 9F too (`FF:60` over fifteen subs); its deepest SP falls to `$01E7` (the JSR + JSL), which the
+  "not compared" line measures.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.

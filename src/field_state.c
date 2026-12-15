@@ -138,7 +138,14 @@ uint8_t* fieldSram(void) {
   }
   return g_sram;
 }
-void fieldSramStore(void) {                // only ever called by an actual save
+// The event VM's one SRAM store (g_ctSramSink): op FF 9F's C2/8D65 `STA $30:7FE2`, the title's fourth-option flag. The
+// cart keeps it on the battery at once, so the file is written as a save writes it.
+void fieldSramSink(int off, int v) {
+  if (off < 0 || off >= CT_SRAM_BYTES) return;
+  fieldSram()[off] = (uint8_t)v;
+  fieldSramStore();
+}
+void fieldSramStore(void) {                // a save, and the VM's store above
   FILE* f = fopen(fieldSramPath(), "wb");
   if (f) { fwrite(g_sram, 1, sizeof g_sram, f); fclose(f); }
 }

@@ -20,6 +20,7 @@ extern int g_placardEra, g_placardX, g_placardW, g_placardPx;
 extern uint8_t g_wipeNext[0x20000];
 uint8_t* fieldSram(void);
 void fieldSramStore(void);
+void fieldSramSink(int off, int v);     // g_ctSramSink: op FF 9F's store
 void fieldFree(Field* f);
 void titleSoundMail(void* ctx, int off, uint8_t v);
 void titleSoundWait(void* ctx);

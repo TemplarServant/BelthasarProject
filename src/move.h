@@ -191,6 +191,13 @@ int CtVmLoaderFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t
 typedef struct CtVmPlayerCtlHooks { void (*lead)(void* ctx, int idx); void (*follower)(void* ctx, int idx, int member, int adv, int gap); void* ctx; } CtVmPlayerCtlHooks;
 int CtVmPlayerCtlFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx,
                         const CtVmPlayerCtlHooks* hk, CtHRet* out);   // AF B0
+// Op 0xFF (C0/3FAF). The host's parts: `leave` (sub < $90: the fade, C0/0B4E and the JML out of the field engine),
+// `reboot` (sub $96, C0/4181's JML FD/C000) and `sram` (sub $9F's leaf 8 store into the cart's SRAM, offset from
+// $30:6000). NULL hooks: those subs trap (ok = 0).
+typedef struct CtVmScreenModeHooks { void (*leave)(void* ctx, int sub); void (*reboot)(void* ctx);
+                                     void (*sram)(void* ctx, int off, int v); void* ctx; } CtVmScreenModeHooks;
+int CtVmScreenModeFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx,
+                         const CtVmScreenModeHooks* hk, CtHRet* out);   // FF
 int CtVmFollowerStep(uint8_t* ram, const uint8_t* rom, int romLen, int member, int y, int* adv, int* gap);   // C0/A26B / A2CE
 int CtVmWaitFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // AD B9 BA BC BD
 int CtVmFadeFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // F0 F2 F3
@@ -204,6 +211,10 @@ int CtVmCaptionFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_
 // (C0/EB46-EB77; returns the arm). A DMA they fire into VRAM goes to g_ctVramSink when a host keeps a VRAM image.
 typedef void (*CtVramSinkFn)(int vramWord, const uint8_t* src, int bytes);
 extern CtVramSinkFn g_ctVramSink;
+// The cart's SRAM ($30:6000-7FFF, `off` from $6000) for the one store the event VM makes there (op FF 9F's C2/8D65);
+// NULL: the store is dropped (a host with no battery).
+typedef void (*CtSramSinkFn)(int off, int v);
+extern CtSramSinkFn g_ctSramSink;
 int CtVmCaption274D(uint8_t* ram, const uint8_t* rom, int romLen);
 int CtVmCaptionNmi(uint8_t* ram);
 // The field's BG tilemaps in VRAM (move.c, "The field's BG tilemaps in VRAM"): the entry's fill C0/0A96-0AF3, a layer's

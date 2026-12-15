@@ -920,6 +920,7 @@ void fieldLoadRomTables(FieldMain* fm) {
   { long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
     if (rb && !getenv("CT_LZ_FROM_ROM")) { ct_lz_use_assets(&fm->assets, rb); ct_lz_add_rom_image(CtRomImage(NULL)); } }
   g_ctVramSink = fieldVramSink;                                   // the caption plane's DMAs (move.c) into this VRAM image
+  g_ctSramSink = fieldSramSink;                                   // op FF 9F's store into the battery (move.c)
 }
 
 // CT_SPRITEPROBE=<sprite>,<frame> (moved out of main() unchanged, D8).
