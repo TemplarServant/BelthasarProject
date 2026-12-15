@@ -124,7 +124,7 @@ static long chestsA712(Walk* c, int loc) {
   }
 }
 
-// ---- C0/7170 -> ($7181,X): the OBJ palette allocator (the port's is ct_vm.c palAlloc7170)
+// ---- C0/7170 -> ($7181,X): the OBJ palette allocator (the port's is ct_vm_objload.c palAlloc7170)
 static void palClaim(Walk* c, int x, int slot) {
   sb(c, 0x0B00 + x, 0x80); sb(c, 0x0B01 + x, 0x80); sb(c, 0x0B80 + slot, x); sb(c, 0x0F81 + x, (slot << 1) & 0x0E);
 }
