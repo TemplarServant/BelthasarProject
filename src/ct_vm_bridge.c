@@ -130,34 +130,8 @@ void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
     s->addr = (prio >= 7 && w[0x1A01 + x] == 0 && !parkedScript && opAtIp == 0x00) ? -1 : (ip - hoff);
                                                      // a ticket ($1A01 > 0) or a B0/B2 park keeps the IP: a
                                                      // paced NPC runs its mover at prio 7
-    // Reconstruct an in-flight CALL+WAIT (op 0x04/0x07): the ROM parks $1180 ON the call op with
-    // the wait flag set; our model advances the IP past it and tracks waitObj. Bridge it.
-    if (waitf && s->addr >= 0 && s->addr < sc->blen) {
-      uint8_t op = sc->body[s->addr];
-      if (op == 0x04 || op == 0x07) {
-        // 0x07's poll arm (C0/6232) re-reads the host the same way its install did: $0197 + slot.
-        int tgt = (op <= 0x04) ? sc->body[s->addr + 1] / 2 : (w[0x0197 + sc->body[s->addr + 1]] & 0x7F) / 2;
-        int pr  = (sc->body[s->addr + 2] & 0xF0) >> 4;
-        s->callAddr = s->addr;
-        s->addr += opLen(sc->body, s->addr);
-        if (tgt < sc->nobj) { s->waitObj = tgt; s->waitPrio = pr; }
-      } else {
-        // The latch is set but the IP is elsewhere: a higher-priority function pre-empted the waiter, and its
-        // parked 04/07 is the return slot the RETURN will land on (the op-0x00 scan, the first slot above prio).
-        for (int p = prio + 1; p < 8; p++) {
-          int ra = s->ret[p];
-          if (!ra) continue;
-          if (ra > 0 && ra + 2 < sc->blen && (sc->body[ra] == 0x04 || sc->body[ra] == 0x07)) {
-            int tgt = (sc->body[ra] == 0x04) ? sc->body[ra + 1] / 2 : (w[0x0197 + sc->body[ra + 1]] & 0x7F) / 2;
-            if (tgt < sc->nobj) { s->waitObj = tgt; s->waitPrio = (sc->body[ra + 2] & 0xF0) >> 4;
-                                  s->callAddr = ra; }   // ret[p] stays ON the 04: the RETURN polls there
-                                                         // (or installs anew if a 04 of the pre-empting
-                                                         // function cleared the latch first)
-          }
-          break;
-        }
-      }
-    }
+    // An in-flight CALL+WAIT (op 0x04/0x07) needs no bridge: the ROM parks $1180 ON the call op with the latch
+    // $7F0980,X set, and this runner does the same (the latch is WRAM's; vmSchedOp).
     // Units: WRAM $1800/$1880 are subpixels (1/16 px); fx/fy and actors[].x/.y are pixels. The fraction is
     // kept in the fx double, so the conversion is lossless.
     sc->actors[o].x = px >> 4; sc->actors[o].y = py >> 4; sc->actors[o].hasPos = 1;
@@ -260,7 +234,7 @@ int CtSceneDiffWram(CtScene* sc, const uint8_t* w, int withPos, CtVmDiff* out, i
       } }
     if (s->prio != oPrio && n < cap) out[n++] = (CtVmDiff){ o, "prio", s->prio, oPrio };
     if (s->prio < 7) {                               // we're running a function: compare the IP
-      int addr = ssParked(s) ? s->callAddr : s->addr;
+      int addr = s->addr;
       int myIp = (addr < 0) ? -1 : (addr + hoff);
       if (myIp != oIp && n < cap) out[n++] = (CtVmDiff){ o, "ip", myIp, oIp };
     }
@@ -414,7 +388,7 @@ int CtSceneObjIp(const CtScene* sc, int obj, int* prio) {
   const CtSS* s = &sc->st[obj];
   if (prio) *prio = s->prio;
   if (s->prio >= 7) return -1;
-  int addr = ssParked(s) ? s->callAddr : s->addr;
+  int addr = s->addr;
   return (addr < 0) ? -1 : (addr + sc->header);
 }
 

@@ -59,10 +59,10 @@ static inline void w16(Mem* m, uint32_t a, int v) { w8(m, a, v & 0xFF); w8(m, a 
 
 // ---- Live scene scheduler's slot ----
 typedef struct { int addr; int ret[8]; int prio, dc, tb;
-                 int waitObj, waitPrio, nm, callAddr; } CtSS;  // addr<0 = idle; waitObj>=0 = a 0x04/0x07
-                                                     // call-and-wait until the callee finishes.
-                                                     // callAddr = body addr of the in-flight CALL op (the ROM
-                                                     // keeps $1180 on the call; the port advances past it).
+                 int waitObj, waitPrio, nm, callAddr; } CtSS;  // addr<0 = idle (the ROM's op 00 park at level 7).
+                                                     // waitObj / waitPrio / callAddr: unused since the call
+                                                     // ops run on WRAM (the latch $7F0980,X; vmSchedOp), kept
+                                                     // for the debug savestate's raw layout.
                                                      // nm = blocked on a name-entry screen (op 0xC8)
 
 struct CtScene {
@@ -232,7 +232,6 @@ void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x);
 extern int gHdmaBuilt;                        // the tables in $7F are a builder's (CtScenePubCounter)
 int legsOn(void);                             // the frame legs switch (frame_wiring.md)
 int opLen(const uint8_t* b, int o);         // an op's length at b[o]
-int ssParked(const CtSS* s);                // a waiter parked just past its 04/07 call
 extern int gDrawGraded, gDrawTotal;         // (ct_vm_bridge.c) the draw grade's counters
 extern int gE0CWait;                        // C0/21E1's entry 0C (C0/264F) waits
 extern int gTbResumeArmed;                  // the box machine's resume

@@ -13623,7 +13623,7 @@
         "tools/vm_shared_census.py"
       ],
       "expect": [
-        "vm-shared-census: 217 opcodes in the graded runner: 194 shared with the live VM, 23 private"
+        "vm-shared-census: 217 opcodes in the graded runner: 201 shared with the live VM, 16 private"
       ],
       "pin": [
         "^vm-shared-census: \\d+ opcodes"

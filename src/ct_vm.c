@@ -443,15 +443,11 @@ int CtVmResolveActors(const uint8_t* raw, int rawLen, const uint8_t* gmem, CtVmA
 }
 
 // ---- Live scene scheduler (engine.py tick / _step / run_tasks / _move_op is the Python reference) ----
-// The caller's wait latch is $7F0980,X, read only by op 0x04/0x07 (C0/6109: `BEQ ->611A` the fresh arm, else `BRL
-// ->61A7` the poll arm). waitObj is the port's latch; "parked" = the IP is just past the call (the ROM keeps $1180 on
-// it), so a pre-empted waiter (C0/6168-616D) polls only after coming back. call_wait_latch_preempt.md.
-int ssParked(const CtSS* s) { return s->waitObj >= 0 && s->callAddr >= 0 && s->addr == s->callAddr + 3; }
-// What a pre-empt pushes into the return slot: the ROM's $1180,X (C0/6168 / 6005 / 60CC, the invokes C0/5AC5 /
-// 3154, C0/5B41), which for a parked waiter is the 04/07's own byte. The RETURN then lands on the call and the op
-// decides on the latch (C0/6109): still set -> the poll; cleared (the pre-empting function ran a 04/07 of its own)
-// -> a fresh install.
-static int ssPushAddr(const CtSS* s) { return ssParked(s) ? s->callAddr : s->addr; }
+// What a pre-empt pushes into the return slot: the ROM's $1180,X (C0/6168 / 6005 / 60CC, the invokes C0/5AC5 / 3154,
+// C0/5B41), which for a waiter is the 04/07's own byte: the IP stays on the call while the latch $7F0980,X is set. The
+// RETURN then lands on the call and the op decides on the latch (C0/6109): still set -> the poll; cleared (the
+// pre-empting function ran a 04/07 of its own) -> a fresh install. call_wait_latch_preempt.md.
+static int ssPushAddr(const CtSS* s) { return s->addr; }
 // Per-frame, transient, outside the struct: the debug savestate writes CtScene raw, so its layout must not move.
 uint8_t g_ranB0[64];                   // op 0xB0 / 0xAF dispatched in this frame's pass (C0/3002 ran)
 uint8_t g_landedB0[64];                // this frame's visit ended on a B0 it did not dispatch (no conga)
@@ -828,15 +824,6 @@ void CtSceneMenuReloadObjects(CtScene* sc) {
   CtSceneOamHideLow(sc);                                         // C0/289B JSR C0/B262
 }
 
-// The poll's verdict (C0/61B4-61D6): 1 = keep waiting on `tgt` for a call made at priority `pr`, 0 = released. The
-// release tests are the ROM's two bytes, not the port's `dead`: `61B4 LDA $1100,X / BMI` and `61B9 LDA $1000,X / BMI`
-// (op 0x0C, C0/6282, clears that pause on a defeated enemy). call_wait_latch_preempt.md.
-static int ssCallBusy(const CtScene* sc, int tgt, int pr) {
-  if (tgt < 0 || tgt >= sc->nobj) return 0;        // no such object: $1100,X reads 80 (unloaded), 61B7 BMI -> released
-  const CtSS* t = &sc->st[tgt];
-  if ((r8(sc->mem, 0x7E1100 + (uint32_t)tgt * 2) & 0x80) || (r8(sc->mem, 0x7E1000 + (uint32_t)tgt * 2) & 0x80)) return 0;
-  return t->addr >= 0 && t->prio <= pr;
-}
 // Op 0xB0 / 0xAF's hooks (CtVmPlayerCtlFamily). The lead's arm, C0/3040-3054 ($1100,X = 0, $0138 = 0): C0/9E29's head
 // C0/9E84 on this runner's lead-step bookkeeping (the host moved the lead before the pass), the step ticket g_leadTk, and
 // the touch probe on the host's latch (CtSceneSetTouchHit): 3054's JSR C0/3154 pre-empts the touched object. The push
@@ -915,6 +902,65 @@ static void vmFfLeave(void* ctx, int sub) {
 static void vmFfReboot(void* ctx) { ((CtScene*)ctx)->rebootReq = 3; }
 // 9F's C2/8D65 `STA $30:7FE2`: the battery's, not on the look-ahead's copy.
 static void vmFfSram(void* ctx, int off, int v) { (void)ctx; if (!gAheadSpec && g_ctSramSink) g_ctSramSink(off, v); }
+// The scheduler ops 00 / 02-07 run move.c's CtVmSchedFamily on WRAM. This runner keeps its scheduler in C (CtSS: the IP,
+// the level, the saved IPs), so around the body it publishes an object's level ($1C00,X), its saved IPs (the $7F0580
+// rows) and its IP ($1180,X), and reads them back. The caller's wait latch $7F0980,X is WRAM's alone. An object this
+// runner holds idle (addr < 0) is the ROM's object parked on an op 00 at level 7: its $1180 keeps that 00.
+static void vmSchedPublish(CtScene* sc, int o) {
+  uint8_t* r = sc->mem->s; const CtSS* t = &sc->st[o]; int X = o * 2, hdr = sc->header;
+  r[FV_OBJ_LEVEL + X] = (uint8_t)t->prio;
+  for (int p = 0; p < 8; p++) {
+    int v = t->ret[p] ? (t->ret[p] + hdr) & 0xFFFF : 0;
+    r[FV_CALL_SAVE + p * 0x80 + X] = (uint8_t)v; r[FV_CALL_SAVE + 1 + p * 0x80 + X] = (uint8_t)(v >> 8);
+  }
+  if (t->addr >= 0) { int v = (t->addr + hdr) & 0xFFFF; r[FV_OBJ_IP + X] = (uint8_t)v; r[FV_OBJ_IP + 1 + X] = (uint8_t)(v >> 8); }
+}
+static void vmSchedRead(CtScene* sc, int o) {
+  const uint8_t* r = sc->mem->s; CtSS* t = &sc->st[o]; int X = o * 2, hdr = sc->header;
+  t->prio = r[FV_OBJ_LEVEL + X];
+  for (int p = 0; p < 8; p++) {
+    int v = r[FV_CALL_SAVE + p * 0x80 + X] | (r[FV_CALL_SAVE + 1 + p * 0x80 + X] << 8);
+    t->ret[p] = v ? v - hdr : 0;
+  }
+}
+static int vmSchedOp(CtScene* sc, CtSS* s, const uint8_t* B, int addr, int obj) {
+  uint8_t* r = sc->mem->s; int hdr = sc->header, X = obj * 2; uint8_t op = B[addr];
+  CtHRet h;
+  if (op == 0x00) {
+    // A function this runner started on an idle object saved no IP for it (the ROM saves the 00 that object parks on,
+    // at level 7): the scan's level-7 slot is then this 00, which parks the same way.
+    int any = 0;
+    for (int p = s->prio + 1; p < 8; p++) if (s->ret[p]) { any = 1; break; }
+    if (s->prio < 7 && !any) s->ret[7] = addr;
+    vmSchedPublish(sc, obj);
+    CtVmSchedFamily(r, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, X, &h);
+    vmSchedRead(sc, obj);
+    if (!h.carry) {                                 // level 7: the object is done (5FB3 TYX / CLC)
+      int v = (addr + hdr) & 0xFFFF; r[FV_OBJ_IP + X] = (uint8_t)v; r[FV_OBJ_IP + 1 + X] = (uint8_t)(v >> 8);
+      // The port's own: an idle object's C move state is cleared (hasTask / cycles mirror $1A80 / $1A01).
+      s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;
+      return 1;
+    }
+    s->addr = h.ip - hdr;
+    return 0;                                       // 5FB1 SEC: the runner keeps going
+  }
+  int arg = B[addr + 1], tx = (op >= 0x05) ? ctVmPartySlotTarget(r, arg) : arg;   // 61F2 / 6207 / 6225 LDA $97,X
+  if (op >= 0x05) (void)vmSlotTarget(sc->mem, op, arg);                            // (CT_SLOTTRACE's line)
+  int t = (!(tx & 0x81) && tx / 2 < sc->nobj) ? tx / 2 : -1;
+  int p0 = -1;
+  if (t >= 0) { vmSchedPublish(sc, t); p0 = r[FV_OBJ_LEVEL + tx]; }
+  CtVmSchedFamily(r, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, X, &h);
+  if (t >= 0) {
+    vmSchedRead(sc, t);
+    if (r[FV_OBJ_LEVEL + tx] != p0) {                     // an install arm ran (6027-6034 / 60F0-60FD / 618C-6199): the
+      CtSS* ts = &sc->st[t];                        //   target's IP is the function, its mover dropped
+      ts->addr = (r[FV_OBJ_IP + tx] | (r[FV_OBJ_IP + 1 + tx] << 8)) - hdr;
+      vmTicketStop(sc, t);
+    }
+  }
+  s->addr = h.ip - hdr;
+  return h.carry ? 0 : 1;
+}
 static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   CtSS* s = &sc->st[obj]; const uint8_t* B = sc->body; int blen = sc->blen, addr = s->addr;
   // Op 0xFF < $90 has left the main loop for good (C0/3FC1's fade loop, then C0/3FD3 `JSR C0/0B4E / LDX #06FF / TXS` and
@@ -922,18 +968,6 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   // frame's queue, not anyone on a later frame. (Leg 72, the Gate out of loc 024: the port ran obj12's `E8 53` 48 frames
   // into the tunnel; the cartridge posts nothing after the op's `10 37`.)
   if (sc->seqHas || sc->warpReq) return 1;
-  if (ssParked(s)) {                               // 0x04/0x07, IP on the call: wait for the callee's function
-    // The wait poll (C0/61A7): wait while the callee's current priority ($1C00) is <= the called priority (61D2
-    // `CMP $D9` / 61D6 `BCS keep-waiting`); release only when the callee climbs above it (returned past the
-    // called function, which may still be deferred behind a higher one). Also released if the callee was
-    // deactivated (0x0A/0x0B).
-    if (ssCallBusy(sc, s->waitObj, s->waitPrio)) return 1;
-    s->waitObj = -1;             // release: the visit goes on (SEC)...
-    // ...but the poll is itself one of the visit's five dispatches: the parked IP is the 04's own byte (61A4
-    // `TYX / CLC`), so the visit that finds the call complete dispatches the 04 again, and its completion exit
-    // 61E0 `INX x3 / SEC` spends one unit of the budget (5AB6 `DEC $67`). The caller does not lose the visit.
-    return 0;                    // 61E0 SEC: the completed poll is this visit's first dispatch
-  }
   if (addr < 0 || addr >= blen) { s->addr = -1; return 1; }
   uint8_t op = B[addr]; int ln = opLen(B, addr);
   if (obj >= 0 && obj < 64) sc->atB0[obj] = (op == 0xB0 || op == 0xAF);   // both run C0/3002 (0xAF: C0/2FFD)
@@ -952,20 +986,10 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   if (addr + ln > blen) { s->addr = -1; return 1; }
   int nxt = addr + ln;
   if (op == 0x00) {
-    s->ret[s->prio] = 0;
-    // A RETURN to idle clears the object's move state (hasTask/cycles); one that resumes a lower priority keeps it. It
-    // leaves the animation alone: a PC's RETURN onto its op 0xB0 / 0xAF goes on in the same visit (5FB1 SEC) to C0/3002,
-    // whose arms decide the pose, and none of them writes $1780. anim_family_delegation.md.
-    if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;
-      return 1; }
-    s->addr = -1; int found = 0;
-    for (int p = s->prio + 1; p < 8; p++) if (s->ret[p] != 0) { s->prio = p; s->addr = s->ret[p]; found = 1; break; }
-    if (!found) { s->prio = 7; sc->hasTask[obj] = 0; sc->cycles[obj] = 0; return 1; }
-    // C0/5F74, the RETURN handler: the level's saved slot is cleared, $1C00,X climbs to the next level with a
-    // saved ip (5F97-5FAA), and it returns with X = that ip and carry set (5FAC-5FB2), so the runner's loop (5AB4
-    // BCC / 5AB6 DEC $67 / BNE 5AA3) keeps executing at the restored ip within this visit's budget. Only the idle
-    // object's RETURN (5F7B `CMP #07 / BEQ 5FB3`: TYX / CLC) yields.
-    return 0;                                      // 5FB1 SEC: the runner keeps going
+    // C0/5F74, the return: move.c's CtVmSchedFamily (vmSchedOp). Level 7 parks on the op (5F7B BEQ ->5FB3 TYX / CLC);
+    // below it the level's saved slot is cleared and $1C00,X climbs to the first non-zero slot, whose IP the runner
+    // goes on at in this visit (5FB1 SEC, 5AB6 DEC $67). vm_return_visit.md.
+    return vmSchedOp(sc, s, B, addr, obj);
   }
   if (op == 0xB0 || op == 0xAF) {                // the PC controller, C0/3002 (0xAF: C0/2FFD): move.c's CtVmPlayerCtlFamily
     // The body makes the $0138 early-out, the 3009 STY $C7 spill, the $1A01,X arm and the followers' C0/A26B / A2CE; the
@@ -1217,41 +1241,10 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     return pg.carry ? 0 : 1;      // this runner's protocol is inverted: 1 = yield, and carry 0 = yield
   }
   if (op >= 0x02 && op <= 0x07) {
-    // 0x05-0x07 (C0/61E9 / 61FE / 6214) are 0x02-0x04 with the target read from the party-slot table ($0197 + slot; an
-    // empty slot skips the op: ip + 3, SEC). A 04/07 met with the latch $7F0980,X already set (C0/6109) polls on its own
-    // operands (61A7-61E8) and installs nothing. disasm/notes/call_wait_latch_preempt.md sec. 4.
-    if ((op == 0x04 || op == 0x07) && s->waitObj >= 0) {
-      int t = (op == 0x04) ? B[addr + 1] / 2 : vmSlotTarget(sc->mem, op, B[addr + 1]) / 2;   // 61AB / 623B
-      int p = (B[addr + 2] & 0xF0) >> 4;                                                    // 61C6-61D0
-      s->waitObj = t; s->waitPrio = p; s->callAddr = addr; s->addr = addr + 3;              // parked on this op
-      if (ssCallBusy(sc, t, p)) return 1;                                                   // 61E6 TYX / CLC
-      s->waitObj = -1;                                                                      // 61D8-61DC latch := 0
-      return 0;                                                                             // 61E0 INX x3 / SEC
-    }
-    int tgt;
-    if (op <= 0x04) tgt = B[addr + 1] / 2;
-    else {
-      int v = vmSlotTarget(sc->mem, op, B[addr + 1]);                // 61F2 / 6207 / 6225
-      if (v & 0x80) { s->addr = addr + 3; return 0; }                 // 61F4 / 6209 / 6227 BMI -> ip+3, SEC
-      tgt = v / 2;
-    }
-    int pr = (B[addr + 2] & 0xF0) >> 4;
-    reqScratch(sc, op, tgt, pr);
-    // 0x03/0x04 (and 0x06/0x07) retry until the target takes the call; only 0x02/0x05 queue or drop it (reqOp). Both bodies
-    // refuse the same way (C0/6086-60B2, C0/6122-614E): $1C01,X set, or a priority not more urgent than $1C00,X = wait on
-    // the op (6106 / 61A4 CLC); $1100,X or $1000,X bit 7 = skip (6100 / 6114 SEC). call_wait_latch_preempt.md.
-    if (op == 0x03 || op == 0x04 || op == 0x06 || op == 0x07) {
-      if (tgt < sc->nobj) {
-        if (r8(sc->mem, 0x7E1C01 + (uint32_t)tgt * 2)) { s->addr = addr; return 1; }               // 608E / 612A
-        if ((sc->mode[tgt] & 0x80) || sc->actors[tgt].cadPause) { s->addr = nxt; return 0; }      // 6100 / 6114
-        if (pr >= sc->st[tgt].prio) { s->addr = addr; return 1; }                                   // 60B0 / 614C
-      }
-    }
-    s->addr = nxt;
-    reqOp(sc, tgt, B[addr + 2] & 0x0F, pr);
-    // 0x04/0x07 = call and wait for the callee to finish.
-    if ((op == 0x04 || op == 0x07) && tgt < sc->nobj) { s->waitObj = tgt; s->waitPrio = pr; s->callAddr = addr; return 1; }
-    return 0;
+    // The call family C0/5FB6 (02), 607E (03), 6109 (04) and their party-slot forms 61E9 / 61FE / 6214 (05-07): move.c's
+    // CtVmSchedFamily (vmSchedOp). A 04/07 parks on its own byte with the latch $7F0980,X armed and polls there on
+    // every visit (61A7). call_wait_latch_preempt.md.
+    return vmSchedOp(sc, s, B, addr, obj);
   }
   if (op == 0xD2) {                                  // party-membership test (C0/38E8 -> C2/8C36
     // mode 0): byte1 = PC char id, byte2 = jump offset. The query scans the 3 active-party char ids at
@@ -1958,10 +1951,9 @@ void CtSceneTick(CtScene* sc) {
     ctFolInline(sc, n);                                 // the PCs' op B0 (C0/3002): the push / A26B / A2CE in this visit
     // C0/5ABC-5ABF `REP #20 / TXA / LDX $6D / STA $1180,X`: the runner writes the object's script pointer back
     // to WRAM at the end of every visit (C0/59AB is the same store on the autorun path), so a saved state carries
-    // it. $1180,X is little-endian. A waiting call (op 0x04/0x07) is parked on its own op (61A4 `TYX / CLC`);
-    // the port holds the IP past it in s->addr and the call in callAddr, as the --vmdiff compare reads it.
-    { uint32_t ipw = (uint32_t)((ssParked(s) ? s->callAddr : s->addr) + CTW_IPOFF(sc));
-      w8(sc->mem, 0x7E1180 + (uint32_t)n * 2, ipw & 0xFF);
+    // it. $1180,X is little-endian. A waiting call (op 0x04/0x07) is parked on its own op (61A4 `TYX / CLC`).
+    if (s->addr >= 0) { uint32_t ipw = (uint32_t)(s->addr + CTW_IPOFF(sc));   // (an object its op 00 idled keeps
+      w8(sc->mem, 0x7E1180 + (uint32_t)n * 2, ipw & 0xFF);                     //   that 00 there: vmSchedOp)
       w8(sc->mem, 0x7E1181 + (uint32_t)n * 2, (ipw >> 8) & 0xFF); }
     if (sc->rebootReq) return;                          // op 0xDF/0xE1 never returned to the runner (C0/3B71)
     if (gAheadStop) return;                             // (the look-ahead's copy met a sound JSL: CtSceneHdmaAheadFrame)
