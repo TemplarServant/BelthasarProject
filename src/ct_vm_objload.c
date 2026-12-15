@@ -205,4 +205,13 @@ void vmLoaderOp(CtScene* sc, Mem* m, CtVmActor* a, const uint8_t* B, int hdr, in
   a->py16 = m->s[0x1880 + X] | (m->s[0x1881 + X] << 8);
   a->x = a->px16 >> 4; a->y = a->py16 >> 4; a->hasPos = 1;
   if (sc) { sc->fx[obj] = a->px16 / 16.0; sc->fy[obj] = a->py16 / 16.0; }
+  if (getenv("CT_FOLDBG")) {                          // the arm's own leader byte, C0/435C LDA $97
+    int lead = m->s[0x0197];
+    if (lead & 0x80)
+      fprintf(stderr, "[folload] obj%d no-leader arm: arrival (%.2f,%.2f) fac=%d (ring cleared)\n",
+              obj, a->px16 / 16.0, a->py16 / 16.0, a->facing);
+    else
+      fprintf(stderr, "[folload] obj%d <- lead $%04X: pos=(%.2f,%.2f) fac=%02X (ring cleared)\n",
+              obj, 0x1800 + lead, a->px16 / 16.0, a->py16 / 16.0, m->s[0x1600 + X]);
+  }
 }
