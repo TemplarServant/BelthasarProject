@@ -1,0 +1,251 @@
+# Decoupling the engine from the SNES (proposal)
+
+> **Status (2026-12-15): approved by the owner, P0 in progress.** The owner's answers
+> ([DECISIONS.md](DECISIONS.md), 2026-12-15):
+> - before 1.0;
+> - to P6;
+> - the UI lifted to widgets;
+> - the frame's module order as proposed.
+>
+> Each phase still goes PR by PR, each one left for review.
+
+## The goal
+
+The project's purpose is the faithful game, modernised: a base that mods, and later remakes (HD, HD-2D), can build on.
+Today the engine is faithful, but it is faithful *in the SNES's shape*:
+- its state is the cartridge's 128 KB of work RAM;
+- its pictures are PPU re-implementations;
+- each mod is written again inside each compositor.
+
+The goal is to keep the faithfulness and change the shape. The game's logic should talk about the game (a party
+member, an object's position, a fade), and the SNES's shape should survive only where it is the truth we check
+against.
+
+**What this is not:**
+- not a behaviour change: every phase ends with the vanilla game byte-identical on the oracle, as today;
+- not a way around the mandate: the ROM and the oracle stay the only truth for the vanilla game;
+- not a rewrite in one piece: each phase is a series of PRs, each one green.
+
+## Where the coupling is today (measured 2026-12-15)
+
+### 1. State is kept in three styles
+
+| Style | Where | Example |
+|---|---|---|
+| **Two copies of one truth** | the live field VM, `struct CtScene` (`src/ct_vm_priv.h`) | `fx[]/fy[]` (a `double` built from the 12.4 position, `ct_vm.c:591,616,1719`) next to the WRAM position. `mode[]` mirrors `$1100,X`, `b00[]` mirrors `$7F0B00,X`, `coll[]/collMap[]` mirror `$1C80,X`, `c1C81[]`, `mspd[]` (`$1A00`), `cycles[]` (`$1A01`). F11's work keeps finding bugs where the two copies disagree. |
+| **Named offsets into the image** | the battle (`src/battle_ram.h`, `BR_*`) | `BR_READY_QUEUE = 0xA6D9`. About 1,400 named uses, but still about 340 raw `mem[0x....]` in `src/battle*.c`. |
+| **Raw offsets** | everywhere else | About 16,000 hex indexes in brackets in `src/*.c`, most of them WRAM, in 99 files. The most: `move.c` 1,123, `battle.c` 757, `battle_effects.c` 698, `world.c` 551. |
+
+The measurements are counts of the text and include some VRAM and table indexes. The commands are under
+[Measurements](#measurements).
+
+### 2. Every module draws through a PPU of its own
+
+Each one composes from VRAM/CGRAM images and per-line records (HDMA, windows, colour math). There are about 15 of them:
+- the field (`scene.c` + `field.c`);
+- the battle (`battle_draw.c`, `battle_effects.c`);
+- the overworld (`host_world.c`);
+- the eight `$C3` stage pictures (`seq_*pic.c`) and the gate warp;
+- the title (`title_intro.c`);
+- the menus and the text (`menu.c`, `host_text.c`, `field_menubuf.c`).
+
+Because of that, every mod is written again inside each of them:
+- the widescreen in `field_wide.c` / `field_tall.c`, `CtBattleFxLayerComposeWide` and `title_intro_mods.c`;
+- the frames between in `fieldnative.c`, `seq_pic.c`'s `CtSeqPicBetween` and `title_intro_mods.c`.
+
+X5's survey of 60 combo techs and 108 enemy actions is the price of that, paid once per compositor.
+
+### 3. The checks are tied to the WRAM bytes
+
+This is the coupling that **must survive**, because it is how the mandate is checked:
+- `--vmdiff` compares the image byte by byte;
+- `--shadow` runs a C routine *on the oracle's own WRAM* (`CtShadowEntry.run(…, uint8_t* wram, …)`);
+- the 54 `--sweep*` modes micro-execute routines on WRAM images;
+- the playthrough grades legs on locations, story, party and gold read from WRAM;
+- the picture checks grade framebuffers against the oracle's PPU.
+
+Any decoupling that breaks these breaks the mandate. Every phase below keeps them working, unchanged or through an
+adapter.
+
+## Is a layered structure the right shape?
+
+**Yes, for the direction of the dependencies, though not as a strict stack.** The shape that fits is *ports and
+adapters*:
+- the game's core (its state and logic) in the middle;
+- everything SNES-shaped, and everything platform-shaped, at the edge as an adapter that depends on the core;
+- the core depending on nothing at the edge.
+
+A strict stack, where each layer talks only to the one below it, does not fit, because the edge has two kinds of
+consumer that are not above one another:
+- the *renderers* consume the core's frame;
+- the *verifiers* (the oracle harness) read and write the core's state in the cartridge's format.
+
+Both depend on the core, and neither on the other.
+
+**Rejected alternatives:**
+- **ECS or a generic engine.** The ROM has a fixed object table (64 slots), a fixed party (3 of 7) and one event
+  machine. An array of structs models that exactly. Generalising beyond what the game does is invention in
+  architecture.
+- **A rewrite in one piece.** The suite (~630 checks, the 160-leg route) is the only thing that proves faithfulness,
+  and it can only follow a change that comes in small steps.
+- **Dropping the WRAM comparison for a typed-state comparison.** The oracle only *has* WRAM. The comparison stays in
+  the cartridge's format, through a codec (below).
+- **Leaving it as it is.** Then every mod stays one implementation per compositor, and a remake would have to unpick
+  15 PPUs.
+
+## The target
+
+```
+            +--------------------------- edge: adapters ----------------------------+
+            |  Platform        Render backends            Audio backends    Verify  |
+            |  (SDL, input,    - reference (SNES raster,  - SPC driver in C (bus,   |
+            |   files,           pixel-exact)               (sound/)        codec,  |
+            |   presenter)     - HD / HD-2D (mods)        - others (mods)   oracle) |
+            +--------^-----------------^-------------------------^-------------^-----+
+                     |                 |  Frame (per tick)       | SoundCmd     | WRAM bytes
+            +--------+-----------------+-------------------------+-------------+-----+
+            |  Core: game logic -- event VM, movers, collision, camera, battle,      |
+            |        menus, the $C3 stages -- one 60 Hz tick, deterministic          |
+            |  State: typed model (party, inventory, flags, objects, camera, ...)    |
+            |  Data:  ct_assets.dat and the table pack, typed                        |
+            +------------------------------------------------------------------------+
+```
+
+**Dependency rules.** A check (`tools/layer_check.py`, new, a ratchet like `vm-shared-census-ratchet`) enforces them on
+the include graph:
+1. Core and State include nothing from the edge. They include no SDL, no `present.h`, no `snes/*.h`, no
+   `field_canvas.h`.
+2. A render backend reads a `Frame`. It reads neither WRAM nor `CtScene`.
+3. Only the Verify adapters (bus, codec, harness) know WRAM addresses. The ROM's own scripts reach state through the
+   bus (below), never the core's code.
+4. A mod is an adapter, or an opt-in hook the core offers. With its option off, the vanilla path runs no mod code.
+
+## Three seams, each cut where the ROM itself changes language
+
+The no-invention rule applies to the architecture too. Each seam is placed at a boundary the ROM already has: the point
+where the cartridge stops computing *the game* and starts computing *the hardware*. The interface then carries exactly
+what the ROM hands across that boundary, nothing guessed.
+
+### Seam 1 -- state: the bus and the codec
+
+- **The address map** (`src/state_map.h`, generated from a table checked into `tools/`) gives each WRAM byte the port
+  uses one entry: an address range, the typed field it is, the routine and note that derive it, and its class.
+  - **State** lives across frames and is graded.
+  - **Scratch** is a routine's temporary.
+  - **Unused** is a byte the ROM never touches.
+- **The bus** serves the ROM's own data, which speaks in addresses. The event scripts poke WRAM by address: op 4B wrote
+  `$7E:1D2A = 0000` in the Sunken Desert. So do the battle scripts and the `$C3` stage scripts. The bus maps
+  `address -> field` for those reads and writes, and only those ops use it. That one table is the only place an
+  address meets a name.
+- **The codec** is the same table run in bulk:
+  - `encode(state) -> 128 KB` for `--vmdiff`, the shadow, the sweeps and the state files;
+  - `decode(128 KB) -> state` to seed from an oracle state or a recipe.
+  - The cartridge's save format (`ct_sram.srm`, 8 KB with its checksum) stays the save format, through the same codec.
+- **Aliasing**, the hard part, is handled explicitly:
+  - The ROM reuses bytes: the direct page `$00-$FF` across routines, overlapping structures per mode (the battle's
+    `$7E:9xxx` is other things on the field).
+  - The model allows a *union per mode* where the ROM switches the meaning at a known point: the battle's boot, a
+    location load (C0/58CA's clears).
+  - Scratch is **not** modelled: the C routine keeps it in locals.
+  - Leaving scratch out is safe only with a proof that the leftover value is dead, i.e. written before read on every
+    path. That proof comes from the oracle: a read/write tracer (a new harness mode, oracle side only) over every
+    recipe state and every route leg, showing no read of a scratch byte before a write in the same frame. A byte
+    without the proof stays State.
+  - `encode` then writes the oracle's scratch where a check compares the whole image, the shadow's existing
+    `CtShadowSkip` lists, extended from a table.
+
+### Seam 2 -- the picture: a frame, cut upstream of the hardware lowering
+
+The core publishes one `Frame` per tick. A backend draws it. The frame is cut where the ROM still holds game terms:
+
+| What | Cut at | So the frame holds |
+|---|---|---|
+| Sprites | before the OAM assembly `C0/B276` (`oam.c`) | each object's world position, sheet, frame, palette, priority and draw order (the ROM's 4-line band list) |
+| The map | before the tilemap uploads and the ring (`CtFieldSceneSetRing`, `field_tilecopy.c`) | the layers' metatile grids, their scroll, the z-planes, the tile animations' state |
+| Windows and effects | at the effect routines' inputs: the iris `C0/21E1`'s entry and circle, the wipe `C3/01E4`, the HDMA builder `FD/C2C1`'s request | "an iris at (x, y), radius r", "a wipe at phase p", not the per-line tables |
+| Colour | the palette (`$7E:2200` page) and the colour math as the ROM requests it (`$0BE0`, `$0BD7/8`) | palettes and blend intents |
+| Raster-only programs | the battle's per-line scroll records (bank CD), mode 7's matrix | an opaque *raster program* for the reference backend, with a declared fallback for the others |
+| Text, menus, HUD | the ROM's own UI machines, before they write tiles: the window programs and list screens of bank C2, the textbox machine `C0/1F87`, the battle HUD `CD/05B2` | widgets: a window, its list, its cursor, its text and its state, with the structure the ROM gives them. The reference backend lowers them to the same tiles (owner, 2026-12-15) |
+
+- **The reference backend** lowers the frame the way the ROM does, using the ports that exist today (OAM assembly,
+  HDMA builder, layer bake), and must be **pixel-identical** to today's compositors on every picture check. That is the
+  gate.
+- **One reference backend** replaces the ~15 compositors over time. The mods move onto the frame once:
+  - widescreen = draw the frame wider;
+  - resolution = draw it bigger;
+  - frames between = interpolate two frames, which become generic instead of a write per compositor;
+  - an HD-2D backend = draw it in 3D from the same frame.
+- **The raster share is a ratchet:** how much of a frame still travels as a raster program. It only goes down, and it
+  is the honest measure of what an HD backend cannot draw yet.
+
+### Seam 3 -- sound: the mailbox
+
+The ROM already has the seam: every sound post is `JSL C7/0004` (59 sites) with a command (song, effect, volume, fade).
+- The core emits `SoundCmd`s at those sites.
+- The backend is the SPC driver in C (`src/sound/`, unchanged, priced on SPC time under the rule).
+- An arranged or orchestral backend (a mod) takes the same commands.
+
+This is the smallest seam: `audio.c` already almost has it.
+
+Input already has its seam (the pad word, `field_pad.c`), and so do the platform's files and window (`present.c`, the
+launcher). They need no phase.
+
+## The phases
+
+Each phase is a series of PRs, each left for review. **Gate** is what must hold for a PR to be mergeable. **Ratchet**
+is the check that keeps the phase's progress from going back.
+
+| # | Phase | Scope | Gate | Ratchet | Size |
+|---|---|---|---|---|---|
+| P0 | **Ground** | `tools/layer_check.py` (the include rules, today's violations as the baseline); the measurements below as a check; F11 (one VM) finished first, so the field's state moves once, not twice | the suite as today | violations, raw-offset count | S |
+| P1 | **Names over the image** | every WRAM byte the port uses gets its map entry and an accessor; code reads `st->party.charId[seat]`, not `mem[0x2980+seat]`. **Storage does not change**: the accessors index the same 128 KB. Subsystem by subsystem: battle (finish `BR_*`), field objects, camera, menus, world, stages | the whole suite identical; the sweeps' and shadow's outputs identical | raw-offset count per file, down only | L |
+| P2 | **One truth per byte** | the field VM's C copies go: `fx/fy`, `mode`, `b00`, `coll/collMap`, `c1C81`, `mspd`, `cycles` read the image through P1's accessors; render-only state (`folMoving`, `vecMove`) moves to the frame | `--vmdiff`, `--vm` 512 scenes, the playthrough on the cartridge's clock, unchanged | the `CtScene` fields that mirror an address (from the map), down only | M |
+| P3 | **The frame, field first** | `Frame` + the reference backend for the field; then the battle, the overworld, the stages, the title, the menus; the mods move onto it | pixel-identical on every picture check and every leg's end picture; mod checks (widescreen, frames between) unchanged | compositors left, raster share, down only | XL |
+| P4 | **The sound seam** | `SoundCmd` at the 59 post sites; `audio.c` as its backend | the sound checks and the playthrough identical | -- | S |
+| P5 | **Typed storage, where needed** | a subsystem's storage leaves the image only when an extension needs it (more than 64 objects, sub-pixel or HD coordinates, larger maps, more party members). The codec carries it to and from the 128 KB | `decode(encode(s)) == s` and `encode(decode(w)) == w` on every recipe state and every route leg (the scratch bytes excepted by proof); the shadow and the sweeps through the codec, identical | bytes typed vs total | L per subsystem |
+| P6 | **The extension surface** | asset overrides keyed by the frame's ids (a sheet and frame, a metatile, a palette): HD sprite and tile packs from the player's own files, as the Steam margins are; a proof-of-concept HD backend as a mod | vanilla untouched (`settings` absent = today's bytes) | -- | M |
+
+**P1 and P2 are worth doing on their own.** They give readability and remove the "two copies" bugs even if nothing
+after them is built. P3 is where the modding benefit starts. P5 is only needed for remakes that change the game's
+limits.
+
+## What stays SNES-shaped on purpose
+
+- The ROM's scripts and their address space, behind the bus. The vanilla game runs the original scripts.
+- The save format (the cartridge's SRAM), so saves stay interchangeable with the cartridge.
+- The reference backend, which *is* a raster renderer: it is the truth's picture.
+- The oracle and every harness: they speak WRAM through the codec.
+- The timing rule (CLAUDE.md, the zelda3 model). The tick is one logic frame; the frame seam does not change when
+  anything happens.
+
+## Risks
+
+- **Size.** P1 touches about 16,000 sites. It must be mechanical (generated accessors, one subsystem per PR) or it will
+  not finish. A half-named codebase is worse than either end, so the ratchet blocks new raw offsets from day one.
+- **Collisions with the work in flight.** The G1 legs, F11 and X4 touch the same files. P0 asks for F11 first. P1's
+  PRs go one subsystem at a time, so they rebase quickly.
+- **Performance.** Accessors are inline and the frame is a few KB per tick. No measurable cost is expected; P0 adds a
+  frame-time measurement anyway.
+- **The frame missing something the lowering needs.** The pixel-identical gate catches it, and the raster program is
+  the declared fallback. The frame must never be "made to fit" with a guessed value: if the lowering needs a value,
+  the frame carries it.
+
+## Decisions for the owner
+
+All four were answered on 2026-12-15 ([DECISIONS.md](DECISIONS.md)):
+1. **When:** before 1.0.
+2. **How far:** to P6.
+3. **The UI:** widgets, structured as the ROM's own UI machines, never a layout drawn to look right.
+4. **The module order:** field, battle, overworld, stages, title, menus.
+
+## Measurements
+
+Run from the repository root. These are the baseline numbers on this page.
+
+```
+grep -oE "\[(0x[0-9A-Fa-f]{3,5})( *\+[^]]*)?\]" src/*.c | wc -l       # hex indexes (about 16,000)
+grep -oE "\[0x[0-9A-Fa-f]{4}\]" src/*.c | cut -d: -f1 | sort | uniq -c | sort -rn | head
+grep -oE "\b[rw](8|16)\([a-z]+, *0x7[EF]" src/*.c | wc -l            # r8/w8 by address (about 500)
+grep -o "mem\[0x[0-9A-Fa-f]*" src/battle*.c | wc -l                   # the battle's raw offsets (about 340)
+ls src/*pic.c                                                          # the stage pictures (8)
+```
