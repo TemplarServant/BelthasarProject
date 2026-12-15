@@ -42,6 +42,8 @@ int fieldWideExtPixel(const FieldWideExtPic* p, int mx, int my, int o2x, int o2y
 int fieldWideStillBits(const uint8_t* pg);
 int fieldStillCol(int bit, int mx);
 void fieldWideExtBg3(const CtSceneLayers* L, int mx, int my, int o3x, int o3y, uint8_t* d);
+int fieldWideExtBg3Px(const FieldWideExtPic* p, int mx, int my, int o3x, int o3y, uint8_t* out);
+void fieldWideExtBg3Under(const CtSceneLayers* L, const uint8_t* under, int ul, const uint8_t* bg3, uint8_t* d);
 int fieldBeyondLayers(void);
 int fieldBeyondPixel(const CtSceneLayers* L, int det, int mx, int my, int o2x, int o2y, int o3x, int o3y, uint8_t* out);
 #endif

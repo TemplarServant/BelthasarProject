@@ -375,7 +375,11 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
         const int dS = !inY ? detV : ux < wm0 ? detL : detR;
         uint8_t ext[3]; int el = 0;
         if (wext && inY) el = fieldWideExtPixel(wext, ux, uy, fm->mot->o2x, fm->mot->o2y, !(det & 2), fm->mot->o3x, fm->mot->o3y, !(det & 4), ext);
-        if (el) memcpy(d, ext, 3);
+        if (el == 16) { uint8_t u[3]; int b = fieldBeyondPixel(&L, dS ? dS : 2, ux, uy, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, u);
+                        fieldWideExtBg3Under(&L, b ? u : NULL, b ? b : 2, ext, d); }   // (the margins' BG3 alone: fieldWideExtBg3Under)
+        else if (el) { uint8_t b3[3];
+          if (!(det & 4) && fieldWideExtBg3Px(wext, ux, uy, fm->mot->o3x, fm->mot->o3y, b3)) fieldWideExtBg3Under(&L, ext, (el & 8) ? 2 : 1, b3, d);
+          else memcpy(d, ext, 3); }
         else if (dS) fieldBeyondPixel(&L, dS, ux, uy, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, d);
         else if (wext && inY && fieldWideExtInCols(wext, ux)) fieldBackdropRgb(d);
         else memset(d, 0, 3);
@@ -470,7 +474,15 @@ void fieldWideSides(FieldMain* fm) {
       if (el) {                                    // a sprite stands over the margins' low layer, under the high one
         int own = fm->mot->own[y * fm->wideW + x];
         if ((own & 0x7F) >= CT_MOT_SPR && ((el & 25) || (own & CT_MOT_FRONT))) continue;
-        memcpy(d, ext, 3);
+        if (el == 16 && haveL) {                   // (the margins' BG3 alone: over what lies under it, as below)
+          const int detS = ux < wm0 ? (ux < cutL ? 0 : detL) : (ux >= cutR ? 0 : detR);
+          uint8_t u[3]; int b = fieldBeyondPixel(&beyondL, detS ? detS : 2, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y,
+                                                 fm->mot->o3x, fm->mot->o3y, u);
+          fieldWideExtBg3Under(&beyondL, b ? u : NULL, b ? b : 2, ext, d);
+        } else { uint8_t b3[3];                    // (...and under the other planes, the margins' BG3 there with them)
+          if (haveL && !(det & 4) && fieldWideExtBg3Px(wext, ux, fm->camy + y, fm->mot->o3x, fm->mot->o3y, b3))
+            fieldWideExtBg3Under(&beyondL, ext, (el & 8) ? 2 : 1, b3, d);
+          else memcpy(d, ext, 3); }
         if (wextL) fieldWideExtBg3(&beyondL, ux, fm->camy + y, fm->mot->o3x, fm->mot->o3y, d);
         fm->mot->own[y * fm->wideW + x] = CT_MOT_FIXED; fm->mot->world[y * fm->wideW + x] = (el & 8) ? 2 : 1; continue;
       }
