@@ -734,7 +734,7 @@ void fieldFreshEntry(FieldMain* fm) {
   // The ROM's order (objpal_allocator.md sec 8): the scene load C0/56B0 places every object through its script-init
   // runner C0/5709, and only then does the location entry C0/286C set the camera (0A50 -> 74A6 -> 7506/7553) and sweep
   // the palette slots (2881 -> C0/B0E6). The lead is placed here first, as C0/5709 does, unless its own fn0 placed it
-  // (C0/42B8's arrival into $1800/$1880, or a later `8B`/`8D`: ct_vm.c pcLeadInitArm); the camera still takes the arrival
+  // (C0/42B8's arrival into $1800/$1880, or a later `8B`/`8D`: ct_vm_objload.c pcLeadInitArm); the camera still takes the arrival
   // tile (C0/7553 reads $0103).
   int arrTX = (int)fm->px / 16, arrTY = (int)fm->py / 16;
   { int L = CtScenePlayerObj(fm->f.vm);                    // (--at is the harness's own placement and wins)

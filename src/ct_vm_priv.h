@@ -237,6 +237,7 @@ extern int gDrawGraded, gDrawTotal;         // (ct_vm_bridge.c) the draw grade's
 extern int gE0CWait;                        // C0/21E1's entry 0C (C0/264F) waits
 extern int gTbResumeArmed;                  // the box machine's resume
 int palAllocScan(Mem* m, int objX, int lo, int end);   // C0/7170's scan
+extern const uint8_t* gEnemyRecTab; extern int gEnemyRecLen;   // the enemy records (CtSceneSetEnemyRecTable)
 #define CTW_IPOFF(sc) ((sc)->header)                // body addr  <-> raw $1180 IP (opcode at $7F2001+IP)
 
 #endif
