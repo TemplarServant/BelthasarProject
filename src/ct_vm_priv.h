@@ -223,4 +223,11 @@ struct CtScene {
   int d9Base;                  // body-offset of op 0xD9's first walk program ($7F3720 = IP 171F; slot k at +0x20*k).
 };
 
+// ---- ct_vm.c's per-pass state the ct_vm*.c files share ----
+extern uint8_t g_ranB0[64], g_landedB0[64];   // op 0xB0 / 0xAF dispatched / landed on in this frame's pass
+extern int g_leadTk;                          // the lead's step ticket (C0/3040)
+extern int g_folPushed; extern uint8_t g_folInl[64]; extern int8_t g_folVx[64], g_folVy[64];   // the followers' ring
+extern int g_daRingPend, g_daObj, g_daSaveIdx; extern uint8_t g_daPreAC, g_daPreAD, g_daSave[3];   // op 0xDA's ring reset
+void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x);
+
 #endif
