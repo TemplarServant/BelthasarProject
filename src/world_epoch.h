@@ -1,0 +1,33 @@
+// world_epoch.h -- the Epoch on the overworld map (classes $309E, $42DD, $495E, the lead's modules 2/4/5) (D8). Private to world*.c.
+#ifndef WORLD_EPOCH_H
+#define WORLD_EPOCH_H
+#include <stdint.h>
+#include "world.h"
+
+void owLeadCells(uint8_t* ram);
+void owScrollBoth(uint8_t* ram, CtWorldCam* c, int vert, uint16_t vel);
+void owStoreCamVel(uint8_t* ram, CtWorldCam* c, const uint8_t* B);
+void owVelZero(uint8_t* B);
+int owBoxHit(unsigned ax, unsigned ay, unsigned abox, unsigned bx, unsigned by, unsigned bbox);
+int obOmenMarker(uint8_t* ram);
+int obBoardManager(uint8_t* ram);
+int obLeadModule(uint8_t* ram, uint8_t* B, CtWorldCam* c);
+void owEpochPose(uint8_t* ram, uint8_t* B);
+int obEpoch(uint8_t* ram, uint8_t* B, CtWorldCam* c);
+int obEpochShadow(uint8_t* ram, uint8_t* B);
+
+static inline uint16_t obW(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+static inline void obPutW(uint8_t* p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+void obScroll(uint8_t* ram, CtWorldCam* c, int bg, int vert, int step);
+void leadInit(uint8_t* ram, uint8_t* B);
+void leadInstall(uint8_t* B, unsigned id);
+void obAnimTick(uint8_t* ram, uint8_t* B);
+void obIntegrate(uint8_t* B);
+int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c);
+int owEventMember(uint8_t* ram, uint8_t* B, CtWorldCam* c, int slot);
+unsigned owRomW(unsigned bankC2off);
+void owVehicleAboard(uint8_t* ram);
+void owVehicleLeave(uint8_t* ram, uint8_t* B, int lead);
+extern const uint8_t kLeadWalkId[8];   // C2:397F, the lead's walk ids (world.c)
+
+#endif

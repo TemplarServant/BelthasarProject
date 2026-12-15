@@ -42,7 +42,7 @@ set(CT_SRC_SEQ src/seq_stage.c src/seq_stagelib.c src/seq_race.c src/seq_racepic
                src/seq_endingpic.c src/seq_entry3.c src/seq_entry3pic.c src/seq_entry4.c src/seq_entry4pic.c src/seq_entry6.c
                src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c src/seq_gwarp.c)
 # The engine: the scene renderer and its data, the field VM, the overworld, the battle, the menus.
-set(CT_SRC_ENGINE src/scene.c src/lz.c src/assets.c src/ct_vm.c src/ct_vm_window.c src/ct_vm_follow.c src/ct_vm_camera.c src/ct_vm_bridge.c src/ct_vm_textbox.c src/ct_vm_objload.c src/ct_vm_wram.c src/ct_vm_mover.c src/ct_vm_frame.c src/collision.c src/player.c src/world.c src/vwf.c
+set(CT_SRC_ENGINE src/scene.c src/lz.c src/assets.c src/ct_vm.c src/ct_vm_window.c src/ct_vm_follow.c src/ct_vm_camera.c src/ct_vm_bridge.c src/ct_vm_textbox.c src/ct_vm_objload.c src/ct_vm_wram.c src/ct_vm_mover.c src/ct_vm_frame.c src/collision.c src/player.c src/world.c src/world_epoch.c src/vwf.c
                   src/battle.c src/battle_ai.c src/battle_effects.c src/battle_move.c src/battle_formula.c src/battle_hud.c src/battle_script.c src/battle_command.c src/battle_status.c src/battle_victory.c src/battle_timing.c src/battle_walk.c src/battle_pc.c src/objslot.c src/tileanim.c src/menu.c src/menu_shop.c src/menu_load.c src/menu_save.c src/menu_config.c src/menu_tech.c src/menu_form.c src/menu_equip.c src/menu_cost.c src/field_cost.c src/oam.c
                   src/debug_sections.c)
 # The host's presentation: the options, the picture (SDL_Renderer / OpenGL / Vulkan), the frames between, the
@@ -148,7 +148,7 @@ add_executable(ct
   src/input.c
   src/player.c
   src/collision.c
-  src/world.c src/vwf.c
+  src/world.c src/world_epoch.c src/vwf.c
   src/wipe.c     # the window wipe C3/01E4 + C3/02DD and the overworld's window object, native (ct_vm.c; --wipeaudit)
   src/audio.c
   src/sound/driver.c src/sound/machine.c src/sound/coro.c src/sound/timing.c src/sound/timing_build.c   # the sound machine in C (CT_AUDIO_SPC)
@@ -303,7 +303,7 @@ if(CT_SDL_INC)
   target_sources(Belthasar PRIVATE src/launcher.c)
   ct_copy_sdl_dll(Belthasar)
   # M3-B: interactive overworld camera viewer (live map from a WRAM/VRAM dump + the byte-exact camera).
-  add_executable(ct_world src/ct_world.c src/world.c src/vwf.c src/lz.c src/assets.c src/romview.c)   # lz.c: the world scripts' far call C6/E028
+  add_executable(ct_world src/ct_world.c src/world.c src/world_epoch.c src/vwf.c src/lz.c src/assets.c src/romview.c)   # lz.c: the world scripts' far call C6/E028
   target_include_directories(ct_world PRIVATE src ${CT_SDL_INC})
   target_link_libraries(ct_world ${CT_SDL_LIB})
   ct_msvc_defaults(ct_world)

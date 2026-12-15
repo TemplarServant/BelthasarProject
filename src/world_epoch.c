@@ -1,0 +1,444 @@
+// world_epoch.c -- the Epoch on the overworld map (classes $309E, $42DD, $495E, the lead's modules 2/4/5), out of world.c (D8).
+#include "world.h"
+#include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with field.c)
+#include "vwf.h"      // C2/57DF / 5823: the proportional text (the world map's era label)
+#include "lz.h"       // C6/E028: the world scripts' far call into C3/0002 (ct_lz_decompress_bounded)
+#include "romview.h"  // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE): every read of g_owRom goes through it
+#include "tables/ow_anim.h"  // ROM $C3:E000..EFFF: the anim sub-VM's pointer table + bytecode
+#include <string.h>
+#include <stddef.h>   // ptrdiff_t (the draw list maps a block pointer back to its index)
+#include <stdio.h>      // CT_MAILTRACE only (env-gated debug trace in CtWorldSoundRequest)
+#include <stdlib.h>
+#include "world_epoch.h"
+
+// ---- The Epoch on the map: classes $309E, $42DD, $495E and the lead's modules 2/4/5 ----
+// disasm/notes/ow_vehicle.md. `$027E` is the lead's module (C2/3404's table C2:342D): 0 on foot (the host's mover), 1
+// nothing, 2 riding the Epoch (C2/346D: `$0283 = $0290`, no tick -- the party is inside), 3 riding vehicle B (C2/347B), 4
+// boarding (C2/3489), 5 stepping out (C2/349B). The boarding manager $309E moves it; the Epoch $42DD flies.
+static void owUnderway(const char* what) {
+  static char seen[8][48]; static int n = 0;
+  for (int i = 0; i < n; i++) if (!strncmp(seen[i], what, 47)) return;
+  if (n < 8) { strncpy(seen[n], what, 47); seen[n][47] = 0; n++; }
+  printf("owvehicle: UNDERIVED %s -- held\n", what);
+}
+// C2/3ACB, the lead's cells: `$0102 = $0283 >> 3`, `$0103 = $0285 >> 3`.
+void owLeadCells(uint8_t* ram) {
+  ram[0x0102] = (uint8_t)(obW(ram + 0x0283) >> 3); ram[0x0103] = (uint8_t)(obW(ram + 0x0285) >> 3);
+}
+// C2/0568 / C2/066C on BG1 then BG2 (`$00` = 1, 2) by the low byte of a velocity word, and the word into $1BF1 / $1BF3.
+void owScrollBoth(uint8_t* ram, CtWorldCam* c, int vert, uint16_t vel) {
+  obScroll(ram, c, 0, vert, (int8_t)(uint8_t)vel);
+  obScroll(ram, c, 1, vert, (int8_t)(uint8_t)vel);
+}
+void owStoreCamVel(uint8_t* ram, CtWorldCam* c, const uint8_t* B) {   // `LDA $001C,X / STA $1BF1 / LDA $0020,X / STA $1BF3`
+  obPutW(ram + 0x1BF1, obW(B + OWOBJ_VELXI)); obPutW(ram + 0x1BF3, obW(B + OWOBJ_VELYI));
+  if (c) { c->pendDx = (int16_t)obW(B + OWOBJ_VELXI); c->pendDy = (int16_t)obW(B + OWOBJ_VELYI); }
+}
+void owVelZero(uint8_t* B) { obPutW(B + 0x1A, 0); obPutW(B + 0x1C, 0); obPutW(B + 0x1E, 0); obPutW(B + 0x20, 0); }
+// C2/2345 -- two boxes overlap: `$08/$0A` and box `[$10]` against `$0C/$0E` and box `[$13]` (four words each: left,
+// right, up, down extents). C2/2353 on X, C2/2379 on Y, each `SBC` 16 bits wide and its sign the verdict (`BMI` = hit).
+int owBoxHit(unsigned ax, unsigned ay, unsigned abox, unsigned bx, unsigned by, unsigned bbox) {
+  unsigned d = (bx - ax) & 0xFFFF, r;
+  if (d) {                                                             // 2359 SBC $08 / BEQ -> hit
+    if (bx >= ax) r = d - owRomW(abox + 2) - owRomW(bbox);             // 235F SBC [$10],Y (2) / SBC [$13]
+    else r = ((0x10000 - d) & 0xFFFF) - owRomW(bbox + 2) - owRomW(abox);   // 2369 EOR / INC / SBC [$13],Y / SBC [$10]
+    if (!(r & 0x8000)) return 0;
+  }
+  d = (by - ay) & 0xFFFF;
+  if (!d) return 1;                                                    // 237E BEQ -> SEC
+  if (by >= ay) r = d - owRomW(abox + 6) - owRomW(bbox + 4);
+  else r = ((0x10000 - d) & 0xFFFF) - owRomW(bbox + 6) - owRomW(abox + 4);
+  return (r & 0x8000) != 0;
+}
+// Class $49CF -- the Black Omen's marker (every pass; CLC either way): with the party riding (`$027E` = 2) and no time
+// gauge (`$0294` bit 4), the Epoch's box (C2:4946 at $0290/$0292) against the Omen's (C2:4956 at $02A2/$02A4), C2/2345:
+// inside, `$0294` |= 08, `$1B58` = 4C (its name) and `$0282` |= 02; outside, the three cleared. ow_vehicle.md.
+int obOmenMarker(uint8_t* ram) {
+  if (ram[0x027E] != 0x02 || (ram[0x0294] & 0x10)) return 0;          // 49CF-49DB
+  if (owBoxHit(ram[0x0290] | (ram[0x0291] << 8), ram[0x0292] | (ram[0x0293] << 8), 0x4946,
+               ram[0x02A2] | (ram[0x02A3] << 8), ram[0x02A4] | (ram[0x02A5] << 8), 0x4956)) {   // 49DD-4A08
+    ram[0x0294] |= 0x08; ram[0x1B58] = 0x4C; ram[0x0282] |= 0x02;      // 4A0A-4A16
+  } else {
+    ram[0x0294] &= (uint8_t)~0x08; ram[0x1B58] = 0; ram[0x0282] &= (uint8_t)~0x02;   // 4A1B-4A25
+  }
+  return 0;                                                            // 4A19 / 4A28 CLC
+}
+// The boarding manager, class $309E (block $0E30 on 1F6). Only in free roam or a cutscene ($027C 0 / 1) and with no entry
+// pending ($0280 = 0); `$027F = $027E` first (the lead and the followers zero their phase when the two differ), then the
+// module's arm (C2:30C1).
+int obBoardManager(uint8_t* ram) {
+  if (ram[0x027C] != 0 && ram[0x027C] != 1) return 0;                  // 309E-30A9
+  if (ram[0x0280]) return 0;                                           // 30AB-30B1
+  ram[0x027F] = ram[0x027E];                                           // 30B2 STA $027F
+  int party = 0;
+  switch (ram[0x027E]) {
+  case 0: {                                                            // C2/30CD: A, standing on a vehicle
+    if (!(obW(ram + 0x00F8) & 0x0080)) return 0;                       // 30CF BIT #0080
+    obPutW(ram + 0x0008, obW(ram + 0x0283)); obPutW(ram + 0x000A, obW(ram + 0x0285));
+    int v = 0;
+    if ((ram[0x0294] & 0x80) && (obW(ram + 0x0100) & 0x01FF) == obW(ram + 0x029F)   // 30EF BPL / 30F6 AND #01FF / CMP $029F
+        && owBoxHit(obW(ram + 0x0283), obW(ram + 0x0285), 0x324C, obW(ram + 0x0290), obW(ram + 0x0292), 0x3254)) {
+      if (ram[0x1BA6] == 0xD2) {                                       // 311F CMP #D2: the story's own boarding
+        ram[0x027C] = 0x07;
+        CtWorldSpawnVm(ram, 0xC2, 0x31A8);                             // 3154 JSR C2/04D9
+        return 0;
+      }
+      v = 2;
+    } else if ((ram[0x029E] & 0x80) && obW(ram + 0x0100) == 0x01F3    // 3159 BPL / 315E LDX $0100 / CPX #01F3
+               && owBoxHit(obW(ram + 0x0283), obW(ram + 0x0285), 0x324C, obW(ram + 0x029A), obW(ram + 0x029C), 0x325C))
+      v = 3;
+    if (!v) return 0;
+    ram[0x1B58] = 0; ram[0x1B59] = 0;                                  // 3130 / 3184
+    obPutW(ram + 0x1B32, 0xFFFF); obPutW(ram + 0x1B34, 0xFFFF); obPutW(ram + 0x1B36, 0xFFFF);
+    ram[0x1B44] = 0; ram[0x0282] = 0;
+    ram[0x028F] = (uint8_t)v; ram[0x027E] = 0x04;                      // 3126-312D / 319C-31A3
+    return 0;
+  }
+  case 2: if (!(ram[0x0294] & 0x40)) ram[0x027E] = 0x05; return 0;     // C2/31B4: the Epoch landed
+  case 3: if (!(ram[0x029E] & 0x40)) ram[0x027E] = 0x05; return 0;     // C2/31C2
+  case 4:                                                              // C2/31D0: everyone aboard
+    for (int i = 0; i < 3; i++) if (!(ram[0x2980 + i] & 0x80)) party++;
+    if (ram[0x028F] == 2 && (ram[0x0294] & 3) == party) ram[0x027E] = 0x02;
+    if (ram[0x028F] == 3 && (ram[0x029E] & 3) == party) ram[0x027E] = 0x03;
+    return 0;
+  case 5:                                                              // C2/321C: everyone out
+    if ((ram[0x028F] == 2 && !(ram[0x0294] & 3)) || (ram[0x028F] == 3 && !(ram[0x029E] & 3))) {
+      ram[0x027E] = 0; ram[0x028F] = 0;
+    }
+    return 0;
+  }
+  return 0;                                                            // 1: 31B2 CLC
+}
+// The lead's modules 1-5 (C2/3404 past its module-0 arm, which the host's mover is). Called from the pass on the lead's
+// block while `$027E != 0`; returns 0 (CLC).
+int obLeadModule(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+  if (ram[0x2980] & 0x80) return 0;                                    // 3404 LDA $7E2980 / BPL
+  if (ram[0x027E] != ram[0x027F]) B[2] = 0;                            // 340E-3416
+  if (ram[0x0280] != ram[0x0281]) B[2] = 0;                            // 3419-3421
+  int magus = (ram[0x2980] == 6) ? 0x0C : 0;
+  switch (ram[0x027E]) {
+  case 2: obPutW(ram + 0x0283, obW(ram + 0x0290)); obPutW(ram + 0x0285, obW(ram + 0x0292)); return 0;   // C2/346D
+  case 3: obPutW(ram + 0x0283, obW(ram + 0x029A)); obPutW(ram + 0x0285, obW(ram + 0x029C)); return 0;   // C2/347B
+  case 5: owVehicleLeave(ram, B, 1); return 0;                         // C2/349B
+  case 4: break;
+  case 0:                                                              // C2/3439: by `$0280`, C2:345D's rows
+    if (ram[0x0280] == 1) return owEventMember(ram, B, c, 0);          // the event's (3772 / 37A1 / 37BB)
+    if (ram[0x0280] == 0) {                                            // the walk's: the host's mover -- but the frame the
+      if (B[2] == 0) {                                                 // event ends its phase is 0 (3419): C2/34F8 here
+        B[2] = 1;                                                      // 34FC INC $0002,X
+        obPutW(B + OWOBJ_XPOS, obW(ram + 0x0283)); obPutW(B + OWOBJ_YPOS, obW(ram + 0x0285));   // 3515-351E
+        owVelZero(B);                                                  // 3521-352A
+        owLeadCells(ram);                                              // 352D JSR C2/3ACB
+        leadInit(ram, B);
+      }
+      return 0;
+    }
+    { static int said = 0; if (!said) { said = 1; fprintf(stderr, "owlead: UNDERIVED `$0280 = %02X` -- past C2:345D's two rows\n", ram[0x0280]); } }
+    return 0;
+  default: return 0;                                                   // 1: C2/3479 CLC
+  }
+  switch (B[2]) {                                                      // C2/3489, the table C2:3493
+  case 0: {                                                            // C2/37BD: aim at the vehicle, walk the column first
+    if (ram[0x028F] == 2) { obPutW(B + 0x2A, obW(ram + 0x0290)); obPutW(B + 0x2C, obW(ram + 0x0292)); }
+    if (ram[0x028F] == 3) { obPutW(B + 0x2A, obW(ram + 0x029A)); obPutW(B + 0x2C, obW(ram + 0x029C)); }
+    owVelZero(B);                                                      // 37F6-37FF
+    unsigned d = (obW(B + 0x2C) - obW(B + OWOBJ_YPOS)) & 0xFFFF;       // 3802 SEC / SBC $0018,X
+    if (d) {
+      if (d & 0x8000) { obPutW(B + 0x20, 0xFFFF); B[0x28] = 0; }       // 380F-3819
+      else            { obPutW(B + 0x20, 0x0001); B[0x28] = 1; }       // 381E-3828
+    }
+    B[2]++;                                                            // 382B INC $0002,X
+    leadInstall(B, kLeadWalkId[(B[0x28] & 3) * 2 + (B[0x26] & 1)] + magus);   // 382E JSR C2/3953
+  }  /* 3837 is the next instruction */
+  /* FALLTHROUGH */
+  case 1: {                                                            // C2/3837: the column
+    obIntegrate(B);                                                    // 383B JSR C2/0F38 / JSR C2/1CB8
+    obPutW(ram + 0x0283, obW(B + OWOBJ_XPOS)); obPutW(ram + 0x0285, obW(B + OWOBJ_YPOS));
+    owLeadCells(ram);                                                  // 384F JSR C2/3ACB
+    owScrollBoth(ram, c, 1, obW(B + 0x20));                            // 3852-3862 C2/066C x2
+    owStoreCamVel(ram, c, B);                                          // 3865-3872
+    if (obW(B + OWOBJ_YPOS) == obW(B + 0x2C)) {                        // 3877 CMP $002C,X
+      owVelZero(B);
+      unsigned d = (obW(B + 0x2A) - obW(B + OWOBJ_XPOS)) & 0xFFFF;     // 388B SEC / SBC $0014,X
+      if (d) {
+        if (d & 0x8000) { obPutW(B + 0x1C, 0xFFFF); B[0x28] = 2; }     // 3898-38A2
+        else            { obPutW(B + 0x1C, 0x0001); B[0x28] = 3; }     // 38A7-38B1
+      }
+      B[2]++;                                                          // 38B4 INC $0002,X
+      leadInstall(B, kLeadWalkId[(B[0x28] & 3) * 2 + (B[0x26] & 1)] + magus);   // 38BD JSR C2/3953
+    }
+    obAnimTick(ram, B);                                                // 38C0 JSR C2/0E1D
+    return 0;
+  }
+  case 2:                                                              // C2/38C5: the row, then aboard
+    obIntegrate(B);
+    if (obW(B + OWOBJ_XPOS) == obW(B + 0x2A)) { B[2]++; owVehicleAboard(ram); }   // 38D2 CMP $002A,X / 38D9 / 38DC
+    obPutW(ram + 0x0283, obW(B + OWOBJ_XPOS)); obPutW(ram + 0x0285, obW(B + OWOBJ_YPOS));
+    owLeadCells(ram);                                                  // 38EF JSR C2/3ACB
+    owScrollBoth(ram, c, 0, obW(B + 0x1C));                            // 38F2-3902 C2/0568 x2
+    owStoreCamVel(ram, c, B);
+    obAnimTick(ram, B);                                                // 3915 JSR C2/0E1D
+    return 0;
+  }
+  return 0;                                                            // 3: C2/391A CLC (aboard: not drawn)
+}
+// C2/48A9: the Epoch's pose for its facing +28 -- C2:48C5[f] without wings, C2:48C9[f] with ($0294 bit 5).
+void owEpochPose(uint8_t* ram, uint8_t* B) {
+  unsigned t = (ram[0x0294] & 0x20) ? 0x48C9 : 0x48C5;
+  leadInstall(B, owRomW(t + (B[0x28] & 3)) & 0xFF);
+}
+// C2/4A2A: the Epoch's song (13 with wings or without), posted at priority 0; taken -> `$02AE`.
+static void owEpochSong(uint8_t* ram) {
+  ram[0x1BE8] = 0x10; ram[0x1BEA] = 0xFF; ram[0x1BEB] = 0x80; ram[0x1BED] = 0;
+  ram[0x1BE9] = 0x13;                                                  // 4A43 / 4A47 LDA #13 (both arms)
+  if (CtWorldSoundRequest(ram)) ram[0x02AE] = ram[0x1BE9];             // 4A4C JSR C2/2ED9 / BCS
+}
+// C2/2F4E: the region's song when the Epoch lands -- the cell under the screen's middle (`($E3 >> 1) + 8`, `(($E7 >> 1)
+// + 7) & 3F`, 8-bit), or the field song held in $7E29AE; no priority written (the last one stands).
+static void owRegionSong(uint8_t* ram) {
+  if (ram[0x101ED]) ram[0x1BE9] = ram[0x29AE];
+  else ram[0x1BE9] = ram[0x1B9B + CtWorldRegion(ram, (uint8_t)((ram[0xE3] >> 1) + 8), ((ram[0xE7] >> 1) + 7) & 0x3F)];
+  ram[0x1BE8] = 0x10; ram[0x1BEA] = 0xFF; ram[0x1BEB] = 0x80;
+  if (CtWorldSoundRequest(ram)) ram[0x02AE] = ram[0x1BE9];
+}
+// C2/39D5 then C2/4A58: the map properties around the cell of pixel ($08, $0A) -- +22 (x-1, y-1), +23 (x, y-1), +24
+// (x-1, y), +25 (x, y), and below it +2E (x-1, y+1), +2F (x, y+1); a column of -1 wraps to BF, rows to 7F. The landing
+// reads them. `$08` / `$0A` are left in cells ($0A one row down), as the two routines leave them.
+static void owEpochProps(uint8_t* ram, uint8_t* B, unsigned px, unsigned py) {
+  int x = (int)(px >> 3), y = (int)(py >> 3);
+  int xm = x - 1 < 0 ? 0xBF : x - 1;
+  B[0x22] = CtWorldProp(ram, xm, (y - 1) & 0x7F); B[0x23] = CtWorldProp(ram, x, (y - 1) & 0x7F);
+  B[0x24] = CtWorldProp(ram, xm, y);             B[0x25] = CtWorldProp(ram, x, y);
+  int yp = (y + 1) & 0x7F;                                             // 4A78 LDA $0A / INC A / AND #007F / STA $0A
+  B[0x2E] = CtWorldProp(ram, xm, yp);            B[0x2F] = CtWorldProp(ram, x, yp);
+  obPutW(ram + 0x0008, (uint16_t)x); obPutW(ram + 0x000A, (uint16_t)yp);
+}
+// C6/E797: may the Epoch land here? A forbidden rectangle of cells per world (C6:E7BA by `$0100 - 1F0`): inside it -> SEC.
+static int owLandForbidden(const uint8_t* ram, const uint8_t* B) {
+  static const uint8_t R[8][4] = {                                     // {y lo, y hi, x lo, x hi} (E7CA..E7E4's LDX / LDY)
+    { 0x64, 0x7F, 0x41, 0x72 }, { 0x76, 0x7F, 0x60, 0x6E }, { 0 }, { 0x00, 0x34, 0x00, 0x0E }, { 0x60, 0x7F, 0x00, 0x20 } };
+  int w = (int)(obW(ram + 0x0100) - 0x01F0);
+  if (w < 0 || w > 7 || w == 2 || w > 4) return 0;                     // E7DA CLC
+  unsigned x = (obW(B + OWOBJ_XPOS) >> 3) & 0xFF, y = (obW(B + OWOBJ_YPOS) >> 3) & 0xFF;   // C6/E797 LSR x3 (low bytes)
+  int out = 0;                                                         // C6/E74E: $06, 0 = inside
+  if (x < R[w][2]) out |= 1; else if (x >= R[w][3]) out |= 2;
+  if (y < R[w][0]) out |= 4; else if (y >= R[w][1]) out |= 8;
+  return out == 0;
+}
+// The Epoch, class $42DD (block $0DB0 on 1F6), states C2:42E6.
+int obEpoch(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+  for (;;) switch (B[2]) {
+  case 0:                                                              // C2/42F8: placed on its record
+    obPutW(B + OWOBJ_XPOS, obW(ram + 0x0290)); obPutW(B + OWOBJ_YPOS, obW(ram + 0x0292));
+    obPutW(B + OWOBJ_XFRAC, 0); obPutW(B + OWOBJ_YFRAC, 0); obPutW(B + 0x10, 0);
+    if (!(ram[0x0294] & 0x40)) {                                       // 4316 BIT #40: parked
+      B[2]++; B[OWOBJ_ATTR] = 0xA0; B[0x28] = B[0x27] = 0x01; ram[0x1BEF] = 0;
+      leadInstall(B, (ram[0x0294] & 0x20) ? 0x18 : 0x2D);              // 432D BIT #20
+      obAnimTick(ram, B);
+      return 0;
+    }
+    if (ram[0x0294] & 0x10) {                                          // C2/4387: arrived through time -- script C2:4B8C
+      ram[0x1BE8] = 0x86; ram[0x1BE9] = 0; ram[0x1BEA] = 0; ram[0x1BED] = 0;
+      CtWorldSoundRequest(ram);                                        // 4395 JSR C2/2ED9
+      B[2] = 7; B[OWOBJ_ATTR] = 0xB0;
+      B[0x28] = B[0x27] = (uint8_t)(ram[0x0104] & 3);
+      ram[0x0294] &= (uint8_t)~0x0C; ram[0x1BEF] = 1;
+      obPutW(B + OWOBJ_PC, 0x4B8C); B[0x09] = 0xC2; B[OWOBJ_WAIT] = 0;
+      return 0;
+    }
+    B[2] = 3; B[OWOBJ_ATTR] = 0xB0;                                    // 434C-4353: riding
+    B[0x28] = B[0x27] = (uint8_t)(ram[0x0104] & 3); ram[0x1BEF] = 1;
+    ram[0x0294] &= (uint8_t)~0x0C;                                     // 4366 TRB $0294
+    owEpochPose(ram, B);
+    owEpochProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));    // 4372-437F
+    obAnimTick(ram, B);
+    return 0;
+  case 1:                                                              // C2/43CB: parked, waiting for the party
+    if (ram[0x027E] != 2) { obAnimTick(ram, B); return 0; }
+    ram[0x0294] |= 0x40;                                               // 43D7 TSB $0294
+    if (!(ram[0x0294] & 0x20)) {                                       // 43E3: no wings -- the time gauge at once
+      ram[0x0294] |= 0x10; ram[0x027C] = 0x08; B[2] = 6; obPutW(ram + 0x02AF, 0);
+      obAnimTick(ram, B);
+      return 0;
+    }
+    B[2]++;                                                            // 4401 INC $0002,X
+    owEpochSong(ram);                                                  // 4404 JSR C2/4A2A
+    owEpochProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));    // 4407-4416
+    obPutW(B + 0x1E, 0x8000); obPutW(B + 0x20, 0xFFFF);                // 441B-4424: up, half a pixel a frame
+    obPutW(B + 0x1A, 0); obPutW(B + 0x1C, 0); obPutW(B + 3, 0);
+    B[0x26] = 0x30;                                                    // 4432
+    leadInstall(B, 0x19);                                              // 4437 JSR C2/1CDA
+    /* FALLTHROUGH: 443C */
+  case 2:                                                              // C2/443C: the lift-off
+    if (B[3] == 0x08) B[OWOBJ_ATTR] = 0xB0;
+    if (B[3] < B[0x26]) { obIntegrate(B); obAnimTick(ram, B); return 0; }
+    if (ram[0x1BA6] == 0xD3) {                                         // 4461: the story's first flight
+      if (ram[0x027C] == 1) {
+        ram[0x027C] = 0x07;
+        CtWorldSpawnVm(ram, 0xC2, 0x4A9B);                             // 4479 JSR C2/04D9
+        obAnimTick(ram, B);
+      }
+      return 0;
+    }
+    B[2]++;                                                            // 4481 INC $0002,X
+    owEpochPose(ram, B);                                               // 4484 JSR C2/48A9
+    owEpochSong(ram);                                                  // 4487 JSR C2/4A2A
+    ram[0x1BEF] = 1;
+    obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(B + OWOBJ_YPOS) + 0x0018));  // 4491 ADC $0018,X
+    owVelZero(B); obPutW(B + 3, 0);
+    ram[0x0104] = (uint8_t)((ram[0x0104] & 0xFC) | B[0x28]);           // 44AC-44B4
+    /* FALLTHROUGH: 44B7 */
+  case 3: {                                                            // C2/44B7: in the air, waiting for the pad
+    if (ram[0x027C] != 1) { obAnimTick(ram, B); return 0; }
+    unsigned pad = obW(ram + 0x00F8);
+    if (!pad) { obAnimTick(ram, B); return 0; }
+    if (pad & 0x0080) {                                                // C2/4510: A
+      if (ram[0x0294] & 0x08) {
+        if (!(ram[0x0294] & 0x04)) {
+          ram[0x027C] = 0x07; ram[0x0294] |= 0x04;
+          CtWorldSpawnVm(ram, 0xC2, 0x4C8F);                           // 452C JSR C2/04D9
+        }
+        obAnimTick(ram, B);
+        return 0;
+      }
+      int refuse = ((B[0x22] | B[0x23] | B[0x24] | B[0x25] | B[0x2E] | B[0x2F]) & 0x07) != 0;   // 4533-453C AND #0707
+      if (!refuse && (ram[0x029E] & 0x80) && obW(ram + 0x0100) == 0x01F3   // C2/4917: not onto vehicle B
+          && owBoxHit(obW(ram + 0x0290), obW(ram + 0x0292), 0x4946, obW(ram + 0x029A), obW(ram + 0x029C), 0x494E)) refuse = 1;
+      if (!refuse && owLandForbidden(ram, B)) refuse = 1;              // 455E JSL C6/E797
+      if (!refuse) {                                                   // C2/4569: down it goes
+        obPutW(B + 0x1A, 0); obPutW(B + 0x1C, 0); obPutW(B + 0x1E, 0x8000); obPutW(B + 0x20, 0); obPutW(B + 3, 0);
+        obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(B + OWOBJ_YPOS) + 0xFFE8));   // 457D ADC $0018,X
+        B[0x28] = 0x01;
+        ram[0x0104] = (uint8_t)((ram[0x0104] & 0xFC) | B[0x28]);
+        B[0x26] = 0x31;
+        leadInstall(B, 0x1A);                                          // 45A0 JSR C2/1CDA
+        ram[0x1BEF] = 0;
+        owRegionSong(ram);                                             // 45A6 JSR C2/2F4E
+        B[2] = 5;
+        obAnimTick(ram, B);
+        return 0;
+      }
+    }
+    int dir = -1;                                                      // C2/44CC
+    if (pad & 0x0001) {                                                // 45C7: the time gauge
+      ram[0x0294] |= 0x10; ram[0x027C] = 0x08; B[2] = 6; obPutW(ram + 0x02AF, 0);
+      obAnimTick(ram, B);
+      return 0;
+    }
+    if (pad & 0x0040) { ram[0x027C] = 0x05; obAnimTick(ram, B); return 0; }   // 45BD
+    if (pad & 0x0004) { ram[0x027C] = 0x06; owUnderway("the Epoch's $027C = 6 (C2/45B3)"); obAnimTick(ram, B); return 0; }   // 45B3
+    if (pad & 0x0800) dir = 0; else if (pad & 0x0400) dir = 1;
+    else if (pad & 0x0200) dir = 2; else if (pad & 0x0100) dir = 3;
+    if (dir < 0) { obAnimTick(ram, B); return 0; }
+    B[0x27] = B[0x28]; B[0x28] = (uint8_t)dir;                         // C2/461D
+    obPutW(B + 0x1C, (uint16_t)owRomW(0x4899 + dir * 4));              // 4628 LDA $C24899,X
+    obPutW(B + 0x20, (uint16_t)owRomW(0x489B + dir * 4));
+    obPutW(B + 0x1A, 0); obPutW(B + 0x1E, 0);
+    if (B[0x28] != B[0x27]) {
+      ram[0x0104] = (uint8_t)((ram[0x0104] & 0xFC) | B[0x28]);
+      owEpochPose(ram, B);                                             // 4652 JSR C2/48A9
+    }
+    {                                                                  // 4659 JSR C2/3A56 / JSR C2/3A8F: the next cell
+      unsigned tx = obW(B + OWOBJ_XPOS), ty = obW(B + OWOBJ_YPOS);
+      int16_t vx = (int16_t)obW(B + 0x1C), vy = (int16_t)obW(B + 0x20);
+      if (vx) tx += vx > 0 ? 8 : 0xFFF8;
+      if (vy) ty += vy > 0 ? 8 : 0xFFF8;
+      tx &= 0xFFFF; ty &= 0xFFFF;
+      if (tx & 0x8000) tx = (tx + 0x600) & 0xFFFF; else if (tx >= 0x600) tx -= 0x600;
+      obPutW(B + 0x2A, (uint16_t)tx); obPutW(B + 0x2C, (uint16_t)(ty & 0x3FF));
+    }
+    owEpochProps(ram, B, obW(B + 0x2A), obW(B + 0x2C));                // 465F-466C
+    obPutW(ram + 0x1BF7, 0);                                           // 466F STZ $1BF7 (M = 16)
+    B[2]++;                                                            // 4672 INC $0002,X
+  }
+    /* FALLTHROUGH: 4675 */
+  case 4:                                                              // C2/4675: the step
+    obIntegrate(B);
+    owScrollBoth(ram, c, 0, obW(B + 0x1C));                            // 4681-4691 C2/0568 x2
+    owScrollBoth(ram, c, 1, obW(B + 0x20));                            // 4694-46A6 C2/066C x2
+    owStoreCamVel(ram, c, B);
+    obAnimTick(ram, B);
+    obPutW(ram + 0x0290, obW(B + OWOBJ_XPOS)); obPutW(ram + 0x0292, obW(B + OWOBJ_YPOS));
+    if (obW(B + OWOBJ_XPOS) == obW(B + 0x2A) && obW(B + OWOBJ_YPOS) == obW(B + 0x2C)) obPutW(B + 2, 0x0003);   // 46DA
+    return 0;
+  case 5:                                                              // C2/46E2: the landing
+    if (B[3] == 0x20) B[OWOBJ_ATTR] = 0xA0;
+    if (B[3] < B[0x26]) { obIntegrate(B); obAnimTick(ram, B); return 0; }
+    ram[0x0294] &= (uint8_t)~0x40;                                     // 4705 TRB $0294
+    B[2] = 0;
+    leadInstall(B, 0x18);
+    owVelZero(B); obPutW(B + 3, 0);
+    obAnimTick(ram, B);
+    return 0;
+  case 8:                                                              // C2/4888
+    if (ram[0x027E] == 5) B[2] = 0;
+    obAnimTick(ram, B);
+    return 0;
+  case 6: {                                                            // C2/4728: waiting on the time gauge's answer
+    unsigned y = obW(ram + 0x02AF);
+    if (y & 0x8000) {                                                  // 4734: B -- no trip
+      ram[0x0294] &= (uint8_t)~0x10;
+      if (ram[0x0294] & 0x20) B[2] = 3;                                // 4763: aloft again
+      else {
+        ram[0x0294] &= (uint8_t)~0x40; leadInstall(B, 0x2D); B[2] = 8;   // 4740: down on its spot
+        owVelZero(B); obPutW(B + 3, 0);
+      }
+    } else if (y) {                                                    // 476B: the trip, script C2:4AAD
+      B[2] = 7; B[OWOBJ_WAIT] = 0; B[0x09] = 0xC2; obPutW(B + OWOBJ_PC, 0x4AAD);
+      if (y == 0x01D9) {
+        obPutW(ram + 0x0102, 0x0807); ram[0x0104] = 0x01; ram[0x100CD] = 0;
+      } else if (y == 0x01F7) {                                        // 1999 A.D.: the Day of Lavos, or (wings) the cockpit
+        int w = (ram[0x0294] & 0x20) != 0;
+        obPutW(ram + 0x02AF, w ? 0x01B0 : 0x01D8); obPutW(ram + 0x0102, w ? 0x1807 : 0x0807);
+        ram[0x0104] = 0x01; ram[0x100CD] = 0;
+      } else if (y == 0x01F2 && !(ram[0x0294] & 0x20)) {
+        obPutW(ram + 0x02AF, 0x00F3); obPutW(ram + 0x0102, 0x0C08);
+        ram[0x0104] = 0x01; ram[0x100CD] = 0; ram[0x100CC] |= 0x01;
+      } else {                                                         // 47F3: from where it is (16-bit stores, overlapping)
+        obPutW(ram + 0x0102, (uint16_t)(obW(B + OWOBJ_XPOS) >> 3));
+        obPutW(ram + 0x0103, (uint16_t)(obW(B + OWOBJ_YPOS) >> 3));
+        ram[0x0104] = B[0x28];
+      }
+    }
+    obPutW(ram + 0x0290, obW(B + OWOBJ_XPOS)); obPutW(ram + 0x0292, obW(B + OWOBJ_YPOS));   // C2/480F
+    ram[0x1BF7] = 0;
+    obAnimTick(ram, B);
+    return 0;
+  }
+  case 7: {                                                            // C2/4823: the trip's script, run inline (C2/0F63)
+    uint16_t cls = obW(B);
+    obRun(ram, B, c);
+    if (!obW(B)) {                                                     // the script's end (op 52: SEC) -- not this block's
+      obPutW(B, cls);
+      ram[0x0294] &= (uint8_t)~0x10;
+      if (!(ram[0x0294] & 0x20)) {
+        ram[0x0294] &= (uint8_t)~0x40; leadInstall(B, 0x2D); B[2] = 0;
+        owVelZero(B); obPutW(B + 3, 0);
+        obAnimTick(ram, B);
+      } else {
+        B[2] = 3;
+        owEpochProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));
+        obAnimTick(ram, B);
+      }
+    }
+    obPutW(ram + 0x0290, obW(B + OWOBJ_XPOS)); obPutW(ram + 0x0292, obW(B + OWOBJ_YPOS));   // C2/4873
+    ram[0x1BF7] = 0;
+    return 0;
+  }
+  }
+}
+// The Epoch's shadow, class $495E: only on the Epoch's world (else SEC, gone); every frame its pose afresh -- 4E above the
+// craft, or with wings and aloft ($1BEF) 1F below it.
+int obEpochShadow(uint8_t* ram, uint8_t* B) {
+  if (B[2] == 0) {                                                     // C2/496B
+    if ((obW(ram + 0x0100) & 0x01FF) != obW(ram + 0x029F)) return 1;   // 4976 BEQ / SEC
+    B[2]++; B[OWOBJ_ATTR] = 0xB0; B[0x10] = 0; B[0x11] = 0;
+  }
+  int up = !((ram[0x0294] & 0x20) && ram[0x1BEF]);                     // C2/498C
+  leadInstall(B, up ? 0x4E : 0x1F);
+  obPutW(B + OWOBJ_XPOS, obW(ram + 0x0290));
+  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + 0x0292) + (up ? 0xFFE8 : 0x0018)));
+  obAnimTick(ram, B);
+  return 0;
+}
+
