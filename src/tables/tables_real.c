@@ -5,7 +5,6 @@
 #include "../data/animeng_e3_pc.h"
 #include "../data/animeng_e4_pc.h"
 #include "../data/animeng_sheet_pc.h"
-#include "../data/battle_dissolve.h"
 #include "../data/battle_trig.h"
 #include "../data/coll_slope.h"
 #include "../data/ct_charbase.h"
@@ -64,7 +63,6 @@ const CtTableReal ctTablesReal[] = {
   { "ctAnimengSheetLucca", ctAnimengSheetLucca, sizeof ctAnimengSheetLucca },
   { "ctAnimengSheetMarle", ctAnimengSheetMarle, sizeof ctAnimengSheetMarle },
   { "ctBattleAtanTab", ctBattleAtanTab, sizeof ctBattleAtanTab },
-  { "ctBattleDissolveDither", ctBattleDissolveDither, sizeof ctBattleDissolveDither },
   { "ctBattleFaceTab", ctBattleFaceTab, sizeof ctBattleFaceTab },
   { "ctBattleSinTab", ctBattleSinTab, sizeof ctBattleSinTab },
   { "ctCfgDefaults", ctCfgDefaults, sizeof ctCfgDefaults },
@@ -207,8 +205,6 @@ const CtDefineReal ctDefinesReal[] = {
   { "CT_ANIMENG_SHEET_MARLE_N", (long long)(CT_ANIMENG_SHEET_MARLE_N) },
   { "CT_ANIMENG_SHEET_LUCCA_N", (long long)(CT_ANIMENG_SHEET_LUCCA_N) },
   { "CT_ANIMENG_SHEET_FROG_N", (long long)(CT_ANIMENG_SHEET_FROG_N) },
-  { "CT_DISSOLVE_STEPS", (long long)(CT_DISSOLVE_STEPS) },
-  { "CT_DISSOLVE_RATE_PX", (long long)(CT_DISSOLVE_RATE_PX) },
   { "CT_COLL_SLOPE_N", (long long)(CT_COLL_SLOPE_N) },
   { "CT_CHARBASE_STRIDE", (long long)(CT_CHARBASE_STRIDE) },
   { "CT_CHARBASE_COUNT", (long long)(CT_CHARBASE_COUNT) },

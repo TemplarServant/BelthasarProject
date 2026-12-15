@@ -5,12 +5,6 @@
       "out": ["src/data/ct_charbase.h"],
       "cmd": ["tools/gen/ct_charbase.py"],
       "status": "rom"
-    },
-    {
-      "out": ["src/data/battle_dissolve.h"],
-      "cmd": ["tools/gen/battle_dissolve.py"],
-      "recipes": ["forest_battle_3hetake"],
-      "status": "power-on"
     }
   ]
 }

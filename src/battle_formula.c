@@ -8,7 +8,6 @@
 #include "battle.h"
 #include "rom_verify.h"
 #include "rom_census.h"
-#include "tables/battle_dissolve.h"  // CT_DISSOLVE_STEPS
 #include "battle_module.h"
 
 // C1/C92A, 32-step restoring divide, $28 (with $2E above it) / $2A -> quotient $2C, remainder $32.
@@ -1979,13 +1978,13 @@ void battleAdvanceDissolves(CtBattleHost* h) {
       if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-death-fx f%d slot=%d CD/0E05 returns\n", h->frames, slot);
     } else {
       int st = h->dissolveStep[slot];
-      if (st >= 0 && st < CT_DISSOLVE_STEPS && ++h->dissolvePkt[slot] < battleDissolvePackets(h, slot)) return;   // CD/3ED2
+      if (st >= 0 && st < BT_DISSOLVE_LEVELS && ++h->dissolvePkt[slot] < battleDissolvePackets(h, slot)) return;   // CD/3ED2
       h->dissolvePkt[slot] = 0;
       // D00FB `JSL CD04AA`, after the level's upload: CD/0009's service, whose CD/04DB `JSR CD/04DF` types one more
       // character on the frame -- the box steps twice then. The step is owed to the next frame (gDissolveOwe, at the
       // top). battle_death_dissolve_order.md, "Source notes".
-      if (st >= 0 && st < CT_DISSOLVE_STEPS) gDissolveOwe = 1;
-      if (++h->dissolveStep[slot] <= CT_DISSOLVE_STEPS) return;   // CD/00CA-0107: one level per upload
+      if (st >= 0 && st < BT_DISSOLVE_LEVELS) gDissolveOwe = 1;
+      if (++h->dissolveStep[slot] <= BT_DISSOLVE_LEVELS) return;   // CD/00CA-0107: one level per upload
       // The 32 levels dithered the corpse's own mirror in place (CD/010A on CE:F166[cmb]) and shipped it (CD/3ED2 to
       // CE:F17C[cmb], CE:F156[type] bytes): its VRAM and its mirror are blank until a gather builds them again.
       if (g_ctBattleObjUploadHook) g_ctBattleObjUploadHook(s, -2, 3 + slot);

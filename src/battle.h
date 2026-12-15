@@ -115,6 +115,8 @@ typedef struct { int active, value, centerX, restY, age, kind, romKind, rise; } 
 #define CT_BSTRIP_TEXT_SIZE 0x240   /* VRAM $7800-$791F: BG3 rows 0..8, 32 words each */
 #define CT_BSTRIP_FRAME_OFS 0x240   /* VRAM $7A00-$7ABF: BG1 rows 16..21 */
 #define CT_BSTRIP_VRAM_SIZE 0x3C0
+// The death dissolve's levels: CD/00FF-0107 `INC $CCFE / LDA $CCFE / CMP #20 / BNE`, two CD/010A clears a level.
+#define BT_DISSOLVE_LEVELS 0x20
 #define CT_BATTLE_FX_POOL 11  // one number per combatant: op 0x50 (C1/5ADB) keeps its state per combatant ($92DD,X, eleven
                               // bytes cleared on its first visit) and C1/5B49-5CD4 walks the eleven $AD9C/$AD9E records
 
@@ -598,7 +600,7 @@ typedef struct CtBattleHost {
   uint8_t trailCmp[11], trailShown[11];
   int16_t trailXCmp[11][4], trailYCmp[11][4], trailXShown[11][4], trailYShown[11][4];
   CtFxPopup popups[CT_BATTLE_FX_POOL];
-  // --- Death dissolve (disasm/notes/battle_dissolve.md part 2, src/battle_dissolve.h): per enemy slot
+  // --- Death dissolve (disasm/notes/battle_dissolve.md part 2; the dither, battle_draw.c battleDissolveMatrix): per enemy slot
   //     (0..7, matching $AF02+slot) render-only state that lets a dead enemy's corpse keep drawing
   //     (pal1->pal4 recolor + the 8x8 ordered-dither clear) after the death bookkeeping
   //     ($AF02=FF + block+0x1D bit7, battleApplyDamage) delisted it. Targeting/AI/victory read only
@@ -612,8 +614,8 @@ typedef struct CtBattleHost {
   int deathSfxDue[8];        // per enemy slot: 1 while its routine CD/0043 waits on $CCEA (set at the routine's start,
                              //   the #95 post clears it); 0 = nothing pending
   int dissolveStep[8];       // the running routine's dither level: -(CD/00BF's waits) at its start, +1 a frame from
-                             //   the post; 1..CT_DISSOLVE_STEPS = levels cleared (CD/00CA's loop, one per CD/3ED2 upload);
-                             //   > CT_DISSOLVE_STEPS -> the routine returns, dissolveActive cleared (CF/FE7B)
+                             //   the post; 1..BT_DISSOLVE_LEVELS = levels cleared (CD/00CA's loop, one per CD/3ED2 upload);
+                             //   > BT_DISSOLVE_LEVELS -> the routine returns, dissolveActive cleared (CF/FE7B)
   int dissolveStepShown[8];  // ...as the NMI shipped it: CD/3ED2 uploads the ANDed tiles at the NMI, so the picture draws
                              //   the level of the frame before (battleNmiHead, beside the CGRAM page)
   int dissolvePkt[8];        // CD/3ED2's packets the running level has shipped (a level is CE:F156[$967C] / $400 of them)
