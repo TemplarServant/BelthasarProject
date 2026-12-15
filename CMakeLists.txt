@@ -123,6 +123,8 @@ add_executable(ct
   src/harness_serve.c  # --serve / --peek / --hdma, out of main.c (D8)
   src/harness_assets.c  # the asset harness, out of main.c (D8)
   src/harness_dumps.c  # the oracle dumps and state modes, out of main.c (D8)
+  src/harness_census.c  # --loadcensus / --shadow, out of main.c (D8)
+  src/harness_vm.c  # --assetinfo / --vm / --vmdemo / --vmdiff, out of main.c (D8)
   src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.c
   src/ct_shadow.c  # --shadow: the routine-level shadow (docs/SHADOW_PROPOSAL.md)
   src/ct_lake_state.c
