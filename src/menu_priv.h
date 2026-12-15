@@ -21,4 +21,9 @@ void mStatCap(const CtMenuHost* h, uint8_t* fb, int v, int cap, int xRight, int 
 void mBlit16(uint8_t* fb, const uint32_t blob[16][16], int x0, int y0);
 void mGlyph(const CtMenuHost* h, uint8_t* fb, int code, int x, int y);
 
+void mRomWindowCells(const CtMenuHost* h, uint16_t* tm, const uint8_t* a, int d8C);   // a ROM window list (op 04) into a tilemap (menu_save.c)
+uint8_t mnuRom(long off);                                          // a byte of the baked menu ROM tables
+void mCodeAt(const CtMenuHost* h, uint8_t* fb, int code, int x, int y);
+void mBarVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y, const uint8_t tone[4][3]);
+
 #endif

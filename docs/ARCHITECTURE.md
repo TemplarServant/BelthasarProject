@@ -156,9 +156,11 @@ macOS integration's interface).
 | `battle_walk.c` | The idle walk of a fight: the PC group's and the enemies' roster walk C1/2DA9, the pose gather C1/1C4A, and the walk's seeds and probes. |
 | `battle_pc.c` | A PC's physical: the walk to the target, the bank-CE engage choreography on mvLive, and the linear slide every move op shares (C1/6299, CF/F113). |
 | `battle_ai.c` | The enemy AI interpreter (CC/8B08's scripts: conditions, the action cursor, targeting and its redirects, the counter turn). `battle_ai.h` is what `battle.c` calls; `battle_internal.h` is what the module's files use of `battle.c`; `battle_rom.h` holds the offsets of the ROM tables the module reads. |
-| `menu.c` | The X-menu screens; the save write and load (`FF/FA..`). `menu_priv.h` declares what it shares with the `menu_*.c` files split out of it. |
+| `menu.c` | The X-menu screens. `menu_priv.h` declares what it shares with the `menu_*.c` files split out of it. |
 | `menu_shop.c` | The shop (menu mode 2, screen `$0C`): buy, sell, the quantity windows and the equip sub-mode's picture, moved out of `menu.c` unchanged. |
 | `menu_load.c` | The load screen (menu mode 0, screen `$0E`): the slot rows, the faces and the cursor, moved out of `menu.c` unchanged. |
+| `menu_config.c` | The Config screen (menu screen 4) and its toggle machine, moved out of `menu.c` unchanged. |
+| `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu.c` unchanged. |
 | `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
 | `title_intro.c` | The title sequence as the overlay's own machine (the `$C3` script interpreter and its NMI hooks), not a recording. |
 | `title_intro_mods.c` | The title sequence's picture at the host's options (wider, sharper, frames between: `CtTitleIntroRenderEx`). A mod, outside the ROM mandate; compiled as part of `title_intro.c`, whose static compositor it draws with. |
