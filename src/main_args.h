@@ -3,6 +3,7 @@
 #pragma once
 #include <stdint.h>
 #include "harness_audio.h"   // (--sndassets / --sndtiming run during the parse)
+#include "harness_assets.h"  // (--lzpack ... --tabassets too)
 
 // main()'s command line: the options and the modes they select (D8: main()'s locals are MainArgs, its option loop
 // mainParseArgs). A mode that runs during the parse returns its exit code; MAIN_ARGS_GO means "go on to the dispatch".
@@ -237,10 +238,3 @@ typedef struct MainArgs {
 void mainArgsInit(MainArgs* m);
 int mainParseArgs(MainArgs* m, int argc, char** argv);
 
-#ifndef CT_ORACLE_ONLY
-// main.c's, run during the parse
-int runLzPack(int argc, char** argv, int i);
-int runAnimOpLen(int argc, char** argv, int i);
-int runLzAssets(int argc, char** argv, int i);
-int runTabAssets(int argc, char** argv, int i);
-#endif
