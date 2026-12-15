@@ -68,7 +68,7 @@ macOS integration's interface).
 
 | File | Role |
 |---|---|
-| `main.c` | `ct.exe`: the oracle harness. Its argument parser (unknown flags fail hard) and the probe, lockstep and self-check modes; the families below moved out of it unchanged (docs/ROADMAP.md D8). |
+| `main.c` | `ct.exe`: the oracle harness. Now only `main()`: the mode dispatch over `MainArgs`; every mode family moved out of it unchanged to the files below (docs/ROADMAP.md D8). |
 | `harness_sweep_field.c`, `harness_sweep_battle.c` | The micro-execution sweeps (`--sweep*`): the field engine's; the overworld's and the battle's. |
 | `harness_seq.c` | The sequence stages' harness (the native stages and the translations against the oracle). |
 | `harness_ow.c` | The overworld's probes and checks (`--owwatch` ... `--owprobe`). |
@@ -81,6 +81,7 @@ macOS integration's interface).
 | `harness_assets.c` | The packed field's demo and checks and the asset modes: `--datfield`, `--field`, `--scene`, `--datverify`, `--textdump`, `--lztest`, `--sheetcheck`, and (`ct` only) `--lzpack`, `--animoplen`, `--lzassets`, `--tabassets`. |
 | `harness_dumps.c` | The oracle's dumps and state modes: `--dumpcgram` (and its sequence), the ARAM dump, `--dumpfb`, `--dumpvram`, `--dumpflags`, `--playflags`, `--savestate`, `--loadstate`, the WRAM dump, `ctFindLeadSlot` and `ctLoadStateOracle`; `ct` only: `--portcheck`, `--bootcheck`, `--checkoam`, `--dumpoam`, `--findoam`. Linked into `ct` and `ct_oracle`. |
 | `harness_census.c` | `--loadcensus` (every CPU write of a location load, reconciled against before/after WRAM images) and `--shadow` (the port's shadow run against the oracle). `ct` only. |
+| `harness_vm.c` | `--assetinfo` (a ct_assets.dat's directory), `--vm` and `--vmdemo` (the field VM from the packed assets) and `--vmdiff` (the VM in lockstep with the oracle, first divergence). `ct` only. |
 | `harness_drive.c` | Timed pad scripts that drive the oracle from power-on (for example, to Crono's bedroom). |
 | `ct_cpu_infra.c` | The comparison core: loads the ROM into the oracle (`CtOracleCreate`), snapshots, verification, micro-execution of single routines. |
 | `ct_lake_state.c` | The `CTLS` savestate container (magic, length, CRC-32) around LakeSnes's state stream. |
