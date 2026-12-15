@@ -53106,7 +53106,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 686 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 688 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -64848,6 +64848,92 @@
       ],
       "note_pass": "the field's extra lines in the display's picture (a mod, R2 of X13): the room's map above and below the game's 224 lines, the view held inside the room as the widescreen's sides hold it, past a room's top or bottom what the sides show past an edge (or black, the option); the objects drawn there too (R3), and the per-line effects (BG3's line scroll, the windows, the colour math) taken from the nearest line (R4); the dialogue boxes placed in proportion of the taller picture (R5); the world map's rows above and below the view and its era placard at the picture's bottom (R6); a fight's arena past the view, its HUD strip in proportion and its spell effects going on there (R6); a native stage's layers past the screen's top and bottom (R6, entry 3's Blackbird; the gate warp's tunnel with its sub-screen texture); the title's mode-7 plane past them (R6, the pendulum's rod); the game's own lines untouched",
       "notes": "docs/ROADMAP.md X13 R2 (issue #53). tools/display_tall_cmp.py runs seven field scenes at 1920x1080 (480 x 270 at 4x) in the hidden window of CT_OVERLAY_SHOT_SIZE, with widescreen=display (extra_lines_past_edge sides and black) and with the widescreen off, and finds where the 256 picture's lines 0-210 stand in the taller one. src/field.c fieldTallRows draws the lines from the baked canvas (no objects: R3), fieldTallViewY places the view, hostPadH shows them. Scene 8 (a room 224 lines tall) differs 13063 px: \"Fill the bottom lines\"' hold, which the extra lines turn on, moves its world one line under the boxes; scene 28 differs 10742 px: the skywalk's still sky is held to the wide picture's middle (fieldWideStillBits), as in every widescreen. The option `black` changes none of these cases: none has a background past its top or bottom. The fill past a room's top and bottom is the open decision's recommended option (asked 2026-12-13): the sides' rule by default, black as an option. ==== 2026-12-13 R3 (the objects in the extra lines, fieldTallSprites): each line adds 'objects N px', the extra lines' pixels that differ from a run with CT_TALL_NOOBJ (the lines without objects). Scene 5: 476 px -- the girl whose feet stood on the view's top line drawn whole above it, an NPC in the lines below; the other cases have no object there. Every value pinned before is unchanged. R4 (issue #55): scenes 423 and 246 scroll BG3 a line at a time in rooms taller than the picture; `effects` counts what the per-line effects change in the extra lines against a run with CT_TALL_NOFX. R5 (issue #56): box-top / box-bottom load saves/field_re/wide_box_07a.state (the Queen's chamber) and press A to open the cutscene's boxes; the box is found as the rows the run with CT_TALL_NOBOX (the box at the SNES's lines in the view) shows elsewhere. Scene 8's 256-picture difference grows (13063 -> 20081 px) because its Taban box left the view for the picture's bottom. R6 (issue #57), the world map: case `world` loads saves/field_re/ow_w0.lakewram (1000 A.D.) and compares with a run with CT_TALL_NOWORLD (black bands); the extra lines are pinned by FNV-1a (a mod, no cartridge truth: looked at). R6, the fights: cases fight / fight-flare (saves/battle_re/forest_pre_wrapped.lakewram, the Flare poked as wide_fx_cmp.py does) against CT_TALL_NOBATTLE (black bands) and CT_TALL_NOBOX (the HUD at its SNES lines). ==== 2026-12-14 R6 (the special sequences): case `stage` runs entry 3's story (saves/blackbird_re/ff23_story_f18.*, from its recipe) to f200 against CT_TALL_NOSTAGE's black bands: seq_pic.c draws the layers past line 1 and line 224 under the nearest line's registers, the stage's one-screen BG1 left out as in the sides; the planet and the sea go on (579 of the 960 columns next to the view keep its edge line's colour; the rest is space or the planet's curve). The top rows show the sea's map from its bottom (a 32-row map wraps), as the sides repeat a 256-wide layer. ==== 2026-12-14 R6 (the title): case `title` boots fresh to f450 (the pendulum swinging) and reads the screen itself (CT_OVERLAY_SHOT's BMP at 1x: the host draws the title, CtTitleIntroRenderTall, so the game frame CT_WIDESHOTS writes is not it), against CT_TALL_NOTITLE: the rod goes on above the screen's top (69 px); only mode 7's plane goes on past the top and bottom, the tiled modes (the logo) stay black there as past the sides. ==== 2026-12-14 R6 (the gate warp): case `gate` runs field-scene8-gate-warp-flow's Telepod warp (saves/field_re/telepod_entry09.flags, from its recipe) to f2900 against CT_TALL_NOSTAGE: the warp's native picture now has the widescreen's sides (before: a 256 picture, black sides) and the taller picture's lines, its sub-screen sprite texture taken 256 columns along into the sides and 224 lines along into the extra lines (seq_pic.c g_seqPicWideSubTexture). ==== 2026-12-14 R6 (a fight's own effects in the bands): each fight case adds 'effects N px', the extra lines' pixels that differ from a run with CT_TALL_NOFX. New case fight-flare-column (f940: the Flare's fire a column of the screen's whole height): 6195 px -- the column goes on above and below, each band under the arena row nearest its edge as this frame's widescreen compose read it (battle_effects.c CtBattleFxBandRow), BG3's fire mirrored at the screen's edge where its map has nothing past it (as the sides mirror it). f918 (the fire a band of rows inside the view) and f400 change nothing there. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_frameloop.c; its find is there verbatim, the same edit. ==== MUTATION [5] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [7] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [8] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_worldloop.c; its find is there verbatim, the same edit. ==== MUTATION [9] RE-TARGETED 2026-12-15 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it; file moved: src/field.c -> src/field_tall.c. ==== MUTATION [20] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit."
+    },
+    {
+      "name": "seq-frames-between-entry4-in-the-port",
+      "tier": "full",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "301",
+        "--loadwram",
+        "saves/tyranno_re/tele301_req.lakewram",
+        "--walkscript",
+        "n:1,u:300,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28",
+        "--selftest",
+        "--frames",
+        "4700"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_SEQBETWEENCHECK": "1"
+      },
+      "inputs": [
+        "saves/tyranno_re/tele301_req.lakewram",
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "seqbetween: 1125 stage frames, 0 differ at t=256; 1118 moved between (0 of them back on the previous frame at t=0); lines still 0, moved 213248, past the reach 39257",
+        "seqbetween at 4x: 0 differ at t=256 from the frame's pixels 4 x 4; 935 of the moved finer than a pixel at t=128 (3740 whole-pixel pictures drawn for them)",
+        "seqbetween mode 7: 0 of the moved drawn otherwise at t=128 with the centre and scroll finer than a step",
+        "seqbetween fixed colour: 0 of the moved drawn otherwise at t=128 with the fixed colour part of the way"
+      ],
+      "pin": [
+        "^seqbetween: ",
+        "^seqbetween at 4x: ",
+        "^seqbetween mode 7: ",
+        "^seqbetween fixed colour: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the sequence stages' frames between (a mod, X1) on entry4's story run in the port: every frame redrawn at t = 256 is the frame, at 1x and at 4x; no frame of it changes the fixed colour (COLDATA) from the one before, so 'fixed colour: 0' is the measurement, not a miss",
+      "notes": "X1 (#43) leftovers, 2026-12-15: the fixed colour between frames was measured on entries 3, the gate warp, the race and panorama and the ending's chain; this pins entry4 (made in the cloud from the Jackie saves the recipes start from). Entry 6's story run under --selftest does not reach its stage (0 stage frames), so it is not pinned."
+    },
+    {
+      "name": "seq-frames-between-entry7-in-the-port",
+      "tier": "full",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "476",
+        "--loadwram",
+        "saves/lavos_re/tele476_aa77.lakewram",
+        "--walkscript",
+        "n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2",
+        "--selftest",
+        "--frames",
+        "2000"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_SEQBETWEENCHECK": "1"
+      },
+      "inputs": [
+        "saves/lavos_re/tele476_aa77.lakewram",
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "seqbetween: 431 stage frames, 0 differ at t=256; 20 moved between (2 of them back on the previous frame at t=0); lines still 92512, moved 3136, past the reach 81",
+        "seqbetween at 4x: 0 differ at t=256 from the frame's pixels 4 x 4; 5 of the moved finer than a pixel at t=128 (16 whole-pixel pictures drawn for them)",
+        "seqbetween mode 7: 0 of the moved drawn otherwise at t=128 with the centre and scroll finer than a step",
+        "seqbetween fixed colour: 0 of the moved drawn otherwise at t=128 with the fixed colour part of the way"
+      ],
+      "pin": [
+        "^seqbetween: ",
+        "^seqbetween at 4x: ",
+        "^seqbetween mode 7: ",
+        "^seqbetween fixed colour: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the sequence stages' frames between (a mod, X1) on entry7's story run in the port: every frame redrawn at t = 256 is the frame, at 1x and at 4x; no frame of it changes the fixed colour (COLDATA) from the one before, so 'fixed colour: 0' is the measurement, not a miss",
+      "notes": "X1 (#43) leftovers, 2026-12-15: the fixed colour between frames was measured on entries 3, the gate warp, the race and panorama and the ending's chain; this pins entry7 (made in the cloud from the Jackie saves the recipes start from). Entry 6's story run under --selftest does not reach its stage (0 stage frames), so it is not pinned."
     }
   ],
   "excluded": [
