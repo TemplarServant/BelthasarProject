@@ -79,6 +79,7 @@ macOS integration's interface).
 | `harness_portrun.c` | The port-run harness: the early field-sprite-engine checks that run the port next to the oracle (`--checkstage1`, `--checkprio`, `--checkstep`, `--porttick`, `--portrun`, `--hookpc`, `--verifyframe`). |
 | `harness_serve.c` | The oracle server and probes the slim oracle dispatches: `--serve`, `--peek` (with `PEEK_APUTRACE`, the sound handshake seen from both processors) and `--hdma`. Linked into `ct` and `ct_oracle`. |
 | `harness_assets.c` | The packed field's demo and checks and the asset modes: `--datfield`, `--field`, `--scene`, `--datverify`, `--textdump`, `--lztest`, `--sheetcheck`, and (`ct` only) `--lzpack`, `--animoplen`, `--lzassets`, `--tabassets`. |
+| `harness_dumps.c` | The oracle's dumps and state modes: `--dumpcgram` (and its sequence), the ARAM dump, `--dumpfb`, `--dumpvram`, `--dumpflags`, `--playflags`, `--savestate`, `--loadstate`, the WRAM dump, `ctFindLeadSlot` and `ctLoadStateOracle`; `ct` only: `--portcheck`, `--bootcheck`, `--checkoam`, `--dumpoam`, `--findoam`. Linked into `ct` and `ct_oracle`. |
 | `harness_drive.c` | Timed pad scripts that drive the oracle from power-on (for example, to Crono's bedroom). |
 | `ct_cpu_infra.c` | The comparison core: loads the ROM into the oracle (`CtOracleCreate`), snapshots, verification, micro-execution of single routines. |
 | `ct_lake_state.c` | The `CTLS` savestate container (magic, length, CRC-32) around LakeSnes's state stream. |
