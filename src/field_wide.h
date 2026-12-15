@@ -18,7 +18,8 @@ static inline size_t fieldBaseAt(const Field* f, int x, int y) {
   return (size_t)y * (size_t)f->W + (size_t)x;
 }
 
-typedef struct { void* sd; int loc, w, h, xo, fill, mx0, mx1; uint8_t* rgb; uint8_t* cov; uint8_t* rgb2; uint8_t* cov2; } FieldWideExtPic;
+typedef struct { void* sd; int loc, w, h, xo, fill, mx0, mx1; uint8_t* rgb; uint8_t* cov; uint8_t* rgb2; uint8_t* cov2;
+                 uint8_t* rgb3; uint8_t* cov3; } FieldWideExtPic;
 
 extern int g_wideStill, g_wideStillVx, g_wideStillVw;   // this frame's still layers, the 256 view's map
 extern int16_t g_bg3RowDx[CAMH];
@@ -36,7 +37,8 @@ void fieldBackdropRgb(uint8_t* out);
 void fieldWideExtCols(const FieldWideExtPic* p, int* lo, int* hi);
 int fieldWideExtInCols(const FieldWideExtPic* p, int mx);
 int fieldWideExtSpan(const Field* f, int* lo, int* hi);
-int fieldWideExtPixel(const FieldWideExtPic* p, int mx, int my, int o2x, int o2y, int bg2, uint8_t* out);
+int fieldWideExtPixel(const FieldWideExtPic* p, int mx, int my, int o2x, int o2y, int bg2, int o3x, int o3y, int bg3,
+                      uint8_t* out);
 int fieldWideStillBits(const uint8_t* pg);
 int fieldStillCol(int bit, int mx);
 void fieldWideExtBg3(const CtSceneLayers* L, int mx, int my, int o3x, int o3y, uint8_t* d);

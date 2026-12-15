@@ -32,7 +32,7 @@ def census(folder):
     out = []
     with open(os.path.join(folder, 'resources.bin'), 'rb') as f:
         files = S.directory(f)
-        marg = S.margins(f, files)
+        marg = S.margins(f, files, S.exe_tables(folder))   # (as the builder draws them: steam_wide.py room_cases)
         for loc in range(S.LOCATIONS):
             info = files.get('Game/field/Mapinfo/mapinfo_%d.dat' % loc)
             if not info:

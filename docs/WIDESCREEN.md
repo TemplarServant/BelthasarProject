@@ -51,7 +51,15 @@ What the sides show where the room ends, in order:
 1. **The Steam margins** (option on and `ct_wide.dat` present): the Steam release's own strip for that room
    (`Game/field/mapext_bin/mapext_<location>.bin`: four planes plus an optional fifth, drawn with the Steam release's
    tiles in the ROM's palette). Plane 3 is BG2's low layer and scrolls with BG2; planes 2 / 1-0 are BG1's low / high
-   layers; the fifth is opaque with BG3. A margin of one cell everywhere (266 of 412 locations: the dark around an
+   layers; the fifth is BG3's: it scrolls with BG3, under every other layer, opaque in the rooms the builder fills.
+   The builder's fixed per-location cases are applied when `ct_wide.dat` is written (they live in the Steam executable,
+   so `tools/steam_wide.py` reads its tables from `Chrono Trigger.exe` beside the data, checked by SHA-256): cells from
+   one of 25 tables on 0x4DFA30's stack instead of the mapext file (plane 3 of 06B and 107; BG3 of 06B -- the Black
+   Omen's glow band, which `src/scene_art.c` also draws in the panorama -- 091-095, 09F, 117-11A, 125/126, 15A-15E,
+   188-18A, 1A6/1A7, 1C8-1CB, 1D3), plane 3 left out where BG2 is a background (01C, 0AD, 15B, 16A-16E, 179, 188-18B,
+   1A6/1A7, 1C1, 1D3, 1D8/1D9, 1DD, 1E1), 16C's priority planes 16 cells right (0x4DEE43), and the Blackbird's BG3
+   filled with metatile 0 (0x550190: 16F, 172-177, 1BA-1BD). Left out: the cases the event code switches at run time
+   (`[this + 0xBC]`: 050/051, 16F/174/176-178, 1BC/1BD's tables, 1DB), 0AD's priority pass, 1B0's own path. A margin of one cell everywhere (266 of 412 locations: the dark around an
    interior) is a fill and yields to the room's own continuation. The margins have 4 to 6 columns a side; past them
    (a 16:9 side is 71 px: the fair's 005 has 64) the side goes on as below, never as the room's own layers again.
    The tiles the Steam release added (`cgext*` sheets, 25 locations) were painted with its own recoloured palette
@@ -72,7 +80,7 @@ What the sides show where the room ends, in order:
    - a background the room's front layers **cover everywhere** is no sky -- the SNES shows it only through a window: the
      Telepod's warp swirl in 008 (`fieldHiddenBg`);
    - **without the Steam margins drawn**, a side where the Steam release draws scenery over the background ends black:
-     `kSteamCovers` in `src/field.c`, 42 locations, location numbers and sides only, printed by
+     `kSteamCovers` in `src/field_wide.c`, 41 locations, location numbers and sides only, printed by
      `tools/steam_bgcover.py` from a Steam copy (the skywalk past its tower wall, 01C);
    - **with the Steam margins drawn**, such a side ends black past the margins' own columns: a 16:9 side ends inside
      them, a 21:9 one reaches past them, where the skywalk's sky showed again beyond its tower wall (01C);
@@ -152,10 +160,11 @@ of tiles that release drew for it (`cgext107_0`-`2`, pages 2-4): plane 2 the win
 px a side, BG1's low layer), plane 0 the glow (the field's rows 3-4), plane 3 the planet (BG2). With the Steam margins
 on, the stage's sides draw them (`CtSceneArtEntry3Set`, the attract's 1B1 too: the same machine). The planet is round
 there: the glow bends down towards the sides, laid at the sky rows' own place on every line (the line plus the sky
-lines' V scroll). Under it lies the air's band, plane 0's cells two pages on (`cgext107_2`, palette 1's 1-3 -- the stage's
+lines' V scroll). Under it lies the air's band, 06B's BG3 plane (the table the Steam executable draws into BG3 for 06B:
+plane 0's cells two pages on, `cgext107_2`, and the next tile row under them; palette 1's 1-3 -- the stage's
 own CGRAM 0x11-0x13, the same colours), ADDED to the planet under it: the Steam capture's light blue under the glow's
 white line is exactly band + planet ((65,82,115) + (8,56,112) = its (73,138,227)). The band runs ~5 px past the glow's
-cells into the sheet's next tile row, which no map cell names; it is read on from there as one picture. The art has no
+cells into the sheet's next tile row, the table's row 5. The art has no
 cells over the 256, so the band goes on under the middle's own glow with the art's innermost column's profile (its 5 rows
 from the glow's lowest), from each column's lowest glow row: the middle's glow bends too (74 at the edges, 70 in the
 middle) and meets the art's at 74, so the band is one across the picture (the owner, 2026-10-25). The glow's lowest row
@@ -375,7 +384,7 @@ says so and the option stays greyed in F1. By hand:
 
 `ct_wide.dat` holds data from the player's own purchase: it is made on the player's machine, never committed or
 shipped (`.gitignore` `*.dat`). The reader of the Steam archive follows GitExl/CTViewer (MIT). The tree holds only the
-reader and facts derived from an analysis (the 42 locations of `kSteamCovers`); publishing them is the owner's decision
+reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); publishing them is the owner's decision
 (2026-10-24).
 
 ## Tools

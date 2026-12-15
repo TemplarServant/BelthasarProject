@@ -231,14 +231,15 @@ void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch) {
             uint8_t bp[3]; int b = (bdet & 2) ?                                               //  past the room's edge:
               fieldBeyondPixel(&bBeyondL, bdet & 2, ax, ay, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, bp) : 0;   // a BG2 background
             if (b) { memcpy(g_bwFb + i * 3, bp, 3); bcov[i] = (uint8_t)b; continue; }   // first -- its layer takes the fight's
-            int bel = fieldWideExtPixel(bext, ax, ay, fm->mot->o2x, fm->mot->o2y, !(bdet & 2), g_bwFb + i * 3);
+            int bel = fieldWideExtPixel(bext, ax, ay, fm->mot->o2x, fm->mot->o2y, !(bdet & 2), fm->mot->o3x, fm->mot->o3y,
+                                        !(bdet & 4), g_bwFb + i * 3);
             if (bel && (bdet & 4))                   // (the room's BG3 over them as the field's bake composes it,
               fieldWideExtBg3(&bBeyondL, ax, ay, fm->mot->o3x, fm->mot->o3y, g_bwFb + i * 3);   //  the arena's fq->base)
             if (bel) {
                                                      // (its layer for the fight's colour math: the room's own at its
               int ex = ax < fq->mx0 ? fq->mx0 : fq->mx1 - 1;   //  edge on that row -- the margins go on from it)
               bcov[i] = (cvs && cvW > 0 && cvH > 0)
-                ? cvs[(size_t)((sy % cvH + cvH) % cvH) * cvW + (size_t)((ex % cvW + cvW) % cvW)] : (uint8_t)(bel == 8 ? 2 : 1);
+                ? cvs[(size_t)((sy % cvH + cvH) % cvH) * cvW + (size_t)((ex % cvW + cvW) % cvW)] : (uint8_t)(bel == 8 ? 2 : bel == 16 ? 4 : 1);
               continue; } }
             // (colour math as in the view)
           if (ax < bwm0 || ax >= bwm1) {             // the room's end (its self-scrolling layers go on: fieldBeyondPixel)

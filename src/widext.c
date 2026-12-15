@@ -21,10 +21,10 @@ static int g_nimg;
 
 static uint32_t rd32(const uint8_t* p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
-// ct_wide.dat (LE): "CTWD", u32 version 3, u32 locations, u32 sets, u32 sheets; per set u8 set + 128*64 pixels; per sheet
+// ct_wide.dat (LE): "CTWD", u32 version 4, u32 locations, u32 sets, u32 sheets; per set u8 set + 128*64 pixels; per sheet
 // 256*256 CGRAM indices; per location u16 location, u8 w, u8 h, 5*w*h u16, u8 slot set[6], u16 metatiles, per metatile
-// u16 id + 4 x (u16 chip, u8 pal, u8 flags), u8 pages, per page u8 page + u16 sheet. (A version-2 file, four planes and no
-// sheets, is refused: tools/steam_wide.py writes it again.) Then, optionally, "SPCL", u32 images, per image u8 name length,
+// u16 id + 4 x (u16 chip, u8 pal, u8 flags), u8 pages, per page u8 page + u16 sheet, u8 BG3 flags. (An older file -- version
+// 3 drew the Steam executable's per-location cases wrong -- is refused: tools/steam_wide.py writes it again.) Then, optionally, "SPCL", u32 images, per image u8 name length,
 // the name, u16 w, u16 h, w*h RGBA: the special scenes' extension art at the SNES's pixels (CtWideExtImage). Then,
 // optionally, "PALS", u32 palettes, per palette u16 location + 128 x u16: the Steam release's colours (CtWideExt.steamPal).
 static void widextLoad(void) {
@@ -34,7 +34,7 @@ static void widextLoad(void) {
   if (!f) return;
   fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 0, SEEK_SET);
   uint8_t* d = len >= 20 ? (uint8_t*)malloc((size_t)len) : NULL;
-  if (!d || fread(d, 1, (size_t)len, f) != (size_t)len || memcmp(d, "CTWD", 4) || rd32(d + 4) != 3) {
+  if (!d || fread(d, 1, (size_t)len, f) != (size_t)len || memcmp(d, "CTWD", 4) || rd32(d + 4) != 4) {
     free(d); fclose(f); return;
   }
   fclose(f);
@@ -69,6 +69,7 @@ static void widextLoad(void) {
       int pg = d[o], s = d[o + 1] | d[o + 2] << 8;
       if (pg >= 1 && pg < 8 && (uint32_t)s < nsheet) e.pageSheet[pg] = sheets + (size_t)s * WIDEXT_SHEET_BYTES;
     }
+    e.bg3Flags = o < len ? d[o++] : 0;
     if (loc < WIDEXT_LOCATIONS && !g_ext[loc].planes) g_ext[loc] = e;
     else { free(p); free(ids); free(corners); }
   }

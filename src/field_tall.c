@@ -374,7 +374,7 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
       else {
         const int dS = !inY ? detV : ux < wm0 ? detL : detR;
         uint8_t ext[3]; int el = 0;
-        if (wext && inY) el = fieldWideExtPixel(wext, ux, uy, fm->mot->o2x, fm->mot->o2y, !(det & 2), ext);
+        if (wext && inY) el = fieldWideExtPixel(wext, ux, uy, fm->mot->o2x, fm->mot->o2y, !(det & 2), fm->mot->o3x, fm->mot->o3y, !(det & 4), ext);
         if (el) memcpy(d, ext, 3);
         else if (dS) fieldBeyondPixel(&L, dS, ux, uy, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, d);
         else if (wext && inY && fieldWideExtInCols(wext, ux)) fieldBackdropRgb(d);
@@ -460,7 +460,8 @@ void fieldWideSides(FieldMain* fm) {
       int ux = fm->camx + x;
       if (ux >= wm0 && ux < wm1) continue;
       uint8_t* d = fm->fb + ((size_t)y * fm->wideW + x) * 3;
-      uint8_t ext[3]; int el = wext ? fieldWideExtPixel(wext, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y, !(det & 2), ext) : 0;
+      uint8_t ext[3]; int el = wext ? fieldWideExtPixel(wext, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y, !(det & 2),
+                                                        fm->mot->o3x, fm->mot->o3y, !(det & 4), ext) : 0;
       if (el && wext->fill) {                      // a fill: the room's own continuation first (FieldWideExtPic)
         if (wrapRoom) continue;
         if (det) { uint8_t bp[3]; int b = fieldBeyondPixel(&beyondL, det, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, bp);
@@ -468,7 +469,7 @@ void fieldWideSides(FieldMain* fm) {
       }
       if (el) {                                    // a sprite stands over the margins' low layer, under the high one
         int own = fm->mot->own[y * fm->wideW + x];
-        if ((own & 0x7F) >= CT_MOT_SPR && ((el & 9) || (own & CT_MOT_FRONT))) continue;
+        if ((own & 0x7F) >= CT_MOT_SPR && ((el & 25) || (own & CT_MOT_FRONT))) continue;
         memcpy(d, ext, 3);
         if (wextL) fieldWideExtBg3(&beyondL, ux, fm->camy + y, fm->mot->o3x, fm->mot->o3y, d);
         fm->mot->own[y * fm->wideW + x] = CT_MOT_FIXED; fm->mot->world[y * fm->wideW + x] = (el & 8) ? 2 : 1; continue;

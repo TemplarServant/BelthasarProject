@@ -10,7 +10,8 @@ extern "C" {
 
 // One location's margins: five planes of w*h cells (0 = none, v = metatile v - 1 of page (v - 1) >> 8), the Steam
 // release's map layers: plane 3 with BG2's low-priority tiles, plane 2 with BG1's, planes 1 and 0 the priority-1 layer
-// above the sprites, plane 4 (zero but in a few locations) drawn opaque with BG3. Column c is the room's metatile column
+// above the sprites, plane 4 BG3's (bg3Flags: CT_WIDEXT_BG3_*; rows past BG3's height are not drawn). Column c is the
+// room's metatile column
 // c - x, x = (w - (right + 1)) / 2 (`right` the scroll mask's last column); row r is the room's row r. Pages 0 and 1 are
 // metatiles drawn with the Steam release's tiles: its chip sets for BG1/BG2 slots 0-5 (128 chips of 64 pixels, 0..15;
 // NULL = the ROM's slot) and its definitions of the metatiles the margins use (metaIds[i]'s four corners at metaCorners +
@@ -24,7 +25,10 @@ typedef struct {
   int nMeta; const uint16_t* metaIds; const uint8_t* metaCorners;
   const uint8_t* pageSheet[8];
   const uint8_t* steamPal;
+  int bg3Flags;
 } CtWideExt;
+#define CT_WIDEXT_BG3_OPAQUE 1      // plane 4 drawn opaque: colour 0 too (the Steam executable's 0x550260)
+#define CT_WIDEXT_BG3_WIDTH 2       // ... in BG3's own columns only, from column 0 (0x550190: the Blackbird's rooms)
 
 int CtWideExtGet(int location, CtWideExt* out);   // 1 = ct_wide.dat (CT_WIDE_DAT overrides the path) has this location
 int CtWideExtAvailable(void);                     // 1 = a ct_wide.dat was read (the setup writes one from a Steam copy it finds)
