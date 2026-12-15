@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include "world_epoch.h"
 #include "world_dactyl.h"
+#include "world_map.h"
 
 // The anim sub-VM reads its bytecode through a (bank, pc) long pointer from the object's +0D/+0B. Op 0x30
 // stamps bank $C3, whose reachable region is baked in ow_anim.h; other banks read the ROM (the world map's
@@ -268,7 +269,7 @@ static const uint16_t* owBg3DriftVel(uint16_t cls) {
 }
 // C2/225E: `AND #03FF / TAX / LDA $C0F900,X / AND #00FF / CPX #0200 / BCC / EOR #FFFF / INC` -- a byte of the sine
 // table at C0/F900, negative in the table's upper half.
-static int owSine(int i) {
+int owSine(int i) {
   i &= 0x3FF;
   int v = g_owRom ? owRB(0xF900 + i) : 0;
   return i >= 0x200 ? -v : v;
@@ -277,7 +278,7 @@ static int owSine(int i) {
 // both STZ. Returns 0 when `$0294 & 10` skips the whole visit (C2/75C6 / C2/7600 `BIT #10 / BNE` -> CLC, nothing
 // consumed). `ctrW` = the animator block's own +22 word when the RAM is the game's (the object pass); NULL on the
 // read-only validators, which count in c->bg3ctr (seeded from $0D12 = world 0's $0CF0 + $22).
-static int owBg3Drift(CtWorldCam* c, const uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
+int owBg3Drift(CtWorldCam* c, const uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
   if (ram[0x0294] & 0x10) return 0;
   const uint16_t* vel = owBg3DriftVel(cls);
   if (vel) {                                               // C2/7702 / C2/77F2
@@ -324,7 +325,7 @@ static void owBg3Tick(CtWorldCam* c, const uint8_t* ram, uint16_t cls, int dx, i
 // (world 2, table `$7E:8A35`) or C2/7652 (world 1, table `$7E:A918`) after the drift has moved `$24`. C2/7759's phase
 // is the WRAM word $7E:01E2 (77C7-77D0). `wr` = the host's $7E to store it in (the object pass); NULL = a read-only
 // caller (the validators' one-call frame), which steps the camera's own copy. disasm/notes/ow_bg3_animator.md sec. 6.
-static void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
+void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
   uint16_t cls = 0;
   for (int b = OWOBJ_BASE; b < OWOBJ_END && !cls; b += OWOBJ_STRIDE) {
     uint16_t k = (uint16_t)(ram[b] | (ram[b + 1] << 8));
@@ -593,7 +594,7 @@ static void owStreamRow(CtWorldStream* st, uint8_t* ram, int bg, int mcolStart, 
 
 // The dispatcher's entry, as its callers make it (C2/468A.. / C2/168A.. / C2/3702..: `STA $01` the step, `STA $00` the
 // layer, then C2/0568 / C2/066C): $0E = (layer - 1) * 2 and the three table words, every call -- a zero step included.
-static void owDispatchScratch(uint8_t* ram, int bg, int step) {
+void owDispatchScratch(uint8_t* ram, int bg, int step) {
   ram[0x00] = (uint8_t)(bg + 1); ram[0x01] = (uint8_t)step;
   int x = bg * 2;
   owW16r(ram, 0x0E, (unsigned)x);                                    // 0571-0573 DEC / ASL / STA $0E
@@ -601,7 +602,7 @@ static void owDispatchScratch(uint8_t* ram, int bg, int step) {
 }
 static void owCellPut(uint8_t* ram, int a, unsigned v) { ram[a] = (uint8_t)v; ram[a + 1] = (uint8_t)(v >> 8); }
 // H scroll-step loop with streaming (C2/0607 inc / C2/059D dec).
-static void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
+void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
   uint16_t* h = bg == 0 ? &c->bg1h : &c->bg2h;
   uint16_t v = bg == 0 ? c->bg1v : c->bg2v;
   int n = step < 0 ? -step : step, x = bg * 2;
@@ -638,7 +639,7 @@ static void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int 
 }
 
 // V scroll-step loop with streaming (C2/070B inc / C2/06A1 dec).
-static void owStepV(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
+void owStepV(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
   uint16_t* v = bg == 0 ? &c->bg1v : &c->bg2v;
   uint16_t h = bg == 0 ? c->bg1h : c->bg2h;
   int n = step < 0 ? -step : step, x = bg * 2;
@@ -1376,8 +1377,6 @@ static int folBoard(uint8_t* ram, uint8_t* B) {
 // for the script to name them a sub-script (op 08 -> `$1B3B` + 2 x slot, by the member's id), then run it inline on their own
 // block (C2/0F63) each frame until its end, their place copied to `$0283` + 4 x slot / `$0285` + 4 x slot. The lead's row is
 // C2:345D's second (3772 / 37A1 / 37BB), a follower's C2:3B58's (3D9C / 3DC1 / 3DE3).
-static int obEntryScan(uint8_t* ram, uint8_t* B);
-static int obNameBanner(uint8_t* ram, uint8_t* B);
 static int owInlineRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {   // C2/0F63 on a native block: 1 = its script ended (SEC)
   uint16_t cls = obW(B);
   obRun(ram, B, c);
@@ -1406,7 +1405,7 @@ int owEventMember(uint8_t* ram, uint8_t* B, CtWorldCam* c, int slot) {
 }
 
 // Returns 0 (CLC: the dispatcher bumps +3), or -1 for a branch this port does not reach ($0280 past 1).
-static int obFollower(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+int obFollower(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
   if (ram[0x2980 + B[0x24]] & 0x80) return 0;                         // 3AEB BPL / 3AED CLC: no member in the slot
   if (ram[0x027E] != ram[0x027F]) B[2] = 0;                            // 3AF1-3AF9
   if (ram[0x0280] != ram[0x0281]) B[2] = 0;                            // 3AFC-3B04
@@ -1499,7 +1498,7 @@ static uint8_t obRnd(uint8_t* ram) {               // C2/2336
 // C2/0568 (H) / C2/066C (V), called by an object: `$00 & 3` picks the layer (1 = BG1, 2 = BG2) and `$01` is the signed
 // pixel step. The pixel loops (C2/0607 / 059D, C2/070B / 06A1) are owStepH/owStepV, the player camera's steppers; with
 // no stream (the --checkowobj harness) only the scroll word moves. disasm/notes/ow_camera.md.
-static CtWorldStream* g_obStream;
+CtWorldStream* g_obStream;
 void obScroll(uint8_t* ram, CtWorldCam* c, int bg, int vert, int step) {
   if (g_obStream) owDispatchScratch(ram, bg, step);  // the dispatcher runs, and writes its words, on a zero step too
   if (!step) return;
@@ -1530,7 +1529,7 @@ static int obWholeStep(const uint8_t* fracp, const uint8_t* intp, int* out) {
 // frame (+22 & 3 == 0) it scrolls BG1 only one pixel right (C2/0568); CLC keeps the object. World 5's
 // bootstrap installs it (`$7F:0439`), so while the attract's flyover pans BG1 and BG2 left at 1 px/frame
 // with op 0x32, BG1 gives one pixel back in four.
-static int obClass7849(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+int obClass7849(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
   B[0x22]++;
   if ((B[0x22] & 3) == 0) obScroll(ram, c, 0, 0, 1);
   return 0;                                        // CLC
@@ -1538,12 +1537,12 @@ static int obClass7849(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
 // The pass's own JSL C7/0004: a native that posts to the sound driver inline (C2/2F0F, C2/2F49) stays in bank C7 while
 // every NMI met finds the pass incomplete (`$4C` bit 0, C2/0178 `JMP C2/033D`). The host prices the JSL on its own SPC
 // (g_owJsl: NMIs crossed) and holds the world that many frames (field.c). ow_party_followers.md sec. 6.
-static CtWorldJslFn g_owJsl = NULL;
-static int g_owSuspendNmis = 0;      // NMIs the pass's inline JSL crossed: the pass is suspended until they are spent
-static int g_owResumeBlock = -1;     // ...on this block (its script resumes at its saved pc)
+CtWorldJslFn g_owJsl = NULL;
+int g_owSuspendNmis = 0;      // NMIs the pass's inline JSL crossed: the pass is suspended until they are spent
+int g_owResumeBlock = -1;     // ...on this block (its script resumes at its saved pc)
 void CtWorldSetJsl(CtWorldJslFn fn) { g_owJsl = fn; }
-static CtWorldLeadSlotFn g_owLeadSlot = NULL;       // the host's mover, called in the lead's slot of the pass
-static void* g_owLeadSlotCtx = NULL;
+CtWorldLeadSlotFn g_owLeadSlot = NULL;       // the host's mover, called in the lead's slot of the pass
+void* g_owLeadSlotCtx = NULL;
 void CtWorldSetLeadSlot(CtWorldLeadSlotFn fn, void* ctx) { g_owLeadSlot = fn; g_owLeadSlotCtx = ctx; }
 int CtWorldTakePassSuspend(void) { int n = g_owSuspendNmis; g_owSuspendNmis = 0; return n; }
 static void owFarLzTo(uint8_t* ram, uint8_t bank, uint16_t dst, uint16_t tbl, uint16_t x);   // (below)
@@ -2123,7 +2122,7 @@ void CtWorldSpawnVm(uint8_t* ram, uint8_t bank, uint16_t pc) {
 
 // C2/048A for a native class: the first free block from $0C30 (60 of them), the class word, +2 and the 16-bit +3/+4
 // zeroed, then the MVN of the parent's +05..+3F. (Op $09's VM clone and C2/04D9 install a script pointer on top.)
-static void obAllocNative(uint8_t* ram, const uint8_t* B, uint16_t cls) {
+void obAllocNative(uint8_t* ram, const uint8_t* B, uint16_t cls) {
   ram[0x08] = (uint8_t)cls; ram[0x09] = (uint8_t)(cls >> 8);   // 048A STX $08 -- before the search, full table or not
   for (int n = 0; n < 60; n++) {
     uint8_t* C = ram + OWOBJ_CHILD_BASE + n * OWOBJ_STRIDE;
@@ -2503,7 +2502,7 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
 // in the high nybble, the layers in the low). Operands: +1 the layers OR-ed into `$1F`, +2 the frames a step (0: at
 // once, up to F or down to 0). A step every +2 frames: up `$1F += 10` until the size is F, down `- 10` to 0.
 // Returns 1 = SEC (the loop frees the block), 0 = CLC.
-static int obMosaic(uint8_t* ram, uint8_t* B, uint16_t cls) {
+int obMosaic(uint8_t* ram, uint8_t* B, uint16_t cls) {
   uint8_t rb[8];
   const uint8_t* op = obScript(ram, B[0x09], obW(B + OWOBJ_PC), rb);   // `LDA $0007,X / STA $10 / LDA $0009,X / STA $12`
   int up = (cls == 0x21F8);
@@ -2523,7 +2522,7 @@ static int obMosaic(uint8_t* ram, uint8_t* B, uint16_t cls) {
 // The two fade objects (classes $20A2 and $2105, ops 0x28/0x29) own the overworld's brightness $1D (the NMI writes
 // `$1C | $1D` to INIDISP, C2/031F); $1BF6 is their mutex. The rate is the spawning op's operand (0 is a cut); a step
 // waits until the block's one-byte +3 (C2/054E) reaches it. Returns 1 = SEC, 0 = CLC. ow_objvm.md, "The FADE objects".
-static int obFade(uint8_t* ram, uint8_t* B, uint16_t cls) {
+int obFade(uint8_t* ram, uint8_t* B, uint16_t cls) {
   uint8_t rb[8];
   uint8_t rate0 = obScript(ram, B[0x09], (uint16_t)(obW(B + OWOBJ_PC) + 1), rb)[0];   // `LDY #0001 / LDA [$10],Y`, $12 = +09
   { static int ft = -1; if (ft < 0) { const char* e = getenv("CT_OWFADETRACE"); ft = (e && *e) ? 1 : 0; }
@@ -2573,7 +2572,7 @@ static int obFade(uint8_t* ram, uint8_t* B, uint16_t cls) {
 // 32-step fade, obRowFade) and dies; otherwise INC $0B20 + row (the live objects on a row), copy 32 bytes from
 // [+35..+37] through WMDATA into the CGRAM shadow $7E:0920 + row * 32, and `TSB $4C #02` (the NMI uploads it, C2/01A6).
 // State 1 (1E2F): DEC $0B20 + row, SEC. disasm/notes/ow_objvm.md, "The PALETTE ROWS".
-static int obPalRow(uint8_t* ram, uint8_t* B) {
+int obPalRow(uint8_t* ram, uint8_t* B) {
   if (B[2] != 0) { ram[0x0B20 + B[0x32]]--; return 1; }                // 1E2F, X = the row (the TDC left B = 0)
   if (B[0x34] != 0) { obAllocNative(ram, B, 0x1E38); return 1; }      // 1DDF LDX #1E38 / JSR C2/048A / SEC
   B[2]++;                                                              // 1DE8
@@ -2592,7 +2591,7 @@ static int obPalRow(uint8_t* ram, uint8_t* B) {
 // +0E VRAM word, +12 tiles a frame (0 -> all), +14 tiles in all; then into 1D4C the same frame. 1D4C: one NMI queue entry
 // of min(+12, +14) 32-byte tiles; +14 -= that, zero -> SEC (freed), else the source and VRAM word advance, CLC.
 // disasm/notes/ocean_palace_aftermath.md sec. 1.
-static int obVramUp(uint8_t* ram, uint8_t* B) {
+int obVramUp(uint8_t* ram, uint8_t* B) {
   if (B[2] == 0) {
     B[2]++;
     uint8_t ob[16];
@@ -2638,7 +2637,7 @@ static int obFadeStep(uint8_t* d, const uint8_t* T) {                  // C2/1FC
   else { if (T[*d & 0x3F]) m = -1; (*d)--; }
   return m;
 }
-static int obRowFade(uint8_t* ram, uint8_t* B) {
+int obRowFade(uint8_t* ram, uint8_t* B) {
   const uint8_t* T = (g_owRom && g_owRomLen >= 0x022062 + 0x40) ? CtRomPtr(g_owRom, g_owRomLen, 0x022062, 0x40) : NULL;   // $C2:2062
   if (!T) {
     static int said = 0;
@@ -2697,1010 +2696,4 @@ static int obRowFade(uint8_t* ram, uint8_t* B) {
 
 // (vehicle B, the Dactyls (loc 1F3): world_dactyl.c)
 
-// ---- The world map ($027C = 6: C2/258D -> C2/631F) ----
-// disasm/notes/ow_world_map.md. Select aboard the Epoch or a Dactyl. A mode-7 picture of the whole world built from its own
-// map: one pixel wide and two high for each 16 x 16 cell (the colour of one pixel of the cell's tiles), zoomed out from the
-// party's place (class $666C), the party's and the Epoch's markers and the era's label; B zooms back in.
-static void owLzTo(uint8_t* ram, uint32_t src, uint8_t bank, uint16_t dst);   // (with the time gauge, below)
-static unsigned owRomW6(unsigned off) {                                // a word of bank $C6
-  long o = 0x060000L + (long)off;
-  return (g_owRom && o + 1 < g_owRomLen) ? (unsigned)(owRB(o) | (owRB(o + 1) << 8)) : 0u;
-}
-// C2/658E: the colours the map drops (the sea's, the lava's): 0F, 2F and 24-2B; on 1F3 40-4E instead.
-static uint8_t owMapFilter(const uint8_t* ram, uint8_t a) {
-  if (obW(ram + 0x0100) == 0x01F3) return (a >= 0x40 && a < 0x4F) ? 0 : a;
-  if (a == 0x0F || a == 0x2F || (a >= 0x24 && a < 0x2C)) return 0;
-  return a;
-}
-// C2/653E: one cell's two pixels -- its block definition at `$0E` (8 bytes: four tile words), the tiles of words 1 and 3
-// through C2/6400's table at $7E:AB25 (one colour a tile), each OR its palette ((attr & 1C) << 2), filtered, at ($05) and
-// ($05) + 8 (the next row of the mode-7 char) unless the tile's colour is 0.
-static void owMapCell(uint8_t* ram) {
-  unsigned e = obW(ram + 0x0E), at = obW(ram + 0x05);
-  ram[0x00] = (uint8_t)((ram[(e + 3) & 0xFFFF] & 0x1C) << 2); ram[0x01] = (uint8_t)((ram[(e + 7) & 0xFFFF] & 0x1C) << 2);
-  uint8_t c = ram[0xAB25 + (obW(ram + ((e + 2) & 0xFFFF)) & 0x03FF)];
-  if (c) ram[at & 0xFFFF] = owMapFilter(ram, (uint8_t)(c | ram[0x00]));
-  c = ram[0xAB25 + (obW(ram + ((e + 6) & 0xFFFF)) & 0x03FF)];
-  if (c) ram[(at + 8) & 0xFFFF] = owMapFilter(ram, (uint8_t)(c | ram[0x01]));
-}
-// C2/6736: the mode-7 matrix of the zoom -- +22 the angle, +24 / +26 the scales; C2/67B3 divides cos x 8 and sin x 8 by them
-// (16 by 8 bits through $4204-$4206; a scale of 0 gives FFFF): M7A = cos / sx, M7B = sin / sx, M7C = -(sin / sy), M7D =
-// cos / sy, signs put back after.
-static unsigned owDiv16x8(unsigned a, unsigned b) { return b ? (a & 0xFFFF) / b : 0xFFFF; }
-static void owMapMatrix(uint8_t* ram, uint8_t* B) {
-  obPutW(ram + 0x10, 0);
-  int s = owSine(obW(B + 0x22)), c = owSine((int)obW(B + 0x22) + 0x100);
-  if (s < 0) { s = -s; ram[0x10]++; }
-  obPutW(ram + 0x0A, (uint16_t)((s << 3) & 0xFFFF));
-  if (c < 0) { c = -c; ram[0x11]++; }
-  obPutW(ram + 0x08, (uint16_t)((c << 3) & 0xFFFF));
-  obPutW(ram + 0x0C, obW(B + 0x24)); obPutW(ram + 0x0E, obW(B + 0x26));
-  unsigned sx = ram[0x0C], sy = ram[0x0E];
-  unsigned m00 = owDiv16x8(obW(ram + 0x08), sx), m02 = owDiv16x8(obW(ram + 0x0A), sx);
-  unsigned q3 = owDiv16x8(obW(ram + 0x0A), sy), m06 = owDiv16x8(obW(ram + 0x08), sy);
-  unsigned m04 = (0x10000 - q3) & 0xFFFF;
-  if (ram[0x10]) { m02 = (0x10000 - m02) & 0xFFFF; m04 = (0x10000 - m04) & 0xFFFF; }
-  if (ram[0x11]) { m00 = (0x10000 - m00) & 0xFFFF; m06 = (0x10000 - m06) & 0xFFFF; }
-  obPutW(ram + 0x00, (uint16_t)m00); obPutW(ram + 0x02, (uint16_t)m02); obPutW(ram + 0x04, (uint16_t)m04); obPutW(ram + 0x06, (uint16_t)m06);
-  obPutW(ram + 0x2C, (uint16_t)m00); obPutW(ram + 0x2E, (uint16_t)m02); obPutW(ram + 0x30, (uint16_t)m04); obPutW(ram + 0x32, (uint16_t)m06);
-}
-// The controller, class $666C (states C2:6675): centre the plane on the party, zoom out (C6:F560 / F5A0, 32 steps), wait for
-// B (`$00F6 & 08`), zoom back in, `$027C = 7` and away.
-static int obMapCtl(uint8_t* ram, uint8_t* B) {
-  for (;;) switch (B[2]) {
-  case 0: {                                                            // C2/667D
-    B[2]++;
-    unsigned x = (obW(ram + 0x0283) >> 4) + 0x10;
-    obPutW(ram + 0x34, (uint16_t)x); obPutW(ram + 0x20, (uint16_t)((0x10000 - x) & 0xFFFF));
-    obPutW(ram + 0x36, (uint16_t)((obW(ram + 0x0285) >> 3) + 0x30)); obPutW(ram + 0x26, 0);
-    obPutW(B + 0x22, 0); obPutW(B + 0x28, 0);
-  }  /* FALLTHROUGH */
-  case 1: {                                                            // C2/66AB: the zoom out
-    unsigned k = obW(B + 0x28);
-    obPutW(B + 0x24, (uint16_t)owRomW6(0xF560 + k)); obPutW(B + 0x26, (uint16_t)owRomW6(0xF5A0 + k));
-    obPutW(B + 0x28, (uint16_t)(k + 2));
-    if (obW(B + 0x28) >= 0x40) { obPutW(B + 0x28, 0x003E); B[2]++; CtWorldSpawnVm(ram, 0xC2, 0x6A0A); }
-    owMapMatrix(ram, B);
-    return 0;
-  }
-  case 2:                                                              // C2/66E9: B
-    if (obW(ram + 0x00F6) & 0x0008) { B[2]++; CtWorldSpawnVm(ram, 0xC2, 0x69FF); }
-    return 0;
-  case 3: {                                                            // C2/6704: the zoom back in
-    unsigned k = obW(B + 0x28);
-    obPutW(B + 0x24, (uint16_t)owRomW6(0xF560 + k)); obPutW(B + 0x26, (uint16_t)owRomW6(0xF5A0 + k));
-    obPutW(B + 0x28, (uint16_t)(k - 2));
-    owMapMatrix(ram, B);
-    if (obW(B + 0x28) == 0) { ram[0x027C] = 0x07; return 1; }         // 6728: SEC
-    return 0;
-  }
-  default: return 0;
-  }
-}
-// The markers, classes $67FA (the party: $0283/$0285) and $683B (the Epoch, on its world only): C2/688A's map place (x / 8 +
-// 20, y / 8 + 30, each with the LSRs' carry), their blink in bank C2 (6A18 / 6A20); gone when `$1B48` (the zoom back) is set.
-// $68A3, the era's label: C2:68E4[world], y C0, pose 47.
-static void owMapPlace(uint8_t* B) {
-  unsigned x = obW(B + OWOBJ_XPOS), y = obW(B + OWOBJ_YPOS);
-  obPutW(B + OWOBJ_XPOS, (uint16_t)((x >> 3) + 0x20 + ((x >> 2) & 1)));
-  obPutW(B + OWOBJ_YPOS, (uint16_t)((y >> 3) + 0x30 + ((y >> 2) & 1)));
-}
-static int obMapMarker(uint8_t* ram, uint8_t* B, uint16_t cls) {
-  if (B[2] == 0) {
-    if (cls == 0x683B && (obW(ram + 0x0100) & 0x01FF) != obW(ram + 0x029F)) return 1;   // 684F BNE -> SEC
-    B[2]++; B[OWOBJ_ATTR] = 0x30; obPutW(B + 0x10, 0);
-    if (cls == 0x68A3) {
-      obPutW(B + OWOBJ_XPOS, (uint16_t)owRomW(0x68E4 + 2 * ((obW(ram + 0x0100) & 0x01FF) - 0x01F0)));
-      obPutW(B + OWOBJ_YPOS, 0x00C0);
-      leadInstall(B, 0x47);
-    } else {
-      unsigned a = cls == 0x67FA ? 0x0283 : 0x0290;
-      obPutW(B + OWOBJ_XPOS, obW(ram + a)); obPutW(B + OWOBJ_YPOS, obW(ram + a + 2));
-      owMapPlace(B);
-      obPutW(B + OWOBJ_ANIM, cls == 0x67FA ? 0x6A18 : 0x6A20); B[OWOBJ_ANIMBK] = 0xC2; B[OWOBJ_DWELL] = 0;
-    }
-  }
-  if (ram[0x1B48]) return 1;
-  obAnimTick(ram, B);
-  return 0;
-}
-// C2/631F's NMI-off half (the world stashed by C2/258D before it): BGMODE 7, OBSEL 63, CGWSEL 00 / CGADSUB 20, the VRAM
-// clear (C2/26A8), C2/6965 the era's label (vwf.c), C2/68F4 the backdrop's blue ramp, C2/63DF the map, the markers'
-// tiles and the controller's script C2:69F8. disasm/notes/ow_world_map.md.
-void CtWorldMapEnter(uint8_t* ram, uint8_t* vram) {
-  ram[0x1E] = 0x07; ram[0x45] = 0x00; ram[0x46] = 0x20;                // 631F; `$2101 = 63` is the host's OBSEL
-  if (vram) memset(vram, 0, 0x10000);                                  // C2/26A8
-  ram[0x5E] = 0; ram[0x5F] = 0; obPutW(ram + 0xE0, 0xF000); ram[0xE2] = 0x7E; memset(ram + 0x60, 0, 0x80);   // C2/03EF
-  obPutW(ram + 0x4E, 0x0B30);                                          // C2/0471
-  for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) obPutW(ram + b, 0);
-  // C2/6965: the label's parameters and its (empty) buffer to VRAM $6200
-  memset(ram + 0x8621, 0, 0x401);                                      // C2/5798
-  unsigned w = (obW(ram + 0x0100) & 0x01FF) - 0x01F0;
-  uint8_t id = (uint8_t)owRomW(0x69F0 + w);
-  if (id == 0x6C && ram[0x1BA6] < 0x36) id = 0x6F;
-  else if (id == 0x6B && !(ram[0x1BAD] & 0x01)) id = 0x6F;
-  ram[0x020C] = id; obPutW(ram + 0x020D, 0xF400); ram[0x020F] = 0xC6; ram[0x0214] = 0x02;
-  obPutW(ram + 0x0210, 0x8621); ram[0x0212] = 0x7E;
-  if (g_owRom) {
-    CtVwfBegin(ram, g_owRom, g_owRomLen);                              // JSL C2/57DF
-    ram[0x0213] = 0x0C; CtVwfRun(ram, g_owRom, g_owRomLen);            // twelve glyphs, JSL C2/5823 (13 would be "65000000 B.C.")
-  }
-  if (vram) memcpy(vram + 2 * 0x6200, ram + 0x8621, 0x400);
-  // C2/68F4
-  { unsigned o = 0x8B56;                                               // the second loop runs on from 10 round to 10 again: 256
-    for (int v = 0; v < 16; v++) for (int k = 0; k < 7; k++) ram[o++] = (uint8_t)(v | 0x80);   // values (the HDMA reads 224 lines)
-    for (int i = 0; i < 256; i++) for (int k = 0; k < 7; k++) ram[o++] = (uint8_t)(((0x10 + i) & 0xFF) | 0x80);
-    ram[0x00] = 0x10; }
-  ram[0x8A35] = 0xF0; ram[0x8A38] = 0xF0; ram[0x8A3B] = 0;
-  obPutW(ram + 0x8A21, 0x8B56); obPutW(ram + 0x8A23, 0x8BC6);
-  CtWorldHdmaSet(1, 0x40, 0x32, 0x8A35); ram[0x4A] |= 0x02;
-  // C2/63DF -> C2/27DE: the world's seven char packets (C6:FD00[world] -> [$ED], C6:FE20) into $7F:9000 + k x 1000
-  { unsigned h = owRomW6(0xFD00 + 2 * w);
-    for (int k = 0; k < 7; k++) {
-      uint8_t pk = g_owRom ? owRB(0x060000 + h + (unsigned)k) : 0x80;
-      if (pk & 0x80) continue;
-      unsigned t = 0xFE20 + 3u * pk;
-      uint32_t src = (uint32_t)owRomW6(t) | ((uint32_t)(owRomW6(t + 2) & 0xFF) << 16);
-      owLzTo(ram, src, 0x7F, (uint16_t)(0x9000 + 0x1000 * k));
-    } }
-  // C2/6400: one colour a tile -- the pixel at column 3 of row 2, its four planes (+04 +05 +14 +15) -- for 0x380 tiles
-  for (unsigned t = 0; t < 0x380; t++) {
-    const uint8_t* T = ram + 0x10000 + 0x9000 + 32 * t;
-    unsigned c = (((T[0x15] >> 4) & 1) << 3) | (((T[0x14] >> 4) & 1) << 2) | (((T[0x05] >> 4) & 1) << 1) | ((T[0x04] >> 4) & 1);
-    ram[0xAB25 + t] = (uint8_t)c;
-  }
-  // C2/645C: the cells, four rows at a time into the staging $7E:F000, sent as 12 chars to the high bytes from VRAM $0040
-  { obPutW(ram + 0x10, 0x5800); obPutW(ram + 0x13, 0x4000); obPutW(ram + 0x16, 0x3800); obPutW(ram + 0x19, 0x3000);
-    unsigned stg = obW(ram + 0xE0), vw = 0x0040;
-    obPutW(ram + 0x05, (uint16_t)stg); memset(ram + stg, 0, 0x400);    // (C = 03FE: B left at 03 by C2/6400's CMP #0380)
-    for (unsigned r = 0; r < 0x40; r++) {
-      for (unsigned c = 0; c < 0x60; c++) {
-        obPutW(ram + 0x0E, (uint16_t)(ram[(obW(ram + 0x10) + c) & 0xFFFF] * 8 + obW(ram + 0x16)));
-        owMapCell(ram);
-        if (obW(ram + 0x0100) != 0x01F5) {
-          obPutW(ram + 0x0E, (uint16_t)(ram[(obW(ram + 0x13) + c) & 0xFFFF] * 8 + obW(ram + 0x19)));
-          owMapCell(ram);
-        }
-        obPutW(ram + 0x05, (uint16_t)(obW(ram + 0x05) + (((c + 1) & 7) ? 1 : 0x39)));
-      }
-      obPutW(ram + 0x10, (uint16_t)(obW(ram + 0x10) + 0x60)); obPutW(ram + 0x13, (uint16_t)(obW(ram + 0x13) + 0x60));
-      obPutW(ram + 0x05, (uint16_t)(obW(ram + 0x05) - 0x2F0));
-      if (((r + 1) & 3) == 0) {
-        if (vram) for (unsigned i = 0; i < 0x300; i++) vram[2 * ((vw + i) & 0x7FFF) + 1] = ram[(stg + i) & 0xFFFF];
-        memset(ram + stg, 0, 0x300); obPutW(ram + 0x05, (uint16_t)stg); vw += 0x300;
-      }
-    }
-    obPutW(ram + 0x08, 0x40); obPutW(ram + 0x0A, 0x60); obPutW(ram + 0x0C, (uint16_t)vw); }
-  // C2/65B2: the mode-7 map -- tiles 1..C0, 12 a row, 16 rows, at column 2, row 6 of the 32 x 32 corner (low bytes)
-  memset(ram + 0xF000, 0, 0x400);
-  for (unsigned r = 0; r < 16; r++) for (unsigned c = 0; c < 12; c++) ram[0xF000 + (6 + r) * 0x20 + 2 + c] = (uint8_t)(1 + r * 12 + c);
-  if (vram) for (unsigned r = 0; r < 32; r++) for (unsigned c = 0; c < 32; c++) vram[2 * (r * 0x80 + c)] = ram[0xF000 + r * 0x20 + c];
-  ram[0x00] = 0; obPutW(ram + 0x0A, (uint16_t)(0xF000 + 32 * 0x20)); obPutW(ram + 0x0C, 0x1000);
-  // the markers' tiles, CGRAM 0, the markers' palette
-  if (vram && g_owRom) { CtRomCopy(vram + 2 * 0x6000, g_owRom, g_owRomLen, 0x06F500, 0x20); CtRomCopy(vram + 2 * 0x6020, g_owRom, g_owRomLen, 0x06F520, 0x20); }
-  obPutW(ram + 0x0920, 0);
-  if (g_owRom) CtRomCopy(ram + 0x0A20, g_owRom, g_owRomLen, 0x06F540, 0x21);
-  uint8_t* P = ram + 0x0B30;
-  obAllocNative(ram, P, 0x666C);
-  CtWorldSpawnVm(ram, 0xC2, 0x69F8);
-  ram[0x4C] |= 0x03;
-}
-
-// ---- The time gauge ($027C = 8: C2/261D -> C2/6A34) ----
-// A screen of the overworld's own engine, its objects in the same pass: the controller $6AC8, the swirl $6F85, seven
-// era markers $7143. The controller's `+22` is the era (0..6) over the table C2:6C97 -- or C2:6CA5 once the storyline
-// ($1BA6) reaches CC. disasm/notes/ow_time_gauge.md.
-static unsigned owEraWorld(const uint8_t* ram, int i) {                // C2/745A
-  return owRomW((ram[0x1BA6] >= 0xCC ? 0x6CA5 : 0x6C97) + 2 * (unsigned)(i & 0xFF));
-}
-static int owEraNow(const uint8_t* ram) {                              // C2/747A: the current world's era, else 6
-  unsigned cur = obW(ram + 0x0100) & 0x01FF;
-  for (int k = 0; k < 7; k++) if (owEraWorld(ram, k) == cur) return k;
-  return 6;
-}
-// C2/6F33 -- `$19..$1B` = `$0E` (16 bits) x `$07` (8 bits), both signed, through $4202/$4203 twice (the low byte, then the
-// high byte shifted in): 24 bits, negated when the signs differ. Leaves `$07` and `$0E` as their magnitudes.
-static void owMul6F33(uint8_t* ram) {
-  int neg = ((ram[0x0F] ^ ram[0x07]) & 0x80) != 0;                     // 6F35 LDA $0F / EOR $07 / PHP
-  if (ram[0x07] & 0x80) ram[0x07] = (uint8_t)(0x100 - ram[0x07]);      // 6F3C EOR #FF / INC A
-  unsigned e = obW(ram + 0x0E);
-  if (e & 0x8000) { e = (0x10000 - e) & 0xFFFF; obPutW(ram + 0x0E, (uint16_t)e); }
-  unsigned f = ram[0x07];
-  unsigned p1 = f * (e & 0xFF), p2 = f * (e >> 8);                     // 6F53-6F69
-  unsigned r = p1 + (p2 << 8);                                         // $19 = p1, $1A/$1B += p2
-  if (neg) r = (0x1000000 - r) & 0xFFFFFF;                             // 6F73-6F80: 0 - $19/$1A, 0 - $1B with the borrow
-  ram[0x19] = (uint8_t)r; ram[0x1A] = (uint8_t)(r >> 8); ram[0x1B] = (uint8_t)(r >> 16);
-}
-// C2/6CC1 -- the needle: the triangle C2:6F2D turned by the angle +18 about (84, 70), rasterized into window 1's edges
-// for each line (HDMA channel 1, DMAP 41 to WH0 / WH1). The two line buffers $8B56 / $8DF6 swap every call (`$1BF5` bit
-// 0); `$1BB8..$1BBD` the turned vertices, `$1BC4..` the edges (active, slope, x 8.8, top, bottom, lines left).
-static void owGaugeNeedle(uint8_t* ram, uint8_t* B) {
-  unsigned buf;
-  if (!(ram[0x1BF5] & 1)) { ram[0x1BF5] |= 1; obPutW(ram + 0x8A21, 0x8DF6); obPutW(ram + 0x8A23, 0x8ED6); buf = 0x8DF6; }
-  else { ram[0x1BF5] &= (uint8_t)~1; obPutW(ram + 0x8A21, 0x8B56); obPutW(ram + 0x8A23, 0x8C36); buf = 0x8B56; }
-  obPutW(ram + 0x16, (uint16_t)buf);
-  ram[0x00] = 0x84; ram[0x01] = 0x70;
-  unsigned ang = obW(B + 0x18);
-  obPutW(ram + 0x08, (uint16_t)owSine((int)ang + 0x100));             // 6D10 JSL C2/225A
-  obPutW(ram + 0x0A, (uint16_t)owSine((int)ang));                     // 6D17 JSL C2/225E
-  ram[buf] = 0x01; ram[buf + 1] = 0x00; ram[buf + 2] = 0x00;           // 6D1E-6D25: line 0 empty (WH0 01 > WH1 00)
-  for (unsigned i = 0; i < 0x9E; i++) ram[buf + 0x92 + i] = ram[buf + 0x90 + i];   // 6D27 MVN: line 72's pair onward
-  obPutW(ram + 0x0C, 0);
-  unsigned wp = 0x1BB8;                                                // 6D3A $2181 = 1BB8 (bank 00)
-  for (int v = 0; v < 3; v++) {                                        // 6D47 LDA #03 / STA $06
-    unsigned c = obW(ram + 0x0C);
-    ram[0x02] = (uint8_t)owRomW(0x6F2D + c); ram[0x03] = (uint8_t)owRomW(0x6F2D + c + 1);
-    obPutW(ram + 0x0C, (uint16_t)(c + 2));
-    obPutW(ram + 0x0E, obW(ram + 0x08)); ram[0x07] = ram[0x02]; owMul6F33(ram);   // cos x vx
-    obPutW(ram + 0x04, obW(ram + 0x19));
-    obPutW(ram + 0x0E, obW(ram + 0x0A)); ram[0x07] = ram[0x03]; owMul6F33(ram);   // sin x vy
-    unsigned s = obW(ram + 0x19) + obW(ram + 0x04);                    // 6D79 CLC / ADC $04 / XBA / ADC $00
-    ram[wp++] = (uint8_t)(((s >> 8) & 0xFF) + ram[0x00] + ((s >> 16) & 1));
-    obPutW(ram + 0x0E, obW(ram + 0x0A)); ram[0x07] = ram[0x02]; owMul6F33(ram);   // sin x vx
-    obPutW(ram + 0x04, obW(ram + 0x19));
-    obPutW(ram + 0x0E, obW(ram + 0x08)); ram[0x07] = ram[0x03]; owMul6F33(ram);   // cos x vy
-    unsigned a = obW(ram + 0x19), b = obW(ram + 0x04);                 // 6DA2 SEC / SBC $04 / XBA / ADC $01
-    unsigned d = (a - b) & 0xFFFF;
-    ram[wp++] = (uint8_t)(((d >> 8) & 0xFF) + ram[0x01] + (a >= b ? 1 : 0));
-    ram[0x06] = (uint8_t)(2 - v);
-  }
-  // 6DB3: the three edges, each top (smaller y) to bottom.
-  ram[0x00] = 3; obPutW(ram + 0x19, 0); obPutW(ram + 0x10, 0); obPutW(ram + 0x13, 0);
-  for (;;) {
-    unsigned x10 = obW(ram + 0x10);
-    ram[0x08] = ram[0x1BB8 + x10]; ram[0x0A] = ram[0x1BB9 + x10];
-    if (ram[0x00] == 1) { ram[0x0C] = ram[0x1BB8]; ram[0x0E] = ram[0x1BB9]; }
-    else                { ram[0x0C] = ram[0x1BBA + x10]; ram[0x0E] = ram[0x1BBB + x10]; }
-    uint8_t ynext = ram[0x0E];
-    if (ynext != ram[0x0A]) {                                          // 6DE8 CMP $0A / BNE
-      if (ynext < ram[0x0A]) {                                         // 6DEF BCS: swap the ends
-        uint8_t t = ram[0x0A]; ram[0x0E] = t; ram[0x0F] = ram[0x0B]; ram[0x0A] = ynext;   // 6DF1 LDY $0A / STY $0E (16)
-        t = ram[0x08]; ram[0x08] = ram[0x0C]; ram[0x09] = ram[0x0D]; ram[0x0C] = t;        // 6DF9 LDY $0C / STY $08 (16)
-      }
-      ram[0x0E]--;                                                     // 6DFF DEC $0E
-      ram[0x04] = (uint8_t)(ram[0x0E] - ram[0x0A]);
-      uint8_t dx = (uint8_t)(ram[0x0C] - ram[0x08]); int neg = (dx & 0x80) != 0;
-      ram[0x02] = neg ? (uint8_t)(0x100 - dx) : dx;
-      unsigned q = ram[0x04] ? ((unsigned)ram[0x02] << 8) / ram[0x04] : 0xFFFF;   // 6E17 $4204-$4206
-      unsigned x = obW(ram + 0x13);
-      ram[0x1BC4 + x] = 0;
-      ram[0x1BDD + x] = ram[0x08]; ram[0x1BDC + x] = 0;
-      ram[0x1BD1 + x] = ram[0x0A]; ram[0x1BD0 + x] = 0;
-      ram[0x1BE2 + x] = (uint8_t)(ram[0x0E] - ram[0x0A]); ram[0x1BE3 + x] = 0;
-      ram[0x1BD7 + x] = ram[0x0E]; ram[0x1BD6 + x] = 0;
-      obPutW(ram + 0x1BCA + x, (uint16_t)(neg ? (0x10000 - q) & 0xFFFF : q & 0xFFFF));
-      obPutW(ram + 0x19, (uint16_t)(obW(ram + 0x19) + 1));
-      obPutW(ram + 0x13, (uint16_t)(x + 2));
-    }
-    obPutW(ram + 0x10, (uint16_t)(x10 + 2));                           // 6E67
-    if (--ram[0x00] == 0) break;
-  }
-  unsigned n = obW(ram + 0x19) & 0xFF;
-  if (!n) return;
-  uint8_t ymin = ram[0x1BD1], ymax = ram[0x1BD7];                      // 6E76-6EA6: the lines the edges cover
-  for (unsigned k = 1; k < n; k++) {
-    if (ram[0x1BD1 + 2 * k] < ymin) ymin = ram[0x1BD1 + 2 * k];
-    if (ram[0x1BD7 + 2 * k] >= ymax) ymax = ram[0x1BD7 + 2 * k];
-  }
-  ram[0x08] = ymin; ram[0x0A] = ymax; ram[0x13] = (uint8_t)(ymax - ymin);
-  unsigned out = buf + (unsigned)ymin * 2;                             // 6EAF $2181 = $16 + $08 * 2 (bank $18 = 7E)
-  for (;;) {                                                           // 6EC3, a line
-    for (unsigned k = 0; k < n; k++) if (ram[0x1BD1 + 2 * k] == ram[0x08]) ram[0x1BC4 + 2 * k]++;
-    unsigned y = 0;
-    for (unsigned k = 0; k < n; k++) {
-      unsigned x = 2 * k;
-      if (!ram[0x1BC4 + x]) continue;
-      obPutW(ram + y, obW(ram + 0x1BDC + x));                          // 6EE8 STA $0000,Y
-      obPutW(ram + 0x1BDC + x, (uint16_t)(obW(ram + 0x1BDC + x) + obW(ram + 0x1BCA + x)));
-      y += 2;
-      if ((uint8_t)(--ram[0x1BE2 + x]) & 0x80) ram[0x1BC4 + x] = 0;   // 6EF9 DEC / BPL / STZ
-    }
-    uint8_t l = ram[0x01], r = ram[0x03];
-    if (l >= r) { ram[out & 0xFFFF] = r; ram[(out + 1) & 0xFFFF] = l; }
-    else        { ram[out & 0xFFFF] = l; ram[(out + 1) & 0xFFFF] = r; }
-    out += 2;
-    ram[0x08]++;
-    if (--ram[0x13] == 0) break;
-  }
-}
-static int g_owGaugeSound = 0;                                         // the controller's error post (see obGaugeCtl)
-// The controller, class $6AC8 (states C2:6AD1). Returns 0 (CLC), or 2 when it posted to the sound driver inline.
-static int obGaugeCtl(uint8_t* ram, uint8_t* B) {
-  int turn = 0;
-  if (B[2] == 0) {                                                     // C2/6AD7
-    B[2]++;
-    B[0x22] = (uint8_t)owEraNow(ram);                                  // 6ADC JSR C2/747A
-    ram[0x8A35] = 0xF0; ram[0x8A38] = 0xF0; ram[0x8A3B] = 0x00;
-    ram[0x18] = 0x7E;
-    CtWorldHdmaSet(1, 0x41, 0x26, 0x8A35);                             // 6AF7 $4310 = 2641: WH0 / WH1 from $8A35
-    ram[0x4A] |= 0x02;
-    ram[0x00] = 0x84; ram[0x01] = 0x70;
-    ram[0x8B56] = 0x01; ram[0x8B57] = 0x00; ram[0x8B58] = 0x00;        // 6B1A: `01 00` ...
-    for (unsigned i = 0; i < 0x1BE; i++) ram[0x8B58 + i] = ram[0x8B56 + i];   // 6B26 MVN 8B56 -> 8B58
-    memmove(ram + 0x8DF6, ram + 0x8B56, 0x1C0);                        // 6B32 MVN 8B56 -> 8DF6
-    unsigned a = owRomW(0x6CB3 + 2 * (unsigned)B[0x22]);               // 6B49 LDA $C26CB3,X
-    obPutW(B + 0x18, (uint16_t)a); obPutW(B + 0x14, (uint16_t)a);
-    ram[0x1BB7] = B[0x22];
-    owGaugeNeedle(ram, B);                                             // 6B5B JSR C2/6CC1, on into 6B5E
-  }
-  if (B[2] == 1) {                                                     // C2/6B5E: the pad
-    unsigned pad = obW(ram + 0x00F8);
-    int dir = 0;
-    if (pad & 0x0010) dir = -1; else if (pad & 0x0020) dir = 1;
-    else if (pad & 0x0100) dir = -1; else if (pad & 0x0200) dir = 1;
-    else if (pad & 0x0800) dir = -1; else if (pad & 0x0400) dir = 1;
-    else if (pad & 0x0080) {                                           // C2/6BBD: A
-      unsigned w = owEraWorld(ram, B[0x22]);
-      if (w != (obW(ram + 0x0100) & 0x01FF)) { obPutW(ram + 0x02AF, (uint16_t)w); ram[0x027C] = 0x07; return 0; }
-      ram[0x1E00] = 0x18; ram[0x1E01] = 0x01; ram[0x1E02] = 0x80;      // 6BD8: the era you are in -- the buzz
-      g_owGaugeSound = 1;
-      return 2;
-    } else if (pad & 0x0008) { obPutW(ram + 0x02AF, 0xFFFF); ram[0x027C] = 0x07; return 0; }   // C2/6BEF
-    if (!dir) return 0;
-    if (dir < 0) { B[0x22]--; if (B[0x22] & 0x80) B[0x22] = 0; obPutW(B + 0x20, 0xFFFC); }   // 6B8E
-    else { B[0x22]++; if (B[0x22] >= 7) B[0x22] = 6; obPutW(B + 0x20, 0x0004); }            // 6BA2
-    obPutW(B + 0x14, (uint16_t)owRomW(0x6CB3 + 2 * (unsigned)B[0x22]));   // 6BFE
-    B[2]++;
-    turn = 1;
-  }
-  if (B[2] == 2) {                                                     // C2/6C14: the turn
-    (void)turn;
-    if (obW(B + 0x18) != obW(B + 0x14)) {                              // 6C86
-      obPutW(B + 0x18, (uint16_t)(obW(B + 0x18) + obW(B + 0x20)));
-      owGaugeNeedle(ram, B);
-      return 0;
-    }
-    if (owEraWorld(ram, B[0x22]) != (obW(ram + 0x0100) & 0x01FF)) {   // 6C77: arrived
-      ram[0x1BB7] = B[0x22]; B[2] = 1;
-      return 0;
-    }
-    if (!(obW(B + 0x20) & 0x8000)) {                                   // the era you are in: on past it, bouncing
-      B[0x22]++;
-      if (B[0x22] >= 7) { B[0x22] = (uint8_t)(B[0x22] - 2); obPutW(B + 0x20, (uint16_t)(0x10000 - obW(B + 0x20))); }
-    } else {
-      B[0x22]--;
-      if (B[0x22] & 0x80) { B[0x22] = (uint8_t)(B[0x22] + 2); obPutW(B + 0x20, (uint16_t)(0x10000 - obW(B + 0x20))); }
-    }
-    obPutW(B + 0x14, (uint16_t)owRomW(0x6CB3 + 2 * (unsigned)B[0x22]));
-  }
-  return 0;
-}
-// The swirl, class $6F85: the mode-7 matrix a line at a time -- HDMA channels 2 / 5 (M7A / M7D) from $8A42 and 3 / 4 (M7B /
-// M7C) from $8A4F, `F0 p1 F0 p2 00` each; A = D = cos(t), B = C = sin(t + 80), t stepping 4 a line, the 224-line buffers
-// double ($9176 / $9416 and $9796 / $9A36, `$1BF5` bit 1) and shifted a line a frame with the newest at the bottom.
-static int obGaugeSwirl(uint8_t* ram, uint8_t* B) {
-  if (B[2] == 0) {                                                     // C2/6F92
-    B[2]++;
-    obPutW(B + 0x18, 0);
-    ram[0x8A42] = ram[0x8A4F] = ram[0x8A45] = ram[0x8A52] = 0xF0;
-    ram[0x8A48] = ram[0x8A55] = 0x00;
-    CtWorldHdmaSet(2, 0x42, 0x1B, 0x8A42); CtWorldHdmaSet(5, 0x42, 0x1E, 0x8A42);
-    CtWorldHdmaSet(3, 0x42, 0x1C, 0x8A4F); CtWorldHdmaSet(4, 0x42, 0x1D, 0x8A4F);
-    ram[0x4A] |= 0x3C;
-    ram[0x1BF5] &= (uint8_t)~0x02;
-    obPutW(ram + 0x8A25, 0x9176); obPutW(ram + 0x8A27, 0x9256);
-    obPutW(ram + 0x10, 0x9176);
-    ram[0x1BF5] &= (uint8_t)~0x04;
-    obPutW(ram + 0x8A29, 0x9796); obPutW(ram + 0x8A2B, 0x9876);
-    obPutW(ram + 0x13, 0x9796);
-    unsigned t = obW(B + 0x18);
-    obPutW(ram + 0x08, (uint16_t)t);
-    for (unsigned i = 0; i < 0xE0; i++) {
-      obPutW(ram + 0x9176 + 2 * i, (uint16_t)owSine((int)t + 0x100));
-      obPutW(ram + 0x9796 + 2 * i, (uint16_t)owSine((int)t + 0x80));
-      t = (t + 4) & 0xFFFF;
-    }
-    obPutW(ram + 0x10, 0x9176 + 2 * 0xE0); obPutW(ram + 0x13, 0x9796 + 2 * 0xE0);
-    obPutW(ram + 0x08, (uint16_t)t); obPutW(ram + 0x00, 0);
-    obPutW(B + 0x18, (uint16_t)t);
-    return 0;
-  }
-  unsigned ad, bc;                                                     // C2/7087
-  if (!(ram[0x1BF5] & 0x02)) {
-    ram[0x1BF5] |= 0x02;
-    obPutW(ram + 0x8A25, 0x9416); obPutW(ram + 0x8A27, 0x94F6); obPutW(ram + 0x8A29, 0x9A36); obPutW(ram + 0x8A2B, 0x9B16);
-    memmove(ram + 0x9416, ram + 0x9178, 0x1BF); memmove(ram + 0x9A36, ram + 0x9798, 0x1BF);
-    ad = 0x9416; bc = 0x9A36;
-  } else {
-    ram[0x1BF5] &= (uint8_t)~0x02;
-    obPutW(ram + 0x8A25, 0x9176); obPutW(ram + 0x8A27, 0x9256); obPutW(ram + 0x8A29, 0x9796); obPutW(ram + 0x8A2B, 0x9876);
-    memmove(ram + 0x9176, ram + 0x9418, 0x1BF); memmove(ram + 0x9796, ram + 0x9A38, 0x1BF);
-    ad = 0x9176; bc = 0x9796;
-  }
-  obPutW(ram + 0x10, (uint16_t)ad); obPutW(ram + 0x13, (uint16_t)bc);
-  unsigned t = obW(B + 0x18);
-  obPutW(ram + ad + 0x1BE, (uint16_t)owSine((int)t + 0x100));
-  obPutW(ram + bc + 0x1BE, (uint16_t)owSine((int)t + 0x80));
-  obPutW(B + 0x18, (uint16_t)(t + 4));
-  return 0;
-}
-// An era marker, class $7143 (+22 = its era): placed from C2:71DD; drawn only while its era is the chosen one -- C2:71EB's
-// appear script on the choice, C2:71EC's going away when it changes (each held to its end: +0E back to 0).
-static int obGaugeMarker(uint8_t* ram, uint8_t* B) {
-  unsigned k = B[0x22];
-  switch (B[2]) {
-  case 0:                                                              // C2/7156
-    B[2]++; B[OWOBJ_ATTR] = 0xB0; B[0x10] = 0; B[0x11] = 0;
-    B[0x14] = (uint8_t)owRomW(0x71DD + 2 * k); B[0x18] = (uint8_t)owRomW(0x71DE + 2 * k);
-    B[0x15] = 0; B[0x19] = 0;
-    /* FALLTHROUGH */
-  case 1:                                                              // C2/7181
-    if (ram[0x1BB7] == k) { B[2]++; leadInstall(B, owRomW(0x71EB + 2 * k) & 0xFF); obAnimTick(ram, B); }
-    return 0;
-  case 2: if (B[OWOBJ_DWELL] == 0) B[2]++; obAnimTick(ram, B); return 0;   // C2/719F
-  case 3:                                                              // C2/71AE
-    if (ram[0x1BB7] != k) { B[2]++; leadInstall(B, owRomW(0x71EC + 2 * k) & 0xFF); }
-    obAnimTick(ram, B); return 0;
-  case 4: if (B[OWOBJ_DWELL] == 0) B[2] = 1; obAnimTick(ram, B); return 0;   // C2/71CC
-  }
-  return 0;
-}
-int CtWorldGaugeTakeSound(void) { int s = g_owGaugeSound; g_owGaugeSound = 0; return s; }
-// C2/6A34's NMI-off half: the VRAM cleared (C2/26A8), the NMI queue reset (C2/03EF), the object array emptied (C2/0471:
-// the class words only), the PPU shadows (mode 7, the windows, the colour math), `$1BF5 = 0`, C2/7389's loads and spawns,
-// `TSB $4C #03`. `vram` is the host's 64 KB picture memory.
-static void owLzTo(uint8_t* ram, uint32_t src, uint8_t bank, uint16_t dst) {
-  uint8_t* out = ram + (bank == 0x7F ? 0x10000 : 0) + dst;
-  if (g_owRom && !ct_lz_decompress_bounded(g_owRom, (size_t)g_owRomLen, out, 0x10000u - dst, ct_lz_hirom_offset(src)))
-    fprintf(stderr, "owgauge: the packet at $%06X did not decompress inside $%02X:%04X-$FFFF\n", src, bank, dst);
-}
-static void owGaugePacket(uint8_t* ram, uint8_t bank, int i) {         // C2/71F9: C2:7220[i] = {src, dst} in $7F
-  ram[0x0302] = bank;
-  unsigned s = owRomW(0x7220 + 4 * (unsigned)i), d = owRomW(0x7222 + 4 * (unsigned)i);
-  obPutW(ram + 0x0300, (uint16_t)s); obPutW(ram + 0x0303, (uint16_t)d); ram[0x0305] = 0x7F;
-  owLzTo(ram, ((uint32_t)bank << 16) | s, 0x7F, (uint16_t)d);
-}
-void CtWorldGaugeEnter(uint8_t* ram, uint8_t* vram) {
-  if (vram) memset(vram, 0, 0x10000);                                  // C2/26A8: DMA fixed 0 over all of VRAM
-  ram[0x5E] = 0; ram[0x5F] = 0; obPutW(ram + 0xE0, 0xF000); ram[0xE2] = 0x7E;   // C2/03EF
-  memset(ram + 0x60, 0, 0x80);
-  obPutW(ram + 0x4E, 0x0B30);                                          // C2/0471
-  for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) obPutW(ram + b, 0);
-  ram[0x1E] = 0x07;                                                    // 6A3D: BGMODE 7 ($2101 = 03: OBJ base $6000 words)
-  obPutW(ram + 0x20, 0xFF80); obPutW(ram + 0x26, 0xFF90);              // M7HOFS / M7VOFS
-  obPutW(ram + 0x22, 0); obPutW(ram + 0x28, 0); obPutW(ram + 0x24, 0); obPutW(ram + 0x2A, 0);
-  obPutW(ram + 0x2E, 0); obPutW(ram + 0x30, 0); obPutW(ram + 0x34, 0); obPutW(ram + 0x36, 0);
-  ram[0x2D] = 0x01; ram[0x33] = 0x01; ram[0x38] = 0; ram[0x39] = 0; ram[0x3A] = 0x20;
-  ram[0x43] = 0x11; ram[0x44] = 0x11; ram[0x45] = 0x10; ram[0x46] = 0x17;
-  ram[0x47] = ram[0x48] = ram[0x49] = 0x0F;
-  ram[0x1BF5] = 0;
-  // C2/7389
-  ram[0x08] = 0; owGaugePacket(ram, 0xC3, 0);                          // C3:8000 -> $7F:9000
-  if (vram) memcpy(vram + 0xC800, ram + 0x19800, 0x800);               // VRAM $6400 <- $7F:9800 (words, $2118/9)
-  obPutW(ram + 0x08, 0x6000); obPutW(ram + 0x10, 0x7321); ram[0x12] = 0xC2; obPutW(ram + 0x13, 0x9000); ram[0x15] = 0x7F;
-  for (unsigned j = 0; j < 0x40; j++) {                                // C2/72D8: 64 tiles by C2:7321's list
-    unsigned t = owRomW(0x7321 + j) & 0xFF;
-    if (vram) memcpy(vram + 2 * (0x6000 + 0x10 * j), ram + 0x19000 + 32 * t, 0x20);
-  }
-  obPutW(ram + 0x08, 0x6400); obPutW(ram + 0x10, 0x7361); obPutW(ram + 0x0A, (uint16_t)(0x9000 + 32 * (owRomW(0x7360) & 0xFF)));
-  ram[0x00] = 0;
-  ram[0x08] = 1; owGaugePacket(ram, 0xC6, 1);                          // C6:FB00 -> $7F:8C00, the palettes
-  memcpy(ram + 0xC000, ram + 0x18C00, 0x200);                          // 73E2 MVN -> $7E:C000
-  ram[0x18DA2] = 0xFF; ram[0x18DA3] = 0xFF;
-  memcpy(ram + 0x0920, ram + 0x18C00, 0x200);                          // 73F5 MVN -> $0920 (the CGRAM shadow)
-  ram[0x08] = 2; owGaugePacket(ram, 0xC6, 2);                          // C6:2000 -> $7F:9000, the mode-7 map
-  for (unsigned k = 0; k < 16; k++) {                                  // C2/7254: the one 32 x 32 block, 16 times over
-    unsigned va = owRomW(0x72B8 + 2 * k), src = 0x9000;                //   (27262 `LDX #9000 / STX $0A` inside the loop)
-    for (unsigned r = 0; r < 32; r++, va += 0x80, src += 0x40)
-      if (vram) memcpy(vram + 2 * (va & 0x7FFF), ram + 0x10000 + src, 0x40);
-  }
-  obPutW(ram + 0x0C, 0x0020); obPutW(ram + 0x08, 0x4060); obPutW(ram + 0x0A, 0x9800); ram[0x00] = 0;
-  for (unsigned i = 0; i < 0x400; i++) {                               // C2/7361: C6:F700's nybbles -> $7F:9000
-    uint8_t b = g_owRom && 0x6F700 + i < (unsigned)g_owRomLen ? owRB(0x6F700 + i) : 0;
-    ram[0x19000 + 2 * i] = (uint8_t)(b >> 4); ram[0x19001 + 2 * i] = (uint8_t)(b & 0x0F);
-  }
-  if (vram) for (unsigned i = 0; i < 0x800; i++) vram[2 * i + 1] = ram[0x19000 + i];   // C2/722C: $2119 (the high bytes)
-  // the spawns: parent block $0B30 (C2/0471 left $4E there), C2/048A from $0C30
-  uint8_t* P = ram + 0x0B30;
-  obAllocNative(ram, P, 0x6AC8);
-  CtWorldSpawnVm(ram, 0xC2, 0x74B8);
-  CtWorldSpawnVm(ram, 0xC2, 0x7504);
-  obAllocNative(ram, P, 0x6F85);
-  uint8_t keep = P[0x22]; P[0x22] = 0;
-  for (int k = 0; k < 7; k++) { obAllocNative(ram, P, 0x7143); P[0x22]++; }
-  P[0x22] = keep;
-  CtWorldSpawnVm(ram, 0xC2, 0x74AE);
-  ram[0x4C] |= 0x03;                                                   // 6A8D TSB $4C
-}
-// The gauge closing (C2/6AA6, the main thread once `$027C != 8`): the fade-out script; after its 18 frames the host puts the
-// overworld back (C2/6AB4 `$1E = 09`, then C2/2E72 / C2/2C93).
-void CtWorldGaugeLeave(uint8_t* ram) { CtWorldSpawnVm(ram, 0xC2, 0x74B3); }
-
-static uint8_t g_owNmiEn = 0, g_owNmiWh0 = 0, g_owNmiWh1 = 0;   // the NMI's HDMAEN / WH0 / WH1 pushes (see below)
-// The overworld's HDMA channels as the natives program them ($43x0 DMAP, $43x1 B-bus target, $43x2-3 the table in bank
-// $7E): channel 2 is window 1's right edge (C6/E241: DMAP 40 to $2127 from $8A42) unless the Black Omen's wave took it
-// (C2/7C97: DMAP 42 to $2110); channel 1 is that wave's BG2HOFS (C2/7C56). What the picture reads, with HDMAEN ($4A as
-// the NMI pushed it).
-static struct { uint8_t dmap, bbad; uint16_t tbl; } g_owHdma[8] = { { 0 }, { 0 }, { 0x40, 0x27, 0x8A42 } };
-void CtWorldHdmaSet(int ch, uint8_t dmap, uint8_t bbad, uint16_t tbl) {
-  if (ch < 0 || ch > 7) return;
-  g_owHdma[ch].dmap = dmap; g_owHdma[ch].bbad = bbad; g_owHdma[ch].tbl = tbl;
-}
-int CtWorldHdmaGet(int ch, uint8_t* dmap, uint8_t* bbad, uint16_t* tbl) {
-  if (ch < 0 || ch > 7) return 0;
-  *dmap = g_owHdma[ch].dmap; *bbad = g_owHdma[ch].bbad; *tbl = g_owHdma[ch].tbl;
-  return g_owHdma[ch].bbad != 0;
-}
-void CtWorldNmiLatch(uint8_t* en, uint8_t* wh0, uint8_t* wh1) { *en = g_owNmiEn; *wh0 = g_owNmiWh0; *wh1 = g_owNmiWh1; }
-static int g_owTraceFrame = 0;                    // the host's frame number, for CT_OWVEHTRACE
-void CtWorldTraceFrame(int f) { g_owTraceFrame = f; }
-// CT_OWVEHTRACE=1: the vehicle machine as each pass leaves it, on change -- `$027C $027E $027F $028F $0294`, then every
-// block of the lead / Epoch / shadow / boarding-manager / follower classes as `addr:class/state` (the oracle's side:
-// `ct.exe --monitor 7E027C:6,7E028F:1,7E0294:1,...`) -- and again as the host frame ends (CtWorldTraceEnd), so a write of the
-// main thread after the pass (`$027C = 1` after a load) is in the frame it is made, where the oracle's monitor samples it.
-static void owVehTrace(const uint8_t* ram, int isPass) {
-  { static int tr = -1; static char last[400]; static int pass = 0;
-    if (tr < 0) { const char* e = getenv("CT_OWVEHTRACE"); tr = (e && *e) ? 1 : 0; }
-    if (isPass) pass++;
-    if (tr) {
-      char buf[400]; int n = snprintf(buf, sizeof buf, "027C=%02X 027E=%02X 027F=%02X 028F=%02X 0294=%02X 0290=%04X,%04X 0100=%04X 02AF=%04X 1BB7=%02X 029A=%04X,%04X 029E=%02X 1BF0=%02X 02A6=%04X,%04X,%04X,%04X 0280=%02X 0283=%04X,%04X,%04X,%04X,%04X,%04X 1C=%02X%02X 1F=%02X 1B48=%02X |",
-                                      ram[0x027C], ram[0x027E], ram[0x027F], ram[0x028F], ram[0x0294], obW(ram + 0x0290), obW(ram + 0x0292),
-                                      obW(ram + 0x0100), obW(ram + 0x02AF), ram[0x1BB7], obW(ram + 0x029A), obW(ram + 0x029C), ram[0x029E], ram[0x1BF0],
-                                      obW(ram + 0x02A6), obW(ram + 0x02A8), obW(ram + 0x02AA), obW(ram + 0x02AC), ram[0x0280], obW(ram + 0x0283), obW(ram + 0x0285), obW(ram + 0x0287), obW(ram + 0x0289), obW(ram + 0x028B), obW(ram + 0x028D),
-                                      ram[0x1C], ram[0x1D], ram[0x1F], ram[0x1B48]);
-      for (int b = OWOBJ_BASE; b < OWOBJ_END && n < 380; b += OWOBJ_STRIDE) {
-        uint16_t k = obW(ram + b);
-        if (k == 0x3404 || k == 0x42DD || k == 0x495E || k == 0x309E || k == 0x3AE2 || k == 0x4CC5 || k == 0x504B || k == 0x5097 || k == 0x5494 || k == 0x666C)
-          n += snprintf(buf + n, sizeof buf - (size_t)n, " %04X:%04X/%02X", b, k, ram[b + 2]);
-      }
-      if (strcmp(buf, last)) { strcpy(last, buf); printf("owveh: pass %d f%d %s\n", pass, g_owTraceFrame, buf); }
-    } }
-}
-void CtWorldTraceEnd(const uint8_t* ram) { if (ram) owVehTrace(ram, 0); }
-// The object pass C2/0527: each block's class word `$0000,X` -> `$50`, C2/053E `JSR C2/0553` = `JMP ($0050)`, the class's
-// handler (carry set: the block freed, `STZ $0000,X`; clear: `INC $0003,X`).
-void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
-  // C2/02C2-02D1, in the NMI before every object pass: the indirect HDMA entries are refreshed from their pointers
-  // ($8A21-$8A2C), so a frame's window comes from the previous call's table; HDMAEN ($4A) and WH0/WH1 ($3B/$3C,
-  // C2/025F-0266) are pushed before the pass too. A pass the last frame's inline JSL suspended (obNative) resumes here,
-  // from the suspended block, without the NMI's front half. disasm/notes/ow_objvm.md, "Source notes".
-  int b0 = OWOBJ_BASE;
-  if (g_owResumeBlock >= 0) { b0 = g_owResumeBlock; g_owResumeBlock = -1; }
-  else {
-  g_owNmiEn = ram[0x004A]; g_owNmiWh0 = ram[0x003B]; g_owNmiWh1 = ram[0x003C];
-  ram[0x8A36] = ram[0x8A21]; ram[0x8A37] = ram[0x8A22];        // C2/02B2-02DE: channel 1's two entries,
-  ram[0x8A39] = ram[0x8A23]; ram[0x8A3A] = ram[0x8A24];        //   channel 2's (below) and channel 3's
-  ram[0x8A43] = ram[0x8A25]; ram[0x8A44] = ram[0x8A26];
-  ram[0x8A46] = ram[0x8A27]; ram[0x8A47] = ram[0x8A28];
-  ram[0x8A50] = ram[0x8A29]; ram[0x8A51] = ram[0x8A2A];
-  ram[0x8A53] = ram[0x8A2B]; ram[0x8A54] = ram[0x8A2C];
-  }
-
-  g_obStream = st;
-  // Note: the draw list is not reset here. C2/032B empties it before the whole object pass, which includes the lead
-  // block, whose enqueue (CtWorldLeadAnimFrame) the host runs before this function; the caller resets it before both.
-  for (int b = b0; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-    uint8_t* B = ram + b;
-    // C2/0535: the class word at +0 is the handler address (`JMP ($0050)`). After it (C2/0543-054E), a handler
-    // returning CLC gets its 16-bit frame counter at +3 bumped; one returning SEC is killed.
-    uint16_t cls = obW(B);
-    if (cls) { ram[0x4E] = (uint8_t)b; ram[0x4F] = (uint8_t)(b >> 8); }   // C2/053C STX $4E (the live block pointer)
-    if (cls == 0x2F94) {
-      if (CtWorldMusicObj(ram, b)) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      else obPutW(B, 0);
-      continue;
-    }
-    if (cls == 0x7849) {                            // the parallax nudge (obClass7849), C2/0543-054E's tail
-      if (obClass7849(ram, B, c) == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      else obPutW(B, 0);
-      continue;
-    }
-    if (cls == 0x21F8 || cls == 0x2194) {           // the mosaic objects (ops 0x2A/0x2B), same tail
-      if (obMosaic(ram, B, cls) == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      else obPutW(B, 0);
-      continue;
-    }
-    if (cls == 0x20A2 || cls == 0x2105) {           // the fade objects (ops 0x28/0x29), same tail
-      if (obFade(ram, B, cls) == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      else obPutW(B, 0);
-      continue;
-    }
-    // The lead's slot: C2/3725 `LDA $001C,X / STA $1BF1 / LDA $0020,X / STA $1BF3` -- its velocity, stored on the frames
-    // its mover integrates. The mover itself is the host's (CtWorldStreamFrame held the delta); the store lands here.
-    if (cls == 0x3404 && c && c->leadStore) { c->pendDx = c->leadDx; c->pendDy = c->leadDy; c->leadStore = 0;
-                                              obPutW(ram + 0x1BF1, (uint16_t)c->leadDx); obPutW(ram + 0x1BF3, (uint16_t)c->leadDy); }
-    // In a vehicle's modules ($027E != 0) or an event the lead's handler is obLeadModule, not the host's mover, and it
-    // runs here in its slot like any block. Not on the frame an event hands the walk back (`$0280` 0 again, `$0281` still
-    // 1): 3419 zeroes the phase and the dispatch (C2/3449) is the free roam's init C2/34F8, which falls into the input
-    // frame. disasm/notes/ow_party_followers.md (leg 68).
-    if (cls == 0x3404 && (ram[0x027E] != 0 || ram[0x0280] != 0)) {   // (THE EVENT'S LAST FRAME IS THE WALK'S FIRST)
-      obLeadModule(ram, B, c);
-      int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
-      continue;
-    }
-    // Free roam (module 0, `$0280` = 0: C2/3439 -> C2:345D's first row). The lead's handler runs HERE, in its slot, after
-    // the blocks before it -- the world's script among them. Phase 0, the init C2/34F8, falls into the input frame; phases
-    // 1 and 2, the input frame C2/3567 and the step C2/36ED, are the host's mover, called in this slot. Every visit ends
-    // on the frame counter (C2/054C INC $0003,X). disasm/notes/ow_event_cells.md, "Source notes".
-    if (cls == 0x3404) {
-      if (ram[0x027C] > 1) obAnimTick(ram, B);                             // 3439-3448: neither 0 nor 1 -- the tick alone
-      else {
-        if (ram[0x027E] != ram[0x027F]) B[2] = 0;                          // 340E-3416
-        if (ram[0x0280] != ram[0x0281]) B[2] = 0;                          // 3419-3421
-        if (B[2] == 0) {
-          B[2] = 1;                                                        // 34FC INC $0002,X
-          obPutW(B + OWOBJ_XPOS, obW(ram + 0x0283)); obPutW(B + OWOBJ_YPOS, obW(ram + 0x0285));   // 3515-351E
-          owVelZero(B);                                                    // 3521-352A
-          owLeadCells(ram);                                                // 352D JSR C2/3ACB
-          leadInit(ram, B);
-        }
-        if (g_owLeadSlot) g_owLeadSlot(g_owLeadSlotCtx);                   // 3567 / 36ED, and the tick each path ends on
-        else obAnimTick(ram, B);                                           // (no host: 35E0 JSR C2/0E1D)
-      }
-      if (c && c->leadStore) { c->pendDx = c->leadDx; c->pendDy = c->leadDy; c->leadStore = 0;   // 3725, as above
-                               obPutW(ram + 0x1BF1, (uint16_t)c->leadDx); obPutW(ram + 0x1BF3, (uint16_t)c->leadDy); }
-      int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
-      continue;
-    }
-    if (cls == 0x666C || cls == 0x67FA || cls == 0x683B || cls == 0x68A3) {   // the world map's controller and markers
-      int r = cls == 0x666C ? obMapCtl(ram, B) : obMapMarker(ram, B, cls);
-      if (r == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      else obPutW(B, 0);
-      continue;
-    }
-    if (cls == 0x4CC5 || cls == 0x504B || cls == 0x5097 || cls == 0x5494) {   // vehicle B: the Dactyls and their shadows
-      int r = cls == 0x4CC5 ? obDactyl(ram, B, c) : cls == 0x504B ? obDactylShadow(ram, B)
-            : cls == 0x5097 ? obDactylMate(ram, B) : obDactylMateShadow(ram, B);
-      if (r == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      else obPutW(B, 0);
-      continue;
-    }
-    if (cls == 0x6AC8 || cls == 0x6F85 || cls == 0x7143) {      // the time gauge's controller, swirl, era markers
-      int r = cls == 0x6AC8 ? obGaugeCtl(ram, B) : cls == 0x6F85 ? obGaugeSwirl(ram, B) : obGaugeMarker(ram, B);
-      { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      if (r == 2 && CtWorldGaugeTakeSound() && g_owJsl) {      // C2/6BE9 JSL C7/0004 inside the pass (as C2/2F49)
-        int n = g_owJsl(ram);
-        if (n > 0) { g_owSuspendNmis = n; g_owResumeBlock = b + OWOBJ_STRIDE; return; }
-      }
-      continue;
-    }
-    if (cls == 0x49CF) {                                         // the Black Omen's marker (CLC)
-      obOmenMarker(ram);
-      { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      continue;
-    }
-    if (cls == 0x309E || cls == 0x42DD || cls == 0x495E) {      // the boarding manager, the Epoch, its shadow (CLC / SEC)
-      int r = cls == 0x309E ? obBoardManager(ram) : cls == 0x42DD ? obEpoch(ram, B, c) : obEpochShadow(ram, B);
-      if (r == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      else obPutW(B, 0);
-      continue;
-    }
-    // The BG3 objects run at their own slots: the drift (C2/75C3 / 75FD / 7702 / 77F2) and, after it in block order, the
-    // per-line wave (C2/7759 / 7652) that reads the moved `$24`. All return CLC. Running them in the pass matters: a drift
-    // object the bootstrap spawns in a later block steps its +22 in that same pass.
-    if (cls == 0x75C3 || cls == 0x75FD || cls == 0x7702 || cls == 0x77F2) {
-      // The deltas the visit consumes are the WRAM words `$1BF1` / `$1BF3`, whoever stored them, and the visit zeroes them
-      // there (C2/75E5-75F8, 7617-7646, 7737-7754); a visit `$0294 & 10` skips leaves them standing for the next one.
-      // disasm/notes/ow_bg3_animator.md (leg 131).
-      if (c) { c->pendDx = (int16_t)obW(ram + 0x1BF1); c->pendDy = (int16_t)obW(ram + 0x1BF3); }
-      if (c && owBg3Drift(c, ram, cls, B + 0x22)) {          // the visit's `$24` / `$2A` are WRAM in the ROM: kept there too
-        obPutW(ram + 0x24, c->bg3h); obPutW(ram + 0x2A, c->bg3v);
-        obPutW(ram + 0x1BF1, 0); obPutW(ram + 0x1BF3, 0);
-      }
-      int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
-      continue;
-    }
-    if (cls == 0x7759 || cls == 0x7652) {
-      if (c) owBg3WaveTick(c, ram, ram);
-      int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
-      continue;
-    }
-    if (cls == 0x1DD4 || cls == 0x1E38) {           // the palette row (op 0x04) and its fade, same tail
-      if ((cls == 0x1DD4 ? obPalRow(ram, B) : obRowFade(ram, B)) == 0) {
-        int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
-      } else obPutW(B, 0);
-      continue;
-    }
-    if (cls == 0x1CF5) {                            // the VRAM upload (op 0x03), same tail
-      if (obVramUp(ram, B) == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      else obPutW(B, 0);
-      continue;
-    }
-    if (cls == OWOBJ_CLASS_ENTRYSCAN) {             // the scanner (obEntryScan: entrances, event cells), the same CLC tail
-      obEntryScan(ram, B); { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      continue;
-    }
-    if (cls == OWOBJ_CLASS_NAMEBANNER) {            // the place-name banner (obNameBanner), the same CLC tail
-      obNameBanner(ram, B); { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      continue;
-    }
-    if (cls == 0x3AE2) {                            // a party follower (obFollower), the same CLC tail
-      if (obFollower(ram, B, c) == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      continue;
-    }
-    if (cls != OWOBJ_CLASS_VM) continue;            // Not ported: the other native classes are not run
-    if (obRun(ram, B, c) == 2) { g_owResumeBlock = b; return; }   // its inline JSL holds the pass (obNative)
-  }
-  owVehTrace(ram, 1);
-}
-
-void CtWorldEnter(CtWorldCam* c, CtWorldMover* m, int cell8x, int cell8y) {
-  m->posX = (uint16_t)(cell8x * 8);
-  m->posY = (uint16_t)(cell8y * 8);
-  m->velX = m->velY = 0;
-  m->probeX = m->posX;
-  m->probeY = m->posY;
-  m->phase = 1;
-  m->moving = 0;
-  int camX = m->posX - 128; if (camX < 0) camX += 0x600;
-  int camY = m->posY - 112; if (camY < 0) camY += 0x400;
-  c->bg1h = c->bg2h = (uint16_t)camX;
-  c->bg1v = c->bg2v = (uint16_t)camY;
-  c->pendDx = c->pendDy = 0;
-}
-
-uint16_t CtWorldEntryScan(const uint8_t* ram, int posX, int posY) {
-  int cell = (((posY >> 4) & 0xFF) << 8) | ((posX >> 4) & 0xFF);   // C2/3286: (row<<8)|col
-  int n = ram[0x1B38];
-  int x = 0;
-  for (int i = 0; i < n; i++, x += 7) {                            // C2/32CD scan
-    int w = ram[0x7E00 + x] | (ram[0x7E01 + x] << 8);
-    if ((w & 0x80) && (w & 0x3F7F) == cell) return (uint16_t)x;
-  }
-  return 0xFFFF;
-}
-
-// The scanner, class $3264 (C2/3264): `$0281 = $0280`, then by `$0280` (C2:3275). 0 (3279): on a cell the lead has
-// just reached (`$0282` bit 0), its 16 x 16 cell into the three tables (C2/32CD: `$1B32` / `$1B34` / `$1B36`, FFFF for
-// none) and C2/3349. 1 (32B7): an event is running -- once its script sets `$1B43`, `$0280 = 0` and the three FFFF.
-// disasm/notes/ow_event_cells.md sec. 2.
-static void owScanTable(uint8_t* ram, uint16_t base, uint8_t count, unsigned rec, uint16_t cell, uint16_t out) {
-  unsigned y = count, x = 0;                                           // 32CD LDA $1B38 / AND #00FF / TAY / LDX #0000
-  do {                                                                 // (`DEY / BNE`: a count of 0 is 65536 records)
-    unsigned w = obW(ram + ((base + x) & 0xFFFF));
-    if ((w & 0x0080) && (w & 0x3F7F) == cell) { obPutW(ram + out, (uint16_t)x); return; }
-    x = (x + rec) & 0xFFFF; y = (y - 1) & 0xFFFF;
-  } while (y);
-  obPutW(ram + out, 0xFFFF);
-}
-static void owScanName(uint8_t* ram) { ram[0x1B58] = ram[(0x7E02 + obW(ram + 0x1B32)) & 0xFFFF]; }   // C2/6263
-// C2/3349: `$1B44` = what the scan found (bit 0 an entrance, bit 1 a transition cell, bit 2 an event cell), and C2:337E by it.
-static void owScanAct(uint8_t* ram, uint8_t* B) {
-  ram[0x1B58] = 0;                                                     // 334B STZ $1B58
-  uint8_t f = 0;
-  if (!(ram[0x1B33] & 0x80)) f |= 1;
-  if (!(ram[0x1B37] & 0x80)) f |= 2;
-  if (!(ram[0x1B35] & 0x80)) f |= 4;
-  ram[0x00] = f; ram[0x1B44] = f;
-  if (f == 1 || f == 3) { B[2] = 1; owScanName(ram); return; }         // 338F: an entrance -- its name for the banner
-  if (f == 2) {                                                        // 339A: a transition cell -- C2/6286, module 4
-    B[2] = 1;
-    ram[0x1B47] = ram[(0x8183 + obW(ram + 0x1B36)) & 0xFFFF];
-    ram[0x027C] = 0x04;
-    { static int said = 0; if (!said) { said = 1; fprintf(stderr, "owscan: UNDERIVED a transition cell: `$027C = 4` (C2/250D) is not ported\n"); } }
-    return;
-  }
-  if (f >= 4) {                                                        // 33AA / 33D4: an event cell
-    if (f & 1) owScanName(ram);                                        // 33D4 JSR C2/6263
-    unsigned i = ((unsigned)ram[(0x8302 + obW(ram + 0x1B34)) & 0xFFFF] << 1) & 0xFF;   // C2/626E (ASL with M 8)
-    ram[0x1B45] = ram[0x8480 + i]; ram[0x1B46] = ram[0x8481 + i];
-    CtWorldSpawnVm(ram, 0x7F, obW(ram + 0x1B45));                      // 33AD LDA #7F / LDX $1B45 / JSR C2/04D9
-    obPutW(ram + 0x1B3B, 0); obPutW(ram + 0x1B3D, 0); obPutW(ram + 0x1B3F, 0);
-    ram[(0x8300 + obW(ram + 0x1B34)) & 0xFFFF] &= 0x7F;               // 33C1-33CA: once
-    ram[0x0280] = 0x01;
-    if (f & 1) ram[0x1B43] = 0;                                        // 3400 STZ $1B43 (33D4's arm only)
-  }
-}
-static int obEntryScan(uint8_t* ram, uint8_t* B) {
-  ram[0x0281] = ram[0x0280];                                           // 3266
-  if (ram[0x0280] == 0) {
-    if (ram[0x0282] & 0x01) {                                          // 3279-329C
-      ram[0x0282] &= (uint8_t)~0x01;
-      obPutW(ram + 0x00, (uint16_t)(obW(ram + 0x0283) >> 4));          // 3287-3297: `STA $00` then `STA $01` (16 bits each)
-      obPutW(ram + 0x01, (uint16_t)(obW(ram + 0x0285) >> 4));
-      uint16_t cell = obW(ram + 0x00);
-      owScanTable(ram, 0x7E00, ram[0x1B38], 7, cell, 0x1B32);
-      owScanTable(ram, 0x8300, ram[0x1B39], 3, cell, 0x1B34);
-      owScanTable(ram, 0x8180, ram[0x1B3A], 3, cell, 0x1B36);
-      owScanAct(ram, B);
-    }
-    if (!(ram[0x0282] & 0x02)) {                                       // 329F-32B2
-      ram[0x1B58] = 0;
-      obPutW(ram + 0x1B32, 0xFFFF); obPutW(ram + 0x1B34, 0xFFFF); obPutW(ram + 0x1B36, 0xFFFF);
-    }
-  } else if (ram[0x0280] == 1) {
-    if (ram[0x1B43]) {                                                 // 32B7-32C8
-      ram[0x0280] = 0;
-      obPutW(ram + 0x1B32, 0xFFFF); obPutW(ram + 0x1B34, 0xFFFF); obPutW(ram + 0x1B36, 0xFFFF);
-    }
-  } else {
-    static int said = 0;
-    if (!said) { said = 1; fprintf(stderr, "owscan: UNDERIVED `$0280 = %02X` -- past C2:3275's two entries\n", ram[0x0280]); }
-  }
-  return 0;
-}
-// The place-name banner, class $5628 (C2/5628, states C2:5637 = 563F / 5663 / 5699 / 56F9): the name `$1B58` one glyph
-// a frame into the strip `$7E:8621` (vwf.c), the strip's two rows queued to VRAM `$1E00` / `$1F00`, then shown every
-// frame through the anim sub-VM (its script at `$7E:8600`, C2/5775). disasm/notes/vwf_engine.md sec. 5.
-static void owBannerClear(uint8_t* ram) { memset(ram + 0x8621, 0, 0x400); }   // C2/5798: `STA $8621` + MVN $3FE -> $8621-$8A20
-static int obNameBanner(uint8_t* ram, uint8_t* B) {
-  switch (B[2]) {
-  case 0:                                                               // 563F
-    B[2]++; B[OWOBJ_ATTR] = 0xB0; B[0x10] = 0; B[0x11] = 0;
-    if (g_owRom) {                                                      // C2/5775: C2:57C2 -> $7E:8600 (4), C2:57C6 -> $8604 (MVN $18)
-      CtRomCopy(ram + 0x8600, g_owRom, g_owRomLen, 0x257C2, 4);
-      CtRomCopy(ram + 0x8604, g_owRom, g_owRomLen, 0x257C6, 0x19);
-    }
-    obPutW(B + OWOBJ_ANIM, 0x8600); B[OWOBJ_ANIMBK] = 0x7E;             // 5656-5660
-    /* fall through */
-  case 1:                                                               // 5663
-    if (!ram[0x1B58]) return 0;
-    B[2]++; B[OWOBJ_DWELL] = 0;                                         // 566C INC / 566F STZ $000E,X
-    ram[0x020C] = ram[0x1B58]; obPutW(ram + 0x020D, 0xF400); ram[0x020F] = 0xC6;
-    ram[0x0214] = 0x02; obPutW(ram + 0x0210, 0x8621); ram[0x0212] = 0x7E;
-    if (g_owRom) CtVwfBegin(ram, g_owRom, g_owRomLen);                  // 5695 JSL C2/57DF
-    /* fall through */
-  case 2:                                                               // 5699
-    ram[0x0213] = 0x01;
-    if (g_owRom) CtVwfRun(ram, g_owRom, g_owRomLen);                    // 569E JSL C2/5823: one glyph
-    if (ram[0x0215] == 0x10) return 0;
-    B[2]++;
-    { uint8_t x = ram[0x5F];                                            // 56B2-56F4: two entries on the NMI's queue
-      ram[0x5E]++;
-      ram[0x62 + x] = 0x7E; ram[0x6A + x] = 0x7E; ram[0x67 + x] = 0x80; ram[0x6F + x] = 0x80;
-      obPutW(ram + 0x60 + x, 0x8621); obPutW(ram + 0x68 + x, 0x8821);
-      obPutW(ram + 0x63 + x, 0x1E00); obPutW(ram + 0x6B + x, 0x1F00);
-      obPutW(ram + 0x65 + x, 0x0180); obPutW(ram + 0x6D + x, 0x0180);
-      ram[0x5F] = (uint8_t)(x + 0x10); ram[0x5E] = 0; }
-    /* fall through */
-  default:                                                              // 56F9
-    if (!ram[0x1B58]) { B[2] = 1; owBannerClear(ram); }                // 5700: the name is gone -- still drawn this frame
-    else if (ram[0x1B59]) { B[2] = 1; ram[0x1B59] = 0; owBannerClear(ram); return 0; }
-    if (ram[0x0294] & 0x10) return 0;                                   // 571E
-    if (ram[0x027E] == 2) { obPutW(B + OWOBJ_XPOS, obW(ram + 0x0290)); obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + 0x0292) + 0x40)); }
-    else { obPutW(B + OWOBJ_XPOS, obW(ram + 0x0283)); obPutW(B + OWOBJ_YPOS, obW(ram + 0x0285)); }
-    ram[0x8604] = 0x06;                                                 // 5754
-    obPutW(B + OWOBJ_XPOS, (uint16_t)(obW(B + OWOBJ_XPOS) - (ram[0x0234] >> 1)));   // 575C-576D: x less half the pen
-    obAnimTick(ram, B);                                                 // 5770 JSR C2/0E1D
-    return 0;
-  }
-}
-// C2/2A44 -- the world's trigger tables: the packet C6:FFC0[header +15], decompressed into `$7F:0400`, holds the
-// entrances ($7E:7E00, `$1B38`), the event cells ($7E:8300, `$1B39`), the transition cells ($7E:8180, `$1B3A`) and the
-// event scripts' pointers ($7E:8480). The packet stays at $7F:0400: its tail holds the scripts the pointers name.
-// Returns the packet's length (0: none written). disasm/notes/ow_event_cells.md sec. 1.
-size_t CtWorldLoadTriggers(uint8_t* ram, int world) {
-  static uint8_t pk[0x10000];
-  if (!g_owRom || world < 0 || world > 7) return 0;
-  long hp = 0x060000L + 0xFD00 + 2 * world;
-  unsigned hdr = (unsigned)(owRB(hp) | (owRB(hp + 1) << 8));
-  uint8_t idx = owRB(0x060000L + hdr + 0x15);
-  if (idx & 0x80) return 0;                                            // 2A55 BMI: no packet
-  long e = 0x060000L + 0xFFC0 + 3L * idx;
-  uint32_t src = (uint32_t)(owRB(e) | (owRB(e + 1) << 8) | ((uint32_t)owRB(e + 2) << 16));
-  memset(pk, 0, sizeof pk);
-  size_t plen = ct_lz_decompress_bounded(g_owRom, (size_t)g_owRomLen, pk, 0xFC00u, ct_lz_hirom_offset(src));
-  if (!plen) return 0;
-  memcpy(ram + 0x10400, pk, plen);                                     // C3/0002 -> $7F:0400
-  unsigned x = 1u + 7u * (pk[0] ? pk[0] : 0x10000u);                  // past the entrances (2A8B-2AC7)
-  static const struct { uint16_t at, cnt; uint8_t rec; } L[3] = { { 0x8300, 0x1B39, 3 }, { 0x8180, 0x1B3A, 3 }, { 0x8480, 0, 2 } };
-  for (int k = 0; k < 3; k++) {
-    unsigned n = pk[x & 0xFFFF]; x++;
-    if (L[k].cnt) ram[L[k].cnt] = (uint8_t)n;
-    unsigned cnt = n ? n : 0x10000u, len = cnt * L[k].rec;
-    for (unsigned i = 0; i < len; i++) ram[(L[k].at + i) & 0xFFFF] = pk[(x + i) & 0xFFFF];   // via $2180, bank $7E
-    x += len;
-  }
-  return plen;
-}
-// C2/2A16 -- right after C2/2A44 (C2/2C6E / C2/2C71): the world's script packet C6:FFE0[header +16] decompressed over the
-// trigger packet at $7F:0400 (`$0303 = 0400`, `$0305 = 7F`, JSL C3/0002); header +16 bit 7 = none (2A27 BMI). The VM objects
-// run from it, the event scripts the pointers $7E:8480 name included (world 4's skyway at $7F:1A0D, leg 105: past the 0x1600
-// bytes the asset's capture keeps). Returns the packet's length (0: none written).
-size_t CtWorldLoadScripts(uint8_t* ram, int world) {
-  static uint8_t pk[0x10000];
-  if (!g_owRom || world < 0 || world > 7) return 0;
-  long hp = 0x060000L + 0xFD00 + 2 * world;
-  unsigned hdr = (unsigned)(owRB(hp) | (owRB(hp + 1) << 8));
-  uint8_t idx = owRB(0x060000L + hdr + 0x16);                         // 2A21-2A25
-  if (idx & 0x80) return 0;                                            // 2A27 BMI
-  long e = 0x060000L + 0xFFE0 + 3L * idx;                              // 2A29-2A3C
-  uint32_t src = (uint32_t)(owRB(e) | (owRB(e + 1) << 8) | ((uint32_t)owRB(e + 2) << 16));
-  size_t plen = ct_lz_decompress_bounded(g_owRom, (size_t)g_owRomLen, pk, 0xFC00u, ct_lz_hirom_offset(src));
-  if (plen) memcpy(ram + 0x10400, pk, plen);                           // 2A3F JSL C3/0002 -> $7F:0400
-  return plen;
-}
-// C2/295E / 298C / 29BA / 29E8 (C2/2C62-2C6B, the loader's first four): the world's map packets, each named by a byte
-// of its header and decompressed by C3/0002 into $7E -- C6:FF00[+10] to $3000, C6:FF20[+11] to $4000, C6:FF80[+12] to
-// $7000, C6:FFA0[+13] to $7200; a set bit 7 = none. The maps are the ROM's at every load; a world script then edits
-// them by the story. disasm/notes/ow_objvm.md, "The loader's maps are the ROM's packets".
-void CtWorldLoadMaps(uint8_t* ram, int world) {
-  static const struct { uint16_t tbl; uint8_t hoff; uint16_t dst; } K[4] = {
-    { 0xFF00, 0x10, 0x3000 }, { 0xFF20, 0x11, 0x4000 }, { 0xFF80, 0x12, 0x7000 }, { 0xFFA0, 0x13, 0x7200 } };
-  static uint8_t pk[0x10000];
-  if (!g_owRom || world < 0 || world > 7) return;
-  long hp = 0x060000L + 0xFD00 + 2 * world;
-  unsigned hdr = (unsigned)(owRB(hp) | (owRB(hp + 1) << 8));
-  for (int k = 0; k < 4; k++) {
-    uint8_t idx = owRB(0x060000L + hdr + K[k].hoff);
-    if (idx & 0x80) continue;
-    long e = 0x060000L + K[k].tbl + 3L * idx;
-    uint32_t src = (uint32_t)(owRB(e) | (owRB(e + 1) << 8) | ((uint32_t)owRB(e + 2) << 16));
-    size_t plen = ct_lz_decompress_bounded(g_owRom, (size_t)g_owRomLen, pk, 0x10000u - K[k].dst, ct_lz_hirom_offset(src));
-    if (plen) memcpy(ram + K[k].dst, pk, plen);
-  }
-}
-int CtWorldEntryDecode(const uint8_t* ram, uint16_t off, CtWorldEntry* out) {
-  if (off == 0xFFFF) return 0;
-  const uint8_t* r = ram + 0x7E00 + off;
-  uint16_t w = (uint16_t)(r[3] | (r[4] << 8));
-  out->destLoc = w & 0x1FF;
-  out->flags = (uint8_t)(w >> 9);
-  out->destX = r[5];
-  out->destY = r[6];
-  out->nameId = r[2];
-  return 1;
-}
-
-// C2/0405 -- the NMI's VRAM queue: nothing while `$5E` is set (an object is writing it) or `$5F` is 0; else one DMA on
-// channel 0 per 8-byte entry at $60+X (source `$60,X`, bank `$62,X`, VRAM word `$63,X`, bytes `$65,X`, VMAIN `$67,X`)
-// until X == $5F, then `STZ $5F`. `vram` is the world's byte image (word w at byte 2w). The tilemap streaming keeps
-// its own queue (CtWorldStream.pend). disasm/notes/ow_object_natives.md.
-void CtWorldNmiVramQueue(uint8_t* ram, uint8_t* vram) {
-  if (!ram || !vram || ram[0x5E] || !ram[0x5F]) return;
-  uint8_t n = ram[0x5F], x = 0;
-  do {
-    uint16_t src = (uint16_t)(ram[(uint8_t)(0x60 + x)] | (ram[(uint8_t)(0x61 + x)] << 8));
-    uint8_t bank = ram[(uint8_t)(0x62 + x)];
-    uint16_t w = (uint16_t)(ram[(uint8_t)(0x63 + x)] | (ram[(uint8_t)(0x64 + x)] << 8));
-    unsigned len = (unsigned)(ram[(uint8_t)(0x65 + x)] | (ram[(uint8_t)(0x66 + x)] << 8));
-    uint8_t vmain = ram[(uint8_t)(0x67 + x)];
-    unsigned inc = (vmain & 3) == 0 ? 1 : (vmain & 3) == 1 ? 32 : 128;
-    if (!len) len = 0x10000;                                         // a DMA count of 0 is 65536
-    for (unsigned i = 0; i < len; i++) {
-      uint16_t a = (uint16_t)(src + i);                              // the A-bus address wraps inside its bank
-      uint8_t v = 0;
-      if (bank == 0x7E || bank == 0x7F) v = ram[((bank & 1) << 16) | a];
-      else if ((bank & 0x40) && g_owRom) { long o = ((long)(bank & 0x3F) << 16) | a; if (o < g_owRomLen) v = owRB(o); }
-      else if (a < 0x2000) v = ram[a];                               // the low-RAM mirror
-      unsigned word = (w + (i >> 1) * inc) & 0x7FFF;                 // VMAIN $80: the word steps after the high byte
-      vram[word * 2 + (i & 1)] = v;
-    }
-    x = (uint8_t)(x + 8);
-  } while (x != n);
-  ram[0x5F] = 0;                                                     // 0446 STZ $5F
-  ram[0xE0] = 0x00; ram[0xE1] = 0xF0; ram[0xE2] = 0x7E;              // 044A-0451 LDX #F000 / STX $E0 / LDA #7E / STA $E2
-}
-void CtWorldStreamFrame(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int dx, int dy) {
-  CtWorldStreamNmi(st);
-  CtWorldStreamApply(st, c, ram, dx, dy);
-}
-void CtWorldStreamNmi(CtWorldStream* st) {
-  // The NMI at the start of this frame flushes last frame's queue (the staging is untouched in
-  // between; the $E0 reset comes after the flush).
-  for (int q = 0; q < st->nPend; q++) {
-    int bg = st->pend[q].bg, so = st->pend[q].stage, a = st->pend[q].addr;
-    if (!st->pend[q].isRow) {
-      for (int j = 0; j < 32; j++)
-        st->tilemap[bg][a + j * 0x20] =
-            (uint16_t)(st->staging[so + j * 2] | (st->staging[so + j * 2 + 1] << 8));
-    } else {
-      for (int j = 0; j < 32; j++) {
-        st->tilemap[bg][a + j] =
-            (uint16_t)(st->staging[so + j * 2] | (st->staging[so + j * 2 + 1] << 8));
-        st->tilemap[bg][a + 0x400 + j] =
-            (uint16_t)(st->staging[so + 0x40 + j * 2] | (st->staging[so + 0x40 + j * 2 + 1] << 8));
-      }
-    }
-  }
-  st->nPend = 0;
-  st->stageOff = 0;                                // $E0 := $F000 (reset every NMI)
-}
-void CtWorldStreamApply(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int dx, int dy) {
-  // The camera apply (C2/36F7) is the lead's moving path -- C2/36E7 `INC $0002,X`, the integrate C2/0F38 and then the
-  // four dispatcher calls, a zero component included; an idle lead returns before it (C2/36E5). The port's mover
-  // hands a delta on exactly those frames, so the dispatchers' words are written only then.
-  int apply = dx || dy;
-  if (apply) owDispatchScratch(ram, 0, dx);
-  owStepH(st, c, ram, 0, dx);                      // the camera apply order (C2/36F7): H BG1, H BG2,
-  if (apply) owDispatchScratch(ram, 1, dx);
-  owStepH(st, c, ram, 1, dx);                      // then V BG1, V BG2 -- each a C2/0568 / C2/066C call
-  if (apply) owDispatchScratch(ram, 0, dy);
-  owStepV(st, c, ram, 0, dy);
-  if (apply) owDispatchScratch(ram, 1, dy);
-  owStepV(st, c, ram, 1, dy);
-  // The lead's delta waits for the lead's slot: the lead is a block of the object pass and stores its velocity into
-  // $1BF1/$1BF3 there (C2/3725), as the drift object and the per-line wave are blocks of the same pass.
-  // CtWorldAmbientFrame runs all three in block order.
-  c->leadDx = dx; c->leadDy = dy; c->leadStore = (dx || dy);
-}
+// (the world map ($027C = 6) and the time gauge ($027C = 8): world_map.c)
