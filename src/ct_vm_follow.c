@@ -28,44 +28,6 @@
 // C0/9E3F pushes the lead's velocity once per frame he moves (head $01AB); C0/A26B / C0/A2CE (members 2 / 3, cursors
 // $AC / $AD) advance on the gap and copy an entry's velocity; the facing arm is C0/9ED1 / 9F20 / 9F6F. Open question
 // (sec. 6): the push's `leadStepped` term stands in for part of what makes $1D32|$1D33 nonzero under a script.
-static void ctFollowerAnimArm(CtScene* sc, int o, int cur, int advanced) {
-  uint8_t* w = sc->mem->s; int y = o * 2;
-  const uint8_t* rom = gRomImg; int romLen = (int)gRomImgLen;
-  w[0x01E5] = 0;                                              // 9ED1 / 9F20 / 9F6F  STZ $E5
-  if (!rom || romLen < 0x10000) { static int once; if (!once++) fprintf(stderr, "[fol] no ROM image: C0/9F6F's anim arm cannot run\n"); return; }
-  int shape = w[0x10F00 + cur];                               // LDA $7F0F00,X
-  if (advanced) {
-    if (shape != 0 && (shape & 0x04)) {                       // 9ED9 BEQ ->9EFC / 9EDB BIT #04 / BNE ->9EE1
-      if (w[0x10D80 + cur] == 0) { w[0x1681 + y] = 0; w[0x1601 + y] = 0; return; }   // 9EE1-9EE5 -> 9EF1-9EFB
-      CtAnimModeSet(w, y, 0x1B); return;                      // 9EE7-9EEE: fold, CMP #18, BRL ->A254 (unconditional)
-    }
-    int bx = w[0x10D00 + cur];                                // 9EFC LDA $7F0D00,X
-    if (bx & 0x80) bx = ((bx ^ 0xFF) + 0x21) & 0xFF;          // 9F00 BPL / 9F02 EOR #FF / CLC / ADC #21
-    int sh = (bx >> 3) & 0xFF; w[0x01DB] = (uint8_t)sh;       // 9F07 LSR x3 / 9F0A STA $DB (advance: the pre-adjust pair)
-    int by = w[0x10D80 + cur];                                // 9F0C LDA $7F0D80,X
-    if (by & 0x80) by = ((by ^ 0xFF) + 0x21) & 0xFF;          // 9F10 BPL / 9F12 EOR #FF / CLC / ADC #21
-    CtAnimDispatch9FF7(w, rom, romLen, y, (by | sh) & 0x7E);  // 9F17 ORA $DB / AND #7E / TAX / JSR ($9FF7,X)
-    return;
-  }
-  if (shape == 0) { CtAnimDispatch9FF7(w, rom, romLen, y, 0); return; }   // 9F75 BEQ ->9FF2 = slot 0 = LDX $6D / BRL ->A1E9
-  if (shape & 0x04) {                                         // 9F77 BIT #04 / 9F79 BNE ->9FD3
-    int d = w[0x10D80 + cur], v = w[0x10C80 + cur];
-    if (d == 0 || v == 0 || ((v - d) & 0xFF) == 0) { w[0x1681 + y] = 0; w[0x1601 + y] = 0; }   // 9FD3-9FE4 -> 9FE7
-    return;                                                   // 9FE6 RTS
-  }
-  int ax = w[0x10C00 + cur];                                  // 9F7B LDA $7F0C00,X (hold: adj() moves a bit-3 byte 8 from 0)
-  if (ax & 0x80) { if (ax & 0x08) ax = (ax - 8) & 0xFF; }     // 9F7F BPL / 9F81 BIT #08 / 9F85 SEC / SBC #08
-  else           { if (ax & 0x08) ax = (ax + 8) & 0xFF; }     // 9F8A BIT #08 / 9F8E CLC / ADC #08
-  int tx = ((ax ^ 0xFF) + 1 + w[0x10D00 + cur]) & 0xFF;       // 9F91 EOR #FF / INC A / CLC / ADC $7F0D00,X
-  if (tx & 0x80) tx = ((tx ^ 0xFF) + 0x21) & 0xFF;            // 9F99 BPL / 9F9B EOR #FF / CLC / ADC #21
-  int sh = (tx >> 3) & 0xFF; w[0x01DB] = (uint8_t)sh;         // 9FA0 LSR x3 / 9FA3 STA $DB
-  int ay = w[0x10C80 + cur];                                  // 9FA5 LDA $7F0C80,X
-  if (ay & 0x80) { if (ay & 0x08) ay = (ay - 8) & 0xFF; }     // 9FA9-9FB2
-  else           { if (ay & 0x08) ay = (ay + 8) & 0xFF; }     // 9FB4-9FB9
-  int ty = ((ay ^ 0xFF) + 1 + w[0x10D80 + cur]) & 0xFF;       // 9FBB EOR #FF / INC A / CLC / ADC $7F0D80,X
-  if (ty & 0x80) ty = ((ty ^ 0xFF) + 0x21) & 0xFF;            // 9FC3 BPL / 9FC5 EOR #FF / CLC / ADC #21
-  CtAnimDispatch9FF7(w, rom, romLen, y, (ty | sh) & 0x7E);    // 9FCA ORA $DB / AND #7E / TAX / JSR ($9FF7,X)
-}
 void CtSceneHostLeadB0(CtScene* sc, int ran) { (void)sc; g_leadTk = ran ? 1 : -1; }
 void CtSceneUpdateFollowers(CtScene* sc) {
   int lead = sc->playerObj;
@@ -143,11 +105,9 @@ void CtSceneUpdateFollowers(CtScene* sc) {
       w8(sc->mem, 0x7F0F00 + g_daSaveIdx, 0); } daOn = 1; } while (0)
   for (int oi = 0; oi < 2; oi++) {
     int member = folOrder[oi];
-    int curAddr  = 0x01AB + member;                     // $01AC (member 2), $01AD (member 3)
-    int prevAddr = 0x01AB + member - 1;                 // ...measured against the one in front
     int o = folObj[member];
     if (o < 0) continue;
-    if (g_folInl[o]) {                                  // A26B / A2CE ran in its own visit (ctFolInline): C0/AAFD only
+    if (g_folInl[o]) {                                  // A26B / A2CE ran in its own op 0xB0 (CtVmPlayerCtlFamily): C0/AAFD only
       sc->folRoamPrev[o] = 1;
       if (g_ranB0[o] && !CT_FOL_ON_B0(o)) { sc->folMoving[o] = 0; continue; }   // called off later in the pass
       sc->fx[o] += g_folVx[o] / 16.0; sc->fy[o] += g_folVy[o] / 16.0;
@@ -176,22 +136,13 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     }
     sc->folRoamPrev[o] = roaming;
     if (!roaming) continue;                             // 3004 TYX / CLC / RTS, or the ip is not on 3002 at all
-    int vx = 0, vy = 0;                                 // A26D: the default is no velocity
-    w[0x1900 + o * 2] = 0; w[0x1980 + o * 2] = 0;       // A26F/A272 (A2D2/A2D5)
-    int gap = (w[prevAddr] - w[curAddr]) & 0x7F;        // A27D / A2E0: SBC then AND #7F
-    int advanced = gap >= (leadMoving ? 0x18 : 0x10);   // A284 CMP #18 / A294 CMP #10, BCS -> advance
-    int c;
-    if (advanced) {
-      c = (w[curAddr] + 1) & 0x7F;                      // A29D: advance one entry
-      w[curAddr] = (uint8_t)c;
-      vx = (int8_t)r8(sc->mem, 0x7F0C00 + c);           // A2A7/A2B6: copy that entry's velocity
-      vy = (int8_t)r8(sc->mem, 0x7F0C80 + c);
-      w[0x1900 + o * 2] = (uint8_t)vx; w[0x1980 + o * 2] = (uint8_t)vy;   // A2AD / A2BA
-      w[0x0C00 + o * 2] = (uint8_t)r8(sc->mem, 0x7F0E00 + c);   // A2BD/A2C4: and its priority flags
-      w[0x0C01 + o * 2] = (uint8_t)r8(sc->mem, 0x7F0E80 + c);
-    } else c = w[curAddr];                              // A288 / A298: LDX $AC, the entry it holds on
-    // The facing and animation arm: C0/9ED1 (member 2) / C0/9F20 (member 3) after an advance, C0/9F6F on a hold.
-    ctFollowerAnimArm(sc, o, c, advanced);
+    // C0/A26B / A2CE and their arm C0/9ED1 / 9F20 / 9F6F: move.c's CtVmFollowerStep, the body op 0xB0 runs (and --sweepops
+    // grades). Here for a host that runs the trail without the follower's visit (--followtest).
+    int adv = 0, gap = 0;
+    int c = CtVmFollowerStep(w, gRomImg, (int)gRomImgLen, member, o * 2, &adv, &gap);
+    int advanced = adv;
+    int fslot = w[member == 1 ? 0x0199 : 0x019B];
+    int vx = (int8_t)w[0x1900 + fslot], vy = (int8_t)w[0x1980 + fslot];
     ctAnimSyncActor(&sc->actors[o], w, o * 2);          // the C mirrors follow the bytes the arm wrote
     sc->actors[o].facing = w[0x1600 + o * 2] & 3;
     // C0/AAFD, the ordinary mover integrate: `$1800,X += sign-extend($1900,X)` in 12.4; adding sixteenths to the
@@ -241,36 +192,7 @@ void ctFolInline(CtScene* sc, int n) {
     g_folPushed = 1;
     return;
   }
-  if (!(sc->mode[n] == 1 || sc->mode[n] == 2) || !sc->actors[n].hasPos || sc->actors[n].dead) return;
-  int member = sc->mode[n];
-  for (int k = 0; k < n; k++)                           // (the trail's member is the first object of its mode)
-    if (k != lead && sc->mode[k] == member && sc->actors[k].hasPos && !sc->actors[k].dead) return;
-  if (g_daRingPend) return;                             // a reset waiting on the push: the trail's own pass orders it
-  if (!(CT_FOL_ON_B0(n) && !g_landedB0[n]) || w[0x0138] != 0) return;   // no C0/3002 in this visit
-  int curAddr = 0x01AB + member, prevAddr = 0x01AB + member - 1;
-  int vx = 0, vy = 0;                                   // A26D: the default is no velocity
-  w[0x1900 + n * 2] = 0; w[0x1980 + n * 2] = 0;         // A26F/A272 (A2D2/A2D5)
-  int gap = (w[prevAddr] - w[curAddr]) & 0x7F;          // A27D / A2E0: SBC then AND #7F
-  int advanced = gap >= (leadMoving ? 0x18 : 0x10);     // A284 CMP #18 / A294 CMP #10, BCS -> advance
-  int c;
-  if (advanced) {
-    c = (w[curAddr] + 1) & 0x7F;                        // A29D: advance one entry
-    w[curAddr] = (uint8_t)c;
-    vx = (int8_t)r8(sc->mem, 0x7F0C00 + c);             // A2A7/A2B6: copy that entry's velocity
-    vy = (int8_t)r8(sc->mem, 0x7F0C80 + c);
-    w[0x1900 + n * 2] = (uint8_t)vx; w[0x1980 + n * 2] = (uint8_t)vy;   // A2AD / A2BA
-    w[0x0C00 + n * 2] = (uint8_t)r8(sc->mem, 0x7F0E00 + c);   // A2BD/A2C4: and its priority flags
-    w[0x0C01 + n * 2] = (uint8_t)r8(sc->mem, 0x7F0E80 + c);
-  } else c = w[curAddr];                                // A288 / A298: LDX $AC, the entry it holds on
-  ctFollowerAnimArm(sc, n, c, advanced);
-  ctAnimSyncActor(&sc->actors[n], w, n * 2);
-  sc->actors[n].facing = w[0x1600 + n * 2] & 3;
-  g_folVx[n] = (int8_t)vx; g_folVy[n] = (int8_t)vy; g_folInl[n] = 1;
-  if (getenv("CT_FOLDBG"))                              // (the trail's own line, at the arm's place in the pass)
-    fprintf(stderr, "[fol] f%d obj%d m%d cur=%02X head=%02X gap=%02X adv=%d v=(%02X,%02X) pre=(%02X,%02X) shape=%02X 1600=%02X 1680=%02X 1681=%02X 1601=%02X 0138=%02X\n",
-            gVmTick, n, member, c, w[0x01AB], gap, advanced, vx & 0xFF, vy & 0xFF,
-            r8(sc->mem, 0x7F0D00 + c), r8(sc->mem, 0x7F0D80 + c), r8(sc->mem, 0x7F0F00 + c),
-            w[0x1600 + n * 2], w[0x1680 + n * 2], w[0x1681 + n * 2], w[0x1601 + n * 2], w[0x0138]);
+  // A follower's half (C0/A26B / A2CE) runs inside its own op 0xB0, in CtVmPlayerCtlFamily (ct_vm.c vmPcCtlFollower).
 }
 // --vmdiff's stand-in for the joypad routine (C2/8500), button pair only: $00F2 = held, $00F0 = newly pressed
 // (A=0x80 X=0x40 L=0x20 R=0x10 B=0x08 Y=0x04 Sel=0x02 St=0x01). The d-pad pair $00F1/$00F3 is not written.

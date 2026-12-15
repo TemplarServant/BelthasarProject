@@ -106,7 +106,7 @@ int CtFieldRunner(uint8_t* ram, const uint8_t* rom, int romLen, int idx);
 // JSR ($5D6E,X) at C0/5AB1, entered with X = op*2 and Y = the IP). One table for --sweepops and the routine-level
 // shadow (ct_shadow.c).
 typedef struct { int op; uint16_t addr; const char* name; } CtVmOpInfo;
-#define CT_VM_NOPS 211
+#define CT_VM_NOPS 213
 extern const CtVmOpInfo g_ctVmOps[CT_VM_NOPS];
 
 // C1/8003 -> JMP C1/CFC2 -> JSR ($D126,X): the six-leaf inventory/gold gate that ops 0xC7/0xC9/0xCA/0xCB/0xCC/0xCD/
@@ -186,6 +186,12 @@ int CtVmYieldFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t*
 int CtVmStageFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 5A B8
 int CtVmTextFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // BB C1 C2 C0 C3 C4
 int CtVmLoaderFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 57 5C 62 68 6A 6C 6D 80 81 82 83
+// AF / B0: the lead's arm (state 0) is the host's when it steps the lead itself; `follower` runs after a member's arm
+// (state 1 / 2). The graded runner passes NULL.
+typedef struct CtVmPlayerCtlHooks { void (*lead)(void* ctx, int idx); void (*follower)(void* ctx, int idx, int member, int adv, int gap); void* ctx; } CtVmPlayerCtlHooks;
+int CtVmPlayerCtlFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx,
+                        const CtVmPlayerCtlHooks* hk, CtHRet* out);   // AF B0
+int CtVmFollowerStep(uint8_t* ram, const uint8_t* rom, int romLen, int member, int y, int* adv, int* gap);   // C0/A26B / A2CE
 int CtVmWaitFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // AD B9 BA BC BD
 int CtVmFadeFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // F0 F2 F3
 int CtVmSoundFamily(uint8_t* ram, const uint8_t* script, int ip, int (*post)(uint8_t* ram, void* ctx), void* ctx, CtHRet* out);   // E8 EA EB EC

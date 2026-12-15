@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>      // memcpy (CtVmMoveStatics)
 #include "move.h"
+#include "field_vm.h"   // the field's work-RAM bytes by name (P1)
 #include "oam.h"   // CtMoveDirAngle (the atan2 heading, C0/ABA2)
 #include "collision.h"   // CtCollisionActorMovable (the 5B95 actor-collision)
 #include "lz.h"          // ct_lz_decompress = the ported JSL C3/0002 the object loader calls
@@ -992,7 +993,9 @@ void CtPlayerAnimSelect(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
 // JSR ($9FF7,X): the facing/anim handler table (C0/A079-A0C8 the cardinal arms, C0/A0C9-A170 the diagonal ones), shared by the lead's selector (C0/9ECD) and the follower entries
 // C0/9F1C, C0/9F6B (after a ring advance) and C0/9FCF (the hold arm). Every handler begins LDX $6D, so it runs on
 // the current object whichever entry reached it.
-void CtAnimDispatch9FF7(uint8_t* r, const uint8_t* rom, int romLen, int y, int ix) {
+// x = $6D (every facing handler's own `LDX $6D`), y = the caller's Y, which the tails (C0/A171, A18C, A1E9's chain: `,Y`)
+// store through. The lead and a follower's advance have Y = $6D; a follower's hold keeps its slot ($99 / $9B) in Y.
+static void ctAnimDispatchXY(uint8_t* r, const uint8_t* rom, int romLen, int x, int y, int ix) {
   ix &= 0x7E;
   int t = MR(0x9FF7 + ix) | (MR(0x9FF8 + ix) << 8);    // 9ECD JSR ($9FF7,X)
   // The handlers' operands are read from the ROM, not copied into a table. Each handler reloads X = idx (LDX $6D)
@@ -1000,19 +1003,20 @@ void CtAnimDispatch9FF7(uint8_t* r, const uint8_t* rom, int romLen, int y, int i
   if (t == 0x9FF2) { ctAnimIdleChain(r, rom, romLen, y); return; }               // the default arm
   int tail, d;
   if (t >= 0xA079 && t < 0xA0C9) {                       // cardinal, stride $0A: unconditional facing
-    r[0x1600 + y] = MR(t + 3);                          // +2 LDA #f  -> the operand at +3
+    r[0x1600 + x] = MR(t + 3);                          // +2 LDA #f  -> the operand at +3
     d = MR(t + 8) | (MR(t + 9) << 8);                  // +7 BRL, operand at +8, next instr at +10
     tail = (t + 10 + ((d >= 0x8000) ? d - 0x10000 : d)) & 0xFFFF;
   } else if (t >= 0xA0C9 && t < 0xA171) {                // diagonal, stride $15: keep-else-force
-    int cur = r[0x1600 + y];                             // +2 LDA $1600,X
+    int cur = r[0x1600 + x];                             // +2 LDA $1600,X
     if (cur != MR(t + 6) && cur != MR(t + 10))         // +5 CMP #a / +9 CMP #b
-      r[0x1600 + y] = MR(t + 14);                       // +13 LDA #a / +15 STA $1600,X
+      r[0x1600 + x] = MR(t + 14);                       // +13 LDA #a / +15 STA $1600,X
     d = MR(t + 19) | (MR(t + 20) << 8);                // +18 BRL, operand at +19, next instr at +21
     tail = (t + 21 + ((d >= 0x8000) ? d - 0x10000 : d)) & 0xFFFF;
   } else return;                                         // not a shape this port knows
   if (tail == 0xA171)      ctAnimWalkTail(r, y);
   else if (tail == 0xA18C) ctAnimRunTail(r, y);
 }
+void CtAnimDispatch9FF7(uint8_t* r, const uint8_t* rom, int romLen, int y, int ix) { ctAnimDispatchXY(r, rom, romLen, y, y, ix); }
 // C0/A254 and its siblings, reached by name from the follower entries (9EEE / 9F3D BRL ->A254 = mode $1B, the
 // stair walk), through the same CMP-guarded store.
 void CtAnimModeSet(uint8_t* r, int y, int k) { ctAnimMode(r, y, k); }
@@ -4008,6 +4012,7 @@ const CtVmOpInfo g_ctVmOps[CT_VM_NOPS] = {
   { 0xB7, 0x2F01, "animerep" }, { 0xBA, 0x2FCA, "wait08"   },
   { 0xBC, 0x2FD2, "wait10"   }, { 0xBD, 0x2FCE, "wait20"   },
   { 0x7A, 0x4D06, "movetick" },
+  { 0xB0, 0x3002, "pcctl"    }, { 0xAF, 0x2FFD, "pcctlstep" },
 };
 
 static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int idx, int ip, int state);
@@ -4163,6 +4168,110 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         return 0;
   }
   *out = h; return 1;
+}
+
+// ---- The party followers' arms, C0/A26B (member 2) and C0/A2CE (member 3), and their facing / animation arm ----
+// C0/9ED1 (after A26B's advance), C0/9F20 (after A2CE's: the same body, only its branch targets differ) and C0/9F6F (a
+// hold, both members). X = the ring entry; the arm's Y is $6D (9ED3 / 9F22 LDY $6D), the visiting object, while the
+// velocity stores before it go to the member's own slot ($99 / $9B). `y` = $6D. party_follower_ring.md sec. 2, 8.
+static void ctFolAnimArm(uint8_t* w, const uint8_t* rom, int romLen, int x, int ys, int cur, int advanced) {
+  int y = advanced ? x : ys;                                  // 9ED3 / 9F22 LDY $6D; 9F6F keeps A26B's / A2CE's Y
+  w[FV_ANIM_RUN] = 0;                                              // 9ED1 / 9F20 / 9F6F  STZ $E5
+  int shape = w[FV_RING_SHAPE + cur];                               // LDA $7F0F00,X
+  if (advanced) {
+    if (shape != 0 && (shape & 0x04)) {                       // 9ED9 BEQ ->9EFC / 9EDB BIT #04 / BNE ->9EE1
+      if (w[FV_RING_PREADJ_Y + cur] == 0) { w[FV_OBJ_ANIM_PHASE + y] = 0; w[FV_OBJ_ANIM_TIMER + y] = 0; return; }   // 9EE1-9EE5 -> 9EF1-9EFB
+      CtAnimModeSet(w, y, 0x1B); return;                      // 9EE7-9EEE: fold, CMP #18, BRL ->A254 (unconditional)
+    }
+    int bx = w[FV_RING_PREADJ_X + cur];                                // 9EFC LDA $7F0D00,X
+    if (bx & 0x80) bx = ((bx ^ 0xFF) + 0x21) & 0xFF;          // 9F00 BPL / 9F02 EOR #FF / CLC / ADC #21
+    int sh = (bx >> 3) & 0xFF; w[FV_ANIM_SHIFT] = (uint8_t)sh;       // 9F07 LSR x3 / 9F0A STA $DB
+    int by = w[FV_RING_PREADJ_Y + cur];                                // 9F0C LDA $7F0D80,X
+    if (by & 0x80) by = ((by ^ 0xFF) + 0x21) & 0xFF;          // 9F10 BPL / 9F12 EOR #FF / CLC / ADC #21
+    CtAnimDispatch9FF7(w, rom, romLen, y, (by | sh) & 0x7E);  // 9F17 ORA $DB / AND #7E / TAX / JSR ($9FF7,X)
+    return;
+  }
+  if (shape == 0) { ctAnimDispatchXY(w, rom, romLen, x, y, 0); return; }   // 9F75 BEQ ->9FF2 = slot 0 = LDX $6D / BRL ->A1E9
+  if (shape & 0x04) {                                         // 9F77 BIT #04 / 9F79 BNE ->9FD3
+    int d = w[FV_RING_PREADJ_Y + cur], v = w[FV_RING_VEL_Y + cur];
+    if (d == 0 || v == 0 || ((v - d) & 0xFF) == 0) { w[FV_OBJ_ANIM_PHASE + y] = 0; w[FV_OBJ_ANIM_TIMER + y] = 0; }   // 9FD3-9FE4 -> 9FE7
+    return;                                                   // 9FE6 RTS
+  }
+  int ax = w[FV_RING_VEL_X + cur];                                  // 9F7B LDA $7F0C00,X
+  if (ax & 0x80) { if (ax & 0x08) ax = (ax - 8) & 0xFF; }     // 9F7F BPL / 9F81 BIT #08 / 9F85 SEC / SBC #08
+  else           { if (ax & 0x08) ax = (ax + 8) & 0xFF; }     // 9F8A BIT #08 / 9F8E CLC / ADC #08
+  int tx = ((ax ^ 0xFF) + 1 + w[FV_RING_PREADJ_X + cur]) & 0xFF;       // 9F91 EOR #FF / INC A / CLC / ADC $7F0D00,X
+  if (tx & 0x80) tx = ((tx ^ 0xFF) + 0x21) & 0xFF;            // 9F99 BPL / 9F9B EOR #FF / CLC / ADC #21
+  int sh = (tx >> 3) & 0xFF; w[FV_ANIM_SHIFT] = (uint8_t)sh;         // 9FA0 LSR x3 / 9FA3 STA $DB
+  int ay = w[FV_RING_VEL_Y + cur];                                  // 9FA5 LDA $7F0C80,X
+  if (ay & 0x80) { if (ay & 0x08) ay = (ay - 8) & 0xFF; }     // 9FA9-9FB2
+  else           { if (ay & 0x08) ay = (ay + 8) & 0xFF; }     // 9FB4-9FB9
+  int ty = ((ay ^ 0xFF) + 1 + w[FV_RING_PREADJ_Y + cur]) & 0xFF;       // 9FBB EOR #FF / INC A / CLC / ADC $7F0D80,X
+  if (ty & 0x80) ty = ((ty ^ 0xFF) + 0x21) & 0xFF;            // 9FC3 BPL / 9FC5 EOR #FF / CLC / ADC #21
+  ctAnimDispatchXY(w, rom, romLen, x, y, (ty | sh) & 0x7E);   // 9FCA ORA $DB / AND #7E / TAX / JSR ($9FF7,X)
+}
+// C0/A26B (member = 1: slot $99, cursor $AC measured against $AB) and C0/A2CE (member = 2: slot $9B, cursor $AD against
+// $AC). Both run under C0/300B's SEP #10, so the slot and cursor loads are 8-bit. The default is no velocity
+// (A26D-A272 / A2D0-A2D5); the threshold is $18 while the lead moves ($1D32|$1D33, A275-A27B) and $10 when he stands.
+// An advance takes the next entry's velocity and its priority pair (A29D-A2C8 / A30A-A335); a hold keeps the entry
+// (A288 / A298 LDX $AC; A2CE's still-lead hold re-zeroes the velocity at A2FB-A302, a store of the same 0). Returns the
+// entry the arm read; *adv = advanced. y = $6D, the visiting object.
+int CtVmFollowerStep(uint8_t* w, const uint8_t* rom, int romLen, int member, int y, int* adv, int* gapOut) {
+  int slot = w[member == 1 ? FV_PARTY_MEMBER2 : FV_PARTY_MEMBER3];                // A26B LDY $99 / A2CE LDY $9B
+  int curAddr = FV_RING_HEAD + member, prevAddr = curAddr - 1;      // $AC / $AD, against $AB / $AC
+  w[FV_OBJ_VEL_X + slot] = 0; w[FV_OBJ_VEL_Y + slot] = 0;                 // A26F / A272 (A2D2 / A2D5)
+  int leadMoving = (w[FV_LEAD_VEL_X] | w[FV_LEAD_VEL_X + 1]) != 0;              // A275 LDA $1D32 / ORA $1D33 / BEQ
+  int gap = (w[prevAddr] - w[curAddr]) & 0x7F;                // A27D / A28D: SEC / SBC / AND #7F
+  int advanced = gap >= (leadMoving ? 0x18 : 0x10);           // A284 CMP #18 / A294 CMP #10, BCS -> advance
+  int c;
+  if (advanced) {
+    c = (w[curAddr] + 1) & 0x7F;                              // A29D LDA $AC / INC A / AND #7F / STA $AC / TAX
+    w[curAddr] = (uint8_t)c;
+    w[FV_OBJ_VEL_X + slot] = w[FV_RING_VEL_X + c];                        // A2A7-A2BA: the entry's velocity (a zero skips its
+    w[FV_OBJ_VEL_Y + slot] = w[FV_RING_VEL_Y + c];                        //   store, over the 0 already there)
+    w[FV_OBJ_PRIO + slot] = w[FV_RING_PRIO + c];                        // A2BD / A2C1
+    w[FV_OBJ_PRIO + 1 + slot] = w[FV_RING_PRIO2 + c];                        // A2C4 / A2C8
+  } else c = w[curAddr];                                      // A288 / A298 LDX $AC
+  if (rom && romLen >= 0x10000) ctFolAnimArm(w, rom, romLen, y, slot, c, advanced);   // BRL 9ED1 / 9F20, or 9F6F
+  if (adv) *adv = advanced;
+  if (gapOut) *gapOut = gap;
+  return c;
+}
+
+// ---- Ops 0xB0 / 0xAF, the PC controller: C0/3002 (0xB0) and C0/2FFD (0xAF: `JSR C0/3002 / INX / RTS`) ----
+// 3002: $0138 non-zero -> TYX / CLC, nothing applied. Else 3009 STY $C7 (16-bit: the op's own IP, 0xAF's too), and by
+// $1100,X: 0 -> 3040 ($1A01 = 1, JSR C0/9E29, then the touch probe C0/5B8D / C0/3154), 1 -> 3030 ($1A01 = 1, JSR C0/A26B),
+// 2 -> 3020 ($1A01 = 1, JSR C0/A2CE), >= 3 nothing. Every exit is CLC (a yield); 3002 returns the IP unchanged (B0 parks)
+// and 2FFD's INX steps over the op. The lead's arm 3040-3054 is `hk->lead` when a host steps the lead itself (the live
+// VM: its step is the host's CtPlayerControl, C0/881E); NULL runs the ROM's: C0/9E84 + C0/9E29's apply + the probe.
+// field_touch_preempt.md, party_follower_ring.md.
+int CtVmPlayerCtlFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx,
+                        const CtVmPlayerCtlHooks* hk, CtHRet* out) {
+  int op = script[ip];
+  if (op != 0xAF && op != 0xB0) return 0;
+  if (r[FV_CAMERA_ALIGN_BUSY] == 0) {                                       // 3002 LDA $38 / BEQ
+    r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);  // 3009 STY $C7
+    int st = r[FV_OBJ_STATE + idx];                                 // 300D LDX $6D / 300F LDA $1100,X
+    if (st <= 2) r[FV_OBJ_STEP_TICKET + idx] = 1;                         // 3040 / 3030 / 3020 LDA #01 / STA $1A01,X
+    if (st == 0) {
+      if (hk && hk->lead) hk->lead(hk->ctx, idx);
+      else {
+        // C0/9E29 starts with JSR C0/9E84, the facing selector (the player's only writer of $1600), before the
+        // velocity copy. romLen = 0x10000: only bank $C0 is read ($9FF7's table and $FE00's blink table).
+        CtPlayerAnimSelect(r, rom, 0x10000, idx);             // 3047 JSR C0/9E29 -> 9E84
+        ct9E29Apply(r, idx);                                  // 9E2C onward
+        if (!(r[FV_TOUCH_LATCH] & 0x80)) CtVmTouchRedirect(r);        // 304A-3054: C0/5B8D's carry, then C0/3154
+      }
+    } else if (st == 1 || st == 2) {
+      int adv, gap;
+      CtVmFollowerStep(r, rom, romLen, st, idx, &adv, &gap);  // 3037 JSR C0/A26B / 3027 JSR C0/A2CE
+      if (hk && hk->follower) hk->follower(hk->ctx, idx, st, adv, gap);
+    }
+  }
+  CtHRet h;
+  h.ip = (op == 0xAF) ? ((ip + 1) & 0xFFFF) : ip;             // 2FFD's INX vs 3002's bare RTS
+  h.carry = 0; h.ok = 1; *out = h;                            // both exits are CLC = yield
+  return 1;
 }
 
 int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip, CtHRet* out) {
@@ -4657,28 +4766,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         if (op == 0xB5) h.carry = 0;                                  // 354D CLC -- 0xB6 has none
         h.ok = 1; break;
       }
-      case 0xAF:                                           // C0/2FFD = `JSR C0/3002 / INX / RTS`
-      case 0xB0: {                                         // C0/3002 directly -- one shared body.
-        // The IP pairing mirrors B1/B2: 3002 returns with the IP unchanged (0xB0, the perpetual player-control op),
-        // 2FFD's INX advances it by one. 3004: $0138 non-zero -> CLC, nothing applied; by $1100,X: 0 -> 3040 ($1A01 = 1,
-        // JSR C0/9E29), 1 -> C0/A26B and 2 -> C0/A2CE (not ported: both trap), >= 3 nothing. field_touch_preempt.md.
-        int st = r[0x1100 + idx];
-        if (r[0x0138] == 0) {
-          r[0x01C7] = (uint8_t)ip; r[0x01C8] = (uint8_t)(ip >> 8);   // 3009 STY $C7 (16-bit; Y = the op's IP, 0xAF's too)
-          if (st == 0) {
-            r[0x1A01 + idx] = 1;                           // 3040
-            // C0/9E29 starts with JSR C0/9E84, the facing selector (the player's only writer of $1600), before the
-            // velocity copy. romLen = 0x10000: only bank $C0 is read ($9FF7's table and $FE00's blink table).
-            CtPlayerAnimSelect(r, rom, 0x10000, idx);      // 9E29
-            ct9E29Apply(r, idx);                           // 9E2C onward
-            // 304A-3054: C0/5B8D's carry is $01EB bit 7 clear; then C0/3154 preempts the touched object's script.
-            if (!(r[0x01EB] & 0x80)) CtVmTouchRedirect(r);
-          }
-          else if (st == 1 || st == 2) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
-        }
-        h.ip = (op == 0xAF) ? ((ip + 1) & 0xFFFF) : ip;    // 2FFD's INX vs 3002's bare RTS
-        h.carry = 0; h.ok = 1; break;                      // both exits are CLC = yield
-      }
+      case 0xAF: case 0xB0:                                // C0/2FFD / C0/3002, the PC controller
+        CtVmPlayerCtlFamily(r, rom, romLen, r + 0x12001, ip, idx, NULL, &h); break;
       default:                                             // not ported -> trap
         h.ip = ip; h.carry = 0; h.ok = 0; break;
     }

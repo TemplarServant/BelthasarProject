@@ -1230,6 +1230,39 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     r[0x01DB] = 0x5A; r[0x01DC] = 0x5A; r[0x01DD] = 0x5A; r[0x01DE] = 0x5A;
     r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;
   }
+  // ---- ops 0xB0 / 0xAF, the PC controller C0/3002 (0xAF through C0/2FFD). sv picks the arm by $1100,X -- the lead
+  // (0), the two followers' C0/A26B / A2CE (1, 2), nothing (3) -- and sv 4 is a follower behind a non-zero $0138 on odd
+  // ov (3004's early-out). ov sets the two gaps the followers measure (the cursors $AC against $AB, $AD against $AC)
+  // on both sides of both thresholds, with a wrap; ii is the lead's velocity $1D32/$1D33, which picks the threshold
+  // ($18 moving, $10 standing). The ring rows hold every shape the arms branch on: a zero and a non-zero velocity,
+  // shape bit 2 set and clear, a zero, positive and negative pre-adjust.
+  if (OPS[oi].op == 0xB0 || OPS[oi].op == 0xAF) {
+    static const uint8_t ST[5] = { 0, 1, 2, 3, 1 };
+    static const uint8_t GAP[6][2] = { {0x0F, 0x18}, {0x10, 0x17}, {0x17, 0x10}, {0x18, 0x0F}, {0x7F, 0x00}, {0x00, 0x7F} };
+    r[0x1100 + idx] = ST[sv];
+    r[0x0138] = (uint8_t)((sv == 4 && (ov & 1)) ? 0x22 : 0x00);
+    r[0x0199] = 0x06; r[0x019B] = 0x0A; r[0x0197] = (uint8_t)idx;
+    int ab = (0x05 + ov * 0x17 + sv * 0x0B) & 0x7F;
+    r[0x01AB] = (uint8_t)ab;
+    r[0x01AC] = (uint8_t)((ab - GAP[ov][0]) & 0x7F);
+    r[0x01AD] = (uint8_t)((ab - GAP[ov][0] - GAP[ov][1]) & 0x7F);
+    r[0x1D32] = (uint8_t)(ii ? 0x10 : 0x00); r[0x1D33] = (uint8_t)(ii ? 0xF0 : 0x00);
+    for (int k = 0; k < 0x80; k++) {
+      int h = (k * 37 + ov * 11 + sv * 5 + ii * 3) & 0xFF;
+      r[0x10C00 + k] = (uint8_t)((h & 3) == 0 ? 0x00 : (h & 0x40) ? (0xF0 | (h & 0x0F)) : (h & 0x1F));
+      r[0x10C80 + k] = (uint8_t)((h & 6) == 2 ? 0x00 : (h & 0x20) ? (0xE8 | (h & 0x07)) : ((h >> 2) & 0x1F));
+      r[0x10D00 + k] = (uint8_t)((h & 0x0C) == 0 ? 0x00 : (h & 0x80) ? (0xC0 | (h & 0x3F)) : (h & 0x3F));
+      r[0x10D80 + k] = (uint8_t)((h & 0x30) == 0 ? 0x00 : (h & 0x08) ? (0xC8 | (h & 0x37)) : ((h * 3) & 0x3F));
+      r[0x10E00 + k] = (uint8_t)(0x20 + (h & 0x1F)); r[0x10E80 + k] = (uint8_t)(0x40 + (h & 0x1F));
+      r[0x10F00 + k] = (uint8_t)((h & 0x18) == 0 ? 0x00 : (h & 0x04) | ((h >> 5) & 0x03));
+    }
+    for (int k = 0; k < 0x10; k += 2) {                   // the members' outputs: poison
+      r[0x1900 + k] = 0x5A; r[0x1980 + k] = 0x5A; r[0x0C00 + k] = 0x5A; r[0x0C01 + k] = 0x5A;
+      r[0x1A01 + k] = 0x5A;
+    }
+    r[0x01DB] = 0x5A; r[0x01E5] = 0x5A; r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;
+    r[0x01EB] = (uint8_t)((ov & 2) ? 0x80 : 0x00);         // the lead's touch latch: miss / hit
+  }
   // ---- ops 0xD9 / 0xDA release party slots. They ignore $016D entirely, which frees the ii axis
   // to drive something real (see the priority zeroing below).
   if (OPS[oi].op == 0xD9 || OPS[oi].op == 0xDA) {

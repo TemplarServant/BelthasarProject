@@ -837,6 +837,65 @@ static int ssCallBusy(const CtScene* sc, int tgt, int pr) {
   if ((r8(sc->mem, 0x7E1100 + (uint32_t)tgt * 2) & 0x80) || (r8(sc->mem, 0x7E1000 + (uint32_t)tgt * 2) & 0x80)) return 0;
   return t->addr >= 0 && t->prio <= pr;
 }
+// Op 0xB0 / 0xAF's hooks (CtVmPlayerCtlFamily). The lead's arm, C0/3040-3054 ($1100,X = 0, $0138 = 0): C0/9E29's head
+// C0/9E84 on this runner's lead-step bookkeeping (the host moved the lead before the pass), the step ticket g_leadTk, and
+// the touch probe on the host's latch (CtSceneSetTouchHit): 3054's JSR C0/3154 pre-empts the touched object. The push
+// (9E3F) is ctFolInline's, at the end of this visit.
+typedef struct { CtScene* sc; int obj; } VmPcCtlCtx;
+static void vmPcCtlLead(void* c, int idx) {
+  VmPcCtlCtx* x = (VmPcCtlCtx*)c; CtScene* sc = x->sc; int obj = x->obj; (void)idx;
+    int leadDefer = obj == sc->playerObj && g_leadDefer && g_leadDeferTick == gVmTick - 1;
+    int leadPend = !leadDefer && obj == sc->playerObj && g_leadAnimPend && g_leadAnimPendTick == gVmTick - 1;
+    if (gRomImg && gRomImgLen >= 0x10000
+        && !(obj == sc->playerObj && g_leadAnimRanTick == gVmTick - 1)
+        && (g_leadHostTick == gVmTick - 1 || leadDefer || leadPend || r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0)) {
+      if (!leadDefer && !leadPend && g_vmBodyLeg             // C0/882F / 8831 STZ $2C / $2D, on a frame that ran 881E with its gate shut
+          && (g_leadHostTick == gVmTick - 1 ? g_leadHostGateOff : (r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0))) {
+        w8(sc->mem, 0x7E1D2C, 0); w8(sc->mem, 0x7E1D2D, 0);
+      }
+      uint32_t X = (uint32_t)obj * 2;
+      uint8_t was = sc->mem->s[0x1680 + X], wasF = sc->mem->s[0x1681 + X];
+      CtPlayerAnimSelect(sc->mem->s, gRomImg, (int)gRomImgLen, (int)X);     // C0/3047 JSR C0/9E29 -> JSR C0/9E84
+      if (sc->mem->s[0x1680 + X] != was || sc->mem->s[0x1681 + X] != wasF) {   // the C mirrors follow the bytes
+        ctAnimSyncActor(&sc->actors[obj], sc->mem->s, (int)X); sc->actors[obj].animGen++;
+      }
+      if (leadDefer || leadPend) sc->actors[obj].facing = sc->mem->s[0x1600 + X] & 3;  // 9E84's $1600 store
+    }
+    if (leadPend) g_leadAnimPend = 0;
+    if (leadDefer) {                                         // the step, as the host would have taken it (CtSceneLeadStepFrom)
+      g_leadDefer = 0;
+      g_leadFromOk = 1; g_leadFromTick = gVmTick - 1; g_leadFromX = sc->fx[obj]; g_leadFromY = sc->fy[obj];
+      CtSceneSetActorPosF(sc, obj, g_leadDeferX, g_leadDeferY);
+    }
+    if (obj == sc->playerObj)
+      g_leadTk = 1, g_leadInstalled = 0;                     // 3040 LDA #01 / STA $1A01,X: the lead's step armed
+    if (sc->touchHit >= 0 && sc->touchHit < sc->nobj) {     // 304C-3054, the lead's arm only
+      // The latch is not consumed: `$01EB` keeps the scan's verdict until C0/881E's head writes 80 again, and that head
+      // does not run while the camera aligns for a tile copy (`$0138` != 0, C0/1781's loop calls C0/885A), so the last free
+      // frame's hit stands for C0/3054. The host writes the latch whenever its C0/881E runs (CtSceneSetTouchHit).
+      // playthrough_leg_ledger.md (leg 55).
+      CtSceneTouch(sc, sc->touchHit);
+    }
+}
+// A follower's arm ($1100,X = 1 / 2: C0/A26B / A2CE) ran in the body: the C copies follow the bytes it wrote -- the
+// visiting object's animation and facing (9ED1 / 9F20 / 9F6F), and the member's velocity ($1900 / $1980 at $99 / $9B),
+// which C0/A810's integrate after the pass applies (CtSceneUpdateFollowers, g_folInl).
+static void vmPcCtlFollower(void* c, int idx, int member, int adv, int gap) {
+  VmPcCtlCtx* x = (VmPcCtlCtx*)c; CtScene* sc = x->sc; uint8_t* w = sc->mem->s; int obj = x->obj;
+  int slot = w[member == 1 ? 0x0199 : 0x019B], yo = slot / 2;
+  ctAnimSyncActor(&sc->actors[obj], w, idx); sc->actors[obj].facing = w[0x1600 + idx] & 3;
+  if (!(slot & 1) && yo < sc->nobj && yo < 64) {
+    if (yo != obj) { ctAnimSyncActor(&sc->actors[yo], w, slot); sc->actors[yo].facing = w[0x1600 + slot] & 3; }
+    g_folVx[yo] = (int8_t)w[0x1900 + slot]; g_folVy[yo] = (int8_t)w[0x1980 + slot]; g_folInl[yo] = 1;
+  }
+  if (getenv("CT_FOLDBG")) {
+    int cur = w[0x01AB + member];
+    fprintf(stderr, "[fol] f%d obj%d m%d cur=%02X head=%02X gap=%02X adv=%d v=(%02X,%02X) pre=(%02X,%02X) shape=%02X 1600=%02X 1680=%02X 1681=%02X 1601=%02X 0138=%02X\n",
+            gVmTick, obj, member, cur, w[0x01AB], gap, adv, w[0x1900 + slot], w[0x1980 + slot],
+            r8(sc->mem, 0x7F0D00 + cur), r8(sc->mem, 0x7F0D80 + cur), r8(sc->mem, 0x7F0F00 + cur),
+            w[0x1600 + idx], w[0x1680 + idx], w[0x1681 + idx], w[0x1601 + idx], w[0x0138]);
+  }
+}
 static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   CtSS* s = &sc->st[obj]; const uint8_t* B = sc->body; int blen = sc->blen, addr = s->addr;
   // Op 0xFF < $90 has left the main loop for good (C0/3FC1's fade loop, then C0/3FD3 `JSR C0/0B4E / LDX #06FF / TXS` and
@@ -889,52 +948,15 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // object's RETURN (5F7B `CMP #07 / BEQ 5FB3`: TYX / CLC) yields.
     return 0;                                      // 5FB1 SEC: the runner keeps going
   }
-  if (op == 0xB0 || op == 0xAF) {                // the player-control park. (A staged op 0xE0 commits in the $0119
-                                                  // fade drain in CtSceneTick; the object parks on the E0.)
-    // The touch pre-empt (C0/3002, disasm/notes/field_touch_preempt.md sec. 3): only the state-0 (lead PC) branch carries
-    // the probe (3040 -> 304C `JSR C0/5B8D` -> 3054 `JSR C0/3154`, its sole caller), on the hit latch `$01EB` the host
-    // supplies (CtSceneSetTouchHit). 3040's `JSR C0/9E29` opens with C0/9E84, the lead's facing/anim arm. Op 0xAF is the
-    // same body (C0/2FFD `JSR C0/3002 / INX / RTS`).
-    if (r8(sc->mem, 0x7E0138) == 0) {                      // C0/3009 STY $C7 (16-bit): past the $0138 early-out the op
-      int rip = addr + sc->header;                         // spills its own IP (Y, the ROM's: 0xAF's too, 2FFD does not
-      sc->mem->s[0x01C7] = (uint8_t)rip; sc->mem->s[0x01C8] = (uint8_t)(rip >> 8);   // INY first)
-    }
-    int leadDefer = r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0
-                    && obj == sc->playerObj && g_leadDefer && g_leadDeferTick == gVmTick - 1;
-    int leadPend = !leadDefer && obj == sc->playerObj && g_leadAnimPend && g_leadAnimPendTick == gVmTick - 1;
-    if (gRomImg && gRomImgLen >= 0x10000
-        && r8(sc->mem, 0x7E0138) == 0 && !(obj == sc->playerObj && g_leadAnimRanTick == gVmTick - 1)
-        && (g_leadHostTick == gVmTick - 1 || leadDefer || leadPend || r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0)
-        && CtSceneActorMode((const CtScene*)sc, obj) == 0) {
-      if (!leadDefer && !leadPend && g_vmBodyLeg             // C0/882F / 8831 STZ $2C / $2D, on a frame that ran 881E with its gate shut
-          && (g_leadHostTick == gVmTick - 1 ? g_leadHostGateOff : (r8(sc->mem, 0x7E0162) != 0 || r8(sc->mem, 0x7E011F) == 0))) {
-        w8(sc->mem, 0x7E1D2C, 0); w8(sc->mem, 0x7E1D2D, 0);
-      }
-      uint32_t X = (uint32_t)obj * 2;
-      uint8_t was = sc->mem->s[0x1680 + X], wasF = sc->mem->s[0x1681 + X];
-      CtPlayerAnimSelect(sc->mem->s, gRomImg, (int)gRomImgLen, (int)X);     // C0/3047 JSR C0/9E29 -> JSR C0/9E84
-      if (sc->mem->s[0x1680 + X] != was || sc->mem->s[0x1681 + X] != wasF) {   // the C mirrors follow the bytes
-        ctAnimSyncActor(&sc->actors[obj], sc->mem->s, (int)X); sc->actors[obj].animGen++;
-      }
-      if (leadDefer || leadPend) sc->actors[obj].facing = sc->mem->s[0x1600 + X] & 3;  // 9E84's $1600 store
-    }
-    if (leadPend) g_leadAnimPend = 0;
-    if (leadDefer) {                                         // the step, as the host would have taken it (CtSceneLeadStepFrom)
-      g_leadDefer = 0;
-      g_leadFromOk = 1; g_leadFromTick = gVmTick - 1; g_leadFromX = sc->fx[obj]; g_leadFromY = sc->fy[obj];
-      CtSceneSetActorPosF(sc, obj, g_leadDeferX, g_leadDeferY);
-    }
-    if (r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((const CtScene*)sc, obj) == 0 && obj == sc->playerObj)
-      g_leadTk = 1, g_leadInstalled = 0;                     // 3040 LDA #01 / STA $1A01,X: the lead's step armed
-    if (sc->touchHit >= 0 && sc->touchHit < sc->nobj
-        && r8(sc->mem, 0x7E0138) == 0                      // C0/3002's $0138 early-out
-        && CtSceneActorMode((const CtScene*)sc, obj) == 0) { // state 0 = the lead PC only
-      // The latch is not consumed: `$01EB` keeps the scan's verdict until C0/881E's head writes 80 again, and that head
-      // does not run while the camera aligns for a tile copy (`$0138` != 0, C0/1781's loop calls C0/885A), so the last free
-      // frame's hit stands for C0/3054. The host writes the latch whenever its C0/881E runs (CtSceneSetTouchHit).
-      // playthrough_leg_ledger.md (leg 55).
-      CtSceneTouch(sc, sc->touchHit);
-    }
+  if (op == 0xB0 || op == 0xAF) {                // the PC controller, C0/3002 (0xAF: C0/2FFD): move.c's CtVmPlayerCtlFamily
+    // The body makes the $0138 early-out, the 3009 STY $C7 spill, the $1A01,X arm and the followers' C0/A26B / A2CE; the
+    // lead's arm (3040-3054) is this runner's own, because the host steps the lead (CtPlayerControl, C0/881E) and its
+    // timing against this pass is the host's. (A staged op 0xE0 commits in the $0119 fade drain in CtSceneTick; the
+    // object parks on the E0.) field_touch_preempt.md, party_follower_ring.md.
+    VmPcCtlCtx cx = { sc, obj };
+    CtVmPlayerCtlHooks hk = { vmPcCtlLead, vmPcCtlFollower, &cx };
+    CtHRet h;
+    CtVmPlayerCtlFamily(sc->mem->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, obj * 2, &hk, &h);
     if (op == 0xAF) s->addr = nxt;                           // C0/2FFD's INX
     return 1;
   }
@@ -2062,6 +2084,15 @@ void CtSceneTick(CtScene* sc) {
       sc->cycles[n]--; sc->fx[n] = nfx; sc->fy[n] = nfy;   // free (mode >= 3, b != 0) or no crossing: advance both
       vmTicketPublish(sc, n);                          // AA17 DEC A / AA18 STA $1A01,X
     }
+  // C0/AB06 (AAFD's arm for a PC, $1100,X < 3; AAC7 the same under $1B80): `LDA $1A01,X / BEQ / DEC A / STA $1A01,X`
+  // consumes the ticket the PC's op 0xB0 armed this pass (C0/3040 / 3030 / 3020, CtVmPlayerCtlFamily). This runner keeps
+  // the PCs' step in C (g_leadTk, g_folInl and the party trail above), so the byte is counted down here, once, for the PCs
+  // the mover loop above did not take (its own `cycles`, published by vmTicketPublish).
+  for (int n = 0; n < sc->nobj && n < 64; n++) {
+    uint32_t X2 = (uint32_t)n * 2;
+    if (!g_ranB0[n] || sc->mem->s[0x1100 + X2] >= 3 || sc->cycles[n] > 0) continue;
+    if (sc->mem->s[0x1A01 + X2]) sc->mem->s[0x1A01 + X2]--;
+  }
   // ---- Position commit (C0/AB25 inside AAFD, aa07Axis inside AA07) ----
   // The ROM's one position storage is $1800/$1880,X; the port keeps the live value in sc->fx/fy and commits every
   // positioned object here, before the legs (C0/AB45 reads it). frame_wiring.md.

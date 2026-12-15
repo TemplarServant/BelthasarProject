@@ -196,6 +196,35 @@ Found on the way:
 * Op 0x83's decompression adds its ROM cycles to the load's black window (`g_ctLzSpriteCycles`), as op 0x82's
   (`CtObjLoad`) and the old live mirror did.
 
+## The PC controller AF / B0 (2026-12-15, docs/ROADMAP.md F11; census 193 / 24)
+
+C0/3002 (0xB0) and C0/2FFD (0xAF: `JSR C0/3002 / INX / RTS`) are `CtVmPlayerCtlFamily` in `src/move.c`. 3002 returns at
+once while `$0138` is set (the camera aligning for a tile copy); else 3009 `STY $C7` spills the op's own IP, and it
+dispatches on `$1100,X`: 0 the lead (3040), 1 / 2 the followers (3030 -> C0/A26B, 3020 -> C0/A2CE), 3 and up nothing.
+Each of the three arms stores `$1A01,X = 1` before its JSR; C0/A810's integrate consumes it (AB06 `DEC`).
+
+* **The followers.** C0/A26B / A2CE (`CtVmFollowerStep`) measure their cursor (`$AC` / `$AD`) against the one in front
+  (`$AB` / `$AC`), advance on a gap of `$18` while the lead moves and `$10` when he stands, and copy the entry's velocity
+  and priority pair into their member's slot (`LDY $99` / `$9B`, 8-bit under C0/300B's `SEP #10`). Then the arm:
+  9ED1 / 9F20 after an advance (`LDY $6D`), 9F6F on a hold. **9F6F does not reload Y**: a hold writes
+  `$1681` / `$1601` and the tails' `$1680` through the member's slot, while the facing handlers of the `$9FF7` table
+  reload `X = $6D` (`LDX $6D`) and the tails store `,Y` (C0/A171-A18B, A1E9's `CPY $97`). The port had the hold through
+  `$6D` -- the same object in every visit a follower makes to its own B0, so nothing on screen changed; --sweepops found
+  it on its first run over the two ops (`ctAnimDispatchXY`: x for the facing, y for the tails).
+* **The live VM** ran the followers after the visit (`ctFolInline`, `ct_vm_follow.c`), gated on the first object of
+  each mode with a position. They now run in the op, which is where the ROM runs them (B0 always ends the visit: both
+  exits are `CLC`); `vmPcCtlFollower` mirrors the C fields and hands the velocity to the trail's integrate
+  (`g_folInl`). `CtSceneUpdateFollowers` keeps the trail for a host that does not run the follower's visit
+  (`--followtest`), on the same `CtVmFollowerStep`.
+* **The lead's arm** (3040-3054: C0/9E29 with its head C0/9E84, then the touch probe C0/5B8D / C0/3154) is the hook
+  `lead`: the graded runner runs the ROM's; the live VM keeps its own, because its host steps the lead (C0/881E,
+  `CtPlayerControl`) before the pass and defers the step's commit (`g_leadDefer`, `g_leadAnimPend`).
+* **The ticket.** The live VM kept the PCs' ticket in C (`g_leadTk`, `g_folInl`) and never wrote `$1A01`; the body
+  writes it, and the live integrate counts it down for the PCs whose B0 ran (AB06), so the byte ends the frame at the
+  cartridge's 0 (`vmdiff-wmask-party3`: f1 `$1A03 / $1A07 / $1A09` 01 vs 00 until then).
+* The ring's and the party's bytes are named in `src/field_vm.h` (`FV_RING_*`, `FV_PARTY_*`, `FV_OBJ_*`), the first
+  of phase P1 (docs/DECOUPLING_PLAN.md).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
