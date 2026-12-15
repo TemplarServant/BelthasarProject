@@ -112,7 +112,7 @@ endfunction()
 add_executable(ct
   src/main.c
   src/harness_sweep_field.c src/harness_sweep_act.c  # the field sweeps, out of main.c (D8)
-  src/harness_sweep_battle.c  # the overworld and battle sweeps, out of main.c (D8)
+  src/harness_sweep_battle.c src/harness_sweep_battle_ai.c  # the overworld and battle sweeps, out of main.c (D8)
   src/harness_seq.c  # the sequence stages' harness, out of main.c (D8)
   src/harness_ow.c  # out of main.c (D8)
   src/harness_fieldcheck.c  # out of main.c (D8)
