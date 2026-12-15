@@ -1353,15 +1353,102 @@ static void ctVmPartyClear(uint8_t* r) {
 
 // C0/3306, 338B and 3412 -- stash one slot's two script-supplied coordinates and the quadrant their
 // sign bits name. Three rows of stride $20 at $7F3728 / $7F3748 / $7F3768.
-static void ctVmPartyDest(uint8_t* r, int ip, int step, int row) {
-  int a = r[0x12001 + ((ip + step) & 0xFFFF)];                   // 3309
+static void ctVmPartyDest(uint8_t* r, const uint8_t* S, int ip, int step, int row) {
+  int a = S[(ip + step) & 0xFFFF];                               // 3309
   r[0x01DB] = (uint8_t)a;                                        // 330D STA $DB
   r[0x10000 + row]     = (uint8_t)(a & 0x7F);                    // 3311 STA $7F3728
-  int b = r[0x12001 + ((ip + step + 1) & 0xFFFF)];               // 3316
+  int b = S[(ip + step + 1) & 0xFFFF];                           // 3316
   r[0x01DD] = (uint8_t)b;                                        // 331A STA $DD
   r[0x10000 + row + 1] = (uint8_t)(b & 0x7F);                    // 331E STA $7F3729
   // 3322-333C: the two BMI pairs collapse to the two sign bits, high one first.
   r[0x10000 + row + 3] = (uint8_t)(((a & 0x80) ? 2 : 0) | ((b & 0x80) ? 1 : 0));   // 333C
+}
+
+// Ops 0xD9 (C0/326C, scatter the party onto the walk programs $7F3720 / 3740 / 3760) and 0xDA (C0/345A, hand the
+// followers back to the regroup program $7F3700): one body for the graded runner and the live VM (ct_vm.c step()).
+// `hk` (NULL in the runner) lets a host mirror its own state: `ringReset` runs before the ring clear C0/327D / 347D,
+// `claim` before each slot's release C0/32C8 reads $1C00,X / $1180,X, `release` after it (x8 = the released object * 2,
+// the low byte the four stores index by).
+// field_d9_party_walk.md, scene439_control_release.md, party_follower_ring.md. Returns 1 if the op was one of them.
+int CtVmPartyWalkFamily(uint8_t* r, const uint8_t* S, int ip, const CtVmPartyHooks* hk, CtHRet* out) {
+  CtHRet h; int op = S[ip & 0xFFFF];
+#define PW_RING() do { if (hk && hk->ringReset) hk->ringReset(hk->ctx); ctVmPartyClear(r); } while (0)
+#define PW_REL(dp, xr, lit) do { if (hk && hk->claim) hk->claim(hk->ctx, (xr) & 0xFFFF); \
+                             ctVmPartyRelease(r, (dp), (xr), (lit)); \
+                             if (hk && hk->release) hk->release(hk->ctx, r[(dp)] & 0xFF); } while (0)
+  if (op == 0xD9) {
+    // C0/326C: scatter the party. Seven bytes (three slots x two coordinates), driven by the phase counter $7F03FC:
+    // phase 0 releases each occupied slot and stashes its destination, 1..3 park at ip, >= 4 is the completion check
+    // (the only path that consumes the bytes). field_d9_party_walk.md.
+    r[0x01C7] = (uint8_t)ip; r[0x01C8] = (uint8_t)(ip >> 8);      // 326C STY $C7 (16-bit)
+    int ph = r[0x103FC];                                          // 326E LDA $7F03FC
+    if (ph != 0) {                                                // 3272 BEQ ->32C8
+      if (ph < 0x04) { h.ip = ip; h.carry = 0; h.ok = 1; goto pwdone; } // 3274/3276 -- 3278 TYX / CLC
+      PW_RING();                                          // 327B..3296
+      // 329A/32A4/32AE: a slot not flagged in bit 7 whose $1C00 priority is still 0 parks the whole op
+      // (BEQ ->3278); it completes only once every occupied slot's priority is non-zero.
+      for (int s = 0; s < 3; s++) {
+        int v = r[0x0197 + s * 2];
+        if (!(v & 0x80) && r[0x1C00 + v] == 0) { h.ip = ip; h.carry = 0; h.ok = 1; goto pwdone; }
+      }
+      r[0x103FC] = 0x00;                                          // 32B8/32BA reset the phase
+      h.ip = (ip + 7) & 0xFFFF; h.carry = 0; h.ok = 1;            // 32BE x7 INY / TYX / CLC
+      goto pwdone;
+    }
+    r[0x011F] = 0x00;                                             // 32C8 STZ $1F
+    // Slot 0 is released without a bit-7 test, and takes its read index from a 16-bit LDX $97 rather than a
+    // zero-extended TAX.
+    PW_REL(0x0197, r[0x0197] | (r[0x0198] << 8), 0x171F);   // 32CA..3301
+    ctVmPartyDest(r, S, ip, 1, 0x3728);                              // 3306..333C
+    static const struct { int dp, lit, row, step, phase; } SL[2] = {
+      { 0x0199, 0x173F, 0x3748, 3, 0x03 }, { 0x019B, 0x175F, 0x3768, 5, 0x02 } };
+    for (int s = 0; s < 2; s++) {
+      if (r[SL[s].dp] & 0x80) {                                   // 3344 BPL / 33CB BPL
+        r[0x103FC] = (uint8_t)SL[s].phase;                        // 3346 #03 / 33CD #02
+        h.ip = ip; h.carry = 0; h.ok = 1; goto pwdone;             // 334C LDX $C7 / CLC
+      }
+      PW_REL(SL[s].dp, r[SL[s].dp], SL[s].lit);      // 3350.. / 33D7..
+      ctVmPartyDest(r, S, ip, SL[s].step, SL[s].row);                // 338B.. / 3412..
+    }
+    r[0x103FC] = 0x01;                                            // 3450/3452
+    h.ip = ip; h.carry = 0; h.ok = 1;                             // 3456 LDX $C7 / CLC
+    goto pwdone;
+  }
+  if (op == 0xDA) {
+    // C0/345A -- the one-byte sibling of 0xD9, releasing slots 1 and 2 only, on its own phase
+    // counter $7F03FE and behind the $0154 bit-0 latch. Both its copies park $16FF in $1180,
+    // where 0xD9 uses three different literals.
+    r[0x01C7] = (uint8_t)ip; r[0x01C8] = (uint8_t)(ip >> 8);      // 345A STY $C7
+    if (r[0x0199] & 0x80) {                                       // 345F/3461 BPL ->3466
+      h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; goto pwdone;     // 3463 INX / CLC
+    }
+    if (r[0x0154] & 0x01) {                                       // 3466/3468 BIT #01
+      // The latch is up: a later visit, waiting for the phase to reach 3.
+      if (r[0x103FE] < 0x03) { h.ip = ip; h.carry = 0; h.ok = 1; goto pwdone; }   // 3470/3472 -- 3474
+      r[0x0154] = (uint8_t)(r[0x0154] & (uint8_t)~0x01);          // 3477/3479 TRB $54
+      PW_RING();                                          // 347B..3496
+      h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; goto pwdone;     // 349A LDX $C7 / INX / SEC
+    }
+    // 349F STX $C3: a second 16-bit IP spill, to a different pair than $C7 (0xD9 reloads from $C7 only).
+    r[0x01C3] = (uint8_t)ip; r[0x01C4] = (uint8_t)(ip >> 8);      // 349F
+    PW_REL(0x0199, r[0x0199], 0x16FF);               // 34A1..34D9
+    if (r[0x019B] & 0x80) {                                       // 34E2/34E4 BPL ->34F4
+      r[0x103FE] = 0x02;                                          // 34E6/34E8
+      r[0x0154] = (uint8_t)(r[0x0154] | 0x01);                    // 34EE/34F0 TSB $54
+      h.ip = ip; h.carry = 0; h.ok = 1; goto pwdone;                    // 34EC LDX $C7 / CLC
+    }
+    r[0x01C3] = (uint8_t)ip; r[0x01C4] = (uint8_t)(ip >> 8);      // 34F4 STX $C3 (same value)
+    PW_REL(0x019B, r[0x019B], 0x16FF);               // 34F6..352C
+    r[0x103FE] = 0x01;                                            // 3533/3535
+    r[0x0154] = (uint8_t)(r[0x0154] | 0x01);                      // 3539/353B TSB $54
+    h.ip = ip; h.carry = 0; h.ok = 1; goto pwdone;                      // 3531 LDX $C3 / CLC
+  }
+  return 0;
+pwdone:
+#undef PW_RING
+#undef PW_REL
+  *out = h;
+  return 1;
 }
 
 // ---- The player's script opcodes ----
@@ -4101,73 +4188,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         CtVmChangeLocVars(r, r + 0x12001, ip, &h); break;             // C0/3B9E, shared with ct_vm.c step()
       case 0x2E:
         CtVmColorSlotOp(r, r + 0x12001, ip, &h); break;   // one body, shared with ct_vm.c step() + the init pass
-      case 0xD9: {
-        // C0/326C: scatter the party. Seven bytes (three slots x two coordinates), driven by the phase counter $7F03FC:
-        // phase 0 releases each occupied slot and stashes its destination, 1..3 park at ip, >= 4 is the completion check
-        // (the only path that consumes the bytes). field_d9_party_walk.md.
-        r[0x01C7] = (uint8_t)ip; r[0x01C8] = (uint8_t)(ip >> 8);      // 326C STY $C7 (16-bit)
-        int ph = r[0x103FC];                                          // 326E LDA $7F03FC
-        if (ph != 0) {                                                // 3272 BEQ ->32C8
-          if (ph < 0x04) { h.ip = ip; h.carry = 0; h.ok = 1; break; } // 3274/3276 -- 3278 TYX / CLC
-          ctVmPartyClear(r);                                          // 327B..3296
-          // 329A/32A4/32AE: a slot not flagged in bit 7 whose $1C00 priority is still 0 parks the whole op
-          // (BEQ ->3278); it completes only once every occupied slot's priority is non-zero.
-          for (int s = 0; s < 3; s++) {
-            int v = r[0x0197 + s * 2];
-            if (!(v & 0x80) && r[0x1C00 + v] == 0) { h.ip = ip; h.carry = 0; h.ok = 1; goto d9done; }
-          }
-          r[0x103FC] = 0x00;                                          // 32B8/32BA reset the phase
-          h.ip = (ip + 7) & 0xFFFF; h.carry = 0; h.ok = 1;            // 32BE x7 INY / TYX / CLC
-          d9done: break;
-        }
-        r[0x011F] = 0x00;                                             // 32C8 STZ $1F
-        // Slot 0 is released without a bit-7 test, and takes its read index from a 16-bit LDX $97 rather than a
-        // zero-extended TAX.
-        ctVmPartyRelease(r, 0x0197, r[0x0197] | (r[0x0198] << 8), 0x171F);   // 32CA..3301
-        ctVmPartyDest(r, ip, 1, 0x3728);                              // 3306..333C
-        static const struct { int dp, lit, row, step, phase; } SL[2] = {
-          { 0x0199, 0x173F, 0x3748, 3, 0x03 }, { 0x019B, 0x175F, 0x3768, 5, 0x02 } };
-        for (int s = 0; s < 2; s++) {
-          if (r[SL[s].dp] & 0x80) {                                   // 3344 BPL / 33CB BPL
-            r[0x103FC] = (uint8_t)SL[s].phase;                        // 3346 #03 / 33CD #02
-            h.ip = ip; h.carry = 0; h.ok = 1; goto d9out;             // 334C LDX $C7 / CLC
-          }
-          ctVmPartyRelease(r, SL[s].dp, r[SL[s].dp], SL[s].lit);      // 3350.. / 33D7..
-          ctVmPartyDest(r, ip, SL[s].step, SL[s].row);                // 338B.. / 3412..
-        }
-        r[0x103FC] = 0x01;                                            // 3450/3452
-        h.ip = ip; h.carry = 0; h.ok = 1;                             // 3456 LDX $C7 / CLC
-        d9out: break;
-      }
-      case 0xDA: {
-        // C0/345A -- the one-byte sibling of 0xD9, releasing slots 1 and 2 only, on its own phase
-        // counter $7F03FE and behind the $0154 bit-0 latch. Both its copies park $16FF in $1180,
-        // where 0xD9 uses three different literals.
-        r[0x01C7] = (uint8_t)ip; r[0x01C8] = (uint8_t)(ip >> 8);      // 345A STY $C7
-        if (r[0x0199] & 0x80) {                                       // 345F/3461 BPL ->3466
-          h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;     // 3463 INX / CLC
-        }
-        if (r[0x0154] & 0x01) {                                       // 3466/3468 BIT #01
-          // The latch is up: a later visit, waiting for the phase to reach 3.
-          if (r[0x103FE] < 0x03) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 3470/3472 -- 3474
-          r[0x0154] = (uint8_t)(r[0x0154] & (uint8_t)~0x01);          // 3477/3479 TRB $54
-          ctVmPartyClear(r);                                          // 347B..3496
-          h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;     // 349A LDX $C7 / INX / SEC
-        }
-        // 349F STX $C3: a second 16-bit IP spill, to a different pair than $C7 (0xD9 reloads from $C7 only).
-        r[0x01C3] = (uint8_t)ip; r[0x01C4] = (uint8_t)(ip >> 8);      // 349F
-        ctVmPartyRelease(r, 0x0199, r[0x0199], 0x16FF);               // 34A1..34D9
-        if (r[0x019B] & 0x80) {                                       // 34E2/34E4 BPL ->34F4
-          r[0x103FE] = 0x02;                                          // 34E6/34E8
-          r[0x0154] = (uint8_t)(r[0x0154] | 0x01);                    // 34EE/34F0 TSB $54
-          h.ip = ip; h.carry = 0; h.ok = 1; break;                    // 34EC LDX $C7 / CLC
-        }
-        r[0x01C3] = (uint8_t)ip; r[0x01C4] = (uint8_t)(ip >> 8);      // 34F4 STX $C3 (same value)
-        ctVmPartyRelease(r, 0x019B, r[0x019B], 0x16FF);               // 34F6..352C
-        r[0x103FE] = 0x01;                                            // 3533/3535
-        r[0x0154] = (uint8_t)(r[0x0154] | 0x01);                      // 3539/353B TSB $54
-        h.ip = ip; h.carry = 0; h.ok = 1; break;                      // 3531 LDX $C3 / CLC
-      }
+      case 0xD9: case 0xDA:
+        CtVmPartyWalkFamily(r, r + 0x12001, ip, NULL, &h); break;   // one body, shared with ct_vm.c step()
       case 0xF1: case 0xFE:
         // C0/3D07 / C0/3F26; the bodies (CtVmScreenFxOp) are shared with the live VM.
         CtVmScreenFxOp(r, r + 0x12001, ip, &h); break;

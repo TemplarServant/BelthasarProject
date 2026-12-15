@@ -175,6 +175,13 @@ int CtVmChangeLocNow(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t
 int CtVmBattleReqFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // D8
 uint8_t ctVmApuPortHost(void* ctx, int k);   // the graded runner's ports: g_ctApuPort1 / g_ctApuPort3
 int CtVmApuPollFamily(const uint8_t* script, int ip, uint8_t (*port)(void*, int), void* ctx, CtHRet* out);   // ED EE
+// D9 / DA: a host with its own mirror of the scheduler gets three calls -- before the ring clear (C0/327D / 347D), before
+// each slot's release reads $1C00,X / $1180,X (C0/32CC / 32E3, xr = the read index) and after it (x8 = the object * 2,
+// the index its stores take). The graded runner passes NULL.
+typedef struct CtVmPartyHooks {
+  void (*ringReset)(void* ctx); void (*claim)(void* ctx, int xr); void (*release)(void* ctx, int x8); void* ctx;
+} CtVmPartyHooks;
+int CtVmPartyWalkFamily(uint8_t* ram, const uint8_t* script, int ip, const CtVmPartyHooks* hk, CtHRet* out);   // D9 DA
 int CtVmYieldFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // B1 B2
 int CtVmStageFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 5A B8
 int CtVmWaitFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // AD B9 BA BC BD
