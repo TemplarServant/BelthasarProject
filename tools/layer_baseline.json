@@ -1,0 +1,374 @@
+{
+ "crossings": {
+  "audio.c": [
+   "apu.h",
+   "dsp.h",
+   "ppu.h",
+   "snes.h",
+   "sound/lockstep.h",
+   "spc.h"
+  ],
+  "battle_draw.c": [
+   "seq_xlat.h"
+  ],
+  "boot.c": [
+   "ct_cpu_infra.h"
+  ],
+  "boot.h": [
+   "snes.h"
+  ],
+  "ct_vm.c": [
+   "ct_vm_bridge.h",
+   "hdma_table.h",
+   "seq_xlat.h",
+   "wipe.h"
+  ],
+  "ct_vm_camera.c": [
+   "hdma_table.h",
+   "seq_xlat.h",
+   "wipe.h"
+  ],
+  "ct_vm_follow.c": [
+   "hdma_table.h",
+   "seq_xlat.h",
+   "wipe.h"
+  ],
+  "ct_vm_frame.c": [
+   "ct_vm_bridge.h",
+   "hdma_table.h",
+   "seq_xlat.h",
+   "wipe.h"
+  ],
+  "ct_vm_mover.c": [
+   "ct_vm_bridge.h",
+   "hdma_table.h",
+   "seq_xlat.h",
+   "wipe.h"
+  ],
+  "ct_vm_objload.c": [
+   "ct_vm_bridge.h",
+   "hdma_table.h",
+   "seq_xlat.h",
+   "wipe.h"
+  ],
+  "ct_vm_textbox.c": [
+   "ct_vm_bridge.h",
+   "hdma_table.h",
+   "seq_xlat.h",
+   "wipe.h"
+  ],
+  "ct_vm_window.c": [
+   "hdma_table.h",
+   "seq_xlat.h",
+   "wipe.h"
+  ],
+  "ct_vm_wram.c": [
+   "hdma_table.h",
+   "seq_xlat.h",
+   "wipe.h"
+  ],
+  "field.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_audioloop.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_bcompose.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_flow.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_frameloop.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_frames.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_lock.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h"
+  ],
+  "field_lock.h": [
+   "snes.h"
+  ],
+  "field_menu.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_menuloop.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_modes.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_nmi.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_scene.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_setup.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_sound.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_state.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_tall.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_tests.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_wide.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "field_worldloop.c": [
+   "ct_cpu_infra.h",
+   "ct_lake_state.h",
+   "seq_xlat.h"
+  ],
+  "host_text.c": [
+   "field_host.h",
+   "present.h",
+   "settings.h"
+  ],
+  "host_text.h": [
+   "field_host.h"
+  ],
+  "host_world.c": [
+   "field_host.h",
+   "present.h",
+   "settings.h"
+  ],
+  "host_world.h": [
+   "field_host.h"
+  ],
+  "menu.c": [
+   "scene.h"
+  ],
+  "menu_config.c": [
+   "scene.h"
+  ],
+  "menu_equip.c": [
+   "scene.h"
+  ],
+  "menu_form.c": [
+   "scene.h"
+  ],
+  "menu_load.c": [
+   "scene.h"
+  ],
+  "menu_save.c": [
+   "scene.h"
+  ],
+  "menu_shop.c": [
+   "scene.h"
+  ],
+  "menu_tech.c": [
+   "scene.h"
+  ],
+  "move.c": [
+   "oam.h"
+  ],
+  "seq_ending.c": [
+   "seq_endingpic.h",
+   "seq_entry6pic.h",
+   "seq_entry7pic.h",
+   "seq_racepic.h"
+  ],
+  "seq_entry3.c": [
+   "seq_entry3pic.h",
+   "seq_racepic.h"
+  ],
+  "seq_entry4.c": [
+   "seq_entry4pic.h",
+   "seq_racepic.h"
+  ],
+  "seq_entry5.c": [
+   "seq_entry5pic.h"
+  ],
+  "seq_entry6.c": [
+   "seq_entry6pic.h",
+   "seq_racepic.h"
+  ],
+  "seq_entry7.c": [
+   "seq_entry7pic.h",
+   "seq_racepic.h"
+  ],
+  "seq_gwarp.h": [
+   "seq_pic.h"
+  ],
+  "seq_race.c": [
+   "seq_racepic.h"
+  ],
+  "seq_race.h": [
+   "seq_pic.h"
+  ],
+  "title_intro.c": [
+   "title_intro_mods.c"
+  ]
+ },
+ "raw": {
+  "audio.c": 17,
+  "battle.c": 1061,
+  "battle.h": 49,
+  "battle_ai.c": 352,
+  "battle_ai.h": 1,
+  "battle_command.c": 307,
+  "battle_draw.c": 56,
+  "battle_effects.c": 1206,
+  "battle_formula.c": 425,
+  "battle_hud.c": 354,
+  "battle_hud.h": 1,
+  "battle_move.c": 198,
+  "battle_pc.c": 4,
+  "battle_script.c": 782,
+  "battle_status.c": 140,
+  "battle_timing.c": 8,
+  "battle_victory.c": 134,
+  "battle_walk.c": 164,
+  "boot.c": 13,
+  "collision.c": 47,
+  "ct_vm.c": 200,
+  "ct_vm_camera.c": 225,
+  "ct_vm_follow.c": 90,
+  "ct_vm_frame.c": 123,
+  "ct_vm_mover.c": 62,
+  "ct_vm_objload.c": 75,
+  "ct_vm_priv.h": 4,
+  "ct_vm_textbox.c": 8,
+  "ct_vm_window.c": 197,
+  "ct_vm_wram.c": 131,
+  "field.c": 209,
+  "field_audioloop.c": 16,
+  "field_battle.c": 134,
+  "field_battle.h": 1,
+  "field_bcompose.c": 1,
+  "field_canvas.h": 2,
+  "field_caption.c": 2,
+  "field_collide.c": 84,
+  "field_collide.h": 1,
+  "field_cost.c": 4,
+  "field_flow.c": 150,
+  "field_frameloop.c": 123,
+  "field_frameloop.h": 1,
+  "field_frames.c": 56,
+  "field_host.h": 1,
+  "field_load.c": 70,
+  "field_lock.c": 56,
+  "field_main.h": 9,
+  "field_menu.c": 444,
+  "field_menubuf.c": 8,
+  "field_menuloop.c": 173,
+  "field_modes.c": 57,
+  "field_nmi.c": 47,
+  "field_scene.c": 153,
+  "field_scene.h": 3,
+  "field_setup.c": 48,
+  "field_setup.h": 1,
+  "field_sfx.c": 52,
+  "field_sound.c": 12,
+  "field_sprite.c": 55,
+  "field_sprite.h": 3,
+  "field_state.c": 30,
+  "field_state.h": 1,
+  "field_tall.c": 7,
+  "field_tests.c": 118,
+  "field_tilecopy.c": 27,
+  "field_treasure.c": 14,
+  "field_wide.c": 11,
+  "field_window.c": 23,
+  "field_window.h": 1,
+  "field_winrom.c": 3,
+  "field_worldloop.c": 105,
+  "hdma_table.c": 14,
+  "host_world.c": 146,
+  "host_world.h": 4,
+  "lz.c": 6,
+  "menu.c": 167,
+  "menu_config.c": 66,
+  "menu_cost.c": 8,
+  "menu_equip.c": 3,
+  "menu_form.c": 111,
+  "menu_load.c": 1,
+  "menu_save.c": 26,
+  "menu_shop.c": 96,
+  "menu_tech.c": 13,
+  "motion.c": 6,
+  "move.c": 2145,
+  "oam.c": 52,
+  "objslot.c": 1,
+  "player.c": 84,
+  "scene.c": 4,
+  "seq_ending.c": 37,
+  "seq_endingpic.c": 89,
+  "seq_entry3.c": 59,
+  "seq_entry3pic.c": 6,
+  "seq_entry4.c": 6,
+  "seq_entry4pic.c": 21,
+  "seq_entry5.c": 23,
+  "seq_entry5pic.c": 13,
+  "seq_entry6.c": 8,
+  "seq_entry6pic.c": 69,
+  "seq_entry7.c": 19,
+  "seq_entry7pic.c": 12,
+  "seq_gwarp.c": 43,
+  "seq_pic.h": 1,
+  "seq_race.c": 41,
+  "seq_racepic.c": 40,
+  "seq_stage.c": 70,
+  "seq_stagelib.c": 33,
+  "sound/driver.h": 1,
+  "sound/machine.h": 1,
+  "sound/mixer.c": 2,
+  "sound/timing.h": 1,
+  "tileanim.c": 2,
+  "title_intro.c": 1,
+  "title_intro.h": 4,
+  "vwf.c": 1,
+  "wipe.c": 23,
+  "world.c": 217,
+  "world.h": 1,
+  "world_dactyl.c": 30,
+  "world_epoch.c": 143,
+  "world_map.c": 176,
+  "world_vehicle.c": 64
+ }
+}
