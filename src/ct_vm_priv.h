@@ -234,6 +234,9 @@ int legsOn(void);                             // the frame legs switch (frame_wi
 int opLen(const uint8_t* b, int o);         // an op's length at b[o]
 int ssParked(const CtSS* s);                // a waiter parked just past its 04/07 call
 extern int gDrawGraded, gDrawTotal;         // (ct_vm_bridge.c) the draw grade's counters
+extern int gE0CWait;                        // C0/21E1's entry 0C (C0/264F) waits
+extern int gTbResumeArmed;                  // the box machine's resume
+int palAllocScan(Mem* m, int objX, int lo, int end);   // C0/7170's scan
 #define CTW_IPOFF(sc) ((sc)->header)                // body addr  <-> raw $1180 IP (opcode at $7F2001+IP)
 
 #endif
