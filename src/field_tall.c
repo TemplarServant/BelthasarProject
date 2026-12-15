@@ -375,6 +375,8 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
         const int dS = !inY ? detV : ux < wm0 ? detL : detR;
         uint8_t ext[3]; int el = 0;
         if (wext && inY) el = fieldWideExtPixel(wext, ux, uy, fm->mot->o2x, fm->mot->o2y, !(det & 2), fm->mot->o3x, fm->mot->o3y, !(det & 4), ext);
+        if ((el & 3) && fieldWideExtGlowEnd(wext, ux, uy) && fieldWideExtBg3Px(wext, ux, uy, fm->mot->o3x, fm->mot->o3y, ext))
+          el = 16;                                   // (the glow's lowest row: the band's)
         if (el == 16) { uint8_t u[3]; int b = fieldBeyondPixel(&L, dS ? dS : 2, ux, uy, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, u);
                         fieldWideExtBg3Under(&L, b ? u : NULL, b ? b : 2, ext, d); }   // (the margins' BG3 alone: fieldWideExtBg3Under)
         else if (el) { uint8_t b3[3];
@@ -474,6 +476,8 @@ void fieldWideSides(FieldMain* fm) {
       if (el) {                                    // a sprite stands over the margins' low layer, under the high one
         int own = fm->mot->own[y * fm->wideW + x];
         if ((own & 0x7F) >= CT_MOT_SPR && ((el & 25) || (own & CT_MOT_FRONT))) continue;
+        if ((el & 3) && fieldWideExtGlowEnd(wext, ux, fm->camy + y) &&   // (the glow's lowest row: the band's)
+            fieldWideExtBg3Px(wext, ux, fm->camy + y, fm->mot->o3x, fm->mot->o3y, ext)) el = 16;
         if (el == 16 && haveL) {                   // (the margins' BG3 alone: over what lies under it, as below)
           const int detS = ux < wm0 ? (ux < cutL ? 0 : detL) : (ux >= cutR ? 0 : detR);
           uint8_t u[3]; int b = fieldBeyondPixel(&beyondL, detS ? detS : 2, ux, fm->camy + y, fm->mot->o2x, fm->mot->o2y,

@@ -227,7 +227,7 @@ const FieldWideExtPic* fieldWideExtPic(const Field* f) {
   p.sd = f->sd; p.loc = f->loc;
   CtWideExt e;
   if (!CtWideExtGet(f->loc, &e)) return NULL;
-  p.w = e.w; p.h = e.h; p.xo = (e.w - f->mx1 / 16) / 2; p.mx0 = f->mx0; p.mx1 = f->mx1;
+  p.w = e.w; p.h = e.h; p.xo = (e.w - f->mx1 / 16) / 2; p.mx0 = f->mx0; p.mx1 = f->mx1; p.bg3Flags = e.bg3Flags;
   { int v0 = 0; p.fill = 1;                         // (one tile in every drawn cell of every plane)
     for (int i = 0; i < 5 * e.w * e.h && p.fill; i++) { int v = e.planes[i]; if (v) { if (!v0) v0 = v; else if (v != v0) p.fill = 0; } } }
   size_t px = (size_t)e.w * 16 * e.h * 16;
@@ -308,6 +308,18 @@ int fieldWideExtPixel(const FieldWideExtPic* p, int mx, int my, int o2x, int o2y
 int fieldWideExtBg3Px(const FieldWideExtPic* p, int mx, int my, int o3x, int o3y, uint8_t* out) {
   FieldWideExtPic q = *p; q.cov = NULL;              // (fieldWideExtPixel with its main and BG2 planes left out)
   return fieldWideExtPixel(&q, mx, my, 0, 0, 0, o3x, o3y, 1, out) == 16;
+}
+// The glow's lowest row gives way to the air's band (a mod, the Steam margins' look of the Black Omen's exterior, 06B: the
+// owner, 2026-12-15, as the panorama's sides draw it -- src/scene_art.c horizonPx, 2026-10-25): where a location's BG3
+// plane is a table the Steam executable draws see-through (CT_WIDEXT_BG3_PLANE2: 06B's band), a pixel of the margins'
+// priority planes (the glow) with none of them under it is drawn as the band over what lies below -- the glow's dark
+// last row stood as a pixel's gap between its white line and the band. 1 = that pixel (the caller takes the BG3 plane's).
+int fieldWideExtGlowEnd(const FieldWideExtPic* p, int mx, int my) {
+  if (!(p->bg3Flags & CT_WIDEXT_BG3_PLANE2) || !fieldWideExtInCols(p, mx)) return 0;
+  int ex = mx + p->xo * 16, W = p->w * 16, H = p->h * 16;
+  if (ex < 0 || ex >= W || my < 0 || my + 1 >= H) return 0;
+  size_t q = (size_t)my * W + ex;
+  return p->cov[q] == 2 && !p->cov[q + (size_t)W];
 }
 // The widescreen's still backdrop (a mod): a layer the ROM detaches from the camera ($1D36 bit 1 BG2 / bit 2 BG3: the map
 // header's md[1] bits 4/5, C0/A3A9-A3BF) and moves neither at a speed of its own ($1D37/$1D38, $1D39/$1D3A: md[2]/md[3])

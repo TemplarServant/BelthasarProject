@@ -53,7 +53,10 @@ What the sides show where the room ends, in order:
    tiles in the ROM's palette). Plane 3 is BG2's low layer and scrolls with BG2; planes 2 / 1-0 are BG1's low / high
    layers; the fifth is BG3's: it scrolls with BG3, under every other layer, opaque in the rooms the builder fills,
    and it takes the room's colour math with what lies over or under it (`fieldWideExtBg3Under`): 06B's band is added
-   to the planet, as in the room, not drawn over it.
+   to the planet, as in the room, not drawn over it. There the glow's lowest row gives way to the band, in the margins
+   and in the room's own picture (`fieldWideExtGlowEnd`, `CtFieldSceneSetGlowBand`; Steam margins on), as the panorama
+   (sequence entry 3) draws it: the dark last row of the glow stood as a pixel's gap between its white line and the
+   band (the owner, 2026-12-15). Not the ROM's nor the Steam executable's: a choice of the mod's look.
    The builder's fixed per-location cases are applied when `ct_wide.dat` is written (they live in the Steam executable,
    so `tools/steam_wide.py` reads its tables from `Chrono Trigger.exe` beside the data, checked by SHA-256): cells from
    one of 25 tables on 0x4DFA30's stack instead of the mapext file (plane 3 of 06B and 107; BG3 of 06B -- the Black
