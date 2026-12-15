@@ -57,4 +57,20 @@ int owSine(int i);
 void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step);
 void owStepV(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step);
 
+const uint8_t* ctWorldAnimRom(uint8_t bank, uint16_t pc);
+void folDecide(uint8_t* ram, uint8_t* B);
+void folDecidePath(uint8_t* ram, uint8_t* B);
+void folDelta(uint8_t* B);
+void folFaceFromVel(uint8_t* B);
+void folPhase(uint8_t* ram, uint8_t* B, int ph);
+void folStand(uint8_t* ram, uint8_t* B);
+void folVelX(uint8_t* B);
+void folVelY(uint8_t* B);
+void folWalkArm(uint8_t* ram, uint8_t* B);
+uint16_t stepWrap(uint16_t v, int dir, uint16_t limit);
+
+extern void (*g_owIrisCircle)(uint8_t* wram128, uint8_t arg);   // C3/0077, the host's (CtWorldSetIrisCircle)
+
+void owFarLzTo(uint8_t* ram, uint8_t bank, uint16_t dst, uint16_t tbl, uint16_t x);   // C3/0002 far decompress (world.c)
+
 #endif
