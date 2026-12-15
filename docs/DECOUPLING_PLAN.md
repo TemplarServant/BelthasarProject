@@ -1,10 +1,13 @@
 # Decoupling the engine from the SNES (proposal)
 
-> **Status (2026-12-15): proposal, waiting for the owner.** Nothing on this page is built. It answers the owner's
-> question "should the project be split into layers, away from the SNES's registers, memory layout and rendering?" and
-> proposes how, in phases that each leave the vanilla game byte-identical. The open choices are in
-> [Decisions for the owner](#decisions-for-the-owner); the phases do not start before they are answered (CLAUDE.md:
-> "ask before a large rewrite").
+> **Status (2026-12-15): approved by the owner, P0 in progress.** The owner's answers
+> ([DECISIONS.md](DECISIONS.md), 2026-12-15):
+> - before 1.0;
+> - to P6;
+> - the UI lifted to widgets;
+> - the frame's module order as proposed.
+>
+> Each phase still goes PR by PR, each one left for review.
 
 ## The goal
 
@@ -162,7 +165,7 @@ The core publishes one `Frame` per tick. A backend draws it. The frame is cut wh
 | Windows and effects | at the effect routines' inputs: the iris `C0/21E1`'s entry and circle, the wipe `C3/01E4`, the HDMA builder `FD/C2C1`'s request | "an iris at (x, y), radius r", "a wipe at phase p", not the per-line tables |
 | Colour | the palette (`$7E:2200` page) and the colour math as the ROM requests it (`$0BE0`, `$0BD7/8`) | palettes and blend intents |
 | Raster-only programs | the battle's per-line scroll records (bank CD), mode 7's matrix | an opaque *raster program* for the reference backend, with a declared fallback for the others |
-| Text, menus, HUD | the tile surfaces the ROM writes (BG3, `$7E:3E00-$5DFF`) | UI surfaces: tile maps plus fonts, which an HD backend may redraw |
+| Text, menus, HUD | the ROM's own UI machines, before they write tiles: the window programs and list screens of bank C2, the textbox machine `C0/1F87`, the battle HUD `CD/05B2` | widgets: a window, its list, its cursor, its text and its state, with the structure the ROM gives them. The reference backend lowers them to the same tiles (owner, 2026-12-15) |
 
 - **The reference backend** lowers the frame the way the ROM does, using the ports that exist today (OAM assembly,
   HDMA builder, layer bake), and must be **pixel-identical** to today's compositors on every picture check. That is the
@@ -229,14 +232,11 @@ limits.
 
 ## Decisions for the owner
 
-1. **When.** Before 1.0 (the main route already meets the bar, DECISIONS 2026-12-14: 1.0 waits on the release items),
-   or after it? P0-P2 do not change behaviour and could run alongside the release; P3 and on would wait.
-2. **How far.** Up to P2 (readable code, one truth); up to P4 (any backend can draw and play the game: the base for
-   mods and HD-2D); or up to P6 (typed storage and the extension surface: the base for remakes that change limits)?
-3. **The UI in the frame.** Should text, menus and the HUD stay tile surfaces (an HD backend upscales or redraws them),
-   or be lifted to widgets (much larger, and closer to a remake's own UI work)?
-4. **Order of the frame's modules (P3).** Field, battle, overworld, stages, title, menus (where the mods are most
-   used), or another order?
+All four were answered on 2026-12-15 ([DECISIONS.md](DECISIONS.md)):
+1. **When:** before 1.0.
+2. **How far:** to P6.
+3. **The UI:** widgets, structured as the ROM's own UI machines, never a layout drawn to look right.
+4. **The module order:** field, battle, overworld, stages, title, menus.
 
 ## Measurements
 
