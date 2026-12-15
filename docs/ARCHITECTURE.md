@@ -94,6 +94,9 @@ macOS integration's interface).
 | `tileanim.c` | The field's animated background tiles (`FD/DE98`, `FD/E022`). |
 | `ct_vm.c` | The live field event-script VM and its scheduler, the textbox and naming machines, and `CtWram` (the engine's `$7E`/`$7F` work RAM). |
 | `ct_vm_window.c` | The field's window effects out of `ct_vm.c`: the window wipe (ops `FF 92`-`95`), the iris (C0/21E1 entries 1-2, C3/0077's circle), the colour-window circle (4-5), the fixed circles (7-A) and the quad window (6/0E, C3/0EFA). `ct_vm_priv.h` is the private model the `ct_vm*.c` files share (`Mem`, `r8`/`w8`, `struct CtScene`). |
+| `ct_vm_follow.c` | The party followers out of `ct_vm.c`: the ROM's velocity ring (C0/A26B's conga, the followers' anim arm C0/9F17, the inline follower pass). |
+| `ct_vm_camera.c` | The field camera out of `ct_vm.c`: the seek C0/91AC, the commit C0/93E1, the gate C0/99DE, the entry's camera law C0/7506 and the layers' scroll (C0/74AC's half window, the parallax decode, the published counters). |
+| `ct_vm_bridge.c` | The WRAM bridge of the lockstep oracle differential (`--vmdiff`) out of `ct_vm.c`: the scene <-> 128 KB image sync, the write mask (`gWm*`) and its byte compare. |
 | `move.c` | The mover chain, the object loader, the animation drain (`C0/CA76`), and the graded field-op runner `CtFieldRunnerOne` that `--sweepops` checks. Shared op families are called from both runners. |
 | `collision.c` | Field tile collision and z-planes. |
 | `player.c` | The lead's input-to-velocity controller (`C0/881E` and its helpers). |
