@@ -45962,31 +45962,31 @@
       "note_pass": "the party boards the Dactyls at the Tyrano Lair, they lift off in formation, fly and land on the cartridge's frames (C2/4CC5, C2/5097, C2/504B, C2/5494)",
       "mutations": [
         {
-          "file": "src/world.c",
+          "file": "src/world_dactyl.c",
           "find": "      unsigned i = ((((unsigned)(ram[0x0104] & 3) << 1) | (unsigned)((B[0x24] - 1) & 1)) << 2);",
           "replace": "      unsigned i = ((((unsigned)(ram[0x0104] & 3) << 1) | (unsigned)(B[0x24] & 1)) << 2);   /* MUT */",
           "why": "C2/5327: the slot (+24 - 1) picks the follower's side of the formation C2:543C"
         },
         {
-          "file": "src/world.c",
+          "file": "src/world_dactyl.c",
           "find": "  obPutW(B + 0x1B, (uint16_t)(ax / 0x30));",
           "replace": "  obPutW(B + 0x1B, (uint16_t)(ax / 0x20));   /* MUT */",
           "why": "C2/53EC: the way in under the lead's Dactyl takes 0x30 frames"
         },
         {
-          "file": "src/world.c",
+          "file": "src/world_dactyl.c",
           "find": "    if (B[3] < 0x30) { obIntegrate(B); obAnimTick(ram, B); return 0; }\n    B[2]++; ram[0x1BF0] = 1;",
           "replace": "    if (B[3] < 0x28) { obIntegrate(B); obAnimTick(ram, B); return 0; }   /* MUT */\n    B[2]++; ram[0x1BF0] = 1;",
           "why": "C2/4D8A: the lead's Dactyl climbs 0x30 frames"
         },
         {
-          "file": "src/world.c",
+          "file": "src/world_dactyl.c",
           "find": "      int inside = x < 0x0E && y < 0x34;",
           "replace": "      int inside = 1;   /* MUT */",
           "why": "C6/E74E's rectangle (x 00-0D, y 00-33) is the only ground it refuses here: the lair's plateau takes it"
         }
       ],
-      "notes": "VEHICLE B, THE DACTYLS (disasm/notes/ow_vehicle.md sec. 7; ROADMAP G1a item 3). Jackie's ch17 (loc 1F3, storyline 93, the party at the Tyrano Lair over its Dactyl, $029E = 80): a step down (off the lair's entrance: an A there enters it), A -- the boarding manager's vehicle-B arm (C2/315E, box C2:325C), the lead's module 4 to $029A, module 3 --, the lead's Dactyl $4CC5 lifts off (0x30 frames) while the followers' $5097 climb out sideways and take their places (C2/531D's formation by the lead's facing, C2/5374's heading through C0:F300 / C0:F800, re-aimed every 4 frames, C2/528A's cap), Right 40 frames, Left 40 (back over the plateau), A: the landing (C2/4E20's tests: the corners, C2/39AE, C2/48E8, C6/E74E), the followers in under it (C2/53D3), the party out. Timeline from `$027E = 4`, both sides; pictures at the boarding's clock (P + 1), the lava's four cycling colours set aside (they turn on the world's clock since the save's load, a frame the port's boot and the cartridge's state do not share). | RE-PINNED 2026-10-22 (the power-on, disasm/notes/boot_loader.md sec. 10 and field_load_cost.md sec. 12): --boot and a cold --scene 433 start at the reset now -- the SPC in its boot ROM, C0/0053's driver upload on the loader clock, the cartridge's 33 black frames before loc 0, the title's opening priced (74 frames), the overlay's END in its own frame; --scene 433 numbers the power-on run from frame 91 (ATTRACT_FRAME0). UNVERIFIED HERE (its saves are not in this checkout): the Start press moves to the power-on's title (n:133 -> n:198) and every port frame after it +65 (the tools' port offsets with it); to be confirmed on a machine with the inputs. ==== MUTATION [2] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
+      "notes": "VEHICLE B, THE DACTYLS (disasm/notes/ow_vehicle.md sec. 7; ROADMAP G1a item 3). Jackie's ch17 (loc 1F3, storyline 93, the party at the Tyrano Lair over its Dactyl, $029E = 80): a step down (off the lair's entrance: an A there enters it), A -- the boarding manager's vehicle-B arm (C2/315E, box C2:325C), the lead's module 4 to $029A, module 3 --, the lead's Dactyl $4CC5 lifts off (0x30 frames) while the followers' $5097 climb out sideways and take their places (C2/531D's formation by the lead's facing, C2/5374's heading through C0:F300 / C0:F800, re-aimed every 4 frames, C2/528A's cap), Right 40 frames, Left 40 (back over the plateau), A: the landing (C2/4E20's tests: the corners, C2/39AE, C2/48E8, C6/E74E), the followers in under it (C2/53D3), the party out. Timeline from `$027E = 4`, both sides; pictures at the boarding's clock (P + 1), the lava's four cycling colours set aside (they turn on the world's clock since the save's load, a frame the port's boot and the cartridge's state do not share). | RE-PINNED 2026-10-22 (the power-on, disasm/notes/boot_loader.md sec. 10 and field_load_cost.md sec. 12): --boot and a cold --scene 433 start at the reset now -- the SPC in its boot ROM, C0/0053's driver upload on the loader clock, the cartridge's 33 black frames before loc 0, the title's opening priced (74 frames), the overlay's END in its own frame; --scene 433 numbers the power-on run from frame 91 (ATTRACT_FRAME0). UNVERIFIED HERE (its saves are not in this checkout): the Start press moves to the power-on's title (n:133 -> n:198) and every port frame after it +65 (the tools' port offsets with it); to be confirmed on a machine with the inputs. ==== MUTATION [2] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATIONS [0], [1], [2], [3] FILE MOVED 2026-12-15 (D8, world.c's split): src/world.c -> src/world_dactyl.c; the same edit."
     },
     {
       "name": "ow-world-map-vs-oracle",
