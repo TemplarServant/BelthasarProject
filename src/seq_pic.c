@@ -103,6 +103,7 @@ typedef struct {
   uint8_t objPix[256], objPri[256];
   uint8_t lum[32];                  // a 5-bit channel at the line's brightness, as 8 bits (shade)
   int m7Fine, m7Part[4];            // (the frames between, a mod) mode 7's centre and scroll finer than a step: + m7Part / 256
+  int fixFine, fixLo[3], fixFrac[3]; // (the frames between, a mod) the fixed colour part of the way: fixLo + fixFrac / 256
 } Line;
 
 static void decode(const CtSeqPic* p, Line* L) {
@@ -375,7 +376,7 @@ static void shade(CtSeqPic* p, Line* L, int x, int line, uint8_t* o);
 // the registers and the memories, so lines can be drawn at once (CtSeqPicFrame, the widescreen's sides).
 static void linePrep(CtSeqPic* p, Line* L, int line) {
   decode(p, L);
-  L->m7Fine = 0;
+  L->m7Fine = 0; L->fixFine = 0;
   if (p->r[0x33] & 0x0B) {                                             // pseudo-hires / interlace / overscan
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "seqpic: SETINI $%02X asks for hires / interlace -- drawn as the plain picture\n", p->r[0x33]); }
@@ -432,6 +433,22 @@ static void shade(CtSeqPic* p, Line* L, int x, int line, uint8_t* o) {
       int sl = 5, r2 = 0, g2 = 0, b2 = 0;
       int math = ml < 6 && L->math[ml] && !(L->prevent == 3 || (L->prevent == 2 && cw) || (L->prevent == 1 && !cw));
       if (math && L->addSub) sl = pixel(p, L, x, line, 1, &r2, &g2, &b2);
+      if (math && L->fixFine && !(L->addSub && sl != 5)) {
+        // (the frames between, a mod) the fixed colour part of the way: each channel's sum taken at the two whole
+        // steps either side and its shade blended by the fraction, so the whole step draws as the plain sum below
+        const int c[3] = { r, g, b }, half = L->half && (sl != 5 || !L->addSub);
+        for (int i = 0; i < 3; i++) {
+          int v[2];
+          for (int j = 0; j < 2; j++) {
+            int f = L->fixLo[i] + j; if (f > 31) f = 31;
+            int s = L->subtract ? c[i] - f : c[i] + f;
+            if (half) s >>= 1;
+            v[j] = L->lum[s > 31 ? 31 : s < 0 ? 0 : s];
+          }
+          o[i] = (uint8_t)(v[0] + (((v[1] - v[0]) * L->fixFrac[i] + 128) >> 8));
+        }
+        return;
+      }
       if (math) {
         int useSub = L->addSub && sl != 5;
         int dr = useSub ? r2 : p->fix[0], dg = useSub ? g2 : p->fix[1], db = useSub ? b2 : p->fix[2];
@@ -584,7 +601,7 @@ void CtSeqPicFrame(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRe
 static int wrapDiff(int c, int p, int bits) { int m = (1 << bits) - 1, d = (c - p) & m; return d > (m >> 1) ? d - m - 1 : d; }
 static int lerpBack(int d, int t) { int n = d * (256 - t); return n >= 0 ? (n + 128) >> 8 : -((-n + 128) >> 8); }   // what is left to go
 long g_seqPicBetweenStat[3];
-int g_seqPicBetweenPics, g_seqPicBetweenWhole;
+int g_seqPicBetweenPics, g_seqPicBetweenWhole, g_seqPicBetweenFixStill;
 int g_seqPicBetweenReach = 32;
 static int floorDiv(int a, int k) { return a >= 0 ? a / k : -((-a + k - 1) / k); }
 // The frame of `cur` at t / 256 of the way from `prev`, the places counted in 1 / k of a pixel: the picture's sub-sample
@@ -626,7 +643,7 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
   for (int line = 1; line <= 224; line++) {
     CtSeqPicRecLine g = cur->line[line];
     const CtSeqPicRecLine* h = prev ? &prev->line[line] : NULL;
-    int bri256 = -1, m7Part[4] = { 0, 0, 0, 0 };                                                   // (the brightness part of the way: a fade's step)
+    int bri256 = -1, m7Part[4] = { 0, 0, 0, 0 }, fix256[3] = { -1, -1, -1 };                                                   // (the brightness part of the way: a fade's step)
     // the same picture on this line in both frames (the mode, the layers' maps and art, the screens): only then is a
     // register's change a movement
     if (h && t < 256 && g.r[0x05] == h->r[0x05] && !memcmp(g.r + 0x07, h->r + 0x07, 6) && g.r[0x1A] == h->r[0x1A] &&
@@ -663,6 +680,10 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
         const int bc = g.r[0x00] & 0x0F, bp = h->r[0x00] & 0x0F;      //  moves it a step a frame or so, drawn between
         if (bc != bp) { moved = 1; bri256 = bc * 256 - lerpBack((bc - bp) * 256, t); }
       }
+      for (int i = 0; i < 3; i++)                                      // the fixed colour (COLDATA's 5 bits a channel): a
+        if (g.fix[i] != h->fix[i] && !g_seqPicBetweenFixStill) {       //  tint or a flash moving a step or so, drawn between
+          moved = 1; fix256[i] = g.fix[i] * 256 - lerpBack((g.fix[i] - h->fix[i]) * 256, t);
+        }
       g_seqPicBetweenStat[cut ? 2 : moved ? 1 : 0]++;
     }
     regs[line] = g;
@@ -670,6 +691,13 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
     linePrep(q, &Ls[line], line);
     if (bri256 >= 0)                                                   // (its channels at that brightness, finer than a step)
       for (int v = 0; v < 32; v++) Ls[line].lum[v] = (uint8_t)(((v << 3) | (v >> 2)) * bri256 / (15 * 256));
+    if (fix256[0] >= 0 || fix256[1] >= 0 || fix256[2] >= 0) {         // (the fixed colour part of the way)
+      Ls[line].fixFine = 1;
+      for (int i = 0; i < 3; i++) {
+        const int f = fix256[i] >= 0 ? fix256[i] : g.fix[i] * 256;
+        Ls[line].fixLo[i] = f >> 8; Ls[line].fixFrac[i] = f & 0xFF;
+      }
+    }
     if (m7Part[0] | m7Part[1] | m7Part[2] | m7Part[3]) {             // (mode 7's centre and scroll part of the way)
       Ls[line].m7Fine = 1; memcpy(Ls[line].m7Part, m7Part, sizeof m7Part);
       if (Ls[line].mode == 7) m7Start(q, &Ls[line], line);

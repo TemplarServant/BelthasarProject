@@ -25196,6 +25196,41 @@
       ]
     },
     {
+      "name": "seq-frames-between-fixed-colour-part-of-the-way",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--seqbetweenfix"
+      ],
+      "env": {},
+      "inputs": [],
+      "expect": [
+        "seqbetweenfix: add: t=256 the frame, t=0 the frame before, t=128 165 103 165 (frame 231 140 165, before 99 66 165) part of the way, still the frame -> OK",
+        "seqbetweenfix: subtract half: t=256 the frame, t=0 the frame before, t=128 86 16 111 (frame 57 66 123, before 115 0 99) part of the way, still the frame -> OK",
+        "seqbetweenfix: 2/2 cases OK"
+      ],
+      "pin": [
+        "^seqbetweenfix: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "the sequence stages' frames between (a mod, X1) draw the fixed colour (COLDATA) part of the way: on a picture of its own, the frame at t=256, the frame before at t=0, each channel at its fraction of the way at t=128 (adding; subtracting with the half)",
+      "notes": "docs/ROADMAP.md X1 (#43), 2026-12-15: CtSeqPicBetween interpolates COLDATA's three 5-bit channels on a line whose fixed colour changed between the two frames (seq_pic.c: the line's fixLo / fixFrac; shade() takes each channel's colour-math sum at the two whole steps either side and blends their shades, so a whole step draws as the plain sum). No stage the frames-between checks reach changes COLDATA from one frame to the next (`seqbetween fixed colour: 0 ...` on the gate warp, the attract's race and panorama, entry 3 and the ending's chain), so ct.exe --seqbetweenfix proves the drawer on a picture of its own: the backdrop alone with the colour math on it.",
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "      Ls[line].fixFine = 1;",
+          "replace": "      Ls[line].fixFine = 0;   /* MUT */",
+          "why": "the fixed colour is held at the newer frame's between two frames: t=0 is not the frame before and t=128 not part of the way"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "            if (half) s >>= 1;",
+          "replace": "            ;   /* MUT */",
+          "why": "the colour math's half is taken on the sums between too: without it the subtracting case is not its frame at t=256"
+        }
+      ]
+    },
+    {
       "name": "field-scene8-crono-stands-after-fn8",
       "tier": "quick",
       "argv": [
