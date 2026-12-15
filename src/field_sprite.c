@@ -428,7 +428,7 @@ void fieldDumpObjRow(CtScene* vm, int o, int frame) {
           // $1000 = the scheduler period, whose bit 7 is the op-0x0B pause the activate guard C0/5AD1
           // refuses on; $1080 = the anim FIFO's free/link pair; $1C00 = the cold priority.
           s[0x1000 + X], s[0x1001 + X], s[0x1080 + X], s[0x1081 + X], s[0x1C00 + X]);
-  fprintf(stderr, "[alloc] $71=%02X%02X 0920=", s[0x71], s[0x72]);
+  fprintf(stderr, "[alloc] $71=%02X%02X 0920=", s[FV_SPRITE_HEAP_CURSOR], s[FV_SPRITE_HEAP_CURSOR + 1]);
   for (int k = 0; k < 16; k++) fprintf(stderr, "%02X", s[0x920 + k]);
   fprintf(stderr, " 0930=");
   for (int k = 0; k < 16; k++) fprintf(stderr, "%02X", s[0x930 + k]);

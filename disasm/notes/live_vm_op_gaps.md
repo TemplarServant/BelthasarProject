@@ -174,6 +174,28 @@ What changes on the live side, all from the ROM:
 * $012D == 0 (no string table staged by B8) is the ROM's fatal hang C0/2E1E (3574 / 3647 BRL): the object parks for
   good, as the runner's trap does; the live arms ignored $012D.
 
+## The object loaders 57-6D, 80-83 (2026-12-15, docs/ROADMAP.md F11; census 191 / 26)
+
+The PC loaders 0x80 (C0/421E -> C0/426A) and 0x57 / 0x5C / 0x62 / 0x68 / 0x6A / 0x6C / 0x6D (C0/41E4..4214), the NPC
+loaders 0x81 (C0/4476) and 0x82 (C0/4590 -> `CtObjLoad`) and the field enemy 0x83 (C0/46DF) are `CtVmLoaderFamily` in
+`src/move.c`: the graded runner's arms, reading the operands through the script pointer. The live VM's own copies
+(`npcLoadMirror`, `pcLoadMirror`, `loadMonMirror`, `loadGfxMirror`, the PC slot, lead and follower arms in
+`src/ct_vm_objload.c`) are gone; `vmLoaderOp` runs the body in step() and in the init pass and mirrors the C fields from
+the bytes it stored: the mode ($1100,X), the solidity ($1B01 bit 0), the collision gates ($1C80), the facing ($1600) and a
+follower's position ($1800 / $1880). The lead's placement in the init pass stays the host's, as before.
+
+Found on the way:
+
+* **The sprite heap's cursor was at the wrong address.** C0/58D7 `LDX #8000 / STX $71` runs after 58AA `PLD` (D =
+  $0100, the same as the queue heads' `STA $74..$77` the port already wrote at $0174-$0177), so the cursor is
+  $7E:0171/0172; the graded loaders read it there (C0/456C `LDA $71`). The port's location load wrote $0071/$0072, and its
+  live mirror read it there, self-consistently -- `src/ct_vm_wram.c` said so and left the move for later. With one body
+  the cursor had to be the ROM's; `--scene 5`'s object rows are unchanged (`field-npc-loader-solid-byte`).
+* **Op 0x83's big sprite** (record byte +4 = $23, 10 of 1471 sites): the graded arm trapped at 47E5's `JSR C0/E12A`; the
+  live mirror already ran its port, `CtObjStageBig`. The body now runs it on both sides.
+* Op 0x83's decompression adds its ROM cycles to the load's black window (`g_ctLzSpriteCycles`), as op 0x82's
+  (`CtObjLoad`) and the old live mirror did.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.

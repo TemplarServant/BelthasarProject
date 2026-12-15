@@ -106,9 +106,10 @@ void memLocationLoad(Mem* m) {
   m->s[0x0174] = m->s[0x0175] = m->s[0x0176] = m->s[0x0177] = 0x80;
   //
   // The load's own constant fills: $0920-092F = 0xFF (C0/5929), $0B80-0B87 = 0x80 (C0/7155).
-  // Note: the heap cursor below is at the wrong address. `58DA STX $71` is direct page with D = $0100 (C0/58AA PLD), so
-  // the ROM writes $7E:0171/0172; the port is self-consistent at $0071/$0072 (moving it is a separate change).
-  m->s[0x71] = 0x00; m->s[0x72] = 0x80;              // C0/58D7 (see the address caveat above)
+  // The sprite heap's cursor: `58D7 LDX #8000 / 58DA STX $71` is direct page with D = $0100 (C0/58AA PLD), so the ROM
+  // writes $7E:0171/0172, the bytes the object loaders read and advance (C0/456C LDA $71, C0/4631 / 4831; move.c
+  // CtVmLoaderFamily). The port wrote $0071/$0072 until the live VM ran the graded loader body (F11, 2026-12-15).
+  m->s[FV_SPRITE_HEAP_CURSOR] = 0x00; m->s[FV_SPRITE_HEAP_CURSOR + 1] = 0x80;            // C0/58D7 / 58DA
   memset(m->s + 0x920, 0xFF, 16);                    // C0/5929
   memset(m->s + 0xB80, 0x80, 8);                     // C0/7155
   memLoadInit0B86(m);                                // C0/0B86-0C75, the direct-page constant init
