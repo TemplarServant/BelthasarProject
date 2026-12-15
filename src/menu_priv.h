@@ -46,4 +46,41 @@ extern uint8_t* mChromeZero;   // mChromeTMPal2L marks colour-0 pixels here when
 extern int mHandFlip;          // the hand cursor drawn mirrored
 #define MFORM_LOCKMASK(id) ((uint8_t)(0x80u >> ((id) & 7)))   // FF/F9BB[id]
 
+void mBlitIndexed(uint8_t* fb, const uint8_t* idx, int w, int hh, int x0, int y0, const uint32_t* pal);
+const uint32_t* mDimPal(const uint32_t* pal);
+void mDetailRight(const CtMenuHost* h, uint8_t* fb, int charId, int equipSel);   // the opt0 detail (menu_equip.c)
+void mPanelAtkDef(const CtMenuHost* h, uint8_t* fb, int textInset, int focusChar);   // the party panel's 4th row
+
+#ifndef MW
+#define MW 256
+#define MH 224
+#endif
+#define MP_X   16    /* the party panel column */
+#define MP_PITCH 48  /* the party panels' pitch */
+#define CT_MENU_EQUIP_MARBLE_Y  (26 * 8)   /* top of the bottom marble strip */
+#define MP_SPR_CX_TECH 28   /* Tech-screen sprite centre x */
+const uint16_t* mChromeApplyCharSel(const uint16_t* tm, uint16_t* scratch, int selSlot);
+void mChromeRowsTM(uint8_t* fb, const uint16_t* tm, int rowLo, int rowHi, int colLo, int colHi, int yShift,
+                          int csDim, int clipTop, int clipBot);
+int mEqPrevDim(int k);
+void mEqPrevSet(const CtMenuHost* h, int charId, int gearSlot, int candId);
+int mEqPrevVal(const uint8_t* sh, int k);
+const uint8_t* mEquipIcon(int itemId);
+int mExp5(int c5);
+void mListStripBlit(uint8_t* fb, int y0, int y1, int o);
+void mListStripClear(void);
+int mPanelRowSlot(const uint8_t* mem, int row);
+int mRowChar(const uint8_t* mem, int row, int fallback);
+void mTimeGoldOf(const CtMenuHost* h, uint8_t* fb, int kept);
+const int8_t* mWinGradEquipList(void);
+extern const uint8_t kStatCap[7];
+extern const int8_t* mChromeRowsGrad;   // the window ramp mChromeRowsTM paints with
+extern int mClipBot;
+extern int mClipTop;   // the rows the screens clip their blits to
+extern uint8_t mEqPrevNew[11], mEqPrevOld[11];   // the Equip preview (CtMenuRecalcDerived's 11 bytes)
+extern int mEqPrevOn;
+extern uint8_t mListStrip[MH * MW * 3];   // the list strip the slides blit
+extern int mPanelHpMaxDim;
+extern int mPanelScroll;
+
 #endif

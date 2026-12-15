@@ -28,11 +28,7 @@
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
 
-#define MW 256
-#define MH 224
 #define MI_HX  8     /* the Item screen layout's header x (menu.c) */
-#define MP_X   16    /* the party panel column (menu.c) */
-#define MP_PITCH 48  /* the party panels' pitch (menu.c) */
 
 // ---------------------------------------------------- Screen 5 = Form / party exchange (C2/C621)
 // `cursor` = the slot the hand rests on ($0054); `picked` = the first-picked slot (-1 = none). C2/C649 starts the

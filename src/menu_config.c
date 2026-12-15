@@ -28,8 +28,6 @@
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
 
-#define MW 256
-#define MH 224
 #define MI_HX  8   /* the Item screen layout's header x (menu.c) */
 
 // ---------------------------------------------------------- Screen 4 = Config (menu2_config_toggles.md)
