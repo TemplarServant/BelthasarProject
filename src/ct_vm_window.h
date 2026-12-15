@@ -6,7 +6,6 @@
 #include "field_vm.h"
 #include "ct_vm_priv.h"
 
-int ctWipeOp(CtScene* sc, int sub);
 void ctWipeFrame(CtScene* sc);
 void ctIrisCircle(Mem* m, uint8_t arg);
 void ctIrisFrame(CtScene* sc);

@@ -760,10 +760,12 @@ static int ctVmC2Gate(uint8_t* r, const uint8_t* rom, int romLen, int leaf, int 
     case 5:  a = ctVmC2Leaf5(r); break;                  // 8CF7
     case 6:  ctVmC2Leaf6(r); a = 0; wide = 1; break;     // 8D05
     case 7:  ctVmC2Leaf7(r); a = 0; wide = 1; break;     // 8D45
+    case 8:  a = 0xFF; break;                            // 8D63 LDA #FF -- 8D65's STA $30:7FE2 is the caller's
+                                                       //   (op FF 9F's hook: SRAM is not in this RAM)
     case 10: a = ctVmC2Leaf10(r, rom, romLen); wide = 1; break;   // 8D8F
     case 11: a = (leaf << 1) & 0xFF; break;             // 8C5A: a bare RTS -- A is still the 8-bit `ASL A` of the
                                                        //   leaf (8C48), so $04C1 = $16; only the epilogue runs
-    default: a = ctVmC2Leaf12(r); break;                 // 8E1E (leaf 12). Not ported: leaves 8-9 (8D63/8D6A)
+    default: a = ctVmC2Leaf12(r); break;                 // 8E1E (leaf 12). Not ported: leaf 9 (8D6A)
   }
   r[0x04C1] = (uint8_t)a;                                // 8C4D STA $C1
   // Leaves 6, 7 and 10 open with REP #30 and return without restoring it, so the gate's STA $C1 runs 16-bit and also
@@ -2152,6 +2154,110 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
   }
 }
 
+// C0/3FAF: op 0xFF, the screen mode. 3FB1 reads the sub, 3FB5 `STA $DF` stores it before anything else, 3FB7 `CMP #90 /
+// BCS ->4000` splits it. The < $90 half (3FBB-3FFC) ramps $19 to black, quiesces (C0/0B4E), resets the stack and JMLs
+// out of the field engine (C3:0000 below $80, else FD:FFF1/FFEB/FFE8/FFE5): `hk->leave` is the host's, and the visit
+// parks on the op. The >= $90 half is the 20-entry table C0/400E (`4009 JSR ($400E,X) / 400C CLC`): 96 (C0/4181, the
+// vblank spin and JML FD/C000) is `hk->reboot`'s, parked; 9F (C0/3E7C) is the C2 gate's leaf 8; A0-A3 are the stub
+// $5F6E and past A3 the index runs into code -- not ported. With no hook (the graded runner, the sweep) those trap
+// (ok = 0, the IP on the op). Shared by CtFieldRunnerOne and ct_vm.c step(). live_vm_op_gaps.md "The screen mode".
+int CtVmScreenModeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx,
+                         const CtVmScreenModeHooks* hk, CtHRet* out) {
+  (void)idx;
+  if (script[ip & 0xFFFF] != 0xFF) return 0;
+  int sc = script[(ip + 1) & 0xFFFF];                   // 3FAF TYX / INX / 3FB1 LDA $7F2001,X
+  r[FV_SCREEN_MODE_SUB] = (uint8_t)sc;                  // 3FB5 STA $DF -- before the CMP
+  out->ip = ip; out->carry = 0; out->ok = 0;
+  if (sc < 0x90) {                                      // 3FB9 BCS not taken: the field engine is left
+    if (hk && hk->leave) { hk->leave(hk->ctx, sc); out->ok = 1; }
+    return 1;
+  }
+  if (sc == 0x96) {                                     // C0/4181
+    if (hk && hk->reboot) { hk->reboot(hk->ctx); out->ok = 1; }
+    return 1;
+  }
+  if (sc > 0x9F) return 1;                              // table entries 16-19 ($5F6E) and beyond: not ported
+  if (sc == 0x9F) {
+    // C0/3E7C `INY / INY / STY $C7 / LDA #08 / BRA ->3E67`, 3E67 `JSL C2:8004 / LDX $C7 / RTS`. X at the JSL is
+    // 4008's `TAX` of (9F - 90) * 2 = $1E (3E7C loads none); Y = ip + 2. Leaf 8 (C2/8D63) is `LDA #FF / STA $30:7FE2 /
+    // RTS`: the title screen's fourth-option flag (menu2_save_rest.md) goes to FF, in the cart's SRAM, which this body
+    // does not hold -- `hk->sram`. The gate's epilogue runs as for every leaf.
+    int spill = (ip + 2) & 0xFFFF;
+    r[FV_SCRIPT_IP_SPILL] = (uint8_t)spill; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(spill >> 8);   // 3E7E STY $C7
+    (void)ctVmC2Gate(r, rom, romLen, 8, spill, (sc - 0x90) * 2, NULL);
+    if (hk && hk->sram) hk->sram(hk->ctx, 0x1FE2, 0xFF);                   // C2/8D65 STA $307FE2
+    out->ip = spill; out->carry = 0; out->ok = 1;       // 3E6B LDX $C7 / RTS, 400C CLC
+    return 1;
+  }
+    switch (sc) {
+      case 0x90: case 0x97: {
+        // C0/4036 and C0/4191: identical but for the mode they arm. Five bytes: three operands from ip+2..ip+4;
+        // $013C is zeroed.
+        r[0x013A] = r[0x12001 + ((ip + 2) & 0xFFFF)];         // 4039 / 4194
+        r[0x013B] = r[0x12001 + ((ip + 3) & 0xFFFF)];         // 4040 / 419B
+        r[0x013D] = r[0x12001 + ((ip + 4) & 0xFFFF)];         // 4047 / 41A2
+        r[0x013C] = 0x00;                                     // 404D / 41A8 STZ $3C
+        r[0x0139] = (uint8_t)(sc == 0x90 ? 0x01 : 0x04);      // 404F / 41AA -- the only difference
+        out->ip = (ip + 5) & 0xFFFF; out->carry = 0; out->ok = 1; break;
+      }
+      case 0x91:                                              // C0/4055
+        r[0x0139] = 0x02;                                     // 4058 / 405A
+        out->ip = (ip + 2) & 0xFFFF; out->carry = 0; out->ok = 1; break;
+      case 0x98: case 0x99: case 0x9A: case 0x9B: case 0x9C:
+        // C0/41B0/41B4/41B8/41C0/41C4 -- five two-byte entries into one tail at C0/41BA
+        // (`STA $39 / TYX / INX / INX`). $41B8 is the fall-through case and the other four BRA in.
+        r[0x0139] = (uint8_t)(sc == 0x98 ? 0x05 : sc == 0x99 ? 0x07 :
+                              sc == 0x9A ? 0x09 : sc == 0x9B ? 0x0B : 0x0E);
+        out->ip = (ip + 2) & 0xFFFF; out->carry = 0; out->ok = 1; break;
+      case 0x9D:                                              // C0/41DC
+        // LDA #02 / TRB $54 clears bit 1 of $0154.
+        r[0x0154] = (uint8_t)(r[0x0154] & (uint8_t)~0x02);    // 41DE
+        out->ip = (ip + 2) & 0xFFFF; out->carry = 0; out->ok = 1; break;
+      case 0x9E:                                              // C0/41C8
+        if (r[0x0139] == 0x00) {                              // 41CA BEQ ->41D6
+          r[0x0139] = 0x0C;                                   // 41D6 / 41D8
+          out->ip = ip; out->carry = 0; out->ok = 1; break;            // 41DA TYX -- parks
+        }
+        if (r[0x0139] == 0x0D) {                              // 41CC CMP #0D / 41CE BEQ ->41D2
+          out->ip = (ip + 2) & 0xFFFF; out->carry = 0; out->ok = 1; break;   // and $0139 is left at $0D
+        }
+        out->ip = ip; out->carry = 0; out->ok = 1; break;              // 41D0 -- still running, park
+      default: {
+        // C0/405D / 40EF / 40B3 / 4145 -- ops 0x92/0x93/0x94/0x95, one shape with two finish
+        // bodies. Each is a three-state handshake against $0139 and $0350.
+        int p = (sc == 0x92 || sc == 0x94) ? 0x01 : 0x02;     // 4098 / 412A / 40D4 / 4166
+        int c = (sc == 0x92) ? 0x00 : (sc == 0x93) ? 0x01 : (sc == 0x95) ? 0x02 : 0x03;
+        int shortFinish = (sc == 0x94 || sc == 0x95);         // 40C2 / 4154 vs 406C / 40FE
+        if (r[0x0139] == 0x00) {                              // 405F BEQ ->408E
+          if (r[0x0350] != 0) { out->ip = ip; out->carry = 0; out->ok = 1; break; }   // 4091 -- busy, park
+          r[0x0351] = 0x00;                                   // 4095 STZ $0351
+          r[0x0350] = (uint8_t)p;                             // 409A
+          r[0x0352] = 0xC8; r[0x0353] = 0x17;                 // 40A0 STX $0352 -- 16-bit
+          r[0x0354] = 0x7F;                                   // 40A5 -- so $0352-4 = $7F:17C8
+          r[0x0139] = 0x03;                                   // 40AA
+          r[0x013C] = (uint8_t)c;                             // 40AE
+          out->ip = ip; out->carry = 0; out->ok = 1; break;            // 40B1 TYX -- parks until done
+        }
+        // 4061 CMP #03 / 4063 BNE: any mode other than 3 is somebody else's, so park.
+        if (r[0x0139] != 0x03 || r[0x0350] != 0) {            // 4063 / 4068
+          out->ip = ip; out->carry = 0; out->ok = 1; break;            // 406A TYX
+        }
+        if (shortFinish) {
+          r[0x0119] = 0x00;                                   // 40C2 / 4154 STZ $19 -- brightness
+          r[0x0139] = 0x00;                                   // 40C4 / 4156 STZ $39
+        } else {
+          r[0x0139] = 0x00;                                   // 406C / 40FE
+          r[0x11522] = 0x00; r[0x11523] = 0x00;               // 4070 / 4074 (long, 8-bit each)
+          r[0x0BD9] = 0x00; r[0x0BDA] = 0x00;                 // 407A / 407D
+          r[0x0BDB] = 0x00; r[0x0BDD] = 0x00;                 // 4080 / 4083 -- $0BDC is skipped
+          r[0x0128] = (uint8_t)(r[0x0128] & (uint8_t)~0x80);  // 4088 TRB $28 -- reset, not store
+        }
+        out->ip = (ip + 2) & 0xFFFF; out->carry = 0; out->ok = 1; break;
+      }
+    }
+  return 1;
+}
+
 // The pointer read: ops 0x48/0x49, ROM C0/6792 / C0/67C7: a byte or a word through a script-supplied 24-bit pointer
 // into a local. Shared with the live VM (ct_vm.c step() and init pass); for example `49 05 01 7E nn` in a
 // location's obj0 init reads where the party came from ($0105). Carry set. Returns 1 if in the family.
@@ -3339,6 +3445,7 @@ int CtVmPadBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
 // The host's VRAM, if it keeps one: a DMA the ROM fires into VRAM (word address, source bytes, byte count). NULL in
 // hosts without one (the sweeps, --vm); the WRAM side of every routine below is the same either way.
 CtVramSinkFn g_ctVramSink = NULL;
+CtSramSinkFn g_ctSramSink = NULL;
 static void vmVramDma(int word, const uint8_t* src, int bytes) { if (g_ctVramSink) g_ctVramSink(word, src, bytes); }
 
 // C0/75A0 -- the caption buffer's fill: seven MVNs in a doubling ladder, 0x20 bytes from $D2:0000 into $7E:C800, then
@@ -4430,85 +4537,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       case 0xF1: case 0xFE:
         // C0/3D07 / C0/3F26; the bodies (CtVmScreenFxOp) are shared with the live VM.
         CtVmScreenFxOp(r, r + 0x12001, ip, &h); break;
-      case 0xFF: {
-        // C0/3FAF: the screen-mode op (3FB7 CMP #90 / 3FB9 BCS ->4000). subcmd < $90: the mode switch, which resets the
-        // stack (3FD6 LDX #06FF / TXS) and never returns to the runner -- not ported, the port traps. subcmd >= $90: the
-        // 16-entry table at C0/400E, ending 400C CLC / RTS. $01DF = subcmd is written first on every call. events.md.
-        int sc = r[0x12001 + ((ip + 1) & 0xFFFF)];        // 3FB1
-        r[0x01DF] = (uint8_t)sc;                          // 3FB5 STA $DF -- before the CMP
-        // Not ported inside the >= $90 half: $96 (JML $FD:C000) and $9F ($C2:8004). $A0-$A3 are the ROM's invalid-op
-        // stub $5F6E (table entries 16-19), and past $A3 the index runs into code.
-        if (sc < 0x90 || sc == 0x96 || sc == 0x9F || sc > 0x9F) {
-          h.ip = ip; h.carry = 0; h.ok = 0; break;        // 0x96 -> JML $FD:C000, 0x9F -> $C2:8004
-        }
-        switch (sc) {
-          case 0x90: case 0x97: {
-            // C0/4036 and C0/4191: identical but for the mode they arm. Five bytes: three operands from ip+2..ip+4;
-            // $013C is zeroed.
-            r[0x013A] = r[0x12001 + ((ip + 2) & 0xFFFF)];         // 4039 / 4194
-            r[0x013B] = r[0x12001 + ((ip + 3) & 0xFFFF)];         // 4040 / 419B
-            r[0x013D] = r[0x12001 + ((ip + 4) & 0xFFFF)];         // 4047 / 41A2
-            r[0x013C] = 0x00;                                     // 404D / 41A8 STZ $3C
-            r[0x0139] = (uint8_t)(sc == 0x90 ? 0x01 : 0x04);      // 404F / 41AA -- the only difference
-            h.ip = (ip + 5) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-          }
-          case 0x91:                                              // C0/4055
-            r[0x0139] = 0x02;                                     // 4058 / 405A
-            h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-          case 0x98: case 0x99: case 0x9A: case 0x9B: case 0x9C:
-            // C0/41B0/41B4/41B8/41C0/41C4 -- five two-byte entries into one tail at C0/41BA
-            // (`STA $39 / TYX / INX / INX`). $41B8 is the fall-through case and the other four BRA in.
-            r[0x0139] = (uint8_t)(sc == 0x98 ? 0x05 : sc == 0x99 ? 0x07 :
-                                  sc == 0x9A ? 0x09 : sc == 0x9B ? 0x0B : 0x0E);
-            h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-          case 0x9D:                                              // C0/41DC
-            // LDA #02 / TRB $54 clears bit 1 of $0154.
-            r[0x0154] = (uint8_t)(r[0x0154] & (uint8_t)~0x02);    // 41DE
-            h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-          case 0x9E:                                              // C0/41C8
-            if (r[0x0139] == 0x00) {                              // 41CA BEQ ->41D6
-              r[0x0139] = 0x0C;                                   // 41D6 / 41D8
-              h.ip = ip; h.carry = 0; h.ok = 1; break;            // 41DA TYX -- parks
-            }
-            if (r[0x0139] == 0x0D) {                              // 41CC CMP #0D / 41CE BEQ ->41D2
-              h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;   // and $0139 is left at $0D
-            }
-            h.ip = ip; h.carry = 0; h.ok = 1; break;              // 41D0 -- still running, park
-          default: {
-            // C0/405D / 40EF / 40B3 / 4145 -- ops 0x92/0x93/0x94/0x95, one shape with two finish
-            // bodies. Each is a three-state handshake against $0139 and $0350.
-            int p = (sc == 0x92 || sc == 0x94) ? 0x01 : 0x02;     // 4098 / 412A / 40D4 / 4166
-            int c = (sc == 0x92) ? 0x00 : (sc == 0x93) ? 0x01 : (sc == 0x95) ? 0x02 : 0x03;
-            int shortFinish = (sc == 0x94 || sc == 0x95);         // 40C2 / 4154 vs 406C / 40FE
-            if (r[0x0139] == 0x00) {                              // 405F BEQ ->408E
-              if (r[0x0350] != 0) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 4091 -- busy, park
-              r[0x0351] = 0x00;                                   // 4095 STZ $0351
-              r[0x0350] = (uint8_t)p;                             // 409A
-              r[0x0352] = 0xC8; r[0x0353] = 0x17;                 // 40A0 STX $0352 -- 16-bit
-              r[0x0354] = 0x7F;                                   // 40A5 -- so $0352-4 = $7F:17C8
-              r[0x0139] = 0x03;                                   // 40AA
-              r[0x013C] = (uint8_t)c;                             // 40AE
-              h.ip = ip; h.carry = 0; h.ok = 1; break;            // 40B1 TYX -- parks until done
-            }
-            // 4061 CMP #03 / 4063 BNE: any mode other than 3 is somebody else's, so park.
-            if (r[0x0139] != 0x03 || r[0x0350] != 0) {            // 4063 / 4068
-              h.ip = ip; h.carry = 0; h.ok = 1; break;            // 406A TYX
-            }
-            if (shortFinish) {
-              r[0x0119] = 0x00;                                   // 40C2 / 4154 STZ $19 -- brightness
-              r[0x0139] = 0x00;                                   // 40C4 / 4156 STZ $39
-            } else {
-              r[0x0139] = 0x00;                                   // 406C / 40FE
-              r[0x11522] = 0x00; r[0x11523] = 0x00;               // 4070 / 4074 (long, 8-bit each)
-              r[0x0BD9] = 0x00; r[0x0BDA] = 0x00;                 // 407A / 407D
-              r[0x0BDB] = 0x00; r[0x0BDD] = 0x00;                 // 4080 / 4083 -- $0BDC is skipped
-              r[0x0128] = (uint8_t)(r[0x0128] & (uint8_t)~0x80);  // 4088 TRB $28 -- reset, not store
-            }
-            h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-          }
-        }
-        break;
-      }
+      case 0xFF:
+        CtVmScreenModeFamily(r, rom, romLen, r + 0x12001, ip, idx, NULL, &h); break;   // one body, shared with ct_vm.c step()
       case 0xE4:
         // C0/3D97: the immediate scripted tile copy (CtVmTileCopyE4, shared with the live VM); this runner keeps the
         // script at $7F:2001.

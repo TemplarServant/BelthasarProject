@@ -1,6 +1,6 @@
 # The field's WINDOW WIPE -- op 0xFF 0x92-0x95, C0/21E1 -> C0/22D8 -> C3/01E4
 
-Ported 2026-09-14 (flow and clock); 2026-09-16 the routine itself, translated, and the window drawn (section 5; the seed's H counter is the one input left, section 4). Code: `src/ct_vm.c` ctWipeOp / ctWipeFrame;
+Ported 2026-09-14 (flow and clock); 2026-09-16 the routine itself, translated, and the window drawn (section 5; the seed's H counter is the one input left, section 4). Code: `src/move.c` CtVmScreenModeFamily (the op, 2026-12-15; it was ct_vm.c ctWipeOp) / `src/ct_vm_window.c` ctWipeFrame;
 the C0/2848 `$011E` skip in `src/field.c`. Check: `attract-window-wipe-flow-vs-oracle`. Trace: `CT_WIPETRACE=1`.
 
 ## 1. The op (C0/3FAF's `>= $90` half, table C0/400E)

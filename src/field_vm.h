@@ -59,6 +59,7 @@ enum {
   FV_OBJ_STEP_TICKET    = 0x1A01,   // C0/3040 / 3030 / 3020 arm it; C0/AB06 tests it
   FV_CAMERA_ALIGN_BUSY  = 0x0138,   // $38: non-zero while the camera aligns for a tile copy (C0/3002's early-out)
   FV_SCRIPT_IP_SPILL    = 0x01C7,   // $C7: an op's own IP, 16-bit (C0/3009 STY $C7)
+  FV_SCREEN_MODE_SUB    = 0x01DF,   // $DF: op 0xFF's sub-command (C0/3FB5 STA $DF), read back by its < $90 exit (3FDC)
   FV_TOUCH_LATCH        = 0x01EB,   // $EB: C0/881E's touch verdict, bit 7 = no hit
   FV_ANIM_RUN           = 0x01E5,   // $E5: the run flag the anim arms clear (9E84 / 9ED1 / 9F20 / 9F6F STZ $E5)
   FV_ANIM_SHIFT         = 0x01DB,   // $DB: the anim index's X half (9F0A / 9FA3 STA $DB)

@@ -206,19 +206,19 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   // Note: $1A80 and $1780 must not share a driver: the move opcodes' done arm needs $1A80 != 0 and
   // moveArriveAnim (C0/5690) returns at once when $1780 != 0, so correlated seeds would never run the
   // arrival animation.
-  // ---- op 0xFF's portable half (subcmd $90..$9F minus the two blocked ones).
+  // ---- op 0xFF's portable half (subcmd $90..$9F minus $96).
   if (OPS[oi].op == 0xFF) {
-    // Note: never seed a subcmd below $90, nor $96 / $9F. Below $90 the ROM resets the stack pointer
-    // (`3FD6 LDX #06FF / TXS`) and leaves through `JSL $FD:FFF7` or a `JML`, so the oracle runs away
-    // and corrupts its RAM for every later case; $96 leaves via `JML $FD:C000` and $9F via `JSL
-    // $C2:8004`. $A0-$A3 are the ROM's invalid-opcode panic. All of those trap in the port.
+    // Note: never seed a subcmd below $90, nor $96. Below $90 the ROM resets the stack pointer (`3FD6 LDX #06FF /
+    // TXS`) and leaves through `JSL $FD:FFF7` or a `JML`, so the oracle runs away and corrupts its RAM for every later
+    // case; $96 leaves via `JML $FD:C000`. $A0-$A3 are the ROM's invalid-opcode panic. All of those trap in the port.
+    // $9F runs the C2 gate's leaf 8 (`JSL $C2:8004`) and returns: its SRAM store is outside the compared image.
     // The subcmd and the state must not share an axis: the subcmd comes from the remainder of ov*5+sv
-    // over the 14 portable values, the state from the quotient plus ii (which op 0xFF never reads;
+    // over the 15 portable values, the state from the quotient plus ii (which op 0xFF never reads;
     // $016D is untouched here), so every subcmd meets all four phases.
-    { static const uint8_t SUBS[14] = { 0x90, 0x91, 0x92, 0x93, 0x94, 0x95, 0x97, 0x98,
-                                        0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E };
-      int k = ov * 5 + sv, ph = ((k / 14) * 2 + ii) % 4;
-      int sc = SUBS[k % 14];
+    { static const uint8_t SUBS[15] = { 0x90, 0x91, 0x92, 0x93, 0x94, 0x95, 0x97, 0x98,
+                                        0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, 0x9F };
+      int k = ov * 5 + sv, ph = ((k / 15) * 2 + ii) % 4;
+      int sc = SUBS[k % 15];
       r[0x12001 + IP + 1] = (uint8_t)sc;
       // phase 0 = start, 1 = the finish state, 2 = start-but-busy, 3 = somebody else's mode.
       // op 0x9E finishes on $0D where 0x92..0x95 finish on $03.

@@ -896,6 +896,25 @@ static void vmPcCtlFollower(void* c, int idx, int member, int adv, int gap) {
             w[0x1600 + idx], w[0x1680 + idx], w[0x1681 + idx], w[0x1601 + idx], w[0x0138]);
   }
 }
+// Op 0xFF's host parts (CtVmScreenModeFamily). < $90 (C0/3FBB-3FFC): the fade loop's first pass runs here (`DEC $19`
+// while it is positive), then the sequence (< $80, `JML $C3:0000`, sequence_table.md) or the bank-$FD warp
+// (gate_warp_fd_family.md) is requested; the host runs the rest. The visit parks on the op.
+static void vmFfLeave(void* ctx, int sub) {
+  CtScene* sc = (CtScene*)ctx;
+  if (!sc->seqHas && !sc->warpReq) {
+    uint8_t b19 = r8(sc->mem, 0x7E0119);
+    sc->ffFade = (b19 != 0 && !(b19 & 0x80));                // 3FBB LDA $19 / BEQ / BMI
+    if (sc->ffFade) { w8(sc->mem, 0x7E0119, (uint8_t)(b19 - 1)); CtSceneSyncBright(sc); gFfFadeBegan = 1; }   // 3FC1 DEC $19
+  }
+  if (sub < 0x80) { sc->seqReq = sub; sc->seqHas = 1; }
+  else sc->warpReq = sub;
+}
+// 96, C0/4181: `LDA $4210 / BPL` (the vblank-flag spin, NMI on), `JSR C0/0B4E`, `LDX #06FF / TXS`, `JML FD/C000`: a cold
+// reboot that never returns to the runner. The host performs the spin and the cold init at the vblank, as for 0xDF/0xE1
+// (field.c). oracle_rdnmi_rule.md.
+static void vmFfReboot(void* ctx) { ((CtScene*)ctx)->rebootReq = 3; }
+// 9F's C2/8D65 `STA $30:7FE2`: the battery's, not on the look-ahead's copy.
+static void vmFfSram(void* ctx, int off, int v) { (void)ctx; if (!gAheadSpec && g_ctSramSink) g_ctSramSink(off, v); }
 static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   CtSS* s = &sc->st[obj]; const uint8_t* B = sc->body; int blen = sc->blen, addr = s->addr;
   // Op 0xFF < $90 has left the main loop for good (C0/3FC1's fade loop, then C0/3FD3 `JSR C0/0B4E / LDX #06FF / TXS` and
@@ -1054,60 +1073,27 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     }
     return 1;                                     // parked: a request issued, or the box machine still busy
   }
-  if (op == 0xFF) {                                  // screen/effect sub-commands (ROM C0/3FAF jumptable).
-    // The operand splits the opcode at $90 (C0/3FB7 `CMP #90 / BCS ->4000`). The < $90 half leaves the field engine: it
-    // ramps $19 to black (3FBB-3FCD, one DEC a frame; the first pass runs here), quiesces (C0/0B4E), resets the stack and
-    // jumps -- < $80 `JML $C3:0000` (sequence_table.md), >= $80 through $FD:FFF1 / FFEB / FFE8 / FFE5
-    // (gate_warp_fd_family.md). The visit parks here and the host runs them.
-    if (B[addr + 1] < 0x90 && !sc->seqHas && !sc->warpReq) {
-      uint8_t b19 = r8(sc->mem, 0x7E0119);
-      sc->ffFade = (b19 != 0 && !(b19 & 0x80));
-      if (sc->ffFade) { w8(sc->mem, 0x7E0119, (uint8_t)(b19 - 1)); CtSceneSyncBright(sc); gFfFadeBegan = 1; }
-    }
-    if (B[addr + 1] < 0x80) { sc->seqReq = B[addr + 1]; sc->seqHas = 1; return 1; }
-    if (B[addr + 1] < 0x90) { sc->warpReq = B[addr + 1]; return 1; }
-    if (B[addr + 1] >= 0x92 && B[addr + 1] <= 0x95) {  // the window wipe: parks until C3/01E4 has run its 32 calls
-      if (ctWipeOp(sc, B[addr + 1])) s->addr = nxt;
-      return 1;
-    }
-    if (B[addr + 1] == 0x90) {                        // C0/4036: TYX / INX / INX / LDA $7F2001,X -> $3A, -> $3B, -> $3D,
-      w8(sc->mem, 0x7E013A, B[addr + 2]); w8(sc->mem, 0x7E013B, B[addr + 3]);   // STZ $3C, LDA #01 / STA $39: the iris
-      w8(sc->mem, 0x7E013D, B[addr + 4]); w8(sc->mem, 0x7E013C, 0);             // opens at centre ($3A, $3B) to radius $3D
-      w8(sc->mem, 0x7E0139, 1); sc->irisState = 1;   // (C0/21E1 steps it, ctIrisFrame)
-    } else if (B[addr + 1] == 0x91) {                 // C0/4055: LDA #02 / STA $39: it closes from wherever $3C is
-      w8(sc->mem, 0x7E0139, 2); sc->irisState = 2;
-    } else if (B[addr + 1] == 0x97) {                 // C0/4191: 0x90's stores (4191-41A8), then `LDA #04 / STA $39`: the
-      w8(sc->mem, 0x7E013A, B[addr + 2]); w8(sc->mem, 0x7E013B, B[addr + 3]);   // circle grows as the colour window
-      w8(sc->mem, 0x7E013D, B[addr + 4]); w8(sc->mem, 0x7E013C, 0);             // (C0/232A, ctColCircleFrame)
-      w8(sc->mem, 0x7E0139, 4);
-    } else if (B[addr + 1] >= 0x98 && B[addr + 1] <= 0x9C) {
-      // C0/41B0 / 41B4 / 41B8 / 41C0 / 41C4: one tail, five immediates: `LDA #05|#07|#09|#0B|#0E / BRA ->41BA`,
-      // 41BA `STA $39 / TYX / INX / INX / RTS` (the table C0/400E, subs 98-9C). They hand C0/21E1 an entry -- 9C's 0E
-      // is C0/23E2, the teardown of the line entry 6 draws (the combat tutorial's `FF 9C` after each `FE`). Two bytes;
-      // the CLC at 400C below ends the visit as for every sub.
-      static const uint8_t k39[5] = { 0x05, 0x07, 0x09, 0x0B, 0x0E };
-      w8(sc->mem, 0x7E0139, k39[B[addr + 1] - 0x98]);
-    } else if (B[addr + 1] == 0x9D) {                 // C0/41DC `LDA #02 / TRB $54`: the push program's end (vmTouchPush)
-      w8(sc->mem, 0x7E0154, (uint8_t)(r8(sc->mem, 0x7E0154) & ~0x02));
-    } else if (B[addr + 1] == 0x9E) {
-      // C0/41C8: `LDA $39 / BEQ ->41D6 / CMP #0D / BEQ ->41D2 / TYX / RTS` -- busy with anything else: the op stays;
-      // 41D2 `TYX / INX / INX / RTS` -- entry 0C ended in 0D: the op is over (and leaves the 0D: C0/21E1's entry 0D is the
-      // bare RTS C0/2329); 41D6 `LDA #0C / STA $39 / TYX / RTS` -- idle: request entry 0C (C0/264F, ctEntry0CFrame) and
-      // stay. The dispatcher's `400C CLC` ends the visit on every path.
-      int v39 = r8(sc->mem, 0x7E0139);
-      if (v39 == 0) { w8(sc->mem, 0x7E0139, 0x0C); return 1; }
-      if (v39 != 0x0D) return 1;
-    } else if (B[addr + 1] == 0x96) {
-      // C0/4181, the table's sub 6: `LDA $4210 / BPL ->4181` (the vblank-flag spin, NMI on), `JSR C0/0B4E`, `LDX #06FF /
-      // TXS`, `JML FD/C000`: a cold reboot that never returns to the runner. The visit parks on the op and the host
-      // performs the spin and the cold init at the vblank, as for 0xDF/0xE1 (field.c). oracle_rdnmi_rule.md.
-      sc->rebootReq = 3;
-      return 1;                                     // park: s->addr stays on the op
-    }
-    s->addr = nxt;
-    // ...and it ends the visit: C0/3FAF's half is `4009 JSR ($400E,X) / 400C CLC / 400D RTS`, unconditional, so the
-    // runner's `5AB4 BCC` closes the visit. (opLen gives 5 for 0x90/0x97 and 2 otherwise, C0/4036's four INXs and C0/41BA's
-    // two.) src/move.c's CtFieldRunnerOne has the whole ladder (--sweepops FF:60). field_tick.md.
+  if (op == 0xFF) {                                  // the screen mode, C0/3FAF: move.c's CtVmScreenModeFamily
+    // The body makes 3FB5's $01DF store and every >= $90 sub but 96 (the iris, the wipe's handshake with C3/01E4, the
+    // circles, 9E's entry-0C wait, 9F's C2 gate). The host's: < $90 leaves the field engine (vmFfLeave) and 96 reboots
+    // (vmFfReboot), both parked on the op; 9F's SRAM store goes to the battery (vmFfSram). C0/400C's CLC ends the visit
+    // on every path (the runner's `5AB4 BCC`). field_tick.md, field_window_wipe.md.
+    int sub = B[addr + 1];
+    static int wt = -1; if (wt < 0) { const char* e = getenv("CT_WIPETRACE"); wt = (e && *e) ? 1 : 0; }   // CT_WIPETRACE
+    if (wt && sub >= 0x92 && sub <= 0x95)
+      printf("wipe: t%d op FF %02X $0139=%02X $0350=%02X $0351=%02X $0153=%02X frz=%d ldf=%d\n", gVmTick, sub,
+             r8(sc->mem, 0x7E0139), r8(sc->mem, 0x7E0350), r8(sc->mem, 0x7E0351), r8(sc->mem, 0x7E0153),
+             sc->sndFrozenTick, sc->loadFadeIn);
+    CtVmScreenModeHooks hk = { vmFfLeave, vmFfReboot, vmFfSram, sc };
+    CtHRet h;
+    CtVmScreenModeFamily(sc->mem->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, obj * 2, &hk, &h);
+    if (!h.ok) { s->addr = nxt; return 1; }         // A0 and up (the table's stub $5F6E, then code): not ported, stepped over
+    int moved = (h.ip - sc->header) != addr;
+    if (sub == 0x90 || sub == 0x91) sc->irisState = sub - 0x8F;   // the C mirror of $39 (ctIrisFrame)
+    if ((sub == 0x94 || sub == 0x95) && moved) sc->bright = 0;     // 40C2 / 4154 STZ $19's C mirror
+    if (wt && sub >= 0x92 && sub <= 0x95 && moved)
+      printf("wipe: t%d op FF %02X complete $0119=%02X $0128=%02X\n", gVmTick, sub, r8(sc->mem, 0x7E0119), r8(sc->mem, 0x7E0128));
+    s->addr = h.ip - sc->header;
     return 1;
   }
   if (op == 0xC7 || op == 0xC9 || op == 0xCA || op == 0xCB ||

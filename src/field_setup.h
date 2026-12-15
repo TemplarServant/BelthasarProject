@@ -59,4 +59,5 @@ void fieldPaletteText(uint8_t* s);
 void fieldFree(Field* f);
 void fieldEntryTilemapFill(Field* f, int scene);
 uint8_t* fieldSram(void);
+void fieldSramSink(int off, int v);     // g_ctSramSink (field_state.c)
 #endif

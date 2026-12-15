@@ -23,34 +23,8 @@
 #include "ct_vm_priv.h"
 #include "ct_vm_window.h"
 
-// ---- Window wipe: op 0xFF 0x92-0x95 (C0/405D, C0/40EF, C0/40B3, C0/4145): the op arms $0350 / $0139 = 3 and parks
-//      until C3/01E4 clears $0350. field_window_wipe.md.
-int ctWipeOp(CtScene* sc, int sub) {        // 1 = complete (advance 2), 0 = park
-  Mem* m = sc->mem;
-  static const uint8_t MODE[4] = { 1, 2, 1, 2 }, KIND[4] = { 0, 1, 3, 2 };
-  int k = sub - 0x92;
-  static int wt = -1; if (wt < 0) { const char* e = getenv("CT_WIPETRACE"); wt = (e && *e) ? 1 : 0; }   // CT_WIPETRACE
-  if (wt) printf("wipe: t%d op FF %02X $0139=%02X $0350=%02X $0351=%02X $0153=%02X frz=%d ldf=%d\n", gVmTick, sub,
-                 r8(m, 0x7E0139), r8(m, 0x7E0350), r8(m, 0x7E0351), r8(m, 0x7E0153),
-                 sc->sndFrozenTick, sc->loadFadeIn);
-  if (r8(m, 0x7E0139) == 0) {
-    if (r8(m, 0x7E0350)) return 0;                                   // 408E LDA $0350 / BEQ / TYX RTS
-    w8(m, 0x7E0351, 0); w8(m, 0x7E0350, MODE[k]);                     // 4095 STZ $0351 / LDA #mode / STA $0350
-    w8(m, 0x7E0352, 0xC8); w8(m, 0x7E0353, 0x17); w8(m, 0x7E0354, 0x7F);   // LDX #17C8 / STX $0352 / LDA #7F / STA $0354
-    w8(m, 0x7E0139, 3); w8(m, 0x7E013C, KIND[k]);                     // LDA #03 / STA $39 / LDA #kind / STA $013C
-    return 0;
-  }
-  if (r8(m, 0x7E0139) != 3 || r8(m, 0x7E0350)) return 0;             // 4061 CMP #03 / BNE / LDA $0350 / BEQ
-  if (k < 2) {                                                        // 406C (92) / 40FE (93)
-    w8(m, 0x7E0139, 0); w8(m, 0x7F1522, 0); w8(m, 0x7F1523, 0);
-    w8(m, 0x7E0BD9, 0); w8(m, 0x7E0BDA, 0); w8(m, 0x7E0BDB, 0); w8(m, 0x7E0BDD, 0);
-    w8(m, 0x7E0128, (uint8_t)(r8(m, 0x7E0128) & ~0x80));
-  } else {                                                            // 40C2 (94) / 4154 (95)
-    w8(m, 0x7E0119, 0); sc->bright = 0; w8(m, 0x7E0139, 0);
-  }
-  if (wt) printf("wipe: t%d op FF %02X complete $0119=%02X $0128=%02X\n", gVmTick, sub, r8(m, 0x7E0119), r8(m, 0x7E0128));
-  return 1;
-}
+// ---- Window wipe: op 0xFF 0x92-0x95 (C0/405D, C0/40EF, C0/40B3, C0/4145) arm $0350 / $0139 = 3 and park until C3/01E4
+//      clears $0350: move.c's CtVmScreenModeFamily. field_window_wipe.md.
 // C0/00B1 JSR C0/21E1, entry 3 = C0/22D8, once per frame before the object pass: while $0350 is set it arms the
 // window shadows, steps C3/01E4 (wipe.c CtWipeRoutine, seeded on the virtual beam) and holds `$19 = 0F`; after, with
 // $013C < 2, it clears them (C0/2307). field_window_wipe.md.

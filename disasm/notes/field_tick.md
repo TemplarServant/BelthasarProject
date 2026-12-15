@@ -720,7 +720,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   ...and it ends the visit: C0/3FAF's half is `4000 ... 4009 JSR ($400E,X) / 400C CLC / 400D RTS`, and that CLC
   is unconditional, so the runner's `5AB4 BCC` closes the visit and the next ops wait for the next frame. (opLen
   gives 5 for 0x90/0x97 and 2 otherwise, C0/4036's four INXs and C0/41BA's two; the parking subs 0x92-0x95 run
-  above, ctWipeOp; 0x9E parks on C0/21E1's entry 0C.) src/move.c's CtFieldRunnerOne has the whole ladder
+  above; 0x9E parks on C0/21E1's entry 0C.) src/move.c's CtVmScreenModeFamily is the whole ladder, on both sides
   (--sweepops FF:60).
   ```
 

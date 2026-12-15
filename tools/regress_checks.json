@@ -13623,7 +13623,7 @@
         "tools/vm_shared_census.py"
       ],
       "expect": [
-        "vm-shared-census: 217 opcodes in the graded runner: 193 shared with the live VM, 24 private"
+        "vm-shared-census: 217 opcodes in the graded runner: 194 shared with the live VM, 23 private"
       ],
       "pin": [
         "^vm-shared-census: \\d+ opcodes"
@@ -14561,12 +14561,12 @@
         "sweepops: 213 field-script opcodes vs micro-execution -> 12780/12780 byte-exact over the WHOLE 128KB image plus the returned IP and carry (0 mismatch, 0 lost)",
         "    00:60 4A:60 5A:60 87:60 89:60 AA:60 AB:60 AD:60 B3:60 E3:60 8B:60 92:60 B4:60 EE:60 0A:60 91:60 96:60 8E:60 10:60 11:60 0D:60 0E:60 AC:60 90:60 7E:60 12:60 16:60 BB:60 C1:60 C2:60 82:60 04:60 8D:60 AE:60 80:60 0F:60 17:60 1B:60 1D:60 A6:60 71:60 72:60 73:60 75:60 76:60 77:60 57:60 5C:60 62:60 6A:60 68:60 6C:60 6D:60 08:60 09:60 0B:60 0C:60 02:60 03:60 05:60 06:60 07:60 F3:60 F4:60 F1:60 D9:60 DA:60 2E:60 4B:60 4C:60 4D:60 E0:60 E2:60 B9:60 2A:60 2B:60 32:60 33:60 29:60 83:60 C9:60 CA:60 C7:60 CB:60 CC:60 CD:60 CE:60 D2:60 CF:60 D0:60 D1:60 D3:60 D4:60 D7:60 C8:60 DD:60 DE:60 30:60 31:60 34:60 35:60 36:60 37:60 38:60 39:60 3B:60 3C:60 3F:60 40:60 41:60 42:60 43:60 44:60 47:60 4E:60 F8:60 F9:60 FA:60 E8:60 EA:60 EB:60 EC:60 1E:60 1F:60 25:60 26:60 A7:60 2F:60 8A:60 FE:60 81:60 2C:60 7F:60 8C:60 13:60 14:60 15:60 C0:60 C3:60 C4:60 20:60 21:60 22:60 23:60 24:60 27:60 28:60 2D:60 97:60 A1:60 9D:60 9E:60 9F:60 98:60 99:60 8F:60 94:60 95:60 B5:60 B6:60 E4:60 FF:60 E5:60 E6:60 E7:60 84:60 7C:60 7D:60 4F:60 19:60 1C:60 1A:60 65:60 66:60 18:60 ED:60 F0:60 F2:60 9C:60 A8:60 A9:60 50:60 51:60 52:60 53:60 54:60 55:60 56:60 58:60 59:60 5B:60 5E:60 5F:60 60:60 61:60 63:60 64:60 67:60 69:60 6B:60 6F:60 B8:60 48:60 49:60 88:60 D8:60 B7:60 BA:60 BC:60 BD:60 7A:60 B0:60 AF:60",
         "   mismatch breakdown: 0 differ ONLY inside C0/ACFD's DP staging $01D9-$01E5, 0 reach OUTSIDE it",
-        "   not compared: stack $01E9-$01FF (deepest SP measured, not assumed) | C3/0002 workspace $0308-$0316, differed in 20 case(s) -- ct_lz_decompress is a rewrite, graded on its OUTPUT (the whole $7F:8000-$FFFF heap + the $0306/$0307 size report), not on the ROM's scratch",
-        "   poison audit: 259 ungraded oracle writes (an address written WITHOUT changing value, so a port that skipped it would pass) -- 00:16 92:1 96:4 82:7 80:3 57:3 5C:3 62:3 6A:3 68:3 6C:3 6D:3 03:6 83:147 4E:3 A1:1 9E:1 9F:1 98:1 99:1 8F:1 94:1 95:1 B5:1 B6:1 E4:1 FF:1 19:2 65:1 66:3 9C:1 A8:1 A9:3 51:1 52:2 56:1 59:4 5B:1 5F:1 60:1 63:1 64:4 69:1 6B:1 88:1 7A:1 B0:2 AF:6",
+        "   not compared: stack $01E7-$01FF (deepest SP measured, not assumed) | C3/0002 workspace $0308-$0316, differed in 20 case(s) -- ct_lz_decompress is a rewrite, graded on its OUTPUT (the whole $7F:8000-$FFFF heap + the $0306/$0307 size report), not on the ROM's scratch",
+        "   poison audit: 277 ungraded oracle writes (an address written WITHOUT changing value, so a port that skipped it would pass) -- 00:16 92:1 96:4 82:7 80:3 57:3 5C:3 62:3 6A:3 68:3 6C:3 6D:3 03:6 83:147 4E:3 A1:1 9E:1 9F:1 98:1 99:1 8F:1 94:1 95:1 B5:1 B6:1 E4:1 FF:20 19:2 65:1 66:3 9C:1 A9:3 51:1 52:2 56:1 59:4 5B:1 5F:1 60:1 63:1 64:4 69:1 6B:1 88:1 7A:1 B0:2 AF:6",
         "   op 0x80 family arms reached: not-in-party=96 slot0:leader=96 slot1:follow=96 slot1:default=96 slot2:follow=48 slot2:default=48 | id>6 no-store=160",
         "   op 0x04 arms reached: fresh:$1C01 busy->park=10 fresh:state bit7->skip=10 fresh:prio refused->park=6 fresh:ISSUE->park=4 poll:target gone->done=10 poll:still running->park=10 poll:COMPLETE->done=10",
         "   differing addresses:  (0 distinct)",
-        "   transient audit: 396 addresses whose value did NOT survive the handler (written, then overwritten -- invisible to a final-state compare, so the port could write anything) -- 00:2 8B:1 92:5 96:7 12:1 16:1 82:5 80:3 57:2 5C:2 62:2 6A:2 68:2 6C:2 6D:2 F1:1 D9:4 DA:2 2E:1 E0:1 29:1 83:10 CA:2 C7:2 CD:3 D2:10 CF:10 D0:13 D1:10 D3:20 D4:22 D7:10 DD:1 DE:1 F8:12 F9:10 FA:10 E8:1 EA:1 EB:3 EC:1 FE:4 81:1 2C:1 8C:1 13:2 14:1 15:2 21:1 97:13 A1:10 9D:4 9E:13 9F:13 98:8 99:14 8F:12 94:14 95:14 B5:14 B6:14 E4:7 9C:4 A8:6 A9:4 6F:1 88:2 7A:7 B0:4 AF:4"
+        "   transient audit: 399 addresses whose value did NOT survive the handler (written, then overwritten -- invisible to a final-state compare, so the port could write anything) -- 00:2 8B:1 92:5 96:7 12:1 16:1 82:5 80:3 57:2 5C:2 62:2 6A:2 68:2 6C:2 6D:2 F1:1 D9:4 DA:2 2E:1 E0:1 29:1 83:10 CA:2 C7:2 CD:3 D2:10 CF:10 D0:13 D1:10 D3:20 D4:22 D7:10 DD:1 DE:1 F8:12 F9:10 FA:10 E8:1 EA:1 EB:3 EC:1 FE:4 81:1 2C:1 8C:1 13:2 14:1 15:2 21:1 97:13 A1:10 9D:4 9E:13 9F:13 98:8 99:14 8F:12 94:14 95:14 B5:14 B6:14 E4:7 FF:3 9C:4 A8:6 A9:4 6F:1 88:2 7A:7 B0:4 AF:4"
       ],
       "pin": [
         "^sweepops: ",
@@ -14637,6 +14637,30 @@
           "find": "    if (st <= 2) r[FV_OBJ_STEP_TICKET + idx] = 1;                         // 3040 / 3030 / 3020 LDA #01 / STA $1A01,X",
           "replace": "    if (st == 0) r[FV_OBJ_STEP_TICKET + idx] = 1;   /* MUT: only the lead's arm sets the ticket */",
           "why": "all three arms 3040 / 3030 / 3020 set $1A01,X = 1 before their JSR"
+        },
+        {
+          "file": "src/move.c",
+          "find": "    (void)ctVmC2Gate(r, rom, romLen, 8, spill, (sc - 0x90) * 2, NULL);",
+          "replace": "    (void)ctVmC2Gate(r, rom, romLen, 8, spill, sc, NULL);   /* MUT: X as the sub, not 4008's table index */",
+          "why": "C0/3E7C loads no X: the gate's 8C46 STX $C9 stores 4008's TAX of (9F - 90) * 2 = $1E"
+        },
+        {
+          "file": "src/move.c",
+          "find": "    case 8:  a = 0xFF; break;",
+          "replace": "    case 8:  a = 0x00; break;   /* MUT: leaf 8 returns 0 */",
+          "why": "C2/8D63 LDA #FF: the gate's 8C4D STA $C1 stores FF"
+        },
+        {
+          "file": "src/move.c",
+          "find": "  r[FV_SCREEN_MODE_SUB] = (uint8_t)sc;                  // 3FB5 STA $DF -- before the CMP",
+          "replace": "  (void)sc;   /* MUT: no $01DF store */",
+          "why": "C0/3FB5 STA $DF runs on every sub, before the CMP #90"
+        },
+        {
+          "file": "src/move.c",
+          "find": "    int spill = (ip + 2) & 0xFFFF;\n    r[FV_SCRIPT_IP_SPILL] = (uint8_t)spill;",
+          "replace": "    int spill = (ip + 1) & 0xFFFF;   /* MUT: one INY */\n    r[FV_SCRIPT_IP_SPILL] = (uint8_t)spill;",
+          "why": "C0/3E7C INY / INY: $01C7, $04C0 and the returned IP are ip + 2"
         }
       ]
     },
