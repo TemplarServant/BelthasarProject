@@ -421,5 +421,8 @@ register and WRAM init ported and checked against the oracle (`M1`).
 
 ## Decisions waiting for the owner
 
-None at present. The last two were settled: the suite's attract vehicle (2026-10-21) and the replacement of the
-vendored SPC700 (2026-10-18), both above.
+- **Decoupling the engine from the SNES** (2026-12-15): when (before or after 1.0), how far (P2, P4 or P6), the UI in
+  the frame, and the frame's module order. The proposal and its four questions: [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md).
+
+The last two settled before it: the suite's attract vehicle (2026-10-21) and the replacement of the vendored SPC700
+(2026-10-18), both above.
