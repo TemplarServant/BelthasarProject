@@ -241,6 +241,8 @@ extern const uint8_t* gEnemyRecTab; extern int gEnemyRecLen;   // the enemy reco
 int vmSlotTarget(Mem* m, int op, int n);    // the party-slot indirection (ctVmPartySlotTarget)
 extern int gMvaCalls, gMvaGated, gSolidHit; // (ct_vm_mover.c) the solid test's liveness
 extern uint8_t gUnplMover[64];              // (ct_vm_mover.c) a mover no script placed
+void ctTileCopyQueue(CtScene* sc, int sl, int st, int el, int eb, int dl, int dt, int flags);   // op E4/E5's copy queue
+extern int gObjSlotCalls;                   // (ct_vm_frame.c) obj0 slot-1 runner calls
 #define CTW_IPOFF(sc) ((sc)->header)                // body addr  <-> raw $1180 IP (opcode at $7F2001+IP)
 
 #endif
