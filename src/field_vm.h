@@ -30,6 +30,38 @@ int  CtBattleBootSheetFrame(const struct CtBattleHost* h);   // the frame CC/E1B
 enum {
   FV_SPRITE_HEAP_CURSOR = 0x0171,   // 16-bit: the $7F sprite heap's next free byte; C0/58D7 LDX #8000 / STX $71 under
                                     // D = $0100 (C0/58AA PLD), read by the loaders (C0/456C LDA $71)
+  // The party (C0/42B3 and siblings store the three slots' object indices, X = object * 2; bit 7 = empty).
+  FV_PARTY_LEAD         = 0x0197,   // $97: the lead's object index
+  FV_PARTY_MEMBER2      = 0x0199,   // $99: the second member's (C0/A26B's LDY $99)
+  FV_PARTY_MEMBER3      = 0x019B,   // $9B: the third member's (C0/A2CE's LDY $9B)
+  // The party's velocity ring (party_follower_ring.md sec. 2): 128 entries, the head pushed by C0/9E3F, a cursor per member.
+  FV_RING_HEAD          = 0x01AB,   // $AB: the lead's last entry; $AC / $AD (+1 / +2) the members' cursors
+  FV_LEAD_VEL_X         = 0x1D32,   // the lead's velocity this frame (C0/881E), X then Y at +1
+  FV_LEAD_PREADJ_X      = 0x1D2C,   // the lead's pre-adjust pair (C0/881E), X then Y at +1
+  FV_LEAD_SHAPE         = 0x1D34,   // the lead's step shape (bit 2: the stair walk)
+  // ...its rows in the $7F plane, as offsets into the field's 128 KB image ($7F:xxxx = 0x10000 + xxxx), indexed by entry.
+  FV_RING_VEL_X         = 0x10C00,  // $7F0C00: the velocity, X (Y at FV_RING_VEL_Y)
+  FV_RING_VEL_Y         = 0x10C80,
+  FV_RING_PREADJ_X      = 0x10D00,  // $7F0D00 / 0D80: the pre-adjust pair
+  FV_RING_PREADJ_Y      = 0x10D80,
+  FV_RING_PRIO          = 0x10E00,  // $7F0E00 / 0E80: the priority pair ($0C00 / $0C01)
+  FV_RING_PRIO2         = 0x10E80,
+  FV_RING_SHAPE         = 0x10F00,  // $7F0F00: the step shape
+  // Per-object arrays, indexed by the object * 2.
+  FV_OBJ_PRIO           = 0x0C00,   // the priority pair, +1 the second byte
+  FV_OBJ_STATE          = 0x1100,   // the move state: 0 lead, 1 / 2 followers, 3+ scripted, bit 7 not in the party
+  FV_OBJ_FACING         = 0x1600,
+  FV_OBJ_ANIM_TIMER     = 0x1601,
+  FV_OBJ_ANIM_MODE      = 0x1680,
+  FV_OBJ_ANIM_PHASE     = 0x1681,
+  FV_OBJ_VEL_X          = 0x1900,   // the velocity C0/A810's integrate adds (12.4); Y at FV_OBJ_VEL_Y
+  FV_OBJ_VEL_Y          = 0x1980,
+  FV_OBJ_STEP_TICKET    = 0x1A01,   // C0/3040 / 3030 / 3020 arm it; C0/AB06 tests it
+  FV_CAMERA_ALIGN_BUSY  = 0x0138,   // $38: non-zero while the camera aligns for a tile copy (C0/3002's early-out)
+  FV_SCRIPT_IP_SPILL    = 0x01C7,   // $C7: an op's own IP, 16-bit (C0/3009 STY $C7)
+  FV_TOUCH_LATCH        = 0x01EB,   // $EB: C0/881E's touch verdict, bit 7 = no hit
+  FV_ANIM_RUN           = 0x01E5,   // $E5: the run flag the anim arms clear (9E84 / 9ED1 / 9F20 / 9F6F STZ $E5)
+  FV_ANIM_SHIFT         = 0x01DB,   // $DB: the anim index's X half (9F0A / 9FA3 STA $DB)
 };
 
 #endif
