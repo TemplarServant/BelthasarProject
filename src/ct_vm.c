@@ -1069,52 +1069,29 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
               r8(sc->mem, 0x7F0A00 + (uint32_t)obj * 2), dec,
               r8(sc->mem, 0x7E0129) != 0 ? "PARK (box up)"
               : (r8(sc->mem, 0x7F0A00 + (uint32_t)obj * 2) == 0 ? "REQUEST" : "COMPLETE (advance)")); }
-    if (r8(sc->mem, 0x7E0129) != 0) return 1;                   // the dialogue op parks while the box machine is up
-    // ...then C0/3580 `LDX $6D / LDA $7F0A00,X / BNE ->35A7`: the object's own latch (a WRAM byte, so a seeded
-    // state keeps it) decides between the request (latch clear: set it, post the box, park) and the completion
-    // (latch set: clear it, advance).
-    if (r8(sc->mem, 0x7F0A00 + (uint32_t)obj * 2) == 0) {
-                  sc->textbox = 1; sc->tbIndex = B[addr + 1]; sc->tbTableAtShow = sc->tbTable;
-                  sc->tbChoice = (op == 0xC0 || op == 0xC3 || op == 0xC4); sc->tbObj = obj;
-                  // The decision ops (0xC0/0xC3/0xC4, len 3) carry the option-line config in operand2; the
-                  // renderer needs it to place the cursor (option and continuation lines are both indented).
-                  sc->tbOpt = sc->tbChoice ? B[addr + 2] : -1;
-                  // ...and their request writes the cursor machine's three bytes, C0/3683-3697: $0165 = the last option
-                  // line (operand2 & 3), $0164 = the first ((operand2 >> 2) & 3), $0162 = 1 (a decision is up, cursor not
-                  // yet armed; C0/1927, C0/201C). disasm/notes/textbox.md.
-                  if (sc->tbChoice) {
-                    w8(sc->mem, 0x7E0165, B[addr + 2] & 3);            // 3689-368B
-                    w8(sc->mem, 0x7E0164, (B[addr + 2] >> 2) & 3);     // 368D-3693
-                    w8(sc->mem, 0x7E0162, 1);                          // 3695-3697
-                  }
-                  sc->tbOp = op; s->tb = 1;
-                  w8(sc->mem, 0x7E0129, 1);        // C0/3626 LDA #01 / STA $29: the box is up
-                  // ...and the rest of the request, C0/3586-35A2 (op 0xBB; the five siblings differ only in
-                  // the $30 immediate): `$7F0A00,X := 1 / $2A := string / $2E := $6D (the speaker) / STZ $32 /
-                  // $29 := 1 / $30 := 0 (auto) | 1 (top, C1/C3) | 2 (bottom, C2/C4) / LDA #20 / TRB $54`. The box
-                  // machine (tbMachineTick) reads $2E and $30 at its state 5 to place the window.
-                  w8(sc->mem, 0x7F0A00 + obj * 2, 1);
-                  w8(sc->mem, 0x7E012A, B[addr + 1]);
-                  w8(sc->mem, 0x7E012E, (uint8_t)(obj * 2));
-                  w8(sc->mem, 0x7E0132, 0);
-                  w8(sc->mem, 0x7E0130, (op == 0xC1 || op == 0xC3) ? 1 : (op == 0xC2 || op == 0xC4) ? 2 : 0);
-                  w8(sc->mem, 0x7E0154, (uint8_t)(r8(sc->mem, 0x7E0154) & ~0x20));
-                  return 1; }
-    // C0/3606 `LDA $29 / BNE -> CLC / RTS`: park while the box machine is busy, and take C0/3635's
-    // advance arm only once it has cleared $0129 (at the end of the close ramp).
-    if (r8(sc->mem, 0x7E0129) != 0) return 1;                   // C0/3606: park while the box machine is busy
-    // C0/365D-3669, the decision completion arm, and the 0xC3/0xC4 twins C0/36C6-36D2 and C0/36FA-3706, are all
-    // `LDA #00 / STA $7F0A00,X / LDA $66 / STA $7F0A80,X / STZ $62`. The result is $0166, the line the cursor was
-    // confirmed on (written by the cursor arm C0/1AFE), and the arm clears $0162, releasing the input frame.
-    if (op == 0xC0 || op == 0xC3 || op == 0xC4) {
-      uint8_t res = (uint8_t)r8(sc->mem, 0x7E0166);              // 3663 LDA $66
-      w8(sc->mem, 0x7F0A80 + (uint32_t)obj * 2, res);            // 3665 STA $7F0A80,X
-      if (obj >= 0 && obj < sc->nobj) sc->actors[obj].result = res;   // op 0x1A's C mirror
-      w8(sc->mem, 0x7E0162, 0);                                  // 3669 STZ $62
-      sc->tbPendChoice = -1;
+    // The body is move.c's CtVmTextFamily (C0/3570, C0/35B5, C0/35FC, C0/3643, C0/36AA, C0/36DD), shared with the graded
+    // runner. What the body did decides the host's mirror: a request issued ($0129 was clear and the op parked: the only
+    // arm that parks with $0129 clear is the issue, which sets it) puts the box's string and the decision's option lines in the C fields the renderer reads; a completion (carry set,
+    // the IP advanced) takes them down and copies a decision's result ($7F0A80,X) to op 0x1A's C mirror.
+    int X = obj * 2;
+    uint8_t box0 = r8(sc->mem, 0x7E0129);
+    CtHRet th; CtVmTextFamily(sc->mem->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, X, &th);
+    if (!th.ok) return 1;                         // $012D == 0: the ROM's fatal hang C0/2E1E; the object never advances
+    if (th.carry) {                               // the completion arm
+      if (op == 0xC0 || op == 0xC3 || op == 0xC4) {
+        if (obj >= 0 && obj < sc->nobj) sc->actors[obj].result = r8(sc->mem, 0x7F0A80 + (uint32_t)X);
+        sc->tbPendChoice = -1;
+      }
+      sc->textbox = 0; s->tb = 0; s->addr = th.ip - sc->header; return 0;
     }
-    w8(sc->mem, 0x7F0A00 + obj * 2, 0);           // C0/3635 LDA #00 / STA $7F0A00,X
-    sc->textbox = 0; s->tb = 0; s->addr = nxt; return 0;
+    if (box0 == 0) {                              // the request arm (C0/3586, C0/3674)
+      sc->textbox = 1; sc->tbIndex = B[addr + 1]; sc->tbTableAtShow = sc->tbTable;
+      sc->tbChoice = (op == 0xC0 || op == 0xC3 || op == 0xC4); sc->tbObj = obj;
+      // The decision ops (len 3) carry the option-line config in operand2; the renderer places the cursor from it.
+      sc->tbOpt = sc->tbChoice ? B[addr + 2] : -1;
+      sc->tbOp = op; s->tb = 1;
+    }
+    return 1;                                     // parked: a request issued, or the box machine still busy
   }
   if (op == 0xFF) {                                  // screen/effect sub-commands (ROM C0/3FAF jumptable).
     // The operand splits the opcode at $90 (C0/3FB7 `CMP #90 / BCS ->4000`). The < $90 half leaves the field engine: it
