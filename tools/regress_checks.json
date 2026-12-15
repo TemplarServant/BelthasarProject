@@ -21789,19 +21789,19 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  if (stage == 0) mEquipCandRows(h, fb, cand, cnt, n, -1, 0, CT_MENU_EQ_LIST_RISE, 0);",
           "replace": "  if (stage == 0) mEquipCandRows(h, fb, cand, cnt, n, -1, 0, 0, 0); /* MUT: no 32px drop */",
           "why": "The gear panel's list sits 32 px BELOW the candidate list's ($FF:BEA4's 4-tile-row block copy; $0D93 0x62 vs 0x42). Dropping the offset draws the rows at 76/88/100 -- inside the slot-type box, which is exactly the defect this check pins."
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  if (stage == 0) mEquipCandRows(h, fb, cand, cnt, n, -1, 0, CT_MENU_EQ_LIST_RISE, 0);",
           "replace": "  (void)cand; (void)cnt; (void)n; /* MUT: gear panel draws no list */",
           "why": "C2/9C61 is `JSR C2/8953 / JSR C2/A569` -- the ROM BUILDS and DRAWS the list while the cursor is still on the gear rows. Not drawing it loses rows 108/120/132."
         }
       ],
-      "notes": "THE GEAR PANEL (ROM substate 2, C2/9C70) ALREADY SHOWS THE CANDIDATE LIST, 32 px lower than the candidate-list substate does. Both numbers are the ORACLE's own render: `ct.exe --peek saves/eq_spare.state --btnscript \"0:20,200:2,0:60,100:2,0:40,100:2,0:60\"` profiles to rules 19,24,82,85,86,132,...,205,208 and list rows 108/120/132 with the slot-type label at 80 (disasm/notes/menu2_equip_change.md F.3). `rules` scans x118..132, a column no list name or count reaches, so it is data-independent: the LV3 eq_spare oracle, this LV1 CT_EQUIPDEMO fixture and the user's 600 A.D. capture all profile identically. y82-86 is the gear-row hand, y184-198 the EXP/NEXT rows the full-height right box still shows.",
+      "notes": "THE GEAR PANEL (ROM substate 2, C2/9C70) ALREADY SHOWS THE CANDIDATE LIST, 32 px lower than the candidate-list substate does. Both numbers are the ORACLE's own render: `ct.exe --peek saves/eq_spare.state --btnscript \"0:20,200:2,0:60,100:2,0:40,100:2,0:60\"` profiles to rules 19,24,82,85,86,132,...,205,208 and list rows 108/120/132 with the slot-type label at 80 (disasm/notes/menu2_equip_change.md F.3). `rules` scans x118..132, a column no list name or count reaches, so it is data-independent: the LV3 eq_spare oracle, this LV1 CT_EQUIPDEMO fixture and the user's 600 A.D. capture all profile identically. y82-86 is the gear-row hand, y184-198 the EXP/NEXT rows the full-height right box still shows. ==== MUTATIONS [0], [1] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit.",
       "env": {
         "SDL_VIDEODRIVER": "dummy",
         "SDL_AUDIODRIVER": "dummy",
@@ -21845,19 +21845,19 @@
           "why": "Substate 3 lays a DIFFERENT BG2 map ($FF:BEA4 copies (col2,row12) 12x14 -> (col2,row8); $FF:BEEC restores the description bar) -- the port draws it as the climb's last pass (s = 32) over the gear chrome. Drawn at s = 0 it is the gear chrome reused: the slot-type box back, the y176 description bar lost and EXP/NEXT un-masked -- the original defect."
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  mClipBot = CT_MENU_EQ_LIST_DETAIL_BOT;",
           "replace": "  mClipBot = MH; /* MUT: right box not shortened */",
           "why": "The ROM leaves \"EXP\"/\"NEXT\" in the BG1 buffer ($7E:0345E/$7E:0349E in BOTH oracle WRAMs) and lets the shortened substate-3 window mask them. Without the clip they draw at y184/192 and reappear in `rules`."
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  } else mEquipCandRows(h, fb, cand, cnt, n, cell, scroll, 0, hand);",
           "replace": "  } else mEquipCandRows(h, fb, cand, cnt, n, cell, scroll, CT_MENU_EQ_LIST_RISE, hand); /* MUT: rows not risen */",
           "why": "In substate 3 the rows are at the list box's own y76+row*12 (the user capture and both oracle renders); risen by 32 they fall out of the box."
         }
       ],
-      "notes": "THE CANDIDATE LIST (ROM substate 3, C2/9CA5) HAS ITS OWN WINDOW: the item-list box climbs 4 tile rows (32 px) over the swallowed slot-type box, the description bar comes back from the off-screen row-32 backup, and the right box shortens so EXP/NEXT are masked. Pinned against the ORACLE's own render (`... --btnscript \"...,100:2,0:60\"`, one more A than the gear-panel check) AND against the user's 600 A.D. capture divergence_equip.state, which profiles to the same rules/rows. Derivation + measurements: disasm/notes/menu2_equip_change.md F. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_menu.c; its find is there verbatim, the same edit.",
+      "notes": "THE CANDIDATE LIST (ROM substate 3, C2/9CA5) HAS ITS OWN WINDOW: the item-list box climbs 4 tile rows (32 px) over the swallowed slot-type box, the description bar comes back from the off-screen row-32 backup, and the right box shortens so EXP/NEXT are masked. Pinned against the ORACLE's own render (`... --btnscript \"...,100:2,0:60\"`, one more A than the gear-panel check) AND against the user's 600 A.D. capture divergence_equip.state, which profiles to the same rules/rows. Derivation + measurements: disasm/notes/menu2_equip_change.md F. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_menu.c; its find is there verbatim, the same edit. ==== MUTATIONS [1], [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit.",
       "env": {
         "SDL_VIDEODRIVER": "dummy",
         "SDL_AUDIODRIVER": "dummy",
@@ -23295,7 +23295,7 @@
       "tier": "full",
       "timeout_s": 900,
       "note_pass": "the Equip screen's candidate list climbs, settles, previews and comes back down on the cartridge's frames, the preview in the cartridge's colours",
-      "notes": "USER REPORT 2026-09-24 (translated from Portuguese): 'when opening to equip weapons, the box does not rise with the canonical animation'. The port snapped the list box into place. The ROM: A on a gear row -> C2/A41A -> C2/A4AF, eight passes one frame apart, each +4 on the two offset-per-tile tables it lays ($5CC2 = the left column, $5D42 = 27 columns) -- the [slot label][list] column climbs 32 px in under the picked member's box and the description bar climbs behind it; the loop's exit draws the list and the hand (C2/A463), and the band table is re-pointed so the bar gets a 32-line ramp of its own (measured on the oracle's HDMA registers). The way back (B, or after a commit) is C2/A64D's one yield (the list's hand gone, the gear hand back) and C2/A697's eight passes down, the gear panel's list redrawn (C2/A45D) the frame after. And the LIVE PREVIEW the port never had (C2/A5C3 / C2/A5E7): the candidate patched into a copy of the sheet, recomputed, and each of Atk/Def/Power/Speed/Evade/Magic/Stamina/Hit/M.Def drawn with its NEW value in palette 2 (raised) or 7 (lowered), from the frame after the list appears; the commit frame still shows the list before it. Graded every frame f138-f330 of one drive (party3_field + a poked Iron Blade: climb, back, climb, commit, climb over the now-lower Wood Sword, back): the window rules' rows, the bar's pixels and the Attack digits' pixels, all 0 against the logical oracle. The screen's static art (marble colour conversion, portraits, icons, hand) still differs and is graded nowhere. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [5] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
+      "notes": "USER REPORT 2026-09-24 (translated from Portuguese): 'when opening to equip weapons, the box does not rise with the canonical animation'. The port snapped the list box into place. The ROM: A on a gear row -> C2/A41A -> C2/A4AF, eight passes one frame apart, each +4 on the two offset-per-tile tables it lays ($5CC2 = the left column, $5D42 = 27 columns) -- the [slot label][list] column climbs 32 px in under the picked member's box and the description bar climbs behind it; the loop's exit draws the list and the hand (C2/A463), and the band table is re-pointed so the bar gets a 32-line ramp of its own (measured on the oracle's HDMA registers). The way back (B, or after a commit) is C2/A64D's one yield (the list's hand gone, the gear hand back) and C2/A697's eight passes down, the gear panel's list redrawn (C2/A45D) the frame after. And the LIVE PREVIEW the port never had (C2/A5C3 / C2/A5E7): the candidate patched into a copy of the sheet, recomputed, and each of Atk/Def/Power/Speed/Evade/Magic/Stamina/Hit/M.Def drawn with its NEW value in palette 2 (raised) or 7 (lowered), from the frame after the list appears; the commit frame still shows the list before it. Graded every frame f138-f330 of one drive (party3_field + a poked Iron Blade: climb, back, climb, commit, climb over the now-lower Wood Sword, back): the window rules' rows, the bar's pixels and the Attack digits' pixels, all 0 against the logical oracle. The screen's static art (marble colour conversion, portraits, icons, hand) still differs and is graded nowhere. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [5] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [3] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit.",
       "mutations": [
         {
           "file": "src/field.c",
@@ -23316,7 +23316,7 @@
           "why": "the settled bar is dark (the climb's ramp) where the cartridge's is light"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  else if (prev && cell >= 0 && cell < n) mEqPrevSet(h, charId, gearSlot, cand[cell]);   // C2/A5C3 (the cursor is live)",
           "replace": "  else (void)prev;   // MUT: no live preview",
           "why": "the Attack stays 11 in white under the Iron Blade"
@@ -37469,7 +37469,7 @@
       "note_pass": "the X menu from the open to the Item screen, every frame against the logical oracle: the ribbon, the member select, the Equip gear panel's entry slide (C2/A71E), the gear select, the list's refusal and the way back (C2/A85C) for the lead",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  mChromeRowsTM(fb, ctMenuChromeEquipTM, 8, 25, 2, 13, topA - 64, -1, topA, topA + b26);",
           "replace": "  mChromeRowsTM(fb, ctMenuChromeEquipTM, 8, 25, 2, 13, topA - 63, -1, topA, topA + b26);   // MUT",
           "why": "the new column's band shows map line 319 at its top instead of 320 (row 40): the offset-per-tile arithmetic one line off"
@@ -37487,13 +37487,13 @@
           "why": "C2/A71E's setup frame (the A frame) drawn as the built panel instead of the member select with its hand"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  mRomTiles4(fb, h, FF + 32L * (tile - 1), 6, 6, 120, 24, FF + pp);",
           "replace": "  mRomTiles4(fb, h, FF + 32L * (tile - 1), 6, 6, 120, 24, FF + pp + 32);   // MUT",
           "why": "the portrait takes the next character's palette (FF:CE78 misread)"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drives the same buttons on both sides (the oracle LOGICAL, CT_ORACLE_LOGICAL=1; port frame P = thumbnail P+2, the port's press one frame after the oracle's -- memory ct-frame-alignment-p2) and compares a 128x112 thumbnail of every frame. The window ends before the Item screen (its scrollbar blink phase is a separate item). disasm/notes/menu2_equip_change.md section 6: the entry and the exit are BG mode 2's offset-per-tile, C2/A7B7 / C2/A970 stepping BG3 rows 59/61 and rewriting the channel-6 BG3-V table every frame."
+      "notes": "tools/menu_audit_cmp.py drives the same buttons on both sides (the oracle LOGICAL, CT_ORACLE_LOGICAL=1; port frame P = thumbnail P+2, the port's press one frame after the oracle's -- memory ct-frame-alignment-p2) and compares a 128x112 thumbnail of every frame. The window ends before the Item screen (its scrollbar blink phase is a separate item). disasm/notes/menu2_equip_change.md section 6: the entry and the exit are BG mode 2's offset-per-tile, C2/A7B7 / C2/A970 stepping BG3 rows 59/61 and rewriting the channel-6 BG3-V table every frame. ==== MUTATIONS [0], [3] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
       "name": "menu-equip-push-member2-vs-oracle",
@@ -37520,19 +37520,19 @@
       "note_pass": "Lucca's gear panel: the entry pushes the party column up one box after 16 steps ($0D25 = (3 - $0412) * 8), the exit brings it back in the first 8; her portrait and Fire plaque are the ROM's; back on the ribbon, the command box keeps its palette over the selected member's rows",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  int d = k > push ? 6 * (k - push) : 0;                // $5D42 - 0x61FF",
           "replace": "  int d = 0;   // MUT: the party column never moves",
           "why": "the entry without $0DAB: the picked member's box stays where it was and the new column rises over it"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  int d = selSlot ? 48 * selSlot - 6 * (j < push ? j : push) : 0;   // ($5D42 & 0x1FF) + 1",
           "replace": "  int d = 0;   // MUT",
           "why": "the exit without C2/A85C's $5D42 = 48 * $0412 - 1: the party column shows from the top at once"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  int x = CtRomByte(h->rom, 0x400000L, (long)(0x2A2C6 + id));",
           "replace": "  int x = 0;   // MUT: everyone is Lightning",
           "why": "C2:A2C6 ignored: Lucca's Fire plaque becomes Crono's Lightning"
@@ -37544,7 +37544,7 @@
           "why": "$FF:BD2E's box copy after C2/9E76 lost: the box cells in the selected member's rows turn orange"
         }
       ],
-      "notes": "the equip1 drive of tools/menu_audit_cmp.py: X, A (Equip), Down (Lucca), A, B, B, B. ==== MUTATION [2] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (menu.c:2545, mDetailArt: x = C2:A2C6[id] (the element plaque) now read through CtRomByte)."
+      "notes": "the equip1 drive of tools/menu_audit_cmp.py: X, A (Equip), Down (Lucca), A, B, B, B. ==== MUTATION [2] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (menu.c:2545, mDetailArt: x = C2:A2C6[id] (the element plaque) now read through CtRomByte). ==== MUTATIONS [0], [1], [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
       "name": "menu-equip-push-member3-vs-oracle",
@@ -37571,13 +37571,13 @@
       "note_pass": "Frog's gear panel: the party column pushed two boxes (8 steps in, 16 steps of $0DAB = 6) and back; his portrait and Water plaque from the ROM (flat palette 6 -- the old 'gradient graphic' capture note was wrong); back on the ribbon, the command box keeps its palette over the selected member's rows",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  int push = (3 - selSlot) * 8;                         // $0D25",
           "replace": "  int push = 16;   // MUT: every member pushes like the second",
           "why": "$0D25 fixed: the third member's column starts moving eight steps late"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  long ep = CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE92 + x)) | (CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE93 + x)) << 8);",
           "replace": "  long ep = CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE92)) | (CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE93)) << 8);   // MUT",
           "why": "every plaque takes the Lightning palette"
@@ -37589,7 +37589,7 @@
           "why": "$FF:BD2E's box copy after C2/9E76 lost: the box cells in the selected member's rows turn orange"
         }
       ],
-      "notes": "the equip2 drive of tools/menu_audit_cmp.py: X, A (Equip), Down, Down (Frog), A, B, B, B. ==== MUTATION [1] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
+      "notes": "the equip2 drive of tools/menu_audit_cmp.py: X, A (Equip), Down, Down (Frog), A, B, B, B. ==== MUTATION [1] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATIONS [0], [1] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
       "name": "menu-item-tour-vs-oracle",
@@ -38081,19 +38081,19 @@
       "note_pass": "an Equip change with a candidate to put on, every frame against the logical oracle: the gear panel's list shows with the dims (its BG3 layer on from C2/9ECD's $0D13 = 4D, not on C2/9C5E's frame), the slot label climbs and sinks cut line by line at 64, the list hand sits at its nav record ($FF:B732), C2/A64D's frame keeps the rows C2/A569 drew before the commit; and the sheet and the bag after it",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  if (stage == 0) mEquipCandRows(h, fb, cand, cnt, n, -1, 0, CT_MENU_EQ_LIST_RISE, 0);",
           "replace": "  if (stage != 1) mEquipCandRows(h, fb, cand, cnt, n, -1, 0, CT_MENU_EQ_LIST_RISE, 0);   // MUT",
           "why": "the list drawn on C2/9C5E's frame, while its BG3 layer is still off (the port's old picture, f116)"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "                               mHandCursor(h, fb, CtRomByte(rom, 0x400000L, (long)(r)), CtRomByte(rom, 0x400000L, (long)(r + 1)) + yOff); } }",
           "replace": "                               (void)r; mHandCursor(h, fb, 8, CT_MENU_EQ_LIST_Y + yOff + row * 12); } }   // MUT",
           "why": "the list hand placed from the text's origin, a line below its nav record"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  mSlideTxtClear(); mSlotLabel(h, mSlideTxt, slot, 80); mSlideTxtBlit(fb, s, 64, CT_MENU_EQUIP_MARBLE_Y);",
           "replace": "  mClipTop = 64; mSlotLabel(h, fb, slot, 80 - s); mClipTop = 0;   // MUT",
           "why": "the label clipped by whole text rows: gone a frame early in the climb, back a frame late in the descent"
@@ -38105,7 +38105,7 @@
           "why": "C2/A64D's frame drawing the committed bag's list: the new rows a frame before C2/A45D writes them"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py's equiplist drive: an Iron Blade poked into the bag (slot 3); X, A (Equip), A (Crono), Down, Up, A (the Weapon list), Down, A (commit), B, B, B. MEASURED on the logical oracle: C2/A569 writes the rows and C2/9C67 queues FC1B on the frame after C2/A321's build, the NMI uploads them, but $0D13 = 45 keeps HDMA channel 3 off -- TM 13 -- until C2/9ECD's 4D (C2/9EE6) the frame after (--hdma: TM 17 on lines 73-200); the list hand's OAM is (8, 75) = record 4 of $FF:B731 (length byte 48, then [x, y, up, down, left, right]). Crono ends with the Iron Blade ($2629 = 02), the Wood Sword in bag slot 1. ==== MUTATION [1] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (menu.c:2719, the equip list hand at its nav record $FF:B732 (cells 4-11) through CtRomByte; the mutation places it from the text origin again)."
+      "notes": "tools/menu_audit_cmp.py's equiplist drive: an Iron Blade poked into the bag (slot 3); X, A (Equip), A (Crono), Down, Up, A (the Weapon list), Down, A (commit), B, B, B. MEASURED on the logical oracle: C2/A569 writes the rows and C2/9C67 queues FC1B on the frame after C2/A321's build, the NMI uploads them, but $0D13 = 45 keeps HDMA channel 3 off -- TM 13 -- until C2/9ECD's 4D (C2/9EE6) the frame after (--hdma: TM 17 on lines 73-200); the list hand's OAM is (8, 75) = record 4 of $FF:B731 (length byte 48, then [x, y, up, down, left, right]). Crono ends with the Iron Blade ($2629 = 02), the Wood Sword in bag slot 1. ==== MUTATION [1] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (menu.c:2719, the equip list hand at its nav record $FF:B732 (cells 4-11) through CtRomByte; the mutation places it from the text origin again). ==== MUTATIONS [0], [1], [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
       "name": "menu-window-colour-field-textbox-vs-oracle",
@@ -38751,13 +38751,13 @@
       "note_pass": "the Equip candidate list's preview of a Gold Earring: string 09's new max HP ($9B25, 144) over the panel's in C2/A61F's $0D57 colour (raised: cyan), and the bottom bar's description typed by C2/F2F3's string task one character a frame in the VWF, as the Item screen's",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "    p.hpMax = nw;",
           "replace": "    (void)nw;   // MUT",
           "why": "the preview's max HP not drawn: the panel keeps 96"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "    mPanelHpMaxDim = (nw == od) ? 0 : (nw > od) ? 5 : 2;",
           "replace": "    mPanelHpMaxDim = 0;   // MUT",
           "why": "the preview's max HP in white, not C2/A61F's $0D57 colour"
@@ -38784,13 +38784,13 @@
           "why": "the string task not stepped on the Equip screen: the description never types"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "      if (h->vwfDraw) h->vwfDraw(fb, d, 24, 188, ctLoaderVwfTone);",
           "replace": "      if (0) ;   // MUT",
           "why": "the bar in the 8x8 font (the port's old line), not C2/FA49's VWF"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py's hpprev drive on party3_field: a Gold Earring in bag slot 3; X, A (Equip), A (Crono), Down x3 (the accessory row), A (the list: the earring previewed), B x4. MEASURED on the logical oracle: $0D57 = 08 and $9B25 = 0090 with $9ACF = 0060 (C2/A61F: `LDX $9B25 / CPX $9ACF`), the panel reading 25/144 with 144 in (0,255,255); \"Max HP up by 50%\" typed from f208 on lines 188-199. String 09 (FF:C5FD) is the preview: Attack $9B23, Defense $9B24, `goto 0114 / PAL $0D57 / NUM $9B25 f22` (the panel's max-HP cell), then the seven stats with code 0C."
+      "notes": "tools/menu_audit_cmp.py's hpprev drive on party3_field: a Gold Earring in bag slot 3; X, A (Equip), A (Crono), Down x3 (the accessory row), A (the list: the earring previewed), B x4. MEASURED on the logical oracle: $0D57 = 08 and $9B25 = 0090 with $9ACF = 0060 (C2/A61F: `LDX $9B25 / CPX $9ACF`), the panel reading 25/144 with 144 in (0,255,255); \"Max HP up by 50%\" typed from f208 on lines 188-199. String 09 (FF:C5FD) is the preview: Attack $9B23, Defense $9B24, `goto 0114 / PAL $0D57 / NUM $9B25 f22` (the panel's max-HP cell), then the seven stats with code 0C. ==== MUTATIONS [0], [1], [4] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
       "name": "menu-tech-mp-used-short-in-red-vs-oracle",
@@ -39410,7 +39410,7 @@
           "why": "4 px a step instead of $0D22's 3"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  int r0 = slideO > 0 ? scroll - 1 : scroll, k0 = slideO > 0 ? 0 : -1;   // Down: the old window + the new bottom row;\n",
           "replace": "  int r0 = slideO > 0 ? scroll - 1 : scroll - 1, k0 = 0;   // MUT\n",
           "why": "an Up drawn like a Down: the strip without the incoming top row"
@@ -39437,7 +39437,7 @@
           "why": "the arrows hold still through the slide instead of moving a quarter row a step"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drive equipslide on saves/battle_re/party3_field.state with weapons 02-0D poked into bag slots 3-14: the weapon list, Down x10 (three one-row scrolls), Up x10 (three back), 12 frames apart. MEASURED with ct.exe --hdma on equippage's Down: channel 6 ($2112, table $9300) keeps its 72 lines at 1F0, then 9 lines at 1EE, bands of 12 at V + 4 each, 3 lines at 00E before line 168 (o = 3); 6 / 12.. / 6 at o = 6; 3 / .. / 9 at o = 9 -- slot k's lines 0-11 at 12-px pitch, all moved o px, slot 8 (the incoming row, $53C6) entering at the bottom (Down) or through the band above (Up, V = V0 + 16n - 4). The fourth step leaves the loop: C2/9FDE's MVN (Down: $5000 -> $4F80) or MVP + MVN (Up: slots down, slot 8 -> slot 0), $0D95 = $0FC8 x 4, the table back to $9710 (disasm/notes/menu2_equip_change.md section 11). ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:15487 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [2] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:16337 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now))."
+      "notes": "tools/menu_audit_cmp.py drive equipslide on saves/battle_re/party3_field.state with weapons 02-0D poked into bag slots 3-14: the weapon list, Down x10 (three one-row scrolls), Up x10 (three back), 12 frames apart. MEASURED with ct.exe --hdma on equippage's Down: channel 6 ($2112, table $9300) keeps its 72 lines at 1F0, then 9 lines at 1EE, bands of 12 at V + 4 each, 3 lines at 00E before line 168 (o = 3); 6 / 12.. / 6 at o = 6; 3 / .. / 9 at o = 9 -- slot k's lines 0-11 at 12-px pitch, all moved o px, slot 8 (the incoming row, $53C6) entering at the bottom (Down) or through the band above (Up, V = V0 + 16n - 4). The fourth step leaves the loop: C2/9FDE's MVN (Down: $5000 -> $4F80) or MVP + MVN (Up: slots down, slot 8 -> slot 0), $0D95 = $0FC8 x 4, the table back to $9710 (disasm/notes/menu2_equip_change.md section 11). ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:15487 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [2] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:16337 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [1] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
       "name": "menu-item-list-slide-and-page-vs-oracle",
@@ -39648,7 +39648,7 @@
           "why": "no C2/9DAF slide: the window jumps a member and $71 never settles"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  mChromeRowsTM(fb, cs, 2, 7, 2, 13, (dir > 0 ? 144 : -48) - d, 1, 16, 160);\n",
           "replace": "  mChromeRowsTM(fb, cs, 2, 7, 2, 13, (dir > 0 ? 144 : -48) - d, 0, 16, 160);   // MUT\n",
           "why": "the incoming box bright instead of C2/9EB0's dim (Y = 100C)"
@@ -39675,7 +39675,7 @@
           "why": "no C2/A170 at the build: the member select spawns no scrollbar"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drive equiproster: saves/battle_re/party3_field.state with $7F:0000 poked to 49 on both sides (party3 carries Marle in reserve: $2980 = 00 02 04 01, $73 3, $75 4; FF/F813 then sets $85 = $75); X, A (Equip), Down x4 (row 2, the window a member down, the refused scroll), Up x2, A (the gear panel), R, B x3. Graded f20-f496 (the field after the close fades in a frame early on the port: the reload W). disasm/notes/menu2_equip_change.md section 12. ==== MUTATION [4] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:14821 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
+      "notes": "tools/menu_audit_cmp.py drive equiproster: saves/battle_re/party3_field.state with $7F:0000 poked to 49 on both sides (party3 carries Marle in reserve: $2980 = 00 02 04 01, $73 3, $75 4; FF/F813 then sets $85 = $75); X, A (Equip), Down x4 (row 2, the window a member down, the refused scroll), Up x2, A (the gear panel), R, B x3. Graded f20-f496 (the field after the close fades in a frame early on the port: the reload W). disasm/notes/menu2_equip_change.md section 12. ==== MUTATION [4] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:14821 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
       "name": "menu-equip-member-scroll-both-ways-vs-oracle",
@@ -39702,7 +39702,7 @@
       "note_pass": "the whole-roster member select scrolled a member down and back up (C2/9DAF, $0D22 +4 / -4): the member coming in above slides down into the column, every frame the cartridge's",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  int base = dir > 0 ? 0 : MP_PITCH;                     // (an Up's row -1 would sit above the layer: all one row lower)\n",
           "replace": "  int base = 0;   // MUT\n",
           "why": "an Up's incoming panel drawn above the layer and lost"
@@ -39714,7 +39714,7 @@
           "why": "C2/9E76's bright box found by $2980 slot, not by the window's row: a reserve member's box stays dark"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drive equiproster2 (the equiproster poke): X, A, Down x3, Up x3, Down, B, B."
+      "notes": "tools/menu_audit_cmp.py drive equiproster2 (the equiproster poke): X, A, Down x3, Up x3, Down, B, B. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
       "name": "menu-tech-whole-roster-member-select-vs-oracle",
@@ -39753,13 +39753,13 @@
           "why": "no C2/B5C8 slide: the column jumps a member"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  mSlideTxtBlitX(fb, d + base, 24, 152, 16, 120);\n",
           "replace": "  mSlideTxtBlitX(fb, d + base, 16, 160, 16, 120);   // MUT\n",
           "why": "the slide's text and sprites shown over lines 16-159 (the settled band), not the slide's 24-151"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  const int8_t* gk = mChromeRowsGrad; mChromeRowsGrad = mWinGrad(2);   // (the Tech screen's window ramp: option 2's)\n",
           "replace": "  const int8_t* gk = mChromeRowsGrad; mChromeRowsGrad = 0;   // MUT\n",
           "why": "the column's boxes redrawn on option 0's window ramp"
@@ -39771,7 +39771,7 @@
           "why": "no C2/BA4F seeds at the entry: the column's scrollbar missing"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drive techroster (the equiproster poke, $7F:0000 = 49): X, Right x2 (Tech), A, Down x4 (the window a member down: Marle), Up x3 (and back up), A (Crono's list), B x3. MEASURED with ct.exe --hdma: TM 17 on the trace's lines 17-160 on a settled frame and on 25-152 through C2/B5C8's twelve steps ($0D13 = 6B); the offset-per-tile words 20EF / 211F (bit 13 only: BG1), twelve of them from $5D44 (screen columns 3-14). disasm/notes/menu2_tech_screen.md section 10. ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:16269 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [1] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:15185 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [4] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:14806 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now))."
+      "notes": "tools/menu_audit_cmp.py drive techroster (the equiproster poke, $7F:0000 = 49): X, Right x2 (Tech), A, Down x4 (the window a member down: Marle), Up x3 (and back up), A (Crono's list), B x3. MEASURED with ct.exe --hdma: TM 17 on the trace's lines 17-160 on a settled frame and on 25-152 through C2/B5C8's twelve steps ($0D13 = 6B); the offset-per-tile words 20EF / 211F (bit 13 only: BG1), twelve of them from $5D44 (screen columns 3-14). disasm/notes/menu2_tech_screen.md section 10. ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:16269 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [1] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:15185 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [4] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:14806 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATIONS [2], [3] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
       "name": "menu-tech-skill-pts-block-vs-oracle",
@@ -49315,13 +49315,13 @@
       "note_pass": "the Equip candidate list with three Iron Blades and twelve Steelsabers: C2/A569 -> C2/A59A writes each row's 10 name cells and nothing else (the oracle's BG buffer $4FC6/$5046 and VRAM $6800 rows 7/9: cols 13+ = 0000), in the gear panel (substate 2) and the risen list (substate 3)",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "    mText(h, fb, nm, 24, CT_MENU_EQ_LIST_Y + yOff + row * 12);   // the name only: C2/A59A draws no count ($0F62,\n",
           "replace": "    mText(h, fb, nm, 24, CT_MENU_EQ_LIST_Y + yOff + row * 12);   // MUT\n    if (cnt[i] > 1) mNumR(h, fb, cnt[i], 116, CT_MENU_EQ_LIST_Y + yOff + row * 12);\n",
           "why": "the count C2/8953 keeps in $0F62 drawn after the name (the port's old row, the user's report 2026-10-09)"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drive equipcount on saves/battle_re/party3_field.state with $2403=02 $2503=03 (Iron Blade x3) and $2404=03 $2504=0C (Steelsaber x12) poked on both sides; the equiplist presses. Pins the user's report 2026-10-09 ('the equipment count shows on the Equip screen when there is more than one'): the port drew $0F62's count at x116. disasm/notes/menu_equip_list_no_count.md. Re-pin only for an oracle-verified change to the drive. ==== MUTATION [0] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now."
+      "notes": "tools/menu_audit_cmp.py drive equipcount on saves/battle_re/party3_field.state with $2403=02 $2503=03 (Iron Blade x3) and $2404=03 $2504=0C (Steelsaber x12) poked on both sides; the equiplist presses. Pins the user's report 2026-10-09 ('the equipment count shows on the Equip screen when there is more than one'): the port drew $0F62's count at x116. disasm/notes/menu_equip_list_no_count.md. Re-pin only for an oracle-verified change to the drive. ==== MUTATION [0] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
       "name": "menu-equip-list-slide-draws-no-count-vs-oracle",
@@ -49345,13 +49345,13 @@
       "note_pass": "the Equip list's one-row slide with every candidate held 2-13: the incoming row (C2/9F84's A59A at $53C6) and the strip carry names only, no count",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "    mText(h, mListStrip, nm, 24, y);                                   // (C2/9F84's A59A: the name only)\n",
           "replace": "    mText(h, mListStrip, nm, 24, y);   // MUT\n    if (cnt[i] > 1) mNumR(h, mListStrip, cnt[i], 116, y);\n",
           "why": "the count drawn on the sliding strip's rows (C2/9F84 stages it in $04CA, A59A never reads it)"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drive equipslidecount: the equipslide drive with weapons 02-0D in bag slots 3-14 at counts 02-0D. disasm/notes/menu_equip_list_no_count.md."
+      "notes": "tools/menu_audit_cmp.py drive equipslidecount: the equipslide drive with weapons 02-0D in bag slots 3-14 at counts 02-0D. disasm/notes/menu_equip_list_no_count.md. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
       "name": "field-plane-survives-a-cutscene-vs-logical-oracle",
@@ -62470,16 +62470,16 @@
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the party panel's ATK icon is the character's (tile 0x20 | id), and an empty equipment slot's name is blank, weapons confiscated or not",
-      "notes": "THE PANEL'S ATK ICON IS THE CHARACTER'S; AN EMPTY SLOT'S NAME IS ITS BLANK RECORD. MEASURED on the rule's cartridge, playthrough leg 125 (the Blackbird, $0D7E = FF, the weapons confiscated: Marle's and Lucca's weapon id 00, Ayla's 45; derived by a subagent, the routine read with romdis): the panel builder C2/A216 calls C2/A1EF (`LDA $9A90 / AND #0007 / STA $0D4D / ... LDA #0020 / TSB $0D4D`, $9A90 = C2/8820's copy of the sheet, byte 0 the character id) and its display list FF:BE0E's string 0 writes the ATK row with code 07 (C2/F071): the cell is the word at $0D4D, tile 0x20 | id -- the weapon id (+0x29) is never read. The cartridge's BG1 map at f67400: 0021 (Marle), 1022 (Lucca), 1025 (Ayla). The port took the icon from the weapon's $CC:0B5E record byte 0, all EF for id 00: no icon. And the detail's equipment rows (C2/A22F -> C2/A6F0 -> C2/F2DC) write each slot's 11-byte name record as it is; the empty slots' ids (00 / 5A / 7B / 94) are all EF, blank cells; the port printed the id in hex (`7B` under LEVEL35). Before the confiscation the two icon sources agreed (each member equips only his own weapon type). menu.c mPanelAtkDefOne / mEquipCharPanel / mDetailRight. f67400: 137 px -> 0 px at port -2 (the other offsets are the fade-in's brightness). On the cartridge's clock.",
+      "notes": "THE PANEL'S ATK ICON IS THE CHARACTER'S; AN EMPTY SLOT'S NAME IS ITS BLANK RECORD. MEASURED on the rule's cartridge, playthrough leg 125 (the Blackbird, $0D7E = FF, the weapons confiscated: Marle's and Lucca's weapon id 00, Ayla's 45; derived by a subagent, the routine read with romdis): the panel builder C2/A216 calls C2/A1EF (`LDA $9A90 / AND #0007 / STA $0D4D / ... LDA #0020 / TSB $0D4D`, $9A90 = C2/8820's copy of the sheet, byte 0 the character id) and its display list FF:BE0E's string 0 writes the ATK row with code 07 (C2/F071): the cell is the word at $0D4D, tile 0x20 | id -- the weapon id (+0x29) is never read. The cartridge's BG1 map at f67400: 0021 (Marle), 1022 (Lucca), 1025 (Ayla). The port took the icon from the weapon's $CC:0B5E record byte 0, all EF for id 00: no icon. And the detail's equipment rows (C2/A22F -> C2/A6F0 -> C2/F2DC) write each slot's 11-byte name record as it is; the empty slots' ids (00 / 5A / 7B / 94) are all EF, blank cells; the port printed the id in hex (`7B` under LEVEL35). Before the confiscation the two icon sources agreed (each member equips only his own weapon type). menu.c mPanelAtkDefOne / mEquipCharPanel / mDetailRight. f67400: 137 px -> 0 px at port -2 (the other offsets are the fade-in's brightness). On the cartridge's clock. ==== MUTATIONS [0], [1] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit.",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  const uint8_t* wic = gen_opt0_icon_tiles[charId & 7];   // (the party panel's code 07 cell)",
           "replace": "  const uint8_t* wic = mEquipIcon(sh[SH_WEAPON]);   /* MUT */",
           "why": "the panel's icon from the weapon: none with the weapon confiscated"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "    if (eq[i]) CtMenuItemName(h->rom, h->romLen, eq[i], nm, sizeof nm);",
           "replace": "    if (eq[i] && !CtMenuItemName(h->rom, h->romLen, eq[i], nm, sizeof nm)) snprintf(nm, sizeof nm, \"%02X\", eq[i]);  /* MUT */",
           "why": "an empty slot's blank name printed as its id in hex"
@@ -63020,10 +63020,10 @@
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the Equip way back slides the clock cells built before (C2/A85C), not the live clock",
-      "notes": "THE EQUIP WAY BACK SLIDES THE TILEMAP BUILT BEFORE. C2/A85C (24 steps) slides the party column and the TIME / G box back; the cells are the tilemap built before the Equip panel opened, until C2/A2CD's rebuild of the member select on the landing frame. The port redrew the box from the live clock each step: 05:05 slid in where the cartridge's said 05:04 (leg 92 f31224-31229; the clock rolled 57 frames before). menu.c: the kept cells drawn on every frame without a C2/F28D call. On the cartridge's clock.",
+      "notes": "THE EQUIP WAY BACK SLIDES THE TILEMAP BUILT BEFORE. C2/A85C (24 steps) slides the party column and the TIME / G box back; the cells are the tilemap built before the Equip panel opened, until C2/A2CD's rebuild of the member select on the landing frame. The port redrew the box from the live clock each step: 05:05 slid in where the cartridge's said 05:04 (leg 92 f31224-31229; the clock rolled 57 frames before). menu.c: the kept cells drawn on every frame without a C2/F28D call. On the cartridge's clock. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit.",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip.c",
           "find": "  mTimeGoldOf(h, mSlideTxt, 1);",
           "replace": "  mTimeGoldOf(h, mSlideTxt, 0);   /* MUT */",
           "why": "the way back's TIME cells are drawn from the live clock: 05:05 slides in where the cartridge's tilemap says 05:04"

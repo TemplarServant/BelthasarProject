@@ -28,8 +28,6 @@
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
 
-#define MW 256
-#define MH 224
 
 // ---- The load screen: menu mode 0, screen $0E (C2/E60B, builder C2/E7C3; disasm/notes/boot_loader.md) ----
 // The cursor $0054 = 0..2 the slot buttons, 3 = "New Game"; $0D49+row nonzero = the row may hold it (FF/F9C4 per slot;

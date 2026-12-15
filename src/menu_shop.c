@@ -25,8 +25,6 @@
 #include "tables/menu_equip.h"   // baked equip data: the $7A00/$7B00/$7C00 item pages + the bonus/stat tables
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
 #include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
-#define MW 256
-#define MH 224
 #include "menu_priv.h"
 
 // ---- The shop: menu mode 2, screen $0C (disasm/notes/shop_screen.md) ----

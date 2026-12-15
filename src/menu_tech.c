@@ -28,10 +28,6 @@
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
 
-#define MW 256
-#define MH 224
-#define MP_X   16    /* the party panel column (menu.c) */
-#define MP_PITCH 48  /* the party panels' pitch (menu.c) */
 #define ROM_ITEM_STRIDE 11         /* fixed record width (items and techs; menu.c) */
 #define ROM_TECH_NAMES  0x0C15C4u  /* SNES $CC/15C4, the single-tech name table (menu.c) */
 
