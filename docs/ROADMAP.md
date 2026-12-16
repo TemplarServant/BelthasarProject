@@ -49,9 +49,11 @@ neither a recipe's nor a public source's (`tools/third_party_saves.json`).
   `CT_ORACLE_LOGICAL`; the generators on `tools/gen/ctgen.py` and the recipe states run under the rule). Moving them
   under the rule may move bytes: a recipe's output reproduces the file byte for byte, or every difference is explained
   in the manifest entry's `proof_doc` and no check gets worse.
-- **Long paths on Windows**: the build fails under a deep directory (MAX_PATH); the README asks for a short path.
-  CMake's own object-path shortening, or a build tree outside the repository (`CT_BUILD_DIR` takes one under it only),
-  would remove the constraint.
+- **Long paths on Windows**: the build fails under a deep directory (MAX_PATH): measured 2026-12-16, a build tree of
+  165 characters builds and one of 172 does not, and `tools/build.py` now stops past 165 with a plain message instead
+  of the compiler's C1041/C1083. The path that breaks is CMake's own compiler check (its `TryCompile-*` `.pdb`), so
+  object-path shortening does not help; only a build tree outside the repository would remove the constraint, and
+  `CT_BUILD_DIR` takes one under it only (the tools read `build/`).
 
 Closed: every tracked Python script reads the ROM through `ctlib.rom.load()` (SHA-1 verified, a copier header stripped; 2026-12-16); macOS's folder chooser takes a folder with `ct_assets.dat` alone (2026-12-16, `src/macos_paths.m`); the recipe step `["sram", <recipe>]` (2026-10-11); `--navworld`, retired (2026-10-11; the recipes
 `ow_nav_downstairs` and `ow_nav_w0` replay its pad).

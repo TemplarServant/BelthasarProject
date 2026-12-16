@@ -42,6 +42,7 @@ BUILD = os.path.join(ROOT, os.environ.get("CT_BUILD_DIR") or "build")
 STAMP_PATH = os.path.join(BUILD, ".ctbuildstamp.json")
 VCENV_BAT = os.path.join(BUILD, ".ctvcenv.bat")
 
+BUILD_PATH_MAX = 165   # the longest build-tree path measured to build on Windows (MAX_PATH; see main)
 VS_INSTALLER_DIR = r"C:\Program Files (x86)\Microsoft Visual Studio\Installer"
 VS_HARDCODED = r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools"
 VCVARS_REL = r"VC\Auxiliary\Build\vcvars64.bat"
@@ -289,6 +290,15 @@ def main(argv):
 
     # ---- toolchain + the configure/build flow.
     if os.name == "nt":
+        # MAX_PATH: CMake's own compiler check writes a .pdb ~90 characters below the build tree
+        # (CMakeFiles\CMakeScratch\TryCompile-*\CMakeFiles\cmTC_*.dir\vc140.pdb), and cl.exe fails on it (C1041 /
+        # C1083) once the whole path passes 260. Measured 2026-12-16 (VS 2022 17.14, CMake 3.31): a build tree of 165
+        # characters configures and builds, one of 172 does not. Say so instead of the compiler's message.
+        if len(os.path.abspath(BUILD)) > BUILD_PATH_MAX:
+            fail("the build directory's path is {} characters ({}); on Windows the compiler fails past about {} "
+                 "(the 260-character MAX_PATH less CMake's compiler check). Clone the repository into a shorter "
+                 "path, for example C:\\src\\BelthasarProject.".format(len(os.path.abspath(BUILD)),
+                                                                     os.path.abspath(BUILD), BUILD_PATH_MAX), 2)
         vs_root = find_vs()
         print("VS: {}".format(vs_root), flush=True)
         env = vcvars_env(vs_root)

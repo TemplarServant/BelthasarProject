@@ -132,8 +132,9 @@ For experimental macOS support, see the [local app build guide](docs/MACOS.md).
 - **Nintendo Switch (experimental):** devkitPro (devkitA64, libnx, switch-sdl2), built with CMake into a homebrew
   `.nro`; see the [Switch guide](docs/SWITCH.md).
 - Your own ROM, as described above.
-- On Windows, clone into a short path (for example `C:\src\BelthasarProject`): the build's object paths under a
-  long directory exceed Windows' 260-character limit and the compiler check fails.
+- On Windows, clone into a short path (for example `C:\src\BelthasarProject`): under a long directory the compiler's
+  paths exceed Windows' 260-character limit. The build tree (`<repository>\build`) may be at most 165 characters
+  long; `tools/build.py` stops with that message past it.
 
 ### 1. Fetch the libraries (not in the repository)
 
