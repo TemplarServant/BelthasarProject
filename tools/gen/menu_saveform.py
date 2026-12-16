@@ -36,10 +36,10 @@ def conv(x):
     return (x << 3) | (x >> 2)
 
 
-HEAD = r"""// gen_saveform.h - BYTE-EXACT Save-screen (opt5) BG palette, captured from the LakeSnes
-// oracle. State: saves/menu_open_gato2.state + btnscript Right x5 (opt5 ribbon); the entered
+HEAD = r"""// menu_saveform.h - BYTE-EXACT Save-screen (opt5) BG palette, captured from the LakeSnes
+// oracle (tools/gen/menu_saveform.py). State: recipe menu_open_gato2 + btnscript Right x5 (opt5 ribbon); the entered
 // Save screen (Right x5 + A) has IDENTICAL CGRAM (re-verified on the OPENED screen: the
-// overworld capture build/savechrome.raw, _gen_menuchrome_save.py). CGRAM read from
+// overworld, recipe ow_w0, in tools/gen/menu_chrome.py). CGRAM read from
 // <peek>.raw.oam[1056:1568] (256 BGR555 entries); BG palettes = rows 0-7. Values are
 // (v<<3)|(v>>2) per channel -- the conversion LakeSnes itself renders with (measured: the
 // composed Save text body is 231 = (28<<3)|(28>>2), not 230 = round(28*255/31)).

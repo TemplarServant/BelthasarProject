@@ -40,8 +40,6 @@ neither a recipe's nor a public source's (`tools/third_party_saves.json`).
 
 ### 1.2 Smaller release leftovers (S each)
 
-- **Generated headers' comments** still name the old one-off scripts and captures (menu_shop, menu_chrome,
-  menu_saveform, dlg_cursor, menu_loader, ow_gullmap, ow_era_placard); changing the text means regenerating them.
 - **`saves/ct_window.bin`** deliberately keeps 41 pixels its first hand lift repaired wrongly (x 5-7 of rows 8-32), so
   the port stays graded against the same bytes; `tools/gen/ct_window.py --cartridge` writes the cartridge's plain BG1.
   Switch to it and re-validate the dialogue-window checks.
@@ -55,7 +53,7 @@ neither a recipe's nor a public source's (`tools/third_party_saves.json`).
   object-path shortening does not help; only a build tree outside the repository would remove the constraint, and
   `CT_BUILD_DIR` takes one under it only (the tools read `build/`).
 
-Closed: every tracked Python script reads the ROM through `ctlib.rom.load()` (SHA-1 verified, a copier header stripped; 2026-12-16); macOS's folder chooser takes a folder with `ct_assets.dat` alone (2026-12-16, `src/macos_paths.m`); the recipe step `["sram", <recipe>]` (2026-10-11); `--navworld`, retired (2026-10-11; the recipes
+Closed: the generated headers' comments name their generators in tools/gen/ and the recipes (2026-12-16; regenerated, code identical); every tracked Python script reads the ROM through `ctlib.rom.load()` (SHA-1 verified, a copier header stripped; 2026-12-16); macOS's folder chooser takes a folder with `ct_assets.dat` alone (2026-12-16, `src/macos_paths.m`); the recipe step `["sram", <recipe>]` (2026-10-11); `--navworld`, retired (2026-10-11; the recipes
 `ow_nav_downstairs` and `ow_nav_w0` replay its pad).
 
 ---
