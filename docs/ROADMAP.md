@@ -40,9 +40,6 @@ neither a recipe's nor a public source's (`tools/third_party_saves.json`).
 
 ### 1.2 Smaller release leftovers (S each)
 
-- **Python ROM reads.** `tools/romdis.py` and `assets/extract_assets.py` read the ROM through `ctlib.rom.load()` now;
-  several comparison scripts and generators (the battle ones among them) still open it themselves (setup verifies it
-  first; this is defence in depth).
 - **Generated headers' comments** still name the old one-off scripts and captures (menu_shop, menu_chrome,
   menu_saveform, dlg_cursor, menu_loader, ow_gullmap, ow_era_placard); changing the text means regenerating them.
 - **`saves/ct_window.bin`** deliberately keeps 41 pixels its first hand lift repaired wrongly (x 5-7 of rows 8-32), so
@@ -56,7 +53,7 @@ neither a recipe's nor a public source's (`tools/third_party_saves.json`).
   CMake's own object-path shortening, or a build tree outside the repository (`CT_BUILD_DIR` takes one under it only),
   would remove the constraint.
 
-Closed: macOS's folder chooser takes a folder with `ct_assets.dat` alone (2026-12-16, `src/macos_paths.m`); the recipe step `["sram", <recipe>]` (2026-10-11); `--navworld`, retired (2026-10-11; the recipes
+Closed: every tracked Python script reads the ROM through `ctlib.rom.load()` (SHA-1 verified, a copier header stripped; 2026-12-16); macOS's folder chooser takes a folder with `ct_assets.dat` alone (2026-12-16, `src/macos_paths.m`); the recipe step `["sram", <recipe>]` (2026-10-11); `--navworld`, retired (2026-10-11; the recipes
 `ow_nav_downstairs` and `ow_nav_w0` replay its pad).
 
 ---

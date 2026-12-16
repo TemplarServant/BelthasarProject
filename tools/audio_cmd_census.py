@@ -18,8 +18,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from ctlib import script as cs            # noqa: E402
 import dialogue_refs_check as D           # noqa: E402
+from ctlib import rom as _romlib          # noqa: E402  # the ROM through ctlib.rom: SHA-1 verified, a copier header stripped
 
-ROM = open(os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc'), 'rb').read()
+ROM = _romlib.load(os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc'))
 
 
 def target(c):

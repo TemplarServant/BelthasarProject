@@ -69,7 +69,9 @@ if __name__ == '__main__':
         data = open(a[1], 'rb').read()
         rest = a[2:]
     else:
-        rom = open(a[0], 'rb').read()
+        sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
+        from ctlib import rom as _romlib  # the ROM through ctlib.rom: SHA-1 verified, a copier header stripped
+        rom = _romlib.load(a[0])
         data = lz_decompress(rom, int(a[1], 16))
         rest = a[2:]
     out = rest[0]

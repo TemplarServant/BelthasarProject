@@ -28,8 +28,9 @@ import beam  # noqa: E402
 import disasm65816 as D  # noqa: E402
 
 _REGS = re.compile(r' D=([0-9A-F]{4}) B=([0-9A-F]{2}) P=(\S{8})')
-ROM = open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                        'Chrono_Trigger_USA_SNES.sfc'), 'rb').read()
+from ctlib import rom as _romlib  # noqa: E402  # the ROM through ctlib.rom: SHA-1 verified, a copier header stripped
+ROM = _romlib.load(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                'Chrono_Trigger_USA_SNES.sfc'))
 
 
 def region(bank, addr):

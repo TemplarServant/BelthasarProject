@@ -82,7 +82,9 @@ NAMES = None
 def names():
     global NAMES
     if NAMES is None:
-        r = open(ROM, 'rb').read()
+        if TOOLS not in sys.path: sys.path.append(TOOLS)
+        from ctlib import rom
+        r = rom.load(ROM)
         def ch(b):
             if 0xA0 <= b <= 0xB9: return chr(65 + b - 0xA0)
             if 0xBA <= b <= 0xD3: return chr(97 + b - 0xBA)
