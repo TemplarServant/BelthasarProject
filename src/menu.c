@@ -259,19 +259,25 @@ void CtMenuSaveSlotColours(const CtMenuHost* h, const int* colour3) {
     mSlotSetLoad(h, v);
   }
 }
+// Which palette a caller passed. The palettes are `static const` in the tables headers, so every menu*.c holds its own
+// copy and a pointer from menu_load.c or menu_form.c never equals menu.c's: compare the bytes (the first difference ends
+// the compare at once for any other palette).
+static int mPalIs(const uint8_t (*pal)[16][3], const uint8_t (*ref)[16][3]) {
+  return pal == ref || (pal && memcmp(pal, ref, sizeof(uint8_t[8][16][3])) == 0);
+}
 const uint8_t* mSlotGlyph(const uint8_t (*pal)[16][3], int ti, int pl) {
   int k = ti - (0x300 - CT_MENU_CHROME_TILE0);
-  if ((pal != ctMenuChromeSavePal && pal != ctMenuChromeLoaderPal) || k < 0 || k >= 20 || pl < 1 || pl > 3) return NULL;
+  if ((!mPalIs(pal, ctMenuChromeSavePal) && !mPalIs(pal, ctMenuChromeLoaderPal)) || k < 0 || k >= 20 || pl < 1 || pl > 3) return NULL;
   int v = mSlotColour[pl - 1];
   return (v > 0 && mSlotSetOk[v]) ? mSlotTile[v][k] : NULL;
 }
 const uint8_t* mChromeInk(const uint8_t (*pal)[16][3], int pl, int v) {
-  if (v >= 8 && (pal == ctMenuChromeSavePal || pal == ctMenuChromeLoaderPal) && pl >= 1 && pl <= 3) {   // a slot's
+  if (v >= 8 && (mPalIs(pal, ctMenuChromeSavePal) || mPalIs(pal, ctMenuChromeLoaderPal)) && pl >= 1 && pl <= 3) {   // a slot's
                                                                             //   own colour (C2/ED08; the boot Load screen too)
     int c = mSlotColour[pl - 1];
     if (c > 0 && mSlotSetOk[c]) return mSlotRow[c][v - 8];
   }
-  if (v >= 8 && (pal == ctMenuChromePal || pal == ctMenuChromeSavePal)) {
+  if (v >= 8 && (mPalIs(pal, ctMenuChromePal) || mPalIs(pal, ctMenuChromeSavePal))) {
     if (mWinLoaded && pl == 0) return mWinRow[v - 8];
     if (mWinDim >= 0 && pl == 4) return mWinDimRow[v - 8];
   }
