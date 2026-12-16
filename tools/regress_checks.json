@@ -52922,7 +52922,7 @@
         "playthrough: 124_blackbird_decks DIFFERENT -- locs 16C 173 170 172 170 175 | story CF | party 010205 | gold 41384 | hp 646 (1) | ctrl 17 | end picture 14 px at port +0",
         "playthrough: 125_blackbird_wing SAME -- locs 175 170 1BB 170 171 176 171 178 1BC 178 171 176 1DE | story CF | party 010205 | gold 41384 | hp 646 (1) | ctrl 31 | end picture 0 px at port +0",
         "playthrough: 126_wing_dalton SAME -- locs 1DE 16B | story CF | party 010205 | gold 41384 | hp 646 (1) | ctrl 1 | end picture 0 px at port -2",
-        "playthrough: 127_winged_epoch_179 DIFFERENT -- locs 16B 10F 16F 16B 179 16B 179 16B 179 | story CF | party 010205 | gold 43384 | hp 646 (1) | ctrl 4 | end picture 7 px at port -4",
+        "playthrough: 127_winged_epoch_179 DIFFERENT -- locs 16B 10F 16F 16B 179 16B 179 16B 179 | story CF | party 010205 | gold 43384 | hp 646 (1) | ctrl 4 | end picture 7 px at port -5",
         "playthrough: 128_epoch_d2 SAME -- locs 179 16B 179 1E1 1A8 179 1F6 | story CF D2 | party 010205 | gold 43384 | hp 646 (1) | ctrl 1 | end picture 0 px at port -1",
         "playthrough: 129_north_cape SAME -- locs 1F6 1D8 1F6 1D8 1F6 1A8 1F6 1A8 1F6 1D8 1F6 1D8 1F6 1AC | story D2 | party 010205 | gold 43384 | hp 646 (1) | ctrl 7 | end picture 0 px at port -2",
         "playthrough: 130_black_omen_gaspar SAME -- locs 1AC 19F 1A7 024 0E3 1D0 071 1AC 1F6 1DD 1F6 06B 1F6 1DD 1F6 1D9 1D0 | story D2 D3 D4 | party 010205 010605 | gold 43384 | hp 646 (1) | ctrl 12 | end picture 0 px at port -2",
