@@ -131,13 +131,13 @@ def flat(tm):
     return ''.join('  ' + ', '.join('0x%04X' % tm[ty * TMW + tx] for tx in range(TMW)) + ',\n' for ty in range(TMH))
 
 
-HEAD = """// menu_chrome.h - BYTE-EXACT CT menu BG2 chrome, captured from the oracle (saves/menu_open_gato2;
+HEAD = """// menu_chrome.h - BYTE-EXACT CT menu BG2 chrome, captured from the oracle (recipe menu_open_gato2;
 // mode-1 BG2 tilemap @VRAM word 0x6000, char base 0). NOTHING invented: the chrome tile graphics
 // (VRAM 0x300-0x3EF: 0x3A0-0x3A3 marble, 0x3A4-0x3AC ribbon box, 0x3DC-0x3EF the 9-slice window
 // panels, 0x300-0x313 the Save-slot buttons), the BG palettes (CGRAM; panels use rows 0 & 4, marble
 // + ribbon box row 7), and the per-screen BG2 tilemaps. Replaying a tilemap reproduces the marble
 // desktop + dark-blue window panels + the ribbon box pixel-identically (verified vs PEEK_ISOBG=1).
-// Generated from the oracle VRAM/CGRAM.
+// Generated from the oracle VRAM/CGRAM by tools/gen/menu_chrome.py.
 #ifndef CT_MENU_CHROME_H
 #define CT_MENU_CHROME_H
 #include <stdint.h>
@@ -148,25 +148,25 @@ HEAD = """// menu_chrome.h - BYTE-EXACT CT menu BG2 chrome, captured from the or
 static const uint8_t ctMenuChromePal[8][16][3] = {
 """
 ENTERED_DOC = """// Entered sub-screen per option (no ribbon box). BOTH gated screens are now the REAL entered
-// captures: opt5 (Save) from the overworld, where C2/CEDC lets it open (_gen_menuchrome_save.py),
+// captures: opt5 (Save) from the overworld, where C2/CEDC lets it open (recipe ow_w0),
 // and opt4 (Form) from a THREE-MEMBER field state, where C2/C627's ($0F0B + $0F0C) >= 2 finally
-// passes (_gen_menuchrome_form.py). Both used to hold REFUSED captures -- the ROM had bounced the
+// passes (recipe grupo_3_mapa). Both used to hold REFUSED captures -- the ROM had bounced the
 // screen and what was stored was the ribbon's hover preview, leaving a rectangle of ribbon-box
 // cells that CtMenuChrome then skipped, i.e. a hole (menu_open_items.md 3.4/5).
 """
 TM = 'static const uint16_t %s[%sCT_MENU_CHROME_TMW*CT_MENU_CHROME_TMH] = {\n'
 labels = ['opt0', 'opt1', 'opt2', 'opt3',
-          'opt4 -- the ENTERED Form screen (3-member capture): _gen_menuchrome_form.py',
-          'opt5 -- the ENTERED Save screen (overworld capture): _gen_menuchrome_save.py']
+          'opt4 -- the ENTERED Form screen (3-member capture): recipe grupo_3_mapa',
+          'opt5 -- the ENTERED Save screen (overworld capture): recipe ow_w0']
 text = (HEAD + ''.join(pal) + '};\n'
         + 'static const uint8_t ctMenuChromeTile[CT_MENU_CHROME_NTILE][64] = {\n' + ''.join(tiles) + '};\n'
         + "// Main-menu RIBBON view per option: marble + that option's panels + the ribbon box (center).\n"
         + TM % ('ctMenuChromeRibbonTM', '6][') + ''.join(plane(RIB[n], 'opt%d' % n) for n in range(6)) + '};\n'
         + ENTERED_DOC
         + TM % ('ctMenuChromeEnteredTM', '6][') + ''.join(plane(ENT[n], labels[n]) for n in range(6)) + '};\n'
-        + '\n// --- ENTERED EQUIP/STATUS detail chrome (3-box left column) : _gen_menuchrome_equip.py ---\n'
+        + '\n// --- ENTERED EQUIP/STATUS detail chrome (3-box left column) : recipe menu_open_gato2 ---\n'
         + TM % ('ctMenuChromeEquipTM', '') + flat(EQ) + '};\n'
-        + '// --- EQUIP CANDIDATE-LIST (ROM substate 3) chrome : _gen_menuchrome_equiplist.py ---\n'
+        + '// --- EQUIP CANDIDATE-LIST (ROM substate 3) chrome : recipe menu_equip_spare ---\n'
         + TM % ('ctMenuChromeEquipListTM', '') + flat(EQL) + '};\n'
         + "// --- SCREEN $07, THE PARTY EXCHANGE (menu mode 5, C2/C7A6): the field's Y at storyline 0x49 [gato_wait] ---\n"
         + TM % ('ctMenuChromeExchTM', '') + flat(EXC) + '};\n'

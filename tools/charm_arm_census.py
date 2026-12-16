@@ -12,9 +12,13 @@ A header reaches C1/D2DE (the physical) when its kind (+0) is 03 (C1/D9D7's tabl
     python tools/charm_arm_census.py
 """
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROM = open(os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc'), 'rb').read()
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+from ctlib import rom as _romlib  # noqa: E402  # the ROM through ctlib.rom: SHA-1 verified, a copier header stripped
+
+ROM = _romlib.load(os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc'))
 
 
 def ids(rec, first):

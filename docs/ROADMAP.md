@@ -40,27 +40,13 @@ neither a recipe's nor a public source's (`tools/third_party_saves.json`).
 
 ### 1.2 Smaller release leftovers (S each)
 
-- **Python ROM reads.** `tools/romdis.py` and `assets/extract_assets.py` read the ROM through `ctlib.rom.load()` now;
-  several comparison scripts and generators (the battle ones among them) still open it themselves (setup verifies it
-  first; this is defence in depth).
-- **Generated headers' comments** still name the old one-off scripts and captures (menu_shop, menu_chrome,
-  menu_saveform, dlg_cursor, menu_loader, ow_gullmap, ow_era_placard); changing the text means regenerating them.
-- **`saves/ct_window.bin`** deliberately keeps 41 pixels its first hand lift repaired wrongly (x 5-7 of rows 8-32), so
-  the port stays graded against the same bytes; `tools/gen/ct_window.py --cartridge` writes the cartridge's plain BG1.
-  Switch to it and re-validate the dialogue-window checks.
-- **The battle generators run their oracle peeks in real time** (`tools/gen/battle_*.py` call `ct.exe` without
-  `CT_ORACLE_LOGICAL`; the generators on `tools/gen/ctgen.py` and the recipe states run under the rule). Moving them
-  under the rule may move bytes: a recipe's output reproduces the file byte for byte, or every difference is explained
-  in the manifest entry's `proof_doc` and no check gets worse.
-- **Long paths on Windows**: the build fails under a deep directory (MAX_PATH); the README asks for a short path.
-  CMake's own object-path shortening, or a build tree outside the repository (`CT_BUILD_DIR` takes one under it only),
-  would remove the constraint.
-- **macOS's folder chooser still asks for the ROM.** `src/macos_paths.m` accepts a data folder only when it holds both
-  `Chrono_Trigger_USA_SNES.sfc` and `ct_assets.dat`, and sets `CT_ROM` there, although the game reads only a ROM-free
-  `ct_assets.dat` ([ROM.md](ROM.md#the-rom-free-runtime)); the Windows/Linux launcher and the Android app need no ROM.
-  Accept a folder with a ROM-free container alone, then update [MACOS.md](MACOS.md).
+- **Long paths on Windows**: the build fails under a deep directory (MAX_PATH): measured 2026-12-16, a build tree of
+  165 characters builds and one of 172 does not, and `tools/build.py` now stops past 165 with a plain message instead
+  of the compiler's C1041/C1083. The path that breaks is CMake's own compiler check (its `TryCompile-*` `.pdb`), so
+  object-path shortening does not help; only a build tree outside the repository would remove the constraint, and
+  `CT_BUILD_DIR` takes one under it only (the tools read `build/`).
 
-Closed: the recipe step `["sram", <recipe>]` (2026-10-11); `--navworld`, retired (2026-10-11; the recipes
+Closed: `saves/ct_window.bin` is the cartridge's BG1, without the old lift's 41 pixels (2026-12-16; the quick tier and 144 window/menu/message full-tier checks pass on it); the battle generators' real-time peeks (D7 retired all 15 `tools/gen/battle_*.py` captures, 2026-12-12..14: those tables come from the ROM or are graded against the cartridge; `battle_trig.py` reads the ROM only); the generated headers' comments name their generators in tools/gen/ and the recipes (2026-12-16; regenerated, code identical); every tracked Python script reads the ROM through `ctlib.rom.load()` (SHA-1 verified, a copier header stripped; 2026-12-16); macOS's folder chooser takes a folder with `ct_assets.dat` alone (2026-12-16, `src/macos_paths.m`); the recipe step `["sram", <recipe>]` (2026-10-11); `--navworld`, retired (2026-10-11; the recipes
 `ow_nav_downstairs` and `ow_nav_w0` replay its pad).
 
 ---
