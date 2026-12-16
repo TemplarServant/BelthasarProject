@@ -55,12 +55,8 @@ neither a recipe's nor a public source's (`tools/third_party_saves.json`).
 - **Long paths on Windows**: the build fails under a deep directory (MAX_PATH); the README asks for a short path.
   CMake's own object-path shortening, or a build tree outside the repository (`CT_BUILD_DIR` takes one under it only),
   would remove the constraint.
-- **macOS's folder chooser still asks for the ROM.** `src/macos_paths.m` accepts a data folder only when it holds both
-  `Chrono_Trigger_USA_SNES.sfc` and `ct_assets.dat`, and sets `CT_ROM` there, although the game reads only a ROM-free
-  `ct_assets.dat` ([ROM.md](ROM.md#the-rom-free-runtime)); the Windows/Linux launcher and the Android app need no ROM.
-  Accept a folder with a ROM-free container alone, then update [MACOS.md](MACOS.md).
 
-Closed: the recipe step `["sram", <recipe>]` (2026-10-11); `--navworld`, retired (2026-10-11; the recipes
+Closed: macOS's folder chooser takes a folder with `ct_assets.dat` alone (2026-12-16, `src/macos_paths.m`); the recipe step `["sram", <recipe>]` (2026-10-11); `--navworld`, retired (2026-10-11; the recipes
 `ow_nav_downstairs` and `ow_nav_w0` replay its pad).
 
 ---

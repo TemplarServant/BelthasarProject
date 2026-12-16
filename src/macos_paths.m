@@ -8,11 +8,12 @@
 
 static NSString* const RomName = @"Chrono_Trigger_USA_SNES.sfc";
 
+// The game reads only ct_assets.dat (docs/ROM.md, "The ROM-free runtime"); the ROM is optional, used when it is there
+// (an older container made before the ROM-free runtime still needs it beside it).
 static BOOL hasGameData(NSString* directory) {
     if (!directory.length) return NO;
-    NSFileManager* fm = [NSFileManager defaultManager];
-    return [fm isReadableFileAtPath:[directory stringByAppendingPathComponent:RomName]] &&
-           [fm isReadableFileAtPath:[directory stringByAppendingPathComponent:@"ct_assets.dat"]];
+    return [[NSFileManager defaultManager]
+        isReadableFileAtPath:[directory stringByAppendingPathComponent:@"ct_assets.dat"]];
 }
 
 static void showError(NSString* message) {
@@ -53,7 +54,7 @@ int CtMacConfigure(int* outArgc, char*** outArgv) {
         if (getenv("CT_DATA_DIR")) {
             data = [NSString stringWithUTF8String:getenv("CT_DATA_DIR")];
             if (!hasGameData(data)) {
-                showError(@"CT_DATA_DIR must contain Chrono_Trigger_USA_SNES.sfc and ct_assets.dat.");
+                showError(@"CT_DATA_DIR must contain ct_assets.dat.");
                 return 1;
             }
         } else {
@@ -71,15 +72,15 @@ int CtMacConfigure(int* outArgc, char*** outArgv) {
             [NSApp activateIgnoringOtherApps:YES];
             NSOpenPanel* panel = [NSOpenPanel openPanel];
             panel.title = @"Choose your Chrono Trigger game-data folder";
-            panel.message = @"Choose the folder containing Chrono_Trigger_USA_SNES.sfc and "
-                @"ct_assets.dat generated from your ROM by tools/setup.py.";
+            panel.message = @"Choose the folder containing ct_assets.dat, generated from your ROM by "
+                @"tools/setup.py.";
             panel.canChooseDirectories = YES;
             panel.canChooseFiles = NO;
             panel.allowsMultipleSelection = NO;
             if ([panel runModal] != NSModalResponseOK) return 2;
             data = panel.URL.path;
             if (!hasGameData(data)) {
-                showError(@"This folder needs Chrono_Trigger_USA_SNES.sfc and ct_assets.dat. "
+                showError(@"This folder needs ct_assets.dat. "
                           @"Run tools/setup.py with your US ROM first (see docs/MACOS.md).");
                 return 1;
             }
@@ -88,7 +89,8 @@ int CtMacConfigure(int* outArgc, char*** outArgv) {
         if (!data.isAbsolutePath) {
             data = [[[NSFileManager defaultManager] currentDirectoryPath] stringByAppendingPathComponent:data];
         }
-        defaultEnv("CT_ROM", [data stringByAppendingPathComponent:RomName]);
+        NSString* rom = [data stringByAppendingPathComponent:RomName];
+        if ([[NSFileManager defaultManager] isReadableFileAtPath:rom]) defaultEnv("CT_ROM", rom);
         // A player's launch runs in the support folder beside the saves, so what the game writes to its working
         // directory (F5's captures and ct_debug_log.txt) lands there: the game data may be inside the signed bundle,
         // which repackaging replaces. A launch with arguments keeps the game-data folder for the legacy loaders that

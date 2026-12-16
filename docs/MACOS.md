@@ -29,10 +29,12 @@ Omit it to keep those files outside the bundle:
 python3 tools/package_macos.py
 ```
 
-On launch, choose the folder containing `Chrono_Trigger_USA_SNES.sfc` and
-`ct_assets.dat` from setup. The app remembers the folder. You can also place
-both files in `~/Library/Application Support/BelthasarProject/GameData`, or
-set `CT_DATA_DIR` to their absolute folder path.
+On launch, choose the folder containing `ct_assets.dat` from setup. The game
+reads only that file ([the ROM-free runtime](ROM.md#the-rom-free-runtime)); a
+ROM in the same folder is used when it is there (a container made before the
+ROM-free runtime still needs it). The app remembers the folder. You can also
+place the file in `~/Library/Application Support/BelthasarProject/GameData`,
+or set `CT_DATA_DIR` to its absolute folder path.
 
 The app writes these files under `~/Library/Application Support/BelthasarProject`:
 
