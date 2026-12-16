@@ -40,16 +40,13 @@ neither a recipe's nor a public source's (`tools/third_party_saves.json`).
 
 ### 1.2 Smaller release leftovers (S each)
 
-- **`saves/ct_window.bin`** deliberately keeps 41 pixels its first hand lift repaired wrongly (x 5-7 of rows 8-32), so
-  the port stays graded against the same bytes; `tools/gen/ct_window.py --cartridge` writes the cartridge's plain BG1.
-  Switch to it and re-validate the dialogue-window checks.
 - **Long paths on Windows**: the build fails under a deep directory (MAX_PATH): measured 2026-12-16, a build tree of
   165 characters builds and one of 172 does not, and `tools/build.py` now stops past 165 with a plain message instead
   of the compiler's C1041/C1083. The path that breaks is CMake's own compiler check (its `TryCompile-*` `.pdb`), so
   object-path shortening does not help; only a build tree outside the repository would remove the constraint, and
   `CT_BUILD_DIR` takes one under it only (the tools read `build/`).
 
-Closed: the battle generators' real-time peeks (D7 retired all 15 `tools/gen/battle_*.py` captures, 2026-12-12..14: those tables come from the ROM or are graded against the cartridge; `battle_trig.py` reads the ROM only); the generated headers' comments name their generators in tools/gen/ and the recipes (2026-12-16; regenerated, code identical); every tracked Python script reads the ROM through `ctlib.rom.load()` (SHA-1 verified, a copier header stripped; 2026-12-16); macOS's folder chooser takes a folder with `ct_assets.dat` alone (2026-12-16, `src/macos_paths.m`); the recipe step `["sram", <recipe>]` (2026-10-11); `--navworld`, retired (2026-10-11; the recipes
+Closed: `saves/ct_window.bin` is the cartridge's BG1, without the old lift's 41 pixels (2026-12-16; the quick tier and 144 window/menu/message full-tier checks pass on it); the battle generators' real-time peeks (D7 retired all 15 `tools/gen/battle_*.py` captures, 2026-12-12..14: those tables come from the ROM or are graded against the cartridge; `battle_trig.py` reads the ROM only); the generated headers' comments name their generators in tools/gen/ and the recipes (2026-12-16; regenerated, code identical); every tracked Python script reads the ROM through `ctlib.rom.load()` (SHA-1 verified, a copier header stripped; 2026-12-16); macOS's folder chooser takes a folder with `ct_assets.dat` alone (2026-12-16, `src/macos_paths.m`); the recipe step `["sram", <recipe>]` (2026-10-11); `--navworld`, retired (2026-10-11; the recipes
 `ow_nav_downstairs` and `ow_nav_w0` replay its pad).
 
 ---

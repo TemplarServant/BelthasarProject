@@ -612,7 +612,9 @@ Colour 0 reproduces the lift on 20439 of 20480 pixels; the 41 others (x 5-7 of t
 error -- the cartridge's pixels there decode to the ROM tiles' indices (tent keeper and Marle drives, now compared full
 width by tools/textbox_window_cmp.py; the old x 8-247 window had hidden them). Graded end to end by
 `menu-window-colour-field-textbox-vs-oracle`: colour 3 set in Config, the menu closed (the reload rebuilds the window),
-the tent keeper's box frame 0 of 5600 px against the cartridge.
+the tent keeper's box frame 0 of 5600 px against the cartridge. Since 2026-12-16 `saves/ct_window.bin` itself is the
+cartridge's BG1 (tools/gen/ct_window.py no longer re-applies the lift's 41 pixels), so the other windows below draw from
+the cartridge's bytes too.
 **Open:** drawCtMsgWindow24 (the battle message band) and drawCtWindowRect (other rects) still derive from this picture
 with their own de-ramp / resampling; the battle's own window load is not traced.
 

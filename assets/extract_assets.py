@@ -767,7 +767,7 @@ def pack_world(rom, T):
     bln = 'saves/ow_balloons.spr'                     # the Leene fair balloon frames (ct.exe --owballoons)
     if os.path.exists(bln):
         yield (T_WORLDSPR, 3, open(bln, 'rb').read())
-    wp = 'saves/ct_window.bin'                       # the dialogue window bitmap (fb-lifted)
+    wp = 'saves/ct_window.bin'                       # the dialogue window bitmap (the cartridge's isolated BG1)
     if os.path.exists(wp):
         yield (T_WINDOW, 0, open(wp, 'rb').read())
     nw = 'saves/ct_namewin.bin'                       # the name-screen window background = BG2 rendered

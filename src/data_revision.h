@@ -3,5 +3,5 @@
 // again by the setup (src/assets.c CtAssetsFileCurrent).
 #ifndef CT_DATA_REVISION_H
 #define CT_DATA_REVISION_H
-#define CT_DATA_REVISION 0xABDAAD24293C7E22ULL
+#define CT_DATA_REVISION 0xA74522E92D27696DULL
 #endif
