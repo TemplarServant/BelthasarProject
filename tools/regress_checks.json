@@ -53271,7 +53271,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 688 check(s) read 251 state file(s): 240 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 689 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -65099,6 +65099,55 @@
       "timeout_s": 300,
       "note_pass": "the sequence stages' frames between (a mod, X1) on entry7's story run in the port: every frame redrawn at t = 256 is the frame, at 1x and at 4x; no frame of it changes the fixed colour (COLDATA) from the one before, so 'fixed colour: 0' is the measurement, not a miss",
       "notes": "X1 (#43) leftovers, 2026-12-15: the fixed colour between frames was measured on entries 3, the gate warp, the race and panorama and the ending's chain; this pins entry7 (made in the cloud from the Jackie saves the recipes start from). Entry 6's story run under --selftest does not reach its stage (0 stage frames), so it is not pinned."
+    },
+    {
+      "name": "lavos-lost-final-battle-reaches-1dc-in-the-port",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "479",
+        "--loadwram",
+        "saves/lavos_re/l1df_lost.lakewram"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_AUDIO_LOCKSTEP": "1",
+        "CT_AUDIO_SEEDSTATE": "saves/lavos_re/l1df_lost.state",
+        "CT_FIELD_MEMMON": "0100:2,0117:1",
+        "CT_SHOTS": "build/_l1df_lost",
+        "CT_SHOTS_AT": "3300",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "saves/lavos_re/l1df_lost.state",
+        "saves/lavos_re/l1df_lost.lakewram"
+      ],
+      "expect": [
+        "fmemmon f362 loc=1DF  0100=DF01  0117=21*",
+        "fmemmon f2096 loc=1DF  0100=DF01  0117=00*",
+        "fmemmon f2292 loc=1F7  0100=F701*  0117=00",
+        "ow-op05: C2/1100 -> loc 1DC",
+        "fmemmon f3241 loc=1DC  0100=DC01*  0117=00"
+      ],
+      "pin": [
+        "^fmemmon "
+      ],
+      "timeout_s": 120,
+      "note_pass": "the lost final battle reaches the Day of Lavos in the port as on the cartridge: loc 1DF's obj0 reads $7F01EC after `D8 93 E0` and leaves for world 1F7 (`DF F7 03`), whose object script enters loc 1DC by op 05 (C2/1100)",
+      "notes": "Roadmap G1 (a), 2026-12-17. From saves/lavos_re/l1df_lost.* (recipe lg_lavos_1df_lost: Jackie's ch27 teleported to scene 479 with the party at 1 HP, no input). The cartridge under the rule from the same state: the fight's request $0117=21 at f258, its ack $0117=00 at f1993 ($7F01EC=01 from f1597), $0100=1F7 at f2189 (writer C0:3B89, op DF), $0100=1DC at f3138 (writer C2:113B, C2/1100's `STA $0100`). The port starts the scene from the WRAM 104 frames later (the teleport's state is mid-load), then is on the cartridge's spans: request to 1F7 1930 frames (the cartridge's 1931), 1F7 to 1DC 949 (949). sequence_table.md sec. 16.",
+      "mutations": [
+        {
+          "file": "src/field_battle.c",
+          "find": "    if (s[0x2A1F] & 0x20) {\n      // scripted-loss continue",
+          "replace": "    if (0) {\n      // scripted-loss continue",
+          "why": "$2A1F bit 5 ignored: the lost final battle is a game over and never reaches 1F7 / 1DC"
+        }
+      ]
     }
   ],
   "excluded": [

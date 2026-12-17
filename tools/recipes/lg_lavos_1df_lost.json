@@ -1,0 +1,13 @@
+{
+  "name": "lg_lavos_1df_lost",
+  "from": "lg_jackie_ch27",
+  "doc": "Jackie's ch27 (all level 99) brought to scene 479 (loc 1DF, the Lavos Core's room) by `ct.exe --teleport 479 7 10 0 --method jmp`, 4 frames, with the three party members' HP poked to 1 ($2603 / $26A3 / $2793): the final battle is lost with no input. Its obj0 then reads the battle's result ($7F01EC) and leaves for world 1F7, whose object script enters loc 1DC (C2/1100) -- sequence_table.md sec. 16.",
+  "steps": [
+    ["teleport", 479, 7, 10, 0, 4, "jmp"],
+    ["poke", "7E2603=01,7E2604=00,7E26A3=01,7E26A4=00,7E2793=01,7E2794=00"]
+  ],
+  "expect": {
+    "loc": "0x1DF",
+    "wram": {"0x2603": "0x01", "0x26A3": "0x01", "0x2793": "0x01"}
+  }
+}
