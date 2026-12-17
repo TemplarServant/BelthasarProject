@@ -214,6 +214,9 @@ static void onSignal(int sig, siginfo_t* si, void* uc) {
 #endif
   reportTail();
   closeReport();
+#ifdef CT_COVERAGE
+  { extern void __gcov_dump(void); __gcov_dump(); }   // tools/covmap.py's build only: a run that faults keeps its counters
+#endif
   signal(sig, SIG_DFL);                     // the default action follows: a core dump, the system's crash report
   raise(sig);
 }

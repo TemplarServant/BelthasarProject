@@ -78,9 +78,9 @@ def show(rev, path):
 
 # ---------------------------------------------------------------------------------------------------------------- C --
 
-def strip_c(text):
+def strip_c(text, keep_strings=False):
     """The source with comments, string and char literals blanked (newlines kept), and a set of the preprocessor lines
-    (1-based, continuations included)."""
+    (1-based, continuations included). keep_strings: the literals as they are (what a change to code compares)."""
     out, i, n = [], 0, len(text)
     while i < n:
         c = text[i]
@@ -99,7 +99,7 @@ def strip_c(text):
             while j < n and text[j] != c and text[j] != "\n":
                 j += 2 if text[j] == "\\" else 1
             j = min(j + 1, n)
-            out.append(c + " " * max(0, j - i - 2) + (c if j - i >= 2 else ""))
+            out.append(text[i:j] if keep_strings else c + " " * max(0, j - i - 2) + (c if j - i >= 2 else ""))
             i = j
         else:
             out.append(c)
@@ -349,10 +349,12 @@ def c_effects(path, old, new, diff_text):
     eff = set()
     oits, olines = items(old) if old else ([], [])
     nits, nlines = items(new) if new else ([], [])
+    ocode = strip_c(old, keep_strings=True)[0] if old else []
+    ncode = strip_c(new, keep_strings=True)[0] if new else []
     header = path.endswith(".h")
     for a, b, c, d in hunks(diff_text):
-        if _code(olines, a, b) == _code(nlines, c, d):
-            continue                                  # comments and blanks only
+        if _code(ocode, a, b) == _code(ncode, c, d):
+            continue                                  # comments and blanks only (a string literal is code)
         touched = []                                  # the changed lines that hold code, each in its item
         if b:
             touched += [("old", _item_at(oits, ln), ln) for ln in range(a, a + b)
@@ -390,10 +392,10 @@ def oracle_sources():
             s = fh.read()
     except OSError:
         return set()
-    m = re.search(r"add_executable\(ct_oracle(.*?)\)", s, re.S)
+    m = re.search(r"add_executable\(ct_oracle(.*?)\)", re.sub(r"#[^\n]*", "", s), re.S)
     out = set()
     if m:
-        body = re.sub(r"#[^\n]*", "", m.group(1))
+        body = m.group(1)
         for tok in body.split():
             if tok == "${SNES_SRC}":
                 out |= {"snes/" + f for f in os.listdir(os.path.join(ROOT, "snes")) if f.endswith(".c")}
@@ -510,6 +512,7 @@ def select(base, head, m, checks, base_checks=None):
     effects = []
     for status, path in changed_files(base, head):
         effects += sorted(file_effects(path, status, base, head), key=lambda e: (e[0], str(e[1])))
+        effects.append(("read", path))                # a check that reads the file as data (a lint, a census)
     # a macro reaches where its name is used: in the new tree, and in the old one (a use the change removed)
     effects = expand_macros(effects, head) + [e for e in expand_macros(effects, base) if e[0] != "macro"]
     return resolve(effects, m, checks, base_checks)
@@ -529,6 +532,11 @@ def resolve(effects, m, checks, base_checks=None):
     code = False
     if True:
         for kind, arg in effects:
+            if kind == "read":
+                for n, e in mc.items():
+                    if arg in e.get("reads", ()):
+                        add(n, "%s: read by the check" % arg)
+                continue
             if kind == ALL:
                 return {}, arg
             if kind == QUICK:
@@ -580,6 +588,8 @@ def resolve(effects, m, checks, base_checks=None):
                 add(n, "not in the coverage map (added since, or skipped when it was made)")
             elif e.get("timeout"):
                 add(n, "timed out when the map was made: its coverage is partial")
+            elif e.get("status") != "PASS":
+                add(n, "failed when the map was made: its passing run's coverage is unknown")
     return sel, None
 
 
@@ -634,6 +644,7 @@ def selftest():
         ("a statement in a function body", lambda s: s.replace("return f(1);", "return f(2);"),
          {("fn", ("src/t.c", "h"))}),
         ("a comment only", lambda s: s.replace("/* a comment */", "/* another comment */"), set()),
+        ("a string literal", lambda s: s.replace('"}"[0]', '"]"[0]'), {("fn", ("src/t.c", "f"))}),
         ("a brace in a comment, a string", lambda s: s.replace("// a brace in a comment {", "// }}"), set()),
         ("a line inside a nested block", lambda s: s.replace("tab[x] + K", "tab[x] - K"),
          {("fn", ("src/t.c", "f"))}),
@@ -708,7 +719,7 @@ def audit_mutations(m, checks, verbose=False):
             for (path, find, repl), (_p, text) in zip(resolved, originals):
                 rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
                 effects += sorted(text_effects(rel, text, text.replace(find, repl, 1)),
-                                  key=lambda e: (e[0], str(e[1])))
+                                  key=lambda e: (e[0], str(e[1]))) + [("read", rel)]
             sel, reason = resolve(expand_macros(effects, None), m, checks)
             n += 1
             if reason:

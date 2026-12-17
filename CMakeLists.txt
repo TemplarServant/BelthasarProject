@@ -386,6 +386,7 @@ if(CT_COVERAGE)
     get_target_property(ct_type ${t} TYPE)
     if(NOT t STREQUAL "ct_oracle" AND (ct_type STREQUAL "EXECUTABLE" OR ct_type STREQUAL "STATIC_LIBRARY"))
       target_compile_options(${t} PRIVATE --coverage)
+      target_compile_definitions(${t} PRIVATE CT_COVERAGE)   # src/crash_report.c: a faulting run dumps its counters
       target_link_options(${t} PRIVATE --coverage)
     endif()
   endforeach()

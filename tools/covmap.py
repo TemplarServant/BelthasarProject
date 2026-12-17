@@ -225,8 +225,11 @@ def run_one(group, lab, runs_dir):
     c0x = dict(c0, timeout_s=int(c0.get("timeout_s", 120) * TIMEOUT_SCALE))
     r = regress.run_check(c0x, lab.root, extra_env=env)
     funcs, lines = reduce_gcov(os.path.join(d, "gcda"), lab.root)
-    py = sorted({x for x in (rel_to(p, lab.root) for p in read_lines(pylog)) if x})
-    ent = {"status": r["status"], "secs": round(r["secs"], 1), "f": funcs, "l": lines, "py": py,
+    logged = read_lines(pylog)
+    py = sorted({x for x in (rel_to(p, lab.root) for p in logged if not p.startswith("read ")) if x})
+    reads = sorted({x for x in (rel_to(p[5:], lab.root) for p in logged if p.startswith("read ")) if x}
+                   - set(py))
+    ent = {"status": r["status"], "secs": round(r["secs"], 1), "f": funcs, "l": lines, "py": py, "reads": reads,
            "oracle": len(read_lines(orlog))}
     if r.get("note", "").startswith("TIMEOUT"):
         ent["timeout"] = True
