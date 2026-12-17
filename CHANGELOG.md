@@ -20,6 +20,14 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   the background's own tiles again, as on the cartridge (the known difference of 0.35.0). A fight's background 32
   tiles wide wraps around at the screen's width; only a wider one shows its hidden columns there.
 
+### Field
+- The 600 A.D. map after Robo stays to work Fiona's land: the working Robo is drawn in his own colours. He took the
+  colours of the Black Omen's art when the map was entered for the second time since the story point changed (the
+  map's flags were read after its palettes were chosen, and on the cartridge before).
+- A sound that an object plays when the party walks over it is played on every step the cartridge plays it, also
+  while the screen already fades to the next room (the Sunken Desert's last room, on the way out: the third of three
+  was missing).
+
 ### Options
 - The frames between move a stage's mode 7 plane (the race) finer than a step between two frames.
 - The frames between move a sequence stage's layers and sprites finer than a pixel at the internal resolution: a slow pan
