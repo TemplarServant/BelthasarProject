@@ -94,7 +94,7 @@ def main():
                 n = e['name']
                 if n in have or n in new:
                     sys.exit('name-offsets: %s is already a name' % n)
-                if a in have.values():
+                if a in [have[x] for x in own]:      # (another header may name the address for its own subsystem)
                     sys.exit('name-offsets: %04X already has a name (%s wanted)' % (a, n))
                 new[n] = (a, (e.get('index') or '').strip(), e['comment'].strip())
                 sub[a] = n
