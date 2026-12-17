@@ -53024,7 +53024,8 @@
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite DIFFERENT -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 54140 px at port +0",
-        "playthrough: 151/180 legs SAME"
+        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 152/181 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -53233,7 +53234,8 @@
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite SAME -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 0 px at port -2",
-        "playthrough: 180/180 legs SAME"
+        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 181/181 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
