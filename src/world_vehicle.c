@@ -13,21 +13,24 @@
 #include "world_dactyl.h"
 #include "world_map.h"
 #include "world_vehicle.h"
+#include "world_ram.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 // ---- Boarding and leaving a vehicle ($027E 4 / 5) ----
 // `$028F` names the vehicle: 2 = the Epoch (record $0290 x, $0292 y, $0294 flags -- bits 0-1 the members aboard, 5 the
 // wings, 6 riding, 7 present), 3 = the other one ($029A / $029C / $029E, only on loc 1F3). C2/3AB1, one more member aboard:
 // `LDA $028F / ASL A / TAX / JMP ($3ABA,X)` -> 3AC3 `INC $0294` / 3AC7 `INC $029E` (0 / 1: nothing).
 void owVehicleAboard(uint8_t* ram) {
-  if (ram[0x028F] == 2) ram[0x0294]++;
-  else if (ram[0x028F] == 3) ram[0x029E]++;
+  if (ram[WR_BOARDING_VEHICLE] == 2) ram[WR_EPOCH_FLAGS]++;
+  else if (ram[WR_BOARDING_VEHICLE] == 3) ram[WR_DACTYL_FLAGS]++;
 }
 // C2/34AD / 34CD (the lead) and C2/3B8E / 3BA8 (a follower), $027E = 5: the member steps out onto the vehicle's spot and
 // one fewer is aboard -- every frame the module holds, so the lead and the followers count $0294 down together and the
 // boarding manager (C2/321C) ends the module when it reaches 0. The lead also takes the arrival facing (`$0104 = 1`) and
 // C2/3ACB's cells; a follower its position only. No tick: neither is drawn on that frame.
 void owVehicleLeave(uint8_t* ram, uint8_t* B, int lead) {
-  int v = ram[0x028F];
+  int v = ram[WR_BOARDING_VEHICLE];
   if (v != 2 && v != 3) return;                                        // 34AB / 3B8C CLC
   B[2] = 0;                                                            // 34AF STZ $0002,X
   uint16_t x = obW(ram + (v == 2 ? 0x0290 : 0x029A)), y = obW(ram + (v == 2 ? 0x0292 : 0x029C));
@@ -36,8 +39,8 @@ void owVehicleLeave(uint8_t* ram, uint8_t* B, int lead) {
   ram[v == 2 ? 0x0294 : 0x029E]--;                                     // 34C8 DEC $0294 / 34E8 DEC $029E
   if (lead) {
     B[0x26] = 0;                                                       // 34EB STZ $0026,X
-    ram[0x0104] = 0x01;                                                // 34EE LDA #01 / STA $0104
-    ram[0x0102] = (uint8_t)(x >> 3); ram[0x0103] = (uint8_t)(y >> 3);  // 34F3 JSR C2/3ACB
+    ram[MR_FIELD_LEAD_FACING] = 0x01;                                                // 34EE LDA #01 / STA $0104
+    ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3); ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);  // 34F3 JSR C2/3ACB
   }
 }
 // C2/3B6A -- a follower boarding ($027E = 4), phase table C2/3B74: it walks the lead's cell the way C2/3C39 walks the trail
@@ -112,25 +115,25 @@ int owEventMember(uint8_t* ram, uint8_t* B, CtWorldCam* c, int slot) {
 
 // Returns 0 (CLC: the dispatcher bumps +3), or -1 for a branch this port does not reach ($0280 past 1).
 int obFollower(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
-  if (ram[0x2980 + B[0x24]] & 0x80) return 0;                         // 3AEB BPL / 3AED CLC: no member in the slot
-  if (ram[0x027E] != ram[0x027F]) B[2] = 0;                            // 3AF1-3AF9
-  if (ram[0x0280] != ram[0x0281]) B[2] = 0;                            // 3AFC-3B04
-  uint8_t mod = ram[0x027E];
+  if (ram[BR_PARTY_CHAR_ID + B[0x24]] & 0x80) return 0;                         // 3AEB BPL / 3AED CLC: no member in the slot
+  if (ram[WR_LEAD_MODULE] != ram[WR_LEAD_MODULE_SEEN]) B[2] = 0;                            // 3AF1-3AF9
+  if (ram[WR_EVENT_MODE] != ram[WR_EVENT_MODE_SEEN]) B[2] = 0;                            // 3AFC-3B04
+  uint8_t mod = ram[WR_LEAD_MODULE];
   if (mod >= 1 && mod <= 3) return 0;                                  // 3B68 CLC / RTS
   if (mod == 4) return folBoard(ram, B);                               // 3B6A
   if (mod == 5) { owVehicleLeave(ram, B, 0); return 0; }               // 3B7C (3B8E / 3BA8)
   if (mod != 0) return -1;
-  if (ram[0x027C] != 0 && ram[0x027C] != 1) {                          // 3B1B-3B24
+  if (ram[MR_WORLD_LOOP_STATE] != 0 && ram[MR_WORLD_LOOP_STATE] != 1) {                          // 3B1B-3B24
     folStand(ram, B);                                                  // 3B28-3B3C (+28 &= 7F, C2/3987)
     obAnimTick(ram, B);                                                // 3B3F JSR C2/0E1D
     return 0;
   }
-  if (ram[0x0280] == 1) return owEventMember(ram, B, c, B[0x24]);     // 3B58's second row (3D9C / 3DC1 / 3DE3)
-  if (ram[0x0280] != 0) return -1;                                     // past C2:3B58's two rows
+  if (ram[WR_EVENT_MODE] == 1) return owEventMember(ram, B, c, B[0x24]);     // 3B58's second row (3D9C / 3DC1 / 3DE3)
+  if (ram[WR_EVENT_MODE] != 0) return -1;                                     // past C2:3B58's two rows
   switch (B[2]) {
   case 0: {                                                            // C2/3BC2
     B[2] = 1;                                                          // 3BC6 INC $0002,X
-    int loc = ram[0x0100] | (ram[0x0101] << 8);
+    int loc = ram[MR_FIELD_LOCATION] | (ram[MR_FIELD_LOCATION + 1] << 8);
     B[OWOBJ_ATTR] = (loc == 0x01F5) ? 0xB0 : 0xA0;                     // 3BC9-3BD7
     if (B[0x24] == 1) { B[OWOBJ_ATTR] |= 0x0A; B[0x10] = 0x20; }       // 3BDA CMP #01: palette 5, tiles from $20
     else              { B[OWOBJ_ATTR] |= 0x0C; B[0x10] = 0x40; }       // 3BF3: palette 6, tiles from $40
@@ -139,7 +142,7 @@ int obFollower(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
     obPutW(B + OWOBJ_YPOS, obW(ram + 0x0285)); obPutW(B + OWOBJ_YFRAC, 0);
     obPutW(B + 0x1A, 0); obPutW(B + 0x1C, 0); obPutW(B + 0x1E, 0); obPutW(B + 0x20, 0);
     obPutW(B + 3, 0);                                                  // 3C23 STZ $0003,X
-    B[0x27] = B[0x28] = (uint8_t)(ram[0x0104] & 3);                    // 3C28-3C30
+    B[0x27] = B[0x28] = (uint8_t)(ram[MR_FIELD_LEAD_FACING] & 3);                    // 3C28-3C30
     B[0x26] = 0;                                                       // 3C33
     folStand(ram, B);                                                  // 3C36 JSR C2/416C
     folDecide(ram, B);                                                 //   ...and on into 3C39 the same frame
@@ -197,8 +200,8 @@ void obSignNorm(uint8_t* B) {                // C2/1759: a negative int word -> 
 // once on stderr and skipped. disasm/notes/ow_objvm.md, ow_object_natives.md.
 static uint8_t obRnd(uint8_t* ram) {               // C2/2336
   // (`LDA $C0FE00,X` reads the ROM: the WRAM copy at $7F:E000 is the harness's staging, which C2/27DE's packets overwrite)
-  uint8_t v = (g_owRom || CtRomViewHas(0xFE00)) ? owRB(0xFE00 + ram[0x1B30]) : ram[0x1E000 + ram[0x1B30]];
-  ram[0x1B30]++;
+  uint8_t v = (g_owRom || CtRomViewHas(0xFE00)) ? owRB(0xFE00 + ram[WR_RNG_TABLE_CURSOR]) : ram[0x1E000 + ram[WR_RNG_TABLE_CURSOR]];
+  ram[WR_RNG_TABLE_CURSOR]++;
   return v;
 }
 // C2/0568 (H) / C2/066C (V), called by an object: `$00 & 3` picks the layer (1 = BG1, 2 = BG2) and `$01` is the signed
@@ -259,10 +262,10 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     // or $7E29AE when a field song is held, $7F01ED) to $1E01 / $02AE, the command 10 .. FF 80, posted inline (2F49 JSL
     // C7/0004). disasm/notes/overworld_music.md.
     uint8_t song;
-    if (ram[0x101ED]) song = ram[0x29AE];
-    else song = ram[0x1B9B + CtWorldRegion(ram, ram[0x0102] >> 1, ram[0x0103] >> 1)];
-    ram[0x1E01] = song; ram[0x02AE] = song;
-    ram[0x1E00] = 0x10; ram[0x1E02] = 0xFF; ram[0x1E03] = 0x80;
+    if (ram[0x101ED]) song = ram[MR_FIELD_SONG_ID];
+    else song = ram[WR_REGION_SONG + CtWorldRegion(ram, ram[MR_FIELD_LEAD_TILE_X] >> 1, ram[MR_FIELD_LEAD_TILE_Y] >> 1)];
+    ram[BR_SOUND_CMD + 1] = song; ram[MR_WORLD_SONG_PLAYING] = song;
+    ram[BR_SOUND_CMD] = 0x10; ram[BR_SOUND_CMD + 2] = 0xFF; ram[BR_SOUND_CMD + 3] = 0x80;
     if (g_owJsl) { int n = g_owJsl(ram); if (n > 0) g_owSuspendNmis = n; }
     return;
   }
@@ -297,7 +300,7 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
   if (addr == 0x7BD1) {
     // C2/7BD1 -- `LDA $00 / STA $7E29AE / RTS` with M = 8 (C2/180E SEP #20): the song C2/2F0F plays while $7F01ED holds it.
     // The scripts set $00 just before with op 0x13 (1F4: `13 00 00 0D` / `34 D1 7B`).
-    ram[0x29AE] = ram[0x00];
+    ram[MR_FIELD_SONG_ID] = ram[0x00];
     return;
   }
   if (addr == 0x78A1) {
@@ -336,9 +339,9 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
   } else if (addr == 0x786F) {
     // C2/786F: the party into the overworld's own cells -- $7E2980..2982 -> $1BA3..1BA5. The attract's 2300 A.D.
     // walkers read them back (`17 22 A4 1B` / `1F 22 03 07`) to pick each member's script.
-    ram[0x1BA3] = ram[0x2980];
-    ram[0x1BA4] = ram[0x2981];
-    ram[0x1BA5] = ram[0x2982];
+    ram[WR_PARTY_CHAR_ID_COPY] = ram[BR_PARTY_CHAR_ID];
+    ram[WR_PARTY_CHAR_ID_COPY + 1] = ram[BR_PARTY_CHAR_ID + 1];
+    ram[WR_PARTY_ID_COPY_SEAT2] = ram[BR_PARTY_CHAR_ID + 2];
   } else if (addr == 0x79C8) {
     // C2/79C8: gravity -- the block's vertical velocity (+1E fraction, +20 pixels) gains 0x2000 a call, the carry into the
     // pixels (`CLC / LDA $001E,X / ADC #2000 / STA $001E,X / LDA $0020,X / ADC #0000`): the party's arcs out of Heckran's
@@ -391,12 +394,12 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     // C2/7A56 -- the record's static (1F7): BG1's and BG2's H scroll a line at a time from one indirect table ($7E:8A35,
     // channels 1 and 2, `TSB $4A` #06). Buffer A ($8B56) = ROM C0:0000-01BF, buffer B ($8DF6) = the word $20 down 0x1C0
     // bytes. disasm/notes/ow_objvm.md, "The natives of 2026-11-18".
-    ram[0x8A35] = 0xF0; ram[0x8A38] = 0xF0; ram[0x8A3B] = 0x00;
+    ram[WR_HDMA_TABLE1] = 0xF0; ram[WR_HDMA_TABLE1 + 3] = 0xF0; ram[WR_HDMA_TABLE1 + 6] = 0x00;
     CtWorldHdmaSet(1, 0x42, 0x0D, 0x8A35); CtWorldHdmaSet(2, 0x42, 0x0F, 0x8A35);
     ram[0x4A] |= 0x06;
-    for (int i = 0; i < 0x1C0; i++) ram[0x8B56 + i] = owRB(i);
-    ram[0x8DF6] = ram[0x20]; ram[0x8DF7] = ram[0x21];
-    for (int i = 0; i < 0x1BF; i++) ram[0x8DF8 + i] = ram[0x8DF6 + i];       // (MVN copies upward byte by byte: the word repeats)
+    for (int i = 0; i < 0x1C0; i++) ram[WR_HDMA_LINES1_A + i] = owRB(i);
+    ram[WR_HDMA_LINES1_B] = ram[0x20]; ram[WR_HDMA_LINES1_B + 1] = ram[0x21];
+    for (int i = 0; i < 0x1BF; i++) ram[WR_HDMA_LINES1_B + 2 + i] = ram[WR_HDMA_LINES1_B + i];       // (MVN copies upward byte by byte: the word repeats)
   } else if (addr == 0x7AAF) {
     // C2/7AAF -- its step: both table pointers 0x40 on, back to $8B56 from $8D16 (`CLC / ADC #0040 / CMP #8D16 / BCC /
     // LDA #8B56`), each on its own.
@@ -427,7 +430,7 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     //   7957 SEP #20 / LDA #F0 / STA $7E8A42 / STA $7E8A45 / TDC / STA $7E8A48
     //   7968 LDY #2841 / STY $4320 / LDY #8A42 / STY $4322 / LDA #7E / STA $4324 / STA $4327 / LDA #04 / TSB $4A / RTS
     // (the same as C6/E470: DMAP 41, indirect, two writes to $2128-$2129 = WH2 / WH3).
-    ram[0x8A42] = 0xF0; ram[0x8A45] = 0xF0; ram[0x8A48] = 0x00;
+    ram[WR_HDMA_TABLE2] = 0xF0; ram[WR_HDMA_TABLE2 + 3] = 0xF0; ram[WR_HDMA_TABLE2 + 6] = 0x00;
     CtWorldHdmaSet(2, 0x41, 0x28, 0x8A42); ram[0x4A] |= 0x04;
   } else if (addr == 0x7981) {
     // C2/7981 -- its circle a frame into channel 2's double buffer ($9176 / $9416 by +24 bit 0, after the INC) through
