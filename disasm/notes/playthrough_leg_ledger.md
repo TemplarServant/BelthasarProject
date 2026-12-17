@@ -838,7 +838,17 @@ flags and the palette landed on `$0A80`, over OBJ palette 3. src/host_world.c no
 the cartridge's clock the tape reports an SPC store mismatch at store 100 (`$2143` 04 against FF); the leg grades SAME
 all the same.
 
-Left: the 1000 A.D. shrine (Robo's 400 years).
+`137k_robo_400_years` (7640 frames, from 137j's end, 2026-12-17): from 1F1 at (408, 680) down onto the Epoch, A; the
+gauge one era up (Y, Up, A): 1F0, 1000 A.D. Left and down to land at (360, 728), up 110 frames to the shrine's cell,
+A: 039, Fiona's Shrine. What starts the scene, read from the ROM (scene 57, script 431): obj8 (the altar, sprite 194
+while `$7F:019E` bit 1 is clear, at (888, 118)) has fn1 `16 9E 02 86 03`: bit 1 clear, it clears bit 3, sets bits 2
+and 1 and plays Robo's 400 years; fn4 ends in `E1 B4 ...`, the forest 1B4. Only the A probe reaches it (C0/1CFC,
+28 px along the facing, 12 across): the sides of the altar stop the lead 32 px away, and from the carpet the lead
+must walk up to (888, 139) first (from (888, 163) the press finds nothing). Then the boxes; the night in the forest
+(1B4@4120, party 010602 -> 020403), control back at f7570. **SAME** on both clocks, every change on the same frame,
+the end picture 0 px.
+
+Left: Fiona's Villa's thread ends here (what follows in 1B4 is the night's own scene, Lucca's past).
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 
