@@ -840,6 +840,7 @@ def cmp_leg(legs, i, verbose):
 
 # ------------------------------------------------------------------------------------------------------------- commands
 def main():
+    global TMP
     sys.stdout.reconfigure(line_buffering=True)      # a watched run shows each line as it is made
     a = sys.argv[1:]
     if not a:
@@ -954,6 +955,11 @@ def main():
             if not ok:
                 sys.exit(1)
     elif a[0] == 'cmp':
+        if not os.environ.get('PT_TMP'):
+            # Each compare its own scratch (the tape, the port's dumps): two checks of the suite run at once, and a branch's
+            # check read the tape another leg's check had just written (`aputape: MISMATCH at store 0`, 2026-12-17); the two
+            # whole-route checks shared their children's `j<i>` the same way.
+            TMP = os.path.join(TMP, 'cmp_%s%s' % (hashlib.sha1(a[1].encode()).hexdigest()[:10], '_clock' if CLOCK else ''))
         todo = range(len(legs)) if a[1] == 'all' else [find(legs, n) for n in a[1].split(',')]   # (a leg, or a,b,c)
         ensure_states(legs, max(todo) - 1) if max(todo) > 0 else None
         jobs = [int(x[2:] or os.cpu_count() or 1) for x in a if x.startswith('-j')]
