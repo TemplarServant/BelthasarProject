@@ -3,6 +3,17 @@
 > **Status (2026-12-15): approved by the owner, P0 in progress.** P0's ratchet is in: `tools/layer_check.py`
 > (check `layer-check-ratchet`). Baseline: 186 files in layers, 132 rule crossings, 12,960 raw WRAM offsets.
 >
+> **P1 began with the battle (2026-12-17)**, ahead of F11's last 16 mover ops (they wait on P2's slice of the field
+> objects, which is worked in parallel; the battle does not touch the field VM). The battle's 1,485 offsets were
+> derived from the notes and the ROM; 696 got a `BR_*` name in `src/battle_ram.h` (the others are bytes of a named
+> word, record or array) and 4,755 indexes in `src/battle*.c` now read by name (raw offsets 12,851 -> 8,102; 442 are
+> left in the battle). A byte with two meanings, a scratch, a `$7F` byte or one without a derived meaning keeps its
+> number; so do the combatant-indexed views of the enemy-slot arrays (base - 3), which wait for a rewrite of their
+> sites. How a naming step is made and proved:
+> `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
+> `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a
+> naming step needs no run of the suite beyond the checks that read the sources as text.
+>
 > The owner's answers
 > ([DECISIONS.md](DECISIONS.md), 2026-12-15):
 > - before 1.0;

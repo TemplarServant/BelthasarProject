@@ -63,7 +63,7 @@ uint16_t gOamPosScript;   // bit c: a script's teleport (ops 19 / 1A / 1B, C1/56
 // frame's start. playthrough_leg_ledger.md, leg 114 f63100.
 static void battleAscFootMark(const CtBattleHost* h, int c) {
   if (c < 0 || c >= 11) return;
-  if (!(gOamPosScript & (1 << c))) { gOamPreX[c] = h->mem[0x1D0C + c]; gOamPreY[c] = h->mem[0x1D23 + c]; }
+  if (!(gOamPosScript & (1 << c))) { gOamPreX[c] = h->mem[BR_FOOT_X + c]; gOamPreY[c] = h->mem[BR_FOOT_Y + c]; }
   gOamPosScript |= (uint16_t)(1 << c);
 }
 uint16_t gOamHopScript;   // bit c: a script's op C4 / C5 (C1/6FC9 / C1/6FE1) stepped combatant c's offset `$A4AF` this frame
@@ -71,7 +71,7 @@ int gOamPreHop[11];       // ...and the offset the frame's service left there, b
 uint8_t gOamPreHopX[11];  // ...and the X offset `$A4A4` beside it (op 2B zeroes both)
 static void battleOamHopBefore(const CtBattleHost* h, int c) {
   if (c < 0 || c >= 11 || (gOamHopScript & (1 << c))) return;
-  gOamPreHop[c] = h->ascHopY[c]; gOamPreHopX[c] = h->mem[0xA4A4 + c]; gOamHopScript |= (uint16_t)(1 << c);
+  gOamPreHop[c] = h->ascHopY[c]; gOamPreHopX[c] = h->mem[BR_DRAW_OFFSET_X + c]; gOamHopScript |= (uint16_t)(1 << c);
 }
 // ...and an EFFECT OBJECT's point (C1/561F's other branch, a track >= 8: C1/5652 writes $A240,X / $A250,X). The
 // frame's compose ran before it in the IRQ chain, right after the movers (CF/E750 .. CF/E8AF), so a script-placed
@@ -82,8 +82,8 @@ static int gFxPreX[8], gFxPreY[8];                                // its point b
 static void battleFxPosScriptMark(const CtBattleHost* h, int t) {
   if (t < 8 || t >= 16 || (gFxPosScript & (1 << (t - 8)))) return;
   const uint8_t* m = h->mem; const int o = t - 8;
-  gFxPreX[o] = m[BR_FX_OBJ_X + 2 * o] | (m[0xA241 + 2 * o] << 8);
-  gFxPreY[o] = m[BR_FX_OBJ_Y + 2 * o] | (m[0xA251 + 2 * o] << 8);
+  gFxPreX[o] = m[BR_FX_OBJ_X + 2 * o] | (m[BR_FX_OBJ_X + 1 + 2 * o] << 8);
+  gFxPreY[o] = m[BR_FX_OBJ_Y + 2 * o] | (m[BR_FX_OBJ_Y + 1 + 2 * o] << 8);
   gFxPosScript |= (uint8_t)(1 << o);
 }
 static void battleAscSetPos(CtBattleHost* h, int t, int x, int y) {
@@ -116,23 +116,23 @@ static void battleAscFwdService(CtBattleHost* h, int t, int rel, int tr) {
     int ty = (y >> 4) & 15, tx = (x >> 4) & 15;
     if (ty == 0 || ty == 0x0E || tx == 0 || tx == 0x0F) {
       h->ascFwdDone[t] = 1;
-      if (t >= 8) h->mem[0xA1E0 + (t - 8)] = 1;                    // CF/F687-F689
+      if (t >= 8) h->mem[BR_FX_MOVER_DONE + (t - 8)] = 1;                    // CF/F687-F689
       if (tr) fprintf(stderr, "ascfwd f%d rel=%d t%d edge at=(%d,%d)\n", h->frames, rel, t, x, y);
       return;
     }
   }
   --h->ascFwdN[t];
-  if (t >= 8) h->mem[0xA644 + (t - 8)] = (uint8_t)h->ascFwdN[t];   // CF/F640 `DEC $A644,X` (the object's own count)
+  if (t >= 8) h->mem[BR_FX_MOVER_STEPS + (t - 8)] = (uint8_t)h->ascFwdN[t];   // CF/F640 `DEC $A644,X` (the object's own count)
   if (h->ascFwdN[t] <= 0) {                                         // `DEC $A639 / BEQ` -> finished, no step
     h->ascFwdN[t] = 0; h->ascFwdDone[t] = 1;
-    if (t >= 8) h->mem[0xA1E0 + (t - 8)] = 1;                       // CF/F687-F689
+    if (t >= 8) h->mem[BR_FX_MOVER_DONE + (t - 8)] = 1;                       // CF/F687-F689
     if (tr) { int ex, ey; battleAscGetPos(h, t, &ex, &ey);          // the landing point
               fprintf(stderr, "asc f%d rel=%d t%d FWD-end at=(%d,%d)\n", h->frames, rel, t, ex, ey); }
     return;
   }
   h->ascFwdAcc[t] = (h->ascFwdAcc[t] + h->ascSpeed[t]) & 0xFF;      // $A311 += $A324 (8-bit)
-  if (t >= 8) { h->mem[0xA31C + (t - 8)] = (uint8_t)h->ascFwdAcc[t];   // CF/F645-F64C: the object's $A31C,
-                h->mem[0xA5B5 + (t - 8)] = h->mem[0xA355 + (t - 8)]; }   //   and CF/F651-F654 `$A5B5 = $A355`
+  if (t >= 8) { h->mem[BR_FX_MOVER_DISTANCE + (t - 8)] = (uint8_t)h->ascFwdAcc[t];   // CF/F645-F64C: the object's $A31C,
+                h->mem[BR_FX_OBJ_MOVE_HEADING + (t - 8)] = h->mem[BR_FX_OBJ_HEADING + (t - 8)]; }   //   and CF/F651-F654 `$A5B5 = $A355`
   { int nx = h->ascFwdX[t] + battleS8(battleTrigMul((h->ascHead[t] + 0x40) & 0xFF, h->ascFwdAcc[t]));
     int ny = h->ascFwdY[t] + battleS8(battleTrigMul(h->ascHead[t], h->ascFwdAcc[t]));
     battleAscFwdSetPos(h, t, nx, ny);
@@ -154,7 +154,7 @@ static int battleAscA9Revisit(CtBattleHost* h, int t, int rel, int tr) {
     int head = h->ascHead[t] & 0xFF;
     int ly = (y + battleS8(battleTrigMul(head, 0x10))) & 0xFF;               // C1/6B4B-6B6A
     int lx = (x + battleS8(battleTrigMul((head + 0x40) & 0xFF, 0x10))) & 0xFF; // C1/6B57-6B72
-    if (h->mem[0x7BFD + ((ly & 0xF0) | (lx >> 4))] & 0xC0) why = "grid";     // C1/6B78-6B7D
+    if (h->mem[BR_ARENA_GRID + ((ly & 0xF0) | (lx >> 4))] & 0xC0) why = "grid";     // C1/6B78-6B7D
     else if (h->ascFwdOp[t] == 0xA2) { }                                     // C1/67DA / C1/6909: clear -> stay
     else if (c >= 0 && c < 11) {                                             // C1/6B7F-6B8B JSR C1/7C2B
       battleMirrorRefresh(h);                                                //   (C1/40C8's per-frame C1/283D)
@@ -162,7 +162,7 @@ static int battleAscA9Revisit(CtBattleHost* h, int t, int rel, int tr) {
     }
     if (!why && h->ascFwdOp[t] != 0xA2) {                                    // C1/6B8E DEC $A639,X / BNE (A9 only;
       --h->ascFwdN[t];                                                       //   the effect object's C1/6CDC DEC $A644,X)
-      if (t >= 8) h->mem[0xA644 + (t - 8)] = (uint8_t)h->ascFwdN[t];
+      if (t >= 8) h->mem[BR_FX_MOVER_STEPS + (t - 8)] = (uint8_t)h->ascFwdN[t];
       if (h->ascFwdN[t] <= 0) why = "count";
     }
   }
@@ -182,7 +182,7 @@ static int battleAscResolvePt(const CtBattleHost* h, int self, int mode, int* gx
     if (c < 0 || c >= 11) return 0;
     *gx = BT_LIVEX(h, c); *gy = BT_LIVEY(h, c); return 1;
   }
-  if (mode == 0x12) { *gx = h->mem[0xA2B0]; *gy = h->mem[0xA2B2]; return 1; }   // C1/767D RTS: the pair as it stands
+  if (mode == 0x12) { *gx = h->mem[BR_RESOLVED_POINT_X]; *gy = h->mem[BR_RESOLVED_POINT_Y]; return 1; }   // C1/767D RTS: the pair as it stands
   if (mode >= 0x13 && mode <= 0x15) {                   // C1/767E-76D7: (actor + role r) >> 1 per axis, r = 3 / 1 / 2
     int a = h->ascRole[0], b = h->ascRole[mode == 0x13 ? 3 : mode == 0x14 ? 1 : 2];
     if (a < 0 || a >= 11 || b < 0 || b >= 11) return 0;
@@ -216,11 +216,11 @@ static int battleAscResolvePt(const CtBattleHost* h, int self, int mode, int* gx
     if (self < 0 || self == 4 || (self > 4 && self < 8)) return 0;   // (a track 4-7 reads $A014,X = the list: not reached)
     if (self < 8) {
       int c = h->ascRole[self]; if (c < 0 || c >= 11) return 0;
-      int hd = h->mem[0xA34A + c];
+      int hd = h->mem[BR_MOVER_HEADING + c];
       *gy = (battleAscCmbY(h, c) + battleTrigMul(hd, 0x18)) & 0xFF;                 // C1/775C-7781
       *gx = (battleAscCmbX(h, c) + battleTrigMul((hd + 0x40) & 0xFF, 0x18)) & 0xFF;  // C1/776A-778A
     } else {
-      int y = self - 8, hd = h->mem[0xA355 + y];
+      int y = self - 8, hd = h->mem[BR_FX_OBJ_HEADING + y];
       *gy = (h->mem[BR_FX_OBJ_Y + 2 * y] + battleTrigMul(hd, 0x18)) & 0xFF;              // C1/7795-77C1
       *gx = (h->mem[BR_FX_OBJ_X + 2 * y] + battleTrigMul((hd + 0x40) & 0xFF, 0x18)) & 0xFF;   // C1/77A5-77CA
     }
@@ -264,8 +264,8 @@ static int battleAscResolvePt(const CtBattleHost* h, int self, int mode, int* gx
   if (mode >= 0x1C && mode <= 0x23) {          // C1/77EC: effect object k = mode - 1C, whichever track asks:
     int k = mode - 0x1C;                       //   `TYA / SBC #1C / ASL / TAX / REP #21 / LDA $A260,X / ADC $A240,X /
     const uint8_t* m = h->mem;                 //   STA $A2B0` and the same for $A270 + $A250 -> $A2B2 -- the object's
-    *gx = (m[0xA260 + 2 * k] + m[BR_FX_OBJ_X + 2 * k]) & 0xFF;   // position plus its record's offsets. Object k is track
-    *gy = (m[0xA270 + 2 * k] + m[BR_FX_OBJ_Y + 2 * k]) & 0xFF;   // 8 + k (C1/4C14-4C9A: `$A2B6 := k` before track 8 + k
+    *gx = (m[BR_FX_OBJ_FRAME_DX + 2 * k] + m[BR_FX_OBJ_X + 2 * k]) & 0xFF;   // position plus its record's offsets. Object k is track
+    *gy = (m[BR_FX_OBJ_FRAME_DY + 2 * k] + m[BR_FX_OBJ_Y + 2 * k]) & 0xFF;   // 8 + k (C1/4C14-4C9A: `$A2B6 := k` before track 8 + k
     return 1;                                  //   runs), and the consumers read the two bytes 8-bit (C1/50CD / 50D3).
   }                                            //   (Yakra's needles slide to their siblings: tech 0E, CD/9D54 `12 1E`.)
   if (mode >= 0x19 && mode <= 0x1B) {
@@ -273,14 +273,14 @@ static int battleAscResolvePt(const CtBattleHost* h, int self, int mode, int* gx
   }
   if (mode >= 0x2A && mode <= 0x31) {
     int k = (mode - 0x2A) * 2;
-    *gx = h->mem[0x5D80 + k]; *gy = h->mem[0x5D80 + k + 1]; return 1;
+    *gx = h->mem[BR_ASC_STORE + k]; *gy = h->mem[BR_ASC_STORE + k + 1]; return 1;
   }
   return 0;
 }
 // C1/762E itself: the point, and the ROM's own copy of it in $A2B0/$A2B2 (every mode's store; mode 12 re-reads them).
 static int battleAscResolve(CtBattleHost* h, int self, int mode, int* gx, int* gy) {
   if (!battleAscResolvePt(h, self, mode, gx, gy)) return 0;
-  h->mem[0xA2B0] = (uint8_t)*gx; h->mem[0xA2B2] = (uint8_t)*gy;
+  h->mem[BR_RESOLVED_POINT_X] = (uint8_t)*gx; h->mem[BR_RESOLVED_POINT_Y] = (uint8_t)*gy;
   return 1;
 }
 // $96DB,X := facing, for the track's combatant. An enemy's byte is the $96DE model (enFacing -- the mover aims
@@ -311,8 +311,8 @@ static int battleAscFaceMode(CtBattleHost* h, int mode, int sx, int sy) {
   else if (mode <= 0x17) fac = mode - 0x14;
   else if (mode == 0x18) fac = ctBattleFaceTab[battleAtan2(sx, sy, 0x80, 0x70) & 0xFF];
   else if (mode > 0x23) return -1;
-  if (fac >= 0) h->mem[0xA2B4] = (uint8_t)fac;
-  return h->mem[0xA2B4];
+  if (fac >= 0) h->mem[BR_ASC_FACING_LATCH] = (uint8_t)fac;
+  return h->mem[BR_ASC_FACING_LATCH];
 }
 // C1/6549, ops 9C / 9D: the slide of 98 / 99 (handlers C1/6299 / C1/672E, the op read back from $9895) toward the
 // quarter point -- the goal replaced by the position moved |d| >> 2 toward it per axis -- with the count * 4 ($ABFE,Y;
@@ -345,8 +345,8 @@ static void battleAscSlideArm(CtBattleHost* h, int t, int gx, int gy) {
     battleAscSetFacing(h, c, ctBattleFaceTab[battleAtan2(lx, ly, gx, gy) & 0xFF]);
   if (t >= 8) {                                      // an effect object: C1/50BF-50CA (11/12) / C1/64C6-64D0 (98/99)
     int db = battleAtan2(lx, ly, gx, gy) & 0xFF;     //   `$A355,Y = $DB`, `$A230,Y = C0:F700[$DB]` -- the facing its
-    h->mem[0xA355 + (t - 8)] = (uint8_t)db;          //   animation groups are read by (CC/F2A9)
-    h->mem[0xA230 + (t - 8)] = ctBattleFaceTab[db];
+    h->mem[BR_FX_OBJ_HEADING + (t - 8)] = (uint8_t)db;          //   animation groups are read by (CC/F2A9)
+    h->mem[BR_FX_OBJ_FACING + (t - 8)] = ctBattleFaceTab[db];
   }
 }
 // ---- The hop of a mode-1 slide (ops 98/99/9A/9B) ----
@@ -387,7 +387,7 @@ static void battleAscHopTick(CtBattleHost* h, int t, int last) {
   int was = h->ascHopY[c];
   h->ascHopY[c] = (int)(int8_t)(uint8_t)((h->ascHopDown[t] ? off : -off) & 0xFF);
   if (last) { h->ascHopY[c] = 0; h->ascHopOn[t] = 0; }         // CF/F186 DEC $ABFE -> 0: STZ $A4AF
-  h->mem[0xA4AF + c] = (uint8_t)h->ascHopY[c];                 // CF/F158-F18B write the WRAM byte the readers use
+  h->mem[BR_DRAW_OFFSET_Y + c] = (uint8_t)h->ascHopY[c];                 // CF/F158-F18B write the WRAM byte the readers use
   if (h->ascHopY[c] != was && getenv("CT_BATTLE_ASCTRACE"))     // comparable with --monitor 7EA4AF:11 --diff
     fprintf(stderr, "aschop f%d cmb%d A4AF=%02X\n", h->frames, c, h->ascHopY[c] & 0xFF);
 }
@@ -454,7 +454,7 @@ void battleAscPmBlockService(CtBattleHost* h) {
     h->ascPmBlock = 0;
     // CF/E48D-E50C: `STZ $A012`, then the combatant `$9679` names (the last C1/42A8 or walk store) unless its published type
     // is 3 -- its two runs from the $A654 / $A680 / $A6AC tables into VRAM.
-    int uc = s[0x9679];
+    int uc = s[BR_POSE_ARG_COMBATANT];
     if (g_ctBattleObjUploadHook && uc < 11 && s[BR_CELL_LAYOUT + uc] < 3) g_ctBattleObjUploadHook(s, -1, uc);
   }
   else if (!h->composeHeld && s[BR_ACTION_ACTIVE] && h->ascPmBlock == 2) h->ascPmBlock = 1;
@@ -472,11 +472,11 @@ static void battleAscPoseTick(CtBattleHost* h) {
     x = (x + 1) % 11;
   }
   if (found < 0) return;
-  if (s[0xA028]) return;                                                        // C1/4269: $A028 gate (program op DE)
+  if (s[BR_COMPOSE_HELD]) return;                                                        // C1/4269: $A028 gate (program op DE)
   if (h->ascPmBlock) return;                                                    // C1/426E: $A012 gate
   h->ascPmRR = (found + 1) % 11;                                                // C1/427E
   int cmb = found;
-  h->mem[0x9679] = (uint8_t)cmb;                                                // C1/42A6 LDA $80 / C1/42A8 STA $9679
+  h->mem[BR_POSE_ARG_COMBATANT] = (uint8_t)cmb;                                                // C1/42A6 LDA $80 / C1/42A8 STA $9679
   int id, facing;
   if (cmb < 3) {                                                                // a PC seat
     int ch = s[BR_PARTY_CHAR_ID + cmb];
@@ -488,7 +488,7 @@ static void battleAscPoseTick(CtBattleHost* h) {
     // the staging wrote into the slot's stat block (block+0, FD/B438), and only a slot no enemy was staged into stops
     // (its record `$29BF + 12k` +6, the renderer's own test). battle_enemy_anim_script.md.
     if (s[BR_ENEMY_STAGE_REC + (cmb - 3) * 12 + 6] != 0) { h->ascPmMode[cmb] = 0; return; }   // no enemy staged in the slot
-    id = s[0x5FAD + (cmb - 3) * 0x80];
+    id = s[BR_ENEMY_BLOCK + (cmb - 3) * 0x80];
     facing = BT_ENFACING(h, cmb - 3) & 3;
   }
   h->ascPmCur[cmb] = (h->ascPmCur[cmb] + 1) & 0xFF;                             // C1/42B0
@@ -529,12 +529,12 @@ static void battleAscPoseTick(CtBattleHost* h) {
 // every set bit of $AE99 at $A018,Y (the list the track-4 ops walk), each FF-closed; $AC5C/$AC5D.. the same.
 // battle_guardian_revive.md sec. 2.
 void battleRoleVictims(uint8_t* s) {
-  int w = s[0xAE95] | (s[0xAE96] << 8), x = 0;
+  int w = s[BR_PRIMARY_TARGET_MASK] | (s[BR_PRIMARY_TARGET_MASK + 1] << 8), x = 0;
   if (w) while (!(w & 0x8000)) { w = (w << 1) & 0xFFFF; x++; }      // CF18A-CF196
-  s[0xA017] = s[0xAC5C] = (uint8_t)x; s[0xA018] = s[0xAC5D] = 0xFF;  // CF198-CF1A7
-  int m = s[0xAE99] | (s[0xAE9A] << 8), y = 0;                       // CF1AD-CF1C7
+  s[BR_ACTION_ROLES + 3] = s[BR_CLOSE_VICTIMS] = (uint8_t)x; s[BR_ACTION_ROLES + 4] = s[BR_CLOSE_VICTIMS + 1] = 0xFF;  // CF198-CF1A7
+  int m = s[BR_OTHER_TARGETS_MASK] | (s[BR_OTHER_TARGETS_MASK + 1] << 8), y = 0;                       // CF1AD-CF1C7
   if (m) for (x = 0; x < 0x0B; x++, m = (m << 1) & 0xFFFF)
-    if (m & 0x8000) { s[0xA018 + y] = s[0xAC5D + y] = (uint8_t)x; s[0xA019 + y] = s[0xAC5E + y] = 0xFF; y++; }
+    if (m & 0x8000) { s[BR_ACTION_ROLES + 4 + y] = s[BR_CLOSE_VICTIMS + 1 + y] = (uint8_t)x; s[BR_ACTION_ROLES + 5 + y] = s[BR_CLOSE_VICTIMS + 2 + y] = 0xFF; y++; }
 }
 void battleAscArm(CtBattleHost* h, int sel, int isTech, int isPcSide) {
   long romLen = 0; const uint8_t* rom = CtBattleRom(&romLen);
@@ -571,7 +571,7 @@ void battleAscArm(CtBattleHost* h, int sel, int isTech, int isPcSide) {
   if (hdr + 4 >= romLen) return;
   int m1 = (CtRomByte(rom, 0x400000L, (long)(hdr)) << 8) | CtRomByte(rom, 0x400000L, (long)(hdr + 1));                          // word 1 = the $A0B3==0 dispatch mask
   int m2 = (CtRomByte(rom, 0x400000L, (long)(hdr + 2)) << 8) | CtRomByte(rom, 0x400000L, (long)(hdr + 3));
-  int a0b3 = h->mem[0xA0B3];
+  int a0b3 = h->mem[BR_SCRIPT_MASK_WORD2];
   int useMask = (a0b3 == 0) ? m1 : m2;
   int pc1 = 0; for (int b = 0; b < 16; b++) if (m1 & (1 << b)) pc1++;
   long tp = hdr + 4 + ((a0b3 == 0) ? 0 : (long)pc1 * 2);            // word-2's pointers follow word-1's
@@ -580,7 +580,7 @@ void battleAscArm(CtBattleHost* h, int sel, int isTech, int isPcSide) {
   // 02 00 | 00 01); on an enemy it stays FF = unbound. battle_ai_interp.md.
   h->ascRole[0] = h->actAttacker;
   for (int k = 1; k <= 2; k++) {
-    int v = h->mem[0xAE96 + k];                                     // $AE97 / $AE98
+    int v = h->mem[BR_COACTOR_SEAT - 1 + k];                                     // $AE97 / $AE98
     if ((v & 0x80) && h->actAttacker >= 0 && h->actAttacker < 3)
       v = CtRomByte(rom, 0x400000L, (long)(ROM_ROLE_COACTOR_TBL + h->actAttacker * 2 + (k - 1))); // CF173 / CF17F
     h->ascRole[k] = (v & 0x80 || v >= 11) ? -1 : v;
@@ -589,15 +589,15 @@ void battleAscArm(CtBattleHost* h, int sel, int isTech, int isPcSide) {
   // dispatch's victim list, not the cursor's target (battle_target_select_pc_side.md sec. 5.7). The rest is the ROM's
   // own table (CC/F156-F1C9): $A018.. the other targets, FF-closed (the track-4 ops' list), and $AC5C for the close.
   { uint8_t* s = h->mem;
-    for (int i = 0; i < 11; i++) s[0xA014 + i] = 0xFF;
-    s[0xA014] = (uint8_t)(h->actAttacker & 0xFF);
-    for (int j = 1; j <= 2; j++) { int v = s[0xAE96 + j];
+    for (int i = 0; i < 11; i++) s[BR_ACTION_ROLES + i] = 0xFF;
+    s[BR_ACTION_ROLES] = (uint8_t)(h->actAttacker & 0xFF);
+    for (int j = 1; j <= 2; j++) { int v = s[BR_COACTOR_SEAT - 1 + j];
       if ((v & 0x80) && h->actAttacker >= 0 && h->actAttacker < 3) v = CtRomByte(rom, 0x400000L, (long)(ROM_ROLE_COACTOR_TBL + h->actAttacker * 2 + (j - 1)));
-      s[0xA014 + j] = (uint8_t)v; }
+      s[BR_ACTION_ROLES + j] = (uint8_t)v; }
     // $A017 and $A018.. from the dispatch's masks $AE95 / $AE99 (CC/F186-F1C9), not from the port's target list.
     battleRoleVictims(s);
-    h->ascRole[3] = (s[0xA017] < 11) ? s[0xA017] : -1;
-    for (int i = 0; i < 4; i++) h->ascRole[4 + i] = (s[0xA018 + i] < 11) ? s[0xA018 + i] : -1; }
+    h->ascRole[3] = (s[BR_ACTION_ROLES + 3] < 11) ? s[BR_ACTION_ROLES + 3] : -1;
+    for (int i = 0; i < 4; i++) h->ascRole[4 + i] = (s[BR_ACTION_ROLES + 4 + i] < 11) ? s[BR_ACTION_ROLES + 4 + i] : -1; }
   for (int k = 0; k < 3; k++) {                                     // $99AF/$99B2 = role k's dispatch pos
     int c = h->ascRole[k];
     if (c >= 0 && c < 11) { h->ascHomeX[k] = BT_LIVEX(h, c); h->ascHomeY[k] = BT_LIVEY(h, c); }
@@ -611,14 +611,14 @@ void battleAscArm(CtBattleHost* h, int sel, int isTech, int isPcSide) {
     tp += 2;
     h->ascLive[t] = 1; loaded++;
   }
-  if (a0b3) h->mem[0xA0B3] = 0;                                    // C1/4749-474E `LDA $A0B3 / BEQ / STZ $A0B3`, word 2 loaded
+  if (a0b3) h->mem[BR_SCRIPT_MASK_WORD2] = 0;                                    // C1/4749-474E `LDA $A0B3 / BEQ / STZ $A0B3`, word 2 loaded
   h->ascOn = (loaded > 0);
   h->ascLoaded = h->ascOn;                                          // sticky for the action: its script owns op 0x50
   if (h->ascOn && getenv("CT_BATTLE_ASCTRACE"))
     fprintf(stderr, "asc arm f%d sel=%02X mask=%04X tracks=%d actor=%d victim=%d home=(%d,%d) roles=%d,%d,%d,%d,%d AE91=%02X %02X %02X %02X %02X %02X %02X %02X\n",
             h->frames, sel, useMask, loaded, h->actAttacker, h->actTarget, h->ascHomeX[0], h->ascHomeY[0],
             h->ascRole[0], h->ascRole[1], h->ascRole[2], h->ascRole[3], h->ascRole[4],
-            h->mem[0xAE91], h->mem[BR_ACTION_KIND], h->mem[BR_ACTION_ID], h->mem[0xAE94], h->mem[0xAE95], h->mem[0xAE96], h->mem[0xAE97], h->mem[0xAE98]);
+            h->mem[BR_ACTION_ACTOR], h->mem[BR_ACTION_KIND], h->mem[BR_ACTION_ID], h->mem[BR_ACTION_HDR_FLAGS], h->mem[BR_PRIMARY_TARGET_MASK], h->mem[BR_PRIMARY_TARGET_MASK + 1], h->mem[BR_COACTOR_SEAT], h->mem[BR_COACTOR_SEAT + 1]);
 }
 // One interpreter frame: every live track, in track order, runs opcodes until one costs the frame.
 static unsigned rd16(const uint8_t* s, int a);
@@ -636,36 +636,36 @@ static void battleAscTeleportList(CtBattleHost* h, int x, int y) {
   for (int i = 0; i < nc; i++) {
     battleAscFootMark(h, cs[i]);
     BT_LIVEX(h, cs[i]) = (uint8_t)x; BT_LIVEY(h, cs[i]) = (uint8_t)y;
-    h->mem[0x1D0C + cs[i]] = (uint8_t)x; h->mem[0x1D23 + cs[i]] = (uint8_t)y;
+    h->mem[BR_FOOT_X + cs[i]] = (uint8_t)x; h->mem[BR_FOOT_Y + cs[i]] = (uint8_t)y;
   }
 }
 static int battleAscCmbs(const CtBattleHost* h, int t, int* out) {
   int n = 0;
   if (t < 4 && t != 4) { int c = h->ascRole[t]; if (c >= 0 && c < 11) out[n++] = c; }
-  if (t == 4) for (int i = 0; i < 11; i++) { int c = h->mem[0xA018 + i]; if (c & 0x80) break; if (c < 11) out[n++] = c; }
+  if (t == 4) for (int i = 0; i < 11; i++) { int c = h->mem[BR_ACTION_ROLES + 4 + i]; if (c & 0x80) break; if (c < 11) out[n++] = c; }
   return n;
 }
 // $A4A4 / $A4AF, the combatant's draw offsets (signed): CF/EAE3 and CF/EAF8 add them to the cells' $1D0C / $1D23 -- the
 // cells only, never the ground shadow (CF/EA8A reads the bare foot). The renderer reads the X one from WRAM and the Y one
 // through ascHopY, which every writer here keeps equal to the byte.
-static void battleAscOffsetMirror(CtBattleHost* h, int c) { h->ascHopY[c] = (int)(int8_t)h->mem[0xA4AF + c]; }
+static void battleAscOffsetMirror(CtBattleHost* h, int c) { h->ascHopY[c] = (int)(int8_t)h->mem[BR_DRAW_OFFSET_Y + c]; }
 // The orbit arm on a combatant (C1/6D25-6DB3, ops C0-C3 on tracks 0-4): the foot jumps to the centre ($1D0C/$1D23 := $A2B0 /
 // $A2B2, kept as $AA74/$AA87), the angle starts at b -/+ the combatant's own speed $A324 (a bit 7 picks the sense), the
 // radius is a & 7F, the count ($40 * c) / speed (C1/0089, C1/00D7: x/0 = FFFF), and the mover takes it in `mode` (3 = the
 // orbit, 5 = the ellipse) -- the whole motion then lives in the draw offsets, the foot stays on the centre.
 static void battleAscOrbitCmbArm(CtBattleHost* h, int c, int A, int* B, int C, int mode) {
   uint8_t* s = h->mem;
-  if (*B == 0xFF) *B = s[0xA5AA + c];                                       // C1/6D34-6D3D
+  if (*B == 0xFF) *B = s[BR_HEADING + c];                                       // C1/6D34-6D3D
   battleAscFootMark(h, c);                                                  // (THE ORBIT ARM'S FOOT: the main loop's store)
-  s[0xAA74 + c] = s[0x1D0C + c] = s[0xA2B0]; s[0xAA87 + c] = s[0x1D23 + c] = s[0xA2B2];   // C1/6D40-6D55
-  BT_LIVEX(h, c) = s[0xA2B0]; BT_LIVEY(h, c) = s[0xA2B2];
-  int sp = s[0xA324 + c];
-  if (!(A & 0x80)) { s[0xAA9A + c] = (uint8_t)(*B - sp); s[0xAAD3 + c] = (uint8_t)sp; }      // C1/6D5C-6D6B
-  else             { s[0xAA9A + c] = (uint8_t)(*B + sp); s[0xAAD3 + c] = (uint8_t)(-sp); }   // C1/6D6E-6D7F
-  s[0xAAE6 + c] = (uint8_t)(A & 0x7F); s[0xA2EB + c] = 1; s[0xA86D + c] = (uint8_t)mode; s[0xA19D + c] = 0;   // C1/6D82-6D92
+  s[BR_ORBIT_CENTRE_X + c] = s[BR_FOOT_X + c] = s[BR_RESOLVED_POINT_X]; s[BR_ORBIT_CENTRE_Y + c] = s[BR_FOOT_Y + c] = s[BR_RESOLVED_POINT_Y];   // C1/6D40-6D55
+  BT_LIVEX(h, c) = s[BR_RESOLVED_POINT_X]; BT_LIVEY(h, c) = s[BR_RESOLVED_POINT_Y];
+  int sp = s[BR_MOVER_SPEED + c];
+  if (!(A & 0x80)) { s[BR_ORBIT_ANGLE + c] = (uint8_t)(*B - sp); s[BR_ORBIT_ANGLE_STEP + c] = (uint8_t)sp; }      // C1/6D5C-6D6B
+  else             { s[BR_ORBIT_ANGLE + c] = (uint8_t)(*B + sp); s[BR_ORBIT_ANGLE_STEP + c] = (uint8_t)(-sp); }   // C1/6D6E-6D7F
+  s[BR_ORBIT_RADIUS + c] = (uint8_t)(A & 0x7F); s[BR_MOVER_RATE_COUNT + c] = 1; s[BR_MOVER_MODE + c] = (uint8_t)mode; s[BR_MOVER_DONE + c] = 0;   // C1/6D82-6D92
   unsigned q = sp ? (((unsigned)(0x40 * C)) & 0xFFFF) / (unsigned)sp : 0xFFFF;               // C1/6D95-6DAA
   wr16(s, 0xAAAD + 2 * c, q);
-  s[0xA337 + c] = 1;                                                         // C1/6DAD-6DAF
+  s[BR_MOVER_LIVE + c] = 1;                                                         // C1/6DAD-6DAF
 }
 // ---- CF/F9FB: r * sin(a), the $C0:F900 table ----
 // The table is read every 4th byte (256 entries, the magnitude 0..255 with 255 at a = $40), negated for a >= $80; the
@@ -701,11 +701,11 @@ static void battleLaw6671(uint8_t* s, int lx, int ly, int gx, int gy, unsigned* 
   unsigned ux = (unsigned)(ax << 2) & 0xFFFF, uy = (unsigned)(ay << 2) & 0xFFFF;   // C1/66B1-66BC
   if (negx) ux = (0u - ux) & 0xFFFF;                                          // C1/66C8-66CF
   if (negy) uy = (0u - uy) & 0xFFFF;                                          // C1/66F3-66FA
-  s[0xAAF9] = (uint8_t)(negx ? lx - (ax >> 1) : lx + (ax >> 1));               // C1/66D5-66DF / 66E4-66EA
+  s[BR_HOP_MIDPOINT_X] = (uint8_t)(negx ? lx - (ax >> 1) : lx + (ax >> 1));               // C1/66D5-66DF / 66E4-66EA
   int my = negy ? ly - (ay >> 1) : ly + (ay >> 1);                            // C1/6700-670A / 670F-6715
   my &= 0xFF; my = (my >= 0x40) ? my - 0x40 : 0;                              // C1/6718-6722
-  s[0xAAFA] = (uint8_t)my;
-  s[0xAAFC] = 0x24; s[0xAAFD] = 0;                                            // C1/6725-672A
+  s[BR_HOP_MIDPOINT_Y] = (uint8_t)my;
+  s[BR_ASC_D4_TIMER] = 0x24; s[BR_ASC_D4_TIMER + 1] = 0;                                            // C1/6725-672A
   wr16(s, 0xA880, ux); wr16(s, 0xA882, uy); *sx = ux; *sy = uy;
 }
 // C1/65BA -- the linear law's unit steps: the dominant axis 0x100 per step, the other (minor << 8) / dominant (C1/010D,
@@ -735,26 +735,26 @@ static void battleLaw7313(uint8_t* s, int speed) {
 // the steps down and its zero sets $A1E0.
 static void battleFxMode0(uint8_t* s, int y) {
   int x2 = y * 2;
-  if (s[0xA1E0 + y]) return;                                                 // CF/F4B4-F4B7
-  if (s[0xABF6 + y]) {                                                       // CF/F4B9-F4BC
+  if (s[BR_FX_MOVER_DONE + y]) return;                                                 // CF/F4B4-F4B7
+  if (s[BR_FX_MOVER_STEPS_LEFT + y]) {                                                       // CF/F4B9-F4BC
     wr16(s, 0xA8EA + x2, (rd16(s, 0xA89E + x2) + rd16(s, 0xA8EA + x2)) & 0xFFFF);   // CF/F4C2-F4C8
     wr16(s, 0xA910 + x2, (rd16(s, 0xA8C4 + x2) + rd16(s, 0xA910 + x2)) & 0xFFFF);   // CF/F4CC-F4D2
-    s[BR_FX_OBJ_X + x2] = (uint8_t)(s[0xA8EB + x2] + s[0xA368 + y]); s[0xA241 + x2] = 0;   // CF/F4DC-F4E7
-    s[BR_FX_OBJ_Y + x2] = (uint8_t)(s[0xA911 + x2] + s[0xA37B + y]); s[0xA251 + x2] = 0;   // CF/F4EA-F4F5
-    if (--s[0xABF6 + y] != 0) return;                                        // CF/F4F8-F4FB
+    s[BR_FX_OBJ_X + x2] = (uint8_t)(s[BR_FX_MOVER_SLIDE_X + 1 + x2] + s[BR_FX_MOVER_BASE_X + y]); s[BR_FX_OBJ_X + 1 + x2] = 0;   // CF/F4DC-F4E7
+    s[BR_FX_OBJ_Y + x2] = (uint8_t)(s[BR_FX_MOVER_SLIDE_Y + 1 + x2] + s[BR_FX_MOVER_BASE_Y + y]); s[BR_FX_OBJ_Y + 1 + x2] = 0;   // CF/F4EA-F4F5
+    if (--s[BR_FX_MOVER_STEPS_LEFT + y] != 0) return;                                        // CF/F4F8-F4FB
   }
-  s[0xA1E0 + y] = 1;                                                         // CF/F4FD-F4FF
+  s[BR_FX_MOVER_DONE + y] = 1;                                                         // CF/F4FD-F4FF
 }
 // Mode 4 (CF/F6E2): op D2's hop-slide. Falling ($A9F4), the object is tested against its goal $A38E/$A3A1 (0x18 px,
 // then 1 px once $AB0B is raised) -> done $A1E0; else the slide accumulators step and four sub-steps of the hop run
 // (velocity $A94C, decrement $A9CE, reset $AA53, height $A998). battle_effect_orbit.md sec. 6.2.
 static void battleFxMode4(uint8_t* s, int y) {
   int x2 = y * 2, x4 = y * 4;
-  if (s[0xA9F4 + x2]) {                                                      // CF/F6E4-F6E7
-    int thr = s[0xAB0B + y] ? 1 : 0x18;                                      // CF/F6FF-F706 / F716-F718
-    if (battleFxNear(s[BR_FX_OBJ_X + x2], s[BR_FX_OBJ_Y + x2], s[0xA38E + y], s[0xA3A1 + y], thr)) {   // CF/F708 / F71A
-      s[0xA1E0 + y]++;                                                       // CF/F70F / F721
-      if (thr == 0x18) s[0xAB0B + y]++;                                      // CF/F712
+  if (s[BR_FX_HOP_PHASE + x2]) {                                                      // CF/F6E4-F6E7
+    int thr = s[BR_FX_MOVER_ARRIVAL_LATCH + y] ? 1 : 0x18;                                      // CF/F6FF-F706 / F716-F718
+    if (battleFxNear(s[BR_FX_OBJ_X + x2], s[BR_FX_OBJ_Y + x2], s[BR_FX_MOVER_GOAL_X + y], s[BR_FX_MOVER_GOAL_Y + y], thr)) {   // CF/F708 / F71A
+      s[BR_FX_MOVER_DONE + y]++;                                                       // CF/F70F / F721
+      if (thr == 0x18) s[BR_FX_MOVER_ARRIVAL_LATCH + y]++;                                      // CF/F712
       return;
     }
   }
@@ -762,23 +762,23 @@ static void battleFxMode4(uint8_t* s, int y) {
   wr16(s, 0xA910 + x2, (rd16(s, 0xA8C4 + x2) + rd16(s, 0xA910 + x2)) & 0xFFFF);   // CF/F733-F739
   for (int k = 0; k < 4; k++) {                                              // CF/F73F `LDX #0004 / STX $CC`
     unsigned vel = rd16(s, 0xA94C + x4), dec = rd16(s, 0xA9CE + x2);
-    if (!s[0xA9F4 + x2]) {                                                   // CF/F74A-F74D
+    if (!s[BR_FX_HOP_PHASE + x2]) {                                                   // CF/F74A-F74D
       if (vel >= dec) wr16(s, 0xA94C + x4, vel - dec);                       // CF/F74F-F759
-      else { wr16(s, 0xA94C + x4, 0); wr16(s, 0xA94E + x4, 0); wr16(s, 0xA9F4 + x2, 1); s[0xA1E0 + y]++; }   // CF/F75B-F76C
+      else { wr16(s, 0xA94C + x4, 0); wr16(s, 0xA94E + x4, 0); wr16(s, 0xA9F4 + x2, 1); s[BR_FX_MOVER_DONE + y]++; }   // CF/F75B-F76C
     } else {
       if (vel + dec <= 0xFFFF) wr16(s, 0xA94C + x4, vel + dec);              // CF/F76F-F779
       else { wr16(s, 0xA94C + x4, rd16(s, 0xAA53 + x2)); wr16(s, 0xA94E + x4, 0); wr16(s, 0xA9F4 + x2, 0); }   // CF/F77B-F785
     }
     uint32_t v = rd16(s, 0xA94C + x4) | (rd16(s, 0xA94E + x4) << 16);
     uint32_t hgt = rd16(s, 0xA998 + x4) | (rd16(s, 0xA99A + x4) << 16);
-    hgt = s[0xA9F4 + x2] ? (hgt - v) : (hgt + v);                            // CF/F788-F7B2
+    hgt = s[BR_FX_HOP_PHASE + x2] ? (hgt - v) : (hgt + v);                            // CF/F788-F7B2
     wr16(s, 0xA998 + x4, hgt & 0xFFFF); wr16(s, 0xA99A + x4, (hgt >> 16) & 0xFFFF);
   }
-  int h04 = s[0xA99A + x4];                                                  // CF/F7B9 `LDA $A99A,Y / STA $04` (the low byte is read back)
-  s[BR_FX_OBJ_X + x2] = (uint8_t)(s[0xA8EB + x2] + s[0xA368 + y]); s[0xA241 + x2] = 0;   // CF/F7C5-F7D0
-  int yy = s[0xA911 + x2] + s[0xA37B + y] - h04;                             // CF/F7D9-F7E0 / F7E8-F7EF
-  if (!s[0xAA1A + x2]) yy -= h04;                                            // CF/F7D3-F7D6: cleared -> twice
-  s[BR_FX_OBJ_Y + x2] = (uint8_t)yy; s[0xA251 + x2] = 0;                          // CF/F7E2 / F7F4-F7F8
+  int h04 = s[BR_FX_HOP_HEIGHT + 2 + x4];                                                  // CF/F7B9 `LDA $A99A,Y / STA $04` (the low byte is read back)
+  s[BR_FX_OBJ_X + x2] = (uint8_t)(s[BR_FX_MOVER_SLIDE_X + 1 + x2] + s[BR_FX_MOVER_BASE_X + y]); s[BR_FX_OBJ_X + 1 + x2] = 0;   // CF/F7C5-F7D0
+  int yy = s[BR_FX_MOVER_SLIDE_Y + 1 + x2] + s[BR_FX_MOVER_BASE_Y + y] - h04;                             // CF/F7D9-F7E0 / F7E8-F7EF
+  if (!s[BR_FX_HOP_HEIGHT_ONCE + x2]) yy -= h04;                                            // CF/F7D3-F7D6: cleared -> twice
+  s[BR_FX_OBJ_Y + x2] = (uint8_t)yy; s[BR_FX_OBJ_Y + 1 + x2] = 0;                          // CF/F7E2 / F7F4-F7F8
 }
 // ---- Mover mode 7: op 15's homing turn (combatant CF/F405, effect object CF/F884) ----
 // Each tick: the arrival test CF/F957 ($D1 = 0x10) raises the done flag ($A19D | $A1E0); else CF/FA43 takes the
@@ -803,27 +803,27 @@ static void battleCmbMode7(CtBattleHost* h, int c) {
   uint8_t* s = h->mem;
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   int x = BT_LIVEX(h, c) & 0xFF, y = BT_LIVEY(h, c) & 0xFF;                    // $1D0C/$1D23 (the port's live foot)
-  if (battleFxNear(x, y, s[0xA383 + c], s[0xA396 + c], 0x10)) { s[0xA19D + c]++; return; }   // CF/F407-F435
-  int b = battleAtan2(x, y, s[0xA383 + c], s[0xA396 + c]);                   // CF/F436 JSR CF/FA43
-  int sp = s[0xA324 + c];
+  if (battleFxNear(x, y, s[BR_MOVER_GOAL_X + c], s[BR_MOVER_GOAL_Y + c], 0x10)) { s[BR_MOVER_DONE + c]++; return; }   // CF/F407-F435
+  int b = battleAtan2(x, y, s[BR_MOVER_GOAL_X + c], s[BR_MOVER_GOAL_Y + c]);                   // CF/F436 JSR CF/FA43
+  int sp = s[BR_MOVER_SPEED + c];
   int a = battleMode7Turn(s, 0xAC11 + c, 0xAC24 + c, 0xAC37 + c, sp, b);     // CF/F439-F47B
   battleAscSetFacing(h, c, ctBattleFaceTab[a]);                               // CF/F47E-F485 `STA $96DB,X`
   if (!rom) return;
   int dy = battleFxSinScaled(rom, rl, a, sp), dx = battleFxSinScaled(rom, rl, (a + 0x40) & 0xFF, sp);   // CF/F488-F49B
   y = (y + dy) & 0xFF; x = (x + dx) & 0xFF;                                   // CF/F49D-F4AE (8-bit adds)
-  s[0x1D23 + c] = (uint8_t)y; s[0x1D0C + c] = (uint8_t)x;
+  s[BR_FOOT_Y + c] = (uint8_t)y; s[BR_FOOT_X + c] = (uint8_t)x;
   BT_LIVEX(h, c) = x; BT_LIVEY(h, c) = y;
 }
 static void battleFxMode7(CtBattleHost* h, int o) {
   uint8_t* s = h->mem; int x2 = o * 2;
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  int x = (s[0xA241 + x2] & 0x80) ? 0 : s[BR_FX_OBJ_X + x2];                      // CF/F888-F893
-  int y = (s[0xA251 + x2] & 0x80) ? 0 : s[BR_FX_OBJ_Y + x2];                      // CF/F898-F8A3
-  if (battleFxNear(x, y, s[0xA38E + o], s[0xA3A1 + o], 0x10)) { s[0xA1E0 + o]++; return; }   // CF/F8A8-F8C6
-  int b = battleAtan2(x, y, s[0xA38E + o], s[0xA3A1 + o]);                   // CF/F8C7 JSR CF/FA43
-  int sp = s[0xA32F + o];
+  int x = (s[BR_FX_OBJ_X + 1 + x2] & 0x80) ? 0 : s[BR_FX_OBJ_X + x2];                      // CF/F888-F893
+  int y = (s[BR_FX_OBJ_Y + 1 + x2] & 0x80) ? 0 : s[BR_FX_OBJ_Y + x2];                      // CF/F898-F8A3
+  if (battleFxNear(x, y, s[BR_FX_MOVER_GOAL_X + o], s[BR_FX_MOVER_GOAL_Y + o], 0x10)) { s[BR_FX_MOVER_DONE + o]++; return; }   // CF/F8A8-F8C6
+  int b = battleAtan2(x, y, s[BR_FX_MOVER_GOAL_X + o], s[BR_FX_MOVER_GOAL_Y + o]);                   // CF/F8C7 JSR CF/FA43
+  int sp = s[BR_FX_MOVER_SPEED + o];
   int a = battleMode7Turn(s, 0xAC1C + o, 0xAC2F + o, 0xAC42 + o, sp, b);     // CF/F8CA-F90C
-  s[0xA230 + o] = ctBattleFaceTab[a];                                         // CF/F90F-F916
+  s[BR_FX_OBJ_FACING + o] = ctBattleFaceTab[a];                                         // CF/F90F-F916
   if (!rom) return;
   int dy = (int8_t)(uint8_t)battleFxSinScaled(rom, rl, a, sp);               // CF/F919-F929 ($CA/$CB sign-extended)
   int dx = (int8_t)(uint8_t)battleFxSinScaled(rom, rl, (a + 0x40) & 0xFF, sp);   // CF/F92B-F93C ($CC/$CD)
@@ -852,32 +852,32 @@ static int battleOp15TurnDir(int head, int bear) {
 static void battleCmbMode4Frame(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int c = 10; c >= 0; c--) {                                            // CF/EFBD `LDX #000A` down to 0
-    if (!s[0xA337 + c]) continue;                                            // CF/EFC4-EFC7
-    if (--s[0xA2EB + c] != 0) continue;                                      // CF/EFC9-EFCC
-    s[0xA2EB + c] = s[0xA2FE + c];                                           // CF/EFCE-EFD1
-    { long rl = 0; const uint8_t* rom = CtBattleRom(&rl); int mode = s[0xA86D + c];
+    if (!s[BR_MOVER_LIVE + c]) continue;                                            // CF/EFC4-EFC7
+    if (--s[BR_MOVER_RATE_COUNT + c] != 0) continue;                                      // CF/EFC9-EFCC
+    s[BR_MOVER_RATE_COUNT + c] = s[BR_MOVER_RATE_RELOAD + c];                                           // CF/EFCE-EFD1
+    { long rl = 0; const uint8_t* rom = CtBattleRom(&rl); int mode = s[BR_MOVER_MODE + c];
       if ((mode == 3 || mode == 5) && rom) {                                 // CF/F1F8 / CF/F354: the orbit / ellipse
-        if (s[0xA19D + c]) continue;                                         //   done -> RTS
-        int r = s[0xAAE6 + c];
-        s[0xAA9A + c] = (uint8_t)(s[0xAA9A + c] + s[0xAAD3 + c]);           //   the angle steps
-        s[0xA4AF + c] = (uint8_t)battleFxSinScaled(rom, rl, s[0xAA9A + c], mode == 5 ? (r >> 1) : r);   // r*sin -> Y
-        s[0xA4A4 + c] = (uint8_t)battleFxSinScaled(rom, rl, (s[0xAA9A + c] + 0x40) & 0xFF, r);          // r*cos -> X
+        if (s[BR_MOVER_DONE + c]) continue;                                         //   done -> RTS
+        int r = s[BR_ORBIT_RADIUS + c];
+        s[BR_ORBIT_ANGLE + c] = (uint8_t)(s[BR_ORBIT_ANGLE + c] + s[BR_ORBIT_ANGLE_STEP + c]);           //   the angle steps
+        s[BR_DRAW_OFFSET_Y + c] = (uint8_t)battleFxSinScaled(rom, rl, s[BR_ORBIT_ANGLE + c], mode == 5 ? (r >> 1) : r);   // r*sin -> Y
+        s[BR_DRAW_OFFSET_X + c] = (uint8_t)battleFxSinScaled(rom, rl, (s[BR_ORBIT_ANGLE + c] + 0x40) & 0xFF, r);          // r*cos -> X
         unsigned cnt = (rd16(s, 0xAAAD + 2 * c) - 1) & 0xFFFF; wr16(s, 0xAAAD + 2 * c, cnt);
-        if (!cnt) s[0xA19D + c]++;
+        if (!cnt) s[BR_MOVER_DONE + c]++;
         battleAscOffsetMirror(h, c);
         continue;
       }
       if (mode == 6 && rom) {                                                // CF/F39F -> CF/F3BA: the shake
-        if (--s[0xAB13 + c] == 0) { s[0xA4A4 + c] = s[0xA4AF + c] = 0; s[0xA337 + c] = 0; }
-        else if (--s[0xAB29 + c] == 0) {
-          s[0xAB29 + c] = s[0xAB34 + c];
-          s[0xAB3F + c] ^= 1;
-          if (s[0xAB3F + c]) { s[0xA4A4 + c] = s[0xA4AF + c] = 0; }          //   at rest
-          else { int r = s[0xAB1E + c];                                      //   displaced along its heading
-                 s[0xA4AF + c] = (uint8_t)battleFxSinScaled(rom, rl, s[0xA5AA + c], r);
-                 s[0xA4A4 + c] = (uint8_t)battleFxSinScaled(rom, rl, (s[0xA5AA + c] + 0x40) & 0xFF, r); }
+        if (--s[BR_SHAKE_TICKS_LEFT + c] == 0) { s[BR_DRAW_OFFSET_X + c] = s[BR_DRAW_OFFSET_Y + c] = 0; s[BR_MOVER_LIVE + c] = 0; }
+        else if (--s[BR_SHAKE_FLIP_COUNT + c] == 0) {
+          s[BR_SHAKE_FLIP_COUNT + c] = s[BR_SHAKE_FLIP_PERIOD + c];
+          s[BR_SHAKE_AT_REST + c] ^= 1;
+          if (s[BR_SHAKE_AT_REST + c]) { s[BR_DRAW_OFFSET_X + c] = s[BR_DRAW_OFFSET_Y + c] = 0; }          //   at rest
+          else { int r = s[BR_SHAKE_RADIUS + c];                                      //   displaced along its heading
+                 s[BR_DRAW_OFFSET_Y + c] = (uint8_t)battleFxSinScaled(rom, rl, s[BR_HEADING + c], r);
+                 s[BR_DRAW_OFFSET_X + c] = (uint8_t)battleFxSinScaled(rom, rl, (s[BR_HEADING + c] + 0x40) & 0xFF, r); }
         }
-        if (c == 3 && s[0xA113]) { s[0xA4AD] = s[0xA4A7]; s[0xA4B8] = s[0xA4B2]; battleAscOffsetMirror(h, 9); }   // CF/F3A2
+        if (c == 3 && s[0xA113]) { s[BR_DRAW_OFFSET_X + 9] = s[BR_DRAW_OFFSET_X + 3]; s[BR_DRAW_OFFSET_Y + 9] = s[BR_DRAW_OFFSET_Y + 3]; battleAscOffsetMirror(h, 9); }   // CF/F3A2
         battleAscOffsetMirror(h, c);
         continue;
       }
@@ -885,36 +885,36 @@ static void battleCmbMode4Frame(CtBattleHost* h) {
       if (mode != 4) continue;                                               // CF/EFE1-EFE6 (modes 0-2 live in the port's fields)
     }
     int x2 = c * 2, x4 = c * 4;
-    if (s[0xA9DE + x2]) {                                                    // CF/F23D-F242
-      int thr = s[0xAB00 + c] ? 1 : 0x10;                                    // CF/F25A-F261 / F278-F27A
-      if (battleFxNear(s[0x1D0C + c], s[0x1D23 + c], s[0xA383 + c], s[0xA396 + c], thr)) {   // CF/F263 / F27C
-        if (thr == 0x10) { if (s[0xA4AF + c] >= 0xE8) { s[0xA19D + c]++; s[0xAB00 + c]++; goto mirror; } }   // CF/F26A-F277
-        else { s[0xA19D + c]++; goto mirror; }                               // CF/F283-F286
+    if (s[BR_HOP_PHASE + x2]) {                                                    // CF/F23D-F242
+      int thr = s[BR_MOVER_ARRIVAL_LATCH + c] ? 1 : 0x10;                                    // CF/F25A-F261 / F278-F27A
+      if (battleFxNear(s[BR_FOOT_X + c], s[BR_FOOT_Y + c], s[BR_MOVER_GOAL_X + c], s[BR_MOVER_GOAL_Y + c], thr)) {   // CF/F263 / F27C
+        if (thr == 0x10) { if (s[BR_DRAW_OFFSET_Y + c] >= 0xE8) { s[BR_MOVER_DONE + c]++; s[BR_MOVER_ARRIVAL_LATCH + c]++; goto mirror; } }   // CF/F26A-F277
+        else { s[BR_MOVER_DONE + c]++; goto mirror; }                               // CF/F283-F286
       }
     }
     wr16(s, 0xA8D4 + x2, (rd16(s, 0xA888 + x2) + rd16(s, 0xA8D4 + x2)) & 0xFFFF);   // CF/F28B-F291
     wr16(s, 0xA8FA + x2, (rd16(s, 0xA8AE + x2) + rd16(s, 0xA8FA + x2)) & 0xFFFF);   // CF/F295-F29B
     for (int k = 0; k < 4; k++) {                                            // CF/F2A1 `LDX #0004 / STX $CC`
       unsigned vel = rd16(s, 0xA920 + x4), dec = rd16(s, 0xA9B8 + x2);
-      if (!s[0xA9DE + x2]) {                                                 // CF/F2AC-F2AF
+      if (!s[BR_HOP_PHASE + x2]) {                                                 // CF/F2AC-F2AF
         if (vel >= dec) wr16(s, 0xA920 + x4, vel - dec);                     // CF/F2B1-F2BB
-        else { wr16(s, 0xA920 + x4, 0); wr16(s, 0xA922 + x4, 0); wr16(s, 0xA9DE + x2, 1); s[0xA19D + c]++; }   // CF/F2BD-F2CE
+        else { wr16(s, 0xA920 + x4, 0); wr16(s, 0xA922 + x4, 0); wr16(s, 0xA9DE + x2, 1); s[BR_MOVER_DONE + c]++; }   // CF/F2BD-F2CE
       } else {
         if (vel + dec <= 0xFFFF) wr16(s, 0xA920 + x4, vel + dec);            // CF/F2D1-F2DB
         else { wr16(s, 0xA920 + x4, rd16(s, 0xAA3D + x2)); wr16(s, 0xA922 + x4, 0); wr16(s, 0xA9DE + x2, 0); }   // CF/F2DD-F2E7
       }
       uint32_t v = rd16(s, 0xA920 + x4) | (rd16(s, 0xA922 + x4) << 16);
       uint32_t hgt = rd16(s, 0xA96C + x4) | (rd16(s, 0xA96E + x4) << 16);
-      hgt = s[0xA9DE + x2] ? (hgt - v) : (hgt + v);                          // CF/F2EA-F314
+      hgt = s[BR_HOP_PHASE + x2] ? (hgt - v) : (hgt + v);                          // CF/F2EA-F314
       wr16(s, 0xA96C + x4, hgt & 0xFFFF); wr16(s, 0xA96E + x4, (hgt >> 16) & 0xFFFF);
     }
-    { int h04 = s[0xA96E + x4];                                              // CF/F31B `LDA $A96E,Y / STA $04`
-      s[0x1D0C + c] = (uint8_t)(s[0xA8D5 + x2] + s[0xA35D + c]);             // CF/F327-F32E
-      s[0x1D23 + c] = (uint8_t)(s[0xA8FB + x2] + s[0xA370 + c]);             // CF/F331-F338
-      s[0xA4AF + c] = (uint8_t)(s[0xAA04 + x2] ? (0 - h04) : (0 - h04 - h04)); }   // CF/F33B-F350
+    { int h04 = s[BR_HOP_HEIGHT + 2 + x4];                                              // CF/F31B `LDA $A96E,Y / STA $04`
+      s[BR_FOOT_X + c] = (uint8_t)(s[BR_MOVER_SLIDE_X + 1 + x2] + s[BR_MOVER_BASE_X + c]);             // CF/F327-F32E
+      s[BR_FOOT_Y + c] = (uint8_t)(s[BR_MOVER_SLIDE_Y + 1 + x2] + s[BR_MOVER_BASE_Y + c]);             // CF/F331-F338
+      s[BR_DRAW_OFFSET_Y + c] = (uint8_t)(s[BR_HOP_HEIGHT_ONCE + x2] ? (0 - h04) : (0 - h04 - h04)); }   // CF/F33B-F350
   mirror:
-    BT_LIVEX(h, c) = s[0x1D0C + c]; BT_LIVEY(h, c) = s[0x1D23 + c];            // the port's live foot
-    h->ascHopY[c] = (int)(int8_t)s[0xA4AF + c];                              // the draw offset (CF/EAF8 adds it to $1D23)
+    BT_LIVEX(h, c) = s[BR_FOOT_X + c]; BT_LIVEY(h, c) = s[BR_FOOT_Y + c];            // the port's live foot
+    h->ascHopY[c] = (int)(int8_t)s[BR_DRAW_OFFSET_Y + c];                              // the draw offset (CF/EAF8 adds it to $1D23)
   }
 }
 static void battleEffectMoverFrame(CtBattleHost* h) {
@@ -925,8 +925,8 @@ static void battleEffectMoverFrame(CtBattleHost* h) {
   int any = 0;
   battleCmbMode4Frame(h);                                                    // CF/EFAF: the combatants' loop runs first and falls into CF/EFED
   for (int y = 7; y >= 0; y--) {
-    if (!s[0xA342 + y]) continue;
-    int mode = s[0xA878 + y];
+    if (!s[BR_FX_MOVER_LIVE + y]) continue;
+    int mode = s[BR_FX_OBJ_MOVER_MODE + y];
     if (mode == 2) continue;                                                // CF/F61F: battleAscMoverFrame's (the track's fields)
     if (mode != 0 && mode != 3 && mode != 4 && mode != 5 && mode != 7) {
       static int said = 0;
@@ -934,30 +934,30 @@ static void battleEffectMoverFrame(CtBattleHost* h) {
       continue;
     }
     any = 1;
-    if (--s[0xA2F6 + y] != 0) continue;                                    // CF/EFF9 DEC $A2F6,X / BNE
-    s[0xA2F6 + y] = s[0xA309 + y];                                          // CF/EFFE-F001 the rate reload
+    if (--s[BR_FX_MOVER_RATE_COUNT + y] != 0) continue;                                    // CF/EFF9 DEC $A2F6,X / BNE
+    s[BR_FX_MOVER_RATE_COUNT + y] = s[BR_FX_MOVER_RATE_RELOAD + y];                                          // CF/EFFE-F001 the rate reload
     if (mode == 0) { battleFxMode0(s, y); h->ascScrX[y + 8] = s[BR_FX_OBJ_X + y * 2]; h->ascScrY[y + 8] = s[BR_FX_OBJ_Y + y * 2]; continue; }
     if (mode == 7) { battleFxMode7(h, y);                                   // CF/F884 (no done test of its own: an
                      h->ascScrX[y + 8] = s[BR_FX_OBJ_X + y * 2]; h->ascScrY[y + 8] = s[BR_FX_OBJ_Y + y * 2]; continue; }   // arrived object re-increments $A1E0)
     if (mode == 4) { battleFxMode4(s, y); h->ascScrX[y + 8] = s[BR_FX_OBJ_X + y * 2]; h->ascScrY[y + 8] = s[BR_FX_OBJ_Y + y * 2]; continue; }
-    if (s[0xA1E0 + y]) continue;                                            // CF/F68F: done
+    if (s[BR_FX_MOVER_DONE + y]) continue;                                            // CF/F68F: done
     if (mode == 5) {                                                        // CF/F7FC: the depth against combatant $AB4F,
-      int X = (y * 11 + s[0xAB4F + y]) & 0xFF;                              //   decided on the angle before this tick's step
-      s[0xA3DF + X] = (uint8_t)((s[0xA3DF + X] & 0x3F) | (s[0xAAA5 + y] < 0x80 ? 0x80 : 0x40));
+      int X = (y * 11 + s[BR_FX_OBJ_ORDER_COMBATANT + y]) & 0xFF;                              //   decided on the angle before this tick's step
+      s[BR_FX_OBJ_ORDER + X] = (uint8_t)((s[BR_FX_OBJ_ORDER + X] & 0x3F) | (s[BR_FX_OBJ_ORBIT_ANGLE + y] < 0x80 ? 0x80 : 0x40));
       // The compose that follows in the same IRQ chain reads this byte as the mover just left it, like the point it moves
       // (the tick's head latched the matrix before the movers). battle_picture_lags.md, "Source notes" (leg 150).
-      if (!h->composeHeld && X < (int)sizeof h->fxObjMatCmp) h->fxObjMatCmp[X] = s[0xA3DF + X];   // (THE ORBIT'S DEPTH)
+      if (!h->composeHeld && X < (int)sizeof h->fxObjMatCmp) h->fxObjMatCmp[X] = s[BR_FX_OBJ_ORDER + X];   // (THE ORBIT'S DEPTH)
     }
-    int r = s[0xAAF1 + y];                                                  // CF/F694 -> $00
-    s[0xAAA5 + y] = (uint8_t)(s[0xAAA5 + y] + s[0xAADE + y]);               // CF/F699-F6A0 the angle += the step
-    int cc = battleFxSinScaled(rom, romLen, s[0xAAA5 + y], mode == 5 ? (r >> 1) : r);   // CF/F6A3 -> $CC (mode 5: r/2)
-    int cd = battleFxSinScaled(rom, romLen, (s[0xAAA5 + y] + 0x40) & 0xFF, r);   // CF/F6A9-F6B1 -> $CD
+    int r = s[BR_FX_ORBIT_RADIUS + y];                                                  // CF/F694 -> $00
+    s[BR_FX_OBJ_ORBIT_ANGLE + y] = (uint8_t)(s[BR_FX_OBJ_ORBIT_ANGLE + y] + s[BR_FX_ORBIT_ANGLE_STEP + y]);               // CF/F699-F6A0 the angle += the step
+    int cc = battleFxSinScaled(rom, romLen, s[BR_FX_OBJ_ORBIT_ANGLE + y], mode == 5 ? (r >> 1) : r);   // CF/F6A3 -> $CC (mode 5: r/2)
+    int cd = battleFxSinScaled(rom, romLen, (s[BR_FX_OBJ_ORBIT_ANGLE + y] + 0x40) & 0xFF, r);   // CF/F6A9-F6B1 -> $CD
     int x2 = y * 2;
-    s[BR_FX_OBJ_X + x2] = (uint8_t)(s[0xAA7F + y] + cd);                         // CF/F6B6-F6BB
-    s[BR_FX_OBJ_Y + x2] = (uint8_t)(s[0xAA92 + y] + cc);                         // CF/F6BF-F6C4
-    int cnt = (s[0xAAC3 + x2] | (s[0xAAC4 + x2] << 8)) - 1;                 // CF/F6C7-F6D5 (16-bit, borrow through)
-    s[0xAAC3 + x2] = (uint8_t)cnt; s[0xAAC4 + x2] = (uint8_t)(cnt >> 8);
-    if ((cnt & 0xFFFF) == 0) s[0xA1E0 + y] = 1;                             // CF/F6D8-F6DE
+    s[BR_FX_OBJ_X + x2] = (uint8_t)(s[BR_FX_ORBIT_CENTRE_X + y] + cd);                         // CF/F6B6-F6BB
+    s[BR_FX_OBJ_Y + x2] = (uint8_t)(s[BR_FX_ORBIT_CENTRE_Y + y] + cc);                         // CF/F6BF-F6C4
+    int cnt = (s[BR_FX_ORBIT_COUNT + x2] | (s[BR_FX_ORBIT_COUNT + 1 + x2] << 8)) - 1;                 // CF/F6C7-F6D5 (16-bit, borrow through)
+    s[BR_FX_ORBIT_COUNT + x2] = (uint8_t)cnt; s[BR_FX_ORBIT_COUNT + 1 + x2] = (uint8_t)(cnt >> 8);
+    if ((cnt & 0xFFFF) == 0) s[BR_FX_MOVER_DONE + y] = 1;                             // CF/F6D8-F6DE
     h->ascScrX[y + 8] = s[BR_FX_OBJ_X + x2]; h->ascScrY[y + 8] = s[BR_FX_OBJ_Y + x2];
   }
   (void)any; (void)tr;
@@ -969,18 +969,18 @@ static void battleOrbitTrace(CtBattleHost* h) {
   static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_ORBTRACE"); tr = (e && *e) ? 1 : 0; }
   if (!tr) return;
   const uint8_t* s = h->mem; int any = 0;
-  for (int y = 0; y < 8; y++) if (s[0xA342 + y] && (s[0xA878 + y] == 3 || s[0xA878 + y] == 5)) any = 1;   // modes 3 and 5
+  for (int y = 0; y < 8; y++) if (s[BR_FX_MOVER_LIVE + y] && (s[BR_FX_OBJ_MOVER_MODE + y] == 3 || s[BR_FX_OBJ_MOVER_MODE + y] == 5)) any = 1;   // modes 3 and 5
   static int was = 0; if (!any && !was) return; was = any;
   if (any || was)
     fprintf(stderr, "orbit f%d A240=%02X%02X%02X%02X%02X%02X%02X%02X A250=%02X%02X%02X%02X%02X%02X%02X%02X AAA5=%02X%02X%02X%02X%02X%02X%02X%02X AAC3=%02X%02X%02X%02X%02X%02X%02X%02X A1E0=%02X%02X%02X%02X%02X%02X%02X%02X AA7F=%02X%02X%02X%02X%02X%02X%02X%02X AA92=%02X%02X%02X%02X%02X%02X%02X%02X A342=%02X%02X%02X%02X%02X%02X%02X%02X\n",
-            h->frames, s[BR_FX_OBJ_X], s[0xA242], s[0xA244], s[0xA246], s[0xA248], s[0xA24A], s[0xA24C], s[0xA24E],
-            s[BR_FX_OBJ_Y], s[0xA252], s[0xA254], s[0xA256], s[0xA258], s[0xA25A], s[0xA25C], s[0xA25E],
-            s[0xAAA5], s[0xAAA6], s[0xAAA7], s[0xAAA8], s[0xAAA9], s[0xAAAA], s[0xAAAB], s[0xAAAC],
-            s[0xAAC3], s[0xAAC5], s[0xAAC7], s[0xAAC9], s[0xAACB], s[0xAACD], s[0xAACF], s[0xAAD1],
-            s[0xA1E0], s[0xA1E1], s[0xA1E2], s[0xA1E3], s[0xA1E4], s[0xA1E5], s[0xA1E6], s[0xA1E7],
-            s[0xAA7F], s[0xAA80], s[0xAA81], s[0xAA82], s[0xAA83], s[0xAA84], s[0xAA85], s[0xAA86],
-            s[0xAA92], s[0xAA93], s[0xAA94], s[0xAA95], s[0xAA96], s[0xAA97], s[0xAA98], s[0xAA99],
-            s[0xA342], s[0xA343], s[0xA344], s[0xA345], s[0xA346], s[0xA347], s[0xA348], s[0xA349]);
+            h->frames, s[BR_FX_OBJ_X], s[BR_FX_OBJ_X + 2], s[BR_FX_OBJ_X + 4], s[BR_FX_OBJ_X + 6], s[BR_FX_OBJ_X + 8], s[BR_FX_OBJ_X + 10], s[BR_FX_OBJ_X + 12], s[BR_FX_OBJ_X + 14],
+            s[BR_FX_OBJ_Y], s[BR_FX_OBJ_Y + 2], s[BR_FX_OBJ_Y + 4], s[BR_FX_OBJ_Y + 6], s[BR_FX_OBJ_Y + 8], s[BR_FX_OBJ_Y + 10], s[BR_FX_OBJ_Y + 12], s[BR_FX_OBJ_Y + 14],
+            s[BR_FX_OBJ_ORBIT_ANGLE], s[BR_FX_OBJ_ORBIT_ANGLE + 1], s[BR_FX_OBJ_ORBIT_ANGLE + 2], s[BR_FX_OBJ_ORBIT_ANGLE + 3], s[BR_FX_OBJ_ORBIT_ANGLE + 4], s[BR_FX_OBJ_ORBIT_ANGLE + 5], s[BR_FX_OBJ_ORBIT_ANGLE + 6], s[BR_FX_OBJ_ORBIT_ANGLE + 7],
+            s[BR_FX_ORBIT_COUNT], s[BR_FX_ORBIT_COUNT + 2], s[BR_FX_ORBIT_COUNT + 4], s[BR_FX_ORBIT_COUNT + 6], s[BR_FX_ORBIT_COUNT + 8], s[BR_FX_ORBIT_COUNT + 10], s[BR_FX_ORBIT_COUNT + 12], s[BR_FX_ORBIT_COUNT + 14],
+            s[BR_FX_MOVER_DONE], s[BR_FX_MOVER_DONE + 1], s[BR_FX_MOVER_DONE + 2], s[BR_FX_MOVER_DONE + 3], s[BR_FX_MOVER_DONE + 4], s[BR_FX_MOVER_DONE + 5], s[BR_FX_MOVER_DONE + 6], s[BR_FX_MOVER_DONE + 7],
+            s[BR_FX_ORBIT_CENTRE_X], s[BR_FX_ORBIT_CENTRE_X + 1], s[BR_FX_ORBIT_CENTRE_X + 2], s[BR_FX_ORBIT_CENTRE_X + 3], s[BR_FX_ORBIT_CENTRE_X + 4], s[BR_FX_ORBIT_CENTRE_X + 5], s[BR_FX_ORBIT_CENTRE_X + 6], s[BR_FX_ORBIT_CENTRE_X + 7],
+            s[BR_FX_ORBIT_CENTRE_Y], s[BR_FX_ORBIT_CENTRE_Y + 1], s[BR_FX_ORBIT_CENTRE_Y + 2], s[BR_FX_ORBIT_CENTRE_Y + 3], s[BR_FX_ORBIT_CENTRE_Y + 4], s[BR_FX_ORBIT_CENTRE_Y + 5], s[BR_FX_ORBIT_CENTRE_Y + 6], s[BR_FX_ORBIT_CENTRE_Y + 7],
+            s[BR_FX_MOVER_LIVE], s[BR_FX_MOVER_LIVE + 1], s[BR_FX_MOVER_LIVE + 2], s[BR_FX_MOVER_LIVE + 3], s[BR_FX_MOVER_LIVE + 4], s[BR_FX_MOVER_LIVE + 5], s[BR_FX_MOVER_LIVE + 6], s[BR_FX_MOVER_LIVE + 7]);
 }
 
 // CF/ED18, the afterimage recorder (CF/E756, in the IRQ chain while `$A013`, after CF/EC78 and CF/ECC2): combatants 10..0
@@ -991,17 +991,17 @@ static void battleTrailRecord(CtBattleHost* h) {
   uint8_t* s = h->mem;
   if (!s[BR_ACTION_ACTIVE]) return;                                          // CF/E74B LDA $A013 / BEQ
   for (int x = 10; x >= 0; x--) {                                  // CF/ED18 LDX #000A ... CF/EDAF DEX / BMI
-    if (!s[0xA192 + x]) continue;
-    if (--s[0xAB72 + x] != 0) continue;                            // CF/ED25 DEC $AB72,X / BEQ
-    s[0xAB72 + x] = s[0xAB67 + x];                                 // CF/ED2D-ED30
-    s[0xABD5 + x] = s[0xABBF + x]; s[0xABBF + x] = s[0xABA9 + x]; s[0xABA9 + x] = s[0xAB93 + x];   // CF/ED33-ED42
-    s[0xACA6 + x] = s[0xAC90 + x]; s[0xAC90 + x] = s[0xAC7A + x]; s[0xAC7A + x] = s[0xAC64 + x];   // CF/ED45-ED54
-    { int o = s[0xA4A4 + x], v = s[0x1D0C + x] + o;                // CF/ED57-ED6E
-      s[0xAC64 + x] = (uint8_t)(((o & 0x80) ? 0xFF : 0) + (v >> 8)); s[0xAB93 + x] = (uint8_t)v; }
-    s[0xABE0 + x] = s[0xABCA + x]; s[0xABCA + x] = s[0xABB4 + x]; s[0xABB4 + x] = s[0xAB9E + x];   // CF/ED71-ED80
-    s[0xACB1 + x] = s[0xAC9B + x]; s[0xAC9B + x] = s[0xAC85 + x]; s[0xAC85 + x] = s[0xAC6F + x];   // CF/ED83-ED92
-    { int o = s[0xA4AF + x], v = s[0x1D23 + x] + o;                // CF/ED95-EDAC
-      s[0xAC6F + x] = (uint8_t)(((o & 0x80) ? 0xFF : 0) + (v >> 8)); s[0xAB9E + x] = (uint8_t)v; }
+    if (!s[BR_AFTERIMAGE_ON + x]) continue;
+    if (--s[BR_TRAIL_SHIFT_COUNT + x] != 0) continue;                            // CF/ED25 DEC $AB72,X / BEQ
+    s[BR_TRAIL_SHIFT_COUNT + x] = s[BR_TRAIL_SHIFT_PERIOD + x];                                 // CF/ED2D-ED30
+    s[BR_TRAIL_X + 66 + x] = s[BR_TRAIL_X + 44 + x]; s[BR_TRAIL_X + 44 + x] = s[BR_TRAIL_X + 22 + x]; s[BR_TRAIL_X + 22 + x] = s[BR_TRAIL_X + x];   // CF/ED33-ED42
+    s[BR_TRAIL_X_HI + 66 + x] = s[BR_TRAIL_X_HI + 44 + x]; s[BR_TRAIL_X_HI + 44 + x] = s[BR_TRAIL_X_HI + 22 + x]; s[BR_TRAIL_X_HI + 22 + x] = s[BR_TRAIL_X_HI + x];   // CF/ED45-ED54
+    { int o = s[BR_DRAW_OFFSET_X + x], v = s[BR_FOOT_X + x] + o;                // CF/ED57-ED6E
+      s[BR_TRAIL_X_HI + x] = (uint8_t)(((o & 0x80) ? 0xFF : 0) + (v >> 8)); s[BR_TRAIL_X + x] = (uint8_t)v; }
+    s[BR_TRAIL_Y + 66 + x] = s[BR_TRAIL_Y + 44 + x]; s[BR_TRAIL_Y + 44 + x] = s[BR_TRAIL_Y + 22 + x]; s[BR_TRAIL_Y + 22 + x] = s[BR_TRAIL_Y + x];   // CF/ED71-ED80
+    s[BR_TRAIL_Y_HI + 66 + x] = s[BR_TRAIL_Y_HI + 44 + x]; s[BR_TRAIL_Y_HI + 44 + x] = s[BR_TRAIL_Y_HI + 22 + x]; s[BR_TRAIL_Y_HI + 22 + x] = s[BR_TRAIL_Y_HI + x];   // CF/ED83-ED92
+    { int o = s[BR_DRAW_OFFSET_Y + x], v = s[BR_FOOT_Y + x] + o;                // CF/ED95-EDAC
+      s[BR_TRAIL_Y_HI + x] = (uint8_t)(((o & 0x80) ? 0xFF : 0) + (v >> 8)); s[BR_TRAIL_Y + x] = (uint8_t)v; }
     // The draw this picture shows reads the points after this record: in the ROM the recorder (CF/E756) runs before the
     // compose (CF/E778) in the same IRQ chain. The port's compose ran at the previous tick's end and its draw was
     // published at this frame's NMI head, before this record, so the published points are read again here.
@@ -1022,9 +1022,9 @@ static void battleTrailCompose(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int c = 0; c < 11; c++) {
     h->trailCmp[c] = 0;
-    if (!s[BR_ACTION_ACTIVE] || !s[0xA192 + c]) continue;
-    if (--s[0xAB88 + c] != 0) continue;                            // CF/E92E DEC $AB7C,X / BNE
-    s[0xAB88 + c] = s[0xAB7D + c];                                 // CF/E933-E936
+    if (!s[BR_ACTION_ACTIVE] || !s[BR_AFTERIMAGE_ON + c]) continue;
+    if (--s[BR_TRAIL_DRAW_COUNT + c] != 0) continue;                            // CF/E92E DEC $AB7C,X / BNE
+    s[BR_TRAIL_DRAW_COUNT + c] = s[BR_TRAIL_DRAW_PERIOD + c];                                 // CF/E933-E936
     static const int lo[4][2] = { { 0xAB93, 0xAB9E }, { 0xABA9, 0xABB4 }, { 0xABBF, 0xABCA }, { 0xABD5, 0xABE0 } };
     static const int hi[4][2] = { { 0xAC64, 0xAC6F }, { 0xAC7A, 0xAC85 }, { 0xAC90, 0xAC9B }, { 0xACA6, 0xACB1 } };
     for (int k = 0; k < 4; k++) {                                  // CF/E939-E998: $32/$33 low, $34/$35 high
@@ -1044,22 +1044,22 @@ static void battleM4Trace(CtBattleHost* h) {
   const uint8_t* s = h->mem; char b[1024]; int n = 0;
   n += sprintf(b + n, "m4 f%d A240=", h->frames); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[BR_FX_OBJ_X + 2 * y]);
   n += sprintf(b + n, " A250="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[BR_FX_OBJ_Y + 2 * y]);
-  n += sprintf(b + n, " A1E0="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[0xA1E0 + y]);
-  n += sprintf(b + n, " A342="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[0xA342 + y]);
-  n += sprintf(b + n, " A878="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[0xA878 + y]);
-  n += sprintf(b + n, " A9F4="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[0xA9F4 + 2 * y]);
-  n += sprintf(b + n, " A99A="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X%02X", s[0xA99A + 4 * y], s[0xA99B + 4 * y]);
-  n += sprintf(b + n, " AAFC=%02X%02X AAFE=%02X%02X AAF9=%02X%02X 5D9E=%02X%02X", s[0xAAFC], s[0xAAFD], s[0xAAFE], s[0xAAFF], s[0xAAF9], s[0xAAFA], s[0x5D9E], s[0x5D9F]);
+  n += sprintf(b + n, " A1E0="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[BR_FX_MOVER_DONE + y]);
+  n += sprintf(b + n, " A342="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[BR_FX_MOVER_LIVE + y]);
+  n += sprintf(b + n, " A878="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[BR_FX_OBJ_MOVER_MODE + y]);
+  n += sprintf(b + n, " A9F4="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[BR_FX_HOP_PHASE + 2 * y]);
+  n += sprintf(b + n, " A99A="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X%02X", s[BR_FX_HOP_HEIGHT + 2 + 4 * y], s[BR_FX_HOP_HEIGHT + 3 + 4 * y]);
+  n += sprintf(b + n, " AAFC=%02X%02X AAFE=%02X%02X AAF9=%02X%02X 5D9E=%02X%02X", s[BR_ASC_D4_TIMER], s[BR_ASC_D4_TIMER + 1], s[0xAAFE], s[0xAAFF], s[BR_HOP_MIDPOINT_X], s[BR_HOP_MIDPOINT_Y], s[BR_ASC_STORED_POINT], s[BR_ASC_STORED_POINT + 1]);
   n += sprintf(b + n, " LX="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", BT_LIVEX(h, c) & 0xFF);
   n += sprintf(b + n, " LY="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", BT_LIVEY(h, c) & 0xFF);
   n += sprintf(b + n, " A4AF="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", h->ascHopY[c] & 0xFF);
-  n += sprintf(b + n, " A19D="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", s[0xA19D + c]);
-  n += sprintf(b + n, " A86D="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", s[0xA86D + c]);
-  n += sprintf(b + n, " A9DE="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", s[0xA9DE + 2 * c]);
-  n += sprintf(b + n, " A337="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", s[0xA337 + c]);
-  n += sprintf(b + n, " AB0B="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[0xAB0B + y]);
-  n += sprintf(b + n, " ABF6="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[0xABF6 + y]);
-  n += sprintf(b + n, " AB00="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", s[0xAB00 + c]);
+  n += sprintf(b + n, " A19D="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", s[BR_MOVER_DONE + c]);
+  n += sprintf(b + n, " A86D="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", s[BR_MOVER_MODE + c]);
+  n += sprintf(b + n, " A9DE="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", s[BR_HOP_PHASE + 2 * c]);
+  n += sprintf(b + n, " A337="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", s[BR_MOVER_LIVE + c]);
+  n += sprintf(b + n, " AB0B="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[BR_FX_MOVER_ARRIVAL_LATCH + y]);
+  n += sprintf(b + n, " ABF6="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[BR_FX_MOVER_STEPS_LEFT + y]);
+  n += sprintf(b + n, " AB00="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", s[BR_MOVER_ARRIVAL_LATCH + c]);
   fprintf(stderr, "%s\n", b);
 }
 // C1/5DDC (op 69 past its operand, op 6C's ON arm): `$993C := 08` for the track's combatant (`$A014,t`, t < 4) or
@@ -1073,17 +1073,17 @@ static void battleAscFlashOn(CtBattleHost* h, int t, int k, const uint8_t* rom, 
     int c = h->ascRole[i];
     if (c < 0) break;
     if (c < 11) {
-      if ((t >= 4 || c >= 3) && m[0x99D2] && m[0xA08C + c]) bg = 1;   // C1/5DEA-5DF8 / C1/5E09-5E13
+      if ((t >= 4 || c >= 3) && m[BR_ARENA_KIND] && m[BR_ARENA_PART + c]) bg = 1;   // C1/5DEA-5DF8 / C1/5E09-5E13
       BT_OBJPAL(h, c) = 0x08;                                            // C1/5DFA / C1/5E15
     }
     if (t < 4) break;
   }
   long base = 0x114D90L + (long)k * 24;                               // C1/5E1D-5E2B: X = k*8 + k*16
-  for (int j = 0; j < 0x18 && base + j < romLen; j++) m[0x2382 + j] = CtRomByte(rom, 0x400000L, (long)(base + j));   // C1/5E32-5E3E
-  for (int j = 0; j < 6; j++) m[0x239A + j] = 0xFF;                   // C1/5E40-5E51
+  for (int j = 0; j < 0x18 && base + j < romLen; j++) m[BR_CGRAM_LIVE + 386 + j] = CtRomByte(rom, 0x400000L, (long)(base + j));   // C1/5E32-5E3E
+  for (int j = 0; j < 6; j++) m[BR_CGRAM_LIVE + 410 + j] = 0xFF;                   // C1/5E40-5E51
   if (bg)                                                             // C1/5E58-5E7A
-    for (int y = m[0x99D3] * 2, j = 0; y < 0x100; y += 2, j = (j + 2) % 24)
-      if (base + j + 1 < romLen) { m[0x2200 + y] = CtRomByte(rom, 0x400000L, (long)(base + j)); m[0x2201 + y] = CtRomByte(rom, 0x400000L, (long)(base + j + 1)); }
+    for (int y = m[BR_ARENA_CGRAM_FIRST] * 2, j = 0; y < 0x100; y += 2, j = (j + 2) % 24)
+      if (base + j + 1 < romLen) { m[BR_CGRAM_LIVE + y] = CtRomByte(rom, 0x400000L, (long)(base + j)); m[BR_CGRAM_LIVE + 1 + y] = CtRomByte(rom, 0x400000L, (long)(base + j + 1)); }
 }
 // C1/5E8B (op 6A, op 6C's OFF arm and exit): `$993C := $9888` for the same combatants; on the track path an enemy that
 // is part of the arena (`$99D2`) also gets the live page back from the base page, word `$99D3` up to word $80.
@@ -1094,8 +1094,8 @@ static void battleAscFlashOff(CtBattleHost* h, int t) {
     if (c < 0) break;
     if (c < 11) {
       BT_OBJPAL(h, c) = BT_OBJPALDEF(h, c);                                 // C1/5EA0-5EA3 / C1/5EA8-5EAB / C1/5ED1-5ED4
-      if (t < 4 && c >= 3 && m[0x99D2])                               // C1/5E97-5E9E -> C1/5EB0-5EC2
-        for (int y = m[0x99D3] * 2; y < 0x100; y++) m[0x2200 + y] = m[0x2000 + y];
+      if (t < 4 && c >= 3 && m[BR_ARENA_KIND])                               // C1/5E97-5E9E -> C1/5EB0-5EC2
+        for (int y = m[BR_ARENA_CGRAM_FIRST] * 2; y < 0x100; y++) m[BR_CGRAM_LIVE + y] = m[BR_CGRAM_BASE + y];
     }
     if (t < 4) break;
   }
@@ -1107,8 +1107,8 @@ static void battleAscFlashOff(CtBattleHost* h, int t) {
 void battleFxAnimTableLoad(CtBattleHost* h) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
-  int x = s[0x9885] | (s[0x9886] << 8);                            // C1/48EC-48EF
-  s[0xA280] = (uint8_t)x; s[0xA281] = (uint8_t)(x >> 8);
+  int x = s[BR_ANIM_SET_PTR] | (s[BR_ANIM_SET_PTR + 1] << 8);                            // C1/48EC-48EF
+  s[BR_FX_ANIM_START] = (uint8_t)x; s[BR_FX_ANIM_START + 1] = (uint8_t)(x >> 8);
   int cnt = 0, anim = 0;                                           // $80 / $82 (C1/48F2-48F6)
   for (int guard = 0; guard < 0x4000; guard++) {
     long r = 0x0E0000L + (x & 0xFFFF);
@@ -1117,14 +1117,14 @@ void battleFxAnimTableLoad(CtBattleHost* h) {
     if (!(b & 0x80)) {
       if (b & 0x40) {                                              // C1/490F-491F
         x += 4; cnt++;
-        s[0xA2A0 + anim] = (uint8_t)cnt; cnt = 0;
+        s[BR_FX_ANIM_GROUP_LEN + anim] = (uint8_t)cnt; cnt = 0;
         continue;
       }
-      s[0xA2A0 + anim] = 0;                                        // C1/4906-490D
+      s[BR_FX_ANIM_GROUP_LEN + anim] = 0;                                        // C1/4906-490D
     }
     x += 4; anim++;                                                // C1/4921-4925
     if (anim == 0x10) break;                                       // C1/492B
-    s[0xA280 + anim * 2] = (uint8_t)x; s[0xA281 + anim * 2] = (uint8_t)(x >> 8);   // C1/492F-4932
+    s[BR_FX_ANIM_START + anim * 2] = (uint8_t)x; s[BR_FX_ANIM_START + 1 + anim * 2] = (uint8_t)(x >> 8);   // C1/492F-4932
     cnt = 0;
     x += 4; cnt++;                                                 // C1/493A
   }
@@ -1134,12 +1134,12 @@ void battleFxAnimTableLoad(CtBattleHost* h) {
 static void battleFxObjArm(CtBattleHost* h, int o, int k, int mode) {
   uint8_t* s = h->mem;
   if (o < 0 || o >= 8) return;
-  s[0xA238 + o] = s[(0xA2A0 + k) & 0xFFFF];                         // C1/4DE2-4DE8
-  s[0xA220 + o * 2] = s[(0xA280 + k * 2) & 0xFFFF];                 // C1/4DF4-4DFD
-  s[0xA221 + o * 2] = s[(0xA281 + k * 2) & 0xFFFF];
-  s[0xA1A8 + o] = (uint8_t)mode;                                   // C1/4E03
-  s[0xA1B0 + o] = 0;                                               // C1/4E08
-  s[0xA1B8 + o] = 0xFF; s[0xA2B8 + o] = 0xFF;                      // C1/4E0C-4E10
+  s[BR_FX_OBJ_ANIM_GROUP_LEN + o] = s[(0xA2A0 + k) & 0xFFFF];                         // C1/4DE2-4DE8
+  s[BR_FX_OBJ_ANIM_BASE + o * 2] = s[(0xA280 + k * 2) & 0xFFFF];                 // C1/4DF4-4DFD
+  s[BR_FX_OBJ_ANIM_BASE + 1 + o * 2] = s[(0xA281 + k * 2) & 0xFFFF];
+  s[BR_FX_OBJ_ANIM_MODE + o] = (uint8_t)mode;                                   // C1/4E03
+  s[BR_FX_OBJ_DWELL + o] = 0;                                               // C1/4E08
+  s[BR_FX_OBJ_FRAME_CURSOR + o] = 0xFF; s[0xA2B8 + o] = 0xFF;                      // C1/4E0C-4E10
 }
 // CC/F2A9: object o's next record, X = cursor*4 + facing * (groupLength*4) + base (CC/F365's product through
 // $4202/$4203): the dwell into $A1B0, dx/dy into $A260/$A270; a latched object ($A1C8) stops at the cursor's wrap, an
@@ -1147,26 +1147,26 @@ static void battleFxObjArm(CtBattleHost* h, int o, int k, int mode) {
 static void battleFxObjFrame(CtBattleHost* h, int o) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
-  int fac = s[0xA230 + o];                                         // CC/F2AB-F2BB (both arms load $A230)
-  int prod = fac * ((s[0xA238 + o] << 2) & 0xFF);                  // CC/F2BD-F2C4 + CC/F365
-  int cur = (s[0xA1B8 + o] + 1) & 0xFF;                            // CC/F2D3-F2D9
-  if (!cur && s[0xA1C8 + o]) s[0xA1A8 + o] = 0;                    // CC/F2DB-F2E0
-  s[0xA1B8 + o] = (uint8_t)cur;                                    // CC/F2E4
-  int x = (cur * 4 + prod + (s[0xA220 + o * 2] | (s[0xA221 + o * 2] << 8))) & 0xFFFF;   // CC/F2E7-F2F2
+  int fac = s[BR_FX_OBJ_FACING + o];                                         // CC/F2AB-F2BB (both arms load $A230)
+  int prod = fac * ((s[BR_FX_OBJ_ANIM_GROUP_LEN + o] << 2) & 0xFF);                  // CC/F2BD-F2C4 + CC/F365
+  int cur = (s[BR_FX_OBJ_FRAME_CURSOR + o] + 1) & 0xFF;                            // CC/F2D3-F2D9
+  if (!cur && s[BR_FX_OBJ_ONCE_LATCH + o]) s[BR_FX_OBJ_ANIM_MODE + o] = 0;                    // CC/F2DB-F2E0
+  s[BR_FX_OBJ_FRAME_CURSOR + o] = (uint8_t)cur;                                    // CC/F2E4
+  int x = (cur * 4 + prod + (s[BR_FX_OBJ_ANIM_BASE + o * 2] | (s[BR_FX_OBJ_ANIM_BASE + 1 + o * 2] << 8))) & 0xFFFF;   // CC/F2E7-F2F2
   long r = 0x0E0000L + x;
   if (r + 3 >= rl) return;
   int d3 = CtRomByte(rom, 0x400000L, (long)(r + 3)), one = 0, end = 0;                           // CC/F2F6-F304
   if (d3 & 0x80) { one = 1; d3 &= 0x7F; }
-  s[0xA1B0 + o] = (uint8_t)d3;                                     // CC/F306
-  s[0xA260 + o * 2] = CtRomByte(rom, 0x400000L, (long)(r + 1)); s[0xA261 + o * 2] = (CtRomByte(rom, 0x400000L, (long)(r + 1)) & 0x80) ? 0xFF : 0;   // CC/F30B-F319
-  s[0xA270 + o * 2] = CtRomByte(rom, 0x400000L, (long)(r + 2)); s[0xA271 + o * 2] = (CtRomByte(rom, 0x400000L, (long)(r + 2)) & 0x80) ? 0xFF : 0;   // CC/F31C-F32A
+  s[BR_FX_OBJ_DWELL + o] = (uint8_t)d3;                                     // CC/F306
+  s[BR_FX_OBJ_FRAME_DX + o * 2] = CtRomByte(rom, 0x400000L, (long)(r + 1)); s[BR_FX_OBJ_FRAME_DX + 1 + o * 2] = (CtRomByte(rom, 0x400000L, (long)(r + 1)) & 0x80) ? 0xFF : 0;   // CC/F30B-F319
+  s[BR_FX_OBJ_FRAME_DY + o * 2] = CtRomByte(rom, 0x400000L, (long)(r + 2)); s[BR_FX_OBJ_FRAME_DY + 1 + o * 2] = (CtRomByte(rom, 0x400000L, (long)(r + 2)) & 0x80) ? 0xFF : 0;   // CC/F31C-F32A
   if (CtRomByte(rom, 0x400000L, (long)(r)) & 0xE0) {                                             // CC/F32F-F335
-    if (s[0xA1A8 + o] != 2) { s[0xA1A8 + o] = 0; end = 0x80; }     // CC/F33E-F344
-    else s[0xA1B8 + o] = 0xFF;                                     // CC/F348
+    if (s[BR_FX_OBJ_ANIM_MODE + o] != 2) { s[BR_FX_OBJ_ANIM_MODE + o] = 0; end = 0x80; }     // CC/F33E-F344
+    else s[BR_FX_OBJ_FRAME_CURSOR + o] = 0xFF;                                     // CC/F348
   }
   int fr = (CtRomByte(rom, 0x400000L, (long)(r)) & 0x1F) | end;                                  // CC/F34D-F355
   if (one) fr |= 0x20;                                             // CC/F358-F361
-  s[0xA2C0 + o] = (uint8_t)fr;
+  s[BR_FX_OBJ_FRAME + o] = (uint8_t)fr;
 }
 // CF/ECC2 (the IRQ chain, CF/E753, after the movers and before the compose, while an action runs): every object whose
 // link $A437 is not negative takes a point -- bit 6: object (link & 7)'s 16-bit point; else combatant `link`'s live foot
@@ -1175,9 +1175,9 @@ static void battleFxObjFrame(CtBattleHost* h, int o) {
 // C1/6193 at $A5B5,$A2B6 for an effect object (the orbit's arm reads it back when its angle operand is FF, C1/6E9A). The
 // port keeps one heading per track (h->ascHead) and writes the ROM's byte from it.
 static void battleAscHeadMirror(CtBattleHost* h, int t) {
-  if (t >= 8) { h->mem[0xA5B5 + (t - 8)] = (uint8_t)h->ascHead[t]; return; }
+  if (t >= 8) { h->mem[BR_FX_OBJ_MOVE_HEADING + (t - 8)] = (uint8_t)h->ascHead[t]; return; }
   int c = (t >= 0 && t < 16) ? h->ascRole[t] : -1;
-  if (c >= 0 && c < 11) h->mem[0xA5AA + c] = (uint8_t)h->ascHead[t];
+  if (c >= 0 && c < 11) h->mem[BR_HEADING + c] = (uint8_t)h->ascHead[t];
 }
 // `links` = $A437 as this frame's chain read it: before this iteration's script. Op 1C (C1/5694 `STA $A437,X`) is the
 // main loop's, after the frame's IRQ chain, so the object takes the point at the NEXT frame's chain (MEASURED, the rule's
@@ -1191,14 +1191,14 @@ static void battleFxObjFollow(CtBattleHost* h, const uint8_t* links) {
     int x, y;
     if (link & 0x40) {                                             // CF/ECEF-ED0E
       int k = link & 7;
-      x = s[BR_FX_OBJ_X + 2 * k] | (s[0xA241 + 2 * k] << 8); y = s[BR_FX_OBJ_Y + 2 * k] | (s[0xA251 + 2 * k] << 8);
+      x = s[BR_FX_OBJ_X + 2 * k] | (s[BR_FX_OBJ_X + 1 + 2 * k] << 8); y = s[BR_FX_OBJ_Y + 2 * k] | (s[BR_FX_OBJ_Y + 1 + 2 * k] << 8);
     } else {                                                       // CF/ECD4-ECEA
       if (link >= 11) continue;
       x = battleNmiFootX(h, link);                                 // (the foot the chain read: before a script's store)
       y = battleNmiFootY(h, link);
     }
-    s[BR_FX_OBJ_X + 2 * o] = (uint8_t)x; s[0xA241 + 2 * o] = (uint8_t)(x >> 8);
-    s[BR_FX_OBJ_Y + 2 * o] = (uint8_t)y; s[0xA251 + 2 * o] = (uint8_t)(y >> 8);
+    s[BR_FX_OBJ_X + 2 * o] = (uint8_t)x; s[BR_FX_OBJ_X + 1 + 2 * o] = (uint8_t)(x >> 8);
+    s[BR_FX_OBJ_Y + 2 * o] = (uint8_t)y; s[BR_FX_OBJ_Y + 1 + 2 * o] = (uint8_t)(y >> 8);
     h->ascScrX[8 + o] = x & 0xFF; h->ascScrY[8 + o] = y & 0xFF;   // the port's copy of the effect track's point
   }
 }
@@ -1207,9 +1207,9 @@ static void battleFxObjFollow(CtBattleHost* h, const uint8_t* links) {
 static void battleFxObjService(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int o = 0; o < 8; o++)                                      // CC/F278-F28B
-    if (s[0xA1A8 + o] && s[0xA1B0 + o]) s[0xA1B0 + o]--;
+    if (s[BR_FX_OBJ_ANIM_MODE + o] && s[BR_FX_OBJ_DWELL + o]) s[BR_FX_OBJ_DWELL + o]--;
   for (int o = 0; o < 8; o++)                                      // CC/F28D-F2A6
-    if (s[0xA1A8 + o] && !s[0xA1B0 + o]) battleFxObjFrame(h, o);
+    if (s[BR_FX_OBJ_ANIM_MODE + o] && !s[BR_FX_OBJ_DWELL + o]) battleFxObjFrame(h, o);
 }
 // CC/F1E7 (C1/40BD): the four palette cycles ops 61-64 arm. A live cycle k counts $A3C1 down; at 0 it reloads $A3C5,
 // steps $A3BD, and loads the record $A3C9 + $A3BD (back to $A3C9 past $A3CD) the way op 60 does -- CD:($9882 +
@@ -1218,18 +1218,18 @@ static void battleFxPalCycleService(CtBattleHost* h) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
   for (int k = 0; k < 4; k++) {
-    if (!s[0xA3B9 + k]) continue;                                  // CC/F1ED-F1F0
-    if (--s[0xA3C1 + k]) continue;                                 // CC/F1F2-F1F5
-    s[0xA3C1 + k] = s[0xA3C5 + k];                                 // CC/F1F7-F1FA
-    s[0xA3BD + k]++;                                               // CC/F1FD
-    int idx = (s[0xA3C9 + k] + s[0xA3BD + k]) & 0xFF;              // CC/F200-F204
-    if (idx > s[0xA3CD + k]) { s[0xA3BD + k] = 0; idx = s[0xA3C9 + k]; }   // CC/F207-F211
-    long x = 0x0D0000L + ((((idx << 1) & 0xFF) + (s[0x9882] | (s[0x9883] << 8))) & 0xFFFF);   // CC/F214-F21A
+    if (!s[BR_PALCYCLE_LIVE + k]) continue;                                  // CC/F1ED-F1F0
+    if (--s[BR_PALCYCLE_COUNT + k]) continue;                                 // CC/F1F2-F1F5
+    s[BR_PALCYCLE_COUNT + k] = s[BR_PALCYCLE_PERIOD + k];                                 // CC/F1F7-F1FA
+    s[BR_PALCYCLE_STEP + k]++;                                               // CC/F1FD
+    int idx = (s[BR_PALCYCLE_FIRST + k] + s[BR_PALCYCLE_STEP + k]) & 0xFF;              // CC/F200-F204
+    if (idx > s[BR_PALCYCLE_LAST + k]) { s[BR_PALCYCLE_STEP + k] = 0; idx = s[BR_PALCYCLE_FIRST + k]; }   // CC/F207-F211
+    long x = 0x0D0000L + ((((idx << 1) & 0xFF) + (s[BR_ANIM_PALETTE_TBL] | (s[BR_ANIM_PALETTE_TBL + 1] << 8))) & 0xFFFF);   // CC/F214-F21A
     if (x + 1 >= rl) continue;
     int p = CtRomByte(rom, 0x400000L, (long)(x)), f = CtRomByte(rom, 0x400000L, (long)(x + 1)), y = (f & 3) * 8;               // CC/F220-F231
     long src = (f & 0x80) ? (long)ROM_FXPAL7_TBL + p * 14L : (long)ROM_FXPAL3_TBL + p * 6L;
     int n = (f & 0x80) ? 14 : 6;
-    for (int j = 0; j < n && src + j < rl; j++) s[0x2302 + y + j] = CtRomByte(rom, 0x400000L, (long)(src + j));
+    for (int j = 0; j < n && src + j < rl; j++) s[BR_CGRAM_LIVE + 258 + y + j] = CtRomByte(rom, 0x400000L, (long)(src + j));
   }
 }
 // The tracks' movers tick before the script. In the ROM every mover mode is CF/EFAF (the NMI chain's CF/E748: the
@@ -1284,7 +1284,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d WALK on no combatant -- stopped\n", h->frames, rel, t); break; }
       if (!h->ascWalkOn[t]) {
         if (op == 0x16) { gx = a1; gy = a2; }                                         // C1/5409-5412
-        else if (op == 0x17) { gx = h->mem[0x5D9E]; gy = h->mem[0x5D9F]; }            // C1/541B-5424
+        else if (op == 0x17) { gx = h->mem[BR_ASC_STORED_POINT]; gy = h->mem[BR_ASC_STORED_POINT + 1]; }            // C1/541B-5424
         else if (!battleAscResolve(h, t, a1, &gx, &gy)) { h->ascLive[t] = 0; h->ascStall = 1; (*adv) = 0; (*isFree) = 0; break; }
         battlePcWalkArm(h, c, gx, gy); h->ascWalkOn[t] = 1;
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d WALK cmb%d from=(%d,%d) to=(%d,%d)\n", h->frames, rel, t, c,
@@ -1300,12 +1300,12 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       // C1/61EB `LDA $A4E7 / TAX / LDA $CD6D4C,X`, C1/61F5 the same from CD/6DAC; then `STA $1E01 / LDA #18 /
       // STA $1E00 / LDA $A014 / TAX / LDA $1D0C,X / STA $1E02 / JSL C7/0004 / INC $A00F`: cmd 18, the pan is
       // the actor's live X, and the op costs nothing.
-      long tb = (op == 0x7C ? 0x0D6D4CL : 0x0D6DACL) + h->mem[0xA4E7];
+      long tb = (op == 0x7C ? 0x0D6D4CL : 0x0D6DACL) + h->mem[BR_ATTACKER_WEAPON];
       int id = (tb < romLen) ? CtRomByte(rom, 0x400000L, (long)(tb)) : 0, a = h->ascRole[0];
       int pan = (a >= 0 && a < 11) ? (BT_LIVEX(h, a) & 0xFF) : 0x80;
       if (battleSfxPostScript(h, 0x18, id, pan) || !gBattleSndOn)
         if (getenv("CT_BATTLE_TRACE"))
-          fprintf(stderr, "battlesfx f%d rel=%d op%02X wpn=%02X id=%02X pan=%02X\n", h->frames, rel, op, h->mem[0xA4E7], id, pan);
+          fprintf(stderr, "battlesfx f%d rel=%d op%02X wpn=%02X id=%02X pan=%02X\n", h->frames, rel, op, h->mem[BR_ATTACKER_WEAPON], id, pan);
       break;
     }
     case 0xC0: case 0xC1: case 0xC2: case 0xC3: {               // C1 a b c: the orbit (C1/6F31 -> C1/6D10, effect arm C1/6E8F)
@@ -1318,17 +1318,17 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       int oB = (ip + 2 + two < (uint32_t)romLen) ? CtRomByte(rom, 0x400000L, (long)(ip + 2 + two)) : 0;
       int oC = (ip + 3 + two < (uint32_t)romLen) ? CtRomByte(rom, 0x400000L, (long)(ip + 3 + two)) : 0;
       { uint8_t* s = h->mem;
-        if (two) { if (battleAscResolve(h, t, a1, &gx, &gy)) { s[0xA2B0] = (uint8_t)gx; s[0xA2B2] = (uint8_t)gy; } }   // C1/762E
-        else     { s[0xA2B0] = s[0x5D9E]; s[0xA2B2] = s[0x5D9F]; }                                                 // C1/6F40-6F49
+        if (two) { if (battleAscResolve(h, t, a1, &gx, &gy)) { s[BR_RESOLVED_POINT_X] = (uint8_t)gx; s[BR_RESOLVED_POINT_Y] = (uint8_t)gy; } }   // C1/762E
+        else     { s[BR_RESOLVED_POINT_X] = s[BR_ASC_STORED_POINT]; s[BR_RESOLVED_POINT_Y] = s[BR_ASC_STORED_POINT + 1]; }                                                 // C1/6F40-6F49
         if (t == 4) {                                            // C1/6DC7: every target of the list
           int cs[11], nc = battleAscCmbs(h, t, cs), live = -1;
-          for (int i = 0; i < nc; i++) if (s[0xA337 + cs[i]]) { live = i; break; }
+          for (int i = 0; i < nc; i++) if (s[BR_MOVER_LIVE + cs[i]]) { live = i; break; }
           if (live < 0) {                                        //   the arm: each target (b = FF becomes the first's $A5AA)
             for (int i = 0; i < nc; i++) battleAscOrbitCmbArm(h, cs[i], oA, &oB, oC, omode);
             (*adv) = 0; (*isFree) = 0; break;
           }
           int n = 0;                                             // C1/6E69: done targets get $A337 = 0, counted
-          for (int i = 0; i < nc; i++) if (s[0xA19D + cs[i]]) { s[0xA337 + cs[i]] = 0; n++; }
+          for (int i = 0; i < nc; i++) if (s[BR_MOVER_DONE + cs[i]]) { s[BR_MOVER_LIVE + cs[i]] = 0; n++; }
           if (n) { (*adv) = 0; (*isFree) = 0; }                        //   any done -> park; none -> advance (the ROM's literal
           else (*isFree) = 0;                                       //   branch, sec. 2)
           break;
@@ -1336,13 +1336,13 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
         if (t < 8) {                                             // C1/6D25: one combatant
           int c = h->ascRole[t];
           if (c < 0 || c >= 11) break;
-          if (s[0xA337 + c]) {                                   // C1/6DB8 revisit
-            if (!s[0xA19D + c]) { (*adv) = 0; (*isFree) = 0; break; }  //   not done: park
-            s[0xA337 + c] = 0; (*isFree) = 0; break;                //   done: C1/6F2C advance
+          if (s[BR_MOVER_LIVE + c]) {                                   // C1/6DB8 revisit
+            if (!s[BR_MOVER_DONE + c]) { (*adv) = 0; (*isFree) = 0; break; }  //   not done: park
+            s[BR_MOVER_LIVE + c] = 0; (*isFree) = 0; break;                //   done: C1/6F2C advance
           }
           battleAscOrbitCmbArm(h, c, oA, &oB, oC, omode);
           if (tr) fprintf(stderr, "asc f%d rel=%d t%d ORBIT-CMB cmb%d mode=%d a=%02X b=%02X c=%02X centre=(%d,%d)\n",
-                          h->frames, rel, t, c, omode, oA, oB, oC, s[0xA2B0], s[0xA2B2]);
+                          h->frames, rel, t, c, omode, oA, oB, oC, s[BR_RESOLVED_POINT_X], s[BR_RESOLVED_POINT_Y]);
           (*adv) = 0; (*isFree) = 0; break;
         }
       }
@@ -1353,30 +1353,30 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       // (C1/6F1A): `$A1E0,X` set -> `STZ $A342,X`, advance 4 (C1/6F2C). A combatant track took C1/6D25 above.
       // battle_effect_orbit.md.
       { int y = t - 8, x2 = y * 2; uint8_t* s = h->mem;
-        if (s[0xA342 + y]) {                                        // C1/6E92 BNE -> C1/6F1A
-          if (!s[0xA1E0 + y]) { (*adv) = 0; (*isFree) = 0; break; }       //   C1/6F1D BEQ -> C1/6F27: stay, the frame spent
-          s[0xA342 + y] = 0;                                        //   C1/6F22 STZ $A342,X -> C1/6F2C: advance by $8E
+        if (s[BR_FX_MOVER_LIVE + y]) {                                        // C1/6E92 BNE -> C1/6F1A
+          if (!s[BR_FX_MOVER_DONE + y]) { (*adv) = 0; (*isFree) = 0; break; }       //   C1/6F1D BEQ -> C1/6F27: stay, the frame spent
+          s[BR_FX_MOVER_LIVE + y] = 0;                                        //   C1/6F22 STZ $A342,X -> C1/6F2C: advance by $8E
           if (tr) fprintf(stderr, "asc f%d rel=%d t%d ORBIT-end at=(%d,%d)\n", h->frames, rel, t, s[BR_FX_OBJ_X + x2], s[BR_FX_OBJ_Y + x2]);
           break;
         }
         int a3 = oC;
-        int bb = (a2 == 0xFF) ? s[0xA5B5 + y] : a2;                 // C1/6E9A-6EA3
+        int bb = (a2 == 0xFF) ? s[BR_FX_OBJ_MOVE_HEADING + y] : a2;                 // C1/6E9A-6EA3
         int speed = h->ascSpeed[t] & 0xFF;                          // $A32F,Y (CC/F4BC[op-8])
-        s[0xA32F + y] = (uint8_t)speed; s[0xA309 + y] = (uint8_t)(h->ascRate[t] & 0xFF);   // the slot's own copies
-        s[0xAA7F + y] = s[0xA2B0]; s[0xAA92 + y] = s[0xA2B2];       // C1/6EA5-6EAE the centre
-        if (!(a1 & 0x80)) { s[0xAAA5 + y] = (uint8_t)(bb - speed); s[0xAADE + y] = (uint8_t)speed; }        // C1/6EB5-6EC1
-        else              { s[0xAAA5 + y] = (uint8_t)(bb + speed); s[0xAADE + y] = (uint8_t)(-speed); }     // C1/6EC6-6ED5
-        s[0xAAF1 + y] = (uint8_t)(a1 & 0x7F);                       // C1/6ED8-6EDC
-        s[0xA2F6 + y] = 1;                                          // C1/6EDF-6EE1
-        s[0xA878 + y] = (uint8_t)omode;                             // C1/6EE4-6EE6 ($8F: 3 from C1/6D10, 5 from C2/C3)
-        s[0xA1E0 + y] = 0;                                          // C1/6EE9-6EEA
+        s[BR_FX_MOVER_SPEED + y] = (uint8_t)speed; s[BR_FX_MOVER_RATE_RELOAD + y] = (uint8_t)(h->ascRate[t] & 0xFF);   // the slot's own copies
+        s[BR_FX_ORBIT_CENTRE_X + y] = s[BR_RESOLVED_POINT_X]; s[BR_FX_ORBIT_CENTRE_Y + y] = s[BR_RESOLVED_POINT_Y];       // C1/6EA5-6EAE the centre
+        if (!(a1 & 0x80)) { s[BR_FX_OBJ_ORBIT_ANGLE + y] = (uint8_t)(bb - speed); s[BR_FX_ORBIT_ANGLE_STEP + y] = (uint8_t)speed; }        // C1/6EB5-6EC1
+        else              { s[BR_FX_OBJ_ORBIT_ANGLE + y] = (uint8_t)(bb + speed); s[BR_FX_ORBIT_ANGLE_STEP + y] = (uint8_t)(-speed); }     // C1/6EC6-6ED5
+        s[BR_FX_ORBIT_RADIUS + y] = (uint8_t)(a1 & 0x7F);                       // C1/6ED8-6EDC
+        s[BR_FX_MOVER_RATE_COUNT + y] = 1;                                          // C1/6EDF-6EE1
+        s[BR_FX_OBJ_MOVER_MODE + y] = (uint8_t)omode;                             // C1/6EE4-6EE6 ($8F: 3 from C1/6D10, 5 from C2/C3)
+        s[BR_FX_MOVER_DONE + y] = 0;                                          // C1/6EE9-6EEA
         { unsigned prod = (unsigned)((0x40 * a3) & 0xFFFF);         // C1/6EEE-6EF6: $AF = $40 * c (C1/0089)
           unsigned q = speed ? (prod / (unsigned)speed) : 0xFFFF;    // C1/6EF9-6F02: / $A32F,Y (C1/00D7; x/0 = FFFF)
-          s[0xAAC3 + x2] = (uint8_t)q; s[0xAAC4 + x2] = (uint8_t)(q >> 8); }   // C1/6F05-6F0F
-        s[0xA342 + y] = 1;                                          // C1/6F13-6F15
+          s[BR_FX_ORBIT_COUNT + x2] = (uint8_t)q; s[BR_FX_ORBIT_COUNT + 1 + x2] = (uint8_t)(q >> 8); }   // C1/6F05-6F0F
+        s[BR_FX_MOVER_LIVE + y] = 1;                                          // C1/6F13-6F15
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d ORBIT op=%02X a=%02X b=%02X c=%02X centre=(%d,%d) r=%d angle=%02X step=%02X count=%d speed=%d mode=%d\n",
-                        h->frames, rel, t, op, a1, a2, a3, s[0xAA7F + y], s[0xAA92 + y], s[0xAAF1 + y], s[0xAAA5 + y], s[0xAADE + y],
-                        s[0xAAC3 + x2] | (s[0xAAC4 + x2] << 8), speed, s[0xA878 + y]);
+                        h->frames, rel, t, op, a1, a2, a3, s[BR_FX_ORBIT_CENTRE_X + y], s[BR_FX_ORBIT_CENTRE_Y + y], s[BR_FX_ORBIT_RADIUS + y], s[BR_FX_OBJ_ORBIT_ANGLE + y], s[BR_FX_ORBIT_ANGLE_STEP + y],
+                        s[BR_FX_ORBIT_COUNT + x2] | (s[BR_FX_ORBIT_COUNT + 1 + x2] << 8), speed, s[BR_FX_OBJ_MOVER_MODE + y]);
         (*adv) = 0; (*isFree) = 0; }                                      // C1/6F27 `LDA #00 / JMP C1/75BB`: parked
       break; }
     case 0xD2: {                                                // D2 tt: the hop-slide to resolve(tt) (C1/705A, mover mode 4)
@@ -1387,36 +1387,36 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       { uint8_t* s = h->mem; int gx, gy;
         if (t == 4) break;                                          // C1/706A-706E -> C1/7135
         if (!battleAscResolve(h, t, a1, &gx, &gy)) { if (tr) fprintf(stderr, "asc f%d rel=%d t%d D2 tt=%02X unresolved -- inert\n", h->frames, rel, t, a1); break; }
-        s[0xA2B0] = (uint8_t)gx; s[0xA2B2] = (uint8_t)gy;             // C1/762E's stores
+        s[BR_RESOLVED_POINT_X] = (uint8_t)gx; s[BR_RESOLVED_POINT_Y] = (uint8_t)gy;             // C1/762E's stores
         int lx, ly; battleAscGetPos(h, t, &lx, &ly); lx &= 0xFF; ly &= 0xFF;
         int speed = h->ascSpeed[t] & 0xFF;
         unsigned sx, sy; battleLaw6671(s, lx, ly, gx & 0xFF, gy & 0xFF, &sx, &sy);   // C1/6671
         sx = (sx * (unsigned)speed) & 0xFFFF; sy = (sy * (unsigned)speed) & 0xFFFF;  // C1/00A7 x2 (the low 16 bits)
         if (t >= 8) { int y = t - 8, x2 = y * 2, x4 = y * 4; int db = battleAtan2(lx, ly, gx & 0xFF, gy & 0xFF) & 0xFF;   // C1/7159 (C1/0222)
           s[BR_FX_OBJ_X + x2] = (uint8_t)lx; s[BR_FX_OBJ_Y + x2] = (uint8_t)ly;    // the object's own position, as C1/713F reads it
-          s[0xA368 + y] = (uint8_t)lx; s[0xA37B + y] = (uint8_t)ly;      // C1/7144 / C1/714C
-          s[0xA32F + y] = (uint8_t)speed; s[0xA309 + y] = (uint8_t)(h->ascRate[t] & 0xFF);   // the slot's own copies
+          s[BR_FX_MOVER_BASE_X + y] = (uint8_t)lx; s[BR_FX_MOVER_BASE_Y + y] = (uint8_t)ly;      // C1/7144 / C1/714C
+          s[BR_FX_MOVER_SPEED + y] = (uint8_t)speed; s[BR_FX_MOVER_RATE_RELOAD + y] = (uint8_t)(h->ascRate[t] & 0xFF);   // the slot's own copies
           wr16(s, 0xAA1A + x2, 0);                                      // C1/7195-7198
-          s[0xA355 + y] = (uint8_t)db; s[0xA230 + y] = ctBattleFaceTab[db];   // C1/71AA-71B4
-          s[0xA38E + y] = s[0xA2B0]; s[0xA3A1 + y] = s[0xA2B2];        // C1/71B7-71C0
-          s[0xA2F6 + y] = 1; s[0xA878 + y] = 4; s[0xA1E0 + y] = 0; s[0xAB0B + y] = 0;   // C1/71C3-71D1
+          s[BR_FX_OBJ_HEADING + y] = (uint8_t)db; s[BR_FX_OBJ_FACING + y] = ctBattleFaceTab[db];   // C1/71AA-71B4
+          s[BR_FX_MOVER_GOAL_X + y] = s[BR_RESOLVED_POINT_X]; s[BR_FX_MOVER_GOAL_Y + y] = s[BR_RESOLVED_POINT_Y];        // C1/71B7-71C0
+          s[BR_FX_MOVER_RATE_COUNT + y] = 1; s[BR_FX_OBJ_MOVER_MODE + y] = 4; s[BR_FX_MOVER_DONE + y] = 0; s[BR_FX_MOVER_ARRIVAL_LATCH + y] = 0;   // C1/71C3-71D1
           wr16(s, 0xA89E + x2, sx); wr16(s, 0xA8C4 + x2, sy); wr16(s, 0xA9CE + x2, 0xFF);   // C1/71DB-71E9
           wr16(s, 0xA94C + x4, 0x7FFF); wr16(s, 0xAA53 + x2, 0x7FFF); wr16(s, 0xA94E + x4, 0);   // C1/71EC-71F5
           wr16(s, 0xA8EA + x2, 0); wr16(s, 0xA910 + x2, 0); wr16(s, 0xA998 + x4, 0); wr16(s, 0xA99A + x4, 0); wr16(s, 0xA9F4 + x2, 0);   // C1/71F8-7204
           if (tr) fprintf(stderr, "asc f%d rel=%d t%d HOPSLIDE tt=%02X from=(%d,%d) to=(%d,%d) mid=(%d,%d) step=%04X/%04X speed=%d AAFC=%d\n",
-                          h->frames, rel, t, a1, lx, ly, gx & 0xFF, gy & 0xFF, s[0xAAF9], s[0xAAFA], sx, sy, speed, rd16(s, 0xAAFC));
+                          h->frames, rel, t, a1, lx, ly, gx & 0xFF, gy & 0xFF, s[BR_HOP_MIDPOINT_X], s[BR_HOP_MIDPOINT_Y], sx, sy, speed, rd16(s, 0xAAFC));
         } else { int c = h->ascRole[t]; if (c < 0 || c >= 11) break; int x2 = c * 2, x4 = c * 4;
-          s[0x1D0C + c] = (uint8_t)lx; s[0x1D23 + c] = (uint8_t)ly;      // the combatant's position, as C1/7078 reads it
-          s[0xA35D + c] = (uint8_t)lx; s[0xA370 + c] = (uint8_t)ly;      // C1/707D / C1/7085
-          s[0xA2FE + c] = (uint8_t)(h->ascRate[t] & 0xFF);              // the mover's reload
+          s[BR_FOOT_X + c] = (uint8_t)lx; s[BR_FOOT_Y + c] = (uint8_t)ly;      // the combatant's position, as C1/7078 reads it
+          s[BR_MOVER_BASE_X + c] = (uint8_t)lx; s[BR_MOVER_BASE_Y + c] = (uint8_t)ly;      // C1/707D / C1/7085
+          s[BR_MOVER_RATE_RELOAD + c] = (uint8_t)(h->ascRate[t] & 0xFF);              // the mover's reload
           wr16(s, 0xAA04 + x2, 0);                                      // C1/70CC-70CF
-          s[0xA383 + c] = s[0xA2B0]; s[0xA396 + c] = s[0xA2B2];        // C1/70E0-70E9
-          s[0xA2EB + c] = 1; s[0xA86D + c] = 4; s[0xA19D + c] = 0; s[0xAB00 + c] = 0;   // C1/70EC-70FA
+          s[BR_MOVER_GOAL_X + c] = s[BR_RESOLVED_POINT_X]; s[BR_MOVER_GOAL_Y + c] = s[BR_RESOLVED_POINT_Y];        // C1/70E0-70E9
+          s[BR_MOVER_RATE_COUNT + c] = 1; s[BR_MOVER_MODE + c] = 4; s[BR_MOVER_DONE + c] = 0; s[BR_MOVER_ARRIVAL_LATCH + c] = 0;   // C1/70EC-70FA
           wr16(s, 0xA888 + x2, sx); wr16(s, 0xA8AE + x2, sy); wr16(s, 0xA9B8 + x2, 0xFF);   // C1/7104-7112
           wr16(s, 0xA920 + x4, 0x7FFF); wr16(s, 0xAA3D + x2, 0x7FFF); wr16(s, 0xA922 + x4, 0);   // C1/7115-711E
           wr16(s, 0xA8D4 + x2, 0); wr16(s, 0xA8FA + x2, 0); wr16(s, 0xA96C + x4, 0); wr16(s, 0xA96E + x4, 0); wr16(s, 0xA9DE + x2, 0);   // C1/7121-712D
           if (tr) fprintf(stderr, "asc f%d rel=%d t%d HOPSLIDE cmb%d tt=%02X from=(%d,%d) to=(%d,%d) mid=(%d,%d) step=%04X/%04X speed=%d AAFC=%d\n",
-                          h->frames, rel, t, c, a1, lx, ly, gx & 0xFF, gy & 0xFF, s[0xAAF9], s[0xAAFA], sx, sy, speed, rd16(s, 0xAAFC));
+                          h->frames, rel, t, c, a1, lx, ly, gx & 0xFF, gy & 0xFF, s[BR_HOP_MIDPOINT_X], s[BR_HOP_MIDPOINT_Y], sx, sy, speed, rd16(s, 0xAAFC));
         } }
       break; }
     case 0xD3: {                                                // D3: the slide to the midpoint $AAF9/$AAFA (C1/720E)
@@ -1425,33 +1425,33 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       // C1/65BA, the count $ABF6 = dominant / $A32F,Y), mode 0, then C1/7313 with `LDA $A32F,X` -- X is the slot *
       // 2 there (C1/72E3), read as the ROM reads it. C1/730E: advance 1. battle_effect_orbit.md.
       { uint8_t* s = h->mem;
-        s[0xA2B0] = s[0xAAF9]; s[0xA2B2] = s[0xAAFA];                    // C1/720E-7217
+        s[BR_RESOLVED_POINT_X] = s[BR_HOP_MIDPOINT_X]; s[BR_RESOLVED_POINT_Y] = s[BR_HOP_MIDPOINT_Y];                    // C1/720E-7217
         if (t == 4) break;                                          // C1/7224-7228 -> C1/7241
-        int gx = s[0xA2B0], gy = s[0xA2B2];
+        int gx = s[BR_RESOLVED_POINT_X], gy = s[BR_RESOLVED_POINT_Y];
         int lx, ly; battleAscGetPos(h, t, &lx, &ly); lx &= 0xFF; ly &= 0xFF;
         if (t >= 8) { int y = t - 8, x2 = y * 2;
           s[BR_FX_OBJ_X + x2] = (uint8_t)lx; s[BR_FX_OBJ_Y + x2] = (uint8_t)ly;
           int db = battleAtan2(lx, ly, gx, gy) & 0xFF;                  // C1/725E (C1/0222)
           unsigned ux, uy; int dom = battleLaw65BA(s, lx, ly, gx, gy, &ux, &uy);   // C1/7261 (C1/65BA: $A880/$A882, $AAFE)
-          int speed = s[0xA32F + y] = (uint8_t)(h->ascSpeed[t] & 0xFF); s[0xA309 + y] = (uint8_t)(h->ascRate[t] & 0xFF);
+          int speed = s[BR_FX_MOVER_SPEED + y] = (uint8_t)(h->ascSpeed[t] & 0xFF); s[BR_FX_MOVER_RATE_RELOAD + y] = (uint8_t)(h->ascRate[t] & 0xFF);
           unsigned q = speed ? ((unsigned)dom / (unsigned)speed) : 0xFFFF;   // C1/7267-727E (C1/00D7, x/0 = FFFF)
-          s[0xABF6 + y] = (uint8_t)q;                                   // C1/7281-7283
+          s[BR_FX_MOVER_STEPS_LEFT + y] = (uint8_t)q;                                   // C1/7281-7283
           wr16(s, 0xA880, (ux * (unsigned)speed) & 0xFFFF); wr16(s, 0xA882, (uy * (unsigned)speed) & 0xFFFF);   // C1/7286-72B2 (C1/00A7)
-          s[0xA355 + y] = (uint8_t)db; s[0xA5B5 + y] = (uint8_t)db; s[0xA230 + y] = ctBattleFaceTab[db];   // C1/72B7-72C4
-          s[0xA38E + y] = s[0xA2B0]; s[0xA3A1 + y] = s[0xA2B2];        // C1/72C7-72D0
-          s[0xA2F6 + y] = 1; s[0xA878 + y] = 0; s[0xA31C + y] = 0; s[0xA1E0 + y] = 0;   // C1/72D3-72DF
-          s[0xA368 + y] = s[BR_FX_OBJ_X + x2]; s[0xA37B + y] = s[BR_FX_OBJ_Y + x2];   // C1/72E5-72EE
+          s[BR_FX_OBJ_HEADING + y] = (uint8_t)db; s[BR_FX_OBJ_MOVE_HEADING + y] = (uint8_t)db; s[BR_FX_OBJ_FACING + y] = ctBattleFaceTab[db];   // C1/72B7-72C4
+          s[BR_FX_MOVER_GOAL_X + y] = s[BR_RESOLVED_POINT_X]; s[BR_FX_MOVER_GOAL_Y + y] = s[BR_RESOLVED_POINT_Y];        // C1/72C7-72D0
+          s[BR_FX_MOVER_RATE_COUNT + y] = 1; s[BR_FX_OBJ_MOVER_MODE + y] = 0; s[BR_FX_MOVER_DISTANCE + y] = 0; s[BR_FX_MOVER_DONE + y] = 0;   // C1/72D3-72DF
+          s[BR_FX_MOVER_BASE_X + y] = s[BR_FX_OBJ_X + x2]; s[BR_FX_MOVER_BASE_Y + y] = s[BR_FX_OBJ_Y + x2];   // C1/72E5-72EE
           wr16(s, 0xA89E + x2, rd16(s, 0xA880)); wr16(s, 0xA8C4 + x2, rd16(s, 0xA882));   // C1/72F3-72FC
           wr16(s, 0xA8EA + x2, 0); wr16(s, 0xA910 + x2, 0);              // C1/72FF-7303
-          battleLaw7313(s, s[0xA32F + x2]);                             // C1/7308-730B (`LDA $A32F,X`, X = slot * 2)
+          battleLaw7313(s, s[BR_FX_MOVER_SPEED + x2]);                             // C1/7308-730B (`LDA $A32F,X`, X = slot * 2)
           if (tr) fprintf(stderr, "asc f%d rel=%d t%d SLIDE-MID to=(%d,%d) n=%d step=%04X/%04X AAFC=%d AAFE=%d\n",
-                          h->frames, rel, t, gx, gy, s[0xABF6 + y], rd16(s, 0xA89E + x2), rd16(s, 0xA8C4 + x2), rd16(s, 0xAAFC), rd16(s, 0xAAFE));
+                          h->frames, rel, t, gx, gy, s[BR_FX_MOVER_STEPS_LEFT + y], rd16(s, 0xA89E + x2), rd16(s, 0xA8C4 + x2), rd16(s, 0xAAFC), rd16(s, 0xAAFE));
         } else { int c = h->ascRole[t]; if (c < 0 || c >= 11) break;
           battleAscSlideArm(h, t, gx, gy);                              // C1/5135 (the 11/12 arm)
           { int dx = (gx - lx) & 0xFF, dy = (gy - ly) & 0xFF;             // C1/65BA's `STA $AAFE`: the dominant distance
             if (dx & 0x80) dx = (-dx) & 0xFF; if (dy & 0x80) dy = (-dy) & 0xFF;
             s[0xAAFE] = (uint8_t)((dx >= dy) ? dx : dy); }
-          s[0xA337 + c] = 0;                                            // C1/7235
+          s[BR_MOVER_LIVE + c] = 0;                                            // C1/7235
           battleLaw7313(s, h->ascSpeed[t] & 0xFF);                      // C1/7238-723B (`LDA $A324,X`)
           if (tr) fprintf(stderr, "asc f%d rel=%d t%d SLIDE-MID cmb%d to=(%d,%d) n=%d AAFC=%d AAFE=%d\n",
                           h->frames, rel, t, c, gx, gy, h->ascMvN[t], rd16(s, 0xAAFC), rd16(s, 0xAAFE));
@@ -1465,18 +1465,18 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       { uint8_t* s = h->mem; int gx, gy;
         if (t == 4) break;
         if (!battleAscResolve(h, t, a2, &gx, &gy)) { if (tr) fprintf(stderr, "asc f%d rel=%d t%d D7 tt=%02X unresolved -- inert\n", h->frames, rel, t, a2); break; }
-        s[0xA2B0] = (uint8_t)gx; s[0xA2B2] = (uint8_t)gy;
+        s[BR_RESOLVED_POINT_X] = (uint8_t)gx; s[BR_RESOLVED_POINT_Y] = (uint8_t)gy;
         int lx, ly; battleAscGetPos(h, t, &lx, &ly); lx &= 0xFF; ly &= 0xFF;
         unsigned ux, uy; battleLaw65BA(s, lx, ly, gx & 0xFF, gy & 0xFF, &ux, &uy);   // C1/7468
         int dx = (gx - lx) & 0xFF, dy = (gy - ly) & 0xFF;
         if (dx & 0x80) dx = (-dx) & 0xFF; if (dy & 0x80) dy = (-dy) & 0xFF;
         int dom = (dx >= dy) ? dx : dy;                                 // $8C clear -> $DE, set -> $E0
-        if (a1 >= dom) { s[0x5D9E] = 0; s[0x5D9F] = 0; }                // C1/746F-7483
+        if (a1 >= dom) { s[BR_ASC_STORED_POINT] = 0; s[BR_ASC_STORED_POINT + 1] = 0; }                // C1/746F-7483
         else { unsigned ax = 0, ay = 0; int n = a1;
           do { ax = (ax + ux) & 0xFFFF; ay = (ay + uy) & 0xFFFF; n = (n - 1) & 0xFF; } while (n);   // C1/748B-74A1
-          s[0x5D9E] = (uint8_t)(lx + (ax >> 8)); s[0x5D9F] = (uint8_t)(ly + (ay >> 8)); }   // C1/74A3-74B0
+          s[BR_ASC_STORED_POINT] = (uint8_t)(lx + (ax >> 8)); s[BR_ASC_STORED_POINT + 1] = (uint8_t)(ly + (ay >> 8)); }   // C1/74A3-74B0
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d STORE-ALONG nn=%d tt=%02X from=(%d,%d) to=(%d,%d) -> (%d,%d)\n",
-                        h->frames, rel, t, a1, a2, lx, ly, gx & 0xFF, gy & 0xFF, s[0x5D9E], s[0x5D9F]); }
+                        h->frames, rel, t, a1, a2, lx, ly, gx & 0xFF, gy & 0xFF, s[BR_ASC_STORED_POINT], s[BR_ASC_STORED_POINT + 1]); }
       break; }
     case 0xD4: case 0xD5: case 0xD6: {                          // wait for the move (C1/7349 / C1/73AD / C1/7364)
       // D4 / D5 first spend the 16-bit timer $AAFC / $AAFE (park, C1/73A3), then fall into D6: an effect track
@@ -1487,18 +1487,18 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
         if (op != 0xD6) { int lo = (op == 0xD4) ? 0xAAFC : 0xAAFE; int v = s[lo] | (s[lo + 1] << 8);
           if (v) { v--; s[lo] = (uint8_t)v; s[lo + 1] = (uint8_t)(v >> 8); (*adv) = 0; (*isFree) = 0; break; } }
         if (t >= 8) { int y = t - 8;
-          s[0xA342 + y] = 1;                                        // C1/7391-7393
-          if (!s[0xA1E0 + y]) { (*adv) = 0; (*isFree) = 0; break; }        // C1/7396-7399 -> C1/73A3
-          s[0xA342 + y] = 0; s[0xA1E0 + y] = 0;                     // C1/739B-739E
+          s[BR_FX_MOVER_LIVE + y] = 1;                                        // C1/7391-7393
+          if (!s[BR_FX_MOVER_DONE + y]) { (*adv) = 0; (*isFree) = 0; break; }        // C1/7396-7399 -> C1/73A3
+          s[BR_FX_MOVER_LIVE + y] = 0; s[BR_FX_MOVER_DONE + y] = 0;                     // C1/739B-739E
           if (tr) fprintf(stderr, "asc f%d rel=%d t%d WAIT-MOVE done (slot %d at %d,%d) op=%02X ip=%04X len=%d\n", h->frames, rel, t, y, s[BR_FX_OBJ_X + 2 * y], s[BR_FX_OBJ_Y + 2 * y], op, ip & 0xFFFF, len);
         } else if (t != 4) {                                      // C1/736D `CMP #04 / BNE`: track 4 has no mover -> C1/738C, done
           int c = h->ascRole[t];
-          if (c >= 0 && c < 11) s[0xA337 + c] = 1;                  // C1/7378-737A: the combatant stays live for CF/EFAF
+          if (c >= 0 && c < 11) s[BR_MOVER_LIVE + c] = 1;                  // C1/7378-737A: the combatant stays live for CF/EFAF
           int busy = h->ascMvN[t] > 0 || h->ascFwdN[t] > 0 || h->ascHopOn[t]
-                  || (c >= 0 && c < 11 && (s[0xA86D + c] == 3 || s[0xA86D + c] == 4 || s[0xA86D + c] == 5 || s[0xA86D + c] == 7)
-                      && !s[0xA19D + c]);                       // C1/737D-7380: modes 3/4/5/7 keep $A19D themselves
+                  || (c >= 0 && c < 11 && (s[BR_MOVER_MODE + c] == 3 || s[BR_MOVER_MODE + c] == 4 || s[BR_MOVER_MODE + c] == 5 || s[BR_MOVER_MODE + c] == 7)
+                      && !s[BR_MOVER_DONE + c]);                       // C1/737D-7380: modes 3/4/5/7 keep $A19D themselves
           if (busy) { (*adv) = 0; (*isFree) = 0; break; }                 // -> C1/73A3
-          if (c >= 0 && c < 11) { s[0xA337 + c] = 0; s[0xA19D + c] = 0; }   // C1/7382-7385
+          if (c >= 0 && c < 11) { s[BR_MOVER_LIVE + c] = 0; s[BR_MOVER_DONE + c] = 0; }   // C1/7382-7385
         }
         (*isFree) = 0; }                                             // C1/73A8: advance 1, no INC $A00F
       break; }
@@ -1506,7 +1506,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       // `INY / LDA [$E6],Y / TAX / INY / LDA $5D80,X / CMP [$E6],Y / BEQ +5 / TDC / BRA tail` -- unequal: A = 0
       // and no INC $A00F, so the IP stays and the frame is spent; equal: `INC $A00F / LDA #03`, free, advance 3.
       // (The run-off script parks here on $5D9B, the flag the bank-D1 program runner clears when it ends.)
-      if (h->mem[0x5D80 + a1] != a2) { (*isFree) = 0; (*adv) = 0; }
+      if (h->mem[BR_ASC_STORE + a1] != a2) { (*isFree) = 0; (*adv) = 0; }
       break;
     case 0x80:                                                  // C1/621B: nn = a1 & 0F operand bytes -> $53.., JSL CD/001B
       // `INY / LDA [$E6],Y / AND #0F / STA $80` then `LDA [$E6],Y / STA $53,X / INY / INX / DEC $80 / BNE`: the count byte
@@ -1516,42 +1516,42 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
         for (int i = 0; i < n && ip + 1 + i < (uint32_t)romLen; i++) { arg[i] = CtRomByte(rom, 0x400000L, (long)(ip + 1 + i)); h->mem[0x53 + i] = arg[i]; }
         battleFxPalStage(h, arg, n); }
       break;
-    case 0x2D: h->mem[0xCFFF] = 1; break;                       // C1/58DE `LDA #01 / STA $CFFF` (costs: no INC $A00F)
-    case 0x2E: h->mem[0xCFFF] = 0; break;                       // C1/58E4 `STZ $CFFF` -- the effect lock D1/F426 reads
-    case 0x34: h->mem[0x5D80 + a1]++; break;                    // `34 xx`: INC $5D80,X (C1/5931; free)
+    case 0x2D: h->mem[BR_EFFECT_LOCK] = 1; break;                       // C1/58DE `LDA #01 / STA $CFFF` (costs: no INC $A00F)
+    case 0x2E: h->mem[BR_EFFECT_LOCK] = 0; break;                       // C1/58E4 `STZ $CFFF` -- the effect lock D1/F426 reads
+    case 0x34: h->mem[BR_ASC_STORE + a1]++; break;                    // `34 xx`: INC $5D80,X (C1/5931; free)
     case 0x20: h->ascPause[t] = a1; break;                      // pause a1 frames (C1/5714 STA $5DFD,X)
     // The two script counters live in the $5D80 file itself -- $5D9D = $5D80[0x1D] (the rendezvous) and
     // $5D9C = $5D80[0x1C] -- so a `30 1D ..` or `34 1C` touches the same bytes these ops wait on.
     case 0x24:                                                  // wait until $5D9D == a1 (C1/5756)
-      if (h->mem[0x5D9D] == a1) (*isFree) = 1;                     //   satisfied -> INC $A00F, fall through
+      if (h->mem[BR_ASC_SYNC_24] == a1) (*isFree) = 1;                     //   satisfied -> INC $A00F, fall through
       else { (*isFree) = 0; (*adv) = 0; }                             //   else re-run this same op next frame
       break;
     case 0x23:                                                  // wait until $5D9C == a1 (C1/5743: `CMP $5D9C /
-      if (h->mem[0x5D9C] == a1) (*isFree) = 1;                     //   BEQ` -> INC $A00F, advance 2; else A = 0)
+      if (h->mem[BR_ASC_SYNC_22] == a1) (*isFree) = 1;                     //   BEQ` -> INC $A00F, advance 2; else A = 0)
       else { (*isFree) = 0; (*adv) = 0; }                             //   (X-Strike's victim track `23 02` waits for
       break;                                                    //   both attackers' `35`.)
-    case 0x35: h->mem[0x5D9C]++; break;                         // INC $5D9C (C1/5940, free)
-    case 0x36: h->mem[0x5D9D]++; break;                         // INC $5D9D (C1/594B)
-    case 0x37: h->mem[0x5D80 + a1]--; break;                    // `37 xx`: DEC $5D80,X (C1/5956; free) -- ends a 6C
+    case 0x35: h->mem[BR_ASC_SYNC_22]++; break;                         // INC $5D9C (C1/5940, free)
+    case 0x36: h->mem[BR_ASC_SYNC_24]++; break;                         // INC $5D9D (C1/594B)
+    case 0x37: h->mem[BR_ASC_STORE + a1]--; break;                    // `37 xx`: DEC $5D80,X (C1/5956; free) -- ends a 6C
                                                                 //   blink on $5D80 (action 76's track 8 `37 00`)
-    case 0x38: h->mem[0x5D9C]--; break;                         // DEC $5D9C (C1/5965, free)
-    case 0x39: h->mem[0x5D9D]--; break;                         // DEC $5D9D (C1/5970)
-    case 0x42: if (a1 < 0x40) h->mem[0x5D80 + a1] = h->mem[0x5D9C]; break;   // `42 xx`: $5D80[xx] := $5D9C (C1/59FA)
+    case 0x38: h->mem[BR_ASC_SYNC_22]--; break;                         // DEC $5D9C (C1/5965, free)
+    case 0x39: h->mem[BR_ASC_SYNC_24]--; break;                         // DEC $5D9D (C1/5970)
+    case 0x42: if (a1 < 0x40) h->mem[BR_ASC_STORE + a1] = h->mem[BR_ASC_SYNC_22]; break;   // `42 xx`: $5D80[xx] := $5D9C (C1/59FA)
     // The three literal stores. `32 nn` sets the rendezvous outright: GATO's song (CD/61F0[0x10] = CD/9EDA)
     // opens track 0 with `24 05 | 3D 00 | 30 1B 01 | 32 0A`, and tracks 3 and 4 wait on 0x0A (`24 0A | 02 09 |
     // 78 AA | ...`), where the song's sound (id 0xAA) and the victim's flinch (anim 9) live.
     case 0x30:                                                  // `30 xx yy`: $5D80[xx] := yy (C1/58EC)
-      if (a1 < 0x40) h->mem[0x5D80 + a1] = a2;
+      if (a1 < 0x40) h->mem[BR_ASC_STORE + a1] = a2;
       break;
-    case 0x32: h->mem[0x5D9D] = (uint8_t)a1; break;             // `32 nn`: $5D9D := nn (C1/590C)
+    case 0x32: h->mem[BR_ASC_SYNC_24] = (uint8_t)a1; break;             // `32 nn`: $5D9D := nn (C1/590C)
     // `3D..40 tt` / `45..46 tt` = C1/59B9: resolve(tt) (C1/762E) stored as a point at $5DA0[k*2], k = op-3D (or
     // op-41 from 45 on).
     case 0x81: case 0x82: case 0x83: case 0x84: case 0x47: case 0x48:   // C1/623C: bind point k to tt
-      h->mem[0xA4E8 + ((op >= 0x81) ? op - 0x81 : op - 0x43)] = (uint8_t)(a1 + 1);   //   ($A4E8[k] = tt + 1)
+      h->mem[BR_ASC_POINT_BINDING + ((op >= 0x81) ? op - 0x81 : op - 0x43)] = (uint8_t)(a1 + 1);   //   ($A4E8[k] = tt + 1)
       break;
     case 0x3D: case 0x3E: case 0x3F: case 0x40: case 0x45: case 0x46: {
       int k = (op >= 0x45) ? op - 0x41 : op - 0x3D;
-      if (battleAscResolve(h, t, a1, &gx, &gy)) { h->mem[0x5DA0 + k * 2] = (uint8_t)gx; h->mem[0x5DA1 + k * 2] = (uint8_t)gy; }
+      if (battleAscResolve(h, t, a1, &gx, &gy)) { h->mem[BR_ASC_BOUND_POINT + k * 2] = (uint8_t)gx; h->mem[BR_ASC_BOUND_POINT + 1 + k * 2] = (uint8_t)gy; }
       break; }
     case 0x08: case 0x09: case 0x0A: case 0x0B:
     case 0x0C: case 0x0D: case 0x0E: case 0x0F: {                // speed (C1/4F54)
@@ -1564,9 +1564,9 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       h->ascSpeed[t] = (sp < romLen && CtRomByte(rom, 0x400000L, (long)(sp)) > 0) ? CtRomByte(rom, 0x400000L, (long)(sp)) : 1;
       h->ascRate[t]  = (rt < romLen && CtRomByte(rom, 0x400000L, (long)(rt)) > 0) ? CtRomByte(rom, 0x400000L, (long)(rt)) : 1;
       { uint8_t st = (uint8_t)(sp < romLen ? CtRomByte(rom, 0x400000L, (long)(sp)) : 1), ra = (uint8_t)(rt < romLen ? CtRomByte(rom, 0x400000L, (long)(rt)) : 1);
-        if (t >= 8) { h->mem[0xA309 + t - 8] = ra; h->mem[0xA32F + t - 8] = st; }   // C1/4FAC-4FB7 (the object)
+        if (t >= 8) { h->mem[BR_FX_MOVER_RATE_RELOAD + t - 8] = ra; h->mem[BR_FX_MOVER_SPEED + t - 8] = st; }   // C1/4FAC-4FB7 (the object)
         else { int cs[11], nc = battleAscCmbs(h, t, cs);                            // C1/4F6B-4F76 (the combatant,
-          for (int i = 0; i < nc; i++) { h->mem[0xA2FE + cs[i]] = ra; h->mem[0xA324 + cs[i]] = st; } } }   // track 4: each)
+          for (int i = 0; i < nc; i++) { h->mem[BR_MOVER_RATE_RELOAD + cs[i]] = ra; h->mem[BR_MOVER_SPEED + cs[i]] = st; } } }   // track 4: each)
       break; }
     case 0x07: {                                                 // 07: the combatant's own speed (C1/4F1A)
       // `$A324,X = $98BF,X / $A2FE,X = $973F,X` for the track's combatant ($A014[track]; track 4 loops its $A018
@@ -1580,16 +1580,16 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       }
       { int cs[11], nc = (t < 8) ? battleAscCmbs(h, t, cs) : 0;
         for (int i = 0; i < nc; i++) { int k = cs[i];
-          h->mem[0xA324 + k] = (uint8_t)((k < 3) ? 2 : BT_MVPHASESTEP(h, k - 3));
-          h->mem[0xA2FE + k] = (uint8_t)((k < 3) ? 1 : BT_MVSEGPERIOD(h, k - 3)); } }
+          h->mem[BR_MOVER_SPEED + k] = (uint8_t)((k < 3) ? 2 : BT_MVPHASESTEP(h, k - 3));
+          h->mem[BR_MOVER_RATE_RELOAD + k] = (uint8_t)((k < 3) ? 1 : BT_MVSEGPERIOD(h, k - 3)); } }
       break; }
     case 0x33:                                                   // store resolve(a1) -> $5D9E/$5D9F
-      if (battleAscResolve(h, t, a1, &gx, &gy)) { h->mem[0x5D80 + 0x1E] = gx; h->mem[0x5D80 + 0x1F] = gy; }
+      if (battleAscResolve(h, t, a1, &gx, &gy)) { h->mem[BR_ASC_STORE + 0x1E] = gx; h->mem[BR_ASC_STORE + 0x1F] = gy; }
       break;
     // ---- the combatant flags (disasm/notes/battle_asc_ops_orbit_shake_offsets.md sec. 1, 4) ----
     case 0x27: case 0x28: {                                      // $A5CD bit 0: the always-in-front render entry
       int cs[11], nc = battleAscCmbs(h, t, cs), v = (op == 0x27);  // (C1/5806 / C1/5840; bit 7, the loader's, kept)
-      for (int i = 0; i < nc; i++) h->mem[0xA5CD + cs[i]] = (uint8_t)((h->mem[0xA5CD + cs[i]] & 0x80) | v);
+      for (int i = 0; i < nc; i++) h->mem[BR_FRONT_ENTRY + cs[i]] = (uint8_t)((h->mem[BR_FRONT_ENTRY + cs[i]] & 0x80) | v);
       break; }
     case 0x29: case 0x2A: {                                      // $9FF7: hidden (no cells, shadow, afterimage) --
       int v = (op == 0x29);                                      //   the whole byte on a role (C1/5844 / C1/5879),
@@ -1611,7 +1611,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       // held for the compose like ops C4 / C5's step. battle_picture_lags.md.
       int cs[11], nc = battleAscCmbs(h, t, cs);
       for (int i = 0; i < nc; i++) { battleOamHopBefore(h, cs[i]);
-        h->mem[0xA4A4 + cs[i]] = 0; h->mem[0xA4AF + cs[i]] = 0; battleAscOffsetMirror(h, cs[i]); }
+        h->mem[BR_DRAW_OFFSET_X + cs[i]] = 0; h->mem[BR_DRAW_OFFSET_Y + cs[i]] = 0; battleAscOffsetMirror(h, cs[i]); }
       break; }
     // `2C`: the combatant back in the fight (C1/58AB): `INC $96F5,X / STZ $A0A8,X` -- present again and its "gone" flag
     // cleared, so the target lists (C1/2045) take it -- on `$A014[$A010]`, or the list `$A018..` (to its FF) on track 4;
@@ -1619,8 +1619,8 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
     case 0x2C: {
       uint8_t* s = h->mem;
       if (t >= 8) break;
-      if (t == 4) { for (int y = 0; y < 11 && !(s[0xA018 + y] & 0x80); y++) { int x = s[0xA018 + y]; s[BR_PRESENT + x]++; s[0xA0A8 + x] = 0; } }
-      else { int x = s[0xA014 + t]; s[BR_PRESENT + x]++; s[0xA0A8 + x] = 0; }
+      if (t == 4) { for (int y = 0; y < 11 && !(s[BR_ACTION_ROLES + 4 + y] & 0x80); y++) { int x = s[BR_ACTION_ROLES + 4 + y]; s[BR_PRESENT + x]++; s[BR_TARGET_DELISTED + x] = 0; } }
+      else { int x = s[BR_ACTION_ROLES + t]; s[BR_PRESENT + x]++; s[BR_TARGET_DELISTED + x] = 0; }
       break; }
     case 0xC4: case 0xC5: {                                      // $A4AF toward xx by yy, parked until equal (C1/6F9A,
       int X = (op == 0xC4) ? a1 : 0, Y = (op == 0xC4) ? a2 : a1; //   C5 = C1/6FEF with xx = 0): the float and the land
@@ -1628,112 +1628,112 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       if (t >= 8) break;                                         // C1/6FEA: an effect track advances
       if (t == 4) { int cs[11], nc = battleAscCmbs(h, t, cs), eq = 0;
         for (int i = 0; i < nc; i++) { int c = cs[i];            // C1/6FCE: the first equal target advances the op;
-          if (h->mem[0xA4AF + c] == X) { eq = 1; break; }        //   the ones before it have stepped
+          if (h->mem[BR_DRAW_OFFSET_Y + c] == X) { eq = 1; break; }        //   the ones before it have stepped
           battleOamHopBefore(h, c);
-          h->mem[0xA4AF + c] = (uint8_t)(h->mem[0xA4AF + c] + Y); battleAscOffsetMirror(h, c); }
+          h->mem[BR_DRAW_OFFSET_Y + c] = (uint8_t)(h->mem[BR_DRAW_OFFSET_Y + c] + Y); battleAscOffsetMirror(h, c); }
         if (!eq) (*adv) = 0;
         break; }
       { int c = h->ascRole[t]; if (c < 0 || c >= 11) break;
-        if (h->mem[0xA4AF + c] == X) break;                      // C1/6FC4 BEQ -> C1/6FEA: advance
+        if (h->mem[BR_DRAW_OFFSET_Y + c] == X) break;                      // C1/6FC4 BEQ -> C1/6FEA: advance
         battleOamHopBefore(h, c);                                // (the main loop's store: the mirror's a frame later)
-        h->mem[0xA4AF + c] = (uint8_t)(h->mem[0xA4AF + c] + Y); battleAscOffsetMirror(h, c); (*adv) = 0; }
+        h->mem[BR_DRAW_OFFSET_Y + c] = (uint8_t)(h->mem[BR_DRAW_OFFSET_Y + c] + Y); battleAscOffsetMirror(h, c); (*adv) = 0; }
       break; }
     case 0xD8: {                                                 // `D8 xx yy zz`: the shake (C1/74B4 -> mover mode 6)
       int a3 = (ip + 3 < (uint32_t)romLen) ? CtRomByte(rom, 0x400000L, (long)(ip + 3)) : 0;
       int cs[11], nc = battleAscCmbs(h, t, cs);
       for (int i = 0; i < nc; i++) { int c = cs[i]; uint8_t* s = h->mem;
-        s[0xAB1E + c] = (uint8_t)a1; s[0xAB34 + c] = (uint8_t)a2; s[0xAB13 + c] = (uint8_t)(a3 + 1);
-        s[0xAB29 + c] = 1; s[0xAB3F + c] = 1; s[0xA2FE + c] = 1; s[0xA2EB + c] = 1; s[0xA86D + c] = 6; s[0xA337 + c] = 1; }
+        s[BR_SHAKE_RADIUS + c] = (uint8_t)a1; s[BR_SHAKE_FLIP_PERIOD + c] = (uint8_t)a2; s[BR_SHAKE_TICKS_LEFT + c] = (uint8_t)(a3 + 1);
+        s[BR_SHAKE_FLIP_COUNT + c] = 1; s[BR_SHAKE_AT_REST + c] = 1; s[BR_MOVER_RATE_RELOAD + c] = 1; s[BR_MOVER_RATE_COUNT + c] = 1; s[BR_MOVER_MODE + c] = 6; s[BR_MOVER_LIVE + c] = 1; }
       (*isFree) = 0;
       break; }
     case 0x75: {                                                 // `75 nn`: a heading copied (C1/6093, free)
       uint8_t* s = h->mem;
-      int src = (a1 < 0x0A) ? s[(0xA5AA + s[0xA014 + a1]) & 0xFFFF] : s[0xA5B5 + a1 - 0x0A];
-      if (t >= 8) { s[0xA5B5 + t - 8] = (uint8_t)src; h->ascHead[t] = src; }
-      else if (t == 4) { for (int i = 0; i < 11; i++) { int c = s[0xA015 + i]; if (c & 0x80) break;   // C1/60C6: from
-          s[0xA5AA + c] = (uint8_t)src;                                                            //   $A015 (literal)
+      int src = (a1 < 0x0A) ? s[(0xA5AA + s[BR_ACTION_ROLES + a1]) & 0xFFFF] : s[BR_FX_OBJ_MOVE_HEADING + a1 - 0x0A];
+      if (t >= 8) { s[BR_FX_OBJ_MOVE_HEADING + t - 8] = (uint8_t)src; h->ascHead[t] = src; }
+      else if (t == 4) { for (int i = 0; i < 11; i++) { int c = s[BR_ACTION_ROLES + 1 + i]; if (c & 0x80) break;   // C1/60C6: from
+          s[BR_HEADING + c] = (uint8_t)src;                                                            //   $A015 (literal)
           for (int k = 0; k < 16; k++) if (h->ascRole[k] == c) h->ascHead[k] = src; } }
-      else { int c = h->ascRole[t]; if (c >= 0 && c < 11) { s[0xA5AA + c] = (uint8_t)src;
+      else { int c = h->ascRole[t]; if (c >= 0 && c < 11) { s[BR_HEADING + c] = (uint8_t)src;
           for (int k = 0; k < 16; k++) if (h->ascRole[k] == c) h->ascHead[k] = src; } }
       break; }
     case 0x19: {                                                 // `19 xx yy`: teleport to a literal point (C1/5611)
       if (t == 4) battleAscTeleportList(h, a1, a2);                 // (C1/563B: the list)
       else { if (t < 8) battleAscFootMark(h, h->ascRole[t]); battleFxPosScriptMark(h, t); battleAscSetPos(h, t, a1, a2);
-        if (t >= 8) { h->mem[0xA241 + 2 * (t - 8)] = 0; h->mem[0xA251 + 2 * (t - 8)] = 0; }
-        else { int c = h->ascRole[t]; if (c >= 0 && c < 11) { h->mem[0x1D0C + c] = (uint8_t)a1; h->mem[0x1D23 + c] = (uint8_t)a2; } } }
+        if (t >= 8) { h->mem[BR_FX_OBJ_X + 1 + 2 * (t - 8)] = 0; h->mem[BR_FX_OBJ_Y + 1 + 2 * (t - 8)] = 0; }
+        else { int c = h->ascRole[t]; if (c >= 0 && c < 11) { h->mem[BR_FOOT_X + c] = (uint8_t)a1; h->mem[BR_FOOT_Y + c] = (uint8_t)a2; } } }
       (*isFree) = 0;
       break; }
     case 0x25: {                                                 // `25 nn`: end the track unless target nn exists
-      if (h->mem[0xA018 + a1] & 0x80) { h->ascLive[t] = 0; (*adv) = 0; (*isFree) = 0;   // C1/577A JMP C1/4CF0
+      if (h->mem[BR_ACTION_ROLES + 4 + a1] & 0x80) { h->ascLive[t] = 0; (*adv) = 0; (*isFree) = 0;   // C1/577A JMP C1/4CF0
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d track-end (25 %02X: no target)\n", h->frames, rel, t, a1); }
       break; }
     case 0x6B: {                                                 // `6B xx`: OBJ palette 4 rotates every xx frames (C1/5EDF)
       uint8_t* s = h->mem;
-      s[0xAB4B] = (uint8_t)a1; s[0xAB4A] = 1; s[0xAB4E] = 1;
-      if (s[0x99D2]) for (int i = 0; i < 11; i++) { int y = s[0xA017 + i]; if (y & 0x80) break;   // C1/5EED: the arena
-          if (s[0xA08C + y] && BT_OBJPAL(h, y) == 0x08) { s[0xA08B]++; break; } }                     //   rotates too
+      s[BR_PAL_ROTATE_PERIOD] = (uint8_t)a1; s[BR_PAL_ROTATE_COUNT] = 1; s[BR_PAL_ROTATE_ON] = 1;
+      if (s[BR_ARENA_KIND]) for (int i = 0; i < 11; i++) { int y = s[BR_ACTION_ROLES + 3 + i]; if (y & 0x80) break;   // C1/5EED: the arena
+          if (s[BR_ARENA_PART + y] && BT_OBJPAL(h, y) == 0x08) { s[BR_ARENA_ROTATE_ON]++; break; } }                     //   rotates too
       (*isFree) = 0;
       break; }
     case 0x43: {                                                 // `43 tt xx yy`: the stored point := resolve(tt) + (xx, yy)
       // C1/5A0C: `$80 = tt`, `$5D9E = xx`, `$5D9F = yy`, `JSR C1/762E` (-> $A2B0/$A2B2), then `CLC / LDA $A2B0 / ADC $5D9E /
       // STA $5D9E` and the same for Y -- 8-bit adds; `INC $A00F` (free), advance 4.
       int a3 = (ip + 3 < (uint32_t)romLen) ? CtRomByte(rom, 0x400000L, (long)(ip + 3)) : 0;
-      h->mem[0x5D9E] = (uint8_t)a2; h->mem[0x5D9F] = (uint8_t)a3;
+      h->mem[BR_ASC_STORED_POINT] = (uint8_t)a2; h->mem[BR_ASC_STORED_POINT + 1] = (uint8_t)a3;
       if (battleAscResolve(h, t, a1, &gx, &gy)) {
-        h->mem[0x5D9E] = (uint8_t)(gx + a2); h->mem[0x5D9F] = (uint8_t)(gy + a3);
+        h->mem[BR_ASC_STORED_POINT] = (uint8_t)(gx + a2); h->mem[BR_ASC_STORED_POINT + 1] = (uint8_t)(gy + a3);
       }
       if (tr) fprintf(stderr, "asc f%d rel=%d t%d STORE-OFFSET tt=%02X (%d,%d)+(%d,%d) -> (%d,%d)\n", h->frames, rel, t, a1,
-                      h->mem[0xA2B0], h->mem[0xA2B2], battleS8(a2), battleS8(a3), h->mem[0x5D9E], h->mem[0x5D9F]);
+                      h->mem[BR_RESOLVED_POINT_X], h->mem[BR_RESOLVED_POINT_Y], battleS8(a2), battleS8(a3), h->mem[BR_ASC_STORED_POINT], h->mem[BR_ASC_STORED_POINT + 1]);
       break; }
     case 0x4A: {                                                 // `4A`: swap $5D9C and $5D9D (C1/5A99, free, advance 1)
-      uint8_t v = h->mem[0x5D9C]; h->mem[0x5D9C] = h->mem[0x5D9D]; h->mem[0x5D9D] = v;
+      uint8_t v = h->mem[BR_ASC_SYNC_22]; h->mem[BR_ASC_SYNC_22] = h->mem[BR_ASC_SYNC_24]; h->mem[BR_ASC_SYNC_24] = v;
       break; }
     case 0x41:                                                   // $5D80[a2] := $5D80[a1] (C1/59E4)
-      if (a1 < 0x40 && a2 < 0x40) h->mem[0x5D80 + a2] = h->mem[0x5D80 + a1];
+      if (a1 < 0x40 && a2 < 0x40) h->mem[BR_ASC_STORE + a2] = h->mem[BR_ASC_STORE + a1];
       break;
     case 0x49:                                                   // $5D80[a1] += a2, saturating (C1/5A70)
-      if (a1 < 0x40) { int v = h->mem[0x5D80 + a1] + battleS8(a2);
-                       h->mem[0x5D80 + a1] = (v < 0) ? 0 : (v > 255) ? 255 : v; }
+      if (a1 < 0x40) { int v = h->mem[BR_ASC_STORE + a1] + battleS8(a2);
+                       h->mem[BR_ASC_STORE + a1] = (v < 0) ? 0 : (v > 255) ? 255 : v; }
       break;
     case 0x1B:                                                   // teleport to resolve(a1) (C1/567D)
       if (t == 4 && battleAscResolve(h, t, a1, &gx, &gy)) { battleAscTeleportList(h, gx, gy); break; }   // (C1/563B: the list)
       if (battleAscResolve(h, t, a1, &gx, &gy)) { if (t < 8) battleAscFootMark(h, h->ascRole[t]); battleFxPosScriptMark(h, t); battleAscSetPos(h, t, gx, gy);
-        if (t >= 8) { h->mem[0xA241 + 2 * (t - 8)] = 0; h->mem[0xA251 + 2 * (t - 8)] = 0; }   // C1/565C, C1/5664
+        if (t >= 8) { h->mem[BR_FX_OBJ_X + 1 + 2 * (t - 8)] = 0; h->mem[BR_FX_OBJ_Y + 1 + 2 * (t - 8)] = 0; }   // C1/565C, C1/5664
         }
       break;
     // ---- The links. 1C rr (C1/5694, an effect track only): $A437[$A2B6] = $A014[rr] for rr < 9, else (rr - 9) | 40 --
     // the object then takes that combatant's (or object's) point every frame (CF/ECC2). 1D kk (C1/56BB): $A437[kk] = FF.
     // Both free, two bytes.
     case 0x1C:
-      if (t >= 8) h->mem[0xA437 + (t - 8)] = (uint8_t)((a1 < 9) ? (h->ascRole[a1] < 0 ? 0xFF : h->ascRole[a1]) : (((a1 - 9) & 0xFF) | 0x40));
+      if (t >= 8) h->mem[BR_FX_OBJ_LINK + (t - 8)] = (uint8_t)((a1 < 9) ? (h->ascRole[a1] < 0 ? 0xFF : h->ascRole[a1]) : (((a1 - 9) & 0xFF) | 0x40));
       (*isFree) = 1;
       break;
     case 0x1D:
-      if (a1 < 8) h->mem[0xA437 + a1] = 0xFF;
+      if (a1 < 8) h->mem[BR_FX_OBJ_LINK + a1] = 0xFF;
       (*isFree) = 1;
       break;
     // ---- Point arithmetic. A script builds a point in the $5D80 file, places an effect object on it, gives it a
     // heading and drifts it (e.g. GATO's song notes, CD/9EDA tracks 8-12: `33 00 | 3A 1E 09 | 3A 1F D7 | 1A | ... |
     // 85 00 | A8 30`).
     case 0x3A:                                                   // `3A xx yy`: $5D80[xx] += yy (C1/597B)
-      if (a1 < 0x40) h->mem[0x5D80 + a1] = (h->mem[0x5D80 + a1] + a2) & 0xFF;   // 8-bit ADC, wraps (unlike 0x49,
+      if (a1 < 0x40) h->mem[BR_ASC_STORE + a1] = (h->mem[BR_ASC_STORE + a1] + a2) & 0xFF;   // 8-bit ADC, wraps (unlike 0x49,
       break;                                                     //   C1/5A70, which saturates)
     case 0x1A:                                                   // teleport to the stored point (C1/566C)
       // `LDA $5D9E / STA $80 / LDA $5D9F / STA $81 / JMP C1/561F` -- the same place body ops 19 and 1B
       // end in, with the point taken from the store ($5D9E/$5D9F = $5D80[0x1E]/[0x1F]). C1/561F splits on the track
       // index -- < 8 writes the combatant's $1D0C/$1D23, >= 8 the effect object's $A240/$A250 -- as battleAscSetPos does.
-      if (t == 4) { battleAscTeleportList(h, h->mem[0x5D80 + 0x1E], h->mem[0x5D80 + 0x1F]); break; }   // (C1/563B: the list)
+      if (t == 4) { battleAscTeleportList(h, h->mem[BR_ASC_STORE + 0x1E], h->mem[BR_ASC_STORE + 0x1F]); break; }   // (C1/563B: the list)
       if (t < 8) battleAscFootMark(h, h->ascRole[t]);
       battleFxPosScriptMark(h, t);
-      battleAscSetPos(h, t, h->mem[0x5D80 + 0x1E], h->mem[0x5D80 + 0x1F]);
-      if (t >= 8) { h->mem[0xA241 + 2 * (t - 8)] = 0; h->mem[0xA251 + 2 * (t - 8)] = 0; }     // C1/565C, C1/5664
+      battleAscSetPos(h, t, h->mem[BR_ASC_STORE + 0x1E], h->mem[BR_ASC_STORE + 0x1F]);
+      if (t >= 8) { h->mem[BR_FX_OBJ_X + 1 + 2 * (t - 8)] = 0; h->mem[BR_FX_OBJ_Y + 1 + 2 * (t - 8)] = 0; }     // C1/565C, C1/5664
       break;
     case 0x44: {                                                 // 44: store the track's own position (C1/5A3E)
       // `LDA $A010 / CMP #08 / BCS`: a combatant track copies $1D0C/$1D23 of $A014[track], an effect object its
       // $A240/$A250 (slot $A2B6), into $5D9E/$5D9F -- the point op 1A teleports to -- then `LDA #01 / JMP C1/75BB`
       // (no INC $A00F: the frame is spent).
       int x, y; battleAscGetPos(h, t, &x, &y);
-      h->mem[0x5D80 + 0x1E] = (uint8_t)x; h->mem[0x5D80 + 0x1F] = (uint8_t)y;
+      h->mem[BR_ASC_STORE + 0x1E] = (uint8_t)x; h->mem[BR_ASC_STORE + 0x1F] = (uint8_t)y;
       break; }
     case 0x85:                                                   // `85 hh`: set the heading (C1/6258)
       // Same track split as every other object op (`LDA $A010 / CMP #08 / BCS`): a combatant track
@@ -1748,7 +1748,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       if (t == 4)
         for (int i = 5; i < 16 && h->ascRole[i] >= 0 && h->ascRole[i] < 11; i++) {
           h->ascHead[i] = a1 & 0xFF;
-          h->mem[0xA5AA + h->ascRole[i]] = (uint8_t)a1;
+          h->mem[BR_HEADING + h->ascRole[i]] = (uint8_t)a1;
         }
       break;
     case 0x11: case 0x99: case 0x9B: case 0x9D: {                // slide to the stored point
@@ -1757,12 +1757,12 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       // C1/6730. $8F is the hop's direction (CF/F149) and 99/9B's amplitude the stale $90 (battleAscHopArm); op 11
       // is mode 0, no hop. battle_tech_cyclone_choreography.md.
       int lx, ly; battleAscGetPos(h, t, &lx, &ly);
-      gx = h->mem[0x5D80 + 0x1E]; gy = h->mem[0x5D80 + 0x1F];
+      gx = h->mem[BR_ASC_STORE + 0x1E]; gy = h->mem[BR_ASC_STORE + 0x1F];
       // These entries never store $90 (C1/672E `STZ $8F / LDA $5D9E ..` -> C1/62AA, past op 98's C1/629E `STA $90`;
       // C1/674A -> C1/6730; op 11's C1/4FD1): a track parked here re-stores nothing on its re-visits, so the mm of
       // an earlier 98/9A of the same track is dropped.
       h->ascMv90[t] = -1;
-      h->mem[0xA2B0] = (uint8_t)gx; h->mem[0xA2B2] = (uint8_t)gy;   // C1/4FD1-4FDA / C1/6730-6739: the pair, as a resolve's
+      h->mem[BR_RESOLVED_POINT_X] = (uint8_t)gx; h->mem[BR_RESOLVED_POINT_Y] = (uint8_t)gy;   // C1/4FD1-4FDA / C1/6730-6739: the pair, as a resolve's
       if (op == 0x9D) battleAscQuarterGoal(lx, ly, &gx, &gy);    // C1/62E4-62EF / C1/6425-6430 -> C1/6549
       battleAscSlideArm(h, t, gx, gy);
       if (op == 0x9D) h->ascMvN[t] = (h->ascMvN[t] * 4) & 0xFF;  // C1/6319-6329 / C1/645B-646B: the count x 4
@@ -1790,25 +1790,25 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       }
       if (t >= 8) {
         int o = t - 8, x2 = o * 2;
-        if (s[0xA342 + o]) {                                     // C1/5399
-          if (s[0xA1E0 + o]) { s[0xA342 + o] = 0; (*adv) = 1;
+        if (s[BR_FX_MOVER_LIVE + o]) {                                     // C1/5399
+          if (s[BR_FX_MOVER_DONE + o]) { s[BR_FX_MOVER_LIVE + o] = 0; (*adv) = 1;
             if (tr) fprintf(stderr, "asc f%d rel=%d t%d HOMING-end at=(%d,%d)\n", h->frames, rel, t, s[BR_FX_OBJ_X + x2], s[BR_FX_OBJ_Y + x2]); }
           break;
         }
         int lx = s[BR_FX_OBJ_X + x2], ly = s[BR_FX_OBJ_Y + x2];            // C1/533E-5349
-        s[0xA241 + x2] = 0; s[0xA251 + x2] = 0;                  // C1/534B-534E
+        s[BR_FX_OBJ_X + 1 + x2] = 0; s[BR_FX_OBJ_Y + 1 + x2] = 0;                  // C1/534B-534E
         int db = battleAtan2(lx, ly, gx, gy) & 0xFF;             // C1/535B
-        int hd = (a1 == 0xFF) ? s[0xA5B5 + o] : a1;              // C1/535E-5364
-        s[0xAC1C + o] = (uint8_t)hd;                             // C1/5367
-        s[0xAC42 + o] = (uint8_t)battleOp15TurnDir(hd, db);      // C1/536C-536F
-        s[0xA2F6 + o] = 1; s[0xA878 + o] = 7;                    // C1/5372-5379
-        s[0xA31C + o] = 0; s[0xA1E0 + o] = 0; s[0xAC2F + o] = 0; // C1/537C-5383
-        s[0xA38E + o] = (uint8_t)gx; s[0xA3A1 + o] = (uint8_t)gy;   // C1/5386-538F
-        s[0xA342 + o] = 1;                                       // C1/5392-5394 (speed / rate: $A32F / $A309 as the
+        int hd = (a1 == 0xFF) ? s[BR_FX_OBJ_MOVE_HEADING + o] : a1;              // C1/535E-5364
+        s[BR_FX_HOMING_HEADING + o] = (uint8_t)hd;                             // C1/5367
+        s[BR_FX_HOMING_TURN_DIR + o] = (uint8_t)battleOp15TurnDir(hd, db);      // C1/536C-536F
+        s[BR_FX_MOVER_RATE_COUNT + o] = 1; s[BR_FX_OBJ_MOVER_MODE + o] = 7;                    // C1/5372-5379
+        s[BR_FX_MOVER_DISTANCE + o] = 0; s[BR_FX_MOVER_DONE + o] = 0; s[BR_FX_HOMING_LOCKED + o] = 0; // C1/537C-5383
+        s[BR_FX_MOVER_GOAL_X + o] = (uint8_t)gx; s[BR_FX_MOVER_GOAL_Y + o] = (uint8_t)gy;   // C1/5386-538F
+        s[BR_FX_MOVER_LIVE + o] = 1;                                       // C1/5392-5394 (speed / rate: $A32F / $A309 as the
                                                                  //   last speed op on this slot left them, C1/4FAC)
         h->ascScrX[t] = lx; h->ascScrY[t] = ly;
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d HOMING from=(%d,%d) to=(%d,%d) head=%02X bear=%02X dir=%d speed=%d\n",
-                        h->frames, rel, t, lx, ly, gx, gy, hd, db, s[0xAC42 + o], s[0xA32F + o]);
+                        h->frames, rel, t, lx, ly, gx, gy, hd, db, s[BR_FX_HOMING_TURN_DIR + o], s[BR_FX_MOVER_SPEED + o]);
         break;
       }
       { int cs[11], nc = 0;
@@ -1818,23 +1818,23 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
         int i = 0;
         for (; i < nc; i++) {                                      // the arm loop (C1/5241 / C1/52AB): up to a member
           int c = cs[i];                                           //   that is already moving
-          if (s[0xA337 + c]) break;
+          if (s[BR_MOVER_LIVE + c]) break;
           int lx = BT_LIVEX(h, c) & 0xFF, ly = BT_LIVEY(h, c) & 0xFF;   // C1/5246-524E
           int db = battleAtan2(lx, ly, gx, gy) & 0xFF;             // C1/525A
-          int hd = (a1 == 0xFF) ? s[0xA5AA + c] : a1;              // C1/525D-5263
-          s[0xAC11 + c] = (uint8_t)hd;                             // C1/5266
-          s[0xAC37 + c] = (uint8_t)battleOp15TurnDir(hd, db);      // C1/526B-526E
-          s[0xA2EB + c] = 1; s[0xA86D + c] = 7;                    // C1/5271-5278
-          s[0xA311 + c] = 0; s[0xA19D + c] = 0; s[0xAC24 + c] = 0; // C1/527B-5282
-          s[0xA383 + c] = (uint8_t)gx; s[0xA396 + c] = (uint8_t)gy;   // C1/5285-528E
-          s[0xA337 + c] = 1;                                       // C1/5291-5293
-          s[0x1D0C + c] = (uint8_t)lx; s[0x1D23 + c] = (uint8_t)ly;
+          int hd = (a1 == 0xFF) ? s[BR_HEADING + c] : a1;              // C1/525D-5263
+          s[BR_HOMING_HEADING + c] = (uint8_t)hd;                             // C1/5266
+          s[BR_HOMING_TURN_DIR + c] = (uint8_t)battleOp15TurnDir(hd, db);      // C1/526B-526E
+          s[BR_MOVER_RATE_COUNT + c] = 1; s[BR_MOVER_MODE + c] = 7;                    // C1/5271-5278
+          s[BR_MOVER_DISTANCE + c] = 0; s[BR_MOVER_DONE + c] = 0; s[BR_HOMING_LOCKED + c] = 0; // C1/527B-5282
+          s[BR_MOVER_GOAL_X + c] = (uint8_t)gx; s[BR_MOVER_GOAL_Y + c] = (uint8_t)gy;   // C1/5285-528E
+          s[BR_MOVER_LIVE + c] = 1;                                       // C1/5291-5293
+          s[BR_FOOT_X + c] = (uint8_t)lx; s[BR_FOOT_Y + c] = (uint8_t)ly;
           if (tr) fprintf(stderr, "asc f%d rel=%d t%d HOMING cmb%d from=(%d,%d) to=(%d,%d) head=%02X bear=%02X dir=%d speed=%d\n",
-                          h->frames, rel, t, c, lx, ly, gx, gy, hd, db, s[0xAC37 + c], s[0xA324 + c]);
+                          h->frames, rel, t, c, lx, ly, gx, gy, hd, db, s[BR_HOMING_TURN_DIR + c], s[BR_MOVER_SPEED + c]);
         }
         if (i < nc) {                                            // the revisit (C1/5298 / C1/530E) from that member on:
           int still = 0;                                         //   done -> not moving, else counted
-          for (; i < nc; i++) { int c = cs[i]; if (s[0xA19D + c]) s[0xA337 + c] = 0; else still++; }
+          for (; i < nc; i++) { int c = cs[i]; if (s[BR_MOVER_DONE + c]) s[BR_MOVER_LIVE + c] = 0; else still++; }
           if (!still) (*adv) = 1;                                   // C1/53AB: advance by $8E = 3
         }
       }
@@ -1842,7 +1842,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
     case 0x10: {                                                 // `10 xx yy`: op 11 with a literal point (C1/4FBF:
       int lx, ly; battleAscGetPos(h, t, &lx, &ly);               //   $A2B0/$A2B2 = xx/yy, $8E = 3, then C1/4FED)
       gx = a1; gy = a2;
-      h->mem[0xA2B0] = (uint8_t)gx; h->mem[0xA2B2] = (uint8_t)gy;   // C1/4FC2 / C1/4FC8
+      h->mem[BR_RESOLVED_POINT_X] = (uint8_t)gx; h->mem[BR_RESOLVED_POINT_Y] = (uint8_t)gy;   // C1/4FC2 / C1/4FC8
       h->ascMv90[t] = -1;                                        // (op 10 stores no $90 either: C1/4FBF)
       battleAscSlideArm(h, t, gx, gy);
       if (t >= 8) { h->ascHead[t] = battleAtan2(lx, ly, gx, gy) & 0xFF; battleAscHeadMirror(h, t); }   // C1/50C2: the bearing as its heading ($A5B5,Y)
@@ -1893,7 +1893,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       if (h->ascRet[t]) { h->ascIp[t] = h->ascRet[t]; h->ascRet[t] = 0; (*adv) = 0; }
       break;
     case 0x21:                                                   // C1/5722 `LDA $5D9F / BEQ C1/56FB`: the stored point's Y
-      if (h->mem[0x5D9F] == 0) {                                 //   at 0 pops back to the caller (the Ice's D7 loop exit);
+      if (h->mem[BR_ASC_STORED_POINT + 1] == 0) {                                 //   at 0 pops back to the caller (the Ice's D7 loop exit);
         // ...through op 1F's own body, whose C1/570E `INC $A00F` makes the pop free: the caller's next op runs in the same
         // frame. (Only the other arm, C1/5727 `LDA #01 / JMP C1/75BB`, costs -- the one the handler scan reads.)
         (*isFree) = 1;
@@ -1910,8 +1910,8 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       battleAscGetPos(h, t, &sx, &sy);                             // (an effect object: C1/6034 `$80/$81 = $A240/$A250`)
       // track 4 (C1/600E-6031): the same for every combatant of its $A018 list, each from its own place ($1D0C/$1D23,X)
       if (t == 4) {
-        for (int y = 0; y < 11 && !(h->mem[0xA018 + y] & 0x80); y++) {
-          int x = h->mem[0xA018 + y];
+        for (int y = 0; y < 11 && !(h->mem[BR_ACTION_ROLES + 4 + y] & 0x80); y++) {
+          int x = h->mem[BR_ACTION_ROLES + 4 + y];
           if (x >= 11) continue;
           int lf = battleAscFaceMode(h, a1, BT_LIVEX(h, x), BT_LIVEY(h, x));
           if (lf >= 0) battleAscSetFacing(h, x, lf);
@@ -1921,7 +1921,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       }
       fac = battleAscFaceMode(h, a1, sx, sy);
       if (t >= 8) {                                                // C1/604B-6051: `$A230,X = $A2B4`
-        if (fac >= 0) h->mem[0xA230 + (t - 8)] = (uint8_t)fac;
+        if (fac >= 0) h->mem[BR_FX_OBJ_FACING + (t - 8)] = (uint8_t)fac;
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d FACE obj%d mode=%02X -> %d\n", h->frames, rel, t, t - 8, a1, fac);
       } else if (fac >= 0) {
         battleAscSetFacing(h, c, fac);
@@ -1973,11 +1973,11 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       for (int k = 0; k < n; k++) {
         int x = list[k];
         if (x < 0 || x > 10) continue;
-        s[0xAB67 + x] = s[0x80]; s[0xAB7D + x] = s[0x81];         // C1/6940-6945
-        s[0xAB72 + x] = 1; s[0xAB88 + x] = 1;                     // C1/6948-694D
-        s[0xAB93 + x] = s[0xABA9 + x] = s[0xABBF + x] = s[0xABD5 + x] = s[0x1D0C + x];   // C1/6950-695C
-        s[0xAB9E + x] = s[0xABB4 + x] = s[0xABCA + x] = s[0xABE0 + x] = s[0x1D23 + x];   // C1/695F-696B
-        s[0xA192 + x] = (uint8_t)on;                              // C1/696E-6970
+        s[BR_TRAIL_SHIFT_PERIOD + x] = s[0x80]; s[BR_TRAIL_DRAW_PERIOD + x] = s[0x81];         // C1/6940-6945
+        s[BR_TRAIL_SHIFT_COUNT + x] = 1; s[BR_TRAIL_DRAW_COUNT + x] = 1;                     // C1/6948-694D
+        s[BR_TRAIL_X + x] = s[BR_TRAIL_X + 22 + x] = s[BR_TRAIL_X + 44 + x] = s[BR_TRAIL_X + 66 + x] = s[BR_FOOT_X + x];   // C1/6950-695C
+        s[BR_TRAIL_Y + x] = s[BR_TRAIL_Y + 22 + x] = s[BR_TRAIL_Y + 44 + x] = s[BR_TRAIL_Y + 66 + x] = s[BR_FOOT_Y + x];   // C1/695F-696B
+        s[BR_AFTERIMAGE_ON + x] = (uint8_t)on;                              // C1/696E-6970
       }
       if (getenv("CT_BATTLE_TRACE"))
         fprintf(stderr, "asc f%d rel=%d t%d %s afterimage rec=%d draw=%d n=%d\n", h->frames, rel, t, op == 0xA4 ? "A4" : "A5",
@@ -2003,16 +2003,16 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       // `LDA $A5AA,Y / TAX / LDA $C0F700,X / STA $96DB,Y`).
       { int c2 = h->ascRole[t];
         if (c2 >= 0 && c2 < 11) battleAscSetFacing(h, c2, ctBattleFaceTab[h->ascHead[t] & 0xFF]);
-        if (t < 8 && c2 >= 0 && c2 < 11) h->mem[0xA34A + c2] = (uint8_t)h->ascHead[t]; }   // C1/69EA-69ED `$A34A,Y = $A5AA,Y`
+        if (t < 8 && c2 >= 0 && c2 < 11) h->mem[BR_MOVER_HEADING + c2] = (uint8_t)h->ascHead[t]; }   // C1/69EA-69ED `$A34A,Y = $A5AA,Y`
       if (t >= 8) {                                              // the effect arm C1/6AA7-6AB2 / C1/6C65-6C70:
         int o = t - 8; uint8_t* s = h->mem;
-        s[0xA355 + o] = (uint8_t)h->ascHead[t];                  //   `$A355,Y = $A5B5,Y`, `$A230,Y = C0:F700[..]`
-        s[0xA230 + o] = ctBattleFaceTab[h->ascHead[t] & 0xFF];
-        s[0xA644 + o] = (uint8_t)h->ascFwdN[t];                  //   C1/6AA1-6AA4 / C1/68AC-68AD (A2: FF)
-        s[0xA2F6 + o] = 1; s[0xA878 + o] = 2;                    //   C1/6AB5-6ABB
-        s[0xA31C + o] = 0; s[0xA1E0 + o] = 0;                    //   C1/6ABE-6AC2
-        s[0xA368 + o] = s[BR_FX_OBJ_X + 2 * o]; s[0xA37B + o] = s[BR_FX_OBJ_Y + 2 * o];   // C1/6AC5-6AD1
-        s[0xA342 + o] = 1;                                       //   C1/6AD4-6AD6 (the tick itself is the track's:
+        s[BR_FX_OBJ_HEADING + o] = (uint8_t)h->ascHead[t];                  //   `$A355,Y = $A5B5,Y`, `$A230,Y = C0:F700[..]`
+        s[BR_FX_OBJ_FACING + o] = ctBattleFaceTab[h->ascHead[t] & 0xFF];
+        s[BR_FX_MOVER_STEPS + o] = (uint8_t)h->ascFwdN[t];                  //   C1/6AA1-6AA4 / C1/68AC-68AD (A2: FF)
+        s[BR_FX_MOVER_RATE_COUNT + o] = 1; s[BR_FX_OBJ_MOVER_MODE + o] = 2;                    //   C1/6AB5-6ABB
+        s[BR_FX_MOVER_DISTANCE + o] = 0; s[BR_FX_MOVER_DONE + o] = 0;                    //   C1/6ABE-6AC2
+        s[BR_FX_MOVER_BASE_X + o] = s[BR_FX_OBJ_X + 2 * o]; s[BR_FX_MOVER_BASE_Y + o] = s[BR_FX_OBJ_Y + 2 * o];   // C1/6AC5-6AD1
+        s[BR_FX_MOVER_LIVE + o] = 1;                                       //   C1/6AD4-6AD6 (the tick itself is the track's:
       }                                                          //   battleAscMoverFrame, battleAscFwdService)
       if (tr) fprintf(stderr, "asc f%d rel=%d t%d FWD%s n=%d speed=%d rate=%d head=%02X from=(%d,%d)\n",
                       h->frames, rel, t, op == 0xA2 ? "-A2" : "", h->ascFwdN[t], h->ascSpeed[t], h->ascRate[t],
@@ -2020,7 +2020,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       if (op != 0xA8) battleAscA9Revisit(h, t, rel, tr);          // C1/6B43 BRA -> 6B46 / A2's fall into C1/679A,
                                                                  //   C1/68BF: the arm's own visit
       if (h->ascFwdN[t] > 0) { h->ascParkLen[t] = len; (*adv) = 0; h->ascFwdOn[t] = 1; }   // parked on the op (C1/6A27 ->
-      else if (t >= 8) h->mem[0xA342 + (t - 8)] = 0;             //   C1/6AE6 `LDA #00`); stopped at once: C1/6CE4
+      else if (t >= 8) h->mem[BR_FX_MOVER_LIVE + (t - 8)] = 0;             //   C1/6AE6 `LDA #00`); stopped at once: C1/6CE4
       break; }
     // ---- playAnim: the C1/4D08 body with a mode and an "already armed" latch -- 02 C1/4D04 (loop, no park), 03
     // C1/4E22 (one-shot, latch $A145, waits for $A124 = 0), 04/05/06 C1/4EA2 ($A150 = 1: one pose, then release),
@@ -2048,15 +2048,15 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
         //   stays -- the latch makes CC/F2A9 switch the object off at its first record; then as 03, no hide.
         uint8_t* m = h->mem; int o = t - 8;
         if (op == 0x03) {
-          if (!m[0xA1C0 + o]) { m[0xA1C0 + o]++; battleFxObjArm(h, o, a1, 1); m[0xA1D8 + o]++; (*adv) = 0; }
-          else if (m[0xA1A8 + o]) (*adv) = 0;
-          else { m[0xA1C0 + o] = 0; m[0xA1D8 + o] = 0; }
+          if (!m[BR_FX_OBJ_PLAY_LATCH + o]) { m[BR_FX_OBJ_PLAY_LATCH + o]++; battleFxObjArm(h, o, a1, 1); m[BR_FX_OBJ_SHOWN + o]++; (*adv) = 0; }
+          else if (m[BR_FX_OBJ_ANIM_MODE + o]) (*adv) = 0;
+          else { m[BR_FX_OBJ_PLAY_LATCH + o] = 0; m[BR_FX_OBJ_SHOWN + o] = 0; }
         } else {
-          if (!m[0xA1C8 + o]) {
-            m[0xA1C8 + o] = (op == 0x26) ? (uint8_t)a2 : 1;                    // C1/57EB / C1/4EFF
+          if (!m[BR_FX_OBJ_ONCE_LATCH + o]) {
+            m[BR_FX_OBJ_ONCE_LATCH + o] = (op == 0x26) ? (uint8_t)a2 : 1;                    // C1/57EB / C1/4EFF
             battleFxObjArm(h, o, a1, (op == 0x26) ? 2 : 1); (*adv) = 0;
-          } else if (m[0xA1A8 + o]) (*adv) = 0;
-          else m[0xA1C8 + o] = 0;
+          } else if (m[BR_FX_OBJ_ANIM_MODE + o]) (*adv) = 0;
+          else m[BR_FX_OBJ_ONCE_LATCH + o] = 0;
         }
         break;
       }
@@ -2100,12 +2100,12 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
     // colour block of OBJ palette 0 for Y < 32), which the NMI uploads (CF/E3C0). `INC $A00F` (free), advance 2.
     case 0x60: {
       uint8_t* m = h->mem;
-      long x = 0x0D0000L + (long)(((m[0x9882] | (m[0x9883] << 8)) + 2 * a1) & 0xFFFF);   // C1/5D1D-5D27
+      long x = 0x0D0000L + (long)(((m[BR_ANIM_PALETTE_TBL] | (m[BR_ANIM_PALETTE_TBL + 1] << 8)) + 2 * a1) & 0xFFFF);   // C1/5D1D-5D27
       if (x + 1 >= (long)romLen) break;
       int p = CtRomByte(rom, 0x400000L, (long)(x)), fl = CtRomByte(rom, 0x400000L, (long)(x + 1)), y = (fl & 7) * 8;          // C1/5D2B-5D36
       long src = (fl & 0x80) ? (long)ROM_FXPAL7_TBL + p * 14L : (long)ROM_FXPAL3_TBL + p * 6L;
       int n = (fl & 0x80) ? 14 : 6;
-      for (int k = 0; k < n && src + k < (long)romLen; k++) m[0x2302 + y + k] = CtRomByte(rom, 0x400000L, (long)(src + k));
+      for (int k = 0; k < n && src + k < (long)romLen; k++) m[BR_CGRAM_LIVE + 258 + y + k] = CtRomByte(rom, 0x400000L, (long)(src + k));
       if (tr) fprintf(stderr, "asc f%d rel=%d t%d PAL60 k=%02X p=%02X f=%02X -> $%04X\n", h->frames, rel, t, a1, p, fl, 0x2302 + y);
       break; }
     // ---- The victim's white flash: both edges are opcodes. Op 69 (C1/5DD3) stores 08 to $993C of the track's
@@ -2116,41 +2116,41 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
     case 0x61: case 0x62: case 0x63: case 0x64: {
       uint8_t* m = h->mem; int k = op - 0x61;
       int a3 = (ip + 3 < (uint32_t)romLen) ? CtRomByte(rom, 0x400000L, (long)(ip + 3)) : 0;
-      m[0xA3C5 + k] = (uint8_t)a1; m[0xA3C9 + k] = (uint8_t)a2; m[0xA3CD + k] = (uint8_t)a3;
-      m[0xA3C1 + k] = 1; m[0xA3B9 + k] = 1; m[0xA3BD + k] = 0xFF;
+      m[BR_PALCYCLE_PERIOD + k] = (uint8_t)a1; m[BR_PALCYCLE_FIRST + k] = (uint8_t)a2; m[BR_PALCYCLE_LAST + k] = (uint8_t)a3;
+      m[BR_PALCYCLE_COUNT + k] = 1; m[BR_PALCYCLE_LIVE + k] = 1; m[BR_PALCYCLE_STEP + k] = 0xFF;
       (*isFree) = 1;
       break; }
     case 0x65: case 0x66: case 0x67: case 0x68:
-      h->mem[0xA3B9 + (op - 0x65)] = 0; (*isFree) = 1;
+      h->mem[BR_PALCYCLE_LIVE + (op - 0x65)] = 0; (*isFree) = 1;
       break;
     // ---- The effect objects' visibility and place in the OAM order. 6D (C1/5F9A): $AB4E = $A08B = 0. 6E / 6F
     // (C1/5FA5 / C1/5FB3): all eight objects shown ($A1D8 += 1) / hidden. 70 / 71 (C1/5FC1 / C1/5FD3): this track's
     // object ($A2B6) shown / hidden. 73 / 74 rr (C1/6059 / C1/605F): $AB4F[o] = the combatant X of role rr and
     // $A3DF[o*11 + X] = o | 80 (drawn before X: in front of it) / o | 40 (after: behind it). None is free.
-    case 0x6D: h->mem[0xAB4E] = 0; h->mem[0xA08B] = 0; break;
-    case 0x6E: for (int o = 0; o < 8; o++) h->mem[0xA1D8 + o]++; break;
-    case 0x6F: for (int o = 0; o < 8; o++) h->mem[0xA1D8 + o] = 0; break;
-    case 0x70: if (t >= 8) h->mem[0xA1D8 + (t - 8)]++; break;
-    case 0x71: if (t >= 8) h->mem[0xA1D8 + (t - 8)] = 0; break;
+    case 0x6D: h->mem[BR_PAL_ROTATE_ON] = 0; h->mem[BR_ARENA_ROTATE_ON] = 0; break;
+    case 0x6E: for (int o = 0; o < 8; o++) h->mem[BR_FX_OBJ_SHOWN + o]++; break;
+    case 0x6F: for (int o = 0; o < 8; o++) h->mem[BR_FX_OBJ_SHOWN + o] = 0; break;
+    case 0x70: if (t >= 8) h->mem[BR_FX_OBJ_SHOWN + (t - 8)]++; break;
+    case 0x71: if (t >= 8) h->mem[BR_FX_OBJ_SHOWN + (t - 8)] = 0; break;
     case 0x73: case 0x74: {
       uint8_t* m = h->mem;
-      int o = h->mem[0xA2B6], x = (a1 < 16) ? h->ascRole[a1] : -1;   // C1/6063-606A `LDA $A014,X`
+      int o = h->mem[BR_ASC_TRACK_OBJECT], x = (a1 < 16) ? h->ascRole[a1] : -1;   // C1/6063-606A `LDA $A014,X`
       if (t >= 8) o = t - 8;
       if (x < 0) x = 0xFF;
-      m[0xAB4F + (o & 0xFF)] = (uint8_t)x;                           // C1/606C-6074
+      m[BR_FX_OBJ_ORDER_COMBATANT + (o & 0xFF)] = (uint8_t)x;                           // C1/606C-6074
       int idx = (o * 11 + x) & 0xFFFF;                               // C1/6077-6083 (C1/0089)
-      if (idx < 0x58) m[0xA3DF + idx] = (uint8_t)((o & 0x3F) | (op == 0x73 ? 0x80 : 0x40));   // C1/6084-608B
+      if (idx < 0x58) m[BR_FX_OBJ_ORDER + idx] = (uint8_t)((o & 0x3F) | (op == 0x73 ? 0x80 : 0x40));   // C1/6084-608B
       if (tr) fprintf(stderr, "asc f%d rel=%d t%d OBJORDER obj%d cmb%d %s\n", h->frames, rel, t, o, x, op == 0x73 ? "before" : "after");
       break; }
     // ---- Priority. D9 pp (C1/753A): an effect object's $AB5F / a combatant's $99B5 (track 4: the list) := pp;
     // DA (C1/7579): back to the defaults $AB57 / $9F3B. Neither is free.
     case 0xD9: case 0xDA: {
       uint8_t* m = h->mem;
-      if (t >= 8) { int o = t - 8; m[0xAB5F + o] = (op == 0xD9) ? (uint8_t)a1 : m[0xAB57 + o]; break; }
+      if (t >= 8) { int o = t - 8; m[BR_FX_OBJ_PRIORITY + o] = (op == 0xD9) ? (uint8_t)a1 : m[BR_FX_OBJ_PRIORITY_DEFAULT + o]; break; }
       for (int i = (t == 4) ? 4 : t; i < 16; i++) {
         int c = h->ascRole[i];
         if (c < 0) break;
-        if (c < 11) m[0x99B5 + c] = (op == 0xD9) ? (uint8_t)a1 : m[0x9F3B + c];
+        if (c < 11) m[BR_OBJ_PRIORITY + c] = (op == 0xD9) ? (uint8_t)a1 : m[BR_OBJ_PRIORITY_DEFAULT + c];
         if (t != 4) break;
       }
       break; }
@@ -2169,7 +2169,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
     case 0x6C: {
       uint8_t* m = h->mem;
       (*isFree) = 0;
-      if (!m[0x5D80]) {                                           // C1/5F17-5F1C -> C1/5E8B, advance 3
+      if (!m[BR_ASC_STORE]) {                                           // C1/5F17-5F1C -> C1/5E8B, advance 3
         battleAscFlashOff(h, t);
         if (getenv("CT_BATTLE_ASCTRACE")) fprintf(stderr, "ascexit f%d rel=%d t%d op6C\n", h->frames, rel, t);
         break;
@@ -2180,14 +2180,14 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
         int c = h->ascRole[i];
         if (c < 0) break;
         if (c < 11) {
-          if (m[0xA17C + c]) m[0xA17C + c]--;                     // C1/5F39-5F41 / C1/5F6A-5F6F
+          if (m[BR_ASC_BLINK_COUNT + c]) m[BR_ASC_BLINK_COUNT + c]--;                     // C1/5F39-5F41 / C1/5F6A-5F6F
           else {
-            m[0xA17C + c] = (uint8_t)a2;                          // C1/5F43-5F45 / C1/5F74-5F76
-            m[0xA187 + c] ^= 1;                                   // C1/5F4A-5F4F / C1/5F7B-5F80
-            if (m[0xA187 + c]) { battleAscFlashOn(h, t, a1, rom, romLen); (*isFree) = 1; }   // C1/5F54 -> C1/5DDC
+            m[BR_ASC_BLINK_COUNT + c] = (uint8_t)a2;                          // C1/5F43-5F45 / C1/5F74-5F76
+            m[BR_ASC_BLINK_ON + c] ^= 1;                                   // C1/5F4A-5F4F / C1/5F7B-5F80
+            if (m[BR_ASC_BLINK_ON + c]) { battleAscFlashOn(h, t, a1, rom, romLen); (*isFree) = 1; }   // C1/5F54 -> C1/5DDC
             else battleAscFlashOff(h, t);                         // C1/5F59 -> C1/5E8B
             if (getenv("CT_BATTLE_ASCTRACE"))
-              fprintf(stderr, "ascblink f%d rel=%d t%d cmb%d %s\n", h->frames, rel, t, c, m[0xA187 + c] ? "ON" : "OFF");
+              fprintf(stderr, "ascblink f%d rel=%d t%d cmb%d %s\n", h->frames, rel, t, c, m[BR_ASC_BLINK_ON + c] ? "ON" : "OFF");
             break;
           }
         }
@@ -2207,23 +2207,23 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       // later hits (battleShowRecordPut). 54/55 dispatch to the same handler; no script the census walks carries one.
       (*isFree) = 0; (*adv) = 0;
       uint8_t* m = h->mem;
-      if (m[0xA3D1] == 0) {
+      if (m[BR_SHOWDAMAGE_STATE] == 0) {
         // C1/5AE0-5B1F, the first visit whole: INC $A3D1; the digit OAM buffers $922D..$92DC := F0 and $92DD..$92E7
         // := 0; STZ $A3B9-$A3BC; the digits' palettes into the live page -- `$999F,Y -> $2300,Y` and `$99A7,Y ->
         // $2380,Y` for Y < 8 (OBJ rows 0 and 4, colours 0-3, staged by the boot's CC/EF07). They stay there after the
         // fight.
-        m[0xA3D1] = 1;
+        m[BR_SHOWDAMAGE_STATE] = 1;
         for (int x = 0; x <= 0xAF; x++) m[0x922D + x] = 0xF0;
         for (int x = 0; x <= 0x0A; x++) m[0x92DD + x] = 0;
-        m[0xA3B9] = m[0xA3BA] = m[0xA3BB] = m[0xA3BC] = 0;
-        for (int y = 0; y < 8; y++) { m[0x2300 + y] = m[0x999F + y]; m[0x2380 + y] = m[0x99A7 + y]; }
+        m[BR_PALCYCLE_LIVE] = m[BR_PALCYCLE_LIVE + 1] = m[BR_PALCYCLE_LIVE + 2] = m[BR_PALCYCLE_LIVE + 3] = 0;
+        for (int y = 0; y < 8; y++) { m[BR_CGRAM_LIVE + 256 + y] = m[BR_DIGIT_PALETTE_STAGE + y]; m[BR_CGRAM_LIVE + 384 + y] = m[BR_DIGIT_PALETTE_STAGE + 8 + y]; }
       }
-      else if (m[0xA3D1] == 1) {
-        m[0xA3D2] = 0; m[0xA3D1] = 2; m[0xA3D3] = (uint8_t)(op & 7);   // C1/5B2D-5B38
+      else if (m[BR_SHOWDAMAGE_STATE] == 1) {
+        m[BR_POPUP_ANIM_STEP] = 0; m[BR_SHOWDAMAGE_STATE] = 2; m[BR_SHOWDAMAGE_SET] = (uint8_t)(op & 7);   // C1/5B2D-5B38
         battleSpawnActionPopups(h, op & 7);                          // C1/5B3B-5CD4
-        m[0xAC5A] = 1;                                               // C1/5CD7
+        m[BR_POPUP_ANIM_RUNNING] = 1;                                               // C1/5CD7
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d SHOWDAMAGE spawn\n", h->frames, rel, t);
-      } else if (!m[0xAC5A]) { m[0xA3D1] = 0; (*adv) = 1; }          // C1/5CE0-5CEE ($AC5A is CF/E781's)
+      } else if (!m[BR_POPUP_ANIM_RUNNING]) { m[BR_SHOWDAMAGE_STATE] = 0; (*adv) = 1; }          // C1/5CE0-5CEE ($AC5A is CF/E781's)
       break; }
     case 0xD0: case 0xD1: {
       if (t >= 8) break;
@@ -2253,8 +2253,8 @@ static void battleAscTrack(CtBattleHost* h, int rel, int t, const uint8_t* rom, 
     if (tr && !(h->ascGateSaid & 1)) { fprintf(stderr, "asc f%d rel=%d t4 not run (no $A018 list)\n", h->frames, rel); h->ascGateSaid |= 1; }
     return;
   }
-  if (t >= 8 && h->mem[0xA3D1]) {
-    if (tr && !(h->ascGateSaid & 2)) { fprintf(stderr, "asc f%d rel=%d t%d waits (ShowDamage $A3D1=%d)\n", h->frames, rel, t, h->mem[0xA3D1]); h->ascGateSaid |= 2; }
+  if (t >= 8 && h->mem[BR_SHOWDAMAGE_STATE]) {
+    if (tr && !(h->ascGateSaid & 2)) { fprintf(stderr, "asc f%d rel=%d t%d waits (ShowDamage $A3D1=%d)\n", h->frames, rel, t, h->mem[BR_SHOWDAMAGE_STATE]); h->ascGateSaid |= 2; }
     return;
   }
   if (h->ascPause[t] > 0) { h->ascPause[t]--; return; }         // C1/4CB5: the $5DFD countdown
@@ -2278,7 +2278,7 @@ static void battleAscTrack(CtBattleHost* h, int rel, int t, const uint8_t* rom, 
     // way.
     if (h->ascFwdOp[t] != 0xA8 ? battleAscA9Revisit(h, t, rel, tr) : !h->ascFwdDone[t]) return;   // stay parked
     h->ascFwdN[t] = 0; h->ascFwdOn[t] = 0;                        // released (A8: C1/6A21; A9: C1/6B94),
-    if (t >= 8) h->mem[0xA342 + (t - 8)] = 0;                     //   the effect object's C1/6AE1 `STZ $A342,X`
+    if (t >= 8) h->mem[BR_FX_MOVER_LIVE + (t - 8)] = 0;                     //   the effect object's C1/6AE1 `STZ $A342,X`
     h->ascIp[t] += (uint32_t)h->ascParkLen[t]; h->ascParkLen[t] = 0;   //   `LDA #02 / JMP C1/75BB` (C1/6AEB / C1/6CEE)
     return;
   }
@@ -2290,14 +2290,14 @@ static void battleAscTrack(CtBattleHost* h, int rel, int t, const uint8_t* rom, 
     // The end waits out the numbers. C1/4CF7 (op 01 and every op sharing it) is `LDA $A3D1 / BEQ ->4D00 / TDC / JMP C1/75BB`:
     // while a ShowDamage is up the op advances 0 with no INC $A00F -- the track parks on it, the frame spent -- and only a
     // clear $A3D1 reaches C1/4D00 `INC $9876`.
-    if (cls == ANIM_ENDACT && h->mem[0xA3D1]) {
-      if (tr && !(h->ascGateSaid & 4)) { fprintf(stderr, "asc f%d rel=%d t%d end-action waits (ShowDamage $A3D1=%d)\n", h->frames, rel, t, h->mem[0xA3D1]); h->ascGateSaid |= 4; }
+    if (cls == ANIM_ENDACT && h->mem[BR_SHOWDAMAGE_STATE]) {
+      if (tr && !(h->ascGateSaid & 4)) { fprintf(stderr, "asc f%d rel=%d t%d end-action waits (ShowDamage $A3D1=%d)\n", h->frames, rel, t, h->mem[BR_SHOWDAMAGE_STATE]); h->ascGateSaid |= 4; }
       break;
     }
     if (cls == ANIM_TRACKEND || cls == ANIM_ENDACT) {             // 00 Return / 01 EndTech (C1/4CF0,4CF7):
       h->ascLive[t] = 0;                                          //   this track (or the script) is done.
       if (cls == ANIM_ENDACT) {                                   // C1/4CF7 -> C1/4D00 `INC $9876`: the action
-        h->mem[0x9876]++;                                         //   loop's exit test (C1/40CE) sees it this frame
+        h->mem[BR_ACTION_SCRIPT_ENDED]++;                                         //   loop's exit test (C1/40CE) sees it this frame
         if ((h->actEndByScript || h->actScriptEnd) && h->actEndRel <= 0) h->actEndRel = rel;   //   (its test follows C1/4BBE)
       }
       if (tr) fprintf(stderr, "asc f%d rel=%d t%d %s\n", h->frames, rel, t,
@@ -2342,8 +2342,8 @@ void battleAscTick(CtBattleHost* h, int rel) {
   // and every frame the point $5DA0[k*2] follows resolve(tt) (e.g. X-Strike's `82 00` / `84 01` bind $5DA2 and $5DA6
   // to the two attackers' live feet, the ends of the slash its program draws with op D9).
   for (int k = 0; k < 6; k++) {
-    int b = h->mem[0xA4E8 + k], gx, gy;
-    if (b && battleAscResolve(h, -1, b - 1, &gx, &gy)) { h->mem[0x5DA0 + k * 2] = (uint8_t)gx; h->mem[0x5DA1 + k * 2] = (uint8_t)gy; }
+    int b = h->mem[BR_ASC_POINT_BINDING + k], gx, gy;
+    if (b && battleAscResolve(h, -1, b - 1, &gx, &gy)) { h->mem[BR_ASC_BOUND_POINT + k * 2] = (uint8_t)gx; h->mem[BR_ASC_BOUND_POINT + 1 + k * 2] = (uint8_t)gy; }
   }
   battleMirrorRefresh(h);                                         // C1/40C8 JSR C1/283D, every frame of the action, before
                                                                   //   the tracks (C1/40CB JSR C1/4BBE)
@@ -2370,15 +2370,15 @@ void battleAscTick(CtBattleHost* h, int rel) {
       int k = link & 7;
       if (!(pm & (1 << k))) continue;
       gFxPreX[o] = gFxPreX[k]; gFxPreY[o] = gFxPreY[k]; pm |= 1 << o;
-      s[BR_FX_OBJ_X + 2 * o] = (uint8_t)gFxPreX[k]; s[0xA241 + 2 * o] = (uint8_t)(gFxPreX[k] >> 8);
-      s[BR_FX_OBJ_Y + 2 * o] = (uint8_t)gFxPreY[k]; s[0xA251 + 2 * o] = (uint8_t)(gFxPreY[k] >> 8);
+      s[BR_FX_OBJ_X + 2 * o] = (uint8_t)gFxPreX[k]; s[BR_FX_OBJ_X + 1 + 2 * o] = (uint8_t)(gFxPreX[k] >> 8);
+      s[BR_FX_OBJ_Y + 2 * o] = (uint8_t)gFxPreY[k]; s[BR_FX_OBJ_Y + 1 + 2 * o] = (uint8_t)(gFxPreY[k] >> 8);
       h->ascScrX[8 + o] = gFxPreX[k] & 0xFF; h->ascScrY[8 + o] = gFxPreY[k] & 0xFF;
     }
     gFxPosScript = pm;
   }
   if (!h->composeHeld) for (int o = 0; o < 8; o++) {
     const uint8_t* m = h->mem;
-    int px = m[BR_FX_OBJ_X + 2 * o] | (m[0xA241 + 2 * o] << 8), py = m[BR_FX_OBJ_Y + 2 * o] | (m[0xA251 + 2 * o] << 8);
+    int px = m[BR_FX_OBJ_X + 2 * o] | (m[BR_FX_OBJ_X + 1 + 2 * o] << 8), py = m[BR_FX_OBJ_Y + 2 * o] | (m[BR_FX_OBJ_Y + 1 + 2 * o] << 8);
     if (gFxPosScript & (1 << o)) { px = gFxPreX[o]; py = gFxPreY[o]; }   // (a script's teleport: the next frame's)
     h->fxObjCmp[o].x = (int16_t)((px + h->fxObjCmp[o].ox) & 0xFFFF);
     h->fxObjCmp[o].y = (int16_t)((py + h->fxObjCmp[o].oy) & 0xFFFF);

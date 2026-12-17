@@ -199,6 +199,18 @@
       "recipe": "lg_ocean_palace_19f",
       "kind": "lakewram",
       "doc": "the same, as Belthasar --loadwram reads it"
+    },
+    {
+      "path": "saves/lavos_re/l1df_lost.state",
+      "recipe": "lg_lavos_1df_lost",
+      "kind": "state",
+      "doc": "Jackie's ch27 in loc 1DF (the Lavos Core) with the party's HP at 1: the final battle lost"
+    },
+    {
+      "path": "saves/lavos_re/l1df_lost.lakewram",
+      "recipe": "lg_lavos_1df_lost",
+      "kind": "lakewram",
+      "doc": "the same, as Belthasar --loadwram reads it"
     }
   ]
 }
