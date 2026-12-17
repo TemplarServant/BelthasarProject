@@ -14,6 +14,9 @@
 #include "world_dactyl.h"
 #include "world_map.h"
 #include "world_vehicle.h"
+#include "world_ram.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 // The anim sub-VM reads its bytecode through a (bank, pc) long pointer from the object's +0D/+0B. Op 0x30
 // stamps bank $C3, whose reachable region is baked in ow_anim.h; other banks read the ROM (the world map's
@@ -53,8 +56,8 @@ void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram) {
   c->bg3h = (uint16_t)(ram[0x24] | (ram[0x25] << 8));
   c->bg3v = (uint16_t)(ram[0x2A] | (ram[0x2B] << 8));
   c->bg3ctr = ram[0x0D12];
-  c->pendDx = (int16_t)(ram[0x1BF1] | (ram[0x1BF2] << 8));
-  c->pendDy = (int16_t)(ram[0x1BF3] | (ram[0x1BF4] << 8));
+  c->pendDx = (int16_t)(ram[WR_CAM_STEP_X] | (ram[WR_CAM_STEP_X + 1] << 8));
+  c->pendDy = (int16_t)(ram[WR_CAM_STEP_Y] | (ram[WR_CAM_STEP_Y + 1] << 8));
   // A world seeded mid-flight carries its drift and wave objects' state in their blocks (+2 visited, +12/+16 the
   // drift's fractions, +22 C2/7652's phase; C2/7759's phase is $7E:01E2).
   c->bg3drInit = 0; c->bg3fx = c->bg3fy = 0; c->waveInit = 0; c->wavePhase = 0; c->bg3hLineOn = 0;
@@ -71,10 +74,10 @@ void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram) {
     }
     if ((cls == 0x7759 || cls == 0x7652) && ram[b + 2]) {
       c->waveInit = 1;
-      c->wavePhase = cls == 0x7759 ? (uint16_t)(ram[0x01E2] | (ram[0x01E3] << 8))
+      c->wavePhase = cls == 0x7759 ? (uint16_t)(ram[WR_BG3_WAVE_PHASE] | (ram[WR_BG3_WAVE_PHASE + 1] << 8))
                                    : (uint16_t)(ram[b + 0x22] | (ram[b + 0x23] << 8));
       if (cls == 0x7652) {
-        c->waveTop = (uint16_t)(ram[0xA916] | (ram[0xA917] << 8));
+        c->waveTop = (uint16_t)(ram[WR_BG3_WAVE_TABLE_TOP] | (ram[WR_BG3_WAVE_TABLE_TOP + 1] << 8));
         if (c->waveTop < 0xA925 || c->waveTop >= 0xA9A5) c->waveTop = 0xA925;
       }
     }
@@ -103,8 +106,8 @@ void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram) {
 uint8_t CtWorldProp(const uint8_t* ram, int col8, int row8) {
   col8 = ((col8 % 192) + 192) % 192;              // map seam (engine path for col<0 unobserved; torus)
   row8 &= 0x7F;
-  uint8_t blk = ram[0x5800 + (row8 >> 1) * 96 + (col8 >> 1)];
-  uint8_t b = ram[0x7000 + blk * 2 + (row8 & 1)];
+  uint8_t blk = ram[WR_BG2_BLOCK_GRID + (row8 >> 1) * 96 + (col8 >> 1)];
+  uint8_t b = ram[WR_BLOCK_PROPS + blk * 2 + (row8 & 1)];
   return (col8 & 1) ? (uint8_t)(b & 0x0F) : (uint8_t)(b >> 4);
 }
 
@@ -113,7 +116,7 @@ uint8_t CtWorldProp(const uint8_t* ram, int col8, int row8) {
 // Note: the ROM does not bound the row (past 63 it reads the entry records at $7E:7E00); not clamped here
 // either, and every caller passes an in-range cell.
 uint8_t CtWorldRegion(const uint8_t* ram, int col, int row) {
-  uint8_t b = ram[0x7200 + row * 48 + (col >> 1)];
+  uint8_t b = ram[WR_REGION_GRID + row * 48 + (col >> 1)];
   return (col & 1) ? (uint8_t)(b & 0x0F) : (uint8_t)(b >> 4);
 }
 
@@ -121,21 +124,21 @@ uint8_t CtWorldRegion(const uint8_t* ram, int col, int row) {
 // $1BED) go to the mailbox $1E00-$1E03 and one is marked pending ($1BEC; its priority $1BEE). Returns 1 for the ROM's
 // CLC (accepted), 0 for SEC (refused). disasm/notes/overworld_music.md sec. 5.
 int CtWorldSoundRequest(uint8_t* ram) {
-  uint8_t pend = ram[0x1BEC];
+  uint8_t pend = ram[WR_SOUND_REQ_PENDING];
   if (pend) {                                     // 2EDC: BEQ -> commit
     if (pend & 0x80) return 0;                    // 2EDE: BMI  -- mid-post, refuse
-    if (ram[0x1BEE] < ram[0x1BED]) return 0;      // 2EE0-2EE6: LDA $1BEE / CMP $1BED / BCC
+    if (ram[WR_SOUND_PENDING_PRIORITY] < ram[WR_SOUND_REQ_PRIORITY]) return 0;      // 2EE0-2EE6: LDA $1BEE / CMP $1BED / BCC
   }
   // CT_MAILTRACE (debug): who overwrites the $1E00 mailbox, and what was in it.
   { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
     if (mt) fprintf(stderr, "mailtrace   OW-REQUEST overwrites $1E00: was %02X %02X %02X -> now %02X %02X %02X\n",
-                    ram[0x1E00], ram[0x1E01], ram[0x1E02], ram[0x1BE8], ram[0x1BE9], ram[0x1BEA]); }
-  ram[0x1E00] = ram[0x1BE8];                      // 2EE8-2EFD -- the command first here (C2/2F3A
-  ram[0x1E01] = ram[0x1BE9];                      //   writes it last)
-  ram[0x1E02] = ram[0x1BEA];
-  ram[0x1E03] = ram[0x1BEB];
-  ram[0x1BEE] = ram[0x1BED];                      // 2F00
-  ram[0x1BEC] = 0x01;                             // 2F06
+                    ram[BR_SOUND_CMD], ram[BR_SOUND_CMD + 1], ram[BR_SOUND_CMD + 2], ram[WR_SOUND_REQ_CMD], ram[WR_SOUND_REQ_CMD + 1], ram[WR_SOUND_REQ_CMD + 2]); }
+  ram[BR_SOUND_CMD] = ram[WR_SOUND_REQ_CMD];                      // 2EE8-2EFD -- the command first here (C2/2F3A
+  ram[BR_SOUND_CMD + 1] = ram[WR_SOUND_REQ_CMD + 1];                      //   writes it last)
+  ram[BR_SOUND_CMD + 2] = ram[WR_SOUND_REQ_CMD + 2];
+  ram[BR_SOUND_CMD + 3] = ram[WR_SOUND_REQ_CMD + 3];
+  ram[WR_SOUND_PENDING_PRIORITY] = ram[WR_SOUND_REQ_PRIORITY];                      // 2F00
+  ram[WR_SOUND_REQ_PENDING] = 0x01;                             // 2F06
   return 1;                                       // 2F0B: CLC
 }
 
@@ -149,23 +152,23 @@ void CtWorldScriptPlaySong(uint8_t* ram, uint8_t song) {
   owPlaySong18F9(ram, song);
 }
 static void owPlaySong18F9(uint8_t* ram, uint8_t song) {
-  ram[0x1BE8] = 0x10;                              // 218FB LDA #10 -- cmd $10 = play song
-  ram[0x1BE9] = song;                               // 21905 STA $1BE9
-  ram[0x02AE] = song;                               // 21908 STA $02AE -- the shadow, written whether or
+  ram[WR_SOUND_REQ_CMD] = 0x10;                              // 218FB LDA #10 -- cmd $10 = play song
+  ram[WR_SOUND_REQ_CMD + 1] = song;                               // 21905 STA $1BE9
+  ram[MR_WORLD_SONG_PLAYING] = song;                               // 21908 STA $02AE -- the shadow, written whether or
                                                     //   not the request is accepted (unlike owMusicPlayRegion)
-  ram[0x1BEA] = 0xFF; ram[0x1BEB] = 0xFF;           // 2190B LDA #FF -> STA $1BEA / STA $1BEB
-  ram[0x1BED] = 0;                                  // 21913 STZ $1BED
+  ram[WR_SOUND_REQ_CMD + 2] = 0xFF; ram[WR_SOUND_REQ_CMD + 3] = 0xFF;           // 2190B LDA #FF -> STA $1BEA / STA $1BEB
+  ram[WR_SOUND_REQ_PRIORITY] = 0;                                  // 21913 STZ $1BED
   CtWorldSoundRequest(ram);                         // 21916 JSR C2/2ED9
 }
 
 // C2/3076 -- issue the region's song. $EB holds the region the compare last computed.
 static void owMusicPlayRegion(uint8_t* ram) {
-  ram[0x1BE9] = ram[0x1B9B + ram[0x00EB]];        // 3077: LDA $EB / TAX / LDA $1B9B,X
-  ram[0x1BE8] = 0x10;                             // 3080: cmd $10 = play
-  ram[0x1BEA] = 0xFF; ram[0x1BEB] = 0x80;
-  ram[0x1BED] = 0x00;                             // 308F: STZ $1BED -- priority 0, always accepted
+  ram[WR_SOUND_REQ_CMD + 1] = ram[WR_REGION_SONG + ram[WR_MUSIC_REGION]];        // 3077: LDA $EB / TAX / LDA $1B9B,X
+  ram[WR_SOUND_REQ_CMD] = 0x10;                             // 3080: cmd $10 = play
+  ram[WR_SOUND_REQ_CMD + 2] = 0xFF; ram[WR_SOUND_REQ_CMD + 3] = 0x80;
+  ram[WR_SOUND_REQ_PRIORITY] = 0x00;                             // 308F: STZ $1BED -- priority 0, always accepted
   if (CtWorldSoundRequest(ram))                   // 3095: BCS -> skip
-    ram[0x02AE] = ram[0x1BE9];                    // 3097: the shadow commits only on acceptance
+    ram[MR_WORLD_SONG_PLAYING] = ram[WR_SOUND_REQ_CMD + 1];                    // 3097: the shadow commits only on acceptance
 }
 
 // C2/2F94 -- the overworld music-zone object (the ambient block whose class word is $2F94). States at +2, table
@@ -173,28 +176,28 @@ static void owMusicPlayRegion(uint8_t* ram) {
 // `b` = the block base ($4E in the ROM). Returns 1 = keep the object (CLC), 0 = kill (SEC). overworld_music.md sec. 5.
 int CtWorldMusicObj(uint8_t* ram, int b) {
   int st = ram[b + 2];
-  if (st == 0) { ram[b + 2] = 1; ram[0x00EB] = 0xFF; st = 1; }   // 2FA5-2FAC, then falls through
+  if (st == 0) { ram[b + 2] = 1; ram[WR_MUSIC_REGION] = 0xFF; st = 1; }   // 2FA5-2FAC, then falls through
   if (st == 1) {
     if (ram[0x101ED]) {                           // 2FAE: LDA $7F01ED / BNE -- keep the field song
-      ram[0x1BE9] = ram[0x29AE];                  // 2FB4-2FC7
-      ram[0x1BE8] = 0x10; ram[0x1BEA] = 0xFF; ram[0x1BEB] = 0x80;
-      ram[0x1BED] = 0x00;
-      if (CtWorldSoundRequest(ram)) ram[0x02AE] = ram[0x1BE9];   // 2FD0-2FD5
+      ram[WR_SOUND_REQ_CMD + 1] = ram[MR_FIELD_SONG_ID];                  // 2FB4-2FC7
+      ram[WR_SOUND_REQ_CMD] = 0x10; ram[WR_SOUND_REQ_CMD + 2] = 0xFF; ram[WR_SOUND_REQ_CMD + 3] = 0x80;
+      ram[WR_SOUND_REQ_PRIORITY] = 0x00;
+      if (CtWorldSoundRequest(ram)) ram[MR_WORLD_SONG_PLAYING] = ram[WR_SOUND_REQ_CMD + 1];   // 2FD0-2FD5
       return 1;
     }
-    uint8_t mode = ram[0x027C];                   // 2FDA-2FE5: only these three transition modes
-    if (!(mode == 0 || mode == 1 || mode == 7)) { ram[0x00EB] = 0xFF; return 1; }   // -> 3036
-    if (ram[0x027E]) { ram[0x00EB] = 0xFF; return 1; }                              // 2FE7-2FEA
-    int col = (ram[0x0283] | (ram[0x0284] << 8)) >> 4;          // 2FEE-2FF5 (16-bit read, >>4)
-    int row = ((ram[0x0285] | (ram[0x0286] << 8)) >> 4) - 1;    // 2FF7-2FFF -- minus one; the entry
+    uint8_t mode = ram[MR_WORLD_LOOP_STATE];                   // 2FDA-2FE5: only these three transition modes
+    if (!(mode == 0 || mode == 1 || mode == 7)) { ram[WR_MUSIC_REGION] = 0xFF; return 1; }   // -> 3036
+    if (ram[WR_LEAD_MODULE]) { ram[WR_MUSIC_REGION] = 0xFF; return 1; }                              // 2FE7-2FEA
+    int col = (ram[WR_PARTY_X] | (ram[WR_PARTY_X + 1] << 8)) >> 4;          // 2FEE-2FF5 (16-bit read, >>4)
+    int row = ((ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8)) >> 4) - 1;    // 2FF7-2FFF -- minus one; the entry
     uint8_t region = CtWorldRegion(ram, col, row);              //   path C2/2F15 does not subtract
-    ram[0x00EB] = region;                         // 3004: STA $EB
-    if (ram[0x1B9B + region] == ram[0x02AE]) return 1;          // 300C-300F: unchanged -> nothing
+    ram[WR_MUSIC_REGION] = region;                         // 3004: STA $EB
+    if (ram[WR_REGION_SONG + region] == ram[MR_WORLD_SONG_PLAYING]) return 1;          // 300C-300F: unchanged -> nothing
     ram[b + 2] = (uint8_t)(ram[b + 2] + 1);       // 3013: INC $0002,X -> state 2
     ram[b + 3] = 0; ram[b + 4] = 0;               // 3016/3019: restart the frame counter
-    ram[0x1BE8] = 0x81; ram[0x1BE9] = 0x0C;       // 301C-3023: cmd $81 param $0C = fade out
-    ram[0x1BEA] = 0x00; ram[0x1BEB] = 0xFF;
-    ram[0x1BED] = 0x00;
+    ram[WR_SOUND_REQ_CMD] = 0x81; ram[WR_SOUND_REQ_CMD + 1] = 0x0C;       // 301C-3023: cmd $81 param $0C = fade out
+    ram[WR_SOUND_REQ_CMD + 2] = 0x00; ram[WR_SOUND_REQ_CMD + 3] = 0xFF;
+    ram[WR_SOUND_REQ_PRIORITY] = 0x00;
     CtWorldSoundRequest(ram);                     // 3031 -- the shadow is not committed here
     return 1;
   }
@@ -206,10 +209,10 @@ int CtWorldMusicObj(uint8_t* ram, int b) {
     return 1;
   }
   if (st == 3) {
-    if (ram[0x1BEC] & 0x80) return 1;             // 3052: BMI -- still posting, hold
-    ram[0x1BE8] = 0x81; ram[0x1BE9] = 0x00;       // 3054-3064: the $81 (00,FF,FF) stop/prepare
-    ram[0x1BEA] = 0xFF; ram[0x1BEB] = 0xFF;
-    ram[0x1BED] = 0x00;
+    if (ram[WR_SOUND_REQ_PENDING] & 0x80) return 1;             // 3052: BMI -- still posting, hold
+    ram[WR_SOUND_REQ_CMD] = 0x81; ram[WR_SOUND_REQ_CMD + 1] = 0x00;       // 3054-3064: the $81 (00,FF,FF) stop/prepare
+    ram[WR_SOUND_REQ_CMD + 2] = 0xFF; ram[WR_SOUND_REQ_CMD + 3] = 0xFF;
+    ram[WR_SOUND_REQ_PRIORITY] = 0x00;
     CtWorldSoundRequest(ram);
     ram[b + 2] = 1;                               // 306F: back to the compare state
   }
@@ -280,7 +283,7 @@ int owSine(int i) {
 // consumed). `ctrW` = the animator block's own +22 word when the RAM is the game's (the object pass); NULL on the
 // read-only validators, which count in c->bg3ctr (seeded from $0D12 = world 0's $0CF0 + $22).
 int owBg3Drift(CtWorldCam* c, const uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
-  if (ram[0x0294] & 0x10) return 0;
+  if (ram[WR_EPOCH_FLAGS] & 0x10) return 0;
   const uint16_t* vel = owBg3DriftVel(cls);
   if (vel) {                                               // C2/7702 / C2/77F2
     c->bg3drInit = 1;                                      // 770B-7727: the velocity armed on the first visit
@@ -334,22 +337,22 @@ void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
   }
   if (!cls) { c->bg3hLineOn = 0; return; }
   if (ram[0x1C] & 0x80) { c->bg3hLineOn = 0; return; }     // 7759 / 7652: `LDA $1C / BPL` else `TRB $4A #02`
-  if (ram[0x0294] & 0x10) return;                          // `$0294 & 10`: nothing
+  if (ram[WR_EPOCH_FLAGS] & 0x10) return;                          // `$0294 & 10`: nothing
   if (!c->waveInit) {                                      // the first visit: `INC $0002,X` / `STZ $0022,X`
     c->waveInit = 1;
-    c->wavePhase = cls == 0x7759 ? (uint16_t)(ram[0x01E2] | (ram[0x01E3] << 8)) : 0;
+    c->wavePhase = cls == 0x7759 ? (uint16_t)(ram[WR_BG3_WAVE_PHASE] | (ram[WR_BG3_WAVE_PHASE + 1] << 8)) : 0;
     if (cls == 0x7652) c->waveTop = 0xA925;                // C2/7673-7678 `LDA #A925 / STA $7EA916`
   }
   uint16_t p = c->wavePhase;
   if (cls == 0x7759) {
-    if (wr) p = (uint16_t)(wr[0x01E2] | (wr[0x01E3] << 8));                 // 77C7 `LDA $0022,X`, X = $01C0
+    if (wr) p = (uint16_t)(wr[WR_BG3_WAVE_PHASE] | (wr[WR_BG3_WAVE_PHASE + 1] << 8));                 // 77C7 `LDA $0022,X`, X = $01C0
     for (int k = 0; k < 112; k++) {
       c->bg3hLine[2 * k] = c->bg3h;
       c->bg3hLine[2 * k + 1] = (uint16_t)(c->bg3h + owSine(p + k));
     }
     for (int l = 224; l < 240; l++) c->bg3hLine[l] = c->bg3h;
     c->wavePhase = (uint16_t)(p + 4);
-    if (wr) { wr[0x01E2] = (uint8_t)(p + 4); wr[0x01E3] = (uint8_t)((p + 4) >> 8); }   // 77CC-77D0 `STA $0022,X`
+    if (wr) { wr[WR_BG3_WAVE_PHASE] = (uint8_t)(p + 4); wr[WR_BG3_WAVE_PHASE + 1] = (uint8_t)((p + 4) >> 8); }   // 77CC-77D0 `STA $0022,X`
   } else {
     uint16_t w[64];
     for (int k = 0; k < 64; k++) {                         // 76C9-76F0
@@ -819,7 +822,7 @@ void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV) {   // $2
   for (int i = 0; i < 128; i++) g_owOamKey[i] = -1;
   g_owWideN = 0;
   ram[0x4D] = 0;                                          // C2/032E STZ $4D (the high byte $4E is the object cursor)
-  for (int i = 0; i < 128; i++) ram[0x0701 + i * 4] = 0xE0;   // C2/034D
+  for (int i = 0; i < 128; i++) ram[WR_OAM_SHADOW + 1 + i * 4] = 0xE0;   // C2/034D
   memset(ram + 0x0900, 0, 0x20);
   for (uint16_t n = owlW(ram, OWL_HEAD + 2), guard = 0; n != OWL_HEAD && guard < 64; n = owlW(ram, (uint16_t)(n + 2)), guard++) {
     uint16_t desc = owlW(ram, (uint16_t)(n + 0x0B));
@@ -879,14 +882,14 @@ void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV) {   // $2
       int idx = ram[0x4D] & 0x7F;
       g_owOamKey[idx] = blk >= 0 ? blk : 64 + (nodeIx & 63);
       g_owOamPos[idx][0] = (int16_t)cx; g_owOamPos[idx][1] = (int16_t)cy;
-      ram[0x0700 + idx * 4] = (uint8_t)sx;                  // 0DD0 STA $0700,X ($08 low = X, $09 = Y)
-      ram[0x0701 + idx * 4] = (uint8_t)sy;
-      ram[0x0702 + idx * 4] = (uint8_t)word;                // 0DD4 STA $0702,X
-      ram[0x0703 + idx * 4] = (uint8_t)(word >> 8);
+      ram[WR_OAM_SHADOW + idx * 4] = (uint8_t)sx;                  // 0DD0 STA $0700,X ($08 low = X, $09 = Y)
+      ram[WR_OAM_SHADOW + 1 + idx * 4] = (uint8_t)sy;
+      ram[WR_OAM_SHADOW + 2 + idx * 4] = (uint8_t)word;                // 0DD4 STA $0702,X
+      ram[WR_OAM_SHADOW + 3 + idx * 4] = (uint8_t)(word >> 8);
       int bits = (size << 1) | ((sx >> 8) & 1);             // 0DDD..0DE6: ROL the size, then the X's bit 8
       ram[0x16] = (uint8_t)(size >> 1);                      // 0DD9 LDA $13 / STA $16 ; 0DE1 LSR $16
       ram[0x05] = (uint8_t)(ram[0x05] >> 1);                 // 0DE4 LSR $05 (the X's high byte, from 0D94)
-      ram[0x0900 + (ram[0x4D] >> 2)] |= (uint8_t)(bits << ((ram[0x4D] & 3) * 2));   // 0DED LDA $C20E0D,X / ORA
+      ram[BR_OAM_HIGH_TABLE + (ram[0x4D] >> 2)] |= (uint8_t)(bits << ((ram[0x4D] & 3) * 2));   // 0DED LDA $C20E0D,X / ORA
       { uint16_t c4d = (uint16_t)((ram[0x4D] | (ram[0x4E] << 8)) + 1);   // 0DF9 INC $4D (a 16-bit INC)
         ram[0x4D] = (uint8_t)c4d; ram[0x4E] = (uint8_t)(c4d >> 8); }
       OW_PIECE_TAIL();
@@ -1046,7 +1049,7 @@ int CtWorldLeadBlock(const uint8_t* ram) {
 }
 void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked, int facingInit) {
   uint8_t* B = ram + CtWorldLeadBlock(ram);
-  int magus = (ram[0x2980] == 6) ? 0x0C : 0;                           // C2/3971 / 399C: LDA $00 / CMP #06 / ... ADC #0C
+  int magus = (ram[BR_PARTY_CHAR_ID] == 6) ? 0x0C : 0;                           // C2/3971 / 399C: LDA $00 / CMP #06 / ... ADC #0C
   (void)facingInit;
   // C2/34F8, the init phase: a lead block's is its own visit in the pass (CtWorldAmbientFrame, phase 0 in its slot).
   // The fallback block of a replayed snapshot has no visit there, and no phase byte of its own: once, here.
@@ -1054,16 +1057,16 @@ void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked, i
   if (dir >= -1 && phaseBefore == 1) {                                 // phase 1 = C2/3567, the input frame
     if (dir < 0) {                                                     // C2/35B3, no button at all
       B[0x28] &= 0x7F;                                                 // 35B5-35BA
-      uint8_t c = (uint8_t)(ram[0x02B1] + 1); ram[0x02B1] = c;         // 35BD INC $02B1
+      uint8_t c = (uint8_t)(ram[WR_IDLE_COUNTER] + 1); ram[WR_IDLE_COUNTER] = c;         // 35BD INC $02B1
       if (c < 0xF0) leadInstall(B, kLeadStandId[B[0x28] & 3] + magus); // 35C3 BCC ->35D7: the stand, every idle frame
-      else { if (c != 0xFF) leadInstall(B, 0xA2); ram[0x02B1] = 0xFE; } // 35C7-35D5: the fidget once, then park at $FE
+      else { if (c != 0xFF) leadInstall(B, 0xA2); ram[WR_IDLE_COUNTER] = 0xFE; } // 35C7-35D5: the fidget once, then park at $FE
     } else {
       int cur = B[0x28];
       if (!((cur & 0x7F) == dir && (cur & 0x80))) {                    // 362A CMP #dir / BNE / 362E BMI ->3697
         B[0x28] = (uint8_t)(0x80 | dir);                               // 368B STA $0028,X
         leadInstall(B, kLeadWalkId[dir * 2 + (B[0x26] & 1)] + magus);  // 3694 JSR C2/3953
       }
-      ram[0x02B1] = 0;                                                 // 3697 STZ $02B1
+      ram[WR_IDLE_COUNTER] = 0;                                                 // 3697 STZ $02B1
       if (blocked) {                                                   // C2/36B6 (C2/39C3 returned carry set:
         B[0x28] &= 0x7F;                                               //  the step was refused -- no STZ $1BF7)
         leadInstall(B, kLeadStandId[B[0x28] & 3] + magus);             // 36DF JSR C2/3987
@@ -1071,7 +1074,7 @@ void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked, i
         // 36B4 BCC ->36E7: only an issued step zeroes $1BF7, the counter the placard script ramps (op 0x11,
         // C2/12A1) and shows itself at $78. A refused press does not reset it, so walking into a cliff still
         // brings the placard up (disasm/notes/ow_placard_draw_list.md sec. 4).
-        ram[0x1BF7] = 0;                                               // 36E7 STZ $1BF7
+        ram[WR_PLACARD_COUNTER] = 0;                                               // 36E7 STZ $1BF7
       }
     }
   }
@@ -1081,19 +1084,19 @@ void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked, i
 // (C2/34AD zeroes the phase; the host calls CtWorldLeadReinit on that edge, field.c).
 void CtWorldLeadReinit(uint8_t* ram) { leadInit(ram, ram + CtWorldLeadBlock(ram)); }
 void leadInit(uint8_t* ram, uint8_t* B) {
-  int magus = (ram[0x2980] == 6) ? 0x0C : 0;
+  int magus = (ram[BR_PARTY_CHAR_ID] == 6) ? 0x0C : 0;
   {
-    int loc = ram[0x0100] | (ram[0x0101] << 8);
+    int loc = ram[MR_FIELD_LOCATION] | (ram[MR_FIELD_LOCATION + 1] << 8);
     B[OWOBJ_ATTR] = (loc == 0x01F5) ? 0xB8 : 0xA8;                     // 34FD LDY $0100 / CPY #01F5 / LDA #A8|#B8 / STA $000F,X
     B[0x10] = 0; B[0x11] = 0;                                          // 350B STZ $0010,X (tile base 0, 16x16)
     B[0x26] = 0;                                                       // 353A STZ $0026,X
     // 3533 LDA $0104 / AND #03 / STA $0028,X -- the arrival byte the location commit (C0/0CBC) copied from the exit's
     // $0116, not the host's facing (`facingInit` is unused: the host's facing follows +28 only after this init).
-    B[0x28] = (uint8_t)(ram[0x0104] & 3);
+    B[0x28] = (uint8_t)(ram[MR_FIELD_LEAD_FACING] & 3);
     // 353B STZ $1B5A / 3540 JSR C2/391C: the lead's trail ring (16 words of X at $1B5B, of Y at $1B7B, cursor $1B5A)
     // starts empty -- every entry the arrival point, `LDA $0283 / STA $1B5B,X / LDA $0285 / STA $1B7B,X` x 16. The init
     // put that point in the block first (3515-351E `LDA $0283 / STA $0014,X`), so the block's position is it.
-    ram[0x1B5A] = 0;
+    ram[WR_TRAIL_RING_CURSOR] = 0;
     for (int i = 0; i < 16; i++) {
       obPutW(ram + 0x1B5B + i * 2, obW(B + OWOBJ_XPOS));
       obPutW(ram + 0x1B7B + i * 2, obW(B + OWOBJ_YPOS));
@@ -1103,7 +1106,7 @@ void leadInit(uint8_t* ram, uint8_t* B) {
   // 3550-3564: the four properties about its cell (C2/39D5 into +22..+25) and C2/39AE -- both of the top pair carry bit 2 (an
   // entrance or an event's cell) -- `TSB $0282 #03`: the scanner (class $3264) looks at the cell it arrived on.
   owDactylProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));
-  if ((obW(B + 0x22) & 0x0404) == 0x0404) ram[0x0282] |= 0x03;
+  if ((obW(B + 0x22) & 0x0404) == 0x0404) ram[WR_CELL_SCAN_FLAGS] |= 0x03;
 }
 // C2/3934 -- the lead's arrival push onto its trail ring, `JSR C2/3934` at C2/3757: once per completed 8-px step
 // (the frame the lead's position equals its step target +2A/+2C, C2/3745-3755), before anything else in the pass reads it.
@@ -1111,10 +1114,10 @@ void leadInit(uint8_t* ram, uint8_t* B) {
 //   3947 INY / INY / TYA / AND #001F / SEP #20 / STA $1B5A
 void CtWorldLeadRingPush(uint8_t* ram) {
   const uint8_t* B = ram + CtWorldLeadBlock(ram);
-  unsigned y = ram[0x1B5A];
+  unsigned y = ram[WR_TRAIL_RING_CURSOR];
   obPutW(ram + 0x1B5B + y, obW(B + OWOBJ_XPOS));
   obPutW(ram + 0x1B7B + y, obW(B + OWOBJ_YPOS));
-  ram[0x1B5A] = (uint8_t)((y + 2) & 0x1F);
+  ram[WR_TRAIL_RING_CURSOR] = (uint8_t)((y + 2) & 0x1F);
 }
 // C2/375F-376D, right after the push: C2/39AE on the cell the step arrived on -- +22 / +23, the top pair C2/39D5 read for the
 // step's target on its input frame (C2/36A4-36AE) -- both with bit 2 (an entrance or an event's cell): `TSB $0282 #03`, the
@@ -1123,8 +1126,8 @@ void CtWorldLeadRingPush(uint8_t* ram) {
 void CtWorldLeadArrive(uint8_t* ram) {
   const uint8_t* B = ram + CtWorldLeadBlock(ram);
   int x = obW(B + OWOBJ_XPOS) >> 3, y = obW(B + OWOBJ_YPOS) >> 3, xm = x - 1 < 0 ? 0xBF : x - 1;
-  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x04) ram[0x0282] |= 0x03;
-  else ram[0x0282] &= (uint8_t)~0x02;
+  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x04) ram[WR_CELL_SCAN_FLAGS] |= 0x03;
+  else ram[WR_CELL_SCAN_FLAGS] &= (uint8_t)~0x02;
 }
 
 // ---- The party followers (class $3AE2, C2/3AE2) ----
@@ -1133,14 +1136,14 @@ void CtWorldLeadArrive(uint8_t* ram) {
 // anim ids are the lead's (C2/3987 stand, C2/3953 walk). disasm/notes/ow_party_followers.md.
 void folStand(uint8_t* ram, uint8_t* B) {                       // C2/416C -> C2/3987
   B[0x28] &= 0x7F;                                                     // 416E LDA $0028,X / AND #7F / STA
-  int mg = (ram[0x2980 + B[0x24]] == 6) ? 0x0C : 0;                    // 4177 LDA $7E2980,X / STA $00 (3998 CMP #06)
+  int mg = (ram[BR_PARTY_CHAR_ID + B[0x24]] == 6) ? 0x0C : 0;                    // 4177 LDA $7E2980,X / STA $00 (3998 CMP #06)
   leadInstall(B, kLeadStandId[B[0x28] & 3] + mg);                      // 3992 LDA $C239AA,X ... JMP C2/1CDA
 }
 void folWalkArm(uint8_t* ram, uint8_t* B) {                     // C2/4184
-  ram[0x02B1 + B[0x24]] = 0;                                           // 418B STZ $02B1,X (X = the slot)
+  ram[WR_IDLE_COUNTER + B[0x24]] = 0;                                           // 418B STZ $02B1,X (X = the slot)
   if ((B[0x28] & 0x7F) == B[0x27] && (B[0x28] & 0x80)) return;         // 418F-419C: same way, already walking
   B[0x28] |= 0x80;                                                     // 41A1 ORA #80
-  int mg = (ram[0x2980 + B[0x24]] == 6) ? 0x0C : 0;
+  int mg = (ram[BR_PARTY_CHAR_ID + B[0x24]] == 6) ? 0x0C : 0;
   leadInstall(B, kLeadWalkId[((B[0x28] << 1) & 0xFF) + (B[0x26] & 1)] + mg);   // 41B1 JSR C2/3953 (3958 ASL A)
 }
 void folFaceFromVel(uint8_t* B) {                               // C2/40E4
@@ -1166,7 +1169,7 @@ void folDelta(uint8_t* B) {                                     // C2/3FA7
   obPutW(B + 0x30, (uint16_t)(obW(B + 0x2C) - obW(B + OWOBJ_YPOS)));
 }
 static void folRingTarget(uint8_t* ram, uint8_t* B) {                  // C2/3F6D
-  unsigned i = (unsigned)((B[0x24] & 1) ? ram[0x1B5A] - 2 : ram[0x1B5A] - 4) & 0x1F;   // 3F75 DEC x2 / 3F7F SBC #4
+  unsigned i = (unsigned)((B[0x24] & 1) ? ram[WR_TRAIL_RING_CURSOR] - 2 : ram[WR_TRAIL_RING_CURSOR] - 4) & 0x1F;   // 3F75 DEC x2 / 3F7F SBC #4
   obPutW(B + 0x2A, obW(ram + 0x1B5B + i));
   obPutW(B + 0x2C, obW(ram + 0x1B7B + i));
 }
@@ -1242,7 +1245,7 @@ void folDecidePath(uint8_t* ram, uint8_t* B) {                  // C2/3FBC
   int r = folPaths(ram, B, x1, x2, y1, y2);                            // to the lead's cell, not the trail target
   if (r != 3) { folDispatchPath(B, r); return; }
   // C2/4060, both blocked: walk the ring back from the newest-but-one entry for a point either path reaches.
-  unsigned i = (unsigned)(ram[0x1B5A] - 2) & 0x1F;                     // 4064 LDA $1B5A / DEC A x2 / AND #1F
+  unsigned i = (unsigned)(ram[WR_TRAIL_RING_CURSOR] - 2) & 0x1F;                     // 4064 LDA $1B5A / DEC A x2 / AND #1F
   for (int k = 16; k; k--) {                                           // 4060 LDA #10 / STA $16 ... 40AB DEC $16
     uint16_t tx = obW(ram + 0x1B5B + i), ty = obW(ram + 0x1B7B + i);
     r = folPaths(ram, B, (uint8_t)(obW(B + OWOBJ_XPOS) >> 3), (uint8_t)(tx >> 3),
@@ -1316,26 +1319,26 @@ void folPhase(uint8_t* ram, uint8_t* B, int ph) {
 // The main loop's state 3 (C2/2470-24D2) makes the same stores over the entrance record `$7E:7E03,X`, without
 // C2/115E's request. disasm/notes/sequence_table.md 9.1, ow_objvm.md.
 void CtWorldLocationStores(uint8_t* ram, const uint8_t* op) {
-  uint16_t cur = (uint16_t)(ram[0x0100] | (ram[0x0101] << 8));
-  ram[0x0105] = (uint8_t)cur; ram[0x0106] = (uint8_t)(cur >> 8);       // the return location
-  ram[0x04FC] = (uint8_t)cur; ram[0x04FD] = (uint8_t)(cur >> 8);
+  uint16_t cur = (uint16_t)(ram[MR_FIELD_LOCATION] | (ram[MR_FIELD_LOCATION + 1] << 8));
+  ram[WR_RETURN_LOCATION] = (uint8_t)cur; ram[WR_RETURN_LOCATION + 1] = (uint8_t)(cur >> 8);       // the return location
+  ram[WR_RETURN_LOCATION_COPY] = (uint8_t)cur; ram[WR_RETURN_LOCATION_COPY + 1] = (uint8_t)(cur >> 8);
   uint16_t col = (uint16_t)((ram[0xE5] | (ram[0xE6] << 8)) + 0x10);    // ...and the return position
   if (col >= 0xC0) col -= 0xC0;
-  ram[0x0107] = (uint8_t)col; ram[0x0108] = (uint8_t)(col >> 8);
-  ram[0x04FE] = (uint8_t)col; ram[0x04FF] = (uint8_t)(col >> 8);
+  ram[WR_RETURN_TILE_X] = (uint8_t)col; ram[WR_RETURN_TILE_Y] = (uint8_t)(col >> 8);
+  ram[WR_RETURN_CELL_COPY] = (uint8_t)col; ram[WR_RETURN_CELL_COPY + 1] = (uint8_t)(col >> 8);
   uint8_t row = (uint8_t)(((ram[0xE9] | (ram[0xEA] << 8)) + 0x10) & 0x7F);
-  ram[0x0108] = row; ram[0x04FF] = row;
+  ram[WR_RETURN_TILE_Y] = row; ram[WR_RETURN_CELL_COPY + 1] = row;
   uint16_t dest = (uint16_t)((op[1] | (op[2] << 8)) & 0x01FF);
-  ram[0x0100] = (uint8_t)dest; ram[0x0101] = (uint8_t)(dest >> 8);
-  ram[0x0104] = (uint8_t)(op[2] >> 1);                                 // the arrival flags
-  ram[0x0102] = op[3];                                                 // the arrival tile
-  ram[0x0103] = op[4];
+  ram[MR_FIELD_LOCATION] = (uint8_t)dest; ram[MR_FIELD_LOCATION + 1] = (uint8_t)(dest >> 8);
+  ram[MR_FIELD_LEAD_FACING] = (uint8_t)(op[2] >> 1);                                 // the arrival flags
+  ram[MR_FIELD_LEAD_TILE_X] = op[3];                                                 // the arrival tile
+  ram[MR_FIELD_LEAD_TILE_Y] = op[4];
   static const uint8_t FACE[4] = { 0x01, 0x00, 0x03, 0x02 };           // C2/2509
-  ram[0x0109] = FACE[ram[0x0104] & 3];
+  ram[WR_RETURN_FACING] = FACE[ram[MR_FIELD_LEAD_FACING] & 3];
 }
 void CtWorldObjOp05(uint8_t* ram, const uint8_t* op) {
   CtWorldLocationStores(ram, op);
-  ram[0x027C] = 2;                                                     // C2/115E: the request
+  ram[MR_WORLD_LOOP_STATE] = 2;                                                     // C2/115E: the request
 }
 
 // Op 0x4E -- C2/181C: an indirect far call, `JSL $C21836` (`JML [$005B]`) on the three operand bytes, length 4. No
@@ -1352,8 +1355,8 @@ void CtWorldSetOp4EHook(CtWorldOp4EHook fn) { g_owWinCall = fn; }
 void owFarLzTo(uint8_t* ram, uint8_t bank, uint16_t dst, uint16_t tbl, uint16_t x) {
   if (!g_owRom || g_owRomLen < 0x60000L + tbl + x + 3) return;
   uint8_t p[3] = { owRB(0x60000L + tbl + x), owRB(0x60000L + tbl + x + 1), owRB(0x60000L + tbl + x + 2) };
-  ram[0x0300] = p[0]; ram[0x0301] = p[1]; ram[0x0302] = p[2];
-  ram[0x0303] = (uint8_t)dst; ram[0x0304] = (uint8_t)(dst >> 8); ram[0x0305] = bank;
+  ram[WR_LZ_SRC_PTR] = p[0]; ram[WR_LZ_SRC_PTR + 1] = p[1]; ram[WR_LZ_SRC_PTR + 2] = p[2];
+  ram[WR_LZ_DEST_PTR] = (uint8_t)dst; ram[WR_LZ_DEST_PTR + 1] = (uint8_t)(dst >> 8); ram[WR_LZ_DEST_PTR + 2] = bank;
   uint32_t a = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16);
   uint8_t* out = ram + (bank == 0x7F ? 0x10000 : 0) + dst;
   if (!ct_lz_decompress_bounded(g_owRom, (size_t)g_owRomLen, out, 0x10000u - dst, ct_lz_hirom_offset(a)))
@@ -1375,14 +1378,14 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     // light's windows: $7E:8A35 / $8A42, DMAP 41 over $2126 / $2128): disasm/notes/ocean_palace_aftermath.md sec. 2.1.
     case 0xC6E000:                                                 // (C6/E000-E027: the same bytes; 1F3's Magic Cave)
     case 0xC6E448:
-      ram[0x8A35] = 0xF0; ram[0x8A38] = 0xF0; ram[0x8A3B] = 0x00;  // E448-E453
+      ram[WR_HDMA_TABLE1] = 0xF0; ram[WR_HDMA_TABLE1 + 3] = 0xF0; ram[WR_HDMA_TABLE1 + 6] = 0x00;  // E448-E453
       CtWorldHdmaSet(1, 0x41, 0x26, 0x8A35); ram[0x4A] |= 0x02;    // E457-E46D
       break;
     // $C6:E072 / E568 -- the dark sky's ramp over world 1F3 after the Black Tyrano. E072 installs HDMA channel 1 as DMAP
     // 40 over $2132 COLDATA (the indirect table $7E:8A35, `$8A21 = 8B56`, `$8A23 = 8BC6`) and fills $8B56-$8E05 with the
     // ramp; E568, a call a frame, moves both pointers down eight lines. disasm/notes/ow_objvm.md, "Source notes".
     case 0xC6E072: {
-      ram[0x8A35] = 0xF0; ram[0x8A38] = 0xF0; ram[0x8A3B] = 0x00;  // E074-E082
+      ram[WR_HDMA_TABLE1] = 0xF0; ram[WR_HDMA_TABLE1 + 3] = 0xF0; ram[WR_HDMA_TABLE1 + 6] = 0x00;  // E074-E082
       CtWorldHdmaSet(1, 0x40, 0x32, 0x8A35); ram[0x4A] |= 0x02;    // E083-E099
       obPutW(ram + 0x8A21, 0x8B56); obPutW(ram + 0x8A23, 0x8BC6);  // E09D-E0A7
       memset(ram + 0x8B56, 0xFF, 0xE0);                            // E0AC-E0BC
@@ -1398,11 +1401,11 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     // `$0A = r1 & 3F`; the object's +14 = `$E5` * 8 + $08 (the ADC takes the third ASL's carry) + 40, its +18 = 60 + $0A
     // (E6B4-E6CC, 16-bit).
     case 0xC6E694: {
-      unsigned c = ram[0x1B30];
+      unsigned c = ram[WR_RNG_TABLE_CURSOR];
       unsigned r0 = owRB(0x00FE00 + c);
       c = (c + 1) & 0xFF;
       unsigned r1 = owRB(0x00FE00 + c);
-      ram[0x1B30] = (uint8_t)(c + 1);
+      ram[WR_RNG_TABLE_CURSOR] = (uint8_t)(c + 1);
       ram[0x08] = (uint8_t)(r0 & 0x7F); ram[0x09] = 0; ram[0x0A] = (uint8_t)(r1 & 0x3F); ram[0x0B] = 0;
       unsigned X = obW(ram + 0x4E), e5 = obW(ram + 0xE5);
       unsigned v = ((e5 << 3) & 0xFFFF) + (r0 & 0x7F) + ((e5 >> 13) & 1);             // ASL x3 / ADC $08
@@ -1414,9 +1417,9 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     // the object's +22, rounded (E125-E138), + 88 is +18, and +14 is a byte of the word at [$10] + (+18 - 8) * 2
     // (E145-E16F). disasm/notes/ow_objvm.md, "Source notes".
     case 0xC6E101: {
-      unsigned c = ram[0x1B30];
+      unsigned c = ram[WR_RNG_TABLE_CURSOR];
       unsigned r0 = owRB(0x00FE00 + c), r1 = owRB(0x00FE00 + ((c + 1) & 0xFF));
-      ram[0x00] = (uint8_t)r1; ram[0x1B30] = (uint8_t)(c + 2);
+      ram[0x00] = (uint8_t)r1; ram[WR_RNG_TABLE_CURSOR] = (uint8_t)(c + 2);
       unsigned X = obW(ram + 0x4E), b = ram[(X + 0x22) & 0xFFFF], p = r0 * b;
       unsigned a = (p & 0x80) ? ((p >> 8) + 1) & 0xFF : (p >> 8) & 0xFF;            // E125-E132
       if (a >= b) a = (a - 1) & 0xFF;                                                  // E133-E138
@@ -1462,7 +1465,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       break;
     }
     case 0xC6E470:
-      ram[0x8A42] = 0xF0; ram[0x8A45] = 0xF0; ram[0x8A48] = 0x00;  // E470-E47B
+      ram[WR_HDMA_TABLE2] = 0xF0; ram[WR_HDMA_TABLE2 + 3] = 0xF0; ram[WR_HDMA_TABLE2 + 6] = 0x00;  // E470-E47B
       CtWorldHdmaSet(2, 0x41, 0x28, 0x8A42); ram[0x4A] |= 0x04;    // E47F-E495
       break;
     // $C6:E498 / E4BE, a call a frame: the window's table into $8B56 / $8DF6 (channel 1) or $9176 / $9416 (channel 2) by
@@ -1508,7 +1511,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     }
     case 0xC6E595: {
       unsigned X = ram[0x4E] | (ram[0x4F] << 8);
-      ram[0x8A4F] = 0xF0; ram[0x8A52] = 0xF0; ram[0x8A55] = 0x00;  // E595-E5A3
+      ram[WR_HDMA_TABLE3] = 0xF0; ram[WR_HDMA_TABLE3 + 3] = 0xF0; ram[WR_HDMA_TABLE3 + 6] = 0x00;  // E595-E5A3
       CtWorldHdmaSet(3, 0x42, 0x0E, 0x8A4F);                       // E5A4-E5B5
       ram[0x4A] |= 0x08;                                           // E5B8 TSB $4A
       ram[(X + 0x22) & 0xFFFF] = 0; ram[(X + 0x23) & 0xFFFF] = 0;  // E5BC-E5C1
@@ -1539,7 +1542,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     case 0xC6E170: case 0xC6E1FF: {
       unsigned at = 0x91E6;
       if (tgt == 0xC6E170) {
-        ram[0x8A42] = 0xF0; ram[0x8A45] = 0xF0; ram[0x8A48] = 0x00;
+        ram[WR_HDMA_TABLE2] = 0xF0; ram[WR_HDMA_TABLE2 + 3] = 0xF0; ram[WR_HDMA_TABLE2 + 6] = 0x00;
         CtWorldHdmaSet(2, 0x40, 0x32, 0x8A42); ram[0x4A] |= 0x04;
         obPutW(ram + 0x8A25, 0x9176); obPutW(ram + 0x8A27, 0x91E6);
         memset(ram + 0x9176, 0xFF, 0x71); ram[0x9177] = 0xFF;      // (the word's high byte 00 is the MVN's first target)
@@ -1553,7 +1556,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       for (int k = 0; k < 8; k++, a--) for (int j = 0; j < 4; j++) { ram[at] = a; at = (at + 1) & 0xFFFF; }
       break;
     }
-    case 0xC6E237: ram[0x00] = (uint8_t)((ram[0x1BA9] & 0x3C) >> 2); break;
+    case 0xC6E237: ram[0x00] = (uint8_t)((ram[WR_STORY_FLAGS + 2] & 0x3C) >> 2); break;
     case 0xC6E241: case 0xC6E27E: {
       if (tgt == 0xC6E241) CtWorldHdmaSet(2, 0x40, 0x27, 0x8A42);   // E241: channel 2 = window 1's right edge
       int r = g_owWinCall ? g_owWinCall(ram, tgt) : -1;
@@ -1763,9 +1766,9 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x08: {                                  // register a sub-script ptr by area id
         uint16_t ptr = (uint16_t)(op[1] | (op[2] << 8));
         if (op[3] == 7) obPutW(ram + 0x1B41, ptr);
-        else if (op[3] == ram[0x2980]) obPutW(ram + 0x1B3B, ptr);
-        else if (op[3] == ram[0x2981]) obPutW(ram + 0x1B3D, ptr);
-        else if (op[3] == ram[0x2982]) obPutW(ram + 0x1B3F, ptr);
+        else if (op[3] == ram[BR_PARTY_CHAR_ID]) obPutW(ram + 0x1B3B, ptr);
+        else if (op[3] == ram[BR_PARTY_CHAR_ID + 1]) obPutW(ram + 0x1B3D, ptr);
+        else if (op[3] == ram[BR_PARTY_CHAR_ID + 2]) obPutW(ram + 0x1B3F, ptr);
         adv = 4; break;
       }
       case 0x09: case 0x43: {                       // spawn a VM clone child
@@ -1902,11 +1905,11 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
         { int d;
           if (obWholeStep(B + OWOBJ_XFRAC, B + OWOBJ_XPOS, &d)) {
             obScroll(ram, c, 0, 0, d); obScroll(ram, c, 1, 0, d);
-            if (!(ram[0x1BA7] & 0x10) && !(ram[0x1BAA] & 0x20) && !(ram[0x1BAF] & 0x02)) c->bg3h = (uint16_t)(c->bg3h + d);
+            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) c->bg3h = (uint16_t)(c->bg3h + d);
           }
           if (obWholeStep(B + OWOBJ_YFRAC, B + OWOBJ_YPOS, &d)) {
             obScroll(ram, c, 0, 1, d); obScroll(ram, c, 1, 1, d);
-            if (!(ram[0x1BA7] & 0x10) && !(ram[0x1BAA] & 0x20) && !(ram[0x1BAF] & 0x02)) c->bg3v = (uint16_t)(c->bg3v + d);
+            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) c->bg3v = (uint16_t)(c->bg3v + d);
           }
         }
         adv = -1; break;
@@ -1972,10 +1975,10 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // $1BEB is not written: it keeps the previous request's byte, as the field mailbox's $1E03 does
       // (the 0xE8/0xEA family in ct_vm.c).
       case 0x3B: case 0x3C:
-        ram[0x1BE8] = (op[0] == 0x3B) ? 0x18 : 0x19;  // 218C9 LDA #18 / 218D2 LDA #19 -> STA $1BE8
-        ram[0x1BE9] = op[1];                          // 218D7 LDY #0001 / LDA [$58],Y / STA $1BE9
-        ram[0x1BEA] = op[2];                          // 218DF INY / LDA [$58],Y / STA $1BEA
-        ram[0x1BED] = 0;                              // 218E5 STZ $1BED -- priority 0 (always accepted)
+        ram[WR_SOUND_REQ_CMD] = (op[0] == 0x3B) ? 0x18 : 0x19;  // 218C9 LDA #18 / 218D2 LDA #19 -> STA $1BE8
+        ram[WR_SOUND_REQ_CMD + 1] = op[1];                          // 218D7 LDY #0001 / LDA [$58],Y / STA $1BE9
+        ram[WR_SOUND_REQ_CMD + 2] = op[2];                          // 218DF INY / LDA [$58],Y / STA $1BEA
+        ram[WR_SOUND_REQ_PRIORITY] = 0;                              // 218E5 STZ $1BED -- priority 0 (always accepted)
         CtWorldSoundRequest(ram);                     // 218E8 JSR C2/2ED9
         adv = 3; break;                               // 218ED LDA #0003 / RTS
       // C2/18F1 -- play song, gated on $7F01ED (the field-song hold C2/2FAE also uses).
@@ -1988,9 +1991,9 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
         adv = 2; break;                               // 2191B LDA #0002 / RTS
       // C2/191F -- the raw command: all four mailbox bytes come from the script.
       case 0x4B:
-        ram[0x1BE8] = op[1]; ram[0x1BE9] = op[2];     // 21923-2192C
-        ram[0x1BEA] = op[3]; ram[0x1BEB] = op[4];     // 2192F-21938
-        ram[0x1BED] = 0;                              // 2193B STZ $1BED
+        ram[WR_SOUND_REQ_CMD] = op[1]; ram[WR_SOUND_REQ_CMD + 1] = op[2];     // 21923-2192C
+        ram[WR_SOUND_REQ_CMD + 2] = op[3]; ram[WR_SOUND_REQ_CMD + 3] = op[4];     // 2192F-21938
+        ram[WR_SOUND_REQ_PRIORITY] = 0;                              // 2193B STZ $1BED
         CtWorldSoundRequest(ram);                     // 2193E JSR C2/2ED9
         adv = 5; break;                               // 21943 LDA #0005 / RTS
       // C2/12E7 -- clear bits: `mem[addr] &= ~mask` (address = operand bytes 1-2, mask = byte 3), four bytes.
@@ -2083,11 +2086,11 @@ int obFade(uint8_t* ram, uint8_t* B, uint16_t cls) {
   uint8_t rate0 = obScript(ram, B[0x09], (uint16_t)(obW(B + OWOBJ_PC) + 1), rb)[0];   // `LDY #0001 / LDA [$10],Y`, $12 = +09
   { static int ft = -1; if (ft < 0) { const char* e = getenv("CT_OWFADETRACE"); ft = (e && *e) ? 1 : 0; }
     if (ft && B[2] == 0) printf("owfade-obj: cls=%04X blk=%04X pc=%02X:%04X rate=%02X $1BF6=%02X $1C=%02X $1D=%02X\n", cls,
-                                (unsigned)(B - ram), B[9], obW(B + OWOBJ_PC), rate0, ram[0x1BF6], ram[0x1C], ram[0x1D]); }
+                                (unsigned)(B - ram), B[9], obW(B + OWOBJ_PC), rate0, ram[WR_FADE_MUTEX], ram[0x1C], ram[0x1D]); }
   if (cls == 0x20A2) {                                // fade out, C2/20A2 `JMP ($20AB,X)`: 20AF / 20DF
     if (B[2] == 0) {
-      if (ram[0x1BF6] & 0x02) return 1;               // 20AF LDA $1BF6 / BIT #02 / BNE ->20D7 (SEC)
-      ram[0x1BF6] |= 0x02;                            // 20B6 LDA #02 / TSB $1BF6
+      if (ram[WR_FADE_MUTEX] & 0x02) return 1;               // 20AF LDA $1BF6 / BIT #02 / BNE ->20D7 (SEC)
+      ram[WR_FADE_MUTEX] |= 0x02;                            // 20B6 LDA #02 / TSB $1BF6
       B[2]++;                                         // 20BD INC $0002,X
       if (rate0 == 0) { ram[0x1C] = 0x80; ram[0x1D] = 0; return 1; }   // 20CF BNE / 20D1 $1C = 80 / STZ $1D / SEC
       B[OWOBJ_WAIT] = rate0; B[3] = 0;                // 20D9 STA $000A,X / 20DC STZ $0003,X -- and on into 20DF
@@ -2096,31 +2099,31 @@ int obFade(uint8_t* ram, uint8_t* B, uint16_t cls) {
     B[3] = 0;                                         // 20ED STZ $0003,X
     if (ram[0x1D] != 0 && --ram[0x1D] != 0) return 0; // 20F0 LDA $1D / BEQ / DEC $1D / BEQ / CLC
     ram[0x1C] = 0x80;                                 // 20FA LDA #80 / STA $1C
-    ram[0x1BF6] &= (uint8_t)~0x02;                    // 20FE LDA #02 / TRB $1BF6
+    ram[WR_FADE_MUTEX] &= (uint8_t)~0x02;                    // 20FE LDA #02 / TRB $1BF6
     return 1;                                         // 2103 SEC
   }
   switch (B[2]) {                                     // fade in, C2/2105 `JMP ($210E,X)`: 2116 / 2152 / 216F / 218D
     case 0:
-      if (ram[0x1BF6] != 0) break;                    // 2116 LDA $1BF6 / BNE ->218D
-      ram[0x1BF6] |= 0x01;                            // 211B LDA #01 / TSB $1BF6
+      if (ram[WR_FADE_MUTEX] != 0) break;                    // 2116 LDA $1BF6 / BNE ->218D
+      ram[WR_FADE_MUTEX] |= 0x01;                            // 211B LDA #01 / TSB $1BF6
       if (rate0 == 0) { ram[0x1C] = 0; ram[0x1D] = 0x0F; B[2] = 3; return 0; }   // 2131 BNE / 2133 STZ $1C / $1D = 0F / state 3
       B[OWOBJ_WAIT] = rate0; B[2]++;                  // 2140 STA $000A,X / INC $0002,X
       if (ram[0x1D] != 0) B[2]++;                     // 2146 LDA $1D / BEQ / INC $0002,X
       B[3] = 0; return 0;                             // 214D STZ $0003,X / CLC
     case 1:
-      if (ram[0x1BF6] & 0x02) break;                  // 2152 BIT #02 / BNE ->218D
+      if (ram[WR_FADE_MUTEX] & 0x02) break;                  // 2152 BIT #02 / BNE ->218D
       if (B[3] < B[OWOBJ_WAIT]) return 0;             // 215B CMP $000A,X / BCC ->216D
       B[2]++; B[3] = 0; ram[0x1C] = 0; ram[0x1D]++;   // 2163 INC $0002,X / STZ $0003,X / STZ $1C / INC $1D
       return 0;
     case 2:
-      if (ram[0x1BF6] & 0x02) break;                  // 216F BIT #02 / BNE ->218D
+      if (ram[WR_FADE_MUTEX] & 0x02) break;                  // 216F BIT #02 / BNE ->218D
       if (B[3] < B[OWOBJ_WAIT]) return 0;             // 217B BCC ->218B
       B[3] = 0;
       if (++ram[0x1D] != 0x0F) return 0;              // 2183 INC $1D / CMP #0F / BEQ ->218D
       break;
     default: break;                                   // state 3 = 218D
   }
-  ram[0x1BF6] &= (uint8_t)~0x01;                      // 218D LDA #01 / TRB $1BF6
+  ram[WR_FADE_MUTEX] &= (uint8_t)~0x01;                      // 218D LDA #01 / TRB $1BF6
   return 1;                                           // 2192 SEC
 }
 
@@ -2129,10 +2132,10 @@ int obFade(uint8_t* ram, uint8_t* B, uint16_t cls) {
 // [+35..+37] through WMDATA into the CGRAM shadow $7E:0920 + row * 32, and `TSB $4C #02` (the NMI uploads it, C2/01A6).
 // State 1 (1E2F): DEC $0B20 + row, SEC. disasm/notes/ow_objvm.md, "The PALETTE ROWS".
 int obPalRow(uint8_t* ram, uint8_t* B) {
-  if (B[2] != 0) { ram[0x0B20 + B[0x32]]--; return 1; }                // 1E2F, X = the row (the TDC left B = 0)
+  if (B[2] != 0) { ram[WR_PAL_ROW_OBJECTS + B[0x32]]--; return 1; }                // 1E2F, X = the row (the TDC left B = 0)
   if (B[0x34] != 0) { obAllocNative(ram, B, 0x1E38); return 1; }      // 1DDF LDX #1E38 / JSR C2/048A / SEC
   B[2]++;                                                              // 1DE8
-  ram[0x0B20 + (B[0x32] | (B[0x33] << 8))]++;                          // 1DEB LDX $0032,Y (16-bit) / INC $0B20,X
+  ram[WR_PAL_ROW_OBJECTS + (B[0x32] | (B[0x33] << 8))]++;                          // 1DEB LDX $0032,Y (16-bit) / INC $0B20,X
   uint16_t dst = (uint16_t)(0x0920 + B[0x32] * 32);
   uint8_t sb[8];
   for (int k = 0; k < 32; k++) {
@@ -2244,7 +2247,7 @@ int obRowFade(uint8_t* ram, uint8_t* B) {
     }
     default: break;
   }
-  ram[0x0B20 + B[0x07]]--;                                             // 1EB5 LDA $0007,X / TAX / DEC $0B20,X
+  ram[WR_PAL_ROW_OBJECTS + B[0x07]]--;                                             // 1EB5 LDA $0007,X / TAX / DEC $0B20,X
   return 1;
 }
 

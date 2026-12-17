@@ -1113,8 +1113,8 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "        ram[0x1BE8] = (op[0] == 0x3B) ? 0x18 : 0x19;  // 218C9 LDA #18 / 218D2 LDA #19 -> STA $1BE8",
-          "replace": "        ram[0x1BE8] = (op[0] == 0x3B) ? 0x19 : 0x18;  /* MUT: cmd $18/$19 swapped */",
+          "find": "        ram[WR_SOUND_REQ_CMD] = (op[0] == 0x3B) ? 0x18 : 0x19;  // 218C9 LDA #18 / 218D2 LDA #19 -> STA $1BE8",
+          "replace": "        ram[WR_SOUND_REQ_CMD] = (op[0] == 0x3B) ? 0x19 : 0x18;  /* MUT: cmd $18/$19 swapped */",
           "why": "C2/18C7 (op $3B) stages command $18 and C2/18D0 (op $3C) command $19 into $1BE8; swapping them posts 19 45 80 FF where the oracle's balloon SFX request is 18 45 80 FF at f365."
         }
       ]
@@ -15414,14 +15414,14 @@
         },
         {
           "file": "src/world.c",
-          "find": "  uint8_t b = ram[0x7200 + row * 48 + (col >> 1)];",
-          "replace": "  uint8_t b = ram[0x7200 + row * 96 + (col >> 1)];",
+          "find": "  uint8_t b = ram[WR_REGION_GRID + row * 48 + (col >> 1)];",
+          "replace": "  uint8_t b = ram[WR_REGION_GRID + row * 96 + (col >> 1)];",
           "why": "the region grid's row stride. 48 bytes per row is 96 cells packed two per byte; 96 would be the CELL count, which is the natural off-by-a-factor. The ROM's own `LDA #30 / STA $4203` multiplier operand is the source."
         },
         {
           "file": "src/world.c",
-          "find": "  uint8_t b = ram[0x7200 + row * 48 + (col >> 1)];",
-          "replace": "  uint8_t b = ram[0x7200 + row * 48 + col];",
+          "find": "  uint8_t b = ram[WR_REGION_GRID + row * 48 + (col >> 1)];",
+          "replace": "  uint8_t b = ram[WR_REGION_GRID + row * 48 + col];",
           "why": "drop the two-cells-per-byte packing (C2/6308 `LSR A / TAY`). Reads the right grid at twice the column stride, so half the map is unreachable and the other half is misread."
         }
       ]
@@ -15449,8 +15449,8 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "    int row = ((ram[0x0285] | (ram[0x0286] << 8)) >> 4) - 1;    // 2FF7-2FFF -- minus one; the entry",
-          "replace": "    int row = ((ram[0x0285] | (ram[0x0286] << 8)) >> 4);        // 2FF7-2FFF -- minus one; the entry",
+          "find": "    int row = ((ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8)) >> 4) - 1;    // 2FF7-2FFF -- minus one; the entry",
+          "replace": "    int row = ((ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8)) >> 4);        // 2FF7-2FFF -- minus one; the entry",
           "why": "C2/2FFE's `DEC A` -- the music object samples the region one row ABOVE the player, and the entry path C2/2F15 does NOT. This mutation SURVIVED a clean 2304/2304 twice before the seed positions were moved to EVEN columns; the report's `- 1 is graded` line asserts the discriminating count so it cannot go blind again."
         },
         {
@@ -15461,20 +15461,20 @@
         },
         {
           "file": "src/world.c",
-          "find": "    if (ram[0x1BEE] < ram[0x1BED]) return 0;      // 2EE0-2EE6: LDA $1BEE / CMP $1BED / BCC",
-          "replace": "    if (ram[0x1BEE] > ram[0x1BED]) return 0;      // 2EE0-2EE6: LDA $1BEE / CMP $1BED / BCC",
+          "find": "    if (ram[WR_SOUND_PENDING_PRIORITY] < ram[WR_SOUND_REQ_PRIORITY]) return 0;      // 2EE0-2EE6: LDA $1BEE / CMP $1BED / BCC",
+          "replace": "    if (ram[WR_SOUND_PENDING_PRIORITY] > ram[WR_SOUND_REQ_PRIORITY]) return 0;      // 2EE0-2EE6: LDA $1BEE / CMP $1BED / BCC",
           "why": "C2/2ED9's PRIORITY compare, flipped. Unreachable through the music object -- every state writes $1BED = 0 first, and this scored a clean 768/768 in phase 1 -- so phase 2 calls C2/2ED9 directly over a seeded $1BED/$1BEE cross product. That phase is the only killer."
         },
         {
           "file": "src/world.c",
-          "find": "  if (st == 0) { ram[b + 2] = 1; ram[0x00EB] = 0xFF; st = 1; }   // 2FA5-2FAC, then falls through",
-          "replace": "  if (st == 0) { ram[b + 2] = 1; ram[0x00EB] = 0xFF; return 1; } // 2FA5-2FAC, then falls through",
+          "find": "  if (st == 0) { ram[b + 2] = 1; ram[WR_MUSIC_REGION] = 0xFF; st = 1; }   // 2FA5-2FAC, then falls through",
+          "replace": "  if (st == 0) { ram[b + 2] = 1; ram[WR_MUSIC_REGION] = 0xFF; return 1; } // 2FA5-2FAC, then falls through",
           "why": "state 0 arms and then FALLS THROUGH into state 1 in the same frame (C2/2FAC has no RTS). Returning instead costs one frame of the compare on the very first frame the object runs."
         },
         {
           "file": "src/world.c",
-          "find": "    ram[0x1BE8] = 0x81; ram[0x1BE9] = 0x00;       // 3054-3064: the $81 (00,FF,FF) stop/prepare",
-          "replace": "    ram[0x1BE8] = 0x81; ram[0x1BE9] = 0x0C;       // 3054-3064: the $81 (00,FF,FF) stop/prepare",
+          "find": "    ram[WR_SOUND_REQ_CMD] = 0x81; ram[WR_SOUND_REQ_CMD + 1] = 0x00;       // 3054-3064: the $81 (00,FF,FF) stop/prepare",
+          "replace": "    ram[WR_SOUND_REQ_CMD] = 0x81; ram[WR_SOUND_REQ_CMD + 1] = 0x0C;       // 3054-3064: the $81 (00,FF,FF) stop/prepare",
           "why": "state 3's $81 parameter. $0C is the FADE state 1 sends; $00 is the stop/prepare state 3 sends. Same command byte, different parameter -- only a total compare of the mailbox catches it."
         }
       ]
@@ -15512,7 +15512,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "    ram[0x02AE] = ram[0x1BE9];                    // 3097: the shadow commits only on acceptance",
+          "find": "    ram[MR_WORLD_SONG_PLAYING] = ram[WR_SOUND_REQ_CMD + 1];                    // 3097: the shadow commits only on acceptance",
           "replace": "    ;  /* MUT: the C2/3097 shadow commit dropped */",
           "why": "C2/3076 commits the region's song into the shadow $02AE when C2/2ED9 accepts the PLAY (C2/3095 BCS / 3097 STA $02AE). Without it the PLAY line reads shadow=1E instead of 01, and the compare state C2/2FAE keeps seeing a changed region and re-fades."
         }
@@ -17811,7 +17811,7 @@
         },
         {
           "file": "src/world.c",
-          "find": "        ram[0x1BF7] = 0;                                               // 36E7 STZ $1BF7",
+          "find": "        ram[WR_PLACARD_COUNTER] = 0;                                               // 36E7 STZ $1BF7",
           "replace": "        /* MUT: no STZ $1BF7 on a step */                              // 36E7 STZ $1BF7",
           "why": "C2/36B4 `BCC ->36E7` zeroes $1BF7 only when C2/39C3 actually ISSUED the step, and that reset is what makes the placard go away while the player walks. Without it the counter never leaves $78 and the placard is never hidden, whatever the draw list does. Measured: `--monitor 7E1BF7:1 --from saves/ow_w0.state --btnscript 40:80,0:160 --diff --writer` -> C2:36EA zeroes it at f1, f9, f17, f25, f33 (the 8-frame step cadence)."
         },
@@ -21537,8 +21537,8 @@
       "mutations": [
         {
           "file": "src/field_worldloop.c",
-          "find": "        fm->menuPhase = 0; fm->menuT = 0;\n        s7[0x027C] = 1;",
-          "replace": "        fm->menuT = 0; fm->/* MUT: the overworld resume never completes */\n        s7[0x027C] = 1;",
+          "find": "        fm->menuPhase = 0; fm->menuT = 0;\n        s7[MR_WORLD_LOOP_STATE] = 1;",
+          "replace": "        fm->menuT = 0; fm->/* MUT: the overworld resume never completes */\n        s7[MR_WORLD_LOOP_STATE] = 1;",
           "why": "the exit fade never hands the frame back to the world: the run keeps drawing a full-brightness overworld but stays in menuPhase 3 forever, so the module state the line reports reads menu=3 instead of menu=0 -- which is exactly what 'the menu closed and the overworld came back' means here"
         },
         {
@@ -24131,8 +24131,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "else { if (c != 0xFF) leadInstall(B, 0xA2); ram[0x02B1] = 0xFE; }",
-          "replace": "else { ram[0x02B1] = 0xFE; }  /* MUT: no fidget */",
+          "find": "else { if (c != 0xFF) leadInstall(B, 0xA2); ram[WR_IDLE_COUNTER] = 0xFE; }",
+          "replace": "else { ram[WR_IDLE_COUNTER] = 0xFE; }  /* MUT: no fidget */",
           "why": "C2/35CB `LDA #A2 / JSR C2/1CDA` installs the fidget script C3:E1B8 (E240 tile $160 / E23B tile $10E, 8/8/8/8/24 frames, looping) exactly once; without it the lead holds the stand pose forever."
         }
       ],
@@ -26659,26 +26659,26 @@
         },
         {
           "file": "src/world.c",
-          "find": "  ram[0x0104] = (uint8_t)(op[2] >> 1);                                 // the arrival flags",
-          "replace": "  ram[0x0104] = op[2];  /* MUT */",
+          "find": "  ram[MR_FIELD_LEAD_FACING] = (uint8_t)(op[2] >> 1);                                 // the arrival flags",
+          "replace": "  ram[MR_FIELD_LEAD_FACING] = op[2];  /* MUT */",
           "why": "The same byte that carries the destination's bit 8 carries the arrival flags SHIFTED RIGHT ($52 -> $29). Unshifted, the arrival facing and bits are doubled."
         },
         {
           "file": "src/world.c",
-          "find": "  ram[0x0108] = row; ram[0x04FF] = row;",
+          "find": "  ram[WR_RETURN_TILE_Y] = row; ram[WR_RETURN_CELL_COPY + 1] = row;",
           "replace": "  /* MUT */",
           "why": "$0107/$04FE are written 16-bit and $0108/$04FF 8-bit right after, so the row OVERWRITES the column's high byte. Without the second store the return row is lost and the player comes back to the wrong overworld cell."
         },
         {
           "file": "src/world.c",
-          "find": "  ram[0x0109] = FACE[ram[0x0104] & 3];",
-          "replace": "  ram[0x0109] = (uint8_t)(ram[0x0104] & 3);  /* MUT */",
+          "find": "  ram[WR_RETURN_FACING] = FACE[ram[MR_FIELD_LEAD_FACING] & 3];",
+          "replace": "  ram[WR_RETURN_FACING] = (uint8_t)(ram[MR_FIELD_LEAD_FACING] & 3);  /* MUT */",
           "why": "C2/2509 is a PERMUTATION (01 00 03 02), not the identity: it swaps each facing with its opposite-parity partner. Using the index directly faces the arrival wrongly for three of the four values."
         },
         {
           "file": "src/world.c",
-          "find": "  ram[0x027C] = 2;                                                     // C2/115E: the request",
-          "replace": "  ram[0x027C] = 1;  /* MUT */",
+          "find": "  ram[MR_WORLD_LOOP_STATE] = 2;                                                     // C2/115E: the request",
+          "replace": "  ram[MR_WORLD_LOOP_STATE] = 1;  /* MUT */",
           "why": "C2/115E is `LDA #02 / STA $027C` and 2 is what the transition poll keys on; 1 is the free-roam value the overworld writes every frame, so the request would be indistinguishable from idle."
         }
       ]
@@ -30280,7 +30280,7 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    ram[0x1BA4] = ram[0x2981];",
+          "find": "    ram[WR_PARTY_CHAR_ID_COPY + 1] = ram[BR_PARTY_CHAR_ID + 1];",
           "replace": "    /* MUT: C2/786F does not give the second member's id */",
           "why": "the walkers' scripts read $1BA4 to pick Robo's route (`1F 22 03 07`); without it block $0E30 walks Crono's script and no port frame holds the cartridge's three walkers"
         },
@@ -31056,13 +31056,13 @@
       "mutations": [
         {
           "file": "src/world_map.c",
-          "find": "    ram[0x0213] = 0x01;\n    if (g_owRom) CtVwfRun(ram, g_owRom, g_owRomLen);                    // 569E JSL C2/5823: one glyph",
-          "replace": "    ram[0x0213] = 0x0C;   /* MUT */\n    if (g_owRom) CtVwfRun(ram, g_owRom, g_owRomLen);",
+          "find": "    ram[BR_MSG_CHAR_QUOTA] = 0x01;\n    if (g_owRom) CtVwfRun(ram, g_owRom, g_owRomLen);                    // 569E JSL C2/5823: one glyph",
+          "replace": "    ram[BR_MSG_CHAR_QUOTA] = 0x0C;   /* MUT */\n    if (g_owRom) CtVwfRun(ram, g_owRom, g_owRomLen);",
           "why": "C2/5699 `LDA #01 / STA $0213`: one glyph a frame -- the name is written over six frames and the banner shows on the seventh"
         },
         {
           "file": "src/world_map.c",
-          "find": "    obPutW(B + OWOBJ_XPOS, (uint16_t)(obW(B + OWOBJ_XPOS) - (ram[0x0234] >> 1)));",
+          "find": "    obPutW(B + OWOBJ_XPOS, (uint16_t)(obW(B + OWOBJ_XPOS) - (ram[MR_VWF_PEN_X] >> 1)));",
           "replace": "    (void)0;   /* MUT */",
           "why": "C2/575C-576D: the banner's X is the party's less half the pen, the text centred on it"
         },
@@ -43135,7 +43135,7 @@
         },
         {
           "file": "src/field_worldloop.c",
-          "find": "int owPad = fm->wd.wram && (owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1) && fm->wd.wram[0x027C] == 1;",
+          "find": "int owPad = fm->wd.wram && (owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1) && fm->wd.wram[MR_WORLD_LOOP_STATE] == 1;",
           "replace": "int owPad = 1;   /* MUT: the pad is read with no lead */",
           "why": "the held d-pad walks the invisible host mover and drags the camera off the sailing boat."
         }
@@ -45841,8 +45841,8 @@
       "mutations": [
         {
           "file": "src/world_epoch.c",
-          "find": "    if (ram[0x028F] == 2 && (ram[0x0294] & 3) == party) ram[0x027E] = 0x02;",
-          "replace": "    if (ram[0x028F] == 2 && (ram[0x0294] & 3) == party + 1) ram[0x027E] = 0x02;   /* MUT */",
+          "find": "    if (ram[WR_BOARDING_VEHICLE] == 2 && (ram[WR_EPOCH_FLAGS] & 3) == party) ram[WR_LEAD_MODULE] = 0x02;",
+          "replace": "    if (ram[WR_BOARDING_VEHICLE] == 2 && (ram[WR_EPOCH_FLAGS] & 3) == party + 1) ram[WR_LEAD_MODULE] = 0x02;   /* MUT */",
           "why": "C2/31FC compares the members aboard with the party's size: off by one, nobody ever rides"
         },
         {
@@ -45993,7 +45993,7 @@
         },
         {
           "file": "src/world_epoch.c",
-          "find": "    ram[0x0294] &= (uint8_t)~0x40;                                     // 4705 TRB $0294",
+          "find": "    ram[WR_EPOCH_FLAGS] &= (uint8_t)~0x40;                                     // 4705 TRB $0294",
           "replace": "    /* MUT: still riding */",
           "why": "C2/4705 clears bit 6: the boarding manager reads it and sends the party out"
         }
@@ -46041,8 +46041,8 @@
         },
         {
           "file": "src/world_map.c",
-          "find": "  return owRomW((ram[0x1BA6] >= 0xCC ? 0x6CA5 : 0x6C97) + 2 * (unsigned)(i & 0xFF));",
-          "replace": "  return owRomW((ram[0x1BA6] >= 0xCC ? 0x6C97 : 0x6CA5) + 2 * (unsigned)(i & 0xFF));   /* MUT */",
+          "find": "  return owRomW((ram[WR_STORYLINE] >= 0xCC ? 0x6CA5 : 0x6C97) + 2 * (unsigned)(i & 0xFF));",
+          "replace": "  return owRomW((ram[WR_STORYLINE] >= 0xCC ? 0x6C97 : 0x6CA5) + 2 * (unsigned)(i & 0xFF));   /* MUT */",
           "why": "C2/745A: from storyline CC the table names 1F6 (the frozen 12000 B.C.), before it 1F4"
         },
         {
@@ -46107,8 +46107,8 @@
       "mutations": [
         {
           "file": "src/world_dactyl.c",
-          "find": "      unsigned i = ((((unsigned)(ram[0x0104] & 3) << 1) | (unsigned)((B[0x24] - 1) & 1)) << 2);",
-          "replace": "      unsigned i = ((((unsigned)(ram[0x0104] & 3) << 1) | (unsigned)(B[0x24] & 1)) << 2);   /* MUT */",
+          "find": "      unsigned i = ((((unsigned)(ram[MR_FIELD_LEAD_FACING] & 3) << 1) | (unsigned)((B[0x24] - 1) & 1)) << 2);",
+          "replace": "      unsigned i = ((((unsigned)(ram[MR_FIELD_LEAD_FACING] & 3) << 1) | (unsigned)(B[0x24] & 1)) << 2);   /* MUT */",
           "why": "C2/5327: the slot (+24 - 1) picks the follower's side of the formation C2:543C"
         },
         {
@@ -46119,8 +46119,8 @@
         },
         {
           "file": "src/world_dactyl.c",
-          "find": "    if (B[3] < 0x30) { obIntegrate(B); obAnimTick(ram, B); return 0; }\n    B[2]++; ram[0x1BF0] = 1;",
-          "replace": "    if (B[3] < 0x28) { obIntegrate(B); obAnimTick(ram, B); return 0; }   /* MUT */\n    B[2]++; ram[0x1BF0] = 1;",
+          "find": "    if (B[3] < 0x30) { obIntegrate(B); obAnimTick(ram, B); return 0; }\n    B[2]++; ram[WR_DACTYL_ALOFT] = 1;",
+          "replace": "    if (B[3] < 0x28) { obIntegrate(B); obAnimTick(ram, B); return 0; }   /* MUT */\n    B[2]++; ram[WR_DACTYL_ALOFT] = 1;",
           "why": "C2/4D8A: the lead's Dactyl climbs 0x30 frames"
         },
         {
@@ -46370,8 +46370,8 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "  if (ram[0x0280] == 1) return owEventMember(ram, B, c, B[0x24]);     // 3B58's second row (3D9C / 3DC1 / 3DE3)",
-          "replace": "  if (ram[0x0280] == 1) return owEventMember(ram, B, c, 0);   /* MUT */",
+          "find": "  if (ram[WR_EVENT_MODE] == 1) return owEventMember(ram, B, c, B[0x24]);     // 3B58's second row (3D9C / 3DC1 / 3DE3)",
+          "replace": "  if (ram[WR_EVENT_MODE] == 1) return owEventMember(ram, B, c, 0);   /* MUT */",
           "why": "C2/3D9E: a follower takes the sub-script of its own slot ($1B3B + 2 x +24)"
         },
         {
@@ -46423,7 +46423,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "  if ((obW(B + 0x22) & 0x0404) == 0x0404) ram[0x0282] |= 0x03;",
+          "find": "  if ((obW(B + 0x22) & 0x0404) == 0x0404) ram[WR_CELL_SCAN_FLAGS] |= 0x03;",
           "replace": "  /* MUT: no scan on arrival */",
           "why": "C2/3550-3564: the lead's init asks the scanner to look at its cell -- the whirlpool's arrival is what fires the event"
         },
@@ -46435,7 +46435,7 @@
         },
         {
           "file": "src/world_map.c",
-          "find": "    if (ram[0x1B43]) {                                                 // 32B7-32C8",
+          "find": "    if (ram[WR_EVENT_SCRIPT_DONE]) {                                                 // 32B7-32C8",
           "replace": "    if (0) {   /* MUT */",
           "why": "C2/32B7: the event ends when its script sets $1B43"
         }
@@ -47271,8 +47271,8 @@
       "mutations": [
         {
           "file": "src/field_worldloop.c",
-          "find": "        fm->pendX = (fm->wd.wram[0x0102] * 256 + ((ra & 0x04) ? 0x00 : 0x80)) / 16.0;",
-          "replace": "        fm->pendX = fm->wd.wram[0x0102] * 16 + 8; /* MUT */",
+          "find": "        fm->pendX = (fm->wd.wram[MR_FIELD_LEAD_TILE_X] * 256 + ((ra & 0x04) ? 0x00 : 0x80)) / 16.0;",
+          "replace": "        fm->pendX = fm->wd.wram[MR_FIELD_LEAD_TILE_X] * 16 + 8; /* MUT */",
           "why": "the op-0x8B convention again: Crono jumps to 8008 when control opens, off Lucca"
         }
       ],
@@ -47983,14 +47983,14 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "    B[0x28] = (uint8_t)(ram[0x0104] & 3);",
+          "find": "    B[0x28] = (uint8_t)(ram[MR_FIELD_LEAD_FACING] & 3);",
           "replace": "    B[0x28] = (uint8_t)(facingInit & 3);   /* MUT: the host's facing */",
           "why": "the lead's init takes the host's wd.pfac (1): Crono faces down"
         },
         {
           "file": "src/field_worldloop.c",
-          "find": "  wr[0x0103] = (uint8_t)(fm->wd.mv.posY >> 3);",
-          "replace": "        wr[0x0103] = (uint8_t)(fm->wd.mv.posY >> 3); wr[0x0104] = (uint8_t)(fm->wd.pfac & 3);   /* MUT */",
+          "find": "  wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 3);",
+          "replace": "        wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 3); wr[MR_FIELD_LEAD_FACING] = (uint8_t)(fm->wd.pfac & 3);   /* MUT */",
           "why": "the host's per-frame $0104 overwrites the arrival byte before the lead's init reads it"
         }
       ]
@@ -54113,7 +54113,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "  ram[0x0100] = (uint8_t)dest; ram[0x0101] = (uint8_t)(dest >> 8);",
+          "find": "  ram[MR_FIELD_LOCATION] = (uint8_t)dest; ram[MR_FIELD_LOCATION + 1] = (uint8_t)(dest >> 8);",
           "replace": "  /* MUT: the entrance stores no destination */",
           "why": "A on the entrance cell reloads the world instead of entering 0B1: the location chain differs"
         }
@@ -54154,7 +54154,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "  ram[0x0100] = (uint8_t)dest; ram[0x0101] = (uint8_t)(dest >> 8);",
+          "find": "  ram[MR_FIELD_LOCATION] = (uint8_t)dest; ram[MR_FIELD_LOCATION + 1] = (uint8_t)(dest >> 8);",
           "replace": "  /* MUT: the entrance stores no destination */",
           "why": "the world's entrance stores no destination: 155b never reaches 0B1"
         }
@@ -54191,8 +54191,8 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x04) ram[0x0282] |= 0x03;",
-          "replace": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x40) ram[0x0282] |= 0x03;",
+          "find": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x04) ram[WR_CELL_SCAN_FLAGS] |= 0x03;",
+          "replace": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x40) ram[WR_CELL_SCAN_FLAGS] |= 0x03;",
           "why": "C2/375F tests bit 2 of the two map tiles above the lead: with another bit the scanner never looks at the cell, A on the Commons' and the desert's cells enters nothing and the location chains differ"
         }
       ]
@@ -56967,8 +56967,8 @@
       "mutations": [
         {
           "file": "src/world_map.c",
-          "find": "    if (cls == 0x3404 && (ram[0x027E] != 0 || ram[0x0280] != 0)) {   // (THE EVENT'S LAST FRAME IS THE WALK'S FIRST)",
-          "replace": "    if (cls == 0x3404 && (ram[0x027E] != 0 || ram[0x0280] != 0 || ram[0x0281] != 0)) {   /* MUT: the walk a frame late */",
+          "find": "    if (cls == 0x3404 && (ram[WR_LEAD_MODULE] != 0 || ram[WR_EVENT_MODE] != 0)) {   // (THE EVENT'S LAST FRAME IS THE WALK'S FIRST)",
+          "replace": "    if (cls == 0x3404 && (ram[WR_LEAD_MODULE] != 0 || ram[WR_EVENT_MODE] != 0 || ram[WR_EVENT_MODE_SEEN] != 0)) {   /* MUT: the walk a frame late */",
           "why": "C2/3449 dispatches on `$0280` and the phase; `$0281` only zeroes the phase (3419), and C2/34F8 falls into the input frame"
         }
       ]
@@ -57001,8 +57001,8 @@
       "mutations": [
         {
           "file": "src/world_map.c",
-          "find": "    if (cls == 0x3404 && (ram[0x027E] != 0 || ram[0x0280] != 0)) {   // (THE EVENT'S LAST FRAME IS THE WALK'S FIRST)",
-          "replace": "    if (cls == 0x3404 && (ram[0x027E] != 0 || ram[0x0280] != 0 || ram[0x0281] != 0)) {   /* MUT: the walk a frame late */",
+          "find": "    if (cls == 0x3404 && (ram[WR_LEAD_MODULE] != 0 || ram[WR_EVENT_MODE] != 0)) {   // (THE EVENT'S LAST FRAME IS THE WALK'S FIRST)",
+          "replace": "    if (cls == 0x3404 && (ram[WR_LEAD_MODULE] != 0 || ram[WR_EVENT_MODE] != 0 || ram[WR_EVENT_MODE_SEEN] != 0)) {   /* MUT: the walk a frame late */",
           "why": "C2/3449 dispatches on `$0280` and the phase; `$0281` only zeroes the phase (3419), and C2/34F8 falls into the input frame"
         }
       ]
