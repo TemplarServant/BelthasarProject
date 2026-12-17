@@ -387,6 +387,14 @@ def changed_files(base, head):
 
 def select(base, head, m, checks, base_checks=None):
     """(selected {name: [reasons]}, all_reason or None) for the change base..head (head None = the working tree)."""
+    effects = []
+    for status, path in changed_files(base, head):
+        effects += sorted(file_effects(path, status, base, head), key=lambda e: (e[0], str(e[1])))
+    return resolve(effects, m, checks, base_checks)
+
+
+def resolve(effects, m, checks, base_checks=None):
+    """The effects of a change -> (selected {name: [reasons]}, all_reason or None)."""
     sel = {}
 
     def add(name, why):
@@ -395,11 +403,10 @@ def select(base, head, m, checks, base_checks=None):
             sel[name].append(why)
 
     names = [c["name"] for c in checks]
-    byname = {c["name"]: c for c in checks}
     mc = m["checks"]
     code = False
-    for status, path in changed_files(base, head):
-        for kind, arg in sorted(file_effects(path, status, base, head), key=lambda e: (e[0], str(e[1]))):
+    if True:
+        for kind, arg in effects:
             if kind == ALL:
                 return {}, arg
             if kind == QUICK:
@@ -454,7 +461,144 @@ def select(base, head, m, checks, base_checks=None):
     return sel, None
 
 
+SELFTEST_C = """#include <stdint.h>
+#define K 3
+static const int tab[3] = {1, 2, 3};
+int g_table[2] = {4, 5};
+typedef struct { int a; } T;
+int f(int x);
+DEFINE_THING(foo);
+
+/* a comment */
+static int f(int x) {
+  if (x) {           // a brace in a comment {
+    return tab[x] + K;
+  }
+  return "}"[0];
+}
+
+int
+h(void)
+{
+  return f(1);
+}
+"""
+
+
+def _selftest_case(old, edit):
+    import difflib
+    new = edit(old)
+    ol, nl = old.splitlines(True), new.splitlines(True)
+    diff = "".join(difflib.unified_diff(ol, nl, "a", "b", n=0))
+    return c_effects("src/t.c", old, new, diff)
+
+
+def selftest():
+    """The scanner on every C file (each line of code in an item) and the classifier on known edits."""
+    bad = 0
+    files = []
+    for top in ("src", "snes"):
+        for dp, _d, fns in os.walk(os.path.join(ROOT, top)):
+            files += [os.path.join(dp, f) for f in fns if f.endswith(C_EXT)]
+    for f in sorted(files):
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            its, lines = items(fh.read())
+        miss = [i for i, l in enumerate(lines, 1) if l.strip() and _item_at(its, i) is None]
+        if miss:
+            bad += 1
+            print("FAIL scanner: %s:%d holds code in no item" % (os.path.relpath(f, ROOT), miss[0]))
+    print("scanner: %d C files, %d with code outside every item" % (len(files), bad))
+    cases = [
+        ("a statement in a function body", lambda s: s.replace("return f(1);", "return f(2);"),
+         {("fn", ("src/t.c", "h"))}),
+        ("a comment only", lambda s: s.replace("/* a comment */", "/* another comment */"), set()),
+        ("a brace in a comment, a string", lambda s: s.replace("// a brace in a comment {", "// }}"), set()),
+        ("a line inside a nested block", lambda s: s.replace("tab[x] + K", "tab[x] - K"),
+         {("fn", ("src/t.c", "f"))}),
+        ("a prototype", lambda s: s.replace("int f(int x);", "int f(unsigned x);"), {("anyfn", "f")}),
+        ("a macro", lambda s: s.replace("#define K 3", "#define K 4"), {("file", "src/t.c")}),
+        ("file-static data", lambda s: s.replace("{1, 2, 3}", "{1, 2, 4}"), {("file", "src/t.c")}),
+        ("global data", lambda s: s.replace("{4, 5}", "{4, 6}"), {ALL}),
+        ("a type", lambda s: s.replace("int a; } T", "int a, b; } T"), {ALL}),
+        ("a top-level macro invocation", lambda s: s.replace("DEFINE_THING(foo)", "DEFINE_THING(bar)"), {ALL}),
+        ("a new function", lambda s: s + "\nstatic int z(void) { return 0; }\n", {("fn", ("src/t.c", "z"))}),
+        ("a return type on its own line", lambda s: s.replace("int\nh(void)", "long\nh(void)"),
+         {("fn", ("src/t.c", "h"))}),
+    ]
+    for name, edit, want in cases:
+        got = {(k, a) if k != ALL else ALL for k, a in _selftest_case(SELFTEST_C, edit)}
+        ok = got == want
+        bad += not ok
+        print("%s classify: %s -> %s" % ("PASS" if ok else "FAIL", name, sorted(map(str, got)) or "nothing"))
+    print("check_select selftest: %s" % ("OK" if not bad else "%d FAILED" % bad))
+    return 1 if bad else 0
+
+
+def text_effects(path, old, new):
+    """file_effects for an edit held in memory (old -> new text of path)."""
+    import difflib
+    if path.endswith(C_EXT) and path.split("/")[0] in ("src", "snes", "tests"):
+        diff = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "a", "b", n=0))
+        eff = c_effects(path, old, new, diff)
+        if eff and path in oracle_sources():
+            eff.add(("oracle", path))
+        return eff
+    return file_effects(path, "M", None, None)
+
+
+def audit_mutations(m, checks, verbose=False):
+    """Soundness against the suite's own proofs: every declared mutation is an edit its check is known to catch (the
+    --mutate runs), so the selection for that edit must hold the check. Checks the map lacks are left out (the
+    selection takes them as unknown anyway)."""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import regress
+    n = miss = stale = allsel = 0
+    sizes = []
+    for c in checks:
+        if c["name"] not in m["checks"]:
+            continue
+        for mi, mut in enumerate(c.get("mutations") or []):
+            why, originals, resolved = regress._resolve_mutation(ROOT, mut)
+            if why:
+                stale += 1
+                continue
+            effects = []
+            for (path, find, repl), (_p, text) in zip(resolved, originals):
+                rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+                effects += sorted(text_effects(rel, text, text.replace(find, repl, 1)),
+                                  key=lambda e: (e[0], str(e[1])))
+            sel, reason = resolve(effects, m, checks)
+            n += 1
+            if reason:
+                allsel += 1
+                if verbose:
+                    print("ALL  %s [%d]: %s" % (c["name"], mi, reason))
+                continue
+            sizes.append(len(sel))
+            if c["name"] not in sel:
+                miss += 1
+                print("MISS %s [%d]: its mutation (%s) selects %d checks, not this one" % (
+                    c["name"], mi, ", ".join(sorted({os.path.relpath(p, ROOT) for p, _f, _r in resolved})), len(sel)))
+            elif verbose:
+                print("ok   %s [%d]: %d checks" % (c["name"], mi, len(sel)))
+    sizes.sort()
+    print("audit: %d mutations of mapped checks: %d selected their check, %d MISSED, %d select ALL; %d stale skipped" % (
+        n, n - miss - allsel, miss, allsel, stale))
+    if sizes:
+        print("audit: checks selected per mutation: median %d, 90th pct %d, max %d (of %d)" % (
+            sizes[len(sizes) // 2], sizes[int(len(sizes) * 0.9)], sizes[-1], len(checks)))
+    return 1 if miss else 0
+
+
 def main():
+    if sys.argv[1:] == ["--selftest"]:
+        return selftest()
+    if sys.argv[1:2] == ["--audit-mutations"]:
+        m = covmap.load_map()
+        if not m:
+            sys.exit("check_select: no coverage map (python tools/covmap.py build)")
+        with open(os.path.join(ROOT, "tools", "regress_checks.json"), encoding="utf-8") as fh:
+            return audit_mutations(m, json.load(fh)["checks"], "-v" in sys.argv)
     ap = argparse.ArgumentParser(description="the regression checks a change can reach (tools/covmap.py's map)")
     ap.add_argument("--base", help="the base revision (default: the merge-base of HEAD and origin/main)")
     ap.add_argument("--head", help="the head revision (default: the working tree)")

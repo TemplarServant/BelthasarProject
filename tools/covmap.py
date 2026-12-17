@@ -142,6 +142,41 @@ def reduce_gcov(prefix, lab_root):
     return funcs, lines
 
 
+def derive_functions(m):
+    """Each check's functions from its LINES, with check_select.py's own reader of the map's commit: gcc inlines small
+    static functions before it instruments (early inlining), so their counters are the caller's and gcov lists them as
+    never run, while their lines are counted. A function holds an executed line -> it ran. Idempotent."""
+    import check_select
+    spans = {}
+
+    def funcs_of(path):
+        if path not in spans:
+            try:
+                text = subprocess.run(["git", "show", "%s:%s" % (m["commit"], path)], cwd=ROOT, capture_output=True,
+                                      text=True, errors="replace").stdout
+            except OSError:
+                text = ""
+            spans[path] = [(a, b, n) for a, b, k, n in check_select.items(text)[0] if k == "func"] if text else []
+        return spans[path]
+
+    for e in m["checks"].values():
+        for path, rs in e["l"].items():
+            if not path.endswith((".c", ".h")):
+                continue
+            fs = set(e["f"].get(path, ()))
+            sp = funcs_of(path)
+            k = 0
+            for a, b in rs:                              # both sorted: one pass
+                for ln in range(a, b + 1):
+                    while k < len(sp) and sp[k][1] < ln:
+                        k += 1
+                    if k < len(sp) and sp[k][0] <= ln:
+                        fs.add(sp[k][2])
+            if fs:
+                e["f"][path] = sorted(fs)
+    m["fn_from_lines"] = True
+
+
 def read_lines(path):
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
@@ -273,6 +308,7 @@ def do_build(args):
             report(fut.result())
         if lane_fut:
             lane_fut.result()
+    derive_functions(m)
     save_map(m)
     print("covmap: %d checks mapped in %.0fs -> %s (commit %s%s%s)" % (
         len(m["checks"]), time.time() - t0, os.path.relpath(MAP_PATH, ROOT), commit[:10],
@@ -295,6 +331,15 @@ def do_info(_args):
     print("size: %.1f MB" % (os.path.getsize(MAP_PATH) / 1e6))
 
 
+def do_refn(_args):
+    m = load_map()
+    if not m:
+        sys.exit("covmap: no map")
+    derive_functions(m)
+    save_map(m)
+    print("covmap: functions re-derived from the lines of %d checks" % len(m["checks"]))
+
+
 def main():
     ap = argparse.ArgumentParser(description="the coverage map of the regression checks (tools/check_select.py)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -305,8 +350,9 @@ def main():
     b.add_argument("--no-build", action="store_true", help="reuse the lab's coverage build as it is")
     b.add_argument("--allow-dirty", action="store_true", help="map a tree whose tracked files differ from HEAD")
     sub.add_parser("info", help="summarise the map")
+    sub.add_parser("refn", help="re-derive each check's functions from its lines (a map made before that rule)")
     args = ap.parse_args()
-    {"build": do_build, "info": do_info}[args.cmd](args)
+    {"build": do_build, "info": do_info, "refn": do_refn}[args.cmd](args)
 
 
 if __name__ == "__main__":
