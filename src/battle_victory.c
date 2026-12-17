@@ -65,7 +65,7 @@ static uint8_t tpCC(const uint8_t* rom, int x) { return CtRomByte(rom, 0x400000L
 static void techF45F(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
   int id = s[0xB2D1];
   s[0x3B] = tpCC(rom, 0x276A + ((id << 1) & 0xFF));                // F460 ASL (8-bit) / LDA $CC276A,X
-  int t = (s[0x2830 + id] + s[0x3B]);                             // F46F LDA $2830,X / CLC / ADC $3B
+  int t = (s[BR_TECH_LEARN_COUNT + id] + s[0x3B]);                             // F46F LDA $2830,X / CLC / ADC $3B
   int cy = t > 0xFF;
   tpWs(s, 0x28, t & 0xFF); tpWs(s, 0x2A, 0x000B);                 // F475 TAX / STX $28 ; LDX #000B / STX $2A
   battleMul16(s, cy);                                             // F47D JSR C1/C90B
@@ -91,7 +91,7 @@ static void techF4DF(uint8_t* s, const uint8_t* rom) {
   s[(p + 7) & 0xFFFF] |= s[0x0A];                                 // F4EF LDA $0007,X / ORA $0A / STA
   s[0xB2B3 + tpW(s, 0xB1F4)] |= 0x08;                             // F4F9-F501
   int id = s[0xB2D1];
-  s[0xB3CE + tpW(s, 0xB3CC)] = (uint8_t)(s[0x2830 + id] + s[0x3B]);   // F504-F511
+  s[0xB3CE + tpW(s, 0xB3CC)] = (uint8_t)(s[BR_TECH_LEARN_COUNT + id] + s[0x3B]);   // F504-F511
   s[0xB3CC]++;                                                    // F514 INC $B3CC (8-bit)
   c = (s[p] + 1) & 0xFF; s[p] = (uint8_t)c;                       // F517-F51D
   if (c >= tpCC(rom, tpW(s, 0x04) + 1)) s[0x5E2F + tpW(s, 0x00)] |= 0x10;   // F520-F52F
@@ -149,7 +149,7 @@ static void techF533(uint8_t* s, const uint8_t* rom) {
   s[0x0C] = s[0xB2DE];
   do {                                                            // F53E-F557
     int c = s[0x0C] & 0x80; s[0x0C] <<= 1;
-    if (c) { s[0xB2E1 + tpW(s, 0x10)] = s[0x2830 + tpW(s, 0x12)]; s[0x10]++; }
+    if (c) { s[0xB2E1 + tpW(s, 0x10)] = s[BR_TECH_LEARN_COUNT + tpW(s, 0x12)]; s[0x10]++; }
     s[0x12]++;
   } while (s[0x12] < 7);
   s[0xB2E1 + tpW(s, 0x10)] = 0xFF;                                // F559-F55D
@@ -323,7 +323,7 @@ void battleBuildResults(CtBattleHost* h) {
       // Message 5 (FD/ADBF, `$B2B3,X` bit 3): the seat's techs, C1/F4DF's list $B3CE[seat*8 ..] -- the tech levels
       // the pass raised ($2830[id], each entry `base + the level before it`).
       int base = rr ? CtRomByte(rr, 0x400000L, (long)(0x0C276A + ((id << 1) & 0xFF))) : 0;
-      for (int t = h->mem[0x2830 + id]; t < tpv[0x2830 + id] && h->resultN < CT_BATTLE_RESULT_MAX; t++) {
+      for (int t = h->mem[BR_TECH_LEARN_COUNT + id]; t < tpv[0x2830 + id] && h->resultN < CT_BATTLE_RESULT_MAX; t++) {
         h->resultKind[h->resultN] = 5; h->resultVal[h->resultN] = (id << 8) | ((base + t) & 0xFF); h->resultN++;
       }
       // Messages 6 and 7 (FD/AE05 / AE2D): the dual techs $B305[..] and the triple $B310, under the seat C1/F533 marked
@@ -354,7 +354,7 @@ void battleBuildResults(CtBattleHost* h) {
 // until `$A4` reads 3 (the NMI's CF/E477 steps it), then `LDA #FF / STA $0900`, CF/FCCF-FCE4 and FCE9 `JSL CD/0006` ->
 // CD/03B4.
 void battleFbe5Begin(CtBattleHost* h) {
-  h->mem[0x00E5] = 0;                                             // FCB5 STZ $E5 (then the first wait)
+  h->mem[BR_GROUP_UPLOAD_REQ] = 0;                                             // FCB5 STZ $E5 (then the first wait)
   h->fbe5St = 1; h->handoffLeft = 1;                               // (handoffLeft: "in the exit", for the gates above)
 }
 // CF/FCCF-FCE4: `REP #20 / LDY #000C / TYX / LDA $CCFC1E,X / TAX / LDA $2603,X / BNE / INC $2603,X / DEY / DEY / BPL` --
@@ -374,13 +374,13 @@ void battleFbe5HpFloor(CtBattleHost* h) {
 int battleFbe5Step(CtBattleHost* h) {
   uint8_t* s = h->mem;
   switch (h->fbe5St) {
-    case 1: s[0x00E5]++; h->fbe5St = 2; return 0;                 // FCBA INC $E5 / FCBC JSR CF/FCFB
+    case 1: s[BR_GROUP_UPLOAD_REQ]++; h->fbe5St = 2; return 0;                 // FCBA INC $E5 / FCBC JSR CF/FCFB
     case 2:
-      if (s[0x00A4] != 3) { s[0x00E5] = 0; h->fbe5St = 1; return 0; }   // FCBF-FCC3 BNE ->FCB5: STZ $E5, wait
+      if (s[BR_SCHED_GROUP] != 3) { s[BR_GROUP_UPLOAD_REQ] = 0; h->fbe5St = 1; return 0; }   // FCBF-FCC3 BNE ->FCB5: STZ $E5, wait
       // FCC9's `STA $0900` sets the X-high bit of OAM entries 0-3, so the bracket or the target hand is off screen from
       // the next NMI on (the entries' latches, shipped by battleNmiHead). MEASURED on the rule's cartridge, playthrough
       // leg 157: `$0900 = FF by CF/FCCC` on f21230 (the bracket) and f8904 (the hand), gone from the picture two later.
-      s[0x00E5] = 0; s[0x0900] = 0xFF; h->brkOn = 0; h->handVis = 0; h->fbe5St = 3; return 0;   // FCC5-FCC9, FCCC JSR CF/FCFB
+      s[BR_GROUP_UPLOAD_REQ] = 0; s[0x0900] = 0xFF; h->brkOn = 0; h->handVis = 0; h->fbe5St = 3; return 0;   // FCC5-FCC9, FCCC JSR CF/FCFB
     case 3: battleFbe5HpFloor(h); h->fbe5St = 0; return 1;        // FCCF-FCE4, FCE9 JSL CD/0006
   }
   return 0;
@@ -395,14 +395,14 @@ static void battleResultLinePost(CtBattleHost* h, int line) {
   if (line < 0 || line >= h->resultN) return;
   int kind = h->resultKind[line]; unsigned val = (unsigned)h->resultVal[line];
   switch (kind) {
-    case 0: case 2: s[0x0200] = (uint8_t)val; s[0x0201] = (uint8_t)(val >> 8); s[0x0202] = 0; break;
-    case 1: s[0x0200] = (uint8_t)val; s[0x0201] = (uint8_t)(val >> 8); s[0x0202] = (uint8_t)(val >> 16); break;
+    case 0: case 2: s[BR_MSG_ARGS] = (uint8_t)val; s[0x0201] = (uint8_t)(val >> 8); s[0x0202] = 0; break;
+    case 1: s[BR_MSG_ARGS] = (uint8_t)val; s[0x0201] = (uint8_t)(val >> 8); s[0x0202] = (uint8_t)(val >> 16); break;
     case 3: g_btMsg7F[0x200] = (uint8_t)val; break;
-    case 5: s[0x0200] = (uint8_t)(val >> 8); s[0x0201] = (uint8_t)val; break;
-    case 4: case 6: case 7: s[0x0200] = (uint8_t)val; break;
+    case 5: s[BR_MSG_ARGS] = (uint8_t)(val >> 8); s[0x0201] = (uint8_t)val; break;
+    case 4: case 6: case 7: s[BR_MSG_ARGS] = (uint8_t)val; break;
     default: return;
   }
-  s[0x020D] = 0x11; s[0x020E] = 0xEF; s[0x020F] = 0xCE;          // CD/01B6-01BE
+  s[BR_MSG_TABLE_PTR] = 0x11; s[BR_MSG_TABLE_PTR + 1] = 0xEF; s[BR_MSG_TABLE_PTR + 2] = 0xCE;          // CD/01B6-01BE
   battleMsgPostTail(h, (uint8_t)kind);                           // CD/01D2 JSR CD/025E
   battleMsgVwfRun(h, 0x40);                                      // CD/01D5 JSR CD/027F
 }
@@ -449,12 +449,12 @@ void battleResultsTick(CtBattleHost* h, int aHeld) {
     return;
   }
   if (h->resultPhase < 0) { h->resultPhase = 0; h->resultPhaseT = 0;
-                            s[0xCCEC] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++; return; }   // CD/028C-0291: this frame the box is asked for
+                            s[BR_MSG_WINDOW_PRESET] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++; return; }   // CD/028C-0291: this frame the box is asked for
   // Every frame of a line from here on is a CD/3E75 wait (CD/020A; the dwell CD/01EF): `JSR CD/3E7D` then `JSL
   // C1/0012` = C1/10E3, the menu pass on `$993A`. Not on the next line's build (resultPhase 3): CD/027F's waits
   // CD/0286 / CD/0289 are `JSR CD/3E7D`, the step without the pass; a request raised there waits for CD/020D (the
   // frame after `$CCEC = 10`).
-  if (h->resultPhase != 3 && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
+  if (h->resultPhase != 3 && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[BR_GROUP_UPLOAD_REQ] = 0; battleMenuPass(h, 0, "frozen"); }
   h->resultPhaseT++;
   switch (h->resultPhase) {
     case 0:                                                                          // 16f post-open hold
@@ -466,7 +466,7 @@ void battleResultsTick(CtBattleHost* h, int aHeld) {
       int dwell = (rom && rl > (long)(ROM_MSG_DWELL_TBL + idx)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_DWELL_TBL + idx)) : 0xA0;
       if (aHeld || h->resultPhaseT >= dwell) {
         h->resultPhase = 2; h->resultPhaseT = 0;
-        s[0xCCEC] = 0; s[0xCCED] = 0; s[BR_TILEMAP_UPLOAD_REQ]++;                                    // CD/01FD-0203: the window down
+        s[BR_MSG_WINDOW_PRESET] = 0; s[BR_MSG_DWELL_ON] = 0; s[BR_TILEMAP_UPLOAD_REQ]++;                                    // CD/01FD-0203: the window down
         if (getenv("CT_BATTLE_TRACE"))
           fprintf(stderr, "results f%d line%d dwell ends (%s)\n", h->frames, h->resultLine, aHeld ? "A held" : "timeout");
       }
@@ -489,7 +489,7 @@ void battleResultsTick(CtBattleHost* h, int aHeld) {
     default:                                                                         // the next line's build
       if (h->resultPhaseT >= CT_BATTLE_RESULT_BUILD) {
         h->resultLine++; h->resultPhase = 0; h->resultPhaseT = 0; battleTrace(h, "results-advance");
-        s[0xCCEC] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++;                                              // CD/028C-0291, after CD/027F's two waits
+        s[BR_MSG_WINDOW_PRESET] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++;                                              // CD/028C-0291, after CD/027F's two waits
       }
       break;
   }
@@ -514,7 +514,7 @@ static void battleReserveRewardsF9EB(CtBattleHost* h, const uint8_t* rr, long rl
   uint8_t* s = h->mem;
   uint8_t m = s[0x29AF];                                          // F9F8-F9FB $AE79
   for (int id = 0; id < 7; id++, m = (uint8_t)(m << 1)) {         // FA51-FA5E
-    if (!(m & 0x80) || !(s[0xB1BE + id] & 0x80)) continue;        // F9FE-FA08
+    if (!(m & 0x80) || !(s[BR_CHAR_SEAT + id] & 0x80)) continue;        // F9FE-FA08
     uint32_t b = 0x2600 + (uint32_t)id * 0x50;                    // FA0A-FA1C (C1/C90B: id * $50)
     s[0x28] = (uint8_t)h->rewXp; s[0x29] = (uint8_t)(h->rewXp >> 8); s[0x2A] = 0x0F; s[0x2B] = 0;   // FA22-FA2B
     battleMul16(s, 0);                                            // FA2D
@@ -568,7 +568,7 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
         uint8_t id = s[BR_PARTY_CHAR_ID + seat];
         if (id >= 7) continue;
         int base = rr ? CtRomByte(rr, 0x400000L, (long)(0x0C276A + ((id << 1) & 0xFF))) : 0;
-        for (int t = lc0[id]; t < s[0x2830 + id] && techLearnedN[seat] < 8; t++)
+        for (int t = lc0[id]; t < s[BR_TECH_LEARN_COUNT + id] && techLearnedN[seat] < 8; t++)
           techLearned[seat][techLearnedN[seat]++] = base + t;
       } }
     battleReserveRewardsF9EB(h, rr, rl);                                       // C1/F9E6 JSR C1/F9EB
@@ -609,7 +609,7 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
         for (int seat = 0; seat < 3; seat++) { uint8_t id = s[BR_PARTY_CHAR_ID+seat]; if (id==0xFF||id>=8) continue;
           uint32_t sb = 0x5E2D + (uint32_t)seat*0x80;                              // post-apply
           fprintf(stderr, " pc%d(n=%d bits=%02X lc=%d next=%d tid=", seat,
-                  techLearnedN[seat], s[0x2837+id], s[0x2830+id], s[sb+0x2D]|(s[sb+0x2E]<<8));
+                  techLearnedN[seat], s[0x2837+id], s[BR_TECH_LEARN_COUNT+id], s[sb+0x2D]|(s[sb+0x2E]<<8));
           for (int k=0;k<techLearnedN[seat];k++) fprintf(stderr, "%s%02X", k?",":"", techLearned[seat][k]);
           int bits = s[0x2837+id], start = mr?CtRomByte(mr, 0x400000L, (long)(0x02BD40+id)):0, endr = mr?CtRomByte(mr, 0x400000L, (long)(0x02BD40+id+1)):0, first=1;
           fprintf(stderr, " list=");

@@ -102,7 +102,7 @@ void battleMoveArm(CtBattleHost* h, int slot, int mode, int tgtCmb) {
   // there, C1/99CE); `$9752,X` is not written here: the mode machine's own pass copies `$5E15` -> `$9752` (C1/3742-374A,
   // battleModeMachine3714), and until then the byte keeps the last target.
   BT_MVREQ(h, slot) = mode; (void)tgtCmb;
-  h->mem[0x5E15 + slot] = (uint8_t)tgtCmb;                          // C1/9833 / C1/9894 STA $5E15,X
+  h->mem[BR_ENEMY_TARGET_REQ + slot] = (uint8_t)tgtCmb;                          // C1/9833 / C1/9894 STA $5E15,X
 }
 
 // C1/8DA4-8E15 -- the enemy's command decoded: the turn's C1/ACF2 header (battleAiActionHeader, by the caller), then
@@ -153,7 +153,7 @@ void battleArrive(CtBattleHost* h, int atk) {
   // $9876/$A21F/$A012/$A3D1. Note: a stale actTechId would make the Cyclone's whirl and blink re-fire on an enemy
   // tech (battleWhirlRender tests actIsTech and actTechId).
   h->actTechId = 0; h->actItemId = 0;                             // == battleOpenAction's own reset
-  if (!h->actOpenWiped) { s[0xA0FD]++; CtBattlePcLadderWipe(h); }  // C1/4058-405B at the open -- unless C1/4058 ran it
+  if (!h->actOpenWiped) { s[BR_WALKERS_HELD]++; CtBattlePcLadderWipe(h); }  // C1/4058-405B at the open -- unless C1/4058 ran it
   h->actOpenWiped = 0;
   battleOpen409C(h);                                        // CC/F102 at C1/409C, before INC $A013
   battleOpenPass40A3(h);                                    // C1/40A3 JSR C1/10FA
@@ -196,7 +196,7 @@ static void battleMoveReacquire(CtBattleHost* h, int slot) {
   uint8_t* s = h->mem;
   if (!BT_ENARRIVE(h, slot)) return;                                  // C1/3774 BEQ -> RTS -- before the store: an
                                                                    //   enemy that never arrived keeps its class-6 capture
-  s[0xA5FD + slot] = 0;                                            // C1/3779 STZ $A5FD,X
+  s[BR_MOVE_ORBIT_CAPTURED + slot] = 0;                                            // C1/3779 STZ $A5FD,X
   int cmb = slot + 3, tcmb = BT_MVTARGET(h, slot);
   if (tcmb == 0xFF) tcmb = cmb;
   if (BT_LIVEX(h, tcmb) == BT_MVRECX(h, slot) &&                       // C1/3783 CMP $9831,X
@@ -262,26 +262,26 @@ static int battleTrig01F9(uint8_t* s, int a) {
 // C1/285A, X = the combatant: its box rows from the mirror -- $975A = X - $971E (clamped at 0 below 80), $9770 = X + $971E
 // (clamped at FF from 80 up), $9765 = Y - $9729 (clamped like X), $977B = Y + 8 ($2989 bit 2: Y), wrapping.
 static void battleBoxRows285A(uint8_t* s, int c) {
-  int x = s[0xA039 + c], y = s[0xA050 + c], e = s[0x971E + c], ey = s[0x9729 + c];
-  int v = (x - e) & 0xFF;  if (!(x & 0x80) && (v & 0x80)) v = 0;  s[0x975A + c] = (uint8_t)v;   // 1285A-1286B
-  v = (x + e) & 0xFF;      if ((x & 0x80) && !(v & 0x80)) v = 0xFF; s[0x9770 + c] = (uint8_t)v; // 1286E-12880
-  v = (y - ey) & 0xFF;     if (!(y & 0x80) && (v & 0x80)) v = 0;  s[0x9765 + c] = (uint8_t)v;   // 12883-12894
-  s[0x977B + c] = (uint8_t)((s[BR_BATTLE_FLAGS] & 0x04) ? y : (y + 8));                                   // 12897-128AC
+  int x = s[BR_POS_MIRROR_X + c], y = s[BR_POS_MIRROR_Y + c], e = s[0x971E + c], ey = s[0x9729 + c];
+  int v = (x - e) & 0xFF;  if (!(x & 0x80) && (v & 0x80)) v = 0;  s[BR_BOX_MIN_X + c] = (uint8_t)v;   // 1285A-1286B
+  v = (x + e) & 0xFF;      if ((x & 0x80) && !(v & 0x80)) v = 0xFF; s[BR_BOX_MAX_X + c] = (uint8_t)v; // 1286E-12880
+  v = (y - ey) & 0xFF;     if (!(y & 0x80) && (v & 0x80)) v = 0;  s[BR_BOX_MIN_Y + c] = (uint8_t)v;   // 12883-12894
+  s[BR_BOX_MAX_Y + c] = (uint8_t)((s[BR_BATTLE_FLAGS] & 0x04) ? y : (y + 8));                                   // 12897-128AC
 }
 // C1/2926, X = $80: the arena grid $7E:7BFD under the box rows, row by row ($82 = top >> 4 .. $84 = (bottom >> 4) + 1),
 // column offset $86 from 0 while $86 + $83 < $85 (= (right >> 4) + 1) -- both loops test at the end, as the ROM's do.
 // Bit 6 blocks; bit 7 blocks while $9875 is 0. Returns 1 for blocked (A = FF, BMI), the counters left as they stood.
 static int battleGrid2926(uint8_t* s) {
   int x = s[0x80] | (s[0x81] << 8);
-  s[0x82] = (uint8_t)(s[0x9765 + x] >> 4); s[0x83] = (uint8_t)(s[0x975A + x] >> 4);
-  s[0x84] = (uint8_t)((s[0x977B + x] >> 4) + 1); s[0x85] = (uint8_t)((s[0x9770 + x] >> 4) + 1);
+  s[0x82] = (uint8_t)(s[BR_BOX_MIN_Y + x] >> 4); s[0x83] = (uint8_t)(s[BR_BOX_MIN_X + x] >> 4);
+  s[0x84] = (uint8_t)((s[BR_BOX_MAX_Y + x] >> 4) + 1); s[0x85] = (uint8_t)((s[BR_BOX_MAX_X + x] >> 4) + 1);
   do {
     s[0x86] = 0;                                                    // 1294E
     do {
       int y = (((s[0x82] << 4) & 0xFF) + s[0x86] + s[0x83]) & 0xFF; // 12950-1295B (8-bit: TAY of A with B = 0)
       uint8_t t = s[0x7BFD + y];
       if (t & 0x40) return 1;                                       // 1295F-12961
-      if (!s[0x9875] && (t & 0x80)) return 1;                       // 12963-1296B
+      if (!s[BR_GRID_CLASS_RELAX] && (t & 0x80)) return 1;                       // 12963-1296B
       s[0x86]++;                                                    // 1296D
     } while (((s[0x86] + s[0x83]) & 0xFF) < s[0x85]);              // 1296F-12976
     s[0x82]++;                                                      // 12978
@@ -295,8 +295,8 @@ static int battleBody28B0(const uint8_t* s, int* hit) {
   for (int y = 0; y < 11; y++) {
     if (y == x) continue;                                           // 128B4 CPY $80
     if (!s[BR_PRESENT + y] || (s[BR_HIDDEN + y] & 0x80) || (s[0xA5CD + y] & 0x80)) continue;   // 128B8-128C5
-    int ax0 = s[0x975A + x], ax1 = s[0x9770 + x], ay0 = s[0x9765 + x], ay1 = s[0x977B + x];
-    int bx0 = s[0x975A + y], bx1 = s[0x9770 + y], by0 = s[0x9765 + y], by1 = s[0x977B + y];
+    int ax0 = s[BR_BOX_MIN_X + x], ax1 = s[BR_BOX_MAX_X + x], ay0 = s[BR_BOX_MIN_Y + x], ay1 = s[BR_BOX_MAX_Y + x];
+    int bx0 = s[BR_BOX_MIN_X + y], bx1 = s[BR_BOX_MAX_X + y], by0 = s[BR_BOX_MIN_Y + y], by1 = s[BR_BOX_MAX_Y + y];
     int xo = (ax0 >= bx0) ? (ax0 <= bx1) : (ax1 >= bx0);           // 128C7-128D4 / 128F1-128F7
     if (!xo) continue;
     int yo = (ay0 >= by0) ? (ay0 <= by1) : (ay1 >= by0);           // 128D6-128EF / 128F9-12912
@@ -320,13 +320,13 @@ static void battleMoveApproach(CtBattleHost* h, int slot) {
   uint8_t* s = h->mem;
   int x = slot, cmb = slot + 3;
   int mode = BT_MVMODE(h, slot) & 0xFF;                            // = $A2B5 (C1/3752)
-  s[0xA5FD + x] = 0;                                               // 1379C STZ $A5FD,X
+  s[BR_MOVE_ORBIT_CAPTURED + x] = 0;                                               // 1379C STZ $A5FD,X
   if (BT_MVWALKING(h, x)) s[0xDB] = (uint8_t)BT_MVANGLE(h, x);     // 1379F-137A9: the stored bearing
   else {
-    s[0xD3] = s[0x1D0F + x]; BT_MVBASEX(h, x) = s[0xD3];           // 137AB-137B0 re-base
-    s[0xD4] = s[0x1D26 + x]; BT_MVBASEY(h, x) = s[0xD4];           // 137B3-137B8
+    s[0xD3] = s[BR_FOOT_X + 3 + x]; BT_MVBASEX(h, x) = s[0xD3];           // 137AB-137B0 re-base
+    s[0xD4] = s[BR_FOOT_Y + 3 + x]; BT_MVBASEY(h, x) = s[0xD4];           // 137B3-137B8
     int y = BT_MVTARGET(h, x);                                     // 137BB-137BE (the raw byte)
-    battleAtan2Dp(s, s[0xD3], s[0xD4], s[0x1D0C + y], s[0x1D23 + y]);   // 137BF-137C9 toward the target
+    battleAtan2Dp(s, s[0xD3], s[0xD4], s[BR_FOOT_X + y], s[BR_FOOT_Y + y]);   // 137BF-137C9 toward the target
   }
   s[0xAE] = 8;                                                     // 137CC-137CE
   BT_MVANGLE(h, x) = s[0xDB];                                      // 137D0-137D4
@@ -337,33 +337,33 @@ static void battleMoveApproach(CtBattleHost* h, int slot) {
     if (ft) fprintf(stderr, "battleface f%d slot%d bearing=%02X facing=%d" CT_BATTLE_NL,
                     h->frames, slot, s[0xDB], h->mvFacing[slot]); }
   int y = BT_MVTARGET(h, x);                                       // 137F2-137F5
-  s[0xA039 + y] = s[0x1D0C + y]; s[0xA050 + y] = s[0x1D23 + y];    // 137F6-137FF the target's mirror := its feet
-  BT_MIRX(h, cmb) = s[0x1D0C + cmb]; BT_MIRY(h, cmb) = s[0x1D23 + cmb];   // 13802-13810 and self's
+  s[BR_POS_MIRROR_X + y] = s[BR_FOOT_X + y]; s[BR_POS_MIRROR_Y + y] = s[BR_FOOT_Y + y];    // 137F6-137FF the target's mirror := its feet
+  BT_MIRX(h, cmb) = s[BR_FOOT_X + cmb]; BT_MIRY(h, cmb) = s[BR_FOOT_Y + cmb];   // 13802-13810 and self's
   int arrived = 1;                                                 // 13813-13829: modes 1-3 test a distance, the rest
   if (mode >= 1 && mode <= 3) {                                    //   of the class arrive on every pass
     battlePosMetric(s, cmb, y, mode == 1 ? 0x0400 : mode == 2 ? 0x1000 : 0x0010);   // C1/2AEF / 2AFB / 2B07
     arrived = !(s[BR_RANGE_VERDICT] & 0x80);                                 // 1382C-1382F
   }
   { static int mt = -1; if (mt < 0) { const char* t = getenv("CT_BATTLE_MVTRACE"); mt = (t && *t) ? 1 : 0; }
-    if (mt) { long ddx = s[0x1D0C + cmb] - s[0x1D0C + y], ddy = s[0x1D23 + cmb] - s[0x1D23 + y];
+    if (mt) { long ddx = s[BR_FOOT_X + cmb] - s[BR_FOOT_X + y], ddy = s[BR_FOOT_Y + cmb] - s[BR_FOOT_Y + y];
               long thr = (mode == 1) ? 0x400 : (mode == 2) ? 0x1000 : (mode == 3) ? 0x10 : -1;
               fprintf(stderr, "mvapproach f%d slot%d mode%d self=(%d,%d) tgt=(%d,%d) d2=%ld thr=%ld stored=%d -> %s" CT_BATTLE_NL,
-                      h->frames, slot, mode, s[0x1D0C + cmb], s[0x1D23 + cmb], s[0x1D0C + y], s[0x1D23 + y],
+                      h->frames, slot, mode, s[BR_FOOT_X + cmb], s[BR_FOOT_Y + cmb], s[BR_FOOT_X + y], s[BR_FOOT_Y + y],
                       ddx * ddx + ddy * ddy, thr, BT_MVWALKING(h, x), arrived ? "ARRIVED" : "step"); } }
   if (arrived) {                                                   // 13831-1384F
     BT_ENARRIVE(h, x) = (BT_ENARRIVE(h, x) + 1) & 0xFF;            //   INC $9829,X (the scanner's turn gate)
     BT_MVSAVEMODE(h, x) = BT_MVREQ(h, x);                          //   $5E1D := $5E0D
-    BT_MVRECX(h, x) = s[0x1D0C + y]; BT_MVRECY(h, x) = s[0x1D23 + y];   //   $9831/$9839 := the target's foot
+    BT_MVRECX(h, x) = s[BR_FOOT_X + y]; BT_MVRECY(h, x) = s[BR_FOOT_Y + y];   //   $9831/$9839 := the target's foot
     BT_MVACTIVE(h, x) = 0;                                         //   STZ $98A7,X
   } else {
-    BT_MIRY(h, cmb) = (uint8_t)(s[0x1D26 + x] + s[0x8C]);           // 13851-13859 $A053,X
-    BT_MIRX(h, cmb) = (uint8_t)(s[0x1D0F + x] + s[0x8E]);           // 1385C-13862 $A03C,X
+    BT_MIRY(h, cmb) = (uint8_t)(s[BR_FOOT_Y + 3 + x] + s[0x8C]);           // 13851-13859 $A053,X
+    BT_MIRX(h, cmb) = (uint8_t)(s[BR_FOOT_X + 3 + x] + s[0x8E]);           // 1385C-13862 $A03C,X
     s[0x80] = (uint8_t)cmb; s[0x81] = 0;                           // 13865-13868
     battleBoxRows285A(s, cmb);                                     // 1386A JSR C1/285A on the projected position
-    s[0x9875] = (mode == 3) ? 1 : 0;                               // 1386D-13879 the grid's bit7-class gate
+    s[BR_GRID_CLASS_RELAX] = (mode == 3) ? 1 : 0;                               // 1386D-13879 the grid's bit7-class gate
     int grid = battleGrid2926(s);                                  // 1387C JSR C1/2926
     int bdy = (!grid && mode != 3) ? battleBodyHit(s) : 0;   // 13881-1388B JSR C1/28B0
-    int bx0 = s[0x975A + cmb], bx1 = s[0x9770 + cmb], by0 = s[0x9765 + cmb], by1 = s[0x977B + cmb];
+    int bx0 = s[BR_BOX_MIN_X + cmb], bx1 = s[BR_BOX_MAX_X + cmb], by0 = s[BR_BOX_MIN_Y + cmb], by1 = s[BR_BOX_MAX_Y + cmb];
     if (grid || bdy) {                                             // 1388D-138AD
       s[0xDB] = (uint8_t)((((s[0xDB] + 0x40) & 0xFF) >> 6) << 6);  //   ADC #40 / LSR x6 / ASL x6
       BT_MVANGLE(h, x) = s[0xDB];                                  //   -> $9786,X
@@ -394,14 +394,14 @@ static void battleMoveReturn(CtBattleHost* h, int slot) {
   uint8_t* s = h->mem;
   int x = slot, cmb = slot + 3;
   int mode = BT_MVMODE(h, slot) & 0xFF;                            // = $A2B5 (C1/3752)
-  s[0xA5FD + x] = 0;                                               // 13A3F STZ $A5FD,X (see class 6)
+  s[BR_MOVE_ORBIT_CAPTURED + x] = 0;                                               // 13A3F STZ $A5FD,X (see class 6)
   if (BT_MVWALKING(h, x)) {
     s[0xDB] = (uint8_t)BT_MVANGLE(h, x);                           // 13A42-13A4C: the stored bearing, JMP 3AF7
   } else {
     int y = BT_MVTARGET(h, x);                                     // 13A4F-13A52 (the raw byte)
-    s[0xD3] = s[0x1D0C + y]; s[0xD4] = s[0x1D23 + y];              // 13A53-13A5B the target
-    s[0xD5] = s[0x1D0F + x]; BT_MVBASEX(h, x) = s[0xD5];           // 13A5D-13A62 self, and the segment's base
-    s[0xD6] = s[0x1D26 + x]; BT_MVBASEY(h, x) = s[0xD6];           // 13A65-13A6A
+    s[0xD3] = s[BR_FOOT_X + y]; s[0xD4] = s[BR_FOOT_Y + y];              // 13A53-13A5B the target
+    s[0xD5] = s[BR_FOOT_X + 3 + x]; BT_MVBASEX(h, x) = s[0xD5];           // 13A5D-13A62 self, and the segment's base
+    s[0xD6] = s[BR_FOOT_Y + 3 + x]; BT_MVBASEY(h, x) = s[0xD6];           // 13A65-13A6A
     // $A2B5 is the mode being dispatched (C1/3752 is its only writer): mode 0x10 doubles the reference radius.
     s[0xAE] = (mode == 0x10) ? 0x80 : 0x40;                        // 13A6D-13A7A
     battleAtan2Dp(s, s[0xD3], s[0xD4], s[0xD5], s[0xD6]);          // 13A7C JSR C1/0222: the away bearing
@@ -411,9 +411,9 @@ static void battleMoveReturn(CtBattleHost* h, int slot) {
     s[0x80] = (uint8_t)v; BT_MVREFX(h, x) = v;                     // 13A99-13A9B $A5E4,X
     // $83: `LDA $1D26,X / SBC $82` has no SEC -- it inherits the borrow of the X compare's `TDC / SBC #00`, so when
     // selfX < refX the Y test is selfY - refY - 1.
-    int sxv = s[0x1D0F + x], c1 = sxv >= s[0x80];                  // 13AA0-13AA4
+    int sxv = s[BR_FOOT_X + 3 + x], c1 = sxv >= s[0x80];                  // 13AA0-13AA4
     s[0x81] = c1 ? 0x00 : 0xFF;                                    // 13AA6-13AA9
-    int syv = s[0x1D26 + x], c2 = (syv - s[0x82] - (c1 ? 0 : 1)) >= 0;   // 13AAB-13AAE
+    int syv = s[BR_FOOT_Y + 3 + x], c2 = (syv - s[0x82] - (c1 ? 0 : 1)) >= 0;   // 13AAB-13AAE
     s[0x83] = c2 ? 0x00 : 0xFF;                                    // 13AB0-13AB3
     int q = s[0xDB] >> 6; s[0x84] = (uint8_t)q;                    // 13AB5-13ABA JSR C1/0118
     int cross = (q == 0) ? (!s[0x81] || !s[0x83])                  // 13AC4-13ACC
@@ -436,8 +436,8 @@ static void battleMoveReturn(CtBattleHost* h, int slot) {
     if (ft) fprintf(stderr, "battleface f%d slot%d bearing=%02X facing=%d (return)\n",
                     h->frames, slot, s[0xDB], h->mvFacing[slot]); }
   if (mode != 0x10) {                                              // 13B1D-13B22 CMP #10 / BEQ -> the step
-    s[0xA050 + 0x0B] = (uint8_t)BT_MVREFY(h, x);                   // 13B24-13B30 the reference into the mirror's
-    s[0xA039 + 0x0B] = (uint8_t)BT_MVREFX(h, x);                   //   scratch slot 0B
+    s[BR_POS_MIRROR_Y + 0x0B] = (uint8_t)BT_MVREFY(h, x);                   // 13B24-13B30 the reference into the mirror's
+    s[BR_POS_MIRROR_X + 0x0B] = (uint8_t)BT_MVREFX(h, x);                   //   scratch slot 0B
     battlePosMetric(s, cmb, 0x0B, 0x0010);                         // 13B33-13B38 C1/2B13: the mirror's self (4 px)
     if (!(s[BR_RANGE_VERDICT] & 0x80)) {                                     // 13B3B-13B3E
       // The settle, C1/3B40-3B5E: INC $9829,X; $5E1D := $5E0D; $9831/$9839 := the target's foot; STZ $98A7,X. No $9791
@@ -446,20 +446,20 @@ static void battleMoveReturn(CtBattleHost* h, int slot) {
       BT_ENARRIVE(h, x) = (BT_ENARRIVE(h, x) + 1) & 0xFF;          // 13B42 INC $9829,X
       BT_MVSAVEMODE(h, x) = BT_MVREQ(h, x);                        // 13B45-13B48
       int y = BT_MVTARGET(h, x);                                   // 13B4B-13B4E
-      BT_MVRECX(h, x) = s[0x1D0C + y]; BT_MVRECY(h, x) = s[0x1D23 + y];   // 13B4F-13B58
+      BT_MVRECX(h, x) = s[BR_FOOT_X + y]; BT_MVRECY(h, x) = s[BR_FOOT_Y + y];   // 13B4F-13B58
       BT_MVACTIVE(h, x) = 0;                                       // 13B5B STZ $98A7,X
       s[0x80] = (uint8_t)cmb; s[0x81] = 0;                         // 13BBC-13BBF (X = $9C)
       return;
     }
   }
-  BT_MIRY(h, cmb) = (uint8_t)(s[0x1D26 + x] + s[0x8C]);             // 13B60-13B68 $A053,X
-  BT_MIRX(h, cmb) = (uint8_t)(s[0x1D0F + x] + s[0x8E]);             // 13B6B-13B71 $A03C,X
+  BT_MIRY(h, cmb) = (uint8_t)(s[BR_FOOT_Y + 3 + x] + s[0x8C]);             // 13B60-13B68 $A053,X
+  BT_MIRX(h, cmb) = (uint8_t)(s[BR_FOOT_X + 3 + x] + s[0x8E]);             // 13B6B-13B71 $A03C,X
   s[0x80] = (uint8_t)cmb; s[0x81] = 0;                             // 13B74-13B77
   battleBoxRows285A(s, cmb);                                       // 13B79 JSR C1/285A
-  s[0x9875] = 0;                                                   // 13B7C STZ $9875 (no bit7-class relax here)
+  s[BR_GRID_CLASS_RELAX] = 0;                                                   // 13B7C STZ $9875 (no bit7-class relax here)
   int grid = battleGrid2926(s);                                    // 13B7F JSR C1/2926 -- unconditional, mode 0x10 too
   int body = (!grid && mode != 0x03) ? battleBodyHit(s) : 0;       // 13B84-13B8E: the second probe skips mode 03
-  int bx0 = s[0x975A + cmb], bx1 = s[0x9770 + cmb], by0 = s[0x9765 + cmb], by1 = s[0x977B + cmb];
+  int bx0 = s[BR_BOX_MIN_X + cmb], bx1 = s[BR_BOX_MAX_X + cmb], by0 = s[BR_BOX_MIN_Y + cmb], by1 = s[BR_BOX_MAX_Y + cmb];
   if (grid || body) {
     s[0xDB] = (uint8_t)((((s[0xDB] + 0x40) & 0xFF) >> 6) << 6);    // 13B90-13BA3 axis-quantize (+0x40 rotates a cardinal)
     BT_MVANGLE(h, x) = s[0xDB];                                    // 13BA5-13BA7
@@ -484,14 +484,14 @@ static void battleMoveWander(CtBattleHost* h, int slot) {
   uint8_t* s = h->mem;
   int x = slot, cmb = slot + 3;
   int mode = BT_MVMODE(h, slot) & 0xFF;                            // = $A2B5 (C1/3752)
-  s[0xA5FD + x] = 0;                                               // 13BC4 STZ $A5FD,X
+  s[BR_MOVE_ORBIT_CAPTURED + x] = 0;                                               // 13BC4 STZ $A5FD,X
   if (BT_MVWALKING(h, x)) {
     s[0xDB] = (uint8_t)BT_MVANGLE(h, x);                           // 13BC7-13BCF: the stored bearing; $A5FC untouched
   } else {
     int y = BT_MVTARGET(h, x);                                     // 13BD4 LDA $9752,X / TAY (the raw byte)
-    s[0xD3] = s[0x1D0C + y]; s[0xD4] = s[0x1D23 + y];              // 13BD8-13BE0 the target
-    s[0xD5] = s[0x1D0F + x]; BT_MVBASEX(h, x) = s[0xD5];           // 13BE2-13BE7 self, and the segment's base
-    s[0xD6] = s[0x1D26 + x]; BT_MVBASEY(h, x) = s[0xD6];           // 13BEA-13BEF
+    s[0xD3] = s[BR_FOOT_X + y]; s[0xD4] = s[BR_FOOT_Y + y];              // 13BD8-13BE0 the target
+    s[0xD5] = s[BR_FOOT_X + 3 + x]; BT_MVBASEX(h, x) = s[0xD5];           // 13BE2-13BE7 self, and the segment's base
+    s[0xD6] = s[BR_FOOT_Y + 3 + x]; BT_MVBASEY(h, x) = s[0xD6];           // 13BEA-13BEF
     s[0xA5FC] = 0x20;                                              // 13BF2-13BF4
     if (mode == 0x0E) s[0xA5FC] <<= 1;                             // 13BF7-13BFE ASL $A5FC
     s[0xAE] = s[0xA5FC];                                           // 13C01-13C04
@@ -500,9 +500,9 @@ static void battleMoveWander(CtBattleHost* h, int slot) {
     s[0x82] = (uint8_t)v; BT_MVREFY(h, x) = v;                     // 13C11-13C13 $A5EC,X
     v = (battleTrig01F9(s, (s[0xDB] + 0x40) & 0xFF) + s[0xD3]) & 0xFF;   // 13C16-13C1F
     s[0x80] = (uint8_t)v; BT_MVREFX(h, x) = v;                     // 13C23-13C25 $A5E4,X
-    int sxv = s[0x1D0F + x], c1 = sxv >= s[0x80];                  // 13C2A-13C2E SEC / SBC $80
+    int sxv = s[BR_FOOT_X + 3 + x], c1 = sxv >= s[0x80];                  // 13C2A-13C2E SEC / SBC $80
     s[0x81] = c1 ? 0x00 : 0xFF;                                    // 13C30-13C33 TDC / SBC #00
-    int syv = s[0x1D26 + x], c2 = (syv - s[0x82] - (c1 ? 0 : 1)) >= 0;   // 13C35-13C38 SBC $82 (the borrow carried in)
+    int syv = s[BR_FOOT_Y + 3 + x], c2 = (syv - s[0x82] - (c1 ? 0 : 1)) >= 0;   // 13C35-13C38 SBC $82 (the borrow carried in)
     s[0x83] = c2 ? 0x00 : 0xFF;                                    // 13C3A-13C3D
     int q = s[0xDB] >> 6; s[0x84] = (uint8_t)q;                    // 13C3F-13C44 JSR C1/0118 / STA $84
     int cross = (q == 0) ? (!s[0x81] || !s[0x83])                  // 13C4E-13C56
@@ -517,23 +517,23 @@ static void battleMoveWander(CtBattleHost* h, int slot) {
   s[0x8E] = (uint8_t)battleTrig01F9(s, (s[0xDB] + 0x40) & 0xFF);   // 13C91-13C99
   h->mvFacing[slot] = ctBattleFaceTab[s[0xDB]];                    // 13C9B-13CA4 C0F700[$DB] -> $96DE,X
   BT_ENFACING(h, slot) = h->mvFacing[slot];
-  s[0xA050 + 0x0B] = (uint8_t)BT_MVREFY(h, x);                     // 13CA7-13CB3 the reference into the mirror's
-  s[0xA039 + 0x0B] = (uint8_t)BT_MVREFX(h, x);                     //   scratch slot 0B
+  s[BR_POS_MIRROR_Y + 0x0B] = (uint8_t)BT_MVREFY(h, x);                     // 13CA7-13CB3 the reference into the mirror's
+  s[BR_POS_MIRROR_X + 0x0B] = (uint8_t)BT_MVREFX(h, x);                     //   scratch slot 0B
   battlePosMetric(s, cmb, 0x0B, 0x0100);                           // 13CB6-13CBB C1/2B1F (X = the combatant, Y = 0B)
   if (!(s[BR_RANGE_VERDICT] & 0x80)) {                                       // 13CBE-13CC3: within 16 px -> JMP C1/3D40
     // ---- the orbit arm, C1/3D40
     BT_MVWALKING(h, x) = 0;                                        // 13D42 STZ $9791,X
     int y = BT_MVTARGET(h, x);                                     // 13D45-13D48
-    s[0xD3] = s[0x1D0C + y]; s[0xD4] = s[0x1D23 + y];              // 13D49-13D51
-    s[0xD5] = s[0x1D0F + x]; BT_MVBASEX(h, x) = s[0xD5];           // 13D53-13D58
-    s[0xD6] = s[0x1D26 + x]; BT_MVBASEY(h, x) = s[0xD6];           // 13D5B-13D60
+    s[0xD3] = s[BR_FOOT_X + y]; s[0xD4] = s[BR_FOOT_Y + y];              // 13D49-13D51
+    s[0xD5] = s[BR_FOOT_X + 3 + x]; BT_MVBASEX(h, x) = s[0xD5];           // 13D53-13D58
+    s[0xD6] = s[BR_FOOT_Y + 3 + x]; BT_MVBASEY(h, x) = s[0xD6];           // 13D5B-13D60
     int raw = battleAtan2Dp(s, s[0xD3], s[0xD4], s[0xD5], s[0xD6]);   // 13D63 JSR C1/0222 / PHA
     int dir = s[0xA5F4 + x];
     s[0xDB] = (uint8_t)((dir ? 0xF0 : 0x10) + s[0xDB]);            // 13D67-13D77
     s[0xAE] = s[0xA5FC];                                           // 13D79-13D7C
-    s[0xD6] = (uint8_t)(battleTrig01F9(s, s[0xDB]) + s[0x1D23 + y]);   // 13D7E-13D89
-    s[0xD5] = (uint8_t)(battleTrig01F9(s, (s[0xDB] + 0x40) & 0xFF) + s[0x1D0C + y]);   // 13D8B-13D99
-    battleAtan2Dp(s, s[0x1D0F + x], s[0x1D26 + x], s[0xD5], s[0xD6]);   // 13D9B-13DA5 ($D3/$D4 self, $D5/$D6 ref)
+    s[0xD6] = (uint8_t)(battleTrig01F9(s, s[0xDB]) + s[BR_FOOT_Y + y]);   // 13D7E-13D89
+    s[0xD5] = (uint8_t)(battleTrig01F9(s, (s[0xDB] + 0x40) & 0xFF) + s[BR_FOOT_X + y]);   // 13D8B-13D99
+    battleAtan2Dp(s, s[BR_FOOT_X + 3 + x], s[BR_FOOT_Y + 3 + x], s[0xD5], s[0xD6]);   // 13D9B-13DA5 ($D3/$D4 self, $D5/$D6 ref)
     if (((raw + 0x80) & 0xFF) == s[0xDB]) {                        // 13DA8-13DAE PLA / ADC #80 / CMP $DB
       s[0xDB]++;                                                   // 13DB0 INC $DB
       if (s[0xA5FC] == 0x20) s[0xDB]++;                            // 13DB2-13DB9
@@ -544,14 +544,14 @@ static void battleMoveWander(CtBattleHost* h, int slot) {
     s[0x8E] = (uint8_t)battleTrig01F9(s, (s[0xDB] + 0x40) & 0xFF); // 13DCB-13DD3
     h->mvFacing[slot] = ctBattleFaceTab[s[0xDB]];                  // 13DD5-13DDE
     BT_ENFACING(h, slot) = h->mvFacing[slot];
-    BT_MIRY(h, cmb) = (uint8_t)(s[0x1D26 + x] + s[0x8C]);           // 13DE1-13DE9 $A053,X
-    BT_MIRX(h, cmb) = (uint8_t)(s[0x1D0F + x] + s[0x8E]);           // 13DEC-13DF2 $A03C,X
+    BT_MIRY(h, cmb) = (uint8_t)(s[BR_FOOT_Y + 3 + x] + s[0x8C]);           // 13DE1-13DE9 $A053,X
+    BT_MIRX(h, cmb) = (uint8_t)(s[BR_FOOT_X + 3 + x] + s[0x8E]);           // 13DEC-13DF2 $A03C,X
     s[0x80] = (uint8_t)cmb; s[0x81] = 0;                           // 13DF5-13DF8
     battleBoxRows285A(s, cmb);                                     // 13DFA JSR C1/285A
-    s[0x9875] = (mode == 0x0F) ? 1 : 0;                            // 13DFD-13E09
+    s[BR_GRID_CLASS_RELAX] = (mode == 0x0F) ? 1 : 0;                            // 13DFD-13E09
     int grid = battleGrid2926(s);                                  // 13E0C JSR C1/2926
     int body = (!grid && mode != 0x0F) ? battleBodyHit(s) : 0;   // 13E11-13E1B
-    int bx0 = s[0x975A + cmb], bx1 = s[0x9770 + cmb], by0 = s[0x9765 + cmb], by1 = s[0x977B + cmb];
+    int bx0 = s[BR_BOX_MIN_X + cmb], bx1 = s[BR_BOX_MAX_X + cmb], by0 = s[BR_BOX_MIN_Y + cmb], by1 = s[BR_BOX_MAX_Y + cmb];
     if (grid || body) {                                            // 13E1D-13E24: reverse the orbit, no $98A7 write
       s[0xA5F4 + x] ^= 1;
       { char out[32]; snprintf(out, sizeof out, "flip dir=%d", s[0xA5F4 + x]);
@@ -567,14 +567,14 @@ static void battleMoveWander(CtBattleHost* h, int slot) {
   if (mode == 0x0D) {
     BT_MVACTIVE(h, x) = 0;                                         // 13CCF STZ $98A7,X
   } else {
-    BT_MIRY(h, cmb) = (uint8_t)(s[0x1D26 + x] + s[0x8C]);           // 13CD4-13CDA $A053,X
-    BT_MIRX(h, cmb) = (uint8_t)(s[0x1D0F + x] + s[0x8E]);           // 13CDD-13CE3 $A03C,X
+    BT_MIRY(h, cmb) = (uint8_t)(s[BR_FOOT_Y + 3 + x] + s[0x8C]);           // 13CD4-13CDA $A053,X
+    BT_MIRX(h, cmb) = (uint8_t)(s[BR_FOOT_X + 3 + x] + s[0x8E]);           // 13CDD-13CE3 $A03C,X
     s[0x80] = (uint8_t)cmb; s[0x81] = 0;                           // 13CE6-13CE9
     battleBoxRows285A(s, cmb);                                     // 13CEB JSR C1/285A
-    s[0x9875] = (mode == 0x0F) ? 1 : 0;                            // 13CEE-13CFA
+    s[BR_GRID_CLASS_RELAX] = (mode == 0x0F) ? 1 : 0;                            // 13CEE-13CFA
     int grid = battleGrid2926(s);                                  // 13CFD JSR C1/2926
     int body = (!grid && mode != 0x0F) ? battleBodyHit(s) : 0;   // 13D02-13D0C
-    int bx0 = s[0x975A + cmb], bx1 = s[0x9770 + cmb], by0 = s[0x9765 + cmb], by1 = s[0x977B + cmb];
+    int bx0 = s[BR_BOX_MIN_X + cmb], bx1 = s[BR_BOX_MAX_X + cmb], by0 = s[BR_BOX_MIN_Y + cmb], by1 = s[BR_BOX_MAX_Y + cmb];
     if (grid || body) {
       s[0xDB] = (uint8_t)((((s[0xDB] + 0x40) & 0xFF) >> 6) << 6);  // 13D0E-13D21 axis-quantize
       BT_MVANGLE(h, x) = s[0xDB];                                  // 13D23-13D25
@@ -600,16 +600,16 @@ static void battleMoveFormation(CtBattleHost* h, int slot) {
   uint8_t* s = h->mem;
   int x = slot, cmb = slot + 3;
   int mode = BT_MVMODE(h, slot) & 0xFF;                            // = $A2B5 (C1/3752)
-  BT_MVBASEX(h, x) = s[0x1D0F + x]; BT_MVBASEY(h, x) = s[0x1D26 + x];   // 13E35-13E3E
-  if (!s[0xA5FD + x]) {                                            // 13E41 BNE -> skip
-    s[0xA5FD + x]++;                                               // 13E46 INC $A5FD,X
-    s[0xA60D + x] = (uint8_t)(s[0x1D26 + x] + 0x10);               // 13E49-13E4F centre Y = selfY + 0x10
-    s[0xA605 + x] = s[0x1D0F + x];                                 // 13E52-13E55 centre X = selfX
-    s[0xA615 + x] = 0xC0; s[0xA61D + x] = 0;                       // 13E58-13E5D angle, direction
+  BT_MVBASEX(h, x) = s[BR_FOOT_X + 3 + x]; BT_MVBASEY(h, x) = s[BR_FOOT_Y + 3 + x];   // 13E35-13E3E
+  if (!s[BR_MOVE_ORBIT_CAPTURED + x]) {                                            // 13E41 BNE -> skip
+    s[BR_MOVE_ORBIT_CAPTURED + x]++;                                               // 13E46 INC $A5FD,X
+    s[0xA60D + x] = (uint8_t)(s[BR_FOOT_Y + 3 + x] + 0x10);               // 13E49-13E4F centre Y = selfY + 0x10
+    s[0xA605 + x] = s[BR_FOOT_X + 3 + x];                                 // 13E52-13E55 centre X = selfX
+    s[BR_MOVE_ORBIT_ANGLE + x] = 0xC0; s[0xA61D + x] = 0;                       // 13E58-13E5D angle, direction
   }
   int dir = s[0xA61D + x];
-  int ang = ((dir ? 0xF0 : 0x10) + s[0xA615 + x]) & 0xFF;          // 13E60-13E6C
-  s[0xA615 + x] = (uint8_t)ang; s[0xDB] = (uint8_t)ang;            // 13E6F-13E72 -- persistent
+  int ang = ((dir ? 0xF0 : 0x10) + s[BR_MOVE_ORBIT_ANGLE + x]) & 0xFF;          // 13E60-13E6C
+  s[BR_MOVE_ORBIT_ANGLE + x] = (uint8_t)ang; s[0xDB] = (uint8_t)ang;            // 13E6F-13E72 -- persistent
   s[0xA625] = 0x20;                                                // 13E74
   if (mode == 0x0A) s[0xA625] >>= 1;                               // 13E79-13E80 LSR $A625
   s[0xAE] = s[0xA625];                                             // 13E83-13E86
@@ -617,26 +617,26 @@ static void battleMoveFormation(CtBattleHost* h, int slot) {
   s[0xAE] = (uint8_t)(s[0xA625] + 0x20);                           // 13E95-13E9B (its X: radius + 0x20)
   s[0xD5] = (uint8_t)(battleTrig01F9(s, (s[0xDB] + 0x40) & 0xFF) + s[0xA605 + x]);   // 13E9D-13EAB
   s[0xAE] = 8;                                                     // 13EB7-13EB9
-  int b = battleAtan2Dp(s, s[0x1D0F + x], s[0x1D26 + x], s[0xD5], s[0xD6]);   // 13EAD-13EBB ($D3/$D4 self)
+  int b = battleAtan2Dp(s, s[BR_FOOT_X + 3 + x], s[BR_FOOT_Y + 3 + x], s[0xD5], s[0xD6]);   // 13EAD-13EBB ($D3/$D4 self)
   BT_MVANGLE(h, x) = b;                                            // 13EC0 STA $9786,X
   s[0x8C] = (uint8_t)battleTrig01F9(s, b);                          // 13EC3-13EC6 the step's Y
   s[0x8E] = (uint8_t)battleTrig01F9(s, (s[0xDB] + 0x40) & 0xFF);    // 13EC8-13ED0 the step's X
   h->mvFacing[slot] = ctBattleFaceTab[s[0xDB]];                    // 13ED2-13EDB C0F700[$DB] -> $96DE,X
   BT_ENFACING(h, slot) = h->mvFacing[slot];
-  BT_MIRY(h, cmb) = (uint8_t)(s[0x1D26 + x] + s[0x8C]);             // 13EDE-13EE6 $A053,X
-  BT_MIRX(h, cmb) = (uint8_t)(s[0x1D0F + x] + s[0x8E]);             // 13EE9-13EEF $A03C,X
+  BT_MIRY(h, cmb) = (uint8_t)(s[BR_FOOT_Y + 3 + x] + s[0x8C]);             // 13EDE-13EE6 $A053,X
+  BT_MIRX(h, cmb) = (uint8_t)(s[BR_FOOT_X + 3 + x] + s[0x8E]);             // 13EE9-13EEF $A03C,X
   s[0x80] = (uint8_t)cmb; s[0x81] = 0;                             // 13EF2-13EF5 INX x3 / STX $80
   battleBoxRows285A(s, cmb);                                       // 13EF7 JSR C1/285A
-  s[0x9875] = (mode == 0x0C) ? 1 : 0;                              // 13EFA-13F06
+  s[BR_GRID_CLASS_RELAX] = (mode == 0x0C) ? 1 : 0;                              // 13EFA-13F06
   int grid = battleGrid2926(s);                                    // 13F09 JSR C1/2926
   int body = (!grid && mode != 0x0C) ? battleBodyHit(s) : 0;   // 13F0E-13F18 (C1/28B0 skipped for 0C)
-  int bx0 = s[0x975A + cmb], bx1 = s[0x9770 + cmb], by0 = s[0x9765 + cmb], by1 = s[0x977B + cmb];
+  int bx0 = s[BR_BOX_MIN_X + cmb], bx1 = s[BR_BOX_MAX_X + cmb], by0 = s[BR_BOX_MIN_Y + cmb], by1 = s[BR_BOX_MAX_Y + cmb];
   if (grid || body) {
     s[0x82] = (mode == 0x0A) ? 0x30 : 0x58;                        // 13F1A-13F27
-    s[0xA615 + x] = (uint8_t)(dir ? s[0xA615 + x] + s[0x82]        // 13F38 ADC (dir set)
-                                  : s[0xA615 + x] - s[0x82]);      // 13F30 SBC (dir clear)
+    s[BR_MOVE_ORBIT_ANGLE + x] = (uint8_t)(dir ? s[BR_MOVE_ORBIT_ANGLE + x] + s[0x82]        // 13F38 ADC (dir set)
+                                  : s[BR_MOVE_ORBIT_ANGLE + x] - s[0x82]);      // 13F30 SBC (dir clear)
     s[0xA61D + x] ^= 1;                                            // 13F41-13F46 EOR #01, BRA 13F52 (no $98A7 write)
-    { char out[40]; snprintf(out, sizeof out, "rewind angle=%02X dir=%d", s[0xA615 + x], s[0xA61D + x]);
+    { char out[40]; snprintf(out, sizeof out, "rewind angle=%02X dir=%d", s[BR_MOVE_ORBIT_ANGLE + x], s[0xA61D + x]);
       battleMvBlockTrace(h, slot, "formation", mode, BT_MIRX(h, cmb), BT_MIRY(h, cmb), bx0, bx1, by0, by1, grid, body, out); }
   } else {
     battleMvBlockTrace(h, slot, "formation", mode, BT_MIRX(h, cmb), BT_MIRY(h, cmb), bx0, bx1, by0, by1, 0, 0, "clear");
@@ -671,9 +671,9 @@ static int battleMoveChargeStep(CtBattleHost* h, int slot, int ang, int* pxOut, 
   int bx0, bx1, by0, by1;
   h->mem[0x80] = (uint8_t)cmb; h->mem[0x81] = 0;                   // INX x3 / STX $80
   battleBoxRows285A(h->mem, cmb);                                  // JSR C1/285A
-  bx0 = h->mem[0x975A + cmb]; bx1 = h->mem[0x9770 + cmb]; by0 = h->mem[0x9765 + cmb]; by1 = h->mem[0x977B + cmb];
+  bx0 = h->mem[BR_BOX_MIN_X + cmb]; bx1 = h->mem[BR_BOX_MAX_X + cmb]; by0 = h->mem[BR_BOX_MIN_Y + cmb]; by1 = h->mem[BR_BOX_MAX_Y + cmb];
   (void)bx0; (void)bx1; (void)by0; (void)by1;
-  h->mem[0x9875] = 0;                                              // STZ $9875 -- unconditional in all three
+  h->mem[BR_GRID_CLASS_RELAX] = 0;                                              // STZ $9875 -- unconditional in all three
   int grid = battleGrid2926(h->mem);                               // JSR C1/2926 / BMI -> stop
   int body = grid ? 0 : battleBodyBlocked(h, cmb, px, py);         // JSR C1/28B0
   if (pxOut) *pxOut = px;
@@ -694,7 +694,7 @@ static void battleMoveChargeStop(CtBattleHost* h, int slot, int tcmb) {
 static void battleMoveCharge(CtBattleHost* h, int slot) {
   int cmb = slot + 3, tcmb = BT_MVTARGET(h, slot);
   if (tcmb == 0xFF) tcmb = cmb;
-  h->mem[0xA5FD + slot] = 0;                                       // 38C1 STZ $A5FD,X
+  h->mem[BR_MOVE_ORBIT_CAPTURED + slot] = 0;                                       // 38C1 STZ $A5FD,X
   BT_MVBASEX(h, slot) = BT_LIVEX(h, cmb);                              // 38C4 $98AF,X := $1D0F,X (and $D3)
   BT_MVBASEY(h, slot) = BT_LIVEY(h, cmb);                              // 38CC $98B7,X := $1D26,X (and $D4)
   int ang = battleAtan2(BT_LIVEX(h, cmb), BT_LIVEY(h, cmb),          // 38E6 JSR C1/0222, $D5/$D6 = the target
@@ -710,7 +710,7 @@ static void battleMoveAxisCharge(CtBattleHost* h, int slot) {
   int cmb = slot + 3, tcmb = BT_MVTARGET(h, slot);
   if (tcmb == 0xFF) tcmb = cmb;
   int mode = BT_MVMODE(h, slot) & 0xFF;                               // $A2B5, the mode being dispatched
-  h->mem[0xA5FD + slot] = 0;                                       // 395B STZ $A5FD,X
+  h->mem[BR_MOVE_ORBIT_CAPTURED + slot] = 0;                                       // 395B STZ $A5FD,X
   BT_MVBASEX(h, slot) = BT_LIVEX(h, cmb);                              // 395E $98AF,X (no $D3: no atan2 here)
   BT_MVBASEY(h, slot) = BT_LIVEY(h, cmb);                              // 3964 $98B7,X
   int ang;
@@ -779,14 +779,14 @@ int CtBattleMoveClassProbe(uint8_t* mem, int slot) {
   memset(h, 0, sizeof *h);
   h->mem = mem;
   for (int c = 0; c < 11; c++) {
-    BT_LIVEX(h, c)  = mem[0x1D0C + c]; BT_LIVEY(h, c)  = mem[0x1D23 + c];
-    BT_MIRX(h, c)   = mem[0xA039 + c]; BT_MIRY(h, c)   = mem[0xA050 + c];
+    BT_LIVEX(h, c)  = mem[BR_FOOT_X + c]; BT_LIVEY(h, c)  = mem[BR_FOOT_Y + c];
+    BT_MIRX(h, c)   = mem[BR_POS_MIRROR_X + c]; BT_MIRY(h, c)   = mem[BR_POS_MIRROR_Y + c];
     BT_MVEXTENT(h, c) = mem[0x971E + c]; BT_MVEXTENTY(h, c) = mem[0x9729 + c];
   }
   for (int k = 0; k < 8; k++) {
     int t = mem[0x9752 + k];
     BT_MVTARGET(h, k)   = (t == 0xFF) ? -1 : t;
-    BT_MVREQ(h, k)      = mem[0x5E0D + k];  BT_MVSAVEMODE(h, k) = mem[0x5E1D + k];
+    BT_MVREQ(h, k)      = mem[BR_ENEMY_MOVE_REQ + k];  BT_MVSAVEMODE(h, k) = mem[0x5E1D + k];
     BT_ENARRIVE(h, k)   = mem[0x9829 + k];  BT_MVACTIVE(h, k)   = mem[0x98A7 + k];
     BT_MVANGLE(h, k)    = mem[0x9786 + k];  h->mvFacing[k]   = mem[0x96DE + k];
     BT_ENFACING(h, k)   = mem[0x96DE + k];
@@ -810,7 +810,7 @@ int CtBattleMoveClassProbe(uint8_t* mem, int slot) {
   mem[0x98A7 + slot] = (uint8_t)BT_MVACTIVE(h, slot);  mem[0x9829 + slot] = (uint8_t)BT_ENARRIVE(h, slot);
   mem[0x5E1D + slot] = (uint8_t)BT_MVSAVEMODE(h, slot);
   mem[0x9831 + slot] = (uint8_t)BT_MVRECX(h, slot);    mem[0x9839 + slot] = (uint8_t)BT_MVRECY(h, slot);
-  mem[0xA039 + cmb]  = (uint8_t)BT_MIRX(h, cmb);     mem[0xA050 + cmb]  = (uint8_t)BT_MIRY(h, cmb);
+  mem[BR_POS_MIRROR_X + cmb]  = (uint8_t)BT_MIRX(h, cmb);     mem[BR_POS_MIRROR_Y + cmb]  = (uint8_t)BT_MIRY(h, cmb);
   return cls;
 }
 
@@ -832,8 +832,8 @@ static void battleModeMachine3714(CtBattleHost* h, int holdCmb);   // C1/3714 (b
 static int battleNmiFootMarked(const CtBattleHost* h, int c) {
   return c >= 0 && c < 11 && gOamPreOwner == h && gOamPreF == h->frames && (gOamPosScript & (1 << c));
 }
-int battleNmiFootX(const CtBattleHost* h, int c) { return battleNmiFootMarked(h, c) ? gOamPreX[c] : h->mem[0x1D0C + c]; }
-int battleNmiFootY(const CtBattleHost* h, int c) { return battleNmiFootMarked(h, c) ? gOamPreY[c] : h->mem[0x1D23 + c]; }
+int battleNmiFootX(const CtBattleHost* h, int c) { return battleNmiFootMarked(h, c) ? gOamPreX[c] : h->mem[BR_FOOT_X + c]; }
+int battleNmiFootY(const CtBattleHost* h, int c) { return battleNmiFootMarked(h, c) ? gOamPreY[c] : h->mem[BR_FOOT_Y + c]; }
 // MEASURED on the rule's cartridge (PEEK_WRITEWATCH, playthrough leg 63, Zombor's master 3 and part 9): on f24497 `$1D15 =
 // B8 by CF/F9E9`, `$1D2C = 68 by CF/F9F3` and THEN `$1D0F = C8 by C1/5634`, `$1D26 = 90 by C1/5639`; the part takes C8 / 70
 // on f24498's link. A part the script wrote itself after the link keeps the script's foot in WRAM; the link's is what
@@ -851,7 +851,7 @@ void battleLinkParts(CtBattleHost* h) {
 }
 void battleMoveStepper(CtBattleHost* h) {
   uint8_t* s = h->mem;
-  if (s[BR_ACTION_ACTIVE] || s[0xA0FD]) return;                              // FEFAF-FEFB9
+  if (s[BR_ACTION_ACTIVE] || s[BR_WALKERS_HELD]) return;                              // FEFAF-FEFB9
   // The head the death scan returns into (battleDeathScanNext, the frame of the last corpse's `$96F5` clear) is main-loop
   // work: its `STZ $A0FD` lands after this frame's NMI, which still read $A0FD set. The walkers step from the next NMI
   // (leg 25: the cartridge's first step one frame after the clear, and C1/3714's handler reading that step's old mirror).
@@ -917,7 +917,7 @@ static void battleModeMachine3714(CtBattleHost* h, int holdCmb) {   // holdCmb: 
     if (--BT_MVMODECAD(h, x) != 0) continue;                        // 13724-13727 DEC $9897,X / BNE
     BT_MVMODECAD(h, x) = BT_MVMODERELOAD(h, x);                     // 13729-1372C
     if (!s[0x96F8 + x]) continue;                                   // 1373D-13740
-    if (s[0x5E15 + x] != BT_MVTARGET(h, x)) BT_MVTARGET(h, x) = s[0x5E15 + x];   // 13742-1374A
+    if (s[BR_ENEMY_TARGET_REQ + x] != BT_MVTARGET(h, x)) BT_MVTARGET(h, x) = s[BR_ENEMY_TARGET_REQ + x];   // 13742-1374A
     int mode = BT_MVMODE(h, x);
     if (mode & 0x80) continue;                                      // 1374D-13750 BMI
     if (x + 3 == holdCmb) {                                         // (the port's think: see battleMoveTick)
@@ -1003,7 +1003,7 @@ int battlePcAimFacing(const uint8_t* mem, int sx, int sy, const int* liveX, cons
 // candidate $9873 is left as it was. Those bytes outlive the call: an enemy's resolver 17 (C1/A709) reads $9873.
 int battlePcScanFace(CtBattleHost* h, int seat, const int* lx, const int* ly) {
   uint8_t* s = h->mem;
-  s[0x986E] = 0x02; s[0x986F] = (uint8_t)seat;                     // C1/350F-3519 / C1/2F54-2F5B
+  s[BR_POS_SUBMODE] = 0x02; s[BR_POS_SELF] = (uint8_t)seat;                     // C1/350F-3519 / C1/2F54-2F5B
   battleAiPosScan(h, seat, 2);                                     // C1/351C / C1/2F5E LDA #05 / JSR C1/0045
   int t = s[0x9873];
   if (t > 10) t = seat;                                            // bounds guard only: every writer of $9873 (C1/2986's

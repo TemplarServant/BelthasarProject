@@ -237,7 +237,7 @@ static int battleAnimParse(CtBattleHost* h, int sel, int isTech) {
   // C1:4566, the tail C1:458F): the normal dispatch ($A0B3 == 0) uses word 1 alone, and word 2's pointers follow word
   // 1's. This walk runs ahead of C1/4099; the loader will see `$A0B3 = $AE94 & 40` (battleOpen409C).
   // battle_span_emergence.md sec. 1.3 and "Source notes".
-  int a0b3 = h->mem[0xAE94] & 0x40;
+  int a0b3 = h->mem[BR_ACTION_HDR_FLAGS] & 0x40;
   int useMask = (a0b3 == 0) ? m1 : m2;                  // the dispatched track mask (word 1 in the normal path)
   int pc1 = 0; for (int b = 0; b < 16; b++) if (m1 & (1 << b)) pc1++;   // word-1 popcount (word-2 ptrs follow it)
   int ntracks = 0; for (int b = 0; b < 16; b++) if (useMask & (1 << b)) ntracks++;
@@ -315,8 +315,8 @@ static int battleTargetWalkable(CtBattleHost* h, int atk, int tgt) {
   const uint8_t* s = h->mem;
   uint8_t g[256];
   battleGridF110(s, g);
-  int self = (s[0x1D23 + atk] & 0xF0) | (s[0x1D0C + atk] >> 4);     // C1/4A79-4A89
-  int goal = (s[0x1D23 + tgt] & 0xF0) | (s[0x1D0C + tgt] >> 4);     // C1/4A97-4AA4
+  int self = (s[BR_FOOT_Y + atk] & 0xF0) | (s[BR_FOOT_X + atk] >> 4);     // C1/4A79-4A89
+  int goal = (s[BR_FOOT_Y + tgt] & 0xF0) | (s[BR_FOOT_X + tgt] >> 4);     // C1/4A97-4AA4
   if (goal == self) goal = (goal - 0x10) & 0xFF;                    // C1/4AA5-4AAD
   g[self] = 0x20; g[goal] = 0xFF;
   static const int NB[4] = { 0xF0, 0x10, 0xFF, 0x01 };             // C1/4ACA / 4AEA / 4B0A / 4B2A
@@ -416,7 +416,7 @@ int battleActionSpan(CtBattleHost* h, int atk, int isTech) {
       int tgt0 = h->actTarget;
       // C1/4A04-4A24: `$986F` = the actor ($AE91), `$9870` = the primary target ($A017), `$D3-$D6` = their live feet
       // ($1D0C / $1D23).
-      s[0x986F] = (uint8_t)atk; s[0x9870] = (uint8_t)tgt0;
+      s[BR_POS_SELF] = (uint8_t)atk; s[BR_POS_OTHER] = (uint8_t)tgt0;
       int d3 = BT_LIVEX(h, atk), d4 = BT_LIVEY(h, atk), d5 = BT_LIVEX(h, tgt0), d6 = BT_LIVEY(h, tgt0);
       // C1/4A26 `JSR C1/2AE3`: `$9893` = 0640 (40 px, squared; A9 40 / A9 06), then C1/2B49's metric -- over the two's
       // MIRRORS $A039 / $A050 as they stand (C1/49FF refreshes neither), the sum in sixteen bits -- and `$9872` = FF beyond

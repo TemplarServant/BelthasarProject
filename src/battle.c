@@ -215,7 +215,7 @@ void CtBattleStatusScanEx(const uint8_t* mem, int cmb, int* poseCls, int* iconSt
         break;                                              // first match wins
       }
     }
-    if (!hit && (mem[0x5E2F + (uint32_t)cmb * 0x80u] & 0x01) && !mem[0xA09B + cmb]) {   // C1/302C-303A
+    if (!hit && (mem[0x5E2F + (uint32_t)cmb * 0x80u] & 0x01) && !mem[BR_EQUIP_STOLEN + cmb]) {   // C1/302C-303A
       cls = 0x12; icon = -1; low = 1;                       // C1/303C-3054 ($A441 := 80: no icon)
     }
   }
@@ -239,15 +239,15 @@ void CtBattleStatusScan(const uint8_t* mem, int cmb, int* poseCls, int* iconStat
 // a frame, so an icon armed this frame is first drawn the next).
 int CtBattleStatusIconLive(const uint8_t* mem, int cmb, int* dx, int* dy, int* tile, int* pal) {
   if (!gRom || !mem || cmb < 0 || cmb > 10) return 0;
-  if (!mem[0xA48E + cmb]) return 0;
-  int cur = mem[0xA4DB + cmb];
+  if (!mem[BR_STATUS_ICON_ARMED + cmb]) return 0;
+  int cur = mem[BR_STATUS_ICON_FRAME + cmb];
   if (cur > 3) return 0;
   uint32_t r = ROM_STATUS_ICON_TBL + (uint32_t)mem[0xA4D0 + cmb] + (uint32_t)cur * 4u;
   if ((long)(r + 4) > gRomLen) return 0;
   if (dx)   *dx   = (int)(int8_t)CtRomByte(gRom, 0x400000L, (long)(r));
   if (dy)   *dy   = (int)(int8_t)CtRomByte(gRom, 0x400000L, (long)(r + 1));
   if (tile) *tile = 0x100 | CtRomByte(gRom, 0x400000L, (long)(r + 2));
-  if (pal)  *pal  = ((CtRomByte(gRom, 0x400000L, (long)(r + 3)) | mem[0xA5E3]) >> 1) & 7;      // FEE88 ORA $A5E3 (0x30: priority bits only)
+  if (pal)  *pal  = ((CtRomByte(gRom, 0x400000L, (long)(r + 3)) | mem[BR_OBJ_PRIORITY_BASE]) >> 1) & 7;      // FEE88 ORA $A5E3 (0x30: priority bits only)
   return 1;
 }
 // The icon's 4bpp tile data, mirroring CtBattlePcSheetTile's shape; vramTile is the full 0x1xx name. The ground shadow
@@ -760,11 +760,11 @@ void battleUiBlipDispatch(CtBattleHost* h, int aE, int bE, int upE, int dnE, int
     // The ready-PC switch is silent with a single enqueued PC: C1/11E1 / C1/1218 `LDA $A6DE / DEC A /
     // BEQ ->skip` skip only the JSR; the $A6DD head still cycles.
     else if (lE || rE) {
-      site = (s[0xA6DE] > 1) ? (lE ? "11E7" : "121E") : 0;
+      site = (s[BR_READY_QUEUE_COUNT] > 1) ? (lE ? "11E7" : "121E") : 0;
       // The gate's decision is traced, so a check can see the silent case (regress.py matches substrings).
       if (getenv("CT_BATTLE_TRACE"))
         fprintf(stderr, "battlesfx f%d ready-switch A6DE=%d blip=%d pass=%s (C1/11E1)\n",
-                h->frames, s[0xA6DE], site ? 1 : 0, pass);
+                h->frames, s[BR_READY_QUEUE_COUNT], site ? 1 : 0, pass);
     }
   }
   if (site) battleUiBlip(h, site, pass);
@@ -813,7 +813,7 @@ static void stageAll(CtBattleHost* h) {
   if (s[BR_BATTLE_FLAGS] & 0x20 && gRom && gRomLen >= 0x3DBA4AL) {
     s[0xAF1D] = 0; s[0xAEC5] = 3;                                         // FD/B33F-B344
     CtRomCopy(s + 0x2600, gRom, gRomLen, 0x0C0000, 0x230);                           // FD/B347-B354
-    for (int x = 0; x < 0x200; x++) s[0x2400 + x] = (uint8_t)x;           // FD/B356-B360
+    for (int x = 0; x < 0x200; x++) s[BR_INVENTORY_ID + x] = (uint8_t)x;           // FD/B356-B360
     int ti = s[0x29AC] * 2;                                               // FD/B2EC-B2F3
     long src = 0x3D0000L | (CtRomByte(gRom, 0x400000L, (long)(0x3DB99C + ti)) | (CtRomByte(gRom, 0x400000L, (long)(0x3DB99C + ti + 1)) << 8));
     for (int y = 0; y < 0x280 && src + 8 <= gRomLen; y += 0x50, src += 8) {
@@ -840,7 +840,7 @@ static void stageAll(CtBattleHost* h) {
   // high byte, so a stale one sent Zombor's MP drain to $6036 (leg 63: 1 MP instead of Crono's 10).
   memset(s + 0x16, 0, 0x0C);
   // FD/B79C-B7B4 (A = 0): `$AEB2` and, for X = 0..7, the death bytes `$AEB3,X` and the killed list `$AE85,X`.
-  s[0xAEB2] = 0;
+  s[BR_DEATH_SCAN_REQ] = 0;
   for (int k = 0; k < 8; k++) s[0xAEB3 + k] = s[0xAE85 + k] = 0;
   memset(gDeathScanPend, 0, sizeof gDeathScanPend);
   s[BR_CONFIRM_FIFO] = s[0x99D5] = s[0x99D6] = s[0x99D7] = 0xFF; s[BR_CONFIRM_FIFO_DEPTH] = 0;     // CC/E30F-E318 / CF/FB94
@@ -854,10 +854,10 @@ static void stageAll(CtBattleHost* h) {
   // The span includes $AE91..$AE9B, the action-command bytes CC/F156 turns into the script's roles ($AE97/$AE98 stay 00
   // for an item). Then the ground shadow's attribute bytes: CF/FBAE -> $A5E3, CC/E37D `LDA #02 / STA $9F46`.
   // battle_boot.md, "Source notes".
-  s[0xA5E3] = (uint8_t)((s[BR_BATTLE_FLAGS] & 0x10) | 0x20);                        // CF/FBAE-FBB5
-  for (int k = 0; k < 11; k++) s[0x99B5 + k] = s[0x9F3B + k] = s[0xA5E3];  // CC/E3F9-E406: the OAM priorities' defaults
-  for (int k = 0; k < 8; k++) s[0xAB5F + k] = s[0xAB57 + k] = s[0xA5E3];   // CC/E408-E412 (the effect objects')
-  s[0x9F46] = 0x02;                                                        // CC/E37D-E37F
+  s[BR_OBJ_PRIORITY_BASE] = (uint8_t)((s[BR_BATTLE_FLAGS] & 0x10) | 0x20);                        // CF/FBAE-FBB5
+  for (int k = 0; k < 11; k++) s[BR_OBJ_PRIORITY + k] = s[0x9F3B + k] = s[BR_OBJ_PRIORITY_BASE];  // CC/E3F9-E406: the OAM priorities' defaults
+  for (int k = 0; k < 8; k++) s[0xAB5F + k] = s[0xAB57 + k] = s[BR_OBJ_PRIORITY_BASE];   // CC/E408-E412 (the effect objects')
+  s[BR_OAM_PALETTE_BITS] = 0x02;                                                        // CC/E37D-E37F
   // (i) party seats: $AEFF+seat <- $2980 (FD/B26C-B277). Bit 7 set = empty slot -> 0xFF.
   int pcs = 0;
   for (int k = 0; k < 3; k++) {
@@ -865,7 +865,7 @@ static void stageAll(CtBattleHost* h) {
     s[BR_ROSTER_ID + k] = (id & 0x80) ? 0xFF : id;
     // ...and the staged roster $AF0A,Y, the gate C1/B279 reads before touching a combatant
     // (`LDA $AF0A,Y / CMP #FF`); C1/B28B/B28E copies it into $AEFF, so at staging the two are the same byte.
-    s[0xAF0A + k] = s[BR_ROSTER_ID + k];
+    s[BR_STAGED_ID + k] = s[BR_ROSTER_ID + k];
     if (!(id & 0x80)) pcs++;
   }
   s[0xAEC5] = (uint8_t)pcs;                          // PC count (FD/B27x; battle-side actor loop bound)
@@ -873,8 +873,8 @@ static void stageAll(CtBattleHost* h) {
   // FD/B280-B2A1: the character -> seat map $B1BE,charId (`LDA #FF` into $B1BE..$B1C4, then for each present
   // seat X `LDA $AEFF,X / TAY / TXA / STA $B1BE,Y`). A tech names its participants by character (CC:249F)
   // and the executor turns them into seats through this map (C1/D605, C1/CC76).
-  for (int c = 0; c < 7; c++) s[0xB1BE + c] = 0xFF;
-  for (int k = 0; k < 3; k++) if (s[BR_ROSTER_ID + k] != 0xFF && s[BR_ROSTER_ID + k] < 7) s[0xB1BE + s[BR_ROSTER_ID + k]] = (uint8_t)k;
+  for (int c = 0; c < 7; c++) s[BR_CHAR_SEAT + c] = 0xFF;
+  for (int k = 0; k < 3; k++) if (s[BR_ROSTER_ID + k] != 0xFF && s[BR_ROSTER_ID + k] < 7) s[BR_CHAR_SEAT + s[BR_ROSTER_ID + k]] = (uint8_t)k;
   // (ii) enemy ids from the staged slot records $29BF+12k (FD/B2A9-B2D8: +5 = id, +6 bit 7 = empty,
   // +7 bit 7 = hidden -> not alive and $AF15 |= 0x80).
   for (int slot = 0; slot < 8; slot++) {
@@ -901,9 +901,9 @@ static void stageAll(CtBattleHost* h) {
   // its block and its $96F5 / $B1BE entries, and takes no seat: no ATB (FD/B7F1), no base stats (C1/CE40).
   { int n = 0;
     for (int x = 0; x < 3; x++) {
-      s[BR_ROSTER_ID + x] = s[0xAF0A + x] = 0xFF;                                                // FB0B-FB10
-      if (s[0xA09B + x] || (s[BR_PARTY_CHAR_ID + x] & 0x80)) continue;                               // FB13 / FB1B
-      s[BR_ROSTER_ID + x] = s[0xAF0A + x] = s[BR_PARTY_CHAR_ID + x]; n++;                                  // FB1D-FB23
+      s[BR_ROSTER_ID + x] = s[BR_STAGED_ID + x] = 0xFF;                                                // FB0B-FB10
+      if (s[BR_EQUIP_STOLEN + x] || (s[BR_PARTY_CHAR_ID + x] & 0x80)) continue;                               // FB13 / FB1B
+      s[BR_ROSTER_ID + x] = s[BR_STAGED_ID + x] = s[BR_PARTY_CHAR_ID + x]; n++;                                  // FB1D-FB23
     }
     s[0xAEC5] = (uint8_t)n;
     s[0xAEC7] = (uint8_t)(s[0xAEC5] + s[BR_ENEMY_SLOT_COUNT]); }                                       // FB2C-FB33
@@ -1112,7 +1112,7 @@ int battleFirstEnemy(const uint8_t* s) {    // first alive enemy combatant idx (
 int battleEnemyList(const uint8_t* s, int* list) {
   int n = 0, g = s[BR_TARGET_GROUP] & 0x7F;
   for (int x = 3; x < 0x0B; x++) {
-    if (!s[BR_PRESENT + x] || (s[BR_HIDDEN + x] & 0x80) || (s[0xA0A8 + x] && g != 0x04) || s[0xA09B + x]) continue;
+    if (!s[BR_PRESENT + x] || (s[BR_HIDDEN + x] & 0x80) || (s[BR_TARGET_DELISTED + x] && g != 0x04) || s[BR_EQUIP_STOLEN + x]) continue;
     list[n++] = x;
   }
   return n;
@@ -1173,7 +1173,7 @@ void battleAtbLoad(uint8_t* s, int x) {
     fprintf(stderr, "atbload cmb%d B158=%02X +20|25=%02X +1E=%02X -> AFAB=%02X (C1/BD6F)\n", x, s[BR_ATB_RELOAD + x],
             s[b + 0x20] | s[b + 0x25], s[b + 0x1E], v);
   s[BR_ATB_TIMER + x] = (uint8_t)v;
-  if (x < 3) { s[0x99DD + x] = (uint8_t)v; s[BR_ATB_BAR_MAX + x] = (uint8_t)v; }
+  if (x < 3) { s[BR_ATB_GAUGE_TIMER + x] = (uint8_t)v; s[BR_ATB_BAR_MAX + x] = (uint8_t)v; }
 }
 
 // ============================================================================
@@ -1194,10 +1194,10 @@ long aiFlat(int ptr16) { return 0x0C0000L | (ptr16 & 0xFFFF); }   // a decoded p
 // $A6DD = the head cursor ($95D5 = $A6D9[$A6DD]); $A6DE = the pending count. battle_hud_render.md addendum 3 sec. C/F,
 // addendum 4 sec. G. The boot's CC/E30B-E336 (A = FF) fills the slots, $A6DD, $A6DF and $A6E0; $A6DE is CF/FB92's 00.
 static void battleQueueClear(uint8_t* s) {            // battle-start: every slot empty, no head cursor, count 0
-  s[BR_READY_QUEUE] = 0xFF; s[0xA6DA] = 0xFF; s[0xA6DB] = 0xFF; s[BR_READY_QUEUE_HEAD] = 0xFF; s[0xA6DE] = 0;
+  s[BR_READY_QUEUE] = 0xFF; s[0xA6DA] = 0xFF; s[0xA6DB] = 0xFF; s[BR_READY_QUEUE_HEAD] = 0xFF; s[BR_READY_QUEUE_COUNT] = 0;
   s[0xA6DC] = 0xFF; s[0x95D2] = 0xFF;                 // CC/E32D, CC/E31B: the same run's (the byte after the three slots; $95D2)
-  s[0xA6DF] = 0xFF; s[0xA6E0] = 0xFF;
-  s[0x95D6] = s[0x95D7] = s[0x95D8] = s[0x95D9] = 0xFF; s[0x95DA] = 0;   // the pending list, empty (CC/E33F, the setup)
+  s[BR_READY_HEAD_DRAWN] = 0xFF; s[0xA6E0] = 0xFF;
+  s[BR_PENDING_LIST] = s[0x95D7] = s[0x95D8] = s[0x95D9] = 0xFF; s[0x95DA] = 0;   // the pending list, empty (CC/E33F, the setup)
 }
 static int battleQueued(const uint8_t* s, int seat) { return seat >= 0 && seat < 3 && s[BR_READY_QUEUE + seat] != 0xFF; }
 int battleQueueHead(const uint8_t* s) {        // the cursor's seat, -1 if the cursor's slot is empty
@@ -1211,8 +1211,8 @@ int battleQueueHead(const uint8_t* s) {        // the cursor's seat, -1 if the c
 static void battleEnqueue(uint8_t* s, int seat) {     // C1/1B19-1B3E
   if (seat < 0 || seat >= 3 || s[BR_READY_QUEUE + seat] != 0xFF) return;   // C1/1B1C `LDA $A6D9,X / BPL` (boxed already)
   s[BR_CMD_RECORD + seat * 7] |= 0x80;                         // C1/1B21-1B2B (CC/FAF0 = seat x 7)
-  { int x = s[0x95DA]; if (x < 4) s[0x95D6 + x] = (uint8_t)seat; }   // C1/1B2E-1B34
-  s[0x95DC + seat] = s[0x9916 + seat];                  // C1/1B37-1B3B: the seat's command cursor := its cursor memory
+  { int x = s[0x95DA]; if (x < 4) s[BR_PENDING_LIST + x] = (uint8_t)seat; }   // C1/1B2E-1B34
+  s[BR_CMD_CURSOR + seat] = s[BR_CMD_CURSOR_SAVED + seat];                  // C1/1B37-1B3B: the seat's command cursor := its cursor memory
   s[0x95DA]++;                                          // C1/1B3E
 }
 // C1/1B67-1BA9, the menu pass's first step: the pending list's head gets its box -- `STZ $9F38,X`, the Tech list's row and
@@ -1220,14 +1220,14 @@ static void battleEnqueue(uint8_t* s, int seat) {     // C1/1B19-1B3E
 // rebuilds), the list shifted (`$95D6 := $95D7`, `$95D7 := $95D8`, `$95D9 := $95D8` -- as written), `DEC $95DA`,
 // `INC $A6DE`, and the head cursor `$A6DD := X` only while it is negative.
 void battleQueueBoxMove(uint8_t* s) {
-  int x = s[0x95D6];
+  int x = s[BR_PENDING_LIST];
   if (x & 0x80) return;                                 // C1/1B6A BMI
   if (x > 2) return;
   s[0x9F38 + x] = 0;
-  s[0x95DF + x] = s[0xA863 + x]; s[0x95EB + x] = s[0xA866 + x];
-  s[BR_READY_QUEUE + x] = (uint8_t)x; s[0xA6DF] = 0xFE;
-  s[0x95D6] = s[0x95D7]; s[0x95D7] = s[0x95D8]; s[0x95D9] = s[0x95D8];
-  s[0x95DA]--; s[0xA6DE]++;
+  s[BR_TECH_CURSOR + x] = s[BR_TECH_CURSOR_MEMORY + x]; s[BR_TECH_SCROLL + x] = s[BR_TECH_SCROLL_MEMORY + x];
+  s[BR_READY_QUEUE + x] = (uint8_t)x; s[BR_READY_HEAD_DRAWN] = 0xFE;
+  s[BR_PENDING_LIST] = s[0x95D7]; s[0x95D7] = s[0x95D8]; s[0x95D9] = s[0x95D8];
+  s[0x95DA]--; s[BR_READY_QUEUE_COUNT]++;
   if (s[BR_READY_QUEUE_HEAD] & 0x80) s[BR_READY_QUEUE_HEAD] = (uint8_t)x;
 }
 // L/R cursor cycle (C1/1224: INC/DEC $A6DD, wrap 3, skip empty). dir = +1 next (right) / -1 prev (left);
@@ -1241,7 +1241,7 @@ void battleCursorCycle(uint8_t* s, int dir) {
 // enqueued seat (wrap-3 skip-empty; none left -> the cursor parks on an empty slot -> $95D5 becomes 0xFF).
 void battleQueueRemove(uint8_t* s, int seat) {
   if (seat < 0 || seat >= 3 || s[BR_READY_QUEUE + seat] == 0xFF) return;
-  s[BR_READY_QUEUE + seat] = 0xFF; if (s[0xA6DE] > 0) s[0xA6DE]--;
+  s[BR_READY_QUEUE + seat] = 0xFF; if (s[BR_READY_QUEUE_COUNT] > 0) s[BR_READY_QUEUE_COUNT]--;
   if (s[BR_READY_QUEUE_HEAD] == (uint8_t)seat)
     for (int g = 0; g < 3; g++) { int hd = (s[BR_READY_QUEUE_HEAD] + 1) % 3; s[BR_READY_QUEUE_HEAD] = (uint8_t)hd; if (s[BR_READY_QUEUE + hd] != 0xFF) return; }
 }
@@ -1329,24 +1329,24 @@ static void battleTargetSetRevalidate(CtBattleHost* h) {
 void battleQueueRemoveTeardown(CtBattleHost* h, int seat) {   // == C1/1BAA
   uint8_t* s = h->mem;
   if (s[BR_READY_QUEUE + seat] == 0xFF) {                              // 11BB1 BPL: no box -- maybe still pending (C1/1BB6-1BD5):
-    for (int x = 0; x < 3; x++) if (s[0x95D6 + x] == (uint8_t)seat) {   //   found -> the rest shifted down, DEC $95DA
-      for (int y = x; y < 3; y++) s[0x95D6 + y] = s[0x95D7 + y];
+    for (int x = 0; x < 3; x++) if (s[BR_PENDING_LIST + x] == (uint8_t)seat) {   //   found -> the rest shifted down, DEC $95DA
+      for (int y = x; y < 3; y++) s[BR_PENDING_LIST + y] = s[0x95D7 + y];
       s[0x95DA]--; break;
     }
     return;
   }
-  if (s[0xA6DE] > 0) s[0xA6DE]--;                              // DEC $A6DE            (C1/1BD6)
+  if (s[BR_READY_QUEUE_COUNT] > 0) s[BR_READY_QUEUE_COUNT]--;                              // DEC $A6DE            (C1/1BD6)
   if (seat != (int)s[BR_CURRENT_CHOOSER]) {                                // not the current chooser (11BDE-11BEB):
-    s[BR_READY_QUEUE + seat] = 0xFF; s[0xA6DF] = 0xFE;                 //   dequeue only, then C1/1C33:
+    s[BR_READY_QUEUE + seat] = 0xFF; s[BR_READY_HEAD_DRAWN] = 0xFE;                 //   dequeue only, then C1/1C33:
     battleHudChromeBase(s); s[0xA862] = 0; return;             //   `JSR C1/1C3A / STZ $A862`
   }
-  s[0xA86B] = 0;                                               // STZ $A86B            (C1/1BF6)
+  s[BR_MENU_SUBMODE_STASH] = 0;                                               // STZ $A86B            (C1/1BF6)
   s[BR_TARGET_SELECT_OPEN] = 0;                                               // STZ $9609            (C1/1BFC)
   s[0x960E] = 0;                                               // STZ $960E            (C1/1BFF)
   s[BR_TARGET_CURSOR] = 0;                                               // STZ $9614            (C1/1C02)
   s[BR_MENU_SUBMODE] = 0;                                               // STZ $95DB            (C1/1C05)
   s[BR_ATB_WAIT_FREEZE] = 0;                                               // STZ $99E0            (C1/1C08)
-  s[0xA6DF] = 0xFE;                                            // LDA #FE / STA $A6DF  (C1/1C0B)
+  s[BR_READY_HEAD_DRAWN] = 0xFE;                                            // LDA #FE / STA $A6DF  (C1/1C0B)
   s[BR_READY_QUEUE + seat] = 0xFF;                                     // dequeue              (C1/1C15)
   // C1/1C18-1C2B: `TDC / TAX / LDA $A6D9,X / STA $A6DD / STA $95D5 / BPL / INX / CPX #3` -- the first queued slot
   // from slot 0, not the old cursor's (which the store above just emptied).
@@ -1372,7 +1372,7 @@ static int battleWaitIsC110FA(CtBattleHost* h);                  // (below, with
 static void battleTypeStepAfterPass(CtBattleHost* h) {          // 11110 `JSL CD0009` -> CD/04DB -> CD/04DF `LDA $CD05 / BEQ`
   if (!gTypeStepDue) return;
   gTypeStepDue = 0;
-  if (h->mem[0xCD05]) battleTypewriterStep(h);
+  if (h->mem[BR_MSG_DRAW_STATE]) battleTypewriterStep(h);
 }
 // C1/4058's third frame: C1/40A0's wait returns into C1/40A3 `JSR C1/10FA` (the menu pass on `$993A`, then C1/1110 `JSL
 // CD0009`) and only then C1/40A6 `INC $A013`. gOpenStepF: the frame whose service leaves its step to this pass;
@@ -1380,7 +1380,7 @@ static void battleTypeStepAfterPass(CtBattleHost* h) {          // 11110 `JSL CD
 static int gOpenStepF = -1;
 static void battleOpenPass40A3Pass(CtBattleHost* h) {
   uint8_t* s = h->mem;
-  if (s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }   // C1/10FA-110D
+  if (s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[BR_GROUP_UPLOAD_REQ] = 0; battleMenuPass(h, 0, "frozen"); }   // C1/10FA-110D
 }
 void battleOpenPass40A3(CtBattleHost* h) {
   battleOpenPass40A3Pass(h);
@@ -1391,25 +1391,25 @@ static void battleSysMsgFrame(CtBattleHost* h) {
   // C1/4058's INC since this service last ran: any change of `$A0FD` but the head's STZ (C1/1073). Behind another action's
   // close the head has not run, so the INC takes it 01 -> 02 (leg 65: the close's C1/4116 returns into C1/41BA and a
   // counter's C1/4058 in one stretch).
-  int opened = s[0xA0FD] && s[0xA0FD] != h->typeA0fd;
-  h->typeA0fd = s[0xA0FD];
+  int opened = s[BR_WALKERS_HELD] && s[BR_WALKERS_HELD] != h->typeA0fd;
+  h->typeA0fd = s[BR_WALKERS_HELD];
   int held = battleTypewriterHeld(h, opened);
   if (held && getenv("CT_BATTLE_TRACE"))
-    fprintf(stderr, "typeheld f%d wait %d (rel %d, $CD05 %02X)\n", h->frames, held, h->frames - h->actStart, s[0xCD05]);
-  if (s[0xCCED]) {                                             // D1/E7EC
+    fprintf(stderr, "typeheld f%d wait %d (rel %d, $CD05 %02X)\n", h->frames, held, h->frames - h->actStart, s[BR_MSG_DRAW_STATE]);
+  if (s[BR_MSG_DWELL_ON]) {                                             // D1/E7EC
     if (--s[0xCCEB] == 0) {
-      if (s[0xCD1D]) s[0xCE17] = 0xFF;                           // D1/E7F6-E7FD: a name box's close forgets its id
-      s[0xCD1D] = 0; s[0xCCEC] = 0; s[0xCCED] = 0; s[BR_TILEMAP_UPLOAD_REQ]++; battleFleeTrace(h, "box-close"); }
+      if (s[BR_NAME_BOX_UP]) s[0xCE17] = 0xFF;                           // D1/E7F6-E7FD: a name box's close forgets its id
+      s[BR_NAME_BOX_UP] = 0; s[BR_MSG_WINDOW_PRESET] = 0; s[BR_MSG_DWELL_ON] = 0; s[BR_TILEMAP_UPLOAD_REQ]++; battleFleeTrace(h, "box-close"); }
   }
   gTypeStepDue = 0;
   if (gTdSkipStep) { gTdSkipStep = 0; return; }                // CD/0453 entered: CD/04DB is not reached this frame
   if (gTdExtraStep == 2) gTdExtraStep = 1;                     // (the teardown's last frame: its own step below)
-  else if (gTdExtraStep == 1) { gTdExtraStep = 0; if (s[0xCD05]) battleTypewriterStep(h); }   // CD/3E89, then CD/04DB below
+  else if (gTdExtraStep == 1) { gTdExtraStep = 0; if (s[BR_MSG_DRAW_STATE]) battleTypewriterStep(h); }   // CD/3E89, then CD/04DB below
   // C1/405F's return (held 1) with the INC still to come: the next frame is C1/40A0's, whose step is C1/40A3's (above).
   if (opened && !s[BR_ACTION_ACTIVE]) gOpenStepF = (int)h->frames + 1;
   if (!held && h->frames == gOpenStepF) { gOpenStepF = -1; gTypeStepDue = 1; return; }   // (battleOpenPass40A3)
   if (!held && battleWaitIsC110FA(h)) { gTypeStepDue = 1; return; }   // (after this frame's pass: C1/10FA)
-  if (s[0xCD05] && !held) battleTypewriterStep(h);
+  if (s[BR_MSG_DRAW_STATE] && !held) battleTypewriterStep(h);
 }
 void battleTypewriterStep(CtBattleHost* h) {
   uint8_t* s = h->mem;
@@ -1424,12 +1424,12 @@ void battleTypewriterStep(CtBattleHost* h) {
       battleMsgVwfRun(h, 1);                                   // CD/04E4-04E9
       if (getenv("CT_BATTLE_TRACE") && (s[0x0215] != 0) != (h->sysMsgOpenT <= CtBattleMsgLen(s)))
         fprintf(stderr, "msgtype f%d step %d: the engine's $0215 = %02X, the count says %s (id %02X table %02X:%02X%02X)\n", h->frames,
-                h->sysMsgOpenT, s[0x0215], h->sysMsgOpenT <= CtBattleMsgLen(s) ? "more" : "end", s[0x020C], s[0x020F], s[0x020E], s[0x020D]);
-      s[0xCD05] = s[0x0215];                                   // CD/04ED-04F0
-    } else { s[0x0213] = 1; s[0xCD05] = (h->sysMsgOpenT <= CtBattleMsgLen(s)) ? 0x10 : 0x00; }   // (no text tables)
+                h->sysMsgOpenT, s[0x0215], h->sysMsgOpenT <= CtBattleMsgLen(s) ? "more" : "end", s[BR_MSG_ID], s[BR_MSG_TABLE_PTR + 2], s[BR_MSG_TABLE_PTR + 1], s[BR_MSG_TABLE_PTR]);
+      s[BR_MSG_DRAW_STATE] = s[0x0215];                                   // CD/04ED-04F0
+    } else { s[0x0213] = 1; s[BR_MSG_DRAW_STATE] = (h->sysMsgOpenT <= CtBattleMsgLen(s)) ? 0x10 : 0x00; }   // (no text tables)
     s[0xCCEB] = (rom && rl > (long)(ROM_MSG_DWELL_TBL + idx)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_DWELL_TBL + idx)) : 0xA0;
-    s[0xCCED]++;
-    if (!s[0xCD05]) battleFleeTrace(h, "box-open");
+    s[BR_MSG_DWELL_ON]++;
+    if (!s[BR_MSG_DRAW_STATE]) battleFleeTrace(h, "box-open");
   }
 }
 // C1/106E-1099, the main-loop head: with a count (`$99CF | $99D0`) in a fight that cannot be fled (`$2989` bit 7) it
@@ -1438,9 +1438,9 @@ void battleTypewriterStep(CtBattleHost* h) {
 static void battleFleeConsumer(CtBattleHost* h) {
   uint8_t* s = h->mem;
   if (s[0xA10E]) return;                                       // 1106E
-  if (!(s[0x99CF] | s[0x99D0])) return;                        // 11076-1107C
+  if (!(s[BR_RUN_HOLD_FRAMES] | s[BR_RUN_HOLD_FRAMES + 1])) return;                        // 11076-1107C
   if (!(s[BR_BATTLE_FLAGS] & 0x80)) return;                             // 1107E-11081
-  s[0x99CF] = 0; s[0x99D0] = 0;                                // 11083-11086
+  s[BR_RUN_HOLD_FRAMES] = 0; s[BR_RUN_HOLD_FRAMES + 1] = 0;                                // 11083-11086
   if (s[0x99D1]) return;                                       // 11089-1108C
   s[0x99D1]++;                                                 // 1108E
   battleSysMsgPost(h, 0xFF); battleSysMsgPost(h, 0x75);        // 11091-11099
@@ -1460,9 +1460,9 @@ void battleIterHead(CtBattleHost* h) {
   // so a living enemy's walk stays frozen through the dissolves.
   if (h->dissolveRunning >= 0) { h->headPend = 1; return; }
   h->mem[0x0027]++;                                         // C1/8121 INC $0027
-  h->mem[0xB2C7] = 0;                                         // C1/8124 STA $B2C7 (A = 0, C1/8120 TDC): the effect index
+  h->mem[BR_EFFECT_INDEX] = 0;                                         // C1/8124 STA $B2C7 (A = 0, C1/8120 TDC): the effect index
                                                               //   an item's delta slot (C1/EBF8) is indexed by
-  if (!h->mem[0xA10E]) h->mem[0xA0FD] = 0;                    // C1/106E-1073: STZ $A0FD (outside the defeat's sequence)
+  if (!h->mem[0xA10E]) h->mem[BR_WALKERS_HELD] = 0;                    // C1/106E-1073: STZ $A0FD (outside the defeat's sequence)
   battleFleeConsumer(h);                                      // C1/1076-1099
 }
 static void battleEndTeardown(CtBattleHost* h) {               // == C1/356D (victory) / C1/B7F2 (defeat/flee)
@@ -1564,7 +1564,7 @@ static void battleCombatStart(CtBattleHost* h) {
       for (int seat = 0; seat < 3; seat++) {
         uint8_t ch = s[BR_ROSTER_ID + seat];
         if (ch & 0x80) continue;                        // 1804D BMI
-        pool[n++] = (uint8_t)(s[0xB1BE + ch] + 1);     // 18050-18056
+        pool[n++] = (uint8_t)(s[BR_CHAR_SEAT + ch] + 1);     // 18050-18056
       }
       for (int e = 8 + 3; e >= 4; e--) pool[n++] = (uint8_t)e;   // 0x0B..0x04 (C1/8063-8070)
       int total = n;                                    // $AEC7
@@ -1644,9 +1644,9 @@ static void battleCombatStart(CtBattleHost* h) {
   }
   battleQueueClear(s);                                  // ready-queue empty (per-seat $A6D9=FF, cursor/count 0)
   s[BR_CURRENT_CHOOSER] = 0xFF; s[BR_MENU_SUBMODE] = 0; s[BR_TARGET_SELECT_OPEN] = 0;               // no current actor (S2/sec. B)
-  s[0x95DC] = s[0x95DD] = s[0x95DE] = 0;                          // every seat's command row (CF/FB97's clear of $2D00..)
+  s[BR_CMD_CURSOR] = s[0x95DD] = s[0x95DE] = 0;                          // every seat's command row (CF/FB97's clear of $2D00..)
   h->iterPh = 0;                                         // this frame is the first head: C1/8120 INC $0027 and C1/106E
-  s[0x00E5] = 0; BT_SCHEDA4(h) = 0; s[0x00A4] = 0;         // C1/3711 `STZ $E5 / STZ $A4`, the entrance loop's tail
+  s[BR_GROUP_UPLOAD_REQ] = 0; BT_SCHEDA4(h) = 0; s[BR_SCHED_GROUP] = 0;         // C1/3711 `STZ $E5 / STZ $A4`, the entrance loop's tail
   h->pendEdges = 0;                                      // clear any intro-window latched edge
 }
 
@@ -1661,7 +1661,7 @@ void battleTrace(CtBattleHost* h, const char* ev) {
   static int on = -1; if (on < 0) { const char* t = getenv("CT_BATTLE_TRACE"); on = (t && *t) ? 1 : 0; }
   if (!on) return;
   const uint8_t* s = h->mem;
-  int crono = s[0x5E30] | (s[0x5E31] << 8);
+  int crono = s[BR_CUR_HP] | (s[BR_CUR_HP + 1] << 8);
   int marle = (s[0x2981] & 0x80) ? -1 : (s[0x5EB0] | (s[0x5EB1] << 8));
   int gato  = s[0x6130] | (s[0x6131] << 8);
   fprintf(stderr, "battletrace f%d %-13s cur=%d A013=%d 9609=%d 95DB=%d 99E0=%02X/99E1=%02X $95DC=%d q[%u..%u] "
@@ -1670,10 +1670,10 @@ void battleTrace(CtBattleHost* h, const char* ev) {
                   "showdmg=%d pause=%d play=%d) atkPose=%d atkOff=(%d,%d) knock=(t%d,%d,%d) vhold=%d hoff=%d "
                   "9614=%d AF02=%02X%02X%02X%02X\n",
           h->frames, ev, (int)(int8_t)s[BR_CURRENT_CHOOSER], s[BR_ACTION_ACTIVE], s[BR_TARGET_SELECT_OPEN], s[BR_MENU_SUBMODE], s[BR_ATB_WAIT_FREEZE], s[BR_ATB_MODE],
-          s[0x95DC + (s[BR_CURRENT_CHOOSER] < 3 ? s[BR_CURRENT_CHOOSER] : 0)], s[BR_READY_QUEUE_HEAD], s[0xA6DE],   // the chooser's row ($95DC,X)
+          s[BR_CMD_CURSOR + (s[BR_CURRENT_CHOOSER] < 3 ? s[BR_CURRENT_CHOOSER] : 0)], s[BR_READY_QUEUE_HEAD], s[BR_READY_QUEUE_COUNT],   // the chooser's row ($95DC,X)
           s[BR_ATB_TIMER], s[0xAFAC], s[0xAFB1], s[BR_ATB_BAR_MAX], s[0x9F23],
           crono, marle, gato, h->pcAttacks, h->enemyAttacks,
-          s[BR_ANIM_SELECTOR], s[BR_ACTION_ID], s[BR_ENEMY_TURN_OP], s[0xAEE4], s[0xAEE5],   // anim selector + the AI decode
+          s[BR_ANIM_SELECTOR], s[BR_ACTION_ID], s[BR_ENEMY_TURN_OP], s[BR_ENEMY_TURN_P1], s[0xAEE5],   // anim selector + the AI decode
           h->actSpan,
           h->animScriptPtr, h->animParsed, h->animHasStrike, h->animHasShowDmg, h->animPauseSum, h->animPlayAnims,
           h->fxAtkPose, h->fxAtkDX, h->fxAtkDY, h->fxKnockTarget, 0, 0, h->victoryHold, h->handoffLeft,
@@ -1693,8 +1693,8 @@ void battleTechTrace(CtBattleHost* h, const char* ev, int seat) {
   int gato  = s[0x6130] | (s[0x6131] << 8);
   fprintf(stderr, "techtrace f%d %-13s 95DB=%d 95DC=%d 9609=%d 960D=%02X 9EE3=%02X%02X%02X%02X%02X%02X%02X "
                   "A02A=%d 9877=%02X AE93=%02X A013=%d curMP=%d gatoHP=%d dmg=%d span=%d techId=%d\n",
-          h->frames, ev, s[BR_MENU_SUBMODE], s[0x95DC + (s[BR_CURRENT_CHOOSER] < 3 ? s[BR_CURRENT_CHOOSER] : 0)], s[BR_TARGET_SELECT_OPEN], s[BR_TARGET_GROUP],
-          s[0x9EE3], s[0x9EE4], s[0x9EE5], s[0x9EE6], s[0x9EE7], s[0x9EE8], s[0x9EE9],
+          h->frames, ev, s[BR_MENU_SUBMODE], s[BR_CMD_CURSOR + (s[BR_CURRENT_CHOOSER] < 3 ? s[BR_CURRENT_CHOOSER] : 0)], s[BR_TARGET_SELECT_OPEN], s[BR_TARGET_GROUP],
+          s[BR_TECH_CURSOR_REC], s[0x9EE4], s[0x9EE5], s[0x9EE6], s[BR_TECH_CURSOR_REC + 4], s[0x9EE8], s[0x9EE9],
           s[0xA02A], s[BR_ANIM_SELECTOR], s[BR_ACTION_ID], s[BR_ACTION_ACTIVE], curMp, gato, h->actValue, h->actSpan, h->actTechId);
 }
 
@@ -1706,13 +1706,13 @@ void battleItemTrace(CtBattleHost* h, const char* ev) {
   if (!on) return;
   const uint8_t* s = h->mem;
   int slot = (h->pendItemSlot >= 0 && h->pendItemSlot < 0x100) ? h->pendItemSlot : 0;
-  int cnt  = s[0x1583 + slot * 5];                                  // the chosen slot's staging count ($1583,X)
-  int cronoHP = s[0x5E30] | (s[0x5E31] << 8);                       // seat-0 battle curHP (block $5E2D + 3)
+  int cnt  = s[BR_ITEM_STAGE + 3 + slot * 5];                                  // the chosen slot's staging count ($1583,X)
+  int cronoHP = s[BR_CUR_HP] | (s[BR_CUR_HP + 1] << 8);                       // seat-0 battle curHP (block $5E2D + 3)
   fprintf(stderr, "itemtrace f%d %-13s 95DB=%d 95E5=%d 9609=%d 960D=%02X 9F35=%02X 9F36=%02X 93EF=%02X 93F4=%02X "
                   "1580=%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X cnt=%d 9877=%02X AE93=%02X A013=%d cronoHP=%d "
                   "span=%d heal=%d itemId=%d\n",
-          h->frames, ev, s[BR_MENU_SUBMODE], s[0x95E5], s[BR_TARGET_SELECT_OPEN], s[BR_TARGET_GROUP], s[0x9F35], s[0x9F36], s[0x93EF], s[0x93F4],
-          s[0x1580], s[0x1581], s[0x1582], s[0x1583], s[0x1584], s[0x1585], s[0x1586], s[0x1587], s[0x1588], s[0x1589],
+          h->frames, ev, s[BR_MENU_SUBMODE], s[BR_ITEM_CURSOR], s[BR_TARGET_SELECT_OPEN], s[BR_TARGET_GROUP], s[0x9F35], s[0x9F36], s[0x93EF], s[0x93F4],
+          s[BR_ITEM_STAGE], s[0x1581], s[0x1582], s[BR_ITEM_STAGE + 3], s[0x1584], s[0x1585], s[0x1586], s[0x1587], s[0x1588], s[0x1589],
           cnt, s[BR_ANIM_SELECTOR], s[BR_ACTION_ID], s[BR_ACTION_ACTIVE], cronoHP, h->actSpan, h->actValue, h->actItemId);
 }
 
@@ -1894,15 +1894,15 @@ void battleSpawnActionPopups(CtBattleHost* h, int set) {
 static void battlePopupAnimator(CtBattleHost* h) {
   uint8_t* s = h->mem;
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!s[0xAC5A]) return;                                                      // CF/E781-E784
+  if (!s[BR_POPUP_ANIM_RUNNING]) return;                                                      // CF/E781-E784
   int x = s[0xA3D2];
   if (!rom || rl < 0x115E49L + 0x100) {                                        // no ROM: end with the pool's numbers
     int live = 0;
     for (int i = 0; i < CT_BATTLE_FX_POOL; i++) if (h->popups[i].active) { live = 1; break; }
-    if (!live) s[0xAC5A] = 0;
+    if (!live) s[BR_POPUP_ANIM_RUNNING] = 0;
     return;
   }
-  if (CtRomByte(rom, 0x400000L, (long)(0x115E10 + x)) == 0x80) { s[0xAC5A] = 0; return; }                    // CF/E78A-E790 -> CF/E7D3
+  if (CtRomByte(rom, 0x400000L, (long)(0x115E10 + x)) == 0x80) { s[BR_POPUP_ANIM_RUNNING] = 0; return; }                    // CF/E78A-E790 -> CF/E7D3
   for (int y = 0; y < 11; y++) s[0xA0E7 + y] = s[0xA0DC + y] ? CtRomByte(rom, 0x400000L, (long)(0x115E49 + x)) : CtRomByte(rom, 0x400000L, (long)(0x115E10 + x));   // CF/E792-E7AD
   s[0xA3D2]++;                                                                 // CF/E7AF
   for (int y = 0; y < 11; y++)                                                 // CF/E7B2-E7CF
@@ -1936,7 +1936,7 @@ int battleActStage3(CtBattleHost* h) {
   // C1/4844-4855, the gate in front of the JSL CD/0018: `LDA $AE93 / CMP #37 / BEQ run / LDA $AE94 / BNE skip` -- the third
   // upload runs for action 37, or for a header whose $AE94 is 0 ($A0B3 = 40 then loads the header's word 2,
   // battleOpen409C).
-  if (s[BR_ACTION_ID] != 0x37 && s[0xAE94] != 0) return 0xFF;
+  if (s[BR_ACTION_ID] != 0x37 && s[BR_ACTION_HDR_FLAGS] != 0) return 0xFF;
   return (a >= 0 && a < romLen) ? CtRomByte(rom, 0x400000L, (long)(a)) : 0xFF;
 }
 // The run-off action $79 (battle_flee.md 5.2 and sec. 8): its config CD/45A6[$79] carries $987C = $86, an effect with
@@ -2002,7 +2002,7 @@ void CtBattlePcLadderArm(CtBattleHost* h, int win, int defeatArm) {
   for (int seat = 0; seat < 3; seat++) {
     // C1/34E4 (entrance) / C1/35B7 (victory): `LDA $A09B,X / BEQ -> the window ; else #00` -- a seat whose
     // character carries the $7F00B4 flag gets window 0. The defeat arm C1/354D has no such test.
-    h->pcLadderWin[seat]    = (!defeatArm && h->mem[0xA09B + seat]) ? 0 : win;
+    h->pcLadderWin[seat]    = (!defeatArm && h->mem[BR_EQUIP_STOLEN + seat]) ? 0 : win;
     h->pcLadderCur[seat]    = -1;
     h->pcLadderDwell[seat]  = 1 + seat;
     h->pcLadderPose[seat]   = -1;
@@ -2013,7 +2013,7 @@ void CtBattlePcLadderArm(CtBattleHost* h, int win, int defeatArm) {
   // stepper C1/369A's only caller: the ladder runs for 64 frames after the arm and never again, and the boot
   // waits inside it.
   h->pcLadderTick = 0;                                            // 1367D STZ $E5
-  h->mem[0x00E5] = 0; h->mem[0x00A4] = 0; BT_SCHEDA4(h) = 0;        // 1367D STZ $E5 / 1367F STZ $A4 (the bytes)
+  h->mem[BR_GROUP_UPLOAD_REQ] = 0; h->mem[BR_SCHED_GROUP] = 0; BT_SCHEDA4(h) = 0;        // 1367D STZ $E5 / 1367F STZ $A4 (the bytes)
   h->pcLadderLoop = 0x40;                                         // 13681 LDA #40 / STA $5DC9
   h->pcLadderDefeat = defeatArm;
   if (getenv("CT_BATTLE_TRACE")) {
@@ -2067,13 +2067,13 @@ void CtBattlePcLadderTick(CtBattleHost* h) {
   uint8_t* s = h->mem;
   // C1/3693 BNE / C1/3695-3697 `STZ $E5 / STZ $A4` once $5DC9 reaches 0 -- after this frame's C1/369A.
   if (h->pcLadderTick == 0) {                                   // 1369A `LDA $E5 / BNE`: INC $E5 and nothing else
-    h->pcLadderTick = 1; s[0x00E5]++;
-    if (!s[0x00A4] && !s[BR_ACTION_ACTIVE]) battlePcTileUploaded();       // (this frame's NMI: CF/E3F8 on group `$A4` = 0)
-    if (h->pcLadderLoop == 0) { s[0x00E5] = 0; s[0x00A4] = 0; BT_SCHEDA4(h) = 0; }
+    h->pcLadderTick = 1; s[BR_GROUP_UPLOAD_REQ]++;
+    if (!s[BR_SCHED_GROUP] && !s[BR_ACTION_ACTIVE]) battlePcTileUploaded();       // (this frame's NMI: CF/E3F8 on group `$A4` = 0)
+    if (h->pcLadderLoop == 0) { s[BR_GROUP_UPLOAD_REQ] = 0; s[BR_SCHED_GROUP] = 0; BT_SCHEDA4(h) = 0; }
     return;
   }
   h->pcLadderTick = 0;
-  s[0x00E5] = 0;                                                // 136A1 STZ $E5 (then the seat loop on $A4)
+  s[BR_GROUP_UPLOAD_REQ] = 0;                                                // 136A1 STZ $E5 (then the seat loop on $A4)
   // A dead seat's fallen pose sits in $9907 (pcPub, written by CtBattlePcLadderFallen), which the stance draws.
   for (int seat = 0; seat < 3; seat++) {
     if (h->pcLadderWin[seat] < 0) continue;                      // disarmed (or holding a fallen pose)
@@ -2095,7 +2095,7 @@ void CtBattlePcLadderTick(CtBattleHost* h) {
     { static int wt = -1; if (wt < 0) { const char* t = getenv("CT_BATTLE_WALKTRACE"); wt = (t && *t) ? 1 : 0; }
       if (wt && pv >= 0) fprintf(stderr, "pcladderpub f%d seat=%d win=%02X cur=%d pose=%02X" CT_BATTLE_NL, h->frames, seat, h->pcLadderWin[seat], cur, pv); }
   }
-  s[0x00A4] = 0; BT_SCHEDA4(h) = 0; s[0x00E5] = 0;                 // 1370F STZ $A4 / 13711 STZ $E5 (and, at the loop's end,
+  s[BR_SCHED_GROUP] = 0; BT_SCHEDA4(h) = 0; s[BR_GROUP_UPLOAD_REQ] = 0;                 // 1370F STZ $A4 / 13711 STZ $E5 (and, at the loop's end,
 }                                                               //   C1/3695-3697 the same two)
 int CtBattlePcLadderPose(const CtBattleHost* h, int seat) {
   return (h && seat >= 0 && seat < 3) ? h->pcLadderPose[seat] : -1;
@@ -2124,12 +2124,12 @@ void CtBattlePcLadderWipe(CtBattleHost* h) {
   memset(h->mem + 0xA3B9, 0, 8);                                    // CC/F0AF-F0B5: the palette cycles
   memset(h->mem + 0xA3DF, 0, 0x58);                                 // CC/F0C4-F0CB: the before/after matrix
   memset(h->mem + 0xA437, 0xFF, 8);                                 // CC/F0CD-F0D6: no object follows anything
-  for (int k = 0; k < 11; k++) { h->ascHopY[k] = 0; h->mem[0xA4A4 + k] = 0; h->mem[0xA4AF + k] = 0; }   // CC/F091 / F094
+  for (int k = 0; k < 11; k++) { h->ascHopY[k] = 0; h->mem[BR_DRAW_OFFSET_X + k] = 0; h->mem[BR_DRAW_OFFSET_Y + k] = 0; }   // CC/F091 / F094
   memset(h->mem + 0xA0DC, 0, 11);                                   // CC/F097: the digit rows' second-curve flags (C1/5BA1's)
-  h->mem[0xA3D1] = 0; h->mem[0xAC5A] = 0;                           // CC/F0E3 / CC/F0FB
+  h->mem[BR_SHOWDAMAGE_STATE] = 0; h->mem[BR_POPUP_ANIM_RUNNING] = 0;                           // CC/F0E3 / CC/F0FB
   h->mem[BR_MENU_PASS_PHASE] = 0;                                               // CC/F0E6: the rebuild counter restarts
   memset(h->mem + 0xA4E8, 0, 6);                                    // CC/F0B8 `STZ $A4E8,X` x4, CC/F0BE-F0C1 $A4EC $A4ED
-  for (int k = 0; k < 11; k++) h->mem[0xA014 + k] = 0xFF;           // CC/F086-F09B
+  for (int k = 0; k < 11; k++) h->mem[BR_ACTION_ROLES + k] = 0xFF;           // CC/F086-F09B
   h->mem[0x9876] = 0;                                               // CC/F0E9
 }
 
@@ -2137,7 +2137,7 @@ void CtBattlePcLadderWipe(CtBattleHost* h) {
 // C1/40A0) before C1/40A6's `INC $A013`, where the port arms those waits (pcThinkDelay, enThinkDelay at 2). The wipe
 // restarts `$9931` (CC/F0E6), so the action's C1/10FA passes take their phase from here.
 static void battleOpenWipe(CtBattleHost* h) {
-  h->mem[0xA0FD]++;                                                // C1/4058 INC $A0FD (CF/EFB4: the walkers stop)
+  h->mem[BR_WALKERS_HELD]++;                                                // C1/4058 INC $A0FD (CF/EFB4: the walkers stop)
   CtBattlePcLadderWipe(h);
   h->actOpenWiped = 1;
 }
@@ -2295,7 +2295,7 @@ static void battleMoveInit(CtBattleHost* h) {
           if (w != id) continue;                                     // CC/EC72 CMP $9853,Y
           if (k == 3) f80 = 1;                                       // CC/EC7B-EC83
           else if (k == 4) f82 = 4;                                  // CC/EC87-EC8C
-          else { s[0x99D2] = (uint8_t)k; s[0x99D3] = (uint8_t)(k >> 8); }   // CC/EC90
+          else { s[BR_ARENA_KIND] = (uint8_t)k; s[BR_ARENA_CGRAM_FIRST] = (uint8_t)(k >> 8); }   // CC/EC90
         }
       }
       s[0xA0A7] |= (uint8_t)f80;                                     // CC/ECA5-ECAA
@@ -2439,7 +2439,7 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
   // (battleComputeTechDamage, C1/DCF0-DCF9) makes it deal 1 (GATO's song). An attack (0x01) uses the enemy
   // physical formula (type 4, C1/E27B).
   if (!reactive) { h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0; }   // (a counter's: set at its decode)
-  if (!h->actOpenWiped) { s[0xA0FD]++; CtBattlePcLadderWipe(h); }  // C1/4058 INC $A0FD / CC/F06B at the open (C1/405B) --
+  if (!h->actOpenWiped) { s[BR_WALKERS_HELD]++; CtBattlePcLadderWipe(h); }  // C1/4058 INC $A0FD / CC/F06B at the open (C1/405B) --
   h->actOpenWiped = 0;                                              //   unless C1/4058 ran it two frames ago (battleOpenWipe)
   battleOpen409C(h);                                        // CC/F102 at C1/409C, before INC $A013
   battleOpenPass40A3(h);                                    // C1/40A3 JSR C1/10FA
@@ -2452,7 +2452,7 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
   // C1/A2CE -- `STA $AE97` from $AECC after C1/AC14, aiTechCoTargets), which the open must keep: CC/F156 binds them as
   // roles 1/2.
   if (!reactive) {
-  if (battleIsPc(atk)) { s[0xAE97] = 0xFF; s[0xAE98] = 0xFF; }
+  if (battleIsPc(atk)) { s[BR_COACTOR_SEAT] = 0xFF; s[BR_COACTOR_SEAT + 1] = 0xFF; }
   // An enemy tech runs the attack's pipeline on its class-2 header (C1/8E15 JSR C1/D7C4; see battleArrive).
   if (!battleIsPc(atk)) s[BR_ENEMY_TURN_OP] = isTech ? 0x02 : 0x01;         // C1/8D7E, the turn's op
   battleShowRecordsClear(s);                                       // FD/ACEE at the enemy's command (C1/8835..)
@@ -2461,7 +2461,7 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
   else if (!battleIsPc(atk)) { int one = tgt; battleEnemyExecute(h, atk, 1, &one); }   // (no non-counter enemy opens here)
   else {
     s[BR_ACTION_KIND] = 1;                                                 // C1/BFDA-BFDC: the physical, before C1/D523 (D6AE)
-    s[0xAE99] = s[0xAE9A] = 0;                                     // C1/BFBF-BFC2
+    s[BR_OTHER_TARGETS_MASK] = s[BR_OTHER_TARGETS_MASK + 1] = 0;                                     // C1/BFBF-BFC2
     h->actValue  = battleComputeDamage(h, atk, &tgt);             // deferred damage (RNG advance $26 here) + crit roll
     h->actTgtN = 1; h->actTgtList[0] = tgt; h->actTgtVal[0] = h->actValue;
     h->actTgtApply[0] = 1;
@@ -2583,13 +2583,13 @@ static void battleDispatchScheduled(CtBattleHost* h) {
     // CD/5C26 in battleActionSpan); the heal is a negative delta staged in $B328, applied at span end by the curHP
     // writer and clamped to maxHP. The consume (DEC $1583) already happened at the target commit (sec. 2.5).
     s[BR_ACTION_ID] = (uint8_t)itemId;                               // $AE93 = item id
-    s[0xAE94] = 0;                                             // C1/BB23 STZ $AE94 (C1/4844's upload gate reads it)
+    s[BR_ACTION_HDR_FLAGS] = 0;                                             // C1/BB23 STZ $AE94 (C1/4844's upload gate reads it)
     { const uint8_t* rr = CtBattleRom(NULL);                   // C1/BABE JSR C1/C1DD: the victims from the item's group
       int grp = rr ? CtRomByte(rr, 0x400000L, (long)(ROM_ITEM_TGTGRP_TBL + (itemId - 0xBC))) : 0x80;   //   (CC/1BB5): one PC, or every seat (01)
       h->actTgtN = battleBuildHitSet(h, grp & 0x7F, tgt, h->actTgtList, 8); }
     // C1/BAC9-BB09: `$AE90 = $AE94 = 0`, `$AE92 = 03` (the item), `$AECC` = the victims (`$AECB` the count), then C1/AD09
     // ($AE95, the first's bit) and C1/AD35 ($AE99, the others') -- the masks CC/F186 turns into the roles $A017/$A018.
-    s[0xAE90] = 0; s[0xAE94] = 0; s[BR_ACTION_KIND] = 3; s[BR_TARGET_COUNT] = 0;
+    s[0xAE90] = 0; s[BR_ACTION_HDR_FLAGS] = 0; s[BR_ACTION_KIND] = 3; s[BR_TARGET_COUNT] = 0;
     for (int x = 0; x < h->actTgtN && x < 11; x++) {
       if ((h->actTgtList[x] & 0xFF) == 0xFF) break;                 // BAEE-BB04
       s[BR_TARGET_LIST + x] = (uint8_t)h->actTgtList[x]; s[BR_TARGET_COUNT]++;
@@ -2602,7 +2602,7 @@ static void battleDispatchScheduled(CtBattleHost* h) {
     // `LDA $B1FC / AND #FD / STA $B1FC` -- bit 1 is the one-victim latch an enemy's physical attack sets (AI op 01,
     // C1/99C2) and C1/D357 reads after every victim of a kind-3 damage loop. Left set, a multi-target tech stops at
     // its first victim.
-    s[0xB1FC] &= (uint8_t)~0x02;
+    s[BR_FORMULA_FLAGS] &= (uint8_t)~0x02;
     // C1/BB85 `STA $B2AE` / C1/BB88 JSR C1/C1DD: the area pass runs before C1/BF79 (the MP, C1/D74F, the effect). A PC's
     // pass that finds nobody (`$99C0` = FFFF, C1/C659-C668) stages the action 7B / 7C / 7D instead (C1/C66A-C6A6, JSR
     // C1/AC57) and sets `$AF23` (C1/C72B), so C1/BB8B -> C1/BC5A: nothing is spent. battle_multitarget.md;
@@ -2611,15 +2611,15 @@ static void battleDispatchScheduled(CtBattleHost* h) {
     { int area = (rom && techId < 0x75) ? CtRomByte(rom, 0x400000L, (long)(0x0C1ACC + techId * 2)) : 0;
       int p0 = battleTechParticipantSeat(s, rom, techId, 0);
       if (area && tgt >= 3 && p0 >= 0 && p0 < 3) {
-        s[0xB2AE] = (uint8_t)tgt;                                    // C1/BB85
+        s[BR_ACTION_TARGET] = (uint8_t)tgt;                                    // C1/BB85
         s[BR_ACTION_NO_TARGET] = 0;                                               // C1/C1DD STZ $AF23
         battleTechParticipants(s, rom, techId);                      // C1/C1E1 JSR C1/CB93
         battleTechCoActors(h, techId);                               // C1/C59A JSR C1/C74C: $02 / $AE97, $04 / $AE98
         areaRes = battleAreaC586(h, area, 0, p0, tgt);
-        if (areaRes == 0 && s[BR_TARGET_CANDIDATES] == 0xFF && s[0x99C1] == 0xFF && atk >= 0 && atk < 3) {   // C1/C659-C66F
-          s[0xAE91] = (uint8_t)atk; s[BR_ACTION_KIND] = 2;                   // C1/C671-C676
-          s[0xAE94] = 0; s[0xAE95] = 0; s[0xAE96] = 0x10;            // C1/C679-C681
-          s[BR_ACTION_ID] = (uint8_t)(!(s[0xB2EC] & 0x80) ? 0x7D : s[0xB2EB] != 0xFF ? 0x7C : 0x7B);   // C1/C684-C6A0
+        if (areaRes == 0 && s[BR_TARGET_CANDIDATES] == 0xFF && s[BR_TARGET_CANDIDATES + 1] == 0xFF && atk >= 0 && atk < 3) {   // C1/C659-C66F
+          s[BR_ACTION_ACTOR] = (uint8_t)atk; s[BR_ACTION_KIND] = 2;                   // C1/C671-C676
+          s[BR_ACTION_HDR_FLAGS] = 0; s[BR_PRIMARY_TARGET_MASK] = 0; s[BR_PRIMARY_TARGET_MASK + 1] = 0x10;            // C1/C679-C681
+          s[BR_ACTION_ID] = (uint8_t)(!(s[BR_TECH_PARTICIPANTS + 2] & 0x80) ? 0x7D : s[BR_TECH_PARTICIPANTS + 1] != 0xFF ? 0x7C : 0x7B);   // C1/C684-C6A0
           h->actTechId = s[BR_ACTION_ID]; h->actItemId = 0; h->actTgtN = 0; h->actDropTech = techId;
           h->dispOpenPend = 1; h->dispActor = atk; h->dispTgt = -1; h->dispTech = s[BR_ACTION_ID]; h->dispItem = 0;
           if (getenv("CT_BATTLE_TRACE"))
@@ -2642,7 +2642,7 @@ static void battleDispatchScheduled(CtBattleHost* h) {
     // C1/BF79 -> C1/D523 -> C1/D573 JSR C1/D74F: a locked participant ($A0D1, +1E bit 3) or one short of MP drops the
     // tech before anything is spent (C1/BBDC -> C1/BC5A: C1/BDB3's reloads, C1/BCF8's record clears) -- battleTechFeasibleD74F.
     if (battleTechFeasibleD74F(h, techId)) {
-      s[0xB18E] = s[0xB18F] = s[0xB190] = s[0xB191] = 0;         // C1/D742-D74B
+      s[BR_HIT_BY_STAGE] = s[BR_HIT_BY_STAGE + 1] = s[BR_HIT_BY_STAGE + 2] = s[BR_HIT_BY_STAGE + 3] = 0;         // C1/D742-D74B
       int p0 = battleTechParticipantSeat(s, rom, techId, 0);      // C1/BDB3: participant 0 ($B2EA's seat) --
       if (p0 < 0 || p0 > 2) p0 = atk;
       s[BR_CMD_PENDING + p0] = 0;                                         //   BDDE-BDE3
@@ -2676,7 +2676,7 @@ static void battleDispatchScheduled(CtBattleHost* h) {
       { int area = (rom && techId < 0x75) ? CtRomByte(rom, 0x400000L, (long)(0x0C1ACC + techId * 2)) : 0;
         if (h->actTgtN == 0 && area && tgt >= 3 && actor >= 0 && actor < 3 &&
             (areaRes >= 0 ? areaRes : battleAreaC586(h, area, 0, actor, tgt)) == 1) {   // (the pass above, before C1/BF79)
-          s[0xB2AE] = (uint8_t)tgt;                                  // C1/C74C's $06: the ROM's $B2AE is the target
+          s[BR_ACTION_TARGET] = (uint8_t)tgt;                                  // C1/C74C's $06: the ROM's $B2AE is the target
           for (int x = 0; x < 0x0B && h->actTgtN < 8; x++) {
             int v = s[BR_RESOLVED_TARGETS + x];
             if (v == 0xFF) break;
@@ -2686,7 +2686,7 @@ static void battleDispatchScheduled(CtBattleHost* h) {
       if (h->actTgtN == 0) h->actTgtN = battleBuildHitSet(h, grp, tgt, h->actTgtList, 8); }
     // C1/BB93-BBD1: `$AE90 = $AE94 = 0`, the victims C1/C1DD left in $AD8E copied to $AECC ($AECB counts them, up to $AD8D or
     // an FF), then C1/AD09 ($AE95, the first's bit) and C1/AD35 ($AE99, the others') -- before C1/BF79.
-    s[0xAE90] = 0; s[0xAE94] = 0; s[BR_TARGET_COUNT] = 0;
+    s[0xAE90] = 0; s[BR_ACTION_HDR_FLAGS] = 0; s[BR_TARGET_COUNT] = 0;
     for (int x = 0; x < h->actTgtN && x < 11; x++) {
       if ((h->actTgtList[x] & 0xFF) == 0xFF) break;                 // BBB6-BBBB
       s[BR_TARGET_LIST + x] = (uint8_t)h->actTgtList[x]; s[BR_TARGET_COUNT]++;       // BBBD-BBC1
@@ -2697,22 +2697,22 @@ static void battleDispatchScheduled(CtBattleHost* h) {
     h->actValue  = h->actTgtVal[0];                            // primary (single-victim readers: popup/flash/HUD)
     // a tech whose every victim missed (or met nothing to hit) is a miss for the presentation's single-victim readers
     { int any = 0; for (int vi = 0; vi < h->actTgtN; vi++) any |= h->actTgtApply[vi];
-      h->actMiss = (!any && h->actTgtN == 1 && s[0xAD9E + h->actTgtList[0] * 4] == 5); }   // set 0's kind 5 (C1/E8E2)
+      h->actMiss = (!any && h->actTgtN == 1 && s[BR_POPUP_REC_KIND + h->actTgtList[0] * 4] == 5); }   // set 0's kind 5 (C1/E8E2)
   } else {
     // C1/BFDF-BFF0: `$AECC = $AD8E` (the target), `$AD8D = $AECB = 1`, C1/AD09 ($AE95), `STA $AE94` (0: AD09's TDC).
     if (itemId == 0) {
       s[BR_ACTION_KIND] = 1;                                           // C1/BFDA-BFDC, before C1/D523 reads it (D6AE)
-      s[0xAE99] = s[0xAE9A] = 0;                               // C1/BFBF-BFC2 `STZ $AE99 / STZ $AE9A`: no other victims
+      s[BR_OTHER_TARGETS_MASK] = s[BR_OTHER_TARGETS_MASK + 1] = 0;                               // C1/BFBF-BFC2 `STZ $AE99 / STZ $AE9A`: no other victims
       s[BR_TARGET_LIST] = (uint8_t)tgt; s[BR_RESOLVED_TARGET_COUNT] = 1; s[BR_TARGET_COUNT] = 1;
       battleTargetMask(s);
-      s[0xAE94] = 0;
+      s[BR_ACTION_HDR_FLAGS] = 0;
     }
     h->actValue  = battleComputeDamage(h, atk, &tgt);           // RNG draw here (animate time) + crit roll
   }
   if (h->actTgtN <= 1) { h->actTgtN = 1; h->actTgtList[0] = tgt; h->actTgtVal[0] = h->actValue; }  // single-target normalize (item/physical/Ice)
   if (techId == 0) h->actTgtApply[0] = 1;                      // physical / item: the one victim (a miss is actMiss)
   if (itemId == 0 && techId == 0) battleShowRecordsHits(h);    // the item and the tech staged their own records
-  s[0xAE91] = (uint8_t)actor;                                  // C1/BBA1 (tech) -- the physical's own $AE91 is the seat
+  s[BR_ACTION_ACTOR] = (uint8_t)actor;                                  // C1/BBA1 (tech) -- the physical's own $AE91 is the seat
   if (techId > 0) s[BR_ACTION_KIND] = 2; else if (itemId == 0) s[BR_ACTION_KIND] = 1; else s[BR_ACTION_KIND] = 3;   // C1/BBA4-BBA6 (tech: 2) / C1/BFDA-BFDC (physical: 1) / C1/BB15 (item: 3)
   // C1/B967 is done with the command; C1/4058's two waits come next (battleThinkTick), then C1/40A6 opens it. (The demo's
   // synchronous dispatch opens at once: its caller already waited them out, battleCommitDemoTech.)
@@ -2725,14 +2725,14 @@ static void battleDispatchOpen(CtBattleHost* h) {
   if (!h->dispOpenPend) return;
   h->dispOpenPend = 0;
   int actor = h->dispActor, tgt = h->dispTgt, techId = h->dispTech, itemId = h->dispItem;
-  if (!h->actOpenWiped) { s[0xA0FD]++; CtBattlePcLadderWipe(h); }   // C1/4058-405B at the open, the PC dispatch path --
+  if (!h->actOpenWiped) { s[BR_WALKERS_HELD]++; CtBattlePcLadderWipe(h); }   // C1/4058-405B at the open, the PC dispatch path --
   h->actOpenWiped = 0;                                         //   unless C1/4058 ran it two frames ago (battleOpenWipe)
   battleOpen409C(h);                                   // CC/F102 at C1/409C, before INC $A013
   battleOpenPass40A3(h);                               // C1/40A3 JSR C1/10FA (before the window is the port's)
   h->actActive = 1; h->actAttacker = actor; h->actTarget = tgt;
   if (h->actDropTech) {                                        // C1/C66A's action 7B-7D (the empty area pass): C1/40A6 on the
     battleC1ActionRoles(h);                                    //   header C1/C66A wrote -- the roles and CD/45A6[$AE93], as
-    h->actAttacker = s[0xA014]; h->actTarget = (s[0xA017] & 0x80) ? -1 : s[0xA017];   // the status timers' 7F opens
+    h->actAttacker = s[BR_ACTION_ROLES]; h->actTarget = (s[BR_ACTION_ROLES + 3] & 0x80) ? -1 : s[BR_ACTION_ROLES + 3];   // the status timers' 7F opens
     h->actIsTech = 1; h->actTechId = s[BR_ACTION_ID]; h->actItemId = 0; h->actPhysScript = 0;
     h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0; h->actValue = 0;
     h->actTgtN = 1; h->actTgtList[0] = h->actTarget; h->actTgtVal[0] = 0; h->actTgtApply[0] = 0;
@@ -2774,7 +2774,7 @@ static int battleCounterDecode(CtBattleHost* h, int slot) {
   // `LDA $5E4B,X / BIT #8F` (stop, lock, chaos, sleep, blind) -> C1/8809, no counter.
   { long romLen = 0; const uint8_t* rom = CtBattleRom(&romLen);
     if (s[BR_ROSTER_ID + atk] == 0xFF) {
-      int fid = s[0xAF0A + atk];
+      int fid = s[BR_STAGED_ID + atk];
       long p = rom ? aiFlat(CtRomByte(rom, 0x400000L, (long)(ROM_AI_PTR_TABLE + fid * 2)) | (CtRomByte(rom, 0x400000L, (long)(ROM_AI_PTR_TABLE + fid * 2 + 1)) << 8)) : 0;
       for (int g = 0; rom && g < 0x2000 && p < romLen && CtRomByte(rom, 0x400000L, (long)(p)) != 0xFF; p++, g++) {}   // C1/B488: block 2
       if (!rom || p + 1 >= romLen || CtRomByte(rom, 0x400000L, (long)(p + 1)) != 0x20) return 0;  // 86B4-86C8
@@ -2871,7 +2871,7 @@ static int battleCounterDecodeRest(CtBattleHost* h, int slot, int op, int tgt) {
 // C1/8120's head on this frame, as after an action's end.
 static void battleCounterLoopReturn(CtBattleHost* h) {
   if (battleCounterPhase(h) || h->mem[BR_ACTION_ACTIVE] || battleThinkPending(h) || h->demoDispatchAt >= 0) return;
-  h->iterPh = 0; h->mem[0x00E5] = 0;
+  h->iterPh = 0; h->mem[BR_GROUP_UPLOAD_REQ] = 0;
   battleIterHead(h);
 }
 void battleReactiveCounterTick(CtBattleHost* h, int decodeOnly) {
@@ -2945,11 +2945,11 @@ void battleReactiveCounterTick(CtBattleHost* h, int decodeOnly) {
 // CPU work: no frames under the rule, CLAUDE.md). Returns the frames the turn is held. battle_yakra.md sec. 4.
 static int battleNameBoxPost(CtBattleHost* h, int id) {
   uint8_t* s = h->mem;
-  s[0xCD1D]++;                                                     // CD/0295
-  s[0x020D] = 0xC9; s[0x020E] = 0xCB; s[0x020F] = 0xCC;            // CD/0298-02A1
+  s[BR_NAME_BOX_UP]++;                                                     // CD/0295
+  s[BR_MSG_TABLE_PTR] = 0xC9; s[BR_MSG_TABLE_PTR + 1] = 0xCB; s[BR_MSG_TABLE_PTR + 2] = 0xCC;            // CD/0298-02A1
   if (id == s[0xCE17]) return 0;                                   // CD/02A5 CMP $CE17 / BEQ ->02CA
   s[0xCE18] = (uint8_t)id;                                         // CD/02AA
-  s[0x020C] = (uint8_t)id; s[0xCCED] = 0; s[0x02A1] = 0;           // CD/025E-0264
+  s[BR_MSG_ID] = (uint8_t)id; s[BR_MSG_DWELL_ON] = 0; s[0x02A1] = 0;           // CD/025E-0264
   s[0x0210] = 0x00; s[0x0211] = 0xB4; s[0x0212] = 0x7E; s[0x0214] = 0;   // CD/0267-0272
   for (int a = 0xB400; a < 0xB800; a++) s[a] = 0;                  // CD/0239: $B3FE + X (X = 80..2) in eight $80 stripes
   battleMsgVwfBegin(h);                                            // CD/0278 JSL C2/0003
@@ -2961,13 +2961,13 @@ static int battleNameBoxPost(CtBattleHost* h, int id) {
 static void battleNameBoxFrame(CtBattleHost* h) {
   uint8_t* s = h->mem;
   int t = ++h->nameBoxT;
-  if (t >= 3 && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }   // CD/3E78 JSL C1/0012 -> C1/10E3
-  if (t == 2) { s[0xCCEC] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++; }                   // CD/028C-0291
+  if (t >= 3 && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[BR_GROUP_UPLOAD_REQ] = 0; battleMenuPass(h, 0, "frozen"); }   // CD/3E78 JSL C1/0012 -> C1/10E3
+  if (t == 2) { s[BR_MSG_WINDOW_PRESET] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++; }                   // CD/028C-0291
   if (t == 10) {                                                   // CD/02B8-02C4
     long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
     int idx = (s[BR_CONFIG_CURSOR_MEMORY] >> 3) & 7;                                // CD/01A5
     s[0xCCEB] = (rom && rl > (long)(ROM_MSG_DWELL_TBL + idx)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_DWELL_TBL + idx)) : 0xA0;
-    s[0xCE17] = s[0xCE18]; s[0xCCED]++;
+    s[0xCE17] = s[0xCE18]; s[BR_MSG_DWELL_ON]++;
   }
   if (t >= 11) h->nameBoxT = -1;                                   // CD/02C7's wait returned: RTL -> C1/4058
 }
@@ -2984,7 +2984,7 @@ static int battleThinkPending(const CtBattleHost* h) {            // a turn is i
 }
 static void battleThinkTick(CtBattleHost* h) {
   if (h->pcThinkDelay > 0 && !h->actActive && h->ctrPendSlot < 0) {   // C1/B967 -> C1/4058 for a PC's committed command:
-    if (h->pcThinkDelay == CT_BATTLE_ENEMY_THINK) h->mem[0x00E5] = 0;   //   C1/4062 STZ $E5 after C1/405F's wait, and
+    if (h->pcThinkDelay == CT_BATTLE_ENEMY_THINK) h->mem[BR_GROUP_UPLOAD_REQ] = 0;   //   C1/4062 STZ $E5 after C1/405F's wait, and
     if (--h->pcThinkDelay == 0) {
       if (h->dispOpenPend) battleDispatchOpen(h);                               //   C1/40A6 on C1/40A0's
       else { h->schedDispatchDelay = 0; battleDispatchScheduled(h); }           //   (the demo's: battleCommitDemoTech)
@@ -3015,7 +3015,7 @@ static void battleThinkTick(CtBattleHost* h) {
         } else battleSpanEndArm(h, slot);                           // the step (aiTurnAdv) and C1/881C
         // ...and the handler returns into the loop: C1/8120's head on this frame, the idle tick's frame A next and its
         // first ATB pass on frame B -- as after an action's end.
-        h->iterPh = 0; h->mem[0x00E5] = 0; h->msgHoldEndF = h->frames;
+        h->iterPh = 0; h->mem[BR_GROUP_UPLOAD_REQ] = 0; h->msgHoldEndF = h->frames;
         if (!h->mem[BR_ACTION_ACTIVE] && !battleThinkPending(h)) battleIterHead(h);
         battleTrace(h, "enemy-message-end");
       }
@@ -3025,7 +3025,7 @@ static void battleThinkTick(CtBattleHost* h) {
     if (h->actActive || h->ctrPendSlot >= 0) continue;            // a window animates (or a decoded counter waits on its
                                                                   //   open: the ROM is inside it) -> hold the think
     if (h->nameBoxT >= 0) battleNameBoxFrame(h);                  // CD/0295's waits (the box posted at the turn)
-    if (h->enThinkDelay[slot] == CT_BATTLE_ENEMY_THINK) h->mem[0x00E5] = 0;   // C1/4062 STZ $E5, after C1/405F's wait
+    if (h->enThinkDelay[slot] == CT_BATTLE_ENEMY_THINK) h->mem[BR_GROUP_UPLOAD_REQ] = 0;   // C1/4062 STZ $E5, after C1/405F's wait
     if (--h->enThinkDelay[slot] == CT_BATTLE_ENEMY_THINK) {                  // CD/02C7 returned: C1/8DA4's C1/ACF2,
       if (h->mvPendHdr && h->mvPendAtk == slot + 3) h->mvPendDecoded = 1;    //   the effect, then C1/4058, now -- or, for
       else { battleAiActionHeader(h->mem); battleArriveDecode(h, slot + 3); }   //   a C1/AC57-at-once turn, C1/4058 alone
@@ -3043,7 +3043,7 @@ static void battleThinkTick(CtBattleHost* h) {
 // C1/AC5E-AC73 (the death scan's head, C1/881C): with `$AEB2` set, each enemy slot whose death byte `$AEB3,X` is set
 // gets `$AE85,X := 1`, the "killed" list FD/AAB0 hands to the field. Idempotent. battle_death_dissolve_order.md.
 void battleKilledLatchAC5E(uint8_t* s) {
-  if (!s[0xAEB2]) return;                                        // AC5E LDA $AEB2 / BEQ AC81
+  if (!s[BR_DEATH_SCAN_REQ]) return;                                        // AC5E LDA $AEB2 / BEQ AC81
   for (int x = 0; x < 8; x++) if (s[0xAEB3 + x]) s[0xAE85 + x] = 1;   // AC63-AC73
 }
 void battleDeathScanStores(CtBattleHost* h, int cmb) {
@@ -3054,8 +3054,8 @@ void battleDeathScanStores(CtBattleHost* h, int cmb) {
   // cleared it on the death's own state change (C1/30A4 `STZ $A0A8,X`), so this INC is what holds. MEASURED, the ending's
   // leg e13 (the 1D3 replicas, f3818): `$A0AB` 00 by C1:30A7, then 01 by CF:FE30; the port's stayed 0, the next PC's cursor
   // landed on the dead seat 3 and its attack re-rolled the target seven times on $26 (C1/D677).
-  s[0xA0A8 + cmb]++;                                             // CF/FE2D
-  s[0xAEB0 + cmb] = 0;                                           // CF/FE30
+  s[BR_TARGET_DELISTED + cmb]++;                                             // CF/FE2D
+  s[BR_DYING_MARK + cmb] = 0;                                           // CF/FE30
   s[0x98A4 + cmb] = 0;                                           // CF/FE33
 }
 // CF/FE20 (C1/AC75 -> C1/006D, the post-action death scan): for each dying combatant, X = 10 down to 3, the palette
@@ -3065,7 +3065,7 @@ void battleDeathScanStores(CtBattleHost* h, int cmb) {
 void battleDeathPalCopy(CtBattleHost* h, int slot) {
   uint8_t* s = h->mem;
   int cmb = 3 + slot;
-  if (s[BR_HIDDEN + cmb] || !s[0x99B5 + cmb]) return;              // CF/FE28-FE2B, CF/FE36-FE39
+  if (s[BR_HIDDEN + cmb] || !s[BR_OBJ_PRIORITY + cmb]) return;              // CF/FE28-FE2B, CF/FE36-FE39
   if (s[0x29C6 + slot * 12] & 0x40) return;                     // CF/FE3B-FE4D
   int y = (BT_OBJPAL(h, cmb) << 4) & 0xFF;                         // CF/FE4F-FE56: $993C,X * 16 (8-bit)
   BT_OBJPAL(h, cmb) = 0x08;                                        // CF/FE57-FE59
@@ -3084,7 +3084,7 @@ static void battleDeathSfxTick(CtBattleHost* h) {
     // Each frame of the wait is one turn of D0046-D0050 `JSR CD/3E75 / JSL CD04AA / LDA $CCEA / BNE`: CD/04AA's CD/04DB
     // types a character after the packet's own CD/3E89 (playthrough leg 114, f65793: CD:3E89, CD:04AA, CD:04DB -- the
     // routine of the corpse after the one that dissolved, `--lifetrace`).
-    if (h->dissolveActive[slot] && s[0xCD05]) battleTypewriterStep(h);
+    if (h->dissolveActive[slot] && s[BR_MSG_DRAW_STATE]) battleTypewriterStep(h);
     // CD/0043's wait is on $CCEA, not on a frame count: `JSR CD/3E75 / JSL CD/04AA` until $CCEA == 0, then the #95 post and
     // CD/00A5's fade record. $CCEA is the effect program's flag (CD/1609 `INC $CCEA` when its program ends, CD/0497 `STZ
     // $CCEA` when CD/0453 has restored the colours), so a death a tech causes waits for the tech's own clean-up, whose
@@ -3092,7 +3092,7 @@ static void battleDeathSfxTick(CtBattleHost* h) {
     if (h->deathSfxDue[slot] == 1 && h->deathCceaSeen) continue;   // (the loop waits a frame, then reads $CCEA)
     if (--h->deathSfxDue[slot] > 0) continue;
     int cmb = 3 + slot;
-    int q = s[0x99D2], arena = q != 0 && q != 2;                 // D0052-D0059
+    int q = s[BR_ARENA_KIND], arena = q != 0 && q != 2;                 // D0052-D0059
     int plain = arena && (s[0x2A21] & 0x10);                     // D005B-D0060 -> D0093
     int sib40 = arena && !plain && s[0xA08C + cmb] != 0;         // D0062-D0069 -> D006B
     int sib38 = !plain && !sib40 && (s[0xA01D + cmb] & 1);       // D0083-D008C -> D008E
@@ -3104,18 +3104,18 @@ static void battleDeathSfxTick(CtBattleHost* h) {
       h->deathFxAfter[slot] = 0x40;                              //   CD/00A5's record), then `LDA #40 / JSL CD0E05`
       continue;
     }
-    uint8_t pan = h->mvInited ? (uint8_t)BT_LIVEX(h, cmb) : s[0x1D0C + cmb];   // $1D0C[$CD00]
+    uint8_t pan = h->mvInited ? (uint8_t)BT_LIVEX(h, cmb) : s[BR_FOOT_X + cmb];   // $1D0C[$CD00]
     if (gBattleSndOn && gDeathSfxN < 8) gDeathSfxQ[gDeathSfxN++].pan = pan;   // CD/3B71: $1E01=95, $1E00=$18, $1E02=pan --
                                                                  //   after this frame's menu pass (battleDeathSfxFlush)
     // CD/00A0 `$CD01 = 7`, then CD/00A5: with `$99D2 == 0` the death's fade record CE:EFE1-EFE9 into $CCD9..$CCE1 and
     // `$CCE5 |= 80`; the NMI's CD/0C4F makes it record 10 ($0598) and FD/E39C pulls every colour's red toward 31 over
     // 16 frames (FD:E989). battle_death_dissolve_gate.md. ($CD01 picks the dither's step: battleDissolveMatrix.)
     if (h->dissolveActive[slot]) s[0xCD01] = 0x07;                // CD/00A0-00A2 `LDA #07 / STA $CD01`
-    if (h->dissolveActive[slot] && !s[0x99D2]) {
+    if (h->dissolveActive[slot] && !s[BR_ARENA_KIND]) {
       long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       if (rom && rl > 0x0EEFE9) {
         for (int x = 9; x >= 1; x--) s[0xCCD8 + x] = CtRomByte(rom, 0x400000L, (long)(0x0EEFE0 + x));   // CD/00AA-00B5
-        s[0xCCE5] |= 0x80;                                      // CD/00B7-00BC
+        s[BR_PAL_RECORD_COMMIT] |= 0x80;                                      // CD/00B7-00BC
       }
     }
     if (getenv("CT_BATTLE_TRACE"))
@@ -3136,9 +3136,9 @@ static int battleClosePcVictim(const CtBattleHost* h) {
 // else 0 (C1/4202-420E store all three).
 static void battleCloseDoomed41BE(uint8_t* s) {
   for (int k = 0; k < 3; k++) {
-    int kind = s[0xAD9E + 4 * k] | (s[0xAD9F + 4 * k] << 8), v = s[0xAD9C + 4 * k] | (s[0xAD9D + 4 * k] << 8);
-    int hp = s[0x5E30 + 0x80 * k] | (s[0x5E31 + 0x80 * k] << 8);
-    s[0xA119 + k] = (uint8_t)(kind == 3 && hp && v && v >= hp);
+    int kind = s[BR_POPUP_REC_KIND + 4 * k] | (s[0xAD9F + 4 * k] << 8), v = s[0xAD9C + 4 * k] | (s[0xAD9D + 4 * k] << 8);
+    int hp = s[BR_CUR_HP + 0x80 * k] | (s[BR_CUR_HP + 1 + 0x80 * k] << 8);
+    s[BR_PC_DOOMED + k] = (uint8_t)(kind == 3 && hp && v && v >= hp);
   }
 }
 // Advance the action window one render frame (called every post-intro frame, before the logic-tick gate): the death
@@ -3215,18 +3215,18 @@ static int battleTurnTail(CtBattleHost* h, int atk, int isPc, int wasCounter, in
 static int battleCmdMsgDue(const CtBattleHost* h, int isPc) {
   const uint8_t* s = h->mem;
   if (!isPc || h->actStatusFx || h->actCounter || h->actTechId <= 0 || h->actDropTech || h->actForced || h->actEndByScript) return 0;
-  int m = s[0xB3BF];                                               // BC21
+  int m = s[BR_STEAL_MARKER];                                               // BC21
   return m != 0 && (m < 0x80 || m == 0xFF);                        // BC24 BEQ, BC26 BMI / BC40-BC42
 }
 static void battleCmdMsgBC21(CtBattleHost* h, int atk) {
   uint8_t* s = h->mem;
-  int m = s[0xB3BF];
+  int m = s[BR_STEAL_MARKER];
   h->cmdMsgTook = m < 0x80;
   if (h->cmdMsgTook) g_btMsg7F[0x200] = s[0x06];                   // BC28-BC2A
   battleMsg01B3Post(h, h->cmdMsgTook ? 0x03 : 0x0D);               // BC2E-BC30 / BC44-BC46
   h->cmdMsgT = 0; h->cmdMsgClose = -1; h->cmdMsgAtk = atk;
   if (getenv("CT_BATTLE_TRACE"))
-    fprintf(stderr, "cmdmsg f%d post id=%02X B3BF=%02X item=%02X (C1/BC21 -> CD/0021)\n", h->frames, s[0x020C], m, s[0x06]);
+    fprintf(stderr, "cmdmsg f%d post id=%02X B3BF=%02X item=%02X (C1/BC21 -> CD/0021)\n", h->frames, s[BR_MSG_ID], m, s[0x06]);
 }
 // A frame of that message; on CD/01B3's RTL the command goes on: C1/BC34-BC3B, then the close (C1/BC56 on).
 static int battleCmdMsgTick(CtBattleHost* h, int aHeld) {
@@ -3245,7 +3245,7 @@ static int battleCmdMsgTick(CtBattleHost* h, int aHeld) {
 static void battleAdvanceAction(CtBattleHost* h) {
   uint8_t* s = h->mem;
   battleDeathSfxTick(h);                                         // CD/0043's $CCEA wait, then the #95 post
-  h->deathCceaSeen = h->mem[0xCCEA];                             // what next frame's wait loop reads (CD/3E75 first)
+  h->deathCceaSeen = h->mem[BR_FX_PROGRAM_ENDED];                             // what next frame's wait loop reads (CD/3E75 first)
   for (int i = 0; i < CT_BATTLE_FX_POOL; i++)                    // age every live popup (per render frame), and step its
     if (h->popups[i].active) {                                   //   row along the curve its `$A0DC` picks (battlePopupRise)
       if (++h->popups[i].age >= battlePopupLife()) h->popups[i].active = 0;
@@ -3342,7 +3342,7 @@ static void battleAdvanceAction(CtBattleHost* h) {
       h->actSpan = h->actEndRel + 2 + (pcIn ? 3 : 0);
     }
     { int e2 = h->actEndRel + 1 + h->actEndHold;                    // C1/40E1's re-test frame
-      if (rel == e2 && s[0x5D9B]) { h->actEndHold++; h->actSpan++; }   //   `LDA $5D9B / BNE ->40E1`: one more frame
+      if (rel == e2 && s[BR_FX_PROGRAM_RUNNING]) { h->actEndHold++; h->actSpan++; }   //   `LDA $5D9B / BNE ->40E1`: one more frame
       // ...and once it passes, C1/40EF `STZ $AB4E` and C1/40F2-40F9 `LDX #0027 / STZ $A1A8,X / DEX / BPL`: the effect
       // objects' modes and timers go a frame BEFORE CC/F06B's wipe (C1/4116's wait is between) -- an object whose
       // animation still had a cell is not drawn on that last frame. battle_fx_sprites.md (Frog's 24: C1:40F8 at f1179,
@@ -3363,9 +3363,9 @@ static void battleAdvanceAction(CtBattleHost* h) {
       // flag cleared, `LDA #02 / STA $A118` (the NMI's countdown to the seats' tile upload, CF/E510), then the waits
       // C1/41B4 / C1/41B7 to `STZ $A013` -- a PC the action kills is down two rows before its HP is written.
       // battle_pc_pose_ladder.md.
-      else if (rel == e2 + 2 && h->actCloseWiped && (s[0xA119] | s[0xA11A] | s[0xA11B])) {
+      else if (rel == e2 + 2 && h->actCloseWiped && (s[BR_PC_DOOMED] | s[0xA11A] | s[0xA11B])) {
         for (int k = 0; k < 3; k++)
-          if (s[0xA119 + k]) { s[0xA119 + k] = 0; CtBattlePcLadderFallen(h, k); }   // (THE DOOMED SEAT'S POSE)
+          if (s[BR_PC_DOOMED + k]) { s[BR_PC_DOOMED + k] = 0; CtBattlePcLadderFallen(h, k); }   // (THE DOOMED SEAT'S POSE)
         s[0xA118] = 2;                                             // C1/41AF
       } }
   }
@@ -3407,7 +3407,7 @@ static void battleAdvanceAction(CtBattleHost* h) {
     unsigned wpn = s[0x1C48 + (unsigned)slot * 5];                 // $1C48[5*$AE91] -> $A4E7 (C1/4341-4349)
     // pan = `LDA $A014,Y / TAX / LDA $1D0C,X` = the caster's screen X (C1/61EB/61F5). The port's live
     // per-combatant X (BT_LIVEX) is that byte.
-    uint8_t pan = h->mvInited ? (uint8_t)BT_LIVEX(h, slot) : s[0x1D0C + slot];
+    uint8_t pan = h->mvInited ? (uint8_t)BT_LIVEX(h, slot) : s[BR_FOOT_X + slot];
     int twoSlash = (h->actCrit && s[BR_ANIM_SELECTOR] == 0x01);              // CE/03CC = the script carrying the 7D
     if (h->sfxAtkPosted == 0) {
       int sfxRel = h->pcAtkAnchored ? (h->pcAtkArrRel >= 0 ? h->pcAtkArrRel + CT_PC_SFX_AFTER_ARRIVAL : -1)
@@ -3654,10 +3654,10 @@ static void battleLoaderPointers(uint8_t* s) {
 }
 
 int battleDeadFlagOne(uint8_t* s, int i, int lifeline) {
-  if (s[0xAF0A + i] == 0xFF) return 0;                                      // B27C/B27E (stageAll fills it)
+  if (s[BR_STAGED_ID + i] == 0xFF) return 0;                                      // B27C/B27E (stageAll fills it)
   int blk = battleBlock(i);
   s[blk + 0x1D] &= 0x7F;                                                    // B283-B288
-  s[BR_ROSTER_ID + i] = s[0xAF0A + i];                                            // B28B-B28E
+  s[BR_ROSTER_ID + i] = s[BR_STAGED_ID + i];                                            // B28B-B28E
   s[0x24] = 0;                                                              // B291 STZ $24
   s[BR_ATB_FLAG + i] = (uint8_t)(s[BR_ATB_FLAG + i] | 0x01);                          // B293-B298
   int hidden = (i >= 3 && (s[0xAF12 + i] & 0x80));                          // B2A0-B2A5: hidden -> B2B9
@@ -3683,28 +3683,28 @@ int battleDeadFlagOne(uint8_t* s, int i, int lifeline) {
       s[blk + 0x22] &= 0x7F;                                                // B316-B318
       s[0x28] = s[blk + 0x39]; s[0x29] = 0; s[0x2A] = 5; s[0x2B] = 0;       // B31B-B327 ($5E66,X; TDC first: 16-bit 0 high)
       battleMul16(s, 0);                                                    // B329 JSR C1/C90B
-      s[0xAD89] = s[0x2C]; s[0xAD8A] = s[0x2D];                             // B32C-B333
-      s[0xB1FD] = (uint8_t)i;                                               // B336-B338
+      s[BR_STAGE_AMOUNT] = s[0x2C]; s[BR_STAGE_AMOUNT + 1] = s[0x2D];                             // B32C-B333
+      s[BR_FORMULA_TARGET] = (uint8_t)i;                                               // B336-B338
       int x = battleRecIndexE89F(s, i);                                     // B33B JSR C1/E89F
-      s[0xAD9C + x] = s[0xAD89]; s[0xAD9D + x] = s[0xAD8A];                 // B33E-B345 (16-bit)
-      s[0xAD9E + x] = 1;                                                    // B34B-B34F
-      s[0xB2C7] = 0;                                                        // B352
-      s[0xB202] = 0x80;                                                     // B355-B357
+      s[0xAD9C + x] = s[BR_STAGE_AMOUNT]; s[0xAD9D + x] = s[BR_STAGE_AMOUNT + 1];                 // B33E-B345 (16-bit)
+      s[BR_POPUP_REC_KIND + x] = 1;                                                    // B34B-B34F
+      s[BR_EFFECT_INDEX] = 0;                                                        // B352
+      s[BR_DELTA_STAGE_FLAGS] = 0x80;                                                     // B355-B357
       battleStatusStageEBF8(s, i);                                          // B35A JSR C1/EBF8 (negates $AD89: a heal)
-      s[0xAE91] = 0; s[BR_ACTION_KIND] = 2; s[BR_ACTION_ID] = 0x7A; s[0xAE94] = 0;        // B35D-B36A
-      s[BR_TARGET_LIST] = s[0xB1FD];                                                // B36D-B370
+      s[BR_ACTION_ACTOR] = 0; s[BR_ACTION_KIND] = 2; s[BR_ACTION_ID] = 0x7A; s[BR_ACTION_HDR_FLAGS] = 0;        // B35D-B36A
+      s[BR_TARGET_LIST] = s[BR_FORMULA_TARGET];                                                // B36D-B370
       battleTargetMask(s);                                                  // B373 JSR C1/AD09
       return 4;                                                             // B376 JSR C1/AC57: the host's (the action)
     }
-    s[BR_ATB_BAR_MAX + i] = s[0x99DD + i] = s[BR_ATB_TIMER + i] = s[BR_ATB_RELOAD + i];          // B392-B39E
+    s[BR_ATB_BAR_MAX + i] = s[BR_ATB_GAUGE_TIMER + i] = s[BR_ATB_TIMER + i] = s[BR_ATB_RELOAD + i];          // B392-B39E
     return 2;
   }
   // C1/B3A0 -- the enemy tail, five instructions. A slot already flagged, or a hidden one,
   // is left alone; anything else marks its own death byte and the battle-wide one.
   if (s[0xAE82 + i]) return 3;                                              // B3A3 LDA $AE82,Y / BNE
   if (s[0xAF12 + i] & 0x80) return 3;                                       // B3A8-B3AD: hidden
-  s[0xAEB0 + i] = 1;                                                        // B3AF-B3B1
-  s[0xAEB2] = 1;                                                            // B3B4
+  s[BR_DYING_MARK + i] = 1;                                                        // B3AF-B3B1
+  s[BR_DEATH_SCAN_REQ] = 1;                                                            // B3B4
   return 3;
 }
 // The sweep, C1/B223: C1/B279 for each Y (the cursor $B2D3; X = Y * $80); B237: an enemy now off the roster ($AEFF =
@@ -3771,9 +3771,9 @@ static void battleBootWipe(CtBattleHost* h) {
 // its programs (op 9D, op 90 ...) changed.
 static void battleShadowStage(uint8_t* m) {
   m[0xBC87] = m[0x2C58];                                           // CD/0CF6-0CF9
-  m[0xBE89] = m[0x2C66]; m[0xBE8A] = m[0x2C67];                    // CD/0CFC-0CFF (TM/TS)
+  m[BR_PPU_STAGE_TM] = m[0x2C66]; m[0xBE8A] = m[0x2C67];                    // CD/0CFC-0CFF (TM/TS)
   m[0xBE8B] = m[0x2C68]; m[0xBE8C] = m[0x2C69]; m[0xBE91] = m[0x2C6A]; m[0xBE92] = m[0x2C6B];
-  m[0xBE99] = m[0x2C6E]; m[0xBE9A] = m[0x2C6F]; m[0xBE93] = m[0x2C6C]; m[0xBE94] = m[0x2C6D];
+  m[0xBE99] = m[0x2C6E]; m[BR_MOSAIC] = m[0x2C6F]; m[0xBE93] = m[0x2C6C]; m[0xBE94] = m[0x2C6D];
   m[0xBE93] = 0xE0; m[0xC866] = 0xE0; m[0xBB00] = 0x0F;              // CD/0D1A-0D24
 }
 // The boot's palette writes, in ROM order: the stager's CC/E6B7-E753 (C1/0023 `JSL CC/E2E4`: rows from $FF:9C68 /
@@ -3787,7 +3787,7 @@ static void battleBootPalettes(CtBattleHost* h) {
       for (int k = 0; k < 8; k++) if ((long)(0x3F9C70 + k) < gRomLen) s[0x2018 + k] = CtRomByte(gRom, 0x400000L, (long)(0x3F9C70 + k));
       for (int k = 0; k < 6; k++) if ((long)(ROM_BATTLE_OBJPAL1_TAIL + k) < gRomLen) s[0x213A + k] = CtRomByte(gRom, 0x400000L, (long)(ROM_BATTLE_OBJPAL1_TAIL + k));
     }
-    for (int k = 0x1FF; k >= 0; k--) s[0x2200 + k] = s[0x2000 + k]; }
+    for (int k = 0x1FF; k >= 0; k--) s[BR_CGRAM_LIVE + k] = s[0x2000 + k]; }
   // CC/E710-E753: per seat, `LDA $1C48,Y` (Y = seat*5, the equipped weapon FD/AF04 staged) / `LDA $CD6CEC,X` /
   // x6 / `LDA $D14B00,X / STA $23BA,Y` (Y = seat*32) for six bytes -- colours 13..15 of OBJ palette 5+seat, live page only.
   if (gRom)
@@ -3831,21 +3831,21 @@ static void battleBootHdmaInit(CtBattleHost* h) {
   // `STX $CD1D`, `LDA #FF / STA $CD06 / STA $CE16 / STA $CE17`. Its band bytes ($CA25, $CD27, $CE0C..$CE19) are the
   // HUD band's own staging, elsewhere.
   { uint8_t* m = h->mem;
-    m[0xCCEA] = 0; m[0xCCEB] = 0; m[0xCCEC] = 0; m[0xCCED] = 0; m[0xCD02] = 0; m[0xCD03] = 0;
-    m[0xCD05] = 0; m[0xCD06] = 0xFF; m[0xCD1D] = 0; m[0xCD1E] = 0;
+    m[BR_FX_PROGRAM_ENDED] = 0; m[0xCCEB] = 0; m[BR_MSG_WINDOW_PRESET] = 0; m[BR_MSG_DWELL_ON] = 0; m[0xCD02] = 0; m[0xCD03] = 0;
+    m[BR_MSG_DRAW_STATE] = 0; m[BR_MSG_LAST_ID] = 0xFF; m[BR_NAME_BOX_UP] = 0; m[0xCD1E] = 0;
     m[0xCE16] = 0xFF; m[0xCE17] = 0xFF;                             // D1/F28A-F28D: the same `LDA #FF` -- $CE17 is the name
                                                                     //   box's shown id (CD/02A5's dedup, battleNameBoxPost)
     // D1/F290 `LDA #08 / STA $CA25`: the preset base of the V-IRQ's service (D1/FE5E `LDA $CA25 / ADC $CA22 / ADC
     // $CCEC / JSL CE:EE6E`), which runs whenever `$CA24` is not zero -- and the init leaves `$CA24` alone (D1/F1F7 is
     // `STZ $CA23`), so the field's leftover there is a request on the boot's first IRQ. battle_boot.md.
-    m[0xCA25] = 0x08;                                               // (THE BOOT'S PRESET BASE)
-    m[0xCFFF] = 0; m[0xCE12] = 0;                                   // D1/F295 STZ $CFFF, D1/F277 STZ $CE12 (the effect lock)
-    m[0xCA32] = 0; m[0xCA92] = 0;                                   // D1/F2BB (program slot 0 idle), D1/F253
-    m[0xCD46] = 0xFF;                                               // D1/F2A9 (the colour-math mask of program ops 93/9B/9D/A0)
+    m[BR_HDMA_PRESET_BASE] = 0x08;                                               // (THE BOOT'S PRESET BASE)
+    m[BR_EFFECT_LOCK] = 0; m[BR_EFFECT_LOCK_LATCH] = 0;                                   // D1/F295 STZ $CFFF, D1/F277 STZ $CE12 (the effect lock)
+    m[BR_FX_PROG_ACTIVE] = 0; m[BR_SCROLL_REFILL_MODE] = 0;                                   // D1/F2BB (program slot 0 idle), D1/F253
+    m[BR_FX_PPU_MASK] = 0xFF;                                               // D1/F2A9 (the colour-math mask of program ops 93/9B/9D/A0)
     // D1/F2A4-F2B8: `LDA #FF / STA $CA1D / STA $CD46 / STZ $CA1E / STZ $CA20 / STZ $CA26 / STZ $5D9B`. $CA1E is the HUD
     // band animator's mode (CD/05B5): a seed taken after an earlier fight carries that fight's close, and without this
     // clear the animator would run close steps instead of the open arm (`$CA1E == 0`).
-    m[0xCA1D] = 0xFF; m[BR_HUD_BAND_MODE] = 0; m[0xCA20] = 0; m[0xCA26] = 0; m[0x5D9B] = 0; }
+    m[0xCA1D] = 0xFF; m[BR_HUD_BAND_MODE] = 0; m[0xCA20] = 0; m[0xCA26] = 0; m[BR_FX_PROGRAM_RUNNING] = 0; }
   // D1/F2C2-F37A, the same routine's HDMA data blocks -- the bytes the nine preset tables point channels 4/5/7 at: the
   // stores below, in ROM order (`$2A21` bit 0 gates `LDA #FD / STA $CD46`). D1/F2D5 `JSR D1/EA01` and D1/F2DD's
   // objslot pass: below. battle_boot.md.
@@ -3857,7 +3857,7 @@ static void battleBootHdmaInit(CtBattleHost* h) {
     W16(0xCA02, 0); W16(0xCA06, 0); W16(0xCA0A, 0); W16(0xCA0E, 0); W16(0xCA12, 0);
     for (int a = 0xC151; a <= 0xC15F; a += 2) W16(a, 0xFF00);
     m[0xC861] = 0; m[0xC862] = 0;
-    if (m[0x2A21] & 1) m[0xCD46] = 0xFD;
+    if (m[0x2A21] & 1) m[BR_FX_PPU_MASK] = 0xFD;
     m[0xC14F] = 0x09; m[0xC150] = 0x00;
     W16(0xBEA1, 0x0077); W16(0xBEA9, 0x0077); W16(0xBEA5, 0xFFDF); W16(0xCA04, 0xFF27);
     W16(0xCA08, 0x00D7); W16(0xCA0C, 0x00D7); W16(0xCA10, 0x000D); W16(0xCA14, 0x00BD);
@@ -3889,20 +3889,20 @@ static void battleBootHdmaInit(CtBattleHost* h) {
     // LSR A / STA $EC` -- the band layout this staging copies below comes from the battle's flags byte ($2989 bit 1 puts
     // the strip at the bottom).
     m[0x009E] = m[0x009F] = m[0x00A0] = 0; m[0x98CA] = 0;
-    m[0x00EC] = (uint8_t)((m[BR_BATTLE_FLAGS] & 0x02) >> 1);
-    m[0xCCA1] = m[0xCA21] = m[0xCA22] = (uint8_t)(m[0x00EC] & 1);
-    m[0xCA17] = 0;
+    m[BR_BAND_SIDE_REQ] = (uint8_t)((m[BR_BATTLE_FLAGS] & 0x02) >> 1);
+    m[0xCCA1] = m[BR_HUD_SIDE_WANTED] = m[BR_HUD_SIDE_INSTALLED] = (uint8_t)(m[BR_BAND_SIDE_REQ] & 1);
+    m[BR_FX_BLOCK_UPLOAD_REQ] = 0;
     // D1/F1EE-F244, the same run's effect-machine clears: the bytes zeroed below ($7C/$7D: the NMI counter CD/0AEE and
     // the window buffers' parity count from here). The band's and the NMI's own bytes of the run ($7E $7F $CA25 $CD27
     // $CE0A..$CE19) are not taken: the port's band keeps its own staging. battle_boot.md.
-    m[0xCA16] = 0; m[0xCA23] = 0; m[0xCD23] = 0; m[0xCCB0] = 0; m[0xCD29] = 0; m[0xCD2D] = 0; m[0xCCB8] = 0; m[0xCCC0] = 0;
+    m[0xCA16] = 0; m[0xCA23] = 0; m[BR_SFX_STAGED] = 0; m[BR_SHAKE_X_ON] = 0; m[0xCD29] = 0; m[0xCD2D] = 0; m[BR_SHAKE_Y_ON] = 0; m[BR_SHAKE_LAYER_MASK] = 0;
     memset(m + 0xCCA4, 0, 12);
-    m[0xCD2E] = 0; m[0xCCE5] = 0; m[0xCD07] = 0; m[0x99D2] = m[0x99D3] = 0; m[0xCD0A] = m[0xCD0B] = 0;
+    m[0xCD2E] = 0; m[BR_PAL_RECORD_COMMIT] = 0; m[0xCD07] = 0; m[BR_ARENA_KIND] = m[BR_ARENA_CGRAM_FIRST] = 0; m[0xCD0A] = m[0xCD0B] = 0;
     memset(m + 0xBB01, 0, 4);
-    m[0xCD0C] = 0; m[0xCE11] = 0; m[0xCD1D] = m[0xCD1E] = 0; m[0xCAD3] = 0; m[0xCA92] = 0; m[0x007C] = m[0x007D] = 0;   // D1/F242-F256
+    m[0xCD0C] = 0; m[BR_SHEET_UPLOAD_BUSY] = 0; m[BR_NAME_BOX_UP] = m[0xCD1E] = 0; m[0xCAD3] = 0; m[BR_SCROLL_REFILL_MODE] = 0; m[0x007C] = m[0x007D] = 0;   // D1/F242-F256
                                                                    // ($CA92, D1/F250: CD/06B4's variant)
     m[0xCD44] = m[0xCD45] = 0; m[0xCDC7] = m[0xCDC8] = 0; m[0xCD3C] = 0; m[0xCD43] = 0;
-    m[0xCE0A] = m[0xCE0B] = m[0xCE0D] = 0; m[0xCE0E] = 0; m[0xCE10] = 0; m[0xCE0C] = 0x08;   // D1/F262-F271 (X = 0), D1/F27A-F27F `LDA #08 / STA $CE0C`
+    m[0xCE0A] = m[BR_LASTFORM_STAGE_TARGET] = m[0xCE0D] = 0; m[BR_LASTFORM_STAGE_FORCE] = 0; m[0xCE10] = 0; m[BR_LASTFORM_STAGE] = 0x08;   // D1/F262-F271 (X = 0), D1/F27A-F27F `LDA #08 / STA $CE0C`
     { long rl2 = 0; const uint8_t* rom2 = CtBattleRom(&rl2); int y = 0;       // D1/F2D5 JSR D1/EA01: `$CDC9` = the first of
       if (rom2) { int w0 = CtRomByte(rom2, 0x400000L, 0x10FBE2L) | (CtRomByte(rom2, 0x400000L, 0x10FBE3L) << 8);   // the 14
         for (y = 0; y < 14; y++) if ((m[0x20A2 + y * 2] | (m[0x20A3 + y * 2] << 8)) == w0) break;   // words at $20A2 equal to
@@ -3912,7 +3912,7 @@ static void battleBootHdmaInit(CtBattleHost* h) {
     // starts in the OBJ palettes (`LDA $0521,X / BPL`) is switched off (`STZ $0520,X`); the BG records go on.
     // battle_boot.md.
     if (!(m[0x2A21] & 0x02))
-      for (int x = 0; x < 0x60; x += 0x0C) if (m[0x0521 + x] & 0x80) m[0x0520 + x] = 0;
+      for (int x = 0; x < 0x60; x += 0x0C) if (m[0x0521 + x] & 0x80) m[BR_OBJSLOT_REC + x] = 0;
     for (int x = 0; x < 0x380; x += 2) { m[0xC161 + x] = 0xFF; m[0xC162 + x] = 0x00; m[0xC4E1 + x] = 0xFF; m[0xC4E2 + x] = 0x00; }
     memset(m + 0xBB05, 0, 0x180);
     memcpy(m + 0xCCEE, m + 0x2030, 0x10);
@@ -3928,7 +3928,7 @@ static void battleBootFeatureGate(CtBattleHost* h) {
   { const uint8_t* g7f = h->glb; uint8_t* s = h->mem;             // the $7F plane (hh.glb = w + 0x10000)
     s[0xA0A6] = g7f ? (g7f[0xBA] & 0x01) : 0;
     if (s[0xA0A6]) {
-      for (int seat = 2; seat >= 0; seat--) s[0xA09B + seat] = g7f[0xB4 + (s[BR_PARTY_CHAR_ID + seat] & 7)];
+      for (int seat = 2; seat >= 0; seat--) s[BR_EQUIP_STOLEN + seat] = g7f[0xB4 + (s[BR_PARTY_CHAR_ID + seat] & 7)];
       s[0xA0A7] = (uint8_t)((g7f[0xBA] & 0x02) ^ 0x02);
     } }
 }
@@ -3938,7 +3938,7 @@ static void battleBootTestHooks(CtBattleHost* h) {
   // Test hook CT_BATTLE_CRONOHP=<n>: Crono's staged battle curHP ($5E30) := n, to exercise the PC-death path
   // (battle_end.md T3) headless. Inert unset.
   { const char* e = getenv("CT_BATTLE_CRONOHP");
-    if (e && *e) { int hp = atoi(e); h->mem[0x5E30] = (uint8_t)hp; h->mem[0x5E31] = (uint8_t)(hp >> 8); } }
+    if (e && *e) { int hp = atoi(e); h->mem[BR_CUR_HP] = (uint8_t)hp; h->mem[BR_CUR_HP + 1] = (uint8_t)(hp >> 8); } }
   // Test hook CT_BATTLE_PCHP=<n>: every present PC's staged curHP (block+0x03) := n (a party wipe for the C0/02A0
   // game-over path). Inert unset.
   { const char* e = getenv("CT_BATTLE_PCHP");
@@ -4032,10 +4032,10 @@ static void battleBootMenuState(CtBattleHost* h) {
 static void battleBootAiState(CtBattleHost* h) {
   h->mem[BR_ACTION_ACTIVE] = 0;                                          // clear the $A013 action freeze (per-battle reset)
   h->pcEntranceArmed = 0; h->pcBandPrev = 0;                    // the entrance ladder is a per-battle one-shot
-  BT_SCHEDA4(h) = 0; h->schedWalk = 0; h->mem[0x00E5] = 0;         // the $A4 group scheduler (per-battle)
+  BT_SCHEDA4(h) = 0; h->schedWalk = 0; h->mem[BR_GROUP_UPLOAD_REQ] = 0;         // the $A4 group scheduler (per-battle)
   h->mem[BR_ANIM_SELECTOR] = 0; h->mem[BR_ACTION_ID] = 0;                     // the anim selector; $AE93 is driven by the AI
                                                                //   interpreter's own actions (T1.C)
-  h->mem[BR_ENEMY_TURN_OP] = 0; h->mem[0xAEE4] = 0; h->mem[0xAEE5] = 0;  // AI-decoded action op/p1/p2 (T1.D cross-check)
+  h->mem[BR_ENEMY_TURN_OP] = 0; h->mem[BR_ENEMY_TURN_P1] = 0; h->mem[0xAEE5] = 0;  // AI-decoded action op/p1/p2 (T1.D cross-check)
   // FD/B78E-B799 `LDA #FF / STA $AECC,X / STA $AED8,X` for X < $0B: the resolved-target list and the eleven bytes after
   // it. `$AED8` is the literal path's replay (C1/AC24 `LDA $AED8 / STA $AECC`; its one writer in the fight is C1/AF13):
   // FF, no target, until a resolution has stored one. C1/80D8-80E2 `LDA #FF / STA $B242,X` for X < 8 closes the boot's
@@ -4048,7 +4048,7 @@ static void battleBootAiState(CtBattleHost* h) {
     // shuffle's taken-marker (C1/80BC), all FF once the shuffle has drawn the eight
     h->mem[0xB1D4 + 2 * ai] = 0; h->mem[0xB1D5 + 2 * ai] = 0;
     h->mem[0xB1E4 + 2 * ai] = 0; h->mem[0xB1E5 + 2 * ai] = 0;
-    h->mem[0xB2B6 + ai] = 0; h->mem[BR_AI_SECTION + ai] = 0xFF; h->mem[0xB16E + ai] = 0xFF;
+    h->mem[BR_AI_EVALUATED + ai] = 0; h->mem[BR_AI_SECTION + ai] = 0xFF; h->mem[0xB16E + ai] = 0xFF;
     h->enCounterDelay[ai] = 0;                                // battle_counter_gating.md: no reactive counter armed
     h->enCounterBy[ai] = 0; h->enCounterK[ai] = 0; h->enCounterWait[ai] = 0;
     h->ctrPendSlot = -1; h->actCounter = 0; h->ctrMsgHold = 0; h->ctrDecodeF = -1;
@@ -4081,7 +4081,7 @@ static void battleBootObjPalettes(CtBattleHost* h) {
   // not here.
   for (int i = 0; i < 3; i++) { BT_OBJPALDEF(h, i) = (uint8_t)(0x0A + 2 * i); BT_OBJPAL(h, i) = BT_OBJPALDEF(h, i);
                                 h->objPalCmp[i] = h->objPalShown[i] = BT_OBJPAL(h, i); }
-  h->shadowAttrCmp = h->shadowAttrShown = (uint8_t)(h->mem[0xA5E3] | h->mem[0x9F46]);
+  h->shadowAttrCmp = h->shadowAttrShown = (uint8_t)(h->mem[BR_OBJ_PRIORITY_BASE] | h->mem[BR_OAM_PALETTE_BITS]);
   // Enemies: CC/EA5B `LDX $80 / LDA $CCF939,X / TAX` (the block table = i*12 from $29BF, which is exactly
   // this port's ENEMY_BLOCK stride), CC/EA62 `LDA $29C5,X / BPL` (bit7 set => slot absent, CC/EC26),
   // CC/EA6A `LDA $80 / ADC #03 / TAY` (slot = i+3), CC/EAAB `LDA $29C7,X / ASL A / STA $9888,Y / STA $993C,Y`.
@@ -4177,7 +4177,7 @@ static void battleBootQueueAndConfig(CtBattleHost* h) {
   // the intro boundary.
   battleQueueClear(s);                                          // PC ready-queue empty (per-seat $A6D9=FF, cursor/count 0, S1)
   s[BR_CURRENT_CHOOSER] = 0xFF; s[BR_MENU_SUBMODE] = 0; s[BR_TARGET_SELECT_OPEN] = 0;               // no current actor (S2, sec. B)
-  s[0x95DC] = s[0x95DD] = s[0x95DE] = 0;                          // every seat's command row (CF/FB97's clear of $2D00..)
+  s[BR_CMD_CURSOR] = s[0x95DD] = s[0x95DE] = 0;                          // every seat's command row (CF/FB97's clear of $2D00..)
   s[BR_TARGET_CURSOR] = 0;   // the target cursor, an index into $99C0 (battle_target_nav_order.md sec. 5; T3): slot 0 is
                    // alive at battle start, so the first entry resolves to it. Not traced: the ROM's own $9614
                    // init path (C1/1F79's cursor builder vs a leftover value).
@@ -4226,7 +4226,7 @@ void CtBattleBegin(CtBattleHost* h) {
   // (JSL FD/B223, the $AE6D identity, is C1/FDA5's: battleCombatStart, after FD/A982's clear in stageAll.)
   battleBootFeatureGate(h);
   stageAll(h);
-  for (int c = 0; c < 11; c++) { h->mem[0xA441 + c] = 0xFF; h->mem[0xA44C + c] = 0xFF; }   // CC/E360-E36D: LDA #FF, all eleven
+  for (int c = 0; c < 11; c++) { h->mem[BR_STATUS_ICON_STATE + c] = 0xFF; h->mem[BR_STATUS_ICON_LATCH + c] = 0xFF; }   // CC/E360-E36D: LDA #FF, all eleven
   // $96F5,X -- the present flags the ROM tests everywhere (C1/34AF, C1/2E09, C1/308E, C1/35EB ...): the loader's
   // CC/E63D `INC $96F5,X` per staged combatant.
   for (int seat = 0; seat < 3; seat++) if (!(h->mem[BR_PARTY_CHAR_ID + seat] & 0x80)) h->mem[BR_PRESENT + seat] = 1;
@@ -4261,7 +4261,7 @@ void CtBattleBegin(CtBattleHost* h) {
   battleBootFirstPublish(h);
   // The boot's FF stores the strip reads (CC/E30B-E376, A = FF): `$9920` (CC/E31E) and `$9919..$991F` (CC/E36F-E376) --
   // the item list's top and row last drawn, so its first open draws the arrows and the hand (C1/18B0).
-  s[0x9920] = 0xFF;
+  s[BR_ITEM_SCROLL_DRAWN] = 0xFF;
   for (int x = 0; x <= 6; x++) s[0x9919 + x] = 0xFF;
   s[0xA112] = 0x08;                                                 // CC/E378-E37A: the low-HP blink's first period (CF/E58A)
   s[0xCE0F] = 0;                                                    // D1/F26E `STZ $CE0F` (CD/088D's gate on the strip upload)
@@ -4280,14 +4280,14 @@ void CtBattleBegin(CtBattleHost* h) {
 // of $A4.
 void battleUploadService(CtBattleHost* h) {
   const uint8_t* s = h->mem;
-  if (s[BR_ACTION_ACTIVE] || !s[0x00E5]) {                                   // CF/E3F8-E3FF -> CF/E401 `JMP CF/E481`
+  if (s[BR_ACTION_ACTIVE] || !s[BR_GROUP_UPLOAD_REQ]) {                                   // CF/E3F8-E3FF -> CF/E401 `JMP CF/E481`
     if (!h->ascOn) battleAscPmBlockService(h);                     // CF/E481 (the interpreter's tick runs it while it is on)
     return;
   }
   if (BT_SCHEDA4(h) == 0) battlePcTileUploaded();                  // CF/E404-E473: group 0, the seats' tiles
   if (g_ctBattleObjUploadHook) g_ctBattleObjUploadHook(s, BT_SCHEDA4(h) & 3, -1);   //   (the group's two runs into VRAM)
   BT_SCHEDA4(h) = (BT_SCHEDA4(h) + 1) & 3;                               // CF/E477-E47F
-  h->mem[0x00A4] = (uint8_t)BT_SCHEDA4(h);                            //   (the byte; C1/10A4-10B3 borrow and restore it)
+  h->mem[BR_SCHED_GROUP] = (uint8_t)BT_SCHEDA4(h);                            //   (the byte; C1/10A4-10B3 borrow and restore it)
   { static int st = -1; if (st < 0) { const char* t = getenv("CT_BATTLE_SCHEDTRACE"); st = (t && *t) ? 1 : 0; }
     if (st && BT_SCHEDA4(h) == 0) fprintf(stderr, "schedwrap f%d A4=0" CT_BATTLE_NL, h->frames); }
   if (!h->ascOn) battleAscPmBlockService(h);                       // CF/E481
@@ -4386,26 +4386,26 @@ void battleModuleTail(CtBattleHost* h, int path) {
       q[0] &= 0xBF;                                               // 1B6E3-1B6E5
       uint8_t iid = q[5];                                         // $93F4,X
       for (int rec = 0; rec < 0x100; rec++)                       // 1B6F0-1B702: the 256 records (a `< 8` lost a refund past the eighth)
-        if (s[0x1580 + rec * 5] == iid) { s[0x1583 + rec * 5]++; break; }   // 1B704-1B708
+        if (s[BR_ITEM_STAGE + rec * 5] == iid) { s[BR_ITEM_STAGE + 3 + rec * 5]++; break; }   // 1B704-1B708
       if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-itemrefund seat%d item%02X (C1/B6D1)\n", seat, iid);
     }
     // C1/B4FE-B574: the battle's item list goes back to the bag. Each of the 256 five-byte records $1580 + 5k with an id
     // (+0) finds that id in $2400[0..FF]: its count $2500,X := the record's +3, the id cleared too when that is 0
     // (B522-B52E); an id the bag lacks takes the bag's first empty slot (B533-B557), and a full bag ends the pass (B542).
     for (int rec = 0; rec < 0x500; rec += 5) {
-      uint8_t iid = s[0x1580 + rec], cnt = s[0x1583 + rec];
+      uint8_t iid = s[BR_ITEM_STAGE + rec], cnt = s[BR_ITEM_STAGE + 3 + rec];
       if (!iid) continue;                                         // B509 BNE / B50B JMP B55A
       int x = 0;
-      while (x < 0x100 && s[0x2400 + x] != iid) x++;              // B50E-B51A
+      while (x < 0x100 && s[BR_INVENTORY_ID + x] != iid) x++;              // B50E-B51A
       if (x < 0x100) {
-        if (!cnt) s[0x2400 + x] = 0;                              // B525 BNE / B529 STA $2400,X (A = 0)
-        s[0x2500 + x] = cnt;                                      // B52E
+        if (!cnt) s[BR_INVENTORY_ID + x] = 0;                              // B525 BNE / B529 STA $2400,X (A = 0)
+        s[BR_INVENTORY_COUNT + x] = cnt;                                      // B52E
         continue;
       }
       x = 0;
-      while (x < 0x100 && s[0x2400 + x] != 0) x++;                // B533-B540
+      while (x < 0x100 && s[BR_INVENTORY_ID + x] != 0) x++;                // B533-B540
       if (x >= 0x100) break;                                      // B542 BRA ->B570
-      s[0x2400 + x] = iid; s[0x2500 + x] = cnt;                   // B544-B557
+      s[BR_INVENTORY_ID + x] = iid; s[BR_INVENTORY_COUNT + x] = cnt;                   // B544-B557
       if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-itemback f%d new id %02X x%d at bag %02X (rec %d)\n", h->frames, iid, cnt, x, rec / 5);
     }
   }
@@ -4436,30 +4436,30 @@ void battleModuleTail(CtBattleHost* h, int path) {
 // half (the roles and the config) is shared with the status timers' action 7F (C1/895B too); returns the actor.
 static int battleC1ActionRoles(CtBattleHost* h) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  s[0xA0B3] = s[0xAE94] & 0x40;                                    // C1/4093-4099 (0: the word-1 dispatch)
+  s[0xA0B3] = s[BR_ACTION_HDR_FLAGS] & 0x40;                                    // C1/4093-4099 (0: the word-1 dispatch)
   s[BR_ACTION_ACTIVE] = 1;                                                   // C1/40A6
   // CC/F156-F1E6 with C1/895B's bytes: $A014 = $AE91 (seat 0); $A015/$A016 = $AE97/$AE98 (FF from C1/BFAA) -> for an
   // actor < 3 the co-actor table CC/FBC8[actor*2]; the 16-bit $AE95 = $8000 carries on the first ASL -> $A017 = 00,
   // $A018 = FF, and $AC5C/$AC5D the same; the $AE99 list is empty; the home file $99AF/$99B2 = the three roles' live feet.
-  int actor = s[0xAE91];
-  s[0xA014] = (uint8_t)actor; s[0xA015] = s[0xAE97]; s[0xA016] = s[0xAE98];
+  int actor = s[BR_ACTION_ACTOR];
+  s[BR_ACTION_ROLES] = (uint8_t)actor; s[BR_ACTION_ROLES + 1] = s[BR_COACTOR_SEAT]; s[BR_ACTION_ROLES + 2] = s[BR_COACTOR_SEAT + 1];
   if (actor < 3 && rom) {
-    if (s[0xA015] & 0x80) s[0xA015] = CtRomByte(rom, 0x400000L, (long)(ROM_ROLE_COACTOR_TBL + actor * 2));
-    if (s[0xA016] & 0x80) s[0xA016] = CtRomByte(rom, 0x400000L, (long)(ROM_ROLE_COACTOR_TBL + actor * 2 + 1));
+    if (s[BR_ACTION_ROLES + 1] & 0x80) s[BR_ACTION_ROLES + 1] = CtRomByte(rom, 0x400000L, (long)(ROM_ROLE_COACTOR_TBL + actor * 2));
+    if (s[BR_ACTION_ROLES + 2] & 0x80) s[BR_ACTION_ROLES + 2] = CtRomByte(rom, 0x400000L, (long)(ROM_ROLE_COACTOR_TBL + actor * 2 + 1));
   }
   battleRoleVictims(s);                                             // CF186-CF1C9
-  for (int k = 0; k < 3; k++) { int c = s[0xA014 + k];             // CF1CC-CF1E5
+  for (int k = 0; k < 3; k++) { int c = s[BR_ACTION_ROLES + k];             // CF1CC-CF1E5
     if (!(c & 0x80) && c < 11 && h->mvInited) { s[0x99AF + k] = (uint8_t)BT_LIVEX(h, c); s[0x99B2 + k] = (uint8_t)BT_LIVEY(h, c); } }
   // C1/4310 -> the $AE92 = 2 entry of C1/7A63 -> C1/45BB: the PC-tech config CD/45A6[$AE93*7] and the three table
   // words (D1/0060, CD/692C, CD/656E), then the script pointer CD/5EF0[$9877*2] -> $9878.
   int id = s[BR_ACTION_ID];
   if (rom) {
     long cfg = (long)ROM_PC_TEC_ANIM_CFG + (long)id * 7;
-    s[BR_ANIM_SELECTOR] = CtRomByte(rom, 0x400000L, (long)(cfg)); s[0x987A] = CtRomByte(rom, 0x400000L, (long)(cfg + 1)); s[0x987B] = CtRomByte(rom, 0x400000L, (long)(cfg + 2)); s[0x987E] = CtRomByte(rom, 0x400000L, (long)(cfg + 3));
-    s[0x9881] = CtRomByte(rom, 0x400000L, (long)(cfg + 4)); s[0x9884] = CtRomByte(rom, 0x400000L, (long)(cfg + 5)); s[0x987C] = CtRomByte(rom, 0x400000L, (long)(cfg + 6));
-    long a = (long)ROM_D1_ANIM_WORD_TBL + s[0x987E] * 2;  s[0x987F] = CtRomByte(rom, 0x400000L, (long)(a)); s[0x9880] = CtRomByte(rom, 0x400000L, (long)(a + 1));
-    a = (long)ROM_CD_ANIM_WORD_TBL2 + s[0x9881] * 2;      s[0x9882] = CtRomByte(rom, 0x400000L, (long)(a)); s[0x9883] = CtRomByte(rom, 0x400000L, (long)(a + 1));
-    a = (long)ROM_CD_ANIM_WORD_TBL3 + s[0x9884] * 2;      s[0x9885] = CtRomByte(rom, 0x400000L, (long)(a)); s[0x9886] = CtRomByte(rom, 0x400000L, (long)(a + 1));
+    s[BR_ANIM_SELECTOR] = CtRomByte(rom, 0x400000L, (long)(cfg)); s[0x987A] = CtRomByte(rom, 0x400000L, (long)(cfg + 1)); s[0x987B] = CtRomByte(rom, 0x400000L, (long)(cfg + 2)); s[BR_ANIM_PACKET_IDX] = CtRomByte(rom, 0x400000L, (long)(cfg + 3));
+    s[BR_ANIM_PALETTE_IDX] = CtRomByte(rom, 0x400000L, (long)(cfg + 4)); s[BR_ANIM_SET_IDX] = CtRomByte(rom, 0x400000L, (long)(cfg + 5)); s[0x987C] = CtRomByte(rom, 0x400000L, (long)(cfg + 6));
+    long a = (long)ROM_D1_ANIM_WORD_TBL + s[BR_ANIM_PACKET_IDX] * 2;  s[0x987F] = CtRomByte(rom, 0x400000L, (long)(a)); s[0x9880] = CtRomByte(rom, 0x400000L, (long)(a + 1));
+    a = (long)ROM_CD_ANIM_WORD_TBL2 + s[BR_ANIM_PALETTE_IDX] * 2;      s[BR_ANIM_PALETTE_TBL] = CtRomByte(rom, 0x400000L, (long)(a)); s[BR_ANIM_PALETTE_TBL + 1] = CtRomByte(rom, 0x400000L, (long)(a + 1));
+    a = (long)ROM_CD_ANIM_WORD_TBL3 + s[BR_ANIM_SET_IDX] * 2;      s[BR_ANIM_SET_PTR] = CtRomByte(rom, 0x400000L, (long)(a)); s[BR_ANIM_SET_PTR + 1] = CtRomByte(rom, 0x400000L, (long)(a + 1));
     a = (long)ROM_PC_TEC_ANIM_TBL + s[BR_ANIM_SELECTOR] * 2;        s[0x9878] = CtRomByte(rom, 0x400000L, (long)(a)); s[0x9879] = CtRomByte(rom, 0x400000L, (long)(a + 1));
   }
   return actor;
@@ -4470,7 +4470,7 @@ static void battleFleeOpenAction(CtBattleHost* h) {
   int id = s[BR_ACTION_ID];
   // The host's action record: the actor is role 0, the "victim" role 3 = $A017. No damage, popup or strike: the script
   // has no ShowDamage, and the flee end writes back through C1/8212's chain, not an action's hit path.
-  h->actActive = 1; h->actAttacker = actor; h->actTarget = (s[0xA017] & 0x80) ? -1 : s[0xA017];
+  h->actActive = 1; h->actAttacker = actor; h->actTarget = (s[BR_ACTION_ROLES + 3] & 0x80) ? -1 : s[BR_ACTION_ROLES + 3];
   h->actIsTech = 1; h->actTechId = id; h->actItemId = 0;
   h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0; h->actValue = 0;
   h->actTgtN = 1; h->actTgtList[0] = h->actTarget; h->actTgtVal[0] = 0;
@@ -4487,7 +4487,7 @@ static void battleStatusActOpen(CtBattleHost* h) {
   uint8_t* s = h->mem;
   battleOpenPass40A3(h);                                           // C1/40A3 JSR C1/10FA (C1/40A6 inside the roles)
   int actor = battleC1ActionRoles(h);
-  h->actActive = 1; h->actAttacker = actor; h->actTarget = (s[0xA017] & 0x80) ? -1 : s[0xA017];
+  h->actActive = 1; h->actAttacker = actor; h->actTarget = (s[BR_ACTION_ROLES + 3] & 0x80) ? -1 : s[BR_ACTION_ROLES + 3];
   h->actIsTech = 1; h->actTechId = s[BR_ACTION_ID]; h->actItemId = 0; h->actPhysScript = 0;
   h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0; h->actValue = 0;
   h->actTgtN = 1; h->actTgtList[0] = h->actTarget; h->actTgtVal[0] = 0; h->actTgtApply[0] = 0;
@@ -4533,8 +4533,8 @@ void battleFxSheetBuild(CtBattleHost* h, int X) {
 // quadrant ($CD1F) and the same source ($CD20) as the last upload. `INC $A01F` after one.
 static void battleFxTilemapUpload(CtBattleHost* h) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!rom || !s[0xCA17]) return;                                  // CD/0607
-  s[0xCA17] = 0;                                                   // CD/060C
+  if (!rom || !s[BR_FX_BLOCK_UPLOAD_REQ]) return;                                  // CD/0607
+  s[BR_FX_BLOCK_UPLOAD_REQ] = 0;                                                   // CD/060C
   int a = (s[0xCA16] * 2) & 0xFF; s[0xCA16] = 0;                   // CD/060F-0614
   int va = CtRomByte(rom, 0x400000L, (long)(ROM_FX_UPLOAD_VRAM + a)) | (CtRomByte(rom, 0x400000L, (long)(ROM_FX_UPLOAD_VRAM + a + 1)) << 8);   // CD/061A
   int src = s[0xCA18] | (s[0xCA19] << 8);
@@ -4569,7 +4569,7 @@ static void battleMsgStripUpload(CtBattleHost* h) {
   s[0xCE14]++;                                                     // CD/0650
   int odd = s[0xCE14] & 1;
   uint8_t* v = h->msgStripVram + (odd ? 0 : 0x200);
-  if (s[0xCCEC] == 0x10) memcpy(v, s + (odd ? 0xB400 : 0xB600), 0x200);   // CD/0694-06AF
+  if (s[BR_MSG_WINDOW_PRESET] == 0x10) memcpy(v, s + (odd ? 0xB400 : 0xB600), 0x200);   // CD/0694-06AF
   else memset(v, 0, 0x200);                                        // CD/065A-0693
   h->msgStripLive = 1;
 }
@@ -4580,11 +4580,11 @@ static void battleMsgStripUpload(CtBattleHost* h) {
 // D1/E7DE's `$7C++`. battle_effect_orbit.md.
 static void battleNmiHead(CtBattleHost* h) {
   uint8_t* s = h->mem;
-  s[0xBE8D] = s[0xBE89]; s[0xBE8E] = s[0xBE8A]; s[0xBE8F] = s[0xBE8B]; s[0xBE90] = s[0xBE8C];   // D1/E7AF-E7B8
+  s[0xBE8D] = s[BR_PPU_STAGE_TM]; s[0xBE8E] = s[0xBE8A]; s[0xBE8F] = s[0xBE8B]; s[0xBE90] = s[0xBE8C];   // D1/E7AF-E7B8
   s[0xBE95] = s[0xBE91]; s[0xBE96] = s[0xBE92]; s[0xBE97] = s[0xBE93]; s[0xBE98] = s[0xBE94];   // D1/E7BB-E7C4
-  if (getenv("CT_FXHEADDBG")) fprintf(stderr, "fxhead f%d CA17=%02X CA1E=%02X CA18=%02X%02X CD1F=%02X CD20=%02X%02X\n", h->frames, s[0xCA17], s[BR_HUD_BAND_MODE], s[0xCA19], s[0xCA18], s[0xCD1F], s[0xCD21], s[0xCD20]);
+  if (getenv("CT_FXHEADDBG")) fprintf(stderr, "fxhead f%d CA17=%02X CA1E=%02X CA18=%02X%02X CD1F=%02X CD20=%02X%02X\n", h->frames, s[BR_FX_BLOCK_UPLOAD_REQ], s[BR_HUD_BAND_MODE], s[0xCA19], s[0xCA18], s[0xCD1F], s[0xCD21], s[0xCD20]);
   if (s[BR_HUD_BAND_MODE] == 0) battleFxTilemapUpload(h);                    // CD/08A4
-  else if (s[0xCA17] && battleFleeProgTraceOn()) fprintf(stderr, "fxupload f%d held: $CA1E=%02X\n", h->frames, s[BR_HUD_BAND_MODE]);
+  else if (s[BR_FX_BLOCK_UPLOAD_REQ] && battleFleeProgTraceOn()) fprintf(stderr, "fxupload f%d held: $CA1E=%02X\n", h->frames, s[BR_HUD_BAND_MODE]);
   // CD/0607's tail, the message window's text tiles: CD/088D is the service of `$7E` = 1 / 2 (D1/E7DA `JSL CD/0C95`'s
   // table CD:0C83 = 09F1, 088D, 088D) -- the boot's D1/F24B `STZ $7E` keeps CD/09F1 there until C1/0034's CD/0399, the
   // band's arm in the port's frames (battleStripNmiUpload) -- and its `LDA $7ECE0F / BEQ`, `LDA $CA1E / BNE` lead to it.
@@ -4725,33 +4725,33 @@ static void battleFleeProgSlotRun(CtBattleHost* h, int X) {
       if (op == 0x7F) {                                            // D1663-1672: idle -- one byte, the frame is spent
         p++; s[0xCA35 + X] = (uint8_t)p; s[0xCA36 + X] = (uint8_t)(p >> 8);
         if (tr) fprintf(stderr, "fleeprog f%d slot%d idle ptr=%04X BE9A=%02X CFFF=%02X 9FFA=%02X loop=%d\n",
-                        h->frames, X >> 4, p, s[0xBE9A], s[0xCFFF], s[0x9FFA], s[0xCA74 + X]);
+                        h->frames, X >> 4, p, s[BR_MOSAIC], s[BR_EFFECT_LOCK], s[0x9FFA], s[BR_FX_PROG_LOOP_COUNT + X]);
         return;
       }
       int n = (op + s[0xCA3A + X]) & 0xFF;                          // D1674-1680: a BG3 tile-block request (CD/0607 uploads it)
       int a = (0xD000 + (n << 9)) & 0xFFFF;
       s[0xCA18] = (uint8_t)a; s[0xCA19] = (uint8_t)(a >> 8);
       p++; s[0xCA35 + X] = (uint8_t)p; s[0xCA36 + X] = (uint8_t)(p >> 8);   // D1683-1686
-      s[0xCA17]++;                                                 // D168C
+      s[BR_FX_BLOCK_UPLOAD_REQ]++;                                                 // D168C
       if (tr) fprintf(stderr, "fleeprog f%d slot%d hdma=%02X ptr=%04X\n", h->frames, X >> 4, op, p);
       return;
     }
     if (op == 0xFF) {                                              // D1691-16A5: the slot goes inactive
-      s[0xCA32 + X] = 0;
-      if (tr) fprintf(stderr, "fleeprog f%d slot%d end ptr=%04X BE9A=%02X CFFF=%02X 9FFA=%02X\n", h->frames, X >> 4, p, s[0xBE9A], s[0xCFFF], s[0x9FFA]);
+      s[BR_FX_PROG_ACTIVE + X] = 0;
+      if (tr) fprintf(stderr, "fleeprog f%d slot%d end ptr=%04X BE9A=%02X CFFF=%02X 9FFA=%02X\n", h->frames, X >> 4, p, s[BR_MOSAIC], s[BR_EFFECT_LOCK], s[0x9FFA]);
       return;
     }
     int at = p;
     p++;                                                           // D16AA-16AD: past the opcode
     if (battleFleeProgOp(h, X, op, &p)) {                          // JSR ($16B5,X)
-      s[0xCA32 + X] = 0;
+      s[BR_FX_PROG_ACTIVE + X] = 0;
       g_fxProgStops++;   // (the count rides the run's `done` line, so a check can pin it at zero)
       if (tr) fprintf(stderr, "fleeprog f%d slot%d STOP unknown op %02X at D1/%04X\n", h->frames, X >> 4, op, at);
       return;
     }
     p++;                                                           // D1698-169B: the post-handler INY
     if (tr) fprintf(stderr, "fleeprog f%d slot%d op=%02X at=%04X next=%04X BE9A=%02X CFFF=%02X 9FFA=%02X loop=%d\n",
-                    h->frames, X >> 4, op, at, p, s[0xBE9A], s[0xCFFF], s[0x9FFA], s[0xCA74 + X]);
+                    h->frames, X >> 4, op, at, p, s[BR_MOSAIC], s[BR_EFFECT_LOCK], s[0x9FFA], s[BR_FX_PROG_LOOP_COUNT + X]);
   }
 }
 // CD/1609, in the frame service (CD/09AF), every frame: gated on $CCEA == 0 and $5D9B != 0; `$CA92 = CD/0E9D`
@@ -4759,23 +4759,23 @@ static void battleFleeProgSlotRun(CtBattleHost* h, int X) {
 // are idle `STZ $5D9B / INC $CCEA`. The sound the DC op staged is posted by the same service (CD/3B5F -> CD/3B71).
 static void battleFleeProgramFrame(CtBattleHost* h) {
   uint8_t* s = h->mem;
-  if (s[0xCCEA]) return;                                           // D1609
-  if (!s[0x5D9B]) return;                                          // D160E
-  { int a = s[0xCCA2];                                             // CD/0E9D
-    s[0xCA92] = (a == 0x86 || (a >= 0x7B && a <= 0x7F)) ? 0 : 1; }
+  if (s[BR_FX_PROGRAM_ENDED]) return;                                           // D1609
+  if (!s[BR_FX_PROGRAM_RUNNING]) return;                                          // D160E
+  { int a = s[BR_FX_PROGRAM_ID];                                             // CD/0E9D
+    s[BR_SCROLL_REFILL_MODE] = (a == 0x86 || (a >= 0x7B && a <= 0x7F)) ? 0 : 1; }
   int idle = 0;
   for (int X = 0; X < 0x20; X += 0x10) {                           // D161D-1646: the two slots
-    if (!s[0xCA32 + X]) { idle++; continue; }                      // D1620-1623 -> D1637 INY
+    if (!s[BR_FX_PROG_ACTIVE + X]) { idle++; continue; }                      // D1620-1623 -> D1637 INY
     if (--s[0xCA39 + X]) continue;                                 // D1625-1628
     s[0xCA39 + X] = s[0xCA38 + X];                                 // D162A-162D
     battleFleeProgSlotRun(h, X);                                   // D1631
   }
   if (idle == 2) {                                                 // D1648-1650
-    s[0x5D9B] = 0; s[0xCCEA]++;
-    if (battleFleeProgTraceOn()) fprintf(stderr, "fleeprog f%d done 5D9B=0 CCEA=%d stops=%d\n", h->frames, s[0xCCEA], g_fxProgStops);
+    s[BR_FX_PROGRAM_RUNNING] = 0; s[BR_FX_PROGRAM_ENDED]++;
+    if (battleFleeProgTraceOn()) fprintf(stderr, "fleeprog f%d done 5D9B=0 CCEA=%d stops=%d\n", h->frames, s[BR_FX_PROGRAM_ENDED], g_fxProgStops);
   }
-  if (s[0xCD23] && !gBgSwapGate) {                                 // CD/3B5F-3B6D: the staged sound (the exit's loop posts its own)
-    s[0xCD23] = 0;
+  if (s[BR_SFX_STAGED] && !gBgSwapGate) {                                 // CD/3B5F-3B6D: the staged sound (the exit's loop posts its own)
+    s[BR_SFX_STAGED] = 0;
     if (battleSfxPost(h, 0x18, s[0xCD24], s[0xCD25]) || !gBattleSndOn)
       if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battlesfx f%d program id=%02X pan=%02X (CD/1923 -> CD/3B71)\n", h->frames, s[0xCD24], s[0xCD25]);
   }
@@ -4803,17 +4803,17 @@ static void battleFxPalRecordArm(uint8_t* s, unsigned table) {
   int x = (s[0x2A21] & 1) ? 0x20 : 0;                              // CD/0E4C-0E5D (X = $55 * 16, + 20 with $2A21 bit 0)
   for (int y = 0; y < 8; y++) s[0xCCDA + y] = CtRomByte(rom, 0x400000L, (long)(table + x + y));  // CD/0E69-0E75 / CD/0E81-0E8D
   s[0xCCD9] = CtRomByte(rom, 0x400000L, (long)(ROM_FX_PALREC_MODE));                             // CD/0E46-0E4A + CD/0E8F-0E91 ($53 = CE:EFFA[$55])
-  s[0xCCE5] |= 0x80;                                               // CD/0E94-0E99
+  s[BR_PAL_RECORD_COMMIT] |= 0x80;                                               // CD/0E94-0E99
 }
 void battleFxLoadPalArm(uint8_t* s) { battleFxPalRecordArm(s, ROM_FX_PALREC_LOAD); }   // CD/0E79
 static void battleFxTeardownTail(uint8_t* s) {
-  s[0xCCA2] = 0; s[0xCCA3] = 0; s[0xCCEA] = 0;                      // CD/0497-049C (X 16-bit: STX writes both bytes)
+  s[BR_FX_PROGRAM_ID] = 0; s[0xCCA3] = 0; s[BR_FX_PROGRAM_ENDED] = 0;                      // CD/0497-049C (X 16-bit: STX writes both bytes)
   battleFxPalRestore(s);                                           // CD/049F JSR CD/0E23
 }
 static int battleFxTeardownStep(CtBattleHost* h);
 int battleFxTeardownDue(const CtBattleHost* h) {          // CD/0009 -> CD/04AA would enter CD/0453 now
   const uint8_t* s = h->mem;
-  if (s[0xCE11] || !s[0xCCEA] || s[BR_ACTION_ACTIVE]) return 0;            // CD/04B5-04C2
+  if (s[BR_SHEET_UPLOAD_BUSY] || !s[BR_FX_PROGRAM_ENDED] || s[BR_ACTION_ACTIVE]) return 0;            // CD/04B5-04C2
   // CD/0009 is reached from the next iteration's idle state (C1/8121 INC $0027, C1/8127 JSR C1/0003 -> C1/107E wait ->
   // C1/10A0), i.e. only when the combat goes on. An action that ends the battle leaves through the end path instead,
   // whose own CD/0453 is CD/03B4's (the port's exitCd0c).
@@ -4832,7 +4832,7 @@ static void battleFxTeardownEnter(CtBattleHost* h) {              // CD/04C4 JSR
   uint8_t* s = h->mem;
   h->fxTeardownT = 1; h->fxTeardownLong = 1; h->fxTeardownRuns++;
   if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-fx-teardown f%d enter CCA2=%02X 99D2=%02X CD07=%02X\n",
-                                         h->frames, s[0xCCA2], s[0x99D2], s[0xCD07]);
+                                         h->frames, s[BR_FX_PROGRAM_ID], s[BR_ARENA_KIND], s[0xCD07]);
 }
 int battleFxTeardown(CtBattleHost* h) {
   uint8_t* s = h->mem;
@@ -4858,7 +4858,7 @@ int battleFxTeardown(CtBattleHost* h) {
 int battleFxTeardownAtOpen(CtBattleHost* h) {
   const uint8_t* s = h->mem;
   if (h->fxTeardownT || h->exitCd0c || h->fbe5St) return 0;
-  if (s[0xCE11] || !s[0xCCEA] || s[BR_ACTION_ACTIVE]) return 0;            // CD/04B5-04C2
+  if (s[BR_SHEET_UPLOAD_BUSY] || !s[BR_FX_PROGRAM_ENDED] || s[BR_ACTION_ACTIVE]) return 0;            // CD/04B5-04C2
   battleFxTeardownEnter(h);
   battleFxTeardownStep(h);                                         // its first frame is the open's
   return 1;
@@ -4874,20 +4874,20 @@ static int battleFxTeardownStep(CtBattleHost* h) {
   // service already. battle_picture_lags.md.
   if (t >= 1) {
     if (g_fxTeardownPreNmi) g_fxTdPassDue = 1;
-    else if (s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
+    else if (s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[BR_GROUP_UPLOAD_REQ] = 0; battleMenuPass(h, 0, "frozen"); }
   }
   // CD/0460's CD/3ED2 ships the $0F80 bytes in $400 packets, four frames -- or in one of $1000 when `$CE0F` is set
   // (CD/3EF8; program op 80 17's `INC $CE0F`): P = its frames.
   static int P = 4;
   if (t <= 0) P = s[0xCE0F] ? 1 : 4;
   if (t == P) {
-    s[0xCD0C] = 0; s[0xCA92] = 0;                                   // CD/0463-0466
-    if ((s[0x99D2] & 0x80) || s[0xCD07]) h->fxTeardownLong = 0;    // CD/0469-0471 -> CD/0497
+    s[0xCD0C] = 0; s[BR_SCROLL_REFILL_MODE] = 0;                                   // CD/0463-0466
+    if ((s[BR_ARENA_KIND] & 0x80) || s[0xCD07]) h->fxTeardownLong = 0;    // CD/0469-0471 -> CD/0497
     else {
-      int a = s[0xCCA2];                                           // CD/0E9D
+      int a = s[BR_FX_PROGRAM_ID];                                           // CD/0E9D
       int sec = !(a == 0x86 || (a >= 0x7B && a <= 0x7F));
       if (sec && ((s[0x2A21] & 1) || ((s[0x2C66] | s[0x2C67]) & 0x04)))   // CD/0476-0487 -> CD/0E61
-        { battleFxPalRecordArm(s, ROM_FX_PALREC_TEARDOWN); if (g_fxTeardownPreNmi && (s[0xCCE5] & 0x80)) g_fxPalArmedPreNmi = 1; }
+        { battleFxPalRecordArm(s, ROM_FX_PALREC_TEARDOWN); if (g_fxTeardownPreNmi && (s[BR_PAL_RECORD_COMMIT] & 0x80)) g_fxPalArmedPreNmi = 1; }
     }
   }
   // CD/048F JSR CD/0CF6, after CD/048C's `JSR CD/3E75` -- a wait, so the NMI that copies the staging into the live
@@ -4911,16 +4911,16 @@ static int battleFxTeardownStep(CtBattleHost* h) {
 // battle_effect_lock_park.md.
 static void battleObjSlotPark(CtBattleHost* h) {
   uint8_t* s = h->mem;
-  if (s[0xCFFF]) {
-    if (s[0xCE12]) return;                                         // D1/F431-F434
-    s[0xCE12]++;                                                   // D1/F436
-    for (int k = 0; k < 8; k++) s[0xCD2F + k] = s[0x0520 + k * 12];          // D1/F411-F423
-    for (int k = 0; k < 8; k++) { int m = s[0x0520 + k * 12];                 // D1/F43C-F453: `LDA $0520,X / BMI ->F449 /
-      if ((m & 0x80) || (m & 0xF0) == 0x10) s[0x0520 + k * 12] = 0; }         //   AND #F0 / CMP #10 / BNE ->F44C / F449 STZ $0520,X`
+  if (s[BR_EFFECT_LOCK]) {
+    if (s[BR_EFFECT_LOCK_LATCH]) return;                                         // D1/F431-F434
+    s[BR_EFFECT_LOCK_LATCH]++;                                                   // D1/F436
+    for (int k = 0; k < 8; k++) s[0xCD2F + k] = s[BR_OBJSLOT_REC + k * 12];          // D1/F411-F423
+    for (int k = 0; k < 8; k++) { int m = s[BR_OBJSLOT_REC + k * 12];                 // D1/F43C-F453: `LDA $0520,X / BMI ->F449 /
+      if ((m & 0x80) || (m & 0xF0) == 0x10) s[BR_OBJSLOT_REC + k * 12] = 0; }         //   AND #F0 / CMP #10 / BNE ->F44C / F449 STZ $0520,X`
   } else {
-    if (!s[0xCE12]) return;                                        // D1/F457-F45A
-    s[0xCE12] = 0;                                                 // D1/F45C
-    for (int k = 0; k < 8; k++) s[0x0520 + k * 12] = s[0xCD2F + k];          // D1/F45F-F470
+    if (!s[BR_EFFECT_LOCK_LATCH]) return;                                        // D1/F457-F45A
+    s[BR_EFFECT_LOCK_LATCH] = 0;                                                 // D1/F45C
+    for (int k = 0; k < 8; k++) s[BR_OBJSLOT_REC + k * 12] = s[0xCD2F + k];          // D1/F45F-F470
   }
 }
 // FD/E39C (JSL FD/FFF7 from CD/09BF), every frame: the objslot records $0520..$05AF. The body is shared (src/objslot.c,
@@ -4995,16 +4995,16 @@ static int battleDefeatStageTick(CtBattleHost* h) {
     if (t & 1) {
       battleWalkDispatch(h);                                       // C1/10A4-10B3
       battleMoveTick(h, !battleThinkPending(h));                   // C1/10B5 JSR C1/3714 / C1/10B8 JSR C1/283D
-      s[0x00E5] = 0;                                               // C1/10BB STZ $E5 (then C1/10BD's wait)
+      s[BR_GROUP_UPLOAD_REQ] = 0;                                               // C1/10BB STZ $E5 (then C1/10BD's wait)
     } else {
-      s[0x00E5]++;                                                 // C1/10C4 INC $E5
-      if (s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; battleMenuPass(h, 0, "defeat"); s[0x00EE] = 0; }   // C1/10C6-10DA
+      s[BR_GROUP_UPLOAD_REQ]++;                                                 // C1/10C4 INC $E5
+      if (s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; battleMenuPass(h, 0, "defeat"); s[BR_MENU_PAD] = 0; }   // C1/10C6-10DA
       battleMoveTick(h, !battleThinkPending(h));                   // C1/10DC JSR C1/3714 / C1/10DF JSR C1/283D
     }
   }
   if (t == 16) {
     s[0xA10E] = 0;                                                 // C1/815C
-    s[0xA0FE]++;                                                   // C1/354D JSL CD/0009 / C1/3551 INC $A0FE
+    s[BR_OUTCOME_STAGED]++;                                                   // C1/354D JSL CD/0009 / C1/3551 INC $A0FE
   }
   if (t == 17) {                                                   // C1/3557-356B, after C1/3554's wait
     for (int k = 0; k < 3; k++) { s[0x5DF1 + 2 * k] = 0x20; s[0x5DF2 + 2 * k] = 0x00; }
@@ -5029,7 +5029,7 @@ static int battleExitLastForm(CtBattleHost* h) {
     int which = !f ? 0 : ec ? 2 : (f & 1) ? 1 : 0;
     if (!which) { gLastEnd.on = 2; return 0; }
     gLastEnd.on = 1; gLastEnd.which = which; gLastEnd.ph = 0; gLastEnd.t = 0; gLastEnd.tdw = 0;
-    if (which == 2) s[0x99D2] = 0;                                 // CD/0D93
+    if (which == 2) s[BR_ARENA_KIND] = 0;                                 // CD/0D93
     battleSfxPost(h, 0x81, 0x10, 0x00);                            // CD/039E
     if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "exit-last-form f%d CD/%s\n", h->frames, which == 1 ? "0DB1" : "0D93");
     return 1;
@@ -5040,7 +5040,7 @@ static int battleExitLastForm(CtBattleHost* h) {
       if (t < 16) return 1;
       if (gBattleSnd.port && gBattleSnd.port(gBattleSnd.ctx, 1)) return 1;
       if (gLastEnd.which == 2) { gLastEnd.ph = 3; gLastEnd.t = 0; goto post80; }
-      s[0xCE13] = 0x03; s[0xCE0E] = 0x80;                          // CD/0DBD-0DC4
+      s[0xCE13] = 0x03; s[BR_LASTFORM_STAGE_FORCE] = 0x80;                          // CD/0DBD-0DC4
       gLastEnd.ph = 1; gLastEnd.t = 0; gBgSwapGate = 1;
       return 1;
     case 1: case 5:                                                // CD/0DD8
@@ -5053,14 +5053,14 @@ static int battleExitLastForm(CtBattleHost* h) {
       else if (h->fxTeardownT) { gLastEnd.t--; battleFxTeardownStep(h); if (!h->fxTeardownT) gLastEnd.tdw = 1; return 1; }
       else {
         if (t < 2) return 1;
-        if (s[0xCD23]) { s[0xCD23] = 0; battleSfxPost(h, 0x18, s[0xCD24], s[0xCD25]); }   // CD/04AF JSR CD/3B5F: the staged sound
-        if (!s[0xCE11] && s[0xCCEA] && !s[BR_ACTION_ACTIVE]) {               // CD/04B5-04C4 JSR CD/0453
+        if (s[BR_SFX_STAGED]) { s[BR_SFX_STAGED] = 0; battleSfxPost(h, 0x18, s[0xCD24], s[0xCD25]); }   // CD/04AF JSR CD/3B5F: the staged sound
+        if (!s[BR_SHEET_UPLOAD_BUSY] && s[BR_FX_PROGRAM_ENDED] && !s[BR_ACTION_ACTIVE]) {               // CD/04B5-04C4 JSR CD/0453
           gLastEnd.t = 0; battleFxTeardownEnter(h); battleFxTeardownStep(h); if (h->fxTeardownT) return 1; }
         gBgSwapGate = 2; battleBgSwapFrame(h); gBgSwapGate = 1;    // CD/04C7-04D8
         if (gBgSwap.on) { gLastEnd.t = 0; gLastEnd.sw = 1; return 1; }
       }
       gLastEnd.t = 0;
-      if (s[0xCE0B] >= 2 || (s[0xCE0A] | s[0xCCEA] | s[BR_ACTION_ACTIVE] | s[0x5D9B])) return 1;
+      if (s[BR_LASTFORM_STAGE_TARGET] >= 2 || (s[0xCE0A] | s[BR_FX_PROGRAM_ENDED] | s[BR_ACTION_ACTIVE] | s[BR_FX_PROGRAM_RUNNING])) return 1;
       if (gLastEnd.ph == 5) { gBgSwapGate = 0; gLastEnd.on = 2; return 0; }
       gLastEnd.ph = 2;
       return 1;
@@ -5077,7 +5077,7 @@ static int battleExitLastForm(CtBattleHost* h) {
       int fx = gLastEnd.which == 1 ? 0x84 : 0x87, f = t - 2;
       int gfx = battleFxHasGraphics(battleFxLoadRemap(s, fx));
       int w = !gfx ? 0 : (s[0x2A21] & 0x01) ? 31 : ((s[0x2C66] | s[0x2C67]) & 0x04) ? 15 : 0;
-      if (!gfx) { battleFxLoadBegin(h, fx); battleFxLoadHead(h, fx); battleFxArmSlots(h, fx); s[0x5D9B]++; }
+      if (!gfx) { battleFxLoadBegin(h, fx); battleFxLoadHead(h, fx); battleFxArmSlots(h, fx); s[BR_FX_PROGRAM_RUNNING]++; }
       else {
         if (f == 0) { battleFxLoadBegin(h, fx); if (w) battleFxLoadPalArm(s); }
         if (f == w) battleFxLoadRegs(h);
@@ -5087,12 +5087,12 @@ static int battleExitLastForm(CtBattleHost* h) {
         if (f == w + 6) battleFxLoadFill(h);
         if (f == w + 7) battleFxLoadMap2(h);
         if (f < w + 8) return 1;
-        battleFxLoadEnd(h); battleFxArmSlots(h, fx); s[0x5D9B]++;
+        battleFxLoadEnd(h); battleFxArmSlots(h, fx); s[BR_FX_PROGRAM_RUNNING]++;
       }
       gLastEnd.ph = gLastEnd.which == 1 ? 5 : 4; gLastEnd.t = 0;
       return 1; }
     case 4:                                                        // CD/0DA8-0DAE: a wait while `$5D9B`
-      if (s[0x5D9B]) return 1;
+      if (s[BR_FX_PROGRAM_RUNNING]) return 1;
       gLastEnd.on = 2; return 0;
   }
   return 0;
@@ -5111,18 +5111,18 @@ static int battleFleeStageTick(CtBattleHost* h) {
     // The offsets from the post at t 0 (C1/8201 `JSL CD/0021`, `$020D` := 11 EF CE) are the rule's: the box at +2
     // (CD/3E7D x2, then CD/028C-0291; C2/0009's render is NMI-on CPU work, free under the rule), its close at +78, the
     // run-off's C1/895B at +94 and `$A013` at +96 (disasm/notes/battle_flee.md sec. 7).
-    if (t == 2)  { s[0xCCEC] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++; battleFleeTrace(h, "ranaway-open"); }          // CD/028C-0291
+    if (t == 2)  { s[BR_MSG_WINDOW_PRESET] = 0x10; s[BR_TILEMAP_UPLOAD_REQ]++; battleFleeTrace(h, "ranaway-open"); }          // CD/028C-0291
     // CD/01B3's waits from its third frame are CD/3E75 (`JSL C1/0012` -> C1/10E3): the menu pass on the frame service's
     // `$993A`, whose `STZ $E5` stops the NMI's `$A4` steps the blocked main loop left running (battleLifelineMsgTick's
     // rule; the cartridge's forest flee: the post f849, $A4 steps f850-f852, C1/10ED f852).
-    if (t >= 3 && t < 94 && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
-    if (t == 78) { s[0xCCEC] = 0; s[0xCCED] = 0; s[BR_TILEMAP_UPLOAD_REQ]++; battleFleeTrace(h, "ranaway-close"); }   // CD/01FD-0203
+    if (t >= 3 && t < 94 && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[BR_GROUP_UPLOAD_REQ] = 0; battleMenuPass(h, 0, "frozen"); }
+    if (t == 78) { s[BR_MSG_WINDOW_PRESET] = 0; s[BR_MSG_DWELL_ON] = 0; s[BR_TILEMAP_UPLOAD_REQ]++; battleFleeTrace(h, "ranaway-close"); }   // CD/01FD-0203
     if (t == 94) {
       battleStatusClearEA9D(h);                                        // C1/8207 JSR C1/EA9D
       battleEndTeardown(h);                                        // C1/820A JSR C1/B7F2
-      s[BR_ACTION_ID] = 0x79; s[0xAE91] = 0; s[BR_ACTION_KIND] = 2;              // C1/895B
-      s[0xAE94] = 0; s[0xAE95] = 0; s[0xAE96] = 0x80;
-      s[0xA0FD]++;                                                 // C1/4058 INC $A0FD
+      s[BR_ACTION_ID] = 0x79; s[BR_ACTION_ACTOR] = 0; s[BR_ACTION_KIND] = 2;              // C1/895B
+      s[BR_ACTION_HDR_FLAGS] = 0; s[BR_PRIMARY_TARGET_MASK] = 0; s[BR_PRIMARY_TARGET_MASK + 1] = 0x80;
+      s[BR_WALKERS_HELD]++;                                                 // C1/4058 INC $A0FD
       CtBattlePcLadderWipe(h);                                     // C1/405B JSL CC/F06B
       battleFleeTrace(h, "run-off-dispatch");
     }
@@ -5135,7 +5135,7 @@ static int battleFleeStageTick(CtBattleHost* h) {
   // pre-roll's waits and in the script loop's C1/40B6 / C1/40E4), so a request the frame service raises under it is
   // consumed on its frame -- and with `$95D5` = FF from C1/820A's teardown the pass repaints the strip with no chooser:
   // the command menu comes down four frames into the run-off. (From C1/4116 on there is none: menuPassHold.)
-  if (h->fleeStage == 1 && t >= 96 && !h->menuPassHold && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
+  if (h->fleeStage == 1 && t >= 96 && !h->menuPassHold && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[BR_GROUP_UPLOAD_REQ] = 0; battleMenuPass(h, 0, "frozen"); }
   if (h->fleeStage == 1 && t > 96 && !h->actActive) {
     battleFleeTrace(h, "run-off-end");
     battleModuleTail(h, 3);                                        // C1/8212-821E -> C1/8423
@@ -5164,7 +5164,7 @@ static int battleFleeStageTick(CtBattleHost* h) {
       if (!h->fxTeardownLong) h->exitCd0c = 5;                     //   the short arm: CD/0497 at t 4
     }
     if (e == 5 + h->exitCd0c) {                                    // CD/03C9-03D3
-      s[0xCD23] = 0;
+      s[BR_SFX_STAGED] = 0;
       if (!(s[0x2A1F] & 0x40)) {
         if (battleSfxPost(h, 0x81, 0x10, 0x00 /* CD/039E */) || !gBattleSndOn)
           if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battlesfx f%d %s id=10 cmd=81 pan=00 (CD/039E)\n", h->frames,
@@ -5176,20 +5176,20 @@ static int battleFleeStageTick(CtBattleHost* h) {
     // CD/039E is the post and `LDA #0F / JMP CD/3E3B`: its fifteen waits are CD/3E75's, each the NMI and then `JSL
     // C1/0012` = C1/10E3 -- the menu pass on the request the frame service goes on raising every fourth frame. CF/FBE5's
     // waits before it (CF/FCFB) and CD/0516's after it (CD/3E7D) have none. battle_picture_lags.md.
-    if (e > b - 15 && e <= b && !(s[0x2A1F] & 0x40) && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
+    if (e > b - 15 && e <= b && !(s[0x2A1F] & 0x40) && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[BR_GROUP_UPLOAD_REQ] = 0; battleMenuPass(h, 0, "frozen"); }
     if (e == b) s[0xCE16] = 1;                                     // CD/0516-0518 (then CD/3E7D)
-    if (e == b + 1) { s[0xCA25] = 0x0C; s[BR_TILEMAP_UPLOAD_REQ]++; }             // CD/051E-0523 (then CD/3E7D)
-    if (e == b + 2) { s[0xCA1F] = 0x17; s[BR_HUD_BAND_MODE] = 0x80; h->hudClosePosted = 1; battleFleeTrace(h, "hud-close-arm"); }   // CD/0529-0530
+    if (e == b + 1) { s[BR_HDMA_PRESET_BASE] = 0x0C; s[BR_TILEMAP_UPLOAD_REQ]++; }             // CD/051E-0523 (then CD/3E7D)
+    if (e == b + 2) { s[BR_HUD_BAND_STEPS] = 0x17; s[BR_HUD_BAND_MODE] = 0x80; h->hudClosePosted = 1; battleFleeTrace(h, "hud-close-arm"); }   // CD/0529-0530
     if (e > b + 2 && h->hudClosePosted && s[BR_HUD_BAND_MODE] == 0) {        // CD/03DA-03E1: CD/0534 reports the band shut
       h->hudClosePosted = 0;
-      s[0xCA25] = 0x0E; s[BR_TILEMAP_UPLOAD_REQ]++;                               // CD/03E3-03E8
+      s[BR_HDMA_PRESET_BASE] = 0x0E; s[BR_TILEMAP_UPLOAD_REQ]++;                               // CD/03E3-03E8
       h->fleeStage = 3; battleFleeTrace(h, "hud-closed");
     }
     return 0;
   }
   if (h->fleeStage == 3) {                                         // CD/03EB's wait, then CD/040D-0412
     if (battleExitLastForm(h)) return 0;                           // CD/03EE-040A
-    s[0xCA25] = 0x08; s[BR_TILEMAP_UPLOAD_REQ]++;
+    s[BR_HDMA_PRESET_BASE] = 0x08; s[BR_TILEMAP_UPLOAD_REQ]++;
     h->fleeStage = 4;                                              // CD/0415 JSR CD/3E7D: the frame's wait
     return 0;
   }
@@ -5255,7 +5255,7 @@ int CtBattleTick(CtBattleHost* h, int endRequest, int input) {
   if (h && h->mem) battleFxObjTrace(h);                        // the effect objects' animation state, the same side
   if (h && h->mem) {
     uint8_t* m = h->mem;
-    m[0x99DD] = m[BR_ATB_TIMER]; m[0x99DE] = m[0xAFAC]; m[0x99DF] = m[0xAFAD];   // C1/8290-829F
+    m[BR_ATB_GAUGE_TIMER] = m[BR_ATB_TIMER]; m[0x99DE] = m[0xAFAC]; m[0x99DF] = m[0xAFAD];   // C1/8290-829F
     // (The menu pass, C1/10C6 / C1/10FA consuming $993A, runs inside the body, where its loops are: battleMenuPass. The
     //  boot's loops before the first turn never test the request.)
     // The strip's VRAM: the next frame's NMI uploads what this tick posted (battleStripNmiUpload). The images themselves
@@ -5345,7 +5345,7 @@ static uint8_t gOamGateA013, gOamGateA0FE;
 static uint8_t gOamGateHid[11];
 static void battleOamPrioBefore(const CtBattleHost* h) {
   memcpy(gOamPrio, h->mem + 0x99B5, sizeof gOamPrio); gOamPrioOwner = h; gOamPrioF = h->frames;
-  gOamGateA013 = h->mem[BR_ACTION_ACTIVE]; gOamGateA0FE = h->mem[0xA0FE];
+  gOamGateA013 = h->mem[BR_ACTION_ACTIVE]; gOamGateA0FE = h->mem[BR_OUTCOME_STAGED];
   memcpy(gOamGateHid, h->mem + 0x9FF7, sizeof gOamGateHid);
 }
 static void battleOamCompose(CtBattleHost* h) {                    // CF/E778 JSR CF/E83A (the caller tests `$A028`)
@@ -5467,9 +5467,9 @@ void battleStripNmiUpload(CtBattleHost* h) {
     for (int i = 0; i < 0x180; i++) h->stripVram[0x40 + i] = s[(src + i) & 0xFFFF];
     s[0x00A0] = 0;                                                 // CF/E37D
   }
-  if (s[0x99E2]) {                                                 // CF/E37F
+  if (s[BR_STRIP_UPLOAD_REQ]) {                                                 // CF/E37F
     memcpy(h->stripVram + CT_BSTRIP_FRAME_OFS, s + 0x0B40, 0x180);
-    s[0x99E2] = 0;                                                 // CF/E3C0
+    s[BR_STRIP_UPLOAD_REQ] = 0;                                                 // CF/E3C0
   }
 }
 // The strip at the boot: C1/0023-0027 (`JSL CC/E2E4`, the stager, then `JSR C1/0299`, the rebuild: names, HP, MP, the
@@ -5499,7 +5499,7 @@ void battleStripBoot(CtBattleHost* h) {
     for (int i = 0; i < 5; i++) s[0x9412 + d + i] = s[0x94A0 + i];
     for (int i = 0; i < 5; i++) s[0x9412 + d + 5 + i] = s[0x94B0 + i];
   }
-  for (int seat = 0; seat < 3; seat++) { s[0x99DD + seat] = s[BR_ATB_TIMER + seat]; s[BR_ATB_BAR_MAX + seat] = s[BR_ATB_TIMER + seat]; }   // FD/B93B-B953
+  for (int seat = 0; seat < 3; seat++) { s[BR_ATB_GAUGE_TIMER + seat] = s[BR_ATB_TIMER + seat]; s[BR_ATB_BAR_MAX + seat] = s[BR_ATB_TIMER + seat]; }   // FD/B93B-B953
   bsRebuild(s);                                                    // C1/0027 JSR C1/0299
   memcpy(h->stripVram, s + 0x81BD, 0x40);                          // CC/E0AF: row 0
   memcpy(h->stripVram + 0x40, s + 0x0CC0, CT_BSTRIP_TEXT_SIZE - 0x40);   //   rows 1..8 (of the $780)
@@ -5695,8 +5695,8 @@ static int battleIterAfterSweep(CtBattleHost* h) {
     // C1/8186 #08 -> C1/356D opens with `JSL CD0009` (CD/04AA), before any wait: when no program is to be taken down
     // (CD/04B5-04C2: `$CE11` = 0, `$CCEA` != 0 and `$A013` = 0 would enter CD/0453 first) it reaches CD/04DB `JSR
     // CD/04DF`, one more typewriter step after the main loop's own this frame. battle_message_window.md.
-    if (s[0xCD05] && !(!s[0xCE11] && s[0xCCEA] && !s[BR_ACTION_ACTIVE])) battleTypewriterStep(h);
-    s[0xA0FE]++;                                              // C1/356D: INC $A0FE (C1:3574)
+    if (s[BR_MSG_DRAW_STATE] && !(!s[BR_SHEET_UPLOAD_BUSY] && s[BR_FX_PROGRAM_ENDED] && !s[BR_ACTION_ACTIVE])) battleTypewriterStep(h);
+    s[BR_OUTCOME_STAGED]++;                                              // C1/356D: INC $A0FE (C1:3574)
     for (int x = 7; x >= 0; x--) BT_MVACTIVE(h, x) = 0;       // C1/3574-357B `LDX #0007 / STZ $98A7,X / DEX / BPL`: every
                                                               //   segment in flight ends -- the NMI's stepper has nothing left
     // C1/357D-3587 `LDX #0002 / STX $94 / JSR C1/30B6 / DEC $94 / BPL`: the three seats' icon arms cleared and, for
@@ -5731,10 +5731,10 @@ static int battleIterAfterSweep(CtBattleHost* h) {
     h->glb[0x1EC] = 0;                                              // C1/81F8-81FA
     for (int slot = 0; slot < 8; slot++) s[ENEMY_BLOCK(slot) + 0x1D] = 0x80;   // FD/AA98-AAAC
     { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);           // CD/01B6-01CF
-      s[0x020D] = 0x11; s[0x020E] = 0xEF; s[0x020F] = 0xCE;
+      s[BR_MSG_TABLE_PTR] = 0x11; s[BR_MSG_TABLE_PTR + 1] = 0xEF; s[BR_MSG_TABLE_PTR + 2] = 0xCE;
       int snd = (rom && rl > (long)(ROM_FLEE_MSG_SND_TBL + 8)) ? CtRomByte(rom, 0x400000L, (long)(ROM_FLEE_MSG_SND_TBL + 8)) : 0xFF;
       if (snd != 0xFF) battleSfxPost(h, 0x18, (uint8_t)snd, 0x80); }
-    s[0x020C] = 0x08; s[0xCCED] = 0; s[0x02A1] = 0; s[0x0214] = 0;  // CD/025E-0272
+    s[BR_MSG_ID] = 0x08; s[BR_MSG_DWELL_ON] = 0; s[0x02A1] = 0; s[0x0214] = 0;  // CD/025E-0272
     s[0x0210] = 0x00; s[0x0211] = 0xB4; s[0x0212] = 0x7E;           // CD/0267-026F
     memset(s + 0xB400, 0, 0x400);                                   // CD/0275 JSR CD/0239
     battleMsgVwfBegin(h);                                           // CD/0278 JSL C2/0003
@@ -5838,7 +5838,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // wrote. battle_picture_lags.md.
   h->composeHeld = h->mem[0xA028];
   if (!h->composeHeld) memcpy(h->objPalCmp, &BT_OBJPAL(h, 0), sizeof h->objPalCmp);
-  if (!h->composeHeld) h->shadowAttrCmp = (uint8_t)(h->mem[0xA5E3] | h->mem[0x9F46]);   // CF/EA8A's attribute
+  if (!h->composeHeld) h->shadowAttrCmp = (uint8_t)(h->mem[BR_OBJ_PRIORITY_BASE] | h->mem[BR_OAM_PALETTE_BITS]);   // CF/EA8A's attribute
   // ...and the always-front flags the same CF/E83A builds its draw list from (CF/E855 `LDA $A5C1,Y / STA $1D39,Y / BEQ`,
   // $A5C1 + object = $A5CD + cmb, after CF/E84A took the sort key from `$1D17,Y`, the foot the movers left this frame).
   // Ops 27/28 write them from the script, so the list sees a write one frame later, while it sorts the feet of its own
@@ -5850,23 +5850,23 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   if (!h->composeHeld) memcpy(h->presCmp, h->mem + 0x96F5, sizeof h->presCmp);
   if (!h->composeHeld) { const uint8_t* m = h->mem;                // ...and the effect objects' cells (CF/EDB8-EEEB)
     for (int o = 0; o < 8; o++) {
-      h->fxObjCmp[o].on = (uint8_t)(m[0xA1D8 + o] && m[0xA1B0 + o]);   // CF/EDDF `LDA $A1D8,X` + CF/EF13 `LDA $A1B0,X`
+      h->fxObjCmp[o].on = (uint8_t)(m[BR_FX_OBJ_SHOWN + o] && m[BR_FX_OBJ_DWELL + o]);   // CF/EDDF `LDA $A1D8,X` + CF/EF13 `LDA $A1B0,X`
       h->fxObjCmp[o].frame = (uint8_t)(m[0xA2C0 + o] & 0x3F);          // CF/EF1B-EF1E
       h->fxObjCmp[o].attr = m[0xAB5F + o];                             // CF/EEF8
       h->fxObjCmp[o].ox = (int16_t)(m[0xA260 + 2 * o] | (m[0xA261 + 2 * o] << 8));   // the record's offsets, as the
       h->fxObjCmp[o].oy = (int16_t)(m[0xA270 + 2 * o] | (m[0xA271 + 2 * o] << 8));   //   previous iteration left them
-      h->fxObjCmp[o].x = (int16_t)(((m[BR_FX_OBJ_X + 2 * o] | (m[0xA241 + 2 * o] << 8)) + h->fxObjCmp[o].ox) & 0xFFFF);
-      h->fxObjCmp[o].y = (int16_t)(((m[BR_FX_OBJ_Y + 2 * o] | (m[0xA251 + 2 * o] << 8)) + h->fxObjCmp[o].oy) & 0xFFFF);
+      h->fxObjCmp[o].x = (int16_t)(((m[BR_FX_OBJ_X + 2 * o] | (m[BR_FX_OBJ_X + 1 + 2 * o] << 8)) + h->fxObjCmp[o].ox) & 0xFFFF);
+      h->fxObjCmp[o].y = (int16_t)(((m[BR_FX_OBJ_Y + 2 * o] | (m[BR_FX_OBJ_Y + 1 + 2 * o] << 8)) + h->fxObjCmp[o].oy) & 0xFFFF);
     }
     memcpy(h->fxObjMatCmp, m + 0xA3DF, sizeof h->fxObjMatCmp);
-    h->fxObjGateCmp = (uint8_t)(((!m[0xA3D1] && (m[BR_ACTION_ACTIVE] || m[0xA0FE])) ? 1 : 0)      // CF/EDB8-EDCA
-                              | ((m[BR_ACTION_ACTIVE] && !m[0xA3D1]) ? 2 : 0)); }                  // CF/EDF7-EDFF
+    h->fxObjGateCmp = (uint8_t)(((!m[BR_SHOWDAMAGE_STATE] && (m[BR_ACTION_ACTIVE] || m[BR_OUTCOME_STAGED])) ? 1 : 0)      // CF/EDB8-EDCA
+                              | ((m[BR_ACTION_ACTIVE] && !m[BR_SHOWDAMAGE_STATE]) ? 2 : 0)); }                  // CF/EDF7-EDFF
   battleHudBandFrame(h);                                       // CD/08F5 + CD/08F8, every frame
   // CD/04FD whole: `LDA #08 / LDX #0080 / JSR CD/3B71` (the post), `JSR CD/3E7D` (a frame's wait), `LDA #17 / STA $CA1F
   // / LDA #FF / STA $CA1E` (the seed), `JSR CD/3E7D`, `RTL`. The seed is written by the main thread when its wait
   // returns -- after that frame's NMI has made its two animator calls on an idle band -- so the animator first meets it
   // in the NEXT frame's NMI (FF -> 01 on the first call, one step on the second). battle_hud_band_anim.md.
-  if (bandSeed) { s[0xCA1F] = 0x17; s[BR_HUD_BAND_MODE] = 0xFF; }        // CD/0507-050F
+  if (bandSeed) { s[BR_HUD_BAND_STEPS] = 0x17; s[BR_HUD_BAND_MODE] = 0xFF; }        // CD/0507-050F
   // ---- The entrance pose ladder, the last thing the boot does ----
   // C1/0023's boot ends `JSL CD/000C / JSL CD/0012 / BNE ->1003C / JMP C1/34DB`: the entry-fade loop blocks until the
   // band's steps are done, and the fall-through arms the ladder with window 0x30 (C1/34F7 `LDA #30 / STA $5DF1,Y`; per
@@ -5890,8 +5890,8 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
     // loop's own writes (C1/1115's bracket, C1/1992's 32 for the hand) come after it in the frame.
     // battle_multitarget_cursor.md.
     for (int k = 0; k < 4; k++) {
-      h->brkOam[k].attr = (uint8_t)((h->brkOam[k].attr & 0xF1) | s[0x9F46]);
-      h->handOam[k].attr = (uint8_t)((h->handOam[k].attr & 0xF1) | s[0x9F46]);
+      h->brkOam[k].attr = (uint8_t)((h->brkOam[k].attr & 0xF1) | s[BR_OAM_PALETTE_BITS]);
+      h->handOam[k].attr = (uint8_t)((h->handOam[k].attr & 0xF1) | s[BR_OAM_PALETTE_BITS]);
     }
   }
   battleSysMsgFrame(h);                                        // D1/E7EC + CD/04DF: a posted system box's open and close
@@ -5929,7 +5929,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // C1/003C-0042: `JSL CD/0012 / BNE ->003C / JMP C1/34DB`, and CD/0012 is `JMP CD/0534` = `LDA $CA1F / BEQ / LDA #01`:
   // the boot waits on the band's step count, which the last open step zeroes; $CA1E only clears on the animator's next
   // call (CD/05BC), a frame later.
-  { int band = h->mem[0xCA1F];
+  { int band = h->mem[BR_HUD_BAND_STEPS];
     if (!h->pcEntranceArmed && h->pcBandPrev && !band) {         // the BNE's exit edge
       h->pcEntranceArmed = 1;
       CtBattlePcLadderArm(h, 0x30, 0);                           // C1/0042 JMP C1/34DB
@@ -5968,7 +5968,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
     if (!battleCmdMsgTick(h, ((input & CT_BIN_AH) != 0) || masha)) return 0;
     if (!battleDeathHold(h)) battleReactiveCounterTick(h, 1);     // the close's counter loop (C1/8671), as at any close
     if (h->llSeat < 0 && !battleCounterPhase(h) && !gEarlyScan) { // (a lifeline revive in the tail: battleLifelineResume's head)
-      h->iterPh = 0; s[0x00E5] = 0; battleIterHead(h);            // the handler returns: the next head (C1/83AE JMP C1/8120)
+      h->iterPh = 0; s[BR_GROUP_UPLOAD_REQ] = 0; battleIterHead(h);            // the handler returns: the next head (C1/83AE JMP C1/8120)
     }
     return 0;
   }
@@ -5990,8 +5990,8 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // ===== Action feedback (battle_actionfx.md item 1 and part 2): the action window (skeleton offset, strike apply,
   // popup, flash, window-end reload) and the popups/flash advance every render frame, ahead of the logic-tick gate below:
   // the dossier's timings are in render frames, independent of the scheduler's cadence.
-  if (h->demoOpenAt == h->frames) { s[0xA0FD]++; CtBattlePcLadderWipe(h); }   // C1/4058-405B (battleCommitDemoTech)
-  if (h->demoOpenAt >= 0 && h->frames == h->demoOpenAt + 1) s[0x00E5] = 0;   // C1/4062 STZ $E5, after C1/405F's wait
+  if (h->demoOpenAt == h->frames) { s[BR_WALKERS_HELD]++; CtBattlePcLadderWipe(h); }   // C1/4058-405B (battleCommitDemoTech)
+  if (h->demoOpenAt >= 0 && h->frames == h->demoOpenAt + 1) s[BR_GROUP_UPLOAD_REQ] = 0;   // C1/4062 STZ $E5, after C1/405F's wait
   if (h->demoDispatchAt == h->frames) {                             // C1/40A6: the command opens now, not a queue
     h->demoOpenAt = h->demoDispatchAt = -1;                         //   latency later -- battleDispatchScheduled
     h->schedDispatchDelay = 0; battleDispatchScheduled(h);          //   with its delay already spent, and C1/40A6
@@ -5999,7 +5999,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   }
   // A status timer's action 7F (battleStatusActStage): C1/4058's second frame (`STZ $E5`, C1/4062, and CC/F102's latch
   // clobber, C1/409C), then C1/40A6 on the third.
-  if (h->stActOpenAt >= 0 && h->frames == h->stActOpenAt - 1) { s[0x00E5] = 0; battleOpen409C(h); }
+  if (h->stActOpenAt >= 0 && h->frames == h->stActOpenAt - 1) { s[BR_GROUP_UPLOAD_REQ] = 0; battleOpen409C(h); }
   if (h->stActOpenAt >= 0 && h->frames == h->stActOpenAt) {
     h->stActOpenAt = -1;
     if (h->stActKind == 1) battleForcedPhysicalOpen(h);            // FD/AB30's physical (C1/BFAA -> C1/AC57)
@@ -6105,7 +6105,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // request waits for the idle loop's frame B. A confirm made here is queued; the dispatch runs it after.
   if (wasFrozen) {
     if (!h->menuPassHold && s[BR_MENU_PASS_REQ]) {                         // C1/10FA
-      s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0;
+      s[BR_MENU_PASS_REQ] = 0; s[BR_GROUP_UPLOAD_REQ] = 0;
       // ...at C1/40B6, before this frame's tracks: it reads the feet of the tracks' entry (gPassFeet).
       uint8_t now[22]; int pre = gPassFeetHost == h && gPassFeetFrame == h->frames;
       if (pre) { memcpy(now, s + 0x1D0C, 11); memcpy(now + 11, s + 0x1D23, 11);
@@ -6117,7 +6117,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
     battleScriptSfxFlush(h);                                     // ...and the script goes on: its sound ops (above)
     battleDeathSfxFlush(h);                                      // ...and CD/0043's post, after its wait's pass
     if (!s[BR_ACTION_ACTIVE]) {                                           // C1/41BA STZ $A013 ran this frame: the handler returns,
-      h->iterPh = 0; s[0x00E5] = 0;                             //   the next head runs here ($E5 still C1/4062's 0)
+      h->iterPh = 0; s[BR_GROUP_UPLOAD_REQ] = 0;                             //   the next head runs here ($E5 still C1/4062's 0)
       // ...into a status timer's handler, whose dispatch loop (C1/8339 INX) goes on with the next arrays and the ATB's
       // C1/8461 in the same frame; the head waits if one of them opened an action of its own. (While the handler's tail
       // sweep is stopped on a lifeline revive, nothing returns yet: battleLifelineResume runs the head.)
@@ -6148,7 +6148,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   if (h->demoDispatchAt >= 0) { BT_MV_FLUSH(); return 0; }
   // ...and while the main loop's CD/0009 is inside the effect teardown CD/0453 (battleFxTeardown): no iteration at all.
   if (fxTd) {
-    if (g_fxTdPassDue && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }   // CD/3E78 -> C1/10E3
+    if (g_fxTdPassDue && s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; s[BR_GROUP_UPLOAD_REQ] = 0; battleMenuPass(h, 0, "frozen"); }   // CD/3E78 -> C1/10E3
     g_fxTdPassDue = 0;
     BT_MV_FLUSH(); return 0;
   }
@@ -6161,8 +6161,8 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // CF/FBE5): no idle tick runs in it; its $E5 is the copier's (C1/369A) and then CF/FBE5's.
   if (h->victoryHold) { BT_MV_FLUSH(); return 0; }
   h->iterPh++;
-  if (h->iterPh & 1) { s[0x00E5] = 0; BT_MV_FLUSH(); return 0; }               // frame A ends: C1/10BB STZ $E5 / C1/10BD's wait
-  s[0x00E5]++;                                                  // frame B: C1/10C4 INC $E5, then the tail below
+  if (h->iterPh & 1) { s[BR_GROUP_UPLOAD_REQ] = 0; BT_MV_FLUSH(); return 0; }               // frame A ends: C1/10BB STZ $E5 / C1/10BD's wait
+  s[BR_GROUP_UPLOAD_REQ]++;                                                  // frame B: C1/10C4 INC $E5, then the tail below
   h->iterHead = 1;                                              //   ...and the next head closes the frame (CtBattleTick)
 
   // ===== The victory sequence. Once combat is won (step G below set victoryHold) the surviving PCs hold the victory
@@ -6175,7 +6175,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // C1/10C6-10DA, the idle loop's menu pass: frame B, right after C1/10C4 INC $E5, before C1/8130's sweep and the
   // timers (C1/8129 `JSR C1/0003` runs the iteration first). Consumes the $993A the NMI raised, on this frame or on the
   // frame A before it, then `STZ $EE`.
-  if (s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; battleMenuPass(h, masha, "live"); s[0x00EE] = 0; }
+  if (s[BR_MENU_PASS_REQ]) { s[BR_MENU_PASS_REQ] = 0; battleMenuPass(h, masha, "live"); s[BR_MENU_PAD] = 0; }
   battleDeathSfxFlush(h);                                        // (CD/0043's post, after the frame's pass)
   BT_MV_FLUSH();                                                // C1/10DC JSR C1/3714 / C1/10DF JSR C1/283D (frame B)
 #undef BT_MV_FLUSH
