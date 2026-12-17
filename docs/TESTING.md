@@ -102,6 +102,54 @@ infinitely fast CPU's migration switches are both set (`CT_ORACLE_NMION_HOLD=1` 
 `CT_ORACLE_IFAST=1`, CLAUDE.md): for a check whose premise changes under them (the gate
 cutscene's lockstep needs its oracle under the rule then). Without both switches it is not read.
 
+## Selecting the checks a change can reach (`tools/covmap.py`, `tools/check_select.py`; 2026-12-17)
+
+The full suite is ~630 timed checks and ~48 CPU-hours cold; most changes reach a small part of it. The selection runs
+only the checks a change can alter, from a coverage map of what each check executes.
+
+```
+python tools/covmap.py build                 # the map: every check under gcc --coverage (Linux/WSL; hours, once)
+python tools/covmap.py info                  # its commit, checks, size
+python tools/check_select.py --why           # the working tree vs its merge-base with origin/main: each check + why
+python tools/check_select.py --run [-- --jobs 8]   # run them (tools/regress.py --only-from)
+python tools/check_select.py --audit-mutations      # soundness against the suite's own mutation proofs
+python tools/check_select.py --selftest      # the C reader (check check-select-classifies-c-changes)
+```
+
+- **The map** (`build/_covmap/map.json.gz`, not tracked). `covmap.py build` mirrors the tree into a lab
+  (`build/_mutlabs/cov`), builds it with `CT_COVERAGE=1` (CMakeLists.txt: `--coverage` on every executable but
+  ct_oracle, which is replaced by the main tree's own binary so the oracle cache still hits), and runs each check as
+  regress.py does with its own `GCOV_PREFIX`. Per check it keeps the executed lines of every C file, the functions that
+  hold them (read with the selector's own C reader: gcc inlines small static functions BEFORE it instruments, so their
+  own counters stay zero while their lines count -- the first audit caught it), the repository's Python files its
+  processes ran (sitecustomize.py, `CT_COVMAP_PYLOG`) and whether it ran the oracle alone (`CT_COVMAP_ORACLE_LOG`;
+  those runs leave no coverage). The map is keyed by its commit and refused if made from a modified tree.
+- **The rule** (the module doc of check_select.py has it in full). C: each changed line is placed in its top-level
+  item, old side for a removed line and new side for an added one; a hunk whose code is the same without comments and
+  blanks changes nothing. Inside function F -> the checks that executed F in that file; a prototype of F -> every
+  check that executed a function named F; a `#define`/`#undef` of NAME -> wherever NAME is used, through the macros
+  that use it (a function -> its checks, a .c's static item or conditional -> the file's, a global declaration or a
+  header's conditional -> ALL; a name `##` pasting could build -> ALL); another preprocessor line or a file-static item
+  of a .c -> every check that executed anything in that file; global data, types, a header's other preprocessor lines,
+  a top-level macro invocation -> ALL. A file ct_oracle
+  is built from adds every check that runs the oracle alone. Python under tools/ -> the checks that ran it; the harness
+  (regress.py, the oracle cache, the labs, these two tools) -> the quick tier; the data generators (tools/gen/, assets/,
+  tools/setup.py) -> ALL; recipes.py/fixtures.py -> every check
+  with a made state among its inputs. tools/regress_checks.json -> the checks added or changed; a recipe or fixture
+  JSON -> the checks reading a state it makes (through every recipe made from it). Docs, notes, Markdown, .github,
+  .claude -> nothing. Anything else (CMakeLists.txt, build.py, generators) -> ALL.
+- **Why it is sound.** A run is deterministic: a check that executes no changed function, reads no changed data and
+  runs no changed tool runs the same instructions before and after the change. A function no check executed selects
+  nothing: only its callers reach it, and they changed too. The map's age is handled the same way: when the map's
+  commit is not the base, the checks the map-to-base change selects are added (only their runs may differ from what
+  the map saw), and a map-to-base change that selects ALL makes the answer ALL. A check the map lacks (newer, skipped,
+  timed out) is selected whenever any code is. No map, a modified-tree map: ALL.
+- **The audit** (`--audit-mutations`): every declared mutation is an edit its check is proven to catch, so the
+  selection for that edit must contain the check. A MISS is either a gap in the rule or a mutation its check no longer
+  reaches (prove with `--mutate NAME`).
+- **Windows**: MSVC has no gcov; build the map on Linux or WSL. The selection itself (check_select.py) runs anywhere
+  given the map file.
+
 ## The one rule that matters: signatures, not exit codes
 
 Selfchecks now return a meaningful process exit (0 = success criteria, 1 = mismatch,

@@ -40,6 +40,37 @@
       ]
     },
     {
+      "name": "check-select-classifies-c-changes",
+      "argv": [
+        "python",
+        "tools/check_select.py",
+        "--selftest"
+      ],
+      "inputs": [],
+      "expect": [
+        "scanner: ",
+        "C files, 0 with code outside every item",
+        "check_select selftest: OK"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "THE CHECK SELECTION'S C READER (tools/check_select.py, docs/TESTING.md \"Selecting the checks a change can reach\"): every line of code of every C file under src/ and snes/ falls in a top-level item the scanner knows (a function, a prototype, a preprocessor line, a static or a global declaration), and known edits are classified as the selection rule says: a function body selects that function's checks, a comment nothing, a macro or file-static data the file's, global data, a type or a top-level macro invocation ALL. A line of code outside every item would make the selection fall back to ALL; a wrong class would leave out a check the change reaches.",
+      "mutations": [
+        {
+          "file": "tools/check_select.py",
+          "find": "            elif kind in (\"pp\", \"static\") and not header:\n                eff.add((\"file\", path))\n",
+          "replace": "            elif kind in (\"pp\", \"static\", \"global\") and not header:   # MUT: global data as file-level\n                eff.add((\"file\", path))\n",
+          "why": "a change to global data reaches every reader in any file: classifying it as the file's own would leave its other readers' checks out"
+        },
+        {
+          "file": "tools/check_select.py",
+          "find": "        if _code(ocode, a, b) == _code(ncode, c, d):\n            continue                                  # comments and blanks only (a string literal is code)\n",
+          "replace": "        if True:   # MUT: every hunk read as comments only\n            continue\n",
+          "why": "a code change read as a comment selects nothing"
+        }
+      ]
+    },
+    {
       "name": "data-revision-stamp-read-by-the-build",
       "argv": [
         "python",

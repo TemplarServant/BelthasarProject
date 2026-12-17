@@ -371,3 +371,23 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND NOT ANDROID)
     message(STATUS "OpenMP: off (CT_OPENMP=${CT_OPENMP}, libgomp.a: '${CT_LIBGOMP_A}') -- the option pictures draw on one core")
   endif()
 endif()
+
+# CT_COVERAGE=ON (tools/build.py with CT_COVERAGE=1; tools/covmap.py builds its own tree so): every executable but the
+# oracle alone compiled with gcc's --coverage, so each check's run leaves the functions and lines it executed
+# (tools/covmap.py turns them into the map tools/check_select.py picks a change's checks from; docs/TESTING.md).
+# ct_oracle stays plain: covmap.py replaces it with the main tree's own binary, so the suite's oracle cache still hits.
+option(CT_COVERAGE "gcc --coverage on every executable but ct_oracle (tools/covmap.py)" OFF)
+if(CT_COVERAGE)
+  if(NOT CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    message(FATAL_ERROR "CT_COVERAGE needs gcc (gcov): tools/covmap.py runs on Linux")
+  endif()
+  get_property(ct_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(t ${ct_targets})
+    get_target_property(ct_type ${t} TYPE)
+    if(NOT t STREQUAL "ct_oracle" AND (ct_type STREQUAL "EXECUTABLE" OR ct_type STREQUAL "STATIC_LIBRARY"))
+      target_compile_options(${t} PRIVATE --coverage)
+      target_compile_definitions(${t} PRIVATE CT_COVERAGE)   # src/crash_report.c: a faulting run dumps its counters
+      target_link_options(${t} PRIVATE --coverage)
+    endif()
+  endforeach()
+endif()
