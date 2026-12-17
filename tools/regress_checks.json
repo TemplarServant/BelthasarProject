@@ -64,7 +64,7 @@
         },
         {
           "file": "tools/check_select.py",
-          "find": "        if _code(olines, a, b) == _code(nlines, c, d):\n            continue                                  # comments and blanks only\n",
+          "find": "        if _code(ocode, a, b) == _code(ncode, c, d):\n            continue                                  # comments and blanks only (a string literal is code)\n",
           "replace": "        if True:   # MUT: every hunk read as comments only\n            continue\n",
           "why": "a code change read as a comment selects nothing"
         }
