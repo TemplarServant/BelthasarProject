@@ -314,7 +314,7 @@
   "field_window.c": 23,
   "field_window.h": 1,
   "field_winrom.c": 3,
-  "field_worldloop.c": 105,
+  "field_worldloop.c": 11,
   "hdma_table.c": 14,
   "host_world.c": 146,
   "host_world.h": 4,
@@ -360,11 +360,10 @@
   "title_intro.h": 4,
   "vwf.c": 1,
   "wipe.c": 23,
-  "world.c": 217,
+  "world.c": 29,
   "world.h": 1,
-  "world_dactyl.c": 30,
-  "world_epoch.c": 143,
-  "world_map.c": 176,
-  "world_vehicle.c": 64
+  "world_epoch.c": 10,
+  "world_map.c": 12,
+  "world_vehicle.c": 15
  }
 }
