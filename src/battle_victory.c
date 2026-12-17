@@ -91,8 +91,8 @@ static void techF4DF(uint8_t* s, const uint8_t* rom) {
   s[(p + 7) & 0xFFFF] |= s[0x0A];                                 // F4EF LDA $0007,X / ORA $0A / STA
   s[0xB2B3 + tpW(s, 0xB1F4)] |= 0x08;                             // F4F9-F501
   int id = s[BR_TECHPASS_CHAR_ID];
-  s[0xB3CE + tpW(s, 0xB3CC)] = (uint8_t)(s[BR_TECH_LEARN_COUNT + id] + s[0x3B]);   // F504-F511
-  s[0xB3CC]++;                                                    // F514 INC $B3CC (8-bit)
+  s[BR_LEARNED_SINGLE_TECHS + tpW(s, 0xB3CC)] = (uint8_t)(s[BR_TECH_LEARN_COUNT + id] + s[0x3B]);   // F504-F511
+  s[BR_LEARNED_TECH_CURSOR]++;                                                    // F514 INC $B3CC (8-bit)
   c = (s[p] + 1) & 0xFF; s[p] = (uint8_t)c;                       // F517-F51D
   if (c >= tpCC(rom, tpW(s, 0x04) + 1)) s[BR_COMBATANT_BLOCK + 2 + tpW(s, 0x00)] |= 0x10;   // F520-F52F
 }
@@ -124,7 +124,7 @@ static void techF39A(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
   tpWs(s, 0x5E43 + b, sum & 0xFFFF);
   if (sum > 0xFFFF) s[BR_COMBATANT_BLOCK + 24 + b]++;                              // F42D-F431
   if (tpW(s, 0x5E43 + b) >= 0x967F && s[BR_COMBATANT_BLOCK + 24 + b] >= 0x98) {   // F43B-F44A
-    s[0x5E43 + b] = 0x7F; s[0x5E44 + b] = 0x96; s[BR_COMBATANT_BLOCK + 24 + b] = 0x98;
+    s[BR_COMBATANT_BLOCK + 22 + b] = 0x7F; s[BR_COMBATANT_BLOCK + 23 + b] = 0x96; s[BR_COMBATANT_BLOCK + 24 + b] = 0x98;
   }
 }
 // C1/F2DB
@@ -140,13 +140,13 @@ static void techF2DB(uint8_t* s) {
   #define TPSWAP(p, q) do { if (!(s[p] < s[q])) { uint8_t t_ = s[p]; s[p] = s[q]; s[q] = t_; } } while (0)
   TPSWAP(0xB2D3, 0xB2D4); TPSWAP(0xB2D3, 0xB2D5); TPSWAP(0xB2D4, 0xB2D5);   // F330-F36F (CMP / BCC: swap when >=)
   #undef TPSWAP
-  s[BR_TECHPASS_COMBO_MASK] = s[0xB2D3] | s[0xB2D4]; s[0xB2D7] = s[0xB2D3] | s[0xB2D5];
-  s[0xB2D8] = s[0xB2D4] | s[0xB2D5]; s[0xB2D9] = s[0xB2D3] | s[0xB2D4] | s[0xB2D5];
+  s[BR_TECHPASS_COMBO_MASK] = s[0xB2D3] | s[0xB2D4]; s[BR_TECHPASS_COMBO_MASK + 1] = s[0xB2D3] | s[0xB2D5];
+  s[BR_TECHPASS_COMBO_MASK + 2] = s[0xB2D4] | s[0xB2D5]; s[BR_TECHPASS_COMBO_MASK + 3] = s[0xB2D3] | s[0xB2D4] | s[0xB2D5];
 }
 // C1/F533
 static void techF533(uint8_t* s, const uint8_t* rom) {
   tpWs(s, 0x10, 0); tpWs(s, 0x12, 0);                             // F533-F537
-  s[0x0C] = s[0xB2DE];
+  s[0x0C] = s[BR_TECHPASS_ROW_MASK];
   do {                                                            // F53E-F557
     int c = s[0x0C] & 0x80; s[0x0C] <<= 1;
     if (c) { s[BR_TECHPASS_MEMBER_LEVELS + tpW(s, 0x10)] = s[BR_TECH_LEARN_COUNT + tpW(s, 0x12)]; s[0x10]++; }
@@ -157,13 +157,13 @@ static void techF533(uint8_t* s, const uint8_t* rom) {
   for (int guard = 0; guard < 256; guard++) {                     // F565
     if (!(s[tpW(s, 0x00)] & s[BR_TECHPASS_COMBO_BIT])) {                         // F565-F56D
       tpWs(s, 0x0E, 0); tpWs(s, 0x10, 0);                         // F572-F576
-      s[0xB2E9] = 0;
+      s[BR_TECHPASS_REQ_FAIL] = 0;
       int ok = 1;
       for (;;) {                                                  // F57D
         int lv = s[BR_TECHPASS_MEMBER_LEVELS + tpW(s, 0x10)];
         if (lv == 0xFF) break;
         s[0x0E] = (uint8_t)lv;
-        if (lv < tpCC(rom, tpW(s, 0x04) + tpW(s, 0x10))) { s[0xB2E9] = 0xFF; ok = 0; break; }   // F593-F59D
+        if (lv < tpCC(rom, tpW(s, 0x04) + tpW(s, 0x10))) { s[BR_TECHPASS_REQ_FAIL] = 0xFF; ok = 0; break; }   // F593-F59D
         s[0x10]++;                                                // F5A2 INC $10
       }
       if (ok) {                                                   // F5A6
@@ -217,7 +217,7 @@ static void battleTechPass(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
       if (m == s[BR_TECHPASS_COMBO_MASK + s[0xB2D0]]) {                          // F277-F27D
         if (tpCC(rom, x + 1) != 0xFF) {                           // F28D
           tpWs(s, 0x00, 0x283E + s[BR_TECHPASS_COMBO_ROW]);                      // F295-F29F
-          s[0xB2DE] = s[BR_TECHPASS_COMBO_MASK + s[0xB2D0]];
+          s[BR_TECHPASS_ROW_MASK] = s[BR_TECHPASS_COMBO_MASK + s[0xB2D0]];
           s[BR_TECHPASS_COMBO_TECH] = tpCC(rom, x + 1); s[BR_TECHPASS_COMBO_LEFT] = tpCC(rom, x + 2);
           tpWs(s, 0x04, tpCC(rom, x + 3) | (tpCC(rom, x + 4) << 8));
           techF533(s, rom);
@@ -233,7 +233,7 @@ void CtBattleTechPass(uint8_t* mem, const uint8_t* rom, uint8_t m7f01e0) { battl
 // The victory's call: the pool $B2DB-$B2DD = the TP the battle earned (FD/ABF6's per-kill sum = the port's rewTp), then
 // C1/F205 (C1/F9E3, after the level-ups).
 void CtBattleVictoryTechPass(uint8_t* mem, const uint8_t* rom, int tp, uint8_t m7f01e0) {
-  mem[0xB2DB] = (uint8_t)tp; mem[0xB2DC] = (uint8_t)(tp >> 8); mem[0xB2DD] = (uint8_t)(tp >> 16);
+  mem[BR_TP_POOL] = (uint8_t)tp; mem[BR_TP_POOL + 1] = (uint8_t)(tp >> 8); mem[BR_TP_POOL + 2] = (uint8_t)(tp >> 16);
   battleTechPass(mem, rom, m7f01e0);
 }
 
@@ -380,7 +380,7 @@ int battleFbe5Step(CtBattleHost* h) {
       // FCC9's `STA $0900` sets the X-high bit of OAM entries 0-3, so the bracket or the target hand is off screen from
       // the next NMI on (the entries' latches, shipped by battleNmiHead). MEASURED on the rule's cartridge, playthrough
       // leg 157: `$0900 = FF by CF/FCCC` on f21230 (the bracket) and f8904 (the hand), gone from the picture two later.
-      s[BR_GROUP_UPLOAD_REQ] = 0; s[0x0900] = 0xFF; h->brkOn = 0; h->handVis = 0; h->fbe5St = 3; return 0;   // FCC5-FCC9, FCCC JSR CF/FCFB
+      s[BR_GROUP_UPLOAD_REQ] = 0; s[BR_OAM_HIGH_TABLE] = 0xFF; h->brkOn = 0; h->handVis = 0; h->fbe5St = 3; return 0;   // FCC5-FCC9, FCCC JSR CF/FCFB
     case 3: battleFbe5HpFloor(h); h->fbe5St = 0; return 1;        // FCCF-FCE4, FCE9 JSL CD/0006
   }
   return 0;
@@ -395,8 +395,8 @@ static void battleResultLinePost(CtBattleHost* h, int line) {
   if (line < 0 || line >= h->resultN) return;
   int kind = h->resultKind[line]; unsigned val = (unsigned)h->resultVal[line];
   switch (kind) {
-    case 0: case 2: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = (uint8_t)(val >> 8); s[0x0202] = 0; break;
-    case 1: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = (uint8_t)(val >> 8); s[0x0202] = (uint8_t)(val >> 16); break;
+    case 0: case 2: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = (uint8_t)(val >> 8); s[BR_MSG_ARGS + 2] = 0; break;
+    case 1: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = (uint8_t)(val >> 8); s[BR_MSG_ARGS + 2] = (uint8_t)(val >> 16); break;
     case 3: g_btMsg7F[0x200] = (uint8_t)val; break;
     case 5: s[BR_MSG_ARGS] = (uint8_t)(val >> 8); s[BR_MSG_ARGS + 1] = (uint8_t)val; break;
     case 4: case 6: case 7: s[BR_MSG_ARGS] = (uint8_t)val; break;
@@ -512,7 +512,7 @@ static void battleXpAddF908(uint8_t* s, uint32_t b, int add) {
 // level-up drops what is left over, as the ROM does).
 static void battleReserveRewardsF9EB(CtBattleHost* h, const uint8_t* rr, long rl) {
   uint8_t* s = h->mem;
-  uint8_t m = s[0x29AF];                                          // F9F8-F9FB $AE79
+  uint8_t m = s[BR_RECRUITED_CHARS_MASK];                                          // F9F8-F9FB $AE79
   for (int id = 0; id < 7; id++, m = (uint8_t)(m << 1)) {         // FA51-FA5E
     if (!(m & 0x80) || !(s[BR_CHAR_SEAT + id] & 0x80)) continue;        // F9FE-FA08
     uint32_t b = 0x2600 + (uint32_t)id * 0x50;                    // FA0A-FA1C (C1/C90B: id * $50)

@@ -53,7 +53,7 @@ void battleBootB555(uint8_t* s) {
 // the grant's mask and index.
 void battleBootFD27(uint8_t* s) {
   for (int seat = 0; seat < 3; seat++) {                           // FD27-FD38 (16-bit)
-    s[0xB316 + seat * 2] = s[0x5E32 + seat * 0x80]; s[0xB317 + seat * 2] = s[0x5E33 + seat * 0x80];
+    s[BR_SEAT_MAX_HP_SAVED + seat * 2] = s[BR_COMBATANT_BLOCK + 5 + seat * 0x80]; s[BR_SEAT_MAX_HP_SAVED + 1 + seat * 2] = s[BR_COMBATANT_BLOCK + 6 + seat * 0x80];
   }
   for (int seat = 0; seat < 3; seat++) {
     for (int k = 0; k < 6; k++) s[k] = 0;                          // B363 TDC / TAX / STX $00 / STX $02 / STX $04
@@ -75,7 +75,7 @@ void battleBootFD27(uint8_t* s) {
 // C1/83BB-83CF / C1/8425-8434: the max HPs C1/FD27 kept go back into the blocks.
 void battleMaxHpRestore(uint8_t* s) {
   for (int seat = 0; seat < 3; seat++) {
-    s[0x5E32 + seat * 0x80] = s[0xB316 + seat * 2]; s[0x5E33 + seat * 0x80] = s[0xB317 + seat * 2];
+    s[BR_COMBATANT_BLOCK + 5 + seat * 0x80] = s[BR_SEAT_MAX_HP_SAVED + seat * 2]; s[BR_COMBATANT_BLOCK + 6 + seat * 0x80] = s[BR_SEAT_MAX_HP_SAVED + 1 + seat * 2];
   }
 }
 // ---- The staging, C1/FCFE-FD24: FD/B0D5's first two loops, FD/B4E7, and C1/B093 for the three seats ----
@@ -86,7 +86,7 @@ void battleMaxHpRestore(uint8_t* s) {
 static void battleLowHpB093(uint8_t* s, int x);
 void battleStatusTimerStage(uint8_t* s) {
   for (int x = 0; x < 0x8F; x++) s[BR_COUNTDOWN_FLAG + x] = 0;                // FD/B0D5-B0DE
-  for (int x = 0; x < 0x8F; x++) s[0xB045 + x] = 0x0A;             // FD/B0E0-B0EB
+  for (int x = 0; x < 0x8F; x++) s[BR_COUNTDOWN_EXPIRIES_LEFT + x] = 0x0A;             // FD/B0E0-B0EB
   static const struct { uint16_t base, timer; uint8_t v; } k[] = {  // FD/B4E9-B54B, in the ROM's order
     { 0xB0D4, 0xAF27, 0x3C }, { 0xB158, 0x0000, 0x69 }, { 0xB0DF, 0xAF32, 0x96 }, { 0xB0EA, 0xAF3D, 0x5A },
     { 0xB116, 0xAF69, 0x3C }, { 0xB121, 0xAF74, 0x3C }, { 0xB12C, 0xAF7F, 0x1E }, { 0xB100, 0xAF53, 0x5A },
@@ -156,7 +156,7 @@ void battleStatusFlagsPass(CtBattleHost* h) {
 // while array 0's flag (STOP) is up for that combatant: then every active timer of the combatant counts the stop
 // timer $AF27,c instead, so the ATB stands still. The ROM leaves $B3C0 = 0 and $B3C4 = $008F.
 void battleTimerPass(uint8_t* s) {                          // C1/8231-828E
-  s[BR_COUNTDOWN_PASS_COMBATANT] = 0; s[0xB3C1] = 0; s[0xB3C4] = 0; s[0xB3C5] = 0;      // C1/8233-8239 TDC / TAX / TAY / STY / STY
+  s[BR_COUNTDOWN_PASS_COMBATANT] = 0; s[BR_COUNTDOWN_PASS_COMBATANT + 1] = 0; s[BR_COUNTDOWN_PASS_INDEX] = 0; s[BR_COUNTDOWN_PASS_INDEX + 1] = 0;      // C1/8233-8239 TDC / TAX / TAY / STY / STY
   for (int x = 0; x < 0x8F; x++) {
     int c = s[BR_COUNTDOWN_PASS_COMBATANT];
     uint8_t f = s[BR_COUNTDOWN_FLAG + x];                                     // C1/823C-823F
@@ -175,7 +175,7 @@ void battleTimerPass(uint8_t* s) {                          // C1/8231-828E
       }
     }
     s[BR_COUNTDOWN_PASS_COMBATANT]++; if (s[BR_COUNTDOWN_PASS_COMBATANT] >= 0x0B) s[BR_COUNTDOWN_PASS_COMBATANT] = 0;             // C1/8277-8281
-    s[0xB3C4] = (uint8_t)(x + 1);                                  // C1/8284-8288
+    s[BR_COUNTDOWN_PASS_INDEX] = (uint8_t)(x + 1);                                  // C1/8284-8288
   }
 }
 // C1/82A2-8311 (odd $0027 only): the cursor pass, for the thirteen arrays Y = 0..12, $AEC3 = $1000 >> Y. Each cursor
@@ -221,13 +221,13 @@ int battleRecIndexE89F(uint8_t* s, int y) {
 // C1/EBF8: $B203 := $B202; bit 7 negates $AD89 (a restore); the slot $B328 + $B2C7 * $2C + Y * 4 := $AD89, its flag byte
 // $B32B := $B203 (bit 6 = the MP lane, bit 5 = no apply).
 void battleStatusStageEBF8(uint8_t* s, int y) {
-  s[0xB203] = s[BR_DELTA_STAGE_FLAGS];                                           // EBF8-EBFC
+  s[BR_DELTA_STAGE_FLAGS_COPY] = s[BR_DELTA_STAGE_FLAGS];                                           // EBF8-EBFC
   if (s[BR_DELTA_STAGE_FLAGS] & 0x80) battlePutW16(s, 0xAD89, (0x10000 - battleW16(s, 0xAD89)) & 0xFFFF);   // EC03-EC0C
   s[0x28] = s[BR_EFFECT_INDEX]; s[0x29] = 0; s[0x2A] = 0x2C; s[0x2B] = 0;   // EC12-EC1B
   battleMul16(s, 0);                                               // EC1D JSR C1/C90B
   int slot = (uint8_t)((y << 2) + s[0x2C]);                        // EC20-EC26 (8-bit)
   battlePutW16(s, 0xB328 + slot, battleW16(s, 0xAD89));            // EC27-EC2C
-  s[BR_DELTA_SLOT_FLAGS + slot] = s[0xB203];                                    // EC32-EC35
+  s[BR_DELTA_SLOT_FLAGS + slot] = s[BR_DELTA_STAGE_FLAGS_COPY];                                    // EC32-EC35
 }
 // C1/EC7F (from C1/AC85 after a status action, and from C1/8B0C directly): applies every staged slot of all three sets.
 // A set whose flag byte has bit 5 is zeroed first (EC39). Set 0's bit 6 selects the MP lane alone (ED1D, clamped to
@@ -238,7 +238,7 @@ void battleApplySlotsEC7F(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int c = 0; c < 11; c++) {                                   // EC39-EC7E
     int y = c * 4;
-    if ((s[BR_DELTA_SLOT_FLAGS + y] | s[0xB357 + y] | s[0xB383 + y]) & 0x20) {
+    if ((s[BR_DELTA_SLOT_FLAGS + y] | s[BR_DELTA_SLOT_FLAGS + 44 + y] | s[BR_DELTA_SLOT_FLAGS + 88 + y]) & 0x20) {
       battlePutW16(s, 0xB328 + y, 0); battlePutW16(s, 0xB354 + y, 0); battlePutW16(s, 0xB380 + y, 0);
       if (c >= 3) { s[BR_DEATH_SCAN_REQ] = 0; s[BR_DYING_MARK + c] = 0; s[BR_DEATH_LATCHED + c] = 0; }
     }
@@ -548,7 +548,7 @@ void battleTurnCancelEx(CtBattleHost* h, int k, int dequeue, int poppedItem) {
       h->schedVoid[i] = 1;
     }
   battleRefundItemB6D1(h, item);                                   // JSL C1/FDCF
-  s[BR_CMD_RECORD + k * 7] = 0; s[0x93EF + k * 7] = 0; s[BR_CMD_RECORD + 5 + k * 7] = 0xFF;
+  s[BR_CMD_RECORD + k * 7] = 0; s[BR_CMD_RECORD + 1 + k * 7] = 0; s[BR_CMD_RECORD + 5 + k * 7] = 0xFF;
   s[BR_ATB_TIMER + k] = s[BR_ATB_GAUGE_TIMER + k] = s[BR_ATB_BAR_MAX + k] = s[BR_ATB_RELOAD + k];
   s[BR_CMD_PENDING + k] = 0; s[BR_ATB_FLAG + k] = 0;
   if (dequeue) battleQueueRemoveTeardown(h, k);                    // JSL C1/B961
@@ -562,8 +562,8 @@ void battleTurnCancelEx(CtBattleHost* h, int k, int dequeue, int poppedItem) {
 static void battleDisabledSweepB575(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int i = 0; i < 9; i++) s[BR_CMD_GROUP_SEATS + i] = 0xFF;                // B575-B580
-  s[BR_CMD_GROUP_SEATS] = 0; s[0xB3EE] = 1; s[0xB3F1] = 2;                     // B582-B58B
-  s[BR_CMD_PARTICIPANT_MARK] = s[0xB3E8] = s[0xB3E9] = 0;                           // B58E-B594
+  s[BR_CMD_GROUP_SEATS] = 0; s[BR_CMD_GROUP_SEATS + 3] = 1; s[BR_CMD_GROUP_SEATS + 6] = 2;                     // B582-B58B
+  s[BR_CMD_PARTICIPANT_MARK] = s[BR_CMD_PARTICIPANT_MARK + 1] = s[BR_CMD_PARTICIPANT_MARK + 2] = 0;                           // B58E-B594
   static const struct { uint16_t rec; uint8_t v1; uint16_t a1; uint8_t v2; uint16_t a2; } nib[3] = {
     { 0x93F3, 1, 0xB3EC, 2, 0xB3ED },                              // B597-B5AD / B5E2-B5FC
     { 0x93FA, 0, 0xB3F0, 2, 0xB3EF },                              // B5B0-B5C6 / B5FF-B619
@@ -613,7 +613,7 @@ int battleCantActAB30(CtBattleHost* h, int y) {
     }
   } else return 0;                                                 // AB47 -> ABA1
   if (t < 0) { s[BR_ACTION_NO_TARGET]++; return 1; }                            // (no candidate: the ROM would spin forever)
-  s[BR_RESOLVED_TARGETS] = (uint8_t)t; s[0xB3C9] = 0x80; s[BR_CURRENT_ACTOR] = (uint8_t)y;   // AB61-AB6B / AB8D-AB97
+  s[BR_RESOLVED_TARGETS] = (uint8_t)t; s[BR_CMD_CLASS] = 0x80; s[BR_CURRENT_ACTOR] = (uint8_t)y;   // AB61-AB6B / AB8D-AB97
   battleForcedPhysicalStage(h, y, t);                              // AB6E / AB9A JSL C1/FDC7 -> C1/BFAA
   return 1;                                                        // (AB72 / AB9E INC $AF23: after the action, at its close)
 }

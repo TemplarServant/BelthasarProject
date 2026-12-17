@@ -431,7 +431,7 @@ int battleActionSpan(CtBattleHost* h, int atk, int isTech) {
       // the attacker can walk to the target, and that answer is the verdict ($92 < 0 -> $9930 = 0, the far anim).
       if (!weapRanged || melee) melee = battleTargetWalkable(h, atk, tgt0);
     }
-    s[0x9930] = (uint8_t)melee;                                // C1/49FF's verdict, read by C1/4394 to pick the config
+    s[BR_ATTACK_IN_MELEE_RANGE] = (uint8_t)melee;                                // C1/49FF's verdict, read by C1/4394 to pick the config
     int normalSel = rom ? CtRomByte(rom, 0x400000L, (long)((melee ? ROM_NORMAL_ANIM_TBL : ROM_FAR_ANIM_TBL) + (cid & 0xFF))) : 0x00;
     if (h->actCrit) {
       // Crit (C1/435B: LDA $AE9B / BPL normal): $9877 = CD/400E[cid], range independent (Crono 0x01/177, Marle

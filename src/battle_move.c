@@ -262,7 +262,7 @@ static int battleTrig01F9(uint8_t* s, int a) {
 // C1/285A, X = the combatant: its box rows from the mirror -- $975A = X - $971E (clamped at 0 below 80), $9770 = X + $971E
 // (clamped at FF from 80 up), $9765 = Y - $9729 (clamped like X), $977B = Y + 8 ($2989 bit 2: Y), wrapping.
 static void battleBoxRows285A(uint8_t* s, int c) {
-  int x = s[BR_POS_MIRROR_X + c], y = s[BR_POS_MIRROR_Y + c], e = s[0x971E + c], ey = s[0x9729 + c];
+  int x = s[BR_POS_MIRROR_X + c], y = s[BR_POS_MIRROR_Y + c], e = s[BR_BOX_HALF_EXTENT_X + c], ey = s[BR_BOX_HALF_EXTENT_Y + c];
   int v = (x - e) & 0xFF;  if (!(x & 0x80) && (v & 0x80)) v = 0;  s[BR_BOX_MIN_X + c] = (uint8_t)v;   // 1285A-1286B
   v = (x + e) & 0xFF;      if ((x & 0x80) && !(v & 0x80)) v = 0xFF; s[BR_BOX_MAX_X + c] = (uint8_t)v; // 1286E-12880
   v = (y - ey) & 0xFF;     if (!(y & 0x80) && (v & 0x80)) v = 0;  s[BR_BOX_MIN_Y + c] = (uint8_t)v;   // 12883-12894
@@ -603,8 +603,8 @@ static void battleMoveFormation(CtBattleHost* h, int slot) {
   BT_MVBASEX(h, x) = s[BR_FOOT_X + 3 + x]; BT_MVBASEY(h, x) = s[BR_FOOT_Y + 3 + x];   // 13E35-13E3E
   if (!s[BR_MOVE_ORBIT_CAPTURED + x]) {                                            // 13E41 BNE -> skip
     s[BR_MOVE_ORBIT_CAPTURED + x]++;                                               // 13E46 INC $A5FD,X
-    s[0xA60D + x] = (uint8_t)(s[BR_FOOT_Y + 3 + x] + 0x10);               // 13E49-13E4F centre Y = selfY + 0x10
-    s[0xA605 + x] = s[BR_FOOT_X + 3 + x];                                 // 13E52-13E55 centre X = selfX
+    s[BR_MOVE_ORBIT_CENTRE_Y + x] = (uint8_t)(s[BR_FOOT_Y + 3 + x] + 0x10);               // 13E49-13E4F centre Y = selfY + 0x10
+    s[BR_MOVE_ORBIT_CENTRE_X + x] = s[BR_FOOT_X + 3 + x];                                 // 13E52-13E55 centre X = selfX
     s[BR_MOVE_ORBIT_ANGLE + x] = 0xC0; s[BR_MOVE_ORBIT_DIR + x] = 0;                       // 13E58-13E5D angle, direction
   }
   int dir = s[BR_MOVE_ORBIT_DIR + x];
@@ -613,9 +613,9 @@ static void battleMoveFormation(CtBattleHost* h, int slot) {
   s[BR_MOVE_ORBIT_RADIUS] = 0x20;                                                // 13E74
   if (mode == 0x0A) s[BR_MOVE_ORBIT_RADIUS] >>= 1;                               // 13E79-13E80 LSR $A625
   s[0xAE] = s[BR_MOVE_ORBIT_RADIUS];                                             // 13E83-13E86
-  s[0xD6] = (uint8_t)(battleTrig01F9(s, s[0xDB]) + s[0xA60D + x]);  // 13E88-13E93 (the ellipse's Y: radius)
+  s[0xD6] = (uint8_t)(battleTrig01F9(s, s[0xDB]) + s[BR_MOVE_ORBIT_CENTRE_Y + x]);  // 13E88-13E93 (the ellipse's Y: radius)
   s[0xAE] = (uint8_t)(s[BR_MOVE_ORBIT_RADIUS] + 0x20);                           // 13E95-13E9B (its X: radius + 0x20)
-  s[0xD5] = (uint8_t)(battleTrig01F9(s, (s[0xDB] + 0x40) & 0xFF) + s[0xA605 + x]);   // 13E9D-13EAB
+  s[0xD5] = (uint8_t)(battleTrig01F9(s, (s[0xDB] + 0x40) & 0xFF) + s[BR_MOVE_ORBIT_CENTRE_X + x]);   // 13E9D-13EAB
   s[0xAE] = 8;                                                     // 13EB7-13EB9
   int b = battleAtan2Dp(s, s[BR_FOOT_X + 3 + x], s[BR_FOOT_Y + 3 + x], s[0xD5], s[0xD6]);   // 13EAD-13EBB ($D3/$D4 self)
   BT_MVANGLE(h, x) = b;                                            // 13EC0 STA $9786,X
@@ -781,7 +781,7 @@ int CtBattleMoveClassProbe(uint8_t* mem, int slot) {
   for (int c = 0; c < 11; c++) {
     BT_LIVEX(h, c)  = mem[BR_FOOT_X + c]; BT_LIVEY(h, c)  = mem[BR_FOOT_Y + c];
     BT_MIRX(h, c)   = mem[BR_POS_MIRROR_X + c]; BT_MIRY(h, c)   = mem[BR_POS_MIRROR_Y + c];
-    BT_MVEXTENT(h, c) = mem[0x971E + c]; BT_MVEXTENTY(h, c) = mem[0x9729 + c];
+    BT_MVEXTENT(h, c) = mem[BR_BOX_HALF_EXTENT_X + c]; BT_MVEXTENTY(h, c) = mem[BR_BOX_HALF_EXTENT_Y + c];
   }
   for (int k = 0; k < 8; k++) {
     int t = mem[BR_ENEMY_MOVE_TARGET + k];
@@ -792,9 +792,9 @@ int CtBattleMoveClassProbe(uint8_t* mem, int slot) {
     BT_ENFACING(h, k)   = mem[BR_ENEMY_FACING + k];
     BT_MVBASEX(h, k)    = mem[BR_ENEMY_SEGMENT_BASE_X + k];  BT_MVBASEY(h, k)    = mem[BR_ENEMY_SEGMENT_BASE_Y + k];
     BT_MVRECX(h, k)     = mem[BR_ENEMY_SETTLE_VICTIM_X + k];  BT_MVRECY(h, k)     = mem[BR_ENEMY_SETTLE_VICTIM_Y + k];
-    BT_MVWALKING(h, k)  = mem[0x9791 + k];
+    BT_MVWALKING(h, k)  = mem[BR_ENEMY_BEARING_LATCH + k];
   }
-  int mode = mem[0xA2B5];                        // C1/373B's `STA $A2B5` -- the mode being dispatched
+  int mode = mem[BR_MOVE_MODE_DISPATCHED];                        // C1/373B's `STA $A2B5` -- the mode being dispatched
   BT_MVMODE(h, slot) = mode;
   int cls = (mode < 0x20) ? CtRomByte(crom, 0x400000L, (long)(ROM_MOVE_MODE_CLASS + mode)) : -1;
   switch (cls) {                                 // the same nine arms C1/3760 holds
@@ -844,7 +844,7 @@ void battleLinkParts(CtBattleHost* h) {
   int y = s[BR_LINK_MASTER_SLOT] & 7;
   for (int x = 7; x >= 0; x--) {
     if (!s[BR_PRESENT + 3 + x]) continue;
-    uint8_t lx = (uint8_t)(battleNmiFootX(h, y + 3) + s[0xAA64 + x]), ly = (uint8_t)(battleNmiFootY(h, y + 3) + s[0xAA6C + x]);
+    uint8_t lx = (uint8_t)(battleNmiFootX(h, y + 3) + s[BR_PART_LINK_DX + x]), ly = (uint8_t)(battleNmiFootY(h, y + 3) + s[BR_PART_LINK_DY + x]);
     if (battleNmiFootMarked(h, x + 3)) { gOamPreX[x + 3] = lx; gOamPreY[x + 3] = ly; }
     else { BT_LIVEX(h, x + 3) = lx; BT_LIVEY(h, x + 3) = ly; }
   }
@@ -925,7 +925,7 @@ static void battleModeMachine3714(CtBattleHost* h, int holdCmb) {   // holdCmb: 
       if (mv) fprintf(stderr, "mvhold f%d slot%d mode%d (pending think)" CT_BATTLE_NL, h->frames, x, mode);
       continue;
     }
-    s[0xA2B5] = (uint8_t)mode;                                      // 13752
+    s[BR_MOVE_MODE_DISPATCHED] = (uint8_t)mode;                                      // 13752
     int cls = crom ? CtRomByte(crom, 0x400000L, (long)(ROM_MOVE_MODE_CLASS + mode)) : -1;         // 13755-1375C
     switch (cls) {
       case 0: battleMoveReacquire(h, x);  break;                    // C1/3772

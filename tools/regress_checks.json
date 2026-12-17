@@ -1360,7 +1360,7 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "    m[BR_ATB_GAUGE_TIMER] = m[BR_ATB_TIMER]; m[0x99DE] = m[BR_ATB_TIMER + 1]; m[0x99DF] = m[0xAFAD];   // C1/8290-829F",
+          "find": "    m[BR_ATB_GAUGE_TIMER] = m[BR_ATB_TIMER]; m[BR_ATB_GAUGE_TIMER + 1] = m[BR_ATB_TIMER + 1]; m[BR_ATB_GAUGE_TIMER + 2] = m[BR_ATB_TIMER + 2];   // C1/8290-829F",
           "replace": "    (void)m;   // C1/8290-829F",
           "why": "drops C1/8290's per-frame ATB mirror, so the gauge builder's own source $99DD goes stale while the live $AFAB ticks on -- the copy the port had never modelled at all"
         },
@@ -1616,8 +1616,8 @@
       "mutations": [
         {
           "file": "src/battle_hud.c",
-          "find": "  if (--s[BR_HUD_BLINK_COUNT] == 0) { s[BR_HUD_BLINK_COUNT] = 0x0C; s[0xA110] ^= 0x01; }",
-          "replace": "  if (--s[BR_HUD_BLINK_COUNT] == 0) { s[BR_HUD_BLINK_COUNT] = 0x0C; } s[0xA110] = 0x01;",
+          "find": "  if (--s[BR_HUD_BLINK_COUNT] == 0) { s[BR_HUD_BLINK_COUNT] = 0x0C; s[BR_HUD_BLINK_PHASE] ^= 0x01; }",
+          "replace": "  if (--s[BR_HUD_BLINK_COUNT] == 0) { s[BR_HUD_BLINK_COUNT] = 0x0C; } s[BR_HUD_BLINK_PHASE] = 0x01;",
           "why": "CF/E58A's EOR dropped, the blink byte held up: C1/0620 gives the low-HP seat's digits 2D (grey) on every refresh -- the white half never shows"
         }
       ]
@@ -1659,8 +1659,8 @@
       "mutations": [
         {
           "file": "src/battle_hud.c",
-          "find": "  if (--s[BR_HUD_BLINK_COUNT] == 0) { s[BR_HUD_BLINK_COUNT] = 0x0C; s[0xA110] ^= 0x01; }",
-          "replace": "  if (--s[BR_HUD_BLINK_COUNT] == 0) { s[BR_HUD_BLINK_COUNT] = 0x0C; } s[0xA110] = 0x00;",
+          "find": "  if (--s[BR_HUD_BLINK_COUNT] == 0) { s[BR_HUD_BLINK_COUNT] = 0x0C; s[BR_HUD_BLINK_PHASE] ^= 0x01; }",
+          "replace": "  if (--s[BR_HUD_BLINK_COUNT] == 0) { s[BR_HUD_BLINK_COUNT] = 0x0C; } s[BR_HUD_BLINK_PHASE] = 0x00;",
           "why": "the blink never fires: `$A110` held 00, C1/0620's 2D never reaches the HP/MP digits"
         }
       ]
@@ -3827,8 +3827,8 @@
         },
         {
           "file": "src/battle.c",
-          "find": "        if (f4 & 0x80) { s[0xA5C5 + slot] = 0x80; s[BR_FRONT_ENTRY + cmb] = 0x80; }",
-          "replace": "        if (1) { s[0xA5C5 + slot] = 0x80; s[BR_FRONT_ENTRY + cmb] = 0x80; }   // MUT: every enemy airborne",
+          "find": "        if (f4 & 0x80) { s[BR_ENEMY_REC4_BIT7 + slot] = 0x80; s[BR_FRONT_ENTRY + cmb] = 0x80; }",
+          "replace": "        if (1) { s[BR_ENEMY_REC4_BIT7 + slot] = 0x80; s[BR_FRONT_ENTRY + cmb] = 0x80; }   // MUT: every enemy airborne",
           "why": "the loader stages $A5CD's bit7 from the record's byte +4 alone (CC/EB7C AND #80); marking every enemy airborne makes C1/28B0 skip every enemy body, so the Hetakes' orbits stop flipping on each other and the fight's positions, facings and attack timing drift"
         }
       ]
@@ -5073,13 +5073,13 @@
         },
         {
           "file": "src/battle_script.c",
-          "find": "        for (int y = 0; y < 8; y++) { m[0x2300 + y] = m[0x999F + y]; m[0x2380 + y] = m[0x99A7 + y]; }",
+          "find": "        for (int y = 0; y < 8; y++) { m[BR_CGRAM_LIVE + 256 + y] = m[BR_DIGIT_PALETTE_STAGE + y]; m[BR_CGRAM_LIVE + 384 + y] = m[BR_DIGIT_PALETTE_STAGE + 8 + y]; }",
           "replace": "        /* MUT: no digit palette copy */",
           "why": "C1/5B03-5B1D: the memmon lines at rel 88 and 74 lose their $2300/$2380 writes"
         },
         {
           "file": "src/battle.c",
-          "find": "    for (int x = 0; x < 16; x++) s[0x999F + x] = CtRomByte(gRom, 0x400000L, (long)(0x114D80 + x));   // CC/EF07-EF14",
+          "find": "    for (int x = 0; x < 16; x++) s[BR_DIGIT_PALETTE_STAGE + x] = CtRomByte(gRom, 0x400000L, (long)(0x114D80 + x));   // CC/EF07-EF14",
           "replace": "    /* MUT: no boot staging */",
           "why": "CC/EF07-EF14: without the staged $999F the copy writes zeros -- $2300 does not read 4719FF7F.. at rel 88"
         }
@@ -5629,8 +5629,8 @@
       "mutations": [
         {
           "file": "src/battle_victory.c",
-          "find": "    case 0: case 2: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = (uint8_t)(val >> 8); s[0x0202] = 0; break;",
-          "replace": "    case 0: case 2: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = 0; s[0x0202] = 0; break;   /* MUT: the number's low byte only */",
+          "find": "    case 0: case 2: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = (uint8_t)(val >> 8); s[BR_MSG_ARGS + 2] = 0; break;",
+          "replace": "    case 0: case 2: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = 0; s[BR_MSG_ARGS + 2] = 0; break;   /* MUT: the number's low byte only */",
           "why": "FD/AD26 `STX $0200 / STZ $0202`: the experience is a 16-bit word (468 = $01D4) the template's code 0F reads as three bytes. One byte prints 212"
         },
         {
@@ -5738,8 +5738,8 @@
         },
         {
           "file": "src/battle.c",
-          "find": "  int odd = s[0xCE14] & 1;",
-          "replace": "  int odd = !(s[0xCE14] & 1);   /* MUT: the halves swapped */",
+          "find": "  int odd = s[BR_MSG_STRIP_HALF_PARITY] & 1;",
+          "replace": "  int odd = !(s[BR_MSG_STRIP_HALF_PARITY] & 1);   /* MUT: the halves swapped */",
           "why": "CD/0650 `INC $CE14`, then bit 0 set -> `LDX #B400 / LDY #5800` (tiles 100-11F, the window's left half), clear -> `LDX #B600 / LDY #5980` (130-14F, the right). Swapped, each half of the text shows on the other's frame"
         }
       ]
@@ -6009,8 +6009,8 @@
         },
         {
           "file": "src/battle.c",
-          "find": "  int odd = s[0xCE14] & 1;",
-          "replace": "  int odd = !(s[0xCE14] & 1);   /* MUT: the halves swapped */",
+          "find": "  int odd = s[BR_MSG_STRIP_HALF_PARITY] & 1;",
+          "replace": "  int odd = !(s[BR_MSG_STRIP_HALF_PARITY] & 1);   /* MUT: the halves swapped */",
           "why": "CD/0650 `INC $CE14`, then bit 0 set -> `LDX #B400 / LDY #5800` (tiles 100-11F, the window's left half), clear -> `LDX #B600 / LDY #5980` (130-14F, the right). Swapped, each half of the text shows on the other's frame"
         }
       ],
@@ -6324,8 +6324,8 @@
       "mutations": [
         {
           "file": "src/battle_formula.c",
-          "find": "  int hoff = s[0xAEE9], eoff = s[0xAEEA];",
-          "replace": "  int hoff = s[0xAEEA], eoff = s[0xAEE9];   /* MUT: the two stat offsets swap */",
+          "find": "  int hoff = s[BR_ATTACK_HEADER + 3], eoff = s[BR_ATTACK_HEADER + 4];",
+          "replace": "  int hoff = s[BR_ATTACK_HEADER + 4], eoff = s[BR_ATTACK_HEADER + 3];   /* MUT: the two stat offsets swap */",
           "why": "hit/evade read each other's block offsets -> different stats, so pct and the HIT/MISS verdict move"
         },
         {
@@ -11259,7 +11259,7 @@
       "mutations": [
         {
           "file": "src/battle_command.c",
-          "find": "        s[BR_TARGET_GROUP] = s[0x9EE4];                            //   sec. 2.5: target group = $9EE4 (0x12) -> open target select",
+          "find": "        s[BR_TARGET_GROUP] = s[BR_TECH_CURSOR_REC + 1];                            //   sec. 2.5: target group = $9EE4 (0x12) -> open target select",
           "replace": "        s[BR_TARGET_GROUP] = s[0x9EE3];                            /* MUT: the record's id byte, not its group */",
           "why": "C1/1369's confirm stores the staged record's +1, the target GROUP ($9EE4 = 0x12 for Cyclone), into $960D before opening the target select; reading +0 (the tech id 01) instead makes the tech-confirm line read 960D=01 and routes the select through another group handler."
         }
@@ -11739,8 +11739,8 @@
       "mutations": [
         {
           "file": "src/battle_command.c",
-          "find": "      if (!(s[0x1582 + x] & 0x80) && s[BR_ITEM_STAGE + 3 + x]) {        //   C1/14AC-14B4: `$1582,X BMI` / `$1583,X BEQ` -> nothing",
-          "replace": "      if (!(s[0x1582 + x] & 0x80) /* MUT: the count==0 confirm gate dropped */) {        //   C1/14AC-14B4: `$1582,X BMI` / `$1583,X BEQ` -> nothing",
+          "find": "      if (!(s[BR_ITEM_STAGE + 2 + x] & 0x80) && s[BR_ITEM_STAGE + 3 + x]) {        //   C1/14AC-14B4: `$1582,X BMI` / `$1583,X BEQ` -> nothing",
+          "replace": "      if (!(s[BR_ITEM_STAGE + 2 + x] & 0x80) /* MUT: the count==0 confirm gate dropped */) {        //   C1/14AC-14B4: `$1582,X BMI` / `$1583,X BEQ` -> nothing",
           "why": "The item list's confirm C1/14AC-14B4 refuses a record whose count $1583,X is 0 (`BEQ` -> nothing). Without the count test the spent Tonic stack confirms: the f210 line is item-confirm with $9609 = 1, not item-count-block."
         }
       ]
@@ -12325,8 +12325,8 @@
         },
         {
           "file": "src/battle.c",
-          "find": "    if (h->dissolveActive[slot]) s[0xCD01] = 0x07;                // CD/00A0-00A2 `LDA #07 / STA $CD01`",
-          "replace": "    if (0) s[0xCD01] = 0x07;   /* MUT: no CD/00A0 store: CD/010A's step is CE:EFEA[0], another dither */",
+          "find": "    if (h->dissolveActive[slot]) s[BR_DISSOLVE_STEP_SEL] = 0x07;                // CD/00A0-00A2 `LDA #07 / STA $CD01`",
+          "replace": "    if (0) s[BR_DISSOLVE_STEP_SEL] = 0x07;   /* MUT: no CD/00A0 store: CD/010A's step is CE:EFEA[0], another dither */",
           "why": "the dither's step is CE:EFEA[$CD01 & 7] with $CD01 = 7 from CD/00A0; without the store the pixels clear in another order"
         }
       ]
@@ -12394,7 +12394,7 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "  if (s[0xA0DB] & 0x80) battleSysMsgPost(h, s[BR_TECH_CURSOR_REC]);              // C1/0E8D-0E95: the description (top box)",
+          "find": "  if (s[BR_CONFIG_SKILL_INFO] & 0x80) battleSysMsgPost(h, s[BR_TECH_CURSOR_REC]);              // C1/0E8D-0E95: the description (top box)",
           "replace": "  (void)0;",
           "why": "drops C1/0E8D's description post: the list opens with no top box"
         },
@@ -12732,7 +12732,7 @@
       "mutations": [
         {
           "file": "src/battle_hud.c",
-          "find": "    s[0x960B] = (p == 6) ? 0 : p;                                // C1/1AF1-1AF8",
+          "find": "    s[BR_TARGET_HAND_PAGE] = (p == 6) ? 0 : p;                                // C1/1AF1-1AF8",
           "replace": "    (void)p;   /* MUT: C1/1AF8's store gone */",
           "why": "the page never turns: $960B stays and the secondary hands stay on one page"
         },
@@ -12836,7 +12836,7 @@
         },
         {
           "file": "src/battle.c",
-          "find": "    s[0x00A1] = (uint8_t)seat;                                 // 13589 STZ $A1 / 13591, 13599 INC $A1",
+          "find": "    s[BR_QUEUE_SEAT_ARG] = (uint8_t)seat;                                 // 13589 STZ $A1 / 13591, 13599 INC $A1",
           "replace": "    /* MUT: no $A1 */",
           "why": "C1/356D's seat counter $A1 (13589 STZ / 13591, 13599 INC): the cartridge's reads 01 and 02 on V+1 and V+2"
         }
@@ -18649,8 +18649,8 @@
         },
         {
           "file": "src/battle.c",
-          "find": "        if (f4 & 0x80) { s[0xA5C5 + slot] = 0x80; s[BR_FRONT_ENTRY + cmb] = 0x80; }",
-          "replace": "        if (1) { s[0xA5C5 + slot] = 0x80; s[BR_FRONT_ENTRY + cmb] = 0x80; }   // MUT: every enemy airborne",
+          "find": "        if (f4 & 0x80) { s[BR_ENEMY_REC4_BIT7 + slot] = 0x80; s[BR_FRONT_ENTRY + cmb] = 0x80; }",
+          "replace": "        if (1) { s[BR_ENEMY_REC4_BIT7 + slot] = 0x80; s[BR_FRONT_ENTRY + cmb] = 0x80; }   // MUT: every enemy airborne",
           "why": "the loader stages $A5CD's bit7 from the record's byte +4 alone (CC/EB7C AND #80); marking every enemy airborne makes C1/28B0 skip every enemy body, so the Hetakes' orbits stop flipping on each other and the fight's positions, facings and attack timing drift"
         }
       ]
@@ -21310,12 +21310,12 @@
           "edits": [
             {
               "file": "src/battle_hud.c",
-              "find": "    s[0xC86A + X] = (uint8_t)(s[0xC86A + X] - dir);",
-              "replace": "    s[0xC86A + X] = (uint8_t)(s[0xC86A + X] - 2 * dir);   /* MUT: the gap above gives both lines */"
+              "find": "    s[BR_HDMA_ENTRY1_LINES + X] = (uint8_t)(s[BR_HDMA_ENTRY1_LINES + X] - dir);",
+              "replace": "    s[BR_HDMA_ENTRY1_LINES + X] = (uint8_t)(s[BR_HDMA_ENTRY1_LINES + X] - 2 * dir);   /* MUT: the gap above gives both lines */"
             },
             {
               "file": "src/battle_hud.c",
-              "find": "    s[0xC870 + X] = (uint8_t)(s[0xC870 + X] - dir);",
+              "find": "    s[BR_HDMA_TBL_GAP_BELOW_LINES + X] = (uint8_t)(s[BR_HDMA_TBL_GAP_BELOW_LINES + X] - dir);",
               "replace": "    (void)0;   /* MUT: the gap below never moves -- the band's bottom edge is anchored */"
             }
           ]
@@ -26058,20 +26058,20 @@
         },
         {
           "file": "src/battle_formula.c",
-          "find": "  s[0x16] = s[(0x5E2D + s[0xAEE9] + b4) & 0xFFFF];             // D17A-D18A",
-          "replace": "  s[0x16] = s[(0x5E2D + s[0xAEEA] + b4) & 0xFFFF];             // D17A-D18A",
+          "find": "  s[0x16] = s[(0x5E2D + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
+          "replace": "  s[0x16] = s[(0x5E2D + s[BR_ATTACK_HEADER + 4] + b4) & 0xFFFF];             // D17A-D18A",
           "why": "D17A reads the ATTACKER's stat selector $AEE9 and D18D the TARGET's $AEEA -- two different bytes of the staged effect header. Reading one for both makes hit and evade the same stat."
         },
         {
           "file": "src/battle_formula.c",
-          "find": "  s[0x18] = s[(0x5E2D + s[0xAEEA] + b6) & 0xFFFF];             // D18D-D19D",
-          "replace": "  s[0x18] = s[(0x5E2D + s[0xAEEA] + b4) & 0xFFFF];             // D18D-D19D",
+          "find": "  s[0x18] = s[(0x5E2D + s[BR_ATTACK_HEADER + 4] + b6) & 0xFFFF];             // D18D-D19D",
+          "replace": "  s[0x18] = s[(0x5E2D + s[BR_ATTACK_HEADER + 4] + b4) & 0xFFFF];             // D18D-D19D",
           "why": "the evade stat comes through the TARGET's base $B1F6, the hit stat through the attacker's $B1F4. Using one base for both reads both stats out of the same combatant's block."
         },
         {
           "file": "src/battle_formula.c",
-          "find": "  s[0x16] = s[(0x5E2D + s[0xAEE9] + b4) & 0xFFFF];             // D17A-D18A",
-          "replace": "  s[0x16] = s[(0x5E2E + s[0xAEE9] + b4) & 0xFFFF];             // D17A-D18A",
+          "find": "  s[0x16] = s[(0x5E2D + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
+          "replace": "  s[0x16] = s[(0x5E2E + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
           "why": "$5E2D is the combatant block array's base -- the same one battleBlock() returns from. One byte out reads every stat shifted by one within the block."
         }
       ]
@@ -28175,8 +28175,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "if (b & 0x80) { s[0xCAA7] = s[BR_ASC_BOUND_POINT + y];",
-          "replace": "if (0) { s[0xCAA7] = s[BR_ASC_BOUND_POINT + y];   /* MUT: no BMI */",
+          "find": "if (b & 0x80) { s[BR_FX_SHAPE_CENTRE_X + 1] = s[BR_ASC_BOUND_POINT + y];",
+          "replace": "if (0) { s[BR_FX_SHAPE_CENTRE_X + 1] = s[BR_ASC_BOUND_POINT + y];   /* MUT: no BMI */",
           "why": "CD/24FC `BMI`: operand bit 7 sends the point to record 1's centre ($CAA7/$CAA9)."
         },
         {
@@ -28307,7 +28307,7 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "    s[BR_FX3D_ROTATE_IN_X] = CtRomByte(rom, 0x400000L, (long)(t)); s[0xCB07] = 0;                             // CD/1EFE-1F03",
+          "find": "    s[BR_FX3D_ROTATE_IN_X] = CtRomByte(rom, 0x400000L, (long)(t)); s[BR_FX3D_ROTATE_IN_X + 1] = 0;                             // CD/1EFE-1F03",
           "replace": "    s[BR_FX3D_ROTATE_IN_X] = CtRomByte(rom, 0x400000L, (long)(t));   /* MUT: an 8-bit store */",
           "why": "CD/1EF7 stores the model's x with a 16-bit STY (B = 0): $CB07 is zeroed; an 8-bit store leaves the noise there."
         },
@@ -30644,7 +30644,7 @@
       "mutations": [
         {
           "file": "src/battle_hud.c",
-          "find": "  if (held) s[0xA097] = 0x01;                                  // FE6EA",
+          "find": "  if (held) s[BR_DEMO_ABORT_LATCH] = 0x01;                                  // FE6EA",
           "replace": "  (void)held;                                                  /* MUT */",
           "why": "the demo battle ignores the pad: no fade, no reset -- the user's report"
         },
@@ -32773,7 +32773,7 @@
         },
         {
           "file": "src/battle_script.c",
-          "find": "  if (!s[0xAA1A + x2]) yy -= h04;                                            // CF/F7D3-F7D6: cleared -> twice",
+          "find": "  if (!s[BR_FX_HOP_HEIGHT_ONCE + x2]) yy -= h04;                                            // CF/F7D3-F7D6: cleared -> twice",
           "replace": "  (void)0;                                                                   /* MUT: the height once */",
           "why": "CF/F7EE-F7F2 `SBC $04 / SEC / SBC $04`: with $AA1A clear (op D2's C1/7195 STZ) the height's high word is subtracted TWICE; once, every Y differs from the first hop step"
         },
@@ -32791,7 +32791,7 @@
         },
         {
           "file": "src/battle_script.c",
-          "find": "      s[BR_DRAW_OFFSET_Y + c] = (uint8_t)(s[0xAA04 + x2] ? (0 - h04) : (0 - h04 - h04)); }   // CF/F33B-F350",
+          "find": "      s[BR_DRAW_OFFSET_Y + c] = (uint8_t)(s[BR_HOP_HEIGHT_ONCE + x2] ? (0 - h04) : (0 - h04 - h04)); }   // CF/F33B-F350",
           "replace": "      s[BR_DRAW_OFFSET_Y + c] = (uint8_t)(0 - h04); }   /* MUT: once */",
           "why": "CF/F348-F350: with $AA04 clear (C1/70CC) the combatant's draw offset is minus twice the height's high word; once, the actor's $A4AF differs on every hop frame"
         }
@@ -32843,8 +32843,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "    if (c0 & (0x80 >> k)) { s[BR_SHAKE_OFFSET + k * 2] = (uint8_t)((k & 1) ? y : x); s[0xCCA5 + k * 2] = 0; }",
-          "replace": "    if (c0 & (0x80 >> k)) { s[BR_SHAKE_OFFSET + k * 2] = (uint8_t)((k & 1) ? x : y); s[0xCCA5 + k * 2] = 0; }   /* MUT: swapped */",
+          "find": "    if (c0 & (0x80 >> k)) { s[BR_SHAKE_OFFSET + k * 2] = (uint8_t)((k & 1) ? y : x); s[BR_SHAKE_OFFSET + 1 + k * 2] = 0; }",
+          "replace": "    if (c0 & (0x80 >> k)) { s[BR_SHAKE_OFFSET + k * 2] = (uint8_t)((k & 1) ? x : y); s[BR_SHAKE_OFFSET + 1 + k * 2] = 0; }   /* MUT: swapped */",
           "why": "CD/0C19-0C45: Y = the X offset ($45) goes to the even pairs (STY $CCA4/A8/AC), X = the Y offset ($47) to the odd ones"
         },
         {
@@ -33190,8 +33190,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "          s[0x4500 + y] = CtRomByte(rom, 0x400000L, (long)(ROM_FXFRAME_GRID + c));",
-          "replace": "          s[0x4500 + y] = CtRomByte(rom, 0x400000L, (long)(ROM_FXFRAME_GRID + r));   /* MUT: row for column */",
+          "find": "          s[BR_FX_FRAME_TABLE + y] = CtRomByte(rom, 0x400000L, (long)(ROM_FXFRAME_GRID + c));",
+          "replace": "          s[BR_FX_FRAME_TABLE + y] = CtRomByte(rom, 0x400000L, (long)(ROM_FXFRAME_GRID + r));   /* MUT: row for column */",
           "why": "C1/49BD-49C3 takes the cell's X from its column"
         },
         {
@@ -34285,8 +34285,8 @@
         },
         {
           "file": "src/battle.c",
-          "find": "    s[0xB31F] = (uint8_t)(s[BR_BATTLE_FLAGS] & 0x20); s[BR_BATTLE_FLAGS] &= (uint8_t)~0x20;",
-          "replace": "    s[0xB31F] = (uint8_t)(s[BR_BATTLE_FLAGS] & 0x20);   /* MUT: bit 5 left set through the shuffles */",
+          "find": "    s[BR_DEMO_FLAG_SAVED] = (uint8_t)(s[BR_BATTLE_FLAGS] & 0x20); s[BR_BATTLE_FLAGS] &= (uint8_t)~0x20;",
+          "replace": "    s[BR_DEMO_FLAG_SAVED] = (uint8_t)(s[BR_BATTLE_FLAGS] & 0x20);   /* MUT: bit 5 left set through the shuffles */",
           "why": "C1/8019-8029 clears $2989 bit 5 before the shuffles; left set, C1/AF22 answers its base without advancing $26 and $B163 keeps the seed's order (00 02 07 01 FF ..) -- the cartridge's is the shuffled 01 09 06 04 02 0A 05 08 00 07 03 (C1:808B f1854)"
         },
         {
@@ -34606,13 +34606,13 @@
         },
         {
           "file": "src/battle.c",
-          "find": "  s[BR_FX_PROGRAM_ID] = 0; s[0xCCA3] = 0; s[BR_FX_PROGRAM_ENDED] = 0;                      // CD/0497-049C",
-          "replace": "  s[BR_FX_PROGRAM_ID] = 0; s[0xCCA3] = 0;   // MUT: $CCEA kept --",
+          "find": "  s[BR_FX_PROGRAM_ID] = 0; s[BR_FX_PROGRAM_ID + 1] = 0; s[BR_FX_PROGRAM_ENDED] = 0;                      // CD/0497-049C",
+          "replace": "  s[BR_FX_PROGRAM_ID] = 0; s[BR_FX_PROGRAM_ID + 1] = 0;   // MUT: $CCEA kept --",
           "why": "CD/049C STZ $CCEA: kept at 1 the teardown re-enters every frame and the main loop never iterates again"
         },
         {
           "file": "src/battle.c",
-          "find": "  m[0xBC87] = m[0x2C58];                                           // CD/0CF6-0CF9",
+          "find": "  m[BR_BGSC_SHADOW + 2] = m[BR_FIELD_BGSC + 2];                                           // CD/0CF6-0CF9",
           "replace": "  /* MUT: the first store of CD/0CF6 dropped */",
           "why": "the boot and the teardown both enter CD/0CF6 at its first instruction: `$BC87 = $2C58` (71) at the boot, cartridge f223 CD:0CFC -- without it the seed's 0D stays"
         }
@@ -34951,13 +34951,13 @@
         },
         {
           "file": "src/battle_script.c",
-          "find": "        for (int y = 0; y < 8; y++) { m[0x2300 + y] = m[0x999F + y]; m[0x2380 + y] = m[0x99A7 + y]; }",
+          "find": "        for (int y = 0; y < 8; y++) { m[BR_CGRAM_LIVE + 256 + y] = m[BR_DIGIT_PALETTE_STAGE + y]; m[BR_CGRAM_LIVE + 384 + y] = m[BR_DIGIT_PALETTE_STAGE + 8 + y]; }",
           "replace": "        (void)0;                                                   // MUT: no digit palettes",
           "why": "C1/5B03-5B1D copies the digits' palettes into OBJ rows 0 and 4"
         },
         {
           "file": "src/battle.c",
-          "find": "    for (int x = 0; x < 6; x++) s[0x235A + x] = CtRomByte(gRom, 0x400000L, (long)(0x1138F2 + x));    // CC/EF16-EF23",
+          "find": "    for (int x = 0; x < 6; x++) s[BR_CGRAM_LIVE + 346 + x] = CtRomByte(gRom, 0x400000L, (long)(0x1138F2 + x));    // CC/EF16-EF23",
           "replace": "    (void)0;                                                           // MUT: no CC/EF16",
           "why": "CC/EF16-EF23 writes colours 13-15 of OBJ row 2 from D1/38F2"
         }
@@ -35170,8 +35170,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "    long base = h->actCrit ? 0x0D401FL : s[0x9930] ? 0x0D401AL : 0x0D4015L;",
-          "replace": "    long base = h->actCrit ? 0x0D401AL : s[0x9930] ? 0x0D401AL : 0x0D4015L;   // MUT: the crit stages the close record",
+          "find": "    long base = h->actCrit ? 0x0D401FL : s[BR_ATTACK_IN_MELEE_RANGE] ? 0x0D401AL : 0x0D4015L;",
+          "replace": "    long base = h->actCrit ? 0x0D401AL : s[BR_ATTACK_IN_MELEE_RANGE] ? 0x0D401AL : 0x0D4015L;   // MUT: the crit stages the close record",
           "why": "C1/435B `LDA $AE9B / BPL`: a crit stages CD/401F. For Crono's weapon 01 the three records are the same bytes; Marle's bow 11 is not (far = crit 0A 0E 05 14 02, close 2C 30 0F 00 03), so her crit's bolt reads it"
         },
         {
@@ -35266,7 +35266,7 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "    long base = h->actCrit ? 0x0D401FL : s[0x9930] ? 0x0D401AL : 0x0D4015L;",
+          "find": "    long base = h->actCrit ? 0x0D401FL : s[BR_ATTACK_IN_MELEE_RANGE] ? 0x0D401AL : 0x0D4015L;",
           "replace": "    long base = h->actCrit ? 0x0D401FL : 0x0D401AL;                   // MUT: a far shot stages the close record",
           "why": "C1/4394 `LDA $9930 / BNE`: a far attack stages CD/4015 -- for Marle's bow 11 not the close record's 2C 30 0F 00 03, which would time her bolt otherwise"
         }
@@ -37454,8 +37454,8 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "    m[0xCA1D] = 0xFF; m[BR_HUD_BAND_MODE] = 0; m[0xCA20] = 0; m[BR_VRAM_POST_REQ] = 0; m[BR_FX_PROGRAM_RUNNING] = 0; }",
-          "replace": "    m[0xCA1D] = 0xFF; m[0xCA20] = 0; m[BR_VRAM_POST_REQ] = 0; m[BR_FX_PROGRAM_RUNNING] = 0; }   /* MUT: no STZ $CA1E */",
+          "find": "    m[BR_HDMAEN_VALUE] = 0xFF; m[BR_HUD_BAND_MODE] = 0; m[BR_FRAME_WAIT_FLAG] = 0; m[BR_VRAM_POST_REQ] = 0; m[BR_FX_PROGRAM_RUNNING] = 0; }",
+          "replace": "    m[BR_HDMAEN_VALUE] = 0xFF; m[BR_FRAME_WAIT_FLAG] = 0; m[BR_VRAM_POST_REQ] = 0; m[BR_FX_PROGRAM_RUNNING] = 0; }   /* MUT: no STZ $CA1E */",
           "why": "the seed's $CA1E = 81 survives the boot: the animator runs close steps and the band never opens (the one-line strip)"
         },
         {
@@ -40868,7 +40868,7 @@
         },
         {
           "file": "src/battle_ai.c",
-          "find": "  if ((s[0x5E4E + x] | s[0x5E53 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD",
+          "find": "  if ((s[BR_COMBATANT_BLOCK + 33 + x] | s[BR_COMBATANT_BLOCK + 38 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD",
           "replace": "  if (0) aiWs(s, 0xB1D2, 0x8D08);  /* MUT */",
           "why": "C1/B4AA swaps the script for CC/8D08 when the enemy's block +$21|+$26 has bit 7"
         },
@@ -40904,7 +40904,7 @@
         },
         {
           "file": "src/battle_ai.c",
-          "find": "        s[0xAECD] = 0xFF;                                         //   LDA #FF / LDX #0001 / STA $AECC,X / INX / CPX #0000",
+          "find": "        s[BR_TARGET_LIST + 1] = 0xFF;                                         //   LDA #FF / LDX #0001 / STA $AECC,X / INX / CPX #0000",
           "replace": "        for (int q = 1; q < 0x0B; q++) s[BR_TARGET_LIST + q] = 0xFF;   /* MUT */",
           "why": "resolver 38's fill read as 2F's (CPX #000B): C1/AC09 compares with ZERO, one store"
         },
@@ -43913,8 +43913,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "  if ((s[0xCD27] & 0x20) || !(h->padF8Prev & 0x01)) { s[BR_HUD_SIDE_KEY_LATCH] = 0; return; }   // CD/094C-0957 -> CD/0970",
-          "replace": "  if ((s[0xCD27] & 0x20) || !(s[0x00F8] & 0x01)) { s[BR_HUD_SIDE_KEY_LATCH] = 0; return; }   /* MUT */",
+          "find": "  if ((s[BR_BATTLE_FLAGS_BOOT_COPY] & 0x20) || !(h->padF8Prev & 0x01)) { s[BR_HUD_SIDE_KEY_LATCH] = 0; return; }   // CD/094C-0957 -> CD/0970",
+          "replace": "  if ((s[BR_BATTLE_FLAGS_BOOT_COPY] & 0x20) || !(s[BR_JOYPAD_HELD_WORD] & 0x01)) { s[BR_HUD_SIDE_KEY_LATCH] = 0; return; }   /* MUT */",
           "why": "CD/0953 reads the previous frame's latch: the NMI's JSL C2/8002 is CD/09C6, after it"
         },
         {
@@ -50827,7 +50827,7 @@
       "mutations": [
         {
           "file": "src/battle_command.c",
-          "find": "        if (!(s[0x284D + (id - 0x66)] & 0x80)) continue;\n",
+          "find": "        if (!(s[BR_COMBO_LEARNED_BITS + 15 + (id - 0x66)] & 0x80)) continue;\n",
           "replace": "        continue;   /* MUT: no triple is ever learned */\n",
           "why": "C1/CCCB builds the triple's record from its learned bit: without it the list has no triple and the drive takes no action"
         },
@@ -51415,7 +51415,7 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "  for (int slot = 0; slot < 8; slot++) s[0xA020 + slot] = (uint8_t)(s[ENEMY_BLOCK(slot) + 0x1A] & 0x03);",
+          "find": "  for (int slot = 0; slot < 8; slot++) s[BR_ENEMY_DEATH_BITS + slot] = (uint8_t)(s[ENEMY_BLOCK(slot) + 0x1A] & 0x03);",
           "replace": "  ;   /* MUT: no FD/B121 */",
           "why": "$A01D stays 00: Yakra takes D0093, the #95 post and the 18-state red dissolve instead of effect 38"
         },
@@ -54741,8 +54741,8 @@
         },
         {
           "file": "src/battle_command.c",
-          "find": "  s[0x960A] = (uint8_t)one;",
-          "replace": "  s[0x960A] = 0;   /* MUT: no handler counts the one-hand flag */",
+          "find": "  s[BR_TARGET_ONE_HAND] = (uint8_t)one;",
+          "replace": "  s[BR_TARGET_ONE_HAND] = 0;   /* MUT: no handler counts the one-hand flag */",
           "why": "the group's handler counts the one-hand flag (C1/20B1 for the Att's list at f626, C1/2042 for the item's party list at f2427): C1/1A5B `LDA $960A / BEQ` skips the check on a list that is not one hand's"
         },
         {
@@ -56077,7 +56077,7 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "        if (f4 & 0x20) s[0xA003 + cmb]++;   // (A FLAGGED ENEMY'S OWN OFFSET)",
+          "find": "        if (f4 & 0x20) s[BR_POPUP_AT_CURSOR_OFFSET + cmb]++;   // (A FLAGGED ENEMY'S OWN OFFSET)",
           "replace": "        /* MUT: the record's bit 5 not staged */",
           "why": "CC/EBA0's INC is the flag C1/5B4D reads; without it the number rises from the foot"
         }
@@ -57483,8 +57483,8 @@
       "mutations": [
         {
           "file": "src/battle_script.c",
-          "find": "  else if (mode > 0x23) return -1;\n  if (fac >= 0) h->mem[0xA2B4] = (uint8_t)fac;\n  return h->mem[0xA2B4];",
-          "replace": "  else return -1;  /* MUT: the point modes inert */\n  if (fac >= 0) h->mem[0xA2B4] = (uint8_t)fac;\n  return h->mem[0xA2B4];",
+          "find": "  else if (mode > 0x23) return -1;\n  if (fac >= 0) h->mem[BR_ASC_FACING_LATCH] = (uint8_t)fac;\n  return h->mem[BR_ASC_FACING_LATCH];",
+          "replace": "  else return -1;  /* MUT: the point modes inert */\n  if (fac >= 0) h->mem[BR_ASC_FACING_LATCH] = (uint8_t)fac;\n  return h->mem[BR_ASC_FACING_LATCH];",
           "why": "a point mode stores nothing: Frog keeps facing right"
         }
       ]
@@ -57943,7 +57943,7 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "      s[0x0158] = (uint8_t)c; s[0x0159] = (uint8_t)(c >> 8);\n    }",
+          "find": "      s[BR_FIELD_IDLE_COUNTER] = (uint8_t)c; s[BR_FIELD_IDLE_COUNTER + 1] = (uint8_t)(c >> 8);\n    }",
           "replace": "      (void)c;  /* MUT */\n    }",
           "why": "the entry's C0/18A4 wait counts nothing: the rolls a frame late"
         },
@@ -62027,8 +62027,8 @@
       "mutations": [
         {
           "file": "src/battle_victory.c",
-          "find": "      s[BR_GROUP_UPLOAD_REQ] = 0; s[0x0900] = 0xFF; h->brkOn = 0; h->handVis = 0; h->fbe5St = 3; return 0;",
-          "replace": "      s[BR_GROUP_UPLOAD_REQ] = 0; s[0x0900] = 0xFF; h->fbe5St = 3; return 0;   /* MUT: latches kept */",
+          "find": "      s[BR_GROUP_UPLOAD_REQ] = 0; s[BR_OAM_HIGH_TABLE] = 0xFF; h->brkOn = 0; h->handVis = 0; h->fbe5St = 3; return 0;",
+          "replace": "      s[BR_GROUP_UPLOAD_REQ] = 0; s[BR_OAM_HIGH_TABLE] = 0xFF; h->fbe5St = 3; return 0;   /* MUT: latches kept */",
           "why": "the hand stays on through the exit tail"
         }
       ],
@@ -62951,8 +62951,8 @@
       "mutations": [
         {
           "file": "src/battle_move.c",
-          "find": "battleNmiFootX(h, y + 3) + s[0xAA64 + x]), ly = (uint8_t)(battleNmiFootY(h, y + 3) + s[0xAA6C + x]);",
-          "replace": "BT_LIVEX(h, y + 3) + s[0xAA64 + x]), ly = (uint8_t)(BT_LIVEY(h, y + 3) + s[0xAA6C + x]);   /* MUT */",
+          "find": "battleNmiFootX(h, y + 3) + s[BR_PART_LINK_DX + x]), ly = (uint8_t)(battleNmiFootY(h, y + 3) + s[BR_PART_LINK_DY + x]);",
+          "replace": "BT_LIVEX(h, y + 3) + s[BR_PART_LINK_DX + x]), ly = (uint8_t)(BT_LIVEY(h, y + 3) + s[BR_PART_LINK_DY + x]);   /* MUT */",
           "why": "the parts' link reads the master's foot the script moved this frame: hull and head jump a frame early"
         }
       ],

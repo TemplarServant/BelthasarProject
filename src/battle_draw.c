@@ -1362,7 +1362,7 @@ static void battleDissolveLivePal(const CtBattleHost* h, int cmb, uint16_t* out)
 static void battleDissolveMatrix(const uint8_t* mem, uint8_t D[8][8]) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   memset(D, 0xFF, 64);
-  int stepv = CtRomByte(rom, 0x400000L, 0x0EEFEAL + (mem ? (mem[0xCD01] & 7) : 7));
+  int stepv = CtRomByte(rom, 0x400000L, 0x0EEFEAL + (mem ? (mem[BR_DISSOLVE_STEP_SEL] & 7) : 7));
   uint8_t v = 0;
   for (int k = 0; k < 2 * BT_DISSOLVE_LEVELS; k++) {
     v = (uint8_t)(v + stepv);
@@ -1724,7 +1724,7 @@ static void battleShadowRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
 // $993C + cmb's -- the byte ops C9 / 69 / 6A rewrite -- as the compose read it (h->objPalShown); a seed render, the seed's.
 static int battleCmbObjPal(const uint8_t* mem, const CtBattleHost* h, int cmb) {
   if (cmb < 0 || cmb >= 11) return -1;
-  int a = (h && h->mvInited) ? h->objPalShown[cmb] : (mem ? mem[0x993C + cmb] : 0);
+  int a = (h && h->mvInited) ? h->objPalShown[cmb] : (mem ? mem[BR_OBJ_PALETTE + cmb] : 0);
   return (a >> 1) & 7;
 }
 // (the frames between, a mod: while the battle's picture records its owners -- g_mot -- each combatant's pixels are an
@@ -1889,7 +1889,7 @@ void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, CtBattleHost* h) 
     for (int d = 0; d < 4; d++)
       if ((h->handVisShown >> d) & 1)
         printf("battlehand: sprite%d cmb=%d oam=%02X,%02X grp=%02X a62d=%02X%02X%02X page=%d\n", d, h->handOamShown[d].cmb,
-               h->handOamShown[d].x, h->handOamShown[d].y, mem[BR_TARGET_GROUP], mem[BR_TARGET_HIGHLIGHT], mem[0xA62E], mem[0xA62F],
+               h->handOamShown[d].x, h->handOamShown[d].y, mem[BR_TARGET_GROUP], mem[BR_TARGET_HIGHLIGHT], mem[BR_TARGET_HIGHLIGHT + 1], mem[BR_TARGET_HIGHLIGHT + 2],
                h->handPageShown == 0xFF ? -1 : h->handPageShown);
   // The entry's palette is its attribute's: 32 = OBJ palette 1, 3A = palette 5 (CF/E6AA); and its OBJ priority 3
   // (bits 4-5) goes through the screens' colour math like every battle sprite. battle_multitarget_cursor.md, Host
