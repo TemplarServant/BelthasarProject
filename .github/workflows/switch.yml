@@ -20,7 +20,22 @@ jobs:
       - name: Tools
         run: |
           apt-get update && apt-get install -y --no-install-recommends python3 git ninja-build
-          dkp-pacman -Syu --noconfirm --needed switch-dev switch-sdl2 switch-cmake switch-pkg-config
+          # The image already holds the toolchain and the ports (switch-dev, switch-sdl2, switch-pkg-config): its package
+          # server (pkg.devkitpro.org) answers GitHub's runners 403 more often than not, and a sync there failed every
+          # PR. Reach it only for what the image lacks, and retry it then.
+          need=""
+          for p in switch-dev switch-sdl2 switch-cmake switch-pkg-config; do
+            dkp-pacman -Q "$p" >/dev/null 2>&1 || need="$need $p"
+          done
+          [ -f "$DEVKITPRO/cmake/Switch.cmake" ] || need="$need switch-cmake"
+          if [ -n "$need" ]; then
+            for i in 1 2 3 4 5; do
+              dkp-pacman -Sy --noconfirm --needed $need && break
+              [ "$i" = 5 ] && exit 1
+              sleep $((i * 30))
+            done
+          fi
+          echo "devkitPro packages: ${need:-all in the image}"
       - uses: actions/checkout@v4
       - name: Dear ImGui (the F1 overlay)
         run: python3 tools/get_imgui.py
