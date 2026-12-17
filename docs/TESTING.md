@@ -339,6 +339,16 @@ also in the two whole-route checks (149/177 and 177/177, by addition; `cmp all` 
 lost the last fight on the cartridge, which is why the fort is played twice: disasm/notes/playthrough_leg_ledger.md,
 "Side quests".
 
+### playthrough-branch-retinite-vs-rule-cartridge, playthrough-branch-retinite-on-the-cartridges-clock (`python tools/playthrough.py cmp 137i_retinite [--clock]`)
+
+Fiona's Villa side quest, the fight in the Sunken Desert's last room (ROADMAP G1): branch leg `137i`, from 137h's end --
+the party exchange (Marle, Ayla, Crono), the walk into the pincers' zone, Retinite won by `tools/battle_pilot.py`
+(`PILOT_SOFT`: Marle's Ice whenever the target's `$3E` is not 7F; `PILOT_BUFF`: Haste), the rewards and Ayla's box.
+SAME on both clocks, the end picture 0 px. The line is also in the two whole-route checks (152/181 and 181/181, by
+addition; `cmp all` was not run again). Mutation: the AI's element condition 15 (C1/959A) inverted -- the parts never
+take the water reaction. Re-pin only when the leg's pad changes in the route. The fight's rules, read off the AI
+scripts: disasm/notes/playthrough_leg_ledger.md, `137i_retinite`.
+
 ### shadow-route-magus-fight (`ct.exe --shadow --btnfile tools/shadow_routes/magus_fight.btn`, a route)
 
 The shadow's first route (docs/SHADOW_PROPOSAL.md, S2). The oracle boots with a public battery save,

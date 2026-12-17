@@ -813,8 +813,28 @@ What it found: the ambush writes the conveyor momentum `$7E:1D2A = 0000` with op
 collision image kept its own copy, so its lead slid on and the room staged one Mohavor where the cartridge has three
 (src/field_collide.c now takes the momentum from the scene's WRAM and hands it back; [collision.md](collision.md) 3d).
 
-Left: Retinite (a fight the pilot has not won yet: the core 3A, 1000 HP, and the two parts B5/B6 that counter physical
-hits), Fiona's talk after it, Robo's choice to stay, and the 1000 A.D. shrine.
+`137i_retinite` (15700 frames, from 137h's end): 0A1's scene (Robo: the monsters cause the desert), control on f812; the
+exchange (Y): Ayla for Magus and Crono for Robo (the cursor stays on the reserve column after a swap; Right / Left keep
+the row) -- Marle, Ayla, Crono, the party the guides give; into obj2's zone (x 7-11, y 11-15: run, B, against the sand)
+while obj1's roll shows the pincers there (obj16 fn4: 0C obj2 / BD / 0B obj2): song 29, `D8 92 C0`. The fight, read off
+the AI scripts (CC/8B08 table; 3A at CC/980A, B5 at CC/B28E, B6 at CC/B319) and the cartridge's RAM:
+
+- the parts (B5 4800 HP, B6 5000) take blows only while a water spell holds byte `$3E` of their block at 7F: reactive
+  cond `15 20` -> op 11 (`$3B` = 01, `$3E` = 7F, `$3C` = 32); hard is FA (B5) / FF (B6), a blow then takes ~10;
+- the core 3A (1000 HP) spends ~215 of its own HP a turn (tech B1) to heal a part by ~210, and dies of it on its fifth;
+- with the core gone (cond `04 00 3A 01`) every blow that is not water adds `$3E` back (op 14: +30 on B5, +20 on B6),
+  and B6's turns become its strong techs; B5's do once one of the three is gone (cond `05 02`).
+
+Marle, Magus and Robo lost it six ways (Magus's Ice 2 kills the core; without the core the last part outlasts the
+party). The route's fight: Marle's Ice whenever the target is hard (`PILOT_SOFT=0:2:3E:7F`), Haste on Ayla and Crono
+(`PILOT_BUFF=0:4:1,0:4:2`), Crono's Confuse (`PILOT_TECH=2 PILOT_TECHROW=2:6`), an Ether under 10 MP, Cure 2 under 50%,
+targets B5, B6, 3A: both parts fall with the core still alive (f+12109), the core last; 2600 exp, Ayla's box, control at
+(13, 10). **SAME** on both clocks, the end picture 0 px.
+The pilot (tools/battle_pilot.py) gained `PILOT_SOFT`, `PILOT_BUFF`, the enemies' HP on each line, the pad kept in
+`<out>.pad` as it grows, and it ends on a lost fight (every seat at 0 HP), as tools/playthrough.py's route walk does.
+
+Left: Robo back in the party, the way out to Fiona's Villa, Fiona's talk, Robo's choice to stay, and the 1000 A.D.
+shrine.
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 

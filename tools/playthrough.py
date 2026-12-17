@@ -381,7 +381,7 @@ def route_walk(cur, pad, gx, gy, want_exit, cap):
     from battle_pilot import Pilot, in_fight
     pilot = Pilot()
     loc0, last, nudge, it, scene, waited = None, None, 0, 0, 0, 0
-    fought = 0
+    fought, stood = 0, 0
     while it < cap:
         w = wram_of(cur)
         loc = (w[0x100] | (w[0x101] << 8)) & 0x1FF
@@ -394,6 +394,11 @@ def route_walk(cur, pad, gx, gy, want_exit, cap):
         here = (w[0x1800 + lead] | (w[0x1801 + lead] << 8), w[0x1880 + lead] | (w[0x1881 + lead] << 8))
         if w[0x011F] == 0 and in_fight(w):           # a fight: the pilot (not counted against the cap)
             fought = 1
+            alive = any(w[0x5E30 + s * 0x80] | w[0x5E31 + s * 0x80] for s in range(3))
+            if alive:
+                stood = 1
+            elif stood:                              # every seat at 0 HP after one stood: the fight is lost, and no
+                print('route: fight LOST (the party is down)'); break    # pad from here can win it
             step, note = pilot.step(w)
             if note:
                 print('route: fight: %s' % note)
@@ -833,6 +838,7 @@ def cmp_leg(legs, i, verbose):
 
 # ------------------------------------------------------------------------------------------------------------- commands
 def main():
+    sys.stdout.reconfigure(line_buffering=True)      # a watched run shows each line as it is made
     a = sys.argv[1:]
     if not a:
         sys.exit(__doc__)

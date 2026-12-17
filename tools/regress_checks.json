@@ -53024,7 +53024,8 @@
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite DIFFERENT -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 54140 px at port +0",
-        "playthrough: 151/180 legs SAME"
+        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 152/181 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -53233,7 +53234,8 @@
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite SAME -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 0 px at port -2",
-        "playthrough: 180/180 legs SAME"
+        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 181/181 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -54231,6 +54233,79 @@
           "find": "  if (mw) { d[0x2A] = mw[0x1D2A]; d[0x2B] = mw[0x1D2B]; }",
           "replace": "  /* MUT: the collision image keeps its own momentum */",
           "why": "the ambush's op 4B clears $1D2A in the scene's WRAM only: the port's lead slides on with the sand, the camera moves on and C0/0617's window stages one Mohavor of three; the chains part from the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-retinite-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137i_retinite"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137i_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on the first compare, on the port's own clock and on the cartridge's (--clock): every chain on the same frames, the end picture 0 px.",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137i, a branch of 137h -- 0A1's scene, the exchange (Marle, Ayla, Crono), obj2's zone under obj1's roll, the fight D8 92 C0 with Retinite won: the parts B5 / B6 take blows only while a water spell holds $3E of their block at 7F (reactive cond 15 20 -> op 11), the core 3A spends its own HP to heal them and dies of it, and with it gone every blow adds $3E back (op 14). The rewards, Ayla's box, control at (13,10). disasm/notes/playthrough_leg_ledger.md. The port's own clock.",
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "      if (s[0x04] == 0 ? all : !all) { AICOMMIT(); return; }",
+          "replace": "      if (s[0x04] == 0 ? !all : all) { AICOMMIT(); return; }",
+          "why": "C1/959A commits when the hit's element bits ($B1A0) hold the script's mask: inverted, Retinite's parts never take the water reaction (cond 15 20), stay hard, and the fight leaves the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-retinite-on-the-cartridges-clock",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137i_retinite",
+        "--clock"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137i_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on the first compare, on the port's own clock and on the cartridge's (--clock): every chain on the same frames, the end picture 0 px.",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137i, a branch of 137h -- 0A1's scene, the exchange (Marle, Ayla, Crono), obj2's zone under obj1's roll, the fight D8 92 C0 with Retinite won: the parts B5 / B6 take blows only while a water spell holds $3E of their block at 7F (reactive cond 15 20 -> op 11), the core 3A spends its own HP to heal them and dies of it, and with it gone every blow adds $3E back (op 14). The rewards, Ayla's box, control at (13,10). disasm/notes/playthrough_leg_ledger.md. The cartridge's clock (--clock).",
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "      if (s[0x04] == 0 ? all : !all) { AICOMMIT(); return; }",
+          "replace": "      if (s[0x04] == 0 ? !all : all) { AICOMMIT(); return; }",
+          "why": "C1/959A commits when the hit's element bits ($B1A0) hold the script's mask: inverted, Retinite's parts never take the water reaction (cond 15 20), stay hard, and the fight leaves the cartridge's"
         }
       ]
     },

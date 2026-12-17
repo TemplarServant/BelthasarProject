@@ -2,6 +2,7 @@
 r"""A field picture, the port against the cartridge from one cartridge state.
 
     python tools/field_picture_cmp.py [name ...] [--png]
+    python tools/field_picture_cmp.py --leg <leg> [--png]
 
 The playthrough's legs grade their last picture, but a leg ends wherever the route cut it: after a walk, a load or a
 fight whose length is the timing class, so a picture that differs there says little about how the room is drawn. This
@@ -972,8 +973,97 @@ def run(name, want_png):
     return 0
 
 
+def groupable(d):
+    """A picture one pass over its leg can take with the leg's others: both sides play the leg's own pad from its start,
+    the port on the cartridge's clock."""
+    return bool(d.get('leg') and d.get('own') and d.get('clock') and not d.get('at'))
+
+
+def run_leg(leg, want_png):
+    """The pictures of one leg that play the leg's own pad from its start on the cartridge's clock (groupable), in ONE
+    pass a side: the cartridge plays the longest pad once, cut at each picture's frame (a state chained to the next, as
+    the route's own legs are), and the port plays it once with every picture's frames shot. Each picture prints the line
+    `run` prints for it. The leg's other pictures (idle pads, cuts inside the leg) are not run here."""
+    rc = 0
+    grp = sorted((n for n, d in PICTURES.items() if d.get('leg') == leg and groupable(d)),
+                 key=lambda n: PICTURES[n]['frames'])
+    if len(grp) == 1:
+        return run(grp[0], want_png)
+    if not grp:
+        print('fieldpicture: leg %s has no picture that shares a pass' % leg)
+        return 1
+    legs = P.route()
+    i = P.find(legs, leg)
+    if i > 0:
+        P.ensure_states(legs, i - 1)
+    start = P.start_of(legs, i)
+    P.TMP = SCRATCH
+    os.makedirs(SCRATCH, exist_ok=True)
+    tag = legs[i]['name'].split('_')[0]
+    top = PICTURES[grp[-1]]['frames']
+    pad = span(legs[i]['pad'], 0, top)
+    tape = os.path.join(SCRATCH, 'aputape.txt')
+    P.oracle_tape(start, pad, tape)
+    tape_env = os.environ.get('CT_APUTAPE')
+    os.environ['CT_APUTAPE'] = tape
+    P.load_tapes(start, pad, P.oracle_timeline(start, pad))
+    shots = P.SHOTS
+    P.SHOTS = sorted({PICTURES[n]['frames'] - top + k for n in grp for k in shots})
+    try:
+        _, pics = P.port_timeline(start, pad, P.last_key(legs, i))
+    finally:
+        P.SHOTS = shots
+        os.environ.pop('CT_LITTAPE', None)
+        os.environ.pop('CT_CLKTAPE', None)
+        if tape_env is None:
+            os.environ.pop('CT_APUTAPE', None)
+        else:
+            os.environ['CT_APUTAPE'] = tape_env
+    cur, done, c = start, 0, None
+    chain = os.path.join(SCRATCH, 'chain.state')
+    for n in grp:
+        d = PICTURES[n]
+        if d['frames'] > done or c is None:
+            c = P.oracle_picture(cur, span(legs[i]['pad'], done, d['frames'] - done))
+            shutil.copyfile(os.path.join(SCRATCH, 'cmp_end.state'), chain)
+            cur, done = chain, d['frames']
+        mine = {k: pics[d['frames'] - top + k] for k in shots if d['frames'] - top + k in pics}
+        if not mine:
+            print('fieldpicture: %s leg %s: the port drew no picture' % (n, tag))
+            rc = 1
+            continue
+        k, px = P.picture_grade(c, mine)
+        if os.environ.get('FIELDPIC_LAGS'):
+            print('  lags: ' + ' '.join('%+d:%d' % (q, sum(1 for j in range(0, len(c), 3) if c[j:j + 3] != mine[q][j:j + 3]))
+                                          for q in sorted(mine)))
+        if 'lag' in d:
+            k = d['lag']
+            if k not in mine:
+                print('fieldpicture: %s leg %s: no port picture at %+d' % (n, tag, k))
+                rc = 1
+                continue
+            px = sum(1 for j in range(0, len(c), 3) if c[j:j + 3] != mine[k][j:j + 3])
+        print("fieldpicture: %s leg %s +%d frames of the leg's pad: %d px differ at port %+d" % (n, tag, d['frames'], px, k))
+        if want_png:
+            out = os.path.join(WORK, n + '.png')
+            png(out, c, mine[k])
+            print('  -> %s' % out)
+    return rc
+
+
 def main():
+    sys.stdout.reconfigure(line_buffering=True)
     os.makedirs(WORK, exist_ok=True)
+    if '--leg' in sys.argv:                                   # one leg's pictures that can share a pass, in one pass a side
+        leg = sys.argv[sys.argv.index('--leg') + 1]
+        if not any(d.get('leg') == leg for d in PICTURES.values()):
+            print('fieldpicture: no picture on leg %s' % leg)
+            return 1
+        try:
+            return run_leg(leg, '--png' in sys.argv)
+        finally:
+            P.TMP = WORK
+            shutil.rmtree(SCRATCH, ignore_errors=True)
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     bad = [a for a in args if a not in PICTURES]
     if bad:
