@@ -228,6 +228,119 @@ def _code(lines, a, b):
     return "".join("".join(lines[i - 1].split()) for i in range(a, a + b) if 0 < i <= len(lines))
 
 
+_DEFINE = re.compile(r"\s*#\s*(?:define|undef)\s+([A-Za-z_]\w*)")
+_IDENT = re.compile(r"[A-Za-z_]\w*")
+
+
+def _define_at(lines, ln):
+    """The macro a preprocessor line (or a continuation line of one) defines or undefines, else None."""
+    k = ln
+    while k > 1 and lines[k - 2].rstrip().endswith("\\"):
+        k -= 1
+    m = _DEFINE.match(lines[k - 1])
+    return m.group(1) if m else None
+
+
+class MacroIndex:
+    """Where every identifier occurs in the C files of a tree (rev None = the working tree): ident -> {(path, kind,
+    name)}, kind as items() gives it, with a preprocessor line split into 'define' (name = the macro it defines, the
+    identifier is in its body) and 'pp' (a conditional, an include ...)."""
+
+    def __init__(self, files):
+        """files: (path, text) pairs, e.g. _c_files(rev)."""
+        self.occ, self.pasted = {}, set()
+        for path, text in files:
+            its, lines = items(text)
+            for a, b, kind, name in its:
+                if kind == "pp":
+                    continue
+                for ln in range(a, b + 1):
+                    for ident in _IDENT.findall(lines[ln - 1]):
+                        self.occ.setdefault(ident, set()).add((path, kind, name))
+            for a, _b, kind, _n in its:
+                if kind != "pp":
+                    continue
+                l = lines[a - 1]
+                # a name ## pasting builds: the fixed pieces beside a ## (not the macro's parameters) are its affixes
+                pm = re.match(r"\s*#\s*define\s+\w+\(([^)]*)\)", l)
+                params = {x.strip() for x in pm.group(1).split(",")} if pm else set()
+                self.pasted.update(("pre", x) for x in re.findall(r"([A-Za-z_]\w*)\s*##", l) if x not in params)
+                self.pasted.update(("suf", x) for x in re.findall(r"##\s*([A-Za-z_]\w*)", l) if x not in params)
+                d = _define_at(lines, a)
+                m = _DEFINE.match(l)
+                body = l[m.end():] if m else l
+                for ident in _IDENT.findall(body):
+                    if ident in ("define", "undef", "if", "ifdef", "ifndef", "elif", "include", "defined"):
+                        continue
+                    self.occ.setdefault(ident, set()).add((path, "define" if d else "pp", d))
+
+    def expand(self, macro):
+        """A changed macro -> the effects of every place its name reaches, through the macros that use it."""
+        eff, seen, todo = set(), set(), [macro]
+        while todo:
+            name = todo.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            if any(name.startswith(x) if k == "pre" else name.endswith(x) for k, x in self.pasted):
+                eff.add((ALL, "macro %s: a name ## pasting may build" % name))
+                continue
+            for path, kind, fn in self.occ.get(name, ()):
+                header = path.endswith(".h")
+                if kind == "func":
+                    eff.add(("fn", (path, fn)))
+                elif kind == "proto":
+                    eff.add(("anyfn", fn))
+                elif kind == "define":
+                    if fn != name:
+                        todo.append(fn)
+                elif kind in ("pp", "static") and not header:
+                    eff.add(("file", path))
+                else:
+                    eff.add((ALL, "macro %s is used in %s %s at the top level of %s" % (
+                        name, "a" if kind != "pp" else "a conditional or", kind, path)))
+        return eff
+
+
+def _c_files(rev):
+    """(path, text) of every C file under src/, snes/, tests/ at rev (None = the working tree)."""
+    if rev is None:
+        for top in ("src", "snes", "tests"):
+            for dp, _d, fns in os.walk(os.path.join(ROOT, top)):
+                for f in fns:
+                    if f.endswith(C_EXT):
+                        full = os.path.join(dp, f)
+                        with open(full, encoding="utf-8", errors="replace") as fh:
+                            yield os.path.relpath(full, ROOT).replace(os.sep, "/"), fh.read()
+        return
+    paths = [p for p in git("ls-tree", "-r", "--name-only", rev, "--", "src", "snes", "tests").splitlines()
+             if p.endswith(C_EXT)]
+    p = subprocess.run(["git", "cat-file", "--batch"], cwd=ROOT, input="".join("%s:%s\n" % (rev, q) for q in paths).encode(),
+                       capture_output=True)
+    data, i = p.stdout, 0
+    for q in paths:
+        nl = data.index(b"\n", i)
+        size = int(data[i:nl].split()[2])
+        yield q, data[nl + 1:nl + 1 + size].decode("utf-8", "replace")
+        i = nl + 1 + size + 1
+
+
+_macro_index = {}
+
+
+def expand_macros(effects, rev):
+    """Replace each ('macro', NAME) effect with where NAME reaches in the tree at rev."""
+    out = []
+    for e in effects:
+        if e[0] != "macro":
+            out.append(e)
+            continue
+        if rev not in _macro_index:
+            _macro_index[rev] = MacroIndex(_c_files(rev))
+        out += sorted(_macro_index[rev].expand(e[1]), key=lambda x: (x[0], str(x[1])))
+    return out
+
+
 def c_effects(path, old, new, diff_text):
     """The effects of a C file's change: a set of (kind, arg): ('fn', (path, name)), ('anyfn', name), ('file', path),
     (ALL, reason)."""
@@ -254,6 +367,9 @@ def c_effects(path, old, new, diff_text):
                 eff.add(("fn", (path, name)))
             elif kind == "proto":
                 eff.add(("anyfn", name))
+            elif kind == "pp" and _define_at(olines if side == "old" else nlines, ln):
+                # a macro's definition: what reaches it is where its name is used (expand_macros)
+                eff.add(("macro", _define_at(olines if side == "old" else nlines, ln)))
             elif kind in ("pp", "static") and not header:
                 eff.add(("file", path))
             else:
@@ -390,6 +506,8 @@ def select(base, head, m, checks, base_checks=None):
     effects = []
     for status, path in changed_files(base, head):
         effects += sorted(file_effects(path, status, base, head), key=lambda e: (e[0], str(e[1])))
+    # a macro reaches where its name is used: in the new tree, and in the old one (a use the change removed)
+    effects = expand_macros(effects, head) + [e for e in expand_macros(effects, base) if e[0] != "macro"]
     return resolve(effects, m, checks, base_checks)
 
 
@@ -516,7 +634,8 @@ def selftest():
         ("a line inside a nested block", lambda s: s.replace("tab[x] + K", "tab[x] - K"),
          {("fn", ("src/t.c", "f"))}),
         ("a prototype", lambda s: s.replace("int f(int x);", "int f(unsigned x);"), {("anyfn", "f")}),
-        ("a macro", lambda s: s.replace("#define K 3", "#define K 4"), {("file", "src/t.c")}),
+        ("a macro", lambda s: s.replace("#define K 3", "#define K 4"), {("macro", "K")}),
+        ("an include", lambda s: s.replace("#include <stdint.h>", "#include <stddef.h>"), {("file", "src/t.c")}),
         ("file-static data", lambda s: s.replace("{1, 2, 3}", "{1, 2, 4}"), {("file", "src/t.c")}),
         ("global data", lambda s: s.replace("{4, 5}", "{4, 6}"), {ALL}),
         ("a type", lambda s: s.replace("int a; } T", "int a, b; } T"), {ALL}),
@@ -530,6 +649,25 @@ def selftest():
         ok = got == want
         bad += not ok
         print("%s classify: %s -> %s" % ("PASS" if ok else "FAIL", name, sorted(map(str, got)) or "nothing"))
+    # a macro reaches the functions that use it, through the macros that use it
+    idx = MacroIndex([
+        ("src/m.h", "#define A 1\n#define B (A + 1)\n#define P(x) x##_tail\nextern int arr[A];\n"
+                    "static inline int hi(void) { return B; }\n"),
+        ("src/u.c", "#include \"m.h\"\n#if A\nint q;\n#endif\nstatic int f(void) { return B; }\n"
+                    "int g(void) { return 0; }\nstatic int t[B];\n"),
+    ])
+    mcases = [
+        ("a macro used through another, in functions and file-static data", "B",
+         {("fn", ("src/m.h", "hi")), ("fn", ("src/u.c", "f")), ("file", "src/u.c")}),
+        ("a macro in a global declaration and a conditional", "A", ALL),
+        ("a macro ## pasting may build", "x_tail", ALL),
+        ("an unused macro", "UNUSED", set()),
+    ]
+    for name, mac, want in mcases:
+        got = {e if e[0] != ALL else ALL for e in idx.expand(mac)}
+        ok = (ALL in got) if want == ALL else got == want
+        bad += not ok
+        print("%s macro: %s -> %s" % ("PASS" if ok else "FAIL", name, sorted(map(str, got)) or "nothing"))
     print("check_select selftest: %s" % ("OK" if not bad else "%d FAILED" % bad))
     return 1 if bad else 0
 
@@ -553,7 +691,7 @@ def audit_mutations(m, checks, verbose=False):
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import regress
     n = miss = stale = allsel = 0
-    sizes = []
+    sizes, mapped_sizes = [], []
     for c in checks:
         if c["name"] not in m["checks"]:
             continue
@@ -567,7 +705,7 @@ def audit_mutations(m, checks, verbose=False):
                 rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
                 effects += sorted(text_effects(rel, text, text.replace(find, repl, 1)),
                                   key=lambda e: (e[0], str(e[1])))
-            sel, reason = resolve(effects, m, checks)
+            sel, reason = resolve(expand_macros(effects, None), m, checks)
             n += 1
             if reason:
                 allsel += 1
@@ -575,6 +713,7 @@ def audit_mutations(m, checks, verbose=False):
                     print("ALL  %s [%d]: %s" % (c["name"], mi, reason))
                 continue
             sizes.append(len(sel))
+            mapped_sizes.append(sum(1 for x in sel if x in m["checks"]))
             if c["name"] not in sel:
                 miss += 1
                 print("MISS %s [%d]: its mutation (%s) selects %d checks, not this one" % (
@@ -587,6 +726,11 @@ def audit_mutations(m, checks, verbose=False):
     if sizes:
         print("audit: checks selected per mutation: median %d, 90th pct %d, max %d (of %d)" % (
             sizes[len(sizes) // 2], sizes[int(len(sizes) * 0.9)], sizes[-1], len(checks)))
+    if mapped_sizes:
+        mapped_sizes.sort()
+        print("audit: of the %d mapped checks: median %d, 90th pct %d, max %d" % (
+            len(m["checks"]), mapped_sizes[len(mapped_sizes) // 2], mapped_sizes[int(len(mapped_sizes) * 0.9)],
+            mapped_sizes[-1]))
     return 1 if miss else 0
 
 
