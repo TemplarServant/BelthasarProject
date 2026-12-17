@@ -24,7 +24,8 @@ jobs:
           # server (pkg.devkitpro.org) answers GitHub's runners 403 more often than not, and a sync there failed every
           # PR. Reach it only for what the image lacks, and retry it then.
           need=""
-          for p in switch-dev switch-sdl2 switch-cmake switch-pkg-config; do
+          dkp-pacman -Q libnx switch-tools >/dev/null 2>&1 || need="switch-dev"    # a group: its members, queried
+          for p in switch-sdl2 switch-cmake switch-pkg-config; do
             dkp-pacman -Q "$p" >/dev/null 2>&1 || need="$need $p"
           done
           [ -f "$DEVKITPRO/cmake/Switch.cmake" ] || need="$need switch-cmake"
