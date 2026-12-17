@@ -4032,12 +4032,12 @@
       ],
       "timeout_s": 300,
       "note_pass": "GATO's counters take no turn of his: his own punch comes after them, the cartridge's action order",
-      "notes": "The user, 2026-10-07: 'in the original game, sometimes right after GATO delivers several punches as a counter-attack, he throws one more quick punch. I did not notice that in our port'. MEASURED, the rule's cartridge (saves/battle_re/gato_wait.state, A held 2 / released 2 throughout): the actions open ($A013 rise, $9877) at f375 00 (Crono), f509 34 (GATO's counter), f780 0F (Marle), f921 34, f1200 31 (GATO's own attack: the quick punch), f1387 00, f1521 34, f1852 0F. Crono's blow closes at f507 with C1:BCEB reloading HIS $AFAB; the counter (C1:8D0A $B18B = 06) closes at f722 through C1:882F with NO $AFAB write -- GATO's countdown goes on (16 -> 00 at f766) and his turn waits for the next opening. The port reloaded the counterer's timer at every counter's close (battle.c, the span end's battleAtbLoad; GATO $AFB1 = 66 at f493) and the punch never came. Now the span end skips the reload and the re-arm for a counter (h->actCounter). The port (this WRAM = the same state's, A one frame later) opens the same eight actions in the same order; port frame + 221 = the cartridge's: 367 501 782 923 1200 1379 1513 1854 against 375 509 780 921 1200 1387 1521 1852 (the PCs' menu passes a few frames apart, GATO's punch on the cartridge's frame). ==== RE-PINNED 2026-10-16 (census family 3: the iteration's head waits for the counter loop, a zeroed record stays in the confirm FIFO -- disasm/notes/battle_queue_death.md, addendum 2026-10-16): port + 221 now 367 501 780 921 1200 1379 1513 1852 against the cartridge's 375 509 780 921 1200 1387 1521 1852 -- the third, fourth and eighth openings on the cartridge's frame (they were 782 923 1854); the -8 of Crono's attacks and the counters after them stands as before.",
+      "notes": "The user, 2026-10-07: 'in the original game, sometimes right after GATO delivers several punches as a counter-attack, he throws one more quick punch. I did not notice that in our port'. MEASURED, the rule's cartridge (saves/battle_re/gato_wait.state, A held 2 / released 2 throughout): the actions open ($A013 rise, $9877) at f375 00 (Crono), f509 34 (GATO's counter), f780 0F (Marle), f921 34, f1200 31 (GATO's own attack: the quick punch), f1387 00, f1521 34, f1852 0F. Crono's blow closes at f507 with C1:BCEB reloading HIS $AFAB; the counter (C1:8D0A $B18B = 06) closes at f722 through C1:882F with NO $AFAB write -- GATO's countdown goes on (16 -> 00 at f766) and his turn waits for the next opening. The port reloaded the counterer's timer at every counter's close (battle.c, the span end's battleAtbLoad; GATO $AFB1 = 66 at f493) and the punch never came. Now the span end skips the reload and the re-arm for a counter (h->actCounter). The port (this WRAM = the same state's, A one frame later) opens the same eight actions in the same order; port frame + 221 = the cartridge's: 367 501 782 923 1200 1379 1513 1854 against 375 509 780 921 1200 1387 1521 1852 (the PCs' menu passes a few frames apart, GATO's punch on the cartridge's frame). ==== RE-PINNED 2026-10-16 (census family 3: the iteration's head waits for the counter loop, a zeroed record stays in the confirm FIFO -- disasm/notes/battle_queue_death.md, addendum 2026-10-16): port + 221 now 367 501 780 921 1200 1379 1513 1852 against the cartridge's 375 509 780 921 1200 1387 1521 1852 -- the third, fourth and eighth openings on the cartridge's frame (they were 782 923 1854); the -8 of Crono's attacks and the counters after them stands as before. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "    if (!wasCounter) {",
-          "replace": "    if (1) {   /* MUT: a counter reloads the counterer's ATB again */",
+          "find": "    if (!wasCounter && !h->actEndByScript) {   // (NO RELOAD FOR THE RUN-OFF)",
+          "replace": "    if (!h->actEndByScript) {   /* MUT: a counter reloads the counterer's ATB again */   // (NO RELOAD FOR THE RUN-OFF)",
           "why": "GATO's timer is reloaded at each counter's close and his quick punch never comes (the user's report)"
         }
       ]
@@ -9034,12 +9034,12 @@
       ],
       "tier": "full",
       "timeout_s": 120,
-      "notes": "SEEDED 2026-07-24: saves/field_re/two_member.state re-seeded from the repo's own scene-8 2-member oracle capture out_s8.state (loc $0008, party $7E2980=00/01/80 = Crono lead + Marle follower; lead=obj3 follower=obj4). The historical script '--input 81' drove only ONE frame (the script grammar is HEX[:frames]), so the old pin proved almost nothing; it is now a real 240-frame walk (right/left/up/down 60f each) and the C follower (CtSceneUpdateFollowers) tracks the oracle's path history with maxerr=0px on every frame.  2026-09-04: still byte-exact after the model was replaced by the ROM's VELOCITY RING (party_follower_ring.md) -- and this fixture is the one that pins the PUSH's gate, because its lead has a frame (f4 of a right walk) where the velocity is nonzero but the position does not change and the ROM pushes nothing. party3_field's lead moves every frame and cannot see it; with the wrong gate this check reads maxerr=1px, framesOff=216. The banner also now names follower2 (obj-1 here: this state has no third member). RETIRED MUTATION (2026-09-09, the anchor audit): `sc->fx[o] += vx / 16.0; sc->fy[o] += vy / 16.0;` -- flattening the follower's 12.4 fraction to whole pixels does not move this fixture: two_member's ring velocities are whole pixels, so the fraction never accumulates. SURVIVED after re-anchoring; a followtest that reads the fraction bytes ($1801/$1901) would grade it -- not built.",
+      "notes": "SEEDED 2026-07-24: saves/field_re/two_member.state re-seeded from the repo's own scene-8 2-member oracle capture out_s8.state (loc $0008, party $7E2980=00/01/80 = Crono lead + Marle follower; lead=obj3 follower=obj4). The historical script '--input 81' drove only ONE frame (the script grammar is HEX[:frames]), so the old pin proved almost nothing; it is now a real 240-frame walk (right/left/up/down 60f each) and the C follower (CtSceneUpdateFollowers) tracks the oracle's path history with maxerr=0px on every frame.  2026-09-04: still byte-exact after the model was replaced by the ROM's VELOCITY RING (party_follower_ring.md) -- and this fixture is the one that pins the PUSH's gate, because its lead has a frame (f4 of a right walk) where the velocity is nonzero but the position does not change and the ROM pushes nothing. party3_field's lead moves every frame and cannot see it; with the wrong gate this check reads maxerr=1px, framesOff=216. The banner also now names follower2 (obj-1 here: this state has no third member). RETIRED MUTATION (2026-09-09, the anchor audit): `sc->fx[o] += vx / 16.0; sc->fy[o] += vy / 16.0;` -- flattening the follower's 12.4 fraction to whole pixels does not move this fixture: two_member's ring velocities are whole pixels, so the fraction never accumulates. SURVIVED after re-anchoring; a followtest that reads the fraction bytes ($1801/$1901) would grade it -- not built. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
-          "file": "src/ct_vm.c",
-          "find": "  if (leadMoving && leadStepped) {",
-          "replace": "  if (leadMoving) {   /* MUT: push on nonzero velocity, not on the lead having moved */",
+          "file": "src/ct_vm_follow.c",
+          "find": "  if (leadMoving && g_leadTk != -1 && !g_folPushed) {   // (not already made at the end of his visit: ctFolInline)",
+          "replace": "  if (g_leadTk != -1 && !g_folPushed) {   /* MUT: push without the lead's velocity */   // (not already made at the end of his visit: ctFolInline)",
           "why": "The push's gate and the threshold's test are DIFFERENT questions. saves/field_re/two_member.state, --monitor \"7E01AB:1,7E1D32:2,7E1806:2\" walking right: at f4 the velocity is still $10 but the lead's position is unchanged at $08B0 and NO entry is pushed (head stays 03). Pushing on the velocity puts an extra entry in the ring and the follower runs 1 px ahead of the oracle for the rest of the walk -- exactly what this check measured before the gate was added (maxerr 1px, framesOff 216 of 240). party3_field cannot see it: its lead moves on every frame."
         }
       ]
@@ -29214,14 +29214,14 @@
       "timeout_s": 1800,
       "mutations": [
         {
-          "file": "src/field.c",
-          "find": "          int stagePic = (endOn >= 2 && endOn <= 5) || (endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
-          "replace": "          int stagePic = endOn >= 2 && endOn <= 5;   /* MUT */",
+          "file": "src/field_frameloop.c",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "replace": "      int stagePic = fm->endOn >= 2 && fm->endOn <= 6;   /* MUT */",
           "why": "the field gives the ending its picture"
         }
       ],
       "note_pass": "the staff credits over the turning world as the port plays them: 3868 frames after FF 2B the whole picture is the cartridge's, pixel for pixel",
-      "notes": "The port plays ending-story-plays-through-in-the-port's drive (FF 2B at f132, 48 black frames) and presents f4000; the cartridge from the same state ending_pre_ff2b (FF 2B at its f131) matches at f4001 -- P+2 from the op. Exact at f1500 / f1501 too."
+      "notes": "The port plays ending-story-plays-through-in-the-port's drive (FF 2B at f132, 48 black frames) and presents f4000; the cartridge from the same state ending_pre_ff2b (FF 2B at its f131) matches at f4001 -- P+2 from the op. Exact at f1500 / f1501 too. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code."
     },
     {
       "name": "ending-ff2e-story-picture-in-the-port-vs-oracle",
@@ -29269,9 +29269,9 @@
       "timeout_s": 1800,
       "mutations": [
         {
-          "file": "src/field.c",
-          "find": "          int stagePic = (endOn >= 2 && endOn <= 5) || (endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
-          "replace": "          int stagePic = endOn >= 2 && endOn <= 5;   /* MUT */",
+          "file": "src/field_frameloop.c",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "replace": "      int stagePic = fm->endOn >= 2 && fm->endOn <= 6;   /* MUT */",
           "why": "the field gives the ending its picture"
         },
         {
@@ -29282,7 +29282,7 @@
         }
       ],
       "note_pass": "the ending's last screens as the port plays them, through the reboot chain 02D -> 105 -> 059 -> 05A and FF 2E: the whole picture the cartridge's, pixel for pixel, two frames early (the song's marker)",
-      "notes": "Same drive on to FF 2E (f6840, 52 black frames). Pixel-exact at port f8000 = cartridge f8000; from page B's wait on the song's marker (f8679 in the port, f8681 on the cartridge: the port's SPC gives the marker two frames early in play -- the harness, answering `F5` from the oracle's SPC, is exact: ending-ff2e-picture-native-vs-oracle) the port runs two frames ahead: the world's zoom then mixes the two pages (f8800 / f9200: 54 / 382 pixels), and from the star screen on every frame checked is the cartridge's at +2 (f10400, 11600, 12800, 15000, 17600; pinned: f12800, \"The End\"'s rolling text, which a field bit left out moves -- 5099 pixels). The rolling text's scroll and the last planet's turn ride the PPU's field bit, which the field now gives the stage (raceIoFor's io.field: it flips every frame, a cold boot's phase). ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC."
+      "notes": "Same drive on to FF 2E (f6840, 52 black frames). Pixel-exact at port f8000 = cartridge f8000; from page B's wait on the song's marker (f8679 in the port, f8681 on the cartridge: the port's SPC gives the marker two frames early in play -- the harness, answering `F5` from the oracle's SPC, is exact: ending-ff2e-picture-native-vs-oracle) the port runs two frames ahead: the world's zoom then mixes the two pages (f8800 / f9200: 54 / 382 pixels), and from the star screen on every frame checked is the cartridge's at +2 (f10400, 11600, 12800, 15000, 17600; pinned: f12800, \"The End\"'s rolling text, which a field bit left out moves -- 5099 pixels). The rolling text's scroll and the last planet's turn ride the PPU's field bit, which the field now gives the stage (raceIoFor's io.field: it flips every frame, a cold boot's phase). ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code."
     },
     {
       "name": "ending-ff2a-picture-native-vs-oracle",
@@ -29876,14 +29876,14 @@
       "timeout_s": 600,
       "mutations": [
         {
-          "file": "src/field.c",
-          "find": "          int stagePic = (endOn >= 2 && endOn <= 5) || (endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
-          "replace": "          int stagePic = endOn == 2 || endOn == 4 || endOn == 5;   /* MUT */",
+          "file": "src/field_frameloop.c",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "replace": "      int stagePic = (fm->endOn == 2 || (fm->endOn >= 4 && fm->endOn <= 6))   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
           "why": "the field gives entry 4 its picture"
         }
       ],
       "note_pass": "Lavos's fall as the port plays it (the Tyranno chain's drive): the native picture at P+2 from the op, 56549 / 57344 pixels the cartridge's -- the rest are the stars, seeded by the field's RNG $0386, which the two drives leave differently (a ratchet)",
-      "notes": "A RATCHET. The port plays tyranno-ff24-chain-plays-through-in-the-port's drive (FF 24 at f4270 since the battle fixes merged in 8542bd8 made its Black Tyranno fight 119 frames longer; f4151 before) and presents f4519, 249 frames after the op; the cartridge's hand-off state ff24_handoff_f27 (FF 24 on its f1, a different drive: s301_c1_hp1) matches at f252 -- P+2, the field's alignment, since the opening is priced whole. Lavos is the cartridge's to the pixel; the 774 pixels left are the stars, whose positions come from C3/02DD over the field's $0386 at the hand-off (seq_entry4.c), different in the two drives. | 2026-10-29 RE-PINNED (frames only): the drive follows the route alignment now (`n:1,` + CT_WS_BATTLE_LEAD=1, tyranno-ff24-chain-plays-through-in-the-port's note of that date): FF 24 opens at f4302 and the picture is f4551, the same 249 frames after it; 56549 identical (the stars: the drive's $0386 at the hand-off moved with it). | 2026-11-14 RE-PINNED (0 px): the 795 pixels were the stars, and not because the drives' $0386 differ: C3/02DD folds $00F0 / $00F2 / $00F4 in, and the host ran the field's pad latch C2/84D2 every frame while the stage was open, zeroing $00F0-$00FF (field.c: the latch is the field NMI's; a native stage's NMI reads the pad into $02 alone). With the latch off while a stage is open the stars are the cartridge's: 57344 / 57344."
+      "notes": "A RATCHET. The port plays tyranno-ff24-chain-plays-through-in-the-port's drive (FF 24 at f4270 since the battle fixes merged in 8542bd8 made its Black Tyranno fight 119 frames longer; f4151 before) and presents f4519, 249 frames after the op; the cartridge's hand-off state ff24_handoff_f27 (FF 24 on its f1, a different drive: s301_c1_hp1) matches at f252 -- P+2, the field's alignment, since the opening is priced whole. Lavos is the cartridge's to the pixel; the 774 pixels left are the stars, whose positions come from C3/02DD over the field's $0386 at the hand-off (seq_entry4.c), different in the two drives. | 2026-10-29 RE-PINNED (frames only): the drive follows the route alignment now (`n:1,` + CT_WS_BATTLE_LEAD=1, tyranno-ff24-chain-plays-through-in-the-port's note of that date): FF 24 opens at f4302 and the picture is f4551, the same 249 frames after it; 56549 identical (the stars: the drive's $0386 at the hand-off moved with it). | 2026-11-14 RE-PINNED (0 px): the 795 pixels were the stars, and not because the drives' $0386 differ: C3/02DD folds $00F0 / $00F2 / $00F4 in, and the host ran the field's pad latch C2/84D2 every frame while the stage was open, zeroing $00F0-$00FF (field.c: the latch is the field NMI's; a native stage's NMI reads the pad into $02 alone). With the latch off while a stage is open the stars are the cartridge's: 57344 / 57344. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code."
     },
     {
       "name": "entry7-picture-native-vs-oracle",
@@ -30008,14 +30008,14 @@
       "timeout_s": 600,
       "mutations": [
         {
-          "file": "src/field.c",
-          "find": "          int stagePic = (endOn >= 2 && endOn <= 5) || (endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
-          "replace": "          int stagePic = endOn == 2 || endOn == 3 || endOn == 5;   /* MUT */",
+          "file": "src/field_frameloop.c",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "replace": "      int stagePic = (fm->endOn == 2 || fm->endOn == 3 || fm->endOn == 5 || fm->endOn == 6)   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
           "why": "the field gives entry 7 its picture"
         }
       ],
       "note_pass": "the Day of Lavos as the port plays it: 300 frames after FF 07 the whole picture is the cartridge's, pixel for pixel (P+2 from the op)",
-      "notes": "The port plays lavos-day-ff07-plays-through-to-the-title-in-the-port's drive (FF 07 at f1573) and presents f1873; the cartridge's drive state ff07_pre_f1530 (FF 07 on its f10) matches at f312 -- P+2 from the op, the opening priced whole (24 frames)."
+      "notes": "The port plays lavos-day-ff07-plays-through-to-the-title-in-the-port's drive (FF 07 at f1573) and presents f1873; the cartridge's drive state ff07_pre_f1530 (FF 07 on its f10) matches at f312 -- P+2 from the op, the opening priced whole (24 frames). ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code."
     },
     {
       "name": "entry6-picture-native-vs-oracle",
@@ -30134,14 +30134,14 @@
       "timeout_s": 600,
       "mutations": [
         {
-          "file": "src/field.c",
-          "find": "          int stagePic = (endOn >= 2 && endOn <= 5) || (endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
-          "replace": "          int stagePic = endOn >= 2 && endOn <= 4;   /* MUT */",
+          "file": "src/field_frameloop.c",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "replace": "      int stagePic = ((fm->endOn >= 2 && fm->endOn <= 4) || fm->endOn == 6)   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
           "why": "the field gives entry 6 its picture"
         }
       ],
       "note_pass": "the Epoch's dive as the port plays it: 429 frames after FF 26 the whole picture is the cartridge's, pixel for pixel (P+2 from the op)",
-      "notes": "The port plays lavos-epoch-ff26-plays-through-in-the-port's drive (FF 26 at f1071) and presents f1500; the cartridge's drive state ff26_pre_f2760 (FF 26 on its f10) matches at f441 -- P+2 from the op, the opening priced whole (32 frames)."
+      "notes": "The port plays lavos-epoch-ff26-plays-through-in-the-port's drive (FF 26 at f1071) and presents f1500; the cartridge's drive state ff26_pre_f2760 (FF 26 on its f10) matches at f441 -- P+2 from the op, the opening priced whole (32 frames). ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code."
     },
     {
       "name": "seq-race-xlat-lockstep",
@@ -43211,7 +43211,7 @@
       ],
       "timeout_s": 600,
       "note_pass": "the 600 A.D. arrival through the Telepod -- the gate opening, Crono falling out, the gate closing, Crono standing -- against the cartridge under the rule, frame by frame",
-      "notes": "USER REQUEST 2026-09-29 (translated from Portuguese): \"Has the time flow (the post-portal animation) after scene 8 been ported yet? If not, port it\". The tunnel (op 0xFF 80) was translated already (field-scene8-gate-warp-flow, tools/gwarp_cmp.py: 880/880 frames); what follows it in loc 071 ran on a model -- a sqrt disc filled with a capture of scene 8's BG3. It is now the ROM's: C0/21E1 entries 1/2 + C3/0077 (the window), BG3 and the OBJs the loc's own (disasm/notes/field_iris_window.md). tools/gate_arrival_cmp.py runs the port through the whole Telepod drive (field-scene8-gate-warp-flow's) and the cartridge from the warp's hand-off state under the rule (CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1), both as 128x112 thumbnails every frame, and compares 300 frames from the cartridge's first lit loc-071 frame (c931: the open at c965-c998, the fall, the close at c1117-c1150, the lead standing at c1113). The arrival lines up at +2454, one frame earlier than the warp (+2455): the loc's load is a frame short -- the field load clock (ct-load-clock-floor-rule). 34 frames differ by at most 5 thumbnail px, all during the open, in Crono's face: the lead's frame under a locked scripted anim is the host's model, one step off the drain's. The pin is the residue; a regression in the window, its colours or the lead's pose lands on many more frames.\n\nRE-PIN 2026-09-29: 0 frames differ. The lead is drawn from the drain's $0F01,X (C0:CC17 commits it on the cartridge exactly as for an NPC: $0F05 = 02/00/03/01 every five frames through the fall), and the free-roam C0/9E84 runs on the VM's own lead bytes only on a visit that reaches op 0xB0 (the arrival's four free frames after the load keep the script's `AA 2A`, $1684 = 2A on the cartridge). CORRECTION of the note above: under the project's one alignment (ct-frame-alignment-p2: the field's logic P is the cartridge's thumbnail P+2; the gate warp's stage frames are the cartridge's own) \"+2454 against the warp's +2455\" means the arrival runs one frame LATE, not early -- the iris's $0139 = 1 at the port's label 1065 against the cartridge's 1064 from the same WRAM (field-gate-transition-vs-cartridge-from-its-wram): the loc's load is one frame long (ct-load-clock-floor-rule). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): The content is unchanged: 300 frames from the rule cartridge's first lit loc-071 frame c931, 0 differ, 0 px. Only the port-frame offsets moved, +2455/+2454 -> +2499/+2498 (+44): the port's drive is field-scene8-gate-warp-flow's `--scene 8` cold start, whose gate song `10 18 C8 06` now crosses 40 NMIs on the port's own SPC under the rule clock (CT_AUDIO_RULETRACE; the base run has no SPC and charges none), and the walkscript's fixed 30-frame A grid quantizes the dialog's advances after it, so the warp takes over at f2517 (was f2473). The arrival stays W - 1 as before. ==== MUTATION [1] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [2] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [3] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:2998, fieldBgWindowRows: the iris window's rows now come from fieldCh5Rows (HDMA channel 5's table walk, `E4 <buf> F0 <buf+200> 00`, row y = entry y) instead of `base + 2*y`; the mutation shifts the iris rows only (not the colour window, which shares fieldCh5Rows) so row y reads entry y+1). ==== MUTATION(S) [0, 3] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [5] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
+      "notes": "USER REQUEST 2026-09-29 (translated from Portuguese): \"Has the time flow (the post-portal animation) after scene 8 been ported yet? If not, port it\". The tunnel (op 0xFF 80) was translated already (field-scene8-gate-warp-flow, tools/gwarp_cmp.py: 880/880 frames); what follows it in loc 071 ran on a model -- a sqrt disc filled with a capture of scene 8's BG3. It is now the ROM's: C0/21E1 entries 1/2 + C3/0077 (the window), BG3 and the OBJs the loc's own (disasm/notes/field_iris_window.md). tools/gate_arrival_cmp.py runs the port through the whole Telepod drive (field-scene8-gate-warp-flow's) and the cartridge from the warp's hand-off state under the rule (CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1), both as 128x112 thumbnails every frame, and compares 300 frames from the cartridge's first lit loc-071 frame (c931: the open at c965-c998, the fall, the close at c1117-c1150, the lead standing at c1113). The arrival lines up at +2454, one frame earlier than the warp (+2455): the loc's load is a frame short -- the field load clock (ct-load-clock-floor-rule). 34 frames differ by at most 5 thumbnail px, all during the open, in Crono's face: the lead's frame under a locked scripted anim is the host's model, one step off the drain's. The pin is the residue; a regression in the window, its colours or the lead's pose lands on many more frames.\n\nRE-PIN 2026-09-29: 0 frames differ. The lead is drawn from the drain's $0F01,X (C0:CC17 commits it on the cartridge exactly as for an NPC: $0F05 = 02/00/03/01 every five frames through the fall), and the free-roam C0/9E84 runs on the VM's own lead bytes only on a visit that reaches op 0xB0 (the arrival's four free frames after the load keep the script's `AA 2A`, $1684 = 2A on the cartridge). CORRECTION of the note above: under the project's one alignment (ct-frame-alignment-p2: the field's logic P is the cartridge's thumbnail P+2; the gate warp's stage frames are the cartridge's own) \"+2454 against the warp's +2455\" means the arrival runs one frame LATE, not early -- the iris's $0139 = 1 at the port's label 1065 against the cartridge's 1064 from the same WRAM (field-gate-transition-vs-cartridge-from-its-wram): the loc's load is one frame long (ct-load-clock-floor-rule). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): The content is unchanged: 300 frames from the rule cartridge's first lit loc-071 frame c931, 0 differ, 0 px. Only the port-frame offsets moved, +2455/+2454 -> +2499/+2498 (+44): the port's drive is field-scene8-gate-warp-flow's `--scene 8` cold start, whose gate song `10 18 C8 06` now crosses 40 NMIs on the port's own SPC under the rule clock (CT_AUDIO_RULETRACE; the base run has no SPC and charges none), and the walkscript's fixed 30-frame A grid quantizes the dialog's advances after it, so the warp takes over at f2517 (was f2473). The arrival stays W - 1 as before. ==== MUTATION [1] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [2] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [3] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:2998, fieldBgWindowRows: the iris window's rows now come from fieldCh5Rows (HDMA channel 5's table walk, `E4 <buf> F0 <buf+200> 00`, row y = entry y) instead of `base + 2*y`; the mutation shifts the iris rows only (not the colour window, which shares fieldCh5Rows) so row y reads entry y+1). ==== MUTATION(S) [0, 3] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [5] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
           "file": "src/field_state.c",
@@ -43236,8 +43236,8 @@
         },
         {
           "file": "src/ct_vm.c",
-          "find": "    if (op != 0xB2 && gRomImg && gRomImgLen >= 0x10000",
-          "replace": "    if (0 && op != 0xB2 && gRomImg && gRomImgLen >= 0x10000   /* MUT */",
+          "find": "    if (gRomImg && gRomImgLen >= 0x10000",
+          "replace": "    if (0 && gRomImg && gRomImgLen >= 0x10000   /* MUT */",
           "why": "the parked lead's C0/9E84 does not run under the locked pad: after the fall Crono keeps cycling the fall animeset (36) instead of standing (the cartridge: $1684 24 -> 00 at c1113 by C0:A21F)"
         },
         {
@@ -47062,13 +47062,13 @@
         },
         {
           "file": "src/ct_vm.c",
-          "find": "  if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD3 || op == 0xD4 || op == 0xD6 || op == 0xD7 ||",
-          "replace": "  if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD4 || op == 0xD6 || op == 0xD7 ||   /* MUT: D3 not routed */",
+          "find": "  if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD3 || op == 0xD4 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||",
+          "replace": "  if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD4 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||",
           "why": "op D3 is C2/8C79 whole: it marks the joiner's reserve entry (`| 80`, C2/8CF7) before placing her -- without it the exchange screen lists Marle twice"
         }
       ],
       "note_pass": "Lavos rising to the party's new leader plays as the cartridge's: the eleven locations in order, storyline CD, the party Lucca / Frog / Marle with Marle's reserve entry marked, and the Last Village box's timed pause and self-close",
-      "notes": "Roadmap G1a (2026-10-14), from the user's own capture before the Mammon Machine scene (saves/field_re/pre_scene_19f, spliced from snes9x). The port stopped black on overworld 1F4 (op 03 / class $1CF5), had no world-to-world exit (1F4 -> 1F5), kept Crono standing in the Last Village (E3 in the fn0 pass; the lead's words read back before C0/8A6D), waited for A on boxes the cartridge closes itself (the dialogue's code 03: one argument byte, C0/21A8 / 2096), and listed Marle twice on the exchange screen (op D3). tools/ocean_aftermath_cmp.py. ==== MUTATION [2] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION FILE MOVED 2026-12-15 (D8, ct_vm.c's split): src/ct_vm.c -> src/ct_vm_frame.c; the same edit."
+      "notes": "Roadmap G1a (2026-10-14), from the user's own capture before the Mammon Machine scene (saves/field_re/pre_scene_19f, spliced from snes9x). The port stopped black on overworld 1F4 (op 03 / class $1CF5), had no world-to-world exit (1F4 -> 1F5), kept Crono standing in the Last Village (E3 in the fn0 pass; the lead's words read back before C0/8A6D), waited for A on boxes the cartridge closes itself (the dialogue's code 03: one argument byte, C0/21A8 / 2096), and listed Marle twice on the exchange screen (op D3). tools/ocean_aftermath_cmp.py. ==== MUTATION [2] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION FILE MOVED 2026-12-15 (D8, ct_vm.c's split): src/ct_vm.c -> src/ct_vm_frame.c; the same edit. ==== MUTATION(S) [2] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code."
     },
     {
       "name": "ow-ferry-clears-its-direction-after-the-crossing",
@@ -53857,7 +53857,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a fallen victim without a death counter runs its whole death routine before the counter loop evaluates (C1/863D's C1/B762)",
-      "notes": "C1/B762, THE DEATH SCAN BEFORE THE COUNTERS (2026-11-21). C1/863D `JSR C1/B762`, just before the counter test C1/8640: every victim of the action ($B3AC, the $AD8E copy) that is a fallen enemy (`$AEFF,X` = FF), not yet scanned (`$AE82,X`), without `$AF12,X` bit 7 and whose block 2 does not open with condition 20, is marked dying (`$AEB0,X` = `$AE82,X` = `$AEB2` = 1, `STZ $AE62,X`), and with any marked (no demo) C1/B7D5 runs the death scan CF/FE20 there: each corpse's whole CD/0043 -- the `$CCEA` wait, the 95, the dissolve -- holds the main thread; only then C1/8640's counter loop (its decode on the routine's last frame), C1/881C, C1/8C09 and the head, on one frame. MEASURED on the rule's cartridge, route leg 116: the last fight's kill at f120987, CF/FE20 and CD/0043 on f120988, the 95 on f121011, C1/8671 / 8780 / 881C / 8C09 / 8120 all on f121051 (`$26` D0 -> D2, `$B264` 00 -> 02); the fight of f115617 the same (counter loop f115681). The port evaluated the counters on the kill's frame and ran the routine after them: a counter fired before the 95, which never came. Now battleEarlyDeathB762 (after battleApplySlotsEC7F) marks the corpses and holds the armed counters until their routines end, dropping the scanned corpses' own; the loop then runs on that frame. Leg 116 is the cartridge's on its clock through its last fight. Two mutations.",
+      "notes": "C1/B762, THE DEATH SCAN BEFORE THE COUNTERS (2026-11-21). C1/863D `JSR C1/B762`, just before the counter test C1/8640: every victim of the action ($B3AC, the $AD8E copy) that is a fallen enemy (`$AEFF,X` = FF), not yet scanned (`$AE82,X`), without `$AF12,X` bit 7 and whose block 2 does not open with condition 20, is marked dying (`$AEB0,X` = `$AE82,X` = `$AEB2` = 1, `STZ $AE62,X`), and with any marked (no demo) C1/B7D5 runs the death scan CF/FE20 there: each corpse's whole CD/0043 -- the `$CCEA` wait, the 95, the dissolve -- holds the main thread; only then C1/8640's counter loop (its decode on the routine's last frame), C1/881C, C1/8C09 and the head, on one frame. MEASURED on the rule's cartridge, route leg 116: the last fight's kill at f120987, CF/FE20 and CD/0043 on f120988, the 95 on f121011, C1/8671 / 8780 / 881C / 8C09 / 8120 all on f121051 (`$26` D0 -> D2, `$B264` 00 -> 02); the fight of f115617 the same (counter loop f115681). The port evaluated the counters on the kill's frame and ran the routine after them: a counter fired before the 95, which never came. Now battleEarlyDeathB762 (after battleApplySlotsEC7F) marks the corpses and holds the armed counters until their routines end, dropping the scanned corpses' own; the loop then runs on that frame. Leg 116 is the cartridge's on its clock through its last fight. Two mutations. ==== MUTATION(S) [1] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
           "file": "src/battle.c",
@@ -53866,9 +53866,9 @@
           "why": "no early scan: the counters are evaluated on the kill's frame, before the death routine"
         },
         {
-          "file": "src/battle.c",
-          "find": "        battleReactiveCounterTick(h, 1);\n      }",
-          "replace": "      }  /* MUT */",
+          "file": "src/battle_formula.c",
+          "find": "        battleReactiveCounterTick(h, 1);",
+          "replace": "        (void)0;   /* MUT */",
           "why": "the counter loop a frame after the routine's end"
         }
       ]
@@ -54052,7 +54052,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the X menu's Tech screen from the route's leg 130: the list's stars and the target overlay's kneeling member are the cartridge's pictures",
-      "notes": "THE TECH SCREEN'S LIST AND TARGET OVERLAY (2026-11-26, found by the picture audit of the ending's legs on the cartridge's clock; disasm/notes/menu2_tech_screen.md, the addendum). Two branch legs of route leg 130 (the End of Time, Marle / Magus / Ayla, Ayla at 50/716): 130b opens Marle's Tech list -- C2/BDD9 blits a name record's eleven cells as they stand, so a magic tech's leading 2F star is drawn and its name starts a cell to the right (the port stripped it: 1228 px); 130c picks Cure and stops on the target overlay -- C2/BEDC's BF11-BF22 asks the kneeling pose 12 of a member whose HP is under the HP scale of the ROW's index ($0D38,X with X = the panel), and C2/F5A7 (the Tech screen's build C2/B8EF) has loaded each character's weapon colours into OBJ colours 13-15 (424 px before). 117b is the same overlay from leg 117 with Marle herself at 50/520: her kneeling pose draws the crossbow in the weapon colours, over Ayla's sprite in the panel below (C2/F657's OAM order: the lowest character id on top); 446 px before. 130d scrolls the Item list, closes the menu and opens it again: the ribbon's Item hover draws the list at its kept scroll $0416 (C2/9A4D zeroes it only on a ribbon move without the cursor memory $0D88); 3922 px before. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_tech.c; the same edit. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
+      "notes": "THE TECH SCREEN'S LIST AND TARGET OVERLAY (2026-11-26, found by the picture audit of the ending's legs on the cartridge's clock; disasm/notes/menu2_tech_screen.md, the addendum). Two branch legs of route leg 130 (the End of Time, Marle / Magus / Ayla, Ayla at 50/716): 130b opens Marle's Tech list -- C2/BDD9 blits a name record's eleven cells as they stand, so a magic tech's leading 2F star is drawn and its name starts a cell to the right (the port stripped it: 1228 px); 130c picks Cure and stops on the target overlay -- C2/BEDC's BF11-BF22 asks the kneeling pose 12 of a member whose HP is under the HP scale of the ROW's index ($0D38,X with X = the panel), and C2/F5A7 (the Tech screen's build C2/B8EF) has loaded each character's weapon colours into OBJ colours 13-15 (424 px before). 117b is the same overlay from leg 117 with Marle herself at 50/520: her kneeling pose draws the crossbow in the weapon colours, over Ayla's sprite in the panel below (C2/F657's OAM order: the lowest character id on top); 446 px before. 130d scrolls the Item list, closes the menu and opens it again: the ribbon's Item hover draws the list at its kept scroll $0416 (C2/9A4D zeroes it only on a ribbon move without the cursor memory $0D88); 3922 px before. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_tech.c; the same edit. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2, 3] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
           "file": "src/menu_tech.c",
@@ -54067,15 +54067,15 @@
           "why": "Ayla stands in the target overlay: 130c's picture differs"
         },
         {
-          "file": "src/field.c",
-          "find": "        else if (menuScreen == 2 || menuScreen == 3 || menuScreen == 5) CtMenuWeaponPal(&mh, 1);   // C2/AE0A, B8EF, CA21 / CB0A",
-          "replace": "        /* MUT: the weapon colours stay black */",
+          "file": "src/field_menu.c",
+          "find": "  else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5 || fm->menuScreen == 7) CtMenuWeaponPal(&mh, 1);   // C2/AE0A, B8EF, CA21 / CB0A",
+          "replace": "  /* MUT: the weapon colours stay black */   // C2/AE0A, B8EF, CA21 / CB0A",
           "why": "Marle's crossbow is black: 117b's picture differs"
         },
         {
           "file": "src/menu.c",
-          "find": "    case 1: CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[0x0416] <= 232) ? h->mem[0x0416] : 0, -1, 0, 0, 1, 1, 0, 0, 0); break;",
-          "replace": "    case 1: CtMenuRenderItem(h, fb, -1, 0, -1, 0, 0, 1, 1, 0, 0, 0); break;   /* MUT: the hover from the list's top */",
+          "find": "            CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[0x0416] <= 232) ? h->mem[0x0416] : 0, -1, 0, 0, 1, 1, 0, 0, 0);",
+          "replace": "            CtMenuRenderItem(h, fb, -1, 0 /* MUT: the hover from the list's top */, -1, 0, 0, 1, 1, 0, 0, 0);",
           "why": "the reopened menu's Item hover shows the list from its first row: 130d's picture differs"
         }
       ]
@@ -54685,12 +54685,12 @@
         "legwindow: tile-animation-across-a-load leg 95 f1740+70: 23 steps compared, 0 differing"
       ],
       "timeout_s": 900,
-      "notes": "NO TILE STEP ON A LOAD'S FRAMES (disasm/notes/field_bg_anim.md, 'The IRQ across a fight and a load'). Leg 95's door out of loc 1BF (the fade from f1751, the commit at f1766, the new room's ramp from f1791): the run counter `$051D` step by step, 23 steps, none apart -- 3A from f1765 to f1791, 3B on f1792. A location load runs with the NMI and the IRQ off (C0/00F4, reached in the commit's own iteration: C0/0C9A `LDX #06FF / TXS / BRL C0/0000`), and the line-211 IRQ is the NMI's to arm (C0/EA70), so none fires on the commit's frame, on the load's, or on the first frame after it. Before: the port's IRQ model ran on every field frame -- a step on the commit's frame and one on the frame before the ramp, the new room's tiles two runs ahead of the cartridge's (the same at leg 130's two loads and leg 78's second). ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
+      "notes": "NO TILE STEP ON A LOAD'S FRAMES (disasm/notes/field_bg_anim.md, 'The IRQ across a fight and a load'). Leg 95's door out of loc 1BF (the fade from f1751, the commit at f1766, the new room's ramp from f1791): the run counter `$051D` step by step, 23 steps, none apart -- 3A from f1765 to f1791, 3B on f1792. A location load runs with the NMI and the IRQ off (C0/00F4, reached in the commit's own iteration: C0/0C9A `LDX #06FF / TXS / BRL C0/0000`), and the line-211 IRQ is the NMI's to arm (C0/EA70), so none fires on the commit's frame, on the load's, or on the first frame after it. Before: the port's IRQ model ran on every field frame -- a step on the commit's frame and one on the frame before the ramp, the new room's tiles two runs ahead of the cartridge's (the same at leg 130's two loads and leg 78's second). ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
-          "file": "src/field.c",
-          "find": "      if (!dbg.noAnim && !irqLoad && !fieldIrqLoadWas)",
-          "replace": "      if (!dbg.noAnim && !irqLoad)   /* MUT: the first frame after the load has an IRQ */",
+          "file": "src/field_nmi.c",
+          "find": "  if (!dbg.noAnim && !irqLoad && !fm->fieldIrqLoadWas && !irqStage)",
+          "replace": "  if (!dbg.noAnim && !irqLoad && !irqStage)   /* MUT: the first frame after the load has an IRQ */",
           "why": "C0/EA70 arms the line-211 IRQ in every field NMI; the first frame after a load has had none (leg 130 f1147: `$0153` bit 0 set and no step; B2 on f1149)"
         },
         {
@@ -55057,7 +55057,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "Magus's castle, loc 1BF: the Vamps and Marle's head are seen through the mist in the fight, as on the cartridge",
-      "notes": "A FIGHT'S SPRITES ARE THE ROOM'S OBJ LAYER, UNDER THE ROOM'S SCREENS (disasm/notes/field_bg3_wave_and_obj_under_bg.md sec. 8). Magus's castle, loc 1BF, the Vamps' fight of playthrough leg 95 (the port boots it from the cartridge's state in the field, f600): TM 1D (BG1 BG3 OBJ), TS 19 (BG1 OBJ), the sub screen half-added, BGMODE 09 -- the mist is BG3's priority tiles, above every sprite on the main screen, and a sprite under one is its SUB pixel: seen through the mist. The field's sprites were drawn so (drawSprite, g_objSubMask); the fight's combatants were plotted over the mist -- the lone Vamp whole and bright, Marle's hair orange: 408 px of this frame, the same at every lag. plot() gives a battle sprite's pixel the same rule with its own OBJ priority (the combatant's $99B5, the shadow's and the bracket's attribute bits 4-5). ==== RE-PINNED 2026-11-13 (the lag only, 0 px still): the fight's pictures lead the cartridge's by two to three frames, and with the tile animation's run counter exact through the transfer (it was one run short) the room's torches lead with them -- this frame matches at port -4..-1 now, at -2..+1 before. ==== RE-PINNED 2026-11-13: A FIGHT'S SPRITES, STRIP AND TILES ARE DRAWN AS THE NMI UPLOADED THEM (disasm/notes/battle_picture_lags.md). The cartridge shows what the NMI uploads -- the OAM mirror the frame service's compose built, the strip's image, the line-211 tile DMA -- a frame after what HDMA reads from the frame's own shadows; the port drew both from one instant. Measured on the forest and GATO recipes frame by frame at ONE lag (tools/battle_picture_seq_cmp.py, s19 tallies in the dossier): forest f172-f1140 688 -> 865 of 969 whole frames identical, GATO idle f600-f840 104 -> 241 of 241. This check: the same 0 px, one port frame later (port +0 in this harness, whose port keys are the leg's pad a frame late).",
+      "notes": "A FIGHT'S SPRITES ARE THE ROOM'S OBJ LAYER, UNDER THE ROOM'S SCREENS (disasm/notes/field_bg3_wave_and_obj_under_bg.md sec. 8). Magus's castle, loc 1BF, the Vamps' fight of playthrough leg 95 (the port boots it from the cartridge's state in the field, f600): TM 1D (BG1 BG3 OBJ), TS 19 (BG1 OBJ), the sub screen half-added, BGMODE 09 -- the mist is BG3's priority tiles, above every sprite on the main screen, and a sprite under one is its SUB pixel: seen through the mist. The field's sprites were drawn so (drawSprite, g_objSubMask); the fight's combatants were plotted over the mist -- the lone Vamp whole and bright, Marle's hair orange: 408 px of this frame, the same at every lag. plot() gives a battle sprite's pixel the same rule with its own OBJ priority (the combatant's $99B5, the shadow's and the bracket's attribute bits 4-5). ==== RE-PINNED 2026-11-13 (the lag only, 0 px still): the fight's pictures lead the cartridge's by two to three frames, and with the tile animation's run counter exact through the transfer (it was one run short) the room's torches lead with them -- this frame matches at port -4..-1 now, at -2..+1 before. ==== RE-PINNED 2026-11-13: A FIGHT'S SPRITES, STRIP AND TILES ARE DRAWN AS THE NMI UPLOADED THEM (disasm/notes/battle_picture_lags.md). The cartridge shows what the NMI uploads -- the OAM mirror the frame service's compose built, the strip's image, the line-211 tile DMA -- a frame after what HDMA reads from the frame's own shadows; the port drew both from one instant. Measured on the forest and GATO recipes frame by frame at ONE lag (tools/battle_picture_seq_cmp.py, s19 tallies in the dossier): forest f172-f1140 688 -> 865 of 969 whole frames identical, GATO idle f600-f840 104 -> 241 of 241. This check: the same 0 px, one port frame later (port +0 in this harness, whose port keys are the leg's pad a frame late). ==== MUTATION(S) [1] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
           "file": "src/field.c",
@@ -55066,9 +55066,9 @@
           "why": "Where the main screen's BG pixel beats the sprite and has the colour math, the sprite is that pixel's sub pixel (ppu_handlePixel: main +/- sub, halved): plotted plain, the combatants stand in front of the mist"
         },
         {
-          "file": "src/field.c",
-          "find": "                  ? (((g_bDrawOnly < 11 ? mem[0x99B5 + g_bDrawOnly] : mem[0xA5E3]) >> 4) & 3) : -1;",
-          "replace": "                  ? 4 : -1;   /* MUT: every combatant above BG3's priority tiles */",
+          "file": "src/battle_draw.c",
+          "find": "  return ((cmb < 11 ? mem[0x99B5 + cmb] : mem[0xA5E3]) >> 4) & 3;",
+          "replace": "  (void)mem; return 4;   /* MUT: every combatant above BG3's priority tiles */",
           "why": "CF/EB1E gives the cells the OBJ priority of $99B5 + cmb (CC/E3F9's $A5E3, 2 or 3): under BG3's priority-1 pixels (level 4) in BGMODE 09. A priority no BG pixel beats is never mixed"
         },
         {
@@ -55409,12 +55409,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "Masa & Mune's tornado begins on the cartridge's picture: the cells' priority is in the mirror a frame after its row",
-      "notes": "A FIGHT'S SPRITE OF OBJ PRIORITY 0 / 1 IS THE SUB PIXEL OF ANY BG PIXEL THAT BEATS IT (field.c, the sub-pixel mask; battle.c battleOamPrioBefore; disasm/notes/battle_picture_lags.md sec. 10). Mode 1's order is BG3.1 > OBJ3 > BG1.1 > BG2.1 > OBJ2 > BG1.0 > BG2.0 > OBJ1 > BG3.0 > OBJ0: a priority-0 cell loses to BG1 and BG2 at either priority, and with OBJ on both screens and the sub screen added to the BGs it is seen through them, added. Measured on the rule's cartridge, playthrough leg 67 (Masa & Mune's tornado): the arena's lines are TM 13, TS 10, CGWSEL 02, CGADSUB 07 (`--hdma` from the state of f32399; the shadow blocks `$BE8D` 13 10 17 17 and `$BE95` 02 07 on both sides, unchanged through f32300-f32390); `$99BB`, the enemy's cell priority, is 00 on row f32379 on both sides, written by a background program's op 0F (CD:2B63, CD/2B5C `LDX $CD00 / STZ $99B5,X`); OAM 16-27 are attribute 38 on f32380 and 08 on f32400; the pictures f32380 and f32381 still show the enemy opaque and f32382 on show it added to the cave -- row + 3, a pose's distance. The port's mask held only the BG priority-1 pixels (the field's sprites settle the rest with a stencil), so the enemy stayed opaque on top: 1474-2066 px on each picture of f32382-f32420. THIS check is the switch's timing. The cells' priority is written after the compose in the cartridge's frame by both of its writers (the program runner CD/1609 comes later in the same service; the anim-script's D9 / DA are the main loop's), so the OAM mirror of a frame holds the priority the frame before left; the port's compose comes after its runner and took the new byte at once -- the form began a picture early (f32381: 2044 px, the one picture left when the mask was right). The page's copy for the mirror keeps the bytes the tick began with. f32381 is the last picture before the form. The leg is played from its start. Re-pin only against the cartridge.",
+      "notes": "A FIGHT'S SPRITE OF OBJ PRIORITY 0 / 1 IS THE SUB PIXEL OF ANY BG PIXEL THAT BEATS IT (field.c, the sub-pixel mask; battle.c battleOamPrioBefore; disasm/notes/battle_picture_lags.md sec. 10). Mode 1's order is BG3.1 > OBJ3 > BG1.1 > BG2.1 > OBJ2 > BG1.0 > BG2.0 > OBJ1 > BG3.0 > OBJ0: a priority-0 cell loses to BG1 and BG2 at either priority, and with OBJ on both screens and the sub screen added to the BGs it is seen through them, added. Measured on the rule's cartridge, playthrough leg 67 (Masa & Mune's tornado): the arena's lines are TM 13, TS 10, CGWSEL 02, CGADSUB 07 (`--hdma` from the state of f32399; the shadow blocks `$BE8D` 13 10 17 17 and `$BE95` 02 07 on both sides, unchanged through f32300-f32390); `$99BB`, the enemy's cell priority, is 00 on row f32379 on both sides, written by a background program's op 0F (CD:2B63, CD/2B5C `LDX $CD00 / STZ $99B5,X`); OAM 16-27 are attribute 38 on f32380 and 08 on f32400; the pictures f32380 and f32381 still show the enemy opaque and f32382 on show it added to the cave -- row + 3, a pose's distance. The port's mask held only the BG priority-1 pixels (the field's sprites settle the rest with a stencil), so the enemy stayed opaque on top: 1474-2066 px on each picture of f32382-f32420. THIS check is the switch's timing. The cells' priority is written after the compose in the cartridge's frame by both of its writers (the program runner CD/1609 comes later in the same service; the anim-script's D9 / DA are the main loop's), so the OAM mirror of a frame holds the priority the frame before left; the port's compose comes after its runner and took the new byte at once -- the form began a picture early (f32381: 2044 px, the one picture left when the mask was right). The page's copy for the mirror keeps the bytes the tick began with. f32381 is the last picture before the form. The leg is played from its start. Re-pin only against the cartridge. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "  if (gOamPrioOwner == h && gOamPrioF == h->frames) memcpy(gOamCmpMem + 0x99B5, gOamPrio, sizeof gOamPrio);\n",
-          "replace": "  /* MUT: the mirror takes the cells' priority of this tick */\n",
+          "find": "    memcpy(gOamCmpMem + 0x99B5, gOamPrio, sizeof gOamPrio);",
+          "replace": "    /* MUT: the mirror takes the cells' priority of this tick */",
           "why": "CF/E8AF composes before CD/1609 runs in the same service: `$99BB` 00 on row f32379 is on the cartridge's picture f32382, not f32381"
         }
       ]
@@ -55789,12 +55789,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the exchange after the naming's resume fades in from the lit field and plays the cursor member's walk from P, as on the cartridge",
-      "notes": "THE MENU RESUME'S BRIGHTNESS IS THE SCENE'S, AND THE EXCHANGE'S BUILD PLAYS ITS POSE ON P (field.c fieldResume and the shell's P; disasm/notes/menu2_form_screen.md, the 2026-11-15 section). C0/2829 `INC $19` lights the field 01 .. 0F over the resume; the next menu's entry fade (C0/0CCE `LDA $19 / BEQ / DEC`) starts from that byte. MEASURED on the rule's cartridge, playthrough leg 130: Magus's naming closes, its resume lights the field f11288-f11302, the `C8 00` exchange fades 0E .. 00 over f11307-f11321 and switches on f11322. The port's scene brightness had stayed at the naming's 0: the exchange opened at once, fifteen frames early (its BG3 wave fifteen frames ahead, 7000 px a picture). On P the build's C2/CB74 -> C2/C805 -> C2/C973 request is played by C2/F643's task in the same scan (Marle's block `$1851` 01 01, count 06 on f11363; steps on f11370 + 7k); the port played it from P + 1, one picture in seven off (233-297 px; f11407 is a step's picture, on a frame whose wave pins the offset). The case plays the leg from its start. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
+      "notes": "THE MENU RESUME'S BRIGHTNESS IS THE SCENE'S, AND THE EXCHANGE'S BUILD PLAYS ITS POSE ON P (field.c fieldResume and the shell's P; disasm/notes/menu2_form_screen.md, the 2026-11-15 section). C0/2829 `INC $19` lights the field 01 .. 0F over the resume; the next menu's entry fade (C0/0CCE `LDA $19 / BEQ / DEC`) starts from that byte. MEASURED on the rule's cartridge, playthrough leg 130: Magus's naming closes, its resume lights the field f11288-f11302, the `C8 00` exchange fades 0E .. 00 over f11307-f11321 and switches on f11322. The port's scene brightness had stayed at the naming's 0: the exchange opened at once, fifteen frames early (its BG3 wave fifteen frames ahead, 7000 px a picture). On P the build's C2/CB74 -> C2/C805 -> C2/C973 request is played by C2/F643's task in the same scan (Marle's block `$1851` 01 01, count 06 on f11363; steps on f11370 + 7k); the port played it from P + 1, one picture in seven off (233-297 px; f11407 is a step's picture, on a frame whose wave pins the offset). The case plays the leg from its start. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "      CtSceneSyncBright(f.vm);                               // (C0/2829's byte is the scene's brightness)",
-          "replace": "      /* MUT: the resume's byte is not the scene's brightness */",
+          "find": "      CtSceneSyncBright(fm->f.vm);                               // (C0/2829's byte is the scene's brightness)",
+          "replace": "      /* MUT: the resume's byte is not the scene's brightness */                               // (C0/2829's byte is the scene's brightness)",
           "why": "C0/2829's INC $19 is the brightness the next menu's entry fade (C0/0CCE) starts from"
         },
         {
@@ -56209,12 +56209,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "an enemy's afterimage is drawn: four copies of its cells at the recorded points, as on the cartridge",
-      "notes": "THE AFTERIMAGE IS ANY COMBATANT'S: `A4 rr dd` (C1/691B) arms it on the track's combatant, CF/ED18 records the points and CF/E92C (from the compose) puts the combatant's current cells down four more times at them, in OAM after the body. The port drew it for the PCs only (battleStanceRender). Playthrough leg 91 (loc 0A9's fight from f42586), the enemy's action `$9877` 7B: cmb 3 jumps with record period 3 and draw period 2, and on f69901 OAM 24-55 are four copies of its cells 40-4E at (128,13) (122,25) (116,38) (110,53) behind the body at (130,10); the port drew no copies (1005 px on f69900, up to 1457 px a picture f69882-f69960). field.c battleEnemyTrail. Played from the leg's start (a seed inside the fight's leg runs another fight), graded on f69900. The frames where a record and a draw land together (every sixth here; a record behind, up to 585 px) are exact since 2026-12-01: the draw reads the points after its frame's record (battleTrailRecord; attract-087-ice-sword-afterimage-vs-oracle). RE-PIN only with the cartridge's picture in hand.",
+      "notes": "THE AFTERIMAGE IS ANY COMBATANT'S: `A4 rr dd` (C1/691B) arms it on the track's combatant, CF/ED18 records the points and CF/E92C (from the compose) puts the combatant's current cells down four more times at them, in OAM after the body. The port drew it for the PCs only (battleStanceRender). Playthrough leg 91 (loc 0A9's fight from f42586), the enemy's action `$9877` 7B: cmb 3 jumps with record period 3 and draw period 2, and on f69901 OAM 24-55 are four copies of its cells 40-4E at (128,13) (122,25) (116,38) (110,53) behind the body at (130,10); the port drew no copies (1005 px on f69900, up to 1457 px a picture f69882-f69960). field.c battleEnemyTrail. Played from the leg's start (a seed inside the fight's leg runs another fight), graded on f69900. The frames where a record and a draw land together (every sixth here; a record behind, up to 585 px) are exact since 2026-12-01: the draw reads the points after its frame's record (battleTrailRecord; attract-087-ice-sword-afterimage-vs-oracle). RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
-          "file": "src/field.c",
-          "find": "  if (!h || !h->trailShown[c]) return;",
-          "replace": "  return; /* MUT: no enemy afterimage */",
+          "file": "src/battle_draw.c",
+          "find": "  if (!h || !h->trailShown[c] || g_bTrailMode == 2) return;",
+          "replace": "  return;   /* MUT: no enemy afterimage */",
           "why": "the copies are the enemy's own cells at the recorded points"
         }
       ]
@@ -56413,12 +56413,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a script's hop (ops C4 / C5) is on the picture a frame after a service's hop would be, as on the cartridge",
-      "notes": "THE OFFSET `$A4AF` A SCRIPT'S OP C4 / C5 STEPS (C1/6F9A: `LDA $A4AF,X / CMP $80 / BEQ / CLC / ADC $81 / STA $A4AF,X`, C1/6FC9, and the target list's twin C1/6FE1) IS THE MAIN LOOP'S: the frame's compose (CF/E83A, in the service) has run before it, so the mirror takes the step a frame later -- row r on picture r + 3, like a pose -- where a slide's hop (CF/F158-F18B, the service's) is on r + 2. Playthrough leg 29 (the enemy's action `$9877` 36, its hop in place): `$A4B2` F0 E8 E4 E2 E1 E2 E4 E8 F0 00 by C1:6FCC on rows f3732-f3751, the same rows in the port; the port's mirror took each step on its own frame, a picture early (294-676 px on ten pictures a hop, three hops in the fight). battle.c battleOamHopBefore / battleOamPosesKeep. Graded at the fight's own lag (`lag=-1`) on f3734, the first step's row + 2: the enemy still on the ground. RE-PIN only with the cartridge's picture in hand.",
+      "notes": "THE OFFSET `$A4AF` A SCRIPT'S OP C4 / C5 STEPS (C1/6F9A: `LDA $A4AF,X / CMP $80 / BEQ / CLC / ADC $81 / STA $A4AF,X`, C1/6FC9, and the target list's twin C1/6FE1) IS THE MAIN LOOP'S: the frame's compose (CF/E83A, in the service) has run before it, so the mirror takes the step a frame later -- row r on picture r + 3, like a pose -- where a slide's hop (CF/F158-F18B, the service's) is on r + 2. Playthrough leg 29 (the enemy's action `$9877` 36, its hop in place): `$A4B2` F0 E8 E4 E2 E1 E2 E4 E8 F0 00 by C1:6FCC on rows f3732-f3751, the same rows in the port; the port's mirror took each step on its own frame, a picture early (294-676 px on ten pictures a hop, three hops in the fight). battle.c battleOamHopBefore / battleOamPosesKeep. Graded at the fight's own lag (`lag=-1`) on f3734, the first step's row + 2: the enemy still on the ground. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "    if (gOamHopScript & (1 << c)) { gOamCmpHost.ascHopY[c] = gOamPreHop[c]; gOamCmpMem[0xA4AF + c] = (uint8_t)gOamPreHop[c]; }   // (THE SCRIPT'S HOP)",
-          "replace": "    (void)0; /* MUT: the script's hop on its own frame */",
+          "find": "    if (gOamHopScript & (1 << c)) { gOamCmpHost.ascHopY[c] = gOamPreHop[c]; gOamCmpMem[0xA4AF + c] = (uint8_t)gOamPreHop[c];   // (THE SCRIPT'S HOP)",
+          "replace": "    if (0) {   /* MUT: the script's hop on its own frame */ gOamCmpHost.ascHopY[c] = gOamPreHop[c]; gOamCmpMem[0xA4AF + c] = (uint8_t)gOamPreHop[c];   // (THE SCRIPT'S HOP)",
           "why": "the op's store comes after the frame's compose"
         }
       ]
@@ -59109,12 +59109,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the Item overlay's C2/AFED asks a low-HP member's sprite for the weak pose 12 and no frame resets it (OPEN: 18 px of the bow)",
-      "notes": "THE ITEM OVERLAY ASKS THE WEAK POSE (2026-11-18). C2/AFED's panel loop, B02B-B032: `LDA $0D5D / BEQ / LDA #12 / STA $1811,Y` -- C2/A1EF set $0D5D when the HP bar's scale $0D38[char] (max / 10) >= the current HP. Leg 93 (a Mid Tonic on Marle at 1/242): `$1851` = 12 at f27720 (C2:B035), the kneeling pair, 00 at f27909 after the use (C2/B34F's rebuild). The port never requested it, and its menu loop reset every request to 00 each frame off the Form, the exchange and the shop screens -- bank C2 writes $1811 only in builds (B032, BF22, C968 / C9A9 / C6FB, D610 / DDF0 / DDFD, FF3E). Now the overlay's two builds request the pose and the per-frame reset spares the overlay (menuItemTgt >= 0); the Tech screen's C2/BEDC (BF22, whose X is the panel's) is not modelled yet. 396 -> 18 px. OPEN, pinned as it stands: the 18 px are her bow, drawn dark on the cartridge (the window's colour math over the sprite) and bright in the port. Found by the picture-audit triage workflow. One mutation.",
+      "notes": "THE ITEM OVERLAY ASKS THE WEAK POSE (2026-11-18). C2/AFED's panel loop, B02B-B032: `LDA $0D5D / BEQ / LDA #12 / STA $1811,Y` -- C2/A1EF set $0D5D when the HP bar's scale $0D38[char] (max / 10) >= the current HP. Leg 93 (a Mid Tonic on Marle at 1/242): `$1851` = 12 at f27720 (C2:B035), the kneeling pair, 00 at f27909 after the use (C2/B34F's rebuild). The port never requested it, and its menu loop reset every request to 00 each frame off the Form, the exchange and the shop screens -- bank C2 writes $1811 only in builds (B032, BF22, C968 / C9A9 / C6FB, D610 / DDF0 / DDFD, FF3E). Now the overlay's two builds request the pose and the per-frame reset spares the overlay (menuItemTgt >= 0); the Tech screen's C2/BEDC (BF22, whose X is the panel's) is not modelled yet. 396 -> 18 px. OPEN, pinned as it stands: the 18 px are her bow, drawn dark on the cartridge (the window's colour math over the sprite) and bright in the port. Found by the picture-audit triage workflow. One mutation. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
-          "file": "src/field.c",
-          "find": "              menuItemPanelPoses(s7);                         // C2/B02B-B032: each member's pose request",
-          "replace": "              /* MUT */",
+          "file": "src/field_menu.c",
+          "find": "    menuItemPanelPoses(fm->s7);                         // C2/B02B-B032: each member's pose request",
+          "replace": "    /* MUT */",
           "why": "no pose request: Marle stands at 1 HP"
         }
       ]
@@ -59703,12 +59703,12 @@
         "saves/battle_re/forest_holdleft_pre.state"
       ],
       "note_pass": "a fled fight, 301 pictures in a row: the sprites and the strip are a frame older than the mosaic and the bands, as the cartridge's NMI uploads them -- every picture but one is the cartridge's at one lag",
-      "notes": "A FIGHT'S PICTURE HAS TWO LATENCIES (disasm/notes/battle_picture_lags.md). The battle NMI's CD/08B4 `JSL C1/0009` = `JML CF/E300` DMAs the OAM mirror $00:0700 x $220 (CF/E300-E330) and the strip's posted image (CF/E334-E3C0) at the head of every frame -- the mirror as the frame service's compose filled it (CF/E778 `JSR CF/E83A`, after the stepper CF/EFAF and the action's engines, before the frame's main-loop iteration) -- while the registers HDMA feeds from the shadows the service writes on line 64 (the mosaic `$BE9A`, the bands' contents, the effect layer's) are read in the frame itself. Measured on the rule's cartridge, the forest recipe's twin: a walker's foot of row r is in picture r + 2, a pose the main loop sets in r + 3, the OBJ fade page's step in r + 2, the mosaic in r + 1 below the cut. The port drew the combatants, their fade and the strip from the frame's own state, a frame (a pose: two) AHEAD of what it latched or read by the line: 51 of these 301 pictures fitted another lag or none -- every frame a Hetake stepped under the 'Ran away' box, and from f1000 every other frame (the OBJ palettes' step against the mosaic). battle.c copies the fight's state where the ROM composes (battleOamCompose), hands it over at the next NMI head with the frame's feet (battleOamUpload), and field.c draws the combatants from it (CtBattleOamShown) and the strip's image from the frame before (g_bStripShown). This check compares EVERY whole picture of f840-f1140 at ONE lag: re-pin only with every frame it loses explained against the cartridge. (CD/088D's gates on the upload -- `$CE0F`, `$CD02` -- are the strip upload's own, battle_hud_upload_pipeline.md; no frame of this span has either set.) ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
+      "notes": "A FIGHT'S PICTURE HAS TWO LATENCIES (disasm/notes/battle_picture_lags.md). The battle NMI's CD/08B4 `JSL C1/0009` = `JML CF/E300` DMAs the OAM mirror $00:0700 x $220 (CF/E300-E330) and the strip's posted image (CF/E334-E3C0) at the head of every frame -- the mirror as the frame service's compose filled it (CF/E778 `JSR CF/E83A`, after the stepper CF/EFAF and the action's engines, before the frame's main-loop iteration) -- while the registers HDMA feeds from the shadows the service writes on line 64 (the mosaic `$BE9A`, the bands' contents, the effect layer's) are read in the frame itself. Measured on the rule's cartridge, the forest recipe's twin: a walker's foot of row r is in picture r + 2, a pose the main loop sets in r + 3, the OBJ fade page's step in r + 2, the mosaic in r + 1 below the cut. The port drew the combatants, their fade and the strip from the frame's own state, a frame (a pose: two) AHEAD of what it latched or read by the line: 51 of these 301 pictures fitted another lag or none -- every frame a Hetake stepped under the 'Ran away' box, and from f1000 every other frame (the OBJ palettes' step against the mosaic). battle.c copies the fight's state where the ROM composes (battleOamCompose), hands it over at the next NMI head with the frame's feet (battleOamUpload), and field.c draws the combatants from it (CtBattleOamShown) and the strip's image from the frame before (g_bStripShown). This check compares EVERY whole picture of f840-f1140 at ONE lag: re-pin only with every frame it loses explained against the cartridge. (CD/088D's gates on the upload -- `$CE0F`, `$CD02` -- are the strip upload's own, battle_hud_upload_pipeline.md; no frame of this span has either set.) ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
-          "file": "src/field.c",
-          "find": "      battleCombatantsRender(fb, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &liveHost);",
-          "replace": "      battleCombatantsRender(fb, bmem, &liveHost);   /* MUT: the combatants from the frame's own state */",
+          "file": "src/field_bcompose.c",
+          "find": "  } else\n  battleCombatantsRender(fb, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);",
+          "replace": "  } else\n  battleCombatantsRender(fb, bmem, &fm->liveHost);   /* MUT: the combatants from the frame's own state */",
           "why": "CF/E300-E330 uploads the OAM mirror the compose of the frame before filled: a foot the stepper moves in frame F is on the screen in F + 1, a frame after the message band the same frame opened"
         },
         {
@@ -61037,12 +61037,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the field's TM / TS are what HDMA channel 4 ships ($7F:1520 / $1521), not the shadows a fight's return re-decodes",
-      "notes": "THE FIELD'S SCREENS ARE CHANNEL 4'S. HDMA channel 4 (DMAP 4 on $212C) ships TM / TS every line from `$7F:1520` / `$7F:1521`, and FD/C1AD copies $0BD7 / $0BD8 there only inside FD/C124 (the load's C0/28A1). A fight's return re-decodes the header into the shadows (C0/0914, C0/A429-A459) without FD/C124. Playthrough leg 114 (Mt. Woe's summit, the fight ends on f67797): $0BD7 / $0BD8 = 13 / 00, `$7F:1520` = 12 -- TM 12 on every line (`ct.exe --hdma`), so BG1, Giga Gaia's body, is not on the screen; the port's bake read $0BD7 and drew it (8594 px on f68700, 38436 from a state cut on f67850). field.c hands the bake `$7F:1520` / `$1521`. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "notes": "THE FIELD'S SCREENS ARE CHANNEL 4'S. HDMA channel 4 (DMAP 4 on $212C) ships TM / TS every line from `$7F:1520` / `$7F:1521`, and FD/C1AD copies $0BD7 / $0BD8 there only inside FD/C124 (the load's C0/28A1). A fight's return re-decodes the header into the shadows (C0/0914, C0/A429-A459) without FD/C124. Playthrough leg 114 (Mt. Woe's summit, the fight ends on f67797): $0BD7 / $0BD8 = 13 / 00, `$7F:1520` = 12 -- TM 12 on every line (`ct.exe --hdma`), so BG1, Giga Gaia's body, is not on the screen; the port's bake read $0BD7 and drew it (8594 px on f68700, 38436 from a state cut on f67850). field.c hands the bake `$7F:1520` / `$1521`. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "      bgDirty |= CtFieldSceneSetScreenLive(f.sd, CtSceneMem7E(f.vm)[0x11520], CtSceneMem7E(f.vm)[0x11521]);",
-          "replace": "      bgDirty |= CtFieldSceneSetScreenLive(f.sd, CtSceneMem7E(f.vm)[0x0BD7], CtSceneMem7E(f.vm)[0x0BD8]); /* MUT: the shadows */",
+          "find": "      fm->bgDirty |= CtFieldSceneSetScreenLive(fm->f.sd, CtVmHdmaAhead(CtSceneMem7E(fm->f.vm), 0x1520), CtVmHdmaAhead(CtSceneMem7E(fm->f.vm), 0x1521));",
+          "replace": "      fm->bgDirty |= CtFieldSceneSetScreenLive(fm->f.sd, CtSceneMem7E(fm->f.vm)[0x0BD7], CtSceneMem7E(fm->f.vm)[0x0BD8] /* MUT: the shadows */);",
           "why": "channel 4 ships $7F:1520 / $1521"
         }
       ]
@@ -61853,12 +61853,12 @@
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the $0117 bit-5 align loop runs the event pass with no C0/881E: the lead keeps the intent it left",
-      "notes": "THE ALIGN FRAME HAS NO C0/881E. The $0117 bit-5 service's align loop C0/1781 is `JSR 885A / JSR 00BF`: the event pass runs, C0/881E does not, so op B0's lead visit on its last frame (C0/3040 -> 9E84) reads the intent the last 881E left ($1D2C/$1D2D 00 F0) and keeps the walk; only the RESUME frame's 881E zeroes it (C0/8831). The port's B0 arm zeroed it as 881E would (ct_vm.c g_vmBodyLeg). MEASURED on the rule's cartridge: playthrough leg 100 f105660-f105675 (the walk kept, 332 px) and leg 93 f88250 (the stand a frame early moved the anim drain's budget: the Roly's tiles were shipped before the fight's boot froze the field's VRAM, 48 px on every boot picture). On the cartridge's clock. RE-PIN only with the cartridge's picture in hand.",
+      "notes": "THE ALIGN FRAME HAS NO C0/881E. The $0117 bit-5 service's align loop C0/1781 is `JSR 885A / JSR 00BF`: the event pass runs, C0/881E does not, so op B0's lead visit on its last frame (C0/3040 -> 9E84) reads the intent the last 881E left ($1D2C/$1D2D 00 F0) and keeps the walk; only the RESUME frame's 881E zeroes it (C0/8831). The port's B0 arm zeroed it as 881E would (ct_vm.c g_vmBodyLeg). MEASURED on the rule's cartridge: playthrough leg 100 f105660-f105675 (the walk kept, 332 px) and leg 93 f88250 (the stand a frame early moved the anim drain's budget: the Roly's tiles were shipped before the fight's boot froze the field's VRAM, 48 px on every boot picture). On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "      if (!leadDefer && !leadPend && g_vmBodyLeg) {          // C0/882F / 8831 STZ $2C / $2D, on a frame that ran 881E",
-          "replace": "      if (!leadDefer && !leadPend) {   /* MUT: 881E's clear on every frame */",
+          "find": "      if (!leadDefer && !leadPend && g_vmBodyLeg             // C0/882F / 8831 STZ $2C / $2D, on a frame that ran 881E with its gate shut",
+          "replace": "      if (!leadDefer && !leadPend   /* MUT: 881E's clear on every frame */             // C0/882F / 8831 STZ $2C / $2D, on a frame that ran 881E with its gate shut",
           "why": "the B0 arm zeroes the intent on the align frame: the Roly's tiles reach VRAM before the boot"
         }
       ],
@@ -62227,12 +62227,12 @@
       "tier": "full",
       "timeout_s": 2400,
       "note_pass": "the window wave's BG3 sits on the camera the shown HDMA set holds",
-      "notes": "THE WAVE'S BG3 IS ON THE SHOWN CAMERA. A park before C0/00C7 keeps the last HDMA set on screen while the live camera steps; the crop takes BG1's word from that set ($7F:1508/150A, set B +4) and so must BG3's window wave. MEASURED on the rule's cartridge, playthrough leg 122 (f69967-f69986, $0153 held 00): $1D89 0011 live, $7F:150A 0010 shown; the port's BG3 sat a line off (12512 px). field.c, the BG3 row wave. On the cartridge's clock.",
+      "notes": "THE WAVE'S BG3 IS ON THE SHOWN CAMERA. A park before C0/00C7 keeps the last HDMA set on screen while the live camera steps; the crop takes BG1's word from that set ($7F:1508/150A, set B +4) and so must BG3's window wave. MEASURED on the rule's cartridge, playthrough leg 122 (f69967-f69986, $0153 held 00): $1D89 0011 live, $7F:150A 0010 shown; the port's BG3 sat a line off (12512 px). field.c, the BG3 row wave. On the cartridge's clock. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
-          "file": "src/field.c",
-          "find": "            cyp -= (int16_t)((pg[0x1D89] | (pg[0x1D8A] << 8)) - (pg[0x1150A + t] | (pg[0x1150B + t] << 8)));",
-          "replace": "            ;   /* MUT: the live camera */",
+          "file": "src/field_frameloop.c",
+          "find": "        cyp -= (int16_t)((pg[0x1D89] | (pg[0x1D8A] << 8)) - (rw[0x1150A + t] | (rw[0x1150B + t] << 8)));",
+          "replace": "        (void)0;   /* MUT: the live camera */",
           "why": "BG3 on the live camera: the water a line off under the park"
         }
       ],
@@ -62811,12 +62811,12 @@
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "an overworld entrance is taken by the lead's own input frame (C2/3567, phase 1, A held): the exit's fade begins on the cartridge's picture",
-      "notes": "THE ENTRANCE IS THE LEAD'S INPUT FRAME. The lead's class dispatches on its phase (C2/3449 -> JMP ($345D,X): 1 = C2/3567, the input frame; 2 = C2/36ED, the step). Only C2/3567 reads the held word (`LDA $00F8 / BIT #0080 / BNE ->35E5`), and C2/35EC is the only `LDA #03 / STA $027C` of bank C2; the step reads no pad. MEASURED on the rule's cartridge, playthrough leg 107 (world 1F2, A's first frame on a step's arrival): lead `$0DF2` 02 -> 01 and `$00F8` = 0080 on f13456 with `$027C` = 01; `$027C` = 03, `$02B1` = 01 on f13457; `$1BF6` = 02 on f13458; `$1D` = 0E on f13459. The port had a second arm on the harness's A edge, after the pass and blind to the phase: `$027C` = 03 on the arrival frame, the fade object a frame early, and the fade's 16 pictures a brightness step ahead of the dust under it (BG3, 3400-3800 px a picture, f13459-f13474). Derived by two subagents, each verified by a third reader. f13452-13478 at -1: 27 of 27 at 0 px. On the cartridge's clock.",
+      "notes": "THE ENTRANCE IS THE LEAD'S INPUT FRAME. The lead's class dispatches on its phase (C2/3449 -> JMP ($345D,X): 1 = C2/3567, the input frame; 2 = C2/36ED, the step). Only C2/3567 reads the held word (`LDA $00F8 / BIT #0080 / BNE ->35E5`), and C2/35EC is the only `LDA #03 / STA $027C` of bank C2; the step reads no pad. MEASURED on the rule's cartridge, playthrough leg 107 (world 1F2, A's first frame on a step's arrival): lead `$0DF2` 02 -> 01 and `$00F8` = 0080 on f13456 with `$027C` = 01; `$027C` = 03, `$02B1` = 01 on f13457; `$1BF6` = 02 on f13458; `$1D` = 0E on f13459. The port had a second arm on the harness's A edge, after the pass and blind to the phase: `$027C` = 03 on the arrival frame, the fade object a frame early, and the fade's 16 pictures a brightness step ahead of the dust under it (BG3, 3400-3800 px a picture, f13459-f13474). Derived by two subagents, each verified by a third reader. f13452-13478 at -1: 27 of 27 at 0 px. On the cartridge's clock. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
-          "file": "src/field.c",
-          "find": "      else if ((owEnterReq || g_owLead.enterReq) && !owVehicleModule",
-          "replace": "      else if (((owEnterReq || g_owLead.enterReq) || (talkPressed && owPad)) && !owVehicleModule   /* MUT */",
+          "file": "src/field_worldloop.c",
+          "find": "else if ((fm->owEnterReq || g_owLead.enterReq) && !fm->owVehicleModule && !fm->owEventModule && fm->wd.entryLatch != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)",
+          "replace": "else if (((fm->owEnterReq || g_owLead.enterReq) || fm->talkPressed) && !fm->owVehicleModule   /* MUT */ && !fm->owEventModule && fm->wd.entryLatch != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)",
           "why": "the phase-blind edge arm back: the entrance on the step's arrival frame, the fade a picture early"
         }
       ],
@@ -64493,7 +64493,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the Lavos Core's face cell and the era background's rows above the staged view are the cartridge's",
-      "notes": "TWO THINGS ON ONE PICTURE of the end's fight (playthrough leg 159, loc 1DF, f76200: pose 2B, BG2's record at -1 on the top line; the cartridge's clock; 496 px with neither rule, 240 with the face alone). (1) A SHEET MAY HOLD 0x800 TILES: the gather's source is `(w & 7FF) << 5` (C1/1D4A); the Core's sheet is 0x2E7 tiles and its face cell takes tiles 2DF-2E6 in poses 2B / 2C; the port's per-slot sheet buffer held 0x200 tiles and the face was a 16x16 hole (256 px). (2) THE TILEMAP'S CELLS PAST THE SCREEN'S EDGE: BG2's line records wave by -2..2 against a staged (0,0), so the picture's top rows are tilemap rows 254-255 -- the era background a program shipped to $6800 -- and the port laid the tilemap's own cells over the map inside the screen's window only (496 px at -2). The overlay keeps the cells as far past the screen as the frame's own line records move a layer (scene.c RingOv mx / my, field.c ringMargin). disasm/notes/battle_enemy_cells.md, field_bg_tilemap.md. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit. (3) A 32-COLUMN TILEMAP: the fight's channel 0 ships BG2SC $68 here (`$BC85-$BC88` = 61 68 71 00; CD/0CA1-0CBF, `$2A21` bit 0), so BG2 wraps every 256 px and the wave's edge columns are its own columns 31 / 0 -- not the hidden half a 64-wide BG2 shows (GATO's room, $69: battle-dual-edges). The ring reads the sizes (field_frameloop.c ringSize, scene.c ringNarrow / ring_cell_screens); 71 px at x 0-1 / 254-255 without them.",
+      "notes": "TWO THINGS ON ONE PICTURE of the end's fight (playthrough leg 159, loc 1DF, f76200: pose 2B, BG2's record at -1 on the top line; the cartridge's clock; 496 px with neither rule, 240 with the face alone). (1) A SHEET MAY HOLD 0x800 TILES: the gather's source is `(w & 7FF) << 5` (C1/1D4A); the Core's sheet is 0x2E7 tiles and its face cell takes tiles 2DF-2E6 in poses 2B / 2C; the port's per-slot sheet buffer held 0x200 tiles and the face was a 16x16 hole (256 px). (2) THE TILEMAP'S CELLS PAST THE SCREEN'S EDGE: BG2's line records wave by -2..2 against a staged (0,0), so the picture's top rows are tilemap rows 254-255 -- the era background a program shipped to $6800 -- and the port laid the tilemap's own cells over the map inside the screen's window only (496 px at -2). The overlay keeps the cells as far past the screen as the frame's own line records move a layer (scene.c RingOv mx / my, field.c ringMargin). disasm/notes/battle_enemy_cells.md, field_bg_tilemap.md. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit. (3) A 32-COLUMN TILEMAP: the fight's channel 0 ships BG2SC $68 here (`$BC85-$BC88` = 61 68 71 00; CD/0CA1-0CBF, `$2A21` bit 0), so BG2 wraps every 256 px and the wave's edge columns are its own columns 31 / 0 -- not the hidden half a 64-wide BG2 shows (GATO's room, $69: battle-dual-edges). The ring reads the sizes (field_frameloop.c ringSize, scene.c ringNarrow / ring_cell_screens); 71 px at x 0-1 / 254-255 without them. ==== MUTATION(S) [1] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
           "file": "src/battle_draw.c",
@@ -64502,9 +64502,9 @@
           "why": "a cell word names a sheet tile in eleven bits"
         },
         {
-          "file": "src/field.c",
-          "find": "      if (CtFieldSceneSetRing(f.sd, g_fieldVram, g_ringKnown, rb, rs, camx, camy, ringOn, ringMargin)) {",
-          "replace": "      if (CtFieldSceneSetRing(f.sd, g_fieldVram, g_ringKnown, rb, rs, camx, camy, ringOn, 0 * ringMargin)) { /* MUT */",
+          "file": "src/field_frameloop.c",
+          "find": "  if (CtFieldSceneSetRing(fm->f.sd, g_fieldVram, g_ringKnown, rb, rs, fm->camx, fm->camy, ringOn, ringMargin,",
+          "replace": "  if (CtFieldSceneSetRing(fm->f.sd, g_fieldVram, g_ringKnown, rb, rs, fm->camx, fm->camy, ringOn, 0 * ringMargin,   /* MUT */",
           "why": "a line its record moves shows the tilemap's cells past the staged view"
         },
         {
