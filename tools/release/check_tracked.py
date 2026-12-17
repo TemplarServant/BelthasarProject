@@ -35,6 +35,9 @@ def main():
         print('tracked: git ls-files failed: %s' % p.stderr.decode(errors='replace').strip())
         return 2
     files = [f for f in p.stdout.decode('utf-8').split('\0') if f]
+    if not files:                                # not a checkout (e.g. a --mutate lab under build/): nothing was checked
+        print('tracked: no tracked files under %s -- not a git checkout, nothing checked' % ROOT)
+        return 2
     findings = nbin = nmedia = nup = 0
     for f in files:
         pat = excluded(f)
