@@ -127,8 +127,11 @@ python tools/check_select.py --selftest      # the C reader (check check-select-
 - **The rule** (the module doc of check_select.py has it in full). C: each changed line is placed in its top-level
   item, old side for a removed line and new side for an added one; a hunk whose code is the same without comments and
   blanks changes nothing. Inside function F -> the checks that executed F in that file; a prototype of F -> every
-  check that executed a function named F; a preprocessor line or file-static item of a .c -> every check that executed
-  anything in that file; global data, types, a header's macros, a top-level macro invocation -> ALL. A file ct_oracle
+  check that executed a function named F; a `#define`/`#undef` of NAME -> wherever NAME is used, through the macros
+  that use it (a function -> its checks, a .c's static item or conditional -> the file's, a global declaration or a
+  header's conditional -> ALL; a name `##` pasting could build -> ALL); another preprocessor line or a file-static item
+  of a .c -> every check that executed anything in that file; global data, types, a header's other preprocessor lines,
+  a top-level macro invocation -> ALL. A file ct_oracle
   is built from adds every check that runs the oracle alone. Python under tools/ -> the checks that ran it; the harness
   (regress.py, the oracle cache, the labs, these two tools) -> the quick tier; recipes.py/fixtures.py -> every check
   with a made state among its inputs. tools/regress_checks.json -> the checks added or changed; a recipe or fixture

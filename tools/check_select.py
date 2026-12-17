@@ -13,8 +13,9 @@ A check is selected when the change can alter what it runs. The rule, by the cha
     blanks are dropped changes nothing):
       - inside a function F                  -> the checks that executed F in that file;
       - a prototype of F                     -> the checks that executed any function named F;
-      - a preprocessor line or file-static data or type in a .c -> the checks that executed anything in that file;
-      - anything else at the top level (global data, types, a header's macros) -> ALL checks.
+      - a #define / #undef of NAME            -> wherever NAME is used, through the macros that use it (MacroIndex);
+      - another preprocessor line or file-static data in a .c -> the checks that executed anything in that file;
+      - anything else at the top level (global data, types, a header's conditionals) -> ALL checks.
     A function no check executed (new, or never reached) selects nothing: only its callers can reach it, and they changed.
     A change to a file the oracle alone (ct_oracle) is built from also selects every check that runs the oracle alone
     (its runs leave no coverage: tools/covmap.py).
