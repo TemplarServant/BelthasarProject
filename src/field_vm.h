@@ -49,6 +49,10 @@ enum {
   FV_RING_SHAPE         = 0x10F00,  // $7F0F00: the step shape
   // Per-object arrays, indexed by the object * 2.
   FV_OBJ_PRIO           = 0x0C00,   // the priority pair, +1 the second byte
+  FV_OBJ_IP             = 0x1180,   // $1180,X: the object's script IP (16-bit, counted from $7F:2001)
+  FV_OBJ_LEVEL          = 0x1C00,   // $1C00,X: the running function's level, 0 most urgent, 7 idle (C0/5F74)
+  FV_CALL_SAVE          = 0x10580,  // $7F:0580: the saved IPs, a $80-byte row per level, indexed by X (C0/6005)
+  FV_CALL_LATCH         = 0x10980,  // $7F:0980,X: op 04/07's wait latch, 1 while its call runs (C0/6109 / 61A0 / 61D8)
   FV_OBJ_STATE          = 0x1100,   // the move state: 0 lead, 1 / 2 followers, 3+ scripted, bit 7 not in the party
   FV_OBJ_FACING         = 0x1600,
   FV_OBJ_ANIM_TIMER     = 0x1601,

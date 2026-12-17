@@ -1191,7 +1191,7 @@ int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
     else if (!strcmp(argv[i], "--select")) fm->doSelect = 1;                                 // selftest: actually pick it
     else if (!strcmp(argv[i], "--at") && i + 2 < argc) { fm->atX = atoi(argv[i + 1]); fm->atY = atoi(argv[i + 2]); i += 2; }  // place the player (px py)
     else if (!strcmp(argv[i], "--loadwram") && i + 1 < argc) fm->loadWramPath = argv[++i];  // seed the VM from a lake state's WRAM (reproduce a savestate)
-    else if (!strcmp(argv[i], "--statesize")) { printf("ctfs: sizeof(CtScene)=%u\n", CtSceneStateSize()); exit(0); }   // debug: the CTFS layout this build loads (tools/fixtures.py)
+    else if (!strcmp(argv[i], "--statesize")) { printf("ctfs: sizeof(CtScene)=%u version=%u\n", CtSceneStateSize(), CtSceneStateVersion()); exit(0); }   // debug: the CTFS layout this build loads (tools/fixtures.py)
     else if (!strcmp(argv[i], "--loadstate") && i + 1 < argc) fm->loadStatePath = argv[++i];  // debug: restore an F5 snapshot at startup (same --scene)
     else if (!strcmp(argv[i], "--showprio")) fm->showPrio = 1;                              // debug: tint foreground tiles red
     else if (!strcmp(argv[i], "--gotoexit")) fm->gotoExit = 1;

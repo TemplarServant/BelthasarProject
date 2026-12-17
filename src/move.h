@@ -92,6 +92,8 @@ int CtVmOp04(uint8_t* ram, int idx, int ip, int* carry);
 // One opcode handler's result, what a ROM handler hands back to the runner C0/5A93: the new IP (X, committed at
 // 5ABF), the carry (1 = keep spending the visit budget, 0 = yield; tested at 5AB4) and ok (0 = not ported: trap).
 typedef struct { int ip; int carry; int ok; } CtHRet;
+// Ops 00 / 02-07 (C0/5F74, the call family C0/5FB6 / 607E / 6109 / 61E9 / 61FE / 6214): the scheduler, on WRAM.
+int CtVmSchedFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);
 // Dispatch one opcode at `ip` for object `idx`. Returns the trapped opcode, or -1 on success. Exposed so --sweepops
 // can run a single handler and check its carry and returned IP. `romLen` bounds the object loader's ROM reads (op
 // 0x82 -> CtObjLoad); every other handler ignores it.
