@@ -156,7 +156,7 @@ void battlePcAtkArm(CtBattleHost* h) {
   h->actPhysScript = 0;
   if (h->actAttacker >= 0 && h->actAttacker < 3 && !h->actTechId && !h->actItemId && CtBattleRom(NULL)) {
     h->actPhysScript = 1;
-    h->mem[0xA4E7] = h->mem[0x1C48 + 5 * h->actAttacker];         // C1/4341-4349
+    h->mem[BR_ATTACKER_WEAPON] = h->mem[BR_PC_WEAPON + 5 * h->actAttacker];         // C1/4341-4349
     return;
   }
   if (!h->mvInited || h->actAttacker != 0 || h->actTarget < 3 || h->actTarget >= 11) return;  // Crono physical only

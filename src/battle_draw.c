@@ -273,7 +273,7 @@ static int battleObjOrder(const uint8_t* mem, const CtBattleHost* h, int* out) {
                                                              //   (as the compose read it)
     int y = (h && h->mvInited) ? BT_LIVEY(h, cmb) : (mem ? mem[BR_FOOT_Y + cmb] : 0);   // $1D17,obj = $1D23+cmb
     key[n] = y & 0xFF; out[n] = cmb | 0x40; n++;             // FE84A-FE854: the body entry
-    int front = (h && h->mvInited) ? h->frontCmp[cmb] : (mem ? mem[0xA5CD + cmb] : 0);   // $A5CD as the compose read it
+    int front = (h && h->mvInited) ? h->frontCmp[cmb] : (mem ? mem[BR_FRONT_ENTRY + cmb] : 0);   // $A5CD as the compose read it
     if (front) { key[n] = 0xFE; out[n] = cmb; n++; }         // FE855-FE869: the front entry
   }
   for (int i = 0; i + 1 < n; i++)
@@ -490,7 +490,7 @@ int pcStanceIdx(int charId, int facing) {
 static int g_bTrailMode;   // (the afterimage's own pass: battleEnemyTrail's note)
 static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
   if (!mem) return;
-  int gatoDead  = (mem[0xAF05] == 0xFF);              // enemy slot3 alive-list (FF = removed on death)
+  int gatoDead  = (mem[BR_ENEMY_ALIVE_ID + 3] == 0xFF);              // enemy slot3 alive-list (FF = removed on death)
   int combatLive = h && CtBattleRenderClock(h) >= CT_BATTLE_COMBAT_LIVE_F;
   int flashPal = h ? h->fxFlashPal : -1;   // the flashing combatant's own stance palette number (-1 = none)
   // The PC stances come from the pose engine (battle_anim_engine.md sec. B.3; battle_3pc_lucca_frog.md sec. 2/4), for
@@ -548,7 +548,7 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
       if (seat >= 0 && seat < 3 && (stCls != lastCls[seat] || stIcon != lastIcon[seat])) {
         lastCls[seat] = stCls; lastIcon[seat] = stIcon;
         fprintf(stderr, "battle-status-render f%d seat%d +0x1E=%02X -> poseCls=%02X (win +0x%02X) icon=%d\n",
-                h ? h->frames : -1, seat, mem[0x5E2D + seat * 0x80 + 0x1E], stCls, stCls * 4, stIcon);
+                h ? h->frames : -1, seat, mem[BR_COMBATANT_BLOCK + seat * 0x80 + 0x1E], stCls, stCls * 4, stIcon);
       } }
     int poseIdx;
     // ---- Victim flinch (disasm/notes/battle_enemy_anim_script.md sec. 7.2) ----
@@ -1177,7 +1177,7 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
       if (g_bObjBlankGen[c] == CtBattleGatherGen(c)) continue;
       g_bObjBlankGen[c] = ~0u;                                    //   ...until it is gathered again
     }
-    int id = mem[0x5FAD + slot * 0x80];
+    int id = mem[BR_ENEMY_BLOCK + slot * 0x80];
     int16_t vt[128]; uint16_t wd[128];
     int n = CtBattleEnemyGatherTiles(c, id, pose, type, vt, wd, 128);
     for (int i = 0; i < n; i++) {
@@ -1280,7 +1280,7 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     if (BATTLE_ZSKIP(3 + slot)) continue;                        // Z-sorted walk (slot -> cmb 3+slot)
     const uint8_t* rec = mem + 0x29BF + slot * 12;
     if (rec[6] != 0) continue;                                   // slot not staged
-    int id = mem[0x5FAD + slot * 0x80 + 0];                      // enemy block+0 = id (stageAll)
+    int id = mem[BR_ENEMY_BLOCK + slot * 0x80 + 0];                      // enemy block+0 = id (stageAll)
     // The cell layout is the published type, not the record byte. The staging reads it once (`CC/EA70 LDA $29C6,X /
     // AND #07 / STA $967C,Y`, Y = the combatant), and the end-of-battle survivor pass rewrites the record byte
     // (`C1/B3E3 LDA $29C6,Y / AND #40 / ORA #40 / STA $29C6,Y`), so `$29C6,X & 7` reads 0 from then on.
@@ -1644,7 +1644,7 @@ static void battleFxObjRender(uint8_t* fb, const CtBattleHost* h, int cmb, int b
     int o = v & 7;                                                // CF/EEF0-EEF5 `AND #07`
     if (!h->fxObjShown[o].on) continue;                           // CF/EDDF $A1D8 / CF/EF13 $A1B0
     int f = h->fxObjShown[o].frame;
-    int cnt = m[0xA05B + f];                                      // CF/EF21
+    int cnt = m[BR_FX_FRAME_CELLS + f];                                      // CF/EF21
     int base = CtRomByte(rom, 0x400000L, (long)(ROM_FXFRAME_BASE_F + f * 2)) | (CtRomByte(rom, 0x400000L, (long)(ROM_FXFRAME_BASE_F + f * 2 + 1)) << 8);   // CF/EF2E
     for (int c = cnt - 1; c >= 0; c--) {
       const uint8_t* cell = m + 0x4500 + base + c * 4;

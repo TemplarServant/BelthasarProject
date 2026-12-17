@@ -15,6 +15,8 @@ above the use (`uint8_t* s = <init>`) must take one of --image's expressions; a 
 (a sheet, the $7F plane) keeps its numbers, and so does a function parameter of an unlisted name. Prints how many
 indexes were renamed, per file, and what it left: `name-offsets: <n> index(es) renamed in <f> file(s), <k> name(s)
 added, <u> use(s) left (another array)`.
+
+The mutations of tools/regress_checks.json whose find / replace text quoted a renamed index take the names too.
 """
 import glob, json, re, sys
 
@@ -26,6 +28,38 @@ def opt(args, k, d=None):
     if k in args:
         i = args.index(k); v = args[i + 1]; del args[i:i + 2]; return v
     return d
+
+
+def mutations(olds, sub, arrays):
+    """A mutation's find / replace quotes the source: the ones a rename made stale take the names (the same numbers,
+    so the same mutant). The file is edited as text, so nothing else in it moves."""
+    import os
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'regress_checks.json')
+    raw = open(p, encoding='utf-8', newline='').read()
+    d = json.loads(raw)
+
+    def tr(t):
+        return RAW.sub(lambda m: '%s[%s' % (m.group(1), sub[int(m.group(2), 16)])
+                       if int(m.group(2), 16) in sub and m.group(1) in arrays else m.group(0), t)
+    n = 0
+    for c in (d['checks'] if isinstance(d, dict) else d):
+        for x in c.get('mutations', []):
+            for e in (x.get('edits') or [x]):
+                f, k = e.get('file') or x.get('file'), e.get('find')
+                if f not in olds or not k or k not in olds[f][0] or k in olds[f][1]:
+                    continue
+                if olds[f][1].count(tr(k)) != olds[f][0].count(k):
+                    print('name-offsets: STALE mutation of %s (%s): fix its text by hand' % (c['name'], f))
+                    continue
+                for key in ('find', 'replace'):
+                    v = e[key]; nv = tr(v)
+                    for ea in (True, False):
+                        a = json.dumps(v, ensure_ascii=ea)
+                        if nv != v and a in raw:
+                            raw = raw.replace(a, json.dumps(nv, ensure_ascii=ea)); n += 1
+                            break
+    open(p, 'w', encoding='utf-8', newline='').write(raw)
+    return n
 
 
 def main():
@@ -67,6 +101,7 @@ def main():
         if not m or m.group(1) not in known or known[m.group(1)] + int(m.group(2) or 0) != a:
             sys.exit('name-offsets: %04X = "%s" does not evaluate to the address' % (a, x))
     total = left = nfiles = 0
+    olds = {}
     for f in sorted(glob.glob(pat)):
         src = open(f, encoding='utf-8', errors='surrogateescape').read()
         lines = src.split('\n'); n = 0
@@ -98,6 +133,7 @@ def main():
         if n:
             nfiles += 1; total += n
             print('  %-28s %d' % (f, n))
+            olds[f.replace('\\', '/')] = (src, '\n'.join(lines))
             if not dry:
                 open(f, 'w', encoding='utf-8', errors='surrogateescape', newline='').write('\n'.join(lines))
     if new and not dry:
@@ -112,6 +148,8 @@ def main():
         ents.sort(key=lambda t: t[0])
         hl[first:last + 1] = [l for _, l in ents]
         open(header, 'w', encoding='utf-8', newline='').write('\n'.join(hl))
+    nm = 0 if dry else mutations(olds, sub, arrays)
+    print('name-offsets: %d mutation text(s) in tools/regress_checks.json carry the names' % nm)
     print('name-offsets: %d index(es) renamed in %d file(s), %d name(s) added, %d use(s) left (another array)'
           % (total, nfiles, len(new), left))
 
