@@ -31,6 +31,8 @@
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
 #include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 // Byte at a ROM file offset, served from the baked menu_romdata.h tables (item/tech names, tech range/MP/maxcnt,
 // config), so the menu needs no runtime ROM. Offsets outside the baked ranges return 0.
@@ -73,12 +75,12 @@ void CtMenuSetPanelWindow(int scroll) { mPanelScroll = scroll; }
 int mPanelRowSlot(const uint8_t* mem, int row) {
   if (mPanelScroll < 0) return row;
   int i = mPanelScroll + row;
-  if (!mem || i < 0 || i >= mem[0x0085] || i >= 9 || mem[0x0D5F + i] == 0xFF) return -1;
-  return mem[0x0D68 + i];
+  if (!mem || i < 0 || i >= mem[MR_MEMBER_LIST_COUNT] || i >= 9 || mem[MR_ROSTER_CHAR + i] == 0xFF) return -1;
+  return mem[MR_ROSTER_SLOT + i];
 }
 int mRowChar(const uint8_t* mem, int row, int fallback) {
   int sl = mPanelRowSlot(mem, row);
-  return (mem && sl >= 0 && sl < 9) ? (mem[0x2980 + sl] & 7) : fallback;
+  return (mem && sl >= 0 && sl < 9) ? (mem[BR_PARTY_CHAR_ID + sl] & 7) : fallback;
 }
 // The member panel the cursor is on ($0412): the window row holding the selected character (with no window, the first
 // of $2980..$2982).
@@ -432,7 +434,7 @@ void mChromeRowsTM(uint8_t* fb, const uint16_t* tm, int rowLo, int rowHi, int co
 // ---------------------------------------------------------------- data layer
 int CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out) {
   if (!mem || slot < 0 || slot > 8) return 0;
-  int id = mem[0x2980 + slot];                       // $7E2980-82 active party, $2983-88 the reserve
+  int id = mem[BR_PARTY_CHAR_ID + slot];                       // $7E2980-82 active party, $2983-88 the reserve
   if (id & 0x80) return 0;                           // bit7 = empty slot
   const uint8_t* sh = mem + 0x2600 + (size_t)(id & 7) * 0x50;   // the char sheet
   out->charId = id & 7;
@@ -735,8 +737,8 @@ static const uint8_t gen_opt0_icon_def[8 * 8];            // the shield/DEF icon
 static int mInventoryRaw(const uint8_t* mem, int* ids, int* cnts, int cap) {
   int extent = 0;
   for (int i = 0; i < cap && i < 0xF2; i++) {
-    ids[i] = mem ? mem[0x2400 + i] : 0;
-    cnts[i] = mem ? mem[0x2500 + i] : 0;
+    ids[i] = mem ? mem[BR_INVENTORY_ID + i] : 0;
+    cnts[i] = mem ? mem[BR_INVENTORY_COUNT + i] : 0;
     if (ids[i]) extent = i + 1;
   }
   return extent;
@@ -943,7 +945,7 @@ void CtMenuRenderItemInfo(const CtMenuHost* h, uint8_t* fb, int itemId) {
   mText(h, fb, "Can be used", IIX(4), IIY(2));
   mText(h, fb, "by", IIX(4), IIY(3));
   mGlyph(h, fb, 0x2D, IIX(6), IIY(3));
-  int mask = ctEqMask[itemId] & h->mem[0x29AF], n = 0;       // C2/AEB6
+  int mask = ctEqMask[itemId] & h->mem[BR_RECRUITED_CHARS_MASK], n = 0;       // C2/AEB6
   for (int c = 0; c < 8 && n < 7; c++)
     if (mask & (0x80 >> c)) {
       mText(h, fb, CtGetName(c), IIX(4 + (n % 2) * 7), IIY(6 + n / 2));
@@ -992,9 +994,9 @@ void mItemPopDigits(const CtMenuHost* h, uint8_t* fb, int value, int positions, 
 // menu2_form_screen.md.
 void CtMenuFormSwap(uint8_t* mem, int a, int b) {
   if (!mem || a < 0 || a > 8 || b < 0 || b > 8) return;
-  uint8_t t = mem[0x2980 + a];                       // C2/C712 LDA $2980,X / STA $00
-  mem[0x2980 + a] = mem[0x2980 + b];                 // C2/C71A LDA $2980,Y / C2/C71D STA $2980,X
-  mem[0x2980 + b] = t;                               // C2/C720 LDA $00     / C2/C722 STA $2980,Y
+  uint8_t t = mem[BR_PARTY_CHAR_ID + a];                       // C2/C712 LDA $2980,X / STA $00
+  mem[BR_PARTY_CHAR_ID + a] = mem[BR_PARTY_CHAR_ID + b];                 // C2/C71A LDA $2980,Y / C2/C71D STA $2980,X
+  mem[BR_PARTY_CHAR_ID + b] = t;                               // C2/C720 LDA $00     / C2/C722 STA $2980,Y
 }
 
 // ---- The Form screen's entry gate (C2/C627) and the roster builder behind it (C2/CD2B) ----
@@ -1007,15 +1009,15 @@ void CtMenuFormRoster(const uint8_t* mem, const uint8_t* glb, int* activeFree, i
   int free_ = 0, res = 0;
   if (mem) {
     for (int i = 0; i < 3; i++) {                      // C2/CD4A-CD72, the active party
-      uint8_t a = mem[0x2980 + i];
+      uint8_t a = mem[BR_PARTY_CHAR_ID + i];
       if (a & 0x80) continue;                          // C2/CD4F BMI: empty slot, no panel entry
       free_++;                                         // C2/CD51 INC $0F0B
       uint8_t lock = glb ? glb[0x01DF] : 0;            // C2/CD55 LDA $7F01DF (the $7F0000 flag page)
       if (lock & MFORM_LOCKMASK(a)) free_--;           // C2/CD59-CD5F: locked -> DEC $0F0B
     }
-    if (mem[0x0D36] == 0)                              // C2/CD72 LDA $0D36 / BNE: skip the reserve scan
+    if (mem[MR_FORM_RESERVE_OFF] == 0)                              // C2/CD72 LDA $0D36 / BNE: skip the reserve scan
       for (int x = 3; x < 9; x++)                      // C2/CD81-CD8D: $2983..$2988
-        if (!(mem[0x2980 + x] & 0x80)) res++;          // C2/CD96 STY $0F0C
+        if (!(mem[BR_PARTY_CHAR_ID + x] & 0x80)) res++;          // C2/CD96 STY $0F0C
   }
   if (activeFree) *activeFree = free_;
   if (reserveN)   *reserveN   = res;
@@ -1033,7 +1035,7 @@ void CtMenuFormPanels(const uint8_t* mem, const uint8_t* glb, uint8_t* panel9) {
   // count of occupied slots so far. Field op 0xD6 (C0/3A07) can leave a hole by writing #80 into a slot in place.
   int y = 0;
   for (int i = 0; i < 3; i++) {
-    uint8_t a = mem[0x2980 + i];
+    uint8_t a = mem[BR_PARTY_CHAR_ID + i];
     if (a & 0x80) continue;                            // C2/CD4F BMI: empty, Y not advanced
     uint8_t lock = glb ? glb[0x01DF] : 0;
     panel9[y++] = (uint8_t)((lock & MFORM_LOCKMASK(a)) ? (0x40 | i) : i); // C2/CD64: value = slot, position = Y
@@ -1052,7 +1054,7 @@ int CtMenuFormCanOpen(const uint8_t* mem, const uint8_t* glb) {
 // $0D34 is computed here, not read: C2/9875 rewrites it at every open.
 int CtMenuSaveCanOpen(const uint8_t* mem, const uint8_t* glb) {
   if (!mem) return 0;
-  int loc = mem[0x0100] | (mem[0x0101] << 8);            // C2/98A1 LDA $0100 (the location word)
+  int loc = mem[MR_FIELD_LOCATION] | (mem[MR_FIELD_LOCATION + 1] << 8);            // C2/98A1 LDA $0100 (the location word)
   int savePt = glb ? (glb[0x01CF] & 0x80) : 0;           // C2/98AC $7F01CE bit15 = byte $01CF bit7
   int d34 = (loc >= 0x01F0) ? 0x00 : (savePt ? 0x00 : 0xFF);
   int v = d34 | mem[0x0294] | mem[0x0299] | mem[0x029E]; // C2/CEDC LDA $0D34 / ORA / ORA / ORA
@@ -1066,7 +1068,7 @@ int CtMenuSaveCanOpen(const uint8_t* mem, const uint8_t* glb) {
 static int g_mItemShelterGate = 0;                       // 1 = $0D34 == 0 at the last menu open
 void CtMenuItemOpenGate(const uint8_t* mem, const uint8_t* glb) {
   if (!mem) { g_mItemShelterGate = 0; return; }
-  int loc = mem[0x0100] | (mem[0x0101] << 8);            // C2/98A1-98B2, as CtMenuSaveCanOpen
+  int loc = mem[MR_FIELD_LOCATION] | (mem[MR_FIELD_LOCATION + 1] << 8);            // C2/98A1-98B2, as CtMenuSaveCanOpen
   int savePt = glb ? (glb[0x01CF] & 0x80) : 0;
   g_mItemShelterGate = (loc >= 0x01F0 || savePt) ? 1 : 0;
 }
@@ -1113,9 +1115,9 @@ int CtMenuItemTabIndex(int id) {
 // FF:CF32[X] (X 1 = Power 0x63, 2 = Speed 0x10, 6 = Magic 0x63). `$0DBD` = 0 (the slot used up: C2/B341) -> 0.
 int CtMenuItemTabMask(const uint8_t* rom, long romLen, const uint8_t* mem, int absSlot, int tgtSlot) {
   if (!rom || romLen < 0x3FCF3AL || !mem || absSlot < 0 || absSlot >= 0xF2 || tgtSlot < 0 || tgtSlot > 2) return 0;
-  int x = CtMenuItemTabIndex(mem[0x2400 + absSlot]);
-  if (!x || !mem[0x2500 + absSlot]) return 0;
-  int pid = mem[0x2980 + tgtSlot];
+  int x = CtMenuItemTabIndex(mem[BR_INVENTORY_ID + absSlot]);
+  if (!x || !mem[BR_INVENTORY_COUNT + absSlot]) return 0;
+  int pid = mem[BR_PARTY_CHAR_ID + tgtSlot];
   if (pid & 0x80) return 0;
   const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
   return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x))] < CtRomByte(rom, 0x400000L, (long)(0x3FCF32L + x)) ? 2 : 0;    // C2/B293-B2A3
@@ -1135,7 +1137,7 @@ static void mSheet9137(uint8_t* sh) {
 // frames after the A, with the count's C2/87D5, like the restores.
 void CtMenuItemTabApply(const uint8_t* rom, long romLen, uint8_t* mem, int tgtSlot, int x) {
   if (!rom || romLen < 0x3FCF3AL || !mem || x < 1 || x > 6 || tgtSlot < 0 || tgtSlot > 2) return;
-  int pid = mem[0x2980 + tgtSlot];
+  int pid = mem[BR_PARTY_CHAR_ID + tgtSlot];
   if (pid & 0x80) return;
   uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
   int o = 0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x));
@@ -1152,7 +1154,7 @@ void CtMenuItemTabApply(const uint8_t* rom, long romLen, uint8_t* mem, int tgtSl
 void CtMenuItemPick(uint8_t* mem, int id) {
   int idx = id - ITFX_BASE;
   if (!mem || idx < 0 || idx >= ITFX_N) return;
-  if (ctItemFxDbf[idx]) mem[0x0DBF] = ctItemFxDbf[idx];
+  if (ctItemFxDbf[idx]) mem[MR_RESTORE_AMOUNT_SRC] = ctItemFxDbf[idx];
 }
 static void mRestoreAmountsDp(uint8_t* mem, int amtSrc, int nib, unsigned cur, int* out6);   // C2/8ECC, below
 
@@ -1163,15 +1165,15 @@ static void mRestoreAmountsDp(uint8_t* mem, int amtSrc, int nib, unsigned cur, i
 int CtMenuItemApply(uint8_t* mem, int absSlot, int targetSlot, int popAmt[3][2]) {
   for (int k = 0; k < 3; k++) popAmt[k][0] = popAmt[k][1] = -1;
   if (!mem || absSlot < 0 || absSlot >= 0xF2) return 0;
-  int id = mem[0x2400 + absSlot];
+  int id = mem[BR_INVENTORY_ID + absSlot];
   if (!CtMenuItemUsable(id)) return 0;
   int idx = id - ITFX_BASE;
   if (idx < 0 || idx >= ITFX_N || ctItemFxKind[idx] == ITFX_NONE || ctItemFxKind[idx] == ITFX_TAB) return 0;
   int kind = ctItemFxKind[idx], amt = ctItemFxAmt[idx], pool = ctItemFxPool[idx], bits = 0;
-  mRestoreAmountsDp(mem, mem[0x0DBF], ctItemFxNib[idx], mem[0x0D00], NULL);   // C2/8E2D's JSR C2/8ECC: the six words
+  mRestoreAmountsDp(mem, mem[MR_RESTORE_AMOUNT_SRC], ctItemFxNib[idx], mem[MR_NMI_FRAME_COUNT], NULL);   // C2/8E2D's JSR C2/8ECC: the six words
   for (int m = 0; m < 3; m++) {
     if (!ctItemFxAll[idx] && m != (targetSlot & 3)) continue;
-    int pid = mem[0x2980 + m];
+    int pid = mem[BR_PARTY_CHAR_ID + m];
     if (pid & 0x80) continue;
     const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
     if (kind == ITFX_HP || (kind == ITFX_FULL && (pool & 1))) {
@@ -1190,32 +1192,32 @@ int CtMenuItemApply(uint8_t* mem, int absSlot, int targetSlot, int popAmt[3][2])
 // C2/B31C's C2/87D5: one unit of the used slot, the id zeroed in place at 0.
 void CtMenuItemConsume(uint8_t* mem, int absSlot) {
   if (!mem || absSlot < 0 || absSlot >= 0xF2) return;
-  int c = mem[0x2500 + absSlot];
+  int c = mem[BR_INVENTORY_COUNT + absSlot];
   if (c > 0) c--;
-  mem[0x2500 + absSlot] = c & 0xFF;
-  if (c == 0) mem[0x2400 + absSlot] = 0;
+  mem[BR_INVENTORY_COUNT + absSlot] = c & 0xFF;
+  if (c == 0) mem[BR_INVENTORY_ID + absSlot] = 0;
 }
 // Use a consumable from the item menu: apply its effect to `targetSlot` (party slot 0..2) or the whole party
 // (all-party items), then decrement the source slot and zero it in place at 0. `absSlot` = the inventory slot holding
 // the item ($0F00). Returns 1 if consumed. Heal C2/8E82 + consume C2/87D5.
 int CtMenuItemUse(uint8_t* mem, int absSlot, int targetSlot) {
   if (!mem || absSlot < 0 || absSlot >= 0xF2) return 0;
-  int id = mem[0x2400 + absSlot];
+  int id = mem[BR_INVENTORY_ID + absSlot];
   if (!CtMenuItemUsable(id)) return 0;
   int idx = id - ITFX_BASE;
   if (idx < 0 || idx >= ITFX_N || ctItemFxKind[idx] == ITFX_NONE) return 0;
   if (CtMenuItemTabIndex(id)) return 0;                                // a Tab: C2/B2E0 needs the ROM (CtMenuItemTabApply)
   if (ctItemFxAll[idx]) {                                              // all-party (scope bit3, $0DBD)
-    for (int m = 0; m < 3; m++) { int pid = mem[0x2980 + m]; if (pid & 0x80) continue; mItemApplyOne(mem, idx, pid & 7); }
+    for (int m = 0; m < 3; m++) { int pid = mem[BR_PARTY_CHAR_ID + m]; if (pid & 0x80) continue; mItemApplyOne(mem, idx, pid & 7); }
   } else {
-    int pid = mem[0x2980 + (targetSlot & 3)];
+    int pid = mem[BR_PARTY_CHAR_ID + (targetSlot & 3)];
     if (pid & 0x80) return 0;                                         // empty target slot: no-op
     mItemApplyOne(mem, idx, pid & 7);
   }
-  int c = mem[0x2500 + absSlot];                                      // consume 1 (C2/87D5, $04CB=1)
+  int c = mem[BR_INVENTORY_COUNT + absSlot];                                      // consume 1 (C2/87D5, $04CB=1)
   if (c > 0) c--;
-  mem[0x2500 + absSlot] = c & 0xFF;
-  if (c == 0) mem[0x2400 + absSlot] = 0;                              // count 0 -> zero the id slot in place
+  mem[BR_INVENTORY_COUNT + absSlot] = c & 0xFF;
+  if (c == 0) mem[BR_INVENTORY_ID + absSlot] = 0;                              // count 0 -> zero the id slot in place
   return 1;
 }
 
@@ -1228,7 +1230,7 @@ int CtMenuItemUse(uint8_t* mem, int absSlot, int targetSlot) {
 // arm records it: $04C7 = the slot, $04C8 = 0. Returns the slot or -1. menu2_equip_change.md.
 static int mInvFind(uint8_t* mem, int id) {
   for (int x = 0; x < 0x100; x++)
-    if (mem[0x2400 + x] == (uint8_t)id && mem[0x2500 + x]) { mem[0x04C7] = (uint8_t)x; mem[0x04C8] = 0; return x; }
+    if (mem[BR_INVENTORY_ID + x] == (uint8_t)id && mem[BR_INVENTORY_COUNT + x]) { mem[MR_ITEM_FOUND_SLOT] = (uint8_t)x; mem[MR_ITEM_FOUND_SLOT + 1] = 0; return x; }
   return -1;
 }
 
@@ -1239,12 +1241,12 @@ int CtMenuInvAdd(uint8_t* mem, int id, int qty) {            // C2/8791
                                                              // rule. A keeps the id.
   int x = mInvFind(mem, id);                                 // C2/87A6
   if (x < 0) {                                               // C2/87AB: first slot with id 0, from X = 0 (87FA's
-    for (x = 0; x < 0x100 && mem[0x2400 + x]; x++) {}        //   loop wrapped there) to the 8-bit X's wrap
+    for (x = 0; x < 0x100 && mem[BR_INVENTORY_ID + x]; x++) {}        //   loop wrapped there) to the 8-bit X's wrap
     if (x >= 0x100) return 0xFF;                             // C2/87B3 inventory full
-    mem[0x2400 + x] = (uint8_t)id; mem[0x2500 + x] = 0;      // C2/87B7
+    mem[BR_INVENTORY_ID + x] = (uint8_t)id; mem[BR_INVENTORY_COUNT + x] = 0;      // C2/87B7
   }
-  int n = (mem[0x2500 + x] + qty) & 0xFF;                    // C2/87C0 LDA / CLC / ADC $04CB, 8-bit
-  mem[0x2500 + x] = (uint8_t)(n >= 0x63 ? 0x63 : n);         // C2/87C7 CMP #63 / BCC: the stack cap is 99
+  int n = (mem[BR_INVENTORY_COUNT + x] + qty) & 0xFF;                    // C2/87C0 LDA / CLC / ADC $04CB, 8-bit
+  mem[BR_INVENTORY_COUNT + x] = (uint8_t)(n >= 0x63 ? 0x63 : n);         // C2/87C7 CMP #63 / BCC: the stack cap is 99
   return 0;
 }
 
@@ -1252,10 +1254,10 @@ int CtMenuInvRemove(uint8_t* mem, int id, int qty) {         // C2/87D5
   if (!mem || !id) return 0;
   int x = mInvFind(mem, id);
   if (x < 0) return 0xFF;                                    // not held
-  int n = mem[0x2500 + x] - qty;
+  int n = mem[BR_INVENTORY_COUNT + x] - qty;
   if (n < 0) return 0xFE;                                    // C2/87E5 borrow -> not enough, no write
-  mem[0x2500 + x] = (uint8_t)n;
-  if (n == 0) mem[0x2400 + x] = 0;                           // C2/87EE STZ $2400,X
+  mem[BR_INVENTORY_COUNT + x] = (uint8_t)n;
+  if (n == 0) mem[BR_INVENTORY_ID + x] = 0;                           // C2/87EE STZ $2400,X
   return 0;
 }
 
@@ -1265,10 +1267,10 @@ int CtMenuEquipCandidates(const uint8_t* mem, int gearSlot, int charId, uint8_t*
   int bit = 0x80 >> (charId & 7);                                       // FF/F9BB
   int n = 0;
   for (int i = 0; i < 0xF2; i++) {                                      // C2/8953: walk the whole bag
-    int id = mem[0x2400 + i];
+    int id = mem[BR_INVENTORY_ID + i];
     if (!id || id < lo || id >= hi) continue;
     if (!(ctEqMask[id] & bit)) continue;                                // C2/93AF: equippable by this char
-    cand[n] = (uint8_t)id; cnt[n] = mem[0x2500 + i]; n++;
+    cand[n] = (uint8_t)id; cnt[n] = mem[BR_INVENTORY_COUNT + i]; n++;
   }
   cand[n] = 0;
   // C2/899C's selection sort (289A2-289B7): each pass leaves the tail's largest $7C00 key at the front, so the order is
@@ -1343,8 +1345,8 @@ void CtMenuEquipWriteBack(uint8_t* mem, int charId) {
   sh[0x3D] = d[7]; sh[0x3E] = d[8]; sh[0x3F] = d[9]; sh[0x40] = d[10];
   int cur = sh[3] | (sh[4] << 8), mx = d[9] | (d[10] << 8);
   if (cur > mx) { sh[3] = (uint8_t)(mx & 0xFF); sh[4] = (uint8_t)(mx >> 8); }
-  mem[0x0D38 + (charId & 7) * 2] = (uint8_t)(mx / 10);                  // C2/813C: the HP-bar scale
-  mem[0x0D39 + (charId & 7) * 2] = 0;
+  mem[MR_HP_BAR_SCALE + (charId & 7) * 2] = (uint8_t)(mx / 10);                  // C2/813C: the HP-bar scale
+  mem[MR_HP_BAR_SCALE + 1 + (charId & 7) * 2] = 0;
 }
 
 // The menu open's bag and sheet pass (C2/8139 `JSR C2/9875`): C2/9988 zeroes every bag slot that is empty, a "none"
@@ -1354,24 +1356,24 @@ void CtMenuOpenFlags(uint8_t* mem, const uint8_t* glb) {
   if (!mem) return;
   // C2/987B-9892: `STZ $0D7C / STZ $0D7E`, then with $7F00BA bit 0 `DEC $0D7C` and, bit 1 clear, `DEC $0D7E` -- FFFF: the
   // items confiscated (the Blackbird), which hides the bag in the Equip and Item screens (C2/90FC, field.c).
-  mem[0x0D7C] = mem[0x0D7D] = 0; mem[0x0D7E] = mem[0x0D7F] = 0;
+  mem[MR_EXCHANGE_REFUSED] = mem[MR_EXCHANGE_REFUSED + 1] = 0; mem[MR_BAG_CONFISCATED] = mem[MR_BAG_CONFISCATED + 1] = 0;
   if (glb && (glb[0x00BA] & 0x01)) {
-    mem[0x0D7C] = mem[0x0D7D] = 0xFF;
-    if (!(glb[0x00BA] & 0x02)) mem[0x0D7E] = mem[0x0D7F] = 0xFF;
+    mem[MR_EXCHANGE_REFUSED] = mem[MR_EXCHANGE_REFUSED + 1] = 0xFF;
+    if (!(glb[0x00BA] & 0x02)) mem[MR_BAG_CONFISCATED] = mem[MR_BAG_CONFISCATED + 1] = 0xFF;
   }
-  mem[0x0D32] = mem[0x0D33] = 0; mem[0x0D34] = mem[0x0D35] = 0;      // 29895 / 29898
-  mem[0x0D36] = mem[0x0D37] = 0xFF;                                 // 2989B-2989E
-  if (((mem[0x0100] | (mem[0x0101] << 8)) & 0xFFFF) < 0x01F0) {    // 298A1-298A7
-    mem[0x0D32] = mem[0x0D33] = 0xFF;                               // 298A9 DEC $0D32
-    if (!(glb && (glb[0x01CF] & 0x80))) mem[0x0D34] = mem[0x0D35] = 0xFF;   // 298AC-298B2
+  mem[MR_OPENED_ON_FIELD_MAP] = mem[MR_OPENED_ON_FIELD_MAP + 1] = 0; mem[MR_SAVE_REFUSED] = mem[MR_SAVE_REFUSED + 1] = 0;      // 29895 / 29898
+  mem[MR_FORM_RESERVE_OFF] = mem[MR_FORM_RESERVE_OFF + 1] = 0xFF;                                 // 2989B-2989E
+  if (((mem[MR_FIELD_LOCATION] | (mem[MR_FIELD_LOCATION + 1] << 8)) & 0xFFFF) < 0x01F0) {    // 298A1-298A7
+    mem[MR_OPENED_ON_FIELD_MAP] = mem[MR_OPENED_ON_FIELD_MAP + 1] = 0xFF;                               // 298A9 DEC $0D32
+    if (!(glb && (glb[0x01CF] & 0x80))) mem[MR_SAVE_REFUSED] = mem[MR_SAVE_REFUSED + 1] = 0xFF;   // 298AC-298B2
   }
 }
 void CtMenuOpenSheets(uint8_t* mem) {
   if (!mem) return;
   for (int x = 0; x < 0x100; x++) {                                    // C2/9988, X 8-bit: the whole 256-slot page
-    int id = mem[0x2400 + x];
-    if (!mem[0x2500 + x] || !id || id == 0x5A || id == 0x7B || id == 0x94 || id >= 0xF2) {
-      mem[0x2400 + x] = 0; mem[0x2500 + x] = 0;
+    int id = mem[BR_INVENTORY_ID + x];
+    if (!mem[BR_INVENTORY_COUNT + x] || !id || id == 0x5A || id == 0x7B || id == 0x94 || id >= 0xF2) {
+      mem[BR_INVENTORY_ID + x] = 0; mem[BR_INVENTORY_COUNT + x] = 0;
     }
   }
   for (int c = 0; c < 7; c++) CtMenuEquipWriteBack(mem, c);            // C2/99B2 -> C2/8816 + C2/9137
@@ -1418,7 +1420,7 @@ void CtMenuSetNavHandShown(int on) { mNavHandOk = on; }
 // $0DBD bit 3 (the item's scope, $CC:1BB5): an all-party item. C2/B19B `LDA $0DBD / AND #08 / BEQ / JSR C2/8AD5`.
 int CtMenuItemAllParty(const uint8_t* mem, int absSlot) {
   if (!mem || absSlot < 0 || absSlot >= 0xF2) return 0;
-  int idx = mem[0x2400 + absSlot] - ITFX_BASE;
+  int idx = mem[BR_INVENTORY_ID + absSlot] - ITFX_BASE;
   return (idx >= 0 && idx < ITFX_N) ? ctItemFxAll[idx] : 0;
 }
 // C2/B870: $7E:0DBC, the target validity mask: bit 1 = this target's HP can be restored (16-bit, +3 against the
@@ -1426,7 +1428,7 @@ int CtMenuItemAllParty(const uint8_t* mem, int absSlot) {
 // C2/EACC). The item's bits come from the baked effect tables (the ROM's $0DBD). menu2_item_rest.md.
 int CtMenuItemTargetMask(const uint8_t* mem, int absSlot, int tgtSlot) {
   if (!mem || absSlot < 0 || absSlot >= 0xF2) return 0;
-  int id = mem[0x2400 + absSlot];
+  int id = mem[BR_INVENTORY_ID + absSlot];
   int idx = id - ITFX_BASE;
   if (idx < 0 || idx >= ITFX_N || ctItemFxKind[idx] == ITFX_NONE) return 0;
   int kind = ctItemFxKind[idx], pool = ctItemFxPool[idx];
@@ -1436,10 +1438,10 @@ int CtMenuItemTargetMask(const uint8_t* mem, int absSlot, int tgtSlot) {
                                                                            //   leaves the mask at 0
   int all = ctItemFxAll[idx];                                              // $0DBD bit3
   int n = 1, i = tgtSlot;
-  if (all) { n = 0; for (int k = 0; k < 3; k++) if (!(mem[0x2980 + k] & 0x80)) n++; i = 0; }
+  if (all) { n = 0; for (int k = 0; k < 3; k++) if (!(mem[BR_PARTY_CHAR_ID + k] & 0x80)) n++; i = 0; }
   for (; n-- > 0; i++) {
     if (i < 0 || i > 2) break;
-    int pid = mem[0x2980 + i];
+    int pid = mem[BR_PARTY_CHAR_ID + i];
     if (pid & 0x80) continue;                                              // an empty slot restores nothing
     const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
     int m = 0;
@@ -1526,10 +1528,10 @@ int CtMenuTechTargetMask(const uint8_t* mem, int casterCharId, int techId, int t
   if (csh[7] < CtMenuTechMp(casterCharId, techId, tab, csh[0x2A])) return 0;   // C2/B839
   int fx = ctTechFx[techId];
   int n = 1, i = tgtSlot;
-  if (fx & 0x08) { n = 0; for (int k = 0; k < 3; k++) if (!(mem[0x2980 + k] & 0x80)) n++; i = 0; }
+  if (fx & 0x08) { n = 0; for (int k = 0; k < 3; k++) if (!(mem[BR_PARTY_CHAR_ID + k] & 0x80)) n++; i = 0; }
   for (; n-- > 0; i++) {
     if (i < 0 || i > 2) break;
-    int pid = mem[0x2980 + i];
+    int pid = mem[BR_PARTY_CHAR_ID + i];
     if (pid & 0x80) continue;
     const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
     int m = 0;
@@ -1556,11 +1558,11 @@ int CtMenuTechUse(uint8_t* mem, int casterCharId, int techId, int tab, int tgtSl
   int fx = ctTechFx[techId], nib = ctTechNib[techId];                  // $0DBD / $0DC0
   int amt[6]; mRestoreAmountsDp(mem, csh[0x39], nib, rngCur, amt);     // $0DBF = the derived Magic
   int start = (fx & 0x08) ? 0 : tgtSlot, count = 1;                    // C2/8E2D: bit 3 = all party
-  if (fx & 0x08) { count = 0; for (int k = 0; k < 3; k++) if (!(mem[0x2980 + k] & 0x80)) count++; }
+  if (fx & 0x08) { count = 0; for (int k = 0; k < 3; k++) if (!(mem[BR_PARTY_CHAR_ID + k] & 0x80)) count++; }
   for (int i = 0; i < count; i++) {
     int slot = start + i;
     if (slot < 0 || slot > 2) break;
-    int pid = mem[0x2980 + slot];
+    int pid = mem[BR_PARTY_CHAR_ID + slot];
     if (pid & 0x80) continue;
     if (fx & 0x80) { int s = mPoolApply(mem, pid & 7, 0, amt[slot], nib & 0x40); if (shown6) shown6[slot] = s; }
     if (fx & 0x40) { int s = mPoolApply(mem, pid & 7, 1, amt[3 + slot], nib & 0x40); if (shown6) shown6[3 + slot] = s; }
@@ -1579,8 +1581,8 @@ void CtMenuTechPay(uint8_t* mem, int casterCharId, int techId, int tab) {
 // take part normally (a 0 is left behind; the list is not compacted).
 void CtMenuItemSwap(uint8_t* mem, int a, int b) {
   if (!mem || a < 0 || a >= 0xF2 || b < 0 || b >= 0xF2 || a == b) return;
-  uint8_t ti = mem[0x2400 + a]; mem[0x2400 + a] = mem[0x2400 + b]; mem[0x2400 + b] = ti;  // swap ids  (C2/AAE3)
-  uint8_t tc = mem[0x2500 + a]; mem[0x2500 + a] = mem[0x2500 + b]; mem[0x2500 + b] = tc;  // swap counts (C2/AAF1)
+  uint8_t ti = mem[BR_INVENTORY_ID + a]; mem[BR_INVENTORY_ID + a] = mem[BR_INVENTORY_ID + b]; mem[BR_INVENTORY_ID + b] = ti;  // swap ids  (C2/AAE3)
+  uint8_t tc = mem[BR_INVENTORY_COUNT + a]; mem[BR_INVENTORY_COUNT + a] = mem[BR_INVENTORY_COUNT + b]; mem[BR_INVENTORY_COUNT + b] = tc;  // swap counts (C2/AAF1)
 }
 
 // Organize: rebuild $2400/$2500 in the ROM's order, merging duplicate stacks (cap 99) and compacting out empties
@@ -1590,7 +1592,7 @@ void CtMenuItemSwap(uint8_t* mem, int a, int b) {
 static void mOrgEmit(uint8_t* mem, int* present, int* cnt, int* py, int gstart, int glen) {
   for (int id = gstart; id < gstart + glen && id <= 0xF2; id++) {
     if (!present[id] || (ctItemProp[id] & 0x08)) continue;            // skip absent and key items (bit 3)
-    if (*py < 0xF2) { mem[0x2400 + *py] = (uint8_t)id; mem[0x2500 + *py] = (uint8_t)cnt[id]; (*py)++; }
+    if (*py < 0xF2) { mem[BR_INVENTORY_ID + *py] = (uint8_t)id; mem[BR_INVENTORY_COUNT + *py] = (uint8_t)cnt[id]; (*py)++; }
     present[id] = 0;
   }
 }
@@ -1598,18 +1600,18 @@ void CtMenuItemOrganize(uint8_t* mem) {
   if (!mem) return;
   int present[0x100] = { 0 }, cnt[0x100] = { 0 };
   for (int i = 0; i < 0xF2; i++) {                                    // accumulate (C2/AB87): merge stacks, cap 99
-    int id = mem[0x2400 + i]; if (!id) continue;
-    present[id] = 1; cnt[id] += mem[0x2500 + i]; if (cnt[id] > 99) cnt[id] = 99;
+    int id = mem[BR_INVENTORY_ID + i]; if (!id) continue;
+    present[id] = 1; cnt[id] += mem[BR_INVENTORY_COUNT + i]; if (cnt[id] > 99) cnt[id] = 99;
   }
   int y = 0;
   mOrgEmit(mem, present, cnt, &y, ctOrgStart[0], ctOrgLen[0]);        // group0 consumables (non-key)
   for (int id = 0; id <= 0xF1; id++)                                  // key-item pass (bit 3 set), ascending
     if (present[id] && (ctItemProp[id] & 0x08)) {
-      if (y < 0xF2) { mem[0x2400 + y] = (uint8_t)id; mem[0x2500 + y] = (uint8_t)cnt[id]; y++; }
+      if (y < 0xF2) { mem[BR_INVENTORY_ID + y] = (uint8_t)id; mem[BR_INVENTORY_COUNT + y] = (uint8_t)cnt[id]; y++; }
       present[id] = 0;
     }
   for (int g = 1; g < 5; g++) mOrgEmit(mem, present, cnt, &y, ctOrgStart[g], ctOrgLen[g]);  // weapons/helm/armor/acc
-  for (; y < 0xF2; y++) { mem[0x2400 + y] = 0; mem[0x2500 + y] = 0; } // zero-fill the tail
+  for (; y < 0xF2; y++) { mem[BR_INVENTORY_ID + y] = 0; mem[BR_INVENTORY_COUNT + y] = 0; } // zero-fill the tail
 }
 
 // A titled "not implemented" placeholder for an unexpected sub-screen id.
@@ -1635,7 +1637,7 @@ void mCharPanel(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtMenuPane
   // palette (BG1 palette 1, red; palette 5 when C2/9E76 dims the panel).
   int lowHp = 0;
   if (h->mem) {
-    int sc = h->mem[0x0D38 + 2 * (p->charId & 7)] | (h->mem[0x0D39 + 2 * (p->charId & 7)] << 8);
+    int sc = h->mem[MR_HP_BAR_SCALE + 2 * (p->charId & 7)] | (h->mem[MR_HP_BAR_SCALE + 1 + 2 * (p->charId & 7)] << 8);
     lowHp = sc >= p->hp;
   }
   mDim = dim;                                        // route mText/mNumR through the dim/bright glyph
@@ -1718,7 +1720,7 @@ void CtMenuWeaponPal(const CtMenuHost* h, int on) {
   g_menuWpnOn = 0;
   if (!on || !h || !h->mem || !h->rom || h->romLen <= 0x0D6CEC + 0x100) return;
   for (int c = 0; c < 7; c++) {
-    int wpn = h->mem[0x2600 + c * 0x50 + 0x29];
+    int wpn = h->mem[BR_CHAR_SHEET + c * 0x50 + 0x29];
     long a = 0x110000L + 0x4B00 + 6L * CtRomByte(h->rom, 0x400000L, (long)(0x0D6CEC + wpn));   // C2/F5ED: $D1:4B00 + 6 * CD:6CEC[weapon]
     for (int k = 0; k < 3; k++)
       g_menuWpnPal[c][k] = (a + 2 * k + 1 < h->romLen) ? (uint16_t)(CtRomByte(h->rom, 0x400000L, (long)(a + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(a + 2 * k + 1)) << 8)) : 0;
@@ -1852,7 +1854,7 @@ int CtMenuSprShown7(void) { return g_mspr[7].shown; }
 // whose block gets the request; bit 7 (an empty cell) writes nothing.
 static void msprRequestCell(const CtMenuHost* h, int cell, int animId) {
   if (!h || !h->mem || cell < 0 || cell > 8) return;
-  int e = h->mem[0x2980 + cell];
+  int e = h->mem[BR_PARTY_CHAR_ID + cell];
   if (e & 0x80) return;                                          // 2C99B BMI
   g_mspr[e & 7].want = (uint8_t)animId;
 }
@@ -1878,7 +1880,7 @@ void CtMenuSprTick(const CtMenuHost* h) {
   // The upload budget (2F65D STZ $0D73 / 2F678 CMP $0D75 / BCS): a block advances only while $0D73 < $0D75, and a new
   // pose's upload (C2/F75C) adds the block's $1802 byte, 01 for every PC block. So $0D75 new poses a frame, in block
   // order; a blocked block keeps its decremented count and retries. menu2_party_sprites.md.
-  int spent = 0, budget = (h && h->mem) ? h->mem[0x0D75] : 1;
+  int spent = 0, budget = (h && h->mem) ? h->mem[MR_SPRITE_ADVANCE_BUDGET] : 1;
   for (int c = 0; c < 8; c++) {
     CtMenuSprBlk* b = &g_mspr[c];
     if (b->chr < 0) continue;                                    // block 7 with no character
@@ -1962,7 +1964,7 @@ void mFormSprites(const CtMenuHost* h, uint8_t* fb, const uint8_t* pan) {
   if (!h || !h->mem) return;
   for (int r = 0; r < 3; r++) {
     if (pan[r] & 0x80) continue;
-    int cid = h->mem[0x2980 + (pan[r] & 0x3F)] & 7;
+    int cid = h->mem[BR_PARTY_CHAR_ID + (pan[r] & 0x3F)] & 7;
     int feet, cx; CtMenuFormGeom(r, NULL, &feet, &cx);
     mBlitPartySpr(h, fb, cid, cx, feet, (pan[r] & 0x40) ? 1 : 0);
   }
@@ -2024,8 +2026,8 @@ void mTechMpUsed(const CtMenuHost* h, uint8_t* fb, int mpSlot, int mpUsed) {
 static int mClockKept = -1;
 void mTimeGoldOf(const CtMenuHost* h, uint8_t* fb, int kept) {
   const uint8_t* m = h->mem;
-  int hh = m[0x405] * 10 + m[0x404], mm = m[0x403] * 10 + m[0x402];
-  if (m[0x406]) { hh = 99; mm = 59; }                // overflow cap (C2/F290-F296 default 63/3B)
+  int hh = m[MR_PLAY_CLOCK_HOUR_TENS] * 10 + m[MR_PLAY_CLOCK_HOUR_UNITS], mm = m[MR_PLAY_CLOCK_MINUTE_TENS] * 10 + m[MR_PLAY_CLOCK_MINUTE_UNITS];
+  if (m[MR_PLAY_CLOCK_OVERFLOW]) { hh = 99; mm = 59; }                // overflow cap (C2/F290-F296 default 63/3B)
   if (kept && mClockKept >= 0) { hh = mClockKept / 100; mm = mClockKept % 100; }
   else mClockKept = hh * 100 + mm;
   mText(h, fb, "TIME", MT_X + 8, MT_Y + 24);         // TIME row (y 176)
@@ -2037,7 +2039,7 @@ void mTimeGoldOf(const CtMenuHost* h, uint8_t* fb, int kept) {
     mGlyph(h, fb, 0x2D, MT_X + 64, MT_Y + 24);
     t[0] = (char)('0' + mm / 10); t[1] = (char)('0' + mm % 10);
     mText(h, fb, t, MT_X + 72, MT_Y + 24); }
-  int gold = m[0x2C53] | (m[0x2C54] << 8) | (m[0x2C55] << 16);   // $7E2C53 24-bit LE
+  int gold = m[BR_GOLD] | (m[BR_GOLD + 1] << 8) | (m[BR_GOLD + 2] << 16);   // $7E2C53 24-bit LE
   mNumR(h, fb, gold, MT_X + 80, MT_Y + 40);          // gold row (y 192), the value then G on the right
   mText(h, fb, "G", MT_X + 80, MT_Y + 40);
 }
@@ -2052,7 +2054,7 @@ void CtMenuSetHoverClockKept(int kept) { mHoverClockKept = kept; }
 void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   if (!h || !fb) return;
   if (menuOpt < 0) menuOpt = 0; else if (menuOpt > 5) menuOpt = 5;
-  int lead = h->mem ? (h->mem[0x2980] & 7) : 0;      // (2) the selected option's screen, live:
+  int lead = h->mem ? (h->mem[BR_PARTY_CHAR_ID] & 7) : 0;      // (2) the selected option's screen, live:
   CtMenuChrome(fb, 0, menuOpt, 0);                   // (1) marble + this option's panels (ribbon box later)
                                                      //   (the caller sets the char-select context, so the opt-0
                                                      //    preview's bright box follows the kept cursor)
@@ -2061,14 +2063,14 @@ void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   int selCh = (g_charSelChar >= 0) ? g_charSelChar : lead;
   switch (menuOpt) {
     case 0: mPartyPanels(h, fb, 8, selCh); mPanelAtkDef(h, fb, 8, selCh); mTimeGoldOf(h, fb, mHoverClockKept); mDetailRight(h, fb, selCh, -1); break;  // Equip/Status
-    case 1: mItemNoRows = h->mem && h->mem[0x0D7E];    // the confiscation gate of C2/AD50 (C2/AD93)
-            CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[0x0416] <= 232) ? h->mem[0x0416] : 0, -1, 0, 0, 1, 1, 0, 0, 0);
+    case 1: mItemNoRows = h->mem && h->mem[MR_BAG_CONFISCATED];    // the confiscation gate of C2/AD50 (C2/AD93)
+            CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[MR_ITEM_LIST_SCROLL] <= 232) ? h->mem[MR_ITEM_LIST_SCROLL] : 0, -1, 0, 0, 1, 1, 0, 0, 0);
             mItemNoRows = 0; break;   // Item preview: no cursor (not
             // entered yet), the list at its kept scroll $0416 (C2/9A4D zeroes it on a ribbon move unless $0D88, the
             // cursor memory, is set). The zeroing rebuilds nothing: a hover kept up while the next tab builds is the
             // list as it was built. menu2_item_rest.md.
     case 2: mPartyPanels(h, fb, 24, -1); mPartySprites(h, fb);
-            mTechTabs(fb, (h->mem && h->mem[0x0418] < 3) ? h->mem[0x0418] : 0);   // $0418: 0 after a ribbon move (C2/9A5C),
+            mTechTabs(fb, (h->mem && h->mem[MR_TECH_TAB] < 3) ? h->mem[MR_TECH_TAB] : 0);   // $0418: 0 after a ribbon move (C2/9A5C),
             mTechMpUsed(h, fb, -1, -1); break;   // the screen's last tab after its B (C2/9B71 -> C2/B960 redraws no tab)
     case 3: CtMenuRenderConfig(h, fb, -1, 1, 0, -1, -1); break;   // Config preview: no hand, no bottom bar
     // Form: the ribbon hover has no hand (the entered screen is this frame plus one hand sprite; cell = -1 as for the
@@ -2186,7 +2188,7 @@ void CtMenuRenderAtbSel(const CtMenuHost* h, uint8_t* fb, int row) {
   // BG2: $FF:C429's op 04 window, in the window colour's cells and the list's ramp (C2/86DD over $FF:BC5E).
   static uint16_t tm[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
   memset(tm, 0, sizeof tm);
-  mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC436L, 6), h->mem ? h->mem[0x0D8C] : 0);
+  mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC436L, 6), h->mem ? h->mem[MR_CFG_WORK + 6] : 0);
   mChromeTMPal2L(fb, tm, 2, ctMenuChromePal, mWinGrad(9), 0);
   // BG1: the string's cells at the VOFS of $FF:BA1B's HDMA (lines 0-79 FFFF, then 0003).
   static uint16_t map[32][32];
@@ -2260,7 +2262,7 @@ void CtMenuRenderSavePrompt(const CtMenuHost* h, uint8_t* fb, int sel) {
   static uint16_t tm[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
   memset(tm, 0, sizeof tm);
   if (h->rom && h->romLen > 0x3FC16FL + 17 && CtRomByte(h->rom, 0x400000L, (long)(0x3FC16FL + 10)) == 0x04)
-    mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC16FL + 11, 6), h->mem ? h->mem[0x0D8C] : 0);
+    mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC16FL + 11, 6), h->mem ? h->mem[MR_CFG_WORK + 6] : 0);
   memset(mHalfBand, 0, sizeof mHalfBand);
   if (svLastCursor >= 0)
     for (int i = 0; i < CT_MENU_SAVE_SLOTS; i++)

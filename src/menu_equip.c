@@ -27,6 +27,8 @@
 #include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 // ------------------------------------------------------- Screen 1 = Equip/Status
 // Char sheet $7E2600 + charId*0x50.
@@ -391,7 +393,7 @@ void CtMenuRenderEquipList(const CtMenuHost* h, uint8_t* fb, int charId, int gea
   // the bottom bar: C2/A5DF's C2/F2F3, the description of $0D77 (the last id it staged), typed by C2/FA49's string
   // task one character a frame in the VWF, as on the Item screen
   { char d[40];
-    if (descN > 0 && h->mem && CtMenuEquipDesc(h->mem[0x0D77], d, sizeof d) > 0) {   // 35 + NUL
+    if (descN > 0 && h->mem && CtMenuEquipDesc(h->mem[MR_DESC_DRAWN_ID], d, sizeof d) > 0) {   // 35 + NUL
       if (descN < (int)strlen(d)) d[descN] = 0;
       if (h->vwfDraw) h->vwfDraw(fb, d, 24, 188, ctLoaderVwfTone);
       else mText(h, fb, d, 24, 188);
@@ -501,7 +503,7 @@ void CtMenuRenderEquipEntry(const CtMenuHost* h, uint8_t* fb, int selSlot, int d
   if (!h || !fb || !h->mem) return;
   if (selSlot < 0) selSlot = 0; else if (selSlot > 2) selSlot = 2;
   if (k < 1) k = 1; else if (k > 24) k = 24;
-  int selChar = mRowChar(h->mem, selSlot, h->mem[0x2980] & 7);          // (rows of the member window)
+  int selChar = mRowChar(h->mem, selSlot, h->mem[BR_PARTY_CHAR_ID] & 7);          // (rows of the member window)
   int dimChar = (dimSlot >= 0 && dimSlot < 3) ? mRowChar(h->mem, dimSlot, selChar) : selChar;
   int b26 = 6 * k;                                      // $26
   int b24 = 0x30 - 6 * k; if (b24 < 0) b24 = 0;         // $24
@@ -538,7 +540,7 @@ void CtMenuRenderEquipExit(const CtMenuHost* h, uint8_t* fb, int charId, int slo
   if (slot < 0) slot = 0; else if (slot > 3) slot = 3;
   if (selSlot < 0) selSlot = 0; else if (selSlot > 2) selSlot = 2;
   if (j < 0) j = 0; else if (j > 24) j = 24;
-  int selChar = mRowChar(h->mem, selSlot, h->mem[0x2980] & 7);          // (rows of the member window)
+  int selChar = mRowChar(h->mem, selSlot, h->mem[BR_PARTY_CHAR_ID] & 7);          // (rows of the member window)
   int push = 8 * selSlot;                               // $0D25 when $0412 != 0 ($0DAB = 6 for those steps)
   int d = selSlot ? 48 * selSlot - 6 * (j < push ? j : push) : 0;   // ($5D42 & 0x1FF) + 1
   int b22 = 0x30 + 6 * j;                               // $22
