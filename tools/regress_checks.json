@@ -53325,7 +53325,7 @@
       ],
       "timeout_s": 60,
       "note_pass": "no tracked file is the ROM, the extracted assets, a savestate, a capture, a battery save or a generated table by its name (tools/release/export_public.py's EXCLUDE), and no tracked file is a binary but the README's pictures and the named upstream files -- the ROM-free half of the leak check, run by the GitHub CI on every push and pull request",
-      "notes": "2026-10-23 (the GitHub CI, docs/TESTING.md 'The GitHub CI'): the repository is public, and a runner without the ROM cannot run tools/release/scan_rom_leaks.py, which searches every file's bytes against the ROM. This check is the part that needs no ROM: names and kinds. It reads `git ls-files`, so a file staged for the next commit counts. The byte search stays CONTRIBUTING.md's step before a pull request.",
+      "notes": "2026-10-23 (the GitHub CI, docs/TESTING.md 'The GitHub CI'): the repository is public, and a runner without the ROM cannot run tools/release/scan_rom_leaks.py, which searches every file's bytes against the ROM. This check is the part that needs no ROM: names and kinds. It reads `git ls-files`, so a file staged for the next commit counts. The byte search stays CONTRIBUTING.md's step before a pull request. ==== 2026-12-17: MUTATION [0] 'survived' --mutate only because a lab under build/_mutlabs is no git checkout: `git ls-files` there lists nothing and the check passed on 0 files. check_tracked.py now fails (exit 2) when it lists no files, so a lab reports the baseline as not PASS instead of a false survivor; in the real tree the mutation is KILLED.",
       "mutations": [
         {
           "file": "tools/release/check_tracked.py",
