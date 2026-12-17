@@ -51,6 +51,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   fights, the world map and the menus come next (ROADMAP X13, R4-R6).
 
 ### Tools
+- The setup replays its recipes side by side on Python 3.11 and 3.12 too (the Linux package runs the player's own
+  `python3`): `tools/recipes.py` read the names after `--progress` as an error there, and every recipe was then
+  replayed one at a time.
 - A crash report: if Belthasar crashes, it writes `ct_crash.txt` in its folder (the version's path, the game data's
   revision, the fault and where, the frame, the location and what the game was doing), a snapshot of the scene
   (`ct_crash.state`, as F5 writes) and on Windows a small minidump (`ct_crash.dmp`). Attach the `.txt` to a bug report.
