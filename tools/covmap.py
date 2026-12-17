@@ -241,6 +241,18 @@ def run_one(group, lab, runs_dir):
     return out
 
 
+MAPPING_TOOLS = ("tools/covmap.py", "tools/check_select.py")
+
+
+def only_mapping_tools_changed(a, b):
+    """True when commits a and b differ only in the mapping's own tools or in docs: a map made at a is the map of b."""
+    if not a:
+        return False
+    p = subprocess.run(["git", "diff", "--name-only", a, b], cwd=ROOT, capture_output=True, text=True)
+    return p.returncode == 0 and all(f in MAPPING_TOOLS or f.startswith("docs/") or f.endswith(".md")
+                                     for f in p.stdout.split())
+
+
 def do_build(args):
     global TIMEOUT_SCALE
     TIMEOUT_SCALE = args.timeout_scale
@@ -271,12 +283,16 @@ def do_build(args):
     os.makedirs(runs_dir, exist_ok=True)
 
     old = load_map()
-    if old and (args.only or args.resume) and old.get("commit") == commit and old.get("dirty") == dirty:
+    if old and (args.only or args.resume) and old.get("dirty") == dirty and (
+            old.get("commit") == commit or (args.resume and only_mapping_tools_changed(old.get("commit"), commit))):
         m = old                                            # --only / --resume add to a map of the same tree
-        if args.resume:                                    # a run cut short (a restart): the checks not mapped yet
-            done = set(m["checks"])
+        if args.resume:
+            # a run cut short (a restart), or checks that failed for a reason of the machine's (a missing Python
+            # module): every check not mapped yet or not PASS when it was, again. The map keeps its commit: the
+            # tree's code is the same (only_mapping_tools_changed)
+            done = {n for n, e in m["checks"].items() if e.get("status") == "PASS" and not e.get("timeout")}
             checks = [c for c in checks if c["name"] not in done]
-            print("covmap: resuming, %d check(s) already mapped, %d to go" % (len(done), len(checks)), flush=True)
+            print("covmap: resuming, %d check(s) mapped PASS, %d to run" % (len(done), len(checks)), flush=True)
     else:
         m = {"format": FORMAT, "commit": commit, "dirty": dirty, "checks": {}}
     m["partial"] = partial or bool(m.get("partial"))
