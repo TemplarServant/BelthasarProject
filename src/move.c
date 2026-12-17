@@ -1105,7 +1105,7 @@ void CtVmTouchRedirect(uint8_t* r) {
 // C0/5FB6 op 0x02, the priority call, and C0/5FBE its body (the target index in A; op 0x05 joins there). Three bytes:
 // the target, then priority (high nibble) | function slot (low nibble); every arm exits ip+3, SEC. $7F0580 holds a
 // 128-byte row per priority level. `ct.exe --sweepop02` checks it. call_wait_latch_preempt.md.
-static int ctVmCall02(uint8_t* r, int ip, int tgt, int* carry) {
+static int ctVmCall02(uint8_t* r, const uint8_t* script, int ip, int tgt, int* carry) {
   *carry = 1;                                          // 603C SEC on every path
   // The DP staging ($01D9-$01E4) is shared scratch, written as the ROM writes it.
   r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;          // 5FBE STA $DB / 5FC1 STZ $DC
@@ -1114,7 +1114,7 @@ static int ctVmCall02(uint8_t* r, int ip, int tgt, int* carry) {
     return (ip + 3) & 0xFFFF;
   int cur  = r[0x1C00 + tgt];                          // 5FD2 the target's current priority
   r[0x01D9] = (uint8_t)cur;                            // 5FD5 STA $D9
-  int op2  = r[0x12001 + ((ip + 2) & 0xFFFF)];         // 5FD9 operand 2
+  int op2  = script[(ip + 2) & 0xFFFF];         // 5FD9 operand 2
   r[0x01DD] = (uint8_t)op2;                            // 5FDD STA $DD
   int newp = (op2 >> 4) & 0x0F;                        // 5FDF-5FE2 LSR A x4: operand 2 is newPrio:slot,
                                                        //   high nibble and low nibble
@@ -1122,8 +1122,8 @@ static int ctVmCall02(uint8_t* r, int ip, int tgt, int* carry) {
   int slot = op2 & 0x0F;                               // 6019 / 6064 AND #000F
   // The object's script-function pointer table, $7F2001 + idx*16 + slot*2, read 16-bit. The call arm
   // (6014-6021) and the defer arm (605E-606E) compute it identically.
-  int ent = 0x12001 + ((tgt * 16 + slot * 2) & 0xFFFF);
-  int fn  = r[ent] | (r[ent + 1] << 8);
+  int ent = (tgt * 16 + slot * 2) & 0xFFFF;
+  int fn  = script[ent] | (script[(ent + 1) & 0xFFFF] << 8);
   if (newp < cur) {                                    // 5FE9 BCS not taken -> the CALL
     int e1 = (cur * 128 + tgt) & 0xFFFF;
     r[0x01E1] = (uint8_t)e1; r[0x01E2] = (uint8_t)(e1 >> 8);        // 5FFF STA $E1 (16-bit)
@@ -1155,13 +1155,13 @@ static int ctVmCall02(uint8_t* r, int ip, int tgt, int* carry) {
 }
 
 int CtVmOp02(uint8_t* r, int ip, int* carry) {         // 5FB6 INY / 5FBA LDA $7F2001,X
-  return ctVmCall02(r, ip, r[0x12001 + ((ip + 1) & 0xFFFF)], carry);
+  return ctVmCall02(r, r + 0x12001, ip, r[0x12001 + ((ip + 1) & 0xFFFF)], carry);
 }
 
 // C0/6109: op 0x04, the blocking priority call: it issues the call, then parks on its own opcode byte until the
 // target finishes; the caller's $7F0980 latch splits the fresh (611A) and poll (61A7) visits. C0/6122 and C0/61AF are
 // the joins op 0x07 enters with the target resolved (Y = ip). call_wait_latch_preempt.md.
-static int ctVmCall04(uint8_t* r, int idx, int ip, int tgt, int* carry) {
+static int ctVmCall04(uint8_t* r, const uint8_t* script, int idx, int ip, int tgt, int* carry) {
   // 6109 LDX $6D reads $016D/$016E (X is 16-bit after the runner's REP #10 at 5A9E); the runner's 5A9C STX $6D
   // is an 8-bit store and $016E measures 0, so X is the object index.
   if (r[0x10980 + idx] == 0) {
@@ -1176,7 +1176,7 @@ static int ctVmCall04(uint8_t* r, int idx, int ip, int tgt, int* carry) {
       *carry = 1; return (ip + 3) & 0xFFFF; }
     int cur = r[0x1C00 + tgt];                         // 6136 the target's current priority
     r[0x01D9] = (uint8_t)cur;                          // 6139
-    int op2 = r[0x12001 + ((ip + 2) & 0xFFFF)];        // 613E (X = ip+2, again without INY)
+    int op2 = script[(ip + 2) & 0xFFFF];        // 613E (X = ip+2, again without INY)
     r[0x01DD] = (uint8_t)op2;                          // 6142
     int newp = (op2 >> 4) & 0x0F;                      // 6144-6147 LSR A x4
     r[0x01DF] = (uint8_t)newp;                         // 6148
@@ -1190,8 +1190,8 @@ static int ctVmCall04(uint8_t* r, int idx, int ip, int tgt, int* carry) {
     r[sav + 1] = r[0x1181 + tgt];                      //   current level, for op 0x00 to resume
     int e3 = (tgt * 16) & 0xFFFF;                      // 6171-6179 AND #00FF / ASL A x4
     r[0x01E3] = (uint8_t)e3; r[0x01E4] = (uint8_t)(e3 >> 8);   // 617A STA $E3 -- 16-bit
-    int ent = 0x12001 + ((e3 + (op2 & 0x0F) * 2) & 0xFFFF);    // 617C-6185: + slot*2
-    int fn  = r[ent] | (r[ent + 1] << 8);              // 6186 -- a 16-bit read
+    int ent = (e3 + (op2 & 0x0F) * 2) & 0xFFFF;               // 617C-6185: + slot*2
+    int fn  = script[ent] | (script[(ent + 1) & 0xFFFF] << 8);              // 6186 -- a 16-bit read
     r[0x1180 + tgt] = (uint8_t)fn;                     // 618C STA $1180,X -- 16-bit
     r[0x1181 + tgt] = (uint8_t)(fn >> 8);
     r[0x1C00 + tgt] = (uint8_t)newp;                   // 6193
@@ -1210,7 +1210,7 @@ static int ctVmCall04(uint8_t* r, int idx, int ip, int tgt, int* carry) {
   }
   int cur = r[0x1C00 + tgt];                           // 61BE
   r[0x01D9] = (uint8_t)cur;                            // 61C1
-  int op2 = r[0x12001 + ((ip + 2) & 0xFFFF)];          // 61C6
+  int op2 = script[(ip + 2) & 0xFFFF];          // 61C6
   r[0x01DD] = (uint8_t)op2;                            // 61CA
   int newp = (op2 >> 4) & 0x0F;                        // 61CC-61CF
   r[0x01DF] = (uint8_t)newp;                           // 61D0
@@ -1222,13 +1222,13 @@ static int ctVmCall04(uint8_t* r, int idx, int ip, int tgt, int* carry) {
 }
 
 int CtVmOp04(uint8_t* r, int idx, int ip, int* carry) {   // 611E / 61AB read the target themselves
-  return ctVmCall04(r, idx, ip, r[0x12001 + ((ip + 1) & 0xFFFF)], carry);
+  return ctVmCall04(r, r + 0x12001, idx, ip, r[0x12001 + ((ip + 1) & 0xFFFF)], carry);
 }
 
 // C0/6086: op 0x03's body: it parks while the target is unavailable (60B0/60B2 -> 6106) and continues once it has
 // issued; no defer arm, no $7F0980 latch. Y is ip at the join; exits 6100 -> ip+3 SEC, 6106 -> ip CLC.
 // call_wait_latch_preempt.md.
-static void ctVmCall03(uint8_t* r, int ip, int tgt, CtHRet* hp) {
+static void ctVmCall03(uint8_t* r, const uint8_t* script, int ip, int tgt, CtHRet* hp) {
   hp->ok = 1;
   r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;          // 6086 STA $DB / 6089 STZ $DC
   if (r[0x1C01 + tgt] != 0) {                          // 608B -> 6106 park
@@ -1236,7 +1236,7 @@ static void ctVmCall03(uint8_t* r, int ip, int tgt, CtHRet* hp) {
   if ((r[0x1100 + tgt] & 0x80) || (r[0x1000 + tgt] & 0x80)) {   // 6090 / 6095 -> 6100 skip
     hp->ip = (ip + 3) & 0xFFFF; hp->carry = 1; return; }
   int cur = r[0x1C00 + tgt];  r[0x01D9] = (uint8_t)cur;         // 609A / 609D
-  int op2 = r[0x12001 + ((ip + 2) & 0xFFFF)];                   // 60A2 (609F TYX/INX/INX)
+  int op2 = script[(ip + 2) & 0xFFFF];                   // 60A2 (609F TYX/INX/INX)
   r[0x01DD] = (uint8_t)op2;                                     // 60A6
   int newp = (op2 >> 4) & 0x0F;  r[0x01DF] = (uint8_t)newp;     // 60A8-60AC
   if (newp >= cur) { hp->ip = ip; hp->carry = 0; return; }      // 60B0 BEQ / 60B2 BCS -> 6106
@@ -1246,8 +1246,8 @@ static void ctVmCall03(uint8_t* r, int ip, int tgt, CtHRet* hp) {
   r[sav] = r[0x1180 + tgt]; r[sav + 1] = r[0x1181 + tgt];       // 60CC / 60D1
   int e3 = (tgt * 16) & 0xFFFF;                                 // 60D5-60DD
   r[0x01E3] = (uint8_t)e3; r[0x01E4] = (uint8_t)(e3 >> 8);      // 60DE STA $E3 (16-bit)
-  int ent = 0x12001 + ((e3 + (op2 & 0x0F) * 2) & 0xFFFF);       // 60E0-60E9
-  int fn = r[ent] | (r[ent + 1] << 8);                          // 60EA (16-bit)
+  int ent = (e3 + (op2 & 0x0F) * 2) & 0xFFFF;                    // 60E0-60E9
+  int fn = script[ent] | (script[(ent + 1) & 0xFFFF] << 8);                          // 60EA (16-bit)
   r[0x1180 + tgt] = (uint8_t)fn; r[0x1181 + tgt] = (uint8_t)(fn >> 8);   // 60F0
   r[0x1C00 + tgt] = (uint8_t)newp;                              // 60F7
   r[0x1A80 + tgt] = 0x00; r[0x1A01 + tgt] = 0x00;               // 60FA / 60FD
@@ -1611,6 +1611,31 @@ static int ctVmOp00(uint8_t* r, int idx, int ip, int* carry) {
     if (v) { *carry = 1; return v; }                     // 5FAA BNE -> 5FAC/5FAE TAX = the new IP
   }
   *carry = 1; return ip;                                 // unreachable in a well-formed scene
+}
+
+// Ops 0x00 and 0x02-0x07, the scheduler's own: the return C0/5F74 and the call family C0/5FB6 (02), 607E (03), 6109
+// (04) and their party-slot forms C0/61E9 / 61FE / 6214 (05 / 06 / 07: the target from $0197 + slot, an empty slot
+// skips with ip + 3, SEC). They live in WRAM: the IP $1180,X, the level $1C00,X, the saved IPs $7F0580 (a 128-byte row
+// per level), the busy byte $1C01,X and the caller's wait latch $7F0980,X. One body for the graded runner and ct_vm.c's
+// step(), which publishes its scheduler there around it. call_wait_latch_preempt.md, vm_return_visit.md.
+int CtVmSchedFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  (void)rom; (void)romLen;
+  int op = script[ip & 0xFFFF];
+  if (op != 0x00 && (op < 0x02 || op > 0x07)) return 0;
+  out->ok = 1;
+  if (op == 0x00) { out->ip = ctVmOp00(r, idx, ip, &out->carry); return 1; }
+  int arg = script[(ip + 1) & 0xFFFF];                  // 5FBA / 6082 / 611E LDA $7F2001,X
+  int tgt = arg;
+  if (op >= 0x05) {
+    tgt = ctVmPartySlotTarget(r, arg);                  // 61F2 / 6207 / 6225 LDA $97,X
+    if (tgt & 0x80) {                                   // 61F4 / 6209 / 6227 BMI -- the slot is empty
+      out->ip = (ip + 3) & 0xFFFF; out->carry = 1; return 1;   // 61F9 / 620E / 622C INY.. / TYX / SEC: ip + 3
+    }
+  }
+  if (op == 0x02 || op == 0x05) out->ip = ctVmCall02(r, script, ip, tgt, &out->carry);
+  else if (op == 0x03 || op == 0x06) ctVmCall03(r, script, ip, tgt, out);
+  else out->ip = ctVmCall04(r, script, idx, ip, tgt, &out->carry);
+  return 1;
 }
 
 // C0/6467: the comparison predicate table (6307 / 6433 JSR ($6467,X), X = mode*2). A handler exits CLC when the
@@ -4388,8 +4413,8 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
     int op = r[0x12001 + ip];                             // fetch opcode from $7F2001 + IP
     CtHRet h;
     switch (op) {
-      case 0x00:                                          // C0/5F74 -- return (op 0x02's partner)
-        h.ip = ctVmOp00(r, idx, ip, &h.carry); h.ok = 1; break;
+      case 0x00: case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07:
+        CtVmSchedFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0x82:
         CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x4A: case 0x4B: case 0x4C: case 0x4D: {
@@ -4421,10 +4446,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       case 0xB7:
       case 0xAB:
         CtVmAnimFamily(r, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
-      case 0x02:                                          // C0/5FB6 -- the priority call
-        h.ip = CtVmOp02(r, ip, &h.carry); h.ok = 1; break;
-      case 0x04:                                          // C0/6109 -- the blocking priority call
-        h.ip = CtVmOp04(r, idx, ip, &h.carry); h.ok = 1; break;
       case 0x80:
         CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x57: case 0x5C: case 0x62: case 0x68: case 0x6A: case 0x6C: case 0x6D:
@@ -4445,26 +4466,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         CtVmObjBranchFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xC0: case 0xC3: case 0xC4:
         CtVmTextFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
-      case 0x03:
-        // C0/607E: the middle member of the call family. TYX / INX and no INY, so Y stays at the op's own IP (see
-        // ctVmCall03).
-        ctVmCall03(r, ip, r[0x12001 + ((ip + 1) & 0xFFFF)], &h);        // 6082 / join 6086
-        break;
-      case 0x05: case 0x06: case 0x07: {
-        // C0/61E9 / 61FE / 6214: the party-slot calls, each its parent op with the target from $0197 + slot and a skip
-        // arm for an empty slot: 0x05 -> 5FBE (op 0x02's body), 0x06 -> 6086 (op 0x03's), 0x07 -> 6122 / 61AF (op 0x04's
-        // two arms). Y matches the parent, so the shared bodies need no IP fixup. field_party_slot_table.md.
-        int slot = r[0x12001 + ((ip + 1) & 0xFFFF)];                    // 61ED / 6202 / 6220
-        int tgt  = ctVmPartySlotTarget(r, slot);                        // 61F2 / 6207 / 6225
-        if (tgt & 0x80) {                    // 61F4 / 6209 / 6227 BMI -- the slot is empty
-          // 61F9 INY INY / 620E INY INY INY / 622C INY INY INY, then TYX / SEC: all land on ip+3.
-          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-        }
-        if (op == 0x05)      h.ip = ctVmCall02(r, ip, tgt, &h.carry), h.ok = 1;
-        else if (op == 0x06) ctVmCall03(r, ip, tgt, &h);
-        else                 h.ip = ctVmCall04(r, idx, ip, tgt, &h.carry), h.ok = 1;
-        break;
-      }
       case 0xD8:
         CtVmBattleReqFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0x88:

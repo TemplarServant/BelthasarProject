@@ -46,6 +46,13 @@ Measured on the rule's cartridge (saves/field_re/s1b2_mimic_won_lake.state, `--m
 
 ## 3. The port's defect and fix
 
+**Superseded 2026-12-15 (F11, docs/ROADMAP.md):** the call ops 02-07 and the return 00 now run move.c's
+`CtVmSchedFamily` in the live VM too (ct_vm.c `vmSchedOp`). The port's own wait model below (`waitObj`, `callAddr`,
+`ssParked`, `ssCallBusy`) is gone: a 04/07 parks ON its byte with the latch $7F0980,X armed, as the ROM does, and polls
+on every visit through the body's 61A7 arm; a pre-empt pushes $1180 (the 04's byte) unchanged; the WRAM seed needs no
+bridge. The history follows.
+
+
 The port advances the IP past a waiting call (s->addr = next op, callAddr = the call) and kept the wait as a state
 (`waitObj`) polled at the top of every visit. Pre-empted, obj11 had s->addr = 062F at priority 0 but its fn1 wait still
 armed: step() polled obj0 (busy at priority 3) and returned without running fn3, while obj0 waited on obj11 at

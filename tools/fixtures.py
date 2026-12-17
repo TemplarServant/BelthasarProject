@@ -129,14 +129,15 @@ _CTFS_SIZE = []
 
 
 def ctfs_size():
-    """sizeof(CtScene) of the Belthasar in build/ (its --statesize), or None when it cannot say."""
+    """(sizeof(CtScene), the CTFS version) of the Belthasar in build/ (its --statesize), or None when it cannot say. An
+    older build prints no version: the version is then None and only the size is compared."""
     if not _CTFS_SIZE:
         n = None
         try:
             p = subprocess.run([os.path.join(ROOT, 'build', 'Belthasar.exe'), '--statesize'], cwd=ROOT,
                                capture_output=True, text=True, errors='replace', timeout=30)
-            m = re.search(r'^ctfs: sizeof\(CtScene\)=(\d+)', p.stdout, re.M)
-            n = int(m.group(1)) if m else None
+            m = re.search(r'^ctfs: sizeof\(CtScene\)=(\d+)(?: version=(\d+))?', p.stdout, re.M)
+            n = (int(m.group(1)), int(m.group(2)) if m.group(2) else None) if m else None
         except (OSError, subprocess.SubprocessError):
             pass
         _CTFS_SIZE.append(n)
@@ -145,10 +146,17 @@ def ctfs_size():
 
 def ctfs_stale(path):
     """A CTFS state is a raw CtScene (header: 'CTFS', version, sizeof): one of another size does not load (ct_vm.c
-    CtSceneLoadState), so a struct change makes every earlier fixture of this kind stale."""
+    CtSceneLoadState), so a struct change makes every earlier fixture of this kind stale. One of another VERSION is
+    stale too: the version changes when the meaning of the struct's fields does at the same size (v5: a waiting op
+    04/07's IP). The loader translates an older version for a player's snapshot, but a fixture is the build's own."""
     want = ctfs_size()
+    if want is None:
+        return False
+    size, ver = want
     h = open(path, 'rb').read(12)
-    return want is not None and (len(h) < 12 or h[:4] != b'CTFS' or int.from_bytes(h[8:12], 'little') != want)
+    if len(h) < 12 or h[:4] != b'CTFS' or int.from_bytes(h[8:12], 'little') != size:
+        return True
+    return ver is not None and int.from_bytes(h[4:8], 'little') != ver
 
 
 def main():
@@ -171,7 +179,7 @@ def main():
     for e in fx:
         if a.cmd == 'make' and os.path.exists(os.path.join(ROOT, e['path'])) and not a.force:
             if e['kind'] == 'ctfs' and ctfs_stale(os.path.join(ROOT, e['path'])):
-                print('fixture %s: stale (its CtScene is not this build\'s size) -- remaking' % e['path'])
+                print('fixture %s: stale (its CtScene is not this build\'s size or version) -- remaking' % e['path'])
                 todo.append(e)
                 continue
             print('fixture %s: present (kept)' % e['path'])

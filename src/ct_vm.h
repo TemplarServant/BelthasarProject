@@ -429,6 +429,7 @@ int  CtSceneActorScripted(const CtScene* sc, int i); // 1 = a called/scripted fn
 int  CtSceneActorMode(const CtScene* sc, int i);     // $1100 move-mode probe (debug)
 int  CtSceneSaveState(const CtScene* sc, const char* path, const double player[4]);  // debug: snapshot the scene + the field player state {px,py,pz,pfac} (Belthasar F5)
 unsigned CtSceneStateSize(void);  // sizeof(CtScene): the size a CTFS state's header names (a state of another size does not load)
+unsigned CtSceneStateVersion(void);  // the CTFS version this build writes (a fixture of another one is remade)
 int  CtSceneLoadState(CtScene* sc, const char* path, double player[4]);  // debug: restore (F9); same scene only. 0 = fail, 2 = VM, WRAM and player[] restored
 int  CtSceneStateLoc(const char* path, uint8_t* flags);  // debug: the location ($0100) a snapshot was taken in (+ its $7F:0000 page into flags[0x200] if non-NULL); -1 if not loadable
 void CtSceneAnimFinished(CtScene* sc, int i);       // renderer: the once-anim of actor i ended
