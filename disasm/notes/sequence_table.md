@@ -2667,7 +2667,7 @@ ever executed. The real ones are `FF 07` (scene 476) and `FF 26` (scene 432, loc
 it is the object's loop -- so `ct.py script` (which stops at the RETURN) does not show where these sites are; tools'
 iter_ops from the RETURN + 1 does.
 
-**Where the story calls it.** No script and no exit leads to loc 1DC; the lost final battle does. Its obj1 loop (0x0017..):
+**Where the story calls it.** No script and no exit leads to loc 1DC; the lost final battle does, through world 1F7 (DERIVED 2026-12-17). Loc 1DF (the Lavos Core, scene 479, script 298) obj0 fn0: `4A 21 2A 7E 01` ($2A21 = 01), `D8 93 E0` (the fight; its flags set `$2A1F` bit 5, so C0/0298 takes C0/0304 on a loss instead of the game over), `48 EC 01 7F 06` (loc[6] := `$7F01EC`, the outcome), `12 06 00 00 14`: a win (0) waits, fades and leaves by `DF 52 02` (FF 9F first with glb[168] bit 7); a loss fades, posts sound 0D, sets glb[241] bit 2 and leaves by `DF F7 03` -- world 1F7 (writer C0:3B89). World 1F7's object script then ends with op 05, C2/1100, whose 7-byte record names loc 1DC tile (7,7) (`STA $0100` at C2/1138, writer C2:113B). MEASURED under the rule from saves/lavos_re/l1df_lost.state (recipe lg_lavos_1df_lost: Jackie's ch27 at 479, the party at 1 HP, no input): `$0117` = 21 f258, `$7F01EC` = 01 f1597, ack f1993, 1F7 f2189, 1DC f3138; the port is on those spans (lavos-lost-final-battle-reaches-1dc-in-the-port). The 1DC arm below then reads glb[170] bit 5: Its obj1 loop (0x0017..):
 `16 AA 20 06 69` (glb[170] & 20): clear -- lines 56/57, `65 05 AA` (the bit set), `CHANGELOC 1F0`; set -- the operator's and the
 director's lines (58-65), `66 05 AA` (cleared), `FF 07`. Jackie's ch27 has glb[170] = 57 (bit 5 clear): the oracle state that
 reaches the op is ch27 with the byte at 77 (saves/lavos_re/ch27_aa77.state: CTLS WRAM at +85, its CRC32 at [12:16]), then
@@ -2699,9 +2699,8 @@ cross 14 vblanks, the cartridge 13 (a timing artefact). The pad: the port's from
 after the input). In the field (lavos-day-ff07-plays-through-to-the-title-in-the-port): `FF 07` at f1573, the press, the reset
 954 frames after the op (the cartridge's 955), loc 000 -> 1B1 -> the title.
 
-**The picture is native (2026-10-17, seq_picture.md sec. 7)**, exact NMI for NMI and in play. **Open.** How the port reaches
-loc 1DC at all -- the lost final battle's path to it is not derived (the boss rush from lavos_1d3_wait ran 18000 frames of A
-without ending).
+**The picture is native (2026-10-17, seq_picture.md sec. 7)**, exact NMI for NMI and in play. **Closed (2026-12-17).** How the story reaches loc 1DC: the lost final battle, 1DF -> world 1F7 -> op 05 (above, "Where the
+story calls it"); the port takes the same path on the cartridge's spans.
 
 ## 17. ENTRY 6 (`FF 26`, scene 432 = loc 1B0: the Epoch into Lavos's shell) -- stage 1 (2026-10-16)
 
