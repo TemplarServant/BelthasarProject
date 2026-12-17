@@ -10,3 +10,34 @@ if os.environ.get('CT_ORACLE_CACHE'):
     _m = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(_m)
     _m.install()
+
+if os.environ.get('CT_COVMAP_PYLOG'):
+    # tools/covmap.py: the repository's Python files this process ran, appended at exit, so a change to one selects the
+    # checks that ran it (tools/check_select.py)
+    import atexit
+    import sys
+    _ct_covmap_bypath = set()
+    _ct_covmap_sffl = importlib.util.spec_from_file_location
+
+    def _ct_covmap_spec(name, location=None, *a, **kw):
+        # a module loaded by path (playthrough.py, wdis.py ...) is in no sys.modules entry
+        if location:
+            _ct_covmap_bypath.add(os.path.abspath(str(location)))
+        return _ct_covmap_sffl(name, location, *a, **kw)
+    importlib.util.spec_from_file_location = _ct_covmap_spec
+
+    def _ct_covmap_pylog():
+        files = set(_ct_covmap_bypath)
+        for m in list(sys.modules.values()):
+            f = getattr(m, '__file__', None)
+            if f:
+                files.add(os.path.abspath(f))
+        if sys.argv and sys.argv[0].endswith('.py') and os.path.isfile(sys.argv[0]):
+            files.add(os.path.abspath(sys.argv[0]))   # the script itself: __main__ has no __file__ by now
+        if os.environ.get('CT_ORACLE_CACHE'):
+            files.add(os.path.abspath(_p))       # loaded by path above, so in no sys.modules entry
+        with open(os.environ['CT_COVMAP_PYLOG'], 'a', encoding='utf-8') as fh:
+            for f in sorted(files):
+                fh.write(f + '\n')
+    atexit.register(_ct_covmap_pylog)
+

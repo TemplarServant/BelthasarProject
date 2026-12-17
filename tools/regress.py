@@ -8,6 +8,7 @@ already-built binaries in build/ and the oracle inputs in the repo root.
     python tools/regress.py --quick       # tier "quick" only
     python tools/regress.py --list        # list checks without running
     python tools/regress.py --only vm-512-scene-actors vmdiff-bedslide
+    python tools/check_select.py --run     # only the checks this change can reach (tools/covmap.py's map)
     python tools/regress.py --jobs 8
     python tools/regress.py --pin render-scene1-snapshot   # re-derive expect lines
     python tools/regress.py --build       # tools/build.py first (exit code + Build OK)
@@ -158,9 +159,10 @@ def skip_advice(missing):
     return out
 
 
-def run_check(check, root=ROOT):
+def run_check(check, root=ROOT, extra_env=None):
     """Returns dict: status PASS/FAIL/SKIP/ERROR, secs, note, out, first_miss.
-    root: the tree the check runs in -- the repo, or a mutation lab (tools/ctlib/mutlabs.py), a copy of it."""
+    root: the tree the check runs in -- the repo, or a mutation lab (tools/ctlib/mutlabs.py), a copy of it.
+    extra_env: set last, over the check's own (tools/covmap.py: where its run leaves its coverage)."""
     t0 = time.time()
     miss = missing_inputs(check, root)
     if miss:
@@ -199,6 +201,7 @@ def run_check(check, root=ROOT):
     if os.environ.get("CT_ORACLE_NMION_HOLD", "1") != "0" and os.environ.get("CT_ORACLE_IFAST", "1") != "0":
         for k, v in (check.get("env_rule") or {}).items():
             env[k] = str(v)
+    env.update(extra_env or {})
     timeout = check.get("timeout_s", 120)
     try:
         # Popen + communicate instead of run(): on a timeout the whole process tree is killed. A check whose argv is a
@@ -863,6 +866,8 @@ def main():
                     help="print the suite's counts (checks, tiers, excluded, mutations) from the JSON and exit")
     ap.add_argument("--quick", action="store_true", help="tier 'quick' checks only")
     ap.add_argument("--only", nargs="+", metavar="NAME", help="run only these checks")
+    ap.add_argument("--only-from", metavar="FILE",
+                    help="run only the checks named in FILE, one a line (tools/check_select.py --run)")
     # Default parallelism: the checks are independent subprocesses, so the suite is bound by the
     # machine. Past about 12 jobs the wall time is floored by the single slowest check, so there is
     # little left to overlap; cpu_count-2 keeps the box usable while a run is going. --jobs overrides.
@@ -939,6 +944,12 @@ def main():
             failed = set()
         checks = [c for c in checks if c["name"] in failed]
         print("regress: %d check(s) failed on the last run" % len(checks))
+    if args.only_from:
+        with open(args.only_from, encoding="utf-8") as f:
+            args.only = (args.only or []) + [l.strip() for l in f if l.strip()]
+        if not args.only:
+            print("regress: %s names no check" % args.only_from)
+            sys.exit(0)
     if args.only:
         byname = {c["name"]: c for c in checks}
         unknown = [n for n in args.only if n not in byname]

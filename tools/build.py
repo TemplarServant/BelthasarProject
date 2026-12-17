@@ -21,6 +21,7 @@ It guards against three ways a build can look OK when it is not:
 Usage:  python tools/build.py [ct|Belthasar|ct_world|ct_viewer|ct_tables_proof]
         CT_DATAFREE=1: Belthasar without the generated tables compiled in (docs/ROM.md)
         CT_BUILD_DIR=<dir under the repo>: build into another tree (e.g. build_alt)
+        CT_COVERAGE=1: gcc --coverage on every executable but ct_oracle (tools/covmap.py)
         (no argument = build all configured targets)
 
 Read-only with respect to the engine: it uses CMake's configured targets and source lists for freshness checks
@@ -319,7 +320,9 @@ def main(argv):
     datafree = os.environ.get("CT_DATAFREE", "") not in ("", "0")
     cfg = [cmake, "-S", ROOT, "-B", BUILD, "-G", "Ninja",
            "-DCMAKE_MAKE_PROGRAM=" + ninja, "-DCMAKE_BUILD_TYPE=" + btype,
-           "-DCT_DATAFREE=" + ("ON" if datafree else "OFF")]
+           "-DCT_DATAFREE=" + ("ON" if datafree else "OFF"),
+           # CT_COVERAGE=1: the coverage tree tools/covmap.py builds (CMakeLists.txt). Passed both ways, as CT_DATAFREE.
+           "-DCT_COVERAGE=" + ("ON" if os.environ.get("CT_COVERAGE", "") not in ("", "0") else "OFF")]
     request_cmake_sources()
     if run_step(cfg, env, "cmake configure (Ninja, " + btype + (", data-free" if datafree else "") + ")") != 0:
         fail("cmake configure step failed (see errors above)")

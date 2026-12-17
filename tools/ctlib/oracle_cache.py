@@ -296,6 +296,11 @@ def run(argv, kwargs, real_run, cache=None):
     env = kwargs.get('env')
     env = dict(env) if env is not None else dict(os.environ)
     cwd = os.path.abspath(kwargs.get('cwd') or os.getcwd())
+    if env.get('CT_COVMAP_ORACLE_LOG'):
+        # tools/covmap.py: this check made a run of the oracle alone, which leaves no coverage (ct_oracle is built
+        # plain); a change to the oracle's sources selects it (tools/check_select.py)
+        with open(env['CT_COVMAP_ORACLE_LOG'], 'a', encoding='utf-8') as fh:
+            fh.write(' '.join(argv[1:3]) + '\n')
     # The oracle alone: ct_oracle.exe (CMakeLists.txt, src/main.c CT_ORACLE_ONLY) is built beside ct.exe from the same
     # main.c with every other mode compiled out, so it links none of the port and an edit to the port leaves its bytes,
     # and this key, unchanged. The run is made by the binary the key names. A call whose flags take another branch of
