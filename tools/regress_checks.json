@@ -53025,7 +53025,8 @@
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite DIFFERENT -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 54140 px at port +0",
         "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
-        "playthrough: 152/181 legs SAME"
+        "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 153/182 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -53037,6 +53038,12 @@
           "find": "        if (hm & 0x100) { fm->wsAHeld = 1; if (nb & 0x100) fm->talkPressed = 1; }",
           "replace": "        /* MUT */",
           "why": "the route's A no longer reaches the port's host: Mom's lines, the names and Marle's scene stall, and every chain from 01 on parts from the cartridge's"
+        },
+        {
+          "file": "src/host_world.c",
+          "find": "  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);\n  w->wram[0x1BA6] = w->wram[0x10000];\n  worldLoadObjFromRom(w);",
+          "replace": "  worldLoadObjFromRom(w);\n  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);\n  w->wram[0x1BA6] = w->wram[0x10000];   /* MUT */",
+          "why": "C2/26D6 copies $7F:01F0 to $1BA7 at C2/23BA, before C2/2C93's sprite and palette load, where C2/2DE1 reads $1BA8 bit 7 for 1F1's Black Omen palette row; copied after it, leg 137j's return to 1F1 puts that palette on row $0A80 (279 px of the end picture)"
         }
       ],
       "note_pass": "the playthrough route from New Game, leg by leg: the same pad from the same state on the rule's cartridge and on the port -- the location chain, the storyline and the party on the cartridge's frames, and each leg's last picture",
@@ -53235,7 +53242,8 @@
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite SAME -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 0 px at port -2",
         "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
-        "playthrough: 181/181 legs SAME"
+        "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 182/182 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",

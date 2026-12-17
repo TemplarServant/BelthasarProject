@@ -590,6 +590,15 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
   // $0B20-$0B2F, 16-bit stores. The CGRAM shadow and the palette rows' object counts start from zero (a count left by
   // the field would end the 1000 A.D. row-8 fade on its first step).
   memset(w->wram + 0x0920, 0, 0x0B30 - 0x0920);
+  // C2/26D6: the flag block comes from the story page -- `LDX #01F0 / LDY #1BA7 / LDA #000F / MVN $00,$7F` (16 bytes
+  // $7F:01F0 -> $7E:1BA7), then `LDA $7F0000 / STA $1BA6`, which replaces the blob's byte there. The bootstrap tests
+  // these flags to pick its object set (sequence_table.md sec. 9.12). The ROM runs it at C2/23BA, before the $027C
+  // dispatch (C2/23D8) whose arms call C2/2C93 (C2/2563 / 25F3 / 266E), the sprites' and palettes' load below: there
+  // C2/2DE1 reads `$1BA8` bit 7 for where 1F1's Black Omen palette goes ($0A60 when set, else $0A80). Copied later, it
+  // read the last world's flags (playthrough leg 137j: back on 1F1 after Fiona's Villa, $7F:01F1 had changed and the
+  // palette landed on row $0A80, over the colours of another sprite).
+  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);
+  w->wram[0x1BA6] = w->wram[0x10000];
   worldLoadObjFromRom(w);                              // C2/2768 + C2/2B61 + C2/2882: the sprites and their palettes
   // C2/23AB JSR C2/232D, between C2/26A8 and C2/0BF6: `STZ $1B30 / STZ $1B31` -- the cursor of the objects' random byte
   // C2/2336 (`LDX $1B30 / LDA $C0FE00,X / INC $1B30`) starts at 0 on every world load; the gulls' aim (C2/7575) and
@@ -618,11 +627,7 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
   // C2/23B4 `STZ $1BEC` / C2/23B7 `STZ $1BF6`, after C2/0471 and before C2/26D6: the fade objects' mutex starts free
   // (the fade-in C2/2105 ends without lighting the world on a set $1BF6, C2/2116). overworld.md, "Host drawing notes".
   if (!g_owCaptureStart) { w->wram[0x1BEC] = 0; w->wram[0x1BF6] = 0; }   // (a capture's mid-world WRAM keeps its own)
-  // C2/26D6: the flag block comes from the story page -- `LDX #01F0 / LDY #1BA7 / LDA #000F / MVN $00,$7F` (16 bytes
-  // $7F:01F0 -> $7E:1BA7), then `LDA $7F0000 / STA $1BA6`, which replaces the blob's byte there. The bootstrap tests
-  // these flags to pick its object set (sequence_table.md sec. 9.12).
-  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);
-  w->wram[0x1BA6] = w->wram[0x10000];
+  // (C2/26D6's flag block was copied before the sprites' load, above.)
   // The object set is built by the bootstrap script, not replayed from the snapshot (owBootstrapObjects).
   if (owBootstrapObjects()) {
     // C2/2C1D's zeroing block, the part the object scripts key off: the world comes up as a
