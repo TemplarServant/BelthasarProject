@@ -10,6 +10,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+## [0.36.0-preview] - 2026-12-17
+
+The game data is made again: the extractor's files changed, so on its first start this version opens the setup by
+itself and makes `ct_assets.dat` from your dump once more (as 0.35.0 does when the data is another version's).
+
 ### Nintendo Switch
 - A Nintendo Switch homebrew build (experimental): `Belthasar.nro`, data-free like the Android app, reads the player's
   own `ct_assets.dat` from the SD card; built by devkitPro's toolchain and checked by the `Switch` workflow
@@ -49,6 +54,16 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   view held inside the room as the sides hold it. Past a room's top or bottom the lines show what the sides show past an
   edge, or black (the new option "Past a room's top and bottom", `extra_lines_past_edge`). The per-line effects, the
   fights, the world map and the menus come next (ROADMAP X13, R4-R6).
+- The frames between draw a sequence stage's fixed colour part of the way, on a line whose fixed colour changed between
+  two frames (ROADMAP X1).
+- Steam margins: `ct_wide.dat` (format 4) now carries the cases the Steam release's own builder applies to some rooms
+  instead of drawing their margins straight from the files (the Black Omen's glow band, the backgrounds of 25 groups
+  of rooms). Make the Steam margins again from the setup to get them.
+- Steam margins: outside the Black Omen (06B) the air's band is added to the planet in the sides as in the room; it no
+  longer hides the planet behind a grey step beside the view, and the glow ends in the band.
+
+### macOS
+- The folder chooser takes a folder that holds `ct_assets.dat` alone: the game does not need the ROM beside the data.
 
 ### Tools
 - A crash report: if Belthasar crashes, it writes `ct_crash.txt` in its folder (the version's path, the game data's
@@ -322,7 +337,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.35.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.36.0-preview...HEAD
+[0.36.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.35.0-preview...v0.36.0-preview
 [0.35.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.34.0-preview...v0.35.0-preview
 [0.34.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.33.0-preview...v0.34.0-preview
 [0.33.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.32.0-preview...v0.33.0-preview
