@@ -877,7 +877,8 @@ def state_at(legs, i, at):
     lg = legs[i]
     path = os.path.join(WORK, 'leg%s_f%d.state' % (lg['name'].split('_')[0], at))
     key = hashlib.sha1(('%s|%d' % (P.key_of(legs, i), at)).encode()).hexdigest()
-    if os.path.exists(path) and os.path.exists(path + '.key') and open(path + '.key').read().strip() == key:
+    if os.path.exists(path) and P.key_fresh(path + '.key', lambda o: hashlib.sha1(
+            ('%s|%d' % (P.key_of(legs, i, o), at)).encode()).hexdigest()):
         return path
     if os.path.exists(path):
         os.remove(path)

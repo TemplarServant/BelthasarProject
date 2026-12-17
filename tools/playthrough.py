@@ -181,7 +181,82 @@ def start_of(legs, i):
     return 'boot' if j < 0 else state_of(legs[j]['name'])
 
 
+def oracle_source_sha(root=ROOT):
+    """The oracle alone's SOURCE: the files CMakeLists.txt builds ct_oracle from (its add_executable block, ${SNES_SRC} =
+    snes/*.c) and every header they include from the tree, transitively, with line endings normalised -- the same on
+    Windows, Linux and macOS, and in every clone, where the binary's bytes differ by compiler and path."""
+    import re as _re
+    with open(os.path.join(root, 'CMakeLists.txt'), encoding='utf-8') as f:
+        cm = _re.sub(r'#[^\n]*', '', f.read())
+    m = _re.search(r'add_executable\(ct_oracle(.*?)\)', cm, _re.S)
+    block = m.group(1) if m else ''
+    todo = []
+    for tok in block.split():
+        if tok == '${SNES_SRC}':
+            todo += sorted('snes/' + f for f in os.listdir(os.path.join(root, 'snes')) if f.endswith('.c'))
+        elif tok.endswith('.c'):
+            todo.append(tok)
+    seen, h = set(), hashlib.sha1(('ct_oracle|' + ' '.join(block.split())).encode())
+    while todo:
+        rel = todo.pop(0)
+        if rel in seen:
+            continue
+        seen.add(rel)
+        try:
+            with open(os.path.join(root, rel), 'rb') as f:
+                data = f.read().replace(b'\r\n', b'\n')
+        except OSError:
+            continue
+        h.update(rel.encode() + b'|' + hashlib.sha1(data).digest())
+        for inc in _re.findall(rb'^\s*#\s*include\s*"([^"]+)"', data, _re.M):
+            inc = inc.decode()
+            for base in (os.path.dirname(rel), 'src', 'snes'):
+                cand = os.path.normpath(os.path.join(base, inc)).replace(os.sep, '/')
+                if os.path.isfile(os.path.join(root, cand)):
+                    todo.append(cand)
+                    break
+    return 'src:' + h.hexdigest()
+
+
+def _legacy_oracle_sha():
+    """The key the states had before oracle_source_sha (build/ct_oracle.exe's bytes): a state made under it is accepted
+    once and re-keyed (key_fresh, _cart_key), so a clone's existing states are not played again. None without a binary."""
+    if 'legacy' not in _SHA:
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location('_pt_oracle_cache',
+                                                          os.path.join(ROOT, 'tools', 'ctlib', 'oracle_cache.py'))
+            m = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(m)
+            oracle = os.path.join(ROOT, 'build', 'ct_oracle.exe')
+            _SHA['legacy'] = m._exe_sha(oracle if os.path.exists(oracle) else CT)
+        except OSError:
+            _SHA['legacy'] = None
+    return _SHA['legacy']
+
+
+def key_fresh(keyfile, make):
+    """A cached state's key file still names what would make it now: make(oracle_sha) is the key under an oracle
+    hash. A key made under the binary's hash (before oracle_source_sha) counts once and is rewritten."""
+    if not os.path.exists(keyfile):
+        return False
+    stored = open(keyfile).read().strip()
+    if stored == make(_oracle_sha()):
+        return True
+    legacy = _legacy_oracle_sha()
+    if legacy and os.environ.get('PT_ORACLE_KEY') != 'exe' and stored == make(legacy):
+        open(keyfile, 'w').write(make(_oracle_sha()))
+        return True
+    return False
+
+
 def _oracle_sha():
+    """What keys the cartridge's states and runs (key_of, _cart_key): the oracle's source (oracle_source_sha), so a state
+    made on one machine or system is the same state everywhere -- copy build/_playthrough, build/_playthrough_cart and
+    build/_fieldpic between clones and nothing is played again. PT_ORACLE_KEY=exe keys on the binary as before
+    (build/ct_oracle.exe minus its link identity)."""
+    if os.environ.get('PT_ORACLE_KEY') != 'exe':
+        return oracle_source_sha()
     import importlib.util
     spec = importlib.util.spec_from_file_location('_pt_oracle_cache', os.path.join(ROOT, 'tools', 'ctlib', 'oracle_cache.py'))
     m = importlib.util.module_from_spec(spec)
@@ -190,8 +265,9 @@ def _oracle_sha():
     return m._exe_sha(oracle if os.path.exists(oracle) else CT)
 
 
-def key_of(legs, i):
-    """What leg i's end state is made of: every pad from power-on through it, and the oracle that played them."""
+def key_of(legs, i, oracle_sha=None):
+    """What leg i's end state is made of: every pad from power-on through it, and the oracle that played them
+    (oracle_sha: that hash, default _oracle_sha())."""
     h = hashlib.sha1()
     j = prev_of(legs, i)
     k = seg_start(legs, i)
@@ -206,7 +282,7 @@ def key_of(legs, i):
     # The oracle that played them: build/ct_oracle.exe (the oracle alone: main.c's modes, snes/*.c, the state loader), hashed
     # without its link identity (tools/ctlib/oracle_cache.py _exe_sha) -- a port fix rebuilds ct.exe but leaves these
     # states the cartridge's, so it no longer replays the chain from power-on (2 h for 96 legs).
-    h.update(_oracle_sha().encode())
+    h.update((oracle_sha or _oracle_sha()).encode())
     # ...and the start state it was played from: a state made before its predecessor changed (a leg's pad edited without
     # `play`, then the keys rewritten by hand) no longer matches, so the chain from power-on is always the route's.
     # 2026-10-30: leg 83 gained 120 frames after its state was played; 84 was played from the short one and legs 85-94
@@ -223,7 +299,7 @@ def ensure_states(legs, upto):
         lg = legs[i]
         st, kf = state_of(lg['name']), state_of(lg['name']) + '.key'
         key = key_of(legs, i)
-        if os.path.exists(st) and os.path.exists(kf) and open(kf).read().strip() == key:
+        if os.path.exists(st) and key_fresh(kf, lambda o: key_of(legs, i, o)):
             continue
         if not oracle_play(start_of(legs, i), lg['pad'], st, png=os.path.join(STATES, lg['name'] + '.png')):
             sys.exit('playthrough: the cartridge wrote no state for %s' % lg['name'])
@@ -451,6 +527,16 @@ _SHA = {}
 
 
 def _cart_key(kind, start, pad, extra=''):
+    path = _cart_key_under(kind, start, pad, extra, None)
+    if path and not os.path.exists(path) and os.environ.get('PT_ORACLE_KEY') != 'exe':
+        legacy = _legacy_oracle_sha()                     # an entry made under the binary's hash: re-keyed once
+        old = _cart_key_under(kind, start, pad, extra, legacy) if legacy else None
+        if old and os.path.exists(old):
+            os.replace(old, path)
+    return path
+
+
+def _cart_key_under(kind, start, pad, extra, oracle_sha):
     if os.environ.get('PT_NOCACHE') == '1' or start == 'boot' or not os.path.exists(start):
         return None
     if 'oracle' not in _SHA:
@@ -460,7 +546,7 @@ def _cart_key(kind, start, pad, extra=''):
         with open(start, 'rb') as f:
             _SHA[st] = hashlib.sha1(f.read()).hexdigest()
     h = hashlib.sha1()
-    for part in (kind, btnscript(pad), extra, _SHA['oracle'], _SHA[st],
+    for part in (kind, btnscript(pad), extra, oracle_sha or _SHA['oracle'], _SHA[st],
                  repr(sorted((k, v) for k, v in RULE.items() if k.startswith(('CT_ORACLE', 'PEEK_'))))):
         h.update(part.encode() + b'|')
     return os.path.join(CART_CACHE, h.hexdigest() + '.' + kind)
