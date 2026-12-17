@@ -418,7 +418,7 @@ def route_walk(cur, pad, gx, gy, want_exit, cap):
             if not path:
                 print('route: no tile path from (%d,%d) on plane %d' % (tx, ty, z)); break
             if len(path) == 1 and want_exit:       # on the goal tile: push on in the last direction
-                step = [(pad[-1][0] if pad and pad[-1][0] in (0x10, 0x20, 0x40, 0x80) else 0x20, 16)]
+                step = [(pad[-1][0] & 0xF0 if pad and pad[-1][0] & 0xF0 in (0x10, 0x20, 0x40, 0x80) else 0x20, 16)]
             else:
                 step = path_pad(path[:4])
             if here == last:                       # stuck: half a tile across the way it wanted to go
@@ -426,6 +426,8 @@ def route_walk(cur, pad, gx, gy, want_exit, cap):
                 side = (0x40, 0x80) if d in (0x10, 0x20) else (0x10, 0x20)
                 step = [(side[nudge & 1], 8)] + step
                 nudge += 1
+            if os.environ.get('PT_RUN'):           # PT_RUN=1: the walk runs (B held) -- a floor that carries the lead
+                step = [(mk | 0x01, n) for mk, n in step]   # (the Sunken Desert's sand) outpaces a walk
         last = here if w[0x011F] else None
         if w[0x011F]:
             scene = 0

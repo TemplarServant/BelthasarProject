@@ -833,8 +833,33 @@ targets B5, B6, 3A: both parts fall with the core still alive (f+12109), the cor
 The pilot (tools/battle_pilot.py) gained `PILOT_SOFT`, `PILOT_BUFF`, the enemies' HP on each line, the pad kept in
 `<out>.pad` as it grows, and it ends on a lost fight (every seat at 0 HP), as tools/playthrough.py's route walk does.
 
-Left: Robo back in the party, the way out to Fiona's Villa, Fiona's talk, Robo's choice to stay, and the 1000 A.D.
-shrine.
+`137j_fiona_robo_stays` (2026-12-17): the exchange (Robo for Crono), 0A1's ladder -- the sand's push lets the lead up
+only on the up-left diagonal (`50`), plain Up holds still --, its exit (4,5), 0A0 across running to (15,6), 1F1, Fiona's
+Villa (09E), the talk with Fiona by its boxes, Robo stays: back on 1F1 with Marle, Ayla and Lucca. DIFFERENT on the
+first compare, two port bugs, both fixed:
+
+- **The working Robo in the wrong colours (280 px, static).** C2/23BA runs C2/26D6 (`$7F:01F0` -> `$1BA7`, 16 bytes)
+  before the loader C2/2C1D, and the loader's C2/2DE1 reads `$1BA8` bit 7 to put the extra palette (C6:FEA0's entry 3) on
+  row A (0A60) or row B (0A80) of the CGRAM shadow. The port copied the block after its loader, so the row followed the
+  LAST visit's flag: the palette landed on row B, the row the working Robo draws with. host_world.c worldEnterAt.
+- **A touch counts into an exit's fade (the clock's tape off at store 33165).** The lead's last steps over 0A1's exit
+  object (4,5), whose touch function is `E8 FF`: the cartridge runs it on f665, f671 and f677, `$01EB` = 0C until f680;
+  the port cleared its latch on every frame of a fade, a rule of its own. field_flow.c; field_touch_preempt.md sec. 12.
+
+SAME on both clocks after them, the end picture 0 px; checks `playthrough-branch-fiona-robo-stays-*` and
+`leg-sound-touch-counts-into-an-exits-fade-vs-cartridge`.
+
+`137k_fiona_shrine_campfire` and `137l_lucca_red_gate` (2026-12-17): SAME on the first compare, on both clocks, the
+end pictures 0 px. 137k: the Epoch boarded on 1F1, the gauge to 1000 A.D. (`2:4` opens it, Up, A), landed on 1F0, into
+Fiona's Shrine (039), A on Robo, the scene by its boxes to the campfire (1B4) and Lucca's waking (party 02 04 03).
+137l: Lucca alone -- 1B4's right exit, the red gate in 053, her room (00A), the stairs (003), the machine room (004).
+The console is object 12 at tile (9,14): A from (8,14) facing right opens its box, A closes it, then the script waits on
+the live pad (ops `2D` / `38` L, `34` A, `39` R, `34` A; a 2-frame tap is missed, 10 frames held each is read); Lara is
+saved (`$7F:007C` bit 7). Back through the gate, A on Robo in 053, the morning by its boxes, 1F0 with Crono, Lucca and
+Robo. Checks `playthrough-branch-fiona-shrine-and-red-gate-*` (mutation: op 38 on R's bit).
+
+Fiona's Villa is played to its end. Left of the side quests: the Sun Stone, the Northern Ruins, the Giant's Claw, the
+Geno Dome.
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 

@@ -614,3 +614,19 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   the INX steps past it (a control op with an exit).
   A busy lead's step (CtSceneLeadDeferStep) lands here if his function returns onto his B0 within this pass.
   ```
+
+## 12. A TOUCH COUNTS INTO AN EXIT'S FADE (2026-12-17, playthrough leg 137j)
+
+The port cleared its latch on every frame of a fade (`if (fm->fade) CtSceneSetTouchHit(vm, -1)`, twice in the player's
+step), with a comment that said the rule was its own: the player may walk during a transition but should not start a
+battle. The ROM has no such rule. `$01EB` is written by the scan alone (C0/9923 under C0/881E: 80 at its head, the hit
+after), and op B0's lead arm C0/3054 pre-empts the touched object on every visit that finds one.
+
+MEASURED, 0A1's way out (the Sunken Desert's last room): the lead walks up-left over the exit object's tile (4,5), whose
+touch function is `E8 FF`. Cartridge: object 6 runs it on f665, f671 and f677 (its pc 048E / 0490, its `$1C0C` 02),
+`$01EB` = 0C through f679 and 80 from f680 -- the lead stopped against the wall --, the location changes at f687. The
+port ran it on f665 and f671 and not on f677, inside the exit's fade: two `18 FF` posts where the cartridge makes three
+(`playthrough.py cmp --clock`: `aputape: MISMATCH at store 33165`).
+
+The two lines are gone (field_flow.c). The quick tier (635) and the playthrough / leg families pass with it; check
+`leg-sound-touch-counts-into-an-exits-fade-vs-cartridge`.
