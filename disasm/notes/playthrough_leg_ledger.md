@@ -825,7 +825,20 @@ casts Cure 2 under 55%. The pilot played it in six 6000-frame stretches, and the
 core falling does not end the fight; the halves do (gold +2000 at f36299, control back f37647). **SAME** on both
 clocks, every change on the same frame, the end picture 0 px.
 
-Left: Fiona's talk after Retinite, Robo's choice to stay, and the 1000 A.D. shrine.
+`137j_robo_stays_with_fiona` (2304 frames, from 137i's end, 2026-12-17): out of Retinite's room against the sand
+(B held; Up+Left onto the ladder at column 5, then Left from (5, 5) into the exit (4, 4)-(4, 5) of the `$E5:0000`
+table), up 0A0's flow to its exit (14, 6) and onto 1F1 at (360, 728); up and right to the villa, A; under Fiona, A:
+her scene by its boxes. Robo stays (party 010603 -> 010683 -> 010602, Lucca in; `$7F:019E`, `$7F:01F0`, `$7F:01F1`
+change). **SAME** on both clocks, the end picture 0 px.
+What it found: back on 1F1 the port drew a sprite at (32, 40) in another sprite's colours (279 px). The world
+loader runs C2/26D6 (the flag block `$7F:01F0` -> `$1BA7`) at C2/23BA, before the `$027C` dispatch whose arms call
+C2/2C93, the sprites' and palettes' load. There C2/2DE1 reads `$1BA8` bit 7 for where 1F1's Black Omen palette goes
+(`$0A60` set, `$0A80` clear). The port copied the block after its own load, so `$1BA8` still held the first visit's
+flags and the palette landed on `$0A80`, over OBJ palette 3. src/host_world.c now copies the block before the load. On
+the cartridge's clock the tape reports an SPC store mismatch at store 100 (`$2143` 04 against FF); the leg grades SAME
+all the same.
+
+Left: the 1000 A.D. shrine (Robo's 400 years).
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 

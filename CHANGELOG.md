@@ -10,6 +10,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### World map
+- Back on the 600 A.D. map after Fiona's Villa, a sprite no longer shows another sprite's colours: the world loader
+  copies the story's flag block before it loads the palettes, as the ROM does (C2/23BA before C2/2C93).
+
 ### Nintendo Switch
 - A Nintendo Switch homebrew build (experimental): `Belthasar.nro`, data-free like the Android app, reads the player's
   own `ct_assets.dat` from the SD card; built by devkitPro's toolchain and checked by the `Switch` workflow
