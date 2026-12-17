@@ -133,7 +133,8 @@ python tools/check_select.py --selftest      # the C reader (check check-select-
   of a .c -> every check that executed anything in that file; global data, types, a header's other preprocessor lines,
   a top-level macro invocation -> ALL. A file ct_oracle
   is built from adds every check that runs the oracle alone. Python under tools/ -> the checks that ran it; the harness
-  (regress.py, the oracle cache, the labs, these two tools) -> the quick tier; recipes.py/fixtures.py -> every check
+  (regress.py, the oracle cache, the labs, these two tools) -> the quick tier; the data generators (tools/gen/, assets/,
+  tools/setup.py) -> ALL; recipes.py/fixtures.py -> every check
   with a made state among its inputs. tools/regress_checks.json -> the checks added or changed; a recipe or fixture
   JSON -> the checks reading a state it makes (through every recipe made from it). Docs, notes, Markdown, .github,
   .claude -> nothing. Anything else (CMakeLists.txt, build.py, generators) -> ALL.

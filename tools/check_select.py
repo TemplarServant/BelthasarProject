@@ -20,7 +20,8 @@ A check is selected when the change can alter what it runs. The rule, by the cha
     A change to a file the oracle alone (ct_oracle) is built from also selects every check that runs the oracle alone
     (its runs leave no coverage: tools/covmap.py).
   * Python under tools/: the checks whose processes ran that file. The harness (regress.py, the oracle cache, the
-    labs, covmap.py, this file) selects the quick tier; tools/recipes.py and tools/fixtures.py every check with a made
+    labs, covmap.py, this file) selects the quick tier; the data generators (tools/gen/, assets/, tools/setup.py)
+    ALL; tools/recipes.py and tools/fixtures.py every check with a made
     state among its inputs.
   * tools/regress_checks.json: the checks added or changed. tools/recipes/*.json, tools/fixtures/*.json: the checks
     that read a state the changed recipe makes (through every recipe made from it).
@@ -470,6 +471,8 @@ def file_effects(path, status, base, head):
         return {("file", path)}
     if path == "tools/regress_checks.json":
         return {("checksjson", None)}
+    if path.startswith(("tools/gen/", "assets/")) or path == "tools/setup.py":
+        return {(ALL, path + ": makes the data every run reads (ct_assets.dat, src/data/)")}
     if path.endswith(".py") and path.startswith("tools/"):
         if path in HARNESS_PY:
             return {(QUICK, path + ": the suite's harness")}
