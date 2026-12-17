@@ -40,6 +40,7 @@ MAP_DIR = os.path.join(ROOT, "build", "_covmap")
 MAP_PATH = os.path.join(MAP_DIR, "map.json.gz")
 LAB_K = "cov"
 FORMAT = 1
+TIMEOUT_SCALE = 3.0           # covmap build --timeout-scale
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "ctlib"))
@@ -220,7 +221,9 @@ def run_one(group, lab, runs_dir):
     pylog, orlog = os.path.join(d, "_py.log"), os.path.join(d, "_oracle.log")
     env = {"GCOV_PREFIX": os.path.join(d, "gcda"), "GCOV_PREFIX_STRIP": "0",
            "CT_COVMAP_PYLOG": pylog, "CT_COVMAP_ORACLE_LOG": orlog}
-    r = regress.run_check(c0, lab.root, extra_env=env)
+    # instrumented binaries run slower: the check's own timeout, scaled (a timed-out run's coverage is partial)
+    c0x = dict(c0, timeout_s=int(c0.get("timeout_s", 120) * TIMEOUT_SCALE))
+    r = regress.run_check(c0x, lab.root, extra_env=env)
     funcs, lines = reduce_gcov(os.path.join(d, "gcda"), lab.root)
     py = sorted({x for x in (rel_to(p, lab.root) for p in read_lines(pylog)) if x})
     ent = {"status": r["status"], "secs": round(r["secs"], 1), "f": funcs, "l": lines, "py": py,
@@ -236,6 +239,8 @@ def run_one(group, lab, runs_dir):
 
 
 def do_build(args):
+    global TIMEOUT_SCALE
+    TIMEOUT_SCALE = args.timeout_scale
     if not shutil.which("gcov"):
         sys.exit("covmap: needs gcc and gcov (Linux, or WSL on Windows)")
     commit, dirty = tree_state()
@@ -348,6 +353,8 @@ def main():
     b.add_argument("--only", nargs="+", metavar="NAME", help="these checks (merged into a map of the same tree)")
     b.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) - 2))
     b.add_argument("--no-build", action="store_true", help="reuse the lab's coverage build as it is")
+    b.add_argument("--timeout-scale", type=float, default=TIMEOUT_SCALE,
+                   help="each check's timeout times this under coverage (default 3)")
     b.add_argument("--allow-dirty", action="store_true", help="map a tree whose tracked files differ from HEAD")
     sub.add_parser("info", help="summarise the map")
     sub.add_parser("refn", help="re-derive each check's functions from its lines (a map made before that rule)")
