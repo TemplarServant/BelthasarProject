@@ -219,7 +219,9 @@ def do_build(args):
             sys.exit("covmap: unknown check(s): " + ", ".join(bad))
         checks = [byname[n] for n in args.only]
     lab = mutlabs.Lab(ROOT, LAB_K)
-    if not args.no_build:
+    if args.no_build:
+        lab.sync()                                         # the tools and inputs as they are; the binaries as built
+    else:
         build_lab(lab)
     regress.ORACLE_CACHE = os.path.join(ROOT, "build", "_oracle_cache")
     runs_dir = os.path.join(MAP_DIR, "runs")
