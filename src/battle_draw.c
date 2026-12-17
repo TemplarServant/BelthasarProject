@@ -121,7 +121,7 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
         const uint8_t* g = winTiles + k * 32 + ty * 2;
         int p = ((g[0] >> b) & 1) | (((g[1] >> b) & 1) << 1) | (((g[16] >> b) & 1) << 2) | (((g[17] >> b) & 1) << 3);
         int ci = p ? ((w >> 10) & 7) * 16 + p : 0;
-        int cw = mem[0x2200 + ci * 2] | (mem[0x2201 + ci * 2] << 8);
+        int cw = mem[BR_CGRAM_LIVE + ci * 2] | (mem[BR_CGRAM_LIVE + 1 + ci * 2] << 8);
         uint8_t op = mathOp[ry], rgb[3];
         for (int c = 0; c < 3; c++) {
           int c5 = (cw >> (5 * c)) & 0x1F;
@@ -159,7 +159,7 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
       // The colour: BG3's 2bpp palette the word names (2 = 29xx white, 3 = 2Dxx grey), CGRAM (pal * 4 + v) of the live
       // page $2200 the battle NMI uploads, then channel 5's colour math where the record's CGADSUB enables BG3 (bit 2)
       // -- the same read as the message window's text below (battleMsgWindowDraw).
-      int ci = ((w >> 10) & 7) * 4 + v, cw = mem[0x2200 + ci * 2] | (mem[0x2201 + ci * 2] << 8);
+      int ci = ((w >> 10) & 7) * 4 + v, cw = mem[BR_CGRAM_LIVE + ci * 2] | (mem[BR_CGRAM_LIVE + 1 + ci * 2] << 8);
       uint8_t op = mathOp[ry], rgb[3];
       for (int c = 0; c < 3; c++) {
         int c5 = (cw >> (5 * c)) & 0x1F;
@@ -262,7 +262,7 @@ static int battleCmbObjPrio(const uint8_t* mem, int cmb) {
       return (p0 >> 4) & 3;                             // (THE BOOT KEEPS THE FIELD'S PRIORITY)
     }
   }
-  return ((cmb < 11 ? mem[0x99B5 + cmb] : mem[0xA5E3]) >> 4) & 3;
+  return ((cmb < 11 ? mem[BR_OBJ_PRIORITY + cmb] : mem[BR_OBJ_PRIORITY_BASE]) >> 4) & 3;
 }
 // The list, front-first (index 0 = lowest OAM index = frontmost): CF/E83F's build and sort.
 static int battleObjOrder(const uint8_t* mem, const CtBattleHost* h, int* out) {
@@ -271,9 +271,9 @@ static int battleObjOrder(const uint8_t* mem, const CtBattleHost* h, int* out) {
   for (int cmb = 0; cmb < 11; cmb++) {                       // FE83F: obj 0x0C..0x16, in object order
     if (mem && !((h && h->mvInited) ? h->presCmp[cmb] : mem[BR_PRESENT + cmb])) continue;   // FE845 LDA $96E9,Y / BEQ: not present
                                                              //   (as the compose read it)
-    int y = (h && h->mvInited) ? BT_LIVEY(h, cmb) : (mem ? mem[0x1D23 + cmb] : 0);   // $1D17,obj = $1D23+cmb
+    int y = (h && h->mvInited) ? BT_LIVEY(h, cmb) : (mem ? mem[BR_FOOT_Y + cmb] : 0);   // $1D17,obj = $1D23+cmb
     key[n] = y & 0xFF; out[n] = cmb | 0x40; n++;             // FE84A-FE854: the body entry
-    int front = (h && h->mvInited) ? h->frontCmp[cmb] : (mem ? mem[0xA5CD + cmb] : 0);   // $A5CD as the compose read it
+    int front = (h && h->mvInited) ? h->frontCmp[cmb] : (mem ? mem[BR_FRONT_ENTRY + cmb] : 0);   // $A5CD as the compose read it
     if (front) { key[n] = 0xFE; out[n] = cmb; n++; }         // FE855-FE869: the front entry
   }
   for (int i = 0; i + 1 < n; i++)
@@ -393,8 +393,8 @@ static void battleEnemyLiveDelta(const uint8_t* mem, const CtBattleHost* h, int 
   const uint8_t* r = mem + 0x29BF + slot * 12;
   if (r[6] != 0) return;                                // invalid staged record -> no shift
   int cmb = slot + 3;
-  int lx = h->mvInited ? BT_LIVEX(h, cmb) : mem[0x1D0C + cmb];
-  int ly = h->mvInited ? BT_LIVEY(h, cmb) : mem[0x1D23 + cmb];
+  int lx = h->mvInited ? BT_LIVEX(h, cmb) : mem[BR_FOOT_X + cmb];
+  int ly = h->mvInited ? BT_LIVEY(h, cmb) : mem[BR_FOOT_Y + cmb];
   *dx = lx - (16 * r[0] + r[2]);                        // live foot - staged foot (0 while idle at home)
   *dy = ly - (16 * r[1] + r[3]);
 }
@@ -402,7 +402,7 @@ static void battleEnemyLiveDelta(const uint8_t* mem, const CtBattleHost* h, int 
 // the ground shadow (CF/EAA0) read $1D23 bare). Non-zero only while a mode-1 slide hops (battle.c battleAscHopTick).
 // $A4A4, the X draw offset (CF/EAE3), signed: the orbit / shake / ellipse ops move the cells, never the shadow.
 static int battleHopX(const CtBattleHost* h, int cmb) {
-  return (h && h->mvInited && cmb >= 0 && cmb < 11) ? (int)(int8_t)h->mem[0xA4A4 + cmb] : 0;
+  return (h && h->mvInited && cmb >= 0 && cmb < 11) ? (int)(int8_t)h->mem[BR_DRAW_OFFSET_X + cmb] : 0;
 }
 static int battleHopY(const CtBattleHost* h, int cmb) {
   return (h && h->mvInited && cmb >= 0 && cmb < 11) ? h->ascHopY[cmb] : 0;
@@ -437,7 +437,7 @@ static void battleBlitCell(uint8_t* fb, const uint8_t (*tiles)[32], int ntile, i
 static void battleStatusIconRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h,
                                    int cmb, int footX, int footY) {
   if (!fb || !mem || cmb < 0 || cmb > 10) return;
-  if (mem[BR_ACTION_ACTIVE] || mem[0xA0FE]) return;           // CF/EDC0's gate: suppressed while an action runs
+  if (mem[BR_ACTION_ACTIVE] || mem[BR_OUTCOME_STAGED]) return;           // CF/EDC0's gate: suppressed while an action runs
   int dx = 0, dy = 0, tile = 0, pal = 0;
   if (!CtBattleStatusIconLive(mem, cmb, &dx, &dy, &tile, &pal)) return;
   // ONE 16x16 OAM entry (CF/EE2C): the names n, n+1, n+16, n+17, at the blitter's 0, 1, 0x10, 0x11. (It was four
@@ -490,7 +490,7 @@ int pcStanceIdx(int charId, int facing) {
 static int g_bTrailMode;   // (the afterimage's own pass: battleEnemyTrail's note)
 static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
   if (!mem) return;
-  int gatoDead  = (mem[0xAF05] == 0xFF);              // enemy slot3 alive-list (FF = removed on death)
+  int gatoDead  = (mem[BR_ENEMY_ALIVE_ID + 3] == 0xFF);              // enemy slot3 alive-list (FF = removed on death)
   int combatLive = h && CtBattleRenderClock(h) >= CT_BATTLE_COMBAT_LIVE_F;
   int flashPal = h ? h->fxFlashPal : -1;   // the flashing combatant's own stance palette number (-1 = none)
   // The PC stances come from the pose engine (battle_anim_engine.md sec. B.3; battle_3pc_lucca_frog.md sec. 2/4), for
@@ -548,7 +548,7 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
       if (seat >= 0 && seat < 3 && (stCls != lastCls[seat] || stIcon != lastIcon[seat])) {
         lastCls[seat] = stCls; lastIcon[seat] = stIcon;
         fprintf(stderr, "battle-status-render f%d seat%d +0x1E=%02X -> poseCls=%02X (win +0x%02X) icon=%d\n",
-                h ? h->frames : -1, seat, mem[0x5E2D + seat * 0x80 + 0x1E], stCls, stCls * 4, stIcon);
+                h ? h->frames : -1, seat, mem[BR_COMBATANT_BLOCK + seat * 0x80 + 0x1E], stCls, stCls * 4, stIcon);
       } }
     int poseIdx;
     // ---- Victim flinch (disasm/notes/battle_enemy_anim_script.md sec. 7.2) ----
@@ -564,8 +564,8 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
     // The published pose, $9907,X (pcPub for the live host; the seed's byte for a synthetic render): what the ROM's OAM
     // stager reads every frame, whoever wrote it last (the boot's first publish C1/34A7, the entrance ladder C1/36F6,
     // the idle-tick walk battlePcWalk, a status window, the fallen one-shot). FF = never published (an empty seat).
-    else if (h && h->mvInited ? (BT_PCPUB(h, seat) != 0xFF) : (mem[0x9907 + seat] != 0xFF))
-      poseIdx = (h && h->mvInited) ? BT_PCPUB(h, seat) : mem[0x9907 + seat];
+    else if (h && h->mvInited ? (BT_PCPUB(h, seat) != 0xFF) : (mem[BR_PUBLISHED_POSE + seat] != 0xFF))
+      poseIdx = (h && h->mvInited) ? BT_PCPUB(h, seat) : mem[BR_PUBLISHED_POSE + seat];
     else if (stCls != 3)  poseIdx = CtBattlePcWinPose(charId, stCls * 4, 0,
                                                       CtBattlePcFacing(mem, h, seat));
     else                  poseIdx = pcStanceIdx(charId, CtBattlePcFacing(mem, h, seat));
@@ -594,7 +594,7 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
           // which publisher the pose came from -- the hand-off arbiter's view, so a moved pin can be attributed
           fprintf(stderr, "pcowner f%d seat%d %s ladder=%d asc=%d flinch=%d pub=%02X\n", h->frames, seat,
                   ladderPose >= 0 ? "ladder" : (h->ascOn && h->ascPmPose[seat] >= 0) ? "asc" : flinch >= 0 ? "flinch"
-                  : (h->mvInited ? BT_PCPUB(h, seat) != 0xFF : mem[0x9907 + seat] != 0xFF) ? "pub" : "stance",
+                  : (h->mvInited ? BT_PCPUB(h, seat) != 0xFF : mem[BR_PUBLISHED_POSE + seat] != 0xFF) ? "pub" : "stance",
                   ladderPose, h->ascOn ? h->ascPmPose[seat] : -1, flinch, BT_PCPUB(h, seat) & 0xFF);
         } } }
     battleStatusIconRender(fb, mem, h, seat, footX, footY);     // after the pose: lower OAM index = on top
@@ -694,7 +694,7 @@ static void battleMsgWindowDraw(uint8_t* fb, const uint8_t* mem, const uint8_t* 
     if (y < 0 || y >= CAMH) continue;
     int l1 = (y + 1 + v1) & 0xFF, l3 = (y + 1 + v3) & 0xFF;
     for (int x = 0; x < 256; x++) {
-      int cw = mem[0x2200] | (mem[0x2201] << 8), layer = 0x20;        // the backdrop
+      int cw = mem[BR_CGRAM_LIVE] | (mem[BR_CGRAM_LIVE + 1] << 8), layer = 0x20;        // the backdrop
       { int bx = (x + h1) & 0xFF;
         uint16_t w = battleMsgWindowWord(l1 >> 3, bx >> 3);
         int t = w & 0x3FF, k = (t >= 0xF0 && t <= 0xFF) ? t - 0xF0 : (t >= 0x3FC) ? 16 + (t - 0x3FC) : -1;
@@ -702,7 +702,7 @@ static void battleMsgWindowDraw(uint8_t* fb, const uint8_t* mem, const uint8_t* 
           int ty = (w & 0x8000) ? 7 - (l1 & 7) : (l1 & 7), bit = (w & 0x4000) ? (bx & 7) : 7 - (bx & 7);
           const uint8_t* g = frame + k * 32 + ty * 2;
           int p = ((g[0] >> bit) & 1) | (((g[1] >> bit) & 1) << 1) | (((g[16] >> bit) & 1) << 2) | (((g[17] >> bit) & 1) << 3);
-          if (p) { int ci = ((w >> 10) & 7) * 16 + p; cw = mem[0x2200 + ci * 2] | (mem[0x2201 + ci * 2] << 8); layer = 0x01; }
+          if (p) { int ci = ((w >> 10) & 7) * 16 + p; cw = mem[BR_CGRAM_LIVE + ci * 2] | (mem[BR_CGRAM_LIVE + 1 + ci * 2] << 8); layer = 0x01; }
         } }
       { int bx = (x + h3) & 0xFF;
         uint16_t w = battleMsgWindowWord(l3 >> 3, bx >> 3);
@@ -712,7 +712,7 @@ static void battleMsgWindowDraw(uint8_t* fb, const uint8_t* mem, const uint8_t* 
         if ((w & 0x2000) && g) {
           int fy = (w & 0x8000) ? 7 - (l3 & 7) : (l3 & 7), bit = (w & 0x4000) ? (bx & 7) : 7 - (bx & 7);
           int v = ((g[fy * 2] >> bit) & 1) | (((g[fy * 2 + 1] >> bit) & 1) << 1);
-          if (v) { int ci = ((w >> 10) & 7) * 4 + v; cw = mem[0x2200 + ci * 2] | (mem[0x2201 + ci * 2] << 8); layer = 0x04; }
+          if (v) { int ci = ((w >> 10) & 7) * 4 + v; cw = mem[BR_CGRAM_LIVE + ci * 2] | (mem[BR_CGRAM_LIVE + 1 + ci * 2] << 8); layer = 0x04; }
         } }
       uint8_t rgb[3];
       for (int c = 0; c < 3; c++) {
@@ -753,7 +753,7 @@ void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_t* font
   // No window in the table: a live fight has none on screen. A host staged by hand has no installed table to read, and
   // its window is the preset byte's or the results machine's phase (CT_BATTLE_RENDER_RESULTLINE).
   if (!band && h->msgStripLive) return;
-  if (!band && h->mem[0xCCEC] != 0x10) {
+  if (!band && h->mem[BR_MSG_WINDOW_PRESET] != 0x10) {
     int vhold = (h->mem[BR_BATTLE_FLAGS] & 0x01) ? CT_BATTLE_VICTORY_CELEBRATE - CT_BATTLE_VICTORY_LADDER : CT_BATTLE_VICTORY_CELEBRATE;
     if (!h->victoryHold || h->victoryHold < vhold) return;
     if (h->resultLine < 0 || h->resultLine >= h->resultN) return;
@@ -1114,7 +1114,7 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
   if (!g_bObjVramOn || !mem) return;
   { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_OBJVRAMTRACE"); tr = (e && *e) ? 1 : 0; }
     if (tr) { fprintf(stderr, group == -3 ? "objvram %s %04X pub" : "objvram %s %d pub", group == -3 ? "sheet" : group == -2 ? "dissolve" : group >= 0 ? "group" : "cmb", group >= 0 ? group : cmb);
-              for (int c = 3; c < 11; c++) fprintf(stderr, " %02X", mem[0x9907 + c]);
+              for (int c = 3; c < 11; c++) fprintf(stderr, " %02X", mem[BR_PUBLISHED_POSE + c]);
               fprintf(stderr, " staged"); for (int s = 0; s < 8; s++) fprintf(stderr, "%d", mem[BR_ENEMY_STAGE_REC + s * 12 + 6] == 0);
               fprintf(stderr, " type"); for (int c = 3; c < 11; c++) fprintf(stderr, "%d", mem[BR_CELL_LAYOUT + c] & 7);
               fprintf(stderr, "\n"); } }
@@ -1171,13 +1171,13 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
     if (cmb >= 0 && c != cmb) continue;
     int slot = c - 3;
     if (mem[BR_ENEMY_STAGE_REC + slot * 12 + 6] != 0) continue;               // no enemy staged in the slot
-    int type = mem[BR_CELL_LAYOUT + c] & 7, pose = mem[0x9907 + c];
+    int type = mem[BR_CELL_LAYOUT + c] & 7, pose = mem[BR_PUBLISHED_POSE + c];
     if (type >= 3 || pose == 0xFF) continue;                      // nothing gathered (C1/1C50-1C54)
     if (g_bObjBlankGen[c] != ~0u) {                               // a dissolved corpse: its mirror stays blank...
       if (g_bObjBlankGen[c] == CtBattleGatherGen(c)) continue;
       g_bObjBlankGen[c] = ~0u;                                    //   ...until it is gathered again
     }
-    int id = mem[0x5FAD + slot * 0x80];
+    int id = mem[BR_ENEMY_BLOCK + slot * 0x80];
     int16_t vt[128]; uint16_t wd[128];
     int n = CtBattleEnemyGatherTiles(c, id, pose, type, vt, wd, 128);
     for (int i = 0; i < n; i++) {
@@ -1280,7 +1280,7 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     if (BATTLE_ZSKIP(3 + slot)) continue;                        // Z-sorted walk (slot -> cmb 3+slot)
     const uint8_t* rec = mem + 0x29BF + slot * 12;
     if (rec[6] != 0) continue;                                   // slot not staged
-    int id = mem[0x5FAD + slot * 0x80 + 0];                      // enemy block+0 = id (stageAll)
+    int id = mem[BR_ENEMY_BLOCK + slot * 0x80 + 0];                      // enemy block+0 = id (stageAll)
     // The cell layout is the published type, not the record byte. The staging reads it once (`CC/EA70 LDA $29C6,X /
     // AND #07 / STA $967C,Y`, Y = the combatant), and the end-of-battle survivor pass rewrites the record byte
     // (`C1/B3E3 LDA $29C6,Y / AND #40 / ORA #40 / STA $29C6,Y`), so `$29C6,X & 7` reads 0 from then on.
@@ -1302,7 +1302,7 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     // boot's (C1/34BA); a raw WRAM seed render (mvInited = 0) reads the seed's own $9907. A type-3 combatant never
     // changes pose (C1/1C4A `LDA $967C,X / CMP #03 / BEQ RTS`): it stays the staging's (CC:E366, $9907,X = 00).
     // battle_enemy_cells.md, Host drawing notes.
-    int pub = mem[0x9907 + 3 + slot];
+    int pub = mem[BR_PUBLISHED_POSE + 3 + slot];
     int rest = etype == 3 ? pub : h->mvInited ? BT_IDLEPUB(h, slot) : pub;
     // The acting enemy's cells come from the live anim script (battle_enemy_anim_script.md), so an enemy with no
     // dedicated renderer animates its attack too.
@@ -1362,7 +1362,7 @@ static void battleDissolveLivePal(const CtBattleHost* h, int cmb, uint16_t* out)
 static void battleDissolveMatrix(const uint8_t* mem, uint8_t D[8][8]) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   memset(D, 0xFF, 64);
-  int stepv = CtRomByte(rom, 0x400000L, 0x0EEFEAL + (mem ? (mem[0xCD01] & 7) : 7));
+  int stepv = CtRomByte(rom, 0x400000L, 0x0EEFEAL + (mem ? (mem[BR_DISSOLVE_STEP_SEL] & 7) : 7));
   uint8_t v = 0;
   for (int k = 0; k < 2 * BT_DISSOLVE_LEVELS; k++) {
     v = (uint8_t)(v + stepv);
@@ -1426,7 +1426,7 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
       // types 0-3. The pose held at death is the published pose ($9907+cmb) at the death frame, latched by the death
       // site (battle.c idleDeathPose; FF = no latch -> the live published pose). A seed render reads the seed's $9907.
       int etype = mem[BR_CELL_LAYOUT + 3 + slot] & 7;
-      int pose = !h->mvInited ? mem[0x9907 + 3 + slot]
+      int pose = !h->mvInited ? mem[BR_PUBLISHED_POSE + 3 + slot]
                : (h->idleDeathPose[slot] != 0xFF) ? h->idleDeathPose[slot] : BT_IDLEPUB(h, slot);
       // ...with the fight's VRAM image the corpse is laid out as the compose lays it, from `$9907` (the dx,dy table the
       // last gather wrote, CF/EB94), over the tiles that gather's upload left in VRAM.
@@ -1644,7 +1644,7 @@ static void battleFxObjRender(uint8_t* fb, const CtBattleHost* h, int cmb, int b
     int o = v & 7;                                                // CF/EEF0-EEF5 `AND #07`
     if (!h->fxObjShown[o].on) continue;                           // CF/EDDF $A1D8 / CF/EF13 $A1B0
     int f = h->fxObjShown[o].frame;
-    int cnt = m[0xA05B + f];                                      // CF/EF21
+    int cnt = m[BR_FX_FRAME_CELLS + f];                                      // CF/EF21
     int base = CtRomByte(rom, 0x400000L, (long)(ROM_FXFRAME_BASE_F + f * 2)) | (CtRomByte(rom, 0x400000L, (long)(ROM_FXFRAME_BASE_F + f * 2 + 1)) << 8);   // CF/EF2E
     for (int c = cnt - 1; c >= 0; c--) {
       const uint8_t* cell = m + 0x4500 + base + c * 4;
@@ -1724,7 +1724,7 @@ static void battleShadowRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
 // $993C + cmb's -- the byte ops C9 / 69 / 6A rewrite -- as the compose read it (h->objPalShown); a seed render, the seed's.
 static int battleCmbObjPal(const uint8_t* mem, const CtBattleHost* h, int cmb) {
   if (cmb < 0 || cmb >= 11) return -1;
-  int a = (h && h->mvInited) ? h->objPalShown[cmb] : (mem ? mem[0x993C + cmb] : 0);
+  int a = (h && h->mvInited) ? h->objPalShown[cmb] : (mem ? mem[BR_OBJ_PALETTE + cmb] : 0);
   return (a >> 1) & 7;
 }
 // (the frames between, a mod: while the battle's picture records its owners -- g_mot -- each combatant's pixels are an
@@ -1757,7 +1757,7 @@ static void battleShadowEntry(uint8_t* fb, const uint8_t* mem, const CtBattleHos
   battleShadowRender(fb, mem, h, cmb);
   g_motOwn = keepOwn;
   if (g_bObjPrioMask) {
-    const uint8_t pr = (uint8_t)(((mem[0xA5E3] | mem[0x9F46]) >> 4) & 3);
+    const uint8_t pr = (uint8_t)(((mem[BR_OBJ_PRIORITY_BASE] | mem[BR_OAM_PALETTE_BITS]) >> 4) & 3);
     for (int p = 0; p < CAMW * CAMH; p++)
       if (memcmp(prevFb + p * 3, fb + p * 3, 3)) g_bObjPrioMask[p] = pr;
   }
@@ -1772,7 +1772,7 @@ void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost*
     static char last[128]; char cur[128]; int p = 0;
     for (int i = 0; i < n && p < 100; i++) {
       int c = ord[i] & 0x1F;
-      int y = (h && h->mvInited) ? (BT_LIVEY(h, c) & 0xFF) : (mem ? mem[0x1D23 + c] : 0);
+      int y = (h && h->mvInited) ? (BT_LIVEY(h, c) & 0xFF) : (mem ? mem[BR_FOOT_Y + c] : 0);
       if (ord[i] & 0x40) p += snprintf(cur + p, sizeof cur - (size_t)p, "%s%d(%d)", i ? " " : "", c, y);
       else               p += snprintf(cur + p, sizeof cur - (size_t)p, "%s%d(front)", i ? " " : "", c);
     }
@@ -1889,7 +1889,7 @@ void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, CtBattleHost* h) 
     for (int d = 0; d < 4; d++)
       if ((h->handVisShown >> d) & 1)
         printf("battlehand: sprite%d cmb=%d oam=%02X,%02X grp=%02X a62d=%02X%02X%02X page=%d\n", d, h->handOamShown[d].cmb,
-               h->handOamShown[d].x, h->handOamShown[d].y, mem[BR_TARGET_GROUP], mem[BR_TARGET_HIGHLIGHT], mem[0xA62E], mem[0xA62F],
+               h->handOamShown[d].x, h->handOamShown[d].y, mem[BR_TARGET_GROUP], mem[BR_TARGET_HIGHLIGHT], mem[BR_TARGET_HIGHLIGHT + 1], mem[BR_TARGET_HIGHLIGHT + 2],
                h->handPageShown == 0xFF ? -1 : h->handPageShown);
   // The entry's palette is its attribute's: 32 = OBJ palette 1, 3A = palette 5 (CF/E6AA); and its OBJ priority 3
   // (bits 4-5) goes through the screens' colour math like every battle sprite. battle_multitarget_cursor.md, Host
