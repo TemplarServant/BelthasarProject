@@ -284,7 +284,8 @@ def do_build(args):
 
     old = load_map()
     if old and (args.only or args.resume) and old.get("dirty") == dirty and (
-            old.get("commit") == commit or (args.resume and only_mapping_tools_changed(old.get("commit"), commit))):
+            old.get("commit") == commit or (args.resume and (args.keep_commit
+                                                            or only_mapping_tools_changed(old.get("commit"), commit)))):
         m = old                                            # --only / --resume add to a map of the same tree
         if args.resume:
             # a run cut short (a restart), or checks that failed for a reason of the machine's (a missing Python
@@ -377,6 +378,9 @@ def main():
     b.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) - 2))
     b.add_argument("--resume", action="store_true",
                    help="keep a map of this same tree and run only the checks it lacks (a run cut short)")
+    b.add_argument("--keep-commit", action="store_true",
+                   help="with --resume: keep the map (and its commit) across commits you know change no code a check "
+                        "runs -- cache keys, mutation text (the selection then treats the commits between as new)")
     b.add_argument("--no-build", action="store_true", help="reuse the lab's coverage build as it is")
     b.add_argument("--timeout-scale", type=float, default=TIMEOUT_SCALE,
                    help="each check's timeout times this under coverage (default 3)")
