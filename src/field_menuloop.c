@@ -94,6 +94,8 @@
 #define BTCHK(cond, ...) do { tot++; if (cond) ok++; else { printf("battletest: MISMATCH "); printf(__VA_ARGS__); printf("\n"); } } while (0)
 #undef BTCHK
 #include "field_menuloop.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 // main()'s frame loop, the block under `if (getenv("CT_MENUSFX_COUNT"))`: moved out unchanged (D8).
 void fieldMenuSfxCount(FieldMain* fm) {
@@ -103,9 +105,9 @@ void fieldMenuSfxCount(FieldMain* fm) {
   // refused Save/Form can be told from a script that never got there.
   printf("menusfx-menu-gates: ow=%d loc=%04X $027C=%02X savept=%d saveCanOpen=%d formCanOpen=%d"
          " party=%02X%02X%02X lock=%02X formSlot=%d formPick=%d\n",
-         fm->inWorld, fm->s7[0x0100] | (fm->s7[0x0101] << 8), fm->s7[0x027C], (fm->glb[0x01CF] & 0x80) ? 1 : 0,
+         fm->inWorld, fm->s7[MR_FIELD_LOCATION] | (fm->s7[MR_FIELD_LOCATION + 1] << 8), fm->s7[MR_WORLD_LOOP_STATE], (fm->glb[0x01CF] & 0x80) ? 1 : 0,
          CtMenuSaveCanOpen(fm->s7, fm->glb), CtMenuFormCanOpen(fm->s7, fm->glb),
-         fm->s7[0x2980], fm->s7[0x2981], fm->s7[0x2982], fm->glb[0x01DF], fm->menuFormSlot, fm->menuFormPick);
+         fm->s7[BR_PARTY_CHAR_ID], fm->s7[BR_PARTY_CHAR_ID + 1], fm->s7[BR_PARTY_CHAR_ID + 2], fm->glb[0x01DF], fm->menuFormSlot, fm->menuFormPick);
   // The Config screen's state (printed below as menucfg): the twelve working bytes $0D86..$0D91, the
   // three packed bytes $2990-92 (B writes them; they are in save record 0) and the button map $2993..$299B.
   // The Equip screen's state: the four equipped ids and the derived block the recompute wrote (C2/9137:
@@ -123,7 +125,7 @@ void fieldMenuSfxCount(FieldMain* fm) {
   { CtMenuHost th; memset(&th, 0, sizeof th); th.mem = fm->s7;
     { long rl3 = 0; th.rom = CtBattleRom(&rl3); th.romLen = rl3; }
     int ti[16], tm[16], tg[16], td[16];
-    int tcid = fm->s7[0x2980 + fm->menuStatSlot] & 7;
+    int tcid = fm->s7[BR_PARTY_CHAR_ID + fm->menuStatSlot] & 7;
     if (fm->menuStatSub == 1) tcid = fm->menuStatChar & 7;
     int tnn = CtMenuTechList(&th, tcid, fm->menuTechTab, ti, tm, tg, td, 16);
     char tb[128]; int tw = 0; tb[0] = 0;
@@ -137,7 +139,7 @@ void fieldMenuSfxCount(FieldMain* fm) {
   // The party's live pools: what an Item use or a tech cast actually did.
   { char pl[96]; int pw = 0; pl[0] = 0;
     for (int q = 0; q < 3; q++) {
-      int pid = fm->s7[0x2980 + q]; if (pid & 0x80) continue;
+      int pid = fm->s7[BR_PARTY_CHAR_ID + q]; if (pid & 0x80) continue;
       const uint8_t* sh2 = fm->s7 + 0x2600 + (size_t)(pid & 7) * 0x50;
       pw += snprintf(pl + pw, sizeof pl - pw, "%s%d:%d/%d,%d/%d", pw ? " " : "", pid & 7,
                      sh2[3] | (sh2[4] << 8), sh2[0x3F] | (sh2[0x40] << 8),
@@ -145,10 +147,10 @@ void fieldMenuSfxCount(FieldMain* fm) {
     }
     printf("menuparty: %s\n", pl); }
   { char w[40], k[24];
-    for (int i = 0; i < 12; i++) snprintf(w + i * 2, 3, "%02X", fm->s7[0x0D86 + i]);
-    for (int i = 0; i < 9; i++)  snprintf(k + i * 2, 3, "%02X", fm->s7[0x2993 + i]);
+    for (int i = 0; i < 12; i++) snprintf(w + i * 2, 3, "%02X", fm->s7[MR_CFG_WORK + i]);
+    for (int i = 0; i < 9; i++)  snprintf(k + i * 2, 3, "%02X", fm->s7[MR_BUTTON_MAP + i]);
     printf("menucfg: cell=%d sub=%d work=%s packed=%02X%02X%02X live=%s\n",
-           fm->menuCfgCur, fm->menuCfgSub, w, fm->s7[0x2990], fm->s7[0x2991], fm->s7[0x2992], k); }
+           fm->menuCfgCur, fm->menuCfgSub, w, fm->s7[BR_CONFIG_ATB], fm->s7[BR_CONFIG_CURSOR_MEMORY], fm->s7[BR_CONFIG_BATTLE_GAUGE], k); }
   printf("menusfx-menu-count: %d post(s) from %d event(s), %d silent\n",
          g_mnSfxPosts, g_mnSfxEvents, g_mnSfxSilent);
 }
@@ -222,33 +224,33 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   // STZ $27`): after the menu C0/1F87 walks 1..5 again and C0/1FCD creates the window anew (the side re-resolved,
   // the string restarted: C0/1FF4 JSR C0/20F2 -> JSL C2/0003), so a re-requested box is laid out again from its
   // start.
-  if (fm->f.vm && fm->s7[0x0129]) { fm->s7[0x0129] = 1; fm->s7[0x0126] = 0; fm->s7[0x0127] = 0; fm->tbLastIdx = -1; }
-  fm->s7[0x102] = (uint8_t)((int)fm->px >> 4); fm->s7[0x103] = (uint8_t)((int)fm->py >> 4); fm->s7[0x104] = (uint8_t)fm->pfac;
+  if (fm->f.vm && fm->s7[MR_FIELD_TEXTBOX_STATE]) { fm->s7[MR_FIELD_TEXTBOX_STATE] = 1; fm->s7[MR_FIELD_TEXTBOX_SIDE] = 0; fm->s7[MR_FIELD_TEXTBOX_HEIGHT] = 0; fm->tbLastIdx = -1; }
+  fm->s7[MR_FIELD_LEAD_TILE_X] = (uint8_t)((int)fm->px >> 4); fm->s7[MR_FIELD_LEAD_TILE_Y] = (uint8_t)((int)fm->py >> 4); fm->s7[MR_FIELD_LEAD_FACING] = (uint8_t)fm->pfac;
   // C0/012C `LDY $97` / `LDA $1801,Y` / `$1881,Y` / `$1600,Y`: the three bytes come from the lead's slot, whose
   // position the port keeps in px/py (above). With no lead ($0197 = 0080, the sentinel: loc 0 under the load
   // shell) there is no position to keep: the ROM reads whatever sits at $1881 / $1901 / $1680, and so does this
   // (from power-on FF 00 00, so the New Game reboot goes to loc 000 tile (255, 0)).
-  { int ly = fm->s7[0x0197] | (fm->s7[0x0198] << 8);
-    if (ly & 0x80) { fm->s7[0x102] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[0x103] = fm->s7[(0x1881 + ly) & 0xFFFF];
-                     fm->s7[0x104] = fm->s7[(0x1600 + ly) & 0xFFFF]; } }
+  { int ly = fm->s7[BR_FIELD_PARTY_OBJ] | (fm->s7[BR_FIELD_PARTY_OBJ + 1] << 8);
+    if (ly & 0x80) { fm->s7[MR_FIELD_LEAD_TILE_X] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[MR_FIELD_LEAD_TILE_Y] = fm->s7[(0x1881 + ly) & 0xFFFF];
+                     fm->s7[MR_FIELD_LEAD_FACING] = fm->s7[(0x1600 + ly) & 0xFFFF]; } }
   // C0/013D-01A4, the rest of the save, into the WRAM where C0/01A5's reload reads it back: each party slot's
   // ($0197,X >= 0) $1800 / $1880 and $0C00 words to $7F:1D09 / 1D0F / 1D15 + X, $01AB-$01AD to $7F:1D1B-1D1D,
   // $7F:3728 / 3748 / 3768 / 3781 to $7F:1D1E-1D25 and the window wave's $1DF9 to $7F:1D26 (C0/01FF puts it back).
   // C0/0918's MVN of $0920-$1DFF to $7F:2000 is not made: the port keeps the field's page live under the menu.
   for (int x = 0; x < 6; x += 2) {
-    int sl = fm->s7[0x0197 + x];
+    int sl = fm->s7[BR_FIELD_PARTY_OBJ + x];
     if (sl & 0x80) continue;                                     // C0/0142-0144 `LDA $97,X / BMI`
     for (int b = 0; b < 2; b++) {
-      fm->s7[0x11D09 + x + b] = fm->s7[0x1800 + sl + b]; fm->s7[0x11D0F + x + b] = fm->s7[0x1880 + sl + b];
+      fm->s7[0x11D09 + x + b] = fm->s7[MR_FIELD_OBJ_X + sl + b]; fm->s7[0x11D0F + x + b] = fm->s7[MR_FIELD_OBJ_Y + sl + b];
       fm->s7[0x11D15 + x + b] = fm->s7[0x0C00 + sl + b];
     }
   }
-  fm->s7[0x11D1B] = fm->s7[0x01AB]; fm->s7[0x11D1C] = fm->s7[0x01AC]; fm->s7[0x11D1D] = fm->s7[0x01AD];
+  fm->s7[0x11D1B] = fm->s7[MR_FIELD_FOLLOW_RING_HEAD]; fm->s7[0x11D1C] = fm->s7[MR_FIELD_FOLLOW_RING_CURSOR]; fm->s7[0x11D1D] = fm->s7[MR_FIELD_FOLLOW_RING_CURSOR + 1];
   for (int b = 0; b < 2; b++) {
     fm->s7[0x11D1E + b] = fm->s7[0x13728 + b]; fm->s7[0x11D20 + b] = fm->s7[0x13748 + b];
     fm->s7[0x11D22 + b] = fm->s7[0x13768 + b]; fm->s7[0x11D24 + b] = fm->s7[0x13781 + b];
   }
-  fm->s7[0x11D26] = fm->s7[0x1DF9];
+  fm->s7[0x11D26] = fm->s7[MR_FIELD_WINDOW_WAVE_ON];
   mSave.px = fm->px; mSave.py = fm->py; mSave.pz = fm->pz; mSave.pfac = fm->pfac;   // camera lives in mem.s (VM frozen)
   // C0/013D-0164: `LDA $97,X / BMI / TAY`: slot k's object is the one the slot table $0197/$0199/$019B names, not
   // an object whose $1100 mode reads k (a scene's party ops rewrite the table before the menu opens), and an empty
@@ -257,7 +259,7 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   mSave.valid = 1;
   // ROM $7E:0194-0196, the party shadow C0/1A1B compares against on the way out. Taken here,
   // with the rest of the C0/011B field-state save, so a Form exchange is detectable at close.
-  mSave.party[0] = fm->s7[0x2980]; mSave.party[1] = fm->s7[0x2981]; mSave.party[2] = fm->s7[0x2982];
+  mSave.party[0] = fm->s7[BR_PARTY_CHAR_ID]; mSave.party[1] = fm->s7[BR_PARTY_CHAR_ID + 1]; mSave.party[2] = fm->s7[BR_PARTY_CHAR_ID + 2];
   if (fm->inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); mbOpen(0); }   // (the overworld's image is not the field's)
   else { fieldRingMenuOpen(fm->menuExchOn != 0, fm->menuLoaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
                            MENU_RIBBON() && !fm->menuTest);   // (the ribbon's mode: mb*; not the --menutest tour)
@@ -298,7 +300,7 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   // Screen $0D's substate 0, C2/E1ED: $299F | $71 zero -> C2/E576 builds the selector and C2/83B2 spawns in the
   // same frame (P = S0); otherwise C2/E201 -> C2/E40E, CPU work the valve's logical oracle rolls into four frames
   // and the rule's into none (nameBuildFrames).
-  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[0x299F] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);
+  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);
   // Screen $0E's substate 0, C2/E613: `JSR C2/E7C3` (the slot list), `INC $68 / JMP C2/83B2`: spawn = S0 + 1 on
   // the logical oracle without the rule (menu_shell_timing.md 2.3). (S0 above counts the battery's slot scan,
   // C2/D156.)
@@ -441,7 +443,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       CtMenuSprTick(&menuExchMh);
       CtMenuExchWaveNext(fm->menuExchWaveP >= 0 && !((fm->frameNo + 1 - fm->menuExchWaveP) & 1) &&
                          fm->menuExchSong != 2 && !fm->menuExchHold);
-      CtMenuRenderExchange(&menuExchMh, fm->menuFrozen, !(fm->s7[0x0DA0] & 1));
+      CtMenuRenderExchange(&menuExchMh, fm->menuFrozen, !(fm->s7[MR_HAND_BLINK_MASK] & 1));
     }
     for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFrozen[i] * fm->menuBri / 15);
   } else if (fm->menuExchOn && fm->menuExchSong == 1 && menuExchBusy()) {
@@ -452,11 +454,11 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     // (C2/CBEB) and `81 10 xx xx` with xx = $04FB, or FF when it is 0 (C2/CBF7)) before C2/C802 JMP C2/82B2's RTL.
     // Their JSLs (the field song's upload) are frames of black before the RTL.
     int fr = 0;
-    fm->s7[0x1E00] = 0x11; fm->s7[0x1E01] = (uint8_t)fm->menuExchOld; fm->s7[0x1E02] = 0x80; fm->s7[0x1E03] = 0x80;
+    fm->s7[BR_SOUND_CMD] = 0x11; fm->s7[BR_SOUND_CMD + 1] = (uint8_t)fm->menuExchOld; fm->s7[BR_SOUND_CMD + 2] = 0x80; fm->s7[BR_SOUND_CMD + 3] = 0x80;
     fieldSoundFlush(fm->s7);
     if (g_fieldAudio) { int f1 = 0; CtAudioLastPostRaster(g_fieldAudio, &f1, NULL, NULL); fr += f1; }
     uint8_t v = fm->s7[0x04FB] ? fm->s7[0x04FB] : 0xFF;
-    fm->s7[0x1E00] = 0x81; fm->s7[0x1E01] = 0x10; fm->s7[0x1E02] = v; fm->s7[0x1E03] = v;
+    fm->s7[BR_SOUND_CMD] = 0x81; fm->s7[BR_SOUND_CMD + 1] = 0x10; fm->s7[BR_SOUND_CMD + 2] = v; fm->s7[BR_SOUND_CMD + 3] = v;
     fieldSoundFlush(fm->s7);
     if (g_fieldAudio) { int f2 = 0; CtAudioLastPostRaster(g_fieldAudio, &f2, NULL, NULL); fr += f2; }
     g_mnSfxPosts += 2; g_mnSfxEvents += 2; g_mnSfxSeen = 1;
@@ -505,7 +507,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       { uint8_t m1, m2, m3; CtFieldSceneMapHeader(fm->f.sd, &m1, &m2, &m3);
         CtWramLayerScrollDecode(fm->s7, m1, m2, m3); }
       fieldMaskBounds7477(&fm->f, fm->s7);                     // A4FD -> C0/7477-74A5 (MEASURED, leg 55: $1D1A-1D1D by C0:74A5)
-      fm->s7[0x1DF9] = fm->s7[0x11D26];
+      fm->s7[MR_FIELD_WINDOW_WAVE_ON] = fm->s7[0x11D26];
       // Then C0/0206 `JSR C0/595C`: obj0's slot 1 run to its terminator over the fresh script, before the
       // reconcile (C0/1975 then C0/1978), the same trail the battle return (C0/0330) runs. A location whose
       // slot 1 re-posts its song or re-copies tiles does so here too.
@@ -515,19 +517,19 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // $0194-0196 (the load's C0/0C34-0C44, refreshed by C0/1A5D-1A6D). Equal: only the positions go back.
       // Changed: every PC object is respawned (fn0, C0/597D) and the saved positions go by slot into the objects
       // $0197/$0199/$019B name now. menu2_shell_exit.md.
-      int changed = (fm->s7[0x0194] != fm->s7[0x2980] || fm->s7[0x0195] != fm->s7[0x2981] || fm->s7[0x0196] != fm->s7[0x2982]);
+      int changed = (fm->s7[MR_FIELD_PARTY_SHADOW] != fm->s7[BR_PARTY_CHAR_ID] || fm->s7[MR_FIELD_PARTY_SHADOW + 1] != fm->s7[BR_PARTY_CHAR_ID + 1] || fm->s7[MR_FIELD_PARTY_SHADOW + 2] != fm->s7[BR_PARTY_CHAR_ID + 2]);
       if (changed) {
         int nre = CtSceneReconcileParty(fm->f.vm);                // C0/597D on every character's object
-        fm->s7[0x0194] = fm->s7[0x2980]; fm->s7[0x0195] = fm->s7[0x2981]; fm->s7[0x0196] = fm->s7[0x2982];   // C0/1A5D-1A6D
+        fm->s7[MR_FIELD_PARTY_SHADOW] = fm->s7[BR_PARTY_CHAR_ID]; fm->s7[MR_FIELD_PARTY_SHADOW + 1] = fm->s7[BR_PARTY_CHAR_ID + 1]; fm->s7[MR_FIELD_PARTY_SHADOW + 2] = fm->s7[BR_PARTY_CHAR_ID + 2];   // C0/1A5D-1A6D
         if (getenv("CT_MENUSFX")) {
           int so[3];                                           // slot k's object in the table the respawns wrote
           for (int k = 0; k < 3; k++) {
-            uint8_t sv = fm->s7[0x0197 + 2 * k];
+            uint8_t sv = fm->s7[BR_FIELD_PARTY_OBJ + 2 * k];
             so[k] = (sv & 0x80 || sv / 2 >= CtSceneActorCount(fm->f.vm)) ? -1 : sv / 2;
           }
           printf("menureconcile: party %02X%02X%02X -> %02X%02X%02X, respawned %d, slots -> obj %d/%d/%d\n",
                  mSave.party[0], mSave.party[1], mSave.party[2],
-                 fm->s7[0x2980], fm->s7[0x2981], fm->s7[0x2982], nre, so[0], so[1], so[2]);
+                 fm->s7[BR_PARTY_CHAR_ID], fm->s7[BR_PARTY_CHAR_ID + 1], fm->s7[BR_PARTY_CHAR_ID + 2], nre, so[0], so[1], so[2]);
         }
       }
       // C0/1A6F-1A97, by slot X = 0, 2, 4: `LDA $97,X / BMI skip / TAY`, then the stashed WORDS go into the object
@@ -535,7 +537,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // nibble with them). An object whose words still read the stash is left as it stands unless it has no
       // position of its own yet. menu2_shell_exit.md.
       for (int x = 0; x < 6; x += 2) {
-        int sv = fm->s7[0x0197 + x];
+        int sv = fm->s7[BR_FIELD_PARTY_OBJ + x];
         if (sv & 0x80) continue;                                              // C0/1A74-1A76
         int wx = fm->s7[0x11D09 + x] | (fm->s7[0x11D0A + x] << 8), wy = fm->s7[0x11D0F + x] | (fm->s7[0x11D10 + x] << 8);
         // The store is the object's position whatever it held: the VM's own takes the words unless it already
@@ -547,8 +549,8 @@ void fieldMenuCloseFrame(FieldMain* fm) {
                   && ((int)lround(vx * 16.0) & 0xFFFF) == wx && ((int)lround(vy * 16.0) & 0xFFFF) == wy;
         if (!had && sv / 2 < CtSceneActorCount(fm->f.vm))
           CtSceneSetActorPosF(fm->f.vm, sv / 2, (int16_t)wx / 16.0, (int16_t)wy / 16.0);
-        fm->s7[0x1800 + sv] = (uint8_t)wx; fm->s7[0x1801 + sv] = (uint8_t)(wx >> 8);    // C0/1A7B-1A7F
-        fm->s7[0x1880 + sv] = (uint8_t)wy; fm->s7[0x1881 + sv] = (uint8_t)(wy >> 8);    // C0/1A82-1A86
+        fm->s7[MR_FIELD_OBJ_X + sv] = (uint8_t)wx; fm->s7[MR_FIELD_OBJ_X + 1 + sv] = (uint8_t)(wx >> 8);    // C0/1A7B-1A7F
+        fm->s7[MR_FIELD_OBJ_Y + sv] = (uint8_t)wy; fm->s7[MR_FIELD_OBJ_Y + 1 + sv] = (uint8_t)(wy >> 8);    // C0/1A82-1A86
         fm->s7[0x0C00 + sv] = fm->s7[0x11D15 + x]; fm->s7[0x0C01 + sv] = fm->s7[0x11D16 + x];   // C0/1A89-1A8D
         if (getenv("CT_MENUSFX")) {                    // what the object holds now (the VM's own position)
           double ox = -1, oy = -1;
@@ -562,12 +564,12 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // follower ring's cursors come back from the open's stash, `LDA $7F1D1B / STA $AB`, `$7F1D1C -> $AC`,
       // `$7F1D1D -> $AD`. The respawns' follower arm (C0/4356 `STZ $AB/$AC/$AD`) had zeroed them, and C0/A27D
       // moves a follower by the gap between two of them.
-      if (changed) { fm->s7[0x01AB] = fm->s7[0x11D1B]; fm->s7[0x01AC] = fm->s7[0x11D1C]; fm->s7[0x01AD] = fm->s7[0x11D1D]; }
+      if (changed) { fm->s7[MR_FIELD_FOLLOW_RING_HEAD] = fm->s7[0x11D1B]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR] = fm->s7[0x11D1C]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR + 1] = fm->s7[0x11D1D]; }
       // Then C0/B192 (`197B` / `19F9` / the shop's `0D30`, each right before its C0/2824): every object's staging
       // counter $1B00,X := 0 (count $7F2000, 8-bit count and index) and `BRL C0/E935` (the arena owners $0BC0-0BC7
       // := 80). The sweep below (C0/B0E6) zeroes only an object it admits. menu2_shell_exit.md.
       { uint8_t a = fm->s7[0x12000], y = 0;
-        do { fm->s7[0x1B00 + y] = 0; y = (uint8_t)(y + 2); } while (--a);
+        do { fm->s7[MR_FIELD_OBJ_STAGED_PASSES + y] = 0; y = (uint8_t)(y + 2); } while (--a);
         memset(fm->s7 + 0x0BC0, 0x80, 8); }
       fm->px = mSave.px; fm->py = mSave.py; fm->pz = mSave.pz; fm->pfac = mSave.pfac;
       // C0/2824 -> C0/286C's first JSR, C0/28E1: the map came back from C0/A33B with every door closed, and the
@@ -579,7 +581,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // C0/7553 on $0102/$0103, not the camera the menu found: a scripted scroll does not survive the menu), C0/74AC's
       // window over the scroll C0/A33B decoded above, and the tilemaps built for that camera (C0/0A73) -- the
       // location load's entry, the $1D page being as fresh as after one.
-      CtSceneLoadCameraEntry(fm->f.vm, fm->s7[0x0102], fm->s7[0x0103]);
+      CtSceneLoadCameraEntry(fm->f.vm, fm->s7[MR_FIELD_LEAD_TILE_X], fm->s7[MR_FIELD_LEAD_TILE_Y]);
       fieldEntryTilemapFill(&fm->f, fm->scene);
       fieldPassObjSlots();                         // C0/2872 JSR C0/6F79
       CtSceneMenuReloadObjects(fm->f.vm);              // C0/2875-2881: 7155 / E935 / B204 / A7E9 / B0E6 (the list rebuilt)
@@ -610,7 +612,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // black frames follow the RTL's, + 1 by ct_nmi_wait_frames. Not ported: a leg the walk does not cover falls
       // back to the location-load estimate and says so.
       long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
-      int loc = (fm->s7[0x100] | (fm->s7[0x101] << 8)) & 0x1FF;
+      int loc = (fm->s7[MR_FIELD_LOCATION] | (fm->s7[MR_FIELD_LOCATION + 1] << 8)) & 0x1FF;
       CtReloadCost rc; memset(&rc, 0, sizeof rc);
       long cyc = rimg ? ct_field_reload_cycles_slot1(rimg, rl, fm->s7, loc, (fm->menuShopOn || fm->menuNameOn || fm->menuSavePtOn)
                                                      ? CT_RELOAD_CALLER_C8 : CT_RELOAD_CALLER_X,
@@ -630,7 +632,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
   }
   fm->menuBriPic = fm->menuBri;
-  if (fm->menuPhase == 4) fm->s7[0x0D10] = (uint8_t)fm->menuBri;  // C2/83F5 / C2/83E5 (the RTL frame leaves it to C0/0905)
+  if (fm->menuPhase == 4) fm->s7[MR_INIDISP_SHADOW] = (uint8_t)fm->menuBri;  // C2/83F5 / C2/83E5 (the RTL frame leaves it to C0/0905)
 }
 
 // main()'s frame loop, the block under `} else if (fm->menuPhase == 2 && fm->menuShellF <= fm->menuShellP)`: moved out unchanged (D8).
@@ -643,7 +645,7 @@ void fieldMenuFrame(FieldMain* fm) {
                          memset(fm->s7, 0, 0x00F0);              // C2/9503: the direct page (see above)
                          fm->menuWinDim = -1; }                  // (the fill's $2E00-FFFF: the CGRAM shadow too)
   if (fm->menuShellF == fm->menuShellS0 - 1) {
-    fm->menuWinColour = fm->s7[0x2991] & 7;                  // C2/983F: $0D8C = $2991 & 7 / JMP C2/C511
+    fm->menuWinColour = fm->s7[BR_CONFIG_CURSOR_MEMORY] & 7;                  // C2/983F: $0D8C = $2991 & 7 / JMP C2/C511
     CtMenuRosterLists(fm->s7);                           // C2/8115 + C2/8130 JSR C2/816A (+ FF/F813's $85)
     CtMenuConfigUnpack(fm->s7); CtMenuConfigBuild(fm->s7);   // C2/8133 (+ the screen build's nav table, C2/C3B5)
     CtMenuOpenFlags(fm->s7, fm->glb);                        // C2/9875's head: $0D32 / $0D34 / $0D36
@@ -654,7 +656,7 @@ void fieldMenuFrame(FieldMain* fm) {
   if (g_mbOn && fm->menuScreen == 0 && fm->menuShellF == fm->menuShellS0) { mbMarble(); mbTabStart(fm->s7, fm->menuOpt); }
   if (g_mbOn && fm->menuScreen == 0 && fm->menuShellF == fm->menuShellP) mbTabEnd(fm->s7, fm->menuOpt);
   if (fm->menuNameOn && fm->menuShellF == fm->menuShellS0 - 1) fm->s7[0x0071] = (uint8_t)fm->menuNameId;   // C2/806B LDA $0A01 / STA $71
-  if (fm->menuExchOn && fm->menuShellF == fm->menuShellS0 - 1) fm->s7[0x0067] = 0x07;   // C2/807F, C2/808F[5] (C+15)
+  if (fm->menuExchOn && fm->menuShellF == fm->menuShellS0 - 1) fm->s7[MR_SCREEN_ID] = 0x07;   // C2/807F, C2/808F[5] (C+15)
   if (fm->menuLoaderOn && fm->menuShellF == fm->menuShellS0) {                  // S0: C2/E613 -> C2/E7C3 (C2/E7CF: the cursor on
     CtMenuHost lh; fieldLoaderHost(&lh);                   //   $30:7FE0's slot, else New Game)
     fm->ldrCur = CtMenuLoaderDefaultRow(&lh);
@@ -662,10 +664,10 @@ void fieldMenuFrame(FieldMain* fm) {
                          CtMenuLoaderOccupancy(&lh, NULL), fm->ldrCur);
   }
   if (fm->menuNameOn && fm->menuShellF == fm->menuShellS0 && fm->menuName68 == 0) {   // S0: C2/E1ED, the router
-    fm->s7[0x299F] |= fm->s7[0x0071];                          // 2E1ED LDA $299F / ORA $71 / STA $299F / BNE
-    if (!fm->s7[0x299F]) {                                 // 2E1F7 JSR C2/E576: the selector (the ROM's MVNs, C2/ED31
-      fm->s7[0x0D0E] = 1; fm->s7[0x0D0F] = 0;                  //   $FF:C429, C2/86DD -- CtMenuRenderAtbSel draws them),
-      fm->s7[0x0D13] = 5;                                  //   $0D0E = 1, $0D13 = 5; $54 is the fill's 0 (ACTIVE)
+    fm->s7[MR_NAMING_DONE] |= fm->s7[0x0071];                          // 2E1ED LDA $299F / ORA $71 / STA $299F / BNE
+    if (!fm->s7[MR_NAMING_DONE]) {                                 // 2E1F7 JSR C2/E576: the selector (the ROM's MVNs, C2/ED31
+      fm->s7[MR_BG3_VOFS] = 1; fm->s7[MR_BG3_VOFS + 1] = 0;                  //   $FF:C429, C2/86DD -- CtMenuRenderAtbSel draws them),
+      fm->s7[MR_HDMAEN_SHADOW] = 5;                                  //   $0D0E = 1, $0D13 = 5; $54 is the fill's 0 (ACTIVE)
       fm->atbSelRow = 0; fm->atbTypeStep = 1 << 20;            //   and $0D77 too, so the first call types (C2/E5D3)
       CtMenuAtbSelOpen();                                  //   (the typewriter's RAM as C2/9819's fill leaves it)
       fm->menuName68 = 2;                                  // 2E1FA LDA #02 / STA $68 / JMP C2/83B2
@@ -678,9 +680,9 @@ void fieldMenuFrame(FieldMain* fm) {
     memcpy(fm->nmCt, fm->s7 + 0x2C23 + fm->menuNameId * 6, 6);
     for (int i = 0; i < 5; i++) fm->nmBuf[i] = ctToAscii(fm->nmCt[i]);
     fm->nmBuf[5] = 0; fm->nmPos = 0; fm->nmRow = 0; fm->nmCol = 0;
-    int prompt = !(fm->s7[0x299F] | fm->s7[0x29A0]);
-    if (prompt) fm->s7[0x0D9A]--;
-    fm->s7[0x0D13] = prompt ? 0x7F : 0x1D; fm->s7[0x299F] = fm->s7[0x0D13];
+    int prompt = !(fm->s7[MR_NAMING_DONE] | fm->s7[0x29A0]);
+    if (prompt) fm->s7[MR_SCROLLBAR_HIDE]--;
+    fm->s7[MR_HDMAEN_SHADOW] = prompt ? 0x7F : 0x1D; fm->s7[MR_NAMING_DONE] = fm->s7[MR_HDMAEN_SHADOW];
     fm->nmMsgShow = prompt;
     fm->menuName68++;
   }
@@ -692,7 +694,7 @@ void fieldMenuFrame(FieldMain* fm) {
     { const char* fsn = getenv("CT_SHOPNO"); if (fsn) shopNo = (int)strtol(fsn, NULL, 16) & 0x3F; }   // test only
     CtMenuShopOpen(&menuShop, fm->s7, fm->glb, rom, rl, shopNo);
     fm->menuWinDim = fm->menuWinColour;                      // C2/DB46 JSR C2/A0E7
-    fm->s7[0x0D75] = 7;                                  // C2/DC26 LDA #07 / STA $0D75 (the build's sprite budget)
+    fm->s7[MR_SPRITE_ADVANCE_BUDGET] = 7;                                  // C2/DC26 LDA #07 / STA $0D75 (the build's sprite budget)
     if (getenv("CT_SHOPTRACE")) printf("shop: f%d built shop %02X: %d item(s) at S0 (C2/DACA); substate 1 at P+1\n",
                                        fm->frameNo, menuShop.shopNo, menuShop.nList);
   }
@@ -702,26 +704,26 @@ void fieldMenuFrame(FieldMain* fm) {
   // C2/CBF7 `81 01 FF FF`, then `$2143 & 0F` != 0, C2/8216) whose JSLs and wait are the frames C2/C649 waits for.
   if (fm->menuShellF == fm->menuShellS0 && fm->menuExchOn) {
     long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-    fm->s7[0x0071] = 0; fm->s7[0x0D36] = fm->s7[0x0071]; fm->s7[0x0D37] = fm->s7[0x0071];   // C2/C7AC-C7B3
+    fm->s7[0x0071] = 0; fm->s7[MR_FORM_RESERVE_OFF] = fm->s7[0x0071]; fm->s7[MR_FORM_RESERVE_OFF + 1] = fm->s7[0x0071];   // C2/C7AC-C7B3
     CtMenuExchRoster(fm->s7, fm->glb);                         // C2/CD2B
     CtMenuExchGraph(fm->s7, rom, rl);                      // the setup list's $FF:B77A -> $9380
     CtMenuExchPrompt(fm->s7, rom, rl);                     // C2/C9E5's C2/F905 + C2/FBB4: the prompt's text (at S0)
     fm->menuWinDim = fm->menuWinColour;
-    fm->menuExchSong = 0; fm->s7[0x0F0F] = 0;                  // C2/CB8B STZ $0F0F
+    fm->menuExchSong = 0; fm->s7[MR_FORM_SONG_SWAPPED] = 0;                  // C2/CB8B STZ $0F0F
     if (!(fm->glb[0x01CF] & 0x40)) {                       // C2/CB8E-CB94
-      uint8_t cur = fm->s7[0x0D32] ? fm->s7[0x29AE] : fm->s7[0x02AE];   // C2/CB96-CBA1
-      fm->s7[0x0F0E] = cur; fm->menuExchOld = cur;
+      uint8_t cur = fm->s7[MR_OPENED_ON_FIELD_MAP] ? fm->s7[MR_FIELD_SONG_ID] : fm->s7[MR_WORLD_SONG_PLAYING];   // C2/CB96-CBA1
+      fm->s7[MR_FORM_SONG_BEFORE] = cur; fm->menuExchOld = cur;
       if (cur != 0x3E) {                               // C2/CBA4-CBA8: C2/CBBF's task, posted below
-        fm->s7[0x0F0F] = 1; fm->menuExchSong = 3;
+        fm->s7[MR_FORM_SONG_SWAPPED] = 1; fm->menuExchSong = 3;
         // C2/CBAB `LDX #0108 / STX $02 / JSR C2/CBF7`: `81 08 01 01`, the room's song down, posted here -- before the
         // task C2/CBBF is spawned (C2/CBB5) and long before its `14 3E` (leg 75: both on f976, the 81 first)
-        fm->s7[0x1E00] = 0x81; fm->s7[0x1E01] = 0x08; fm->s7[0x1E02] = 0x01; fm->s7[0x1E03] = 0x01;   // C2/CBF7-CC06
+        fm->s7[BR_SOUND_CMD] = 0x81; fm->s7[BR_SOUND_CMD + 1] = 0x08; fm->s7[BR_SOUND_CMD + 2] = 0x01; fm->s7[BR_SOUND_CMD + 3] = 0x01;   // C2/CBF7-CC06
         fieldSoundFlush(fm->s7);                           // C2/CC09 JSL C7/0004
       }
     }
     if (getenv("CT_SHOPTRACE")) printf("exchange: f%d S0, roster %02X%02X%02X%02X%02X%02X%02X%02X%02X free %d reserve %d, P = S0 + %d\n",
-                                       fm->frameNo, fm->s7[0x0F02], fm->s7[0x0F03], fm->s7[0x0F04], fm->s7[0x0F05], fm->s7[0x0F06], fm->s7[0x0F07],
-                                       fm->s7[0x0F08], fm->s7[0x0F09], fm->s7[0x0F0A], fm->s7[0x0F0B], fm->s7[0x0F0C], fm->menuShellP - fm->menuShellS0);
+                                       fm->frameNo, fm->s7[MR_FORM_PANEL], fm->s7[MR_FORM_PANEL + 1], fm->s7[MR_FORM_PANEL + 2], fm->s7[MR_FORM_PANEL + 3], fm->s7[MR_FORM_PANEL + 4], fm->s7[MR_FORM_PANEL + 5],
+                                       fm->s7[MR_FORM_PANEL + 6], fm->s7[MR_FORM_PANEL + 7], fm->s7[MR_FORM_PANEL + 8], fm->s7[MR_FORM_FREE_ACTIVE_COUNT], fm->s7[MR_FORM_RESERVE_COUNT], fm->menuShellP - fm->menuShellS0);
   }
   // C2/CBBF, the song task: `LDA $2141 / BEQ` (a yield a frame while the driver is busy), C2/CBEB `14 3E 80 80`, C2/CBF7
   // `81 01 FF FF`, C2/CBE0 the `$2143 & 0F` spin, C2/8216. Its JSLs and its spin are the frames before C2/C649 (P).
@@ -737,12 +739,12 @@ void fieldMenuFrame(FieldMain* fm) {
       // The background the two JSLs meet is the menu's, not the field's: the menu NMI C2/8420 writes $420C = $0D13
       // & 7F only on a frame the main thread finished ($0D01 >= 0, C2/843C-8446), so the upload runs with the HDMA
       // the last full NMI left. Not derived: the cost of a menu's own channels ($0D13 != 0). field_load_cost.md.
-      const int menuHdmaOff = g_ruleAudio && g_fieldAudio && !(fm->s7[0x0D13] & 0x7F);
+      const int menuHdmaOff = g_ruleAudio && g_fieldAudio && !(fm->s7[MR_HDMAEN_SHADOW] & 0x7F);
       if (menuHdmaOff) CtAudioSetRuleHdma(g_fieldAudio, fm->s7, 1, 0, 0, -1);
-      fm->s7[0x1E00] = 0x14; fm->s7[0x1E01] = 0x3E; fm->s7[0x1E02] = 0x80; fm->s7[0x1E03] = 0x80;   // C2/CBCC-CBF0
+      fm->s7[BR_SOUND_CMD] = 0x14; fm->s7[BR_SOUND_CMD + 1] = 0x3E; fm->s7[BR_SOUND_CMD + 2] = 0x80; fm->s7[BR_SOUND_CMD + 3] = 0x80;   // C2/CBCC-CBF0
       fieldSoundFlush(fm->s7);                             // C2/CBF3 JSL C7/0004
       if (g_fieldAudio) { int f1 = 0; CtAudioLastPostRaster(g_fieldAudio, &f1, NULL, NULL); fr += f1; }
-      fm->s7[0x1E00] = 0x81; fm->s7[0x1E01] = 0x01; fm->s7[0x1E02] = 0xFF; fm->s7[0x1E03] = 0xFF;   // C2/CBF7-CC06 ($02 = 01, $03 = FF)
+      fm->s7[BR_SOUND_CMD] = 0x81; fm->s7[BR_SOUND_CMD + 1] = 0x01; fm->s7[BR_SOUND_CMD + 2] = 0xFF; fm->s7[BR_SOUND_CMD + 3] = 0xFF;   // C2/CBF7-CC06 ($02 = 01, $03 = FF)
       fieldSoundFlush(fm->s7);                             // C2/CC09 JSL C7/0004
       if (g_fieldAudio) { int f2 = 0; CtAudioLastPostRaster(g_fieldAudio, &f2, NULL, NULL); fr += f2;
                           if (priced) CtAudioWaitReplyNibble(g_fieldAudio, &fw); }   // C2/CBE0-CBE6
@@ -763,20 +765,20 @@ void fieldMenuFrame(FieldMain* fm) {
     fm->menuExch68 = 1;                                    // C2/C65A INC $68 (the task's own $68: C2/81FF / C2/8211
                                                        //   swap it per scheduler slot, so the byte is not the screen's)
     CtMenuExchValidate(fm->s7);                            // C2/CAF3's C2/C805: $0F0D, $7F, $56 for the entry cell
-    fm->s7[0x9689] = 0x17;                                 // C2/C7D5
+    fm->s7[MR_PPU_SHADOW_TM] = 0x17;                                 // C2/C7D5
     { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       CtMenuExchWaveInit(fm->s7, rom, rl);                 // C2/CE86 (FF/F677) and C2/CE9D: BG3's wave
       if (!fm->inWorld) fieldRingMenuExchChars(fm->s7, rom && rl >= 0x3FF7D8);   // C2/CE8A's CE96
       CtMenuExchWaveTick(fm->s7, rom, rl);                 // C2/CECE's first FF/F716 (at P)
       CtMenuExchFigure(1);                             // block 7's tiles uploaded ($8240, 7E:9693)
       fm->menuExchWaveP = fm->frameNo; }
-    fm->s7[0x0D75] = 2;                                    // C2/CA39 ($0D75 = 02 by C2:CA3C at P)
+    fm->s7[MR_SPRITE_ADVANCE_BUDGET] = 2;                                    // C2/CA39 ($0D75 = 02 by C2:CA3C at P)
     // The build's C2/CB74 JSR C2/C805 -> C2/C973 asks the cursor's member to walk, and C2/F643's task plays the
     // request in this same frame's scan (P, not P + 1). menu2_form_screen.md.
     { CtMenuHost sh; memset(&sh, 0, sizeof sh); sh.mem = fm->s7;
       for (int c = 0; c < 7; c++) { sh.spriteAnim[c] = mnSprAnim[c]; sh.spriteAnimLen[c] = mnSprAnimLen[c]; }
       CtMenuSprReset(&sh); fm->menuSprBuiltAtP = 1;
-      CtMenuSprFormAnims(&sh, fm->s7[0x0F0D] < 9 ? fm->s7[0x0F0D] : -1, fm->s7[0x0F00] < 9 ? fm->s7[0x0F00] : -1);
+      CtMenuSprFormAnims(&sh, fm->s7[MR_FORM_CURSOR_ENTRY] < 9 ? fm->s7[MR_FORM_CURSOR_ENTRY] : -1, fm->s7[MR_FORM_PICK_FIRST] < 9 ? fm->s7[MR_FORM_PICK_FIRST] : -1);
       CtMenuSprTick(&sh); }
   }
   // P: C2/8A98's task steps now, after the build above: C2/D52B spawns it at the end of C2/DACA, so on the frame

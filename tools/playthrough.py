@@ -142,6 +142,21 @@ def btnscript(pad):
     return ','.join('%X:%d' % (mk, n) for mk, n in pad)
 
 
+def argpad(pad):
+    """The pad for a command line. Windows takes 32,767 characters for a whole command: a pad whose text is longer
+    (a pilot's fight, thousands of `0:4` steps) goes with its equal neighbours joined -- the same keys on the same
+    frames. A shorter one goes as it is written, so the cartridge cache's keys (_cart_key: btnscript) do not move."""
+    if len(btnscript(pad)) < 24000:
+        return pad
+    out = []
+    for mk, k in pad:
+        if out and out[-1][0] == mk:
+            out[-1] = (mk, out[-1][1] + k)
+        else:
+            out.append((mk, k))
+    return out
+
+
 def compact(pad):
     """The pad in the route's grammar with a repeated pair folded: `(100:2,0:18)*12`."""
     toks = ['%X:%d' % (mk, n) for mk, n in pad]
@@ -517,7 +532,7 @@ def oracle_play(start, pad, out_state, png=None):
     os.makedirs(TMP, exist_ok=True)
     raw = os.path.join(TMP, 'end.raw')
     frames = sum(n for _, n in pad)
-    subprocess.run([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(pad) or '0:0'],
+    subprocess.run([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(argpad(pad)) or '0:0'],
                    cwd=ROOT, env=dict(RULE, PEEK_SAVE=out_state), capture_output=True)
     if png:
         subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'ct.py'), 'fb2png', raw, png], cwd=ROOT,
@@ -578,7 +593,7 @@ def oracle_timeline(start, pad, mon=None):
         with open(ck, 'r') as f:
             return [(f_, d) for f_, d in json.load(f)]
     r = subprocess.run([CT, ROM, '--monitor', ','.join('%s:%d' % (a, n) for _, a, _, n in mon), '--from', start,
-                        '--input', btnscript(pad), '--frames', str(frames), '--diff'], cwd=ROOT, env=RULE,
+                        '--input', btnscript(argpad(pad)), '--frames', str(frames), '--diff'], cwd=ROOT, env=RULE,
                        capture_output=True, text=True, errors='replace')
     out = []
     for line in r.stdout.splitlines():
@@ -628,7 +643,7 @@ def oracle_tape(start, pad, out):
         with open(out, 'rb') as f:
             return f.read().count(bytes((10,)))
     raw = os.path.join(TMP, 'tape.raw')
-    pr = subprocess.Popen([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(pad) or '0:0'], cwd=ROOT,
+    pr = subprocess.Popen([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(argpad(pad)) or '0:0'], cwd=ROOT,
                           env=dict(RULE, PEEK_APUTRACE='0:%d' % frames), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           text=True, errors='replace')
     n = 0
@@ -704,7 +719,7 @@ def port_timeline(start, pad, first=0):
         env['CT_SEED_VRAM'] = os.path.join(TMP, 'seed.raw.vram')   #  which a WRAM image does not carry; test surface only)
     where = ['--boot'] if boot else ['--scene', str(loc), '--loadwram', lw]   # (--boot: the port's own power-on)
     r = subprocess.run([FIELD, '--assets', 'ct_assets.dat'] + where +
-                       ['--walkscript', walkscript(pad, first) if first else walkscript(pad)], cwd=ROOT, env=env,
+                       ['--walkscript', walkscript(argpad(pad), first) if first else walkscript(argpad(pad))], cwd=ROOT, env=env,
                        capture_output=True, text=True,
                        errors='replace')
     global PORT_STDOUT, PORT_STDERR

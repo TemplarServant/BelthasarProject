@@ -27,6 +27,8 @@
 #include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 #define MI_HX  8   /* the Item screen layout's header x (menu.c) */
 
@@ -197,29 +199,29 @@ const uint8_t* CtMenuFontOverlayC9FC(void) { return ctMenuFontC9FC; }
 void CtMenuListWindow(uint8_t* mem, int page, int count, unsigned dividend) {
   if (!mem) return;
   page &= 0xFF; count &= 0xFF;
-  mem[0x0DD8] = (uint8_t)page;                          // 2EA84 LDA $00 / STA $0DD8
+  mem[MR_LIST_PAGE_ROWS] = (uint8_t)page;                          // 2EA84 LDA $00 / STA $0DD8
   int a = count - page;                                 // 2EA89 TYA / SEC / SBC $00
   uint8_t div = (uint8_t)a;                             // 2EA8D STA $4206 (the 8-bit divisor, as written)
   int n = page, range = div;                            // 2EA91 STA $01
   if (a < 0) { range = 0; n = count; }                  // 2EA93 BCS / STZ $01 / STY $00
-  mem[0x0DDC] = (uint8_t)((n ? n - 1 : 0) + mem[0x0DDB]);   // 2EA99 LDA $00 / BEQ / DEC A / CLC / ADC $0DDB
-  mem[0x0057] = mem[0x0D94] = mem[0x0DDA] = (uint8_t)range;   // 2EAA5
+  mem[MR_LIST_LAST_CELL] = (uint8_t)((n ? n - 1 : 0) + mem[MR_LIST_FIRST_CELL]);   // 2EA99 LDA $00 / BEQ / DEC A / CLC / ADC $0DDB
+  mem[MR_LIST_SCROLL_RANGE] = mem[MR_SCROLLBAR_MAX] = mem[MR_LIST_SCROLL_RANGE_PAGER] = (uint8_t)range;   // 2EAA5
   unsigned q = div ? (dividend & 0xFFFF) / div : 0xFFFF;   // $4214 (a divide by 0 gives FFFF)
-  mem[0x0D98] = (uint8_t)q; mem[0x0D99] = (uint8_t)(q >> 8);   // 2EAB1 LDA $004214 / STA $0D98
+  mem[MR_SCROLLBAR_STEP] = (uint8_t)q; mem[MR_SCROLLBAR_STEP + 1] = (uint8_t)(q >> 8);   // 2EAB1 LDA $004214 / STA $0D98
 }
 
 int CtMenuListPage(uint8_t* mem, int pageBits, int* cell) {
   if (!mem || !(pageBits & 3)) return 0;               // 293C2 LDA $0D1D / AND #03 / BEQ
-  int s = mem[0x0DD9], a;
+  int s = mem[MR_LIST_PAGE_SCROLL], a;
   if (pageBits & 2) {                                   // bit1 (R): a page back
-    a = (s - mem[0x0DD8]) & 0xFF;                       // 293CD SBC $0DD8 (8-bit)
-    if (!(a < mem[0x0DDA])) { if (cell) *cell = mem[0x0DDB]; a = 0; }   // 293D4 CMP $0DDA / BCC; $54 := $0DDB
+    a = (s - mem[MR_LIST_PAGE_ROWS]) & 0xFF;                       // 293CD SBC $0DD8 (8-bit)
+    if (!(a < mem[MR_LIST_SCROLL_RANGE_PAGER])) { if (cell) *cell = mem[MR_LIST_FIRST_CELL]; a = 0; }   // 293D4 CMP $0DDA / BCC; $54 := $0DDB
   } else {                                              // bit0 (L): a page on
-    a = s + mem[0x0DD8];                                // 293E2 ADC $0DD8 / BCS
-    if (a > 0xFF || !(a < mem[0x0DDA])) { if (cell) *cell = mem[0x0DDC]; a = mem[0x0DDA]; }   // $54 := $0DDC
+    a = s + mem[MR_LIST_PAGE_ROWS];                                // 293E2 ADC $0DD8 / BCS
+    if (a > 0xFF || !(a < mem[MR_LIST_SCROLL_RANGE_PAGER])) { if (cell) *cell = mem[MR_LIST_LAST_CELL]; a = mem[MR_LIST_SCROLL_RANGE_PAGER]; }   // $54 := $0DDC
   }
   if (a == s) return 0;                                 // 293F8 CMP $0DD9 / BEQ
-  mem[0x0DD9] = (uint8_t)a; mem[0x0D95] = (uint8_t)a; mem[0x0081] = 0xFF;   // 293FD
+  mem[MR_LIST_PAGE_SCROLL] = (uint8_t)a; mem[MR_SCROLLBAR_POS] = (uint8_t)a; mem[MR_CURSOR_CELL_BEFORE] = 0xFF;   // 293FD
   return 1;
 }
 
@@ -230,33 +232,33 @@ int CtMenuListPage(uint8_t* mem, int pageBits, int* cell) {
 void CtMenuRenderScrollbar(const CtMenuHost* h, uint8_t* fb) {
   if (!h || !h->mem || !fb) return;
   const uint8_t* m = h->mem;
-  if (!(m[0x0D97] & 1) || m[0x0D9A] || !m[0x0D94]) return;   // 28BD0 / 28BD6 / 28C0B
-  unsigned s = m[0x0D95];
-  unsigned a = ((s * m[0x0D98]) >> 8) & 0xFF;           // 28BF0 PLA: hi(scroll x step.lo)
-  a += m[0x0D93];                                      // 28BFC CLC / ADC $0D93
+  if (!(m[MR_SCROLLBAR_BLINK_PHASE] & 1) || m[MR_SCROLLBAR_HIDE] || !m[MR_SCROLLBAR_MAX]) return;   // 28BD0 / 28BD6 / 28C0B
+  unsigned s = m[MR_SCROLLBAR_POS];
+  unsigned a = ((s * m[MR_SCROLLBAR_STEP]) >> 8) & 0xFF;           // 28BF0 PLA: hi(scroll x step.lo)
+  a += m[MR_SCROLLBAR_Y_BASE];                                      // 28BFC CLC / ADC $0D93
   unsigned c = a >> 8; a &= 0xFF;
-  a += ((s * m[0x0D99]) & 0xFF) + c;                    // ADC $4216: lo(scroll x step.hi)
+  a += ((s * m[MR_SCROLLBAR_STEP + 1]) & 0xFF) + c;                    // ADC $4216: lo(scroll x step.hi)
   c = a >> 8; a &= 0xFF;
-  int x = m[0x0D92], yUp = (int)a, yDn = (int)((a + 8 + c) & 0xFF);   // 28C07 ADC #08
+  int x = m[MR_SCROLLBAR_X], yUp = (int)a, yDn = (int)((a + 8 + c) & 0xFF);   // 28C07 ADC #08
   // OAM 30 (the up arrow) is in front of OAM 31 where the two overlap (the lower index wins), so it is painted last.
-  if (s < m[0x0D94]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31
+  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31
   if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);                  // 28C10 / 28C15: OAM 30
 }
 
 void CtMenuRosterLists(uint8_t* mem) {
   if (!mem) return;
-  for (int i = 0; i < 9; i++) mem[0x0D5F + i] = 0xFF;   // C2/8115: $0D5F..$0D67 := FF
-  int y = 0; mem[0x0073] = 0; mem[0x0075] = 0;          // C2/816D STX $73 / STX $75
+  for (int i = 0; i < 9; i++) mem[MR_ROSTER_CHAR + i] = 0xFF;   // C2/8115: $0D5F..$0D67 := FF
+  int y = 0; mem[MR_ACTIVE_MEMBER_COUNT] = 0; mem[MR_ROSTER_MEMBER_COUNT] = 0;          // C2/816D STX $73 / STX $75
   for (int x = 0; x < 9; x++) {                         // C2/8174 LDA $2980,X / BMI skip
-    if (mem[0x2980 + x] & 0x80) continue;
-    mem[0x0D5F + y] = mem[0x2980 + x]; mem[0x0D68 + y] = (uint8_t)x; y++;
-    if (x < 3) mem[0x0073]++;                           // C2/8182 CPX #03 / BCS / INC $73
-    mem[0x0075]++;                                      // C2/8187 INC $75
+    if (mem[BR_PARTY_CHAR_ID + x] & 0x80) continue;
+    mem[MR_ROSTER_CHAR + y] = mem[BR_PARTY_CHAR_ID + x]; mem[MR_ROSTER_SLOT + y] = (uint8_t)x; y++;
+    if (x < 3) mem[MR_ACTIVE_MEMBER_COUNT]++;                           // C2/8182 CPX #03 / BCS / INC $73
+    mem[MR_ROSTER_MEMBER_COUNT]++;                                      // C2/8187 INC $75
   }
   // FF/F813: the list is the active party -- or the whole roster once $7F:0000 >= 0x49 with $7F:00BA bit0 clear
-  int n = mem[0x0073];
-  if (mem[0x10000] >= 0x49 && !(mem[0x100BA] & 1)) n = mem[0x0075];
-  mem[0x0085] = (uint8_t)n; mem[0x0086] = 0;             // FF/F82A STX $85 / STZ $86
+  int n = mem[MR_ACTIVE_MEMBER_COUNT];
+  if (mem[0x10000] >= 0x49 && !(mem[0x100BA] & 1)) n = mem[MR_ROSTER_MEMBER_COUNT];
+  mem[MR_MEMBER_LIST_COUNT] = (uint8_t)n; mem[MR_MEMBER_LIST_COUNT + 1] = 0;             // FF/F82A STX $85 / STZ $86
 }
 
 // C2/C3E4: the ten checkboxes into the tilemap buffer: for i = 9..0 the 2x2 block at C2:C41B[i] (+0, +2, +40, +42)
@@ -295,7 +297,7 @@ void CtMenuConfigBuild(uint8_t* mem) {                  // C2/C3B5 (nav copy) + 
     mem[CFG_NAV_RAM + i] = mnuRom(ROM_CFG_NAV + i);
   for (int i = 0; i < 10; i++) mem[CFG_MIRROR + i] = mem[CFG_WORK + i];   // $0D86..$0D8F -> $0F09..$0F12
   mem[CFG_MIRROR + 4] = 0; mem[CFG_MIRROR + 5] = 0; mem[CFG_MIRROR + 6] = 0;  // the three sub-mode flags
-  mem[0x0D1F] = 0;                                      // the cursor freeze (cell 6's edit mode) starts clear
+  mem[MR_NAV_FREEZE] = 0;                                      // the cursor freeze (cell 6's edit mode) starts clear
   cfgCheckboxes(mem);                                   // C2/C340 JSR C2/C3E4
   CtMenuConfigRebuildLive(mem);
 }
@@ -364,7 +366,7 @@ static void cfgAssign(uint8_t* mem, int row, int newMask) {
 // live only inside substates 3 and 2, which never reach C2/BFD4).
 static void cfgCellDispatch(uint8_t* mem, int* cell, int* sub, int a, int b, int dirBits,
                             CtMenuConfigIO* io) {
-  mem[0x0417] = (uint8_t)*cell;                          // C2/BFDA STA $0417 = the cell the bar describes
+  mem[MR_CFG_BAR_CELL] = (uint8_t)*cell;                          // C2/BFDA STA $0417 = the cell the bar describes
   switch (*cell) {
     case 0:  if (a) { uint8_t v = (uint8_t)((mem[CFG_WORK + 0x00] + 1) & 1);   // Stereo (C2/C017)
                       mem[CFG_WORK + 0x00] = v; mem[CFG_MIRROR + 0] = v;
@@ -380,11 +382,11 @@ static void cfgCellDispatch(uint8_t* mem, int* cell, int* sub, int a, int b, int
                       mem[CFG_WORK + 0x08] = v; mem[CFG_MIRROR + 8] = v; } break;
     case 9:  if (a) { uint8_t v = (uint8_t)((mem[CFG_WORK + 0x09] + 1) & 1);   // Skill/Item Info (C2/C095)
                       mem[CFG_WORK + 0x09] = v; mem[CFG_MIRROR + 9] = v; } break;
-    case 5:  if (a) { *cell = 10; mem[0x0417] = 10; mem[CFG_MIRROR + 5] = 1; } break;   // C2/C0A7 header
+    case 5:  if (a) { *cell = 10; mem[MR_CFG_BAR_CELL] = 10; mem[CFG_MIRROR + 5] = 1; } break;   // C2/C0A7 header
     case 10: cfgCycle(mem, CFG_WORK + 0x05, dirBits, io);                       // Battle Gauge Speed
-             if (a || b) { *cell = 5; mem[0x0417] = 5; mem[CFG_MIRROR + 5] = 0; } break;   // C2/C0B9
+             if (a || b) { *cell = 5; mem[MR_CFG_BAR_CELL] = 5; mem[CFG_MIRROR + 5] = 0; } break;   // C2/C0B9
     case 11: cfgCycle(mem, CFG_WORK + 0x0A, dirBits, io);                       // Battle Mes. Speed
-             if (a || b) { *cell = 5; mem[0x0417] = 5; mem[CFG_MIRROR + 5] = 0; } break;   // C2/C0D1
+             if (a || b) { *cell = 5; mem[MR_CFG_BAR_CELL] = 5; mem[CFG_MIRROR + 5] = 0; } break;   // C2/C0D1
     case 6:                                                                     // Window Color (C2/C12C)
              if (mem[CFG_MIRROR + 6]) { cfgCycle(mem, CFG_WORK + 0x06, dirBits, io);
                                         io->winLoad = 1; }                      // C2/C13D JSR C2/C511, every frame
@@ -396,7 +398,7 @@ static void cfgCellDispatch(uint8_t* mem, int* cell, int* sub, int a, int b, int
                mem[CFG_NAV_RAM + 6 * 6 + 1] = (uint8_t)(mem[CFG_MIRROR + 6] ? 0x37 : 0x3B);
                io->blip = 1;                                                    // C2/C15A
              }
-             mem[0x0D1F] = mem[CFG_MIRROR + 6];          // C2/C160: != 0 -> C2/E9E2 refuses to move next frame
+             mem[MR_NAV_FREEZE] = mem[CFG_MIRROR + 6];          // C2/C160: != 0 -> C2/E9E2 refuses to move next frame
              break;
     case 7:  if (a) { *cell = 12 + (mem[CFG_WORK + 0x04] & 3);                   // C2/C080 -> the 3-option row
                       mem[CFG_MIRROR + 4]++; *sub = 3; } break;
@@ -409,13 +411,13 @@ static void cfgCellDispatch(uint8_t* mem, int* cell, int* sub, int a, int b, int
              } else if (mem[0x007F] == 8 && (dirBits & 1)) {                     // C2/C0EE: Right, twice
                if (mem[CFG_WORK + 0x01]) { *cell = 15; *sub = 2;
                         for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[CFG_BTN_LIVE + i]; }
-               else { *cell = 3; mem[0x0417] = 3; }                              // Standard -> hop to cell 3
+               else { *cell = 3; mem[MR_CFG_BAR_CELL] = 3; }                              // Standard -> hop to cell 3
              }
              CtMenuConfigRebuildLive(mem);                                       // C2/C128, always
              break; }
     default: break;
   }
-  mem[0x007F] = mem[0x0417];                             // C2/BFE4: $7F = $0417 after the handler ran
+  mem[0x007F] = mem[MR_CFG_BAR_CELL];                             // C2/BFE4: $7F = $0417 after the handler ran
   cfgCheckboxes(mem);                                    // C2/BFEC JSR C2/C3E4
   if (a) io->blip = 1;                                   // C2/BFFA: a blip on every A press, whatever it did
 }
@@ -426,17 +428,17 @@ int CtMenuConfigFrame(uint8_t* mem, int* cell, int* sub, CtMenuConfigIO* io) {
   int prevCell = *cell;                                  // C2/E9E5 STA $81: the cell before the mover
   int dirBits  = (io->dir >= 0 && io->dir <= 3) ? (1 << io->dir) : 0;   // the ROM's $5A
   // ---- C2/E9E2: the cursor moves first, unless cell 6's edit mode froze it ($0D1F, C2/EA01)
-  if (io->dir >= 0 && mem[0x0D1F] == 0) *cell = CtMenuConfigNav(mem, *cell, io->dir);
-  mem[0x0D1F] = 0;                                       // C2/EA1A STZ $0D1F
-  mem[0x0D1E] = (uint8_t)(io->dir < 0 ? 0x80 : io->dir);
+  if (io->dir >= 0 && mem[MR_NAV_FREEZE] == 0) *cell = CtMenuConfigNav(mem, *cell, io->dir);
+  mem[MR_NAV_FREEZE] = 0;                                       // C2/EA1A STZ $0D1F
+  mem[MR_NAV_DIR] = (uint8_t)(io->dir < 0 ? 0x80 : io->dir);
   // ---- C2/E98D: the frame a substate changes eats its own button, so entering a sub-mode never re-fires the A
   //      that opened it.
   int a = io->a, b = io->b;
-  if (mem[0x0D17] != (uint8_t)*sub) { a = 0; b = 0; }
-  mem[0x0D17] = (uint8_t)*sub;
+  if (mem[MR_NAV_SUBSTATE_SEEN] != (uint8_t)*sub) { a = 0; b = 0; }
+  mem[MR_NAV_SUBSTATE_SEEN] = (uint8_t)*sub;
 
   if (*sub == 3) {                                       // C2/BF9F: the Battle-Gauge 3-option row
-    if (a || b) { mem[CFG_MIRROR + 4] = 0; *cell = mem[0x0417]; *sub = 1; io->blip = 1; }   // C2/BFC5
+    if (a || b) { mem[CFG_MIRROR + 4] = 0; *cell = mem[MR_CFG_BAR_CELL]; *sub = 1; io->blip = 1; }   // C2/BFC5
     else if (*cell != prevCell) {                        // C2/BFAF: the value is the cursor cell - 12
       mem[CFG_WORK + 0x04] = (uint8_t)(*cell - 12); io->blip = 1;
     }
@@ -445,7 +447,7 @@ int CtMenuConfigFrame(uint8_t* mem, int* cell, int* sub, CtMenuConfigIO* io) {
   if (*sub == 2) {                                       // C2/BF6D: the Control-Pad button editor
     if ((dirBits & 2) || b) {                            // Left or B: commit working -> live and leave
       for (int i = 0; i < 9; i++) mem[CFG_BTN_LIVE + i] = mem[CFG_BTN_WORK + i];
-      io->blip = 1; *cell = mem[0x0417]; *sub = 1;       // $0417 is still 8 -> back to the Control Pad cell
+      io->blip = 1; *cell = mem[MR_CFG_BAR_CELL]; *sub = 1;       // $0417 is still 8 -> back to the Control Pad cell
       CtMenuConfigRebuildLive(mem);
       return 0;
     }
@@ -463,7 +465,7 @@ int CtMenuConfigFrame(uint8_t* mem, int* cell, int* sub, CtMenuConfigIO* io) {
     }
     { int row = *cell - 15;                              // C2/C1C6
       if (row >= 0 && row < 6) {
-        int x = mem[0x0051];                             // C2/C1CC LDX $51 (0 in practice, kept as written)
+        int x = mem[MR_ZERO_WORD];                             // C2/C1CC LDX $51 (0 in practice, kept as written)
         int m;
         while ((m = mnuRom(ROM_CFG_BTNCYCLE + (unsigned)x)) != 0xFF && !(m & mem[CFG_BTN_WORK + row])) x++;
         if (m != 0xFF && io->dir >= 0 && io->dir < 2) {   // C2/C1E1: Up/Down never re-assign
@@ -526,7 +528,7 @@ void CtMenuRenderConfig(const CtMenuHost* h, uint8_t* fb, int cell, int sub, int
   else if (cell >= CT_MENU_CONFIG_CELLS) cell = CT_MENU_CONFIG_CELLS - 1;
   // The bottom bar describes $0417, not the cursor: the sub-modes leave it on the cell you came from (5, 7 or 8)
   // while the cursor sits on 10/11, 12-14 or 15-20 (C2/BFDA / C2/C0B0 / C2/C0AE).
-  int bar = (h->mem && cell > 11) ? (h->mem[0x0417] & 0x0F) : cell;
+  int bar = (h->mem && cell > 11) ? (h->mem[MR_CFG_BAR_CELL] & 0x0F) : cell;
   if (bar >= CT_MENU_CONFIG_COUNT) bar = CT_MENU_CONFIG_COUNT - 1;
   // -- left grid: 10 cells (cursors 0-9). Col A icon x24/box x40, col B icon x72/box x88; rows y{24..152}.
   static const uint8_t* const icon[10] = {

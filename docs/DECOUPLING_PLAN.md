@@ -9,7 +9,11 @@
 > word, record or array) and 4,755 indexes in `src/battle*.c` now read by name (raw offsets 12,851 -> 8,102; 442 are
 > left in the battle). A byte with two meanings, a scratch, a `$7F` byte or one without a derived meaning keeps its
 > number; so do the combatant-indexed views of the enemy-slot arrays (base - 3), which wait for a rewrite of their
-> sites. How a naming step is made and proved:
+> sites. The menus followed (2026-12-17): 125 `MR_*` names in the new `src/menu_ram.h`, 929 indexes in `src/menu*.c`
+> and `src/field_menu*.c` (a byte the battle names too is read by its `BR_*` name; raw offsets 8,102 -> 7,182).
+> The overworld next: 86 `WR_*` names in `src/world_ram.h`, 661 indexes in `src/world*.c` and
+> `src/field_worldloop.c` (raw offsets 7,182 -> 6,524).
+> How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a
 > naming step needs no run of the suite beyond the checks that read the sources as text.

@@ -861,6 +861,18 @@ Robo. Checks `playthrough-branch-fiona-shrine-and-red-gate-*` (mutation: op 38 o
 Fiona's Villa is played to its end. Left of the side quests: the Sun Stone, the Northern Ruins, the Giant's Claw, the
 Geno Dome.
 
+`137i_retinite_ice2` (another way through the same fight, another session's, kept as a second branch of 137h; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
+bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
+records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
+FA / FF (block `+$3E`, the byte C1/E678's defsel 0x3E reads). A water hit sets it to 7F on both halves, `+$3B` to 01 and
+`+$3C` to 32. It was read off the cartridge's blocks before and after Magus's Ice 2 (`$60EB` / `$62EB`), and it holds
+until the halves' own script raises it again (B6: 7F -> 9F -> FF after B5 fell). Won by tools/battle_pilot.py with
+`PILOT_TARGETS=B5,B6 PILOT_TECH=2 PILOT_TECHROW=2:3 PILOT_HEALTECH=0:6 PILOT_HEAL=55 PILOT_ETHER=10`. PILOT_PRIO puts
+Magus on Ice 2 whenever a half's byte reads 9F/BF/DF/FA/FF; otherwise Robo uses Robo Tackle, Magus attacks, and Marle
+casts Cure 2 under 55%. The pilot played it in six 6000-frame stretches, and the whole leg replays in one pass. The
+core falling does not end the fight; the halves do (gold +2000 at f36299, control back f37647). **SAME** on both
+clocks, every change on the same frame, the end picture 0 px.
+
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 
 `python tools/playthrough.py cmp all -j --clock`: every leg from power-on to "The End" and the five branch legs are

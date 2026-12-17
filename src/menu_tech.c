@@ -27,6 +27,8 @@
 #include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 #define ROM_ITEM_STRIDE 11         /* fixed record width (items and techs; menu.c) */
 #define ROM_TECH_NAMES  0x0C15C4u  /* SNES $CC/15C4, the single-tech name table (menu.c) */
@@ -47,12 +49,12 @@ void CtMenuTechBits(const uint8_t* mem, uint8_t* bits37, uint8_t* nextIdx7) {
   if (!mem) return;
   int absent = 0xFE;                                   // FF/F865: bit per charId, set = not in the roster
   for (int slot = 0; slot < 9; slot++) {
-    int cch = mem[0x2980 + slot];
+    int cch = mem[BR_PARTY_CHAR_ID + slot];
     if (!(cch & 0x80)) absent &= ~(0x80 >> (cch & 7));
   }
   for (int g = 36; g >= 0; g--) {
     if (ctTechGroupMask[g] & absent) continue;         // a member is missing -> the ROM skips the copy
-    bits37[g] = mem[0x2837 + g];
+    bits37[g] = mem[BR_TECH_LEARNED_BITS + g];
   }
   // FF/F876-F87A `LDA $7F01E0 / STA $02`, and per character F88C `LSR $02 / BCS ->F899`: the character's bit of the
   // magic gate (bit 0 for charId 0) grants the row past F893's cap. MEASURED on the rule's cartridge, playthrough leg 116
@@ -67,7 +69,7 @@ void CtMenuTechBits(const uint8_t* mem, uint8_t* bits37, uint8_t* nextIdx7) {
       if (nextIdx7) nextIdx7[cch] = (uint8_t)(ctTechBound[cch] + n);   // the tech id that is only previewed
     }
   }
-  for (int k = 0; k < 5; k++) bits37[32 + k] = mem[0x2857 + k];        // C2/B979's MVN (the rock triples)
+  for (int k = 0; k < 5; k++) bits37[32 + k] = mem[BR_TECH_LEARNED_BITS + 32 + k];        // C2/B979's MVN (the rock triples)
 }
 
 // CC/3A09 + id*2: the tech's description, decoded at bake time. Returns the length written; ids 0x76..0x78 are the
@@ -102,7 +104,7 @@ int CtMenuTechList(const CtMenuHost* h, int charId, int tab, int* techId, int* m
   if (tab < 0) tab = 0; else if (tab > 2) tab = 2;
   uint8_t bits[37], nxt[7];
   CtMenuTechBits(h->mem, bits, nxt);
-  int acc = h->mem[0x2600 + (size_t)(charId & 7) * 0x50 + 0x2A];
+  int acc = h->mem[BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50 + 0x2A];
   int first = ctTechTabWin[tab * 2], cnt = ctTechTabWin[tab * 2 + 1];
   int mask = 0x80 >> (charId & 7), n = 0;
   for (int g = first; g < first + cnt && g < 37; g++) {               // C2/BCCD: only the groups this
@@ -154,13 +156,13 @@ void CtMenuRenderTech(const CtMenuHost* h, uint8_t* fb, int charId, int tab, int
   if (np) {
     for (int i = 0; i < np; i++) {
       CtMenuPanel pp; int slot = -1;
-      for (int s2 = 0; s2 < 9; s2++) if (h->mem && (h->mem[0x2980 + s2] & 7) == part[i]   // (a reserve caster's
-                                        && !(h->mem[0x2980 + s2] & 0x80)) { slot = s2; break; }  //  slot too)
+      for (int s2 = 0; s2 < 9; s2++) if (h->mem && (h->mem[BR_PARTY_CHAR_ID + s2] & 7) == part[i]   // (a reserve caster's
+                                        && !(h->mem[BR_PARTY_CHAR_ID + s2] & 0x80)) { slot = s2; break; }  //  slot too)
       if (slot < 0 || !CtMenuPanelData(h->mem, slot, &pp)) continue;
       mCharPanel(h, fb, MP_X, 8 + i * MP_PITCH, &pp, 24, 0);    // every participant draws bright
       mTechMpUsedOne(h, fb, i, mps[row < n ? row : 0] >= 0
                      ? CtMenuTechMp(part[i], tids[row], tab,
-                                    h->mem[0x2600 + (size_t)part[i] * 0x50 + 0x2A]) : -1, pp.mp);
+                                    h->mem[BR_CHAR_SHEET + (size_t)part[i] * 0x50 + 0x2A]) : -1, pp.mp);
       // Panel 0's sprite is block 7, the caster's copy (C2/BA09: $19CE = 381C = feet 0x38, centre 0x1C). A Dual /
       // Triple partner's is its own block: C2/BBA7's loop runs C2/BAFC for participant i -- `STA $1800,Y` (the char),
       // `STZ $1818,Y` (+0x18 = 0: C2/F657 emits its OAM), +0x0F = 1C, +0x0E = C2:BB1A[i] (38 / 68 / 98) -- while the
@@ -200,7 +202,7 @@ void CtMenuRenderTech(const CtMenuHost* h, uint8_t* fb, int charId, int tab, int
     // C2/BDB2 picks the row's attribute from $7E7700 + techId (2BDC0-2BDCF): 0x0C when bit 6 is set (the next-to-learn
     // tech, FF/F8AE: `dim[k]`), 0x00 when bit 7 is clear, else 0x08 (usable outside battle, FF/F830-F84B) unless DP $78
     // has bit 7 (a reserve caster). menu2_tech_screen.md.
-    mDim = dim[k] ? 2 : (h->mem && h->mem[0x0071] < h->mem[0x0073]                     // 2BDCF BIT $78 / BMI
+    mDim = dim[k] ? 2 : (h->mem && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]                     // 2BDCF BIT $78 / BMI
                          && CtMenuTechFieldUsable(h->mem, charId, tids[k])) ? 3 : 0;
     // C2/BDD9-BDE6: Y = $15C4 + techId * 11, `LDA #CC0B / JSR C2/EF65` -- the record's eleven cells as they stand, so a
     // magic tech's leading 2F (the star) is drawn in cell 0 and its name starts a cell to the right; EF is the pad.
@@ -248,7 +250,7 @@ void CtMenuRenderTechTarget(const CtMenuHost* h, uint8_t* fb, int charId, int ta
   int tids[64], mps[64], grp[64], dim[64];
   int n = CtMenuTechList(h, charId, tab, tids, mps, grp, dim, 64);
   int slot = -1;
-  for (int s2 = 0; s2 < 3; s2++) if ((h->mem[0x2980 + s2] & 7) == (charId & 7) && !(h->mem[0x2980 + s2] & 0x80)) slot = s2;
+  for (int s2 = 0; s2 < 3; s2++) if ((h->mem[BR_PARTY_CHAR_ID + s2] & 7) == (charId & 7) && !(h->mem[BR_PARTY_CHAR_ID + s2] & 0x80)) slot = s2;
   CtMenuPanel pp;
   if (slot >= 0 && CtMenuPanelData(h->mem, slot, &pp)) {          // C2/BA2F: the caster, panel 0
     if (casterMp >= 0) pp.mp = casterMp;
@@ -258,7 +260,7 @@ void CtMenuRenderTechTarget(const CtMenuHost* h, uint8_t* fb, int charId, int ta
     if (casterHp >= 0) pp.hp = casterHp;                           // (THE CASTER'S HP AS LAST DRAWN)
     mCharPanel(h, fb, MP_X, 8, &pp, 24, 0);
     mTechMpUsedOne(h, fb, 0, (row >= 0 && row < n)
-                   ? CtMenuTechMp(charId & 7, tids[row], tab, h->mem[0x2600 + (size_t)(charId & 7) * 0x50 + 0x2A]) : -1,
+                   ? CtMenuTechMp(charId & 7, tids[row], tab, h->mem[BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50 + 0x2A]) : -1,
                    pp.mp);
   }
   mSprRowsOn = mTechObjRows(h);                                    // (the screen's TM lines, for every sprite below)
