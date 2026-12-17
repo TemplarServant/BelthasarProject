@@ -2820,13 +2820,16 @@ int CtSceneTextbox(const CtScene* sc, int* tableAddr, int* strIndex) {
 // and ctx, mem) are scrubbed on save and preserved on load, so only the dynamic state is restored. Same scene
 // only (nobj must match). Debug only.
 #define CT_STATE_MAGIC 0x53465443u   /* 'CTFS' LE */
-#define CT_STATE_VERSION 4u          /* v2: version field, scrubbed pointers. v3: the WRAM image follows the
+#define CT_STATE_VERSION 5u          /* v2: version field, scrubbed pointers. v3: the WRAM image follows the
                                         struct. v4: the $0F80 row (op 0x8E's sprite-priority byte) is RAM the
                                         renderer reads; a v3 state still loads, its row rebuilt from the old
-                                        `sprPrio` mirror (0 = auto, 0x80). */
+                                        `sprPrio` mirror (0 = auto, 0x80). v5: a waiting op 04/07 is the ROM's
+                                        -- the IP on the op, the latch $7F0980,X set (vmSchedOp); a v3/v4 state's
+                                        waiter (waitObj / callAddr, the IP past the op) is translated on load. */
 // The size a CTFS file's header must name to load in this build (Belthasar --statesize; tools/fixtures.py reads it to
 // tell a stale fixture from a current one).
 unsigned CtSceneStateSize(void) { return (unsigned)sizeof(CtScene); }
+unsigned CtSceneStateVersion(void) { return CT_STATE_VERSION; }
 int CtSceneSaveState(const CtScene* sc, const char* path, const double player[4]) {
   FILE* f = fopen(path, "wb");
   if (!f) return 0;
@@ -2849,7 +2852,7 @@ int CtSceneLoadState(CtScene* sc, const char* path, double player[4]) {
   uint32_t magic = 0, ver = 0, sz = 0;
   if (fread(&magic, 4, 1, f) != 1 || fread(&ver, 4, 1, f) != 1 || fread(&sz, 4, 1, f) != 1
       || magic != CT_STATE_MAGIC) { fclose(f); return 0; }
-  if (ver != CT_STATE_VERSION && ver != 3u) {   // a pre-versioning (v1) state reads its sz field here -> distinct message
+  if (ver != CT_STATE_VERSION && ver != 3u && ver != 4u) {   // a pre-versioning (v1) state reads its sz field here
     fprintf(stderr, "[state] version mismatch: state v%u, engine v%u\n", ver, CT_STATE_VERSION);
     fclose(f); return 0;
   }
@@ -2883,6 +2886,21 @@ int CtSceneLoadState(CtScene* sc, const char* path, double player[4]) {
     }
     fprintf(stderr, "[state] v3 state: $0F80 sprite-priority row rebuilt from the engine mirror (%d objects)\n", sc->nobj);
   }
+  if (sc->mem && ver < 5u) {                         // v3/v4: the old waiter -> the ROM's (C0/6109-61E8)
+    // The old runner held a 04/07's wait in waitObj (>= 0 exactly while the ROM's latch $7F0980,X is set: a pre-empted
+    // waiter kept it through the RETURN that brings it back to the op) and parked the IP just past the op, with the op
+    // in callAddr. vmSchedOp keeps the IP on the op and polls through the latch, which the old runner never wrote.
+    int n = 0;
+    for (int i = 0; i < sc->nobj && i < 64; i++) {
+      CtSS* s = &sc->st[i];
+      int waiting = s->waitObj >= 0;
+      if (waiting && s->callAddr >= 0 && s->addr == s->callAddr + 3) s->addr = s->callAddr;
+      sc->mem->s[FV_CALL_LATCH + (uint32_t)i * 2] = (uint8_t)(waiting ? 1 : 0);
+      if (waiting) n++;
+      s->waitObj = -1; s->waitPrio = 0; s->callAddr = -1;
+    }
+    fprintf(stderr, "[state] v%u state: %d waiting call(s) moved onto their op, the $7F0980 latch set\n", ver, n);
+  }
   free(tmp); free(img);
   return 2;
 }
@@ -2895,7 +2913,7 @@ int CtSceneStateLoc(const char* path, uint8_t* flags) {
   uint32_t magic = 0, ver = 0, sz = 0; uint8_t loc[2];
   long img = 0;
   int ok = fread(&magic, 4, 1, f) == 1 && fread(&ver, 4, 1, f) == 1 && fread(&sz, 4, 1, f) == 1
-        && magic == CT_STATE_MAGIC && (ver == CT_STATE_VERSION || ver == 3u) && sz == (uint32_t)sizeof(CtScene);
+        && magic == CT_STATE_MAGIC && (ver == CT_STATE_VERSION || ver == 3u || ver == 4u) && sz == (uint32_t)sizeof(CtScene);
   if (ok) img = (long)(12 + sz + 4 * sizeof(double));                    // header, CtScene, player[4] -> the image
   ok = ok && fseek(f, img + 0x0100, SEEK_SET) == 0 && fread(loc, 1, 2, f) == 2;
   if (ok && flags) ok = fseek(f, img + (long)offsetof(Mem, g), SEEK_SET) == 0 && fread(flags, 1, 0x200, f) == 0x200;

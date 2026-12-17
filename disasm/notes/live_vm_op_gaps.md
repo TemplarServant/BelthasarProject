@@ -279,6 +279,17 @@ saved IPs $7F0580 (a $80-byte row per level), the busy byte $1C01,X and the call
 * The body writes the whole staging the old copy skipped ($D9 / $DB / $DD / $DF; reqScratch wrote only $E1 / $E3):
   `vmdiff-wmask-party3` now meets obj32's pre-existing divergence at f122 ($01DF) as well as f125 ($01E1).
 
+
+**Saved states (CTFS v5, 2026-12-17).** The old runner kept a waiting 04/07 in `CtSS.waitObj` (>= 0 exactly while the
+ROM's latch `$7F0980,X` would be set, a pre-empted waiter included) and parked the IP just past the op (`callAddr + 3`);
+it never wrote the latch. A snapshot of that runner, loaded into this one, left the waiter past its op with the latch
+clear: it went on as if the call had returned. Measured on `field-defeat-holds-the-room-and-the-fight-sprites-vs-rule-cartridge`
+with `yakra_defeat_039.state` made by main's port (0a4f42cc): the field held 40 frames at f221 and the defeat never
+reached C0/02A0 -- the check failed; the same state through the translation passes, and so does one this build made.
+`CT_STATE_VERSION` is 5: `CtSceneLoadState` moves a v3/v4 waiter onto its op (`addr = callAddr`) and sets the latch
+(`FV_CALL_LATCH`, 1 where `waitObj >= 0`, else 0), and `tools/fixtures.py` remakes a `ctfs` fixture whose header names
+another version, as it does one of another size (`Belthasar --statesize` prints both).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
