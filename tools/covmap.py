@@ -271,8 +271,12 @@ def do_build(args):
     os.makedirs(runs_dir, exist_ok=True)
 
     old = load_map()
-    if old and args.only and old.get("commit") == commit and old.get("dirty") == dirty:
-        m = old                                            # --only merges into a map of the same tree
+    if old and (args.only or args.resume) and old.get("commit") == commit and old.get("dirty") == dirty:
+        m = old                                            # --only / --resume add to a map of the same tree
+        if args.resume:                                    # a run cut short (a restart): the checks not mapped yet
+            done = set(m["checks"])
+            checks = [c for c in checks if c["name"] not in done]
+            print("covmap: resuming, %d check(s) already mapped, %d to go" % (len(done), len(checks)), flush=True)
     else:
         m = {"format": FORMAT, "commit": commit, "dirty": dirty, "checks": {}}
     m["partial"] = partial or bool(m.get("partial"))
@@ -355,6 +359,8 @@ def main():
     b.add_argument("--quick", action="store_true", help="the quick tier only (a partial map)")
     b.add_argument("--only", nargs="+", metavar="NAME", help="these checks (merged into a map of the same tree)")
     b.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) - 2))
+    b.add_argument("--resume", action="store_true",
+                   help="keep a map of this same tree and run only the checks it lacks (a run cut short)")
     b.add_argument("--no-build", action="store_true", help="reuse the lab's coverage build as it is")
     b.add_argument("--timeout-scale", type=float, default=TIMEOUT_SCALE,
                    help="each check's timeout times this under coverage (default 3)")
