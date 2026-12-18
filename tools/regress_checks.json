@@ -3004,8 +3004,8 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "    BT_PCPUB(h, seat) = s[BR_BOOT_POSE + seat];                              // C1/34BA-34C0 -> C1/1C66 STA $9907,X",
-          "replace": "    BT_PCPUB(h, seat) = -1;   /* MUT: no boot publish */",
+          "find": "    if (s[BR_PRESENT + c]) CtBattleCellGather(s, c, s[BR_BOOT_POSE + c], 0);",
+          "replace": "    if (s[BR_PRESENT + c] && c >= 3) CtBattleCellGather(s, c, s[BR_BOOT_POSE + c], 0);   /* MUT: no boot publish for the seats */",
           "why": "without C1/34A7's first publish the seats draw the settled stance fixture (C6/DA) at f8 instead of the field poses 03/02 the ROM's OAM shows until the first step"
         },
         {
@@ -20149,8 +20149,8 @@
         },
         {
           "file": "src/battle.c",
-          "find": "    if (pv >= 0) { h->pcLadderPose[seat] = pv; BT_PCPUB(h, seat) = pv; }",
-          "replace": "    if (0 && pv >= 0) { h->pcLadderPose[seat] = pv; BT_PCPUB(h, seat) = pv; }   /* MUT: the ladder never publishes */",
+          "find": "    if (pv >= 0) { h->pcLadderPose[seat] = pv; CtBattleCellGather(s, seat, pv, 1); }",
+          "replace": "    if (0 && pv >= 0) { h->pcLadderPose[seat] = pv; CtBattleCellGather(s, seat, pv, 1); }   /* MUT: the ladder never publishes */",
           "why": "the celebration disappears entirely -- the pre-fix behaviour for every non-Crono/Marle seat"
         }
       ]
@@ -42244,8 +42244,8 @@
       "mutations": [
         {
           "file": "src/battle_script.c",
-          "find": "      BT_IDLEPUB(h, cmb - 3) = pose; BT_IDLEDEFER(h, cmb - 3) = 0;",
-          "replace": "      /* MUT: the enemy publish is not the $9907 byte */",
+          "find": "    CtBattleCellGather(h->mem, cmb, pose, 1);",
+          "replace": "    if (cmb < 3) CtBattleCellGather(h->mem, cmb, pose, 1);   /* MUT: the enemy publish is not the $9907 byte */",
           "why": "C1/4307 JSR C1/1C4A writes the pose engine's publish into $9907,X for an enemy as for a PC; kept apart, the Hench fall back to their boot pose (the front view) the frame the Frog Squash's script ends."
         }
       ]
@@ -42409,8 +42409,8 @@
       "mutations": [
         {
           "file": "src/battle_script.c",
-          "find": "      BT_IDLEPUB(h, cmb - 3) = pose; BT_IDLEDEFER(h, cmb - 3) = 0;",
-          "replace": "      /* MUT: the enemy publish is not the $9907 byte */",
+          "find": "    CtBattleCellGather(h->mem, cmb, pose, 1);",
+          "replace": "    if (cmb < 3) CtBattleCellGather(h->mem, cmb, pose, 1);   /* MUT: the enemy publish is not the $9907 byte */",
           "why": "C1/4307 JSR C1/1C4A writes the pose engine's publish into $9907,X for an enemy as for a PC; kept apart, the Hench fall back to their boot pose (the front view) the frame the Frog Squash's script ends."
         },
         {
@@ -65536,6 +65536,46 @@
         }
       ],
       "notes": "STEP 0 of disasm/notes/battle_oam_build.md (sec. 5): src/battle_oam.c CtBattleOamBuild is the ROM's fight OAM builder -- the park CE/F066 and the compose CF/E83A with its callees (the list and its sort, the template groups CF/EB94, the cells CF/EAC5, the number rows CF/EE9F, the status icon CF/EE2C, the effect objects CF/EEEB via CF/EDB8 / CF/EDF7, the ground shadow CF/EA8A, the afterimage CF/E92C) -- check-only: it writes nothing the game reads. ct.exe --battleoamrom steps the recipe state (tools/fixtures/attract.json, the rule's attract at f7700: the Ice Sword fight at loc 087) under the rule, snapshots the WRAM and the mirror at each CF/E83A entry, runs the builder on them with no host (the ROM's own bytes for the state the port keeps in host structs) and compares its $0710-$091F with the ROM's at CF/E77B ($0900 aside: CF/EE9F writes it whole). Grades the builder's derivation, not the port's battle state (tools/battle_oam_cmp.py grades that; its divergences are the work list in the dossier). The second line pins what the run exercised, so a run that stops laying a kind of piece fails. Status icons (CF/EE2C) are not exercised by any recipe fight measured (open). RE-PIN only with a builder change that keeps 0 differ."
+    },
+    {
+      "name": "battle-oam-cell-offsets-follow-the-action-poses-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_oam_cmp.py",
+        "gato-attack"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_oam_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "battle-oam: gato-attack: lag 0, 1021 frames, 998 identical, 23 differ (284 entries; Y 207 X 70 name 86 attr 128 size 80); first f279 (battle f59) entry 4 Y cartridge=E0 port=60"
+      ],
+      "pin": [
+        "^battle-oam: gato-attack: "
+      ],
+      "mutations": [
+        {
+          "file": "src/battle_script.c",
+          "find": "    CtBattleCellGather(h->mem, cmb, pose, 1);",
+          "replace": "    if (cmb < 3) BT_PCPUB(h, cmb) = pose; else BT_IDLEPUB(h, cmb - 3) = pose;   /* MUT: the pose byte without the gather */",
+          "why": "C1/4307 JSR C1/1C4A: an action's pose publishes `$9907,X` AND writes the cell offsets `$9F47` (C1/1F6E); without the gather GATO's attack and Crono's strike keep the idle offsets (the old 310 identical)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  memcpy(gOamCmpMem + BR_CELL_OFFSET, gOamPreCellOfs, sizeof gOamPreCellOfs);",
+          "replace": "  /* MUT: the compose's copy takes the step's offsets */",
+          "why": "the script's gathers are the main loop's: the frame's compose lays the offsets the frame before left, with the published poses it keeps from ahead of the step"
+        }
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "2026-12-18: 998 of 1021 frames identical (before the gathers outside the walks: 310). What still differs: the boot's first upload (item 1), the palette phase of a flash (item 7), the number row's frames (item 5), effect objects (item 4).",
+      "notes": "disasm/notes/battle_oam_build.md sec. 5 item 3. On the rule's cartridge every write of the cell offsets `$9F47..$9FF6` in a fight is C1:1F6E, the gather C1/1C4A's position pass (--monitor 7E9F47:176 --diff --writer, the gato-attack drive), reached from seven callers and the boot's C1/34A7 -> C1/1C55. The port ran it from the two walks only; it now runs it from the pose machine C1/4307, the ladder C1/3702, the fallen poses C1/416A..41AC and the boot (src/battle_walk.c CtBattleCellGather). The port's ROM-built OAM (CT_BATTLE_OAMBUILD) is graded against the PPU OAM the cartridge ships, entries 4-127, every frame of GATO's arena with Crono attacking. The picture did not move (tools/port_ab.py over the attract: 0 of 5746 pictures differ): the painter draws from the published pose."
     }
   ],
   "excluded": [

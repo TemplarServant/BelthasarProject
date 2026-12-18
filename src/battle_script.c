@@ -511,11 +511,9 @@ static void battleAscPoseTick(CtBattleHost* h) {
     // C1/4307 JSR C1/1C4A with $9679 = cmb (C1/42A8): unless the published type $967C,X is 3, C1/1C5A STZ $9922,X and
     // C1/1C66 STA $9907,X -- the one displayed byte the idle walks publish into too, for an enemy as for a PC. So the
     // last pose an action published stays on screen after its script ends, until an idle walk replaces it.
-    if (cmb < 3) { BT_PCPUB(h, cmb) = pose; BT_PCDEFER(h, cmb) = 0; }                 //   the idle walk reads it back
-    else if (s[BR_CELL_LAYOUT + cmb] != 3) {
-      if (BT_IDLEPUB(h, cmb - 3) != pose) gGatherGen[cmb]++;                     //   (C1/1C60: a new pose is gathered)
-      BT_IDLEPUB(h, cmb - 3) = pose; BT_IDLEDEFER(h, cmb - 3) = 0;
-    }
+    // The gather is the whole of it: the cells into the mirror and the cell offsets `$9F47` (C1/1F5F-1F73) as well -- the
+    // action's poses move the cells the compose lays (battle_oam_build.md sec. 5, item 3).
+    CtBattleCellGather(h->mem, cmb, pose, 1);
     h->ascPmBlock = 2;                                                          // C1/430C `LDA #02 / STA $A012`
     if (getenv("CT_BATTLE_ASCTRACE"))
       fprintf(stderr, "ascpose f%d cmb%d anim=%02X cur=%d pose=%02X dwell=%d\n",

@@ -215,40 +215,67 @@ derivation bug remains open in the states measured.
 
 **Port mode: no fight matches completely.** Lag 0 on every GATO case (the port's field frame = the cartridge's):
 
-| case | frames | identical | differ |
-|---|---|---|---|
-| gato-idle | 821 | 511 | 310 |
-| gato-attack | 1021 | 310 | 711 |
-| crono-tech-0 | 1221 | 454 | 767 |
-| marle-heal | 1221 | 581 | 640 |
-| tonic | 1121 | 557 | 564 |
-| attack-with-marle | 1421 | 176 | 1245 |
-| attract fight 0 (0AD, lag 1736) | 374 | 0 | 374 |
-| attract fight 1 (07D, lag 4424) | 628 | 0 | 628 |
-| attract fight 2 (087, lag 7201) | 532 | 0 | 532 |
+| case | frames | identical | differ | identical after item 3 (2026-12-18) |
+|---|---|---|---|---|
+| gato-idle | 821 | 511 | 310 | 791 |
+| gato-attack | 1021 | 310 | 711 | 998 |
+| crono-tech-0 | 1221 | 454 | 767 | 1140 |
+| marle-heal | 1221 | 581 | 640 | 1143 |
+| tonic | 1121 | 557 | 564 | 1035 |
+| attack-with-marle | 1421 | 176 | 1245 | 1330 |
+| attract fight 0 (0AD, lag 1736) | 374 | 0 | 374 | 366 (lag 1739, exact-match vote) |
+| attract fight 1 (07D, lag 4424) | 628 | 0 | 628 | 618 (exact-match vote) |
+| attract fight 2 (087, lag 7201) | 532 | 0 | 532 | 368 (exact-match vote) |
 
 (The attract's lags are a nearest-frame vote: no built frame equals a shipped one.) Every first divergence is the
 port's STATE, not the builder (the builder is exact on the cartridge's state, above). The work list:
 
 1. **Boot: one frame early.** The port's first upload is f279 (battle f59) where the cartridge still ships the field's
    OAM (entry 4 Y E0 vs 90 on every case); the cartridge's first CF/E300 DMA of the mirror is a frame later.
-2. **Entrance: the PCs' feet and cell offsets.** b60-b145: the port lays Crono's cells at his final foot (86,90)
-   where the cartridge walks him in from (7E,60..); f362-365 only Crono. The run-in's foot path is not in the port's
-   WRAM image at the compose.
-3. **Cell offsets `$9F47` (C1/1C4A's gather) are not the pose's.** Enemy action poses (GATO's attack, f456-612) keep
-   the idle offsets in the port's `$9F47` (the port poses from `h->ascPmPose`, it does not gather into WRAM); PC
-   offsets after an action differ for the rest of the fight (Crono 7D vs 7E on 3 of 4 cells after his attack). In the
-   attract fights `$9F47` is not populated at all: every cell of a combatant sits on one point (Crono X120 Y177 x4 vs
-   the cartridge's 112 / 129, 145, 177, 161), and X differs by 8 besides -- both the port's state.
+2. **Entrance: the PCs' feet and cell offsets -- RESOLVED 2026-12-18 with item 3.** b60-b145: the port laid Crono's
+   cells away from the cartridge's (read then as the run-in's foot path). It was the cell offsets: the entrance poses
+   are the boot's C1/34A7 and the ladder's C1/3702 publishes, whose gathers the port did not run. With item 3's fix
+   every frame from b60 to the first action (b261-b265) is identical on all six GATO cases (`-v`).
+3. **Cell offsets `$9F47` (C1/1C4A's gather) are not the pose's -- RESOLVED 2026-12-18.** Derived on the rule's
+   cartridge (`ct.exe --monitor 7E9F47:176 --diff --writer`, the gato-attack drive): every write of `$9F47..$9FF6`
+   in the fight is `C1:1F6E` (the gather's position pass C1/1F5F-1F73), but for the boot wipe `CF:FB9A`. The gather
+   has seven callers and one more entry: the PC walk C1/2F10 and the enemy walk C1/345D (the port had these two), the
+   pose machine C1/4307 (every action pose, PC and enemy), the entrance / victory / defeat ladder C1/3702, the doomed
+   seats' fallen poses C1/416A / 418B / 41AC (`$967B = D1:5F42[char * 4 + facing]`), and the boot's first publish
+   C1/34A7-34CB, which runs X = 0..10 over the present combatants (`$96F5,X`) with `$967B = $A4DC,X` and enters at
+   **C1/1C55**, past the type-3 test (`$9907,X` is FF there, CC/E366, so every combatant gathers). The port published
+   the pose byte `$9907,X` at the five other sites by hand and never ran the gather, so `$9F47` kept the walks'
+   idle offsets (GATO's attack, PC offsets after an action) or stayed zero (the attract fights, whose combatants are
+   posed by the boot, the ladder and the scripts before any walk publishes -- the "X off by 8" was the same zero
+   offset). Fixed by calling the ported gather at every site: src/battle_walk.c `CtBattleCellGather(s, cmb, pose,
+   typeGate)` (typeGate 0 = the C1/1C55 entry), called from battle_script.c (C1/4307), battle.c `CtBattlePcLadderTick`
+   (C1/3702), `CtBattlePcLadderFallen` (C1/416A..41AC) and `battleBootFirstPublish` (C1/34A7; the boot's `$9907` of
+   the enemies is now FF from battleMoveInit, CC/E366, as the PCs' was). The compose's copy keeps `$9F47` from ahead
+   of the action's step with `$9907` (battleOamPosesBefore / battleOamPosesKeep), since the two are written together.
+   Measured (tools/battle_oam_cmp.py, identical frames before -> after): gato-idle 511 -> 791 / 821, gato-attack
+   310 -> 998 / 1021, crono-tech-0 454 -> 1140 / 1221, marle-heal 581 -> 1143 / 1221, tonic 557 -> 1035 / 1121,
+   attack-with-marle 176 -> 1330 / 1421; the attract's fights now lay by an exact-match vote: 0AD 0 -> 366 / 374
+   (lag 1739), 07D 0 -> 618 / 628, 087 0 -> 368 / 532. The port's picture is unchanged (tools/port_ab.py over the
+   attract, 11400 frames: 5746 pictures, 0 differ): the painter derives its cells from the published pose, not from
+   `$9F47`. What the cases still differ in is items 1, 4 and 5 and two new ones below (no cell offset is among them). Pinned:
+   regress check `battle-oam-cell-offsets-follow-the-action-poses-vs-rule-cartridge` (gato-attack, full, 2 mutations
+   killed).
 4. **Effect object frames out of phase.** GATO's second attack f1034-1099: the names (E6/E8/EA) are out of phase
    with the cartridge's: the effect objects' frame state (`$A2C0`) differs; which writer is not located yet.
 5. **Number row's last frame.** The cartridge ships the row one frame after the port's popup ends (marle-heal f582,
    f980). Otherwise the rows matched (the `h->popups` stand-in for `$922D` holds).
 6. Ground shadows: no mismatch seen.
+7. **Palette phase of a flash** (seen after item 3): attribute palette 4 vs 5 (`38` / `3A`, `32` / `38`) on a
+   combatant's cells for one to a few frames in alternation, e.g. gato-attack f481/f484 and f807-f897 (Crono's cells
+   every 6-8 frames), crono-tech-0 f749-f843 (GATO's). The cells are in place; the flash's palette select is a frame
+   off. Writer not located yet.
+8. **Render-list order for a few frames** (attract 0AD f1913-f1918, f2044-f2049): the same entries in another order
+   (a PC's cells before / after an effect group): the sort keys (`$1D23` or the FE front entry) differ for those
+   frames. Not located yet.
 
 Open, beside the status icon: CF/E8DF and CF/E8E8 read `$C5` and `$C7` as 16-bit words; the builder keeps them as
 bytes, i.e. takes `$C6` / `$C8` as 0 (no writer of theirs was derived; ROM mode agrees at every compose measured).
-Step 1's cut must not start before items 2-4 are the ROM's state in the port's WRAM, since the builder would lay the
+Step 1's cut must not start before item 4 is the ROM's state in the port's WRAM, since the builder would lay the
 same wrong positions the painter does not.
 
 Commands: `python3 tools/build.py`; `CT_ORACLE_LOGICAL=1 build/ct.exe --battleoamrom --from
