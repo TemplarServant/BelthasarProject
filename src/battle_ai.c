@@ -1380,7 +1380,7 @@ int battleAreaC586(CtBattleHost* h, int area, int v3A, int pcAtk, int pcTgt) {
     int x = k * 0x0B, y = 0;                                            // C5FE-C60B $2C = $12 * 11 (C1/C90B)
     do {                                                                // C610-C638
       int v = s[BR_TARGET_CANDIDATES + x];
-      if (!(v >= 3 && v != 0xFF && (s[0xAF12 + v] & 0x80))) {
+      if (!(v >= 3 && v != 0xFF && (s[BR_HIDDEN_FLAGS_BY_COMBATANT + v] & 0x80))) {
         s[BR_RESOLVED_TARGETS + x] = (uint8_t)v; s[BR_TARGET_LIST + x] = (uint8_t)v;
         if (v != 0xFF) y++;
       }
@@ -1704,11 +1704,11 @@ static void aiTurnOp(BtAi* c, int op) {
         if (s[BR_TARGET_LIST] == s[BR_ROSTER_ID + x]) continue;                 // 9BC2 CMP $AEFF,X / BEQ: already standing
         aiWs(s, 0x0E, x);                                         // 9BC7 STX $0E
         if (s[BR_SEAT_FORWARD + x] != s[0x0E] && s[BR_SEAT_FORWARD + x] != s[BR_CURRENT_ACTOR]) continue;   // 9BC9-9BD3: never swapped, or with the actor
-        if (s[0xAF12 + x] & 0x80) { seat = x; break; }            // 9BD5 LDA $AF12,X / BMI
+        if (s[BR_HIDDEN_FLAGS_BY_COMBATANT + x] & 0x80) { seat = x; break; }            // 9BD5 LDA $AF12,X / BMI
       }
       if (seat < 0) s[BR_AI_COMMIT_STATE] = 2;                                // 9C5E: none -> no action, no step
       else {
-        s[0xAF12 + seat] &= 0x7F;                                 // 9BE3-9BE8: it appears
+        s[BR_HIDDEN_FLAGS_BY_COMBATANT + seat] &= 0x7F;                                 // 9BE3-9BE8: it appears
         s[BR_ROSTER_ID + seat] = s[BR_TARGET_LIST];                             // 9BEB-9BEE
         s[BR_TARGET_LIST] = (uint8_t)seat; s[BR_TARGET_COUNT] = 1;                 // 9BF1-9BF7
         battleTargetMask(s);                                      // 9BFA JSR C1/AD09
@@ -1716,7 +1716,7 @@ static void aiTurnOp(BtAi* c, int op) {
         s[BR_ROSTER_ID + a] = 0xFF;                                     // 9BFD-9C03: the actor leaves
         int t = s[BR_SEAT_FORWARD + seat]; s[0x0E] = (uint8_t)t;           // 9C06-9C17: the forwarding table swaps the two
         s[BR_SEAT_FORWARD + seat] = s[BR_SEAT_FORWARD + a]; s[BR_SEAT_FORWARD + a] = (uint8_t)t;
-        s[0xAF12 + a] |= 0x80;                                    // 9C1A-9C1F: and hides
+        s[BR_HIDDEN_FLAGS_BY_COMBATANT + a] |= 0x80;                                    // 9C1A-9C1F: and hides
         if (s[0x12]) {                                            // 9C22: +3 != 0 -> the arrival's block from its record
           aiWs(s, 0x02, (seat - 3) & 0xFF);                       // 9C26-9C2E TDC / LDA $AECC / SEC / SBC #03 / TAX / STX $02
           aiFDB438(s, rom, (seat - 3) & 0xFF);

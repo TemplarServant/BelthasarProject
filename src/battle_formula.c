@@ -331,7 +331,7 @@ static unsigned battleFormulaE42F(CtBattleHost* h, int atk, int* bonus) {
   int off = (f & 0x80) ? 0x3F : (f & 0x40) ? 0x40 : (f & 0x20) ? 0x41 : 0x42;
   unsigned w = s[ab + off] | (s[ab + off + 1] << 8);
   unsigned x = (w + (s[0xB1F8] | (s[0xB1F9] << 8))) & 0xFFFF;
-  unsigned r30 = s[0x5E70 + x];
+  unsigned r30 = s[BR_COMBATANT_BLOCK + 67 + x];
   unsigned base = (((unsigned)s[BR_ATTACK_HEADER + 9] * r30) & 0xFFFF) / 18u;
   *bonus = battleRng(s, rom, (s[ab + 0x36] * 77) >> 8);
   return base;
@@ -1908,7 +1908,7 @@ int battleDissolvePackets(const CtBattleHost* h, int slot) {
   int type = h->mem[BR_CELL_LAYOUT + 3 + slot] & 0xFF;
   if (!rom || rl <= 0x0EF166L) return 1;
   int size = CtRomByte(rom, 0x400000L, (long)(0x0EF156 + (type & 7) * 2)) | (CtRomByte(rom, 0x400000L, (long)(0x0EF157 + (type & 7) * 2)) << 8);   // CD/00D4-00DF (8-bit A, ASL)
-  int chunk = h->mem[0xCE0F] ? 0x1000 : 0x400;                    // CD/3EF8 `LDA $CE0F / BEQ`
+  int chunk = h->mem[BR_VRAM_POST_WIDE] ? 0x1000 : 0x400;                    // CD/3EF8 `LDA $CE0F / BEQ`
   int n = (size + chunk - 1) / chunk;
   return n > 0 ? n : 1;
 }
@@ -1931,7 +1931,7 @@ static int battleDeathFxFrame(CtBattleHost* h) {
   if (h->deathFxT == 0) {
     if (s[BR_FX_PROGRAM_RUNNING]) return 1;                                      // CD/0DFA-0E02
     int gfx = battleFxHasGraphics(battleFxLoadRemap(s, fx));      // CD/0EF8 JSR CD/0E9D
-    h->deathFxW = !gfx ? 0 : (s[0x2A21] & 0x01) ? 31 : ((s[BR_FIELD_TM] | s[BR_FIELD_TM + 1]) & 0x04) ? 15 : 0;   // CD/0EFD-0F25
+    h->deathFxW = !gfx ? 0 : (s[BR_BATTLE_FLAGS_3] & 0x01) ? 31 : ((s[BR_FIELD_TM] | s[BR_FIELD_TM + 1]) & 0x04) ? 15 : 0;   // CD/0EFD-0F25
     h->deathFxT = 1;
     if (getenv("CT_BATTLE_TRACE"))
       fprintf(stderr, "battle-death-fx f%d slot=%d CD/0E05 fx=%02X w=%d\n", h->frames, h->deathFxSlot, fx, h->deathFxW);
@@ -2014,14 +2014,14 @@ void battleEarlyDeathB762(CtBattleHost* h) {
     int slot = v - 3;
     if (s[BR_DEATH_LATCHED + v]) continue;                                         // B78B
     if (s[BR_ROSTER_ID + v] != 0xFF || !h->dissolveActive[slot]) continue;     // B790 (fallen, with a routine to run)
-    if (s[0xAF12 + v] & 0x80) continue;                                  // B797-B79C
+    if (s[BR_HIDDEN_FLAGS_BY_COMBATANT + v] & 0x80) continue;                                  // B797-B79C
     if (rom) {                                                           // B79E-B7AD: block 2's first condition
       int fid = s[BR_STAGED_ID + v];
       long p = aiFlat(CtRomByte(rom, 0x400000L, (long)(ROM_AI_PTR_TABLE + fid * 2)) | (CtRomByte(rom, 0x400000L, (long)(ROM_AI_PTR_TABLE + fid * 2 + 1)) << 8));
       for (int g = 0; g < 0x2000 && p < romLen && CtRomByte(rom, 0x400000L, (long)(p)) != 0xFF; p++, g++) {}
       if (p + 1 < romLen && CtRomByte(rom, 0x400000L, (long)(p + 1)) == 0x20) continue;
     }
-    s[BR_DYING_MARK + v] = 1; s[BR_DEATH_LATCHED + v] = 1; s[BR_DEATH_SCAN_REQ] = 1; s[0xAE62 + v] = 0;   // B7AF-B7BC
+    s[BR_DYING_MARK + v] = 1; s[BR_DEATH_LATCHED + v] = 1; s[BR_DEATH_SCAN_REQ] = 1; s[BR_DYING_MARK_HELD_BY_COMBATANT + v] = 0;   // B7AF-B7BC
     gEarlyDeath[slot] = 1; any = 1;
   }
   if (!any || (s[BR_BATTLE_FLAGS] & 0x20)) { for (int k = 0; k < 8; k++) gEarlyDeath[k] = 0; return; }   // B7C9-B7D3

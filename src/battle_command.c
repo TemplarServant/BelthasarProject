@@ -913,7 +913,7 @@ static void battleItemSubmenu(CtBattleHost* h, int cur, int aE, int bE, int upE,
 // CD/0295 waits run inside the handler), so on the frame C1/4058 starts, not at the decode (C1/99BE / C1/9A3D write
 // $AEE4 only). disasm/notes/battle_ai_interp.md sec. 21.
 void battleAiActionHeader(uint8_t* s) {
-  s[0xAE90] = 0; s[BR_ACTION_ACTOR] = s[BR_CURRENT_ACTOR]; s[BR_ACTION_KIND] = s[BR_ENEMY_TURN_OP]; s[BR_ACTION_ID] = s[BR_ENEMY_TURN_P1];   // C1/ACF2-AD05
+  s[BR_ACTION_HDR_BYTE0] = 0; s[BR_ACTION_ACTOR] = s[BR_CURRENT_ACTOR]; s[BR_ACTION_KIND] = s[BR_ENEMY_TURN_OP]; s[BR_ACTION_ID] = s[BR_ENEMY_TURN_P1];   // C1/ACF2-AD05
 }
 uint16_t battlePadWord(CtBattleHost* h, int script, int absMode) {
   uint16_t hw = h->joyAutoRead;
@@ -1029,7 +1029,7 @@ static void battleMenuInput(CtBattleHost* h, int cur, BattleMenuKey k, const cha
         battleTrace(h, "target-select");
       } else battleOpenAction(h, cur, 0);                        //   (no enemy at all: never in a measured fight)
     } else if (k.a && s[BR_CMD_CURSOR + cur] == 1) {                    // C1/12BC: the Tech list, behind $A0A7 bit 0
-      if (!(s[0xA0A7] & 1)) {
+      if (!(s[BR_CMD_VETO_FLAGS] & 1)) {
         bsTechBuild(s);                                          //   C1/12D1 JSR C1/0A88: $99E3 (the next head posts the list)
         // C1/12C3-12E7 and no more: `$9EE7` = FF, `STZ $A09A / STZ $A099`, C1/0A88, C1/0AD3, `$9615` = `$95DB` = 1,
         // `STZ $A869 / INC $A86A`. The grey pass C1/0EE1 and the resolver C1/0D4D are the NEXT pass head's (C1/0C40 /
@@ -1038,7 +1038,7 @@ static void battleMenuInput(CtBattleHost* h, int cur, BattleMenuKey k, const cha
         battleTechTrace(h, "tech-open", cur);
       }
     } else if (k.a && s[BR_CMD_CURSOR + cur] == 2) {                    // C1/12ED: the Item list
-      if (!s[0xA0A7]) {                                          //   `LDA $A0A7 / BNE` (the whole byte, not bit 0)
+      if (!s[BR_CMD_VETO_FLAGS]) {                                          //   `LDA $A0A7 / BNE` (the whole byte, not bit 0)
         s[0xA09A] = 0;                                           //   C1/12F2
         h->itemOpen = 1; s[BR_MENU_SUBMODE] = 2;                          // the list opens at `$95E6` (C1/12FA,
         s[BR_CMD_KIND_CHOSEN] = 2;                                           //   C1/095D): $95E5/$95E6 are not cleared here
