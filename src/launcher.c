@@ -25,7 +25,7 @@
 #define CT_EXE ""
 #endif
 
-static const char* const ROM_NAME = "Chrono_Trigger_USA_SNES.sfc";
+static const char* const ROM_NAME = CT_ROM_FILE;
 
 static int readable(const char* dir, const char* name) {
   char p[1200];

@@ -73,10 +73,10 @@ static const uint8_t* romTry(const char* path, long* len) {
 
 const uint8_t* CtRomImage(long* len) {
   if (!s_rom) {
-    const char* tries[] = { getenv("CT_ROM"), s_romHint, "Chrono_Trigger_USA_SNES.sfc" };
+    const char* tries[] = { getenv("CT_ROM"), s_romHint, CT_ROM_FILE };
     for (int i = 0; i < 3 && !s_rom; i++) s_rom = romTry(tries[i], &s_romLen);
     if (!s_rom) {
-      fprintf(stderr, "[rom] no ROM: put your dump of Chrono Trigger (USA) at Chrono_Trigger_USA_SNES.sfc or name it "
+      fprintf(stderr, "[rom] no ROM: put your dump of Chrono Trigger (USA) at " CT_ROM_FILE " or name it "
                       "with CT_ROM=<path> (docs/ROM.md).\n");
       exit(1);
     }

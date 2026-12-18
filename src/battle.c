@@ -56,7 +56,7 @@ const uint8_t* CtBattleDumpRom(long* lenOut) {
   if (gRom && !gRomEmpty) { if (lenOut) *lenOut = gRomLen; return gRom; }
   if (!tried) {
     tried = 1;
-    const char* tries[2] = { getenv("CT_ROM"), "Chrono_Trigger_USA_SNES.sfc" };
+    const char* tries[2] = { getenv("CT_ROM"), CT_ROM_FILE };
     for (int i = 0; i < 2 && !dump; i++) {
       FILE* f = tries[i] && *tries[i] ? fopen(tries[i], "rb") : NULL;
       if (!f) continue;

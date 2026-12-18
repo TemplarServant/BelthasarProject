@@ -898,7 +898,7 @@ void fieldLoadRomTables(FieldMain* fm) {
   // The battle module's ROM tables (enemy stats CC/4700, names CC/6500, field enemy records E4/F600). Optional:
   // without them only a D8 battle stages zeroed enemy stats. The E4/F600 table is wired into the VM so a fresh
   // op-0x83 load writes the ROM's $1201,X byte (a WRAM-seeded scene already carries the oracle's value).
-  { const char* rp = getenv("CT_ROM"); if (!rp) rp = "Chrono_Trigger_USA_SNES.sfc";
+  { const char* rp = getenv("CT_ROM"); if (!rp) rp = CT_ROM_FILE;
     const char* noRom = getenv("CT_NO_ROM");                     // the ROM-free gate: run as if no dump were here
     int romOk = (noRom && *noRom) ? 0 : CtBattleLoadRom(rp);     // default = the ROM in the cwd
     if (!romOk && fm->datpath && !(noRom && *noRom)) {                                     // not in cwd -> try next to the assets file, so
@@ -907,7 +907,7 @@ void fieldLoadRomTables(FieldMain* fm) {
       const char* sep = s1 > s2 ? s1 : s2;                       // (else the ROM-dependent char-init/item-names/
       if (sep && (size_t)(sep - fm->datpath) < sizeof alt - 40) {    //  battle silently do nothing: $2600 stays
         size_t n = (size_t)(sep - fm->datpath) + 1;                  //  zeroed and the menu shows Crono at level 0.)
-        memcpy(alt, fm->datpath, n); memcpy(alt + n, "Chrono_Trigger_USA_SNES.sfc", 28);
+        memcpy(alt, fm->datpath, n); memcpy(alt + n, CT_ROM_FILE, sizeof CT_ROM_FILE);
         romOk = CtBattleLoadRom(alt);
       }
     }
@@ -1155,7 +1155,7 @@ int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
     // leaves at its RTL.
     if ((!strcmp(argv[i], "--passcost") || !strcmp(argv[i], "--reloadcost")) && i + 2 < argc) {
       static uint8_t rom[0x400000], wr[0x20000];
-      FILE* fr = fopen("Chrono_Trigger_USA_SNES.sfc", "rb"); FILE* fw = fopen(argv[i + 1], "rb");
+      FILE* fr = fopen(CT_ROM_FILE, "rb"); FILE* fw = fopen(argv[i + 1], "rb");
       long rl = fr ? (long)fread(rom, 1, sizeof rom, fr) : 0;
       if (fw) { size_t n = fread(wr, 1, sizeof wr, fw); (void)n; }
       if (fr) fclose(fr); if (fw) fclose(fw);
@@ -1169,7 +1169,7 @@ int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
       return 0;
     }
     if (!strcmp(argv[i], "--asccensus")) {                  // every PC anim script's opcodes (battle.c CtBattleAscCensus)
-      if (!CtBattleLoadRom("Chrono_Trigger_USA_SNES.sfc")) { printf("asccensus: no ROM\n"); return 1; }
+      if (!CtBattleLoadRom(CT_ROM_FILE)) { printf("asccensus: no ROM\n"); return 1; }
       CtBattleAscCensus(); return 0;
     }
     if (!strcmp(argv[i], "--walktest") && i + 1 < argc) { fm->walkDir = argv[++i][0]; continue; }  // headless sub-pixel walk
