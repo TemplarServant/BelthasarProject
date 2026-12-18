@@ -20,16 +20,17 @@ void fillWinRowsHold(int16_t* L, int16_t* R, int hold);
 void fieldBgWindowRows(const uint8_t* w128);
 void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch);
 
-static inline int bgWinIn(int x, int y) {
-  if (!g_frameWin.bgOn && g_frameWin.bg3On) return y >= 0 && y < CAMH && x >= 0 && x < g_fw && g_bg3WinM[(size_t)y * g_fw + x];
+// (fw: the frame's windows the pass reads, the caller's &g_frameWin)
+static inline int bgWinIn(const CtFrameWindows* fw, int x, int y) {
+  if (!fw->bgOn && fw->bg3On) return y >= 0 && y < CAMH && x >= 0 && x < g_fw && g_bg3WinM[(size_t)y * g_fw + x];
   x -= g_fx;                                     // (the widescreen picture's x -> the view's)
-  return g_frameWin.bgOn && y >= 0 && y < CAMH && x >= g_frameWin.bgL[y] && x <= g_frameWin.bgR[y];
+  return fw->bgOn && y >= 0 && y < CAMH && x >= fw->bgL[y] && x <= fw->bgR[y];
 }
 // ...where it takes BG1 AND BG2 away: nothing of them is left for a sprite to lose to.
-static inline int bgWinAt(int x, int y) { return !g_bgWinPic && bgWinIn(x, y); }
+static inline int bgWinAt(const CtFrameWindows* fw, int x, int y) { return !g_bgWinPic && bgWinIn(fw, x, y); }
 // ...where it takes one of them and the other stands (g_bgWinPic): the map there is that compose.
 // (W x H: the map the caller reads, which the kept compose must be)
-static inline int bgWinPart(int x, int y, int W, int H) { return g_bgWinPic && g_bgWinPicW == W && g_bgWinPicH == H && bgWinIn(x, y); }
+static inline int bgWinPart(const CtFrameWindows* fw, int x, int y, int W, int H) { return g_bgWinPic && g_bgWinPicW == W && g_bgWinPicH == H && bgWinIn(fw, x, y); }
 
 // ---- The colour window (C0/2409, ct_vm.c ctLineStep): window 1 as the colour math's window, CGWSEL / CGADSUB / COLDATA ----
 extern uint8_t g_fieldCgram[0x200];                  // (field.c: what C0/712E last uploaded)
@@ -37,10 +38,10 @@ extern uint8_t g_objSubOn, g_objSubSub, g_objSubHalf; // (field.c: the sprites' 
 extern int g_objSubMixed;                           // (field.c: sprite pixels mixed)
 extern uint8_t g_objSubMask[FIELD_WMAX * CAMH], g_objSubRgb[FIELD_WMAX * CAMH * 3];
 extern uint8_t g_objSubTop[FIELD_WMAX * CAMH], g_objSubDone[FIELD_WMAX * CAMH], g_objSubBoth;
-static inline int fieldColPassOn(void) { return g_frameWin.colOn || g_frameWin.colObjMath || g_frameWin.colFixMap; }
+static inline int fieldColPassOn(const CtFrameWindows* fw) { return fw->colOn || fw->colObjMath || fw->colFixMap; }
 uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix);
 void fieldColWindowRows(const uint8_t* w128);
-void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
+void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
                          int camx, int camy, void* sd);
 
 // ---- The text box's HDMA rows (disasm/notes/field_hdma_tables.md) ----

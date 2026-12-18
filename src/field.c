@@ -3209,7 +3209,7 @@ int main(int argc, char** argv) {
     free(g_bgWinPic); free(g_bgWinPrio); g_bgWinPic = g_bgWinPrio = NULL;
     free(g_tallWinOwn); g_tallWinOwn = NULL; g_tallWinPic = NULL;
     free(g_bg3WinPicCov); g_bg3WinPicCov = NULL;
-    fieldBgWindowFrame(fm);   // the BG1/BG2 window's picture.
+    fieldBgWindowFrame(fm, &g_frameWin);   // the BG1/BG2 window's picture.
     // ...and window 1 on BG3 (fieldBg3WindowRows): the masked pixels are the compose without BG3, kept for the sprites'
     // passes as the partial iris's (bgWinPart), and their layer for the colour math.
     fieldBg3WindowRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL, fm->cw, fm->ch);
@@ -3220,7 +3220,7 @@ int main(int argc, char** argv) {
     if (g_frameWin.colOn && !fm->battlePhase) fillWinRowsHold(g_frameWin.colL, g_frameWin.colR, fm->fillHold);
     if (fm->battlePhase) g_frameWin.colObjMath = 0;                 // (a fight's sprites are the battle compositor's)
     fm->colKeepMask = g_bObjPalMask;
-    if (fieldColPassOn()) { memset(colObjPal, 0xFF, sizeof colObjPal); g_bObjPalMask = colObjPal; }
+    if (fieldColPassOn(&g_frameWin)) { memset(colObjPal, 0xFF, sizeof colObjPal); g_bObjPalMask = colObjPal; }
 
     fm->n = 0;    // lay = OAM priority-group draw layer
     fm->nSten = 0;                                      // 0x8E prio-0/1 occluder sprites (sten[k])
@@ -3269,7 +3269,7 @@ int main(int argc, char** argv) {
     // is still outside the view: the latch writes $0F01,X = FF (C0/A902) and clears $1B00,X, so a latched object has no
     // frame until the anim drain commits one -- a frame later (Zombor's torso at 087), or many when the drain's deadline
     // defers it (his legs, 14 frames). Off the 256 view that gap is unseen; in the sides it blinked.
-    fieldWideLatchFrame(fm);   // the widescreen's off-view anim latch (C0/A902).
+    fieldWideLatchFrame(fm, &g_frameWin);   // the widescreen's off-view anim latch (C0/A902).
     // CT_WIDEPOP=1 (probe, the widescreen's census): an object the wide picture shows in its sides only (no part of it in
     // the 256 view) that appears there, vanishes there or jumps (more than 16 px in a frame) while the screen is at full
     // brightness two frames running in one location. One line each: `widepop: f<N> loc=<L> obj<o> appear|vanish|jump
@@ -3310,7 +3310,7 @@ int main(int argc, char** argv) {
     //  reports -- and plots nothing; fieldOamDraw draws the OAM mirror after it.)
     fm->oamPass = fieldOamRenderOn() && fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn();
     g_drawSpriteOff = fm->oamPass;
-    fieldSpriteGather(fm);   // the frame's sprite gather (moved out of main() unchanged, D8)
+    fieldSpriteGather(fm, &g_frameWin);   // the frame's sprite gather (moved out of main() unchanged, D8)
     g_drawSpriteOff = 0;
     if (fm->oamPass) {                                       // (stage 2) the OAM mirror, over the same BG and masks
       CtStencilSrc oStenSrc = { fm->f.base, fm->f.W, fm->f.H, fm->camx, fm->camy, fm->cw, fm->ch, NULL };
@@ -3319,7 +3319,7 @@ int main(int argc, char** argv) {
         if (cv && vw == fm->f.W && vh == fm->f.H && CtFieldSceneObjLevels(fm->f.sd, &ml, &sl)) oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? sl : ml; }
       static CtFrameObjs fo;                                 // (the frame's sprite part: all the pass reads)
       fieldFrameObjsFill(&fo, fm->f.vm, NULL, NULL, NULL, 0);
-      fieldOamDraw(&fo, fm->fb, fm->front, fm->wideW > CAMW ? fm->wideX : 0, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot);
+      fieldOamDraw(&fo, fm->fb, fm->front, fm->wideW > CAMW ? fm->wideX : 0, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin);
     }
 
     // foreground: BG1/BG2 priority-1 tiles draw over the sprites (the player walks behind
@@ -3342,15 +3342,15 @@ int main(int argc, char** argv) {
         for (int x = 0; x < fm->cw; x++) {
           size_t bo = fieldBaseAt(&fm->f, fm->camx + x + arenaD[y * 4], fm->camy + y + arenaD[y * 4 + 1]);
           // (inside a window that leaves one of BG1 / BG2, bgWinPart: that layer's priority tiles, from its compose)
-          const int part = g_bgWinPrio && bgWinPart(x, y, fm->f.W, fm->f.H);
+          const int part = g_bgWinPrio && bgWinPart(&g_frameWin, x, y, fm->f.W, fm->f.H);
           if (!(part ? g_bgWinPrio[bo] : fm->f.prio[bo])) continue;
           if (fm->front[(size_t)y * g_fw + x]) { fm->fgSkipped++; continue; }  // a prio-3 sprite half is in front here
-          if (bgWinAt(x, y)) continue;                     // inside the iris -> BG1/BG2 windowed off
+          if (bgWinAt(&g_frameWin, x, y)) continue;                     // inside the iris -> BG1/BG2 windowed off
           if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;   // the sprite under it is its sub pixel: mixed
           uint8_t* d = fm->fb + ((size_t)y * g_fw + x) * 3;
           if (fm->showPrio) { d[0] = 255; d[1] = 0; d[2] = 0; } else memcpy(d, (part ? g_bgWinPic : fm->f.base) + bo * 3, 3);
           fm->mot->own[(size_t)y * g_fw + x] = (uint8_t)CtMotMapOwner(fm->motCov ? fm->motCov[bo] : 1, 1);   // the map's foreground
-          if (fieldColPassOn()) colObjPal[(size_t)y * g_fw + x] = 0xFF;   // a BG pixel again (the colour math)
+          if (fieldColPassOn(&g_frameWin)) colObjPal[(size_t)y * g_fw + x] = 0xFF;   // a BG pixel again (the colour math)
         }
     // BG3's priority-1 pixels are above EVERY sprite: the field's BGMODE is 09 on every frame (the NMI's C0/EA7D `LDA #09
     // / STA $2105`, the only BGMODE write in bank C0), so BG3.1 > OBJ3. They are re-drawn from the base over the sprites
@@ -3363,11 +3363,11 @@ int main(int argc, char** argv) {
           for (int x = 0; x < fm->cw; x++) {
             size_t bo = fieldBaseAt(&fm->f, fm->camx + x + arenaD[y * 4], fm->camy + y + arenaD[y * 4 + 1]), i = (size_t)y * g_fw + x;
             if (ml[bo] != 4) continue;
-            if (g_frameWin.bg3On && bgWinIn(x, y)) continue;   // (BG3 windowed off the main screen here: fieldBg3WindowRows)
+            if (g_frameWin.bg3On && bgWinIn(&g_frameWin, x, y)) continue;   // (BG3 windowed off the main screen here: fieldBg3WindowRows)
             if (g_objSubOn && g_objSubDone[i]) continue;
             memcpy(fm->fb + i * 3, fm->f.base + bo * 3, 3);
             fm->mot->own[i] = (uint8_t)CtMotMapOwner(fm->motCov ? fm->motCov[bo] : 1, 1);   // the map's foreground
-            if (fieldColPassOn()) colObjPal[i] = 0xFF;
+            if (fieldColPassOn(&g_frameWin)) colObjPal[i] = 0xFF;
           }
     }
     if (fm->bg3Plane)                                      // the caption plane's priority-1 cells: the front layer
@@ -3384,12 +3384,12 @@ int main(int argc, char** argv) {
             const size_t bi = fieldBaseAt(&fm->f, fm->camx + x, fm->camy + y);
             if (g_bg3WinPicCov[bi]) continue;
             memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, g_bgWinPic + bi * 3, 3);
-            if (fieldColPassOn()) colObjPal[(size_t)y * g_fw + x] = 0xFF;
+            if (fieldColPassOn(&g_frameWin)) colObjPal[(size_t)y * g_fw + x] = 0xFF;
           }
     }
-    if (fieldColPassOn()) {
+    if (fieldColPassOn(&g_frameWin)) {
       int cvW = 0, cvH = 0; const uint8_t* cvs = fm->f.sd ? CtFieldSceneCoverage(fm->f.sd, &cvW, &cvH) : NULL;
-      if (cvs && cvW > 0 && cvH > 0) fieldColWindowApply(fm->fb, fm->cw, fm->ch, colObjPal, cvs, cvW, cvH, fm->camx, fm->camy, fm->f.sd);
+      if (cvs && cvW > 0 && cvH > 0) fieldColWindowApply(&g_frameWin, fm->fb, fm->cw, fm->ch, colObjPal, cvs, cvW, cvH, fm->camx, fm->camy, fm->f.sd);
     }
     g_bObjPalMask = fm->colKeepMask;
     // The widescreen's sides end at the room's scroll mask when the map holds more than the room (fieldWideMask).
@@ -3490,7 +3490,7 @@ int main(int argc, char** argv) {
     if (fm->endFeetSwap) { uint8_t* ew = CtSceneMem7E(fm->f.vm);
       memcpy(endFeetField, ew + 0x1D0C, sizeof endFeetField); memcpy(ew + 0x1D0C, g_battleEndFeet, sizeof g_battleEndFeet); }
     if (fm->battleCompose) {
-      fieldBattleCompose(fm, &fm->f, fm->fb, fm->cw, fm->ch);   // the fight's picture (moved out of main() unchanged, D8)
+      fieldBattleCompose(fm, &g_frameWin, &fm->f, fm->fb, fm->cw, fm->ch);   // the fight's picture (moved out of main() unchanged, D8)
     }
     if (fm->endFeetSwap) memcpy(CtSceneMem7E(fm->f.vm) + 0x1D0C, endFeetField, sizeof endFeetField);
 
@@ -3621,7 +3621,7 @@ int main(int argc, char** argv) {
     if (fm->gwN || (fm->seqId >= 0 && fm->seqOpen != 0)) fm->mot->valid = 0;   // a stage's own picture replaced the field's
     { const uint8_t* shown = fm->fb; int shownW = CAMW;
       if (fm->wideW > CAMW && !fm->gwN && !(fm->seqId >= 0 && fm->seqOpen != 0)) {   // the widescreen: its sides around the finished view
-        fieldWideAssemble(g_wide, g_wfb, fm->fb, fm->wideW, fm->wideX, fm->wideXc, fm->motBright, fm->fieldBlank, fm->mot);
+        fieldWideAssemble(g_wide, g_wfb, fm->fb, fm->wideW, fm->wideX, fm->wideXc, fm->motBright, fm->fieldBlank, fm->mot, &g_frameWin);
         shown = g_wide; shownW = fm->wideW;
       } else if (g_seqWideW > CAMW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn)))) {   // a stage, wide: its side columns
         const int sx0 = (g_seqWideW - CAMW) / 2;
@@ -3722,7 +3722,7 @@ int main(int argc, char** argv) {
     fieldLockGrade(fm->frameNo);                          // close the window and grade this frame
     fieldByteWatch(fm->frameNo); fm->frameNo++; g_sndTraceFrame = g_ctAudioTraceFrame = fm->frameNo;
     if (fm->selftest && !fm->worldTest && fm->frameNo >= fm->selftestFrames) {
-      fieldSelftestEnd(fm);   // the self-test's end (moved out of main() unchanged, D8)
+      fieldSelftestEnd(fm, &g_frameWin);   // the self-test's end (moved out of main() unchanged, D8)
     }
   }
   free(fm->fb); free(fm->sidx); free(fm->front); free(fm->pmask); free(fm->btWram); free(fm->menuFb);

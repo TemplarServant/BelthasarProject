@@ -667,7 +667,7 @@ void fieldDebugSaveKeys(FieldMain* fm) {
 
 
 // main()'s frame loop, the block under `if (fm->selftest && !fm->worldTest && fm->frameNo >= fm->selftestFrames)`: moved out unchanged (D8).
-void fieldSelftestEnd(FieldMain* fm) {
+void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
   if (getenv("CT_MENUSFX_COUNT")) {                  // one summary, at the end -- see the tallies' note
     printf("menusfx-count: %d post(s) from %d row change(s)\n", g_menuSfxPosts, g_menuSfxMoves);
     if (g_nameSfxSeen) {                             // the naming screen's own tally, on its own line:
@@ -693,9 +693,9 @@ void fieldSelftestEnd(FieldMain* fm) {
   }
   { const uint8_t* iw = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;   // the iris: its bytes and the window the host clips with
     int t = -1, b = -1, wl = 0, wr = -1;
-    for (int y = 0; g_frameWin.bgOn && y < CAMH; y++) if (g_frameWin.bgL[y] <= g_frameWin.bgR[y]) { if (t < 0) t = y; b = y;
-      if (g_frameWin.bgR[y] - g_frameWin.bgL[y] > wr - wl) { wl = g_frameWin.bgL[y]; wr = g_frameWin.bgR[y]; } }
-    printf("selftest: iris on=%d state=%d $013A-$013D=%02X %02X %02X %02X rows %d..%d widest %d..%d\n", g_frameWin.bgOn,
+    for (int y = 0; fw->bgOn && y < CAMH; y++) if (fw->bgL[y] <= fw->bgR[y]) { if (t < 0) t = y; b = y;
+      if (fw->bgR[y] - fw->bgL[y] > wr - wl) { wl = fw->bgL[y]; wr = fw->bgR[y]; } }
+    printf("selftest: iris on=%d state=%d $013A-$013D=%02X %02X %02X %02X rows %d..%d widest %d..%d\n", fw->bgOn,
            iw ? iw[FR_WINDOW_FX_STATE] : -1, iw ? iw[FR_IRIS_CENTER_X] : 0, iw ? iw[FR_IRIS_CENTER_Y] : 0, iw ? iw[0x013C] : 0, iw ? iw[FR_IRIS_TARGET_RADIUS] : 0, t, b, wl, wr);
   }
   // `textbox=` reports what is on screen, so a dismissed box still parking the VM through its close

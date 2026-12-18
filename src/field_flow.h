@@ -7,7 +7,7 @@
 
 void fieldMenuOpenInput(FieldMain* fm);
 void fieldTextboxOpenFrame(FieldMain* fm);
-void fieldWideLatchFrame(FieldMain* fm);
+void fieldWideLatchFrame(FieldMain* fm, const CtFrameWindows* fw);
 void fieldResumeEnd(FieldMain* fm);
 void fieldDoorFrame(FieldMain* fm);
 void fieldMoveFrame(FieldMain* fm);

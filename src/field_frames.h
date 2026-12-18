@@ -12,7 +12,7 @@ void fieldStageTitleFrame(FieldMain* fm);
 void fieldStateRoundTrip(FieldMain* fm);
 void fieldColdResetFrame(FieldMain* fm);
 void fieldArenaScrollFrame(FieldMain* fm);
-void fieldBgWindowFrame(FieldMain* fm);
+void fieldBgWindowFrame(FieldMain* fm, const CtFrameWindows* fw);
 void fieldBg3WindowFrame(FieldMain* fm);
 void fieldLoadPostsWalked(FieldMain* fm);
 void fieldLoadPostsFrame(FieldMain* fm);

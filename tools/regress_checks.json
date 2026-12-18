@@ -25473,8 +25473,8 @@
         },
         {
           "file": "src/field_nmi.c",
-          "find": "            if (fm->winOn && bgWinAt(px2, py2)) { fm->occlWin++; continue; }       // map region (cw/ch), so a room smaller",
-          "replace": "              if (0 && bgWinAt(px2, py2)) { fm->occlWin++; continue; }       // MUT: the window never spares the stencil",
+          "find": "            if (fm->winOn && bgWinAt(fw, px2, py2)) { fm->occlWin++; continue; }       // map region (cw/ch), so a room smaller",
+          "replace": "              if (0 && bgWinAt(fw, px2, py2)) { fm->occlWin++; continue; }       // MUT: the window never spares the stencil",
           "why": "the stencil claims the window's pixels too -- `win` drops to 0 and `cut` takes all 2872 -- the occluder is asserted to lose to a BG1/BG2 the window has taken off the screen. What this grades is the BOOKKEEPING: which layer each pixel belongs to, and hence whether the rule is stated the way the PPU applies it"
         },
         {
@@ -25539,14 +25539,14 @@
       "mutations": [
         {
           "file": "src/field_nmi.c",
-          "find": "                 0, fm->pmask, pShadow, &pStenSrc);",
-          "replace": "                 0, fm->pmask, pShadow, NULL);   /* MUT: the lead PC is exempt from his own op-0x8E byte, as he used to be */",
+          "find": "                 0, fm->pmask, pShadow, &pStenSrc, fw);",
+          "replace": "                 0, fm->pmask, pShadow, NULL, fw);   /* MUT: the lead PC is exempt from his own op-0x8E byte, as he used to be */",
           "why": "the lead PC stops obeying $0F80/$0C00/$0C01, which is the state this fix came from: the arriving Crono is drawn the instant loc 071 finishes loading, ~36 frames before the gate opens (f3384 reads vis=1) -- the user's \"he is being shown a little before the portal opens\""
         },
         {
           "file": "src/field_nmi.c",
-          "find": "      int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,\n                 prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,\n                 0, fm->pmask, pShadow, &pStenSrc);",
-          "replace": "      int wsv = g_frameWin.bgOn; g_frameWin.bgOn = 0;   /* MUT: the window never gives the lead's pixels back */\n      int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,\n                 prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,\n                 0, fm->pmask, pShadow, &pStenSrc);\n      g_frameWin.bgOn = wsv;",
+          "find": "      int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,\n                 prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,\n                 0, fm->pmask, pShadow, &pStenSrc, fw);",
+          "replace": "      int wsv = g_frameWin.bgOn; g_frameWin.bgOn = 0;   /* MUT: the window never gives the lead's pixels back */\n      int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,\n                 prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,\n                 0, fm->pmask, pShadow, &pStenSrc, fw);\n      g_frameWin.bgOn = wsv;",
           "why": "the PC still loses to BG1/BG2 but the WINDOW is no longer allowed to give the pixels back, so the growing iris never reveals him: f3420 turns vis=0 and he stays invisible through the whole open -- the other half of the same rule"
         }
       ],
@@ -47804,7 +47804,7 @@
         },
         {
           "file": "src/field.c",
-          "find": "      if (cvs && cvW > 0 && cvH > 0) fieldColWindowApply(fm->fb, fm->cw, fm->ch, colObjPal, cvs, cvW, cvH, fm->camx, fm->camy, fm->f.sd);",
+          "find": "      if (cvs && cvW > 0 && cvH > 0) fieldColWindowApply(&g_frameWin, fm->fb, fm->cw, fm->ch, colObjPal, cvs, cvW, cvH, fm->camx, fm->camy, fm->f.sd);",
           "replace": "      (void)cvs; (void)cvW; (void)cvH;   /* MUT: no colour window math */",
           "why": "the line is not drawn: the picture differs on every line frame"
         },
@@ -64693,7 +64693,7 @@
       "mutations": [
         {
           "file": "src/field_window.c",
-          "find": "      if (g_bgWinLayOn && y < CAMH && bgWinIn(x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)",
+          "find": "      if (g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)",
           "replace": "      /* MUT: the map's own coverage inside the iris */",
           "why": "inside the iris the pixel's layer is the compose's without BG1 / BG2"
         }
@@ -65225,7 +65225,7 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "                        memcpy(d, (winOn && bgWinIn(x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }",
+          "find": "                        memcpy(d, (winOn && bgWinIn(&g_frameWin, x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }",
           "replace": "                        memset(d, 0, 3); }   /* MUT */",
           "why": "inside the room the extra lines are the map's rows above and below the view, not black"
         },
