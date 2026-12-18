@@ -53027,7 +53027,8 @@
         "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
         "playthrough: 137k_robo_400_years SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010602 028282 828282 028282 020482 020403 | gold 61384 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
-        "playthrough: 154/183 legs SAME"
+        "playthrough: 137l_lucca_saves_lara SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 688 (1) | ctrl 12 | end picture 0 px at port -1",
+        "playthrough: 155/184 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -53245,7 +53246,8 @@
         "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
         "playthrough: 137k_robo_400_years SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010602 028282 828282 028282 020482 020403 | gold 61384 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
-        "playthrough: 183/183 legs SAME"
+        "playthrough: 137l_lucca_saves_lara SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 688 (1) | ctrl 12 | end picture 0 px at port -1",
+        "playthrough: 184/184 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",

@@ -848,7 +848,20 @@ must walk up to (888, 139) first (from (888, 163) the press finds nothing). Then
 (1B4@4120, party 010602 -> 020403), control back at f7570. **SAME** on both clocks, every change on the same frame,
 the end picture 0 px.
 
-Left: Fiona's Villa's thread ends here (what follows in 1B4 is the night's own scene, Lucca's past).
+`137l_lucca_saves_lara` (6005 frames, from 137k's end, 2026-12-18): the night in the forest (1B4, scene 436). No
+object there has an fn1; the way on is the exit (15, 11)-(15, 14) (`$E5:0000`, to 053), reached below the fire (down,
+then right; the fire's ring stops the lead at x 216 higher up). In 053 (scene 83) the gate obj4 at (136, 112) shows
+while `$7F:006A` bit 4 is clear; A on it (from (136, 132), up) runs its fn1: loc 00A, Lucca's room in the past. Down
+the stairs (26, 14) to 003 and down (7, 14) to 004, the workshop (scene 4), where the scene plays by its boxes and
+hands control back with Lara in the machine. The panel obj12 at (152, 240) (A from (128, 239), facing right) runs fn1:
+box 23 "Enter password.", then four rounds of `2D 0E` (wait for a held button: `$00F8`/`$00F9`) and one button test
+each -- op 38 (`$00F2` bit 20, L), 34 (bit 80, A), 39 (bit 10, R), 34 (A); a wrong button jumps to `E8 01 / E3 01 /
+00` (control back, try again). The A that closes the box must be released before L. Right: `4A 01 04 7F 00`, the
+boxes, `$7F:007C` bit 7 set (0x96 at the end, 0x56 when the password is missed). Back in 00A, A on the gate at the
+window: 053, where Robo (obj2) now stands; A from his right, the boxes, the morning: 1F0 at f5885 (party 000203).
+**SAME** on both clocks, every change on the same frame, the end picture 0 px.
+
+Left: Lara's state in 1000 A.D. (Lucca's house) is not graded yet; the rest of the side quests.
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 
