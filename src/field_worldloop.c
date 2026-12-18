@@ -181,7 +181,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // and its middle is replaced by the view at the present.
   int owWideW = hostWideW(), owWideX = (owWideW - CAMW) / 2;
   g_owWide = owWideW > CAMW;
-  memset(g_wipeOn, 0, sizeof g_wipeOn);
+  memset(g_frameWin.wipeOn, 0, sizeof g_frameWin.wipeOn);
   g_owPlacardDx = 0; g_owPlacardDy = 0; g_owPlacardN = 0;
   const int owTall = fieldTallWorldOn(fm);           // (the display's taller picture's world, R6)
   if ((g_owWide || owTall) && fm->wd.wram)                     // the placard's pieces: the descriptor its own script parked on

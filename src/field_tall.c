@@ -202,7 +202,7 @@ int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int b
   const CtWorldCam* cs = fm->wd.haveShow ? &fm->wd.camShow : &fm->wd.cam;
   const uint8_t* eg[2] = { NULL, NULL };
   if (CtSettingsGet()->sceneAdjust && fm->wd.extOn && w > CAMW) owExtGrids(&fm->wd, eg);
-  uint8_t bd[3]; for (int c = 0; c < 3; c++) bd[c] = (uint8_t)(bright >= 15 ? g_wipeBd[c] : bright <= 0 ? 0 : g_wipeBd[c] * bright / 15);
+  uint8_t bd[3]; for (int c = 0; c < 3; c++) bd[c] = (uint8_t)(bright >= 15 ? g_frameWin.wipeBd[c] : bright <= 0 ? 0 : g_frameWin.wipeBd[c] * bright / 15);
   for (int side = 0; side < 2; side++) {
     const int rows = side ? nb : vy, y0 = side ? -(CAMH - nb) : 0;   // (the band's rows; the moved picture's first row)
     if (rows <= 0) continue;
@@ -210,11 +210,11 @@ int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int b
     CtWorldCam c2 = *cs; c2.bg1v = (uint16_t)(c2.bg1v + shift); c2.bg2v = (uint16_t)(c2.bg2v + shift);
     memset(&stm, 0, sizeof stm); stm.ext[0] = eg[0]; stm.ext[1] = eg[1];
     CtWorldTilemapViewInto(&stm, fm->wd.wram, &c2, viewMap);
-    uint8_t wipeSave[CAMH]; memcpy(wipeSave, g_wipeOn, sizeof wipeSave);
+    uint8_t wipeSave[CAMH]; memcpy(wipeSave, g_frameWin.wipeOn, sizeof wipeSave);
     g_owY0 = shift; g_owBand = 1;
     worldComposeAt(&fm->wd, band, w, X0, &stm);
     g_owY0 = 0; g_owBand = 0;
-    memcpy(g_wipeOn, wipeSave, sizeof wipeSave);
+    memcpy(g_frameWin.wipeOn, wipeSave, sizeof wipeSave);
     for (int r = 0; r < rows; r++) {                   // (the band's row r: the moved picture's row r - y0)
       const int my = r - y0, ty = side ? vy + CAMH + r : r;
       uint8_t* o = g_tallPic + (size_t)ty * w * 3;
@@ -223,9 +223,9 @@ int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int b
       if (bright >= 15) memcpy(o, q, (size_t)w * 3);
       else for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(q[i] * bright / 15);
       const int ny = side ? CAMH - 1 : 0;              // (the curtain: its nearest line's, across the width)
-      if (g_wipeOn[ny]) {
-        int L0 = wideWipeEdge(g_wipeL[ny], w), R0 = wideWipeEdge(g_wipeR[ny], w);
-        if (w == CAMW) { L0 = g_wipeL[ny]; R0 = g_wipeR[ny]; }
+      if (g_frameWin.wipeOn[ny]) {
+        int L0 = wideWipeEdge(g_frameWin.wipeL[ny], w), R0 = wideWipeEdge(g_frameWin.wipeR[ny], w);
+        if (w == CAMW) { L0 = g_frameWin.wipeL[ny]; R0 = g_frameWin.wipeR[ny]; }
         for (int x = L0 < 0 ? 0 : L0; x <= R0 && x < w; x++) memcpy(o + (size_t)x * 3, bd, 3);
       }
     }
@@ -425,9 +425,9 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
     if (bright <= 0) continue;
     if (bright < 15) for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(o[i] * bright / 15);
     const int ny = r < vy ? 0 : CAMH - 1;           // (the wipe: its nearest line's window, across the width)
-    if (g_wipeOn[ny]) {
-      int L0 = wideWipeEdge(g_wipeL[ny], w), R0 = wideWipeEdge(g_wipeR[ny], w);
-      if (w == CAMW) { L0 = g_wipeL[ny]; R0 = g_wipeR[ny]; }
+    if (g_frameWin.wipeOn[ny]) {
+      int L0 = wideWipeEdge(g_frameWin.wipeL[ny], w), R0 = wideWipeEdge(g_frameWin.wipeR[ny], w);
+      if (w == CAMW) { L0 = g_frameWin.wipeL[ny]; R0 = g_frameWin.wipeR[ny]; }
       for (int x = L0 < 0 ? 0 : L0; x <= R0 && x < w; x++) memcpy(o + (size_t)x * 3, bd, 3);
     }
   }

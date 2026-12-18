@@ -6,7 +6,7 @@
 #include "field_host.h"
 #include "frame.h"
 
-extern CtFrameWindows g_frameWin;            // this frame's windows (frame.h), filled by the *Rows functions below
+// (g_frameWin, field_host.h: this frame's windows, filled by the *Rows functions below)
 extern uint8_t* g_bgWinPic; extern uint8_t* g_bgWinPrio; extern int g_bgWinPicW, g_bgWinPicH;
 extern uint8_t* g_tallWinOwn; extern const uint8_t* g_tallWinPic;
 extern uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; extern int g_bgWinLayOn;

@@ -1035,7 +1035,7 @@ static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int 
     // The widescreen: a window over the backdrop (nothing inside it but CGRAM 0, as the flyover's) is recorded and drawn
     // across the whole width at the assembly, scaled as the field's curtain is; neither pass draws it.
     if (g_owWide && !(w->haveBg3 && (zp[WR_TM_SHADOW] & 0x04) && !mBg3)) {
-      g_wipeOn[y] = 1; g_wipeL[y] = (int16_t)l; g_wipeR[y] = (int16_t)r; memcpy(g_wipeBd, w->pal[0], 3);
+      g_frameWin.wipeOn[y] = 1; g_frameWin.wipeL[y] = (int16_t)l; g_frameWin.wipeR[y] = (int16_t)r; memcpy(g_frameWin.wipeBd, w->pal[0], 3);
       continue;
     }
     if (r >= CAMW) r = X0 > 0 ? W - X0 - 1 : CAMW - 1;

@@ -52,6 +52,9 @@ typedef struct CtFrameWindows {
   int colObjOnSub;              // a sprite pixel is its own sub pixel
   uint8_t objOffRow[224];       // per line: the sprites are on neither screen (TM / TS / CGADSUB as HDMA hands them out)
   int objOff;                   // ...on some line
+  uint8_t wipeOn[224];          // per line: the screen wipe (C3/01E4) is drawn on it
+  int16_t wipeL[224], wipeR[224];   // ...its open span
+  uint8_t wipeBd[3];            // ...and the colour outside it (RGB)
 } CtFrameWindows;
 
 #endif

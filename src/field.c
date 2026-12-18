@@ -724,8 +724,7 @@ int g_sheetSeeded = 0;    // the base sheets are seeded once; $2600 then lives i
 
 // A window's rows for the widescreen's assembly (fieldWideAssemble): the field's curtain and the overworld's window 1, its
 // edges in the view's columns, scaled across the wide picture there; and the colour it shows.
-uint8_t g_wipeOn[CAMH], g_wipeBd[3];
-int16_t g_wipeL[CAMH], g_wipeR[CAMH];
+// (g_frameWin.wipeOn / .wipeL / .wipeR / .wipeBd, frame.h)
 
 // C2/03EF + C2/2C93, the world rebuilt after a screen of its own (the time gauge's C2/2665, the world map's C2/25F0);
 // the Black Omen's packets (C2/2D91) are priced apart (owBlackOmenCyc). The cycle counts:
