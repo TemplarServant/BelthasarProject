@@ -40,6 +40,10 @@
 #include "battle.h"   // --sweepaitarget: C1/B8BB's resolvers (CtBattleAiResolveList)
 #include "statehandler.h"
 #include "harness_vm.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
+#include "field_vm.h"
 
 // Print the directory of a ct_assets.dat container.
 int runAssetInfo(const char* datPath) {
@@ -282,7 +286,7 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
   Snes* s = ctLoadStateOracle(romPath, statePath, &rom);
   if (!s) return 2;
   const uint8_t* w = s->ram;                         // live oracle WRAM (updates each frame)
-  int loc = w[0x100] | (w[0x101] << 8), scene = loc & 0x1FF;
+  int loc = w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8), scene = loc & 0x1FF;
   CtAssets a; uint32_t ln = 0, rl = 0;
   if (!CtAssetsOpen(&a, datPath)) { printf("FAIL: cannot open dat '%s'\n", datPath); CtOracleDestroy(s); free(rom); return 2; }
   const uint8_t* hdr = CtAssetGet(&a, CT_ASSET_SCENE_HEADER, (uint32_t)scene, &ln);
@@ -338,9 +342,9 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
     printf("    obj%-2d %-4s ours=%04X oracle=%04X\n", d[k].obj, d[k].field, d[k].ours, d[k].oracle);
   printf("  oracle active objects at seed (prio<7):\n");          // the scheduler state we start from
   for (int o = 0; o < CtSceneActorCount(sc); o++) {
-    int x = o * 2, pr = w[0x1C00 + x] & 7;
+    int x = o * 2, pr = w[FV_OBJ_LEVEL + x] & 7;
     if (pr >= 7) continue;
-    int ip = w[0x1180 + x] | (w[0x1181 + x] << 8);
+    int ip = w[FV_OBJ_IP + x] | (w[FV_OBJ_IP + 1 + x] << 8);
     printf("    obj%-2d prio=%d ip=%04X op=%02X wait=%d\n", o, pr, ip,
            (0x12001 + ip < 0x20000) ? w[0x12001 + ip] : 0, w[0x10980 + x]);
   }
@@ -368,7 +372,7 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
   // the followers are injected like the lead.
   int prevPcX[3] = { -1, -1, -1 }, prevPcY[3] = { -1, -1, -1 }, pcObj[3] = { -1, -1, -1 };
   { for (int k = 0; k < 3; k++) {
-      int slot = w[0x0197 + k * 2] | (w[0x0198 + k * 2] << 8);
+      int slot = w[FV_PARTY_LEAD + k * 2] | (w[FV_PARTY_LEAD + 1 + k * 2] << 8);
       if (slot & 0x80) continue;                        // 0x80 = the slot is empty (the op-0xB6 gate's datum)
       int o = slot / 2; if (o < 0 || o >= CtSceneActorCount(sc)) continue;
       pcObj[k] = o;
@@ -436,15 +440,15 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
     // frame f+1 (the joypad auto-read latches at vblank), so keying on our press fires one frame early and
     // makes the verdict depend on the phase of the input. VMDIFF_BOXTRACE prints both edges.
     { static int p29 = -1;
-      int now29 = w[0x0129];
+      int now29 = w[MR_FIELD_TEXTBOX_STATE];
       if (p29 == 0x07 && now29 == 0x0D) { int tt = 0, ti = 0;
         if (CtSceneTextbox(sc, &tt, &ti)) CtSceneAdvance(sc); }
       // The typewriter's end is mirrored the same way: this harness has no string, so the oracle's 6 -> 7
       // (C0/21D8) is taken from its byte, together with $0215, the control code the text engine stopped
       // on, which state 7 reads to decide whether a decision box's cursor may arm (C0/2024).
-      if (p29 == 0x06 && now29 == 0x07) CtSceneTextboxRevealDone(sc, w[0x0215]);
+      if (p29 == 0x06 && now29 == 0x07) CtSceneTextboxRevealDone(sc, w[BR_MSG_ENGINE_ANSWER]);
       if (getenv("VMDIFF_BOXTRACE") && now29 != p29)
-        fprintf(stderr, "  [box f%d] oracle $0129 %02X -> %02X  $0127=%02X\n", f, p29 & 0xFF, now29, w[0x0127]);
+        fprintf(stderr, "  [box f%d] oracle $0129 %02X -> %02X  $0127=%02X\n", f, p29 & 0xFF, now29, w[MR_FIELD_TEXTBOX_HEIGHT]);
       p29 = now29; }
     if (injBtn) CtSceneSetButtons(sc, (uint16_t)(injBtn & 0xFF));   // ours: the $00F2 byte only
     if (injBtn & 0xFF00) {                     // LEAD SYNC (see above): our lead := the oracle's lead
@@ -488,18 +492,18 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
       // (C0/881E resets it to 0x80, the C0/9923 scan stores the hit index) and the event VM consumes it
       // later in the frame, so taking the oracle's keeps the comparison on the VM's response to a touch
       // rather than on our proximity scan. 0x80 = nothing -> -1.
-      CtSceneSetTouchHit(sc, (w[0x01EB] & 0x80) ? -1 : (w[0x01EB] >> 1));
+      CtSceneSetTouchHit(sc, (w[FV_TOUCH_LATCH] & 0x80) ? -1 : (w[FV_TOUCH_LATCH] >> 1));
       // ...and the camera cells, for the same reason: the player layer drives the scroll (field.c feeds
       // CtSceneCameraInput) and runVmDiff never calls it, so our $1D0A would stay at the seed value. The
       // C0/A810 activation pass judges every object against these four cells, so they come from the oracle.
       { uint8_t* ms = CtSceneMem7E(sc);
-        if (ms) { ms[0x1D0A] = w[0x1D0A]; ms[0x1D0C] = w[0x1D0C];
-                  ms[0x1D0E] = w[0x1D0E]; ms[0x1D10] = w[0x1D10];
+        if (ms) { ms[0x1D0A] = w[FR_CAM_LEFT]; ms[0x1D0C] = w[FR_CAM_RIGHT];
+                  ms[0x1D0E] = w[FR_CAM_TOP]; ms[0x1D10] = w[FR_CAM_BOTTOM];
                   // ...and the step counters $1D87/$1D89, the camera's per-step phase (ct_vm.c camPut16,
                   // +-1 per scroll step). C0/AB45 reads `$1D87 & 7` / `$1D89 & 7` as the fine part of the
                   // screen position it writes to $0A00,X, so without them every sprite's screen X is off.
-                  ms[0x1D87] = w[0x1D87]; ms[0x1D88] = w[0x1D88];
-                  ms[0x1D89] = w[0x1D89]; ms[0x1D8A] = w[0x1D8A]; } }
+                  ms[0x1D87] = w[BR_FIELD_SCROLL_COUNTERS]; ms[0x1D88] = w[BR_FIELD_SCROLL_COUNTERS + 1];
+                  ms[0x1D89] = w[BR_FIELD_SCROLL_COUNTERS + 2]; ms[0x1D8A] = w[BR_FIELD_SCROLL_COUNTERS + 3]; } }
       CtVmWmaskExclude(0x7E1D0A, 1); CtVmWmaskExclude(0x7E1D0C, 1);  // same argument
       CtVmWmaskExclude(0x7E1D0E, 1); CtVmWmaskExclude(0x7E1D10, 1);
       CtVmWmaskExclude(0x7E1D87, 2); CtVmWmaskExclude(0x7E1D89, 2);   // same argument
@@ -519,7 +523,7 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
     // vblank the state stands on), so the slice runs after the tick, not before it.
     if (vdAudio && CtAudioRuleOn()) CtAudioFrame(vdAudio);
     CtVmWmaskFramePost(sc, w);   // fold this frame's RAW-pointer writes into the mask
-    if (getenv("VMDIFF_CAMPROBE")) { uint8_t* MS = CtSceneMem7E(sc); static int shown = 0; int dA = MS[0x1D0A] != w[0x1D0A], dE = MS[0x1D0E] != w[0x1D0E], d87 = MS[0x1D87] != w[0x1D87], d89 = MS[0x1D89] != w[0x1D89]; if ((dA|dE|d87|d89) && shown++ < 12) printf("  [cam] f%-4d $1D0A ours=%02X ora=%02X | $1D0E %02X/%02X | $1D87 %02X/%02X | $1D89 %02X/%02X\n", f, MS[0x1D0A], w[0x1D0A], MS[0x1D0E], w[0x1D0E], MS[0x1D87], w[0x1D87], MS[0x1D89], w[0x1D89]); }
+    if (getenv("VMDIFF_CAMPROBE")) { uint8_t* MS = CtSceneMem7E(sc); static int shown = 0; int dA = MS[0x1D0A] != w[FR_CAM_LEFT], dE = MS[0x1D0E] != w[FR_CAM_TOP], d87 = MS[0x1D87] != w[BR_FIELD_SCROLL_COUNTERS], d89 = MS[0x1D89] != w[BR_FIELD_SCROLL_COUNTERS + 2]; if ((dA|dE|d87|d89) && shown++ < 12) printf("  [cam] f%-4d $1D0A ours=%02X ora=%02X | $1D0E %02X/%02X | $1D87 %02X/%02X | $1D89 %02X/%02X\n", f, MS[0x1D0A], w[FR_CAM_LEFT], MS[0x1D0E], w[FR_CAM_TOP], MS[0x1D87], w[BR_FIELD_SCROLL_COUNTERS], MS[0x1D89], w[BR_FIELD_SCROLL_COUNTERS + 2]); }
     if (animTick) {                                    // mirror the renderer's anime-once completion
       int nA = CtSceneActorCount(sc); if (nA > 64) nA = 64;
       for (int i = 0; i < nA; i++) {
@@ -543,13 +547,13 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
     if (trackObj >= 0) {                               // VMDIFF_TRACK=K: per-frame IP/prio/pos of obj K (ours vs oracle)
       int x = trackObj * 2, op2 = trackObj, mp = 0;
       int myIp = CtSceneObjIp(sc, trackObj, &mp);
-      int oIp = w[0x1180 + x] | (w[0x1181 + x] << 8), oPr = w[0x1C00 + x] & 7;
+      int oIp = w[FV_OBJ_IP + x] | (w[FV_OBJ_IP + 1 + x] << 8), oPr = w[FV_OBJ_LEVEL + x] & 7;
       int mop = (myIp >= 0 && 0x12001 + myIp < 0x20000) ? w[0x12001 + myIp] : 0;
       int oop = (0x12001 + oIp < 0x20000) ? w[0x12001 + oIp] : 0;
       int pl, sp, mx, my, fa; CtSceneActor(sc, trackObj, &pl, &sp, &mx, &my, &fa);
       int ox = w[0x1800 + x] | (w[0x1801 + x] << 8), oy = w[0x1880 + x] | (w[0x1881 + x] << 8);
       int oDraw = (w[0x0F00 + x] != 0);                 // oracle visible? ($0F00 low byte != 0 = shown)
-      int oFa = w[0x1600 + x];                          // oracle facing $1600 (0=U/N,1=D/S,2=L/W,3=R/E)
+      int oFa = w[FV_OBJ_FACING + x];                          // oracle facing $1600 (0=U/N,1=D/S,2=L/W,3=R/E)
       printf("    [trk f%-3d obj%d] ours ip=%04X(op %02X) pr%d pos(%d,%d) shown=%d fa=%d | oracle ip=%04X(op %02X) pr%d pos(%d,%d) shown=%d fa=%d%s%s%s\n",
              f, op2, myIp & 0xFFFF, mop, mp, mx * 16, my * 16, pl, fa, oIp, oop, oPr, ox, oy, oDraw, oFa,
              (myIp >= 0 && (myIp & 0xFFFF) != oIp) ? "  <-- IP-DIFF" : "",
@@ -561,14 +565,14 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
         int t1a00 = w[0x1A00 + x], t1a01 = w[0x1A01 + x];
         int vx = (int8_t)w[0x1900 + x], vy = (int8_t)w[0x1980 + x];
         printf("    [mvf f%-3d obj%d] $1100=%02X $1B80=%04X $7F0B00=%02X $1A00=%02X $1A01=%02X vel=%d,%d | $1000/01=%02X/%02X prio=%d subpos=%d,%d\n",
-               f, op2, w[0x1100 + x], b1b80, b0b00, t1a00, t1a01, vx, vy, w[0x1000 + x], w[0x1001 + x], w[0x1C00 + x] & 7, ox, oy);
+               f, op2, w[FV_OBJ_STATE + x], b1b80, b0b00, t1a00, t1a01, vx, vy, w[0x1000 + x], w[0x1001 + x], w[FV_OBJ_LEVEL + x] & 7, ox, oy);
       }
     }
     // Liveness counters (see VMDIFF_BTNSCRIPT above): one step per object whose IP moved this frame, on
     // both machines. If the oracle's count is 0 the scene never ran and a CLEAN verdict is vacuous.
     { int nobj = CtSceneActorCount(sc); if (nobj > 64) nobj = 64;
       for (int o = 0; o < nobj; o++) {
-        int oIp2 = w[0x1180 + o * 2] | (w[0x1181 + o * 2] << 8);
+        int oIp2 = w[FV_OBJ_IP + o * 2] | (w[FV_OBJ_IP + 1 + o * 2] << 8);
         int pr2 = 0, mIp2 = CtSceneObjIp(sc, o, &pr2);
         if (oraIpPrev[o] >= 0 && oIp2 != oraIpPrev[o]) oraIpSteps++;
         if (ourIpPrev[o] >= 0 && (mIp2 & 0xFFFF) != ourIpPrev[o]) ourIpSteps++;
