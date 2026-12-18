@@ -1283,10 +1283,9 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
 uint8_t g_objSubOn, g_objSubSub, g_objSubHalf;
 // ...and OBJ on NO screen that reaches the picture: TM without OBJ (bit 4) and no sub-screen OBJ the math can show (TS
 // without OBJ, CGWSEL not adding the sub screen, or CGADSUB with no layer in the math): the sprites draw nothing. Kept
-// per line (g_objNoScreenRow), as TM / TS are channel 4's data and CGADSUB channel 6's; g_objNoScreen = some line has
+// per line (g_frameWin.objOffRow), as TM / TS are channel 4's data and CGADSUB channel 6's; g_frameWin.objOff = some line has
 // it. disasm/notes/field_hdma_tables.md.
-int g_objNoScreen;
-uint8_t g_objNoScreenRow[CAMH];
+// (g_frameWin.objOff / .objOffRow, frame.h)
 uint8_t g_objSubMask[FIELD_WMAX * CAMH], g_objSubRgb[FIELD_WMAX * CAMH * 3];
 // g_objSubMask is a level: a sprite pixel of priority p is the sub pixel there when p < the mask (the main pixel is
 // a BG's that beats it and has the math) and p >= g_objSubTop (it wins the sub screen's own BG pixel). OBJ on the sub
@@ -3138,7 +3137,7 @@ int main(int argc, char** argv) {
       const uint8_t* mlvl = NULL; const uint8_t* slvl = NULL;   // OBJ on both screens: under the BG pixels that beat it
       if (mainPre && both && !CtFieldSceneObjLevels(fm->f.sd, &mlvl, &slvl)) mainPre = NULL;
       g_objSubOn = mainPre && mcov && mw == fm->f.W && mh == fm->f.H;
-      g_objNoScreen = 0;
+      g_frameWin.objOff = 0;
       if (fm->fieldNmi && !fm->battlePhase) {
         // (per line: TM / TS from channel 4 of the set the picture draws, CGADSUB from channel 6, read as the PPU's HDMA reads
         //  them while the picture is drawn -- as the next pass leaves them, CtVmHdmaAheadBank; an empty table or a channel
@@ -3155,22 +3154,22 @@ int main(int argc, char** argv) {
         for (int y = 0; y < CAMH; y++) {
           const int u4 = on4 && o4[0].live, u6 = on6 && o6[0].live;
           const uint8_t tm = u4 ? o4[y].b[0] : tm0, ts = u4 ? o4[y].b[1] : ts0, cg = u6 ? o6[y].b[0] : cg0;
-          g_objNoScreenRow[y] = (uint8_t)(!(tm & 0x10) && !((ts & 0x10) && (ow[FR_CGWSEL_SHADOW] & 0x02) && (cg & 0x27)));
-          g_objNoScreen |= g_objNoScreenRow[y];
+          g_frameWin.objOffRow[y] = (uint8_t)(!(tm & 0x10) && !((ts & 0x10) && (ow[FR_CGWSEL_SHADOW] & 0x02) && (cg & 0x27)));
+          g_frameWin.objOff |= g_frameWin.objOffRow[y];
         }
         // (The bottom lines drawn, a mod: a text box's lines are the ones channel 4 takes OBJ off, and a lowered box
         //  (fillBoxBegin) stands fillBoxDyOf lines lower than those. The rows move down with it; the lines it uncovers
         //  take the line above the box's, the picture's -- as fieldCh5Rows does for the window.)
         const int boxDy = g_fillBoxOn ? fillBoxDyOf(fm->tbTop, TB_H) : 0;
         if (boxDy > 0 && fm->tbTop > 0 && fm->tbTop + boxDy < CAMH) {
-          memmove(g_objNoScreenRow + fm->tbTop + boxDy, g_objNoScreenRow + fm->tbTop, (size_t)(CAMH - fm->tbTop - boxDy));
-          memset(g_objNoScreenRow + fm->tbTop, g_objNoScreenRow[fm->tbTop - 1], (size_t)boxDy);
+          memmove(g_frameWin.objOffRow + fm->tbTop + boxDy, g_frameWin.objOffRow + fm->tbTop, (size_t)(CAMH - fm->tbTop - boxDy));
+          memset(g_frameWin.objOffRow + fm->tbTop, g_frameWin.objOffRow[fm->tbTop - 1], (size_t)boxDy);
         }
         // (...and in "the display's" taller picture, a mod (R5), the box leaves the view for its own place: every line of
         //  its band takes the picture's line next to it.)
         if (g_tallBoxOn && (fm->tbActive || fm->tbClose) && fm->tbTop >= 0 && fm->tbTop + TB_H <= CAMH) {
           const int nb = fm->tbTop > 0 ? fm->tbTop - 1 : fm->tbTop + TB_H < CAMH ? fm->tbTop + TB_H : -1;
-          if (nb >= 0) memset(g_objNoScreenRow + fm->tbTop, g_objNoScreenRow[nb], (size_t)TB_H);
+          if (nb >= 0) memset(g_frameWin.objOffRow + fm->tbTop, g_frameWin.objOffRow[nb], (size_t)TB_H);
         }
       }
       g_objSubBoth = (uint8_t)(g_objSubOn && both);

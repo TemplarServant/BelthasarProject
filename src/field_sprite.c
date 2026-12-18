@@ -172,7 +172,7 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
       }
       shown:
       if (winClip && !win) continue;                       // clip-only (no stencil): just not drawn here
-      if (g_objNoScreen && py >= 0 && py < CAMH && g_objNoScreenRow[py]) continue;   // OBJ on no screen that shows on this line
+      if (g_frameWin.objOff && py >= 0 && py < CAMH && g_frameWin.objOffRow[py]) continue;   // OBJ on no screen that shows on this line
       if (g_objSubOn && px >= 0 && px < g_fw && py >= 0 && py < CAMH) g_objSubDone[(size_t)py * g_fw + px] = 0;
       if (g_objSubOn && px >= 0 && px < g_fw && py >= 0 && py < CAMH && p < g_objSubMask[(size_t)py * g_fw + px] &&
           p >= g_objSubTop[(size_t)py * g_fw + px]) {

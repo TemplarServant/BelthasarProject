@@ -279,9 +279,9 @@ void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
   }
   if (!n) return;
   const int fw0 = g_fw; CtMotFrame* mot0 = g_mot; uint8_t* palMask0 = g_bObjPalMask;
-  const int subOn0 = g_objSubOn, noScr0 = g_objNoScreen, win0 = g_frameWin.bgOn, win30 = g_frameWin.bg3On;
+  const int subOn0 = g_objSubOn, noScr0 = g_frameWin.objOff, win0 = g_frameWin.bgOn, win30 = g_frameWin.bg3On;
   uint8_t* const pal = g_tallPal + (size_t)top * w;   // (the band's rows of the palette record)
-  g_fw = w; g_mot = NULL; g_bObjPalMask = pal; g_objSubOn = 0; g_objNoScreen = 0;
+  g_fw = w; g_mot = NULL; g_bObjPalMask = pal; g_objSubOn = 0; g_frameWin.objOff = 0;
   g_frameWin.bgOn = 0; g_frameWin.bg3On = 0;                     // (the windows' lines are the view's: the band's map took its nearest)
   int lw = 0, lh = 0; const uint8_t* ml = NULL; const uint8_t* sl = NULL;
   const uint8_t* lc = fm->f.sd ? CtFieldSceneCoverage(fm->f.sd, &lw, &lh) : NULL;
@@ -302,7 +302,7 @@ void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
     drawSprite(&fm->assets, band, fm->sidx, fm->spal, sp, af, ax - cx, ay - by, front, tp, bp, 0, 0, 0, 0, 0, NULL, 0,
                drawn, shadow, &st);
   }
-  g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0; g_objNoScreen = noScr0;
+  g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0; g_frameWin.objOff = noScr0;
   g_frameWin.bgOn = win0; g_frameWin.bg3On = win30;
   int wm0, wm1; fieldWideMask(&fm->f, w, &wm0, &wm1);
   for (int y = 0; y < rows; y++)                     // the foreground pass over the sprites, then the band back

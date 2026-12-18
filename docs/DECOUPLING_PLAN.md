@@ -202,6 +202,19 @@ The core publishes one `Frame` per tick. A backend draws it. The frame is cut wh
   - resolution = draw it bigger;
   - frames between = interpolate two frames, which become generic instead of a write per compositor;
   - an HD-2D backend = draw it in 3D from the same frame.
+- **The field's frame, part by part** (`src/frame.h`; each part replaces the reads a pass made of the engine's state,
+  and the gate is the same pictures):
+
+  | Part | State | What is left |
+  |---|---|---|
+  | Sprites (`CtFrameObjs`) | in: the pass reads it and nothing else | the cut above the OAM placement (the object list); the lead's animation tick still runs in the render path (`fieldSpriteGather`) and must leave it first; the sheet drawer `CT_OAMRENDER=0` is a second compositor to retire |
+  | Windows (`CtFrameWindows`) | in as storage: one struct, still a global the passes read | pass it to the passes; the intent form (an iris at x, y, radius r) at the circle's builder |
+  | The sprites' screens per line | in (`CtFrameWindows.objOffRow`) | the sprites' colour-math state (`g_objSub*`), which is built from the map's bake |
+  | The map | not started; `CtSceneLayers` (`scene.h`) already describes it as six layer pictures | the compositor still crops one baked picture (`CtComposeScene`) |
+  | Colour, brightness, the wipe, the text box, the caption plane | not started | |
+
+  A step is checked port against port before the suite: the build of main and the build of the branch run the whole
+  attract (`--scene 433`, 9,000 frames) and every second presented picture must be byte-identical.
 - **The raster share is a ratchet:** how much of a frame still travels as a raster program. It only goes down, and it
   is the honest measure of what an HD backend cannot draw yet.
 
