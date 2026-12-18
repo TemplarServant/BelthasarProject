@@ -436,7 +436,7 @@ void fieldPollEvents(FieldMain* fm) {
     }
   #ifdef __ANDROID__
     else if (fm->e.type == SDL_APP_WILLENTERBACKGROUND) CtTouchPadReset();   // the fingers' ups are not seen there
-    else if (fm->e.type == SDL_APP_DIDENTERFOREGROUND) { g_hostT0 = -1.0; g_hostFrames = 0; }   // no catch-up after a pause
+    else if (fm->e.type == SDL_APP_DIDENTERFOREGROUND) CtHostPaceReanchor();   // no catch-up after a pause
   #endif
     else if (fm->e.type == SDL_KEYDOWN && !fm->e.key.repeat) {   // !repeat: a held key auto-repeats SDL_KEYDOWN; these
       // are edge flags (talk/nav/name/F8), so only the fresh press counts (ROM $00F6 edge-detect). Held

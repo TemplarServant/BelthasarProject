@@ -77,6 +77,17 @@ jobs:
         run: python tools/gen/shapes.py install
       - name: Build every target
         run: python tools/build.py
+      # No desktop build compiles the `#ifdef __ANDROID__` branches, and the APK is only built at a release: a file split
+      # once left one of them naming another file's statics (0.36.0's build run). This parses those sources as Android.
+      - name: The Android-only branches parse
+        if: runner.os == 'Linux'
+        run: |
+          rc=0
+          for f in $(grep -l "__ANDROID__" src/*.c); do
+            gcc -std=c11 -fsyntax-only -w -D__ANDROID__ -Isrc -Isnes $(sdl2-config --cflags) \
+                -DCT_XLAT_NO_GWARP -DCT_AUDIO_SPC_DEFAULT=1 -DCT_DATAFREE "$f" || rc=1
+          done
+          exit $rc
 
       - name: The suite's ROM-free checks
         run: |
