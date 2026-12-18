@@ -27,6 +27,7 @@
 #include "statehandler.h"
 #include "harness_sweep_battle.h"
 #include "harness_util.h"
+#include "battle_ram.h"
 
 // C2/62ED, the overworld's per-cell region nibble (the player's position -> music zone, `$1B9B,X` -> song, C2/2F25),
 // micro-executed against CtWorldRegion. The grid is seeded so each byte's two nibbles differ: on world 0's own data
@@ -658,8 +659,8 @@ int runSweepFxLine(const char* romPath) {
     r[0x5D8E] = (uint8_t)w;
     r[0x007C] = (uint8_t)(0x40 + par); r[0x007D] = 0;
     for (int i = 0; i < 0x1100; i++) r[0xC100 + i] = (uint8_t)(0x96 ^ (i * 7));   // $C100..$D1FF: any reach of the port
-    r[0xCD08] = 0x5A; r[0xCC64] = 0x5A;
-    for (int i = 0; i < 0x11; i++) r[0xCD0D + i] = (uint8_t)(0x3C ^ i);
+    r[BR_FX_SEGMENT_ANGLE] = 0x5A; r[BR_FX_WINDOW_PAIR] = 0x5A;
+    for (int i = 0; i < 0x11; i++) r[BR_FX_QUAD_X + i] = (uint8_t)(0x3C ^ i);
     r[0x0300] = (uint8_t)n; r[0x0301] = (uint8_t)k;
     r[0x0040] = 0x00; r[0x0041] = 0x03; r[0x0042] = 0x7E;
     memcpy(work, r, 0x20000);
@@ -678,7 +679,7 @@ int runSweepFxLine(const char* romPath) {
       for (int i = 0; i < RANGES[g][1]; i++)
         if (work[RANGES[g][0] + i] != r[RANGES[g][0] + i]) { diff = 1; firstDiff = RANGES[g][0] + i; break; }
     { int lines = 0;                                                // liveness: lines the ROM drew
-      for (int i = 0; i < 0x700; i += 4) if (r[0xC161 + i] != (uint8_t)(0x96 ^ ((i + 0x61) * 7))) lines++;
+      for (int i = 0; i < 0x700; i += 4) if (r[BR_FX_LINE_BUFFER_A + i] != (uint8_t)(0x96 ^ ((i + 0x61) * 7))) lines++;
       if (lines) modeSeen[0]++;
       if (lines > 20) modeSeen[1]++;
       if (r[0x5DA0 + k * 4] != x1 || r[0x5DA1 + k * 4] != y1 || r[0x5DA2 + k * 4] != x2 || r[0x5DA3 + k * 4] != y2) modeSeen[2]++; }
@@ -687,10 +688,10 @@ int runSweepFxLine(const char* romPath) {
       bad++;
       if (shown < 10) { shown++;
         printf("  D9 n=%d k=%d $7C=%d seg (%02X,%02X)->(%02X,%02X) w=%02X: first diff $%04X rom=%02X port=%02X  "
-               "rom CD08=%02X corners", n, k, par, x1, y1, x2, y2, w, firstDiff, r[firstDiff], work[firstDiff], r[0xCD08]);
-        for (int i = 0; i < 16; i += 2) printf(" %02X", r[0xCD0D + n + i]);
-        printf("  port CD08=%02X corners", work[0xCD08]);
-        for (int i = 0; i < 16; i += 2) printf(" %02X", work[0xCD0D + n + i]);
+               "rom CD08=%02X corners", n, k, par, x1, y1, x2, y2, w, firstDiff, r[firstDiff], work[firstDiff], r[BR_FX_SEGMENT_ANGLE]);
+        for (int i = 0; i < 16; i += 2) printf(" %02X", r[BR_FX_QUAD_X + n + i]);
+        printf("  port CD08=%02X corners", work[BR_FX_SEGMENT_ANGLE]);
+        for (int i = 0; i < 16; i += 2) printf(" %02X", work[BR_FX_QUAD_X + n + i]);
         printf("\n");
       }
     }
@@ -732,10 +733,10 @@ int runSweepFxShape(const char* romPath) {
     int oi = (c % 10 < 7) ? 3 : (c % 10 - 7);                      // 70 % op 8B, 10 % each of 8A / 89 / AB
     int op = OPS[oi], par = (c >> 1) & 1;
     uint8_t b[4] = { (uint8_t)NEXT(), (uint8_t)NEXT(), (uint8_t)NEXT(), (uint8_t)NEXT() };
-    for (int i = 0; i < 0x400; i++) r[0xB800 + i] = (uint8_t)(0x5C ^ (i * 13) ^ c);   // the tables and the $2180 stream
+    for (int i = 0; i < 0x400; i++) r[BR_FX_SHAPE_HALF_CHORD + i] = (uint8_t)(0x5C ^ (i * 13) ^ c);   // the tables and the $2180 stream
     for (int i = 0; i < 0x1100; i++) r[0xC100 + i] = (uint8_t)(0x96 ^ (i * 7) ^ (c >> 3));   // both window buffers and around
-    for (int i = 0; i < 8; i++) r[0xCAA4 + i] = (uint8_t)NEXT();   // $CAA4..$CAAB: both records, $CAAA
-    r[0xCAD1] = (uint8_t)NEXT(); r[0xCAD2] = (uint8_t)NEXT(); r[0xCAD3] = (uint8_t)NEXT(); r[0xCAD4] = (uint8_t)NEXT();
+    for (int i = 0; i < 8; i++) r[BR_FX_SHAPE_RADIUS + i] = (uint8_t)NEXT();   // $CAA4..$CAAB: both records, $CAAA
+    r[BR_FX_SHAPE_KIND] = (uint8_t)NEXT(); r[0xCAD2] = (uint8_t)NEXT(); r[BR_BOOT_NMI_STEPS_ON] = (uint8_t)NEXT(); r[BR_FX3D_X] = (uint8_t)NEXT();
     for (int i = 0; i < 4; i++) r[0x5DA0 + i] = (uint8_t)NEXT();
     if (op == 0x8B) {
       int k = (c % 23 == 5) ? (NEXT() & 3) : (NEXT() & 1);         // the records programs name (0/1), a few beyond
@@ -743,11 +744,11 @@ int runSweepFxShape(const char* romPath) {
       int shape = NEXT() % 6, rr = NEXT(), sel = NEXT() % 10;
       if (sel < 6) rr = 1 + (rr % 0x7F);                           // the programs' range: 1..7F
       else if (sel == 6) rr = (rr & 1) ? 0x00 : 0x80;               // r & 7F = 0: nothing is drawn
-      r[0xCAD1 + k] = (uint8_t)shape;
-      r[0xCAA4 + k] = (uint8_t)rr;
+      r[BR_FX_SHAPE_KIND + k] = (uint8_t)shape;
+      r[BR_FX_SHAPE_RADIUS + k] = (uint8_t)rr;
       int cy = NEXT(); if (c % 3 == 0) cy = 8 + (cy % 0xCC);       // mostly on screen (AB clamps y to 08..D4)
-      if (c % 97 == 7) { cy = 0; r[0xCAD1 + k] = 2; }              // shape 2 with cy = 0: the column's X runs round
-      r[0xCAA8 + k] = (uint8_t)cy;
+      if (c % 97 == 7) { cy = 0; r[BR_FX_SHAPE_KIND + k] = 2; }              // shape 2 with cy = 0: the column's X runs round
+      r[BR_FX_SHAPE_CENTRE_Y + k] = (uint8_t)cy;
     }
     r[0x0300] = b[0]; r[0x0301] = b[1]; r[0x0302] = b[2]; r[0x0303] = b[3];
     r[0x007C] = (uint8_t)(0x40 + par); r[0x007D] = 0;
@@ -770,10 +771,10 @@ int runSweepFxShape(const char* romPath) {
     for (int i = 0x0200; i < 0x20000 && !diff; i++) if (work[i] != r[i]) { diff = 1; firstDiff = i; }
     if (op == 0x8B && !diff) {
       int k = b[0], changed = 0;
-      for (int i = 0; i < 0x700; i++) if (r[0xC161 + i] != (uint8_t)(0x96 ^ ((i + 0x61) * 7) ^ (c >> 3))) { changed = 1; break; }
-      if ((r[0xCAA4 + k] & 0x7F) == 0) nodraw++;
-      else if (changed && r[0xCAD1 + k] < 6) drew[r[0xCAD1 + k]]++;
-      if (r[0xCAD1 + k] == 2 && r[0xCAA8 + k] == 0 && (r[0xCAA4 + k] & 0x7F)) runaway++;   // the column's X ran round
+      for (int i = 0; i < 0x700; i++) if (r[BR_FX_LINE_BUFFER_A + i] != (uint8_t)(0x96 ^ ((i + 0x61) * 7) ^ (c >> 3))) { changed = 1; break; }
+      if ((r[BR_FX_SHAPE_RADIUS + k] & 0x7F) == 0) nodraw++;
+      else if (changed && r[BR_FX_SHAPE_KIND + k] < 6) drew[r[BR_FX_SHAPE_KIND + k]]++;
+      if (r[BR_FX_SHAPE_KIND + k] == 2 && r[BR_FX_SHAPE_CENTRE_Y + k] == 0 && (r[BR_FX_SHAPE_RADIUS + k] & 0x7F)) runaway++;   // the column's X ran round
     }
     if (!diff) { ok++; opsOk[oi]++; }
     else {
@@ -781,8 +782,8 @@ int runSweepFxShape(const char* romPath) {
       if (shown < 10) { shown++;
         printf("  %02X %02X %02X %02X %02X $7C=%d: first diff $%05X rom=%02X port=%02X  (shape rec: CAA4=%02X%02X CAA6=%02X%02X "
                "CAA8=%02X%02X CAD1=%02X%02X)\n", op, b[0], b[1], b[2], b[3], par, firstDiff,
-               firstDiff >= 0 ? r[firstDiff] : 0, firstDiff >= 0 ? work[firstDiff] : 0, r[0xCAA4], r[0xCAA5], r[0xCAA6],
-               r[0xCAA7], r[0xCAA8], r[0xCAA9], r[0xCAD1], r[0xCAD2]);
+               firstDiff >= 0 ? r[firstDiff] : 0, firstDiff >= 0 ? work[firstDiff] : 0, r[BR_FX_SHAPE_RADIUS], r[0xCAA5], r[BR_FX_SHAPE_CENTRE_X],
+               r[0xCAA7], r[BR_FX_SHAPE_CENTRE_Y], r[0xCAA9], r[BR_FX_SHAPE_KIND], r[0xCAD2]);
       }
     }
   }
@@ -824,15 +825,15 @@ int runSweepFxQuad(const char* romPath) {
     r[0x5D8A] = (uint8_t)((q % 9 == 3) ? 0xFF : NEXT());           // D2's palette id (FF = none)
     r[0x5D8E] = (uint8_t)((q % 11 == 4) ? 0 : NEXT());             // the half-width
     r[0x5D8F] = (uint8_t)NEXT();
-    for (int i = 0; i < 0x6E; i++) r[0xCA32 + i] = (uint8_t)NEXT();   // the slot records, $CA95/96 and the 3-D objects
-    for (int i = 0; i < 0x25; i++) r[0xCAD1 + i] = (uint8_t)NEXT();   //   ($CAD1..$CAF5)
-    if (q % 6 == 1) { r[0xCAF0] = r[0xCAEC]; r[0xCAF1] = r[0xCAED]; }   // flat tops / bottoms / points on one line
-    if (q % 6 == 2) { r[0xCAF4] = r[0xCAF0]; r[0xCAF5] = r[0xCAF1]; }
-    if (q % 6 == 3) { r[0xCAF4] = r[0xCAEC]; r[0xCAEE] = r[0xCAEA]; }
-    for (int i = 0; i < 0x11; i++) r[0xCD0D + i] = (uint8_t)NEXT();
-    r[0xCD08] = (uint8_t)NEXT(); r[0xCC64] = (uint8_t)NEXT(); r[0xCD2D] = (uint8_t)NEXT();
+    for (int i = 0; i < 0x6E; i++) r[BR_FX_PROG_ACTIVE + i] = (uint8_t)NEXT();   // the slot records, $CA95/96 and the 3-D objects
+    for (int i = 0; i < 0x25; i++) r[BR_FX_SHAPE_KIND + i] = (uint8_t)NEXT();   //   ($CAD1..$CAF5)
+    if (q % 6 == 1) { r[BR_FX3D_TRI_Y + 4] = r[BR_FX3D_TRI_Y]; r[0xCAF1] = r[0xCAED]; }   // flat tops / bottoms / points on one line
+    if (q % 6 == 2) { r[BR_FX3D_TRI_Y + 8] = r[BR_FX3D_TRI_Y + 4]; r[0xCAF5] = r[0xCAF1]; }
+    if (q % 6 == 3) { r[BR_FX3D_TRI_Y + 8] = r[BR_FX3D_TRI_Y]; r[BR_FX3D_TRI_X + 4] = r[BR_FX3D_TRI_X]; }
+    for (int i = 0; i < 0x11; i++) r[BR_FX_QUAD_X + i] = (uint8_t)NEXT();
+    r[BR_FX_SEGMENT_ANGLE] = (uint8_t)NEXT(); r[BR_FX_WINDOW_PAIR] = (uint8_t)NEXT(); r[BR_FX_OAM_CLEAR_OFF] = (uint8_t)NEXT();
     int X = (q & 1) ? 0x10 : 0x00;
-    if (op == 0x86 && (q % 4 == 0)) r[0xCA74 + X] = 1;             // the loop's last pass (the exit arm)
+    if (op == 0x86 && (q % 4 == 0)) r[BR_FX_PROG_LOOP_COUNT + X] = 1;             // the loop's last pass (the exit arm)
     r[0x007C] = (uint8_t)NEXT(); r[0x007D] = (uint8_t)NEXT();      // which buffer is drawn ($7C & 1)
     uint8_t b[8];
     for (int i = 0; i < 8; i++) b[i] = (uint8_t)NEXT();
@@ -1064,9 +1065,9 @@ int runSweepFx80(const char* romPath) {
         int q = (c >> 1) & 3;
         if (op == 0xB8 || op == 0xA1) {
           int k = o & 0xFF;
-          if (q == 1) r[0xCAF0 + k] = r[0xCAEC + k];               // y0 = y1
+          if (q == 1) r[BR_FX3D_TRI_Y + 4 + k] = r[BR_FX3D_TRI_Y + k];               // y0 = y1
           if (q == 2) r[((c >> 3) & 1) ? 0xCAF0 + k : 0xCAEC + k] = 0;   // an apex on line 0
-          if (q == 3) r[0xCAEE + k] = r[0xCAEA + k];               // x0 = x1
+          if (q == 3) r[BR_FX3D_TRI_X + 4 + k] = r[BR_FX3D_TRI_X + k];               // x0 = x1
         }
       }
       r[0x0040] = (uint8_t)at; r[0x0041] = (uint8_t)(at >> 8); r[0x0042] = 0xD1;
@@ -1161,9 +1162,9 @@ int runSweepFxMisc(const char* romPath) {
         for (int i = 0; i < 0x20000; i++) r[i] = (uint8_t)NEXT();
         r[0x007C] = (uint8_t)NEXT(); r[0x007D] = (uint8_t)NEXT();
         if ((c & 3) == 2) {                                        // the split points
-          if (op == 0xD5) r[0xCAA4 + b0] = 0;
-          if (op == 0xD6) r[0xCAA4 + b0] = r[0x5D8E];
-          if (op == 0xE8) r[0xCD38] = (uint8_t)(NEXT() % 0x60);
+          if (op == 0xD5) r[BR_FX_SHAPE_RADIUS + b0] = 0;
+          if (op == 0xD6) r[BR_FX_SHAPE_RADIUS + b0] = r[0x5D8E];
+          if (op == 0xE8) r[BR_FX_BAND_HALF_HEIGHT] = (uint8_t)(NEXT() % 0x60);
           if (op == 0xEE) { r[0x5DA1] = (uint8_t)(8 + NEXT() % 0xCD); r[0xCD3A] = (uint8_t)(NEXT() % 9); r[0xCD3B] = (uint8_t)(NEXT() % 10); }
           if (op == 0xD3) r[0x5D8E] = (uint8_t)(NEXT() & 0x3F);
           if (op == 0xD4) r[0x5D89] = (uint8_t)(NEXT() & 0x0F);
@@ -1255,7 +1256,7 @@ int runSweepFx3d(const char* romPath) {
       if (seed) { memcpy(r, seed, 0x20000); X = seedX; }
       else {
         for (int i = 0; i < 0x20000; i++) r[i] = (uint8_t)NEXT();
-        if (c & 2) { r[0xCAFC] = 0xFF; r[0xCAFD] = 0xFF; }        // half the cases at A7's full scale
+        if (c & 2) { r[BR_FX3D_SCALE] = 0xFF; r[0xCAFD] = 0xFF; }        // half the cases at A7's full scale
       }
       r[0x0040] = (uint8_t)at; r[0x0041] = (uint8_t)(at >> 8); r[0x0042] = 0xD1;
       memcpy(work, r, 0x20000);
@@ -1512,14 +1513,14 @@ int runSweepShake(const char* romPath) {
   for (int c = 0; c < 6000; c++) {
     uint8_t* r = s->ram;
     for (int i = 0; i < 0x210; i++) r[0xBC80 + i] = (uint8_t)(0x96 ^ (i * 7));
-    for (int i = 0; i < 0x4D; i++) r[0xCCA4 + i] = (uint8_t)NEXT();
+    for (int i = 0; i < 0x4D; i++) r[BR_SHAKE_OFFSET + i] = (uint8_t)NEXT();
     for (int i = 0; i < 0x38; i++) r[0x0580 + i] = (uint8_t)(0x3C ^ i);
     for (int i = 0; i < 12; i++) r[0x2C70 + i] = (uint8_t)NEXT();
     for (int i = 0; i < 4; i++) r[0xBB01 + i] = (c % 3) ? 0 : (uint8_t)NEXT();
-    for (int i = 0; i < 8; i++) r[0xCA5A + i] = (uint8_t)NEXT();
-    for (int i = 0; i < 6; i++) r[0xCC91 + i] = ((c >> (i / 2)) & 1) ? (uint8_t)NEXT() : 0;
+    for (int i = 0; i < 8; i++) r[BR_FX_PROG_ANCHOR_X + i] = (uint8_t)NEXT();
+    for (int i = 0; i < 6; i++) r[BR_FX_LINE_WAVE_LAYER + i] = ((c >> (i / 2)) & 1) ? (uint8_t)NEXT() : 0;
     for (int i = 0; i < 0x100; i++) r[0x0A00 + i] = (uint8_t)NEXT();
-    r[0xCA92] = (uint8_t)(c % 4);
+    r[BR_SCROLL_REFILL_MODE] = (uint8_t)(c % 4);
     for (int ax = 0; ax < 2; ax++) {                                // the two axes' counters, aimed at their branches
       int o = ax ? 0xCCB8 : 0xCCB0, k = (c >> (2 + ax * 3)) & 7;
       r[o] = (uint8_t)((k == 7) ? NEXT() : (k % 4));
@@ -1530,13 +1531,13 @@ int runSweepShake(const char* romPath) {
       r[o + 6] = (uint8_t)(rel == 0 ? r[o + 7] : rel == 1 ? (r[o + 7] + 1 + (NEXT() & 3)) & 0x1F : rel == 2 ? 1 : NEXT() & 0x0F);
       if (rel == 2) r[o + 7] = 0;
     }
-    r[0xCCC0] = (uint8_t)NEXT();
-    { static const uint8_t E[5] = { 0x00, 0x01, 0x80, 0x81, 0x40 }; r[0xCCE5] = E[c % 5]; }
+    r[BR_SHAKE_LAYER_MASK] = (uint8_t)NEXT();
+    { static const uint8_t E[5] = { 0x00, 0x01, 0x80, 0x81, 0x40 }; r[BR_PAL_RECORD_COMMIT] = E[c % 5]; }
     r[0x007C] = (uint8_t)NEXT(); r[0x007D] = (uint8_t)NEXT();
     memcpy(work, r, 0x20000);
     CtBattleShakeNmiMem(work);
     cases++;
-    int in0 = r[0xCCB0], in6 = r[0xCCB6], in8 = r[0xCCB8], inE = r[0xCCBE];
+    int in0 = r[BR_SHAKE_X_ON], in6 = r[0xCCB6], in8 = r[BR_SHAKE_Y_ON], inE = r[0xCCBE];
     int fail = 0;
     for (int pass = 0; pass < 2 && !fail; pass++) {
       s->cpu->e = false; s->cpu->mf = true; s->cpu->xf = false; s->cpu->d = false; s->cpu->i = true;
@@ -1555,18 +1556,18 @@ int runSweepShake(const char* romPath) {
         if (work[RANGES[g][0] + i] != r[RANGES[g][0] + i]) { diff = 1; firstDiff = RANGES[g][0] + i; break; }
     if (r[0xCCB2] == 0 && in0) live[0]++;
     if (in0 && r[0xCCB6] < in6) live[1]++;
-    if ((in0 && !r[0xCCB0]) || (in8 && !r[0xCCB8])) live[2]++;
+    if ((in0 && !r[BR_SHAKE_X_ON]) || (in8 && !r[BR_SHAKE_Y_ON])) live[2]++;
     if ((in0 && r[0xCCB6] > in6) || (in8 && r[0xCCBE] > inE)) live[3]++;
     if (r[0xCCBA] == 0 && in8) live[4]++;
-    if ((c % 4) >= 2 && (r[0xCC91] | r[0xCC92] | r[0xCC95] | r[0xCC96])) live[5]++;
+    if ((c % 4) >= 2 && (r[BR_FX_LINE_WAVE_LAYER] | r[0xCC92] | r[0xCC95] | r[0xCC96])) live[5]++;
     if ((c % 5) == 2 || (c % 5) == 3) live[(c % 5) == 2 ? 6 : 7]++;
     if (!diff) ok++;
     else {
       bad++;
       if (shown < 10) { shown++;
         printf("  case %d var=%d: first diff $%04X rom=%02X port=%02X  rom CCA4..AF", c, c % 4, firstDiff, r[firstDiff], work[firstDiff]);
-        for (int i = 0; i < 12; i++) printf(" %02X", r[0xCCA4 + i]);
-        printf("  port"); for (int i = 0; i < 12; i++) printf(" %02X", work[0xCCA4 + i]);
+        for (int i = 0; i < 12; i++) printf(" %02X", r[BR_SHAKE_OFFSET + i]);
+        printf("  port"); for (int i = 0; i < 12; i++) printf(" %02X", work[BR_SHAKE_OFFSET + i]);
         printf("\n");
       }
     }
