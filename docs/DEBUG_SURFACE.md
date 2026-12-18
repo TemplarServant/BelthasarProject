@@ -1278,7 +1278,7 @@ battlesfxout f269 cmd=18 id=40 pan=86 voices 3 -> 3
 
 `battlesfx` (under `CT_BATTLE_TRACE`) reports what the anim script STAGED. This reports what came
 OUT: the DSP voice count either side of the post, read through a new optional `voices` hook on
-`CtBattleSoundSink` (NULL for hosts that have no APU, e.g. `ct.exe`). Staging and posting prove
+the battle's `CtSoundPort` (sound_port.h; NULL for hosts that have no APU, e.g. `ct.exe`). Staging and posting prove
 nothing on their own — a byte-perfect mailbox with no key-on is silence.
 
 `CT_AUDIO_VOICETRACE=1` prints the DSP voice count EVERY frame (`voices f234 n=8`). That is the

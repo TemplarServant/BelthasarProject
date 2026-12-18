@@ -34,10 +34,10 @@
 // ---- Sound sink (ct_vm.h; disasm/notes/audio_commands.md sec. 6) ----
 // The VM stages sound commands in WRAM at $1E00-$1E03 as the ROM does, then hands off through this hook
 // (the C analogue of `JSL $C7:0004`). The mailbox stays in WRAM because $1E03 persists across commands.
-static CtSoundSink gSoundSink = { 0, 0, 0, 0 };
-void CtSceneSetSoundSink(const CtSoundSink* sink) {
+static CtSoundPort gSoundSink;
+void CtSceneSetSoundSink(const CtSoundPort* sink) {
   if (sink) gSoundSink = *sink;
-  else { gSoundSink.ctx = 0; gSoundSink.post = 0; gSoundSink.port = 0; gSoundSink.songBytes = 0; }
+  else memset(&gSoundSink, 0, sizeof gSoundSink);
 }
 // The load's last sound JSLs: the scripts' init (C0/5709) and obj0's slot 1 (C0/56C8 -> C0/595C) run at the load's end
 // with the NMI off. With CtSceneLoadPostsMode on they are queued here, each with the object pass's cycles so far, and
@@ -3049,7 +3049,7 @@ static int vmSoundPostMem(Mem* mem, int blen, int startLine) {   // the `JSL $C7
     w8(mem, 0x7E1E00, 0x00);
     return startLine;                                          // nothing crossed here: the load's black prices it
   }
-  if (gSoundSink.post) rr = gSoundSink.post(gSoundSink.ctx, mem->s, startLine);
+  if (gSoundSink.post) { CtSoundAt at = { startLine, 0 }; rr = gSoundSink.post(gSoundSink.ctx, mem->s, &at); }
   // ...and the callee's teardown: C7/0150's one exit C7/0192-0194 `STZ $00` (D = $1E00) is reached from every path,
   // so $7E1E00 is zero after the JSL. Through w8: a raw stage-and-clear would drop the byte out of the write mask.
   // audio_commands.md.

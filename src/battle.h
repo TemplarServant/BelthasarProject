@@ -18,6 +18,7 @@
 #define CT_BATTLE_H
 
 #include <stdint.h>
+#include "sound_port.h"
 
 // Input bitmask routed into CtBattleTick's `input` arg while the field is in battlePhase (the field
 // pipeline is frozen in battle so these edges are single-use). Edges = "pressed this frame"; the *H
@@ -518,7 +519,7 @@ typedef struct CtBattleHost {
   int bootApuFrames;         // frames the field's C0/1BAB post (JSL C7:0004) cost: the boot's first wait, before its 18 setup passes
   int bootSyncFree;          // the free sync mode: that post was priced at no frames (not left unpriced -- a fixture's case)
   int renderFramesAbs;       // a host that never ran a boot (field.c's WRAM render host): its frames are the render clock
-  int sndStall;              // the SPC rule (CtBattleSoundSink.postRule): frames the main thread still sits in a JSL C7/0004 the
+  int sndStall;              // the SPC rule (the sound port's priced post): frames the main thread still sits in a JSL C7/0004 the
                              //   SPC kept past the vblank -- the NMI's service runs, the main loop does not
   int fleeT;                 // frames since the trigger (C1/81F3's frame = 0)
   int fleeExitT;             // frames since the action's $A013 drop (CD/03C9's sound at +5, CD/0516 at +20..22)
@@ -1213,30 +1214,22 @@ int  CtBattleRun(CtBattleHost* h);
 
 // ---- Sound sink (disasm/notes/battle_sfx_ops.md + battle_sfx_ops_inputs.md) ------------------
 // The battle module reaches the SPC as the field VM does: it stages a command at $7E:1E00-$1E02 and then
-// needs the `JSL $C7:0004` that flushes it. The module asks for that JSL through this hook (the same shape
-// as ct_vm.h's CtSoundSink). `post` must be synchronous: the ROM's driver consumes the command inside the
+// needs the `JSL $C7:0004` that flushes it. The module asks for that JSL through this hook (the same port
+// the field VM has). `post` must be synchronous: the ROM's driver consumes the command inside the
 // frame ($C7:0196's `STZ $00` clears $1E00). With no sink installed the battle stages nothing, as in every
 // headless regression run.
-typedef struct {
-  void*  ctx;
-  void (*post)(void* ctx, uint8_t* mem7E);   // JSL $C7:0004 on the staged $1E00 mailbox
-  // Optional, may be NULL: how many DSP voices are sounding right now (a posted command with no key-on is
-  // silence).
-  int  (*voices)(void* ctx);
-  // Optional, may be NULL: the same JSL under the timing rule (the infinitely fast CPU, CT_ORACLE_NMION_HOLD=1 +
-  // CT_ORACLE_IFAST=1; the host installs it only then). The post happens where the battle NMI's own waits left the
-  // beam -- `nmiLine` = the last raster wait of this frame's service (CD/09AA's line 64, the program's op C1), 0 for none;
-  // `padLatch` = the service ran the pad latch C2/8002 (the auto-joypad wait, `$7E` = 1/2) -- and the same NMI comes in
-  // every frame the JSL spans. Returns the frame boundaries the JSL crossed (the main thread's stall), -1 unpriced.
-  int  (*postRule)(void* ctx, uint8_t* mem7E, int nmiLine, int padLatch);
-  // Optional, may be NULL (the rule only): one frame of SPC, run by CtBattleRun after each tick of a headless fight (it
-  // runs inside one host frame; the live host's loop runs the SPC itself).
-  void (*frameSpc)(void* ctx);
-  // Optional, may be NULL: the APU out-port k ($2140+k) as the CPU reads it now -- CD/0432's `LDA $002141` poll in the
-  // exit tail (CtBattleExitPoll). NULL reads 0, so a headless fight never spins on an APU that is not there.
-  uint8_t (*port)(void* ctx, int k);
-} CtBattleSoundSink;
-void CtBattleSetSoundSink(const CtBattleSoundSink* sink);   // NULL detaches
+// The hook is a CtSoundPort (sound_port.h). What the battle asks of its members:
+// - `post`: the JSL on the staged $1E00 mailbox. CtSoundAt.line = the last raster wait of this frame's NMI service
+//   (CD/09AA's line 64, the program's op C1), 0 for none; CtSoundAt.padLatch = the service ran the pad latch C2/8002
+//   (the auto-joypad wait, `$7E` = 1/2). Under the timing rule (the infinitely fast CPU; the host wires a priced post
+//   only then) the post happens where the battle NMI's own waits left the beam, the same NMI comes in every frame the
+//   JSL spans, and it returns the frame boundaries the JSL crossed (the main thread's stall); -1 = unpriced.
+// - `voices` (optional): how many DSP voices are sounding right now (a posted command with no key-on is silence).
+// - `frameSpc` (optional, the rule only): one frame of SPC, run by CtBattleRun after each tick of a headless fight (it
+//   runs inside one host frame; the live host's loop runs the SPC itself).
+// - `port` (optional): the APU out-port k ($2140+k) as the CPU reads it now -- CD/0432's `LDA $002141` poll in the
+//   exit tail (CtBattleExitPoll). NULL reads 0, so a headless fight never spins on an APU that is not there.
+void CtBattleSetSoundSink(const CtSoundPort* sink);   // NULL detaches
 int  CtBattleExitPoll(CtBattleHost* h);   // CD/042B-0438, after a CD/044A wait: 1 = on to CD/043E `JSL C0/000B`
 
 #endif

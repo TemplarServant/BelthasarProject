@@ -667,8 +667,8 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
     if (cls == 0x6AC8 || cls == 0x6F85 || cls == 0x7143) {      // the time gauge's controller, swirl, era markers
       int r = cls == 0x6AC8 ? obGaugeCtl(ram, B) : cls == 0x6F85 ? obGaugeSwirl(ram, B) : obGaugeMarker(ram, B);
       { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
-      if (r == 2 && CtWorldGaugeTakeSound() && g_owJsl) {      // C2/6BE9 JSL C7/0004 inside the pass (as C2/2F49)
-        int n = g_owJsl(ram);
+      if (r == 2 && CtWorldGaugeTakeSound() && g_owSound.post) {      // C2/6BE9 JSL C7/0004 inside the pass (as C2/2F49)
+        int n = g_owSound.post(g_owSound.ctx, ram, NULL);
         if (n > 0) { g_owSuspendNmis = n; g_owResumeBlock = b + OWOBJ_STRIDE; return; }
       }
       continue;

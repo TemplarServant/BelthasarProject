@@ -97,6 +97,15 @@
 
 // main()'s state before the first frame (D8): the frame loop's buffers, the animation, menu, textbox, battle, world
 // and fade machines' starting values.
+// The sound ports' posts (sound_port.h): each engine's JSL C7/0004, wired to this host's backend (field_sound.c,
+// field_state.c, host_world.c) with the engine's own account of where the JSL begins.
+static int portPostVm(void* ctx, uint8_t* mem7E, const CtSoundAt* at) { return fieldSoundPostVm(ctx, mem7E, at ? at->line : 0); }
+static int portPostBattle(void* ctx, uint8_t* mem7E, const CtSoundAt* at) { (void)at; fieldSoundPost(ctx, mem7E); return -1; }   // (no clock)
+static int portPostBattleRule(void* ctx, uint8_t* mem7E, const CtSoundAt* at) {
+  return fieldSoundPostBattleRule(ctx, mem7E, at ? at->line : 0, at ? at->padLatch : 0);
+}
+static int portPostWorld(void* ctx, uint8_t* mem7E, const CtSoundAt* at) { (void)ctx; (void)at; return owSoundJsl(mem7E); }
+static int portPostTitle(void* ctx, uint8_t* mem7E, const CtSoundAt* at) { (void)mem7E; (void)at; titleSoundPost(ctx); return -1; }
 void fieldStateInit(FieldMain* fm) {
   fm->fb = (uint8_t*)calloc((size_t)CAMW * CAMH * 3, 1);   // zeroed: the pre-first-compose frame
                                                                 // (the --menutest f0 menu freeze) is black,
@@ -292,8 +301,8 @@ void fieldStateInit(FieldMain* fm) {
   // mailbox and the same `JSL $C7:0004` the field VM and the battle use. Attached even without an
   // SPC: the stores still land on the WRAM page, as they do on hardware with the driver's
   // latch down, and `post` is then inert.
-  { static CtTitleSoundSink tsink; tsink.ctx = fm->audio; tsink.mail = titleSoundMail;
-    tsink.post = titleSoundPost; tsink.wait = titleSoundWait;
+  { static CtSoundPort tsink; tsink.ctx = fm->audio; tsink.mail = titleSoundMail;
+    tsink.post = portPostTitle; tsink.wait = titleSoundWait;
     g_titleMail = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
     CtTitleIntroSetSoundSink(&titleIntro, &tsink); }
   fm->introShot = -1;                                       // last swing frame checked
@@ -585,18 +594,18 @@ void fieldAudioOpen(FieldMain* fm) {
       if (fm->audio && CtAudioReady(fm->audio) && fm->f.vm) {
         if (!fm->ruleSeeded && !stateApu[0]) CtAudioSeedMailboxPage(fm->audio, CtSceneMem7E(fm->f.vm));     // the $C7:00FF tail incl. the $1E05 latch
         g_fieldAudio = fm->audio;
-        CtWorldSetJsl(owSoundJsl);                    // the overworld pass's inline JSL (C2/2F0F)
-        { static CtSoundSink sink; sink.ctx = fm->audio; sink.post = fieldSoundPostVm; sink.port = fieldSoundPort; sink.songBytes = fieldSoundSongBytes;
+        { static CtSoundPort wsink; wsink.ctx = fm->audio; wsink.post = portPostWorld; CtWorldSetSoundPort(&wsink); }                  // the overworld pass's inline JSL (C2/2F0F)
+        { static CtSoundPort sink; sink.ctx = fm->audio; sink.post = portPostVm; sink.port = fieldSoundPort; sink.songBytes = fieldSoundSongBytes;
           CtSceneSetSoundSink(&sink); CtSceneLoadPostsMode(1); }   // the VM's six sound ops reach the SPC (a load's
                                                                     //   last ones in its last frame: CtSceneLoadPostsFlush)
         // ...and the battle module's anim-script SFX reach it through the same wire (battle.h's
-        // CtBattleSoundSink; disasm/notes/battle_sfx_ops_inputs.md sec. 6). Same `post`, because both sides
+        // sound port; disasm/notes/battle_sfx_ops_inputs.md sec. 6). Same `post`, because both sides
         // stage the same $7E:1E00 mailbox on the same WRAM image -- battle.c runs on CtSceneMem7E too.
-        { static CtBattleSoundSink bsink; bsink.ctx = fm->audio; bsink.post = fieldSoundPost;
+        { static CtSoundPort bsink; bsink.ctx = fm->audio;
+          bsink.post = g_ruleAudio ? portPostBattleRule : portPostBattle;   // the rule: priced, the main thread stalls
           bsink.voices = fieldSoundVoices;          // so a battle SFX can be checked on its output
           bsink.port = g_ruleAudio ? fieldSoundPort : NULL;   // CD/0432's `LDA $002141` (CtBattleExitPoll): only an SPC
                                                      //   that stands for the cartridge's answers it; else it reads 0
-          bsink.postRule = g_ruleAudio ? fieldSoundPostBattleRule : NULL;   // the rule: priced, the main thread stalls
           bsink.frameSpc = g_ruleAudio ? fieldSoundFrameSpc : NULL;          // ...and a headless fight's SPC runs
           CtBattleSetSoundSink(&bsink); }
         // In the ROM the $C7 upload tail seeds $1E00-$1EFF at boot, before any location load. Here the first

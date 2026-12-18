@@ -268,8 +268,8 @@ static int vdTileSolid(void* ctx, int tx, int ty) {
 // --vmdiff's sound sink: a CtAudio seeded from the savestate's APU (SPC, DSP, ARAM), so the VM's sound ops
 // run the transfer the oracle is about to run and the loader clock prices it; the VM then loses the frames
 // the ROM's parked main loop does. VMDIFF_NOAUDIO=1 installs the unpriced sink.
-static int vdSoundPost(void* ctx, uint8_t* mem7E, int startLine) {
-  CtAudio* a = (CtAudio*)ctx; int fr = 0, el = startLine;
+static int vdSoundPost(void* ctx, uint8_t* mem7E, const CtSoundAt* at) {
+  CtAudio* a = (CtAudio*)ctx; int startLine = at ? at->line : 0, fr = 0, el = startLine;
   // (the rule: a field scene -- its V-IRQ C0/ECCC at line 211 unless $010F bit 7, as field.c says it per frame)
   if (CtAudioRuleOn()) CtAudioSetRuleIrq(a, (mem7E && !(mem7E[0x010F] & 0x80)) ? 211 : -1);
   CtAudioSetPostLine(a, startLine); CtAudioService(a, mem7E); CtAudioLastPostRaster(a, &fr, &el, NULL);
@@ -295,7 +295,7 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
   // Give the VM the ROM image, as field.c does: ct_vm.c gates every ROM-table read on it, so without it
   // this harness would run a different engine than the live one.
   CtAudio* vdAudio = NULL;
-  static CtSoundSink vsink;
+  static CtSoundPort vsink;
   { int rlv = 0; uint8_t* rimg = CtReadFile(romPath, &rlv); if (rimg) free(rimg);
     CtSceneSetRomImage(rom, rlv);
     if (!getenv("VMDIFF_NOAUDIO")) { vdAudio = CtAudioInit(rom, rlv);

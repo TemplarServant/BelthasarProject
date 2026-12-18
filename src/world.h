@@ -9,6 +9,7 @@
 // The NMI copies $20-$2B to BG1/2/3 HOFS/VOFS (C2/01D8-0211). The overworld is a torus: no edge clamps.
 #include <stddef.h>
 #include <stdint.h>
+#include "sound_port.h"
 
 typedef struct CtWorldCam {
   uint16_t bg1h, bg2h;   // $20/$21, $22/$23 -- unwrapped camera X, 0..1535
@@ -189,8 +190,7 @@ int  CtWorldLeadBlock(const uint8_t* ram);
 void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked, int facingInit);
 // The overworld pass's inline `JSL C7/0004` (C2/2F0F): the host posts the staged mailbox on its SPC and returns the NMIs
 // the call crossed. A positive count suspends the pass (CtWorldTakePassSuspend); the next CtWorldAmbientFrame resumes it.
-typedef int (*CtWorldJslFn)(uint8_t* ram);
-void CtWorldSetJsl(CtWorldJslFn fn);
+void CtWorldSetSoundPort(const CtSoundPort* port);   // NULL detaches; `post` returns the NMIs the JSL crossed
 int  CtWorldTakePassSuspend(void);    // NMIs crossed by this frame's inline JSL (0 = the pass completed), consumed
 void CtWorldHdmaSet(int ch, uint8_t dmap, uint8_t bbad, uint16_t tbl);   // an HDMA channel as a native programs it
 int  CtWorldHdmaGet(int ch, uint8_t* dmap, uint8_t* bbad, uint16_t* tbl);

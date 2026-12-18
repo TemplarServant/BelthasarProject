@@ -131,7 +131,7 @@ void fieldSoundPost(void* ctx, uint8_t* mem7E) {
   CtAudioService((CtAudio*)ctx, mem7E);
   if (g_ruleAudio) CtAudioSetRuleIrq((CtAudio*)ctx, -1);
 }
-// The battle's JSL under the rule (CtBattleSoundSink.postRule; CtAudioRuleOn): it starts where the battle NMI's own waits
+// The battle's JSL under the rule (the battle's sound port, sound_port.h; CtAudioRuleOn): it starts where the battle NMI's own waits
 // left the beam (its last raster wait's line, else the pad latch's auto-read, else the vblank), and every NMI the JSL
 // spans waits the same. Returns the vblanks it crossed.
 int fieldSoundPostBattleRule(void* ctx, uint8_t* mem7E, int nmiLine, int padLatch) {
@@ -206,7 +206,7 @@ int fieldTapeNext(const char* env, int frame) {
 }
 int fieldLitTapeNext(int frame) { return fieldTapeNext("CT_LITTAPE", frame); }
 int fieldClkTapeNext(int frame) { return fieldTapeNext("CT_CLKTAPE", frame); }
-// C7/0A39-0A51, what a song command leaves in the mailbox's third and fourth bytes (ct_vm.h CtSoundSink.songBytes): only
+// C7/0A39-0A51, what a song command leaves in the mailbox's third and fourth bytes (sound_port.h CtSoundPort.songBytes): only
 // a command the dispatch takes to C7/01A1 ($10, $11, $14, $15 with the driver latch up) with a song id under the count.
 int fieldSoundSongBytes(void* ctx, const uint8_t* mem7E, uint8_t out[2]) {
   CtAudio* a = (CtAudio*)ctx; int edl = 0, scalar = 0;
