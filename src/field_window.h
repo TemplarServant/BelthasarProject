@@ -4,26 +4,26 @@
 #define CT_FIELD_WINDOW_H
 #include <stdint.h>
 #include "field_host.h"
+#include "frame.h"
 
-extern int16_t g_bgWinL[256], g_bgWinR[256];
-extern int g_bgWinOn, g_bgWinMask;
+extern CtFrameWindows g_frameWin;            // this frame's windows (frame.h), filled by the *Rows functions below
 extern uint8_t* g_bgWinPic; extern uint8_t* g_bgWinPrio; extern int g_bgWinPicW, g_bgWinPicH;
 extern uint8_t* g_tallWinOwn; extern const uint8_t* g_tallWinPic;
 extern uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; extern int g_bgWinLayOn;
-extern int g_bg3WinOn; extern uint8_t* g_bg3WinPicCov; extern uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
+extern uint8_t* g_bg3WinPicCov; extern uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
 
 // Window 1's edges, row by row, as channel 5's table hands them out this frame.
 void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R);
 // ...moved `hold` lines down (the bottom lines' hold, a mod).
 void fillWinRowsHold(int16_t* L, int16_t* R, int hold);
-// This frame's window on BG1/BG2 (g_bgWinOn, g_bgWinL/R, g_bgWinMask) and on BG3 (g_bg3WinOn, g_bg3WinM).
+// This frame's window on BG1/BG2 (g_frameWin.bgOn, g_frameWin.bgL/R, g_frameWin.bgMask) and on BG3 (g_frameWin.bg3On, g_bg3WinM).
 void fieldBgWindowRows(const uint8_t* w128);
 void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch);
 
 static inline int bgWinIn(int x, int y) {
-  if (!g_bgWinOn && g_bg3WinOn) return y >= 0 && y < CAMH && x >= 0 && x < g_fw && g_bg3WinM[(size_t)y * g_fw + x];
+  if (!g_frameWin.bgOn && g_frameWin.bg3On) return y >= 0 && y < CAMH && x >= 0 && x < g_fw && g_bg3WinM[(size_t)y * g_fw + x];
   x -= g_fx;                                     // (the widescreen picture's x -> the view's)
-  return g_bgWinOn && y >= 0 && y < CAMH && x >= g_bgWinL[y] && x <= g_bgWinR[y];
+  return g_frameWin.bgOn && y >= 0 && y < CAMH && x >= g_frameWin.bgL[y] && x <= g_frameWin.bgR[y];
 }
 // ...where it takes BG1 AND BG2 away: nothing of them is left for a sprite to lose to.
 static inline int bgWinAt(int x, int y) { return !g_bgWinPic && bgWinIn(x, y); }
@@ -32,15 +32,12 @@ static inline int bgWinAt(int x, int y) { return !g_bgWinPic && bgWinIn(x, y); }
 static inline int bgWinPart(int x, int y, int W, int H) { return g_bgWinPic && g_bgWinPicW == W && g_bgWinPicH == H && bgWinIn(x, y); }
 
 // ---- The colour window (C0/2409, ct_vm.c ctLineStep): window 1 as the colour math's window, CGWSEL / CGADSUB / COLDATA ----
-extern int16_t g_colWinL[256], g_colWinR[256];
-extern int g_colWinOn, g_colWinHalf, g_colWinAddSub, g_colWinPrevent, g_colObjMath, g_colFixMap, g_colObjOnSub;
-extern uint8_t g_colWinMath, g_colWinFix[3];
 extern uint8_t g_fieldCgram[0x200];                  // (field.c: what C0/712E last uploaded)
 extern uint8_t g_objSubOn, g_objSubSub, g_objSubHalf; // (field.c: the sprites' colour math this frame)
 extern int g_objNoScreen, g_objSubMixed;            // (field.c: OBJ on no screen; sprite pixels mixed)
 extern uint8_t g_objNoScreenRow[CAMH], g_objSubMask[FIELD_WMAX * CAMH], g_objSubRgb[FIELD_WMAX * CAMH * 3];
 extern uint8_t g_objSubTop[FIELD_WMAX * CAMH], g_objSubDone[FIELD_WMAX * CAMH], g_objSubBoth;
-static inline int fieldColPassOn(void) { return g_colWinOn || g_colObjMath || g_colFixMap; }
+static inline int fieldColPassOn(void) { return g_frameWin.colOn || g_frameWin.colObjMath || g_frameWin.colFixMap; }
 uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix);
 void fieldColWindowRows(const uint8_t* w128);
 void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,

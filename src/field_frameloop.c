@@ -693,9 +693,9 @@ void fieldSelftestEnd(FieldMain* fm) {
   }
   { const uint8_t* iw = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;   // the iris: its bytes and the window the host clips with
     int t = -1, b = -1, wl = 0, wr = -1;
-    for (int y = 0; g_bgWinOn && y < CAMH; y++) if (g_bgWinL[y] <= g_bgWinR[y]) { if (t < 0) t = y; b = y;
-      if (g_bgWinR[y] - g_bgWinL[y] > wr - wl) { wl = g_bgWinL[y]; wr = g_bgWinR[y]; } }
-    printf("selftest: iris on=%d state=%d $013A-$013D=%02X %02X %02X %02X rows %d..%d widest %d..%d\n", g_bgWinOn,
+    for (int y = 0; g_frameWin.bgOn && y < CAMH; y++) if (g_frameWin.bgL[y] <= g_frameWin.bgR[y]) { if (t < 0) t = y; b = y;
+      if (g_frameWin.bgR[y] - g_frameWin.bgL[y] > wr - wl) { wl = g_frameWin.bgL[y]; wr = g_frameWin.bgR[y]; } }
+    printf("selftest: iris on=%d state=%d $013A-$013D=%02X %02X %02X %02X rows %d..%d widest %d..%d\n", g_frameWin.bgOn,
            iw ? iw[FR_WINDOW_FX_STATE] : -1, iw ? iw[FR_IRIS_CENTER_X] : 0, iw ? iw[FR_IRIS_CENTER_Y] : 0, iw ? iw[0x013C] : 0, iw ? iw[FR_IRIS_TARGET_RADIUS] : 0, t, b, wl, wr);
   }
   // `textbox=` reports what is on screen, so a dismissed box still parking the VM through its close

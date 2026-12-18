@@ -3205,7 +3205,7 @@ int main(int argc, char** argv) {
     // The iris window (fieldBgWindowRows): where window 1 takes BG1/BG2 off the screen the pixel is the scene composed
     // without them: the location's own BG3 (at its own scroll, C0/9252/928E) and the backdrop (disasm/notes/field_iris_window.md).
     fieldBgWindowRows(fm->f.vm ? CtWramSys(fieldWram()) : NULL);
-    if (g_bgWinOn && !fm->battlePhase) fillWinRowsHold(g_bgWinL, g_bgWinR, fm->fillHold);   // (the mod's held origin: the rows move with the map)
+    if (g_frameWin.bgOn && !fm->battlePhase) fillWinRowsHold(g_frameWin.bgL, g_frameWin.bgR, fm->fillHold);   // (the mod's held origin: the rows move with the map)
     fieldHdmaTmRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL);   // the box text's BG3 lines (drawTbSlots)
     g_bgWinLayOn = 0;
     free(g_bgWinPic); free(g_bgWinPrio); g_bgWinPic = g_bgWinPrio = NULL;
@@ -3219,8 +3219,8 @@ int main(int argc, char** argv) {
     // The colour window (fieldColWindowRows): its math needs each pixel's main layer, so while it is up the sprites stamp
     // their OBJ palette (plot's g_bObjPalMask) and the foreground pass below unstamps what it paints back.
     fieldColWindowRows(fm->f.vm ? CtWramSys(fieldWram()) : NULL);
-    if (g_colWinOn && !fm->battlePhase) fillWinRowsHold(g_colWinL, g_colWinR, fm->fillHold);
-    if (fm->battlePhase) g_colObjMath = 0;                 // (a fight's sprites are the battle compositor's)
+    if (g_frameWin.colOn && !fm->battlePhase) fillWinRowsHold(g_frameWin.colL, g_frameWin.colR, fm->fillHold);
+    if (fm->battlePhase) g_frameWin.colObjMath = 0;                 // (a fight's sprites are the battle compositor's)
     fm->colKeepMask = g_bObjPalMask;
     if (fieldColPassOn()) { memset(colObjPal, 0xFF, sizeof colObjPal); g_bObjPalMask = colObjPal; }
 
@@ -3255,7 +3255,7 @@ int main(int argc, char** argv) {
       for (; j >= 0 && (fm->lay[j] > kl || (fm->lay[j] == kl && fm->oy[j] > ky)); j--) { fm->order[j + 1] = fm->order[j]; fm->oy[j + 1] = fm->oy[j]; fm->lay[j + 1] = fm->lay[j]; fm->sten[j + 1] = fm->sten[j]; }
       fm->order[j + 1] = ki; fm->oy[j + 1] = ky; fm->lay[j + 1] = kl; fm->sten[j + 1] = ks; }
     // the iris window (fieldBgWindowRows) -- a priority-0/1 sprite shows only where it takes BG1/BG2 away.
-    fm->winOn = g_bgWinOn;
+    fm->winOn = g_frameWin.bgOn;
     // Battle compose: the module wipes the field object arrays at boot (C1:CE04; battle_stance.md addendum (1)), so the
     // field sprite draw and the occluder stencil pass are skipped and the stance is drawn instead -- in battlePhase and on
     // the headless --battletest CT_BATTLESHOT frame. The defeat sequence C0/02A0 draws nothing of the field's either: the
@@ -3328,10 +3328,10 @@ int main(int argc, char** argv) {
     // counters, doorway arches, treetops...) -- re-draw those pixels from the base.
     // Except inside the open Telepod iris disc: the iris window clips BG1/BG2 there (W12SEL=0x22),
     // so the portal (its swirl OBJ + the BG3 contour) draws OVER the pod machine's foreground tiles.
-    if (dbg.actDbg && g_bgWinOn && (fm->frameNo < 3 || fm->frameNo % 30 == 0)) {   // CT_ACTDBG: the iris window the host clips with
+    if (dbg.actDbg && g_frameWin.bgOn && (fm->frameNo < 3 || fm->frameNo % 30 == 0)) {   // CT_ACTDBG: the iris window the host clips with
       int t = -1, b = -1, wl = 256, wr = -1;
-      for (int y = 0; y < fm->ch; y++) if (g_bgWinL[y] <= g_bgWinR[y]) { if (t < 0) t = y; b = y;
-        if (g_bgWinR[y] - g_bgWinL[y] > wr - wl) { wl = g_bgWinL[y]; wr = g_bgWinR[y]; } }
+      for (int y = 0; y < fm->ch; y++) if (g_frameWin.bgL[y] <= g_frameWin.bgR[y]) { if (t < 0) t = y; b = y;
+        if (g_frameWin.bgR[y] - g_frameWin.bgL[y] > wr - wl) { wl = g_frameWin.bgL[y]; wr = g_frameWin.bgR[y]; } }
       fprintf(stderr, "[iris f%d] window rows %d..%d widest %d..%d $0139=%02X $013C=%02X occl cut=%d win=%d drawn=%d\n",
               fm->frameNo, t, b, wl, wr, CtSceneMem7E(fm->f.vm)[0x0139], CtSceneMem7E(fm->f.vm)[0x013C], fm->occlCut, fm->occlWin, fm->occlDrawn);
     }
@@ -3365,7 +3365,7 @@ int main(int argc, char** argv) {
           for (int x = 0; x < fm->cw; x++) {
             size_t bo = fieldBaseAt(&fm->f, fm->camx + x + arenaD[y * 4], fm->camy + y + arenaD[y * 4 + 1]), i = (size_t)y * g_fw + x;
             if (ml[bo] != 4) continue;
-            if (g_bg3WinOn && bgWinIn(x, y)) continue;   // (BG3 windowed off the main screen here: fieldBg3WindowRows)
+            if (g_frameWin.bg3On && bgWinIn(x, y)) continue;   // (BG3 windowed off the main screen here: fieldBg3WindowRows)
             if (g_objSubOn && g_objSubDone[i]) continue;
             memcpy(fm->fb + i * 3, fm->f.base + bo * 3, 3);
             fm->mot->own[i] = (uint8_t)CtMotMapOwner(fm->motCov ? fm->motCov[bo] : 1, 1);   // the map's foreground
@@ -3377,9 +3377,9 @@ int main(int argc, char** argv) {
     // Where window 1 took BG3 off a main screen that has no OBJ, and no other main layer is left, the pixel is the
     // backdrop: with CGADSUB's bit 5 clear it takes no math, so no sprite of the sub screen shows through it (C0/2589's
     // disc: TM 04, TS 13, CGADSUB 04 -- CGRAM 0).
-    if (g_bg3WinOn && g_bgWinPic && g_bg3WinPicCov && fm->f.vm) {
+    if (g_frameWin.bg3On && g_bgWinPic && g_bg3WinPicCov && fm->f.vm) {
       const uint8_t* w128 = CtWramSys(fieldWram());
-      if (!(CtVmHdmaAhead(w128, 0x1520) & 0x10) && !(g_colWinMath & 0x20))
+      if (!(CtVmHdmaAhead(w128, 0x1520) & 0x10) && !(g_frameWin.colMath & 0x20))
         for (int y = 0; y < fm->ch && y < CAMH; y++)
           for (int x = 0; x < fm->cw && x < g_fw; x++) {
             if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
@@ -3408,7 +3408,7 @@ int main(int argc, char** argv) {
     // wave, g_bg3RowOn) nor a sprite mixed in as a BG pixel's sub pixel (g_objSubMixed): such a frame's in-betweens
     // are the reprojection's (CtMotRaster), from the frame's own picture.
     { static CtSceneLayers motLayers[2]; static CtFieldNativeFx motFx[2];
-      if (fm->mot->valid && !g_bg3RowOn && !g_objSubMixed && !g_colFixMap && !CtFieldSceneRingCells(fm->f.sd, NULL) &&
+      if (fm->mot->valid && !g_bg3RowOn && !g_objSubMixed && !g_frameWin.colFixMap && !CtFieldSceneRingCells(fm->f.sd, NULL) &&
           (hostInterp(fm->pr) || getenv("CT_NATIVECHECK")) &&
           CtFieldSceneLayers(fm->f.sd, &motLayers[g_motIdx])) {
         fm->mot->native = &motLayers[g_motIdx];
@@ -3416,12 +3416,12 @@ int main(int argc, char** argv) {
         motLayers[g_motIdx].cut = fm->wideW > CAMW ? g_wideCut : 0;
         motLayers[g_motIdx].cutL = g_wideCutL; motLayers[g_motIdx].cutR = g_wideCutR;
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;
-        if (fm->bg3Plane || g_bgWinOn || g_colWinOn) {     // ...and what is composed over them: the iris, the colour window, the captions
+        if (fm->bg3Plane || g_frameWin.bgOn || g_frameWin.colOn) {     // ...and what is composed over them: the iris, the colour window, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];
-          fx->viewX = fm->wideX; fx->irisOn = g_bgWinOn; fx->colOn = g_colWinOn; fx->capOn = fm->bg3Plane;
-          if (g_bgWinOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_bgWinL[y]; fx->irisR[y] = g_bgWinR[y]; }
-          if (g_colWinOn) { for (int y = 0; y < 224; y++) { fx->colL[y] = g_colWinL[y]; fx->colR[y] = g_colWinR[y]; }
-                            fx->colMath = g_colWinMath; fx->colHalf = g_colWinHalf; memcpy(fx->colFix, g_colWinFix, 3); }
+          fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->colOn = g_frameWin.colOn; fx->capOn = fm->bg3Plane;
+          if (g_frameWin.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frameWin.bgL[y]; fx->irisR[y] = g_frameWin.bgR[y]; }
+          if (g_frameWin.colOn) { for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
+                            fx->colMath = g_frameWin.colMath; fx->colHalf = g_frameWin.colHalf; memcpy(fx->colFix, g_frameWin.colFix, 3); }
           if (fm->bg3Plane) fieldCaptionPlaneImage(CtSceneMem7E(fm->f.vm), fx);
           fm->mot->nativeFx = fx;
         } } }

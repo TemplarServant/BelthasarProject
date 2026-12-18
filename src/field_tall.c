@@ -279,10 +279,10 @@ void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
   }
   if (!n) return;
   const int fw0 = g_fw; CtMotFrame* mot0 = g_mot; uint8_t* palMask0 = g_bObjPalMask;
-  const int subOn0 = g_objSubOn, noScr0 = g_objNoScreen, win0 = g_bgWinOn, win30 = g_bg3WinOn;
+  const int subOn0 = g_objSubOn, noScr0 = g_objNoScreen, win0 = g_frameWin.bgOn, win30 = g_frameWin.bg3On;
   uint8_t* const pal = g_tallPal + (size_t)top * w;   // (the band's rows of the palette record)
   g_fw = w; g_mot = NULL; g_bObjPalMask = pal; g_objSubOn = 0; g_objNoScreen = 0;
-  g_bgWinOn = 0; g_bg3WinOn = 0;                     // (the windows' lines are the view's: the band's map took its nearest)
+  g_frameWin.bgOn = 0; g_frameWin.bg3On = 0;                     // (the windows' lines are the view's: the band's map took its nearest)
   int lw = 0, lh = 0; const uint8_t* ml = NULL; const uint8_t* sl = NULL;
   const uint8_t* lc = fm->f.sd ? CtFieldSceneCoverage(fm->f.sd, &lw, &lh) : NULL;
   if (!(lc && lw == fm->f.W && lh == fm->f.H && CtFieldSceneObjLevels(fm->f.sd, &ml, &sl))) ml = NULL;
@@ -303,7 +303,7 @@ void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
                drawn, shadow, &st);
   }
   g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0; g_objNoScreen = noScr0;
-  g_bgWinOn = win0; g_bg3WinOn = win30;
+  g_frameWin.bgOn = win0; g_frameWin.bg3On = win30;
   int wm0, wm1; fieldWideMask(&fm->f, w, &wm0, &wm1);
   for (int y = 0; y < rows; y++)                     // the foreground pass over the sprites, then the band back
     for (int x = 0; x < w; x++) {
@@ -339,7 +339,7 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
   g_tallW = w; g_tallH = H; g_tallVy = vy;
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
   const int bright = fieldTallBright(fm);
-  const int winOn = !bt && (g_bgWinOn || g_bg3WinOn) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
+  const int winOn = !bt && (g_frameWin.bgOn || g_frameWin.bg3On) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
   int shk[2][2] = { { 0, 0 }, { 0, 0 } };            // (a fight's shake: the nearest arena row's scroll, each band its own)
   if (bt && fm->arenaShift)
     for (int side = 0; side < 2; side++)
@@ -404,18 +404,18 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
   int cvW = 0, cvH = 0; const uint8_t* cvs = fieldColPassOn() ? CtFieldSceneCoverage(fm->f.sd, &cvW, &cvH) : NULL;
   if (cvs && cvW > 0 && cvH > 0 && bright > 0 && !tallNoFx() && !bt) {   // the colour math, a line at a time on its nearest
                                                     //   line's window, on the map's pixels and the objects over them
-    const int16_t l0 = g_colWinL[0], r0 = g_colWinR[0]; const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn, fw0 = g_fw;
+    const int16_t l0 = g_frameWin.colL[0], r0 = g_frameWin.colR[0]; const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn, fw0 = g_fw;
     g_objSubOn = 0; g_bgWinLayOn = 0; g_fw = w;
     for (int r = 0; r < H; r++) {
       if (r == vy) { r += CAMH - 1; continue; }
       const int ny = r < vy ? 0 : CAMH - 1;
-      g_colWinL[0] = g_colWinL[ny]; g_colWinR[0] = g_colWinR[ny];
+      g_frameWin.colL[0] = g_frameWin.colL[ny]; g_frameWin.colR[0] = g_frameWin.colR[ny];
       static uint8_t keep[CT_MOT_W * 3]; uint8_t* row = g_tallPic + (size_t)r * w * 3;
       memcpy(keep, row, (size_t)w * 3);
       fieldColWindowApply(row, w, 1, g_tallPal + (size_t)r * w, cvs, cvW, cvH, cx, cy + r - vy, fm->f.sd);
       for (int x = 0; x < w; x++)                    // (past an edge: no map, so none of its math)
         if (!g_tallMap[(size_t)r * w + x] && g_tallPal[(size_t)r * w + x] == 0xFF) memcpy(row + (size_t)x * 3, keep + (size_t)x * 3, 3);
-      g_colWinL[0] = l0; g_colWinR[0] = r0;
+      g_frameWin.colL[0] = l0; g_frameWin.colR[0] = r0;
     }
     g_objSubOn = subOn0; g_bgWinLayOn = layOn0; g_fw = fw0;
   }

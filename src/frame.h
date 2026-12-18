@@ -32,4 +32,24 @@ typedef struct CtFrameObjs {
   uint8_t boot;              // a fight's boot picture: the pieces stamp their priority for the fight's foreground pass
 } CtFrameObjs;
 
+// The field's windows this frame, as the ROM's tables hand them out line by line: window 1 on the map's layers (the
+// iris C0/21E1 through HDMA channel 5) and window 1 as the colour math's window (C0/2409). Still the per-line rows,
+// not yet the plan's intent ("an iris at (x, y), radius r"): that cut is at the circle's builder, a later step.
+typedef struct CtFrameWindows {
+  int16_t bgL[256], bgR[256];   // window 1's edges per line
+  int bgOn;                     // it masks map layers on the main screen
+  int bgMask;                   // which: TMW's bits 0 (BG1) and 1 (BG2)
+  int bg3On;                    // it masks BG3 on the main screen
+  int16_t colL[256], colR[256]; // the colour window's edges per line
+  int colOn;                    // the colour window is drawn (window 1, math inside it)
+  int colHalf;                  // the math halves (CGADSUB bit 6, the sub screen not added)
+  int colAddSub;                // the sub pixel is added (CGWSEL bit 1 with a sub screen)
+  int colPrevent;               // the prevent mode: 0 never, 1 outside, 2 inside, 3 always
+  uint8_t colMath;              // CGADSUB as shipped
+  uint8_t colFix[3];            // the fixed colour (COLDATA)
+  int colObjMath;               // sprites on the main screen take the math
+  int colFixMap;                // the map's pixels take the fixed colour where no sub layer covers them
+  int colObjOnSub;              // a sprite pixel is its own sub pixel
+} CtFrameWindows;
+
 #endif
