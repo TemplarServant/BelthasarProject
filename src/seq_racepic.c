@@ -10,6 +10,9 @@
 #include <stdio.h>
 #include "lz.h"
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
+#include "field_ram.h"
+#include "world_ram.h"
 
 static unsigned rw(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
@@ -21,16 +24,16 @@ static void unpack(uint8_t* w, const CtRaceIo* io, unsigned x) {
   if (!io || !io->rom) return;
   long t = 0x3E0000L + (long)x;                                       // $FE:0000 + X (HiROM: file 0x3E0000)
   uint8_t b0 = CtRomByte(io->rom, io->romLen, t), b1 = CtRomByte(io->rom, io->romLen, t + 1), b2 = CtRomByte(io->rom, io->romLen, t + 2);
-  w[0x0300] = b0; w[0x0301] = b1; w[0x0302] = b2;
+  w[WR_LZ_SRC_PTR] = b0; w[WR_LZ_SRC_PTR + 1] = b1; w[WR_LZ_SRC_PTR + 2] = b2;
   unsigned src = (unsigned)(b0 | (b1 << 8) | (b2 << 16));
   size_t n = ct_lz_decompress_bounded(io->rom, (size_t)io->romLen, out, sizeof out, ct_lz_hirom_offset(src));
-  unsigned d = rw(w, 0x0303), b = (unsigned)(w[0x0305] & 1) << 16;
+  unsigned d = rw(w, 0x0303), b = (unsigned)(w[WR_LZ_DEST_PTR + 2] & 1) << 16;
   for (size_t i = 0; i < n; i++) w[b | ((d + (unsigned)i) & 0xFFFF)] = out[i];   // (WMADD's 17 bits: a bank's end runs on)
   ww(w, 0x0306, (unsigned)n);                                         // 08A6 TYA / SEC / SBC $03 / STA $06
 }
 // $7E:38E7 -- a DMA with `$F0` / `$F2` as DMAP / BBAD from `$0303-$0305`, `$0306` bytes.
 static void dma38E7(CtSeqStagePic* sp, const uint8_t* w) {
-  unsigned src = ((unsigned)(w[0x0305] & 1) << 16) | rw(w, 0x0303);
+  unsigned src = ((unsigned)(w[WR_LZ_DEST_PTR + 2] & 1) << 16) | rw(w, 0x0303);
   CtSeqStagePicDma(sp, w, w[0x00F0], w[0x00F2], src, rw(w, 0x0306) ? rw(w, 0x0306) : 0x10000);
 }
 // The multiplier's product low byte ($2134), what a `B -> A` DMA from it fills WRAM with: M7A x the high byte of M7B.
@@ -71,7 +74,7 @@ static unsigned stream3ECD(uint8_t* w, unsigned* wm, unsigned y) { y = stream3ED
 static void setup3D8C(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   sp->vmain = 0x80; sp->vaddr = 0x4000;
   CtSeqStagePicDma(sp, w, 0x09, 0x18, 0x350B, 0x1000);
-  w[0x0305] = 0; ww(w, 0x0303, 0x2000); unpack(w, io, 0x0F);
+  w[WR_LZ_DEST_PTR + 2] = 0; ww(w, 0x0303, 0x2000); unpack(w, io, 0x0F);
   mvn(w, 0x2200, 0x2000, 0x200);                                       // 38AF
   ww(w, 0x0304, 0x7F00); ww(w, 0x0303, 0x0200);                       // 89ED: $7F:0200
   sp->vaddr = 0x0000; unpack(w, io, 0x15);
@@ -172,10 +175,10 @@ static void hook43F2(CtSeqStagePic* sp, uint8_t* w) {
 }
 // $7E:44FE -- `$0A0C / 2` (and its carry) into three bytes of each of two HDMA tables, then $7E:5261: $7E:E100 to VRAM $5180.
 static void hook44FE(CtSeqStagePic* sp, uint8_t* w) {
-  unsigned a = w[0x0A0C], c = a & 1; a >>= 1;
-  w[0x451F] = (uint8_t)a; w[0x452B] = (uint8_t)a; w[0x45A6] = (uint8_t)a;
+  unsigned a = w[SR_PAGE_A_REG + 12], c = a & 1; a >>= 1;
+  w[SR_OVL_RACE_BGMODE_HDMA] = (uint8_t)a; w[SR_OVL_RACE_COLOUR_HDMA] = (uint8_t)a; w[SR_OVL_RACE_BG1_SCROLL_HDMA] = (uint8_t)a;
   a = (a + c) & 0xFF;                                                 // 450E ADC #00 (the LSR's carry)
-  w[0x4522] = (uint8_t)a; w[0x452E] = (uint8_t)a; w[0x45A9] = (uint8_t)a;
+  w[SR_OVL_RACE_BGMODE_HDMA + 3] = (uint8_t)a; w[SR_OVL_RACE_COLOUR_HDMA + 3] = (uint8_t)a; w[SR_OVL_RACE_BG1_SCROLL_HDMA + 3] = (uint8_t)a;
   sp->vaddr = 0x5180; sp->vmain = 0x80;
   CtSeqStagePicDma(sp, w, 0x01, 0x18, 0xE100, 0x40);
 }
@@ -259,7 +262,7 @@ void CtSeqPic357B(uint8_t* w, const CtRaceIo* io, CtSeqPic357BPre pre) {
   ww(w, 0x362B, p1); ww(w, 0x3632, p2);
   unsigned x = 0, y = 0, wm = 0;
   pre(w, &x, &y, &wm);                                                 // 35FC JSR (the entry's)
-  uint8_t t0 = w[0x3634], t1 = w[0x3635];
+  uint8_t t0 = w[SR_OVL_357B_STEP_OPS], t1 = w[SR_OVL_357B_STEP_OPS + 1];
   unsigned tgt = t0 == 0x80 ? (0x3636 + (unsigned)(int8_t)t1) & 0xFFFF : 0;   // a BRA: the tail's code
   int alt = tgt == 0x366C;                                             // the race's: the line again, the distance 2 on
   int wmx = tgt == 0x3662;                                             // entry 6's turn: the next distance read through WMDATA
@@ -421,7 +424,7 @@ static void bike4DA5(K* k) {
 // one); then $F8 = reg 6 - reg 8, $B4 = X - 1, and A = (X x 256 x ($E0 - $F8)) >> 16 through $7E:31BF. A row of 0 skips both.
 static unsigned bike4EEB(K* k) {
   uint8_t* w = k->w;
-  unsigned r0 = w[0x0A00];
+  unsigned r0 = w[SR_PAGE_A_REG];
   ww(w, 0xF2, r0);                                                    // 4EEB LDA $0A00 / AND #00FF / STA $F2
   k->dvd = (r0 << 8) & 0xFFFF;                                        // 4EF3 XBA / STA $4204
   k->x &= 0xFF;                                                       // 4EF7 SEP #10
@@ -584,10 +587,10 @@ static void num39F5(uint8_t* w, unsigned a) {
     a = (a + pw[i]) & 0xFFFF;                                         // ADC (the carry clear)
     w[at[i]] = (uint8_t)y;
   }
-  w[0x3A82] = (uint8_t)(0x20 + a / 10); w[0x3A7E] = (uint8_t)(a % 10 + 0x20);   // 3A2A $4204 = A, $4206 = 10
+  w[SR_OVL_NUMBER_LIST + 5] = (uint8_t)(0x20 + a / 10); w[SR_OVL_NUMBER_LIST + 1] = (uint8_t)(a % 10 + 0x20);   // 3A2A $4204 = A, $4206 = 10
   unsigned x = 6;
-  if (w[0x3A8E] == 0x20) { x--; if (w[0x3A8A] == 0x20) { x--; if (w[0x3A86] == 0x20) { x--; if (w[0x3A82] == 0x20) x--; } } }
-  w[0x3A7D] = (uint8_t)x;
+  if (w[SR_OVL_NUMBER_LIST + 17] == 0x20) { x--; if (w[SR_OVL_NUMBER_LIST + 13] == 0x20) { x--; if (w[SR_OVL_NUMBER_LIST + 9] == 0x20) { x--; if (w[SR_OVL_NUMBER_LIST + 5] == 0x20) x--; } } }
+  w[SR_OVL_NUMBER_LIST] = (uint8_t)x;
   oam0D0E(w, 0x3A7D);
 }
 // $7E:50D3 / 50E7 -- a minimap marker's place: y = $BE - the product's high byte, x = $C0 + A / 8. Note: `SBC $4217` is
@@ -605,7 +608,7 @@ static void hud50E7(K* k, unsigned a) { ww(k->w, 0x17, (((a & 0xFFFF) >> 3) + 0x
 // unless `$B0` -- or the shared tail 510D is an `RTS`: the finish writes $60 over its `LDA $B0` (seq_race.c, 487C), and the
 // markers are gone from then on.
 static void hud510D(K* k, unsigned x) {
-  if (k->w[0x510D] == 0x60) return;                                   // 510D: the overlay's own byte
+  if (k->w[SR_OVL_RACE_MARKER_TAIL_OP] == 0x60) return;                                   // 510D: the overlay's own byte
   if (!rw(k->w, 0xB0)) oam0DBC(k->w, x);
 }
 static void hud50F1(K* k, const CtSeqStagePic* sp) { hud50D3(k, sp, rw(k->w, 0x77)); hud50E7(k, rw(k->w, 0x74)); hud510D(k, 0x538D); }
@@ -660,7 +663,7 @@ static void bike4FAD(K* k) {
     ww(w, 0x140C, rw(w, 0x52EB + x)); ww(w, 0x1406, rw(w, 0x52FB + x));
     a = rw(w, 0x1408);
     a = ((a - 0x80) & 0x8000) ? rw(w, 0x530B + x) : ((a - 0x100) & 0x8000) ? 5 : 2;
-    w[0x531B] = (uint8_t)a;
+    w[SR_OVL_RACE_BIKE1_LIST] = (uint8_t)a;
     a = rw(w, 0x0B00);
     if ((a - 0x80) & 0x8000) { a = 0x80; ww(w, 0x0B00, a); }
     ww(w, 0x1408, a >> 1);
@@ -686,7 +689,7 @@ static void bike5047(K* k) {
     if ((a - 0x40) & 0x8000) { a = 0x40; ww(w, 0x0B0C, a); }
     ww(w, 0x1416, a);
     a = ((a - 0x80) & 0x8000) ? 0x0A : ((a - 0x100) & 0x8000) ? 5 : 2;
-    w[0x535C] = (uint8_t)a;
+    w[SR_OVL_RACE_BIKE2_LIST] = (uint8_t)a;
     unsigned x = rw(w, 0xFE);
     if (!(rw(w, 0x0A14) & 1)) x = (x + 0x10) & 0xFFFF;                // 5098 LSR / BCS / ADC #0010 (the carry clear)
     ww(w, 0x1412, rw(w, 0x51B1 + x));
@@ -708,7 +711,7 @@ static void task4F54(CtSeqStagePic* sp, uint8_t* w, int c) {
   k->mpa = ksbc(k, rw(w, 0x4F74), rw(w, 0x4F77)) & 0xFF; k->prod = 0;   // 4F73 LDA #imm / SBC #imm / STA $4202 (16-bit: $4203 = 0
                                                                       // too); the immediates are the overlay's ($B8, $21; FF 09: $D8)
   unsigned x61 = rw(w, 0x61), x86 = rw(w, 0x86);
-  int hud = !(w[0x0384] & 0x40);
+  int hud = !(w[FR_SEQUENCE_ENTRY] & 0x40);
   k->c = x61 >= x86;
   if (!((x61 - x86) & 0x8000)) { if (hud) { hud5100(k, sp); hud50F1(k, sp); hud5116(k); } bike4FAD(k); bike5047(k); }
   else { if (hud) { hud50F1(k, sp); hud5100(k, sp); hud5116(k); } bike5047(k); bike4FAD(k); }
@@ -855,7 +858,7 @@ void CtSeqPicCopy36AA(uint8_t* w, const CtRaceIo* io, unsigned x, unsigned y) {
   if (!io || !io->rom) return;
   long t = 0x3E0000L + (long)x;
   unsigned src = (unsigned)(CtRomByte(io->rom, io->romLen, t) | (CtRomByte(io->rom, io->romLen, t + 1) << 8));
-  unsigned n = rw(w, 0xF0) & 0xFFFF, b = (unsigned)(w[0x0305] & 1) << 16;
+  unsigned n = rw(w, 0xF0) & 0xFFFF, b = (unsigned)(w[WR_LZ_DEST_PTR + 2] & 1) << 16;
   for (unsigned i = 0; i < n; i++)                                  // (the raw blocks: CT_ASSET_TABLE)
     w[b | ((y + i) & 0xFFFF)] = CtRomByte(io->rom, io->romLen, 0x3E0000L + (long)((src + i) & 0xFFFF));
 }

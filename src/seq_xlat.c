@@ -5,6 +5,8 @@
 #include "seq_xlat.h"
 #include "apu.h"
 #include "ppu.h"
+#include "seq_ram.h"
+#include "field_ram.h"
 
 uint8_t ctXlatPeek(const CtXlat* x, uint32_t adr) {
   uint8_t k = (uint8_t)(adr >> 16);
@@ -104,7 +106,7 @@ static void seedTrace(const CtXlat* x, const char* who) {
   const uint8_t* m = x->snes->ram;
   fprintf(stderr, "seedtrace %s f%u v=%u h=%u A=%04X X=%04X C=%d D=%04X B=%02X $0386=%02X $0351=%02X $0008=%02X "
           "$00F0=%02X $00F2=%02X $00F4=%02X bus=%02X\n", who, x->snes->frames, x->snes->vPos, x->snes->hPos, c->a, c->x,
-          c->c ? 1 : 0, c->dp, c->db, m[0x386], m[0x351], m[0x08], m[0xF0], m[0xF2], m[0xF4], x->snes->openBus);
+          c->c ? 1 : 0, c->dp, c->db, m[FR_C3_SEED], m[0x351], m[0x08], m[0xF0], m[0xF2], m[0xF4], x->snes->openBus);
 }
 
 static int stageHook(CtXlat* x) {
@@ -187,7 +189,7 @@ int CtXlatStageFrame(CtXlatStage* st) {
     if (ft) { const Cpu* c = st->x.cpu; const uint8_t* m = st->hw->ram;
       fprintf(stderr, "xlatframe %ld: %02X:%04X A=%04X X=%04X S=%04X P(i)=%d nmiEn=%d $0000=%02X $0500=%02X%02X%02X%02X $2100sh=%02X r=%d\n",
               (long)(st->hw->frames - st->frame0), c->k, c->pc, c->a, c->x, c->sp, c->i, st->hw->nmiEnabled,
-              m[0], m[0x500], m[0x501], m[0x502], m[0x503], m[0x38D], r); } }
+              m[0], m[FR_NMI_TRAMPOLINE], m[FR_NMI_TRAMPOLINE + 1], m[FR_NMI_TRAMPOLINE + 2], m[FR_NMI_TRAMPOLINE + 3], m[SR_INIDISP_SHADOW], r); } }
   // snes_runFrame ends each frame with the APU caught up; a hosted SPC produces its samples from here.
   { int n = (int)st->hw->apuCatchupCycles; int ran = apu_runCycles(st->hw->apu, n);
     st->hw->apuCatchupCycles -= (double)ran; }

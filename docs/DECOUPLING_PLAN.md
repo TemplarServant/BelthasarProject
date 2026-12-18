@@ -19,6 +19,9 @@
 > others; raw offsets 6,406 -> 5,178). The per-object rows (`$0A00-$1C81,X`) keep their numbers there unless
 > `field_vm.h` names the byte: they are named with P2's slice of the field objects. `lz.c` (the data layer) keeps its
 > numbers.
+> The sequence stages (2026-12-18): 63 `SR_*` names in the new `src/seq_ram.h`, 400 indexes in `src/seq_*.c` (raw
+> offsets 5,178 -> 4,784). The per-stage work bytes that mean another thing in another stage and the `D = $0300`
+> parameter block the C3 routines share keep their numbers.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a

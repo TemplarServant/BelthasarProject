@@ -10,6 +10,7 @@
 #include "seq_racepic.h"
 #include <string.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
 
 static unsigned rd(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void wr(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
@@ -51,7 +52,7 @@ static unsigned entry4Hook(uint8_t* w, unsigned slot, unsigned h, const CtRaceIo
   (void)slot;
   if (io && io->pic) return CtEntry4PicHook(io->pic, w, h);           // the picture's (its $380B does the cursors too)
   if (h == 0x380B) {
-    unsigned x = (w[0x0011] >> 2) & 3, p = rd(w, 0x0013);             // 3874 LDA $11 / LSR / LSR / AND #03 / TAX
+    unsigned x = (w[SR_OAM_CURSOR] >> 2) & 3, p = rd(w, 0x0013);             // 3874 LDA $11 / LSR / LSR / AND #03 / TAX
     uint8_t a = w[p & 0xFFFF];                                        // 387B LDA ($13)
     for (; x != 4; x++) a = (uint8_t)((((a >> 1) | 0x80)) >> 1);      // 387D CPX #4 / INX / SEC / ROR / LSR
     w[p & 0xFFFF] = a;                                                // 3888 STA ($13)
@@ -88,7 +89,7 @@ int CtEntry4StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   if (CtSeqScript(w, 0x0A00, io, entry4Call) < 0) return -1;          // 54B4 JSR $3749 -- page A runs once in the setup
   // 54BE JSR $5777 with what the visit left: A = the IP its yield stored (C3/0CB3 `LDA ($20) / STA $20`), the carry clear
   // (C3/0C97's `ASL` of the loop's register number, on the loop's first visit)
-  CtSeqStars5777(w, w[0x0A20], 0);
+  CtSeqStars5777(w, w[SR_PAGE_A_IP], 0);
   wr(w, 0x038E, 0x0606);                                              // 54CB LDX #0606 / STX $038E
   if (io && io->pic) { CtEntry4PicSetupB(io->pic); CtRacePicCgram(io->pic, w); }   // 54C1-54E9, then 300D JSR $388B
   // $7E:300D .. 301E: $388B, $31B0, JSL C3/08D0 (one NMI, run here, without C3/09A4), NMI on, STZ $00, STZ $0392
@@ -101,7 +102,7 @@ int CtEntry4StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
 
 int CtEntry4StageFrame(uint8_t* w, uint16_t joy, const CtRaceIo* io) {
   int st = CtSeqStageNmiHooks(w, joy, io, entry4Hook, entry4Task);
-  if (st != 2 && CtSeqStageSong(w, io) > 0) w[0x0388] = 0;            // (no song change in this entry)
+  if (st != 2 && CtSeqStageSong(w, io) > 0) w[SR_SONG_POST_BUSY] = 0;            // (no song change in this entry)
   return st;
 }
 

@@ -11,6 +11,8 @@
 #include "objslot.h"
 #include <string.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
+#include "battle_ram.h"
 
 static unsigned rd(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void wr(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
@@ -35,13 +37,13 @@ static void entry3Objslot(uint8_t* w, const CtRaceIo* io) {
 // $7E:6ACD -- records 0 and 1 armed as one fade (A = its length): +0 = A, +1 = 20 / 50, +2 = 20, +4 = 0, +6 = 0, +7 = 0,
 // +8 = FF, in the routine's order.
 static void entry3Fade6ACD(uint8_t* w, uint8_t a) {
-  w[0x0520] = a; w[0x052C] = a;                                       // 6ACD / 6AD0
-  w[0x0521] = 0x20; w[0x052D] = 0x50;                                 // 6AD3-6ADA
-  w[0x0522] = 0x20; w[0x052E] = 0x20;                                 // 6ADD-6AE2
-  w[0x0524] = 0; w[0x0530] = 0;                                       // 6AE5 / 6AE8
-  w[0x0526] = 0; w[0x0532] = 0;                                       // 6AEB-6AF0
-  w[0x0527] = 0; w[0x0533] = 0;                                       // 6AF3-6AF8
-  w[0x0528] = 0xFF; w[0x0534] = 0xFF;                                 // 6AFB-6B00
+  w[BR_OBJSLOT_REC] = a; w[BR_OBJSLOT_REC + 12] = a;                                       // 6ACD / 6AD0
+  w[BR_OBJSLOT_REC + 1] = 0x20; w[BR_OBJSLOT_REC + 13] = 0x50;                                 // 6AD3-6ADA
+  w[BR_OBJSLOT_REC + 2] = 0x20; w[BR_OBJSLOT_REC + 14] = 0x20;                                 // 6ADD-6AE2
+  w[BR_OBJSLOT_REC + 4] = 0; w[BR_OBJSLOT_REC + 16] = 0;                                       // 6AE5 / 6AE8
+  w[BR_OBJSLOT_REC + 6] = 0; w[BR_OBJSLOT_REC + 18] = 0;                                       // 6AEB-6AF0
+  w[BR_OBJSLOT_REC + 7] = 0; w[BR_OBJSLOT_REC + 19] = 0;                                       // 6AF3-6AF8
+  w[BR_OBJSLOT_REC + 8] = 0xFF; w[BR_OBJSLOT_REC + 20] = 0xFF;                                 // 6AFB-6B00
 }
 
 // $7E:6A51 / 6A74 / 6A97 -- three steps of the moon's light, each waiting for record 0 to finish ($0520 = 0) before it arms
@@ -50,24 +52,24 @@ static void entry3Fade6ACD(uint8_t* w, uint8_t a) {
 static unsigned entry3Chain(uint8_t* w, unsigned t, const CtRaceIo* io) {
   switch (t) {
     case 0x6A51:
-      if (w[0x0520]) return t;                                        // 6A53 LDA $0520 / BEQ / RTS
+      if (w[BR_OBJSLOT_REC]) return t;                                        // 6A53 LDA $0520 / BEQ / RTS
       entry3Fade6ACD(w, 0x50);
-      w[0x0523] = w[0x6A5F]; w[0x052F] = w[0x6A5F];                   // 6A5E LDA #imm: 01, the attract's setup patched 06
-      w[0x0525] = 1; w[0x0531] = 1;                                   // 6A66-6A6B
+      w[BR_OBJSLOT_REC + 3] = w[SR_OVL_ENTRY3_FADE1_OPERAND]; w[BR_OBJSLOT_REC + 15] = w[SR_OVL_ENTRY3_FADE1_OPERAND];                   // 6A5E LDA #imm: 01, the attract's setup patched 06
+      w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 17] = 1;                                   // 6A66-6A6B
       return 0x6A74;                                                  // 6A6E LDX #6A74 / JMP $39B1
     case 0x6A74:
-      if (w[0x0520]) return t;                                        // 6A76 LDA $0520 / BEQ / RTS
+      if (w[BR_OBJSLOT_REC]) return t;                                        // 6A76 LDA $0520 / BEQ / RTS
       entry3Fade6ACD(w, 0x40);
-      w[0x0523] = w[0x6A82]; w[0x052F] = w[0x6A82];                   // 6A81 LDA #imm: 04 (the attract's: 08)
-      w[0x0525] = 1; w[0x0531] = 1;                                   // 6A89-6A8E
+      w[BR_OBJSLOT_REC + 3] = w[SR_OVL_ENTRY3_FADE2_OPERAND]; w[BR_OBJSLOT_REC + 15] = w[SR_OVL_ENTRY3_FADE2_OPERAND];                   // 6A81 LDA #imm: 04 (the attract's: 08)
+      w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 17] = 1;                                   // 6A89-6A8E
       return 0x6A97;
     case 0x6A97:
-      if (w[0x0520]) return t;
+      if (w[BR_OBJSLOT_REC]) return t;
       if (io && io->pic) { CtSeqPicWrite(&io->pic->p, 0x2C, 0x13, 0); CtSeqPicWrite(&io->pic->p, 0x2D, 0x00, 0); }   // 6A9F STX $212C
       entry3Fade6ACD(w, 0x40);
-      w[0x0523] = w[0x6AAB]; w[0x052F] = w[0x6AAB];                   // 6AAA LDA #imm: 03 (the attract's: 08)
-      w[0x0525] = 1; w[0x0531] = 1;                                   // 6AB2-6AB7
-      w[0x0527] = 0xFF; w[0x0533] = 0xFF; w[0x0528] = 0; w[0x0534] = 0;   // 6ABA-6AC7
+      w[BR_OBJSLOT_REC + 3] = w[SR_OVL_ENTRY3_FADE3_OPERAND]; w[BR_OBJSLOT_REC + 15] = w[SR_OVL_ENTRY3_FADE3_OPERAND];                   // 6AAA LDA #imm: 03 (the attract's: 08)
+      w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 17] = 1;                                   // 6AB2-6AB7
+      w[BR_OBJSLOT_REC + 7] = 0xFF; w[BR_OBJSLOT_REC + 19] = 0xFF; w[BR_OBJSLOT_REC + 8] = 0; w[BR_OBJSLOT_REC + 20] = 0;   // 6ABA-6AC7
       return 0;                                                       // 6ACA JMP $39A7
   }
   return t;
@@ -133,18 +135,18 @@ int CtEntry3StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   w[0x3B] = 0;                                                        // 679F INC $3B, then $783C's DMA and STZ $3B
   if (io && io->pic) CtEntry3PicSetupB(io->pic, w, operand);          // 67A1-6805: the DMA, the HDMA, the registers
   w[0x7442] = 0x1C;                                                   // 67A4 STA $7E7442
-  w[0x038C] = 0x0E;                                                   // 67B5 LDX #000E / 67DA STA $038C (bit 6 clear)
+  w[SR_HDMAEN_SHADOW] = 0x0E;                                                   // 67B5 LDX #000E / 67DA STA $038C (bit 6 clear)
   if (operand & 0x40) {                                               // 67BB BIT #40: the attract's arm -- the chain's three
-    w[0x6A5F] = 0x06; w[0x6A82] = 0x08; w[0x6AAB] = 0x08;             //   operands patched (67C4-67D2), HDMA channel 0 (the
-    w[0x038C] = 0x0F;                                                 //   curtain's window) on: 67D6 LDX #000F
+    w[SR_OVL_ENTRY3_FADE1_OPERAND] = 0x06; w[SR_OVL_ENTRY3_FADE2_OPERAND] = 0x08; w[SR_OVL_ENTRY3_FADE3_OPERAND] = 0x08;             //   operands patched (67C4-67D2), HDMA channel 0 (the
+    w[SR_HDMAEN_SHADOW] = 0x0F;                                                 //   curtain's window) on: 67D6 LDX #000F
   }
-  for (unsigned y = 0; y < 0x90; y += 0x0C) w[0x0520 + y] = 0;        // 6808 JSL $FD:FFEE -> FD/E275
+  for (unsigned y = 0; y < 0x90; y += 0x0C) w[BR_OBJSLOT_REC + y] = 0;        // 6808 JSL $FD:FFEE -> FD/E275
   entry3Fade6ACD(w, 0x50);                                            // 680C LDA #50 / JSR $6ACD
-  w[0x0527] = 0; w[0x0533] = 0; w[0x0528] = 0; w[0x0534] = 0;         // 6811-681B
-  w[0x0525] = 1; w[0x0531] = 1; w[0x0523] = 1; w[0x052F] = 1;         // 681E-6828
+  w[BR_OBJSLOT_REC + 7] = 0; w[BR_OBJSLOT_REC + 19] = 0; w[BR_OBJSLOT_REC + 8] = 0; w[BR_OBJSLOT_REC + 20] = 0;         // 6811-681B
+  w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 17] = 1; w[BR_OBJSLOT_REC + 3] = 1; w[BR_OBJSLOT_REC + 15] = 1;         // 681E-6828
   entry3Objslot(w, io);                                               // 682B JSL $FD:FFF7
   w[0x0354] = 0x7E; wr(w, 0x0352, 0xF1C4); w[0x0351] = 0;             // 682F-683A
-  w[0x4259] = 0x01;                                                   // 683D STA $7E4259
+  w[SR_OVL_ABORT_CURTAIN_OPERAND] = 0x01;                                                   // 683D STA $7E4259
   // $7E:300D .. 301E: $388B, $31B0, JSL C3/08D0 (one NMI, run here, without C3/09A4), NMI on, STZ $00, STZ $0392
   if (io && io->pic) CtRacePicCgram(io->pic, w);                      // 300D JSR $388B
   g_ctRaceOpenNmi = 1;   // (the setup's last NMI: its posts wait for the opening's black frames, seq_race.h)
@@ -156,7 +158,7 @@ int CtEntry3StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
 
 int CtEntry3StageFrame(uint8_t* w, uint16_t joy, const CtRaceIo* io) {
   int st = CtSeqStageNmiHooks(w, joy, io, (io && io->pic) ? entry3Hook : NULL, entry3Task);
-  if (st != 2 && CtSeqStageSong(w, io) > 0) w[0x0388] = 0;            // (no song change in this entry)
+  if (st != 2 && CtSeqStageSong(w, io) > 0) w[SR_SONG_POST_BUSY] = 0;            // (no song change in this entry)
   return st;
 }
 

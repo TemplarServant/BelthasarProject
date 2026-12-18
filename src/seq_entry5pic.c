@@ -17,6 +17,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
+#include "world_ram.h"
 
 static unsigned rw(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
@@ -100,7 +102,7 @@ void CtEntry5PicTiles(uint8_t* w, unsigned x, const CtRaceIo* io) {
   unsigned base = e4w(io, 0x2000 + ch);                               // 6E49 LDA $E42000,X -> the two `ADC #imm`
   unsigned long sbank = (unsigned long)romb(io, 0x240000UL + 0x2002 + ch) << 16;   // 6E5D LDA $E42002,X -> the MVN's / the PEA's bank
   ww(w, 0x6EAC, base); ww(w, 0x6EBA, base);                           //   STA $7E6EAC / STA $7E6EBA
-  w[0x6EB4] = (uint8_t)(sbank >> 16); w[0x6EC3] = (uint8_t)(sbank >> 16);   //   STA $7E6EB4 / STA $7E6EC3
+  w[SR_OVL_ENTRY5_TILE_MVN_BANK] = (uint8_t)(sbank >> 16); w[SR_OVL_ENTRY5_TILE_PEA_BANK] = (uint8_t)(sbank >> 16);   //   STA $7E6EB4 / STA $7E6EC3
   unsigned y = 0x1C00;
   for (int k = 0; k < 16; k++) {                                      // 6E71: sixteen `JSR $6E9E`
     unsigned v = romb(io, lbank | list) | ((unsigned)romb(io, lbank | ((list + 1) & 0xFFFF)) << 8);   // 6E9E LDA [$1B]
@@ -116,7 +118,7 @@ void CtEntry5PicTiles(uint8_t* w, unsigned x, const CtRaceIo* io) {
     }
     y = (y + 0x20) & 0xFFFF;
   }
-  ww(w, 0x001B, list); w[0x001D] = (uint8_t)(lbank >> 16);
+  ww(w, 0x001B, list); w[SR_E5_FRAME_LIST_BANK] = (uint8_t)(lbank >> 16);
 }
 
 // $7E:7787 -> $701E (A = the shown frame `$5A,X` x 40, X = the character x 3): four large sprites at the OAM cursor `$11` --
@@ -144,7 +146,7 @@ void CtEntry5PicOam(uint8_t* w, unsigned x, const CtRaceIo* io) {
     h = (uint8_t)((h >> 1) | (c << 7));
     h = (uint8_t)((h >> 1) | 0x80);
     w[hp] = h;
-    w[0x0701 + (o & 0xFFFF)] = (uint8_t)(romb(io, lbank | ((list + yi) & 0xFFFF)) + w[0x0017]); yi++;   // 7071-7077
+    w[WR_OAM_SHADOW + 1 + (o & 0xFFFF)] = (uint8_t)(romb(io, lbank | ((list + yi) & 0xFFFF)) + w[SR_SPRITE_ORIGIN_Y]); yi++;   // 7071-7077
     o = (o + 4) & 0xFFFF;                                             // 707A INX x4
     if (!(o & 0x0F)) ww(w, 0x0013, hp + 1);                           // 707E TXA / AND #0F / BNE / INC $13
   } while (--w[0x00F0]);                                              // 7089 DEC $F0 / BNE
@@ -177,7 +179,7 @@ static void task73C6(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
     unsigned s = CtSeqSine(io, k ? ang : ang + 0x0100);               // 73C9 JSR $3461 / 73FD JSR $3465
     int neg = (s & 0x8000) != 0;                                      // PHP / BPL
     if (neg) s = ((s ^ 0xFFFF) + 1) & 0xFFFF;
-    unsigned p = ((unsigned)mpy(sp, s, (uint8_t)(w[0x0A00] >> 2)) & 0xFFFF) >> 3;   // 73D3-73EE
+    unsigned p = ((unsigned)mpy(sp, s, (uint8_t)(w[SR_PAGE_A_REG] >> 2)) & 0xFFFF) >> 3;   // 73D3-73EE
     if (neg) p = ((p ^ 0xFFFF) + 1) & 0xFFFF;                         // PLP / BPL / EOR #FFFF / INC A
     v[k] = p;
   }
@@ -236,7 +238,7 @@ unsigned CtEntry5PicHook(CtSeqStagePic* sp, uint8_t* w, unsigned hook) {
       return hook;
     }
     case 0x78AB:                                                      // every eighth frame: colours $15-$17 sent, then turned
-      if (!(w[0x0008] & 0x07)) {                                      // 78AB LDA $08 / AND #07 / BNE
+      if (!(w[SR_FRAME_COUNT] & 0x07)) {                                      // 78AB LDA $08 / AND #07 / BNE
         sp->cgadd = 0x15;                                             // 78B1 LDA #15 / STA $2121
         CtSeqStagePicDma(sp, w, 0x00, 0x22, 0x222A, 6);               // 78B6-78C4: six bytes to $2122
         unsigned x = rw(w, 0x222A);                                   // 78CA LDX $222A / ... / STX $222E

@@ -11,6 +11,9 @@
 #include "seq_racepic.h"
 #include <stdio.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
+#include "battle_ram.h"
+#include "world_ram.h"
 
 static unsigned rw(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
@@ -39,13 +42,13 @@ void CtEntry7PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   sp->vaddr = 0x5000; CtSeqPicDma38E7(sp, w);
   sp->vaddr = 0x7000;
   CtSeqPicUnpack(w, io, 0xB1); CtSeqPicDma38E7(sp, w);                // 628C
-  w[0x0305] = 0; w[0x00F1] = 0;                                       // 629C
+  w[WR_LZ_DEST_PTR + 2] = 0; w[0x00F1] = 0;                                       // 629C
   ww(w, 0x0303, 0x2020); CtSeqPicUnpack(w, io, 0x54);                 // 62A1: the palettes, into WRAM
   ww(w, 0x0303, 0xB574); CtSeqPicUnpack(w, io, 0x57);
   ww(w, 0x0303, 0xB774); CtSeqPicUnpack(w, io, 0x5A);
   ww(w, 0x21E2, 0x77BD); ww(w, 0x21E4, 0x4631); ww(w, 0x21E6, 0x1CE7); ww(w, 0x2000, 0x0000);   // 62C5 $7E:8772
   ww(w, 0x0303, 0x21C0); CtSeqPicUnpack(w, io, 0x60);                 // 62C8
-  for (unsigned i = 0; i < 0x200; i++) w[0x2200 + i] = w[0x2000 + i];   // 62EB $7E:38AF: MVN $2000 -> $2200
+  for (unsigned i = 0; i < 0x200; i++) w[BR_CGRAM_LIVE + i] = w[BR_CGRAM_BASE + i];   // 62EB $7E:38AF: MVN $2000 -> $2200
 }
 // $7E:6301-6333 -- after the script: mode 3, BG1SC $70, BG12NBA $05, BG1 H / V = $FFB8 / $FFCC, CGWSEL / CGADSUB 02 / 01,
 // TM / TS 01 / 10, TMW / TSW 1F / 1F.
@@ -74,19 +77,19 @@ void CtEntry7PicSparkle(uint8_t* w) { CtSeqPicOam0DBC(w, 0x6640); }
 // moves w + 1 (`SEC / ADC $15`).
 void CtSeqPicText64CA(uint8_t* w, unsigned x) {
   unsigned y = rw(w, 0x11);
-  w[0x15] = w[0x64D6]; w[0x17] = w[0x64DA];                           // 64D5 LDA #imm / STA $15, 64D9 LDA #imm / STA $17
+  w[0x15] = w[SR_OVL_TEXT_PEN_X_OPERAND]; w[0x17] = w[SR_OVL_TEXT_PEN_Y_OPERAND];                           // 64D5 LDA #imm / STA $15, 64D9 LDA #imm / STA $17
   for (unsigned guard = 0; guard < 0x400; guard++) {
     uint8_t c = w[x & 0x1FFFF]; x++;
     if (c == 0x40) { ww(w, 0x11, y); return; }                         // 64E1 CMP #40 / BEQ -> 64C5 STY $11
     if (c == 0x00) {                                                   // 64E5: the pen moved, the operands rewritten
-      w[0x64D6] = w[0x15] = w[x & 0x1FFFF]; x++;
-      w[0x64DA] = w[0x17] = w[x & 0x1FFFF]; x++;
+      w[SR_OVL_TEXT_PEN_X_OPERAND] = w[0x15] = w[x & 0x1FFFF]; x++;
+      w[SR_OVL_TEXT_PEN_Y_OPERAND] = w[0x17] = w[x & 0x1FFFF]; x++;
       continue;
     }
-    if (c == 0x2F) { w[0x15] = w[0x64D6]; w[0x17] = (uint8_t)(w[0x17] + 0x10); continue; }
+    if (c == 0x2F) { w[0x15] = w[SR_OVL_TEXT_PEN_X_OPERAND]; w[0x17] = (uint8_t)(w[0x17] + 0x10); continue; }
     if (c == 0x20) { w[0x15] = (uint8_t)(w[0x15] + 8); continue; }
     unsigned o = 0x0700 + y;
-    w[(o + 2) & 0x1FFF] = w[(0x664F + c) & 0x1FFFF]; w[(o + 3) & 0x1FFF] = w[0x6525];   // 6524 LDA #imm (the operand: entry 7 $3E, the ending $3F)
+    w[(o + 2) & 0x1FFF] = w[(0x664F + c) & 0x1FFFF]; w[(o + 3) & 0x1FFF] = w[SR_OVL_TEXT_ATTR_OPERAND];   // 6524 LDA #imm (the operand: entry 7 $3E, the ending $3F)
     w[o & 0x1FFF] = w[0x15]; w[(o + 1) & 0x1FFF] = w[0x17];
     uint8_t wd = w[(0x662F + c) & 0x1FFFF];
     unsigned p = rw(w, 0x13);
