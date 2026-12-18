@@ -1725,8 +1725,8 @@ int runSweepVram(const char* romPath) {
   for (int qi = 0; qi < (int)(sizeof(Q)/sizeof(Q[0])); qi++) {
     uint8_t* r = s->ram;
     for (int k = 0; k < 0x8000; k++) r[0x10000 + 0x3800 + (k & 0x7FFF)] = (uint8_t)(0x31 + k * 0x0B);
-    for (int k = 0; k < 0x20; k++) { r[FR_OBJ_UPLOAD_SRC_A + k] = 0; r[FR_OBJ_UPLOAD_DST_A + k] = 0; r[FR_OBJ_UPLOAD_SRC_A + 32 + k] = 0;
-                                     r[FR_OBJ_UPLOAD_DST_A + 32 + k] = 0; r[FR_OBJ_UPLOAD_LEN_A + k] = 0; r[FR_OBJ_UPLOAD_LEN_A + 16 + k] = 0;
+    for (int k = 0; k < 0x20; k++) { r[FR_OBJ_UPLOAD_SRC_A + k] = 0; r[FR_OBJ_UPLOAD_DST_A + k] = 0; r[FR_OBJ_UPLOAD_SRC_A + 0x20 + k] = 0;
+                                     r[FR_OBJ_UPLOAD_DST_A + 0x20 + k] = 0; r[FR_OBJ_UPLOAD_LEN_A + k] = 0; r[FR_OBJ_UPLOAD_LEN_A + 0x10 + k] = 0;
                                      r[FR_OBJ_UPLOAD_USED + k] = 0; }
     for (int e = 0; e < Q[qi].n; e++) {
       int x = e * 2, bump = e * 0x40;

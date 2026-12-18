@@ -598,8 +598,8 @@ static void aiB4AA(BtAi* c) {
   aiWs(s, 0x28, (uint8_t)(s[BR_AI_EVAL_SLOT] + 3)); aiWs(s, 0x2A, 0x0080); // B4AE-B4BA (TDC: the high bytes 0)
   battleMul16(s, 0);                                              // B4BC JSR C1/C90B (carry: B4B1 CLC / ADC #03)
   int x = aiW(s, 0x2C);
-  if ((s[BR_COMBATANT_BLOCK + 33 + x] | s[BR_COMBATANT_BLOCK + 38 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD
-  else if (((s[BR_COMBATANT_BLOCK + 30 + x] ^ s[BR_COMBATANT_BLOCK + 35 + x]) & s[BR_COMBATANT_BLOCK + 30 + x]) & 0x04) aiWs(s, 0xB1D2, 0x8D1E);   // B4CB-B4E5
+  if ((s[BR_COMBATANT_BLOCK + 0x21 + x] | s[BR_COMBATANT_BLOCK + 0x26 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD
+  else if (((s[BR_COMBATANT_BLOCK + 0x1E + x] ^ s[BR_COMBATANT_BLOCK + 0x23 + x]) & s[BR_COMBATANT_BLOCK + 0x1E + x]) & 0x04) aiWs(s, 0xB1D2, 0x8D1E);   // B4CB-B4E5
 }
 // C1/0003 entry 5 = C1/2986, the position machine, for the sub-modes the conditions ask for (0C 0D 0E 10 1F). Feet:
 // the live host's in a battle, the WRAM's ($1D0C/$1D23, $A039/$A050) under --sweepaieval. Not ported: 08 (C1/2C02),
@@ -690,7 +690,7 @@ static void aiCond(BtAi* c, int op) {
       do {
         int e = s[BR_TARGET_LIST + aiW(s, 0x04)];                          // 8F3C LDX $04 / LDA $AECC,X
         int off = (((e << 8) >> 1) + aiW(s, 0x00)) & 0xFFFF;       // 8F41 REP / CLC / XBA / LSR / ADC $00
-        if ((s[BR_COMBATANT_BLOCK + 29 + off] & s[0x02]) == s[0x02]) {              // 8F4C LDA $5E4A,X / AND $02 / CMP $02
+        if ((s[BR_COMBATANT_BLOCK + 0x1D + off] & s[0x02]) == s[0x02]) {              // 8F4C LDA $5E4A,X / AND $02 / CMP $02
           s[0x06]++; s[BR_TARGET_LIST + aiW(s, 0x04)] |= 0x80;             // 8F55-8F5E
         }
         s[0x04]++;                                                 // 8F61 INC $04
@@ -1783,11 +1783,11 @@ static void aiTurnOp(BtAi* c, int op) {
       int bx = (slot << 7) & 0xFFFF;                              // LDA $AEC8 / XBA / LSR: the slot's block, not +3
       if (f & 0x80) {}
       else if (f & 0x40) s[BR_AI_SLOT_COUNTER + slot] = 0;                    // 9DE2-9DE9
-      else if (f & 0x20) s[BR_COMBATANT_BLOCK + 29 + bx] &= 0xFD;                  // 9DF2-9E03
+      else if (f & 0x20) s[BR_COMBATANT_BLOCK + 0x1D + bx] &= 0xFD;                  // 9DF2-9E03
       else if (f & 0x10) {}
       else if (f & 0x08) { s[BR_BATTLE_FRAME_COUNTER] = s[BR_BATTLE_FRAME_COUNTER + 1] = s[BR_BATTLE_FRAME_COUNTER + 2] = 0; }   // 9E12-9E18
       else if (f & 0x04) s[BR_AI_SLOT_COUNTER + slot]++;                      // 9E21-9E2A
-      else if (f & 0x02) s[BR_COMBATANT_BLOCK + 29 + bx] |= 0x02;                  // 9E33-9E44
+      else if (f & 0x02) s[BR_COMBATANT_BLOCK + 0x1D + bx] |= 0x02;                  // 9E33-9E44
       c->msg = aiCC(c, aiW(s, 0xB1D2) + 2);                       // 9E4D-9E58
       s[BR_ENEMY_TURN_VERDICT] = 2; return;
     }

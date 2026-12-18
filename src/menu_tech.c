@@ -69,7 +69,7 @@ void CtMenuTechBits(const uint8_t* mem, uint8_t* bits37, uint8_t* nextIdx7) {
       if (nextIdx7) nextIdx7[cch] = (uint8_t)(ctTechBound[cch] + n);   // the tech id that is only previewed
     }
   }
-  for (int k = 0; k < 5; k++) bits37[32 + k] = mem[BR_TECH_LEARNED_BITS + 32 + k];        // C2/B979's MVN (the rock triples)
+  for (int k = 0; k < 5; k++) bits37[32 + k] = mem[BR_TECH_LEARNED_BITS + 0x20 + k];        // C2/B979's MVN (the rock triples)
 }
 
 // CC/3A09 + id*2: the tech's description, decoded at bake time. Returns the length written; ids 0x76..0x78 are the

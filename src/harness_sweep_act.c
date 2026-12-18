@@ -785,7 +785,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(0x07 + ov * 0x29);
     r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x11 + ov * 0x2B);
     r[FR_SCROLL_FRAC + 4] = 0x5A; r[FR_SCROLL_FRAC + 5] = 0x5A; r[BR_FIELD_SCROLL_COUNTERS + 8] = 0x5A; r[BR_FIELD_SCROLL_COUNTERS + 9] = 0x5A;
-    r[BR_FIELD_SCROLL_COUNTERS + 10] = 0x5A; r[BR_FIELD_SCROLL_COUNTERS + 11] = 0x5A;
+    r[BR_FIELD_SCROLL_COUNTERS + 0xA] = 0x5A; r[BR_FIELD_SCROLL_COUNTERS + 0xB] = 0x5A;
   }
   if (OPS[oi].op == 0x7F) {
     // The cursor is read, incremented and written back, so it starts at values that make the +1
@@ -952,7 +952,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     { static const uint8_t TECH[5] = { 0xFF, 0x00, 0xAA, 0x55, 0xF0 };
       for (int k = 0; k < 0x20; k++)
         r[BR_TECH_LEARNED_BITS + k] = (uint8_t)(sv == 0 ? 0xFF : (TECH[sv] ^ (uint8_t)(k * 0x5B))); }
-    for (int k = 0; k < 5; k++) r[BR_TECH_LEARNED_BITS + 32 + k] = 0x5A;  // C2/82E1's output window
+    for (int k = 0; k < 5; k++) r[BR_TECH_LEARNED_BITS + 0x20 + k] = 0x5A;  // C2/82E1's output window
     r[FV_C2_WEAPON_ID_SPILL] = 0x5A; r[FV_C2_WEAPON_ID_SPILL + 1] = 0x5A;                // C2/F5ED's weapon spill
     for (int k = 0; k < 0x0A; k++) r[FV_ROCK_SCAN_COMBO + k] = 0x5A;
     for (int k = 0; k < 0x0A; k++) r[FV_C2_GATE_ARG_Y + k] = 0x5A;
