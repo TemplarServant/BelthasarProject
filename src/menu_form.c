@@ -27,6 +27,8 @@
 #include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 #define MI_HX  8     /* the Item screen layout's header x (menu.c) */
 
@@ -50,33 +52,33 @@ int CtMenuFormEntryCell(const uint8_t* mem, const uint8_t* glb) {
 // and their count in $0F0C (C2/CD72-CD96). With $0D36 != 0 the reserve scan is skipped and $0F0C is left alone.
 void CtMenuExchRoster(uint8_t* mem, const uint8_t* glb) {
   if (!mem) return;
-  for (int i = 0; i < 9; i++) mem[0x0F02 + i] = 0x80;             // 2CD2E-2CD3D
-  mem[0x0F0B] = 0; mem[0x0F0C] = 0;                                // 2CD40 STZ $0F0B (16-bit: $0F0C too)
+  for (int i = 0; i < 9; i++) mem[MR_FORM_PANEL + i] = 0x80;             // 2CD2E-2CD3D
+  mem[MR_FORM_FREE_ACTIVE_COUNT] = 0; mem[MR_FORM_RESERVE_COUNT] = 0;                                // 2CD40 STZ $0F0B (16-bit: $0F0C too)
   int y = 0;
   for (int x = 0; x < 3; x++) {                                    // 2CD45-2CD70
-    uint8_t a = mem[0x2980 + x];
+    uint8_t a = mem[BR_PARTY_CHAR_ID + x];
     if (a & 0x80) continue;                                        // 2CD4F BMI
-    mem[0x0F0B]++;                                                 // 2CD51
+    mem[MR_FORM_FREE_ACTIVE_COUNT]++;                                                 // 2CD51
     uint8_t v = (uint8_t)x;
-    if (glb && (glb[0x01DF] & MFORM_LOCKMASK(a))) { mem[0x0F0B]--; v |= 0x40; }   // 2CD55-2CD62
-    mem[0x0F02 + y++] = v;                                         // 2CD64-2CD69
+    if (glb && (glb[0x01DF] & MFORM_LOCKMASK(a))) { mem[MR_FORM_FREE_ACTIVE_COUNT]--; v |= 0x40; }   // 2CD55-2CD62
+    mem[MR_FORM_PANEL + y++] = v;                                         // 2CD64-2CD69
   }
-  if (mem[0x0D36]) return;                                         // 2CD72 LDA $0D36 / BNE ->2CD99
+  if (mem[MR_FORM_RESERVE_OFF]) return;                                         // 2CD72 LDA $0D36 / BNE ->2CD99
   int r = 0;
   for (int x = 3; x < 9; x++) {                                    // 2CD7D-2CD90
-    if (mem[0x2980 + x] & 0x80) continue;                          // 2CD84 BMI
-    mem[0x0F05 + r++] = (uint8_t)x;                                // 2CD86-2CD8C (`ORA $00`, $00 = 0 on this entry)
+    if (mem[BR_PARTY_CHAR_ID + x] & 0x80) continue;                          // 2CD84 BMI
+    mem[MR_FORM_PANEL + 3 + r++] = (uint8_t)x;                                // 2CD86-2CD8C (`ORA $00`, $00 = 0 on this entry)
   }
-  mem[0x0F0C] = (uint8_t)r;                                        // 2CD96 STY $0F0C
+  mem[MR_FORM_RESERVE_COUNT] = (uint8_t)r;                                        // 2CD96 STY $0F0C
 }
 // C2/C649 (screen 7 enters it with X = 0, C2/C7BE): the first panel entry that is neither locked nor empty, over all
 // nine (with every active member locked the hand starts on the reserve column), then both picks to FF and `INC $68`.
 void CtMenuExchEntry(uint8_t* mem) {
   if (!mem) return;
   int x = 0;
-  while (x < 9 && (mem[0x0F02 + x] & 0xC0)) x++;                  // 2C648-2C64E
-  mem[0x0054] = (uint8_t)(x < 9 ? x : 0);                          // 2C650 STX $54
-  mem[0x0F00] = 0xFF; mem[0x0F01] = 0xFF;                          // 2C652-2C657
+  while (x < 9 && (mem[MR_FORM_PANEL + x] & 0xC0)) x++;                  // 2C648-2C64E
+  mem[MR_CURSOR_CELL] = (uint8_t)(x < 9 ? x : 0);                          // 2C650 STX $54
+  mem[MR_FORM_PICK_FIRST] = 0xFF; mem[MR_FORM_PICK_SECOND] = 0xFF;                          // 2C652-2C657
 }
 // The screen's setup list copies the cursor graph $FF:B77A (a length byte 2A, then seven 6-byte cells: hand X, hand Y,
 // up, down, left, right; bit 7 of a neighbour = "ran off the reserve list") to $7E:9380 verbatim. The X menu's Form
@@ -93,7 +95,7 @@ void CtMenuExchWaveInit(uint8_t* m, const uint8_t* rom, long romLen) {
   { static uint8_t out[0x10000]; size_t n = ct_lz_decompress_bounded(rom, (size_t)romLen, out, sizeof out, 0x3FE8DC);
     if (n > 0x5000) n = 0x5000;
     memcpy(m + 0xB000, out, n); }                                  // 3FF678-3FF690 JSL C3/0002
-  m[0x0D0E] = 0xFF; m[0x0D0F] = 0x01;                              // 3FF694-3FF697
+  m[MR_BG3_VOFS] = 0xFF; m[MR_BG3_VOFS + 1] = 0x01;                              // 3FF694-3FF697
   int y = 0x4E00;
   for (int k = 0; k < 6; k++) {                                    // 3FF69A-3FF6CA
     int row = y, v = CtRomByte(rom, 0x400000L, (long)(0x3FF6F2 + 2 * k)) | (CtRomByte(rom, 0x400000L, (long)(0x3FF6F3 + 2 * k)) << 8);
@@ -101,10 +103,10 @@ void CtMenuExchWaveInit(uint8_t* m, const uint8_t* rom, long romLen) {
     for (int i = 0; i < 0x20; i++) m[y + i] = m[row + i];          // 3FF6BA-3FF6BF MVN, $20 bytes
     y += 0x20;
   }
-  for (int i = 0; i < 0x680; i++) m[0x4F80 + i] = m[0x4E00 + i];   // 3FF6CC-3FF6D5: byte by byte, over itself
+  for (int i = 0; i < 0x680; i++) m[MR_BG3_MAP_BUF + 384 + i] = m[MR_BG3_MAP_BUF + i];   // 3FF6CC-3FF6D5: byte by byte, over itself
   CtRomCopy(m + 0x94B0, rom, romLen, 0x3FF706, 16);                          // 3FF6D8-3FF6E1
   CtRomCopy(m + 0x9100, rom, romLen, 0x3FF6FE, 8);                           // 3FF6E4-3FF6ED
-  m[0x0F10] = 0; m[0x0F11] = 0;                                    // 2CEA8 STZ $0F10 (16-bit)
+  m[MR_FORM_WAVE_PHASE] = 0; m[MR_FORM_WAVE_TICK] = 0;                                    // 2CEA8 STZ $0F10 (16-bit)
   CtRomCopy(m + 0x0F12, rom, romLen, 0x3FD57A, 12);                          // 2CEB4-2CEBD MVN $7E,$FF
 }
 // The prompt's text (C2/C9E5): string 4, or 5 when $0D7C is set, of the table $FF:CF3B, drawn by C2/F905 through the
@@ -117,17 +119,17 @@ void CtMenuExchFigure(int on) { mExchFigOn = on; }
 void CtMenuExchPrompt(uint8_t* m, const uint8_t* rom, long romLen) {
   if (!m || !rom || romLen < 0x3FD010) return;
   memset(m + 0x5E00, 0, 0x800);                                    // (the strip as the init left it: zero)
-  m[0x020C] = (m[0x0D7C] | m[0x0D7D]) ? 5 : 4;                     // 2CA72-2CA7B
+  m[BR_MSG_ID] = (m[MR_EXCHANGE_REFUSED] | m[MR_EXCHANGE_REFUSED + 1]) ? 5 : 4;                     // 2CA72-2CA7B
   m[0x0DC5] = 0x00; m[0x0DC6] = 0x5E;                              // 2CA7E-2CA81
-  m[0x020D] = 0x3B; m[0x020E] = 0xCF; m[0x020F] = 0xFF;            // 2CA84-2CA8C
-  m[0x0214] = 0x81;                                                // 2F905-2F911 (C2/F905: LDA #81)
-  m[0x0210] = m[0x0DC5]; m[0x0211] = m[0x0DC6]; m[0x0212] = 0x7E;  // 2F914-2F91C
+  m[BR_MSG_TABLE_PTR] = 0x3B; m[BR_MSG_TABLE_PTR + 1] = 0xCF; m[BR_MSG_TABLE_PTR + 2] = 0xFF;            // 2CA84-2CA8C
+  m[MR_VWF_MODE] = 0x81;                                                // 2F905-2F911 (C2/F905: LDA #81)
+  m[BR_MSG_DEST_PTR] = m[0x0DC5]; m[BR_MSG_DEST_PTR + 1] = m[0x0DC6]; m[BR_MSG_DEST_PTR + 2] = 0x7E;  // 2F914-2F91C
   CtVwfBegin(m, rom, romLen);                                      // 2F91F JSL C2/0003
   for (int guard = 0; guard < 16; guard++) {
-    m[0x0213] = 0x20;                                              // 2F923-2F925
+    m[BR_MSG_CHAR_QUOTA] = 0x20;                                              // 2F923-2F925
     if (CtVwfRun(m, rom, romLen) < 0) break;                       // 2F928 JSL C2/0009
-    if (m[0x0215] != 5) break;                                     // 2F92C-2F931
-    m[0x0211] = (uint8_t)(m[0x0211] + 4);                          // 2F933-2F93F
+    if (m[BR_MSG_ENGINE_ANSWER] != 5) break;                                     // 2F92C-2F931
+    m[BR_MSG_DEST_PTR + 1] = (uint8_t)(m[BR_MSG_DEST_PTR + 1] + 4);                          // 2F933-2F93F
   }
   static const struct { int x, a; } lines[2] = { { 0x334C, 0x0100 }, { 0x33CC, 0x0121 } };   // 2CABA-2CACF
   for (int l = 0; l < 2; l++) {                                    // C2/FBB4
@@ -145,14 +147,14 @@ void CtMenuExchPrompt(uint8_t* m, const uint8_t* rom, long romLen) {
 // the CPY's clear one), X += 4, Y += 2.
 void CtMenuExchWaveTick(uint8_t* m, const uint8_t* rom, long romLen) {
   if (!m || !rom || romLen < 0x3FF7D8) return;
-  m[0x0F10]++; m[0x0F11]++;                                        // 3FF719-3FF71C
-  if (!(m[0x0F11] & 3)) { m[0x0D0C]++; m[0x0D0E]--; m[0x0F10] -= 2; }   // 3FF71F-3FF72F
-  int base = m[0x0D0C] | (m[0x0D0D] << 8);                         // 3FF734-3FF737
-  int w = m[0x0F10] | (m[0x0F11] << 8), c = (w >> 15) & 1;         // 3FF739-3FF73C ASL A
-  int x = (w << 1) & 0x3E, y = m[0x0051] | (m[0x0052] << 8);       // 3FF73D-3FF741
+  m[MR_FORM_WAVE_PHASE]++; m[MR_FORM_WAVE_TICK]++;                                        // 3FF719-3FF71C
+  if (!(m[MR_FORM_WAVE_TICK] & 3)) { m[MR_BG3_HOFS]++; m[MR_BG3_VOFS]--; m[MR_FORM_WAVE_PHASE] -= 2; }   // 3FF71F-3FF72F
+  int base = m[MR_BG3_HOFS] | (m[MR_BG3_HOFS + 1] << 8);                         // 3FF734-3FF737
+  int w = m[MR_FORM_WAVE_PHASE] | (m[MR_FORM_WAVE_TICK] << 8), c = (w >> 15) & 1;         // 3FF739-3FF73C ASL A
+  int x = (w << 1) & 0x3E, y = m[MR_ZERO_WORD] | (m[MR_ZERO_WORD + 1] << 8);       // 3FF73D-3FF741
   while (y < 0x20) {                                               // 3FF743-3FF755
     int v = (CtRomByte(rom, 0x400000L, (long)(0x3FF759 + x)) | (CtRomByte(rom, 0x400000L, (long)(0x3FF75A + x)) << 8)) + base + c;
-    m[0x9240 + y] = (uint8_t)v; m[0x9241 + y] = (uint8_t)(v >> 8);
+    m[MR_FORM_WAVE_HOFS + y] = (uint8_t)v; m[MR_FORM_WAVE_HOFS + 1 + y] = (uint8_t)(v >> 8);
     c = 0; x += 4; y += 2;
   }
 }
@@ -164,10 +166,10 @@ void CtMenuExchWaveNext(int due) { mExchWaveNext = due; }
 static void mExchWaveTable(const uint8_t* m, const uint8_t* rom, long romLen, uint8_t* out) {
   memcpy(out, m + 0x9240, 32);
   if (!mExchWaveNext || !rom || romLen < 0x3FF7D8) return;
-  uint8_t f10 = (uint8_t)(m[0x0F10] + 1), f11 = (uint8_t)(m[0x0F11] + 1), d0c = m[0x0D0C];   // FF/F716 on copies
+  uint8_t f10 = (uint8_t)(m[MR_FORM_WAVE_PHASE] + 1), f11 = (uint8_t)(m[MR_FORM_WAVE_TICK] + 1), d0c = m[MR_BG3_HOFS];   // FF/F716 on copies
   if (!(f11 & 3)) { d0c++; f10 -= 2; }
-  int base = d0c | (m[0x0D0D] << 8), w = f10 | (f11 << 8), c = (w >> 15) & 1;
-  int x = (w << 1) & 0x3E, y = m[0x0051] | (m[0x0052] << 8);
+  int base = d0c | (m[MR_BG3_HOFS + 1] << 8), w = f10 | (f11 << 8), c = (w >> 15) & 1;
+  int x = (w << 1) & 0x3E, y = m[MR_ZERO_WORD] | (m[MR_ZERO_WORD + 1] << 8);
   while (y < 0x20) {
     int v = (CtRomByte(rom, 0x400000L, (long)(0x3FF759 + x)) | (CtRomByte(rom, 0x400000L, (long)(0x3FF75A + x)) << 8)) + base + c;
     out[y] = (uint8_t)v; out[y + 1] = (uint8_t)(v >> 8);
@@ -179,11 +181,11 @@ static void mExchWaveTable(const uint8_t* m, const uint8_t* rom, long romLen, ui
 // of $5A) or Down (anything else, Left/Right included): C2/C9CD-C9E0.
 static void mExchRedrive(uint8_t* m) {
   if (m[0x5A] & 0x03) {                                            // 2C9AE-2C9B2
-    if (m[0x54] < 3) { if (!m[0x0F0B]) { m[0x54] = (uint8_t)(m[0x54] + 3); return; } }   // 2C9B4-2C9CA
-    else             { if (!m[0x0F0C]) { m[0x54] = (uint8_t)(m[0x54] - 3); return; } }   // 2C9C3-2C9CA
+    if (m[0x54] < 3) { if (!m[MR_FORM_FREE_ACTIVE_COUNT]) { m[0x54] = (uint8_t)(m[0x54] + 3); return; } }   // 2C9B4-2C9CA
+    else             { if (!m[MR_FORM_RESERVE_COUNT]) { m[0x54] = (uint8_t)(m[0x54] - 3); return; } }   // 2C9C3-2C9CA
   }
   int c = m[0x54] & 0x0F; if (c > 6) c = 6;                        // 2C9CD JSR C2/EA27: X = cell * 6
-  uint8_t v = (m[0x5A] & 0x08) ? m[0x9382 + c * 6] : m[0x9383 + c * 6];   // 2C9D2-2C9E0
+  uint8_t v = (m[0x5A] & 0x08) ? m[MR_NAV_NODE + 2 + c * 6] : m[MR_NAV_NODE + 3 + c * 6];   // 2C9D2-2C9E0
   m[0x54] = (uint8_t)(v & 0x0F);
 }
 // C2/E9E2 + C2/C805, one call per input frame: `dir` = the auto-repeat byte $F5 (bit 0 R, 1 L, 2 D, 3 U). E9E2 moves
@@ -193,57 +195,57 @@ static void mExchRedrive(uint8_t* m) {
 int CtMenuExchMove(uint8_t* m, int dir) {
   if (!m) return 0;
   m[0x81] = m[0x54];                                               // 2E9E5
-  m[0x0D1E] = 0x80;                                                // 2E9E9
+  m[MR_NAV_DIR] = 0x80;                                                // 2E9E9
   m[0x5A] = (uint8_t)(dir & 0x0F);                                 // 2E9F0 LDA $F5 / STA $5A
   int x = 0;
   while (x < 4 && !((dir >> x) & 1)) x++;                          // 2E9F4-2E9FA
-  if (x < 4 && !m[0x0D1F]) {                                       // 2E9FE-2EA04
-    m[0x0D1E] = (uint8_t)x;
+  if (x < 4 && !m[MR_NAV_FREEZE]) {                                       // 2E9FE-2EA04
+    m[MR_NAV_DIR] = (uint8_t)x;
     int c = m[0x54] & 0x0F; if (c > 6) c = 6;
     m[0x55] = m[0x54];                                             // 2EA0C
     static const int off[4] = { 5, 4, 3, 2 };                      // 2EA1F: EA45 R, EA40 L, EA3B D, EA36 U
-    uint8_t v = m[0x9380 + c * 6 + off[x]];
+    uint8_t v = m[MR_NAV_NODE + c * 6 + off[x]];
     m[0x54] = v;                                                   // 2EA48
     if (v & 0x80) { m[0x5A] |= 0x80; m[0x54] &= 0x7F; }            // 2EA4A-2EA50
   }
-  m[0x0D1F] = 0;                                                   // 2EA1A
+  m[MR_NAV_FREEZE] = 0;                                                   // 2EA1A
   CtMenuExchValidate(m);
   return m[0x81] != m[0x54];
 }
 // C2/C805 alone: what the screen's build (C2/CAF3) runs on the entry cell, with no move before it.
 void CtMenuExchValidate(uint8_t* m) {
   if (!m) return;
-  m[0x0D9E] = 0;                                                   // 2C808
-  if (m[0x0F0C] >= 5 && (m[0x5A] & 0x80)) {                        // 2C80B-2C816: C2/C85B
+  m[MR_PIN_HAND_Y_OFS] = 0;                                                   // 2C808
+  if (m[MR_FORM_RESERVE_COUNT] >= 5 && (m[0x5A] & 0x80)) {                        // 2C80B-2C816: C2/C85B
     if (m[0x5A] & 0x08) {                                          //   Up off the top of the reserve column
       m[0x54] = 3;
-      if (m[0x80]) { m[0x80]--; m[0x0D9E] = 0xD0; }                //   (C2/C8BA's redraw is the picture's)
+      if (m[0x80]) { m[0x80]--; m[MR_PIN_HAND_Y_OFS] = 0xD0; }                //   (C2/C8BA's redraw is the picture's)
     } else {                                                       //   Down off its bottom
-      int lim = m[0x0F0C] - 3;
+      int lim = m[MR_FORM_RESERVE_COUNT] - 3;
       m[0x54] = 6;
-      if (m[0x80] + 1 < lim) { m[0x80]++; m[0x0D9E] = 0x30; }
+      if (m[0x80] + 1 < lim) { m[0x80]++; m[MR_PIN_HAND_Y_OFS] = 0x30; }
     }
   }
   uint8_t e;
   for (int guard = 0; ; guard++) {                                 // 2C819-2C83B
-    if (!(m[0x0F0B] | m[0x0F0C])) { m[0x54] = 0; e = 0x40; break; }
+    if (!(m[MR_FORM_FREE_ACTIVE_COUNT] | m[MR_FORM_RESERVE_COUNT])) { m[0x54] = 0; e = 0x40; break; }
     int k = m[0x54] < 3 ? m[0x54] : m[0x54] + m[0x80];
-    e = (k < 9) ? m[0x0F02 + k] : 0x80;
+    e = (k < 9) ? m[MR_FORM_PANEL + k] : 0x80;
     if (!(e & 0xC0) || guard > 16) break;
     mExchRedrive(m);
   }
-  m[0x0F0D] = e;                                                   // 2C83D
-  m[0x0D13] &= (uint8_t)~0x04;                                     // 2C843 TRB $0D13
+  m[MR_FORM_CURSOR_ENTRY] = e;                                                   // 2C83D
+  m[MR_HDMAEN_SHADOW] &= (uint8_t)~0x04;                                     // 2C843 TRB $0D13
   m[0x56] = 0; m[0x7F] = m[0x54];                                  // 2C848-2C84C
   if (m[0x54] >= 3) m[0x56] = 1;                                   // 2C84E-2C852
 }
 // C2/C674 (screen 7's A, C2/C7F7: refused while $0F0D carries the lock bit): the first pick. $0DA8 = the scroll, $54 =
 // $0D9C = $7F, $0F00 = $0F0D. Returns 0 when refused (no blip: C2/C7FA's BVS goes straight to the RTS).
 int CtMenuExchPick(uint8_t* m) {
-  if (!m || (m[0x0F0D] & 0x40)) return 0;                          // 2C7F7 BIT $0F0D / BVS
-  m[0x0DA8] = m[0x80];                                             // 2C677
-  m[0x54] = m[0x7F]; m[0x0D9C] = m[0x7F];                          // 2C67C-2C680
-  m[0x0F00] = m[0x0F0D];                                           // 2C6A8-2C6AB
+  if (!m || (m[MR_FORM_CURSOR_ENTRY] & 0x40)) return 0;                          // 2C7F7 BIT $0F0D / BVS
+  m[MR_FORM_PICK_SCROLL] = m[0x80];                                             // 2C677
+  m[0x54] = m[0x7F]; m[MR_PIN_HAND_CELL] = m[0x7F];                          // 2C67C-2C680
+  m[MR_FORM_PICK_FIRST] = m[MR_FORM_CURSOR_ENTRY];                                           // 2C6A8-2C6AB
   return 1;
 }
 // C2/C6D0 + C2/C6DE-C70A (the second-pick substate, C2/C6B9, shared with the Form screen): A on a selectable entry
@@ -253,16 +255,16 @@ int CtMenuExchPick(uint8_t* m) {
 int CtMenuExchSecond(uint8_t* m, const uint8_t* glb, int a) {
   if (!m) return 0;
   int swapped = 0;
-  if (a && !(m[0x0F0D] & 0x40)) {                                  // 2C6D0 BIT $0F0D / BVS ->2C6DE
-    m[0x0F01] = m[0x0F0D];                                         // 2C6D5
-    int i = m[0x0F00] & 0x3F, j = m[0x0F01] & 0x3F;
+  if (a && !(m[MR_FORM_CURSOR_ENTRY] & 0x40)) {                                  // 2C6D0 BIT $0F0D / BVS ->2C6DE
+    m[MR_FORM_PICK_SECOND] = m[MR_FORM_CURSOR_ENTRY];                                         // 2C6D5
+    int i = m[MR_FORM_PICK_FIRST] & 0x3F, j = m[MR_FORM_PICK_SECOND] & 0x3F;
     CtMenuFormSwap(m, i, j);                                       // 2C70F-2C722
     CtMenuRosterLists(m);                                          // 2C725 JSR C2/816A
     CtMenuExchRoster(m, glb);                                      // 2C77C JSR C2/CD2B
     swapped = 1;
   }
   m[0x54] = m[0x7F];                                               // 2C6E1
-  m[0x0F00] = 0xFF; m[0x0F01] = 0xFF;                              // 2C6EA-2C6EF
+  m[MR_FORM_PICK_FIRST] = 0xFF; m[MR_FORM_PICK_SECOND] = 0xFF;                              // 2C6EA-2C6EF
   return swapped;
 }
 
@@ -276,7 +278,7 @@ void CtMenuRenderExchange(const CtMenuHost* h, uint8_t* fb, int pickBlink) {
   { static uint16_t scratch[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
     memcpy(scratch, ctMenuChromeExchTM, sizeof scratch);
     for (int r = 0; r < 3; r++) {
-      int dim = (m[0x0F02 + r] & 0xC0) != 0;                          // 2CC7B AND #00C0
+      int dim = (m[MR_FORM_PANEL + r] & 0xC0) != 0;                          // 2CC7B AND #00C0
       for (int ty = 2 + 6 * r; ty < 8 + 6 * r; ty++)
         for (int tx = 2; tx <= 15; tx++) {
           uint16_t* e = &scratch[ty * CT_MENU_CHROME_TMW + tx];
@@ -293,8 +295,8 @@ void CtMenuRenderExchange(const CtMenuHost* h, uint8_t* fb, int pickBlink) {
     // $6800), its 2bpp characters $7E:B000 (VRAM $7000), CGRAM from $7E:9480; line y at VOFS $0D0E + 1 and HOFS
     // $9240[y & 15] (the HDMA). (TMW = 04 masks BG3 by window 2 alone, which is empty here, 255..0; window 1, 16..239,
     // is the colour math's.)
-    if (m[0x0D0E] | m[0x0D0F]) {
-      int vofs = (m[0x0D0E] | (m[0x0D0F] << 8)) & 0x3FF;
+    if (m[MR_BG3_VOFS] | m[MR_BG3_VOFS + 1]) {
+      int vofs = (m[MR_BG3_VOFS] | (m[MR_BG3_VOFS + 1] << 8)) & 0x3FF;
       uint8_t tbl[32]; mExchWaveTable(m, h->rom, h->romLen, tbl);    // (the HDMA's table: the next main-thread step's)
       for (int y = 0; y < MH; y++) {
         int hofs = (tbl[2 * (y & 15)] | (tbl[2 * (y & 15) + 1] << 8)) & 0x3FF;
@@ -304,7 +306,7 @@ void CtMenuRenderExchange(const CtMenuHost* h, uint8_t* fb, int pickBlink) {
           uint8_t* d = fb + (y * MW + x) * 3;
           d[0] = d[1] = d[2] = 0;                                       // the backdrop (CGRAM 0) unless BG3 has a colour here
           int bx = (x + hofs) & 0xFF;
-          int e = m[0x4E00 + ((by >> 3) * 32 + (bx >> 3)) * 2] | (m[0x4E01 + ((by >> 3) * 32 + (bx >> 3)) * 2] << 8);
+          int e = m[MR_BG3_MAP_BUF + ((by >> 3) * 32 + (bx >> 3)) * 2] | (m[MR_BG3_MAP_BUF + 1 + ((by >> 3) * 32 + (bx >> 3)) * 2] << 8);
           int t = e & 0x3FF, pl = (e >> 10) & 7, fx = bx & 7, fy = by & 7;
           if (e & 0x4000) fx = 7 - fx;
           if (e & 0x8000) fy = 7 - fy;
@@ -312,7 +314,7 @@ void CtMenuRenderExchange(const CtMenuHost* h, uint8_t* fb, int pickBlink) {
           const uint8_t* g = m + 0xB000 + t * 16 + fy * 2;
           int ci = ((g[0] >> (7 - fx)) & 1) | (((g[1] >> (7 - fx)) & 1) << 1);
           if (!ci) continue;
-          int cw = m[0x9480 + (pl * 4 + ci) * 2] | (m[0x9481 + (pl * 4 + ci) * 2] << 8);
+          int cw = m[MR_CGRAM_SHADOW + (pl * 4 + ci) * 2] | (m[MR_CGRAM_SHADOW + 1 + (pl * 4 + ci) * 2] << 8);
           int r5 = cw & 31, g5 = (cw >> 5) & 31, b5 = (cw >> 10) & 31;
           d[0] = (uint8_t)((r5 << 3) | (r5 >> 2)); d[1] = (uint8_t)((g5 << 3) | (g5 >> 2)); d[2] = (uint8_t)((b5 << 3) | (b5 >> 2));
         }
@@ -322,7 +324,7 @@ void CtMenuRenderExchange(const CtMenuHost* h, uint8_t* fb, int pickBlink) {
   // ($0100-$013F, $7E:5E00 + 32 per tile, 4bpp), in BG1's palette (CGRAM 0 on: the menu's palettes).
   for (int r = 21; r <= 24; r++)
     for (int c = 6; c <= 13; c++) {                                   // (the cells C2/FBB4 lays; the init cleared the rest)
-      int e = m[0x2E00 + (r * 32 + c) * 2] | (m[0x2E01 + (r * 32 + c) * 2] << 8), t = e & 0x3FF, pl = (e >> 10) & 7;
+      int e = m[MR_BG1_MAP_BUF + (r * 32 + c) * 2] | (m[MR_BG1_MAP_BUF + 1 + (r * 32 + c) * 2] << 8), t = e & 0x3FF, pl = (e >> 10) & 7;
       if (t < 0x100 || t >= 0x140) continue;
       const uint8_t* g = m + 0x5E00 + (t - 0x100) * 32;
       for (int yy = 0; yy < 8; yy++)
@@ -349,7 +351,7 @@ void CtMenuRenderExchange(const CtMenuHost* h, uint8_t* fb, int pickBlink) {
     }
   }
   for (int r = 0; r < 3; r++) {                                       // the actives, C2/C784 column 3
-    uint8_t e = m[0x0F02 + r];
+    uint8_t e = m[MR_FORM_PANEL + r];
     if (e & 0x80) continue;
     CtMenuPanel p;
     if (!CtMenuPanelData(h->mem, e & 0x3F, &p)) continue;
@@ -361,7 +363,7 @@ void CtMenuRenderExchange(const CtMenuHost* h, uint8_t* fb, int pickBlink) {
   for (int k = 0; k < 4; k++) {                                       // the reserves, column 0x13, from the scroll
     int ix = m[0x80] + k;
     if (ix >= 6) break;
-    uint8_t e = m[0x0F05 + ix];
+    uint8_t e = m[MR_FORM_PANEL + 3 + ix];
     if (e & 0x80) continue;
     CtMenuPanel p;
     if (!CtMenuPanelData(h->mem, e & 0x3F, &p)) continue;
@@ -373,14 +375,14 @@ void CtMenuRenderExchange(const CtMenuHost* h, uint8_t* fb, int pickBlink) {
   // The hand: the graph's (x, y), H-flipped on the reserve column ($56 != 0: C2/E964-E977 `LDA #40 / TSB $0773`). The
   // picked cell's second hand keeps the word of the pick (C2/8A31 -> $0DA1, C2/8A8B -> $0776). It is the OAM entry
   // behind the cursor's ($0774 after $0770), so it is drawn first. menu2_form_screen.md.
-  if (m[0x0F00] != 0xFF && pickBlink) {
-    int pc = m[0x0D9C] & 0x0F; if (pc > 6) pc = 6;
+  if (m[MR_FORM_PICK_FIRST] != 0xFF && pickBlink) {
+    int pc = m[MR_PIN_HAND_CELL] & 0x0F; if (pc > 6) pc = 6;
     mHandFlip = pc >= 3;
-    mHandCursor(h, fb, m[0x9380 + pc * 6] + 2, m[0x9381 + pc * 6] - 1);
+    mHandCursor(h, fb, m[MR_NAV_NODE + pc * 6] + 2, m[MR_NAV_NODE + 1 + pc * 6] - 1);
   }
   int c = m[0x54] & 0x0F; if (c > 6) c = 6;
   mHandFlip = m[0x56] != 0;
-  mHandCursor(h, fb, m[0x9380 + c * 6], m[0x9381 + c * 6]);
+  mHandCursor(h, fb, m[MR_NAV_NODE + c * 6], m[MR_NAV_NODE + 1 + c * 6]);
   mHandFlip = 0;
 }
 

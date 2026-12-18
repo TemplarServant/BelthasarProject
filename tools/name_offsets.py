@@ -2,7 +2,8 @@
 """name_offsets.py -- give raw WRAM offsets their names (docs/DECOUPLING_PLAN.md, phase P1).
 
     python tools/name_offsets.py <table.json> [<table.json> ...] --header src/battle_ram.h --files 'src/battle*.c'
-                                 [--arrays s,m,mem,w,h->mem,c->s] [--image 'h->mem,c->s'] [--dry]
+                                 [--arrays s,m,mem,w,h->mem,c->s] [--image 'h->mem,c->s'] [--also <header,...>]
+                                 [--dry]
 
 A table is a JSON list of {"addr": "0xA6DE", "name": "BR_X" | null, "expr": null | "BR_Y + 1", "index": "[seat]",
 "comment": "...", "confidence": "high"} (entries with "skip", or a confidence other than "high", are left alone).
@@ -21,7 +22,7 @@ The mutations of tools/regress_checks.json whose find / replace text quoted a re
 import glob, json, re, sys
 
 RAW = re.compile(r'((?:[A-Za-z_]\w*(?:->|\.))*[A-Za-z_]\w*)\s*\[(0x[0-9A-Fa-f]{3,5})(?=\s*[-+\]])')
-ENUM = re.compile(r'^\s*(BR_\w+)\s*=\s*(0x[0-9A-Fa-f]+)\s*,')
+ENUM = re.compile(r'^\s*([A-Z][A-Z0-9]*_\w+)\s*=\s*(0x[0-9A-Fa-f]+)\s*,')
 
 
 def opt(args, k, d=None):
@@ -67,16 +68,20 @@ def main():
     header = opt(args, '--header'); pat = opt(args, '--files')
     arrays = set(opt(args, '--arrays', 's,m,mem,w,h->mem,c->s').split(','))
     image = set(opt(args, '--image', 'h->mem,c->s').split(','))
+    also = [x for x in (opt(args, '--also') or '').split(',') if x]
     dry = '--dry' in args
     tables = [a for a in args if a != '--dry']
     if not header or not pat or not tables:
         sys.exit(__doc__)
     hl = open(header, encoding='utf-8').read().split('\n')
-    have = {}
-    for l in hl:
-        m = ENUM.match(l)
-        if m:
-            have[m.group(1)] = int(m.group(2), 16)
+    have, own = {}, set()
+    for hp in [header] + also:   # --also: headers whose names an
+        for l in open(hp, encoding='utf-8').read().split('\n'):                      # "expr" may use (not edited)
+            m = ENUM.match(l)
+            if m:
+                have[m.group(1)] = int(m.group(2), 16)
+                if hp == header:
+                    own.add(m.group(1))
     sub, new = {}, {}
     for t in tables:
         for e in json.load(open(t, encoding='utf-8')):
@@ -89,7 +94,7 @@ def main():
                 n = e['name']
                 if n in have or n in new:
                     sys.exit('name-offsets: %s is already a name' % n)
-                if a in have.values():
+                if a in [have[x] for x in own]:      # (another header may name the address for its own subsystem)
                     sys.exit('name-offsets: %04X already has a name (%s wanted)' % (a, n))
                 new[n] = (a, (e.get('index') or '').strip(), e['comment'].strip())
                 sub[a] = n
@@ -97,12 +102,12 @@ def main():
                 sub[a] = e['expr'].strip()
     known = dict(have); known.update({n: v[0] for n, v in new.items()})
     for a, x in sub.items():                             # an "expr" must evaluate to its address
-        m = re.fullmatch(r'(BR_\w+)(?:\s*\+\s*(\d+))?', x)
+        m = re.fullmatch(r'([A-Z][A-Z0-9]*_\w+)(?:\s*\+\s*(\d+))?', x)
         if not m or m.group(1) not in known or known[m.group(1)] + int(m.group(2) or 0) != a:
             sys.exit('name-offsets: %04X = "%s" does not evaluate to the address' % (a, x))
     total = left = nfiles = 0
     olds = {}
-    for f in sorted(glob.glob(pat)):
+    for f in sorted(x for g in pat.split(',') for x in glob.glob(g)):
         src = open(f, encoding='utf-8', errors='surrogateescape').read()
         lines = src.split('\n'); n = 0
         for i, l in enumerate(lines):
@@ -139,10 +144,14 @@ def main():
     if new and not dry:
         ents = []
         body = [k for k, l in enumerate(hl) if ENUM.match(l)]
+        if not body:                                     # a new header: `enum {` / `};` with nothing between
+            k = next(k for k, l in enumerate(hl) if l.strip() == '};')
+            hl.insert(k, ''); body = [k]
         first, last = body[0], body[-1]
         for l in hl[first:last + 1]:
             m = ENUM.match(l)
-            ents.append((int(m.group(2), 16) if m else -1, l))
+            if m or l.strip():
+                ents.append((int(m.group(2), 16) if m else -1, l))
         for nme, (a, idx, c) in new.items():
             ents.append((a, '  %-27s = 0x%04X,   // %s%s' % (nme, a, (idx + ' ') if idx else '', c)))
         ents.sort(key=lambda t: t[0])

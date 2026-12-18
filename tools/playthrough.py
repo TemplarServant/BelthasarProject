@@ -142,6 +142,21 @@ def btnscript(pad):
     return ','.join('%X:%d' % (mk, n) for mk, n in pad)
 
 
+def argpad(pad):
+    """The pad for a command line. Windows takes 32,767 characters for a whole command: a pad whose text is longer
+    (a pilot's fight, thousands of `0:4` steps) goes with its equal neighbours joined -- the same keys on the same
+    frames. A shorter one goes as it is written, so the cartridge cache's keys (_cart_key: btnscript) do not move."""
+    if len(btnscript(pad)) < 24000:
+        return pad
+    out = []
+    for mk, k in pad:
+        if out and out[-1][0] == mk:
+            out[-1] = (mk, out[-1][1] + k)
+        else:
+            out.append((mk, k))
+    return out
+
+
 def compact(pad):
     """The pad in the route's grammar with a repeated pair folded: `(100:2,0:18)*12`."""
     toks = ['%X:%d' % (mk, n) for mk, n in pad]
@@ -381,7 +396,7 @@ def route_walk(cur, pad, gx, gy, want_exit, cap):
     from battle_pilot import Pilot, in_fight
     pilot = Pilot()
     loc0, last, nudge, it, scene, waited = None, None, 0, 0, 0, 0
-    fought = 0
+    fought, stood = 0, 0
     while it < cap:
         w = wram_of(cur)
         loc = (w[0x100] | (w[0x101] << 8)) & 0x1FF
@@ -394,6 +409,11 @@ def route_walk(cur, pad, gx, gy, want_exit, cap):
         here = (w[0x1800 + lead] | (w[0x1801 + lead] << 8), w[0x1880 + lead] | (w[0x1881 + lead] << 8))
         if w[0x011F] == 0 and in_fight(w):           # a fight: the pilot (not counted against the cap)
             fought = 1
+            alive = any(w[0x5E30 + s * 0x80] | w[0x5E31 + s * 0x80] for s in range(3))
+            if alive:
+                stood = 1
+            elif stood:                              # every seat at 0 HP after one stood: the fight is lost, and no
+                print('route: fight LOST (the party is down)'); break    # pad from here can win it
             step, note = pilot.step(w)
             if note:
                 print('route: fight: %s' % note)
@@ -413,7 +433,7 @@ def route_walk(cur, pad, gx, gy, want_exit, cap):
             if not path:
                 print('route: no tile path from (%d,%d) on plane %d' % (tx, ty, z)); break
             if len(path) == 1 and want_exit:       # on the goal tile: push on in the last direction
-                step = [(pad[-1][0] if pad and pad[-1][0] in (0x10, 0x20, 0x40, 0x80) else 0x20, 16)]
+                step = [(pad[-1][0] & 0xF0 if pad and pad[-1][0] & 0xF0 in (0x10, 0x20, 0x40, 0x80) else 0x20, 16)]
             else:
                 step = path_pad(path[:4])
             if here == last:                       # stuck: half a tile across the way it wanted to go
@@ -421,6 +441,8 @@ def route_walk(cur, pad, gx, gy, want_exit, cap):
                 side = (0x40, 0x80) if d in (0x10, 0x20) else (0x10, 0x20)
                 step = [(side[nudge & 1], 8)] + step
                 nudge += 1
+            if os.environ.get('PT_RUN'):           # PT_RUN=1: the walk runs (B held) -- a floor that carries the lead
+                step = [(mk | 0x01, n) for mk, n in step]   # (the Sunken Desert's sand) outpaces a walk
         last = here if w[0x011F] else None
         if w[0x011F]:
             scene = 0
@@ -510,7 +532,7 @@ def oracle_play(start, pad, out_state, png=None):
     os.makedirs(TMP, exist_ok=True)
     raw = os.path.join(TMP, 'end.raw')
     frames = sum(n for _, n in pad)
-    subprocess.run([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(pad) or '0:0'],
+    subprocess.run([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(argpad(pad)) or '0:0'],
                    cwd=ROOT, env=dict(RULE, PEEK_SAVE=out_state), capture_output=True)
     if png:
         subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'ct.py'), 'fb2png', raw, png], cwd=ROOT,
@@ -571,7 +593,7 @@ def oracle_timeline(start, pad, mon=None):
         with open(ck, 'r') as f:
             return [(f_, d) for f_, d in json.load(f)]
     r = subprocess.run([CT, ROM, '--monitor', ','.join('%s:%d' % (a, n) for _, a, _, n in mon), '--from', start,
-                        '--input', btnscript(pad), '--frames', str(frames), '--diff'], cwd=ROOT, env=RULE,
+                        '--input', btnscript(argpad(pad)), '--frames', str(frames), '--diff'], cwd=ROOT, env=RULE,
                        capture_output=True, text=True, errors='replace')
     out = []
     for line in r.stdout.splitlines():
@@ -621,7 +643,7 @@ def oracle_tape(start, pad, out):
         with open(out, 'rb') as f:
             return f.read().count(bytes((10,)))
     raw = os.path.join(TMP, 'tape.raw')
-    pr = subprocess.Popen([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(pad) or '0:0'], cwd=ROOT,
+    pr = subprocess.Popen([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(argpad(pad)) or '0:0'], cwd=ROOT,
                           env=dict(RULE, PEEK_APUTRACE='0:%d' % frames), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           text=True, errors='replace')
     n = 0
@@ -697,7 +719,7 @@ def port_timeline(start, pad, first=0):
         env['CT_SEED_VRAM'] = os.path.join(TMP, 'seed.raw.vram')   #  which a WRAM image does not carry; test surface only)
     where = ['--boot'] if boot else ['--scene', str(loc), '--loadwram', lw]   # (--boot: the port's own power-on)
     r = subprocess.run([FIELD, '--assets', 'ct_assets.dat'] + where +
-                       ['--walkscript', walkscript(pad, first) if first else walkscript(pad)], cwd=ROOT, env=env,
+                       ['--walkscript', walkscript(argpad(pad), first) if first else walkscript(argpad(pad))], cwd=ROOT, env=env,
                        capture_output=True, text=True,
                        errors='replace')
     global PORT_STDOUT, PORT_STDERR
@@ -833,6 +855,8 @@ def cmp_leg(legs, i, verbose):
 
 # ------------------------------------------------------------------------------------------------------------- commands
 def main():
+    global TMP
+    sys.stdout.reconfigure(line_buffering=True)      # a watched run shows each line as it is made
     a = sys.argv[1:]
     if not a:
         sys.exit(__doc__)
@@ -946,6 +970,11 @@ def main():
             if not ok:
                 sys.exit(1)
     elif a[0] == 'cmp':
+        if not os.environ.get('PT_TMP'):
+            # Each compare its own scratch (the tape, the port's dumps): two checks of the suite run at once, and a branch's
+            # check read the tape another leg's check had just written (`aputape: MISMATCH at store 0`, 2026-12-17); the two
+            # whole-route checks shared their children's `j<i>` the same way.
+            TMP = os.path.join(TMP, 'cmp_%s%s' % (hashlib.sha1(a[1].encode()).hexdigest()[:10], '_clock' if CLOCK else ''))
         todo = range(len(legs)) if a[1] == 'all' else [find(legs, n) for n in a[1].split(',')]   # (a leg, or a,b,c)
         ensure_states(legs, max(todo) - 1) if max(todo) > 0 else None
         jobs = [int(x[2:] or os.cpu_count() or 1) for x in a if x.startswith('-j')]

@@ -169,6 +169,11 @@ Detail that stood as comments in `src/host_world.c`; the code keeps the ROM refe
     entry 3 (C3:CFF5) into $00:X -- the CGRAM shadow's OBJ palette 1 (or 3 / 2), which the first NMI uploads (C2/01A6,
     $4C bit 1).
   - JMP C2/7B9F: C6:FEA0's entry 18 (C3:DF3E) into $7E:C600.
+  - `$1BA8` is this entry's: C2/23BA `JSR C2/26D6` (`$7F:01F0` -> `$1BA7`, 16 bytes; `$7F:0000` -> `$1BA6`) comes before
+    C2/23C3 `JSR C2/2C1D`, the loader. MEASURED on playthrough leg 137j (1F1 entered twice, Robo left at work between
+    them): `$1BA8` = 80 at f4279 (C2:26E5), the shadow's row B = the world packet's at f4305 and never written again; the
+    port copied the block after its loader and put the palette on row B from the first visit's 00 (280 px, fixed
+    2026-12-17; check playthrough-branch-fiona-robo-stays-*).
 
   All of it runs in the load's NMI-off stretch (leg 133: C2/2D6A f40 line 214 -> C2/2D6D f41 line 185, 317,562 master
   cycles), so its cycles are the load's: returned when `cyc` is given (the price, nothing written), else performed.

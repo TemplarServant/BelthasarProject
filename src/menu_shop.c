@@ -26,6 +26,8 @@
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
 #include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
 #include "menu_priv.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 // ---- The shop: menu mode 2, screen $0C (disasm/notes/shop_screen.md) ----
 // Opened by event op 0xC8 $80-$BF (C0/0D09: $71 = the shop number). Substates C2/D519 = { D52B build, D546 Buy/Sell,
@@ -81,28 +83,28 @@ int CtMenuShopSellPrice(const uint8_t* rom, long romLen, int id) {              
   return ((p >> 1) + (p & 1)) & 0xFFFF;
 }
 static uint32_t mShopGold(const uint8_t* mem) {
-  return (uint32_t)mem[0x2C53] | ((uint32_t)mem[0x2C54] << 8) | ((uint32_t)mem[0x2C55] << 16);
+  return (uint32_t)mem[BR_GOLD] | ((uint32_t)mem[BR_GOLD + 1] << 8) | ((uint32_t)mem[BR_GOLD + 2] << 16);
 }
 static void mShopGoldClamp(uint8_t* mem) {                                       // C2/FDDF: gold <= 9,999,999
-  int hi = mem[0x2C55], lo = mem[0x2C53] | (mem[0x2C54] << 8);
+  int hi = mem[BR_GOLD + 2], lo = mem[BR_GOLD] | (mem[BR_GOLD + 1] << 8);
   if (hi < 0x98) return;                                                         // 2FDED BCS / PLP
   if (hi == 0x98 && lo < 0x967F) return;                                         // 2FDF4 CMP #967F / BCC
-  mem[0x2C53] = 0x7F; mem[0x2C54] = 0x96; mem[0x2C55] = 0x98;                    // 2FDF9
+  mem[BR_GOLD] = 0x7F; mem[BR_GOLD + 1] = 0x96; mem[BR_GOLD + 2] = 0x98;                    // 2FDF9
 }
 static void mShopGoldSub(uint8_t* mem, uint32_t t) {                             // C2/FDBB
-  int lo = (mem[0x2C53] | (mem[0x2C54] << 8)) - (int)(t & 0xFFFF);
+  int lo = (mem[BR_GOLD] | (mem[BR_GOLD + 1] << 8)) - (int)(t & 0xFFFF);
   int borrow = lo < 0; lo &= 0xFFFF;
-  int hi = mem[0x2C55] - (int)((t >> 16) & 0xFF) - borrow;                     // 2FDCD SBC $1046
-  mem[0x2C53] = (uint8_t)lo; mem[0x2C54] = (uint8_t)(lo >> 8); mem[0x2C55] = (uint8_t)hi;
-  if (hi < 0) mem[0x2C55] = 0x98;                                                // 2FDD3 BCS / LDA #98
+  int hi = mem[BR_GOLD + 2] - (int)((t >> 16) & 0xFF) - borrow;                     // 2FDCD SBC $1046
+  mem[BR_GOLD] = (uint8_t)lo; mem[BR_GOLD + 1] = (uint8_t)(lo >> 8); mem[BR_GOLD + 2] = (uint8_t)hi;
+  if (hi < 0) mem[BR_GOLD + 2] = 0x98;                                                // 2FDD3 BCS / LDA #98
   mShopGoldClamp(mem);
 }
 static void mShopGoldAdd(uint8_t* mem, uint32_t t) {                             // C2/FD97
-  int lo = (mem[0x2C53] | (mem[0x2C54] << 8)) + (int)(t & 0xFFFF);
+  int lo = (mem[BR_GOLD] | (mem[BR_GOLD + 1] << 8)) + (int)(t & 0xFFFF);
   int carry = lo > 0xFFFF; lo &= 0xFFFF;
-  int hi = mem[0x2C55] + (int)((t >> 16) & 0xFF) + carry;                      // 2FDA9 ADC $1046
-  mem[0x2C53] = (uint8_t)lo; mem[0x2C54] = (uint8_t)(lo >> 8); mem[0x2C55] = (uint8_t)hi;
-  if (hi > 0xFF) mem[0x2C55] = 0x98;                                             // 2FDAF BCC / LDA #98
+  int hi = mem[BR_GOLD + 2] + (int)((t >> 16) & 0xFF) + carry;                      // 2FDA9 ADC $1046
+  mem[BR_GOLD] = (uint8_t)lo; mem[BR_GOLD + 1] = (uint8_t)(lo >> 8); mem[BR_GOLD + 2] = (uint8_t)hi;
+  if (hi > 0xFF) mem[BR_GOLD + 2] = 0x98;                                             // 2FDAF BCC / LDA #98
   mShopGoldClamp(mem);
 }
 static void mShopSfx(CtMenuShopOut* o, int id) { if (o && o->nSfx < 4) o->sfx[o->nSfx++] = (uint8_t)id; }
@@ -176,7 +178,7 @@ static void mShopDescTick(CtMenuShop* s) {
 // 6 * CD6CEC[weapon]) through C2/F5ED, the weapon being the sheet's +0x29 at that moment.
 static void mShopWeaponPal(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long romLen) {
   for (int c = 0; c < 7; c++) {
-    int wpn = mem[0x2600 + c * 0x50 + 0x29];
+    int wpn = mem[BR_CHAR_SHEET + c * 0x50 + 0x29];
     long a = (rom && romLen > 0x0D6CEC + 0x100) ? 0x110000L + 0x4B00 + 6L * CtRomByte(rom, 0x400000L, (long)(0x0D6CEC + wpn)) : -1;   // $D1:xxxx
     for (int k = 0; k < 3; k++) s->wpnPal[c][k] = (a > 0 && a + 2 * k + 1 < romLen) ? (uint16_t)(CtRomByte(rom, 0x400000L, (long)(a + 2 * k)) | (CtRomByte(rom, 0x400000L, (long)(a + 2 * k + 1)) << 8)) : 0;
   }
@@ -200,11 +202,11 @@ static void mShopOwned(CtMenuShop* s, const uint8_t* mem) {
     for (;;) {
       int hit = 0;
       for (;;) {                                                                 // 2DCE7 CMP $2400,X / BEQ
-        if (mem[0x2400 + x] == a) { hit = 1; break; }
+        if (mem[BR_INVENTORY_ID + x] == a) { hit = 1; break; }
         x = (x + 1) & 0xFF; if (!x) break;                                       // 2DCEC INX / BNE
       }
       if (!hit) { s->owned[y] = 0; break; }                                      // 2DCEF LDA #00 / STA
-      int c = mem[0x2500 + x];                                                   // 2DCF6 LDA $2500,X
+      int c = mem[BR_INVENTORY_COUNT + x];                                                   // 2DCF6 LDA $2500,X
       if (c) { s->owned[y] = (uint8_t)c; break; }                                // 2DCFB STA $1020,Y
       a = 0;                                                                     // 2DCF9 BEQ ->2DCEC, A = 0
       x = (x + 1) & 0xFF; if (!x) { s->owned[y] = 0; break; }
@@ -219,7 +221,7 @@ static void mShopEquipped(CtMenuShop* s, const uint8_t* mem) {
     if (k >= s->nRoster) break;                                                  // 28925 BMI (the FF end)
     s->eqBy[k] = 0;                                                              // 2892B STZ $1056,X
     int c = s->roster[k] & 7;
-    if (mem[0x2600 + c * 0x50 + off] == (uint8_t)s->curId) { s->eqBy[k] = 1; s->equipped++; }
+    if (mem[BR_CHAR_SHEET + c * 0x50 + off] == (uint8_t)s->curId) { s->eqBy[k] = 1; s->equipped++; }
   }
 }
 // C2/DD7C: the Owned/Equipped box and the party panel for the item $04C9. Per roster member: the current Attack/Defense
@@ -261,10 +263,10 @@ static void mShopPage(CtMenuShop* s, int n) { mShopPageFrom(s, n, 0); }         
 // C2/DF10-DF2C, C2/DECC's tail: C2/DD40's window over the sell list, the cursor and the scroll clamped into it, and
 // $0DD9 = $0D95 = $1043 (the scrollbar's place).
 static void mShopSellWindow(CtMenuShop* s, uint8_t* mem) {
-  mem[0x0DDB] = 0; CtMenuListWindow(mem, 8, s->nSell, 0x5400);                 // 2DF10 JSR C2/DD40
+  mem[MR_LIST_FIRST_CELL] = 0; CtMenuListWindow(mem, 8, s->nSell, 0x5400);                 // 2DF10 JSR C2/DD40
   if (s->cell > s->lastCell) s->cell = s->lastCell;                              // 2DF13 $0DDC / CMP $54
   if (s->sellScroll > s->scrollMax) s->sellScroll = s->scrollMax;               // 2DF1C $57 / CMP $1043
-  mem[0x0DD9] = mem[0x0D95] = (uint8_t)s->sellScroll;                          // 2DF26
+  mem[MR_LIST_PAGE_SCROLL] = mem[MR_SCROLLBAR_POS] = (uint8_t)s->sellScroll;                          // 2DF26
 }
 // C2/DECC: the sell list. The bag in slot order, skipping id 0, ids >= $F2 and every id whose $7700 has bit 2
 // (accessories, key items and a few others). $5700,Y is stored before the skip test, as the ROM does.
@@ -272,8 +274,8 @@ static void mShopSellList(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom,
   memset(s->sellId, 0, 6);
   int y = 0;
   for (int x = 0; x < 256; x++) {
-    s->sellCnt[y] = mem[0x2500 + x];
-    int id = mem[0x2400 + x];
+    s->sellCnt[y] = mem[BR_INVENTORY_COUNT + x];
+    int id = mem[BR_INVENTORY_ID + x];
     if (!id || id >= 0xF2 || (mShopFlags(rom, romLen, id) & 0x04)) continue;
     s->sellId[y++] = (uint8_t)id;
   }
@@ -292,7 +294,7 @@ void CtMenuShopOpen(CtMenuShop* s, const uint8_t* mem, const uint8_t* glb, const
   // C2/DBE8: the roster = the non-negative entries of $0D5F, which C2/816A packs from $2980..$2988.
   int nActive = 0;                                                               // C2/816A: $73 counts $2980..$2982
   for (int x = 0; x < 9 && mem; x++) {
-    int e = mem[0x2980 + x];
+    int e = mem[BR_PARTY_CHAR_ID + x];
     if (!(e & 0x80)) { s->roster[s->nRoster++] = (uint8_t)e; if (x < 3) nActive++; }
   }
   s->roster[s->nRoster] = 0xFF;
@@ -521,11 +523,11 @@ static void mShopEqList(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long ro
   s->sheetOff = kSheetOff[s->slot];                                              // 2A485 STA $0D26
   mShopPageFrom(s, s->eqCount, 4);                                               // $0DDB = 4 / C2/EA81
   if (mem) {                                                                     // 2E0F7 LDA #2A68 / STA $0D92, then
-    mem[0x0D92] = 0x68; mem[0x0D93] = 0x2A;                                      //   C2/A463's window: $0FC8 = 0,
-    mem[0x0FC8] = 0; mem[0x0DDB] = 4;                                            //   first cell 4, 1500 over the
+    mem[MR_SCROLLBAR_X] = 0x68; mem[MR_SCROLLBAR_Y_BASE] = 0x2A;                                      //   C2/A463's window: $0FC8 = 0,
+    mem[MR_EQUIP_LIST_SCROLL] = 0; mem[MR_LIST_FIRST_CELL] = 4;                                            //   first cell 4, 1500 over the
     CtMenuListWindow(mem, 8, s->eqCount, 0x1500);                                //   count - 8, $0D94 x 4 (quarter
-    mem[0x0D94] = (uint8_t)(mem[0x0D94] * 4); mem[0x0D95] = 0;                   //   rows), $0D95 = 0, the task
-    s->sbTask = 1; mem[0x0D9A] = 0;                                              //   (C2/8B93)
+    mem[MR_SCROLLBAR_MAX] = (uint8_t)(mem[MR_SCROLLBAR_MAX] * 4); mem[MR_SCROLLBAR_POS] = 0;                   //   rows), $0D95 = 0, the task
+    s->sbTask = 1; mem[MR_SCROLLBAR_HIDE] = 0;                                              //   (C2/8B93)
   }
   mShopEqRows(s, rom, romLen);
   s->upQ |= SHOP_UP_FC1B | SHOP_UP_FBF1;                                         // C2:FC1B in A463, C2:FBF1 in E0F1
@@ -620,27 +622,27 @@ static int mShopEqCursor(CtMenuShop* s, uint8_t* mem, const CtMenuShopIn* in, in
                          long romLen, CtMenuShopOut* o) {
   if (mShopPageKey(s, in, &s->eqScroll)) {                                       // 29F0D JSR C2/93BF
     mShopEqRows(s, rom, romLen); mShopSfx(o, 0x00); s->upQ |= SHOP_UP_FC1B;      // C2/A569, EAC2, C2:FC1B
-    if (mem) { mem[0x0FC8] = (uint8_t)s->eqScroll; mem[0x0D95] = (uint8_t)(s->eqScroll * 4); }   // 29F14
+    if (mem) { mem[MR_EQUIP_LIST_SCROLL] = (uint8_t)s->eqScroll; mem[MR_SCROLLBAR_POS] = (uint8_t)(s->eqScroll * 4); }   // 29F14
     return 0;
   }
-  if (mem && s->scrollMax && (mem[0x00F2] & 1)) mem[0x0D18]--;                  // C2/EA53's head (START held)
+  if (mem && s->scrollMax && (mem[MR_PAD_HELD] & 1)) mem[MR_FAST_SCROLL_REQ]--;                  // C2/EA53's head (START held)
   if (!mShopListWrap(s, in, edge)) return 0;                                     // 29F2F JSR C2/EA53 / BMI
   int abs = (s->cell - 4) + s->eqScroll;
   if (abs == 0 || abs + 1 >= s->eqCount) return 0;                               // 29F41 BEQ / 29F47 BCC
   int dir = in->down ? 1 : -1, was = s->eqScroll;
   s->eqScroll += dir;                                                            // 29F5E $5A & 04
   mShopSfx(o, 0x00);                                                             // 29F8D JSR C2/EAC2
-  if (mem) { mem[0x0FC8] = (uint8_t)s->eqScroll; mem[0x0D22] = (uint8_t)(3 * dir); }
-  if (mem && !(mem[0x0D18] & 0x80)) {                                            // 29F90: the loop, its first step
+  if (mem) { mem[MR_EQUIP_LIST_SCROLL] = (uint8_t)s->eqScroll; mem[MR_SLIDE_STEP] = (uint8_t)(3 * dir); }
+  if (mem && !(mem[MR_FAST_SCROLL_REQ] & 0x80)) {                                            // 29F90: the loop, its first step
     mShopEqRow8(s, rom, romLen, dir > 0 ? was + 8 : was - 1);                    //   now (the rows still the old
     s->upQ |= SHOP_UP_FC1B;                                                      //   window, the new one in slot 8)
     s->eqSlideStep = 1; s->eqSlideO = 3 * dir;
-    mem[0x0DAB] = (uint8_t)s->eqSlideO; mem[0x0D24] = 3;
-    mem[0x0D95] = (uint8_t)(was * 4 + dir);
+    mem[0x0DAB] = (uint8_t)s->eqSlideO; mem[MR_SLIDE_COUNTER] = 3;
+    mem[MR_SCROLLBAR_POS] = (uint8_t)(was * 4 + dir);
     return 1;                                                                    // (C2/9F05 has not returned)
   }
   mShopEqRows(s, rom, romLen); s->upQ |= SHOP_UP_FC1B;                           // 29F84 A59A, C2:FC1B
-  if (mem) mem[0x0D95] = (uint8_t)(s->eqScroll * 4);
+  if (mem) mem[MR_SCROLLBAR_POS] = (uint8_t)(s->eqScroll * 4);
   return 0;
 }
 // C2/E162: the copy reloaded, the candidate under the cursor ($0F00[$0FC8 + $54 - 4]) patched in at $0D26, C2/E18A,
@@ -698,10 +700,10 @@ void CtMenuShopFrame(CtMenuShop* s, uint8_t* mem, const uint8_t* glb, const uint
   if (s->eqSlideStep > 0) {                                                      // C2/9F90's loop in the equip list
     int dir = s->eqSlideO > 0 ? 1 : -1;
     if (s->eqSlideStep < 3) { s->eqSlideStep++; s->eqSlideO = 3 * dir * s->eqSlideStep;
-                              mem[0x0DAB] = (uint8_t)s->eqSlideO; mem[0x0D24] = (uint8_t)(4 - s->eqSlideStep);
-                              mem[0x0D95] = (uint8_t)(mem[0x0D95] + dir); }
-    else { s->eqSlideStep = 0; s->eqSlideO = 0; mem[0x0DAB] = 0x0C; mem[0x0D24] = 0; mem[0x0D22] = 0;
-           mem[0x0D95] = (uint8_t)(s->eqScroll * 4);                            // 29FB9 $0FC8 x 4
+                              mem[0x0DAB] = (uint8_t)s->eqSlideO; mem[MR_SLIDE_COUNTER] = (uint8_t)(4 - s->eqSlideStep);
+                              mem[MR_SCROLLBAR_POS] = (uint8_t)(mem[MR_SCROLLBAR_POS] + dir); }
+    else { s->eqSlideStep = 0; s->eqSlideO = 0; mem[0x0DAB] = 0x0C; mem[MR_SLIDE_COUNTER] = 0; mem[MR_SLIDE_STEP] = 0;
+           mem[MR_SCROLLBAR_POS] = (uint8_t)(s->eqScroll * 4);                            // 29FB9 $0FC8 x 4
            mShopEqRows(s, rom, romLen); s->upQ |= SHOP_UP_FC1B;                  // C2/9FDE's shift, 29FD8 FC1B
            mShopPreview(s, mem, rom, romLen);                                     // C2/D778 goes on: C2/E162
            if (s->cell != s->prevCell) mShopSfx(o, 0x00); }
@@ -713,8 +715,8 @@ void CtMenuShopFrame(CtMenuShop* s, uint8_t* mem, const uint8_t* glb, const uint
   if (s->slideStep > 0) {
     int dir = s->slideO > 0 ? 1 : -1;
     if (s->slideStep < 3) { s->slideStep++; s->slideO = 3 * dir * s->slideStep;
-                            mem[0x0DAB] = (uint8_t)s->slideO; mem[0x0D24] = (uint8_t)(4 - s->slideStep); }
-    else { s->slideStep = 0; s->slideO = 0; mem[0x0DAB] = 0x0C; mem[0x0D24] = 0; mem[0x0D22] = 0;
+                            mem[0x0DAB] = (uint8_t)s->slideO; mem[MR_SLIDE_COUNTER] = (uint8_t)(4 - s->slideStep); }
+    else { s->slideStep = 0; s->slideO = 0; mem[0x0DAB] = 0x0C; mem[MR_SLIDE_COUNTER] = 0; mem[MR_SLIDE_STEP] = 0;
            mShopRowUpdate(s, mem, rom, romLen, o, s->sub == 3); }
     mShopArrowTick(s);
     mShopDescTick(s);
@@ -746,7 +748,7 @@ static void mShopFrameSub(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long 
                           CtMenuShopOut* o) {
   switch (s->sub) {
     case 1: {                                                                    // C2/D546: Buy / Sell
-      mem[0x0D75] = 1;                                                           // 2D546 LDA #01 / STA $0D75
+      mem[MR_SPRITE_ADVANCE_BUDGET] = 1;                                                           // 2D546 LDA #01 / STA $0D75
       mShopGraphStep(s, in);                                                     // C2/E984 -> C2/E9E2 (L/R: 8 <-> 9)
       if (in->a) {                                                               // 2D551 BMI
         s->arrowRun = 0;                                                         // STZ $E0
@@ -754,23 +756,23 @@ static void mShopFrameSub(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long 
         if (s->cell == 8) {                                                      // 2D573 SBC #08 / BNE
           s->sub = 2;                                                            // C2/DC7B
           s->descForce = 0xFF;                                                   // 2DC7E LDA #FF / STA $0D78
-          mem[0x0D92] = 0xF0; mem[0x0D93] = 0x2A;                                // 2DC85 LDX #2AF0 / STX $0D92
-          if (!mem[0x0D88]) { s->buyRow = 0; s->buyScroll = 0; }                 // config "Save Menu Cursor" off
+          mem[MR_SCROLLBAR_X] = 0xF0; mem[MR_SCROLLBAR_Y_BASE] = 0x2A;                                // 2DC85 LDX #2AF0 / STX $0D92
+          if (!mem[MR_CFG_WORK + 2]) { s->buyRow = 0; s->buyScroll = 0; }                 // config "Save Menu Cursor" off
           s->cell = s->buyRow;
-          mem[0x0D95] = (uint8_t)s->buyScroll;                                   // 2DCA1 LDA $1041 / STA $0D95
+          mem[MR_SCROLLBAR_POS] = (uint8_t)s->buyScroll;                                   // 2DCA1 LDA $1041 / STA $0D95
           mShopPage(s, s->nList);                                                // C2/DD40
-          mem[0x0DDB] = 0; CtMenuListWindow(mem, 8, s->nList, 0x5400);           //   ($0DDB 0, 8 a page, $4204 5400)
+          mem[MR_LIST_FIRST_CELL] = 0; CtMenuListWindow(mem, 8, s->nList, 0x5400);           //   ($0DDB 0, 8 a page, $4204 5400)
           mShopOwned(s, mem);                                                    // C2/DCDA
-          s->sbTask = 1; mem[0x0D9A] = 0;                                        // 2DCB3 JSR C2/8B93
+          s->sbTask = 1; mem[MR_SCROLLBAR_HIDE] = 0;                                        // 2DCB3 JSR C2/8B93
         } else {
           s->sub = 3;                                                            // C2/DE98
-          mem[0x0D92] = 0xF0; mem[0x0D93] = 0x2A;                                // 2DE9B LDX #2AF0 / STX $0D92
-          if (!mem[0x0D88]) { s->sellRow = 0; s->sellScroll = 0; }
+          mem[MR_SCROLLBAR_X] = 0xF0; mem[MR_SCROLLBAR_Y_BASE] = 0x2A;                                // 2DE9B LDX #2AF0 / STX $0D92
+          if (!mem[MR_CFG_WORK + 2]) { s->sellRow = 0; s->sellScroll = 0; }
           s->cell = s->sellRow;
           mShopSellList(s, mem, rom, romLen);                                    // C2/DECC
           mShopPage(s, s->nSell);                                                // C2/DF31
           mShopSellWindow(s, mem);                                               //   (C2/DF10-DF2C, C2/DECC's tail)
-          s->sbTask = 1; mem[0x0D9A] = 0;                                        // 2DEC2 JSR C2/8B93
+          s->sbTask = 1; mem[MR_SCROLLBAR_HIDE] = 0;                                        // 2DEC2 JSR C2/8B93
         }
         return;
       }
@@ -800,7 +802,7 @@ static void mShopFrameSub(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long 
             if ((int)qt < s->curMax1) s->curMax1 = (int)qt;                      // 2D5BE CMP / BCS
           }
           mShopSfx(o, 0x00); s->curMax1++;                                       // 2D5C6 blip / INC $04CA
-          mem[0x0D9A]--;                                                         // 2D5CC DEC $0D9A (the arrows off)
+          mem[MR_SCROLLBAR_HIDE]--;                                                         // 2D5CC DEC $0D9A (the arrows off)
           s->sub = 5; s->cell = 0x0A;                                            // C2/DF76: $7F = $54, $54 = $0A
         } else {                                                                 // C2/D652
           s->cell = s->sellRow;
@@ -816,7 +818,7 @@ static void mShopFrameSub(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long 
             }
           }
           mShopSfx(o, 0x00); s->curMax1++;
-          mem[0x0D9A]--;                                                         // 2D67C DEC $0D9A
+          mem[MR_SCROLLBAR_HIDE]--;                                                         // 2D67C DEC $0D9A
           s->sub = 4; s->cell = 0x0A;
         }
         return;
@@ -834,19 +836,19 @@ static void mShopFrameSub(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long 
         return;
       }
       int* sc = sell ? &s->sellScroll : &s->buyScroll;
-      if (mShopPageKey(s, in, sc)) { mem[0x0DD9] = mem[0x0D95] = (uint8_t)*sc;   // 293FD STA $0DD9 / $0D95
+      if (mShopPageKey(s, in, sc)) { mem[MR_LIST_PAGE_SCROLL] = mem[MR_SCROLLBAR_POS] = (uint8_t)*sc;   // 293FD STA $0DD9 / $0D95
                                      s->resume = 3; return; }                    // C2/DD02's rows, then C2/D7E7's yield:
                                                                                  //   C2/D7F1 runs the next frame
       s->sbPos = -1;
-      if (s->scrollMax && (mem[0x00F2] & 1)) mem[0x0D18]--;                      // C2/EA53's head: START held
+      if (s->scrollMax && (mem[MR_PAD_HELD] & 1)) mem[MR_FAST_SCROLL_REQ]--;                      // C2/EA53's head: START held
       if (mShopListWrap(s, in, edge)) mShopEdgeScroll(s, in, o, sell);         // C2/EA53 BMI -> C2/D82B
       if (s->sbPos >= 0) {
-        mem[0x0D95] = (uint8_t)s->sbPos;
+        mem[MR_SCROLLBAR_POS] = (uint8_t)s->sbPos;
         int dir = in->down ? 1 : -1;                                            // C2/EB9B: $0D22 +-3, $0D24 4
-        mem[0x0D22] = (uint8_t)(3 * dir);
-        if (!(mem[0x0D18] & 0x80)) {                                            // 2D87B LDA $0D18 / BMI: the loop,
+        mem[MR_SLIDE_STEP] = (uint8_t)(3 * dir);
+        if (!(mem[MR_FAST_SCROLL_REQ] & 0x80)) {                                            // 2D87B LDA $0D18 / BMI: the loop,
           s->slideStep = 1; s->slideO = 3 * dir;                                //   its first step this frame
-          mem[0x0DAB] = (uint8_t)s->slideO; mem[0x0D24] = 3;
+          mem[0x0DAB] = (uint8_t)s->slideO; mem[MR_SLIDE_COUNTER] = 3;
           return;                                                                // (C2/D7F1 after the loop)
         }
       }
@@ -869,9 +871,9 @@ static void mShopFrameSub(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long 
       // C2/D6AD `STZ $0D97` -- the sell tail only (the buy tail C2/D638 has none): the scrollbar's blink restarts in its
       // off phase, its counter $0D96 running on. MEASURED, the rule's cartridge, playthrough leg 154 (the Black Omen's
       // shop): a sale's close on f34565 zeroes $0D97 with $0D96 = 03, and the arrows' phase follows from it (f35100).
-      if (sell) mem[0x0D97] = 0;
+      if (sell) mem[MR_SCROLLBAR_BLINK_PHASE] = 0;
       mShopSfx(o, 0x00);                                                         // the tail's JSR C2/EAC2
-      mem[0x0D9A] = 0;                                                           // 2D63B / 2D6B7 STZ $0D9A
+      mem[MR_SCROLLBAR_HIDE] = 0;                                                           // 2D63B / 2D6B7 STZ $0D9A
       s->hiIdx = 0xFF;                                                           // C2/DFCF: $83 = FF
       if (!sell) { s->sub = 2; s->cell = s->buyRow; }
       else {
@@ -1000,7 +1002,7 @@ static void sbItemName(ShopBg1* b, const CtMenuHost* h, int col, int row, int id
 // are read from where this port keeps them: $2C53 the gold (WRAM), $04CB / $1044 / $0D4D the picker's state.
 static uint32_t sbRomNumVal(const CtMenuHost* h, const CtMenuShop* s, int addr) {
   switch (addr) {
-    case 0x2C53: return h->mem ? (uint32_t)(h->mem[0x2C53] | (h->mem[0x2C54] << 8) | (h->mem[0x2C55] << 16)) : 0;
+    case 0x2C53: return h->mem ? (uint32_t)(h->mem[BR_GOLD] | (h->mem[BR_GOLD + 1] << 8) | (h->mem[BR_GOLD + 2] << 16)) : 0;
     case 0x04CB: return (uint32_t)s->qty;
     case 0x1044: return s->total;
     case 0x0D4D: return (s->curId < 148) ? ctEqPower[s->curId] : 0;         // C2/DF7C: $7C00[id]

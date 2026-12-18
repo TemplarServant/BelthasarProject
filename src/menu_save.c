@@ -26,6 +26,8 @@
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
 #include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 // -------------------------------------------------------------- Screen 6 = Save (disasm/notes/save_write.md)
 // The SRAM is $30:6000-7FFF. A slot is valid when its signature word $30:7FF8,X is 0xE41B and its checksum word
@@ -76,12 +78,12 @@ int CtMenuSaveWrite(unsigned char* sram, long sramLen, int slot, unsigned char* 
   // The counter is bumped before the pack, and it lands inside the save: FF/F9FE `LDA $79 / STA $0414`, then FF/FA05
   // `LDA $299C / INC A / BEQ ->FA0E / STA $299C`, a saturating increment (a wrap to 0 is discarded). $7E:299C is in
   // record 0 at slot offset +0x059C, the field C2/D21B shows as "Save #".
-  wram[0x0414] = (unsigned char)slot;                 // FF/F9FE-FA00
+  wram[MR_SAVE_SLOT_LAST] = (unsigned char)slot;                 // FF/F9FE-FA00
   {
-    unsigned n = (unsigned)wram[0x299C] | ((unsigned)wram[0x299D] << 8);
+    unsigned n = (unsigned)wram[MR_SAVE_COUNT] | ((unsigned)wram[MR_SAVE_COUNT + 1] << 8);
     unsigned inc = (n + 1) & 0xFFFFu;                 // FF/FA08 INC A (16-bit: REP #30 at FF/FA03)
-    if (inc != 0) { wram[0x299C] = (unsigned char)(inc & 0xFF);      // FF/FA09 BEQ ->FA0E skips the
-                    wram[0x299D] = (unsigned char)(inc >> 8); }      //   store when it wrapped to 0
+    if (inc != 0) { wram[MR_SAVE_COUNT] = (unsigned char)(inc & 0xFF);      // FF/FA09 BEQ ->FA0E skips the
+                    wram[MR_SAVE_COUNT + 1] = (unsigned char)(inc >> 8); }      //   store when it wrapped to 0
   }
   unsigned base = CT_SAVE_SLOT_BASE[slot];
   unsigned off = 0;
@@ -101,7 +103,7 @@ int CtMenuSaveWrite(unsigned char* sram, long sramLen, int slot, unsigned char* 
   // $30:7FE1 / STA $299E` on the loader's New Game row, and this compare. So the pair is a playthrough counter with
   // an idempotence guard: New Game copies the SRAM byte into $299E, and a save advances the SRAM byte only while it
   // still matches, so only the first save of a playthrough bumps it. (The per-save counter is $299C, FF/FA05.)
-  if (sram[0x1FE1] == wram[0x299E])                                // FF/FA6F CMP $299E / FA72 BNE
+  if (sram[0x1FE1] == wram[MR_FILE_ID])                                // FF/FA6F CMP $299E / FA72 BNE
     sram[0x1FE1] = (unsigned char)(sram[0x1FE1] + 1);              // FA74 INC A / FA75 STA $30:7FE1
   return (int)off;                                    // bytes packed: 0x0834 when the table is intact
 }
@@ -130,8 +132,8 @@ int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int slot, unsigned c
   // The scratch it leaves (D = 0): $9690-$9693 the trampoline, $9890 the table, $7B the slot's base, $9691 and $00 the
   // last record's bank and address. D1/E7A1 copies $0000-$002A to $CC65 in the next fight, so this $00 reaches the
   // battle. save_write.md.
-  wram[0x9690] = 0x54; wram[0x9692] = 0x30; wram[0x9693] = 0x6B;
-  wram[0x007B] = (unsigned char)(0x6000 + base); wram[0x007C] = (unsigned char)((0x6000 + base) >> 8);
+  wram[MR_MVN_THUNK] = 0x54; wram[MR_MVN_THUNK + 2] = 0x30; wram[MR_MVN_THUNK + 3] = 0x6B;
+  wram[MR_SAVE_SLOT_BASE] = (unsigned char)(0x6000 + base); wram[MR_SAVE_SLOT_BASE + 1] = (unsigned char)((0x6000 + base) >> 8);
   for (int i = 0; i < 8; i++) {                       // FF/FAC4..FAE9, the eight MVNs
     unsigned char* t = wram + 0x9890 + i * 5;
     t[0] = (unsigned char)CT_SAVE_RECS[i].addr; t[1] = (unsigned char)(CT_SAVE_RECS[i].addr >> 8);
@@ -141,7 +143,7 @@ int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int slot, unsigned c
     unsigned long dst = (CT_SAVE_RECS[i].bank == 0x7F ? 0x10000u : 0u) + CT_SAVE_RECS[i].addr;
     memcpy(wram + dst, sram + base + off, CT_SAVE_RECS[i].len);
     off += CT_SAVE_RECS[i].len;
-    wram[0x9691] = CT_SAVE_RECS[i].bank;               // FF/FAC6-FAC9
+    wram[MR_MVN_THUNK + 1] = CT_SAVE_RECS[i].bank;               // FF/FAC6-FAC9
     wram[0x0000] = (unsigned char)CT_SAVE_RECS[i].addr; wram[0x0001] = (unsigned char)(CT_SAVE_RECS[i].addr >> 8);   // FAD1
   }
   return (int)off;                                    // 0x0834 with the ROM's table intact
@@ -170,11 +172,11 @@ void CtMenuNewGameWipe(unsigned char* wram, const unsigned char* charBase, long 
   CtMenuNewGameWipeLight(wram);                       // 9571 JSR C2/95BB
   memset(wram + 0x2400, 0, 0x200);                    // 9574-9580
   if (charBase && charBaseLen >= 0x280) memcpy(wram + 0x2600, charBase, 0x280);   // 9583-958C
-  wram[0x2C53] = wram[0x2C54] = 0;                    // 958F-9592  (gold)
+  wram[BR_GOLD] = wram[BR_GOLD + 1] = 0;                    // 958F-9592  (gold)
   memset(wram + 0x2980, 0x80, 9);                     // 9595 STA $2980 (#0080) then 959E-95A7 MVN
                                                       //   $2980 -> $2981 x8: the 0x80 propagates over
                                                       //   $2981..$2988, so all nine roster slots read empty
-  wram[0x29AF] = 0x80; wram[0x29B0] = 0x00;           // 959B STA $29AF (the same 16-bit #0080)
+  wram[BR_RECRUITED_CHARS_MASK] = 0x80; wram[0x29B0] = 0x00;           // 959B STA $29AF (the same 16-bit #0080)
   memset(wram + 0x2C7C, 0, 0x1E);                     // 95AA-95B6
 }
 

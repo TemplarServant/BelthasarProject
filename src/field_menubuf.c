@@ -23,6 +23,7 @@
 #include "touchpad.h"
 #include "romview.h"
 #include "field_menubuf.h"
+#include "menu_ram.h"
 
 // The menu's tilemap buffers ($7E:3E00-$4DFF BG2, $7E:4E00-$5DFF BG3) as C2's writers leave them, byte by byte with a
 // known flag, and the four records that carry them into the field's second halves: C2:FBF8 ($6000 <- $7E:3E00), FC06
@@ -218,7 +219,7 @@ void mbProgram(const uint8_t* s7, int prog) {
         break; }
       case 0x04: {                                                // C2/EDAA: a window
         int at = mbAt(base, g[2], g[3]);
-        if (!CtMenuWindowOp04(rom, rl, g, s7[0x0D8C], mbWinPut, &at)) { mbPoison("window"); return; }
+        if (!CtMenuWindowOp04(rom, rl, g, s7[MR_CFG_WORK + 6], mbWinPut, &at)) { mbPoison("window"); return; }
         break; }
       case 0x06: {                                                // C2/EF48: a string (C2/EF7E's codes) at (x, y): its
         int lo = 0, hi = 0;                                       //   cells are not followed -- one that can reach the
@@ -276,7 +277,7 @@ void mbTabStart(const uint8_t* s7, int tab) {
 void mbTabEnd(const uint8_t* s7, int tab) {
   if (!g_mbOn) return;
   if (tab == 0) {                                                 // 2A0DC JSR C2/9E76 with 2A06E-2A07A's $0412
-    int r = s7[0x0412]; if (r >= s7[0x0073]) r = (s7[0x0073] - 1) & 0xFF;
+    int r = s7[MR_EQUIP_MEMBER_ROW]; if (r >= s7[MR_ACTIVE_MEMBER_COUNT]) r = (s7[MR_ACTIVE_MEMBER_COUNT] - 1) & 0xFF;
     mbTone(r);
   }
   mbProgram(s7, 0xBD2E);                                          // 29B92
@@ -292,7 +293,7 @@ void mbEquipOpen(const uint8_t* s7) {
   mbProgram(s7, 0xBE26);
   mbQueue(0xFC06);                                                // 2A73F (FBEA before it: BG1)
   mbRow(0x5CC2, 0x606F, 1);                                       // 2A745
-  g_mbDAB = 0; g_mbD24 = 0; g_mbD25 = (8 * (3 - s7[0x0412])) & 0xFF;
+  g_mbDAB = 0; g_mbD24 = 0; g_mbD25 = (8 * (3 - s7[MR_EQUIP_MEMBER_ROW])) & 0xFF;
 }
 void mbEquipStep(const uint8_t* s7, int last) {
   if (!g_mbOn) return;
@@ -313,7 +314,7 @@ void mbEquipStep(const uint8_t* s7, int last) {
 void mbEquipCloseBuild(const uint8_t* s7) { if (g_mbOn) mbProgram(s7, 0xBE5B); }
 void mbEquipCloseSetup(const uint8_t* s7) {
   if (!g_mbOn) return;
-  int r = s7[0x0412];
+  int r = s7[MR_EQUIP_MEMBER_ROW];
   mbPutW(0x5D40, 0, 1); mbMvn(0x5D40, 0x5D42, 0x7E);             // 2A892
   mbTone(r);                                                      // 2A8A1
   mbRow(0x5CC2, 0x60FF, 1);                                       // 2A8C2
@@ -331,7 +332,7 @@ void mbEquipCloseStep(const uint8_t* s7, int last) {
   if (last) {                                                     // C2/A2CD
     mbProgram(s7, 0xBDEF);
     mbRow(0x5D42, 0x61FF, 1);                                     // 2A304
-    mbTone(s7[0x0412]);                                           // 2A316
+    mbTone(s7[MR_EQUIP_MEMBER_ROW]);                                           // 2A316
   }
 }
 // The gear list: C2/A41A -> C2/A4AF ($FF:BEA4, row 59 = 60FF, then C2/A518's climb, which rewrites row 59 cells 1-12

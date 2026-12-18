@@ -621,14 +621,14 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "          // it). The blank-cart route (C2/8000's short circuit) does not take it; it zeroes $30:7FE1/7FE2.\n          fm->s7[0x299E] = fieldSram()[0x1FE1];            // E666/E66A",
-          "replace": "                fm->s7[0x299E] = 0;  /* MUT */\n",
+          "find": "          // it). The blank-cart route (C2/8000's short circuit) does not take it; it zeroes $30:7FE1/7FE2.\n          fm->s7[MR_FILE_ID] = fieldSram()[0x1FE1];            // E666/E66A",
+          "replace": "                fm->s7[MR_FILE_ID] = 0;  /* MUT */\n",
           "why": "C2/E666 is `LDA $30:7FE1 / STA $299E` -- the snapshot is the SRAM counter's CURRENT value, not zero. Zeroing it would make the guard at FF/FA6F compare against a constant, so a cart whose counter is already non-zero would never advance it again."
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "    if (ly & 0x80) { fm->s7[0x102] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[0x103] = fm->s7[(0x1881 + ly) & 0xFFFF];",
-          "replace": "            if (0) { fm->s7[0x102] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[0x103] = fm->s7[(0x1881 + ly) & 0xFFFF];   /* MUT */",
+          "find": "    if (ly & 0x80) { fm->s7[MR_FIELD_LEAD_TILE_X] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[MR_FIELD_LEAD_TILE_Y] = fm->s7[(0x1881 + ly) & 0xFFFF];",
+          "replace": "            if (0) { fm->s7[MR_FIELD_LEAD_TILE_X] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[MR_FIELD_LEAD_TILE_Y] = fm->s7[(0x1881 + ly) & 0xFFFF];   /* MUT */",
           "why": "C0/011B's lead bytes from the host's position even with no lead ($0197 = 0080): the reboot lands on tile (0,1) bits 01, not the cartridge's (255,0) bits 00"
         }
       ],
@@ -1113,8 +1113,8 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "        ram[0x1BE8] = (op[0] == 0x3B) ? 0x18 : 0x19;  // 218C9 LDA #18 / 218D2 LDA #19 -> STA $1BE8",
-          "replace": "        ram[0x1BE8] = (op[0] == 0x3B) ? 0x19 : 0x18;  /* MUT: cmd $18/$19 swapped */",
+          "find": "        ram[WR_SOUND_REQ_CMD] = (op[0] == 0x3B) ? 0x18 : 0x19;  // 218C9 LDA #18 / 218D2 LDA #19 -> STA $1BE8",
+          "replace": "        ram[WR_SOUND_REQ_CMD] = (op[0] == 0x3B) ? 0x19 : 0x18;  /* MUT: cmd $18/$19 swapped */",
           "why": "C2/18C7 (op $3B) stages command $18 and C2/18D0 (op $3C) command $19 into $1BE8; swapping them posts 19 45 80 FF where the oracle's balloon SFX request is 18 45 80 FF at f365."
         }
       ]
@@ -8860,14 +8860,14 @@
         },
         {
           "file": "src/menu_config.c",
-          "find": "  if (s < m[0x0D94]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);                  // 28C10 / 28C15: OAM 30",
-          "replace": "  if (s < m[0x0D94]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn - 8);   // MUT: the old -8\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp - 8);",
+          "find": "  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);                  // 28C10 / 28C15: OAM 30",
+          "replace": "  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn - 8);   // MUT: the old -8\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp - 8);",
           "why": "restores the -8 that treated the peek buffer's overscan head as an OAM offset"
         },
         {
           "file": "src/menu_config.c",
-          "find": "  if (s < m[0x0D94]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);                  // 28C10 / 28C15: OAM 30",
-          "replace": "  if (s < m[0x0D94]) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yDn);   // MUT: the vflips swapped\n  if (s) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yUp);",
+          "find": "  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);                  // 28C10 / 28C15: OAM 30",
+          "replace": "  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yDn);   // MUT: the vflips swapped\n  if (s) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yUp);",
           "why": "swaps the two arrows' vflips, against the oracle OAM's attr 30 (up, as-is) / B0 (down, vflipped)"
         }
       ]
@@ -8916,8 +8916,8 @@
         },
         {
           "file": "src/menu_tech.c",
-          "find": "    mDim = dim[k] ? 2 : (h->mem && h->mem[0x0071] < h->mem[0x0073]",
-          "replace": "    mDim = dim[k] ? 1 /* MUT */ : (h->mem && h->mem[0x0071] < h->mem[0x0073]",
+          "find": "    mDim = dim[k] ? 2 : (h->mem && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]",
+          "replace": "    mDim = dim[k] ? 1 /* MUT */ : (h->mem && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]",
           "why": "restores the dark drawGlyphDim ramp on the next-to-learn row where C2/BDB2's attribute 0x0C inks drawGlyphDim2"
         }
       ]
@@ -15414,14 +15414,14 @@
         },
         {
           "file": "src/world.c",
-          "find": "  uint8_t b = ram[0x7200 + row * 48 + (col >> 1)];",
-          "replace": "  uint8_t b = ram[0x7200 + row * 96 + (col >> 1)];",
+          "find": "  uint8_t b = ram[WR_REGION_GRID + row * 48 + (col >> 1)];",
+          "replace": "  uint8_t b = ram[WR_REGION_GRID + row * 96 + (col >> 1)];",
           "why": "the region grid's row stride. 48 bytes per row is 96 cells packed two per byte; 96 would be the CELL count, which is the natural off-by-a-factor. The ROM's own `LDA #30 / STA $4203` multiplier operand is the source."
         },
         {
           "file": "src/world.c",
-          "find": "  uint8_t b = ram[0x7200 + row * 48 + (col >> 1)];",
-          "replace": "  uint8_t b = ram[0x7200 + row * 48 + col];",
+          "find": "  uint8_t b = ram[WR_REGION_GRID + row * 48 + (col >> 1)];",
+          "replace": "  uint8_t b = ram[WR_REGION_GRID + row * 48 + col];",
           "why": "drop the two-cells-per-byte packing (C2/6308 `LSR A / TAY`). Reads the right grid at twice the column stride, so half the map is unreachable and the other half is misread."
         }
       ]
@@ -15449,8 +15449,8 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "    int row = ((ram[0x0285] | (ram[0x0286] << 8)) >> 4) - 1;    // 2FF7-2FFF -- minus one; the entry",
-          "replace": "    int row = ((ram[0x0285] | (ram[0x0286] << 8)) >> 4);        // 2FF7-2FFF -- minus one; the entry",
+          "find": "    int row = ((ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8)) >> 4) - 1;    // 2FF7-2FFF -- minus one; the entry",
+          "replace": "    int row = ((ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8)) >> 4);        // 2FF7-2FFF -- minus one; the entry",
           "why": "C2/2FFE's `DEC A` -- the music object samples the region one row ABOVE the player, and the entry path C2/2F15 does NOT. This mutation SURVIVED a clean 2304/2304 twice before the seed positions were moved to EVEN columns; the report's `- 1 is graded` line asserts the discriminating count so it cannot go blind again."
         },
         {
@@ -15461,20 +15461,20 @@
         },
         {
           "file": "src/world.c",
-          "find": "    if (ram[0x1BEE] < ram[0x1BED]) return 0;      // 2EE0-2EE6: LDA $1BEE / CMP $1BED / BCC",
-          "replace": "    if (ram[0x1BEE] > ram[0x1BED]) return 0;      // 2EE0-2EE6: LDA $1BEE / CMP $1BED / BCC",
+          "find": "    if (ram[WR_SOUND_PENDING_PRIORITY] < ram[WR_SOUND_REQ_PRIORITY]) return 0;      // 2EE0-2EE6: LDA $1BEE / CMP $1BED / BCC",
+          "replace": "    if (ram[WR_SOUND_PENDING_PRIORITY] > ram[WR_SOUND_REQ_PRIORITY]) return 0;      // 2EE0-2EE6: LDA $1BEE / CMP $1BED / BCC",
           "why": "C2/2ED9's PRIORITY compare, flipped. Unreachable through the music object -- every state writes $1BED = 0 first, and this scored a clean 768/768 in phase 1 -- so phase 2 calls C2/2ED9 directly over a seeded $1BED/$1BEE cross product. That phase is the only killer."
         },
         {
           "file": "src/world.c",
-          "find": "  if (st == 0) { ram[b + 2] = 1; ram[0x00EB] = 0xFF; st = 1; }   // 2FA5-2FAC, then falls through",
-          "replace": "  if (st == 0) { ram[b + 2] = 1; ram[0x00EB] = 0xFF; return 1; } // 2FA5-2FAC, then falls through",
+          "find": "  if (st == 0) { ram[b + 2] = 1; ram[WR_MUSIC_REGION] = 0xFF; st = 1; }   // 2FA5-2FAC, then falls through",
+          "replace": "  if (st == 0) { ram[b + 2] = 1; ram[WR_MUSIC_REGION] = 0xFF; return 1; } // 2FA5-2FAC, then falls through",
           "why": "state 0 arms and then FALLS THROUGH into state 1 in the same frame (C2/2FAC has no RTS). Returning instead costs one frame of the compare on the very first frame the object runs."
         },
         {
           "file": "src/world.c",
-          "find": "    ram[0x1BE8] = 0x81; ram[0x1BE9] = 0x00;       // 3054-3064: the $81 (00,FF,FF) stop/prepare",
-          "replace": "    ram[0x1BE8] = 0x81; ram[0x1BE9] = 0x0C;       // 3054-3064: the $81 (00,FF,FF) stop/prepare",
+          "find": "    ram[WR_SOUND_REQ_CMD] = 0x81; ram[WR_SOUND_REQ_CMD + 1] = 0x00;       // 3054-3064: the $81 (00,FF,FF) stop/prepare",
+          "replace": "    ram[WR_SOUND_REQ_CMD] = 0x81; ram[WR_SOUND_REQ_CMD + 1] = 0x0C;       // 3054-3064: the $81 (00,FF,FF) stop/prepare",
           "why": "state 3's $81 parameter. $0C is the FADE state 1 sends; $00 is the stop/prepare state 3 sends. Same command byte, different parameter -- only a total compare of the mailbox catches it."
         }
       ]
@@ -15512,7 +15512,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "    ram[0x02AE] = ram[0x1BE9];                    // 3097: the shadow commits only on acceptance",
+          "find": "    ram[MR_WORLD_SONG_PLAYING] = ram[WR_SOUND_REQ_CMD + 1];                    // 3097: the shadow commits only on acceptance",
           "replace": "    ;  /* MUT: the C2/3097 shadow commit dropped */",
           "why": "C2/3076 commits the region's song into the shadow $02AE when C2/2ED9 accepts the PLAY (C2/3095 BCS / 3097 STA $02AE). Without it the PLAY line reads shadow=1E instead of 01, and the compare state C2/2FAE keeps seeing a changed region and re-fades."
         }
@@ -17307,14 +17307,14 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "      fm->s7[0x1E00] = 0x19; fm->s7[0x1E01] = 0x8A; fm->s7[0x1E02] = 0x80;",
+          "find": "      fm->s7[BR_SOUND_CMD] = 0x19; fm->s7[BR_SOUND_CMD + 1] = 0x8A; fm->s7[BR_SOUND_CMD + 2] = 0x80;",
           "replace": "                /* MUT: the save is silent */ (void)0;",
           "why": "C2/CF37's first four instructions ARE the jingle -- without them the save makes no sound"
         },
         {
           "file": "src/field_menu.c",
-          "find": "      fm->s7[0x1E00] = 0x19; fm->s7[0x1E01] = 0x8A; fm->s7[0x1E02] = 0x80;",
-          "replace": "                fm->s7[0x1E00] = 0x18; fm->s7[0x1E01] = 0x8A; fm->s7[0x1E02] = 0x80; fm->s7[0x0D76] = 3;   /* MUT: post it the way an ordinary blip is posted */",
+          "find": "      fm->s7[BR_SOUND_CMD] = 0x19; fm->s7[BR_SOUND_CMD + 1] = 0x8A; fm->s7[BR_SOUND_CMD + 2] = 0x80;",
+          "replace": "                fm->s7[BR_SOUND_CMD] = 0x18; fm->s7[BR_SOUND_CMD + 1] = 0x8A; fm->s7[BR_SOUND_CMD + 2] = 0x80; fm->s7[MR_SFX_THROTTLE] = 3;   /* MUT: post it the way an ordinary blip is posted */",
           "why": "C2/CF37 stages cmd $19 ITSELF and never touches $0D76; the stager C2/EB03 posts cmd $18 and arms the throttle to 3. The probe reads both bytes back, so posting the jingle the ordinary way is visible as cmd=18 / $0D76=3"
         },
         {
@@ -17325,8 +17325,8 @@
         },
         {
           "file": "src/menu_save.c",
-          "find": "    if (inc != 0) { wram[0x299C] = (unsigned char)(inc & 0xFF);      // FF/FA09 BEQ ->FA0E skips the",
-          "replace": "    if (0)        { wram[0x299C] = (unsigned char)(inc & 0xFF);   /* MUT: never bump the counter */",
+          "find": "    if (inc != 0) { wram[MR_SAVE_COUNT] = (unsigned char)(inc & 0xFF);      // FF/FA09 BEQ ->FA0E skips the",
+          "replace": "    if (0)        { wram[MR_SAVE_COUNT] = (unsigned char)(inc & 0xFF);   /* MUT: never bump the counter */",
           "why": "FF/FA05's increment runs BEFORE the MVNs and $7E:299C lies INSIDE record 0 at slot offset +0x059C -- the field shown as \"Save #\". Skip it and every save records the same number; the real cartridge's first save reads 1"
         },
         {
@@ -17811,7 +17811,7 @@
         },
         {
           "file": "src/world.c",
-          "find": "        ram[0x1BF7] = 0;                                               // 36E7 STZ $1BF7",
+          "find": "        ram[WR_PLACARD_COUNTER] = 0;                                               // 36E7 STZ $1BF7",
           "replace": "        /* MUT: no STZ $1BF7 on a step */                              // 36E7 STZ $1BF7",
           "why": "C2/36B4 `BCC ->36E7` zeroes $1BF7 only when C2/39C3 actually ISSUED the step, and that reset is what makes the placard go away while the player walks. Without it the counter never leaves $78 and the placard is never hidden, whatever the draw list does. Measured: `--monitor 7E1BF7:1 --from saves/ow_w0.state --btnscript 40:80,0:160 --diff --writer` -> C2:36EA zeroes it at f1, f9, f17, f25, f33 (the 8-frame step cadence)."
         },
@@ -21537,8 +21537,8 @@
       "mutations": [
         {
           "file": "src/field_worldloop.c",
-          "find": "        fm->menuPhase = 0; fm->menuT = 0;\n        s7[0x027C] = 1;",
-          "replace": "        fm->menuT = 0; fm->/* MUT: the overworld resume never completes */\n        s7[0x027C] = 1;",
+          "find": "        fm->menuPhase = 0; fm->menuT = 0;\n        s7[MR_WORLD_LOOP_STATE] = 1;",
+          "replace": "        fm->menuT = 0; fm->/* MUT: the overworld resume never completes */\n        s7[MR_WORLD_LOOP_STATE] = 1;",
           "why": "the exit fade never hands the frame back to the world: the run keeps drawing a full-brightness overworld but stays in menuPhase 3 forever, so the module state the line reports reads menu=3 instead of menu=0 -- which is exactly what 'the menu closed and the overworld came back' means here"
         },
         {
@@ -21692,7 +21692,7 @@
       "mutations": [
         {
           "file": "src/menu_config.c",
-          "find": "    case 5:  if (a) { *cell = 10; mem[0x0417] = 10; mem[CFG_MIRROR + 5] = 1; } break;   // C2/C0A7 header",
+          "find": "    case 5:  if (a) { *cell = 10; mem[MR_CFG_BAR_CELL] = 10; mem[CFG_MIRROR + 5] = 1; } break;   // C2/C0A7 header",
           "replace": "    case 5:  break;   /* MUT: the Battle Speed header no longer opens its panel */",
           "why": "cell 5 is a GROUP HEADER, not a setting: C2/C0A7's A moves the cursor onto cell 10 and raises the sub-mode flag $0F0E. Without it the strips are unreachable and $0D8B can never change."
         },
@@ -21704,7 +21704,7 @@
         },
         {
           "file": "src/menu_config.c",
-          "find": "  if (io->dir >= 0 && mem[0x0D1F] == 0) *cell = CtMenuConfigNav(mem, *cell, io->dir);",
+          "find": "  if (io->dir >= 0 && mem[MR_NAV_FREEZE] == 0) *cell = CtMenuConfigNav(mem, *cell, io->dir);",
           "replace": "  if (0) *cell = CtMenuConfigNav(mem, *cell, io->dir); /* MUT: the cursor never moves */",
           "why": "the C2/E9E2 cursor mover is dead, so the 21-cell nav graph FF/B5A0 stops being walked at all"
         }
@@ -22225,20 +22225,20 @@
         },
         {
           "file": "src/menu.c",
-          "find": "    mem[0x0D32] = mem[0x0D33] = 0xFF;                               // 298A9 DEC $0D32",
+          "find": "    mem[MR_OPENED_ON_FIELD_MAP] = mem[MR_OPENED_ON_FIELD_MAP + 1] = 0xFF;                               // 298A9 DEC $0D32",
           "replace": "    (void)0; /* MUT: no DEC $0D32 */",
           "why": "C2/CB96 then keeps the overworld's $02AE (1E) instead of the field's $29AE (42): the close posts the wrong song and $0F0E differs"
         },
         {
           "file": "src/menu_form.c",
-          "find": "  if (mem[0x0D36]) return;                                         // 2CD72 LDA $0D36 / BNE ->2CD99",
+          "find": "  if (mem[MR_FORM_RESERVE_OFF]) return;                                         // 2CD72 LDA $0D36 / BNE ->2CD99",
           "replace": "  return; /* MUT: no reserve scan */",
           "why": "C2/CD2B's reserve scan (with $0D36 = 0): Robo never enters the roster, $0F0C = 0 and Right finds no reserve column"
         },
         {
           "file": "src/menu_form.c",
-          "find": "  if (!(m[0x0F11] & 3)) { m[0x0D0C]++; m[0x0D0E]--; m[0x0F10] -= 2; }",
-          "replace": "  if (!(m[0x0F11] & 3)) { m[0x0D0C]++; m[0x0D0E]--; m[0x0F10] -= 1; }   /* MUT */",
+          "find": "  if (!(m[MR_FORM_WAVE_TICK] & 3)) { m[MR_BG3_HOFS]++; m[MR_BG3_VOFS]--; m[MR_FORM_WAVE_PHASE] -= 2; }",
+          "replace": "  if (!(m[MR_FORM_WAVE_TICK] & 3)) { m[MR_BG3_HOFS]++; m[MR_BG3_VOFS]--; m[MR_FORM_WAVE_PHASE] -= 1; }   /* MUT */",
           "why": "FF/F716 takes $0F10 back by two every fourth step"
         },
         {
@@ -22334,8 +22334,8 @@
         },
         {
           "file": "src/menu_form.c",
-          "find": "  m[0x020C] = (m[0x0D7C] | m[0x0D7D]) ? 5 : 4;",
-          "replace": "  m[0x020C] = 5;   /* MUT */",
+          "find": "  m[BR_MSG_ID] = (m[MR_EXCHANGE_REFUSED] | m[MR_EXCHANGE_REFUSED + 1]) ? 5 : 4;",
+          "replace": "  m[BR_MSG_ID] = 5;   /* MUT */",
           "why": "the prompt is string 4 when $0D7C is clear"
         },
         {
@@ -22468,7 +22468,7 @@
         },
         {
           "file": "src/menu_save.c",
-          "find": "  if (sram[0x1FE1] == wram[0x299E])                                // FF/FA6F CMP $299E / FA72 BNE",
+          "find": "  if (sram[0x1FE1] == wram[MR_FILE_ID])                                // FF/FA6F CMP $299E / FA72 BNE",
           "replace": "  if (1)  /* MUT */",
           "why": "FF/FA6F's `CMP $299E / BNE` is the whole point of the pair: $30:7FE1 advances only while it still MATCHES the snapshot the loader's NEW GAME row took, so it climbs ONCE per playthrough and not once per save. Dropping the guard makes every save increment it -- which one save cannot show and two can, which is why this check and not the single-save siblings carries the mutation."
         }
@@ -22857,8 +22857,8 @@
         },
         {
           "file": "src/menu.c",
-          "find": "    int cid = h->mem[0x2980 + (pan[r] & 0x3F)] & 7;",
-          "replace": "    int cid = h->mem[0x2980 + r] & 7; /* MUT: the sprite reads the ROW, not the entry */",
+          "find": "    int cid = h->mem[BR_PARTY_CHAR_ID + (pan[r] & 0x3F)] & 7;",
+          "replace": "    int cid = h->mem[BR_PARTY_CHAR_ID + r] & 7; /* MUT: the sprite reads the ROW, not the entry */",
           "why": "under compaction the panel ROW is not the roster SLOT, so a sprite that indexes $2980 by row draws the wrong character (here row 0 would read the EMPTY slot 0x80 and give Crono)"
         },
         {
@@ -23119,8 +23119,8 @@
           "edits": [
             {
               "file": "src/menu.c",
-              "find": "  int spent = 0, budget = (h && h->mem) ? h->mem[0x0D75] : 1;",
-              "replace": "  for (int c = 0; c < 8; c++) g_mspr[c].shown = g_mspr[c].pose;   // MUT: the old one-frame picture lag\n  int spent = 0, budget = (h && h->mem) ? h->mem[0x0D75] : 1;"
+              "find": "  int spent = 0, budget = (h && h->mem) ? h->mem[MR_SPRITE_ADVANCE_BUDGET] : 1;",
+              "replace": "  for (int c = 0; c < 8; c++) g_mspr[c].shown = g_mspr[c].pose;   // MUT: the old one-frame picture lag\n  int spent = 0, budget = (h && h->mem) ? h->mem[MR_SPRITE_ADVANCE_BUDGET] : 1;"
             },
             {
               "file": "src/menu.c",
@@ -24131,8 +24131,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "else { if (c != 0xFF) leadInstall(B, 0xA2); ram[0x02B1] = 0xFE; }",
-          "replace": "else { ram[0x02B1] = 0xFE; }  /* MUT: no fidget */",
+          "find": "else { if (c != 0xFF) leadInstall(B, 0xA2); ram[WR_IDLE_COUNTER] = 0xFE; }",
+          "replace": "else { ram[WR_IDLE_COUNTER] = 0xFE; }  /* MUT: no fidget */",
           "why": "C2/35CB `LDA #A2 / JSR C2/1CDA` installs the fidget script C3:E1B8 (E240 tile $160 / E23B tile $10E, 8/8/8/8/24 frames, looping) exactly once; without it the lead holds the stand pose forever."
         }
       ],
@@ -26659,26 +26659,26 @@
         },
         {
           "file": "src/world.c",
-          "find": "  ram[0x0104] = (uint8_t)(op[2] >> 1);                                 // the arrival flags",
-          "replace": "  ram[0x0104] = op[2];  /* MUT */",
+          "find": "  ram[MR_FIELD_LEAD_FACING] = (uint8_t)(op[2] >> 1);                                 // the arrival flags",
+          "replace": "  ram[MR_FIELD_LEAD_FACING] = op[2];  /* MUT */",
           "why": "The same byte that carries the destination's bit 8 carries the arrival flags SHIFTED RIGHT ($52 -> $29). Unshifted, the arrival facing and bits are doubled."
         },
         {
           "file": "src/world.c",
-          "find": "  ram[0x0108] = row; ram[0x04FF] = row;",
+          "find": "  ram[WR_RETURN_TILE_Y] = row; ram[WR_RETURN_CELL_COPY + 1] = row;",
           "replace": "  /* MUT */",
           "why": "$0107/$04FE are written 16-bit and $0108/$04FF 8-bit right after, so the row OVERWRITES the column's high byte. Without the second store the return row is lost and the player comes back to the wrong overworld cell."
         },
         {
           "file": "src/world.c",
-          "find": "  ram[0x0109] = FACE[ram[0x0104] & 3];",
-          "replace": "  ram[0x0109] = (uint8_t)(ram[0x0104] & 3);  /* MUT */",
+          "find": "  ram[WR_RETURN_FACING] = FACE[ram[MR_FIELD_LEAD_FACING] & 3];",
+          "replace": "  ram[WR_RETURN_FACING] = (uint8_t)(ram[MR_FIELD_LEAD_FACING] & 3);  /* MUT */",
           "why": "C2/2509 is a PERMUTATION (01 00 03 02), not the identity: it swaps each facing with its opposite-parity partner. Using the index directly faces the arrival wrongly for three of the four values."
         },
         {
           "file": "src/world.c",
-          "find": "  ram[0x027C] = 2;                                                     // C2/115E: the request",
-          "replace": "  ram[0x027C] = 1;  /* MUT */",
+          "find": "  ram[MR_WORLD_LOOP_STATE] = 2;                                                     // C2/115E: the request",
+          "replace": "  ram[MR_WORLD_LOOP_STATE] = 1;  /* MUT */",
           "why": "C2/115E is `LDA #02 / STA $027C` and 2 is what the transition poll keys on; 1 is the free-roam value the overworld writes every frame, so the request would be indistinguishable from idle."
         }
       ]
@@ -30280,7 +30280,7 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    ram[0x1BA4] = ram[0x2981];",
+          "find": "    ram[WR_PARTY_CHAR_ID_COPY + 1] = ram[BR_PARTY_CHAR_ID + 1];",
           "replace": "    /* MUT: C2/786F does not give the second member's id */",
           "why": "the walkers' scripts read $1BA4 to pick Robo's route (`1F 22 03 07`); without it block $0E30 walks Crono's script and no port frame holds the cartridge's three walkers"
         },
@@ -31056,13 +31056,13 @@
       "mutations": [
         {
           "file": "src/world_map.c",
-          "find": "    ram[0x0213] = 0x01;\n    if (g_owRom) CtVwfRun(ram, g_owRom, g_owRomLen);                    // 569E JSL C2/5823: one glyph",
-          "replace": "    ram[0x0213] = 0x0C;   /* MUT */\n    if (g_owRom) CtVwfRun(ram, g_owRom, g_owRomLen);",
+          "find": "    ram[BR_MSG_CHAR_QUOTA] = 0x01;\n    if (g_owRom) CtVwfRun(ram, g_owRom, g_owRomLen);                    // 569E JSL C2/5823: one glyph",
+          "replace": "    ram[BR_MSG_CHAR_QUOTA] = 0x0C;   /* MUT */\n    if (g_owRom) CtVwfRun(ram, g_owRom, g_owRomLen);",
           "why": "C2/5699 `LDA #01 / STA $0213`: one glyph a frame -- the name is written over six frames and the banner shows on the seventh"
         },
         {
           "file": "src/world_map.c",
-          "find": "    obPutW(B + OWOBJ_XPOS, (uint16_t)(obW(B + OWOBJ_XPOS) - (ram[0x0234] >> 1)));",
+          "find": "    obPutW(B + OWOBJ_XPOS, (uint16_t)(obW(B + OWOBJ_XPOS) - (ram[MR_VWF_PEN_X] >> 1)));",
           "replace": "    (void)0;   /* MUT */",
           "why": "C2/575C-576D: the banner's X is the party's less half the pen, the text centred on it"
         },
@@ -37932,7 +37932,7 @@
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "  if (ctItemFxDbf[idx]) mem[0x0DBF] = ctItemFxDbf[idx];",
+          "find": "  if (ctItemFxDbf[idx]) mem[MR_RESTORE_AMOUNT_SRC] = ctItemFxDbf[idx];",
           "replace": "  (void)idx;   // MUT: the pick stores no $0DBF",
           "why": "C2/B17F's `STA $0DBF` lost: C2/8ECC takes its random arm on the fill's 00 and the six words are 0000, not the Tonic's flat 0032"
         },
@@ -37956,7 +37956,7 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "      if (c3 < 0) { c3 = 0xFF; fm->s7[0x0DA0] ^= 1; }     //   two bytes are only zeroed at the open (C2/940D).",
+          "find": "      if (c3 < 0) { c3 = 0xFF; fm->s7[MR_HAND_BLINK_MASK] ^= 1; }     //   two bytes are only zeroed at the open (C2/940D).",
           "replace": "            if (c3 < 0) { c3 = 0xFF; }   // MUT: never toggles",
           "why": "C2/8B6E's toggle lost: the picked row's hand never blinks"
         },
@@ -37968,7 +37968,7 @@
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "      CtSceneLoadCameraEntry(fm->f.vm, fm->s7[0x0102], fm->s7[0x0103]);",
+          "find": "      CtSceneLoadCameraEntry(fm->f.vm, fm->s7[MR_FIELD_LEAD_TILE_X], fm->s7[MR_FIELD_LEAD_TILE_Y]);",
           "replace": "      (void)0;   /* MUT: the camera the menu found */",
           "why": "the reload's C0/7506 lost: the field comes back on the pre-menu (scripted) camera, $1D0A 4E where the cartridge has 44"
         }
@@ -38008,7 +38008,7 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "    int itBlink = fm->s7[0x0DA0] & 1;                                // C2/8B6E's phase, stepped by slot 6's task",
+          "find": "    int itBlink = fm->s7[MR_HAND_BLINK_MASK] & 1;                                // C2/8B6E's phase, stepped by slot 6's task",
           "replace": "          int itBlink = !((fm->menuT >> 2) & 1);   // MUT: the old menu-clock blink",
           "why": "the pinned hand blinking on the menu's own clock instead of C2/8B6E's counters (the port's old picture)"
         }
@@ -38041,7 +38041,7 @@
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "  int spent = 0, budget = (h && h->mem) ? h->mem[0x0D75] : 1;",
+          "find": "  int spent = 0, budget = (h && h->mem) ? h->mem[MR_SPRITE_ADVANCE_BUDGET] : 1;",
           "replace": "  int spent = 0, budget = 1;   // MUT: one pose a frame",
           "why": "the old one-upload budget: on the swap Frog's new pose waits two frames behind Lucca's"
         },
@@ -38053,7 +38053,7 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "                                               !(fm->s7[0x0DA0] & 1));                        // Form",
+          "find": "                                               !(fm->s7[MR_HAND_BLINK_MASK] & 1));                        // Form",
           "replace": "                                                     !((fm->menuT >> 2) & 1));   // MUT",
           "why": "the pick's hand on the menu clock instead of C2/8B6E"
         }
@@ -38128,7 +38128,7 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "    fm->menuWinColour = fm->s7[0x2991] & 7;                  // C2/983F: $0D8C = $2991 & 7 / JMP C2/C511",
+          "find": "    fm->menuWinColour = fm->s7[BR_CONFIG_CURSOR_MEMORY] & 7;                  // C2/983F: $0D8C = $2991 & 7 / JMP C2/C511",
           "replace": "          fm->menuWinColour = 0;   // MUT: the captured colour",
           "why": "C2/983F lost: every menu opens grey whatever the saved colour"
         },
@@ -38359,8 +38359,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "        CtMenuSprRequest7(0x90, fm->s7[0x19E1]);                      // (block 7: anim 10, looping at it)",
-          "replace": "        CtMenuSprRequest7(0, fm->s7[0x19E1]);   // MUT",
+          "find": "        CtMenuSprRequest7(0x90, fm->s7[MR_SPRITE7_LOOP_FRAME]);                      // (block 7: anim 10, looping at it)",
+          "replace": "        CtMenuSprRequest7(0, fm->s7[MR_SPRITE7_LOOP_FRAME]);   // MUT",
           "why": "block 7 never animating: the caster stands through the cast"
         },
         {
@@ -38677,7 +38677,7 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "        else if (fm->s7[0x2400 + absSlot] && fm->s7[0x2400 + absSlot] < 0xBC) {   // EQUIPMENT (C2/AB2F): DEC $0D9A,",
+          "find": "        else if (fm->s7[BR_INVENTORY_ID + absSlot] && fm->s7[BR_INVENTORY_ID + absSlot] < 0xBC) {   // EQUIPMENT (C2/AB2F): DEC $0D9A,",
           "replace": "                  else if (0) {   // MUT: no info panel",
           "why": "C2/AB2F lost: A on a weapon deselects (the port's old behaviour) instead of opening the panel"
         },
@@ -39131,19 +39131,19 @@
         },
         {
           "file": "src/menu.c",
-          "find": "            mTechTabs(fb, (h->mem && h->mem[0x0418] < 3) ? h->mem[0x0418] : 0);",
+          "find": "            mTechTabs(fb, (h->mem && h->mem[MR_TECH_TAB] < 3) ? h->mem[MR_TECH_TAB] : 0);",
           "replace": "            mTechTabs(fb, 0);   // MUT",
           "why": "the ribbon's Tech preview on tab 0 after B (the port's old hard-coded tab)"
         },
         {
           "file": "src/field_menu.c",
-          "find": "        if (fm->menuScreen == 3) { fm->menuTechTab = fm->s7[0x0418] < 3 ? fm->s7[0x0418] : 0;   // $0418 as it stands: only the",
+          "find": "        if (fm->menuScreen == 3) { fm->menuTechTab = fm->s7[MR_TECH_TAB] < 3 ? fm->s7[MR_TECH_TAB] : 0;   // $0418 as it stands: only the",
           "replace": "              if (fm->menuScreen == 3) { fm->menuTechTab = 0;   // MUT",
           "why": "Tech entered on tab 0 whatever $0418 holds (the port's old 'reset on entry')"
         },
         {
           "file": "src/field_menu.c",
-          "find": "    fm->s7[0x0418] = (uint8_t)fm->menuTechTab;           // C2/B53F STX $0418",
+          "find": "    fm->s7[MR_TECH_TAB] = (uint8_t)fm->menuTechTab;           // C2/B53F STX $0418",
           "replace": "                (void)0;   // MUT",
           "why": "C2/B53F's STX $0418 lost: the tab not remembered"
         },
@@ -39198,14 +39198,14 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "      fm->s7[0x0D9B] = 0x20;                              // C2/8B0E STA $0D9B: next frame's C2/E954 skips the nav hand",
+          "find": "      fm->s7[MR_NAV_HAND_HIDE] = 0x20;                              // C2/8B0E STA $0D9B: next frame's C2/E954 skips the nav hand",
           "replace": "            (void)0;   // MUT",
           "why": "$0D9B never set: the nav hand stays up under the three"
         },
         {
           "file": "src/field_menu.c",
-          "find": "      fm->s7[0x0DA3] = 0x03; fm->s7[0x0DA4] = 0x01; fm->s7[0x0DA5] = 0x02; fm->s7[0x0DA0] = 0x02;   //   `#0103`, 02, 02",
-          "replace": "      fm->s7[0x0DA3] = 0x03; fm->s7[0x0DA4] = 0x03; fm->s7[0x0DA5] = 0x03; fm->s7[0x0DA0] = 0x00;   // MUT   //   `#0103`, 02, 02",
+          "find": "      fm->s7[MR_HAND_BLINK_COUNT] = 0x03; fm->s7[MR_HAND_BLINK_COUNT + 1] = 0x01; fm->s7[MR_HAND_BLINK_COUNT + 2] = 0x02; fm->s7[MR_HAND_BLINK_MASK] = 0x02;   //   `#0103`, 02, 02",
+          "replace": "      fm->s7[MR_HAND_BLINK_COUNT] = 0x03; fm->s7[MR_HAND_BLINK_COUNT + 1] = 0x03; fm->s7[MR_HAND_BLINK_COUNT + 2] = 0x03; fm->s7[MR_HAND_BLINK_MASK] = 0x00;   // MUT   //   `#0103`, 02, 02",
           "why": "C2/8AD5's seeds (#0103, 02, 02) replaced: the three hands in step"
         }
       ],
@@ -39287,7 +39287,7 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "      if (fm->menuOpt != optWas) fm->s7[0x0411] = (uint8_t)fm->menuOpt;   // C2/9A45 STA $0411",
+          "find": "      if (fm->menuOpt != optWas) fm->s7[MR_RIBBON_OPTION] = (uint8_t)fm->menuOpt;   // C2/9A45 STA $0411",
           "replace": "              (void)0;   // MUT",
           "why": "C2/9A45's STA $0411 lost: nothing to remember"
         },
@@ -39501,26 +39501,26 @@
       "mutations": [
         {
           "file": "src/menu_config.c",
-          "find": "    if (a > 0xFF || !(a < mem[0x0DDA])) { if (cell) *cell = mem[0x0DDC]; a = mem[0x0DDA]; }   // $54 := $0DDC\n",
-          "replace": "    if (a > 0xFF) { if (cell) *cell = mem[0x0DDC]; a = mem[0x0DDA]; }   // MUT\n",
+          "find": "    if (a > 0xFF || !(a < mem[MR_LIST_SCROLL_RANGE_PAGER])) { if (cell) *cell = mem[MR_LIST_LAST_CELL]; a = mem[MR_LIST_SCROLL_RANGE_PAGER]; }   // $54 := $0DDC\n",
+          "replace": "    if (a > 0xFF) { if (cell) *cell = mem[MR_LIST_LAST_CELL]; a = mem[MR_LIST_SCROLL_RANGE_PAGER]; }   // MUT\n",
           "why": "L's page not clamped to the range: the list scrolled past its last page"
         },
         {
           "file": "src/field_menu.c",
-          "find": "    fm->s7[0x0D92] = 0x68; fm->s7[0x0D93] = 0x62;          // C2/A45D LDX #6268 / STX $0D92\n",
-          "replace": "    fm->s7[0x0D92] = 0x68; fm->s7[0x0D93] = 0x52;   // MUT\n",
+          "find": "    fm->s7[MR_SCROLLBAR_X] = 0x68; fm->s7[MR_SCROLLBAR_Y_BASE] = 0x62;          // C2/A45D LDX #6268 / STX $0D92\n",
+          "replace": "    fm->s7[MR_SCROLLBAR_X] = 0x68; fm->s7[MR_SCROLLBAR_Y_BASE] = 0x52;   // MUT\n",
           "why": "the gear panel's scrollbar a tile row high"
         },
         {
           "file": "src/field_menu.c",
-          "find": "                           fm->s7[0x0D9A] = 0xE5;             // C2/A41A -> C2/A4AF's first step: 2A565",
+          "find": "                           fm->s7[MR_SCROLLBAR_HIDE] = 0xE5;             // C2/A41A -> C2/A4AF's first step: 2A565",
           "replace": "                           (void)0;   /* MUT */",
           "why": "the A that opens the list keeps the gear panel's arrow on screen"
         },
         {
           "file": "src/menu_config.c",
-          "find": "  if (s < m[0x0D94]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);                  // 28C10 / 28C15: OAM 30\n",
-          "replace": "  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);   // MUT\n  if (s < m[0x0D94]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn);\n",
+          "find": "  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);                  // 28C10 / 28C15: OAM 30\n",
+          "replace": "  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);   // MUT\n  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn);\n",
           "why": "the down arrow in front where the two overlap (OAM 31 over 30)"
         }
       ],
@@ -39612,8 +39612,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "        if (!(fm->s7[0x0D18] & 0x80)) {\n          fm->menuItemSlideStep = 1; fm->menuItemSlideO = 3 * dir; itSlid = 1;",
-          "replace": "        if (!(fm->s7[0x0D18] & 0x80)) {\n          (void)0;   // MUT",
+          "find": "        if (!(fm->s7[MR_FAST_SCROLL_REQ] & 0x80)) {\n          fm->menuItemSlideStep = 1; fm->menuItemSlideO = 3 * dir; itSlid = 1;",
+          "replace": "        if (!(fm->s7[MR_FAST_SCROLL_REQ] & 0x80)) {\n          (void)0;   // MUT",
           "why": "no slide: the Item list jumps a row at once"
         },
         {
@@ -39695,7 +39695,7 @@
         },
         {
           "file": "src/menu_shop.c",
-          "find": "          s->sbTask = 1; mem[0x0D9A] = 0;                                        // 2DCB3 JSR C2/8B93\n",
+          "find": "          s->sbTask = 1; mem[MR_SCROLLBAR_HIDE] = 0;                                        // 2DCB3 JSR C2/8B93\n",
           "replace": "          (void)0;   // MUT\n",
           "why": "the buy list spawns no scrollbar"
         },
@@ -39748,8 +39748,8 @@
       "mutations": [
         {
           "file": "src/menu_shop.c",
-          "find": "  mem[0x0DDB] = 0; CtMenuListWindow(mem, 8, s->nSell, 0x5400);                 // 2DF10 JSR C2/DD40\n",
-          "replace": "  mem[0x0DDB] = 0; CtMenuListWindow(mem, 8, s->nSell, 0x4400);   // MUT\n",
+          "find": "  mem[MR_LIST_FIRST_CELL] = 0; CtMenuListWindow(mem, 8, s->nSell, 0x5400);                 // 2DF10 JSR C2/DD40\n",
+          "replace": "  mem[MR_LIST_FIRST_CELL] = 0; CtMenuListWindow(mem, 8, s->nSell, 0x4400);   // MUT\n",
           "why": "the sell list's scrollbar step from the wrong dividend"
         }
       ],
@@ -39787,8 +39787,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "        fm->menuMemSlide = 1; fm->menuMemDir = dir;\n        fm->s7[0x0D22] = (uint8_t)(4 * dir); fm->s7[0x0DAB] = fm->s7[0x0D22];    //   ($0D22 +-4, $0D24 12 - 1)",
-          "replace": "        fm->menuMemSlide = 0; fm->menuMemDir = dir;   // MUT\n        fm->s7[0x0D22] = (uint8_t)(4 * dir); fm->s7[0x0DAB] = fm->s7[0x0D22];    //   ($0D22 +-4, $0D24 12 - 1)",
+          "find": "        fm->menuMemSlide = 1; fm->menuMemDir = dir;\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[0x0DAB] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
+          "replace": "        fm->menuMemSlide = 0; fm->menuMemDir = dir;   // MUT\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[0x0DAB] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
           "why": "no C2/9DAF slide: the window jumps a member and $71 never settles"
         },
         {
@@ -39886,7 +39886,7 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "                         : fm->menuScreen == 3 || (fm->menuScreen == 0 && ro == 2) ? fm->s7[0x041A] : -1); }\n  fieldMenuScreenDraw(fm, &mh, hoverOld, hoverNow);",
+          "find": "                         : fm->menuScreen == 3 || (fm->menuScreen == 0 && ro == 2) ? fm->s7[MR_TECH_MEMBER_SCROLL] : -1); }\n  fieldMenuScreenDraw(fm, &mh, hoverOld, hoverNow);",
           "replace": "                         : -1); }   // MUT\n  fieldMenuScreenDraw(fm, &mh, hoverOld, hoverNow);",
           "why": "the Tech column draws the three active slots: Marle never shows"
         },
@@ -39982,13 +39982,13 @@
       "mutations": [
         {
           "file": "src/menu_tech.c",
-          "find": "    mDim = dim[k] ? 2 : (h->mem && h->mem[0x0071] < h->mem[0x0073]                     // 2BDCF BIT $78 / BMI\n",
+          "find": "    mDim = dim[k] ? 2 : (h->mem && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]                     // 2BDCF BIT $78 / BMI\n",
           "replace": "    mDim = dim[k] ? 2 : (h->mem   // MUT\n",
           "why": "a reserve caster's field-usable techs in their bright colour"
         },
         {
           "file": "src/field_menu.c",
-          "find": "    if (tid >= 0 && fm->s7[0x0071] < fm->s7[0x0073]                  // 2B3EB LDA $78 / BPL: not a reserve caster",
+          "find": "    if (tid >= 0 && fm->s7[0x0071] < fm->s7[MR_ACTIVE_MEMBER_COUNT]                  // 2B3EB LDA $78 / BPL: not a reserve caster",
           "replace": "                if (tid >= 0   // MUT",
           "why": "a reserve caster may cast from the menu"
         }
@@ -40056,13 +40056,13 @@
       "mutations": [
         {
           "file": "src/menu_shop.c",
-          "find": "    s->sbTask = 1; mem[0x0D9A] = 0;                                              //   (C2/8B93)\n",
+          "find": "    s->sbTask = 1; mem[MR_SCROLLBAR_HIDE] = 0;                                              //   (C2/8B93)\n",
           "replace": "    (void)0;   // MUT\n",
           "why": "no C2/A463 spawn: the equip list's scrollbar missing"
         },
         {
           "file": "src/menu_shop.c",
-          "find": "  if (mem && !(mem[0x0D18] & 0x80)) {                                            // 29F90: the loop, its first step\n",
+          "find": "  if (mem && !(mem[MR_FAST_SCROLL_REQ] & 0x80)) {                                            // 29F90: the loop, its first step\n",
           "replace": "  if (0) {   // MUT\n",
           "why": "no slide: the list jumps a row"
         },
@@ -40145,8 +40145,8 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[0x299F] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);",
-          "replace": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[0x299F] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 1);   /* MUT */",
+          "find": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);",
+          "replace": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 1);   /* MUT */",
           "why": "the selector's build yields once: the fade-in a frame late"
         },
         {
@@ -40243,14 +40243,14 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[0x299F] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);",
-          "replace": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[0x299F] | fm->menuNameId) & 0xFF) ? nameBuildFrames() - 1 : 0);   /* MUT */",
+          "find": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);",
+          "replace": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menuNameId) & 0xFF) ? nameBuildFrames() - 1 : 0);   /* MUT */",
           "why": "C2/E40E one frame cheaper at S0"
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "    int prompt = !(fm->s7[0x299F] | fm->s7[0x29A0]);\n    if (prompt) fm->s7[0x0D9A]--;",
-          "replace": "    int prompt = 1;   /* MUT */\n    if (prompt) fm->s7[0x0D9A]--;",
+          "find": "    int prompt = !(fm->s7[MR_NAMING_DONE] | fm->s7[0x29A0]);\n    if (prompt) fm->s7[MR_SCROLLBAR_HIDE]--;",
+          "replace": "    int prompt = 1;   /* MUT */\n    if (prompt) fm->s7[MR_SCROLLBAR_HIDE]--;",
           "why": "the prompt on every naming (C2/E528's $299F test gone)"
         }
       ],
@@ -43135,7 +43135,7 @@
         },
         {
           "file": "src/field_worldloop.c",
-          "find": "int owPad = fm->wd.wram && (owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1) && fm->wd.wram[0x027C] == 1;",
+          "find": "int owPad = fm->wd.wram && (owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1) && fm->wd.wram[MR_WORLD_LOOP_STATE] == 1;",
           "replace": "int owPad = 1;   /* MUT: the pad is read with no lead */",
           "why": "the held d-pad walks the invisible host mover and drags the camera off the sailing boat."
         }
@@ -45841,8 +45841,8 @@
       "mutations": [
         {
           "file": "src/world_epoch.c",
-          "find": "    if (ram[0x028F] == 2 && (ram[0x0294] & 3) == party) ram[0x027E] = 0x02;",
-          "replace": "    if (ram[0x028F] == 2 && (ram[0x0294] & 3) == party + 1) ram[0x027E] = 0x02;   /* MUT */",
+          "find": "    if (ram[WR_BOARDING_VEHICLE] == 2 && (ram[WR_EPOCH_FLAGS] & 3) == party) ram[WR_LEAD_MODULE] = 0x02;",
+          "replace": "    if (ram[WR_BOARDING_VEHICLE] == 2 && (ram[WR_EPOCH_FLAGS] & 3) == party + 1) ram[WR_LEAD_MODULE] = 0x02;   /* MUT */",
           "why": "C2/31FC compares the members aboard with the party's size: off by one, nobody ever rides"
         },
         {
@@ -45993,7 +45993,7 @@
         },
         {
           "file": "src/world_epoch.c",
-          "find": "    ram[0x0294] &= (uint8_t)~0x40;                                     // 4705 TRB $0294",
+          "find": "    ram[WR_EPOCH_FLAGS] &= (uint8_t)~0x40;                                     // 4705 TRB $0294",
           "replace": "    /* MUT: still riding */",
           "why": "C2/4705 clears bit 6: the boarding manager reads it and sends the party out"
         }
@@ -46041,8 +46041,8 @@
         },
         {
           "file": "src/world_map.c",
-          "find": "  return owRomW((ram[0x1BA6] >= 0xCC ? 0x6CA5 : 0x6C97) + 2 * (unsigned)(i & 0xFF));",
-          "replace": "  return owRomW((ram[0x1BA6] >= 0xCC ? 0x6C97 : 0x6CA5) + 2 * (unsigned)(i & 0xFF));   /* MUT */",
+          "find": "  return owRomW((ram[WR_STORYLINE] >= 0xCC ? 0x6CA5 : 0x6C97) + 2 * (unsigned)(i & 0xFF));",
+          "replace": "  return owRomW((ram[WR_STORYLINE] >= 0xCC ? 0x6C97 : 0x6CA5) + 2 * (unsigned)(i & 0xFF));   /* MUT */",
           "why": "C2/745A: from storyline CC the table names 1F6 (the frozen 12000 B.C.), before it 1F4"
         },
         {
@@ -46107,8 +46107,8 @@
       "mutations": [
         {
           "file": "src/world_dactyl.c",
-          "find": "      unsigned i = ((((unsigned)(ram[0x0104] & 3) << 1) | (unsigned)((B[0x24] - 1) & 1)) << 2);",
-          "replace": "      unsigned i = ((((unsigned)(ram[0x0104] & 3) << 1) | (unsigned)(B[0x24] & 1)) << 2);   /* MUT */",
+          "find": "      unsigned i = ((((unsigned)(ram[MR_FIELD_LEAD_FACING] & 3) << 1) | (unsigned)((B[0x24] - 1) & 1)) << 2);",
+          "replace": "      unsigned i = ((((unsigned)(ram[MR_FIELD_LEAD_FACING] & 3) << 1) | (unsigned)(B[0x24] & 1)) << 2);   /* MUT */",
           "why": "C2/5327: the slot (+24 - 1) picks the follower's side of the formation C2:543C"
         },
         {
@@ -46119,8 +46119,8 @@
         },
         {
           "file": "src/world_dactyl.c",
-          "find": "    if (B[3] < 0x30) { obIntegrate(B); obAnimTick(ram, B); return 0; }\n    B[2]++; ram[0x1BF0] = 1;",
-          "replace": "    if (B[3] < 0x28) { obIntegrate(B); obAnimTick(ram, B); return 0; }   /* MUT */\n    B[2]++; ram[0x1BF0] = 1;",
+          "find": "    if (B[3] < 0x30) { obIntegrate(B); obAnimTick(ram, B); return 0; }\n    B[2]++; ram[WR_DACTYL_ALOFT] = 1;",
+          "replace": "    if (B[3] < 0x28) { obIntegrate(B); obAnimTick(ram, B); return 0; }   /* MUT */\n    B[2]++; ram[WR_DACTYL_ALOFT] = 1;",
           "why": "C2/4D8A: the lead's Dactyl climbs 0x30 frames"
         },
         {
@@ -46370,8 +46370,8 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "  if (ram[0x0280] == 1) return owEventMember(ram, B, c, B[0x24]);     // 3B58's second row (3D9C / 3DC1 / 3DE3)",
-          "replace": "  if (ram[0x0280] == 1) return owEventMember(ram, B, c, 0);   /* MUT */",
+          "find": "  if (ram[WR_EVENT_MODE] == 1) return owEventMember(ram, B, c, B[0x24]);     // 3B58's second row (3D9C / 3DC1 / 3DE3)",
+          "replace": "  if (ram[WR_EVENT_MODE] == 1) return owEventMember(ram, B, c, 0);   /* MUT */",
           "why": "C2/3D9E: a follower takes the sub-script of its own slot ($1B3B + 2 x +24)"
         },
         {
@@ -46423,7 +46423,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "  if ((obW(B + 0x22) & 0x0404) == 0x0404) ram[0x0282] |= 0x03;",
+          "find": "  if ((obW(B + 0x22) & 0x0404) == 0x0404) ram[WR_CELL_SCAN_FLAGS] |= 0x03;",
           "replace": "  /* MUT: no scan on arrival */",
           "why": "C2/3550-3564: the lead's init asks the scanner to look at its cell -- the whirlpool's arrival is what fires the event"
         },
@@ -46435,7 +46435,7 @@
         },
         {
           "file": "src/world_map.c",
-          "find": "    if (ram[0x1B43]) {                                                 // 32B7-32C8",
+          "find": "    if (ram[WR_EVENT_SCRIPT_DONE]) {                                                 // 32B7-32C8",
           "replace": "    if (0) {   /* MUT */",
           "why": "C2/32B7: the event ends when its script sets $1B43"
         }
@@ -47271,8 +47271,8 @@
       "mutations": [
         {
           "file": "src/field_worldloop.c",
-          "find": "        fm->pendX = (fm->wd.wram[0x0102] * 256 + ((ra & 0x04) ? 0x00 : 0x80)) / 16.0;",
-          "replace": "        fm->pendX = fm->wd.wram[0x0102] * 16 + 8; /* MUT */",
+          "find": "        fm->pendX = (fm->wd.wram[MR_FIELD_LEAD_TILE_X] * 256 + ((ra & 0x04) ? 0x00 : 0x80)) / 16.0;",
+          "replace": "        fm->pendX = fm->wd.wram[MR_FIELD_LEAD_TILE_X] * 16 + 8; /* MUT */",
           "why": "the op-0x8B convention again: Crono jumps to 8008 when control opens, off Lucca"
         }
       ],
@@ -47983,14 +47983,14 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "    B[0x28] = (uint8_t)(ram[0x0104] & 3);",
+          "find": "    B[0x28] = (uint8_t)(ram[MR_FIELD_LEAD_FACING] & 3);",
           "replace": "    B[0x28] = (uint8_t)(facingInit & 3);   /* MUT: the host's facing */",
           "why": "the lead's init takes the host's wd.pfac (1): Crono faces down"
         },
         {
           "file": "src/field_worldloop.c",
-          "find": "  wr[0x0103] = (uint8_t)(fm->wd.mv.posY >> 3);",
-          "replace": "        wr[0x0103] = (uint8_t)(fm->wd.mv.posY >> 3); wr[0x0104] = (uint8_t)(fm->wd.pfac & 3);   /* MUT */",
+          "find": "  wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 3);",
+          "replace": "        wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 3); wr[MR_FIELD_LEAD_FACING] = (uint8_t)(fm->wd.pfac & 3);   /* MUT */",
           "why": "the host's per-frame $0104 overwrites the arrival byte before the lead's init reads it"
         }
       ]
@@ -49661,14 +49661,14 @@
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "  if (fm->f.vm && fm->s7[0x0129]) { fm->s7[0x0129] = 1; fm->s7[0x0126] = 0; fm->s7[0x0127] = 0; fm->tbLastIdx = -1; }",
+          "find": "  if (fm->f.vm && fm->s7[MR_FIELD_TEXTBOX_STATE]) { fm->s7[MR_FIELD_TEXTBOX_STATE] = 1; fm->s7[MR_FIELD_TEXTBOX_SIDE] = 0; fm->s7[MR_FIELD_TEXTBOX_HEIGHT] = 0; fm->tbLastIdx = -1; }",
           "replace": "          /* MUT: C0/011B's head gone -- the box survives the menu as it was */",
           "why": "the box keeps its flipped window and its typewriter across the menu: no f209/f228 lines"
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "  if (fm->f.vm && fm->s7[0x0129]) { fm->s7[0x0129] = 1; fm->s7[0x0126] = 0; fm->s7[0x0127] = 0; fm->tbLastIdx = -1; }",
-          "replace": "          if (fm->f.vm && fm->s7[0x0129]) { fm->s7[0x0129] = 1; fm->s7[0x0126] = 0; fm->s7[0x0127] = 0; }   /* MUT: no re-layout (C0/20F2) */",
+          "find": "  if (fm->f.vm && fm->s7[MR_FIELD_TEXTBOX_STATE]) { fm->s7[MR_FIELD_TEXTBOX_STATE] = 1; fm->s7[MR_FIELD_TEXTBOX_SIDE] = 0; fm->s7[MR_FIELD_TEXTBOX_HEIGHT] = 0; fm->tbLastIdx = -1; }",
+          "replace": "          if (fm->f.vm && fm->s7[MR_FIELD_TEXTBOX_STATE]) { fm->s7[MR_FIELD_TEXTBOX_STATE] = 1; fm->s7[MR_FIELD_TEXTBOX_SIDE] = 0; fm->s7[MR_FIELD_TEXTBOX_HEIGHT] = 0; }   /* MUT: no re-layout (C0/20F2) */",
           "why": "the window is re-created but the host's typewriter runs on from where it stopped instead of C0/20F2's restart: the reveal count at f330 differs"
         }
       ]
@@ -50120,13 +50120,13 @@
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "{ mem[0x04C7] = (uint8_t)x; mem[0x04C8] = 0; return x; }",
+          "find": "{ mem[MR_ITEM_FOUND_SLOT] = (uint8_t)x; mem[MR_ITEM_FOUND_SLOT + 1] = 0; return x; }",
           "replace": "{ return x; }   /* MUT: C2/880E-8811's slot record left out */",
           "why": "C2/87FA's found arm records the slot in $04C7/$04C8 -- the write the shadow found missing (7E:04C7 oracle 13 port 00 on the first equip change)"
         },
         {
           "file": "src/menu.c",
-          "find": "  if (n == 0) mem[0x2400 + x] = 0;                           // C2/87EE STZ $2400,X",
+          "find": "  if (n == 0) mem[BR_INVENTORY_ID + x] = 0;                           // C2/87EE STZ $2400,X",
           "replace": "  /* MUT: no C2/87F0 STZ $2400,X */",
           "why": "C2/87D5 empties the slot's id when the last one goes: the equip changes take the only Flint Edge and helm out of the bag"
         },
@@ -53024,7 +53024,14 @@
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite DIFFERENT -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 54140 px at port +0",
-        "playthrough: 151/180 legs SAME"
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137j_fiona_robo_stays SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010500 010503 010583 010502 | gold 61384 | hp 709 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 137k_fiona_shrine_campfire SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010502 828282 028282 020482 020403 | gold 61384 | hp 709 (1) | ctrl 3 | end picture 0 px at port +0",
+        "playthrough: 137l_lucca_red_gate SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 709 (1) | ctrl 12 | end picture 0 px at port -1",
+        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 137k_robo_400_years SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010602 028282 828282 028282 020482 020403 | gold 61384 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
+        "playthrough: 158/187 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -53036,6 +53043,12 @@
           "find": "        if (hm & 0x100) { fm->wsAHeld = 1; if (nb & 0x100) fm->talkPressed = 1; }",
           "replace": "        /* MUT */",
           "why": "the route's A no longer reaches the port's host: Mom's lines, the names and Marle's scene stall, and every chain from 01 on parts from the cartridge's"
+        },
+        {
+          "file": "src/host_world.c",
+          "find": "  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);\n  w->wram[0x1BA6] = w->wram[0x10000];\n  worldLoadObjFromRom(w);",
+          "replace": "  worldLoadObjFromRom(w);\n  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);\n  w->wram[0x1BA6] = w->wram[0x10000];   /* MUT */",
+          "why": "C2/26D6 copies $7F:01F0 to $1BA7 at C2/23BA, before C2/2C93's sprite and palette load, where C2/2DE1 reads $1BA8 bit 7 for 1F1's Black Omen palette row; copied after it, leg 137j's return to 1F1 puts that palette on row $0A80 (279 px of the end picture)"
         }
       ],
       "note_pass": "the playthrough route from New Game, leg by leg: the same pad from the same state on the rule's cartridge and on the port -- the location chain, the storyline and the party on the cartridge's frames, and each leg's last picture",
@@ -53233,7 +53246,14 @@
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite SAME -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 0 px at port -2",
-        "playthrough: 180/180 legs SAME"
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137j_fiona_robo_stays SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010500 010503 010583 010502 | gold 61384 | hp 709 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 137k_fiona_shrine_campfire SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010502 828282 028282 020482 020403 | gold 61384 | hp 709 (1) | ctrl 3 | end picture 0 px at port +0",
+        "playthrough: 137l_lucca_red_gate SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 709 (1) | ctrl 12 | end picture 0 px at port -1",
+        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 137k_robo_400_years SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010602 028282 828282 028282 020482 020403 | gold 61384 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
+        "playthrough: 187/187 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -53562,8 +53582,8 @@
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "      fm->s7[0x11D09 + x + b] = fm->s7[0x1800 + sl + b]; fm->s7[0x11D0F + x + b] = fm->s7[0x1880 + sl + b];",
-          "replace": "              fm->s7[0x11D09 + x + b] = fm->s7[0x1800 + sl + b]; fm->s7[0x11D0F + x + b] = b ? fm->s7[0x1880 + sl + b] : 0;   /* MUT: Y's low byte not stashed */",
+          "find": "      fm->s7[0x11D09 + x + b] = fm->s7[MR_FIELD_OBJ_X + sl + b]; fm->s7[0x11D0F + x + b] = fm->s7[MR_FIELD_OBJ_Y + sl + b];",
+          "replace": "              fm->s7[0x11D09 + x + b] = fm->s7[MR_FIELD_OBJ_X + sl + b]; fm->s7[0x11D0F + x + b] = b ? fm->s7[MR_FIELD_OBJ_Y + sl + b] : 0;   /* MUT: Y's low byte not stashed */",
           "why": "C0/013D-01A4 stash both bytes of each word: with the tile byte alone the return puts all three objects at $1880,Y = 0D00"
         },
         {
@@ -54074,7 +54094,7 @@
         },
         {
           "file": "src/menu.c",
-          "find": "            CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[0x0416] <= 232) ? h->mem[0x0416] : 0, -1, 0, 0, 1, 1, 0, 0, 0);",
+          "find": "            CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[MR_ITEM_LIST_SCROLL] <= 232) ? h->mem[MR_ITEM_LIST_SCROLL] : 0, -1, 0, 0, 1, 1, 0, 0, 0);",
           "replace": "            CtMenuRenderItem(h, fb, -1, 0 /* MUT: the hover from the list's top */, -1, 0, 0, 1, 1, 0, 0, 0);",
           "why": "the reopened menu's Item hover shows the list from its first row: 130d's picture differs"
         }
@@ -54113,7 +54133,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "  ram[0x0100] = (uint8_t)dest; ram[0x0101] = (uint8_t)(dest >> 8);",
+          "find": "  ram[MR_FIELD_LOCATION] = (uint8_t)dest; ram[MR_FIELD_LOCATION + 1] = (uint8_t)(dest >> 8);",
           "replace": "  /* MUT: the entrance stores no destination */",
           "why": "A on the entrance cell reloads the world instead of entering 0B1: the location chain differs"
         }
@@ -54154,7 +54174,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "  ram[0x0100] = (uint8_t)dest; ram[0x0101] = (uint8_t)(dest >> 8);",
+          "find": "  ram[MR_FIELD_LOCATION] = (uint8_t)dest; ram[MR_FIELD_LOCATION + 1] = (uint8_t)(dest >> 8);",
           "replace": "  /* MUT: the entrance stores no destination */",
           "why": "the world's entrance stores no destination: 155b never reaches 0B1"
         }
@@ -54191,8 +54211,8 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x04) ram[0x0282] |= 0x03;",
-          "replace": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x40) ram[0x0282] |= 0x03;",
+          "find": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x04) ram[WR_CELL_SCAN_FLAGS] |= 0x03;",
+          "replace": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x40) ram[WR_CELL_SCAN_FLAGS] |= 0x03;",
           "why": "C2/375F tests bit 2 of the two map tiles above the lead: with another bit the scanner never looks at the cell, A on the Commons' and the desert's cells enters nothing and the location chains differ"
         }
       ]
@@ -54231,6 +54251,261 @@
           "find": "  if (mw) { d[0x2A] = mw[0x1D2A]; d[0x2B] = mw[0x1D2B]; }",
           "replace": "  /* MUT: the collision image keeps its own momentum */",
           "why": "the ambush's op 4B clears $1D2A in the scene's WRAM only: the port's lead slides on with the sand, the camera moves on and C0/0617's window stages one Mohavor of three; the chains part from the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-retinite-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137i_retinite_marle_ayla"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137i_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on the first compare, on the port's own clock and on the cartridge's (--clock): every chain on the same frames, the end picture 0 px.",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137i, a branch of 137h -- 0A1's scene, the exchange (Marle, Ayla, Crono), obj2's zone under obj1's roll, the fight D8 92 C0 with Retinite won: the parts B5 / B6 take blows only while a water spell holds $3E of their block at 7F (reactive cond 15 20 -> op 11), the core 3A spends its own HP to heal them and dies of it, and with it gone every blow adds $3E back (op 14). The rewards, Ayla's box, control at (13,10). disasm/notes/playthrough_leg_ledger.md. The port's own clock.",
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "      if (s[0x04] == 0 ? all : !all) { AICOMMIT(); return; }",
+          "replace": "      if (s[0x04] == 0 ? !all : all) { AICOMMIT(); return; }",
+          "why": "C1/959A commits when the hit's element bits ($B1A0) hold the script's mask: inverted, Retinite's parts never take the water reaction (cond 15 20), stay hard, and the fight leaves the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-retinite-on-the-cartridges-clock",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137i_retinite_marle_ayla",
+        "--clock"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137i_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on the first compare, on the port's own clock and on the cartridge's (--clock): every chain on the same frames, the end picture 0 px.",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137i, a branch of 137h -- 0A1's scene, the exchange (Marle, Ayla, Crono), obj2's zone under obj1's roll, the fight D8 92 C0 with Retinite won: the parts B5 / B6 take blows only while a water spell holds $3E of their block at 7F (reactive cond 15 20 -> op 11), the core 3A spends its own HP to heal them and dies of it, and with it gone every blow adds $3E back (op 14). The rewards, Ayla's box, control at (13,10). disasm/notes/playthrough_leg_ledger.md. The cartridge's clock (--clock).",
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "      if (s[0x04] == 0 ? all : !all) { AICOMMIT(); return; }",
+          "replace": "      if (s[0x04] == 0 ? !all : all) { AICOMMIT(); return; }",
+          "why": "C1/959A commits when the hit's element bits ($B1A0) hold the script's mask: inverted, Retinite's parts never take the water reaction (cond 15 20), stay hard, and the fight leaves the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-fiona-robo-stays-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137j_fiona_robo_stays"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137j_fiona_robo_stays SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010500 010503 010583 010502 | gold 61384 | hp 709 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137j_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on both clocks after two fixes the leg found (the world loader's flag block before its palettes; a touch counts into an exit's fade): the end picture 0 px (280 px before: Robo's row on 1F1).",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137j, a branch of 137i -- the exchange (Robo for Crono), up 0A1's ladder (the sand lets it through on the up-left diagonal), out by its exit and across 0A0 running, 1F1, Fiona's Villa 09E, the talk with Fiona, Robo stays to work the land, back on 1F1 without him. What it pins: C2/23BA runs C2/26D6 ($7F:01F0 -> $1BA7) BEFORE the loader C2/2C1D, whose C2/2DE1 reads `$1BA8` bit 7 to pick the extra palette's row on 1F1 (0A60 or 0A80); the port copied the block after its loader and the palette of the last visit's flag landed on Robo's row B (280 px, the working Robo in the pulse's colours). disasm/notes/overworld.md, playthrough_leg_ledger.md. The port's own clock.",
+      "mutations": [
+        {
+          "file": "src/host_world.c",
+          "find": "((w->wram[0x1BA8] & 0x80) ? 0x0A60 : 0x0A80)",
+          "replace": "((w->wram[0x1BA8] & 0x80) ? 0x0A80 : 0x0A60)",
+          "why": "C2/2DDE-2DE8 puts the extra palette on row A (0A60) when $1BA8 bit 7 is set and on row B otherwise: swapped, it lands on the working Robo's row and the leg's last picture leaves the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-fiona-robo-stays-on-the-cartridges-clock",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137j_fiona_robo_stays",
+        "--clock"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137j_fiona_robo_stays SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010500 010503 010583 010502 | gold 61384 | hp 709 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137j_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on both clocks after two fixes the leg found (the world loader's flag block before its palettes; a touch counts into an exit's fade): the end picture 0 px (280 px before: Robo's row on 1F1).",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137j, a branch of 137i -- the exchange (Robo for Crono), up 0A1's ladder (the sand lets it through on the up-left diagonal), out by its exit and across 0A0 running, 1F1, Fiona's Villa 09E, the talk with Fiona, Robo stays to work the land, back on 1F1 without him. What it pins: C2/23BA runs C2/26D6 ($7F:01F0 -> $1BA7) BEFORE the loader C2/2C1D, whose C2/2DE1 reads `$1BA8` bit 7 to pick the extra palette's row on 1F1 (0A60 or 0A80); the port copied the block after its loader and the palette of the last visit's flag landed on Robo's row B (280 px, the working Robo in the pulse's colours). disasm/notes/overworld.md, playthrough_leg_ledger.md. The cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/host_world.c",
+          "find": "((w->wram[0x1BA8] & 0x80) ? 0x0A60 : 0x0A80)",
+          "replace": "((w->wram[0x1BA8] & 0x80) ? 0x0A80 : 0x0A60)",
+          "why": "C2/2DDE-2DE8 puts the extra palette on row A (0A60) when $1BA8 bit 7 is set and on row B otherwise: swapped, it lands on the working Robo's row and the leg's last picture leaves the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "leg-sound-touch-counts-into-an-exits-fade-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_sound_cmp.py",
+        "touch-counts-into-an-exits-fade"
+      ],
+      "env": {},
+      "expect": [
+        "legsound: touch-counts-into-an-exits-fade leg 137j +700: 25 commands on the cartridge, 25 on the port, 0 differing"
+      ],
+      "pin": [
+        "^legsound: touch-counts-into-an-exits-fade"
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_sound_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: 25 commands on both sides, 0 differing (the port posted 18 FF twice where the cartridge posts it three times, and the clock's tape went off at store 33165).",
+      "notes": "A TOUCH COUNTS INTO AN EXIT'S FADE (2026-12-17, playthrough leg 137j). The latch `$01EB` is the scan's alone (C0/9923 under C0/881E) and op B0's lead arm C0/3054 pre-empts the touched object while it holds one. 0A1's way out: the lead walks up-left over the exit object's tile (4,5), whose touch function is `E8 FF`; the cartridge runs it on f665, f671 and f677, the last ten frames before the location changes, `$01EB` = 0C until f680. The port cleared its latch on every frame of a fade -- a rule of its own, said so in its comment -- and missed the third. Found on the cartridge's clock (`playthrough.py cmp --clock`: `aputape: MISMATCH at store 33165`). disasm/notes/field_touch_preempt.md sec. 12.",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "    if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->px, fm->py);   // the lead PC tracks the player so a later",
+          "replace": "    if (fm->f.vm && fm->fade) CtSceneSetTouchHit(fm->f.vm, -1); if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->px, fm->py);   // the lead PC tracks the player so a later",
+          "why": "the port's old rule back: the touch latch cleared on a frame of a fade -- the exit object's third `E8 FF` (f677) is not posted"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-fiona-shrine-and-red-gate-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137k_fiona_shrine_campfire,137l_lucca_red_gate"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137k_fiona_shrine_campfire SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010502 828282 028282 020482 020403 | gold 61384 | hp 709 (1) | ctrl 3 | end picture 0 px at port +0",
+        "playthrough: 137l_lucca_red_gate SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 709 (1) | ctrl 12 | end picture 0 px at port -1",
+        "playthrough: 2/2 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137[kl]_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on the first compare, on both clocks; the end pictures 0 px.",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest to its end: 137k -- the Epoch from 600 A.D. to 1000 A.D. (the gauge), Fiona's Shrine 039, Robo taken back, the campfire 1B4 to Lucca's waking; 137l -- Lucca alone through the red gate (053) to her house in 990 A.D. (00A / 003 / 004), the machine's console (object 12, tile (9,14)): A, A to close its box, then L, A, R, A each held 10 frames inside the script's `2D`/`38` waits, Lara saved ($7F:007C bit 7), the way back, Robo's talk (the GreenDream), the morning, 1F0. disasm/notes/playthrough_leg_ledger.md. The port's own clock.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "        else if (op == 0x38) { src = 0x00F2; bit = 0x20; }            // 6706",
+          "replace": "        else if (op == 0x38) { src = 0x00F2; bit = 0x10; }            // 6706",
+          "why": "C0/6706 tests the live pad's L (bit 20 of $00F2): on R's bit the console's first letter is never read, the password fails and Lara is not saved -- the leg's chains leave the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-fiona-shrine-and-red-gate-on-the-cartridges-clock",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137k_fiona_shrine_campfire,137l_lucca_red_gate",
+        "--clock"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137k_fiona_shrine_campfire SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010502 828282 028282 020482 020403 | gold 61384 | hp 709 (1) | ctrl 3 | end picture 0 px at port +0",
+        "playthrough: 137l_lucca_red_gate SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 709 (1) | ctrl 12 | end picture 0 px at port -1",
+        "playthrough: 2/2 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137[kl]_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on the first compare, on both clocks; the end pictures 0 px.",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest to its end: 137k -- the Epoch from 600 A.D. to 1000 A.D. (the gauge), Fiona's Shrine 039, Robo taken back, the campfire 1B4 to Lucca's waking; 137l -- Lucca alone through the red gate (053) to her house in 990 A.D. (00A / 003 / 004), the machine's console (object 12, tile (9,14)): A, A to close its box, then L, A, R, A each held 10 frames inside the script's `2D`/`38` waits, Lara saved ($7F:007C bit 7), the way back, Robo's talk (the GreenDream), the morning, 1F0. disasm/notes/playthrough_leg_ledger.md. The cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "        else if (op == 0x38) { src = 0x00F2; bit = 0x20; }            // 6706",
+          "replace": "        else if (op == 0x38) { src = 0x00F2; bit = 0x10; }            // 6706",
+          "why": "C0/6706 tests the live pad's L (bit 20 of $00F2): on R's bit the console's first letter is never read, the password fails and Lara is not saved -- the leg's chains leave the cartridge's"
         }
       ]
     },
@@ -55833,8 +56108,8 @@
       "mutations": [
         {
           "file": "src/menu_form.c",
-          "find": "  mHandCursor(h, fb, m[0x9380 + c * 6], m[0x9381 + c * 6]);",
-          "replace": "  mHandCursor(h, fb, m[0x9380 + c * 6], m[0x9381 + c * 6]); if (m[0x0F00] != 0xFF && pickBlink) { int pc = m[0x0D9C] & 0x0F; if (pc > 6) pc = 6; mHandFlip = pc >= 3; mHandCursor(h, fb, m[0x9380 + pc * 6] + 2, m[0x9381 + pc * 6] - 1); } /* MUT: the second hand on top */",
+          "find": "  mHandCursor(h, fb, m[MR_NAV_NODE + c * 6], m[MR_NAV_NODE + 1 + c * 6]);",
+          "replace": "  mHandCursor(h, fb, m[MR_NAV_NODE + c * 6], m[MR_NAV_NODE + 1 + c * 6]); if (m[MR_FORM_PICK_FIRST] != 0xFF && pickBlink) { int pc = m[MR_PIN_HAND_CELL] & 0x0F; if (pc > 6) pc = 6; mHandFlip = pc >= 3; mHandCursor(h, fb, m[MR_NAV_NODE + pc * 6] + 2, m[MR_NAV_NODE + 1 + pc * 6] - 1); } /* MUT: the second hand on top */",
           "why": "the second hand is $0774, the OAM entry after the cursor's $0770"
         }
       ]
@@ -56967,8 +57242,8 @@
       "mutations": [
         {
           "file": "src/world_map.c",
-          "find": "    if (cls == 0x3404 && (ram[0x027E] != 0 || ram[0x0280] != 0)) {   // (THE EVENT'S LAST FRAME IS THE WALK'S FIRST)",
-          "replace": "    if (cls == 0x3404 && (ram[0x027E] != 0 || ram[0x0280] != 0 || ram[0x0281] != 0)) {   /* MUT: the walk a frame late */",
+          "find": "    if (cls == 0x3404 && (ram[WR_LEAD_MODULE] != 0 || ram[WR_EVENT_MODE] != 0)) {   // (THE EVENT'S LAST FRAME IS THE WALK'S FIRST)",
+          "replace": "    if (cls == 0x3404 && (ram[WR_LEAD_MODULE] != 0 || ram[WR_EVENT_MODE] != 0 || ram[WR_EVENT_MODE_SEEN] != 0)) {   /* MUT: the walk a frame late */",
           "why": "C2/3449 dispatches on `$0280` and the phase; `$0281` only zeroes the phase (3419), and C2/34F8 falls into the input frame"
         }
       ]
@@ -57001,8 +57276,8 @@
       "mutations": [
         {
           "file": "src/world_map.c",
-          "find": "    if (cls == 0x3404 && (ram[0x027E] != 0 || ram[0x0280] != 0)) {   // (THE EVENT'S LAST FRAME IS THE WALK'S FIRST)",
-          "replace": "    if (cls == 0x3404 && (ram[0x027E] != 0 || ram[0x0280] != 0 || ram[0x0281] != 0)) {   /* MUT: the walk a frame late */",
+          "find": "    if (cls == 0x3404 && (ram[WR_LEAD_MODULE] != 0 || ram[WR_EVENT_MODE] != 0)) {   // (THE EVENT'S LAST FRAME IS THE WALK'S FIRST)",
+          "replace": "    if (cls == 0x3404 && (ram[WR_LEAD_MODULE] != 0 || ram[WR_EVENT_MODE] != 0 || ram[WR_EVENT_MODE_SEEN] != 0)) {   /* MUT: the walk a frame late */",
           "why": "C2/3449 dispatches on `$0280` and the phase; `$0281` only zeroes the phase (3419), and C2/34F8 falls into the input frame"
         }
       ]
@@ -58839,8 +59114,8 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "        fm->s7[0x1E00] = 0x81; fm->s7[0x1E01] = 0x08; fm->s7[0x1E02] = 0x01; fm->s7[0x1E03] = 0x01;   // C2/CBF7-CC06",
-          "replace": "        fm->s7[0x1E00] = 0x00;  /* MUT */",
+          "find": "        fm->s7[BR_SOUND_CMD] = 0x81; fm->s7[BR_SOUND_CMD + 1] = 0x08; fm->s7[BR_SOUND_CMD + 2] = 0x01; fm->s7[BR_SOUND_CMD + 3] = 0x01;   // C2/CBF7-CC06",
+          "replace": "        fm->s7[BR_SOUND_CMD] = 0x00;  /* MUT */",
           "why": "the song task alone: no `81 08` before the `14 3E`"
         }
       ]
@@ -61572,7 +61847,7 @@
       "mutations": [
         {
           "file": "src/menu_shop.c",
-          "find": "      if (sell) mem[0x0D97] = 0;",
+          "find": "      if (sell) mem[MR_SCROLLBAR_BLINK_PHASE] = 0;",
           "replace": "      ; /* MUT: the sale keeps the phase */",
           "why": "the sale's close leaves the blink bit as it was"
         }
@@ -63223,7 +63498,7 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "if (hoverOld) { memcpy(hoverNow, fm->s7 + 0x0412, 9); memcpy(fm->s7 + 0x0412, fm->menuHoverCells, 9); fm->s7[0x0414] = hoverNow[2]; }",
+          "find": "if (hoverOld) { memcpy(hoverNow, fm->s7 + 0x0412, 9); memcpy(fm->s7 + 0x0412, fm->menuHoverCells, 9); fm->s7[MR_SAVE_SLOT_LAST] = hoverNow[2]; }",
           "replace": "if (hoverOld) memcpy(hoverNow, fm->s7 + 0x0412, 9);   /* MUT */",
           "why": "the ribbon move redraws the Item list from row 0 for the two frames the cartridge keeps the scrolled list"
         }
@@ -63257,7 +63532,7 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "if (changed) { fm->s7[0x01AB] = fm->s7[0x11D1B]; fm->s7[0x01AC] = fm->s7[0x11D1C]; fm->s7[0x01AD] = fm->s7[0x11D1D]; }",
+          "find": "if (changed) { fm->s7[MR_FIELD_FOLLOW_RING_HEAD] = fm->s7[0x11D1B]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR] = fm->s7[0x11D1C]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR + 1] = fm->s7[0x11D1D]; }",
           "replace": ";   /* MUT */",
           "why": "no C0/1A99-1AA9: the respawn's zeroed ring cursors stay and the followers trail on other cells"
         }

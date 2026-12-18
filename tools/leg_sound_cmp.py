@@ -68,6 +68,12 @@ CASES = {
     # Golem Twins: an item on the party (`$960D` = 81) and a Down in the select (f3369) -- the cartridge posts nothing,
     # the port blipped (`19 00` on f3371).
     'all-party-target-has-no-cursor': dict(leg='122_golem_twins_lavos', frames=3500),
+    # A touch counts into an exit's fade: the latch `$01EB` is the scan's alone (C0/9923 under C0/881E), and op B0's lead
+    # arm C0/3054 pre-empts the touched object while it holds one. Leg 137j, 0A1's way out: the lead walks up-left over
+    # the exit object's tile (4,5), whose touch function is `E8 FF`, and the cartridge runs it on f665, f671 and f677 --
+    # the last one ten frames before the location changes, with `$01EB` = 0C until f680. The port cleared its latch on
+    # any frame of a fade (a rule of its own) and posted `18 FF` twice.
+    'touch-counts-into-an-exits-fade': dict(leg='137j_fiona_robo_stays', frames=700),
     # A corpse's death sound comes after its frame's menu pass: CD/0043 waits with CD/3E75 (the frame's wait, with the
     # pass CD/3E78 `JSL C1/0012` when `$993A` asks) until `$CCEA` is 0 and only then `LDA #95 / JSR CD/3B71`. Leg 100,
     # the fight of f28753: `19 00 80` and then `18 95 A1` on one frame (f32591); the port posted the 95 first.

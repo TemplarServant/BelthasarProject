@@ -10,10 +10,14 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
-## [0.36.0-preview] - 2026-12-17
+## [0.36.0-preview] - 2026-12-18
 
 The game data is made again: the extractor's files changed, so on its first start this version opens the setup by
 itself and makes `ct_assets.dat` from your dump once more (as 0.35.0 does when the data is another version's).
+
+### World map
+- Back on the 600 A.D. map after Fiona's Villa, a sprite no longer shows another sprite's colours: the world loader
+  copies the story's flag block before it loads the palettes, as the ROM does (C2/23BA before C2/2C93).
 
 ### Nintendo Switch
 - A Nintendo Switch homebrew build (experimental): `Belthasar.nro`, data-free like the Android app, reads the player's
@@ -24,6 +28,11 @@ itself and makes `ct_assets.dat` from your dump once more (as 0.35.0 does when t
 - Lavos Core's fight: while the wave moves the background, the two columns of pixels at each edge of the screen show
   the background's own tiles again, as on the cartridge (the known difference of 0.35.0). A fight's background 32
   tiles wide wraps around at the screen's width; only a wider one shows its hidden columns there.
+
+### Field
+- A sound that an object plays when the party walks over it is played on every step the cartridge plays it, also
+  while the screen already fades to the next room (the Sunken Desert's last room, on the way out: the third of three
+  was missing).
 
 ### Options
 - The frames between move a stage's mode 7 plane (the race) finer than a step between two frames.
@@ -66,6 +75,9 @@ itself and makes `ct_assets.dat` from your dump once more (as 0.35.0 does when t
 - The folder chooser takes a folder that holds `ct_assets.dat` alone: the game does not need the ROM beside the data.
 
 ### Tools
+- The setup replays its recipes side by side on Python 3.11 and 3.12 too (the Linux package runs the player's own
+  `python3`): `tools/recipes.py` read the names after `--progress` as an error there, and every recipe was then
+  replayed one at a time.
 - A crash report: if Belthasar crashes, it writes `ct_crash.txt` in its folder (the version's path, the game data's
   revision, the fault and where, the frame, the location and what the game was doing), a snapshot of the scene
   (`ct_crash.state`, as F5 writes) and on Windows a small minidump (`ct_crash.dmp`). Attach the `.txt` to a bug report.

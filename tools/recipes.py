@@ -316,7 +316,9 @@ def main():
                     help='recipes built side by side (default: the CPU count); a chain still builds in order')
     ap.add_argument('--progress', action='store_true',
                     help='print "recipes: ready K/N <name>" as each recipe of the closure is ready (the bar of tools/setup.py)')
-    a = ap.parse_args()
+    # intermixed: an option between `make` and the names (tools/setup.py runs `make --progress <names>`) is read as an
+    # option on every Python; plain parse_args() before 3.13 closes `names` at the option and rejects the names after it
+    a = ap.parse_intermixed_args()
     recipes = load_all()
     if a.cmd == 'list':
         for n, r in recipes.items():
