@@ -242,7 +242,7 @@ void fieldMenuOpenFrame(FieldMain* fm) {
     if (sl & 0x80) continue;                                     // C0/0142-0144 `LDA $97,X / BMI`
     for (int b = 0; b < 2; b++) {
       fm->s7[0x11D09 + x + b] = fm->s7[MR_FIELD_OBJ_X + sl + b]; fm->s7[0x11D0F + x + b] = fm->s7[MR_FIELD_OBJ_Y + sl + b];
-      fm->s7[0x11D15 + x + b] = fm->s7[0x0C00 + sl + b];
+      fm->s7[0x11D15 + x + b] = fm->s7[FV_OBJ_PRIO + sl + b];
     }
   }
   fm->s7[0x11D1B] = fm->s7[MR_FIELD_FOLLOW_RING_HEAD]; fm->s7[0x11D1C] = fm->s7[MR_FIELD_FOLLOW_RING_CURSOR]; fm->s7[0x11D1D] = fm->s7[MR_FIELD_FOLLOW_RING_CURSOR + 1];
@@ -407,7 +407,7 @@ void fieldPendingFrame(FieldMain* fm) {
 
   fm->owEnterCd = 20; fm->pendKind = 0; fm->loadFadeF0 = fm->frameNo;
   { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here
-    fm->loadRampSkip = (lw && lw[0x011E]) ? 1 : 0; }
+    fm->loadRampSkip = (lw && lw[MR_FIELD_LOAD_RAMP_SKIP]) ? 1 : 0; }
   if (hostSyncFree()) fm->loadHold = 0;            // (the free mode: the load's black is the CPU's, not the game's)
   fm->loadHold = costBiased("load", fm->frameNo, fm->loadHold, 0);   // (CT_COSTBIAS: measurement only)
   if (fm->loadHold > 0) { fm->fade = 3; fm->fadeBri = 0; }
@@ -551,13 +551,13 @@ void fieldMenuCloseFrame(FieldMain* fm) {
           CtSceneSetActorPosF(fm->f.vm, sv / 2, (int16_t)wx / 16.0, (int16_t)wy / 16.0);
         fm->s7[MR_FIELD_OBJ_X + sv] = (uint8_t)wx; fm->s7[MR_FIELD_OBJ_X + 1 + sv] = (uint8_t)(wx >> 8);    // C0/1A7B-1A7F
         fm->s7[MR_FIELD_OBJ_Y + sv] = (uint8_t)wy; fm->s7[MR_FIELD_OBJ_Y + 1 + sv] = (uint8_t)(wy >> 8);    // C0/1A82-1A86
-        fm->s7[0x0C00 + sv] = fm->s7[0x11D15 + x]; fm->s7[0x0C01 + sv] = fm->s7[0x11D16 + x];   // C0/1A89-1A8D
+        fm->s7[FV_OBJ_PRIO + sv] = fm->s7[0x11D15 + x]; fm->s7[FV_OBJ_PRIO + 1 + sv] = fm->s7[0x11D16 + x];   // C0/1A89-1A8D
         if (getenv("CT_MENUSFX")) {                    // what the object holds now (the VM's own position)
           double ox = -1, oy = -1;
           CtSceneLeadScriptPlaced(fm->f.vm, sv / 2, &ox, &oy);
           printf("menureconcile: slot %d obj %d at %04X %04X (stash %04X %04X%s) prio %02X%02X\n", x / 2, sv / 2,
                  (int)(ox * 16.0) & 0xFFFF, (int)(oy * 16.0) & 0xFFFF, wx, wy, had ? "" : ", moved",
-                 fm->s7[0x0C01 + sv], fm->s7[0x0C00 + sv]);
+                 fm->s7[FV_OBJ_PRIO + 1 + sv], fm->s7[FV_OBJ_PRIO + sv]);
         }
       }
       // C0/1A99-1AA9, the changed party's tail (C0/1A1B returns before it when the party is the shadow's): the

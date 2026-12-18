@@ -21,6 +21,8 @@
 #include "field_window.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"
+#include "field_ram.h"
+#include "battle_ram.h"
 
 // One of FD/E022's DMAs: $80 bytes out of WRAM into VRAM -- the port's VRAM image and the scene's characters.
 static void fieldTileDmaCb(void* ctx, int vramWord, int bank, int src, int bytes) {
@@ -68,7 +70,7 @@ int fieldTileAnimSeedShown(void* sd, const uint8_t* w) {
     int vw = 0, bank = 0, src = 0, r = CtTileAnimShown(w, k, &vw, &bank, &src);
     if (r > 0) fieldTileDmaCb(&c, vw, bank, src, 0x80);
     else if (r < 0) fprintf(stderr, "[seed] tile animation %d: more than one frame fits $%02X%02X -- left as loaded\n", k,
-                            w[0x05B1 + k * 5], w[0x05B0 + k * 5]);
+                            w[FR_TILEANIM_REC + 1 + k * 5], w[FR_TILEANIM_REC + k * 5]);
   }
   return c.dirty;
 }
@@ -79,9 +81,9 @@ int fieldTileAnimSeedShown(void* sd, const uint8_t* w) {
 // ($1D1E.. are metatile masks: C0/7612 `LSR / AND $1E`); 0 = built from the map (`$1D35` bit 1 / 2), never streamed.
 // field_bg_tilemap.md, "Source notes".
 int fieldPicWindow(const uint8_t* pg, int L, int win[4], int* cmx, int* cmy) {
-  *cmx = (pg[0x1D1E + L * 2] << 1) | 1; *cmy = (pg[0x1D1F + L * 2] << 1) | 1;
-  if (L && (pg[0x1D35] & (L == 1 ? 0x02 : 0x04))) return 0;
-  int b = (L == 1 && (pg[0x0BC9] & 0x80)) ? 0x1D12 : 0x1D0A;          // C0/8385 / 8405 / 8285 / 8305: $12-$18
+  *cmx = (pg[FR_MAP_MASK_X + L * 2] << 1) | 1; *cmy = (pg[FR_MAP_MASK_Y + L * 2] << 1) | 1;
+  if (L && (pg[FR_LAYER_MAP_BUILT] & (L == 1 ? 0x02 : 0x04))) return 0;
+  int b = (L == 1 && (pg[FR_BG2_HALF_CAMERA] & 0x80)) ? 0x1D12 : 0x1D0A;          // C0/8385 / 8405 / 8285 / 8305: $12-$18
   win[0] = pg[b]; win[1] = pg[b + 4]; win[2] = pg[b + 2]; win[3] = pg[b + 6];
   return 1;
 }
@@ -152,10 +154,10 @@ void fieldMapFromWram(Field* f, const uint8_t* sw, const char* tag) {
 // field_doors_occluders_decisionbox.md.
 int g_dlgHandRow = -1;
 void fieldIrqHand(uint8_t* w) {
-  if (w[0x0163] & 0x80) return;
-  if (w[0x0163] < 4) { g_dlgHandRow = w[0x0163]; return; }
+  if (w[FR_DECISION_CURSOR_LINE] & 0x80) return;
+  if (w[FR_DECISION_CURSOR_LINE] < 4) { g_dlgHandRow = w[FR_DECISION_CURSOR_LINE]; return; }
   g_dlgHandRow = -1;
-  w[0x0163] = 0x80;
+  w[FR_DECISION_CURSOR_LINE] = 0x80;
 }
 // C0/ED15's map jobs, after the hand: `ED24 LDA $5F / BIT #10` a door's block (`EFCC LDA #10 / TRB $5F`), else `EFD1
 // BIT #02` a chest's lid (EFD6, `F059 LDA #02 / TRB $5F`). The main loop's handlers only ask (TSB $5F): the block is
@@ -163,28 +165,28 @@ void fieldIrqHand(uint8_t* w) {
 // request and its IRQ falls back on $015B / $015D. field_doors_occluders_decisionbox.md.
 int g_irqDoorIdx = -1, g_irqChestIdx = -1, g_irqMapDirty;
 int fieldIrqMapJobs(void* sd, uint8_t* w) {
-  if (w[0x015F] & 0x10) {                                          // ED24 LDA $5F / BIT #10
-    int di = g_irqDoorIdx >= 0 ? g_irqDoorIdx : (w[0x015B] | (w[0x015C] << 8));
+  if (w[FR_IRQ_MAP_JOBS] & 0x10) {                                          // ED24 LDA $5F / BIT #10
+    int di = g_irqDoorIdx >= 0 ? g_irqDoorIdx : (w[FR_DOOR_REQUEST_TILE] | (w[FR_DOOR_REQUEST_TILE + 1] << 8));
     int c = di & 0xFF, r = (di >> 8) & 0xFF;
     fieldRingForgetRect(w, c - 1, r - 2, c + 1, r);
     if (sd) { CtFieldScenePicReleaseRect(sd, 0, c - 1, r - 2, c + 1, r);
               CtFieldSceneMapFromWramRect(sd, w, c - 1, r - 2, c + 1, r, 1); }
-    w[0x015F] &= (uint8_t)~0x10; g_irqDoorIdx = -1;                // EFCC LDA #10 / TRB $5F / RTS (THE IRQ'S MAP JOBS)
+    w[FR_IRQ_MAP_JOBS] &= (uint8_t)~0x10; g_irqDoorIdx = -1;                // EFCC LDA #10 / TRB $5F / RTS (THE IRQ'S MAP JOBS)
     return g_irqMapDirty = 1;
   }
-  if (w[0x015F] & 0x02) {                                          // EFD1 BIT #02
-    int ci = g_irqChestIdx >= 0 ? g_irqChestIdx : (w[0x015D] | (w[0x015E] << 8));
+  if (w[FR_IRQ_MAP_JOBS] & 0x02) {                                          // EFD1 BIT #02
+    int ci = g_irqChestIdx >= 0 ? g_irqChestIdx : (w[FR_CHEST_REQUEST_TILE] | (w[FR_CHEST_REQUEST_TILE + 1] << 8));
     if (sd) CtFieldSceneChestOpen(sd, ci & 0xFF, (ci >> 8) & 0xFF);
-    fieldChestVram(w, ci, w[0x0161] != 0);                         // EFD6 LDA $61 / BNE ->F01C
+    fieldChestVram(w, ci, w[FR_IRQ_CHEST_FAMILY] != 0);                         // EFD6 LDA $61 / BNE ->F01C
     if (sd) CtFieldScenePicReleaseRect(sd, 0, ci & 0xFF, (ci >> 8) & 0xFF, ci & 0xFF, (ci >> 8) & 0xFF);
-    w[0x015F] &= (uint8_t)~0x02; g_irqChestIdx = -1;               // F059 LDA #02 / TRB $5F
+    w[FR_IRQ_MAP_JOBS] &= (uint8_t)~0x02; g_irqChestIdx = -1;               // F059 LDA #02 / TRB $5F
     return g_irqMapDirty = 1;
   }
   return 0;
 }
 int fieldIrqTiles(void* sd, uint8_t* w, int frameNo) {
-  if (!w || (w[0x010F] & 0x80)) return 0;
-  if (!(w[0x0153] & 0x01)) { fieldIrqHand(w); return fieldIrqMapJobs(sd, w); }   // C0/ED03 JSR C0/ED15
+  if (!w || (w[FR_IRQ_SERVICE_OFF] & 0x80)) return 0;
+  if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return fieldIrqMapJobs(sd, w); }   // C0/ED03 JSR C0/ED15
   return fieldTileAnimRun(sd, w, frameNo);
 }
 // The battle's IRQ, D1/FE97 (installed by D1/F1B0, kept by CD/0418 through the exit tail): after the force blank,
@@ -192,15 +194,15 @@ int fieldIrqTiles(void* sd, uint8_t* w, int frameNo) {
 // FD/E022, without the field IRQ's $0153 gate. $7C is the fight's NMI count (D1/E7E7; zeroed at D1/F253).
 // field_bg_anim.md, "Source notes".
 int fieldBattleIrqTiles(void* sd, uint8_t* w, int frameNo) {
-  if (!w || !(w[0x007C] & 1) || w[0xCD02]) return 0;
+  if (!w || !(w[BR_NMI_FRAME_COUNT] & 1) || w[BR_PAUSED]) return 0;
   return fieldTileAnimRun(sd, w, frameNo);
 }
 int fieldTileAnimRun(void* sd, uint8_t* w, int frameNo) {
   FieldTileDma tc = { sd, w, 0 };
   CtTileAnimRun(w, g_bTileHold ? fieldTileDmaHoldCb : fieldTileDmaCb, &tc);
   { static int tr = -1; if (tr < 0) tr = getenv("CT_TILEANIMTRACE") ? 1 : 0;
-    if (tr) { printf("tileanim f%d 051D=%02X 05B0=", frameNo, w[0x051D]);
-              for (int k = 0; k < 60; k++) printf("%02X", w[0x05B0 + k]);
+    if (tr) { printf("tileanim f%d 051D=%02X 05B0=", frameNo, w[FR_TILEANIM_TICK]);
+              for (int k = 0; k < 60; k++) printf("%02X", w[FR_TILEANIM_REC + k]);
               printf("\n"); } }
   return tc.dirty;
 }

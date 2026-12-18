@@ -91,6 +91,10 @@
 #include "field_menuloop.h"
 #include "field_worldloop.h"
 #include "field_audioloop.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
+#include "world_ram.h"
 
 // main()'s frame loop, the block under `if (fm->audio)`: moved out unchanged (D8).
 void fieldAudioFrame(FieldMain* fm, Field* fq) {
@@ -101,12 +105,12 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
   { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
     if (mt) { uint8_t* mm = CtWramSys(fieldWram());
       static uint32_t last = 0xFFFFFFFFu;         // print on change: a mailbox that reads 00 with its
-      uint32_t now = (uint32_t)mm[0x1E00] << 24 | (uint32_t)mm[0x1E01] << 16   // operands still staged is
-                   | (uint32_t)mm[0x1E02] << 8  | (uint32_t)mm[0x1E03];        // the eaten-command
+      uint32_t now = (uint32_t)mm[BR_SOUND_CMD] << 24 | (uint32_t)mm[BR_SOUND_CMD + 1] << 16   // operands still staged is
+                   | (uint32_t)mm[BR_SOUND_CMD + 2] << 8  | (uint32_t)mm[BR_SOUND_CMD + 3];        // the eaten-command
       if (now != last) {                                                        // signature, so 00 must be
         last = now;                                                             // printable, not filtered.
         fprintf(stderr, "mailtrace f%d SERVICE inWorld=%d $1E00=%02X %02X %02X %02X buf=%p\n",
-                fm->frameNo, fm->inWorld, mm[0x1E00], mm[0x1E01], mm[0x1E02], mm[0x1E03], (void*)mm);
+                fm->frameNo, fm->inWorld, mm[BR_SOUND_CMD], mm[BR_SOUND_CMD + 1], mm[BR_SOUND_CMD + 2], mm[BR_SOUND_CMD + 3], (void*)mm);
       } } }
   // C2/0454: the overworld post is gated on $1BEC (C2/0458 `LDA $1BEC / BEQ`, C2/045D `LDA #FF / STA $1BEC`, C2/0462
   // `JSL C7/0004`, C2/0466 `STZ $1BEC`; CtWorldSoundRequest, C2/2ED9, sets it to 1), so the gate applies only while
@@ -119,18 +123,18 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
     if (gated && (fm->owPassHold > 0 || fm->owPassResume)) gated = 2;
     // ...nor while the main loop is still inside an earlier post's JSL (owMainStall), nor in its state 3, whose
     // eighteen waits are C2/0346's alone (a request staged then is never posted: the exit's `82` overwrites it)
-    if (gated && fm->owMainStall > 0) { gated = 2; if (--fm->owMainStall == 0) mm[0x1BEC] = 0x00; }   // 20466, the JSL back
-    else if (gated && (mm[0x027C] == 3 || fm->owExitWait || fm->owExit3Pend)) gated = 2;
+    if (gated && fm->owMainStall > 0) { gated = 2; if (--fm->owMainStall == 0) mm[WR_SOUND_REQ_PENDING] = 0x00; }   // 20466, the JSL back
+    else if (gated && (mm[MR_WORLD_LOOP_STATE] == 3 || fm->owExitWait || fm->owExit3Pend)) gated = 2;
     // ...nor after the world's first NMI when the loader turned the NMI on inside a vblank (owEntryEarly, above)
     if (gated == 1 && fm->owEntryEarly && fm->fade != 3) { fm->owEntryEarly = 0; gated = 2; }
     if (gated == 2) {}
-    else if (!gated || mm[0x1BEC]) {
-      if (gated) mm[0x1BEC] = 0xFF;                 // 2045D
+    else if (!gated || mm[WR_SOUND_REQ_PENDING]) {
+      if (gated) mm[WR_SOUND_REQ_PENDING] = 0xFF;                 // 2045D
       CtAudioService(fm->audio, mm);                    // 20462
       int fr = 0;
       if (gated && fm->audio && g_ruleAudio) CtAudioLastPostRaster(fm->audio, &fr, NULL, NULL);
       if (gated && fr > 0 && !hostSoundInstant()) fm->owMainStall = fr;   // the JSL crossed `fr` vblanks: the loop is in it
-      else if (gated) mm[0x1BEC] = 0x00;            // 20466
+      else if (gated) mm[WR_SOUND_REQ_PENDING] = 0x00;            // 20466
     } }
   // CT_AUDIO_VOICETRACE=1: the DSP voice count every frame. A post only writes the APU ports; the key-on happens
   // when the driver next runs (CtAudioFrame, below), so this trace against the `battlesfxout` frames shows whether
@@ -159,8 +163,8 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
     // C0:0000` and a world-to-world exit (pendKind 2) keep the plain order.
     { static int owed = 0;
       uint8_t* rw = CtWramSys(fieldWram());
-      int rf = rw && (rw[0x0117] & 0x80) && !fm->inWorld && fq->vm && !fm->gwPhase;
-      int fb = rf ? rw[0x0119] : fm->fadeBri - FADE_STEP;
+      int rf = rw && (rw[FR_TRANSFER_REQ] & 0x80) && !fm->inWorld && fq->vm && !fm->gwPhase;
+      int fb = rf ? rw[FR_INIDISP_SHADOW] : fm->fadeBri - FADE_STEP;
       int owLoad = g_owExitPosted && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 3;
       int stLoad = g_stageRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
       int dfLoad = g_dfRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;

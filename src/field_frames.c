@@ -107,6 +107,9 @@
 #include "field_state.h"
 #include "field_nmi.h"
 #include "field_frames.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
 
 // main()'s frame loop: the lockstep oracle's frame. Moved out unchanged (D8).
 void fieldLockOracleFrame(FieldMain* fm) {
@@ -127,8 +130,8 @@ void fieldLockOracleFrame(FieldMain* fm) {
       CtVmWmaskExclude(0x7E1880 + (uint32_t)lx, 2);
     }
     { uint8_t* ms = CtSceneMem7E(fm->f.vm);              // the camera cells, same argument as --vmdiff
-      if (ms) { ms[0x1D0A] = w[0x1D0A]; ms[0x1D0C] = w[0x1D0C];
-                ms[0x1D0E] = w[0x1D0E]; ms[0x1D10] = w[0x1D10]; } }
+      if (ms) { ms[FR_CAM_LEFT] = w[FR_CAM_LEFT]; ms[FR_CAM_RIGHT] = w[FR_CAM_RIGHT];
+                ms[FR_CAM_TOP] = w[FR_CAM_TOP]; ms[FR_CAM_BOTTOM] = w[FR_CAM_BOTTOM]; } }
     CtVmWmaskExclude(0x7E1D0A, 1); CtVmWmaskExclude(0x7E1D0C, 1);
     CtVmWmaskExclude(0x7E1D0E, 1); CtVmWmaskExclude(0x7E1D10, 1);
     CtVmWmaskFramePreW(fieldWram());                // after every injection
@@ -141,8 +144,8 @@ void fieldTalkFrame(FieldMain* fm) {
     // 1ABD `INX / STX $34`: spent, and not gated on $0162 (C0/1AAC is not the cursor arm's caller C0/1927). 1AB4 tests
     // $0134 alone, so a latch a box left at FFFF swallows the next A wherever it falls (1AC0 RTS) -- only from the
     // field's main loop: a fight runs bank CD and the latch stands. field_textbox_a_press.md.
-    int pressSpent = !fm->battlePhase && fm->bx && fm->bx[0x0134] == 0xFF && fm->bx[0x0135] == 0xFF;
-    if (pressSpent) { uint8_t* wx = CtSceneMem7E(fm->f.vm); wx[0x0134] = 0; wx[0x0135] = 0; }
+    int pressSpent = !fm->battlePhase && fm->bx && fm->bx[FR_TEXTBOX_WAIT] == 0xFF && fm->bx[FR_TEXTBOX_WAIT + 1] == 0xFF;
+    if (pressSpent) { uint8_t* wx = CtSceneMem7E(fm->f.vm); wx[FR_TEXTBOX_WAIT] = 0; wx[FR_TEXTBOX_WAIT + 1] = 0; }
     if (fm->decSt == 2) {
       fieldDecisionFrame(fm);   // the decision box's state 2 (moved out of main() unchanged, D8)
     } else if (fm->tbWaiting && fm->isChoice) {                        // a choice's prompt page
@@ -159,7 +162,7 @@ void fieldTalkFrame(FieldMain* fm) {
         CtSceneTextboxCloseArm(fm->f.vm);                          // the same machine: 2081 `LDA #0D / STA $29`, the
                                                                // ramp (tbMachineTick) from its next frame
       } else CtSceneAdvance(fm->f.vm);                             // $0129/$0126/$0154.5 at the end (204D)
-    } else if (fm->bx && fm->bx[0x011F] != 0 && !pressSpent) {
+    } else if (fm->bx && fm->bx[FR_PLAYER_CONTROL] != 0 && !pressSpent) {
       // C0/1AC1 `LDA $1F / BNE ->1AC6 / RTS`: with $011F == 0 (op 0xE3 00) the handler returns before the probes. With
       // $0134 == 0 it probes even with a box on screen; C0/5AC5's `LDA $1C00,X / CMP #02 / BCC ->5B1E` declines the
       // invoke. The action probe is C0/1CFC (CtSceneActionProbe): 28 px along the faced axis, 12 px to either side
@@ -307,8 +310,8 @@ void fieldFrameLegsFrame(FieldMain* fm) {
         if (o < 0 || o >= 64 || dkey[o] == 1) {
           if (dbg.drawListDbg)
             fprintf(stderr, "[drawlist] f%d loc=%03X obj%d (lead %d) is not in $0E00's list: not drawn ($0E01=%02X $0F00=%02X $1100=%02X)\n",
-                    fm->frameNo, m7[0x0100] | (m7[0x0101] << 8), o, fm->pObj, o >= 0 && o < 64 ? m7[0x0E01 + o * 2] : 0,
-                    o >= 0 && o < 64 ? m7[0x0F00 + o * 2] : 0, o >= 0 && o < 64 ? m7[0x1100 + o * 2] : 0);
+                    fm->frameNo, m7[MR_FIELD_LOCATION] | (m7[MR_FIELD_LOCATION + 1] << 8), o, fm->pObj, o >= 0 && o < 64 ? m7[0x0E01 + o * 2] : 0,
+                    o >= 0 && o < 64 ? m7[0x0F00 + o * 2] : 0, o >= 0 && o < 64 ? m7[FV_OBJ_STATE + o * 2] : 0);
           if (fm->sten[k]) fm->nSten--;
           continue;
         }
@@ -317,7 +320,7 @@ void fieldFrameLegsFrame(FieldMain* fm) {
       fm->n = w;
     }
     if (!ok && dbg.drawListDbg)
-      fprintf(stderr, "[drawlist] f%d loc=%03X the Y sort: $0E00's chain is malformed\n", fm->frameNo, m7[0x0100] | (m7[0x0101] << 8));
+      fprintf(stderr, "[drawlist] f%d loc=%03X the Y sort: $0E00's chain is malformed\n", fm->frameNo, m7[MR_FIELD_LOCATION] | (m7[MR_FIELD_LOCATION + 1] << 8));
   }
 }
 
@@ -376,7 +379,7 @@ void fieldColdResetFrame(FieldMain* fm) {
     // C0/0066 `LDX $0100` -- a field location, since the clear left it 0: the reboot handler's own field arm
     // (`if (rebootReq)`), taken here because that handler has already run this frame. The reset's CPU time is owed
     // as the load's black frames (coldResetCyc), so no host frame may sit between the JML and the load.
-    { int rl = cw[0x0100] | (cw[0x0101] << 8), rtx = cw[0x0102], rty = cw[0x0103], rb = cw[0x0104];
+    { int rl = cw[MR_FIELD_LOCATION] | (cw[MR_FIELD_LOCATION + 1] << 8), rtx = cw[MR_FIELD_LEAD_TILE_X], rty = cw[MR_FIELD_LEAD_TILE_Y], rb = cw[MR_FIELD_LEAD_FACING];
       fm->pendKind = 1; fm->pendDest = rl;
       fm->pendX = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0;
       fm->pendY = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0;
@@ -549,10 +552,10 @@ void fieldLoaderFrame(FieldMain* fm) {
       // C2/8000 with A = 0 on a blank cart (the arm above): the wipe, $7F0061 = 1, $30:7FE2/7FE1 = 0, then
       // C2/832F; the shell never opens.
       uint8_t* w = CtWramSys(fieldWram());
-      { int ly = w[0x0197] | (w[0x0198] << 8);         // C0/0CED JSR C0/011B first, as on every C8 arm: the lead's
-        if (ly & 0x80) { w[0x102] = w[(0x1801 + ly) & 0xFFFF]; w[0x103] = w[(0x1881 + ly) & 0xFFFF];   // tile and
-                         w[0x104] = w[(0x1600 + ly) & 0xFFFF]; }                                     // facing,
-        else { w[0x102] = (uint8_t)((int)fm->px >> 4); w[0x103] = (uint8_t)((int)fm->py >> 4); w[0x104] = (uint8_t)fm->pfac; } }
+      { int ly = w[FV_PARTY_LEAD] | (w[FV_PARTY_LEAD + 1] << 8);         // C0/0CED JSR C0/011B first, as on every C8 arm: the lead's
+        if (ly & 0x80) { w[MR_FIELD_LEAD_TILE_X] = w[(0x1801 + ly) & 0xFFFF]; w[MR_FIELD_LEAD_TILE_Y] = w[(0x1881 + ly) & 0xFFFF];   // tile and
+                         w[MR_FIELD_LEAD_FACING] = w[(0x1600 + ly) & 0xFFFF]; }                                     // facing,
+        else { w[MR_FIELD_LEAD_TILE_X] = (uint8_t)((int)fm->px >> 4); w[MR_FIELD_LEAD_TILE_Y] = (uint8_t)((int)fm->py >> 4); w[MR_FIELD_LEAD_FACING] = (uint8_t)fm->pfac; } }
       CtMenuNewGameWipe(w, ctCharBase, (long)sizeof ctCharBase);
       w[0x10000 + 0x61] = 1;
       { uint8_t* sr = fieldSram(); sr[0x1FE2] = 0; sr[0x1FE1] = 0; }
@@ -663,7 +666,7 @@ void fieldBattleTestShot(FieldMain* fm) {
       // gate references $A013), as the live-overlay site above: $95D5 = 0xFF (the DEBUGEND=60 resolve, a real HP-kill
       // victory) -> phase 0; a held no-input command leaves a PC there -> phase 1. CT_BATTLEHUD_PHASE overrides.
       uint8_t* bs3 = CtSceneMem7E(fm->f.vm);
-      int bhPhase = (bs3[0x95D5] < 3) ? 1 : 0;
+      int bhPhase = (bs3[BR_CURRENT_CHOOSER] < 3) ? 1 : 0;
       { const char* bp = getenv("CT_BATTLEHUD_PHASE"); if (bp) bhPhase = atoi(bp); }
       // This post-resolve render is a test composition (the ROM draws no strip here): the strip as the battle's
       // last NMI upload left it in VRAM (CtBattleStripVram) -- C0/0905 has already put the field's object page,
@@ -693,12 +696,12 @@ void fieldStageEndReboot(FieldMain* fm) {
     CtSceneSequenceDone(fm->f.vm);
     // One VRAM: what the stage left in the PPU is what the field's next load finds (sequence_table.md 11.11: the credits'
     // text tilemap under 06B's second BG1 half), so a stage that drew takes its image back to the field's.
-    if (fm->raceOn || (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(w[0x0384])))
+    if (fm->raceOn || (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(w[FR_SEQUENCE_ENTRY])))
       { memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldLowKnown(0x1000, 0x1000, 1); }
     fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                          // (a stage's VRAM is not the field's tilemaps)
-    printf("sequence: entry %d (native) ended after %d frames from C3:0000\n", w[0x0384] & 0x1F, fm->frameNo - fm->seqOpenFrame + 1);
+    printf("sequence: entry %d (native) ended after %d frames from C3:0000\n", w[FR_SEQUENCE_ENTRY] & 0x1F, fm->frameNo - fm->seqOpenFrame + 1);
     printf("sequence: the %s ended (%s) -> reboot into loc %03X\n", fm->raceOn ? "race" : fm->endOn == 2 ? "panorama" : fm->endOn == 3 ? "fall"
-           : fm->endOn == 5 ? "Epoch's dive" : "ending", st == 2 ? "soft reset" : "$7E:0000=1", w[0x0100] | (w[0x0101] << 8));
+           : fm->endOn == 5 ? "Epoch's dive" : "ending", st == 2 ? "soft reset" : "$7E:0000=1", w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8));
     fm->seqOpen = 0; fm->raceOn = 0; fm->raceEnded = 0; fm->endOn = 0; fm->endEnded = 0;
     FIELD_REBOOT_PEND(w);                                          // 7E:303F JML $C0:0000
   }

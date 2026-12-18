@@ -27,6 +27,9 @@
 #include "tables/ct_charbase.h"
 #include "field_treasure.h"
 #include "field_load.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
 
 #define FR(o) CtRomByte(rom, rl, (long)(o))   // (as field.c's: a byte of the location's ROM tables)
 
@@ -67,12 +70,12 @@ void fieldStageExit(int sceneNo, int idx) {
     fprintf(stderr, "exitstage: scene %d exit %d @%06lX -> $0112=%02X%02X $0114=%02X $0115=%02X $0116=%02X\n",
             sceneNo, idx, rec, hi & 1, FR(rec + 3), FR(rec + 5), FR(rec + 6),
             (unsigned)(((hi >> 1) & 0x0F) | (hi & 0x80)));
-  r[0x0116] = (uint8_t)(((hi >> 1) & 0x0F) | (hi & 0x80));      // 9CFB LSR / AND #0F / STA, 9D03 AND #80 / TSB
-  r[0x0113] = (uint8_t)(hi & 0x01);                             // 9D0A AND #01 / STA $0113 = bit 8 of the dest
-  r[0x0112] = FR(rec + 3);                                     // 9D0F / 9D13
-  r[0x0114] = FR(rec + 5);                                     // 9D16 / 9D1A
-  r[0x0115] = FR(rec + 6);                                     // 9D1D / 9D21
-  r[0x0117] = (uint8_t)(r[0x0117] | 0x80);                      // 9D24-9D29 -- the latch the commit waits on
+  r[FR_DEST_FACING] = (uint8_t)(((hi >> 1) & 0x0F) | (hi & 0x80));      // 9CFB LSR / AND #0F / STA, 9D03 AND #80 / TSB
+  r[FR_DEST_LOCATION + 1] = (uint8_t)(hi & 0x01);                             // 9D0A AND #01 / STA $0113 = bit 8 of the dest
+  r[FR_DEST_LOCATION] = FR(rec + 3);                                     // 9D0F / 9D13
+  r[FR_DEST_TILE_X] = FR(rec + 5);                                     // 9D16 / 9D1A
+  r[FR_DEST_TILE_Y] = FR(rec + 6);                                     // 9D1D / 9D21
+  r[FR_TRANSFER_REQ] = (uint8_t)(r[FR_TRANSFER_REQ] | 0x80);                      // 9D24-9D29 -- the latch the commit waits on
 }
 
 // C0/A66B-A70F, the exit plane, the last leg of C0/A33B's map build: `$7E:7080` filled with $80, then each exit record
@@ -87,7 +90,7 @@ void fieldExitPlaneWram(uint8_t* s, int loc) {
   for (int row = 0; row < 0x40; row++) memset(s + 0x7080 + row * 0x100, 0x80, 0x40);   // A66B-A693
   int beg = FR(BASE + loc * 2) | (FR(BASE + loc * 2 + 1) << 8);                       // A695-A6A9 ($04, $56)
   int end = FR(BASE + loc * 2 + 2) | (FR(BASE + loc * 2 + 3) << 8);
-  int mask = s[0x1D1E] | (s[0x1D1F] << 8);
+  int mask = s[FR_MAP_MASK_X] | (s[FR_MAP_MASK_Y] << 8);
   uint8_t k = 0;                                                                        // A6AD STZ $54
   for (int off = beg; off < end; off += 7, k++) {                                       // A6AF CPX $56 / BCS
     long r = BASE + off;
@@ -96,13 +99,13 @@ void fieldExitPlaneWram(uint8_t* s, int loc) {
     int x = w & mask;                                                                   // A6C7 / A6E7 (16-bit)
     if (!(cnt & 0x80)) {                                                                // A6BC BMI
       for (int y = cnt;; y--) {
-        s[0x7080 + x] = k;                                                              // A6CE STA $7E7080,X
+        s[FR_EXIT_PLANE + x] = k;                                                              // A6CE STA $7E7080,X
         if (!y) break;                                                                  // A6D2 CPY #0000 / BEQ
-        x = (x & 0xFF00) | (((x + 1) & 0xFF) & s[0x1D1E]);                              // A6D8 INX / TXA / AND $1E / TAX
+        x = (x & 0xFF00) | (((x + 1) & 0xFF) & s[FR_MAP_MASK_X]);                              // A6D8 INX / TXA / AND $1E / TAX
       }
     } else {
       for (int y = cnt & 0x7F;; y--) {
-        s[0x7080 + x] = k;                                                              // A6EE
+        s[FR_EXIT_PLANE + x] = k;                                                              // A6EE
         if (!y) break;
         x = (x + 0x100) & mask;                                                         // A6FA-A6FF, A6E7 AND $1E
       }
@@ -127,8 +130,8 @@ int fieldTreasureProbe(Field* f, int loc, double px, double py, int pfac) {
   uint8_t* s7  = CtSceneMem7E(f->vm);
   uint8_t* glb = CtSceneMemGlb(f->vm);
   if (!s7 || !glb) return -1;
-  if (s7[0x0129]) return -1;                                   // 1DF4 LDA $29 / BNE ->1E09 (box busy)
-  if (!s7[0x011F]) return -1;                                  // 1AC1 LDA $1F / BEQ (no player control)
+  if (s7[MR_FIELD_TEXTBOX_STATE]) return -1;                                   // 1DF4 LDA $29 / BNE ->1E09 (box busy)
+  if (!s7[FR_PLAYER_CONTROL]) return -1;                                  // 1AC1 LDA $1F / BEQ (no player control)
   CtTreasure rec[CT_TREAS_MAX];
   int n = fieldTreasureList(loc, rec, CT_TREAS_MAX);
   if (n <= 0) return -1;                                       // A756: this location ships no records
@@ -155,9 +158,9 @@ int fieldTreasureProbe(Field* f, int loc, double px, double py, int pfac) {
     if (fieldTreasureOpened(glb, idx)) result = 2;             // 1E44 BNE ->1E8D  (LDA #02, no writes)
     else {
       fieldTreasureSetOpened(glb, idx);                        // 1E46 ORA / STA $7F0001,X
-      g_collRam[0x0117] |= 0x02;                               // 1E4C LDA #02 / TSB $17 -> C0/16DC
-      s7[0x015D] = (uint8_t)tile;                              // 1E50 LDX $DB / STX $5D -- the scene's WRAM: C0/16DC
-      s7[0x015E] = (uint8_t)(tile >> 8);                       //   bumps it and C0/2758 closes the box when it leaves the camera
+      g_collRam[FR_TRANSFER_REQ] |= 0x02;                               // 1E4C LDA #02 / TSB $17 -> C0/16DC
+      s7[FR_CHEST_REQUEST_TILE] = (uint8_t)tile;                              // 1E50 LDX $DB / STX $5D -- the scene's WRAM: C0/16DC
+      s7[FR_CHEST_REQUEST_TILE + 1] = (uint8_t)(tile >> 8);                       //   bumps it and C0/2758 closes the box when it leaves the camera
       if (pay & 0x8000) {                                      // 1E5C BMI ->1E7B: GOLD
         value = (pay << 1) & 0xFFFF;
         s7[0x0200] = (uint8_t)value; s7[0x0201] = (uint8_t)(value >> 8);   // 1E7C STA $0200
@@ -172,14 +175,14 @@ int fieldTreasureProbe(Field* f, int loc, double px, double py, int pfac) {
         result = 0;
       }
     }
-    s7[0x012A] = (uint8_t)result;                              // 1F0E STA $2A
-    s7[0x012E] = s7[0x0197];                                   // 1F10 LDA $97 / STA $2E: the lead is the speaker
+    s7[FR_TEXTBOX_STRING_ID] = (uint8_t)result;                              // 1F0E STA $2A
+    s7[FR_TEXTBOX_SPEAKER_OBJ] = s7[FV_PARTY_LEAD];                                   // 1F10 LDA $97 / STA $2E: the lead is the speaker
     s7[0x0132] = 0;                                            // 1F14 STZ $32
-    s7[0x0129] = 1;                                            // 1F16 LDA #01 / STA $29 (box busy)
-    s7[0x0130] = 0;                                            // 1F1A STZ $30: auto position
+    s7[MR_FIELD_TEXTBOX_STATE] = 1;                                            // 1F16 LDA #01 / STA $29 (box busy)
+    s7[FR_TEXTBOX_POS_REQ] = 0;                                            // 1F1A STZ $30: auto position
     g_chestUp = 1;                                             // the host's own latch: cleared when the ramp ends
-    s7[0x0154] = (uint8_t)(s7[0x0154] | 0x20);                 // 1F1C LDA #20 / TSB $54 = "treasure
-    s7[0x02A1] = 0;                                            //   string table $DE:FF00"; 1F20 STZ $02A1
+    s7[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(s7[FR_SCRIPT_REQUEST_FLAGS] | 0x20);                 // 1F1C LDA #20 / TSB $54 = "treasure
+    s7[FR_TEXT_NUMBER_HEX] = 0;                                            //   string table $DE:FF00"; 1F20 STZ $02A1
     g_chestMsgLen = fieldTreasureMessage(result, itemId, value, g_chestMsg, (int)sizeof g_chestMsg);
     g_chestMsgSeq++;
     if (getenv("CT_CHESTDBG")) {                              // one line, the message's centring stripped so the
@@ -218,7 +221,7 @@ void fieldDebugLogCapture(int n, const char* what, int frameNo, const uint8_t* w
   char ts[32] = "?"; time_t t = time(NULL); struct tm* lt = localtime(&t);
   if (lt) strftime(ts, sizeof ts, "%Y-%m-%d %H:%M:%S", lt);
   fprintf(lf, "%03d  %s  %-5s frame %d  loc %03X  lead (%.0f,%.0f)\n", n, ts, what, frameNo,
-          w ? (w[0x0100] | (w[0x0101] << 8)) : 0, px, py);
+          w ? (w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8)) : 0, px, py);
   fclose(lf);
 }
 // CT_BYTEWATCH=<hex>[,<hex>..] (flat WRAM offsets, $7E at 0, $7F at 0x10000): one line per frame on which one of them
@@ -244,8 +247,8 @@ void fieldByteWatch(int frameNo) {
 // each after its C0/7F7E cleared the page.
 void fieldMaskBounds7477(const Field* f, uint8_t* s7c) {
   if (!s7c) return;
-  s7c[0x1D1A] = (uint8_t)(f->mx0 / 16); s7c[0x1D1B] = (uint8_t)(f->mx1 / 16 - 1);
-  s7c[0x1D1C] = (uint8_t)(f->my0 / 16); s7c[0x1D1D] = (uint8_t)(f->my1 / 16 - 1);
+  s7c[FR_SCROLL_BOUND_LEFT] = (uint8_t)(f->mx0 / 16); s7c[FR_SCROLL_BOUND_RIGHT] = (uint8_t)(f->mx1 / 16 - 1);
+  s7c[FR_SCROLL_BOUND_TOP] = (uint8_t)(f->my0 / 16); s7c[FR_SCROLL_BOUND_BOTTOM] = (uint8_t)(f->my1 / 16 - 1);
 }
 int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   memset(f, 0, sizeof *f);
@@ -278,7 +281,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   // (C0/0C76 takes the exit arm while $0117 bit 7 is up, so a request raised on the way out is never consumed) dies
   // with the old map. The VM's half of $0117 is cleared by its memInit; this is the host's half, the page the
   // player controller raises bits 4 and 1 in.
-  g_collRam[0x0117] = 0;
+  g_collRam[FR_TRANSFER_REQ] = 0;
   if (col) {
     f->C.cw = col[0]; f->C.ch = col[1];
     // C0/A712, the treasure plane, built at every location load (callers C0/033C and C0/0A59). A745: fill $7E:70C0 with
@@ -290,7 +293,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
       int pn = fieldTreasureList(scene, prec, CT_TREAS_MAX);
       int pmask = (int)((f->C.ch <= 16 ? 0x0F : f->C.ch <= 32 ? 0x1F : 0x3F) << 8)
                 | (f->C.cw <= 16 ? 0x0F : f->C.cw <= 32 ? 0x1F : 0x3F);   // $1D1F / $1D1E
-      for (int i = 0; i < pn; i++) g_collRam[0x70C0 + (prec[i].tile & pmask)] = (uint8_t)i; }
+      for (int i = 0; i < pn; i++) g_collRam[FR_TREASURE_PLANE + (prec[i].tile & pmask)] = (uint8_t)i; }
     int plane = f->C.cw * f->C.ch;
     // mutable copies: scripted tile copies (0xE4/0xE5, ROM C0/AF4E bits 3-5) mutate the
     // collision planes at runtime (doors), so they can't alias the read-only asset.
@@ -347,7 +350,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
     // in the host's $7E by themselves. $2990 and the sheet carry a stamped marker; the party needs none (a re-seed
     // would show memBoot's new-game default 00,80,80).
     printf("wramlife: carries -> party=%02X,%02X,%02X config2990=%02X sheet=%s\n",
-           w[0x2980], w[0x2981], w[0x2982], w[0x2990],
+           w[BR_PARTY_CHAR_ID], w[BR_PARTY_CHAR_ID + 1], w[BR_PARTY_CHAR_ID + 2], w[BR_CONFIG_ATB],
            w[0x287F] == CT_WRAMLIFE_SENTINEL ? "ALIVE" : "dead");
   }
   // default spawn: a walkable tile near the scroll-mask centre
@@ -372,7 +375,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   // lead is placed on. PC1's scripted placement (op 0x8B) still overrides inside the pass. Every later load is real.
   if (g_arrivalFromSpawn) {
     uint8_t* w0 = CtWramSys(fieldWram());
-    if (w0) { w0[0x0102] = (uint8_t)(((int)f->spawnX / 16) & 0xFF); w0[0x0103] = (uint8_t)(((int)f->spawnY / 16) & 0xFF); }
+    if (w0) { w0[MR_FIELD_LEAD_TILE_X] = (uint8_t)(((int)f->spawnX / 16) & 0xFF); w0[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(((int)f->spawnY / 16) & 0xFF); }
     g_arrivalFromSpawn = 0;
   }
   // The load's own JSLs (C0/1B73, C0/1B8B) run with the NMI and the HDMA off -- the loader's quiet background, not
@@ -430,34 +433,34 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
       // which restores these bytes from save record 0.
       CtMenuConfigDefaults(s7);
       if (getenv("CT_ITEMDEMO") || g_itemDemo) {              // itemdemo's sheet seed (wounded HP) is once-only,
-        s7[0x2603] = 20; s7[0x2604] = 0;                       //   part of the base: Crono 20/70 + Marle 25/65
-        s7[0x2653] = 25; s7[0x2654] = 0;                       //   (its party+items below still seed every load).
+        s7[BR_CHAR_SHEET + 3] = 20; s7[BR_CHAR_SHEET + 4] = 0;                       //   part of the base: Crono 20/70 + Marle 25/65
+        s7[BR_CHAR_SHEET + 83] = 25; s7[BR_CHAR_SHEET + 84] = 0;                       //   (its party+items below still seed every load).
       }
     }
     // No name or gold seed: the names ($7E:2C23, 6 bytes each) and the gold ($7E:2C53) are written by the new-game
     // script's op 0x4E, the naming screens (C2/E489) and a save load; C2/956E leaves both alone. wram_lifetime.md.
     if (getenv("CT_ITEMDEMO") || g_itemDemo) {   // debug: a testable item-menu scenario, overlaid on a normal
-      s7[0x2980] = 0x00; s7[0x2981] = 0x01;      //   fresh scene (party = Crono+Marle for target-select). The
+      s7[BR_PARTY_CHAR_ID] = 0x00; s7[BR_PARTY_CHAR_ID + 1] = 0x01;      //   fresh scene (party = Crono+Marle for target-select). The
       // wounded HP ($2603/$2653) is seeded once above (with the char sheet, so a Tonic heal and a battle result
       // persist); the party and items here seed every load.
       static const uint8_t demoId[4]  = { 0xBD, 0xD6, 0xC6, 0xC8 };   // Tonic (x3), Pendant, Heal, Shelter
       static const uint8_t demoCnt[4] = { 3, 1, 1, 1 };
-      for (int k = 0; k < 0xF2; k++) { s7[0x2400 + k] = 0; s7[0x2500 + k] = 0; }
-      for (int k = 0; k < 4; k++) { s7[0x2400 + k] = demoId[k]; s7[0x2500 + k] = demoCnt[k]; }
+      for (int k = 0; k < 0xF2; k++) { s7[BR_INVENTORY_ID + k] = 0; s7[BR_INVENTORY_COUNT + k] = 0; }
+      for (int k = 0; k < 4; k++) { s7[BR_INVENTORY_ID + k] = demoId[k]; s7[BR_INVENTORY_COUNT + k] = demoCnt[k]; }
     }
     // CT_EQUIPDEMO: the same for the equip screen (the ids of saves/eq_spare.state: Crono-only gear).
     // CT_TECHDEMO: the tech screen's counterpart, the only way to see a Dual list (it mirrors saves/tech_double.state).
     // menu2_tech_screen.md, "Source notes".
     if (getenv("CT_TECHDEMO")) {
-      s7[0x2980] = 0x00; s7[0x2981] = 0x01; s7[0x2982] = 0x02;
-      s7[0x2837 + 1] = 0x80; s7[0x2837 + 7] = 0x80;
-      s7[0x2600 + 0x50 + 7] = 14; s7[0x2600 + 0x50 + 9] = 20;   // Marle 14/20 MP -- below max, so an
-      s7[0x2400 + 6] = 0xC0; s7[0x2500 + 6] = 2;                // Ether (+10) can show where the cap is
-      s7[0x2603] = 10; s7[0x2604] = 0;                          // Crono wounded, so a heal has work to do
+      s7[BR_PARTY_CHAR_ID] = 0x00; s7[BR_PARTY_CHAR_ID + 1] = 0x01; s7[BR_PARTY_CHAR_ID + 2] = 0x02;
+      s7[BR_TECH_LEARNED_BITS + 1] = 0x80; s7[BR_TECH_LEARNED_BITS + 7] = 0x80;
+      s7[BR_CHAR_SHEET + 0x50 + 7] = 14; s7[BR_CHAR_SHEET + 0x50 + 9] = 20;   // Marle 14/20 MP -- below max, so an
+      s7[BR_INVENTORY_ID + 6] = 0xC0; s7[BR_INVENTORY_COUNT + 6] = 2;                // Ether (+10) can show where the cap is
+      s7[BR_CHAR_SHEET + 3] = 10; s7[BR_CHAR_SHEET + 4] = 0;                          // Crono wounded, so a heal has work to do
     }
     if (getenv("CT_EQUIPDEMO")) {
       static const uint8_t eqId[8] = { 0x02, 0x03, 0x05, 0x5B, 0x5C, 0x7C, 0x95, 0x96 };
-      for (int k = 0; k < 8; k++) { s7[0x2400 + 8 + k] = eqId[k]; s7[0x2500 + 8 + k] = 1; }
+      for (int k = 0; k < 8; k++) { s7[BR_INVENTORY_ID + 8 + k] = eqId[k]; s7[BR_INVENTORY_COUNT + 8 + k] = 1; }
     }
     // Seed once: later loads keep the live sheet in $7E, so post-battle HP and menu heals ride forward.
     g_sheetSeeded = 1;
@@ -472,7 +475,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
     uint8_t* w = CtWramSys(fieldWram());
     for (int i = 0; i < (int)(sizeof kWramLifeProbe / sizeof kWramLifeProbe[0]); i++)
       w[kWramLifeProbe[i].off] = CT_WRAMLIFE_SENTINEL;
-    w[0x2990] = 0x40;                    // the ATB-mode bit the selector sets (C2/E24C TSB #$40)
+    w[BR_CONFIG_ATB] = 0x40;                    // the ATB-mode bit the selector sets (C2/E24C TSB #$40)
     w[0x287F] = CT_WRAMLIFE_SENTINEL;    // char 7's last sheet byte -- inert for a 1-2 char party
     g_wramLifeLoads++;
   }

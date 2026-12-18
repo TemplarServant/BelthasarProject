@@ -8,6 +8,7 @@
 #include <string.h>
 #include "field_cost.h"
 #include "lz.h"
+#include "battle_ram.h"
 
 #define BR_T  18      // a conditional branch taken (FastROM: opcode + operand + one idle)
 #define BR_NT 12      //   ... not taken
@@ -1261,11 +1262,11 @@ long ct_fd_e292_cycles(const uint8_t* rom, long romLen, int loc) {
 long ct_c28004_cycles(const uint8_t* rom, long romLen, const uint8_t* w) {
   long k = 514 + 198;                                      // C2/8004 -> 8C4F (the leaf), C2/834D's head
   for (int s = 0; s < 3; s++)
-    k += ((w[0x2980 + s] & 0x80) ? 98 : 1174) + (s < 2 ? 18 : 12);
+    k += ((w[BR_PARTY_CHAR_ID + s] & 0x80) ? 98 : 1174) + (s < 2 ? 18 : 12);
   k += 232;                                                // C2/837B JSL FF:F958, its head
   int a3 = 0xFE;
   for (int y = 8; y >= 0; y--) {
-    int id = w[0x2980 + y];
+    int id = w[BR_PARTY_CHAR_ID + y];
     if (id & 0x80) k += 56; else { k += 114; a3 &= ~CtRomByte(rom, romLen, 0x3FF9BBL + (id & 0xFF)); }
     k += y ? 18 : 12;
   }
@@ -1277,7 +1278,7 @@ long ct_c28004_cycles(const uint8_t* rom, long romLen, const uint8_t* w) {
       int t = 0;
       for (; t < 3; t++) {
         int a2 = (CtRomByte(rom, romLen, 0x0C2953L + p * 3 + t) - 1) & 0xFF;
-        if (!(CtRomByte(rom, romLen, 0x3FF9BBL + (a2 & 7)) & w[0x2837 + (a2 >> 3)])) { k += 274; break; }
+        if (!(CtRomByte(rom, romLen, 0x3FF9BBL + (a2 & 7)) & w[BR_TECH_LEARNED_BITS + (a2 >> 3)])) { k += 274; break; }
         k += 314 + (t < 2 ? 18 : 12);
       }
       if (t == 3) k += 60;                                 // FF:F9AC INC $A4,X
@@ -1286,7 +1287,7 @@ long ct_c28004_cycles(const uint8_t* rom, long romLen, const uint8_t* w) {
   }
   k += 102 + 322;                                          // FF:F9B8's RTL; C2/82E1's head (its 3-byte MVN)
   for (int i = 0; i < 7; i++) {
-    int v = w[0x262A + 0x50 * i];
+    int v = w[BR_CHAR_SHEET + 42 + 0x50 * i];
     if (v < 0xAE) k += 98; else if (v >= 0xB3) k += 122; else k += w[(0x03F6 + v) & 0xFFFF] ? 216 : 178;
     k += 90 + (i < 6 ? 18 : 12);
   }

@@ -13,6 +13,12 @@
 > and `src/field_menu*.c` (a byte the battle names too is read by its `BR_*` name; raw offsets 8,102 -> 7,182).
 > The overworld next: 86 `WR_*` names in `src/world_ram.h`, 661 indexes in `src/world*.c` and
 > `src/field_worldloop.c` (raw offsets 7,182 -> 6,524).
+> Then the harness's battle and overworld sweeps and `src/host_world.c` took the names their engines have (14 new
+> `WR_*` PPU shadows; 6,524 -> 6,406), and the field engine outside its VM (2026-12-18): 131 `FR_*` names in the new
+> `src/field_ram.h`, 1,244 indexes in 38 files (`src/field*.c`, `player.c`, `collision.c`, `boot.c`, `audio.c` and
+> others; raw offsets 6,406 -> 5,178). The per-object rows (`$0A00-$1C81,X`) keep their numbers there unless
+> `field_vm.h` names the byte: they are named with P2's slice of the field objects. `lz.c` (the data layer) keeps its
+> numbers.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a

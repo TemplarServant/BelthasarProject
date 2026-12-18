@@ -16,6 +16,7 @@
 #include "lz.h"
 #include "assets.h"
 #include "widext.h"
+#include "field_ram.h"
 
 #define SCENE_HDR 0x360000
 #define SCENE_TS  0x361C00
@@ -1718,7 +1719,7 @@ int CtFieldSceneMapFromWramRect(void* h, const uint8_t* s7e, int x0, int y0, int
     for (int y = y0 < 0 ? 0 : y0; y <= y1 && y < hh; y++)
       for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < w; x++) {
         int o = y * 256 + x;
-        uint16_t v = (uint16_t)(s7e[0x3000 + L * 0x40 + o] | ((L < 2 && (s7e[0x30C0 + o] >> L) & 1) ? 0x100 : 0));
+        uint16_t v = (uint16_t)(s7e[FR_MAP_BG1_CELLS + L * 0x40 + o] | ((L < 2 && (s7e[FR_TILE_PROP0 + o] >> L) & 1) ? 0x100 : 0));
         if (t[y * w + x] != v) { t[y * w + x] = v; changed = 1; }
       }
   }

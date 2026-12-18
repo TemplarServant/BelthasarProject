@@ -93,6 +93,7 @@
 #include "field_audioloop.h"
 #include "field_wide.h"
 #include "field_bcompose.h"
+#include "battle_ram.h"
 
 // main()'s frame loop, the block under `if (fm->battleCompose)`: moved out unchanged (D8).
 void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch) {
@@ -388,7 +389,7 @@ void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch) {
   }
   if ((prioKept || prioCovered) && getenv("CT_BATTLE_PRIOTRACE"))
     fprintf(stderr, "battleprio f%d $A5E3=%02X cells over priority tiles: %d in front (OBJ 3), %d covered\n",
-            fm->liveHost.frames, bmem[0xA5E3], prioKept, prioCovered);
+            fm->liveHost.frames, bmem[BR_OBJ_PRIORITY_BASE], prioKept, prioCovered);
   // (their own priorities on the pixels they draw: the effect layer's BG3 pass below reads them, CtBattleFxObjPrio.
   //  MEASURED on the rule's cartridge, playthrough leg 159 (the Core's fight, f53550): the target hand, OAM 0 attribute
   //  32 (priority 3), over an enemy of attribute 08 (priority 0) -- plain on the picture; with the enemy's 0 under it the

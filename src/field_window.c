@@ -14,6 +14,7 @@
 #include "field_host.h"
 #include "host_text.h"   // g_tallBoxOn
 #include "field_window.h"
+#include "field_ram.h"
 
 // ---- The iris window: window 1 on BG1/BG2, from the ROM's own table (disasm/notes/field_iris_window.md) ----
 // C0/21E1's entries 1/2 (ct_vm.c ctIrisFrame) rebuild the circle through C3/0077 into the buffer $0356/$0358 names, and
@@ -46,7 +47,7 @@ uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; int g_bgWinLayOn;
 //  .. $18CA`), as every line of mode 0's table does.)
 void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R) {
   const uint8_t* b7f = w128 + 0x10000;
-  const int setB = (w128[0x0153] & 0x01) != 0;
+  const int setB = (w128[FR_HDMA_BUILD_FLAGS] & 0x01) != 0;
   unsigned t = setB ? 0x13EB : 0x1133, line = 0, l = 0, r = 0, buf = 0;
   const unsigned boxW = setB ? 0x1536 : 0x1534;
   for (int guard = 0; guard < 64 && line < 256; guard++) {
@@ -77,8 +78,8 @@ void fillWinRowsHold(int16_t* L, int16_t* R, int hold) {
 void fieldBgWindowRows(const uint8_t* w128) {
   g_bgWinOn = 0;
   if (!w128) return;
-  uint8_t w12 = w128[0x0BD9], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522);   // (ct_vm.c: TMW as this picture's lines read it)
-  if (!(w128[0x0128] & 0x20) || !(w12 & 0x22) || !(tmw & 0x03)) return;
+  uint8_t w12 = w128[FR_W12SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522);   // (ct_vm.c: TMW as this picture's lines read it)
+  if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(w12 & 0x22) || !(tmw & 0x03)) return;
   if ((w12 & 0x33) != 0x22) {
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "bgwindow: W12SEL=%02X TMW=%02X -- not window 1 on BG1 and BG2, not drawn\n", w12, tmw); }
@@ -96,9 +97,9 @@ uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
 void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
   g_bg3WinOn = 0;
   if (!w128 || g_bgWinOn) return;
-  const uint8_t w34 = w128[0x0BDA], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522), tsw = (uint8_t)CtVmHdmaAhead(w128, 0x1523);
+  const uint8_t w34 = w128[FR_W34SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522), tsw = (uint8_t)CtVmHdmaAhead(w128, 0x1523);
   const uint8_t ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);
-  if (!(w128[0x0128] & 0x20) || !(w34 & 0x02) || !(tmw & 0x04)) return;   // channel 5 off, BG3 not in window 1, or TMW keeps it
+  if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(w34 & 0x02) || !(tmw & 0x04)) return;   // channel 5 off, BG3 not in window 1, or TMW keeps it
   if ((w34 & 0x08) || ((ts & 0x04) && !(tsw & 0x04))) {                   // (window 2 too, or BG3 kept on the sub screen)
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "bg3window: W34SEL=%02X TS=%02X TSW=%02X -- not window 1 alone on both screens, not drawn\n",
@@ -146,15 +147,15 @@ int g_colObjOnSub = 0;
 // disasm/notes/field_hdma_tables.md.
 uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix) {
   fix[0] = fix[1] = fix[2] = 0;
-  uint8_t cd = w128[0x0121];
+  uint8_t cd = w128[FR_COLDATA_SHADOW];
   for (int k = 0; k < 2; k++) {                                   // COLDATA E0, then $0121 (bits 5 / 6 / 7: R / G / B)
     uint8_t v = k ? cd : 0xE0;
     if (v & 0x20) fix[0] = v & 0x1F;
     if (v & 0x40) fix[1] = v & 0x1F;
     if (v & 0x80) fix[2] = v & 0x1F;
   }
-  if (!(w128[0x0128] & 0x40)) return w128[0x0BE0];                // HDMAEN's shadow: channel 6 off
-  int b = (w128[0x0153] & 0x0F) ? 2 : 0;
+  if (!(w128[FR_HDMAEN_SHADOW] & 0x40)) return w128[FR_CGADSUB_SHADOW];                // HDMAEN's shadow: channel 6 off
+  int b = (w128[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 2 : 0;
   uint8_t v = w128[0x1152D + b];
   if (v & 0x20) fix[0] = v & 0x1F;
   if (v & 0x40) fix[1] = v & 0x1F;
@@ -166,7 +167,7 @@ void fieldColWindowRows(const uint8_t* w128) {
   if (!w128) return;
   const uint8_t tm = (uint8_t)CtVmHdmaAhead(w128, 0x1520), ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);   // (channel 4's, live)
   g_colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);
-  uint8_t wobj = w128[0x0BDB], cgw = w128[0x0BDE];
+  uint8_t wobj = w128[FR_WOBJSEL_SHADOW], cgw = w128[FR_CGWSEL_SHADOW];
   g_colWinMath = fieldShippedMath(w128, g_colWinFix);             // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
   g_colWinHalf = (g_colWinMath & 0x40) && !(cgw & 0x02);
   g_colWinAddSub = (cgw & 0x02) && ts != 0;                       // CGWSEL bit 1 with a sub screen: the sub pixel is added
@@ -176,7 +177,7 @@ void fieldColWindowRows(const uint8_t* w128) {
   //  when CGWSEL does not add the sub screen)
   g_colFixMap = (g_colWinMath & 0x27) && (cgw & 0xF0) == 0 &&
                 ((g_colWinFix[0] | g_colWinFix[1] | g_colWinFix[2]) || g_colWinHalf);
-  if (!(w128[0x0128] & 0x20) || !(wobj & 0xF0)) return;            // HDMA channel 5 off, or no colour window
+  if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(wobj & 0xF0)) return;            // HDMA channel 5 off, or no colour window
   if ((wobj & 0xF0) != 0x20 || (cgw & 0xF0) != 0x10) {
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "colwindow: WOBJSEL=%02X CGWSEL=%02X TS=%02X -- not the drawn set (window 1, math "
@@ -291,31 +292,31 @@ void fieldColdata(uint8_t* fix, uint8_t v) {
 // NMI's (C0/EC3D-EC45: COLDATA `E0` then $0121); every record channel 6 writes sets it again.
 void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4) {
   g_tbMathOn = 0;
-  if (!w128 || !(w128[0x0128] & 0x40)) return;                     // HDMAEN's shadow: channel 6 off
+  if (!w128 || !(w128[FR_HDMAEN_SHADOW] & 0x40)) return;                     // HDMAEN's shadow: channel 6 off
   static HdmaHeld ch6[CAMH];
-  fieldHdmaWalk(w128 + 0x10000, (w128[0x0153] & 0x0F) ? 0x1442 : 0x118A, 2, ch6, CAMH);
+  fieldHdmaWalk(w128 + 0x10000, (w128[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x1442 : 0x118A, 2, ch6, CAMH);
   uint8_t fix[3] = { 0, 0, 0 };
-  fieldColdata(fix, 0xE0); fieldColdata(fix, w128[0x0121]);
+  fieldColdata(fix, 0xE0); fieldColdata(fix, w128[FR_COLDATA_SHADOW]);
   for (int line = 0; line < CAMH; line++) {
     fieldColdata(fix, ch6[line].b[1]);                             // (a held record re-applied changes nothing)
     g_tbMath[line] = ch6[line].b[0];
     memcpy(g_tbFix[line], fix, 3);
     g_tbTs[line] = ch4 ? ch4[line].b[1] : 0;
   }
-  g_tbCgwsel = w128[0x0BDE]; g_tbWobjsel = w128[0x0BDB];
-  g_tbWinOn = (w128[0x0128] & 0x20) != 0;                         // HDMAEN's shadow: channel 5, the window edges
+  g_tbCgwsel = w128[FR_CGWSEL_SHADOW]; g_tbWobjsel = w128[FR_WOBJSEL_SHADOW];
+  g_tbWinOn = (w128[FR_HDMAEN_SHADOW] & 0x20) != 0;                         // HDMAEN's shadow: channel 5, the window edges
   if (g_tbWinOn) fieldCh5Rows(w128, g_tbWinL, g_tbWinR);
   g_tbMathOn = 1;
 }
 void fieldHdmaTmRows(const uint8_t* w128) {
   g_tbBg3On = 0; g_tbMathOn = 0;
-  if (!w128 || !(w128[0x0128] & 0x10)) return;                     // HDMAEN's shadow: channel 4 off
+  if (!w128 || !(w128[FR_HDMAEN_SHADOW] & 0x10)) return;                     // HDMAEN's shadow: channel 4 off
   // ...and whether the line is the box's: the map's lines all point to one block, $7F:1520 (TM TS TMW TSW as FD/C1AD
   // ships them, the block the caption plane reads), the window's to its own -- `$1528` (TM 01, the band's edges) and
   // `$1524` (TM 05, the text's lines), both written by FD/C124 at the location's entry. (The window itself keeps the band
   // `mid +- $0127`: it agrees with the box's lines; what differs at a ramp's ends is the gradient, not the band.)
   static HdmaHeld ch4[CAMH];
-  fieldHdmaWalk(w128 + 0x10000, (w128[0x0153] & 0x0F) ? 0x1394 : 0x10DC, 4, ch4, CAMH);   // FD/C26D / FD/C297
+  fieldHdmaWalk(w128 + 0x10000, (w128[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x1394 : 0x10DC, 4, ch4, CAMH);   // FD/C26D / FD/C297
   for (int line = 0; line < CAMH; line++) {                         // (mode 4: TM TS TMW TSW)
     g_tbBg3Row[line] = (uint8_t)((ch4[line].b[0] & 0x04) != 0);
     g_tbBoxRow[line] = (uint8_t)(ch4[line].live && ch4[line].adr != 0x1520);

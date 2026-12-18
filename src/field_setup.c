@@ -90,6 +90,10 @@
 #include "field_menu.h"
 #include "tables/ct_charbase.h"
 #include "field_setup.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
+#include "world_ram.h"
 
 // main()'s state before the first frame (D8): the frame loop's buffers, the animation, menu, textbox, battle, world
 // and fade machines' starting values.
@@ -482,7 +486,7 @@ void fieldPowerOnAudio(FieldMain* fm) {
     fm->coldResetCyc = RESET_SRAM_SCAN;
     printf("power-on: C0/0053 JSL C7:0000 uploaded the driver from the SPC's boot ROM: %lld master cycles, %d frame(s)\n", um, uf);
     fm->coldResetHold = 1; fm->fadeBri = 0; fm->powerOnLoad = 1;
-    { int rl = cw[0x0100] | (cw[0x0101] << 8), rtx = cw[0x0102], rty = cw[0x0103], rb = cw[0x0104];
+    { int rl = cw[MR_FIELD_LOCATION] | (cw[MR_FIELD_LOCATION + 1] << 8), rtx = cw[MR_FIELD_LEAD_TILE_X], rty = cw[MR_FIELD_LEAD_TILE_Y], rb = cw[MR_FIELD_LEAD_FACING];
       fm->pendKind = 1; fm->pendDest = rl;
       fm->pendX = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0;
       fm->pendY = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0;
@@ -497,8 +501,8 @@ void fieldPowerOnAudio(FieldMain* fm) {
 void fieldWorldCaptureStart(FieldMain* fm) {
   if (fm->loadWramPath && g_owObjFromCapture && fm->haveWorld && fm->f.vm) {
     uint8_t* hw = CtWramSys(fieldWram());
-    int wl = (hw[0x0100] | (hw[0x0101] << 8)) & 0x1FF;
-    int wpx = hw[0x0283] | (hw[0x0284] << 8), wpy = hw[0x0285] | (hw[0x0286] << 8);
+    int wl = (hw[MR_FIELD_LOCATION] | (hw[MR_FIELD_LOCATION + 1] << 8)) & 0x1FF;
+    int wpx = hw[WR_PARTY_X] | (hw[WR_PARTY_X + 1] << 8), wpy = hw[WR_PARTY_Y] | (hw[WR_PARTY_Y + 1] << 8);
     static uint8_t keepCap[0x20000];
     memcpy(keepCap, hw, sizeof keepCap);
     fieldFree(&fm->f);
@@ -508,7 +512,7 @@ void fieldWorldCaptureStart(FieldMain* fm) {
       memcpy(hw, keepCap, sizeof keepCap);
       // ...and its colours: the capture's CGRAM is its shadow $0920 as the NMI last uploaded it (C2/01A6), which the
       // loader's writes past its own CGRAM DMA reach only that way (C2/2D91's OBJ palette 1 at $0A40).
-      for (int c = 0; c < 256; c++) fm->wd.cgw[c] = (uint16_t)(hw[0x0920 + c * 2] | (hw[0x0921 + c * 2] << 8));
+      for (int c = 0; c < 256; c++) fm->wd.cgw[c] = (uint16_t)(hw[0x0920 + c * 2] | (hw[WR_CGRAM_SHADOW + 1 + c * 2] << 8));
       worldPalRefresh(&fm->wd, 0, 256);
       // (...and the rest of the camera is the capture's as well: BG3's scroll `$24` / `$2A`, the drift's fractions and
       //  the dust wave's phase, which the placement began afresh -- leg 132, seeded on 2300 A.D.'s world: `$24` F4DC on
@@ -518,7 +522,7 @@ void fieldWorldCaptureStart(FieldMain* fm) {
       fm->wd.cam.bg1h = fm->wd.cam.bg2h = (uint16_t)(hw[0x20] | (hw[0x21] << 8));                  //   entry rounds to the
       fm->wd.cam.bg1v = fm->wd.cam.bg2v = (uint16_t)(hw[0x26] | (hw[0x27] << 8));                  //   8-px cell)
       CtWorldTilemapBuild(&fm->wd.stm, fm->wd.wram, &fm->wd.cam);
-      fm->wd.entryLatch = (uint16_t)(hw[0x1B32] | (hw[0x1B33] << 8));
+      fm->wd.entryLatch = (uint16_t)(hw[WR_ENTRANCE_REC_OFFSET] | (hw[WR_ENTRANCE_REC_OFFSET + 1] << 8));
       { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); if (rimg) CtWorldSetRom(rimg, rl); CtWorldSetIrisCircle(CtIrisCircleImage); }
       g_owNoMarker = 0; fm->inWorld = 1; fm->worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); fm->fade = 0; fm->fadeBri = 15; fm->pendKind = 0;
       fprintf(stderr, "[loadwram] a world capture: world %d entered at its own (%d,%d), camera (%d,%d)\n",
@@ -602,10 +606,10 @@ void fieldAudioOpen(FieldMain* fm) {
         if (!fm->ruleSeeded && !stateApu[0] && !fm->powerOn) { int song = fieldLocationSong(fm->scene);   // (a seeded SPC already plays the image's song; the power-on's is the reset's load's, below)
           uint8_t* mm = CtSceneMem7E(fm->f.vm);
           if (fm->ruleSpc) CtAudioSetEngineMode(fm->audio, 2);         // (the rule: a location load's JSLs run with the NMI off)
-          mm[0x1E01] = 0x00; mm[0x1E02] = 0xFF; mm[0x1E03] = 0xFF; mm[0x1E00] = 0x81;
+          mm[BR_SOUND_CMD + 1] = 0x00; mm[BR_SOUND_CMD + 2] = 0xFF; mm[BR_SOUND_CMD + 3] = 0xFF; mm[BR_SOUND_CMD] = 0x81;
           CtAudioService(fm->audio, mm);                            // C0/1B6E stop/prepare
-          if (song >= 0) { mm[0x29AE] = (uint8_t)song;
-                           mm[0x1E01] = (uint8_t)song; mm[0x1E00] = 0x10;
+          if (song >= 0) { mm[MR_FIELD_SONG_ID] = (uint8_t)song;
+                           mm[BR_SOUND_CMD + 1] = (uint8_t)song; mm[BR_SOUND_CMD] = 0x10;
                            CtAudioService(fm->audio, mm); }         // C0/1B86 load + play
           if (fm->ruleSpc) CtAudioSetEngineMode(fm->audio, 0); }
         if (stateApu[0] && !CtAudioLoadState(fm->audio, stateApu))
@@ -659,8 +663,8 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   // the loader arm (C2's $7F:040C dispatch; bit 7 = the cutscene loader). So stage the entry as an exit does and
   // commit it. Interactive entry = the cutscene bit clear (the oracle's forest exit: $0104 = 01).
   { uint8_t* r0 = CtWramSys(fieldWram());
-    if (r0) { r0[0x0112] = 0xF0; r0[0x0113] = 0x01;        // dest loc $01F0 = world 0
-              r0[0x0114] = 0; r0[0x0115] = 0; r0[0x0116] = 0;   // arrival cell + flags, no bit7
+    if (r0) { r0[FR_DEST_LOCATION] = 0xF0; r0[FR_DEST_LOCATION + 1] = 0x01;        // dest loc $01F0 = world 0
+              r0[FR_DEST_TILE_X] = 0; r0[FR_DEST_TILE_Y] = 0; r0[FR_DEST_FACING] = 0;   // arrival cell + flags, no bit7
               CtWramCommitLocation(fieldWram(), 0); } }
   int bx = 496, by = 336;
   for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
@@ -791,7 +795,7 @@ void fieldSeedFromLoadWram(FieldMain* fm) {
         CtSceneSeedFromWram(fm->f.vm, wram);
         // (Positions come from CtSceneSeedFromWram, which keeps the $1800/$1880 sub-pixel fraction; flooring
         //  them here would move the D9 staging walk, battle_ai_interp.md sec. 12.)
-        int lead = wram[0x197] / 2;                                   // $0197 = lead-PC X-offset = index*2
+        int lead = wram[FV_PARTY_LEAD] / 2;                                   // $0197 = lead-PC X-offset = index*2
         int lx = wram[0x1800 + lead * 2] | (wram[0x1801 + lead * 2] << 8);
         int ly = wram[0x1880 + lead * 2] | (wram[0x1881 + lead * 2] << 8);
         if (lx || ly) {                                               // only override the spawn if the WRAM carries a
@@ -800,10 +804,10 @@ void fieldSeedFromLoadWram(FieldMain* fm) {
           // ...and the plane the lead stands on. $0155 is the player's z (collision.c's `plane`, written back
           // by C0/9C5C, defaulted to 1 by the location load at C0/0C4C LDA #01 / STA $55). `pz` is the host's
           // mirror, and field.c pushes it into $0155 before every collision call, so it must take the seed's value.
-          fm->pz = wram[0x0155] & 3;
+          fm->pz = wram[FR_LEAD_PLANE] & 3;
           // ...and the lead's facing. The A handler probes with the lead's own byte (C0/1ACA LDX $97 /
           // LDA $1600,X / ASL A / JSR C0/1CFC); `pfac` is the host's mirror of it.
-          fm->pfac = wram[0x1600 + lead * 2] & 3;
+          fm->pfac = wram[FV_OBJ_FACING + lead * 2] & 3;
         }
         // the camera comes from the WRAM seed ($1D page memcpy'd by CtSceneSeedFromWram) -- live + mid-phase
         fprintf(stderr, "[loadwram] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->loadWramPath, lead, fm->px, fm->py);
@@ -987,7 +991,7 @@ void fieldStoryFlagsSetup(FieldMain* fm, uint8_t* gmem) {
   // 3F 28`) reaches its ride only through that bootstrap.
   if (fm->loadWramPath) {
     uint8_t* lw = fieldReadLakeWram(fm->loadWramPath);
-    if (lw) { g_owObjFromCapture = (lw[0x0100] | (lw[0x0101] << 8)) >= 0x1F0; free(lw); }
+    if (lw) { g_owObjFromCapture = (lw[MR_FIELD_LOCATION] | (lw[MR_FIELD_LOCATION + 1] << 8)) >= 0x1F0; free(lw); }
   }
   // --loadstate: the snapshot names its own scene ($0100 of the image it carries) and story page, so `--scene` is
   // optional. The restore below is same-scene only; a `--scene` that disagrees is reported, and the snapshot wins.

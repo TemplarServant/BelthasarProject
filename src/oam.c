@@ -11,6 +11,8 @@
 //            to the group's main pointer (+0x10) and the high byte to its high pointer (+1).
 #include "oam.h"
 #include "romview.h"
+#include "field_ram.h"
+#include "battle_ram.h"
 // A byte of the ROM the sprite engine reads (the sprite tables, frames, palettes, tiles): the container's named
 // table when one covers it (CT_ASSET_TABLE, romview.h), else the ROM's.
 #define MR(o) CtRomByte(rom, 0x400000L, (long)(o))
@@ -71,8 +73,8 @@ void CtBuildFieldOAM(const uint8_t* r, uint8_t* oamMain, uint8_t* oamHigh,
 }
 
 void CtActorScreenCoords(const uint8_t* r, int idx, int* outScreenX, int* outScreenY) {
-  int camX = (r[0x1D0A] << 3) + (r[0x1D87] & 7);          // X: tile scroll * 8 + fine scroll
-  int camY = (r[0x1D0E] << 3) + (r[0x1D89] & 7);          // Y
+  int camX = (r[FR_CAM_LEFT] << 3) + (r[BR_FIELD_SCROLL_COUNTERS] & 7);          // X: tile scroll * 8 + fine scroll
+  int camY = (r[FR_CAM_TOP] << 3) + (r[BR_FIELD_SCROLL_COUNTERS + 2] & 7);          // Y
   int wX = r[0x1800 + idx] | (r[0x1801 + idx] << 8);       // actor world X (sub-pixel)
   int wY = r[0x1880 + idx] | (r[0x1881 + idx] << 8);
   *outScreenX = ((wX >> 4) - camX) & 0x1FF;               // >> 4 = sub-pixel -> pixel, minus camera

@@ -14,6 +14,8 @@
 #include "field_host.h"
 #include "host_text.h"   // tbWinPx / tbWinH / tbWinGen, g_winIdx
 #include "field_winrom.h"
+#include "field_ram.h"
+#include "battle_ram.h"
 
 // The field window in the saved colour v = $2991 & 7: C0/6E5C's 20 tiles FF/(9E10 + v * 0x280), C0/29F7's ten map
 // rows through $7E:F000 (C0/6EB0 -> $1D00). fieldWin29F7 = C0/29F7's 320 words, write for write. textbox.md.
@@ -52,7 +54,7 @@ void fieldWinMapUpload(uint8_t* s, int text) {
   uint16_t map[320]; int n = text ? 256 : 320, vw = text ? 0x1C00 : 0x1D00;
   if (text) fieldWin2B78(map); else fieldWin29F7(map);
   for (int k = 0; k < n; k++) {
-    s[0xF000 + 2 * k] = (uint8_t)map[k]; s[0xF001 + 2 * k] = (uint8_t)(map[k] >> 8);
+    s[FR_VRAM_STAGING + 2 * k] = (uint8_t)map[k]; s[FR_VRAM_STAGING + 1 + 2 * k] = (uint8_t)(map[k] >> 8);
     g_fieldVram[vw + k] = map[k];
   }
   fieldLowKnown(vw, n, 1);
@@ -62,7 +64,7 @@ int g_winRomColour = -1;
 void fieldWindowFromRom(const uint8_t* s) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!s || !CtRomPtr(rom, rl, 0x3F9E10L, 8 * 0x280) || !CtRomPtr(rom, rl, 0x3FB210L, 0x80)) return;   // no ROM: the lift stays
-  int v = s[0x2991] & 7;
+  int v = s[BR_CONFIG_CURSOR_MEMORY] & 7;
   if (v == g_winRomColour) return;
   uint16_t map[320]; fieldWin29F7(map);                           // C0/29F7
   const uint8_t* tl = CtRomPtr(rom, rl, 0x3F9E10L + (long)v * 0x280, 0x280);   // C0/6E5C's source

@@ -11,6 +11,9 @@
 #include "menu.h"
 #include "field_host.h"
 #include "field_sfx.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
+#include "field_vm.h"
 
 // The new-game ATB battle-mode (Active/Wait) selector, before the naming step (the ROM's mode-3 screen 0x0D;
 // battle_atbmode.md S1.1), drawn by the menu engine from the ROM (CtMenuRenderAtbSel). C2/EB03, the menu's
@@ -23,11 +26,11 @@ int g_menuSfxPosts = 0, g_menuSfxMoves = 0;
 int fieldMenuSfx(uint8_t* m, uint8_t id) {
   g_menuSfxMoves++;
   if (!m) return 0;
-  m[0x1E00] = 0x18;                                   // EB03/EB05
-  m[0x1E01] = id;                                     // EB08
-  if (m[0x0D76]) return 0;                            // EB0B/EB0E -- throttled: staged, not posted
-  m[0x0D76] = 3;                                      // EB10/EB12
-  m[0x1E02] = 0x80;                                   // EB15/EB17
+  m[BR_SOUND_CMD] = 0x18;                                   // EB03/EB05
+  m[BR_SOUND_CMD + 1] = id;                                     // EB08
+  if (m[MR_SFX_THROTTLE]) return 0;                            // EB0B/EB0E -- throttled: staged, not posted
+  m[MR_SFX_THROTTLE] = 3;                                      // EB10/EB12
+  m[BR_SOUND_CMD + 2] = 0x80;                                   // EB15/EB17
   fieldSoundFlush(m);                                 // EB1A
   g_menuSfxPosts++;
   if (getenv("CT_MENUSFX"))                           // probe: what the stager actually posted
@@ -43,14 +46,14 @@ int fieldMenuSfx(uint8_t* m, uint8_t id) {
 int g_fieldSfxPosts = 0;
 void fieldSfxPost(uint8_t* m, uint32_t idAddr, const char* what) {
   if (!m) return;
-  m[0x1E01] = m[idAddr];                              // 1B90/1BA7 -> 1B92
-  m[0x1E02] = m[0x0A00 + m[0x0197]];                  // 1B95 LDY $97 / 1B97 LDA $0A00,Y / 1B9A
-  m[0x1E00] = 0x19;                                   // 1B9D / 1B9F
+  m[BR_SOUND_CMD + 1] = m[idAddr];                              // 1B90/1BA7 -> 1B92
+  m[BR_SOUND_CMD + 2] = m[0x0A00 + m[FV_PARTY_LEAD]];                  // 1B95 LDY $97 / 1B97 LDA $0A00,Y / 1B9A
+  m[BR_SOUND_CMD] = 0x19;                                   // 1B9D / 1B9F
   fieldSoundFlush(m);                                 // 1BA2
   g_fieldSfxPosts++;
   if (getenv("CT_FIELDSFX"))
     printf("fieldsfx: %s -> cmd=19 id=%02X pan=%02X posted (C0/1B90, unthrottled)\n",
-           what, m[0x1E01], m[0x1E02]);
+           what, m[BR_SOUND_CMD + 1], m[BR_SOUND_CMD + 2]);
 }
 
 // The menu d-pad repeats; all 37 `JSR C2/E984` sites share the machine. C2/84EC-C2/8544 builds $00F0/$00F1 = the edge,
@@ -66,7 +69,7 @@ int menuRepeatEdge(CtMenuRepeat* r, int held) {
 }
 
 void fieldMenuSfxTick(uint8_t* m) {            // C2/845E-8463, once per menu frame
-  if (m && m[0x0D76]) m[0x0D76]--;
+  if (m && m[MR_SFX_THROTTLE]) m[MR_SFX_THROTTLE]--;
 }
 
 // ---- The name-entry screen's sound (disasm/notes/naming_screen_sfx.md) ----
@@ -122,32 +125,32 @@ void menuEqSlideDp(uint8_t* m, int init, int climb) {
 // C2/A463 (C2/A45D's and C2/A41A's shared tail): the candidate list's window -- $0FC8 := 0, first cell 4, C2/EA81 with
 // $4204 = 0x1500, 8 rows a page over $0FC6 -- and the scrollbar in quarter rows: $0D94 = range x 4 (C2/8BA6), $0D95 = 0.
 void menuEqScrollbarSeed(uint8_t* m, int count) {
-  m[0x0FC8] = 0;                                       // 2A478 STZ $0FC8
-  m[0x0DDB] = 4;                                       // 2A488 LDA #04 / STA $0DDB
+  m[MR_EQUIP_LIST_SCROLL] = 0;                                       // 2A478 STZ $0FC8
+  m[MR_LIST_FIRST_CELL] = 4;                                       // 2A488 LDA #04 / STA $0DDB
   CtMenuListWindow(m, 8, count, 0x1500);               // 2A469 $4204 = 1500; 2A48D-2A494
-  m[0x0D94] = (uint8_t)(m[0x0D94] * 4);                // 2A497 LDA $0D94 / JSR C2/8BA6 / STA $0D94
-  m[0x0D95] = 0;                                       // 2A4A0 STZ $0D95
+  m[MR_SCROLLBAR_MAX] = (uint8_t)(m[MR_SCROLLBAR_MAX] * 4);                // 2A497 LDA $0D94 / JSR C2/8BA6 / STA $0D94
+  m[MR_SCROLLBAR_POS] = 0;                                       // 2A4A0 STZ $0D95
 }
 // C2/A170 -- the member select's scrollbar, only when its list scrolls ($0FC4 != 0): $0D94 = 12 x $0FC4, $0D98 = 7400
 // over it, X/Y 68/12, $0D95 = 12 x $0413, and the task spawned (C2/8B93).
 void menuMemberScrollbar(uint8_t* m, int* sbTask) {
-  int fc4 = m[0x0FC4];
+  int fc4 = m[MR_EQUIP_MEMBER_SCROLL_MAX];
   if (!fc4) return;                                    // 2A17C LDA $0FC4 / BEQ
-  m[0x0D94] = (uint8_t)(12 * fc4);                     // 2A177 $4202 = 0C, $4203 = $0FC4 -> $4216
-  unsigned q = m[0x0D94] ? 0x7400u / m[0x0D94] : 0xFFFFu;   // 2A184 $4204 = 7400, $4206 = $0D94
-  m[0x0D98] = (uint8_t)q; m[0x0D99] = (uint8_t)(q >> 8);
-  *sbTask = 1; m[0x0D9A] = 0;                          // 2A193 JSR C2/8B93
-  m[0x0D92] = 0x68; m[0x0D93] = 0x12;                  // 2A1A2 LDX #1268 / STX $0D92
-  m[0x0D95] = (uint8_t)(12 * m[0x0413]);               // 2A19C $4203 = $0413 -> $4216
+  m[MR_SCROLLBAR_MAX] = (uint8_t)(12 * fc4);                     // 2A177 $4202 = 0C, $4203 = $0FC4 -> $4216
+  unsigned q = m[MR_SCROLLBAR_MAX] ? 0x7400u / m[MR_SCROLLBAR_MAX] : 0xFFFFu;   // 2A184 $4204 = 7400, $4206 = $0D94
+  m[MR_SCROLLBAR_STEP] = (uint8_t)q; m[MR_SCROLLBAR_STEP + 1] = (uint8_t)(q >> 8);
+  *sbTask = 1; m[MR_SCROLLBAR_HIDE] = 0;                          // 2A193 JSR C2/8B93
+  m[MR_SCROLLBAR_X] = 0x68; m[MR_SCROLLBAR_Y_BASE] = 0x12;                  // 2A1A2 LDX #1268 / STX $0D92
+  m[MR_SCROLLBAR_POS] = (uint8_t)(12 * m[MR_EQUIP_MEMBER_SCROLL]);               // 2A19C $4203 = $0413 -> $4216
 }
 // C2/BA4F's tail -- the Tech member column's scrollbar: C2/EA81 over $85 (3 a page, first cell 0B, $4204 = 09AA),
 // $0D95 = 12 x $041A, X/Y 78/12, $0D94 = 12 x the range.
 void menuTechColumnSeeds(uint8_t* m) {
-  m[0x0DDB] = 0x0B;                                    // 2BAC4 LDA #0B / STA $0DDB
-  CtMenuListWindow(m, 3, m[0x0085], 0x09AA);           // 2BAB7 $4204 = 09AA, 2BAC0 $00 = 3, 2BAC9 LDY $85
-  m[0x0D95] = (uint8_t)(12 * m[0x041A]);               // 2BACE $4202 = 0C, $4203 = $041A
-  m[0x0D92] = 0x78; m[0x0D93] = 0x12;                  // 2BADB LDX #1278 / STX $0D92
-  m[0x0D94] = (uint8_t)(12 * m[0x0D94]);               // 2BAE9 $4203 = $0D94
+  m[MR_LIST_FIRST_CELL] = 0x0B;                                    // 2BAC4 LDA #0B / STA $0DDB
+  CtMenuListWindow(m, 3, m[MR_MEMBER_LIST_COUNT], 0x09AA);           // 2BAB7 $4204 = 09AA, 2BAC0 $00 = 3, 2BAC9 LDY $85
+  m[MR_SCROLLBAR_POS] = (uint8_t)(12 * m[MR_TECH_MEMBER_SCROLL]);               // 2BACE $4202 = 0C, $4203 = $041A
+  m[MR_SCROLLBAR_X] = 0x78; m[MR_SCROLLBAR_Y_BASE] = 0x12;                  // 2BADB LDX #1278 / STX $0D92
+  m[MR_SCROLLBAR_MAX] = (uint8_t)(12 * m[MR_SCROLLBAR_MAX]);               // 2BAE9 $4203 = $0D94
 }
 // An action the ROM reaches and does not sound. Counted, so a silence is graded as a silence and not as an arm that
 // stopped running.
@@ -177,8 +180,8 @@ int menuEqCandidates(uint8_t* m, int gearSlot, int charId, uint8_t* cand, uint8_
   return n;
 }
 void menuStrF2F3(uint8_t* m, int id, int kind, int x, int per) {
-  if (!(m[0x0D78] & 0x80) && id == m[0x0D77]) return;       // 2F2F8 / 2BE44 BIT $0D78 / BMI; CMP $0D77 / BEQ
-  m[0x0D77] = (uint8_t)id; m[0x0D78] = 0;                    // STA $0D77 / STZ $0D78
+  if (!(m[0x0D78] & 0x80) && id == m[MR_DESC_DRAWN_ID]) return;       // 2F2F8 / 2BE44 BIT $0D78 / BMI; CMP $0D77 / BEQ
+  m[MR_DESC_DRAWN_ID] = (uint8_t)id; m[0x0D78] = 0;                    // STA $0D77 / STZ $0D78
   g_strN = 0; g_strRun = 1; g_strWait = 0; g_strKind = kind; g_strX = x; g_strPer = per;   // $0DC5, $0DC9; JSR C2/FA49
 }
 
@@ -187,8 +190,8 @@ void menuStrF2F3(uint8_t* m, int id, int kind, int x, int per) {
 void fieldMenuSfxCmd19(uint8_t* m, uint8_t id, const char* what) {
   g_mnSfxEvents++; g_mnSfxSeen = 1;
   if (!m) return;
-  m[0x0D76] = 0;                                      // EAF9 STZ $0D76
-  m[0x1E00] = 0x19; m[0x1E01] = id; m[0x1E02] = 0x80;
+  m[MR_SFX_THROTTLE] = 0;                                      // EAF9 STZ $0D76
+  m[BR_SOUND_CMD] = 0x19; m[BR_SOUND_CMD + 1] = id; m[BR_SOUND_CMD + 2] = 0x80;
   fieldSoundFlush(m);
   g_mnSfxPosts++;
   if (getenv("CT_MENUSFX"))
@@ -200,9 +203,9 @@ void fieldMenuSfxCmd19(uint8_t* m, uint8_t id, const char* what) {
 // STA $1E01 / JSL $C7:0004` -- the driver's stereo/mono from the (just loaded or wiped) config.
 void fieldLoaderStereo(uint8_t* m) {
   if (!m) return;
-  m[0x1E00] = 0xF3; m[0x1E01] = (uint8_t)(m[0x2990] & 0x08);
+  m[BR_SOUND_CMD] = 0xF3; m[BR_SOUND_CMD + 1] = (uint8_t)(m[BR_CONFIG_ATB] & 0x08);
   fieldSoundFlush(m);
-  if (getenv("CT_MENUSFX")) printf("menusfx-loader: stereo -> cmd=F3 param=%02X (C2/E694)\n", m[0x2990] & 0x08);
+  if (getenv("CT_MENUSFX")) printf("menusfx-loader: stereo -> cmd=F3 param=%02X (C2/E694)\n", m[BR_CONFIG_ATB] & 0x08);
 }
 // The rule (NMI-on work never costs frames; CLAUDE.md, the zelda3 model): a screen build the menu shell runs with the
 // NMI on (C2/8085 has turned it back on) ends inside its frame, however long; only the ROM's own waits (a task's yield,

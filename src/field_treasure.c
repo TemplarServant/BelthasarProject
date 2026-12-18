@@ -8,6 +8,8 @@
 #include "battle.h"      // CtBattleRom
 #include "move.h"        // ctVmC1Gate
 #include "menu.h"        // CtMenuItemName
+#include "field_ram.h"
+#include "battle_ram.h"
 
 // A byte of the ROM's tables (as field.c's FR).
 #define FR(o) CtRomByte(rom, rl, (long)(o))
@@ -67,17 +69,17 @@ int fieldChestPrebumpWram(uint8_t* s, const uint8_t* glb, int loc, int cw, int c
   (void)cw; (void)ch;
   CtTreasure rec[CT_TREAS_MAX];
   int n = fieldTreasureList(loc, rec, CT_TREAS_MAX), bumped = 0;
-  int mask = s[0x1D1E] | (s[0x1D1F] << 8);                                           // A777 AND $1E (16-bit)
+  int mask = s[FR_MAP_MASK_X] | (s[FR_MAP_MASK_Y] << 8);                                           // A777 AND $1E (16-bit)
   for (int row = 0; row < 0x40; row++) memset(s + 0x70C0 + row * 0x100, 0x80, 0x40);  // A712-A73A
-  for (int i = 0; i < n; i++) s[0x70C0 + (rec[i].tile & mask)] = (uint8_t)i;          // A771-A77E STA $7E70C0,X
+  for (int i = 0; i < n; i++) s[FR_TREASURE_PLANE + (rec[i].tile & mask)] = (uint8_t)i;          // A771-A77E STA $7E70C0,X
   for (int i = 0; i < n; i++) {
     int x = rec[i].tile & mask;
-    if (!fieldTreasureOpened(glb, rec[i].idx) || !(s[0x30C0 + x] & 0x01)) continue;   // A782 / A787-A78D
-    uint8_t v = s[0x3000 + x];
-    if (v == 0xFE) s[0x3000 + x] = 0xFF, bumped++;                                     // A793 / A7A3-A7A5
-    else if (v == 0xE0) s[0x3000 + x] = 0xE1, bumped++;                                // A797-A79D
+    if (!fieldTreasureOpened(glb, rec[i].idx) || !(s[FR_TILE_PROP0 + x] & 0x01)) continue;   // A782 / A787-A78D
+    uint8_t v = s[FR_MAP_BG1_CELLS + x];
+    if (v == 0xFE) s[FR_MAP_BG1_CELLS + x] = 0xFF, bumped++;                                     // A793 / A7A3-A7A5
+    else if (v == 0xE0) s[FR_MAP_BG1_CELLS + x] = 0xE1, bumped++;                                // A797-A79D
     if (getenv("CT_CHESTDBG"))
-      printf("chestload: loc %d record %d tile %04X opened wram %02X -> %02X\n", loc, i, x, v, s[0x3000 + x]);
+      printf("chestload: loc %d record %d tile %04X opened wram %02X -> %02X\n", loc, i, x, v, s[FR_MAP_BG1_CELLS + x]);
   }
   return bumped;
 }
@@ -91,10 +93,10 @@ void fieldAddItem(uint8_t* s7, int itemId) {
 // C1/D0A2 (the AddGold leaf, A=4): $2C53 is a 24-bit total, writer C1:D0B6, clamped at $98FFFF.
 void fieldAddGold(uint8_t* s7, int amount) {
   if (!s7 || amount <= 0) return;
-  uint32_t g = (uint32_t)s7[0x2C53] | ((uint32_t)s7[0x2C54] << 8) | ((uint32_t)s7[0x2C55] << 16);
+  uint32_t g = (uint32_t)s7[BR_GOLD] | ((uint32_t)s7[BR_GOLD + 1] << 8) | ((uint32_t)s7[BR_GOLD + 2] << 16);
   g += (uint32_t)amount;
   if ((g >> 16) > 0x98) g = 0x98FFFFu;
-  s7[0x2C53] = (uint8_t)g; s7[0x2C54] = (uint8_t)(g >> 8); s7[0x2C55] = (uint8_t)(g >> 16);
+  s7[BR_GOLD] = (uint8_t)g; s7[BR_GOLD + 1] = (uint8_t)(g >> 8); s7[BR_GOLD + 2] = (uint8_t)(g >> 16);
 }
 // ---- Treasure message ----
 // $DE:FF00 is a 5-entry u16 pointer table into bank $DE; C0/20F2 hands C2/0003 the result code $012A as the index.

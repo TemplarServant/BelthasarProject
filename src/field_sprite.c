@@ -17,6 +17,7 @@
 #include "field_collide.h"
 #include "field_window.h"
 #include "field_sprite.h"
+#include "field_ram.h"
 
 // ---- Sprite animation: the packed CT_ASSET_SPRITEANIM blob is the full anim set ([nAnims u8] then per anim [n u8] +
 // n x {U,D,L,R asm frame, delay}). animFrames() finds anim `ai` (falling back to 0 like the engine's get_anim); AnimPlay
@@ -302,7 +303,7 @@ int g_bootSheetDone;
 void fieldBootObjSheet(const uint8_t* s) {
   if (!s || g_bootSheetDone) return;
   for (int k = 0; k < 0x600; k++) {
-    uint16_t w = (uint16_t)(s[0x2D00 + 2 * k] | (s[0x2D01 + 2 * k] << 8));
+    uint16_t w = (uint16_t)(s[FR_BATTLE_OBJ_SHEET_MIRROR + 2 * k] | (s[FR_BATTLE_OBJ_SHEET_MIRROR + 1 + 2 * k] << 8));
     g_bootVram[0x1800 + k] = w; g_fieldVram[0x1800 + k] = w;
   }
   fieldLowKnown(0x1800, 0x600, 1);
@@ -341,11 +342,11 @@ int fieldOamDraw(CtScene* vm, uint8_t* fb, uint8_t* front, int viewX, int viewY,
   // the new entries name are the image plus the queue, a copy, the image itself untouched.
   static uint16_t vr[0x8000];
   memcpy(vr, g_oamOvVram ? g_oamOvVram : g_fieldVram, sizeof vr);
-  for (int q = 0; !g_oamOvVram && q < 0x80 && m7[0x09A0 + q]; q += 2)
+  for (int q = 0; !g_oamOvVram && q < 0x80 && m7[FR_OBJ_UPLOAD_USED + q]; q += 2)
     for (int ab = 0; ab < 2; ab++) {
-      int dst = m7[0x0950 + ab * 0x20 + q] | (m7[0x0951 + ab * 0x20 + q] << 8);
-      int src = m7[0x0940 + ab * 0x20 + q] | (m7[0x0941 + ab * 0x20 + q] << 8);
-      int len = m7[0x0980 + ab * 0x10 + q] | (m7[0x0981 + ab * 0x10 + q] << 8);
+      int dst = m7[FR_OBJ_UPLOAD_DST_A + ab * 0x20 + q] | (m7[FR_OBJ_UPLOAD_DST_A + 1 + ab * 0x20 + q] << 8);
+      int src = m7[FR_OBJ_UPLOAD_SRC_A + ab * 0x20 + q] | (m7[FR_OBJ_UPLOAD_SRC_A + 1 + ab * 0x20 + q] << 8);
+      int len = m7[FR_OBJ_UPLOAD_LEN_A + ab * 0x10 + q] | (m7[FR_OBJ_UPLOAD_LEN_A + 1 + ab * 0x10 + q] << 8);
       if (!len) len = 0x10000;
       for (int k = 0; k + 1 < len; k += 2)                 // the source bank is $7F (C0/B1C9)
         vr[(dst + k / 2) & 0x7FFF] = (uint16_t)(m7[0x10000 + ((src + k) & 0xFFFF)] | (m7[0x10000 + ((src + k + 1) & 0xFFFF)] << 8));
@@ -418,22 +419,22 @@ void fieldDumpObjRow(CtScene* vm, int o, int frame) {
   fprintf(stderr, "[objrow %d] 0F80=%02X%02X 1100=%02X%02X 1180=%02X%02X 1200=%02X%02X 1280=%02X%02X 1300=%02X "
           "1380=%02X%02X 1400=%02X%02X 1480=%02X%02X 1500=%02X%02X 1580=%02X%02X 0D00=%02X 0C00=%02X%02X "
           "1C80=%02X 1A81=%02X 1B01=%02X 1000=%02X%02X 1080=%02X%02X 1C00=%02X\n",
-          o, s[0x0F80 + X], s[0x0F81 + X], s[0x1100 + X], s[0x1101 + X], s[0x1181 + X], s[0x1180 + X],
+          o, s[0x0F80 + X], s[0x0F81 + X], s[FV_OBJ_STATE + X], s[0x1101 + X], s[FV_OBJ_IP + 1 + X], s[FV_OBJ_IP + X],
           s[0x1200 + X], s[0x1201 + X],
           s[0x1280 + X], s[0x1281 + X], s[0x1300 + X], s[0x1380 + X], s[0x1381 + X],
           s[0x1400 + X], s[0x1401 + X], s[0x1480 + X], s[0x1481 + X], s[0x1500 + X], s[0x1501 + X],
-          s[0x1580 + X], s[0x1581 + X], s[0x0D00 + X], s[0x0C00 + X], s[0x0C01 + X],
+          s[0x1580 + X], s[0x1581 + X], s[0x0D00 + X], s[FV_OBJ_PRIO + X], s[FV_OBJ_PRIO + 1 + X],
           s[0x1C80 + X], s[0x1A81 + X], s[0x1B01 + X],
           // ...and the three the location load's per-object fill owns (C0/571A-58AA, CtObjSceneDefaults):
           // $1000 = the scheduler period, whose bit 7 is the op-0x0B pause the activate guard C0/5AD1
           // refuses on; $1080 = the anim FIFO's free/link pair; $1C00 = the cold priority.
-          s[0x1000 + X], s[0x1001 + X], s[0x1080 + X], s[0x1081 + X], s[0x1C00 + X]);
+          s[0x1000 + X], s[0x1001 + X], s[0x1080 + X], s[0x1081 + X], s[FV_OBJ_LEVEL + X]);
   fprintf(stderr, "[alloc] $71=%02X%02X 0920=", s[FV_SPRITE_HEAP_CURSOR], s[FV_SPRITE_HEAP_CURSOR + 1]);
   for (int k = 0; k < 16; k++) fprintf(stderr, "%02X", s[0x920 + k]);
   fprintf(stderr, " 0930=");
-  for (int k = 0; k < 16; k++) fprintf(stderr, "%02X", s[0x930 + k]);
+  for (int k = 0; k < 16; k++) fprintf(stderr, "%02X", s[FR_GFX_SLOT_OWNER + k]);
   fprintf(stderr, " 0B80=");
-  for (int k = 0; k < 8; k++) fprintf(stderr, "%02X", s[0xB80 + k]);
+  for (int k = 0; k < 8; k++) fprintf(stderr, "%02X", s[FR_OBJPAL_SLOT_OWNER + k]);
   fprintf(stderr, "\n");
 }
 

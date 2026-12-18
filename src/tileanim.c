@@ -1,6 +1,7 @@
 // tileanim.c -- FD/DE98 + FD/E022, the field's animated BG tiles. See tileanim.h and disasm/notes/field_bg_anim.md.
 #include "tileanim.h"
 #include "romview.h"
+#include "field_ram.h"
 
 static int rd16(const uint8_t* p) { return p[0] | (p[1] << 8); }
 static uint8_t romb(const uint8_t* rom, long romLen, long o) { return CtRomByte(rom, romLen, o); }   // (romview.h)
@@ -46,8 +47,8 @@ void CtTileAnimLoad(uint8_t* w, const uint8_t* rom, long romLen, int loc) {
 // DMAP7 = 01 (two registers, $2118/$2119 by BBAD $18, VMAIN $80), $80 bytes.
 void CtTileAnimRun(uint8_t* w, CtTileAnimDma dma, void* ctx) {
   if (!w) return;
-  w[0x051D]++;                                                                     // E03D
-  int k0 = (w[0x051D] & 1) ? 6 : 0;                                                // E043-E048
+  w[FR_TILEANIM_TICK]++;                                                                     // E03D
+  int k0 = (w[FR_TILEANIM_TICK] & 1) ? 6 : 0;                                                // E043-E048
   for (int k = k0; k < k0 + 6; k++) {
     uint8_t* r = w + 0x05B0 + k * 5;
     int dest = rd16(r + 2);

@@ -6,6 +6,7 @@
 // / TCD`), so `$50`.. are $0350.. and `$F0`.. are $03F0..; C3/02DD's absolutes go through the caller's data bank.
 #include "wipe.h"
 #include "romview.h"
+#include "world_ram.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -133,8 +134,8 @@ int CtOwWindowObject(const uint8_t* rom, long romLen, uint8_t* w, uint32_t targe
   WipeBus b = { w, rom, romLen };
   uint16_t x = 0x009C;                                                 // E27E: C2/181C's X, op 4E << 1
   if (target == 0xC6E241) {                                            // M = 8, X = 16, D = 0, DB = 0
-    w[0x8A42] = 0xF0; w[0x8A45] = 0xF0; w[0x8A48] = 0x00;              // LDA #F0 / STA x2 / TDC / STA $7E8A48
-    w[0x004A] |= 0x04;                                                 // LDA #04 / TSB $4A
+    w[WR_HDMA_TABLE2] = 0xF0; w[WR_HDMA_TABLE2 + 3] = 0xF0; w[WR_HDMA_TABLE2 + 6] = 0x00;              // LDA #F0 / STA x2 / TDC / STA $7E8A48
+    w[WR_HDMAEN_SHADOW] |= 0x04;                                                 // LDA #04 / TSB $4A
     x = (uint16_t)(w[0x004E] | (w[0x004F] << 8));                      // LDX $4E
     w[0x0350] = rd(&b, (uint16_t)(0x0022 + x));                        // LDA $0022,X / STA $0350
     w[0x0351] = 0x00;                                                  // STZ $0351
@@ -147,8 +148,8 @@ int CtOwWindowObject(const uint8_t* rom, long romLen, uint8_t* w, uint32_t targe
   x = (uint16_t)(w[0x004E] | (w[0x004F] << 8));                        // E282 LDX $4E
   uint16_t t = (uint16_t)(rd(&b, (uint16_t)(0x0024 + x)) | (rd(&b, (uint16_t)(0x0025 + x)) << 8));   // LDA $0024,X
   if (!(w[0x0351] & 1)) t = (uint16_t)(t + 0x00E0);                    // LDA $0351 / LSR / BCC -> ADC #00E0
-  w[0x8A25] = (uint8_t)t; w[0x8A26] = (uint8_t)(t >> 8);               // STA $7E8A25
+  w[WR_HDMA_TABLE2_PTRS] = (uint8_t)t; w[WR_HDMA_TABLE2_PTRS + 1] = (uint8_t)(t >> 8);               // STA $7E8A25
   t = (uint16_t)(t + 0x0070);                                          // CLC / ADC #0070
-  w[0x8A27] = (uint8_t)t; w[0x8A28] = (uint8_t)(t >> 8);               // STA $7E8A27
+  w[WR_HDMA_TABLE2_PTRS + 2] = (uint8_t)t; w[WR_HDMA_TABLE2_PTRS + 3] = (uint8_t)(t >> 8);               // STA $7E8A27
   return 0;
 }

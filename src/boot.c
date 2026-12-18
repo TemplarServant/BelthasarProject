@@ -14,6 +14,7 @@
 // and ct_vm.c memBoot.
 #include "ct_cpu_infra.h"
 #include "boot.h"
+#include "field_ram.h"
 
 void CtBootRunFrame(Snes* oracle) {
   // The harness's stub: adopt the oracle's WRAM as the port's state (the game boots natively, see above).
@@ -79,8 +80,8 @@ static void ctDmaClear(uint8_t* ram, uint8_t bank, uint16_t adr, uint32_t count)
 
 void CtBootInitMain(uint8_t* ram) {
   // $C0:0B64 / $0B75: relocate the NMI/IRQ handlers as JML trampolines in low RAM
-  ram[0x0500] = 0x5C; ram[0x0501] = 0x63; ram[0x0502] = 0xEA; ram[0x0503] = 0xC0; // NMI: JML $C0EA63
-  ram[0x0504] = 0x5C; ram[0x0505] = 0xCC; ram[0x0506] = 0xEC; ram[0x0507] = 0xC0; // IRQ: JML $C0ECCC
+  ram[FR_NMI_TRAMPOLINE] = 0x5C; ram[FR_NMI_TRAMPOLINE + 1] = 0x63; ram[FR_NMI_TRAMPOLINE + 2] = 0xEA; ram[FR_NMI_TRAMPOLINE + 3] = 0xC0; // NMI: JML $C0EA63
+  ram[FR_IRQ_TRAMPOLINE] = 0x5C; ram[FR_IRQ_TRAMPOLINE + 1] = 0xCC; ram[FR_IRQ_TRAMPOLINE + 2] = 0xEC; ram[FR_IRQ_TRAMPOLINE_BANK] = 0xC0; // IRQ: JML $C0ECCC
   // $C0:0B4E: SEI; INIDISP=$80; NMITIMEN/MDMAEN/HDMAEN=0 (registers: the reg-init path)
   // $2DF1 x3: clear the work-RAM regions (params live at $014B-$014F; the first
   // clear wipes them, they are re-set between calls):
@@ -88,6 +89,6 @@ void CtBootInitMain(uint8_t* ram) {
   ctDmaClear(ram, 0x7E, 0x0700, 0xE900);  // $7E:0700-EFFF
   ctDmaClear(ram, 0x7F, 0x5080, 0x5080);  // $7F:5080-A0FF
   // surviving DMA-param scratch (last values written; $7F clear does not touch $7E:$014x)
-  ram[0x014B] = 0x80; ram[0x014C] = 0x50; ram[0x014D] = 0x7F;
-  ram[0x014E] = 0x80; ram[0x014F] = 0x50;
+  ram[FR_DMA_ABUS_ADDR] = 0x80; ram[FR_DMA_ABUS_ADDR + 1] = 0x50; ram[FR_DMA_ABUS_BANK] = 0x7F;
+  ram[FR_DMA_COUNT] = 0x80; ram[FR_DMA_COUNT + 1] = 0x50;
 }
