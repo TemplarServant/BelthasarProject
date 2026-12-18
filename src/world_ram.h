@@ -9,10 +9,24 @@
 enum {
   WR_FORCE_BLANK              = 0x001C,   // the overworld's forced-blank byte, 80 = blank: the NMI pushes `LDA $1C / ORA $1D / STA $2100` (C2/031F); the fade-out object sets 80 at brightness 0 (C2/20FA), the fade-in clears it (C2/2152); the BG3 animators drop HDMA channel 1 while bit 7 is set
   WR_BRIGHTNESS               = 0x001D,   // the overworld's brightness 0..0F, ORed with FORCE_BLANK into INIDISP by the NMI (C2/031F-0323): DEC a frame by the fade-out object op 28 (C2/20F6), set 1 and INC to 0F by the fade-in object op 29 (C2/2152, C2/216F-2185)
+  WR_BGMODE_SHADOW            = 0x001E,   // the BGMODE shadow: the NMI pushes `LDA $1E / STA $2105` (C2/01CE); the boot sets 09, mode 1 with BG3 priority (C2/0143-014A)
   WR_BG2VOFS_SHADOW           = 0x0028,   // the BG2 vertical scroll shadow (word, low byte here): the NMI's scroll copy `LDA $28 / STA $2110 / LDA $29 / STA $2110` (C2/01F6-01FD); the Dactyl's C2/51CD `LDA $0028` (absolute) takes its low byte as the old facing
+  WR_M7A_SHADOW               = 0x002C,   // the M7A shadow (word, low byte here): the NMI pushes `LDA $2C / STA $211B / LDA $2D / STA $211B` (C2/0214-021B); the boot sets the high byte 01 (C2/014B)
+  WR_M7D_SHADOW               = 0x0032,   // the M7D shadow (word, low byte here): the NMI pushes `LDA $32 / STA $211E / LDA $33 / STA $211E` (C2/0232-0239); the boot sets the high byte 01 (C2/014B-0151)
+  WR_W12SEL_SHADOW            = 0x0038,   // the W12SEL shadow, the windows of BG1 and BG2: the NMI pushes `LDA $38 / STA $2123` (C2/0250)
+  WR_W34SEL_SHADOW            = 0x0039,   // the W34SEL shadow, the windows of BG3 and BG4: the NMI pushes `LDA $39 / STA $2124` (C2/0255)
+  WR_WOBJSEL_SHADOW           = 0x003A,   // the WOBJSEL shadow, the windows of the sprites and the colour math: the NMI pushes `LDA $3A / STA $2125` (C2/025A)
   WR_WH0_SHADOW               = 0x003B,   // the WH0 shadow, window 1's left edge: the NMI pushes `LDA $3B / STA $2126` (C2/025F)
   WR_WH1_SHADOW               = 0x003C,   // the WH1 shadow, window 1's right edge: the NMI pushes `LDA $3C / STA $2127` (C2/0264)
+  WR_WH2_SHADOW               = 0x003D,   // the WH2 shadow, window 2's left edge: the NMI pushes `LDA $3D / STA $2128` (C2/0269)
+  WR_TM_SHADOW                = 0x0041,   // the TM shadow, the main screen's layers: the NMI pushes `LDA $41 / STA $212C` (C2/027D); the boot sets 17 (C2/0155)
+  WR_TS_SHADOW                = 0x0042,   // the TS shadow, the sub screen's layers: the NMI pushes `LDA $42 / STA $212D` (C2/0282); the boot sets 13 (C2/0159)
+  WR_TMW_SHADOW               = 0x0043,   // the TMW shadow, the main screen's window masks: the NMI pushes `LDA $43 / STA $212E` (C2/0287)
+  WR_CGWSEL_SHADOW            = 0x0045,   // the CGWSEL shadow: the NMI pushes `LDA $45 / STA $2130` (C2/0291)
   WR_CGADSUB_SHADOW           = 0x0046,   // the CGADSUB shadow, set per world by the world's load script (C2/12C8 stores): the NMI pushes `LDA $46 / STA $2131` (C2/0296); bit 2 BG3 in the math, 6 half, 7 subtract
+  WR_COLDATA_BLUE_SHADOW      = 0x0047,   // the fixed colour's blue: the NMI pushes `LDA $47 / ORA #80 / STA $2132` (C2/029B-029F)
+  WR_COLDATA_RED_SHADOW       = 0x0048,   // the fixed colour's red: the NMI pushes `LDA $48 / ORA #20 / STA $2132` (C2/02A9-02AD)
+  WR_COLDATA_GREEN_SHADOW     = 0x0049,   // the fixed colour's green: the NMI pushes `LDA $49 / ORA #40 / STA $2132` (C2/02A2-02A6)
   WR_HDMAEN_SHADOW            = 0x004A,   // the HDMAEN shadow: the NMI pushes `LDA $4A / STA $420C` (C2/0326); the natives TSB their channels (C6/E448 #02, C2/7A88 #06), zeroed before the menu (C2/2540)
   WR_MUSIC_REGION             = 0x00EB,   // the music-zone object's region under the lead, FF none: C2/2FA5 `$EB = FF`, C2/3004 STA $EB from the region map, FF outside the {0,1,7} / on-foot gate (C2/3038); C2/3077 `LDA $EB / TAX / LDA $1B9B,X` picks the region's song
   WR_RETURN_LOCATION          = 0x0105,   // the location being left (word), the return record's first field: `LDA $0100 / STA $0105 / STA $04FC` (C2/1100; state 3 C2/2475 the same); the field's commit copies $0100 there too (C0/3B79)

@@ -30,6 +30,9 @@
 #include "tables/ow_era_placard.h"
 #include "field_host.h"
 #include "host_world.h"
+#include "world_ram.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 enum { OW_FILL_DEFAULT = 1 };                                         // (600 A.D.: world 1)
 
@@ -199,7 +202,7 @@ int worldInit(CtAssets* a, World* w, int id) {
   memcpy(w->wram + 0x7200, p, 3072); p += 3072;
   memcpy(w->wram + 0x1B9B, p, 16); p += 16;
   int nrec = *p++;
-  w->wram[0x1B38] = (uint8_t)nrec;
+  w->wram[WR_ENTRANCE_REC_COUNT] = (uint8_t)nrec;
   memcpy(w->wram + 0x7E00, p, (size_t)nrec * 7); p += (size_t)nrec * 7;
   { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); if (rimg) CtWorldSetRom(rimg, rl); CtWorldSetIrisCircle(CtIrisCircleImage); }
   CtWorldLoadMaps(w->wram, id);                         // the ROM's own map packets over the asset's capture (C2/295E-29E8)
@@ -341,7 +344,7 @@ static void worldClearHdmaArea(uint8_t* wram) { if (wram) memset(wram + 0x8621, 
 void worldReloadMenuScratch(CtAssets* a, World* w) {
   uint32_t blen = 0;
   worldClearHdmaArea(w->wram);                            // C2/2C96 JSR C2/2BFB
-  if (w->wram) { w->wram[0xA916] = 0x25; w->wram[0xA917] = 0xA9; }   // C2/2C99-2C9E `LDA #A925 / STA $7EA916`
+  if (w->wram) { w->wram[WR_BG3_WAVE_TABLE_TOP] = 0x25; w->wram[WR_BG3_WAVE_TABLE_TOP + 1] = 0xA9; }   // C2/2C99-2C9E `LDA #A925 / STA $7EA916`
   const uint8_t* b = CtAssetGet(a, CT_ASSET_WORLD, (uint32_t)w->world, &blen);
   if (!b || blen < 20503 || !w->wram) return;
   const uint8_t* p = b + 6 + 6144 + 6144;                 // past the two grids ($4000, $5800: C2/2E72's stash)
@@ -373,7 +376,7 @@ static int worldIntroLoaderSong(const uint8_t* host, uint8_t* songOut) {
 static void worldEnterSong(World* w, int cell8x, int cell8y) {
   uint8_t* host = w->wram;                                      // the host image; the world shares it
   if (!host) return;
-  uint8_t song = host[0x29AE];                                  // C2/2C50-2C54: seed from the field shadow
+  uint8_t song = host[MR_FIELD_SONG_ID];                                  // C2/2C50-2C54: seed from the field shadow
   host[0x02AE] = song;
   { uint8_t scripted;                                           // the dispatch, before the zoning arm
     // (Under the bootstrap the loader script runs and plays its `3D <song>` itself, in the world's first pass: MEASURED,
@@ -382,10 +385,10 @@ static void worldEnterSong(World* w, int cell8x, int cell8y) {
       CtWorldScriptPlaySong(host, scripted);                    // C2/18F1, the loader's own `3D <song>`
       { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
         if (mt) fprintf(stderr, "mailtrace   ENTRY loader-script song %02X ($0104=%02X) $1E00=%02X %02X %02X %02X\n",
-                        scripted, host[0x0104], host[0x1E00], host[0x1E01], host[0x1E02], host[0x1E03]); }
+                        scripted, host[MR_FIELD_LEAD_FACING], host[BR_SOUND_CMD], host[BR_SOUND_CMD + 1], host[BR_SOUND_CMD + 2], host[BR_SOUND_CMD + 3]); }
       fieldSoundFlush(host);                                    // C2/2F49's JSL, same as the zoning arm
       if (getenv("CT_OWSONG"))
-        printf("owsong: loader script $0104=%02X -> PLAY song %02X (no zoning)\n", host[0x0104], scripted);
+        printf("owsong: loader script $0104=%02X -> PLAY song %02X (no zoning)\n", host[MR_FIELD_LEAD_FACING], scripted);
       return;
     } }
   // Under the bootstrap the loader script is the only poster: its dispatch falls through to the zoning arm `34 0F 2F`
@@ -394,23 +397,23 @@ static void worldEnterSong(World* w, int cell8x, int cell8y) {
   // keeps the host's entry post below.
   if (!host[0x101ED]) {                                         // C2/2F0F: $7F01ED == 0 -> zone it
     uint8_t region = CtWorldRegion(w->wram, cell8x >> 1, cell8y >> 1);   // C2/2F15-2F24
-    song = w->wram[0x1B9B + region];                            // C2/2F25
+    song = w->wram[WR_REGION_SONG + region];                            // C2/2F25
   }
   if (!owBootstrapObjects()) {
   if (!host[0x101ED]) host[0x02AE] = song;
-  host[0x1E01] = song;                                          // C2/2F28 / 2F34
-  host[0x1E02] = 0xFF; host[0x1E03] = 0x80;                     // C2/2F3F-2F46
-  host[0x1E00] = 0x10;                                          // C2/2F3A: last -- the command byte is
+  host[BR_SOUND_CMD + 1] = song;                                          // C2/2F28 / 2F34
+  host[BR_SOUND_CMD + 2] = 0xFF; host[BR_SOUND_CMD + 3] = 0x80;                     // C2/2F3F-2F46
+  host[BR_SOUND_CMD] = 0x10;                                          // C2/2F3A: last -- the command byte is
                                                                 // what the driver polls (audio_commands.md)
   { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
     if (mt) fprintf(stderr, "mailtrace   ENTRY staged $1E00=%02X %02X %02X %02X (song %02X) buf=%p\n",
-                    host[0x1E00], host[0x1E01], host[0x1E02], host[0x1E03], song, (void*)host); }
+                    host[BR_SOUND_CMD], host[BR_SOUND_CMD + 1], host[BR_SOUND_CMD + 2], host[BR_SOUND_CMD + 3], song, (void*)host); }
   // C2/2F49 `JSL $C7:0004`: the entry posts its own command here, not through the $1BEC request queue (C2/2ED9's
   // path, for the ambient requesters), so the per-frame overworld post can gate on $1BEC without losing it.
   fieldSoundFlush(host);
   { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
     if (mt) fprintf(stderr, "mailtrace   ENTRY posted -> $1E00=%02X (00 = the driver consumed it)\n",
-                    host[0x1E00]); }
+                    host[BR_SOUND_CMD]); }
   }
   // Is the C2/2F94 music object in the blob? The probe asks the seed (objSnap), not WRAM: the ROM issues the song
   // before the object exists (C2/04AA installs block $0EB0 later), and on a re-entry WRAM still holds the last
@@ -427,7 +430,7 @@ static void worldEnterSong(World* w, int cell8x, int cell8y) {
   if (getenv("CT_OWSONG"))                                      // the probe that pins the zoning (C2/2F0F's
     printf("owsong: cell8=(%d,%d) region=%d song=%02X field$29AE=%02X\n",   // pick; the pass stages it)
            cell8x, cell8y, CtWorldRegion(w->wram, cell8x >> 1, cell8y >> 1),
-           song, host[0x29AE]);
+           song, host[MR_FIELD_SONG_ID]);
 }
 
 // An overworld's objects: the ROM allocates one object (class $0F63, script $7F:0400) and its script builds the rest
@@ -459,7 +462,7 @@ static const uint8_t* worldRomPacket(const uint8_t* rom, long romLen, uint32_t t
 static long owBlackOmenArt(World* w, const uint8_t* rom, long romLen, long* cyc) {
   if (!w || !w->wram || !rom) return 0;
   const uint8_t* f7 = w->wram + 0x10000;
-  int loc = (w->wram[0x0100] | (w->wram[0x0101] << 8)) & 0x1FF;
+  int loc = (w->wram[MR_FIELD_LOCATION] | (w->wram[MR_FIELD_LOCATION + 1] << 8)) & 0x1FF;
   if (f7[0x0000] < 0xD4 || (loc != 0x1F0 && loc != 0x1F1 && loc != 0x1F2 && loc != 0x1F6)) return 0;   // 2D91-2DB0
   struct { uint32_t tbl; int idx; uint8_t bank; uint16_t dst; } pk[3];
   int np = 0;
@@ -518,7 +521,7 @@ static void worldLoadObjFromRom(World* w) {
   #define OW_MVN7F(dst, src, len) do { for (unsigned k_ = 0; k_ < (unsigned)(len); k_++) \
     f7[(uint16_t)((dst) + k_)] = f7[(uint16_t)((src) + k_)]; } while (0)
   for (int i = 0; i < 3; i++) {
-    unsigned id = w->wram[0x2980 + i];
+    unsigned id = w->wram[BR_PARTY_CHAR_ID + i];
     OW_MVN7F(0xB000 + i * 0x400, (uint16_t)(0x9000 + (id << 10)), 0x400);   // C2/2BBC
     OW_MVN7F(0xBC00 + i * 0x40, (uint16_t)(0xAC00 + (id << 6)), 0x40);      // C2/2BCF
     OW_MVN7F(0xBE00 + i * 0x40, (uint16_t)(0xAE00 + (id << 6)), 0x40);
@@ -537,14 +540,14 @@ static void worldLoadObjFromRom(World* w) {
   // $7F:8E00; C2/28ED gives each member's first eight colours to OBJ palettes 4/5/6 ($8D80/$8DA0/$8DC0)
   if (!(E[0x0A] & 0x80) && worldRomPacket(rom, romLen, 0xC6FEA0, E[0x0A], buf, sizeof buf, &n)) memcpy(f7 + 0x8C00, buf, n > 0x200 ? 0x200 : n);
   if (worldRomPacket(rom, romLen, 0xC6FEA0, 0, buf, sizeof buf, &n)) memcpy(f7 + 0x8E00, buf, n > 0x100 ? 0x100 : n);
-  for (int i = 0; i < 3; i++) OW_MVN7F(0x8D80 + i * 0x20, (uint16_t)(0x8E00 + (w->wram[0x2980 + i] & 0xFF) * 32), 16);
+  for (int i = 0; i < 3; i++) OW_MVN7F(0x8D80 + i * 0x20, (uint16_t)(0x8E00 + (w->wram[BR_PARTY_CHAR_ID + i] & 0xFF) * 32), 16);
   #undef OW_MVN7F
   static const uint16_t grey[4] = { 0x0000, 0x14A5, 0x294A, 0x6B5A };        // C2/2D13: OBJ palette 0's first four
   for (int i = 0; i < 4; i++) { f7[0x8D00 + i * 2] = (uint8_t)grey[i]; f7[0x8D01 + i * 2] = (uint8_t)(grey[i] >> 8); }
   // C2/2D2D: `LDX #8C00 / LDY #0920 / LDA #0200 / MVN $00,$7F` -- the CGRAM SHADOW the NMI uploads (C2/01A6), $201 bytes --
   // then `LDX #F620 / LDY #0B00 / LDA #0020 / MVN $00,$C6`, whose last byte lands on $0B20 again (row 0's object count).
   // After it the loader DMAs $7F:8C00 to CGRAM itself, which is the cgw fill below.
-  for (int k = 0; k < 0x201; k++) w->wram[0x0920 + k] = f7[0x8C00 + k];
+  for (int k = 0; k < 0x201; k++) w->wram[WR_CGRAM_SHADOW + k] = f7[0x8C00 + k];
   { size_t t = ct_lz_hirom_offset(0xC6F620);
     if (t + 0x21 <= (size_t)romLen) CtRomCopy(w->wram + 0x0B00, rom, romLen, (long)t, 0x21); }
   // C2/2930: the PALETTE-ANIMATION packet ($C6:FEA0 table, id [$ED+$0B]) into $7E:C000; a set bit 7 keeps what is there.
@@ -579,9 +582,9 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
   // `INC $3B / INC $3D`, and the TM / TS shadows $41 = 17 / $42 = 13 (the NMI's C2/027D-0284), set before any object
   // script can change them. overworld.md, "Host drawing notes".
   memset(w->wram + 0x0000, 0, 0xEF);                   // C2/0132-2013D `STZ $00 / LDX #0000 / LDY #0001 / LDA #00EE / MVN`
-  w->wram[0x001C] = 0x80; w->wram[0x001E] = 0x09;      // C2/0143-014A
-  w->wram[0x002D] = 0x01; w->wram[0x0033] = 0x01;      // C2/014B-0151
-  w->wram[0x003B]++; w->wram[0x003D]++;                // C2/0151-0154 (INC, on the zeroed bytes)
+  w->wram[WR_FORCE_BLANK] = 0x80; w->wram[WR_BGMODE_SHADOW] = 0x09;      // C2/0143-014A
+  w->wram[WR_M7A_SHADOW + 1] = 0x01; w->wram[WR_M7D_SHADOW + 1] = 0x01;      // C2/014B-0151
+  w->wram[WR_WH0_SHADOW]++; w->wram[WR_WH2_SHADOW]++;                // C2/0151-0154 (INC, on the zeroed bytes)
   // C2/003A JSR C2/03EF, between the direct-page init and C2/1DB5: the NMI's VRAM queue starts empty and the staging
   // pointer at $7E:F000 -- `STZ $5E / STZ $5F / LDX #F000 / STX $E0 / LDA #7E / STA $E2`. The streaming stages through
   // ($E0) and appends to the queue at $60 + $5F (world.c owStreamCol / owStreamRow).
@@ -598,19 +601,19 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
   // read the last world's flags (playthrough leg 137j: back on 1F1 after Fiona's Villa, $7F:01F1 had changed and the
   // palette landed on row $0A80, over the colours of another sprite).
   memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);
-  w->wram[0x1BA6] = w->wram[0x10000];
+  w->wram[WR_STORYLINE] = w->wram[0x10000];
   worldLoadObjFromRom(w);                              // C2/2768 + C2/2B61 + C2/2882: the sprites and their palettes
   // C2/23AB JSR C2/232D, between C2/26A8 and C2/0BF6: `STZ $1B30 / STZ $1B31` -- the cursor of the objects' random byte
   // C2/2336 (`LDX $1B30 / LDA $C0FE00,X / INC $1B30`) starts at 0 on every world load; the gulls' aim (C2/7575) and
   // launch (C2/7598) read it.
-  w->wram[0x1B30] = 0; w->wram[0x1B31] = 0;
+  w->wram[WR_RNG_TABLE_CURSOR] = 0; w->wram[0x1B31] = 0;
   CtWorldDrawListInit(w->wram);                        // C2/0BF6 (C2:23AE): the draw list's node template
   CtWorldDrawListReset(w->wram);
   CtWorldOamBuild(w->wram, w->cam.bg2h, w->cam.bg2v);                            // an empty list: every entry parked at Y = $E0
   owGhostReset();                                      // (a new world: no gull of the last one goes on)
   owLatchShow(w);
-  w->wram[0x0041] = 0x17;                              // C2/0155 TM = BG1+BG2+BG3+OBJ
-  w->wram[0x0042] = 0x13;                              // C2/0159 TS = BG1+BG2+OBJ
+  w->wram[WR_TM_SHADOW] = 0x17;                              // C2/0155 TM = BG1+BG2+BG3+OBJ
+  w->wram[WR_TS_SHADOW] = 0x13;                              // C2/0159 TS = BG1+BG2+OBJ
   CtWorldEnter(&w->cam, &w->mv, px >> 3, py >> 3);
   if (!g_owCaptureStart) worldEnterSong(w, px >> 3, py >> 3);   // a capture's song is already playing on its seeded SPC
   worldClearHdmaArea(w->wram);                         // C2/2C7A JSR C2/2BFB, before C2/09C5's two maps
@@ -626,25 +629,25 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
   w->entryLatch = 0xFFFF;
   // C2/23B4 `STZ $1BEC` / C2/23B7 `STZ $1BF6`, after C2/0471 and before C2/26D6: the fade objects' mutex starts free
   // (the fade-in C2/2105 ends without lighting the world on a set $1BF6, C2/2116). overworld.md, "Host drawing notes".
-  if (!g_owCaptureStart) { w->wram[0x1BEC] = 0; w->wram[0x1BF6] = 0; }   // (a capture's mid-world WRAM keeps its own)
+  if (!g_owCaptureStart) { w->wram[WR_SOUND_REQ_PENDING] = 0; w->wram[WR_FADE_MUTEX] = 0; }   // (a capture's mid-world WRAM keeps its own)
   // (C2/26D6's flag block was copied before the sprites' load, above.)
   // The object set is built by the bootstrap script, not replayed from the snapshot (owBootstrapObjects).
   if (owBootstrapObjects()) {
     // C2/2C1D's zeroing block, the part the object scripts key off: the world comes up as a
     // cutscene and its own script opts into free roam with `13 7C 02 01`.
-    w->wram[0x027C] = 0;
+    w->wram[MR_WORLD_LOOP_STATE] = 0;
     // 2C20-2C38 and 2C44-2C4D: the module's second byte, the scanner's state ($0280-$0282), the banner's name and its
     // clear request ($1B58 / $1B59), `$1BF7`, and the scanner's three finds ($1B32 / $1B34 / $1B36 = FFFF); 2C57-2C59
     // `LDA #04 / TRB $0294`. None of them keeps the field's value (a stale $1B58 would draw a place-name banner).
     w->wram[0x027D] = 0;
-    w->wram[0x0280] = w->wram[0x0281] = w->wram[0x0282] = 0;
-    w->wram[0x1B58] = w->wram[0x1B59] = 0;
-    w->wram[0x1BF7] = 0;
+    w->wram[WR_EVENT_MODE] = w->wram[WR_EVENT_MODE_SEEN] = w->wram[WR_CELL_SCAN_FLAGS] = 0;
+    w->wram[WR_PLACE_NAME_ID] = w->wram[WR_PLACE_NAME_REDRAW] = 0;
+    w->wram[WR_PLACARD_COUNTER] = 0;
     memset(w->wram + 0x1B32, 0xFF, 6);
-    w->wram[0x0294] &= (uint8_t)~0x04;
+    w->wram[WR_EPOCH_FLAGS] &= (uint8_t)~0x04;
     // 2C3B-2C41 `STZ $02B1 / $02B2 / $02B3`: the lead's and the two followers' idle counters (the fidget at $F0,
     // C2/35BD / C2/3C97 / 3CB7) start from zero on every world load, not from what the field left there.
-    w->wram[0x02B1] = w->wram[0x02B2] = w->wram[0x02B3] = 0;
+    w->wram[WR_IDLE_COUNTER] = w->wram[0x02B2] = w->wram[0x02B3] = 0;
     // C2/0471: `LDX #0B30 / STX $4E / LDY #0040 / REP #20 / STZ $0000,X / TXA / CLC / ADC #0040 / TAX / DEY / BNE` -- the
     // class word of each of the 64 blocks, nothing else: the other 62 bytes keep the field's object page until an
     // allocation writes them. overworld.md, "Host drawing notes".
@@ -673,7 +676,7 @@ void worldOverlayIntroSeed(World* w) {
   // ...and the fade those blocks are in the middle of. The capture instant (saves/field_re/start_scene.state) has world 0's `29 06`
   // fade-in object live -- block $0C30, class $2105, state 2, +3 = 03, rate 06 -- with `$1C = 00`, `$1D = 03` and the
   // mutex `$1BF6 = 01`; those three bytes sit outside the block span, so they are seeded from the same instant.
-  if (w->haveIntroSnap) { w->wram[0x1C] = 0x00; w->wram[0x1D] = 0x03; w->wram[0x1BF6] = 0x01; }
+  if (w->haveIntroSnap) { w->wram[0x1C] = 0x00; w->wram[0x1D] = 0x03; w->wram[WR_FADE_MUTEX] = 0x01; }
 }
 
 int g_owNoMarker = 0;     // hide the player marker during the intro pan (the ROM moves/hides it)
@@ -938,8 +941,8 @@ int owWin1Line(const uint8_t* wram, int en, int wh0, int wh1, int line, int* l, 
   uint8_t dm, bb; uint16_t tb;                                     // (channel 2 may be another effect's: C2/7C97's BG2VOFS)
   if (!(en & 0x04) || (CtWorldHdmaGet(2, &dm, &bb, &tb) && bb != 0x27)) { *l = wh0; *r = wh1; return 1; }   // off: the pushed edges
   int i = line - 1; if (i < 0) i = 0; if (i > 223) i = 223;
-  unsigned p = (i < 112) ? (unsigned)(wram[0x8A43] | (wram[0x8A44] << 8)) + (unsigned)i
-                         : (unsigned)(wram[0x8A46] | (wram[0x8A47] << 8)) + (unsigned)(i - 112);
+  unsigned p = (i < 112) ? (unsigned)(wram[WR_HDMA_TABLE2 + 1] | (wram[WR_HDMA_TABLE2 + 2] << 8)) + (unsigned)i
+                         : (unsigned)(wram[WR_HDMA_TABLE2 + 4] | (wram[WR_HDMA_TABLE2 + 5] << 8)) + (unsigned)(i - 112);
   *l = wh0; *r = wram[p & 0xFFFF];
   return 1;
 }
@@ -1012,16 +1015,16 @@ static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int 
     if (tr) { int l1 = 0, r1 = 0; int on = wram ? owWin1Line(wram, en, wh0, wh1, 1, &l1, &r1) : 0;
       printf("owwin: en=%02X wh0=%d wh1=%d $38=%02X $39=%02X $3A=%02X $43=%02X $4A=%02X line1=%d..%d $8A43=%02X%02X\n", en, wh0, wh1,
              wram ? wram[0x38] : 0, wram ? wram[0x39] : 0, wram ? wram[0x3A] : 0, wram ? wram[0x43] : 0, wram ? wram[0x4A] : 0, on ? l1 : -1, on ? r1 : -1,
-             wram ? wram[0x8A44] : 0, wram ? wram[0x8A43] : 0); } }
+             wram ? wram[WR_HDMA_TABLE2 + 2] : 0, wram ? wram[WR_HDMA_TABLE2 + 1] : 0); } }
   if (!wram || !owWin1Line(wram, en, wh0, wh1, 1, &l, &r)) return;
-  const int w12 = zp[0x0038], w34 = zp[0x0039], wobj = zp[0x003A], tmw = zp[0x0043];
+  const int w12 = zp[WR_W12SEL_SHADOW], w34 = zp[WR_W34SEL_SHADOW], wobj = zp[WR_WOBJSEL_SHADOW], tmw = zp[WR_TMW_SHADOW];
   const int mBg1 = (w12 & 0x02) && (tmw & 0x01), mBg2 = (w12 & 0x20) && (tmw & 0x02);
   const int mBg3 = (w34 & 0x02) && (tmw & 0x04), mObj = (wobj & 0x02) && (tmw & 0x10);
   if (!(mBg1 || mBg2 || mBg3 || mObj)) return;
   { static int said = 0;
     if (!(mBg1 && mBg2 && mObj && !mBg3) && !said) { said = 1;
       fprintf(stderr, "owwindow: W12SEL=%02X W34SEL=%02X WOBJSEL=%02X TMW=%02X -- not the measured 1F/13 set; drawn as BG3-over-backdrop\n", w12, w34, wobj, tmw); } }
-  const int cgadsub = zp[0x0046], cgwsel = zp[0x0045];
+  const int cgadsub = zp[WR_CGADSUB_SHADOW], cgwsel = zp[WR_CGWSEL_SHADOW];
   const int mathBg3 = (cgadsub & 0x04) != 0, mathHalf = (cgadsub & 0x40) != 0, mathSub = (cgadsub & 0x80) != 0;
   const int mathFix = !(cgwsel & 0x02);
   const CtWorldCam* cs = w->haveShow ? &w->camShow : &w->cam;
@@ -1031,7 +1034,7 @@ static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int 
     if (g_owWide && g_owBand) continue;              // (the taller picture's lines: the view's recorded curtain, R6)
     // The widescreen: a window over the backdrop (nothing inside it but CGRAM 0, as the flyover's) is recorded and drawn
     // across the whole width at the assembly, scaled as the field's curtain is; neither pass draws it.
-    if (g_owWide && !(w->haveBg3 && (zp[0x0041] & 0x04) && !mBg3)) {
+    if (g_owWide && !(w->haveBg3 && (zp[WR_TM_SHADOW] & 0x04) && !mBg3)) {
       g_wipeOn[y] = 1; g_wipeL[y] = (int16_t)l; g_wipeR[y] = (int16_t)r; memcpy(g_wipeBd, w->pal[0], 3);
       continue;
     }
@@ -1041,7 +1044,7 @@ static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int 
     for (int x = l; x <= r; x++) {
       if (g_mot && x + X0 >= 0 && x + X0 < W) g_mot->own[y * W + x + X0] = CT_MOT_FIXED;   // (a window: screen-fixed)
       int pr = 0, pb3 = 0; uint8_t v3 = 0;
-      if (!mBg3 && w->haveBg3 && (zp[0x0041] & 0x04)) v3 = worldBg3Px(w, owBg3HLine(cs, &w->cam, owLineY(y)) + x, cs->bg3v + owRowY(y) + OW_BG_VLINE, &pr, &pb3);
+      if (!mBg3 && w->haveBg3 && (zp[WR_TM_SHADOW] & 0x04)) v3 = worldBg3Px(w, owBg3HLine(cs, &w->cam, owLineY(y)) + x, cs->bg3v + owRowY(y) + OW_BG_VLINE, &pr, &pb3);
       if (v3) {
         for (int ch = 0; ch < 3; ch++) {
           int m5 = w->pal[pb3 + v3][ch] >> 3, o5 = m5;
@@ -1087,8 +1090,8 @@ static void owObjLineAt(const World* w, int y, uint8_t* pix, uint8_t* pri, uint8
 static void owComposeSub(const World* w, const CtWorldStream* stm, const CtWorldCam* cs, uint8_t hdmaEn, int W, int X0) {
   const uint8_t* wr = w->wram, *zp = wr ? owZp(wr) : NULL;          // (the NMI's shadows: the last pass's)
   const int mz = owMosaicSize(wr);
-  const int tsub = zp ? zp[0x0042] : 0x13;
-  int fix[3] = { zp ? (zp[0x0048] & 0x1F) : 0, zp ? (zp[0x0049] & 0x1F) : 0, zp ? (zp[0x0047] & 0x1F) : 0 };   // R, G, B
+  const int tsub = zp ? zp[WR_TS_SHADOW] : 0x13;
+  int fix[3] = { zp ? (zp[WR_COLDATA_RED_SHADOW] & 0x1F) : 0, zp ? (zp[WR_COLDATA_GREEN_SHADOW] & 0x1F) : 0, zp ? (zp[WR_COLDATA_BLUE_SHADOW] & 0x1F) : 0 };   // R, G, B
   uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX];
   for (int y = 0; y < CAMH; y++) {
     uint16_t h2 = cs->bg2h, v2 = cs->bg2v, v1 = cs->bg1v, h1 = cs->bg1h, hv;
@@ -1296,17 +1299,17 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
   // world's load script (op 0x13 at $7F:0405). Every register below is the shadow as the NMI pushed it before this
   // frame's pass (C2/0240-02AD, then C2/0333 JSR C2/051D). ow_colour_math_per_world.md; overworld.md.
   const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;
-  const int cgadsub  = zp ? zp[0x0046] : 0x44;
+  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;
   const int mathBg3  = (cgadsub & 0x04) != 0;           // $2131 bit2 = colour math on BG3
   const int mathHalf = (cgadsub & 0x40) != 0;           // bit6 = halve the result
   const int mathSub  = (cgadsub & 0x80) != 0;           // bit7 = subtract instead of add
   // ...and the main-screen layers: the same NMI block's `LDA $41 / STA $212C` (C2/027D). World scripts change it (the
   // attract's world-5 flyover turns BG3 off with $0041 = $13, C2:1290).
-  const int tmain    = zp ? zp[0x0041] : 0x17;
+  const int tmain    = zp ? zp[WR_TM_SHADOW] : 0x17;
   // ...and the operand: CGWSEL from $45 and the fixed colour from $47 / $49 / $48 (C2/029B: blue | 80, green | 40,
   // red | 20). CGWSEL bit 1 set = the sub screen, clear = the fixed colour (snes/ppu.c ppu_handlePixel's arm, applied
   // after the painters below from the layer each pixel ended on).
-  const int cgwsel   = zp ? zp[0x0045] : 0x02;
+  const int cgwsel   = zp ? zp[WR_CGWSEL_SHADOW] : 0x02;
   const int mathFix  = !(cgwsel & 0x02);
   static uint8_t mlayer[CAMH * OW_WMAX];                   // ppu.c's mainLayer: 0-3 BG, 4 OBJ pal 4-7, 6 OBJ pal 0-3, 5 backdrop
   // Per-pixel foreground colour index (BG1/BG2 priority-1 tiles): -1 = none. In mode 1 with BG3 priority the
@@ -1320,7 +1323,7 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
   const CtWorldCam* cs = w->haveShow ? &w->camShow : &w->cam;   // the NMI's latch (see the World struct)
   const int showX = w->haveShow ? w->posShowX : w->mv.posX, showY = w->haveShow ? w->posShowY : w->mv.posY;
   uint8_t hdmaEn = 0, hwh0, hwh1; CtWorldNmiLatch(&hdmaEn, &hwh0, &hwh1);
-  const int subOwn = zp && ((zp[0x0042] & 0x13) != (tmain & 0x13)) && mathBg3 && !mathFix;   // owComposeSub
+  const int subOwn = zp && ((zp[WR_TS_SHADOW] & 0x13) != (tmain & 0x13)) && mathBg3 && !mathFix;   // owComposeSub
   // ...and the sub screen as the operand of every other layer CGADSUB enables (BG1, BG2, OBJ palettes 4-7, the backdrop):
   // ppu_handlePixel's `mathEnabled && addSubscreen` arm, applied below from the layer each pixel ended on.
   const int subGen = zp && !mathFix && (cgadsub & 0x33);
@@ -1345,10 +1348,10 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
         // Window 2 masks the layer on the main screen: W12SEL $38 (bit 3 / 7: window 2 on BG1 / BG2, bit 2 / 6 inverts it)
         // and TMW $43 (bit 0 / 1). Its edges: channel 2's WH2 / WH3 (C2/7957's DMAP 41 over $2128) on line y, else the
         // pushed $3D / $3E. overworld.md, "Host drawing notes".
-        if (zp && (zp[0x0043] & (1 << bg)) && (zp[0x0038] & (0x08 << (4 * bg))) && !(zp[0x0038] & (0x02 << (4 * bg)))) {
+        if (zp && (zp[WR_TMW_SHADOW] & (1 << bg)) && (zp[WR_W12SEL_SHADOW] & (0x08 << (4 * bg))) && !(zp[WR_W12SEL_SHADOW] & (0x02 << (4 * bg)))) {
           int l2 = zp[0x3D], r2 = zp[0x3E]; uint16_t v2;
           if ((hdmaEn & 0x04) && owHdmaWordAt(w->wram, (uint8_t)(hdmaEn & 0x04), 0x28, ly, &v2)) { l2 = v2 & 0xFF; r2 = v2 >> 8; }
-          int sx = x - X0, in2 = (sx >= l2 && sx <= r2) ^ ((zp[0x0038] & (0x04 << (4 * bg))) != 0);
+          int sx = x - X0, in2 = (sx >= l2 && sx <= r2) ^ ((zp[WR_W12SEL_SHADOW] & (0x04 << (4 * bg))) != 0);
           if (in2) continue;
         }
         uint16_t hofs = bg == 0 ? bg1hL : bg2hL, vofs = bg == 0 ? bg1vL : bg2vL;
@@ -1411,8 +1414,8 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
                  // whole map): an uncovered pixel lit brighter than its neighbours read as an outline round each sprite
                  if (mathFix) {
                    const int clip = (cgwsel >> 6) & 3, prevent = (cgwsel >> 4) & 3;
-                   const int fx[3] = { zp ? (zp[0x0048] & 0x1F) : 0, zp ? (zp[0x0049] & 0x1F) : 0,
-                                       zp ? (zp[0x0047] & 0x1F) : 0 };
+                   const int fx[3] = { zp ? (zp[WR_COLDATA_RED_SHADOW] & 0x1F) : 0, zp ? (zp[WR_COLDATA_GREEN_SHADOW] & 0x1F) : 0,
+                                       zp ? (zp[WR_COLDATA_BLUE_SHADOW] & 0x1F) : 0 };
                    for (int i = 0; i < W * CAMH; i++) {
                      uint8_t* d = owBgOnly + (size_t)i * 3; int L = mlayer[i];
                      if (clip == 3) d[0] = d[1] = d[2] = 0;
@@ -1569,7 +1572,7 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
   // backdrop, the fixed colour and no half. overworld.md, "Host drawing notes".
   if (subGen) {
     const int prevent = (cgwsel >> 4) & 3;
-    int fix[3] = { zp[0x0048] & 0x1F, zp[0x0049] & 0x1F, zp[0x0047] & 0x1F };   // R, G, B
+    int fix[3] = { zp[WR_COLDATA_RED_SHADOW] & 0x1F, zp[WR_COLDATA_GREEN_SHADOW] & 0x1F, zp[WR_COLDATA_BLUE_SHADOW] & 0x1F };   // R, G, B
     for (int y = 0; y < CAMH; y++) {
       uint8_t* dst = fb + (size_t)y * W * 3;
       owFixLine(w->wram, hdmaEn, owLineY(y), fix);
@@ -1596,8 +1599,8 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
   // modes 1 and 2 test the colour window (owColorWin). overworld.md, "Host drawing notes".
   if (mathFix) {
     const int clip = (cgwsel >> 6) & 3, prevent = (cgwsel >> 4) & 3;
-    int fix[3] = { zp ? (zp[0x0048] & 0x1F) : 0, zp ? (zp[0x0049] & 0x1F) : 0,
-                   zp ? (zp[0x0047] & 0x1F) : 0 };   // R, G, B
+    int fix[3] = { zp ? (zp[WR_COLDATA_RED_SHADOW] & 0x1F) : 0, zp ? (zp[WR_COLDATA_GREEN_SHADOW] & 0x1F) : 0,
+                   zp ? (zp[WR_COLDATA_BLUE_SHADOW] & 0x1F) : 0 };   // R, G, B
     for (int y = 0; y < CAMH; y++) {
       uint8_t* dst = fb + (size_t)y * W * 3;
       owFixLine(w->wram, hdmaEn, owLineY(y), fix);
@@ -1656,10 +1659,10 @@ int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t*
   const long c3y = FLK(camYt + o3y) + (long)(cs->bg3v - cs->bg1v - cur->o3y) * k;
   // the registers, as worldComposeAt reads them
   const uint8_t* wr = w->wram, *rz = owZp(w->wram);
-  const int cgadsub = rz[0x0046], tmain = rz[0x0041], cgwsel = rz[0x0045];
+  const int cgadsub = rz[WR_CGADSUB_SHADOW], tmain = rz[WR_TM_SHADOW], cgwsel = rz[WR_CGWSEL_SHADOW];
   const int mathBg3 = (cgadsub & 0x04) != 0, mathHalf = (cgadsub & 0x40) != 0, mathSub = (cgadsub & 0x80) != 0;
   const int mathFix = !(cgwsel & 0x02), clip = (cgwsel >> 6) & 3, prevent = (cgwsel >> 4) & 3;
-  const int fix[3] = { rz[0x0048] & 0x1F, rz[0x0049] & 0x1F, rz[0x0047] & 0x1F };
+  const int fix[3] = { rz[WR_COLDATA_RED_SHADOW] & 0x1F, rz[WR_COLDATA_GREEN_SHADOW] & 0x1F, rz[WR_COLDATA_BLUE_SHADOW] & 0x1F };
   const int bg3On = w->haveBg3 && (tmain & 0x04);
   // each object's shift at t (its place at t against where this frame drew it), in 1/k pixels: its own step floored as the
   // camera's, less the camera's
@@ -1801,7 +1804,7 @@ int owSoundJsl(uint8_t* mem7E) {
   if (!a || !mem7E) return 0;
   { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
     if (mt) fprintf(stderr, "mailtrace   ENTRY staged $1E00=%02X %02X %02X %02X (song %02X) -- C2/2F0F in the world's pass\n",
-                    mem7E[0x1E00], mem7E[0x1E01], mem7E[0x1E02], mem7E[0x1E03], mem7E[0x1E01]); }
+                    mem7E[BR_SOUND_CMD], mem7E[BR_SOUND_CMD + 1], mem7E[BR_SOUND_CMD + 2], mem7E[BR_SOUND_CMD + 3], mem7E[BR_SOUND_CMD + 1]); }
   // ...and the background those NMIs leave the JSL is the world's: the HDMA is $420C = $4A (C2/0326, full NMI only), none
   // when $4A = 0, plus the DRAM refresh (40 cycles a line); the NMIs met run C2/015E-0344 at no beam cost (measured on
   // route leg 15). Not derived: $4A != 0 for this clock; the field's mean HDMA stays for it.
@@ -1810,7 +1813,7 @@ int owSoundJsl(uint8_t* mem7E) {
   CtAudioService(a, mem7E);
   CtAudioLastPostRaster(a, &fr, NULL, NULL);
   { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
-    if (mt) fprintf(stderr, "mailtrace   ENTRY posted -> $1E00=%02X (00 = the driver consumed it)\n", mem7E[0x1E00]); }
+    if (mt) fprintf(stderr, "mailtrace   ENTRY posted -> $1E00=%02X (00 = the driver consumed it)\n", mem7E[BR_SOUND_CMD]); }
   if (g_ruleAudio) { CtAudioSetRulePost(a, CtAudioRulePadWait(), CtAudioRulePadWait()); CtAudioSetRuleHdma(a, NULL, 0, 0, 0, -1); }
   CtAudioSetPostLine(a, 12);                         // the default (audio.h)
   if (getenv("CT_SNDTRACE")) fprintf(stderr, "[snd] world pass JSL: %d NMI(s) crossed\n", fr);
@@ -1840,23 +1843,23 @@ void owLeadSlotVisit(void* ctx) {
   // its handler runs the init C2/34F8 from that spot. The mover restarts there, at rest, on the cell boundary.
   if (*L->eventModule) {
     *L->eventModule = 0;
-    w->mv.posX = w->mv.probeX = (uint16_t)(ram[0x0283] | (ram[0x0284] << 8));
-    w->mv.posY = w->mv.probeY = (uint16_t)(ram[0x0285] | (ram[0x0286] << 8));
+    w->mv.posX = w->mv.probeX = (uint16_t)(ram[WR_PARTY_X] | (ram[WR_PARTY_X + 1] << 8));
+    w->mv.posY = w->mv.probeY = (uint16_t)(ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8));
     w->mv.velX = w->mv.velY = 0; w->mv.phase = 1; w->mv.moving = 0;
   }
   if (*L->vehicleModule) {
     *L->vehicleModule = 0;
-    w->mv.posX = w->mv.probeX = (uint16_t)(ram[0x0283] | (ram[0x0284] << 8));
-    w->mv.posY = w->mv.probeY = (uint16_t)(ram[0x0285] | (ram[0x0286] << 8));
+    w->mv.posX = w->mv.probeX = (uint16_t)(ram[WR_PARTY_X] | (ram[WR_PARTY_X + 1] << 8));
+    w->mv.posY = w->mv.probeY = (uint16_t)(ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8));
     w->mv.velX = w->mv.velY = 0; w->mv.phase = 1; w->mv.moving = 0;
     uint8_t* LB = ram + CtWorldLeadBlock(ram);
-    LB[OWOBJ_XPOS] = ram[0x0283]; LB[OWOBJ_XPOS + 1] = ram[0x0284];
-    LB[OWOBJ_YPOS] = ram[0x0285]; LB[OWOBJ_YPOS + 1] = ram[0x0286];
+    LB[OWOBJ_XPOS] = ram[WR_PARTY_X]; LB[OWOBJ_XPOS + 1] = ram[WR_PARTY_X + 1];
+    LB[OWOBJ_YPOS] = ram[WR_PARTY_Y]; LB[OWOBJ_YPOS + 1] = ram[WR_PARTY_Y + 1];
     CtWorldLeadReinit(ram);
   }
   uint8_t ph0 = w->mv.phase;
   // C2/3567 `LDA $027C / CMP #01 / BNE C2/35E0`: the pad is read in free roam only -- `$027C` as it stands in this slot.
-  const int gate = ram[0x027C] == 1 && !L->fade && !L->menuPhase && !L->exitWait;
+  const int gate = ram[MR_WORLD_LOOP_STATE] == 1 && !L->fade && !L->menuPhase && !L->exitWait;
   int up = gate && L->up, down = gate && L->down, left = gate && L->left, right = gate && L->right;
   L->gate = gate;
   // C2/3567's other arms (menu2_overworld_entry.md sec. 2.3): on the input frame (the mover's phase 1) of free roam the
@@ -1864,7 +1867,7 @@ void owLeadSlotVisit(void* ctx) {
   // then Y (0x0001) with the storyline >= 0x49 -> `$027C = 9` (C2/3605-3614), then Select (0x0004) -> `$027C = 6`
   // (C2/35FC), then the d-pad. Both stores branch to the idle path C2/35B3.
   if (ph0 == 1 && gate) {
-    uint16_t f8 = (uint16_t)(ram[0x00F8] | (ram[0x00F9] << 8));
+    uint16_t f8 = (uint16_t)(ram[BR_JOYPAD_HELD_WORD] | (ram[BR_JOYPAD_HELD_WORD + 1] << 8));
     int aArm = (f8 & 0x0080) && !(w->entryLatch & 0x8000);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
     // C2/35EA-35F1 `LDA #03 / STA $027C`: the entrance is taken here, on the lead's input frame, with A held in $00F8
     // (the level, not a fresh press). overworld.md, "Host drawing notes".
@@ -1873,11 +1876,11 @@ void owLeadSlotVisit(void* ctx) {
     // (the followers, C2/3B1B) take no step, and the lead idles (35F1 BRA ->35B3). overworld.md, "Host drawing notes".
     if (aArm && L->enterOk) { CtWorldEntry en;
       if (CtWorldEntryDecode(ram, w->entryLatch, &en) && en.destLoc < 0x1F0) {
-        ram[0x027C] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)
+        ram[MR_WORLD_LOOP_STATE] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)
     if (f8 && !aArm && !(f8 & 0x0040)) {
       uint8_t to = ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49
                  : (f8 & 0x0004) ? 0x06 : 0;                                          // 358E BIT #0004
-      if (to) { ram[0x027C] = to; up = down = left = right = 0; }
+      if (to) { ram[MR_WORLD_LOOP_STATE] = to; up = down = left = right = 0; }
     }
   }
   CtWorldMoverFrame(&w->mv, ram, up, down, left, right, &wdx, &wdy);
@@ -1911,8 +1914,8 @@ void owLeadSlotVisit(void* ctx) {
   w->prevPhase = w->mv.phase;
   // The commit arms' mirrors (C2/34F3, 352D, 3742, 384F, 38EF): the live position into $0283 / $0285, then C2/3ACB's
   // 8-pixel cells into $0102 / $0103 (the save's record).
-  ram[0x0283] = (uint8_t)w->mv.posX; ram[0x0284] = (uint8_t)(w->mv.posX >> 8);
-  ram[0x0285] = (uint8_t)w->mv.posY; ram[0x0286] = (uint8_t)(w->mv.posY >> 8);
-  ram[0x0102] = (uint8_t)(w->mv.posX >> 3);
-  ram[0x0103] = (uint8_t)(w->mv.posY >> 3);
+  ram[WR_PARTY_X] = (uint8_t)w->mv.posX; ram[WR_PARTY_X + 1] = (uint8_t)(w->mv.posX >> 8);
+  ram[WR_PARTY_Y] = (uint8_t)w->mv.posY; ram[WR_PARTY_Y + 1] = (uint8_t)(w->mv.posY >> 8);
+  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(w->mv.posX >> 3);
+  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(w->mv.posY >> 3);
 }

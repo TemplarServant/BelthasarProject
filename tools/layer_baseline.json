@@ -316,7 +316,7 @@
   "field_winrom.c": 3,
   "field_worldloop.c": 11,
   "hdma_table.c": 14,
-  "host_world.c": 146,
+  "host_world.c": 28,
   "host_world.h": 4,
   "lz.c": 6,
   "menu.c": 43,
