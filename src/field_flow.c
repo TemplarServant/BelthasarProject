@@ -249,7 +249,7 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
 }
 
 // main()'s frame loop: the widescreen's off-view anim latch (C0/A902). Moved out unchanged (D8).
-void fieldWideLatchFrame(FieldMain* fm) {
+void fieldWideLatchFrame(FieldMain* fm, const CtFrameWindows* fw) {
   if (fm->wideW > CAMW && fm->f.vm && !fm->battleCompose) {
     int romList[64] = {0};
     for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64 && !fm->sten[k]) romList[o] = 1; }
@@ -272,7 +272,7 @@ void fieldWideLatchFrame(FieldMain* fm) {
       uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
       int af = an ? animTickActor(&fm->sidePlay[o], an, al, am, ai, ail, alp, ast, agen, CtSceneActorMoving(fm->f.vm, o), 0,
                                   CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : (fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);        g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
-      drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, sp, af, sx, sy, fm->front, tf, bf, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL);
+      drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, sp, af, sx, sy, fm->front, tf, bf, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, fw);
       fm->sideShown[o] = 1;
     }
   }

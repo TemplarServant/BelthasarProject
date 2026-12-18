@@ -6,7 +6,7 @@
 
 void fieldSpriteOrder(FieldMain* fm);
 void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst);
-void fieldSpriteGather(FieldMain* fm);
+void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw);
 void fieldPollEvents(FieldMain* fm);
 void fieldDecisionFrame(FieldMain* fm);
 void fieldWalkPipeFrame(FieldMain* fm);

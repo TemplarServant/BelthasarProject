@@ -25,7 +25,7 @@ int hostInterp(CtPresenter* pr);
 int hostPicH(void);
 uint8_t* fieldColdInit(CtAudio* audio, const char* why, int frameNo, long* cyc, long* wall);
 void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc, int bright,
-                       int blank, CtMotFrame* m);
+                       int blank, CtMotFrame* m, const CtFrameWindows* fw);
 int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int bright);
 int fieldTallWorldOn(const FieldMain* fm);
 #endif

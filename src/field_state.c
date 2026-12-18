@@ -336,15 +336,15 @@ int wideWipeEdge(int e, int w) { return e <= 0 ? (e < 0 ? -1 : 0) : e >= CAMW - 
 // differ: the view's screen-fixed pixels (what the overlays drew over the composed picture: the box, a menu's strip) go
 // to the middle, as a screen's UI does, and the world (the composed picture) stays where the camera put it.
 void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc, int bright,
-                              int blank, CtMotFrame* m) {
+                              int blank, CtMotFrame* m, const CtFrameWindows* fw) {
   for (int y = 0; y < CAMH; y++) {
     uint8_t* o = out + (size_t)y * w * 3; const uint8_t* s = wpic + (size_t)y * w * 3;
     if (bright <= 0 || (blank && y >= 211)) memset(o, 0, (size_t)w * 3);
     else if (bright >= 15) memcpy(o, s, (size_t)w * 3);
     else for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(s[i] * bright / 15);
-    if (g_frameWin.wipeOn[y] && !(blank && y >= 211) && bright > 0) {
-      int l = g_frameWin.wipeL[y], r = g_frameWin.wipeR[y], L = wideWipeEdge(l, w), R = wideWipeEdge(r, w);
-      uint8_t bdd[3]; for (int c = 0; c < 3; c++) bdd[c] = (uint8_t)(bright >= 15 ? g_frameWin.wipeBd[c] : g_frameWin.wipeBd[c] * bright / 15);
+    if (fw->wipeOn[y] && !(blank && y >= 211) && bright > 0) {
+      int l = fw->wipeL[y], r = fw->wipeR[y], L = wideWipeEdge(l, w), R = wideWipeEdge(r, w);
+      uint8_t bdd[3]; for (int c = 0; c < 3; c++) bdd[c] = (uint8_t)(bright >= 15 ? fw->wipeBd[c] : fw->wipeBd[c] * bright / 15);
       for (int x = 0; x < w; x++) {
         int masked = x >= L && x <= R, vx = x - x0;
         if (masked) { memcpy(o + x * 3, bdd, 3); if (m && m->w == w) m->own[y * w + x] = CT_MOT_FIXED; }

@@ -186,18 +186,18 @@ void fieldColWindowRows(const uint8_t* w128) {
 }
 // The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows),
 // `cov` = the bake's main-layer bit per map pixel (0 = the backdrop).
-void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
+void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
                                 int camx, int camy, void* sd) {
-  if (!fieldColPassOn()) return;
+  if (!fieldColPassOn(fw)) return;
   const uint8_t* subCov = NULL, *pre = NULL;
   int bBlend = 0, bSub = 0, bHalf = 0;
-  const uint8_t* sub = (sd && g_frameWin.colAddSub) ? CtFieldSceneScreens(sd, &subCov, &pre, &bBlend, &bSub, &bHalf) : NULL;
-  const uint8_t* bgSub = g_frameWin.colOn ? sub : NULL;               // (the map's pixels are redone only under a window: the bake
+  const uint8_t* sub = (sd && fw->colAddSub) ? CtFieldSceneScreens(sd, &subCov, &pre, &bBlend, &bSub, &bHalf) : NULL;
+  const uint8_t* bgSub = fw->colOn ? sub : NULL;               // (the map's pixels are redone only under a window: the bake
                                                                 //  did them for the whole screen)
   // With no window the map's pixels take the fixed colour where no sub pixel is their operand. A sub screen whose
   // coverage the bake did not keep leaves that unknown: not drawn, said once.
-  int fixMap = g_frameWin.colFixMap && !g_frameWin.colOn;
-  if (fixMap && g_frameWin.colAddSub && !sub) {
+  int fixMap = fw->colFixMap && !fw->colOn;
+  if (fixMap && fw->colAddSub && !sub) {
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "colmath: the fixed colour over a map with a sub screen the bake did not keep -- not drawn\n"); }
     fixMap = 0;
@@ -207,13 +207,13 @@ void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, con
                           (uint8_t)(((c0 >> 10) & 31) << 3 | ((c0 >> 10) & 31) >> 2) };
   for (int y = 0; y < ch && y < 256; y++) {
     int L = 1, R = 0;                                             // (no window: an empty one -- every pixel outside)
-    if (g_frameWin.colOn) {
-      L = (g_frameWin.colL[y] < 0 ? 0 : g_frameWin.colL[y]) + g_fx; R = (g_frameWin.colR[y] >= CAMW ? CAMW - 1 : g_frameWin.colR[y]) + g_fx;
+    if (fw->colOn) {
+      L = (fw->colL[y] < 0 ? 0 : fw->colL[y]) + g_fx; R = (fw->colR[y] >= CAMW ? CAMW - 1 : fw->colR[y]) + g_fx;
       if (R >= cw) R = cw - 1;
     }
     for (int x = 0; x < cw; x++) {
       uint8_t op = objPal[(size_t)y * g_fw + x];
-      if (op == 0xFF ? !(g_frameWin.colOn || fixMap) : !g_frameWin.colObjMath) continue;
+      if (op == 0xFF ? !(fw->colOn || fixMap) : !fw->colObjMath) continue;
       // A sprite pixel drawSprite already mixed in as the SUB operand of the main BG pixel above it (g_objSubDone: BG3.1
       // over the sprite, ppu_handlePixel's main = BG3, sub = OBJ) has had the PPU's one colour math. MEASURED, the rule's
       // cartridge, playthrough leg 134 (loc 0F4's flash, `$0BE0` 17, `$0121` FF): the party under the storm's BG3 is
@@ -222,23 +222,23 @@ void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, con
       int sx = (camx + x) % covW, sy = (camy + y) % covH; if (sx < 0) sx += covW; if (sy < 0) sy += covH;
       size_t bi = (size_t)sy * covW + sx;
       int lay = cov ? cov[bi] : 0, inside = x >= L && x <= R;
-      if (g_bgWinLayOn && y < CAMH && bgWinIn(x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)
+      if (g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)
       uint8_t* d = fb + ((size_t)y * g_fw + x) * 3;
       if (bgSub && op == 0xFF) {                                  // a map pixel: start from the main screen before the math
         int baked = (lay & bBlend) && subCov[bi];                 //   (outside the window that is all it shows: the
         if (baked) memcpy(d, pre + bi * 3, 3);                    //   math is prevented there; with no layer on top the
         else if (!lay && subCov[bi]) memcpy(d, bd, 3);           //   bake showed the sub pixel, the PPU the backdrop)
       }
-      if (g_frameWin.colPrevent == 3 || (g_frameWin.colPrevent == 1 && !inside) || (g_frameWin.colPrevent == 2 && inside)) continue;
+      if (fw->colPrevent == 3 || (fw->colPrevent == 1 && !inside) || (fw->colPrevent == 2 && inside)) continue;
       int on;
-      if (op != 0xFF) on = (g_frameWin.colMath & 0x10) && op >= 4;              // mainLayer 4 (palettes 4-7) / 6 (0-3, never)
-      else on = lay ? (g_frameWin.colMath & lay) != 0 : (g_frameWin.colMath & 0x20) != 0;
+      if (op != 0xFF) on = (fw->colMath & 0x10) && op >= 4;              // mainLayer 4 (palettes 4-7) / 6 (0-3, never)
+      else on = lay ? (fw->colMath & lay) != 0 : (fw->colMath & 0x20) != 0;
       if (!on) continue;
-      if (op == 0xFF && !g_frameWin.colOn && sub && subCov[bi]) continue;   // (no window: the bake did this one, with its sub pixel)
-      if (op != 0xFF && g_frameWin.colAddSub && g_frameWin.colObjOnSub) {        // the sprite is its own sub pixel (above)
+      if (op == 0xFF && !fw->colOn && sub && subCov[bi]) continue;   // (no window: the bake did this one, with its sub pixel)
+      if (op != 0xFF && fw->colAddSub && fw->colObjOnSub) {        // the sprite is its own sub pixel (above)
         for (int k = 0; k < 3; k++) {
-          int c = d[k] >> 3, r = (g_frameWin.colMath & 0x80) ? 0 : c + c;
-          if (g_frameWin.colMath & 0x40) r >>= 1;
+          int c = d[k] >> 3, r = (fw->colMath & 0x80) ? 0 : c + c;
+          if (fw->colMath & 0x40) r >>= 1;
           if (r > 31) r = 31;
           d[k] = (uint8_t)((r << 3) | (r >> 2));
         }
@@ -246,9 +246,9 @@ void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, con
       }
       int useSub = (op == 0xFF ? bgSub : sub) && subCov[bi];      // the sub pixel, else the fixed colour (not halved)
       for (int k = 0; k < 3; k++) {
-        int c = d[k] >> 3, o = useSub ? (sub[bi * 3 + k] >> 3) : g_frameWin.colFix[k];
-        int r = (g_frameWin.colMath & 0x80) ? c - o : c + o;
-        if (useSub ? (g_frameWin.colMath & 0x40) : g_frameWin.colHalf) r >>= 1;
+        int c = d[k] >> 3, o = useSub ? (sub[bi * 3 + k] >> 3) : fw->colFix[k];
+        int r = (fw->colMath & 0x80) ? c - o : c + o;
+        if (useSub ? (fw->colMath & 0x40) : fw->colHalf) r >>= 1;
         if (r > 31) r = 31; if (r < 0) r = 0;
         d[k] = (uint8_t)((r << 3) | (r >> 2));
       }

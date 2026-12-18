@@ -189,7 +189,7 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
 }
 
 // main()'s frame loop, the block under `for (int i = 0; !fm->battleCompose && i < fm->n; i++)`: moved out unchanged (D8).
-void fieldSpriteGather(FieldMain* fm) {
+void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw) {
   for (int i = 0; !fm->battleCompose && i < fm->n; i++) {
     if (fm->sten[i] && fm->oamPass) { if (!fm->winOn) continue; }
     else if (fm->sten[i]) {                                // a $0F80 prio-0/1 occluder, cutting at its
@@ -211,12 +211,12 @@ void fieldSpriteGather(FieldMain* fm) {
             int px2 = ax - fm->camx - CT_SPR_OX + x + (sdx ? atoi(sdx) : 0);
             int py2 = ay - fm->camy - CT_SPR_OY + y + (sdy ? atoi(sdy) : 1);   // SNES OBJ renders 1 scanline
             if (px2 < 0 || px2 >= fm->cw || py2 < 0 || py2 >= fm->ch) continue;    // below OAM y; clip to the
-            if (fm->winOn && bgWinAt(px2, py2)) { fm->occlWin++; continue; }       // map region (cw/ch), so a room smaller
+            if (fm->winOn && bgWinAt(fw, px2, py2)) { fm->occlWin++; continue; }       // map region (cw/ch), so a room smaller
             fm->occlCut++;                                                     // than the
             size_t bo = fieldBaseAt(&fm->f, fm->camx + px2, fm->camy + py2);          // screen is not read OOB
             if (dbg.stenViz) { uint8_t* dd = fm->fb + ((size_t)py2 * g_fw + px2) * 3;
               dd[0] = 255; dd[1] = 0; dd[2] = 255; }
-            else memcpy(fm->fb + ((size_t)py2 * g_fw + px2) * 3, (bgWinPart(px2, py2, fm->f.W, fm->f.H) ? g_bgWinPic : fm->f.base) + bo * 3, 3);
+            else memcpy(fm->fb + ((size_t)py2 * g_fw + px2) * 3, (bgWinPart(fw, px2, py2, fm->f.W, fm->f.H) ? g_bgWinPic : fm->f.base) + bo * 3, 3);
             fm->front[(size_t)py2 * g_fw + px2] = 0;
             CtMotTag(fm->mot, px2, py2, occTag ? occTag : CtMotMapOwner(fm->motCov ? fm->motCov[bo] : 1, 0));
             CtMotSpriteHole(fm->mot, px2, py2, occTag);
@@ -356,7 +356,7 @@ void fieldSpriteGather(FieldMain* fm) {
       }
       int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,
                  prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,
-                 0, fm->pmask, pShadow, &pStenSrc);
+                 0, fm->pmask, pShadow, &pStenSrc, fw);
       g_bObjPalCur = -1;
       // CT_ACTDBG: the lead PC's own depth answer, printed only when it changes: the byte, whether
       // that makes him an occluder, whether a window is open, and whether he ended up on screen.
@@ -404,7 +404,7 @@ void fieldSpriteGather(FieldMain* fm) {
       int np = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, sp, fm->actorAf[o], ax - fm->camx, ay - fm->camy, fm->front, tp, bp,
                  rot ? rstart : 0, rot ? rspan : 0, rphase, bstart, bn, bbgr,
                  (fm->winOn && (fm->sten[i] || CtSceneActorColorGated(fm->f.vm, o))) ? fm->winOn : 0, NULL, aShadow,
-                 fm->sten[i] ? NULL : &aStenSrc);
+                 fm->sten[i] ? NULL : &aStenSrc, fw);
       g_bObjPalCur = -1;
       if (fm->sten[i]) fm->occlDrawn += np;
     }

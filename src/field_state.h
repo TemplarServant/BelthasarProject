@@ -34,7 +34,7 @@ int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line,
 void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram);
 int wideWipeEdge(int e, int w);
 void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc, int bright,
-                       int blank, CtMotFrame* m);
+                       int blank, CtMotFrame* m, const CtFrameWindows* fw);
 
 // field.c's, used here
 #endif
