@@ -861,6 +861,19 @@ Robo. Checks `playthrough-branch-fiona-shrine-and-red-gate-*` (mutation: op 38 o
 Fiona's Villa is played to its end. Left of the side quests: the Sun Stone, the Northern Ruins, the Giant's Claw, the
 Geno Dome.
 
+## Side quests: the Geno Dome (2026-12-18)
+
+`137m_geno_dome_door` (3380 frames, from 137l_lucca_red_gate's end): from 1F0 down and right onto the Epoch (from
+(384, 680) the forest's edge stops the lead; down first, then right to (408, 696)), A; the gauge two eras up: 1F2,
+2300 A.D. The world's records at `$7E:7E00` there (names from C6/F400): the Geno Dome is name 48 at cell (72, 46),
+destination 0F8. The Epoch lands at (1120, 760) (A at (1152, 776) or (1184, 760) does not); the lead's arrival at
+(1160, 736) finds the record ((1152, 744), on the same cell, does not set `$0282` bit 0). In 0F8 (scene 248) the
+console obj8 at (112, 872) is reached from below ((112, 887), Up: the room stops the lead at y 887). Its fn1: `D2 03`
+(Robo in the party), `20 08` / `12 08 03 00 11` (the lead is Robo, else skip): not him, so box 43 "Please follow me."
+and `C8 00`, the order menu (B after 60 frames leaves it unchanged; A on Crono, Down, Down, A swaps him with Robo).
+A again with Robo in front: the console's scene by its boxes, the door (10, 53) to 0F9 opens. **SAME** on both
+clocks, every change on the same frame, the end picture 0 px.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
