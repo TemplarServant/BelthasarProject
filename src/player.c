@@ -109,10 +109,10 @@ void CtPlayerDpadIntent(uint8_t* ram, uint8_t dpadNib, int strong) {
 // C0/9175 screen/map edge tests (C0/5B63-5B8C): carry set on RTS = the edge blocks that axis (returns
 // nonzero). X = the player's actor index ($0197). 9175 dispatches down ($1D30 > 0) -> 5B63, up -> 5B71,
 // right ($1D2E > 0) -> 5B79, left -> 5B86.
-static int edgeDown (const uint8_t* r, int X) { return r[0x1881 + X] >= (uint8_t)(r[FR_SCROLL_BOUND_BOTTOM] + 1); }   // 5B63: CMP $1881,X vs $1D1D+1
-static int edgeUp   (const uint8_t* r, int X) { return (uint8_t)(r[FR_SCROLL_BOUND_TOP] + 1) >= r[0x1881 + X]; }   // 5B71: A=$1D1C+1 CMP $1881,X
-static int edgeRight(const uint8_t* r, int X) { return r[0x1801 + X] >= r[FR_SCROLL_BOUND_RIGHT]; }                  // 5B79: CMP $1801,X vs $1D1B
-static int edgeLeft (const uint8_t* r, int X) { return r[FR_SCROLL_BOUND_LEFT] >= r[0x1801 + X]; }                  // 5B86: A=$1D1A CMP $1801,X
+static int edgeDown (const uint8_t* r, int X) { return r[MR_FIELD_OBJ_Y + 1 + X] >= (uint8_t)(r[FR_SCROLL_BOUND_BOTTOM] + 1); }   // 5B63: CMP $1881,X vs $1D1D+1
+static int edgeUp   (const uint8_t* r, int X) { return (uint8_t)(r[FR_SCROLL_BOUND_TOP] + 1) >= r[MR_FIELD_OBJ_Y + 1 + X]; }   // 5B71: A=$1D1C+1 CMP $1881,X
+static int edgeRight(const uint8_t* r, int X) { return r[MR_FIELD_OBJ_X + 1 + X] >= r[FR_SCROLL_BOUND_RIGHT]; }                  // 5B79: CMP $1801,X vs $1D1B
+static int edgeLeft (const uint8_t* r, int X) { return r[FR_SCROLL_BOUND_LEFT] >= r[MR_FIELD_OBJ_X + 1 + X]; }                  // 5B86: A=$1D1A CMP $1801,X
 
 void CtPlayerControl(uint8_t* ram) {
   ram[FV_TOUCH_LATCH] = 0x80;
