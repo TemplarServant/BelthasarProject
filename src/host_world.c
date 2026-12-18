@@ -10,6 +10,7 @@
 #include "rom_verify.h"
 #include "romview.h"
 #include "scene.h"
+#include "frame.h"
 #include "assets.h"
 #include "lz.h"
 #include "ct_vm.h"
@@ -811,16 +812,10 @@ static void worldDrawAmbientSprites(World* w, uint8_t* fb) {
 // picture's left and bottom edges.
 // overworld.md, "Host drawing notes".
 int g_owPlacardDx, g_owPlacardDy, g_owPlacardN, g_owPlacardName[8];
-static int owPlacardEntry(const uint8_t* o, int i) {
-  if ((!g_owPlacardDx && !g_owPlacardDy) || !g_owPlacardN) return 0;
-  int y = o[i * 4 + 1], nm = (o[i * 4 + 2] | (o[i * 4 + 3] << 8)) & 0x1FF;
-  if (y < 184 || y > 200) return 0;
-  for (int k = 0; k < g_owPlacardN; k++) if (g_owPlacardName[k] == nm) return 1;
-  return 0;
-}
 // `W` columns with the 256-wide view at `X0` (the widescreen's sides: an OAM X from 256 up to the right side's end is to the
 // right of the view, not 512 to its left); `oi` (if any) gets each pixel's OAM index.
 static void worldObjLinePieces(const World* w, int y, uint8_t* pix, uint8_t* pri, int16_t* oi, int W, int X0);
+static CtFrameObjs g_owFo;                 // this compose's sprite part (owFrameObjsFill), what the OBJ lines read
 // OBSEL ($2101) as the world last wrote it: $60 on every world (16 / 32 pixel sprites from VRAM word 0, C2/6AB8), $03 inside
 // the time gauge (8 / 16 from word $6000, C2/6A41).
 static uint8_t g_owObsel = 0x60;
@@ -834,19 +829,55 @@ static inline int owRowY(int y) { return y + g_owY0; }                        //
 static inline int owLineY(int y) { int l = y + g_owY0; return l < 0 ? 0 : l > CAMH - 1 ? CAMH - 1 : l; }   // (its table line)
 static inline int owMosY(int y, int n) { int l = y + g_owY0; return l - ((l % n) + n) % n; }
 #define OW_WMAX 544                         // (the widest picture the world composes, in pixels)
-static void worldObjLine(const World* w, int y, uint8_t* pix, uint8_t* pri, uint8_t* oi, int W, int X0) {
+// The frame's sprite part (frame.h) for the world: the OAM the raster shows (w->oamShow) decoded with OBSEL `obsel` (the
+// sizes and the two name tables' VRAM words), and the 512 OBJ tiles those name tables hold, as colour indexes.
+static void owFrameObjsFill(CtFrameObjs* fo, const World* w, uint8_t obsel) {
   static const int kSizes[8][2] = { { 8, 16 }, { 8, 32 }, { 8, 64 }, { 16, 32 }, { 16, 64 }, { 32, 64 }, { 16, 32 }, { 16, 32 } };
-  const int* sizes = kSizes[(g_owObsel >> 5) & 7];             // ppu.c spriteSizes
+  const int* sizes = kSizes[(obsel >> 5) & 7];                 // ppu.c spriteSizes
   const uint8_t* o = w->oamShow;
+  fo->boot = 0;
+  for (int i = 0; i < 128; i++) {
+    CtFrameObj* q = &fo->e[i];
+    int hi = (o[0x200 + (i >> 2)] >> ((i & 3) * 2)) & 3, x = o[i * 4] | ((hi & 1) << 8);
+    uint16_t word = (uint16_t)(o[i * 4 + 2] | (o[i * 4 + 3] << 8));
+    q->x = (int16_t)(x > 255 ? x - 512 : x); q->y = o[i * 4 + 1]; q->size = (uint8_t)sizes[(hi >> 1) & 1];
+    q->tile = (uint16_t)(word & 0x1FF); q->hflip = (word & 0x4000) != 0; q->vflip = (word & 0x8000) != 0;
+    q->pal = (uint8_t)((word & 0x0E00) >> 9); q->prio = (uint8_t)((word & 0x3000) >> 12);
+    q->owner = -1; q->ownerX = q->ownerY = 0; q->gated = 0;
+  }
+  for (int t = 0; t < 512; t++) {
+    unsigned objAdr = ((unsigned)(obsel & 7) << 13) + ((t & 0x100) ? (((unsigned)((obsel >> 3) & 3) + 1) << 12) : 0u);
+    for (int r = 0; r < 8; r++) {
+      unsigned w1 = (objAdr + (unsigned)(t & 0xFF) * 16u + (unsigned)r) & 0x7FFF;
+      unsigned w2 = (objAdr + (unsigned)(t & 0xFF) * 16u + 8u + (unsigned)r) & 0x7FFF;
+      uint16_t plane1 = (uint16_t)(w->vram[w1 * 2] | (w->vram[w1 * 2 + 1] << 8));
+      uint16_t plane2 = (uint16_t)(w->vram[w2 * 2] | (w->vram[w2 * 2 + 1] << 8));
+      for (int px = 0; px < 8; px++) {
+        int shift = 7 - px;
+        fo->tilePx[t][r * 8 + px] = (uint8_t)(((plane1 >> shift) & 1) | (((plane1 >> (8 + shift)) & 1) << 1) |
+                                              (((plane2 >> shift) & 1) << 2) | (((plane2 >> (8 + shift)) & 1) << 3));
+      }
+    }
+  }
+}
+// The era placard's pieces (a mod: the widescreen / the taller picture move them), told by their place and name.
+static int owPlacardObj(const CtFrameObj* q) {
+  if ((!g_owPlacardDx && !g_owPlacardDy) || !g_owPlacardN) return 0;
+  if (q->y < 184 || q->y > 200) return 0;
+  for (int k = 0; k < g_owPlacardN; k++) if (g_owPlacardName[k] == q->tile) return 1;
+  return 0;
+}
+// One OBJ line from the frame's sprite part alone (no World): ppu_evaluateSprites' range and time limits.
+static void worldObjLine(const CtFrameObjs* fo, int y, uint8_t* pix, uint8_t* pri, uint8_t* oi, int W, int X0) {
   memset(pix, 0, (size_t)W);
   int line = y, found[32], nf = 0, tiles = 0;
   for (int i = 0; i < 128; i++) {
-    int hi = (o[0x200 + (i >> 2)] >> ((i & 3) * 2)) & 3;
-    int size = sizes[(hi >> 1) & 1];
-    const int plc = owPlacardEntry(o, i);
-    uint8_t row = (uint8_t)(line - o[i * 4 + 1] - (plc ? g_owPlacardDy : 0));
+    const CtFrameObj* q = &fo->e[i];
+    int size = q->size;
+    const int plc = owPlacardObj(q);
+    uint8_t row = (uint8_t)(line - q->y - (plc ? g_owPlacardDy : 0));
     if (row >= size) continue;
-    int x = o[i * 4] | ((hi & 1) << 8);
+    int x = q->x < 0 ? q->x + 512 : q->x;
     if (x > 255 && !(X0 > 0 && x < W - X0 + 32)) x -= 512;
     if (plc) x += g_owPlacardDx;
     if (x + X0 <= -size) continue;
@@ -855,29 +886,23 @@ static void worldObjLine(const World* w, int y, uint8_t* pix, uint8_t* pri, uint
   }
   for (int k = nf; k > 0; k--) {
     int i = found[k - 1];
-    int hi = (o[0x200 + (i >> 2)] >> ((i & 3) * 2)) & 3;
-    int size = sizes[(hi >> 1) & 1];
-    const int plc = owPlacardEntry(o, i);
-    uint8_t row = (uint8_t)(line - o[i * 4 + 1] - (plc ? g_owPlacardDy : 0));
-    int x = o[i * 4] | ((hi & 1) << 8);
+    const CtFrameObj* q = &fo->e[i];
+    int size = q->size;
+    const int plc = owPlacardObj(q);
+    uint8_t row = (uint8_t)(line - q->y - (plc ? g_owPlacardDy : 0));
+    int x = q->x < 0 ? q->x + 512 : q->x;
     if (x > 255 && !(X0 > 0 && x < W - X0 + 32)) x -= 512;
     if (plc) x += g_owPlacardDx;
-    uint16_t word = (uint16_t)(o[i * 4 + 2] | (o[i * 4 + 3] << 8));
-    int tile = word & 0xFF, palette = (word & 0x0E00) >> 9, prio = (word & 0x3000) >> 12, hflip = (word & 0x4000) != 0;
-    if (word & 0x8000) row = (uint8_t)(size - 1 - row);
+    int tile = q->tile & 0xFF, palette = q->pal, prio = q->prio, hflip = q->hflip;
+    if (q->vflip) row = (uint8_t)(size - 1 - row);
     for (int col = 0; col < size; col += 8) {
       if (!(col + x + X0 > -8 && col + x + X0 < W)) continue;
       if (++tiles > 34) break;
       int usedCol = hflip ? size - 1 - col : col;
       uint8_t usedTile = (uint8_t)((((tile >> 4) + (row / 8)) << 4) | (((tile & 0xF) + (usedCol / 8)) & 0xF));
-      unsigned objAdr = ((unsigned)(g_owObsel & 7) << 13) + ((word & 0x100) ? (((unsigned)((g_owObsel >> 3) & 3) + 1) << 12) : 0u);
-      unsigned w1 = (objAdr + usedTile * 16u + (row & 7u)) & 0x7FFF, w2 = (objAdr + usedTile * 16u + 8u + (row & 7u)) & 0x7FFF;
-      uint16_t plane1 = (uint16_t)(w->vram[w1 * 2] | (w->vram[w1 * 2 + 1] << 8));
-      uint16_t plane2 = (uint16_t)(w->vram[w2 * 2] | (w->vram[w2 * 2 + 1] << 8));
+      const uint8_t* tp = fo->tilePx[(q->tile & 0x100) | usedTile] + (row & 7) * 8;
       for (int px = 0; px < 8; px++) {
-        int shift = hflip ? px : 7 - px;
-        int v = ((plane1 >> shift) & 1) | (((plane1 >> (8 + shift)) & 1) << 1) |
-                (((plane2 >> shift) & 1) << 2) | (((plane2 >> (8 + shift)) & 1) << 3);
+        int v = tp[hflip ? 7 - px : px];
         int sc = col + x + X0 + px;
         if (v && sc >= 0 && sc < W) { pix[sc] = (uint8_t)(0x80 + 16 * palette + v); pri[sc] = (uint8_t)prio; if (oi) oi[sc] = (uint8_t)i; }
       }
@@ -927,7 +952,7 @@ static void owObjLineAt(const World* w, int y, uint8_t* pix, uint8_t* pri, uint8
   static int16_t pscratch[OW_WMAX];
   if (X0 > 0 && (pieces || out)) { worldObjLinePieces(w, line, pix, pri, pi ? pi : pscratch, W, X0); return; }
   if (out) { memset(pix, 0, (size_t)W); return; }
-  worldObjLine(w, line, pix, pri, oi, W, X0);
+  worldObjLine(&g_owFo, line, pix, pri, oi, W, X0);
 }
 
 // ---- the overworld's WINDOW 1 (op 4E -> $C6:E241, field_window_wipe.md sec. 6) ----
@@ -1157,6 +1182,7 @@ void worldComposeGauge(World* w, uint8_t* fb) {
   const int hs = owS13(zp[0x20] | (zp[0x21] << 8)), vs = owS13(zp[0x26] | (zp[0x27] << 8));
   uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX];
   uint8_t keep = g_owObsel; g_owObsel = 0x03;
+  owFrameObjsFill(&g_owFo, w, g_owObsel);
   for (int y = 0; y < CAMH; y++) {
     int line = y + OW_M7_LINE;
     uint16_t v;
@@ -1173,7 +1199,7 @@ void worldComposeGauge(World* w, uint8_t* fb) {
     cV = (cV & 0x2000) ? (cV | ~1023) : (cV & 1023);
     int sx = ((A * cH) & ~63) + ((B * line) & ~63) + ((B * cV) & ~63) + (xc << 8);
     int sy = ((C * cH) & ~63) + ((D * line) & ~63) + ((D * cV) & ~63) + (yc << 8);
-    if (tm & 0x10) worldObjLine(w, y, opix, opri, oidx, CAMW, 0); else memset(opix, 0, CAMW);
+    if (tm & 0x10) worldObjLine(&g_owFo, y, opix, opri, oidx, CAMW, 0); else memset(opix, 0, CAMW);
     uint8_t* dst = fb + (size_t)y * CAMW * 3;
     for (int x = 0; x < CAMW; x++) {
       int bg = 0;
@@ -1248,6 +1274,7 @@ void worldComposeMap(World* w, uint8_t* fb) {
   const int mz = owMosaicSize(wr), mo = owMosaicOn(wr, 0);
   uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX];
   uint8_t keep = g_owObsel; g_owObsel = 0x63;
+  owFrameObjsFill(&g_owFo, w, g_owObsel);
   for (int y = 0; y < CAMH; y++) {
     uint16_t v;
     if (owHdmaWordAt(wr, en, 0x32, y + OW_MAP_FIXLINE, &v)) {         // a $2132 write: bits 5 / 6 / 7 pick red / green / blue
@@ -1261,7 +1288,7 @@ void worldComposeMap(World* w, uint8_t* fb) {
     cV = (cV & 0x2000) ? (cV | ~1023) : (cV & 1023);
     int sx = ((A * cH) & ~63) + ((B * line) & ~63) + ((B * cV) & ~63) + (xc << 8);
     int sy = ((C * cH) & ~63) + ((D * line) & ~63) + ((D * cV) & ~63) + (yc << 8);
-    if (tm & 0x10) worldObjLine(w, y, opix, opri, oidx, CAMW, 0); else memset(opix, 0, CAMW);
+    if (tm & 0x10) worldObjLine(&g_owFo, y, opix, opri, oidx, CAMW, 0); else memset(opix, 0, CAMW);
     uint8_t* dst = fb + (size_t)y * CAMW * 3;
     for (int x = 0; x < CAMW; x++) {
       int bg = 0;
@@ -1299,6 +1326,7 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
   // world's load script (op 0x13 at $7F:0405). Every register below is the shadow as the NMI pushed it before this
   // frame's pass (C2/0240-02AD, then C2/0333 JSR C2/051D). ow_colour_math_per_world.md; overworld.md.
   const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;
+  owFrameObjsFill(&g_owFo, w, g_owObsel);                // (the frame's sprite part: what the OBJ lines below read)
   const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;
   const int mathBg3  = (cgadsub & 0x04) != 0;           // $2131 bit2 = colour math on BG3
   const int mathHalf = (cgadsub & 0x40) != 0;           // bit6 = halve the result
