@@ -15381,7 +15381,7 @@
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "    song = w->wram[0x1B9B + region];                            // C2/2F25",
+          "find": "    song = w->wram[WR_REGION_SONG + region];                            // C2/2F25",
           "replace": "    (void)region;  /* MUT: keep the C2/2C50 seed, no zoning */",
           "why": "C2/2F0F zones the entry song: the arrival cell's C2/62ED region nibble indexes $1B9B (C2/2F25). Without that load the song stays the field shadow C2/2C50 seeded from $29AE, which is $1E -- the boat entry's region 0 must read $01."
         }
@@ -17690,7 +17690,7 @@
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "  const int cgadsub  = zp ? zp[0x0046] : 0x44;",
+          "find": "  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
           "replace": "  const int cgadsub  = 0x44;   // MUT: world 0's colour math everywhere",
           "why": "600 A.D. composites half-bright again -- the dark mist/ocean the user reported"
         },
@@ -17708,7 +17708,7 @@
         },
         {
           "file": "src/host_world.c",
-          "find": "  w->wram[0x0041] = 0x17;                              // C2/0155 TM = BG1+BG2+BG3+OBJ",
+          "find": "  w->wram[WR_TM_SHADOW] = 0x17;                              // C2/0155 TM = BG1+BG2+BG3+OBJ",
           "replace": "  /* MUT: C2/0155's TM store not made */",
           "why": "The composer gates its layers on the TM shadow $0041 (C2/027D); a world entered from the field never gets C2/012F's $17 and composes nothing."
         },
@@ -32598,8 +32598,8 @@
         },
         {
           "file": "src/host_world.c",
-          "find": "                         : (unsigned)(wram[0x8A46] | (wram[0x8A47] << 8)) + (unsigned)(i - 112);",
-          "replace": "                         : (unsigned)(wram[0x8A46] | (wram[0x8A47] << 8)) + (unsigned)(i - 100);   /* MUT: the second entry 12 lines early */",
+          "find": "                         : (unsigned)(wram[WR_HDMA_TABLE2 + 4] | (wram[WR_HDMA_TABLE2 + 5] << 8)) + (unsigned)(i - 112);",
+          "replace": "                         : (unsigned)(wram[WR_HDMA_TABLE2 + 4] | (wram[WR_HDMA_TABLE2 + 5] << 8)) + (unsigned)(i - 100);   /* MUT: the second entry 12 lines early */",
           "why": "$C6:E243 `LDA #F0 / STA $7E8A42 / STA $7E8A45`: both entries are $70 = 112 lines (indirect, repeat) and the second points $70 past the first, so line 113 reads the second pointer's first byte -- a split that reads it 12 bytes on shifts the lower half of the window (a first attempt that moved only the split line was a no-op, the halves being contiguous)"
         },
         {
@@ -42079,8 +42079,8 @@
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "  const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;\n  const int cgadsub  = zp ? zp[0x0046] : 0x44;",
-          "replace": "  const uint8_t* zp = w->wram;  /* MUT */\n  const int cgadsub  = zp ? zp[0x0046] : 0x44;",
+          "find": "  const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
+          "replace": "  const uint8_t* zp = w->wram;  /* MUT */\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
           "why": "the compositor reads the live direct page: the flash lands a frame early on both edges"
         }
       ]
@@ -45904,7 +45904,7 @@
         },
         {
           "file": "src/host_world.c",
-          "find": "  const int subOwn = zp && ((zp[0x0042] & 0x13) != (tmain & 0x13)) && mathBg3 && !mathFix;   // owComposeSub",
+          "find": "  const int subOwn = zp && ((zp[WR_TS_SHADOW] & 0x13) != (tmain & 0x13)) && mathBg3 && !mathFix;   // owComposeSub",
           "replace": "  const int subOwn = 0;   /* MUT */",
           "why": "with TS = 12 the BG3 silhouette adds BG2's waved sea, not the black backdrop"
         }
@@ -53046,8 +53046,8 @@
         },
         {
           "file": "src/host_world.c",
-          "find": "  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);\n  w->wram[0x1BA6] = w->wram[0x10000];\n  worldLoadObjFromRom(w);",
-          "replace": "  worldLoadObjFromRom(w);\n  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);\n  w->wram[0x1BA6] = w->wram[0x10000];   /* MUT */",
+          "find": "  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);\n  w->wram[WR_STORYLINE] = w->wram[0x10000];\n  worldLoadObjFromRom(w);",
+          "replace": "  worldLoadObjFromRom(w);\n  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);\n  w->wram[WR_STORYLINE] = w->wram[0x10000];   /* MUT */",
           "why": "C2/26D6 copies $7F:01F0 to $1BA7 at C2/23BA, before C2/2C93's sprite and palette load, where C2/2DE1 reads $1BA8 bit 7 for 1F1's Black Omen palette row; copied after it, leg 137j's return to 1F1 puts that palette on row $0A80 (279 px of the end picture)"
         }
       ],
@@ -57310,7 +57310,7 @@
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "        ram[0x027C] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)",
+          "find": "        ram[MR_WORLD_LOOP_STATE] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)",
           "replace": "        (void)en; } }   /* MUT: the 3 is stored after the pass */",
           "why": "C2/35EA LDA #03 / STA $027C is in the lead's input frame: the blocks after it read 3 in the same pass"
         }
@@ -57344,7 +57344,7 @@
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "        ram[0x027C] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)",
+          "find": "        ram[MR_WORLD_LOOP_STATE] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)",
           "replace": "        (void)en; } }   /* MUT: the 3 is stored after the pass */",
           "why": "C2/35EA LDA #03 / STA $027C is in the lead's input frame: the blocks after it read 3 in the same pass"
         }
@@ -58116,7 +58116,7 @@
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "  if (!g_owCaptureStart) { w->wram[0x1BEC] = 0; w->wram[0x1BF6] = 0; }",
+          "find": "  if (!g_owCaptureStart) { w->wram[WR_SOUND_REQ_PENDING] = 0; w->wram[WR_FADE_MUTEX] = 0; }",
           "replace": "  /* MUT */",
           "why": "the seed's mutex stays set: the world never fades in"
         }
