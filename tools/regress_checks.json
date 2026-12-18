@@ -53293,7 +53293,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 689 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 690 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -65487,6 +65487,55 @@
           "why": "$2A1F bit 5 ignored: the lost final battle is a game over and never reaches 1F7 / 1DC"
         }
       ]
+    },
+    {
+      "name": "battle-oam-builder-on-the-cartridges-wram-vs-oracle",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--battleoamrom",
+        "--from",
+        "saves/attract_087_ice_f7700.state",
+        "--frames",
+        "600"
+      ],
+      "env": {
+        "CT_ORACLE_LOGICAL": "1"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/attract_087_ice_f7700.state"
+      ],
+      "expect": [
+        "battleoamrom: 217 composes graded over 600 frames (8178 entries on the picture), 0 differ",
+        "battleoamrom: laid 7072 cells, 0 status icons, 57 number rows, 259 effect objects in front / 0 behind, 199 shadows, 8 afterimages, 300 front entries"
+      ],
+      "pin": [
+        "^battleoamrom: "
+      ],
+      "timeout_s": 30,
+      "note_pass": "the port's fight OAM builder (CE/F066 + CF/E83A) run on the cartridge's own WRAM at every compose of the attract's 087 fight builds the cartridge's $0710-$091F byte for byte",
+      "mutations": [
+        {
+          "file": "src/battle_oam.c",
+          "find": "  wr(b, OAM_BASE + c, (uint8_t)(m[BR_FOOT_X + cmb] - 8));",
+          "replace": "  wr(b, OAM_BASE + c, (uint8_t)(m[BR_FOOT_X + cmb] - 7));   /* MUT */",
+          "why": "the ground shadow's X is the foot - 8 (CF/EA95-EA9B); one pixel off must show in every shadowed frame"
+        },
+        {
+          "file": "src/battle_oam.c",
+          "find": "      if (key[y] < key[x + 1]) {",
+          "replace": "      if (key[y] > key[x + 1]) {   /* MUT: the order reversed */",
+          "why": "CF/E873-E89F sorts by foot Y with the front entries (key FE) first; reversed, the combatants take other OAM slots"
+        },
+        {
+          "file": "src/battle_oam.c",
+          "find": "    for (int k = 0; k < 16; k++) wr(b, OAM_BASE + b->c9 + k, b->m[BR_POPUP_OAM + 16 * cmb + k]);",
+          "replace": "    for (int k = 0; k < 12; k++) wr(b, OAM_BASE + b->c9 + k, b->m[BR_POPUP_OAM + 16 * cmb + k]);   /* MUT: the last digit not laid */",
+          "why": "CF/EEC3-EEE6 copies the number row's 16 bytes, four entries; a row short of its last digit must show on the damage frames"
+        }
+      ],
+      "notes": "STEP 0 of disasm/notes/battle_oam_build.md (sec. 5): src/battle_oam.c CtBattleOamBuild is the ROM's fight OAM builder -- the park CE/F066 and the compose CF/E83A with its callees (the list and its sort, the template groups CF/EB94, the cells CF/EAC5, the number rows CF/EE9F, the status icon CF/EE2C, the effect objects CF/EEEB via CF/EDB8 / CF/EDF7, the ground shadow CF/EA8A, the afterimage CF/E92C) -- check-only: it writes nothing the game reads. ct.exe --battleoamrom steps the recipe state (tools/fixtures/attract.json, the rule's attract at f7700: the Ice Sword fight at loc 087) under the rule, snapshots the WRAM and the mirror at each CF/E83A entry, runs the builder on them with no host (the ROM's own bytes for the state the port keeps in host structs) and compares its $0710-$091F with the ROM's at CF/E77B ($0900 aside: CF/EE9F writes it whole). Grades the builder's derivation, not the port's battle state (tools/battle_oam_cmp.py grades that; its divergences are the work list in the dossier). The second line pins what the run exercised, so a run that stops laying a kind of piece fails. Status icons (CF/EE2C) are not exercised by any recipe fight measured (open). RE-PIN only with a builder change that keeps 0 differ."
     }
   ],
   "excluded": [

@@ -2,7 +2,7 @@
 
 Dossier for the decoupling plan's P3 battle sprite cut (docs/DECOUPLING_PLAN.md). 2026-12-18.
 
-Research only . Tags: **[ROM]** = read here with `tools/romdis.py` (file
+Tags: **[ROM]** = read here with `tools/romdis.py` (file
 offsets given); **[NOTE]** = stated in disasm/notes (file + section); **[PORT]** = read in the source (file:line, main
 checkout unless "branch" = the P3 frame branch (PR #324 and the windows cuts stacked on it)); **HYPOTHESIS** = not derived, to measure.
 
@@ -179,3 +179,78 @@ marked so, and that step 0's compare will be close (the per-piece state exists, 
 * The cloud's MVP copies at entries 20-35: visible on the cartridge? (the port does not draw them)
 * CF/EE9F's whole high-table byte at an unaligned cursor: does it clear a neighbour's X bit 8 on the oracle?
 * battleCritFlashRender's CT_CRIT_FLASH_PEAK = 28 is not traced to the ROM: audit it.
+
+## 5. Step 0 results (2026-12-18)
+
+**What was built.** src/battle_oam.c `CtBattleOamBuild(mem, h, oam[0x220])`: the park CE/F066 and the compose CF/E83A
+with every callee of sec. 1 (the list and its exchange sort, EB94's template groups, EAC5's cells, EDB8 -> EE9F / EE2C
+/ EEEB, EDF7, EA8A, E92C), on the compose snapshot; it writes only the caller's image. The template `$11B0` and the
+byte counts `$73,X` are rebuilt from the ROM (CC/ED87 + CC/EDEB, CC/E960 / CC/EA7E) because the port does not run
+those boot writers; the high-table masks from CC:F4C4. State the port keeps in host structs is read there (shadow
+flag `h->ascShadow`, afterimage countdown `h->trailCmp`, number rows `h->popups`, `$A028` = `h->composeHeld` because
+the port copies `$CD29` into `$A028` before its compose point); with `h == NULL` the ROM's own bytes are read instead.
+New names in src/battle_ram.h: `BR_OAM_MIRROR` (0700), `BR_CELL_BYTE_COUNT` (1D7F), `BR_ENEMY_TEMPLATE_PAL` (988B),
+`BR_CELL_OFFSET` (9F47), `BR_POPUP_ROW_ON` (A3D4), `BR_SHADOW_ON` (A5D8).
+
+Two checks, both in docs/DEBUG_SURFACE.md:
+
+* **ROM mode** -- `CT_ORACLE_LOGICAL=1 build/ct.exe --battleoamrom --from <state> --frames N`: the oracle steps the state;
+  at each CF/E83A the WRAM and the mirror are snapshot, the builder runs with `h == NULL`, and its `$0710-$091F` is
+  compared with the ROM's at CF/E77B (`$0900` aside: entries 0-3 are the menu's). This grades the derivation alone.
+* **Port mode** -- `python3 tools/battle_oam_cmp.py [case|attract] [-v]`: Belthasar with `CT_BATTLE_OAMBUILD=<file>`
+  (src/battle.c battleOamBuildCheck, after battleOamUpload; the cloud's CD/2BFC moves applied when it ran) against
+  `ct.exe --monitor O0:544` (the PPU OAM the frame's NMI shipped; `O` is new in src/harness_probe.c) under the rule,
+  entries 4-127 per field (Y, 9-bit X, name, attr, size; Y F0 on both = parked = equal). This grades the port's state.
+
+**ROM mode: 0 differ everywhere measured.** GATO (saves/battle_re/gato_wait.state, tools/battle_ab.py's six drives:
+821-1421 composes each); the 66 battle_ab combos (7 characters x 8 techs, items BD/BE/C0/C8, the base); the attract's
+`attract_demo_battle_f1850` (302 composes / 600 frames), `attract_07d_battle_f4540` (600 / 600),
+`attract_087_ice_f7700` (217 / 600); bat2 / bat3 / bat9_lake, roly_rider_battle, fx_lightning2_c920,
+hetake_dissolve_anim_ppu, forest_battle_3hetake, gato_inbattle, fx_frog_heal_c975. Exercised: cells, number rows,
+effect objects in front (087 ice: 259) and behind (Lucca tech 0 in battle_ab: 81), ground shadows, afterimages (087 ice:
+8; Ayla tech 6: 89), front entries. **Not exercised: the status icon CF/EE2C** (0 in every run; poking an HP low did not
+raise one) -- OPEN, its port is read from the ROM but ungraded. Pinned: regress check
+`battle-oam-builder-on-the-cartridges-wram-vs-oracle` (087 ice, 600 frames, quick, 3 mutations killed). No builder
+derivation bug remains open in the states measured.
+
+**Port mode: no fight matches completely.** Lag 0 on every GATO case (the port's field frame = the cartridge's):
+
+| case | frames | identical | differ |
+|---|---|---|---|
+| gato-idle | 821 | 511 | 310 |
+| gato-attack | 1021 | 310 | 711 |
+| crono-tech-0 | 1221 | 454 | 767 |
+| marle-heal | 1221 | 581 | 640 |
+| tonic | 1121 | 557 | 564 |
+| attack-with-marle | 1421 | 176 | 1245 |
+| attract fight 0 (0AD, lag 1736) | 374 | 0 | 374 |
+| attract fight 1 (07D, lag 4424) | 628 | 0 | 628 |
+| attract fight 2 (087, lag 7201) | 532 | 0 | 532 |
+
+(The attract's lags are a nearest-frame vote: no built frame equals a shipped one.) Every first divergence is the
+port's STATE, not the builder (the builder is exact on the cartridge's state, above). The work list:
+
+1. **Boot: one frame early.** The port's first upload is f279 (battle f59) where the cartridge still ships the field's
+   OAM (entry 4 Y E0 vs 90 on every case); the cartridge's first CF/E300 DMA of the mirror is a frame later.
+2. **Entrance: the PCs' feet and cell offsets.** b60-b145: the port lays Crono's cells at his final foot (86,90)
+   where the cartridge walks him in from (7E,60..); f362-365 only Crono. The run-in's foot path is not in the port's
+   WRAM image at the compose.
+3. **Cell offsets `$9F47` (C1/1C4A's gather) are not the pose's.** Enemy action poses (GATO's attack, f456-612) keep
+   the idle offsets in the port's `$9F47` (the port poses from `h->ascPmPose`, it does not gather into WRAM); PC
+   offsets after an action differ for the rest of the fight (Crono 7D vs 7E on 3 of 4 cells after his attack). In the
+   attract fights `$9F47` is not populated at all: every cell of a combatant sits on one point (Crono X120 Y177 x4 vs
+   the cartridge's 112 / 129, 145, 177, 161), and X differs by 8 besides -- both the port's state.
+4. **Effect object frames out of phase.** GATO's second attack f1034-1099: the names (E6/E8/EA) are out of phase
+   with the cartridge's: the effect objects' frame state (`$A2C0`) differs; which writer is not located yet.
+5. **Number row's last frame.** The cartridge ships the row one frame after the port's popup ends (marle-heal f582,
+   f980). Otherwise the rows matched (the `h->popups` stand-in for `$922D` holds).
+6. Ground shadows: no mismatch seen.
+
+Open, beside the status icon: CF/E8DF and CF/E8E8 read `$C5` and `$C7` as 16-bit words; the builder keeps them as
+bytes, i.e. takes `$C6` / `$C8` as 0 (no writer of theirs was derived; ROM mode agrees at every compose measured).
+Step 1's cut must not start before items 2-4 are the ROM's state in the port's WRAM, since the builder would lay the
+same wrong positions the painter does not.
+
+Commands: `python3 tools/build.py`; `CT_ORACLE_LOGICAL=1 build/ct.exe --battleoamrom --from
+saves/attract_087_ice_f7700.state --frames 600`; `python3 tools/battle_oam_cmp.py` (all cases + attract, ~10 min; `-v`
+lists each differing frame); `python3 tools/regress.py --only battle-oam-builder-on-the-cartridges-wram-vs-oracle`.

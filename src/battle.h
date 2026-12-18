@@ -936,6 +936,13 @@ void CtBattlePictureTables(CtBattleHost* h, int begin);
 // The combatants as the NMI uploaded them: the fight's state at the last compose the NMI shipped (battle.c
 // battleOamCompose). Fills *out (its mem -> *mem) and returns 1; 0 before a fight's first upload: draw the live host.
 int CtBattleOamShown(const CtBattleHost* live, CtBattleHost* out, const uint8_t** mem);
+// The mirror $0700-$091F as the ROM builds it at the NMI (battle_oam.c: the park CE/F066 and the compose CF/E83A), from
+// the port's state at the compose (`mem` its $7E plane, `h` the host struct beside it), into `oam` -- the image of the
+// frame before, which the park and the compose rewrite only in part. Writes nothing else; a check only (CT_BATTLE_OAMBUILD).
+void CtBattleOamBuild(const uint8_t* mem, const CtBattleHost* h, uint8_t* oam);   // oam: 0x220 bytes
+enum { CT_BOAM_BUILDS, CT_BOAM_CELLS, CT_BOAM_ICONS, CT_BOAM_NUMBERS, CT_BOAM_FX_FRONT, CT_BOAM_FX_BEHIND, CT_BOAM_SHADOWS,
+       CT_BOAM_TRAILS, CT_BOAM_FRONT, CT_BOAM_STATS };
+const long* CtBattleOamBuildStats(void);   // what the builds laid so far, by kind (the checks' coverage lines)
 // 1 when the NMI at the head of the next frame uploads the OAM mirror and the strip (CD/088D's gates, CF/E300).
 int CtBattleNmiUploads(const CtBattleHost* h);
 int CtBattleBootArmFrame(const CtBattleHost* h);   // the frame the fight's own NMI / frame service start on (the band's arm)

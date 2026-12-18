@@ -64,7 +64,8 @@ uint32_t ctParseAddr(const char* s, char** end) {
 
 // A watched WRAM region or, with `vram` (the spec's `V<word>`, e.g. `V7820:384`), a region of VRAM: `off` is then
 // the byte offset (word x 2) and `addr` prints as F0<word> (--monitor only; disasm/notes/battle_hud_upload_pipeline.md
-// sec. 4.5).
+// sec. 4.5). `vram` = 2 (the spec's `O<byte>`, e.g. `O0:544`): the PPU's OAM, 512 + 32 bytes, `addr` printed F1<byte>
+// (disasm/notes/battle_oam_build.md).
 
 // Parse "ADDR:LEN,ADDR:LEN,..." (LEN optional, default 1, hex addr, decimal len)
 // into watch regions. Also accepts named shortcuts. Returns count.
@@ -83,6 +84,14 @@ int ctParseWatch(const char* spec, CtWatch* w, int maxw) {
       if (*p == ':') { p++; len = (int)strtol(p, (char**)&p, 10); }
       if (len < 1) len = 1; if (len > 0x400) len = 0x400;
       w[n].addr = 0xF00000u | addr; w[n].off = (int)addr * 2; w[n].len = len; w[n].vram = 1; n++;
+      while (*p && *p != ',') p++;
+      continue;
+    }
+    else if (*p == 'O' || *p == 'o') {                 // O<byte>:<len>: the PPU's OAM (512 low bytes, then the 32 high)
+      addr = (uint32_t)strtoul(p + 1, (char**)&p, 16) & 0x3FF;
+      if (*p == ':') { p++; len = (int)strtol(p, (char**)&p, 10); }
+      if (len < 1) len = 1; if (len > 0x220) len = 0x220;
+      w[n].addr = 0xF10000u | addr; w[n].off = (int)addr; w[n].len = len; w[n].vram = 2; n++;
       while (*p && *p != ',') p++;
       continue;
     }
@@ -547,6 +556,11 @@ const uint8_t* ctWatchBytes(const Snes* s, const CtWatch* w, int* off) {
   static uint8_t vb[32][0x400]; static int slot = 0;
   if (!w->vram) { *off = w->off; return s->ram; }
   uint8_t* b = vb[slot++ & 31];
+  if (w->vram == 2) {                                  // the OAM: words little-endian, then the high table
+    for (int i = 0; i < w->len; i++) { int a = (w->off + i) % 0x220;
+      b[i] = a < 0x200 ? (uint8_t)(s->ppu->oam[a >> 1] >> ((a & 1) * 8)) : s->ppu->highOam[a - 0x200]; }
+    *off = 0; return b;
+  }
   for (int i = 0; i < w->len; i++) { int a = (w->off + i) & 0xFFFF; b[i] = (uint8_t)(s->ppu->vram[a >> 1] >> ((a & 1) * 8)); }
   *off = 0; return b;
 }

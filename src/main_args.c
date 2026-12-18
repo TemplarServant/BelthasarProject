@@ -263,6 +263,7 @@ int mainParseArgs(MainArgs* m, int argc, char** argv) {
     else if (!strcmp(argv[i], "--read") && i + 1 < argc) m->readSpec = argv[++i];
     else if (!strcmp(argv[i], "--monitor") && i + 1 < argc) m->monitorAddrs = argv[++i];
     else if (!strcmp(argv[i], "--lifetrace")) m->doLifeTrace = 1;
+    else if (!strcmp(argv[i], "--battleoamrom")) m->doBattleOamRom = 1;
     else if (!strcmp(argv[i], "--loadcensus") && i + 1 < argc) m->censusState = argv[++i];
     else if (!strcmp(argv[i], "--censustele") && i + 4 < argc) {
       m->censusTeleS = (int)strtol(argv[++i], NULL, 0); m->censusTeleX = atoi(argv[++i]);

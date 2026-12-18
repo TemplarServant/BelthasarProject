@@ -4564,6 +4564,7 @@ static int battleBootBandArm(const CtBattleHost* h);   // (below, with the boot)
 static void battleOamCompose(CtBattleHost* h);                  // the combatants' OAM mirror (below, with the strip's upload)
 static void battleOamUpload(const CtBattleHost* h);
 static void battleOamComposeIfNone(CtBattleHost* h);
+static void battleOamBuildCheck(const CtBattleHost* h);
 static void battleOamPosesBefore(const CtBattleHost* h);
 static void battleOamPosesKeep(const CtBattleHost* h);
 static void battleMsgStripUpload(CtBattleHost* h) {
@@ -4604,6 +4605,7 @@ static void battleNmiHead(CtBattleHost* h) {
   memcpy(h->objPalShown, h->objPalCmp, sizeof h->objPalShown);    // the combatants' attributes the compose wrote
   h->shadowAttrShown = h->shadowAttrCmp;                          // ...and the shadows'
   battleOamUpload(h);                                             // ...and the mirror they are in: CF/E300-E330
+  battleOamBuildCheck(h);                                         // (debug: the ROM's mirror from that state, CT_BATTLE_OAMBUILD)
   memcpy(h->dissolveStepShown, h->dissolveStep, sizeof h->dissolveStepShown);   // CD/3ED2's tiles: the corpse's dither level
   memcpy(h->dissolvePktShown, h->dissolvePkt, sizeof h->dissolvePktShown);      // ...and the next level's packets shipped
   if (h->dissolveRunning >= 0 && getenv("CT_BATTLE_DISSOLVETRACE"))            // the level and packets on the next picture
@@ -5413,6 +5415,29 @@ static void battleOamUpload(const CtBattleHost* h) {               // CF/E300-E3
   gOamShownHost = gOamCmpHost; memcpy(gOamShownMem, gOamCmpMem, sizeof gOamShownMem); gOamShownOn = 1;
   // (the fade factors the sprites' colours are scaled by -- palK, the page FD/E39C rewrote -- are the copy's own: the
   //  port's compose comes after its objslot service, and CF/E3C0 uploads that page at this NMI)
+}
+// CT_BATTLE_OAMBUILD=<file>: a check, not the picture. At each NMI head the mirror $0700-$091F the ROM would ship is
+// built from the compose's copy (battle_oam.c CtBattleOamBuild: CE/F066 + CF/E83A) into an image of this check's own,
+// kept from frame to frame as the mirror is (the park rewrites only the Y bytes and the high table); a frame whose
+// main loop ran a program's sprite cloud (CD/2BFC, after the compose: h->fxCloudRan) gets that op's two MVPs on the
+// image and the cloud's entries 4-19 and $0901-$0904 from the live page. One record a frame: the battle frame (int32
+// LE, bit 30 set when the NMI ships no OAM: CtBattleNmiUploads) and the 0x220 bytes. tools/battle_oam_cmp.py grades it against the oracle's OAM (disasm/notes/battle_oam_build.md).
+static void battleOamBuildCheck(const CtBattleHost* h) {
+  static const char* path = (const char*)1; static FILE* fo; static uint8_t img[0x220];
+  static const CtBattleHost* owner; static int builtF = -1;
+  if (path == (const char*)1) { path = getenv("CT_BATTLE_OAMBUILD"); if (path && *path) fo = fopen(path, "wb"); }
+  if (!fo || !h || !h->mem || gOamOwner != h || !gOamCmpOn) return;
+  if (owner != h) { owner = h; builtF = -1; memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); }
+  if (builtF != gOamCmpF) { CtBattleOamBuild(gOamCmpMem, &gOamCmpHost, img); builtF = gOamCmpF; }
+  if (h->fxCloudRan) {                                            // CD/2BFC's MVPs (battle_effects.c op 80 09), then its records
+    memmove(img + 0x50, img + 0x10, 0x1B0);
+    memmove(img + 0x205, img + 0x201, 0x1B);
+    memcpy(img + 0x10, h->mem + BR_FX_CLOUD_OAM_X, 0x40);
+    memcpy(img + 0x201, h->mem + BR_OAM_HIGH_TABLE + 1, 4);
+  }
+  int32_t f = h->frames | (CtBattleNmiUploads(h) ? 0 : 0x40000000);   // (bit 30: this NMI ships nothing, CF/E300's gates)
+  uint8_t fb[4] = { (uint8_t)f, (uint8_t)(f >> 8), (uint8_t)(f >> 16), (uint8_t)(f >> 24) };
+  fwrite(fb, 1, 4, fo); fwrite(img, 1, sizeof img, fo); fflush(fo);
 }
 int CtBattleOamShown(const CtBattleHost* live, CtBattleHost* out, const uint8_t** mem) {
   if (!live || !out || !mem || gOamOwner != live || !gOamShownOn) return 0;
