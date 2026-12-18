@@ -22,6 +22,12 @@
 > The sequence stages (2026-12-18): 63 `SR_*` names in the new `src/seq_ram.h`, 400 indexes in `src/seq_*.c` (raw
 > offsets 5,178 -> 4,784). The per-stage work bytes that mean another thing in another stage and the `D = $0300`
 > parameter block the C3 routines share keep their numbers.
+> The field VM (2026-12-18): `tools/name_tables/field_vm.json` (502 rows, every one an existing name or a name now in
+> `src/field_vm.h`) over `src/move.c`, `src/ct_vm*.c`, `collision.c`, `player.c` and `oam.c`, 2,306 indexes (raw
+> offsets 4,645 -> 2,407). Nine new `FV_*` names are bytes another engine names differently (`$0A00`, `$0D00`,
+> `$0F00-$0F01`, `$1580`, `$1D24`, `$1D37`, `$C800`, ...), checked against the disassembly; two medium rows stay in
+> `field_vm_held.json`. `move.c`'s `$7F` base `0x10000 + ...`, the script heap `sc->raw[...]` and `ctLoaderTbl`'s
+> direct-page base keep their numbers.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a

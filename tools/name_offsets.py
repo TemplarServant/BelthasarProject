@@ -102,8 +102,8 @@ def main():
                 sub[a] = e['expr'].strip()
     known = dict(have); known.update({n: v[0] for n, v in new.items()})
     for a, x in sub.items():                             # an "expr" must evaluate to its address
-        m = re.fullmatch(r'([A-Z][A-Z0-9]*_\w+)(?:\s*\+\s*(\d+))?', x)
-        if not m or m.group(1) not in known or known[m.group(1)] + int(m.group(2) or 0) != a:
+        m = re.fullmatch(r'([A-Z][A-Z0-9]*_\w+)(?:\s*\+\s*(0[xX][0-9A-Fa-f]+|\d+))?', x)   # the offset in hex or decimal
+        if not m or m.group(1) not in known or known[m.group(1)] + int(m.group(2) or '0', 0) != a:
             sys.exit('name-offsets: %04X = "%s" does not evaluate to the address' % (a, x))
     total = left = nfiles = 0
     olds = {}
