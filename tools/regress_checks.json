@@ -2580,7 +2580,7 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    if (g_owJsl) { int n = g_owJsl(ram); if (n > 0) g_owSuspendNmis = n; }\n    return;\n  }\n  if (addr == 0x7BC4) {",
+          "find": "    if (g_owSound.post) { int n = g_owSound.post(g_owSound.ctx, ram, NULL); if (n > 0) g_owSuspendNmis = n; }\n    return;\n  }\n  if (addr == 0x7BC4) {",
           "replace": "    /* MUT: the entry stops performing C2/2F49's own JSL */\n    return;\n  }\n  if (addr == 0x7BC4) {",
           "why": "the entry stops performing C2/2F49's own JSL"
         }
@@ -5585,8 +5585,8 @@
       "mutations": [
         {
           "file": "src/battle_hud.c",
-          "find": "  s[0x0214] = 0;\n  memset(s + 0xB400, 0, 0x400);                                // CD/0239",
-          "replace": "  s[0x0214] = 0x80;   /* MUT: the pen from x 0 */\n  memset(s + 0xB400, 0, 0x400);                                // CD/0239",
+          "find": "  s[MR_VWF_MODE] = 0;\n  memset(s + 0xB400, 0, 0x400);                                // CD/0239",
+          "replace": "  s[MR_VWF_MODE] = 0x80;   /* MUT: the pen from x 0 */\n  memset(s + 0xB400, 0, 0x400);                                // CD/0239",
           "why": "The pen X is the ROM's own $0234, set to 8 by C2/57DF (`LDA $0214 / CMP #02 / BNE / LDA #00 / BRA / LDA #08 / STA $0234`; `LDA $0214 / BPL / STZ $0234`) because CD/0272 zeroes $0214: the engine draws the line into the strip from pixel 8 (oracle ink x 8..154 at both band positions). With bit 7 set the pen starts at 0."
         },
         {
@@ -5720,8 +5720,8 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "  if (h->frames >= battleBootBandArm(h) && s[BR_HUD_BAND_MODE] == 0 && !s[0xCE0F]) battleMsgStripUpload(h);",
-          "replace": "  if (s[BR_HUD_BAND_MODE] == 0 && !s[0xCE0F]) battleMsgStripUpload(h);   /* MUT: the boot's NMIs count too */",
+          "find": "  if (h->frames >= battleBootBandArm(h) && s[BR_HUD_BAND_MODE] == 0 && !s[BR_VRAM_POST_WIDE]) battleMsgStripUpload(h);",
+          "replace": "  if (s[BR_HUD_BAND_MODE] == 0 && !s[BR_VRAM_POST_WIDE]) battleMsgStripUpload(h);   /* MUT: the boot's NMIs count too */",
           "why": "The boot's D1/F24B `STZ $7E` keeps the NMI on CD/09F1 (table CD:0C83) until C1/0034's CD/0399 `LDA #01 / STA $7E`: CD/088D -- and CD/0650's `INC $CE14` -- does not run on the boot's nineteen frames. Counted, the upload's parity is the other one for the whole fight"
         },
         {
@@ -7620,7 +7620,7 @@
         },
         {
           "file": "src/battle_victory.c",
-          "find": "      for (int t = h->mem[BR_TECH_LEARN_COUNT + id]; t < tpv[0x2830 + id] && h->resultN < CT_BATTLE_RESULT_MAX; t++) {",
+          "find": "      for (int t = h->mem[BR_TECH_LEARN_COUNT + id]; t < tpv[BR_TECH_LEARN_COUNT + id] && h->resultN < CT_BATTLE_RESULT_MAX; t++) {",
           "replace": "      for (int t = h->mem[BR_TECH_LEARN_COUNT + id]; t < h->mem[BR_TECH_LEARN_COUNT + id] && h->resultN < CT_BATTLE_RESULT_MAX; t++) {   // MUT: no tech lines",
           "why": "the seats' learned-tech lines (id 5) are never issued: no $88 and a shorter sequence"
         },
@@ -25815,8 +25815,8 @@
         },
         {
           "file": "src/battle.c",
-          "find": "  int hidden = (i >= 3 && (s[0xAF12 + i] & 0x80));                          // B2A0-B2A5: hidden -> B2B9",
-          "replace": "  int hidden = ((s[0xAF12 + i] & 0x80));                                    // B2A0-B2A5: hidden -> B2B9",
+          "find": "  int hidden = (i >= 3 && (s[BR_HIDDEN_FLAGS_BY_COMBATANT + i] & 0x80));                          // B2A0-B2A5: hidden -> B2B9",
+          "replace": "  int hidden = ((s[BR_HIDDEN_FLAGS_BY_COMBATANT + i] & 0x80));                                    // B2A0-B2A5: hidden -> B2B9",
           "why": "B29B `CPY #0003 / BCC ->B2A7` -- the hidden test is skipped for combatants 0-2, the PCs. Without the guard a PC whose $AF12 byte happens to carry bit7 takes the dispatch arm."
         },
         {
@@ -42866,8 +42866,8 @@
         },
         {
           "file": "src/battle.c",
-          "find": "      s[0x0153] |= 0x80; CtHdmaTableBuild(s); s[0x0153] &= 0x7F;",
-          "replace": "      s[0x0153] |= 0x80; CtHdmaTableBuild(s); s[0x0153] &= 0x7F; s[0x0153] ^= 0x01;   // MUT: no flip (C0/189D's FD/C2C1 leaves $0153 as it was)",
+          "find": "      s[FR_HDMA_BUILD_FLAGS] |= 0x80; CtHdmaTableBuild(s); s[FR_HDMA_BUILD_FLAGS] &= 0x7F;",
+          "replace": "      s[FR_HDMA_BUILD_FLAGS] |= 0x80; CtHdmaTableBuild(s); s[FR_HDMA_BUILD_FLAGS] &= 0x7F; s[FR_HDMA_BUILD_FLAGS] ^= 0x01;   // MUT: no flip (C0/189D's FD/C2C1 leaves $0153 as it was)",
           "why": "without C0/1895's FD/C2C1 $0153 stays 00 and the field's IRQ does not take the tiles after the return."
         },
         {
@@ -43864,8 +43864,8 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "    for (int i = 0; i < 11; i++) s[0x94A0 + i] = (uint8_t)bsRom8(ROM_BS_CC(0x15C4) + v * 11 + i);   // MVN $7E,$CC",
-          "replace": "    for (int i = 0; i < 11; i++) { int ch = bsRom8(ROM_BS_CC(0x15C4) + v * 11 + i); s[0x94A0 + i] = (uint8_t)(ch == 0x2F ? 0xFF : ch); }",
+          "find": "    for (int i = 0; i < 11; i++) s[BR_NAME_BUFFER + i] = (uint8_t)bsRom8(ROM_BS_CC(0x15C4) + v * 11 + i);   // MVN $7E,$CC",
+          "replace": "    for (int i = 0; i < 11; i++) { int ch = bsRom8(ROM_BS_CC(0x15C4) + v * 11 + i); s[BR_NAME_BUFFER + i] = (uint8_t)(ch == 0x2F ? 0xFF : ch); }",
           "why": "the element icon 0x2F dropped from the names: no star before 'Lightning'"
         }
       ],
@@ -44858,7 +44858,7 @@
         },
         {
           "file": "src/battle.c",
-          "find": "      } else if (BT_ENARRIVE(h, slot) = 0, s[0xB247 + cmb]) {              // STZ $9826 (184BD), then C1/84C0 `LDA $B247,X /",
+          "find": "      } else if (BT_ENARRIVE(h, slot) = 0, s[BR_AI_LAST_COMMIT_STATE_BY_COMBATANT + cmb]) {              // STZ $9826 (184BD), then C1/84C0 `LDA $B247,X /",
           "replace": "      } else if (BT_ENARRIVE(h, slot) = 0, 0) { /* MUT: no C1/84C0 gate */              // STZ $9826 (184BD), then C1/84C0 `LDA $B247,X /",
           "why": "enemy F6: its eval committed nothing ($B24D = 02) but the turn is taken anyway -- tech B1 at f359"
         },
@@ -47543,7 +47543,7 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "  s[0x98A4 + cmb] = 0;                                           // CF/FE33",
+          "find": "  s[BR_SEGMENT_LIVE_BY_COMBATANT + cmb] = 0;                                           // CF/FE33",
           "replace": "  /* MUT: no CF/FE33 */",
           "why": "the corpse keeps its walk segment: it steps on once its routine ends and the head lets the stepper run"
         },
@@ -51427,7 +51427,7 @@
         },
         {
           "file": "src/battle_formula.c",
-          "find": "  int chunk = h->mem[0xCE0F] ? 0x1000 : 0x400;                    // CD/3EF8 `LDA $CE0F / BEQ`",
+          "find": "  int chunk = h->mem[BR_VRAM_POST_WIDE] ? 0x1000 : 0x400;                    // CD/3EF8 `LDA $CE0F / BEQ`",
           "replace": "  int chunk = 0x1000;   /* MUT: one packet a level */",
           "why": "Lavos's core and the Guardian (type 2) dissolve one level a frame: the routine 32 frames short"
         },
@@ -54788,7 +54788,7 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "    if (e == 5 && (s[0x2A21] & 0x80)) s[BR_BATTLE_FLAGS_2] &= 0xBF;",
+          "find": "    if (e == 5 && (s[BR_BATTLE_FLAGS_3] & 0x80)) s[BR_BATTLE_FLAGS_2] &= 0xBF;",
           "replace": "    /* MUT: the exit keeps $2A1F bit 6 whatever $2A21 says */",
           "why": "CD/03B4-03BE: without the bit given up the exit posts no fade and does not wait (the port -12 frames)"
         }
@@ -56686,8 +56686,8 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "    if (gOamHopScript & (1 << c)) { gOamCmpHost.ascHopY[c] = gOamPreHop[c]; gOamCmpMem[0xA4AF + c] = (uint8_t)gOamPreHop[c];   // (THE SCRIPT'S HOP)",
-          "replace": "    if (0) {   /* MUT: the script's hop on its own frame */ gOamCmpHost.ascHopY[c] = gOamPreHop[c]; gOamCmpMem[0xA4AF + c] = (uint8_t)gOamPreHop[c];   // (THE SCRIPT'S HOP)",
+          "find": "    if (gOamHopScript & (1 << c)) { gOamCmpHost.ascHopY[c] = gOamPreHop[c]; gOamCmpMem[BR_DRAW_OFFSET_Y + c] = (uint8_t)gOamPreHop[c];   // (THE SCRIPT'S HOP)",
+          "replace": "    if (0) {   /* MUT: the script's hop on its own frame */ gOamCmpHost.ascHopY[c] = gOamPreHop[c]; gOamCmpMem[BR_DRAW_OFFSET_Y + c] = (uint8_t)gOamPreHop[c];   // (THE SCRIPT'S HOP)",
           "why": "the op's store comes after the frame's compose"
         }
       ]
@@ -57786,7 +57786,7 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "    gOamCmpMem[0xA013] = gOamGateA013; gOamCmpMem[0xA0FE] = gOamGateA0FE;   // (CF/EDB8's gate: the frame before's)",
+          "find": "    gOamCmpMem[BR_ACTION_ACTIVE] = gOamGateA013; gOamCmpMem[BR_OUTCOME_STAGED] = gOamGateA0FE;   // (CF/EDB8's gate: the frame before's)",
           "replace": "    /* MUT: the compose reads the frame's own gate */",
           "why": "the icons leave a picture early when an action opens"
         }
@@ -60296,7 +60296,7 @@
         },
         {
           "file": "src/battle.c",
-          "find": "    if (gOamPosScript & (1 << c)) { gOamCmpMem[0x1D0C + c] = gOamPreX[c]; gOamCmpMem[0x1D23 + c] = gOamPreY[c]; }\n",
+          "find": "    if (gOamPosScript & (1 << c)) { gOamCmpMem[BR_FOOT_X + c] = gOamPreX[c]; gOamCmpMem[BR_FOOT_Y + c] = gOamPreY[c]; }\n",
           "replace": "    { /* MUT: a script's teleport in this frame's mirror */ }\n",
           "why": "C1/561F `STA $1D0C,X / STA $1D23,X` runs in the main loop's iteration, after CF/E778's compose of that frame: the snap of row f715 is in the mirror of row f716 (picture f718), a held picture after the slide's last step (CF:F149 on row f714, picture f716)"
         }
@@ -61983,7 +61983,7 @@
         },
         {
           "file": "src/battle.c",
-          "find": "    if (!(m[0x2A21] & 0x02))\n      for (int x = 0; x < 0x60; x += 0x0C) if (m[BR_OBJSLOT_REC + 1 + x] & 0x80) m[BR_OBJSLOT_REC + x] = 0;",
+          "find": "    if (!(m[BR_BATTLE_FLAGS_3] & 0x02))\n      for (int x = 0; x < 0x60; x += 0x0C) if (m[BR_OBJSLOT_REC + 1 + x] & 0x80) m[BR_OBJSLOT_REC + x] = 0;",
           "replace": "    if (0)  /* MUT: the field's OBJ records run on */\r\n      for (int x = 0; x < 0x60; x += 0x0C) if (m[BR_OBJSLOT_REC + 1 + x] & 0x80) m[BR_OBJSLOT_REC + x] = 0;",
           "why": "the field's fade on the statue's palette runs on into the fight"
         }
@@ -63634,7 +63634,7 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "s[0x0153] |= 0x80; CtHdmaTableBuild(s); s[0x0153] &= 0x7F;",
+          "find": "s[FR_HDMA_BUILD_FLAGS] |= 0x80; CtHdmaTableBuild(s); s[FR_HDMA_BUILD_FLAGS] &= 0x7F;",
           "replace": "CtHdmaTableBuild(s);   /* MUT */",
           "why": "the boot's build runs without $53 bit 7: the field wave steps and rewrites the set"
         }

@@ -7,6 +7,10 @@
 #include "rom_verify.h"
 #include "ct_cpu_infra.h"
 #include "../snes/dma.h"
+#include "field_ram.h"
+#include "field_vm.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 #include "ct_lake_state.h"
 #include "ct_shadow.h"
 #include "harness_drive.h"
@@ -213,7 +217,7 @@ int runLoadCost(const char* romPath, const char* statePath, int loc) {
   // ...and the build half of C0/A33B: run the real routine, subtract the map packet's decompression and the
   // refresh, and compare the rest with the model. Only meaningful when the state is at this location (A33B
   // reads its record through $01FE).
-  int stateLoc = s->ram[0x0100] | (s->ram[0x0101] << 8);
+  int stateLoc = s->ram[MR_FIELD_LOCATION] | (s->ram[MR_FIELD_LOCATION + 1] << 8);
   if (stateLoc == loc) {
     size_t msrc = ct_lz_hirom_offset((unsigned)rimg[me] | ((unsigned)rimg[me+1] << 8) | ((unsigned)rimg[me+2] << 16));
     long mlz = ct_lz_rom_cycles(rimg, (size_t)romLen, msrc, 0);
@@ -412,22 +416,22 @@ typedef struct { int jsonOut, lastLoc, last27C, first, rows; } CtFollowSceneCtx;
 void cbFollowScene(Snes* s, int f, void* vctx) {
   CtFollowSceneCtx* c = (CtFollowSceneCtx*)vctx;
   const uint8_t* r = s->ram;
-  int loc = r[0x0100] | (r[0x0101] << 8);
-  int cmd = r[0x027C];
+  int loc = r[MR_FIELD_LOCATION] | (r[MR_FIELD_LOCATION + 1] << 8);
+  int cmd = r[MR_WORLD_LOOP_STATE];
   if (!c->first && loc == c->lastLoc && cmd == c->last27C) return;
   int ow = (loc >= 0x1F0);
   if (c->jsonOut)
     printf("%s{\"f\":%d,\"loc\":\"%03X\",\"kind\":\"%s\",\"id\":%d,\"cmd\":%d,\"arrival\":[%d,%d],\"facing\":%d}",
            c->rows ? ",\n" : "", f, loc, ow ? "overworld" : "scene",
-           ow ? loc - 0x1F0 : loc, cmd, r[0x0102], r[0x0103], r[0x0104]);
+           ow ? loc - 0x1F0 : loc, cmd, r[MR_FIELD_LEAD_TILE_X], r[MR_FIELD_LEAD_TILE_Y], r[MR_FIELD_LEAD_FACING]);
   else if (!c->first && loc != c->lastLoc)
     printf("  f%-5d TRANSITION %03X -> %03X  (%s %d)  arrival=(%d,%d) facing=%d cmd=%d\n",
            f, c->lastLoc, loc, ow ? "world" : "scene", ow ? loc - 0x1F0 : loc,
-           r[0x0102], r[0x0103], r[0x0104], cmd);
+           r[MR_FIELD_LEAD_TILE_X], r[MR_FIELD_LEAD_TILE_Y], r[MR_FIELD_LEAD_FACING], cmd);
   else
     printf("  f%-5d loc=%03X (%s %d) cmd=%d arrival=(%d,%d) facing=%d\n",
            f, loc, ow ? "world" : "scene", ow ? loc - 0x1F0 : loc, cmd,
-           r[0x0102], r[0x0103], r[0x0104]);
+           r[MR_FIELD_LEAD_TILE_X], r[MR_FIELD_LEAD_TILE_Y], r[MR_FIELD_LEAD_FACING]);
   c->lastLoc = loc; c->last27C = cmd; c->first = 0; c->rows++;
 }
 int runFollowScene(const char* romPath, const char* statePath, const char* inputScript,
@@ -481,7 +485,7 @@ int runLifeTrace(const char* romPath, const char* statePath, const char* wspec,
       // The field code runs with DP = $0100, so the direct-page shorthands $6D/$76/$77/$78/$79/$6B live at
       // $016D/$0176/...; a raw r[0x76] reads the wrong byte.
       printf("=== f%d in=%03X BEGIN $76=%02X $77=%02X $78=%02X $79=%02X $09A0=%02X $6B=%02X pool=%02X%02X%02X%02X\n",
-             fno, btn, r[0x176], r[0x177], r[0x178], r[0x179], r[0x09A0], r[0x16B],
+             fno, btn, r[0x176], r[0x177], r[0x178], r[0x179], r[FR_OBJ_UPLOAD_USED], r[0x16B],
              r[0x0BC0], r[0x0BC1], r[0x0BC2], r[0x0BC3]);
       CtWriteLogStart();
       int seen = 0;
@@ -514,7 +518,7 @@ int runLifeTrace(const char* romPath, const char* statePath, const char* wspec,
       }
       CtWriteLogStop();
       printf("--- f%d END $76=%02X $77=%02X $78=%02X $79=%02X $09A0=%02X pool=%02X%02X%02X%02X",
-             fno, r[0x176], r[0x177], r[0x178], r[0x179], r[0x09A0],
+             fno, r[0x176], r[0x177], r[0x178], r[0x179], r[FR_OBJ_UPLOAD_USED],
              r[0x0BC0], r[0x0BC1], r[0x0BC2], r[0x0BC3]);
       for (int i = 0; i < nw; i++) {
         char hex[2048]; ctHexRegion(r, w[i].off, w[i].len, hex, sizeof hex);
@@ -645,10 +649,10 @@ void cbFollowVm(Snes* s, int f, void* vctx) {
   int lo = (c->obj >= 0) ? c->obj : 0, hi = (c->obj >= 0) ? c->obj : 63;
   for (int o = lo; o <= hi; o++) {
     int x = o * 2;
-    int ip   = r[0x1180 + x] | (r[0x1181 + x] << 8);
-    int st   = r[0x1100 + x];
+    int ip   = r[FV_OBJ_IP + x] | (r[FV_OBJ_IP + 1 + x] << 8);
+    int st   = r[FV_OBJ_STATE + x];
     int act  = r[0x0F00 + x];
-    int face = r[0x1600 + x];
+    int face = r[FV_OBJ_FACING + x];
     int px   = (r[0x1800 + x] | (r[0x1801 + x] << 8));
     int py   = (r[0x1880 + x] | (r[0x1881 + x] << 8));
     int b0 = (0x12000 + ip < CT_WRAM_SIZE) ? r[0x12000 + ip] : 0;
@@ -685,7 +689,7 @@ int runFollowTest(const char* romPath, const char* statePath, const char* datPat
   Snes* s = ctLoadStateOracle(romPath, statePath, &rom);
   if (!s) return 2;
   const uint8_t* w = s->ram;
-  int loc = w[0x100] | (w[0x101] << 8), scene = loc & 0x1FF;
+  int loc = w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8), scene = loc & 0x1FF;
   CtAssets a; uint32_t ln = 0, rl = 0;
   if (!CtAssetsOpen(&a, datPath ? datPath : "ct_assets.dat")) { printf("FAIL: cannot open dat\n"); CtOracleDestroy(s); free(rom); return 2; }
   const uint8_t* hdr = CtAssetGet(&a, CT_ASSET_SCENE_HEADER, (uint32_t)scene, &ln);
@@ -722,8 +726,8 @@ int runFollowTest(const char* romPath, const char* statePath, const char* datPat
       // tests them for "is the lead moving", and the lead here is placed, not walked. $1D2C/$1D2D (the
       // pre-adjust pair) and $1D34 (the shape byte) ride along because the ring stores them per entry.
       { uint8_t* ow = CtSceneMem7E(sc);
-        ow[0x1D2C] = w[0x1D2C]; ow[0x1D2D] = w[0x1D2D];
-        ow[0x1D32] = w[0x1D32]; ow[0x1D33] = w[0x1D33]; ow[0x1D34] = w[0x1D34]; }
+        ow[0x1D2C] = w[FV_LEAD_PREADJ_X]; ow[0x1D2D] = w[FV_LEAD_PREADJ_X + 1];
+        ow[0x1D32] = w[FV_LEAD_VEL_X]; ow[0x1D33] = w[FV_LEAD_VEL_X + 1]; ow[0x1D34] = w[FV_LEAD_SHAPE]; }
       CtSceneUpdateFollowers(sc);
       int pl, sp, cx, cy, fa; CtSceneActor(sc, foll, &pl, &sp, &cx, &cy, &fa);   // our follower px
       int e = abs(cx - ofx) + abs(cy - ofy);
@@ -760,21 +764,21 @@ int runTeleport(const char* romPath, const char* statePath, int scene, int tx, i
   if (!s) return 2;
   uint8_t* r = s->ram;
   for (int f = 0; f < 10; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }
-  int loc0 = r[0x0100] | (r[0x0101] << 8);
-  r[0x0100] = (uint8_t)scene; r[0x0101] = (uint8_t)(scene >> 8);
-  r[0x0102] = (uint8_t)tx;    r[0x0103] = (uint8_t)ty;
-  r[0x0104] = (uint8_t)(facing & 3);
+  int loc0 = r[MR_FIELD_LOCATION] | (r[MR_FIELD_LOCATION + 1] << 8);
+  r[MR_FIELD_LOCATION] = (uint8_t)scene; r[MR_FIELD_LOCATION + 1] = (uint8_t)(scene >> 8);
+  r[MR_FIELD_LEAD_TILE_X] = (uint8_t)tx;    r[MR_FIELD_LEAD_TILE_Y] = (uint8_t)ty;
+  r[MR_FIELD_LEAD_FACING] = (uint8_t)(facing & 3);
   // "jmp" (the default): enter the master dispatcher C0:0066 (LDX $0100; CPX #$01F0; < 0x1F0 -> field load path
   // JSR $0B86/$00F4/$B192, >= 0x1F0 -> JML $C20000 overworld), the entry the game uses. "ow" forces the
   // overworld leg C2:0000; "req" pokes the request, sets $027C = 2 and runs (diagnostic).
   int jmp = !method || !strcmp(method, "jmp");
   if (jmp)                                  { s->cpu->k = 0xC0; s->cpu->pc = 0x0066; }
   else if (!strcmp(method, "ow"))           { s->cpu->k = 0xC2; s->cpu->pc = 0x0000; }
-  else                                      { r[0x027C] = 2; }   // "req": diagnostic only
+  else                                      { r[MR_WORLD_LOOP_STATE] = 2; }   // "req": diagnostic only
   if (frames <= 0) frames = 240;
   for (int f = 0; f < frames; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }
-  int nloc = r[0x0100] | (r[0x0101] << 8);
-  int px = r[0x0197]; int pObj = px >> 1;                   // $0197 = lead-PC obj X-offset (index*2)
+  int nloc = r[MR_FIELD_LOCATION] | (r[MR_FIELD_LOCATION + 1] << 8);
+  int px = r[FV_PARTY_LEAD]; int pObj = px >> 1;                   // $0197 = lead-PC obj X-offset (index*2)
   int leadX = r[0x1800 + px] | (r[0x1801 + px] << 8);
   int leadY = r[0x1880 + px] | (r[0x1881 + px] << 8);
   int active = 0, placedObjs = 0;
@@ -794,8 +798,8 @@ int runTeleport(const char* romPath, const char* statePath, int scene, int tx, i
          method ? method : "jmp", loc0, scene & 0x1FF, nloc,
          sceneLoaded ? "LOADED" : "NOT-LOADED", playerPlaced ? "PLACED" : "UNPLACED");
   printf("  leadPC obj=%d pos=(%d,%d)%s facing=%d  party=%02X/%02X/%02X storyline=%02X\n",
-         pObj, leadX >> 4, leadY >> 4, playerPlaced ? "" : " [sentinel]", r[0x1600 + px],
-         r[0x2980], r[0x2981], r[0x2982], r[0x10000]);
+         pObj, leadX >> 4, leadY >> 4, playerPlaced ? "" : " [sentinel]", r[FV_OBJ_FACING + px],
+         r[BR_PARTY_CHAR_ID], r[BR_PARTY_CHAR_ID + 1], r[BR_PARTY_CHAR_ID + 2], r[0x10000]);
   printf("  objects: %d active, %d placed\n", active, placedObjs);
   int ok = sceneLoaded;
   if (outPath) {

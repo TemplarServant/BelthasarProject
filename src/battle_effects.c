@@ -513,7 +513,7 @@ void battleFxLoadBegin(CtBattleHost* h, int fx) {           // f 0
 }
 void battleFxLoadRegs(CtBattleHost* h) {                    // f w (graphics only)
   uint8_t* s = h->mem;
-  if (s[0x2A21] & 1) s[BR_PPU_STAGE_TM] &= 0xFD; else s[BR_PPU_STAGE_TM] = 0x13;     // CD/0F0C-0F11 / CD/0F28-0F2A
+  if (s[BR_BATTLE_FLAGS_3] & 1) s[BR_PPU_STAGE_TM] &= 0xFD; else s[BR_PPU_STAGE_TM] = 0x13;     // CD/0F0C-0F11 / CD/0F28-0F2A
   s[BR_PPU_STAGE_TM + 2] = s[BR_PPU_STAGE_TM + 3] = 0;                                       // CD/0F2D-0F30
 }
 void battleFxLoadRegs2(CtBattleHost* h) {                   // f w+1 (graphics only)
@@ -1801,7 +1801,7 @@ static uint32_t battleFxOpC9(CtBattleHost* h, uint32_t p) {
 static uint32_t battleFxOpE1(CtBattleHost* h, uint32_t p) {
   uint8_t* s = h->mem;
   s[BR_OBJ_PALETTE_FLIPPED] = 0;                                                   // D1/E70A
-  if (s[0x2A21] & 0x02) s[BR_OBJSLOT_REC + 85] ^= 0x40;                         // D1/E70D-E719
+  if (s[BR_BATTLE_FLAGS_3] & 0x02) s[BR_OBJSLOT_REC + 85] ^= 0x40;                         // D1/E70D-E719
   for (int page = 0x2100; page <= 0x2300; page += 0x200)
     for (int k = 0x20; k < 0x80; k++) { uint8_t t = s[page + k]; s[page + k] = s[page + 0x80 + k]; s[page + 0x80 + k] = t; }
   return p - 1;                                                    // D1/E776
@@ -2531,7 +2531,7 @@ void battleBgSwapFrame(CtBattleHost* h) {
   if (!gBgSwap.on) {
     if (gBgSwapGate == 1) return;                                  // (the exit's own CD/04AA calls: battleExitLastForm)
     if (!rom || s[BR_SHEET_UPLOAD_BUSY] || !s[BR_BG_SWAP_REQ] || s[BR_BG_SWAP_BUSY]) return;      // CD/04B5, CD/04C7-04CF
-    int n = s[BR_BG_SWAP_ID], chunk = s[0xCE0F] ? 0x1000 : 0x400, ns = 0;
+    int n = s[BR_BG_SWAP_ID], chunk = s[BR_VRAM_POST_WIDE] ? 0x1000 : 0x400, ns = 0;
     s[BR_BG_SWAP_BUSY]++; s[BR_BG_SWAP_RUNNING_ID] = (uint8_t)n;                           // D1/ECF3-ECF6
     for (int k = 0; k < 5; k++) {
       long ent; int size = k < 4 ? 0x1000 : 0x800;
@@ -2581,7 +2581,7 @@ void battleBgSwapFrame(CtBattleHost* h) {
 // $CDCC). CD/0ADE, the service's tail: `$0524` 0 -> `DEC $CDC9`, 0D after 0. battle_fx_program_census.md, source notes.
 void battleLastFormNmi(uint8_t* s) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!(s[0x2A21] & 1) || !rom) return;
+  if (!(s[BR_BATTLE_FLAGS_3] & 1) || !rom) return;
   #define RB1(o) CtRomByte(rom, 0x400000L, (long)(o))
   #define RW1(o) (RB1(o) | (RB1((o) + 1) << 8))
   if (s[0xCDC8]) memset(s + 0xCD47, 0, 0x80);                      // CE/E193-E19F
@@ -2619,7 +2619,7 @@ void battleLastFormNmi(uint8_t* s) {
   memcpy(s + 0xCDE8, s + 0xCDCC, 0x1C);                            // D1/EB06-EB15
   for (int k = 0; k < 3; k++) {                                    // D1/EB1A-EB48
     int v = RB1(0x11EA21 + k * 14 + s[BR_LASTFORM_ROW_PHASE]);
-    int a = s[0xCE10] ? v : (0x0E - v) & 0xFF;
+    int a = s[BR_FX_OP_F6_RELEASE] ? v : (0x0E - v) & 0xFF;
     for (int i = 0; i < 0x1C; i++) s[BR_CGRAM_BASE + 162 + k * 0x20 + i] = s[BR_CGRAM_LIVE + 162 + k * 0x20 + i] = s[(0xCDCC + a * 2 + i) & 0xFFFF];
   }
   #undef RB1
@@ -2726,7 +2726,7 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
         s[BR_OBJSLOT_MODE_SAVED + 3] = s[BR_OBJSLOT_MODE_SAVED + 4] = s[BR_OBJSLOT_MODE_SAVED + 5] = 0; s[0xCDC8] = 0; s[BR_EFFECT_LOCK_LATCH]++;
         break; }
       if (PB(0) == 0x17) {                                         // CD/2AAA `JSL D1E984`: `INC $CDC8 / INC $CE0F`, D0:FD00's 0x60
-        s[0xCDC8]++; s[0xCE0F]++;                                  //   bytes to $2040 / $2240, the records $0520.. to $0544.. with
+        s[0xCDC8]++; s[BR_VRAM_POST_WIDE]++;                                  //   bytes to $2040 / $2240, the records $0520.. to $0544.. with
         for (int x = 0; x < 0x60; x++) s[BR_CGRAM_BASE + 64 + x] = s[BR_CGRAM_LIVE + 64 + x] = CtRomByte(rom, 0x400000L, (long)(0x10FD00 + x));   // dst - 30,
         for (int x = 0; x < 0x24; x++) s[BR_OBJSLOT_REC + 36 + x] = s[BR_OBJSLOT_REC + x];   // +4 := 0100, mode 30
         s[BR_OBJSLOT_REC + 37] = (uint8_t)(s[BR_OBJSLOT_REC + 37] - 0x30); s[BR_OBJSLOT_REC + 49] = (uint8_t)(s[BR_OBJSLOT_REC + 49] - 0x30); s[BR_OBJSLOT_REC + 61] = (uint8_t)(s[BR_OBJSLOT_REC + 61] - 0x30);
@@ -2734,7 +2734,7 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
         s[BR_OBJSLOT_REC + 36] = s[BR_OBJSLOT_REC + 48] = s[BR_OBJSLOT_REC + 60] = s[BR_OBJSLOT_MODE_SAVED + 3] = s[BR_OBJSLOT_MODE_SAVED + 4] = s[BR_OBJSLOT_MODE_SAVED + 5] = 0x30;
         s[BR_EFFECT_LOCK_LATCH]++;
         break; }
-      if (PB(0) == 0x19) { s[0xCE10]++; break; }                   // CD/2AA1 `INC $CE10`
+      if (PB(0) == 0x19) { s[BR_FX_OP_F6_RELEASE]++; break; }                   // CD/2AA1 `INC $CE10`
       if (PB(0) == 0x15) { memset(s + 0xE500, 0, 0x6A0); break; }    // CD/2AEF: `STZ $E500,X / STZ $E502,X` to $06A0
       if (PB(0) == 0x14) { s[0xCD3A] = 0x60; s[0xCD3B] = 0; s[0x7C] = 0x40; s[0x7D] = 0; break; }   // CD/2B05 `LDX #0060 / STX $CD3A / LDX #0040 / STX $7C`
       if (PB(0) == 0x1B) { for (int k = 0; k < 8; k++) s[BR_HIDDEN + 3 + k]++; break; }   // CD/2A8B: the hide flags
@@ -3072,8 +3072,8 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
     case 0xF7: s[BR_LASTFORM_STAGE_FORCE] = PB(0); break;                           // CD/17DF `LDA [$40] / STA $CE0E`: the last form's stage
     case 0xF5: s[BR_FX_PPU_MASK] = PB(0); break;                           // CD/17FF `LDA [$40] / STA $CD46`
     case 0xF6:                                                     // CD/17E5 `LDA $CE10 / BNE`, else `$40 -= [$40]`; `STZ $CE10`
-      if (!s[0xCE10]) *pp = (int)((p - PB(0)) & 0xFFFFu);
-      s[0xCE10] = 0;
+      if (!s[BR_FX_OP_F6_RELEASE]) *pp = (int)((p - PB(0)) & 0xFFFFu);
+      s[BR_FX_OP_F6_RELEASE] = 0;
       break;
     case 0xF2: s[BR_BG_SWAP_ID] = PB(0); s[BR_BG_SWAP_REQ]++; break;              // CD/180A `LDA [$40] / STA $CD45 / INC $CD44`: the era
                                                                    //   background asked of the main thread (CD/04C7)

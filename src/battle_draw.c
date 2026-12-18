@@ -1484,7 +1484,7 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
       battleDissolveLivePal(h, 3 + slot, livePal);
       uint8_t D[8][8]; battleDissolveMatrix(mem, D);
       battleDissolveBlitCells(fb, cells, ncell, step, scratch, 0x60, livePal, h->dissolvePktShown[slot],
-                              mem[0xCE0F] ? 0x80 : 0x20, (const uint8_t (*)[8])D);   // CD/3EF8: the packet $1000 or $400 bytes
+                              mem[BR_VRAM_POST_WIDE] ? 0x80 : 0x20, (const uint8_t (*)[8])D);   // CD/3EF8: the packet $1000 or $400 bytes
     }
     // types above 3: not drawn (as in the alive render)
   }
