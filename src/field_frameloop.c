@@ -95,6 +95,9 @@
 #include "field_worldloop.h"
 #include "field_tall.h"
 #include "field_frameloop.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
 
 // main()'s frame loop, the block under `if (fm->battlePhase)`: moved out unchanged (D8).
 void fieldBattleFrame(FieldMain* fm) {
@@ -134,7 +137,7 @@ void fieldBattleFrame(FieldMain* fm) {
   // CD/0900 in the battle's NMI, which runs before this frame's main loop: `LDA $CD02 / BEQ ->0922` -- with $CD02
   // set, `LDA $CD:3FFF` (a ROM zero) `BEQ ->0912 / LDA $BB00 / LSR A`; else `LDA $BB00` -- `STA $2100`.
   { const uint8_t* bm = CtSceneMem7E(fm->f.vm);
-    fm->battleInidisp = bm[0xCD02] ? (uint8_t)(bm[0xBB00] >> 1) : bm[0xBB00]; }
+    fm->battleInidisp = bm[BR_PAUSED] ? (uint8_t)(bm[BR_INIDISP] >> 1) : bm[BR_INIDISP]; }
   // The strip's image the NMI at this frame's head uploads is the one the last frame left (CF/E334-E3C0).
   if (fm->liveHost.frames <= 1) g_bStripOn = 0;          // (a new fight: nothing of it uploaded yet)
   if (CtBattleNmiUploads(&fm->liveHost)) { memcpy(g_bStripShown, fm->liveHost.stripVram, sizeof g_bStripShown); g_bStripOn = 1; }
@@ -150,7 +153,7 @@ void fieldBattleFrame(FieldMain* fm) {
         if (lw && fm->pObj >= 0) { fm->px = (lw[0x1800 + lo] | (lw[0x1801 + lo] << 8)) / 16.0;
                                fm->py = (lw[0x1880 + lo] | (lw[0x1881 + lo] << 8)) / 16.0; } }
       { const uint8_t* bs = CtSceneMem7E(fm->f.vm);        // C0/08CB handed the lead the fight's last pose ($0F01,Y)
-        if (bs) { fm->pLeadShown = bs[0x0F01 + (bs[0x0197] & 0x7E)]; fm->pLeadHold = 1; fm->pLeadHoldAf = -1; fm->pPlay.delay = 0; } }   //   and C0/08FA STZ $1601,Y
+        if (bs) { fm->pLeadShown = bs[0x0F01 + (bs[FV_PARTY_LEAD] & 0x7E)]; fm->pLeadHold = 1; fm->pLeadHoldAf = -1; fm->pPlay.delay = 0; } }   //   and C0/08FA STZ $1601,Y
       // C0/0304-038C: under the rule its legs run on the chain's waits (the hold below, battleReturnWait 1..4);
       // the ack's frame takes C0/A33B. The old clock runs the tail at once.
       fieldBattleResume(fm->f.vm, &fm->liveHost, fieldRuleNmiOnHold() ? 0 : -1);
@@ -159,7 +162,7 @@ void fieldBattleFrame(FieldMain* fm) {
       // (ct_lz_return_cost) plus four counted frames. Not ported on this (non-rule) path: the camera steps of the
       // C0/00EB ticks inside it.
       { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); uint8_t* bs = CtSceneMem7E(fm->f.vm);
-        int loc = bs ? (bs[0x0100] | (bs[0x0101] << 8)) : -1;
+        int loc = bs ? (bs[MR_FIELD_LOCATION] | (bs[MR_FIELD_LOCATION + 1] << 8)) : -1;
         long cyc = (rimg && loc >= 0) ? ct_lz_return_cost(rimg, (size_t)rl, loc) : 0;
         int work = (int)((cyc + CT_LOAD_FRAME_CYCLES - 1) / CT_LOAD_FRAME_CYCLES);
         fm->battleReturnHold = work + 4;
@@ -169,7 +172,7 @@ void fieldBattleFrame(FieldMain* fm) {
         // four frames. C0/0283's other arms (C0/0298, C0/02CD) do not reach C0/0304 and keep the count above.
         // battle_end.md.
         int ruleReturn = fieldRuleNmiOnHold() &&
-                         (fm->liveHost.glb[0x1EC] == 1 ? (bs && (bs[0x2A1F] & 0x20)) : fm->liveHost.glb[0x1EC] != 2);
+                         (fm->liveHost.glb[0x1EC] == 1 ? (bs && (bs[BR_BATTLE_FLAGS_2] & 0x20)) : fm->liveHost.glb[0x1EC] != 2);
         // ...and the field's IRQ (C0/ECCC at line 211: FD/E022's tile step when $0153 bit 0 is set) lands before a
         // wait's C0/00DE flip in the three segments that carry the reload's heavy work and after it in the gate's and
         // C0/18CA's (fieldIrqPreFlip); under the infinitely fast CPU every flip lands before line 211. The ack
@@ -203,35 +206,35 @@ void fieldBattleFrame(FieldMain* fm) {
       // while the CPU is inside C7 (DB = 0); the fight's V-IRQ D1/FE97 turns the channels off at line 211.
       // battle_ai_interp.md sec. 25.3.
       if (g_ruleAudio) CtAudioSetRuleHdma(fm->audio, bs, 1, 0, 1, FIGHT_IRQ_LINE);
-      int arm1C90 = bs[0x101EC] == 0x01 && !(bs[0x2A1F] & 0x20);                // C0/1BF2-1C06
+      int arm1C90 = bs[0x101EC] == 0x01 && !(bs[BR_BATTLE_FLAGS_2] & 0x20);                // C0/1BF2-1C06
       if (arm1C90) {
-        bs[0x1E10] = 0x00;                                                        // C0/1C92
-        bs[0x1E01] = 0x00; bs[0x1E02] = 0x00; bs[0x1E03] = 0xFF; bs[0x1E00] = 0x81; // C0/1C95-1CA6
+        bs[FR_SOUND_DRIVER_MODE] = 0x00;                                                        // C0/1C92
+        bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0x00; bs[BR_SOUND_CMD + 3] = 0xFF; bs[BR_SOUND_CMD] = 0x81; // C0/1C95-1CA6
         fieldBattleSndPost(fm->audio, bs, "C0/1CA9", 0);                                     // C0/1CA9
-        bs[0x1E01] = 0x26; bs[0x1E00] = 0x14;                                     // C0/1CAD-1CB4
+        bs[BR_SOUND_CMD + 1] = 0x26; bs[BR_SOUND_CMD] = 0x14;                                     // C0/1CAD-1CB4
         fieldBattleSndPost(fm->audio, bs, "C0/1CB7", 0);
-        bs[0x1E01] = 0x80; bs[0x1E02] = 0xFF; bs[0x1E03] = 0xFF; bs[0x1E00] = 0x81; // C0/1CBB-1CCC
+        bs[BR_SOUND_CMD + 1] = 0x80; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD + 3] = 0xFF; bs[BR_SOUND_CMD] = 0x81; // C0/1CBB-1CCC
         fieldBattleSndPost(fm->audio, bs, "C0/1CCF", 0);
-        bs[0x1E01] = 0x00; bs[0x1E02] = 0xFF; bs[0x1E00] = 0x82;                  // C0/1CD3-1CDF
+        bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD] = 0x82;                  // C0/1CD3-1CDF
         fieldBattleSndPost(fm->audio, bs, "C0/1CE2", 0);
-        bs[0x1E01] = 0x00; bs[0x1E02] = 0xFF; bs[0x1E00] = 0x83;                  // C0/1CE6-1CF2
+        bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD] = 0x83;                  // C0/1CE6-1CF2
         fieldBattleSndPost(fm->audio, bs, "C0/1CF5", 0);
-      } else if (bs[0x2A1F] & 0x40) {                                             // C0/1C09-1C0F
-        bs[0x1E01] = 0x00; bs[0x1E00] = 0x70;                                     // C0/1C7F-1C86
+      } else if (bs[BR_BATTLE_FLAGS_2] & 0x40) {                                             // C0/1C09-1C0F
+        bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD] = 0x70;                                     // C0/1C7F-1C86
         fieldBattleSndPost(fm->audio, bs, "C0/1C89", 0);                                     // C0/1C89
       } else {
-      bs[0x1E10] = 0x00;                                                          // C0/1C11
-      bs[0x1E01] = 0x00; bs[0x1E02] = 0x00; bs[0x1E03] = 0xFF; bs[0x1E00] = 0x81; // C0/1C16-1C27
+      bs[FR_SOUND_DRIVER_MODE] = 0x00;                                                          // C0/1C11
+      bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0x00; bs[BR_SOUND_CMD + 3] = 0xFF; bs[BR_SOUND_CMD] = 0x81; // C0/1C16-1C27
       fieldBattleSndPost(fm->audio, bs, "C0/1C2A", 0);                                       // C0/1C2A
-      bs[0x1E01] = bs[0x29AE]; bs[0x1E00] = 0x11;                                 // C0/1C2E-1C37
+      bs[BR_SOUND_CMD + 1] = bs[MR_FIELD_SONG_ID]; bs[BR_SOUND_CMD] = 0x11;                                 // C0/1C2E-1C37
       fieldBattleSndPost(fm->audio, bs, "C0/1C3A", 0);
-      bs[0x1E01] = 0x40; bs[0x1E02] = 0xFF; bs[0x1E03] = 0xFF; bs[0x1E00] = 0x81; // C0/1C3E-1C4F
+      bs[BR_SOUND_CMD + 1] = 0x40; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD + 3] = 0xFF; bs[BR_SOUND_CMD] = 0x81; // C0/1C3E-1C4F
       fieldBattleSndPost(fm->audio, bs, "C0/1C52", 0);
-      bs[0x1E01] = 0x00; bs[0x1E02] = 0xFF; bs[0x1E00] = 0x82;                    // C0/1C56-1C62
+      bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD] = 0x82;                    // C0/1C56-1C62
       fieldBattleSndPost(fm->audio, bs, "C0/1C65", 0);
       // ...and the fifth link, C0/1C69-1C78 `LDA #00 / STA $1E01 / LDA #FF / STA $1E02 / LDA #83 / STA $1E00 /
       // JSL $C7:0004` (CtAudioService routes cmd >= 0x80 straight to the driver).
-      bs[0x1E01] = 0x00; bs[0x1E02] = 0xFF; bs[0x1E00] = 0x83;                    // C0/1C69-1C75
+      bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD] = 0x83;                    // C0/1C69-1C75
       fieldBattleSndPost(fm->audio, bs, "C0/1C78", 0);
       }
       if (g_ruleAudio) CtAudioSetRuleHdma(fm->audio, NULL, 0, 0, 0, -1); }        // (the chain's end: back to the mean)
@@ -253,7 +256,7 @@ void fieldBattleFrame(FieldMain* fm) {
 // main()'s frame loop, the block under `if (fm->tbActive && fm->f.vm && fm->tbStr && fm->tbReveal <= fm->tbLimit && fm->mlBody)`: moved out unchanged (D8).
 void fieldTextRevealFrame(FieldMain* fm) {
   uint8_t* tw = CtSceneMem7E(fm->f.vm);
-  if (tw && tw[0x0129] == 6 && !CtSceneTextboxResumeArmed(fm->f.vm)) {   // (a pause's end, 2096, types from the next frame)
+  if (tw && tw[MR_FIELD_TEXTBOX_STATE] == 6 && !CtSceneTextboxResumeArmed(fm->f.vm)) {   // (a pause's end, 2096, types from the next frame)
     int pos = fm->isChoice ? fm->tbPageStart[fm->tbPage] : fm->tbLS[fm->tbLine], seen = 0;   // the source position of the
     int end = fm->isChoice ? fm->tbPageEnd : fm->tbWinEnd;                            // next character to reveal
     while (pos < end && seen < fm->tbReveal) {                            // TB_IND is the break
@@ -277,7 +280,7 @@ void fieldTextRevealFrame(FieldMain* fm) {
                                     : fm->tbLB[fm->tbLast + 1] == 2 ? 0x0A : fm->tbLB[fm->tbLast + 1] ? 0x0B : 0x05);   // 21D8
     } else if (pos < end && fm->tbStr[pos] == '\n' && fm->tbBreakAt != pos) {
       fm->tbBreakAt = pos; fm->tbLineStepDue = 1;                             // the break's own iteration: no character
-      tw[0x0136] = 1;                                                // 21CB -> 21A3
+      tw[FR_TEXTBOX_UPLOAD_REQ] = 1;                                                // 21CB -> 21A3
     } else {
       if (fm->tbLineStepDue) {                                           // 2126's head, 215B: step the line cursor
         CtSceneTextboxLineStep(fm->f.vm, 0x05);                          // (3 wraps to 0) and JSR C0/20B2 -- a fresh
@@ -292,7 +295,7 @@ void fieldTextRevealFrame(FieldMain* fm) {
         while (ls > lo && fm->tbStr[ls - 1] != '\n' && !TB_PGBRK(fm->tbStr[ls - 1])) ls--;
         for (int q = ls; q <= cp && q < fm->tbStrLen; q++) if (fm->tbStr[q] != TB_IND) nv++;
         fm->tbBufPos = ls; fm->tbBufN = nv;
-        tw[0x0136] = 1;                                              // 21A3
+        tw[FR_TEXTBOX_UPLOAD_REQ] = 1;                                              // 21A3
         fm->tbReveal += 1;
       }
     }
@@ -309,9 +312,9 @@ void fieldPictureFrame(FieldMain* fm) {
     const uint8_t* pg = CtSceneMem7E(fm->f.vm);
     if (fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
     for (int L = 0; L < 3; L++) {
-      rb[L] = pg[0x1D7C + L * 2] | (pg[0x1D7D + L * 2] << 8);
-      rs[L * 2] = (int16_t)(pg[0x1D87 + L * 4] | (pg[0x1D88 + L * 4] << 8)) - fm->sprDX;
-      rs[L * 2 + 1] = (int16_t)(pg[0x1D89 + L * 4] | (pg[0x1D8A + L * 4] << 8)) - fm->sprDY + 1 - fm->fillHold;
+      rb[L] = pg[FR_TILEMAP_VRAM_ADDR + L * 2] | (pg[FR_TILEMAP_VRAM_ADDR + 1 + L * 2] << 8);
+      rs[L * 2] = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + L * 4] | (pg[BR_FIELD_SCROLL_COUNTERS + 1 + L * 4] << 8)) - fm->sprDX;
+      rs[L * 2 + 1] = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + 2 + L * 4] | (pg[BR_FIELD_SCROLL_COUNTERS + 3 + L * 4] << 8)) - fm->sprDY + 1 - fm->fillHold;
       // (BG2 / BG3 by their OWN shown words where the HDMA set is the picture: a layer that did not step has no lag)
       if (L && !fm->battlePhase) { int sw;
         if (CtSceneShownCounter(fm->f.vm, pg, L, 0, &sw)) rs[L * 2] = sw;
@@ -348,7 +351,7 @@ void fieldPictureFrame(FieldMain* fm) {
   int ringSize[3] = { -1, -1, -1 };
   if (fm->battlePhase && fm->liveHost.frames > 0) {
     const uint8_t* bm = CtSceneMem7E(fm->f.vm);
-    for (int L = 0; L < 3; L++) ringSize[L] = bm[0xBC85 + L] & 0x03;
+    for (int L = 0; L < 3; L++) ringSize[L] = bm[BR_BGSC_SHADOW + L] & 0x03;
   }
   g_ctRingLowKnown = g_lowKnown;
   CtFieldSceneSetRingSize(fm->f.sd, ringSize);
@@ -380,7 +383,7 @@ void fieldBattleDriftFrame(FieldMain* fm) {
   if (fm->battlePhase && g_battleObjSaved) {
     const uint8_t* m7 = CtSceneMem7E(fm->f.vm); const uint8_t* fw = CtBattleArenaFillWords(m7);
     if (fw) for (int k = 0; k < 4; k++)                              // BG2 x, y, BG3 x, y
-      g_bDriftAdj[k] = (int16_t)((fw[4 + k * 2] | (fw[5 + k * 2] << 8)) - (m7[0x2C74 + k * 2] | (m7[0x2C75 + k * 2] << 8)));
+      g_bDriftAdj[k] = (int16_t)((fw[4 + k * 2] | (fw[5 + k * 2] << 8)) - (m7[BR_BATTLE_SCROLL + 4 + k * 2] | (m7[BR_BATTLE_SCROLL + 5 + k * 2] << 8)));
     o2x += g_bDriftAdj[0]; o2y += g_bDriftAdj[1]; o3x += g_bDriftAdj[2]; o3y += g_bDriftAdj[3];
   }
   if (!fm->battlePhase) o2y += fieldWideBg2Dy();     // (the widescreen's sky offset, a mod: fieldWideBg2Dy)
@@ -393,9 +396,9 @@ void fieldBattleDriftFrame(FieldMain* fm) {
   // (battle.c battleFightNmiOn; D1/F1B0), and until then the field's NMI C0/EA63 runs FD/C1EE on the set $0153 names.
   // The page ($1D87-$1D92) is C0/0918's copy. field_bg3_wave_and_obj_under_bg.md.
   const uint8_t* rw = CtSceneMem7E(fm->f.vm);
-  if ((!fm->battlePhase || !CtBattleFightNmiOn(&fm->liveHost)) && (rw[0x0128] & 0x08)) {
+  if ((!fm->battlePhase || !CtBattleFightNmiOn(&fm->liveHost)) && (rw[FR_HDMAEN_SHADOW] & 0x08)) {
     static HdmaHeld ch3[CAMH];
-    fieldHdmaWalk(rw + 0x10000, (rw[0x0153] & 0x0F) ? 0x133D : 0x1085, 4, ch3, CAMH);
+    fieldHdmaWalk(rw + 0x10000, (rw[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x133D : 0x1085, 4, ch3, CAMH);
     int h0 = ch3[0].b[0] | (ch3[0].b[1] << 8), v0 = ch3[0].b[2] | (ch3[0].b[3] << 8), wave = 0;
     for (int r = 0; r < CAMH; r++) {
       int rr = r ? r - 1 : 0;                          // picture row r shows the transfer before it (above)
@@ -405,21 +408,21 @@ void fieldBattleDriftFrame(FieldMain* fm) {
     }
     if (wave) {
       // (the counters' offsets as the page has them: a fight's fill-word step, g_bDriftAdj, is not the camera's)
-      int cxp = (int16_t)(pg[0x1D8F] | (pg[0x1D90] << 8)) - (o3x - g_bDriftAdj[2]), cyp = (int16_t)(pg[0x1D91] | (pg[0x1D92] << 8)) - (o3y - g_bDriftAdj[3]);
+      int cxp = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + 8] | (pg[BR_FIELD_SCROLL_COUNTERS + 9] << 8)) - (o3x - g_bDriftAdj[2]), cyp = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + 10] | (pg[BR_FIELD_SCROLL_COUNTERS + 11] << 8)) - (o3y - g_bDriftAdj[3]);
       // ...that camera as the picture shows it: BG1's word in the set on screen ($7F:1508 / 150A, set B +4), as the
       // crop below takes it -- a main loop parked before C0/00C7 keeps the last set while the live camera stepped.
       // MEASURED on the rule's cartridge, playthrough leg 122 (f69967-f69986, `$0153` held 00): `$1D89` = 0011
       // live against `$7F:150A` = 0010 shown; the port's BG3 sat on the live camera, a line off the crop (12512 px).
-      if (!(rw[0x0153] & 0x80)) {
-        unsigned t = (rw[0x0153] & 0x01) ? 4 : 0;
-        cxp -= (int16_t)((pg[0x1D87] | (pg[0x1D88] << 8)) - (rw[0x11508 + t] | (rw[0x11509 + t] << 8)));
-        cyp -= (int16_t)((pg[0x1D89] | (pg[0x1D8A] << 8)) - (rw[0x1150A + t] | (rw[0x1150B + t] << 8)));
+      if (!(rw[FR_HDMA_BUILD_FLAGS] & 0x80)) {
+        unsigned t = (rw[FR_HDMA_BUILD_FLAGS] & 0x01) ? 4 : 0;
+        cxp -= (int16_t)((pg[BR_FIELD_SCROLL_COUNTERS] | (pg[BR_FIELD_SCROLL_COUNTERS + 1] << 8)) - (rw[0x11508 + t] | (rw[0x11509 + t] << 8)));
+        cyp -= (int16_t)((pg[BR_FIELD_SCROLL_COUNTERS + 2] | (pg[BR_FIELD_SCROLL_COUNTERS + 3] << 8)) - (rw[0x1150A + t] | (rw[0x1150B + t] << 8)));
       }
       o3x = (int16_t)h0 - cxp; o3y = (int16_t)v0 - cyp;   // (the camera in the canvas's pixels, as the counters' offsets had it)
       g_bg3RowOn = 1; g_bg3RowY0 = cyp;
     }
   }
-  fm->layerMoved = CtFieldSceneSetLayerOffsets(fm->f.sd, o2x, o2y, o3x, o3y, pg[0x1D35]);
+  fm->layerMoved = CtFieldSceneSetLayerOffsets(fm->f.sd, o2x, o2y, o3x, o3y, pg[FR_LAYER_MAP_BUILT]);
   // (the display's taller picture, a mod: its extra lines take the nearest line's scroll -- R4 -- so the table runs over
   //  them too, from the line above the view's first; the view's own lines are the same)
   { static int16_t tallDx[CT_TALL_HMAX]; const int H = hostPicH();
@@ -434,9 +437,9 @@ void fieldBattleDriftFrame(FieldMain* fm) {
   // NOT DRAWN: the same table over a tilemap 64 rows tall (BG2SC bit 1), a limit of the drawer. field_hdma_tables.md.
   { static int16_t l2h[CAMH], l2v[CAMH]; int lines = 0;
     const int bg2sc = fm->battlePhase ? 0x01 : CtVmHdmaAhead(pg, 0x14F1);   // (ct_vm.c: BG2SC as this picture's lines read it; a fight's `pg` is its own page: no $7F there)
-    if (!fm->battlePhase && (pg[0x0128] & 0x04)) {
+    if (!fm->battlePhase && (pg[FR_HDMAEN_SHADOW] & 0x04)) {
       static HdmaHeld ch2[CAMH];
-      fieldHdmaWalk(pg + 0x10000, (pg[0x0153] & 0x0F) ? 0x12E6 : 0x102E, 4, ch2, CAMH);
+      fieldHdmaWalk(pg + 0x10000, (pg[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x12E6 : 0x102E, 4, ch2, CAMH);
       for (int r = 0; r < CAMH; r++) {
         l2h[r] = (int16_t)(ch2[r].b[0] | (ch2[r].b[1] << 8));
         l2v[r] = (int16_t)((ch2[r].b[2] | (ch2[r].b[3] << 8)) + 1);
@@ -511,7 +514,7 @@ void fieldGateWarpFrame(FieldMain* fm) {
         memcpy(g_gwWram, gw, sizeof g_gwWram);
         stagePicOpen();
         for (int ci = 0; ci < 0x100; ci++)
-          g_stagePic.p.cgram[ci] = (uint16_t)(gw[0x2200 + 2 * ci] | (gw[0x2201 + 2 * ci] << 8));
+          g_stagePic.p.cgram[ci] = (uint16_t)(gw[BR_CGRAM_LIVE + 2 * ci] | (gw[BR_CGRAM_LIVE + 1 + 2 * ci] << 8));
         if (CtGwarpOpen(&g_gwarp, g_gwWram, (uint8_t)fm->gwOp, &g_stagePic, xrb, xrl) == 0) {
           fm->gwN = &g_gwarp;
           printf("gatewarp: the native program takes over at f%d (JML $FD:%04X)\n", fm->frameNo,
@@ -527,7 +530,7 @@ void fieldGateWarpFrame(FieldMain* fm) {
     fm->fadeBri = 0;
     fm->gwCtr++;
     int c = fm->gwCtr - fm->GW_SETUP;                 // < 0 = still in FD/DB97; >= 0 = the counter $051B
-    if (c >= 0 && gw) { gw[0x051B] = (uint8_t)c; gw[0x051C] = (uint8_t)(c >> 8); }   // (flow only: black)
+    if (c >= 0 && gw) { gw[FR_GWARP_NMI_COUNT] = (uint8_t)c; gw[FR_GWARP_NMI_COUNT + 1] = (uint8_t)(c >> 8); }   // (flow only: black)
     if (c >= fm->gwLoop) {                        // FD/EAC8 blank, FD/EAB7 restore, JML $C0:0000
       if (gw) memcpy(gw + 0x10000, gw + 0x10000 + 0x74B3, 0x200);
       CtSceneGateWarpDone(fm->f.vm); fm->gwPhase = 0; fm->rebootReq = 1; fm->stageExit = 1;
@@ -693,7 +696,7 @@ void fieldSelftestEnd(FieldMain* fm) {
     for (int y = 0; g_bgWinOn && y < CAMH; y++) if (g_bgWinL[y] <= g_bgWinR[y]) { if (t < 0) t = y; b = y;
       if (g_bgWinR[y] - g_bgWinL[y] > wr - wl) { wl = g_bgWinL[y]; wr = g_bgWinR[y]; } }
     printf("selftest: iris on=%d state=%d $013A-$013D=%02X %02X %02X %02X rows %d..%d widest %d..%d\n", g_bgWinOn,
-           iw ? iw[0x0139] : -1, iw ? iw[0x013A] : 0, iw ? iw[0x013B] : 0, iw ? iw[0x013C] : 0, iw ? iw[0x013D] : 0, t, b, wl, wr);
+           iw ? iw[FR_WINDOW_FX_STATE] : -1, iw ? iw[FR_IRIS_CENTER_X] : 0, iw ? iw[FR_IRIS_CENTER_Y] : 0, iw ? iw[0x013C] : 0, iw ? iw[FR_IRIS_TARGET_RADIUS] : 0, t, b, wl, wr);
   }
   // `textbox=` reports what is on screen, so a dismissed box still parking the VM through its close
   // ramp (CtSceneAdvance) reads 0 here, the same adjustment the render path makes.
@@ -705,7 +708,7 @@ void fieldSelftestEnd(FieldMain* fm) {
   // fallback without a scene).
   int tf0, bf0; footPrio(&fm->f.C, (int)fm->px, (int)fm->py, &tf0, &bf0);
   if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) { const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
-    tf0 = (w7[0x0C00 + fm->pObj * 2] & 0x30) == 0x30; bf0 = (w7[0x0C01 + fm->pObj * 2] & 0x30) == 0x30; }
+    tf0 = (w7[FV_OBJ_PRIO + fm->pObj * 2] & 0x30) == 0x30; bf0 = (w7[FV_OBJ_PRIO + 1 + fm->pObj * 2] & 0x30) == 0x30; }
   // CT_SOLIDLIVE: is the object-solid path still reached? --sweepsolid grades the decision;
   // this pins that the engine gets there at all (see the liveness note in ct_vm.c).
   if (fm->f.vm && getenv("CT_SOLIDLIVE")) { int g = 0, d = 0, n = CtSceneSolidLive(&g, &d);
@@ -718,12 +721,12 @@ void fieldSelftestEnd(FieldMain* fm) {
   // reads (bit 2 = ladder, C0/9BDD), the $1680 mode it chose, and the assembly frame that reached
   // the compositor, so the ladder climb ($1D34=04 -> mode $1B -> frames 68-6B) is gradable headlessly.
   { int po_ = fm->f.vm ? CtScenePlayerObj(fm->f.vm) : -1; int f16 = (po_ >= 0) ? CtSceneMem7E(fm->f.vm)[0x1600 + po_ * 2] : -1;
-    printf("selftest: playeranim $1D34=%02X mode=%02X af=%d lead$1600=%02X\n", g_collRam[0x1D34], fm->pAnimMode, fm->pLastAf, f16 & 0xFF); }
+    printf("selftest: playeranim $1D34=%02X mode=%02X af=%d lead$1600=%02X\n", g_collRam[FV_LEAD_SHAPE], fm->pAnimMode, fm->pLastAf, f16 & 0xFF); }
     // The party, read back: each follower's position/facing and the velocity ring's head + cursors
     // ($01AB/$01AC/$01AD), which a whole-frame hash names neither of (party_follower_ring.md; op 0xDA's
     // ring reset in ct_vm.c).
     if (fm->f.vm) { const uint8_t* pw = CtSceneMem7E(fm->f.vm);
-      printf("selftest-party: ring=%02X/%02X/%02X", pw[0x01AB], pw[0x01AC], pw[0x01AD]);
+      printf("selftest-party: ring=%02X/%02X/%02X", pw[FV_RING_HEAD], pw[MR_FIELD_FOLLOW_RING_CURSOR], pw[MR_FIELD_FOLLOW_RING_CURSOR + 1]);
       for (int o = 0; o < CtSceneActorCount(fm->f.vm); o++) {
         int md = CtSceneActorMode(fm->f.vm, o);
         if (md != 1 && md != 2) continue;
@@ -741,8 +744,8 @@ void fieldSelftestEnd(FieldMain* fm) {
     int nobj = atoi(getenv("CT_OBJDUMP")); if (nobj <= 0 || nobj > 64) nobj = 8;
     printf("objs:");
     for (int k = 0; k < nobj; k++)
-      printf(" %d=f%d(%d,%d)", k, s7[0x1600 + k * 2], s7[0x1801 + k * 2], s7[0x1881 + k * 2]);
-    printf("  slots=%02X/%02X/%02X\n", s7[0x0197], s7[0x0199], s7[0x019B]);
+      printf(" %d=f%d(%d,%d)", k, s7[FV_OBJ_FACING + k * 2], s7[0x1801 + k * 2], s7[0x1881 + k * 2]);
+    printf("  slots=%02X/%02X/%02X\n", s7[FV_PARTY_LEAD], s7[FV_PARTY_MEMBER2], s7[FV_PARTY_MEMBER3]);
   }
   costSig("end", fm->frameNo, 0);                    // (CT_COSTSIG: the run's last state, for a drive with no load)
   if (fm->f.vm && getenv("CT_BAGDUMP")) {
@@ -750,18 +753,18 @@ void fieldSelftestEnd(FieldMain* fm) {
     const uint8_t* s7 = CtSceneMem7E(fm->f.vm);
     int nslot = atoi(getenv("CT_BAGDUMP")); if (nslot <= 0 || nslot > 32) nslot = 8;
     printf("bag:");
-    for (int k = 0; k < nslot; k++) printf(" %02X:%02X", s7[0x2400 + k], s7[0x2500 + k]);
-    printf("  gold=%ld famops=%d\n", (long)(s7[0x2C53] | (s7[0x2C54] << 8) | ((long)s7[0x2C55] << 16)),
+    for (int k = 0; k < nslot; k++) printf(" %02X:%02X", s7[BR_INVENTORY_ID + k], s7[BR_INVENTORY_COUNT + k]);
+    printf("  gold=%ld famops=%d\n", (long)(s7[BR_GOLD] | (s7[BR_GOLD + 1] << 8) | ((long)s7[BR_GOLD + 2] << 16)),
            g_ctVmItemOps);
     // ...and the other family's stores: the active roster $7E:2980-82, the reserve roster $7E:2983-88,
     // and each active member's live HP/MP out of its $2600 sheet (+3/+0x3F = cur/max HP, +7/+9 = cur/max
     // MP, 0x50 stride): what ops 0xF8/0xF9/0xFA (heal), 0xD0/0xD1 (roster) and 0xCF (has-character)
     // move. partyops counts the ops that ran, as famops does for the bag.
     printf("party: %02X%02X%02X res=%02X%02X%02X%02X%02X%02X",
-           s7[0x2980], s7[0x2981], s7[0x2982],
-           s7[0x2983], s7[0x2984], s7[0x2985], s7[0x2986], s7[0x2987], s7[0x2988]);
+           s7[BR_PARTY_CHAR_ID], s7[BR_PARTY_CHAR_ID + 1], s7[BR_PARTY_CHAR_ID + 2],
+           s7[MR_RESERVE_CHAR_ID], s7[MR_RESERVE_CHAR_ID + 1], s7[MR_RESERVE_CHAR_ID + 2], s7[MR_RESERVE_CHAR_ID + 3], s7[MR_RESERVE_CHAR_ID + 4], s7[MR_RESERVE_CHAR_ID + 5]);
     for (int q = 0; q < 3; q++) {
-      int pid = s7[0x2980 + q]; if (pid & 0x80) continue;
+      int pid = s7[BR_PARTY_CHAR_ID + q]; if (pid & 0x80) continue;
       const uint8_t* sh = s7 + 0x2600 + (size_t)(pid & 7) * 0x50;
       printf(" %d:%d/%d,%d/%d", pid & 7, sh[3] | (sh[4] << 8), sh[0x3F] | (sh[0x40] << 8),
              sh[7] | (sh[8] << 8), sh[9] | (sh[10] << 8));

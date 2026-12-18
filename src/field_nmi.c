@@ -101,6 +101,10 @@
 #include "field_frameloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "crash_report.h"
 #include "field_nmi.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
+#include "world_ram.h"
 
 // main()'s frame loop, the block under `for (int i = 0; i < fm->nact && fm->n < 78; i++)`: moved out unchanged (D8).
 void fieldSpriteOrder(FieldMain* fm) {
@@ -119,7 +123,7 @@ void fieldSpriteOrder(FieldMain* fm) {
     // field_obj_priority_pair.md.
     const uint8_t* w7o = CtSceneMem7E(fm->f.vm);
     uint32_t ol = 0; const uint8_t* ob = pl ? CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)sp, &ol) : NULL;
-    if (pl && ((w7o[0x0C00 + i * 2] >> 4) & 3) < 2 && ((w7o[0x0C01 + i * 2] >> 4) & 3) < 2
+    if (pl && ((w7o[FV_OBJ_PRIO + i * 2] >> 4) & 3) < 2 && ((w7o[FV_OBJ_PRIO + 1 + i * 2] >> 4) & 3) < 2
         && !(ob && ol > 0 && (ob[0] & 3) == 3)) {    // placed only -- a
       if (dbg.stenDbg) fprintf(stderr, "[sten] obj%d spr=%d at(%d,%d) prio=%02X layer=%d\n", i, sp, ax, ay, pv, fieldPrioLayer(pv));
       fm->order[fm->n] = i; fm->oy[fm->n] = ay; fm->lay[fm->n] = fieldPrioLayer(pv); fm->sten[fm->n] = 1; fm->n++; fm->nSten++;
@@ -137,7 +141,7 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
   costSig("loc", fm->frameNo, lc & 0x1FF);
   if (getenv("CT_EXITDBG")) { const uint8_t* cw = CtWramSys(fieldWram());   // the words C0/0C9A left (after the tick)
     fprintf(stderr, "exitcommit: f%d $0100=%02X%02X $0105=%02X%02X $0107=%02X $0108=%02X $0109=%02X\n", fm->frameNo,
-            cw[0x101], cw[0x100], cw[0x106], cw[0x105], cw[0x107], cw[0x108], cw[0x109]); }
+            cw[MR_FIELD_LOCATION + 1], cw[MR_FIELD_LOCATION], cw[WR_RETURN_LOCATION + 1], cw[WR_RETURN_LOCATION], cw[WR_RETURN_TILE_X], cw[WR_RETURN_TILE_Y], cw[WR_RETURN_FACING]); }
   if (lc >= 0x1F0 && !(fm->newGame && dbg.ngSkip && !fm->ngIntroDone)) {   // op-0xE0 to loc >= 0x1F0 is an overworld
     int destWorld = lc - 0x1F0;                              // entry (world = loc - 0x1F0, so 496 = world 0),
     // Always reload, as the ROM's C2 loader runs on every overworld entry: worldInit unpacks the world into
@@ -172,7 +176,7 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
     // Arrival placement = C0/42B8-430F, the lead PC's slot-0 arm of the location loader: the tile is the high byte of
     // $1801/$1881 and the low byte comes from $0104 (C0/42EA BIT #08 -> $1880 = $7F else $FF; C0/42FC BIT #04 ->
     // $1800 = $00 else $80). (px, py) = the words / 16. changeloc_arrival_subtile.md.
-    { const uint8_t* w7e = CtWramSys(fieldWram()); int la = w7e[0x0104];
+    { const uint8_t* w7e = CtWramSys(fieldWram()); int la = w7e[MR_FIELD_LEAD_FACING];
       fm->pendX = (lx * 256 + ((la & 0x04) ? 0x00 : 0x80)) / 16.0;
       fm->pendY = (ly * 256 + ((la & 0x08) ? 0x7F : 0xFF)) / 16.0;
       fm->pendTileX = lx; fm->pendTileY = ly; }
@@ -246,10 +250,10 @@ void fieldSpriteGather(FieldMain* fm) {
         // in 08 for a conveyor). Ladder with vertical intent ($1D2D) -> A254, anim mode $1B; without, 9EA4 zeroes $1681,Y
         // / $1601,Y and leaves $1680. The conveyor arm (`INC $E5`, 9E91) is not reachable in this host: $1D34 never gets
         // bit 3 (an asset gap).
-        int d34 = g_collRam[0x1D34];                    // 9E88 LDA $1D34 / 9E8B BEQ ->9EAF
+        int d34 = g_collRam[FV_LEAD_SHAPE];                    // 9E88 LDA $1D34 / 9E8B BEQ ->9EAF
         int pwant;
         if (d34 & 0x04) {                               // 9E8D BIT #04 / 9E8F BNE ->9E95
-          if (g_collRam[0x1D2D] == 0) {                 // 9E95 LDA $1D2D / 9E98 BEQ ->9EA4
+          if (g_collRam[FV_LEAD_PREADJ_X + 1] == 0) {                 // 9E95 LDA $1D2D / 9E98 BEQ ->9EA4
             pwant = fm->pAnimMode;                          // 9EA4: the mode is not written at all...
             fm->pPlay.frame = 0; fm->pPlay.delay = 0;           //   ...only $1681,Y / $1601,Y are zeroed
           } else pwant = 0x1B;                          // 9EA1 BRL ->A254, k = $1B (ladder climb)
@@ -309,7 +313,7 @@ void fieldSpriteGather(FieldMain* fm) {
       // front of the BG priority-1 foreground; below it, behind. field_obj_priority_pair.md.
       int tf, bf, tp, bp;                               // tp/bp = the OBJ priority 0-3 of each byte
       { const uint8_t* w7 = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
-        if (w7 && CtSceneActorCount(fm->f.vm) > 1) { tp = (w7[0x0C00 + fm->pObj * 2] >> 4) & 3; bp = (w7[0x0C01 + fm->pObj * 2] >> 4) & 3;
+        if (w7 && CtSceneActorCount(fm->f.vm) > 1) { tp = (w7[FV_OBJ_PRIO + fm->pObj * 2] >> 4) & 3; bp = (w7[FV_OBJ_PRIO + 1 + fm->pObj * 2] >> 4) & 3;
           // ...as the lead's template took them, like every object's below (move.c CtAnimShownPrio): the step commit's
           // store (C0/9D62) is on the screen only from his next template. field_obj_priority_pair.md.
           { uint8_t lp0, lp1;
@@ -373,8 +377,8 @@ void fieldSpriteGather(FieldMain* fm) {
       // (C0/9DC3, the restores) can change it after these. field_obj_priority_pair.md.
       int tp, bp;                                            // each byte's OBJ priority 0-3 (drawSprite, per unit)
       { const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
-        tp = (w7[0x0C00 + o * 2] >> 4) & 3;                     // $0C00, the top half
-        bp = (w7[0x0C01 + o * 2] >> 4) & 3;                     // $0C01, the bottom half
+        tp = (w7[FV_OBJ_PRIO + o * 2] >> 4) & 3;                     // $0C00, the top half
+        bp = (w7[FV_OBJ_PRIO + 1 + o * 2] >> 4) & 3;                     // $0C01, the bottom half
         // ...as the object's template took them: the pieces' attributes are the template's (C0/CD47..), so a pair the
         // mover changed since is on the screen only from the next template (move.c CtAnimShownPrio).
         { uint8_t tp0, tp1;
@@ -559,9 +563,9 @@ void fieldBattleNmiFrame(FieldMain* fm) {
   // from channel 0 ($BC85) -- only once that NMI has shipped them. BG3 on an effect's tilemap ($7C00 on:
   // battleFxBg3PixelP's window) is the compositor's, so the bake leaves it out. battle_actionfx.md.
   if (fm->liveHost.frames > 0) { const uint8_t* bm = CtSceneMem7E(fm->f.vm);
-    int fxBg3 = ((bm[0xBC87] & 0xFC) << 8) >= 0x7C00;
-    int tm = bm[0xBE8D] & (fxBg3 ? 0x13 : 0x17), ts = bm[0xBE8E] & (fxBg3 ? 0x13 : 0x17);   // (OBJ, bit 4: CtFieldSceneMainScreen)
-    fm->bgDirty |= CtFieldSceneSetScreen(fm->f.sd, 1, bm[0xBE95], bm[0xBE96], tm, ts); }
+    int fxBg3 = ((bm[BR_BGSC_SHADOW + 2] & 0xFC) << 8) >= 0x7C00;
+    int tm = bm[BR_PPU_HDMA_TM] & (fxBg3 ? 0x13 : 0x17), ts = bm[BR_PPU_HDMA_TM + 1] & (fxBg3 ? 0x13 : 0x17);   // (OBJ, bit 4: CtFieldSceneMainScreen)
+    fm->bgDirty |= CtFieldSceneSetScreen(fm->f.sd, 1, bm[BR_PPU_HDMA_CGWSEL], bm[BR_PPU_HDMA_CGWSEL + 1], tm, ts); }
 }
 
 // main()'s frame loop, the block under `if (fm->fieldNmi)`: moved out unchanged (D8).
@@ -569,26 +573,26 @@ void fieldNmiFrame(FieldMain* fm) {
   uint8_t* bw = CtSceneMem7E(fm->f.vm);
   // (on a frame whose main thread flipped $0153 after line 211 -- the return chain's heavy segments -- the IRQ read the
   //  value before the flip: fieldIrqPreFlip, set at the battle's ack)
-  if (fm->fieldIrqPreFlip) bw[0x0153] ^= 0x01;
+  if (fm->fieldIrqPreFlip) bw[FR_HDMA_BUILD_FLAGS] ^= 0x01;
   // The line-211 IRQ is the NMI's to arm (C0/EA70, on every field NMI) and a location load runs with both off
   // (C0/00F4): none fires on a frame of the load, the commit's included, nor on the first frame after it, whose vblank
   // has armed none yet. field_bg_anim.md.
   const int irqLoad = (fm->fade == 3) || fm->fieldIrqCommit;
   { static int tr = -1; if (tr < 0) tr = getenv("CT_TILEANIMTRACE") ? 1 : 0;
     if (tr && (irqLoad || fm->fieldIrqLoadWas))
-      printf("tileanim irq off f%d (load %d, the frame before %d) $0153=%02X\n", fm->frameNo, irqLoad, fm->fieldIrqLoadWas, bw[0x0153]);
+      printf("tileanim irq off f%d (load %d, the frame before %d) $0153=%02X\n", fm->frameNo, irqLoad, fm->fieldIrqLoadWas, bw[FR_HDMA_BUILD_FLAGS]);
     if (tr && getenv("CT_TILEANIMTRACE")[0] == '2')
       printf("tileanim irq f%d fade %d bri %d pend %d $0100=%02X%02X $0112=%02X%02X $0117=%02X $010F=%02X $0153=%02X\n", fm->frameNo, fm->fade,
-             (int)fm->fadeBri, fm->pendKind, bw[0x0101], bw[0x0100], bw[0x0113], bw[0x0112], bw[0x0117], bw[0x010F], bw[0x0153]); }
+             (int)fm->fadeBri, fm->pendKind, bw[MR_FIELD_LOCATION + 1], bw[MR_FIELD_LOCATION], bw[FR_DEST_LOCATION + 1], bw[FR_DEST_LOCATION], bw[FR_TRANSFER_REQ], bw[FR_IRQ_SERVICE_OFF], bw[FR_HDMA_BUILD_FLAGS]); }
   // (Not while a $C3 program or the warp owns the machine: the field's C0/ECCC never runs there. C0/260E's waits before
   // entry 5's JML are the field's frames. The jump's own frame (ffPro 2: C0/3FD3's C0/0B4E and the JML land before line
   // 211) and a stage's reboot frame (`JML $C0:0000` -> C0/005D's C0/0B4E) have none either. field_bg_anim.md.)
   const int irqStage = (fm->seqOpen > 0 && fm->e5TickFrame != fm->frameNo) || fm->gwPhase == 3 || fm->ffPro == 2 || fm->stageExit;
   if (!dbg.noAnim && !irqLoad && !fm->fieldIrqLoadWas && !irqStage)
     fm->bgDirty |= fieldIrqTiles(fm->f.sd, bw, fm->frameNo);                  // C0/ECDB-ED08: the IRQ's `LDA $0153 / AND #01 / BNE`
-  else if (dbg.noAnim && !irqLoad && !fm->fieldIrqLoadWas && !(bw[0x010F] & 0x80) && !(bw[0x0153] & 0x01))
+  else if (dbg.noAnim && !irqLoad && !fm->fieldIrqLoadWas && !(bw[FR_IRQ_SERVICE_OFF] & 0x80) && !(bw[FR_HDMA_BUILD_FLAGS] & 0x01))
     fm->bgDirty |= fieldIrqMapJobs(fm->f.sd, bw);                         // (CT_NOANIM stills the tiles, not the doors)
-  if (fm->fieldIrqPreFlip) bw[0x0153] ^= 0x01;
+  if (fm->fieldIrqPreFlip) bw[FR_HDMA_BUILD_FLAGS] ^= 0x01;
   fm->bgDirty |= CtFieldSceneSetCgram(fm->f.sd, g_fieldCgram);
   fm->bgDirty |= fieldTileDmaFlush(fm->f.sd);                           // (a fight's last step, if the fight ended on it)
 }

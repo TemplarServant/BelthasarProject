@@ -31,6 +31,10 @@
 #include "field_winrom.h"
 #include "field_load.h"
 #include "field_battle.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
+#include "world_ram.h"
 
 // (as field.c declares them: move.c's map vouch and lz.c's hooks)
 extern uint8_t g_ctMapVouch[0x5000];
@@ -58,7 +62,7 @@ void fieldEpilogueFrame(uint8_t* s, int X, const uint8_t* r) {
   s[0x0F01 + X] = r[4];
   s[0x0A00 + X] = (uint8_t)((r[0] << 4) | r[2]);
   s[0x0A80 + X] = (uint8_t)((r[1] << 4) | r[3]);
-  s[0x1601 + X] = 0;
+  s[FV_OBJ_ANIM_TIMER + X] = 0;
   CtObjListLink(s, X);
   // BRL C0/CB0A: its four gates, then the live records of this $0F01 and `$1B00,X = $80` (move.c CtObjRebuildLive) --
   // what the OAM mirror shows of the object until the drain commits another frame.
@@ -82,11 +86,11 @@ void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
   // check can pin that a battle ran none (the demo's: its pass ends the battle, C1/83AE -> 83B8).
   if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-fx-teardown runs=%d\n", h->fxTeardownRuns);
   if (!h->moduleTailDone && getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-module-tail NOT RUN before the ack\n");
-  s[0x117] &= (uint8_t)~0x01; s[0x118] |= 0x01;      // the ack (C0/18B9 TRB $17 + C0/18BD TSB $18)
+  s[FR_TRANSFER_REQ] &= (uint8_t)~0x01; s[FR_ACK_FADE_FLAGS] |= 0x01;      // the ack (C0/18B9 TRB $17 + C0/18BD TSB $18)
   // C0/18C1 JSR C0/0283: `JSR C0/B262` (the four OAM hides $0701/$0705/$0709/$070D = E0) and `JSR C0/0905`, the
   // object page $0920..$1DFF back from the save C0/0918 made at the entry (see the staging). Before the outcome
   // dispatch and before the C0/0304 tail's own writes (the $1000 dead marks, the positions) -- the ROM's order.
-  s[0x0701] = s[0x0705] = s[0x0709] = s[0x070D] = 0xE0;
+  s[WR_OAM_SHADOW + 1] = s[WR_OAM_SHADOW + 5] = s[WR_OAM_SHADOW + 9] = s[WR_OAM_SHADOW + 13] = 0xE0;
   memcpy(g_battleEndFeet, s + 0x1D0C, sizeof g_battleEndFeet); g_battleEndFeetOn = 1;   // (the picture after the ack, above)
   if (g_battleObjSaved) { memcpy(s + 0x0920, s + 0x12000, 0x14E0); g_battleObjSaved = 0; }   // C0/0905: $7F:2000 -> $0920
   CtVmBgKnownFightLeave(s);                               // (the words of $7E:C800-$DFFF the fight left as they were)
@@ -105,14 +109,14 @@ void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
   // C0/07C3: per bound enemy slot ($01A3+slot, C0/0557) the survivor byte $7E29C6,X removes the field object or
   // restores its position from the staging; then each PC seat's position from its staging tile (C0/08A0). Every
   // outcome that reaches C0/0304 runs it (C0/0289-029E: outcome 0, and 1 with `$2A1F` bit 5; C0/0313 `JSR C0/0715`).
-  const int cont0304 = outcome == 0 || (outcome == 1 && (s[0x2A1F] & 0x20));
+  const int cont0304 = outcome == 0 || (outcome == 1 && (s[BR_BATTLE_FLAGS_2] & 0x20));
   if (cont0304) {
     int nobj = CtSceneActorCount(vm);
-    int oTX = ((s[0x1D0A] | (s[0x1D0B] << 8)) >> 1) & 0xFF;   // arena origin tiles ($F0/$F1), staging's oTX/oTY
-    int oTY = ((s[0x1D0E] | (s[0x1D0F] << 8)) >> 1) & 0xFF;
+    int oTX = ((s[FR_CAM_LEFT] | (s[FR_CAM_LEFT + 1] << 8)) >> 1) & 0xFF;   // arena origin tiles ($F0/$F1), staging's oTX/oTY
+    int oTY = ((s[FR_CAM_TOP] | (s[FR_CAM_TOP + 1] << 8)) >> 1) & 0xFF;
     for (int slot = 0; slot < 8; slot++) {                    // C0/076B-07EB, unrolled per slot in the ROM:
       const uint8_t* r = s + 0x29BF + slot * 12;
-      int X = s[0x1A3 + slot];                                //   `LDA $A3+slot / BMI` -- the slot->object back-map
+      int X = s[BR_FIELD_ENEMY_SLOT_OBJ + slot];                                //   `LDA $A3+slot / BMI` -- the slot->object back-map
       if (X & 0x80) continue;                                 //   (obj*2; the staging FFs all eight, then fills)
       int obj = X / 2;
       CtObjListUnlink(s, X);                                  //   `STA $6D / JSR C0/A98A`, dead or alive
@@ -122,7 +126,7 @@ void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
       int survive = s[0x29C6 + slot * 12] != 0;               // C0/07ED BNE ->080D
       if (getenv("CT_BATTLE_TRACE"))
         fprintf(stderr, "endteardown slot=%d obj=%d 29C6=%02X alive=%d stand=%d -> %s\n", slot, obj,
-                s[0x29C6 + slot * 12], s[0xAF02 + slot] != 0xFF, h->deadStanding[slot],
+                s[0x29C6 + slot * 12], s[BR_ENEMY_ALIVE_ID + slot] != 0xFF, h->deadStanding[slot],
                 survive ? "keep" : "remove");
       if (!survive) {
         CtSceneBattleRemoveObj(vm, obj);                      // C0/07F3 $1000,Y |= 80 (+ $1A81,Y = 0)
@@ -136,7 +140,7 @@ void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
     // C0/0871-089F: the three party slots through the slot->object table $0197/$0199/$019B (`LDA $97` has no BMI:
     // the lead is always there), each unlinked (C0/A98A) and then C0/08A0 -- the same stores from $29B0 + 5*slot.
     for (int seat = 0; seat < 3; seat++) {
-      int X = s[0x197 + seat * 2];
+      int X = s[FV_PARTY_LEAD + seat * 2];
       if (seat > 0 && (X & 0x80)) continue;                   // C0/0881 / C0/0891 BMI
       const uint8_t* r = s + 0x29B0 + seat * 5;
       int po = X / 2;
@@ -150,18 +154,18 @@ void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
     // C0/0304-0311 (`LDX #0900 / STX $7D`, `#0770 / $7F`, `#08A0 / $7B`): the draw pass's three stale marks set to their
     // groups' ends, and C0/072B `JSR C0/B271`, the pass itself, after the two epilogues (C0/0723 JSR C0/076B / 0726 JSR
     // C0/0871): the OAM mirror is the field's again from the return's first frame. oam.md (THE RETURN'S DRAW PASS).
-    s[0x017B] = 0xA0; s[0x017C] = 0x08; s[0x017D] = 0x00; s[0x017E] = 0x09; s[0x017F] = 0x70; s[0x0180] = 0x07;
+    s[FR_OAM_MAIN_END_MARK] = 0xA0; s[FR_OAM_MAIN_END_MARK + 1] = 0x08; s[FR_OAM_GROUP_B_END_MARK] = 0x00; s[FR_OAM_GROUP_B_END_MARK + 1] = 0x09; s[FR_OAM_GROUP_C_END_MARK] = 0x70; s[FR_OAM_GROUP_C_END_MARK + 1] = 0x07;
     if (CtSceneFrameLegsOn()) CtAnimDrawPass(s, NULL);
     // (the regroup CALL, C0/0330 -> C0/5B1F, is fieldBattleResume's -- it follows the C0/595C run there)
   }
   // ---- C0/0283 outcome dispatch on $7F01EC ----
   if (outcome == 1) {
-    if (s[0x2A1F] & 0x20) {
+    if (s[BR_BATTLE_FLAGS_2] & 0x20) {
       // scripted-loss continue (C0/0298 -> 0304): C0/0715's own tail C0/072E-076A, after the epilogue above and its draw
       // pass -- `LDA $97 / BMI` (then `$99`, `$9B`: the slot -> object table, not the party list), `LDA #03 / STA $1780,Y`,
       // `LDA $0F01,Y / STA $1301,Y`: the fallen pose staged from the frame C0/08CB just stored.
       for (int k = 0; k < 3; k++) {
-        uint8_t Y = s[0x197 + k * 2];
+        uint8_t Y = s[FV_PARTY_LEAD + k * 2];
         if (Y & 0x80) continue;                      // C0/073C / 074C / 075C BMI
         s[0x1780 + Y] = 3; s[0x1301 + Y] = s[0x0F01 + Y];
       }
@@ -206,12 +210,12 @@ int fieldBattleResume(CtScene* vm, CtBattleHost* h, int stage) {
   if (!s) return 0;
   battleObjVramLeave();                                   // the fight's OBJ uploads stay in the field's VRAM
   int outcome = h->glb[0x1EC];
-  int cont = outcome == 1 ? (s[0x2A1F] & 0x20) != 0 : outcome != 2;   // C0/028D-029E
+  int cont = outcome == 1 ? (s[BR_BATTLE_FLAGS_2] & 0x20) != 0 : outcome != 2;   // C0/028D-029E
   if (!cont) return 0;
   // The map in WRAM, built again (the fight used $7E:3000-$CFFF): C0/0316 JSR C0/A33B (the cells C0/A521, the exit plane
   // C0/A66B), C0/0324 JSR C0/09DD and C0/032A JSR C0/0A14 (the assemblies at $7E:B000 / $7E:C000), C0/0333 JSR C0/A712
   // (the treasure plane and the opened chests' bump). A33B's image at $7E:B500 is not kept.
-  int loc = (s[0x0100] | (s[0x0101] << 8)) & 0x1FF;
+  int loc = (s[MR_FIELD_LOCATION] | (s[MR_FIELD_LOCATION + 1] << 8)) & 0x1FF;
   if (stage < 0) g_resumeRebuildLoc = loc;                // (the WRAM half next frame: fieldResumeRebuildRun)
   if (stage == 0) fieldResumeRebuild(s, loc, 1);          // 0316 C0/A33B
   // C0/032D JSR C0/56D4 / C0/0330 JSR C0/595C run after C0/0327's wait, in stage 2 below (obj0 slot 1's `EA 18` posts
@@ -233,7 +237,7 @@ int fieldBattleResume(CtScene* vm, CtBattleHost* h, int stage) {
   // BRL 0304; 1 with `$2A1F` bit 5 -> BNE 0304, the same tail).
   if (stage < 0 || stage == 3) {
     fieldWinMapUpload(s, 1);                                 // 0343 `JSL C0/2B78`, 0347 `LDA #02 / TSB $47` (C0/6EF1)
-    if (s[0x2A1F] & 0x80) s[0x103FE] = 3;                    // 035D-035F, $7F is at +0x10000 in the flat image
+    if (s[BR_BATTLE_FLAGS_2] & 0x80) s[0x103FE] = 3;                    // 035D-035F, $7F is at +0x10000 in the flat image
     else CtSceneBattleReturn(vm);                            // 0353-038C seed barrier + VM-CALL the followers
   }
   // The tail ends `038C BRL ->00EB` and returns through C0/0283 to C0/18C4 `JSR C0/28E1`: the opened-door list re-applied
@@ -326,8 +330,8 @@ int fieldEnemyList0617(CtScene* vm, uint8_t list[13]) {
   // ct_vm.c). Scan X = objCount*2 down to 2 (object 0 is never scanned); eligible =
   // ($0F00,X != 0 [drawn] OR $1A81,X bit7) AND mode $1100,X in {5,6} AND relX 1..14 AND relY 1..13;
   // store objIdx*2 -> $019D,Y, cap 12, terminator 0x80.
-  int oTX = ((s[0x1D0A] | (s[0x1D0B] << 8)) >> 1) & 0xFF;
-  int oTY = ((s[0x1D0E] | (s[0x1D0F] << 8)) >> 1) & 0xFF;
+  int oTX = ((s[FR_CAM_LEFT] | (s[FR_CAM_LEFT + 1] << 8)) >> 1) & 0xFF;
+  int oTY = ((s[FR_CAM_TOP] | (s[FR_CAM_TOP + 1] << 8)) >> 1) & 0xFF;
   int nobj = CtSceneActorCount(vm);
   int nl = 0;
   for (int o = nobj - 1; o >= 1; o--) {
@@ -350,7 +354,7 @@ int fieldEnemyList0617(CtScene* vm, uint8_t list[13]) {
       if (!pl && !(s[0x1A81 + X] & 0x80) && !s[0x0F00 + X]) continue;
       fprintf(stderr, "[stagelist] obj%d pl=%d 0F00=%02X 1A81=%02X 1100=%02X 0D00=%02X "
               "tile=(%02X,%02X) rel=(%d,%d) mode=%d\n", o, pl, s[0x0F00 + X], s[0x1A81 + X],
-              s[0x1100 + X], s[0x0D00 + X], (ax >> 4) & 0xFF, (ay >> 4) & 0xFF,
+              s[FV_OBJ_STATE + X], s[0x0D00 + X], (ax >> 4) & 0xFF, (ay >> 4) & 0xFF,
               (ax >> 4) - oTX, (ay >> 4) - oTY, CtSceneActorMode(vm, o));
     }
   return nl;
@@ -366,35 +370,35 @@ void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
   // Left here is C0/188C: bit 0 is reached only by a dispatch that finds bit 5 clear at the start of a normal frame,
   // never behind bit 7 or bit 6 (0C8F / 0CC7). This consumer runs at the end of a frame, so it asks what the next
   // frame is. battle_entry.md, "Source notes".
-  if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[0x117] & 0xC0)) return;
-  if (!(s[0x117] & 0x01)) return;                    // C0/188C `BIT #01`: no battle pending
+  if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[FR_TRANSFER_REQ] & 0xC0)) return;
+  if (!(s[FR_TRANSFER_REQ] & 0x01)) return;                    // C0/188C `BIT #01`: no battle pending
   // ---- C0/024C -> C0/0617: build the eligible-enemy list at $019D ----
   uint8_t list[13]; int nl = fieldEnemyList0617(vm, list);
-  int oTX = ((s[0x1D0A] | (s[0x1D0B] << 8)) >> 1) & 0xFF;   // (the staging below reads the same origin and scroll)
-  int oTY = ((s[0x1D0E] | (s[0x1D0F] << 8)) >> 1) & 0xFF;
+  int oTX = ((s[FR_CAM_LEFT] | (s[FR_CAM_LEFT + 1] << 8)) >> 1) & 0xFF;   // (the staging below reads the same origin and scroll)
+  int oTY = ((s[FR_CAM_TOP] | (s[FR_CAM_TOP + 1] << 8)) >> 1) & 0xFF;
   int nobj = CtSceneActorCount(vm);
-  memcpy(s + 0x19D, list, (size_t)nl); s[0x19D + nl] = 0x80;
+  memcpy(s + 0x19D, list, (size_t)nl); s[FR_BATTLE_CANDIDATE_OBJ + nl] = 0x80;
   if (nl == 0) {
     // Empty list -> carry set at C0/027E -> C0/18CE: TRB $17 bit 0 + TSB $18 bit 0, the battle is skipped and the
     // parked D8 op completes on its next visit.
-    s[0x117] &= (uint8_t)~0x01; s[0x118] |= 0x01;
+    s[FR_TRANSFER_REQ] &= (uint8_t)~0x01; s[FR_ACK_FADE_FLAGS] |= 0x01;
     return;
   }
   // ---- C0/0257-0263, a dialogue box the fight interrupts is discarded: `LDA $29 / BEQ / LDA #00 / STA $29 / LDA #00 /
   // STA $26 / STZ $27` -- no close ramp, nothing put back after the fight. The box's script, parked on `$0129 != 0`
   // (C0/3606), takes its advance arm on its first visit after the return; the fight is drawn without the box.
-  if (s[0x129]) { s[0x129] = 0; s[0x126] = 0; s[0x127] = 0; }
+  if (s[MR_FIELD_TEXTBOX_STATE]) { s[MR_FIELD_TEXTBOX_STATE] = 0; s[MR_FIELD_TEXTBOX_SIDE] = 0; s[MR_FIELD_TEXTBOX_HEIGHT] = 0; }
   // ---- C0/066D-068F, the BG map shadows handed to the battle: `$2C56 = $1D7D | $1D84`, `$2C57 = $1D7F | $1D85`,
   // `$2C58 = $1D81 | $1D86` (BG1/BG2/BG3SC as the field's C129-C13C build them), `$2C59 = 0`. The battle's CD/0CF6
   // restages `$BC87 = $2C58` from them (battle.c).
-  s[0x2C56] = (uint8_t)(s[0x1D7D] | s[0x1D84]); s[0x2C57] = (uint8_t)(s[0x1D7F] | s[0x1D85]);
-  s[0x2C58] = (uint8_t)(s[0x1D81] | s[0x1D86]); s[0x2C59] = 0;
+  s[BR_FIELD_BGSC] = (uint8_t)(s[FR_TILEMAP_VRAM_ADDR + 1] | s[FR_TILEMAP_SIZE_BITS]); s[BR_FIELD_BGSC + 1] = (uint8_t)(s[FR_TILEMAP_VRAM_ADDR + 3] | s[FR_TILEMAP_SIZE_BITS + 1]);
+  s[BR_FIELD_BGSC + 2] = (uint8_t)(s[FR_TILEMAP_VRAM_ADDR + 5] | s[FR_TILEMAP_SIZE_BITS + 2]); s[BR_FIELD_BGSC + 3] = 0;
   // ---- C0/0691-06CF, the effect layer's field-side staging: `$2C66 = $0BD7`, `$2C67 = $0BD8` (the map header's
   // byte 4 as C0/A415-A456 packed it), `$2C68 = $2C69 = 0`, `$2C6A = 02`, `$2C6B = $0BDF`, `$2C6C = $21`, `$2C6D = 0`,
   // `$2C6E = 09`, `$2C6F = 0`. The effect load's CD/0F16 `LDA $2C66 / ORA $2C67 / AND #04` decides its fifteen-packet
   // clear (CD/0F23 `LDA #0F / JSR CD/3E3B`): loc 07D's demo tech pays it (`$0BD8 = 04`), loc 0AD's X-Strike does not.
-  s[0x2C66] = s[0x0BD7]; s[0x2C67] = s[0x0BD8]; s[0x2C68] = 0; s[0x2C69] = 0; s[0x2C6A] = 0x02;
-  s[0x2C6B] = s[0x0BDF]; s[0x2C6C] = s[0x0121]; s[0x2C6D] = 0; s[0x2C6E] = 0x09; s[0x2C6F] = 0;
+  s[BR_FIELD_TM] = s[FR_TM_SHADOW]; s[BR_FIELD_TM + 1] = s[FR_TS_SHADOW]; s[BR_FIELD_TM + 2] = 0; s[BR_FIELD_TM + 3] = 0; s[BR_FIELD_CGWSEL] = 0x02;
+  s[BR_FIELD_CGWSEL + 1] = s[FR_MAP_CGADSUB]; s[BR_FIELD_CGWSEL + 2] = s[FR_COLDATA_SHADOW]; s[BR_FIELD_CGWSEL + 3] = 0; s[BR_FIELD_BGMODE] = 0x09; s[BR_FIELD_MOSAIC] = 0;
   // ---- C0/038F staging master (`JSR 039B / JSR 041A / JSR 04ED / BRL 066D`). Ported: 041A/0430 (PCs), 04ED/0557
   // (enemies), 066D's $2C56-$2C6F (above), 039B's collision windows (below; its tail C0/0409 runs on the module's tick 1)
   // and the lead cell. C0/2C41 runs under the battle (battle.c battleFieldScrollTick). Not checked here: the $0153 pulse
@@ -413,13 +417,13 @@ void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
     r[2] = (uint8_t)(scrX & 15);                     // +2 fineX = $0A00,X (maintained on-screen pixel) & 0x0F
     r[3] = (uint8_t)(scrY & 15);                     // +3 fineY = $0A80,X & 0x0F
     r[4] = s[0x0F01 + po * 2];                       // +4 prio ($0F01,X = the live assembly frame)
-    s[0x0C00 + po * 2] = s[0x0C01 + po * 2] = (uint8_t)((s[0x2989] & 0x10) | 0x20);   // C0/045A prio override
+    s[FV_OBJ_PRIO + po * 2] = s[FV_OBJ_PRIO + 1 + po * 2] = (uint8_t)((s[BR_BATTLE_FLAGS] & 0x10) | 0x20);   // C0/045A prio override
     if (getenv("CT_BATTLE_STAGEDBG"))                // debug (V5): dump the staged PC record
       fprintf(stderr, "[stage] PC seat%d obj%d rec=%02X %02X %02X %02X (relX relY fineX fineY) tile1801=%02X\n",
               k, po, r[0], r[1], r[2], r[3], s[0x1801 + po * 2]);
   }
   for (int k = 0; k < 8; k++) {                      // C0/04ED: FF-init only slot bytes +5/+6 (#FFFF
-    s[0x29C4 + k * 12] = 0xFF; s[0x29C5 + k * 12] = 0xFF;   //   at $29C4+12k), not the whole slot
+    s[BR_ENEMY_STAGE_REC + 5 + k * 12] = 0xFF; s[BR_ENEMY_STAGE_REC + 6 + k * 12] = 0xFF;   //   at $29C4+12k), not the whole slot
   }
   memset(s + 0x1A3, 0xFF, 8);                        // + the slot->object back-map $01A3-$01AA
   for (int i = 0; i < nl && i < 6; i++) {            // C0/0557 fill, one per list entry (dp $9D..$A2:
@@ -446,39 +450,39 @@ void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
       if (m6 && (strtol(m6, NULL, 16) & (1 << slot))) r[7] |= 0x40; }
     // C0/05EB-05F8: a hidden enemy ($1A81,Y bit 7) takes its palette here -- `STY $6D / JSR C0/72B4`, the scan of slots
     // 1-3 (share, else claim) with the 48-byte upload -- and C0/05F9 reads the `$0F81,Y` it left.
-    if (s[0x1A81 + X] & 0x80) { s[0x016D] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)
+    if (s[0x1A81 + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)
     r[8] = (uint8_t)(s[0x0F81 + X] >> 1);            // +8..+11 tail (synthesis 1.6)
     r[9] = s[0x1280 + X]; r[10] = s[0x1281 + X]; r[11] = s[0x1200 + X];
-    s[0x1A3 + slot] = (uint8_t)X;                    // back-map
+    s[BR_FIELD_ENEMY_SLOT_OBJ + slot] = (uint8_t)X;                    // back-map
   }
   memcpy(g_stagedRecs, s + 0x29B0, sizeof g_stagedRecs);   // the records as the staging left them (--battletest)
   if (getenv("CT_STAGE_LISTDBG")) {                  // the two ROM arrays the fill produces, verbatim
     fprintf(stderr, "[stagelist] $019D=");           //   ($019D = C0/0617's list, $01A3 = C0/0574's
-    for (int i = 0; i < 6; i++) fprintf(stderr, "%02X", s[0x19D + i]);   //   slot->object back-map)
+    for (int i = 0; i < 6; i++) fprintf(stderr, "%02X", s[FR_BATTLE_CANDIDATE_OBJ + i]);   //   slot->object back-map)
     fprintf(stderr, " $01A3=");
-    for (int i = 0; i < 8; i++) fprintf(stderr, "%02X", s[0x1A3 + i]);
+    for (int i = 0; i < 8; i++) fprintf(stderr, "%02X", s[BR_FIELD_ENEMY_SLOT_OBJ + i]);
     fprintf(stderr, "\n");
   }
   // The collision-plane windows (battle_ai_interp.md sec. 9, C0/039B-0407): 16 rows of 16 bytes from $7E:7000 /
   // $7E:7040 at the origin `($1D0A >> 1) & $1D1E` / `($1D0E >> 1) & $1D1F` into $2A23 / $2B23, which the boot merges
   // into the arena grid $7BFD. (C0/0409, the routine's tail, is on the module's tick 1: battle.c CtBattleTick.)
   { int nsol = 0;
-    int col0 = (s[0x1D0A] >> 1) & s[0x1D1E], row0 = (s[0x1D0E] >> 1) & s[0x1D1F];
+    int col0 = (s[FR_CAM_LEFT] >> 1) & s[FR_MAP_MASK_X], row0 = (s[FR_CAM_TOP] >> 1) & s[FR_MAP_MASK_Y];
     for (int gr = 0; gr < 16; gr++)
       for (int gc = 0; gc < 16; gc++) {
         int o = ((row0 << 8) | col0) + gr * 0x100 + gc;
-        s[0x2A23 + gr * 16 + gc] = s[(0x7000 + o) & 0xFFFF];
-        s[0x2B23 + gr * 16 + gc] = s[(0x7040 + o) & 0xFFFF];
-        nsol += s[0x2B23 + gr * 16 + gc] >> 7;
+        s[BR_FIELD_WINDOW_PROP_PLANE + gr * 16 + gc] = s[(0x7000 + o) & 0xFFFF];
+        s[BR_FIELD_WINDOW_SOLID_PLANE + gr * 16 + gc] = s[(0x7040 + o) & 0xFFFF];
+        nsol += s[BR_FIELD_WINDOW_SOLID_PLANE + gr * 16 + gc] >> 7;
       }
     if (getenv("CT_BATTLE_STAGEDBG"))
       fprintf(stderr, "[stage] collision window oT=(%d,%d) g_fc=%p mv=%p cw=%d solids=%d\n",
               oTX, oTY, (void*)g_fc, g_fc ? (void*)g_fc->mv : NULL, g_fc ? g_fc->cw : -1, nsol); }
   {                                                  // lead respawn cell $0102/03/04 (C0/026B-027A):
-    int lead = s[0x197] / 2;                         //   $1801,Y/$1881,Y/$1600,Y with Y = $0197
+    int lead = s[FV_PARTY_LEAD] / 2;                         //   $1801,Y/$1881,Y/$1600,Y with Y = $0197
     if (lead >= 0 && lead < nobj) {
       int pl, sp, ax, ay, fa; CtSceneActor(vm, lead, &pl, &sp, &ax, &ay, &fa);
-      s[0x102] = (uint8_t)(ax >> 4); s[0x103] = (uint8_t)(ay >> 4); s[0x104] = (uint8_t)fa;
+      s[MR_FIELD_LEAD_TILE_X] = (uint8_t)(ax >> 4); s[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(ay >> 4); s[MR_FIELD_LEAD_FACING] = (uint8_t)fa;
     }
   }
   // ---- C0/0268 JSR C0/0918: `LDX #0920 / LDY #2000 / LDA #14DF / MVN $7F,$00` saves the object page $0920..$1DFF to

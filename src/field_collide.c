@@ -15,6 +15,8 @@
 #include "audio.h"
 #include "field_host.h"
 #include "field_collide.h"
+#include "field_ram.h"
+#include "battle_ram.h"
 
 // ---- Field collision data (per-tile shape and z/flags, from CT_ASSET_COLLISION). The player's collision is the
 // engine's feeler path (fieldPlayerCollide, below). ----
@@ -32,7 +34,7 @@ int fieldCollFromWramRect(Coll* c, const uint8_t* s, int x0, int y0, int x1, int
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
       int i = y * c->cw + x, o = (y << 8) | x;
-      int b0 = s[0x30C0 + o], b1 = s[0x7000 + o], b2 = s[0x7040 + o];
+      int b0 = s[FR_TILE_PROP0 + o], b1 = s[FR_TILE_PROP1 + o], b2 = s[FR_TILE_PROP2 + o];
       int zf = ((b2 & 0x04) ? 0x01 : 0) | ((b2 & 0x08) ? 0x02 : 0) | ((b2 & 0x20) ? 0x04 : 0) |
                ((b1 & 0x10) ? 0x08 : 0) | ((b2 & 0x40) ? 0x10 : 0) | ((b1 & 0x40) ? 0x20 : 0);
       uint8_t shp = (uint8_t)((b0 >> 2) & 0x1F), zb = (uint8_t)((b2 & 3) | (zf << 2));
@@ -88,8 +90,8 @@ const uint8_t* g_fcWram;   // the scene's $7E page for fieldTileFetch (NULL: the
 void fieldCollMasks(uint8_t* d, const Coll* c) {
   // The loader's bytes when the scene has them (MEASURED, loc 074 and 077: 3F 3F on maps whose packed planes are smaller).  Without
   // WRAM, the packed size.
-  d[0x1E] = (g_fcWram && g_fcWram[0x1D1E]) ? g_fcWram[0x1D1E] : (uint8_t)(c->cw <= 16 ? 0x0F : c->cw <= 32 ? 0x1F : 0x3F);
-  d[0x1F] = (g_fcWram && g_fcWram[0x1D1F]) ? g_fcWram[0x1D1F] : (uint8_t)(c->ch <= 16 ? 0x0F : c->ch <= 32 ? 0x1F : 0x3F);
+  d[0x1E] = (g_fcWram && g_fcWram[FR_MAP_MASK_X]) ? g_fcWram[FR_MAP_MASK_X] : (uint8_t)(c->cw <= 16 ? 0x0F : c->cw <= 32 ? 0x1F : 0x3F);
+  d[0x1F] = (g_fcWram && g_fcWram[FR_MAP_MASK_Y]) ? g_fcWram[FR_MAP_MASK_Y] : (uint8_t)(c->ch <= 16 ? 0x0F : c->ch <= 32 ? 0x1F : 0x3F);
 }
 int fieldTileFetch(uint8_t* ram, uint8_t* b0, uint8_t* b1, uint8_t* b2) {
   uint8_t* d = ram + 0x1D00;
@@ -104,7 +106,7 @@ int fieldTileFetch(uint8_t* ram, uint8_t* b0, uint8_t* b1, uint8_t* b2) {
   // direction `AND #03`) that scripts copy in (loc 083's falling stairs). So with a scene, read the WRAM.
   if (g_fcWram) {
     int o = (ty << 8) | tx;
-    *b0 = g_fcWram[0x30C0 + o]; *b1 = g_fcWram[0x7000 + o]; *b2 = g_fcWram[0x7040 + o];
+    *b0 = g_fcWram[FR_TILE_PROP0 + o]; *b1 = g_fcWram[FR_TILE_PROP1 + o]; *b2 = g_fcWram[FR_TILE_PROP2 + o];
     return 0;
   }
   int i = ty * g_fc->cw + tx;
@@ -159,7 +161,7 @@ int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz, doubl
   // control, and the cartridge's lead stops on the sand (leg 137h). This host's image takes the scene's on entry and
   // hands it back below.
   uint8_t* const mw = vm ? CtSceneMem7E(vm) : NULL;
-  if (mw) { d[0x2A] = mw[0x1D2A]; d[0x2B] = mw[0x1D2B]; }
+  if (mw) { d[0x2A] = mw[FR_CONVEYOR_VEL_X]; d[0x2B] = mw[FR_CONVEYOR_VEL_Y]; }
   // g_fieldExitDue: C0/0C76 runs at C0/00A4, ahead of C0/881E, and a drained $0119 leaves the main loop there (CtSceneExitCommit); this
   // host runs the controller before its tick. MEASURED, leg 20: one more commit on row 30 armed the conveyor momentum $1D2A the
   // cartridge never sets, and the idle lead took a step in the next location.
@@ -177,14 +179,14 @@ int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz, doubl
   // party's $0197 / $0199 / $019B (its skips, and `CPX $019B`'s carry into the dy SBC) and the words $1800,X / $1880,X
   // -- the VM's WRAM holds every one of them. The world map (no scene) keeps a lone player at slot 2.
   const uint8_t* vsw = vm ? CtSceneMem7E(vm) : NULL;
-  const int idx = vsw ? vsw[0x0197] : 2;
-  ram[0x0197] = (uint8_t)idx;
-  ram[0x0199] = vsw ? vsw[0x0199] : 0xFE; ram[0x019B] = vsw ? vsw[0x019B] : 0xFE;
+  const int idx = vsw ? vsw[FV_PARTY_LEAD] : 2;
+  ram[FV_PARTY_LEAD] = (uint8_t)idx;
+  ram[FV_PARTY_MEMBER2] = vsw ? vsw[FV_PARTY_MEMBER2] : 0xFE; ram[FV_PARTY_MEMBER3] = vsw ? vsw[FV_PARTY_MEMBER3] : 0xFE;
   // The plane is the scene's $0155 (writers: the load C0/0C4C, the arrival tile C0/9DC3 -> 9DFE, the step commit
   // C0/9D54-9D5A), read from the VM's WRAM; `*pz` is only this host's mirror (the world map hands its own in).
   // disasm/notes/field_plane_0155.md.
   { const uint8_t* vw = vm ? CtSceneMem7E(vm) : NULL;
-    ram[0x0155] = vw ? vw[0x0155] : (uint8_t)*pz; }
+    ram[FR_LEAD_PLANE] = vw ? vw[FR_LEAD_PLANE] : (uint8_t)*pz; }
   // $1D1E/$1D1F, the map's wrap masks for the (row << 8) | col plane index: C0/9D35 builds the door index with
   // `AND $1E` / `AND $1F`. The oracle's values are the next power of two minus one per axis (32 -> 0x1F,
   // 48 or 64 -> 0x3F).
@@ -197,7 +199,7 @@ int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz, doubl
   int maxoff = idx, nact = vm ? CtSceneActorCount(vm) : 0;
   if (vsw) {                                                // the scene's tables as they stand (C0/992D-9975)
     for (int x = 0; x <= 0x7E; x += 2) {
-      ram[0x0F00 + x] = vsw[0x0F00 + x]; ram[0x1100 + x] = vsw[0x1100 + x]; ram[0x1B01 + x] = vsw[0x1B01 + x];
+      ram[0x0F00 + x] = vsw[0x0F00 + x]; ram[FV_OBJ_STATE + x] = vsw[FV_OBJ_STATE + x]; ram[0x1B01 + x] = vsw[0x1B01 + x];
       ram[0x1800 + x] = vsw[0x1800 + x]; ram[0x1801 + x] = vsw[0x1801 + x];
       ram[0x1880 + x] = vsw[0x1880 + x]; ram[0x1881 + x] = vsw[0x1881 + x];
     }
@@ -218,7 +220,7 @@ int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz, doubl
     if (off > 0x7E || !vs || !vs[0x0F00 + i * 2]) continue;
     // $1B01 = the 9923 solidity bit0: op 0x84 clears it for walk-through NPCs (the fair's
     // wandering green-haired kid runs '84 00' in its patrol loop). Default 1 = blocks.
-    ram[0x0F00 + off] = 1; ram[0x1100 + off] = 0;
+    ram[0x0F00 + off] = 1; ram[FV_OBJ_STATE + off] = 0;
     ram[0x1B01 + off] = CtSceneActorSolid(vm, i) ? 0x01 : 0x00;
     // C0/9965 `LDA $1880,X` / C0/9975 `LDA $1800,X` read the object's own 12.4 words, fraction included, against the
     // probe ($66/$68) with `CMP #00E0`. The VM mirrors each positioned object's word at the end of its tick (ct_vm.c,
@@ -236,9 +238,9 @@ int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz, doubl
   int X = ((int)(*px * 16.0 + 0.5)) & 0xFFFF, Y = ((int)(*py * 16.0 + 0.5)) & 0xFFFF;
   ram[0x1800 + idx] = (uint8_t)X; ram[0x1801 + idx] = (uint8_t)(X >> 8);
   ram[0x1880 + idx] = (uint8_t)Y; ram[0x1881 + idx] = (uint8_t)(Y >> 8);
-  ram[0x0162] = 0; ram[0x011F] = 1; ram[0x0138] = 0; ram[0x0120] = 1;         // control gates (free-roam)
-  ram[0x00F9] = (uint8_t)((dy < 0 ? 0x8 : 0) | (dy > 0 ? 0x4 : 0) | (dx < 0 ? 0x2 : 0) | (dx > 0 ? 0x1 : 0));
-  ram[0x00F8] = run ? 0x02 : 0;                            // $F8 bit1 = the Dash row ($2996) of the latched held
+  ram[FR_DECISION_STATE] = 0; ram[FR_PLAYER_CONTROL] = 1; ram[FV_CAMERA_ALIGN_BUSY] = 0; ram[FR_LEAD_COLLISION_ON] = 1;         // control gates (free-roam)
+  ram[BR_JOYPAD_HELD_WORD + 1] = (uint8_t)((dy < 0 ? 0x8 : 0) | (dy > 0 ? 0x4 : 0) | (dx < 0 ? 0x2 : 0) | (dx > 0 ? 0x1 : 0));
+  ram[BR_JOYPAD_HELD_WORD] = run ? 0x02 : 0;                            // $F8 bit1 = the Dash row ($2996) of the latched held
                                                            // byte: C0/8925 `LDA $00F8 / BIT #02` picks delta 0x20
                                                            // (2 px/frame) over 0x10 (walk); `run` is the scene's
                                                            // own latched bit (crun).
@@ -246,32 +248,32 @@ int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz, doubl
   // field_camera_unification.md), not the map's size. With a scene, the bytes the loader left in its WRAM; the world
   // map (no scene) keeps the map's.
   { const uint8_t* vw = vm ? CtSceneMem7E(vm) : NULL;
-    if (vw) { ram[0x1D1A] = vw[0x1D1A]; ram[0x1D1B] = vw[0x1D1B]; ram[0x1D1C] = vw[0x1D1C]; ram[0x1D1D] = vw[0x1D1D]; }
-    else { ram[0x1D1A] = 0; ram[0x1D1B] = (uint8_t)(c->cw - 1); ram[0x1D1C] = 0; ram[0x1D1D] = (uint8_t)(c->ch - 1); } }
+    if (vw) { ram[FR_SCROLL_BOUND_LEFT] = vw[FR_SCROLL_BOUND_LEFT]; ram[FR_SCROLL_BOUND_RIGHT] = vw[FR_SCROLL_BOUND_RIGHT]; ram[FR_SCROLL_BOUND_TOP] = vw[FR_SCROLL_BOUND_TOP]; ram[FR_SCROLL_BOUND_BOTTOM] = vw[FR_SCROLL_BOUND_BOTTOM]; }
+    else { ram[FR_SCROLL_BOUND_LEFT] = 0; ram[FR_SCROLL_BOUND_RIGHT] = (uint8_t)(c->cw - 1); ram[FR_SCROLL_BOUND_TOP] = 0; ram[FR_SCROLL_BOUND_BOTTOM] = (uint8_t)(c->ch - 1); } }
   g_collPairCommit = 0;
   CtPlayerControl(ram);                                     // C0/881E: seed + d-pad + 8A6D + 9175 -> $1D32/$1D33
-  if (mw) { mw[0x1D2A] = d[0x2A]; mw[0x1D2B] = d[0x2B]; }   // (the momentum C0/9DA2-9DBE left, back in the scene's WRAM)
+  if (mw) { mw[FR_CONVEYOR_VEL_X] = d[0x2A]; mw[FR_CONVEYOR_VEL_Y] = d[0x2B]; }   // (the momentum C0/9DA2-9DBE left, back in the scene's WRAM)
   // The commit's pair: C0/9D54-9D67 (`$6C` == 0) writes the plane $0155 and the lead's OAM priority pair `$0C00/$0C01,X`
   // (X = $0197) from the tile the step lands on ($6A/$6E/$6F); the collision engine runs on its own RAM image
   // (g_collRam, the lead at a fixed slot), so the scene's WRAM -- which the renderer reads -- takes them here.
   if (applyMove && vm && g_collPairCommit) {
     uint8_t* w = CtSceneMem7E(vm);
-    if (w) { w[0x0155] = ram[0x0155];
-             w[0x0C00 + w[0x0197]] = ram[0x0C00 + ram[0x0197]]; w[0x0C01 + w[0x0197]] = ram[0x0C01 + ram[0x0197]]; }
+    if (w) { w[FR_LEAD_PLANE] = ram[FR_LEAD_PLANE];
+             w[FV_OBJ_PRIO + w[FV_PARTY_LEAD]] = ram[FV_OBJ_PRIO + ram[FV_PARTY_LEAD]]; w[FV_OBJ_PRIO + 1 + w[FV_PARTY_LEAD]] = ram[FV_OBJ_PRIO + 1 + ram[FV_PARTY_LEAD]]; }
   }
   // The touch, from the ROM's own scan: C0/9923 records the overlapped object in $01EB (0x80 = none), re-armed by
   // the eight directional callers (C0/8A6D-C0/90BF), and op 0xB0's lead branch (C0/3054 -> C0/3154) consumes it.
   // It runs before the `!vx && !vy` return below: pressing into a solid actor must still fire the touch. The
   // object is X / 2. disasm/notes/field_touch_preempt.md.
   if (applyMove && vm) {
-    int hit = ram[0x01EB];
+    int hit = ram[FV_TOUCH_LATCH];
     CtSceneSetTouchHit(vm, (hit & 0x80) ? -1 : hit / 2);
     g_touchLatchSeq++;
   }
   if (outReqX) *outReqX = (int8_t)d[0x2E];                  // the camera scroll request (post-8A6D, pre-99DE);
   if (outReqY) *outReqY = (int8_t)d[0x30];                  //   nonzero at a map edge (9175 zeroes velocity, not
                                                             //   $2E) so the camera's own 99DE edge test handles it
-  *pz = ram[0x0155];                                        // 9C5C plane update
+  *pz = ram[FR_LEAD_PLANE];                                        // 9C5C plane update
   int vx = (int8_t)d[0x32], vy = (int8_t)d[0x33];           // applied velocity $1D32/$1D33
   if (!vx && !vy) return 0;
   if (applyMove) { *px += vx / 16.0; *py += vy / 16.0; }    // AAFD integrate ($1800/$1880 += velocity)

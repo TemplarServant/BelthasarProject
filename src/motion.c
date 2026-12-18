@@ -1,5 +1,6 @@
 // motion.c -- see motion.h.
 #include "motion.h"
+#include "field_ram.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -17,8 +18,8 @@ void CtMotEngine(CtMotFrame* m, const uint8_t* w7, int camWX, int camWY) {
   static int on = -1; if (on < 0) on = !(getenv("CT_MOTENGINE") && !strcmp(getenv("CT_MOTENGINE"), "0"));   // (=0: measure
   if (!m || !w7 || !on) return;                                                                            //  the fit alone)
   m->w7 = w7; m->camE = 1;
-  m->camEW[0] = camWX; m->camEX[0] = camWX * 16 + (int8_t)w7[0x1D3B];   // (the remainder: a signed nibble, C0/92CA)
-  m->camEW[1] = camWY; m->camEX[1] = camWY * 16 + (int8_t)w7[0x1D3C];
+  m->camEW[0] = camWX; m->camEX[0] = camWX * 16 + (int8_t)w7[FR_SCROLL_FRAC];   // (the remainder: a signed nibble, C0/92CA)
+  m->camEW[1] = camWY; m->camEX[1] = camWY * 16 + (int8_t)w7[FR_SCROLL_FRAC + 1];
 }
 
 int CtMotSprite(CtMotFrame* m, int key, int x, int y) {

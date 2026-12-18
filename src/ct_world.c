@@ -20,6 +20,7 @@
 #include <stdint.h>
 #include "world.h"
 #include "assets.h"
+#include "world_ram.h"
 
 #define GW 96            // live displayed map: 96x64 metatiles = 1536x1024 px (landscape)
 #define GH 64
@@ -81,7 +82,7 @@ int main(int argc, char** argv) {
     memcpy(wram + 0x7200, p, 3072); p += 3072;      // trigger map
     memcpy(wram + 0x1B9B, p, 16); p += 16;          // name table
     int nrec = *p++;
-    wram[0x1B38] = (uint8_t)nrec;
+    wram[WR_ENTRANCE_REC_COUNT] = (uint8_t)nrec;
     memcpy(wram + 0x7E00, p, (size_t)nrec * 7); p += nrec * 7;
     memcpy(vram + 0x4000, p, 28672);                // char (tiles 512-1407)
     datMode = 1;

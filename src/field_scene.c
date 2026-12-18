@@ -104,6 +104,9 @@
 #include "field_flow.h"
 #include "field_sound.h"
 #include "field_scene.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
 
 // A $C3 stage's picture: the stage's PPU state (the compositor's arrays and registers, the HDMA channels, the ports),
 // filled by the stage's own code (seq_racepic.c, seq_entry3pic.c) and drawn after each NMI. Opened with the stage: the
@@ -183,16 +186,16 @@ void fieldRingMenuExchChars(const uint8_t* s7, int ok) {
 // $7E:3000,X bumped (the edge streamer builds from it). Returns the family, -1 for a cell that is no lid (16FE BRA
 // ->1770: no request). The four tilemap words (C0/1705-1767) and the IRQ arm C0/EFD6: field_treasure_chests.md.
 int fieldChestBump(uint8_t* w7, int ci) {
-  int v = w7[0x3000 + (ci & 0xFFFF)];
-  w7[0x0161] = (uint8_t)(v != 0xFE);                               // 16E5 STZ $61 / 16F8 INC $61
+  int v = w7[FR_MAP_BG1_CELLS + (ci & 0xFFFF)];
+  w7[FR_IRQ_CHEST_FAMILY] = (uint8_t)(v != 0xFE);                               // 16E5 STZ $61 / 16F8 INC $61
   if (v != 0xFE && v != 0xE0) return -1;
-  w7[0x3000 + (ci & 0xFFFF)] = (uint8_t)(v + 1);
+  w7[FR_MAP_BG1_CELLS + (ci & 0xFFFF)] = (uint8_t)(v + 1);
   return v == 0xE0;
 }
 // The IRQ's half, C0/EFD6-F05D: the four words.
 void fieldChestVram(uint8_t* w7, int ci, int fam) {
-  int Y = ((ci & 0xFF) * 2 - w7[0x1D0A] + w7[0x1D99]) & 0x3F, X = (((ci >> 8) & 0xFF) * 2 - w7[0x1D0E] + w7[0x1D9A]) & 0x1F;
-  int base = w7[0x1D7C] | (w7[0x1D7D] << 8), rec = fam ? 0xBF08 : 0xBFF8;
+  int Y = ((ci & 0xFF) * 2 - w7[FR_CAM_LEFT] + w7[FR_TILEMAP_ORIGIN]) & 0x3F, X = (((ci >> 8) & 0xFF) * 2 - w7[FR_CAM_TOP] + w7[FR_TILEMAP_ORIGIN + 1]) & 0x1F;
+  int base = w7[FR_TILEMAP_VRAM_ADDR] | (w7[FR_TILEMAP_VRAM_ADDR + 1] << 8), rec = fam ? 0xBF08 : 0xBFF8;
   g_ctVramMapDma = 1;
   for (int k = 0; k < 4; k++) {
     int y = (Y + (k & 1)) & 0x3F, x = (X + (k >> 1)) & 0x1F;
@@ -201,11 +204,11 @@ void fieldChestVram(uint8_t* w7, int ci, int fam) {
   g_ctVramMapDma = 0;
 }
 void fieldRingForgetRect(const uint8_t* pg, int x0, int y0, int x1, int y1) {
-  int base = pg[0x1D7C] | (pg[0x1D7D] << 8);
+  int base = pg[FR_TILEMAP_VRAM_ADDR] | (pg[FR_TILEMAP_VRAM_ADDR + 1] << 8);
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++)
       for (int k = 0; k < 4; k++) {
-        int col = (pg[0x1D99] + x * 2 + (k & 1) - pg[0x1D0A]) & 63, row = (pg[0x1D9A] + y * 2 + k / 2 - pg[0x1D0E]) & 31;
+        int col = (pg[FR_TILEMAP_ORIGIN] + x * 2 + (k & 1) - pg[FR_CAM_LEFT]) & 63, row = (pg[FR_TILEMAP_ORIGIN + 1] + y * 2 + k / 2 - pg[FR_CAM_TOP]) & 31;
         int a = base + ((col & 32) ? 0x400 : 0) + row * 32 + (col & 31);
         if (a >= 0x6000 && a < 0x7800) g_ringKnown[a - 0x6000] = 0;
       }
@@ -254,7 +257,7 @@ void stagePicFieldRegs(const uint8_t* w) {
   CtSeqPicWrite(p, 0x05, 0x09, 0); CtSeqPicWrite(p, 0x0B, 0x11, 0); CtSeqPicWrite(p, 0x0C, 0x05, 0);   // FD/C0E0-C0EA
   CtSeqPicWrite(p, 0x01, 0x00, 0); CtSeqPicWrite(p, 0x33, 0x00, 0);                                   // FD/C0F8-C0FC
   for (int k = 0; k < 4; k++) CtSeqPicWrite(p, (uint8_t)(0x07 + k), w[0x114F0 + k], 0);               // channel 0's records
-  CtSeqPicWrite(p, 0x32, 0xE0, 0); CtSeqPicWrite(p, 0x32, w[0x0121], 0);                            // C0/EC3D-EC45
+  CtSeqPicWrite(p, 0x32, 0xE0, 0); CtSeqPicWrite(p, 0x32, w[FR_COLDATA_SHADOW], 0);                            // C0/EC3D-EC45
 }
 // `$213F`'s bit 7, the PPU's field, as a stage's NMI reads it (`LDA $213E` 16-bit, the ending's $9E7B / $9A0C): it flips every
 // frame. Its phase is a cold boot's -- the first frame odd (ppu.c ppu_handleFrameStart), the port's frame f the cartridge's f + 2;
@@ -337,12 +340,12 @@ void fieldPaletteRows(uint8_t* s, int loc) {
 void fieldPaletteText(uint8_t* s) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!s) return;
-  { long t = 0x3FB210L + (long)(s[0x2991] & 7) * 16 + 2;                       // 70E9-7107
+  { long t = 0x3FB210L + (long)(s[BR_CONFIG_CURSOR_MEMORY] & 7) * 16 + 2;                       // 70E9-7107
     const uint8_t* src = CtRomPtr(rom, rl, t, 0x1E);
     if (!src) return;
     memcpy(s + 0x2002, src, 0x1E); }
   fieldWindowFromRom(s);                                                       // (C0/6E5C / C0/29F7, same load)
-  s[0x2012] = 0x63; s[0x2013] = 0x0C; s[0x2014] = 0xC6; s[0x2015] = 0x18; s[0x2016] = 0x9C; s[0x2017] = 0x73;   // 7108-7119
+  s[BR_CGRAM_BASE + 18] = 0x63; s[BR_CGRAM_BASE + 19] = 0x0C; s[BR_CGRAM_BASE + 20] = 0xC6; s[BR_CGRAM_BASE + 21] = 0x18; s[BR_CGRAM_BASE + 22] = 0x9C; s[BR_CGRAM_BASE + 23] = 0x73;   // 7108-7119
   memcpy(s + 0x2200, s + 0x2000, 0x200);                                       // 711D-712A: `LDA #01FF / MVN $7E,$7E`, the whole page (the OBJ rows carry C2/834D's weapon colours)
 }
 // C0/0112 / C0/0116, the location load's last two legs (C0/0100-0119, after C0/56D4 and before C0/008E's object init):
@@ -355,8 +358,8 @@ void fieldBgAnimLoad(uint8_t* s, int loc) {
   CtTileAnimLoad(s, rom, rl, loc);
   CtObjSlotLoad(s, rom, rl, loc);
   if (getenv("CT_TILEANIMTRACE")) {
-    printf("tileanim load f%d loc %03X 051D=%02X 0153=%02X 05B0=", g_sndTraceFrame, loc, s[0x051D], s[0x0153]);
-    for (int k = 0; k < 15; k++) printf("%02X", s[0x05B0 + k]);
+    printf("tileanim load f%d loc %03X 051D=%02X 0153=%02X 05B0=", g_sndTraceFrame, loc, s[FR_TILEANIM_TICK], s[FR_HDMA_BUILD_FLAGS]);
+    for (int k = 0; k < 15; k++) printf("%02X", s[FR_TILEANIM_REC + k]);
     printf(" 7F0400=");
     for (int k = 0; k < 16; k++) printf("%02X", s[0x10400 + k]);
     printf("\n");
@@ -390,11 +393,11 @@ void fieldPassObjSlots(void) {
 // by the Item overlay's build and C2/B34F's rebuild. menu2_item_rest.md.
 void menuItemPanelPoses(const uint8_t* s7) {
   for (int k = 0; k < 3; k++) {
-    const uint8_t v = s7[0x0D5F + k];
+    const uint8_t v = s7[MR_ROSTER_CHAR + k];
     if (v & 0x80) break;
     const int pid = v & 7;
-    const int hp = s7[0x2603 + pid * 0x50] | (s7[0x2604 + pid * 0x50] << 8);
-    const int sc = s7[0x0D38 + pid * 2] | (s7[0x0D39 + pid * 2] << 8);
+    const int hp = s7[BR_CHAR_SHEET + 3 + pid * 0x50] | (s7[BR_CHAR_SHEET + 4 + pid * 0x50] << 8);
+    const int sc = s7[MR_HP_BAR_SCALE + pid * 2] | (s7[MR_HP_BAR_SCALE + 1 + pid * 2] << 8);
     CtMenuSprRequest(pid, sc >= hp ? 0x12 : 0);
   }
 }
@@ -403,11 +406,11 @@ void menuItemPanelPoses(const uint8_t* s7) {
 // the PANEL's index, not the member's. menu2_item_rest.md, "Source notes".
 void menuTechPanelPoses(const uint8_t* s7) {
   for (int k = 0; k < 3; k++) {
-    const uint8_t v = s7[0x0D5F + k];
+    const uint8_t v = s7[MR_ROSTER_CHAR + k];
     if (v & 0x80) break;
     const int pid = v & 7;
-    const int hp = s7[0x2603 + pid * 0x50] | (s7[0x2604 + pid * 0x50] << 8);
-    const int sc = s7[0x0D38 + k * 2] | (s7[0x0D39 + k * 2] << 8);
+    const int hp = s7[BR_CHAR_SHEET + 3 + pid * 0x50] | (s7[BR_CHAR_SHEET + 4 + pid * 0x50] << 8);
+    const int sc = s7[MR_HP_BAR_SCALE + k * 2] | (s7[MR_HP_BAR_SCALE + 1 + k * 2] << 8);
     CtMenuSprRequest(pid, sc >= hp ? 0x12 : 0);
   }
 }
@@ -438,7 +441,7 @@ void fieldMapHeaderStage(uint8_t* s, int loc) {
     // BG3 tileset (record byte +2 = FF) sets $01BB, which C0/0BE8 cleared at the load's init (ct_vm.c memLoadInit0B86).
     // Readers: C0/A429 / A44C below (`AND #13` on $0BD7/$0BD8, copied to $2C66/$2C67 by C0/0691 for CD/0453's bit-2
     // test), C0/0A14 and the BG3 tilemap gate.
-    if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[0x01BB] = 1;   // (the record: romview.h)
+    if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)
     if (s) fieldTilePacketsWram(rimg, rl, loc, s);                             // C0/6D2F's scratch, $7E:3000
     if (s) ct_lz_load_anim_tiles(rimg, (size_t)rl, loc, s);                    // C0/6D65 / 6D97: packets 6-7 -> $7F:6000 / 7000
     g_ctLzMapVouch = g_ctMapVouch; g_ctLzMapImageHook = s ? fieldLzImageKnown : NULL;
@@ -458,18 +461,18 @@ void fieldMapHeaderStage(uint8_t* s, int loc) {
     int h1 = rimg ? ct_lz_map_header_byte(rimg, (size_t)rl, loc, 1) : -1;
     if (s && h0 >= 0 && h1 >= 0) {
       s[0x0BCC] = s[0x0BCE] = s[0x0BD0] = s[0x0BD2] = s[0x0BD4] = s[0x0BD6] = 0;   // A373-A382
-      s[0x0BD3] = (uint8_t)(((h1 & 0x03) + 1) << 4);                               // A3C1-A3CA
-      s[0x0BD5] = (uint8_t)(((h1 & 0x0C) + 4) << 2);                               // A3CD-A3D6
-      s[0x0BCB] = (uint8_t)(((h0 & 0x03) + 1) << 4);                               // A3D9-A3E6
-      s[0x0BCD] = (uint8_t)(((h0 & 0x0C) + 4) << 2);                               // A3E9-A3F2
-      s[0x0BCF] = (uint8_t)((h0 & 0x30) + 0x10);                                   // A3F5-A3FC
-      s[0x0BD1] = (uint8_t)(((h0 & 0xC0) >> 2) + 0x10);                            // A3FF-A408
+      s[FR_MAP_BG3_WIDTH] = (uint8_t)(((h1 & 0x03) + 1) << 4);                               // A3C1-A3CA
+      s[FR_MAP_BG3_HEIGHT] = (uint8_t)(((h1 & 0x0C) + 4) << 2);                               // A3CD-A3D6
+      s[FR_MAP_BG1_WIDTH] = (uint8_t)(((h0 & 0x03) + 1) << 4);                               // A3D9-A3E6
+      s[FR_MAP_BG1_HEIGHT] = (uint8_t)(((h0 & 0x0C) + 4) << 2);                               // A3E9-A3F2
+      s[FR_MAP_BG2_WIDTH] = (uint8_t)((h0 & 0x30) + 0x10);                                   // A3F5-A3FC
+      s[FR_MAP_BG2_HEIGHT] = (uint8_t)(((h0 & 0xC0) >> 2) + 0x10);                            // A3FF-A408
       { int h5 = ct_lz_map_header_byte(rimg, (size_t)rl, loc, 5);                  // A40B-A412 `LDA $7EB505 / STA $0BDF /
-        if (h5 >= 0) s[0x0BDF] = s[0x0BE0] = (uint8_t)h5; }                        //   STA $0BE0`: the colour math (CGADSUB)
+        if (h5 >= 0) s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = (uint8_t)h5; }                        //   STA $0BE0`: the colour math (CGADSUB)
       static const int src[6] = { 0x0BCB, 0x0BCD, 0x0BCF, 0x0BD1, 0x0BD3, 0x0BD5 };
       for (int k = 0; k < 6; k++) {                                                // C0/7399-7475: $1E..$23
         int v = s[src[k]];
-        s[0x1D1E + k] = (uint8_t)((v == 0x40 || v == 0x30) ? 0x3F : (v == 0x20) ? 0x1F : 0x0F);
+        s[FR_MAP_MASK_X + k] = (uint8_t)((v == 0x40 || v == 0x30) ? 0x3F : (v == 0x20) ? 0x1F : 0x0F);
       }
       fieldExitPlaneWram(s, loc);                                                  // C0/A503 JSR C0/A66B (after C0/7399)
     } }
@@ -477,8 +480,8 @@ void fieldMapHeaderStage(uint8_t* s, int loc) {
   if (!s || b < 0) return;
   uint8_t d7 = (uint8_t)((b & 0x07) | ((b & 0x08) << 1));           // A41B-A426
   uint8_t d8 = (uint8_t)(((b & 0x70) >> 4) | ((b & 0x80) >> 3));    // A436-A449
-  if (s[0x01BB]) { d7 &= 0x13; d8 &= 0x13; }                        // A429-A433 / A44C-A456
-  s[0x0BD7] = d7; s[0x0BD8] = d8;
+  if (s[FR_NO_BG3_TILESET]) { d7 &= 0x13; d8 &= 0x13; }                        // A429-A433 / A44C-A456
+  s[FR_TM_SHADOW] = d7; s[FR_TS_SHADOW] = d8;
 }
 // The entry's tilemap fill, C0/0A50-0AC0 (after the object pass C0/5709-58AA and the camera entry C0/74A6): $1D7C /
 // $1D7E / $1D80 = $6000 / $6800 / $7000, each layer's 32x32 tilemap built in $7E:C800 and DMA'd, before the main
@@ -522,37 +525,37 @@ void fieldEntryTilemapFill(Field* f, int scene) {
     for (int L = 0; L < 3; L++) CtFieldScenePicRelease(f->sd, L, NULL, 0, 0);
     CtFieldSceneMapFromWram(f->sd, s7);
     // C0/0A73-0A93 (D = $1D00): the tilemaps' VRAM words and the BGnSC size bytes the HDMA records OR in (FD/C129-C147).
-    w7[0x1D7C] = 0x00; w7[0x1D7D] = 0x60;                  // 0A73 LDX #6000 / STX $1D7C   BG1
-    w7[0x1D7E] = 0x00; w7[0x1D7F] = 0x68;                  // 0A79 LDX #6800 / STX $1D7E   BG2
-    w7[0x1D80] = 0x00; w7[0x1D81] = 0x70;                  // 0A7F LDX #7000 / STX $1D80   BG3
-    w7[0x1D82] = 0x00; w7[0x1D83] = 0x78;                  // 0A85 LDX #7800 / STX $1D82   the back buffer (style 3)
-    w7[0x1D84] = w7[0x1D85] = w7[0x1D86] = 0x01;           // 0A8B-0A93 LDA #01: 64x32 each
+    w7[FR_TILEMAP_VRAM_ADDR] = 0x00; w7[FR_TILEMAP_VRAM_ADDR + 1] = 0x60;                  // 0A73 LDX #6000 / STX $1D7C   BG1
+    w7[FR_TILEMAP_VRAM_ADDR + 2] = 0x00; w7[FR_TILEMAP_VRAM_ADDR + 3] = 0x68;                  // 0A79 LDX #6800 / STX $1D7E   BG2
+    w7[FR_TILEMAP_VRAM_ADDR + 4] = 0x00; w7[FR_TILEMAP_VRAM_ADDR + 5] = 0x70;                  // 0A7F LDX #7000 / STX $1D80   BG3
+    w7[FR_TILEMAP_VRAM_BACK] = 0x00; w7[FR_TILEMAP_VRAM_BACK + 1] = 0x78;                  // 0A85 LDX #7800 / STX $1D82   the back buffer (style 3)
+    w7[FR_TILEMAP_SIZE_BITS] = w7[FR_TILEMAP_SIZE_BITS + 1] = w7[FR_TILEMAP_SIZE_BITS + 2] = 0x01;           // 0A8B-0A93 LDA #01: 64x32 each
     // C0/0A96-0AF3, the ROM's own fill from the WRAM map (move.c CtVmBgEntryFill): each layer's 32x32 window at the
     // camera (both halves for a layer built from the map) through fieldVramSink, then C0/87F1's right columns.
     // C0/74C7-74D1, the tail of C0/74A6: `STZ $99 / STZ $9B / STZ $9D / BRL 7F9A` -- each tilemap's origin back at 0, 0.
-    w7[0x1D99] = w7[0x1D9A] = w7[0x1D9B] = w7[0x1D9C] = w7[0x1D9D] = w7[0x1D9E] = 0;
+    w7[FR_TILEMAP_ORIGIN] = w7[FR_TILEMAP_ORIGIN + 1] = w7[FR_TILEMAP_ORIGIN + 2] = w7[FR_TILEMAP_ORIGIN + 3] = w7[FR_TILEMAP_ORIGIN + 4] = w7[FR_TILEMAP_ORIGIN + 5] = 0;
     if (g_ringForeign) fieldRingForget(); g_ringForeign = 0;   // (whatever ran since the last fill -- the overworld, a stage, a
     CtVmBgEntryFill(w7);                                   //  fight's effects -- left its own words past this fill's halves)
     CtVmBgEdgeNmi(w7);                                     // the first NMI after it: C0/87F1's right columns ($1D7A), the flags spent
-    if ((s7[0x0BCA] & 1) && !s7[0x01BB]) g_bg3Plane = 0;    // C0/0AD8-0AF0: BG3's tilemap is the map's again (7F62 rewrites
+    if ((s7[FR_MAP_HAS_BG3] & 1) && !s7[FR_NO_BG3_TILESET]) g_bg3Plane = 0;    // C0/0AD8-0AF0: BG3's tilemap is the map's again (7F62 rewrites
                                                             //   only $7000 when $1D35 bit 2 is clear; the plane is one flag)
-    if (s7[0x0BE9]) w7[0x1D86] = s7[0x0BE9];                // 0AF6 LDA $0BE9 / BEQ / STA $1D86: op 0x29's 1 (64x32) or 2 (32x64)
+    if (s7[FR_BG3_SIZE_REQUEST]) w7[FR_TILEMAP_SIZE_BITS + 2] = s7[FR_BG3_SIZE_REQUEST];                // 0AF6 LDA $0BE9 / BEQ / STA $1D86: op 0x29's 1 (64x32) or 2 (32x64)
     // C0/286C's tail (no script between): C0/28A1 JSR C0/0B28 -> JSL FD/C124, the HDMA tables' records. `$7F:14F2 =
     // $1D81 | $1D86` (BG3SC, FD/C13F-C147), `$7F:1520 / 1521 = $0BD7 / $0BD8` (TM / TS, FD/C1AD-C1B8), channel 4's window
     // blocks `$1524` = 05 00 00 00 and `$1528` = 01 00 00 00, and the tail FD/D52D (fieldWindowGradientD52D).
     // textbox.md, "Source notes".
-    w7[0x114F0]= (uint8_t)(s7[0x1D7D] | s7[0x1D84]);            // C129-C131 BG1SC
-    w7[0x114F1] = (uint8_t)(s7[0x1D7F] | s7[0x1D85]);            // C134-C13C BG2SC
-    w7[0x114F2] = (uint8_t)(s7[0x1D81] | s7[0x1D86]);            // C13F-C147 BG3SC
+    w7[0x114F0]= (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 1] | s7[FR_TILEMAP_SIZE_BITS]);            // C129-C131 BG1SC
+    w7[0x114F1] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 3] | s7[FR_TILEMAP_SIZE_BITS + 1]);            // C134-C13C BG2SC
+    w7[0x114F2] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 5] | s7[FR_TILEMAP_SIZE_BITS + 2]);            // C13F-C147 BG3SC
     w7[0x114F3] = 0x00; w7[0x114F4] = 0x1C;                      // C14A-C151
-    w7[0x114F5] = (uint8_t)(s7[0x1D7F] | 0x01); w7[0x114F6] = 0x1C; w7[0x114F7] = 0x00;   // C154-C164
+    w7[0x114F5] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 3] | 0x01); w7[0x114F6] = 0x1C; w7[0x114F7] = 0x00;   // C154-C164
     { static const uint16_t W16[][2] = { { 0x14F8, 0x0000 }, { 0x14FA, 0x0037 }, { 0x14FC, 0x0000 }, { 0x14FE, 0xFFF1 },
                                          { 0x1500, 0x0000 }, { 0x1502, 0xFFBC }, { 0x1504, 0x0000 }, { 0x1506, 0xFF76 },
                                          { 0x1534, 0xFF00 }, { 0x1536, 0xFF00 } };          // C168-C1A0 (REP #20)
       for (size_t k = 0; k < sizeof W16 / sizeof W16[0]; k++) {
         w7[0x10000 + W16[k][0]] = (uint8_t)W16[k][1]; w7[0x10000 + W16[k][0] + 1] = (uint8_t)(W16[k][1] >> 8); } }
     w7[0x11531] = 0xE0; w7[0x11533] = 0xE0;                      // C1A5-C1AA
-    w7[0x11520] = s7[0x0BD7]; w7[0x11521] = s7[0x0BD8];          // C1AD-C1B8 TM / TS
+    w7[0x11520] = s7[FR_TM_SHADOW]; w7[0x11521] = s7[FR_TS_SHADOW];          // C1AD-C1B8 TM / TS
     w7[0x11522] = w7[0x11523] = 0x00;                            // C1BB-C1C0 TMW / TSW
     w7[0x11524] = 0x05; w7[0x11525] = w7[0x11526] = w7[0x11527] = 0x00;   // C1C3-C1D2 the text's lines
     w7[0x11528] = 0x01; w7[0x11529] = w7[0x1152A] = w7[0x1152B] = 0x00;  // C1D5-C1E4 the band's edges
@@ -571,7 +574,7 @@ void fieldSeedVramTilemaps(Field* f) {
   if (!g_fieldVramFillPending || !f->sd || !f->vm) return;
   if (g_seedVramKnown) { g_fieldVramFillPending = 0; return; }   // (CT_SEED_VRAM_KNOWN: the console's own tilemaps stay)
   const uint8_t* s7 = CtSceneMem7E(f->vm);
-  CtFieldSceneVramTilemaps(f->sd, g_fieldVram, s7 + 0xB000, s7 + 0xC000, s7[0x1D35], (s7[0x0BCA] & 1) && !s7[0x01BB]);
+  CtFieldSceneVramTilemaps(f->sd, g_fieldVram, s7 + 0xB000, s7 + 0xC000, s7[FR_LAYER_MAP_BUILT], (s7[FR_MAP_HAS_BG3] & 1) && !s7[FR_NO_BG3_TILESET]);
   fieldRingForget();                                     // (the seed carries no VRAM: what the tilemaps hold is not known)
   g_fieldVramFillPending = 0;
 }
@@ -579,7 +582,7 @@ long g_battleSndFrames = 0;   // NMIs the chain's JSLs crossed, summed by the ca
 void fieldBattleSndPost(CtAudio* a, uint8_t* bs, const char* site, int entry) {
   int tr = getenv("CT_SNDTRACE") != NULL;
   if (tr)
-    fprintf(stderr, "[snd] field f%d %s cmd=%02X p1=%02X p2=%02X p3=%02X sink=%d\n", g_sndTraceFrame, site, bs[0x1E00], bs[0x1E01], bs[0x1E02], bs[0x1E03], a ? 1 : 0);
+    fprintf(stderr, "[snd] field f%d %s cmd=%02X p1=%02X p2=%02X p3=%02X sink=%d\n", g_sndTraceFrame, site, bs[BR_SOUND_CMD], bs[BR_SOUND_CMD + 1], bs[BR_SOUND_CMD + 2], bs[BR_SOUND_CMD + 3], a ? 1 : 0);
   if (!a) return;
   // CT_BATTLESND_LINE=<vPos> (debug): the raster line the JSL starts on, for pricing it against a line the
   // oracle measured (--hookpc on the JSL); without it the clock starts on its default line.
@@ -615,13 +618,13 @@ int fieldBattleBootPost(CtAudio* audio, CtScene* vm) {
   // CT_ORACLE_NMION_HOLD=0 (measurement only) leaves the engine mode alone (battle.c battleBootBandArm).
   { const char* e = getenv("CT_ORACLE_NMION_HOLD"); if (audio && !(e && *e == '0')) CtAudioSetEngineMode(audio, 1); }
   { uint8_t* bs = CtSceneMem7E(vm);
-    if (!(bs[0x2A1F] & 0x40)) {                  // C0/1BB7 LDA $7E2A1F / BIT #40 / BNE
-      bs[0x1E10] = 0xFF;                         // C0/1BBF -- the driver normalises FF -> 1
-      bs[0x1E01] = bs[0x01FA];                   //   at C7/04D0 (measured); $01FA = the battle
-      bs[0x1E00] = 0x14;                         //   song id, seeded $45 by C0/0C58
+    if (!(bs[BR_BATTLE_FLAGS_2] & 0x40)) {                  // C0/1BB7 LDA $7E2A1F / BIT #40 / BNE
+      bs[FR_SOUND_DRIVER_MODE] = 0xFF;                         // C0/1BBF -- the driver normalises FF -> 1
+      bs[BR_SOUND_CMD + 1] = bs[FR_BATTLE_SONG_ID];                   //   at C7/04D0 (measured); $01FA = the battle
+      bs[BR_SOUND_CMD] = 0x14;                         //   song id, seeded $45 by C0/0C58
       fieldBattleSndPost(audio, bs, "C0/1BCE", 1);      // C0/1BCE JSL $C7:0004
     } else {
-      bs[0x1E01] = 0x01; bs[0x1E00] = 0x70;      // C0/1BD5-1BDC
+      bs[BR_SOUND_CMD + 1] = 0x01; bs[BR_SOUND_CMD] = 0x70;      // C0/1BD5-1BDC
       fieldBattleSndPost(audio, bs, "C0/1BDF", 1);      // C0/1BDF JSL $C7:0004
     } }
   return (int)g_battleSndFrames;

@@ -23,6 +23,8 @@
 #include "spc.h"
 #include "dsp.h"
 #include "ppu.h"
+#include "field_ram.h"
+#include "battle_ram.h"
 
 // Bank $C7 is HiROM: file offset = 0x70000 + addr.
 #define C7_BASE      0x70000
@@ -358,8 +360,8 @@ static uint8_t ldHdTbl(const LdHdma* hd, const LdHdmaCh* c, unsigned adr) {
 // enabled -- each loads its line count and, indirect, its address. 0 when none is enabled (dma_initHdma returns).
 static long ldHdmaInit(LdHdma* hd, const CtAudio* a) {
   long cost = 0; int any = 0;
-  uint8_t mask = hd->on ? (hd->prog == 2 ? hd->stEn : hd->wram ? hd->wram[0x0128] : 0) : 0;
-  int setB = hd->wram ? (hd->wram[0x0153] & 0x0F) != 0 : 0;       // FD/C264 LDA $0153 / AND #0F / BEQ ->C26D (set A)
+  uint8_t mask = hd->on ? (hd->prog == 2 ? hd->stEn : hd->wram ? hd->wram[FR_HDMAEN_SHADOW] : 0) : 0;
+  int setB = hd->wram ? (hd->wram[FR_HDMA_BUILD_FLAGS] & 0x0F) != 0 : 0;       // FD/C264 LDA $0153 / AND #0F / BEQ ->C26D (set A)
   for (int i = 0; i < 8; i++) {
     LdHdmaCh* c = &hd->ch[i];
     c->enabled = (mask >> i) & 1; c->terminated = 0; c->doTransfer = 0;
@@ -2384,14 +2386,14 @@ void CtAudioSeedMailboxPage(const CtAudio* a, uint8_t* mem7E) {
   memset(m + 0x1E00, 0, 0x100);                        // $C7:00FF tail (sec. 7 step 6)
   // Block 2's end address (dest + size), stored three times.
   uint16_t endB2 = (uint16_t)(a->dst[2] + a->size[2]);
-  m[0x1E60] = (uint8_t)(endB2 & 0xFF); m[0x1E61] = (uint8_t)(endB2 >> 8);
-  m[0x1EF6] = (uint8_t)(endB2 & 0xFF); m[0x1EF7] = (uint8_t)(endB2 >> 8);
-  m[0x1EF8] = (uint8_t)(endB2 & 0xFF); m[0x1EF9] = (uint8_t)(endB2 >> 8);
+  m[FR_SOUND_INSTR_ARAM_START] = (uint8_t)(endB2 & 0xFF); m[FR_SOUND_INSTR_ARAM_START + 1] = (uint8_t)(endB2 >> 8);
+  m[FR_SOUND_ARAM_NEXT_FREE] = (uint8_t)(endB2 & 0xFF); m[FR_SOUND_ARAM_NEXT_FREE + 1] = (uint8_t)(endB2 >> 8);
+  m[FR_SOUND_ARAM_BASE] = (uint8_t)(endB2 & 0xFF); m[FR_SOUND_ARAM_BASE + 1] = (uint8_t)(endB2 >> 8);
   m[0x1EFA] = 0x00; m[0x1EFB] = 0xC7;                  // consumers not derived (sec. 8 gap 3)
-  m[0x1EF0] = 0x05; m[0x1EF1] = 0x00;
-  m[0x1EF2] = (uint8_t)(0xF1 - m[0x1EF0] * 8);   // ESA page = $F1 - EDL*8 (0xC9 for EDL 5)
-  m[0x1E05] = 0xE0;                                    // bit7 = the driver-present latch
-  m[0x1E00] = 0x00;
+  m[FR_SOUND_ECHO_DELAY] = 0x05; m[0x1EF1] = 0x00;
+  m[FR_SOUND_ECHO_START_PAGE] = (uint8_t)(0xF1 - m[FR_SOUND_ECHO_DELAY] * 8);   // ESA page = $F1 - EDL*8 (0xC9 for EDL 5)
+  m[FR_SOUND_DRIVER_READY] = 0xE0;                                    // bit7 = the driver-present latch
+  m[BR_SOUND_CMD] = 0x00;
 }
 
 const uint8_t* CtAudioAram(const CtAudio* a) { return !a ? NULL : machineRuns(a) ? a->mach->d.m : a->apu->ram; }

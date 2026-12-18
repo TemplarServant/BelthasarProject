@@ -14,6 +14,8 @@ int g_collPairCommit = 0;
 //   c0b: 8-bit constant ADDed after the shift.    c21: EOR sign (0x00 keep / 0xFF invert).
 // Final bit7 == 0 -> WALKABLE tail, == 1 -> SOLID tail.
 #include "tables/coll_slope.h"
+#include "field_ram.h"
+#include "field_vm.h"
 
 // The walk-vs-solid decision of C0/9AD3. `shapeFull` = (byte0 & 0xFC) >> 2; `subX`/`subY` = $1D66/$1D68, the
 // sub-tile position (256 subpixels per 16 px tile). Returns 1 = solid (the 9B62 tail), 0 = walkable (9B41).
@@ -109,15 +111,15 @@ int CtCollisionActorMovable(uint8_t* r, int moverIdx) {   // C0/5B95; 1 = blocke
   // 5BA7-5BB9 spill the facing and position to DP. 5BA7 `STY $C7` is omitted: every caller writes
   // $01C7 = its own ip right after, so the spill is never observed.
   // Note: 5BAC's `ASL A` runs on the unmasked facing byte, so the spill keeps the unmasked product.
-  r[0x01D9] = (uint8_t)((r[0x1600 + moverIdx] << 1) & 0xFF);            // 5BAC / 5BAD STA $D9
-  int facing = r[0x1600 + moverIdx] & 3;                  // 5BA9 mover facing
+  r[0x01D9] = (uint8_t)((r[FV_OBJ_FACING + moverIdx] << 1) & 0xFF);            // 5BAC / 5BAD STA $D9
+  int facing = r[FV_OBJ_FACING + moverIdx] & 3;                  // 5BA9 mover facing
   int moverX = rd16(r, 0x1800 + moverIdx), moverY = rd16(r, 0x1880 + moverIdx);   // 5BB1/5BB6
   r[0x01DB] = (uint8_t)moverX; r[0x01DC] = (uint8_t)(moverX >> 8);      // 5BB4 STA $DB (16-bit)
   r[0x01DD] = (uint8_t)moverY; r[0x01DE] = (uint8_t)(moverY >> 8);      // 5BB9 STA $DD (16-bit)
   int X = (r[0x12000] * 2) & 0xFF;                        // 5BBD $7F2000*2 (8-bit scan index)
   while (X != 0) {                                        // 5BC8 DEX DEX; BNE 5BC3
     if (r[0x0F00 + X] != 0                                // 5BC3 candidate active
-        && !(r[0x1100 + X] & 0x80)                        // 5BD2 not inactive
+        && !(r[FV_OBJ_STATE + X] & 0x80)                        // 5BD2 not inactive
         && X != moverIdx                                  // 5BD7 CPX $6D: skip self
         && (r[0x1B01 + X] & 0x01)) {                      // 5BDB solid
       r[0x01E9] = (uint8_t)X;                             // 5BE2 STX $E9 (the dispatch at 5BE6 clobbers X)
@@ -178,7 +180,7 @@ L8B7E:
   CtCollisionCommit(ram); return;                          // 8BA0
 }
 static void coll_east(uint8_t* ram) {                     // C0/8AB5
-  uint8_t* d = ram + 0x1D00; int X = ram[0x0197], cy;
+  uint8_t* d = ram + 0x1D00; int X = ram[FV_PARTY_LEAD], cy;
   d[0x2F] = 0; d[0x31] = 0;
   wr16(d, 0x62, rd16(ram, 0x1800 + X));
   cy = 0; { int a = adc16(rd16(d, 0x62), 0x70, &cy); wr16(d, 0x66, adc16(a, rd16(d, 0x2E), &cy)); }  // CLC;ADC#70;ADC$2E
@@ -188,7 +190,7 @@ static void coll_east(uint8_t* ram) {                     // C0/8AB5
   coll_eastMid(ram);
 }
 static void coll_west(uint8_t* ram) {                     // C0/8BC4
-  uint8_t* d = ram + 0x1D00; int X = ram[0x0197], cy;
+  uint8_t* d = ram + 0x1D00; int X = ram[FV_PARTY_LEAD], cy;
   d[0x2F] = 0xFF; d[0x31] = 0;
   wr16(d, 0x62, rd16(ram, 0x1800 + X));
   cy = 0; { int a = adc16(rd16(d, 0x62), rd16(d, 0x2E), &cy); cy = 1; wr16(d, 0x66, sbc16(a, 0x70, &cy)); }  // CLC;ADC$2E;SEC;SBC#70
@@ -200,7 +202,7 @@ static void coll_west(uint8_t* ram) {                     // C0/8BC4
 // NORTH(8BF9)/SOUTH(8D11): Y movement, probe horizontal feelers, slide on $2E. Identical body; differ
 // only in the initial $68 build (N: $64-$70+$30, S: $64+$30) and $31 (N=$FF, S=0).
 static void coll_northSouth(uint8_t* ram, int north) {    // C0/8BF9 / C0/8D11
-  uint8_t* d = ram + 0x1D00; int X = ram[0x0197], cy, sL, sR;
+  uint8_t* d = ram + 0x1D00; int X = ram[FV_PARTY_LEAD], cy, sL, sR;
   d[0x31] = north ? 0xFF : 0; d[0x2F] = 0;
   wr16(d, 0x62, rd16(ram, 0x1800 + X)); wr16(d, 0x66, rd16(d, 0x62));
   wr16(d, 0x64, rd16(ram, 0x1880 + X));
@@ -249,7 +251,7 @@ Lcorner2:
 // Diagonal handlers: corner probes with cardinal fallbacks. Some sites chain the SBC carry into the ADC
 // (`SEC;SBC#70;ADC$2E`), others reset it (`...;CLC;ADC$2E`); each is transcribed as the ROM has it.
 static void coll_ne(uint8_t* ram) {                       // C0/8E21 (X>0,Y<0)
-  uint8_t* d = ram + 0x1D00; int X = ram[0x0197], cy;
+  uint8_t* d = ram + 0x1D00; int X = ram[FV_PARTY_LEAD], cy;
   d[0x31] = 0xFF; d[0x2F] = 0;
   wr16(d, 0x62, rd16(ram, 0x1800 + X));
   cy = 0; { int a = adc16(rd16(d, 0x62), 0x70, &cy); wr16(d, 0x66, adc16(a, rd16(d, 0x2E), &cy)); }     // $62+$70+$2E
@@ -279,7 +281,7 @@ L8EC7:
   wr16(d, 0x30, 0); wr16(d, 0x2E, 0); return;              // 8EDF
 }
 static void coll_nw(uint8_t* ram) {                       // C0/8EF1 (X<0,Y<0)
-  uint8_t* d = ram + 0x1D00; int X = ram[0x0197], cy;
+  uint8_t* d = ram + 0x1D00; int X = ram[FV_PARTY_LEAD], cy;
   d[0x31] = 0xFF; d[0x2F] = 0xFF;
   wr16(d, 0x62, rd16(ram, 0x1800 + X));
   cy = 1; { int t = sbc16(rd16(d, 0x62), 0x70, &cy); cy = 0; wr16(d, 0x66, adc16(t, rd16(d, 0x2E), &cy)); }  // $62-$70+$2E (CLC)
@@ -309,7 +311,7 @@ L8F96:
   wr16(d, 0x30, 0); wr16(d, 0x2E, 0); return;              // 8FAF
 }
 static void coll_sw(uint8_t* ram) {                       // C0/8FC1 (X<0,Y>0)
-  uint8_t* d = ram + 0x1D00; int X = ram[0x0197], cy;
+  uint8_t* d = ram + 0x1D00; int X = ram[FV_PARTY_LEAD], cy;
   d[0x31] = 0; d[0x2F] = 0xFF;
   wr16(d, 0x62, rd16(ram, 0x1800 + X));
   cy = 1; { int t = sbc16(rd16(d, 0x62), 0x70, &cy); cy = 0; wr16(d, 0x66, adc16(t, rd16(d, 0x2E), &cy)); }  // $62-$70+$2E (CLC)
@@ -339,7 +341,7 @@ L9064:
   wr16(d, 0x30, 0); wr16(d, 0x2E, 0); return;              // 9081
 }
 static void coll_se(uint8_t* ram) {                       // C0/909C (X>0,Y>0)
-  uint8_t* d = ram + 0x1D00; int X = ram[0x0197], cy;
+  uint8_t* d = ram + 0x1D00; int X = ram[FV_PARTY_LEAD], cy;
   d[0x31] = 0; d[0x2F] = 0;
   wr16(d, 0x62, rd16(ram, 0x1800 + X));
   cy = 0; { int a = adc16(rd16(d, 0x62), 0x70, &cy); cy = 0; wr16(d, 0x66, adc16(a, rd16(d, 0x2E), &cy)); }  // $62+$70+$2E (CLC before ADC$2E)
@@ -382,7 +384,7 @@ void CtPlayerCollide(uint8_t* ram) {                      // C0/8A6D
 // C0/9C37 z-plane gate. carry SET = SOLID -> here 1 = solid (blocked), 0 = walkable.
 int CtCollisionZGate(const uint8_t* ram) {
   const uint8_t* d = ram + 0x1D00;
-  uint8_t plane = ram[0x0155];
+  uint8_t plane = ram[FR_LEAD_PLANE];
   if (d[0x6C] != 0) return (plane == 3) ? 1 : 0;                    // 9C53: IGNORE_Z -> solid iff player plane 3
   uint8_t z = d[0x6A];                                              // 9C3B
   if (z == 0) return 1;                                             // transition-solid
@@ -402,17 +404,17 @@ int CtCollisionActorBlock(uint8_t* ram) {
   uint8_t* d = ram + 0x1D00;
   // $01EB is the touch latch read by event op 0xB0 (C0/3054 -> C0/3154) later in the frame. Each call
   // re-arms it to 0x80, so with several probes per frame the last one wins, as in the ROM.
-  ram[0x01EB] = 0x80;                                    // 9925/9928: "nothing"
+  ram[FV_TOUCH_LATCH] = 0x80;                                    // 9925/9928: "nothing"
   int X = (ram[0x12000] * 2) & 0xFF;                     // LDA $7F2000; ASL; TAX (8-bit)
   static int dbg9923 = -1; if (dbg9923 < 0) dbg9923 = getenv("CT_9923DBG") ? 1 : 0;   // probe census (see DEBUG_SURFACE)
   if (dbg9923) fprintf(stderr, "[9923] probe=(%04X,%04X) lead=(%04X,%04X) n=%d\n", rd16(d, 0x66), rd16(d, 0x68),
-                       rd16(ram, 0x1800 + ram[0x0197]), rd16(ram, 0x1880 + ram[0x0197]), ram[0x12000]);
+                       rd16(ram, 0x1800 + ram[FV_PARTY_LEAD]), rd16(ram, 0x1880 + ram[FV_PARTY_LEAD]), ram[0x12000]);
   while (X != 0) {                                       // 9938 DEX DEX; BNE 9933
     if (ram[0x0F00 + X] != 0                             // 9933 active
-        && !(ram[0x1100 + X] & 0x80)                     // 9945 not hidden
-        && X != ram[0x0197] && X != ram[0x0199] && X != ram[0x019B]) {   // not self/party
+        && !(ram[FV_OBJ_STATE + X] & 0x80)                     // 9945 not hidden
+        && X != ram[FV_PARTY_LEAD] && X != ram[FV_PARTY_MEMBER2] && X != ram[FV_PARTY_MEMBER3]) {   // not self/party
       int bit0 = ram[0x1B01 + X] & 0x01;                 // 9959/995C
-      int carryDy = (X >= ram[0x019B]) ? 1 : 0;          // carry from CPX $019B persists into the dy SBC
+      int carryDy = (X >= ram[FV_PARTY_MEMBER3]) ? 1 : 0;          // carry from CPX $019B persists into the dy SBC
       int rawDy = rd16(ram, 0x1880 + X) - rd16(d, 0x68) - (1 - carryDy);
       int dy = rawDy & 0xFFFF;
       int absDy = (dy & 0x8000) ? ((0x10000 - dy) & 0xFFFF) : dy;        // BPL skip / BMI EOR+INC
@@ -422,7 +424,7 @@ int CtCollisionActorBlock(uint8_t* ram) {
         int dx = rawDx & 0xFFFF;
         int absDx = (dx & 0x8000) ? ((0x10000 - dx) & 0xFFFF) : dx;
         if (dbg9923) fprintf(stderr, "[9923]     dx=%04X -> %s\n", dx, absDx < 0xE0 ? "HIT" : "miss");
-        if (absDx < 0xE0) { ram[0x01EB] = (uint8_t)X;     // 9960 (solid) / 99A1 (non-solid): STX $01EB
+        if (absDx < 0xE0) { ram[FV_TOUCH_LATCH] = (uint8_t)X;     // 9960 (solid) / 99A1 (non-solid): STX $01EB
                             return bit0 ? 1 : 0; }       // in the box: SEC(bit0) / CLC(!bit0)
       }
     }
@@ -438,7 +440,7 @@ int CtCollisionActorBlock(uint8_t* ram) {
 static int collFetchEngine(uint8_t* ram, uint8_t* b0, uint8_t* b1, uint8_t* b2) {
   uint8_t* d = ram + 0x1D00;
   uint16_t X = (uint16_t)((d[0x67] | (d[0x69] << 8)) & (d[0x1E] | (d[0x1F] << 8)));
-  *b0 = ram[0x30C0 + X]; *b1 = ram[0x7000 + X]; *b2 = ram[0x7040 + X];
+  *b0 = ram[FR_TILE_PROP0 + X]; *b1 = ram[FR_TILE_PROP1 + X]; *b2 = ram[FR_TILE_PROP2 + X];
   return 0;
 }
 static int (*g_collFetch)(uint8_t*, uint8_t*, uint8_t*, uint8_t*) = collFetchEngine;
@@ -473,14 +475,14 @@ void CtCollisionCommit(uint8_t* ram) {
     d[0x67] = sx; d[0x69] = sy;
     if (!off && (q1 & 0x10)) {                           // 9D43 BIT #10
       int di = (((d[0x73] & d[0x1F]) << 8) | (d[0x71] & d[0x1E])) & 0xFFFF;
-      ram[0x015B] = (uint8_t)di; ram[0x015C] = (uint8_t)(di >> 8);   // 9D47 STX $015B
-      ram[0x0117] |= 0x10;                                            // 9D4A/9D4F ORA #10
+      ram[FR_DOOR_REQUEST_TILE] = (uint8_t)di; ram[FR_DOOR_REQUEST_TILE + 1] = (uint8_t)(di >> 8);   // 9D47 STX $015B
+      ram[FR_TRANSFER_REQ] |= 0x10;                                            // 9D4A/9D4F ORA #10
     }
   }
   if (d[0x6C] == 0) {                                               // 9D54 plane update (unless IGNORE_Z)
-    ram[0x0155] = d[0x6A];
-    uint8_t px = ram[0x0197];
-    ram[0x0C00 + px] = d[0x6E]; ram[0x0C01 + px] = d[0x6F];
+    ram[FR_LEAD_PLANE] = d[0x6A];
+    uint8_t px = ram[FV_PARTY_LEAD];
+    ram[FV_OBJ_PRIO + px] = d[0x6E]; ram[FV_OBJ_PRIO + 1 + px] = d[0x6F];
     g_collPairCommit = 1;                                           // (the host mirrors the lead's pair into its WRAM)
   }
   d[0x34] = d[0x5E];                                                // 9D6A
@@ -504,7 +506,7 @@ int CtCollisionSolidAt(uint8_t* ram, int* offMapOut) {
   // the plane at every load whether or not the chest is open, so an opened chest still blocks.
   // Only C0/9AA1 makes this test; the fetch at 9AC8 skips it.
   { uint16_t X = (uint16_t)((d[0x67] | (d[0x69] << 8)) & (d[0x1E] | (d[0x1F] << 8)));
-    if (!(ram[0x70C0 + X] & 0x80)) { if (offMapOut) *offMapOut = 1; return 1; } }
+    if (!(ram[FR_TREASURE_PLANE + X] & 0x80)) { if (offMapOut) *offMapOut = 1; return 1; } }
   int off = g_collFetch(ram, &b0, &b1, &b2);                        // 9AB2 prop fetch (+ off-map sentinel)
   if (offMapOut) *offMapOut = off;
   if (off) return 1;                                                // off-map -> SOLID

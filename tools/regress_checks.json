@@ -1147,7 +1147,7 @@
       "mutations": [
         {
           "file": "src/field_load.c",
-          "find": "  r[0x0117] = (uint8_t)(r[0x0117] | 0x80);                      // 9D24-9D29 -- the latch the commit waits on",
+          "find": "  r[FR_TRANSFER_REQ] = (uint8_t)(r[FR_TRANSFER_REQ] | 0x80);                      // 9D24-9D29 -- the latch the commit waits on",
           "replace": "  /* MUT: the shared exit latch is never raised */",
           "why": "the ONE latch every exit raises (C0/9D24) is never set -- proves this round trip and the overworld lockstep now run on the SAME machine, not two lookalikes"
         }
@@ -1320,7 +1320,7 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "  if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[0x117] & 0xC0)) return;",
+          "find": "  if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[FR_TRANSFER_REQ] & 0xC0)) return;",
           "replace": "  { static int mutw; if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[0x117] & 0xC0)) { mutw = 1; return; } if (mutw) { mutw = 0; return; } }   /* MUT: one more field frame before the bit-0 pass */",
           "why": "the battle stages one frame late: GATO's idle advances to pose 05 first"
         }
@@ -2037,19 +2037,19 @@
         },
         {
           "file": "src/field_frameloop.c",
-          "find": "        tw[0x0136] = 1;                                              // 21A3\n        fm->tbReveal += 1;",
-          "replace": "            tw[0x0136] = 1;                                              // 21A3\n            fm->tbReveal += 1;\n          if (fm->tbReveal >= fm->tbLimit)   /* MUT: the end of the window costs no iteration of its own */\n            CtSceneTextboxRevealDone(fm->f.vm, !fm->tbMore ? 0x00 : fm->isChoice ? 0x0B\n                                          : fm->tbLB[fm->tbLast + 1] == 2 ? 0x0A : fm->tbLB[fm->tbLast + 1] ? 0x0B : 0x05);",
+          "find": "        tw[FR_TEXTBOX_UPLOAD_REQ] = 1;                                              // 21A3\n        fm->tbReveal += 1;",
+          "replace": "            tw[FR_TEXTBOX_UPLOAD_REQ] = 1;                                              // 21A3\n            fm->tbReveal += 1;\n          if (fm->tbReveal >= fm->tbLimit)   /* MUT: the end of the window costs no iteration of its own */\n            CtSceneTextboxRevealDone(fm->f.vm, !fm->tbMore ? 0x00 : fm->isChoice ? 0x0B\n                                          : fm->tbLB[fm->tbLast + 1] == 2 ? 0x0A : fm->tbLB[fm->tbLast + 1] ? 0x0B : 0x05);",
           "why": "The typewriter's non-drawing iteration removed: 21C2-21D8 leave for state 7 in the iteration that types the last character, so state 7 comes one frame early (the oracle: 7 at f73). 86a82fd measured that this iteration is the window's END, not a setup at its start -- the first character is typed on the open's frame -- so the old 'setup iteration' anchor is gone and this breaks the same one-iteration cost where the port now pays it."
         },
         {
           "file": "src/field_frameloop.c",
-          "find": "    } else if (pos < end && fm->tbStr[pos] == '\\n' && fm->tbBreakAt != pos) {\n      fm->tbBreakAt = pos; fm->tbLineStepDue = 1;                             // the break's own iteration: no character\n      tw[0x0136] = 1;                                                // 21CB -> 21A3\n    } else {",
+          "find": "    } else if (pos < end && fm->tbStr[pos] == '\\n' && fm->tbBreakAt != pos) {\n      fm->tbBreakAt = pos; fm->tbLineStepDue = 1;                             // the break's own iteration: no character\n      tw[FR_TEXTBOX_UPLOAD_REQ] = 1;                                                // 21CB -> 21A3\n    } else {",
           "replace": "    } else {\n      if (pos < end && fm->tbStr[pos] == '\\n' && fm->tbBreakAt != pos) { fm->tbBreakAt = pos; fm->tbLineStepDue = 1; }   /* MUT: the break costs no iteration */",
           "why": "A line break costing no iteration: the two-line string reveals in 54 iterations instead of 55 and state 7 comes one frame early."
         },
         {
           "file": "src/field_frames.c",
-          "find": "    if (pressSpent) { uint8_t* wx = CtSceneMem7E(fm->f.vm); wx[0x0134] = 0; wx[0x0135] = 0; }",
+          "find": "    if (pressSpent) { uint8_t* wx = CtSceneMem7E(fm->f.vm); wx[FR_TEXTBOX_WAIT] = 0; wx[FR_TEXTBOX_WAIT + 1] = 0; }",
           "replace": "      /* MUT: the press is never spent */",
           "why": "C0/1ABD `INX / STX $34` is what spends the press: without it $0134 stays FFFF through the close ramp while the oracle reads 0 from the press frame on."
         },
@@ -2093,20 +2093,20 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "      if (!(ib && (ib[0x010F] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fm->fieldBlank = 1;",
-          "replace": "      if (!(ib && (ib[0x010F] & 0x80))) { (void)0;  /* MUT: no blank */ fm->fieldBlank = 1;",
+          "find": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fm->fieldBlank = 1;",
+          "replace": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { (void)0;  /* MUT: no blank */ fm->fieldBlank = 1;",
           "why": "Without the force blank the port draws the map into lines 211..223; the oracle's framebuffers are black there in every field and battle scene (C0/ECCC INIDISP := $80 at line 211's H-blank)."
         },
         {
           "file": "src/field.c",
-          "find": "      if (!(ib && (ib[0x010F] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fm->fieldBlank = 1;",
-          "replace": "      if (!(ib && (ib[0x010F] & 0x80))) { memset(fm->fb + (size_t)212 * CAMW * 3, 0, (size_t)12 * CAMW * 3);  /* MUT */ fm->fieldBlank = 1;",
+          "find": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fm->fieldBlank = 1;",
+          "replace": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)212 * CAMW * 3, 0, (size_t)12 * CAMW * 3);  /* MUT */ fm->fieldBlank = 1;",
           "why": "One line late: VTIME = $D3 = 211 (C0/0B44) and the IRQ blanks from that line's H-blank, so line 211 itself is already black (oracle rows end at 218 = line 210)."
         },
         {
           "file": "src/field.c",
-          "find": "      if (!(ib && (ib[0x010F] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fm->fieldBlank = 1;",
-          "replace": "      if (!(ib && (ib[0x010F] & 0x80))) { memset(fm->fb + (size_t)210 * CAMW * 3, 0, (size_t)14 * CAMW * 3);  /* MUT */ fm->fieldBlank = 1;",
+          "find": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fm->fieldBlank = 1;",
+          "replace": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)210 * CAMW * 3, 0, (size_t)14 * CAMW * 3);  /* MUT */ fm->fieldBlank = 1;",
           "why": "One line early: line 210 is the last rendered line on hardware (the bottom textbox ends at 210 for that reason)."
         },
         {
@@ -2382,13 +2382,13 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "    if (!(ram[0x70C0 + X] & 0x80)) { if (offMapOut) *offMapOut = 1; return 1; } }",
+          "find": "    if (!(ram[FR_TREASURE_PLANE + X] & 0x80)) { if (offMapOut) *offMapOut = 1; return 1; } }",
           "replace": "    (void)X; }  /* MUT: no treasure plane test */",
           "why": "C0/9AA1's head is the ONLY thing that makes a treasure tile impassable (9AAA LDA $7E70C0,X / 9AAE BMI / 9AB0 SEC). Without it the player walks ONTO the chest tile and the probe, which looks at the tile in FRONT of him, points past the chest -- it can never be opened. Measured: the oracle stops at y 135.9 one tile below, the port walked to y 123."
         },
         {
           "file": "src/field_load.c",
-          "find": "      for (int i = 0; i < pn; i++) g_collRam[0x70C0 + (prec[i].tile & pmask)] = (uint8_t)i; }",
+          "find": "      for (int i = 0; i < pn; i++) g_collRam[FR_TREASURE_PLANE + (prec[i].tile & pmask)] = (uint8_t)i; }",
           "replace": "      (void)pn; (void)pmask; }  /* MUT: plane filled but no records stored */",
           "why": "C0/A712's second half (A771 LDA $F50000,X / AND $1E / TAX / LDA $54 / STA $7E70C0,X) is what puts each record's slot into the plane. With only the $80 fill no tile ever blocks and the chest is unreachable again."
         },
@@ -7198,7 +7198,7 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "  if (s[0x129]) { s[0x129] = 0; s[0x126] = 0; s[0x127] = 0; }",
+          "find": "  if (s[MR_FIELD_TEXTBOX_STATE]) { s[MR_FIELD_TEXTBOX_STATE] = 0; s[MR_FIELD_TEXTBOX_SIDE] = 0; s[MR_FIELD_TEXTBOX_HEIGHT] = 0; }",
           "replace": "  (void)0; /* MUT: C0/0257's discard not done */",
           "why": "the box keeps $0129 = 07 / $0127 = 28 through the fight and is drawn over the arena -- the user's report"
         }
@@ -7920,8 +7920,8 @@
       "mutations": [
         {
           "file": "src/boot.c",
-          "find": "  ram[0x014B] = 0x80; ram[0x014C] = 0x50; ram[0x014D] = 0x7F;",
-          "replace": "  ram[0x014B] = 0x80; ram[0x014C] = 0x50; ram[0x014D] = 0x7E;  /* MUT: the bank of the earlier clear */",
+          "find": "  ram[FR_DMA_ABUS_ADDR] = 0x80; ram[FR_DMA_ABUS_ADDR + 1] = 0x50; ram[FR_DMA_ABUS_BANK] = 0x7F;",
+          "replace": "  ram[FR_DMA_ABUS_ADDR] = 0x80; ram[FR_DMA_ABUS_ADDR + 1] = 0x50; ram[FR_DMA_ABUS_BANK] = 0x7E;  /* MUT: the bank of the earlier clear */",
           "why": "C0/000E's three C0/2DF1 clears leave their parameter scratch $014B-$014F holding the LAST call's values -- the $7F:5080 clear, bank $7F; the bank of an earlier ($7E) clear is a non-stack diff against the oracle at C0/0053."
         }
       ]
@@ -9965,8 +9965,8 @@
       "mutations": [
         {
           "file": "src/player.c",
-          "find": "    case 0x4: ram[0x1D2D] = pos; ram[0x1D30] += dpos; break;                                       // Down  (C0/8982)",
-          "replace": "    case 0x4: ram[0x1D2D] = pos; ram[0x1D30] -= dpos; break;  /* MUT: Down accumulates the wrong sign */",
+          "find": "    case 0x4: ram[FV_LEAD_PREADJ_X + 1] = pos; ram[FR_LEAD_VEL_REQ_Y] += dpos; break;                                       // Down  (C0/8982)",
+          "replace": "    case 0x4: ram[FV_LEAD_PREADJ_X + 1] = pos; ram[FR_LEAD_VEL_REQ_Y] -= dpos; break;  /* MUT: Down accumulates the wrong sign */",
           "why": "C0/8982 (the d-pad dispatch's DOWN arm) adds the magnitude to the Y accumulator $1D30; subtracting it turns the Down phase into an upward step, so C0/9175's velocity $1D33 has the wrong sign."
         }
       ]
@@ -16323,7 +16323,7 @@
       "mutations": [
         {
           "file": "src/field_sfx.c",
-          "find": "  if (m[0x0D76]) return 0;                            // EB0B/EB0E -- throttled: staged, not posted",
+          "find": "  if (m[MR_SFX_THROTTLE]) return 0;                            // EB0B/EB0E -- throttled: staged, not posted",
           "replace": "  /* MUT: no throttle */",
           "why": "the C2/EB0B $0D76 throttle is gone, so three consecutive moves post three sounds instead of one"
         }
@@ -16467,7 +16467,7 @@
       "mutations": [
         {
           "file": "src/field_sfx.c",
-          "find": "  if (m[0x0D76]) return 0;                            // EB0B/EB0E -- throttled: staged, not posted",
+          "find": "  if (m[MR_SFX_THROTTLE]) return 0;                            // EB0B/EB0E -- throttled: staged, not posted",
           "replace": "  /* MUT: no throttle */",
           "why": "C2/EB0B's $0D76 gate is gone, so three moves on consecutive frames post three sounds instead of one"
         }
@@ -16858,8 +16858,8 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "  for (int i = 0; i < 5; i++) {\n    m[0x1E00] = P[i].cmd;",
-          "replace": "  for (int i = 0; i < 4; i++) {   /* MUT: one command short */\n    m[0x1E00] = P[i].cmd;",
+          "find": "  for (int i = 0; i < 5; i++) {\n    m[BR_SOUND_CMD] = P[i].cmd;",
+          "replace": "  for (int i = 0; i < 4; i++) {   /* MUT: one command short */\n    m[BR_SOUND_CMD] = P[i].cmd;",
           "why": "C2/8096 posts FIVE commands, not four -- dropping the $83 tail changes 5 posts into 4"
         }
       ]
@@ -17331,7 +17331,7 @@
         },
         {
           "file": "src/field.c",
-          "find": "    w0[0x0100] = (uint8_t)(fm->scene & 0xFF); w0[0x0101] = (uint8_t)((fm->scene >> 8) & 0xFF);",
+          "find": "    w0[MR_FIELD_LOCATION] = (uint8_t)(fm->scene & 0xFF); w0[MR_FIELD_LOCATION + 1] = (uint8_t)((fm->scene >> 8) & 0xFF);",
           "replace": "    /* MUT */",
           "why": "$0100 is record 3 of a save and the byte the C0/0000 reboot re-enters on. A --scene session makes no location-change commit, so without this seed the pack records location 0 and loading the save reboots into scene 0 instead of the map it was taken on -- found by booting from a save this engine had just written."
         }
@@ -20241,7 +20241,7 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "    fm->tbWaiting = fm->tbActive && fm->bx && fm->bx[0x0129] == 7 && fm->bx[0x0134] == 0xFF && fm->bx[0x0135] == 0xFF;",
+          "find": "    fm->tbWaiting = fm->tbActive && fm->bx && fm->bx[MR_FIELD_TEXTBOX_STATE] == 7 && fm->bx[FR_TEXTBOX_WAIT] == 0xFF && fm->bx[FR_TEXTBOX_WAIT + 1] == 0xFF;",
           "replace": "    fm->tbWaiting = fm->tbActive;   /* MUT: fm->the old fm->gate -- any box fm->on screen owns the fm->press */",
           "why": "drops the ROM's $0134 == FFFF discriminator back to 'a box is up', so a press lands on a box that is still opening or revealing (find re-derived 2026-09-05: the gate now reads the machine's own bytes, $0129 == 7 with $0134/$0135 == FF; the mutation still collapses it to 'a box is up'.)"
         },
@@ -20767,7 +20767,7 @@
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "        if (leadRan9E84) fm->pfac = g_collRam[0x1600 + 2] & 3;",
+          "find": "        if (leadRan9E84) fm->pfac = g_collRam[FV_OBJ_FACING + 2] & 3;",
           "replace": "          fm->pfac = fm->dx > 0 ? 3 : fm->dx < 0 ? 2 : fm->dy > 0 ? 1 : fm->dy < 0 ? 0 : fm->pfac;   /* MUT: X-beats-Y again */",
           "why": "restores the invented axis priority the ROM does not have -- the lead snaps to LEFT the frame the diagonal starts, which is the reported defect"
         },
@@ -20930,7 +20930,7 @@
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "        if (leadRan9E84) fm->pfac = g_collRam[0x1600 + 2] & 3;",
+          "find": "        if (leadRan9E84) fm->pfac = g_collRam[FV_OBJ_FACING + 2] & 3;",
           "replace": "          fm->pfac = fm->dx > 0 ? 3 : fm->dx < 0 ? 2 : fm->dy > 0 ? 1 : fm->dy < 0 ? 0 : fm->pfac;   /* MUT: X-beats-Y again */",
           "why": "the invented axis priority comes back, so the down-left approach faces LEFT and the FIRST press already hits -- the miss this check exists to pin disappears"
         },
@@ -20984,8 +20984,8 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[0x0117] & 0x80)) && fm->mlBody && (fm->dx || fm->dy) && (fm->px != fm->doorFromX || fm->py != fm->doorFromY)) {",
-          "replace": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !fm->tbActive && !(w17 && (w17[0x0117] & 0x80)) && fm->mlBody && (fm->dx || fm->dy) && (fm->px != fm->doorFromX || fm->py != fm->doorFromY)) {   /* MUT: a box closes the door again */",
+          "find": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->dx || fm->dy) && (fm->px != fm->doorFromX || fm->py != fm->doorFromY)) {",
+          "replace": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !fm->tbActive && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->dx || fm->dy) && (fm->px != fm->doorFromX || fm->py != fm->doorFromY)) {   /* MUT: a box closes the door again */",
           "why": "puts back the invented `!tbActive` term: with an NPC still talking the exit scan is switched off, so the lead walks over the door tile and off the bottom of the map -- the reported defect (Re-derived 2026-09-17: the line had drifted and the mutation read STALE.)"
         }
       ]
@@ -21485,7 +21485,7 @@
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "        ? (fm->s7[0x027C] == 1)                                // C2/356A CMP #01 -- free roam only. $027C is a",
+          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 1)                                // C2/356A CMP #01 -- free roam only. $027C is a",
           "replace": "          ? 0 /* MUT: the overworld poll never fires */    // C2/356A CMP #01 -- free roam only. $027C is a",
           "why": "kills the OVERWORLD arm of the entry gate (C2/356A) -- the menu must stop opening out there, which is the defect this check pins"
         },
@@ -22511,8 +22511,8 @@
       "mutations": [
         {
           "file": "src/field_load.c",
-          "find": "      s7[0x2837 + 1] = 0x80; s7[0x2837 + 7] = 0x80;",
-          "replace": "      s7[0x2837 + 1] = 0x80; /* MUT: the pair never learns Aura Whirl */",
+          "find": "      s7[BR_TECH_LEARNED_BITS + 1] = 0x80; s7[BR_TECH_LEARNED_BITS + 7] = 0x80;",
+          "replace": "      s7[BR_TECH_LEARNED_BITS + 1] = 0x80; /* MUT: the pair never learns Aura Whirl */",
           "why": "$7E:2837[7] is the Crono+Marle PAIR's learned byte (CC/2963[7] = 0xC0); without it the Dual tab builds zero rows and there is nothing to render"
         },
         {
@@ -28705,14 +28705,14 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      } else if (bs[0x2A1F] & 0x40) {                                             // C0/1C09-1C0F",
+          "find": "      } else if (bs[BR_BATTLE_FLAGS_2] & 0x40) {                                             // C0/1C09-1C0F",
           "replace": "      } else if (0) {   /* MUT: the restore chain for every battle */",
           "why": "C0/1C0D's BNE is gone: the exit runs `81 00 00 FF` (volume to 0) .. `81 40 FF FF` (fade back) -- the user's 'when the battle ends, the music dips'"
         },
         {
           "file": "src/field_scene.c",
-          "find": "      bs[0x1E01] = 0x01; bs[0x1E00] = 0x70;      // C0/1BD5-1BDC",
-          "replace": "      bs[0x1E00] = 0x00;  /* MUT: no `70 01` on entry */",
+          "find": "      bs[BR_SOUND_CMD + 1] = 0x01; bs[BR_SOUND_CMD] = 0x70;      // C0/1BD5-1BDC",
+          "replace": "      bs[BR_SOUND_CMD] = 0x00;  /* MUT: no `70 01` on entry */",
           "why": "C0/1BD5's arm is gone: the battle keeps the FIELD SFX set, so every battle sound plays on the wrong samples (in-battle ARAM set A, cartridge set B)"
         },
         {
@@ -30739,14 +30739,14 @@
         },
         {
           "file": "src/field.c",
-          "find": "      if (fm->goPhase == 2) {\n        if (fm->goBri > 0) { fm->goBri--; fm->fadeBri = fm->goBri; if (gw) gw[0x0119] = (uint8_t)fm->goBri; }   // (b) 02B5 DEC $19\n        else {                                                  // (b) 02B1 BEQ ->02C3",
-          "replace": "      else if (fm->goPhase == 2) {\n        if (fm->goBri > 0) { fm->goBri--; fm->fadeBri = fm->goBri; if (gw) gw[0x0119] = (uint8_t)fm->goBri; }   // (b) 02B5 DEC $19\n        else {                                                  // (b) 02B1 BEQ ->02C3",
+          "find": "      if (fm->goPhase == 2) {\n        if (fm->goBri > 0) { fm->goBri--; fm->fadeBri = fm->goBri; if (gw) gw[FR_INIDISP_SHADOW] = (uint8_t)fm->goBri; }   // (b) 02B5 DEC $19\n        else {                                                  // (b) 02B1 BEQ ->02C3",
+          "replace": "      else if (fm->goPhase == 2) {\n        if (fm->goBri > 0) { fm->goBri--; fm->fadeBri = fm->goBri; if (gw) gw[FR_INIDISP_SHADOW] = (uint8_t)fm->goBri; }   // (b) 02B5 DEC $19\n        else {                                                  // (b) 02B1 BEQ ->02C3",
           "why": "the edge's own pass does not take the first step (02A3 BNE ->02AF): the fade starts a frame late"
         },
         {
           "file": "src/field.c",
-          "find": "      if (fm->goPhase == 1 && gw && (gw[0x00F6] | gw[0x00F0])) fm->goPhase = 2;   // (a) 02A0-02A8\n",
-          "replace": "      if (fm->goPhase == 1 && gw && gw[0x00F1]) fm->goPhase = 2;   /* MUT: the d-pad edge */\n",
+          "find": "      if (fm->goPhase == 1 && gw && (gw[FR_PAD_DECODED_NEW] | gw[MR_PAD_NEW])) fm->goPhase = 2;   // (a) 02A0-02A8\n",
+          "replace": "      if (fm->goPhase == 1 && gw && gw[MR_PAD_NEW + 1]) fm->goPhase = 2;   /* MUT: the d-pad edge */\n",
           "why": "(a) reads the button edges $00F6/$00F0, where the d-pad is not: waiting on the d-pad's edge, an A press never releases the wait"
         }
       ],
@@ -30851,7 +30851,7 @@
           "file": "src/ct_vm.c"
         },
         {
-          "find": "      w[0x0100] = w[0x0112]; w[0x0101] = w[0x0113];       // 3B85 LDX $12 / 3B87 STX $00\n",
+          "find": "      w[MR_FIELD_LOCATION] = w[FR_DEST_LOCATION]; w[MR_FIELD_LOCATION + 1] = w[FR_DEST_LOCATION + 1];       // 3B85 LDX $12 / 3B87 STX $00\n",
           "replace": "",
           "why": "Without C0/3B85's store the reboot's `LDX $0100` reads the location being left: 1B1 reloads itself and 087 is never entered.",
           "file": "src/field.c"
@@ -32207,8 +32207,8 @@
         },
         {
           "file": "src/field_battle.c",
-          "find": "  s[0x2C66] = s[0x0BD7]; s[0x2C67] = s[0x0BD8]; s[0x2C68] = 0; s[0x2C69] = 0; s[0x2C6A] = 0x02;",
-          "replace": "  s[0x2C66] = 0; s[0x2C67] = 0; s[0x2C68] = 0; s[0x2C69] = 0; s[0x2C6A] = 0x02;   /* MUT: C0/0691 stages nothing */",
+          "find": "  s[BR_FIELD_TM] = s[FR_TM_SHADOW]; s[BR_FIELD_TM + 1] = s[FR_TS_SHADOW]; s[BR_FIELD_TM + 2] = 0; s[BR_FIELD_TM + 3] = 0; s[BR_FIELD_CGWSEL] = 0x02;",
+          "replace": "  s[BR_FIELD_TM] = 0; s[BR_FIELD_TM + 1] = 0; s[BR_FIELD_TM + 2] = 0; s[BR_FIELD_TM + 3] = 0; s[BR_FIELD_CGWSEL] = 0x02;   /* MUT: C0/0691 stages nothing */",
           "why": "C0/0691 copies $0BD7/$0BD8 (the map header's byte 4, C0/A415-A456) into $2C66/$2C67 for the effect load; with zeros the demo's tech $28 loses its fifteen-packet clear."
         },
         {
@@ -32363,7 +32363,7 @@
         },
         {
           "file": "src/field_battle.c",
-          "find": "    if (s[0x2A1F] & 0x80) s[0x103FE] = 3;                    // 035D-035F, $7F is at +0x10000 in the flat image",
+          "find": "    if (s[BR_BATTLE_FLAGS_2] & 0x80) s[0x103FE] = 3;                    // 035D-035F, $7F is at +0x10000 in the flat image",
           "replace": "    if (0) s[0x103FE] = 3;                                   /* MUT: every return regroups */",
           "why": "C0/034B skips the C0/5B1F regroup for a scripted battle (D8 imm2 bit 7); with it the followers walk to the lead while obj9's call waits, ~50 frames."
         }
@@ -33800,7 +33800,7 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "  { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here\n    fm->loadRampSkip = (lw && lw[0x011E]) ? 1 : 0; }",
+          "find": "  { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here\n    fm->loadRampSkip = (lw && lw[MR_FIELD_LOAD_RAMP_SKIP]) ? 1 : 0; }",
           "replace": "          fm->loadRampSkip = 0;   /* MUT: no location ever skips the ramp */",
           "why": "op 0xDE/0xDF set $011E and C0/2848's `BNE ->2866` skips the whole brightness ramp on it"
         },
@@ -33861,7 +33861,7 @@
       "mutations": [
         {
           "file": "src/field_state.c",
-          "find": "  if (wram && wram[0x0139] == 3 && wram[0x0350]) {             // the next C0/22D8 steps C3/01E4 (22D8's first arm)",
+          "find": "  if (wram && wram[FR_WINDOW_FX_STATE] == 3 && wram[0x0350]) {             // the next C0/22D8 steps C3/01E4 (22D8's first arm)",
           "replace": "  if (0) {   /* MUT: the window from this call's table, not the next */",
           "why": "the window is this call's table instead of the one the next C0/22D8 call writes before the lines are drawn: the first lit frame draws the wrong edge -- the 01C opening from black lights with call 1's slit (mean 2), a frame the cartridge never shows"
         }
@@ -35018,7 +35018,7 @@
         },
         {
           "file": "src/field_scene.c",
-          "find": "    if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[0x01BB] = 1;   // (the record: romview.h)",
+          "find": "    if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)",
           "replace": "    if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) (void)0;   /* MUT: no $01BB */",
           "why": "$0BD7 stays 17 at the 087: the Ice Sword's load waits 15 frames and the teardown fades CGRAM $10-$1F up from black"
         },
@@ -35030,13 +35030,13 @@
         },
         {
           "file": "src/field_scene.c",
-          "find": "        if (h5 >= 0) s[0x0BDF] = s[0x0BE0] = (uint8_t)h5; }                        //   STA $0BE0`: the colour math (CGADSUB)",
+          "find": "        if (h5 >= 0) s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = (uint8_t)h5; }                        //   STA $0BE0`: the colour math (CGADSUB)",
           "replace": "        (void)h5; }   /* MUT: $0BDF never staged */",
           "why": "C0/A40B-A412: every battle boots with CGADSUB 00 -- the candles' glow never added (before the tech too)"
         },
         {
           "file": "src/field_nmi.c",
-          "find": "    fm->bgDirty |= CtFieldSceneSetScreen(fm->f.sd, 1, bm[0xBE95], bm[0xBE96], tm, ts); }",
+          "find": "    fm->bgDirty |= CtFieldSceneSetScreen(fm->f.sd, 1, bm[BR_PPU_HDMA_CGWSEL], bm[BR_PPU_HDMA_CGWSEL + 1], tm, ts); }",
           "replace": "        (void)bm; (void)tm; (void)ts; }   /* MUT: the arena keeps the map header's colour math */",
           "why": "the arena adds the glow through the tech (in the effect's green): the user's picture"
         }
@@ -37516,8 +37516,8 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "  if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[0x117] & 0xC0)) return;",
-          "replace": "  { static int mutw; if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[0x117] & 0xC0)) { mutw = 1; return; } if (mutw) { mutw = 0; return; } }   /* MUT: the staging one fm->frame later */",
+          "find": "  if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[FR_TRANSFER_REQ] & 0xC0)) return;",
+          "replace": "  { static int mutw; if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[FR_TRANSFER_REQ] & 0xC0)) { mutw = 1; return; } if (mutw) { mutw = 0; return; } }   /* MUT: the staging one fm->frame later */",
           "why": "the bit-0 pass waits a frame more, as before ee50f5f: the records land at f282, after that frame's legs"
         }
       ],
@@ -39281,7 +39281,7 @@
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "      fm->menuOpt = fm->s7[0x0411] < 6 ? fm->s7[0x0411] : 0;           // ribbon opens on $0411 (Equip/Status unless remembered)",
+          "find": "      fm->menuOpt = fm->s7[MR_RIBBON_OPTION] < 6 ? fm->s7[MR_RIBBON_OPTION] : 0;           // ribbon opens on $0411 (Equip/Status unless remembered)",
           "replace": "        fm->menuOpt = 0;   // MUT",
           "why": "the ribbon always opens on Equip (the port's old open)"
         },
@@ -39293,8 +39293,8 @@
         },
         {
           "file": "src/field_flow.c",
-          "find": "      if (!curMem) { fm->s7[0x0411] = fm->s7[0x0412] = fm->s7[0x0413] = fm->s7[0x041A] = 0; }",
-          "replace": "      { fm->s7[0x0411] = fm->s7[0x0412] = fm->s7[0x0413] = fm->s7[0x041A] = 0; }   // MUT",
+          "find": "      if (!curMem) { fm->s7[MR_RIBBON_OPTION] = fm->s7[MR_EQUIP_MEMBER_ROW] = fm->s7[MR_EQUIP_MEMBER_SCROLL] = fm->s7[MR_TECH_MEMBER_SCROLL] = 0; }",
+          "replace": "      { fm->s7[MR_RIBBON_OPTION] = fm->s7[MR_EQUIP_MEMBER_ROW] = fm->s7[MR_EQUIP_MEMBER_SCROLL] = fm->s7[MR_TECH_MEMBER_SCROLL] = 0; }   // MUT",
           "why": "C2/99D9's $0D88 test lost: the cursors zeroed even with memory on"
         }
       ],
@@ -40516,7 +40516,7 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "      { const uint8_t* pl = CtSceneMem7E(fm->f.vm); fm->crun = pl && (pl[0x00F8] & 0x02) != 0; }",
+          "find": "      { const uint8_t* pl = CtSceneMem7E(fm->f.vm); fm->crun = pl && (pl[BR_JOYPAD_HELD_WORD] & 0x02) != 0; }",
           "replace": "      { const Uint8* kq = SDL_GetKeyboardState(NULL); fm->crun = kq && (kq[SDL_SCANCODE_LSHIFT] || kq[SDL_SCANCODE_RSHIFT]); }   // MUT: the retired Shift binding",
           "why": "the invented binding: a held B (hold) and a Dash remapped to Y (remap) walk, because nothing reads C0/8925's $00F8 bit 1."
         },
@@ -42854,8 +42854,8 @@
         },
         {
           "file": "src/field_tilecopy.c",
-          "find": "  if (!w || !(w[0x007C] & 1) || w[0xCD02]) return 0;",
-          "replace": "  if (!w || w[0xCD02]) return 0;   /* MUT: every fm->frame */",
+          "find": "  if (!w || !(w[BR_NMI_FRAME_COUNT] & 1) || w[BR_PAUSED]) return 0;",
+          "replace": "  if (!w || w[BR_PAUSED]) return 0;   /* MUT: every fm->frame */",
           "why": "the IRQ's even-$7C arm is D1/FE4C, not the tiles: stepping them every frame of the fight is wrong."
         },
         {
@@ -43215,7 +43215,7 @@
       "mutations": [
         {
           "file": "src/field_state.c",
-          "find": "  if (!(wram[0x0BD9] & 0x88)) return 0;",
+          "find": "  if (!(wram[FR_W12SEL_SHADOW] & 0x88)) return 0;",
           "replace": "  /* MUT: TMW alone again */",
           "why": "the window wipe's mask reads the iris's word pairs as its byte-per-line table again: column 0 blacked on every other row while the iris runs"
         },
@@ -43290,8 +43290,8 @@
         },
         {
           "file": "src/field.c",
-          "find": "            fw[0x0119] = (uint8_t)(b - 1); CtSceneSyncBright(fm->f.vm);   // DEC $19",
-          "replace": "            fw[0x0119] = 0; CtSceneSyncBright(fm->f.vm);   // MUT: one step to black",
+          "find": "            fw[FR_INIDISP_SHADOW] = (uint8_t)(b - 1); CtSceneSyncBright(fm->f.vm);   // DEC $19",
+          "replace": "            fw[FR_INIDISP_SHADOW] = 0; CtSceneSyncBright(fm->f.vm);   // MUT: one step to black",
           "why": "C0/3FC1's loop takes one step per frame (DEC, FD/E39C, the NMI wait); cut to black at once, the tunnel opens fourteen frames early"
         },
         {
@@ -48383,8 +48383,8 @@
         },
         {
           "file": "src/field_load.c",
-          "find": "      s7[0x015D] = (uint8_t)tile;                              // 1E50 LDX $DB / STX $5D -- the scene's WRAM: C0/16DC",
-          "replace": "      g_collRam[0x015D] = (uint8_t)tile;",
+          "find": "      s7[FR_CHEST_REQUEST_TILE] = (uint8_t)tile;                              // 1E50 LDX $DB / STX $5D -- the scene's WRAM: C0/16DC",
+          "replace": "      g_collRam[FR_CHEST_REQUEST_TILE] = (uint8_t)tile;",
           "why": "the chest's column back in the collision host's RAM: the arm reads column 0, always left of the camera, and closes the box the frame it opens"
         },
         {
@@ -49595,7 +49595,7 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "      if ((yx[0x00F6] & 0x01) && yx[0x0126]) yx[0x0126] ^= 0x03;",
+          "find": "      if ((yx[FR_PAD_DECODED_NEW] & 0x01) && yx[MR_FIELD_TEXTBOX_SIDE]) yx[MR_FIELD_TEXTBOX_SIDE] ^= 0x03;",
           "replace": "      (void)yx;   /* MUT: C0/1985's EOR #03 gone -- Y never moves the window */",
           "why": "the port before C0/1916 existed: the oracle flips $0126 at f41, the port does not -> the box projection diverges and no tbside line follows the press"
         }
@@ -49649,7 +49649,7 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "      if ((yx[0x00F6] & 0x01) && yx[0x0126]) yx[0x0126] ^= 0x03;",
+          "find": "      if ((yx[FR_PAD_DECODED_NEW] & 0x01) && yx[MR_FIELD_TEXTBOX_SIDE]) yx[MR_FIELD_TEXTBOX_SIDE] ^= 0x03;",
           "replace": "      (void)yx;   /* MUT: C0/1985's EOR #03 gone -- Y never moves the window */",
           "why": "no C0/1916 leg: the window stays at the bottom, no f40 tbside line"
         },
@@ -52451,13 +52451,13 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "      int c = ((iw[0x0158] | (iw[0x0159] << 8)) + 1) & 0x83FF;",
-          "replace": "      int c = (iw[0x0158] | (iw[0x0159] << 8));   /* MUT */",
+          "find": "      int c = ((iw[BR_FIELD_IDLE_COUNTER] | (iw[BR_FIELD_IDLE_COUNTER + 1] << 8)) + 1) & 0x83FF;",
+          "replace": "      int c = (iw[BR_FIELD_IDLE_COUNTER] | (iw[BR_FIELD_IDLE_COUNTER + 1] << 8));   /* MUT */",
           "why": "C0/EC60 `LDA $0158 / INC A / AND #83FF / STA $0158`: the field frame's wait counts it"
         },
         {
           "file": "src/field_flow.c",
-          "find": "                  g_collRam[0x011F] = ls[0x011F]; g_collRam[0x0162] = ls[0x0162]; }   // (A1E9's `LDA $62` / A1F7's `LDA $1F`)",
+          "find": "                  g_collRam[FR_PLAYER_CONTROL] = ls[FR_PLAYER_CONTROL]; g_collRam[FR_DECISION_STATE] = ls[FR_DECISION_STATE]; }   // (A1E9's `LDA $62` / A1F7's `LDA $1F`)",
           "replace": "                    }   /* MUT */",
           "why": "A1F7 `LDA $1F / BEQ ->A211`: the free-roam lead's idle chain needs the explore flag"
         }
@@ -53588,7 +53588,7 @@
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "        fm->s7[0x0C00 + sv] = fm->s7[0x11D15 + x]; fm->s7[0x0C01 + sv] = fm->s7[0x11D16 + x];   // C0/1A89-1A8D",
+          "find": "        fm->s7[FV_OBJ_PRIO + sv] = fm->s7[0x11D15 + x]; fm->s7[FV_OBJ_PRIO + 1 + sv] = fm->s7[0x11D16 + x];   // C0/1A89-1A8D",
           "replace": "              /* MUT: the $0C00 pair is not restored */",
           "why": "C0/1A89-1A8D give the slot's stashed priority pair to the object the table names now: Lucca's object keeps what its respawn left"
         }
@@ -54248,7 +54248,7 @@
       "mutations": [
         {
           "file": "src/field_collide.c",
-          "find": "  if (mw) { d[0x2A] = mw[0x1D2A]; d[0x2B] = mw[0x1D2B]; }",
+          "find": "  if (mw) { d[0x2A] = mw[FR_CONVEYOR_VEL_X]; d[0x2B] = mw[FR_CONVEYOR_VEL_Y]; }",
           "replace": "  /* MUT: the collision image keeps its own momentum */",
           "why": "the ambush's op 4B clears $1D2A in the scene's WRAM only: the port's lead slides on with the sand, the camera moves on and C0/0617's window stages one Mohavor of three; the chains part from the cartridge's"
         }
@@ -56000,7 +56000,7 @@
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "      lw[0x1D32] = g_collRam[0x1D32]; lw[0x1D33] = g_collRam[0x1D33];\n      lw[0x1D34] = g_collRam[0x1D34]; }\n    if (atB0) {\n      if (fm->px != stepFromX || fm->py != stepFromY) CtSceneLeadStepFromLocked(fm->f.vm, stepFromX, stepFromY);",
+          "find": "      lw[FV_LEAD_VEL_X] = g_collRam[FV_LEAD_VEL_X]; lw[FV_LEAD_VEL_X + 1] = g_collRam[FV_LEAD_VEL_X + 1];\n      lw[FV_LEAD_SHAPE] = g_collRam[FV_LEAD_SHAPE]; }\n    if (atB0) {\n      if (fm->px != stepFromX || fm->py != stepFromY) CtSceneLeadStepFromLocked(fm->f.vm, stepFromX, stepFromY);",
           "replace": "      /* MUT: the momentum's velocity is not published */ (void)0; }\n    if (atB0) {\n      if (fm->px != stepFromX || fm->py != stepFromY) CtSceneLeadStepFromLocked(fm->f.vm, stepFromX, stepFromY);",
           "why": "C0/9175 leaves the momentum's velocity in $1D32/$1D33 on a locked frame: `$1D33` 20 on f183147, the push and Lucca's held cursor"
         }
@@ -56998,7 +56998,7 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "    if (s[0x1A81 + X] & 0x80) { s[0x016D] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
+          "find": "    if (s[0x1A81 + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
           "replace": "    (void)o;   /* MUT: no palette for a hidden enemy */",
           "why": "05EE BPL ->05F9 / 05F4 JSR C0/72B4: only a hidden object's palette is allocated here"
         }
@@ -57038,7 +57038,7 @@
         },
         {
           "file": "src/field_battle.c",
-          "find": "    if (s[0x1A81 + X] & 0x80) { s[0x016D] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
+          "find": "    if (s[0x1A81 + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
           "replace": "    (void)o;   /* MUT: no palette for a hidden enemy */",
           "why": "the record's +8 is the palette C0/72B4 allocated"
         }
@@ -57554,8 +57554,8 @@
       "mutations": [
         {
           "file": "src/field_tilecopy.c",
-          "find": "  if (!(w[0x0153] & 0x01)) { fieldIrqHand(w); return fieldIrqMapJobs(sd, w); }   // C0/ED03 JSR C0/ED15",
-          "replace": "  if (fieldIrqMapJobs(sd, w)) return 1; if (!(w[0x0153] & 0x01)) { fieldIrqHand(w); return 0; }   /* MUT: the map jobs on either parity */",
+          "find": "  if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return fieldIrqMapJobs(sd, w); }   // C0/ED03 JSR C0/ED15",
+          "replace": "  if (fieldIrqMapJobs(sd, w)) return 1; if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return 0; }   /* MUT: the map jobs on either parity */",
           "why": "C0/ECFC LDA $0153 / AND #01 / BNE ->ED08: C0/ED15 (the hand, the door's block, the lid) only with bit 0 clear"
         }
       ]
@@ -57588,8 +57588,8 @@
       "mutations": [
         {
           "file": "src/field_tilecopy.c",
-          "find": "  if (!(w[0x0153] & 0x01)) { fieldIrqHand(w); return fieldIrqMapJobs(sd, w); }   // C0/ED03 JSR C0/ED15",
-          "replace": "  if (fieldIrqMapJobs(sd, w)) return 1; if (!(w[0x0153] & 0x01)) { fieldIrqHand(w); return 0; }   /* MUT: the map jobs on either parity */",
+          "find": "  if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return fieldIrqMapJobs(sd, w); }   // C0/ED03 JSR C0/ED15",
+          "replace": "  if (fieldIrqMapJobs(sd, w)) return 1; if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return 0; }   /* MUT: the map jobs on either parity */",
           "why": "C0/ECFC LDA $0153 / AND #01 / BNE ->ED08: C0/ED15 (the hand, the door's block, the lid) only with bit 0 clear"
         }
       ]
@@ -57894,8 +57894,8 @@
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "        { const uint8_t lead97 = g_collRam[0x0197]; g_collRam[0x0197] = 2;",
-          "replace": "        { const uint8_t lead97 = g_collRam[0x0197];  /* MUT */",
+          "find": "        { const uint8_t lead97 = g_collRam[FV_PARTY_LEAD]; g_collRam[FV_PARTY_LEAD] = 2;",
+          "replace": "        { const uint8_t lead97 = g_collRam[FV_PARTY_LEAD];  /* MUT */",
           "why": "9E84 sees the scene's $97: a lead other than object 1 never plays the head-shake"
         }
       ]
@@ -58468,7 +58468,7 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "  const int cont0304 = outcome == 0 || (outcome == 1 && (s[0x2A1F] & 0x20));",
+          "find": "  const int cont0304 = outcome == 0 || (outcome == 1 && (s[BR_BATTLE_FLAGS_2] & 0x20));",
           "replace": "  const int cont0304 = outcome == 0;  /* MUT */",
           "why": "the epilogue on a win only: the Golem stays, the party in field poses"
         }
@@ -62506,7 +62506,7 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "        cyp -= (int16_t)((pg[0x1D89] | (pg[0x1D8A] << 8)) - (rw[0x1150A + t] | (rw[0x1150B + t] << 8)));",
+          "find": "        cyp -= (int16_t)((pg[BR_FIELD_SCROLL_COUNTERS + 2] | (pg[BR_FIELD_SCROLL_COUNTERS + 3] << 8)) - (rw[0x1150A + t] | (rw[0x1150B + t] << 8)));",
           "replace": "        (void)0;   /* MUT: the live camera */",
           "why": "BG3 on the live camera: the water a line off under the park"
         }
@@ -62988,8 +62988,8 @@
       "mutations": [
         {
           "file": "src/field_window.c",
-          "find": "  if (!(w128[0x0128] & 0x40)) return w128[0x0BE0];                // HDMAEN's shadow: channel 6 off",
-          "replace": "  return w128[0x0BE0];   /* MUT */",
+          "find": "  if (!(w128[FR_HDMAEN_SHADOW] & 0x40)) return w128[FR_CGADSUB_SHADOW];                // HDMAEN's shadow: channel 6 off",
+          "replace": "  return w128[FR_CGADSUB_SHADOW];   /* MUT */",
           "why": "the live bytes: the red goes with the script's write while the main loop is parked"
         }
       ],
@@ -64784,7 +64784,7 @@
         },
         {
           "file": "src/field_frameloop.c",
-          "find": "    for (int L = 0; L < 3; L++) ringSize[L] = bm[0xBC85 + L] & 0x03;",
+          "find": "    for (int L = 0; L < 3; L++) ringSize[L] = bm[BR_BGSC_SHADOW + L] & 0x03;",
           "replace": "    (void)bm;   /* MUT: every layer 64x32 in a fight */",
           "why": "with BG2 taken as 64 columns wide the wave's edge columns show the tilemap's hidden half, not its own wrap (71 px at x 0-1 / 254-255)"
         }
@@ -65418,7 +65418,7 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "    if (s[0x2A1F] & 0x20) {\n      // scripted-loss continue",
+          "find": "    if (s[BR_BATTLE_FLAGS_2] & 0x20) {\n      // scripted-loss continue",
           "replace": "    if (0) {\n      // scripted-loss continue",
           "why": "$2A1F bit 5 ignored: the lost final battle is a game over and never reaches 1F7 / 1DC"
         }

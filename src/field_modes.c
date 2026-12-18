@@ -67,6 +67,10 @@
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "ct_owobj.h"        // (the placard is an overworld object)
 #include "field_modes.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
+#include "world_ram.h"
 
 // The --menucost mode.
 int fieldModeMenuCost(int argc, char** argv, int i) {
@@ -116,12 +120,12 @@ int fieldModeLoadCheck(int argc, char** argv, int i) {
     uint8_t* w = (uint8_t*)calloc(1, 0x20000);
     if (!w) return 3;
     int n = CtMenuSaveLoad(img, (long)sizeof img, k, w);
-    int loc = w[0x0100] | (w[0x0101] << 8);
+    int loc = w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8);
     printf("loadcheck: slot=%d bytes=0x%04X loc=%04X tile(%d,%d) bits=%02X party=%02X%02X%02X "
            "gold=%d storyline=%02X save#=%d era='%s' chapter='%s'\n",
-           k, n, loc, w[0x0102], w[0x0103], w[0x0104], w[0x2980], w[0x2981], w[0x2982],
-           w[0x2C53] | (w[0x2C54] << 8) | (w[0x2C55] << 16), w[0x10000],
-           w[0x299C] | (w[0x299D] << 8), CtMenuLoaderEra(loc), CtMenuLoaderChapter(w[0x10000], 1));
+           k, n, loc, w[MR_FIELD_LEAD_TILE_X], w[MR_FIELD_LEAD_TILE_Y], w[MR_FIELD_LEAD_FACING], w[BR_PARTY_CHAR_ID], w[BR_PARTY_CHAR_ID + 1], w[BR_PARTY_CHAR_ID + 2],
+           w[BR_GOLD] | (w[BR_GOLD + 1] << 8) | (w[BR_GOLD + 2] << 16), w[0x10000],
+           w[MR_SAVE_COUNT] | (w[MR_SAVE_COUNT + 1] << 8), CtMenuLoaderEra(loc), CtMenuLoaderChapter(w[0x10000], 1));
     free(w);
   }
   return 0;
@@ -177,7 +181,7 @@ int fieldModeOwOp05(int argc, char** argv, int i) {
                                      { 0x05, 0xF6, 0x53, 0x0D, 0x23 } };
   for (int v = 0; v < 2; v++) {
     memset(ram, 0, sizeof ram);
-    ram[0x0100] = 0xF5; ram[0x0101] = 0x01;             // $01F5, the world-5 overworld
+    ram[MR_FIELD_LOCATION] = 0xF5; ram[MR_FIELD_LOCATION + 1] = 0x01;             // $01F5, the world-5 overworld
     ram[0xE5] = 0x51; ram[0xE6] = 0x00;                 // the BG2 tile-scroll cells
     ram[0xE9] = 0x2A; ram[0xEA] = 0x00;
     CtWorldObjOp05(ram, OPS[v]);
@@ -200,7 +204,7 @@ int fieldModeWipeCall(int argc, char** argv, int i) {
   { const char* rp = getenv("CT_ROM"); if (!rp) rp = "Chrono_Trigger_USA_SNES.sfc"; if (!CtBattleRom(0)) CtBattleLoadRom(rp); }
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   int r = CtWipeRoutine(rom, rl, wr, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB);
-  printf("wipecall: -> r=%d $0351=%02X $0386=%02X\n", r, wr[0x0351], wr[0x0386]);
+  printf("wipecall: -> r=%d $0351=%02X $0386=%02X\n", r, wr[0x0351], wr[FR_C3_SEED]);
   FILE* of = fopen(op, "wb"); if (of) { fwrite(wr, 1, sizeof wr, of); fclose(of); }
   return r ? 1 : 0;
 }
@@ -218,7 +222,7 @@ int fieldModeOwWinCall(int argc, char** argv, int i) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   int r = CtOwWindowObject(rom, rl, wr, tg);
   printf("owwincall: $%06X -> r=%d $0351=%02X $0386=%02X $8A25=%02X%02X $8A27=%02X%02X\n", tg, r,
-         wr[0x0351], wr[0x0386], wr[0x8A26], wr[0x8A25], wr[0x8A28], wr[0x8A27]);
+         wr[0x0351], wr[FR_C3_SEED], wr[WR_HDMA_TABLE2_PTRS + 1], wr[WR_HDMA_TABLE2_PTRS], wr[WR_HDMA_TABLE2_PTRS + 3], wr[WR_HDMA_TABLE2_PTRS + 2]);
   FILE* of = fopen(op, "wb"); if (of) { fwrite(wr, 1, sizeof wr, of); fclose(of); }
   return r ? 1 : 0;
 }
@@ -250,7 +254,7 @@ int fieldModeWipeMask(int argc, char** argv, int i) {
   size_t got = fread(wr, 1, sizeof wr, wf); fclose(wf);
   if (got != sizeof wr) { printf("wipemask: %s is %u bytes, need 131072\n", ip, (unsigned)got); return 1; }
   for (int ln = 1; ln <= 224; ln++) { int l = 0, r = 0;
-    if (fieldWipeWindow(wr, wr, (wr[0x0153] & 1) != 0, ln, &l, &r)) printf("wipemask: line %d W2=%d..%d\n", ln, l, r);
+    if (fieldWipeWindow(wr, wr, (wr[FR_HDMA_BUILD_FLAGS] & 1) != 0, ln, &l, &r)) printf("wipemask: line %d W2=%d..%d\n", ln, l, r);
     else printf("wipemask: line %d none\n", ln); }
   return 0;
 }
@@ -411,32 +415,32 @@ int fieldModeItemTest(int argc, char** argv, int i) {
   if (!ok) { printf("itemtest: FAIL (cannot read wram files)\n"); return 2; }
   int pass = 1;
   // (1) USE: Tonic is at slot 1 ($0F00=0x0001), target Crono = party member 0 ($54=0x0C). Apply.
-  int hp0 = wp[0x2603] | (wp[0x2604] << 8);
+  int hp0 = wp[BR_CHAR_SHEET + 3] | (wp[BR_CHAR_SHEET + 4] << 8);
   CtMenuItemUse(wp, 1, 0);
-  int hp1 = wp[0x2603] | (wp[0x2604] << 8);
-  int hpExp = wu[0x2603] | (wu[0x2604] << 8);
-  int invOk = 1; for (int k = 0; k < 8; k++) if (wp[0x2400 + k] != wu[0x2400 + k] || wp[0x2500 + k] != wu[0x2500 + k]) invOk = 0;
+  int hp1 = wp[BR_CHAR_SHEET + 3] | (wp[BR_CHAR_SHEET + 4] << 8);
+  int hpExp = wu[BR_CHAR_SHEET + 3] | (wu[BR_CHAR_SHEET + 4] << 8);
+  int invOk = 1; for (int k = 0; k < 8; k++) if (wp[BR_INVENTORY_ID + k] != wu[BR_INVENTORY_ID + k] || wp[BR_INVENTORY_COUNT + k] != wu[BR_INVENTORY_COUNT + k]) invOk = 0;
   int useOk = (hp1 == hpExp) && invOk;
   printf("  USE  Tonic->Crono: HP %d->%d (oracle %d) inv[%s] %s\n", hp0, hp1, hpExp,
          invOk ? "match" : "DIFF", useOk ? "PASS" : "FAIL");
   pass &= useOk;
   // (2) MOVE: swap slots 0<->2 twice (must be an involution restoring the array), then a single 1<->3.
-  { uint8_t inv0[8], cnt0[8]; for (int k = 0; k < 8; k++) { inv0[k] = wu[0x2400 + k]; cnt0[k] = wu[0x2500 + k]; }
+  { uint8_t inv0[8], cnt0[8]; for (int k = 0; k < 8; k++) { inv0[k] = wu[BR_INVENTORY_ID + k]; cnt0[k] = wu[BR_INVENTORY_COUNT + k]; }
     CtMenuItemSwap(wu, 0, 2); CtMenuItemSwap(wu, 0, 2);
-    int moveOk = 1; for (int k = 0; k < 8; k++) if (wu[0x2400 + k] != inv0[k] || wu[0x2500 + k] != cnt0[k]) moveOk = 0;
+    int moveOk = 1; for (int k = 0; k < 8; k++) if (wu[BR_INVENTORY_ID + k] != inv0[k] || wu[BR_INVENTORY_COUNT + k] != cnt0[k]) moveOk = 0;
     printf("  MOVE swap 0<->2 twice: %s\n", moveOk ? "PASS (involution)" : "FAIL");
     pass &= moveOk;
     // single swap 1<->3 changes exactly those two slots
     CtMenuItemSwap(wu, 1, 3);
-    int swap1 = (wu[0x2400 + 1] == inv0[3] && wu[0x2400 + 3] == inv0[1]);
+    int swap1 = (wu[BR_INVENTORY_ID + 1] == inv0[3] && wu[BR_INVENTORY_ID + 3] == inv0[1]);
     printf("  MOVE swap 1<->3: %s\n", swap1 ? "PASS" : "FAIL"); pass &= swap1;
   }
   // (3) ORGANIZE: reload player state [D6,BD,C6,C7,C8], sort -> consumables first, Pendant(key) last.
   { FILE* f2 = fopen(pP, "rb"); if (f2) { if (fread(wp, 1, 0x20000, f2) != 0x20000) {} fclose(f2); }
     CtMenuItemOrganize(wp);
     static const uint8_t exp[5] = { 0xBD, 0xC6, 0xC7, 0xC8, 0xD6 };
-    int orgOk = 1; for (int k = 0; k < 5; k++) if (wp[0x2400 + k] != exp[k]) orgOk = 0;
-    char got[64] = ""; for (int k = 0; k < 5; k++) { char b[8]; snprintf(b, sizeof b, "%02X ", wp[0x2400 + k]); strncat(got, b, sizeof got - strlen(got) - 1); }
+    int orgOk = 1; for (int k = 0; k < 5; k++) if (wp[BR_INVENTORY_ID + k] != exp[k]) orgOk = 0;
+    char got[64] = ""; for (int k = 0; k < 5; k++) { char b[8]; snprintf(b, sizeof b, "%02X ", wp[BR_INVENTORY_ID + k]); strncat(got, b, sizeof got - strlen(got) - 1); }
     printf("  ORGANIZE [D6 BD C6 C7 C8] -> [%s] (exp BD C6 C7 C8 D6) %s\n", got, orgOk ? "PASS" : "FAIL");
     pass &= orgOk;
   }

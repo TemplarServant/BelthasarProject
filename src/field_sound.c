@@ -102,6 +102,9 @@
 #include "crash_report.h"
 #include "field_flow.h"
 #include "field_sound.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
 
 // ---- C0/1B53: the location song (disasm/notes/audio_commands.md sec. 7) ----
 // The loader chain is C0/00F4 = 092B -> 1B53 (the song) -> 0960, so the song is committed before the scene script
@@ -168,7 +171,7 @@ uint8_t* fieldColdInit(CtAudio* audio, const char* why, int frameNo, long* cyc, 
   cw[0x10061] = (uint8_t)CtMenuSaveBootScan(fieldSram(), CT_SRAM_BYTES, cw, ctCharBase, (long)sizeof ctCharBase);
   printf("reset: %s -> C0/000E cold init at f%d%s: WRAM cleared, $7F0061=%d, reboot into loc %03X\n",
          why, frameNo, strcmp(why, "CF/E702 JML C0:FF00") ? "" : " ($BB00 reached 0)",
-         cw[0x10061], cw[0x0100] | (cw[0x0101] << 8));
+         cw[0x10061], cw[MR_FIELD_LOCATION] | (cw[MR_FIELD_LOCATION + 1] << 8));
   return cw;
 }
 // The wall cycles a load's sound JSLs took, from what the sink reports for them (CtSceneLoadSongPrice /
@@ -207,10 +210,10 @@ int fieldClkTapeNext(int frame) { return fieldTapeNext("CT_CLKTAPE", frame); }
 // a command the dispatch takes to C7/01A1 ($10, $11, $14, $15 with the driver latch up) with a song id under the count.
 int fieldSoundSongBytes(void* ctx, const uint8_t* mem7E, uint8_t out[2]) {
   CtAudio* a = (CtAudio*)ctx; int edl = 0, scalar = 0;
-  if (!a || !mem7E || !(mem7E[0x1E05] & 0x80)) return 0;
-  uint8_t c = mem7E[0x1E00];
+  if (!a || !mem7E || !(mem7E[FR_SOUND_DRIVER_READY] & 0x80)) return 0;
+  uint8_t c = mem7E[BR_SOUND_CMD];
   if (c != 0x10 && c != 0x11 && c != 0x14 && c != 0x15) return 0;
-  if (mem7E[0x1E01] >= CtAudioSongCount(a) || !CtAudioSongRecord(a, mem7E[0x1E01], &edl, &scalar)) return 0;
+  if (mem7E[BR_SOUND_CMD + 1] >= CtAudioSongCount(a) || !CtAudioSongRecord(a, mem7E[BR_SOUND_CMD + 1], &edl, &scalar)) return 0;
   out[0] = (uint8_t)scalar; out[1] = (uint8_t)edl;
   return 1;
 }
@@ -218,7 +221,7 @@ int g_loadPostLine = -1;        // a load's queued JSL placed inside its frame: 
 int fieldSoundPostVm(void* ctx, uint8_t* mem7E, int startLine) {
   if (g_loadPostLine >= 0) startLine = g_loadPostLine;
   CtAudio* a = (CtAudio*)ctx; int fr = 0, el = startLine;
-  uint8_t c0 = mem7E ? mem7E[0x1E00] : 0, c1 = mem7E ? mem7E[0x1E01] : 0;
+  uint8_t c0 = mem7E ? mem7E[BR_SOUND_CMD] : 0, c1 = mem7E ? mem7E[BR_SOUND_CMD + 1] : 0;
   // The HDMA the JSL meets is the room's own: the field's mean is the six-channel program's, and a room with other
   // channels live (`$0128`, their tables) spends what its program costs over that one (audio.c CtAudioFieldHdmaOver) --
   // the Gate's warp, leg 84's `10 37`: 21,300 master a frame on the cartridge for the mean's 14,310.

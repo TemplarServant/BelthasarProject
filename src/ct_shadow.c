@@ -13,6 +13,7 @@
 #include "menu.h"
 #include "oam.h"
 #include "vwf.h"
+#include "field_ram.h"
 
 #define SH_WRAM  0x20000
 #define SH_DEPTH 16
@@ -48,7 +49,7 @@ static int vmRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long ro
   (void)e;
   g_ctApuPort1 = in->apu[1]; g_ctApuPort3 = in->apu[3];   // ops ED and the C0/3CC6 poll read the SPC's mailbox
   CtHRet h;
-  if (CtFieldRunnerOne(w, rom, (int)romLen, w[0x016D], in->y, &h) >= 0) return CT_SH_UNPORTED;
+  if (CtFieldRunnerOne(w, rom, (int)romLen, w[FR_CURRENT_OBJECT], in->y, &h) >= 0) return CT_SH_UNPORTED;
   out->x = (uint16_t)h.ip;
   out->p = (uint8_t)((in->p & ~1) | (h.carry & 1));
   return CT_SH_RETURNS;
@@ -138,19 +139,19 @@ static int angleRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long
 // (CtPlayerAnimSelect; --sweepanim).
 static int screenRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long romLen, const CtShadowRegs* in,
                      CtShadowRegs* out) {
-  (void)e; (void)rom; (void)romLen; (void)in; (void)out; CtObjScreenPos(w, w[0x016D]); return CT_SH_RETURNS;
+  (void)e; (void)rom; (void)romLen; (void)in; (void)out; CtObjScreenPos(w, w[FR_CURRENT_OBJECT]); return CT_SH_RETURNS;
 }
 static int unlinkRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long romLen, const CtShadowRegs* in,
                      CtShadowRegs* out) {
-  (void)e; (void)rom; (void)romLen; (void)in; (void)out; CtObjListUnlink(w, w[0x016D]); return CT_SH_RETURNS;
+  (void)e; (void)rom; (void)romLen; (void)in; (void)out; CtObjListUnlink(w, w[FR_CURRENT_OBJECT]); return CT_SH_RETURNS;
 }
 static int linkRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long romLen, const CtShadowRegs* in,
                    CtShadowRegs* out) {
-  (void)e; (void)rom; (void)romLen; (void)in; (void)out; CtObjListLink(w, w[0x016D]); return CT_SH_RETURNS;
+  (void)e; (void)rom; (void)romLen; (void)in; (void)out; CtObjListLink(w, w[FR_CURRENT_OBJECT]); return CT_SH_RETURNS;
 }
 static int timerRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long romLen, const CtShadowRegs* in,
                     CtShadowRegs* out) {
-  (void)e; (void)in; (void)out; CtAnimTimerTick(w, rom, (int)romLen, w[0x016D]); return CT_SH_RETURNS;
+  (void)e; (void)in; (void)out; CtAnimTimerTick(w, rom, (int)romLen, w[FR_CURRENT_OBJECT]); return CT_SH_RETURNS;
 }
 // C0/8A6D, the lead's tile collision (CtPlayerCollide), called from C0/8847 with D = $1D00. The feelers read the WRAM
 // planes $7E:30C0 / $7E:7000 / $7E:7040 (ct.exe installs no host tile fetch).
@@ -169,22 +170,22 @@ static int collRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long 
 }
 static int pAnimRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long romLen, const CtShadowRegs* in,
                     CtShadowRegs* out) {
-  (void)e; (void)in; (void)out; CtPlayerAnimSelect(w, rom, (int)romLen, w[0x016D]); return CT_SH_RETURNS;
+  (void)e; (void)in; (void)out; CtPlayerAnimSelect(w, rom, (int)romLen, w[FR_CURRENT_OBJECT]); return CT_SH_RETURNS;
 }
 // C0/B701 the animation release (CtAnimRelease: 1 SEC skip / 0 CLC draw; --sweepdrain), C0/CAD9 one drain visit
 // (CtAnimDrainVisit: 1 SEC / 0 CLC / -1 unported; --sweepcad9), C0/305D the arrival snap (--sweepsnap): the carry.
 static int releaseRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long romLen, const CtShadowRegs* in,
                       CtShadowRegs* out) {
-  (void)e; (void)rom; (void)romLen; return carryOut(in, out, CtAnimRelease(w, w[0x016D]));
+  (void)e; (void)rom; (void)romLen; return carryOut(in, out, CtAnimRelease(w, w[FR_CURRENT_OBJECT]));
 }
 static int drainRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long romLen, const CtShadowRegs* in,
                     CtShadowRegs* out) {
-  (void)e; int r = CtAnimDrainVisit(w, rom, (int)romLen, w[0x016D]);
+  (void)e; int r = CtAnimDrainVisit(w, rom, (int)romLen, w[FR_CURRENT_OBJECT]);
   return r < 0 ? CT_SH_UNPORTED : carryOut(in, out, r);
 }
 static int snapRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long romLen, const CtShadowRegs* in,
                    CtShadowRegs* out) {
-  (void)e; (void)rom; (void)romLen; return carryOut(in, out, ctSweepSnapCall(w, w[0x016D]));
+  (void)e; (void)rom; (void)romLen; return carryOut(in, out, ctSweepSnapCall(w, w[FR_CURRENT_OBJECT]));
 }
 
 // The battle's arithmetic and bookkeeping (D = 0, DB = $7E: battleGuard).

@@ -14,6 +14,8 @@
 // one's. Everywhere else the ROM sets the carry (CLC / SEC / CMP / ASL) before it reads it.
 #include "hdma_table.h"
 #include "romview.h"
+#include "field_ram.h"
+#include "menu_ram.h"
 #include <stddef.h>
 
 typedef struct {
@@ -29,9 +31,9 @@ static void s16(H* h, unsigned a, unsigned v) { s8(h, a, v); s8(h, a + 1, v >> 8
 static unsigned l7f16(H* h, unsigned a) { return h->w[0x10000 + (a & 0xFFFF)] | (h->w[0x10000 + ((a + 1) & 0xFFFF)] << 8); }
 static unsigned l7e8(H* h, unsigned a) { return h->w[a & 0x1FFF]; }                                       // LDA $00xxxx (xxxx < $2000)
 static unsigned l7e16(H* h, unsigned a) { return h->w[a & 0x1FFF] | (h->w[(a + 1) & 0x1FFF] << 8); }
-static void dp8(H* h, unsigned d, unsigned v) { h->w[0x0100 + d] = (uint8_t)v; }                         // STA dp (D = $0100)
+static void dp8(H* h, unsigned d, unsigned v) { h->w[MR_FIELD_LOCATION + d] = (uint8_t)v; }                         // STA dp (D = $0100)
 static void dp16(H* h, unsigned d, unsigned v) { dp8(h, d, v); dp8(h, d + 1, v >> 8); }
-static unsigned ldp8(H* h, unsigned d) { return h->w[0x0100 + d]; }
+static unsigned ldp8(H* h, unsigned d) { return h->w[MR_FIELD_LOCATION + d]; }
 static unsigned ldp16(H* h, unsigned d) { return ldp8(h, d) | (ldp8(h, d + 1) << 8); }
 static unsigned romC0(H* h, unsigned a) {                                                                 // LDA $C0xxxx,X (16-bit)
   return (unsigned)(CtRomByte(h->rom, h->romLen, (long)a) | (CtRomByte(h->rom, h->romLen, (long)a + 1) << 8));   // (romview.h)
@@ -132,7 +134,7 @@ static void tailField(H* h, const Set* s) {
     s16(h, 0x151A + t, l7e16(h, 0x1D91));
   } else {                                                        // C5E2 / C732: the wave advances one step a call
     unsigned st = (l7e8(h, 0x1DFB) + 1) & 0xFF;
-    h->w[0x1DFB] = (uint8_t)st;
+    h->w[FR_BG3_WAVE_PHASE] = (uint8_t)st;
     unsigned x = st & 0x3E;
     for (int k = 0; k < 16; k++)                                  // LDA $C0FF30+4k,X / ADC $001D8F / STA wave+4k
       s16(h, s->wave + 4 * k, adc16(h, romC0(h, 0xFF30 + 4 * k + x), l7e16(h, 0x1D8F)));
@@ -327,15 +329,15 @@ static int run(H* h, int setB, unsigned mode) {
 int CtHdmaBuildNative(uint8_t* wram128, const uint8_t* rom, long romLen) {
   if (!wram128 || !rom) return -1;
   H h = { wram128, rom, romLen, 0, 0 };
-  unsigned mode = wram128[0x0126];                                // C2C7 LDA $26 / ASL A / TAX
+  unsigned mode = wram128[MR_FIELD_TEXTBOX_SIDE];                                // C2C7 LDA $26 / ASL A / TAX
   h.c = (int)((mode >> 7) & 1);
-  if (!(wram128[0x0153] & 0x01)) {                                // C2C1 LDA $53 / BIT #01 / BNE
+  if (!(wram128[FR_HDMA_BUILD_FLAGS] & 0x01)) {                                // C2C1 LDA $53 / BIT #01 / BNE
     if (mode > 2 || run(&h, 1, mode)) return -1;                  // JSR ($C2E5,X)
-    wram128[0x0153] |= 0x01;                                      // TSB $53
+    wram128[FR_HDMA_BUILD_FLAGS] |= 0x01;                                      // TSB $53
   } else {
     if (mode > 5) return -1;                                      // JSR ($C2DF,X)
     if (run(&h, mode >= 3, mode >= 3 ? mode - 3 : mode)) return -1;
-    wram128[0x0153] &= (uint8_t)~0x01;                            // TRB $53
+    wram128[FR_HDMA_BUILD_FLAGS] &= (uint8_t)~0x01;                            // TRB $53
   }
   return 0;
 }

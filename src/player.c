@@ -3,6 +3,10 @@
 // facing, not the velocity; velocity is the accumulator $1D2E/$1D30 -> $1D32/$1D33.
 #include "player.h"
 #include "collision.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
+#include "field_vm.h"
 
 // C2/8555, one decode pass. `x` is the ROM's X (0, 2 or 4) for the raw word $F0,X and the decoded word
 // $F6,X. Y is 0 for all three passes (C2/854C `LDY #00`), so each mask is the plain $7E2993-$299A byte.
@@ -11,45 +15,45 @@ static void ctJoyDecodePass(uint8_t* r, int x) {
   static const int MASK[8] = { 0x2998, 0x2996, 0x2997, 0x2994, 0x2999, 0x299A, 0x2995, 0x2993 };
   uint8_t res = 0;                                        // 28555 STZ $F6,X
   for (int b = 0; b < 8; b++) {
-    uint8_t raw = r[0x00F0 + x];                          // 28557 LDA $F0,X (re-read every term)
+    uint8_t raw = r[MR_PAD_NEW + x];                          // 28557 LDA $F0,X (re-read every term)
     uint8_t m = r[MASK[b]];
     // `AND m / CMP m`: carry is set only if every bit of the mask is held (a button combination).
     int carry = ((raw & m) >= m);
     res = (uint8_t)((res >> 1) | (carry ? 0x80 : 0));     // 2855F ROR $F6,X
   }
-  r[0x00F6 + x] = res;
-  r[0x00F7 + x] = r[0x00F1 + x];                          // 285A7 LDA $F1,X / 285A9 STA $F7,X
+  r[FR_PAD_DECODED_NEW + x] = res;
+  r[FR_PAD_DECODED_NEW + 1 + x] = r[MR_PAD_NEW + 1 + x];                          // 285A7 LDA $F1,X / 285A9 STA $F7,X
 }
 
 int CtJoypadPoll(uint8_t* r, uint16_t hw) {
   // ---- C2/84F0: hardware -> $00F0-$00F5 -------------------------------------------------------
-  int prev = r[0x00F2] | (r[0x00F3] << 8);                // 284FE LDX $F2 / 28500 STX $FE
-  r[0x00FE] = (uint8_t)prev; r[0x00FF] = (uint8_t)(prev >> 8);
+  int prev = r[MR_PAD_HELD] | (r[MR_PAD_HELD + 1] << 8);                // 284FE LDX $F2 / 28500 STX $FE
+  r[FR_PAD_HELD_PREV] = (uint8_t)prev; r[FR_PAD_HELD_PREV + 1] = (uint8_t)(prev >> 8);
   uint8_t l = (uint8_t)hw, h = (uint8_t)(hw >> 8);        // $4218, $4219
-  r[0x00F2] = (uint8_t)((l & 0xF0) | (h >> 4));           // 28505 AND #F0 / 28507 STA $F2
+  r[MR_PAD_HELD] = (uint8_t)((l & 0xF0) | (h >> 4));           // 28505 AND #F0 / 28507 STA $F2
                                                           // 28510 LDA $4219 / LSR x4 / 28517 TSB $F2
-  r[0x00F3] = (uint8_t)(h & 0x0F);                        // 2850C AND #0F / 2850E STA $F3
+  r[MR_PAD_HELD + 1] = (uint8_t)(h & 0x0F);                        // 2850C AND #0F / 2850E STA $F3
   // 2851B REP #30 / LDA $4218 / CMP #3030 / BNE ->28527 / JML C0FF00: L+R+Select+Start and nothing else is the soft
   // reset. The latch stops there ($F0/$F4/$FD and C2/8545's $F6-$FB keep last frame's); the caller takes the reset.
   if (hw == 0x3030) return 1;
-  int held = r[0x00F2] | (r[0x00F3] << 8);
+  int held = r[MR_PAD_HELD] | (r[MR_PAD_HELD + 1] << 8);
   int edge = held & ~prev & 0xFFFF;                       // 28527 LDA $F2 / EOR $FE / AND $F2 -- 16-bit
-  r[0x00F0] = (uint8_t)edge;      r[0x00F1] = (uint8_t)(edge >> 8);      // 2852D STA $F0
-  r[0x00F4] = (uint8_t)edge;      r[0x00F5] = (uint8_t)(edge >> 8);      // 2852F STA $F4
+  r[MR_PAD_NEW] = (uint8_t)edge;      r[MR_PAD_NEW + 1] = (uint8_t)(edge >> 8);      // 2852D STA $F0
+  r[MR_PAD_NAV] = (uint8_t)edge;      r[MR_PAD_NAV + 1] = (uint8_t)(edge >> 8);      // 2852F STA $F4
   // 28531-28542 autorepeat. X is 8-bit from 28531 (SEP #10) but A stays 16-bit, so `TSB $F4` at 2853E
   // ORs the whole still-held word into $F4/$F5.
   int rep = held & prev & 0xFFFF;                         // 28535 LDA $F2 / 28537 AND $FE
   int xr;
-  if (rep == 0) xr = r[0x00FC];                           // 28539 BEQ ->28540 LDX $FC
+  if (rep == 0) xr = r[FR_PAD_REPEAT_RELOAD];                           // 28539 BEQ ->28540 LDX $FC
   else {
-    xr = (r[0x00FD] - 1) & 0xFF;                          // 2853B DEX
+    xr = (r[FR_PAD_REPEAT_COUNT] - 1) & 0xFF;                          // 2853B DEX
     if (xr == 0) {                                        // 2853C BNE ->28542 (else fall to 2853E)
-      int f4 = (r[0x00F4] | (r[0x00F5] << 8)) | rep;      // 2853E TSB $F4
-      r[0x00F4] = (uint8_t)f4; r[0x00F5] = (uint8_t)(f4 >> 8);
-      xr = r[0x00FC];                                     // 28540 LDX $FC
+      int f4 = (r[MR_PAD_NAV] | (r[MR_PAD_NAV + 1] << 8)) | rep;      // 2853E TSB $F4
+      r[MR_PAD_NAV] = (uint8_t)f4; r[MR_PAD_NAV + 1] = (uint8_t)(f4 >> 8);
+      xr = r[FR_PAD_REPEAT_RELOAD];                                     // 28540 LDX $FC
     }
   }
-  r[0x00FD] = (uint8_t)xr;                                // 28542 STX $FD
+  r[FR_PAD_REPEAT_COUNT] = (uint8_t)xr;                                // 28542 STX $FD
   // ---- C2/8545: $00F0-$00F5 -> the decoded $00F6-$00FB ----------------------------------------
   // Two JSRs and a fall-through: three passes.
   for (int x = 0; x <= 4; x += 2) ctJoyDecodePass(r, x);
@@ -78,26 +82,26 @@ uint16_t CtJoypadHeldWord(const uint8_t* r, uint16_t hw) {
 //   LDA #01; STA $06                              <- overflow flag (the menu shows the 99:59 cap)
 void CtMenuClockTick(uint8_t* mem) {
   static const uint8_t lim[6] = { 60, 60, 10, 6, 10, 10 };
-  if (!mem || mem[0x407]) return;
+  if (!mem || mem[FR_PLAY_CLOCK_PAUSE]) return;
   for (int i = 0; i < 6; i++) {
-    if (++mem[0x400 + i] < lim[i]) return;
-    mem[0x400 + i] = 0;
+    if (++mem[FR_PLAY_CLOCK_FRAMES + i] < lim[i]) return;
+    mem[FR_PLAY_CLOCK_FRAMES + i] = 0;
   }
-  mem[0x406] = 1;
+  mem[MR_PLAY_CLOCK_OVERFLOW] = 1;
 }
 
 void CtPlayerDpadIntent(uint8_t* ram, uint8_t dpadNib, int strong) {
   uint8_t pos = strong ? 0x20 : 0x10, neg = strong ? 0xE0 : 0xF0;   // +mag / -mag (two's complement)
   int dpos = strong ? 0x20 : 0x10;                                  // signed accumulator delta
   switch (dpadNib & 0x0F) {   // nibble bit order: Up=8, Down=4, Left=2, Right=1
-    case 0x1: ram[0x1D2C] = pos; ram[0x1D2E] += dpos; break;                                       // Right (C0/8925)
-    case 0x2: ram[0x1D2C] = neg; ram[0x1D2E] -= dpos; break;                                       // Left  (C0/8944)
-    case 0x4: ram[0x1D2D] = pos; ram[0x1D30] += dpos; break;                                       // Down  (C0/8982)
-    case 0x8: ram[0x1D2D] = neg; ram[0x1D30] -= dpos; break;                                       // Up    (C0/8963)
-    case 0x5: ram[0x1D2C] = pos; ram[0x1D2D] = pos; ram[0x1D2E] += dpos; ram[0x1D30] += dpos; break; // Dn+Rt (C0/89A1)
-    case 0x6: ram[0x1D2C] = neg; ram[0x1D2E] -= dpos; ram[0x1D2D] = pos; ram[0x1D30] += dpos; break; // Dn+Lf (C0/89D2)
-    case 0x9: ram[0x1D2C] = pos; ram[0x1D2E] += dpos; ram[0x1D2D] = neg; ram[0x1D30] -= dpos; break; // Up+Rt (C0/8A07)
-    case 0xA: ram[0x1D2C] = neg; ram[0x1D2D] = neg; ram[0x1D2E] -= dpos; ram[0x1D30] -= dpos; break; // Up+Lf (C0/8A3C)
+    case 0x1: ram[FV_LEAD_PREADJ_X] = pos; ram[FR_LEAD_VEL_REQ_X] += dpos; break;                                       // Right (C0/8925)
+    case 0x2: ram[FV_LEAD_PREADJ_X] = neg; ram[FR_LEAD_VEL_REQ_X] -= dpos; break;                                       // Left  (C0/8944)
+    case 0x4: ram[FV_LEAD_PREADJ_X + 1] = pos; ram[FR_LEAD_VEL_REQ_Y] += dpos; break;                                       // Down  (C0/8982)
+    case 0x8: ram[FV_LEAD_PREADJ_X + 1] = neg; ram[FR_LEAD_VEL_REQ_Y] -= dpos; break;                                       // Up    (C0/8963)
+    case 0x5: ram[FV_LEAD_PREADJ_X] = pos; ram[FV_LEAD_PREADJ_X + 1] = pos; ram[FR_LEAD_VEL_REQ_X] += dpos; ram[FR_LEAD_VEL_REQ_Y] += dpos; break; // Dn+Rt (C0/89A1)
+    case 0x6: ram[FV_LEAD_PREADJ_X] = neg; ram[FR_LEAD_VEL_REQ_X] -= dpos; ram[FV_LEAD_PREADJ_X + 1] = pos; ram[FR_LEAD_VEL_REQ_Y] += dpos; break; // Dn+Lf (C0/89D2)
+    case 0x9: ram[FV_LEAD_PREADJ_X] = pos; ram[FR_LEAD_VEL_REQ_X] += dpos; ram[FV_LEAD_PREADJ_X + 1] = neg; ram[FR_LEAD_VEL_REQ_Y] -= dpos; break; // Up+Rt (C0/8A07)
+    case 0xA: ram[FV_LEAD_PREADJ_X] = neg; ram[FV_LEAD_PREADJ_X + 1] = neg; ram[FR_LEAD_VEL_REQ_X] -= dpos; ram[FR_LEAD_VEL_REQ_Y] -= dpos; break; // Up+Lf (C0/8A3C)
     default: break;                                                                                // 0,3,7,B-F = noop (C0/8924, a lone RTS)
   }
 }
@@ -105,31 +109,31 @@ void CtPlayerDpadIntent(uint8_t* ram, uint8_t dpadNib, int strong) {
 // C0/9175 screen/map edge tests (C0/5B63-5B8C): carry set on RTS = the edge blocks that axis (returns
 // nonzero). X = the player's actor index ($0197). 9175 dispatches down ($1D30 > 0) -> 5B63, up -> 5B71,
 // right ($1D2E > 0) -> 5B79, left -> 5B86.
-static int edgeDown (const uint8_t* r, int X) { return r[0x1881 + X] >= (uint8_t)(r[0x1D1D] + 1); }   // 5B63: CMP $1881,X vs $1D1D+1
-static int edgeUp   (const uint8_t* r, int X) { return (uint8_t)(r[0x1D1C] + 1) >= r[0x1881 + X]; }   // 5B71: A=$1D1C+1 CMP $1881,X
-static int edgeRight(const uint8_t* r, int X) { return r[0x1801 + X] >= r[0x1D1B]; }                  // 5B79: CMP $1801,X vs $1D1B
-static int edgeLeft (const uint8_t* r, int X) { return r[0x1D1A] >= r[0x1801 + X]; }                  // 5B86: A=$1D1A CMP $1801,X
+static int edgeDown (const uint8_t* r, int X) { return r[0x1881 + X] >= (uint8_t)(r[FR_SCROLL_BOUND_BOTTOM] + 1); }   // 5B63: CMP $1881,X vs $1D1D+1
+static int edgeUp   (const uint8_t* r, int X) { return (uint8_t)(r[FR_SCROLL_BOUND_TOP] + 1) >= r[0x1881 + X]; }   // 5B71: A=$1D1C+1 CMP $1881,X
+static int edgeRight(const uint8_t* r, int X) { return r[0x1801 + X] >= r[FR_SCROLL_BOUND_RIGHT]; }                  // 5B79: CMP $1801,X vs $1D1B
+static int edgeLeft (const uint8_t* r, int X) { return r[FR_SCROLL_BOUND_LEFT] >= r[0x1801 + X]; }                  // 5B86: A=$1D1A CMP $1801,X
 
 void CtPlayerControl(uint8_t* ram) {
-  ram[0x01EB] = 0x80;
-  ram[0x1D2E] = ram[0x1D2A];                          // C0/88E5: previous velocity -> accumulator
-  ram[0x1D30] = ram[0x1D2B];
-  ram[0x1D2C] = 0; ram[0x1D2D] = 0;                   // clear the direction intent
-  if (ram[0x0162] == 0 && ram[0x011F] != 0) {         // C0/881E control gate
-    if (ram[0x0138] == 0)                             // C0/88EE inner gate
-      CtPlayerDpadIntent(ram, ram[0x00F9] & 0x0F, ram[0x00F8] & 0x02);
+  ram[FV_TOUCH_LATCH] = 0x80;
+  ram[FR_LEAD_VEL_REQ_X] = ram[FR_CONVEYOR_VEL_X];                          // C0/88E5: previous velocity -> accumulator
+  ram[FR_LEAD_VEL_REQ_Y] = ram[FR_CONVEYOR_VEL_Y];
+  ram[FV_LEAD_PREADJ_X] = 0; ram[FV_LEAD_PREADJ_X + 1] = 0;                   // clear the direction intent
+  if (ram[FR_DECISION_STATE] == 0 && ram[FR_PLAYER_CONTROL] != 0) {         // C0/881E control gate
+    if (ram[FV_CAMERA_ALIGN_BUSY] == 0)                             // C0/88EE inner gate
+      CtPlayerDpadIntent(ram, ram[BR_JOYPAD_HELD_WORD + 1] & 0x0F, ram[BR_JOYPAD_HELD_WORD] & 0x02);
   }
-  if (ram[0x0120] != 0) CtPlayerCollide(ram);          // C0/8847: tile-collision clamp (8A6D), zeroes
+  if (ram[FR_LEAD_COLLISION_ON] != 0) CtPlayerCollide(ram);          // C0/8847: tile-collision clamp (8A6D), zeroes
                                                         // $1D2E/$1D30 when the move walks into a wall
   // C0/9175: accumulator $1D2E/$1D30 -> velocity $1D32/$1D33, each gated to 0 at a screen edge.
-  int X = ram[0x0197];
-  ram[0x1D32] = 0; ram[0x1D33] = 0;
-  if (ram[0x1D2E] != 0) {
-    int blocked = ((int8_t)ram[0x1D2E] < 0) ? edgeLeft(ram, X) : edgeRight(ram, X);
-    if (!blocked) ram[0x1D32] = ram[0x1D2E];
+  int X = ram[FV_PARTY_LEAD];
+  ram[FV_LEAD_VEL_X] = 0; ram[FV_LEAD_VEL_X + 1] = 0;
+  if (ram[FR_LEAD_VEL_REQ_X] != 0) {
+    int blocked = ((int8_t)ram[FR_LEAD_VEL_REQ_X] < 0) ? edgeLeft(ram, X) : edgeRight(ram, X);
+    if (!blocked) ram[FV_LEAD_VEL_X] = ram[FR_LEAD_VEL_REQ_X];
   }
-  if (ram[0x1D30] != 0) {
-    int blocked = ((int8_t)ram[0x1D30] < 0) ? edgeUp(ram, X) : edgeDown(ram, X);
-    if (!blocked) ram[0x1D33] = ram[0x1D30];
+  if (ram[FR_LEAD_VEL_REQ_Y] != 0) {
+    int blocked = ((int8_t)ram[FR_LEAD_VEL_REQ_Y] < 0) ? edgeUp(ram, X) : edgeDown(ram, X);
+    if (!blocked) ram[FV_LEAD_VEL_X + 1] = ram[FR_LEAD_VEL_REQ_Y];
   }
 }

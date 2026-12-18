@@ -23,6 +23,10 @@
 #include "ct_cpu_infra.h"
 #include "ct_lake_state.h"
 #include "field_lock.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
+#include "world_ram.h"
 
 // ---- CT_FIELDLOCK: the oracle, running inside Belthasar ----
 // The oracle (the LakeSnes core) and the engine in one binary, grading the WRAM --vmdiff cannot see (the battle staging
@@ -182,22 +186,22 @@ void fieldLockFrame(uint16_t ob, int frameNo, int tframes, int inWorld, int owPx
                   inWorld ? "[ow] " : "", __VA_ARGS__); } } } while (0)
   if ((pmask & 1) && memcmp(m + 0x1E00, o + 0x1E00, 4))
     PDIV(1, 0, "mail ours=%02X %02X %02X %02X oracle=%02X %02X %02X %02X",
-         m[0x1E00], m[0x1E01], m[0x1E02], m[0x1E03], o[0x1E00], o[0x1E01], o[0x1E02], o[0x1E03]);
-  if ((pmask & 2) && (m[0x02AE] != o[0x02AE] || m[0x29AE] != o[0x29AE]))
+         m[BR_SOUND_CMD], m[BR_SOUND_CMD + 1], m[BR_SOUND_CMD + 2], m[BR_SOUND_CMD + 3], o[BR_SOUND_CMD], o[BR_SOUND_CMD + 1], o[BR_SOUND_CMD + 2], o[BR_SOUND_CMD + 3]);
+  if ((pmask & 2) && (m[MR_WORLD_SONG_PLAYING] != o[MR_WORLD_SONG_PLAYING] || m[MR_FIELD_SONG_ID] != o[MR_FIELD_SONG_ID]))
     PDIV(2, 1, "song ours $02AE=%02X $29AE=%02X oracle $02AE=%02X $29AE=%02X",
-         m[0x02AE], m[0x29AE], o[0x02AE], o[0x29AE]);
+         m[MR_WORLD_SONG_PLAYING], m[MR_FIELD_SONG_ID], o[MR_WORLD_SONG_PLAYING], o[MR_FIELD_SONG_ID]);
   if (pmask & 4) { uint32_t a = ctFnv32(m + 0x5800, 0x1800), b = ctFnv32(o + 0x5800, 0x1800);
     if (a != b) PDIV(4, 2, "tilemap $5800..6FFF ours fnv=%08X oracle fnv=%08X", a, b); }
-  if ((pmask & 8) && (m[0x0100] != o[0x0100] || m[0x0101] != o[0x0101]))
-    PDIV(8, 3, "loc ours=%02X%02X oracle=%02X%02X", m[0x0101], m[0x0100], o[0x0101], o[0x0100]);
+  if ((pmask & 8) && (m[MR_FIELD_LOCATION] != o[MR_FIELD_LOCATION] || m[MR_FIELD_LOCATION + 1] != o[MR_FIELD_LOCATION + 1]))
+    PDIV(8, 3, "loc ours=%02X%02X oracle=%02X%02X", m[MR_FIELD_LOCATION + 1], m[MR_FIELD_LOCATION], o[MR_FIELD_LOCATION + 1], o[MR_FIELD_LOCATION]);
   // box: the textbox machine C0/1F87 -- $0129 its state (1-5 open ramp, 6 typewriter, 7 waiting, 0D close ramp),
   // $0126 the window, $0134 the accepted-press latch (FFFF = a press spent, C0/1AB4-1ABD), $0131 the line cursor
   // (which of the window's four lines is typing). It grades our press handling and the page layout; the vmdiff
   // mirrors the oracle's own accept instead.
-  if ((pmask & 32) && (m[0x0129] != o[0x0129] || m[0x0126] != o[0x0126] || m[0x0134] != o[0x0134] || m[0x0135] != o[0x0135]
-                       || m[0x0131] != o[0x0131]))
+  if ((pmask & 32) && (m[MR_FIELD_TEXTBOX_STATE] != o[MR_FIELD_TEXTBOX_STATE] || m[MR_FIELD_TEXTBOX_SIDE] != o[MR_FIELD_TEXTBOX_SIDE] || m[FR_TEXTBOX_WAIT] != o[FR_TEXTBOX_WAIT] || m[FR_TEXTBOX_WAIT + 1] != o[FR_TEXTBOX_WAIT + 1]
+                       || m[FR_TEXTBOX_LINE] != o[FR_TEXTBOX_LINE]))
     PDIV(32, 5, "box ours $0129=%02X $0126=%02X $0134=%02X%02X $0131=%02X oracle $0129=%02X $0126=%02X $0134=%02X%02X $0131=%02X",
-         m[0x0129], m[0x0126], m[0x0135], m[0x0134], m[0x0131], o[0x0129], o[0x0126], o[0x0135], o[0x0134], o[0x0131]);
+         m[MR_FIELD_TEXTBOX_STATE], m[MR_FIELD_TEXTBOX_SIDE], m[FR_TEXTBOX_WAIT + 1], m[FR_TEXTBOX_WAIT], m[FR_TEXTBOX_LINE], o[MR_FIELD_TEXTBOX_STATE], o[MR_FIELD_TEXTBOX_SIDE], o[FR_TEXTBOX_WAIT + 1], o[FR_TEXTBOX_WAIT], o[FR_TEXTBOX_LINE]);
   // pad: the NMI's pad latch $00F0-$00FF (C2/84D2), fieldPadNmi's bytes, read by field ops 0x2D/0x34-0x39, C0/0097
   // and overworld op 0x23. Both machines get the same controller word, so this grades the phase as well as the decode.
   if ((pmask & 64) && memcmp(m + 0x00F0, o + 0x00F0, 16))
@@ -208,7 +212,7 @@ void fieldLockFrame(uint16_t ob, int frameNo, int tframes, int inWorld, int owPx
   // CtWorldMover). Ours is read from the mover struct, which holds the authoritative copy (the port mirrors only
   // $0283/$0285 to $7E). Overworld only (owPx < 0 on the field); the only projection that sees the player move.
   if ((pmask & 16) && inWorld && owPx >= 0) {
-    int opx = o[0x0283] | (o[0x0284] << 8), opy = o[0x0285] | (o[0x0286] << 8);
+    int opx = o[WR_PARTY_X] | (o[WR_PARTY_X + 1] << 8), opy = o[WR_PARTY_Y] | (o[WR_PARTY_Y + 1] << 8);
     int bpx = o[0x0D84] | (o[0x0D85] << 8), bpy = o[0x0D88] | (o[0x0D89] << 8);
     if (owPx != opx || owPy != opy)
       PDIV(16, 4, "pos ours=(%d,%d) oracle $0283/$0285=(%d,%d) [$0D84=(%d,%d)]",

@@ -15,6 +15,7 @@
 #include "field_host.h"
 #include "field_window.h"   // g_fieldCgram
 #include "field_caption.h"
+#include "field_ram.h"
 
 // ---- Caption plane (disasm/notes/field_caption_plane.md) ----
 // The endings' staff roll writes BG3 through WRAM (ops 0x2A/0x2B: C0/274D, $7E:C800; op 0x32: C0/278F, $7E:D800,
@@ -34,7 +35,7 @@ void fieldVramSink(int word, const uint8_t* src, int bytes) {
   }
   fieldLowKnown(word, bytes / 2, 1);
   const uint8_t* s = CtWramSys(fieldWram());
-  int map3 = s ? ((s[0x1D80] | (s[0x1D81] << 8)) & 0x7C00) : 0x7000;   // BG3's tilemap: $1D80 (C0/0A7F `LDX #7000`)
+  int map3 = s ? ((s[FR_TILEMAP_VRAM_ADDR + 4] | (s[FR_TILEMAP_VRAM_ADDR + 5] << 8)) & 0x7C00) : 0x7000;   // BG3's tilemap: $1D80 (C0/0A7F `LDX #7000`)
   int lo = word & 0x7FFF, hi = lo + bytes / 2;
   if (!g_ctVramMapDma && lo < map3 + 0x800 && hi > map3) g_bg3Plane = 1;   // two 32x32 halves (BG3SC size 1 or 2): words
                                                                          //   that are not the map's (the streamer's are)

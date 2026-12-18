@@ -105,6 +105,8 @@
 #include "field_sound.h"
 #include "field_scene.h"
 #include "field_state.h"
+#include "field_ram.h"
+#include "battle_ram.h"
 
 // ---- The process-lifetime $7E (disasm/notes/wram_lifetime.md, wram_load_census.md) ----
 // In the ROM these 64 KB outlive every scene: a location change writes an enumerable set of spans into a surviving
@@ -169,7 +171,7 @@ void fieldFree(Field* f) {
 uint8_t* g_titleMail = NULL;
 void titleSoundMail(void* ctx, int off, uint8_t v) {
   (void)ctx;
-  if (g_titleMail && off >= 0 && off < 4) g_titleMail[0x1E00 + off] = v;
+  if (g_titleMail && off >= 0 && off < 4) g_titleMail[BR_SOUND_CMD + off] = v;
 }
 // $7E:5AAA: the setup's wait for the driver. It costs the ROM's CPU just over six frames, which the engine loses the
 // same way the field VM loses a song upload's (song_load_freeze.md sec. 6).
@@ -194,13 +196,13 @@ void titleSoundPost(void* ctx) {
   g_titlePosts++;
   { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
     if (mt) fprintf(stderr, "mailtrace   TITLE staged $1E00=%02X %02X %02X %02X\n",
-                    m[0x1E00], m[0x1E01], m[0x1E02], m[0x1E03]); }
+                    m[BR_SOUND_CMD], m[BR_SOUND_CMD + 1], m[BR_SOUND_CMD + 2], m[BR_SOUND_CMD + 3]); }
   if (ctx) CtAudioService((CtAudio*)ctx, m);
   { static int mt = -1; if (mt < 0) { const char* e = getenv("CT_MAILTRACE"); mt = (e && *e) ? 1 : 0; }
     int fr = 0, el = 0; long long mc = ctx ? CtAudioLastPostRaster((CtAudio*)ctx, &fr, &el, NULL) : 0;
     g_titlePostFrames = fr; g_titleWall += mc;
     if (mt) fprintf(stderr, "mailtrace   TITLE posted -> $1E00=%02X (00 = the driver consumed it) priced %lld cycles, %d NMI(s)\n",
-                    m[0x1E00], mc, fr); }
+                    m[BR_SOUND_CMD], mc, fr); }
 }
 int fieldSoundVoices(void* ctx) { return CtAudioVoicesSounding((CtAudio*)ctx); }
 uint8_t fieldSoundPort(void* ctx, int k) {
@@ -274,15 +276,15 @@ int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line,
   if (!wram || !(CtVmHdmaAhead(wram, 0x1522) & 0x17)) return 0;   // (TMW as this picture's lines read it: ct_vm.c CtVmHdmaAhead)
   // ...and only window 2's. The wipe hands window 2 to every layer (C0/22D8: $0BD9/$0BDA/$0BDB = $88); the iris (C0/2214)
   // arms TMW = $17 too, but with W12SEL = $22 (window 1 on BG1/BG2) and tables of (left, right) pairs.
-  if (!(wram[0x0BD9] & 0x88)) return 0;
+  if (!(wram[FR_W12SEL_SHADOW] & 0x88)) return 0;
   // Which table the channel reads this frame: read after this frame's C0/00C7, $0153 bit 0 set -> set A ($7F:11E1,
   // data $18A8), clear -> set B ($7F:1499, data $17C8); the calls write $17C8 on an odd $0351 and $18A8 on an even
   // one, so the channel shows each call's table one frame later. field_window_wipe.md.
   const uint8_t* t = tab + 0x10000 + (setA ? 0x18A8 : 0x17C8);
   int i = line - 1; if (i < 0) i = 0; if (i > 211) i = 211;                          // E4 (100) + F0 (112) lines, then held
   int v = t[i];
-  if (wram[0x013C] & 1) { *l = wram[0x0BDC]; *r = v; }                                // FD/C233 BIT #01 -> $2129 (WH3, right)
-  else                  { *l = v; *r = wram[0x0BDD]; }                                //                 -> $2128 (WH2, left)
+  if (wram[0x013C] & 1) { *l = wram[FR_WH2_SHADOW]; *r = v; }                                // FD/C233 BIT #01 -> $2129 (WH3, right)
+  else                  { *l = v; *r = wram[FR_WH3_SHADOW]; }                                //                 -> $2128 (WH2, left)
   return 1;
 }
 // What the frame after this one's NMI shows (the field's logic frame P is the cartridge's picture P+2): that NMI
@@ -296,18 +298,18 @@ void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram) {
   memset(g_wipeOn, 0, sizeof g_wipeOn);
   int l, r;
   const uint8_t* tab = wram;
-  if (wram && wram[0x0139] == 3 && wram[0x0350]) {             // the next C0/22D8 steps C3/01E4 (22D8's first arm)
+  if (wram && wram[FR_WINDOW_FX_STATE] == 3 && wram[0x0350]) {             // the next C0/22D8 steps C3/01E4 (22D8's first arm)
     long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
     memcpy(g_wipeNext, wram, sizeof g_wipeNext);
     if (CtWipePeek(rom, rl, g_wipeNext, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB) == 0) tab = g_wipeNext;
   }
-  int setA = wram && !(wram[0x0153] & 1);
+  int setA = wram && !(wram[FR_HDMA_BUILD_FLAGS] & 1);
   { static int tr = -1; if (tr < 0) tr = getenv("CT_WIPETRACE") ? 1 : 0;      // why a frame is (not) masked
     if (tr && wram && (wram[0x0350] || (wram[0x11522] & 0x17)))   // a wipe runs, or its window still stands
       { int on = fieldWipeWindow(wram, tab, setA, 1, &l, &r);
         printf("wipemask: $0350=%02X $0139=%02X $7F1522=%02X $013C=%02X $0119=%02X $0351=%02X $0153=%02X $0386=%02X "
                "17C8=%02X,%02X,%02X 18A8=%02X,%02X,%02X -> %s l=%d r=%d\n",
-               wram[0x0350], wram[0x0139], wram[0x11522], wram[0x013C], wram[0x0119], wram[0x0351], wram[0x0153], wram[0x0386],
+               wram[0x0350], wram[FR_WINDOW_FX_STATE], wram[0x11522], wram[0x013C], wram[FR_INIDISP_SHADOW], wram[0x0351], wram[FR_HDMA_BUILD_FLAGS], wram[FR_C3_SEED],
                wram[0x117C8], wram[0x117C8 + 60], wram[0x117C8 + 120],
                wram[0x118A8], wram[0x118A8 + 60], wram[0x118A8 + 120],
                on ? "masked" : "NOT masked", on ? l : -1, on ? r : -1); } }

@@ -3,6 +3,7 @@
 // The battle and the field's VM pass run this one body; the battle's one-factor palette view hangs off io->onRange.
 #include "objslot.h"
 #include "romview.h"
+#include "battle_ram.h"
 #include <stdio.h>
 
 // The battle's own trace lines, character for character (checks pin them): `restore` != NULL is the copy-back exit
@@ -231,7 +232,7 @@ void CtObjSlotLoad(uint8_t* s, const uint8_t* rom, long romLen, int loc) {
       X += (r[0] & 0x0F) + 1;
     }
   }
-  for (int k = 6; k < 12; k++) s[0x0520 + k * 0x0C] = 0;                           // E384-E395
+  for (int k = 6; k < 12; k++) s[BR_OBJSLOT_REC + k * 0x0C] = 0;                           // E384-E395
   #undef D
 }
 
