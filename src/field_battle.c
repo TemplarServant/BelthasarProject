@@ -491,7 +491,7 @@ void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
   // (C0/EB8C JSR C0/B1B2, `B201 STZ $A0`), so the saved `$09A0` is 0. oam.md; battle_entry.md, "Source notes".
   if (CtSceneFrameLegsOn()) CtAnimUploadFlush(s, NULL);
   memcpy(s + 0x12000, s + 0x0920, 0x14E0); g_battleObjSaved = 1; g_battleEndFeetOn = 0;
-  // ...and what the field's NMI last shipped to the PPU, which the boot's pictures keep (fieldOamDraw's g_oamOv*)
+  // ...and what the field's NMI last shipped to the PPU, which the boot's pictures keep (fieldFrameObjsFill's overrides)
   memcpy(g_bootOam, s + 0x0700, sizeof g_bootOam); memcpy(g_bootVram, g_fieldVram, sizeof g_bootVram);
   CtVmBgKnownFightEnter(s);                               // (what the fight leaves of $7E:C800-$DFFF stays known: move.c)
   g_bootHave = 1; g_ringForeign = 1; fieldMapVouchForget();                      // (a fight's programs write VRAM the image does not follow)

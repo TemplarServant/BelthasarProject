@@ -179,7 +179,7 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
         const uint8_t* m = g_objSubRgb + ((size_t)py * g_fw + px) * 3;
         g_objSubDone[(size_t)py * g_fw + px] = 1;
         if (g_objSubBoth) g_objSubMixed++;
-        // A fight's boot draw (fieldOamDraw's g_oamOvBattle: g_bObjSubPrio is the entry's priority) is a battle sprite's
+        // A fight's boot draw (fieldOamDraw on a boot frame: g_bObjSubPrio is the entry's priority) is a battle sprite's
         // pixel to plot(), which makes it the sub pixel itself: the PPU mixes a pixel once. disasm/notes/oam.md.
         if (g_bObjSubPrio >= 0) { plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]); }
         else {
@@ -284,7 +284,7 @@ int fieldOamRenderOn(void) {
 // A fight's boot shows the field's last OAM upload: the boot's NMI uploads no OAM (`$7E` = 0, CD/09F1) until the band's
 // seed (CF:EB60's first store), so the PPU keeps the OAM, OBJ tiles and OBJ palettes the field's NMI last shipped. The
 // entry keeps them (fieldBootOamSnapshot, at C0/0918's save) and the boot's pictures draw them through this pass
-// (g_oamOv*), stamping each entry's OBJ priority for the fight's foreground pass. disasm/notes/battle_picture_lags.md.
+// (fieldFrameObjsFill's overrides), stamping each entry's OBJ priority for the fight's foreground pass. disasm/notes/battle_picture_lags.md.
 uint8_t g_bootOam[0x220]; uint16_t g_bootVram[0x8000]; int g_bootHave;
 // ...but the OBJ tiles 180-1DF: the boot NMI's step machine (`$98CA`, CC/E000) ships the fight's common OBJ sheet in
 // its step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 -- while the field's OAM still stands, and the words
@@ -309,40 +309,37 @@ void fieldBootObjSheet(const uint8_t* s) {
   fieldLowKnown(0x1800, 0x600, 1);
   g_bootSheetDone = 1;
 }
-const uint8_t* g_oamOvOam; const uint16_t* g_oamOvVram; const uint8_t* g_oamOvCgram; int g_oamOvBattle;
-int fieldOamDraw(CtScene* vm, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
-                        const CtStencilSrc* sten, CtMotFrame* mot) {
+// The frame's sprite part (frame.h), filled from what the NMI ships: the OAM mirror, the OBJ tiles and the OBJ
+// palettes. `oam` / `vram` / `cgram` NULL = the field's live ones; a fight's boot passes the ones the field last
+// shipped (`boot`), and its pieces carry no owner.
+void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, const uint16_t* vramOv,
+                        const uint8_t* cgramOv, int boot) {
   const uint8_t* m7 = CtSceneMem7E(vm);
-  const uint8_t* oam = g_oamOvOam ? g_oamOvOam : m7 + 0x0700;
-  static uint8_t idx[CT_SPR_W * CT_SPR_H];
-  int nplot = 0;
-  static uint8_t keep[128][16];                            // per entry and sprite row: the slivers drawn (bit per 8 px)
-  memset(keep, 0, sizeof keep);
-  for (int p = 1; p <= 224; p++) {                        // the PPU's lines 1-224 = the picture's rows 0-223
-    int found[32], nf = 0;
-    for (int e = 0; e < 128; e++) {                        // range: the first 32 in range, index 0 up
-      int y = oam[e * 4 + 1], hi = (oam[0x200 + (e >> 2)] >> ((e & 3) * 2)) & 3, size = (hi & 2) ? 16 : 8;
-      int x = oam[e * 4] | ((hi & 1) << 8); if (x > 255) x -= 512;
-      int row = (p - (y + 1)) & 0xFF;
-      if (row >= size || x <= -size) continue;
-      if (nf == 32) break;                                 // range over
-      found[nf++] = e;
-    }
-    int tiles = 0;
-    for (int k = nf - 1; k >= 0 && tiles <= 34; k--) {     // time: the slivers, last found first, at most 34
-      int e = found[k], y = oam[e * 4 + 1], hi = (oam[0x200 + (e >> 2)] >> ((e & 3) * 2)) & 3, size = (hi & 2) ? 16 : 8;
-      int x = oam[e * 4] | ((hi & 1) << 8); if (x > 255) x -= 512;
-      int row = (p - (y + 1)) & 0xFF;
-      for (int col = 0; col < size; col += 8)
-        if (col + x > -8 && col + x < 256) { if (++tiles > 34) break; keep[e][row] |= (uint8_t)(1 << (col >> 3)); }
+  const uint8_t* oam = oamOv ? oamOv : m7 + 0x0700;
+  fo->boot = (uint8_t)(boot != 0);
+  for (int e = 0; e < 128; e++) {
+    CtFrameObj* q = &fo->e[e];
+    int x = oam[e * 4], y = oam[e * 4 + 1], name = oam[e * 4 + 2], attr = oam[e * 4 + 3];
+    int hi = (oam[0x200 + (e >> 2)] >> ((e & 3) * 2)) & 3;
+    if (hi & 1) x -= 256;                                  // the high table's bit 0: X bit 8
+    q->x = (int16_t)x; q->y = (uint8_t)y; q->size = (hi & 2) ? 16 : 8;
+    q->tile = (uint16_t)(name | ((attr & 1) << 8));
+    q->hflip = (attr & 0x40) != 0; q->vflip = (attr & 0x80) != 0;
+    q->pal = (uint8_t)((attr >> 1) & 7); q->prio = (uint8_t)((attr >> 4) & 3);
+    q->owner = -1; q->ownerX = q->ownerY = 0; q->gated = 0;
+    int obj = -1;
+    if (!boot && CtFieldOamTag(e, &obj, NULL, NULL) && obj >= 0 && obj < CtSceneActorCount(vm)) {
+      int pl, sp, ax, ay, fa; CtSceneActor(vm, obj, &pl, &sp, &ax, &ay, &fa);
+      q->owner = (int16_t)obj; q->ownerX = (int16_t)ax; q->ownerY = (int16_t)ay;
+      q->gated = CtSceneActorColorGated(vm, obj) != 0;
     }
   }
   // The VRAM the NMI shows this mirror with: the NMI that ships the mirror (C0/EB8C -> C0/B1B2) first sends the upload
   // queue this iteration's drain filled ($0940-$09A0), which the port flushes at its next tick's head -- so the tiles
   // the new entries name are the image plus the queue, a copy, the image itself untouched.
   static uint16_t vr[0x8000];
-  memcpy(vr, g_oamOvVram ? g_oamOvVram : g_fieldVram, sizeof vr);
-  for (int q = 0; !g_oamOvVram && q < 0x80 && m7[FR_OBJ_UPLOAD_USED + q]; q += 2)
+  memcpy(vr, vramOv ? vramOv : g_fieldVram, sizeof vr);
+  for (int q = 0; !vramOv && q < 0x80 && m7[FR_OBJ_UPLOAD_USED + q]; q += 2)
     for (int ab = 0; ab < 2; ab++) {
       int dst = m7[FR_OBJ_UPLOAD_DST_A + ab * 0x20 + q] | (m7[FR_OBJ_UPLOAD_DST_A + 1 + ab * 0x20 + q] << 8);
       int src = m7[FR_OBJ_UPLOAD_SRC_A + ab * 0x20 + q] | (m7[FR_OBJ_UPLOAD_SRC_A + 1 + ab * 0x20 + q] << 8);
@@ -351,6 +348,48 @@ int fieldOamDraw(CtScene* vm, uint8_t* fb, uint8_t* front, int viewX, int viewY,
       for (int k = 0; k + 1 < len; k += 2)                 // the source bank is $7F (C0/B1C9)
         vr[(dst + k / 2) & 0x7FFF] = (uint16_t)(m7[0x10000 + ((src + k) & 0xFFFF)] | (m7[0x10000 + ((src + k + 1) & 0xFFFF)] << 8));
     }
+  for (int t = 0; t < 512; t++)                            // OBSEL 00: tile t at word t * 16, 4 bit planes
+    for (int r = 0; r < 8; r++) {
+      uint16_t p01 = vr[t * 16 + r], p23 = vr[t * 16 + r + 8];
+      for (int c = 0; c < 8; c++) {
+        int b = 7 - c;
+        fo->tilePx[t][r * 8 + c] = (uint8_t)(((p01 >> b) & 1) | (((p01 >> (8 + b)) & 1) << 1) | (((p23 >> b) & 1) << 2) | (((p23 >> (8 + b)) & 1) << 3));
+      }
+    }
+  for (int pr = 0; pr < 8; pr++) {
+    const uint8_t* row = (cgramOv ? cgramOv : g_fieldCgram) + 0x100 + pr * 32;
+    for (int k = 0; k < 16; k++) {
+      uint16_t w = (uint16_t)(row[k * 2] | (row[k * 2 + 1] << 8));
+      int r5 = w & 0x1F, g5 = (w >> 5) & 0x1F, b5 = (w >> 10) & 0x1F;
+      fo->pal[pr][k * 3] = (uint8_t)((r5 << 3) | (r5 >> 2)); fo->pal[pr][k * 3 + 1] = (uint8_t)((g5 << 3) | (g5 >> 2));
+      fo->pal[pr][k * 3 + 2] = (uint8_t)((b5 << 3) | (b5 >> 2));
+    }
+  }
+}
+// The reference backend's sprite pass: it reads the frame's sprite part and nothing of the engine's state.
+int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
+                        const CtStencilSrc* sten, CtMotFrame* mot) {
+  static uint8_t idx[CT_SPR_W * CT_SPR_H];
+  int nplot = 0;
+  static uint8_t keep[128][16];                            // per entry and sprite row: the slivers drawn (bit per 8 px)
+  memset(keep, 0, sizeof keep);
+  for (int p = 1; p <= 224; p++) {                        // the PPU's lines 1-224 = the picture's rows 0-223
+    int found[32], nf = 0;
+    for (int e = 0; e < 128; e++) {                        // range: the first 32 in range, index 0 up
+      int y = fo->e[e].y, size = fo->e[e].size, x = fo->e[e].x;
+      int row = (p - (y + 1)) & 0xFF;
+      if (row >= size || x <= -size) continue;
+      if (nf == 32) break;                                 // range over
+      found[nf++] = e;
+    }
+    int tiles = 0;
+    for (int k = nf - 1; k >= 0 && tiles <= 34; k--) {     // time: the slivers, last found first, at most 34
+      int e = found[k], y = fo->e[e].y, size = fo->e[e].size, x = fo->e[e].x;
+      int row = (p - (y + 1)) & 0xFF;
+      for (int col = 0; col < size; col += 8)
+        if (col + x > -8 && col + x < 256) { if (++tiles > 34) break; keep[e][row] |= (uint8_t)(1 << (col >> 3)); }
+    }
+  }
   // THE WIDESCREEN (a mod; the vanilla picture is 256 wide and none of this applies): the sides show what the ROM put
   // just outside the view -- it latches objects two tiles past the window's edges (C0/A88D) and emits their pieces with
   // a 9-bit X, so a piece at screen x 270 is stored as X 14 + bit 8, which the PPU reads as -242. In a wide picture a
@@ -358,48 +397,36 @@ int fieldOamDraw(CtScene* vm, uint8_t* fb, uint8_t* front, int viewX, int viewY,
   // per-line evaluation (the SNES never shows them, so they spend none of its limits).
   const int sideL = viewX, sideR = g_fw - viewX - CAMW, wide = g_fw > CAMW;
   for (int e = 127; e >= 0; e--) {
-    int x = oam[e * 4], y = oam[e * 4 + 1], name = oam[e * 4 + 2], attr = oam[e * 4 + 3];
-    int hi = (oam[0x200 + (e >> 2)] >> ((e & 3) * 2)) & 3, size = (hi & 2) ? 16 : 8;
-    if (hi & 1) x -= 256;                                  // the high table's bit 0: X bit 8
+    const CtFrameObj* q = &fo->e[e];
+    int x = q->x, y = q->y, size = q->size;
     if (wide && x + size <= -sideL && x + 512 < CAMW + sideR) x += 512;   // (the mod: the right side's piece)
-    int t9 = name | ((attr & 1) << 8), any = 0;
+    int t9 = q->tile, any = 0;
     for (int r = 0; r < size; r++) {
       int line = (y + 1 + r) & 0xFF;                       // the PPU shows an entry from the line after its Y (row line - 1)
       for (int c = 0; c < size; c++) {
         int v = 0, sx = x + c;
         int inView = sx >= 0 && sx < 256, inSide = wide && !inView && sx >= -sideL && sx < CAMW + sideR;
         if (line >= 1 && line <= 224 && ((inView && (keep[e][r] >> (c >> 3) & 1)) || inSide)) {
-          int rr = (attr & 0x80) ? size - 1 - r : r, cc = (attr & 0x40) ? size - 1 - c : c;   // V / H flip
+          int rr = q->vflip ? size - 1 - r : r, cc = q->hflip ? size - 1 - c : c;   // V / H flip
           int tile = (t9 & 0x100) | ((((t9 >> 4) + (rr >> 3)) & 0x0F) << 4) | (((t9 & 0x0F) + (cc >> 3)) & 0x0F);
-          int w = tile * 16 + (rr & 7), b = 7 - (cc & 7);
-          uint16_t p01 = vr[w & 0x7FFF], p23 = vr[(w + 8) & 0x7FFF];
-          v = ((p01 >> b) & 1) | (((p01 >> (8 + b)) & 1) << 1) | (((p23 >> b) & 1) << 2) | (((p23 >> (8 + b)) & 1) << 3);
+          v = fo->tilePx[tile][(rr & 7) * 8 + (cc & 7)];
         }
         idx[r * CT_SPR_W + c] = (uint8_t)v; any |= v;
       }
     }
     if (!any) continue;
-    uint8_t pal[16 * 3];
-    const uint8_t* row = (g_oamOvCgram ? g_oamOvCgram : g_fieldCgram) + 0x100 + ((attr >> 1) & 7) * 32;
-    for (int k = 0; k < 16; k++) {
-      uint16_t w = (uint16_t)(row[k * 2] | (row[k * 2 + 1] << 8));
-      int r5 = w & 0x1F, g5 = (w >> 5) & 0x1F, b5 = (w >> 10) & 0x1F;
-      pal[k * 3] = (uint8_t)((r5 << 3) | (r5 >> 2)); pal[k * 3 + 1] = (uint8_t)((g5 << 3) | (g5 >> 2));
-      pal[k * 3 + 2] = (uint8_t)((b5 << 3) | (b5 >> 2));
-    }
-    int obj = -1, winClip = 0;
-    if (!g_oamOvBattle && CtFieldOamTag(e, &obj, NULL, NULL) && obj >= 0 && obj < CtSceneActorCount(vm)) {
-      int pl, sp, ax, ay, fa; CtSceneActor(vm, obj, &pl, &sp, &ax, &ay, &fa);
-      g_motOwn = CtMotSprite(mot, obj, ax, ay);
-      winClip = winOn && CtSceneActorColorGated(vm, obj) ? winOn : 0;
+    int winClip = 0;
+    if (q->owner >= 0) {
+      g_motOwn = CtMotSprite(mot, q->owner, q->ownerX, q->ownerY);
+      winClip = winOn && q->gated ? winOn : 0;
     } else g_motOwn = CtMotSprite(mot, 0x10000 + e, x, y);
-    g_bObjPalCur = (attr >> 1) & 7;                        // its palette (the colour window's math)
-    int box[4] = { 0, 0, size - 1, size - 1 }, pr = (attr >> 4) & 3;
+    g_bObjPalCur = q->pal;                                 // its palette (the colour window's math)
+    int box[4] = { 0, 0, size - 1, size - 1 }, pr = q->prio;
     // An entry whose Y is 224 or more shows only its rows that wrap past line 255 onto the top: it stands at Y - 256.
-    if (g_oamOvBattle) g_bObjSubPrio = pr;                // (a fight's boot: its foreground pass reads the priority)
-    nplot += spritePixels(fb, idx, box, pal, NULL, pr, pr, viewX + x, viewY + (y >= 224 ? y - 256 : y) + 1, front, winClip,
+    if (fo->boot) g_bObjSubPrio = pr;                      // (a fight's boot: its foreground pass reads the priority)
+    nplot += spritePixels(fb, idx, box, fo->pal[q->pal], NULL, pr, pr, viewX + x, viewY + (y >= 224 ? y - 256 : y) + 1, front, winClip,
                           NULL, sten);
-    if (g_oamOvBattle) g_bObjSubPrio = -1;
+    if (fo->boot) g_bObjSubPrio = -1;
     g_bObjPalCur = -1;
   }
   return nplot;

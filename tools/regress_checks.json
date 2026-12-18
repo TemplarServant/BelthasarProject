@@ -2580,7 +2580,7 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    if (g_owJsl) { int n = g_owJsl(ram); if (n > 0) g_owSuspendNmis = n; }\n    return;\n  }\n  if (addr == 0x7BC4) {",
+          "find": "    if (g_owSound.post) { int n = g_owSound.post(g_owSound.ctx, ram, NULL); if (n > 0) g_owSuspendNmis = n; }\n    return;\n  }\n  if (addr == 0x7BC4) {",
           "replace": "    /* MUT: the entry stops performing C2/2F49's own JSL */\n    return;\n  }\n  if (addr == 0x7BC4) {",
           "why": "the entry stops performing C2/2F49's own JSL"
         }
@@ -61168,7 +61168,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a fight's boot draws the field's last OAM, each pixel under BG3's priority tiles mixed once",
-      "notes": "A FIGHT'S BOOT MIXES A SPRITE'S PIXEL ONCE. Through the song's upload the boot shows the field's last OAM (fieldOamDraw with g_oamOvBattle); its entries are battle sprites to plot(), which makes a pixel the sub pixel of a main-screen BG pixel that beats it and has the math. The draw mixed it too, so a sprite under BG3's priority tiles took BG3 twice: (BG3 + (BG3 + OBJ) / 2) / 2. Playthrough leg 65 f300 (loc 091's ambush, the sub screen half-added; the upload f253-f312): the girl's cells (OAM 28 / 30, palette 6, priority 2) and Lucca's (OAM 39, priority 3) are (OBJ + BG3) / 2 on the cartridge -- (90, 41, 24) at (125, 150) from OBJ (132, 24, 0) and BG3 (49, 57, 57) -- where the port drew (66, 49, 41): 342 px a picture through the boot. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
+      "notes": "A FIGHT'S BOOT MIXES A SPRITE'S PIXEL ONCE. Through the song's upload the boot shows the field's last OAM (fieldOamDraw on a boot frame, CtFrameObjs.boot); its entries are battle sprites to plot(), which makes a pixel the sub pixel of a main-screen BG pixel that beats it and has the math. The draw mixed it too, so a sprite under BG3's priority tiles took BG3 twice: (BG3 + (BG3 + OBJ) / 2) / 2. Playthrough leg 65 f300 (loc 091's ambush, the sub screen half-added; the upload f253-f312): the girl's cells (OAM 28 / 30, palette 6, priority 2) and Lucca's (OAM 39, priority 3) are (OBJ + BG3) / 2 on the cartridge -- (90, 41, 24) at (125, 150) from OBJ (132, 24, 0) and BG3 (49, 57, 57) -- where the port drew (66, 49, 41): 342 px a picture through the boot. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
           "file": "src/field_sprite.c",
@@ -61953,8 +61953,8 @@
             },
             {
               "file": "src/field_bcompose.c",
-              "find": "g_oamOvOam = g_bootOam; g_oamOvVram = g_bootVram; g_oamOvCgram = fm->liveHost.fxCgram; g_oamOvBattle = 1;",
-              "replace": "g_oamOvOam = g_bootOam; g_oamOvVram = g_bootVram; { extern uint8_t g_mutBootCg[0x200]; g_oamOvCgram = g_mutBootCg; } g_oamOvBattle = 1;  /* MUT */"
+              "find": "fieldFrameObjsFill(&fo, fq->vm, g_bootOam, g_bootVram, fm->liveHost.fxCgram, 1);",
+              "replace": "{ extern uint8_t g_mutBootCg[0x200]; fieldFrameObjsFill(&fo, fq->vm, g_bootOam, g_bootVram, g_mutBootCg, 1); }  /* MUT */"
             }
           ],
           "why": "the boot's sprites keep a copy of the CGRAM taken at the entry (the field's last NMI before the fight): the statue dim"

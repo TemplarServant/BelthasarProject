@@ -3319,7 +3319,9 @@ int main(int argc, char** argv) {
       { const uint8_t* cv = NULL; int vw = 0, vh = 0; const uint8_t* ml = NULL; const uint8_t* sl = NULL;
         cv = fm->f.sd ? CtFieldSceneCoverage(fm->f.sd, &vw, &vh) : NULL;         // (the bake's own size: the level map is the base's)
         if (cv && vw == fm->f.W && vh == fm->f.H && CtFieldSceneObjLevels(fm->f.sd, &ml, &sl)) oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? sl : ml; }
-      fieldOamDraw(fm->f.vm, fm->fb, fm->front, fm->wideW > CAMW ? fm->wideX : 0, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot);
+      static CtFrameObjs fo;                                 // (the frame's sprite part: all the pass reads)
+      fieldFrameObjsFill(&fo, fm->f.vm, NULL, NULL, NULL, 0);
+      fieldOamDraw(&fo, fm->fb, fm->front, fm->wideW > CAMW ? fm->wideX : 0, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot);
     }
 
     // foreground: BG1/BG2 priority-1 tiles draw over the sprites (the player walks behind
