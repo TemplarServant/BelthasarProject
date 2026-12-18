@@ -21,6 +21,9 @@
 #include <string.h>
 #include <stdio.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
+#include "field_ram.h"
+#include "battle_ram.h"
 
 // The frames a song's post is still inside C3/09A4's JSL C7/0004 (`$0388` set; the NMIs run on over it: CtSeqStageSongTick).
 static int s_songHold;
@@ -53,32 +56,32 @@ static int endingCall(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* i
     case 0x96FB: wr(w, 0x3024, 0x3176); return 0;                     // 96FB: the main loop's call back to the RTS
     case 0x9F8A:                                                        // 9F8A (16-bit X): colour animation $0520, the last fade
       wr(w, 0x0527, 0xFF00); wr(w, 0x0520, 0x0050); wr(w, 0x0521, 0x0FE1); wr(w, 0x0523, 0x0001); wr(w, 0x0525, 0x0001); return 0;
-    case 0x9919: w[0x64D6] = w[0x0064]; w[0x64DA] = w[0x0065]; return 0;   // 991B: the credits' pen, into $64CA's operands
+    case 0x9919: w[SR_OVL_TEXT_PEN_X_OPERAND] = w[0x0064]; w[SR_OVL_TEXT_PEN_Y_OPERAND] = w[0x0065]; return 0;   // 991B: the credits' pen, into $64CA's operands
     case 0x9FC8:                                                        // 9FC8 (8-bit A): colour animation $052C, a fade
-      wr(w, 0x0533, 0xFF00); w[0x052C] = 0x50; wr(w, 0x052D, 0x4001); wr(w, 0x052F, 0x0001); wr(w, 0x0531, 0x0002); return 0;
+      wr(w, 0x0533, 0xFF00); w[BR_OBJSLOT_REC + 12] = 0x50; wr(w, 0x052D, 0x4001); wr(w, 0x052F, 0x0001); wr(w, 0x0531, 0x0002); return 0;
     case 0x9FEA:                                                        // 9FEA: colour animation $0538
-      wr(w, 0x053F, 0xFF00); w[0x0538] = 0x50; wr(w, 0x0539, 0x3F41); wr(w, 0x053B, 0x0001); wr(w, 0x053D, 0x0002); return 0;
+      wr(w, 0x053F, 0xFF00); w[BR_OBJSLOT_REC + 24] = 0x50; wr(w, 0x0539, 0x3F41); wr(w, 0x053B, 0x0001); wr(w, 0x053D, 0x0002); return 0;
     case 0x98F6: endingCopies(w, 0xC995); return 0;
     case 0x98FB: endingCopies(w, 0xCA95); return 0;
     case 0x9900: endingCopies(w, 0xCB95); return 0;
   }
   switch (tgt) {
-    case 0x8A01: endingClearTasks(w); endingClearHooks(w); w[0x038C] = 0x01;            // 8A02 / 8A05, 8AD0 LDA #01 / STA $038C
+    case 0x8A01: endingClearTasks(w); endingClearHooks(w); w[SR_HDMAEN_SHADOW] = 0x01;            // 8A02 / 8A05, 8AD0 LDA #01 / STA $038C
       if (pic) CtEndingPicCall(pic, w, page, tgt, io);
       return 0;
-    case 0x8AF5: endingClearTasks(w); endingClearHooks(w); w[0x038C] = 0x0F;            // 8AF6 / 8AF9, 8B15 LDA #0F / STA $038C
+    case 0x8AF5: endingClearTasks(w); endingClearHooks(w); w[SR_HDMAEN_SHADOW] = 0x0F;            // 8AF6 / 8AF9, 8B15 LDA #0F / STA $038C
       if (pic) CtEndingPicCall(pic, w, page, tgt, io);
       return 0;
-    case 0x8BAF: endingClearTasks(w); endingClearHooks(w); w[0x038C] = 0x00;            // 8BB0 / 8BB3, 8BC3 (A = $0000, TCD)
+    case 0x8BAF: endingClearTasks(w); endingClearHooks(w); w[SR_HDMAEN_SHADOW] = 0x00;            // 8BB0 / 8BB3, 8BC3 (A = $0000, TCD)
       CtSeqStars5777(w, 0x80, 0);                              // 8BCB JSR $5777: A = $80 (8BC6), the carry the `F0` op's
       if (pic) CtEndingPicCall(pic, w, page, tgt, io);         //   dispatch left clear (C3/0B6F ASL of op & 0F)
       return 0;
-    case 0x8C14: endingClearTasks(w); endingClearHooks(w); w[0x038C] = 0x00;            // 8C15 / 8C18, 8C28 (A = $0000, TCD)
+    case 0x8C14: endingClearTasks(w); endingClearHooks(w); w[SR_HDMAEN_SHADOW] = 0x00;            // 8C15 / 8C18, 8C28 (A = $0000, TCD)
       if (pic) CtEndingPicCall(pic, w, page, tgt, io);
       return 0;
     case 0x8CD0:                                                                         // 8CD1 JSR $7EF8 (the tasks only)
       endingClearTasks(w);
-      if ((w[0x0384] & 0x0F) == 0x0F) { wr(w, 0x0A20, 0x9315); return 0; }   // 8CE0 LDA $0384 / AND #0F / CMP #0F / BNE: entry
+      if ((w[FR_SEQUENCE_ENTRY] & 0x0F) == 0x0F) { wr(w, 0x0A20, 0x9315); return 0; }   // 8CE0 LDA $0384 / AND #0F / CMP #0F / BNE: entry
       if (pic) CtEndingPicCall(pic, w, page, tgt, io);                     //   15's end (8CE9 LDX #9315 / STX $0A20 -- the IP the
       return 0;                                                            //   call returns to)
     case 0x8DF3:                                                                         // the last screen's planet:
@@ -172,15 +175,15 @@ static void task9C58(uint8_t* w, const CtRaceIo* io) {
     unsigned x = 0; while (x < 0x10 && rd(w, 0x0940 + x)) x += 2;     // 9C66 LDX #9CE2 / JSR $3974
     if (x < 0x10) wr(w, 0x0940 + x, 0x9CE2);
   }
-  unsigned t = (unsigned)w[0x0B02] + w[0x6D];                         // 9C6C CLC / ADC $6D
+  unsigned t = (unsigned)w[SR_PAGE_B_REG + 2] + w[0x6D];                         // 9C6C CLC / ADC $6D
   uint8_t a = (uint8_t)(((t & 0xFF) ^ 0xFF) + 1);                     // EOR #FF / INC A
-  w[0x15] = a; w[0x9077] = w[0x907A] = a;
+  w[0x15] = a; w[SR_OVL_ENDING_WINDOW_HDMA + 7] = w[SR_OVL_ENDING_WINDOW_HDMA + 10] = a;
   t = (unsigned)a + w[0xAB];                                          // 9C7F CLC / ADC $AB
-  w[0x9078] = w[0x907B] = (uint8_t)t;
-  t = (unsigned)w[0x0B04] + w[0x6F];                                  // 9C8A CLC / ADC $6F
+  w[SR_OVL_ENDING_WINDOW_HDMA + 8] = w[SR_OVL_ENDING_WINDOW_HDMA + 11] = (uint8_t)t;
+  t = (unsigned)w[SR_PAGE_B_REG + 4] + w[0x6F];                                  // 9C8A CLC / ADC $6F
   a = (uint8_t)(((t & 0xFF) ^ 0xFF) + 1); w[0x17] = a;
-  int c = a & 1; a >>= 1; w[0x9070] = a; w[0x9073] = (uint8_t)(a + c);   // 9C95 LSR A / ADC #00
-  a = w[0xAC]; c = a & 1; a >>= 1; w[0x9076] = a; w[0x9079] = (uint8_t)(a + c);   // 9CA0
+  int c = a & 1; a >>= 1; w[SR_OVL_ENDING_WINDOW_HDMA] = a; w[SR_OVL_ENDING_WINDOW_HDMA + 3] = (uint8_t)(a + c);   // 9C95 LSR A / ADC #00
+  a = w[0xAC]; c = a & 1; a >>= 1; w[SR_OVL_ENDING_WINDOW_HDMA + 6] = a; w[SR_OVL_ENDING_WINDOW_HDMA + 9] = (uint8_t)(a + c);   // 9CA0
   if (++w[0xA9] == 4) {                                               // 9CAD INC $A9 / CMP #04
     w[0xA9] = 0;
     uint8_t n = (uint8_t)(w[0xA7] + 1); if (!((uint8_t)(n - 3) & 0x80)) n = 0;   // 9CB7 INC A / CMP #03 / BMI
@@ -321,7 +324,7 @@ static unsigned task9A0C(uint8_t* w, unsigned t, const CtRaceIo* io) {
   if (!(((a - 0x0390) & 0xFFFF) & 0x8000)) return 0;                  // 9A96 CMP #0390 / BMI, else STZ $2132 / JMP $39A7
   wr(w, 0x75, a + 1);                                                 // 9AA2 INC A / STA $75
   a = rd(w, 0x77); if (((a - 0x0390) & 0xFFFF) & 0x8000) wr(w, 0x77, a + 3);     // 9AA5 CMP #0390 / BPL
-  if (io && io->field && io->field(io->ctx)) w[0x0A04]--;             // 9AB3 LDA $213F / ASL A / BCC / DEC $0A04
+  if (io && io->field && io->field(io->ctx)) w[SR_PAGE_A_REG + 4]--;             // 9AB3 LDA $213F / ASL A / BCC / DEC $0A04
   return t;
 }
 
@@ -333,15 +336,15 @@ static unsigned endingHook(uint8_t* w, unsigned slot, unsigned h, const CtRaceIo
   switch (h) {
     case 0x8D56:
       if (pic) CtEndingPicHook(pic, w, slot, h, io);                  // its VRAM, HDMA and layers (the picture's)
-      w[0x038C] = 0x01; wr(w, 0x4A, 0xB099); wr(w, 0x48, 0xFFE0); return 0;
+      w[SR_HDMAEN_SHADOW] = 0x01; wr(w, 0x4A, 0xB099); wr(w, 0x48, 0xFFE0); return 0;
     case 0x8C05: memset(w + 0x0900, 0, 0x20); return h;               // 8C05 MVN $00,$D2: the OAM's high table cleared (the stars')
     case 0x9CE2:                                                      // entry 10's sprite frame: its DMA the picture's; the
       if (pic) CtEndingPicHook(pic, w, slot, h, io);                  //   sprite's width / height for $9C58 from the table
-      { unsigned x = (unsigned)(w[0xA3] & 3) << 3; w[0xAB] = w[0x9D29 + x]; w[0xAC] = w[0x9D2B + x]; }   // 9D09 / 9D0F
+      { unsigned x = (unsigned)(w[0xA3] & 3) << 3; w[0xAB] = w[SR_OVL_ENTRY10_FRAME_WIDTH + x]; w[0xAC] = w[SR_OVL_ENTRY10_FRAME_HEIGHT + x]; }   // 9D09 / 9D0F
       return 0;                                                       //   9D22 JMP $39DE
     case 0x8E44:                                                      // the last screen's layers (the picture's), HDMA on:
       if (pic) CtEndingPicHook(pic, w, slot, h, io);
-      w[0x038C] = 0x01; return 0;                                     //   8E80 LDA #01 / STA $038C, 8E85 JMP $39DE
+      w[SR_HDMAEN_SHADOW] = 0x01; return 0;                                     //   8E80 LDA #01 / STA $038C, 8E85 JMP $39DE
     case 0x9F2B: case 0x9F39: case 0x9F47: case 0x9F73:               // one VRAM transfer each (the picture's), then out ($39DE)
       if (pic) CtEndingPicHook(pic, w, slot, h, io);
       return 0;
@@ -393,7 +396,7 @@ int CtEndingStageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   // $7E:8538 -- the setup. Its picture (the VRAM packets $3691, the WRAM tables $36AA / $38E7 / C3/09E9, the DMAs, the PPU) is
   // seq_endingpic.c's; what the logic reads follows, in the setup's order.
   if (io && io->pic) { CtEndingPicReset(); CtEndingPicSetupA(io->pic, w, io); }   // 8538-86A1: the picture's loads
-  w[0x6525] = 0x3F;                                                   // 8552 LDA #3F / STA $7E6525 (a byte of the overlay)
+  w[SR_OVL_TEXT_ATTR_OPERAND] = 0x3F;                                                   // 8552 LDA #3F / STA $7E6525 (a byte of the overlay)
   if (e == 0x0A) {                                                    // 864F LDX #9CE2 / JSR $3974: entry 10's own hook, in
     unsigned x = 0; while (rd(w, 0x0940 + x)) x += 2;                 //   the first free slot of $0940
     wr(w, 0x0940 + x, 0x9CE2);
@@ -405,11 +408,11 @@ int CtEndingStageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   wr(w, 0x0A20, a); wr(w, 0x0B20, b);                                 // 86DD STX $0A20 / STY $0B20
   if (CtSeqScript(w, 0x0A00, io, endingCall) < 0) return -1;          // 86E6 JSR $3749 -- page A runs once in the setup
   wr(w, 0x35FD, 0x9B46);                                              // 86E9 LDA #9B46 / STA $35FD (a word of the overlay)
-  for (unsigned y = 0; y < 0x90; y += 0x0C) w[0x0520 + y] = 0;        // 86F2 JSL $FD:FFEE -> FD/E275: the colour animations off
+  for (unsigned y = 0; y < 0x90; y += 0x0C) w[BR_OBJSLOT_REC + y] = 0;        // 86F2 JSL $FD:FFEE -> FD/E275: the colour animations off
   wr(w, 0x81, 0x0001); wr(w, 0x7D, 0x0040); wr(w, 0x7F, 0x0140);     // 86FA .. 8707 (16-bit stores: $81-$82, $7D-$7E, $7F-$80)
-  w[0x0396] = 1;                                                      // 8709 LDA #01 / STA $0396: no soft reset while it plays
+  w[SR_SOFT_RESET_LOCK] = 1;                                                      // 8709 LDA #01 / STA $0396: no soft reset while it plays
   if (io && io->pic) CtEndingPicSetupB(io->pic, w, io);              // 870E-8714, 8722-874E: the stars, HDMA, the layers
-  w[0x038C] = 0x1F;                                                   // 8717
+  w[SR_HDMAEN_SHADOW] = 0x1F;                                                   // 8717
   wr(w, 0x038E, 0x0101);                                              // 871C LDX #0101 / STX $038E: a fade step every frame
   // $7E:300D .. 301E: $388B (CGRAM), $31B0 (the vblank), JSL C3/08D0 (one NMI, run here), NMI on, STZ $00, STZ $0392
   if (io && io->pic) CtRacePicCgram(io->pic, w);                      // 300D JSR $388B

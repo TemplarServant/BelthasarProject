@@ -14,6 +14,8 @@
 #include "objslot.h"
 #include <string.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
+#include "battle_ram.h"
 
 static unsigned rd(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void wr(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
@@ -37,7 +39,7 @@ static void entry7Objslot(uint8_t* w, const CtRaceIo* io) {
 // $7E:3448 -- the overlay's RNG: `LDA $039B / INC A / STA $039B / TAX / LDA $C0FE00,X` (PHP / PLP around it: the caller's
 // carry stands).
 static uint8_t rng3448(uint8_t* w, const CtRaceIo* io) {
-  uint8_t x = ++w[0x039B];
+  uint8_t x = ++w[SR_OVERLAY_RNG_INDEX];
   return io ? CtRomByte(io->rom, io->romLen, 0xFE00 + x) : 0;
 }
 
@@ -66,8 +68,8 @@ static void entry7Sparkles(uint8_t* w, const CtRaceIo* io) {
       w[x + 4] = 0x04;                                                // 65FB
       if (--w[x + 3] == 0) { entry7Spark(w, x, io); continue; }       // 6600 DEC $0003,X / BNE / JSR $65AE
     }
-    w[0x0015] = w[x + 0]; w[0x0017] = w[x + 1];                       // 660D-6615
-    w[0x6640] = (uint8_t)((0x0A - w[x + 3]) | 0x80);                  // 6617 LDA #0A / SEC / SBC $0003,X / ORA #80 / STA
+    w[SR_SPRITE_ORIGIN_X] = w[x + 0]; w[SR_SPRITE_ORIGIN_Y] = w[x + 1];                       // 660D-6615
+    w[SR_OVL_SPARKLE_SPRITE] = (uint8_t)((0x0A - w[x + 3]) | 0x80);                  // 6617 LDA #0A / SEC / SBC $0003,X / ORA #80 / STA
     if (draw) CtEntry7PicSparkle(w);                                  // 6629 JSL C3/0DBC (the picture's)
   }
 }
@@ -76,7 +78,7 @@ static void entry7Sparkles(uint8_t* w, const CtRaceIo* io) {
 // counts down, each of the $0364 colours at ($0362) steps one unit per component toward the one at ($0360). The scratch
 // $03F0 / $03F2 / $03FE is the routine's own.
 void CtSeqPalFade6439(uint8_t* w) {
-  if (w[0x0008] & w[0x643E]) return;                                  // 643B LDA $08 / AND #0F (the operand at $643E)
+  if (w[SR_FRAME_COUNT] & w[SR_OVL_PALFADE_PERIOD_OPERAND]) return;                                  // 643B LDA $08 / AND #0F (the operand at $643E)
   if (!w[0x0366]) return;                                             // 6445 LDA $66 / BEQ
   w[0x0366]--;                                                        // 6449 DEC $66
   unsigned x = rd(w, 0x0360), y = rd(w, 0x0362);                      // 644F LDX $60 / LDY $62
@@ -130,11 +132,11 @@ static int entry7Call(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* i
       return 0;
     case 0x6422:                                                      // the fade's second target, at half the rate
       wr(w, 0x0360, 0xB5B4); wr(w, 0x0366, 0x0020);                   // 6422-642B
-      w[0x643E] = 0x1F;                                               // 6430 LDA #1F / STA $7E643E (6439's AND #0F)
+      w[SR_OVL_PALFADE_PERIOD_OPERAND] = 0x1F;                                               // 6430 LDA #1F / STA $7E643E (6439's AND #0F)
       return 0;
     case 0x5DB4:                                                      // palette record 0's fade (the title's "(c)" one)
-      w[0x0520] = 0x50; w[0x0521] = 0xC0; w[0x0522] = 0x10; w[0x0523] = 0x04; w[0x0524] = 0;
-      w[0x0525] = 0x01; w[0x0526] = 0; w[0x0527] = 0; w[0x0528] = 0xFF;   // 5DBA-5DE2
+      w[BR_OBJSLOT_REC] = 0x50; w[BR_OBJSLOT_REC + 1] = 0xC0; w[BR_OBJSLOT_REC + 2] = 0x10; w[BR_OBJSLOT_REC + 3] = 0x04; w[BR_OBJSLOT_REC + 4] = 0;
+      w[BR_OBJSLOT_REC + 5] = 0x01; w[BR_OBJSLOT_REC + 6] = 0; w[BR_OBJSLOT_REC + 7] = 0; w[BR_OBJSLOT_REC + 8] = 0xFF;   // 5DBA-5DE2
       return 0;
   }
   return -1;
@@ -167,7 +169,7 @@ int CtEntry7StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   wr(w, 0x0A20, (operand & 0x0F) == 8 ? 0x63A6 : 0x633D);             // 62D7-62E8 (`LDA $0384 / AND #000F / CMP #0008`)
   if (CtSeqScript(w, 0x0A00, io, entry7Call) < 0) return -1;          // 62F0 JSR $3749 -- page A runs once in the setup
   for (unsigned x = 0x0C00; x != 0x0CC0; x += 8) entry7Spark(w, x, io);   // 62FA JSR $6598 (the carry clear: see 65AE)
-  for (unsigned y = 0; y < 0x90; y += 0x0C) w[0x0520 + y] = 0;        // 62FD JSL $FD:FFEE -> FD/E275
+  for (unsigned y = 0; y < 0x90; y += 0x0C) w[BR_OBJSLOT_REC + y] = 0;        // 62FD JSL $FD:FFEE -> FD/E275
   if (io && io->pic) { CtEntry7PicSetupB(io->pic); }                  // 6301-6333: the registers
   wr(w, 0x0399, 0x0080);                                              // 6336 LDX #0080 / STX $0399
   // $7E:300D .. 301E: $388B, $31B0, JSL C3/08D0 (one NMI, run here, without C3/09A4), NMI on, STZ $00, STZ $0392

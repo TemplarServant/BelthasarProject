@@ -11,6 +11,10 @@
 #include "seq_racepic.h"
 #include <stdio.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "world_ram.h"
 
 static unsigned rw(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
@@ -70,15 +74,15 @@ void CtEntry6PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   w[0x00F0] = 0; w[0x00F2] = 0x18; ww(w, 0x00F4, 0x2200); w[0x00F6] = 0x7F; ww(w, 0x00F8, 0x2000);
   CtSeqStagePicDma(sp, w, 0x00, 0x18, 0x12200, 0x2000);               // 792F JSL $7E:38C3, twice
   CtSeqStagePicDma(sp, w, 0x00, 0x18, 0x12200, 0x2000);
-  w[0x0305] = 0x7E; ww(w, 0x0303, 0x2020);
+  w[WR_LZ_DEST_PTR + 2] = 0x7E; ww(w, 0x0303, 0x2020);
   CtSeqPicUnpack(w, io, 0x6C);                                        // 7942: the palette page
-  for (unsigned i = 0; i < 0x40; i++) w[0x2140 + i] = w[0x20A0 + i];  // 794B MVN $7E,$7E
+  for (unsigned i = 0; i < 0x40; i++) w[BR_CGRAM_BASE + 320 + i] = w[BR_CGRAM_BASE + 160 + i];  // 794B MVN $7E,$7E
   ww(w, 0x00F0, 0x0020);
   CtSeqPicCopy36AA(w, io, 0x6F, 0x2180);                              // 795D
   ww(w, 0x2000, 0x6F69);                                              // 7966
-  for (unsigned i = 0; i < 0x200; i++) w[0x2200 + i] = w[0x2000 + i];   // 796F $38AF
+  for (unsigned i = 0; i < 0x200; i++) w[BR_CGRAM_LIVE + i] = w[BR_CGRAM_BASE + i];   // 796F $38AF
   setup7A68(sp, w, io);                                               // 7976
-  w[0x0305] = 0x7F; ww(w, 0x0303, 0x0A00);
+  w[WR_LZ_DEST_PTR + 2] = 0x7F; ww(w, 0x0303, 0x0A00);
   CtSeqPicUnpack(w, io, 0x78);                                        // 7984: the Epoch's frames, $7F:0A00
   CtSeqPicGen09E9(w, 0xB574, 0x0C00, 0x0200);                         // 798C: WMADD $7E:B574, X = $0C00, Y = $0200
 }
@@ -124,9 +128,9 @@ void CtEntry6Pic357B(uint8_t* w, const CtRaceIo* io) {
 // $7E:7F58 -- the HDMA tables' bytes from `$46` and page B's r1: $7C5A = $FF - `$46`, $7C44 / $7C52 / $7C36 = `$46` - $A7, $7C58 =
 // $0100 - r1 (its SBC on the carry the last one left).
 static void hook7F58(uint8_t* w) {
-  w[0x7C5A] = (uint8_t)(0xFF - w[0x46]);
+  w[SR_OVL_ENTRY6_BG1_VOFS_BELOW] = (uint8_t)(0xFF - w[0x46]);
   unsigned d = (unsigned)w[0x46] - 0xA7; int c = w[0x46] >= 0xA7;
-  w[0x7C44] = w[0x7C52] = w[0x7C36] = (uint8_t)d;
+  w[SR_OVL_ENTRY6_BGMODE_HDMA_COUNT] = w[SR_OVL_ENTRY6_BG1_SCROLL_HDMA_COUNT] = w[SR_OVL_ENTRY6_CGADSUB_HDMA_COUNT] = (uint8_t)d;
   ww(w, 0x7C58, (0x0100 - rw(w, 0x0B02) - (c ? 0 : 1)) & 0xFFFF);
 }
 unsigned CtEntry6PicHook(CtSeqStagePic* sp, uint8_t* w, unsigned hook) {
@@ -134,7 +138,7 @@ unsigned CtEntry6PicHook(CtSeqStagePic* sp, uint8_t* w, unsigned hook) {
   switch (hook) {
     case 0x81C4: {                                                    // page A's BG1 scrolls and the mode-7 centre
       static const uint8_t reg[4] = { 0x0D, 0x0E, 0x1F, 0x20 };
-      for (int k = 0; k < 4; k++) { CtSeqPicWrite(&sp->p, reg[k], w[0x0A02 + 2 * k], 0); CtSeqPicWrite(&sp->p, reg[k], w[0x0A03 + 2 * k], 0); }
+      for (int k = 0; k < 4; k++) { CtSeqPicWrite(&sp->p, reg[k], w[SR_PAGE_A_REG + 2 + 2 * k], 0); CtSeqPicWrite(&sp->p, reg[k], w[SR_PAGE_A_REG + 3 + 2 * k], 0); }
       return hook;
     }
     case 0x824A:                                                      // the Epoch's frame: $0C00, $400 bytes, to VRAM $4000
@@ -185,19 +189,19 @@ static void rng16(Cpu6* k) {
 static uint8_t rng8w(Cpu6* k, uint8_t a) {
   uint8_t* w = k->w; unsigned t;
   int nc = a >> 7; a = (uint8_t)((a << 1) | k->c); k->c = nc;          // ROL A
-  t = a + w[0x0386] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF; w[0x0386] = a;
+  t = a + w[FR_C3_SEED] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF; w[FR_C3_SEED] = a;
   a = (uint8_t)k->x;                                                  // TXA
-  t = a + w[0x0386] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
-  t = a + w[0x0008] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
+  t = a + w[FR_C3_SEED] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
+  t = a + w[SR_FRAME_COUNT] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
   k->c = a >= w[0x2137];                                              // CMP $2137 (WRAM)
   t = a + w[0x213C] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
   { int s = (int)a - w[0x213D] - (1 - k->c); k->c = s >= 0; a = (uint8_t)s; }
-  t = a + w[0x0386] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
+  t = a + w[FR_C3_SEED] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
   t = a + w[0x00F0] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
   a ^= w[0x00F2];
   t = a + w[0x00F4] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
   { int s = (int)a - w[0x213D] - (1 - k->c); k->c = s >= 0; a = (uint8_t)s; }
-  w[0x0386] = a;
+  w[FR_C3_SEED] = a;
   return a;
 }
 // $7E:3A97 -- a list of sprites through WMDATA from $7E:A: a count n + 1, then n x (tile, attr -- its bit 4 the size, cleared in
@@ -366,12 +370,12 @@ static void circle0077(Cpu6* k, uint8_t mode) {
 // $7C5F = it | $80; then the (r6 + 1) x 2 lines from $E060 to $E0E0, each its left byte + r1 (clamped at 0) | $FF00.
 static void task7FCB(Cpu6* k) {
   uint8_t* w = k->w;
-  uint8_t r6 = w[0x0B0C];
+  uint8_t r6 = w[SR_PAGE_B_REG + 12];
   w[0x0354] = r6; w[0x0350] = r6; w[0x0352] = r6;
   circle0077(k, 0x80);                                                // 7FDE LDA #80 / JSL C3/0077 (its flags restored)
   k->c = 0;                                                           // 7FE6 CLC
-  { unsigned t = (unsigned)w[0x0B04] - r6 - 1; w[0x7C5C] = w[0x7C66] = (uint8_t)t; k->c = (int)(t <= 0xFF && w[0x0B04] >= r6 + 1); }   // SBC $0C
-  { unsigned t = (unsigned)r6 << 1; k->c = (int)(t >> 8); w[0x7C69] = (uint8_t)t; w[0x7C5F] = (uint8_t)(t | 0x80); }   // ASL / ORA #80
+  { unsigned t = (unsigned)w[SR_PAGE_B_REG + 4] - r6 - 1; w[SR_OVL_ENTRY6_WINDOW_HDMA] = w[SR_OVL_ENTRY6_COLOUR_WINDOW_HDMA] = (uint8_t)t; k->c = (int)(t <= 0xFF && w[SR_PAGE_B_REG + 4] >= r6 + 1); }   // SBC $0C
+  { unsigned t = (unsigned)r6 << 1; k->c = (int)(t >> 8); w[SR_OVL_ENTRY6_COLOUR_WINDOW_HDMA + 3] = (uint8_t)t; w[SR_OVL_ENTRY6_WINDOW_HDMA + 3] = (uint8_t)(t | 0x80); }   // ASL / ORA #80
   unsigned a = (rw(w, 0x0B0C) + 1) & 0xFFFF; k->c = (int)((a >> 15) & 1); a = (a << 1) & 0xFFFF;   // REP / LDA $0C / INC / ASL
   if (!a) return;
   for (unsigned x = 0, n = a; n; n--, x += 2) {                       // 8006 .. 801C
@@ -395,11 +399,11 @@ static unsigned spark80A6(Cpu6* k, unsigned wm) {
   a &= 0x18; k->x = a; k->a = (k->a & 0xFF00) | a;                    // AND #18 / TAX (B = 0)
   for (int s = 0; s < 2; s++) {                                       // 80AC JSR $80AF, then on into it
     unsigned x = k->x;
-    w[wm++ & 0x1FFFF] = w[0x80E9 + x];
-    w[wm++ & 0x1FFFF] = w[0x80EA + x];
-    { unsigned t = (unsigned)w[0x80EB + x] + w[0x00F0]; k->c = t > 0xFF; w[wm++ & 0x1FFFF] = (uint8_t)t; }   // CLC / ADC $F0
-    w[wm++ & 0x1FFFF] = w[0x80EC + x];
-    k->x = (x + 4) & 0xFFFF; k->a = (k->a & 0xFF00) | w[0x80EC + x];
+    w[wm++ & 0x1FFFF] = w[SR_OVL_ENTRY6_LIGHTNING_SPRITES + x];
+    w[wm++ & 0x1FFFF] = w[SR_OVL_ENTRY6_LIGHTNING_SPRITES + 1 + x];
+    { unsigned t = (unsigned)w[SR_OVL_ENTRY6_LIGHTNING_SPRITES + 2 + x] + w[0x00F0]; k->c = t > 0xFF; w[wm++ & 0x1FFFF] = (uint8_t)t; }   // CLC / ADC $F0
+    w[wm++ & 0x1FFFF] = w[SR_OVL_ENTRY6_LIGHTNING_SPRITES + 3 + x];
+    k->x = (x + 4) & 0xFFFF; k->a = (k->a & 0xFF00) | w[SR_OVL_ENTRY6_LIGHTNING_SPRITES + 3 + x];
   }
   return wm;
 }
@@ -438,9 +442,9 @@ static void task835B(Cpu6* k) {
 // $7BE6 is not $1E, it + 2, $7BE5 - 2, $7BE8 + 2, and channel 0's table address ($4302) = $7BE5.
 static void task7BF2(Cpu6* k) {
   uint8_t* w = k->w;
-  if (w[0x7BE2] != 0x02) { w[0x7BE2] -= 2; w[0x7BE8] += 2; w[0x7BEB]++; return; }
-  if (w[0x7BE6] == 0x1E) return;
-  w[0x7BE6] += 2; w[0x7BE5] -= 2; w[0x7BE8] += 2;
+  if (w[SR_OVL_ENTRY6_COLDATA_HDMA] != 0x02) { w[SR_OVL_ENTRY6_COLDATA_HDMA] -= 2; w[SR_OVL_ENTRY6_COLDATA_HDMA + 6] += 2; w[SR_OVL_ENTRY6_COLDATA_HDMA + 9]++; return; }
+  if (w[SR_OVL_ENTRY6_COLDATA_HDMA + 4] == 0x1E) return;
+  w[SR_OVL_ENTRY6_COLDATA_HDMA + 4] += 2; w[SR_OVL_ENTRY6_COLDATA_HDMA + 3] -= 2; w[SR_OVL_ENTRY6_COLDATA_HDMA + 6] += 2;
   k->sp->ch[0].aAdr = 0x7BE5;                                         // 7C28 LDA #7BE5 / STA $004302
 }
 int CtEntry6PicTask(CtSeqStagePic* sp, uint8_t* w, unsigned slot, unsigned t, const CtRaceIo* io) {

@@ -11,6 +11,9 @@
 #include "seq_racepic.h"
 #include <stdio.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
+#include "battle_ram.h"
+#include "world_ram.h"
 
 static unsigned rw(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
@@ -18,7 +21,7 @@ static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
 // $7E:53BB-54B0 (8-bit A) -- the setup before the script.
 void CtEntry4PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   sp->vmain = 0x80; sp->vaddr = 0x0000;                               // 53BB / 53C0
-  w[0x0305] = 0; ww(w, 0x0303, 0x0C00);
+  w[WR_LZ_DEST_PTR + 2] = 0; ww(w, 0x0303, 0x0C00);
   CtSeqPicUnpack(w, io, 0x2D);                                        // 53CF: packet $2D -> $7E:0C00
   unsigned n = rw(w, 0x0306);
   ww(w, 0x0306, (n << 1) & 0xFFFF);                                   // 53D5 LDY $0306 / ASL / STA $0306
@@ -26,11 +29,11 @@ void CtEntry4PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   // through WMDATA from $7F:0200, the low one first. (S at its TSX: $06FF at $7E:3000, the dispatch's JSR, 350E's JSR and PHD.)
   ww(w, 0x00FE, 0x06F9);
   for (unsigned i = 0, wm = 0x10200; i < n; i++) { uint8_t b = w[(0x0C00 + i) & 0x1FFFF]; w[wm++ & 0x1FFFF] = b & 0x0F; w[wm++ & 0x1FFFF] = b >> 4; }
-  w[0x0305] = 0x7F; ww(w, 0x0303, 0x0200); w[0x00F0] = 0; w[0x00F2] = 0x19;
+  w[WR_LZ_DEST_PTR + 2] = 0x7F; ww(w, 0x0303, 0x0200); w[0x00F0] = 0; w[0x00F2] = 0x19;
   CtSeqPicDma38E7(sp, w);                                             // 53F7: the mode-7 characters, VRAM's high bytes
-  w[0x0305] = 0; w[0x00F1] = 0; w[0x00F0] = 0x60;
+  w[WR_LZ_DEST_PTR + 2] = 0; w[0x00F1] = 0; w[0x00F0] = 0x60;
   CtSeqPicCopy36AA(w, io, 0x3F, 0x0C00);                                      // 540A: $60 tile numbers -> $7E:0C00
-  w[0x0305] = 0x7F; ww(w, 0x0303, 0x0200);
+  w[WR_LZ_DEST_PTR + 2] = 0x7F; ww(w, 0x0303, 0x0200);
   CtSeqPicUnpack(w, io, 0x42);                                        // 541B: packet $42 -> $7F:0200
   sp->vaddr = 0x4000;                                                 // 541E
   for (unsigned k = 0; k < 0x60; k++)                                 // 54EA: WMDATA from $7E:0C00 picks each tile; 16 words
@@ -51,11 +54,11 @@ void CtEntry4PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   sp->vmain = 0x00;                                                   // 5451 TDC / STA $2115
   CtSeqStagePicDma(sp, w, 0x00, 0x18, 0x12200, 0x0380);               // 545D: $380 bytes of the map, VRAM's low bytes
   CtSeqStagePicDma(sp, w, 0x08, 0x18, 0x0350B, 0x3C80);               // 5473 $7E:90A7: the rest from one byte ($7E:350B)
-  w[0x0305] = 0; w[0x00F1] = 0; w[0x00F0] = 0x20;
+  w[WR_LZ_DEST_PTR + 2] = 0; w[0x00F1] = 0; w[0x00F0] = 0x20;
   CtSeqPicCopy36AA(w, io, 0x3C, 0x2200);                                      // 5488: the palettes
   w[0x00F0] = 0x40;                                                   // 548B ASL $F0
   CtSeqPicCopy36AA(w, io, 0x36, 0x2300);
-  w[0x2200] = 0; w[0x2201] = 0;                                       // 5496-549B
+  w[BR_CGRAM_LIVE] = 0; w[BR_CGRAM_LIVE + 1] = 0;                                       // 5496-549B
   CtSeqPicWrite(&sp->p, 0x2C, 0x10, 0); CtSeqPicWrite(&sp->p, 0x2D, 0x00, 0);   // 54AD STX $212C: the sprites alone
 }
 // $7E:54C1-54E9 -- after the script and the stars: mode 7, M7SEL $80, the maps' and characters' bases, CGWSEL 02.
@@ -70,7 +73,7 @@ void CtEntry4PicSetupB(CtSeqStagePic* sp) {
 static void hook5654(CtSeqStagePic* sp, const uint8_t* w) {
   static const uint8_t reg[8] = { 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x0D, 0x0E };
   static const uint8_t off[8] = { 0x14, 0x16, 0x18, 0x1A, 0x06, 0x08, 0x02, 0x04 };
-  for (int k = 0; k < 8; k++) { CtSeqPicWrite(&sp->p, reg[k], w[0x0A00 + off[k]], 0); CtSeqPicWrite(&sp->p, reg[k], w[0x0A01 + off[k]], 0); }
+  for (int k = 0; k < 8; k++) { CtSeqPicWrite(&sp->p, reg[k], w[SR_PAGE_A_REG + off[k]], 0); CtSeqPicWrite(&sp->p, reg[k], w[SR_PAGE_A_REG + 1 + off[k]], 0); }
 }
 unsigned CtEntry4PicHook(CtSeqStagePic* sp, uint8_t* w, unsigned hook) {
   if (CtSeqPicCommonHook(sp, w, hook)) return hook;

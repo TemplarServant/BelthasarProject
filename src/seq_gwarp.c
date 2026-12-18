@@ -10,6 +10,9 @@
 // infinitely fast CPU) and its writes land in the vblank.
 #include "seq_gwarp.h"
 #include "romview.h"     // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
+#include "field_ram.h"
+#include "battle_ram.h"
+#include "world_ram.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -205,8 +208,8 @@ static void setup(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp) {
   g->x = 0; dpw16(w, 0x08, 0);                                                  // DBB3 LDX #0000 / STX $08
   // FD/EAF4: the NMI and IRQ vectors at $0500 / $0504 (`JML FD/DE15`, `JML FD/DE87`)
   jsr(g, w, 0xDBBA);
-  w[0x0500] = 0x5C; w[0x0504] = 0x5C; w[0x0501] = 0x15; w[0x0502] = 0xDE; w[0x0503] = 0xFD;
-  w[0x0505] = 0x87; w[0x0506] = 0xDE; w[0x0507] = 0xFD; setA(g, 0xFD); g->x = 0xDE87;
+  w[FR_NMI_TRAMPOLINE] = 0x5C; w[FR_IRQ_TRAMPOLINE] = 0x5C; w[FR_NMI_TRAMPOLINE + 1] = 0x15; w[FR_NMI_TRAMPOLINE + 2] = 0xDE; w[FR_NMI_TRAMPOLINE + 3] = 0xFD;
+  w[FR_IRQ_TRAMPOLINE + 1] = 0x87; w[FR_IRQ_TRAMPOLINE + 2] = 0xDE; w[FR_IRQ_TRAMPOLINE_BANK] = 0xFD; setA(g, 0xFD); g->x = 0xDE87;
   rts(g);
   // FD/EB13: the PPU -- mode 7, BG1 on the main screen windowed, OBJ on the sub, colour math BG1 + sub halved
   jsr(g, w, 0xDBBD);
@@ -288,8 +291,8 @@ static void setupMap(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp) {
   setA(g, 0xF0); for (g->x = 0x200; g->x; g->x -= 4) w[0x06FD + g->x] = 0xF0;
   setA(g, 0x55); for (g->x = 0x20; g->x; g->x--) w[0x08FF + g->x] = 0x55;
   rts(g);
-  for (g->x = dp16(w, 0x08); g->x < 0x40; g->x++) { setA(g, rom8(g, 0xFDDDB5u + g->x)); w[0x0700 + g->x] = A8; }   // DBFB-DC08
-  setA(g, 0xAA); w[0x0900] = w[0x0901] = w[0x0902] = w[0x0903] = 0xAA;           // DC0A-DC15: sprites 0-15 large
+  for (g->x = dp16(w, 0x08); g->x < 0x40; g->x++) { setA(g, rom8(g, 0xFDDDB5u + g->x)); w[WR_OAM_SHADOW + g->x] = A8; }   // DBFB-DC08
+  setA(g, 0xAA); w[BR_OAM_HIGH_TABLE] = w[BR_OAM_HIGH_TABLE + 1] = w[BR_OAM_HIGH_TABLE + 2] = w[BR_OAM_HIGH_TABLE + 3] = 0xAA;           // DC0A-DC15: sprites 0-15 large
   // FD/F1C1: the map's low bytes, $7F:0000 x $4000 by DMA (VMAIN 0: the step after $2118)
   jsr(g, w, 0xDC1A);
   sp->vmain = 0x00; g->x = (uint16_t)dp16(w, 0x08); sp->vaddr = g->x;

@@ -29003,7 +29003,7 @@
       "mutations": [
         {
           "file": "src/seq_entry7pic.c",
-          "find": "w[(o + 3) & 0x1FFF] = w[0x6525];",
+          "find": "w[(o + 3) & 0x1FFF] = w[SR_OVL_TEXT_ATTR_OPERAND];",
           "replace": "w[(o + 3) & 0x1FFF] = 0x3E;",
           "why": "the credits' attr is $64CA's operand at $6525 ($3F in the ending)"
         },
@@ -29033,14 +29033,14 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "    if (w[0xA074] == 0xB0 && a >= 0x00E0) continue;",
+          "find": "    if (w[SR_OVL_LIST_A03D_CLIP_OP] == 0xB0 && a >= 0x00E0) continue;",
           "replace": "    if (a >= 0x00E0) continue;",
           "why": "$9BF9 patches $A03D's BCS out"
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "  if (!w[0x7B]) w[0x88B9] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;",
-          "replace": "  if (!w[0x7B]) w[0x88B9] = 0x09;",
+          "find": "  if (!w[0x7B]) w[SR_OVL_PLANET_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;",
+          "replace": "  if (!w[0x7B]) w[SR_OVL_PLANET_LIST] = 0x09;",
           "why": "the planet's list count by its size"
         },
         {
@@ -29084,7 +29084,7 @@
       "mutations": [
         {
           "file": "src/seq_endingpic.c",
-          "find": "      w[0x5E44] = 0xF8; w[0x5E45] = 0x5E; w[0x5E4A] = 0x30;",
+          "find": "      w[SR_OVL_TILES5E3C_CALL_OPERAND] = 0xF8; w[SR_OVL_TILES5E3C_CALL_OPERAND + 1] = 0x5E; w[SR_OVL_TILES5E3C_STEP_OPERAND] = 0x30;",
           "replace": "      /* MUT */",
           "why": "$8C14 patches $5E3C to the 8bpp converter $5EF8"
         },
@@ -29150,8 +29150,8 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "      reg(sp, 0x1B, w[0x0A00]); reg(sp, 0x1B, w[0x0A01]);",
-          "replace": "      reg(sp, 0x1B, w[0x0A00]); reg(sp, 0x1B, 0);",
+          "find": "      reg(sp, 0x1B, w[SR_PAGE_A_REG]); reg(sp, 0x1B, w[SR_PAGE_A_REG + 1]);",
+          "replace": "      reg(sp, 0x1B, w[SR_PAGE_A_REG]); reg(sp, 0x1B, 0);",
           "why": "$9E2B's M7A is page A's r0, both bytes"
         },
         {
@@ -29324,7 +29324,7 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "    unsigned wm = ((unsigned)(w[0x0305] & 1) << 16) | 0x2200;",
+          "find": "    unsigned wm = ((unsigned)(w[WR_LZ_DEST_PTR + 2] & 1) << 16) | 0x2200;",
           "replace": "    unsigned wm = 0x2200;",
           "why": "entry 10's tile picks read WMDATA in the bank the last unpack left"
         },
@@ -29388,7 +29388,7 @@
       "mutations": [
         {
           "file": "src/seq_ending.c",
-          "find": "      if ((w[0x0384] & 0x0F) == 0x0F) { wr(w, 0x0A20, 0x9315); return 0; }",
+          "find": "      if ((w[FR_SEQUENCE_ENTRY] & 0x0F) == 0x0F) { wr(w, 0x0A20, 0x9315); return 0; }",
           "replace": "      if (0) { wr(w, 0x0A20, 0x9315); return 0; }   /* MUT */",
           "why": "entry 15 leaves entry 14's path at $8CD0"
         }
@@ -29540,7 +29540,7 @@
         },
         {
           "file": "src/seq_racepic.c",
-          "find": "  if (k->w[0x510D] == 0x60) return;                                   // 510D: the overlay's own byte",
+          "find": "  if (k->w[SR_OVL_RACE_MARKER_TAIL_OP] == 0x60) return;                                   // 510D: the overlay's own byte",
           "replace": "  /* MUT */",
           "why": "the finish writes RTS at $7E:510D: the minimap markers stop"
         },
@@ -29669,7 +29669,7 @@
         },
         {
           "file": "src/seq_entry3pic.c",
-          "find": "  CtSeqPicWrite(&sp->p, 0x0E, w[0x0B02], 0); CtSeqPicWrite(&sp->p, 0x0E, w[0x0B03], 0);",
+          "find": "  CtSeqPicWrite(&sp->p, 0x0E, w[SR_PAGE_B_REG + 2], 0); CtSeqPicWrite(&sp->p, 0x0E, w[SR_PAGE_B_REG + 3], 0);",
           "replace": "  /* MUT */",
           "why": "hook $66DD writes BG1's V scroll from page B's r1"
         },
@@ -29925,7 +29925,7 @@
         },
         {
           "file": "src/seq_entry7pic.c",
-          "find": "  for (unsigned i = 0; i < 0x200; i++) w[0x2200 + i] = w[0x2000 + i];",
+          "find": "  for (unsigned i = 0; i < 0x200; i++) w[BR_CGRAM_LIVE + i] = w[BR_CGRAM_BASE + i];",
           "replace": "  /* MUT */",
           "why": "$38AF copies $7E:2000 into the CGRAM shadow"
         },
@@ -32487,8 +32487,8 @@
       "mutations": [
         {
           "file": "src/seq_entry3.c",
-          "find": "    w[0x6A5F] = 0x06; w[0x6A82] = 0x08; w[0x6AAB] = 0x08;",
-          "replace": "    w[0x6A5F] = 0x01; w[0x6A82] = 0x08; w[0x6AAB] = 0x08;   /* MUT */",
+          "find": "    w[SR_OVL_ENTRY3_FADE1_OPERAND] = 0x06; w[SR_OVL_ENTRY3_FADE2_OPERAND] = 0x08; w[SR_OVL_ENTRY3_FADE3_OPERAND] = 0x08;",
+          "replace": "    w[SR_OVL_ENTRY3_FADE1_OPERAND] = 0x01; w[SR_OVL_ENTRY3_FADE2_OPERAND] = 0x08; w[SR_OVL_ENTRY3_FADE3_OPERAND] = 0x08;   /* MUT */",
           "why": "the attract's setup patches the light chain's first `LDA #imm` ($7E:6A5F = 06): with the story's 01 the skyline's colour fade runs another way"
         }
       ],
@@ -41168,7 +41168,7 @@
       "mutations": [
         {
           "file": "src/seq_stage.c",
-          "find": "  w[0x0350] = w[0x4259];                                              // 4258 LDA #imm / STA $0350",
+          "find": "  w[0x0350] = w[SR_OVL_ABORT_CURTAIN_OPERAND];                                              // 4258 LDA #imm / STA $0350",
           "replace": "  w[0x0350] = 0x01;   /* MUT: the opening curtain */",
           "why": "the abort closes the curtain by the setup's patched operand ($7E:4259 = 02 for the race)"
         }
@@ -41209,8 +41209,8 @@
       "mutations": [
         {
           "file": "src/seq_stage.c",
-          "find": "    if (--w[0x0399]) return task;                                     // 4283 DEC $0399 / BNE -- 8-bit",
-          "replace": "    if (--w[0x0399] > 1) return task;   /* MUT */",
+          "find": "    if (--w[SR_EXIT_COUNTDOWN]) return task;                                     // 4283 DEC $0399 / BNE -- 8-bit",
+          "replace": "    if (--w[SR_EXIT_COUNTDOWN] > 1) return task;   /* MUT */",
           "why": "$4283 counts `$0399` (32) down to the END"
         }
       ],
@@ -45551,7 +45551,7 @@
         },
         {
           "file": "src/seq_stage.c",
-          "find": "                 w[0x0000]++; return 0;                               // 34F6 INC $00 / JMP $39A7: the END",
+          "find": "                 w[SR_STAGE_END]++; return 0;                               // 34F6 INC $00 / JMP $39A7: the END",
           "replace": "                 return 0;   /* MUT: no END */",
           "why": "the stage's END is $34E3's: page A stops on a jump-to-self"
         },
@@ -45569,8 +45569,8 @@
         },
         {
           "file": "src/seq_ending.c",
-          "find": "    case 0x8BAF: endingClearTasks(w); endingClearHooks(w); w[0x038C] = 0x00;            // 8BB0 / 8BB3, 8BC3 (A = $0000, TCD)",
-          "replace": "    case 0x8BAF: w[0x038C] = 0x00;   /* MUT: the reload keeps the lists */",
+          "find": "    case 0x8BAF: endingClearTasks(w); endingClearHooks(w); w[SR_HDMAEN_SHADOW] = 0x00;            // 8BB0 / 8BB3, 8BC3 (A = $0000, TCD)",
+          "replace": "    case 0x8BAF: w[SR_HDMAEN_SHADOW] = 0x00;   /* MUT: the reload keeps the lists */",
           "why": "the last screens' backdrop reload clears the task and hook lists before the script re-adds its own"
         },
         {
@@ -45587,13 +45587,13 @@
         },
         {
           "file": "src/seq_ending.c",
-          "find": "      w[0x038C] = 0x01; wr(w, 0x4A, 0xB099); wr(w, 0x48, 0xFFE0); return 0;",
+          "find": "      w[SR_HDMAEN_SHADOW] = 0x01; wr(w, 0x4A, 0xB099); wr(w, 0x48, 0xFFE0); return 0;",
           "replace": "      return 0;   /* MUT */",
           "why": "hook $8D56 points the rolling text at its start ($4A = $B099)"
         },
         {
           "file": "src/seq_entry3.c",
-          "find": "      if (w[0x0520]) return t;                                        // 6A76 LDA $0520 / BEQ / RTS",
+          "find": "      if (w[BR_OBJSLOT_REC]) return t;                                        // 6A76 LDA $0520 / BEQ / RTS",
           "replace": "      (void)0;   /* MUT */",
           "why": "the moon's second light step waits for record 0's fade (FD/E39C, task $37FA) to end before it arms the next (the first finds it ended already)"
         },
@@ -45642,14 +45642,14 @@
       "mutations": [
         {
           "file": "src/seq_entry7.c",
-          "find": "  uint8_t x = ++w[0x039B];",
-          "replace": "  uint8_t x = w[0x039B]++;   /* MUT: the RNG read before its INC */",
+          "find": "  uint8_t x = ++w[SR_OVERLAY_RNG_INDEX];",
+          "replace": "  uint8_t x = w[SR_OVERLAY_RNG_INDEX]++;   /* MUT: the RNG read before its INC */",
           "why": "$3448 increments $039B BEFORE it indexes C0/FE00: every sparkle's x, y and delay drawn one byte early"
         },
         {
           "file": "src/seq_stage.c",
-          "find": "    if (--hold == 0) w[0x0388] = 0;                                   // 09D5 STZ $0388, once it returns",
-          "replace": "    if (--hold == 0) w[0x0388] = 0; return hold + 1000;   /* MUT: the stage frozen through the post */",
+          "find": "    if (--hold == 0) w[SR_SONG_POST_BUSY] = 0;                                   // 09D5 STZ $0388, once it returns",
+          "replace": "    if (--hold == 0) w[SR_SONG_POST_BUSY] = 0; return hold + 1000;   /* MUT: the stage frozen through the post */",
           "why": "the NMIs run on over C3/09A4's JSL C7/0004 on the cartridge (song 3A: $0008 and page A's counters every frame f684-f695)"
         }
       ],
@@ -59250,8 +59250,8 @@
       "mutations": [
         {
           "file": "src/seq_stage.c",
-          "find": "    if (k == 0) r->w[0x1E02] = 0;                                    // 317E STZ $1E02, 8-bit: $1E03 keeps what it had",
-          "replace": "    if (k == 0) { r->w[0x1E02] = 0; r->w[0x1E03] = 0; }  /* MUT */",
+          "find": "    if (k == 0) r->w[BR_SOUND_CMD + 2] = 0;                                    // 317E STZ $1E02, 8-bit: $1E03 keeps what it had",
+          "replace": "    if (k == 0) { r->w[BR_SOUND_CMD + 2] = 0; r->w[BR_SOUND_CMD + 3] = 0; }  /* MUT */",
           "why": "a 16-bit clear: the reset's commands go out with 00"
         }
       ]

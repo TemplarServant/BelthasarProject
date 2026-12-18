@@ -14,6 +14,8 @@
 #include "objslot.h"
 #include <string.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
+#include "battle_ram.h"
 
 static unsigned rd(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void wr(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
@@ -70,7 +72,7 @@ static void entry6Epoch8205(uint8_t* w, const CtRaceIo* io) {
   unsigned t = f4 + 3 + (unsigned)c;                                  // 821B LDA $F4 / ADC #0003 / STA $0B38
   wr(w, 0x0B38, t); c = t > 0xFFFF;
   wr(w, 0x0015, rd(w, 0x0B02) + 4 + (unsigned)c);                     // 8223 LDA $0B02 / ADC #0004 / STA $15
-  w[0x82B0] = (w[0x0027] >= 0x80) ? 0x05 : 0x09;                      // 822D-823C (8-bit)
+  w[SR_OVL_ENTRY6_EPOCH_LIST] = (w[0x0027] >= 0x80) ? 0x05 : 0x09;                      // 822D-823C (8-bit)
   if (io && io->pic) CtSeqPicOam0D5E(w, 0x82B0);                      // 8242 LDA #82B0 / JSL C3/0D5E: the Epoch (the picture's)
 }
 
@@ -128,10 +130,10 @@ static int entry6Call(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* i
     case 0x7EE8: entry6Tasks(w, 0x7EDC, 0x0C, io); return 0;
     case 0x7ED1: entry6Tasks(w, 0x7EC7, 0x0A, io); return 0;
     case 0x82F5:                                                      // palette record 0, then one pass of the service
-      w[0x0520] = 0x40; wr(w, 0x0521, 0x2020); wr(w, 0x0523, 0x0001); wr(w, 0x0525, 0x0001); wr(w, 0x0527, 0x00FF);
+      w[BR_OBJSLOT_REC] = 0x40; wr(w, 0x0521, 0x2020); wr(w, 0x0523, 0x0001); wr(w, 0x0525, 0x0001); wr(w, 0x0527, 0x00FF);
       entry6Objslot(w, io, page); return 0;                           // 82FB-8315, 8319 JSR $37FA
     case 0x831F:                                                      // records 0 and 1, then the service
-      w[0x0520] = 0x40; w[0x052C] = 0x40; wr(w, 0x0521, 0x4080); wr(w, 0x052D, 0x3050);
+      w[BR_OBJSLOT_REC] = 0x40; w[BR_OBJSLOT_REC + 12] = 0x40; wr(w, 0x0521, 0x4080); wr(w, 0x052D, 0x3050);
       wr(w, 0x0523, 0x0008); wr(w, 0x052F, 0x0008); wr(w, 0x0525, 0x0001); wr(w, 0x0531, 0x0001);
       wr(w, 0x0527, 0xFF00); wr(w, 0x0533, 0xFF00);                   // 8325-8351
       entry6Objslot(w, io, page); return 0;                           // 8355 JSR $37FA
@@ -150,12 +152,12 @@ static unsigned entry6Hook(uint8_t* w, unsigned slot, unsigned h, const CtRaceIo
   switch (h) {
     case 0x7A35:
       wr(w, 0x35FD, 0x8042); wr(w, 0x0A00, 0x0080);                   // 7A37-7A41 (then the PPU and $36CC: the picture's)
-      w[0x038C] = 0x3F;                                               // 7A60
+      w[SR_HDMAEN_SHADOW] = 0x3F;                                               // 7A60
       return 0;                                                       // 7A65 JMP $39DE
     case 0x79F8:
       wr(w, 0x0A00, 0x00FF); wr(w, 0x0A04, 0x0000); wr(w, 0x0A08, 0x0070);   // 79FA-7A09
       wr(w, 0x3634, rd(w, 0x368D)); wr(w, 0x35FD, 0x801F);            // 7A0C-7A17
-      w[0x038C] = 0x1F;                                               // 7A2D
+      w[SR_HDMAEN_SHADOW] = 0x1F;                                               // 7A2D
       return 0;                                                       // 7A32 JMP $39DE
   }
   return h;
@@ -187,7 +189,7 @@ int CtEntry6StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   // $7E:78DD -- the setup. Its VRAM packets, the CGRAM and mode-7 tables, $7A68's and C3/09E9's buffers and the PPU are the
   // picture's; what the logic reads, in order:
   if (io && io->pic) CtEntry6PicSetupA(io->pic, w, io);               // 78DD-79A1 (around FD/FFEE: no overlap)
-  for (unsigned y = 0; y < 0x90; y += 0x0C) w[0x0520 + y] = 0;        // 7972 JSL $FD:FFEE -> FD/E275
+  for (unsigned y = 0; y < 0x90; y += 0x0C) w[BR_OBJSLOT_REC + y] = 0;        // 7972 JSL $FD:FFEE -> FD/E275
   wr(w, 0x0A20, 0x7C73);                                              // 79A3
   if (CtSeqScript(w, 0x0A00, io, entry6Call) < 0) return -1;          // 79AA JSR $3749 -- page A runs once in the setup
   wr(w, 0x0B20, 0x7CF3);                                              // 79AE

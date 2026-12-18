@@ -10,6 +10,7 @@
 #include "seq_racepic.h"
 #include <stdio.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
 
 static unsigned rw(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
@@ -47,7 +48,7 @@ static void hook66DD(CtSeqStagePic* sp, uint8_t* w) {
   sp->vaddr = 0x7000; sp->vmain = 0x80;
   CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x0043, 0x80);
   CtSeqPicWrite(&sp->p, 0x11, w[0x003D], 0); CtSeqPicWrite(&sp->p, 0x11, w[0x003E], 0);
-  CtSeqPicWrite(&sp->p, 0x0E, w[0x0B02], 0); CtSeqPicWrite(&sp->p, 0x0E, w[0x0B03], 0);
+  CtSeqPicWrite(&sp->p, 0x0E, w[SR_PAGE_B_REG + 2], 0); CtSeqPicWrite(&sp->p, 0x0E, w[SR_PAGE_B_REG + 3], 0);
 }
 unsigned CtEntry3PicHook(CtSeqStagePic* sp, uint8_t* w, unsigned hook) {
   if (CtSeqPicCommonHook(sp, w, hook)) return hook;
@@ -62,7 +63,7 @@ static unsigned mul73C6(CtSeqStagePic* sp, const uint8_t* w, unsigned v) {
   int neg = (v & 0x8000) != 0;                                        // PHP after the sine: N = its sign
   unsigned a = neg ? ((v ^ 0xFFFF) + 1) & 0xFFFF : v;
   CtSeqPicWrite(&sp->p, 0x1B, (uint8_t)a, 0); CtSeqPicWrite(&sp->p, 0x1B, (uint8_t)(a >> 8), 0);
-  uint8_t b = (uint8_t)(w[0x0A00] >> 2);
+  uint8_t b = (uint8_t)(w[SR_PAGE_A_REG] >> 2);
   CtSeqPicWrite(&sp->p, 0x1C, b, 0); CtSeqPicWrite(&sp->p, 0x1C, b, 0);
   unsigned p = ((unsigned)CtSeqPicMpy(sp) & 0xFFFF) >> 3;             // 73E9 LDA $2134 / LSR x3
   return neg ? ((p ^ 0xFFFF) + 1) & 0xFFFF : p;

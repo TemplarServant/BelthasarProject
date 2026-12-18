@@ -15,6 +15,7 @@
 #include "romview.h"
 #include <string.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
+#include "seq_ram.h"
 
 static int s_songHold;   // the song post's handshake frames left (page B's `$038A = 3A`: C3/09A4's JSL C7/0004)
 int g_ctEntry5NoRender;  // a harness's switch (ct.exe --racepiccmp): 1 = it runs the warp's passes itself, on the cartridge's
@@ -30,7 +31,7 @@ long CtEntry5StageSetupCycles(void) { return 732452L; }
 
 // $7E:3448 -- the overlay's RNG: `LDA $039B / INC A / STA $039B / TAX / LDA $C0FE00,X` (`TDC / XBA` first: B = 0).
 static uint8_t rng3448(uint8_t* w, const CtRaceIo* io) {
-  uint8_t x = ++w[0x039B];
+  uint8_t x = ++w[SR_OVERLAY_RNG_INDEX];
   return io ? CtRomByte(io->rom, io->romLen, 0xFE00 + x) : 0;
 }
 
@@ -61,7 +62,7 @@ static void entry5Flash(uint8_t* w, unsigned slot, const CtRaceIo* io) {
     if (io && io->pic) CtEntry5PicMosaic(io->pic, (uint8_t)((w[0x004C] << 4) | 0x01));   // 7386 ASL x4 / ORA #01 / STA $2106
     return;
   }
-  if (w[0x0008] & 0x03) return;                                       // 7391 LDA $08 / AND #03 / BNE -> RTS
+  if (w[SR_FRAME_COUNT] & 0x03) return;                                       // 7391 LDA $08 / AND #03 / BNE -> RTS
   uint8_t a = 0; int c = 1;                                           // (A = $08 & 3 = 0, the carry from CMP #FF)
   for (int guard = 0; guard < 256; guard++) {
     a = CtSeqRng02DD8(w, a, &c, slot);                                // 7397 JSR $3443
@@ -133,7 +134,7 @@ static void entry5Facing(uint8_t* w, const CtRaceIo* io) {
   wr(w, 0x00A9, rd(w, 0x00A9) + rd(w, 0x0B04));                       // 76A5 LDA $A9 / CLC / ADC $0B04 / STA $A9
   for (unsigned x = 0; x <= 0x2C; x += 0x16) {
     unsigned v = (rd(w, 0x00A9) + rd(w, 0x5B + x) + 0x0080) & 0xFFFF; // 76BC-76C4
-    w[0x65 + x] = (uint8_t)(w[0x771D + ((v >> 8) & 3)] & 3);          // 76C7-76D5
+    w[0x65 + x] = (uint8_t)(w[SR_OVL_ENTRY5_FACING_TABLE + ((v >> 8) & 3)] & 3);          // 76C7-76D5
     if (io && io->pic) CtEntry5PicOrbit(io->pic, w, x, io);           // 76D9-771A: `$54,X` / `$55,X`
   }
 }
@@ -231,11 +232,11 @@ int CtEntry5StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   if (CtSeqScript(w, 0x0B00, io, entry5Call) < 0) return -1;          // 70D1 JSR $3754
   wr(w, 0x3024, 0x7441);                                              // 70D4 LDA #7441 / STA $3024: the main loop's JSR
   if (io && io->pic) CtEntry5PicSetupA(io->pic, w);                   // 70DD JSR $36CC (Y = 7354: the HDMA channels)
-  w[0x038D] = 0x0F;                                                   // 70E3 LDA #0F / STA $038D
+  w[SR_INIDISP_SHADOW] = 0x0F;                                                   // 70E3 LDA #0F / STA $038D
   entry5Records(w, io);                                               // 70E8 JSR $74F5 (their logic; see entry5Records)
   if (io && io->pic) CtEntry5PicSetupB(io->pic, w);                   // 70EB-7112 the VRAM DMA, 7117-7156 the PPU
   w[0x003D] = 0x01; w[0x003F] = 0x01;                                 // 713D LDA #01 / STA $05 / STA $003D / STA $003F
-  w[0x038C] = 0x0F;                                                   // 7147 LDA #0F / STA $038C
+  w[SR_HDMAEN_SHADOW] = 0x0F;                                                   // 7147 LDA #0F / STA $038C
   // $7E:300D .. 301E: $388B, $31B0, JSL C3/08D0 (one NMI, run here), NMI on, STZ $00, STZ $0392
   s_songHold = 0;
   g_ctRaceOpenNmi = 1;
