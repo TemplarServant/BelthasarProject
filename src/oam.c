@@ -21,7 +21,7 @@
 // four pieces, the group count by sprite class (1 / 2 / 3 / 6; class 3 is 24 pieces). oam.md "C0/B309's stage 2 is a
 // copy" has the listing and the class arms.
 // Note: this function is a model for `--checkoam`, `--verifyframe` and `--sweepstage2` (only src/main.c calls it; the
-// field renderer draws through field.c's drawSprite()). Not modelled: C0/B701's refusal. The ROM emits nothing for an
+// field renderer draws the mirror move.c's CtAnimDrawPass builds, through field_sprite.c's fieldOamDraw). Not modelled: C0/B701's refusal. The ROM emits nothing for an
 // object whose arena release is refused (`JSR C0/B701 / BCC ->B30F / RTS`), while this walk emits every object in the
 // $0E00/$0E81 list, so after a refused object every later one lands at the wrong cursor. The fix is to rejoin the
 // release and the copy into one walk, as the ROM has it (oam.md); until then class 3 stays out of --sweepstage2's seeds.
