@@ -434,7 +434,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
       CtMenuConfigDefaults(s7);
       if (getenv("CT_ITEMDEMO") || g_itemDemo) {              // itemdemo's sheet seed (wounded HP) is once-only,
         s7[BR_CHAR_SHEET + 3] = 20; s7[BR_CHAR_SHEET + 4] = 0;                       //   part of the base: Crono 20/70 + Marle 25/65
-        s7[BR_CHAR_SHEET + 83] = 25; s7[BR_CHAR_SHEET + 84] = 0;                       //   (its party+items below still seed every load).
+        s7[BR_CHAR_SHEET + 0x53] = 25; s7[BR_CHAR_SHEET + 0x54] = 0;                       //   (its party+items below still seed every load).
       }
     }
     // No name or gold seed: the names ($7E:2C23, 6 bytes each) and the gold ($7E:2C53) are written by the new-game

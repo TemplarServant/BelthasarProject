@@ -103,7 +103,7 @@ void CtMenuExchWaveInit(uint8_t* m, const uint8_t* rom, long romLen) {
     for (int i = 0; i < 0x20; i++) m[y + i] = m[row + i];          // 3FF6BA-3FF6BF MVN, $20 bytes
     y += 0x20;
   }
-  for (int i = 0; i < 0x680; i++) m[MR_BG3_MAP_BUF + 384 + i] = m[MR_BG3_MAP_BUF + i];   // 3FF6CC-3FF6D5: byte by byte, over itself
+  for (int i = 0; i < 0x680; i++) m[MR_BG3_MAP_BUF + 0x180 + i] = m[MR_BG3_MAP_BUF + i];   // 3FF6CC-3FF6D5: byte by byte, over itself
   CtRomCopy(m + 0x94B0, rom, romLen, 0x3FF706, 16);                          // 3FF6D8-3FF6E1
   CtRomCopy(m + 0x9100, rom, romLen, 0x3FF6FE, 8);                           // 3FF6E4-3FF6ED
   m[MR_FORM_WAVE_PHASE] = 0; m[MR_FORM_WAVE_TICK] = 0;                                    // 2CEA8 STZ $0F10 (16-bit)

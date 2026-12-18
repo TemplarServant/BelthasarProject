@@ -3044,7 +3044,7 @@ int main(int argc, char** argv) {
                               "$1D8F=%04X $1D91=%04X $1D35=%02X $1D36=%02X\n", fm->frameNo,
                       cs[FR_CAM_LEFT] | (cs[FR_CAM_LEFT + 1] << 8), cs[FR_CAM_TOP] | (cs[FR_CAM_TOP + 1] << 8), cs[FR_CAM_PHASE_X], cs[FR_CAM_PHASE_Y],
                       cs[BR_FIELD_SCROLL_COUNTERS] | (cs[BR_FIELD_SCROLL_COUNTERS + 1] << 8), cs[BR_FIELD_SCROLL_COUNTERS + 2] | (cs[BR_FIELD_SCROLL_COUNTERS + 3] << 8), cs[BR_FIELD_SCROLL_COUNTERS + 4] | (cs[BR_FIELD_SCROLL_COUNTERS + 5] << 8),
-                      cs[BR_FIELD_SCROLL_COUNTERS + 6] | (cs[BR_FIELD_SCROLL_COUNTERS + 7] << 8), cs[BR_FIELD_SCROLL_COUNTERS + 8] | (cs[BR_FIELD_SCROLL_COUNTERS + 9] << 8), cs[BR_FIELD_SCROLL_COUNTERS + 10] | (cs[BR_FIELD_SCROLL_COUNTERS + 11] << 8),
+                      cs[BR_FIELD_SCROLL_COUNTERS + 6] | (cs[BR_FIELD_SCROLL_COUNTERS + 7] << 8), cs[BR_FIELD_SCROLL_COUNTERS + 8] | (cs[BR_FIELD_SCROLL_COUNTERS + 9] << 8), cs[BR_FIELD_SCROLL_COUNTERS + 0xA] | (cs[BR_FIELD_SCROLL_COUNTERS + 0xB] << 8),
                       cs[FR_LAYER_MAP_BUILT], cs[FR_LAYER_DETACHED]);
     }
     // The widescreen field (settings.h widescreen; g_fw): the same passes draw a wider picture with the camera wideX

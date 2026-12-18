@@ -467,7 +467,7 @@ int CtRaceStageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   if (io && io->pic) CtRacePicSetupA(io->pic, w, io);                 // 3B5D-3C4E: the picture's loads
   // $7E:45D6 (JSR at 3C51): the start values
   if (w[0x44]) {                                                      // the story's call: six bytes of the overlay's own code
-    w[SR_OVL_RACE_PANEL_LIST + 11] = 0xD8; w[0x4F74] = 0xD8; w[0x50DA] = 0xD8; w[SR_OVL_RACE_PANEL_LIST + 15] = 0xE8; w[SR_OVL_RACE_PANEL_LIST] = 0x06; w[SR_OVL_RACE_LABEL_LIST] = 0x01;
+    w[SR_OVL_RACE_PANEL_LIST + 0xB] = 0xD8; w[0x4F74] = 0xD8; w[0x50DA] = 0xD8; w[SR_OVL_RACE_PANEL_LIST + 0xF] = 0xE8; w[SR_OVL_RACE_PANEL_LIST] = 0x06; w[SR_OVL_RACE_LABEL_LIST] = 0x01;
   } else { w[0xBA] = 0x80; w[0x9A] = 0x03; }
   wr(r, 0x55, 0x4000); wr(r, 0x59, 0x4000); wr(r, 0x7A, 0x3000); wr(r, 0x7E, 0x5000);
   wr(r, 0xAE, 0); wr(r, 0x4E, 0x6000); wr(r, 0x73, 0x2000); wr(r, 0xA8, 0x0020);

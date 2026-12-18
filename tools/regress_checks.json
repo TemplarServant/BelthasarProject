@@ -40868,7 +40868,7 @@
         },
         {
           "file": "src/battle_ai.c",
-          "find": "  if ((s[BR_COMBATANT_BLOCK + 33 + x] | s[BR_COMBATANT_BLOCK + 38 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD",
+          "find": "  if ((s[BR_COMBATANT_BLOCK + 0x21 + x] | s[BR_COMBATANT_BLOCK + 0x26 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD",
           "replace": "  if (0) aiWs(s, 0xB1D2, 0x8D08);  /* MUT */",
           "why": "C1/B4AA swaps the script for CC/8D08 when the enemy's block +$21|+$26 has bit 7"
         },
@@ -50827,7 +50827,7 @@
       "mutations": [
         {
           "file": "src/battle_command.c",
-          "find": "        if (!(s[BR_COMBO_LEARNED_BITS + 15 + (id - 0x66)] & 0x80)) continue;\n",
+          "find": "        if (!(s[BR_COMBO_LEARNED_BITS + 0xF + (id - 0x66)] & 0x80)) continue;\n",
           "replace": "        continue;   /* MUT: no triple is ever learned */\n",
           "why": "C1/CCCB builds the triple's record from its learned bit: without it the list has no triple and the drive takes no action"
         },

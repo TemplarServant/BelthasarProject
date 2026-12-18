@@ -122,9 +122,9 @@ static void techF39A(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
   int b = tpW(s, 0x00);
   int sum = tpW(s, 0xB2DB) + tpW(s, 0x5E43 + b);                  // F421-F42A
   tpWs(s, 0x5E43 + b, sum & 0xFFFF);
-  if (sum > 0xFFFF) s[BR_COMBATANT_BLOCK + 24 + b]++;                              // F42D-F431
-  if (tpW(s, 0x5E43 + b) >= 0x967F && s[BR_COMBATANT_BLOCK + 24 + b] >= 0x98) {   // F43B-F44A
-    s[BR_COMBATANT_BLOCK + 22 + b] = 0x7F; s[BR_COMBATANT_BLOCK + 23 + b] = 0x96; s[BR_COMBATANT_BLOCK + 24 + b] = 0x98;
+  if (sum > 0xFFFF) s[BR_COMBATANT_BLOCK + 0x18 + b]++;                              // F42D-F431
+  if (tpW(s, 0x5E43 + b) >= 0x967F && s[BR_COMBATANT_BLOCK + 0x18 + b] >= 0x98) {   // F43B-F44A
+    s[BR_COMBATANT_BLOCK + 0x16 + b] = 0x7F; s[BR_COMBATANT_BLOCK + 0x17 + b] = 0x96; s[BR_COMBATANT_BLOCK + 0x18 + b] = 0x98;
   }
 }
 // C1/F2DB

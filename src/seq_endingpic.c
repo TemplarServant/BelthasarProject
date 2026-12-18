@@ -213,7 +213,7 @@ int CtEndingPicCall(CtSeqStagePic* sp, uint8_t* w, unsigned page, unsigned tgt, 
       ww(w, 0x3024, 0x8930);
       sp->hdmaen = dl;
       memmove(w + 0x2200, w + 0x2000, 0x200);                         // 87A1 $38AF
-      w[SR_OVL_RACE_COLOUR_HDMA + 55] = 0x05;                                               // 87A4 LDA #05 / STA $7E4562
+      w[SR_OVL_RACE_COLOUR_HDMA + 0x37] = 0x05;                                               // 87A4 LDA #05 / STA $7E4562
       ww(w, 0x0304, 0x7F00); ww(w, 0x0303, 0x0200);                   // 87AA $89ED
       CtSeqPicUnpack(w, io, 0x84); CtSeqPicRows37A6(w);               // 87AD packet $84, $37A6
       sp->vmain = dl; sp->vaddr = (uint16_t)(dl | (dl << 8)); reg(sp, 0x1A, dl);   // 87B7 TDC / $2115 / $2116 / $2117 / $211A
@@ -331,7 +331,7 @@ static void hook9DBC(CtSeqStagePic* sp, uint8_t* w, unsigned slot) {
 // $7E:9080 -- the HDMA tables' line counts from page A's r6 / 2: $902F / $904D / $9043 / $452B, and + the LSR's carry $9050 /
 // $9032 / $9046 / $452E.
 static void hook9080(uint8_t* w) {
-  uint8_t a = w[SR_PAGE_A_REG + 12]; int c = a & 1; a >>= 1;
+  uint8_t a = w[SR_PAGE_A_REG + 0xC]; int c = a & 1; a >>= 1;
   w[SR_OVL_ENDING_BGMODE_HDMA] = w[SR_OVL_ENDING_LAYERS_HDMA] = w[SR_OVL_ENDING_BG1_SCROLL_HDMA] = w[SR_OVL_RACE_COLOUR_HDMA] = a;
   a = (uint8_t)(a + c);                                               // 9094 ADC #00
   w[SR_OVL_ENDING_LAYERS_HDMA + 3] = w[SR_OVL_ENDING_BGMODE_HDMA + 3] = w[SR_OVL_ENDING_BG1_SCROLL_HDMA + 3] = w[SR_OVL_RACE_COLOUR_HDMA + 3] = a;
@@ -364,9 +364,9 @@ static void draw8850(uint8_t* w) {
   uint8_t a = (uint8_t)(w[SR_PAGE_B_REG + 4] - w[0xF4]); w[0x17] = a;            // 8857 SEC / SBC $F4
   int c = a & 1; a >>= 1; w[SR_OVL_ENDING_WINDOW_HDMA] = a;                              // 885F LSR A
   w[SR_OVL_ENDING_WINDOW_HDMA + 3] = (uint8_t)(a + c);                                       // 8864 ADC #00
-  a = (uint8_t)(w[SR_PAGE_B_REG + 2] - w[0x4C]); w[0x15] = a; w[SR_OVL_ENDING_WINDOW_HDMA + 7] = w[SR_OVL_ENDING_WINDOW_HDMA + 10] = a;   // 886A SEC / SBC $4C
+  a = (uint8_t)(w[SR_PAGE_B_REG + 2] - w[0x4C]); w[0x15] = a; w[SR_OVL_ENDING_WINDOW_HDMA + 7] = w[SR_OVL_ENDING_WINDOW_HDMA + 0xA] = a;   // 886A SEC / SBC $4C
   unsigned t = (unsigned)a + 0x40; a = t > 0xFF ? 0xFF : (uint8_t)t;  // 887A CLC / ADC #40 / BCC; LDA #FF
-  w[SR_OVL_ENDING_WINDOW_HDMA + 8] = w[SR_OVL_ENDING_WINDOW_HDMA + 11] = a;
+  w[SR_OVL_ENDING_WINDOW_HDMA + 8] = w[SR_OVL_ENDING_WINDOW_HDMA + 0xB] = a;
   w[0x16] = 0; w[0x18] = 0;
   if (!w[0x7B]) { w[SR_OVL_ENDING_WINDOW_HDMA + 6] = w[SR_OVL_ENDING_WINDOW_HDMA + 9] = 0x10; CtSeqPicOam0D5E(w, 0x88B9); }
   else { w[SR_OVL_ENDING_WINDOW_HDMA + 6] = w[SR_OVL_ENDING_WINDOW_HDMA + 9] = 0x20; CtSeqPicOam0D5E(w, 0x88DA); }
@@ -431,7 +431,7 @@ unsigned CtEndingPicHook(CtSeqStagePic* sp, uint8_t* w, unsigned slot, unsigned 
       return hook;
     }
     case 0x9E19:                                                      // BG4's scroll = page A's r7, `$1404` = r1, then $9E2B
-      reg(sp, 0x0F, w[SR_PAGE_A_REG + 14]); reg(sp, 0x0F, w[SR_PAGE_A_REG + 15]); ww(w, 0x1404, rw(w, 0x0A02));
+      reg(sp, 0x0F, w[SR_PAGE_A_REG + 0xE]); reg(sp, 0x0F, w[SR_PAGE_A_REG + 0xF]); ww(w, 0x1404, rw(w, 0x0A02));
       return CtEndingPicHook(sp, w, slot, 0x9E2B, io) == 0x9E2B ? hook : 0;
     default: {
       static unsigned said = 0;

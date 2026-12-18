@@ -408,7 +408,7 @@ void fieldBattleDriftFrame(FieldMain* fm) {
     }
     if (wave) {
       // (the counters' offsets as the page has them: a fight's fill-word step, g_bDriftAdj, is not the camera's)
-      int cxp = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + 8] | (pg[BR_FIELD_SCROLL_COUNTERS + 9] << 8)) - (o3x - g_bDriftAdj[2]), cyp = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + 10] | (pg[BR_FIELD_SCROLL_COUNTERS + 11] << 8)) - (o3y - g_bDriftAdj[3]);
+      int cxp = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + 8] | (pg[BR_FIELD_SCROLL_COUNTERS + 9] << 8)) - (o3x - g_bDriftAdj[2]), cyp = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + 0xA] | (pg[BR_FIELD_SCROLL_COUNTERS + 0xB] << 8)) - (o3y - g_bDriftAdj[3]);
       // ...that camera as the picture shows it: BG1's word in the set on screen ($7F:1508 / 150A, set B +4), as the
       // crop below takes it -- a main loop parked before C0/00C7 keeps the last set while the live camera stepped.
       // MEASURED on the rule's cartridge, playthrough leg 122 (f69967-f69986, `$0153` held 00): `$1D89` = 0011
