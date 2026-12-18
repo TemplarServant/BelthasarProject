@@ -11,6 +11,7 @@
 #include "seq_xlat.h"      // CtXlatWipeCall: the window wipe C3/01E4 translated
 #include "ct_vm.h"
 #include "field_vm.h"
+#include "menu_ram.h"
 #include "ct_vm_window.h"
 #include "ct_vm_priv.h"   // Mem, its accessors, struct CtScene: shared by the ct_vm*.c files
 #include "hdma_table.h"     // FD/C2C1, the field's HDMA table builder (CtHdmaTableBuild)
@@ -53,7 +54,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
 
   // ---- C0/9E3F, the push. $1D32/$1D33 are the lead's post-collision velocity, published by field.c from
   // CtPlayerControl (the C0/881E port).
-  int leadMoving = (w[0x1D32] | w[0x1D33]) != 0;        // A275 LDA $1D32 / ORA $1D33 / BEQ: the threshold's
+  int leadMoving = (w[FV_LEAD_VEL_X] | w[FV_LEAD_VEL_X + 1]) != 0;        // A275 LDA $1D32 / ORA $1D33 / BEQ: the threshold's
                                                         // test only
   // The push's gate: C0/3040 (the lead's op B0) -> C0/9E29, which pushes when $1D32 or $1D33 is nonzero (9E2C /
   // 9E31), i.e. on the velocity at the lead's B0 visit, not on whether he moved this frame. The lead's B0 this pass =
@@ -61,17 +62,17 @@ void CtSceneUpdateFollowers(CtScene* sc) {
   int lp0 = (int)(sc->fx[lead] * 16.0), lp1 = (int)(sc->fy[lead] * 16.0);
   sc->folLeadP[0] = lp0; sc->folLeadP[1] = lp1; sc->folLeadSeen = 1;
   if (leadMoving && g_leadTk != -1 && !g_folPushed) {   // (not already made at the end of his visit: ctFolInline)
-    int h = (w[0x01AB] + 1) & 0x7F;                     // 9E42 INC A / AND #7F
-    w[0x01AB] = (uint8_t)h;
-    w8(sc->mem, 0x7F0C00 + h, w[0x1D32]);  w8(sc->mem, 0x7F0C80 + h, w[0x1D33]);
-    w8(sc->mem, 0x7F0D00 + h, w[0x1D2C]);  w8(sc->mem, 0x7F0D80 + h, w[0x1D2D]);
-    w8(sc->mem, 0x7F0E00 + h, w[0x0C00 + lead * 2]);
-    w8(sc->mem, 0x7F0E80 + h, w[0x0C01 + lead * 2]);
-    w8(sc->mem, 0x7F0F00 + h, w[0x1D34]);
-    w[0x1900 + lead * 2] = w[0x1D32]; w[0x1980 + lead * 2] = w[0x1D33];   // 9E53/9E5D: the lead too
+    int h = (w[FV_RING_HEAD] + 1) & 0x7F;                     // 9E42 INC A / AND #7F
+    w[FV_RING_HEAD] = (uint8_t)h;
+    w8(sc->mem, 0x7F0C00 + h, w[FV_LEAD_VEL_X]);  w8(sc->mem, 0x7F0C80 + h, w[FV_LEAD_VEL_X + 1]);
+    w8(sc->mem, 0x7F0D00 + h, w[FV_LEAD_PREADJ_X]);  w8(sc->mem, 0x7F0D80 + h, w[FV_LEAD_PREADJ_X + 1]);
+    w8(sc->mem, 0x7F0E00 + h, w[FV_OBJ_PRIO + lead * 2]);
+    w8(sc->mem, 0x7F0E80 + h, w[FV_OBJ_PRIO + 1 + lead * 2]);
+    w8(sc->mem, 0x7F0F00 + h, w[FV_LEAD_SHAPE]);
+    w[FV_OBJ_VEL_X + lead * 2] = w[FV_LEAD_VEL_X]; w[FV_OBJ_VEL_Y + lead * 2] = w[FV_LEAD_VEL_X + 1];   // 9E53/9E5D: the lead too
   }
   if (g_daRingPend) {                                   // an op 0xDA reset this pass, after the lead's visit (g_daRingPend)
-    unsigned hd = w[0x01AB] & 0x7F;                     // 347D LDA $AB / STA $AC / STA $AD, on the head the push left
+    unsigned hd = w[FV_RING_HEAD] & 0x7F;                     // 347D LDA $AB / STA $AC / STA $AD, on the head the push left
     if (g_daObj >= 0) {                                 // the entry this reset zeroes, as the push left it (g_daObj)
       if (g_daSaveIdx >= 0 && g_daSaveIdx != (int)hd) {  // the runner's reset zeroed another entry: put it back first
         w8(sc->mem, 0x7F0C00 + g_daSaveIdx, g_daSave[0]); w8(sc->mem, 0x7F0D00 + g_daSaveIdx, g_daSave[1]);
@@ -80,7 +81,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
       g_daSaveIdx = (int)hd;
       g_daSave[0] = r8(sc->mem, 0x7F0C00 + hd); g_daSave[1] = r8(sc->mem, 0x7F0D00 + hd); g_daSave[2] = r8(sc->mem, 0x7F0F00 + hd);
     }
-    w[0x01AC] = (uint8_t)hd; w[0x01AD] = (uint8_t)hd;
+    w[MR_FIELD_FOLLOW_RING_CURSOR] = (uint8_t)hd; w[MR_FIELD_FOLLOW_RING_CURSOR + 1] = (uint8_t)hd;
     w8(sc->mem, 0x7F0C00 + hd, 0); w8(sc->mem, 0x7F0D00 + hd, 0); w8(sc->mem, 0x7F0F00 + hd, 0);   // 3486-3496
     g_daRingPend = 0;
   }
@@ -96,11 +97,11 @@ void CtSceneUpdateFollowers(CtScene* sc) {
   if (folObj[1] >= 0 && folObj[2] >= 0 && folObj[2] < folObj[1]) { folOrder[0] = 2; folOrder[1] = 1; }
   // An op 0xDA in this pass (g_daObj): its reset as it stands now (the cursors, the zeroed entry), to undo for a follower
   // the runner visits before the DA's object and to re-apply behind it.
-  int daHd = (g_daObj >= 0) ? w[0x01AC] : -1, daOn = (g_daObj >= 0);
-  #define CT_DA_UNDO() do { w[0x01AC] = g_daPreAC; w[0x01AD] = g_daPreAD; if (g_daSaveIdx >= 0) { \
+  int daHd = (g_daObj >= 0) ? w[MR_FIELD_FOLLOW_RING_CURSOR] : -1, daOn = (g_daObj >= 0);
+  #define CT_DA_UNDO() do { w[MR_FIELD_FOLLOW_RING_CURSOR] = g_daPreAC; w[MR_FIELD_FOLLOW_RING_CURSOR + 1] = g_daPreAD; if (g_daSaveIdx >= 0) { \
       w8(sc->mem, 0x7F0C00 + g_daSaveIdx, g_daSave[0]); w8(sc->mem, 0x7F0D00 + g_daSaveIdx, g_daSave[1]); \
       w8(sc->mem, 0x7F0F00 + g_daSaveIdx, g_daSave[2]); } daOn = 0; } while (0)
-  #define CT_DA_REDO() do { w[0x01AC] = (uint8_t)daHd; w[0x01AD] = (uint8_t)daHd; if (g_daSaveIdx >= 0) { \
+  #define CT_DA_REDO() do { w[MR_FIELD_FOLLOW_RING_CURSOR] = (uint8_t)daHd; w[MR_FIELD_FOLLOW_RING_CURSOR + 1] = (uint8_t)daHd; if (g_daSaveIdx >= 0) { \
       w8(sc->mem, 0x7F0C00 + g_daSaveIdx, 0); w8(sc->mem, 0x7F0D00 + g_daSaveIdx, 0); \
       w8(sc->mem, 0x7F0F00 + g_daSaveIdx, 0); } daOn = 1; } while (0)
   for (int oi = 0; oi < 2; oi++) {
@@ -124,7 +125,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     // conga that frame (landedB0); one that ran it keeps the conga even if called off later in the pass, only the
     // step is gone (C0/6031-6034). field_touch_preempt.md.
     int ranThenCalled = g_ranB0[o] && !CT_FOL_ON_B0(o);
-    int roaming = ((CT_FOL_ON_B0(o) && !g_landedB0[o]) || ranThenCalled) && w[0x0138] == 0;   // C0/3002 ran, $0138 let it through
+    int roaming = ((CT_FOL_ON_B0(o) && !g_landedB0[o]) || ranThenCalled) && w[FV_CAMERA_ALIGN_BUSY] == 0;   // C0/3002 ran, $0138 let it through
     // ...but not a ticket the new function has already issued (the preempt arm C0/6031+6034 cleared $1A80/$1A01
     // before its visit): a live `cycles` here is the new function's. field_touch_preempt.md.
     if (sc->folRoamPrev[o] && !roaming && sc->cycles[o] == 0) {   // script/cutscene takes over: release the walk cycle
@@ -142,9 +143,9 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     int c = CtVmFollowerStep(w, gRomImg, (int)gRomImgLen, member, o * 2, &adv, &gap);
     int advanced = adv;
     int fslot = w[member == 1 ? 0x0199 : 0x019B];
-    int vx = (int8_t)w[0x1900 + fslot], vy = (int8_t)w[0x1980 + fslot];
+    int vx = (int8_t)w[FV_OBJ_VEL_X + fslot], vy = (int8_t)w[FV_OBJ_VEL_Y + fslot];
     ctAnimSyncActor(&sc->actors[o], w, o * 2);          // the C mirrors follow the bytes the arm wrote
-    sc->actors[o].facing = w[0x1600 + o * 2] & 3;
+    sc->actors[o].facing = w[FV_OBJ_FACING + o * 2] & 3;
     // C0/AAFD, the ordinary mover integrate: `$1800,X += sign-extend($1900,X)` in 12.4; adding sixteenths to the
     // double keeps the subpixel fraction.
     if (ranThenCalled) { sc->folMoving[o] = 0; continue; }   // the call's STZ $1A01: nothing for A810 (above)
@@ -154,16 +155,16 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     sc->hasTask[o] = sc->folMoving[o];                  // drive the walk cycle
     if (getenv("CT_FOLDBG"))
       fprintf(stderr, "[fol] f%d obj%d m%d cur=%02X head=%02X gap=%02X adv=%d v=(%02X,%02X) pre=(%02X,%02X) shape=%02X 1600=%02X 1680=%02X 1681=%02X 1601=%02X 0138=%02X\n",
-              gVmTick, o, member, c, w[0x01AB], gap, advanced, vx & 0xFF, vy & 0xFF,
+              gVmTick, o, member, c, w[FV_RING_HEAD], gap, advanced, vx & 0xFF, vy & 0xFF,
               r8(sc->mem, 0x7F0D00 + c), r8(sc->mem, 0x7F0D80 + c), r8(sc->mem, 0x7F0F00 + c),
-              w[0x1600 + o * 2], w[0x1680 + o * 2], w[0x1681 + o * 2], w[0x1601 + o * 2], w[0x0138]);
+              w[FV_OBJ_FACING + o * 2], w[FV_OBJ_ANIM_MODE + o * 2], w[FV_OBJ_ANIM_PHASE + o * 2], w[FV_OBJ_ANIM_TIMER + o * 2], w[FV_CAMERA_ALIGN_BUSY]);
   }
   if (daHd >= 0 && !daOn) CT_DA_REDO();                 // the DA's visit came after every follower's: its reset stands
   #undef CT_DA_UNDO
   #undef CT_DA_REDO
   if (getenv("CT_RINGDBG")) fprintf(stderr, "[ring] f%d lead=(%.4f,%.4f) 1D32=%02X%02X head=%02X cur=%02X/%02X f1=(%.4f,%.4f) fac=%02X,%02X\n",
-      gVmTick, sc->fx[lead], sc->fy[lead], w[0x1D32], w[0x1D33], w[0x01AB], w[0x01AC], w[0x01AD],
-      sc->nobj>3?sc->fx[3]:0.0, sc->nobj>3?sc->fy[3]:0.0, w[0x1606], w[0x1608]);
+      gVmTick, sc->fx[lead], sc->fy[lead], w[FV_LEAD_VEL_X], w[FV_LEAD_VEL_X + 1], w[FV_RING_HEAD], w[MR_FIELD_FOLLOW_RING_CURSOR], w[MR_FIELD_FOLLOW_RING_CURSOR + 1],
+      sc->nobj>3?sc->fx[3]:0.0, sc->nobj>3?sc->fy[3]:0.0, w[FV_OBJ_FACING + 6], w[FV_OBJ_FACING + 8]);
 }
 // The party trail in the runner's order (C0/3002, op B0): the push at the end of the lead's visit, a follower's
 // conga (A26B / A2CE and its arm C0/9ED1 / 9F20 / 9F6F, whose idle chain rolls $01F8 at A231) at the end of its own;
@@ -172,7 +173,7 @@ void ctFolInline(CtScene* sc, int n) {
   int lead = sc->playerObj;
   if (lead < 0 || lead >= sc->nobj || !sc->actors[lead].hasPos || n < 0 || n >= 64) return;
   uint8_t* w = sc->mem->s;
-  int leadMoving = (w[0x1D32] | w[0x1D33]) != 0;
+  int leadMoving = (w[FV_LEAD_VEL_X] | w[FV_LEAD_VEL_X + 1]) != 0;
   if (n == lead) {
     if (g_folPushed || g_leadTk == -1) return;
     int any = 0;
@@ -180,14 +181,14 @@ void ctFolInline(CtScene* sc, int n) {
       if ((sc->mode[o] == 1 || sc->mode[o] == 2) && o != lead && sc->actors[o].hasPos && !sc->actors[o].dead) { any = 1; break; }
     if (!any) return;                                   // solo party: the trail's pass decides (it pushes nothing)
     if (leadMoving) {
-      int h = (w[0x01AB] + 1) & 0x7F;                   // 9E42 INC A / AND #7F
-      w[0x01AB] = (uint8_t)h;
-      w8(sc->mem, 0x7F0C00 + h, w[0x1D32]);  w8(sc->mem, 0x7F0C80 + h, w[0x1D33]);
-      w8(sc->mem, 0x7F0D00 + h, w[0x1D2C]);  w8(sc->mem, 0x7F0D80 + h, w[0x1D2D]);
-      w8(sc->mem, 0x7F0E00 + h, w[0x0C00 + lead * 2]);
-      w8(sc->mem, 0x7F0E80 + h, w[0x0C01 + lead * 2]);
-      w8(sc->mem, 0x7F0F00 + h, w[0x1D34]);
-      w[0x1900 + lead * 2] = w[0x1D32]; w[0x1980 + lead * 2] = w[0x1D33];   // 9E53/9E5D: the lead too
+      int h = (w[FV_RING_HEAD] + 1) & 0x7F;                   // 9E42 INC A / AND #7F
+      w[FV_RING_HEAD] = (uint8_t)h;
+      w8(sc->mem, 0x7F0C00 + h, w[FV_LEAD_VEL_X]);  w8(sc->mem, 0x7F0C80 + h, w[FV_LEAD_VEL_X + 1]);
+      w8(sc->mem, 0x7F0D00 + h, w[FV_LEAD_PREADJ_X]);  w8(sc->mem, 0x7F0D80 + h, w[FV_LEAD_PREADJ_X + 1]);
+      w8(sc->mem, 0x7F0E00 + h, w[FV_OBJ_PRIO + lead * 2]);
+      w8(sc->mem, 0x7F0E80 + h, w[FV_OBJ_PRIO + 1 + lead * 2]);
+      w8(sc->mem, 0x7F0F00 + h, w[FV_LEAD_SHAPE]);
+      w[FV_OBJ_VEL_X + lead * 2] = w[FV_LEAD_VEL_X]; w[FV_OBJ_VEL_Y + lead * 2] = w[FV_LEAD_VEL_X + 1];   // 9E53/9E5D: the lead too
     }
     g_folPushed = 1;
     return;

@@ -295,7 +295,7 @@ uint8_t g_wipeNext[0x20000];
 // The wipe's window on each row (in the view's columns, before the clip) and its colour: the widescreen draws it across the
 // whole width (fieldWideAssemble).
 void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram) {
-  memset(g_wipeOn, 0, sizeof g_wipeOn);
+  memset(g_frameWin.wipeOn, 0, sizeof g_frameWin.wipeOn);
   int l, r;
   const uint8_t* tab = wram;
   if (wram && wram[FR_WINDOW_FX_STATE] == 3 && wram[0x0350]) {             // the next C0/22D8 steps C3/01E4 (22D8's first arm)
@@ -319,7 +319,7 @@ void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram) {
   uint8_t bd[3] = { (uint8_t)((cr << 3) | (cr >> 2)), (uint8_t)((cg << 3) | (cg >> 2)), (uint8_t)((cb << 3) | (cb >> 2)) };
   for (int y = 0; y < h; y++) {
     if (!fieldWipeWindow(wram, tab, setA, y + 1, &l, &r) || l > r) continue;
-    if (y < CAMH) { g_wipeOn[y] = 1; g_wipeL[y] = (int16_t)l; g_wipeR[y] = (int16_t)r; memcpy(g_wipeBd, bd, 3); }
+    if (y < CAMH) { g_frameWin.wipeOn[y] = 1; g_frameWin.wipeL[y] = (int16_t)l; g_frameWin.wipeR[y] = (int16_t)r; memcpy(g_frameWin.wipeBd, bd, 3); }
     if (r >= w) r = w - 1;
     { CtMotFrame* m = &g_motBuf[g_motIdx];           // (the curtain is screen-fixed; a wide record is the assembly's)
       if (m->w == w) for (int x = l < 0 ? 0 : l; x <= r; x++) m->own[y * w + x] = CT_MOT_FIXED; }
@@ -342,9 +342,9 @@ void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, i
     if (bright <= 0 || (blank && y >= 211)) memset(o, 0, (size_t)w * 3);
     else if (bright >= 15) memcpy(o, s, (size_t)w * 3);
     else for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(s[i] * bright / 15);
-    if (g_wipeOn[y] && !(blank && y >= 211) && bright > 0) {
-      int l = g_wipeL[y], r = g_wipeR[y], L = wideWipeEdge(l, w), R = wideWipeEdge(r, w);
-      uint8_t bdd[3]; for (int c = 0; c < 3; c++) bdd[c] = (uint8_t)(bright >= 15 ? g_wipeBd[c] : g_wipeBd[c] * bright / 15);
+    if (g_frameWin.wipeOn[y] && !(blank && y >= 211) && bright > 0) {
+      int l = g_frameWin.wipeL[y], r = g_frameWin.wipeR[y], L = wideWipeEdge(l, w), R = wideWipeEdge(r, w);
+      uint8_t bdd[3]; for (int c = 0; c < 3; c++) bdd[c] = (uint8_t)(bright >= 15 ? g_frameWin.wipeBd[c] : g_frameWin.wipeBd[c] * bright / 15);
       for (int x = 0; x < w; x++) {
         int masked = x >= L && x <= R, vx = x - x0;
         if (masked) { memcpy(o + x * 3, bdd, 3); if (m && m->w == w) m->own[y * w + x] = CT_MOT_FIXED; }

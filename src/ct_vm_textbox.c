@@ -11,6 +11,8 @@
 #include "seq_xlat.h"      // CtXlatWipeCall: the window wipe C3/01E4 translated
 #include "ct_vm.h"
 #include "field_vm.h"
+#include "battle_ram.h"
+#include "field_ram.h"
 #include "ct_vm_bridge.h"
 #include "ct_vm_camera.h"
 #include "ct_vm_follow.h"
@@ -110,13 +112,13 @@ int CtSceneTextboxObj(const CtScene* sc) { return sc->textbox ? sc->tbObj : -1; 
 // screen; $80-$BF = 2, the shop); odd -> mode 0 (0D00, the load / new-game shell, screen $0E); even -> mode 6 (0CFC, the
 // save point's save, screen $0B). The host reads the request here and answers it with the menu's return (see
 // c8Return). menu2_form_screen.md, shop_screen.md.
-static int c8Arg(const CtScene* sc) { const uint8_t* s = sc->mem->s; return (s[0x0117] & 0x40) ? s[0x0125] : -1; }
+static int c8Arg(const CtScene* sc) { const uint8_t* s = sc->mem->s; return (s[FR_TRANSFER_REQ] & 0x40) ? s[FV_MENU_OP_OPERAND] : -1; }
 // C0/0D33-0D39 (the menu's return) and C0/19EB-19F7 (the exchange's, gated on the bit): `LDA #40 / TRB $17 / TSB $18`,
 // so the op's next visit takes the ack (3774) and steps over itself.
 static void c8Return(CtScene* sc) {
   uint8_t* s = sc->mem->s;
-  if (!(s[0x0117] & 0x40)) return;                                   // 19ED BIT #40 / BEQ
-  s[0x0117] = (uint8_t)(s[0x0117] & ~0x40); s[0x0118] = (uint8_t)(s[0x0118] | 0x40);
+  if (!(s[FR_TRANSFER_REQ] & 0x40)) return;                                   // 19ED BIT #40 / BEQ
+  s[FR_TRANSFER_REQ] = (uint8_t)(s[FR_TRANSFER_REQ] & ~0x40); s[FR_ACK_FADE_FLAGS] = (uint8_t)(s[FR_ACK_FADE_FLAGS] | 0x40);
 }
 // Name-entry screen (mode 3, operand >= $C0): the char id being named (X = operand & $3F), or -1 if no screen is up.
 int CtSceneNaming(const CtScene* sc) { int a = c8Arg(sc); return (a >= 0xC0) ? (a & 0x3F) : -1; }
@@ -164,7 +166,7 @@ void CtSceneNameDone(CtScene* sc) { c8Return(sc); }
 int CtSceneParty(const CtScene* sc, int slot) {
   if (slot < 0 || slot > 2) return 0x80;                   // out of range = empty
   if (!sc) return slot == 0 ? 0x00 : 0x80;                 // new-game default (Crono only)
-  return sc->mem->s[0x2980 + slot];
+  return sc->mem->s[BR_PARTY_CHAR_ID + slot];
 }
 
 // The character names: the field's copy of the RAM buffers at $7E:2C23 (6-byte records by char-id, 7 = Epoch at

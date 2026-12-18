@@ -11,6 +11,7 @@
 #include "seq_xlat.h"      // CtXlatWipeCall: the window wipe C3/01E4 translated
 #include "ct_vm.h"
 #include "field_vm.h"
+#include "menu_ram.h"
 #include "ct_vm_textbox.h"
 #include "ct_vm_bridge.h"
 #include "ct_vm_camera.h"
@@ -147,10 +148,10 @@ void palRelease734C(Mem* m, int obj) {
 void vmObjByteOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
   uint8_t op = B[addr]; CtHRet h; uint32_t X = (uint32_t)obj * 2;
   CtVmObjByteFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
-  if (op == 0x84) a->solid = m->s[0x1B01 + X] & 1;
+  if (op == 0x84) a->solid = m->s[FV_OBJ_SOLID + X] & 1;
   else if (op == 0x87) a->moveAnim = m->s[0x01D9];
-  else if (op == 0x0D) { a->coll = (m->s[0x1C80 + X] >> 1) & 1; a->collMap = m->s[0x1C80 + X] & 1; }   // the decoded copies
-  else if (op == 0x0E) a->snap = m->s[0x1C81 + X];
+  else if (op == 0x0D) { a->coll = (m->s[FV_OBJ_COLLISION_FLAGS + X] >> 1) & 1; a->collMap = m->s[FV_OBJ_COLLISION_FLAGS + X] & 1; }   // the decoded copies
+  else if (op == 0x0E) a->snap = m->s[FV_OBJ_SNAP_FLAGS + X];
 }
 // The placement ops 0x8B (C0/4B74, a tile), 0x8C (C0/4BC3, two locals' tile), 0x8D (C0/4C27, raw 1/16 px words) and the
 // OAM priority byte op 0x8E (C0/4C74) run move.c's CtVmPlaceFamily, the graded body (F11): the position words
@@ -161,7 +162,7 @@ void vmPlaceOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int ob
   uint8_t op = B[addr]; CtHRet h; uint32_t X = (uint32_t)obj * 2;
   CtVmPlaceFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
   if (op == 0x8E) { a->sprPrio = B[addr + 1]; return; }            // the C read of $0F80,X
-  a->px16 = m->s[0x1800 + X] | (m->s[0x1801 + X] << 8); a->py16 = m->s[0x1880 + X] | (m->s[0x1881 + X] << 8);
+  a->px16 = m->s[MR_FIELD_OBJ_X + X] | (m->s[MR_FIELD_OBJ_X + 1 + X] << 8); a->py16 = m->s[MR_FIELD_OBJ_Y + X] | (m->s[MR_FIELD_OBJ_Y + 1 + X] << 8);
   a->x = a->px16 >> 4; a->hasPos = 1;
   // 0x8B / 0x8C store $1880 = $FF (the foot - 1/16): the C pixel is the foot, tile*16+16; 0x8D's raw word is kept as is.
   a->y = (op == 0x8D) ? a->py16 >> 4 : (a->py16 + 1) >> 4;
@@ -188,30 +189,30 @@ void vmLoaderOp(CtScene* sc, Mem* m, CtVmActor* a, const uint8_t* B, int hdr, in
   int pc = (op == 0x80) ? B[addr + 1] : CtScenePcLoaderId(op);
   a->sprite = pc >= 0 ? pc : op == 0x81 ? B[addr + 1] : op == 0x82 ? B[addr + 1] + 7 : B[addr + 1] + 256;
   a->defined = 1;
-  a->moveMode = m->s[0x1100 + X]; if (sc) sc->mode[obj] = a->moveMode;
-  a->solid = m->s[0x1B01 + X] & 1;
-  a->coll = (m->s[0x1C80 + X] >> 1) & 1; a->collMap = m->s[0x1C80 + X] & 1;
+  a->moveMode = m->s[FV_OBJ_STATE + X]; if (sc) sc->mode[obj] = a->moveMode;
+  a->solid = m->s[FV_OBJ_SOLID + X] & 1;
+  a->coll = (m->s[FV_OBJ_COLLISION_FLAGS + X] >> 1) & 1; a->collMap = m->s[FV_OBJ_COLLISION_FLAGS + X] & 1;
   if (sc) { sc->coll[obj] = a->coll; sc->collMap[obj] = a->collMap; }
   if (pc < 0) {                                       // the NPC and enemy loaders: no $1A81 write (a hide stands)
-    a->dead = 0; a->facing = m->s[0x1600 + X] & 3; return;
+    a->dead = 0; a->facing = m->s[FV_OBJ_FACING + X] & 3; return;
   }
   if (a->moveMode == 0x80) return;                    // C0/428C, not in the party: $1100 = 80 and $1101 only
-  a->draw = 0; a->dead = 0; a->moveAnim = 1; a->facing = m->s[0x1600 + X] & 3;
+  a->draw = 0; a->dead = 0; a->moveAnim = 1; a->facing = m->s[FV_OBJ_FACING + X] & 3;
   if (a->moveMode == 0) {                             // C0/42B8, the lead's arrival arm
     if (!sc) { a->hasPos = 0; a->px16 = a->py16 = -1; a->x = a->y = 0; }   // the arrival is the host's to place
     return;
   }
-  a->px16 = m->s[0x1800 + X] | (m->s[0x1801 + X] << 8);   // C0/4356-4386 (or the default placement 438A)
-  a->py16 = m->s[0x1880 + X] | (m->s[0x1881 + X] << 8);
+  a->px16 = m->s[MR_FIELD_OBJ_X + X] | (m->s[MR_FIELD_OBJ_X + 1 + X] << 8);   // C0/4356-4386 (or the default placement 438A)
+  a->py16 = m->s[MR_FIELD_OBJ_Y + X] | (m->s[MR_FIELD_OBJ_Y + 1 + X] << 8);
   a->x = a->px16 >> 4; a->y = a->py16 >> 4; a->hasPos = 1;
   if (sc) { sc->fx[obj] = a->px16 / 16.0; sc->fy[obj] = a->py16 / 16.0; }
   if (getenv("CT_FOLDBG")) {                          // the arm's own leader byte, C0/435C LDA $97
-    int lead = m->s[0x0197];
+    int lead = m->s[FV_PARTY_LEAD];
     if (lead & 0x80)
       fprintf(stderr, "[folload] obj%d no-leader arm: arrival (%.2f,%.2f) fac=%d (ring cleared)\n",
               obj, a->px16 / 16.0, a->py16 / 16.0, a->facing);
     else
       fprintf(stderr, "[folload] obj%d <- lead $%04X: pos=(%.2f,%.2f) fac=%02X (ring cleared)\n",
-              obj, 0x1800 + lead, a->px16 / 16.0, a->py16 / 16.0, m->s[0x1600 + X]);
+              obj, 0x1800 + lead, a->px16 / 16.0, a->py16 / 16.0, m->s[FV_OBJ_FACING + X]);
   }
 }

@@ -22,6 +22,12 @@
 > The sequence stages (2026-12-18): 63 `SR_*` names in the new `src/seq_ram.h`, 400 indexes in `src/seq_*.c` (raw
 > offsets 5,178 -> 4,784). The per-stage work bytes that mean another thing in another stage and the `D = $0300`
 > parameter block the C3 routines share keep their numbers.
+> The field VM (2026-12-18): `tools/name_tables/field_vm.json` (502 rows, every one an existing name or a name now in
+> `src/field_vm.h`) over `src/move.c`, `src/ct_vm*.c`, `collision.c`, `player.c` and `oam.c`, 2,306 indexes (raw
+> offsets 4,645 -> 2,407). Nine new `FV_*` names are bytes another engine names differently (`$0A00`, `$0D00`,
+> `$0F00-$0F01`, `$1580`, `$1D24`, `$1D37`, `$C800`, ...), checked against the disassembly; two medium rows stay in
+> `field_vm_held.json`. `move.c`'s `$7F` base `0x10000 + ...`, the script heap `sc->raw[...]` and `ctLoaderTbl`'s
+> direct-page base keep their numbers.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a
@@ -202,6 +208,22 @@ The core publishes one `Frame` per tick. A backend draws it. The frame is cut wh
   - resolution = draw it bigger;
   - frames between = interpolate two frames, which become generic instead of a write per compositor;
   - an HD-2D backend = draw it in 3D from the same frame.
+- **The field's frame, part by part** (`src/frame.h`; each part replaces the reads a pass made of the engine's state,
+  and the gate is the same pictures):
+
+  | Part | State | What is left |
+  |---|---|---|
+  | Sprites (`CtFrameObjs`) | in: the field's pass and the overworld's OBJ lines (`host_world.c` worldObjLine, `owFrameObjsFill`) read it and nothing else | the cut above the OAM placement (the object list); the lead's animation tick still runs in the render path (`fieldSpriteGather`) and must leave it first; the sheet drawer `CT_OAMRENDER=0` is a second compositor to retire |
+  | Windows (`CtFrameWindows`) | in as storage: one struct, still a global the passes read | pass it to the passes; the intent form (an iris at x, y, radius r) at the circle's builder |
+  | The sprites' screens per line | in (`CtFrameWindows.objOffRow`) | the sprites' colour-math state (`g_objSub*`), which is built from the map's bake |
+  | The map | not started; `CtSceneLayers` (`scene.h`) already describes it as six layer pictures | the compositor still crops one baked picture (`CtComposeScene`) |
+  | The wipe's rows | in (`CtFrameWindows.wipe*`, the field's and the overworld's) | the intent form (a wipe at phase p) at C3/01E4 |
+  | Colour, brightness, the text box, the caption plane | not started | brightness is mixed with the menu's and the defeat's flow in `field.c`: not a storage-only step |
+  | The battle's sprites | not started | `battleCombatantsRender` rasterizes each combatant's cells from the ROM with the effects interleaved; the cut is the OAM the fight's CF/E8xx entries build, a derivation of its own |
+
+  A step is checked port against port before the suite: the build of main and the build of the branch run the whole
+  attract (`--scene 433`, 9,000 frames) and every second presented picture must be byte-identical. `tools/port_ab.py <A.exe> <B.exe>`
+  does it.
 - **The raster share is a ratchet:** how much of a frame still travels as a raster program. It only goes down, and it
   is the honest measure of what an HD backend cannot draw yet.
 
@@ -227,7 +249,7 @@ is the check that keeps the phase's progress from going back.
 | P0 | **Ground** | `tools/layer_check.py` (the include rules, today's violations as the baseline; **in**, 2026-12-15: check `layer-check-ratchet`, `tools/layer_baseline.json`); the measurements below as a check; F11 (one VM) finished first, so the field's state moves once, not twice | the suite as today | violations, raw-offset count | S |
 | P1 | **Names over the image** | every WRAM byte the port uses gets its map entry and an accessor; code reads `st->party.charId[seat]`, not `mem[0x2980+seat]`. **Storage does not change**: the accessors index the same 128 KB. Subsystem by subsystem: battle (finish `BR_*`), field objects, camera, menus, world, stages | the whole suite identical; the sweeps' and shadow's outputs identical | raw-offset count per file, down only | L |
 | P2 | **One truth per byte** | the field VM's C copies go: `fx/fy`, `mode`, `b00`, `coll/collMap`, `c1C81`, `mspd`, `cycles` read the image through P1's accessors; render-only state (`folMoving`, `vecMove`) moves to the frame | `--vmdiff`, `--vm` 512 scenes, the playthrough on the cartridge's clock, unchanged | the `CtScene` fields that mirror an address (from the map), down only | M |
-| P3 | **The frame, field first** | `Frame` + the reference backend for the field; then the battle, the overworld, the stages, the title, the menus; the mods move onto it | pixel-identical on every picture check and every leg's end picture; mod checks (widescreen, frames between) unchanged | compositors left, raster share, down only | XL |
+| P3 | **The frame, field first** | `Frame` + the reference backend for the field; then the battle, the overworld, the stages, the title, the menus; the mods move onto it. **Begun** (2026-12-18, `src/frame.h`): the field's sprite pass reads `CtFrameObjs` only (the pieces after the OAM placement, the OBJ tiles and palettes), and the field's window rows live in `CtFrameWindows`. Left in the field: the cut above the OAM placement (the object list), the map's layers, the windows as intents, colour, the text box | pixel-identical on every picture check and every leg's end picture; mod checks (widescreen, frames between) unchanged | compositors left, raster share, down only | XL |
 | P4 | **The sound seam** | `SoundCmd` at the 59 post sites; `audio.c` as its backend. **First step in** (2026-12-18): one `CtSoundPort` (`src/sound_port.h`) replaces the four per-engine sink types (the field VM's, the battle's, the title's, the overworld's JSL hook), with the engine's timing context in `CtSoundAt` and the staged command readable as `CtSoundCmd`. The post sites still stage their command in the mailbox (`$1E00`), and that stays until P5: the mailbox is the first four bytes of the driver's own direct page (`$1E00-$1FFF`, which `audio.c` reads and writes as C7 does and the oracle compares), so a command passed by value beside it would be a second copy of the same bytes | the sound checks and the playthrough identical | -- | S |
 | P5 | **Typed storage, where needed** | a subsystem's storage leaves the image only when an extension needs it (more than 64 objects, sub-pixel or HD coordinates, larger maps, more party members). The codec carries it to and from the 128 KB | `decode(encode(s)) == s` and `encode(decode(w)) == w` on every recipe state and every route leg (the scratch bytes excepted by proof); the shadow and the sweeps through the codec, identical | bytes typed vs total | L per subsystem |
 | P6 | **The extension surface** | asset overrides keyed by the frame's ids (a sheet and frame, a metatile, a palette): HD sprite and tile packs from the player's own files, as the Steam margins are; a proof-of-concept HD backend as a mod | vanilla untouched (`settings` absent = today's bytes) | -- | M |
