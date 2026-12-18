@@ -2256,6 +2256,11 @@ int main(int argc, char** argv) {
     // neither the player controller nor its door test runs in the new scene (leg 134: the pad's down step on 0F5's arrival
     // tile, its exit 0, sent the port straight back to 0F4).
     if (fm->fade == 3) { fm->mlHead = 0; fm->mlBody = 0; }
+    // ...and on the load's last frame, C0/2848's `JSR C0/286C` (loadFadeEntry, set by fieldFadeFrame above): C0/286C ends in
+    // its own vblank wait (C0/28A4 JSR C0/EC60), and the ramp's first C0/881E is in the loop after it (C0/2854), on the
+    // frame `INC $19` makes $0119 01. A lead arriving on a conveyor takes its first step there, not a frame before (leg
+    // 137n, loc 0FA: the cartridge's `$1D32` and the lead's first pixel at f18459, $0119 = 01).
+    if (fm->loadFadeEntry) { fm->mlHead = 0; fm->mlBody = 0; }
     // ...and on the waits of a battle's return (C0/0304's chain, battleReturnHold below): each is `JSR C0/00EB` --
     // C0/881E, C0/00DE, the NMI wait -- inside C0/0283, so none of the loop's legs C0/0097-00B4 runs and no event pass
     // either: the lead's B0 (C0/3040 -> 9E29 -> 9E84) waits for the iteration after the last. playthrough_leg_ledger.md.

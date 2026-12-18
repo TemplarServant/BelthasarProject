@@ -53032,7 +53032,8 @@
         "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
         "playthrough: 137k_robo_400_years SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010602 028282 828282 028282 020482 020403 | gold 61384 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
         "playthrough: 137m_geno_dome_door SAME -- locs 1F0 1F2 0F8 | story D5 | party 000203 030200 | gold 61384 | hp 709 (1) | ctrl 5 | end picture 0 px at port -2",
-        "playthrough: 159/188 legs SAME"
+        "playthrough: 137n_geno_dome_conveyor SAME -- locs 0F8 0F9 07E 0FA | story D5 | party 030200 030600 | gold 71584 | hp 237 (5) | ctrl 3 | end picture 0 px at port -4",
+        "playthrough: 160/189 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -53255,7 +53256,8 @@
         "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
         "playthrough: 137k_robo_400_years SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010602 028282 828282 028282 020482 020403 | gold 61384 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
         "playthrough: 137m_geno_dome_door SAME -- locs 1F0 1F2 0F8 | story D5 | party 000203 030200 | gold 61384 | hp 709 (1) | ctrl 5 | end picture 0 px at port -1",
-        "playthrough: 188/188 legs SAME"
+        "playthrough: 137n_geno_dome_conveyor SAME -- locs 0F8 0F9 07E 0FA | story D5 | party 030200 030600 | gold 71584 | hp 237 (5) | ctrl 3 | end picture 0 px at port -2",
+        "playthrough: 189/189 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
