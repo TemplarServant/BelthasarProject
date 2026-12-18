@@ -322,7 +322,7 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
   printf("vmdiff: loc=%03X scene=%d script=%d, %d objects | storyline $7F0000=%02X\n", loc, scene, si, CtSceneActorCount(sc), w[0x10000]);
   int fd = -1, sdiff = CtSceneScriptDiffWram(sc, w, &fd);   // [sanity] our script == oracle $7F2000?
   printf("  script vs $7F2000 image: %s (%d byte diffs)\n", sdiff ? "MISMATCH" : "identical", sdiff);
-  if (sdiff && fd >= 0) printf("    first diff at $7F2000+%X (oracle=%02X)\n", fd, w[0x12000 + fd]);
+  if (sdiff && fd >= 0) printf("    first diff at $7F2000+%X (oracle=%02X)\n", fd, w[FV_SCRIPT_IMAGE + fd]);
   // Seed phase: snes_runFrame runs from wherever the CPU is to the start of the next vblank, so from a
   // savestate captured mid-frame the first call runs only the rest of that frame. One settle frame (the
   // default) reaches the boundary; the absolute frame of a first divergence then no longer depends on the
@@ -346,7 +346,7 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
     if (pr >= 7) continue;
     int ip = w[FV_OBJ_IP + x] | (w[FV_OBJ_IP + 1 + x] << 8);
     printf("    obj%-2d prio=%d ip=%04X op=%02X wait=%d\n", o, pr, ip,
-           (0x12001 + ip < 0x20000) ? w[0x12001 + ip] : 0, w[0x10980 + x]);
+           (0x12001 + ip < 0x20000) ? w[FV_SCRIPT_IMAGE + 1 + ip] : 0, w[FV_CALL_LATCH + x]);
   }
   VdAnim vdan[64]; int vdGen[64];
   for (int i = 0; i < 64; i++) { vdan[i].gen = -1; vdan[i].ai = -1; vdan[i].frame = 0; vdan[i].delay = 0; vdan[i].loops = 0; vdGen[i] = -1; }
@@ -376,8 +376,8 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
       if (slot & 0x80) continue;                        // 0x80 = the slot is empty (the op-0xB6 gate's datum)
       int o = slot / 2; if (o < 0 || o >= CtSceneActorCount(sc)) continue;
       pcObj[k] = o;
-      prevPcX[k] = w[0x1800 + slot] | (w[0x1801 + slot] << 8);
-      prevPcY[k] = w[0x1880 + slot] | (w[0x1881 + slot] << 8);
+      prevPcX[k] = w[MR_FIELD_OBJ_X + slot] | (w[MR_FIELD_OBJ_X + 1 + slot] << 8);
+      prevPcY[k] = w[MR_FIELD_OBJ_Y + slot] | (w[MR_FIELD_OBJ_Y + 1 + slot] << 8);
     } }
   // VMDIFF_OAM=1: build the OAM from our image each frame and compare it with the oracle's. Unlike
   // verifyframe-oam-ourlist (oracle upstream copied in every frame), the upstream here is ours: seeded once,
@@ -458,8 +458,8 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
         int o = pcObj[k]; if (o < 0) continue;
         int ox2 = o * 2;
         int px = prevPcX[k], py = prevPcY[k];
-        prevPcX[k] = w[0x1800 + ox2] | (w[0x1801 + ox2] << 8);
-        prevPcY[k] = w[0x1880 + ox2] | (w[0x1881 + ox2] << 8);
+        prevPcX[k] = w[MR_FIELD_OBJ_X + ox2] | (w[MR_FIELD_OBJ_X + 1 + ox2] << 8);
+        prevPcY[k] = w[MR_FIELD_OBJ_Y + ox2] | (w[MR_FIELD_OBJ_Y + 1 + ox2] << 8);
         if (px < 0) { px = prevPcX[k]; py = prevPcY[k]; }
         CtSceneSetActorPosF(sc, o, px / 16.0, py / 16.0);
         { uint8_t* sm = CtSceneMem7E(sc);                // ...and their words, as the pass reads them (C0/65B2)
@@ -476,8 +476,8 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
         // C0:AB28). So the VM reads $1801 as of the end of the previous frame. `w` is already post-commit
         // for this frame, so the previous frame's position is injected (prev is seeded from the state).
         int ox = prevPcX[0], oy = prevPcY[0];                   // slot 0 of the $0197 table is the lead
-        prevPcX[0] = w[0x1800 + lx] | (w[0x1801 + lx] << 8);
-        prevPcY[0] = w[0x1880 + lx] | (w[0x1881 + lx] << 8);
+        prevPcX[0] = w[MR_FIELD_OBJ_X + lx] | (w[MR_FIELD_OBJ_X + 1 + lx] << 8);
+        prevPcY[0] = w[MR_FIELD_OBJ_Y + lx] | (w[MR_FIELD_OBJ_Y + 1 + lx] << 8);
         if (ox < 0) { ox = prevPcX[0]; oy = prevPcY[0]; }       // frame 1 with no seed captured
         CtSceneSetActorPosF(sc, lead, ox / 16.0, oy / 16.0);    // sub-pixel: $1800 is the position
         { uint8_t* sm = CtSceneMem7E(sc);                       // ...and the words themselves: op 0x22 / 0x21 read
@@ -548,10 +548,10 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
       int x = trackObj * 2, op2 = trackObj, mp = 0;
       int myIp = CtSceneObjIp(sc, trackObj, &mp);
       int oIp = w[FV_OBJ_IP + x] | (w[FV_OBJ_IP + 1 + x] << 8), oPr = w[FV_OBJ_LEVEL + x] & 7;
-      int mop = (myIp >= 0 && 0x12001 + myIp < 0x20000) ? w[0x12001 + myIp] : 0;
-      int oop = (0x12001 + oIp < 0x20000) ? w[0x12001 + oIp] : 0;
+      int mop = (myIp >= 0 && 0x12001 + myIp < 0x20000) ? w[FV_SCRIPT_IMAGE + 1 + myIp] : 0;
+      int oop = (0x12001 + oIp < 0x20000) ? w[FV_SCRIPT_IMAGE + 1 + oIp] : 0;
       int pl, sp, mx, my, fa; CtSceneActor(sc, trackObj, &pl, &sp, &mx, &my, &fa);
-      int ox = w[0x1800 + x] | (w[0x1801 + x] << 8), oy = w[0x1880 + x] | (w[0x1881 + x] << 8);
+      int ox = w[MR_FIELD_OBJ_X + x] | (w[MR_FIELD_OBJ_X + 1 + x] << 8), oy = w[MR_FIELD_OBJ_Y + x] | (w[MR_FIELD_OBJ_Y + 1 + x] << 8);
       int oDraw = (w[0x0F00 + x] != 0);                 // oracle visible? ($0F00 low byte != 0 = shown)
       int oFa = w[FV_OBJ_FACING + x];                          // oracle facing $1600 (0=U/N,1=D/S,2=L/W,3=R/E)
       printf("    [trk f%-3d obj%d] ours ip=%04X(op %02X) pr%d pos(%d,%d) shown=%d fa=%d | oracle ip=%04X(op %02X) pr%d pos(%d,%d) shown=%d fa=%d%s%s%s\n",
@@ -560,12 +560,12 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
              (pl != oDraw) ? "  <-- DRAW-DIFF" : "",
              (pl && oDraw && fa != oFa) ? "  <-- FACE-DIFF" : "");
       if (getenv("VMDIFF_MVFLAGS")) {                  // the ROM mover smooth-vs-clamp gate (C0/AA07): the
-        int b1b80 = w[0x1B80 + x] | (w[0x1B81 + x] << 8);   // per-object $1B80,X gate + $7F0B00,X clamp arm +
-        int b0b00 = w[0x10B00 + x];                    // the $1A00/$1A01 ticket + the $1900/$1980 frame velocity
-        int t1a00 = w[0x1A00 + x], t1a01 = w[0x1A01 + x];
-        int vx = (int8_t)w[0x1900 + x], vy = (int8_t)w[0x1980 + x];
+        int b1b80 = w[FV_OBJ_ARC_ARMED + x] | (w[FV_OBJ_ARC_GRAVITY + x] << 8);   // per-object $1B80,X gate + $7F0B00,X clamp arm +
+        int b0b00 = w[FV_OBJ_STEP_FREE + x];                    // the $1A00/$1A01 ticket + the $1900/$1980 frame velocity
+        int t1a00 = w[FV_OBJ_SPEED + x], t1a01 = w[FV_OBJ_STEP_TICKET + x];
+        int vx = (int8_t)w[FV_OBJ_VEL_X + x], vy = (int8_t)w[FV_OBJ_VEL_Y + x];
         printf("    [mvf f%-3d obj%d] $1100=%02X $1B80=%04X $7F0B00=%02X $1A00=%02X $1A01=%02X vel=%d,%d | $1000/01=%02X/%02X prio=%d subpos=%d,%d\n",
-               f, op2, w[FV_OBJ_STATE + x], b1b80, b0b00, t1a00, t1a01, vx, vy, w[0x1000 + x], w[0x1001 + x], w[FV_OBJ_LEVEL + x] & 7, ox, oy);
+               f, op2, w[FV_OBJ_STATE + x], b1b80, b0b00, t1a00, t1a01, vx, vy, w[FV_OBJ_SCHED_PERIOD + x], w[FV_OBJ_SCHED_COUNTDOWN + x], w[FV_OBJ_LEVEL + x] & 7, ox, oy);
       }
     }
     // Liveness counters (see VMDIFF_BTNSCRIPT above): one step per object whose IP moved this frame, on
@@ -584,8 +584,8 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
       printf("  >>> FIRST divergence at frame %d: %d field(s)\n", f, nd);
       for (int k = 0; k < nd && k < 16; k++) {
         if (!strcmp(d[k].field, "ip")) {
-          int oo = (0x12001 + d[k].ours < 0x20000) ? w[0x12001 + d[k].ours] : 0;
-          int oc = (0x12001 + d[k].oracle < 0x20000) ? w[0x12001 + d[k].oracle] : 0;
+          int oo = (0x12001 + d[k].ours < 0x20000) ? w[FV_SCRIPT_IMAGE + 1 + d[k].ours] : 0;
+          int oc = (0x12001 + d[k].oracle < 0x20000) ? w[FV_SCRIPT_IMAGE + 1 + d[k].oracle] : 0;
           printf("    obj%-2d ip   ours=%04X(op %02X) oracle=%04X(op %02X)\n", d[k].obj, d[k].ours, oo, d[k].oracle, oc);
         } else
           printf("    obj%-2d %-4s ours=%04X oracle=%04X\n", d[k].obj, d[k].field, d[k].ours, d[k].oracle);

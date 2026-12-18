@@ -1,0 +1,4052 @@
+[
+ {
+  "addr": "0x00F0",
+  "name": null,
+  "expr": "MR_PAD_NEW",
+  "index": "",
+  "comment": "the pad latch's new presses (C2/84D2); the ahead copy clears them, ct_vm.c:2320",
+  "source": "src/menu_ram.h MR_PAD_NEW",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x00F1",
+  "name": null,
+  "expr": "MR_PAD_NEW + 1",
+  "index": "",
+  "comment": "the new presses' direction byte (C2/84D2)",
+  "source": "src/menu_ram.h MR_PAD_NEW (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x00F6",
+  "name": null,
+  "expr": "FR_PAD_DECODED_NEW",
+  "index": "",
+  "comment": "the decoded new-press word (C2/8555)",
+  "source": "src/field_ram.h FR_PAD_DECODED_NEW",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x00F7",
+  "name": null,
+  "expr": "FR_PAD_DECODED_NEW + 1",
+  "index": "",
+  "comment": "the decoded new presses' direction byte (C2/85A7)",
+  "source": "src/field_ram.h FR_PAD_DECODED_NEW (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x00F8",
+  "name": null,
+  "expr": "BR_JOYPAD_HELD_WORD",
+  "index": "",
+  "comment": "the decoded held-pad word: op 2D C0/66A5 `LDA $00F8` (absolute) skips when buttons and directions are both 0",
+  "source": "src/battle_ram.h BR_JOYPAD_HELD_WORD; src/field_ram.h FR_PAD_DECODED_NEW ($F6,X X = 2); move.c:3416 comment; field.c already reads the field's $F8 by this name",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x00F9",
+  "name": null,
+  "expr": "BR_JOYPAD_HELD_WORD + 1",
+  "index": "",
+  "comment": "the decoded held word's direction byte (op 2D C0/66A9)",
+  "source": "src/battle_ram.h BR_JOYPAD_HELD_WORD (word); move.c:3416",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0100",
+  "name": null,
+  "expr": "MR_FIELD_LOCATION",
+  "index": "",
+  "comment": "the location the field runs (word): ops DD / DE's commit C0/3B28 `STA $00`, the load's C0/0B86 `LDX $00`. EXCEPT src/move.c:5490 (ctLoaderTbl `r[0x0100 + dp ...]`): there 0x0100 is the direct page base D, NOT this byte -- leave that line as a number",
+  "source": "src/menu_ram.h MR_FIELD_LOCATION; move.c:2783 (C0/3B28)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0101",
+  "name": null,
+  "expr": "MR_FIELD_LOCATION + 1",
+  "index": "",
+  "comment": "the location word's high byte (C0/3B28 16-bit STA $00)",
+  "source": "src/menu_ram.h MR_FIELD_LOCATION (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0102",
+  "name": null,
+  "expr": "MR_FIELD_LEAD_TILE_X",
+  "index": "",
+  "comment": "the lead's tile X the field enters at: C0/3B30 `STA $02`, the party loader C0/42BA `LDA $02 / STA $1801,X`",
+  "source": "src/menu_ram.h; disassembly C0/42BA",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0103",
+  "name": null,
+  "expr": "MR_FIELD_LEAD_TILE_Y",
+  "index": "",
+  "comment": "the lead's tile Y the field enters at: C0/42BF `LDA $03 / STA $1881,X`",
+  "source": "src/menu_ram.h; disassembly C0/42BF",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0104",
+  "name": null,
+  "expr": "MR_FIELD_LEAD_FACING",
+  "index": "",
+  "comment": "the arrival byte (facing in bits 0-1; bit 2 / 3 read by the party loader C0/42E8 / 42FA): C0/3B36-3B3F, the load's C0/0B8E `LDA $04`",
+  "source": "src/menu_ram.h MR_FIELD_LEAD_FACING; move.c:2787, 5648-5650",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x010A",
+  "name": null,
+  "expr": "FV_RELOAD_LOCATION",
+  "index": "",
+  "comment": "the reload record's location (word): the load copies $00 here (C0/0B86 `LDX $00 / STX $0A`), op DC overrides it (C0/3AF5-3AFE `AND #01FF / STA $0A`), the post-battle dispatch's outcome-2 arm re-enters from it (C0/02F9 `LDX $0A / STX $00`, BRL C0/005D)",
+  "source": "disassembly C0/0B86, C0/3AF1, C0/02ED-0301; disasm/notes/battle_menu_synthesis.md 1.9; wram_load_census.md sec. 8",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x010B",
+  "name": null,
+  "expr": "FV_RELOAD_LOCATION + 1",
+  "index": "",
+  "comment": "the reload location word's high byte (C0/0B88 16-bit STX $0A)",
+  "source": "disassembly C0/0B86-0B88",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x010C",
+  "name": null,
+  "expr": "FV_RELOAD_TILE_X",
+  "index": "",
+  "comment": "the reload record's tile X: C0/0B8A `LDX $02 / STX $0C` (word with the Y), op DC C0/3B02-3B06, read back C0/02ED `LDA $0C / STA $02`",
+  "source": "disassembly C0/0B8A, C0/3B06, C0/02ED; battle_menu_synthesis.md 1.9",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x010D",
+  "name": null,
+  "expr": "FV_RELOAD_TILE_Y",
+  "index": "",
+  "comment": "the reload record's tile Y (the high byte of C0/0B8C's STX $0C): read back C0/02F1 `LDA $0D / STA $03`",
+  "source": "disassembly C0/0B8A-0B8C, C0/02F1; battle_menu_synthesis.md 1.9",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x010E",
+  "name": null,
+  "expr": "FV_RELOAD_FACING",
+  "index": "",
+  "comment": "the reload record's arrival byte: C0/0B8E `LDA $04 / STA $0E`, op DC C0/3B0A-3B15 ((hi >> 1) & 0F, bit 7 TSB), read back C0/02F5 `LDA $0E / STA $04`",
+  "source": "disassembly C0/0B8E, C0/3B0F-3B15, C0/02F5; battle_menu_synthesis.md 1.9",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x010F",
+  "name": null,
+  "expr": "FR_IRQ_SERVICE_OFF",
+  "index": "",
+  "comment": "bit 7: the field's line-211 IRQ does nothing; the load clears it (C0/0B9C)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0110",
+  "skip": "meaning not derived: the load's STZ (C0/0B92) and the menu-open gates' `LDA $10 / BEQ` (C0/1939, C0/19A2; menu2_overworld_entry.md) are known, but no note or disassembly read here says what sets it or what it is"
+ },
+ {
+  "addr": "0x0111",
+  "skip": "meaning not derived: the load's STZ (C0/0B94) and one reader C0/18E0 `LDA $11 / BNE` (the Start path); no note states what the byte is"
+ },
+ {
+  "addr": "0x0112",
+  "name": null,
+  "expr": "FR_DEST_LOCATION",
+  "index": "",
+  "comment": "the staged destination location (word): op E0 C0/3AC8, C0/3BB1 (the op at C0/3B9E) from $7F0200,X",
+  "source": "src/field_ram.h; move.c:1764, 1786",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0113",
+  "name": null,
+  "expr": "FR_DEST_LOCATION + 1",
+  "index": "",
+  "comment": "the staged destination word's high byte",
+  "source": "src/field_ram.h FR_DEST_LOCATION (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0114",
+  "name": null,
+  "expr": "FR_DEST_TILE_X",
+  "index": "",
+  "comment": "the staged destination tile X (C0/3AD0, C0/3BC8)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0115",
+  "name": null,
+  "expr": "FR_DEST_TILE_Y",
+  "index": "",
+  "comment": "the staged destination tile Y (C0/3AD0's high byte, C0/3BDD)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0116",
+  "name": null,
+  "expr": "FR_DEST_FACING",
+  "index": "",
+  "comment": "the staged arrival byte (C0/3AD6-3ADF, C0/3BF2)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0117",
+  "name": null,
+  "expr": "FR_TRANSFER_REQ",
+  "index": "",
+  "comment": "the main loop's request register (C0/0C76): bit 7 op E0, bit 6 op C8, bit 5 op E5, bit 0 op D8",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0118",
+  "name": null,
+  "expr": "FR_ACK_FADE_FLAGS",
+  "index": "",
+  "comment": "the main loop's answer / fade flags: bit 1 op F0's fade, bit 3 op F1's, bit 6 the menu's ack, bit 0 the battle's",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0119",
+  "name": null,
+  "expr": "FR_INIDISP_SHADOW",
+  "index": "",
+  "comment": "the INIDISP brightness shadow (C0/3AE9, C0/3CF9, the load's C0/0BA2)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x011B",
+  "name": null,
+  "expr": "FV_BRIGHT_FADE_TARGET",
+  "index": "",
+  "comment": "the timed brightness fade's target 0..F: op F0 C0/3CE9 stores the operand's high nibble, C0/1F24 `LDA $19 / AND #0F / CMP $1B` steps $0119 toward it and at equality clears $0118 bit 1 (C0/1F55)",
+  "source": "disassembly C0/1F24-1F59; disasm/notes/events.md (C0/3CD0); sequence_table.md 1554; ct_vm.c:1829",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x011C",
+  "name": null,
+  "expr": "FV_BRIGHT_FADE_RATE",
+  "index": "",
+  "comment": "the timed brightness fade's rate: a step every $1C + 1 frames -- op F0 C0/3CDD stores the operand's low nibble, C0/1F35 / 1F47 `LDA $1C / STA $1D` reload the countdown",
+  "source": "disassembly C0/1F24-1F59; events.md (C0/3CD0); ct_vm.c:1829",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x011D",
+  "name": null,
+  "expr": "FV_BRIGHT_FADE_COUNTDOWN",
+  "index": "",
+  "comment": "the timed brightness fade's frame countdown: C0/1F2E / 1F40 `LDA $1D / BEQ / DEC $1D`, reloaded from $1C at 0; op F0 C0/3CDF arms it",
+  "source": "disassembly C0/1F24-1F59; sequence_table.md 1555; ct_vm.c:1829",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x011E",
+  "name": null,
+  "expr": "MR_FIELD_LOAD_RAMP_SKIP",
+  "index": "",
+  "comment": "non-zero: entered by op DE (C0/3B45 `LDA #01 / STA $1E`), no fade-in ramp",
+  "source": "src/menu_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x011F",
+  "name": null,
+  "expr": "FR_PLAYER_CONTROL",
+  "index": "",
+  "comment": "non-zero: the player has control (op E3 C0/3C05; C0/32C8, 3AA8, 3E57 STZ $1F)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0120",
+  "name": null,
+  "expr": "FR_LEAD_COLLISION_ON",
+  "index": "",
+  "comment": "non-zero: the lead's tile-collision path runs; the load sets 01 (C0/0BC8)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0121",
+  "name": null,
+  "expr": "FR_COLDATA_SHADOW",
+  "index": "",
+  "comment": "the COLDATA shadow (op F1 C0/3D1C / 3D46 / 3D61 / 3D6F; the load's E0 C0/0BA0)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0122",
+  "name": null,
+  "expr": "FV_COLDATA_TARGET",
+  "index": "",
+  "comment": "the colour-math fade's target COLDATA value: op F1 C0/3D10 `STA $22` (E0 at C0/3D6D), C0/1F5A `LDA $21 / CMP $22` walks the shadow $0121 toward it and at equality clears $0118 bit 3 (C0/1F82)",
+  "source": "disassembly C0/1F5A-1F82; disasm/notes/field_quad_window.md 158; ct_vm.c:1844",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0123",
+  "name": null,
+  "expr": "FV_COLDATA_FADE_RATE",
+  "index": "",
+  "comment": "the colour-math fade's rate: a step every $23 + 1 frames -- op F1 C0/3D26 / 3D54 store the second operand (& 7F), C0/1F69 / 1F79 `LDA $23 / STA $24` reload the countdown",
+  "source": "disassembly C0/1F5A-1F82; field_quad_window.md 159; ct_vm.c:1844-1851",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0124",
+  "name": null,
+  "expr": "FV_COLDATA_FADE_COUNTDOWN",
+  "index": "",
+  "comment": "the colour-math fade's frame countdown: C0/1F62 / 1F72 `LDA $24 / BEQ / DEC $24`, reloaded from $23 at 0; op F1 C0/3D28 / 3D56 arms it",
+  "source": "disassembly C0/1F5A-1F82; field_quad_window.md 159; ct_vm.c:1849",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0125",
+  "name": null,
+  "expr": "FV_MENU_OP_OPERAND",
+  "index": "",
+  "comment": "op C8's operand, the screen it asks for: C0/3765-3769 `LDA $7F2001,X / STA $25` beside $0117 bit 6; the main loop's launch reads it (C0/0CF2 `LDA $25 / BEQ / BMI / BIT #01`)",
+  "source": "disassembly C0/3757-377F, C0/0CF2; disasm/notes/boot_loader.md 230; shop_screen.md 598",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0126",
+  "name": null,
+  "expr": "MR_FIELD_TEXTBOX_SIDE",
+  "index": "",
+  "comment": "the field textbox's window: 0 none, 1 top, 2 bottom; the load clears it (C0/0BD4)",
+  "source": "src/menu_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0128",
+  "name": null,
+  "expr": "FR_HDMAEN_SHADOW",
+  "index": "",
+  "comment": "the HDMAEN shadow: the load's 5F (C0/0BD0), op FF's wipe arm C0/4088 `LDA #80 / TRB $28`",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0129",
+  "name": null,
+  "expr": "MR_FIELD_TEXTBOX_STATE",
+  "index": "",
+  "comment": "the field textbox's state, 0 none: the text ops' in-flight test (C0/35B2, 364D) and request (C0/359C, 36A1 = 1), C0/2779 = 0D",
+  "source": "src/menu_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x012A",
+  "name": null,
+  "expr": "FR_TEXTBOX_STRING_ID",
+  "index": "",
+  "comment": "the textbox request's string index (C0/3592, C0/3680)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x012B",
+  "name": null,
+  "expr": "FV_STRING_TABLE_PTR",
+  "index": "",
+  "comment": "the dialogue string table's 24-bit address, low byte here, +2 the bank: op B8 C0/3559-356B stores its three operands to $2B / $2C / $2D; the load clears $2B/$2C (C0/0BF6) and the bank (C0/0BDA)",
+  "source": "disassembly C0/3557-356F; disasm/notes/textbox.md 69; live_vm_op_gaps.md 49; ct_vm_bridge.c:73",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x012C",
+  "name": null,
+  "expr": "FV_STRING_TABLE_PTR + 1",
+  "index": "",
+  "comment": "the string table address's middle byte (op B8 C0/3564 `STA $2C`)",
+  "source": "disassembly C0/3557-356F; textbox.md 69",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x012D",
+  "name": null,
+  "expr": "FV_STRING_TABLE_PTR + 2",
+  "index": "",
+  "comment": "the string table's bank byte (op B8 C0/356B `STA $2D`); 0 = none staged: the text ops' `LDA $2D / BNE` else the fatal hang (C0/3570, C0/3643)",
+  "source": "disassembly C0/3557-3572; textbox.md 69; live_vm_op_gaps.md 174",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x012E",
+  "name": null,
+  "expr": "FR_TEXTBOX_SPEAKER_OBJ",
+  "index": "",
+  "comment": "the textbox request's speaker object (C0/3596, C0/3699 `LDA $6D / STA $2E`)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x012F",
+  "skip": "meaning not derived: the only access found is the load's STZ (C0/0BD8); no reader identified, no note"
+ },
+ {
+  "addr": "0x0130",
+  "name": null,
+  "expr": "FR_TEXTBOX_POS_REQ",
+  "index": "",
+  "comment": "the textbox's position request 0 auto / 1 top / 2 bottom (C0/359E, 35E3, 362A, 3659/36C0/36F3)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0132",
+  "skip": "meaning not derived: every text request and the line step STZ it (C0/3598, 369D, 1F14, 2168) but no reader was found in bank C0 and textbox.md only lists it among the request bytes"
+ },
+ {
+  "addr": "0x0138",
+  "name": null,
+  "expr": "FV_CAMERA_ALIGN_BUSY",
+  "index": "",
+  "comment": "the camera align machine's state: 1 choose the directions, 2 glide, 0 done (C0/885A); non-zero = busy (C0/3002)",
+  "source": "src/field_vm.h; ct_vm_camera.c:220-248",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0139",
+  "name": null,
+  "expr": "FR_WINDOW_FX_STATE",
+  "index": "",
+  "comment": "the window effect's state, 0 none (C0/21E1): op FF's sub-commands 90-9E arm / poll it (C0/404F..41D8)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x013A",
+  "name": null,
+  "expr": "FR_IRIS_CENTER_X",
+  "index": "",
+  "comment": "the iris / colour circle's centre X (op FF 90 / 97 C0/4039, 4194)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x013B",
+  "name": null,
+  "expr": "FR_IRIS_CENTER_Y",
+  "index": "",
+  "comment": "the iris / colour circle's centre Y (C0/4040, 419B)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x013C",
+  "skip": "two meanings in the same sources: the circle window's current radius (op FF 90 / 97 `STZ $3C`, C0/404D / 41A8; grown up to $013D by C0/220E, 232A) and the window wipe's kind 0..3 (op FF 92-95 `STA $013C`, C0/40AE; field_window_wipe.md line 16, 104)"
+ },
+ {
+  "addr": "0x013D",
+  "name": null,
+  "expr": "FR_IRIS_TARGET_RADIUS",
+  "index": "",
+  "comment": "the circle window's target radius (C0/4047, 41A2)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x013E",
+  "name": null,
+  "expr": "FV_TILE_COPY_SRC",
+  "index": "",
+  "comment": "the scripted tile copy's source corner, a map cell word: left here, +1 the top -- ops E4 / E5 `LDA $7F2001,X / STA $3E` 16-bit (C0/3D9B-3D9F, C0/3DC9); C0/AF4E's width / height are $40 - $3E and $41 - $3F (C0/AFB1-AFBD, B09A-B0A4)",
+  "source": "disasm/notes/field_tile_copy_e5.md sec. 1; disassembly C0/3D97-3DBD; move.c:230-265",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x013F",
+  "name": null,
+  "expr": "FV_TILE_COPY_SRC + 1",
+  "index": "",
+  "comment": "the tile copy's source top row (the high byte of C0/3D9F's STA $3E; C0/AFB8, B0A4 `SBC` it from the bottom)",
+  "source": "field_tile_copy_e5.md sec. 1; move.c:231, 264",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0140",
+  "name": null,
+  "expr": "FV_TILE_COPY_SRC_END",
+  "index": "",
+  "comment": "the scripted tile copy's source far corner: right here, +1 the bottom -- ops E4 / E5 `STA $40` 16-bit (C0/3DA3-3DA7, C0/3DD1)",
+  "source": "field_tile_copy_e5.md sec. 1; disassembly C0/3DA3-3DA7; move.c:230-231",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0141",
+  "name": null,
+  "expr": "FV_TILE_COPY_SRC_END + 1",
+  "index": "",
+  "comment": "the tile copy's source bottom row (C0/3DA7's high byte)",
+  "source": "field_tile_copy_e5.md sec. 1; move.c:231",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0142",
+  "name": null,
+  "expr": "FV_TILE_COPY_DST",
+  "index": "",
+  "comment": "the scripted tile copy's destination corner, a map cell word: left here, +1 the top -- ops E4 / E5 `STA $42` 16-bit (C0/3DAB-3DAF, C0/3DD9); C0/AFC9 / B0B5 take it as the write index",
+  "source": "field_tile_copy_e5.md sec. 1; disassembly C0/3DAB-3DAF; move.c:236, 268",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0143",
+  "name": null,
+  "expr": "FV_TILE_COPY_DST + 1",
+  "index": "",
+  "comment": "the tile copy's destination top row (C0/3DAF's high byte)",
+  "source": "field_tile_copy_e5.md sec. 1; move.c:236",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0144",
+  "name": null,
+  "expr": "FV_TILE_COPY_PLANE_MASK",
+  "index": "",
+  "comment": "the scripted tile copy's plane mask: ops E4 / E5's last operand (C0/3DB5-3DB9, C0/3DE1 `STA $44`); C0/AF4E returns at once when 0 (AF4E-AF52) and tests a bit a plane, bits 6 / 7 the two merge planes (AFA7, B01D)",
+  "source": "field_tile_copy_e5.md sec. 1; field_tile_copy_e4.md 119; disassembly C0/3DB5-3DBD; move.c:295-304",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0145",
+  "name": null,
+  "expr": "FV_TILE_COPY_STYLE",
+  "index": "",
+  "comment": "op E5's upload style, its mask & 7 (C0/3DE9 `AND #07 / STA $45`, the only writer): the main loop's service branches on it (C0/179A `LDA $45 / CMP #01`) and each style arm STZs it (C0/17B7, 17E0, 1809, 187D); the load clears it (C0/0BE0)",
+  "source": "field_tile_copy_e5.md sec. 1-2; battle_menu_synthesis.md 1.11; disassembly C0/179A",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0146",
+  "name": null,
+  "expr": "FR_NMI_TILEMAP_JOB",
+  "index": "",
+  "comment": "the tilemap upload the next field NMI owes (1-4 a copy style's map, bits 3 / 4 the caption plane C0/2782, bit 5 C0/281F)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0148",
+  "name": null,
+  "expr": "FV_DMA_VRAM_ADDR",
+  "index": "",
+  "comment": "the VRAM word address (word) of the field's DMA to VRAM: C0/2DC8 `LDX $48 / STX $2116`; the BG3 character load sets 5000 (C0/6E44 `STX $48`)",
+  "source": "disassembly C0/2DC8-2DF0; move.c:3889",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0149",
+  "name": null,
+  "expr": "FV_DMA_VRAM_ADDR + 1",
+  "index": "",
+  "comment": "the DMA's VRAM address high byte (16-bit STX $48, C0/6E44)",
+  "source": "disassembly C0/2DC8",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x014A",
+  "name": null,
+  "expr": "FV_DMA_DMAP",
+  "index": "",
+  "comment": "the transfer mode of the field's DMA to VRAM: C0/2DD2 `LDA $4A / STA $4370` (DMAP7); 01 at C0/6E51",
+  "source": "disassembly C0/2DC8-2DF0; move.c:3892",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x014B",
+  "name": null,
+  "expr": "FR_DMA_ABUS_ADDR",
+  "index": "",
+  "comment": "the DMA's A-bus address (word): C0/2DDC `LDX $4B / STX $4372`; 5080 at C0/6E49",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x014C",
+  "name": null,
+  "expr": "FR_DMA_ABUS_ADDR + 1",
+  "index": "",
+  "comment": "the DMA's A-bus address high byte",
+  "source": "src/field_ram.h FR_DMA_ABUS_ADDR (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x014D",
+  "name": null,
+  "expr": "FR_DMA_ABUS_BANK",
+  "index": "",
+  "comment": "the DMA's A-bus bank (C0/2DE1); 7F at C0/6E4D",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x014E",
+  "name": null,
+  "expr": "FR_DMA_COUNT",
+  "index": "",
+  "comment": "the DMA's byte count (word): C0/2DE6 `LDX $4E / STX $4375`; 0400 at C0/6E56",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x014F",
+  "name": null,
+  "expr": "FR_DMA_COUNT + 1",
+  "index": "",
+  "comment": "the DMA's byte count high byte",
+  "source": "src/field_ram.h FR_DMA_COUNT (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0150",
+  "name": null,
+  "expr": "FV_PAD_DECODED_EDGE_LATCH",
+  "index": "",
+  "comment": "the script's latch of decoded new presses: the main loop ORs the decoded edge in a frame (C0/009C `LDA $00F6 / TSB $50`), ops 3B / 3C branch on a bit and consume it (C0/671A-6720, 6725-672E `TRB $50`); the load clears it with $0151 (C0/0C10, 16-bit)",
+  "source": "disassembly C0/0097-009F, C0/6719-6730; disasm/notes/events.md (C0/66B2..6790); live_vm_op_gaps.md 37",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0151",
+  "name": null,
+  "expr": "FV_PAD_RAW_EDGE_LATCH",
+  "index": "",
+  "comment": "the script's latch of raw new presses: the main loop ORs $00F0 in a frame (C0/0097 `LDA $00F0 / TSB $51`), ops 3F-44 branch on a bit and consume it (C0/6733-6782 `LDA $51 / AND / TRB $51`)",
+  "source": "disassembly C0/0097-009A, C0/6733-6782; events.md (C0/66B2..6790)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0153",
+  "name": null,
+  "expr": "FR_HDMA_BUILD_FLAGS",
+  "index": "",
+  "comment": "the HDMA tables' double-buffer byte: `& 0F` the set last built, bit 7 around the battle's build",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0154",
+  "name": null,
+  "expr": "FR_SCRIPT_REQUEST_FLAGS",
+  "index": "",
+  "comment": "the field's request latches (bit 0 op DA, bit 1 op FF 9D's TRB C0/41DE, bits 2-4 the caption plane, bit 5 a treasure's box)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0155",
+  "name": null,
+  "expr": "FR_LEAD_PLANE",
+  "index": "",
+  "comment": "the plane the lead walks on; the load sets 1 (C0/0C4C)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0158",
+  "name": null,
+  "expr": "BR_FIELD_IDLE_COUNTER",
+  "index": "",
+  "comment": "the field's idle counter (word): the idle chain C0/A1FD `LDA $58` compares it, C0/A171 / A18C STZ it, the load clears it (C0/0C1A)",
+  "source": "src/battle_ram.h; move.c:929-957",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0159",
+  "name": null,
+  "expr": "BR_FIELD_IDLE_COUNTER + 1",
+  "index": "",
+  "comment": "the idle counter's high byte (C0/A173 / A18E STZ $59)",
+  "source": "src/battle_ram.h BR_FIELD_IDLE_COUNTER (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x015D",
+  "name": null,
+  "expr": "FR_CHEST_REQUEST_TILE",
+  "index": "",
+  "comment": "the opened chest's map cell (word), column here: the box's camera test C0/2758-2766",
+  "source": "src/field_ram.h; move.c:3509",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x015E",
+  "name": null,
+  "expr": "FR_CHEST_REQUEST_TILE + 1",
+  "index": "",
+  "comment": "the opened chest's row (C0/2768-2776)",
+  "source": "src/field_ram.h FR_CHEST_REQUEST_TILE (word); move.c:3509",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x015F",
+  "name": null,
+  "expr": "FR_IRQ_MAP_JOBS",
+  "index": "",
+  "comment": "the map jobs the main loop asks the field IRQ for; the load clears it (C0/0BE4)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0162",
+  "name": null,
+  "expr": "FR_DECISION_STATE",
+  "index": "",
+  "comment": "the decision box's state: 0 none, 1 requested (C0/3697), 2 live, 3 confirmed",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0163",
+  "name": null,
+  "expr": "FR_DECISION_CURSOR_LINE",
+  "index": "",
+  "comment": "the decision cursor's line; the load sets 80 (C0/0BEE)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0164",
+  "name": null,
+  "expr": "FR_DECISION_FIRST_LINE",
+  "index": "",
+  "comment": "the decision's first option line, (operand2 >> 2) & 3 (C0/368D-3693)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0165",
+  "name": null,
+  "expr": "FV_DECISION_LAST_LINE",
+  "index": "",
+  "comment": "the decision's last option line, operand2 & 3: ops C0 / C3 / C4 `AND #03 / STA $65` (C0/3689-368B); the cursor wraps between $64 and it (C0/1B1C `CMP $65`, 1B32 `LDA $65`)",
+  "source": "disasm/notes/textbox.md 269-273, 297; disassembly C0/1B19-1B32; move.c:1732",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0166",
+  "name": null,
+  "expr": "FV_DECISION_RESULT_LINE",
+  "index": "",
+  "comment": "the confirmed decision line: C0/1AFE-1B06 `LDA $63 / ... / STA $66` on the confirm, read by the ops' completion arm into the object's result $7F0A80,X (C0/3663 `LDA $66`, 36CC, 3700)",
+  "source": "disasm/notes/textbox.md 268, 273; disassembly C0/1AFE-1B0A; move.c:1721",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0167",
+  "name": null,
+  "expr": "FV_RUNNER_OPS_LEFT",
+  "index": "",
+  "comment": "the event runner's live op counter for the object's visit: C0/5A93 `LDA $68 / STA $67`, `DEC $67 / BNE` after each op that returns carry set (C0/5AB6)",
+  "source": "disassembly C0/5A93-5AB8; disasm/notes/frame_wiring.md 623-658; move.c:4818-4834",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0168",
+  "name": null,
+  "expr": "FV_RUNNER_OP_BUDGET",
+  "index": "",
+  "comment": "the event runner's op budget a visit, the reload of $67 (C0/5A93 `LDA $68`); its only writer is the load's `LDA #05 / STA $68` (C0/0BCA)",
+  "source": "disassembly C0/5A93; frame_wiring.md 623-658; source_comments_archive.md 8884; ct_vm_wram.c:58",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0169",
+  "name": null,
+  "expr": "FV_RUNNER_RASTER_DEADLINE",
+  "index": "",
+  "comment": "the event runner's raster deadline (word): C0/5A46-5A5F reads V from $213D and `CMP $69 / BCS ->5A90` ends the pass; the object init sets 0048 (C0/56A6 `LDX #0048 / STX $69`)",
+  "source": "disassembly C0/5A46-5A5F; frame_wiring.md 1486-1490; ct_vm_wram.c:116-119",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x016A",
+  "name": null,
+  "expr": "FV_RUNNER_RASTER_DEADLINE + 1",
+  "index": "",
+  "comment": "the runner deadline word's high byte (16-bit STX $69, C0/56A9)",
+  "source": "ct_vm_wram.c:119; disassembly C0/5A56-5A5D (16-bit CMP $69)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x016B",
+  "name": null,
+  "expr": "FV_DRAIN_RASTER_DEADLINE",
+  "index": "",
+  "comment": "the anim drain's raster deadline (word): C0/CA99 `CMP $6B / BCS` ends the drain pass; the object init sets 0078 (C0/56AB `LDX #0078 / STX $6B`), op 47 stores its operand to the low byte (C0/678A-678E)",
+  "source": "disasm/notes/anim_drain_cad9.md sec. 16 (925); frame_wiring.md 1457; events.md (0x47, C0/6788); ct_vm_wram.c:116-120; move.c:5456",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x016C",
+  "name": null,
+  "expr": "FV_DRAIN_RASTER_DEADLINE + 1",
+  "index": "",
+  "comment": "the drain deadline word's high byte (16-bit STX $6B, C0/56AE)",
+  "source": "ct_vm_wram.c:120; move.c:5456",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x016D",
+  "name": null,
+  "expr": "FR_CURRENT_OBJECT",
+  "index": "",
+  "comment": "the object the pass is on (index x 2): the runner's C0/5A9C `STX $6D`, the drain's C0/CAA6 `STA $6D`",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x016E",
+  "name": null,
+  "expr": "FR_CURRENT_OBJECT + 1",
+  "index": "",
+  "comment": "the high byte 16-bit `LDX $6D` / `LDY $6D` take (C0/3651, CD2C, C741)",
+  "source": "src/field_ram.h FR_CURRENT_OBJECT; move.c:1715-1717",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0171",
+  "name": null,
+  "expr": "FV_SPRITE_HEAP_CURSOR",
+  "index": "",
+  "comment": "the $7F sprite heap's next free byte (word): C0/456C `LDA $71 / STA $1280,X`",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0172",
+  "name": null,
+  "expr": "FV_SPRITE_HEAP_CURSOR + 1",
+  "index": "",
+  "comment": "the heap cursor's high byte",
+  "source": "src/field_vm.h FV_SPRITE_HEAP_CURSOR (16-bit)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0173",
+  "name": null,
+  "expr": "FV_OP82_LOAD_COUNT",
+  "index": "",
+  "comment": "the count of op 82's sprite loads this location: C0/58DC `STZ $73` at the load, `INC $73` after each (C0/4665, 46D9); C0/463B / 4686 `LDA $73 / CMP #01 / BMI / BEQ` route the heap cursor to $29C8 (0), $29D4 (1) or $29E0",
+  "source": "disassembly C0/463B-4647, C0/58DA-58DC; disasm/notes/field_load_cost.md 507; move.c:5495-5500, 5613; ct_vm.c:1600",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0174",
+  "name": null,
+  "expr": "FV_RUN_QUEUE_HEAD",
+  "index": "",
+  "comment": "the event runner's linked queue head (object index x 2, bit 7 empty): C0/5A31-5A3D prepends the lead (`STA $80,X / STX $0174`), the load empties it (C0/58CD `LDA #80 / STA $74`)",
+  "source": "disassembly C0/5A01-5A44, C0/58CD-58D5; disasm/notes/frame_wiring.md 3220-3226; field_d9_party_walk.md 35",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0175",
+  "name": null,
+  "expr": "FV_RUN_QUEUE_TAIL",
+  "index": "",
+  "comment": "the event runner's linked queue tail: C0/5A08-5A1B appends every other object (`CPX $0175`, `STA $0175`); 80 = empty (C0/58D1)",
+  "source": "disassembly C0/5A01-5A44, C0/58CD-58D5; frame_wiring.md 3220-3226",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0176",
+  "name": null,
+  "expr": "FV_ANIM_QUEUE_HEAD",
+  "index": "",
+  "comment": "the anim FIFO's head (object index x 2, bit 7 empty): the enqueue C0/C9D0-C9DB links at the front (`LDA $76 / STA $1081,X / STX $76`), the drain pops it (C0/CAA2 `LDA $76 / BMI`); 80 at the load (C0/58D3)",
+  "source": "disassembly C0/C9A6-C9E0, C0/58CD-58D5; ct_vm_wram.c:103-106; move.c:841-850, 5458-5476",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0177",
+  "name": null,
+  "expr": "FV_ANIM_QUEUE_TAIL",
+  "index": "",
+  "comment": "the anim FIFO's tail: the enqueue C0/C9A6-C9C6 appends (`CPX $77`, `STA $77`), the drain's last-element test C0/CAA8 (head == tail); 80 at the load (C0/58D5)",
+  "source": "disassembly C0/C9A6-C9E0, C0/58CD-58D5; ct_vm_wram.c:103-106; move.c:846-850, 5461",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0178",
+  "skip": "meaning not derived: the join op sets 1 (C0/392F), the member loaders force non-zero to 2 (C0/432E / 43E1), the anim enqueue spends 2 (C0/C9E2-C9E8) -- but the field NMI also tests its bits 0 / 1 / 2 as jobs (C0/EB97-EBAB -> C0/8445 / 84C1) and C0/8260.. TSB them; pc_loader_op80.md 182 says the byte's meaning is unread"
+ },
+ {
+  "addr": "0x0179",
+  "name": null,
+  "expr": "FV_ANIM_UPLOAD_CURSOR",
+  "index": "",
+  "comment": "the anim upload queue's cursor, by 2 into the seven tables $0940-$09A0: the drain's C0/CA80 `STZ $79`, the object pass's C0/B107 `STZ $79`, the append C0/CC78-CCB4 (`INX / INX / STX $79`)",
+  "source": "disasm/notes/anim_drain_cad9.md; frame_wiring.md 800; disassembly C0/B107; move.c:4946-4964, 5448",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x017B",
+  "name": null,
+  "expr": "FR_OAM_MAIN_END_MARK",
+  "index": "",
+  "comment": "the draw pass's stale mark of the main sprite group (word); 08A0 at the load (C0/0BB5)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x017C",
+  "name": null,
+  "expr": "FR_OAM_MAIN_END_MARK + 1",
+  "index": "",
+  "comment": "its high byte (16-bit STX $7B)",
+  "source": "src/field_ram.h (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x017D",
+  "name": null,
+  "expr": "FR_OAM_GROUP_B_END_MARK",
+  "index": "",
+  "comment": "the same mark for group B (word); 0900 at the load (C0/0BAB)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x017E",
+  "name": null,
+  "expr": "FR_OAM_GROUP_B_END_MARK + 1",
+  "index": "",
+  "comment": "its high byte (16-bit STX $7D)",
+  "source": "src/field_ram.h (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x017F",
+  "name": null,
+  "expr": "FR_OAM_GROUP_C_END_MARK",
+  "index": "",
+  "comment": "the same mark for group C (word); 0770 at the load (C0/0BB0)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0180",
+  "name": null,
+  "expr": "FR_OAM_GROUP_C_END_MARK + 1",
+  "index": "",
+  "comment": "its high byte (16-bit STX $7F)",
+  "source": "src/field_ram.h (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0181",
+  "name": null,
+  "expr": "FV_OAM_HIGH_CURSOR_MAIN",
+  "index": "",
+  "comment": "the draw pass's write pointer (word) into the OAM high table for the main sprite group: C0/B27B `LDX #0907 / STX $81`, C0/B341-B34C `LDX $0181 / STA $0000,X / INX / STX $0181`",
+  "source": "disasm/notes/oam.md 50, 78, 122, 355; disassembly C0/B27B-B27E, C0/B341-B34C; move.c:5373",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0182",
+  "name": null,
+  "expr": "FV_OAM_HIGH_CURSOR_MAIN + 1",
+  "index": "",
+  "comment": "its high byte (16-bit STX $81)",
+  "source": "disassembly C0/B27B-B27E",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0183",
+  "skip": "meaning not derived: the draw pass's head zeroes the word (C0/B280 `LDX #0000 / STX $83`); its reader was not identified in the notes (oam.md) or the port"
+ },
+ {
+  "addr": "0x0184",
+  "skip": "the high byte of the word $0183 the draw pass zeroes (C0/B283); meaning not derived"
+ },
+ {
+  "addr": "0x0185",
+  "name": null,
+  "expr": "FV_OAM_HIGH_CURSOR_GROUP_B",
+  "index": "",
+  "comment": "the draw pass's OAM high-table write pointer (word) for group B: C0/B285 `LDX #091A / STX $85`, C0/B397-B3A2 `LDX $0185 / STA $0000,X / INX / STX $0185`",
+  "source": "disasm/notes/oam.md 51, 78, 122, 355; disassembly C0/B285-B288; move.c:5375",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0186",
+  "name": null,
+  "expr": "FV_OAM_HIGH_CURSOR_GROUP_B + 1",
+  "index": "",
+  "comment": "its high byte (16-bit STX $85)",
+  "source": "disassembly C0/B285-B288",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0187",
+  "skip": "meaning not derived: the draw pass's head zeroes the word (C0/B28A `LDX #0000 / STX $87`); reader not identified"
+ },
+ {
+  "addr": "0x0188",
+  "skip": "the high byte of the word $0187 the draw pass zeroes (C0/B28D); meaning not derived"
+ },
+ {
+  "addr": "0x0189",
+  "name": null,
+  "expr": "FV_OAM_HIGH_CURSOR_GROUP_C",
+  "index": "",
+  "comment": "the draw pass's OAM high-table write pointer (word) for group C: C0/B271 `LDX #0901 / STX $89`, C0/B3BB-B3C6 `LDX $0189 / STA $0000,X / INX / STX $0189`",
+  "source": "disasm/notes/oam.md 52, 78, 355; move.c:5371",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x018A",
+  "name": null,
+  "expr": "FV_OAM_HIGH_CURSOR_GROUP_C + 1",
+  "index": "",
+  "comment": "its high byte (16-bit STX $89)",
+  "source": "move.c:5371 (C0/B271-B274)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x018B",
+  "skip": "meaning not derived: the draw pass's head zeroes the word (C0/B276 `LDX #0000`, B279 `STX $8B`); reader not identified"
+ },
+ {
+  "addr": "0x018C",
+  "skip": "the high byte of the word $018B the draw pass zeroes (C0/B279); meaning not derived"
+ },
+ {
+  "addr": "0x018D",
+  "name": null,
+  "expr": "FV_PC_OBJECT",
+  "index": "[char id]",
+  "comment": "the object (index x 2) that holds each playable character, by character id 0..6; bit 7 = none here: op 80's chain `LDA $6D / STA $8D + id` (C0/4226-4268) and its seven one-byte siblings (C0/41E4..4214), the join reads it (C0/3933); the load fills 80 (C0/0C26-0C32)",
+  "source": "disasm/notes/menu2_form_screen.md 474-479, 553; pc_loader_op80.md; move.c:4165-4182, 2070",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x018E",
+  "name": null,
+  "expr": "FV_PC_OBJECT + 1",
+  "index": "",
+  "comment": "character 1's object (C0/0C28 `STA $8E` at the load)",
+  "source": "menu2_form_screen.md 553; ct_vm_wram.c:79",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x018F",
+  "name": null,
+  "expr": "FV_PC_OBJECT + 2",
+  "index": "",
+  "comment": "character 2's object (C0/0C2A)",
+  "source": "menu2_form_screen.md 553; ct_vm_wram.c:79",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0190",
+  "name": null,
+  "expr": "FV_PC_OBJECT + 3",
+  "index": "",
+  "comment": "character 3's object (C0/0C2E)",
+  "source": "menu2_form_screen.md 553; ct_vm_wram.c:80",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0191",
+  "name": null,
+  "expr": "FV_PC_OBJECT + 4",
+  "index": "",
+  "comment": "(= FV_PC_OBJ_CHAR4) the field object (index x 2) of character id 4, 80 = that PC has no object here: byte 4 of the row $018D + charId (range 0 names its base -- prefer `<that name> + 4` if it exists); the PC loader's `LDA $6D / STA $91` (C0/424E), 80 at the load (C0/0C2C-0C32), the menu return re-stages each through C0/597D (C0/1A39-1A5A `LDA $91 / BMI`)",
+  "source": "disasm/notes/menu2_form_screen.md (C0/421E-4268 listing); menu2_shell_exit.md table (`$7E018D..$0193` = PC object index by charId); disassembly C0/41FC-4216, C0/1A39-1A5A",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0192",
+  "name": null,
+  "expr": "FV_PC_OBJECT + 5",
+  "index": "",
+  "comment": "(= FV_PC_OBJ_CHAR5) the field object (index x 2) of character id 5, 80 = that PC has no object here: byte 5 of the row $018D + charId (range 0 names its base -- prefer `<that name> + 5` if it exists); the PC loader's `LDA $6D / STA $92` (C0/4258), 80 at the load (C0/0C2C-0C32), the menu return re-stages each through C0/597D (C0/1A39-1A5A `LDA $92 / BMI`)",
+  "source": "disasm/notes/menu2_form_screen.md (C0/421E-4268 listing); menu2_shell_exit.md table (`$7E018D..$0193` = PC object index by charId); disassembly C0/41FC-4216, C0/1A39-1A5A",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0193",
+  "name": null,
+  "expr": "FV_PC_OBJECT + 6",
+  "index": "",
+  "comment": "(= FV_PC_OBJ_CHAR6) the field object (index x 2) of character id 6, 80 = that PC has no object here: byte 6 of the row $018D + charId (range 0 names its base -- prefer `<that name> + 6` if it exists); the PC loader's `LDA $6D / STA $93` (C0/4262), 80 at the load (C0/0C2C-0C32), the menu return re-stages each through C0/597D (C0/1A39-1A5A `LDA $93 / BMI`)",
+  "source": "disasm/notes/menu2_form_screen.md (C0/421E-4268 listing); menu2_shell_exit.md table (`$7E018D..$0193` = PC object index by charId); disassembly C0/41FC-4216, C0/1A39-1A5A",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0194",
+  "name": null,
+  "expr": "MR_FIELD_PARTY_SHADOW",
+  "index": "",
+  "comment": "the field's shadow of the active party $2980 (seat 0): the load's C0/0C34 `LDA $7E2980 / STA $94`, refreshed at C0/1A5D",
+  "source": "src/menu_ram.h MR_FIELD_PARTY_SHADOW; disassembly C0/1A5D-1A6D; ct_vm_wram.c l.81 (C0/0C34-0C44)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0195",
+  "name": null,
+  "expr": "MR_FIELD_PARTY_SHADOW + 1",
+  "index": "",
+  "comment": "the shadow of $2981 (seat 1): C0/0C3A-0C3E, C0/1A63-1A67",
+  "source": "src/menu_ram.h MR_FIELD_PARTY_SHADOW; disassembly C0/1A5D-1A6D; ct_vm_wram.c l.81 (C0/0C34-0C44)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0196",
+  "name": null,
+  "expr": "MR_FIELD_PARTY_SHADOW + 2",
+  "index": "",
+  "comment": "the shadow of $2982 (seat 2): C0/0C40-0C44, C0/1A69-1A6D",
+  "source": "src/menu_ram.h MR_FIELD_PARTY_SHADOW; disassembly C0/1A5D-1A6D; ct_vm_wram.c l.81 (C0/0C34-0C44)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0197",
+  "name": null,
+  "expr": "FV_PARTY_LEAD",
+  "index": "",
+  "comment": "the lead's object index x 2, bit 7 none ($97; C0/42B3 stores it, C0/435C / 395B LDA $97); the three slots are $97 / $99 / $9B, so `0x0197 + s * 2` is FV_PARTY_LEAD + 2 * seat",
+  "source": "src/field_vm.h FV_PARTY_LEAD (same byte as battle_ram.h BR_FIELD_PARTY_OBJ); disasm/notes/menu2_form_screen.md (C0/426A-4281)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0198",
+  "name": null,
+  "expr": "FV_PARTY_LEAD + 1",
+  "index": "",
+  "comment": "the high byte of the lead slot's word, 0: the 16-bit reads `LDX $97` (C0/0221, C0/32CA) take it as the X index's high byte",
+  "source": "src/field_vm.h FV_PARTY_LEAD; move.c l.1407 / l.2010 (C0/32CA, 16-bit `LDX $97`); src/field_frames.c already reads FV_PARTY_LEAD + 1",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0199",
+  "name": null,
+  "expr": "FV_PARTY_MEMBER2",
+  "index": "",
+  "comment": "the second member's object index x 2, bit 7 none ($99: C0/345F `LDA $99 / BPL`, C0/3980-3986 shift the slots down)",
+  "source": "src/field_vm.h FV_PARTY_MEMBER2",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x019B",
+  "name": null,
+  "expr": "FV_PARTY_MEMBER3",
+  "index": "",
+  "comment": "the third member's object index x 2, bit 7 none ($9B: C0/34E2, C0/3988 `LDA #80 / STA $9B`)",
+  "source": "src/field_vm.h FV_PARTY_MEMBER3",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01AB",
+  "name": null,
+  "expr": "FV_RING_HEAD",
+  "index": "",
+  "comment": "the follower ring's write head 0..7F: C0/9E42 `LDA $AB / INC A / AND #7F / STA $AB`; `0x01AB + member` (ct_vm.c l.879) is the member's cursor $AC / $AD",
+  "source": "src/field_vm.h FV_RING_HEAD; src/menu_ram.h MR_FIELD_FOLLOW_RING_CURSOR; disasm/notes/party_follower_ring.md sec. 2",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01AC",
+  "name": null,
+  "expr": "MR_FIELD_FOLLOW_RING_CURSOR",
+  "index": "",
+  "comment": "the second member's read cursor into the follower ring ($AC = FV_RING_HEAD + 1): C0/327D-3281 `LDA $AB / STA $AC / STA $AD`, C0/4356 STZ; the sources outside these files already read it by the MR_ name",
+  "source": "src/field_vm.h FV_RING_HEAD; src/menu_ram.h MR_FIELD_FOLLOW_RING_CURSOR; disasm/notes/party_follower_ring.md sec. 2",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01AD",
+  "name": null,
+  "expr": "MR_FIELD_FOLLOW_RING_CURSOR + 1",
+  "index": "",
+  "comment": "the third member's read cursor into the follower ring ($AD = FV_RING_HEAD + 2): C0/3281 STA $AD, C0/4356 / 4409 STZ",
+  "source": "src/field_vm.h FV_RING_HEAD; src/menu_ram.h MR_FIELD_FOLLOW_RING_CURSOR; disasm/notes/party_follower_ring.md sec. 2",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01AE",
+  "name": null,
+  "expr": "FV_BIG_SPRITE_OBJ",
+  "index": "",
+  "comment": "the object (index x 2) whose 24-piece sprite op 0x83 staged, bit 7 none: C0/47DC `LDA $1201,X / AND #03 / CMP #03` -> C0/47E5 `LDX $6D / STX $AE / JSR C0/E12A`; 80 at the load (C0/0C46-0C4A); the menu return re-stages its picture, C0/020B `LDA $AE / BMI / TAX / STX $6D / JSR C0/E12A` (its only reader in bank C0)",
+  "source": "disassembly C0/47DC-47E9, C0/0209-0212 (operand scan of bank C0: 020B, 0C4A, 47E7 only); disasm/notes/anim_drain_cad9.md l.1068-1072 (the size-3 arm and the reload chain's C0/0212)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01B1",
+  "name": null,
+  "expr": "FV_GFX_PACKET_TABLE_BANK",
+  "index": "",
+  "comment": "the bank byte (E4) of the long pointer $AF -> $E4:2000, the graphics-packet pointer table, 3 bytes an entry (`LDA [$AF],Y` C0/467A, C0/4529); C0/0BBA `LDA #E4 / STA $B1`, the word from $E4:FFE0 (C0/0BFC)",
+  "source": "disasm/notes/object_loader.md \"The four ROM tables it reads\" (C0/0BB0-0C0E); ct_vm_wram.c l.56 (C0/0BBA-0BC2) and l.70-73; wram_load_census.md l.332",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01B4",
+  "name": null,
+  "expr": "FV_FRAME_RECORD_TABLE_BANK",
+  "index": "",
+  "comment": "the bank byte (E4) of the long pointer $B2 -> $E4:2300, the animation frame-record pointer table, 3 bytes an entry (`[$B2],Y` -> $1380,X / $1300,X in the loaders C0/45A8..); C0/0BBA-0BC2 `STA $B4`",
+  "source": "disasm/notes/object_loader.md \"The four ROM tables it reads\" (C0/0BB0-0C0E); ct_vm_wram.c l.56 (C0/0BBA-0BC2) and l.70-73; wram_load_census.md l.332",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01B7",
+  "name": null,
+  "expr": "FV_SEQ_BASE_TABLE_BANK",
+  "index": "",
+  "comment": "the bank byte (E4) of the long pointer $B5 -> $E4:2600, the sequence-base table, a word an entry (`[$B5],Y` -> $1500,X, the difference of two entries >> 2 -> $1480,X); C0/0BBA-0BC2 `STA $B7`",
+  "source": "disasm/notes/object_loader.md \"The four ROM tables it reads\" (C0/0BB0-0C0E); ct_vm_wram.c l.56 (C0/0BBA-0BC2) and l.70-73; wram_load_census.md l.332",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01BA",
+  "name": null,
+  "expr": "FV_SPEED_TABLE_BANK",
+  "index": "",
+  "comment": "the bank byte (E4) of the long pointer $B8 -> $E4:2800, the speed-table base, a word an entry (`[$B8],Y` -> $1580,X); C0/0BBA-0BC2 `STA $BA`",
+  "source": "disasm/notes/object_loader.md \"The four ROM tables it reads\" (C0/0BB0-0C0E); ct_vm_wram.c l.56 (C0/0BBA-0BC2) and l.70-73; wram_load_census.md l.332",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01BB",
+  "name": null,
+  "expr": "FR_NO_BG3_TILESET",
+  "index": "",
+  "comment": "1 when the location has no BG3 tileset (C0/6E22 `LDA #01 / STA $BB`), cleared by the load (C0/0BE8); move.c l.3853 tests it beside $0BCA bit 0",
+  "source": "src/field_ram.h FR_NO_BG3_TILESET",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01BC",
+  "name": null,
+  "expr": "FV_AUTO_SCROLL_ON",
+  "index": "",
+  "comment": "op 0xF4's operand, the camera's auto-scroll enable: C0/3D8A `STA $BC` (0 also zeroes $1D4E / $1D4F), cleared by the load (C0/0BA4 STZ); while non-zero C0/91F8 `LDA $01BC / BEQ ->9238` derives the per-frame deltas $1D4E / $1D4F from $0400's bits 2 / 1 / 0 (C0/91FD-9236)",
+  "source": "disasm/notes/field_camera_unification.md (table l.42-43, l.116-117, op table l.197); disassembly C0/91F8-9236; operand scan of bank C0: 0BA4, 3D8A, 91F8 only",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01BF",
+  "name": null,
+  "expr": "FV_LOADER_REC_OFFSET",
+  "index": "",
+  "comment": "the sprite descriptor's record offset in the object loaders (word): id x 5 (PC C0/449E, NPC C0/45A3 `LDX $4216 / STX $BF`) or id x 10 (op 0x83, C0/46F5), re-read by `LDX $BF` before each field of $E4:F000 / F023 / F600. (Other bank-C0 code reuses DP $BF -- C0/6472, C0/8088 -- none of it in these sources.)",
+  "source": "disasm/notes/object_loader.md (C0/4590: `45A3 LDX $4216 / STX $BF  $BF = the record offset`); move.c ctLoaderWalk l.5510; disassembly (STX $BF at C0/449E, 45A6, 46F5; LDX $BF at 44C1.., 45C9.., 4718..)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01C0",
+  "name": null,
+  "expr": "FV_LOADER_REC_OFFSET + 1",
+  "index": "",
+  "comment": "the high byte of the loaders' record offset (C0/45A6 STX $BF, 16-bit)",
+  "source": "disasm/notes/object_loader.md (C0/4590: `45A3 LDX $4216 / STX $BF  $BF = the record offset`); move.c ctLoaderWalk l.5510; disassembly (STX $BF at C0/449E, 45A6, 46F5; LDX $BF at 44C1.., 45C9.., 4718..)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01C1",
+  "skip": "direct-page scratch with several meanings in move.c: $C1 is C0/30xx's value (l.861), a count (C0/4B01, 4A23, 6865: 16-bit) and op 0x9x's operand 3 (C0/4D34)"
+ },
+ {
+  "addr": "0x01C2",
+  "skip": "direct-page scratch with several meanings in move.c: the high byte of $C1's 16-bit scratch stores (C0/4B01, 4A23, 6865), no single meaning"
+ },
+ {
+  "addr": "0x01C3",
+  "skip": "direct-page scratch with several meanings in move.c: $C3 is C0/A8A5's window scratch, an op's IP spill (C0/349F, 34F4, 6392, 63D1, 63FD `STX $C3`) and the OAM emit's screen X (C0/B79C)"
+ },
+ {
+  "addr": "0x01C4",
+  "skip": "direct-page scratch with several meanings in move.c: the high byte of $C3 (the window scratch C0/A8B1, the IP spills, the OAM emit's screen X)"
+ },
+ {
+  "addr": "0x01C5",
+  "skip": "direct-page scratch with several meanings in move.c: $C5 is C0/A8BD's window scratch and the OAM emit's 9-bit screen Y (C0/B796, C0/C74A)"
+ },
+ {
+  "addr": "0x01C6",
+  "skip": "direct-page scratch with several meanings in move.c: $C6 is C0/A8C9's window scratch and bit 8 of the OAM emit's screen Y (C0/B796)"
+ },
+ {
+  "addr": "0x01C7",
+  "name": null,
+  "expr": "FV_SCRIPT_IP_SPILL",
+  "index": "",
+  "comment": "$C7: the op's own IP (or the IP past its operands), 16-bit, spilled so that a helper may eat X / Y (C0/3009 STY $C7, C0/3DBB STX $C7, re-read by LDX $C7)",
+  "source": "src/field_vm.h FV_SCRIPT_IP_SPILL; every one of the 35 sites in move.c / ct_vm_mover.c is an op's STY / STX $C7 (C0/3009, 326C, 345A, 3BA2, 4A4E, 4892, 3DBB, 3F33, 4D22, 5188, 52B4 ...)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01C8",
+  "name": null,
+  "expr": "FV_SCRIPT_IP_SPILL + 1",
+  "index": "",
+  "comment": "the high byte of the IP spill $C7 (16-bit STY / STX)",
+  "source": "src/field_vm.h FV_SCRIPT_IP_SPILL; every one of the 35 sites in move.c / ct_vm_mover.c is an op's STY / STX $C7 (C0/3009, 326C, 345A, 3BA2, 4A4E, 4892, 3DBB, 3F33, 4D22, 5188, 52B4 ...)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01CD",
+  "name": null,
+  "expr": "FV_PEEK_PTR",
+  "index": "",
+  "comment": "ops 0x48 / 0x49's 24-bit source pointer, the three script bytes C0/67A4-67B6 store to $CD / $CE / $CF; C0/6792 / C0/67CA read `LDA [$CD]` into the local $7F0200,X. (C0/E12A / C0/80FC also build a pointer here -- frame_wiring.md l.2027 -- not in these sources.)",
+  "source": "disasm/notes/events.md l.486 (ops 0x48 / 0x49: the pointer the prologue C0/67A2 stages at $01CD-$01CF); disassembly C0/67A2-67CA (`STA $CD / $CE / $CF`, `LDA [$CD]`); move.c CtVmReadPtrFamily",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01CE",
+  "name": null,
+  "expr": "FV_PEEK_PTR + 1",
+  "index": "",
+  "comment": "the middle byte of ops 0x48 / 0x49's pointer (C0/67AB-67AF STA $CE)",
+  "source": "disasm/notes/events.md l.486 (ops 0x48 / 0x49: the pointer the prologue C0/67A2 stages at $01CD-$01CF); disassembly C0/67A2-67CA (`STA $CD / $CE / $CF`, `LDA [$CD]`); move.c CtVmReadPtrFamily",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01CF",
+  "name": null,
+  "expr": "FV_PEEK_PTR + 2",
+  "index": "",
+  "comment": "the bank byte of ops 0x48 / 0x49's pointer (C0/67B2-67B6 STA $CF)",
+  "source": "disasm/notes/events.md l.486 (ops 0x48 / 0x49: the pointer the prologue C0/67A2 stages at $01CD-$01CF); disassembly C0/67A2-67CA (`STA $CD / $CE / $CF`, `LDA [$CD]`); move.c CtVmReadPtrFamily",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01D0",
+  "name": null,
+  "expr": "FV_POKE_PTR",
+  "index": "",
+  "comment": "ops 0x4A-0x4D's 24-bit destination pointer: the prologue C0/67E3 stores three script bytes to $D0 / $D1 / $D2 (C0/67E9, 67F0, 67F7) and the op writes through `[$D0]`. (C0/E12A stores its own $D0 / $D2, C0/E131-E146 -- not in these sources.)",
+  "source": "move.c ctVmPtr67E3 comment (C0/67E3: the poke family's prologue, ops 0x4A-0x4D, stores at 67E9 / 67F0 / 67F7); disasm/notes/events.md l.486 (op 0x4A writes through $01D0-$01D2)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01D1",
+  "name": null,
+  "expr": "FV_POKE_PTR + 1",
+  "index": "",
+  "comment": "the middle byte of ops 0x4A-0x4D's pointer (C0/67F0 STA $D1)",
+  "source": "move.c ctVmPtr67E3 comment (C0/67E3: the poke family's prologue, ops 0x4A-0x4D, stores at 67E9 / 67F0 / 67F7); disasm/notes/events.md l.486 (op 0x4A writes through $01D0-$01D2)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01D2",
+  "name": null,
+  "expr": "FV_POKE_PTR + 2",
+  "index": "",
+  "comment": "the bank byte of ops 0x4A-0x4D's pointer (C0/67F7 STA $D2)",
+  "source": "move.c ctVmPtr67E3 comment (C0/67E3: the poke family's prologue, ops 0x4A-0x4D, stores at 67E9 / 67F0 / 67F7); disasm/notes/events.md l.486 (op 0x4A writes through $01D0-$01D2)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01D9",
+  "skip": "direct-page scratch with several meanings in move.c: 98 sites -- a velocity (C0/5638), a priority (ADD7), an operand / displacement (37A6), a screen X then Y (30C3 / 30D9), the call level (5FD5, 6139), a 16-bit value (68CE..), the OAM record base (B7A4), an IP spill (67BD) ..."
+ },
+ {
+  "addr": "0x01DA",
+  "skip": "direct-page scratch with several meanings in move.c: the high byte of $D9's 16-bit scratch stores (C0/37A6, 30C3, 32E1, 68CE, 67BD, B7A4), no single meaning"
+ },
+ {
+  "addr": "0x01DB",
+  "skip": "direct-page scratch with several meanings in move.c: $DB is the velocity's Y half (C0/AC8C, AD0D), a rectangle's width (B09A), a call's target level (5FBE, 6122), an operand word (3DFC), a palette base (493B); the header's FV_ANIM_SHIFT is true only at the anim arms C0/9F0A / 9FA3 (and C0/3947's `LDA $DB`), so the address cannot take one name"
+ },
+ {
+  "addr": "0x01DC",
+  "skip": "direct-page scratch with several meanings in move.c: the high byte / sign extension of $DB (C0/AD77, B096, 5FC1, 6124, 3DFC), no single meaning"
+ },
+ {
+  "addr": "0x01DD",
+  "skip": "direct-page scratch with several meanings in move.c: $DD is the velocity's X half (C0/AD34), a rectangle's height (B0A1 / B0C7), a 16-bit delta (4AF2) and an operand spill (4AA7, 49A8)"
+ },
+ {
+  "addr": "0x01DE",
+  "skip": "direct-page scratch with several meanings in move.c: the high byte / sign extension of $DD (C0/AD65, B098, AFAD, 4AF2), no single meaning"
+ },
+ {
+  "addr": "0x01DF",
+  "skip": "direct-page scratch with several meanings in move.c: $DF is a 16-bit tile X (C0/AD8B), a rectangle's column origin (B002), the call's new priority (5FE3, 6148, 61D0, 60A8), the OAM pointer #0710 (B28F) and a camera Y; the header's FV_SCREEN_MODE_SUB is true only at op 0xFF's C0/3FB5 / 3FDC, so the address cannot take one name"
+ },
+ {
+  "addr": "0x01E0",
+  "skip": "direct-page scratch with several meanings in move.c: the high byte of $DF's 16-bit stores (C0/AD8B, B002, B28F `LDX #0710 / STX $DF`), no single meaning"
+ },
+ {
+  "addr": "0x01E1",
+  "skip": "direct-page scratch with several meanings in move.c: $E1 is the tile's property byte $7000[cell] (C0/ADA8), a rectangle's row origin (B00D) and the call's saved-IP address (5FFF, 6050, 6164, 60C8)"
+ },
+ {
+  "addr": "0x01E2",
+  "skip": "direct-page scratch with several meanings in move.c: the high byte of $E1's 16-bit stores (C0/B00D, 5FFF, 6050, 6164, 60C8); world_ram.h's WR_BG3_WAVE_PHASE is the overworld's reading of this pair and says the field's $E2 / $E3 are a scratch and the sheet id"
+ },
+ {
+  "addr": "0x01E3",
+  "skip": "direct-page scratch with several meanings in move.c: $E3 is a rectangle's column counter (C0/AFDA-AFF4), the call's level row address (6015, 6062, 617A, 60DE), the loaders' sprite / sheet id (4773; C0/5C90 `LDA $E3`) and an IP spill (3546 STY $E3)"
+ },
+ {
+  "addr": "0x01E4",
+  "skip": "direct-page scratch with several meanings in move.c: the high byte of $E3's 16-bit stores (C0/AFAF, 6015, 6062, 617A, 60DE, 3546), no single meaning"
+ },
+ {
+  "addr": "0x01E5",
+  "skip": "direct-page scratch with several meanings in move.c: $E5 is the tile's second property byte $7040[cell] (C0/ADAE, tested at ADB4), the OAM emit's X-high accumulator (B79E / B7C5) and the anim arms' run flag; the header's FV_ANIM_RUN is true only at C0/9E84 / 9E91 and the read at move.c l.930, so the address cannot take one name"
+ },
+ {
+  "addr": "0x01E6",
+  "skip": "direct-page scratch local to the OAM emit C0/B78D: the current piece's X bit 8 (B7B9 STA $E6), cleared with $E5 by the 16-bit B79E STZ $E5; a loop local, no note names it as state"
+ },
+ {
+  "addr": "0x01E7",
+  "skip": "direct-page scratch local to the OAM emit: the second / third group's end offset (C0/BABA-BAC0 `LDA $D9 / ADC #0020 / STA $E7`, the `CPX $E7` bound); a loop local, no note names it as state"
+ },
+ {
+  "addr": "0x01E8",
+  "skip": "the high byte of the OAM emit's loop bound $E7 (C0/BAC0, 16-bit); a loop local"
+ },
+ {
+  "addr": "0x01E9",
+  "skip": "direct-page scratch with several meanings in move.c: $E9 is the approached target object's index (C0/5237 STX $E9, read back at C0/30C5 LDX $E9) and collision.c's X spill around the dispatch (C0/5BE2 STX $E9)"
+ },
+ {
+  "addr": "0x01EA",
+  "skip": "direct-page scratch with several meanings in move.c: the high byte of $E9's 16-bit STX (C0/5237) and the collision test's own STZ $EA (C0/5B95)"
+ },
+ {
+  "addr": "0x01EB",
+  "name": null,
+  "expr": "FV_TOUCH_LATCH",
+  "index": "",
+  "comment": "$EB: C0/881E's touch verdict -- the touched object's index x 2 (C0/3154 LDX $EB), bit 7 = no hit; 80 at the load (C0/0C46-0C48)",
+  "source": "src/field_vm.h FV_TOUCH_LATCH; move.c l.1080 (C0/3154); ct_vm_wram.c l.83 (C0/0C48)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01EE",
+  "skip": "direct-page scratch with several meanings in move.c: $EE is the heading C0/ABA2 builds and the movers consume (C0/AC77, AD0B, AE31, 4EEA, 5298) but also op 0xFF's channel countdown (C0/3F3B `LDA #08 / STA $EE`, 3FA3 DEC $EE)"
+ },
+ {
+  "addr": "0x01EF",
+  "skip": "the heading's zero high byte (C0/ABA2 STZ $EF; the 16-bit STA $EE at C0/4EEA, 4E99, 4F37) -- the high byte of the scratch $EE, which has two meanings in move.c (the heading, and op 0xFF's countdown at C0/3F3B)"
+ },
+ {
+  "addr": "0x01F0",
+  "skip": "direct-page scratch with several meanings in move.c: $F0 is the heading builder's current X (C0/5147, 523B, 4D3F; oam.c C0/ABAD) but also C0/AF5A's 16-bit base word (STX $F0) and op 0xFF's 16-bit accumulator (C0/3F35 STZ $F0, 3F55 SBC $F0, 3F97)"
+ },
+ {
+  "addr": "0x01F1",
+  "skip": "direct-page scratch with several meanings in move.c: $F1 is the heading builder's current Y (C0/514C, 5240, 4D44; oam.c C0/ABA4) but also the high byte of C0/AF5A's word and op 0xFF's level byte (C0/3F45 STA $F1)"
+ },
+ {
+  "addr": "0x01F2",
+  "name": null,
+  "expr": "FV_HEADING_TARGET_X",
+  "index": "",
+  "comment": "the X of the point the heading builder C0/ABA2 measures to (`LDA $F2 / SEC / SBC $F0`, C0/ABAD / ABD0): a target object's tile X $1801,X (C0/5230, 52DB, 5373, 5447, 55B1) or the script's (C0/4D2A); the adjacency tests compare against it (C0/5256-5261). Every DP $F2 site in bank C0 is this one (33 sites, 4D2A-55DF and ABAD / ABD0)",
+  "source": "src/oam.c l.101-102 comment (`$01F0/$01F1 current X/Y, $01F2/$01F3 target X/Y`, oam.md \"C0/ABA2\"); disassembly C0/ABA4-ABB0; operand scan of bank C0",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01F3",
+  "name": null,
+  "expr": "FV_HEADING_TARGET_Y",
+  "index": "",
+  "comment": "the Y of the point the heading builder C0/ABA2 measures to (`LDA $F3 / SEC / SBC $F1`, C0/ABA4): a target object's tile Y $1881,X (C0/5235, 52E0, 5378, 544C, 55B6) or the script's (C0/4D31); the adjacency tests compare against it (C0/5245-5250). (The tile streamers C0/80DD / 8560 / 8686 reuse DP $F3 -- not in these sources.)",
+  "source": "src/oam.c l.101-102 comment (`$01F0/$01F1 current X/Y, $01F2/$01F3 target X/Y`, oam.md \"C0/ABA2\"); disassembly C0/ABA4-ABB0; operand scan of bank C0",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01F4",
+  "skip": "direct-page scratch with several meanings in move.c: $F4 is op 0xFF's operand D (C0/3F2C, 8-bit) and the heading builder's table index (C0/AC0D / AC30 / AC50, 16-bit stores)"
+ },
+ {
+  "addr": "0x01F5",
+  "skip": "the zero high byte of the heading builder's 16-bit `STA $F4` (C0/AC0D / AC30 / AC50); $F4 has two meanings (op 0xFF's C0/3F2C)"
+ },
+ {
+  "addr": "0x01F6",
+  "skip": "direct-page scratch with several meanings in move.c: $F6 is op 0xFF's 16-bit table cursor (C0/3F37, 3F91 LDX $F6, 3F9F STX $F6) and the heading builder's |dx| / |dy| operand (C0/ABB4-ABE5)"
+ },
+ {
+  "addr": "0x01F7",
+  "skip": "direct-page scratch with several meanings in move.c: $F7 is the high byte of op 0xFF's cursor (C0/3F39, 3F9F) and the heading builder's other operand (C0/ABAB-ABE8)"
+ },
+ {
+  "addr": "0x01F8",
+  "name": null,
+  "expr": "FR_RANDOM_CURSOR",
+  "index": "",
+  "comment": "the cursor into the random table C0:FE00: C0/AE29 `INC $F8 / LDX $F8 / LDA $FE00,X`, C0/A231, C0/6D0B; seeded from the play clock at the load (C0/0C70-0C73)",
+  "source": "src/field_ram.h FR_RANDOM_CURSOR; disasm/notes/field_f8_cursor_play_clock.md",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01FA",
+  "name": null,
+  "expr": "FR_BATTLE_SONG_ID",
+  "index": "",
+  "comment": "the battle song's id, 45 from the load's init (C0/0C58 `LDA #45 / STA $FA`); C0/1BC4 posts it",
+  "source": "src/field_ram.h FR_BATTLE_SONG_ID; disasm/notes/audio_song_selection.md l.327",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01FB",
+  "name": null,
+  "expr": "FV_CHEST_SFX_ID",
+  "index": "",
+  "comment": "the chest's sound id: C0/1BA7 `LDA $FB` -> $1E01 with command 19 (its one caller the chest arm C0/16EB); 65 from the load's init (C0/0C54-0C56)",
+  "source": "disasm/notes/field_door_chest_sfx.md (l.12-48: C0/1B90 `LDA $FC`, C0/1BA7 `LDA $FB`, callers table); audio_commands.md l.333; ct_vm_wram.c l.85 (C0/0C50-0C5A); operand scan of bank C0 under D = $0100: 0C56 / 1BA7 and 0C52 / 1B90",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x01FC",
+  "name": null,
+  "expr": "FV_DOOR_SFX_ID",
+  "index": "",
+  "comment": "the door's sound id: C0/1B90 `LDA $FC` -> $1E01 with command 19 (the five door handlers C0/0D92, 0E8F, 1040, 1212, 149D); 53 from the load's init (C0/0C50-0C52)",
+  "source": "disasm/notes/field_door_chest_sfx.md (l.12-48: C0/1B90 `LDA $FC`, C0/1BA7 `LDA $FB`, callers table); audio_commands.md l.333; ct_vm_wram.c l.85 (C0/0C50-0C5A); operand scan of bank C0 under D = $0100: 0C56 / 1BA7 and 0C52 / 1B90",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0300",
+  "name": null,
+  "expr": "WR_LZ_SRC_PTR",
+  "index": "",
+  "comment": "the decompressor C3/0002's source pointer, the address word: C0/467A `LDA [$AF],Y -> $0300` (a sprite sheet's packet), C0/6E2A `STX $0300` ($FD:0000)",
+  "source": "src/world_ram.h WR_LZ_SRC_PTR / WR_LZ_DEST_PTR; disasm/notes/object_loader.md \"Item 3\" (C0/466B-46C2: `[$AF],Y -> $0300 / $0302`, `$71 -> $0303`, `#7F -> $0305`, JSL C3/0002)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0301",
+  "name": null,
+  "expr": "WR_LZ_SRC_PTR + 1",
+  "index": "",
+  "comment": "the high byte of the decompressor's source address (C0/467A, C0/6E2A, 16-bit)",
+  "source": "src/world_ram.h WR_LZ_SRC_PTR / WR_LZ_DEST_PTR; disasm/notes/object_loader.md \"Item 3\" (C0/466B-46C2: `[$AF],Y -> $0300 / $0302`, `$71 -> $0303`, `#7F -> $0305`, JSL C3/0002)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0302",
+  "name": null,
+  "expr": "WR_LZ_SRC_PTR + 2",
+  "index": "",
+  "comment": "the decompressor's source bank (C0/46B2 `[$AF],Y+2 -> $0302`, C0/6E35 #FD)",
+  "source": "src/world_ram.h WR_LZ_SRC_PTR / WR_LZ_DEST_PTR; disasm/notes/object_loader.md \"Item 3\" (C0/466B-46C2: `[$AF],Y -> $0300 / $0302`, `$71 -> $0303`, `#7F -> $0305`, JSL C3/0002)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0303",
+  "name": null,
+  "expr": "WR_LZ_DEST_PTR",
+  "index": "",
+  "comment": "the decompressor C3/0002's destination address word: the sprite heap cursor (C0/467F `LDA $71 -> $0303`, C0/4814), $5080 (C0/6E30)",
+  "source": "src/world_ram.h WR_LZ_SRC_PTR / WR_LZ_DEST_PTR; disasm/notes/object_loader.md \"Item 3\" (C0/466B-46C2: `[$AF],Y -> $0300 / $0302`, `$71 -> $0303`, `#7F -> $0305`, JSL C3/0002)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0304",
+  "name": null,
+  "expr": "WR_LZ_DEST_PTR + 1",
+  "index": "",
+  "comment": "the high byte of the decompressor's destination address (C0/467F, C0/6E30)",
+  "source": "src/world_ram.h WR_LZ_SRC_PTR / WR_LZ_DEST_PTR; disasm/notes/object_loader.md \"Item 3\" (C0/466B-46C2: `[$AF],Y -> $0300 / $0302`, `$71 -> $0303`, `#7F -> $0305`, JSL C3/0002)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0305",
+  "name": null,
+  "expr": "WR_LZ_DEST_PTR + 2",
+  "index": "",
+  "comment": "the decompressor's destination bank, 7F (C0/46B7, C0/4822, C0/6E3A)",
+  "source": "src/world_ram.h WR_LZ_SRC_PTR / WR_LZ_DEST_PTR; disasm/notes/object_loader.md \"Item 3\" (C0/466B-46C2: `[$AF],Y -> $0300 / $0302`, `$71 -> $0303`, `#7F -> $0305`, JSL C3/0002)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0306",
+  "name": null,
+  "expr": "BR_LZ_OUTPUT_LENGTH",
+  "index": "",
+  "comment": "the decompressor C3/0002's output length (word), which moves the sprite heap cursor (C0/46C2 `LDA $0306 / ADC $71`)",
+  "source": "src/battle_ram.h BR_LZ_OUTPUT_LENGTH (C3/08A6); disasm/notes/object_loader.md (C0/46C2 `LDA $0306 / CLC / ADC $71 / STA $71`)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0307",
+  "name": null,
+  "expr": "BR_LZ_OUTPUT_LENGTH + 1",
+  "index": "",
+  "comment": "the high byte of the decompressor's output length (C3/08A6)",
+  "source": "src/battle_ram.h BR_LZ_OUTPUT_LENGTH (C3/08A6); disasm/notes/object_loader.md (C0/46C2 `LDA $0306 / CLC / ADC $71 / STA $71`)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0350",
+  "name": null,
+  "expr": "FV_WIPE_MODE",
+  "index": "",
+  "comment": "the window wipe's mode, 0 = no wipe running: op FF 92 / 94 store 1, FF 93 / 95 store 2 (C0/409A, after `LDA $0350 / BEQ` C0/4091 finds none running); C0/22D8 `LDA $0350 / BEQ` runs C3/01E4 on it each frame, whose 32nd call clears it (C3/023F); the op completes when it reads 0 (C0/4068)",
+  "source": "disasm/notes/field_window_wipe.md sec. 1-2 (the op's listing C0/405D.., C0/22D8, C3/01E4: `$50` / `$51` / `$52` / `$54` under D = $0300) and sec. 3 (C3:0237 `$0351`, C3:023F clears `$0350`); move.c l.2251-2267 (C0/4091-40A5)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0351",
+  "name": null,
+  "expr": "FV_WIPE_STEP",
+  "index": "",
+  "comment": "the window wipe's step counter 0..1F: C0/4095 STZ $0351 at the arm, C3/01E4 `INC $51` a call (D = $0300, C3/0237) and clears it with the mode at 20; its bit 0 picks the table of the pair the step writes ($7F:17C8 odd / $18A8 even)",
+  "source": "disasm/notes/field_window_wipe.md sec. 1-2 (the op's listing C0/405D.., C0/22D8, C3/01E4: `$50` / `$51` / `$52` / `$54` under D = $0300) and sec. 3 (C3:0237 `$0351`, C3:023F clears `$0350`); move.c l.2251-2267 (C0/4091-40A5)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0352",
+  "name": null,
+  "expr": "FV_WIPE_TABLE_PTR",
+  "index": "",
+  "comment": "the long pointer to the wipe's HDMA table pair, $7F:17C8: C0/40A0 `LDX #17C8 / STX $0352`, C0/40A5 `LDA #7F / STA $0354`; C3/01E4 writes its working table at [$54:$52 + $1C0] and the steps at $52 / $52 + $E0",
+  "source": "disasm/notes/field_window_wipe.md sec. 1-2 (the op's listing C0/405D.., C0/22D8, C3/01E4: `$50` / `$51` / `$52` / `$54` under D = $0300) and sec. 3 (C3:0237 `$0351`, C3:023F clears `$0350`); move.c l.2251-2267 (C0/4091-40A5)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0353",
+  "name": null,
+  "expr": "FV_WIPE_TABLE_PTR + 1",
+  "index": "",
+  "comment": "the high byte of the wipe table pointer's address (C0/40A0 STX $0352, 16-bit)",
+  "source": "disasm/notes/field_window_wipe.md sec. 1-2 (the op's listing C0/405D.., C0/22D8, C3/01E4: `$50` / `$51` / `$52` / `$54` under D = $0300) and sec. 3 (C3:0237 `$0351`, C3:023F clears `$0350`); move.c l.2251-2267 (C0/4091-40A5)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0354",
+  "name": null,
+  "expr": "FV_WIPE_TABLE_PTR + 2",
+  "index": "",
+  "comment": "the bank byte of the wipe table pointer, 7F (C0/40A5)",
+  "source": "disasm/notes/field_window_wipe.md sec. 1-2 (the op's listing C0/405D.., C0/22D8, C3/01E4: `$50` / `$51` / `$52` / `$54` under D = $0300) and sec. 3 (C3:0237 `$0351`, C3:023F clears `$0350`); move.c l.2251-2267 (C0/4091-40A5)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x03F6",
+  "name": null,
+  "expr": "FV_ROCK_READY_BY_ACCESSORY",
+  "index": "[accessory id AE..B2]",
+  "comment": "the five rock-triple availability flags addressed by the accessory id: C2/8307 `TAY / LDA $03F6,Y / BEQ` with Y = AE..B2 only (C2/82FE-8304), and $03F6 + AE = $04A4 -- the same five bytes FF/F9AE writes as `$A4,X` (FV_ROCK_TRIPLE_READY); non-zero lets the worn rock set the triple's learned bit (C2/830C `LDA #80 / STA $27A9,Y`)",
+  "source": "disasm/notes/menu2_tech_screen.md sec. 2.6 (C2/82E1 and FF/F958 listings) and table l.587; disassembly FF/F958-F9B9 (D = $0400); move.c ctVmC2F958 / ctVmC2_82E1 (the note's \"no bank-C2 reader\" of $04A4-$04A8 misses this biased read: 0x03F6 + 0xAE = 0x04A4)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0400",
+  "name": null,
+  "expr": "FR_PLAY_CLOCK_FRAMES",
+  "index": "",
+  "comment": "the play clock's frames 0..59: seeds the random cursor at the load (C0/0C70 `LDA $0400 / STA $F8`), and the auto-scroll C0/91FD reads its bits 2 / 1 / 0",
+  "source": "src/field_ram.h FR_PLAY_CLOCK_FRAMES; disasm/notes/field_f8_cursor_play_clock.md; disassembly C0/91FD-922A",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x041B",
+  "name": null,
+  "expr": "FV_C2_WEAPON_ID_SPILL",
+  "index": "",
+  "comment": "the equipped weapon's id as C2/F5ED spills it (word, the high byte 0): `LDA $2629,X / AND #00FF / STA $041B / TAX / LDA $CD6CEC,X` -- the index of the weapon's palette block in bank D1; run for each party seat by the gate's epilogue C2/834D",
+  "source": "disasm/notes/menu2_shell_exit.md (l.320: C2/F5ED `$041B = $7E:2629+X` the equipped WEAPON id; table l.627 `$7E:041B` the equipped weapon id spill); disassembly C2/F606-F60F",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x041C",
+  "name": null,
+  "expr": "FV_C2_WEAPON_ID_SPILL + 1",
+  "index": "",
+  "comment": "the zero high byte of the weapon id spill (C2/F60C, 16-bit STA after AND #00FF)",
+  "source": "disasm/notes/menu2_shell_exit.md (l.320: C2/F5ED `$041B = $7E:2629+X` the equipped WEAPON id; table l.627 `$7E:041B` the equipped weapon id spill); disassembly C2/F606-F60F",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04A0",
+  "name": null,
+  "expr": "FV_ROCK_SCAN_COMBO",
+  "index": "",
+  "comment": "FF/F958's loop index over the five rock triples: FF/F974 STZ $A0 (D = $0400), `LDX $A0`, FF/F9B0 `INC $A0 / LDA $A0 / CMP #05 / BCC`; 05 at rest",
+  "source": "disasm/notes/menu2_tech_screen.md sec. 2.6 (C2/82E1 and FF/F958 listings) and table l.587; disassembly FF/F958-F9B9 (D = $0400); move.c ctVmC2F958 / ctVmC2_82E1",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04A1",
+  "name": null,
+  "expr": "FV_ROCK_SCAN_PREREQ_LEFT",
+  "index": "",
+  "comment": "FF/F958's countdown of a rock triple's three prerequisite techs: FF/F988 `LDA #03 / STA $A1`, FF/F9A8 `DEC $A1 / BNE`",
+  "source": "disasm/notes/menu2_tech_screen.md sec. 2.6 (C2/82E1 and FF/F958 listings) and table l.587; disassembly FF/F958-F9B9 (D = $0400); move.c ctVmC2F958 / ctVmC2_82E1",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04A2",
+  "name": null,
+  "expr": "FV_ROCK_SCAN_TECH_BIT",
+  "index": "",
+  "comment": "FF/F958's prerequisite tech as a bit number (the 1-based id $CC2953,X - 1): FF/F990 `DEC A / STA $A2`, >> 3 the byte of $2837 and `LDA $A2 / AND #07` the bit of FF:F9BB",
+  "source": "disasm/notes/menu2_tech_screen.md sec. 2.6 (C2/82E1 and FF/F958 listings) and table l.587; disassembly FF/F958-F9B9 (D = $0400); move.c ctVmC2F958 / ctVmC2_82E1",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04A3",
+  "name": null,
+  "expr": "FV_ROCK_ABSENT_MASK",
+  "index": "",
+  "comment": "the mask of the characters NOT in the roster: FF/F960 `LDA #FE / STA $A3`, then `TRB $A3` with FF:F9BB[id] for every $2980 slot 0..8 that holds one (FF/F964-F972); a rock triple whose member mask $CC2983,X meets it is skipped (FF/F97E `AND $A3 / BNE`)",
+  "source": "disasm/notes/menu2_tech_screen.md sec. 2.6 (C2/82E1 and FF/F958 listings) and table l.587; disassembly FF/F958-F9B9 (D = $0400); move.c ctVmC2F958 / ctVmC2_82E1; measured 3E there",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04A4",
+  "name": null,
+  "expr": "FV_ROCK_TRIPLE_READY",
+  "index": "[combo 0..4]",
+  "comment": "the five rock-triple availability flags $04A4-$04A8: FF/F978 `STZ $A4,X`, FF/F9AE `INC $A4,X` when no member is absent and the three prerequisite techs are learned; read by C2/8307 as `$03F6,Y` with Y = the accessory id AE..B2 (FV_ROCK_READY_BY_ACCESSORY) and by the battle (C1/DAC6, C1/DB51)",
+  "source": "disasm/notes/menu2_tech_screen.md sec. 2.6 (C2/82E1 and FF/F958 listings) and table l.587; disassembly FF/F958-F9B9 (D = $0400); move.c ctVmC2F958 / ctVmC2_82E1",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04C0",
+  "name": null,
+  "expr": "FV_C2_GATE_ARG_Y",
+  "index": "",
+  "comment": "the party gate C2/8C36's Y argument (C2/8C44 `STY $C0`, D = $0400, 8-bit): the character id its party leaves work on -- the search C2/8CD9 `CMP $C0`, the place C2/8C95 `LDX $C0` / 8C9C `LDA $C0 / STA $2980,Y`, the equip's sheet C2/8D8F `LDA $C0 / STA $4202`; a leaf that takes no character (11, 12) leaves the caller's Y there",
+  "source": "disasm/notes/field_party_gate_family.md (l.162-200: the prologue sets DB = $7E, D = $0400, SEP #30, `STY $C0 / STX $C9`); disassembly C2/8C36-8C5A; move.c ctVmC2Gate",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04C1",
+  "name": null,
+  "expr": "FV_C2_GATE_RESULT",
+  "index": "",
+  "comment": "the party gate's answer: C2/8C4D `STA $C1` after the leaf `JSR ($8C5B,X)`, kept across the epilogue C2/834D and returned in A (C2/8C52 `LDA #00 / XBA / LDA $C1`); 00 found / FF not found for the searches, the count held for leaf 12",
+  "source": "disasm/notes/field_party_gate_family.md (l.162-200: the prologue sets DB = $7E, D = $0400, SEP #30, `STY $C0 / STX $C9`); disassembly C2/8C36-8C5A; move.c ctVmC2Gate",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04C3",
+  "name": null,
+  "expr": "FV_C2_EQUIP_SHEET_PTR",
+  "index": "",
+  "comment": "the address of the character's sheet in the equip leaf C2/8D8F (word): $2600 + id x $50 -- C2/8DA9-8DB1 / 8DED-8DF5 `LDA $4216 / CLC / ADC #2600 / STA $C3`; the slot's address is `$C2894F,X + $C3` (C2/8DC4, 8DFF) and C2/8DDA / 8E18 `LDY $C3` hand it to C2/8D1C",
+  "source": "disassembly C2/8D8F-8E1D (D = $0400); move.c ctVmC2Leaf10 comment; disasm/notes/field_party_gate_family.md l.178 (leaf 10 = op 0xD5)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04C4",
+  "name": null,
+  "expr": "FV_C2_EQUIP_SHEET_PTR + 1",
+  "index": "",
+  "comment": "the high byte of the equip leaf's sheet address (C2/8DB1 / 8DF5 STA $C3, 16-bit)",
+  "source": "disassembly C2/8D8F-8E1D (D = $0400); move.c ctVmC2Leaf10 comment; disasm/notes/field_party_gate_family.md l.178 (leaf 10 = op 0xD5)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04C5",
+  "name": null,
+  "expr": "FV_C2_EQUIP_NEW_ITEM",
+  "index": "",
+  "comment": "the item the equip leaf C2/8D8F puts on, kept while $C9 carries the old one into the bag: C2/8D9F `LDA $C9 / STA $C5`, C2/8E0C `LDA $C5 / STA $C9 / STA $0000,X` before C2/87D5 takes it out of the bag",
+  "source": "disassembly C2/8D8F-8E1D (D = $0400); move.c ctVmC2Leaf10 comment; disasm/notes/field_party_gate_family.md l.178 (leaf 10 = op 0xD5)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04C7",
+  "name": null,
+  "expr": "MR_ITEM_FOUND_SLOT",
+  "index": "",
+  "comment": "the inventory slot the search C2/87FA found: C2/880E `STX $04C7` (X of the first $2400,X == id with $2500,X != 0), read by leaf 12 (C2/8E27 `LDX $C7 / LDA $2500,X`)",
+  "source": "src/menu_ram.h MR_ITEM_FOUND_SLOT; move.c ctVmC2_87FA / ctVmC2Leaf12",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04C8",
+  "name": null,
+  "expr": "MR_ITEM_FOUND_SLOT + 1",
+  "index": "",
+  "comment": "the zero high byte of the found slot's word (C2/8811 STZ $04C8)",
+  "source": "src/menu_ram.h MR_ITEM_FOUND_SLOT (\"word, the high byte 0\")",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04C9",
+  "name": null,
+  "expr": "FV_C2_ITEM_ID",
+  "index": "",
+  "comment": "the item id bank C2's bag routines work on: the party gate stores its X argument there (C2/8C46 `STX $C9`, D = $0400), leaf 12 counts it (C2/8E1E `LDA $C9` -> C2/87FA), the add C2/8791 / the take C2/87D5 `LDA $04C9`, the equip leaf swaps the old and new ids through it (C2/8E07, 8E0E); a leaf that takes no item leaves the caller's X there",
+  "source": "disasm/notes/shop_screen.md sec. 5 (`$04C9` id, `$04CB` qty, `$04CC` class); menu2_equip_change.md (C2/93AC `LDX $04C9` = the item id; C2/8881: `$04CC = class ; $04CE = id - C2/88A7[class]`); menu2_item_rest.md (2B31C `LDA #01 / STA $04CB`, 2B321 `LDA $2400,X / STA $04C9`); disassembly C2/8881-88A6, C2/8D8F-8E1E; disasm/notes/field_party_gate_family.md l.198-200",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04CB",
+  "name": null,
+  "expr": "FV_C2_ITEM_QTY",
+  "index": "",
+  "comment": "how many of item $04C9 the bag add / take moves: C2/87C0 `LDA $2500,X / CLC / ADC $04CB` (capped at 63), C2/87E5 `SEC / SBC $04CB`; 1 from the equip leaf (C2/8D9B `LDA #01 / STA $CB`)",
+  "source": "disasm/notes/shop_screen.md sec. 5 (`$04C9` id, `$04CB` qty, `$04CC` class); menu2_equip_change.md (C2/93AC `LDX $04C9` = the item id; C2/8881: `$04CC = class ; $04CE = id - C2/88A7[class]`); menu2_item_rest.md (2B31C `LDA #01 / STA $04CB`, 2B321 `LDA $2400,X / STA $04C9`); disassembly C2/8881-88A6, C2/8D8F-8E1E",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04CC",
+  "name": null,
+  "expr": "FV_C2_ITEM_CLASS",
+  "index": "",
+  "comment": "the item's class as the classifier C2/8881 leaves it (word, the high byte 0): the first k with id < C2:88A8[k] -- 0 weapon, 1 armor, 2 helm, 3 accessory, 4 not gear (`TXA / STA $04CC / STZ $04CD`); the equip leaf indexes the sheet's slot table C2:894F by it (C2/8DE6 `LDX $CC / CPX #0004 / BCS`) and walks it 0..3 to empty the four slots (C2/8DA7 STZ $CC, 8DD0 INC $CC)",
+  "source": "disasm/notes/shop_screen.md sec. 5 (`$04C9` id, `$04CB` qty, `$04CC` class); menu2_equip_change.md (C2/93AC `LDX $04C9` = the item id; C2/8881: `$04CC = class ; $04CE = id - C2/88A7[class]`); menu2_item_rest.md (2B31C `LDA #01 / STA $04CB`, 2B321 `LDA $2400,X / STA $04C9`); disassembly C2/8881-88A6, C2/8D8F-8E1E",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04CD",
+  "name": null,
+  "expr": "FV_C2_ITEM_CLASS + 1",
+  "index": "",
+  "comment": "the zero high byte of the item class word (C2/88A1 STZ $04CD)",
+  "source": "disasm/notes/shop_screen.md sec. 5 (`$04C9` id, `$04CB` qty, `$04CC` class); menu2_equip_change.md (C2/93AC `LDX $04C9` = the item id; C2/8881: `$04CC = class ; $04CE = id - C2/88A7[class]`); menu2_item_rest.md (2B31C `LDA #01 / STA $04CB`, 2B321 `LDA $2400,X / STA $04C9`); disassembly C2/8881-88A6, C2/8D8F-8E1E",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04CE",
+  "name": null,
+  "expr": "FV_C2_ITEM_CLASS_INDEX",
+  "index": "",
+  "comment": "the item's index inside its class (word, the high byte 0): id - C2:88A7[class], C2/8892 `SEC / SBC $C288A7,X / STA $04CE / STZ $04CF`; the menu's locators multiply it (C2/88AD, C2/B0AE `LDX $04CE`)",
+  "source": "disasm/notes/shop_screen.md sec. 5 (`$04C9` id, `$04CB` qty, `$04CC` class); menu2_equip_change.md (C2/93AC `LDX $04C9` = the item id; C2/8881: `$04CC = class ; $04CE = id - C2/88A7[class]`); menu2_item_rest.md (2B31C `LDA #01 / STA $04CB`, 2B321 `LDA $2400,X / STA $04C9`); disassembly C2/8881-88A6, C2/8D8F-8E1E",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x04CF",
+  "name": null,
+  "expr": "FV_C2_ITEM_CLASS_INDEX + 1",
+  "index": "",
+  "comment": "the zero high byte of the item's class index (C2/889A STZ $04CF)",
+  "source": "disasm/notes/shop_screen.md sec. 5 (`$04C9` id, `$04CB` qty, `$04CC` class); menu2_equip_change.md (C2/93AC `LDX $04C9` = the item id; C2/8881: `$04CC = class ; $04CE = id - C2/88A7[class]`); menu2_item_rest.md (2B31C `LDA #01 / STA $04CB`, 2B321 `LDA $2400,X / STA $04C9`); disassembly C2/8881-88A6, C2/8D8F-8E1E",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0520",
+  "name": null,
+  "expr": "BR_OBJSLOT_REC",
+  "index": "[12 * k]",
+  "comment": "a palette-effect record's byte 0, mode << 4 | count, 0 = free: the field's allocator C0/4B2C `LDA $0520,Y / BEQ` (Y = 0, 12 .. $54), the ops store the mode nibble (C0/4A85, 4933, 4982) and C0/48D6 releases the slot",
+  "source": "src/battle_ram.h BR_OBJSLOT_REC (the twelve 12-byte records $0520-$05AF); src/objslot.c CtObjSlotService / CtObjSlotLoad (FD/E39C: r[0..8], the trace's dst / cnt / step / acc / lim); disassembly C0/4A81-4ADF; move.c CtVmColorSlotOp / op 0x88 (C0/4919-49F3), ctVmOp88Alloc (C0/4B2C)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0521",
+  "name": null,
+  "expr": "BR_OBJSLOT_REC + 1",
+  "index": "[12 * k]",
+  "comment": "the record's first colour (the CGRAM word index its range starts at): op 0x2E's operand 2 (C0/4A97), op 0x88's (operand >> 4) + the object's palette row x 8 + 80 (C0/496B, 49CD); the service's range start (objslot.c r[1])",
+  "source": "src/battle_ram.h BR_OBJSLOT_REC (the twelve 12-byte records $0520-$05AF); src/objslot.c CtObjSlotService / CtObjSlotLoad (FD/E39C: r[0..8], the trace's dst / cnt / step / acc / lim); disassembly C0/4A81-4ADF; move.c CtVmColorSlotOp / op 0x88 (C0/4919-49F3), ctVmOp88Alloc (C0/4B2C)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0522",
+  "name": null,
+  "expr": "BR_OBJSLOT_REC + 2",
+  "index": "[12 * k]",
+  "comment": "the record's colour count: op 0x2E's operand 3 (C0/4A9F), op 0x88's operand & 0F (C0/495F, 49C1); objslot.c r[2]",
+  "source": "src/battle_ram.h BR_OBJSLOT_REC (the twelve 12-byte records $0520-$05AF); src/objslot.c CtObjSlotService / CtObjSlotLoad (FD/E39C: r[0..8], the trace's dst / cnt / step / acc / lim); disassembly C0/4A81-4ADF; move.c CtVmColorSlotOp / op 0x88 (C0/4919-49F3), ctVmOp88Alloc (C0/4B2C)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0523",
+  "name": null,
+  "expr": "BR_OBJSLOT_REC + 3",
+  "index": "[12 * k]",
+  "comment": "the record's byte 3: the fades' step a period (modes 4 / 5 add it to / take it from the level +7, FD/E5B2 ADC / FD/E5C6 SBC), 08 from the ops (C0/4AB8, 49B9); for modes 1x / 8x the service's sub-counter (FD/E3BD)",
+  "source": "src/battle_ram.h BR_OBJSLOT_REC (the twelve 12-byte records $0520-$05AF); src/objslot.c CtObjSlotService / CtObjSlotLoad (FD/E39C: r[0..8], the trace's dst / cnt / step / acc / lim); disassembly C0/4A81-4ADF; move.c CtVmColorSlotOp / op 0x88 (C0/4919-49F3), ctVmOp88Alloc (C0/4B2C)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0524",
+  "name": null,
+  "expr": "BR_OBJSLOT_REC + 4",
+  "index": "[12 * k]",
+  "comment": "the record's tick counter, counted up against the period +5 (FD/E3AC `r[4]++ / CMP r[5]`): 0 at the claim (C0/4AB3, 4957, 49B4)",
+  "source": "src/battle_ram.h BR_OBJSLOT_REC (the twelve 12-byte records $0520-$05AF); src/objslot.c CtObjSlotService / CtObjSlotLoad (FD/E39C: r[0..8], the trace's dst / cnt / step / acc / lim); disassembly C0/4A81-4ADF; move.c CtVmColorSlotOp / op 0x88 (C0/4919-49F3), ctVmOp88Alloc (C0/4B2C)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0525",
+  "name": null,
+  "expr": "BR_OBJSLOT_REC + 5",
+  "index": "[12 * k]",
+  "comment": "the record's period in frames, the tick +4 wraps on it (FD/E3B3): the op's last operand (C0/4AAE, 4952, 49AF); mode 5 takes a value with bit 7 set as the level itself (FD/E5A5)",
+  "source": "src/battle_ram.h BR_OBJSLOT_REC (the twelve 12-byte records $0520-$05AF); src/objslot.c CtObjSlotService / CtObjSlotLoad (FD/E39C: r[0..8], the trace's dst / cnt / step / acc / lim); disassembly C0/4A81-4ADF; move.c CtVmColorSlotOp / op 0x88 (C0/4919-49F3), ctVmOp88Alloc (C0/4B2C)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0526",
+  "name": null,
+  "expr": "BR_OBJSLOT_REC + 6",
+  "index": "[12 * k]",
+  "comment": "the fades' sub-mode, which colour components move (FD/E5ED `LDA $0526,Y`, modes 4 / 5): the low nibble of the op's selector (C0/4A8C, 4989)",
+  "source": "src/battle_ram.h BR_OBJSLOT_REC (the twelve 12-byte records $0520-$05AF); src/objslot.c CtObjSlotService / CtObjSlotLoad (FD/E39C: r[0..8], the trace's dst / cnt / step / acc / lim); disassembly C0/4A81-4ADF; move.c CtVmColorSlotOp / op 0x88 (C0/4919-49F3), ctVmOp88Alloc (C0/4B2C)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0527",
+  "name": null,
+  "expr": "BR_OBJSLOT_REC + 7",
+  "index": "[12 * k]",
+  "comment": "the fade's level, the multiplier FD/E5D8 stores and the palette product takes (objslot.c r[7], `acc`): seeded with the operand's high nibble in both halves (C0/4ACC, 49E0)",
+  "source": "src/battle_ram.h BR_OBJSLOT_REC (the twelve 12-byte records $0520-$05AF); src/objslot.c CtObjSlotService / CtObjSlotLoad (FD/E39C: r[0..8], the trace's dst / cnt / step / acc / lim); disassembly C0/4A81-4ADF; move.c CtVmColorSlotOp / op 0x88 (C0/4919-49F3), ctVmOp88Alloc (C0/4B2C)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0528",
+  "name": null,
+  "expr": "BR_OBJSLOT_REC + 8",
+  "index": "[12 * k]",
+  "comment": "the level the fade walks to, where the record turns off (FD/E5AD-E5CE; objslot.c r[8], `lim`): the operand's low nibble in both halves (C0/4ADF, 49F3)",
+  "source": "src/battle_ram.h BR_OBJSLOT_REC (the twelve 12-byte records $0520-$05AF); src/objslot.c CtObjSlotService / CtObjSlotLoad (FD/E39C: r[0..8], the trace's dst / cnt / step / acc / lim); disassembly C0/4A81-4ADF; move.c CtVmColorSlotOp / op 0x88 (C0/4919-49F3), ctVmOp88Alloc (C0/4B2C)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0701",
+  "name": null,
+  "expr": "WR_OAM_SHADOW + 1",
+  "index": "",
+  "comment": "OAM entry 0's Y in the OAM shadow: C0/B262 `LDA #E0 / STA $0701` puts entries 0-3 off the screen at the load (C0/289B JSR C0/B262)",
+  "source": "src/world_ram.h WR_OAM_SHADOW (the OAM shadow's low table $0700-$08FF, +1 the Y); ct_vm.c l.808-810 comment and disasm/notes/oam.md \"THE LOAD HIDES ENTRIES 0-3\"; disassembly C0/B262-B270; src/field_battle.c l.93 writes the same store as WR_OAM_SHADOW + 1 / 5 / 9 / 13",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0705",
+  "name": null,
+  "expr": "WR_OAM_SHADOW + 5",
+  "index": "",
+  "comment": "OAM entry 1's Y in the OAM shadow: C0/B262 `LDA #E0 / STA $0705` puts entries 0-3 off the screen at the load (C0/289B JSR C0/B262)",
+  "source": "src/world_ram.h WR_OAM_SHADOW (the OAM shadow's low table $0700-$08FF, +1 the Y); ct_vm.c l.808-810 comment and disasm/notes/oam.md \"THE LOAD HIDES ENTRIES 0-3\"; disassembly C0/B262-B270; src/field_battle.c l.93 writes the same store as WR_OAM_SHADOW + 1 / 5 / 9 / 13",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0709",
+  "name": null,
+  "expr": "WR_OAM_SHADOW + 9",
+  "index": "",
+  "comment": "OAM entry 2's Y in the OAM shadow: C0/B262 `LDA #E0 / STA $0709` puts entries 0-3 off the screen at the load (C0/289B JSR C0/B262)",
+  "source": "src/world_ram.h WR_OAM_SHADOW (the OAM shadow's low table $0700-$08FF, +1 the Y); ct_vm.c l.808-810 comment and disasm/notes/oam.md \"THE LOAD HIDES ENTRIES 0-3\"; disassembly C0/B262-B270; src/field_battle.c l.93 writes the same store as WR_OAM_SHADOW + 1 / 5 / 9 / 13",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x070D",
+  "name": null,
+  "expr": "WR_OAM_SHADOW + 13",
+  "index": "",
+  "comment": "OAM entry 3's Y in the OAM shadow: C0/B262 `LDA #E0 / STA $070D` puts entries 0-3 off the screen at the load (C0/289B JSR C0/B262)",
+  "source": "src/world_ram.h WR_OAM_SHADOW (the OAM shadow's low table $0700-$08FF, +1 the Y); ct_vm.c l.808-810 comment and disasm/notes/oam.md \"THE LOAD HIDES ENTRIES 0-3\"; disassembly C0/B262-B270; src/field_battle.c l.93 writes the same store as WR_OAM_SHADOW + 1 / 5 / 9 / 13",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0930",
+  "name": null,
+  "expr": "FR_GFX_SLOT_OWNER",
+  "index": "[slot]",
+  "comment": "the sprite-graphics cache's owner table: C0/5CBB `LDA $6D / STA $0930,X`, C0/5CC2 `LDA $0930,X / SEC` on a hit",
+  "source": "src/field_ram.h FR_GFX_SLOT_OWNER",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0940",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_SRC_A",
+  "index": "[2 * entry]",
+  "comment": "the OBJ tile upload queue's pair-A source address in bank $7F (word): C0/B1DA `LDY $40,X / STY $4372`",
+  "source": "src/field_ram.h FR_OBJ_UPLOAD_SRC_A / FR_OBJ_UPLOAD_DST_A (\"pair B's at +$20 ($0960, B1EE)\"); disassembly C0/B1D5-B1F0 (D = $0900: `LDY $50,X / STY $2116`, `LDY $40,X / STY $4372`, `LDY $70,X`, `LDY $60,X`)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0941",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_SRC_A + 1",
+  "index": "[2 * entry]",
+  "comment": "the high byte of the pair-A source address (C0/B1DA, 16-bit LDY)",
+  "source": "src/field_ram.h FR_OBJ_UPLOAD_SRC_A / FR_OBJ_UPLOAD_DST_A (\"pair B's at +$20 ($0960, B1EE)\"); disassembly C0/B1D5-B1F0 (D = $0900: `LDY $50,X / STY $2116`, `LDY $40,X / STY $4372`, `LDY $70,X`, `LDY $60,X`)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0950",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_DST_A",
+  "index": "[2 * entry]",
+  "comment": "the OBJ tile upload queue's pair-A VRAM word address: C0/B1D5 `LDY $50,X / STY $2116`",
+  "source": "src/field_ram.h FR_OBJ_UPLOAD_SRC_A / FR_OBJ_UPLOAD_DST_A (\"pair B's at +$20 ($0960, B1EE)\"); disassembly C0/B1D5-B1F0 (D = $0900: `LDY $50,X / STY $2116`, `LDY $40,X / STY $4372`, `LDY $70,X`, `LDY $60,X`)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0951",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_DST_A + 1",
+  "index": "[2 * entry]",
+  "comment": "the high byte of the pair-A VRAM address (C0/B1D5, 16-bit LDY)",
+  "source": "src/field_ram.h FR_OBJ_UPLOAD_SRC_A / FR_OBJ_UPLOAD_DST_A (\"pair B's at +$20 ($0960, B1EE)\"); disassembly C0/B1D5-B1F0 (D = $0900: `LDY $50,X / STY $2116`, `LDY $40,X / STY $4372`, `LDY $70,X`, `LDY $60,X`)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0960",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_SRC_A + 32",
+  "index": "[2 * entry]",
+  "comment": "the OBJ tile upload queue's pair-B source address in bank $7F (word), the pair-A row + $20: C0/B1EE `LDY $60,X / STY $4372`",
+  "source": "src/field_ram.h FR_OBJ_UPLOAD_SRC_A / FR_OBJ_UPLOAD_DST_A (\"pair B's at +$20 ($0960, B1EE)\"); disassembly C0/B1D5-B1F0 (D = $0900: `LDY $50,X / STY $2116`, `LDY $40,X / STY $4372`, `LDY $70,X`, `LDY $60,X`)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0961",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_SRC_A + 33",
+  "index": "[2 * entry]",
+  "comment": "high byte of the OBJ tile upload queue's pair-B source word $0960,X (pair A's row + $20): the NMI's C0/B1EE; appended by the drain C0/CC9D-CCA0",
+  "source": "src/field_ram.h FR_OBJ_UPLOAD_SRC_A (\"pair B's at +$20 ($0960, B1EE)\"); src/move.c:4955,5810",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0970",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_DST_A + 32",
+  "index": "[2 * entry]",
+  "comment": "the OBJ tile upload queue's pair-B VRAM address (word a entry) $0970,X: the NMI's C0/B1E9; appended by the drain C0/CC8C-CC8F",
+  "source": "src/field_ram.h FR_OBJ_UPLOAD_DST_A (\"pair B's at +$20 ($0970, B1E9)\"); src/move.c:4953,5809",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0971",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_DST_A + 33",
+  "index": "[2 * entry]",
+  "comment": "high byte of the pair-B VRAM address word $0970,X (C0/B1E9)",
+  "source": "src/field_ram.h FR_OBJ_UPLOAD_DST_A; src/move.c:5809",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0980",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_LEN_A",
+  "index": "[2 * entry]",
+  "comment": "the OBJ tile upload queue's pair-A byte count (word a entry): the NMI's C0/B1DF `LDY $80,X / STY $4375`; appended at C0/CCA3-CCA6",
+  "source": "src/field_ram.h; src/move.c:4956,5808",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0981",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_LEN_A + 1",
+  "index": "[2 * entry]",
+  "comment": "high byte of the pair-A byte count word $0980,X (C0/B1DF)",
+  "source": "src/field_ram.h; src/move.c:5808",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0990",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_LEN_A + 16",
+  "index": "[2 * entry]",
+  "comment": "the OBJ tile upload queue's pair-B byte count (word a entry) $0990,X: the NMI's C0/B1F3; appended at C0/CCA9",
+  "source": "src/field_ram.h FR_OBJ_UPLOAD_LEN_A (\"pair B's at +$10 ($0990, B1F3)\"); src/move.c:4957,5811",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0991",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_LEN_A + 17",
+  "index": "[2 * entry]",
+  "comment": "high byte of the pair-B byte count word $0990,X (C0/B1F3)",
+  "source": "src/field_ram.h; src/move.c:5811",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x09A0",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_USED",
+  "index": "[2 * entry]",
+  "comment": "the OBJ tile upload queue's used marks, 0 ends the NMI's walk (C0/B1D1 `LDA $A0,X / BEQ`, C0/B201 STZ $A0); the drain's append INCs it (C0/CCAC) and zeroes the next (CCB1); C0/CA76 `LDA $09A0` holds the drain while entry 0 is pending",
+  "source": "src/field_ram.h; src/move.c:4960-4963,5443,5805,5814",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x09A1",
+  "name": null,
+  "expr": "FR_OBJ_UPLOAD_USED + 1",
+  "index": "[2 * entry]",
+  "comment": "high byte of the used-mark word: the append's INC / STZ are 16-bit (C0/CCAC, CCB1)",
+  "source": "src/field_ram.h; src/move.c:4960-4963",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0A80",
+  "name": null,
+  "expr": "FV_OBJ_SCREEN_Y",
+  "index": "[2 * obj]",
+  "comment": "the object's screen Y (word, 9 bits): C0/AB45 stores it at AB9C; C0/B78F / C743 read it & $01FF; its low byte >> 1 & FE is the draw-list bucket (C0/A998, A9D6)",
+  "source": "src/move.c:5890-5911; disasm/notes/anim_drain_cad9.md:630; disasm/notes/field_draw_list_order.md:165",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0A81",
+  "name": null,
+  "expr": "FV_OBJ_SCREEN_Y + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the screen Y word $0A80,X (C0/AB9C)",
+  "source": "src/move.c:5911",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0B88",
+  "name": null,
+  "expr": "FV_OBJ_SLOT_OWNER",
+  "index": "[slot]",
+  "comment": "the 30 OBJ (VRAM / template) slots' owners $0B88-$0BA5: bit 7 = free, else the owning object index: C0/6F79 frees all, C0/6FBA claims one (class 0, $19 down to 1), C0/7008 a consecutive pair ($0C..$16), C0/47A9 claims by operand (op 0x83), C0/7065 releases",
+  "source": "disasm/notes/object_loader.md:121-139; disasm/notes/frame_wiring.md:110; src/move.c:5668-5690,5827,5918",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0B89",
+  "name": null,
+  "expr": "FV_OBJ_SLOT_OWNER + 1",
+  "index": "[slot]",
+  "comment": "the pair's second slot in the OBJ slot table $0B88 (C0/7019 STA $0B89,X; C0/706E-7075 release of the pair); slot 1 is the lead's (C0/42C4 STX $0B89)",
+  "source": "disasm/notes/object_loader.md:137-139; disasm/notes/pc_loader_op80.md:74; src/move.c:5679-5682",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BC0",
+  "name": null,
+  "expr": "FV_ARENA_OWNER",
+  "index": "[slot]",
+  "comment": "the tile-staging arena's owner table (byte-strided; C0/E935 fills eight with 80, the claims scan four): bit 7 = free, else the owning object index; C0/E952 / E97A / E9AA claim 1 / 2 / 3 consecutive 512-byte slots of $7F:3800.., C0/E9EB.. / EA44 release",
+  "source": "disasm/notes/anim_drain_cad9.md:83-85 (sec. 3); src/move.c:4844-4884,5828",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BC9",
+  "name": null,
+  "expr": "FR_BG2_HALF_CAMERA",
+  "index": "",
+  "comment": "bit 7 = the half-camera map mode (map header byte 1 bit 6, C0/A397 `LDA #80 / STA $0BC9`); C0/74AC, C0/792F test it",
+  "source": "src/field_ram.h; src/ct_vm_camera.c:301,333",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BCA",
+  "name": null,
+  "expr": "FR_MAP_HAS_BG3",
+  "index": "",
+  "comment": "1 when the map has a BG3 plane (map header byte 1 bit 7, C0/A38B `LDA #01 / STA $0BCA`)",
+  "source": "src/field_ram.h; src/ct_vm_camera.c:332",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BCB",
+  "name": null,
+  "expr": "FR_MAP_BG1_WIDTH",
+  "index": "[4 * layer]",
+  "comment": "the layer's map width in 16-px chips from the map header (BG1 $0BCB, BG2 $0BCF, BG3 $0BD3: C0/A3C1-A3FC)",
+  "source": "src/field_ram.h (FR_MAP_BG1_WIDTH / BG2 / BG3 at +4 a layer); src/move.c:3622",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BCD",
+  "name": null,
+  "expr": "FR_MAP_BG1_HEIGHT",
+  "index": "[4 * layer]",
+  "comment": "the layer's map height in 16-px chips from the map header (BG1 $0BCD, BG2 $0BD1, BG3 $0BD5: C0/A3CD-A408)",
+  "source": "src/field_ram.h; src/move.c:3622",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BD9",
+  "name": null,
+  "expr": "FR_W12SEL_SHADOW",
+  "index": "",
+  "comment": "the W12SEL shadow: the field NMI's C0/EC19 `LDA $0BD9 / STA $2123`; zeroed at C0/0C62 and by C0/407A",
+  "source": "src/field_ram.h; src/move.c:2276",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BDA",
+  "name": null,
+  "expr": "FR_W34SEL_SHADOW",
+  "index": "",
+  "comment": "the W34SEL shadow: the field NMI's C0/EC1F `LDA $0BDA / STA $2124`; zeroed at C0/407D",
+  "source": "src/field_ram.h; src/move.c:2276",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BDB",
+  "name": null,
+  "expr": "FR_WOBJSEL_SHADOW",
+  "index": "",
+  "comment": "the WOBJSEL shadow: the field NMI's C0/EC25 `LDA $0BDB / STA $2125`; zeroed at C0/4080",
+  "source": "src/field_ram.h; src/move.c:2277",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BDD",
+  "name": null,
+  "expr": "FR_WH3_SHADOW",
+  "index": "",
+  "comment": "the WH3 shadow: the field NMI's C0/EC31 `LDA $0BDD / STA $2129`; zeroed at C0/4083",
+  "source": "src/field_ram.h; src/move.c:2277",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BDE",
+  "name": null,
+  "expr": "FR_CGWSEL_SHADOW",
+  "index": "",
+  "comment": "the CGWSEL shadow: the field NMI's C0/EC37 `LDA $0BDE / STA $2130`; 02 from the cold init (C0/0BA6)",
+  "source": "src/field_ram.h; src/ct_vm_wram.c:52",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BDF",
+  "name": null,
+  "expr": "FR_MAP_CGADSUB",
+  "index": "",
+  "comment": "the map's own CGADSUB (map header byte 5, C0/A40B); op F1's zero arm puts it back in $0BE0 (C0/3D71)",
+  "source": "src/field_ram.h; src/move.c:2427",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BE0",
+  "name": null,
+  "expr": "FR_CGADSUB_SHADOW",
+  "index": "",
+  "comment": "the live CGADSUB shadow: 17 / 97 from op F1 (C0/3D2C, 3D4A, 3D5A, 3D65), the map's byte back at C0/3D71",
+  "source": "src/field_ram.h; src/move.c:2427-2450",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BE1",
+  "name": null,
+  "expr": "FV_CAPTION_CURSOR",
+  "index": "",
+  "comment": "word: the caption reader's cursor into the ASCII credits table $FD:A000: op 0x29 points it at record N (C0/3ECF STX $0BE1), C0/27B5 `LDX $0BE1` reads from it and C0/27EB stores it back advanced",
+  "source": "disasm/notes/field_caption_plane.md:12,31,36,249; src/move.c:3490,3524,3915",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BE2",
+  "name": null,
+  "expr": "FV_CAPTION_CURSOR + 1",
+  "index": "",
+  "comment": "high byte of the caption cursor word $0BE1 (C0/3ECF, C0/27EC 16-bit STX)",
+  "source": "disasm/notes/field_caption_plane.md:36; src/move.c:3915",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BE3",
+  "name": null,
+  "expr": "FV_CAPTION_COLUMN",
+  "index": "",
+  "comment": "the caption line's BG3 column: op 0x2F's first operand (C0/3F14-3F18); C0/27EF `LDA $0BE3 / AND #001F` builds the VRAM word from it",
+  "source": "disasm/notes/field_caption_plane.md:15,36; src/move.c:3491,3942",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BE4",
+  "name": null,
+  "expr": "FV_CAPTION_ROW",
+  "index": "",
+  "comment": "the caption line's BG3 row: op 0x2F's second operand (C0/3F1C-3F20); C0/27F9 `LDA $0BE4 / AND #003F / ASL x5` into the VRAM word, INC a line (C0/27E7, 281C)",
+  "source": "disasm/notes/field_caption_plane.md:15,35-39; src/move.c:3493-3497,3943",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BE5",
+  "name": null,
+  "expr": "FV_CAPTION_VRAM_ADDR",
+  "index": "",
+  "comment": "word: the caption line's VRAM word address (row * 32 + column + $7000, C0/280B STA $0BE5): the NMI's C0/EC77 `$2116 = $0BE5` uploads $7E:D800 there",
+  "source": "disasm/notes/field_caption_plane.md:37,56; src/move.c:3494,3551",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BE6",
+  "name": null,
+  "expr": "FV_CAPTION_VRAM_ADDR + 1",
+  "index": "",
+  "comment": "high byte of the caption's VRAM address word $0BE5 (C0/280B, EC77)",
+  "source": "disasm/notes/field_caption_plane.md:37; src/move.c:3494",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BE7",
+  "name": null,
+  "expr": "FV_CAPTION_UPLOAD_LEN",
+  "index": "",
+  "comment": "word: the caption upload's byte count, from the column to the row's end ($40 - 2 * column, C0/280E-2817 STA $0BE7): the DMA's DAS in C0/EC97",
+  "source": "disasm/notes/field_caption_plane.md:38,56; src/move.c:3496,3551",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BE8",
+  "name": null,
+  "expr": "FV_CAPTION_UPLOAD_LEN + 1",
+  "index": "",
+  "comment": "high byte of the caption upload's byte count word $0BE7 (C0/2817, EC97)",
+  "source": "disasm/notes/field_caption_plane.md:38; src/move.c:3496",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0BE9",
+  "name": null,
+  "expr": "FR_BG3_SIZE_REQUEST",
+  "index": "",
+  "comment": "op 0x29's BG3 plane request, 1 (C0/3EA6) or 2 (C0/3EB1), 0 none (C0/0C6D)",
+  "source": "src/field_ram.h; src/move.c:3901",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0C00",
+  "name": null,
+  "expr": "FV_OBJ_PRIO",
+  "index": "[2 * obj]",
+  "comment": "the object's OBJ priority pair, first byte (C0/4571 = 20; C0/ADCA / ADE8, 4CA3 / 4CC6 from the tile planes or op 0x8E's nibbles; pushed to the ring C0/9E6E)",
+  "source": "src/field_vm.h; disasm/notes/object_loader.md:31; src/move.c:98-102,3060-3068",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0C01",
+  "name": null,
+  "expr": "FV_OBJ_PRIO + 1",
+  "index": "[2 * obj]",
+  "comment": "the priority pair's second byte $0C01,X (C0/ADBD-ADDD, 4CA8 / 4CBB; the ring's C0/9E75)",
+  "source": "src/field_vm.h (\"+1 the second byte\"); src/move.c:97-101,3061-3066",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0D80",
+  "name": null,
+  "expr": "FV_OBJ_ARENA_BASE",
+  "index": "[2 * obj]",
+  "comment": "word: the object's tile-staging arena base in bank $7F, $3800 + slot * $200 (C0/E95E-E96C STA $0D80,X; $3800 by C0/E140): the blit's destination (C0/CC1B) and the upload's pair-A source (C0/CC94)",
+  "source": "disasm/notes/anim_drain_cad9.md:85,175,434,499; src/move.c:4853-4855,4916,4951,5783",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0D81",
+  "name": null,
+  "expr": "FV_OBJ_ARENA_BASE + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the arena base word $0D80,X (C0/E96C 16-bit, E143)",
+  "source": "disasm/notes/anim_drain_cad9.md:85; src/move.c:4855,5783",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0E00",
+  "name": null,
+  "expr": "FV_DRAW_BUCKET_HEAD",
+  "index": "[bucket]",
+  "comment": "the draw list's bucket heads, one per even bucket 0..$7E (bucket = ($0A80,X >> 1) & FE): the first object index, 80 = empty; C0/B204 fills the page with 80, C0/A9DD-AA00 link at the head, the draw pass walks from $7E down (C0/B2A8 LDA $0E00,Y)",
+  "source": "disasm/notes/field_draw_list_order.md:13,165-168; src/move.c:5382,5832,5851-5885",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0E01",
+  "name": null,
+  "expr": "FV_OBJ_DRAW_UNLINKED",
+  "index": "[2 * obj]",
+  "comment": "the object's out-of-the-draw-list flag, bit 7 set = unlinked: C0/A98E `BMI` (already out), C0/A9D1 refuses to link unless negative; STZ on a link (A9E6 / AA03), 80 on an unlink (A9C9)",
+  "source": "disasm/notes/field_draw_list_order.md:166; disasm/notes/frame_wiring.md:120,1168; src/move.c:5846-5886",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0E80",
+  "name": null,
+  "expr": "FV_OBJ_DRAW_PREV",
+  "index": "[2 * obj]",
+  "comment": "the object's previous link in its draw-list bucket, 80 = none (it is the head): C0/A993 reads it, A9BE / A9F6 set a neighbour's, A9C3 / A9EB clear it",
+  "source": "disasm/notes/field_draw_list_order.md:167-168; src/move.c:5847-5883",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0E81",
+  "name": null,
+  "expr": "FV_OBJ_DRAW_NEXT",
+  "index": "[2 * obj]",
+  "comment": "the object's next link in its draw-list bucket, 80 = none: the draw pass follows it (C0/B2B4 LDA $0E81,X), C0/A99F / A9B6-A9B9 / A9FA maintain it",
+  "source": "disasm/notes/field_draw_list_order.md:15,167-168; src/move.c:5415,5850-5884",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0F80",
+  "name": null,
+  "expr": "FV_OBJ_PRIO_MODE",
+  "index": "[2 * obj]",
+  "comment": "the object's priority / OAM-group byte, op 0x8E's operand (C0/4C7C STA $0F80,X; 80 at the load C0/585E): bit 7 = priorities follow the tile planes (C0/ADB4, 4B98, 4BFC), else its nibbles are the fixed pair; bits 2-3 the draw group (C0/B334 AND #0C)",
+  "source": "src/move.c:3044-3068 (C0/4C74); disasm/notes/anim_drain_cad9.md:158; disasm/notes/field_doors_occluders_decisionbox.md:96; src/oam.c:48",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0F81",
+  "name": null,
+  "expr": "FV_OBJ_PALETTE",
+  "index": "[2 * obj]",
+  "comment": "the object's OBJ palette bits (palette slot * 2, the OAM attribute's bits 1-3): op 0x33's C0/3723 STA $0F81,X; ORed into every OAM attribute (C0/CD47), the CGRAM row $0F81,X * 8 + $80 (op 0x88, C0/49F8); 0 at the load (C0/585E-5872)",
+  "source": "disasm/notes/field_op88_objslot.md:20,135,148; disasm/notes/anim_drain_cad9.md:452; src/move.c:3957-3964",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1000",
+  "name": null,
+  "expr": "FV_OBJ_SCHED_PERIOD",
+  "index": "[2 * obj]",
+  "comment": "the object's scheduler period (op 0x87, C0/4888: operand + 1; 04 at the load C0/5772), bit 7 = paused (op 0x0B C0/6269 sets, C0/6282 clears; the invokes skip on it, C0/6131 / 61B9); the movers reload the step ticket from it (C0/517C LDA $1000,X / STA $1A01,X)",
+  "source": "src/move.c:2965-2973 (C0/4876); disasm/notes/events.md:541; disasm/notes/field_tick.md:80; disasm/notes/call_wait_latch_preempt.md:272,299",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1001",
+  "name": null,
+  "expr": "FV_OBJ_SCHED_COUNTDOWN",
+  "index": "[2 * obj]",
+  "comment": "the object's live scheduler countdown: the queue build C0/59F0 leaves an object out until it expires; op 0x87 restarts it with the period (C0/488B), the invokes zero it so the target is eligible at once (C0/31AA, 3301, 5B15)",
+  "source": "src/move.c:2965-2973,1100,1347; disasm/notes/attract_leg_clock.md:151; disasm/notes/call_wait_latch_preempt.md:262; disasm/notes/field_d9_party_walk.md:125",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1080",
+  "name": null,
+  "expr": "FV_OBJ_RUN_QUEUE_NEXT",
+  "index": "[2 * obj]",
+  "comment": "the object's next link in the event runner's queue (head $74, tail $75), negative = not linked: C0/5A0D `LDA $80,X / BPL` (already queued), the runner C0/5A66 follows it; 80 at the load (C0/578A)",
+  "source": "disasm/notes/frame_wiring.md:3221-3226,3366; disasm/notes/field_tick.md:22; src/move.c:6043",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1081",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_QUEUE_NEXT",
+  "index": "[2 * obj]",
+  "comment": "the object's next link in the anim drain's FIFO (head $76, tail $77), >= 80 = none: C0/C9AE `LDA $1081,X / BPL` (already linked), C9BA / C9D8 append / prepend, the drain's pop C0/CAB3-CAD3; 80 at the load (C0/578A-579C)",
+  "source": "disasm/notes/anim_drain_cad9.md:27,248; disasm/notes/anim_rate_c98a_5614.md:70,471; src/move.c:840-850,5474-5477",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1100",
+  "name": null,
+  "expr": "FV_OBJ_STATE",
+  "index": "[2 * obj]",
+  "comment": "the object's move state: 0 lead, 1 / 2 followers, 3+ scripted (4 NPC C0/4590, 5 / 6 enemy C0/46E1, 47EC), bit 7 = not in play (C0/A88F BMI, the invokes' skip C0/612C)",
+  "source": "src/field_vm.h; disasm/notes/object_loader.md:26; src/move.c:1052",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1101",
+  "name": null,
+  "expr": "FV_OBJ_LOAD_ID",
+  "index": "[2 * obj]",
+  "comment": "the id the object was loaded with: the PC id (C0/426A's arms store $D9, 4295 / 42B0), the NPC sprite id (C0/4562 STA $1101,X) or the enemy id (op 0x83); C0/394E compares the party objects' with an operand (LDA $1101,X / CMP $D9)",
+  "source": "disasm/notes/object_loader.md:27-28,318; disasm/notes/attract_leg_clock.md:34,45-55; src/move.c:1967,1980,2096",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1180",
+  "name": null,
+  "expr": "FV_OBJ_IP",
+  "index": "[2 * obj]",
+  "comment": "the object's script IP (16-bit, counted from $7F:2001): saved and redirected by the invokes (C0/6003-6027, 3180-319A)",
+  "source": "src/field_vm.h; src/move.c:171,1091-1095",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1181",
+  "name": null,
+  "expr": "FV_OBJ_IP + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the script IP word $1180,X",
+  "source": "src/field_vm.h; src/move.c:171,1092-1096",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1200",
+  "name": null,
+  "expr": "FV_OBJ_GFX_BANK",
+  "index": "[2 * obj]",
+  "comment": "the bank of the object's sprite sheet: 7F from the loader's prologue (C0/4579), the graphics table's bank for a monster id >= F8 (C0/4861) / C0/4534; the blit's $CF (C0/CEF5 LDA $1200,X / STA $CF, E12A)",
+  "source": "disasm/notes/object_loader.md:32,319; disasm/notes/anim_drain_cad9.md:295,1215; src/move.c:4217,4913",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1201",
+  "name": null,
+  "expr": "FV_OBJ_CLASS",
+  "index": "[2 * obj]",
+  "comment": "the sprite descriptor's byte 4, the class byte (C0/4615 / 476A): & 3 = the piece-count class (0: 4 pieces, 1: 8, 2: 12, 3: 24) that picks the drain's arm (C0/CAEE), the slot scan (C0/6FBD) and the OAM emitter (C0/B703)",
+  "source": "disasm/notes/object_loader.md:52,321; disasm/notes/anim_drain_cad9.md:51-56; src/move.c:5138,5535",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1280",
+  "name": null,
+  "expr": "FV_OBJ_GFX_ADDR",
+  "index": "[2 * obj]",
+  "comment": "word: the address of the object's decompressed sprite sheet in its bank: the heap cursor $71 at the load (C0/456A), a sharer copies its owner's (C0/4631, 478F); the blit's $CD (C0/CEF5 LDA $1280,X)",
+  "source": "disasm/notes/object_loader.md:30,63-64; disasm/notes/anim_drain_cad9.md:295,1215; src/move.c:4215,4914",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1281",
+  "name": null,
+  "expr": "FV_OBJ_GFX_ADDR + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the sheet address word $1280,X (C0/456A 16-bit)",
+  "source": "disasm/notes/object_loader.md:30; src/move.c:4215",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1300",
+  "name": null,
+  "expr": "FV_OBJ_ASM_BANK",
+  "index": "[2 * obj]",
+  "comment": "the bank of the object's sprite-assembly (frame record) table (C0/45C4, 470C-4715): the frame record is $1300,X : $1380,X + frame * stride (C0/CC17)",
+  "source": "disasm/notes/object_loader.md:46,325; disasm/notes/anim_drain_cad9.md:416,1191; src/move.c:5032,5519; src/oam.c:86",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1301",
+  "name": null,
+  "expr": "FV_OBJ_STATIC_FRAME",
+  "index": "[2 * obj]",
+  "comment": "the frame held in anim mode 3: op 0xAC's operand (C0/2F73-2F79 STA $1301,X); C0/CBF2 returns it when $1780,X == 3",
+  "source": "disasm/notes/anim_drain_cad9.md:121; disasm/notes/anim_family_delegation.md:48,268; src/move.c:879,6013",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1380",
+  "name": null,
+  "expr": "FV_OBJ_ASM_ADDR",
+  "index": "[2 * obj]",
+  "comment": "word: the base of the object's sprite-assembly (frame record) table in bank $1300,X (C0/45A3.. field +1 of the descriptor, 470C-4715); record = base + $0F01,X * $28 / $50 / $78",
+  "source": "disasm/notes/object_loader.md:46,325; disasm/notes/anim_drain_cad9.md:416,1191,1217; src/move.c:4944,5518",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1381",
+  "name": null,
+  "expr": "FV_OBJ_ASM_ADDR + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the assembly table base word $1380,X",
+  "source": "disasm/notes/object_loader.md:46; src/move.c:4944,5518",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1400",
+  "name": null,
+  "expr": "FV_OBJ_PAL_OFFSET",
+  "index": "[2 * obj]",
+  "comment": "word: the object's palette record offset in bank $E4, descriptor byte 2 * 24 (C0/45E5, 471A-4734): the CGRAM upload's source (op 0x33's C0/3738 LDA $1400,X, op 0x88's restore tail)",
+  "source": "disasm/notes/object_loader.md:48,326; disasm/notes/field_op88_objslot.md:134,140; src/move.c:3966,5523",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1401",
+  "name": null,
+  "expr": "FV_OBJ_PAL_OFFSET + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the palette offset word $1400,X (C0/45E5 16-bit)",
+  "source": "disasm/notes/object_loader.md:48; src/move.c:5523",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1480",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_FACING_STRIDE",
+  "index": "[2 * obj]",
+  "comment": "word: the anim set's per-facing stride, (table[i + 1] - table[i]) >> 2, derived by the loader (C0/4590's field +3, 473B-475D): C0/CB3D-CB6E add it x1 / x2 / x3 by the facing to the sequence base $1500,X",
+  "source": "disasm/notes/object_loader.md:49-50,55,327; src/move.c:881-889,5530",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1481",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_FACING_STRIDE + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the per-facing stride word $1480,X",
+  "source": "disasm/notes/object_loader.md:50; src/move.c:881,5530",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1500",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_SEQ_BASE",
+  "index": "[2 * obj]",
+  "comment": "word: the base of the object's animation frame-sequence table ([$B5],Y at the load, C0/4590's field +3): C0/CB3A's lookup = base + facing * $1480,X + modifier * 4 + phase",
+  "source": "disasm/notes/object_loader.md:51,327; disasm/notes/field_tick.md:110; src/move.c:882-892,5531",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1501",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_SEQ_BASE + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the sequence base word $1500,X",
+  "source": "disasm/notes/object_loader.md:51; src/move.c:882,5531",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1600",
+  "name": null,
+  "expr": "FV_OBJ_FACING",
+  "index": "[2 * obj]",
+  "comment": "the object's facing (0-3): 1 at the load (C0/457E), the movers' C0/528B / 5290 from the heading, the facing ops' C0/554D STA $1600,X; selects the sequence row (C0/CB3D)",
+  "source": "src/field_vm.h; disasm/notes/object_loader.md:33; src/move.c:880,2405",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1601",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_TIMER",
+  "index": "[2 * obj]",
+  "comment": "the animation's frame hold countdown: C0/C98A DECs it and advances the phase at 0 (CA72 reloads it from the duration table)",
+  "source": "src/field_vm.h; src/move.c:830-866",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1606",
+  "name": null,
+  "expr": "FV_OBJ_FACING + 6",
+  "index": "",
+  "comment": "object 3's facing $1600 + 2 * 3 (the row above), a CT_RINGDBG trace value",
+  "source": "src/ct_vm_follow.c:164-166 (the \"fac=\" print); src/field_vm.h FV_OBJ_FACING",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1608",
+  "name": null,
+  "expr": "FV_OBJ_FACING + 8",
+  "index": "",
+  "comment": "object 4's facing $1600 + 2 * 4, a CT_RINGDBG trace value",
+  "source": "src/ct_vm_follow.c:164-166; src/field_vm.h FV_OBJ_FACING",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1680",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_MODE",
+  "index": "[2 * obj]",
+  "comment": "the animation modifier / index the loop modes read (C0/CBB1, CA09): 0 at the load (C0/4583), the walk arms C0/5652 / 5665 / 567F, FF set by the once-anim's arm when $1780,X was 0 (C0/2ED8-2F00)",
+  "source": "src/field_vm.h; disasm/notes/object_loader.md:34; src/move.c:203-218,854,891",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1681",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_PHASE",
+  "index": "[2 * obj]",
+  "comment": "the animation's phase (the cursor in the frame sequence): INC by C0/C98A (C9C0..), 0 on a re-arm",
+  "source": "src/field_vm.h; disasm/notes/object_loader.md:34; src/move.c:852-874",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1700",
+  "name": null,
+  "expr": "FV_OBJ_TEMPLATE_OFFSET",
+  "index": "[2 * obj]",
+  "comment": "word: the object's OAM record offset, slot << 5 (C0/6FF7-6FFC, 7042-7047, op 0x83's 47CF-47D6): its staged records at $7F:4802 + $1700,X and the live ones at $7F:4BC0 + $1700,X (C0/CCB8, B7A0, C752)",
+  "source": "disasm/notes/anim_drain_cad9.md:71,75,154,444,623,633; src/move.c:5688-5689,4995,5184",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1701",
+  "name": null,
+  "expr": "FV_OBJ_TEMPLATE_OFFSET + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the OAM record offset word $1700,X",
+  "source": "disasm/notes/anim_drain_cad9.md:154; src/move.c:5689,4995",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1728",
+  "skip": "not the $7E image: sc->raw is the scene's script heap (the object program at $7F:2000..), written beside r[0x13728] by the D9 party walk (src/ct_vm.c:690)"
+ },
+ {
+  "addr": "0x1780",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_PLAY",
+  "index": "[2 * obj]",
+  "comment": "the animation's play mode: 0 / 1 the looping modes (modifier $1680,X), 2 a once-anim (id $1781,X: op 0xAB's arm C0/2ED8-2F00), 3 a static frame ($1301,X: op 0xAC C0/2F71); C0/CBF2 / CB8D / CA09 select on it, C0/5616-562D and 2EB4 reset it",
+  "source": "disasm/notes/anim_family_delegation.md:19-21,47,266-268; disasm/notes/anim_drain_cad9.md:121,303; src/move.c:200-207,853,878",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1781",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_ONCE_ID",
+  "index": "[2 * obj]",
+  "comment": "the once-anim's id, the modifier modes >= 2 read (C0/CA13 LDA $1781,X, CB8D): op 0xAB's arm stores it (C0/2EE0) and parks while the same id runs (2EA7 CMP $1781,X)",
+  "source": "disasm/notes/anim_family_delegation.md:20-21,48; disasm/notes/anim_rate_c98a_5614.md:76; src/move.c:854,891,5992-5996",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1782",
+  "skip": "not the $7E image: the only uses index sc->raw, the script heap (the shove program's operands $7F:3781/3782 mirrored, src/ct_vm.c:2332-2339,2781)"
+ },
+ {
+  "addr": "0x1800",
+  "name": null,
+  "expr": "MR_FIELD_OBJ_X",
+  "index": "[2 * obj]",
+  "comment": "the object's X position (word, 1/16 px; the high byte is the tile): integrated by C0/AB10 ($1800 += $1900), op 0x8B sets tile + $80 (C0/4B83)",
+  "source": "src/menu_ram.h; src/move.c:68,133-134",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1801",
+  "name": null,
+  "expr": "MR_FIELD_OBJ_X + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the X position word = the object's tile X (C0/A8CD LDA $1801,X, the tile compares C0/5B79)",
+  "source": "src/menu_ram.h; src/move.c:174,1065",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1880",
+  "name": null,
+  "expr": "MR_FIELD_OBJ_Y",
+  "index": "[2 * obj]",
+  "comment": "the object's Y position (word, 1/16 px; the high byte is the tile): integrated by C0/AB10.., op 0x8B sets tile + $FF (C0/4B95)",
+  "source": "src/menu_ram.h; src/move.c:71,138-139",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1881",
+  "name": null,
+  "expr": "MR_FIELD_OBJ_Y + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the Y position word = the object's tile Y (C0/A8D9 LDA $1881,X)",
+  "source": "src/menu_ram.h; src/move.c:174,1066",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1900",
+  "name": null,
+  "expr": "FV_OBJ_VEL_X",
+  "index": "[2 * obj]",
+  "comment": "the object's X velocity (signed, 1/16 px a frame) C0/A810's integrate adds; built by C0/AC69 / ACFD from the speed and heading",
+  "source": "src/field_vm.h; src/move.c:34-51,133",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1901",
+  "name": null,
+  "expr": "FV_OBJ_VEL_X + 1",
+  "index": "[2 * obj]",
+  "comment": "the X velocity's sign extension (C0/ACF3 / ACF9; the 16-bit add of C0/AAC7; STZ $1900,X 16-bit at C0/4378)",
+  "source": "src/field_vm.h; src/move.c:43,133,2015",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1980",
+  "name": null,
+  "expr": "FV_OBJ_VEL_Y",
+  "index": "[2 * obj]",
+  "comment": "the object's Y velocity (signed, 1/16 px a frame); op 0x7A's arc folds its lift into the word (C0/4D97)",
+  "source": "src/field_vm.h; src/move.c:34-52,138",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1981",
+  "name": null,
+  "expr": "FV_OBJ_VEL_Y + 1",
+  "index": "[2 * obj]",
+  "comment": "the Y velocity's high byte / sign extension (C0/ACAF / ACB6; the arc's carry C0/AAC7, 4D97 16-bit)",
+  "source": "src/field_vm.h; src/move.c:40,136,2552-2553",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1A00",
+  "name": null,
+  "expr": "FV_OBJ_SPEED",
+  "index": "[2 * obj]",
+  "comment": "the object's move speed: op 0x89's operand (C0/4B51 STA $1A00,X), op 0x8A's from $7F:0200 (C0/4B6D); 10 at the load (C0/57FE); the velocity builders multiply by it (C0/AC71, AD05 -> $4202)",
+  "source": "disasm/notes/field_tick.md:97; disasm/notes/live_vm_op_gaps.md:48; src/move.c:35,53,2611-2618,6048",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1A01",
+  "name": null,
+  "expr": "FV_OBJ_STEP_TICKET",
+  "index": "[2 * obj]",
+  "comment": "the step ticket, the frames the current step still integrates: C0/AB06 / AA11 test and DEC it; reloaded from $1000,X (C0/517C), armed by C0/3040 / 3030 / 3020",
+  "source": "src/field_vm.h; src/move.c:131-143,188",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1A80",
+  "name": null,
+  "expr": "FV_OBJ_LEG_ARMED",
+  "index": "[2 * obj]",
+  "comment": "non-zero while a scripted move leg (ops 0x92 / 0x98 / 0x99, 0x7A) is in flight: armed by the op (C0/4E1B), cleared when its ticket is spent (C0/4D15, 5359, 53B8) and by every invoke (C0/6031, 6196, 60FA, 31A4 STZ $1A80,X)",
+  "source": "disasm/notes/field_quad_window.md:71-72,173; disasm/notes/field_move_stale_heading.md:352,430; src/move.c:1262-1272,2517-2520,2554",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1A81",
+  "name": null,
+  "expr": "FV_OBJ_VISIBLE",
+  "index": "[2 * obj]",
+  "comment": "the object's visibility byte: 01 shown (op 0x90 C0/4CD5, 0x7C), 00 hidden (0x91, 0x7D), 80 (0x7E), all through C0/4CD9 STA $1A81,X; C0/A894 and the drain C0/CAE2 reject 0 or bit 7",
+  "source": "src/move.c:2636-2653; disasm/notes/anim_drain_cad9.md:49; disasm/notes/events.md:533; disasm/notes/field_action_probe_opens.md:347",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1B00",
+  "name": null,
+  "expr": "MR_FIELD_OBJ_STAGED_PASSES",
+  "index": "[2 * obj]",
+  "comment": "the object's staged-pass counter of the anim drain (C0/CDC1 INC $1B00,X; D308, D4F0, D11A / D11D), & 7F picks the pass (C0/CF14, D515)",
+  "source": "src/menu_ram.h; disasm/notes/anim_drain_cad9.md:303-305,369; src/move.c:5038-5111",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1B01",
+  "name": null,
+  "expr": "FV_OBJ_SOLID",
+  "index": "[2 * obj]",
+  "comment": "the object's solidity byte: op 0x84's operand (C0/4869-486F), 01 from the loaders (C0/459C, 42AB, 447D, 46EF); bit 0 = solid in the actor-collision scan (C0/5BDB), bit 1 = shoved when touched (C0/5D68)",
+  "source": "disasm/notes/collision.md:89,214,414-418; disasm/notes/field_touch_preempt.md:455,533; src/move.c:2960-2963",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1B80",
+  "name": null,
+  "expr": "FV_OBJ_ARC_ARMED",
+  "index": "[2 * obj]",
+  "comment": "non-zero while op 0x7A's jump arc runs (C0/4E1E = 1, STZ at 4D18): both integrators open with `LDA $1B80,X / BEQ` (C0/AA09, AAFF) and take the plain 16-bit add C0/AAC7 when it is set",
+  "source": "disasm/notes/field_quad_window.md:71-74,173-175; disasm/notes/field_tick.md:209; src/move.c:130,2520,2555",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1B81",
+  "name": null,
+  "expr": "FV_OBJ_ARC_GRAVITY",
+  "index": "[2 * obj]",
+  "comment": "the jump arc's gravity, op 0x7A's third operand (C0/4D87 / 4DDA / 4E01): C0/AAC7 adds it to the 8-bit $1980,X every frame, the carry into $1981,X",
+  "source": "disasm/notes/field_quad_window.md:71-73; disasm/notes/field_tick.md:209; src/move.c:135,2547",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1BA7",
+  "skip": "not derived: memBoot's port seed, which the source itself marks `Not derived: port seeds for $0104/$1BA7/$1BA8/$1BAA` (src/ct_vm_wram.c:29-32); in the field the address falls inside the per-object rows $1B80,X / $1B81,X, while WR_STORY_FLAGS (0x1BA7) is the overworld's meaning -- no field meaning established"
+ },
+ {
+  "addr": "0x1BA8",
+  "skip": "not derived: memBoot's port seed, which the source itself marks `Not derived: port seeds for $0104/$1BA7/$1BA8/$1BAA` (src/ct_vm_wram.c:29-32); in the field the address falls inside the per-object rows $1B80,X / $1B81,X, while WR_STORY_FLAGS (0x1BA7) is the overworld's meaning -- no field meaning established"
+ },
+ {
+  "addr": "0x1BAA",
+  "skip": "not derived: memBoot's port seed, which the source itself marks `Not derived: port seeds for $0104/$1BA7/$1BA8/$1BAA` (src/ct_vm_wram.c:29-32); in the field the address falls inside the per-object rows $1B80,X / $1B81,X, while WR_STORY_FLAGS (0x1BA7) is the overworld's meaning -- no field meaning established"
+ },
+ {
+  "addr": "0x1C00",
+  "name": null,
+  "expr": "FV_OBJ_LEVEL",
+  "index": "[2 * obj]",
+  "comment": "the running function's level, 0 most urgent, 7 idle (07 at the load C0/575A); the invokes compare and replace it (C0/5FD2-602E, 6136-6193, 319F)",
+  "source": "src/field_vm.h; src/move.c:1085-1097,1115-1137",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1C01",
+  "name": null,
+  "expr": "FV_OBJ_CALL_BUSY",
+  "index": "[2 * obj]",
+  "comment": "the object's busy flag for other objects' calls: op 0x08 sets 01 (C0/6240-6244), op 0x09 clears (C0/624B-624F); op 0x02 skips on it (C0/5FC3), op 0x04 and the C0/608B call park (C0/6127, 608B -> 6106), the touch invokes refuse (C0/3154, 5AC7)",
+  "source": "src/move.c:2950-2957; disasm/notes/call_wait_latch_preempt.md:199,239,297; disasm/notes/field_action_probe.md:180,188; disasm/notes/live_vm_op_gaps.md:264",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1C80",
+  "name": null,
+  "expr": "FV_OBJ_COLLISION_FLAGS",
+  "index": "[2 * obj]",
+  "comment": "the object's collision gate byte, op 0x0D's operand (C0/6295-629F; 03 at the load C0/5846, 00 for the in-party PC C0/42A1): bit 0 = collides with the map (C0/ADA1 BIT #01), bit 1 = collides with solid objects (C0/5BA0 BIT #02)",
+  "source": "disasm/notes/collision.md:212,424-441; disasm/notes/field_mover_wall_masks.md:17; src/move.c:2975-2980",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1C81",
+  "name": null,
+  "expr": "FV_OBJ_SNAP_FLAGS",
+  "index": "[2 * obj]",
+  "comment": "the object's move-snap byte, op 0x0E's operand (C0/62A4): bit 0 = snap to the tile's centre on arrival (C0/4F90 / 515F / 51DF BIT #01 -> C0/305D), bit 1 = the move-toward-an-object snap (C0/526A BIT #02 -> C0/30B3)",
+  "source": "disasm/notes/field_moveto_reaim_and_snap.md:46,96,128-130,223; src/move.c:178,1299,2981-2985",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D00",
+  "name": null,
+  "expr": "FV_CAM_SEEK_STATE",
+  "index": "",
+  "comment": "op 0xE7's camera seek state: 0 idle, 1 seeking (C0/3E54 INC at the arm, the op parks on it at 3E36), 2 arrived (C0/91EC), back to 0 by the op (C0/3E38 STZ)",
+  "source": "disasm/notes/field_camera_unification.md:39,109-112; disasm/notes/events.md:659-662; src/move.c:4017-4025; src/ct_vm_camera.c:78-87",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D01",
+  "name": null,
+  "expr": "FV_CAM_SEEK_ARRIVED",
+  "index": "",
+  "comment": "the camera seek's axis-arrived bits, 1 = X, 2 = Y (C0/91B0-91EC TSB); both set -> $1D00 = 2 and this byte 0",
+  "source": "disasm/notes/field_camera_unification.md:39,110-112; src/ct_vm_camera.c:82-87",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D02",
+  "name": null,
+  "expr": "FV_CAM_SEEK_TARGET_X",
+  "index": "",
+  "comment": "the camera seek's target left edge in 8-px chips, op 0xE7's first operand doubled (C0/3E43-3E48): C0/91B0 compares it with $1D0A",
+  "source": "disasm/notes/field_camera_unification.md:39,109; disasm/notes/events.md:660; src/move.c:4018; src/ct_vm_camera.c:79",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D03",
+  "name": null,
+  "expr": "FV_CAM_SEEK_TARGET_Y",
+  "index": "",
+  "comment": "the camera seek's target top edge in 8-px chips, op 0xE7's second operand doubled (C0/3E4C-3E51): C0/91CE compares it with $1D0E",
+  "source": "disasm/notes/field_camera_unification.md:39; disasm/notes/events.md:660; src/move.c:4019; src/ct_vm_camera.c:83",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D0A",
+  "name": null,
+  "expr": "FR_CAM_LEFT",
+  "index": "",
+  "comment": "the field camera's left edge (word, 8-px chips): the activation window C0/A89F, the screen position C0/AB59",
+  "source": "src/field_ram.h; src/move.c:1058,5896",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D0B",
+  "name": null,
+  "expr": "FR_CAM_LEFT + 1",
+  "index": "",
+  "comment": "high byte of the camera's left edge word $1D0A (C0/AB59 16-bit LDA, masked to the low byte)",
+  "source": "src/field_ram.h (\"word\"); src/move.c:5896",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D0C",
+  "name": null,
+  "expr": "FR_CAM_RIGHT",
+  "index": "",
+  "comment": "the field camera's right edge (8-px chips) = $1D0A + $20: the activation window C0/A8AB",
+  "source": "src/field_ram.h; src/move.c:1059",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D0E",
+  "name": null,
+  "expr": "FR_CAM_TOP",
+  "index": "",
+  "comment": "the field camera's top edge (word, 8-px chips): C0/A8B7, the screen position C0/AB67",
+  "source": "src/field_ram.h; src/move.c:1060,5897",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D0F",
+  "name": null,
+  "expr": "FR_CAM_TOP + 1",
+  "index": "",
+  "comment": "high byte of the camera's top edge word $1D0E (C0/AB67)",
+  "source": "src/field_ram.h (\"word\"); src/move.c:5897",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D10",
+  "name": null,
+  "expr": "FR_CAM_BOTTOM",
+  "index": "",
+  "comment": "the field camera's bottom edge (8-px chips) = $1D0E + $1C: the activation window C0/A8C3",
+  "source": "src/field_ram.h; src/move.c:1061",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D12",
+  "name": null,
+  "expr": "FV_BG2_HALF_CAM_LEFT",
+  "index": "",
+  "comment": "BG2's own streamer window in the half-camera mode ($0BC9 bit 7), left edge: ($1D0A >> 1) & FE (C0/74B1-74B6 STA $12)",
+  "source": "disassembly C0/74AC-74C5 (tools/romdis.py 0074AC 0x1C 1 1, D = $1D00); disasm/notes/field_camera_unification.md:51; disasm/notes/field_bg_tilemap.md:404; src/ct_vm_camera.c:299-303",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D14",
+  "name": null,
+  "expr": "FV_BG2_HALF_CAM_RIGHT",
+  "index": "",
+  "comment": "the half-camera window's right edge = $1D12 + $20 (C0/74B8-74BB STA $14)",
+  "source": "disassembly C0/74AC-74C5 (tools/romdis.py 0074AC 0x1C 1 1, D = $1D00); disasm/notes/field_camera_unification.md:51; disasm/notes/field_bg_tilemap.md:404; src/ct_vm_camera.c:299-303",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D16",
+  "name": null,
+  "expr": "FV_BG2_HALF_CAM_TOP",
+  "index": "",
+  "comment": "the half-camera window's top edge = $1D0E >> 1 (C0/74BD-74C0 STA $16)",
+  "source": "disassembly C0/74AC-74C5 (tools/romdis.py 0074AC 0x1C 1 1, D = $1D00); disasm/notes/field_camera_unification.md:51; disasm/notes/field_bg_tilemap.md:404; src/ct_vm_camera.c:299-303",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D18",
+  "name": null,
+  "expr": "FV_BG2_HALF_CAM_BOTTOM",
+  "index": "",
+  "comment": "the half-camera window's bottom edge = $1D16 + $1C (C0/74C2-74C5 STA $18)",
+  "source": "disassembly C0/74AC-74C5 (tools/romdis.py 0074AC 0x1C 1 1, D = $1D00); disasm/notes/field_camera_unification.md:51; disasm/notes/field_bg_tilemap.md:404; src/ct_vm_camera.c:299-303",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D1A",
+  "name": null,
+  "expr": "FR_SCROLL_BOUND_LEFT",
+  "index": "",
+  "comment": "the location's scroll-mask bound, left, in 16-px tiles (C0/7477-74A5)",
+  "source": "src/field_ram.h; src/ct_vm_camera.c:49,261",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D1B",
+  "name": null,
+  "expr": "FR_SCROLL_BOUND_RIGHT",
+  "index": "",
+  "comment": "the location's scroll-mask bound, right, in 16-px tiles (C0/7477-74A5)",
+  "source": "src/field_ram.h; src/ct_vm_camera.c:44,261",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D1C",
+  "name": null,
+  "expr": "FR_SCROLL_BOUND_TOP",
+  "index": "",
+  "comment": "the location's scroll-mask bound, top, in 16-px tiles (C0/7477-74A5)",
+  "source": "src/field_ram.h; src/ct_vm_camera.c:65,261",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D1D",
+  "name": null,
+  "expr": "FR_SCROLL_BOUND_BOTTOM",
+  "index": "",
+  "comment": "the location's scroll-mask bound, bottom, in 16-px tiles (C0/7477-74A5); the camera gate C0/99DE and the law C0/7506 read it",
+  "source": "src/field_ram.h; disasm/notes/field_camera_unification.md line 38",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D1E",
+  "name": null,
+  "expr": "FR_MAP_MASK_X",
+  "index": "",
+  "comment": "BG1's map wrap mask X = the low byte of the 16-bit cell mask (C0/AD99 AND $1D1E; C0/9ACC)",
+  "source": "src/field_ram.h; src/move.c:74 (C0/AD99)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D1F",
+  "name": null,
+  "expr": "FR_MAP_MASK_Y",
+  "index": "",
+  "comment": "BG1's map wrap mask Y = the high byte of the 16-bit cell mask $1D1E (C0/AD99, C0/9ACC)",
+  "source": "src/field_ram.h; src/move.c:74 (C0/AD99)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D2C",
+  "name": null,
+  "expr": "FV_LEAD_PREADJ_X",
+  "index": "",
+  "comment": "the lead's pre-adjust X (C0/881E), pushed into the ring $7F0D00 by C0/9E63",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D2D",
+  "name": null,
+  "expr": "FV_LEAD_PREADJ_X + 1",
+  "index": "",
+  "comment": "the lead's pre-adjust Y (C0/881E), pushed into the ring $7F0D80 by C0/9E6A; C0/9EA4 tests it",
+  "source": "src/field_vm.h (X then Y at +1)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D2E",
+  "name": null,
+  "expr": "FR_LEAD_VEL_REQ_X",
+  "index": "",
+  "comment": "the lead's requested velocity X this frame = the camera's scroll request (C0/99DE zeroes it, C0/9238 accumulates it)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D30",
+  "name": null,
+  "expr": "FR_LEAD_VEL_REQ_Y",
+  "index": "",
+  "comment": "the lead's requested velocity Y this frame = the camera's scroll request (C0/99DE, C0/9238)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D32",
+  "name": null,
+  "expr": "FV_LEAD_VEL_X",
+  "index": "",
+  "comment": "the lead's velocity X this frame (C0/881E / C0/9175), pushed into the ring by C0/9E4F-9E53; C0/A275 tests the pair",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D33",
+  "name": null,
+  "expr": "FV_LEAD_VEL_X + 1",
+  "index": "",
+  "comment": "the lead's velocity Y this frame (C0/9E59-9E5D; C0/A275 ORA $1D33)",
+  "source": "src/field_vm.h (X then Y at +1)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D34",
+  "name": null,
+  "expr": "FV_LEAD_SHAPE",
+  "index": "",
+  "comment": "the lead's step shape, bit 2 the stair walk (C0/9E88 LDA $1D34 / BIT #04; C0/9E7C into the ring $7F0F00)",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D35",
+  "name": null,
+  "expr": "FR_LAYER_MAP_BUILT",
+  "index": "",
+  "comment": "bit 1 BG2 / bit 2 BG3: the layer's tilemap is built whole from the map, never streamed (C0/A4A5 / A4F5; op 0x29 C0/3E8A TSB; C0/9521 `LDA $35 / BIT #02`)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D36",
+  "name": null,
+  "expr": "FR_LAYER_DETACHED",
+  "index": "",
+  "comment": "bit 1 BG2 / bit 2 BG3: the layer is detached from the camera (C0/A3A7-A3BF; op 0x29 C0/3E87 TSB; C0/9252-92C8)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D3B",
+  "name": null,
+  "expr": "FR_SCROLL_FRAC",
+  "index": "",
+  "comment": "the scroll fraction accumulator, BG1 X, signed 4.4 (C0/9238 accumulates, C0/92CA extracts)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D3C",
+  "name": null,
+  "expr": "FR_SCROLL_FRAC + 1",
+  "index": "",
+  "comment": "the scroll fraction accumulator, BG1 Y (C0/9238-92C8, C0/92CA-931E)",
+  "source": "src/field_ram.h ($1D3B..$1D40, [2 * layer + axis])",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D3D",
+  "name": null,
+  "expr": "FR_SCROLL_FRAC + 2",
+  "index": "",
+  "comment": "the scroll fraction accumulator, BG2 X (C0/9238-92C8, C0/92CA-931E)",
+  "source": "src/field_ram.h ($1D3B..$1D40, [2 * layer + axis])",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D3E",
+  "name": null,
+  "expr": "FR_SCROLL_FRAC + 3",
+  "index": "",
+  "comment": "the scroll fraction accumulator, BG2 Y (C0/9238-92C8, C0/92CA-931E)",
+  "source": "src/field_ram.h ($1D3B..$1D40, [2 * layer + axis])",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D3F",
+  "name": null,
+  "expr": "FR_SCROLL_FRAC + 4",
+  "index": "",
+  "comment": "the scroll fraction accumulator, BG3 X (op 0x2C: C0/3EE6 STZ) (C0/9238-92C8, C0/92CA-931E)",
+  "source": "src/field_ram.h ($1D3B..$1D40, [2 * layer + axis])",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D40",
+  "name": null,
+  "expr": "FR_SCROLL_FRAC + 5",
+  "index": "",
+  "comment": "the scroll fraction accumulator, BG3 Y (op 0x2C: C0/3EE9 STZ) (C0/9238-92C8, C0/92CA-931E)",
+  "source": "src/field_ram.h ($1D3B..$1D40, [2 * layer + axis])",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D4D",
+  "name": null,
+  "expr": "FV_SCROLL_DRIFT_FRAMES",
+  "index": "",
+  "comment": "op 0xE6's duration: the frames the drift $1D24..$1D29 still runs, 0 = until told (C0/3E0D STA $1D4D from the op's fifth byte; C0/93CC-93DE `LDA $4D / BEQ / DEC $4D / BNE / STZ $24..$29`)",
+  "source": "disasm/notes/field_camera_unification.md line 196; src/ct_vm_camera.c:171-175; romdis C0/3DF4",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D4E",
+  "name": null,
+  "expr": "FV_AUTO_SCROLL_DELTA",
+  "index": "[axis]",
+  "comment": "the auto-scroll's per-frame delta X, Y at +1, signed 1/16 px: C0/91FD-9236 derives the pair from $0400 while $01BC is set (parked per axis at chip 0, C0/922C), C0/9238 adds it into the camera's fraction; op 0xF4 with operand 0 zeroes both (C0/3D8E / 3D91)",
+  "source": "disasm/notes/field_camera_unification.md lines 42, 197; src/move.c:4041-4046",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D4F",
+  "name": null,
+  "expr": "FV_AUTO_SCROLL_DELTA + 1",
+  "index": "",
+  "comment": "the auto-scroll's per-frame delta Y (C0/91FD-9236; C0/3D91 STZ)",
+  "source": "disasm/notes/field_camera_unification.md line 42",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D74",
+  "name": null,
+  "expr": "FV_EDGE_CROSS_DOWN",
+  "index": "",
+  "comment": "this frame's 8-px crossings downward, the edge streamer's request: 1 BG1 (C0/94AD stores it), bit 1 BG2 / bit 2 BG3 (TSB, C0/9579 / 9721); zeroed at C0/93E1's head; C0/985F builds the rows on it",
+  "source": "disasm/notes/field_bg_tilemap.md sec. 7.2 (lines 86-96); disasm/notes/field_camera_unification.md line 46; romdis C0/950F-9544",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D75",
+  "name": null,
+  "expr": "FV_EDGE_CROSS_UP",
+  "index": "",
+  "comment": "this frame's 8-px crossings upward: 1 BG1 (C0/94DF), bit 1 BG2 / bit 2 BG3 (TSB, C0/95AF / 975F); zeroed at C0/93E1's head; C0/98C1 builds the rows on it",
+  "source": "disasm/notes/field_bg_tilemap.md sec. 7.2 (lines 86-96); disasm/notes/field_camera_unification.md line 46; romdis C0/950F-9544",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D76",
+  "name": null,
+  "expr": "FV_EDGE_CROSS_RIGHT",
+  "index": "",
+  "comment": "this frame's 8-px crossings to the right: 1 BG1 (C0/944B), bit 1 BG2 (C0/9529 `LDA #02 / TSB $76`) / bit 2 BG3 (C0/96D1); zeroed at C0/93E1's head; C0/979B builds the columns on it",
+  "source": "disasm/notes/field_bg_tilemap.md sec. 7.2 (lines 86-96); disasm/notes/field_camera_unification.md line 46; romdis C0/950F-9544",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D77",
+  "name": null,
+  "expr": "FV_EDGE_CROSS_LEFT",
+  "index": "",
+  "comment": "this frame's 8-px crossings to the left: 1 BG1 (C0/947D), bit 1 BG2 / bit 2 BG3 (TSB, C0/9545 / 96ED); zeroed at C0/93E1's head; C0/97FD builds the columns on it",
+  "source": "disasm/notes/field_bg_tilemap.md sec. 7.2 (lines 86-96); disasm/notes/field_camera_unification.md line 46; romdis C0/950F-9544",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D7C",
+  "name": null,
+  "expr": "FR_TILEMAP_VRAM_ADDR",
+  "index": "",
+  "comment": "BG1's tilemap VRAM word address (word); the rebuild swaps it with $1D82 (C0/180E-1822 / 1835-184B)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D7D",
+  "name": null,
+  "expr": "FR_TILEMAP_VRAM_ADDR + 1",
+  "index": "",
+  "comment": "BG1's tilemap VRAM word address, high byte (the 16-bit LDX $7C / STX $7C of C0/180E-1822)",
+  "source": "src/field_ram.h (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D82",
+  "name": null,
+  "expr": "FR_TILEMAP_VRAM_BACK",
+  "index": "",
+  "comment": "the tilemap back buffer's VRAM word address (word), swapped with $1D7C by the rebuild (C0/180E-1822)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D83",
+  "name": null,
+  "expr": "FR_TILEMAP_VRAM_BACK + 1",
+  "index": "",
+  "comment": "the tilemap back buffer's VRAM word address, high byte (C0/180E-1822)",
+  "source": "src/field_ram.h (word)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D87",
+  "name": null,
+  "expr": "BR_FIELD_SCROLL_COUNTERS",
+  "index": "",
+  "comment": "the field's scroll counter (word), BG1 X (C0/AB49 `LDA $1D87 / AND #0007`; C0/944B steps it)",
+  "source": "src/battle_ram.h ($1D87..$1D92, six words [2 * k]); disasm/notes/field_hdma_tables.md line 74",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D88",
+  "name": null,
+  "expr": "BR_FIELD_SCROLL_COUNTERS + 1",
+  "index": "",
+  "comment": "the field's scroll counter (word), BG1 X, high byte",
+  "source": "src/battle_ram.h ($1D87..$1D92, six words [2 * k]); disasm/notes/field_hdma_tables.md line 74",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D89",
+  "name": null,
+  "expr": "BR_FIELD_SCROLL_COUNTERS + 2",
+  "index": "",
+  "comment": "the field's scroll counter (word), BG1 Y (C0/AB51; C0/94AD steps it)",
+  "source": "src/battle_ram.h ($1D87..$1D92, six words [2 * k]); disasm/notes/field_hdma_tables.md line 74",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D8A",
+  "name": null,
+  "expr": "BR_FIELD_SCROLL_COUNTERS + 3",
+  "index": "",
+  "comment": "the field's scroll counter (word), BG1 Y, high byte",
+  "source": "src/battle_ram.h ($1D87..$1D92, six words [2 * k]); disasm/notes/field_hdma_tables.md line 74",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D8F",
+  "name": null,
+  "expr": "BR_FIELD_SCROLL_COUNTERS + 8",
+  "index": "",
+  "comment": "the field's scroll counter (word), BG3 X: op 0x2C stores operand * 8 (C0/3EFC STA $1D8F, 16-bit); C0/96BE steps it",
+  "source": "src/battle_ram.h ($1D87..$1D92, six words [2 * k]); romdis C0/3EE6, C0/96B7",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D90",
+  "name": null,
+  "expr": "BR_FIELD_SCROLL_COUNTERS + 9",
+  "index": "",
+  "comment": "the field's scroll counter (word), BG3 X, high byte (C0/3EFC)",
+  "source": "src/battle_ram.h ($1D87..$1D92, six words [2 * k]); romdis C0/3EE6, C0/96B7",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D91",
+  "name": null,
+  "expr": "BR_FIELD_SCROLL_COUNTERS + 10",
+  "index": "",
+  "comment": "the field's scroll counter (word), BG3 Y: op 0x2C stores operand * 8 (C0/3F0A STA $1D91, 16-bit); C0/9730 steps it",
+  "source": "src/battle_ram.h ($1D87..$1D92, six words [2 * k]); romdis C0/3EE6, C0/96B7",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D92",
+  "name": null,
+  "expr": "BR_FIELD_SCROLL_COUNTERS + 11",
+  "index": "",
+  "comment": "the field's scroll counter (word), BG3 Y, high byte (C0/3EEC STZ, then C0/3F0A)",
+  "source": "src/battle_ram.h ($1D87..$1D92, six words [2 * k]); romdis C0/3EE6, C0/96B7",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D93",
+  "name": null,
+  "expr": "FR_CAM_PHASE_X",
+  "index": "",
+  "comment": "the camera's X phase = camera pixel X mod 16 (C0/944B / 947D step it, C0/99DE's edge test, the align C0/885A)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D94",
+  "name": null,
+  "expr": "FV_BG2_PHASE_X",
+  "index": "",
+  "comment": "BG2's X phase (0..15; 0..31 in the half-camera mode C0/95E3): C0/950F / 9545 step it a pixel and flag $1D76 / $1D77 at the 07 / 0F crossings",
+  "source": "romdis C0/950F-9544 (LDA $94 .. STA $94), C0/96B7-96D5 ($95), C0/9721-973B ($98); src/ct_vm_camera.c:126, 149-163",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D95",
+  "name": null,
+  "expr": "FV_BG3_PHASE_X",
+  "index": "",
+  "comment": "BG3's X phase (0..15): C0/96B7 / 96ED step it a pixel and flag $1D76 / $1D77 at the 07 / 0F crossings",
+  "source": "romdis C0/950F-9544 (LDA $94 .. STA $94), C0/96B7-96D5 ($95), C0/9721-973B ($98); src/ct_vm_camera.c:126, 149-163",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D96",
+  "name": null,
+  "expr": "FR_CAM_PHASE_Y",
+  "index": "",
+  "comment": "the camera's Y phase = camera pixel Y mod 16 (C0/94AD / 94DF step it, C0/99DE, the align C0/885A)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D97",
+  "name": null,
+  "expr": "FV_BG2_PHASE_Y",
+  "index": "",
+  "comment": "BG2's Y phase (0..15; 0..31 in the half-camera mode C0/964D): C0/9579 / 95AF step it a pixel and flag $1D74 / $1D75 at the crossings",
+  "source": "romdis C0/950F-9544 (LDA $94 .. STA $94), C0/96B7-96D5 ($95), C0/9721-973B ($98); src/ct_vm_camera.c:126, 149-163",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D98",
+  "name": null,
+  "expr": "FV_BG3_PHASE_Y",
+  "index": "",
+  "comment": "BG3's Y phase (0..15): C0/9721 / 975F step it a pixel (`LDA $98 / CMP #0F`) and flag $1D74 / $1D75 at the crossings",
+  "source": "romdis C0/950F-9544 (LDA $94 .. STA $94), C0/96B7-96D5 ($95), C0/9721-973B ($98); src/ct_vm_camera.c:126, 149-163",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1DFB",
+  "name": null,
+  "expr": "FR_BG3_WAVE_PHASE",
+  "index": "",
+  "comment": "the BG3 window wave's phase: BG3's vertical committers move it 4 a pixel (C0/9728 `INC $FB` x4, C0/975F DEC)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1E00",
+  "name": null,
+  "expr": "BR_SOUND_CMD",
+  "index": "",
+  "comment": "the sound driver's mailbox, the command byte for JSL C7/0004 (ops E8 / EA / EB / EC: C0/3C23 ..; C7/0194 STZ $00)",
+  "source": "src/battle_ram.h; disasm/notes/audio_commands.md lines 20-31, 186-188",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1E01",
+  "name": null,
+  "expr": "BR_SOUND_CMD + 1",
+  "index": "",
+  "comment": "the sound mailbox's param 1, the song / sound id -> $2141 (C0/3C19 STA $1E01)",
+  "source": "src/battle_ram.h (+1 the id); disasm/notes/audio_commands.md lines 20-31, 186-188",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1E02",
+  "name": null,
+  "expr": "BR_SOUND_CMD + 2",
+  "index": "",
+  "comment": "the sound mailbox's param 2, the pan -> $2142 (C0/3C1E; C7/0623)",
+  "source": "src/battle_ram.h (+2 the pan); disasm/notes/audio_commands.md lines 20-31, 186-188",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1E03",
+  "name": null,
+  "expr": "BR_SOUND_CMD + 3",
+  "index": "",
+  "comment": "the sound mailbox's param 3 -> $2143 (C7/061E LDA $03 / STA $2143); sticky, op 0xEB its only writer in the family (C0/3C4C)",
+  "source": "disasm/notes/audio_commands.md lines 20-31, 186-188 (line 23: $7E:1E03 = param 3)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1E05",
+  "name": null,
+  "expr": "FR_SOUND_DRIVER_READY",
+  "index": "",
+  "comment": "the sound driver's ready latch: C7/0157 `LDA $05 / BPL` drops the command while bit 7 is clear",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2000",
+  "name": null,
+  "expr": "BR_CGRAM_BASE",
+  "index": "",
+  "comment": "the base CGRAM page, colour 0's word: the field's entry zeroes it (C0/0C13 LDA #0000 / C0/0C16 STA $7E2000, 16-bit)",
+  "source": "src/battle_ram.h; romdis C0/0C10; disasm/notes/field_op88_objslot.md line 34 (the base page $7E:2000)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2001",
+  "name": null,
+  "expr": "BR_CGRAM_BASE + 1",
+  "index": "",
+  "comment": "the base CGRAM page, colour 0's high byte (C0/0C16 STA $7E2000, 16-bit)",
+  "source": "src/battle_ram.h; romdis C0/0C10",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x21A0",
+  "name": null,
+  "expr": "BR_CGRAM_BASE + 416",
+  "index": "[byte]",
+  "comment": "the base CGRAM page's OBJ palette row 5 (colours D0-DF, $20 bytes): op 0xD4's party compaction shifts the rows down, C0/39E1 MVN $21C0 -> $21A0, C0/39F4 MVN $21E0 -> $21C0",
+  "source": "src/battle_ram.h ([2 * colour]); romdis C0/39E1-3A06; src/move.c:778-782",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x21C0",
+  "name": null,
+  "expr": "BR_CGRAM_BASE + 448",
+  "index": "[byte]",
+  "comment": "the base CGRAM page's OBJ palette row 6 (colours E0-EF, $20 bytes): op 0xD4's party compaction shifts the rows down, C0/39E1 MVN $21C0 -> $21A0, C0/39F4 MVN $21E0 -> $21C0",
+  "source": "src/battle_ram.h ([2 * colour]); romdis C0/39E1-3A06; src/move.c:778-782",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x21E0",
+  "name": null,
+  "expr": "BR_CGRAM_BASE + 480",
+  "index": "[byte]",
+  "comment": "the base CGRAM page's OBJ palette row 7 (colours F0-FF, $20 bytes): op 0xD4's party compaction shifts the rows down, C0/39E1 MVN $21C0 -> $21A0, C0/39F4 MVN $21E0 -> $21C0",
+  "source": "src/battle_ram.h ([2 * colour]); romdis C0/39E1-3A06; src/move.c:778-782",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2400",
+  "name": null,
+  "expr": "BR_INVENTORY_ID",
+  "index": "[i]",
+  "comment": "the inventory's item ids, 0 free (C1/CFF7, C1/D016-D03A, C1/D07C; C2/87FC CMP $2400,X)",
+  "source": "src/battle_ram.h; disasm/notes/field_item_gold_family.md",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2500",
+  "name": null,
+  "expr": "BR_INVENTORY_COUNT",
+  "index": "[i]",
+  "comment": "the inventory's counts, parallel to the ids, 99 the cap (C1/D046-D04E, C1/D074-D077; C2/8801 LDA $2500,X)",
+  "source": "src/battle_ram.h; disasm/notes/field_item_gold_family.md",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x27A9",
+  "skip": "not an address of its own: the biased base of `STA $27A9,Y` (C2/830E) with Y = the accessory id AE..B2, i.e. $2857..$285B = BR_TECH_LEARNED_BITS + 32..36 (menu2_tech_screen.md line 260/588); write it as BR_TECH_LEARNED_BITS + 32 - 0xAE + a by hand if wanted"
+ },
+ {
+  "addr": "0x2837",
+  "name": null,
+  "expr": "BR_TECH_LEARNED_BITS",
+  "index": "[group]",
+  "comment": "the learned-tech bitfield, a byte a group, MSB first (FF/F9A2 `AND $2837,Y`, Y = (tech - 1) >> 3)",
+  "source": "src/battle_ram.h; disasm/notes/menu2_tech_screen.md line 576",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2857",
+  "name": null,
+  "expr": "BR_TECH_LEARNED_BITS + 32",
+  "index": "[k]",
+  "comment": "the learned-tech bitfield's groups 32..36, the five rock triples: C2/82E4 STZ $2857 (16-bit) and the MVN at C2/82F0 clear $2857-$285B, C2/830E sets 80 by the accessory",
+  "source": "disasm/notes/menu2_tech_screen.md lines 255-260, 576, 588 ($2857..$285B = $2837 + $20..$24); src/battle_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2858",
+  "name": null,
+  "expr": "BR_TECH_LEARNED_BITS + 33",
+  "index": "",
+  "comment": "the learned-tech bitfield's group 33 (the second rock triple; C2/82E4's 16-bit STZ)",
+  "source": "disasm/notes/menu2_tech_screen.md lines 255-260, 576, 588 ($2857..$285B = $2837 + $20..$24); src/battle_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2859",
+  "name": null,
+  "expr": "BR_TECH_LEARNED_BITS + 34",
+  "index": "[k]",
+  "comment": "the learned-tech bitfield's groups 34..36: the MVN's destination (C2/82F0, $2857.. -> $2859.., 3 bytes)",
+  "source": "disasm/notes/menu2_tech_screen.md lines 255-260, 576, 588 ($2857..$285B = $2837 + $20..$24); src/battle_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2980",
+  "name": null,
+  "expr": "BR_PARTY_CHAR_ID",
+  "index": "[seat]",
+  "comment": "the roster's character ids, bit 7 = empty: seats 0-2 the party, 3-8 the reserve (C2/8CC0 LDX $2980,Y, C2/8CD9, C2/8C9E; C0/0C34)",
+  "source": "src/battle_ram.h; src/menu_ram.h (MR_RESERVE_CHAR_ID: the same list, 3..8); disasm/notes/field_party_gate_family.md",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2981",
+  "name": null,
+  "expr": "BR_PARTY_CHAR_ID + 1",
+  "index": "[seat]",
+  "comment": "the party's second seat (C0/0C3A; C2/8CAB `LDA $2981,Y` shifts the later members up)",
+  "source": "src/battle_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2982",
+  "name": null,
+  "expr": "BR_PARTY_CHAR_ID + 2",
+  "index": "",
+  "comment": "the party's third seat (C2/8C88 LDX $2982, C2/8CB4-8CB9 ORA #80; C0/0C40)",
+  "source": "src/battle_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2989",
+  "name": null,
+  "expr": "BR_BATTLE_FLAGS",
+  "index": "",
+  "comment": "the battle's flags: op 0xD8's first operand (C0/3A91 / 3A95); 0 at the field's entry (C0/0C5C-0C5E)",
+  "source": "src/battle_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x29AE",
+  "name": null,
+  "expr": "MR_FIELD_SONG_ID",
+  "index": "",
+  "comment": "the field's current song id: op 0xEA's shadow (C0/3C35 STA $7E29AE)",
+  "source": "src/menu_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x29AF",
+  "name": null,
+  "expr": "BR_RECRUITED_CHARS_MASK",
+  "index": "",
+  "comment": "the recruited characters, bit 7 = character 0: C2/8C95 `LDA $FFF9BB,X` / C2/8C99 TSB",
+  "source": "src/battle_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2A1F",
+  "name": null,
+  "expr": "BR_BATTLE_FLAGS_2",
+  "index": "",
+  "comment": "the battle op 0xD8's second operand (C0/3A9A / 3A9E)",
+  "source": "src/battle_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2C53",
+  "name": null,
+  "expr": "BR_GOLD",
+  "index": "",
+  "comment": "the party's gold, 24 bits little-endian: its low word (C1/D08E LDX $2C53, C1/D0AC-D0B0, C1/D0F7-D118)",
+  "source": "src/battle_ram.h; disasm/notes/field_item_gold_family.md",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2C54",
+  "name": null,
+  "expr": "BR_GOLD + 1",
+  "index": "",
+  "comment": "the gold's second byte (the 16-bit reads and stores of $2C53, C1/D08E-D11B)",
+  "source": "src/battle_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x2C55",
+  "name": null,
+  "expr": "BR_GOLD + 2",
+  "index": "",
+  "comment": "the gold's high byte (C1/D096, C1/D0BD INC, C1/D0C5-D0CB the 98 clamp, C1/D10B-D10D DEC)",
+  "source": "src/battle_ram.h; disasm/notes/field_item_gold_family.md line 90",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x3000",
+  "name": null,
+  "expr": "FR_MAP_BG1_CELLS",
+  "index": "[row << 8 | col]",
+  "comment": "the location's BG1 metatile ids, a byte a cell (C0/7612 reads `$7E:3000,X`)",
+  "source": "src/field_ram.h; src/move.c:3610-3626",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x3040",
+  "name": null,
+  "expr": "FR_MAP_BG2_CELLS",
+  "index": "[row << 8 | col]",
+  "comment": "the location's BG2 metatile ids, the plane at +$40 (C0/79CF)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x3080",
+  "name": null,
+  "expr": "FR_MAP_BG3_CELLS",
+  "index": "[row << 8 | col]",
+  "comment": "the location's BG3 tile ids, the plane at +$80 (C0/7D66)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x30C0",
+  "name": null,
+  "expr": "FR_TILE_PROP0",
+  "index": "[row << 8 | col]",
+  "comment": "the tiles' first property byte: bit 0 / bit 1 the ninth bit of BG1's / BG2's metatile id (C0/7612, C0/79CF)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x5000",
+  "skip": "not an address: the size of the port's own array `uint8_t g_ctMapVouch[0x5000]` (src/move.c:3599), a flag a byte of $7E:3000-$7FFF"
+ },
+ {
+  "addr": "0x7000",
+  "name": null,
+  "expr": "FR_TILE_PROP1",
+  "index": "[row << 8 | col]",
+  "comment": "the tiles' second property byte: C0/ADA8 / ADFA / AED5 read `$7E7000,X` into $E1; ops 0x8B / 0x8D take its bit 6 (C0/4BA9, C0/4C8B)",
+  "source": "src/field_ram.h (the field meaning; WR_BLOCK_PROPS is the overworld's use of the same RAM)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x7040",
+  "name": null,
+  "expr": "FR_TILE_PROP2",
+  "index": "[row << 8 | col]",
+  "comment": "the tiles' third property byte: C0/ADAE / AE00 / AEDB read `$7E7040,X` into $E5; ops 0x8B / 0x8D take its bit 6 into $0C00,X (C0/4BB7, C0/4C97)",
+  "source": "src/field_ram.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0xAEF7",
+  "name": null,
+  "expr": "FV_C1_GATE_ARG",
+  "index": "",
+  "comment": "the C1 call gate's argument (word), the item id or the gold amount Y brings: each leaf's first instruction is STY $AEF7 (C1/CFE9, C1/D005, C1/D056, C1/D086, C1/D0A2, C1/D0ED); the item leaves compare its low byte (C1/CFF7, C1/D029 CMP $AEF7), the gold leaves the word (C1/D091 CPX $AEF7)",
+  "source": "disasm/notes/field_item_gold_family.md (lines 87-88, 203); romdis C1/D005-D053; disasm/notes/battle_results_window.md line 142",
+  "confidence": "high"
+ },
+ {
+  "addr": "0xAEF8",
+  "name": null,
+  "expr": "FV_C1_GATE_ARG + 1",
+  "index": "",
+  "comment": "the C1 gate argument's high byte (the 16-bit STY $AEF7)",
+  "source": "disasm/notes/field_item_gold_family.md (lines 87-88, 203); romdis C1/D005-D053",
+  "confidence": "high"
+ },
+ {
+  "addr": "0xAEF9",
+  "skip": "scratch with two meanings in src/move.c: AddItem's first free inventory slot (C1/D010 / D020 STX $AEF9, D034 LDX) and SubGold's difference (C1/D0FE STA $AEF9)"
+ },
+ {
+  "addr": "0xAEFA",
+  "skip": "the high byte of the scratch word $AEF9 (two meanings: AddItem's free slot C1/D020, SubGold's difference C1/D0FE)"
+ },
+ {
+  "addr": "0xAEFB",
+  "name": null,
+  "expr": "FV_ADD_ITEM_FREE_FOUND",
+  "index": "",
+  "comment": "AddItem's latch, 1 once the walk has taken its first free inventory slot into $AEF9: C1/D013 STZ $AEFB, C1/D01B `LDA $AEFB / BNE` skips later free slots, C1/D023 INC $AEFB",
+  "source": "disasm/notes/field_item_gold_family.md (lines 87-88, 203); romdis C1/D005-D053",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10000",
+  "skip": "the base of the $7F plane in the flat 128 KB image, added to computed offsets with different meanings in src/move.c: the global variables / the storyline byte $7F:0000 (ops 0x53-0x55, C0/699A LDA $7F0000; op 0x19's C0/6558), `0x10000 + ((0x0200 + off) & 0xFFFF)` = the locals $7F0200,X (C0/681E), `0x10000 + ((0x0A00 + x6) ..)` = $7F0A00,X / $7F0A80,X (C0/3653-3665), `0x10000 + row` = $7F3728.. (C0/3311). One name cannot cover them; the sites want rewriting by hand (FV_LOCAL_VARS, FV_OBJ_TEXTBOX_LATCH, FV_OBJ_RESULT, FV_SCRIPT_IMAGE + 5928)"
+ },
+ {
+  "addr": "0x10200",
+  "name": null,
+  "expr": "FV_LOCAL_VARS",
+  "index": "[2 * var]",
+  "comment": "the location's local variables $7F:0200, a word a variable (the ops index it with the operand doubled): C0/37DD / C0/5566 / C0/4B67 `LDA $7F0200,X`, C0/381E / C0/65CE STA; op 0x8C reads two of them (C0/4BD2, C0/4BEC), C0/3BB1-3BF2 four",
+  "source": "disasm/notes/field_op8c_place_from_vars.md lines 32-51, 125, 136; disasm/notes/events.md line 39",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x103FC",
+  "name": null,
+  "expr": "FV_LOCAL_VARS + 508",
+  "index": "",
+  "comment": "local variable FE, op 0xD9's party-walk phase: C0/326E LDA $7F03FC, 1 / 2 / 3 at the first visit (C0/3346, C0/33CD, C0/3450), counted to 4 by the three walk programs' `71 FE`, 0 at the end (C0/32B8)",
+  "source": "disasm/notes/field_d9_party_walk.md lines 17-28, 130 (\"var FE = $7F03FC\")",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x103FE",
+  "name": null,
+  "expr": "FV_LOCAL_VARS + 510",
+  "index": "",
+  "comment": "local variable FF, op 0xDA's control-release phase: C0/346C LDA $7F03FE / CMP #03, 2 or 1 at the release (C0/34E6, C0/3533), counted up by the regroup program's `71 FF`",
+  "source": "disasm/notes/scene439_control_release.md lines 122-138, 176 (\"loc[0xFF] = $7F0200 + 0xFF*2 = $7F03FE = THE PHASE\")",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10580",
+  "name": null,
+  "expr": "FV_CALL_SAVE",
+  "index": "[0x80 * level + 2 * obj]",
+  "comment": "the saved IPs $7F:0580, a $80-byte row per level, indexed by X (C0/6005)",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10980",
+  "name": null,
+  "expr": "FV_CALL_LATCH",
+  "index": "[2 * obj]",
+  "comment": "op 04/07's wait latch $7F:0980,X, 1 while its call runs (C0/6109 / 61A0 / 61D8)",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10A00",
+  "name": null,
+  "expr": "FV_OBJ_TEXTBOX_LATCH",
+  "index": "[2 * obj]",
+  "comment": "the object's textbox latch $7F:0A00,X: ops 0xBB / 0xC1 / 0xC2 set 1 when they post the box (C0/3586-3588) and take the completion arm on it, clearing it (C0/3580, C0/35A7-35A9); the decision ops 0xC0 / C3 / C4 the same (C0/3653-365F); C0/A910 cancels an off-camera speaker's box on it",
+  "source": "disasm/notes/wram_load_census.md lines 459-461; disasm/notes/field_doors_occluders_decisionbox.md lines 204-206; disasm/notes/objpal_allocator.md line 320",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10A01",
+  "name": null,
+  "expr": "FV_OBJ_WAIT_COUNT",
+  "index": "[2 * obj]",
+  "comment": "the object's wait counter $7F:0A01,X, the visits a wait op has counted: op 0xAD against its operand (C0/2F9E CMP $7F0A01,X; INC C0/2FBF, zero C0/2FB1 / 2FA8), ops 0xB9 / BA / BC / BD against 4 / 8 / $10 / $20 (C0/2FD6-2FF6); the object's, not the op's",
+  "source": "disasm/notes/field_wait_ops.md lines 8-22, 59; disasm/notes/wram_load_census.md line 470",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10A80",
+  "name": null,
+  "expr": "FV_OBJ_RESULT",
+  "index": "[2 * obj]",
+  "comment": "the object's result word $7F:0A80,X: op 0x19 stores a variable there (C0/655E STA $7F0A80,X, 16-bit), a decision box its choice (C0/3663 `LDA $66` / C0/3665, 8-bit), op 0x1A branches on its low byte (C0/656A)",
+  "source": "disasm/notes/events.md lines 552-558; disasm/notes/live_vm_op_gaps.md lines 29-30, 167; disasm/notes/wram_load_census.md line 470",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10A81",
+  "name": null,
+  "expr": "FV_OBJ_RESULT + 1",
+  "index": "[2 * obj]",
+  "comment": "the object's result word, high byte (C0/655E's 16-bit store)",
+  "source": "disasm/notes/events.md line 558",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10B00",
+  "name": null,
+  "expr": "FV_OBJ_STEP_FREE",
+  "index": "[2 * obj]",
+  "comment": "the step's free-integrate latch $7F:0B00,X: the step issue arms it with the ticket (C0/4FD2 `LDA $1000,X / STA $1A01,X / STA $7F0B00,X`; 1 from C0/3124 / 313A / 314E, 80 from C0/4EA8 / 4EFA); the mover C0/AA1B: positive = integrate freely this frame and zero it (C0/AA23-AA25), 0 = the tile-edge clamp (C0/AA7E), bit 7 = free on every frame",
+  "source": "disasm/notes/field_tick.md lines 205-207; disasm/notes/field_moveto_reaim_and_snap.md lines 52, 415-418; romdis C0/AA07-AA29",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10B01",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_OP_STATE",
+  "index": "[2 * obj]",
+  "comment": "ops 0xAB / 0xB7's state $7F:0B01,X, the arm selector C0/2E9C: 0 arm (-> 2, C0/2ED8-2F00; 0xB7 stores its loop count + 1, C0/2F63-2F6A), 1 complete (C0/2EB4 clears it), else parked; the drain's legs count it down to 1 (C0/CA4F-CA69, C0/CBA4-CBB0), C0/A934 puts 2 back for an off-camera object",
+  "source": "disasm/notes/anim_family_delegation.md lines 15-27; disasm/notes/frame_wiring.md line 3423",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10B80",
+  "name": null,
+  "expr": "FV_OBJ_PAL_ROTATE_REF",
+  "index": "[2 * obj]",
+  "comment": "the object's reference to its palette-rotate record $7F:0B80,X (word), op 0x88: the rotate arm stores the record's slot (C0/492B), `88 00` frees the record it names unless it is negative (C0/48C4 / 48C8 BMI) and stores FFFF (C0/48CB / 48CE); 0 after a load (C0/58BC)",
+  "source": "disasm/notes/field_op88_objslot.md lines 27-30; disasm/notes/wram_load_census.md line 532",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10B81",
+  "name": null,
+  "expr": "FV_OBJ_PAL_ROTATE_REF + 1",
+  "index": "[2 * obj]",
+  "comment": "the palette-rotate reference's high byte (bit 7 = none, C0/48C8 BMI)",
+  "source": "disasm/notes/field_op88_objslot.md lines 27-30",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10C00",
+  "name": null,
+  "expr": "FV_RING_VEL_X",
+  "index": "[entry]",
+  "comment": "the party ring's velocity X, by entry (C0/9E53; C0/3286 clears the head's)",
+  "source": "src/field_vm.h; disasm/notes/party_follower_ring.md sec. 2",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10C80",
+  "name": null,
+  "expr": "FV_RING_VEL_Y",
+  "index": "[entry]",
+  "comment": "the party ring's velocity Y (C0/9E5D)",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10D00",
+  "name": null,
+  "expr": "FV_RING_PREADJ_X",
+  "index": "[entry]",
+  "comment": "the party ring's pre-adjust X (C0/9E63; C0/328E clears the head's)",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10D80",
+  "name": null,
+  "expr": "FV_RING_PREADJ_Y",
+  "index": "[entry]",
+  "comment": "the party ring's pre-adjust Y (C0/9E6A)",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10E00",
+  "name": null,
+  "expr": "FV_RING_PRIO",
+  "index": "[entry]",
+  "comment": "the party ring's priority byte, from $0C00,Y (C0/9E6E)",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10E80",
+  "name": null,
+  "expr": "FV_RING_PRIO2",
+  "index": "[entry]",
+  "comment": "the party ring's second priority byte, from $0C01,Y (C0/9E75)",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x10F00",
+  "name": null,
+  "expr": "FV_RING_SHAPE",
+  "index": "[entry]",
+  "comment": "the party ring's step shape (C0/9E7C; C0/3296 clears the head's)",
+  "source": "src/field_vm.h",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x11522",
+  "name": null,
+  "expr": "FV_TMW_SHADOW",
+  "index": "",
+  "comment": "TMW's value $7F:1522, the third data byte of HDMA channel 4's `64 $1520 70 $1520 00` (TM / TS / TMW / TSW on $212C-$212F): 17 while a window wipe or the quad window runs (C0/22DD-22E7, C0/2409), 0 at the wipe op's completion (C0/4070 STA $7F1522, ops FF 92 / 93)",
+  "source": "disasm/notes/field_window_wipe.md lines 20, 30, 114, 221-224; disasm/notes/field_hdma_tables.md lines 107-112; src/field_vm.h (CtVmHdmaAhead's comment)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x11523",
+  "name": null,
+  "expr": "FV_TSW_SHADOW",
+  "index": "",
+  "comment": "TSW's value $7F:1523, the fourth data byte of HDMA channel 4's TM / TS / TMW / TSW record: stored with $7F:1522 (C0/4074 STA $7F1523; 17 from C0/22E7)",
+  "source": "disasm/notes/field_window_wipe.md lines 20, 30, 114, 221-224; disasm/notes/field_hdma_tables.md lines 107-112; src/field_vm.h (CtVmHdmaAhead's comment)",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x11CE8",
+  "name": null,
+  "expr": "FV_QUAD_COUNTDOWN",
+  "index": "",
+  "comment": "the quad window's frame countdown $7F:1CE8: op 0xFE stores its duration (C0/3F2E STA $7F1CE8), C0/21E1's entry 6 (C0/2409) counts it down and at 0 clears $0139 and the X channels' deltas",
+  "source": "disasm/notes/field_quad_window.md lines 25-31; romdis C0/3F26",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x11CE9",
+  "name": null,
+  "expr": "FV_QUAD_CHAN_VALUE",
+  "index": "[2 * channel]",
+  "comment": "the quad window's eight channels $7F:1CE9.., the running value in 8.8 (word): op 0xFE seeds each with its start << 8 (C0/3F99 STA $7F1CE9,X); the high bytes are the quad's four vertices (-> $0360 + k, C0/2409)",
+  "source": "disasm/notes/field_quad_window.md lines 25-31; romdis C0/3F26",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x11CF9",
+  "name": null,
+  "expr": "FV_QUAD_CHAN_DELTA",
+  "index": "[2 * channel]",
+  "comment": "the quad window's eight per-frame deltas $7F:1CF9.., signed 8.8 (word): (target - start) << 8 over the duration through the divider (C0/3F7B-3F93 STA $7F1CF9,X); C0/2409 zeroes the X channels' at the countdown's end",
+  "source": "disasm/notes/field_quad_window.md lines 25-31; romdis C0/3F26",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x12000",
+  "name": null,
+  "expr": "FV_SCRIPT_IMAGE",
+  "index": "[k]",
+  "comment": "the location's event script $7F:2000 as C0/56D4 decompresses it; its first byte is the object count (C0/A810 `LDA $7F2000 / ASL`, C0/5BBD and C0/9923's scans start from it), the ops follow from $7F:2001 (an IP counts from there)",
+  "source": "disasm/notes/field_load_cost.md line 220; disasm/notes/field_d9_party_walk.md line 9; disasm/notes/field_action_probe_opens.md lines 198, 472; src/ct_vm_bridge.c:43-50",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x12001",
+  "name": null,
+  "expr": "FV_SCRIPT_IMAGE + 1",
+  "index": "[ip]",
+  "comment": "the script's bytes as the ops read them, `LDA $7F2001,X` with X = the IP (C0/2F98, C0/5223, C0/4039 ..): FV_OBJ_IP counts from here",
+  "source": "src/field_vm.h (FV_OBJ_IP: \"counted from $7F:2001\"); disasm/notes/field_wait_ops.md line 12",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x13728",
+  "name": null,
+  "expr": "FV_SCRIPT_IMAGE + 5928",
+  "index": "[0x20 * slot + q]",
+  "comment": "op 0xD9's three walk programs in the script image ($7F:3720 / 3740 / 3760, C0/5CEC's templates): +8 / +9 the MOVETO's x / y (C0/3311 STA $7F3728, C0/331E $7F3729), +11 the facing from their sign bits (C0/333C $7F372B)",
+  "source": "disasm/notes/field_d9_party_walk.md lines 9-26, 126; src/move.c:1360-1371",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x15080",
+  "name": null,
+  "expr": "FV_BG3_CHARS_STAGE",
+  "index": "[byte]",
+  "comment": "the BG3 characters' decompression buffer $7F:5080: the location's BG3 tileset (C0/6DCF-6E21, $1000 bytes) and op 0x29's caption font $FD:0000 (C0/6E27 `LDX #5080 / STX $0303`, $0400 bytes) are decompressed there by JSL C3/0002 and sent to VRAM $5000 by C0/2DC8 ($4B = $5080, $4D = $7F)",
+  "source": "romdis C0/6E03-6E58; disasm/notes/field_caption_plane.md line 12; disasm/notes/field_load_cost.md line 218",
+  "confidence": "high"
+ }
+]
