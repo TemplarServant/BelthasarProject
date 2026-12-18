@@ -53024,10 +53024,14 @@
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite DIFFERENT -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 54140 px at port +0",
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137j_fiona_robo_stays SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010500 010503 010583 010502 | gold 61384 | hp 709 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 137k_fiona_shrine_campfire SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010502 828282 028282 020482 020403 | gold 61384 | hp 709 (1) | ctrl 3 | end picture 0 px at port +0",
+        "playthrough: 137l_lucca_red_gate SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 709 (1) | ctrl 12 | end picture 0 px at port -1",
         "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
         "playthrough: 137k_robo_400_years SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010602 028282 828282 028282 020482 020403 | gold 61384 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
-        "playthrough: 154/183 legs SAME"
+        "playthrough: 158/187 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -53242,10 +53246,14 @@
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite SAME -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 0 px at port -2",
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137j_fiona_robo_stays SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010500 010503 010583 010502 | gold 61384 | hp 709 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 137k_fiona_shrine_campfire SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010502 828282 028282 020482 020403 | gold 61384 | hp 709 (1) | ctrl 3 | end picture 0 px at port +0",
+        "playthrough: 137l_lucca_red_gate SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 709 (1) | ctrl 12 | end picture 0 px at port -1",
         "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
         "playthrough: 137k_robo_400_years SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010602 028282 828282 028282 020482 020403 | gold 61384 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
-        "playthrough: 183/183 legs SAME"
+        "playthrough: 187/187 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -54243,6 +54251,261 @@
           "find": "  if (mw) { d[0x2A] = mw[0x1D2A]; d[0x2B] = mw[0x1D2B]; }",
           "replace": "  /* MUT: the collision image keeps its own momentum */",
           "why": "the ambush's op 4B clears $1D2A in the scene's WRAM only: the port's lead slides on with the sand, the camera moves on and C0/0617's window stages one Mohavor of three; the chains part from the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-retinite-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137i_retinite_marle_ayla"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137i_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on the first compare, on the port's own clock and on the cartridge's (--clock): every chain on the same frames, the end picture 0 px.",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137i, a branch of 137h -- 0A1's scene, the exchange (Marle, Ayla, Crono), obj2's zone under obj1's roll, the fight D8 92 C0 with Retinite won: the parts B5 / B6 take blows only while a water spell holds $3E of their block at 7F (reactive cond 15 20 -> op 11), the core 3A spends its own HP to heal them and dies of it, and with it gone every blow adds $3E back (op 14). The rewards, Ayla's box, control at (13,10). disasm/notes/playthrough_leg_ledger.md. The port's own clock.",
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "      if (s[0x04] == 0 ? all : !all) { AICOMMIT(); return; }",
+          "replace": "      if (s[0x04] == 0 ? !all : all) { AICOMMIT(); return; }",
+          "why": "C1/959A commits when the hit's element bits ($B1A0) hold the script's mask: inverted, Retinite's parts never take the water reaction (cond 15 20), stay hard, and the fight leaves the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-retinite-on-the-cartridges-clock",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137i_retinite_marle_ayla",
+        "--clock"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137i_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on the first compare, on the port's own clock and on the cartridge's (--clock): every chain on the same frames, the end picture 0 px.",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137i, a branch of 137h -- 0A1's scene, the exchange (Marle, Ayla, Crono), obj2's zone under obj1's roll, the fight D8 92 C0 with Retinite won: the parts B5 / B6 take blows only while a water spell holds $3E of their block at 7F (reactive cond 15 20 -> op 11), the core 3A spends its own HP to heal them and dies of it, and with it gone every blow adds $3E back (op 14). The rewards, Ayla's box, control at (13,10). disasm/notes/playthrough_leg_ledger.md. The cartridge's clock (--clock).",
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "      if (s[0x04] == 0 ? all : !all) { AICOMMIT(); return; }",
+          "replace": "      if (s[0x04] == 0 ? !all : all) { AICOMMIT(); return; }",
+          "why": "C1/959A commits when the hit's element bits ($B1A0) hold the script's mask: inverted, Retinite's parts never take the water reaction (cond 15 20), stay hard, and the fight leaves the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-fiona-robo-stays-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137j_fiona_robo_stays"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137j_fiona_robo_stays SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010500 010503 010583 010502 | gold 61384 | hp 709 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137j_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on both clocks after two fixes the leg found (the world loader's flag block before its palettes; a touch counts into an exit's fade): the end picture 0 px (280 px before: Robo's row on 1F1).",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137j, a branch of 137i -- the exchange (Robo for Crono), up 0A1's ladder (the sand lets it through on the up-left diagonal), out by its exit and across 0A0 running, 1F1, Fiona's Villa 09E, the talk with Fiona, Robo stays to work the land, back on 1F1 without him. What it pins: C2/23BA runs C2/26D6 ($7F:01F0 -> $1BA7) BEFORE the loader C2/2C1D, whose C2/2DE1 reads `$1BA8` bit 7 to pick the extra palette's row on 1F1 (0A60 or 0A80); the port copied the block after its loader and the palette of the last visit's flag landed on Robo's row B (280 px, the working Robo in the pulse's colours). disasm/notes/overworld.md, playthrough_leg_ledger.md. The port's own clock.",
+      "mutations": [
+        {
+          "file": "src/host_world.c",
+          "find": "((w->wram[0x1BA8] & 0x80) ? 0x0A60 : 0x0A80)",
+          "replace": "((w->wram[0x1BA8] & 0x80) ? 0x0A80 : 0x0A60)",
+          "why": "C2/2DDE-2DE8 puts the extra palette on row A (0A60) when $1BA8 bit 7 is set and on row B otherwise: swapped, it lands on the working Robo's row and the leg's last picture leaves the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-fiona-robo-stays-on-the-cartridges-clock",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137j_fiona_robo_stays",
+        "--clock"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137j_fiona_robo_stays SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010500 010503 010583 010502 | gold 61384 | hp 709 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 1/1 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137j_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on both clocks after two fixes the leg found (the world loader's flag block before its palettes; a touch counts into an exit's fade): the end picture 0 px (280 px before: Robo's row on 1F1).",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137j, a branch of 137i -- the exchange (Robo for Crono), up 0A1's ladder (the sand lets it through on the up-left diagonal), out by its exit and across 0A0 running, 1F1, Fiona's Villa 09E, the talk with Fiona, Robo stays to work the land, back on 1F1 without him. What it pins: C2/23BA runs C2/26D6 ($7F:01F0 -> $1BA7) BEFORE the loader C2/2C1D, whose C2/2DE1 reads `$1BA8` bit 7 to pick the extra palette's row on 1F1 (0A60 or 0A80); the port copied the block after its loader and the palette of the last visit's flag landed on Robo's row B (280 px, the working Robo in the pulse's colours). disasm/notes/overworld.md, playthrough_leg_ledger.md. The cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/host_world.c",
+          "find": "((w->wram[0x1BA8] & 0x80) ? 0x0A60 : 0x0A80)",
+          "replace": "((w->wram[0x1BA8] & 0x80) ? 0x0A80 : 0x0A60)",
+          "why": "C2/2DDE-2DE8 puts the extra palette on row A (0A60) when $1BA8 bit 7 is set and on row B otherwise: swapped, it lands on the working Robo's row and the leg's last picture leaves the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "leg-sound-touch-counts-into-an-exits-fade-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_sound_cmp.py",
+        "touch-counts-into-an-exits-fade"
+      ],
+      "env": {},
+      "expect": [
+        "legsound: touch-counts-into-an-exits-fade leg 137j +700: 25 commands on the cartridge, 25 on the port, 0 differing"
+      ],
+      "pin": [
+        "^legsound: touch-counts-into-an-exits-fade"
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_sound_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: 25 commands on both sides, 0 differing (the port posted 18 FF twice where the cartridge posts it three times, and the clock's tape went off at store 33165).",
+      "notes": "A TOUCH COUNTS INTO AN EXIT'S FADE (2026-12-17, playthrough leg 137j). The latch `$01EB` is the scan's alone (C0/9923 under C0/881E) and op B0's lead arm C0/3054 pre-empts the touched object while it holds one. 0A1's way out: the lead walks up-left over the exit object's tile (4,5), whose touch function is `E8 FF`; the cartridge runs it on f665, f671 and f677, the last ten frames before the location changes, `$01EB` = 0C until f680. The port cleared its latch on every frame of a fade -- a rule of its own, said so in its comment -- and missed the third. Found on the cartridge's clock (`playthrough.py cmp --clock`: `aputape: MISMATCH at store 33165`). disasm/notes/field_touch_preempt.md sec. 12.",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "    if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->px, fm->py);   // the lead PC tracks the player so a later",
+          "replace": "    if (fm->f.vm && fm->fade) CtSceneSetTouchHit(fm->f.vm, -1); if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->px, fm->py);   // the lead PC tracks the player so a later",
+          "why": "the port's old rule back: the touch latch cleared on a frame of a fade -- the exit object's third `E8 FF` (f677) is not posted"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-fiona-shrine-and-red-gate-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137k_fiona_shrine_campfire,137l_lucca_red_gate"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137k_fiona_shrine_campfire SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010502 828282 028282 020482 020403 | gold 61384 | hp 709 (1) | ctrl 3 | end picture 0 px at port +0",
+        "playthrough: 137l_lucca_red_gate SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 709 (1) | ctrl 12 | end picture 0 px at port -1",
+        "playthrough: 2/2 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137[kl]_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on the first compare, on both clocks; the end pictures 0 px.",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest to its end: 137k -- the Epoch from 600 A.D. to 1000 A.D. (the gauge), Fiona's Shrine 039, Robo taken back, the campfire 1B4 to Lucca's waking; 137l -- Lucca alone through the red gate (053) to her house in 990 A.D. (00A / 003 / 004), the machine's console (object 12, tile (9,14)): A, A to close its box, then L, A, R, A each held 10 frames inside the script's `2D`/`38` waits, Lara saved ($7F:007C bit 7), the way back, Robo's talk (the GreenDream), the morning, 1F0. disasm/notes/playthrough_leg_ledger.md. The port's own clock.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "        else if (op == 0x38) { src = 0x00F2; bit = 0x20; }            // 6706",
+          "replace": "        else if (op == 0x38) { src = 0x00F2; bit = 0x10; }            // 6706",
+          "why": "C0/6706 tests the live pad's L (bit 20 of $00F2): on R's bit the console's first letter is never read, the password fails and Lara is not saved -- the leg's chains leave the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "playthrough-branch-fiona-shrine-and-red-gate-on-the-cartridges-clock",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "137k_fiona_shrine_campfire,137l_lucca_red_gate",
+        "--clock"
+      ],
+      "env": {},
+      "expect": [
+        "playthrough: 137k_fiona_shrine_campfire SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010502 828282 028282 020482 020403 | gold 61384 | hp 709 (1) | ctrl 3 | end picture 0 px at port +0",
+        "playthrough: 137l_lucca_red_gate SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 709 (1) | ctrl 12 | end picture 0 px at port -1",
+        "playthrough: 2/2 legs SAME"
+      ],
+      "pin": [
+        "^playthrough: 137[kl]_",
+        "^playthrough: \\d+/\\d+ legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "2026-12-17: SAME on the first compare, on both clocks; the end pictures 0 px.",
+      "notes": "ROADMAP G1 (#36), Fiona's Villa side quest to its end: 137k -- the Epoch from 600 A.D. to 1000 A.D. (the gauge), Fiona's Shrine 039, Robo taken back, the campfire 1B4 to Lucca's waking; 137l -- Lucca alone through the red gate (053) to her house in 990 A.D. (00A / 003 / 004), the machine's console (object 12, tile (9,14)): A, A to close its box, then L, A, R, A each held 10 frames inside the script's `2D`/`38` waits, Lara saved ($7F:007C bit 7), the way back, Robo's talk (the GreenDream), the morning, 1F0. disasm/notes/playthrough_leg_ledger.md. The cartridge's clock.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "        else if (op == 0x38) { src = 0x00F2; bit = 0x20; }            // 6706",
+          "replace": "        else if (op == 0x38) { src = 0x00F2; bit = 0x10; }            // 6706",
+          "why": "C0/6706 tests the live pad's L (bit 20 of $00F2): on R's bit the console's first letter is never read, the password fails and Lara is not saved -- the leg's chains leave the cartridge's"
         }
       ]
     },

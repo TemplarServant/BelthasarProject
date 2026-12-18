@@ -339,6 +339,39 @@ also in the two whole-route checks (149/177 and 177/177, by addition; `cmp all` 
 lost the last fight on the cartridge, which is why the fort is played twice: disasm/notes/playthrough_leg_ledger.md,
 "Side quests".
 
+### playthrough-branch-retinite-vs-rule-cartridge, playthrough-branch-retinite-on-the-cartridges-clock (`python tools/playthrough.py cmp 137i_retinite_marle_ayla [--clock]`)
+
+Fiona's Villa side quest, the fight in the Sunken Desert's last room (ROADMAP G1): branch leg `137i`, from 137h's end --
+the party exchange (Marle, Ayla, Crono), the walk into the pincers' zone, Retinite won by `tools/battle_pilot.py`
+(`PILOT_SOFT`: Marle's Ice whenever the target's `$3E` is not 7F; `PILOT_BUFF`: Haste), the rewards and Ayla's box.
+SAME on both clocks, the end picture 0 px. The line is also in the two whole-route checks (152/181 and 181/181, by
+addition; `cmp all` was not run again). Mutation: the AI's element condition 15 (C1/959A) inverted -- the parts never
+take the water reaction. Re-pin only when the leg's pad changes in the route. The fight's rules, read off the AI
+scripts: disasm/notes/playthrough_leg_ledger.md, `137i_retinite_marle_ayla`.
+
+### playthrough-branch-fiona-robo-stays-vs-rule-cartridge, playthrough-branch-fiona-robo-stays-on-the-cartridges-clock (`python tools/playthrough.py cmp 137j_fiona_robo_stays [--clock]`)
+
+Fiona's Villa side quest after Retinite (ROADMAP G1): branch leg `137j`, from 137i's end -- the exchange (Robo for
+Crono), the way out of the Sunken Desert (0A1's ladder, 0A0 running), 1F1, Fiona's Villa, Robo stays, 1F1 again. SAME
+on both clocks, the end picture 0 px. It pins the world loader's order: C2/26D6 (the story page's flag block into
+`$1BA7`) runs before the loader C2/2C1D, whose C2/2DE1 picks the extra palette's row on 1F1 by `$1BA8` bit 7. Mutation:
+the two rows swapped in `owBlackOmenArt`. The line is also in the two whole-route checks (155/184 and 184/184).
+Re-pin only when the leg's pad changes in the route. disasm/notes/overworld.md, playthrough_leg_ledger.md.
+
+### playthrough-branch-fiona-shrine-and-red-gate-vs-rule-cartridge, playthrough-branch-fiona-shrine-and-red-gate-on-the-cartridges-clock (`python tools/playthrough.py cmp 137k_fiona_shrine_campfire,137l_lucca_red_gate [--clock]`)
+
+The end of Fiona's Villa (ROADMAP G1): `137k` -- the Epoch to 1000 A.D., Fiona's Shrine, Robo back, the campfire --
+and `137l` -- Lucca through the red gate to 990 A.D., the machine's password (L, A, R, A on the live pad), Lara saved,
+the morning. SAME on both clocks, the end pictures 0 px. Mutation: op 38 (C0/6706, L held) on R's bit -- the password
+is not read. Both lines are also in the two whole-route checks. disasm/notes/playthrough_leg_ledger.md.
+
+### leg-sound-touch-counts-into-an-exits-fade-vs-cartridge (`python tools/leg_sound_cmp.py touch-counts-into-an-exits-fade`)
+
+The sound commands of leg 137j's first 700 frames, the cartridge's against the port's: 25 on each side, none
+differing. The last three are the exit object's touch function (`E8 FF`) in 0A1, run on three visits while the lead
+walks over its tile -- the third inside the exit's fade, which the port's own rule used to drop. Mutation: that rule
+back. disasm/notes/field_touch_preempt.md sec. 12.
+
 ### shadow-route-magus-fight (`ct.exe --shadow --btnfile tools/shadow_routes/magus_fight.btn`, a route)
 
 The shadow's first route (docs/SHADOW_PROPOSAL.md, S2). The oracle boots with a public battery save,

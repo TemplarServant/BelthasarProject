@@ -27,6 +27,9 @@ fight), `$95DB` = 0 (the command row, not a submenu), `$9609` = 0 (no target sel
         still go;
       PILOT_PRIO (`seat:row:addr:val`, addr/val hex): the seat takes that tech row on the target while the byte reads the
         value, before the heals;
+      PILOT_SOFT (`seat:row:off:val`, off/val hex): the seat takes that tech row on the target while the byte at `off`
+        of the target's own block is not the value, before the heals;
+      PILOT_BUFF (`seat:row:ally`, comma-separated): the seat's tech row on that ally, once each, after the softening;
       PILOT_HOLDHEAL (percent): turns the hold into a heal threshold while the byte reads the value (a window with nobody
         under it attacks: an idled window keeps the next seat's from opening);
       PILOT_HOLDITEM (item id, hex): spends such a window on that item on its own PC instead;
@@ -88,6 +91,9 @@ class Pilot:
         self.techrow = dict((int(a), int(b)) for a, b in (d.split(':') for d in os.environ.get('PILOT_TECHROW', '').split(',') if d))
         self.prio = [[int(x, 16) if i >= 2 else int(x) for i, x in enumerate(d.split(':'))]
                      for d in os.environ.get('PILOT_PRIO', '').split(',') if d]
+        self.soft = [[int(x, 16) if i >= 2 else int(x) for i, x in enumerate(d.split(':'))]
+                     for d in os.environ.get('PILOT_SOFT', '').split(',') if d]
+        self.buff = [[int(x) for x in d.split(':')] for d in os.environ.get('PILOT_BUFF', '').split(',') if d]
         self.waited = 0                                           # frames a window has idled for its partner's gauge
         self.busy = set()                                         # seats given a command whose gauge has not reloaded yet
         if os.environ.get('PILOT_HEAL'):                          # (route_walk's pilot takes the default threshold)
@@ -106,6 +112,19 @@ class Pilot:
             if hp > 0 and mx > 0:
                 lives.append((hp / mx, s))
         row = w[0x95DC + seat]
+        # PILOT_SOFT (`seat:row:off:val`, off/val hex): the seat's tech row on the chosen enemy while the byte at `off` of
+        # that enemy's own block is NOT val -- Retinite's parts take blows only while a water spell holds $3E at 7F
+        for sf in self.soft:
+            tg = self.target(w)
+            if seat == sf[0] and tg is not None and w[0x5E2D + tg * 0x80 + sf[2]] != sf[3] and rd16(w, 0x5E2D + seat * 0x80 + 7) >= 2:
+                self.goal = ('tech', tg, sf[1])
+                return 'soften->%d' % tg, press(walk(row, 1) + [0x100])
+        # PILOT_BUFF (`seat:row:ally`, comma-separated, in order): the seat's tech row on that ally's seat, once each (Haste)
+        for bf in self.buff:
+            if seat == bf[0] and rd16(w, 0x5E2D + bf[2] * 0x80 + 3) > 0 and rd16(w, 0x5E2D + seat * 0x80 + 7) >= 6:
+                self.buff.remove(bf)
+                self.goal = ('tech', bf[2], bf[1])
+                return 'buff->%d' % bf[2], press(walk(row, 1) + [0x100])
         for pr in self.prio:
             # PILOT_PRIO (`seat:row:addr:val`, comma-separated; addr and val hex): while that WRAM byte reads the value, the
             # seat takes that row of its tech list on the chosen enemy (its MP holding 2) before anything else
@@ -317,6 +336,7 @@ class Pilot:
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)      # a watched run shows each line as it is made
     import playthrough as P
     a = sys.argv[1:]
     if len(a) < 2:
@@ -325,19 +345,28 @@ def main():
     cap = int(a[a.index('--max') + 1]) if '--max' in a else 12000
     cur = a[1]
     P.oracle_play(a[0], [(0, 1)], cur)
-    pad, t = [(0, 1)], 1
+    open(cur + '.pad', 'w').write('0:1,')
+    pad, t, stood = [(0, 1)], 1, 0
     while t < cap:
         w = P.wram_of(cur)
         if w[0x011F]:
             print('pilot: control back at +%d' % t)
             break
+        if any(w[0x5E30 + s * 0x80] | w[0x5E31 + s * 0x80] for s in range(3)):
+            stood = 1
+        elif stood and in_fight(w):
+            print('pilot: fight LOST at +%d (the party is down)' % t)
+            break
         step, note = pilot.step(w)
         if note:
-            print('pilot: +%d %s' % (t, note))
+            foes = ' '.join('%02X:%d' % (w[0xAEFF + c], rd16(w, 0x5E30 + c * 0x80)) for c in range(3, 11) if w[0xAEFF + c] != 0xFF)
+            print('pilot: +%d %s [%s]' % (t, note, foes))
         nxt = cur + '.n'
         P.oracle_play(cur, step, nxt)
         os.replace(nxt, cur)
         pad += step
+        with open(cur + '.pad', 'a') as fh:                   # the pad so far, kept as it grows: a run cut short loses nothing
+            fh.write(''.join('%X:%d,' % (mk, n) for mk, n in step))
         t += sum(n for _, n in step)
     merged = []
     for mk, n in pad:

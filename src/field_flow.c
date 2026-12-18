@@ -433,9 +433,8 @@ void fieldMoveFrame(FieldMain* fm) {
                                                                // activate -> raise-arms) doesn't snap
                                                                // him back to the bed-exit position
     // Touch: C0/9923's scan (inside fieldPlayerCollide, by CtPlayerControl) records the object in $01EB, which op 0xB0's
-    // lead branch (C0/3054 -> C0/3154) consumes in the VM. The fade suppression is the port's, not a ROM mechanism: the
-    // player may walk during a transition, but it should not start a battle.
-    if (fm->f.vm && fm->fade) CtSceneSetTouchHit(fm->f.vm, -1);
+    // lead branch (C0/3054 -> C0/3154) consumes in the VM -- during an exit's fade too: the latch is the scan's alone
+    // (0A1's exit object runs its `E8 FF` on the lead's last steps into the fade, playthrough leg 137j f677).
   }
   else if (!fm->battlePhase && fm->f.vm && CtSceneExplore(fm->f.vm) && !(fm->tbActive && fm->isChoice) && fm->nameId < 0 && !fm->atbGate && !fm->gameOver &&
            (fm->mlBody || fm->held881E)) {
@@ -454,7 +453,6 @@ void fieldMoveFrame(FieldMain* fm) {
         lw[0x1D34] = g_collRam[0x1D34]; }
       fm->pz = dpz;                                            // the commit's $0155 (C0/9D54) stands either way
       if (dpx != fm->px || dpy != fm->py) CtSceneLeadDeferStep(fm->f.vm, dpx, dpy);
-      if (fm->fade) CtSceneSetTouchHit(fm->f.vm, -1);
     } else
     fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->pz, &fm->px, &fm->py, fm->cdx, fm->cdy, fm->crun, 0, &fm->camReqX, &fm->camReqY);
   }
