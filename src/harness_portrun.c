@@ -7,6 +7,10 @@
 #include "rom_verify.h"
 #include "ct_cpu_infra.h"
 #include "../snes/dma.h"
+#include "field_ram.h"
+#include "field_vm.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 #include "ct_lake_state.h"
 #include "ct_shadow.h"
 #include "harness_drive.h"
@@ -108,7 +112,7 @@ int runCheckPrio(const char* romPath) {
     s->input1->currentState = (f & 8) ? 0x20 : 0;
     CtOracleRunFrame(s);
     const uint8_t* r = s->ram;
-    int mask = r[0x1D1E] | (r[0x1D1F] << 8);
+    int mask = r[FR_MAP_MASK_X] | (r[FR_MAP_MASK_Y] << 8);
     for (int Y = 0x7E; Y >= 0; Y -= 2) {                 // live sprites (the $0E00/$0E81 chains)
       int obj = r[0x0E00 + Y];
       if (obj & 0x80) continue;
@@ -123,16 +127,16 @@ int runCheckPrio(const char* romPath) {
           // stateless recompute leaves the residual below; matching it needs the move handler's step timing.
           int cell = (((r[0x1881 + idx] << 8) | r[0x1801 + idx]) & mask);
           if (0x7000 + cell >= 0x10000 || 0x7040 + cell >= 0x10000) continue;
-          e0 = ((r[0x7000 + cell] & 0x40) >> 2) | 0x20;
-          e1 = ((r[0x7040 + cell] & 0x40) >> 2) | 0x20;
+          e0 = ((r[FR_TILE_PROP1 + cell] & 0x40) >> 2) | 0x20;
+          e1 = ((r[FR_TILE_PROP2 + cell] & 0x40) >> 2) | 0x20;
         } else {                                          // bit7 clear: fixed from $0F80 (C0/ADD7)
           e0 = (p << 4) & 0x30;
           e1 = p & 0x30;
         }
         chk++;
-        if (e0 != r[0x0C00 + idx]) { bad0++; if (shown < 6) { shown++; printf("  idx %02X $0F80=%02X exp0C00=%02X got=%02X\n",
-          idx, p, e0, r[0x0C00 + idx]); } }
-        if (e1 != r[0x0C01 + idx]) bad1++;
+        if (e0 != r[FV_OBJ_PRIO + idx]) { bad0++; if (shown < 6) { shown++; printf("  idx %02X $0F80=%02X exp0C00=%02X got=%02X\n",
+          idx, p, e0, r[FV_OBJ_PRIO + idx]); } }
+        if (e1 != r[FV_OBJ_PRIO + 1 + idx]) bad1++;
       }
     }
   }
@@ -168,7 +172,7 @@ int runCheckStep(const char* romPath) {
     const uint8_t* r = s->ram;
     if (havePrev) {
       for (int idx = 0; idx < 0x80; idx += 2) {
-        int ip = prev[0x1180 + idx] | (prev[0x1181 + idx] << 8);
+        int ip = prev[FV_OBJ_IP + idx] | (prev[FV_OBJ_IP + 1 + idx] << 8);
         int oa = 0x12001 + ip;
         if (oa + 2 >= 0x20000 || prev[oa] != 0xA0) continue;     // only the 0xA0 move-to-target command
         if (prev[0x1A01 + idx] != 0) continue;                    // a step issues only when the counter was 0
@@ -181,9 +185,9 @@ int runCheckStep(const char* romPath) {
         if (work[0x1900 + idx] == r[0x1900 + idx] && work[0x1980 + idx] == r[0x1980 + idx]) okVel++;
         else { badVel++; if (shown < 8) { shown++; printf("  vel idx %02X C(%d,%d) ora(%d,%d)\n", idx,
           (int8_t)work[0x1900 + idx], (int8_t)work[0x1980 + idx], (int8_t)r[0x1900 + idx], (int8_t)r[0x1980 + idx]); } }
-        if (work[0x0C00 + idx] == r[0x0C00 + idx] && work[0x0C01 + idx] == r[0x0C01 + idx]) okPrio++;
+        if (work[FV_OBJ_PRIO + idx] == r[FV_OBJ_PRIO + idx] && work[FV_OBJ_PRIO + 1 + idx] == r[FV_OBJ_PRIO + 1 + idx]) okPrio++;
         else { badPrio++; if (shown < 8) { shown++; printf("  prio idx %02X C(%02X,%02X) ora(%02X,%02X)\n", idx,
-          work[0x0C00 + idx], work[0x0C01 + idx], r[0x0C00 + idx], r[0x0C01 + idx]); } }
+          work[FV_OBJ_PRIO + idx], work[FV_OBJ_PRIO + 1 + idx], r[FV_OBJ_PRIO + idx], r[FV_OBJ_PRIO + 1 + idx]); } }
         int cnt = work[0x1A01 + idx];                             // reload value ($1000); oracle = reload - 1 decrement
         if (cnt == r[0x1A01 + idx] || cnt == ((r[0x1A01 + idx] + 1) & 0xFF)) okCnt++;
         else { badCnt++; if (shown < 8) { shown++; printf("  cnt idx %02X C=%02X ora=%02X ($1000=%02X)\n", idx,
@@ -230,7 +234,7 @@ int runPortTick(const char* romPath) {
       // C0/A81E-A82A, the four-arm dispatch: `st < 3` -> AAFD; `st == 8` -> skipped; `st == 7` -> C0/A947,
       // which touches $0F00 but not the position, so skipping the integrate is its behaviour here;
       // everything else (3..6, st >= 9 and the bit-7 states) reaches AA07.
-      int st = cram[0x1100 + idx];
+      int st = cram[FV_OBJ_STATE + idx];
       if (st == 8 || st == 7) { /* A822 / A826: no position change */ }
       else if (st >= 3) CtActorIntegrate(cram, idx);       // A82A JSR C0/AA07, with the tile clamp
       else if (cram[0x1A01 + idx]) {                       // A870 JSR C0/AAFD, the plain add
@@ -249,7 +253,7 @@ int runPortTick(const char* romPath) {
         int cx = cram[0x1800 + idx] | (cram[0x1801 + idx] << 8), cy = cram[0x1880 + idx] | (cram[0x1881 + idx] << 8);
         int ox = r[0x1800 + idx] | (r[0x1801 + idx] << 8), oy = r[0x1880 + idx] | (r[0x1881 + idx] << 8);
         int match = (cx == ox && cy == oy && cram[0x1900 + idx] == r[0x1900 + idx] && cram[0x1980 + idx] == r[0x1980 + idx]
-                     && cram[0x1A01 + idx] == r[0x1A01 + idx] && cram[0x0C00 + idx] == r[0x0C00 + idx]);
+                     && cram[0x1A01 + idx] == r[0x1A01 + idx] && cram[FV_OBJ_PRIO + idx] == r[FV_OBJ_PRIO + idx]);
         chk++;
         if (match) { ok++; if (++runLen[idx] > maxRun) maxRun = runLen[idx]; }
         else {
@@ -258,11 +262,11 @@ int runPortTick(const char* romPath) {
             ox, oy, (int8_t)r[0x1900 + idx], (int8_t)r[0x1980 + idx], r[0x1A01 + idx]); }
           own[idx] = 0; runLen[idx] = 0;
         }
-        int ip = r[0x1180 + idx] | (r[0x1181 + idx] << 8), oa = 0x12001 + ip;
+        int ip = r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8), oa = 0x12001 + ip;
         if (arrived[idx] || oa + 2 >= 0x20000 || r[oa] != 0xA0) { own[idx] = 0; runLen[idx] = 0; }
       }
       if (!own[idx]) {                                       // start owning on a real step-issue
-        int ip = r[0x1180 + idx] | (r[0x1181 + idx] << 8), oa = 0x12001 + ip;
+        int ip = r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8), oa = 0x12001 + ip;
         if (oa + 2 < 0x20000 && r[oa] == 0xA0 && prevCnt[idx] == 0 && r[0x1A01 + idx] != 0) {
           own[idx] = 1; moves++;
           for (int k = 0; k < 9; k++) cram[OFF[k] + idx] = r[OFF[k] + idx];   // seed from the oracle's just-issued state
@@ -293,7 +297,7 @@ int runPortTick(const char* romPath) {
 int ctSchedQualifies(const uint8_t* cram, int idx) {
   if (cram[0x1000 + idx] & 0x80) return 0;                                   // 59EE
   if (cram[0x1001 + idx] > 1) return 0;                                      // 59F2 / 59F6
-  int st = cram[0x1100 + idx];
+  int st = cram[FV_OBJ_STATE + idx];
   if (st & 0x80) return 0;                                                   // 5A06
   // One queue with two insertion ends: C0/5A46 pops a single list (`5A66 LDA $74 / BMI ->5A90` for empty,
   // `5A6D CMP $75` for the last element), so $0174 is its head and $0175 its tail. A state-0 object (5A04
@@ -344,7 +348,7 @@ static void ctOpTraceStep(Snes* s, int f, int pc) {
     for (int i = 0; i < 256; i++) { g_opHist[i] = 0; g_opFirst[i] = -1; g_opLast[i] = -1; }
   }
   if (g_opTrace < 0 || pc != 0x5AB1) return;
-  if (s->ram[0x016D] != (uint8_t)g_opTrace) return;
+  if (s->ram[FR_CURRENT_OBJECT] != (uint8_t)g_opTrace) return;
   int op = (s->cpu->x >> 1) & 0xFF;               // X = opcode * 2 (5AAD ASL A / 5AAE TAX)
   if (!g_opHist[op]) g_opFirst[op] = f;
   g_opLast[op] = f;
@@ -370,7 +374,7 @@ static void ctPortrunHookStep(Snes* s, const uint8_t* cram, int f, int bk, int p
   // both are printed to tell a sampling skew from a wrong handler.
   if (bk == 0xC0 && pc == 0x3CC6)
     printf("  EEread f%-3d $2143=%02X (&0F=%X) port-was=%02X  obj=%02X\n",
-           f, s->apu->outPorts[3], s->apu->outPorts[3] & 0x0F, g_ctApuPort3, s->ram[0x016D]);
+           f, s->apu->outPorts[3], s->apu->outPorts[3] & 0x0F, g_ctApuPort3, s->ram[FR_CURRENT_OBJECT]);
   if (bk == 0xC0 && (pc == 0xA810 || pc == 0x00C1 || pc == 0x00C4 || pc == 0x00D3 || pc == 0x00D6))
     printf("  %s f%-3d\n", pc == 0xA810 ? "A810in" : pc == 0x00C1 ? "00C1sc" :
                            pc == 0x00C4 ? "00C4vm" : pc == 0x00D3 ? "00D3mv" : "00D6dr", f);
@@ -389,10 +393,10 @@ static void ctPortrunHookStep(Snes* s, const uint8_t* cram, int f, int bk, int p
   if (v == g_prHook.prev) return;
   const uint8_t* r = s->ram; int i = g_prHook.idx;
   printf("  W f%-3d $%05X %02X->%02X @ %02X/%04X  $6D=%02X  ora[fc%02X md%02X ph%02X t%02X st%02X base%04X]  C[fc%02X ph%02X t%02X 0F%02X]\n",
-         f, g_prHook.addr, g_prHook.prev, v, bk, pc, r[0x016D],
-         r[0x1600 + i], r[0x1680 + i], r[0x1681 + i], r[0x1601 + i], r[0x1100 + i],
+         f, g_prHook.addr, g_prHook.prev, v, bk, pc, r[FR_CURRENT_OBJECT],
+         r[FV_OBJ_FACING + i], r[FV_OBJ_ANIM_MODE + i], r[FV_OBJ_ANIM_PHASE + i], r[FV_OBJ_ANIM_TIMER + i], r[FV_OBJ_STATE + i],
          r[0x1700 + i] | (r[0x1701 + i] << 8),
-         cram[0x1600 + i], cram[0x1681 + i], cram[0x1601 + i], cram[0x0F01 + i]);
+         cram[FV_OBJ_FACING + i], cram[FV_OBJ_ANIM_PHASE + i], cram[FV_OBJ_ANIM_TIMER + i], cram[0x0F01 + i]);
   g_prHook.prev = v;
 }
 
@@ -470,7 +474,7 @@ int runPortRun(const char* romPath) {
       if (sched) trap[idx] = CtFieldRunner(cram, rom, len, idx);
       // C0/A81E-A82A: `st < 3` -> AAFD, `st == 8` skipped, `st == 7` -> C0/A947 (no position change),
       // everything else -> AA07, including st >= 9 and the bit-7 states.
-      int st = cram[0x1100 + idx];
+      int st = cram[FV_OBJ_STATE + idx];
       if (st == 8 || st == 7) {                             // A822 / A826
       } else if (st >= 3) {
         CtActorIntegrate(cram, idx);                        // C0/AA07 (the tile-boundary pause)
@@ -498,7 +502,7 @@ int runPortRun(const char* romPath) {
     // as vblank (no deadline), so 0xF0 drains the queue fully, the approximation CtAnimDrainPass documents.
     { uint8_t pre0F[0x80];
       for (int idx = 0; idx < 0x80; idx += 2) pre0F[idx] = cram[0x0F01 + idx];
-      int dq = cram[0x0176], da = cram[0x09A0];
+      int dq = cram[0x0176], da = cram[FR_OBJ_UPLOAD_USED];
       int dv = CtAnimDrainPass(cram, rom, len, 0xF0);
       if (g_prHook.addr >= 0 && f >= g_prHook.lo && f <= g_prHook.hi)
         printf("  PDRAIN f%-3d       C  [09A0=%02X hd%02X tl%02X] -> visits=%d  0F%02X->%02X\n",
@@ -508,7 +512,7 @@ int runPortRun(const char* romPath) {
         CtObjTile a4[4];
         CtDecodeSpriteAssembly(cram, rom, len, idx, a4);
         for (int t = 0; t < 4; t++)
-          cTplAttr[idx][t] = (uint8_t)((cram[0x0F81 + idx] | cram[0x0D01 + idx]) | (((uint8_t)a4[t].yoff < 0xE8) ? cram[0x0C00 + idx] : cram[0x0C01 + idx]));
+          cTplAttr[idx][t] = (uint8_t)((cram[0x0F81 + idx] | cram[0x0D01 + idx]) | (((uint8_t)a4[t].yoff < 0xE8) ? cram[FV_OBJ_PRIO + idx] : cram[FV_OBJ_PRIO + 1 + idx]));
       }
     }
     s->input1->currentState = dirs[(f / 12) % 4];
@@ -573,9 +577,9 @@ int runPortRun(const char* romPath) {
       int i = g_prHook.idx;
       printf("  STATE  f%-3d ora[$0F00=%02X $1100=%02X $1A81=%02X $1601=%02X pos=%02X,%02X "
              "cam=%02X,%02X,%02X,%02X nobj=%02X(bd=%02X)]  C[$1100=%02X $1601=%02X]\n",
-             f, r[0x0F00 + i], r[0x1100 + i], r[0x1A81 + i], r[0x1601 + i], r[0x1801 + i], r[0x1881 + i],
-             r[0x1D0A], r[0x1D0C], r[0x1D0E], r[0x1D10], r[0x12000], (r[0x12000] * 2) & 0xFF,
-             cram[0x1100 + i], cram[0x1601 + i]);
+             f, r[0x0F00 + i], r[FV_OBJ_STATE + i], r[0x1A81 + i], r[FV_OBJ_ANIM_TIMER + i], r[0x1801 + i], r[0x1881 + i],
+             r[FR_CAM_LEFT], r[FR_CAM_RIGHT], r[FR_CAM_TOP], r[FR_CAM_BOTTOM], r[0x12000], (r[0x12000] * 2) & 0xFF,
+             cram[FV_OBJ_STATE + i], cram[FV_OBJ_ANIM_TIMER + i]);
     }
     // Bounded by A810's own loop bound (C0/A842 `CPX $BD / BMI ->A819`, $BD = $7F2000 * 2): the ROM never
     // visits an index at or past the object count, whose $1180 is garbage, so nothing is claimed or graded
@@ -587,7 +591,7 @@ int runPortRun(const char* romPath) {
         else {
           int cx = cram[0x1800 + idx] | (cram[0x1801 + idx] << 8), cy = cram[0x1880 + idx] | (cram[0x1881 + idx] << 8);
           int ox = r[0x1800 + idx] | (r[0x1801 + idx] << 8), oy = r[0x1880 + idx] | (r[0x1881 + idx] << 8);
-          int cip = cram[0x1180 + idx] | (cram[0x1181 + idx] << 8), oip = r[0x1180 + idx] | (r[0x1181 + idx] << 8);
+          int cip = cram[FV_OBJ_IP + idx] | (cram[FV_OBJ_IP + 1 + idx] << 8), oip = r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8);
           // The compared set and the printed set are one list, so a divergence in any compared field shows
           // in the report; adding a field here adds it to both.
           static const struct { int off, wide; const char* n; } CMPF[] = {
@@ -611,15 +615,15 @@ int runPortRun(const char* romPath) {
           if (match) { ok++; if (++runLen[idx] > maxRun) maxRun = runLen[idx]; }
           else {
             if (shown < 48) { shown++; printf("  idx %02X f%d diverge C(p%04X,%04X ip%04X c%02X t%02X ph%02X 0F%02X) ora(p%04X,%04X c%02X t%02X ph%02X 0F%02X) opC=%02X st%02X 1780=%02X  ->%s\n",
-              idx, f, cx, cy, cip, cram[0x1A01 + idx], cram[0x1601 + idx], cram[0x1681 + idx], cram[0x0F01 + idx],
-              ox, oy, r[0x1A01 + idx], r[0x1601 + idx], r[0x1681 + idx], r[0x0F01 + idx], cram[0x12001 + cip],
-              r[0x1100 + idx], r[0x1780 + idx], why); }
+              idx, f, cx, cy, cip, cram[0x1A01 + idx], cram[FV_OBJ_ANIM_TIMER + idx], cram[FV_OBJ_ANIM_PHASE + idx], cram[0x0F01 + idx],
+              ox, oy, r[0x1A01 + idx], r[FV_OBJ_ANIM_TIMER + idx], r[FV_OBJ_ANIM_PHASE + idx], r[0x0F01 + idx], cram[0x12001 + cip],
+              r[FV_OBJ_STATE + idx], r[0x1780 + idx], why); }
             own[idx] = 0; runLen[idx] = 0;
           }
         }
       }
       if (!own[idx]) {                                      // start owning any move-family actor (seed from oracle)
-        int ip = r[0x1180 + idx] | (r[0x1181 + idx] << 8), oa = 0x12001 + ip;
+        int ip = r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8), oa = 0x12001 + ip;
         if (oa + 2 < 0x20000) {
           int op = r[oa];
           // The claim list is derived, not written down. It means "opcodes CtFieldRunner can execute", so
@@ -646,7 +650,7 @@ int runPortRun(const char* romPath) {
         if ((base & 0x1F) == 0 && 0x14807 + base + 0x1F < 0x20000) {
           for (int t = 0; t < 4; t++) {
             int tY = r[0x14804 + base + t * 8];
-            int a = (r[0x0F81 + idx] | r[0x0D01 + idx]) | (tY < 0xE8 ? r[0x0C00 + idx] : r[0x0C01 + idx]);
+            int a = (r[0x0F81 + idx] | r[0x0D01 + idx]) | (tY < 0xE8 ? r[FV_OBJ_PRIO + idx] : r[FV_OBJ_PRIO + 1 + idx]);
             if (a == r[0x14807 + base + t * 8]) decOk++; else decBad++;
           }
         }
@@ -740,7 +744,7 @@ int runHookPc(const char* romPath, const char* statePath, int hookPc, int watchA
           int want = (at && atoi(at) > 0) ? atoi(at) : 1;
           if (dp && !dumped && ++visits == want) { FILE* df = fopen(dp, "wb"); if (df) { fwrite(s->ram, 1, 0x20000, df); fclose(df); }
                                dumped = 1; printf("hookpc: WRAM at visit %d (frame %u) -> %s\n", want, fr, dp); } }
-        if (n < 64) { idxs[n] = s->ram[0x016D]; vps[n] = s->vPos; hps[n] = s->hPos;
+        if (n < 64) { idxs[n] = s->ram[FR_CURRENT_OBJECT]; vps[n] = s->vPos; hps[n] = s->hPos;
                       ra[n] = s->cpu->a; rx[n] = s->cpu->x; ry[n] = s->cpu->y;
                       rw[n] = (watchAddr >= 0) ? (s->ram[watchAddr & 0x1FFFF] |
                                (s->ram[(watchAddr + 1) & 0x1FFFF] << 8)) : 0; n++; } }
@@ -862,9 +866,9 @@ static void CtPortRunFrame(const Snes* oracle, const uint8_t* rom, int romLen) {
     for (int b = 0; b < 0x100; b += 2) g_ram[0x0E00 + b] = 0x80;
     for (int o = 0; o < nobj; o++) g_ram[0x0E01 + o * 2] = 0x80;
     for (int o = 0; o < nobj; o++) {
-      uint8_t cls = g_ram[0x1100 + o * 2];
+      uint8_t cls = g_ram[FV_OBJ_STATE + o * 2];
       if ((cls & 0x80) || cls == 7) continue;
-      g_ram[0x016D] = (uint8_t)(o * 2);
+      g_ram[FR_CURRENT_OBJECT] = (uint8_t)(o * 2);
       if (!CtObjActiveGate(g_ram, o * 2)) continue;
       CtObjScreenPos(g_ram, o * 2);
       CtObjListLink(g_ram, o * 2);
@@ -899,7 +903,7 @@ static void CtPortRunFrame(const Snes* oracle, const uint8_t* rom, int romLen) {
     else if (f01 != prev0F[idx]) {              // $0F01 changed -> re-cache the per-tile priority
       for (int t = 0; t < np; t++) {            // $0C00 if tile Y-offset < 0xE8 (bottom half) else $0C01 (top half)
         int yoff = g_ram[0x14804 + base + t * 8];        // the staged Y offset ($7F:4800 + base + e*8, +4)
-        cTplAttr[idx][t] = (uint8_t)((g_ram[0x0F81 + idx] | g_ram[0x0D01 + idx]) | ((yoff < 0xE8) ? g_ram[0x0C00 + idx] : g_ram[0x0C01 + idx]));
+        cTplAttr[idx][t] = (uint8_t)((g_ram[0x0F81 + idx] | g_ram[0x0D01 + idx]) | ((yoff < 0xE8) ? g_ram[FV_OBJ_PRIO + idx] : g_ram[FV_OBJ_PRIO + 1 + idx]));
       }
     }
     prev0F[idx] = f01;
