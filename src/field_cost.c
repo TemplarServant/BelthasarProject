@@ -116,10 +116,10 @@ static long chestsA712(Walk* c, int loc) {
       if (!(b8(c, 0x30C0 + tx) & 0x01)) k += 32 + 12 + BR_T;                           // A787-A78D -> A7A9
       else {
         int t = b8(c, 0x3000 + tx);
-        k += 32 + 12 + BR_NT + 32 + 12;                                               // A787-A78D, A78F LDA / CMP #FE
-        if (t == 0xFE) { k += BR_T + 12 + 32; sb(c, 0x3000 + tx, 0xFF); }              // A795 BEQ, A7A3 LDA #FF / STA
-        else if (t == 0xE0) { k += BR_NT + 12 + BR_NT + 12 + 32 + BR_T; sb(c, 0x3000 + tx, 0xE1); }   // A79B, A7A1 BRA
-        else k += BR_NT + 12 + BR_T;                                                  // A797 CMP #E0 / A799 BNE
+        k += 32 + 12 + BR_NT + 0x20 + 12;                                               // A787-A78D, A78F LDA / CMP #FE
+        if (t == 0xFE) { k += BR_T + 0xC + 32; sb(c, 0x3000 + tx, 0xFF); }              // A795 BEQ, A7A3 LDA #FF / STA
+        else if (t == 0xE0) { k += BR_NT + 0xC + BR_NT + 0xC + 32 + BR_T; sb(c, 0x3000 + tx, 0xE1); }   // A79B, A7A1 BRA
+        else k += BR_NT + 0xC + BR_T;                                                  // A797 CMP #E0 / A799 BNE
       }
     }
   }
@@ -166,17 +166,17 @@ static long palScan(Walk* c, int x, int lo, int end) {
 }
 static long pal7170(Walk* c, int x) {
   long k = 20;                                             // P7170_HEAD
-  if (b8(c, 0x0154) & 0x80) return k + BR_T + 40;             // 7170 `LDA $54` with D = $0100 (the engine's DP)
-  k += BR_NT + 46;                                         // P7170_CLS
+  if (b8(c, 0x0154) & 0x80) return k + BR_T + 0x28;             // 7170 `LDA $54` with D = $0100 (the engine's DP)
+  k += BR_NT + 0x2E;                                         // P7170_CLS
   int t = b8(c, 0x1100 + x);
-  if (t & 0x80) return k + BR_T + 40;
-  k += BR_NT + 76 + 40;                                    // P7170_JMP + P7170_RTS
+  if (t & 0x80) return k + BR_T + 0x28;
+  k += BR_NT + 0x4C + 40;                                    // P7170_JMP + P7170_RTS
   if (t <= 2) {
     k += (t == 0) ? 12 : 36;                               // P7199 / P7212 / P7217
     int slot = 5 + t;
     k += 26;                                               // P719B
     if (!(b8(c, 0x0B80 + slot) & 0x80)) { unpriced(c, "palette: C0/7199 share"); return k; }
-    k += BR_NT + 2908;                                     // P71A0_CLAIM
+    k += BR_NT + 0xB5C;                                     // P71A0_CLAIM
     palClaim(c, x, slot);
     return k;
   }
@@ -199,14 +199,14 @@ static long vram6F9A(Walk* c, int x) {
     for (int s = 0x0C; s < 0x18; s += 2) {
       k += 26;                                             // LDA $0B88,X
       if (b8(c, 0x0B88 + s) & 0x80) {
-        k += BR_NT + 26;                                   // ...free: LDA $0B89,X
+        k += BR_NT + 0x1A;                                   // ...free: LDA $0B89,X
         if (b8(c, 0x0B89 + s) & 0x80) {
-          k += BR_NT + 644;
+          k += BR_NT + 0x284;
           sb(c, 0x0B88 + s, x); sb(c, 0x0B89 + s, x); sw(c, 0x0D00 + x, s << 4); sw(c, 0x1700 + x, s << 5);
           return k;
         }
       }
-      k += BR_T + 36 + (s + 2 < 0x18 ? BR_T : BR_NT);      // BPL taken, INX / INX / CPX #18, BMI
+      k += BR_T + 0x24 + (s + 2 < 0x18 ? BR_T : BR_NT);      // BPL taken, INX / INX / CPX #18, BMI
     }
     unpriced(c, "VRAM slot pairs exhausted (C0/7054)");
     return k;
@@ -230,26 +230,26 @@ static long b127(Walk* c, int x, int* vis) {
   *vis = 0;
   long k = 26;                                             // B127_HEAD
   int a = b8(c, 0x1A81 + x);
-  if (a == 0) return k + BR_T + 52;
+  if (a == 0) return k + BR_T + 0x34;
   k += BR_NT;
-  if (a & 0x80) return k + BR_T + 52;
-  k += BR_NT + 50;                                         // B127_CAM
+  if (a & 0x80) return k + BR_T + 0x34;
+  k += BR_NT + 0x32;                                         // B127_CAM
   int c3 = (b8(c, 0x1D0A) - 4) & 0xFF;
-  if (c3 & 0x80) { k += BR_NT + 12; c3 = 0; } else k += BR_T;
+  if (c3 & 0x80) { k += BR_NT + 0xC; c3 = 0; } else k += BR_T;
   k += 116;                                                // B127_CAM2
   int c4 = (b8(c, 0x1D0C) + 4) & 0xFF, c5 = b8(c, 0x1D0E);
-  if (c5 & 0x80) { k += BR_NT + 12; c5 = 0; } else k += BR_T;
+  if (c5 & 0x80) { k += BR_NT + 0xC; c5 = 0; } else k += BR_T;
   k += 168;                                                // B127_CAM3
   int c6 = (b8(c, 0x1D10) + 5) & 0xFF;
   int px = (b8(c, 0x1801 + x) << 1) & 0xFF, py = (b8(c, 0x1881 + x) << 1) & 0xFF;
-  if (px < c3) return k + BR_T + 52;
-  k += BR_NT + 20;
-  if (px >= c4) return k + BR_T + 52;
-  k += BR_NT + 58;
-  if (py < c5) return k + BR_T + 52;
-  k += BR_NT + 20;
-  if (py >= c6) return k + BR_T + 52;
-  k += BR_NT + 392;                                        // B127_VIS
+  if (px < c3) return k + BR_T + 0x34;
+  k += BR_NT + 0x14;
+  if (px >= c4) return k + BR_T + 0x34;
+  k += BR_NT + 0x3A;
+  if (py < c5) return k + BR_T + 0x34;
+  k += BR_NT + 0x14;
+  if (py >= c6) return k + BR_T + 0x34;
+  k += BR_NT + 0x188;                                        // B127_VIS
   sb(c, 0x0E80 + x, 0x80); sb(c, 0x0E81 + x, 0x80); sb(c, 0x0F00 + x, 0x80);
   sb(c, 0x1681 + x, 0); sb(c, 0x1601 + x, 0); sb(c, 0x1B00 + x, 0); sb(c, 0x0F01 + x, 0xFF);
   k += pal7170(c, x) + vram6F9A(c, x);
@@ -263,25 +263,25 @@ static long ab45(Walk* c, int x) {
   int df = ((b8(c, 0x1D0E) << 3) + (w16(c, 0x1D89) & 7)) & 0xFFFF;
   long k = 632;                                            // AB45_HEAD
   int sx = (w16(c, 0x1800 + x) >> 4) - dd;
-  if (sx < 0) { k += BR_NT + 18; sx = (sx & 0xFFFF) | 0x100; } else k += BR_T;
+  if (sx < 0) { k += BR_NT + 0x12; sx = (sx & 0xFFFF) | 0x100; } else k += BR_T;
   sw(c, 0x0A00 + x, sx & 0x1FF);
   k += 180;                                                // AB45_MID
   int sy = (w16(c, 0x1880 + x) >> 4) - df;
-  if (sy < 0) { k += BR_NT + 18; sy = (sy & 0xFFFF) | 0x100; } else k += BR_T;
+  if (sy < 0) { k += BR_NT + 0x12; sy = (sy & 0xFFFF) | 0x100; } else k += BR_T;
   sw(c, 0x0A80 + x, sy & 0x1FF);
   return k + 116;                                          // AB45_END
 }
 static long a9cd(Walk* c, int x) {
   long k = 64;                                             // A9CD_HEAD
-  if (!(b8(c, 0x0E01 + x) & 0x80)) return k + BR_T + 40;
-  k += BR_NT + 88;                                         // A9CD_MID
+  if (!(b8(c, 0x0E01 + x) & 0x80)) return k + BR_T + 0x28;
+  k += BR_NT + 0x58;                                         // A9CD_MID
   int y = (b8(c, 0x0A80 + x) >> 1) & 0xFE, head = b8(c, 0x0E00 + y);
   if (head & 0x80) {
     sb(c, 0x0E00 + y, x); sb(c, 0x0E01 + x, 0); sb(c, 0x0E80 + x, 0x80); sb(c, 0x0E81 + x, 0x80);
-    return k + BR_NT + 192;                                // A9CD_EMPTY
+    return k + BR_NT + 0xC0;                                // A9CD_EMPTY
   }
   sb(c, 0x0E80 + head, x); sb(c, 0x0E81 + x, head); sb(c, 0x0E00 + y, x); sb(c, 0x0E01 + x, 0);
-  return k + BR_T + 256;                                   // A9CD_INSERT
+  return k + BR_T + 0x100;                                   // A9CD_INSERT
 }
 
 // ---- C0/CAD9, class 0 (C0/CBDC): the frame lookup, the arena grant, 16 pieces, the OAM template
@@ -342,7 +342,7 @@ static long pieces(Walk* c, int cf, int fbank, int d3, int n) {
     k += longRead(fbank, 2) + 18;                          // LDA [$D3],Y + PIECE_READ_OP
     int last = (p == n - 1);
     if (word & 0x4000) k += 132 + e534(cf) + (last ? BR_NT : BR_T);             // PIECE_534
-    else k += 126 + e687(c, cf) + (last ? BR_NT + 18 : BR_T);                    // PIECE_687 (+ PIECE_687_LAST)
+    else k += 126 + e687(c, cf) + (last ? BR_NT + 0x12 : BR_T);                    // PIECE_687 (+ PIECE_687_LAST)
   }
   return k;
 }
@@ -563,7 +563,7 @@ static long b309(Walk* c, int x) {
     long k = 40 + 168 + 7272, t;
     if (!c6 && (c5 & 0x80)) t = 5950;
     else if (!c6) {
-      t = 196 + 23 * BR_T + BR_NT + 66;
+      t = 196 + 23 * BR_T + BR_NT + 0x42;
       for (int i = 0; i < 24; i++) {
         int v = (b8(c, 0x14BC4 + xt + 8 * i) + c5) & 0xFF;
         t += 220 + (!(v & 0x80) ? 18 : v >= 0xE0 ? 42 : 48);
@@ -666,8 +666,8 @@ static long b78EC(Walk* c) {
 }
 
 // ---- A7E9 / B204: resets over the object count n = $7F2000
-static long a7e9(int n) { return 240 + (long)n * 48 + (n - 1) * BR_T + BR_NT + 92; }
-static long b204(int n) { return 11898 + (long)n * 60 + (n - 1) * BR_T + BR_NT + 74; }
+static long a7e9(int n) { return 240 + (long)n * 48 + (n - 1) * BR_T + BR_NT + 0x5C; }
+static long b204(int n) { return 11898 + (long)n * 60 + (n - 1) * BR_T + BR_NT + 0x4A; }
 
 // The part of the pass the walk does not branch through: C0/286C's own instructions, C0/0A50 without its BG3 arm
 // (C0/75E9 and C0/78EC -- the builders, whose parity tests run on the camera's even coordinates -- two C0/7F62
@@ -757,7 +757,7 @@ static long pass286C(Walk* c, int loc) {
   { long e = b0e6(c), f = c->why ? 0 : b271(c); k += e + f;
     if (getenv("CT_PASSCOST_DEBUG")) printf("passcost: a7e9+b204 %ld b0e6 %ld b271 %ld\n", a7e9(n) + b204(n), e, f); }
   // C0/0B28's FD:C1EE picks the HDMA table by `$0153 & 0F`, which FD:C2C1 flipped just before (bit 0)
-  k += (((b8(c, 0x0153) ^ 1) & 0x0F) == 0) ? BR_T : BR_NT + 18;
+  k += (((b8(c, 0x0153) ^ 1) & 0x0F) == 0) ? BR_T : BR_NT + 0x12;
   return k;
 }
 
@@ -924,7 +924,7 @@ static long prePass(Walk* c, int loc, int caller, long slot1, const char* slot1W
   long k = 610;                                            // C0/0B5D -> C0/01A5 (0B4E's tail, 0B64, 0B75, D = $0100)
   // C0/01A5 -> C0/0960: C0/0905 (the $7F:2000 -> $7E:0920 MVN, 246,000), FD:C2C1, FD:C1EE, the three fill marks;
   // FD:C1EE's table by `$0153 & 0F` after FD:C2C1's flip of bit 0 (the port's $0153 is the menu's, as restored)
-  k += 251060 + ((((b8(c, 0x0153) ^ 1) & 0x0F) == 0) ? BR_T : BR_NT + 18) + hdmaCh7Arm(c);
+  k += 251060 + ((((b8(c, 0x0153) ^ 1) & 0x0F) == 0) ? BR_T : BR_NT + 0x12) + hdmaCh7Arm(c);
   sb(c, 0x0153, b8(c, 0x0153) ^ 1);
   k += loadPackets(c, loc);
   sb(c, 0x1DF9, b8(c, 0x11D26));                           // C0/01FF `LDA $7F1D26 / STA $1DF9`
@@ -949,7 +949,7 @@ static long prePass(Walk* c, int loc, int caller, long slot1, const char* slot1W
   if (fe == 0) k += 18; else if (fe >= 3) k += 42; else unpriced(c, "C0/021F: $7F03FE 1-2");
   k += 40;                                                 // RTS
   int n = b8(c, 0x12000);
-  long b192 = 168 + (long)n * 62 + (n - 1) * BR_T + BR_NT + 76 + 340;   // C0/B192 (+ C0/E935)
+  long b192 = 168 + (long)n * 62 + (n - 1) * BR_T + BR_NT + 0x4C + 340;   // C0/B192 (+ C0/E935)
   if (caller == CT_RELOAD_CALLER_X) {
     if (b8(c, 0x2980) != b8(c, 0x0194) || b8(c, 0x2981) != b8(c, 0x0195) || b8(c, 0x2982) != b8(c, 0x0196))
       unpriced(c, "C0/1A1C: the party changed in the menu");
@@ -1287,7 +1287,7 @@ long ct_c28004_cycles(const uint8_t* rom, long romLen, const uint8_t* w) {
   }
   k += 102 + 322;                                          // FF:F9B8's RTL; C2/82E1's head (its 3-byte MVN)
   for (int i = 0; i < 7; i++) {
-    int v = w[BR_CHAR_SHEET + 42 + 0x50 * i];
+    int v = w[BR_CHAR_SHEET + 0x2A + 0x50 * i];
     if (v < 0xAE) k += 98; else if (v >= 0xB3) k += 122; else k += w[(0x03F6 + v) & 0xFFFF] ? 216 : 178;
     k += 90 + (i < 6 ? 18 : 12);
   }

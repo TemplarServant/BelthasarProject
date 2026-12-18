@@ -175,7 +175,7 @@ static void hook43F2(CtSeqStagePic* sp, uint8_t* w) {
 }
 // $7E:44FE -- `$0A0C / 2` (and its carry) into three bytes of each of two HDMA tables, then $7E:5261: $7E:E100 to VRAM $5180.
 static void hook44FE(CtSeqStagePic* sp, uint8_t* w) {
-  unsigned a = w[SR_PAGE_A_REG + 12], c = a & 1; a >>= 1;
+  unsigned a = w[SR_PAGE_A_REG + 0xC], c = a & 1; a >>= 1;
   w[SR_OVL_RACE_BGMODE_HDMA] = (uint8_t)a; w[SR_OVL_RACE_COLOUR_HDMA] = (uint8_t)a; w[SR_OVL_RACE_BG1_SCROLL_HDMA] = (uint8_t)a;
   a = (a + c) & 0xFF;                                                 // 450E ADC #00 (the LSR's carry)
   w[SR_OVL_RACE_BGMODE_HDMA + 3] = (uint8_t)a; w[SR_OVL_RACE_COLOUR_HDMA + 3] = (uint8_t)a; w[SR_OVL_RACE_BG1_SCROLL_HDMA + 3] = (uint8_t)a;
@@ -589,7 +589,7 @@ static void num39F5(uint8_t* w, unsigned a) {
   }
   w[SR_OVL_NUMBER_LIST + 5] = (uint8_t)(0x20 + a / 10); w[SR_OVL_NUMBER_LIST + 1] = (uint8_t)(a % 10 + 0x20);   // 3A2A $4204 = A, $4206 = 10
   unsigned x = 6;
-  if (w[SR_OVL_NUMBER_LIST + 17] == 0x20) { x--; if (w[SR_OVL_NUMBER_LIST + 13] == 0x20) { x--; if (w[SR_OVL_NUMBER_LIST + 9] == 0x20) { x--; if (w[SR_OVL_NUMBER_LIST + 5] == 0x20) x--; } } }
+  if (w[SR_OVL_NUMBER_LIST + 0x11] == 0x20) { x--; if (w[SR_OVL_NUMBER_LIST + 0xD] == 0x20) { x--; if (w[SR_OVL_NUMBER_LIST + 9] == 0x20) { x--; if (w[SR_OVL_NUMBER_LIST + 5] == 0x20) x--; } } }
   w[SR_OVL_NUMBER_LIST] = (uint8_t)x;
   oam0D0E(w, 0x3A7D);
 }

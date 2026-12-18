@@ -90,7 +90,7 @@ void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
   // C0/18C1 JSR C0/0283: `JSR C0/B262` (the four OAM hides $0701/$0705/$0709/$070D = E0) and `JSR C0/0905`, the
   // object page $0920..$1DFF back from the save C0/0918 made at the entry (see the staging). Before the outcome
   // dispatch and before the C0/0304 tail's own writes (the $1000 dead marks, the positions) -- the ROM's order.
-  s[WR_OAM_SHADOW + 1] = s[WR_OAM_SHADOW + 5] = s[WR_OAM_SHADOW + 9] = s[WR_OAM_SHADOW + 13] = 0xE0;
+  s[WR_OAM_SHADOW + 1] = s[WR_OAM_SHADOW + 5] = s[WR_OAM_SHADOW + 9] = s[WR_OAM_SHADOW + 0xD] = 0xE0;
   memcpy(g_battleEndFeet, s + 0x1D0C, sizeof g_battleEndFeet); g_battleEndFeetOn = 1;   // (the picture after the ack, above)
   if (g_battleObjSaved) { memcpy(s + 0x0920, s + 0x12000, 0x14E0); g_battleObjSaved = 0; }   // C0/0905: $7F:2000 -> $0920
   CtVmBgKnownFightLeave(s);                               // (the words of $7E:C800-$DFFF the fight left as they were)

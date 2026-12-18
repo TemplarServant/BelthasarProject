@@ -40,18 +40,18 @@ void battleHudBandRamps(uint8_t* s) {
   memset(s + 0xC02F, 0, 0x120);                                                  // D1/F84D-F856
   unsigned a = 0xE8AB, b = 0xE055;                                               // $53/$54, $55/$56
   for (int X = 0; X < 0x60; X += 4) {                                            // D1/F858-F88A
-    s[BR_BAND_RAMP_REC + 2 + X] = (uint8_t)(a >> 8); s[BR_BAND_RAMP_REC + 98 + X] = (uint8_t)(b >> 8);
-    s[BR_BAND_RAMP_REC + 97 + X] = 0x81; s[BR_BAND_RAMP_REC + 1 + X] = 0x01;
+    s[BR_BAND_RAMP_REC + 2 + X] = (uint8_t)(a >> 8); s[BR_BAND_RAMP_REC + 0x62 + X] = (uint8_t)(b >> 8);
+    s[BR_BAND_RAMP_REC + 0x61 + X] = 0x81; s[BR_BAND_RAMP_REC + 1 + X] = 0x01;
     a = (a - 0x55) & 0xFFFF; b = (b + 0x55) & 0xFFFF;
   }
   a = 0xE856; b = 0xE0AA;                                                        // D1/F88C-F89A
   for (int X = 0; X < 0x30; X += 4) {                                            // D1/F89C-F8CE
-    s[BR_BAND_RAMP_REC + 194 + X] = (uint8_t)(a >> 8); s[BR_BAND_RAMP_REC + 242 + X] = (uint8_t)(b >> 8);
-    s[BR_BAND_RAMP_REC + 241 + X] = 0x81; s[BR_BAND_RAMP_REC + 193 + X] = 0x01;
+    s[BR_BAND_RAMP_REC + 0xC2 + X] = (uint8_t)(a >> 8); s[BR_BAND_RAMP_REC + 0xF2 + X] = (uint8_t)(b >> 8);
+    s[BR_BAND_RAMP_REC + 0xF1 + X] = 0x81; s[BR_BAND_RAMP_REC + 0xC1 + X] = 0x01;
     a = (a - 0xAA) & 0xFFFF; b = (b + 0xAA) & 0xFFFF;
   }
-  s[BR_BAND_RAMP_REC + 190] = s[BR_BAND_RAMP_REC + 286] = 0xE0;                                                  // D1/F8D0-F8E7
-  s[BR_BAND_RAMP_REC + 188] = s[BR_BAND_RAMP_REC + 189] = s[BR_BAND_RAMP_REC + 191] = 0; s[BR_BAND_RAMP_REC + 284] = s[BR_BAND_RAMP_REC + 285] = s[BR_BAND_RAMP_REC + 287] = 0;
+  s[BR_BAND_RAMP_REC + 0xBE] = s[BR_BAND_RAMP_REC + 0x11E] = 0xE0;                                                  // D1/F8D0-F8E7
+  s[BR_BAND_RAMP_REC + 0xBC] = s[BR_BAND_RAMP_REC + 0xBD] = s[BR_BAND_RAMP_REC + 0xBF] = 0; s[BR_BAND_RAMP_REC + 0x11C] = s[BR_BAND_RAMP_REC + 0x11D] = s[BR_BAND_RAMP_REC + 0x11F] = 0;
 }
 // CD/053C (one open step of the HUD band, dir +1) and CD/0577 (one close step, dir -1), over the nine tables:
 // `DEC/INC $C86A,X` the gap above, `$C86D,X +-= 2` the band, `DEC/INC $C870,X` the gap below, X += $2D up to $195;
@@ -194,7 +194,7 @@ void battleIconClear(CtBattleHost* h, int cmb) {
   s[0xA483 + cmb] = 0; s[BR_STATUS_ICON_ARMED + cmb] = 0; s[0xA457 + cmb] = 0; s[BR_STATUS_PALCYC_ON + cmb] = 0; s[0xA478 + cmb] = 0;
   if (cmb < 3) {                                                   // C1/30C7-30CA
     int row = (BT_OBJPAL(h, cmb) << 4) & 0xFF;                        // C1/30CC-30D2 ($993C,X)
-    for (int i = 0; i < 0x1A; i++) s[BR_CGRAM_LIVE + 256 + row + i] = s[BR_CGRAM_BASE + 256 + row + i];   // C1/30D3-30DE
+    for (int i = 0; i < 0x1A; i++) s[BR_CGRAM_LIVE + 0x100 + row + i] = s[BR_CGRAM_BASE + 0x100 + row + i];   // C1/30D3-30DE
   }
 }
 // C1/308C, per combatant: present ($96F5) and the icon state differs from the latch -> the latch, four clears, and the
@@ -373,9 +373,9 @@ void battleFxPalRotateFrame(CtBattleHost* h) {
   if (!s[BR_PAL_ROTATE_ON]) return;
   if (--s[BR_PAL_ROTATE_COUNT]) return;
   s[BR_PAL_ROTATE_COUNT] = s[BR_PAL_ROTATE_PERIOD];
-  { uint8_t lo = s[BR_CGRAM_LIVE + 408], hi = s[BR_CGRAM_LIVE + 409];                          // colour 12 -> colour 1, the rest up by one
+  { uint8_t lo = s[BR_CGRAM_LIVE + 0x198], hi = s[BR_CGRAM_LIVE + 0x199];                          // colour 12 -> colour 1, the rest up by one
     for (int a = 0x2398; a > 0x2382; a -= 2) { s[a] = s[a - 2]; s[a + 1] = s[a - 1]; }
-    s[BR_CGRAM_LIVE + 386] = lo; s[BR_CGRAM_LIVE + 387] = hi; }
+    s[BR_CGRAM_LIVE + 0x182] = lo; s[BR_CGRAM_LIVE + 0x183] = hi; }
   if (s[BR_ARENA_ROTATE_ON]) {                                                   // the arena's rows ($99D3): not reached by GATO's fight
     int lo = s[BR_ARENA_CGRAM_FIRST] & 0x0F, first = s[BR_ARENA_CGRAM_FIRST], last = s[BR_ARENA_CGRAM_FIRST] | 0x0F;
     (void)lo;
@@ -405,8 +405,8 @@ static void battleStatusPalCycle(CtBattleHost* h) {
     if (pal == 0x08) continue;                                     // FE7FF-FE804
     int row = (pal << 4) & 0xFF;                                   // FE806-FE80A
     if ((long)ROM_STATUS_PALCYC_RAMP + x + 1 >= rl) continue;
-    s[BR_CGRAM_LIVE + 258 + row] = s[BR_CGRAM_LIVE + 280 + row] = CtRomByte(rom, 0x400000L, (long)(ROM_STATUS_PALCYC_RAMP + x));       // FE80B-FE812
-    s[BR_CGRAM_LIVE + 259 + row] = s[BR_CGRAM_LIVE + 281 + row] = CtRomByte(rom, 0x400000L, (long)(ROM_STATUS_PALCYC_RAMP + x + 1));   // FE815-FE81C
+    s[BR_CGRAM_LIVE + 0x102 + row] = s[BR_CGRAM_LIVE + 0x118 + row] = CtRomByte(rom, 0x400000L, (long)(ROM_STATUS_PALCYC_RAMP + x));       // FE80B-FE812
+    s[BR_CGRAM_LIVE + 0x103 + row] = s[BR_CGRAM_LIVE + 0x119 + row] = CtRomByte(rom, 0x400000L, (long)(ROM_STATUS_PALCYC_RAMP + x + 1));   // FE815-FE81C
     s[BR_STATUS_PALCYC_STEP + y] = (uint8_t)(s[BR_STATUS_PALCYC_STEP + y] + 2);                  // FE821-FE824
     if (s[BR_STATUS_PALCYC_STEP + y] == 0x7C) s[BR_STATUS_PALCYC_STEP + y] = 0;                  // FE827-FE82E
   }
@@ -608,9 +608,9 @@ static void bsCmdLayer(uint8_t* s) {
 void bsRebuild(uint8_t* s) {
   for (int i = 0; i < 0xC0; i++) { s[BR_STRIP_TEXT + 2 * i] = 0x00; s[BR_STRIP_TEXT + 1 + 2 * i] = 0x29; }   // C1/0299-02AB
   int lay = s[BR_HUD_LAYOUT];
-  if (lay == 0)      { s[BR_STRIP_TEXT + 40] = 0x64; s[BR_STRIP_TEXT + 42] = 0x66; s[BR_STRIP_TEXT + 60] = 0x66; s[BR_STRIP_TEXT + 58] = 0x65; }   // C1/02AD-02C4
-  else if (lay == 1) { s[BR_STRIP_TEXT + 26] = 0x64; s[BR_STRIP_TEXT + 28] = 0x66; s[BR_STRIP_TEXT + 36] = 0x66; s[BR_STRIP_TEXT + 34] = 0x65; }   // C1/02C6-02DB
-  else               { s[BR_STRIP_TEXT + 38] = 0x64; s[BR_STRIP_TEXT + 40] = 0x66; s[BR_STRIP_TEXT + 48] = 0x66; s[BR_STRIP_TEXT + 46] = 0x65; }   // C1/02DD-02EC
+  if (lay == 0)      { s[BR_STRIP_TEXT + 0x28] = 0x64; s[BR_STRIP_TEXT + 0x2A] = 0x66; s[BR_STRIP_TEXT + 0x3C] = 0x66; s[BR_STRIP_TEXT + 0x3A] = 0x65; }   // C1/02AD-02C4
+  else if (lay == 1) { s[BR_STRIP_TEXT + 0x1A] = 0x64; s[BR_STRIP_TEXT + 0x1C] = 0x66; s[BR_STRIP_TEXT + 0x24] = 0x66; s[BR_STRIP_TEXT + 0x22] = 0x65; }   // C1/02C6-02DB
+  else               { s[BR_STRIP_TEXT + 0x26] = 0x64; s[BR_STRIP_TEXT + 0x28] = 0x66; s[BR_STRIP_TEXT + 0x30] = 0x66; s[BR_STRIP_TEXT + 0x2E] = 0x65; }   // C1/02DD-02EC
   int b84 = (lay == 1) ? 0x68 : 0x5A;                                 // C1/02EF-02FF
   for (int seat = 0; seat < 3; seat++, b84 += 0x80) {                 // C1/0305-04D9
     if (!s[BR_PRESENT + seat]) continue;                                  // C1/0309-030E
@@ -728,7 +728,7 @@ static void bsTechEntry(uint8_t* s, int e, int b82) {
   }
   if (v != 0xFB) {                                                    // C1/0B57-0B7C
     for (int i = 0; i < 11; i++) s[BR_NAME_BUFFER + i] = (uint8_t)bsRom8(ROM_BS_CC(0x15C4) + v * 11 + i);   // MVN $7E,$CC
-    s[BR_NAME_BUFFER + 11] = 0;
+    s[BR_NAME_BUFFER + 0xB] = 0;
     bsNameRows(s);
   }
   bsEntryCells(s, b82, 0x9A29, 0x99E9, 3);                            // C1/0B81 -> C1/0BD3
@@ -751,7 +751,7 @@ static void bsTechHead(CtBattleHost* h) {
   bsTechBuild(s);                                                     // C1/0C83
   for (int i = 0; i < 0x180; i += 2) s[BR_TECH_LIST_TEXT_POSTED + i] = s[BR_TECH_LIST_TEXT + i];   // C1/0C86-0C96
   for (int r = 0, k = 0; r < 6; r++)                                  // C1/0C98-0CC1
-    for (int i = 0; i < 9; i++, k++) s[BR_TECH_LIST_TEXT_POSTED + 42 + r * 0x40 + 2 * i] = (uint8_t)bsRom8(ROM_BS_CC(0xFA95) + k);
+    for (int i = 0; i < 9; i++, k++) s[BR_TECH_LIST_TEXT_POSTED + 0x2A + r * 0x40 + 2 * i] = (uint8_t)bsRom8(ROM_BS_CC(0xFA95) + k);
   for (int k = 0; k < 3; k++) {                                       // C1/0CC3-0D4C
     int b = 0xA751 + k * 0x80;
     if (s[BR_PRESENT + k]) {
@@ -762,7 +762,7 @@ static void bsTechHead(CtBattleHost* h) {
   { int X = (uint8_t)((uint8_t)(s[BR_TECH_SCROLL + seat] + s[BR_TECH_CURSOR + seat]) + bsRom8(ROM_BS_CC(0xF38C) + seat));   // C1/0D4D-0D61
     uint8_t slot = s[BR_TECH_LIST_SLOT + X];
     if (slot == 0xFF) {                                               // C1/0D65-0D84
-      s[BR_TECH_LIST_TEXT_POSTED + 250] = s[BR_TECH_LIST_TEXT_POSTED + 252] = 0xFF;
+      s[BR_TECH_LIST_TEXT_POSTED + 0xFA] = s[BR_TECH_LIST_TEXT_POSTED + 0xFC] = 0xFF;
       for (int i = 0; i < 7; i++) s[BR_TECH_CURSOR_REC + i] = 0xFF;
     } else {
       int rec = (bsRom16(ROM_BS_CC(0xF395) + ((seat << 1) & 0xFF)) + bsRom8(ROM_BS_CC(0xF3A1) + slot)) & 0xFFFF;   // C1/0D87-0DAE
@@ -796,7 +796,7 @@ static void bsItemRow(uint8_t* s, int rec, int b82) {
   if (!BS_R(s, 0x1583 + rec) || !BS_R(s, 0x1580 + rec)) return;      // C1/09B2-09BC
   int id = BS_R(s, 0x1580 + rec);
   for (int i = 0; i < 11; i++) s[BR_NAME_BUFFER + i] = (uint8_t)bsRom8(ROM_BS_CC(0x0B5E) + id * 11 + 1 + i);   // C1/09BF-09D9
-  s[BR_NAME_BUFFER + 11] = 0;
+  s[BR_NAME_BUFFER + 0xB] = 0;
   bsNameRows(s);                                                      // C1/09E2
   uint8_t at = 0x29;                                                  // C1/09E5-09FD
   if ((BS_R(s, 0x1582 + rec) & 0x80) && !(BS_R(s, 0x1584 + rec) & bsRom8(ROM_BS_CC(0xF9FB) + s[BR_CURRENT_CHOOSER]))) at = 0x2D;
