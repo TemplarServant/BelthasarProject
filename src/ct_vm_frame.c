@@ -11,6 +11,8 @@
 #include "seq_xlat.h"      // CtXlatWipeCall: the window wipe C3/01E4 translated
 #include "ct_vm.h"
 #include "field_vm.h"
+#include "battle_ram.h"
+#include "field_ram.h"
 #include "ct_vm_mover.h"
 #include "ct_vm_wram.h"
 #include "ct_vm_objload.h"
@@ -176,8 +178,8 @@ int CtSceneXferFrame(const CtScene* sc) {
   if (sc->xfer == 3) return CT_XF_RESUME;
   if (sc->xfer == 1) return CT_XF_ALIGN;
   const uint8_t* s = sc->mem->s;
-  if ((s[0x0117] & 0x20) && !(s[0x0117] & 0xC0)) return CT_XF_ENTER;   // 0C8F BPL / 0CC7 BIT #40 are dispatched first
-  if (s[0x0138]) return CT_XF_ALIGN;                 // a seed taken inside C0/1781-178E (C0/1770 is $0138's only armer)
+  if ((s[FR_TRANSFER_REQ] & 0x20) && !(s[FR_TRANSFER_REQ] & 0xC0)) return CT_XF_ENTER;   // 0C8F BPL / 0CC7 BIT #40 are dispatched first
+  if (s[FV_CAMERA_ALIGN_BUSY]) return CT_XF_ALIGN;                 // a seed taken inside C0/1781-178E (C0/1770 is $0138's only armer)
   return CT_XF_NORMAL;
 }
 
@@ -193,7 +195,7 @@ static const int kXferStyleShown[8]  = { 0, 1, 1, 2, 1, 0, 0, 0 };
 // from BG1's (bgD2*/bgD3*, CtSceneLayerOffsets): BG1 re-origined moves BG1's, BG2/BG3 re-origined sit on BG1's camera.
 void ctXferReorigin(CtScene* sc, int layer) {
   uint8_t* s = sc->mem->s;
-  int b1x = (int16_t)(s[0x1D87] | (s[0x1D88] << 8)), b1y = (int16_t)(s[0x1D89] | (s[0x1D8A] << 8));
+  int b1x = (int16_t)(s[BR_FIELD_SCROLL_COUNTERS] | (s[BR_FIELD_SCROLL_COUNTERS + 1] << 8)), b1y = (int16_t)(s[BR_FIELD_SCROLL_COUNTERS + 2] | (s[BR_FIELD_SCROLL_COUNTERS + 3] << 8));
   if (layer == 0) { sc->bgD2x -= b1x; sc->bgD2y -= b1y; sc->bgD3x -= b1x; sc->bgD3y -= b1y; }
   else if (layer == 1) { sc->bgD2x = b1x; sc->bgD2y = b1y; }
   else { sc->bgD3x = b1x; sc->bgD3y = b1y; }
@@ -212,8 +214,8 @@ void ctXferUpload(const uint8_t* s, int wordAt) {
 }
 
 static void ctXferSwapBg1(uint8_t* s) {               // 180E-1822 / 1835-184B: LDX $7C / PHX / LDX $82 / STX $7C / PLX / STX $82
-  uint8_t a = s[0x1D7C], b = s[0x1D7D];
-  s[0x1D7C] = s[0x1D82]; s[0x1D7D] = s[0x1D83]; s[0x1D82] = a; s[0x1D83] = b;
+  uint8_t a = s[FR_TILEMAP_VRAM_ADDR], b = s[FR_TILEMAP_VRAM_ADDR + 1];
+  s[FR_TILEMAP_VRAM_ADDR] = s[FR_TILEMAP_VRAM_BACK]; s[FR_TILEMAP_VRAM_ADDR + 1] = s[FR_TILEMAP_VRAM_BACK + 1]; s[FR_TILEMAP_VRAM_BACK] = a; s[FR_TILEMAP_VRAM_BACK + 1] = b;
 }
 
 // ---- C0/21E1's entry 0C (C0/264F): the warp circle `FF 9E` waits for ----
@@ -330,14 +332,14 @@ void ctXferStyleFrame(CtScene* sc) {
   uint8_t* s = sc->mem->s;
   int st = sc->xferStyle & 7, k = ++sc->xferStep, v46 = 0;
   switch (st) {
-  case 1: if (k == 1) { ctXferBuild(s, 0); ctXferReorigin(sc, 0); v46 = 1; s[0x0145] = 0; ctXferUpload(s, 0x1D7C); } break;
-  case 2: if (k == 1) { ctXferBuild(s, 1); ctXferReorigin(sc, 1); v46 = 2; s[0x0145] = 0; ctXferUpload(s, 0x1D7E); } break;
-  case 3: if (k == 1) { ctXferBuild(s, 0); v46 = 3; s[0x0145] = 0; ctXferUpload(s, 0x1D82); }
+  case 1: if (k == 1) { ctXferBuild(s, 0); ctXferReorigin(sc, 0); v46 = 1; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, 0x1D7C); } break;
+  case 2: if (k == 1) { ctXferBuild(s, 1); ctXferReorigin(sc, 1); v46 = 2; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, 0x1D7E); } break;
+  case 3: if (k == 1) { ctXferBuild(s, 0); v46 = 3; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, 0x1D82); }
           else if (k == 2) { ctXferBuild(s, 1); ctXferSwapBg1(s); ctXferReorigin(sc, 0); ctXferReorigin(sc, 1); v46 = 2;
                              ctXferUpload(s, 0x1D7E); }
           else if (k == 3) { ctXferBuild(s, 0); ctXferSwapBg1(s); ctXferReorigin(sc, 0); v46 = 1; ctXferUpload(s, 0x1D7C); }
           break;
-  case 4: if (k == 1) { ctXferBuild(s, 2); ctXferReorigin(sc, 2); v46 = 4; s[0x0145] = 0; ctXferUpload(s, 0x1D80); } break;
+  case 4: if (k == 1) { ctXferBuild(s, 2); ctXferReorigin(sc, 2); v46 = 4; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, 0x1D80); } break;
   }
   CtHdmaTableBuild(s);                                // C0/00DE: JSL FD/C2C1 (a table set built, $0153 bit 0 flips)...
   if (kXferStyleFrames[st] && k == kXferStyleFrames[st]) {   // 17BF / 17E8 / 185C / 1885 JSR C0/87F1: the right columns
@@ -345,7 +347,7 @@ void ctXferStyleFrame(CtScene* sc) {
     CtVmBgEdgeNmi(s);
   }
   ctObjSlotFrame(sc);                                 //   ...JSL FD/FFF7
-  if (v46) { s[0x0146] = (uint8_t)v46; sc->xferNmi46 = 1; }
+  if (v46) { s[FR_NMI_TILEMAP_JOB] = (uint8_t)v46; sc->xferNmi46 = 1; }
   if (k == kXferStyleShown[st]) {                     // this frame's NMI upload is the one the picture shows
     const int* o = sc->xferOp;
     ctTileCopyQueue(sc, o[0], o[1], o[2], o[3], o[4], o[5], o[6] | CT_TC_RENDER);
@@ -357,14 +359,14 @@ void ctXferStyleFrame(CtScene* sc) {
 void ctXferAfterVm(CtScene* sc) {
   uint8_t* s = sc->mem->s;
   if (sc->xfer == 1) {
-    if (s[0x0138]) return;                           // 178B JSR EC60 / BRA 1781: another align frame
+    if (s[FV_CAMERA_ALIGN_BUSY]) return;                           // 178B JSR EC60 / BRA 1781: another align frame
     CtVmTileCopyAF4E(s);                             // 1790 JSR C0/AF4E, on $013E-$0144 as they stand now
     int* o = sc->xferOp;                             //   (this frame's pass may have staged a newer op 0xE5)
-    o[0] = s[0x013E]; o[1] = s[0x013F]; o[2] = s[0x0140]; o[3] = s[0x0141];
-    o[4] = s[0x0142]; o[5] = s[0x0143]; o[6] = s[0x0144];
+    o[0] = s[FV_TILE_COPY_SRC]; o[1] = s[FV_TILE_COPY_SRC + 1]; o[2] = s[FV_TILE_COPY_SRC_END]; o[3] = s[FV_TILE_COPY_SRC_END + 1];
+    o[4] = s[FV_TILE_COPY_DST]; o[5] = s[FV_TILE_COPY_DST + 1]; o[6] = s[FV_TILE_COPY_PLANE_MASK];
     if (o[6]) ctTileCopyQueue(sc, o[0], o[1], o[2], o[3], o[4], o[5], o[6] | CT_TC_COLL);   // the planes the port
     ctObjSlotFrame(sc);                              // 1793 JSL FD/FFF7                     //   keeps outside WRAM
-    sc->xferStyle = s[0x0145]; sc->xferStep = 0;     // 1797 JSR EC60; 179A LDA $45 on the next frame
+    sc->xferStyle = s[FV_TILE_COPY_STYLE]; sc->xferStep = 0;     // 1797 JSR EC60; 179A LDA $45 on the next frame
     sc->xfer = kXferStyleFrames[sc->xferStyle & 7] ? 2 : 3;
     if (getenv("CT_XFERTRACE"))
       printf("xfer: t%d C0/1790 AF4E %02X%02X %02X%02X %02X%02X mask %02X style %d\n", gVmTick,

@@ -943,7 +943,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       r[rec + 5] = (uint8_t)hp; r[rec + 6] = (uint8_t)(hp >> 8);
       r[rec + 9] = (uint8_t)(0x20 + n * 7 + sv);       // max MP -> leaf 7 copies it to +7
     }
-    for (int k = 0; k < 0x60; k++) r[BR_CGRAM_BASE + 416 + k] = (uint8_t)(0xC0 + k);   // the 3 palette rows
+    for (int k = 0; k < 0x60; k++) r[BR_CGRAM_BASE + 0x1A0 + k] = (uint8_t)(0xC0 + k);   // the 3 palette rows
     // the tech bitmap $FF:F958 walks. All-set and all-clear are both needed (they decide whether a
     // combination's three techs are all learned), and the two alternating patterns separate the `t & 7`
     // bit from the `t >> 3` byte index. It also varies byte by byte: a uniform fill pins the value but
@@ -1309,13 +1309,13 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     if (OPS[oi].op == 0xD9) {
       // CMP #04 / BCS -- 3 and 4 straddle it, so both are in the grid rather than near it.
       static const uint8_t PH[5] = { 0x00, 0x00, 0x03, 0x04, 0x07 };
-      r[FV_LOCAL_VARS + 508] = PH[sv];
+      r[FV_LOCAL_VARS + 0x1FC] = PH[sv];
     } else {
       // 0xDA's own latch and counter. CMP #03 / BCS -- 2 and 3 straddle it.
       static const uint8_t L54[5] = { 0, 0, 1, 1, 1 };
       static const uint8_t PH[5]  = { 0x00, 0x00, 0x00, 0x02, 0x03 };
       r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] | L54[sv]);
-      r[FV_LOCAL_VARS + 510] = PH[sv];
+      r[FV_LOCAL_VARS + 0x1FE] = PH[sv];
     }
     r[MR_FIELD_FOLLOW_RING_CURSOR] = 0x5A; r[MR_FIELD_FOLLOW_RING_CURSOR + 1] = 0x5A;                    // poison -- outputs
     r[0x01D9] = 0x5A; r[0x01DA] = 0x5A; r[0x01DB] = 0x5A; r[0x01DD] = 0x5A;
@@ -1324,7 +1324,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // the whole window is poisoned rather than the three rows. It is wide enough that every reachable
     // `prod + dpv` lands inside it; a store past the poison would compare against leftover state.
     for (int k = 0x0500; k < 0x2000; k++) r[0x10000 + k] = 0x5A;
-    for (int k = 0; k < 0x60; k++) r[FV_SCRIPT_IMAGE + 5928 + k] = 0x5A;  // the three dest rows, stride $20
+    for (int k = 0; k < 0x60; k++) r[FV_SCRIPT_IMAGE + 0x1728 + k] = 0x5A;  // the three dest rows, stride $20
   }
   // ---- op 0xF1 has five arms and two lengths, and the arm is picked entirely by the two operands,
   // so sv drives the arm and ov drives everything the arm then measures.
