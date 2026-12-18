@@ -207,11 +207,13 @@ The core publishes one `Frame` per tick. A backend draws it. The frame is cut wh
 
   | Part | State | What is left |
   |---|---|---|
-  | Sprites (`CtFrameObjs`) | in: the pass reads it and nothing else | the cut above the OAM placement (the object list); the lead's animation tick still runs in the render path (`fieldSpriteGather`) and must leave it first; the sheet drawer `CT_OAMRENDER=0` is a second compositor to retire |
+  | Sprites (`CtFrameObjs`) | in: the field's pass and the overworld's OBJ lines (`host_world.c` worldObjLine, `owFrameObjsFill`) read it and nothing else | the cut above the OAM placement (the object list); the lead's animation tick still runs in the render path (`fieldSpriteGather`) and must leave it first; the sheet drawer `CT_OAMRENDER=0` is a second compositor to retire |
   | Windows (`CtFrameWindows`) | in as storage: one struct, still a global the passes read | pass it to the passes; the intent form (an iris at x, y, radius r) at the circle's builder |
   | The sprites' screens per line | in (`CtFrameWindows.objOffRow`) | the sprites' colour-math state (`g_objSub*`), which is built from the map's bake |
   | The map | not started; `CtSceneLayers` (`scene.h`) already describes it as six layer pictures | the compositor still crops one baked picture (`CtComposeScene`) |
-  | Colour, brightness, the wipe, the text box, the caption plane | not started | |
+  | The wipe's rows | in (`CtFrameWindows.wipe*`, the field's and the overworld's) | the intent form (a wipe at phase p) at C3/01E4 |
+  | Colour, brightness, the text box, the caption plane | not started | brightness is mixed with the menu's and the defeat's flow in `field.c`: not a storage-only step |
+  | The battle's sprites | not started | `battleCombatantsRender` rasterizes each combatant's cells from the ROM with the effects interleaved; the cut is the OAM the fight's CF/E8xx entries build, a derivation of its own |
 
   A step is checked port against port before the suite: the build of main and the build of the branch run the whole
   attract (`--scene 433`, 9,000 frames) and every second presented picture must be byte-identical. `tools/port_ab.py <A.exe> <B.exe>`
