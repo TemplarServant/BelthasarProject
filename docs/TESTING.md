@@ -67,6 +67,14 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
 - **One oracle run for many frames** (`PEEK_SHOTS`, `tools/ctlib/peekshots.py`): a tool that graded N frames by running
   `--peek` N times from the state (N^2/2 emulated frames) runs it once. Byte-identical to the per-frame peeks
   (`tools/peekshots_selftest.py`). menu_shell_cmp 716 s -> 18 s, menu_equip_list_cmp 352 s -> 5 s.
+- **One pass a leg for the field pictures** (2026-12-18). `tools/field_picture_cmp.py --leg <leg>` takes every picture
+  of a playthrough leg that plays the leg's own pad on the cartridge's clock in ONE pass a side: the cartridge plays the
+  longest pad once, cut at each picture's frame, and the port plays it once with every picture shot. The 21 legs with more
+  than one such picture are grouped that way (70 checks in 21 runs; each member's recorded line printed once, its pin
+  taking exactly that line). Their own runs were 33.3 of the full tier's 51 CPU-hours (the 0.36.0 release gate, 4h33 on
+  12 workers); the groups take 6.4 with the cartridge cache warm, and a cold cache replays the leg once a cut, so a
+  group's timeout is its members' sum. `python tools/field_picture_cmp.py <name>` still runs one picture alone. A new
+  picture on a grouped leg takes the group's argv (`--leg`), env and timeout.
 - **One port run for many checks** (2026-10-24). Checks that run the same command -- argv, env and env_rule -- share
   ONE process, and each is graded on its output (`tools/regress.py` run_group); a check with a missing input still
   SKIPs on its own. Many checks used to replay the same long run of the port to look at a different moment of it: 49
