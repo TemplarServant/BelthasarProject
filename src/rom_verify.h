@@ -7,6 +7,9 @@
 
 #define CT_ROM_SHA1 "de5822f4f2f7a55acb8926d4c0eaa63d5d989312"
 #define CT_ROM_SIZE 0x400000L
+// The name a developer's tool looks for when CT_ROM names no file: the dump in the working directory. The game itself
+// runs on ct_assets.dat and opens no ROM; only the setup, the oracle harness and the reference paths do.
+#define CT_ROM_FILE "Chrono_Trigger_USA_SNES.sfc"
 
 // The headerless image inside `data` (`*len` is updated), or NULL after printing why the file is not the supported
 // dump. `what` names the file in the message.

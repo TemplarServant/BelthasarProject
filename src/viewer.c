@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include "scene.h"
 #include "assets.h"
+#include "rom_verify.h"
 
 static uint8_t* readfile(const char* path, int* n) {
   FILE* f = fopen(path, "rb");
@@ -30,7 +31,7 @@ static uint8_t* readfile(const char* path, int* n) {
 }
 
 int main(int argc, char** argv) {
-  const char* rompath = "Chrono_Trigger_USA_SNES.sfc";
+  const char* rompath = CT_ROM_FILE;
   const char* datpath = NULL;
   int scene = 5, selftest = 0, dat_mode = 0;
   for (int i = 1; i < argc; i++) {
