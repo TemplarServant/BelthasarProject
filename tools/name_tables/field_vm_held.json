@@ -1,0 +1,218 @@
+[
+ {
+  "addr": "0x01C9",
+  "name": "FV_OAM_PIECE_COUNTDOWN",
+  "expr": null,
+  "index": "",
+  "comment": "the OAM passes' piece countdown: C0/C7E0 / C7FD `LDA #18 / STA $C9`, C0/C7F5 / C81A `DEC $C9` to 0 (24 entries); C0/B369 `LDA #04 / STA $01C9 ... DEC $01C9 / BNE` (04 / 08 / 0C pieces by class). One site in these sources (move.c l.5283 stores the terminal 0); other bank-C0 code uses DP $C9 as a flag byte (TSB / TRB / BIT $C9), so not applied",
+  "source": "move.c l.5283 comment (C0/C7E0-C81A); disasm/notes/oam.md l.369-376 (B369 / B390)",
+  "confidence": "medium"
+ },
+ {
+  "addr": "0x04C2",
+  "name": "FV_C2_FIND_LIMIT",
+  "expr": null,
+  "index": "",
+  "comment": "the roster search's slot limit: C2/8CD1 `STA $C2` (3 the active party from C2/8C75, 9 the roster), C2/8CDE `CPY $C2 / BCC`. Not applied: move.c l.773 also writes it as the high byte of the gate's 16-bit `STA $C1` after leaves 6 / 7 / 10 (REP #30 left on), a second reading of the byte",
+  "source": "move.c ctVmC2Find comment (C2/8CCF / 8C75, 8CD1-8CE0) and ctVmC2Gate l.771-773; disasm/notes/field_party_gate_family.md (l.162-200: the prologue sets DB = $7E, D = $0400, SEP #30, `STY $C0 / STX $C9`); disassembly C2/8C36-8C5A; move.c ctVmC2Gate",
+  "confidence": "medium"
+ },
+ {
+  "addr": "0x0920",
+  "name": "FV_GFX_SLOT_SPRITE_ID",
+  "expr": null,
+  "index": "[slot]",
+  "comment": "the sprite-graphics cache's id table, 16 slots: the sprite ids already loaded in this location, FF = free -- C0/5C90 `LDA $E3 / CMP $0920,X` (a hit returns the owner $0930,X), a miss claims the first FF slot (C0/5CA5 `CMP $0920,X`, C0/5CB6 `LDA $E3 / STA $0920,X`). The field's meaning: the overworld's $0920 is its CGRAM shadow (WR_CGRAM_SHADOW), which these sources do not index",
+  "source": "disasm/notes/object_loader.md \"C0/5C90 -- the graphics dedup cache\"; disassembly C0/5C90-5CC6; src/field_ram.h FR_GFX_SLOT_OWNER (\"16 slots parallel to the ids at $0920\")",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0A00",
+  "name": "FV_OBJ_SCREEN_X",
+  "expr": null,
+  "index": "[2 * obj]",
+  "comment": "the object's screen X (word, 9 bits, bit 8 forced on a borrow): C0/AB45 stores ($1800,X >> 4) - camera at AB87; read by the OAM emitters C0/B798 and C0/C74C",
+  "source": "src/move.c:5890-5906 (C0/AB45); disasm/notes/anim_drain_cad9.md:631 (B798 \"$C3 = $0A00,X the object's screen X\"); disasm/notes/collision.md:200",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0A01",
+  "name": null,
+  "expr": "FV_OBJ_SCREEN_X + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the screen X word $0A00,X (C0/AB87 16-bit store)",
+  "source": "src/move.c:5906",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0D00",
+  "name": "FV_OBJ_TILE_BASE",
+  "expr": null,
+  "index": "[2 * obj]",
+  "comment": "word: the object's OBJ tile base from its slot, ((slot & FE) << 4) | ((slot & 1) << 3) (C0/6FEB / 7036, op 0x83's C0/47C6, the PC loader's C0/42CC): the upload's VRAM address ($0D00,X & $1FF) << 4 (C0/CC7C), the template's tile ($0D00,Y & FF) + e*2 (C0/CD2E); low byte == $68 picks class 2's staging arm",
+  "source": "disasm/notes/anim_drain_cad9.md:369,435,451; disasm/notes/object_loader.md:323-324; src/move.c:5684-5687,4950,4999",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0D01",
+  "name": null,
+  "expr": "FV_OBJ_TILE_BASE + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the tile base word $0D00,X (the tile's bit 8): ORed into every OAM attribute, `$0F81,Y | $0D01,Y` (C0/CD47-CD4D)",
+  "source": "disasm/notes/anim_drain_cad9.md:452,1016; disasm/notes/field_obj_unit_priority.md:24; src/move.c:5000,5687",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0F00",
+  "name": "FV_OBJ_ACTIVE",
+  "expr": null,
+  "index": "[2 * obj]",
+  "comment": "the object's activation latch, 80 = active (in the party / shown and inside the camera window), 0 not: C0/A88D's verdict (A8F2 STA / A915 STZ); the drain C0/CAE9, the collision scans C0/5B99 and C0/6635 skip a 0",
+  "source": "src/move.c:1046-1072 (C0/A88D); disasm/notes/anim_drain_cad9.md:50; disasm/notes/collision.md:88,212",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x0F01",
+  "name": "FV_OBJ_FRAME",
+  "expr": null,
+  "index": "[2 * obj]",
+  "comment": "the object's committed animation frame (the frame its staged tiles show), FF = none: the drain's commit C0/CC12-CC14 (CF32, D29E) behind the equality guard CC04; the frame record = $1380,X + $0F01,X * stride (C0/CC17); FF from C0/A7E9 and op 0x8E",
+  "source": "disasm/notes/anim_drain_cad9.md:118-126,1190-1191; src/move.c:3072,4944,5026-5030",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1580",
+  "name": "FV_OBJ_ANIM_DUR_BASE",
+  "expr": null,
+  "index": "[2 * obj]",
+  "comment": "word: the base of the object's animation duration table in bank $E4 ([$B8],Y at the load): C0/CA23 `ADC $1580,X / STA $C1` picks the frame's hold time",
+  "source": "disasm/notes/anim_rate_c98a_5614.md:78,90; disasm/notes/object_loader.md:52,327; src/move.c:857,5533",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1581",
+  "name": null,
+  "expr": "FV_OBJ_ANIM_DUR_BASE + 1",
+  "index": "[2 * obj]",
+  "comment": "high byte of the duration table base word $1580,X",
+  "source": "disasm/notes/anim_rate_c98a_5614.md:90; src/move.c:857,5533",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D24",
+  "name": "FV_SCROLL_DRIFT",
+  "expr": null,
+  "index": "[2 * layer + axis]",
+  "comment": "op 0xE6's per-frame scroll drift $1D24..$1D29 (BG1 = the camera X, Y, BG2 X, Y, BG3 X, Y), signed 1/16 px: C0/3E18 / 3E21 / 3E2A STY by the mask's bits 0 / 1 / 2, added into the fractions by C0/9238-92C8, zeroed when $1D4D runs out (C0/93CC-93DE). In a fight the bytes are inside BR_FOOT_Y",
+  "source": "disasm/notes/field_camera_unification.md lines 40-41, 196; romdis C0/3DF4; src/ct_vm_camera.c:104-120",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D25",
+  "name": null,
+  "expr": "FV_SCROLL_DRIFT + 1",
+  "index": "",
+  "comment": "op 0xE6's drift, BG1 Y (C0/3E18-3E2A; C0/9238-92C8)",
+  "source": "disasm/notes/field_camera_unification.md lines 40-41, 196",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D26",
+  "name": null,
+  "expr": "FV_SCROLL_DRIFT + 2",
+  "index": "",
+  "comment": "op 0xE6's drift, BG2 X (C0/3E18-3E2A; C0/9238-92C8)",
+  "source": "disasm/notes/field_camera_unification.md lines 40-41, 196",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D27",
+  "name": null,
+  "expr": "FV_SCROLL_DRIFT + 3",
+  "index": "",
+  "comment": "op 0xE6's drift, BG2 Y (C0/3E18-3E2A; C0/9238-92C8)",
+  "source": "disasm/notes/field_camera_unification.md lines 40-41, 196",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D28",
+  "name": null,
+  "expr": "FV_SCROLL_DRIFT + 4",
+  "index": "",
+  "comment": "op 0xE6's drift, BG3 X (C0/3E18-3E2A; C0/9238-92C8)",
+  "source": "disasm/notes/field_camera_unification.md lines 40-41, 196",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D29",
+  "name": null,
+  "expr": "FV_SCROLL_DRIFT + 5",
+  "index": "",
+  "comment": "op 0xE6's drift, BG3 Y (C0/3E18-3E2A; C0/9238-92C8)",
+  "source": "disasm/notes/field_camera_unification.md lines 40-41, 196",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D37",
+  "name": "FV_LAYER_OWN_SPEED",
+  "expr": null,
+  "index": "[2 * (layer - 1) + axis]",
+  "comment": "BG2's and BG3's own scroll speed $1D37..$1D3A (BG2 X, Y, BG3 X, Y), signed 4.4 a frame, from the map header's bytes 2 / 3 at the load (C0/A385-A4FB); C0/9252-92C8 adds it into the layer's fraction; op 0x29 zeroes BG3's pair (C0/3E8D / 3E90 STZ). In a fight the bytes are inside BR_FOOT_Y",
+  "source": "disasm/notes/field_camera_unification.md lines 47, 198; src/ct_vm_camera.c:112-120, 296-297; romdis C0/3E84",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D38",
+  "name": null,
+  "expr": "FV_LAYER_OWN_SPEED + 1",
+  "index": "",
+  "comment": "the layer's own scroll speed, BG2 Y (C0/9252-92C8)",
+  "source": "disasm/notes/field_camera_unification.md line 47",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D39",
+  "name": null,
+  "expr": "FV_LAYER_OWN_SPEED + 2",
+  "index": "",
+  "comment": "the layer's own scroll speed, BG3 X (op 0x29: C0/3E8D STZ $1D39) (C0/9252-92C8)",
+  "source": "disasm/notes/field_camera_unification.md line 47",
+  "confidence": "high"
+ },
+ {
+  "addr": "0x1D3A",
+  "name": null,
+  "expr": "FV_LAYER_OWN_SPEED + 3",
+  "index": "",
+  "comment": "the layer's own scroll speed, BG3 Y (op 0x29: C0/3E90 STZ $1D3A) (C0/9252-92C8)",
+  "source": "disasm/notes/field_camera_unification.md line 47",
+  "confidence": "high"
+ },
+ {
+  "addr": "0xC800",
+  "name": "FV_TILEMAP_STAGE",
+  "expr": null,
+  "index": "[0x800 * layer + byte]",
+  "comment": "the field's tilemap staging buffers $7E:C800 / $D000 / $D800 (BG1 / BG2 / BG3), tilemap words: a layer's whole build (C0/75E9 / 78EC / 7CB5) goes to $C800 and the NMI DMAs $0800 bytes of it (C0/EAD8-EB43, C0/7F62); the edge rows go to each layer's buffer and the columns to +$80 (C0/8243.., C0/8345..); the caption plane zeroes $C800-$CFFF (C0/75A0) and uploads it to BG3 (C0/7F58 / 7F5D). A fight uses the same RAM for its own (BR_WINDOW_REG_STAGE $C861 ..)",
+  "source": "disasm/notes/field_bg_tilemap.md sec. 7.2 (lines 86-96, 131-132); disasm/notes/field_caption_plane.md lines 45-46, 55, 239",
+  "confidence": "high"
+ },
+ {
+  "addr": "0xC801",
+  "name": null,
+  "expr": "FV_TILEMAP_STAGE + 1",
+  "index": "[2 * word]",
+  "comment": "the tilemap staging buffer, a word's high byte (the port's word compare around a fight, src/move.c:3586)",
+  "source": "disasm/notes/field_bg_tilemap.md lines 269-283",
+  "confidence": "high"
+ },
+ {
+  "addr": "0xD800",
+  "name": null,
+  "expr": "FV_TILEMAP_STAGE + 4096",
+  "index": "[byte]",
+  "comment": "BG3's tilemap staging buffer $7E:D800 (the rows C0/82A5 / 8325); the caption line is laid there: C0/278F zeroes $D800-$D83F (two MVNs from $D2:0000), WMADD = $7E:D800 (C0/27AA), the NMI's C0/EC77 uploads it at $0BE5",
+  "source": "disasm/notes/field_caption_plane.md lines 28-30, 56, 241; disasm/notes/field_bg_tilemap.md line 91",
+  "confidence": "high"
+ }
+]

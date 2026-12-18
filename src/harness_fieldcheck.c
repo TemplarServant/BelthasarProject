@@ -28,6 +28,8 @@
 #include "harness_fieldcheck.h"
 #include "field_ram.h"
 #include "field_vm.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 
 // --checkjoy: the joypad-read handler (CtReadJoypad, C2/8500 + the C2/8545 remap) against the oracle.
 // Each frame: snapshot the pre-frame WRAM (the previous $F2 as prev-held + the remap masks $2993-$299A),
@@ -92,12 +94,12 @@ int runFindPlayer(const char* romPath) {
   static const struct { uint16_t b; const char* n; } D[4] = { {0x10,"Up"}, {0x20,"Down"}, {0x40,"Left"}, {0x80,"Right"} };
   printf("findplayer: in Crono's room.  $99=%02X $97=%02X. idx02's response to each held direction:\n", r[0x0099], r[0x0097]);
   for (int d = 0; d < 4; d++) {
-    int px = r[0x1800 + 2] | (r[0x1801 + 2] << 8), py = r[0x1880 + 2] | (r[0x1881 + 2] << 8);
+    int px = r[MR_FIELD_OBJ_X + 2] | (r[MR_FIELD_OBJ_X + 1 + 2] << 8), py = r[MR_FIELD_OBJ_Y + 2] | (r[MR_FIELD_OBJ_Y + 1 + 2] << 8);
     for (int f = 0; f < 48; f++) { s->input1->currentState = D[d].b; CtOracleRunFrame(s); }
-    int nx = r[0x1800 + 2] | (r[0x1801 + 2] << 8), ny = r[0x1880 + 2] | (r[0x1881 + 2] << 8);
-    int ip = r[FV_OBJ_IP + 2] | (r[FV_OBJ_IP + 1 + 2] << 8), op = (0x12001 + ip < 0x20000) ? r[0x12001 + ip] : 0;
+    int nx = r[MR_FIELD_OBJ_X + 2] | (r[MR_FIELD_OBJ_X + 1 + 2] << 8), ny = r[MR_FIELD_OBJ_Y + 2] | (r[MR_FIELD_OBJ_Y + 1 + 2] << 8);
+    int ip = r[FV_OBJ_IP + 2] | (r[FV_OBJ_IP + 1 + 2] << 8), op = (0x12001 + ip < 0x20000) ? r[FV_SCRIPT_IMAGE + 1 + ip] : 0;
     printf("  hold %-5s -> idx02 dpos=(%+5d,%+5d) face$1600=%02X $EE=%02X vel=(%+d,%+d) op=%02X $0F01=%02X\n",
-           D[d].n, nx - px, ny - py, r[FV_OBJ_FACING + 2], r[0x00EE], (int8_t)r[0x1900 + 2], (int8_t)r[0x1980 + 2], op, r[0x0F01 + 2]);
+           D[d].n, nx - px, ny - py, r[FV_OBJ_FACING + 2], r[0x00EE], (int8_t)r[FV_OBJ_VEL_X + 2], (int8_t)r[FV_OBJ_VEL_Y + 2], op, r[0x0F01 + 2]);
     for (int f = 0; f < 24; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }      // release + settle
   }
   CtOracleDestroy(s); free(rom);
@@ -290,7 +292,7 @@ int runCheckActor(const char* romPath) {
         probes++; if (orc) blk++;
         if (my == orc) ok++;
         else { bad++; if (shown < 12) { shown++; printf("  ACTOR mism: C=%d oracle=%d ($66=%02X%02X $68=%02X%02X $7F2000=%02X $019B=%02X)\n",
-          my, orc, work[0x1D67], work[0x1D66], work[0x1D69], work[0x1D68], work[0x12000], work[FV_PARTY_MEMBER3]); } }
+          my, orc, work[0x1D67], work[0x1D66], work[0x1D69], work[0x1D68], work[FV_SCRIPT_IMAGE], work[FV_PARTY_MEMBER3]); } }
         continue;
       }
       CtOracleStep(s);
@@ -466,31 +468,31 @@ int runTraceNpc(const char* romPath) {
   if (HarnessDriveScript(s) != 0) { CtOracleDestroy(s); free(rom); return 4; }
   const int idx = 0x12;                                  // hex -- the diverging mover in --portrun
   static const uint16_t dirs[4] = { 0x10, 0x80, 0x20, 0x40 };
-  int prevX = s->ram[0x1800 + idx] | (s->ram[0x1801 + idx] << 8);
-  int prevC = s->ram[0x1A01 + idx];
+  int prevX = s->ram[MR_FIELD_OBJ_X + idx] | (s->ram[MR_FIELD_OBJ_X + 1 + idx] << 8);
+  int prevC = s->ram[FV_OBJ_STEP_TICKET + idx];
   printf("tracenpc: oracle idx%d chain (frames 264-305):\n", idx);
   printf("  f   dir| posX  dX  velX cnt(prev) | IP   op | st 1B80 1000 | tileX\n");
   for (int f = 0; f < 360; f++) {
     s->input1->currentState = dirs[(f / 12) % 4];
     CtOracleRunFrame(s);
     const uint8_t* r = s->ram;
-    int X = r[0x1800 + idx] | (r[0x1801 + idx] << 8);
-    int cnt = r[0x1A01 + idx];
+    int X = r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8);
+    int cnt = r[FV_OBJ_STEP_TICKET + idx];
     int ip = r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8);
-    int op = (0x12001 + ip < 0x20000) ? r[0x12001 + ip] : 0;
+    int op = (0x12001 + ip < 0x20000) ? r[FV_SCRIPT_IMAGE + 1 + ip] : 0;
     if (f >= 264 && f <= 305)
       printf("  %3d %02X | %04X %+3d %+4d  %02X(%02X)   | %04X %02X | %02X %02X   %02X | %02X\n",
-             f, dirs[(f / 12) % 4], X, X - prevX, (int8_t)r[0x1900 + idx], cnt, prevC,
-             ip, op, r[FV_OBJ_STATE + idx], r[0x1B80 + idx], r[0x1000 + idx], r[0x1801 + idx]);
+             f, dirs[(f / 12) % 4], X, X - prevX, (int8_t)r[FV_OBJ_VEL_X + idx], cnt, prevC,
+             ip, op, r[FV_OBJ_STATE + idx], r[FV_OBJ_ARC_ARMED + idx], r[FV_OBJ_SCHED_PERIOD + idx], r[MR_FIELD_OBJ_X + 1 + idx]);
     if (f == 270) {                                       // find the real movers at this frame
       printf("  -- f270 placed actors (idx pos st cnt vel ip op): --\n");
       for (int j = 0; j < 0x80; j += 2) {
-        int jx = r[0x1800 + j] | (r[0x1801 + j] << 8);
-        if (r[0x1801 + j] == 0xFF) continue;             // FFxx = unplaced
+        int jx = r[MR_FIELD_OBJ_X + j] | (r[MR_FIELD_OBJ_X + 1 + j] << 8);
+        if (r[MR_FIELD_OBJ_X + 1 + j] == 0xFF) continue;             // FFxx = unplaced
         int jip = r[FV_OBJ_IP + j] | (r[FV_OBJ_IP + 1 + j] << 8);
         printf("     %02X (%04X,%04X) st%02X cnt%02X vel%+d ip%04X op%02X\n", j, jx,
-               r[0x1880 + j] | (r[0x1881 + j] << 8), r[FV_OBJ_STATE + j], r[0x1A01 + j],
-               (int8_t)r[0x1900 + j], jip, (0x12001 + jip < 0x20000) ? r[0x12001 + jip] : 0);
+               r[MR_FIELD_OBJ_Y + j] | (r[MR_FIELD_OBJ_Y + 1 + j] << 8), r[FV_OBJ_STATE + j], r[FV_OBJ_STEP_TICKET + j],
+               (int8_t)r[FV_OBJ_VEL_X + j], jip, (0x12001 + jip < 0x20000) ? r[FV_SCRIPT_IMAGE + 1 + jip] : 0);
       }
     }
     prevX = X; prevC = cnt;
@@ -524,8 +526,8 @@ int runWatchCollide(const char* romPath) {
   for (int d = 0; d < 4; d++) {
     int cnt[32]; for (int i = 0; i < NW; i++) cnt[i] = 0;
     s->input1->currentState = D[d].b;
-    int sx = s->ram[0x1800 + idx] | (s->ram[0x1801 + idx] << 8);
-    int sy = s->ram[0x1880 + idx] | (s->ram[0x1881 + idx] << 8);
+    int sx = s->ram[MR_FIELD_OBJ_X + idx] | (s->ram[MR_FIELD_OBJ_X + 1 + idx] << 8);
+    int sy = s->ram[MR_FIELD_OBJ_Y + idx] | (s->ram[MR_FIELD_OBJ_Y + 1 + idx] << 8);
     int frames = 0, gate = -1, vx = 0, vy = 0;
     long budget = 4000000L;
     while (frames < 90 && budget-- > 0) {
@@ -536,8 +538,8 @@ int runWatchCollide(const char* romPath) {
       }
       CtOracleStep(s);
     }
-    int ex = s->ram[0x1800 + idx] | (s->ram[0x1801 + idx] << 8);
-    int ey = s->ram[0x1880 + idx] | (s->ram[0x1881 + idx] << 8);
+    int ex = s->ram[MR_FIELD_OBJ_X + idx] | (s->ram[MR_FIELD_OBJ_X + 1 + idx] << 8);
+    int ey = s->ram[MR_FIELD_OBJ_Y + idx] | (s->ram[MR_FIELD_OBJ_Y + 1 + idx] << 8);
     printf(" -- hold %-5s pos (%d,%d)->(%d,%d) d=(%+d,%+d) %-7s  $0120=%02X $0155=%02X accVel=(%+d,%+d)\n",
            D[d].n, sx, sy, ex, ey, ex - sx, ey - sy, (ex == sx && ey == sy) ? "BLOCKED" : "moved",
            gate & 0xFF, s->ram[FR_LEAD_PLANE], vx, vy);
@@ -583,7 +585,7 @@ int runCheckCtrl(const char* romPath) {
     hits++;
     if (work[FV_LEAD_VEL_X] == r[FV_LEAD_VEL_X] && work[FV_LEAD_VEL_X + 1] == r[FV_LEAD_VEL_X + 1]) ok++;
     else { bad++; if (shown < 14) { shown++; printf("  CTRL mism f%d $F9=%02X: C vel=%02X/%02X oracle=%02X/%02X ($011F=%02X $1D2A=%02X/%02X)\n",
-      f, r[0x00F9], work[FV_LEAD_VEL_X], work[FV_LEAD_VEL_X + 1], r[FV_LEAD_VEL_X], r[FV_LEAD_VEL_X + 1], r[FR_PLAYER_CONTROL], r[FR_CONVEYOR_VEL_X], r[FR_CONVEYOR_VEL_Y]); } }
+      f, r[BR_JOYPAD_HELD_WORD + 1], work[FV_LEAD_VEL_X], work[FV_LEAD_VEL_X + 1], r[FV_LEAD_VEL_X], r[FV_LEAD_VEL_X + 1], r[FR_PLAYER_CONTROL], r[FR_CONVEYOR_VEL_X], r[FR_CONVEYOR_VEL_Y]); } }
   }
   printf("checkctrl: CtPlayerControl (881E: dispatch+8A6D+9175) vs oracle -> %d/%d velocity byte-exact (%d lost)\n",
          ok, hits, lost);
@@ -605,8 +607,8 @@ int runTraceMove(const char* romPath) {
   const int idx = 2;
   static const uint16_t dirs[] = { 0x10, 0x20, 0x40, 0x80, 0x90, 0x50, 0x60, 0xA0, 0x00 };
   int NH = (int)(sizeof(dirs) / sizeof(dirs[0]));
-  int prevPx = s->ram[0x1800 + idx] | (s->ram[0x1801 + idx] << 8);
-  int prevPy = s->ram[0x1880 + idx] | (s->ram[0x1881 + idx] << 8);
+  int prevPx = s->ram[MR_FIELD_OBJ_X + idx] | (s->ram[MR_FIELD_OBJ_X + 1 + idx] << 8);
+  int prevPy = s->ram[MR_FIELD_OBJ_Y + idx] | (s->ram[MR_FIELD_OBJ_Y + 1 + idx] << 8);
   printf("tracemove: oracle idx02 chain across the d-pad sweep (frames 68-100):\n");
   printf("  f   h F9 | pos        dpos | vel32/33 | face1600 int2C/2D 0162 011F 0138\n");
   for (int f = 0; f < 110; f++) {
@@ -614,10 +616,10 @@ int runTraceMove(const char* romPath) {
     s->input1->currentState = h;
     CtOracleRunFrame(s);
     const uint8_t* r = s->ram;
-    int px = r[0x1800 + idx] | (r[0x1801 + idx] << 8), py = r[0x1880 + idx] | (r[0x1881 + idx] << 8);
+    int px = r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8), py = r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8);
     if (f >= 68 && f <= 100)
       printf("  %3d %02X %02X | %04X,%04X %+3d,%+3d | %02X/%02X    | %02X       %02X/%02X    %02X   %02X   %02X\n",
-             f, h, r[0x00F9], px, py, px - prevPx, py - prevPy, r[FV_LEAD_VEL_X], r[FV_LEAD_VEL_X + 1],
+             f, h, r[BR_JOYPAD_HELD_WORD + 1], px, py, px - prevPx, py - prevPy, r[FV_LEAD_VEL_X], r[FV_LEAD_VEL_X + 1],
              r[FV_OBJ_FACING + idx], r[FV_LEAD_PREADJ_X], r[FV_LEAD_PREADJ_X + 1], r[FR_DECISION_STATE], r[FR_PLAYER_CONTROL], r[FV_CAMERA_ALIGN_BUSY]);
     prevPx = px; prevPy = py;
   }
@@ -639,8 +641,8 @@ int runPlayerFrame(const char* romPath) {
   for (int f = 0; f < 180; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }   // settle into Crono's room
   static uint8_t cram[0x20000];
   const int idx = 2;                                  // Crono (the lead) in his room
-  int px = s->ram[0x1800 + idx] | (s->ram[0x1801 + idx] << 8);   // C-maintained position
-  int py = s->ram[0x1880 + idx] | (s->ram[0x1881 + idx] << 8);
+  int px = s->ram[MR_FIELD_OBJ_X + idx] | (s->ram[MR_FIELD_OBJ_X + 1 + idx] << 8);   // C-maintained position
+  int py = s->ram[MR_FIELD_OBJ_Y + idx] | (s->ram[MR_FIELD_OBJ_Y + 1 + idx] << 8);
   // 881E reads the control gates at frame start; they can flip mid-frame (e.g. $011F 0->1), so a post-frame
   // snapshot is one frame late. Feed CtPlayerControl the previous frame's gates.
   uint8_t pg11F = s->ram[FR_PLAYER_CONTROL], pg162 = s->ram[FR_DECISION_STATE], pg138 = s->ram[FV_CAMERA_ALIGN_BUSY];
@@ -648,7 +650,7 @@ int runPlayerFrame(const char* romPath) {
   int NH = (int)(sizeof(dirs) / sizeof(dirs[0]));
   // The port owns the velocity and the ticket: copying $1900/$1980 from the oracle every frame would make any
   // frame the port fails to write them compare equal.
-  uint8_t ownVX = s->ram[0x1900 + idx], ownVY = s->ram[0x1980 + idx], ownTick = s->ram[0x1A01 + idx];
+  uint8_t ownVX = s->ram[FV_OBJ_VEL_X + idx], ownVY = s->ram[FV_OBJ_VEL_Y + idx], ownTick = s->ram[FV_OBJ_STEP_TICKET + idx];
   int okPos = 0, badPos = 0, okVel = 0, badVel = 0, shown = 0;
   for (int f = 0; f < 270; f++) {
     uint16_t h = dirs[(f / 24) % NH];
@@ -657,30 +659,30 @@ int runPlayerFrame(const char* romPath) {
     const uint8_t* r = s->ram;
     uint8_t svVX = ownVX, svVY = ownVY, svT = ownTick;
     memcpy(cram, s->ram, 0x20000);                    // copy-stub this-frame inputs ($F9/$F8, seed $1D2A/$1D2B, bounds)
-    cram[0x1800 + idx] = (uint8_t)px; cram[0x1801 + idx] = (uint8_t)(px >> 8);   // restore my position
-    cram[0x1880 + idx] = (uint8_t)py; cram[0x1881 + idx] = (uint8_t)(py >> 8);
-    cram[0x1900 + idx] = svVX; cram[0x1980 + idx] = svVY; cram[0x1A01 + idx] = svT;   // ...and my velocity
+    cram[MR_FIELD_OBJ_X + idx] = (uint8_t)px; cram[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(px >> 8);   // restore my position
+    cram[MR_FIELD_OBJ_Y + idx] = (uint8_t)py; cram[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(py >> 8);
+    cram[FV_OBJ_VEL_X + idx] = svVX; cram[FV_OBJ_VEL_Y + idx] = svVY; cram[FV_OBJ_STEP_TICKET + idx] = svT;   // ...and my velocity
     cram[FR_PLAYER_CONTROL] = pg11F; cram[FR_DECISION_STATE] = pg162; cram[FV_CAMERA_ALIGN_BUSY] = pg138;   // start-of-frame gates (881E timing)
     pg11F = r[FR_PLAYER_CONTROL]; pg162 = r[FR_DECISION_STATE]; pg138 = r[FV_CAMERA_ALIGN_BUSY];            // this frame becomes "prev" for the next
     CtPlayerControl(cram);                            // C0/881E: -> velocity $1D32/$1D33
     // C0/3002 (ops 0xAF/0xB0) is an event-VM handler: it runs only when C0/59D9 qualifies the object and the
     // script IP sits on that opcode. The op arms $1A01 itself, so the integrate below is ticket-gated like C0/AAFD.
     if (ctSchedQualifies(cram, idx)) CtFieldRunner(cram, rom, len, idx);
-    if (cram[0x1A01 + idx]) {
-      cram[0x1A01 + idx]--;
-      px = (px + (int8_t)cram[0x1900 + idx]) & 0xFFFF;
-      py = (py + (int8_t)cram[0x1980 + idx]) & 0xFFFF;
+    if (cram[FV_OBJ_STEP_TICKET + idx]) {
+      cram[FV_OBJ_STEP_TICKET + idx]--;
+      px = (px + (int8_t)cram[FV_OBJ_VEL_X + idx]) & 0xFFFF;
+      py = (py + (int8_t)cram[FV_OBJ_VEL_Y + idx]) & 0xFFFF;
     }
-    ownVX = cram[0x1900 + idx]; ownVY = cram[0x1980 + idx]; ownTick = cram[0x1A01 + idx];
-    int opx = r[0x1800 + idx] | (r[0x1801 + idx] << 8), opy = r[0x1880 + idx] | (r[0x1881 + idx] << 8);
+    ownVX = cram[FV_OBJ_VEL_X + idx]; ownVY = cram[FV_OBJ_VEL_Y + idx]; ownTick = cram[FV_OBJ_STEP_TICKET + idx];
+    int opx = r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8), opy = r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8);
     if (px == opx && py == opy) okPos++;
-    else { badPos++; if (shown < 16) { shown++; printf("  f%3d h=%02X pos port=(%04X,%04X) oracle=(%04X,%04X) vel=(%d,%d) $F9=%02X\n", f, h, px, py, opx, opy, (int8_t)cram[0x1900 + idx], (int8_t)cram[0x1980 + idx], r[0x00F9]); } }
+    else { badPos++; if (shown < 16) { shown++; printf("  f%3d h=%02X pos port=(%04X,%04X) oracle=(%04X,%04X) vel=(%d,%d) $F9=%02X\n", f, h, px, py, opx, opy, (int8_t)cram[FV_OBJ_VEL_X + idx], (int8_t)cram[FV_OBJ_VEL_Y + idx], r[BR_JOYPAD_HELD_WORD + 1]); } }
     // Print each velocity mismatch, so the frames behind the score can be named.
-    if (cram[0x1900 + idx] == r[0x1900 + idx] && cram[0x1980 + idx] == r[0x1980 + idx]) okVel++;
+    if (cram[FV_OBJ_VEL_X + idx] == r[FV_OBJ_VEL_X + idx] && cram[FV_OBJ_VEL_Y + idx] == r[FV_OBJ_VEL_Y + idx]) okVel++;
     else { badVel++; printf("  f%3d h=%02X VEL port=(%02X,%02X) oracle=(%02X,%02X) tick=%02X/%02X ip=%04X op=%02X $F9=%02X $011F=%02X\n",
-             f, h, cram[0x1900 + idx], cram[0x1980 + idx], r[0x1900 + idx], r[0x1980 + idx],
-             cram[0x1A01 + idx], r[0x1A01 + idx], cram[FV_OBJ_IP + idx] | (cram[FV_OBJ_IP + 1 + idx] << 8),
-             cram[0x12001 + (cram[FV_OBJ_IP + idx] | (cram[FV_OBJ_IP + 1 + idx] << 8))], r[0x00F9], r[FR_PLAYER_CONTROL]); }
+             f, h, cram[FV_OBJ_VEL_X + idx], cram[FV_OBJ_VEL_Y + idx], r[FV_OBJ_VEL_X + idx], r[FV_OBJ_VEL_Y + idx],
+             cram[FV_OBJ_STEP_TICKET + idx], r[FV_OBJ_STEP_TICKET + idx], cram[FV_OBJ_IP + idx] | (cram[FV_OBJ_IP + 1 + idx] << 8),
+             cram[FV_SCRIPT_IMAGE + 1 + (cram[FV_OBJ_IP + idx] | (cram[FV_OBJ_IP + 1 + idx] << 8))], r[BR_JOYPAD_HELD_WORD + 1], r[FR_PLAYER_CONTROL]); }
   }
   printf("playerframe: idx02 END-TO-END over 270 frames -> position %d/%d, applied-velocity %d/%d byte-exact\n",
          okPos, okPos + badPos, okVel, okVel + badVel);
@@ -708,13 +710,13 @@ int runStairTest(const char* romPath, const char* wramPath) {
   int stairRun = getenv("CT_RUN") != NULL;
   int stairFrames = getenv("CT_STAIRFRAMES") ? atoi(getenv("CT_STAIRFRAMES")) : 50;
   printf("stairtest: idx=%d start tile(%d,%d) plane=%d -- hold dpad=%X%s, micro-exec C0/881E vs C port:\n",
-         idx, (r[0x1800 + idx] | (r[0x1801 + idx] << 8)) >> 8,
-         (r[0x1880 + idx] | (r[0x1881 + idx] << 8)) >> 8, r[FR_LEAD_PLANE],
+         idx, (r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8)) >> 8,
+         (r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8)) >> 8, r[FR_LEAD_PLANE],
          stairNib, stairRun ? " RUN" : "");
   printf("  f | px,py     t(x,y) pl | oracle 8A6D vel | port 8A6D vel | newPlane\n");
   int div = -1;
   for (int f = 0; f < stairFrames; f++) {
-    int px = r[0x1800 + idx] | (r[0x1801 + idx] << 8), py = r[0x1880 + idx] | (r[0x1881 + idx] << 8);
+    int px = r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8), py = r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8);
     int plane = r[FR_LEAD_PLANE];
     // Seed the accumulator as C0/88EE does for this direction (momentum $1D2A/$2B = 0, as C0/88E5 copies in):
     // CtPlayerDpadIntent is that dispatch (pinned by playermove-input-velocity). Zero first, then apply the nibble.
@@ -737,8 +739,8 @@ int runStairTest(const char* romPath, const char* wramPath) {
            f, px, py, px >> 8, py >> 8, plane, oVx, oVy, oPl, pVx, pVy, pPl,
            diff ? "<-- DIVERGE" : "", ops < 0 ? " [no-ret]" : "");
     px = (px + oVx) & 0xFFFF; py = (py + oVy) & 0xFFFF;     // integrate by the oracle's result
-    r[0x1800 + idx] = (uint8_t)px; r[0x1801 + idx] = (uint8_t)(px >> 8);
-    r[0x1880 + idx] = (uint8_t)py; r[0x1881 + idx] = (uint8_t)(py >> 8);
+    r[MR_FIELD_OBJ_X + idx] = (uint8_t)px; r[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(px >> 8);
+    r[MR_FIELD_OBJ_Y + idx] = (uint8_t)py; r[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(py >> 8);
   }
   printf("stairtest: first velocity divergence at frame %d\n", div);
   CtOracleDestroy(s); free(rom); free(wram);
@@ -774,7 +776,7 @@ int runPlayerMove(const char* romPath) {
     s->input1->currentState = h;
     CtOracleRunFrame(s);
     const uint8_t* r = s->ram;
-    snap[0x00F9] = r[0x00F9]; snap[0x00F8] = r[0x00F8];          // feed this-frame's dispatch input
+    snap[0x00F9] = r[BR_JOYPAD_HELD_WORD + 1]; snap[0x00F8] = r[BR_JOYPAD_HELD_WORD];          // feed this-frame's dispatch input
     // ...but the previous frame's gate flags: C0/881E samples $0162/$011F/$0138 at frame start, and a gate
     // can flip mid-frame ($011F 0->1 as control is handed back), as in runPlayerFrame.
     snap[FR_DECISION_STATE] = (uint8_t)pg162; snap[FR_PLAYER_CONTROL] = (uint8_t)pg11F; snap[FV_CAMERA_ALIGN_BUSY] = (uint8_t)pg138;
@@ -784,7 +786,7 @@ int runPlayerMove(const char* romPath) {
     if (snap[FR_LEAD_VEL_REQ_Y] == r[FR_LEAD_VEL_REQ_Y]) camOk[1]++;
     for (int i = 0; i < 4; i++) {
       if (snap[F[i].a] == r[F[i].a]) ok[i]++;
-      else { bad[i]++; if (shown < 16) { shown++; printf("  f%3d h=%02X %s: port=%02X oracle=%02X  ($F9=%02X $F8=%02X)\n", f, h, F[i].n, snap[F[i].a], r[F[i].a], r[0x00F9], r[0x00F8]); } }
+      else { bad[i]++; if (shown < 16) { shown++; printf("  f%3d h=%02X %s: port=%02X oracle=%02X  ($F9=%02X $F8=%02X)\n", f, h, F[i].n, snap[F[i].a], r[F[i].a], r[BR_JOYPAD_HELD_WORD + 1], r[BR_JOYPAD_HELD_WORD]); } }
     }
   }
   printf("playermove: CtPlayerControl (input->velocity) vs oracle over 270 frames, per field:\n");
@@ -820,10 +822,10 @@ int runCheckDir(const char* romPath) {
       int ip = r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8);   // per-actor event-script IP
       int oa = 0x12001 + ip;                               // $7F2001 + IP (opcode address)
       if (oa + 2 >= 0x20000 || r[oa] != 0xA0) { pHave[idx] = 0; continue; }  // only the move-toward-target cmd
-      int dx = (int8_t)(r[oa + 1] - r[0x1801 + idx]);      // tgtX - curX (high bytes), this frame
-      int dy = (int8_t)(r[oa + 2] - r[0x1881 + idx]);      // tgtY - curY
-      int sp = r[0x1A00 + idx];
-      int vx = (int8_t)r[0x1900 + idx], vy = (int8_t)r[0x1980 + idx];
+      int dx = (int8_t)(r[oa + 1] - r[MR_FIELD_OBJ_X + 1 + idx]);      // tgtX - curX (high bytes), this frame
+      int dy = (int8_t)(r[oa + 2] - r[MR_FIELD_OBJ_Y + 1 + idx]);      // tgtY - curY
+      int sp = r[FV_OBJ_SPEED + idx];
+      int vx = (int8_t)r[FV_OBJ_VEL_X + idx], vy = (int8_t)r[FV_OBJ_VEL_Y + idx];
       // The velocity is recomputed only on a step issue ($1A01 reaching 0), from the position at frame start
       // (the previous frame's dx,dy); latch that, then every moving frame's velocity must equal $EE(latched).
       if (pHave[idx] && (vx != pVx[idx] || vy != pVy[idx])) { lDx[idx] = pDx[idx]; lDy[idx] = pDy[idx]; lV[idx] = 1; }
@@ -870,8 +872,8 @@ int runCheckVel(const char* romPath) {
     const uint8_t* r = s->ram;
     const uint8_t* F = rom + 0xF800;                     // the sin/cos table is in ROM at $C0:F800
     for (int idx = 0; idx < 0x80; idx += 2) {
-      int speed = r[0x1A00 + idx];
-      int vx = (int8_t)r[0x1900 + idx], vy = (int8_t)r[0x1980 + idx];
+      int speed = r[FV_OBJ_SPEED + idx];
+      int vx = (int8_t)r[FV_OBJ_VEL_X + idx], vy = (int8_t)r[FV_OBJ_VEL_Y + idx];
       if (speed == 0 || (vx == 0 && vy == 0)) continue;  // not moving this frame
       int found = 0;
       for (int d = 0; d < 256; d++) {
@@ -913,9 +915,9 @@ int runCheckMove(const char* romPath) {
         if (pCnt[idx] == 0) continue;                    // was not moving into this frame
         // a clean counter decrement means the same move step continued (constant velocity); a
         // reload means the input handler issued a new step (its velocity/counter is its own layer)
-        if (r[0x1A01 + idx] != ((pCnt[idx] - 1) & 0xFF)) { stepBound++; continue; }
-        int curX = r[0x1800 + idx] | (r[0x1801 + idx] << 8);
-        int curY = r[0x1880 + idx] | (r[0x1881 + idx] << 8);
+        if (r[FV_OBJ_STEP_TICKET + idx] != ((pCnt[idx] - 1) & 0xFF)) { stepBound++; continue; }
+        int curX = r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8);
+        int curY = r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8);
         int predX = (pX[idx] + (int8_t)pVX[idx]) & 0xFFFF;
         int predY = (pY[idx] + (int8_t)pVY[idx]) & 0xFFFF;
         chk++;
@@ -924,9 +926,9 @@ int runCheckMove(const char* romPath) {
       }
     }
     for (int idx = 0; idx < 0x80; idx += 2) {
-      pX[idx] = r[0x1800 + idx] | (r[0x1801 + idx] << 8);
-      pY[idx] = r[0x1880 + idx] | (r[0x1881 + idx] << 8);
-      pVX[idx] = r[0x1900 + idx]; pVY[idx] = r[0x1980 + idx]; pCnt[idx] = r[0x1A01 + idx];
+      pX[idx] = r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8);
+      pY[idx] = r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8);
+      pVX[idx] = r[FV_OBJ_VEL_X + idx]; pVY[idx] = r[FV_OBJ_VEL_Y + idx]; pCnt[idx] = r[FV_OBJ_STEP_TICKET + idx];
     }
     have = 1;
   }
@@ -951,12 +953,12 @@ int runCheckDecode(const char* romPath) {
     CtOracleRunFrame(s);
     const uint8_t* r = s->ram;
     for (int Y = 0x7E; Y >= 0; Y -= 2) {                 // the live sprites (the $0E00/$0E81 chains)
-      int obj = r[0x0E00 + Y];
+      int obj = r[FV_DRAW_BUCKET_HEAD + Y];
       if (obj & 0x80) continue;
-      for (;; obj = r[0x0E81 + obj]) {
+      for (;; obj = r[FV_OBJ_DRAW_NEXT + obj]) {
         if (obj & 0x80) break;
         int idx = obj;
-        int base = r[0x1700 + idx] | (r[0x1700 + idx + 1] << 8);
+        int base = r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + idx + 1] << 8);
         if ((base & 0x1F) || base + 0x20 > 0x540) continue;
         CtObjTile asm4[4];
         CtDecodeSpriteAssembly(r, rom, len, idx, asm4);  // the production port (src/oam.c)
@@ -1041,14 +1043,14 @@ int runCheckXform(const char* romPath) {
     CtOracleRunFrame(s);
     const uint8_t* r = s->ram;
     for (int Y = 0x7E; Y >= 0; Y -= 2) {                 // iterate the live sprites (the $0E00/$0E81 chains)
-      int obj = r[0x0E00 + Y];
+      int obj = r[FV_DRAW_BUCKET_HEAD + Y];
       if (obj & 0x80) continue;
-      for (;; obj = r[0x0E81 + obj]) {
+      for (;; obj = r[FV_OBJ_DRAW_NEXT + obj]) {
         if (obj & 0x80) break;
         int idx = obj, myX, myY;
         CtActorScreenCoords(r, idx, &myX, &myY);          // the production port (src/oam.c)
         int oraX = (r[0x0A00 + idx] | (r[0x0A01 + idx] << 8)) & 0x1FF;
-        int oraY = (r[0x0A80 + idx] | (r[0x0A81 + idx] << 8)) & 0x1FF;
+        int oraY = (r[FV_OBJ_SCREEN_Y + idx] | (r[FV_OBJ_SCREEN_Y + 1 + idx] << 8)) & 0x1FF;
         checked++;
         if (myX != oraX) { badX++; if (shown < 6) { shown++; printf("  idx %02X X: mine=%d ora=%d\n", idx, myX, oraX); } }
         if (myY != oraY) badY++;
@@ -1078,16 +1080,16 @@ int runCheckSort(const char* romPath) {
     uint8_t e00[0x100], e81[0x100], e80[0x100], e01[0x100];
     for (int i = 0; i < 0x100; i++) { e00[i] = 0x80; e81[i] = 0x80; e80[i] = 0x80; e01[i] = 0x80; }
     for (int idx = 0; idx < 0x100; idx += 2) {          // insert active sprites at the bucket head
-      if (!(r[0x1B80 + idx])) continue;
-      int bucket = (r[0x0A80 + idx] >> 1) & 0xFE;        // sprite Y low byte -> bucket
+      if (!(r[FV_OBJ_ARC_ARMED + idx])) continue;
+      int bucket = (r[FV_OBJ_SCREEN_Y + idx] >> 1) & 0xFE;        // sprite Y low byte -> bucket
       int head = e00[bucket];
       if (head & 0x80) { e00[bucket] = (uint8_t)idx; e80[idx] = 0x80; e81[idx] = 0x80; }
       else { e80[head] = (uint8_t)idx; e81[idx] = (uint8_t)head; e00[bucket] = (uint8_t)idx; }
       e01[idx] = 0; ins++;
     }
     int fb = 0;
-    for (int b = 0; b < 0x80; b++) if (e00[b] != r[0x0E00 + b]) { badHead++; fb++; }
-    for (int idx = 0; idx < 0x100; idx += 2) if (r[0x1B80 + idx] && e81[idx] != r[0x0E81 + idx]) { badNext++; fb++; }
+    for (int b = 0; b < 0x80; b++) if (e00[b] != r[FV_DRAW_BUCKET_HEAD + b]) { badHead++; fb++; }
+    for (int idx = 0; idx < 0x100; idx += 2) if (r[FV_OBJ_ARC_ARMED + idx] && e81[idx] != r[FV_OBJ_DRAW_NEXT + idx]) { badNext++; fb++; }
     if (fb) frbad++;
   }
   printf("checksort: %d inserts over %d frames -> head mismatches=%d next mismatches=%d (%d frames differ)\n",
