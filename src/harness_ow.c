@@ -25,6 +25,7 @@
 #include "statehandler.h"
 #include "harness_util.h"
 #include "harness_ow.h"
+#include "world_ram.h"
 
 // --owwatch: load the overworld savestate, cycle the d-pad, and per CPU step report the writer PC of every
 // change to the BG scroll shadows $0020-$002B (BG1/2/3 H/V, copied to $210D-$2112 by the NMI at C2:01D8-0211).
@@ -283,14 +284,14 @@ int runCheckOwEntry(const char* romPath, const char* statePath) {
   long checked = 0, bad = 0;
   int frames = 0;
   uint16_t latched = 0xFFFF;
-  int bit1 = (r[0x0282] & 2) != 0;
+  int bit1 = (r[WR_CELL_SCAN_FLAGS] & 2) != 0;
   for (int p = 0; p < (int)(sizeof(PH)/sizeof(PH[0])); p++) {
     for (int f = 0; f < PH[p].n; f++) {
       s->input1->currentState = PH[p].b;
       CtOracleRunFrame(s);
       frames++;
-      int px = r[0x0283] | (r[0x0284] << 8), py = r[0x0285] | (r[0x0286] << 8);
-      uint16_t want = (uint16_t)(r[0x1B32] | (r[0x1B33] << 8));
+      int px = r[WR_PARTY_X] | (r[WR_PARTY_X + 1] << 8), py = r[WR_PARTY_Y] | (r[WR_PARTY_Y + 1] << 8);
+      uint16_t want = (uint16_t)(r[WR_ENTRANCE_REC_OFFSET] | (r[WR_ENTRANCE_REC_OFFSET + 1] << 8));
       // The record latch updates only on phase-1 (8 px boundary) frames: the mover re-reads the prop corners at
       // POS (C2/3550); if both carry entry bit 4 (C2/39AE) it sets $0282 bit 1 and the scanner latches the
       // matching record; otherwise bit 1 clears and the scanner forces $1B32 = FFFF. Between boundaries it holds.
@@ -303,7 +304,7 @@ int runCheckOwEntry(const char* romPath, const char* statePath) {
       uint16_t got = bit1 ? latched : 0xFFFF;
       checked++;
       if (got != want) {
-        if (bad < 12) printf("  MISMATCH f%d $1B32: oracle=%04X c=%04X pos=(%d,%d) $0282=%02X\n", frames, want, got, px, py, r[0x0282]);
+        if (bad < 12) printf("  MISMATCH f%d $1B32: oracle=%04X c=%04X pos=(%d,%d) $0282=%02X\n", frames, want, got, px, py, r[WR_CELL_SCAN_FLAGS]);
         bad++;
       }
     }
@@ -328,8 +329,8 @@ int runCheckOwEntry(const char* romPath, const char* statePath) {
   struct { int got, want; const char* n; } C[7] = {
     { r[0x0100] | (r[0x0101] << 8), e.destLoc, "destLoc$0100" }, { r[0x0102], e.destX, "destX$0102" },
     { r[0x0103], e.destY, "destY$0103" }, { r[0x0104], e.flags, "flags$0104" },
-    { r[0x0105] | (r[0x0106] << 8), retLoc, "retLoc$0105" }, { r[0x0107], retCol, "retCol$0107" },
-    { r[0x0108], retRow, "retRow$0108" } };
+    { r[WR_RETURN_LOCATION] | (r[WR_RETURN_LOCATION + 1] << 8), retLoc, "retLoc$0105" }, { r[WR_RETURN_TILE_X], retCol, "retCol$0107" },
+    { r[WR_RETURN_TILE_Y], retRow, "retRow$0108" } };
   for (int i = 0; i < 7; i++) {
     checked++;
     if (C[i].got != C[i].want) { printf("  MISMATCH %s: oracle=%04X c=%04X\n", C[i].n, C[i].got, C[i].want); bad++; }
@@ -838,7 +839,7 @@ int runCheckOwObj(const char* romPath, const char* statePath) {
       if ((chO || chM) && memcmp(r + 0x1BE8, my + 0x1BE8, 4) != 0) {
         if (sndBad < 6)
           printf("  SOUND MISMATCH f%d: oracle=%02X%02X%02X%02X mine=%02X%02X%02X%02X\n", f,
-                 r[0x1BE8], r[0x1BE9], r[0x1BEA], r[0x1BEB], my[0x1BE8], my[0x1BE9], my[0x1BEA], my[0x1BEB]);
+                 r[WR_SOUND_REQ_CMD], r[WR_SOUND_REQ_CMD + 1], r[WR_SOUND_REQ_CMD + 2], r[WR_SOUND_REQ_CMD + 3], my[0x1BE8], my[0x1BE9], my[0x1BEA], my[0x1BEB]);
         sndBad++;
       }
       memcpy(pO, r + 0x1BE8, 4); memcpy(pM, my + 0x1BE8, 4); }

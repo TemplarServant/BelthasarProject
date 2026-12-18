@@ -28,6 +28,7 @@
 #include "harness_util.h"
 #include "tileanim.h"
 #include "objslot.h"
+#include "battle_ram.h"
 
 // --sweepaitarget: C1/B8BB's targeting resolvers, micro-executed in bank $C1 over seeded inputs (mid-battle
 // captures do not seed the port). disasm/notes/battle_enemy_move_target.md sec. H.
@@ -96,18 +97,18 @@ int runSweepAiTarget(const char* romPath) {
      for (int ri = 0; ri < 3; ri++) {
       uint8_t* r = s->ram;
       int value = VAL[vi];
-      for (int k = 0; k < 11; k++) r[0xAEFF + k] = SEAT[si][k];
+      for (int k = 0; k < 11; k++) r[BR_ROSTER_ID + k] = SEAT[si][k];
       for (int seat = 0; seat < 3; seat++) {
         int base = 0x5E2D + seat * 0x80;                    // = FD/A80B's own words, checked below
         r[base + 0x1D] = BLK[bi][seat][0];
         r[base + 0x1E] = BLK[bi][seat][1]; r[base + 0x1F] = BLK[bi][seat][2];
         r[base + 0x20] = BLK[bi][seat][3]; r[base + 0x21] = BLK[bi][seat][4];
       }
-      for (int k = 0; k < 8; k++) r[0xB23A + k] = RING[ri][k];
-      r[0xB252] = (uint8_t)(si * 2 + 1);                    // the acting enemy's own slot (values 03/04)
-      for (int k = 0; k < 0x20; k++) r[0xB19E + k] = (uint8_t)(0x51 + k * 0x13);   // value 04's table
+      for (int k = 0; k < 8; k++) r[BR_AI_SLOT_RING + k] = RING[ri][k];
+      r[BR_AI_EVAL_SLOT] = (uint8_t)(si * 2 + 1);                    // the acting enemy's own slot (values 03/04)
+      for (int k = 0; k < 0x20; k++) r[BR_ENEMY_HIT_BY + k] = (uint8_t)(0x51 + k * 0x13);   // value 04's table
       for (int k = 0; k < (int)(sizeof OUT / sizeof OUT[0]); k++) r[OUT[k]] = 0x5A;
-      for (int k = 0; k <= 0x10; k++) r[0xAECC + k] = (uint8_t)(0x5A ^ (k * 0x11));
+      for (int k = 0; k <= 0x10; k++) r[BR_TARGET_LIST + k] = (uint8_t)(0x5A ^ (k * 0x11));
       memcpy(work, r, 0x20000);
 
       int my = CtBattleAiResolveList(work, rom, value);
@@ -141,8 +142,8 @@ int runSweepAiTarget(const char* romPath) {
         if (work[OUT[k]] != r[OUT[k]]) diff = 1;
       }
       for (int k = excused ? 1 : 0; k <= 0x10; k++)
-        if (work[0xAECC + k] != r[0xAECC + k]) diff = 1;
-      if (!diff) { ok++; if (excused) skipA4E0++; seenCount[r[0xAECB] > 16 ? 16 : r[0xAECB]]++; }
+        if (work[BR_TARGET_LIST + k] != r[BR_TARGET_LIST + k]) diff = 1;
+      if (!diff) { ok++; if (excused) skipA4E0++; seenCount[r[BR_TARGET_COUNT] > 16 ? 16 : r[BR_TARGET_COUNT]]++; }
       else {
         bad++;
         if (shown < 8) { shown++;
@@ -152,11 +153,11 @@ int runSweepAiTarget(const char* romPath) {
                  "        RO AECB=%02X list=%02X %02X %02X %02X  AF1E=%02X AF1F=%02X AF20=%02X AF21=%02X "
                  "AEC9=%02X%02X 0A=%02X 0B=%02X 0C=%02X 0D=%02X\n",
                  value, si, bi, ri,
-                 work[0xAECB], work[0xAECC], work[0xAECD], work[0xAECE], work[0xAECF],
-                 work[0xAF1E], work[0xAF1F], work[0xAF20], work[0xAF21], work[0xAECA], work[0xAEC9],
+                 work[BR_TARGET_COUNT], work[BR_TARGET_LIST], work[0xAECD], work[0xAECE], work[0xAECF],
+                 work[BR_AI_CANDIDATE], work[BR_AI_CANDIDATE_MASK], work[BR_AI_LISTED_MARK40_COUNT], work[BR_AI_LISTED_MARK80_COUNT], work[0xAECA], work[BR_AI_LIST_CURSOR],
                  work[0x0A], work[0x0B], work[0x0C], work[0x0D],
-                 r[0xAECB], r[0xAECC], r[0xAECD], r[0xAECE], r[0xAECF],
-                 r[0xAF1E], r[0xAF1F], r[0xAF20], r[0xAF21], r[0xAECA], r[0xAEC9],
+                 r[BR_TARGET_COUNT], r[BR_TARGET_LIST], r[0xAECD], r[0xAECE], r[0xAECF],
+                 r[BR_AI_CANDIDATE], r[BR_AI_CANDIDATE_MASK], r[BR_AI_LISTED_MARK40_COUNT], r[BR_AI_LISTED_MARK80_COUNT], r[0xAECA], r[BR_AI_LIST_CURSOR],
                  r[0x0A], r[0x0B], r[0x0C], r[0x0D]); }
       }
      }
@@ -185,23 +186,23 @@ int runSweepAiTarget(const char* romPath) {
     for (int bi = 0; bi < 6; bi++)
      for (int ri = 0; ri < 3; ri++) {
       uint8_t* r = s->ram;
-      for (int k = 0; k < 11; k++) r[0xAEFF + k] = SEAT[si][k];
+      for (int k = 0; k < 11; k++) r[BR_ROSTER_ID + k] = SEAT[si][k];
       for (int seat = 0; seat < 3; seat++) {
         int base = 0x5E2D + seat * 0x80;
         r[base + 0x1D] = BLK[bi][seat][0];
         r[base + 0x1E] = BLK[bi][seat][1]; r[base + 0x1F] = BLK[bi][seat][2];
         r[base + 0x20] = BLK[bi][seat][3]; r[base + 0x21] = BLK[bi][seat][4];
       }
-      for (int k = 0; k < 8; k++) r[0xB23A + k] = RING[ri][k];
-      r[0xB252] = (uint8_t)(si * 2 + 1);
-      for (int k = 0; k < 0x20; k++) r[0xB19E + k] = (uint8_t)(0x51 + k * 0x13);
-      r[0xAED8] = (uint8_t)(0x30 + si * 3 + bi);                  // varies, so a port that took the
-      r[0xB1D2] = (uint8_t)tcur[vi];                              //   literal from a constant fails
+      for (int k = 0; k < 8; k++) r[BR_AI_SLOT_RING + k] = RING[ri][k];
+      r[BR_AI_EVAL_SLOT] = (uint8_t)(si * 2 + 1);
+      for (int k = 0; k < 0x20; k++) r[BR_ENEMY_HIT_BY + k] = (uint8_t)(0x51 + k * 0x13);
+      r[BR_AI_COND_TARGET_SAVED] = (uint8_t)(0x30 + si * 3 + bi);                  // varies, so a port that took the
+      r[BR_AI_SCRIPT_PTR] = (uint8_t)tcur[vi];                              //   literal from a constant fails
       r[0xB1D3] = (uint8_t)(tcur[vi] >> 8);
       for (int k = 0; k < (int)(sizeof TOUT / sizeof TOUT[0]); k++) r[TOUT[k]] = 0x5A;
-      r[0xB1D2] = (uint8_t)tcur[vi]; r[0xB1D3] = (uint8_t)(tcur[vi] >> 8);   // (re-seed: TOUT poisons it)
-      for (int k = 0; k <= 0x10; k++) r[0xAECC + k] = (uint8_t)(0x5A ^ (k * 0x11));
-      for (int k = 0; k <= 0x10; k++) r[0xAD8E + k] = (uint8_t)(0xA5 ^ (k * 0x11));
+      r[BR_AI_SCRIPT_PTR] = (uint8_t)tcur[vi]; r[0xB1D3] = (uint8_t)(tcur[vi] >> 8);   // (re-seed: TOUT poisons it)
+      for (int k = 0; k <= 0x10; k++) r[BR_TARGET_LIST + k] = (uint8_t)(0x5A ^ (k * 0x11));
+      for (int k = 0; k <= 0x10; k++) r[BR_RESOLVED_TARGETS + k] = (uint8_t)(0xA5 ^ (k * 0x11));
       memcpy(work, r, 0x20000);
 
       int my = CtBattleAiTargetRequest(work, rom);
@@ -229,12 +230,12 @@ int runSweepAiTarget(const char* romPath) {
         if (work[TOUT[k]] != r[TOUT[k]]) diff = 1;
       }
       for (int k = excused ? 1 : 0; k <= 0x10; k++) {
-        if (work[0xAECC + k] != r[0xAECC + k]) diff = 1;
-        if (work[0xAD8E + k] != r[0xAD8E + k]) diff = 1;
+        if (work[BR_TARGET_LIST + k] != r[BR_TARGET_LIST + k]) diff = 1;
+        if (work[BR_RESOLVED_TARGETS + k] != r[BR_RESOLVED_TARGETS + k]) diff = 1;
       }
       if (!diff) { tok++;
         if (TVAL[vi] & 0x80) tliteral++;                          // the BRA-past-the-copy arm
-        if (r[0xB2AE] == 0xFF) tempty++;                          // the "no target is $FF" arm
+        if (r[BR_ACTION_TARGET] == 0xFF) tempty++;                          // the "no target is $FF" arm
       } else {
         tbad++;
         if (tshown < 6) { tshown++;
@@ -242,10 +243,10 @@ int runSweepAiTarget(const char* romPath) {
                  "        C  B2AE=%02X cur=%02X%02X AECB=%02X AECC=%02X %02X %02X AD8E=%02X %02X %02X\n"
                  "        RO B2AE=%02X cur=%02X%02X AECB=%02X AECC=%02X %02X %02X AD8E=%02X %02X %02X\n",
                  TVAL[vi], si, bi, ri,
-                 work[0xB2AE], work[0xB1D3], work[0xB1D2], work[0xAECB],
-                 work[0xAECC], work[0xAECD], work[0xAECE], work[0xAD8E], work[0xAD8F], work[0xAD90],
-                 r[0xB2AE], r[0xB1D3], r[0xB1D2], r[0xAECB],
-                 r[0xAECC], r[0xAECD], r[0xAECE], r[0xAD8E], r[0xAD8F], r[0xAD90]); }
+                 work[BR_ACTION_TARGET], work[0xB1D3], work[BR_AI_SCRIPT_PTR], work[BR_TARGET_COUNT],
+                 work[BR_TARGET_LIST], work[0xAECD], work[0xAECE], work[BR_RESOLVED_TARGETS], work[0xAD8F], work[0xAD90],
+                 r[BR_ACTION_TARGET], r[0xB1D3], r[BR_AI_SCRIPT_PTR], r[BR_TARGET_COUNT],
+                 r[BR_TARGET_LIST], r[0xAECD], r[0xAECE], r[BR_RESOLVED_TARGETS], r[0xAD8F], r[0xAD90]); }
       }
      }
 
@@ -284,13 +285,13 @@ int runSweepAiTarget(const char* romPath) {
 static void aiEvalFuzz(uint8_t* r, uint32_t* rng) {
   #define NEXT() (*rng = *rng * 1103515245u + 12345u, (int)((*rng >> 16) & 0xFF))
   #define FUZZ(a) do { if (NEXT() & 1) r[(a)] = (uint8_t)NEXT(); } while (0)
-  for (int i = 0; i < 11; i++) { FUZZ(0xAEFF + i); if ((NEXT() & 7) == 0) r[0xAEFF + i] = 0xFF; }
+  for (int i = 0; i < 11; i++) { FUZZ(0xAEFF + i); if ((NEXT() & 7) == 0) r[BR_ROSTER_ID + i] = 0xFF; }
   for (int i = 0; i < 8; i++) { FUZZ(0xAF02 + i); FUZZ(0xAF0D + i); FUZZ(0xAF15 + i); FUZZ(0xAEB3 + i); FUZZ(0xB23A + i);
                                 FUZZ(0xB320 + i); }
   for (int i = 0; i < 3; i++) FUZZ(0xAF0A + i);
   for (int i = 0; i < 11; i++) { FUZZ(0xB158 + i); FUZZ(0xB163 + i); }
   for (int i = 0; i < 0x20; i++) FUZZ(0xB19E + i);
-  FUZZ(0xAEC6); if ((NEXT() & 3) == 0) r[0xAEC6] = (uint8_t)(NEXT() & 7);
+  FUZZ(0xAEC6); if ((NEXT() & 3) == 0) r[BR_ENEMY_SLOT_COUNT] = (uint8_t)(NEXT() & 7);
   FUZZ(0x96F1); FUZZ(0x96F2); FUZZ(0x96F3); FUZZ(0xAED8); FUZZ(0x0026); FUZZ(0x000B);
   if (NEXT() & 1) r[0x2989] ^= 0x20;
   { uint32_t pr = *rng ^ 0x9E3779B9u;                              // the feet, on their own stream (*rng untouched,
@@ -298,8 +299,8 @@ static void aiEvalFuzz(uint8_t* r, uint32_t* rng) {
     for (int i = 0; i < 11; i++) {
       pr = pr * 1103515245u + 12345u; if ((pr >> 16) & 1) r[0x1D0C + i] = (uint8_t)(pr >> 20);
       pr = pr * 1103515245u + 12345u; if ((pr >> 16) & 1) r[0x1D23 + i] = (uint8_t)(pr >> 20);
-      pr = pr * 1103515245u + 12345u; if (((pr >> 16) & 3) == 0) r[0xA039 + i] = (uint8_t)(pr >> 20);
-      pr = pr * 1103515245u + 12345u; if (((pr >> 16) & 3) == 0) r[0xA050 + i] = (uint8_t)(pr >> 20);
+      pr = pr * 1103515245u + 12345u; if (((pr >> 16) & 3) == 0) r[BR_POS_MIRROR_X + i] = (uint8_t)(pr >> 20);
+      pr = pr * 1103515245u + 12345u; if (((pr >> 16) & 3) == 0) r[BR_POS_MIRROR_Y + i] = (uint8_t)(pr >> 20);
     } }
   for (int seat = 0; seat < 11; seat++)
     for (int o = 0; o < 0x80; o++)
@@ -309,7 +310,7 @@ static void aiEvalFuzz(uint8_t* r, uint32_t* rng) {
 }
 // C1/0003 with A = 5 (C1/2986) and a sub-mode $986E the port has (battle.c aiPos2986): the ROM runs it.
 static int aiEval2986Ported(const Snes* s) {
-  int sub = s->ram[0x986E];
+  int sub = s->ram[BR_POS_SUBMODE];
   return (s->cpu->a & 0xFF) == 5 && ((sub >= 0x04 && sub <= 0x07) || (sub >= 0x09 && sub <= 0x0C) || sub == 0x0E);
 }
 // Run the oracle from C1:pc until C1/8C53 (when stopAtCommit), the RTS to $FFFE, or an unported C1/0003.
@@ -356,8 +357,8 @@ static int aiTurnRunRom(Snes* s, uint16_t pc, const uint8_t* c1ddOut, int* msg) 
       if (s->cpu->pc == 0xFFFE) return c1dd;
       if (s->cpu->pc == 0x0003) return 2;
       if (s->cpu->pc == 0xC1DD) {                              // JSR C1/C1DD: its outputs written, RTS at once
-        r[0xAF23] = c1ddOut[0]; r[0xAD8D] = c1ddOut[1];
-        for (int k = 0; k < 0x0B; k++) r[0xAD8E + k] = c1ddOut[2 + k];
+        r[BR_ACTION_NO_TARGET] = c1ddOut[0]; r[BR_RESOLVED_TARGET_COUNT] = c1ddOut[1];
+        for (int k = 0; k < 0x0B; k++) r[BR_RESOLVED_TARGETS + k] = c1ddOut[2 + k];
         uint16_t sp = s->cpu->sp;
         int lo = r[(sp + 1) & 0xFFFF], hi = r[(sp + 2) & 0xFFFF];
         s->cpu->sp = (uint16_t)(sp + 2);
@@ -436,7 +437,7 @@ int runSweepAiEval(const char* romPath) {
     int id = c & 0xFF, bi = (c >> 8) % nb, k = NEXT() & 7;
     uint8_t* r = s->ram;
     memcpy(r, base[bi], 0x20000);
-    r[0xB252] = (uint8_t)k;
+    r[BR_AI_EVAL_SLOT] = (uint8_t)k;
     aiEvalFuzz(r, &rng);
     s->cpu->a = (uint16_t)id;                                       // A = the id, B = 0 (C1/8C0C's TDC)
     r[0x01FE] = 0xFD; r[0x01FF] = 0xFF;
@@ -460,18 +461,18 @@ int runSweepAiEval(const char* romPath) {
         uint8_t* r = s->ram;
         memcpy(r, base[bi], 0x20000);
         int k = NEXT() & 7;
-        r[0xB252] = (uint8_t)k;
+        r[BR_AI_EVAL_SLOT] = (uint8_t)k;
         aiEvalFuzz(r, &rng);
-        r[0xB1D2] = (uint8_t)pos[i]; r[0xB1D3] = (uint8_t)(pos[i] >> 8);
-        { static const uint8_t CF[3] = { 0x00, 0x01, 0x80 }; r[0xB1CF] = CF[NEXT() % 3]; }
-        r[0xAF24] = 0; r[0xB239] = (uint8_t)op;                        // the walker's AFE6 / B001
+        r[BR_AI_SCRIPT_PTR] = (uint8_t)pos[i]; r[0xB1D3] = (uint8_t)(pos[i] >> 8);
+        { static const uint8_t CF[3] = { 0x00, 0x01, 0x80 }; r[BR_AI_COND_PAIR] = CF[NEXT() % 3]; }
+        r[BR_AI_COMMIT_STATE] = 0; r[BR_AI_COND_OP] = (uint8_t)op;                        // the walker's AFE6 / B001
         s->cpu->a = (uint16_t)(op << 1);                               // `ASL A / TAX / JSR ($B80D,X)`
         r[0x01FE] = 0xFD; r[0x01FF] = 0xFF;
         memcpy(work, r, 0x20000);
         int unp = 0, my = CtBattleAiCondSweep(work, rom, op, &unp);
         int stop = (my < 0) ? -1 : aiEvalRunRom(s, hand, 1, NULL);
         if (stop >= 0 && stop != 2) handSeen[op]++;
-        snprintf(tag, sizeof tag, "cond%02X at CC:%04X slot%d st%d B1CF=%02X", op, pos[i], k, bi, work[0xB1CF]);
+        snprintf(tag, sizeof tag, "cond%02X at CC:%04X slot%d st%d B1CF=%02X", op, pos[i], k, bi, work[BR_AI_COND_PAIR]);
         aiEvalGrade(&t2, tag, work, r, my, stop);
       }
   }
@@ -500,21 +501,21 @@ int runSweepAiEval(const char* romPath) {
     { int f = e0; while (rom[0x0C0000 + f] != 0xFE) f = (f + 1) & 0xFFFF; ents[ne++] = f; }
     uint8_t* r = s->ram;
     memcpy(r, base[bi], 0x20000);
-    r[0xB252] = (uint8_t)k;
+    r[BR_AI_EVAL_SLOT] = (uint8_t)k;
     aiEvalFuzz(r, &rng);
-    r[0xB1D2] = (uint8_t)cur; r[0xB1D3] = (uint8_t)(cur >> 8);
-    r[0xB1CF] = (NEXT() & 7) == 0 ? 0x80 : ((NEXT() & 3) == 0 ? 0x01 : 0x00);
-    r[0xB2C0] = (NEXT() & 7) == 0 ? 1 : 0;
-    r[0xB263 + k] = (uint8_t)(NEXT() & 3);
-    r[0xB26B + k] = (NEXT() & 1) ? r[0xB263 + k] : (uint8_t)NEXT();
-    { int pe = ents[NEXT() % ne]; r[0xB1D4 + k * 2] = (uint8_t)pe; r[0xB1D5 + k * 2] = (uint8_t)(pe >> 8); }
-    r[0xB239] = (uint8_t)NEXT();
+    r[BR_AI_SCRIPT_PTR] = (uint8_t)cur; r[0xB1D3] = (uint8_t)(cur >> 8);
+    r[BR_AI_COND_PAIR] = (NEXT() & 7) == 0 ? 0x80 : ((NEXT() & 3) == 0 ? 0x01 : 0x00);
+    r[BR_COUNTER_ARMED] = (NEXT() & 7) == 0 ? 1 : 0;
+    r[BR_AI_SECTION_WALK + k] = (uint8_t)(NEXT() & 3);
+    r[BR_AI_SECTION + k] = (NEXT() & 1) ? r[BR_AI_SECTION_WALK + k] : (uint8_t)NEXT();
+    { int pe = ents[NEXT() % ne]; r[BR_AI_TURN_ENTRY + k * 2] = (uint8_t)pe; r[0xB1D5 + k * 2] = (uint8_t)(pe >> 8); }
+    r[BR_AI_COND_OP] = (uint8_t)NEXT();
     s->cpu->a = 0;
     r[0x01FE] = 0xFD; r[0x01FF] = 0xFF;
     memcpy(work, r, 0x20000);
     int unp = 0, my = CtBattleAiCommitSweep(work, rom, &unp);
     int stop = (my < 0) ? -1 : aiEvalRunRom(s, 0x8C3E, 0, NULL);
-    if (my >= 0 && stop == 0 && !(r[0xAEE3] & 0x80) && r[0xAEE3] < 0x20) opSeen[r[0xAEE3]]++;
+    if (my >= 0 && stop == 0 && !(r[BR_ENEMY_TURN_OP] & 0x80) && r[BR_ENEMY_TURN_OP] < 0x20) opSeen[r[BR_ENEMY_TURN_OP]]++;
     snprintf(tag, sizeof tag, "commit id%02X sec CC:%04X cur %04X slot%d st%d", id, sec, cur, k, bi);
     aiEvalGrade(&t3, tag, work, r, my, stop);
   }
@@ -532,17 +533,17 @@ int runSweepAiEval(const char* romPath) {
         uint8_t* r = s->ram;
         memcpy(r, base[bi], 0x20000);
         int k = NEXT() & 7;
-        r[0xB252] = (uint8_t)k;
+        r[BR_AI_EVAL_SLOT] = (uint8_t)k;
         aiEvalFuzz(r, &rng);
-        if (NEXT() & 1) r[0xB18B] = (uint8_t)(3 + (NEXT() & 7));
-        r[0xB1D2] = (uint8_t)pos[i]; r[0xB1D3] = (uint8_t)(pos[i] >> 8);
+        if (NEXT() & 1) r[BR_CURRENT_ACTOR] = (uint8_t)(3 + (NEXT() & 7));
+        r[BR_AI_SCRIPT_PTR] = (uint8_t)pos[i]; r[0xB1D3] = (uint8_t)(pos[i] >> 8);
         s->cpu->a = 0;
         r[0x01FE] = 0xFD; r[0x01FF] = 0xFF;
         memcpy(work, r, 0x20000);
         int unp = 0, my = CtBattleAiAC14Sweep(work, rom, &unp);
         int stop = (my < 0) ? -1 : aiEvalRunRom(s, 0xAC14, 0, NULL);
         if (my >= 0 && stop == 0) valSeen[v]++;
-        snprintf(tag, sizeof tag, "AC14 val%02X at CC:%04X slot%d B18B=%02X st%d", v, pos[i] + 1, k, work[0xB18B], bi);
+        snprintf(tag, sizeof tag, "AC14 val%02X at CC:%04X slot%d B18B=%02X st%d", v, pos[i] + 1, k, work[BR_CURRENT_ACTOR], bi);
         aiEvalGrade(&t4, tag, work, r, my, stop);
       }
   }
@@ -588,25 +589,25 @@ int runSweepAiEval(const char* romPath) {
         memcpy(r, base[bi], 0x20000);
         int k = NEXT() & 7;
         aiEvalFuzz(r, &rng);
-        r[0xAEC8] = r[0xB252] = (uint8_t)k; r[0xB18B] = (uint8_t)(k + 3);
-        r[0xB1D2] = (uint8_t)ent[i]; r[0xB1D3] = (uint8_t)(ent[i] >> 8);
-        r[0xAEE3] = (uint8_t)op; r[0xAF24] = 0;
-        if (NEXT() & 1) r[0xB3B8] = (uint8_t)NEXT();
-        if (NEXT() & 1) r[0xB16E + k] = (uint8_t)(NEXT() % 12);
+        r[BR_ENEMY_TURN_SLOT] = r[BR_AI_EVAL_SLOT] = (uint8_t)k; r[BR_CURRENT_ACTOR] = (uint8_t)(k + 3);
+        r[BR_AI_SCRIPT_PTR] = (uint8_t)ent[i]; r[0xB1D3] = (uint8_t)(ent[i] >> 8);
+        r[BR_ENEMY_TURN_OP] = (uint8_t)op; r[BR_AI_COMMIT_STATE] = 0;
+        if (NEXT() & 1) r[BR_ENEMY_TURN_VERDICT] = (uint8_t)NEXT();
+        if (NEXT() & 1) r[BR_AI_STORED_TARGET + k] = (uint8_t)(NEXT() % 12);
         if (NEXT() & 1) r[0x5E15 + k] = (uint8_t)(NEXT() % 12);
         uint8_t c1ddOut[13];                                       // what the stubbed C1/C1DD leaves: $AF23 (1 in 1 of 4:
         c1ddOut[0] = (NEXT() & 3) == 0 ? 1 : 0;                    //   C1/9B3B), the victim count and list, written at its
         c1ddOut[1] = (uint8_t)(1 + NEXT() % 4);                    //   JSR on both sides
         for (int q = 0; q < 0x0B; q++) c1ddOut[2 + q] = (NEXT() & 7) == 0 ? 0xFF : (uint8_t)(NEXT() % 11);
         if (op == 0x0C && (NEXT() & 1)) {                          // half of 0C's: its block byte high, so a subtract can
-          int x = ((r[0xB18B] << 7) + rom[0x0C0000 + ((ent[i] + 1) & 0xFFFF)]) & 0xFFFF;   //   leave bit 7 set
+          int x = ((r[BR_CURRENT_ACTOR] << 7) + rom[0x0C0000 + ((ent[i] + 1) & 0xFFFF)]) & 0xFFFF;   //   leave bit 7 set
           r[(0x5E2D + x) & 0x1FFFF] = (uint8_t)(NEXT() | 0x80);
         }
         if (op == 0x07 && (NEXT() & 1)) {                          // half of 07's cases: a hidden seat of the formation
           int x = 3 + (NEXT() & 7), id = rom[0x0C0000 + ((ent[i] + 1) & 0xFFFF)];   //   with the id it becomes, so the
-          r[0xAF0A + x] = (uint8_t)id; r[0xAF12 + x] |= 0x80;      //   arrival (C1/9BE3 on) is graded, not only the miss
-          if (NEXT() & 1) r[0xAE6D + x] = (uint8_t)x;
-          if (r[0xAEFF + x] == id) r[0xAEFF + x] = 0xFF;
+          r[BR_STAGED_ID + x] = (uint8_t)id; r[0xAF12 + x] |= 0x80;      //   arrival (C1/9BE3 on) is graded, not only the miss
+          if (NEXT() & 1) r[BR_SEAT_FORWARD + x] = (uint8_t)x;
+          if (r[BR_ROSTER_ID + x] == id) r[BR_ROSTER_ID + x] = 0xFF;
         }
         s->cpu->a = (uint16_t)(op << 1); s->cpu->x = (uint16_t)(op << 1);   // C1/8D86 ASL A / TAX (B = 0, C1/8D74 TDC)
         r[0x01FE] = 0xFD; r[0x01FF] = 0xFF;
@@ -616,7 +617,7 @@ int runSweepAiEval(const char* romPath) {
         if (my >= 0 && stop >= 0 && stop != 2) {
           turnSeen[op]++;
           if (romMsg) msgSeen++;
-          if (op == 0x07 && !r[0xAF24]) arrivals++;                // 07 found its seat (C1/9BE3 on), FD/B438 or the HP copy
+          if (op == 0x07 && !r[BR_AI_COMMIT_STATE]) arrivals++;                // 07 found its seat (C1/9BE3 on), FD/B438 or the HP copy
           if ((op == 0x10 || op == 0x16) && r[0x000C]) revives++;  // the revive loop brought a slot back (FD/B438 each)
           if (myMsg != romMsg) { msgBad++;
             if (msgBad <= 6) printf("  turn%02X at CC:%04X slot%d st%d: CD/0033 A = %02X on the ROM, %02X in the port\n",
@@ -712,13 +713,13 @@ int runSweepBand25A3(const char* romPath) {
     int side = (NEXT() & 3) == 0 ? (NEXT() | 1) : (NEXT() & 1);
     int far = (NEXT() & 3) == 0 ? (NEXT() | 1) : (NEXT() & 1);
     int a = NEXT() % 11, t = NEXT() % 11;
-    r[0x9604] = (uint8_t)side; r[0x9605] = (uint8_t)a; r[0x9606] = (uint8_t)t;
-    r[0x9607] = (uint8_t)(1 + NEXT() % 4); r[0x9608] = (uint8_t)far;
+    r[BR_AREA_SIDE] = (uint8_t)side; r[BR_AREA_ORIGIN] = (uint8_t)a; r[BR_AREA_TARGET] = (uint8_t)t;
+    r[BR_AREA_SIZE] = (uint8_t)(1 + NEXT() % 4); r[BR_AREA_FAR_EDGE] = (uint8_t)far;
     for (int k = 0; k < 11; k++) {
-      r[0x96F5 + k] = (NEXT() & 7) ? 1 : 0;
-      r[0x9FF7 + k] = (uint8_t)((NEXT() & 7) ? (NEXT() & 0x7F) : (NEXT() | 0x80));
-      r[0xA0A8 + k] = (NEXT() & 7) ? 0 : (uint8_t)(NEXT() | 1);
-      r[0xA09B + k] = (NEXT() & 7) ? 0 : (uint8_t)(NEXT() | 1);
+      r[BR_PRESENT + k] = (NEXT() & 7) ? 1 : 0;
+      r[BR_HIDDEN + k] = (uint8_t)((NEXT() & 7) ? (NEXT() & 0x7F) : (NEXT() | 0x80));
+      r[BR_TARGET_DELISTED + k] = (NEXT() & 7) ? 0 : (uint8_t)(NEXT() | 1);
+      r[BR_EQUIP_STOLEN + k] = (NEXT() & 7) ? 0 : (uint8_t)(NEXT() | 1);
       r[0x1D0C + k] = (uint8_t)NEXT(); r[0x1D23 + k] = (uint8_t)NEXT();
     }
     if (c & 1) {                                        // strung along the attacker-target line, past the target too
@@ -748,12 +749,12 @@ int runSweepBand25A3(const char* romPath) {
       if (work[k] != r[k]) { if (first < 0) first = k; nd++; }
     if (!nd) {
       ok++;
-      if (r[0x99C0] != 0xFF && r[0x99C1] != 0xFF) multi[side != 0][far != 0]++;
+      if (r[BR_TARGET_CANDIDATES] != 0xFF && r[BR_TARGET_CANDIDATES + 1] != 0xFF) multi[side != 0][far != 0]++;
       continue;
     }
     bad++;
     if (shown < 10) { shown++;
-      printf("  case %d st%d side %02X a %d t %d w %d far %02X: %d byte(s) differ:", c, c % nb, side, a, t, r[0x9607], far, nd);
+      printf("  case %d st%d side %02X a %d t %d w %d far %02X: %d byte(s) differ:", c, c % nb, side, a, t, r[BR_AREA_SIZE], far, nd);
       int n = 0;
       for (int k = first; k < 0x20000 && n < 12; k++)
         if (work[k] != r[k]) { printf(" $%04X C=%02X RO=%02X", k, work[k], r[k]); n++; }
@@ -798,9 +799,9 @@ int runSweepTechPass(const char* romPath) {
     uint8_t* r = s->ram;
     memcpy(r, base[c % nb], 0x20000);
     for (int k = 0; k < 3; k++) {
-      r[0xAEFF + k] = (NEXT() & 7) == 0 ? 0xFF : (uint8_t)(NEXT() % 7);
+      r[BR_ROSTER_ID + k] = (NEXT() & 7) == 0 ? 0xFF : (uint8_t)(NEXT() % 7);
       int b = 0x5E2D + k * 0x80;
-      r[b + 0x00] = (NEXT() & 7) == 0 ? (uint8_t)(NEXT() % 7) : r[0xAEFF + k];
+      r[b + 0x00] = (NEXT() & 7) == 0 ? (uint8_t)(NEXT() % 7) : r[BR_ROSTER_ID + k];
       r[b + 0x02] = (uint8_t)((r[b + 0x02] & ~0x10) | ((NEXT() & 3) == 0 ? 0x10 : 0));
       int cd = NEXT() | ((NEXT() & 3) << 8); r[b + 0x2D] = (uint8_t)cd; r[b + 0x2E] = (uint8_t)(cd >> 8);
       if ((NEXT() & 7) == 0) { r[b + 0x16] = (uint8_t)(0x70 + (NEXT() & 0x1F)); r[b + 0x17] = 0x96; r[b + 0x18] = 0x98; }
@@ -809,8 +810,8 @@ int runSweepTechPass(const char* romPath) {
     for (int i = 0; i < 7; i++) { r[0x2830 + i] = (uint8_t)(NEXT() % 9); r[0x2837 + i] = (uint8_t)NEXT(); }
     for (int i = 0; i < 0x30; i++) r[0x283E + i] = (NEXT() & 1) ? 0 : (uint8_t)NEXT();
     int pool = NEXT() | ((NEXT() & 7) << 8);
-    r[0xB2DB] = (uint8_t)pool; r[0xB2DC] = (uint8_t)(pool >> 8); r[0xB2DD] = (uint8_t)(NEXT() & 1);
-    r[0xB2AF] = (uint8_t)NEXT(); r[0xB2B3] = (uint8_t)NEXT(); r[0xB2B4] = (uint8_t)NEXT(); r[0xB2B5] = (uint8_t)NEXT();
+    r[BR_TP_POOL] = (uint8_t)pool; r[0xB2DC] = (uint8_t)(pool >> 8); r[0xB2DD] = (uint8_t)(NEXT() & 1);
+    r[BR_RESULT_LINE_FLAGS] = (uint8_t)NEXT(); r[0xB2B3] = (uint8_t)NEXT(); r[0xB2B4] = (uint8_t)NEXT(); r[0xB2B5] = (uint8_t)NEXT();
     uint8_t m7f = (uint8_t)NEXT(); r[0x101E0] = m7f;
     s->cpu->e = false; s->cpu->mf = true; s->cpu->xf = false; s->cpu->d = false; s->cpu->i = true;
     s->cpu->dp = 0x0000; s->cpu->db = 0x7E; s->cpu->a = 0; s->cpu->x = 0; s->cpu->y = 0;
@@ -831,7 +832,7 @@ int runSweepTechPass(const char* romPath) {
       ok++;
       if (r[0xB2B3] & 0x08 || r[0xB2B4] & 0x08 || r[0xB2B5] & 0x08) singles++;
       if (r[0xB30F]) duals++;
-      if (r[0xB310] != 0xFF) triples++;
+      if (r[BR_LEARNED_TRIPLE_TECH] != 0xFF) triples++;
       continue;
     }
     bad++;
@@ -871,14 +872,14 @@ int runSweepTechPass(const char* romPath) {
 // when the foot is >= $80, and the max side clamps to $FF only when a foot >= $80 wraps under it. Seeding from the
 // ROM's formula lets the sweep grade battleBoxAt.
 static void mvSeedBoxRows(uint8_t* r, int c) {
-  int px = r[0xA039 + c], py = r[0xA050 + c], ex = r[0x971E + c], ey = r[0x9729 + c], v;
+  int px = r[BR_POS_MIRROR_X + c], py = r[BR_POS_MIRROR_Y + c], ex = r[BR_BOX_HALF_EXTENT_X + c], ey = r[BR_BOX_HALF_EXTENT_Y + c], v;
   v = (px - ex) & 0xFF;  if (!(px & 0x80) && (v & 0x80)) v = 0;              // 1285B-12869 -> $975A
-  r[0x975A + c] = (uint8_t)v;
+  r[BR_BOX_MIN_X + c] = (uint8_t)v;
   v = (px + ex) & 0xFF;  if ((px & 0x80) && !(v & 0x80)) v = 0xFF;           // 1286F-1287D -> $9770
-  r[0x9770 + c] = (uint8_t)v;
+  r[BR_BOX_MAX_X + c] = (uint8_t)v;
   v = (py - ey) & 0xFF;  if (!(py & 0x80) && (v & 0x80)) v = 0;              // 12884-12892 -> $9765
-  r[0x9765 + c] = (uint8_t)v;
-  r[0x977B + c] = (uint8_t)((r[0x2989] & 0x04) ? py : ((py + 8) & 0xFF));    // 12897-128AC -> $977B
+  r[BR_BOX_MIN_Y + c] = (uint8_t)v;
+  r[BR_BOX_MAX_Y + c] = (uint8_t)((r[0x2989] & 0x04) ? py : ((py + 8) & 0xFF));    // 12897-128AC -> $977B
 }
 int runSweepMoveClass(const char* romPath) {
   int len = 0;
@@ -918,31 +919,31 @@ int runSweepMoveClass(const char* romPath) {
       int mode = MODE[mi];
       // ---- the inputs ----
       r[0x9C] = (uint8_t)SLOT; r[0x9D] = 0;                 // `LDX $9C` reads the word (X is 16-bit)
-      r[0xA2B5] = (uint8_t)mode;                            // C1/373B's store: the mode being dispatched
+      r[BR_MOVE_MODE_DISPATCHED] = (uint8_t)mode;                            // C1/373B's store: the mode being dispatched
       for (int c = 0; c < 11; c++) {
         r[0x1D0C + c] = 0x10; r[0x1D23 + c] = 0x10;         // parked well away from the actor
-        r[0xA039 + c] = 0x10; r[0xA050 + c] = 0x10;
-        r[0x971E + c] = 8;    r[0x9729 + c] = 8;            // the C1/285A half-extents
-        r[0x96F5 + c] = 0;                                  // absent (the ROM's gate)
+        r[BR_POS_MIRROR_X + c] = 0x10; r[BR_POS_MIRROR_Y + c] = 0x10;
+        r[BR_BOX_HALF_EXTENT_X + c] = 8;    r[BR_BOX_HALF_EXTENT_Y + c] = 8;            // the C1/285A half-extents
+        r[BR_PRESENT + c] = 0;                                  // absent (the ROM's gate)
         if (c < 3) r[0x2980 + c] = 0x80;                    // absent (the port's PC stand-in)
-        r[0x9FF7 + c] = 0; r[0xA5CD + c] = 0;
+        r[BR_HIDDEN + c] = 0; r[BR_FRONT_ENTRY + c] = 0;
       }
       for (int k = 0; k < 8; k++) r[0x29BF + k * 12 + 6] = 0x80;   // absent (the port's enemy stand-in)
       r[0x1D0C + CMB] = (uint8_t)POS[pi][0]; r[0x1D23 + CMB] = (uint8_t)POS[pi][1];
-      r[0xA039 + CMB] = (uint8_t)POS[pi][0]; r[0xA050 + CMB] = (uint8_t)POS[pi][1];
+      r[BR_POS_MIRROR_X + CMB] = (uint8_t)POS[pi][0]; r[BR_POS_MIRROR_Y + CMB] = (uint8_t)POS[pi][1];
       r[0x1D0C + 0]   = (uint8_t)POS[pi][2]; r[0x1D23 + 0]   = (uint8_t)POS[pi][3];
-      r[0xA039 + 0]   = (uint8_t)POS[pi][2]; r[0xA050 + 0]   = (uint8_t)POS[pi][3];
-      r[0x9752 + SLOT] = 0;                                 // the move-target is PC seat 0
+      r[BR_POS_MIRROR_X + 0]   = (uint8_t)POS[pi][2]; r[BR_POS_MIRROR_Y + 0]   = (uint8_t)POS[pi][3];
+      r[BR_ENEMY_MOVE_TARGET + SLOT] = 0;                                 // the move-target is PC seat 0
       r[0x2989] = (uint8_t)((pi & 1) ? 0x04 : 0x00);        // C1/2897's box-bottom rule, both ways
       // the actor is present on both sides' readings
-      r[0x96F5 + CMB] = 1; r[0x29BF + SLOT * 12 + 6] = 0x00;
+      r[BR_PRESENT + CMB] = 1; r[0x29BF + SLOT * 12 + 6] = 0x00;
       if (NBODY[bi] >= 0) {                                 // one more body, present on both readings
         int c = NBODY[bi];
-        r[0x96F5 + c] = 1;
+        r[BR_PRESENT + c] = 1;
         if (c < 3) r[0x2980 + c] = 0x00; else r[0x29BF + (c - 3) * 12 + 6] = 0x00;
         int bx = (bi == 1) ? POS[pi][0] : 0x20, by = (bi == 1) ? POS[pi][1] : 0x20;
         r[0x1D0C + c] = (uint8_t)bx; r[0x1D23 + c] = (uint8_t)by;
-        r[0xA039 + c] = (uint8_t)bx; r[0xA050 + c] = (uint8_t)by;
+        r[BR_POS_MIRROR_X + c] = (uint8_t)bx; r[BR_POS_MIRROR_Y + c] = (uint8_t)by;
       }
       for (int c = 0; c < 11; c++) mvSeedBoxRows(r, c);      // what C1/283D leaves for C1/28B0 to read
       for (int t = 0; t < 256; t++) {                       // the C1/2926 arena grid, staged at $7E7BFD
@@ -955,8 +956,8 @@ int runSweepMoveClass(const char* romPath) {
       // ---- poison every output ----
       static const int OUT[] = { 0x9786, 0x96DE, 0x98AF, 0x98B7, 0x98A7, 0x9829, 0x5E1D, 0x9831, 0x9839 };
       for (int k = 0; k < (int)(sizeof OUT / sizeof OUT[0]); k++) r[OUT[k] + SLOT] = 0x5A;
-      r[0xA5FD + SLOT] = 0x5A; r[0x9875] = 0x5A;
-      r[0x9791 + SLOT] = 0;                                 // not a class-1 run: the stored-bearing latch is clear
+      r[BR_MOVE_ORBIT_CAPTURED + SLOT] = 0x5A; r[BR_GRID_CLASS_RELAX] = 0x5A;
+      r[BR_ENEMY_BEARING_LATCH + SLOT] = 0;                                 // not a class-1 run: the stored-bearing latch is clear
       memcpy(work, r, 0x20000);
 
       int cls = CtBattleMoveClassProbe(work, SLOT);
@@ -972,14 +973,14 @@ int runSweepMoveClass(const char* romPath) {
       s->cpu->k = 0xC1; s->cpu->pc = (uint16_t)handler;
       if (CtOracleRunToPC(s, 0xC1, 0xFFFE, 200000) < 0) { lost++; continue; }
 
-      if (r[0x98A7 + SLOT]) clearSeen++; else blockedSeen++;
+      if (r[BR_ENEMY_SEGMENT_LIVE + SLOT]) clearSeen++; else blockedSeen++;
       int diff = 0;
       for (int k = 0; k < (int)(sizeof OUT / sizeof OUT[0]); k++)
         if (work[OUT[k] + SLOT] != r[OUT[k] + SLOT]) diff = 1;
-      if (work[0xA5FD + SLOT] != r[0xA5FD + SLOT]) diff = 1;
-      if (work[0x9875] != r[0x9875]) diff = 1;
-      if (work[0xA039 + CMB] != r[0xA039 + CMB]) diff = 1;
-      if (work[0xA050 + CMB] != r[0xA050 + CMB]) diff = 1;
+      if (work[BR_MOVE_ORBIT_CAPTURED + SLOT] != r[BR_MOVE_ORBIT_CAPTURED + SLOT]) diff = 1;
+      if (work[BR_GRID_CLASS_RELAX] != r[BR_GRID_CLASS_RELAX]) diff = 1;
+      if (work[BR_POS_MIRROR_X + CMB] != r[BR_POS_MIRROR_X + CMB]) diff = 1;
+      if (work[BR_POS_MIRROR_Y + CMB] != r[BR_POS_MIRROR_Y + CMB]) diff = 1;
       if (!diff) ok++;
       else {
         bad++;
@@ -990,12 +991,12 @@ int runSweepMoveClass(const char* romPath) {
                  "        RO ang=%02X face=%02X base=%02X,%02X act=%02X arr=%02X 5E1D=%02X rec=%02X,%02X "
                  "mir=%02X,%02X A5FD=%02X 9875=%02X\n",
                  cls, mode, pi, gi, bi,
-                 work[0x9786+SLOT], work[0x96DE + SLOT], work[0x98AF+SLOT], work[0x98B7+SLOT],
-                 work[0x98A7+SLOT], work[0x9829+SLOT], work[0x5E1D+SLOT], work[0x9831+SLOT],
-                 work[0x9839+SLOT], work[0xA039+CMB], work[0xA050+CMB], work[0xA5FD+SLOT], work[0x9875],
-                 r[0x9786+SLOT], r[0x96DE + SLOT], r[0x98AF+SLOT], r[0x98B7+SLOT],
-                 r[0x98A7+SLOT], r[0x9829+SLOT], r[0x5E1D+SLOT], r[0x9831+SLOT],
-                 r[0x9839+SLOT], r[0xA039+CMB], r[0xA050+CMB], r[0xA5FD+SLOT], r[0x9875]); }
+                 work[BR_ENEMY_MOVE_BEARING+SLOT], work[BR_ENEMY_FACING + SLOT], work[BR_ENEMY_SEGMENT_BASE_X+SLOT], work[BR_ENEMY_SEGMENT_BASE_Y+SLOT],
+                 work[BR_ENEMY_SEGMENT_LIVE+SLOT], work[BR_ENEMY_ARRIVED+SLOT], work[0x5E1D+SLOT], work[BR_ENEMY_SETTLE_VICTIM_X+SLOT],
+                 work[BR_ENEMY_SETTLE_VICTIM_Y+SLOT], work[BR_POS_MIRROR_X+CMB], work[BR_POS_MIRROR_Y+CMB], work[BR_MOVE_ORBIT_CAPTURED+SLOT], work[BR_GRID_CLASS_RELAX],
+                 r[BR_ENEMY_MOVE_BEARING+SLOT], r[BR_ENEMY_FACING + SLOT], r[BR_ENEMY_SEGMENT_BASE_X+SLOT], r[BR_ENEMY_SEGMENT_BASE_Y+SLOT],
+                 r[BR_ENEMY_SEGMENT_LIVE+SLOT], r[BR_ENEMY_ARRIVED+SLOT], r[0x5E1D+SLOT], r[BR_ENEMY_SETTLE_VICTIM_X+SLOT],
+                 r[BR_ENEMY_SETTLE_VICTIM_Y+SLOT], r[BR_POS_MIRROR_X+CMB], r[BR_POS_MIRROR_Y+CMB], r[BR_MOVE_ORBIT_CAPTURED+SLOT], r[BR_GRID_CLASS_RELAX]); }
       }
      }
   // The armed/stopped tally: class 2's blocked step is its arrival, so a grid that never blocks leaves
@@ -1125,10 +1126,10 @@ int runSweepStatFetch(const char* romPath) {
        r[0x16] = 0x5A; r[0x17] = 0x5A; r[0x18] = 0x5A; r[0x19] = 0x5A;
        r[0x28] = 0x5A; r[0x29] = 0x5A; r[0x2A] = 0x5A; r[0x2B] = 0x5A;
        r[0x2C] = 0x5A; r[0x2D] = 0x5A; r[0x2E] = 0x5A; r[0x2F] = 0x5A;
-       if (phase == 0) { r[0xB1F4] = 0x5A; r[0xB1F5] = 0x5A; r[0xB1F6] = 0x5A; r[0xB1F7] = 0x5A; }
+       if (phase == 0) { r[0xB1F4] = 0x5A; r[0xB1F5] = 0x5A; r[BR_TARGET_BLOCK_OFS] = 0x5A; r[BR_TARGET_BLOCK_OFS + 1] = 0x5A; }
        else {                                                   // D174 reads the bases
          r[0xB1F4] = (uint8_t)(IDX[ai] * 0x80); r[0xB1F5] = (uint8_t)((IDX[ai] * 0x80) >> 8);
-         r[0xB1F6] = (uint8_t)(IDX[bi] * 0x80); r[0xB1F7] = (uint8_t)((IDX[bi] * 0x80) >> 8);
+         r[BR_TARGET_BLOCK_OFS] = (uint8_t)(IDX[bi] * 0x80); r[BR_TARGET_BLOCK_OFS + 1] = (uint8_t)((IDX[bi] * 0x80) >> 8);
          if (OFF[fi] == 0 || OFF[gi] == 0) nZeroOff++;
        }
        memcpy(work, r, 0x20000);
@@ -1159,8 +1160,8 @@ int runSweepStatFetch(const char* romPath) {
                   "  [C 16=%02X 18=%02X B1F4=%02X%02X B1F6=%02X%02X |"
                   " RO 16=%02X 18=%02X B1F4=%02X%02X B1F6=%02X%02X]\n",
                   phase ? "D174" : "E9A8", IDX[ai], IDX[bi], OFF[fi], OFF[gi], at, work[at], r[at],
-                  work[0x16], work[0x18], work[0xB1F5], work[0xB1F4], work[0xB1F7], work[0xB1F6],
-                  r[0x16], r[0x18], r[0xB1F5], r[0xB1F4], r[0xB1F7], r[0xB1F6]); }
+                  work[0x16], work[0x18], work[0xB1F5], work[0xB1F4], work[BR_TARGET_BLOCK_OFS + 1], work[BR_TARGET_BLOCK_OFS],
+                  r[0x16], r[0x18], r[0xB1F5], r[0xB1F4], r[BR_TARGET_BLOCK_OFS + 1], r[BR_TARGET_BLOCK_OFS]); }
        }
       }
   memcpy(s->ram, base, 0x20000);
@@ -1223,19 +1224,19 @@ int runSweepRevalidate(const char* romPath) {
          uint8_t* r = s->ram;
          memcpy(r, base, 0x20000);
          for (int k = 0; k < 0x0B; k++) {
-           r[0xAEFF + k] = (uint8_t)(PRES[pi][k] ? 0xFF : 0x00);
-           r[0xAE6D + k] = TAB[ti][k];
+           r[BR_ROSTER_ID + k] = (uint8_t)(PRES[pi][k] ? 0xFF : 0x00);
+           r[BR_SEAT_FORWARD + k] = TAB[ti][k];
          }
-         r[0xAE92] = (uint8_t)MODE[mi];
-         r[0xAECB] = (uint8_t)CNT[ci];
-         r[0xAECC] = (uint8_t)TGT[gi];
-         r[0xAD8E] = 0x5A; r[0xAF23] = 0x40;
-         r[0xAE95] = 0x5A; r[0xAE96] = 0x5A;                       // poison the mask
+         r[BR_ACTION_KIND] = (uint8_t)MODE[mi];
+         r[BR_TARGET_COUNT] = (uint8_t)CNT[ci];
+         r[BR_TARGET_LIST] = (uint8_t)TGT[gi];
+         r[BR_RESOLVED_TARGETS] = 0x5A; r[BR_ACTION_NO_TARGET] = 0x40;
+         r[BR_PRIMARY_TARGET_MASK] = 0x5A; r[BR_PRIMARY_TARGET_MASK + 1] = 0x5A;                       // poison the mask
          r[0x00] = 0x5A; r[0x01] = 0x5A;                           // and AD09's scratch word
          r[0x26] = (uint8_t)IDX[ii];
          r[0x2E] = (uint8_t)E2[ei]; r[0x2F] = (uint8_t)(E2[ei] >> 8);
          r[0x25] = 0x5A; r[0x28] = 0x5A; r[0x29] = 0x5A; r[0x2A] = 0x5A; r[0x2B] = 0x5A;
-         r[0x32] = 0x5A; r[0x33] = 0x5A; r[0xB31E] = 0x5A;
+         r[0x32] = 0x5A; r[0x33] = 0x5A; r[BR_RNG_DRAW_COUNT] = 0x5A;
          r[0x2989] = 0x00;                                         // bit 5 clear, as every fixture has it
          // Which exit the ROM must take, derived from the seed alone, not from the port's answer.
          int anyLiving = 0;
@@ -1284,8 +1285,8 @@ int runSweepRevalidate(const char* romPath) {
              else printf("      first at $%05X C=%02X RO=%02X  [C AECC=%02X AD8E=%02X AE95=%02X%02X"
                          " AF23=%02X | RO AECC=%02X AD8E=%02X AE95=%02X%02X AF23=%02X]\n",
                          at, work[at], r[at],
-                         work[0xAECC], work[0xAD8E], work[0xAE96], work[0xAE95], work[0xAF23],
-                         r[0xAECC], r[0xAD8E], r[0xAE96], r[0xAE95], r[0xAF23]);
+                         work[BR_TARGET_LIST], work[BR_RESOLVED_TARGETS], work[BR_PRIMARY_TARGET_MASK + 1], work[BR_PRIMARY_TARGET_MASK], work[BR_ACTION_NO_TARGET],
+                         r[BR_TARGET_LIST], r[BR_RESOLVED_TARGETS], r[BR_PRIMARY_TARGET_MASK + 1], r[BR_PRIMARY_TARGET_MASK], r[BR_ACTION_NO_TARGET]);
            }
          }
         }
@@ -1340,7 +1341,7 @@ int runSweepRng(const char* romPath) {
        r[0x2989] = (uint8_t)MODE[mi];
        r[0x2E] = (uint8_t)E2[ei]; r[0x2F] = (uint8_t)(E2[ei] >> 8);
        r[0x2C] = 0x34; r[0x2D] = 0x12;                 // a distinctive $2C, so save/restore is visible
-       r[0x25] = 0x5A; r[0xB31E] = 0x5A;               // poison the two bytes AF24/AF35 stamp
+       r[0x25] = 0x5A; r[BR_RNG_DRAW_COUNT] = 0x5A;               // poison the two bytes AF24/AF35 stamp
        r[0x28] = 0x5A; r[0x29] = 0x5A; r[0x2A] = 0x5A; r[0x2B] = 0x5A;
        r[0x32] = 0x5A; r[0x33] = 0x5A;
        memcpy(work, r, 0x20000);
@@ -1443,13 +1444,13 @@ int runSweepRedirect(const char* romPath) {
       uint8_t* r = s->ram;
       memcpy(r, base, 0x20000);
       for (int k = 0; k < 0x0B; k++) {
-        r[0xAE6D + k] = (phase == 0) ? 0x5A : TAB[ti][k];        // poison, or the seeded permutation
-        r[0xAEFF + k] = (uint8_t)(pi == 0 ? 0x00 : pi == 1 ? 0xFF
+        r[BR_SEAT_FORWARD + k] = (phase == 0) ? 0x5A : TAB[ti][k];        // poison, or the seeded permutation
+        r[BR_ROSTER_ID + k] = (uint8_t)(pi == 0 ? 0x00 : pi == 1 ? 0xFF
                                   : pi == 2 ? ((k & 1) ? 0xFF : 0x00)
                                   : (k == 5 ? 0xFF : 0x00));
       }
-      for (int k = 0x0B; k < 0x30; k++) r[0xAE6D + k] = 0x5A;    // past the eleven, so an over-long
-      for (int k = 0x0B; k < 0x30; k++) r[0xAEFF + k] = 0xA5;    // loop or index cannot hide
+      for (int k = 0x0B; k < 0x30; k++) r[BR_SEAT_FORWARD + k] = 0x5A;    // past the eleven, so an over-long
+      for (int k = 0x0B; k < 0x30; k++) r[BR_ROSTER_ID + k] = 0xA5;    // loop or index cannot hide
       memcpy(work, r, 0x20000);
       int cOut = -1;
       if (phase == 0) { CtBattleRedirectInitProbe(work); nInit++; }
@@ -1457,7 +1458,7 @@ int runSweepRedirect(const char* romPath) {
         cOut = CtBattleRedirectProbe(work, SEAT[si]);
         nHop++;
         if (SEAT[si] == 0xFF) nPassFF++;
-        else if (r[0xAEFF + SEAT[si]] == 0xFF) {
+        else if (r[BR_ROSTER_ID + SEAT[si]] == 0xFF) {
           nFollowed++;
           if (cOut != SEAT[si]) nMoved++;                        // the arm that no fixture reaches
         }
@@ -1495,8 +1496,8 @@ int runSweepRedirect(const char* romPath) {
                  phase ? "C8F7" : "B223", ti, pi, SEAT[si],
                  (diff == 2) ? "returned A" : "first byte",
                  (diff == 2) ? cOut : work[at < 0 ? 0 : at], (diff == 2) ? roA : r[at < 0 ? 0 : at],
-                 work[0xAE6D], work[0xAE6E], work[0xAE6F],
-                 work[0xAEFF], work[0xAF00], work[0xAF01]);
+                 work[BR_SEAT_FORWARD], work[0xAE6E], work[0xAE6F],
+                 work[BR_ROSTER_ID], work[0xAF00], work[0xAF01]);
           if (diff == 1) printf("      first differing byte at $%05X\n", at);
         }
       }
@@ -1627,18 +1628,18 @@ int runSweepDeadFlag(const char* romPath) {
        uint8_t* r = s->ram;
        memcpy(r, base, 0x20000);
        int blk = 0x5E2D + cmb * 0x80;
-       r[0xAF0A + cmb] = ROSTER[ri];
+       r[BR_STAGED_ID + cmb] = ROSTER[ri];
        r[0xAF12 + cmb] = HID[hi];
        r[blk + 0x03] = (uint8_t)HP[hp]; r[blk + 0x04] = (uint8_t)(HP[hp] >> 8);
        r[blk + 0x1D] = FLAG[fi];
-       r[0xB03A + cmb] = FLAG[fi];
+       r[BR_ATB_FLAG + cmb] = FLAG[fi];
        r[0x0024] = 0x5A;                                         // poison: the living path zeroes it
-       r[0xAEFF + cmb] = 0x5A;                                   // poison: the living path republishes it
+       r[BR_ROSTER_ID + cmb] = 0x5A;                                   // poison: the living path republishes it
        // C1/B3A0's own three bytes. $AE82 rides the FLAG index rather than costing an axis of its own:
        // the $FF row carries "already flagged", which is B3A3's `BNE ->B3B7` skip, and the other two
        // rows carry 0, so both arms of that branch are reached at every enemy seat.
-       r[0xAE82 + cmb] = (uint8_t)((fi == 2) ? 0x01 : 0x00);
-       r[0xAEB0 + cmb] = 0x5A; r[0xAEB2] = 0x5A;
+       r[BR_DEATH_LATCHED + cmb] = (uint8_t)((fi == 2) ? 0x01 : 0x00);
+       r[BR_DYING_MARK + cmb] = 0x5A; r[BR_DEATH_SCAN_REQ] = 0x5A;
        r[blk + 0x02] = 0x5A;                                     // B2D1's `AND #FE` target
        for (int k = 0x1E; k <= 0x21; k++) r[blk + k] = 0x5A;     // B2C3's four status bytes
        memcpy(work, r, 0x20000);
@@ -1656,7 +1657,7 @@ int runSweepDeadFlag(const char* romPath) {
        if (!returned) { lost++; continue; }
        if (arm == 0) nAbsent++; else if (arm == 1) nLiving++;
        else if (arm == 2) nDeadPc++;
-       else { nDeadEnemy++; if (work[0xAEB2] == 0x5A) nSkipMark++; else nMark++; }
+       else { nDeadEnemy++; if (work[BR_DEATH_SCAN_REQ] == 0x5A) nSkipMark++; else nMark++; }
        // Every arm is compared over the same bytes. The PC tail ($FD:A849) writes $5E4F, $B18B and $AD89/$AD8A,
        // outside this window; $AEB0/$AEB2 staying poisoned shows that a PC never reaches C1/B3A0.
        int OUT[12] = { 0x0024, 0xAEFF + cmb, 0xB03A + cmb, blk + 0x1D, blk + 0x02,
@@ -1722,17 +1723,17 @@ int runSweepDeadFlagPc(const char* romPath) {
           uint8_t* r = s->ram;
           memcpy(r, base, 0x20000);
           int blk = 0x5E2D + cmb * 0x80, rec = 0x93EE + 7 * cmb;
-          r[0xAF0A + cmb] = ROSTER[ri];
+          r[BR_STAGED_ID + cmb] = ROSTER[ri];
           r[blk + 0x03] = (uint8_t)HP[hp]; r[blk + 0x04] = 0;
-          r[blk + 0x1D] = 0x80; r[0xB03A + cmb] = 0x81;
+          r[blk + 0x1D] = 0x80; r[BR_ATB_FLAG + cmb] = 0x81;
           r[blk + 0x22] = LL[li];
           r[rec + 1] = REC[rc];
           r[blk + 0x39] = MAG[mg];
-          r[0xAD9B] = (uint8_t)ab; r[0xAECB] = (uint8_t)cb;
-          r[0xB158 + cmb] = 0x48; r[0x9F22 + cmb] = r[0x99DD + cmb] = r[0xAFAB + cmb] = 0x5A;   // poisoned outputs
-          r[0xB18B] = 0x5A; r[0x0006] = r[0x0007] = 0x5A; r[0xB1FD] = 0x5A; r[0xAD89] = r[0xAD8A] = 0x5A;
-          r[0xB2C7] = 0x5A; r[0xB202] = r[0xB203] = 0x5A; r[0xAECC] = 0x5A;
-          for (int k = 0; k < 7; k++) r[0xAE91 + k] = 0x5A;
+          r[BR_POPUP_SET] = (uint8_t)ab; r[BR_TARGET_COUNT] = (uint8_t)cb;
+          r[BR_ATB_RELOAD + cmb] = 0x48; r[BR_ATB_BAR_MAX + cmb] = r[BR_ATB_GAUGE_TIMER + cmb] = r[BR_ATB_TIMER + cmb] = 0x5A;   // poisoned outputs
+          r[BR_CURRENT_ACTOR] = 0x5A; r[0x0006] = r[0x0007] = 0x5A; r[BR_FORMULA_TARGET] = 0x5A; r[BR_STAGE_AMOUNT] = r[BR_STAGE_AMOUNT + 1] = 0x5A;
+          r[BR_EFFECT_INDEX] = 0x5A; r[BR_DELTA_STAGE_FLAGS] = r[BR_DELTA_STAGE_FLAGS_COPY] = 0x5A; r[BR_TARGET_LIST] = 0x5A;
+          for (int k = 0; k < 7; k++) r[BR_ACTION_ACTOR + k] = 0x5A;
           memcpy(work, r, 0x20000);
           int arm = CtBattleDeadFlagProbe(work, cmb);
           s->cpu->e = false; s->cpu->mf = true; s->cpu->xf = false; s->cpu->d = false; s->cpu->i = true;
