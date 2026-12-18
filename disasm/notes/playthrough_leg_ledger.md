@@ -861,7 +861,7 @@ Robo. Checks `playthrough-branch-fiona-shrine-and-red-gate-*` (mutation: op 38 o
 Fiona's Villa is played to its end. Left of the side quests: the Sun Stone, the Northern Ruins, the Giant's Claw, the
 Geno Dome.
 
-`137i_retinite` (another way through the same fight, another session's, kept as a second branch of 137h; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
+`137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
 FA / FF (block `+$3E`, the byte C1/E678's defsel 0x3E reads). A water hit sets it to 7F on both halves, `+$3B` to 01 and
@@ -872,6 +872,31 @@ Magus on Ice 2 whenever a half's byte reads 9F/BF/DF/FA/FF; otherwise Robo uses 
 casts Cure 2 under 55%. The pilot played it in six 6000-frame stretches, and the whole leg replays in one pass. The
 core falling does not end the fight; the halves do (gold +2000 at f36299, control back f37647). **SAME** on both
 clocks, every change on the same frame, the end picture 0 px.
+
+`137j_robo_stays_with_fiona` (2304 frames, from 137i's end, 2026-12-17): out of Retinite's room against the sand
+(B held; Up+Left onto the ladder at column 5, then Left from (5, 5) into the exit (4, 4)-(4, 5) of the `$E5:0000`
+table), up 0A0's flow to its exit (14, 6) and onto 1F1 at (360, 728); up and right to the villa, A; under Fiona, A:
+her scene by its boxes. Robo stays (party 010603 -> 010683 -> 010602, Lucca in; `$7F:019E`, `$7F:01F0`, `$7F:01F1`
+change). **SAME** on both clocks, the end picture 0 px.
+What it found: back on 1F1 the port drew a sprite at (32, 40) in another sprite's colours (279 px). The world
+loader runs C2/26D6 (the flag block `$7F:01F0` -> `$1BA7`) at C2/23BA, before the `$027C` dispatch whose arms call
+C2/2C93, the sprites' and palettes' load. There C2/2DE1 reads `$1BA8` bit 7 for where 1F1's Black Omen palette goes
+(`$0A60` set, `$0A80` clear). The port copied the block after its own load, so `$1BA8` still held the first visit's
+flags and the palette landed on `$0A80`, over OBJ palette 3. src/host_world.c now copies the block before the load. On
+the cartridge's clock the tape reports an SPC store mismatch at store 100 (`$2143` 04 against FF); the leg grades SAME
+all the same.
+
+`137k_robo_400_years` (7640 frames, from 137j's end, 2026-12-17): from 1F1 at (408, 680) down onto the Epoch, A; the
+gauge one era up (Y, Up, A): 1F0, 1000 A.D. Left and down to land at (360, 728), up 110 frames to the shrine's cell,
+A: 039, Fiona's Shrine. What starts the scene, read from the ROM (scene 57, script 431): obj8 (the altar, sprite 194
+while `$7F:019E` bit 1 is clear, at (888, 118)) has fn1 `16 9E 02 86 03`: bit 1 clear, it clears bit 3, sets bits 2
+and 1 and plays Robo's 400 years; fn4 ends in `E1 B4 ...`, the forest 1B4. Only the A probe reaches it (C0/1CFC,
+28 px along the facing, 12 across): the sides of the altar stop the lead 32 px away, and from the carpet the lead
+must walk up to (888, 139) first (from (888, 163) the press finds nothing). Then the boxes; the night in the forest
+(1B4@4120, party 010602 -> 020403), control back at f7570. **SAME** on both clocks, every change on the same frame,
+the end picture 0 px.
+
+Left: Fiona's Villa's thread ends here (what follows in 1B4 is the night's own scene, Lucca's past).
 
 ## The whole route on the cartridge's clock: 166 of 166 (2026-11-27)
 
