@@ -38,6 +38,7 @@ enum {
   BR_LZ_OUTPUT_LENGTH         = 0x0306,   // the decompressor C3/0002's output length (word): C3/08A6 stores the end offset - the start ($0303) there (D = $0300); C1/4884 puts two zero bytes after the frame packet at $2D00 + it
   BR_PLAY_CLOCK_SECONDS       = 0x0401,   // the play clock's seconds 0..59: the second of C2/85AE's six counters at $0400 (limits C2:85D0 = 3C 3C 0A 06 0A 0A); the Wondershot's routine takes it mod 10 for its scale (C1/EE2B `LDA $0401`, C1/C92A)
   BR_OBJSLOT_REC              = 0x0520,   // [12 * k] the twelve palette-effect (objslot) records $0520-$05AF; byte 0: mode << 4 | count, 0 off (FD/E3BD, D1/F43C)
+  BR_OAM_MIRROR               = 0x0700,   // [4 * entry] the OAM mirror $0700-$08FF (X, Y, name, attribute) and its high table after it: the NMI's DMA ships $0220 bytes from here (CF/E300-E330); the park CE/F066 and the compose CF/E83A write entries 4 on, the main loop entries 0-3
   BR_FX_CLOUD_OAM_X           = 0x0710,   // [4 * k] the effect program's sprite cloud, sixteen 4-byte OAM records staged at $0710 (OAM entry 4 on), byte 0 the X: the slot's point + the template $4500 + 4k (op 80 09, CD/2C16-2C6F); +1 FX_CLOUD_OAM_Y, +2 the tile $4502 + 4k, +3 the attribute $4503 + 4k | 30
   BR_FX_CLOUD_OAM_Y           = 0x0711,   // [4 * k] the Y of the effect program's sprite cloud, sixteen 4-byte OAM records staged at $0710 (OAM entry 4 on): the slot's point + the template $4501 + 4k, F0 when off the screen (op 80 09, CD/2C16-2C57)
   BR_OAM_HIGH_TABLE           = 0x0900,   // [entry / 4] the OAM mirror's high table $0900-$091F, 2 bits an entry (X bit 8, size): the compose ORs CF/EB60-EB7C's masks in; byte 0 = entries 0-3 (AA four large sprites, |= 55 hidden C1/1AFE, FF at the victory's teardown CF/FCC7-FCC9)
@@ -55,6 +56,7 @@ enum {
   BR_TECH_ROW_SELECTABLE      = 0x1CDB,   // [row 0..19] the open Tech list's rows the cursor may stop on: 0 for a header / empty entry (TECH_LIST >= FB), else 1 (C1/0AD3 builds; C1/13AD up and C1/13F4 down skip the zeros)
   BR_FOOT_X                   = 0x1D0C,   // [combatant] the live foot X (CC/EA82 boot, CF/EC9D the mover)
   BR_FOOT_Y                   = 0x1D23,   // [combatant] the live foot Y (CC/EA82 boot, CF/ECA8 the mover)
+  BR_CELL_BYTE_COUNT          = 0x1D7F,   // [combatant] the cells' OAM byte count the compose walks ($1D73,X, X = combatant + 0C): 0F a PC (CC/E960), CC:F505[the layout] an enemy (CC/EA7E); CF/E8CB skips the cells at 0, CF/E8E8-E8EF makes ($73 + 1) >> 4 template groups of it
   BR_FIELD_SCROLL_COUNTERS    = 0x1D87,   // [2 * k] the field's six scroll counters (words; BG1 X, Y, BG2 X, Y, BG3 X, Y) as the fight takes them over: C0/06CE-0712 copies each to $2C5A.. and $2C70.., CD/0CC6 fills the arena lines' scroll records from $2C70..
   BR_SOUND_CMD                = 0x1E00,   // the sound driver's mailbox, the command byte for JSL C7/0004 (-> $2140, C7/062D); +1 the song / sound id, +2 the pan (C1/619F-61B5 posts id, command, pan)
   BR_CGRAM_BASE               = 0x2000,   // [2 * colour] the base CGRAM page (word), the colours the live page $2200 goes back to (FD/E82C writes it, C1/4A25 MVN copies it over CGRAM_LIVE)
@@ -205,6 +207,7 @@ enum {
   BR_ANIM_PALETTE_TBL         = 0x9882,   // the action's effect palette records in bank CD (word; anim op 60 C1/5D1D, the cycle CC/F214)
   BR_ANIM_SET_IDX             = 0x9884,   // the action config's byte +5: the animation set's index (-> ANIM_SET_PTR, C1/4524)
   BR_ANIM_SET_PTR             = 0x9885,   // the action's animation set in bank CE (word; C1/48EC `$A280 = $9885`)
+  BR_ENEMY_TEMPLATE_PAL       = 0x988B,   // [slot] an enemy's OAM template attribute less 20: CC/EDF4 `LDA $988B,X / ADC #20` into the attribute bytes of its template groups at $11B0 (CC/EDFC-EE78); its one writer is the boot's fill (CC/E354)
   BR_RANGE_THRESHOLD          = 0x9893,   // the range test's threshold (word), a squared distance: the entry stubs C1/2AE3..2B3F load it (0640 = 40^2 C1/2AE3, 0010 C1/2B13, 0100 C1/2B1F, 0900 C1/2B2B), C1/2BA5 compares the sum with it -> RANGE_VERDICT
   BR_ENEMY_MODE_PASS_COUNT    = 0x9897,   // [slot] the mode machine's pass countdown: C1/3724 DECs it while the mode is not 0, at 0 reloads from ENEMY_MODE_PASS_PERIOD and runs the handler pass (C1/373B); the period + the slot at the boot (CC/EBFD)
   BR_ENEMY_MODE_PASS_PERIOD   = 0x989F,   // [slot] the mode machine's pass period, the reload of ENEMY_MODE_PASS_COUNT (C1/3729): CC:F544[((period >> 1) << 2) + (step >> 1)] of the walk record E4:F609[10 * id] (CC/EBE3-EBFA)
@@ -270,6 +273,7 @@ enum {
   BR_CMD_REC_KIND_BITS        = 0x9F38,   // [seat] the bits the confirm ORs with 80 into the command record's +1 (C1/16F7 `ORA $9F38,Y`): 00 Att (C1/162E), 20 Tech (C1/167F), 40 Item (C1/1690); the enqueue clears the head's (C1/1B6D STZ)
   BR_OBJ_PRIORITY_DEFAULT     = 0x9F3B,   // [combatant] OBJ_PRIORITY's restore copy: OBJ_PRIORITY_BASE at the boot (CC/E3F9-E406); script op DA puts it back into $99B5 (C1/7579-7595)
   BR_OAM_PALETTE_BITS         = 0x9F46,   // the palette field ORed into the shadows' (CF/EA8A) and OAM entries 0-3's (CF/E6AA) attributes; 02 at the boot (CC/E37D), op C9 flips bit 3 (CD/1B8B)
+  BR_CELL_OFFSET              = 0x9F47,   // [16 * combatant + 4 * cell] a cell's signed dx (word) and, at +2, dy (word), from the pose record: C1/1F5F-1F73 (sign-extended bytes); the compose adds the foot (CF/EB37-EB44)
   BR_HIDDEN                   = 0x9FF7,   // [combatant] hidden: bit 7 no body / untargetable (op 5E), else no cells (op 29)
   BR_LINK_MASTER_SLOT         = 0xA002,   // the enemy slot the linked parts follow: the last slot whose record +4 has bit 3 (CC/EB86-EB92, with INC $AA63); the link CF/F9D3 places every present enemy at its foot + $AA64 / $AA6C
   BR_POPUP_AT_CURSOR_OFFSET   = 0xA003,   // [combatant] the number's origin adds CURSOR_OFFSET_X / Y to the foot (C1/5B4D `LDA $A003,Y / BNE`, its only reader): INC for an enemy whose record E4:F604[10 * id] has bit 5 (CC/EB95-EBA3 INC $A006,slot)
@@ -375,6 +379,7 @@ enum {
   BR_SHOWDAMAGE_STATE         = 0xA3D1,   // op 50's state: 0 idle, 1 digits cleared (C1/5AE0), 2 popups up (C1/5B2D), back to 0 at C1/5CE9; EndAction waits for 0 (C1/4D00)
   BR_POPUP_ANIM_STEP          = 0xA3D2,   // the popup animator's step: the index into the rise table D1/5E10 (D1/5E49), INC a frame (CF/E7AF), the 80 terminator ends it (CF/E78A); STZ by ShowDamage's second visit (C1/5B2D)
   BR_SHOWDAMAGE_SET           = 0xA3D3,   // op 50's low three bits, the ShowDamage record set its second visit shows: `$9895 & 07` (C1/5B33-5B38, its only writer; TAX into CC:F829); no reader in the battle banks
+  BR_POPUP_ROW_ON             = 0xA3D4,   // [combatant] the combatant has a number row: 1 by ShowDamage's second visit (C1/5CBA), STZ by the action's teardown (CC/F08E); the compose's CF/EEA5 lays the row's four $922D entries while it is set (and SHOWDAMAGE_STATE)
   BR_FX_OBJ_ORDER             = 0xA3DF,   // [11 * object + combatant] the effect objects' draw-order matrix: 80 before / 40 after the combatant (ops 73 / 74 C1/6059, CF/F7FC; wiped CC/F0C4)
   BR_FX_OBJ_LINK              = 0xA437,   // [object] an effect object's link, FF none: a combatant, or 40 | object, whose point it takes every frame (CF/ECC2: CF/ECCB BMI skips); op 1C sets it (C1/56B0), op 1D (C1/56C1) and the wipes (CC/E35A, CC/F0D2) FF
   BR_CMD_HAND_REDRAW_REQ      = 0xA43F,   // the command hand's redraw request: counted by the keys (C1/125E, C1/1275, C1/12A2), drawn and cleared by the next head (C1/0872, STZ C1/08E4)
@@ -401,6 +406,7 @@ enum {
   BR_ENEMY_REC4_BIT7          = 0xA5C5,   // [slot] 80 when the enemy record's +4 has bit 7: the loader's `STA $A5C5,Y` beside FRONT_ENTRY's (CC/EB75-EB83); written only, nothing reads it
   BR_FRONT_ENTRY              = 0xA5CD,   // [combatant] bit 0: the script's always-in-front draw entry (ops 27 / 28, C1/5806 / C1/5840; the draw list CF/E855); bit 7: the enemy record's +4 bit 7 from the loader (CC/EB80 `STA $A5D0,Y`), a body the box test skips (C1/28C2)
   BR_OBJ_PRIORITY_BASE        = 0xA5E3,   // the fight's OBJ attribute base: (BATTLE_FLAGS & 10) | 20, the OAM priority bits (CF/FBAE-FBB5); ORed into the shadow (CF/EA8A), icon (CF/EE88) and effect cells
+  BR_SHADOW_ON                = 0xA5D8,   // [combatant] the ground shadow is drawn: script op D0 INC (C1/7013, C1/7020), D1 STZ (C1/7042, C1/704F); the compose's CF/EA8A `LDA $A5CC,X` (X = combatant + 0C). The port keeps it in CtBattleHost.ascShadow
   BR_ENEMY_MOVE_REF_X         = 0xA5E4,   // [slot] the mover's reference point X: the target's X + radius * trig(bearing + 40) (C1/3A9B, C1/3C16-3C25); C1/3B24 / C1/3CA7 hand it to the position machine as POS_MIRROR_X entry 0B
   BR_ENEMY_MOVE_REF_Y         = 0xA5EC,   // [slot] the mover's reference point Y: the target's Y + radius * trig(bearing) (C1/3A89, C1/3C09-3C13); C1/3B24 / C1/3CA7 hand it to the position machine as POS_MIRROR_Y entry 0B
   BR_MOVE_WANDER_ORBIT_DIR    = 0xA5F4,   // [slot] move class 5's orbit direction: 0 -> +10, else F0 on the bearing (C1/3D67); EOR #01 when the step is blocked (C1/3E1D)

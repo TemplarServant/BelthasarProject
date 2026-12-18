@@ -756,6 +756,15 @@ refuted single-flash pin — is dark between them. Forced crit (`CT_BATTLE_CRITR
 (rel+50) and f276 (rel+91). Re-pin only with a brightness sweep re-showing the two
 onsets.
 
+### battle-oam-builder-on-the-cartridges-wram-vs-oracle (`ct.exe --battleoamrom`, the fight's OAM builder)
+
+Step 0 of disasm/notes/battle_oam_build.md: src/battle_oam.c (the ROM's CE/F066 park + CF/E83A compose, check-only)
+run on the CARTRIDGE's own WRAM at every compose of the rule's attract at f7700 (the 087 Ice Sword fight, recipe
+`saves/attract_087_ice_f7700.state`, tools/fixtures/attract.json) builds the shipped `$0710-$091F` byte for byte:
+`0 differ` over 217 composes, and a coverage line (cells, number rows, effect objects, shadows, afterimages, front
+entries) so a run that stops laying a kind of piece fails. It grades the builder's derivation, not the port's battle
+state (tools/battle_oam_cmp.py does that, with a work list). Re-pin only with a builder change that keeps 0 differ.
+
 ### field-battle-miss-forced (physical MISS presentation, battle_miss_evade.md)
 
 The physical to-hit MISS (`C1/DC64`: miss iff `hit×100/evade < rand(0..99)`, hit =
