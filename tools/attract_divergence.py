@@ -682,7 +682,7 @@ def main():
     print('attract-divergence: %d visits compared, %d events (%s) -> %s'
           % (sum(1 for r in rows if not r.get('skip')), len(events),
              ', '.join('%d %s' % (v, k) for k, v in sorted(kinds.items())) or 'none',
-             os.path.join(a.out, 'report.html')))
+             os.path.join(a.out, 'report.html').replace(os.sep, '/')))   # one spelling on every system: checks pin this line
     return 0
 
 
