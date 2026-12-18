@@ -19,6 +19,7 @@ typedef struct {
 extern HostDbg dbg;
 extern int g_ruleAudio;
 extern int g_hostInteractive;
+void CtHostPaceReanchor(void);   // src/field.c: the frame pacing starts again from the next frame
 extern uint8_t g_wipeOn[CAMH], g_wipeBd[3];
 extern int16_t g_wipeL[CAMH], g_wipeR[CAMH];
 extern CtAudio* g_fieldAudio;

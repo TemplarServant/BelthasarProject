@@ -140,6 +140,9 @@ int g_sndPaced = 0;          // a paced real-time host (not --selftest, not CT_N
 #define HOST_STALL_MS 250.0             // behind by more than this = a stall: drop it instead of fast-forwarding
 static double g_hostT0 = -1.0;          // ms (performance counter), the anchor frame k is counted from
 static long   g_hostFrames = 0;         // engine frames paced since the anchor
+// The pacing starts again from the next frame: a pause is not a stall to catch up on (Android's return to the
+// foreground, src/field_nmi.c).
+void CtHostPaceReanchor(void) { g_hostT0 = -1.0; g_hostFrames = 0; }
 static int    g_hostSkipPresent = 0;    // a whole frame behind: this pass's present is skipped
 static double g_hostSkipLate = 0.0;     // ...how late the pass that chose the skip ended
 long   g_hostPresentSkips = 0, g_hostReanchors = 0;   // CT_AUDIO_PACE reports these
