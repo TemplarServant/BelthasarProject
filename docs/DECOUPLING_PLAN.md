@@ -214,7 +214,8 @@ The core publishes one `Frame` per tick. A backend draws it. The frame is cut wh
   | Colour, brightness, the wipe, the text box, the caption plane | not started | |
 
   A step is checked port against port before the suite: the build of main and the build of the branch run the whole
-  attract (`--scene 433`, 9,000 frames) and every second presented picture must be byte-identical.
+  attract (`--scene 433`, 9,000 frames) and every second presented picture must be byte-identical. `tools/port_ab.py <A.exe> <B.exe>`
+  does it.
 - **The raster share is a ratchet:** how much of a frame still travels as a raster program. It only goes down, and it
   is the honest measure of what an HD backend cannot draw yet.
 
