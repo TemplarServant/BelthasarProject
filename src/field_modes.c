@@ -75,7 +75,7 @@
 // The --menucost mode.
 int fieldModeMenuCost(int argc, char** argv, int i) {
   static uint8_t rom[0x400000], sram[0x2000];          //   the C model graded against tools/vwf_cost_proto.py's
-  FILE* fr = fopen("Chrono_Trigger_USA_SNES.sfc", "rb"); FILE* fs = fopen(argv[i + 1], "rb");
+  FILE* fr = fopen(CT_ROM_FILE, "rb"); FILE* fs = fopen(argv[i + 1], "rb");
   long rl = fr ? (long)fread(rom, 1, sizeof rom, fr) : 0;
   if (fs) { size_t n = fread(sram, 1, sizeof sram, fs); (void)n; }
   if (fr) fclose(fr); if (fs) fclose(fs);
@@ -201,7 +201,7 @@ int fieldModeWipeCall(int argc, char** argv, int i) {
   FILE* wf = fopen(ip, "rb"); if (!wf) { printf("wipecall: cannot open %s\n", ip); return 1; }
   size_t got = fread(wr, 1, sizeof wr, wf); fclose(wf);
   if (got != sizeof wr) { printf("wipecall: %s is %u bytes, need 131072\n", ip, (unsigned)got); return 1; }
-  { const char* rp = getenv("CT_ROM"); if (!rp) rp = "Chrono_Trigger_USA_SNES.sfc"; if (!CtBattleRom(0)) CtBattleLoadRom(rp); }
+  { const char* rp = getenv("CT_ROM"); if (!rp) rp = CT_ROM_FILE; if (!CtBattleRom(0)) CtBattleLoadRom(rp); }
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   int r = CtWipeRoutine(rom, rl, wr, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB);
   printf("wipecall: -> r=%d $0351=%02X $0386=%02X\n", r, wr[0x0351], wr[FR_C3_SEED]);
@@ -218,7 +218,7 @@ int fieldModeOwWinCall(int argc, char** argv, int i) {
   FILE* wf = fopen(ip, "rb"); if (!wf) { printf("owwincall: cannot open %s\n", ip); return 1; }
   size_t got = fread(wr, 1, sizeof wr, wf); fclose(wf);
   if (got != sizeof wr) { printf("owwincall: %s is %u bytes, need 131072\n", ip, (unsigned)got); return 1; }
-  { const char* rp = getenv("CT_ROM"); if (!rp) rp = "Chrono_Trigger_USA_SNES.sfc"; if (!CtBattleRom(0)) CtBattleLoadRom(rp); }
+  { const char* rp = getenv("CT_ROM"); if (!rp) rp = CT_ROM_FILE; if (!CtBattleRom(0)) CtBattleLoadRom(rp); }
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   int r = CtOwWindowObject(rom, rl, wr, tg);
   printf("owwincall: $%06X -> r=%d $0351=%02X $0386=%02X $8A25=%02X%02X $8A27=%02X%02X\n", tg, r,

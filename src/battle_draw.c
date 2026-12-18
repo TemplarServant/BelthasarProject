@@ -29,6 +29,7 @@
 #include "tables/animeng_e4_pc.h"     // pose selections: idle cycle, attack ladder, foot origins
 #include "field_canvas.h"
 #include "battle_draw.h"
+#include "rom_verify.h"
 
 // ---- Battle HUD strip ----
 // Drawn over the composed field at renderY CT_BHUD_Y0..+CT_BHUD_H from the strip's VRAM image (battle.c
@@ -918,7 +919,7 @@ static void battleEnemyPoseTrace(const CtBattleHost* h, const char* tag, int fac
 int ctAnimengSelfcheck(void) {
   static uint8_t win[0xA0][32];
   if (!CtBattleRom(0)) {                                   // the selfcheck runs before the battle ROM load
-    const char* rp = getenv("CT_ROM"); if (!rp) rp = "Chrono_Trigger_USA_SNES.sfc";
+    const char* rp = getenv("CT_ROM"); if (!rp) rp = CT_ROM_FILE;
     CtBattleLoadRom(rp);
   }
   const char* pd = getenv("CT_ANIMENG_POSEDUMP");
@@ -992,7 +993,7 @@ int ctAnimengSelfcheck(void) {
     static const int MF0[5] = { 0x1C, 0x2D, 0x90, 0x91, 0x6F };
     static const int MF2[5] = { 0x24, 0x35, 0x94, 0x95, 0x75 };
     if (!CtBattleRom(0)) {                                 // selfcheck may run before the battle ROM load
-      const char* rp = getenv("CT_ROM"); if (!rp) rp = "Chrono_Trigger_USA_SNES.sfc";
+      const char* rp = getenv("CT_ROM"); if (!rp) rp = CT_ROM_FILE;
       CtBattleLoadRom(rp);
     }
     int okM = 1; char l0[64], l2[64]; int p0 = 0, p2 = 0;
@@ -1026,7 +1027,7 @@ int ctAnimengSelfcheck(void) {
 // must match the oracle-staged $97D9[0] window, and the idle pose must gather fully from each enemy's ROM sheet
 // (CtBattleEnemyIdleGather). Needs the ROM.
 int ctEnemyStageSelfcheck(void) {
-  const char* rp = getenv("CT_ROM"); if (!rp) rp = "Chrono_Trigger_USA_SNES.sfc";
+  const char* rp = getenv("CT_ROM"); if (!rp) rp = CT_ROM_FILE;
   if (!CtBattleRom(0)) CtBattleLoadRom(rp);
   if (!CtBattleRom(0)) { printf("enemystagecheck: NO ROM (set CT_ROM) -> SKIP\n"); return 0; }
   // Expected = the oracle's staging (dossier sec. 3): {animId, ptrA, ptrB, E3, sheet, stride}.

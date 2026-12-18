@@ -49,7 +49,7 @@
 
 // (the asset directory and the VM's run, demo and lockstep diff (--assetinfo, --vm, --vmdemo, --vmdiff): harness_vm.c)
 
-const char* DEFAULT_ROM = "Chrono_Trigger_USA_SNES.sfc";   // (harness_util.h)
+const char* DEFAULT_ROM = CT_ROM_FILE;   // (harness_util.h)
 
 // (the oracle dumps and state modes: harness_dumps.c)
 

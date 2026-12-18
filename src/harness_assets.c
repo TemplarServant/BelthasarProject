@@ -448,7 +448,7 @@ int runLzPack(int argc, char** argv, int i) {
 // --animoplen <out>: the battle anim interpreter's opcode lengths (CtBattleAnimOpLens), one signed byte per op 00-FF
 // (-1 = none) -- tools/gen/anim_oplen.py's saves/anim_oplen.bin, the anim scripts' closure walks with it.
 int runAnimOpLen(int argc, char** argv, int i) {
-  if (!CtBattleLoadRom("Chrono_Trigger_USA_SNES.sfc")) { printf("animoplen: no ROM\n"); return 1; }
+  if (!CtBattleLoadRom(CT_ROM_FILE)) { printf("animoplen: no ROM\n"); return 1; }
   int len[256]; uint8_t b[256]; int n = 0; CtBattleAnimOpLens(len);
   for (int k = 0; k < 256; k++) { b[k] = (uint8_t)(len[k] < 0 ? 0xFF : len[k]); if (len[k] > 0) n++; }
   FILE* f = fopen(argv[i + 1], "wb"); if (!f) { printf("animoplen: cannot write %s\n", argv[i + 1]); return 1; }
