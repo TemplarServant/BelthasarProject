@@ -339,7 +339,7 @@ also in the two whole-route checks (149/177 and 177/177, by addition; `cmp all` 
 lost the last fight on the cartridge, which is why the fort is played twice: disasm/notes/playthrough_leg_ledger.md,
 "Side quests".
 
-### playthrough-branch-retinite-vs-rule-cartridge, playthrough-branch-retinite-on-the-cartridges-clock (`python tools/playthrough.py cmp 137i_retinite [--clock]`)
+### playthrough-branch-retinite-vs-rule-cartridge, playthrough-branch-retinite-on-the-cartridges-clock (`python tools/playthrough.py cmp 137i_retinite_marle_ayla [--clock]`)
 
 Fiona's Villa side quest, the fight in the Sunken Desert's last room (ROADMAP G1): branch leg `137i`, from 137h's end --
 the party exchange (Marle, Ayla, Crono), the walk into the pincers' zone, Retinite won by `tools/battle_pilot.py`
@@ -347,7 +347,7 @@ the party exchange (Marle, Ayla, Crono), the walk into the pincers' zone, Retini
 SAME on both clocks, the end picture 0 px. The line is also in the two whole-route checks (152/181 and 181/181, by
 addition; `cmp all` was not run again). Mutation: the AI's element condition 15 (C1/959A) inverted -- the parts never
 take the water reaction. Re-pin only when the leg's pad changes in the route. The fight's rules, read off the AI
-scripts: disasm/notes/playthrough_leg_ledger.md, `137i_retinite`.
+scripts: disasm/notes/playthrough_leg_ledger.md, `137i_retinite_marle_ayla`.
 
 ### playthrough-branch-fiona-robo-stays-vs-rule-cartridge, playthrough-branch-fiona-robo-stays-on-the-cartridges-clock (`python tools/playthrough.py cmp 137j_fiona_robo_stays [--clock]`)
 

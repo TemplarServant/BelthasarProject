@@ -813,7 +813,7 @@ What it found: the ambush writes the conveyor momentum `$7E:1D2A = 0000` with op
 collision image kept its own copy, so its lead slid on and the room staged one Mohavor where the cartridge has three
 (src/field_collide.c now takes the momentum from the scene's WRAM and hands it back; [collision.md](collision.md) 3d).
 
-`137i_retinite` (15700 frames, from 137h's end): 0A1's scene (Robo: the monsters cause the desert), control on f812; the
+`137i_retinite_marle_ayla` (15700 frames, from 137h's end): 0A1's scene (Robo: the monsters cause the desert), control on f812; the
 exchange (Y): Ayla for Magus and Crono for Robo (the cursor stays on the reserve column after a swap; Right / Left keep
 the row) -- Marle, Ayla, Crono, the party the guides give; into obj2's zone (x 7-11, y 11-15: run, B, against the sand)
 while obj1's roll shows the pincers there (obj16 fn4: 0C obj2 / BD / 0B obj2): song 29, `D8 92 C0`. The fight, read off
@@ -861,7 +861,7 @@ Robo. Checks `playthrough-branch-fiona-shrine-and-red-gate-*` (mutation: op 38 o
 Fiona's Villa is played to its end. Left of the side quests: the Sun Stone, the Northern Ruins, the Giant's Claw, the
 Geno Dome.
 
-`137i_retinite_ice2` (another way through the same fight, another session's, kept as a second branch of 137h; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
+`137i_retinite` (another way through the same fight, another session's, kept as a second branch of 137h; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
 FA / FF (block `+$3E`, the byte C1/E678's defsel 0x3E reads). A water hit sets it to 7F on both halves, `+$3B` to 01 and

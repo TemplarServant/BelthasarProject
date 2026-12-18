@@ -53024,11 +53024,11 @@
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite DIFFERENT -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 54140 px at port +0",
-        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
         "playthrough: 137j_fiona_robo_stays SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010500 010503 010583 010502 | gold 61384 | hp 709 (1) | ctrl 2 | end picture 0 px at port -1",
         "playthrough: 137k_fiona_shrine_campfire SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010502 828282 028282 020482 020403 | gold 61384 | hp 709 (1) | ctrl 3 | end picture 0 px at port +0",
         "playthrough: 137l_lucca_red_gate SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 709 (1) | ctrl 12 | end picture 0 px at port -1",
-        "playthrough: 137i_retinite_ice2 SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 156/185 legs SAME"
       ],
       "pin": [
@@ -53238,11 +53238,11 @@
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite SAME -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 0 px at port -2",
-        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
         "playthrough: 137j_fiona_robo_stays SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010500 010503 010583 010502 | gold 61384 | hp 709 (1) | ctrl 2 | end picture 0 px at port -1",
         "playthrough: 137k_fiona_shrine_campfire SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010502 828282 028282 020482 020403 | gold 61384 | hp 709 (1) | ctrl 3 | end picture 0 px at port +0",
         "playthrough: 137l_lucca_red_gate SAME -- locs 1B4 053 00A 003 004 00A 053 1F0 | story D5 40 D5 40 D5 | party 020403 020483 028383 020483 028383 020083 000283 000203 | gold 61384 | hp 709 (1) | ctrl 12 | end picture 0 px at port -1",
-        "playthrough: 137i_retinite_ice2 SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 | gold 61384 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 185/185 legs SAME"
       ],
       "pin": [
@@ -54250,11 +54250,11 @@
         "python",
         "tools/playthrough.py",
         "cmp",
-        "137i_retinite"
+        "137i_retinite_marle_ayla"
       ],
       "env": {},
       "expect": [
-        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
         "playthrough: 1/1 legs SAME"
       ],
       "pin": [
@@ -54286,12 +54286,12 @@
         "python",
         "tools/playthrough.py",
         "cmp",
-        "137i_retinite",
+        "137i_retinite_marle_ayla",
         "--clock"
       ],
       "env": {},
       "expect": [
-        "playthrough: 137i_retinite SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137i_retinite_marle_ayla SAME -- locs 0A1 | story D5 | party 010603 010503 010500 | gold 61384 | hp 709 (3) | ctrl 5 | end picture 0 px at port -1",
         "playthrough: 1/1 legs SAME"
       ],
       "pin": [
