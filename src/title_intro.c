@@ -331,7 +331,7 @@ static void ctSndMail(CtTitleIntro* t, int off, uint8_t v) {
   if (t->snd.mail) t->snd.mail(t->snd.ctx, off, v);
 }
 static void ctSndPost(CtTitleIntro* t) {
-  if (t->snd.post) t->snd.post(t->snd.ctx);
+  if (t->snd.post) t->snd.post(t->snd.ctx, NULL, NULL);
 }
 
 static void ctTaskExit(CtTitleIntro* t) {
@@ -582,7 +582,7 @@ static void ctScriptRun(CtTitleIntro* t, int pg) {
 void CtTitleIntroReset(CtTitleIntro* t) {
   if (!t) return;
   uint8_t page = t->page;                            // $0382 outlives every stage, this one included
-  CtTitleSoundSink snd = t->snd;                     // ...and the host's mailbox attachment is not machine state:
+  CtSoundPort snd = t->snd;                          // ...and the host's mailbox attachment is not machine state:
   memset(t, 0, sizeof *t);                           //    the title is re-opened by every `FF 02`, not only at boot
   t->page = page;
   t->snd = snd;
@@ -657,7 +657,7 @@ int CtTitleIntroResetStage(CtTitleIntro* t, int stage) {
   if (!setup) return 0;                              // nothing is touched -- whatever was running
                                                      // in this machine keeps its state
   uint8_t page = t->page;                            // the one cell the init leaves alone
-  CtTitleSoundSink snd = t->snd;                     // ...and the host's mailbox attachment, which is not machine state
+  CtSoundPort snd = t->snd;                          // ...and the host's mailbox attachment, which is not machine state
   memset(t, 0, sizeof *t);                           //   (CtTitleIntroReset keeps it too: a later title must still
   t->page = page;                                    //   post its song and its exit fade)
   t->snd = snd;
@@ -673,7 +673,7 @@ int CtTitleIntroResetStage(CtTitleIntro* t, int stage) {
 }
 
 void CtTitleIntroInput(CtTitleIntro* t, uint16_t joy) { if (t) t->joy = joy; }
-void CtTitleIntroSetSoundSink(CtTitleIntro* t, const CtTitleSoundSink* s) {
+void CtTitleIntroSetSoundSink(CtTitleIntro* t, const CtSoundPort* s) {
   if (!t) return;
   if (s) t->snd = *s; else memset(&t->snd, 0, sizeof t->snd);
 }

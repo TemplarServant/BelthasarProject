@@ -37,7 +37,7 @@ static inline uint8_t owRB(long o) { return CtRomByte(g_owRom, g_owRomLen, o); }
 extern const uint8_t kLeadWalkId[8];   // C2:397F, the lead's walk ids (world.c)
 
 extern CtWorldStream* g_obStream;
-extern CtWorldJslFn g_owJsl;
+extern CtSoundPort g_owSound;
 extern CtWorldLeadSlotFn g_owLeadSlot;
 extern void* g_owLeadSlotCtx;
 extern int g_owResumeBlock;

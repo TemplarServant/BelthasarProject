@@ -11,6 +11,7 @@
 #define CT_TITLE_INTRO_H
 
 #include <stdint.h>
+#include "sound_port.h"
 
 // The overlay's live cells, in the order src/data/title_intro.h seeds them.
 enum {
@@ -22,12 +23,8 @@ enum {
 // The sound commands the exit issues ($7E:34AB, $7E:34C2): stores into the mailbox $7E:1E00, then the
 // `JSL $C7:0004` that flushes it. Kept as separate stores because $34D5 sets only $1E00; $1E01..$1E03 keep
 // what the last command left ($1E03 is persistent RAM, audio_commands.md sec. 10.4).
-typedef struct CtTitleSoundSink {
-  void* ctx;
-  void (*mail)(void* ctx, int off, uint8_t v);   // STA $1E00+off
-  void (*post)(void* ctx);                       // JSL $C7:0004
-  void (*wait)(void* ctx);                       // $7E:5AAA `LDA $2143 / AND #$0F / BEQ`
-} CtTitleSoundSink;
+// The hook is a CtSoundPort (sound_port.h): `mail` is `STA $1E00+off`, `post` the `JSL $C7:0004` (no page of its own,
+// so mem7E is NULL), `wait` $7E:5AAA's `LDA $2143 / AND #$0F / BEQ`.
 
 // $2123/$2124/$2125: per-layer window enables and the mask logic, in the LakeSnes layer order
 // (BG1..BG4, OBJ, and 5 = the COLOUR window, which $2130's clip/prevent-math modes test).
@@ -91,7 +88,7 @@ typedef struct CtTitleIntro {
   uint16_t joy;                    // $0002 -- the frame's auto-read joypad, as C3/0A8E leaves it
   uint8_t  exitFlag;               // $7F0060, as $7E:5B99 leaves it (cleared by holding L or R)
   uint8_t  done;                   // $7E:0000 -- the sequence's done flag: the stage is over
-  CtTitleSoundSink snd;            // where $7E:34AB's and $34C2's commands go
+  CtSoundPort snd;                 // where $7E:34AB's and $34C2's commands go
 
   struct CtTiLatch {                // the vblank latch: the PPU state this frame renders with
     int16_t  m7[4];                // $211B-$211E
@@ -128,7 +125,7 @@ int  CtTitleIntroResetStage(CtTitleIntro* t, int stage);
 // suppresses $7F0060, so the boot falls into the demo.
 void CtTitleIntroInput(CtTitleIntro* t, uint16_t joy);
 // Attach the sound mailbox. Without it the exit's two commands are not issued; nothing else changes.
-void CtTitleIntroSetSoundSink(CtTitleIntro* t, const CtTitleSoundSink* s);
+void CtTitleIntroSetSoundSink(CtTitleIntro* t, const CtSoundPort* s);
 // The title setup's music ($7E:5AA5 `LDA #$30 / JSR $375F`), issued once before the first NMI (so not a task);
 // the rest of $7E:5978 is graphics, which the generator captures. $375F latches the id into both $0389 and
 // $038A, which keeps the NMI's watcher (C3/09A4) from loading it again.

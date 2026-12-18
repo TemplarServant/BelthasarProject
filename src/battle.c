@@ -627,23 +627,23 @@ static void battlePcEquipDerive(uint8_t* s, const uint8_t* rom, long romLen, uns
     if (rb < romLen) s[blk + 0x3D] = (uint8_t)(stat + CtRomByte(rom, 0x400000L, (long)(rb))); }
 }
 
-static CtBattleSoundSink gBattleSnd;
+static CtSoundPort gBattleSnd;
 int gBattleSndOn = 0;
-void CtBattleSetSoundSink(const CtBattleSoundSink* sink) {
+void CtBattleSetSoundSink(const CtSoundPort* sink) {
   if (sink && sink->post) { gBattleSnd = *sink; gBattleSndOn = 1; }
   else { gBattleSndOn = 0; }
 }
-// This frame's NMI as the main thread finds it (CtBattleSoundSink.postRule): the line the service's last raster wait
+// This frame's NMI as the main thread finds it (the sound port's CtSoundAt): the line the service's last raster wait
 // releases (CD/09AA's `LDA #40 / JSR CD/3B82`, or op C1, CD/1D93) and whether it ran the pad latch (D1/E7DA `JSL
 // CD/0C95`). oracle_logical_frames.md, "Source notes".
 static int gBattleNmiLine = 0, gBattleNmiPad = 0;
 void battleNmiWaitLine(int b) { gBattleNmiLine = b > gBattleNmiLine + 1 ? b : gBattleNmiLine + 1; }
 static void battleSndPostJsl(CtBattleHost* h, uint8_t* s) {
-  if (!gBattleSnd.postRule) { gBattleSnd.post(gBattleSnd.ctx, s); return; }
   // Under the timing rule (docs/DECISIONS.md) the JSL costs its own SPC time from where this frame's NMI left
   // the beam; the frames it crosses stall the main thread (battleTickBody's sndStall gate). An SFX post
   // normally crosses none: the driver answers within one of its loops.
-  int n = gBattleSnd.postRule(gBattleSnd.ctx, s, gBattleNmiLine, gBattleNmiPad);
+  CtSoundAt at = { gBattleNmiLine, gBattleNmiPad };
+  int n = gBattleSnd.post(gBattleSnd.ctx, s, &at);   // (-1 from a port with no clock: nothing stalls)
   if (n > 0) {
     h->sndStall += n;
     if (getenv("CT_SNDTRACE"))

@@ -4,6 +4,7 @@
 #define CT_VM_H
 
 #include <stdint.h>
+#include "sound_port.h"
 
 typedef struct {
   int sprite;     // -1 = none
@@ -206,17 +207,9 @@ void CtSceneGetParty(const CtScene* sc, int* a, int* b, int* c);
 // and poll the APU's out ports ($2141, $2143). The VM reaches both through this hook. `post` is the JSL and is
 // synchronous, as the ROM's is (two objects can stage commands in one frame, each serviced before the next).
 // `port` reads APUIO k (SPC -> CPU). With no sink `port` reads 0, so the $ED/$EE waits fall through.
-typedef struct {
-  void*   ctx;
-  int   (*post)(void* ctx, uint8_t* mem7E, int startLine);   // JSL $C7:0004 on the staged $1E00 mailbox.
-                                              // Returns what the JSL cost the parked field, frames*1024 + the
-                                              // raster line it returned on (audio.c's loader clock), given the
-                                              // line it began on; -1 = unpriced (no clock behind this sink).
-  uint8_t (*port)(void* ctx, int k);          // read $2140+k (k = 0..3)
-  int   (*songBytes)(void* ctx, const uint8_t* mem7E, uint8_t out[2]);   // what a song command's JSL leaves in $1E02 /
-                                              // $1E03 (C7/0A39-0A51: the song's record); 0 = the JSL writes neither
-} CtSoundSink;
-void CtSceneSetSoundSink(const CtSoundSink* sink);   // NULL detaches
+// The hook is a CtSoundPort (sound_port.h): `post` takes the raster line the op runs on in CtSoundAt.line and returns
+// frames * 1024 + the line it returned on (audio.c's loader clock), -1 = unpriced (no clock behind this port).
+void CtSceneSetSoundSink(const CtSoundPort* sink);   // NULL detaches
 // A location load's last JSLs (its init runner and obj0's slot 1), queued while the mode is on and posted by the flush
 // in the load's last frame (ct_vm.c gLoadPost).
 void CtSceneLoadPostsMode(int on);

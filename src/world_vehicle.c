@@ -245,11 +245,11 @@ int obClass7849(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
 }
 // The pass's own JSL C7/0004: a native that posts to the sound driver inline (C2/2F0F, C2/2F49) stays in bank C7 while
 // every NMI met finds the pass incomplete (`$4C` bit 0, C2/0178 `JMP C2/033D`). The host prices the JSL on its own SPC
-// (g_owJsl: NMIs crossed) and holds the world that many frames (field.c). ow_party_followers.md sec. 6.
-CtWorldJslFn g_owJsl = NULL;
+// (g_owSound.post: NMIs crossed) and holds the world that many frames (field.c). ow_party_followers.md sec. 6.
+CtSoundPort g_owSound;
 int g_owSuspendNmis = 0;      // NMIs the pass's inline JSL crossed: the pass is suspended until they are spent
 int g_owResumeBlock = -1;     // ...on this block (its script resumes at its saved pc)
-void CtWorldSetJsl(CtWorldJslFn fn) { g_owJsl = fn; }
+void CtWorldSetSoundPort(const CtSoundPort* port) { if (port) g_owSound = *port; else memset(&g_owSound, 0, sizeof g_owSound); }
 CtWorldLeadSlotFn g_owLeadSlot = NULL;       // the host's mover, called in the lead's slot of the pass
 void* g_owLeadSlotCtx = NULL;
 void CtWorldSetLeadSlot(CtWorldLeadSlotFn fn, void* ctx) { g_owLeadSlot = fn; g_owLeadSlotCtx = ctx; }
@@ -266,7 +266,7 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     else song = ram[WR_REGION_SONG + CtWorldRegion(ram, ram[MR_FIELD_LEAD_TILE_X] >> 1, ram[MR_FIELD_LEAD_TILE_Y] >> 1)];
     ram[BR_SOUND_CMD + 1] = song; ram[MR_WORLD_SONG_PLAYING] = song;
     ram[BR_SOUND_CMD] = 0x10; ram[BR_SOUND_CMD + 2] = 0xFF; ram[BR_SOUND_CMD + 3] = 0x80;
-    if (g_owJsl) { int n = g_owJsl(ram); if (n > 0) g_owSuspendNmis = n; }
+    if (g_owSound.post) { int n = g_owSound.post(g_owSound.ctx, ram, NULL); if (n > 0) g_owSuspendNmis = n; }
     return;
   }
   if (addr == 0x7BC4) {
