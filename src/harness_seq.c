@@ -27,6 +27,9 @@
 #include "battle.h"   // --sweepaitarget: C1/B8BB's resolvers (CtBattleAiResolveList)
 #include "statehandler.h"
 #include "harness_seq.h"
+#include "field_ram.h"
+#include "menu_ram.h"
+#include "seq_ram.h"
 #include "harness_util.h"
 
 // --seqppucmp <state> <frames>: the sequence picture through the vendored PPU (src/seq_ppu.c) against the oracle's
@@ -303,7 +306,7 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
   // The setup's NMI: once the overlay has the operand in $0384 and the common init has cleared $0008, the first INC $08.
   int waited = 0, armed = 0;
   for (;;) {
-    if (s->ram[0x0384] == (uint8_t)operand && s->ram[0x08] == 0 && s->ram[0x09] == 0) armed = 1;
+    if (s->ram[FR_SEQUENCE_ENTRY] == (uint8_t)operand && s->ram[0x08] == 0 && s->ram[0x09] == 0) armed = 1;
     else if (armed && s->ram[0x08] == 1 && s->ram[0x09] == 0) break;
     if (waited >= 300) break;
     RPC_PAD(); CtOracleRunFrame(s); waited++;
@@ -324,12 +327,12 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
     // (entry 5: the state once the cartridge's NMI has returned -- its tasks run on past the vblank in the oracle's real time,
     //  the picture's last register writes with them; under the rule they are the vblank's)
     if (e5) { for (long g = 0; !rpc5InMain(s) && s->cpu->k != 0xC7 && !s->inVblank && g < 8000000; g++) rpcOp(s, k);   // (C7: back in a song's upload)
-              seqPicFromPpu(&q, s->ppu); q5en = s->ram[0x038C]; memcpy(q5w, s->ram, sizeof q5w);
+              seqPicFromPpu(&q, s->ppu); q5en = s->ram[SR_HDMAEN_SHADOW]; memcpy(q5w, s->ram, sizeof q5w);
               memcpy(w + 0x1400, e5Map, 0x800); w[0x3B] = e5Cnt[0]; w[0x3C] = e5Cnt[1]; }
     uint16_t joy = s->portAutoRead[0];                                  // $4218 / $4219 as the NMI read them (C3/0A99)
     int st = rpcFrame(w, (uint8_t)operand, joy, &io);
     if (e5 && g_rpc5Bus) {                                    // (rpc5Op: a draw that read another open bus)
-      g_rpc5Bus = 0; w[0x0386] = s->ram[0x0386]; w[0x004D] = s->ram[0x004D];
+      g_rpc5Bus = 0; w[FR_C3_SEED] = s->ram[FR_C3_SEED]; w[0x004D] = s->ram[0x004D];
       if (w[0x004C] == 0xFF) CtEntry5PicMosaic(&sp, (uint8_t)(w[0x004D] | 0x01));
       printf("racepiccmp: f%d an RNG call read an open bus other than 21 at C3/02EB: the RNG taken from the cartridge\n", k);
     }
@@ -611,7 +614,7 @@ int runGwarpCmp(const char* romPath, const char* statePath, int frames) {
       int lit = 0; for (int i = 0; i < 256 * 224 * 3; i++) if (rgb[i]) { lit = 1; break; }
       litFrames += lit; if (lit && firstLit < 0) firstLit = k;
     }
-    if (getenv("GWARPCMP_VERBOSE")) printf("gwarpcmp: f%d $051B=%04X wram %d vram %d cgram %d oam %d\n", k, w[0x51B] | (w[0x51C] << 8), wb, vb, cb, ob);
+    if (getenv("GWARPCMP_VERBOSE")) printf("gwarpcmp: f%d $051B=%04X wram %d vram %d cgram %d oam %d\n", k, w[FR_GWARP_NMI_COUNT] | (w[FR_GWARP_NMI_COUNT + 1] << 8), wb, vb, cb, ob);
     if (st) break;
   }
   printf("gwarpcmp: FF %02X: %s; WRAM / VRAM / CGRAM / OAM graded on %d frames (from the poll's, 112): %d / %d differ (first %d / %d); "
@@ -832,12 +835,12 @@ int runWipeDump(const char* romPath, const char* statePath, int k, const char* i
          "v=%u h=%u latched=%d hSecond=%d vSecond=%d bus2=%02X $0350=%02X $0351=%02X $013C=%02X $0386=%02X\n",
          k, entryPc, g, (unsigned)(s->frames - fr0), c->a, c->x, c->y, c->sp, c->dp, c->db, c->mf, c->xf, c->i, c->c, s->vPos, s->hPos,
          s->ppu->countersLatched, s->ppu->hCountSecond, s->ppu->vCountSecond, s->ppu->ppu2openBus,
-         s->ram[0x0350], s->ram[0x0351], s->ram[0x013C], s->ram[0x0386]);
+         s->ram[0x0350], s->ram[0x0351], s->ram[0x013C], s->ram[FR_C3_SEED]);
   long g2 = 0;
   while ((((uint32_t)s->cpu->k << 16) | s->cpu->pc) != exitPc && g2++ < 20000000) cpu_runOpcode(s->cpu);
   { FILE* f = fopen(outPath, "wb"); if (f) { fwrite(s->ram, 1, sizeof s->ram, f); fclose(f); } }
   printf("wipedump: back at %06X after %ld instructions -- $0351=%02X $0386=%02X v=%u h=%u -> %s, %s\n", exitPc,
-         g2, s->ram[0x0351], s->ram[0x0386], s->vPos, s->hPos, inPath, outPath);
+         g2, s->ram[0x0351], s->ram[FR_C3_SEED], s->vPos, s->hPos, inPath, outPath);
   // The window registers the frame draws with, as the last NMI pushed them (a channel the call enables through the
   // HDMAEN shadow starts at the next NMI).
   printf("wipedump: regs now -- W1=%d..%d W2=%d..%d hdma ch2=%d ch7=%d\n", s->ppu->window1left, s->ppu->window1right,
@@ -851,7 +854,7 @@ int runWipeDump(const char* romPath, const char* statePath, int k, const char* i
       if (v >= 225) break;
       if (!dumped && maskPath && (((uint32_t)s->cpu->k << 16) | s->cpu->pc) == maskPc) { dumped = 1;
         FILE* f = fopen(maskPath, "wb"); if (f) { fwrite(s->ram, 1, sizeof s->ram, f); fclose(f); }
-        printf("wipedump: %06X at line %d -- $0153=%02X -> %s\n", maskPc, v, s->ram[0x0153], maskPath); }
+        printf("wipedump: %06X at line %d -- $0153=%02X -> %s\n", maskPc, v, s->ram[FR_HDMA_BUILD_FLAGS], maskPath); }
       cpu_runOpcode(s->cpu);
       if (v == lastV) continue;
       lastV = v;
@@ -1073,7 +1076,7 @@ int runXlatPhase(const char* romPath, const char* statePath, uint32_t handoff, i
     while (s->frames == fr) cpu_runOpcode(s->cpu);
     uint32_t pic = 0;
     for (int y = 0; y < 224; y++) pic ^= xlatCrc(&s->ppu->pixelBuffer[(y + (s->ppu->evenFrame ? 0 : 239)) * 2048], 2048) + (uint32_t)y;
-    printf("f%03u rng=%02X hs=%02X/%02X vram=%08X oam=%08X pic=%08X\n", s->frames - f0, s->ram[0x386], s->ram[0x1402],
+    printf("f%03u rng=%02X hs=%02X/%02X vram=%08X oam=%08X pic=%08X\n", s->frames - f0, s->ram[FR_C3_SEED], s->ram[0x1402],
            s->ram[0x1410], xlatCrc((const uint8_t*)s->ppu->vram, sizeof s->ppu->vram), xlatCrc((const uint8_t*)s->ppu->oam, sizeof s->ppu->oam), pic);
   }
   CtOracleDestroy(s); free(rom);
@@ -1102,7 +1105,7 @@ int runXlatEntries(const char* romPath, const char* statePath, int frames) {
       inside = !gwEntry;
       printf("xlatentries: f%u %02X:%04X v=%u h=%u cyc%%8=%lld cyc%%1364=%lld A=%04X X=%04X Y=%04X S=%04X D=%04X B=%02X P=%d%d%d%d%d%d%d%d $0386=%02X\n",
              s->frames - f0, (unsigned)(pc >> 16), (unsigned)(pc & 0xFFFF), s->vPos, s->hPos, (long long)(s->cycles % 8), (long long)(s->cycles % 1364), c->a, c->x, c->y,
-             c->sp, c->dp, c->db, c->n, c->v, c->mf, c->xf, c->d, c->i, c->z, c->c, s->ram[0x386]);
+             c->sp, c->dp, c->db, c->n, c->v, c->mf, c->xf, c->d, c->i, c->z, c->c, s->ram[FR_C3_SEED]);
       printf("xlatentries:   evenFrame=%d inVblank=%d inNmi=%d nmiEn=%d autoJoy=%d/%u fastMem=%d openBus=%02X ramAdr=%05X apuCatch=%.4f\n",
              s->ppu->evenFrame, s->inVblank, s->inNmi, s->nmiEnabled, s->autoJoyRead, s->autoJoyTimer, s->fastMem,
              s->openBus, s->ramAdr, s->apuCatchupCycles);
@@ -1113,7 +1116,7 @@ int runXlatEntries(const char* romPath, const char* statePath, int frames) {
           FILE* wf = fopen(fn, "wb"); if (wf) { fwrite(s->ram, 1, 0x20000, wf); fclose(wf); } } }
     }
     if (pc == 0x7E3000) {
-      printf("xlatentries: f%u 7E:3000 $0384=%02X v=%u h=%u $0386=%02X\n", s->frames - f0, s->ram[0x384], s->vPos, s->hPos, s->ram[0x386]);
+      printf("xlatentries: f%u 7E:3000 $0384=%02X v=%u h=%u $0386=%02X\n", s->frames - f0, s->ram[FR_SEQUENCE_ENTRY], s->vPos, s->hPos, s->ram[FR_C3_SEED]);
       inside = 0;
     }
     cpu_runOpcode(s->cpu);
@@ -1135,7 +1138,7 @@ int runHdmaBuild(int argc, char** argv) {
   int xl = !strcmp(argv[1], "--hdmabuildxlat");
   int r = xl ? CtXlatHdmaBuild(rom, rl, w) : CtHdmaBuildNative(w, rom, rl);
   FILE* of = fopen(argv[3], "wb"); if (of) { fwrite(w, 1, sizeof w, of); fclose(of); }
-  printf("hdmabuild: FD/C2C1 (%s) -> %d ($0153 %02X)\n", xl ? "translation" : "native", r, w[0x0153]);
+  printf("hdmabuild: FD/C2C1 (%s) -> %d ($0153 %02X)\n", xl ? "translation" : "native", r, w[FR_HDMA_BUILD_FLAGS]);
   return r == 0 ? 0 : 1;
 }
 
@@ -1160,7 +1163,7 @@ int runHdmaBuildCmp(int argc, char** argv) {
     memcpy(nw, ci, sizeof nw); memcpy(p0, ci, sizeof p0); memcpy(p1, ci, sizeof p1);
     for (int q = 0; q < 2; q++) { memset(p0 + pr[q][0], 0x5A, pr[q][1] - pr[q][0]); memset(p1 + pr[q][0], 0xA5, pr[q][1] - pr[q][0]); }
     if (CtHdmaBuildNative(nw, rom, rl) || CtHdmaBuildNative(p0, rom, rl) || CtHdmaBuildNative(p1, rom, rl)) {
-      bad++; printf("hdmabuildcmp: call %d: the builder refused ($0126 %02X $0153 %02X)\n", k, ci[0x0126], ci[0x0153]); continue; }
+      bad++; printf("hdmabuildcmp: call %d: the builder refused ($0126 %02X $0153 %02X)\n", k, ci[MR_FIELD_TEXTBOX_SIDE], ci[FR_HDMA_BUILD_FLAGS]); continue; }
     int d = -1, nd = 0;
     for (int i = 0; i < 0x20000; i++) if ((i < 0x0600 || i >= 0x0700) && nw[i] != co[i]) { if (d < 0) d = i; nd++; }
     int wd = -1, nwd = 0; long wr = 0;
@@ -1171,11 +1174,11 @@ int runHdmaBuildCmp(int argc, char** argv) {
     else { bad++;
       int at = d >= 0 ? d : wd; const uint8_t* got = d >= 0 ? nw : p0;
       printf("hdmabuildcmp: call %d ($0126 %02X $0127 %02X $0153 %02X): %d byte(s) differ, %d written byte(s) wrong; first %s:%04X cartridge %02X native %02X\n",
-             k, ci[0x0126], ci[0x0127], ci[0x0153], nd, nwd, at < 0x10000 ? "7E" : "7F", at & 0xFFFF, co[at], got[at]); }
-    int setB = !(ci[0x0153] & 1) || ci[0x0126] >= 3, md = ci[0x0126] % 3;
-    if (md && !ci[0x0127]) md = 0;
-    printf("hdmabuildcmp: key %d %c %d %02X %d %d %d %d %d\n", k, setB ? 'B' : 'A', md, ci[0x0127], ci[0x1DFD] != 0, ci[0x1DF9] != 0,
-           (ci[0x1DF9] | ci[0x1DFA] | ci[0x1DFD] | ci[0x1DFE]) != 0, md == 0 && (ci[0x0153] & 0x80), ci[0x10351] & 1);
+             k, ci[MR_FIELD_TEXTBOX_SIDE], ci[MR_FIELD_TEXTBOX_HEIGHT], ci[FR_HDMA_BUILD_FLAGS], nd, nwd, at < 0x10000 ? "7E" : "7F", at & 0xFFFF, co[at], got[at]); }
+    int setB = !(ci[FR_HDMA_BUILD_FLAGS] & 1) || ci[MR_FIELD_TEXTBOX_SIDE] >= 3, md = ci[MR_FIELD_TEXTBOX_SIDE] % 3;
+    if (md && !ci[MR_FIELD_TEXTBOX_HEIGHT]) md = 0;
+    printf("hdmabuildcmp: key %d %c %d %02X %d %d %d %d %d\n", k, setB ? 'B' : 'A', md, ci[MR_FIELD_TEXTBOX_HEIGHT], ci[0x1DFD] != 0, ci[0x1DF9] != 0,
+           (ci[0x1DF9] | ci[0x1DFA] | ci[0x1DFD] | ci[0x1DFE]) != 0, md == 0 && (ci[FR_HDMA_BUILD_FLAGS] & 0x80), ci[0x10351] & 1);
   }
   printf("hdmabuildcmp: %ld calls, %ld exact, %ld written bytes, %ld wrong\n", calls, exact, written, bad);
   return bad ? 1 : 0;
@@ -1199,11 +1202,11 @@ int runHdmaFuzz(int argc, char** argv) {
     if (haveBase && (k & 1)) memcpy(a, base, sizeof a);
     else for (int i = 0; i < 0x20000; i += 4) { uint32_t v = HF_RND(); memcpy(a + i, &v, 4); }
     int setA = HF_RND() & 1;
-    a[0x0153] = (uint8_t)((a[0x0153] & 0xFE) | setA);
-    if (HF_RND() & 1) a[0x0153] &= 0x7F;
-    a[0x0126] = (uint8_t)(HF_RND() % (setA ? 6 : 3));
+    a[FR_HDMA_BUILD_FLAGS] = (uint8_t)((a[FR_HDMA_BUILD_FLAGS] & 0xFE) | setA);
+    if (HF_RND() & 1) a[FR_HDMA_BUILD_FLAGS] &= 0x7F;
+    a[MR_FIELD_TEXTBOX_SIDE] = (uint8_t)(HF_RND() % (setA ? 6 : 3));
     unsigned r = HF_RND() & 7;
-    a[0x0127] = (uint8_t)(r == 0 ? 0 : r < 5 ? HF_RND() % 0x29 : r == 5 ? 0x28 : HF_RND());
+    a[MR_FIELD_TEXTBOX_HEIGHT] = (uint8_t)(r == 0 ? 0 : r < 5 ? HF_RND() % 0x29 : r == 5 ? 0x28 : HF_RND());
     for (int q = 0; q < 2; q++) { unsigned z = HF_RND() & 3;   // $1DF9 / $1DFD: off, low byte only, high byte only, both
       unsigned ad = q ? 0x1DFD : 0x1DF9; a[ad] = (z & 1) ? (uint8_t)(HF_RND() | 1) : 0; a[ad + 1] = (z & 2) ? (uint8_t)(HF_RND() | 1) : 0; }
     memcpy(b, a, sizeof b);
@@ -1212,13 +1215,13 @@ int runHdmaFuzz(int argc, char** argv) {
     if (rx) { xfail++; continue; }
     if (rn) { nfail++; continue; }
     int d = -1; for (int i = 0; i < 0x20000; i++) if (a[i] != b[i]) { d = i; break; }
-    unsigned md = a[0x0126] % 3, nn = a[0x0127];
-    int setB = !setA || a[0x0126] >= 3;
+    unsigned md = a[MR_FIELD_TEXTBOX_SIDE] % 3, nn = a[MR_FIELD_TEXTBOX_HEIGHT];
+    int setB = !setA || a[MR_FIELD_TEXTBOX_SIDE] >= 3;
     int key = (nn == 0) | (nn > 0x28) << 1 | (a[0x1DFD] != 0) << 2 | (a[0x1DF9] != 0) << 3 |
-              ((a[0x1DF9] | a[0x1DFA] | a[0x1DFD] | a[0x1DFE]) != 0) << 4 | ((a[0x0153] >> 7) & 1) << 5 | (a[0x10351] & 1) << 6;
+              ((a[0x1DF9] | a[0x1DFA] | a[0x1DFD] | a[0x1DFE]) != 0) << 4 | ((a[FR_HDMA_BUILD_FLAGS] >> 7) & 1) << 5 | (a[0x10351] & 1) << 6;
     cen[setB][md][key]++;
     if (d >= 0) { if (bad++ < 8) printf("hdmafuzz: image %ld ($0126 %02X $0127 %02X $0153 %02X) differs at %c:%04X: translation %02X native %02X\n",
-                                       k, a[0x0126], nn, a[0x0153], d < 0x10000 ? 'E' : 'F', d & 0xFFFF, a[d], b[d]); }
+                                       k, a[MR_FIELD_TEXTBOX_SIDE], nn, a[FR_HDMA_BUILD_FLAGS], d < 0x10000 ? 'E' : 'F', d & 0xFFFF, a[d], b[d]); }
   }
 #undef HF_RND
   printf("hdmafuzz: %ld images, %ld differ, %ld translation stops, %ld native refusals\n", n, bad, xfail, nfail);
