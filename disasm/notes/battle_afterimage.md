@@ -69,6 +69,15 @@ Ice Sword (Crono, `A4 05 03`), c7490-c7545 every frame: 56 of 56 identical in th
 278 px before). Checks attract-087-ice-sword-afterimage-vs-oracle (the two frames added, with a mutation) and
 field-picture-enemy-afterimage-is-drawn-vs-cartridge.
 
+## 2026-12-19: the countdown at the compose's place (battle_oam_build.md sec. 5 item 9)
+
+The port's `$AB88` now steps where the cartridge's does: battleTrailCompose runs right after battleTrailRecord, before
+the script (the cartridge: the arm C1:6950 at f7471 leaves 01, CF:E939 reloads at f7472; the port stepped after its
+script and had 03 on its arm frame). It publishes trailShown / trailXShown itself, from the points it read after the
+record, so the picture is the one of 2026-12-01 (its verdict and points are those the old step at the tick's end plus
+the re-read in the recorder gave; tools/port_ab.py over the attract: 11492 pictures, 0 differ). The re-read is gone.
+The OAM builder (src/battle_oam.c) reads the same verdict and points (h->trailCmp / trailXCmp).
+
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
 Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.

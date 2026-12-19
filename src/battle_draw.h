@@ -6,13 +6,15 @@
 #include <stdint.h>
 #include "battle.h"
 #include "field_canvas.h"
+#include "frame.h"
 
 // ---- The drawers ----
 void CtBattleHudRender(uint8_t* fb, const uint8_t* mem, const uint8_t* vram);          // the HUD strip, from its VRAM image
-void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h);   // the ROM's OAM order (CF/E83F)
-void battleBracketRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h);
-void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, CtBattleHost* h);
-void battleFxCloudRender(uint8_t* fb, const CtBattleHost* h);
+// The sprite painters RECORD their OAM entries into a piece list (frame.h CtFramePieces), which battle_pieces.c draws.
+void battleCombatantsRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h);   // the ROM's OAM order (CF/E83F)
+void battleBracketRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h);
+void battleTargetCursorRender(CtFramePieces* fp, const uint8_t* mem, CtBattleHost* h);
+void battleFxCloudRender(CtFramePieces* fp, const CtBattleHost* h);
 void battleCritFlashRender(uint8_t* fb, const CtBattleHost* h);                        // the 256 x 224 view
 void battleCritFlashRenderN(uint8_t* fb, size_t npx, const CtBattleHost* h);           // a picture of npx pixels
 void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_t* font, const uint8_t* rom, long romLen);

@@ -219,6 +219,45 @@ static int g_bDrawOnly = -1;      // -1 = draw everyone; else only this combatan
 // battleCombatantsRender, 0xFF where none drew. NULL = not recorded (the headless vehicles). See the battle compose.
 /* g_bObjPrioMask: declared with plot(), which stamps it */
 #define BATTLE_ZSKIP(cmb) (g_bDrawOnly >= 0 && (cmb) != (g_bDrawOnly))
+// The painter records, a backend draws (frame.h CtFramePieces; battle_pieces.c; battle_oam_build.md sec. 6): every
+// blitter below opens one piece per OAM entry (bpBegin) with the sixteen colours it chose, puts its colour indexes in it
+// where it used to plot (bpPix, screen coordinates), and the priority pass's picture compares become SNAP / STAMP
+// marks. The piece takes the OBJ priority, palette and owner set around the blitter, as plot() read them.
+static CtFramePiece* g_bRecCur;                     // the piece being recorded (NULL: none)
+static CtFramePiece* bpNew(CtFramePieces* fp, int kind) {
+  if (!fp) return NULL;
+  if (fp->n >= CT_FRAME_PIECES_MAX) {
+    static int warned; if (!warned) { warned = 1; fprintf(stderr, "battle pieces: list full (%d)\n", CT_FRAME_PIECES_MAX); }
+    return NULL; }
+  CtFramePiece* p = &fp->e[fp->n++];
+  memset(p, 0, sizeof *p);
+  p->kind = (uint8_t)kind;
+  return p;
+}
+static void bpBegin(CtFramePieces* fp, int x, int y, int size, int order, int hf, int vf, const uint16_t* palw) {
+  CtFramePiece* p = g_bRecCur = bpNew(fp, CT_PIECE_OBJ);
+  if (!p) return;
+  p->x = (int16_t)x; p->y = (int16_t)y; p->size = (uint8_t)size; p->order = (uint8_t)order;
+  p->hflip = (uint8_t)(hf != 0); p->vflip = (uint8_t)(vf != 0);
+  p->prio = (int8_t)g_bObjSubPrio; p->pal = (int8_t)g_bObjPalCur; p->owner = g_motOwn;
+  for (int v = 0; v < 16; v++) {                      // BGR555 -> RGB888, as the blitters handed plot() their colours
+    const uint16_t w = palw[v];
+    p->rgb[v][0] = (uint8_t)(((w & 31) << 3) | ((w & 31) >> 2));
+    p->rgb[v][1] = (uint8_t)((((w >> 5) & 31) << 3) | (((w >> 5) & 31) >> 2));
+    p->rgb[v][2] = (uint8_t)((((w >> 10) & 31) << 3) | (((w >> 10) & 31) >> 2));
+  }
+}
+static void bpPix(int x, int y, int v) {             // colour index v (not 0) at screen (x, y)
+  CtFramePiece* p = g_bRecCur;
+  if (!p) return;
+  const int rx = x - p->x, ry = y - p->y;
+  if (rx >= 0 && rx < p->size && ry >= 0 && ry < p->size) p->px[ry][rx] = (uint8_t)v;
+}
+static void bpEnd(void) { g_bRecCur = NULL; }
+static void bpMark(CtFramePieces* fp, int kind, int prio) {
+  CtFramePiece* p = bpNew(fp, kind);
+  if (p) p->prio = (int8_t)prio;
+}
 // Until the fight's first compose is on the screen (CF:EB60's first store of the mirror `$0700`) the OAM is the
 // field's last upload, in the order C0/B2A5 walked the draw list as C0/0918 saved it to $7F:2000. g_bFieldOam = the
 // live page ($7E, with the save at +$12000) while the picture's sprites are the field's, else NULL.
@@ -425,19 +464,19 @@ static void battlePcAnchorDelta(const uint8_t* mem, int seat, int extX, int extY
   *dy = (16 * r[1] + r[3] + extY) - bakedY;
 }
 
-static void ctAnimengPcBlit(uint8_t* fb, int charId, int idx, int footX, int footY, const uint16_t* palw);  // sec. B.3 (charId-keyed)
-static void ctAnimengPcBlitOn(uint8_t* fb, int charId, int idx, int lay, int footX, int footY, const uint16_t* palw);   // (...its tiles, another record's offsets)
+static void ctAnimengPcBlit(CtFramePieces* fp, int charId, int idx, int footX, int footY, const uint16_t* palw);  // sec. B.3 (charId-keyed)
+static void ctAnimengPcBlitOn(CtFramePieces* fp, int charId, int idx, int lay, int footX, int footY, const uint16_t* palw);   // (...its tiles, another record's offsets)
 
-static void battleBlitCell(uint8_t* fb, const uint8_t (*tiles)[32], int ntile, int tile,
+static void battleBlitCell(CtFramePieces* fp, const uint8_t (*tiles)[32], int ntile, int tile,
                            int bx, int by, const uint16_t* palw, int hf, int vf);   // fwd (defined below)
 
 // ---- Status icon OBJ (battle_status_render.md sections 3/6) ----
 // Drawn from the ROM's record table at the combatant's live foot + the record's (dx,dy): $A48E armed, $A4D0 the
 // group, $A4DB the cursor the OAM builder advances every $A4C5 frames (battle.c battleIconBuildFrame).
 // Not verified against an oracle frame (no pinned fight reaches a slept combatant).
-static void battleStatusIconRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h,
+static void battleStatusIconRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h,
                                    int cmb, int footX, int footY) {
-  if (!fb || !mem || cmb < 0 || cmb > 10) return;
+  if (!fp || !mem || cmb < 0 || cmb > 10) return;
   if (mem[BR_ACTION_ACTIVE] || mem[BR_OUTCOME_STAGED]) return;           // CF/EDC0's gate: suppressed while an action runs
   int dx = 0, dy = 0, tile = 0, pal = 0;
   if (!CtBattleStatusIconLive(mem, cmb, &dx, &dy, &tile, &pal)) return;
@@ -458,7 +497,7 @@ static void battleStatusIconRender(uint8_t* fb, const uint8_t* mem, const CtBatt
   { const uint8_t* src = h ? h->fxCgram + (128 + (pal & 7) * 16) * 2 : mem + 0x2300 + (pal & 7) * 32;
     for (int k = 0; k < 16; k++) palw[k] = (uint16_t)(src[k * 2] | (src[k * 2 + 1] << 8)); }
   int keepPal = g_bObjPalCur; g_bObjPalCur = pal & 7;        // the record's own palette (the sprites' colour math)
-  battleBlitCell(fb, cell, 0x12, 0, footX + dx, footY + dy, palw, 0, 0);   // the 16x16 entry, top-left origin
+  battleBlitCell(fp, cell, 0x12, 0, footX + dx, footY + dy, palw, 0, 0);   // the 16x16 entry, top-left origin
   g_bObjPalCur = keepPal;
 }
 
@@ -489,7 +528,7 @@ int pcStanceIdx(int charId, int facing) {
   }
 }
 static int g_bTrailMode;   // (the afterimage's own pass: battleEnemyTrail's note)
-static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
+static void battleStanceRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h) {
   if (!mem) return;
   int gatoDead  = (mem[BR_ENEMY_ALIVE_ID + 3] == 0xFF);              // enemy slot3 alive-list (FF = removed on death)
   int combatLive = h && CtBattleRenderClock(h) >= CT_BATTLE_COMBAT_LIVE_F;
@@ -576,9 +615,9 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
     // combatant's current cells down again at its four recorded points (foot x + $A4A4, y + $A4AF as CF/ED18 kept them),
     // in OAM after the body (behind it), newest first; painted back to front, oldest first.
     if (g_bTrailMode != 2 && h && seat >= 0 && seat < 3 && h->trailShown[seat])
-      for (int k = 3; k >= 0; k--) ctAnimengPcBlitOn(fb, charId, gfxPose, poseIdx, h->trailXShown[seat][k], h->trailYShown[seat][k], palw);
+      for (int k = 3; k >= 0; k--) ctAnimengPcBlitOn(fp, charId, gfxPose, poseIdx, h->trailXShown[seat][k], h->trailYShown[seat][k], palw);
     if (g_bTrailMode == 1) continue;                     // (the entry's trail pass: the copies alone)
-    ctAnimengPcBlitOn(fb, charId, gfxPose, poseIdx, footX + battleHopX(h, seat), footY + battleHopY(h, seat), palw);   // CF/EAE3 / EAF8
+    ctAnimengPcBlitOn(fp, charId, gfxPose, poseIdx, footX + battleHopX(h, seat), footY + battleHopY(h, seat), palw);   // CF/EAE3 / EAF8
     // CT_BATTLE_PCBLITTRACE: the four OAM cells this seat's pose puts on screen (foot + the E3 record's (dx,dy)),
     // printed when the pose or the foot changes -- comparable cell for cell with an oracle OAM peek.
     { static int pt = -1; if (pt < 0) { const char* t = getenv("CT_BATTLE_PCBLITTRACE"); pt = (t && *t) ? 1 : 0; }
@@ -598,7 +637,7 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
                   : (h->mvInited ? BT_PCPUB(h, seat) != 0xFF : mem[BR_PUBLISHED_POSE + seat] != 0xFF) ? "pub" : "stance",
                   ladderPose, h->ascOn ? h->ascPmPose[seat] : -1, flinch, BT_PCPUB(h, seat) & 0xFF);
         } } }
-    battleStatusIconRender(fb, mem, h, seat, footX, footY);     // after the pose: lower OAM index = on top
+    battleStatusIconRender(fp, mem, h, seat, footX, footY);     // after the pose: lower OAM index = on top
   }
 }
 
@@ -606,9 +645,9 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
 // (T,T+1,T+0x10,T+0x11) at screen (bx,by), palette `palw`, honouring h/v flip -- same rule as the stance
 // (4bpp planar, CGRAM idx 0 transparent, fb row = OAM y + 8 already in the 256x224 buffer). ntile bounds the
 // sheet (0xA0 for battle_anim, 0x40 for battle_end).
-static void battleBlitCell(uint8_t* fb, const uint8_t (*tiles)[32], int ntile, int tile,
+static void battleBlitCell(CtFramePieces* fp, const uint8_t (*tiles)[32], int ntile, int tile,
                            int bx, int by, const uint16_t* palw, int hf, int vf) {
-  if (!battleObjCellBegin(bx, by, 16)) return;             // (one OAM entry: the line limits, plot's)
+  bpBegin(fp, bx, by, 16, CT_PIECE_QUADS, hf, vf, palw);  // (one OAM entry)
   for (int cy = 0; cy < 2; cy++)
     for (int cx = 0; cx < 2; cx++) {
       int ti = tile + cx + 0x10 * cy;
@@ -623,15 +662,11 @@ static void battleBlitCell(uint8_t* fb, const uint8_t (*tiles)[32], int ntile, i
           int sx = cx*8+xx, sy = cy*8+yy;
           if (hf) sx = 15 - sx;
           if (vf) sy = 15 - sy;
-          uint16_t w = palw[v];
-          plot(fb, bx + sx, by + sy,
-               ((w&31)<<3)|((w&31)>>2),
-               (((w>>5)&31)<<3)|(((w>>5)&31)>>2),
-               (((w>>10)&31)<<3)|(((w>>10)&31)>>2));
+          bpPix(bx + sx, by + sy, v);
         }
       }
     }
-  battleObjCellEnd();
+  bpEnd();
 }
 
 // The hurt flash's pal4 white swap for the enemy layers (battle_actionfx.md P3): h->flashTarget is the struck
@@ -870,13 +905,13 @@ static const CtAnimengPcRec* ctAnimengPcRecOf(const CtPcPoseBind* b, int charId,
 // at the RIGHT edge, its X's low byte. MEASURED on the rule's cartridge, dual 47 (`battle_ab.py combos 47`), f1065:
 // `$0760` = 04 E4 / F4 E4 / 04 F4 / F4 F4, `$0906` = AF -- bits 1,1,0,0 where X's sign alone gives 0,1,0,1.
 // disasm/notes/battle_animeng_builder.md sec. 3.
-static void battleBlitCellEB60(uint8_t* fb, const uint8_t (*tiles)[32], int ntile, int tile, int X, int Y,
+static void battleBlitCellEB60(CtFramePieces* fp, const uint8_t (*tiles)[32], int ntile, int tile, int X, int Y,
                                const uint16_t* palw) {
   const int xl = X & 0xFF, yl = Y & 0xFF;
   const int x8 = ((Y >> 8) & 0xFF) ? yl < 0xF0 : ((X >> 8) & 0xFF) != 0;
-  battleBlitCell(fb, tiles, ntile, tile, x8 ? xl - 256 : xl, yl > 256 - 16 ? yl - 256 : yl, palw, 0, 0);   // (rows wrap at 256)
+  battleBlitCell(fp, tiles, ntile, tile, x8 ? xl - 256 : xl, yl > 256 - 16 ? yl - 256 : yl, palw, 0, 0);   // (rows wrap at 256)
 }
-static void ctAnimengPcBlitOn(uint8_t* fb, int charId, int idx, int lay, int footX, int footY, const uint16_t* palw) {
+static void ctAnimengPcBlitOn(CtFramePieces* fp, int charId, int idx, int lay, int footX, int footY, const uint16_t* palw) {
   static uint8_t win[0x40][32];
   CtPcPoseBind b;
   if (!ctPcPoseBind(charId, &b)) {
@@ -900,10 +935,10 @@ static void ctAnimengPcBlitOn(uint8_t* fb, int charId, int idx, int lay, int foo
   }
   const uint16_t order[4] = { (uint16_t)b.vt0, (uint16_t)(b.vt0+2), (uint16_t)(b.vt0+4), (uint16_t)(b.vt0+6) };
   for (int j = 3; j >= 0; j--)                           // high oidx first (SNES low index = on top)
-    battleBlitCellEB60(fb, win, 0x40, order[j], footX + rl->pos[j].dx, footY + rl->pos[j].dy, palw);
+    battleBlitCellEB60(fp, win, 0x40, order[j], footX + rl->pos[j].dx, footY + rl->pos[j].dy, palw);
 }
-static void ctAnimengPcBlit(uint8_t* fb, int charId, int idx, int footX, int footY, const uint16_t* palw) {
-  ctAnimengPcBlitOn(fb, charId, idx, idx, footX, footY, palw);
+static void ctAnimengPcBlit(CtFramePieces* fp, int charId, int idx, int footX, int footY, const uint16_t* palw) {
+  ctAnimengPcBlitOn(fp, charId, idx, idx, footX, footY, palw);
 }
 // Debug (CT_ANIMENG_ATKTRACE -> stderr): log the engine's per-frame GATO pose selection during the attack/song
 // branches (which E3 assembly the script and facing select). Inert unless the env is set.
@@ -1206,7 +1241,7 @@ void battleObjVramLeave(void) {                            // the return: those 
   for (int k = 0; k < 0x1800; k++) if (g_bObjVramDirty[k]) { g_fieldVram[k] = g_bObjVram[k]; fieldLowKnown(k, 1, 1); }
   g_bObjVramOn = 0;
 }
-static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int type,
+static int battleEnemyPoseBlitT(CtFramePieces* fp, int slot, int id, int poseIdx, int type,
                                 int footX, int footY, const uint16_t* palw) {
   CtEnemyCell cells[24];
   int ncell = CtBattleEnemyCells(3 + slot, id, poseIdx, type, cells, 24);
@@ -1242,7 +1277,7 @@ static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int 
         if (nm < 0 || nm >= 0x100) continue;
         for (int k = 0; k < 16; k++) { uint16_t v = g_bObjVram[nm * 16 + k]; cellw[vtb[i]][2 * k] = (uint8_t)v; cellw[vtb[i]][2 * k + 1] = (uint8_t)(v >> 8); }
       }
-      battleBlitCellEB60(fb, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw);
+      battleBlitCellEB60(fp, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw);
       continue;
     }
     for (int i = 0; i < 4; i++) {
@@ -1258,7 +1293,7 @@ static int battleEnemyPoseBlitT(uint8_t* fb, int slot, int id, int poseIdx, int 
       if (w & 0x4000) for (int k = 0; k < 32; k++) cellw[vtb[i]][k] = ctAnimengRev8(t[k]);   // H-flip (C0/FD00)
       else            memcpy(cellw[vtb[i]], t, 32);
     }
-    battleBlitCellEB60(fb, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw);
+    battleBlitCellEB60(fp, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw);
   }
   return 1;
 }
@@ -1269,13 +1304,13 @@ static int g_bTrailMode;
 // The afterimage of an enemy (CF/E92C, battle.c battleTrailCompose), as the PCs': the combatant's current cells four
 // more times at the recorded points (the foot + `$A4A4` / `$A4AF`), behind the body, painted oldest first. The arm
 // `A4 rr dd` (C1/691B) serves any combatant. battle_afterimage.md.
-static void battleEnemyTrail(uint8_t* fb, const CtBattleHost* h, int slot, int id, int pose, int etype, const uint16_t* pal) {
+static void battleEnemyTrail(CtFramePieces* fp, const CtBattleHost* h, int slot, int id, int pose, int etype, const uint16_t* pal) {
   const int c = 3 + slot;
   if (!h || !h->trailShown[c] || g_bTrailMode == 2) return;
-  for (int k = 3; k >= 0; k--) battleEnemyPoseBlitT(fb, slot, id, pose, etype, h->trailXShown[c][k], h->trailYShown[c][k], pal);
+  for (int k = 3; k >= 0; k--) battleEnemyPoseBlitT(fp, slot, id, pose, etype, h->trailXShown[c][k], h->trailYShown[c][k], pal);
 }
-static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
-  if (!fb || !mem || !h) return;
+static void battleEnemyGenRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h) {
+  if (!fp || !mem || !h) return;
   g_bEnemyMem = mem;
   for (int slot = 0; slot < 8; slot++) {
     if (BATTLE_ZSKIP(3 + slot)) continue;                        // Z-sorted walk (slot -> cmb 3+slot)
@@ -1316,9 +1351,9 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
         gx = 16 * rec[0] + rec[2]; gy = 16 * rec[1] + rec[3];
         battleEnemyLiveDelta(mem, h, slot, &gdx, &gdy);
         gx += gdx + battleHopX(h, 3 + slot); gy += gdy + battleHopY(h, 3 + slot);
-        battleEnemyTrail(fb, h, slot, id, h->ascPmPose[3 + slot], etype, gw);   // (behind the body: OAM after it)
+        battleEnemyTrail(fp, h, slot, id, h->ascPmPose[3 + slot], etype, gw);   // (behind the body: OAM after it)
         if (g_bTrailMode == 1) continue;                 // (the entry's trail pass: the copies alone)
-        if (battleEnemyPoseBlitT(fb, slot, id, h->ascPmPose[3 + slot], etype, gx, gy, gw))
+        if (battleEnemyPoseBlitT(fp, slot, id, h->ascPmPose[3 + slot], etype, gx, gy, gw))
           { battleEnemyPoseTrace(h, "asc", h->mvFacing[slot], h->ascPmPose[3 + slot], gx, gy); continue; }
       }
     }
@@ -1333,9 +1368,9 @@ static void battleEnemyGenRender(uint8_t* fb, const uint8_t* mem, const CtBattle
     footX = 16 * rec[0] + rec[2]; footY = 16 * rec[1] + rec[3];
     battleEnemyLiveDelta(mem, h, slot, &ldx, &ldy);
     footX += ldx + battleHopX(h, 3 + slot); footY += ldy + battleHopY(h, 3 + slot);
-    battleEnemyTrail(fb, h, slot, id, rest, etype, pw);
+    battleEnemyTrail(fp, h, slot, id, rest, etype, pw);
     if (g_bTrailMode == 1) continue;                     // (the entry's trail pass: the copies alone)
-    if (battleEnemyPoseBlitT(fb, slot, id, rest, etype, footX, footY, pw))
+    if (battleEnemyPoseBlitT(fp, slot, id, rest, etype, footX, footY, pw))
       battleEnemyPoseTrace(h, "idle", h->deadStanding[slot] ? 1 : h->mvFacing[slot], rest, footX, footY);
   }
 }
@@ -1376,12 +1411,12 @@ static void battleDissolveMatrix(const uint8_t* mem, uint8_t D[8][8]) {
 // `pal4`, each pixel gated on the dither D[y][x] >= step (battleDissolveMatrix; negative = the whole sprite).
 // A level ships in packets, one an NMI (CD/3ED2): the tiles of the `pkt` packets already shipped show it, the others
 // the level before; `pktTiles` = a packet's tiles (32 or 128).
-static void battleDissolveBlitCells(uint8_t* fb, const CtDissolveCell* cells, int ncell, int step,
+static void battleDissolveBlitCells(CtFramePieces* fp, const CtDissolveCell* cells, int ncell, int step,
                                     const uint8_t (*tiles)[32], int ntile, const uint16_t* pal4, int pkt, int pktTiles,
                                     const uint8_t (*D)[8]) {
   for (int c = 0; c < ncell; c++) {
     int ti0 = cells[c].tile;
-    if (!battleObjCellBegin(cells[c].x, cells[c].y, 16)) continue;
+    bpBegin(fp, cells[c].x, cells[c].y, 16, CT_PIECE_QUADS, 0, 0, pal4);   // the corpse's live OBJ palette (battleDissolveLivePal)
     for (int cy = 0; cy < 2; cy++)
       for (int cx = 0; cx < 2; cx++) {
         int ti = ti0 + cx + 0x10 * cy;
@@ -1395,21 +1430,19 @@ static void battleDissolveBlitCells(uint8_t* fb, const CtDissolveCell* cells, in
             int v = ((p0>>b)&1) | (((p1>>b)&1)<<1) | (((p2>>b)&1)<<2) | (((p3>>b)&1)<<3);
             if (v == 0) continue;                          // CGRAM index 0 = transparent
             if (D[yy][xx] < lv) continue;                  // this pixel already dither-cleared
-            uint16_t w = pal4[v];                          // the corpse's live OBJ palette (battleDissolveLivePal)
-            plot(fb, cells[c].x + cx*8 + xx, cells[c].y + cy*8 + yy,
-                 ((w&31)<<3)|((w&31)>>2), (((w>>5)&31)<<3)|(((w>>5)&31)>>2), (((w>>10)&31)<<3)|(((w>>10)&31)>>2));
+            bpPix(cells[c].x + cx*8 + xx, cells[c].y + cy*8 + yy, v);
           }
         }
       }
-    battleObjCellEnd();
+    bpEnd();
   }
 }
 
 // Death dissolve render (battle_dissolve.md T2/part 2): for every enemy slot with an active dissolve (battle.c
 // battleAdvanceDissolves/battleApplyDamage), draw its corpse via the compositor above, dispatched by the surviving id
 // byte (battleApplyDamage never clears block+0): the pose held at death through the generic cell chain.
-static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
-  if (!fb || !mem || !h) return;
+static void battleDissolveRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h) {
+  if (!fp || !mem || !h) return;
   for (int slot = 0; slot < 8; slot++) {
     if (BATTLE_ZSKIP(3 + slot)) continue;                 // Z-sorted walk (slot -> cmb 3+slot)
     if (!h->dissolveActive[slot]) continue;
@@ -1483,7 +1516,7 @@ static void battleDissolveRender(uint8_t* fb, const uint8_t* mem, const CtBattle
       uint16_t livePal[16];
       battleDissolveLivePal(h, 3 + slot, livePal);
       uint8_t D[8][8]; battleDissolveMatrix(mem, D);
-      battleDissolveBlitCells(fb, cells, ncell, step, scratch, 0x60, livePal, h->dissolvePktShown[slot],
+      battleDissolveBlitCells(fp, cells, ncell, step, scratch, 0x60, livePal, h->dissolvePktShown[slot],
                               mem[BR_VRAM_POST_WIDE] ? 0x80 : 0x20, (const uint8_t (*)[8])D);   // CD/3EF8: the packet $1000 or $400 bytes
     }
     // types above 3: not drawn (as in the alive render)
@@ -1520,28 +1553,24 @@ static const uint16_t* battleFxObjRow(const CtBattleHost* h, int row) {
   return w;
 }
 // One 8x8 4bpp OBJ tile blit at (x,y) in the palette `pal` (16 colours). idx 0 = clear.
-static void battleFxBlitTile(uint8_t* fb, const uint8_t* t, int x, int y, const uint16_t* pal) {
-  if (!battleObjCellBegin(x, y, 8)) return;
+static void battleFxBlitTile(CtFramePieces* fp, const uint8_t* t, int x, int y, const uint16_t* pal) {
+  bpBegin(fp, x, y, 8, CT_PIECE_ROWS, 0, 0, pal);
   for (int yy = 0; yy < 8; yy++) {
     int b0 = t[yy * 2], b1 = t[yy * 2 + 1], b2 = t[16 + yy * 2], b3 = t[16 + yy * 2 + 1];
     for (int xx = 0; xx < 8; xx++) {
       int bit = 7 - xx;
       int v4 = ((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1) | (((b2 >> bit) & 1) << 2) | (((b3 >> bit) & 1) << 3);
       if (v4 == 0) continue;                          // CGRAM index 0 = transparent
-      uint16_t w = pal[v4];                            // OBJ pal0 (damage/MISS) or pal4 (restore), per $AD9E
-      plot(fb, x + xx, y + yy,
-           ((w & 31) << 3) | ((w & 31) >> 2),
-           (((w >> 5) & 31) << 3) | (((w >> 5) & 31) >> 2),
-           (((w >> 10) & 31) << 3) | (((w >> 10) & 31) >> 2));
+      bpPix(x + xx, y + yy, v4);                        // OBJ pal0 (damage/MISS) or pal4 (restore), per $AD9E
     }
   }
-  battleObjCellEnd();
+  bpEnd();
 }
 // One number is one combatant's: the compose lays its row at the head of that combatant's entry (CF/E8D4 `JSR
 // CF/EDB8` -> CF/EE9F, the four OAM entries of `$922D + 16 * cmb`), in front of its own combatant and behind every
 // one before it in the sorted list. battleCombatantsRender calls this one slot at a time. battle_picture_lags.md.
 int g_bNoPopups;                                  // (the defeat's hold draws none)
-static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
+static void battleFxPopupRender(CtFramePieces* fp, const CtBattleHost* h, int i) {
   if (!h || i < 0 || i >= CT_BATTLE_FX_POOL || g_bNoPopups) return;
   {
     const CtFxPopup* p = &h->popups[i];
@@ -1553,11 +1582,11 @@ static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
     // instead of digits, with the same anchor, rise arc and life.
     if (p->kind == 1) {
       int leftX = p->centerX - (2 * FX_GLYPH_W) / 2;
-      if (g_bCellMode != 1 && getenv("CT_FX_DEBUG")) fprintf(stderr, "[fxpopup] slot=%d MISS age=%d dy=%d centerX=%d restY=%d leftX=%d y=%d\n",
+      if (getenv("CT_FX_DEBUG")) fprintf(stderr, "[fxpopup] slot=%d MISS age=%d dy=%d centerX=%d restY=%d leftX=%d y=%d\n",
                                           i, p->age, dy, p->centerX, p->restY, leftX, y);
       g_bObjPalCur = 0;                                         // attr 0x31: OBJ palette 0 (the sprites' colour math)
       for (int k = 0; k < 2; k++)
-        battleFxBlitTile(fb, battleFxGlyph(FX_GLYPH_MISS + k), leftX + k * FX_GLYPH_W, y, battleFxObjRow(h, 0));
+        battleFxBlitTile(fp, battleFxGlyph(FX_GLYPH_MISS + k), leftX + k * FX_GLYPH_W, y, battleFxObjRow(h, 0));
       g_bObjPalCur = -1;
       g_motOwn = CT_MOT_FIXED;
       return;
@@ -1572,7 +1601,7 @@ static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
            for (int k = nt - 1; k >= 0; k--) digits[nd++] = tmp[k]; }
     int leftX = p->centerX - (nd * FX_GLYPH_W) / 2;      // centered on the target origin (dossier render rule)
     // CT_FX_DEBUG=1: print each live popup's computed placement (stderr only).
-    if (g_bCellMode != 1 && getenv("CT_FX_DEBUG")) fprintf(stderr, "[fxpopup] slot=%d value=%d nd=%d age=%d dy=%d centerX=%d restY=%d leftX=%d y=%d romKind=%d pal=%s\n",
+    if (getenv("CT_FX_DEBUG")) fprintf(stderr, "[fxpopup] slot=%d value=%d nd=%d age=%d dy=%d centerX=%d restY=%d leftX=%d y=%d romKind=%d pal=%s\n",
                                         i, p->value, nd, p->age, dy, p->centerX, p->restY, leftX, y, p->romKind,
                                         (p->romKind == 1 || p->romKind == 2) ? "4-green" : "0");
     // The palette is the ROM's kind (C1/5B99-5BAD): a restore number (kind 1 HP / kind 2 MP) draws with
@@ -1582,7 +1611,7 @@ static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
     const uint16_t* dpal = battleFxObjRow(h, (p->romKind == 1 || p->romKind == 2) ? 4 : 0);
     g_bObjPalCur = (p->romKind == 1 || p->romKind == 2) ? 4 : 0;   // attr 0x39 / 0x31 (the sprites' colour math)
     for (int k = 0; k < nd; k++)
-      battleFxBlitTile(fb, battleFxGlyph(digits[k]), leftX + k * FX_GLYPH_W, y, dpal);
+      battleFxBlitTile(fp, battleFxGlyph(digits[k]), leftX + k * FX_GLYPH_W, y, dpal);
     g_bObjPalCur = -1;
   }
   g_motOwn = CT_MOT_FIXED;
@@ -1592,16 +1621,18 @@ static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
 // uploaded CGRAM (h->fxCgram), H/V flip = attr bits 6/7, pixels from the effect's OBJ sheets (h->fxObjChr = VRAM words
 // $0C00-$17FF). A program's sprite cloud (op 80 09 = CD/2BFC) is OAM entries 4-19 drawn this way, entry 19 first.
 // battle_fx_sprites.md.
-static void battleFxDrawOam(uint8_t* fb, const CtBattleHost* h, int x, int y, int tile, int attr, int size) {
+static void battleFxDrawOam(CtFramePieces* fp, const CtBattleHost* h, int x, int y, int tile, int attr, int size) {
   int pal = (attr >> 1) & 7, page = attr & 1;
   int hf = (attr & 0x40) != 0, vf = (attr & 0x80) != 0;
-  if (!battleObjCellBegin(x, (y & 0xFF) > 256 - size ? (y & 0xFF) - 256 : (y & 0xFF), size)) return;   // (rows wrap at 256)
   int keepPal = g_bObjPalCur; g_bObjPalCur = pal;                   // the entry's own palette (the sprites' colour math)
   // ...and its own priority (attribute bits 4-5): mode 1's OBJ3 is in front of BG1's priority tiles, which the fight's
   // foreground pass puts back over any pixel not marked so. MEASURED on the rule's cartridge, playthrough leg 125 (the
   // Blackbird, Byte's fight, f750): a smoke cloud, OAM 12-23 attribute 30, stands whole over the floor's priority
   // tiles (lines 160-171, the plain picture = the OBJ layer); the port's floor took its lower rows (351 px).
   int keepPr = g_bObjSubPrio; if (g_bObjPrioMask) g_bObjSubPrio = (attr >> 4) & 3;
+  uint16_t palw[16];                                                // its row of the uploaded CGRAM
+  for (int v = 0; v < 16; v++) { const int ci = 128 + 16 * pal + v; palw[v] = (uint16_t)(h->fxCgram[ci * 2] | (h->fxCgram[ci * 2 + 1] << 8)); }
+  bpBegin(fp, x, (y & 0xFF) > 256 - size ? (y & 0xFF) - 256 : (y & 0xFF), size, CT_PIECE_ROWS, hf, vf, palw);   // (rows wrap at 256)
   for (int r = 0; r < size; r++) {
     int fy = (y + r) & 0xFF;
     if (fy >= CAMH) continue;
@@ -1619,22 +1650,19 @@ static void battleFxDrawOam(uint8_t* fb, const CtBattleHost* h, int x, int y, in
         if (!v) continue;
         int sx = x + col + px;
         if (sx < 0 || sx >= CAMW) continue;
-        int ci = 128 + 16 * pal + v;
-        uint16_t w = (uint16_t)(h->fxCgram[ci * 2] | (h->fxCgram[ci * 2 + 1] << 8));
-        plot(fb, sx, fy, ((w & 31) << 3) | ((w & 31) >> 2), (((w >> 5) & 31) << 3) | (((w >> 5) & 31) >> 2),
-             (((w >> 10) & 31) << 3) | (((w >> 10) & 31) >> 2));
+        bpPix(sx, fy, v);
       }
     }
   }
   g_bObjPalCur = keepPal; g_bObjSubPrio = keepPr;
-  battleObjCellEnd();
+  bpEnd();
 }
 // The effect objects attached to combatant `cmb` (h->fxObjMatShown[o*11 + cmb]): CF/EDB8 puts the objects marked 80
 // in front of its cells, CF/EDF7 the ones marked 40 behind; CF/EEEB lays an object's frame ($A2C0 & 3F ->
 // CC:F7C0[f*2]) at its point. Painted back to front; `bit` = 0x40 or 0x80. battle_fx_sprites.md.
 #define ROM_FXFRAME_BASE_F 0x0CF7C0u   /* CC:F7C0[f*2] (C1/4952, CF/EF2E) */
-static void battleFxObjRender(uint8_t* fb, const CtBattleHost* h, int cmb, int bit) {
-  if (!fb || !h || !h->mem || cmb < 0 || cmb >= 11) return;
+static void battleFxObjRender(CtFramePieces* fp, const CtBattleHost* h, int cmb, int bit) {
+  if (!fp || !h || !h->mem || cmb < 0 || cmb >= 11) return;
   if (!(h->fxObjGateShown & (bit == 0x80 ? 1 : 2))) return;
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
@@ -1657,18 +1685,18 @@ static void battleFxObjRender(uint8_t* fb, const CtBattleHost* h, int cmb, int b
       int x9 = xlo | (msb << 8); if (x9 > 255) x9 -= 512;
       if (x9 <= -16) continue;
       int attr = (cell[3] & 0xCF) | h->fxObjShown[o].attr;       // CF/EF66-EF6D
-      battleFxDrawOam(fb, h, x9, ylo, cell[2], attr, 16);
+      battleFxDrawOam(fp, h, x9, ylo, cell[2], attr, 16);
     }
   }
 }
-void battleFxCloudRender(uint8_t* fb, const CtBattleHost* h) {
+void battleFxCloudRender(CtFramePieces* fp, const CtBattleHost* h) {
   { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_CLOUDTRACE"); tr = (e && *e) ? 1 : 0; }
-    if (tr && g_bCellMode != 1 && h && (h->fxOamCloudOn || h->fxCloudRan)) {   // the cloud this frame's upload carried (OAM 4-19)
+    if (tr && h && (h->fxOamCloudOn || h->fxCloudRan)) {   // the cloud this frame's upload carried (OAM 4-19)
       fprintf(stderr, "cloud f%d on=%d", h->frames, h->fxOamCloudOn);
       for (int e = 0; e < 16; e++) fprintf(stderr, " %02X%02X%02X%02X", h->fxOamCloud[e * 4], h->fxOamCloud[e * 4 + 1], h->fxOamCloud[e * 4 + 2], h->fxOamCloud[e * 4 + 3]);
       fprintf(stderr, " pal0="); for (int k = 0; k < 8; k++) fprintf(stderr, "%02X%02X", h->fxCgram[256 + k * 2], h->fxCgram[257 + k * 2]);
       fputc(10, stderr); } }
-  if (!fb || !h || !h->fxOamCloudOn) return;
+  if (!fp || !h || !h->fxOamCloudOn) return;
   for (int e = 15; e >= 0; e--) {
     const uint8_t* o = h->fxOamCloud + e * 4;
     int ent = 4 + e;
@@ -1676,7 +1704,7 @@ void battleFxCloudRender(uint8_t* fb, const CtBattleHost* h) {
     int size = (hb & 2) ? 16 : 8;
     int x = o[0] | ((hb & 1) << 8); if (x > 255) x -= 512;
     if (x <= -size) continue;
-    battleFxDrawOam(fb, h, x, o[1], o[2], o[3], size);
+    battleFxDrawOam(fp, h, x, o[1], o[2], o[3], size);
   }
 }
 
@@ -1695,8 +1723,8 @@ static int battleHiddenObj(const uint8_t* mem, const CtBattleHost* h, int cmb) {
 // The ground shadow, CF/EA8A: `LDA $A5CC,X / BEQ none / LDA $9FEB,X / BNE none` (X = combatant + 0x0C), then one
 // large OAM entry at ($1D0C - 8, $1D23 - 4), name $02, attribute $A5E3 | $9F46. The script's `D0` sets the byte and
 // `D1` clears it. battle_sprite_zorder.md, Host drawing notes.
-static void battleShadowRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h, int cmb) {
-  if (!fb || !mem || !h || !h->mvInited || cmb < 0 || cmb >= 11 || !h->ascShadow[cmb]) return;
+static void battleShadowRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h, int cmb) {
+  if (!fp || !mem || !h || !h->mvInited || cmb < 0 || cmb >= 11 || !h->ascShadow[cmb]) return;
   if (mem[BR_HIDDEN + cmb]) return;                                         // CF/EA8F
   // The attribute's palette, `$A5E3 | $9F46`: 1 from the boot (CC/E37D), 5 while CD/1B8B's `EOR #08` holds bit 3.
   // Palette 1 is FF:9E0A's tail; another is read from the uploaded page. The attribute is the one the compose wrote
@@ -1712,7 +1740,7 @@ static void battleShadowRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
   int ox = ((BT_LIVEX(h, cmb) & 0xFF) - 8) & 0xFF, oy = ((BT_LIVEY(h, cmb) & 0xFF) - 4) & 0xFF;   // CF/EA97-EAA5
   { int keep = g_bObjPalCur; g_bObjPalCur = spal;                       // its attribute's palette (1)
     int keepPr = g_bObjSubPrio; if (g_bObjPrioMask) g_bObjSubPrio = (sattr >> 4) & 3;   // ...and priority
-    battleBlitCell(fb, win, 0x12, 0, ox, oy, palw, 0, 0);
+    battleBlitCell(fp, win, 0x12, 0, ox, oy, palw, 0, 0);
     g_bObjPalCur = keep; g_bObjSubPrio = keepPr; }
   // CT_BATTLE_ASCTRACE: the shadow's OAM (X,Y) on every frame it moves, comparable with the oracle's $0700 mirror entry
   if (getenv("CT_BATTLE_ASCTRACE")) {
@@ -1737,33 +1765,30 @@ static int battleMotOwn(const CtBattleHost* h, int c) {
 }
 // A combatant's number inside the walk: its pixels carry its own attribute's priority (31 / 39: OBJ priority 3), not its
 // combatant's cells'.
-static void battleFxPopupEntry(uint8_t* fb, const CtBattleHost* h, int cmb, uint8_t* prevFb) {
-  if (g_bObjPrioMask) memcpy(prevFb, fb, (size_t)CAMW * CAMH * 3);
+static void battleFxPopupEntry(CtFramePieces* fp, const CtBattleHost* h, int cmb) {
+  if (g_bObjPrioMask) bpMark(fp, CT_PIECE_SNAP, 0);
   const int keepPr = g_bObjSubPrio, keepPal = g_bObjPalCur, keepOwn = g_motOwn;
   if (g_bObjPrioMask) g_bObjSubPrio = 3;
-  battleFxPopupRender(fb, h, cmb);
+  battleFxPopupRender(fp, h, cmb);
   g_bObjSubPrio = keepPr; g_bObjPalCur = keepPal; g_motOwn = keepOwn;
-  if (g_bObjPrioMask)
-    for (int p = 0; p < CAMW * CAMH; p++)
-      if (memcmp(prevFb + p * 3, fb + p * 3, 3)) g_bObjPrioMask[p] = 3;
+  if (g_bObjPrioMask) bpMark(fp, CT_PIECE_STAMP, 3);   // (the pixels it changed: priority 3)
 }
 // A combatant's ground shadow inside the walk: CF/EA8A is the last thing of a combatant's entry (CF/E906), behind
 // its own combatant and in front of every entry after it, and its attribute carries the fight's OBJ priority (the
 // foreground pass reads g_bObjPrioMask). battle_sprite_zorder.md, Host drawing notes.
-static void battleShadowEntry(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h, int cmb, uint8_t* prevFb) {
+static void battleShadowEntry(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h, int cmb) {
   if (!mem || !h || cmb < 0 || cmb >= 11 || !h->ascShadow[cmb]) return;
-  if (g_bObjPrioMask) memcpy(prevFb, fb, (size_t)CAMW * CAMH * 3);
+  if (g_bObjPrioMask) bpMark(fp, CT_PIECE_SNAP, 0);
   const int keepOwn = g_motOwn;
   g_motOwn = battleMotOwn(h, cmb);
-  battleShadowRender(fb, mem, h, cmb);
+  battleShadowRender(fp, mem, h, cmb);
   g_motOwn = keepOwn;
   if (g_bObjPrioMask) {
     const uint8_t pr = (uint8_t)(((mem[BR_OBJ_PRIORITY_BASE] | mem[BR_OAM_PALETTE_BITS]) >> 4) & 3);
-    for (int p = 0; p < CAMW * CAMH; p++)
-      if (memcmp(prevFb + p * 3, fb + p * 3, 3)) g_bObjPrioMask[p] = pr;
+    bpMark(fp, CT_PIECE_STAMP, pr);                   // (the pixels it changed)
   }
 }
-void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
+void battleCombatantsRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h) {
   int ord[22], n = battleObjOrder(mem, h, ord);
   int front = 0;                                        // combatants whose cells the FE entry draws
   for (int i = 0; i < n; i++) if (!(ord[i] & 0x40)) front |= 1 << ord[i];
@@ -1780,7 +1805,6 @@ void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost*
     if (strcmp(cur, last)) { snprintf(last, sizeof last, "%s", cur);
       fprintf(stderr, "zorder f%d: %s\n", h ? h->frames : -1, cur); }
   }
-  static uint8_t prevFb[CAMW * CAMH * 3];
   g_bTrailMode = 2;                                   // (the copies: each entry's own pass, below)
   for (int i = n - 1; i >= 0; i--) {                  // back-to-front
     g_bDrawOnly = ord[i] & 0x1F;
@@ -1792,10 +1816,10 @@ void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost*
       g_motOwn = battleMotOwn(h, g_bDrawOnly);
       g_bObjSubPrio = (g_bObjPrioMask && mem) ? battleCmbObjPrio(mem, g_bDrawOnly) : -1;
       g_bObjPalCur = battleCmbObjPal(mem, h, g_bDrawOnly);
-      g_bTrailMode = 1; battleEnemyGenRender(fb, mem, h); battleStanceRender(fb, mem, h); g_bTrailMode = 2;
+      g_bTrailMode = 1; battleEnemyGenRender(fp, mem, h); battleStanceRender(fp, mem, h); g_bTrailMode = 2;
       g_bObjSubPrio = keepPr; g_bObjPalCur = keepPal; g_motOwn = keepOwn;
     }
-    if (ord[i] & 0x40) battleShadowEntry(fb, mem, h, g_bDrawOnly, prevFb);   // CF/E906 JSR CF/EA8A: the entry's last OAM
+    if (ord[i] & 0x40) battleShadowEntry(fp, mem, h, g_bDrawOnly);   // CF/E906 JSR CF/EA8A: the entry's last OAM
                                                                              //   (the FE entry has none: FE904 BRA)
     if ((ord[i] & 0x40) && (front & (1 << g_bDrawOnly))) continue;   // FE8C2 BMI: its cells are the FE entry's
     const int pop =h && g_bDrawOnly < CT_BATTLE_FX_POOL && h->popups[g_bDrawOnly].active && !g_bNoPopups;
@@ -1807,30 +1831,29 @@ void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost*
     g_bObjSubPrio = (g_bObjPrioMask && mem)                // its cells' OBJ priority (below), for the screens' math
                   ? battleCmbObjPrio(mem, g_bDrawOnly) : -1;
     g_bObjPalCur = battleCmbObjPal(mem, h, g_bDrawOnly);  // its cells' palette (an effect object's own: battleFxDrawOam)
-    battleFxObjRender(fb, h, g_bDrawOnly, 0x40);     // CF/EDF7: the effect objects drawn after it (behind)
+    battleFxObjRender(fp, h, g_bDrawOnly, 0x40);     // CF/EDF7: the effect objects drawn after it (behind)
     // (the pixels the CELLS change take the cells' priority below; an effect object's take its own attribute's, CF/EF66
     //  `($4503 & CF) | $AB5F`, in battleFxDrawOam. MEASURED on the rule's cartridge, playthrough leg 125 (Byte's fight,
     //  f750): the smoke cloud, OAM 12-23 attribute 30, in front of the floor's priority tiles; marked with its
     //  combatant's priority 2 the port's floor took the cloud's lower rows, 351 px.)
-    if (g_bObjPrioMask) memcpy(prevFb, fb, sizeof prevFb);
+    if (g_bObjPrioMask) bpMark(fp, CT_PIECE_SNAP, 0);
     if (!hidden) {
-    battleEnemyGenRender(fb, mem, h);                 // every staged enemy id (GATO too): the published pose, ROM cells
-    battleDissolveRender(fb, mem, h);                 // dying-enemy corpse (dither+pal4)
-    battleStanceRender(fb, mem, h);                   // PC stance: the published pose $9907 at the live foot
+    battleEnemyGenRender(fp, mem, h);                 // every staged enemy id (GATO too): the published pose, ROM cells
+    battleDissolveRender(fp, mem, h);                 // dying-enemy corpse (dither+pal4)
+    battleStanceRender(fp, mem, h);                   // PC stance: the published pose $9907 at the live foot
     // An enemy's status icon: CF/EE2C runs for every combatant whose icon is armed, at its live foot ($1D0C/$1D23).
     if (g_bDrawOnly >= 3 && g_bDrawOnly <= 10 && h && h->mvInited)
-      battleStatusIconRender(fb, mem, h, g_bDrawOnly, BT_LIVEX(h, g_bDrawOnly), BT_LIVEY(h, g_bDrawOnly));
+      battleStatusIconRender(fp, mem, h, g_bDrawOnly, BT_LIVEX(h, g_bDrawOnly), BT_LIVEY(h, g_bDrawOnly));
     }
     // The cells' OBJ priority: CF/EB1E `$37 = $9930,X | $99A9,X` with X = cmb + $0C, i.e. $99B5 + cmb -- CC/E3F9's
     // default ($A5E3 for all eleven) or what the anim-script ops C1/7555 / C1/7595 set for the role. Painted back to
     // front, the pixels this combatant's cells changed are the ones they win (the lowest OAM index is in front).
     if (g_bObjPrioMask && mem) {
       uint8_t pr = (uint8_t)battleCmbObjPrio(mem, g_bDrawOnly);
-      for (int p = 0; p < CAMW * CAMH; p++)
-        if (memcmp(prevFb + p * 3, fb + p * 3, 3)) g_bObjPrioMask[p] = pr;
+      bpMark(fp, CT_PIECE_STAMP, pr);
     }
-    battleFxObjRender(fb, h, g_bDrawOnly, 0x80);     // CF/EDB8: the effect objects drawn before it (in front)
-    if (pop) battleFxPopupEntry(fb, h, g_bDrawOnly, prevFb);   // CF/EE9F: its number, the entry's first OAM (in front of its cells)
+    battleFxObjRender(fp, h, g_bDrawOnly, 0x80);     // CF/EDB8: the effect objects drawn before it (in front)
+    if (pop) battleFxPopupEntry(fp, h, g_bDrawOnly);   // CF/EE9F: its number, the entry's first OAM (in front of its cells)
   }
   g_bDrawOnly = -1; g_bTrailMode = 0;
   g_bObjPalCur = -1;
@@ -1841,8 +1864,8 @@ void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost*
 // The selection bracket (disasm/notes/battle_bracket.md): OAM entries 0-3 as the menu-sprite rebuild last wrote them
 // (C1/1115 via C1/1153, battle.c CtBattleBracketBuild) -- the UI tiles 06/07/16/17 at the chooser's foot + CC:F604's
 // offsets, in the uploaded CGRAM. A live battle draws the host's latch; the WRAM render host rebuilds from the seed.
-void battleBracketRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
-  if (!fb || !mem || !h) return;
+void battleBracketRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h) {
+  if (!fp || !mem || !h) return;
   CtBattleOamEntry e[4];
   int on;
   if (h->mvInited) {
@@ -1872,7 +1895,7 @@ void battleBracketRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h)
     }
     g_bObjPalCur = pal;                                  // the entry's palette (the sprites' colour math)
     g_bObjSubPrio = h->mvInited ? (e[k].attr >> 4) & 3 : -1;   // ...and its priority (a live fight's screens)
-    battleBlitCell(fb, win, 0x12, 0, e[k].x, e[k].y, palw, (e[k].attr >> 6) & 1, (e[k].attr >> 7) & 1);
+    battleBlitCell(fp, win, 0x12, 0, e[k].x, e[k].y, palw, (e[k].attr >> 6) & 1, (e[k].attr >> 7) & 1);
     g_bObjPalCur = -1; g_bObjSubPrio = -1;
   }
 }
@@ -1880,13 +1903,13 @@ void battleBracketRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h)
 // Battle target cursor (disasm/notes/battle_multitarget_cursor.md): four OAM sprites (entries 0-3), tile 0x000, attr
 // 0x32, built by C1/1979 and dispatched by C1/17DD while $9609 != 0. The picture is the entries as the menu pass last
 // placed them and the next NMI shipped them (h->handOamShown / handVisShown), not the live $9609 / $95D5.
-void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, CtBattleHost* h) {
-  if (!fb || !mem || !h || !h->mvInited || !h->handVisShown) return;
+void battleTargetCursorRender(CtFramePieces* fp, const uint8_t* mem, CtBattleHost* h) {
+  if (!fp || !mem || !h || !h->mvInited || !h->handVisShown) return;
   // The hand's attribute is 32 (C1/19D8 / C1/1AD2 `LDA #32 / STA $0703,X`): OBJ palette 1, colours 13-15 only (the
   // bracket's three), so its middle band pulses with CF/E5AA's $A4EF grey; they are read from the uploaded CGRAM.
   // The palette is the shipped attribute's (bits 1-3): CF/E6AA's per-pass `AND #F1 / ORA $9F46` turns it to palette 5
   // while `$9F46` bit 3 is set (battle.c, the bank-CF pass).
-  if (g_bCellMode != 1 && getenv("CT_BATTLE_HANDTRACE"))     // each shown sprite's OAM x/y, the oracle's $0700+d*4 / $0701+d*4
+  if (getenv("CT_BATTLE_HANDTRACE"))     // each shown sprite's OAM x/y, the oracle's $0700+d*4 / $0701+d*4
     for (int d = 0; d < 4; d++)
       if ((h->handVisShown >> d) & 1)
         printf("battlehand: sprite%d cmb=%d oam=%02X,%02X grp=%02X a62d=%02X%02X%02X page=%d\n", d, h->handOamShown[d].cmb,
@@ -1904,7 +1927,7 @@ void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, CtBattleHost* h) 
     g_bObjPalCur = pal;
     g_bObjSubPrio = (attr >> 4) & 3;                        // (THE HAND UNDER THE MIST)
     int ax = h->handOamShown[d].x, ay = h->handOamShown[d].y;
-    if (!battleObjCellBegin(ax, ay, 16)) continue;
+    bpBegin(fp, ax, ay, 16, CT_PIECE_QUADS, 0, 0, palw);
     for (int cy = 0; cy < 2; cy++)
       for (int cx = 0; cx < 2; cx++) {
         int ti = 0x000 + cx + 0x10 * cy;                   // tile 0x000 quad: 0x00,0x01,0x10,0x11
@@ -1916,15 +1939,11 @@ void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, CtBattleHost* h) 
             int b = 7 - xx;
             int v = ((p0>>b)&1) | (((p1>>b)&1)<<1) | (((p2>>b)&1)<<2) | (((p3>>b)&1)<<3);
             if (v == 0) continue;                          // CGRAM index 0 = transparent
-            uint16_t w = palw[v];
-            plot(fb, ax + cx*8 + xx, ay + cy*8 + yy,
-                 ((w&31)<<3)|((w&31)>>2),
-                 (((w>>5)&31)<<3)|(((w>>5)&31)>>2),
-                 (((w>>10)&31)<<3)|(((w>>10)&31)>>2));
+            bpPix(ax + cx*8 + xx, ay + cy*8 + yy, v);
           }
         }
       }
-    battleObjCellEnd();
+    bpEnd();
   }
   g_bObjPalCur = -1; g_bObjSubPrio = -1;
 }
