@@ -310,14 +310,23 @@ mismatched still 0, after confirming the oracle's run itself changed.
 One route from power-on (an erased cartridge) to the end of the game, `tools/playthrough/route.txt`: the rule cartridge's
 pad in the `--btnscript` grammar, cut into legs (`## 06_marle -- note`). Each leg starts from the cartridge's state where
 the previous one ended -- the tool plays the route from power-on itself and keys the states (saves/playthrough/) on the
-route and the oracle binary, so nothing is downloaded -- and is played on both sides from that state: the port seeded with
+route and the oracle's source, so nothing is downloaded -- and is played on both sides from that state: the port seeded with
 its WRAM and SPC, the same pad one frame later as the walkscript's raw `H` tokens. Graded per leg: the chains of the
 location, the storyline, the party, the gold, Crono's HP and the control byte, and the leg's last picture against the
 port's frames -6..+6. A DIFFERENT leg is a residual to fix (its line is pinned, as everywhere in the suite); `diff <leg>`
 writes the picture comparison. Writing legs: `try <leg> "<pad>"` (the picture in build/_playthrough/try.png), `walk <leg>
 "<prefix>" <x> <y> [--exit]` (tools/walkto.py from that point), `scene <leg> "<prefix>"` (a scene played by its message
-boxes: an A only when one waits, a few frames in -- a fixed-cadence A turns a frame's difference into a box's). The route is the work of many sessions: it grows leg by
+boxes: an A only when one waits, a few frames in -- a fixed-cadence A turns a frame's difference into a box's). A fight
+the walk meets is played by tools/battle_pilot.py's Pilot; its first frame is kept in build/_playthrough/fight_start.state
+(and the pad that led to it in `.pad`), and a try lasts at most 20 minutes (`PT_FIGHT_WALL`; the pilot's own `--wall`):
+a fight that goes wrong is tried again from that state with `battle_pilot.py`, never from the leg's start. The route is the work of many sessions: it grows leg by
 leg, and every leg added is a stretch of the game the port is graded on from then on.
+
+The oracle's key (tools/playthrough.py `oracle_source_sha`, since 2026-12-18) is the text of the files ct_oracle is built
+from and the headers they include, without comments and blank runs, plus only the enumerator values that code uses: a
+comment, a reindent or a name added to a header (field_vm.h, battle_ram.h, ... are in the closure through
+harness_probe.c) leaves every state and cartridge run valid; a used value or any code change replays them. A key made under
+an earlier form (the closure's bytes, or the binary's) is accepted once and rewritten, so a change of form replays nothing.
 
 Every leg's line is pinned (01-137 since 2026-11-11; 123-137 were in the count alone until then), and
 disasm/notes/playthrough_leg_ledger.md says, leg by leg, why a DIFFERENT one differs: timing in a named class, or a port

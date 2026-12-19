@@ -42,7 +42,7 @@ void battleDemoTurn(CtBattleHost* h) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
   s[BR_CMD_PENDING] = s[BR_CMD_PENDING + 1] = s[BR_CMD_PENDING + 2] = 0x81;                                     // C1/B70E-B716
-  s[BR_CMD_RECORD] = s[BR_CMD_RECORD + 7] = s[BR_CMD_RECORD + 14] = 0x41;                                     // C1/B719-B721
+  s[BR_CMD_RECORD] = s[BR_CMD_RECORD + 7] = s[BR_CMD_RECORD + 0xE] = 0x41;                                     // C1/B719-B721
   s[BR_CONFIRM_FIFO] = 0x00; s[BR_CONFIRM_FIFO_DEPTH] = 0x01;                                           // C1/B725-B72A
   s[BR_ATB_GAUGE_TIMER] = s[BR_ATB_GAUGE_TIMER + 1] = s[BR_ATB_GAUGE_TIMER + 2] = 0x00;                                     // C1/B72D-B735
   s[BR_ATB_BAR_MAX] = s[BR_ATB_BAR_MAX + 1] = s[BR_ATB_BAR_MAX + 2] = 0x30;                                     // C1/B738-B740
@@ -523,7 +523,7 @@ void battleTechBootRecords(CtBattleHost* h) {
     // one of them); the first that qualifies, at +0x7E, and no other (CDCE BRA RTS).
     { int rec = base + 0x7E;
       for (int id = 0x66; id < 0x75; id++) {
-        if (!(s[BR_COMBO_LEARNED_BITS + 15 + (id - 0x66)] & 0x80)) continue;
+        if (!(s[BR_COMBO_LEARNED_BITS + 0xF + (id - 0x66)] & 0x80)) continue;
         battleTechParticipants(s, rom, id);
         int sa = battleTechSeatOf(s, s[BR_TECH_PARTICIPANTS]), sb = battleTechSeatOf(s, s[BR_TECH_PARTICIPANTS + 1]), sc = battleTechSeatOf(s, s[BR_TECH_PARTICIPANTS + 2]);
         if (s[BR_TECH_PARTICIPANTS] == 0xFF || (sa & 0x80) || s[BR_TECH_PARTICIPANTS + 1] == 0xFF || (sb & 0x80) || s[BR_TECH_PARTICIPANTS + 2] == 0xFF || (sc & 0x80)) continue;
@@ -654,7 +654,7 @@ void battleTechResolve(CtBattleHost* h, int seat) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   int x = (battleTechListBase(rom, seat) + s[BR_TECH_SCROLL + seat] + s[BR_TECH_CURSOR + seat]) & 0xFF;
   int slot = s[BR_TECH_LIST_SLOT + x];
-  if (slot == 0xFF) { for (int i = 0; i < 7; i++) s[BR_TECH_CURSOR_REC + i] = 0xFF; s[BR_TECH_LIST_TEXT_POSTED + 250] = s[BR_TECH_LIST_TEXT_POSTED + 252] = 0xFF; return; }
+  if (slot == 0xFF) { for (int i = 0; i < 7; i++) s[BR_TECH_CURSOR_REC + i] = 0xFF; s[BR_TECH_LIST_TEXT_POSTED + 0xFA] = s[BR_TECH_LIST_TEXT_POSTED + 0xFC] = 0xFF; return; }
   int rec = battleTechRecBase(rom, seat) + slot * 7;
   for (int i = 0; i < 7; i++) s[BR_TECH_CURSOR_REC + i] = s[rec + i];
 }

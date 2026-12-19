@@ -13,7 +13,7 @@ void fieldDebugMenuKeys(FieldMain* fm);
 void fieldGateWarpFrame(FieldMain* fm);
 void fieldPlayScriptFrame(FieldMain* fm);
 void fieldDebugSaveKeys(FieldMain* fm);
-void fieldSelftestEnd(FieldMain* fm);
+void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw);
 void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb);
 
 // field.c's, used here

@@ -441,15 +441,15 @@ void fieldArenaScrollFrame(FieldMain* fm) {
 }
 
 // main()'s frame loop: the BG1/BG2 window's picture. Moved out unchanged (D8).
-void fieldBgWindowFrame(FieldMain* fm) {
-  if (g_frameWin.bgOn && fm->f.sd) {
+void fieldBgWindowFrame(FieldMain* fm, const CtFrameWindows* fw) {
+  if (fw->bgOn && fm->f.sd) {
     int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
-    const int part = g_frameWin.bgMask != 0x03;              // (one of BG1 / BG2 stands inside the window: kept for the sprites' passes)
-    uint8_t* b3 = part ? CtFieldSceneBakeLayersOffPrio(fm->f.sd, g_frameWin.bgMask, &bw, &bh, &c3, &p3)
+    const int part = fw->bgMask != 0x03;              // (one of BG1 / BG2 stands inside the window: kept for the sprites' passes)
+    uint8_t* b3 = part ? CtFieldSceneBakeLayersOffPrio(fm->f.sd, fw->bgMask, &bw, &bh, &c3, &p3)
                        : CtFieldSceneBakeLayersOffCov(fm->f.sd, 0x03, &bw, &bh, &c3);
     if (b3 && bw == fm->f.W && bh == fm->f.H)
       for (int y = 0; y < fm->ch; y++)
-        for (int x = g_frameWin.bgL[y] + g_fx; x <= g_frameWin.bgR[y] + g_fx && x < fm->cw; x++) {
+        for (int x = fw->bgL[y] + g_fx; x <= fw->bgR[y] + g_fx && x < fm->cw; x++) {
           if (x < 0) continue;
           const size_t bi = fieldBaseAt(&fm->f, fm->camx + x, fm->camy + y);
           memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);

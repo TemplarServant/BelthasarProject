@@ -25473,8 +25473,8 @@
         },
         {
           "file": "src/field_nmi.c",
-          "find": "            if (fm->winOn && bgWinAt(px2, py2)) { fm->occlWin++; continue; }       // map region (cw/ch), so a room smaller",
-          "replace": "              if (0 && bgWinAt(px2, py2)) { fm->occlWin++; continue; }       // MUT: the window never spares the stencil",
+          "find": "            if (fm->winOn && bgWinAt(fw, px2, py2)) { fm->occlWin++; continue; }       // map region (cw/ch), so a room smaller",
+          "replace": "              if (0 && bgWinAt(fw, px2, py2)) { fm->occlWin++; continue; }       // MUT: the window never spares the stencil",
           "why": "the stencil claims the window's pixels too -- `win` drops to 0 and `cut` takes all 2872 -- the occluder is asserted to lose to a BG1/BG2 the window has taken off the screen. What this grades is the BOOKKEEPING: which layer each pixel belongs to, and hence whether the rule is stated the way the PPU applies it"
         },
         {
@@ -25539,14 +25539,14 @@
       "mutations": [
         {
           "file": "src/field_nmi.c",
-          "find": "                 0, fm->pmask, pShadow, &pStenSrc);",
-          "replace": "                 0, fm->pmask, pShadow, NULL);   /* MUT: the lead PC is exempt from his own op-0x8E byte, as he used to be */",
+          "find": "                 0, fm->pmask, pShadow, &pStenSrc, fw);",
+          "replace": "                 0, fm->pmask, pShadow, NULL, fw);   /* MUT: the lead PC is exempt from his own op-0x8E byte, as he used to be */",
           "why": "the lead PC stops obeying $0F80/$0C00/$0C01, which is the state this fix came from: the arriving Crono is drawn the instant loc 071 finishes loading, ~36 frames before the gate opens (f3384 reads vis=1) -- the user's \"he is being shown a little before the portal opens\""
         },
         {
           "file": "src/field_nmi.c",
-          "find": "      int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,\n                 prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,\n                 0, fm->pmask, pShadow, &pStenSrc);",
-          "replace": "      int wsv = g_frameWin.bgOn; g_frameWin.bgOn = 0;   /* MUT: the window never gives the lead's pixels back */\n      int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,\n                 prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,\n                 0, fm->pmask, pShadow, &pStenSrc);\n      g_frameWin.bgOn = wsv;",
+          "find": "      int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,\n                 prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,\n                 0, fm->pmask, pShadow, &pStenSrc, fw);",
+          "replace": "      int wsv = g_frameWin.bgOn; g_frameWin.bgOn = 0;   /* MUT: the window never gives the lead's pixels back */\n      int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,\n                 prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,\n                 0, fm->pmask, pShadow, &pStenSrc, fw);\n      g_frameWin.bgOn = wsv;",
           "why": "the PC still loses to BG1/BG2 but the WINDOW is no longer allowed to give the pixels back, so the growing iris never reveals him: f3420 turns vis=0 and he stays invisible through the whole open -- the other half of the same rule"
         }
       ],
@@ -40868,7 +40868,7 @@
         },
         {
           "file": "src/battle_ai.c",
-          "find": "  if ((s[BR_COMBATANT_BLOCK + 33 + x] | s[BR_COMBATANT_BLOCK + 38 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD",
+          "find": "  if ((s[BR_COMBATANT_BLOCK + 0x21 + x] | s[BR_COMBATANT_BLOCK + 0x26 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD",
           "replace": "  if (0) aiWs(s, 0xB1D2, 0x8D08);  /* MUT */",
           "why": "C1/B4AA swaps the script for CC/8D08 when the enemy's block +$21|+$26 has bit 7"
         },
@@ -47804,7 +47804,7 @@
         },
         {
           "file": "src/field.c",
-          "find": "      if (cvs && cvW > 0 && cvH > 0) fieldColWindowApply(fm->fb, fm->cw, fm->ch, colObjPal, cvs, cvW, cvH, fm->camx, fm->camy, fm->f.sd);",
+          "find": "      if (cvs && cvW > 0 && cvH > 0) fieldColWindowApply(&g_frameWin, fm->fb, fm->cw, fm->ch, colObjPal, cvs, cvW, cvH, fm->camx, fm->camy, fm->f.sd);",
           "replace": "      (void)cvs; (void)cvW; (void)cvH;   /* MUT: no colour window math */",
           "why": "the line is not drawn: the picture differs on every line frame"
         },
@@ -50827,7 +50827,7 @@
       "mutations": [
         {
           "file": "src/battle_command.c",
-          "find": "        if (!(s[BR_COMBO_LEARNED_BITS + 15 + (id - 0x66)] & 0x80)) continue;\n",
+          "find": "        if (!(s[BR_COMBO_LEARNED_BITS + 0xF + (id - 0x66)] & 0x80)) continue;\n",
           "replace": "        continue;   /* MUT: no triple is ever learned */\n",
           "why": "C1/CCCB builds the triple's record from its learned bit: without it the list has no triple and the drive takes no action"
         },
@@ -62014,13 +62014,13 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the lead's B0 visit selects his animation (C0/3002 -> 3040 -> 9E29 -> 9E84) in the frame his function parks there",
-      "notes": "THE LEAD'S B0 RUNS 9E84 ON EVERY VISIT. The cartridge selects the lead's facing and animation at his op B0's visit (C0/3002 -> 3040 -> 9E29 -> 9E84), from the intent C0/881E published that frame. The port runs 9E84 in the host's controller and keeps the result only for a lead already parked on his B0 (field.c, CtSceneActorAtB0); a lead whose running function returns onto the B0 within the frame's VM pass lost that frame's selection. ct_vm.c CtSceneLeadAnimPend: that visit runs it. MEASURED on the rule's cartridge, playthrough leg 107 (loc 0E3): the lead's loop (ops 12 / 11) ends on its B0 in the frame the d-pad starts the walk (f4041); `$1682` = 01 and `$1603` = 07 that frame (C0:C9CE / CA75), where the port's walk animation began a frame later -- f4043 / f4050 / f4057 247-322 px. f4030-f4101 every frame: 72 of 72 at 0 px. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 107_keepers_dome`; with field-picture-enemy-tiles-are-vrams-vs-cartridge, field-picture-lead-keeps-facing-off-its-b0-vs-cartridge, field-picture-world-entrance-is-the-leads-input-frame-vs-cartridge, field-picture-hidden-enemies-leave-oam-a-frame-after-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "THE LEAD'S B0 RUNS 9E84 ON EVERY VISIT. The cartridge selects the lead's facing and animation at his op B0's visit (C0/3002 -> 3040 -> 9E29 -> 9E84), from the intent C0/881E published that frame. The port runs 9E84 in the host's controller and keeps the result only for a lead already parked on his B0 (field.c, CtSceneActorAtB0); a lead whose running function returns onto the B0 within the frame's VM pass lost that frame's selection. ct_vm.c CtSceneLeadAnimPend: that visit runs it. MEASURED on the rule's cartridge, playthrough leg 107 (loc 0E3): the lead's loop (ops 12 / 11) ends on its B0 in the frame the d-pad starts the walk (f4041); `$1682` = 01 and `$1603` = 07 that frame (C0:C9CE / CA75), where the port's walk animation began a frame later -- f4043 / f4050 / f4057 247-322 px. f4030-f4101 every frame: 72 of 72 at 0 px. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 107_keepers_dome`; with field-picture-enemy-tiles-are-vrams-vs-cartridge, field-picture-lead-keeps-facing-off-its-b0-vs-cartridge, field-picture-world-entrance-is-the-leads-input-frame-vs-cartridge, field-picture-hidden-enemies-leave-oam-a-frame-after-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone. ==== MUTATION (2026-12-18): the B0 arm's own 9E84 call (ct_vm.c, C0/3047) skipped -> KILLED (0 px at port -2 becomes a difference). Removing the pend in field_flow.c alone survives (both its branches): on this leg the arm already runs the selection that frame through one of its other gates, so the pend is not what the picture tests.",
       "mutations": [
         {
-          "file": "src/field_flow.c",
-          "find": "        if (!ls && fm->f.vm) CtSceneLeadAnimPend(fm->f.vm);   // (his B0's visit runs 9E84 if he parks there this pass)",
-          "replace": "        (void)0;  /* MUT: the host's 9E84 of a busy lead is lost */   // (his B0's visit runs 9E84 if he parks there this pass)",
-          "why": "a lead parking on his B0 in the walk's first frame starts the walk's animation a frame late"
+          "file": "src/ct_vm.c",
+          "find": "      CtPlayerAnimSelect(sc->mem->s, gRomImg, (int)gRomImgLen, (int)X);     // C0/3047 JSR C0/9E29 -> JSR C0/9E84",
+          "replace": "      (void)0;  /* MUT: the lead's B0 visit skips 9E84 */     // C0/3047 JSR C0/9E29 -> JSR C0/9E84",
+          "why": "the lead's B0 visit (C0/3047 -> 9E29 -> 9E84) selects no animation: the walk's first frame keeps the idle pose"
         }
       ]
     },
@@ -64693,7 +64693,7 @@
       "mutations": [
         {
           "file": "src/field_window.c",
-          "find": "      if (g_bgWinLayOn && y < CAMH && bgWinIn(x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)",
+          "find": "      if (g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)",
           "replace": "      /* MUT: the map's own coverage inside the iris */",
           "why": "inside the iris the pixel's layer is the compose's without BG1 / BG2"
         }
@@ -65225,7 +65225,7 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "                        memcpy(d, (winOn && bgWinIn(x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }",
+          "find": "                        memcpy(d, (winOn && bgWinIn(&g_frameWin, x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }",
           "replace": "                        memset(d, 0, 3); }   /* MUT */",
           "why": "inside the room the extra lines are the map's rows above and below the view, not black"
         },

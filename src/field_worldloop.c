@@ -358,7 +358,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     if (wf) { fwrite(fm->wd.wram, 1, 0x20000, wf); fclose(wf); fprintf(stderr, "[dumpwram@f%d world] wrote\n", fm->frameNo); } }
   { const uint8_t* shown = fb; int shownW = CAMW;
     if (owWideW > CAMW) {                        // the widescreen's sides around the finished view
-      fieldWideAssemble(g_wide, g_wfb, fb, owWideW, owWideX, owWideX, owBri, 0, owMot);
+      fieldWideAssemble(g_wide, g_wfb, fb, owWideW, owWideX, owWideX, owBri, 0, owMot, &g_frameWin);
       shown = g_wide; shownW = owWideW;
     }
     if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, owBri);

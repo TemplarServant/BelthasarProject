@@ -132,7 +132,7 @@ uint8_t* fieldReadLakeWram(const char* path) {
 // on the frame at (ox + x, oy + y). Returns the pixels it put on screen.
 int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t* pal, const uint8_t* half,
                         int topPrio, int botPrio, int ox, int oy, uint8_t* front, int winClip, uint8_t* allMask,
-                        const CtStencilSrc* sten) {
+                        const CtStencilSrc* sten, const CtFrameWindows* fw) {
   int nplot = 0;
   for (int y = box[1]; y <= box[3]; y++)
     for (int x = box[0]; x <= box[2]; x++) {
@@ -146,7 +146,7 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
       // (CtComposeSpriteHalves).
       int hs = half ? half[y * CT_SPR_W + x] : 0;
       int p = hs == 0 ? topPrio : hs == 1 ? botPrio : 2;
-      int win = bgWinAt(px, py);                           // the ROM's window 1 took BG1/BG2 off this pixel
+      int win = bgWinAt(fw, px, py);                           // the ROM's window 1 took BG1/BG2 off this pixel
       // Priority 0/1 loses to BG1/BG2 at either priority (the field's slots, mode 1 with BG3's priority bit -- BGMODE
       // 09, C0/EA7D: BG3.1, OBJ3, BG1.1, BG2.1, OBJ2, BG1.0, BG2.0, OBJ1, BG3.0, OBJ0; BG3.1 is the foreground pass's),
       // per unit: the 600 A.D. castle's seated soldiers (`8E 12`, $0C00 = 20 / $0C01 = 10,
@@ -163,7 +163,7 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
           // and a priority-0 one over the backdrop, is the sprite's (field_obj_unit_priority.md).
           if (sten->lvl && sten->lvl[(size_t)my * sten->W + mx] <= p) goto shown;
           // (inside a window that leaves one of BG1 / BG2: that compose's pixel, bgWinPart)
-          memcpy(fb + ((size_t)py * g_fw + px) * 3, (bgWinPart(px, py, sten->W, sten->H) ? g_bgWinPic : sten->base) + ((size_t)my * sten->W + mx) * 3, 3);
+          memcpy(fb + ((size_t)py * g_fw + px) * 3, (bgWinPart(fw, px, py, sten->W, sten->H) ? g_bgWinPic : sten->base) + ((size_t)my * sten->W + mx) * 3, 3);
           if (front) front[(size_t)py * g_fw + px] = 0;
           CtMotTag(g_mot, px, py, g_motOwn);                         // (the map's pixel, the occluder's: it covers)
           CtMotSpriteHole(g_mot, px, py, g_motOwn);
@@ -172,7 +172,7 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
       }
       shown:
       if (winClip && !win) continue;                       // clip-only (no stencil): just not drawn here
-      if (g_frameWin.objOff && py >= 0 && py < CAMH && g_frameWin.objOffRow[py]) continue;   // OBJ on no screen that shows on this line
+      if (fw->objOff && py >= 0 && py < CAMH && fw->objOffRow[py]) continue;   // OBJ on no screen that shows on this line
       if (g_objSubOn && px >= 0 && px < g_fw && py >= 0 && py < CAMH) g_objSubDone[(size_t)py * g_fw + px] = 0;
       if (g_objSubOn && px >= 0 && px < g_fw && py >= 0 && py < CAMH && p < g_objSubMask[(size_t)py * g_fw + px] &&
           p >= g_objSubTop[(size_t)py * g_fw + px]) {
@@ -217,7 +217,7 @@ int g_drawSpriteOff;   // the OAM pass draws this frame: drawSprite keeps its ca
 int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, int af, int sx, int sy,
                        uint8_t* front, int topPrio, int botPrio, int rotStart, int rotSpan, int rotPhase,
                        int blobStart, int blobN, const uint16_t* blobBGR, int winClip, uint8_t* allMask,
-                       const uint8_t* shadowRow, const CtStencilSrc* sten) {
+                       const uint8_t* shadowRow, const CtStencilSrc* sten, const CtFrameWindows* fw) {
   if (spr < 0 || g_drawSpriteOff) return 0;
   uint32_t sl = 0;
   const uint8_t* sb = CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)spr, &sl);
@@ -265,7 +265,7 @@ int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, in
       memcpy(pal + (size_t)(rotStart + i) * 3, orig + (size_t)((i + ph) % rotCnt) * 3, 3);
   }
   return spritePixels(fb, idx, box, pal, half, topPrio, botPrio, sx - CT_SPR_OX, sy - CT_SPR_OY + 1, front, winClip,
-                      allMask, sten);
+                      allMask, sten, fw);
 }
 
 // Stage 2 of the OAM renderer (disasm/notes/oam.md): the field's sprites drawn from what the PPU draws them from -- the
@@ -366,9 +366,9 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
     }
   }
 }
-// The reference backend's sprite pass: it reads the frame's sprite part and nothing of the engine's state.
+// The reference backend's sprite pass: it reads the frame's sprite part (and its windows, fw) and nothing of the engine's state.
 int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
-                        const CtStencilSrc* sten, CtMotFrame* mot) {
+                        const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw) {
   static uint8_t idx[CT_SPR_W * CT_SPR_H];
   int nplot = 0;
   static uint8_t keep[128][16];                            // per entry and sprite row: the slivers drawn (bit per 8 px)
@@ -425,7 +425,7 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
     // An entry whose Y is 224 or more shows only its rows that wrap past line 255 onto the top: it stands at Y - 256.
     if (fo->boot) g_bObjSubPrio = pr;                      // (a fight's boot: its foreground pass reads the priority)
     nplot += spritePixels(fb, idx, box, fo->pal[q->pal], NULL, pr, pr, viewX + x, viewY + (y >= 224 ? y - 256 : y) + 1, front, winClip,
-                          NULL, sten);
+                          NULL, sten, fw);
     if (fo->boot) g_bObjSubPrio = -1;
     g_bObjPalCur = -1;
   }

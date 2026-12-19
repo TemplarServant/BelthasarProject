@@ -300,7 +300,7 @@ void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
     const int tp = (w7[0x0C00 + o * 2] >> 4) & 3, bp = (w7[0x0C01 + o * 2] >> 4) & 3;
     const uint8_t* shadow = g_fieldCgram + 0x100 + ((w7[0x0F81 + o * 2] >> 1) & 7) * 32;
     drawSprite(&fm->assets, band, fm->sidx, fm->spal, sp, af, ax - cx, ay - by, front, tp, bp, 0, 0, 0, 0, 0, NULL, 0,
-               drawn, shadow, &st);
+               drawn, shadow, &st, &g_frameWin);
   }
   g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0; g_frameWin.objOff = noScr0;
   g_frameWin.bgOn = win0; g_frameWin.bg3On = win30;
@@ -370,7 +370,7 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
       uint8_t* d = o + (size_t)x * 3;
       if (bt) g_tallCov[(size_t)r * w + x] = (inX && inY && bcvs) ? bcvs[(size_t)((uy % bcvH + bcvH) % bcvH) * bcvW + (size_t)((ux % bcvW + bcvW) % bcvW)] : 0;
       if (inX && inY) { const size_t bo = fieldBaseAt(&fm->f, ux, uy); g_tallMap[(size_t)r * w + x] = 1;
-                        memcpy(d, (winOn && bgWinIn(x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }
+                        memcpy(d, (winOn && bgWinIn(&g_frameWin, x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }
       else {
         const int dS = !inY ? detV : ux < wm0 ? detL : detR;
         uint8_t ext[3]; int el = 0;
@@ -401,7 +401,7 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
     fieldTallSprites(fm, w, vy, 0, vy);
     fieldTallSprites(fm, w, vy, vy + CAMH, H - vy - CAMH);
   }
-  int cvW = 0, cvH = 0; const uint8_t* cvs = fieldColPassOn() ? CtFieldSceneCoverage(fm->f.sd, &cvW, &cvH) : NULL;
+  int cvW = 0, cvH = 0; const uint8_t* cvs = fieldColPassOn(&g_frameWin) ? CtFieldSceneCoverage(fm->f.sd, &cvW, &cvH) : NULL;
   if (cvs && cvW > 0 && cvH > 0 && bright > 0 && !tallNoFx() && !bt) {   // the colour math, a line at a time on its nearest
                                                     //   line's window, on the map's pixels and the objects over them
     const int16_t l0 = g_frameWin.colL[0], r0 = g_frameWin.colR[0]; const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn, fw0 = g_fw;
@@ -412,7 +412,7 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
       g_frameWin.colL[0] = g_frameWin.colL[ny]; g_frameWin.colR[0] = g_frameWin.colR[ny];
       static uint8_t keep[CT_MOT_W * 3]; uint8_t* row = g_tallPic + (size_t)r * w * 3;
       memcpy(keep, row, (size_t)w * 3);
-      fieldColWindowApply(row, w, 1, g_tallPal + (size_t)r * w, cvs, cvW, cvH, cx, cy + r - vy, fm->f.sd);
+      fieldColWindowApply(&g_frameWin, row, w, 1, g_tallPal + (size_t)r * w, cvs, cvW, cvH, cx, cy + r - vy, fm->f.sd);
       for (int x = 0; x < w; x++)                    // (past an edge: no map, so none of its math)
         if (!g_tallMap[(size_t)r * w + x] && g_tallPal[(size_t)r * w + x] == 0xFF) memcpy(row + (size_t)x * 3, keep + (size_t)x * 3, 3);
       g_frameWin.colL[0] = l0; g_frameWin.colR[0] = r0;

@@ -76,7 +76,7 @@ void CtEntry6PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   CtSeqStagePicDma(sp, w, 0x00, 0x18, 0x12200, 0x2000);
   w[WR_LZ_DEST_PTR + 2] = 0x7E; ww(w, 0x0303, 0x2020);
   CtSeqPicUnpack(w, io, 0x6C);                                        // 7942: the palette page
-  for (unsigned i = 0; i < 0x40; i++) w[BR_CGRAM_BASE + 320 + i] = w[BR_CGRAM_BASE + 160 + i];  // 794B MVN $7E,$7E
+  for (unsigned i = 0; i < 0x40; i++) w[BR_CGRAM_BASE + 0x140 + i] = w[BR_CGRAM_BASE + 0xA0 + i];  // 794B MVN $7E,$7E
   ww(w, 0x00F0, 0x0020);
   CtSeqPicCopy36AA(w, io, 0x6F, 0x2180);                              // 795D
   ww(w, 0x2000, 0x6F69);                                              // 7966
@@ -370,7 +370,7 @@ static void circle0077(Cpu6* k, uint8_t mode) {
 // $7C5F = it | $80; then the (r6 + 1) x 2 lines from $E060 to $E0E0, each its left byte + r1 (clamped at 0) | $FF00.
 static void task7FCB(Cpu6* k) {
   uint8_t* w = k->w;
-  uint8_t r6 = w[SR_PAGE_B_REG + 12];
+  uint8_t r6 = w[SR_PAGE_B_REG + 0xC];
   w[0x0354] = r6; w[0x0350] = r6; w[0x0352] = r6;
   circle0077(k, 0x80);                                                // 7FDE LDA #80 / JSL C3/0077 (its flags restored)
   k->c = 0;                                                           // 7FE6 CLC

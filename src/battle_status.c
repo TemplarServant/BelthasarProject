@@ -240,7 +240,7 @@ void battleApplySlotsEC7F(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int c = 0; c < 11; c++) {                                   // EC39-EC7E
     int y = c * 4;
-    if ((s[BR_DELTA_SLOT_FLAGS + y] | s[BR_DELTA_SLOT_FLAGS + 44 + y] | s[BR_DELTA_SLOT_FLAGS + 88 + y]) & 0x20) {
+    if ((s[BR_DELTA_SLOT_FLAGS + y] | s[BR_DELTA_SLOT_FLAGS + 0x2C + y] | s[BR_DELTA_SLOT_FLAGS + 0x58 + y]) & 0x20) {
       battlePutW16(s, 0xB328 + y, 0); battlePutW16(s, 0xB354 + y, 0); battlePutW16(s, 0xB380 + y, 0);
       if (c >= 3) { s[BR_DEATH_SCAN_REQ] = 0; s[BR_DYING_MARK + c] = 0; s[BR_DEATH_LATCHED + c] = 0; }
     }
