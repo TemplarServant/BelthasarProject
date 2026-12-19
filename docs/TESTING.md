@@ -323,10 +323,14 @@ a fight that goes wrong is tried again from that state with `battle_pilot.py`, n
 leg, and every leg added is a stretch of the game the port is graded on from then on.
 
 The oracle's key (tools/playthrough.py `oracle_source_sha`, since 2026-12-18) is the text of the files ct_oracle is built
-from and the headers they include, without comments and blank runs, plus only the enumerator values that code uses: a
-comment, a reindent or a name added to a header (field_vm.h, battle_ram.h, ... are in the closure through
-harness_probe.c) leaves every state and cartridge run valid; a used value or any code change replays them. A key made under
-an earlier form (the closure's bytes, or the binary's) is accepted once and rewritten, so a change of form replays nothing.
+from and the headers they include, without comments and blank runs, plus only the enumerator values that code uses and
+without the one-line prototypes of names nothing else in it has: a comment, a reindent, a name added to a header
+(field_vm.h, battle_ram.h, ... are in the closure through harness_probe.c) or a port-only function declared in one (scene.h,
+lz.h, romview.h ...) leaves every state and cartridge run valid; a used value, a prototype of a function the closure uses,
+or any code change replays them. A key made under an earlier form (the src2 form that kept every prototype, the closure's
+bytes, or the binary's) is accepted once and rewritten, so a change of form replays nothing; and
+build/_playthrough_oracle_keys.json remembers the src2 keys this clone saw under each key, so a state a branch made
+under its own src2 key (a prototype the src2 form counted) is good on main and the other way round.
 
 Every leg's line is pinned (01-137 since 2026-11-11; 123-137 were in the count alone until then), and
 disasm/notes/playthrough_leg_ledger.md says, leg by leg, why a DIFFERENT one differs: timing in a named class, or a port
