@@ -65566,7 +65566,7 @@
         "tools/battle_ab.py"
       ],
       "expect": [
-        "battle-oam: gato-attack: lag 0, 1021 frames, 1020 identical, 1 differ (124 entries; Y 124 X 20 name 16 attr 16 size 68); first f279 (battle f59) entry 4 Y cartridge=E0 port=60"
+        "battle-oam: gato-attack: lag 0, 1021 frames, 1021 identical, 0 differ (0 entries; none)"
       ],
       "pin": [
         "^battle-oam: gato-attack: "
@@ -65589,11 +65589,17 @@
           "find": "    memcpy(gOamCmpMem + BR_OBJ_PALETTE, gOamPal, sizeof gOamPal);   // (the cells' palette field: the frame before's)",
           "replace": "    /* MUT: the compose's copy takes the step's $993C */",
           "why": "item 7: every writer of the cells' palette field $993C (the flash ops 69 / 6A, the program's op C9 CD/1B82, the death CF/FE59) runs after the compose CF/E778; with the live byte the flash's palette is on the OAM a frame early (f481 38 for the cartridge's 3A)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if (gOamCmpF < battleBootBandArm(h)) { memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); builtF = gOamCmpF; }\n  else if (builtF != gOamCmpF)",
+          "replace": "  if (builtF != gOamCmpF)   /* MUT: a copy taken before the arm composes */",
+          "why": "item 1: CD/088D ships the mirror (CD/08B4 -> CF/E300) before it composes (CD/0997 -> CF/E83A), and only once CD:039D has set `$7E` = 01 at the arm; the arm frame's NMI ships the boot's `$0700` (the field's entries, Y E0). A build from the port's pre-arm copy lays the combatants a frame early (f279: entry 4 Y 60 for E0)"
         }
       ],
       "tier": "full",
       "timeout_s": 900,
-      "note_pass": "2026-12-18: 1020 of 1021 frames identical (310 before the gathers outside the walks; 998 before items 4, 5 and 7). What still differs: the boot's first upload (item 1).",
+      "note_pass": "2026-12-19: 1021 of 1021 frames identical (310 before the gathers outside the walks; 998 before items 4, 5 and 7; 1020 before item 1, the boot's first upload).",
       "notes": "disasm/notes/battle_oam_build.md sec. 5 item 3. On the rule's cartridge every write of the cell offsets `$9F47..$9FF6` in a fight is C1:1F6E, the gather C1/1C4A's position pass (--monitor 7E9F47:176 --diff --writer, the gato-attack drive), reached from seven callers and the boot's C1/34A7 -> C1/1C55. The port ran it from the two walks only; it now runs it from the pose machine C1/4307, the ladder C1/3702, the fallen poses C1/416A..41AC and the boot (src/battle_walk.c CtBattleCellGather). The port's ROM-built OAM (CT_BATTLE_OAMBUILD) is graded against the PPU OAM the cartridge ships, entries 4-127, every frame of GATO's arena with Crono attacking. The picture did not move (tools/port_ab.py over the attract: 0 of 5746 pictures differ): the painter draws from the published pose."
     },
     {
@@ -65612,7 +65618,7 @@
         "tools/battle_ab.py"
       ],
       "expect": [
-        "battle-oam: marle-heal: lag 0, 1221 frames, 1220 identical, 1 differ (124 entries; Y 124 X 20 name 16 attr 16 size 68); first f279 (battle f59) entry 4 Y cartridge=E0 port=60"
+        "battle-oam: marle-heal: lag 0, 1221 frames, 1221 identical, 0 differ (0 entries; none)"
       ],
       "pin": [
         "^battle-oam: marle-heal: "
@@ -65639,7 +65645,7 @@
       ],
       "tier": "full",
       "timeout_s": 900,
-      "note_pass": "2026-12-18: 1220 of 1221 frames identical (1143 before items 4, 5 and 7). What still differs: the boot's first upload (item 1).",
+      "note_pass": "2026-12-19: 1221 of 1221 frames identical (1143 before items 4, 5 and 7; 1220 before item 1, the boot's first upload).",
       "notes": "disasm/notes/battle_oam_build.md sec. 5 items 4 and 5. The port's live WRAM of the effect objects ($A1B0 / $A2C0 / $A1A8 / $A1D8) equals the rule's cartridge's frame by frame (--monitor --writer vs CT_BATTLE_MEMMON); what differed was the compose's copy, taken after the port's main-loop step: the cartridge's compose CF/E778 runs in the IRQ chain before the main loop's CC/F278 (C1/40B9) and its script (ShowDamage C1/5ADB: $A3D1 to 0 by C1:5CEC at f581, the row still on the OAM of f582). battleAscTick latches the main loop's bytes ($A1B0, $A1D8, $A2C0, $A260/$A270, $AB5F, $A3DF, $A3D1, $A3D4, $922D-$92E7) between the IRQ chain's work and the main loop's (battleOamMainLoopHead) and the compose's copy takes them. ShowDamage's second visit now lays the rows in WRAM as the ROM does (battle.c battleShowRowPut, C1/5B49-5CBD: $922D digits, $92DD, $A3D4; CC/F08E clears $A3D4) and the builder reads those bytes in both modes (the h->popups stand-in is gone from it; the painter still draws h->popups). The picture did not move (tools/port_ab.py over the attract)."
     },
     {
@@ -65658,9 +65664,9 @@
         "tools/battle_ab.py"
       ],
       "expect": [
-        "battle-oam: attract-fight-0: lag 1739, 374 frames, 373 identical, 1 differ (124 entries; Y 124 X 20 name 20 attr 20 size 32); first f1757 (battle f18) entry 4 Y cartridge=E0 port=81",
-        "battle-oam: attract-fight-1: lag 4424, 628 frames, 627 identical, 1 differ (124 entries; Y 124 X 103 name 99 attr 100 size 64); first f4441 (battle f17) entry 4 Y cartridge=E0 port=44",
-        "battle-oam: attract-fight-2: lag 7201, 532 frames, 531 identical, 1 differ (120 entries; Y 120 X 120 name 120 attr 120 size 76); first f7220 (battle f19) entry 4 Y cartridge=E0 port=4F"
+        "battle-oam: attract-fight-0: lag 1739, 374 frames, 374 identical, 0 differ (0 entries; none)",
+        "battle-oam: attract-fight-1: lag 4424, 628 frames, 628 identical, 0 differ (0 entries; none)",
+        "battle-oam: attract-fight-2: lag 7201, 532 frames, 532 identical, 0 differ (0 entries; none)"
       ],
       "pin": [
         "^battle-oam: attract-fight-[0-9]: lag"
@@ -65696,7 +65702,7 @@
       ],
       "tier": "full",
       "timeout_s": 900,
-      "note_pass": "2026-12-19: the attract's three fights built from the port's state equal the cartridge's OAM on every frame but the boot's first upload (item 1): 373/374, 627/628, 531/532 (369, 627, 471 before items 8 and 9).",
+      "note_pass": "2026-12-19: the attract's three fights built from the port's state equal the cartridge's OAM on every frame: 374/374, 628/628, 532/532 (373, 627, 531 before item 1, the boot's first upload; 369, 627, 471 before items 8 and 9).",
       "notes": "disasm/notes/battle_oam_build.md sec. 5 items 8 and 9. Item 8: the draw list CF/E83F-E86E reads the front flag $A5C1,Y ($A5CD + cmb) and presence $96E9,Y ($96F5 + cmb) at the compose, before the main loop's ops 27 / 28 (C1:5824 on the rule's cartridge at f1912 / f1917 / f2043 / f2048, each change on the OAM of the frame after next); the compose's copy takes them from the tick's head (h->frontCmp / presCmp, the painter's). Item 9: CF/E909-E91E gates the afterimage on $A013 and $A186,X ($A192 + cmb) and CF/E92E steps $AB7C,X ($AB88 + cmb) inside the compose; the cartridge's arm C1:6950 at f7471 leaves 01 and CF:E939 reloads at f7472; the port stepped after its script, a frame early. battle_script.c battleTrailCompose now runs after the recorder, before the script, and the builder reads its verdict and points (h->trailCmp / trailXCmp). Also: an effect object's point a script's teleport writes (C1:565F, after the compose) stays the pre-teleport one in the copy (gOamFxPosScript; fight 2 f7563). The picture did not move (tools/port_ab.py over the attract, 11492 pictures, 0 differ). Re-pin only with fewer differing frames, each change explained from the cartridge."
     }
   ],
