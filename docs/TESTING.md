@@ -774,6 +774,16 @@ run on the CARTRIDGE's own WRAM at every compose of the rule's attract at f7700 
 entries) so a run that stops laying a kind of piece fails. It grades the builder's derivation, not the port's battle
 state (tools/battle_oam_cmp.py does that, with a work list). Re-pin only with a builder change that keeps 0 differ.
 
+### battle-oam-fx-frames-and-number-rows-follow-the-main-loop-vs-rule-cartridge (`tools/battle_oam_cmp.py marle-heal`)
+
+The port's state, built into the fight's OAM by the same builder at each NMI head, against the OAM the rule's cartridge
+ships (GATO's arena, Marle's heal and GATO's attacks; tools/battle_ab.py's drive from `saves/battle_re/gato_wait.state`):
+1220 of 1221 frames identical, the one left the boot's first upload (battle_oam_build.md sec. 5 item 1). Pins items 4 and
+5: the compose's copy takes the effect objects' animation bytes and ShowDamage's bytes as the main loop found them
+(battleOamMainLoopHead), and ShowDamage's second visit lays the number rows in WRAM as C1/5B49-5CBD does. Its twin
+`battle-oam-cell-offsets-follow-the-action-poses-vs-rule-cartridge` (gato-attack, 1020 of 1021) also pins item 7 (`$993C`
+the frame before's). Re-pin only with fewer differing frames, each change explained from the cartridge.
+
 ### field-battle-miss-forced (physical MISS presentation, battle_miss_evade.md)
 
 The physical to-hit MISS (`C1/DC64`: miss iff `hit×100/evade < rand(0..99)`, hit =

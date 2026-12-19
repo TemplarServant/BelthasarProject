@@ -165,6 +165,8 @@ extern uint8_t gOamPreX[11], gOamPreY[11];
 
 int battleSfxPostScript(CtBattleHost* h, uint8_t cmd, uint8_t id, uint8_t pan);
 void battleSpawnActionPopups(CtBattleHost* h, int set);
+void battleShowRowsPut(CtBattleHost* h, int set);         // C1/5B3B-5CBD: the rows' WRAM ($922D, $92DD, $A3D4)
+void battleOamMainLoopHead(const CtBattleHost* h);        // the compose's copy: the bytes the main loop rewrites after it
 
 // ---- shared with battle_command.c ----
 void battleUiBlip(CtBattleHost* h, const char* romSite, const char* pass);

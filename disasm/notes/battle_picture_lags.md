@@ -488,6 +488,18 @@ VRAM image and CGRAM at C0/0918's save (after the queue's flush) and the boot's 
 entry's OBJ priority stamped for the fight's own foreground pass. Leg 35 f1720 0 px at every offset; the boots already exact
 (legs 74, 61) stay so. (The widescreen keeps the old path.) Check field-picture-boot-shows-the-fields-last-oam-vs-cartridge.
 
+## The compose's copy: the main loop's bytes are the frame before's (2026-12-18)
+
+The OAM builder's check (battle_oam_build.md sec. 5) found three more byte families the compose CF/E778 reads before the
+main loop rewrites them, which the port's copy (battleOamCompose, after its whole tick) took live: the effect objects'
+animation bytes (CC/F278 at C1/40B9 and the script's ops: `$A1B0`, `$A1D8`, `$A2C0`, `$A260/$A270`, `$AB5F`, `$A3DF`),
+ShowDamage's (`$A3D1`, `$A3D4`, the rows `$922D-$92E7`) and the cells' palette field `$993C` (the flash ops 69 / 6A, the
+program's op C9 CD/1B82, the death CF/FE59). The painter already drew them a frame behind (h->fxObjCmp, h->objPalCmp, the
+popups kept from ahead of the step); the copy now does too: battleAscTick latches the first two families between the IRQ
+chain's work and the main loop's (battleOamMainLoopHead), battleOamPrioBefore keeps `$993C` at the tick head. MEASURED on the
+rule's cartridge (tools/battle_oam_cmp.py): `$A2C0` 01 by CC:F358 at f1372 is on the OAM of f1374 (marle-heal), `$A3D1` 0 by
+C1:5CEC at f581 and the row still on the OAM of f582. No picture moved (tools/port_ab.py, the attract: 5746 pictures, 0 differ).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
