@@ -64799,8 +64799,8 @@
       "mutations": [
         {
           "file": "src/battle_script.c",
-          "find": "      if (t == 4)\n        for (int i = 5; i < 16 && h->ascRole[i] >= 0 && h->ascRole[i] < 11; i++) {",
-          "replace": "      if (t == 4 && 0) /* MUT: the first entry alone */\n        for (int i = 5; i < 16 && h->ascRole[i] >= 0 && h->ascRole[i] < 11; i++) {",
+          "find": "      if (t == 4)\n        for (int i = 5; i < 16 && battleAscRoleOf(h, i) >= 0 && battleAscRoleOf(h, i) < 11; i++) {",
+          "replace": "      if (t == 4 && 0) /* MUT: the first entry alone */\n        for (int i = 5; i < 16 && battleAscRoleOf(h, i) >= 0 && battleAscRoleOf(h, i) < 11; i++) {",
           "why": "the heading is the whole list's"
         }
       ]
