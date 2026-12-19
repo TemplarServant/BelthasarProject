@@ -2453,6 +2453,25 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
       s[BR_RESOLVED_TARGETS] = (uint8_t)tgt; s[BR_TARGET_LIST] = (uint8_t)tgt;               // (THE RE-DRAWN VICTIM)
       battleTargetMask(s);                                             // C1/8DFF JSR C1/AD09
     }
+    // C1/8E09-8E26: the command is decoded (C1/D7C4 / C1/D8D1: its draws are taken), `$B242,X = FF` for the turn's
+    // enemy ($AEC8), and then `LDA $AECB / BEQ C1/8E78`: a turn whose handler resolved no target -- the eval's list was
+    // empty, so `$AD8E` read FF and C1/8DE4 drew a PC into `$AECC` only -- runs no action: no C1/AC57, no step of the
+    // pointer (C1/8E57-8E72), only C1/8E78's tail (`STZ $B2B6,X`, FD/ACEE) and the ATB handler's reload and eval.
+    // MEASURED on the rule's cartridge (leg 137p, the Laser Guards, f4846): C1/8E23 visited with `$AECB` = 00 after
+    // the draws %30, %100, %13; C1/8E28 not visited; the eval's %100, %99 on the same frame; the gauges run on.
+    if (op != BT_AI_ACT_HDR && s[BR_TARGET_COUNT] == 0) {
+      battleAiActionHeader(s);                                         // C1/8DA4 JSR C1/ACF2
+      s[BR_ENEMY_TURN_OP] = isTech ? 0x02 : 0x01;                      // (C1/8D7E's op, as battleArriveDecode)
+      { int one = tgt; battleEnemyExecute(h, atk, 1, &one); }          // C1/8E09-8E18 the decode's draws
+      s[BR_AI_REEVAL_MARK + slot] = 0xFF;                              // C1/8E1A-8E20 STA $B242,X
+      s[0xB2B6 + slot] = 0;                                            // C1/8E78-8E7D STZ $B2B6,X
+      battleShowRecordsClear(s);                                       // C1/8E88 JSL FD/ACEE
+      h->aiTurnMsg = 0;
+      battleAtbLoad(s, atk); battleAtbRearm(s, atk);
+      battleSpanEndArm(h, slot);                                       // C1/881C's eval, as the target-gone turn's
+      snprintf(evbuf, sizeof evbuf, "enemy-notarget id%02X#%d", id, slot);
+      battleTrace(h, evbuf); return;
+    }
     h->aiTurnAdv[slot] = 1;                                            // C1/8E4A steps the entry when the action returns
   }
   if (tgt < 0) {

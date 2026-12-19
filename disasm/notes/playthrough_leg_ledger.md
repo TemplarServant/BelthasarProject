@@ -907,6 +907,19 @@ One seed artefact: the leg starts while 0FA's box is still typing, and the port'
 later than the cartridge's (f52 against f20) -- an A on a typing box sets `$0134` to FFFF and the switch's A that
 follows was spent; the leg's first A waits to frame 60, past both.
 
+`137p_geno_dome_first_doll` (10585 frames, from 137o's end): out of 101 into the hall 100, west and north: the Laser
+Guards (D9) fight (obj31, `$7F013F` bit 3; Pilot `PILOT_ANY=1 PILOT_HEALTECH=0:1 PILOT_HEAL=55`, attacks only: with
+`PILOT_TECH=1` the pilot sat on Magus's greyed Lightning 2 -- 5 MP for 8 -- for 14,000 frames, a fight no player
+plays); Robo's Cure Beam from the menu; A on the left and right switches (obj14 / obj16, `$7F013D` bits 4 and 6: obj0
+fn3 opens the pod at (8-9, 13-14) when bits 4 and 6 are set and 5 is clear); the station's charge and the run (B) to
+(9, 15), up into the pod: the power door obj27 (`$7F013E` bit 2) opens (5, 12); north to (5, 7): the doll obj23
+(`$7F013C` bit 2) and, six seconds later, obj50's Speed Tab (item CF, `$7F014B` bit 0). **SAME** on both clocks, every
+change on the same frame, the end picture 0 px.
+What it found, one port error: an enemy turn whose handler resolved no target (`$AECB` = 0) runs no action in the ROM
+(C1/8E23 `LDA $AECB / BEQ C1/8E78`), even after C1/8DE4 re-draws a PC; the port attacked that PC. At f4846 a Laser
+Guard's tech 14 hit Magus on the port, the gauges froze 173 frames, and the fight ended 18 frames late with Robo one
+HP apart. battle_ai_interp.md sec. 27; src/battle.c battleOpenAction `enemy-notarget`.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of

@@ -1396,6 +1396,26 @@ f4315 (`$B185 = 00`, `$B03A[6] = 01`, `$AFAB[6] = 48`). The port ran the whole t
 the bit at f4311, and took the turn 16 frames late, when the cursor came round again; the Acids' moves and Crono's next
 walk followed it. Both fixed (battle.c); the fight is the cartridge's action for action, and the leg SAME.
 
+## 27. 2026-12-19 -- A TURN WITH NO TARGET RUNS NO ACTION (C1/8E23)
+
+The turn processor's tail after the decode (C1/8E09-8E26):
+
+```
+8E09  LDA $AEE3 / CMP #02 / BEQ 8E15      ; the decode: C1/D8D1 (01) or C1/D7C4 (02) -- its draws are taken
+8E1A  LDA $AEC8 / TAX / LDA #FF / STA $B242,X   ; the turn's enemy marked for re-evaluation
+8E23  LDA $AECB / BEQ 8E78                ; NO TARGET: no C1/AC57 (no window, no effect applied), no step of the
+                                          ;   pointer (C1/8E57-8E72); only 8E78's tail: STZ $B2B6,X / JSL FD/ACEE
+```
+
+`$AECB` is the count the turn's handler resolved (C1/B88D[op] -> C1/AC14). When it is 0 the eval's list was empty, so
+`$AD8E` reads FF and C1/8DE4's re-pick draws a PC into `$AECC` (and `$AD8E`) only; `$AECB` stays 0 and the action is
+skipped. MEASURED on the rule's cartridge, playthrough leg 137p (the Geno Dome's Laser Guards, enemy D9 in slot 5,
+tech header 14), f4846: `--hookpc C18DA4 --hookwatch 7EAECB` reads 00; C1/8E23 visited, C1/8E28 not; the draws %30,
+%100, %13 (re-pick, decode) and then the eval's %100, %99 on the same frame; the ATB gauges run on, no HP changes.
+The port opened the action on the re-drawn PC (Magus, -58 HP) and froze the gauges 173 frames, and the fight parted
+(the fight ended 18 frames late and Robo's HP after it was 450 for 449). src/battle.c battleOpenAction now takes the
+same exit (`enemy-notarget`): the decode's draws, `$B242,X = FF`, `$B2B6,X = 0`, FD/ACEE, the reload and the eval.
+
 ## The per-seat forwarding table $AE6D
 
 `$AE6D..$AE77`, one byte per combatant seat, answers "who took this seat's place": a target locked onto a
