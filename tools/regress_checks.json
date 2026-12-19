@@ -71,6 +71,29 @@
       ]
     },
     {
+      "name": "playthrough-oracle-key-ignores-unused-prototypes",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "key-selftest"
+      ],
+      "inputs": [],
+      "expect": [
+        "playthrough key selftest: OK"
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "notes": "THE ORACLE SOURCE KEY (tools/playthrough.py oracle_source_sha, form src3:; docs/TESTING.md, section on the oracle key): the key is the oracle closure text without comments and blank runs, and without one-line prototypes of names nothing else in the closure has -- a port-only prototype declared in a header the oracle includes (src/scene.h, src/lz.h, src/romview.h) cannot change ct_oracle, so adding one must not re-key every cached playthrough state; a used function signature, a second declaration of it, or any call to it does re-key. The src2 form (every prototype kept) is accepted once through _legacy_oracle_shas / key_fresh and rewritten to src3:, and a src2 key this clone saw under the current src3 key migrates the same way, while an unseen src2 key is refused. key-selftest proves each rule on a temporary copy of the closure and never touches the real tree or build/_playthrough_oracle_keys.json.",
+      "mutations": [
+        {
+          "file": "tools/playthrough.py",
+          "find": "                                   if not ((lambda m: m and count.get(m.group(1)) == 1)(proto.match(l))))\n",
+          "replace": "                                   if not ((lambda m: m and False)(proto.match(l))))   # MUT: no prototype dropped\n",
+          "why": "a port-only prototype would re-key every cached state"
+        }
+      ]
+    },
+    {
       "name": "data-revision-stamp-read-by-the-build",
       "argv": [
         "python",
