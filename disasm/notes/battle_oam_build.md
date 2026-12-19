@@ -351,3 +351,69 @@ still has item 1 open (every case, GATO and attract, now differs on that frame a
 Commands: `python3 tools/build.py`; `CT_ORACLE_LOGICAL=1 build/ct.exe --battleoamrom --from
 saves/attract_087_ice_f7700.state --frames 600`; `python3 tools/battle_oam_cmp.py` (all cases + attract, ~10 min; `-v`
 lists each differing frame); `python3 tools/regress.py --only battle-oam-builder-on-the-cartridges-wram-vs-oracle`.
+
+## 6. Step 1 design: the painter records, a backend draws (2026-12-19)
+
+The cut of sec. 4 "Step 1", pixel-identical by construction. No behaviour moves: the pieces are what the painter plotted,
+in the order it plotted them.
+
+**The struct** (src/frame.h, next to CtFrameObjs): `CtFramePieces` = `n` + `CtFramePiece e[CT_FRAME_PIECES_MAX]`
+(1024) + `limits` (the host asks for the PPU's per-line OBJ limits on this list). A piece is one of three kinds:
+
+* `CT_PIECE_OBJ` -- one OAM entry as the painter drew it: `x`, `y` (the entry's top-left as the painter opened it,
+  signed, rows already wrapped at 256), `size` (8 or 16), `hflip` / `vflip`, `prio` (the OBJ priority its pixels take,
+  plot's `g_bObjSubPrio`; -1 = not a battle sprite's), `pal` (the OBJ palette, `g_bObjPalCur`; -1 none), `owner`
+  (the frames between's owner, `g_motOwn`), `px[16][16]` (its colour indexes in SCREEN layout -- flips, the dissolve's
+  dither, the clips the blitter made already applied; 0 = no pixel) and `rgb[16][3]` (its sixteen colours as RGB888,
+  converted from the BGR555 row the painter chose: a CGRAM row, an E4 record + tail, a flee-scaled copy, the flash
+  row -- whatever it computed). `order` keeps the blitter's plot order (0 = rows, top to bottom; 1 = the 2x2 8x8 quads
+  TL, TR, BL, BR, each row by row in the SOURCE tile, its destination flipped), so the replay's plot calls come in the
+  painter's sequence (the frames between's `spx` list is order-sensitive at its cap).
+* `CT_PIECE_SNAP` / `CT_PIECE_STAMP` -- the painter's "changed pixels" priority stamping (sec. 3, the risk of sec. 4):
+  where it did `memcpy(prevFb, fb)` it records a SNAP, where it did `memcmp(prevFb, fb) -> g_bObjPrioMask = pr` a STAMP
+  with `prio = pr`. The backend does both on its own canvas at that point of the list, so the stamp sees exactly the
+  pixels it saw before. These are replay instructions, not OAM entries; they carry no pixels.
+
+**Where recording starts and ends** (src/field_bcompose.c): the list is cleared after the arena and the crit flash.
+The combatants are recorded where they were drawn (after `fieldBootObjSheet`; the boot's `fieldOamDraw` frames record
+none), then the cloud, the bracket and the hand (formerly drawn after the foreground repaint; they read only the host
+and the WRAM page, which the repaint does not touch) with the context their draw had (`g_bObjPrioMask` set, `g_mot`
+NULL). `nCmb` marks the combatants' end. Then the backend: `CtFramePiecesLimits` lists every OBJ piece through
+`battleObjCellBegin` mode 1 and runs `battleObjCellLimits` (the old listing walk, which ran the painter a second time
+with plotting off); `CtFramePiecesDraw(fp, 0, nCmb, fb)` draws the combatants; the foreground repaint; then
+`CtFramePiecesDraw(fp, nCmb, n, fb)`. The battle-shot (`field_battle.c`) and the render test (`field_tests.c`) record
+and draw in one go.
+
+**How replay keeps the side channels identical.** The backend draws a piece exactly as the blitter did: it sets
+`g_bObjSubPrio`, `g_bObjPalCur`, `g_motOwn` from the piece, calls `battleObjCellBegin(x, y, size)` (mode 2: the same
+sequence number, the same keep row, so the 32/34 limits drop the same slivers), calls `plot()` for each non-zero index
+in the recorded order with the colour `rgb[v]`, and `battleObjCellEnd()`. plot() is unchanged, so the picture,
+`g_bObjPrioMask` (per-pixel and the SNAP/STAMP changed-pixel pass), `g_bObjPalMask`, the sub-screen mix
+(`g_objSubDone`) and `g_mot` come out the same. The painter's per-call state (the static caches, `CtMotSprite`'s
+registrations) runs once a frame as the drawing walk did; the listing walk, which ran it once more with plotting off,
+is gone: its only output was the entries' (x, y, size), which the list now gives.
+
+**Not recorded** (no OAM counterpart, sec. 3): the arena, the mosaic, the crit flash, the effect layer, the foreground
+repaint, the HUD and the boxes. The boot's field OAM (`fieldOamDraw`, `CtFrameObjs`) is already a frame part.
+
+**Cost.** Memory: 1024 pieces x 320 bytes = 320 KB static (the old listing table stays at 256 entries -- the list's
+first 256 OBJ pieces, as before). Time: one painter run instead of two; the replay adds a 256-pixel copy per piece.
+Measured: sec. 6.1.
+
+### 6.1 Results (2026-12-19)
+
+* **Recorded** (every OBJ entry the painter draws): battleBlitCell (the PC cells through ctAnimengPcBlitOn /
+  battleBlitCellEB60, the enemy cells battleEnemyPoseBlitT, both afterimages, the status icon, the ground shadow, the
+  bracket), battleDissolveBlitCells (the corpse, its dither and packets folded into the colour indexes),
+  battleFxBlitTile (the number rows' glyphs), battleFxDrawOam (the effect objects CF/EDB8 / CF/EDF7 and the cloud
+  CD/2BFC) and the target hand. **Left out: none.** The only reads of the picture inside the painter were the priority
+  pass's memcpy / memcmp, now SNAP / STAMP marks the backend runs on its own canvas.
+* **Pixels.** `tools/port_ab.py` main vs this branch over the attract (`--scene 433`, 9,000 frames, three fights):
+  4,546 pictures, 0 differ. The same port-against-port comparison over `tools/field_picture_cmp.py`'s cases (both
+  builds from each case's start state and pad, every picture it shoots, no oracle): 77 cases, all identical -- among
+  them every battle picture of the suite's field-picture checks on legs below 119 (shadows, the mist, the status
+  icon, the corpses and dissolves, the afterimages, the boot, the hand under the mist).
+* **Cost.** CPU time of the attract run (headless, the run port_ab makes): main 39.0 / 39.3 s, this branch 38.9 /
+  40.7 s -- no difference outside the run-to-run noise (the fights are a small share of the 9,000 frames; the painter
+  now runs once a frame instead of twice, the replay adds a copy of each piece's 256 indexes). Memory: 320 KB static
+  for the list.

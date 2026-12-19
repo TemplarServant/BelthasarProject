@@ -1298,9 +1298,10 @@ int g_objSubMixed;                        // sprite pixels mixed that way this f
 int g_bObjSubPrio = -1;
 uint8_t* g_bObjPrioMask;                  // (below: the OBJ priority on top, per pixel of a fight's picture)
 // The PPU's per-line OBJ limits in a fight (snes/ppu.c ppu_evaluateSprites): the first 32 entries in range are kept and
-// their 8-pixel slivers fetched from the last kept entry back, at most 34. The painter's first walk lists the entries
-// (mode 1: the list's last is OAM's first), battleObjCellLimits works out the slivers each keeps, and the drawing walk
-// (mode 2) plots those. disasm/notes/battle_enemy_cells.md.
+// their 8-pixel slivers fetched from the last kept entry back, at most 34. The pieces' backend (battle_pieces.c
+// CtFramePiecesLimits) lists the entries the painter recorded (mode 1: the list's last is OAM's first),
+// battleObjCellLimits works out the slivers each keeps, and the drawing walk (mode 2) plots those.
+// disasm/notes/battle_enemy_cells.md, battle_oam_build.md sec. 6.
 static struct { int16_t x, y; uint8_t size; } g_bCell[256];
 static uint8_t g_bCellKeepTab[256][16];          // per listed entry and sprite row: the slivers drawn (bit per 8 px)
 int g_bCellN, g_bCellSeq;

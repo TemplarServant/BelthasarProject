@@ -62,6 +62,7 @@
 #include "host_world.h"
 #include "field_canvas.h"  // the compositor's surface the other drawers plot through
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
+#include "battle_pieces.h" // ...its sprites drawn from the pieces the painter recorded
 #include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
 #include "collision.h"   // CtCollisionShapeSolid (C0/9AD3)
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
@@ -308,25 +309,33 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, uint
   g_bFieldOam = (fm->battlePhase && g_battleObjSaved
                  && (bOam ? g_bOamHost.frames : fm->liveHost.frames) < CtBattleBootArmFrame(&fm->liveHost)) ? bmem : NULL;
   g_bCellMode = 0; g_bCellN = 0;
-  if (fm->battlePhase && g_fw == CAMW && !(g_bFieldOam && g_bootHave && fieldOamRenderOn() && fq->vm)) {
-    void* const km = g_mot; uint8_t* const kp = g_bObjPrioMask;   // (THE LINE LIMITS: the entries' list, plot's note)
-    g_mot = NULL; g_bObjPrioMask = NULL; g_bCellMode = 1;
-    battleCombatantsRender(fb, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
-    if (!fm->defeatHold) { battleFxCloudRender(fb, &fm->liveHost); battleBracketRender(fb, bmem, &fm->liveHost); battleTargetCursorRender(fb, bmem, &fm->liveHost); }
-    g_mot = km; g_bObjPrioMask = kp; g_motOwn = CT_MOT_FIXED; g_bObjPalCur = -1; g_bObjSubPrio = -1;
-    battleObjCellLimits(); g_bCellMode = 2; g_bCellSeq = 0;
-  }
+  // The sprites are recorded, one piece per OAM entry (frame.h CtFramePieces), and battle_pieces.c draws them: the
+  // combatants here, the cloud, the bracket and the hand after the foreground below. battle_oam_build.md sec. 6.
+  static CtFramePieces bPieces;
+  CtFramePiecesClear(&bPieces);
   // (CC/E1B0's sheet is in VRAM from the NMI at the head of the frame before the arm, and a fight's picture is the
   //  cartridge's of the frame after: the boot's last two pictures)
   if (fm->battlePhase && g_bootHave && fm->liveHost.frames >= CtBattleBootSheetFrame(&fm->liveHost) - 1) fieldBootObjSheet(bmem);   // (- 1: the fight picture is P + 1)
-  if (g_bFieldOam && g_bootHave && fieldOamRenderOn() && fq->vm && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)
+  const int bFieldOamDraw = g_bFieldOam && g_bootHave && fieldOamRenderOn() && fq->vm;
+  if (bFieldOamDraw && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)
     // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
     //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)
     static CtFrameObjs fo;
     fieldFrameObjsFill(&fo, fq->vm, g_bootOam, g_bootVram, fm->liveHost.fxCgram, 1);
     fieldOamDraw(&fo, fb, NULL, 0, -1, 0, NULL, bMot ? fm->mot : NULL, fw);
   } else
-  battleCombatantsRender(fb, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
+  battleCombatantsRender(&bPieces, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
+  const int nCmbPieces = bPieces.n;
+  { void* const km = g_mot; g_mot = NULL;              // (the cloud, the bracket and the hand: as drawn below)
+    if (!fm->defeatHold) {
+      battleFxCloudRender(&bPieces, &fm->liveHost);            // a program's sprite cloud (CD/2BFC), OAM 4-19
+      battleBracketRender(&bPieces, bmem, &fm->liveHost);      // active-PC selection bracket ($9609==0; battle_stance.md ADD6)
+      battleTargetCursorRender(&bPieces, bmem, &fm->liveHost); // target hand over the enemy (replaces bracket, $9609==1, P5/A6.4)
+    }
+    g_mot = km; g_motOwn = CT_MOT_FIXED; g_bObjPalCur = -1; g_bObjSubPrio = -1; }
+  // (THE LINE LIMITS: the entries' list, plot's note)
+  if (fm->battlePhase && g_fw == CAMW && !bFieldOamDraw) CtFramePiecesLimits(&bPieces);
+  CtFramePiecesDraw(&bPieces, 0, nCmbPieces, fb);
   g_bFieldOam = NULL;
   g_bNoPopups = 0;
   if (bMot) { g_mot = NULL; g_motOwn = CT_MOT_FIXED; memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3); fm->mot->valid = 1; }
@@ -395,9 +404,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, uint
   //  32 (priority 3), over an enemy of attribute 08 (priority 0) -- plain on the picture; with the enemy's 0 under it the
   //  port's BG3 pass took the hand's pixels for an OBJ 0 sprite and added BG3 to them (45 px).)
   g_bObjPrioMask = objPrio;
-  if (!fm->defeatHold) battleFxCloudRender(fb, &fm->liveHost);            // a program's sprite cloud (CD/2BFC), OAM 4-19
-  if (!fm->defeatHold) battleBracketRender(fb, bmem, &fm->liveHost);      // active-PC selection bracket ($9609==0; battle_stance.md ADD6)
-  if (!fm->defeatHold) battleTargetCursorRender(fb, bmem, &fm->liveHost); // target hand over the enemy (replaces bracket, $9609==1, P5/A6.4)
+  CtFramePiecesDraw(&bPieces, nCmbPieces, bPieces.n, fb);   // the cloud, the bracket, the hand (recorded above)
   g_bObjPrioMask = NULL;
   g_bCellMode = 0; g_bCellKeep = NULL;
   CtBattleFxObjPrio(objPrio);                     // (the sprites' priorities, now that they are drawn)

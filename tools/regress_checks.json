@@ -12750,8 +12750,8 @@
         },
         {
           "file": "src/battle_draw.c",
-          "find": "  if (!fb || !mem || !h || !h->mvInited || !h->handVisShown) return;",
-          "replace": "  if (!fb || !mem || !h || !h->mvInited || !h->handVisShown || !mem[BR_TARGET_SELECT_OPEN]) return;   /* MUT: the live $9609 gate */",
+          "find": "  if (!fp || !mem || !h || !h->mvInited || !h->handVisShown) return;",
+          "replace": "  if (!fp || !mem || !h || !h->mvInited || !h->handVisShown || !mem[BR_TARGET_SELECT_OPEN]) return;   /* MUT: the live $9609 gate */",
           "why": "the old renderer's live gate: the hand goes on the frame $9609 falls (f809), the cartridge's picture holds it to the NMI after the closing pass"
         }
       ],
@@ -18973,8 +18973,8 @@
         },
         {
           "file": "src/battle_draw.c",
-          "find": "    ctAnimengPcBlitOn(fb, charId, gfxPose, poseIdx, footX + battleHopX(h, seat), footY + battleHopY(h, seat), palw);   // CF/EAE3 / EAF8",
-          "replace": "    if (h && h->fxKnockTarget == seat) footY += 6;   // MUT: the old 6-px knockback\n    ctAnimengPcBlitOn(fb, charId, gfxPose, poseIdx, footX + battleHopX(h, seat), footY + battleHopY(h, seat), palw);   // CF/EAE3 / EAF8",
+          "find": "    ctAnimengPcBlitOn(fp, charId, gfxPose, poseIdx, footX + battleHopX(h, seat), footY + battleHopY(h, seat), palw);   // CF/EAE3 / EAF8",
+          "replace": "    if (h && h->fxKnockTarget == seat) footY += 6;   // MUT: the old 6-px knockback\n    ctAnimengPcBlitOn(fp, charId, gfxPose, poseIdx, footX + battleHopX(h, seat), footY + battleHopY(h, seat), palw);   // CF/EAE3 / EAF8",
           "why": "the retired CT_FX_KNOCK_MAG: 6 px down on the struck PC (at the body's blit, CF/EAE3 / EAF8: foot + $A4A4 / $A4AF) puts every cell 6 px below the oracle's"
         }
       ]
@@ -36242,7 +36242,7 @@
         },
         {
           "file": "src/battle_draw.c",
-          "find": "      for (int k = 3; k >= 0; k--) ctAnimengPcBlitOn(fb, charId, gfxPose, poseIdx, h->trailXShown[seat][k], h->trailYShown[seat][k], palw);",
+          "find": "      for (int k = 3; k >= 0; k--) ctAnimengPcBlitOn(fp, charId, gfxPose, poseIdx, h->trailXShown[seat][k], h->trailYShown[seat][k], palw);",
           "replace": "      (void)0;   /* MUT: the copies not drawn */",
           "why": "CF/E92C's four draws: the recorded points never reach the picture"
         },
@@ -55417,10 +55417,19 @@
       "notes": "A GROUND SHADOW IS AN OBJ LIKE ANY OTHER (field.c battleShadowEntry; disasm/notes/battle_picture_lags.md sec. 5). CF/EA8A is the last thing of a combatant's entry of the compose (CF/E906, after its cells): one OAM entry, name 02, at the bare foot - (8,4), attribute `$A5E3 | $9F46` -- behind its own combatant, in front of every entry after it, and with the fight's OBJ priority against the BG layers. Measured on the rule's cartridge, playthrough leg 95 (Magus's fight; `$A5E3` 30, priority 3): his script's op D0 sets `$A5DB` on row f14190 (C1:7016) and nothing clears it, and the OAM at f15000 holds his cells 16-19 and his shadow 20 -- tile 002 at (112,107), attribute 32 -- on the floor's glyph, which is BG priority tiles. The port drew every shadow beneath every combatant with no OBJ priority recorded for its pixels, and the pass that repaints the arena's priority tiles over the lower sprites painted the floor over Magus's: 42 px (x 115-125, y 108-113) on every picture of the fight from f14190 on. The shadows are laid in the walk now, each in its own entry, their pixels carrying the attribute's priority. (GATO's won fight f458 shows the order: Crono's cells 4-7, his shadow 8, Marle's cells 12-15 -- no measured picture has a shadow over a combatant behind it.) The cut is the mist case's (f600), 14400 frames of the leg's own pad. Re-pin only against the cartridge. ==== MUTATION [0] FILE MOVED 2026-12-09: file moved: src/field.c -> src/battle_draw.c (the battle picture's split); battleCombatantsRender lost its `static` there, the same edit.",
       "mutations": [
         {
-          "file": "src/battle_draw.c",
-          "find": "      if (memcmp(prevFb + p * 3, fb + p * 3, 3)) g_bObjPrioMask[p] = pr;\n  }\n}\nvoid battleCombatantsRender(",
-          "replace": "      if (memcmp(prevFb + p * 3, fb + p * 3, 3)) (void)pr;   /* MUT: a shadow's pixels carry no OBJ priority */\n  }\n}\nvoid battleCombatantsRender(",
-          "why": "the shadow's attribute is `$A5E3 | $9F46`: OBJ priority 3 in Magus's fight, in front of the floor's BG priority tiles (OAM entry 20, attribute 32, at f15000)"
+          "edits": [
+            {
+              "file": "src/battle_draw.c",
+              "find": "    bpMark(fp, CT_PIECE_STAMP, pr);                   // (the pixels it changed)",
+              "replace": "    (void)pr;   /* MUT: a shadow's pixels carry no OBJ priority */"
+            },
+            {
+              "file": "src/battle_draw.c",
+              "find": "    int keepPr = g_bObjSubPrio; if (g_bObjPrioMask) g_bObjSubPrio = (sattr >> 4) & 3;   // ...and priority",
+              "replace": "    int keepPr = g_bObjSubPrio; if (g_bObjPrioMask) g_bObjSubPrio = -1;   /* MUT: no priority for plot() to mark */"
+            }
+          ],
+          "why": "the shadow's attribute is `$A5E3 | $9F46`: OBJ priority 3 in Magus's fight, in front of the floor's BG priority tiles (OAM entry 20, attribute 32, at f15000) -- both marks: plot() writes the mask from g_bObjSubPrio as the shadow's cells are drawn, and the entry's stamp after them; dropping the stamp alone changes nothing at 256 columns (the survivor of 2026-12-19)"
         }
       ]
     },
@@ -57956,8 +57965,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "  if (g_bFieldOam && g_bootHave && fieldOamRenderOn() && fq->vm && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)",
-          "replace": "  if (0 && g_bFieldOam && g_bootHave && fieldOamRenderOn() && fq->vm && g_fw == CAMW) {  /* MUT */   // (fieldOamDraw: the boot's pictures)",
+          "find": "  if (bFieldOamDraw && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)",
+          "replace": "  if (0 && bFieldOamDraw && g_fw == CAMW) {  /* MUT */   // (fieldOamDraw: the boot's pictures)",
           "why": "the boot redraws the combatants in their staged poses"
         }
       ]
@@ -59976,8 +59985,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "  } else\n  battleCombatantsRender(fb, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);",
-          "replace": "  } else\n  battleCombatantsRender(fb, bmem, &fm->liveHost);   /* MUT: the combatants from the frame's own state */",
+          "find": "  } else\n  battleCombatantsRender(&bPieces, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);",
+          "replace": "  } else\n  battleCombatantsRender(&bPieces, bmem, &fm->liveHost);   /* MUT: the combatants from the frame's own state */",
           "why": "CF/E300-E330 uploads the OAM mirror the compose of the frame before filled: a foot the stepper moves in frame F is on the screen in F + 1, a frame after the message band the same frame opened"
         },
         {
@@ -60164,8 +60173,8 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "    if (pop) battleFxPopupEntry(fb, h, g_bDrawOnly, prevFb);   // CF/EE9F: its number, the entry's first OAM (in front of its cells)\n",
-          "replace": "    (void)pop; if (i == 0) for (int q = 0; q < CT_BATTLE_FX_POOL; q++) if (h && h->popups[q].active) battleFxPopupEntry(fb, h, q, prevFb);   /* MUT: every number over every combatant */\n",
+          "find": "    if (pop) battleFxPopupEntry(fp, h, g_bDrawOnly);   // CF/EE9F: its number, the entry's first OAM (in front of its cells)\n",
+          "replace": "    (void)pop; if (i == 0) for (int q = 0; q < CT_BATTLE_FX_POOL; q++) if (h && h->popups[q].active) battleFxPopupEntry(fp, h, q);   /* MUT: every number over every combatant */\n",
           "why": "CF/EDB8 -> CF/EE9F lays a combatant's number at the head of ITS entry: behind the combatants the sorted list has before it (Crono over the `17` of his own hit on GATO, f448-f456)"
         },
         {
@@ -64624,8 +64633,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "  g_bObjPrioMask = objPrio;\n  if (!fm->defeatHold) battleFxCloudRender(fb, &fm->liveHost);            // a program's sprite cloud (CD/2BFC), OAM 4-19",
-          "replace": "  /* MUT: the late sprites mark no priority */\n  if (!fm->defeatHold) battleFxCloudRender(fb, &fm->liveHost);            // a program's sprite cloud (CD/2BFC), OAM 4-19",
+          "find": "  g_bObjPrioMask = objPrio;\n  CtFramePiecesDraw(&bPieces, nCmbPieces, bPieces.n, fb);",
+          "replace": "  /* MUT: the late sprites mark no priority */\n  CtFramePiecesDraw(&bPieces, nCmbPieces, bPieces.n, fb);",
           "why": "the hand's pixels keep the enemy's priority 0 under them: the BG3 pass tints them"
         }
       ]
