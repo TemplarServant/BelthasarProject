@@ -119,7 +119,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, uint
     else
       for (int x = 0; x < CAMW; x++) {
         const uint8_t* c = fq->base + fieldBaseAt(fq, fm->camx + x + arenaD[0], fm->camy - 1 + arenaD[1]) * 3;
-        for (int k = 0; k < 3; k++) mosAbove[x * 3 + k] = (uint8_t)(fm->defeatBr <= 0 ? 0 : fm->defeatBr < 15 ? c[k] * fm->defeatBr / 15 : c[k]);
+        for (int k = 0; k < 3; k++) mosAbove[x * 3 + k] = (uint8_t)(g_frameScreen.level <= 0 ? 0 : g_frameScreen.level < 15 ? c[k] * g_frameScreen.level / 15 : c[k]);
       }
     battleMosaicApply(fb, CAMW, 0, mosAbove, mosPre);
     memcpy(mosFb, fb, sizeof mosFb);

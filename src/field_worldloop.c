@@ -329,9 +329,12 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     s7[WR_BRIGHTNESS] = (uint8_t)owBri;                // the ROM's bytes, so a probe can read them
     s7[WR_FORCE_BLANK] = (uint8_t)(owBri == 0 ? 0x80 : 0x00);
   }
-  if (owBri < 15) {
-    if (owBri <= 0) memset(fb, 0, (size_t)CAMW * CAMH * 3);
-    else for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fb[i] = (uint8_t)(fb[i] * owBri / 15);
+  // The frame's screen part (frame.h CtFrameScreen): the overworld's level as drawn, one stage, no blank lines.
+  g_frameScreen = (CtFrameScreen){ .level = owBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = owBri };
+  const CtFrameScreen* scr = &g_frameScreen;
+  if (scr->level < 15) {
+    if (scr->level <= 0) memset(fb, 0, (size_t)CAMW * CAMH * 3);
+    else for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fb[i] = (uint8_t)(fb[i] * scr->level / 15);
   }
   presentShot(fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8)), "ow");
   // CT_OWDUMP=<path> + CT_OWDUMP_AT=<frame> (or <a>-<b>: every frame, each to <path>_f<frame>): the world's own state
@@ -358,11 +361,11 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     if (wf) { fwrite(fm->wd.wram, 1, 0x20000, wf); fclose(wf); fprintf(stderr, "[dumpwram@f%d world] wrote\n", fm->frameNo); } }
   { const uint8_t* shown = fb; int shownW = CAMW;
     if (owWideW > CAMW) {                        // the widescreen's sides around the finished view
-      fieldWideAssemble(g_wide, g_wfb, fb, owWideW, owWideX, owWideX, owBri, 0, owMot, &g_frameWin);
+      fieldWideAssemble(g_wide, g_wfb, fb, owWideW, owWideX, owWideX, scr, owMot, &g_frameWin);
       shown = g_wide; shownW = owWideW;
     }
-    if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, owBri);
-    if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fm, shown, shownW, owWideW > CAMW ? owWideX : 0, owBri);   // (R6)
+    if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, scr->motLevel);
+    if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fm, shown, shownW, owWideW > CAMW ? owWideX : 0, scr->motLevel);   // (R6)
     hostPresentMot(pr, shown, shownW, owMot->valid); }
   if (!fm->selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
   if (fm->menuPhase == 1 || fm->menuPhase == 3) {       // the overworld's own 17-frame menu fade clock

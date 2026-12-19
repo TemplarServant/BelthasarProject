@@ -187,7 +187,7 @@ void fieldColWindowRows(const uint8_t* w128) {
 // The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows),
 // `cov` = the bake's main-layer bit per map pixel (0 = the backdrop).
 void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
-                                int camx, int camy, void* sd) {
+                                int camx, int camy, void* sd, const CtFramePalette* pal) {
   if (!fieldColPassOn(fw)) return;
   const uint8_t* subCov = NULL, *pre = NULL;
   int bBlend = 0, bSub = 0, bHalf = 0;
@@ -202,7 +202,7 @@ void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, 
     if (!said) { said = 1; fprintf(stderr, "colmath: the fixed colour over a map with a sub screen the bake did not keep -- not drawn\n"); }
     fixMap = 0;
   }
-  uint16_t c0 = (uint16_t)(g_fieldCgram[0] | (g_fieldCgram[1] << 8));   // the backdrop, CGRAM 0
+  uint16_t c0 = pal->cgram[0];                                          // the backdrop, CGRAM 0
   const uint8_t bd[3] = { (uint8_t)((c0 & 31) << 3 | (c0 & 31) >> 2), (uint8_t)(((c0 >> 5) & 31) << 3 | ((c0 >> 5) & 31) >> 2),
                           (uint8_t)(((c0 >> 10) & 31) << 3 | ((c0 >> 10) & 31) >> 2) };
   for (int y = 0; y < ch && y < 256; y++) {
