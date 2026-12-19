@@ -4646,8 +4646,7 @@ static void battleNmiHead(CtBattleHost* h) {
   s[BR_WINDOW_TOP] = s[BR_WINDOW_TOP_STAGE]; s[BR_WINDOW_TOP + 1] = s[BR_WINDOW_TOP_STAGE + 1]; s[BR_WINDOW_TOP + 2] = s[BR_WINDOW_TOP_STAGE + 2]; s[BR_WINDOW_TOP + 3] = s[BR_WINDOW_TOP_STAGE + 3];   // CD/08E1-08EA
   h->fxWinTbl = (s[0x7C] & 1) ? 0xC9CF : 0xC9A2;                   // CD/0AEE
   memcpy(h->fxCgram, s + 0x2200, sizeof h->fxCgram);             // CD/08B4 JSL C1/0009 -> CF/E3C0: the whole live page to CGRAM
-  memcpy(h->trailShown, h->trailCmp, sizeof h->trailShown);       // the afterimage's OAM entries the compose wrote
-  memcpy(h->trailXShown, h->trailXCmp, sizeof h->trailXShown); memcpy(h->trailYShown, h->trailYCmp, sizeof h->trailYShown);
+  // (The afterimage's trailShown is published by its compose step, battle_script.c battleTrailCompose.)
   // The OAM DMA ships $7E:0700/0900 as the frame left them. The compose (CF/E8AF, vPos 13) rewrites entry 4 on with the
   // combatants every frame, so entries 4-19 hold a program's sprite cloud only when CD/2BFC ran after it (vPos 155).
   memcpy(h->fxOamCloud, s + 0x0710, sizeof h->fxOamCloud);
@@ -5440,6 +5439,14 @@ static void battleOamCompose(CtBattleHost* h) {                    // CF/E778 JS
     gOamCmpMem[BR_ACTION_ACTIVE] = gOamGateA013; gOamCmpMem[BR_OUTCOME_STAGED] = gOamGateA0FE;   // (CF/EDB8's gate: the frame before's)
     memcpy(gOamCmpMem + 0x9FF7, gOamGateHid, sizeof gOamGateHid);   // (the hidden flags: the frame before's)
   }
+  // The draw list's front flags `$A5CD + cmb` (CF/E855 `LDA $A5C1,Y`) and presence bytes `$96F5 + cmb` (CF/E845 `LDA
+  // $96E9,Y`) as the tick's head found them (h->frontCmp / presCmp, battleTickBody, the painter's): their writers are the
+  // main loop's, after the compose -- ops 27 / 28 C1:5824 for the flags. MEASURED on the rule's cartridge, the attract's
+  // fight 0AD (--monitor 7EA5CD --writer): C1:5824 at f1912 / f1917 / f2043 / f2048 and each change on the shipped OAM
+  // of the frame after next (f1913's still without cmb 2's front entry); the copy's live bytes put it a frame early.
+  // battle_oam_build.md sec. 5 item 8.
+  memcpy(gOamCmpMem + BR_FRONT_ENTRY, h->frontCmp, sizeof h->frontCmp);
+  memcpy(gOamCmpMem + BR_PRESENT, h->presCmp, sizeof h->presCmp);
 }
 // battleAdvanceAction is both halves of an action's frame: the service's engines (CF/EC78's feet, the trail, the
 // effect objects) and the main loop's script with its pose machine (C1/423A -> C1/42C4, whose C1/4307 `JSR C1/1C4A`
@@ -5461,7 +5468,7 @@ static void battleOamPosesBefore(const CtBattleHost* h) {
   gOamPreAscOn = h->ascOn; for (int c = 0; c < 11; c++) gOamPreAscPose[c] = h->ascPmPose[c];
   for (int c = 0; c < 11; c++) gOamPreShadow[c] = (uint8_t)h->ascShadow[c];
   memcpy(gOamPrePopups, h->popups, sizeof gOamPrePopups);
-  memcpy(gOamPreX, h->mem + 0x1D0C, 11); memcpy(gOamPreY, h->mem + 0x1D23, 11); gOamPosScript = 0;
+  memcpy(gOamPreX, h->mem + 0x1D0C, 11); memcpy(gOamPreY, h->mem + 0x1D23, 11); gOamPosScript = 0; gOamFxPosScript = 0;
   gOamHopScript = 0;                                               // (its pre-step values: taken at the op)
   for (int c = 0; c < 3; c++) gOamPreLadder[c] = h->pcLadderPose[c];   // (the ladder's own copy of what it published)
   gOamPreF = h->frames;
@@ -5482,6 +5489,15 @@ static void battleOamPosesKeep(const CtBattleHost* h) {
   // loop's, where a slide's steps are the service's (CF/F13F / CF/F149) and stay the frame's. battle_picture_lags.md.
   for (int c = 0; c < 11; c++)
     if (gOamPosScript & (1 << c)) { gOamCmpMem[BR_FOOT_X + c] = gOamPreX[c]; gOamCmpMem[BR_FOOT_Y + c] = gOamPreY[c]; }
+  // ...and an effect object's point a script's teleport wrote (C1/5652-5664, battle_script.c gFxPosScript: the painter's
+  // fxObjCmp keeps the same): the compose CF/EEEB read `$A240` / `$A250` before it. MEASURED on the rule's cartridge,
+  // the attract's fight 087: C1:565F moves object 1 from (7F,23) to (88,39) at f7562, and the OAM of f7563 lays it at
+  // the old point plus its offsets (63,F1); the copy's live point put it at (6C,07). battle_oam_build.md sec. 5.
+  for (int o = 0; o < 8; o++)
+    if (gOamFxPosScript & (1 << o)) {
+      gOamCmpMem[BR_FX_OBJ_X + 2 * o] = (uint8_t)gOamFxPreX[o]; gOamCmpMem[BR_FX_OBJ_X + 1 + 2 * o] = (uint8_t)(gOamFxPreX[o] >> 8);
+      gOamCmpMem[BR_FX_OBJ_Y + 2 * o] = (uint8_t)gOamFxPreY[o]; gOamCmpMem[BR_FX_OBJ_Y + 1 + 2 * o] = (uint8_t)(gOamFxPreY[o] >> 8);
+    }
   // ...and the offset `$A4AF` a script's op C4 / C5 steps (C1/6F9A: `LDA $A4AF,X / CMP $80 / BEQ / CLC / ADC $81 / STA
   // $A4AF,X`, C1/6FC9 and its target-list twin C1/6FE1): the main loop's too, where a slide's hop is the service's
   // (CF/F158-F18B) and stays the frame's. battle_picture_lags.md.

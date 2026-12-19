@@ -79,6 +79,9 @@ static void battleOamHopBefore(const CtBattleHost* h, int c) {
 // write for this frame's compose. battle_picture_lags.md.
 static uint8_t gFxPosScript;     // bit o: a script's teleport wrote effect object o's point this frame
 static int gFxPreX[8], gFxPreY[8];                                // its point before the write
+// ...and the same marks for the compose's copy (battle.c battleOamPosesKeep: the builder's CF/EEEB reads `$A240` / `$A250`),
+// kept past the tick's end; battleOamPosesBefore clears them at the next tick's head.
+uint8_t gOamFxPosScript; int gOamFxPreX[8], gOamFxPreY[8];
 static void battleFxPosScriptMark(const CtBattleHost* h, int t) {
   if (t < 8 || t >= 16 || (gFxPosScript & (1 << (t - 8)))) return;
   const uint8_t* m = h->mem; const int o = t - 8;
@@ -1000,27 +1003,22 @@ static void battleTrailRecord(CtBattleHost* h) {
     s[BR_TRAIL_Y_HI + 66 + x] = s[BR_TRAIL_Y_HI + 44 + x]; s[BR_TRAIL_Y_HI + 44 + x] = s[BR_TRAIL_Y_HI + 22 + x]; s[BR_TRAIL_Y_HI + 22 + x] = s[BR_TRAIL_Y_HI + x];   // CF/ED83-ED92
     { int o = s[BR_DRAW_OFFSET_Y + x], v = s[BR_FOOT_Y + x] + o;                // CF/ED95-EDAC
       s[BR_TRAIL_Y_HI + x] = (uint8_t)(((o & 0x80) ? 0xFF : 0) + (v >> 8)); s[BR_TRAIL_Y + x] = (uint8_t)v; }
-    // The draw this picture shows reads the points after this record: in the ROM the recorder (CF/E756) runs before the
-    // compose (CF/E778) in the same IRQ chain. The port's compose ran at the previous tick's end and its draw was
-    // published at this frame's NMI head, before this record, so the published points are read again here.
-    if (h->trailShown[x]) {
-      static const int lo[4][2] = { { 0xAB93, 0xAB9E }, { 0xABA9, 0xABB4 }, { 0xABBF, 0xABCA }, { 0xABD5, 0xABE0 } };
-      static const int hi[4][2] = { { 0xAC64, 0xAC6F }, { 0xAC7A, 0xAC85 }, { 0xAC90, 0xAC9B }, { 0xACA6, 0xACB1 } };
-      for (int k = 0; k < 4; k++) {
-        h->trailXShown[x][k] = (int16_t)(s[lo[k][0] + x] | (s[hi[k][0] + x] << 8));
-        h->trailYShown[x][k] = (int16_t)(s[lo[k][1] + x] | (s[hi[k][1] + x] << 8));
-      }
-    }
   }
 }
 // CF/E92C, the afterimage's draw, from the compose's combatant entry (CF/E909-E91E: `$A013` and the entry's `$A186,X`,
-// X = cmb + $0C, i.e. $A192 + cmb): `DEC $AB88`, and at zero it reloads from $AB7D and puts the combatant's current cells
-// down four more times (CF/E99C -> CF/EB94, OAM after the body's) at the history points, newest first.
+// X = cmb + $0C, i.e. $A192 + cmb; the entry is in the list while `$96E9,Y` = $96F5 + cmb, CF/E845): `DEC $AB88`, and at
+// zero it reloads from $AB7D and puts the combatant's current cells down four more times (CF/E99C -> CF/EB94, OAM after
+// the body's) at the history points, newest first. The compose (CF/E778) is the IRQ chain's, after the recorder
+// (CF/E756) and before the main loop's script: an `A4` armed on frame N (count 1) is stepped first by N + 1's compose and
+// drawn there. MEASURED on the rule's cartridge, attract fight 087 (the Ice Sword, `A4 05 03`; --monitor 7EAB88 --writer):
+// the arm C1:6950 at f7471 leaves 01, CF:E939 reloads 03 at f7472, CF:E931 steps 02 / 01 on f7473 / f7474 -- the port,
+// stepping after its script, had 03 on its arm frame. battle_oam_build.md sec. 5 item 9. The picture reads the verdict
+// and the points of this compose (trailShown: published here, after the record, as it read them before).
 static void battleTrailCompose(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int c = 0; c < 11; c++) {
     h->trailCmp[c] = 0;
-    if (!s[BR_ACTION_ACTIVE] || !s[BR_AFTERIMAGE_ON + c]) continue;
+    if (!s[BR_ACTION_ACTIVE] || !s[BR_PRESENT + c] || !s[BR_AFTERIMAGE_ON + c]) continue;   // CF/E845, CF/E909-E91C
     if (--s[BR_TRAIL_DRAW_COUNT + c] != 0) continue;                            // CF/E92E DEC $AB7C,X / BNE
     s[BR_TRAIL_DRAW_COUNT + c] = s[BR_TRAIL_DRAW_PERIOD + c];                                 // CF/E933-E936
     static const int lo[4][2] = { { 0xAB93, 0xAB9E }, { 0xABA9, 0xABB4 }, { 0xABBF, 0xABCA }, { 0xABD5, 0xABE0 } };
@@ -1032,6 +1030,8 @@ static void battleTrailCompose(CtBattleHost* h) {
     h->trailCmp[c] = 1;
     if (getenv("CT_TRAILTRACE")) fprintf(stderr, "trail f%d cmb%d x %d %d %d %d y %d %d %d %d\n", h->frames, c, h->trailXCmp[c][0], h->trailXCmp[c][1], h->trailXCmp[c][2], h->trailXCmp[c][3], h->trailYCmp[c][0], h->trailYCmp[c][1], h->trailYCmp[c][2], h->trailYCmp[c][3]);
   }
+  memcpy(h->trailShown, h->trailCmp, sizeof h->trailShown);
+  memcpy(h->trailXShown, h->trailXCmp, sizeof h->trailXShown); memcpy(h->trailYShown, h->trailYCmp, sizeof h->trailYShown);
 }
 
 // CT_BATTLE_M4TRACE=1: the hop-slide movers' arrays as the frame leaves them, on every action frame -- the port's side of the
@@ -2333,6 +2333,7 @@ void battleAscTick(CtBattleHost* h, int rel) {
   // CF/E756 JSR CF/ED18, the afterimage recorder: in the IRQ chain (CF/E74B, after the stepper and the links), i.e. before
   // the main loop's script runs this frame's ops -- an `A4` armed on frame N is first recorded on N+1, with N+1's point.
   battleTrailRecord(h);
+  if (!h->composeHeld) battleTrailCompose(h);                      // CF/E764's gate, CF/E778 -> CF/E909-E91E -> CF/E92C
   h->ascScr90 = 6;                                                // C1/4212 (C1/40C1, before C1/4BBE): `INC $90 / CMP #06 / BNE`
   battleOamMainLoopHead(h);                                       // (the IRQ chain's work above, the main loop's below)
   battleAscPoseTick(h);                                           // C1/423A: the pose engine, once per frame
@@ -2357,7 +2358,6 @@ void battleAscTick(CtBattleHost* h, int rel) {
   // is complete here.
   battleLinkParts(h);                                              // CF/E75C: after this frame's movers (CF/E750)
   battleFxObjFollow(h, linkWas);
-  if (!h->composeHeld) battleTrailCompose(h);                      // the compose's CF/E909-E91E -> CF/E92C (CF/E764's gate)
   // A script's teleport of an effect object (C1/5652-5664) is the main loop's, after this frame's IRQ chain: the links
   // (CF/ECC2) copied the point as it stood before it, so an object linked to it through bit 6 (CF/ECEF-ED0E) keeps
   // that point until the next frame's links. battle_picture_lags.md.
@@ -2383,6 +2383,8 @@ void battleAscTick(CtBattleHost* h, int rel) {
     h->fxObjCmp[o].x = (int16_t)((px + h->fxObjCmp[o].ox) & 0xFFFF);
     h->fxObjCmp[o].y = (int16_t)((py + h->fxObjCmp[o].oy) & 0xFFFF);
   }
+  gOamFxPosScript |= gFxPosScript;
+  for (int o = 0; o < 8; o++) if (gFxPosScript & (1 << o)) { gOamFxPreX[o] = gFxPreX[o]; gOamFxPreY[o] = gFxPreY[o]; }
   gFxPosScript = 0;
   if (ipTr) for (int t = 0; t < 16; t++)
     if (h->ascIp[t] != ipWas[t]) fprintf(stderr, "ascip f%d rel=%d t%d %04X\n", h->frames, rel, t, h->ascIp[t] & 0xFFFF);

@@ -24,6 +24,7 @@
 #include "host_text.h"
 #include "romview.h"
 #include "battle_draw.h"
+#include "battle_pieces.h"
 #include "oam.h"
 #include "lz.h"
 #include "rom_verify.h"
@@ -284,10 +285,12 @@ static int battleShotAtCb(void* ctx0) {
       const uint8_t* smem = CtSceneMem7E(c->vm);
       CtBattlePictureTables(c->h, 1);                                 // (a preset the V-IRQ installed this frame is the NEXT picture's)
       battleCritFlashRender(buf, c->h);                               // battle_crit.md sec. C: crit flash (before sprites)
-      battleCombatantsRender(buf, smem, c->h);        // the ROM's own OAM order (Y sort)
-      battleFxCloudRender(buf, c->h);                                 // a program's sprite cloud (CD/2BFC), OAM 4-19
-      battleBracketRender(buf, smem, c->h);                           // active-PC selection bracket ($9609==0; ADD6)
-      battleTargetCursorRender(buf, smem, c->h);                      // target hand if $9609==1 (replaces bracket, P5/A6.4)
+      static CtFramePieces pcs; CtFramePiecesClear(&pcs);             // (the painter records, battle_pieces.c draws)
+      battleCombatantsRender(&pcs, smem, c->h);       // the ROM's own OAM order (Y sort)
+      battleFxCloudRender(&pcs, c->h);                                // a program's sprite cloud (CD/2BFC), OAM 4-19
+      battleBracketRender(&pcs, smem, c->h);                          // active-PC selection bracket ($9609==0; ADD6)
+      battleTargetCursorRender(&pcs, smem, c->h);                     // target hand if $9609==1 (replaces bracket, P5/A6.4)
+      CtFramePiecesDraw(&pcs, 0, pcs.n, buf);
       // CT_BATTLESHOT_HUD: also composite the HUD strip (as the main compose), for the per-PC command-box queue gating
       // (ADDENDUM 3 sec. C) and the target-select layout. Opt-in, so the combatant-only shots stay HUD-free.
       if (getenv("CT_BATTLESHOT_HUD")) CtBattleHudRender(buf, smem, CtBattleStripVram(c->h));

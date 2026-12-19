@@ -13,9 +13,7 @@ extern uint8_t g_bwBand[CAMH];                    // the rows whose wide arena b
 extern uint8_t g_bWorld[CAMW * CAMH * 3];         // the battle's view before its screen-fixed boxes
 extern uint8_t* g_bObjPalMask;
 extern uint8_t g_bMotCanvas[CAMW * CAMH * 3];     // the battle's frames between: the arena before the combatants
-extern int g_bCellN, g_bCellSeq;                  // the PPU's per-line OBJ limits in a fight
 extern const uint8_t* g_bCellKeep;
 extern int16_t arenaD[CAMH * 4];                  // the fight's per-row scroll records
 extern uint8_t arenaRow[CAMH];
-void battleObjCellLimits(void);
 #endif

@@ -784,6 +784,16 @@ ships (GATO's arena, Marle's heal and GATO's attacks; tools/battle_ab.py's drive
 `battle-oam-cell-offsets-follow-the-action-poses-vs-rule-cartridge` (gato-attack, 1020 of 1021) also pins item 7 (`$993C`
 the frame before's). Re-pin only with fewer differing frames, each change explained from the cartridge.
 
+### battle-oam-attract-fights-front-flags-and-afterimage-steps-vs-rule-cartridge (`tools/battle_oam_cmp.py attract`)
+
+The same grading over the attract's three fights (0AD, 07D, 087; the cartridge from `saves/attract_cena_inicial_rule.state`
+under the rule, the port from `--scene 433`, each fight laid by an exact-match vote): 373 / 374, 627 / 628 and 531 / 532
+frames identical, the one left in each the boot's first upload (item 1). Pins battle_oam_build.md sec. 5 items 8, 9 and
+11: the compose's copy takes the draw list's front flags `$A5CD` and presence `$96F5` from the tick's head (ops 27 / 28
+are the script's, after the compose), the afterimage's countdown `$AB88` steps at the compose's place in the frame
+(after the recorder, before the script), and an effect object a script teleports keeps its old point in the copy.
+Re-pin only with fewer differing frames, each change explained from the cartridge.
+
 ### field-battle-miss-forced (physical MISS presentation, battle_miss_evade.md)
 
 The physical to-hit MISS (`C1/DC64`: miss iff `hit×100/evade < rand(0..99)`, hit =

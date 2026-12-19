@@ -3,6 +3,11 @@
 // program; field.c and the field_*.c files it was split into include it after their other headers.
 #ifndef CT_FIELD_MAIN_H
 #define CT_FIELD_MAIN_H
+// Which bake the scene handle's last CtFieldSceneBake was (scene.c): a count every successful bake of every handle
+// moves on (0 = none yet), so a borrowed pointer into the bake's planes (frame.h CtFrameMap) can say which bake it is
+// from. Declared here, not in scene.h: scene.h is in the oracle's source closure (tools/playthrough.py), and a port-only
+// name there re-keys every playthrough state.
+uint32_t CtFieldSceneBakeGen(void* h);
 
 // The X-menu resume snapshot (--menutest, menu_entry.md sec. 4): everything the menu must not perturb.
 typedef struct {

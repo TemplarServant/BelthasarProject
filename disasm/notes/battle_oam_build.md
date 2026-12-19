@@ -223,11 +223,12 @@ derivation bug remains open in the states measured.
 | marle-heal | 1221 | 581 | 640 | 1143 | 1220 |
 | tonic | 1121 | 557 | 564 | 1035 | 1120 |
 | attack-with-marle | 1421 | 176 | 1245 | 1330 | 1420 |
-| attract fight 0 (0AD, lag 1736) | 374 | 0 | 374 | 366 (lag 1739, exact-match vote) | 369 |
+| attract fight 0 (0AD, lag 1736) | 374 | 0 | 374 | 366 (lag 1739, exact-match vote) | 369 -> 373 after item 8 |
 | attract fight 1 (07D, lag 4424) | 628 | 0 | 628 | 618 (exact-match vote) | 627 |
-| attract fight 2 (087, lag 7201) | 532 | 0 | 532 | 368 (exact-match vote) | 471 |
+| attract fight 2 (087, lag 7201) | 532 | 0 | 532 | 368 (exact-match vote) | 471 -> 531 after items 8, 9, 11 |
 
-(After items 4, 5 and 7 every GATO case differs on one frame only, the boot's first upload: item 1.)
+(After items 4, 5 and 7 every GATO case differs on one frame only, the boot's first upload: item 1. After items 8, 9
+and 11 (2026-12-19) so does every attract fight; the GATO cases are unchanged, 820 / 1020 / 1220 / 1220 / 1120 / 1420.)
 
 (The attract's lags are a nearest-frame vote: no built frame equals a shipped one.) Every first divergence is the
 port's STATE, not the builder (the builder is exact on the cartridge's state, above). The work list:
@@ -296,14 +297,46 @@ port's STATE, not the builder (the builder is exact on the cartridge's state, ab
    boot's CC/E6FD / CC/EAB2. All come after the compose in the frame, so the mirror holds the byte the frame before
    left -- as the painter's h->objPalCmp (taken at the tick head) does; the builder's copy took the live byte. Fixed:
    battleOamPrioBefore keeps `$993C` with `$99B5` at the tick head and battleOamCompose puts it into its copy.
-8. **Render-list order for a few frames** (attract 0AD f1913-f1918, f2044-f2049): the same entries in another order
-   (a PC's cells before / after an effect group): the sort keys (`$1D23` or the FE front entry) differ for those
-   frames. Not located yet.
+8. **Render-list order for a few frames -- RESOLVED 2026-12-19.** (attract 0AD f1913, f1918, f2044, f2049: the same
+   entries in another order, a combatant's front entry a frame early or late.) The list CF/E83F-E86E keys on `$1D17,Y`
+   (the foot `$1D23 + cmb`) and takes the second, key-FE entry from `$A5C1,Y` (`$A5CD + cmb`), over the present
+   combatants `$96E9,Y` (`$96F5 + cmb`). The byte that differed is the front flag. MEASURED on the rule's cartridge
+   (`ct.exe --monitor 7EA5CD:11,7E1D23:11,7E96F5:11 --diff --writer` from saves/attract_cena_inicial_rule.state): every
+   write is `C1:5824` (ops 27 / 28, the script), at f1912 (cmb 2 on), f1917 (cmb 0 on), f2043 (cmb 0 off), f2048 (cmb 2
+   off), and each change is on the shipped OAM of the frame after next (f1913, f1918, f2044, f2049 still have the old
+   list): the compose CF/E778 runs before the main loop's script. The feet and the presence bytes agree on both sides
+   in that window. The painter had it right already (h->frontCmp / presCmp, taken at battleTickBody's head); the compose's
+   copy took the live bytes after the port's script. Fixed: battleOamCompose puts h->frontCmp into `$A5CD` and h->presCmp
+   into `$96F5` of its copy. Fight 0: 369 -> 373 of 374.
 
-9. **Afterimage copies a frame out of phase** (new, attract fight 2, 087 ice, b271-b356: entries 44-68, the copies' Y
-   F0 on one side where the other lays them, alternating frames). The builder takes the copies' gate from the port's
-   h->trailCmp (CF/E92E-E931's countdown `$AB88`); the port's countdown is a frame out of step with the cartridge's.
-   Not located yet.
+9. **Afterimage copies a frame out of phase -- RESOLVED 2026-12-19.** (attract fight 2, 087 ice, b271-b356: entries
+   44-68, the copies' Y F0 on one side where the other lays them.) CF/E909-E91E: `LDA $A013 / BEQ`, the entry's id bit 6,
+   `LDA $A186,X / BEQ` (X = obj = cmb + 0C: `$A192 + cmb`), then CF/E92C `DEC $AB7C,X` (`$AB88 + cmb`) and at zero
+   `LDA $AB71,X / STA $AB7C,X` (the period `$AB7D + cmb`) and the four copies -- all inside the compose, i.e. in the IRQ
+   chain, after the recorder CF/E756 and before the main loop's script. MEASURED on the rule's cartridge (`--monitor
+   7EAB88:11,7EA192:11,7EAB7D:11 --diff --writer`): the arm `A4 05 03` (C1/6948-6973) at f7471 leaves `$AB88` = 01,
+   CF:E939 reloads 03 at f7472 (the copies on the OAM of f7473), CF:E931 steps 02 / 01 on f7473 / f7474, and so on every
+   third frame. The port (CT_BATTLE_MEMMON=AB88:3,A192:3, the same frames at offset 7201) armed at f270 and stepped the
+   countdown after its script in the same tick: 03 on its arm frame, every copy a frame early. Fixed: battle_script.c
+   battleTrailCompose runs after battleTrailRecord, before the script (gated on `$A013`, `$96F5 + cmb`, `$A192 + cmb`,
+   and h->composeHeld for CF/E764), so the port's `$AB88` is the cartridge's frame by frame; the builder takes its verdict
+   and the points it read (h->trailCmp / trailXCmp / trailYCmp: the copy is taken after the script, whose `A4` / `A5`
+   rewrite `$A192`, `$AB88` and the history). The picture is unchanged by construction: the step publishes trailShown
+   itself, and its verdict and points are the ones the painter read before (the old step at tick N's end and the
+   re-read of the points after tick N + 1's record, which is gone: tools/port_ab.py over the attract, 11492 pictures, 0
+   differ). Fight 2: 471 -> 528 of 532.
+
+11. **An effect object a script teleports, the frame of the write -- RESOLVED 2026-12-19** (new, attract fight 2 b362 =
+   f7563: entries 4-7, 21-22 at (63,F1) on the cartridge, (6C,07) on the port). MEASURED: `$A240/$A250` equal on both
+   sides at offset 7201; `C1:565F` (ops 19-1B on an effect object's track, C1/5652-5664) moves object 1 from (7F,23) to
+   (88,39) at f7562, and the OAM of f7563 lays it at the old point plus its offsets (E4,CE). The script is after the
+   compose; the painter already kept the old point (battle_script.c gFxPosScript -> h->fxObjCmp), the copy took the new
+   one. Fixed: the same marks go into the copy (gOamFxPosScript / gOamFxPreX/Y, applied in battleOamPosesKeep beside the
+   feet's gOamPosScript). Fight 2: 528 -> 531 of 532 (b272 and b417, list-order frames, went with item 8).
+
+Pinned (items 8, 9, 11): regress check `battle-oam-attract-fights-front-flags-and-afterimage-steps-vs-rule-cartridge`
+(`tools/battle_oam_cmp.py attract`, full, 3 mutations).
+
 10. Item 1, measured: the cartridge's first battle-NMI DMA (CD/08B4 `JSL C1/0009` -> CF/E300) at the arm frame ships the
    mirror before any compose of the fight (the frame service CF/E58A starts that frame, after the DMA: CD/0997), i.e.
    the field's leftover entries (Y E0); HYPOTHESIS (not traced): the port's check ships a copy its
@@ -312,8 +345,75 @@ port's STATE, not the builder (the builder is exact on the cartridge's state, ab
 
 Open, beside the status icon: CF/E8DF and CF/E8E8 read `$C5` and `$C7` as 16-bit words; the builder keeps them as
 bytes, i.e. takes `$C6` / `$C8` as 0 (no writer of theirs was derived; ROM mode agrees at every compose measured).
-Item 4 is now the ROM's state in the compose's copy (2026-12-18); step 1's cut still has items 1, 8 and 9 open.
+Item 4 is now the ROM's state in the compose's copy (2026-12-18); items 8, 9 and 11 since 2026-12-19; step 1's cut
+still has item 1 open (every case, GATO and attract, now differs on that frame alone).
 
 Commands: `python3 tools/build.py`; `CT_ORACLE_LOGICAL=1 build/ct.exe --battleoamrom --from
 saves/attract_087_ice_f7700.state --frames 600`; `python3 tools/battle_oam_cmp.py` (all cases + attract, ~10 min; `-v`
 lists each differing frame); `python3 tools/regress.py --only battle-oam-builder-on-the-cartridges-wram-vs-oracle`.
+
+## 6. Step 1 design: the painter records, a backend draws (2026-12-19)
+
+The cut of sec. 4 "Step 1", pixel-identical by construction. No behaviour moves: the pieces are what the painter plotted,
+in the order it plotted them.
+
+**The struct** (src/frame.h, next to CtFrameObjs): `CtFramePieces` = `n` + `CtFramePiece e[CT_FRAME_PIECES_MAX]`
+(1024) + `limits` (the host asks for the PPU's per-line OBJ limits on this list). A piece is one of three kinds:
+
+* `CT_PIECE_OBJ` -- one OAM entry as the painter drew it: `x`, `y` (the entry's top-left as the painter opened it,
+  signed, rows already wrapped at 256), `size` (8 or 16), `hflip` / `vflip`, `prio` (the OBJ priority its pixels take,
+  plot's `g_bObjSubPrio`; -1 = not a battle sprite's), `pal` (the OBJ palette, `g_bObjPalCur`; -1 none), `owner`
+  (the frames between's owner, `g_motOwn`), `px[16][16]` (its colour indexes in SCREEN layout -- flips, the dissolve's
+  dither, the clips the blitter made already applied; 0 = no pixel) and `rgb[16][3]` (its sixteen colours as RGB888,
+  converted from the BGR555 row the painter chose: a CGRAM row, an E4 record + tail, a flee-scaled copy, the flash
+  row -- whatever it computed). `order` keeps the blitter's plot order (0 = rows, top to bottom; 1 = the 2x2 8x8 quads
+  TL, TR, BL, BR, each row by row in the SOURCE tile, its destination flipped), so the replay's plot calls come in the
+  painter's sequence (the frames between's `spx` list is order-sensitive at its cap).
+* `CT_PIECE_SNAP` / `CT_PIECE_STAMP` -- the painter's "changed pixels" priority stamping (sec. 3, the risk of sec. 4):
+  where it did `memcpy(prevFb, fb)` it records a SNAP, where it did `memcmp(prevFb, fb) -> g_bObjPrioMask = pr` a STAMP
+  with `prio = pr`. The backend does both on its own canvas at that point of the list, so the stamp sees exactly the
+  pixels it saw before. These are replay instructions, not OAM entries; they carry no pixels.
+
+**Where recording starts and ends** (src/field_bcompose.c): the list is cleared after the arena and the crit flash.
+The combatants are recorded where they were drawn (after `fieldBootObjSheet`; the boot's `fieldOamDraw` frames record
+none), then the cloud, the bracket and the hand (formerly drawn after the foreground repaint; they read only the host
+and the WRAM page, which the repaint does not touch) with the context their draw had (`g_bObjPrioMask` set, `g_mot`
+NULL). `nCmb` marks the combatants' end. Then the backend: `CtFramePiecesLimits` lists every OBJ piece through
+`battleObjCellBegin` mode 1 and runs `battleObjCellLimits` (the old listing walk, which ran the painter a second time
+with plotting off); `CtFramePiecesDraw(fp, 0, nCmb, fb)` draws the combatants; the foreground repaint; then
+`CtFramePiecesDraw(fp, nCmb, n, fb)`. The battle-shot (`field_battle.c`) and the render test (`field_tests.c`) record
+and draw in one go.
+
+**How replay keeps the side channels identical.** The backend draws a piece exactly as the blitter did: it sets
+`g_bObjSubPrio`, `g_bObjPalCur`, `g_motOwn` from the piece, calls `battleObjCellBegin(x, y, size)` (mode 2: the same
+sequence number, the same keep row, so the 32/34 limits drop the same slivers), calls `plot()` for each non-zero index
+in the recorded order with the colour `rgb[v]`, and `battleObjCellEnd()`. plot() is unchanged, so the picture,
+`g_bObjPrioMask` (per-pixel and the SNAP/STAMP changed-pixel pass), `g_bObjPalMask`, the sub-screen mix
+(`g_objSubDone`) and `g_mot` come out the same. The painter's per-call state (the static caches, `CtMotSprite`'s
+registrations) runs once a frame as the drawing walk did; the listing walk, which ran it once more with plotting off,
+is gone: its only output was the entries' (x, y, size), which the list now gives.
+
+**Not recorded** (no OAM counterpart, sec. 3): the arena, the mosaic, the crit flash, the effect layer, the foreground
+repaint, the HUD and the boxes. The boot's field OAM (`fieldOamDraw`, `CtFrameObjs`) is already a frame part.
+
+**Cost.** Memory: 1024 pieces x 320 bytes = 320 KB static (the old listing table stays at 256 entries -- the list's
+first 256 OBJ pieces, as before). Time: one painter run instead of two; the replay adds a 256-pixel copy per piece.
+Measured: sec. 6.1.
+
+### 6.1 Results (2026-12-19)
+
+* **Recorded** (every OBJ entry the painter draws): battleBlitCell (the PC cells through ctAnimengPcBlitOn /
+  battleBlitCellEB60, the enemy cells battleEnemyPoseBlitT, both afterimages, the status icon, the ground shadow, the
+  bracket), battleDissolveBlitCells (the corpse, its dither and packets folded into the colour indexes),
+  battleFxBlitTile (the number rows' glyphs), battleFxDrawOam (the effect objects CF/EDB8 / CF/EDF7 and the cloud
+  CD/2BFC) and the target hand. **Left out: none.** The only reads of the picture inside the painter were the priority
+  pass's memcpy / memcmp, now SNAP / STAMP marks the backend runs on its own canvas.
+* **Pixels.** `tools/port_ab.py` main vs this branch over the attract (`--scene 433`, 9,000 frames, three fights):
+  4,546 pictures, 0 differ. The same port-against-port comparison over `tools/field_picture_cmp.py`'s cases (both
+  builds from each case's start state and pad, every picture it shoots, no oracle): 77 cases, all identical -- among
+  them every battle picture of the suite's field-picture checks on legs below 119 (shadows, the mist, the status
+  icon, the corpses and dissolves, the afterimages, the boot, the hand under the mist).
+* **Cost.** CPU time of the attract run (headless, the run port_ab makes): main 39.0 / 39.3 s, this branch 38.9 /
+  40.7 s -- no difference outside the run-to-run noise (the fights are a small share of the 9,000 frames; the painter
+  now runs once a frame instead of twice, the replay adds a copy of each piece's 256 indexes). Memory: 320 KB static
+  for the list.
