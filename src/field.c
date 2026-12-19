@@ -3202,7 +3202,7 @@ int main(int argc, char** argv) {
     // The caption plane (fieldVramSink, fieldBg3PlaneRow): BG3 from the VRAM image while its tilemap is the WRAM the NMI
     // uploaded, at the scroll the bake samples BG3 at (HOFS = camx + o3x). The field runs mode 1 with BG3's priority bit
     // ($2105 = 09): priority-0 cells are drawn here, priority-1 cells after the sprites below. field_caption_plane.md.
-    fm->bg3Plane = 0; fm->bg3H = 0; fm->bg3V = 0;
+    g_frameCaption = (CtFrameCaption){ 0 };
     fieldBg3PlaneFrame(fm);   // the BG3 caption plane (field_caption_plane.md).
 
     // The iris window (fieldBgWindowRows): where window 1 takes BG1/BG2 off the screen the pixel is the scene composed
@@ -3372,8 +3372,8 @@ int main(int argc, char** argv) {
             if (fieldColPassOn(&g_frameWin)) colObjPal[i] = 0xFF;
           }
     }
-    if (fm->bg3Plane)                                      // the caption plane's priority-1 cells: the front layer
-      for (int y = 0; y < fm->ch; y++) fieldBg3PlaneRow(fm->fb, y, fm->bg3V + y, fm->bg3H, 1, CtSceneMem7E(fm->f.vm), &g_framePalette, NULL, 0, 0);
+    if (g_frameCaption.on)                                 // the caption plane's priority-1 cells: the front layer
+      for (int y = 0; y < fm->ch; y++) fieldBg3PlaneRow(fm->fb, y, 1, &g_frameCaption, &g_framePalette, NULL, 0, 0);
     // Where window 1 took BG3 off a main screen that has no OBJ, and no other main layer is left, the pixel is the
     // backdrop: with CGADSUB's bit 5 clear it takes no math, so no sprite of the sub screen shows through it (C0/2589's
     // disc: TM 04, TS 13, CGADSUB 04 -- CGRAM 0).
@@ -3416,13 +3416,13 @@ int main(int argc, char** argv) {
         motLayers[g_motIdx].cut = fm->wideW > CAMW ? g_wideCut : 0;
         motLayers[g_motIdx].cutL = g_wideCutL; motLayers[g_motIdx].cutR = g_wideCutR;
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;
-        if (fm->bg3Plane || g_frameWin.bgOn || g_frameWin.colOn) {     // ...and what is composed over them: the iris, the colour window, the captions
+        if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.colOn) {     // ...and what is composed over them: the iris, the colour window, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];
-          fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->colOn = g_frameWin.colOn; fx->capOn = fm->bg3Plane;
+          fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->colOn = g_frameWin.colOn; fx->capOn = g_frameCaption.on;
           if (g_frameWin.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frameWin.bgL[y]; fx->irisR[y] = g_frameWin.bgR[y]; }
           if (g_frameWin.colOn) { for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
                             fx->colMath = g_frameWin.colMath; fx->colHalf = g_frameWin.colHalf; memcpy(fx->colFix, g_frameWin.colFix, 3); }
-          if (fm->bg3Plane) fieldCaptionPlaneImage(CtSceneMem7E(fm->f.vm), &g_framePalette, fx);
+          if (g_frameCaption.on) fieldCaptionPlaneImage(&g_frameCaption, &g_framePalette, fx);
           fm->mot->nativeFx = fx;
         } } }
     if (fm->mot->valid) memcpy(g_motPic, fm->wideW > CAMW ? g_wfb : fm->fb, (size_t)fm->wideW * CAMH * 3);

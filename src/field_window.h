@@ -50,7 +50,7 @@ void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, 
 typedef struct { uint8_t b[4]; uint16_t adr; uint8_t live; } HdmaHeld;
 void fieldHdmaWalk(const uint8_t* b7f, uint16_t tbl, int unit, HdmaHeld* out, int lines);
 void fieldColdata(uint8_t* fix, uint8_t v);                  // COLDATA ($2132) into fix[3]
-void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4);   // channel 6, the box's gradient (g_tbMath...)
-void fieldHdmaTmRows(const uint8_t* w128);                   // channel 4, the box's BG3 lines (g_tbBg3Row, g_tbBoxRow)
+void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4);   // channel 6, the box's gradient (g_frameTextBox's math rows)
+void fieldHdmaTmRows(const uint8_t* w128);                   // channel 4, the box's BG3 lines (g_frameTextBox.bg3Row / boxRow)
 
 #endif

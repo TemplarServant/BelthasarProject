@@ -617,11 +617,13 @@ void fieldBg3PlaneFrame(FieldMain* fm) {
     mt = CtVmHdmaAhead(s7p, 0x1520); st = CtVmHdmaAhead(s7p, 0x1521);   // TM / TS as channel 4 ships them (FD/C1AD), not the map's flags
     if (mt & 0x04) {
       int o2x, o2y, o3x, o3y; CtSceneLayerOffsets(fm->f.vm, &o2x, &o2y, &o3x, &o3y);
-      fm->bg3Plane = 1; fm->bg3H = fm->camx + o3x; fm->bg3V = fm->camy + o3y;            // (camy already carries the +1 line)
-      fm->mot->bg3X = fm->bg3H; fm->mot->bg3Y = fm->bg3V;
+      CtFrameCaption* cap = &g_frameCaption;
+      cap->on = 1; cap->hofs = fm->camx + o3x; cap->vofs = fm->camy + o3y;            // (camy already carries the +1 line)
+      cap->bg3sc = (uint8_t)CtVmHdmaAhead(s7p, 0x14F2);                                 // BG3SC as channel 0 ships it (FD/C13F)
+      fm->mot->bg3X = cap->hofs; fm->mot->bg3Y = cap->vofs;
       if (getenv("CT_CAPTIONTRACE"))
         printf("caption: f%d plane BG3SC %02X TM %02X scroll (%d,%d) cam (%d,%d) word@7000+0E*32+0B %04X cgram13 %02X%02X\n",
-               fm->frameNo, s7p[0x114F2], mt, fm->bg3H, fm->bg3V, fm->camx, fm->camy, g_fieldVram[0x7000 + 0x0E * 32 + 0x0B],
+               fm->frameNo, s7p[0x114F2], mt, cap->hofs, cap->vofs, fm->camx, fm->camy, g_fieldVram[0x7000 + 0x0E * 32 + 0x0B],
                g_framePalette.cgram[13] >> 8, g_framePalette.cgram[13] & 0xFF);
       static int mathSaid = 0;
       if (((st | me) & 0x04) && !mathSaid) { mathSaid = 1;
@@ -631,7 +633,7 @@ void fieldBg3PlaneFrame(FieldMain* fm) {
       for (int y = 0; y < fm->ch; y++) {
         const uint8_t* row = NULL;
         if (cvs && cvW == fm->f.W && cvH == fm->f.H) row = cvs + (fieldBaseAt(&fm->f, 0, fm->camy + y) / (size_t)fm->f.W) * (size_t)fm->f.W;
-        fieldBg3PlaneRow(fm->fb, y, fm->bg3V + y, fm->bg3H, 0, CtSceneMem7E(fm->f.vm), &g_framePalette, row, cvW, fm->camx);
+        fieldBg3PlaneRow(fm->fb, y, 0, cap, &g_framePalette, row, cvW, fm->camx);
       }
     }
   }
