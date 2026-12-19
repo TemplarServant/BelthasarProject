@@ -5527,7 +5527,16 @@ static void battleOamBuildCheck(const CtBattleHost* h) {
   if (path == (const char*)1) { path = getenv("CT_BATTLE_OAMBUILD"); if (path && *path) fo = fopen(path, "wb"); }
   if (!fo || !h || !h->mem || gOamOwner != h || !gOamCmpOn) return;
   if (owner != h) { owner = h; builtF = -1; memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); }
-  if (builtF != gOamCmpF) { CtBattleOamBuild(gOamCmpMem, &gOamCmpHost, img); builtF = gOamCmpF; }
+  // The mirror is the fight's only once its frame service has run: CD/0C95 dispatches the NMI on `$7E` (CD:0C83 = 09F1,
+  // 088D, 088D), which CD:039D sets to 01 at the band's arm (battleBootBandArm), and CD/088D ships the mirror (CD/08B4
+  // -> CF/E300) BEFORE it composes (CD/0989-0997 -> CF/E83A). So the arm frame's NMI ships `$0700` as the boot left it --
+  // the field's entries -- and the first compose is that NMI's own. MEASURED on the rule's cartridge (gato_wait, --monitor
+  // 7E007E:1,7E0710:4 --writer, --hookpc CFE300 / CFE83A): `$7E` = 01 by CD:039D at f278, the first CF/E300 and the
+  // first CF/E83A both at f279 (`$0710` 20 E0 88 31 -> 7E 60 08 3A by CF:EB60), the OAM changes at f280. A copy the
+  // port took before the arm (battleOamComposeIfNone on a boot frame, for the picture's sake) is no CF/E83A run: the
+  // image is the WRAM mirror as it stands. battle_oam_build.md sec. 5 item 1.
+  if (gOamCmpF < battleBootBandArm(h)) { memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); builtF = gOamCmpF; }
+  else if (builtF != gOamCmpF) { CtBattleOamBuild(gOamCmpMem, &gOamCmpHost, img); builtF = gOamCmpF; }
   if (h->fxCloudRan) {                                            // CD/2BFC's MVPs (battle_effects.c op 80 09), then its records
     memmove(img + 0x50, img + 0x10, 0x1B0);
     memmove(img + 0x205, img + 0x201, 0x1B);

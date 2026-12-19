@@ -215,26 +215,48 @@ derivation bug remains open in the states measured.
 
 **Port mode: no fight matches completely.** Lag 0 on every GATO case (the port's field frame = the cartridge's):
 
-| case | frames | identical | differ | identical after item 3 (2026-12-18) | identical after items 4, 5, 7 (2026-12-18) |
-|---|---|---|---|---|---|
-| gato-idle | 821 | 511 | 310 | 791 | 820 |
-| gato-attack | 1021 | 310 | 711 | 998 | 1020 |
-| crono-tech-0 | 1221 | 454 | 767 | 1140 | 1220 |
-| marle-heal | 1221 | 581 | 640 | 1143 | 1220 |
-| tonic | 1121 | 557 | 564 | 1035 | 1120 |
-| attack-with-marle | 1421 | 176 | 1245 | 1330 | 1420 |
-| attract fight 0 (0AD, lag 1736) | 374 | 0 | 374 | 366 (lag 1739, exact-match vote) | 369 -> 373 after item 8 |
-| attract fight 1 (07D, lag 4424) | 628 | 0 | 628 | 618 (exact-match vote) | 627 |
-| attract fight 2 (087, lag 7201) | 532 | 0 | 532 | 368 (exact-match vote) | 471 -> 531 after items 8, 9, 11 |
+| case | frames | identical | differ | identical after item 3 (2026-12-18) | identical after items 4, 5, 7 (2026-12-18) | after item 1 (2026-12-19) |
+|---|---|---|---|---|---|---|
+| gato-idle | 821 | 511 | 310 | 791 | 820 | 821 |
+| gato-attack | 1021 | 310 | 711 | 998 | 1020 | 1021 |
+| crono-tech-0 | 1221 | 454 | 767 | 1140 | 1220 | 1221 |
+| marle-heal | 1221 | 581 | 640 | 1143 | 1220 | 1221 |
+| tonic | 1121 | 557 | 564 | 1035 | 1120 | 1121 |
+| attack-with-marle | 1421 | 176 | 1245 | 1330 | 1420 | 1421 |
+| attract fight 0 (0AD, lag 1736) | 374 | 0 | 374 | 366 (lag 1739, exact-match vote) | 369 -> 373 after item 8 | 374 |
+| attract fight 1 (07D, lag 4424) | 628 | 0 | 628 | 618 (exact-match vote) | 627 | 628 |
+| attract fight 2 (087, lag 7201) | 532 | 0 | 532 | 368 (exact-match vote) | 471 -> 531 after items 8, 9, 11 | 532 |
 
-(After items 4, 5 and 7 every GATO case differs on one frame only, the boot's first upload: item 1. After items 8, 9
-and 11 (2026-12-19) so does every attract fight; the GATO cases are unchanged, 820 / 1020 / 1220 / 1220 / 1120 / 1420.)
+(After items 4, 5 and 7 every GATO case differed on one frame only, the boot's first upload: item 1. After items 8, 9
+and 11 (2026-12-19) so did every attract fight. After item 1 (2026-12-19) every case, GATO and attract, is identical on
+every frame graded.)
 
 (The attract's lags are a nearest-frame vote: no built frame equals a shipped one.) Every first divergence is the
 port's STATE, not the builder (the builder is exact on the cartridge's state, above). The work list:
 
-1. **Boot: one frame early.** The port's first upload is f279 (battle f59) where the cartridge still ships the field's
-   OAM (entry 4 Y E0 vs 90 on every case); the cartridge's first CF/E300 DMA of the mirror is a frame later.
+1. **Boot: one frame early -- RESOLVED 2026-12-19.** (The port's first upload, f279 = battle f59 on GATO, laid the
+   combatants where the cartridge still ships the field's OAM: entry 4 Y E0 on every case.) The gate is the NMI's mode
+   byte `$7E`: CD/0C95 `LDA $7E / ASL / TAX / JSR ($0C83,X)` (**[ROM]** `0D0C95`; table CD:0C83 = 09F1, 088D, 088D), and
+   CD/088D -- the fight's service -- first ships the mirror (CD/08B4 `JSL C1/0009` -> CF/E300, behind `$CE0F` and
+   `$CD02`) and only then parks and composes (CD/0989-0993 CE/F066, CD/0997 `JSL C1/000C` -> CF/E58A -> CF/E83A)
+   (**[ROM]** `0D088D`, `0D0989`). MEASURED on the rule's cartridge (saves/battle_re/gato_wait.state, `ct.exe --monitor
+   7E007E:1,7E0710:4,7ECE0F:1,7ECD02:1 --diff --writer`; `--hookpc CFE300`, `--hookpc CFE83A`): `$7E` = 01 by
+   **CD:039D** at f278 (the band's arm, the port's battleBootBandArm; `$CE0F` / `$CD02` 00 by D1:F271 / D1:F230 since
+   f222); the first CF/E300 and the first CF/E83A are both at f279, one a frame from then on; `$0710` goes 20 E0 88 31 ->
+   7E 60 08 3A at f279 (CF:EB60) and the PPU's OAM changes at f280. So the arm frame's DMA ships `$0700` as the boot left
+   it (the field's entries), and the first compose is that NMI's own, shipped a frame later. The port's upload frames
+   were already right (CtBattleNmiUploads: from the arm); its check built the arm frame's image from a copy
+   battleOamComposeIfNone takes on the boot's frames, which is no CF/E83A run (`$7E` = 0: CD/09F1 composes nothing).
+   Fixed in the check (src/battle.c battleOamBuildCheck): a copy taken before battleBootBandArm builds nothing, the image
+   is the port's WRAM mirror as it stands, and the first build is the arm frame's copy on the next NMI. (The pre-arm copy
+   stays: the picture's boot window reads it -- g_bFieldOam keeps the field's OAM while the shown copy's frame is before
+   the arm -- and the picture must not move.) The port's WRAM `$0700-$091F` at the arm is the cartridge's byte for byte
+   on every case (the field's leftover, `E0E0E0E0` entries on the 087 fight). Measured (tools/battle_oam_cmp.py,
+   identical frames before -> after): gato-idle 820 -> 821 / 821, gato-attack 1020 -> 1021 / 1021, crono-tech-0 1220
+   -> 1221 / 1221, marle-heal 1220 -> 1221 / 1221, tonic 1120 -> 1121 / 1121, attack-with-marle 1420 -> 1421 / 1421;
+   attract 0AD 373 -> 374 / 374, 07D 627 -> 628 / 628, 087 531 -> 532 / 532. Picture unchanged (tools/port_ab.py over
+   the attract, 11400 frames: 5746 pictures, 0 differ). Pinned: the three battle-oam port-mode checks' counts, and a
+   mutation on `battle-oam-cell-offsets-follow-the-action-poses-vs-rule-cartridge` (the gate removed).
 2. **Entrance: the PCs' feet and cell offsets -- RESOLVED 2026-12-18 with item 3.** b60-b145: the port laid Crono's
    cells away from the cartridge's (read then as the run-in's foot path). It was the cell offsets: the entrance poses
    are the boot's C1/34A7 and the ladder's C1/3702 publishes, whose gathers the port did not run. With item 3's fix
@@ -341,12 +363,13 @@ Pinned (items 8, 9, 11): regress check `battle-oam-attract-fights-front-flags-an
    mirror before any compose of the fight (the frame service CF/E58A starts that frame, after the DMA: CD/0997), i.e.
    the field's leftover entries (Y E0); HYPOTHESIS (not traced): the port's check ships a copy its
    battleOamComposeIfNone (battle.c, every tick) made on a boot frame before the arm, which the ROM does not make. Not changed: the painter's boot window reads CtBattleBootArmFrame, so a
-   fix there is a picture change that needs the cartridge's picture of that frame first.
+   fix there is a picture change that needs the cartridge's picture of that frame first. (2026-12-19: traced and
+   resolved in the check alone, the copy kept for the picture -- item 1.)
 
 Open, beside the status icon: CF/E8DF and CF/E8E8 read `$C5` and `$C7` as 16-bit words; the builder keeps them as
 bytes, i.e. takes `$C6` / `$C8` as 0 (no writer of theirs was derived; ROM mode agrees at every compose measured).
-Item 4 is now the ROM's state in the compose's copy (2026-12-18); items 8, 9 and 11 since 2026-12-19; step 1's cut
-still has item 1 open (every case, GATO and attract, now differs on that frame alone).
+Item 4 is now the ROM's state in the compose's copy (2026-12-18); items 8, 9 and 11 since 2026-12-19; item 1 since
+2026-12-19 (every case, GATO and attract, is now identical on every frame graded; no port-mode item is open).
 
 Commands: `python3 tools/build.py`; `CT_ORACLE_LOGICAL=1 build/ct.exe --battleoamrom --from
 saves/attract_087_ice_f7700.state --frames 600`; `python3 tools/battle_oam_cmp.py` (all cases + attract, ~10 min; `-v`
