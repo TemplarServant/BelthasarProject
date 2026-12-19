@@ -195,6 +195,7 @@ typedef struct MainArgs {
   CtCallSetup callSetup;
   const char* monitorAddrs;
   int doLifeTrace;
+  int doBattleOamRom;          // --battleoamrom: the fight's OAM compose port on the cartridge's state
   const char* lifeW;
   const char* lifePc;
   const char* censusState;

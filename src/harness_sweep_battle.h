@@ -37,3 +37,4 @@ int runSweepDraw(const char* romPath);
 int runSweepStage2(const char* romPath);
 int runSweepCollide(const char* romPath);
 int runSweepClamp(const char* romPath);
+int runBattleOamRom(const char* romPath, const char* statePath, const char* script, int frames);

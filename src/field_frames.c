@@ -441,15 +441,15 @@ void fieldArenaScrollFrame(FieldMain* fm) {
 }
 
 // main()'s frame loop: the BG1/BG2 window's picture. Moved out unchanged (D8).
-void fieldBgWindowFrame(FieldMain* fm) {
-  if (g_bgWinOn && fm->f.sd) {
+void fieldBgWindowFrame(FieldMain* fm, const CtFrameWindows* fw) {
+  if (fw->bgOn && fm->f.sd) {
     int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
-    const int part = g_bgWinMask != 0x03;              // (one of BG1 / BG2 stands inside the window: kept for the sprites' passes)
-    uint8_t* b3 = part ? CtFieldSceneBakeLayersOffPrio(fm->f.sd, g_bgWinMask, &bw, &bh, &c3, &p3)
+    const int part = fw->bgMask != 0x03;              // (one of BG1 / BG2 stands inside the window: kept for the sprites' passes)
+    uint8_t* b3 = part ? CtFieldSceneBakeLayersOffPrio(fm->f.sd, fw->bgMask, &bw, &bh, &c3, &p3)
                        : CtFieldSceneBakeLayersOffCov(fm->f.sd, 0x03, &bw, &bh, &c3);
     if (b3 && bw == fm->f.W && bh == fm->f.H)
       for (int y = 0; y < fm->ch; y++)
-        for (int x = g_bgWinL[y] + g_fx; x <= g_bgWinR[y] + g_fx && x < fm->cw; x++) {
+        for (int x = fw->bgL[y] + g_fx; x <= fw->bgR[y] + g_fx && x < fm->cw; x++) {
           if (x < 0) continue;
           const size_t bi = fieldBaseAt(&fm->f, fm->camx + x, fm->camy + y);
           memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);
@@ -464,7 +464,7 @@ void fieldBgWindowFrame(FieldMain* fm) {
 
 // main()'s frame loop: the BG3 window's picture. Moved out unchanged (D8).
 void fieldBg3WindowFrame(FieldMain* fm) {
-  if (g_bg3WinOn && fm->f.sd) {
+  if (g_frameWin.bg3On && fm->f.sd) {
     int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
     uint8_t* b3 = CtFieldSceneBakeLayersOffPrio(fm->f.sd, 0x04, &bw, &bh, &c3, &p3);
     if (b3 && bw == fm->f.W && bh == fm->f.H) {
@@ -476,7 +476,7 @@ void fieldBg3WindowFrame(FieldMain* fm) {
           if (c3) { g_bgWinLay[(size_t)y * g_fw + x] = c3[bi]; g_bgWinLayOn = 1; }
         }
       g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; g_bg3WinPicCov = c3; c3 = NULL; g_tallWinPic = b3;
-    } else { free(b3); free(p3); g_bg3WinOn = 0; }
+    } else { free(b3); free(p3); g_frameWin.bg3On = 0; }
     free(c3);
   }
 }

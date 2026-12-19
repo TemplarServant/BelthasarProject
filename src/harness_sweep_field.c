@@ -38,9 +38,9 @@
 // by micro-execution (DP = 0, sentinel return) and its carry (blocked) is diffed with the port.
 static void sa_setActor(uint8_t* r, int idx, int active, int solid, int inactiveHi, int x, int y) {
   r[0x0F00 + idx] = (uint8_t)active; r[FV_OBJ_STATE + idx] = (uint8_t)(inactiveHi ? 0x80 : 0x00);
-  r[0x1B01 + idx] = (uint8_t)(solid ? 0x01 : 0x00);
-  r[0x1800 + idx] = (uint8_t)x; r[0x1801 + idx] = (uint8_t)(x >> 8);
-  r[0x1880 + idx] = (uint8_t)y; r[0x1881 + idx] = (uint8_t)(y >> 8);
+  r[FV_OBJ_SOLID + idx] = (uint8_t)(solid ? 0x01 : 0x00);
+  r[MR_FIELD_OBJ_X + idx] = (uint8_t)x; r[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(x >> 8);
+  r[MR_FIELD_OBJ_Y + idx] = (uint8_t)y; r[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(y >> 8);
 }
 int runSweepActor(const char* romPath) {
   int len = 0;
@@ -62,9 +62,9 @@ int runSweepActor(const char* romPath) {
         for (int iy = 0; iy < NO; iy++) {
           uint8_t* r = s->ram;
           for (int i = 0; i <= 6; i += 2) sa_setActor(r, i, 0, 0, 0, 0, 0);   // clear idx 0,2,4,6
-          r[0x12000] = 3;                                  // $7F2000 = 3 -> scan idx 6,4,2
+          r[FV_SCRIPT_IMAGE] = 3;                                  // $7F2000 = 3 -> scan idx 6,4,2
           sa_setActor(r, M, 1, 0, 0, moverX, moverY);      // mover (active)
-          r[0x1C80 + M] = 0x02; r[FV_OBJ_FACING + M] = (uint8_t)facing;
+          r[FV_OBJ_COLLISION_FLAGS + M] = 0x02; r[FV_OBJ_FACING + M] = (uint8_t)facing;
           sa_setActor(r, C, 1, 1, 0, (moverX + OFF[ix]) & 0xFFFF, (moverY + OFF[iy]) & 0xFFFF);  // solid candidate
           r[0x006D] = (uint8_t)M;                          // $6D mover idx (DP=0)
           memcpy(work, r, 0x20000);
@@ -125,16 +125,16 @@ int runSweepCb3a(const char* romPath) {
        for (int pi = 0; pi < NP; pi++) {
          uint8_t* r = s->ram;
          r[FV_OBJ_FACING + idx] = (uint8_t)FACE[fi];
-         r[0x1480 + idx] = (uint8_t)B1480[ai]; r[0x1481 + idx] = (uint8_t)(B1480[ai] >> 8);
-         r[0x1500 + idx] = (uint8_t)B1500[bi]; r[0x1501 + idx] = (uint8_t)(B1500[bi] >> 8);
-         r[0x1780 + idx] = (uint8_t)cfg;
+         r[FV_OBJ_ANIM_FACING_STRIDE + idx] = (uint8_t)B1480[ai]; r[FV_OBJ_ANIM_FACING_STRIDE + 1 + idx] = (uint8_t)(B1480[ai] >> 8);
+         r[FV_OBJ_ANIM_SEQ_BASE + idx] = (uint8_t)B1500[bi]; r[FV_OBJ_ANIM_SEQ_BASE + 1 + idx] = (uint8_t)(B1500[bi] >> 8);
+         r[FV_OBJ_ANIM_PLAY + idx] = (uint8_t)cfg;
          // Note: the two sequence counters must differ, or `cfg == 2 ? $1781 : $1680` could not be told
          // from reading either one always. MOD2 differs at every index, so CB8D's choice is observable; the
          // report asserts the split below.
-         r[0x1781 + idx] = (uint8_t)MOD2[mi];               // cfg==2 reads $1781 (CB8D)
+         r[FV_OBJ_ANIM_ONCE_ID + idx] = (uint8_t)MOD2[mi];               // cfg==2 reads $1781 (CB8D)
          r[FV_OBJ_ANIM_MODE + idx] = (uint8_t)MOD[mi];                // else $1680 (CBB1)
          r[FV_OBJ_ANIM_PHASE + idx] = (uint8_t)PH[pi];
-         r[0x10B01 + idx] = (uint8_t)REP[(fi + ai + bi + mi + pi) % NR];   // $7F0B01 ping-pong state
+         r[FV_OBJ_ANIM_OP_STATE + idx] = (uint8_t)REP[(fi + ai + bi + mi + pi) % NR];   // $7F0B01 ping-pong state
          memcpy(work, r, 0x20000);
          int my = CtFieldFrameLookup(work, rom, len, idx);
          int myPh = work[FV_OBJ_ANIM_PHASE + idx];                     // the CBBB sentinel writeback
@@ -158,7 +158,7 @@ int runSweepCb3a(const char* romPath) {
          // signal (move.c defers the cfg == 2 ping-pong), so these get their own pinned count instead of
          // being scored as mismatches; porting the repeat path moves it.
          if (!oc) noc++;
-         int myRep = work[0x10B01 + idx], oRep = r[0x10B01 + idx];
+         int myRep = work[FV_OBJ_ANIM_OP_STATE + idx], oRep = r[FV_OBJ_ANIM_OP_STATE + idx];
          int match = oc ? (my == oa && myPh == oph && myRep == oRep)
                         : (my < 0  && myPh == oph && myRep == oRep);
          if (match) ok++;
@@ -222,18 +222,18 @@ int runSweepC98a(const char* romPath) {
     uint8_t* r = s->ram;
     r[FV_OBJ_ANIM_TIMER + idx] = (uint8_t)TMR[ti];
     r[FV_OBJ_STATE + idx] = (uint8_t)ST[si];
-    r[0x0176] = (uint8_t)Q76[i76];                 // DP = $0100, so $76 is at $7E0176
-    r[0x0177] = (uint8_t)Q77[i77];
+    r[FV_ANIM_QUEUE_HEAD] = (uint8_t)Q76[i76];                 // DP = $0100, so $76 is at $7E0176
+    r[FV_ANIM_QUEUE_TAIL] = (uint8_t)Q77[i77];
     r[0x0178] = (uint8_t)F78[i78];
-    r[0x1081 + idx] = (uint8_t)LNK[il];
-    r[0x1081 + other] = 0xFF;                      // the peer starts unlinked, so a link into it shows
-    r[0x1780 + idx] = (uint8_t)mode;
+    r[FV_OBJ_ANIM_QUEUE_NEXT + idx] = (uint8_t)LNK[il];
+    r[FV_OBJ_ANIM_QUEUE_NEXT + other] = 0xFF;                      // the peer starts unlinked, so a link into it shows
+    r[FV_OBJ_ANIM_PLAY + idx] = (uint8_t)mode;
     r[FV_OBJ_ANIM_MODE + idx] = (uint8_t)MOD[di];            // mode 0/1 reads $1680 (CA18)
-    r[0x1781 + idx] = (uint8_t)(MOD[di] + 1);      // mode 2/3 reads $1781 (CA13) -- different, so a
+    r[FV_OBJ_ANIM_ONCE_ID + idx] = (uint8_t)(MOD[di] + 1);      // mode 2/3 reads $1781 (CA13) -- different, so a
     r[0x1580 + idx] = (uint8_t)BASE[bi];           //   mis-selection cannot hide behind a shared value
     r[0x1581 + idx] = (uint8_t)(BASE[bi] >> 8);
     r[FV_OBJ_ANIM_PHASE + idx] = (uint8_t)PH[pi];
-    r[0x10B01 + idx] = (uint8_t)REP[ri];
+    r[FV_OBJ_ANIM_OP_STATE + idx] = (uint8_t)REP[ri];
     memcpy(work, r, 0x20000);
     CtAnimTimerTick(work, rom, len, idx);
     // micro-execute C0/C98A with the field frame's DP ($0100) and DB $7E.
@@ -248,9 +248,9 @@ int runSweepC98a(const char* romPath) {
     if (CtOracleRunToPC(s, 0xC0, 0xFFFE, 8000) < 0) { lost++; continue; }
     calls++;
     int aB = work[FV_OBJ_ANIM_TIMER + idx] != r[FV_OBJ_ANIM_TIMER + idx] || work[FV_OBJ_ANIM_PHASE + idx] != r[FV_OBJ_ANIM_PHASE + idx]
-          || work[0x10B01 + idx] != r[0x10B01 + idx];
-    int qB = work[0x1081 + idx] != r[0x1081 + idx] || work[0x1081 + other] != r[0x1081 + other]
-          || work[0x0176] != r[0x0176] || work[0x0177] != r[0x0177] || work[0x0178] != r[0x0178];
+          || work[FV_OBJ_ANIM_OP_STATE + idx] != r[FV_OBJ_ANIM_OP_STATE + idx];
+    int qB = work[FV_OBJ_ANIM_QUEUE_NEXT + idx] != r[FV_OBJ_ANIM_QUEUE_NEXT + idx] || work[FV_OBJ_ANIM_QUEUE_NEXT + other] != r[FV_OBJ_ANIM_QUEUE_NEXT + other]
+          || work[FV_ANIM_QUEUE_HEAD] != r[FV_ANIM_QUEUE_HEAD] || work[FV_ANIM_QUEUE_TAIL] != r[FV_ANIM_QUEUE_TAIL] || work[0x0178] != r[0x0178];
     if (aB) animBad++;
     if (qB) queueBad++;
     if (!aB && !qB) ok++;
@@ -262,10 +262,10 @@ int runSweepC98a(const char* romPath) {
                "        RO tmr%02X ph%02X rep%02X lnk%02X/%02X q76=%02X q77=%02X q78=%02X\n",
                TMR[ti], ST[si], Q76[i76], Q77[i77], F78[i78], LNK[il], mode, MOD[di], BASE[bi],
                PH[pi], REP[ri],
-               work[FV_OBJ_ANIM_TIMER+idx], work[FV_OBJ_ANIM_PHASE+idx], work[0x10B01+idx], work[0x1081+idx],
-               work[0x1081+other], work[0x0176], work[0x0177], work[0x0178],
-               r[FV_OBJ_ANIM_TIMER+idx], r[FV_OBJ_ANIM_PHASE+idx], r[0x10B01+idx], r[0x1081+idx],
-               r[0x1081+other], r[0x0176], r[0x0177], r[0x0178]); }
+               work[FV_OBJ_ANIM_TIMER+idx], work[FV_OBJ_ANIM_PHASE+idx], work[FV_OBJ_ANIM_OP_STATE+idx], work[FV_OBJ_ANIM_QUEUE_NEXT+idx],
+               work[FV_OBJ_ANIM_QUEUE_NEXT+other], work[FV_ANIM_QUEUE_HEAD], work[FV_ANIM_QUEUE_TAIL], work[0x0178],
+               r[FV_OBJ_ANIM_TIMER+idx], r[FV_OBJ_ANIM_PHASE+idx], r[FV_OBJ_ANIM_OP_STATE+idx], r[FV_OBJ_ANIM_QUEUE_NEXT+idx],
+               r[FV_OBJ_ANIM_QUEUE_NEXT+other], r[FV_ANIM_QUEUE_HEAD], r[FV_ANIM_QUEUE_TAIL], r[0x0178]); }
     }
   }
   printf("sweepc98a: CtAnimTimerTick vs micro-executed C0/C98A -> %d/%d byte-exact (%d mismatch: "
@@ -321,16 +321,16 @@ int runSweepCad9(const char* romPath) {
     int nb=(int)(t%NN);
     uint8_t* r = s->ram;
     r[FV_OBJ_STATE + idx] = (uint8_t)ST[si];
-    r[0x1A81 + idx] = (uint8_t)EN[ei];
+    r[FV_OBJ_VISIBLE + idx] = (uint8_t)EN[ei];
     r[0x0F00 + idx] = (uint8_t)WIN[wi];
-    r[0x1201 + idx] = (uint8_t)CLS[ci];
-    r[0x1780 + idx] = (uint8_t)MODE[mi];
+    r[FV_OBJ_CLASS + idx] = (uint8_t)CLS[ci];
+    r[FV_OBJ_ANIM_PLAY + idx] = (uint8_t)MODE[mi];
     r[0x0F01 + idx] = (uint8_t)CUR[fi];
     r[FV_OBJ_FACING + idx] = (uint8_t)FACE[ai];
-    r[0x1301 + idx] = 0x14;                           // the $1780==3 static pose
-    r[FV_OBJ_ANIM_PHASE + idx] = 1;  r[FV_OBJ_ANIM_MODE + idx] = 0;  r[0x1781 + idx] = 0;
-    r[0x10B01 + idx] = 1;                             // $7F0B01 -- the mode-2 ping-pong state
-    for (int k = 0; k < 4; k++) r[0x0BC0 + k] = (uint8_t)(POOL[pi] >> (24 - k * 8));
+    r[FV_OBJ_STATIC_FRAME + idx] = 0x14;                           // the $1780==3 static pose
+    r[FV_OBJ_ANIM_PHASE + idx] = 1;  r[FV_OBJ_ANIM_MODE + idx] = 0;  r[FV_OBJ_ANIM_ONCE_ID + idx] = 0;
+    r[FV_OBJ_ANIM_OP_STATE + idx] = 1;                             // $7F0B01 -- the mode-2 ping-pong state
+    for (int k = 0; k < 4; k++) r[FV_ARENA_OWNER + k] = (uint8_t)(POOL[pi] >> (24 - k * 8));
     // The tile half's inputs. A fresh-boot oracle leaves the sprite pointer tables zero, which sends
     // C0/E687's bank dispatch into the C0/E6B6 copier, whose `STA $000n,Y` writes reach bank 0 (the DMA
     // registers); bank $D2 selects the C0/E7BC copier and keeps every fetch in ROM. $CF and $CD are varied
@@ -338,33 +338,33 @@ int runSweepCad9(const char* romPath) {
     // C0/E534's `[$CD],Y` can disagree with it, and E691's 16-bit `ADC $CD` wraps: $D6 reaches the
     // fallback, $F000 + a high tile index the wrap.
     static const int GBANK[4] = { 0xD2, 0xD6, 0xD3, 0xD4 };
-    r[0x1200 + idx] = (uint8_t)GBANK[pi];
-    r[0x1280 + idx] = 0x00; r[0x1281 + idx] = (uint8_t)((nb & 1) ? 0xF0 : 0x00);   // $CD
+    r[FV_OBJ_GFX_BANK + idx] = (uint8_t)GBANK[pi];
+    r[FV_OBJ_GFX_ADDR + idx] = 0x00; r[FV_OBJ_GFX_ADDR + 1 + idx] = (uint8_t)((nb & 1) ? 0xF0 : 0x00);   // $CD
     // The record base is varied so the sweep reaches records with a negative X displacement and a Y
     // displacement >= $E8, which grade the +2/+3 sign extension and the >= $E8 priority split.
-    r[0x1300 + idx] = 0xD2;
-    r[0x1380 + idx] = (uint8_t)(ai * 0x40); r[0x1381 + idx] = (uint8_t)(fi * 0x11);
+    r[FV_OBJ_ASM_BANK + idx] = 0xD2;
+    r[FV_OBJ_ASM_ADDR + idx] = (uint8_t)(ai * 0x40); r[FV_OBJ_ASM_ADDR + 1 + idx] = (uint8_t)(fi * 0x11);
     // $0D00's low byte == $68 selects class 2's alternate staging geometry (D520/D52D/D539), a different
     // interleave of the same 48 tiles; three of its six legs need it.
     r[0x0D00 + idx] = (uint8_t)(ai == 1 ? 0x68 : 0x40 + ai * 2);
     r[0x0D01 + idx] = (uint8_t)(ai & 1);
-    r[0x0F81 + idx] = (uint8_t)((ai * 2) & 0x0E);
+    r[FV_OBJ_PALETTE + idx] = (uint8_t)((ai * 2) & 0x0E);
     r[FV_OBJ_PRIO + idx] = (uint8_t)(0x10 * (ai & 3)); r[FV_OBJ_PRIO + 1 + idx] = (uint8_t)(0x30 - 0x10 * (ai & 3));
-    r[0x1700 + idx] = (uint8_t)(pi * 0x20); r[0x1701 + idx] = 0x00;   // slot << 5
-    r[0x0179] = 0x00;                                  // $79, the upload cursor
+    r[FV_OBJ_TEMPLATE_OFFSET + idx] = (uint8_t)(pi * 0x20); r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] = 0x00;   // slot << 5
+    r[FV_ANIM_UPLOAD_CURSOR] = 0x00;                                  // $79, the upload cursor
     for (int k = 0; k < 0x74; k++) r[FR_OBJ_UPLOAD_SRC_A + k] = 0;  // the seven queue tables + terminator
     // $09A0 must not start at zero, or the 16-bit `INC $09A0,X` could not be told from an 8-bit one and the
     // 16-bit terminator STZ would write zeros over zeros. $00FF+1 = $0100 as a word but $00 as a byte, and
     // the next slot carries a poison value.
-    r[FR_OBJ_UPLOAD_USED] = 0xFF; r[0x09A1] = 0x00;
+    r[FR_OBJ_UPLOAD_USED] = 0xFF; r[FR_OBJ_UPLOAD_USED + 1] = 0x00;
     r[0x09A2] = 0x5A; r[0x09A3] = 0xA5;
     for (int k = 0; k < 0x100; k++) r[0x14802 + k] = 0;  // $7F4802.. the OBJ template. Must cover
                                                         // 12 pieces x 8 bytes plus the $1700 base,
                                                         // or stale bytes leak between iterations.
-    r[FR_CURRENT_OBJECT] = (uint8_t)idx; r[0x016E] = (uint8_t)SIXE[xi];   // DP = $0100
-    int x16 = r[FR_CURRENT_OBJECT] | (r[0x016E] << 8);
-    r[0x1B00 + idx] = (uint8_t)NB00[nb];   // class 1 reads it to pick its pass (CF14)
-    r[0x1B00 + x16] = (uint8_t)NB00[nb];   // and D308 vs D4F0/D11A disagree on index width
+    r[FR_CURRENT_OBJECT] = (uint8_t)idx; r[FR_CURRENT_OBJECT + 1] = (uint8_t)SIXE[xi];   // DP = $0100
+    int x16 = r[FR_CURRENT_OBJECT] | (r[FR_CURRENT_OBJECT + 1] << 8);
+    r[MR_FIELD_OBJ_STAGED_PASSES + idx] = (uint8_t)NB00[nb];   // class 1 reads it to pick its pass (CF14)
+    r[MR_FIELD_OBJ_STAGED_PASSES + x16] = (uint8_t)NB00[nb];   // and D308 vs D4F0/D11A disagree on index width
     // ($79 and the $09A0 row are seeded with the rest of the tile-half inputs above; zeroing them again
     //  here would hide the 16-bit INC.)
     memcpy(work, r, 0x20000);
@@ -384,8 +384,8 @@ int runSweepCad9(const char* romPath) {
     int oc = s->cpu->c ? 1 : 0;
     int diff = (my != oc)
             || work[0x0F01 + idx] != r[0x0F01 + idx]
-            || work[0x0D80 + idx] != r[0x0D80 + idx] || work[0x0D81 + idx] != r[0x0D81 + idx]
-            || work[0x1B00 + x16] != r[0x1B00 + x16]
+            || work[FV_OBJ_ARENA_BASE + idx] != r[FV_OBJ_ARENA_BASE + idx] || work[FV_OBJ_ARENA_BASE + 1 + idx] != r[FV_OBJ_ARENA_BASE + 1 + idx]
+            || work[MR_FIELD_OBJ_STAGED_PASSES + x16] != r[MR_FIELD_OBJ_STAGED_PASSES + x16]
             ;
     // The tile half: the seven upload-queue tables (plus the 16-bit terminator the append writes one slot
     // past the cursor), the $79 cursor, the OBJ template at $7F4802 + $1700,X, and the pixel copy's 512-byte
@@ -393,12 +393,12 @@ int runSweepCad9(const char* romPath) {
     // lengths (C0/D394 `ADC #0200` inside class 1's pass 2).
     int tileCmp = 1;   // all four classes now stage; nothing is excluded from the tile compare
     if (tileCmp) {
-      if (work[0x0179] != r[0x0179]) diff = 1;
+      if (work[FV_ANIM_UPLOAD_CURSOR] != r[FV_ANIM_UPLOAD_CURSOR]) diff = 1;
       for (int k = 0; k < 0x74; k++) if (work[FR_OBJ_UPLOAD_SRC_A + k] != r[FR_OBJ_UPLOAD_SRC_A + k]) diff = 1;
       for (int k = 0; k < 0x60; k++) if (work[0x14802 + k] != r[0x14802 + k]) diff = 1;   // 12 pieces
       for (int k = 0; k < 0x800; k++) if (work[0x13800 + k] != r[0x13800 + k]) diff = 1;
     } else tileSkip++;
-    for (int k = 0; k < 4; k++) if (work[0x0BC0 + k] != r[0x0BC0 + k]) diff = 1;
+    for (int k = 0; k < 4; k++) if (work[FV_ARENA_OWNER + k] != r[FV_ARENA_OWNER + k]) diff = 1;
     if (!diff) ok++;
     else {
       bad++;
@@ -407,10 +407,10 @@ int runSweepCad9(const char* romPath) {
                "        C  c=%d 0F01=%02X 0D80=%02X%02X 1B00=%02X pool=%02X%02X%02X%02X\n"
                "        RO c=%d 0F01=%02X 0D80=%02X%02X 1B00=%02X pool=%02X%02X%02X%02X\n",
                ST[si], EN[ei], WIN[wi], CLS[ci], MODE[mi], CUR[fi], FACE[ai], POOL[pi], SIXE[xi],
-               my, work[0x0F01+idx], work[0x0D81+idx], work[0x0D80+idx], work[0x1B00+x16],
-               work[0x0BC0], work[0x0BC1], work[0x0BC2], work[0x0BC3],
-               oc, r[0x0F01+idx], r[0x0D81+idx], r[0x0D80+idx], r[0x1B00+x16],
-               r[0x0BC0], r[0x0BC1], r[0x0BC2], r[0x0BC3]); }
+               my, work[0x0F01+idx], work[FV_OBJ_ARENA_BASE + 1+idx], work[FV_OBJ_ARENA_BASE+idx], work[MR_FIELD_OBJ_STAGED_PASSES+x16],
+               work[FV_ARENA_OWNER], work[0x0BC1], work[0x0BC2], work[0x0BC3],
+               oc, r[0x0F01+idx], r[FV_OBJ_ARENA_BASE + 1+idx], r[FV_OBJ_ARENA_BASE+idx], r[MR_FIELD_OBJ_STAGED_PASSES+x16],
+               r[FV_ARENA_OWNER], r[0x0BC1], r[0x0BC2], r[0x0BC3]); }
     }
   }
   // ---- The arena on its own: all seven routines over every pool state ----
@@ -430,14 +430,14 @@ int runSweepCad9(const char* romPath) {
       for (int k = 0; k < 4; k++) {                          // slot k: free / ours / another's
         static const int SV[3] = { 0x80, -1, 0x04 };
         int sv = SV[v % 3]; v /= 3;
-        r[0x0BC0 + k] = (uint8_t)(sv < 0 ? idx : sv);
+        r[FV_ARENA_OWNER + k] = (uint8_t)(sv < 0 ? idx : sv);
       }
       // $0BC4..$0BC6 are marked free on purpose. The pool is four slots and the ROM's scan bounds are
       // 4/3/2 (`CPX #04` / `#03` / `#02`); with free bytes past the pool, a port that scanned one entry too
       // far would succeed and therefore diverge, instead of failing on an occupied byte by chance.
-      for (int k = 4; k < 7; k++) r[0x0BC0 + k] = 0x80;
+      for (int k = 4; k < 7; k++) r[FV_ARENA_OWNER + k] = 0x80;
       r[FR_CURRENT_OBJECT] = (uint8_t)idx;
-      r[0x0D80 + idx] = 0xAA; r[0x0D81 + idx] = 0xBB;        // poison, so a missing write shows
+      r[FV_OBJ_ARENA_BASE + idx] = 0xAA; r[FV_OBJ_ARENA_BASE + 1 + idx] = 0xBB;        // poison, so a missing write shows
       memcpy(work, r, 0x20000);
       int myC = -1;
       if (AR[ri].alloc)      myC = CtArenaAlloc(work, idx, AR[ri].n_);
@@ -455,8 +455,8 @@ int runSweepCad9(const char* romPath) {
       s->cpu->k = 0xC0; s->cpu->pc = (uint16_t)AR[ri].addr;
       if (CtOracleRunToPC(s, 0xC0, 0xFFFE, 4000) < 0) { lost++; continue; }
       int diff = 0;
-      for (int k = 0; k < 4; k++) if (work[0x0BC0 + k] != r[0x0BC0 + k]) diff = 1;
-      if (work[0x0D80 + idx] != r[0x0D80 + idx] || work[0x0D81 + idx] != r[0x0D81 + idx]) diff = 1;
+      for (int k = 0; k < 4; k++) if (work[FV_ARENA_OWNER + k] != r[FV_ARENA_OWNER + k]) diff = 1;
+      if (work[FV_OBJ_ARENA_BASE + idx] != r[FV_OBJ_ARENA_BASE + idx] || work[FV_OBJ_ARENA_BASE + 1 + idx] != r[FV_OBJ_ARENA_BASE + 1 + idx]) diff = 1;
       // Only the allocators have a carry contract. C0/EA42 leaves a data-dependent carry that no ROM
       // caller reads (EA62 falls out of a CMP), so it is not graded.
       if (AR[ri].alloc && myC != (s->cpu->c ? 1 : 0)) diff = 1;
@@ -465,10 +465,10 @@ int runSweepCad9(const char* romPath) {
         aBad++;
         if (aShown < 8) { aShown++;
           printf("  ARENA %s pool%02X%02X%02X%02X: C=%02X%02X%02X%02X/%02X%02X c%d  RO=%02X%02X%02X%02X/%02X%02X c%d\n",
-                 AR[ri].n, work[0x0BC0], work[0x0BC1], work[0x0BC2], work[0x0BC3],
-                 work[0x0BC0], work[0x0BC1], work[0x0BC2], work[0x0BC3],
-                 work[0x0D81+idx], work[0x0D80+idx], myC,
-                 r[0x0BC0], r[0x0BC1], r[0x0BC2], r[0x0BC3], r[0x0D81+idx], r[0x0D80+idx],
+                 AR[ri].n, work[FV_ARENA_OWNER], work[0x0BC1], work[0x0BC2], work[0x0BC3],
+                 work[FV_ARENA_OWNER], work[0x0BC1], work[0x0BC2], work[0x0BC3],
+                 work[FV_OBJ_ARENA_BASE + 1+idx], work[FV_OBJ_ARENA_BASE+idx], myC,
+                 r[FV_ARENA_OWNER], r[0x0BC1], r[0x0BC2], r[0x0BC3], r[FV_OBJ_ARENA_BASE + 1+idx], r[FV_OBJ_ARENA_BASE+idx],
                  s->cpu->c ? 1 : 0); }
       }
     }
@@ -518,20 +518,20 @@ int runSweepLoader(const char* romPath) {
       for (int pi = 0; pi < 2; pi++) {
       uint8_t* r = s->ram;
       // The four base pointers, as C0/0BB0-0C0E leaves them: all bank $E4.
-      r[0x01AF] = 0x00; r[0x01B0] = 0x20; r[0x01B1] = 0xE4;
-      r[0x01B2] = 0x00; r[0x01B3] = 0x23; r[0x01B4] = 0xE4;
-      r[0x01B5] = 0x00; r[0x01B6] = 0x26; r[0x01B7] = 0xE4;
-      r[0x01B8] = 0x00; r[0x01B9] = 0x28; r[0x01BA] = 0xE4;
-      r[0x0171] = (uint8_t)GFX[gi]; r[0x0172] = (uint8_t)(GFX[gi] >> 8);
-      r[0x0173] = (uint8_t)PARTY[yi];                      // $73: the party-slot branch at 4686
+      r[0x01AF] = 0x00; r[0x01B0] = 0x20; r[FV_GFX_PACKET_TABLE_BANK] = 0xE4;
+      r[0x01B2] = 0x00; r[0x01B3] = 0x23; r[FV_FRAME_RECORD_TABLE_BANK] = 0xE4;
+      r[0x01B5] = 0x00; r[0x01B6] = 0x26; r[FV_SEQ_BASE_TABLE_BANK] = 0xE4;
+      r[0x01B8] = 0x00; r[0x01B9] = 0x28; r[FV_SPEED_TABLE_BANK] = 0xE4;
+      r[FV_SPRITE_HEAP_CURSOR] = (uint8_t)GFX[gi]; r[FV_SPRITE_HEAP_CURSOR + 1] = (uint8_t)(GFX[gi] >> 8);
+      r[FV_OP82_LOAD_COUNT] = (uint8_t)PARTY[yi];                      // $73: the party-slot branch at 4686
       int ip = IPV[pi];
-      r[0x12001 + ip + 1] = (uint8_t)ID[ii];               // the sprite id the loader consumes
+      r[FV_SCRIPT_IMAGE + 1 + ip + 1] = (uint8_t)ID[ii];               // the sprite id the loader consumes
       for (int k = 0; k < 16; k++) { r[0x0920 + k] = 0xFF; r[FR_GFX_SLOT_OWNER + k] = 0xFF; }
       if (CACHE[ci] == 1) {                                // a hit on an object that already owns it
         int rec = 0x24F023 + ID[ii] * 5;
         r[0x0920 + 3] = (uint8_t)(rec < len ? rom[rec] : 0);
         r[FR_GFX_SLOT_OWNER + 3] = 0x08;
-        r[0x1280 + 8] = 0xAA; r[0x1281 + 8] = 0xBB;        // the owner's graphics address
+        r[FV_OBJ_GFX_ADDR + 8] = 0xAA; r[FV_OBJ_GFX_ADDR + 1 + 8] = 0xBB;        // the owner's graphics address
       } else if (CACHE[ci] == 2) {                         // full: no free slot, no hit
         for (int k = 0; k < 16; k++) { r[0x0920 + k] = 0x7E; r[FR_GFX_SLOT_OWNER + k] = 0x04; }
       }
@@ -546,9 +546,9 @@ int runSweepLoader(const char* romPath) {
                                   0x0307, 0x0171, 0x0172, 0x0173, 0x29C8, 0x29C9, 0x29D4, 0x29D5,
                                   0x29E0, 0x29E1 };
       for (int k = 0; k < (int)(sizeof(GOUT)/sizeof(GOUT[0])); k++) r[GOUT[k]] = 0x5A;
-      r[0x0171] = (uint8_t)GFX[gi]; r[0x0172] = (uint8_t)(GFX[gi] >> 8);   // re-seed after the poison
-      r[0x0173] = (uint8_t)PARTY[yi];
-      r[FR_CURRENT_OBJECT] = (uint8_t)idx; r[0x016E] = 0;
+      r[FV_SPRITE_HEAP_CURSOR] = (uint8_t)GFX[gi]; r[FV_SPRITE_HEAP_CURSOR + 1] = (uint8_t)(GFX[gi] >> 8);   // re-seed after the poison
+      r[FV_OP82_LOAD_COUNT] = (uint8_t)PARTY[yi];
+      r[FR_CURRENT_OBJECT] = (uint8_t)idx; r[FR_CURRENT_OBJECT + 1] = 0;
       memcpy(work, r, 0x20000);
       int myIp = CtObjLoad(work, rom, len, idx, ip, 4);
       // micro-execute C0/4590 with Y = the script IP, DP = $0100, DB = $00 (bank 0 mirrors WRAM and
@@ -572,7 +572,7 @@ int runSweepLoader(const char* romPath) {
       calls++;
       // 459A `STY $C7` saves the script IP after the prologue's two INYs, and both exits restore
       // it with `LDX $C7` -- so $C7 is where the advanced IP lives, not Y.
-      int diff = (myIp & 0xFFFF) != (r[0x01C7] | (r[0x01C8] << 8));
+      int diff = (myIp & 0xFFFF) != (r[FV_SCRIPT_IP_SPILL] | (r[FV_SCRIPT_IP_SPILL + 1] << 8));
       for (int k = 0; k < (int)(sizeof(OUT)/sizeof(OUT[0])); k++) {
         if (CACHE[ci] == 2 && (OUT[k] == 0x1280 || OUT[k] == 0x1281)) continue;   // see above
         if (work[OUT[k] + idx] != r[OUT[k] + idx]) diff = 1;
@@ -603,14 +603,14 @@ int runSweepLoader(const char* romPath) {
                  "       RO 1101=%02X 1201=%02X 1280=%02X%02X 1300=%02X 1380=%02X%02X 1400=%02X%02X"
                  " 1480=%02X%02X 1500=%02X%02X 1580=%02X%02X\n",
                  ID[ii], GFX[gi], CACHE[ci], ip, myIp & 0xFFFF, s->cpu->y & 0xFFFF,
-                 work[0x1101+idx], work[0x1201+idx], work[0x1281+idx], work[0x1280+idx],
-                 work[0x1300+idx], work[0x1381+idx], work[0x1380+idx], work[0x1401+idx],
-                 work[0x1400+idx], work[0x1481+idx], work[0x1480+idx], work[0x1501+idx],
-                 work[0x1500+idx], work[0x1581+idx], work[0x1580+idx],
-                 r[0x1101+idx], r[0x1201+idx], r[0x1281+idx], r[0x1280+idx],
-                 r[0x1300+idx], r[0x1381+idx], r[0x1380+idx], r[0x1401+idx],
-                 r[0x1400+idx], r[0x1481+idx], r[0x1480+idx], r[0x1501+idx],
-                 r[0x1500+idx], r[0x1581+idx], r[0x1580+idx]); }
+                 work[FV_OBJ_LOAD_ID+idx], work[FV_OBJ_CLASS+idx], work[FV_OBJ_GFX_ADDR + 1+idx], work[FV_OBJ_GFX_ADDR+idx],
+                 work[FV_OBJ_ASM_BANK+idx], work[FV_OBJ_ASM_ADDR + 1+idx], work[FV_OBJ_ASM_ADDR+idx], work[FV_OBJ_PAL_OFFSET + 1+idx],
+                 work[FV_OBJ_PAL_OFFSET+idx], work[FV_OBJ_ANIM_FACING_STRIDE + 1+idx], work[FV_OBJ_ANIM_FACING_STRIDE+idx], work[FV_OBJ_ANIM_SEQ_BASE + 1+idx],
+                 work[FV_OBJ_ANIM_SEQ_BASE+idx], work[0x1581+idx], work[0x1580+idx],
+                 r[FV_OBJ_LOAD_ID+idx], r[FV_OBJ_CLASS+idx], r[FV_OBJ_GFX_ADDR + 1+idx], r[FV_OBJ_GFX_ADDR+idx],
+                 r[FV_OBJ_ASM_BANK+idx], r[FV_OBJ_ASM_ADDR + 1+idx], r[FV_OBJ_ASM_ADDR+idx], r[FV_OBJ_PAL_OFFSET + 1+idx],
+                 r[FV_OBJ_PAL_OFFSET+idx], r[FV_OBJ_ANIM_FACING_STRIDE + 1+idx], r[FV_OBJ_ANIM_FACING_STRIDE+idx], r[FV_OBJ_ANIM_SEQ_BASE + 1+idx],
+                 r[FV_OBJ_ANIM_SEQ_BASE+idx], r[0x1581+idx], r[0x1580+idx]); }
       }
      }
   printf("sweeploader: CtObjLoad vs micro-executed C0/4590 -> %d/%d byte-exact (%d mismatch, %d lost)\n",
@@ -766,8 +766,8 @@ int runSweepIris(const char* romPath) {
        int base = BUF[bi].base, bank = BUF[bi].bank, boff = (bank & 1) ? 0x10000 : 0;
        for (int k = -0x200; k < 0x400; k++) r[boff + ((base + k) & 0xFFFF)] = (uint8_t)(0xA5 ^ k);   // poison
        for (int k = 0; k < 8; k++) r[0x03F0 + k] = 0x5A;
-       r[0x0350] = (uint8_t)CX[a]; r[0x0351] = 0x77; r[0x0352] = (uint8_t)CY[b]; r[0x0353] = 0x77;   // high bytes: C3/0077
-       r[0x0354] = (uint8_t)R[c]; r[0x0355] = 0x77;                                                 //   zeroes them itself
+       r[FV_WIPE_MODE] = (uint8_t)CX[a]; r[FV_WIPE_STEP] = 0x77; r[FV_WIPE_TABLE_PTR] = (uint8_t)CY[b]; r[FV_WIPE_TABLE_PTR + 1] = 0x77;   // high bytes: C3/0077
+       r[FV_WIPE_TABLE_PTR + 2] = (uint8_t)R[c]; r[0x0355] = 0x77;                                                 //   zeroes them itself
        r[0x0356] = (uint8_t)base; r[0x0357] = (uint8_t)(base >> 8); r[0x0358] = (uint8_t)bank;
        memcpy(work, r, 0x20000);
        CtIrisCircleImage(work, (uint8_t)ARG[ai]);
@@ -845,7 +845,7 @@ int runSweepPoly(const char* romPath) {
     uint8_t* r = s->ram;
     memcpy(r, img0, 0x20000);
     for (int k = 0; k < 8; k++) r[0x0360 + k] = v[k];
-    r[0x0350] = (uint8_t)base; r[0x0351] = (uint8_t)(base >> 8); r[0x0352] = (uint8_t)bank;
+    r[FV_WIPE_MODE] = (uint8_t)base; r[FV_WIPE_STEP] = (uint8_t)(base >> 8); r[FV_WIPE_TABLE_PTR] = (uint8_t)bank;
     memcpy(work, r, 0x20000);
     CtPolyQuadImage(work);
     // The field's call (C0/24A3): M 8-bit, X 16-bit, DP $0100, `JSL C3/0011`; the RTL returns to C0:FFFE.
@@ -907,15 +907,15 @@ int runSweepOp02(const char* romPath) {
         int tgt = TGT[t];
         // The script: the opcode at IP is never read by the handler (the runner already consumed it),
         // but seed it anyway so the memory image is a truthful script.
-        r[0x12001 + IP]     = 0x02;
-        r[0x12001 + IP + 1] = (uint8_t)tgt;                 // 5FBA operand 1
-        r[0x12001 + IP + 2] = (uint8_t)OP2[o];              // 5FD9 operand 2
+        r[FV_SCRIPT_IMAGE + 1 + IP]     = 0x02;
+        r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)tgt;                 // 5FBA operand 1
+        r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)OP2[o];              // 5FD9 operand 2
         r[FV_OBJ_LEVEL + tgt] = (uint8_t)CUR[c];
-        r[0x1C01 + tgt] = (uint8_t)((GATE[g] == 1) ? 0x01 : 0x00);
+        r[FV_OBJ_CALL_BUSY + tgt] = (uint8_t)((GATE[g] == 1) ? 0x01 : 0x00);
         r[FV_OBJ_STATE + tgt] = (uint8_t)((GATE[g] == 2) ? 0x80 : 0x00);
-        r[0x1000 + tgt] = (uint8_t)((GATE[g] == 3) ? 0x80 : 0x00);
+        r[FV_OBJ_SCHED_PERIOD + tgt] = (uint8_t)((GATE[g] == 3) ? 0x80 : 0x00);
         r[FV_OBJ_IP + tgt] = 0xEF; r[FV_OBJ_IP + 1 + tgt] = 0xBE;     // a distinctive live IP to watch get saved
-        r[0x1A80 + tgt] = 0x5A; r[0x1A01 + tgt] = 0x5A;     // poison: only the call arm clears these
+        r[FV_OBJ_LEG_ARMED + tgt] = 0x5A; r[FV_OBJ_STEP_TICKET + tgt] = 0x5A;     // poison: only the call arm clears these
         r[FR_CURRENT_OBJECT] = 0x02;                                   // the caller's index ($6D), not the target
         // The object's script-function pointer table at $7F2001 + idx*16 + slot*2.
         for (int k = 0; k < 16; k++) {
@@ -924,7 +924,7 @@ int runSweepOp02(const char* romPath) {
         }
         // The whole $7F0580 priority-save page: distinct per slot so a wrong row or a wrong stride
         // shows up as a value, not just as a zero.
-        for (int k = 0; k < 0x400; k++) r[0x10580 + k] = (uint8_t)(k * 7);
+        for (int k = 0; k < 0x400; k++) r[FV_CALL_SAVE + k] = (uint8_t)(k * 7);
         // Note: `>> 4`, not `>> 3`: operand 2 is newPrio:slot, one nibble each, and the PARK row staged
         // here must be the row the routine reads.
         { int newp = (OP2[o] >> 4) & 0xFF;
@@ -1029,10 +1029,10 @@ int runSweepA88d(const char* romPath) {
           int idx = IDX[ii];
           r[FR_CURRENT_OBJECT] = (uint8_t)idx;                            // $6D -- what A88D's LDX reads
           r[FV_OBJ_STATE + idx] = (uint8_t)ST[st];
-          r[0x1A81 + idx] = (uint8_t)VIS[vi];
+          r[FV_OBJ_VISIBLE + idx] = (uint8_t)VIS[vi];
           r[FR_CAM_LEFT] = (uint8_t)CAM[cm].a; r[FR_CAM_RIGHT] = (uint8_t)CAM[cm].c;
           r[FR_CAM_TOP] = (uint8_t)CAM[cm].e; r[FR_CAM_BOTTOM] = (uint8_t)CAM[cm].g;
-          r[0x1801 + idx] = (uint8_t)POS[px]; r[0x1881 + idx] = (uint8_t)POS[py];
+          r[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)POS[px]; r[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)POS[py];
           r[0x0F00 + idx] = (uint8_t)LATCH[la];
           r[FR_SCRIPT_REQUEST_FLAGS] |= 0x80;                                   // 7170/734C inert by their own gate
           r[0x01C3] = 0x5A; r[0x01C4] = 0x5A;                  // poison: a run that rejects on a flag
@@ -1120,36 +1120,36 @@ int runSweepSolid(const char* romPath) {
         for (int h = 0; h < 4; h++) {
           uint8_t* r = s->ram;
           for (int k = 0; k < 0x20; k++) {               // poison every per-object byte the scan reads
-            r[0x0F00 + k] = 0x00; r[FV_OBJ_STATE + k] = 0x80; r[0x1B01 + k] = 0x00;
-            r[0x1C80 + k] = 0x00; r[FV_OBJ_FACING + k] = 0x00;
-            r[0x1A81 + k] = 0x01;                        // see the inverse seed below
-            r[0x1800 + k] = 0x00; r[0x1801 + k] = 0x00;
-            r[0x1880 + k] = 0x00; r[0x1881 + k] = 0x00;
+            r[0x0F00 + k] = 0x00; r[FV_OBJ_STATE + k] = 0x80; r[FV_OBJ_SOLID + k] = 0x00;
+            r[FV_OBJ_COLLISION_FLAGS + k] = 0x00; r[FV_OBJ_FACING + k] = 0x00;
+            r[FV_OBJ_VISIBLE + k] = 0x01;                        // see the inverse seed below
+            r[MR_FIELD_OBJ_X + k] = 0x00; r[MR_FIELD_OBJ_X + 1 + k] = 0x00;
+            r[MR_FIELD_OBJ_Y + k] = 0x00; r[MR_FIELD_OBJ_Y + 1 + k] = 0x00;
           }
-          r[0x12000] = (uint8_t)NOBJ; r[0x12001] = 0x00; // $7F2000 object count
+          r[FV_SCRIPT_IMAGE] = (uint8_t)NOBJ; r[FV_SCRIPT_IMAGE + 1] = 0x00; // $7F2000 object count
           r[0x0F00 + NOBJ * 2] = 0x00;                   // the ROM probes index N first: keep it inert
           int cand = CIDX[ci], mx = 0x0400, my = 0x0400; // 64.0 px in 12.4
           r[0x0F00 + MOVER * 2] = (uint8_t)MACT[ma];
-          r[0x1C80 + MOVER * 2] = (uint8_t)MCOL[mc];
+          r[FV_OBJ_COLLISION_FLAGS + MOVER * 2] = (uint8_t)MCOL[mc];
           r[FV_OBJ_FACING + MOVER * 2] = (uint8_t)h;
           r[FV_OBJ_STATE + MOVER * 2] = 0x04;
           // The mover is seeded solid and active-looking as a candidate, so when cand == MOVER only 5BD7's
           // `CPX $6D / BEQ` can reject it.
-          r[0x1B01 + MOVER * 2] = 0x01;
-          r[0x1A81 + MOVER * 2] = (uint8_t)(MACT[ma] ? 0x00 : 0x01);
-          r[0x1800 + MOVER * 2] = (uint8_t)mx; r[0x1801 + MOVER * 2] = (uint8_t)(mx >> 8);
-          r[0x1880 + MOVER * 2] = (uint8_t)my; r[0x1881 + MOVER * 2] = (uint8_t)(my >> 8);
+          r[FV_OBJ_SOLID + MOVER * 2] = 0x01;
+          r[FV_OBJ_VISIBLE + MOVER * 2] = (uint8_t)(MACT[ma] ? 0x00 : 0x01);
+          r[MR_FIELD_OBJ_X + MOVER * 2] = (uint8_t)mx; r[MR_FIELD_OBJ_X + 1 + MOVER * 2] = (uint8_t)(mx >> 8);
+          r[MR_FIELD_OBJ_Y + MOVER * 2] = (uint8_t)my; r[MR_FIELD_OBJ_Y + 1 + MOVER * 2] = (uint8_t)(my >> 8);
           int cx = mx + (h == 3 ? 0x80 : h == 2 ? -0x80 : 0);   // 8 px along the heading
           int cy = my + (h == 1 ? 0x80 : h == 0 ? -0x80 : 0);
           if (cand != MOVER) {
             r[0x0F00 + cand * 2] = (uint8_t)CACT[ca];
             r[FV_OBJ_STATE + cand * 2] = (uint8_t)CCLS[cc];
-            r[0x1B01 + cand * 2] = (uint8_t)CSOL[cs];
-            r[0x1800 + cand * 2] = (uint8_t)cx; r[0x1801 + cand * 2] = (uint8_t)(cx >> 8);
-            r[0x1880 + cand * 2] = (uint8_t)cy; r[0x1881 + cand * 2] = (uint8_t)(cy >> 8);
+            r[FV_OBJ_SOLID + cand * 2] = (uint8_t)CSOL[cs];
+            r[MR_FIELD_OBJ_X + cand * 2] = (uint8_t)cx; r[MR_FIELD_OBJ_X + 1 + cand * 2] = (uint8_t)(cx >> 8);
+            r[MR_FIELD_OBJ_Y + cand * 2] = (uint8_t)cy; r[MR_FIELD_OBJ_Y + 1 + cand * 2] = (uint8_t)(cy >> 8);
             // $1A81 is seeded as the inverse of $0F00, so a test that reads the script-visibility byte
             // instead of the activation latch flips its answer on every seed.
-            r[0x1A81 + cand * 2] = (uint8_t)(CACT[ca] ? 0x00 : 0x01);
+            r[FV_OBJ_VISIBLE + cand * 2] = (uint8_t)(CACT[ca] ? 0x00 : 0x01);
             if (CACT[ca] == 0) nInv++;
           }
           int mine = 0;                                  // ours: the functions npcSolidTile calls
@@ -1192,24 +1192,24 @@ int runSweepSolid(const char* romPath) {
        uint8_t* r = s2->ram;
        int mover = lo ? 3 : 1, cand = lo ? 1 : 3;     // lo=1 puts the candidate below the mover's index
        for (int k = 0; k < 0x20; k++) {
-         r[0x0F00 + k] = 0x00; r[FV_OBJ_STATE + k] = 0x80; r[0x1B01 + k] = 0x00;
-         r[0x1C80 + k] = 0x00; r[FV_OBJ_FACING + k] = 0x00; r[0x1A81 + k] = 0x00;
-         r[0x1800 + k] = 0x00; r[0x1801 + k] = 0x00;
-         r[0x1880 + k] = 0x00; r[0x1881 + k] = 0x00;
+         r[0x0F00 + k] = 0x00; r[FV_OBJ_STATE + k] = 0x80; r[FV_OBJ_SOLID + k] = 0x00;
+         r[FV_OBJ_COLLISION_FLAGS + k] = 0x00; r[FV_OBJ_FACING + k] = 0x00; r[FV_OBJ_VISIBLE + k] = 0x00;
+         r[MR_FIELD_OBJ_X + k] = 0x00; r[MR_FIELD_OBJ_X + 1 + k] = 0x00;
+         r[MR_FIELD_OBJ_Y + k] = 0x00; r[MR_FIELD_OBJ_Y + 1 + k] = 0x00;
        }
-       r[0x12000] = 0x05; r[0x12001] = 0x00;          // $7F2000 = 5 objects (indices 0..4)
+       r[FV_SCRIPT_IMAGE] = 0x05; r[FV_SCRIPT_IMAGE + 1] = 0x00;          // $7F2000 = 5 objects (indices 0..4)
        r[0x0F00 + 5 * 2] = 0x00;                      // the one-past probe stays inert
        int mx = 0x0800, my = 0x0800;                  // 128.0 px, far from the 16-bit edges
-       r[0x0F00 + mover * 2] = 0x80; r[0x1C80 + mover * 2] = 0x02; r[FV_OBJ_STATE + mover * 2] = 0x04;
+       r[0x0F00 + mover * 2] = 0x80; r[FV_OBJ_COLLISION_FLAGS + mover * 2] = 0x02; r[FV_OBJ_STATE + mover * 2] = 0x04;
        r[FV_OBJ_FACING + mover * 2] = (uint8_t)h;
-       r[0x1800 + mover * 2] = (uint8_t)mx; r[0x1801 + mover * 2] = (uint8_t)(mx >> 8);
-       r[0x1880 + mover * 2] = (uint8_t)my; r[0x1881 + mover * 2] = (uint8_t)(my >> 8);
+       r[MR_FIELD_OBJ_X + mover * 2] = (uint8_t)mx; r[MR_FIELD_OBJ_X + 1 + mover * 2] = (uint8_t)(mx >> 8);
+       r[MR_FIELD_OBJ_Y + mover * 2] = (uint8_t)my; r[MR_FIELD_OBJ_Y + 1 + mover * 2] = (uint8_t)(my >> 8);
        int dx = (h <= 1) ? OFS[oj] : OFS[oi];         // primary axis is Y for up/down, X for left/right
        int dy = (h <= 1) ? OFS[oi] : OFS[oj];
        int cx = mx + dx, cy = my + dy;
-       r[0x0F00 + cand * 2] = 0x80; r[FV_OBJ_STATE + cand * 2] = 0x04; r[0x1B01 + cand * 2] = 0x01;
-       r[0x1800 + cand * 2] = (uint8_t)cx; r[0x1801 + cand * 2] = (uint8_t)(cx >> 8);
-       r[0x1880 + cand * 2] = (uint8_t)cy; r[0x1881 + cand * 2] = (uint8_t)(cy >> 8);
+       r[0x0F00 + cand * 2] = 0x80; r[FV_OBJ_STATE + cand * 2] = 0x04; r[FV_OBJ_SOLID + cand * 2] = 0x01;
+       r[MR_FIELD_OBJ_X + cand * 2] = (uint8_t)cx; r[MR_FIELD_OBJ_X + 1 + cand * 2] = (uint8_t)(cx >> 8);
+       r[MR_FIELD_OBJ_Y + cand * 2] = (uint8_t)cy; r[MR_FIELD_OBJ_Y + 1 + cand * 2] = (uint8_t)(cy >> 8);
        int mine = CtVmSolidBox(r, mover * 2, cand * 2, h);
        if (mine) bBlock++; else bPass++;
        if (lo) bOrderLo++; else bOrderHi++;
@@ -1249,22 +1249,22 @@ int runSweepSolid(const char* romPath) {
        if (slot == mv) continue;                      // the mover cannot be its own blocker (5BD7)
        uint8_t* r = s2->ram;
        for (int k = 0; k < 0x20; k++) {
-         r[0x0F00 + k] = 0x00; r[FV_OBJ_STATE + k] = 0x80; r[0x1B01 + k] = 0x00;
-         r[0x1C80 + k] = 0x00; r[FV_OBJ_FACING + k] = 0x00; r[0x1A81 + k] = 0x00;
-         r[0x1800 + k] = 0x00; r[0x1801 + k] = 0x00;
-         r[0x1880 + k] = 0x00; r[0x1881 + k] = 0x00;
+         r[0x0F00 + k] = 0x00; r[FV_OBJ_STATE + k] = 0x80; r[FV_OBJ_SOLID + k] = 0x00;
+         r[FV_OBJ_COLLISION_FLAGS + k] = 0x00; r[FV_OBJ_FACING + k] = 0x00; r[FV_OBJ_VISIBLE + k] = 0x00;
+         r[MR_FIELD_OBJ_X + k] = 0x00; r[MR_FIELD_OBJ_X + 1 + k] = 0x00;
+         r[MR_FIELD_OBJ_Y + k] = 0x00; r[MR_FIELD_OBJ_Y + 1 + k] = 0x00;
        }
-       r[0x12000] = (uint8_t)nb; r[0x12001] = 0x00;
+       r[FV_SCRIPT_IMAGE] = (uint8_t)nb; r[FV_SCRIPT_IMAGE + 1] = 0x00;
        int mx = 0x0800, my = 0x0800;
-       r[0x0F00 + mv * 2] = 0x80; r[0x1C80 + mv * 2] = 0x02; r[FV_OBJ_STATE + mv * 2] = 0x04;
+       r[0x0F00 + mv * 2] = 0x80; r[FV_OBJ_COLLISION_FLAGS + mv * 2] = 0x02; r[FV_OBJ_STATE + mv * 2] = 0x04;
        r[FV_OBJ_FACING + mv * 2] = (uint8_t)h;
-       r[0x1800 + mv * 2] = (uint8_t)mx; r[0x1801 + mv * 2] = (uint8_t)(mx >> 8);
-       r[0x1880 + mv * 2] = (uint8_t)my; r[0x1881 + mv * 2] = (uint8_t)(my >> 8);
+       r[MR_FIELD_OBJ_X + mv * 2] = (uint8_t)mx; r[MR_FIELD_OBJ_X + 1 + mv * 2] = (uint8_t)(mx >> 8);
+       r[MR_FIELD_OBJ_Y + mv * 2] = (uint8_t)my; r[MR_FIELD_OBJ_Y + 1 + mv * 2] = (uint8_t)(my >> 8);
        int cx = mx + (h == 3 ? 0x80 : h == 2 ? -0x80 : 0);        // 8 px along the heading: inside
        int cy = my + (h == 1 ? 0x80 : h == 0 ? -0x80 : 0);
-       r[0x0F00 + slot * 2] = 0x80; r[FV_OBJ_STATE + slot * 2] = 0x04; r[0x1B01 + slot * 2] = 0x01;
-       r[0x1800 + slot * 2] = (uint8_t)cx; r[0x1801 + slot * 2] = (uint8_t)(cx >> 8);
-       r[0x1880 + slot * 2] = (uint8_t)cy; r[0x1881 + slot * 2] = (uint8_t)(cy >> 8);
+       r[0x0F00 + slot * 2] = 0x80; r[FV_OBJ_STATE + slot * 2] = 0x04; r[FV_OBJ_SOLID + slot * 2] = 0x01;
+       r[MR_FIELD_OBJ_X + slot * 2] = (uint8_t)cx; r[MR_FIELD_OBJ_X + 1 + slot * 2] = (uint8_t)(cx >> 8);
+       r[MR_FIELD_OBJ_Y + slot * 2] = (uint8_t)cy; r[MR_FIELD_OBJ_Y + 1 + slot * 2] = (uint8_t)(cy >> 8);
        if (slot == 0) sZero++;
        if (slot == nb) sPast++;
        int mine = CtVmSolidScan(r, nb, mv * 2, h, NULL, NULL);    // the scan npcSolidTile calls
@@ -1341,17 +1341,17 @@ int runSweepTouch(const char* romPath) {
        int tgt = TGT[t];
        r[FV_TOUCH_LATCH] = (uint8_t)tgt;
        r[FV_OBJ_LEVEL + tgt] = (uint8_t)CUR[c];
-       r[0x1C01 + tgt] = (uint8_t)((GATE[g] == 1) ? 0x01 : 0x00);
+       r[FV_OBJ_CALL_BUSY + tgt] = (uint8_t)((GATE[g] == 1) ? 0x01 : 0x00);
        r[FV_OBJ_STATE + tgt] = (uint8_t)((GATE[g] == 2) ? 0x80 : 0x00);
-       r[0x1000 + tgt] = (uint8_t)((GATE[g] == 3) ? 0x80 : 0x00);
+       r[FV_OBJ_SCHED_PERIOD + tgt] = (uint8_t)((GATE[g] == 3) ? 0x80 : 0x00);
        r[FV_OBJ_IP + tgt] = (uint8_t)IP[ipx]; r[FV_OBJ_IP + 1 + tgt] = (uint8_t)(IP[ipx] >> 8);
-       r[0x1A80 + tgt] = 0x5A; r[0x1A01 + tgt] = 0x5A; r[0x1001 + tgt] = 0x5A;   // poison
+       r[FV_OBJ_LEG_ARMED + tgt] = 0x5A; r[FV_OBJ_STEP_TICKET + tgt] = 0x5A; r[FV_OBJ_SCHED_COUNTDOWN + tgt] = 0x5A;   // poison
        r[FR_SCRIPT_REQUEST_FLAGS] |= 0x02;                                // C0/31B1 inert by its own gate
        for (int k = 0; k < 16; k++) {                    // the object's fn-pointer table
          int e = 0x12001 + tgt * 16 + k * 2;
          r[e] = (uint8_t)(0x50 + k); r[e + 1] = (uint8_t)(0x09 + t);
        }
-       for (int k = 0; k < 0x400; k++) r[0x10580 + k] = (uint8_t)(k * 5 + 1);
+       for (int k = 0; k < 0x400; k++) r[FV_CALL_SAVE + k] = (uint8_t)(k * 5 + 1);
        memcpy(work, r, 0x20000);
        CtVmTouchRedirect(work);
        if (!GATE[g] && CUR[c] >= 3) nDo++; else nSkip++;
@@ -1368,7 +1368,7 @@ int runSweepTouch(const char* romPath) {
        for (int q = 0; q < 6 && !diff; q++)
          if (work[W[q] + tgt] != r[W[q] + tgt]) { diff = 1; at = W[q] + tgt; }
        for (int k = 0; k < 0x400 && !diff; k++)
-         if (work[0x10580 + k] != r[0x10580 + k]) { diff = 1; at = 0x10580 + k; }
+         if (work[FV_CALL_SAVE + k] != r[FV_CALL_SAVE + k]) { diff = 1; at = 0x10580 + k; }
        if (!diff) ok++;
        else { bad++;
          if (shown < 10) { shown++;
@@ -1538,11 +1538,11 @@ int runSweepAcfd(const char* romPath) {
         for (int k = 0; k < 0x2000; k++) r[FR_TILE_PROP1 + k] = (uint8_t)((k * 37) ^ (k >> 3) ^ (fl << 6));
         r[FR_MAP_MASK_X] = 0x3F; r[FR_MAP_MASK_Y] = 0x3F;                  // the AD99 mask, bounding the cell
         r[0x01EE] = (uint8_t)ANG[ai]; r[0x01EF] = 0x5A;
-        r[0x1A00 + idx] = (uint8_t)SPD[si];
-        r[0x1800 + idx] = (uint8_t)POS[pi];  r[0x1801 + idx] = (uint8_t)(POS[pi] >> 8);
-        r[0x1880 + idx] = (uint8_t)(POS[pi] >> 4); r[0x1881 + idx] = (uint8_t)(POS[pi] >> 12);
-        r[0x0F80 + idx] = (uint8_t)((fl & 1) ? 0x80 : 0x25);  // bit7 selects tile-vs-fixed priority
-        r[0x1C80 + idx] = (uint8_t)((fl & 2) ? 0x01 : 0x00);  // bit0 gates the bounce test
+        r[FV_OBJ_SPEED + idx] = (uint8_t)SPD[si];
+        r[MR_FIELD_OBJ_X + idx] = (uint8_t)POS[pi];  r[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(POS[pi] >> 8);
+        r[MR_FIELD_OBJ_Y + idx] = (uint8_t)(POS[pi] >> 4); r[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(POS[pi] >> 12);
+        r[FV_OBJ_PRIO_MODE + idx] = (uint8_t)((fl & 1) ? 0x80 : 0x25);  // bit7 selects tile-vs-fixed priority
+        r[FV_OBJ_COLLISION_FLAGS + idx] = (uint8_t)((fl & 2) ? 0x01 : 0x00);  // bit0 gates the bounce test
         // The bounce ring index. The retry's heading is $C0:FE00[$01F8 + 1]; only k = 39 and k = 161 of
         // that table hold $40 or $C0 (X component 0), the only way to reach $DD == 0 on the retry, where
         // the two copies' handling of `STZ $DE` differs. Two of these seeds are chosen to reach them.
@@ -1551,9 +1551,9 @@ int runSweepAcfd(const char* romPath) {
         // Poison every byte the routine writes, so a missing write is a mismatch.
         r[0x01D9] = 0x5A; r[0x01DA] = 0x5A; r[0x01DB] = 0x5A; r[0x01DC] = 0x5A; r[0x01DD] = 0x5A;
         r[0x01DE] = 0x5A; r[0x01DF] = 0x5A; r[0x01E0] = 0x5A; r[0x01E1] = 0x5A; r[0x01E5] = 0x5A;
-        r[0x1900 + idx] = 0x5A; r[0x1980 + idx] = 0x5A;
+        r[FV_OBJ_VEL_X + idx] = 0x5A; r[FV_OBJ_VEL_Y + idx] = 0x5A;
         r[FV_OBJ_PRIO + idx] = 0x5A; r[FV_OBJ_PRIO + 1 + idx] = 0x5A;
-        r[FR_CURRENT_OBJECT] = (uint8_t)idx; r[0x016E] = 0x00;
+        r[FR_CURRENT_OBJECT] = (uint8_t)idx; r[FR_CURRENT_OBJECT + 1] = 0x00;
         memcpy(work, r, 0x20000);
         // Tally the arms this seed reaches, from the ROM's own inputs.
         { int e5pre = 0; (void)e5pre;
@@ -1619,7 +1619,7 @@ int runSweepAba2(const char* romPath) {
      for (int d = 0; d < 10; d++) {
        uint8_t* r = s->ram;
        r[0x01F0] = (uint8_t)V[a]; r[0x01F1] = (uint8_t)V[b];
-       r[0x01F2] = (uint8_t)V[c]; r[0x01F3] = (uint8_t)V[d];
+       r[FV_HEADING_TARGET_X] = (uint8_t)V[c]; r[FV_HEADING_TARGET_Y] = (uint8_t)V[d];
        // Poison every byte the routine writes. $01F8 too: the `LDA $F7` loads are 16-bit (M is clear by
        // then) and read $01F8; the masks discard it, and the poison checks that.
        r[0x01EE] = 0x5A; r[0x01EF] = 0x5A; r[0x01F4] = 0x5A; r[0x01F5] = 0x5A;
@@ -1663,7 +1663,7 @@ int runSweepAba2(const char* romPath) {
      int cy = (yi < 256) ? 0x00 : 0xFF, ty = (yi < 256) ? yi : ((yi - 256 + 1) - 1) & 0xFF;
      int cx = (xi < 256) ? 0x00 : 0xFF, tx = (xi < 256) ? xi : ((xi - 256 + 1) - 1) & 0xFF;
      r[0x01F0] = (uint8_t)cx; r[0x01F1] = (uint8_t)cy;
-     r[0x01F2] = (uint8_t)tx; r[0x01F3] = (uint8_t)ty;
+     r[FV_HEADING_TARGET_X] = (uint8_t)tx; r[FV_HEADING_TARGET_Y] = (uint8_t)ty;
      for (int k = 0; k < 7; k++) r[TOUCH[k]] = 0x5A;
      memcpy(work, r, 0x20000);
      CtMoveDirAngle(work, rom);
@@ -1725,8 +1725,8 @@ int runSweepVram(const char* romPath) {
   for (int qi = 0; qi < (int)(sizeof(Q)/sizeof(Q[0])); qi++) {
     uint8_t* r = s->ram;
     for (int k = 0; k < 0x8000; k++) r[0x10000 + 0x3800 + (k & 0x7FFF)] = (uint8_t)(0x31 + k * 0x0B);
-    for (int k = 0; k < 0x20; k++) { r[FR_OBJ_UPLOAD_SRC_A + k] = 0; r[FR_OBJ_UPLOAD_DST_A + k] = 0; r[0x0960 + k] = 0;
-                                     r[0x0970 + k] = 0; r[FR_OBJ_UPLOAD_LEN_A + k] = 0; r[0x0990 + k] = 0;
+    for (int k = 0; k < 0x20; k++) { r[FR_OBJ_UPLOAD_SRC_A + k] = 0; r[FR_OBJ_UPLOAD_DST_A + k] = 0; r[FR_OBJ_UPLOAD_SRC_A + 0x20 + k] = 0;
+                                     r[FR_OBJ_UPLOAD_DST_A + 0x20 + k] = 0; r[FR_OBJ_UPLOAD_LEN_A + k] = 0; r[FR_OBJ_UPLOAD_LEN_A + 0x10 + k] = 0;
                                      r[FR_OBJ_UPLOAD_USED + k] = 0; }
     for (int e = 0; e < Q[qi].n; e++) {
       int x = e * 2, bump = e * 0x40;
@@ -1734,7 +1734,7 @@ int runSweepVram(const char* romPath) {
       QW(0x0950, (Q[qi].dA + bump) & 0xFFFF); QW(0x0940, Q[qi].sA); QW(0x0980, Q[qi].lA);
       QW(0x0970, (Q[qi].dB + bump) & 0xFFFF); QW(0x0960, Q[qi].sB); QW(0x0990, Q[qi].lB);
       r[FR_OBJ_UPLOAD_USED + x] = (uint8_t)(Q[qi].flagHi ? 0x00 : 0x01);
-      r[0x09A1 + x] = (uint8_t)(Q[qi].flagHi ? 0x01 : 0x00);
+      r[FR_OBJ_UPLOAD_USED + 1 + x] = (uint8_t)(Q[qi].flagHi ? 0x01 : 0x00);
       #undef QW
     }
     memset(s->ppu->vram, 0xA5, 0x10000);
@@ -1790,9 +1790,9 @@ int runSweepInit(const char* romPath) {
    for (int pi = 0; pi < 2; pi++) {
      uint8_t* r = s->ram;
      for (int k = 0; k < 0x100; k++) { r[0x0B00 + k] = (uint8_t)POISON[pi];
-                                       r[0x0E00 + k] = (uint8_t)POISON[pi];
+                                       r[FV_DRAW_BUCKET_HEAD + k] = (uint8_t)POISON[pi];
                                        r[0x0F00 + k] = (uint8_t)POISON[pi]; }
-     r[0x12000] = (uint8_t)NOBJ[ni]; r[0x12001] = 0x00;      // $7F2000 = flat offset 0x10000 + 0x2000
+     r[FV_SCRIPT_IMAGE] = (uint8_t)NOBJ[ni]; r[FV_SCRIPT_IMAGE + 1] = 0x00;      // $7F2000 = flat offset 0x10000 + 0x2000
      memcpy(work, r, 0x20000);
      CtObjSceneInit(work, NOBJ[ni]);
      int died = 0;
@@ -1810,7 +1810,7 @@ int runSweepInit(const char* romPath) {
      int diff = 0, at = -1;
      for (int k = 0; k < 0x100 && !diff; k++) {
        if (work[0x0B00 + k] != r[0x0B00 + k]) { diff = 1; at = 0x0B00 + k; }
-       else if (work[0x0E00 + k] != r[0x0E00 + k]) { diff = 1; at = 0x0E00 + k; }
+       else if (work[FV_DRAW_BUCKET_HEAD + k] != r[FV_DRAW_BUCKET_HEAD + k]) { diff = 1; at = 0x0E00 + k; }
        else if (work[0x0F00 + k] != r[0x0F00 + k]) { diff = 1; at = 0x0F00 + k; }
      }
      if (!diff) ok++;

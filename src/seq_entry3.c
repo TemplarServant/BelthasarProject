@@ -37,13 +37,13 @@ static void entry3Objslot(uint8_t* w, const CtRaceIo* io) {
 // $7E:6ACD -- records 0 and 1 armed as one fade (A = its length): +0 = A, +1 = 20 / 50, +2 = 20, +4 = 0, +6 = 0, +7 = 0,
 // +8 = FF, in the routine's order.
 static void entry3Fade6ACD(uint8_t* w, uint8_t a) {
-  w[BR_OBJSLOT_REC] = a; w[BR_OBJSLOT_REC + 12] = a;                                       // 6ACD / 6AD0
-  w[BR_OBJSLOT_REC + 1] = 0x20; w[BR_OBJSLOT_REC + 13] = 0x50;                                 // 6AD3-6ADA
-  w[BR_OBJSLOT_REC + 2] = 0x20; w[BR_OBJSLOT_REC + 14] = 0x20;                                 // 6ADD-6AE2
-  w[BR_OBJSLOT_REC + 4] = 0; w[BR_OBJSLOT_REC + 16] = 0;                                       // 6AE5 / 6AE8
-  w[BR_OBJSLOT_REC + 6] = 0; w[BR_OBJSLOT_REC + 18] = 0;                                       // 6AEB-6AF0
-  w[BR_OBJSLOT_REC + 7] = 0; w[BR_OBJSLOT_REC + 19] = 0;                                       // 6AF3-6AF8
-  w[BR_OBJSLOT_REC + 8] = 0xFF; w[BR_OBJSLOT_REC + 20] = 0xFF;                                 // 6AFB-6B00
+  w[BR_OBJSLOT_REC] = a; w[BR_OBJSLOT_REC + 0xC] = a;                                       // 6ACD / 6AD0
+  w[BR_OBJSLOT_REC + 1] = 0x20; w[BR_OBJSLOT_REC + 0xD] = 0x50;                                 // 6AD3-6ADA
+  w[BR_OBJSLOT_REC + 2] = 0x20; w[BR_OBJSLOT_REC + 0xE] = 0x20;                                 // 6ADD-6AE2
+  w[BR_OBJSLOT_REC + 4] = 0; w[BR_OBJSLOT_REC + 0x10] = 0;                                       // 6AE5 / 6AE8
+  w[BR_OBJSLOT_REC + 6] = 0; w[BR_OBJSLOT_REC + 0x12] = 0;                                       // 6AEB-6AF0
+  w[BR_OBJSLOT_REC + 7] = 0; w[BR_OBJSLOT_REC + 0x13] = 0;                                       // 6AF3-6AF8
+  w[BR_OBJSLOT_REC + 8] = 0xFF; w[BR_OBJSLOT_REC + 0x14] = 0xFF;                                 // 6AFB-6B00
 }
 
 // $7E:6A51 / 6A74 / 6A97 -- three steps of the moon's light, each waiting for record 0 to finish ($0520 = 0) before it arms
@@ -54,22 +54,22 @@ static unsigned entry3Chain(uint8_t* w, unsigned t, const CtRaceIo* io) {
     case 0x6A51:
       if (w[BR_OBJSLOT_REC]) return t;                                        // 6A53 LDA $0520 / BEQ / RTS
       entry3Fade6ACD(w, 0x50);
-      w[BR_OBJSLOT_REC + 3] = w[SR_OVL_ENTRY3_FADE1_OPERAND]; w[BR_OBJSLOT_REC + 15] = w[SR_OVL_ENTRY3_FADE1_OPERAND];                   // 6A5E LDA #imm: 01, the attract's setup patched 06
-      w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 17] = 1;                                   // 6A66-6A6B
+      w[BR_OBJSLOT_REC + 3] = w[SR_OVL_ENTRY3_FADE1_OPERAND]; w[BR_OBJSLOT_REC + 0xF] = w[SR_OVL_ENTRY3_FADE1_OPERAND];                   // 6A5E LDA #imm: 01, the attract's setup patched 06
+      w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 0x11] = 1;                                   // 6A66-6A6B
       return 0x6A74;                                                  // 6A6E LDX #6A74 / JMP $39B1
     case 0x6A74:
       if (w[BR_OBJSLOT_REC]) return t;                                        // 6A76 LDA $0520 / BEQ / RTS
       entry3Fade6ACD(w, 0x40);
-      w[BR_OBJSLOT_REC + 3] = w[SR_OVL_ENTRY3_FADE2_OPERAND]; w[BR_OBJSLOT_REC + 15] = w[SR_OVL_ENTRY3_FADE2_OPERAND];                   // 6A81 LDA #imm: 04 (the attract's: 08)
-      w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 17] = 1;                                   // 6A89-6A8E
+      w[BR_OBJSLOT_REC + 3] = w[SR_OVL_ENTRY3_FADE2_OPERAND]; w[BR_OBJSLOT_REC + 0xF] = w[SR_OVL_ENTRY3_FADE2_OPERAND];                   // 6A81 LDA #imm: 04 (the attract's: 08)
+      w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 0x11] = 1;                                   // 6A89-6A8E
       return 0x6A97;
     case 0x6A97:
       if (w[BR_OBJSLOT_REC]) return t;
       if (io && io->pic) { CtSeqPicWrite(&io->pic->p, 0x2C, 0x13, 0); CtSeqPicWrite(&io->pic->p, 0x2D, 0x00, 0); }   // 6A9F STX $212C
       entry3Fade6ACD(w, 0x40);
-      w[BR_OBJSLOT_REC + 3] = w[SR_OVL_ENTRY3_FADE3_OPERAND]; w[BR_OBJSLOT_REC + 15] = w[SR_OVL_ENTRY3_FADE3_OPERAND];                   // 6AAA LDA #imm: 03 (the attract's: 08)
-      w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 17] = 1;                                   // 6AB2-6AB7
-      w[BR_OBJSLOT_REC + 7] = 0xFF; w[BR_OBJSLOT_REC + 19] = 0xFF; w[BR_OBJSLOT_REC + 8] = 0; w[BR_OBJSLOT_REC + 20] = 0;   // 6ABA-6AC7
+      w[BR_OBJSLOT_REC + 3] = w[SR_OVL_ENTRY3_FADE3_OPERAND]; w[BR_OBJSLOT_REC + 0xF] = w[SR_OVL_ENTRY3_FADE3_OPERAND];                   // 6AAA LDA #imm: 03 (the attract's: 08)
+      w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 0x11] = 1;                                   // 6AB2-6AB7
+      w[BR_OBJSLOT_REC + 7] = 0xFF; w[BR_OBJSLOT_REC + 0x13] = 0xFF; w[BR_OBJSLOT_REC + 8] = 0; w[BR_OBJSLOT_REC + 0x14] = 0;   // 6ABA-6AC7
       return 0;                                                       // 6ACA JMP $39A7
   }
   return t;
@@ -142,8 +142,8 @@ int CtEntry3StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   }
   for (unsigned y = 0; y < 0x90; y += 0x0C) w[BR_OBJSLOT_REC + y] = 0;        // 6808 JSL $FD:FFEE -> FD/E275
   entry3Fade6ACD(w, 0x50);                                            // 680C LDA #50 / JSR $6ACD
-  w[BR_OBJSLOT_REC + 7] = 0; w[BR_OBJSLOT_REC + 19] = 0; w[BR_OBJSLOT_REC + 8] = 0; w[BR_OBJSLOT_REC + 20] = 0;         // 6811-681B
-  w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 17] = 1; w[BR_OBJSLOT_REC + 3] = 1; w[BR_OBJSLOT_REC + 15] = 1;         // 681E-6828
+  w[BR_OBJSLOT_REC + 7] = 0; w[BR_OBJSLOT_REC + 0x13] = 0; w[BR_OBJSLOT_REC + 8] = 0; w[BR_OBJSLOT_REC + 0x14] = 0;         // 6811-681B
+  w[BR_OBJSLOT_REC + 5] = 1; w[BR_OBJSLOT_REC + 0x11] = 1; w[BR_OBJSLOT_REC + 3] = 1; w[BR_OBJSLOT_REC + 0xF] = 1;         // 681E-6828
   entry3Objslot(w, io);                                               // 682B JSL $FD:FFF7
   w[0x0354] = 0x7E; wr(w, 0x0352, 0xF1C4); w[0x0351] = 0;             // 682F-683A
   w[SR_OVL_ABORT_CURTAIN_OPERAND] = 0x01;                                                   // 683D STA $7E4259

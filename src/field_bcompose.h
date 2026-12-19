@@ -4,7 +4,7 @@
 #ifndef CT_FIELD_BCOMPOSE_H
 #define CT_FIELD_BCOMPOSE_H
 
-void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch);
+void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, uint8_t* fb, int cw, int ch);
 
 // field.c's, used here
 extern int g_bwW, g_bwX, g_bwXc;                  // a fight's wide picture: its width, where the 256 view stands, the middle

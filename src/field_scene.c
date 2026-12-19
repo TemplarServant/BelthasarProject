@@ -345,7 +345,7 @@ void fieldPaletteText(uint8_t* s) {
     if (!src) return;
     memcpy(s + 0x2002, src, 0x1E); }
   fieldWindowFromRom(s);                                                       // (C0/6E5C / C0/29F7, same load)
-  s[BR_CGRAM_BASE + 18] = 0x63; s[BR_CGRAM_BASE + 19] = 0x0C; s[BR_CGRAM_BASE + 20] = 0xC6; s[BR_CGRAM_BASE + 21] = 0x18; s[BR_CGRAM_BASE + 22] = 0x9C; s[BR_CGRAM_BASE + 23] = 0x73;   // 7108-7119
+  s[BR_CGRAM_BASE + 0x12] = 0x63; s[BR_CGRAM_BASE + 0x13] = 0x0C; s[BR_CGRAM_BASE + 0x14] = 0xC6; s[BR_CGRAM_BASE + 0x15] = 0x18; s[BR_CGRAM_BASE + 0x16] = 0x9C; s[BR_CGRAM_BASE + 0x17] = 0x73;   // 7108-7119
   memcpy(s + 0x2200, s + 0x2000, 0x200);                                       // 711D-712A: `LDA #01FF / MVN $7E,$7E`, the whole page (the OBJ rows carry C2/834D's weapon colours)
 }
 // C0/0112 / C0/0116, the location load's last two legs (C0/0100-0119, after C0/56D4 and before C0/008E's object init):

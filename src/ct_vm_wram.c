@@ -11,6 +11,9 @@
 #include "seq_xlat.h"      // CtXlatWipeCall: the window wipe C3/01E4 translated
 #include "ct_vm.h"
 #include "field_vm.h"
+#include "battle_ram.h"
+#include "field_ram.h"
+#include "menu_ram.h"
 #include "hdma_table.h"     // FD/C2C1, the field's HDMA table builder (CtHdmaTableBuild)
 #include "rom_verify.h"
 #include "objslot.h"       // FD/E39C, the palette-effect records op 0x88 arms (the battle's body)
@@ -29,11 +32,11 @@ void memBoot(Mem* m) {
   // Not derived: port seeds for $0104/$1BA7/$1BA8/$1BAA. The load never writes $0104/$1BA8/$1BAA ($1BA7 is
   // cleared by the init runner's 16-bit `58F0 STZ $1B80,X`), so these belong to cold init or to nothing.
   // $1BAB is not seeded: it is zero on the oracle (wram_load_census.md).
-  m->s[0x0104] |= 192; m->s[0x1BA7] |= 14; m->s[0x1BAA] |= 4; m->s[0x1BA8] |= 16;
+  m->s[MR_FIELD_LEAD_FACING] |= 192; m->s[0x1BA7] |= 14; m->s[0x1BAA] |= 4; m->s[0x1BA8] |= 16;
   // New-game party: Crono only; the other active slots and the six reserve slots empty (0x80). Cold init,
   // because the location load never writes $2980-$2988; the Form screen's roster builder (C2/CD2B) reads them.
-  m->s[0x2980] = 0x00; m->s[0x2981] = 0x80; m->s[0x2982] = 0x80;
-  for (int rsv = 3; rsv < 9; rsv++) m->s[0x2980 + rsv] = 0x80;
+  m->s[BR_PARTY_CHAR_ID] = 0x00; m->s[BR_PARTY_CHAR_ID + 1] = 0x80; m->s[BR_PARTY_CHAR_ID + 2] = 0x80;
+  for (int rsv = 3; rsv < 9; rsv++) m->s[BR_PARTY_CHAR_ID + rsv] = 0x80;
 }
 
 // What a location load clears: four DMA channel 7 zero fills set up by C0/2DF1 ($7E:1D00-1DFF, $7F:0200-03FF,
@@ -41,54 +44,54 @@ void memBoot(Mem* m) {
 // C0/0B86-0C75: the location load's constant-init pass over the direct page (D = $0100) and a few absolutes (sec. 8).
 static void memLoadInit0B86(Mem* m) {
   uint8_t* s = m->s;
-  s[0x010A] = s[0x0100]; s[0x010B] = s[0x0101];      // 0B86 LDX $00  / 0B88 STX $0A   (16-bit)
-  s[0x010C] = s[0x0102]; s[0x010D] = s[0x0103];      // 0B8A LDX $02  / 0B8C STX $0C
-  s[0x010E] = s[0x0104];                             // 0B8E LDA $04  / 0B90 STA $0E
+  s[FV_RELOAD_LOCATION] = s[MR_FIELD_LOCATION]; s[FV_RELOAD_LOCATION + 1] = s[MR_FIELD_LOCATION + 1];      // 0B86 LDX $00  / 0B88 STX $0A   (16-bit)
+  s[FV_RELOAD_TILE_X] = s[MR_FIELD_LEAD_TILE_X]; s[FV_RELOAD_TILE_Y] = s[MR_FIELD_LEAD_TILE_Y];      // 0B8A LDX $02  / 0B8C STX $0C
+  s[FV_RELOAD_FACING] = s[MR_FIELD_LEAD_FACING];                             // 0B8E LDA $04  / 0B90 STA $0E
   s[0x0110] = 0; s[0x0111] = 0;                      // 0B92 / 0B94
-  s[0x0117] = 0; s[0x0118] = 0;                      // 0B96 / 0B98  <- the op-0xE0 pending-change latch
-  s[0x0138] = 0; s[0x010F] = 0;                      // 0B9A / 0B9C
-  s[0x0121] = 0xE0;                                  // 0B9E LDA #E0 / 0BA0 STA $21
-  s[0x0119] = 0; s[0x01BC] = 0;                      // 0BA2 / 0BA4
-  s[0x0BDE] = 0x02;                                  // 0BA6 LDA #02 / 0BA8 STA $0BDE  (absolute, DB=$7E)
-  s[0x017D] = 0x00; s[0x017E] = 0x09;                // 0BAB LDX #0900 / 0BAE STX $7D
-  s[0x017F] = 0x70; s[0x0180] = 0x07;                // 0BB0 LDX #0770 / 0BB3 STX $7F
-  s[0x017B] = 0xA0; s[0x017C] = 0x08;                // 0BB5 LDX #08A0 / 0BB8 STX $7B
-  s[0x01B1] = s[0x01B4] = s[0x01B7] = s[0x01BA] = 0xE4;   // 0BBA LDA #E4 / 0BBC..0BC2 the four pointer banks
-  s[0x011F] = 1; s[0x0120] = 1;                      // 0BC4 LDA #01 / 0BC6 / 0BC8
-  s[0x0168] = 0x05;                                  // 0BCA LDA #05 / 0BCC STA $68
-  s[0x0128] = 0x5F;                                  // 0BCE LDA #5F / 0BD0 STA $28
-  s[0x0153] = 0; s[0x0126] = 0; s[0x0129] = 0;       // 0BD2 / 0BD4 / 0BD6
-  s[0x012F] = 0; s[0x012D] = 0; s[0x0130] = 0;       // 0BD8 / 0BDA / 0BDC
-  s[0x0144] = 0; s[0x0145] = 0; s[0x0146] = 0;       // 0BDE / 0BE0 / 0BE2
-  s[0x015F] = 0; s[0x0178] = 0; s[0x01BB] = 0;       // 0BE4 / 0BE6 / 0BE8
-  s[0x0162] = 0;                                     // 0BEA STZ $62   <- the d-pad gate
-  s[0x0163] = 0x80;                                  // 0BEC LDA #80 / 0BEE STA $63
-  s[0x0139] = 0; s[0x0154] = 0;                      // 0BF0 / 0BF2
+  s[FR_TRANSFER_REQ] = 0; s[FR_ACK_FADE_FLAGS] = 0;                      // 0B96 / 0B98  <- the op-0xE0 pending-change latch
+  s[FV_CAMERA_ALIGN_BUSY] = 0; s[FR_IRQ_SERVICE_OFF] = 0;                      // 0B9A / 0B9C
+  s[FR_COLDATA_SHADOW] = 0xE0;                                  // 0B9E LDA #E0 / 0BA0 STA $21
+  s[FR_INIDISP_SHADOW] = 0; s[FV_AUTO_SCROLL_ON] = 0;                      // 0BA2 / 0BA4
+  s[FR_CGWSEL_SHADOW] = 0x02;                                  // 0BA6 LDA #02 / 0BA8 STA $0BDE  (absolute, DB=$7E)
+  s[FR_OAM_GROUP_B_END_MARK] = 0x00; s[FR_OAM_GROUP_B_END_MARK + 1] = 0x09;                // 0BAB LDX #0900 / 0BAE STX $7D
+  s[FR_OAM_GROUP_C_END_MARK] = 0x70; s[FR_OAM_GROUP_C_END_MARK + 1] = 0x07;                // 0BB0 LDX #0770 / 0BB3 STX $7F
+  s[FR_OAM_MAIN_END_MARK] = 0xA0; s[FR_OAM_MAIN_END_MARK + 1] = 0x08;                // 0BB5 LDX #08A0 / 0BB8 STX $7B
+  s[FV_GFX_PACKET_TABLE_BANK] = s[FV_FRAME_RECORD_TABLE_BANK] = s[FV_SEQ_BASE_TABLE_BANK] = s[FV_SPEED_TABLE_BANK] = 0xE4;   // 0BBA LDA #E4 / 0BBC..0BC2 the four pointer banks
+  s[FR_PLAYER_CONTROL] = 1; s[FR_LEAD_COLLISION_ON] = 1;                      // 0BC4 LDA #01 / 0BC6 / 0BC8
+  s[FV_RUNNER_OP_BUDGET] = 0x05;                                  // 0BCA LDA #05 / 0BCC STA $68
+  s[FR_HDMAEN_SHADOW] = 0x5F;                                  // 0BCE LDA #5F / 0BD0 STA $28
+  s[FR_HDMA_BUILD_FLAGS] = 0; s[MR_FIELD_TEXTBOX_SIDE] = 0; s[MR_FIELD_TEXTBOX_STATE] = 0;       // 0BD2 / 0BD4 / 0BD6
+  s[0x012F] = 0; s[FV_STRING_TABLE_PTR + 2] = 0; s[FR_TEXTBOX_POS_REQ] = 0;       // 0BD8 / 0BDA / 0BDC
+  s[FV_TILE_COPY_PLANE_MASK] = 0; s[FV_TILE_COPY_STYLE] = 0; s[FR_NMI_TILEMAP_JOB] = 0;       // 0BDE / 0BE0 / 0BE2
+  s[FR_IRQ_MAP_JOBS] = 0; s[0x0178] = 0; s[FR_NO_BG3_TILESET] = 0;       // 0BE4 / 0BE6 / 0BE8
+  s[FR_DECISION_STATE] = 0;                                     // 0BEA STZ $62   <- the d-pad gate
+  s[FR_DECISION_CURSOR_LINE] = 0x80;                                  // 0BEC LDA #80 / 0BEE STA $63
+  s[FR_WINDOW_FX_STATE] = 0; s[FR_SCRIPT_REQUEST_FLAGS] = 0;                      // 0BF0 / 0BF2
   // 0BF4 REP #20: up to 0C1C every STZ is 16-bit and clears a pair.
-  s[0x012B] = 0; s[0x012C] = 0;                      // 0BF6 STZ $2B
+  s[FV_STRING_TABLE_PTR] = 0; s[FV_STRING_TABLE_PTR + 1] = 0;                      // 0BF6 STZ $2B
   // 0BF8-0C0E: four 24-bit pointers, the words from ROM $E4:FFE0/E2/E4/E6 (baked; the VM reads no ROM)
   // beside the $E4 bank bytes stored above.
   { static const uint16_t p[4] = { 0x2000, 0x2300, 0x2600, 0x2800 };   // rom16($E4:FFE0 + 2n)
     static const int dst[4] = { 0x01AF, 0x01B2, 0x01B5, 0x01B8 };
     for (int i = 0; i < 4; i++) { s[dst[i]] = (uint8_t)p[i]; s[dst[i] + 1] = (uint8_t)(p[i] >> 8); } }
-  s[0x0150] = 0; s[0x0151] = 0;                      // 0C10 STZ $0150 (absolute, 16-bit)
-  s[0x2000] = 0; s[0x2001] = 0;                      // 0C13 LDA #0000 / 0C16 STA $7E2000
-  s[0x0158] = 0; s[0x0159] = 0;                      // 0C1A STZ $58
+  s[FV_PAD_DECODED_EDGE_LATCH] = 0; s[FV_PAD_RAW_EDGE_LATCH] = 0;                      // 0C10 STZ $0150 (absolute, 16-bit)
+  s[BR_CGRAM_BASE] = 0; s[BR_CGRAM_BASE + 1] = 0;                      // 0C13 LDA #0000 / 0C16 STA $7E2000
+  s[BR_FIELD_IDLE_COUNTER] = 0; s[BR_FIELD_IDLE_COUNTER + 1] = 0;                      // 0C1A STZ $58
   // 0C1C SEP #20: 8-bit again.
-  s[0x0197] = s[0x0199] = s[0x019B] = 0x80;          // 0C1E LDA #80 / 0C20 / 0C22 / 0C24
-  s[0x018D] = s[0x018E] = s[0x018F] = 0x80;          // 0C26 / 0C28 / 0C2A
-  s[0x0191] = s[0x0190] = s[0x0192] = s[0x0193] = 0x80;   // 0C2C / 0C2E / 0C30 / 0C32
-  s[0x0194] = s[0x2980]; s[0x0195] = s[0x2981]; s[0x0196] = s[0x2982];   // 0C34-0C44: the active party
+  s[FV_PARTY_LEAD] = s[FV_PARTY_MEMBER2] = s[FV_PARTY_MEMBER3] = 0x80;          // 0C1E LDA #80 / 0C20 / 0C22 / 0C24
+  s[FV_PC_OBJECT] = s[FV_PC_OBJECT + 1] = s[FV_PC_OBJECT + 2] = 0x80;          // 0C26 / 0C28 / 0C2A
+  s[FV_PC_OBJECT + 4] = s[FV_PC_OBJECT + 3] = s[FV_PC_OBJECT + 5] = s[FV_PC_OBJECT + 6] = 0x80;   // 0C2C / 0C2E / 0C30 / 0C32
+  s[MR_FIELD_PARTY_SHADOW] = s[BR_PARTY_CHAR_ID]; s[MR_FIELD_PARTY_SHADOW + 1] = s[BR_PARTY_CHAR_ID + 1]; s[MR_FIELD_PARTY_SHADOW + 2] = s[BR_PARTY_CHAR_ID + 2];   // 0C34-0C44: the active party
   // (read, never written; wram_lifetime.md sec. 4).
-  s[0x01EB] = s[0x01AE] = 0x80;                      // 0C46 LDA #80 / 0C48 / 0C4A
-  s[0x0155] = 0x01;                                  // 0C4C LDA #01 / 0C4E STA $55
-  s[0x01FC] = 0x53; s[0x01FB] = 0x65; s[0x01FA] = 0x45;   // 0C50-0C5A
-  s[0x2989] = 0;                                     // 0C5C LDA #00 / 0C5E STA $7E2989
-  s[0x0BD9] = s[0x0BDA] = s[0x0BDB] = s[0x0BE9] = 0; // 0C62-0C6D
-  s[0x01F8] = s[0x0400];                             // 0C70 LDA $0400 / 0C73 STA $F8
+  s[FV_TOUCH_LATCH] = s[FV_BIG_SPRITE_OBJ] = 0x80;                      // 0C46 LDA #80 / 0C48 / 0C4A
+  s[FR_LEAD_PLANE] = 0x01;                                  // 0C4C LDA #01 / 0C4E STA $55
+  s[FV_DOOR_SFX_ID] = 0x53; s[FV_CHEST_SFX_ID] = 0x65; s[FR_BATTLE_SONG_ID] = 0x45;   // 0C50-0C5A
+  s[BR_BATTLE_FLAGS] = 0;                                     // 0C5C LDA #00 / 0C5E STA $7E2989
+  s[FR_W12SEL_SHADOW] = s[FR_W34SEL_SHADOW] = s[FR_WOBJSEL_SHADOW] = s[FR_BG3_SIZE_REQUEST] = 0; // 0C62-0C6D
+  s[FR_RANDOM_CURSOR] = s[FR_PLAY_CLOCK_FRAMES];                             // 0C70 LDA $0400 / 0C73 STA $F8
   // CT_F8TRACE: prints the $C0:FE00 random cursor's seed (from the play clock $0400) on each load.
   { static int tr = -1; if (tr < 0) tr = getenv("CT_F8TRACE") ? 1 : 0;
-    if (tr) printf("f8seed: loc %03X C0/0C70 $01F8 = %02X\n", s[0x0100] | (s[0x0101] << 8), s[0x01F8]); }
+    if (tr) printf("f8seed: loc %03X C0/0C70 $01F8 = %02X\n", s[MR_FIELD_LOCATION] | (s[MR_FIELD_LOCATION + 1] << 8), s[FR_RANDOM_CURSOR]); }
 }
 
 void memLocationLoad(Mem* m) {
@@ -103,7 +106,7 @@ void memLocationLoad(Mem* m) {
   // C0/58CD `LDA #80 / STA $74..$77` (D = $0100): both queues empty -- the runner's ($0174/$0175, C0/59D9-5A46)
   // and the anim FIFO's head and tail ($0176/$0177; C0/C98A enqueues, C0/CA76 drains). A FIFO left non-empty
   // by the last location would link new objects behind entries the drain never reaches.
-  m->s[0x0174] = m->s[0x0175] = m->s[0x0176] = m->s[0x0177] = 0x80;
+  m->s[FV_RUN_QUEUE_HEAD] = m->s[FV_RUN_QUEUE_TAIL] = m->s[FV_ANIM_QUEUE_HEAD] = m->s[FV_ANIM_QUEUE_TAIL] = 0x80;
   //
   // The load's own constant fills: $0920-092F = 0xFF (C0/5929), $0B80-0B87 = 0x80 (C0/7155).
   // The sprite heap's cursor: `58D7 LDX #8000 / 58DA STX $71` is direct page with D = $0100 (C0/58AA PLD), so the ROM
@@ -116,9 +119,9 @@ void memLocationLoad(Mem* m) {
   // C0/56A6, the object init's head (C0/008E, every location load): `LDX #0048 / STX $69 / LDX #0078 / STX $6B /
   // STZ $09A0` (DP $0100) -- the two raster deadlines: the event runner's (C0/5A5D `CMP $69`) and the anim
   // drain's (C0/CA99 `CMP $6B`; op 0x47 moves it).
-  m->s[0x0169] = 0x48; m->s[0x016A] = 0x00;          // 56A6-56A9
-  m->s[0x016B] = 0x78; m->s[0x016C] = 0x00;          // 56AB-56AE
-  m->s[0x09A0] = 0x00;                               // 56B0
+  m->s[FV_RUNNER_RASTER_DEADLINE] = 0x48; m->s[FV_RUNNER_RASTER_DEADLINE + 1] = 0x00;          // 56A6-56A9
+  m->s[FV_DRAIN_RASTER_DEADLINE] = 0x78; m->s[FV_DRAIN_RASTER_DEADLINE + 1] = 0x00;          // 56AB-56AE
+  m->s[FR_OBJ_UPLOAD_USED] = 0x00;                               // 56B0
   // C0/28AA resets the opened-door list (CtWramDoorListAppend's) to sixteen empty words ($7F:1CC8, 0x8080).
   // C0/0091 runs it after C0/56A6 on every field location load (not the overworld, C3 sequence, menu or
   // battle reload paths); nothing else touches the list before C0/2848, so running it here is equivalent.
@@ -264,9 +267,9 @@ CtWram* CtWramCreate(void) {
 }
 void     CtWramLocationLoad(CtWram* w) {
   if (!w) return;
-  uint8_t before = ((Mem*)w)->s[0x0119];
+  uint8_t before = ((Mem*)w)->s[FR_INIDISP_SHADOW];
   memLocationLoad((Mem*)w);
-  if (getenv("CT_LOADCOST")) printf("locload: $0119 %02X -> %02X $011E=%02X (C0/0BA2)\n", before, ((Mem*)w)->s[0x0119], ((Mem*)w)->s[0x011E]);
+  if (getenv("CT_LOADCOST")) printf("locload: $0119 %02X -> %02X $011E=%02X (C0/0BA2)\n", before, ((Mem*)w)->s[FR_INIDISP_SHADOW], ((Mem*)w)->s[MR_FIELD_LOAD_RAMP_SKIP]);
 }
 
 uint8_t* CtWramSys(CtWram* w) { return w ? ((Mem*)w)->s : NULL; }

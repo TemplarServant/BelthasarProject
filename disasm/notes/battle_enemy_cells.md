@@ -27,6 +27,17 @@ For combatant `cmb` (`$9679`) with record type `t = $967C,cmb` (the staged recor
   low 11 bits are 0 clears its 32 bytes; otherwise it copies sheet tile `w & 7FF` (32 bytes of 4bpp planes from the
   combatant's sheet `$1C57,cmb*3`), bit-reversed through C0:FD00 when bit 14 is set (C1/1DD3).
 
+* the tail (C1/1F3D-1F75) writes the record's dx,dy bytes after the cell words, sign-extended, into the cell offsets
+  `$9F47 + CC:F917[cmb*2]` (16 bytes a combatant: dx word, dy word per cell; the compose adds the foot, CF/EB37), and
+  `INC $9912`.
+
+**Who calls it** (2026-12-18, battle_oam_build.md sec. 5 item 3; on the rule's cartridge every write of `$9F47` in a
+fight is `C1:1F6E` but for the boot wipe `CF:FB9A`): the PC walk C1/2F10, the enemy walk C1/345D, the pose machine
+C1/4307, the entrance / victory / defeat ladder C1/3702, the doomed seats' fallen poses C1/416A / 418B / 41AC, and
+the boot's first publish C1/34A7 (X = 0..10, present ones, `$967B = $A4DC,X`), which enters at C1/1C55, past the
+type-3 test. Each caller stores `$9679` and `$967B` first. The port runs the one gather from all of them
+(src/battle_walk.c `CtBattleCellGather`).
+
 ## 2. The upload, CF/E414 (the NMI, one pair per frame, `$A4` = 0..3)
 
 | k | source (CC:F957) | VRAM word (CC:F967) | length (CC:F977) | source 2 (CC:F95F) | VRAM word 2 (CC:F96F) | length 2 (CC:F97F) |

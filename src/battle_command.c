@@ -42,7 +42,7 @@ void battleDemoTurn(CtBattleHost* h) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
   s[BR_CMD_PENDING] = s[BR_CMD_PENDING + 1] = s[BR_CMD_PENDING + 2] = 0x81;                                     // C1/B70E-B716
-  s[BR_CMD_RECORD] = s[BR_CMD_RECORD + 7] = s[BR_CMD_RECORD + 14] = 0x41;                                     // C1/B719-B721
+  s[BR_CMD_RECORD] = s[BR_CMD_RECORD + 7] = s[BR_CMD_RECORD + 0xE] = 0x41;                                     // C1/B719-B721
   s[BR_CONFIRM_FIFO] = 0x00; s[BR_CONFIRM_FIFO_DEPTH] = 0x01;                                           // C1/B725-B72A
   s[BR_ATB_GAUGE_TIMER] = s[BR_ATB_GAUGE_TIMER + 1] = s[BR_ATB_GAUGE_TIMER + 2] = 0x00;                                     // C1/B72D-B735
   s[BR_ATB_BAR_MAX] = s[BR_ATB_BAR_MAX + 1] = s[BR_ATB_BAR_MAX + 2] = 0x30;                                     // C1/B738-B740
@@ -523,7 +523,7 @@ void battleTechBootRecords(CtBattleHost* h) {
     // one of them); the first that qualifies, at +0x7E, and no other (CDCE BRA RTS).
     { int rec = base + 0x7E;
       for (int id = 0x66; id < 0x75; id++) {
-        if (!(s[BR_COMBO_LEARNED_BITS + 15 + (id - 0x66)] & 0x80)) continue;
+        if (!(s[BR_COMBO_LEARNED_BITS + 0xF + (id - 0x66)] & 0x80)) continue;
         battleTechParticipants(s, rom, id);
         int sa = battleTechSeatOf(s, s[BR_TECH_PARTICIPANTS]), sb = battleTechSeatOf(s, s[BR_TECH_PARTICIPANTS + 1]), sc = battleTechSeatOf(s, s[BR_TECH_PARTICIPANTS + 2]);
         if (s[BR_TECH_PARTICIPANTS] == 0xFF || (sa & 0x80) || s[BR_TECH_PARTICIPANTS + 1] == 0xFF || (sb & 0x80) || s[BR_TECH_PARTICIPANTS + 2] == 0xFF || (sc & 0x80)) continue;
@@ -654,7 +654,7 @@ void battleTechResolve(CtBattleHost* h, int seat) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   int x = (battleTechListBase(rom, seat) + s[BR_TECH_SCROLL + seat] + s[BR_TECH_CURSOR + seat]) & 0xFF;
   int slot = s[BR_TECH_LIST_SLOT + x];
-  if (slot == 0xFF) { for (int i = 0; i < 7; i++) s[BR_TECH_CURSOR_REC + i] = 0xFF; s[BR_TECH_LIST_TEXT_POSTED + 250] = s[BR_TECH_LIST_TEXT_POSTED + 252] = 0xFF; return; }
+  if (slot == 0xFF) { for (int i = 0; i < 7; i++) s[BR_TECH_CURSOR_REC + i] = 0xFF; s[BR_TECH_LIST_TEXT_POSTED + 0xFA] = s[BR_TECH_LIST_TEXT_POSTED + 0xFC] = 0xFF; return; }
   int rec = battleTechRecBase(rom, seat) + slot * 7;
   for (int i = 0; i < 7; i++) s[BR_TECH_CURSOR_REC + i] = s[rec + i];
 }
@@ -913,7 +913,7 @@ static void battleItemSubmenu(CtBattleHost* h, int cur, int aE, int bE, int upE,
 // CD/0295 waits run inside the handler), so on the frame C1/4058 starts, not at the decode (C1/99BE / C1/9A3D write
 // $AEE4 only). disasm/notes/battle_ai_interp.md sec. 21.
 void battleAiActionHeader(uint8_t* s) {
-  s[0xAE90] = 0; s[BR_ACTION_ACTOR] = s[BR_CURRENT_ACTOR]; s[BR_ACTION_KIND] = s[BR_ENEMY_TURN_OP]; s[BR_ACTION_ID] = s[BR_ENEMY_TURN_P1];   // C1/ACF2-AD05
+  s[BR_ACTION_HDR_BYTE0] = 0; s[BR_ACTION_ACTOR] = s[BR_CURRENT_ACTOR]; s[BR_ACTION_KIND] = s[BR_ENEMY_TURN_OP]; s[BR_ACTION_ID] = s[BR_ENEMY_TURN_P1];   // C1/ACF2-AD05
 }
 uint16_t battlePadWord(CtBattleHost* h, int script, int absMode) {
   uint16_t hw = h->joyAutoRead;
@@ -1029,7 +1029,7 @@ static void battleMenuInput(CtBattleHost* h, int cur, BattleMenuKey k, const cha
         battleTrace(h, "target-select");
       } else battleOpenAction(h, cur, 0);                        //   (no enemy at all: never in a measured fight)
     } else if (k.a && s[BR_CMD_CURSOR + cur] == 1) {                    // C1/12BC: the Tech list, behind $A0A7 bit 0
-      if (!(s[0xA0A7] & 1)) {
+      if (!(s[BR_CMD_VETO_FLAGS] & 1)) {
         bsTechBuild(s);                                          //   C1/12D1 JSR C1/0A88: $99E3 (the next head posts the list)
         // C1/12C3-12E7 and no more: `$9EE7` = FF, `STZ $A09A / STZ $A099`, C1/0A88, C1/0AD3, `$9615` = `$95DB` = 1,
         // `STZ $A869 / INC $A86A`. The grey pass C1/0EE1 and the resolver C1/0D4D are the NEXT pass head's (C1/0C40 /
@@ -1038,7 +1038,7 @@ static void battleMenuInput(CtBattleHost* h, int cur, BattleMenuKey k, const cha
         battleTechTrace(h, "tech-open", cur);
       }
     } else if (k.a && s[BR_CMD_CURSOR + cur] == 2) {                    // C1/12ED: the Item list
-      if (!s[0xA0A7]) {                                          //   `LDA $A0A7 / BNE` (the whole byte, not bit 0)
+      if (!s[BR_CMD_VETO_FLAGS]) {                                          //   `LDA $A0A7 / BNE` (the whole byte, not bit 0)
         s[0xA09A] = 0;                                           //   C1/12F2
         h->itemOpen = 1; s[BR_MENU_SUBMODE] = 2;                          // the list opens at `$95E6` (C1/12FA,
         s[BR_CMD_KIND_CHOSEN] = 2;                                           //   C1/095D): $95E5/$95E6 are not cleared here

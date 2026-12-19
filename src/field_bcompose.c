@@ -96,7 +96,7 @@
 #include "battle_ram.h"
 
 // main()'s frame loop, the block under `if (fm->battleCompose)`: moved out unchanged (D8).
-void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch) {
+void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, uint8_t* fb, int cw, int ch) {
   static uint8_t fxFrontFb[CAMW * CAMH * 3]; int fxFrontOn = 0;
   static uint8_t cvwin[CAMW * CAMH];               // the arena composite's main-screen layer under the camera window
   const uint8_t* bmem = CtSceneMem7E(fq->vm);
@@ -322,9 +322,9 @@ void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch) {
   if (g_bFieldOam && g_bootHave && fieldOamRenderOn() && fq->vm && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)
     // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
     //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)
-    g_oamOvOam = g_bootOam; g_oamOvVram = g_bootVram; g_oamOvCgram = fm->liveHost.fxCgram; g_oamOvBattle = 1;
-    fieldOamDraw(fq->vm, fb, NULL, 0, -1, 0, NULL, bMot ? fm->mot : NULL);
-    g_oamOvOam = NULL; g_oamOvVram = NULL; g_oamOvCgram = NULL; g_oamOvBattle = 0;
+    static CtFrameObjs fo;
+    fieldFrameObjsFill(&fo, fq->vm, g_bootOam, g_bootVram, fm->liveHost.fxCgram, 1);
+    fieldOamDraw(&fo, fb, NULL, 0, -1, 0, NULL, bMot ? fm->mot : NULL, fw);
   } else
   battleCombatantsRender(fb, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
   g_bFieldOam = NULL;
@@ -351,7 +351,7 @@ void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch) {
         // $A5E3 = ($2989 & 10) | 20 (CF/FBAE), copied to every combatant (CC/E3F9): 2 in the forest ($2989 bit 4
         // clear: the canopy covers the fighters), 3 at GATO and in Manoria's cathedral.
         if (objPrio[y * CAMW + x] == 3) continue;
-        if (bgWinAt(x, y)) continue;
+        if (bgWinAt(fw, x, y)) continue;
         if (fxFrontOn && y < 256 && x < 256 && gBattleFxArenaOff[y * 256 + x]) continue;   // the effect's windows took BG1 / BG2 away
         // (the sprite under it is its sub pixel, mixed -- with OBJ on BOTH screens: the tile is the main screen's and
         //  the sprite showed through it. With OBJ on the sub screen ALONE the tile is on the sub screen with the sprite
@@ -380,7 +380,7 @@ void fieldBattleCompose(FieldMain* fm, Field* fq, uint8_t* fb, int cw, int ch) {
           size_t bo = mz > 1 ? fieldBaseAt(fq, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1])
                              : fieldBaseAt(fq, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);
           if (objSubAlone ? objPrio[y * CAMW + x] >= osl[bo] : !(lcov[bo] & 0x03)) continue;   // (the backdrop or BG3 there)
-          if (bgWinAt(x, y)) continue;
+          if (bgWinAt(fw, x, y)) continue;
           if (fxFrontOn && y < 256 && x < 256 && gBattleFxArenaOff[y * 256 + x]) continue;
           if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;
           memcpy(fb + ((size_t)y * CAMW + x) * 3, bArenaFb + ((size_t)y * CAMW + x) * 3, 3);

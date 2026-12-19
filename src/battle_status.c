@@ -9,6 +9,8 @@
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "battle_module.h"
+#include "field_ram.h"
+#include "menu_ram.h"
 
 // ---- One iteration of the battle main loop's turn machinery (C1/8120-8345) ----
 // The head `C1/8120 TDC / INC $0027 / STA $B2C7 / LDA #03 / JSR C1/0003` (the idle tick C1/106E: one iteration is the
@@ -238,7 +240,7 @@ void battleApplySlotsEC7F(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int c = 0; c < 11; c++) {                                   // EC39-EC7E
     int y = c * 4;
-    if ((s[BR_DELTA_SLOT_FLAGS + y] | s[BR_DELTA_SLOT_FLAGS + 44 + y] | s[BR_DELTA_SLOT_FLAGS + 88 + y]) & 0x20) {
+    if ((s[BR_DELTA_SLOT_FLAGS + y] | s[BR_DELTA_SLOT_FLAGS + 0x2C + y] | s[BR_DELTA_SLOT_FLAGS + 0x58 + y]) & 0x20) {
       battlePutW16(s, 0xB328 + y, 0); battlePutW16(s, 0xB354 + y, 0); battlePutW16(s, 0xB380 + y, 0);
       if (c >= 3) { s[BR_DEATH_SCAN_REQ] = 0; s[BR_DYING_MARK + c] = 0; s[BR_DEATH_LATCHED + c] = 0; }
     }
@@ -400,8 +402,8 @@ void battleMsg01B3Post(CtBattleHost* h, int id) {
   { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
     int snd = (rom && rl > (long)(ROM_MSG_SND_TBL + id)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_SND_TBL + id)) : 0xFF;
     if (snd != 0xFF) battleSfxPost(h, 0x18, (uint8_t)snd, 0x80); }  // CD/01C3-01CE
-  s[BR_MSG_ID] = (uint8_t)id; s[BR_MSG_DWELL_ON] = 0; s[0x02A1] = 0;           // CD/025E-0264
-  s[BR_MSG_DEST_PTR] = 0x00; s[BR_MSG_DEST_PTR + 1] = 0xB4; s[BR_MSG_DEST_PTR + 2] = 0x7E; s[0x0214] = 0;   // CD/0267-0272
+  s[BR_MSG_ID] = (uint8_t)id; s[BR_MSG_DWELL_ON] = 0; s[FR_TEXT_NUMBER_HEX] = 0;           // CD/025E-0264
+  s[BR_MSG_DEST_PTR] = 0x00; s[BR_MSG_DEST_PTR + 1] = 0xB4; s[BR_MSG_DEST_PTR + 2] = 0x7E; s[MR_VWF_MODE] = 0;   // CD/0267-0272
   memset(s + 0xB400, 0, 0x400);                                    // CD/0275 JSR CD/0239
   battleMsgVwfBegin(h);                                            // CD/0278 JSL C2/0003
   battleMsgVwfRun(h, 0x40);                                        // CD/027C-0282: `LDA #40 / STA $0213 / JSL C2/0009`
@@ -626,7 +628,7 @@ static void battleForcedPhysicalStage(CtBattleHost* h, int y, int t) {
   s[BR_ACTION_ID] = s[BR_ACTION_HDR_FLAGS] = s[BR_PRIMARY_TARGET_MASK] = s[BR_PRIMARY_TARGET_MASK + 1] = 0;               // BFB3-BFBC
   s[BR_OTHER_TARGETS_MASK] = s[BR_OTHER_TARGETS_MASK + 1] = s[BR_ACTION_CRIT] = 0;                           // BFBF-BFC5
   s[BR_COACTOR_SEAT] = s[BR_COACTOR_SEAT + 1] = 0xFF;                                    // BFC8-BFCD
-  s[0xAE90] = 0; s[BR_ACTION_ACTOR] = (uint8_t)y; s[BR_ACTION_KIND] = 1;            // BFD0-BFDC
+  s[BR_ACTION_HDR_BYTE0] = 0; s[BR_ACTION_ACTOR] = (uint8_t)y; s[BR_ACTION_KIND] = 1;            // BFD0-BFDC
   s[BR_TARGET_LIST] = (uint8_t)t; s[BR_RESOLVED_TARGET_COUNT] = 1; s[BR_TARGET_COUNT] = 1;            // BFDF-BFEA
   battleTargetMask(s);                                             // BFED JSR C1/AD09
   s[BR_ACTION_HDR_FLAGS] = 0;                                                   // BFF0 STA $AE94 (AD09's TDC: 0)

@@ -13,6 +13,8 @@
 #include "romview.h"
 #include "field_ram.h"
 #include "battle_ram.h"
+#include "field_vm.h"
+#include "menu_ram.h"
 // A byte of the ROM the sprite engine reads (the sprite tables, frames, palettes, tiles): the container's named
 // table when one covers it (CT_ASSET_TABLE, romview.h), else the ROM's.
 #define MR(o) CtRomByte(rom, 0x400000L, (long)(o))
@@ -21,7 +23,7 @@
 // four pieces, the group count by sprite class (1 / 2 / 3 / 6; class 3 is 24 pieces). oam.md "C0/B309's stage 2 is a
 // copy" has the listing and the class arms.
 // Note: this function is a model for `--checkoam`, `--verifyframe` and `--sweepstage2` (only src/main.c calls it; the
-// field renderer draws through field.c's drawSprite()). Not modelled: C0/B701's refusal. The ROM emits nothing for an
+// field renderer draws the mirror move.c's CtAnimDrawPass builds, through field_sprite.c's fieldOamDraw). Not modelled: C0/B701's refusal. The ROM emits nothing for an
 // object whose arena release is refused (`JSR C0/B701 / BCC ->B30F / RTS`), while this walk emits every object in the
 // $0E00/$0E81 list, so after a refused object every later one lands at the wrong cursor. The fix is to rejoin the
 // release and the copy into one walk, as the ROM has it (oam.md); until then class 3 stays out of --sweepstage2's seeds.
@@ -38,16 +40,16 @@ void CtBuildFieldOAM(const uint8_t* r, uint8_t* oamMain, uint8_t* oamHigh,
   // init constants from C0/B276 -- groups [default, B, C].
   int mainOff[3] = { 0x70, 0x1A0, 0x10 }, highOff[3] = { 0x07, 0x1A, 0x01 };
   for (int Y = 0x7E; Y >= 0; Y -= 2) {              // the Y-sorted sprite list $7E0E00 (chain heads)
-    int obj = r[0x0E00 + Y];
+    int obj = r[FV_DRAW_BUCKET_HEAD + Y];
     if (obj & 0x80) continue;                        // negative = empty slot
-    for (;; obj = r[0x0E81 + obj]) {                 // follow the chain via $0E81[obj]
+    for (;; obj = r[FV_OBJ_DRAW_NEXT + obj]) {                 // follow the chain via $0E81[obj]
       if (obj & 0x80) break;                         // negative = chain end
       int idx = obj;
-      int base = r[0x1700 + idx] | (r[0x1700 + idx + 1] << 8);   // OBJ-assembly scratch offset (0x20-aligned; 0 valid)
+      int base = r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + idx + 1] << 8);   // OBJ-assembly scratch offset (0x20-aligned; 0 valid)
       if ((base & 0x1F) || base + 0x20 > 0x540) continue;
-      int prio = r[0x0F80 + idx] & 0x0C;
+      int prio = r[FV_OBJ_PRIO_MODE + idx] & 0x0C;
       int g = (prio == 0) ? 0 : (prio & 4) ? 1 : 2;  // group default / B / C
-      int cls = r[0x1201 + idx] & 3;                 // the piece class: 0 = 4 pieces, 1 = 8, 2 = 12,
+      int cls = r[FV_OBJ_CLASS + idx] & 3;                 // the piece class: 0 = 4 pieces, 1 = 8, 2 = 12,
       int ng = GRP[cls];                             //   and 3 = 24, not 16 (B5AF's `LDA #18`)
       for (int e = 0; e < 4 * ng; e++) {             // B369/B42D/B510/B625's count, one 4-byte burst each
         int o = 0x10000 + ((0x4BC0 + base + e * 8) & 0xFFFF);
@@ -75,24 +77,24 @@ void CtBuildFieldOAM(const uint8_t* r, uint8_t* oamMain, uint8_t* oamHigh,
 void CtActorScreenCoords(const uint8_t* r, int idx, int* outScreenX, int* outScreenY) {
   int camX = (r[FR_CAM_LEFT] << 3) + (r[BR_FIELD_SCROLL_COUNTERS] & 7);          // X: tile scroll * 8 + fine scroll
   int camY = (r[FR_CAM_TOP] << 3) + (r[BR_FIELD_SCROLL_COUNTERS + 2] & 7);          // Y
-  int wX = r[0x1800 + idx] | (r[0x1801 + idx] << 8);       // actor world X (sub-pixel)
-  int wY = r[0x1880 + idx] | (r[0x1881 + idx] << 8);
+  int wX = r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8);       // actor world X (sub-pixel)
+  int wY = r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8);
   *outScreenX = ((wX >> 4) - camX) & 0x1FF;               // >> 4 = sub-pixel -> pixel, minus camera
   *outScreenY = ((wY >> 4) - camY) & 0x1FF;
 }
 
 void CtDecodeSpriteAssembly(const uint8_t* r, const uint8_t* rom, int romLen, int idx, CtObjTile out[4]) {
-  int frame = r[0x0F01 + idx];
-  int asmBank = r[0x1300 + idx];                           // bank of the sprite's OBJ-assembly table
-  int asmBase = r[0x1380 + idx] | (r[0x1381 + idx] << 8);  // base address of the table
+  int frame = r[FV_OBJ_FRAME + idx];
+  int asmBank = r[FV_OBJ_ASM_BANK + idx];                           // bank of the sprite's OBJ-assembly table
+  int asmBase = r[FV_OBJ_ASM_ADDR + idx] | (r[FV_OBJ_ASM_ADDR + 1 + idx] << 8);  // base address of the table
   int addr = (asmBase + frame * 40) & 0xFFFF;              // each frame record is 40 bytes
   int fileoff = ((asmBank & 0x3F) << 16) | addr;           // HiROM bank:addr -> file offset
-  int d9 = r[0x0F81 + idx] | r[0x0D01 + idx];              // base attr bits
+  int d9 = r[FV_OBJ_PALETTE + idx] | r[FV_OBJ_TILE_BASE + 1 + idx];              // base attr bits
   for (int t = 0; t < 4; t++) {
     int off = fileoff + 0x20 + t * 2;                      // the 4 tiles' X/Y offsets live at +0x20
     out[t].xoff = (off + 1 < romLen) ? (int8_t)MR(off) : 0;
     out[t].yoff = (off + 1 < romLen) ? (int8_t)MR(off + 1) : 0;
-    out[t].tile = (uint8_t)(r[0x0D00 + idx] + t * 2);      // sequential even tiles
+    out[t].tile = (uint8_t)(r[FV_OBJ_TILE_BASE + idx] + t * 2);      // sequential even tiles
     out[t].attr = (uint8_t)(d9 | r[(t < 2) ? 0x0C00 + idx : 0x0C01 + idx]);
   }
 }
@@ -105,10 +107,10 @@ void CtDecodeSpriteAssembly(const uint8_t* r, const uint8_t* rom, int romLen, in
 int CtMoveDirAngle(uint8_t* r, const uint8_t* rom) {
   // ABA2 STZ $EF: callers re-read $EE as a 16-bit word, so the heading's high byte must be this zero.
   r[0x01EF] = 0x00;
-  int dy = r[0x01F3] - r[0x01F1];                          // ABA4/ABA6/ABA7 LDA $F3 / SEC / SBC $F1
+  int dy = r[FV_HEADING_TARGET_Y] - r[0x01F1];                          // ABA4/ABA6/ABA7 LDA $F3 / SEC / SBC $F1
   if (dy >= 0) {                                           // ABA9 BCC ->ABCB  (carry set = no borrow)
     r[0x01F7] = (uint8_t)dy;                               // ABAB STA $F7
-    int dx = r[0x01F2] - r[0x01F0];                        // ABAD/ABAF/ABB0
+    int dx = r[FV_HEADING_TARGET_X] - r[0x01F0];                        // ABAD/ABAF/ABB0
     if (dx >= 0) {                                         // ABB2 BCC ->ABBA
       r[0x01F6] = (uint8_t)dx;                             // ABB4 STA $F6
       r[0x01EE] = 0x00;                                    // ABB6 STZ $EE
@@ -123,7 +125,7 @@ int CtMoveDirAngle(uint8_t* r, const uint8_t* rom) {
     int ady = (-dy) & 0xFF;                                // ABCB EOR #FF / ABCD INC A
     r[0x01F7] = (uint8_t)ady;                              // ABCE STA $F7
     // ABD0/ABD2/ABD3: dX's first evaluation on this path (ABA9's BCC jumped over ABAD..ABB2).
-    int dx = r[0x01F2] - r[0x01F0];
+    int dx = r[FV_HEADING_TARGET_X] - r[0x01F0];
     if (dx < 0) {                                          // ABD5 BCS ->ABE2
       r[0x01F6] = (uint8_t)((-dx) & 0xFF);                 // ABD7/ABD9/ABDA
       r[0x01EE] = 0x80;                                    // ABDC/ABDE

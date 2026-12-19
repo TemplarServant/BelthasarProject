@@ -1,5 +1,5 @@
 // collision.c -- field tile collision and the player's collision handlers (disasm/notes/collision.md).
-// DP = $1D00 throughout, so the ROM's "$XX" is ram[0x1D00 + XX]; absolute operands ($0155 etc.) are ram[addr].
+// DP = $1D00 throughout, so the ROM's "$XX" is ram[FV_CAM_SEEK_STATE + XX]; absolute operands ($0155 etc.) are ram[addr].
 #include "collision.h"
 // Set when the commit (C0/9D54-9D67) writes the lead's plane and OAM priority pair; the host copies them into
 // its scene WRAM (field.c fieldPlayerCollide).
@@ -106,8 +106,8 @@ static int collActorBox(int facing, int candX, int candY, int moverX, int moverY
 static int rd16(const uint8_t* p, int off);
 int CtCollisionActorMovable(uint8_t* r, int moverIdx) {   // C0/5B95; 1 = blocked
   r[0x01EA] = 0x00;                                       // 5B95 STZ $EA (DP = $0100), on every path
-  if (r[0x0F00 + moverIdx] == 0) return 0;                // 5B99 mover inactive -> movable
-  if (!(r[0x1C80 + moverIdx] & 0x02)) return 0;           // 5BA0/5BA3 GATE clear -> movable
+  if (r[FV_OBJ_ACTIVE + moverIdx] == 0) return 0;                // 5B99 mover inactive -> movable
+  if (!(r[FV_OBJ_COLLISION_FLAGS + moverIdx] & 0x02)) return 0;           // 5BA0/5BA3 GATE clear -> movable
   // 5BA7-5BB9 spill the facing and position to DP. 5BA7 `STY $C7` is omitted: every caller writes
   // $01C7 = its own ip right after, so the spill is never observed.
   // Note: 5BAC's `ASL A` runs on the unmasked facing byte, so the spill keeps the unmasked product.
@@ -116,12 +116,12 @@ int CtCollisionActorMovable(uint8_t* r, int moverIdx) {   // C0/5B95; 1 = blocke
   int moverX = rd16(r, 0x1800 + moverIdx), moverY = rd16(r, 0x1880 + moverIdx);   // 5BB1/5BB6
   r[0x01DB] = (uint8_t)moverX; r[0x01DC] = (uint8_t)(moverX >> 8);      // 5BB4 STA $DB (16-bit)
   r[0x01DD] = (uint8_t)moverY; r[0x01DE] = (uint8_t)(moverY >> 8);      // 5BB9 STA $DD (16-bit)
-  int X = (r[0x12000] * 2) & 0xFF;                        // 5BBD $7F2000*2 (8-bit scan index)
+  int X = (r[FV_SCRIPT_IMAGE] * 2) & 0xFF;                        // 5BBD $7F2000*2 (8-bit scan index)
   while (X != 0) {                                        // 5BC8 DEX DEX; BNE 5BC3
-    if (r[0x0F00 + X] != 0                                // 5BC3 candidate active
+    if (r[FV_OBJ_ACTIVE + X] != 0                                // 5BC3 candidate active
         && !(r[FV_OBJ_STATE + X] & 0x80)                        // 5BD2 not inactive
         && X != moverIdx                                  // 5BD7 CPX $6D: skip self
-        && (r[0x1B01 + X] & 0x01)) {                      // 5BDB solid
+        && (r[FV_OBJ_SOLID + X] & 0x01)) {                      // 5BDB solid
       r[0x01E9] = (uint8_t)X;                             // 5BE2 STX $E9 (the dispatch at 5BE6 clobbers X)
       int carryIn = (X >= moverIdx) ? 1 : 0;              // carry from CPX $6D into the box handler's 1st SBC
       if (collActorBox(facing, rd16(r, 0x1800 + X), rd16(r, 0x1880 + X), moverX, moverY, carryIn)) return 1;
@@ -405,15 +405,15 @@ int CtCollisionActorBlock(uint8_t* ram) {
   // $01EB is the touch latch read by event op 0xB0 (C0/3054 -> C0/3154) later in the frame. Each call
   // re-arms it to 0x80, so with several probes per frame the last one wins, as in the ROM.
   ram[FV_TOUCH_LATCH] = 0x80;                                    // 9925/9928: "nothing"
-  int X = (ram[0x12000] * 2) & 0xFF;                     // LDA $7F2000; ASL; TAX (8-bit)
+  int X = (ram[FV_SCRIPT_IMAGE] * 2) & 0xFF;                     // LDA $7F2000; ASL; TAX (8-bit)
   static int dbg9923 = -1; if (dbg9923 < 0) dbg9923 = getenv("CT_9923DBG") ? 1 : 0;   // probe census (see DEBUG_SURFACE)
   if (dbg9923) fprintf(stderr, "[9923] probe=(%04X,%04X) lead=(%04X,%04X) n=%d\n", rd16(d, 0x66), rd16(d, 0x68),
-                       rd16(ram, 0x1800 + ram[FV_PARTY_LEAD]), rd16(ram, 0x1880 + ram[FV_PARTY_LEAD]), ram[0x12000]);
+                       rd16(ram, 0x1800 + ram[FV_PARTY_LEAD]), rd16(ram, 0x1880 + ram[FV_PARTY_LEAD]), ram[FV_SCRIPT_IMAGE]);
   while (X != 0) {                                       // 9938 DEX DEX; BNE 9933
-    if (ram[0x0F00 + X] != 0                             // 9933 active
+    if (ram[FV_OBJ_ACTIVE + X] != 0                             // 9933 active
         && !(ram[FV_OBJ_STATE + X] & 0x80)                     // 9945 not hidden
         && X != ram[FV_PARTY_LEAD] && X != ram[FV_PARTY_MEMBER2] && X != ram[FV_PARTY_MEMBER3]) {   // not self/party
-      int bit0 = ram[0x1B01 + X] & 0x01;                 // 9959/995C
+      int bit0 = ram[FV_OBJ_SOLID + X] & 0x01;                 // 9959/995C
       int carryDy = (X >= ram[FV_PARTY_MEMBER3]) ? 1 : 0;          // carry from CPX $019B persists into the dy SBC
       int rawDy = rd16(ram, 0x1880 + X) - rd16(d, 0x68) - (1 - carryDy);
       int dy = rawDy & 0xFFFF;

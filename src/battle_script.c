@@ -521,11 +521,9 @@ static void battleAscPoseTick(CtBattleHost* h) {
     // C1/4307 JSR C1/1C4A with $9679 = cmb (C1/42A8): unless the published type $967C,X is 3, C1/1C5A STZ $9922,X and
     // C1/1C66 STA $9907,X -- the one displayed byte the idle walks publish into too, for an enemy as for a PC. So the
     // last pose an action published stays on screen after its script ends, until an idle walk replaces it.
-    if (cmb < 3) { BT_PCPUB(h, cmb) = pose; BT_PCDEFER(h, cmb) = 0; }                 //   the idle walk reads it back
-    else if (s[BR_CELL_LAYOUT + cmb] != 3) {
-      if (BT_IDLEPUB(h, cmb - 3) != pose) gGatherGen[cmb]++;                     //   (C1/1C60: a new pose is gathered)
-      BT_IDLEPUB(h, cmb - 3) = pose; BT_IDLEDEFER(h, cmb - 3) = 0;
-    }
+    // The gather is the whole of it: the cells into the mirror and the cell offsets `$9F47` (C1/1F5F-1F73) as well -- the
+    // action's poses move the cells the compose lays (battle_oam_build.md sec. 5, item 3).
+    CtBattleCellGather(h->mem, cmb, pose, 1);
     h->ascPmBlock = 2;                                                          // C1/430C `LDA #02 / STA $A012`
     if (getenv("CT_BATTLE_ASCTRACE"))
       fprintf(stderr, "ascpose f%d cmb%d anim=%02X cur=%d pose=%02X dwell=%d\n",
@@ -726,7 +724,7 @@ static int battleLaw65BA(uint8_t* s, int lx, int ly, int gx, int gy, unsigned* u
   unsigned x, y; int dom;
   if (ax >= ay) { dom = ax; x = 0x100; y = ax ? ((unsigned)(ay << 8) / (unsigned)ax) & 0xFFFF : 0xFFFF; }   // C1/65FA-6622
   else          { dom = ay; y = 0x100; x = ((unsigned)(ax << 8) / (unsigned)ay) & 0xFFFF; }                // C1/6624-6647
-  s[0xAAFE] = (uint8_t)dom;                                                   // C1/6602 / C1/662A `STA $AAFE`
+  s[BR_ASC_D5_TIMER] = (uint8_t)dom;                                                   // C1/6602 / C1/662A `STA $AAFE`
   if (negx) x = (0u - x) & 0xFFFF;                                            // C1/664A-665A
   if (negy) y = (0u - y) & 0xFFFF;                                            // C1/665D-666D
   wr16(s, 0xA880, x); wr16(s, 0xA882, y); *ux = x; *uy = y;
@@ -735,7 +733,7 @@ static int battleLaw65BA(uint8_t* s, int lx, int ly, int gx, int gy, unsigned* u
 // C1/7313 -- the D3 timers: $AAFE = $AAFE / speed (C1/00D7, x/0 = FFFF), then the two 16-bit timers are balanced: $AAFC >=
 // $AAFE -> $AAFE = $AAFC - $AAFE and $AAFC = 0; else $AAFC = $AAFE - $AAFC and $AAFE = 0.
 static void battleLaw7313(uint8_t* s, int speed) {
-  unsigned fe = speed ? (unsigned)s[0xAAFE] / (unsigned)(speed & 0xFF) : 0xFFFF;   // C1/7313-7321 (`LDA $AAFE / STZ $B2`)
+  unsigned fe = speed ? (unsigned)s[BR_ASC_D5_TIMER] / (unsigned)(speed & 0xFF) : 0xFFFF;   // C1/7313-7321 (`LDA $AAFE / STZ $B2`)
   unsigned fc = rd16(s, 0xAAFC);
   if (fc >= fe) { wr16(s, 0xAAFE, fc - fe); wr16(s, 0xAAFC, 0); }               // C1/7326-732D / 733F-7345
   else          { wr16(s, 0xAAFC, fe - fc); wr16(s, 0xAAFE, 0); }               // C1/732F-733D
@@ -887,7 +885,7 @@ static void battleCmbMode4Frame(CtBattleHost* h) {
                  s[BR_DRAW_OFFSET_Y + c] = (uint8_t)battleFxSinScaled(rom, rl, s[BR_HEADING + c], r);
                  s[BR_DRAW_OFFSET_X + c] = (uint8_t)battleFxSinScaled(rom, rl, (s[BR_HEADING + c] + 0x40) & 0xFF, r); }
         }
-        if (c == 3 && s[0xA113]) { s[BR_DRAW_OFFSET_X + 9] = s[BR_DRAW_OFFSET_X + 3]; s[BR_DRAW_OFFSET_Y + 9] = s[BR_DRAW_OFFSET_Y + 3]; battleAscOffsetMirror(h, 9); }   // CF/F3A2
+        if (c == 3 && s[BR_SLOT6_FOLLOWS_SLOT0]) { s[BR_DRAW_OFFSET_X + 9] = s[BR_DRAW_OFFSET_X + 3]; s[BR_DRAW_OFFSET_Y + 9] = s[BR_DRAW_OFFSET_Y + 3]; battleAscOffsetMirror(h, 9); }   // CF/F3A2
         battleAscOffsetMirror(h, c);
         continue;
       }
@@ -1059,7 +1057,7 @@ static void battleM4Trace(CtBattleHost* h) {
   n += sprintf(b + n, " A878="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[BR_FX_OBJ_MOVER_MODE + y]);
   n += sprintf(b + n, " A9F4="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X", s[BR_FX_HOP_PHASE + 2 * y]);
   n += sprintf(b + n, " A99A="); for (int y = 0; y < 8; y++) n += sprintf(b + n, "%02X%02X", s[BR_FX_HOP_HEIGHT + 2 + 4 * y], s[BR_FX_HOP_HEIGHT + 3 + 4 * y]);
-  n += sprintf(b + n, " AAFC=%02X%02X AAFE=%02X%02X AAF9=%02X%02X 5D9E=%02X%02X", s[BR_ASC_D4_TIMER], s[BR_ASC_D4_TIMER + 1], s[0xAAFE], s[0xAAFF], s[BR_HOP_MIDPOINT_X], s[BR_HOP_MIDPOINT_Y], s[BR_ASC_STORED_POINT], s[BR_ASC_STORED_POINT + 1]);
+  n += sprintf(b + n, " AAFC=%02X%02X AAFE=%02X%02X AAF9=%02X%02X 5D9E=%02X%02X", s[BR_ASC_D4_TIMER], s[BR_ASC_D4_TIMER + 1], s[BR_ASC_D5_TIMER], s[BR_ASC_D5_TIMER + 1], s[BR_HOP_MIDPOINT_X], s[BR_HOP_MIDPOINT_Y], s[BR_ASC_STORED_POINT], s[BR_ASC_STORED_POINT + 1]);
   n += sprintf(b + n, " LX="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", BT_LIVEX(h, c) & 0xFF);
   n += sprintf(b + n, " LY="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", BT_LIVEY(h, c) & 0xFF);
   n += sprintf(b + n, " A4AF="); for (int c = 0; c < 11; c++) n += sprintf(b + n, "%02X", h->ascHopY[c] & 0xFF);
@@ -1460,7 +1458,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
           battleAscSlideArm(h, t, gx, gy);                              // C1/5135 (the 11/12 arm)
           { int dx = (gx - lx) & 0xFF, dy = (gy - ly) & 0xFF;             // C1/65BA's `STA $AAFE`: the dominant distance
             if (dx & 0x80) dx = (-dx) & 0xFF; if (dy & 0x80) dy = (-dy) & 0xFF;
-            s[0xAAFE] = (uint8_t)((dx >= dy) ? dx : dy); }
+            s[BR_ASC_D5_TIMER] = (uint8_t)((dx >= dy) ? dx : dy); }
           s[BR_MOVER_LIVE + c] = 0;                                            // C1/7235
           battleLaw7313(s, h->ascSpeed[t] & 0xFF);                      // C1/7238-723B (`LDA $A324,X`)
           if (tr) fprintf(stderr, "asc f%d rel=%d t%d SLIDE-MID cmb%d to=(%d,%d) n=%d AAFC=%d AAFE=%d\n",
@@ -2223,14 +2221,15 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
         // $2380,Y` for Y < 8 (OBJ rows 0 and 4, colours 0-3, staged by the boot's CC/EF07). They stay there after the
         // fight.
         m[BR_SHOWDAMAGE_STATE] = 1;
-        for (int x = 0; x <= 0xAF; x++) m[0x922D + x] = 0xF0;
-        for (int x = 0; x <= 0x0A; x++) m[0x92DD + x] = 0;
+        for (int x = 0; x <= 0xAF; x++) m[BR_POPUP_OAM + x] = 0xF0;
+        for (int x = 0; x <= 0x0A; x++) m[BR_POPUP_OAM_HIGH + x] = 0;
         m[BR_PALCYCLE_LIVE] = m[BR_PALCYCLE_LIVE + 1] = m[BR_PALCYCLE_LIVE + 2] = m[BR_PALCYCLE_LIVE + 3] = 0;
         for (int y = 0; y < 8; y++) { m[BR_CGRAM_LIVE + 256 + y] = m[BR_DIGIT_PALETTE_STAGE + y]; m[BR_CGRAM_LIVE + 384 + y] = m[BR_DIGIT_PALETTE_STAGE + 8 + y]; }
       }
       else if (m[BR_SHOWDAMAGE_STATE] == 1) {
         m[BR_POPUP_ANIM_STEP] = 0; m[BR_SHOWDAMAGE_STATE] = 2; m[BR_SHOWDAMAGE_SET] = (uint8_t)(op & 7);   // C1/5B2D-5B38
         battleSpawnActionPopups(h, op & 7);                          // C1/5B3B-5CD4
+        battleShowRowsPut(h, op & 7);                                // ...and the rows it lays in WRAM (C1/5B49-5CBD)
         m[BR_POPUP_ANIM_RUNNING] = 1;                                               // C1/5CD7
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d SHOWDAMAGE spawn\n", h->frames, rel, t);
       } else if (!m[BR_POPUP_ANIM_RUNNING]) { m[BR_SHOWDAMAGE_STATE] = 0; (*adv) = 1; }          // C1/5CE0-5CEE ($AC5A is CF/E781's)
@@ -2345,6 +2344,7 @@ void battleAscTick(CtBattleHost* h, int rel) {
   // the main loop's script runs this frame's ops -- an `A4` armed on frame N is first recorded on N+1, with N+1's point.
   battleTrailRecord(h);
   h->ascScr90 = 6;                                                // C1/4212 (C1/40C1, before C1/4BBE): `INC $90 / CMP #06 / BNE`
+  battleOamMainLoopHead(h);                                       // (the IRQ chain's work above, the main loop's below)
   battleAscPoseTick(h);                                           // C1/423A: the pose engine, once per frame
   battleFxObjService(h);                                          // C1/40B9 JSL CC/F278: the effect objects' animations
   battleFxPalCycleService(h);                                     // C1/40BD JSL CC/F1E7: the four palette cycles

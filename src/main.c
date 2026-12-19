@@ -124,6 +124,8 @@ int main(int argc, char** argv) {
     return CT_NOT_ORACLE(runCallRom(m.romPath, m.navFromState, m.callRomAddr, &m.callSetup, m.settleN, m.callRomWrites, m.jsonOut, m.pokeSpec));
   }
   if (m.readSpec) return CT_NOT_ORACLE(runRead(m.romPath, m.navFromState, m.readSpec, m.settleN, m.jsonOut));
+  if (m.doBattleOamRom) return CT_NOT_ORACLE(runBattleOamRom(m.romPath, m.navFromState,
+      m.inputScript ? m.inputScript : m.peekScript, m.frames));
   if (m.doLifeTrace) return CT_NOT_ORACLE(runLifeTrace(m.romPath, m.navFromState, m.lifeW, m.lifePc,
       m.inputScript ? m.inputScript : m.peekScript, m.frames, m.settleN));
   if (m.censusState) return CT_NOT_ORACLE(runLoadCensus(m.romPath, m.censusState,

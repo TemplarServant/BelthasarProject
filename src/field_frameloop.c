@@ -408,7 +408,7 @@ void fieldBattleDriftFrame(FieldMain* fm) {
     }
     if (wave) {
       // (the counters' offsets as the page has them: a fight's fill-word step, g_bDriftAdj, is not the camera's)
-      int cxp = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + 8] | (pg[BR_FIELD_SCROLL_COUNTERS + 9] << 8)) - (o3x - g_bDriftAdj[2]), cyp = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + 10] | (pg[BR_FIELD_SCROLL_COUNTERS + 11] << 8)) - (o3y - g_bDriftAdj[3]);
+      int cxp = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + 8] | (pg[BR_FIELD_SCROLL_COUNTERS + 9] << 8)) - (o3x - g_bDriftAdj[2]), cyp = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + 0xA] | (pg[BR_FIELD_SCROLL_COUNTERS + 0xB] << 8)) - (o3y - g_bDriftAdj[3]);
       // ...that camera as the picture shows it: BG1's word in the set on screen ($7F:1508 / 150A, set B +4), as the
       // crop below takes it -- a main loop parked before C0/00C7 keeps the last set while the live camera stepped.
       // MEASURED on the rule's cartridge, playthrough leg 122 (f69967-f69986, `$0153` held 00): `$1D89` = 0011
@@ -667,7 +667,7 @@ void fieldDebugSaveKeys(FieldMain* fm) {
 
 
 // main()'s frame loop, the block under `if (fm->selftest && !fm->worldTest && fm->frameNo >= fm->selftestFrames)`: moved out unchanged (D8).
-void fieldSelftestEnd(FieldMain* fm) {
+void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
   if (getenv("CT_MENUSFX_COUNT")) {                  // one summary, at the end -- see the tallies' note
     printf("menusfx-count: %d post(s) from %d row change(s)\n", g_menuSfxPosts, g_menuSfxMoves);
     if (g_nameSfxSeen) {                             // the naming screen's own tally, on its own line:
@@ -693,9 +693,9 @@ void fieldSelftestEnd(FieldMain* fm) {
   }
   { const uint8_t* iw = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;   // the iris: its bytes and the window the host clips with
     int t = -1, b = -1, wl = 0, wr = -1;
-    for (int y = 0; g_bgWinOn && y < CAMH; y++) if (g_bgWinL[y] <= g_bgWinR[y]) { if (t < 0) t = y; b = y;
-      if (g_bgWinR[y] - g_bgWinL[y] > wr - wl) { wl = g_bgWinL[y]; wr = g_bgWinR[y]; } }
-    printf("selftest: iris on=%d state=%d $013A-$013D=%02X %02X %02X %02X rows %d..%d widest %d..%d\n", g_bgWinOn,
+    for (int y = 0; fw->bgOn && y < CAMH; y++) if (fw->bgL[y] <= fw->bgR[y]) { if (t < 0) t = y; b = y;
+      if (fw->bgR[y] - fw->bgL[y] > wr - wl) { wl = fw->bgL[y]; wr = fw->bgR[y]; } }
+    printf("selftest: iris on=%d state=%d $013A-$013D=%02X %02X %02X %02X rows %d..%d widest %d..%d\n", fw->bgOn,
            iw ? iw[FR_WINDOW_FX_STATE] : -1, iw ? iw[FR_IRIS_CENTER_X] : 0, iw ? iw[FR_IRIS_CENTER_Y] : 0, iw ? iw[0x013C] : 0, iw ? iw[FR_IRIS_TARGET_RADIUS] : 0, t, b, wl, wr);
   }
   // `textbox=` reports what is on screen, so a dismissed box still parking the VM through its close

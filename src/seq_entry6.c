@@ -133,7 +133,7 @@ static int entry6Call(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* i
       w[BR_OBJSLOT_REC] = 0x40; wr(w, 0x0521, 0x2020); wr(w, 0x0523, 0x0001); wr(w, 0x0525, 0x0001); wr(w, 0x0527, 0x00FF);
       entry6Objslot(w, io, page); return 0;                           // 82FB-8315, 8319 JSR $37FA
     case 0x831F:                                                      // records 0 and 1, then the service
-      w[BR_OBJSLOT_REC] = 0x40; w[BR_OBJSLOT_REC + 12] = 0x40; wr(w, 0x0521, 0x4080); wr(w, 0x052D, 0x3050);
+      w[BR_OBJSLOT_REC] = 0x40; w[BR_OBJSLOT_REC + 0xC] = 0x40; wr(w, 0x0521, 0x4080); wr(w, 0x052D, 0x3050);
       wr(w, 0x0523, 0x0008); wr(w, 0x052F, 0x0008); wr(w, 0x0525, 0x0001); wr(w, 0x0531, 0x0001);
       wr(w, 0x0527, 0xFF00); wr(w, 0x0533, 0xFF00);                   // 8325-8351
       entry6Objslot(w, io, page); return 0;                           // 8355 JSR $37FA

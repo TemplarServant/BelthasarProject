@@ -122,9 +122,9 @@ static void techF39A(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
   int b = tpW(s, 0x00);
   int sum = tpW(s, 0xB2DB) + tpW(s, 0x5E43 + b);                  // F421-F42A
   tpWs(s, 0x5E43 + b, sum & 0xFFFF);
-  if (sum > 0xFFFF) s[BR_COMBATANT_BLOCK + 24 + b]++;                              // F42D-F431
-  if (tpW(s, 0x5E43 + b) >= 0x967F && s[BR_COMBATANT_BLOCK + 24 + b] >= 0x98) {   // F43B-F44A
-    s[BR_COMBATANT_BLOCK + 22 + b] = 0x7F; s[BR_COMBATANT_BLOCK + 23 + b] = 0x96; s[BR_COMBATANT_BLOCK + 24 + b] = 0x98;
+  if (sum > 0xFFFF) s[BR_COMBATANT_BLOCK + 0x18 + b]++;                              // F42D-F431
+  if (tpW(s, 0x5E43 + b) >= 0x967F && s[BR_COMBATANT_BLOCK + 0x18 + b] >= 0x98) {   // F43B-F44A
+    s[BR_COMBATANT_BLOCK + 0x16 + b] = 0x7F; s[BR_COMBATANT_BLOCK + 0x17 + b] = 0x96; s[BR_COMBATANT_BLOCK + 0x18 + b] = 0x98;
   }
 }
 // C1/F2DB
@@ -172,7 +172,7 @@ static void techF533(uint8_t* s, const uint8_t* rom) {
         if (!(tpCC(rom, 0x1BEB + tpW(s, 0x2C)) & 0x80)) {         // F5B7-F5BD
           s[tpW(s, 0x00)] |= s[BR_TECHPASS_COMBO_BIT];                           // F5BF-F5C7
           if (s[0x10] == 2) {
-            s[BR_LEARNED_DUAL_TECHS + s[0xB30F]] = s[BR_TECHPASS_COMBO_TECH]; s[0xB30F]++;       // F5D0-F5DA
+            s[BR_LEARNED_DUAL_TECHS + s[BR_LEARNED_DUAL_CURSOR]] = s[BR_TECHPASS_COMBO_TECH]; s[BR_LEARNED_DUAL_CURSOR]++;       // F5D0-F5DA
             s[0xB2B3 + tpW(s, 0xB1F4)] |= 0x04;
           } else if (s[0x10] == 3) {
             s[BR_LEARNED_TRIPLE_TECH] = s[BR_TECHPASS_COMBO_TECH];
@@ -191,7 +191,7 @@ static void techF533(uint8_t* s, const uint8_t* rom) {
 // C1/F205
 static void battleTechPass(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
   for (int x = 0; x < 0x0A; x++) s[BR_LEARNED_DUAL_TECHS + x] = 0xFF;            // F205-F210
-  s[BR_LEARNED_TRIPLE_TECH] = 0xFF; s[0xB30F] = 0;
+  s[BR_LEARNED_TRIPLE_TECH] = 0xFF; s[BR_LEARNED_DUAL_CURSOR] = 0;
   s[0xB2D0] = 0;
   do {                                                            // F21C
     int k = s[0xB2D0];
@@ -300,7 +300,7 @@ void battleBuildResults(CtBattleHost* h) {
   // writer, C1/F4A2 -- in the tech pass's C1/F45F, past `CC/1BEB[tech*11] bit 7 -> AND $7F01E0 / BNE` for each present
   // seat's next tech. A party whose next techs are all gated ($7F01E0 = 0 before Spekkio) earns the TP and shows no
   // line.
-  if (h->rewTp > 0 && (tpv[0xB2AF] & 0x10)) { h->resultKind[h->resultN] = 1; h->resultVal[h->resultN] = h->rewTp; h->resultN++; }
+  if (h->rewTp > 0 && (tpv[BR_RESULT_LINE_FLAGS] & 0x10)) { h->resultKind[h->resultN] = 1; h->resultVal[h->resultN] = h->rewTp; h->resultN++; }
   if (h->rewGp > 0) { h->resultKind[h->resultN] = 2; h->resultVal[h->resultN] = h->rewGp; h->resultN++; }  // Gold
   for (int d = 0; d < h->rewDropN && h->resultN < CT_BATTLE_RESULT_MAX; d++) {                             // items
     h->resultKind[h->resultN] = 3; h->resultVal[h->resultN] = h->rewDrops[d]; h->resultN++;
@@ -323,17 +323,17 @@ void battleBuildResults(CtBattleHost* h) {
       // Message 5 (FD/ADBF, `$B2B3,X` bit 3): the seat's techs, C1/F4DF's list $B3CE[seat*8 ..] -- the tech levels
       // the pass raised ($2830[id], each entry `base + the level before it`).
       int base = rr ? CtRomByte(rr, 0x400000L, (long)(0x0C276A + ((id << 1) & 0xFF))) : 0;
-      for (int t = h->mem[BR_TECH_LEARN_COUNT + id]; t < tpv[0x2830 + id] && h->resultN < CT_BATTLE_RESULT_MAX; t++) {
+      for (int t = h->mem[BR_TECH_LEARN_COUNT + id]; t < tpv[BR_TECH_LEARN_COUNT + id] && h->resultN < CT_BATTLE_RESULT_MAX; t++) {
         h->resultKind[h->resultN] = 5; h->resultVal[h->resultN] = (id << 8) | ((base + t) & 0xFF); h->resultN++;
       }
       // Messages 6 and 7 (FD/AE05 / AE2D): the dual techs $B305[..] and the triple $B310, under the seat C1/F533 marked
       // (`$B2B3,X` bits 2 / 1 -- the last present seat, the $B1F4 its seat loop left).
       if (tpv[0xB2B3 + seat] & 0x04)
-        for (int i = 0; i < 10 && tpv[0xB305 + i] != 0xFF && h->resultN < CT_BATTLE_RESULT_MAX; i++) {
-          h->resultKind[h->resultN] = 6; h->resultVal[h->resultN] = tpv[0xB305 + i]; h->resultN++;
+        for (int i = 0; i < 10 && tpv[BR_LEARNED_DUAL_TECHS + i] != 0xFF && h->resultN < CT_BATTLE_RESULT_MAX; i++) {
+          h->resultKind[h->resultN] = 6; h->resultVal[h->resultN] = tpv[BR_LEARNED_DUAL_TECHS + i]; h->resultN++;
         }
       if ((tpv[0xB2B3 + seat] & 0x02) && h->resultN < CT_BATTLE_RESULT_MAX) {
-        h->resultKind[h->resultN] = 7; h->resultVal[h->resultN] = tpv[0xB310]; h->resultN++;
+        h->resultKind[h->resultN] = 7; h->resultVal[h->resultN] = tpv[BR_LEARNED_TRIPLE_TECH]; h->resultN++;
       }
     }
   }

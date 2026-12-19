@@ -67,6 +67,14 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
 - **One oracle run for many frames** (`PEEK_SHOTS`, `tools/ctlib/peekshots.py`): a tool that graded N frames by running
   `--peek` N times from the state (N^2/2 emulated frames) runs it once. Byte-identical to the per-frame peeks
   (`tools/peekshots_selftest.py`). menu_shell_cmp 716 s -> 18 s, menu_equip_list_cmp 352 s -> 5 s.
+- **One pass a leg for the field pictures** (2026-12-18). `tools/field_picture_cmp.py --leg <leg>` takes every picture
+  of a playthrough leg that plays the leg's own pad on the cartridge's clock in ONE pass a side: the cartridge plays the
+  longest pad once, cut at each picture's frame, and the port plays it once with every picture shot. The 21 legs with more
+  than one such picture are grouped that way (70 checks in 21 runs; each member's recorded line printed once, its pin
+  taking exactly that line). Their own runs were 33.3 of the full tier's 51 CPU-hours (the 0.36.0 release gate, 4h33 on
+  12 workers); the groups take 6.4 with the cartridge cache warm, and a cold cache replays the leg once a cut, so a
+  group's timeout is its members' sum. `python tools/field_picture_cmp.py <name>` still runs one picture alone. A new
+  picture on a grouped leg takes the group's argv (`--leg`), env and timeout.
 - **One port run for many checks** (2026-10-24). Checks that run the same command -- argv, env and env_rule -- share
   ONE process, and each is graded on its output (`tools/regress.py` run_group); a check with a missing input still
   SKIPs on its own. Many checks used to replay the same long run of the port to look at a different moment of it: 49
@@ -302,14 +310,23 @@ mismatched still 0, after confirming the oracle's run itself changed.
 One route from power-on (an erased cartridge) to the end of the game, `tools/playthrough/route.txt`: the rule cartridge's
 pad in the `--btnscript` grammar, cut into legs (`## 06_marle -- note`). Each leg starts from the cartridge's state where
 the previous one ended -- the tool plays the route from power-on itself and keys the states (saves/playthrough/) on the
-route and the oracle binary, so nothing is downloaded -- and is played on both sides from that state: the port seeded with
+route and the oracle's source, so nothing is downloaded -- and is played on both sides from that state: the port seeded with
 its WRAM and SPC, the same pad one frame later as the walkscript's raw `H` tokens. Graded per leg: the chains of the
 location, the storyline, the party, the gold, Crono's HP and the control byte, and the leg's last picture against the
 port's frames -6..+6. A DIFFERENT leg is a residual to fix (its line is pinned, as everywhere in the suite); `diff <leg>`
 writes the picture comparison. Writing legs: `try <leg> "<pad>"` (the picture in build/_playthrough/try.png), `walk <leg>
 "<prefix>" <x> <y> [--exit]` (tools/walkto.py from that point), `scene <leg> "<prefix>"` (a scene played by its message
-boxes: an A only when one waits, a few frames in -- a fixed-cadence A turns a frame's difference into a box's). The route is the work of many sessions: it grows leg by
+boxes: an A only when one waits, a few frames in -- a fixed-cadence A turns a frame's difference into a box's). A fight
+the walk meets is played by tools/battle_pilot.py's Pilot; its first frame is kept in build/_playthrough/fight_start.state
+(and the pad that led to it in `.pad`), and a try lasts at most 20 minutes (`PT_FIGHT_WALL`; the pilot's own `--wall`):
+a fight that goes wrong is tried again from that state with `battle_pilot.py`, never from the leg's start. The route is the work of many sessions: it grows leg by
 leg, and every leg added is a stretch of the game the port is graded on from then on.
+
+The oracle's key (tools/playthrough.py `oracle_source_sha`, since 2026-12-18) is the text of the files ct_oracle is built
+from and the headers they include, without comments and blank runs, plus only the enumerator values that code uses: a
+comment, a reindent or a name added to a header (field_vm.h, battle_ram.h, ... are in the closure through
+harness_probe.c) leaves every state and cartridge run valid; a used value or any code change replays them. A key made under
+an earlier form (the closure's bytes, or the binary's) is accepted once and rewritten, so a change of form replays nothing.
 
 Every leg's line is pinned (01-137 since 2026-11-11; 123-137 were in the count alone until then), and
 disasm/notes/playthrough_leg_ledger.md says, leg by leg, why a DIFFERENT one differs: timing in a named class, or a port
@@ -747,6 +764,25 @@ refuted single-flash pin — is dark between them. Forced crit (`CT_BATTLE_CRITR
 + a fixed confirm script dispatches at f185; the two checks pin the shot fnv at f235
 (rel+50) and f276 (rel+91). Re-pin only with a brightness sweep re-showing the two
 onsets.
+
+### battle-oam-builder-on-the-cartridges-wram-vs-oracle (`ct.exe --battleoamrom`, the fight's OAM builder)
+
+Step 0 of disasm/notes/battle_oam_build.md: src/battle_oam.c (the ROM's CE/F066 park + CF/E83A compose, check-only)
+run on the CARTRIDGE's own WRAM at every compose of the rule's attract at f7700 (the 087 Ice Sword fight, recipe
+`saves/attract_087_ice_f7700.state`, tools/fixtures/attract.json) builds the shipped `$0710-$091F` byte for byte:
+`0 differ` over 217 composes, and a coverage line (cells, number rows, effect objects, shadows, afterimages, front
+entries) so a run that stops laying a kind of piece fails. It grades the builder's derivation, not the port's battle
+state (tools/battle_oam_cmp.py does that, with a work list). Re-pin only with a builder change that keeps 0 differ.
+
+### battle-oam-fx-frames-and-number-rows-follow-the-main-loop-vs-rule-cartridge (`tools/battle_oam_cmp.py marle-heal`)
+
+The port's state, built into the fight's OAM by the same builder at each NMI head, against the OAM the rule's cartridge
+ships (GATO's arena, Marle's heal and GATO's attacks; tools/battle_ab.py's drive from `saves/battle_re/gato_wait.state`):
+1220 of 1221 frames identical, the one left the boot's first upload (battle_oam_build.md sec. 5 item 1). Pins items 4 and
+5: the compose's copy takes the effect objects' animation bytes and ShowDamage's bytes as the main loop found them
+(battleOamMainLoopHead), and ShowDamage's second visit lays the number rows in WRAM as C1/5B49-5CBD does. Its twin
+`battle-oam-cell-offsets-follow-the-action-poses-vs-rule-cartridge` (gato-attack, 1020 of 1021) also pins item 7 (`$993C`
+the frame before's). Re-pin only with fewer differing frames, each change explained from the cartridge.
 
 ### field-battle-miss-forced (physical MISS presentation, battle_miss_evade.md)
 

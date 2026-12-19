@@ -181,7 +181,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // and its middle is replaced by the view at the present.
   int owWideW = hostWideW(), owWideX = (owWideW - CAMW) / 2;
   g_owWide = owWideW > CAMW;
-  memset(g_wipeOn, 0, sizeof g_wipeOn);
+  memset(g_frameWin.wipeOn, 0, sizeof g_frameWin.wipeOn);
   g_owPlacardDx = 0; g_owPlacardDy = 0; g_owPlacardN = 0;
   const int owTall = fieldTallWorldOn(fm);           // (the display's taller picture's world, R6)
   if ((g_owWide || owTall) && fm->wd.wram)                     // the placard's pieces: the descriptor its own script parked on
@@ -358,7 +358,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     if (wf) { fwrite(fm->wd.wram, 1, 0x20000, wf); fclose(wf); fprintf(stderr, "[dumpwram@f%d world] wrote\n", fm->frameNo); } }
   { const uint8_t* shown = fb; int shownW = CAMW;
     if (owWideW > CAMW) {                        // the widescreen's sides around the finished view
-      fieldWideAssemble(g_wide, g_wfb, fb, owWideW, owWideX, owWideX, owBri, 0, owMot);
+      fieldWideAssemble(g_wide, g_wfb, fb, owWideW, owWideX, owWideX, owBri, 0, owMot, &g_frameWin);
       shown = g_wide; shownW = owWideW;
     }
     if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, owBri);

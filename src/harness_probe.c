@@ -36,6 +36,7 @@
 #include "battle.h"   // --sweepaitarget: C1/B8BB's resolvers (CtBattleAiResolveList)
 #include "statehandler.h"
 #include "harness_probe.h"
+#include "world_ram.h"
 
 // ---- Agent-facing oracle probes: --read / --monitor / --followscene / --followvm / --teleport ----
 // Probes and drivers only: each loads a savestate (or boots), drives the ROM frame by frame (or reads the cart),
@@ -63,7 +64,8 @@ uint32_t ctParseAddr(const char* s, char** end) {
 
 // A watched WRAM region or, with `vram` (the spec's `V<word>`, e.g. `V7820:384`), a region of VRAM: `off` is then
 // the byte offset (word x 2) and `addr` prints as F0<word> (--monitor only; disasm/notes/battle_hud_upload_pipeline.md
-// sec. 4.5).
+// sec. 4.5). `vram` = 2 (the spec's `O<byte>`, e.g. `O0:544`): the PPU's OAM, 512 + 32 bytes, `addr` printed F1<byte>
+// (disasm/notes/battle_oam_build.md).
 
 // Parse "ADDR:LEN,ADDR:LEN,..." (LEN optional, default 1, hex addr, decimal len)
 // into watch regions. Also accepts named shortcuts. Returns count.
@@ -82,6 +84,14 @@ int ctParseWatch(const char* spec, CtWatch* w, int maxw) {
       if (*p == ':') { p++; len = (int)strtol(p, (char**)&p, 10); }
       if (len < 1) len = 1; if (len > 0x400) len = 0x400;
       w[n].addr = 0xF00000u | addr; w[n].off = (int)addr * 2; w[n].len = len; w[n].vram = 1; n++;
+      while (*p && *p != ',') p++;
+      continue;
+    }
+    else if (*p == 'O' || *p == 'o') {                 // O<byte>:<len>: the PPU's OAM (512 low bytes, then the 32 high)
+      addr = (uint32_t)strtoul(p + 1, (char**)&p, 16) & 0x3FF;
+      if (*p == ':') { p++; len = (int)strtol(p, (char**)&p, 10); }
+      if (len < 1) len = 1; if (len > 0x220) len = 0x220;
+      w[n].addr = 0xF10000u | addr; w[n].off = (int)addr; w[n].len = len; w[n].vram = 2; n++;
       while (*p && *p != ',') p++;
       continue;
     }
@@ -132,10 +142,10 @@ int runLoadCost(const char* romPath, const char* statePath, int loc) {
     printf("loadcost: world %d -- %d packet(s) from bank C2's list\n", world, n);
     int bad = 0; long tot = 0;
     for (int i = 0; i < n; i++) {
-      s->ram[0x0300] = (uint8_t)(src[i] & 0xFF);
-      s->ram[0x0301] = (uint8_t)((src[i] >> 8) & 0xFF);
-      s->ram[0x0302] = (uint8_t)((src[i] >> 16) & 0xFF);
-      s->ram[0x0303] = 0x00; s->ram[0x0304] = 0x30; s->ram[0x0305] = dstb[i];
+      s->ram[WR_LZ_SRC_PTR] = (uint8_t)(src[i] & 0xFF);
+      s->ram[WR_LZ_SRC_PTR + 1] = (uint8_t)((src[i] >> 8) & 0xFF);
+      s->ram[WR_LZ_SRC_PTR + 2] = (uint8_t)((src[i] >> 16) & 0xFF);
+      s->ram[WR_LZ_DEST_PTR] = 0x00; s->ram[WR_LZ_DEST_PTR + 1] = 0x30; s->ram[WR_LZ_DEST_PTR + 2] = dstb[i];
       CtCallSetup in; memset(&in, 0, sizeof in);
       in.addr = 0xC30557; in.dp = CT_CALL_KEEP; in.db = CT_CALL_KEEP;
       in.m8 = 1; in.x8 = 0; in.isLong = 1; in.maxOps = 4000000; in.noNmi = 1;
@@ -196,11 +206,11 @@ int runLoadCost(const char* romPath, const char* statePath, int loc) {
   int bad = 0; long totModel = 0, totMeas = 0;
   for (int i = 0; i < n; i++) {
     unsigned addr24 = (unsigned)(((pk[i].src >> 16) + 0xC0) << 16) | (unsigned)(pk[i].src & 0xFFFF);
-    s->ram[0x0300] = (uint8_t)(addr24 & 0xFF);
-    s->ram[0x0301] = (uint8_t)((addr24 >> 8) & 0xFF);
-    s->ram[0x0302] = (uint8_t)((addr24 >> 16) & 0xFF);
-    s->ram[0x0303] = 0x00; s->ram[0x0304] = 0x30;                  /* $7E:3000 / $7F:3000 scratch */
-    s->ram[0x0305] = pk[i].odd ? 0x7F : 0x7E;
+    s->ram[WR_LZ_SRC_PTR] = (uint8_t)(addr24 & 0xFF);
+    s->ram[WR_LZ_SRC_PTR + 1] = (uint8_t)((addr24 >> 8) & 0xFF);
+    s->ram[WR_LZ_SRC_PTR + 2] = (uint8_t)((addr24 >> 16) & 0xFF);
+    s->ram[WR_LZ_DEST_PTR] = 0x00; s->ram[WR_LZ_DEST_PTR + 1] = 0x30;                  /* $7E:3000 / $7F:3000 scratch */
+    s->ram[WR_LZ_DEST_PTR + 2] = pk[i].odd ? 0x7F : 0x7E;
     CtCallSetup in; memset(&in, 0, sizeof in);
     in.addr = 0xC30557; in.dp = CT_CALL_KEEP; in.db = CT_CALL_KEEP;
     in.m8 = 1; in.x8 = 0; in.isLong = 1; in.maxOps = 4000000;
@@ -485,8 +495,8 @@ int runLifeTrace(const char* romPath, const char* statePath, const char* wspec,
       // The field code runs with DP = $0100, so the direct-page shorthands $6D/$76/$77/$78/$79/$6B live at
       // $016D/$0176/...; a raw r[0x76] reads the wrong byte.
       printf("=== f%d in=%03X BEGIN $76=%02X $77=%02X $78=%02X $79=%02X $09A0=%02X $6B=%02X pool=%02X%02X%02X%02X\n",
-             fno, btn, r[0x176], r[0x177], r[0x178], r[0x179], r[FR_OBJ_UPLOAD_USED], r[0x16B],
-             r[0x0BC0], r[0x0BC1], r[0x0BC2], r[0x0BC3]);
+             fno, btn, r[FV_ANIM_QUEUE_HEAD], r[FV_ANIM_QUEUE_TAIL], r[0x178], r[FV_ANIM_UPLOAD_CURSOR], r[FR_OBJ_UPLOAD_USED], r[FV_DRAIN_RASTER_DEADLINE],
+             r[FV_ARENA_OWNER], r[0x0BC1], r[0x0BC2], r[0x0BC3]);
       CtWriteLogStart();
       int seen = 0;
       for (int phase = 0; phase < 2; phase++) {
@@ -518,8 +528,8 @@ int runLifeTrace(const char* romPath, const char* statePath, const char* wspec,
       }
       CtWriteLogStop();
       printf("--- f%d END $76=%02X $77=%02X $78=%02X $79=%02X $09A0=%02X pool=%02X%02X%02X%02X",
-             fno, r[0x176], r[0x177], r[0x178], r[0x179], r[FR_OBJ_UPLOAD_USED],
-             r[0x0BC0], r[0x0BC1], r[0x0BC2], r[0x0BC3]);
+             fno, r[FV_ANIM_QUEUE_HEAD], r[FV_ANIM_QUEUE_TAIL], r[0x178], r[FV_ANIM_UPLOAD_CURSOR], r[FR_OBJ_UPLOAD_USED],
+             r[FV_ARENA_OWNER], r[0x0BC1], r[0x0BC2], r[0x0BC3]);
       for (int i = 0; i < nw; i++) {
         char hex[2048]; ctHexRegion(r, w[i].off, w[i].len, hex, sizeof hex);
         printf("  %06X=%s", w[i].addr, hex);
@@ -546,6 +556,11 @@ const uint8_t* ctWatchBytes(const Snes* s, const CtWatch* w, int* off) {
   static uint8_t vb[32][0x400]; static int slot = 0;
   if (!w->vram) { *off = w->off; return s->ram; }
   uint8_t* b = vb[slot++ & 31];
+  if (w->vram == 2) {                                  // the OAM: words little-endian, then the high table
+    for (int i = 0; i < w->len; i++) { int a = (w->off + i) % 0x220;
+      b[i] = a < 0x200 ? (uint8_t)(s->ppu->oam[a >> 1] >> ((a & 1) * 8)) : s->ppu->highOam[a - 0x200]; }
+    *off = 0; return b;
+  }
   for (int i = 0; i < w->len; i++) { int a = (w->off + i) & 0xFFFF; b[i] = (uint8_t)(s->ppu->vram[a >> 1] >> ((a & 1) * 8)); }
   *off = 0; return b;
 }
@@ -653,10 +668,10 @@ void cbFollowVm(Snes* s, int f, void* vctx) {
     int st   = r[FV_OBJ_STATE + x];
     int act  = r[0x0F00 + x];
     int face = r[FV_OBJ_FACING + x];
-    int px   = (r[0x1800 + x] | (r[0x1801 + x] << 8));
-    int py   = (r[0x1880 + x] | (r[0x1881 + x] << 8));
-    int b0 = (0x12000 + ip < CT_WRAM_SIZE) ? r[0x12000 + ip] : 0;
-    int b1 = (0x12001 + ip < CT_WRAM_SIZE) ? r[0x12001 + ip] : 0;
+    int px   = (r[MR_FIELD_OBJ_X + x] | (r[MR_FIELD_OBJ_X + 1 + x] << 8));
+    int py   = (r[MR_FIELD_OBJ_Y + x] | (r[MR_FIELD_OBJ_Y + 1 + x] << 8));
+    int b0 = (0x12000 + ip < CT_WRAM_SIZE) ? r[FV_SCRIPT_IMAGE + ip] : 0;
+    int b1 = (0x12001 + ip < CT_WRAM_SIZE) ? r[FV_SCRIPT_IMAGE + 1 + ip] : 0;
     if (c->obj < 0 && px == 0xFF00 && act == 0 && ip == 0) continue;   // skip empty slots in --all
     if (c->jsonOut)
       printf("%s{\"f\":%d,\"obj\":%d,\"ip\":\"%04X\",\"state\":\"%02X\",\"active\":\"%02X\",\"facing\":%d,"
@@ -712,14 +727,14 @@ int runFollowTest(const char* romPath, const char* statePath, const char* datPat
     for (int k = 0; k < n; k++) {
       s->input1->currentState = b;
       CtOracleRunFrame(s);
-      int olx = (w[0x1800 + lead * 2] | (w[0x1801 + lead * 2] << 8)) >> 4;   // oracle lead px
-      int oly = (w[0x1880 + lead * 2] | (w[0x1881 + lead * 2] << 8)) >> 4;
-      int ofx = (w[0x1800 + fx2] | (w[0x1801 + fx2] << 8)) >> 4;             // oracle follower px
-      int ofy = (w[0x1880 + fx2] | (w[0x1881 + fx2] << 8)) >> 4;
+      int olx = (w[MR_FIELD_OBJ_X + lead * 2] | (w[MR_FIELD_OBJ_X + 1 + lead * 2] << 8)) >> 4;   // oracle lead px
+      int oly = (w[MR_FIELD_OBJ_Y + lead * 2] | (w[MR_FIELD_OBJ_Y + 1 + lead * 2] << 8)) >> 4;
+      int ofx = (w[MR_FIELD_OBJ_X + fx2] | (w[MR_FIELD_OBJ_X + 1 + fx2] << 8)) >> 4;             // oracle follower px
+      int ofy = (w[MR_FIELD_OBJ_Y + fx2] | (w[MR_FIELD_OBJ_Y + 1 + fx2] << 8)) >> 4;
       // The lead's B0 (the push's gate, C0/9E29) is not run here: his script does not run. The visit is read off the
       // oracle's own lead -- his word moved this frame -- which is what a walk's B0 visit leaves (follower_ring sec. 5a).
       { static int pwx = -1, pwy = -1;
-        int wx = w[0x1800 + lead * 2] | (w[0x1801 + lead * 2] << 8), wy = w[0x1880 + lead * 2] | (w[0x1881 + lead * 2] << 8);
+        int wx = w[MR_FIELD_OBJ_X + lead * 2] | (w[MR_FIELD_OBJ_X + 1 + lead * 2] << 8), wy = w[MR_FIELD_OBJ_Y + lead * 2] | (w[MR_FIELD_OBJ_Y + 1 + lead * 2] << 8);
         CtSceneHostLeadB0(sc, pwx < 0 || wx != pwx || wy != pwy); pwx = wx; pwy = wy; }
       CtSceneSetActorPos(sc, lead, olx, oly);                                // force our lead to match
       // ...and hand our ring the lead's velocity from the oracle too: C0/9E3F pushes $1D32/$1D33 and C0/A26B
@@ -732,8 +747,8 @@ int runFollowTest(const char* romPath, const char* statePath, const char* datPat
       int pl, sp, cx, cy, fa; CtSceneActor(sc, foll, &pl, &sp, &cx, &cy, &fa);   // our follower px
       int e = abs(cx - ofx) + abs(cy - ofy);
       if (foll2 >= 0) {                                                      // member 3, chained off member 2
-        int ogx = (w[0x1800 + gx2] | (w[0x1801 + gx2] << 8)) >> 4;
-        int ogy = (w[0x1880 + gx2] | (w[0x1881 + gx2] << 8)) >> 4;
+        int ogx = (w[MR_FIELD_OBJ_X + gx2] | (w[MR_FIELD_OBJ_X + 1 + gx2] << 8)) >> 4;
+        int ogy = (w[MR_FIELD_OBJ_Y + gx2] | (w[MR_FIELD_OBJ_Y + 1 + gx2] << 8)) >> 4;
         int p2, s2, c2x, c2y, f2; CtSceneActor(sc, foll2, &p2, &s2, &c2x, &c2y, &f2);
         int e2 = abs(c2x - ogx) + abs(c2y - ogy);
         if (e2 > e) e = e2;
@@ -779,11 +794,11 @@ int runTeleport(const char* romPath, const char* statePath, int scene, int tx, i
   for (int f = 0; f < frames; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }
   int nloc = r[MR_FIELD_LOCATION] | (r[MR_FIELD_LOCATION + 1] << 8);
   int px = r[FV_PARTY_LEAD]; int pObj = px >> 1;                   // $0197 = lead-PC obj X-offset (index*2)
-  int leadX = r[0x1800 + px] | (r[0x1801 + px] << 8);
-  int leadY = r[0x1880 + px] | (r[0x1881 + px] << 8);
+  int leadX = r[MR_FIELD_OBJ_X + px] | (r[MR_FIELD_OBJ_X + 1 + px] << 8);
+  int leadY = r[MR_FIELD_OBJ_Y + px] | (r[MR_FIELD_OBJ_Y + 1 + px] << 8);
   int active = 0, placedObjs = 0;
   for (int o = 0; o < 64; o++) {
-    int ox = r[0x1800 + o * 2] | (r[0x1801 + o * 2] << 8);
+    int ox = r[MR_FIELD_OBJ_X + o * 2] | (r[MR_FIELD_OBJ_X + 1 + o * 2] << 8);
     if (r[0x0F00 + o * 2]) active++;
     if (r[0x0F00 + o * 2] && ox != 0xFF00) placedObjs++;
   }

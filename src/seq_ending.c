@@ -58,9 +58,9 @@ static int endingCall(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* i
       wr(w, 0x0527, 0xFF00); wr(w, 0x0520, 0x0050); wr(w, 0x0521, 0x0FE1); wr(w, 0x0523, 0x0001); wr(w, 0x0525, 0x0001); return 0;
     case 0x9919: w[SR_OVL_TEXT_PEN_X_OPERAND] = w[0x0064]; w[SR_OVL_TEXT_PEN_Y_OPERAND] = w[0x0065]; return 0;   // 991B: the credits' pen, into $64CA's operands
     case 0x9FC8:                                                        // 9FC8 (8-bit A): colour animation $052C, a fade
-      wr(w, 0x0533, 0xFF00); w[BR_OBJSLOT_REC + 12] = 0x50; wr(w, 0x052D, 0x4001); wr(w, 0x052F, 0x0001); wr(w, 0x0531, 0x0002); return 0;
+      wr(w, 0x0533, 0xFF00); w[BR_OBJSLOT_REC + 0xC] = 0x50; wr(w, 0x052D, 0x4001); wr(w, 0x052F, 0x0001); wr(w, 0x0531, 0x0002); return 0;
     case 0x9FEA:                                                        // 9FEA: colour animation $0538
-      wr(w, 0x053F, 0xFF00); w[BR_OBJSLOT_REC + 24] = 0x50; wr(w, 0x0539, 0x3F41); wr(w, 0x053B, 0x0001); wr(w, 0x053D, 0x0002); return 0;
+      wr(w, 0x053F, 0xFF00); w[BR_OBJSLOT_REC + 0x18] = 0x50; wr(w, 0x0539, 0x3F41); wr(w, 0x053B, 0x0001); wr(w, 0x053D, 0x0002); return 0;
     case 0x98F6: endingCopies(w, 0xC995); return 0;
     case 0x98FB: endingCopies(w, 0xCA95); return 0;
     case 0x9900: endingCopies(w, 0xCB95); return 0;
@@ -177,9 +177,9 @@ static void task9C58(uint8_t* w, const CtRaceIo* io) {
   }
   unsigned t = (unsigned)w[SR_PAGE_B_REG + 2] + w[0x6D];                         // 9C6C CLC / ADC $6D
   uint8_t a = (uint8_t)(((t & 0xFF) ^ 0xFF) + 1);                     // EOR #FF / INC A
-  w[0x15] = a; w[SR_OVL_ENDING_WINDOW_HDMA + 7] = w[SR_OVL_ENDING_WINDOW_HDMA + 10] = a;
+  w[0x15] = a; w[SR_OVL_ENDING_WINDOW_HDMA + 7] = w[SR_OVL_ENDING_WINDOW_HDMA + 0xA] = a;
   t = (unsigned)a + w[0xAB];                                          // 9C7F CLC / ADC $AB
-  w[SR_OVL_ENDING_WINDOW_HDMA + 8] = w[SR_OVL_ENDING_WINDOW_HDMA + 11] = (uint8_t)t;
+  w[SR_OVL_ENDING_WINDOW_HDMA + 8] = w[SR_OVL_ENDING_WINDOW_HDMA + 0xB] = (uint8_t)t;
   t = (unsigned)w[SR_PAGE_B_REG + 4] + w[0x6F];                                  // 9C8A CLC / ADC $6F
   a = (uint8_t)(((t & 0xFF) ^ 0xFF) + 1); w[0x17] = a;
   int c = a & 1; a >>= 1; w[SR_OVL_ENDING_WINDOW_HDMA] = a; w[SR_OVL_ENDING_WINDOW_HDMA + 3] = (uint8_t)(a + c);   // 9C95 LSR A / ADC #00

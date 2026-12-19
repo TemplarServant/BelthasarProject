@@ -188,7 +188,7 @@ static void battleFxOneCells(CtBattleHost* h) {                    // C1/48B3-48
     s[BR_FX_ONECELL_TABLE + y] = 0; s[BR_FX_ONECELL_TABLE + 1 + y] = 0;
     s[BR_FX_ONECELL_TABLE + 2 + y] = CtRomByte(rom, 0x400000L, (long)(ROM_FXFRAME_ONECELL + i * 6));
     s[BR_FX_ONECELL_TABLE + 3 + y] = (uint8_t)(CtRomByte(rom, 0x400000L, (long)(ROM_FXFRAME_ONECELL + i * 6 + 1)) | s[BR_OBJ_PRIORITY_BASE]);
-    s[BR_FX_FRAME_CELLS + 32 + i] = 1;
+    s[BR_FX_FRAME_CELLS + 0x20 + i] = 1;
   }
 }
 static void battleFxFramesBuild(CtBattleHost* h) {
@@ -330,10 +330,10 @@ void battleShakeTrace(CtBattleHost* h) {
                s[BR_ARENA_BG2_SCROLL_REC], s[BR_ARENA_BG2_SCROLL_REC + 1], s[BR_ARENA_BG2_SCROLL_REC + 2], s[BR_ARENA_BG2_SCROLL_REC + 3], s[BR_ARENA_BG3_SCROLL_REC], s[BR_ARENA_BG3_SCROLL_REC + 1], s[BR_ARENA_BG3_SCROLL_REC + 2], s[BR_ARENA_BG3_SCROLL_REC + 3]);
   n += sprintf(b + n, " CA5A="); for (int i = 0; i < 8; i++) n += sprintf(b + n, "%02X", s[BR_FX_PROG_ANCHOR_X + i]);
   n += sprintf(b + n, " CA92=%02X 007C=%02X CA32=%02X CA35=%02X%02X", s[BR_SCROLL_REFILL_MODE], s[0x7C], s[BR_FX_PROG_ACTIVE], s[BR_FX_PROG_PTR], s[BR_FX_PROG_PTR + 1]);
-  n += sprintf(b + n, " 0580="); for (int i = 0; i < 0x30; i++) n += sprintf(b + n, "%02X", s[BR_OBJSLOT_REC + 96 + i]);
+  n += sprintf(b + n, " 0580="); for (int i = 0; i < 0x30; i++) n += sprintf(b + n, "%02X", s[BR_OBJSLOT_REC + 0x60 + i]);
   n += sprintf(b + n, " CD3C=%02X", s[BR_FX_REC_TIMEOUT]);
-  n += sprintf(b + n, " CA42=%02X CA45=%02X%02X CA6A=", s[BR_FX_PROG_ACTIVE + 16], s[BR_FX_PROG_PTR + 16], s[BR_FX_PROG_PTR + 17]);
-  for (int i = 0; i < 8; i++) n += sprintf(b + n, "%02X", s[BR_FX_PROG_ANCHOR_X + 16 + i]);
+  n += sprintf(b + n, " CA42=%02X CA45=%02X%02X CA6A=", s[BR_FX_PROG_ACTIVE + 0x10], s[BR_FX_PROG_PTR + 0x10], s[BR_FX_PROG_PTR + 0x11]);
+  for (int i = 0; i < 8; i++) n += sprintf(b + n, "%02X", s[BR_FX_PROG_ANCHOR_X + 0x10 + i]);
   n += sprintf(b + n, " BB05="); for (int i = 0; i < 16; i++) n += sprintf(b + n, "%02X", s[BR_COLRAMP_REC + i]);
   n += sprintf(b + n, " BD8B=%02X%02X", s[BR_ARENA_BG3_SCROLL_REC + 2], s[BR_ARENA_BG3_SCROLL_REC + 3]);
   fprintf(stderr, "%s\n", b);
@@ -425,10 +425,10 @@ void battleFxPalClamp(CtBattleHost* h) {
   uint8_t* s = h->mem;
   if ((s[BR_ARENA_KIND] & 0x80) || !s[BR_ARENA_KIND]) return;                    // CD/0B21-0B23
   for (int X = 0; X < 0x30; X += 0x0C) {
-    if (!s[BR_OBJSLOT_REC + 96 + X] || (s[BR_OBJSLOT_REC + 97 + X] & 0x80)) continue;        // CD/0B27-0B2F
-    int end = s[BR_OBJSLOT_REC + 97 + X] + s[BR_OBJSLOT_REC + 98 + X];
+    if (!s[BR_OBJSLOT_REC + 0x60 + X] || (s[BR_OBJSLOT_REC + 0x61 + X] & 0x80)) continue;        // CD/0B27-0B2F
+    int end = s[BR_OBJSLOT_REC + 0x61 + X] + s[BR_OBJSLOT_REC + 0x62 + X];
     if ((end & 0xFF) > s[BR_ARENA_CGRAM_FIRST])                                  // CD/0B31-0B3A (8-bit ADC; CMP / BEQ / BCC)
-      s[BR_OBJSLOT_REC + 98 + X] = (uint8_t)(s[BR_ARENA_CGRAM_FIRST] - s[BR_OBJSLOT_REC + 97 + X]);        // CD/0B3C-0B43
+      s[BR_OBJSLOT_REC + 0x62 + X] = (uint8_t)(s[BR_ARENA_CGRAM_FIRST] - s[BR_OBJSLOT_REC + 0x61 + X]);        // CD/0B3C-0B43
   }
 }
 // CD/0E9D: carry clear (0) for the effects that load no graphics -- $CCA2 in {86, 7B..7F} -- set (1) for the rest.
@@ -513,7 +513,7 @@ void battleFxLoadBegin(CtBattleHost* h, int fx) {           // f 0
 }
 void battleFxLoadRegs(CtBattleHost* h) {                    // f w (graphics only)
   uint8_t* s = h->mem;
-  if (s[0x2A21] & 1) s[BR_PPU_STAGE_TM] &= 0xFD; else s[BR_PPU_STAGE_TM] = 0x13;     // CD/0F0C-0F11 / CD/0F28-0F2A
+  if (s[BR_BATTLE_FLAGS_3] & 1) s[BR_PPU_STAGE_TM] &= 0xFD; else s[BR_PPU_STAGE_TM] = 0x13;     // CD/0F0C-0F11 / CD/0F28-0F2A
   s[BR_PPU_STAGE_TM + 2] = s[BR_PPU_STAGE_TM + 3] = 0;                                       // CD/0F2D-0F30
 }
 void battleFxLoadRegs2(CtBattleHost* h) {                   // f w+1 (graphics only)
@@ -725,7 +725,7 @@ static void battleFxRaster(CtBattleHost* h, int n) {
 // c[2] = $45 = 3BFD($47), c[3] = $47 = 3C00($47). Ops D9 and AC reach it through CD/2466, op DA has its own copy
 // (CD/193D-196A, the same instructions).
 static void battleFxQuadArms(const uint8_t* rom, const uint8_t* s, int c[4]) {
-  int w = s[BR_ASC_STORE + 14];
+  int w = s[BR_ASC_STORE + 0xE];
   int a45 = (s[BR_FX_SEGMENT_ANGLE] - 0x40) & 0xFF, a47 = (a45 + 0x80) & 0xFF;  // CD/246A-2475
   c[0] = battleFxTrig(rom, a45 + 0x40, w); c[1] = battleFxTrig(rom, a45, w);   // CD/2479-2485
   c[2] = battleFxTrig(rom, a47 + 0x40, w); c[3] = battleFxTrig(rom, a47, w);   // CD/2487-2493
@@ -741,7 +741,7 @@ static void battleFxQuadTail(CtBattleHost* h, int n, int Y) {
   s[BR_FX_QUAD_X + n] = (uint8_t)(x1 + c[0]); s[BR_FX_QUAD_Y + n] = (uint8_t)(y1 + c[1]);   // CD/249F-24E4
   s[BR_FX_QUAD_X + 4 + n] = (uint8_t)(x1 + c[2]); s[BR_FX_QUAD_Y + 4 + n] = (uint8_t)(y1 + c[3]);
   s[BR_FX_QUAD_X + 8 + n] = (uint8_t)(x2 + c[0]); s[BR_FX_QUAD_Y + 8 + n] = (uint8_t)(y2 + c[1]);
-  s[BR_FX_QUAD_X + 12 + n] = (uint8_t)(x2 + c[2]); s[BR_FX_QUAD_Y + 12 + n] = (uint8_t)(y2 + c[3]);
+  s[BR_FX_QUAD_X + 0xC + n] = (uint8_t)(x2 + c[2]); s[BR_FX_QUAD_Y + 0xC + n] = (uint8_t)(y2 + c[3]);
   battleFxRaster(h, n);                                            // CD/24E9 JSL D1/F9AF
 }
 // Program op D9 n k (CD/19B1): the segment $5DA0+4k -> $5DA2+4k, clamped to x 08..F8, y 08..D4 in place (CD/2433),
@@ -1801,7 +1801,7 @@ static uint32_t battleFxOpC9(CtBattleHost* h, uint32_t p) {
 static uint32_t battleFxOpE1(CtBattleHost* h, uint32_t p) {
   uint8_t* s = h->mem;
   s[BR_OBJ_PALETTE_FLIPPED] = 0;                                                   // D1/E70A
-  if (s[0x2A21] & 0x02) s[BR_OBJSLOT_REC + 85] ^= 0x40;                         // D1/E70D-E719
+  if (s[BR_BATTLE_FLAGS_3] & 0x02) s[BR_OBJSLOT_REC + 0x55] ^= 0x40;                         // D1/E70D-E719
   for (int page = 0x2100; page <= 0x2300; page += 0x200)
     for (int k = 0x20; k < 0x80; k++) { uint8_t t = s[page + k]; s[page + k] = s[page + 0x80 + k]; s[page + 0x80 + k] = t; }
   return p - 1;                                                    // D1/E776
@@ -1942,11 +1942,11 @@ static int battleFxOpsQuadTri(CtBattleHost* h, int X, int op, const uint8_t* b, 
         *pp = p - 1;                                               //   CD/2EF1-2EF4 DEY: no operand
       }
       return 0;
-    case 0xC3: s[BR_ASC_STORE + 15]++; *pp = p - 1; return 0;                 // CD/1D4D INC $5D8F; CD/1D50 DEY (no operand)
+    case 0xC3: s[BR_ASC_STORE + 0xF]++; *pp = p - 1; return 0;                 // CD/1D4D INC $5D8F; CD/1D50 DEY (no operand)
     case 0xE0: s[BR_FX_OAM_CLEAR_OFF] = b[0]; return 0;                         // CD/190D -- CD/0989 skips CE/F066 (the OAM clear) while set
     case 0xBD: s[BR_FX_SHAPE_KIND + (b[0] & 1)] = (uint8_t)(b[0] >> 4); return 0;   // CD/1E36: op 8B's shape for object b&1
     case 0xD2:                                                     // CD/1AB2 `LDA $5D8A / STA $CA95 / STA $CA96 / JMP CD/1004`
-      s[BR_FX_PALETTE_ID] = s[BR_FX_PALETTE_ID + 1] = s[BR_ASC_STORE + 10];
+      s[BR_FX_PALETTE_ID] = s[BR_FX_PALETTE_ID + 1] = s[BR_ASC_STORE + 0xA];
       battleFxPalReload(h);
       return 0;
     case 0xA4: {                                                   // CD/26E0 (X = b0, 16-bit): the three vertex angles and
@@ -2036,10 +2036,10 @@ static void battleFxColRamp(uint8_t* s, int a45) {
   s[0x47] = (uint8_t)a47;
   for (int half = 0; half < 2; half++) {
     for (int k = 0; k < 16; k++, y += 4) {
-      s[BR_COLRAMP_REC + 1 + y] = s[BR_COLRAMP_REC + 129 + y] = s[BR_COLRAMP_REC + 257 + y] = (uint8_t)a45;                 // CD/2D63-2D6B / 2D96-2D9E
+      s[BR_COLRAMP_REC + 1 + y] = s[BR_COLRAMP_REC + 0x81 + y] = s[BR_COLRAMP_REC + 0x101 + y] = (uint8_t)a45;                 // CD/2D63-2D6B / 2D96-2D9E
       int v = (x >= a47) ? ((x - a47) & 0xFF) : 0;                                   // CD/2D6E-2D75 / 2DA1-2DA8
       s[0x49] = (uint8_t)v;
-      s[BR_COLRAMP_COLDATA + y] = (uint8_t)(v | 0x80); s[BR_COLRAMP_COLDATA + 128 + y] = (uint8_t)(v | 0x40); s[BR_COLRAMP_COLDATA + 256 + y] = (uint8_t)(v | 0x20);
+      s[BR_COLRAMP_COLDATA + y] = (uint8_t)(v | 0x80); s[BR_COLRAMP_COLDATA + 0x80 + y] = (uint8_t)(v | 0x40); s[BR_COLRAMP_COLDATA + 0x100 + y] = (uint8_t)(v | 0x20);
       x = (x + (half ? -2 : 2)) & 0xFF;                            // CD/2D8A INX x2 / CD/2DBE DEX x2
     }
     if (!half) x = (x - 2) & 0xFF;                                 // CD/2D94 DEX / DEX
@@ -2300,8 +2300,8 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       return 0; }
     case 0xD3: {                                                   // CD/1A9C: X = b; `$CAA4,X + $5D8C` (8-bit, the carry
       int o = MB(0);                                               //   dropped), `CMP $5D8E / BCC` keeps it, else := $5D8E
-      int a = (s[BR_FX_SHAPE_RADIUS + o] + s[BR_ASC_STORE + 12]) & 0xFF;
-      if (a >= s[BR_ASC_STORE + 14]) a = s[BR_ASC_STORE + 14];
+      int a = (s[BR_FX_SHAPE_RADIUS + o] + s[BR_ASC_STORE + 0xC]) & 0xFF;
+      if (a >= s[BR_ASC_STORE + 0xE]) a = s[BR_ASC_STORE + 0xE];
       s[BR_FX_SHAPE_RADIUS + o] = (uint8_t)a;
       return 0; }
     case 0xD4: {                                                   // CD/1A8B: X = b; `$CAA4,X - $5D89`, a borrow -> TDC (0)
@@ -2313,10 +2313,10 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       else *pp = (int)battleFxBranchBack(s, MB(1), p);
       return 0;
     case 0xD6:                                                     // CD/1A66: the same while $CAA4,X != $5D8E
-      if (s[BR_FX_SHAPE_RADIUS + MB(0)] == s[BR_ASC_STORE + 14]) *pp = (int)p + 1;
+      if (s[BR_FX_SHAPE_RADIUS + MB(0)] == s[BR_ASC_STORE + 0xE]) *pp = (int)p + 1;
       else *pp = (int)battleFxBranchBack(s, MB(1), p);
       return 0;
-    case 0xF0: s[BR_FX_SHAPE_RADIUS + MB(0)] = s[BR_ASC_STORE + 15]; return 0;            // CD/182A: X = b; `LDA $5D8F / STA $CAA4,X`
+    case 0xF0: s[BR_FX_SHAPE_RADIUS + MB(0)] = s[BR_ASC_STORE + 0xF]; return 0;            // CD/182A: X = b; `LDA $5D8F / STA $CAA4,X`
     case 0xE9: s[BR_FX_BAND_LEFT] = (uint8_t)(s[BR_FX_BAND_LEFT] + MB(0)); return 0; // CD/1879 -> D1/FB68: `$CD39 += [$40]`
     case 0xEB: {
       // CD/185F -> D1/EFE3: a ring of 106 point pairs around point 0 + its offset, into the line records $C15D.. (8 bytes
@@ -2372,7 +2372,7 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       s[0x45] = (uint8_t)v; s[0x46] = 0; s[0x47] = (uint8_t)n; s[0x48] = (uint8_t)(n >> 8);
       for (int x = 0; x < 0x80; x += 4) {                          // CD/18A5-18BC
         s[BR_FX_LINE_WAVE + x] = (uint8_t)v; s[BR_FX_LINE_WAVE + 1 + x] = 0; s[BR_FX_LINE_WAVE + 2 + x] = 0; s[BR_FX_LINE_WAVE + 3 + x] = 0;
-        s[BR_FX_LINE_WAVE + 128 + x] = (uint8_t)n; s[BR_FX_LINE_WAVE + 129 + x] = (uint8_t)(n >> 8); s[BR_FX_LINE_WAVE + 130 + x] = 0; s[BR_FX_LINE_WAVE + 131 + x] = 0;
+        s[BR_FX_LINE_WAVE + 0x80 + x] = (uint8_t)n; s[BR_FX_LINE_WAVE + 0x81 + x] = (uint8_t)(n >> 8); s[BR_FX_LINE_WAVE + 0x82 + x] = 0; s[BR_FX_LINE_WAVE + 0x83 + x] = 0;
       }
       return 0; }
     case 0xDF: {
@@ -2431,8 +2431,8 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       s[BR_FX_QUAD_X + n] = (uint8_t)a; s[BR_FX_QUAD_Y + n] = 0;
       s[BR_FX_QUAD_X + 4 + n] = (uint8_t)(a + 0x20); s[BR_FX_QUAD_Y + 4 + n] = 0;      // D1/EC39-EC3F
       a = (s[BR_ASC_BOUND_POINT] - 0x10) & 0xFF;                               // D1/EC42-EC4E
-      s[BR_FX_QUAD_X + 8 + n] = (uint8_t)a; s[BR_FX_QUAD_X + 12 + n] = (uint8_t)(a + 0x20);
-      s[BR_FX_QUAD_Y + 8 + n] = s[BR_FX_QUAD_Y + 12 + n] = s[BR_ASC_BOUND_POINT + 1];                   // D1/EC51-EC57
+      s[BR_FX_QUAD_X + 8 + n] = (uint8_t)a; s[BR_FX_QUAD_X + 0xC + n] = (uint8_t)(a + 0x20);
+      s[BR_FX_QUAD_Y + 8 + n] = s[BR_FX_QUAD_Y + 0xC + n] = s[BR_ASC_BOUND_POINT + 1];                   // D1/EC51-EC57
       battleFxRaster(h, n);                                        // D1/EC5A JSL D1/F9AF
       return 0; }
   }
@@ -2531,7 +2531,7 @@ void battleBgSwapFrame(CtBattleHost* h) {
   if (!gBgSwap.on) {
     if (gBgSwapGate == 1) return;                                  // (the exit's own CD/04AA calls: battleExitLastForm)
     if (!rom || s[BR_SHEET_UPLOAD_BUSY] || !s[BR_BG_SWAP_REQ] || s[BR_BG_SWAP_BUSY]) return;      // CD/04B5, CD/04C7-04CF
-    int n = s[BR_BG_SWAP_ID], chunk = s[0xCE0F] ? 0x1000 : 0x400, ns = 0;
+    int n = s[BR_BG_SWAP_ID], chunk = s[BR_VRAM_POST_WIDE] ? 0x1000 : 0x400, ns = 0;
     s[BR_BG_SWAP_BUSY]++; s[BR_BG_SWAP_RUNNING_ID] = (uint8_t)n;                           // D1/ECF3-ECF6
     for (int k = 0; k < 5; k++) {
       long ent; int size = k < 4 ? 0x1000 : 0x800;
@@ -2566,7 +2566,7 @@ void battleBgSwapFrame(CtBattleHost* h) {
   if (gBgSwap.step == gBgSwap.palStep) {                           // D1/ED69-ED85
     int n = s[BR_BG_SWAP_RUNNING_ID];
     int x = CtRomByte(rom, 0x400000L, (long)(0x11ECCF + n * 2)) | (CtRomByte(rom, 0x400000L, (long)(0x11ECD0 + n * 2)) << 8);
-    for (int y = 0; y < 0x60; y++) s[BR_CGRAM_BASE + 64 + y] = CtRomByte(rom, 0x400000L, (long)(0x10FA00 + ((x + y) & 0xFFFF)));
+    for (int y = 0; y < 0x60; y++) s[BR_CGRAM_BASE + 0x40 + y] = CtRomByte(rom, 0x400000L, (long)(0x10FA00 + ((x + y) & 0xFFFF)));
   }
   if (gBgSwap.step < gBgSwap.nstep) {                              // the next chunk: `INC $CA26`, a frame
     int k = gBgSwap.st[gBgSwap.step].pkt;
@@ -2581,14 +2581,14 @@ void battleBgSwapFrame(CtBattleHost* h) {
 // $CDCC). CD/0ADE, the service's tail: `$0524` 0 -> `DEC $CDC9`, 0D after 0. battle_fx_program_census.md, source notes.
 void battleLastFormNmi(uint8_t* s) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!(s[0x2A21] & 1) || !rom) return;
+  if (!(s[BR_BATTLE_FLAGS_3] & 1) || !rom) return;
   #define RB1(o) CtRomByte(rom, 0x400000L, (long)(o))
   #define RW1(o) (RB1(o) | (RB1((o) + 1) << 8))
   if (s[0xCDC8]) memset(s + 0xCD47, 0, 0x80);                      // CE/E193-E19F
   else { int o = ((s[0xCDC7] >> 2) & 0x1F) * 4; s[0xCDC7]++;       // CE/E1A6-E1BF
     for (int k = 0; k < 0x80; k++) s[0xCD47 + k] = RB1(0x0EE08E + o + k); }
   if (s[0x7C] & s[BR_LASTFORM_FRAME_MASK]) return;                                 // CD/097E-0983
-  if (s[BR_FX_PROGRAM_RUNNING] | s[BR_OBJSLOT_REC + 132] | s[BR_OBJSLOT_REC + 120] | s[BR_OBJSLOT_REC + 108] | s[BR_OBJSLOT_REC + 96]) return;   // D1/EA4B-EA5C
+  if (s[BR_FX_PROGRAM_RUNNING] | s[BR_OBJSLOT_REC + 0x84] | s[BR_OBJSLOT_REC + 0x78] | s[BR_OBJSLOT_REC + 0x6C] | s[BR_OBJSLOT_REC + 0x60]) return;   // D1/EA4B-EA5C
   if (!s[BR_LASTFORM_FADE_ON]) {                                                // D1/EB4C
     unsigned step = (unsigned)(s[BR_ENEMY_BLOCK + 5] | (s[BR_ENEMY_BLOCK + 6] << 8)) >> 3, v = step, hp = (unsigned)(s[BR_ENEMY_BLOCK + 3] | (s[BR_ENEMY_BLOCK + 4] << 8));
     int x = 1;
@@ -2619,8 +2619,8 @@ void battleLastFormNmi(uint8_t* s) {
   memcpy(s + 0xCDE8, s + 0xCDCC, 0x1C);                            // D1/EB06-EB15
   for (int k = 0; k < 3; k++) {                                    // D1/EB1A-EB48
     int v = RB1(0x11EA21 + k * 14 + s[BR_LASTFORM_ROW_PHASE]);
-    int a = s[0xCE10] ? v : (0x0E - v) & 0xFF;
-    for (int i = 0; i < 0x1C; i++) s[BR_CGRAM_BASE + 162 + k * 0x20 + i] = s[BR_CGRAM_LIVE + 162 + k * 0x20 + i] = s[(0xCDCC + a * 2 + i) & 0xFFFF];
+    int a = s[BR_FX_OP_F6_RELEASE] ? v : (0x0E - v) & 0xFF;
+    for (int i = 0; i < 0x1C; i++) s[BR_CGRAM_BASE + 0xA2 + k * 0x20 + i] = s[BR_CGRAM_LIVE + 0xA2 + k * 0x20 + i] = s[(0xCDCC + a * 2 + i) & 0xFFFF];
   }
   #undef RB1
   #undef RW1
@@ -2712,45 +2712,45 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
           }
         break; }
       if (PB(0) == 0x1A) {                                         // CD/2A9C `JSL D1E899`: the words $2040-$20FF, $2120-$217F
-        for (int x = 0; x < 0xC0; x += 2) { s[BR_CGRAM_BASE + 64 + x] = s[BR_CGRAM_LIVE + 64 + x] = 0xFF; s[BR_CGRAM_BASE + 65 + x] = s[BR_CGRAM_LIVE + 65 + x] = 0x7F; }   // and
-        for (int x = 0; x < 0x60; x += 2) { s[BR_CGRAM_BASE + 288 + x] = s[BR_CGRAM_LIVE + 288 + x] = 0xFF; s[0x2121 + x] = s[BR_CGRAM_LIVE + 289 + x] = 0x7F; }   // their
+        for (int x = 0; x < 0xC0; x += 2) { s[BR_CGRAM_BASE + 0x40 + x] = s[BR_CGRAM_LIVE + 0x40 + x] = 0xFF; s[BR_CGRAM_BASE + 0x41 + x] = s[BR_CGRAM_LIVE + 0x41 + x] = 0x7F; }   // and
+        for (int x = 0; x < 0x60; x += 2) { s[BR_CGRAM_BASE + 0x120 + x] = s[BR_CGRAM_LIVE + 0x120 + x] = 0xFF; s[0x2121 + x] = s[BR_CGRAM_LIVE + 0x121 + x] = 0x7F; }   // their
         break; }                                                   //   live copies := 7FFF
       if (PB(0) == 0x1C) {                                         // CD/2A97 `JSL D1E8C1`: $21A0-$21FF and $23A0.. := 7FFF
-        for (int x = 0; x < 0x60; x += 2) { s[BR_CGRAM_BASE + 416 + x] = s[BR_CGRAM_LIVE + 416 + x] = 0xFF; s[BR_CGRAM_BASE + 417 + x] = s[BR_CGRAM_LIVE + 417 + x] = 0x7F; }
+        for (int x = 0; x < 0x60; x += 2) { s[BR_CGRAM_BASE + 0x1A0 + x] = s[BR_CGRAM_LIVE + 0x1A0 + x] = 0xFF; s[BR_CGRAM_BASE + 0x1A1 + x] = s[BR_CGRAM_LIVE + 0x1A1 + x] = 0x7F; }
         break; }
       if (PB(0) == 0x18) {                                         // CD/2AA5 `JSL D1E91A`: rows $2040.. move to $20A0 / $22A0 and
-        for (int x = 0; x < 0x60; x++) { s[BR_CGRAM_BASE + 160 + x] = s[BR_CGRAM_LIVE + 160 + x] = s[BR_CGRAM_BASE + 64 + x]; s[BR_CGRAM_BASE + 64 + x] = s[BR_CGRAM_LIVE + 64 + x] = 0; }   // clear;
-        for (int x = 0; x < 0x24; x++) s[BR_OBJSLOT_REC + x] = s[BR_OBJSLOT_REC + 36 + x];   // the records $0544.. back to $0520.., dst + 30, mode 30
-        s[BR_OBJSLOT_REC + 1] = (uint8_t)(s[BR_OBJSLOT_REC + 1] + 0x30); s[BR_OBJSLOT_REC + 13] = (uint8_t)(s[BR_OBJSLOT_REC + 13] + 0x30); s[BR_OBJSLOT_REC + 25] = (uint8_t)(s[BR_OBJSLOT_REC + 25] + 0x30);
-        s[BR_OBJSLOT_REC] = s[BR_OBJSLOT_REC + 12] = s[BR_OBJSLOT_REC + 24] = s[BR_OBJSLOT_MODE_SAVED] = s[BR_OBJSLOT_MODE_SAVED + 1] = s[BR_OBJSLOT_MODE_SAVED + 2] = 0x30;
+        for (int x = 0; x < 0x60; x++) { s[BR_CGRAM_BASE + 0xA0 + x] = s[BR_CGRAM_LIVE + 0xA0 + x] = s[BR_CGRAM_BASE + 0x40 + x]; s[BR_CGRAM_BASE + 0x40 + x] = s[BR_CGRAM_LIVE + 0x40 + x] = 0; }   // clear;
+        for (int x = 0; x < 0x24; x++) s[BR_OBJSLOT_REC + x] = s[BR_OBJSLOT_REC + 0x24 + x];   // the records $0544.. back to $0520.., dst + 30, mode 30
+        s[BR_OBJSLOT_REC + 1] = (uint8_t)(s[BR_OBJSLOT_REC + 1] + 0x30); s[BR_OBJSLOT_REC + 0xD] = (uint8_t)(s[BR_OBJSLOT_REC + 0xD] + 0x30); s[BR_OBJSLOT_REC + 0x19] = (uint8_t)(s[BR_OBJSLOT_REC + 0x19] + 0x30);
+        s[BR_OBJSLOT_REC] = s[BR_OBJSLOT_REC + 0xC] = s[BR_OBJSLOT_REC + 0x18] = s[BR_OBJSLOT_MODE_SAVED] = s[BR_OBJSLOT_MODE_SAVED + 1] = s[BR_OBJSLOT_MODE_SAVED + 2] = 0x30;
         s[BR_OBJSLOT_MODE_SAVED + 3] = s[BR_OBJSLOT_MODE_SAVED + 4] = s[BR_OBJSLOT_MODE_SAVED + 5] = 0; s[0xCDC8] = 0; s[BR_EFFECT_LOCK_LATCH]++;
         break; }
       if (PB(0) == 0x17) {                                         // CD/2AAA `JSL D1E984`: `INC $CDC8 / INC $CE0F`, D0:FD00's 0x60
-        s[0xCDC8]++; s[0xCE0F]++;                                  //   bytes to $2040 / $2240, the records $0520.. to $0544.. with
-        for (int x = 0; x < 0x60; x++) s[BR_CGRAM_BASE + 64 + x] = s[BR_CGRAM_LIVE + 64 + x] = CtRomByte(rom, 0x400000L, (long)(0x10FD00 + x));   // dst - 30,
-        for (int x = 0; x < 0x24; x++) s[BR_OBJSLOT_REC + 36 + x] = s[BR_OBJSLOT_REC + x];   // +4 := 0100, mode 30
-        s[BR_OBJSLOT_REC + 37] = (uint8_t)(s[BR_OBJSLOT_REC + 37] - 0x30); s[BR_OBJSLOT_REC + 49] = (uint8_t)(s[BR_OBJSLOT_REC + 49] - 0x30); s[BR_OBJSLOT_REC + 61] = (uint8_t)(s[BR_OBJSLOT_REC + 61] - 0x30);
-        s[BR_OBJSLOT_REC + 40] = s[BR_OBJSLOT_REC + 52] = s[BR_OBJSLOT_REC + 64] = 0x00; s[BR_OBJSLOT_REC + 41] = s[BR_OBJSLOT_REC + 53] = s[BR_OBJSLOT_REC + 65] = 0x01;
-        s[BR_OBJSLOT_REC + 36] = s[BR_OBJSLOT_REC + 48] = s[BR_OBJSLOT_REC + 60] = s[BR_OBJSLOT_MODE_SAVED + 3] = s[BR_OBJSLOT_MODE_SAVED + 4] = s[BR_OBJSLOT_MODE_SAVED + 5] = 0x30;
+        s[0xCDC8]++; s[BR_VRAM_POST_WIDE]++;                                  //   bytes to $2040 / $2240, the records $0520.. to $0544.. with
+        for (int x = 0; x < 0x60; x++) s[BR_CGRAM_BASE + 0x40 + x] = s[BR_CGRAM_LIVE + 0x40 + x] = CtRomByte(rom, 0x400000L, (long)(0x10FD00 + x));   // dst - 30,
+        for (int x = 0; x < 0x24; x++) s[BR_OBJSLOT_REC + 0x24 + x] = s[BR_OBJSLOT_REC + x];   // +4 := 0100, mode 30
+        s[BR_OBJSLOT_REC + 0x25] = (uint8_t)(s[BR_OBJSLOT_REC + 0x25] - 0x30); s[BR_OBJSLOT_REC + 0x31] = (uint8_t)(s[BR_OBJSLOT_REC + 0x31] - 0x30); s[BR_OBJSLOT_REC + 0x3D] = (uint8_t)(s[BR_OBJSLOT_REC + 0x3D] - 0x30);
+        s[BR_OBJSLOT_REC + 0x28] = s[BR_OBJSLOT_REC + 0x34] = s[BR_OBJSLOT_REC + 0x40] = 0x00; s[BR_OBJSLOT_REC + 0x29] = s[BR_OBJSLOT_REC + 0x35] = s[BR_OBJSLOT_REC + 0x41] = 0x01;
+        s[BR_OBJSLOT_REC + 0x24] = s[BR_OBJSLOT_REC + 0x30] = s[BR_OBJSLOT_REC + 0x3C] = s[BR_OBJSLOT_MODE_SAVED + 3] = s[BR_OBJSLOT_MODE_SAVED + 4] = s[BR_OBJSLOT_MODE_SAVED + 5] = 0x30;
         s[BR_EFFECT_LOCK_LATCH]++;
         break; }
-      if (PB(0) == 0x19) { s[0xCE10]++; break; }                   // CD/2AA1 `INC $CE10`
+      if (PB(0) == 0x19) { s[BR_FX_OP_F6_RELEASE]++; break; }                   // CD/2AA1 `INC $CE10`
       if (PB(0) == 0x15) { memset(s + 0xE500, 0, 0x6A0); break; }    // CD/2AEF: `STZ $E500,X / STZ $E502,X` to $06A0
       if (PB(0) == 0x14) { s[0xCD3A] = 0x60; s[0xCD3B] = 0; s[0x7C] = 0x40; s[0x7D] = 0; break; }   // CD/2B05 `LDX #0060 / STX $CD3A / LDX #0040 / STX $7C`
       if (PB(0) == 0x1B) { for (int k = 0; k < 8; k++) s[BR_HIDDEN + 3 + k]++; break; }   // CD/2A8B: the hide flags
       if (PB(0) == 0x0F) { if (s[BR_DEATH_COMBATANT] < 11) s[BR_OBJ_PRIORITY + s[BR_DEATH_COMBATANT]] = 0; break; }   // CD/2B5C `LDX $CD00 / STZ $99B5,X`
       if (PB(0) == 0x11) {                                         // CD/2B27: the arena's records cut to its range --
         s[BR_ARENA_KIND] |= 0x80;                                         //   `$99D2 |= 80`, then records 9 and 10's dst := $99D3
-        s[BR_OBJSLOT_REC + 133] = s[BR_OBJSLOT_REC + 121] = s[BR_ARENA_CGRAM_FIRST];                         //   and count := 80 - $99D3 (CGRAM $99D3..$7F)
-        s[BR_OBJSLOT_REC + 134] = s[BR_OBJSLOT_REC + 122] = (uint8_t)(0x80 - s[BR_ARENA_CGRAM_FIRST]);
+        s[BR_OBJSLOT_REC + 0x85] = s[BR_OBJSLOT_REC + 0x79] = s[BR_ARENA_CGRAM_FIRST];                         //   and count := 80 - $99D3 (CGRAM $99D3..$7F)
+        s[BR_OBJSLOT_REC + 0x86] = s[BR_OBJSLOT_REC + 0x7A] = (uint8_t)(0x80 - s[BR_ARENA_CGRAM_FIRST]);
         break;
       }
       if (PB(0) == 0x10) {                                         // CD/2B45: the per-line COLDATA records to E0
-        for (int k = 0; k < 0x80; k += 4) { s[BR_COLRAMP_COLDATA + k] = 0xE0; s[BR_COLRAMP_COLDATA + 128 + k] = 0xE0; s[BR_COLRAMP_COLDATA + 256 + k] = 0xE0; }
+        for (int k = 0; k < 0x80; k += 4) { s[BR_COLRAMP_COLDATA + k] = 0xE0; s[BR_COLRAMP_COLDATA + 0x80 + k] = 0xE0; s[BR_COLRAMP_COLDATA + 0x100 + k] = 0xE0; }
         break;
       }
       if (PB(0) == 0x00) { s[BR_FX_COLRAMP_COUNT] = 0; battleFxColRamp(s, 0x04); break; }   // CD/2D4A `STZ $CD04 / LDA #04` -> 2D51
-      if (PB(0) == 0x13) { s[BR_ASC_STORE + 26] = 1; battleFxColRamp(s, 0x14); break; }   // CD/2D39 `$5D9A := 1 / LDA #14` -> 2D51
+      if (PB(0) == 0x13) { s[BR_ASC_STORE + 0x1A] = 1; battleFxColRamp(s, 0x14); break; }   // CD/2D39 `$5D9A := 1 / LDA #14` -> 2D51
       if (PB(0) == 0x04 || PB(0) == 0x05 || PB(0) == 0x12) { battleFxOp80Tri(s, PB(0)); break; }   // CD/2CDC 2CB3 2B12
       // CD/2CF5 (02): the triangle's centred seed; CD/2D0C (03): two of its points apart by 2; CD/2C8B (07): two of them
       // in by 2; CD/2C7F (08): the six vertex-angle bytes $CAE4..$CAE9 zeroed (16-bit STX); CD/2D44 (0E): the colour ramp
@@ -2799,7 +2799,7 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
       if (PB(0) == 0x09) {                                         // CD/2BFC: the slot's sprite cloud, staged at $0710
         // Two descending MVPs inside $7E first: the trail's history slides down by $40 bytes, oldest first.
         for (int k = 0; k <= 0x1AF; k++) s[0x08FF - k] = s[0x08BF - k];
-        for (int k = 0; k <= 0x01A; k++) s[BR_OAM_HIGH_TABLE + 31 - k] = s[BR_OAM_HIGH_TABLE + 27 - k];
+        for (int k = 0; k <= 0x01A; k++) s[BR_OAM_HIGH_TABLE + 0x1F - k] = s[BR_OAM_HIGH_TABLE + 0x1B - k];
         // 2C16: the slot's point ($CA5A,X + $CA5E,X, $CA5C,X + $CA60,X), then sixteen 4-byte records from the template at
         // $7E:4500 with that point added, into $0710; a Y off the screen becomes F0 (2C49 / 2C57), attributes | 30.
         // battle_fx_sprites.md sec. 5 and source notes.
@@ -2988,7 +2988,7 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
     case 0xB0: s[BR_BGMODE] = PB(0); break;                           // CD/20ED BGMODE
     case 0xB2: battleFxWinCarry(s, PB(0)); break;                  // CD/20D3 -> CE/E000
     case 0xBF:                                                     // CD/1E07: branch back by d while an objslot
-      if (s[BR_OBJSLOT_REC + 132] | s[BR_OBJSLOT_REC + 120] | s[BR_OBJSLOT_REC + 108] | s[BR_OBJSLOT_REC + 96])          //   record 8..11 is live (CD/1E15-1E24: the same
+      if (s[BR_OBJSLOT_REC + 0x84] | s[BR_OBJSLOT_REC + 0x78] | s[BR_OBJSLOT_REC + 0x6C] | s[BR_OBJSLOT_REC + 0x60])          //   record 8..11 is live (CD/1E15-1E24: the same
         *pp = (int)battleFxBranchBack(s, PB(0), p);                //   `TAX / STX $45 / $40 -= $45` from [$40])
       return 0;
     case 0xCA: *pp = ((PB(0) | (PB(1) << 8)) - 1) & 0xFFFF; return 0;   // CD/1B6D JUMP
@@ -3003,7 +3003,7 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
       return 0;
     case 0xD9: battleFxLine(h, PB(0), PB(1)); *pp = (int)p + 1; return 0;   // CD/19B1
     case 0xEF:                                                     // CD/1834: a 256-frame timeout on the records
-      if (++s[BR_FX_REC_TIMEOUT] == 0) { s[BR_OBJSLOT_REC + 132] = 0; s[BR_OBJSLOT_REC + 120] = 0; s[BR_OBJSLOT_REC + 108] = 0; s[BR_OBJSLOT_REC + 96] = 0; }
+      if (++s[BR_FX_REC_TIMEOUT] == 0) { s[BR_OBJSLOT_REC + 0x84] = 0; s[BR_OBJSLOT_REC + 0x78] = 0; s[BR_OBJSLOT_REC + 0x6C] = 0; s[BR_OBJSLOT_REC + 0x60] = 0; }
       *pp = (int)p - 1;                                            // DEY: no operand
       return 0;
     case 0x83:                                                     // CD/2EA2: count = operand + 1, remember the
@@ -3072,8 +3072,8 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
     case 0xF7: s[BR_LASTFORM_STAGE_FORCE] = PB(0); break;                           // CD/17DF `LDA [$40] / STA $CE0E`: the last form's stage
     case 0xF5: s[BR_FX_PPU_MASK] = PB(0); break;                           // CD/17FF `LDA [$40] / STA $CD46`
     case 0xF6:                                                     // CD/17E5 `LDA $CE10 / BNE`, else `$40 -= [$40]`; `STZ $CE10`
-      if (!s[0xCE10]) *pp = (int)((p - PB(0)) & 0xFFFFu);
-      s[0xCE10] = 0;
+      if (!s[BR_FX_OP_F6_RELEASE]) *pp = (int)((p - PB(0)) & 0xFFFFu);
+      s[BR_FX_OP_F6_RELEASE] = 0;
       break;
     case 0xF2: s[BR_BG_SWAP_ID] = PB(0); s[BR_BG_SWAP_REQ]++; break;              // CD/180A `LDA [$40] / STA $CD45 / INC $CD44`: the era
                                                                    //   background asked of the main thread (CD/04C7)

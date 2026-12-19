@@ -202,7 +202,7 @@ int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int b
   const CtWorldCam* cs = fm->wd.haveShow ? &fm->wd.camShow : &fm->wd.cam;
   const uint8_t* eg[2] = { NULL, NULL };
   if (CtSettingsGet()->sceneAdjust && fm->wd.extOn && w > CAMW) owExtGrids(&fm->wd, eg);
-  uint8_t bd[3]; for (int c = 0; c < 3; c++) bd[c] = (uint8_t)(bright >= 15 ? g_wipeBd[c] : bright <= 0 ? 0 : g_wipeBd[c] * bright / 15);
+  uint8_t bd[3]; for (int c = 0; c < 3; c++) bd[c] = (uint8_t)(bright >= 15 ? g_frameWin.wipeBd[c] : bright <= 0 ? 0 : g_frameWin.wipeBd[c] * bright / 15);
   for (int side = 0; side < 2; side++) {
     const int rows = side ? nb : vy, y0 = side ? -(CAMH - nb) : 0;   // (the band's rows; the moved picture's first row)
     if (rows <= 0) continue;
@@ -210,11 +210,11 @@ int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int b
     CtWorldCam c2 = *cs; c2.bg1v = (uint16_t)(c2.bg1v + shift); c2.bg2v = (uint16_t)(c2.bg2v + shift);
     memset(&stm, 0, sizeof stm); stm.ext[0] = eg[0]; stm.ext[1] = eg[1];
     CtWorldTilemapViewInto(&stm, fm->wd.wram, &c2, viewMap);
-    uint8_t wipeSave[CAMH]; memcpy(wipeSave, g_wipeOn, sizeof wipeSave);
+    uint8_t wipeSave[CAMH]; memcpy(wipeSave, g_frameWin.wipeOn, sizeof wipeSave);
     g_owY0 = shift; g_owBand = 1;
     worldComposeAt(&fm->wd, band, w, X0, &stm);
     g_owY0 = 0; g_owBand = 0;
-    memcpy(g_wipeOn, wipeSave, sizeof wipeSave);
+    memcpy(g_frameWin.wipeOn, wipeSave, sizeof wipeSave);
     for (int r = 0; r < rows; r++) {                   // (the band's row r: the moved picture's row r - y0)
       const int my = r - y0, ty = side ? vy + CAMH + r : r;
       uint8_t* o = g_tallPic + (size_t)ty * w * 3;
@@ -223,9 +223,9 @@ int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int b
       if (bright >= 15) memcpy(o, q, (size_t)w * 3);
       else for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(q[i] * bright / 15);
       const int ny = side ? CAMH - 1 : 0;              // (the curtain: its nearest line's, across the width)
-      if (g_wipeOn[ny]) {
-        int L0 = wideWipeEdge(g_wipeL[ny], w), R0 = wideWipeEdge(g_wipeR[ny], w);
-        if (w == CAMW) { L0 = g_wipeL[ny]; R0 = g_wipeR[ny]; }
+      if (g_frameWin.wipeOn[ny]) {
+        int L0 = wideWipeEdge(g_frameWin.wipeL[ny], w), R0 = wideWipeEdge(g_frameWin.wipeR[ny], w);
+        if (w == CAMW) { L0 = g_frameWin.wipeL[ny]; R0 = g_frameWin.wipeR[ny]; }
         for (int x = L0 < 0 ? 0 : L0; x <= R0 && x < w; x++) memcpy(o + (size_t)x * 3, bd, 3);
       }
     }
@@ -279,10 +279,10 @@ void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
   }
   if (!n) return;
   const int fw0 = g_fw; CtMotFrame* mot0 = g_mot; uint8_t* palMask0 = g_bObjPalMask;
-  const int subOn0 = g_objSubOn, noScr0 = g_objNoScreen, win0 = g_bgWinOn, win30 = g_bg3WinOn;
+  const int subOn0 = g_objSubOn, noScr0 = g_frameWin.objOff, win0 = g_frameWin.bgOn, win30 = g_frameWin.bg3On;
   uint8_t* const pal = g_tallPal + (size_t)top * w;   // (the band's rows of the palette record)
-  g_fw = w; g_mot = NULL; g_bObjPalMask = pal; g_objSubOn = 0; g_objNoScreen = 0;
-  g_bgWinOn = 0; g_bg3WinOn = 0;                     // (the windows' lines are the view's: the band's map took its nearest)
+  g_fw = w; g_mot = NULL; g_bObjPalMask = pal; g_objSubOn = 0; g_frameWin.objOff = 0;
+  g_frameWin.bgOn = 0; g_frameWin.bg3On = 0;                     // (the windows' lines are the view's: the band's map took its nearest)
   int lw = 0, lh = 0; const uint8_t* ml = NULL; const uint8_t* sl = NULL;
   const uint8_t* lc = fm->f.sd ? CtFieldSceneCoverage(fm->f.sd, &lw, &lh) : NULL;
   if (!(lc && lw == fm->f.W && lh == fm->f.H && CtFieldSceneObjLevels(fm->f.sd, &ml, &sl))) ml = NULL;
@@ -300,10 +300,10 @@ void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows) {
     const int tp = (w7[0x0C00 + o * 2] >> 4) & 3, bp = (w7[0x0C01 + o * 2] >> 4) & 3;
     const uint8_t* shadow = g_fieldCgram + 0x100 + ((w7[0x0F81 + o * 2] >> 1) & 7) * 32;
     drawSprite(&fm->assets, band, fm->sidx, fm->spal, sp, af, ax - cx, ay - by, front, tp, bp, 0, 0, 0, 0, 0, NULL, 0,
-               drawn, shadow, &st);
+               drawn, shadow, &st, &g_frameWin);
   }
-  g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0; g_objNoScreen = noScr0;
-  g_bgWinOn = win0; g_bg3WinOn = win30;
+  g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0; g_frameWin.objOff = noScr0;
+  g_frameWin.bgOn = win0; g_frameWin.bg3On = win30;
   int wm0, wm1; fieldWideMask(&fm->f, w, &wm0, &wm1);
   for (int y = 0; y < rows; y++)                     // the foreground pass over the sprites, then the band back
     for (int x = 0; x < w; x++) {
@@ -339,7 +339,7 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
   g_tallW = w; g_tallH = H; g_tallVy = vy;
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
   const int bright = fieldTallBright(fm);
-  const int winOn = !bt && (g_bgWinOn || g_bg3WinOn) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
+  const int winOn = !bt && (g_frameWin.bgOn || g_frameWin.bg3On) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
   int shk[2][2] = { { 0, 0 }, { 0, 0 } };            // (a fight's shake: the nearest arena row's scroll, each band its own)
   if (bt && fm->arenaShift)
     for (int side = 0; side < 2; side++)
@@ -370,7 +370,7 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
       uint8_t* d = o + (size_t)x * 3;
       if (bt) g_tallCov[(size_t)r * w + x] = (inX && inY && bcvs) ? bcvs[(size_t)((uy % bcvH + bcvH) % bcvH) * bcvW + (size_t)((ux % bcvW + bcvW) % bcvW)] : 0;
       if (inX && inY) { const size_t bo = fieldBaseAt(&fm->f, ux, uy); g_tallMap[(size_t)r * w + x] = 1;
-                        memcpy(d, (winOn && bgWinIn(x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }
+                        memcpy(d, (winOn && bgWinIn(&g_frameWin, x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }
       else {
         const int dS = !inY ? detV : ux < wm0 ? detL : detR;
         uint8_t ext[3]; int el = 0;
@@ -401,21 +401,21 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
     fieldTallSprites(fm, w, vy, 0, vy);
     fieldTallSprites(fm, w, vy, vy + CAMH, H - vy - CAMH);
   }
-  int cvW = 0, cvH = 0; const uint8_t* cvs = fieldColPassOn() ? CtFieldSceneCoverage(fm->f.sd, &cvW, &cvH) : NULL;
+  int cvW = 0, cvH = 0; const uint8_t* cvs = fieldColPassOn(&g_frameWin) ? CtFieldSceneCoverage(fm->f.sd, &cvW, &cvH) : NULL;
   if (cvs && cvW > 0 && cvH > 0 && bright > 0 && !tallNoFx() && !bt) {   // the colour math, a line at a time on its nearest
                                                     //   line's window, on the map's pixels and the objects over them
-    const int16_t l0 = g_colWinL[0], r0 = g_colWinR[0]; const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn, fw0 = g_fw;
+    const int16_t l0 = g_frameWin.colL[0], r0 = g_frameWin.colR[0]; const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn, fw0 = g_fw;
     g_objSubOn = 0; g_bgWinLayOn = 0; g_fw = w;
     for (int r = 0; r < H; r++) {
       if (r == vy) { r += CAMH - 1; continue; }
       const int ny = r < vy ? 0 : CAMH - 1;
-      g_colWinL[0] = g_colWinL[ny]; g_colWinR[0] = g_colWinR[ny];
+      g_frameWin.colL[0] = g_frameWin.colL[ny]; g_frameWin.colR[0] = g_frameWin.colR[ny];
       static uint8_t keep[CT_MOT_W * 3]; uint8_t* row = g_tallPic + (size_t)r * w * 3;
       memcpy(keep, row, (size_t)w * 3);
-      fieldColWindowApply(row, w, 1, g_tallPal + (size_t)r * w, cvs, cvW, cvH, cx, cy + r - vy, fm->f.sd);
+      fieldColWindowApply(&g_frameWin, row, w, 1, g_tallPal + (size_t)r * w, cvs, cvW, cvH, cx, cy + r - vy, fm->f.sd);
       for (int x = 0; x < w; x++)                    // (past an edge: no map, so none of its math)
         if (!g_tallMap[(size_t)r * w + x] && g_tallPal[(size_t)r * w + x] == 0xFF) memcpy(row + (size_t)x * 3, keep + (size_t)x * 3, 3);
-      g_colWinL[0] = l0; g_colWinR[0] = r0;
+      g_frameWin.colL[0] = l0; g_frameWin.colR[0] = r0;
     }
     g_objSubOn = subOn0; g_bgWinLayOn = layOn0; g_fw = fw0;
   }
@@ -425,9 +425,9 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
     if (bright <= 0) continue;
     if (bright < 15) for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(o[i] * bright / 15);
     const int ny = r < vy ? 0 : CAMH - 1;           // (the wipe: its nearest line's window, across the width)
-    if (g_wipeOn[ny]) {
-      int L0 = wideWipeEdge(g_wipeL[ny], w), R0 = wideWipeEdge(g_wipeR[ny], w);
-      if (w == CAMW) { L0 = g_wipeL[ny]; R0 = g_wipeR[ny]; }
+    if (g_frameWin.wipeOn[ny]) {
+      int L0 = wideWipeEdge(g_frameWin.wipeL[ny], w), R0 = wideWipeEdge(g_frameWin.wipeR[ny], w);
+      if (w == CAMW) { L0 = g_frameWin.wipeL[ny]; R0 = g_frameWin.wipeR[ny]; }
       for (int x = L0 < 0 ? 0 : L0; x <= R0 && x < w; x++) memcpy(o + (size_t)x * 3, bd, 3);
     }
   }

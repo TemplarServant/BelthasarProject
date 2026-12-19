@@ -29,6 +29,7 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "field_vm.h"
+#include "world_ram.h"
 
 // --sweepact: the activate invoke's four guards against the micro-executed ROM. C0/5AC5 is what the A-button
 // handler reaches once the object probe has latched a target ($01EB). It opens with four tests that all leave
@@ -70,16 +71,16 @@ int runSweepAct(const char* romPath) {
       int tx = OBJX[t];
       r[FV_TOUCH_LATCH] = (uint8_t)tx; r[0x01EC] = 0x00;              // the latched target
       r[FV_OBJ_LEVEL + tx] = (uint8_t)CUR[c];
-      r[0x1C01 + tx] = (uint8_t)G1C01[g];
+      r[FV_OBJ_CALL_BUSY + tx] = (uint8_t)G1C01[g];
       r[FV_OBJ_STATE + tx] = (uint8_t)G1100[g];
-      r[0x1000 + tx] = (uint8_t)G1000[g];
+      r[FV_OBJ_SCHED_PERIOD + tx] = (uint8_t)G1000[g];
       r[FV_OBJ_IP + tx] = 0x37; r[FV_OBJ_IP + 1 + tx] = 0x13;           // a distinct current IP
-      r[0x1A80 + tx] = 0x5A; r[0x1A01 + tx] = 0x5A; r[0x1001 + tx] = 0x5A;   // poison: the three STZs
+      r[FV_OBJ_LEG_ARMED + tx] = 0x5A; r[FV_OBJ_STEP_TICKET + tx] = 0x5A; r[FV_OBJ_SCHED_COUNTDOWN + tx] = 0x5A;   // poison: the three STZs
       for (int k = 0; k < 16; k++) {                          // the object's 16-entry fn table
         int e = 0x12001 + tx * 16 + k * 2;                    // $7F2001 + obj*32 + k*2
         r[e] = (uint8_t)(0x40 + k); r[e + 1] = (uint8_t)(0x0A + t);
       }
-      for (int k = 0; k < 0x800; k++) r[0x10580 + k] = (uint8_t)(k * 7 + 3);  // the return-stack page
+      for (int k = 0; k < 0x800; k++) r[FV_CALL_SAVE + k] = (uint8_t)(k * 7 + 3);  // the return-stack page
       r[FR_SCRIPT_REQUEST_FLAGS] |= 0x02;                                     // C0/31B1 inert by its own gate -- seeded
                                                              // before the snapshot, or iteration 0 reads
                                                              // its own store as a ROM write
@@ -119,43 +120,43 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
                              int idx, int oper, int st, const int IP) {
   (void)s; (void)ii;
   // ---- the script: the opcode plus four operand bytes, so even 0x4A's five-byte form is fed
-  r[0x12001 + IP] = (uint8_t)OPS[oi].op;
-  r[0x12001 + IP + 1] = (uint8_t)oper;
-  r[0x12001 + IP + 2] = 0x7E;                 // op 0x4A pointer MID -> bank $7E when used
-  r[0x12001 + IP + 3] = 0x7E;                 // op 0x4A pointer bank
-  r[0x12001 + IP + 4] = (uint8_t)(0xA0 + sv); // op 0x4A value
+  r[FV_SCRIPT_IMAGE + 1 + IP] = (uint8_t)OPS[oi].op;
+  r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)oper;
+  r[FV_SCRIPT_IMAGE + 1 + IP + 2] = 0x7E;                 // op 0x4A pointer MID -> bank $7E when used
+  r[FV_SCRIPT_IMAGE + 1 + IP + 3] = 0x7E;                 // op 0x4A pointer bank
+  r[FV_SCRIPT_IMAGE + 1 + IP + 4] = (uint8_t)(0xA0 + sv); // op 0x4A value
   // ---- per-object state the arms select on
-  r[FR_CURRENT_OBJECT] = (uint8_t)idx; r[0x016E] = 0x00;
+  r[FR_CURRENT_OBJECT] = (uint8_t)idx; r[FR_CURRENT_OBJECT + 1] = 0x00;
   // $7F2000 is the object count: C0/5B95 scans candidates from (it * 2) downwards, so every opcode
   // that reaches the actor collision depends on it. Seeded here for every case, so a value set in one
   // opcode's block cannot leak into the next.
-  r[0x12000] = 0x08;
-  r[0x10B01 + idx] = (uint8_t)st;             // op 0xAB's arm selector
+  r[FV_SCRIPT_IMAGE] = 0x08;
+  r[FV_OBJ_ANIM_OP_STATE + idx] = (uint8_t)st;             // op 0xAB's arm selector
   // ops 0xBA/0xBC/0xBD compare this counter against $08/$10/$20, so it must reach values below,
   // equal to and above those limits, or two of their three arms never run.
-  r[0x10A01 + idx] = (uint8_t)(sv == 0 ? 0x00 : sv == 1 ? 0x08 : sv == 2 ? 0x10 :
+  r[FV_OBJ_WAIT_COUNT + idx] = (uint8_t)(sv == 0 ? 0x00 : sv == 1 ? 0x08 : sv == 2 ? 0x10 :
                                sv == 3 ? 0x20 : 0x40);   // op 0xAD's counter
   r[FV_OBJ_LEVEL + idx] = (uint8_t)st;              // op 0x00's priority
-  r[0x1781 + idx] = 0x02;                     // op 0xAB's "same id?" comparand
-  r[0x1780 + idx] = (uint8_t)(sv & 1);        // op 0xAB's conditional-$1680 gate
+  r[FV_OBJ_ANIM_ONCE_ID + idx] = 0x02;                     // op 0xAB's "same id?" comparand
+  r[FV_OBJ_ANIM_PLAY + idx] = (uint8_t)(sv & 1);        // op 0xAB's conditional-$1680 gate
   r[FV_OBJ_ANIM_MODE + idx] = (uint8_t)(sv == 2 ? 0xFF : 0x30);
   r[FV_OBJ_ANIM_PHASE + idx] = 0x5A; r[FV_OBJ_ANIM_TIMER + idx] = 0x5A;          // poison
-  r[0x1000 + idx] = (uint8_t)(0x80 | sv);     // op 0x87's bit-7 carry-over
+  r[FV_OBJ_SCHED_PERIOD + idx] = (uint8_t)(0x80 | sv);     // op 0x87's bit-7 carry-over
   // ops 0x0B/0x0C read-modify-write $1000 at the operand's object, and 0x0B's carry turns on whether
   // that target is self, which the grid reaches because OPER carries 0x02 and IDX is 0x02. Seed the
   // operand's slot on both sides of bit 7 so the OR and the AND are each observable.
-  r[0x1000 + oper] = (uint8_t)((sv & 1) ? 0x80 : 0x00);
-  r[0x1C01 + idx] = 0x5A;                     // ops 0x08/0x09 write it
-  r[0x1001 + idx] = 0x5A; r[0x1A00 + idx] = 0x5A;
-  r[0x01D0] = 0x5A; r[0x01D1] = 0x5A; r[0x01D2] = 0x5A; r[0x01D9] = 0x5A;
+  r[FV_OBJ_SCHED_PERIOD + oper] = (uint8_t)((sv & 1) ? 0x80 : 0x00);
+  r[FV_OBJ_CALL_BUSY + idx] = 0x5A;                     // ops 0x08/0x09 write it
+  r[FV_OBJ_SCHED_COUNTDOWN + idx] = 0x5A; r[FV_OBJ_SPEED + idx] = 0x5A;
+  r[FV_POKE_PTR] = 0x5A; r[FV_POKE_PTR + 1] = 0x5A; r[FV_POKE_PTR + 2] = 0x5A; r[0x01D9] = 0x5A;
   r[FR_PLAYER_CONTROL] = 0x5A; r[0x10000] = 0x5A;
   // op 0x00's $7F0580 ladder: one non-zero slot above the seeded priority, so both its paths run
-  for (int k = 0; k < 0x400; k++) r[0x10580 + k] = 0x00;
-  r[0x10580 + ((6 * 0x80 + idx) & 0xFFFF)]     = 0x3F;
-  r[0x10580 + ((6 * 0x80 + idx + 1) & 0xFFFF)] = 0x07;      // slot[6] = $073F
+  for (int k = 0; k < 0x400; k++) r[FV_CALL_SAVE + k] = 0x00;
+  r[FV_CALL_SAVE + ((6 * 0x80 + idx) & 0xFFFF)]     = 0x3F;
+  r[FV_CALL_SAVE + ((6 * 0x80 + idx + 1) & 0xFFFF)] = 0x07;      // slot[6] = $073F
   // ---- state the handlers below branch on, driven off the ov/sv grid so that every arm is
   // reached rather than merely compiled.
-  r[0x0F80 + idx] = (uint8_t)((sv & 1) ? 0x80 : 0x00);      // op 0x8B's priority-block gate (bit 7)
+  r[FV_OBJ_PRIO_MODE + idx] = (uint8_t)((sv & 1) ? 0x80 : 0x00);      // op 0x8B's priority-block gate (bit 7)
   // op 0x8B indexes the collision planes by the word $01D9|$01DA<<8, and its two operands are the
   // script bytes at IP+1 and IP+2, so seed the cell it will land on, with bit 6 set in one plane and
   // clear in the other, swapped by sv, so both 0x20 and 0x30 come out.
@@ -167,23 +168,23 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   // ($1801|$1881<<8), a different cell from the one op 0x8B computes from its operands, so that one is
   // seeded too, with bit 6 set in one plane and clear in the other so both $30 and $20 come out.
   r[0x0F01 + idx] = 0x5A;
-  r[0x1C80 + idx] = 0x5A; r[0x1301 + idx] = 0x5A; r[0x1A81 + idx] = 0x5A;
+  r[FV_OBJ_COLLISION_FLAGS + idx] = 0x5A; r[FV_OBJ_STATIC_FRAME + idx] = 0x5A; r[FV_OBJ_VISIBLE + idx] = 0x5A;
   // ---- the two conditional branches need a usable mode byte. The shared operand at IP+3 is $7E (op
   // 0x4A's pointer bank), and C0/6467 is a 16-entry table, so $7E would send every case off the end.
   // Modes 0..15 are driven off the grid. Bit 7 is set on half of them for op 0x16 only, where it is
   // not part of the mode but selects the $7F0100 page and is masked away; op 0x12 uses the byte raw,
   // so bit 7 there would only make the mode off-table.
-  if (OPS[oi].op == 0x12) r[0x12001 + IP + 3] = (uint8_t)((sv * 3 + ov) & 0x0F);
+  if (OPS[oi].op == 0x12) r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)((sv * 3 + ov) & 0x0F);
   if (OPS[oi].op == 0x16)
-    r[0x12001 + IP + 3] = (uint8_t)(((sv * 3 + ov) & 0x0F) | ((ov & 1) ? 0x80 : 0x00));
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(((sv * 3 + ov) & 0x0F) | ((ov & 1) ? 0x80 : 0x00));
   // the compared operands: the local array C0/62ED reads at $7F0200 + var*2 and the global byte
   // C0/6410/6427 reads at $7F0000 + index (+$100 on the bit-7 arm).
   // Note: one seed is $FF on purpose. Op 0x72 is a 16-bit `INC`, whose high byte changes only when
   // the low byte carries, so $FF is the only input that tells a 16-bit increment from an 8-bit one.
-  r[0x10200 + ((oper * 2) & 0xFFFF)] = (uint8_t)(sv == 4 ? 0xFF : 0xA0 + sv);
+  r[FV_LOCAL_VARS + ((oper * 2) & 0xFFFF)] = (uint8_t)(sv == 4 ? 0xFF : 0xA0 + sv);
   // ops 0x72 and 0x76 are 16-bit writers of this array, so the byte above the variable is an output
   // too. It is poisoned, or a port that made them 8-bit would compare equal here.
-  r[0x10200 + ((oper * 2 + 1) & 0xFFFF)] = 0x5A;
+  r[FV_LOCAL_VARS + ((oper * 2 + 1) & 0xFFFF)] = 0x5A;
   r[0x10000 + oper] = (uint8_t)(0xA0 + sv);
   r[0x10000 + oper + 0x100] = (uint8_t)(0x5A + sv);
   // Note: $01DA and $01DC must differ. They are the high bytes the 16-bit predicate modes 8-15 read and
@@ -198,13 +199,13 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   { static const int OUT1[] = { 0x0C00, 0x0C01, 0x1600, 0x1800, 0x1801, 0x1880, 0x1881,
                                 0x1900, 0x1980 };
     for (int k = 0; k < (int)(sizeof(OUT1)/sizeof(OUT1[0])); k++) r[OUT1[k] + idx] = 0x5A;
-    r[0x10B00 + idx] = 0x5A;                             // $7F0B00,X, the anim drain's phase
+    r[FV_OBJ_STEP_FREE + idx] = 0x5A;                             // $7F0B00,X, the anim drain's phase
     // C0/ACFD's and C0/ABA2's direct-page staging. $01DA and $01DC are left out on purpose: the
     // 16-bit predicate modes read them (see the note above).
     static const int DPO[] = { 0x01DB, 0x01DE, 0x01DF, 0x01E0, 0x01E1, 0x01E2, 0x01E3, 0x01E4,
                                0x01E5, 0x01E9, 0x01EA, 0x01EF, 0x01F0, 0x01F1, 0x01F2, 0x01F3 };
     for (int k = 0; k < (int)(sizeof(DPO)/sizeof(DPO[0])); k++) r[DPO[k]] = 0x5A; }
-  { int c8e = (r[0x1801 + idx] | (r[0x1881 + idx] << 8)) & 0xFFFF;
+  { int c8e = (r[MR_FIELD_OBJ_X + 1 + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8)) & 0xFFFF;
     r[FR_TILE_PROP1 + c8e] = (uint8_t)((sv & 1) ? 0x40 : 0x00);
     r[FR_TILE_PROP2 + c8e] = (uint8_t)((sv & 2) ? 0x40 : 0x00); }
   // Note: $1A80 and $1780 must not share a driver: the move opcodes' done arm needs $1A80 != 0 and
@@ -223,27 +224,27 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
                                         0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, 0x9F };
       int k = ov * 5 + sv, ph = ((k / 15) * 2 + ii) % 4;
       int sc = SUBS[k % 15];
-      r[0x12001 + IP + 1] = (uint8_t)sc;
+      r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)sc;
       // phase 0 = start, 1 = the finish state, 2 = start-but-busy, 3 = somebody else's mode.
       // op 0x9E finishes on $0D where 0x92..0x95 finish on $03.
       r[FR_WINDOW_FX_STATE] = (uint8_t)(ph == 0 ? 0x00
                           : ph == 1 ? (sc == 0x9E ? 0x0D : 0x03)
                           : ph == 2 ? 0x00 : 0x07);
-      r[0x0350] = (uint8_t)(ph == 2 ? 0x01 : 0x00); }
-    r[0x12001 + IP + 2] = (uint8_t)(0x21 + ov * 7);   // the three operands $90/$97 consume
-    r[0x12001 + IP + 3] = (uint8_t)(0x54 - ov * 3);
-    r[0x12001 + IP + 4] = (uint8_t)(0x8A + ov * 5);
+      r[FV_WIPE_MODE] = (uint8_t)(ph == 2 ? 0x01 : 0x00); }
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x21 + ov * 7);   // the three operands $90/$97 consume
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(0x54 - ov * 3);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 4] = (uint8_t)(0x8A + ov * 5);
     // Note: the low bits must be non-zero on every row. TRB clears bit 7 and leaves the rest, a store
     // of 0 clears everything, and with $0128 = $80 exactly the two agree. Keyed to sv, never zero.
     r[FR_HDMAEN_SHADOW] = (uint8_t)(0x80 | (0x15 + sv * 3));    // TRB $28 clears bit 7 -- seed it set
     r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(0x02 | (ov * 9));           // ...and TRB $54 clears bit 1
     r[FR_INIDISP_SHADOW] = (uint8_t)(0x40 + ov);                 // the brightness the short finish zeroes
     r[FR_IRIS_CENTER_X] = 0x5A; r[FR_IRIS_CENTER_Y] = 0x5A; r[0x013C] = 0x5A; r[FR_IRIS_TARGET_RADIUS] = 0x5A;
-    r[0x01DF] = 0x5A; r[0x0351] = 0x5A; r[0x0352] = 0x5A; r[0x0353] = 0x5A; r[0x0354] = 0x5A;
+    r[0x01DF] = 0x5A; r[FV_WIPE_STEP] = 0x5A; r[FV_WIPE_TABLE_PTR] = 0x5A; r[FV_WIPE_TABLE_PTR + 1] = 0x5A; r[FV_WIPE_TABLE_PTR + 2] = 0x5A;
     r[FR_W12SEL_SHADOW] = 0x5A; r[FR_W34SEL_SHADOW] = 0x5A; r[FR_WOBJSEL_SHADOW] = 0x5A;
     r[FR_WH2_SHADOW] = 0x5A;   // poisoned and never written: the ROM skips it between
     r[FR_WH3_SHADOW] = 0x5A;   //   $0BDB and $0BDD, so a port that clears the whole run is caught
-    r[0x11522] = 0x5A; r[0x11523] = 0x5A;
+    r[FV_TMW_SHADOW] = 0x5A; r[FV_TSW_SHADOW] = 0x5A;
   }
   // ---- op 0xE4 copies a tile rectangle, up to eight planes per call.
   if (OPS[oi].op == 0xE4) {
@@ -254,7 +255,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // moves and neither merge, so C0/B096's own spills to $01DF-$01E2 are not overwritten by the
     // bit-6/bit-7 blocks before the compare.
     { static const uint8_t MASK[6] = { 0x00, 0x3F, 0x41, 0x79, 0x82, 0xFF };
-      r[0x12001 + IP + 7] = MASK[ov]; }
+      r[FV_SCRIPT_IMAGE + 1 + IP + 7] = MASK[ov]; }
     // A small rect near the plane origin: width/height are (x2-x1) and (y2-y1) as separate 8-bit
     // subtractions, so the two halves of each pair are independent coordinates.
     // Note: one row must overflow 256 columns. C0/B096 advances a row by arithmetic (back up width+1,
@@ -264,14 +265,14 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       static const uint8_t Y1[5] = { 0x01, 0x00, 0x02, 0x04, 0x01 };
       static const uint8_t W[5]  = { 0x03, 0x00, 0x02, 0x05, 0x20 };   // x2 = x1 + W
       static const uint8_t H[5]  = { 0x02, 0x00, 0x04, 0x01, 0x03 };   // y2 = y1 + H
-      r[0x12001 + IP + 1] = X1[sv];
-      r[0x12001 + IP + 2] = Y1[sv];
-      r[0x12001 + IP + 3] = (uint8_t)(X1[sv] + W[sv]);
-      r[0x12001 + IP + 4] = (uint8_t)(Y1[sv] + H[sv]);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 1] = X1[sv];
+      r[FV_SCRIPT_IMAGE + 1 + IP + 2] = Y1[sv];
+      r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(X1[sv] + W[sv]);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 4] = (uint8_t)(Y1[sv] + H[sv]);
       // The destination is offset from the source in both axes, so a row-advance error that lands
       // one row off does not still copy the right bytes.
-      r[0x12001 + IP + 5] = (uint8_t)(X1[sv] + 0x10);
-      r[0x12001 + IP + 6] = (uint8_t)(Y1[sv] + 0x08); }
+      r[FV_SCRIPT_IMAGE + 1 + IP + 5] = (uint8_t)(X1[sv] + 0x10);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 6] = (uint8_t)(Y1[sv] + 0x08); }
     // The six plane windows the bases name ($3000/$3040/$3080/$30C0/$7000/$7040), filled with a
     // pattern that varies per byte so a wrong base or a wrong row stride shows up, and whose bit 0 and
     // bit 1 vary independently for the two merge arms.
@@ -279,12 +280,12 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       r[FR_MAP_BG1_CELLS + k] = (uint8_t)((k * 7 + (k >> 5) + ov * 13) & 0xFF);
     for (int k = 0; k < 0x0800; k++)
       r[FR_TILE_PROP1 + k] = (uint8_t)((k * 5 + (k >> 4) + sv * 11) & 0xFF);
-    r[0x013E] = 0x5A; r[0x013F] = 0x5A; r[0x0140] = 0x5A; r[0x0141] = 0x5A;
-    r[0x0142] = 0x5A; r[0x0143] = 0x5A; r[0x0144] = 0x5A; r[0x0145] = 0x5A;
+    r[FV_TILE_COPY_SRC] = 0x5A; r[FV_TILE_COPY_SRC + 1] = 0x5A; r[FV_TILE_COPY_SRC_END] = 0x5A; r[FV_TILE_COPY_SRC_END + 1] = 0x5A;
+    r[FV_TILE_COPY_DST] = 0x5A; r[FV_TILE_COPY_DST + 1] = 0x5A; r[FV_TILE_COPY_PLANE_MASK] = 0x5A; r[FV_TILE_COPY_STYLE] = 0x5A;
     r[0x01DB] = 0x5A; r[0x01DC] = 0x5A; r[0x01DD] = 0x5A; r[0x01DE] = 0x5A;
     r[0x01DF] = 0x5A; r[0x01E0] = 0x5A; r[0x01E1] = 0x5A; r[0x01E2] = 0x5A;
     r[0x01E3] = 0x5A; r[0x01E4] = 0x5A; r[0x01F0] = 0x5A; r[0x01F1] = 0x5A;
-    r[0x01C7] = 0x5A; r[0x01C8] = 0x5A; r[0x01D9] = 0x5A;
+    r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A; r[0x01D9] = 0x5A;
     r[FR_TRANSFER_REQ] = (uint8_t)(0x05 + ov);   // 0xE4 must not touch it; 0xE5 sets bit 5
   }
   // ---- the mover neighbourhood. All eight park on their own opcode and only one arm of each
@@ -296,16 +297,16 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       OPS[oi].op == 0xB5 || OPS[oi].op == 0xB6) {
     // Note: $1A01 and $1A80 must not share a driver: the legged members split on both, and the three
     // exits (busy-park / leg-drain / start) need all three combinations.
-    r[0x1A01 + idx] = (uint8_t)((sv == 0) ? 0x07 : 0x00);
-    r[0x1A80 + idx] = (uint8_t)((sv == 0 || sv == 1) ? 0x03 : 0x00);
+    r[FV_OBJ_STEP_TICKET + idx] = (uint8_t)((sv == 0) ? 0x07 : 0x00);
+    r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)((sv == 0 || sv == 1) ? 0x03 : 0x00);
     // $1C81 bit 0 gates C0/305D (0x97/0xA1) and bit 1 gates C0/30B3 (0x9E/0x9F/0x98/0x99);
     // op 0x8F tests neither.
-    r[0x1C81 + idx] = (uint8_t)((ov & 1) ? 0x03 : 0x00);
-    r[0x1000 + idx] = (uint8_t)(0x04 + ov);
-    r[0x12001 + IP + 1] = (uint8_t)((OPS[oi].op == 0x9F || OPS[oi].op == 0x99 ||
+    r[FV_OBJ_SNAP_FLAGS + idx] = (uint8_t)((ov & 1) ? 0x03 : 0x00);
+    r[FV_OBJ_SCHED_PERIOD + idx] = (uint8_t)(0x04 + ov);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)((OPS[oi].op == 0x9F || OPS[oi].op == 0x99 ||
                                      OPS[oi].op == 0x8F || OPS[oi].op == 0x95 ||
                                      OPS[oi].op == 0xB6) ? ((ov % 3) * 2) : (0x06 + (ov % 3) * 2));
-    r[0x12001 + IP + 2] = (uint8_t)(0x03 + ov);            // the legged pair's duration
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x03 + ov);            // the legged pair's duration
     // Only the objects this family can name are touched: the sweep carries one RAM image from case to
     // case, so wider writes would leak into the next opcode. The three slots resolve to objects 6, $0A
     // and $0E and the raw form names 6, 8 and $0A, so this set covers every target either mode produces.
@@ -322,59 +323,59 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
         // Bit 7 flags the target inactive -- the arm where the three siblings diverge
         // (nothing / self+$1A80 / self). Unreachable without it.
         r[FV_OBJ_STATE + k] = (uint8_t)(((q + sv) % 4 == 0) ? 0x80 : 0x02);
-        r[0x1800 + k] = (uint8_t)(k * 3);  r[0x1801 + k] = TX[(q + ov) % 6];
-        r[0x1880 + k] = (uint8_t)(k * 5);  r[0x1881 + k] = TY[(q + sv) % 6];
+        r[MR_FIELD_OBJ_X + k] = (uint8_t)(k * 3);  r[MR_FIELD_OBJ_X + 1 + k] = TX[(q + ov) % 6];
+        r[MR_FIELD_OBJ_Y + k] = (uint8_t)(k * 5);  r[MR_FIELD_OBJ_Y + 1 + k] = TY[(q + sv) % 6];
         r[FV_OBJ_ANIM_MODE + k] = 0x30; r[FV_OBJ_ANIM_PHASE + k] = 0x5A; r[FV_OBJ_ANIM_TIMER + k] = 0x5A;
-        r[0x1780 + k] = (uint8_t)(((q + ov) & 3) ? 0x00 : 0x01);
+        r[FV_OBJ_ANIM_PLAY + k] = (uint8_t)(((q + ov) & 3) ? 0x00 : 0x01);
       } }
     // Note: C0/5B95's own inputs must be seeded, not inherited. Every step arm calls it, and it scans
     // candidates from $7F2000*2 downwards testing $0F00 / $1100 bit 7 / not-self / $1B01 bit 0,
     // spilling the winner to $01E9; left to leftovers, the arm it reaches would depend on the previous
     // opcode.
-    r[0x1C80 + idx] = (uint8_t)((sv & 1) ? 0x02 : 0x00);   // 5BA3 gate: bit 1 arms the scan
+    r[FV_OBJ_COLLISION_FLAGS + idx] = (uint8_t)((sv & 1) ? 0x02 : 0x00);   // 5BA3 gate: bit 1 arms the scan
     for (int k = 0; k <= 0x10; k += 2) {
       r[0x0F00 + k] = (uint8_t)(((k >> 1) + ov) % 3 ? 0x01 : 0x00);   // active
-      r[0x1B01 + k] = (uint8_t)(((k >> 1) + sv) % 3 ? 0x01 : 0x00);   // solid
+      r[FV_OBJ_SOLID + k] = (uint8_t)(((k >> 1) + sv) % 3 ? 0x01 : 0x00);   // solid
       // ...with positions near self: C0/5B95 reports blocked only when a candidate's box overlaps, so
       // candidates parked wherever the previous case left them make the +$30 heading nudge unreachable.
       if (k != 0x06 && k != 0x08 && k != 0x0A && k != 0x0E) {
-        r[0x1800 + k] = (uint8_t)(0x08 + ((k * 3 + ov) & 0x1F));
-        r[0x1801 + k] = (uint8_t)(0x14 + ((k >> 2) & 1));
-        r[0x1880 + k] = (uint8_t)(0x08 + ((k * 5 + sv) & 0x1F));
-        r[0x1881 + k] = 0x1A;
+        r[MR_FIELD_OBJ_X + k] = (uint8_t)(0x08 + ((k * 3 + ov) & 0x1F));
+        r[MR_FIELD_OBJ_X + 1 + k] = (uint8_t)(0x14 + ((k >> 2) & 1));
+        r[MR_FIELD_OBJ_Y + k] = (uint8_t)(0x08 + ((k * 5 + sv) & 0x1F));
+        r[MR_FIELD_OBJ_Y + 1 + k] = 0x1A;
       }
       if (k != 0x06 && k != 0x08 && k != 0x0A && k != 0x0E)
         r[FV_OBJ_STATE + k] = (uint8_t)(((k >> 1) + sv) % 5 == 0 ? 0x80 : 0x02);
     }
     r[0x0F00 + idx] = 0x01;                                // 5B99: an inactive mover exits early
-    r[0x1780 + idx] = (uint8_t)((ov & 2) ? 0x01 : 0x00);   // moveArriveAnim's own gate, on self
+    r[FV_OBJ_ANIM_PLAY + idx] = (uint8_t)((ov & 2) ? 0x01 : 0x00);   // moveArriveAnim's own gate, on self
     r[FV_OBJ_ANIM_MODE + idx] = 0x30; r[FV_OBJ_ANIM_PHASE + idx] = 0x5A; r[FV_OBJ_ANIM_TIMER + idx] = 0x5A;
     // Self's tile, with a varying sub-tile half so C0/30B3's $FFF0 masking is exercised: it compares
     // the 16-bit positions masked to $FFF0, so with multiples of $10 in the low byte the mask would be
     // a no-op. The $08 offset makes it bite.
-    r[0x1800 + idx] = (uint8_t)(0x08 + ov * 0x20); r[0x1801 + idx] = 0x14;
-    r[0x1880 + idx] = (uint8_t)(0x08 + sv * 0x30); r[0x1881 + idx] = 0x1A;
+    r[MR_FIELD_OBJ_X + idx] = (uint8_t)(0x08 + ov * 0x20); r[MR_FIELD_OBJ_X + 1 + idx] = 0x14;
+    r[MR_FIELD_OBJ_Y + idx] = (uint8_t)(0x08 + sv * 0x30); r[MR_FIELD_OBJ_Y + 1 + idx] = 0x1A;
     // One target is aligned with self: C0/30B3 compares the positions masked to $FFF0, and its CLC exit
     // (aligned, caller completes) needs both axes equal; that row grades its $1900/$1980 pre-clear, its
     // return value and its mask. Object $0A is a target of both the raw form (0x9E/0x98) and the slot
     // form (0x9F/0x99). Y matches on half the rows only, so the Y-adjust path stays reachable too.
-    r[0x1800 + 0x0A] = r[0x1800 + idx]; r[0x1801 + 0x0A] = r[0x1801 + idx];
-    r[0x1880 + 0x0A] = (uint8_t)((sv & 1) ? r[0x1880 + idx] : (r[0x1880 + idx] + 0x20));
-    r[0x1881 + 0x0A] = r[0x1881 + idx];
+    r[MR_FIELD_OBJ_X + 0x0A] = r[MR_FIELD_OBJ_X + idx]; r[MR_FIELD_OBJ_X + 1 + 0x0A] = r[MR_FIELD_OBJ_X + 1 + idx];
+    r[MR_FIELD_OBJ_Y + 0x0A] = (uint8_t)((sv & 1) ? r[MR_FIELD_OBJ_Y + idx] : (r[MR_FIELD_OBJ_Y + idx] + 0x20));
+    r[MR_FIELD_OBJ_Y + 1 + 0x0A] = r[MR_FIELD_OBJ_Y + 1 + idx];
     r[FV_OBJ_STATE + 0x0A] = 0x02;                               // and it must be active to be used
     // ...and one target with X misaligned but Y already equal: C0/30B3's third exit (tx != sx, then
     // ty == sy) sets $1900 and returns 1 without touching $1980, which keeps its pre-cleared value.
     // Object $06 is a target of both addressing forms (raw ov%3==0, and slot 0 -> $0197 = $06).
-    r[0x1800 + 0x06] = (uint8_t)(r[0x1800 + idx] + 0x20);   // masked X differs
-    r[0x1801 + 0x06] = r[0x1801 + idx];                     // ...but the tile is adjacent
-    r[0x1880 + 0x06] = r[0x1880 + idx];                     // masked Y equal
-    r[0x1881 + 0x06] = r[0x1881 + idx];
+    r[MR_FIELD_OBJ_X + 0x06] = (uint8_t)(r[MR_FIELD_OBJ_X + idx] + 0x20);   // masked X differs
+    r[MR_FIELD_OBJ_X + 1 + 0x06] = r[MR_FIELD_OBJ_X + 1 + idx];                     // ...but the tile is adjacent
+    r[MR_FIELD_OBJ_Y + 0x06] = r[MR_FIELD_OBJ_Y + idx];                     // masked Y equal
+    r[MR_FIELD_OBJ_Y + 1 + 0x06] = r[MR_FIELD_OBJ_Y + 1 + idx];
     r[FV_OBJ_STATE + 0x06] = 0x02;
     // op 0x8F's camera box, on the same halved bytes op 0x28 uses.
     { static const uint8_t CX[5] = { 0x20, 0x22, 0x24, 0x0C, 0x3C };
       r[FR_CAM_LEFT] = CX[sv]; r[FR_CAM_LEFT + 1] = 0x5B;
       r[FR_CAM_TOP] = CX[(sv + 2) % 5]; r[FR_CAM_TOP + 1] = 0x5B; }
-    r[0x1900 + idx] = 0x5A; r[0x1980 + idx] = 0x5A;
+    r[FV_OBJ_VEL_X + idx] = 0x5A; r[FV_OBJ_VEL_Y + idx] = 0x5A;
     // Note: $1600 must hold a legal facing (0..3), not poison. C0/5B95 reads it at 5BA9 and does "ASL
     // A / STA $D9" with no mask, then 5BE4 "LDX $D9" / 5BE6 "JSR ($5BF2,X)" dispatches through it; a $5A
     // would index past the four-entry table and the oracle would run away, corrupting its RAM for every
@@ -382,36 +383,36 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     r[FV_OBJ_FACING + idx] = (uint8_t)(ov & 3);
     r[0x01E3] = 0x5A; r[0x01E4] = 0x5A;   // ops 0xB5/0xB6's `STY $E3`, 16-bit
     r[0x01E9] = 0x5A; r[0x01EA] = 0x5A; r[0x01DB] = 0x5A; r[0x01DD] = 0x5A;
-    r[0x01F2] = 0x5A; r[0x01F3] = 0x5A;
+    r[FV_HEADING_TARGET_X] = 0x5A; r[FV_HEADING_TARGET_Y] = 0x5A;
   }
   if (OPS[oi].op == 0x97 || OPS[oi].op == 0xA1 || OPS[oi].op == 0x9D) {
     // op 0x97 reads both targets through the scene-var array, so the array must hold tile values that
     // straddle the object's own tile; otherwise every case is "arrived" or none is, and the four-way
     // arm split collapses.
     for (int k = 0; k < 0x200; k++)
-      r[0x10200 + k] = (uint8_t)((k & 1) ? 0x5A : (0x1C + ((k + ov) & 0x0F)));
-    r[0x12001 + IP + 1] = (uint8_t)(0x02 + ov * 2);
-    r[0x12001 + IP + 2] = (uint8_t)(0x03 + ov * 2);
+      r[FV_LOCAL_VARS + k] = (uint8_t)((k & 1) ? 0x5A : (0x1C + ((k + ov) & 0x0F)));
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(0x02 + ov * 2);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x03 + ov * 2);
   }
   if (OPS[oi].op == 0x92 || OPS[oi].op == 0x96 || OPS[oi].op == 0x97 || OPS[oi].op == 0x9C)
-    r[0x1780 + idx] = (uint8_t)(ov & 1);
-  r[0x1A80 + idx] = (uint8_t)(sv & 1);                      // op 0x92's in-progress flag
-  r[0x1A01 + idx] = (uint8_t)(ov & 1);                      // ...and the mover ticket it tests
-  r[0x1C81 + idx] = (uint8_t)(sv & 1);                      // op 0x96's snap-to-centre opt-in
+    r[FV_OBJ_ANIM_PLAY + idx] = (uint8_t)(ov & 1);
+  r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(sv & 1);                      // op 0x92's in-progress flag
+  r[FV_OBJ_STEP_TICKET + idx] = (uint8_t)(ov & 1);                      // ...and the mover ticket it tests
+  r[FV_OBJ_SNAP_FLAGS + idx] = (uint8_t)(sv & 1);                      // op 0x96's snap-to-centre opt-in
   // ...and bit 1 back on for the mover family, after the generic line above (which runs later in this
   // function than their own block and clears it). Bit 0 gates C0/305D and bit 1 gates C0/30B3; without
   // bit 1 C0/30B3 is never called.
   if (OPS[oi].op == 0x9E || OPS[oi].op == 0x9F || OPS[oi].op == 0x98 || OPS[oi].op == 0x99 ||
       OPS[oi].op == 0x94 || OPS[oi].op == 0x95 || OPS[oi].op == 0xB5 || OPS[oi].op == 0xB6) {
-    r[0x1C81 + idx] = (uint8_t)((ov & 1) ? 0x02 : 0x00);
+    r[FV_OBJ_SNAP_FLAGS + idx] = (uint8_t)((ov & 1) ? 0x02 : 0x00);
     // ...and restore the two head flags the generic lines above also clobber. `$1A01 = ov & 1` would
     // make the ticket busy exactly when the $1C81 bit-1 gate (also `ov & 1`) is set, and a busy ticket
     // parks at the head before the gate is reached, so C0/30B3 would be unreachable for the six
     // non-legged callers. The ticket is driven from sv so the two are independent.
-    r[0x1A01 + idx] = (uint8_t)((sv == 0) ? 0x07 : 0x00);
-    r[0x1A80 + idx] = (uint8_t)((sv == 0 || sv == 1) ? 0x03 : 0x00);
+    r[FV_OBJ_STEP_TICKET + idx] = (uint8_t)((sv == 0) ? 0x07 : 0x00);
+    r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)((sv == 0 || sv == 1) ? 0x03 : 0x00);
   }
-  r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;                       // poison the STY $C7 IP spill
+  r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;                       // poison the STY $C7 IP spill
   r[0x01EE] = 0x5A; r[0x01DA] = 0x5A;                       // ...and the heading / tile-Y scratch
   // ...and only then the two high bytes the 16-bit predicate modes read. This must come after the
   // $01DA poison above, which would otherwise reset it (see the $01DA / $01DC note above).
@@ -420,21 +421,21 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   // continues when it is non-zero, and falling through (== 0) runs the ROM's panic handler, which
   // never returns (`3570 3572 3574 3577 2E1E ...`). $0129 (a request already in flight) and
   // $7F0A00+idx (ours completed) pick between park / issue / consume.
-  r[0x012D] = 0x01;
+  r[FV_STRING_TABLE_PTR + 2] = 0x01;
   // op 0xB8 writes $012B/$012C/$012D, so they must be poisoned for it even though op 0xBB needs $012D
   // non-zero as an input. Both hold: 0xB8 runs before anything reads them.
-  if (OPS[oi].op == 0xB8) { r[0x012B] = 0x5A; r[0x012C] = 0x5A; r[0x012D] = 0x5A; }
+  if (OPS[oi].op == 0xB8) { r[FV_STRING_TABLE_PTR] = 0x5A; r[FV_STRING_TABLE_PTR + 1] = 0x5A; r[FV_STRING_TABLE_PTR + 2] = 0x5A; }
   // ops 0x48/0x49 read through a script-supplied 24-bit pointer; the shared operands make
   // it $7E7E?? which is real WRAM in the flat image, so seed a recognisable pair there.
   if (OPS[oi].op == 0x48 || OPS[oi].op == 0x49) {
-    r[0x01CD] = 0x5A; r[0x01CE] = 0x5A; r[0x01CF] = 0x5A;
+    r[FV_PEEK_PTR] = 0x5A; r[FV_PEEK_PTR + 1] = 0x5A; r[FV_PEEK_PTR + 2] = 0x5A;
     r[0x7E00 + (sv & 7)] = (uint8_t)(0xC3 + sv); r[0x7E01 + (sv & 7)] = (uint8_t)(0xD4 + sv);
   }
   r[MR_FIELD_TEXTBOX_STATE] = (uint8_t)((sv == 1) ? 0x01 : 0x00);
-  r[0x10A00 + idx] = (uint8_t)((sv == 2) ? 0x01 : 0x00);
+  r[FV_OBJ_TEXTBOX_LATCH + idx] = (uint8_t)((sv == 2) ? 0x01 : 0x00);
   r[FR_TEXTBOX_STRING_ID] = 0x5A; r[FR_TEXTBOX_SPEAKER_OBJ] = 0x5A; r[0x0132] = 0x5A; r[FR_TEXTBOX_POS_REQ] = 0x5A;   // $0130 poisoned: the 3 variants differ only in what they store there
   r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(0x20 | (sv & 1));   // TRB must clear bit 5 and leave the rest alone
-  r[FV_OBJ_STATE + oper] = 0x5A; r[0x1A81 + oper] = 0x5A;         // ops 0x0A/0x7C/0x7D write the operand's object
+  r[FV_OBJ_STATE + oper] = 0x5A; r[FV_OBJ_VISIBLE + oper] = 0x5A;         // ops 0x0A/0x7C/0x7D write the operand's object
   // op 0xEE reads $2143, which is not WRAM: it is the SPC700's output mailbox, served to the CPU from
   // apu->outPorts[3]. Seed it on both sides of the `AND #0F` test (sv*3 gives low nibbles 0,3,6,C,5, so
   // the advance arm and the park arm both run) and hand the port the same byte via g_ctApuPort3.
@@ -446,7 +447,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   // 0x18 branches on the storyline byte $7F0000; drive it both sides of the operand.
   r[0x10000] = (uint8_t)(sv < 2 ? 0x00 : 0xF0);
   r[FR_ACK_FADE_FLAGS] = (uint8_t)((sv & 1) ? 0x02 : 0x00);   // 0xF2 parks on bit 1, 0xF3 on bit 3
-  r[FR_INIDISP_SHADOW] = 0x5A; r[0x011B] = 0x5A; r[0x011C] = 0x5A; r[0x011D] = 0x5A;
+  r[FR_INIDISP_SHADOW] = 0x5A; r[FV_BRIGHT_FADE_TARGET] = 0x5A; r[FV_BRIGHT_FADE_RATE] = 0x5A; r[FV_BRIGHT_FADE_COUNTDOWN] = 0x5A;
   // ---- op 0x8D's outputs are poisoned (OUT1 above): this sweep reuses one RAM image across all
   // cases, so the previous case's oracle run leaves $7E in $1801, and a port that dropped the high
   // half of the 16-bit `4C31 STA $1800,X` would compare equal to it.
@@ -473,8 +474,8 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // ChangeLocation handler C0/3B1B, not by this opcode), so they are seeded, not poisoned.
     r[MR_FIELD_LEAD_TILE_X] = 0x11; r[MR_FIELD_LEAD_TILE_Y] = 0x22; r[MR_FIELD_LEAD_FACING] = (uint8_t)(sv * 3);
     // The leader object the follow arm copies from ($0197 = 4 above).
-    r[0x1800 + 4] = 0x34; r[0x1801 + 4] = 0x12;
-    r[0x1880 + 4] = 0x78; r[0x1881 + 4] = 0x56; r[FV_OBJ_FACING + 4] = 0x03;
+    r[MR_FIELD_OBJ_X + 4] = 0x34; r[MR_FIELD_OBJ_X + 1 + 4] = 0x12;
+    r[MR_FIELD_OBJ_Y + 4] = 0x78; r[MR_FIELD_OBJ_Y + 1 + 4] = 0x56; r[FV_OBJ_FACING + 4] = 0x03;
     // Note: $0198/$019A/$019C are not poisoned. They are the high halves of the three 16-bit `STX
     // $97/$99/$9B` spills, so the ROM writes 0 into them and a port that skipped the write compares
     // equal (the poison audit names all three). But they are also inputs: `436E LDX $97` and `437D LDX
@@ -491,7 +492,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
                                0x1300, 0x1400, 0x1401, 0x1480, 0x1481, 0x1500, 0x1501, 0x1580,
                                0x1581, 0x1201, 0x1901 };
     for (int k = 0; k < (int)(sizeof(P80)/sizeof(P80[0])); k++) r[P80[k] + idx] = 0x5A;
-    r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;                     // 4496's STY $C7 spill
+    r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;                     // 4496's STY $C7 spill
   }
   // ---- the call family (0x02/0x03/0x05/0x06/0x07). The target's live IP must be non-zero, or the
   // `STA $7F0580,X` that saves it writes 0 over the cleared ladder and grades nothing; its priority
@@ -504,7 +505,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       int t = tg[k];
       r[FV_OBJ_IP + t] = (uint8_t)(0x40 + sv); r[FV_OBJ_IP + 1 + t] = 0x0E;   // a live IP worth saving
       r[FV_OBJ_LEVEL + t] = (uint8_t)(sv < 2 ? 0x0F : sv == 2 ? 0x07 : 0x02);
-      r[0x1A80 + t] = 0x5A; r[0x1A01 + t] = 0x5A;
+      r[FV_OBJ_LEG_ARMED + t] = 0x5A; r[FV_OBJ_STEP_TICKET + t] = 0x5A;
     }
     // operand 2 is $7E by default -> priority 7, slot $E. Occupy $7F0580 + 7*128 + tgt on one
     // sv so the defer arm meets a taken slot as well as a free one.
@@ -518,10 +519,10 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   if (OPS[oi].op == 0x05 || OPS[oi].op == 0x06 || OPS[oi].op == 0x07) {
     for (int k = 0; k < 8; k++) r[FV_PARTY_LEAD + k] = 0x80;          // every slot empty by default
     if (sv != 0) r[FV_PARTY_LEAD + (oper & 7)] = (uint8_t)((sv & 1) ? idx : 0x04);
-    r[0x1C01 + 0x04] = (uint8_t)((sv == 2) ? 0x01 : 0x00);
+    r[FV_OBJ_CALL_BUSY + 0x04] = (uint8_t)((sv == 2) ? 0x01 : 0x00);
     r[FV_OBJ_STATE + 0x04] = (uint8_t)((sv == 3) ? 0x80 : 0x04);
     r[FV_OBJ_LEVEL + 0x04] = 0x05; r[FV_OBJ_IP + 0x04] = 0xC7; r[FV_OBJ_IP + 1 + 0x04] = 0x0E;
-    r[0x1A80 + 0x04] = 0x5A; r[0x1A01 + 0x04] = 0x5A;
+    r[FV_OBJ_LEG_ARMED + 0x04] = 0x5A; r[FV_OBJ_STEP_TICKET + 0x04] = 0x5A;
   }
   // ---- the C0/3D7A neighbourhood. 0xF3 gates on $0118 bit 3; 0xE7 is a three-state counter at
   // $1D00 whose arms are 0 / 1 / anything-else. Drive both off sv so all three of 0xE7's arms and both
@@ -532,12 +533,12 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // Op 0xE6's mask byte must vary: a fixed $7E has bit 0 clear ($1D24 never written) and bits 1 and 2
     // both set, writing the same value; op 0xE5's $45 mask needs bit 3 of its flag byte to vary to
     // tell `& 7` from `& 0x0F`.
-    r[0x12001 + IP + 3] = (uint8_t)(sv + 1);          // 0xE6's select mask: 1,2,3,4,5
-    r[0x12001 + IP + 5] = (uint8_t)(0xB0 + sv);
-    r[0x12001 + IP + 6] = (uint8_t)(0xC0 + sv);
-    r[0x12001 + IP + 7] = (uint8_t)(sv * 5);          // 0xE5's flag byte, bit 3 both ways
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(sv + 1);          // 0xE6's select mask: 1,2,3,4,5
+    r[FV_SCRIPT_IMAGE + 1 + IP + 5] = (uint8_t)(0xB0 + sv);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 6] = (uint8_t)(0xC0 + sv);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 7] = (uint8_t)(sv * 5);          // 0xE5's flag byte, bit 3 both ways
     r[FR_ACK_FADE_FLAGS] = (uint8_t)((sv & 1) ? 0x08 : 0x00);
-    r[0x1D00] = (uint8_t)(sv < 2 ? 0 : sv == 2 ? 1 : 3);
+    r[FV_CAM_SEEK_STATE] = (uint8_t)(sv < 2 ? 0 : sv == 2 ? 1 : 3);
     static const int O3D[] = { 0x013E, 0x013F, 0x0140, 0x0141, 0x0142, 0x0143, 0x0144,
                                0x0145, 0x01BC, 0x1D4E, 0x1D4F, 0x1D4D, 0x1D24, 0x1D25,
                                0x1D26, 0x1D27, 0x1D28, 0x1D29, 0x1D02, 0x1D03 };
@@ -549,12 +550,12 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   // bit is untestable.
   if (OPS[oi].op == 0x19 || OPS[oi].op == 0x1A || OPS[oi].op == 0x1C ||
       OPS[oi].op == 0x65 || OPS[oi].op == 0x66 || OPS[oi].op == 0x4F) {
-    r[0x10A80 + idx] = (uint8_t)(sv == 1 ? oper : 0x5A);   // 0x1A compares against operand 1
-    r[0x10A81 + idx] = 0x5A;
+    r[FV_OBJ_RESULT + idx] = (uint8_t)(sv == 1 ? oper : 0x5A);   // 0x1A compares against operand 1
+    r[FV_OBJ_RESULT + 1 + idx] = 0x5A;
     // operand 1 doubles as 0x65/0x66's bit selector: bit 7 picks the page, low nibble the
     // mask, and OPER carries 0x21 and 0xFF so both pages and both halves of the table run.
-    r[0x10000 + r[0x12001 + IP + 2]] = (uint8_t)(0xA0 + sv);
-    r[0x10100 + r[0x12001 + IP + 2]] = (uint8_t)(0x50 + sv);
+    r[0x10000 + r[FV_SCRIPT_IMAGE + 1 + IP + 2]] = (uint8_t)(0xA0 + sv);
+    r[0x10100 + r[FV_SCRIPT_IMAGE + 1 + IP + 2]] = (uint8_t)(0x50 + sv);
   }
   // ---- ops 0xA8/0xA9 turn to face a target. Their same-tile fallback runs only when the two objects
   // share a tile, so the target matches this object on some rows; and 0xA9 resolves through
@@ -565,11 +566,11 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // do, and only an empty slot can grade that absence.
     for (int k = 0; k < 8; k++) r[FV_PARTY_LEAD + k] = (uint8_t)((sv == 4) ? 0x80 : 0x04);
     r[FV_OBJ_STATE + t] = (uint8_t)((sv == 3) ? 0x80 : 0x04);        // 55AC BMI -- the skip arm
-    r[0x1801 + t] = (uint8_t)((sv & 1) ? r[0x1801 + idx] : 0x40);
-    r[0x1881 + t] = (uint8_t)((sv & 1) ? r[0x1881 + idx] : 0x60);
-    r[0x1800 + t] = (uint8_t)(0x30 + sv); r[0x1880 + t] = (uint8_t)(0x90 + sv);
+    r[MR_FIELD_OBJ_X + 1 + t] = (uint8_t)((sv & 1) ? r[MR_FIELD_OBJ_X + 1 + idx] : 0x40);
+    r[MR_FIELD_OBJ_Y + 1 + t] = (uint8_t)((sv & 1) ? r[MR_FIELD_OBJ_Y + 1 + idx] : 0x60);
+    r[MR_FIELD_OBJ_X + t] = (uint8_t)(0x30 + sv); r[MR_FIELD_OBJ_Y + t] = (uint8_t)(0x90 + sv);
     r[FV_OBJ_FACING + idx] = 0x5A; r[FV_OBJ_ANIM_TIMER + idx] = 0x5A;
-    r[0x01F0] = 0x5A; r[0x01F1] = 0x5A; r[0x01F2] = 0x5A; r[0x01F3] = 0x5A;
+    r[0x01F0] = 0x5A; r[0x01F1] = 0x5A; r[FV_HEADING_TARGET_X] = 0x5A; r[FV_HEADING_TARGET_Y] = 0x5A;
   }
   // ---- the C0/68C6 assignment grid reads and writes both arrays with different index rules
   // (local = byte, doubled; global = word, raw). Seed a spread of both, and poison the destinations,
@@ -585,9 +586,9 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // for others, a mask-table index for 0x63/0x64 (masked with $0F) and a shift count for 0x6F, whose
     // do-while differs from a while only when the count is zero (the ROM then shifts 256 times).
     { static const uint8_t O1[5] = { 0x00, 0x03, 0x11, 0x07, 0x2A };
-      r[0x12001 + IP + 1] = O1[sv]; }
-    r[0x12001 + IP + 2] = (uint8_t)(sv + 4);
-    r[0x12001 + IP + 3] = (uint8_t)(sv + 9);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 1] = O1[sv]; }
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(sv + 4);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(sv + 9);
     r[0x01D9] = 0x5A; r[0x01DA] = 0x5A;
   }
   // ---- op 0xD8 branches on $0117 bit 0 then $0118 bit 0; sv must reach all three arms, and its two
@@ -605,47 +606,47 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // The last selector is $25: $20 and $30 are compared whole at 489E/48A2, before the `48A6 AND
     // #F0`, so only a $2x that is not $20 tells an exact test from a masked one.
     static const uint8_t SEL[5] = { 0x00, 0x20, 0x43, 0x85, 0x25 };
-    r[0x12001 + IP + 1] = SEL[sv];
-    r[0x12001 + IP + 2] = (uint8_t)((sv == 3) ? 0x06 : 0x39);  // the $8x count word, low
-    r[0x12001 + IP + 3] = (uint8_t)((sv == 3) ? 0x00 : 0xC4);  // ...and high
-    r[0x12001 + IP + 4] = 0x5C;
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = SEL[sv];
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)((sv == 3) ? 0x06 : 0x39);  // the $8x count word, low
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)((sv == 3) ? 0x00 : 0xC4);  // ...and high
+    r[FV_SCRIPT_IMAGE + 1 + IP + 4] = 0x5C;
     // The effect table: half the rows leave a free slot, half fill it completely so the allocator
     // fails and the two allocating arms take their CLC exits. It is also partially full: with every
     // slot free the allocator returns offset 0 whatever its stride; slot 0 occupied makes it return 12.
     for (int k = 0; k < 0x60; k++)
       r[BR_OBJSLOT_REC + k] = (uint8_t)((ov & 1) ? 0x77 : (k == 0 ? 0x77 : 0x00));
-    r[0x10B80 + idx] = (uint8_t)((ov & 2) ? 0x0C : 0xFF);      // active slot vs "none"
-    r[0x10B81 + idx] = (uint8_t)((ov & 2) ? 0x00 : 0xFF);
-    r[0x0F81 + idx] = (uint8_t)(sv + 1);
-    r[0x1400 + idx] = 0x40; r[0x1401 + idx] = 0xF0;            // the $E4 palette source
+    r[FV_OBJ_PAL_ROTATE_REF + idx] = (uint8_t)((ov & 2) ? 0x0C : 0xFF);      // active slot vs "none"
+    r[FV_OBJ_PAL_ROTATE_REF + 1 + idx] = (uint8_t)((ov & 2) ? 0x00 : 0xFF);
+    r[FV_OBJ_PALETTE + idx] = (uint8_t)(sv + 1);
+    r[FV_OBJ_PAL_OFFSET + idx] = 0x40; r[FV_OBJ_PAL_OFFSET + 1 + idx] = 0xF0;            // the $E4 palette source
     r[0x01DB] = 0x5A; r[0x01DC] = 0x5A; r[0x01DD] = 0x5A; r[0x01DE] = 0x5A;
     r[0x01C1] = 0x5A; r[0x01C2] = 0x5A;
     for (int k = 0; k < 0x40; k++) r[0x2100 + k] = 0x5A;       // the MVN destinations
     for (int k = 0; k < 0x40; k++) r[0x2300 + k] = 0x5A;
-    for (int k = 0; k < 0x40; k++) r[0x2000 + k] = 0x5A;
-    for (int k = 0; k < 0x20; k++) r[0x12001 + IP + 4 + k] = (uint8_t)(0xE0 + k);
+    for (int k = 0; k < 0x40; k++) r[BR_CGRAM_BASE + k] = 0x5A;
+    for (int k = 0; k < 0x20; k++) r[FV_SCRIPT_IMAGE + 1 + IP + 4 + k] = (uint8_t)(0xE0 + k);
   }
   // ---- op 0x7A divides distance by velocity, so both axes must be driven zero and non-zero or its
   // three ticket sources (X divide / Y divide / the literal) do not all run. Its speed feeds C0/AC69,
   // so that must vary too.
   if (OPS[oi].op == 0x7A) {
-    r[0x1801 + idx] = 0x20; r[0x1881 + idx] = 0x30;      // this object's tile
+    r[MR_FIELD_OBJ_X + 1 + idx] = 0x20; r[MR_FIELD_OBJ_Y + 1 + idx] = 0x30;      // this object's tile
     // One row puts the target behind the object ($10 against a tile of $20): without a negative delta
     // the `EOR #FF / INC A` magnitude step is never taken.
     { static const uint8_t TX[5] = { 0x35, 0x20, 0x10, 0x20, 0x35 };
-      r[0x12001 + IP + 1] = TX[sv]; }                                     // target X
+      r[FV_SCRIPT_IMAGE + 1 + IP + 1] = TX[sv]; }                                     // target X
     // The target must sometimes sit above the object: C0/AC69's velocity sign comes from the heading,
     // which C0/ABA2 recomputes from these tiles at 4D46 (seeding $01EE directly is pointless), and only
     // a negative Y velocity grades AC69's sign extension of $1981.
     { static const uint8_t TY[5] = { 0x48, 0x48, 0x18, 0x30, 0x48 };
-      r[0x12001 + IP + 2] = TY[sv]; }                                     // target Y
-    r[0x12001 + IP + 3] = (uint8_t)(0x03 + sv);                           // operand 3
-    r[0x1A00 + idx] = (uint8_t)(sv == 4 ? 0x00 : 0x20 + sv * 8);          // speed -> AC69
+      r[FV_SCRIPT_IMAGE + 1 + IP + 2] = TY[sv]; }                                     // target Y
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(0x03 + sv);                           // operand 3
+    r[FV_OBJ_SPEED + idx] = (uint8_t)(sv == 4 ? 0x00 : 0x20 + sv * 8);          // speed -> AC69
     r[0x01EE] = 0x5A;   // an output here: C0/ABA2 at 4D46 recomputes it before AC69 reads it
-    r[0x1900 + idx] = 0x5A; r[0x1901 + idx] = 0x5A;
-    r[0x1980 + idx] = 0x5A; r[0x1981 + idx] = 0x5A;
-    r[0x1B80 + idx] = 0x5A; r[0x1B81 + idx] = 0x5A; r[0x01C1] = 0x5A;
-    r[0x01F0] = 0x5A; r[0x01F1] = 0x5A; r[0x01F2] = 0x5A; r[0x01F3] = 0x5A;
+    r[FV_OBJ_VEL_X + idx] = 0x5A; r[FV_OBJ_VEL_X + 1 + idx] = 0x5A;
+    r[FV_OBJ_VEL_Y + idx] = 0x5A; r[FV_OBJ_VEL_Y + 1 + idx] = 0x5A;
+    r[FV_OBJ_ARC_ARMED + idx] = 0x5A; r[FV_OBJ_ARC_GRAVITY + idx] = 0x5A; r[0x01C1] = 0x5A;
+    r[0x01F0] = 0x5A; r[0x01F1] = 0x5A; r[FV_HEADING_TARGET_X] = 0x5A; r[FV_HEADING_TARGET_Y] = 0x5A;
   }
   // ---- the read-object-state block C0/658F..66A5 and its three skip-branch relatives.
   if (OPS[oi].op == 0x20 || OPS[oi].op == 0x21 || OPS[oi].op == 0x22 || OPS[oi].op == 0x23 ||
@@ -653,19 +654,19 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // Operand 1 is an object index for 0x21/0x23/0x27/0x28, a party slot for 0x22/0x24, and op 0x2D's
     // displacement. One value serves all three roles; do not write it twice.
     int o28 = 0x04 + ov * 6;
-    r[0x12001 + IP + 1] = (uint8_t)((OPS[oi].op == 0x22 || OPS[oi].op == 0x24) ? (ov + 1) : o28);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)((OPS[oi].op == 0x22 || OPS[oi].op == 0x24) ? (ov + 1) : o28);
     // IP+2 is vx for 0x21, vf for 0x23 and the displacement for 0x27/0x28; written once, so the vx ==
     // vy row below survives.
-    r[0x12001 + IP + 2] = (uint8_t)(0x11 + ov * 5);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x11 + ov * 5);
     // One row makes vy equal vx. Op 0x21 loads both bytes before storing either, X first, so with
     // vx == vy the Y byte is the survivor; a port that stores as it loads differs only here.
-    r[0x12001 + IP + 3] = (uint8_t)((ov == 2) ? (0x11 + ov * 5) : (0x40 + ov * 3));
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)((ov == 2) ? (0x11 + ov * 5) : (0x40 + ov * 3));
     // The party-slot table holds distinct values at consecutive addresses: `B5 97 LDA $97,X` indexes
     // by the raw slot, and with a flat table slot and slot*2 would read the same byte.
     for (int k = 0; k < 0x10; k++) r[FV_PARTY_LEAD + k] = (uint8_t)(0x05 + k * 7);
     for (int k = 0; k < 0x100; k++) {
-      r[0x1801 + k] = (uint8_t)(0x03 + ((k * 7 + ov) & 0x1F));
-      r[0x1881 + k] = (uint8_t)(0x42 + ((k * 5 + sv) & 0x1F));   // disjoint from the X range
+      r[MR_FIELD_OBJ_X + 1 + k] = (uint8_t)(0x03 + ((k * 7 + ov) & 0x1F));
+      r[MR_FIELD_OBJ_Y + 1 + k] = (uint8_t)(0x42 + ((k * 5 + sv) & 0x1F));   // disjoint from the X range
       r[FV_OBJ_FACING + k] = (uint8_t)((k + ov) & 0x03);
       r[0x0F00 + k] = (uint8_t)(((k + sv) & 1) ? 0x00 : 0x81);
     }
@@ -678,11 +679,11 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // and the asymmetry (dx <= $0D but dy <= $0C) is graded.
     { static const uint8_t DXV[5] = { 0x10, 0x11, 0x12, 0x1D, 0x1E };   // dx = 0,1,2,$0D,$0E
       static const uint8_t DYV[6] = { 0x18, 0x19, 0x1A, 0x23, 0x24, 0x25 };  // dy = 0,1,2,$0B,$0C,$0D
-      r[0x1801 + o28] = DXV[sv]; r[0x1881 + o28] = DYV[ov]; }
-    r[0x00F8] = (uint8_t)((sv == 0 || sv == 1) ? 0x00 : 0x20);
-    r[0x00F9] = (uint8_t)((sv == 1) ? 0x80 : 0x00);
+      r[MR_FIELD_OBJ_X + 1 + o28] = DXV[sv]; r[MR_FIELD_OBJ_Y + 1 + o28] = DYV[ov]; }
+    r[BR_JOYPAD_HELD_WORD] = (uint8_t)((sv == 0 || sv == 1) ? 0x00 : 0x20);
+    r[BR_JOYPAD_HELD_WORD + 1] = (uint8_t)((sv == 1) ? 0x80 : 0x00);
     r[BR_PARTY_CHAR_ID] = (uint8_t)(0x62 + ov);
-    for (int k = 0; k < 0x200; k++) r[0x10200 + k] = 0x5A;
+    for (int k = 0; k < 0x200; k++) r[FV_LOCAL_VARS + k] = 0x5A;
     r[0x01D9] = 0x5A; r[0x01DA] = 0x5A; r[0x01DB] = 0x5A; r[0x01DC] = 0x5A;
     r[0x01DD] = 0x5A; r[0x01DE] = 0x5A;
   }
@@ -690,27 +691,27 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   if (OPS[oi].op == 0xC0 || OPS[oi].op == 0xC3 || OPS[oi].op == 0xC4) {
     // $012D stays non-zero: zero is the ROM's panic arm, which ends in `BRA -2` and never returns
     // (the same reason as for the 0xBB family).
-    r[0x012D] = 0x01;
+    r[FV_STRING_TABLE_PTR + 2] = 0x01;
     // sv picks the arm: in-flight park / completed / issue.
     { static const uint8_t Q129[5] = { 0x01, 0x00, 0x00, 0x00, 0x00 };
       r[MR_FIELD_TEXTBOX_STATE] = Q129[sv]; }
     // $016E must sometimes be non-zero. The completion index comes from a 16-bit `LDX $6D` while $012E
     // is written from an 8-bit `LDA $6D` of the same DP word; with the high byte zero they agree.
-    r[0x016E] = (uint8_t)((ov & 1) ? 0x01 : 0x00);
-    { int x6 = idx | (r[0x016E] << 8);
-      for (int k = 0; k < 0x200; k++) { r[0x10A00 + k] = 0x5A; r[0x10A80 + k] = 0x5A; }
-      r[0x10A00 + x6] = (uint8_t)((sv == 1 || sv == 3) ? (0x40 + ov) : 0x00); }
-    r[0x0166] = (uint8_t)(0x71 + ov * 3);                 // copied to $7F0A80 on completion
-    r[0x12001 + IP + 1] = (uint8_t)(0x30 + ov * 7);
+    r[FR_CURRENT_OBJECT + 1] = (uint8_t)((ov & 1) ? 0x01 : 0x00);
+    { int x6 = idx | (r[FR_CURRENT_OBJECT + 1] << 8);
+      for (int k = 0; k < 0x200; k++) { r[FV_OBJ_TEXTBOX_LATCH + k] = 0x5A; r[FV_OBJ_RESULT + k] = 0x5A; }
+      r[FV_OBJ_TEXTBOX_LATCH + x6] = (uint8_t)((sv == 1 || sv == 3) ? (0x40 + ov) : 0x00); }
+    r[FV_DECISION_RESULT_LINE] = (uint8_t)(0x71 + ov * 3);                 // copied to $7F0A80 on completion
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(0x30 + ov * 7);
     // Operand 2 feeds three places: verbatim to $01D9, its low two bits to $0165 and bits 2-3 to
     // $0164. Values must differ in both nibbles or the two shifts cannot be told apart.
-    r[0x12001 + IP + 2] = (uint8_t)(0x1B + ov * 0x25);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x1B + ov * 0x25);
     // $0154 carries bit 5 on some rows: the tail's `TRB $54` clears it, and with the bit already clear
     // everywhere a TSB (which sets) or a plain store would compare equal.
     { static const uint8_t P54C[6] = { 0x20, 0x21, 0x00, 0xA5, 0x60, 0x1F };
       r[FR_SCRIPT_REQUEST_FLAGS] = P54C[ov]; }
     r[FR_TEXTBOX_POS_REQ] = 0x5A; r[FR_TEXTBOX_STRING_ID] = 0x5A; r[FR_TEXTBOX_SPEAKER_OBJ] = 0x5A; r[0x0132] = 0x5A;
-    r[FR_DECISION_STATE] = 0x5A; r[FR_DECISION_FIRST_LINE] = 0x5A; r[0x0165] = 0x5A; r[0x01D9] = 0x5A;
+    r[FR_DECISION_STATE] = 0x5A; r[FR_DECISION_FIRST_LINE] = 0x5A; r[FV_DECISION_LAST_LINE] = 0x5A; r[0x01D9] = 0x5A;
   }
   // ---- ops 0x13/0x14/0x15, the rest of the compare-and-branch family.
   if (OPS[oi].op == 0x13 || OPS[oi].op == 0x14 || OPS[oi].op == 0x15) {
@@ -720,23 +721,23 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // entries; 0x13 and 0x15 enter at entry 8, so only 8 remain) and each grid stays inside its own.
     { static const uint8_t M8[5]  = { 0x00, 0x02, 0x04, 0x06, 0x07 };   // 0x13 / 0x15: wide half
       static const uint8_t M16[5] = { 0x00, 0x03, 0x07, 0x0A, 0x0F };   // 0x14: narrow AND wide
-      r[0x12001 + IP + (OPS[oi].op == 0x13 ? 4 : 3)] =
+      r[FV_SCRIPT_IMAGE + 1 + IP + (OPS[oi].op == 0x13 ? 4 : 3)] =
         (OPS[oi].op == 0x14) ? M16[sv] : M8[sv]; }
     // Variable indices, and for 0x13 a 16-bit immediate whose high byte is sometimes non-zero, so the
     // wide comparand can be told from an 8-bit one.
-    r[0x12001 + IP + 1] = (uint8_t)(0x02 + ov * 3);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(0x02 + ov * 3);
     if (OPS[oi].op == 0x13) {
-      r[0x12001 + IP + 2] = (uint8_t)(0x40 + ov * 9);
-      r[0x12001 + IP + 3] = (uint8_t)((ov & 1) ? 0x01 : 0x00);
-      r[0x12001 + IP + 5] = (uint8_t)(0x06 + ov * 7);      // the displacement
+      r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x40 + ov * 9);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)((ov & 1) ? 0x01 : 0x00);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 5] = (uint8_t)(0x06 + ov * 7);      // the displacement
     } else {
-      r[0x12001 + IP + 2] = (uint8_t)(0x05 + ov * 4);      // the second variable index
-      r[0x12001 + IP + 4] = (uint8_t)(0x06 + ov * 7);      // the displacement
+      r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x05 + ov * 4);      // the second variable index
+      r[FV_SCRIPT_IMAGE + 1 + IP + 4] = (uint8_t)(0x06 + ov * 7);      // the displacement
     }
     // The array's odd bytes vary too: they are the high halves of the 16-bit words 0x13 and 0x15
     // compare, and a constant would collapse a wide compare onto its 8-bit twin (the SEP #20 question).
     for (int k = 0; k < 0x200; k++)
-      r[0x10200 + k] = (uint8_t)((k & 1) ? (0x81 + (((k >> 1) + ov) & 0x07))
+      r[FV_LOCAL_VARS + k] = (uint8_t)((k & 1) ? (0x81 + (((k >> 1) + ov) & 0x07))
                                          : (0x10 + ((k * 5 + sv) & 0x3F)));
     r[0x01D9] = 0x5A; r[0x01DB] = 0x5A;
     // $01DA and $01DC are not poisoned to the same value: op 0x14 never writes them and its modes 8..15
@@ -753,17 +754,17 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // 16-bit-vs-8-bit ASL could not be told apart. Values stay under $40 so a tile cell is a real
     // (row, col) in the 64-wide plane.
     for (int k = 0; k < 0x200; k++)
-      r[0x10200 + k] = (uint8_t)((k & 1) ? 0x5A : ((k + (k >> 5) + ov * 11) & 0x3F));
+      r[FV_LOCAL_VARS + k] = (uint8_t)((k & 1) ? 0x5A : ((k + (k >> 5) + ov * 11) & 0x3F));
     // Indices spanning both halves of the array, so the wide shift is exercised.
     { static const uint8_t VXI[6] = { 0x03, 0x41, 0x80, 0xB7, 0xFE, 0x1C };
       static const uint8_t VYI[6] = { 0x55, 0x0A, 0xC3, 0x2E, 0x91, 0xE8 };
-      r[0x12001 + IP + 1] = VXI[ov]; r[0x12001 + IP + 2] = VYI[ov]; }
+      r[FV_SCRIPT_IMAGE + 1 + IP + 1] = VXI[ov]; r[FV_SCRIPT_IMAGE + 1 + IP + 2] = VYI[ov]; }
     // The bit-7 gate on $0F80 picks whether the tile-attribute block runs at all.
-    r[0x0F80 + idx] = (uint8_t)((sv & 1) ? 0x80 | sv : sv);
+    r[FV_OBJ_PRIO_MODE + idx] = (uint8_t)((sv & 1) ? 0x80 | sv : sv);
     // $1800 stays poisoned: op 0x8B writes it and op 0x8C does not, so a spurious `= 0x80` copied from
     // the sibling would otherwise compare equal on quiet WRAM.
-    r[0x1800 + idx] = 0x5A; r[0x1801 + idx] = 0x5A;
-    r[0x1880 + idx] = 0x5A; r[0x1881 + idx] = 0x5A;
+    r[MR_FIELD_OBJ_X + idx] = 0x5A; r[MR_FIELD_OBJ_X + 1 + idx] = 0x5A;
+    r[MR_FIELD_OBJ_Y + idx] = 0x5A; r[MR_FIELD_OBJ_Y + 1 + idx] = 0x5A;
     r[FV_OBJ_PRIO + idx] = 0x5A; r[FV_OBJ_PRIO + 1 + idx] = 0x5A;
     // The planes are seeded over the whole range a 16-bit cell reaches: the cell is tx | (ty << 8), so
     // with both under $40 it spans $0000-$3F3F, and a $200-byte seed would leave every row but the
@@ -781,19 +782,19 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // Operand 2 exceeds $1F on some rows: it is shifted left by three into a 16-bit store whose high
     // half lands on $1D92, which an earlier STZ has just cleared; below $20 the high half is 0 and the
     // STZ and the store agree.
-    r[0x12001 + IP + 1] = (uint8_t)(0x07 + ov * 0x29);
-    r[0x12001 + IP + 2] = (uint8_t)(0x11 + ov * 0x2B);
-    r[0x1D3F] = 0x5A; r[0x1D40] = 0x5A; r[BR_FIELD_SCROLL_COUNTERS + 8] = 0x5A; r[BR_FIELD_SCROLL_COUNTERS + 9] = 0x5A;
-    r[BR_FIELD_SCROLL_COUNTERS + 10] = 0x5A; r[BR_FIELD_SCROLL_COUNTERS + 11] = 0x5A;
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(0x07 + ov * 0x29);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x11 + ov * 0x2B);
+    r[FR_SCROLL_FRAC + 4] = 0x5A; r[FR_SCROLL_FRAC + 5] = 0x5A; r[BR_FIELD_SCROLL_COUNTERS + 8] = 0x5A; r[BR_FIELD_SCROLL_COUNTERS + 9] = 0x5A;
+    r[BR_FIELD_SCROLL_COUNTERS + 0xA] = 0x5A; r[BR_FIELD_SCROLL_COUNTERS + 0xB] = 0x5A;
   }
   if (OPS[oi].op == 0x7F) {
     // The cursor is read, incremented and written back, so it starts at values that make the +1
     // observable, including $FF, where it wraps to 0 rather than reaching $100.
     { static const uint8_t F8[5] = { 0x00, 0x01, 0x7F, 0xFE, 0xFF };
       r[FR_RANDOM_CURSOR] = F8[sv]; }
-    r[0x12001 + IP + 1] = (uint8_t)(0x04 + ov * 5);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(0x04 + ov * 5);
     r[0x01D9] = 0x5A;
-    for (int k = 0; k < 0x40; k++) r[0x10200 + k] = 0x5A;
+    for (int k = 0; k < 0x40; k++) r[FV_LOCAL_VARS + k] = 0x5A;
   }
   // ---- op 0x81 falls through into the same descriptor walk op 0x80 calls, so the grid has to
   // separate four descriptor bytes that all index different tables.
@@ -804,7 +805,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // cannot be confused with the constant 1 this opcode writes to $1B01/$1600), d2*24 > 255 (the
     // 16-bit $1400 store), 3*d0 > 255 (0x17, 0xD5) and id*5 > 255 (0x3A, 0x7C, 0xD5, which grades $01C0).
     static const uint8_t ID81[6] = { 0x09, 0x0F, 0x17, 0xD5, 0x3A, 0x7C };
-    r[0x12001 + IP + 1] = ID81[ov];
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = ID81[ov];
     // Every store here is unconditional, so on quiet WRAM a missing one compares equal. Poison the
     // whole per-object row, both halves of each 16-bit pair.
     { static const int PO[] = { 0x1100, 0x1101, 0x1200, 0x1201, 0x1280, 0x1281, 0x1300,
@@ -812,7 +813,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
                                 0x1501, 0x1580, 0x1581, 0x1600, 0x1680, 0x1681, 0x1B01,
                                 0x0C00, 0x0C01 };
       for (int k = 0; k < (int)(sizeof(PO)/sizeof(PO[0])); k++) r[PO[k] + idx] = 0x5A; }
-    r[0x01C7] = 0x5A; r[0x01C8] = 0x5A; r[0x01BF] = 0x5A; r[0x01C0] = 0x5A;
+    r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A; r[FV_LOADER_REC_OFFSET] = 0x5A; r[FV_LOADER_REC_OFFSET + 1] = 0x5A;
     r[0x01D9] = 0x5A; r[0x01DA] = 0x5A;   // written twice -- d1 then d0; the final value is d0
   }
   // ---- op 0xFE builds eight interpolation channels through the SNES divider.
@@ -821,7 +822,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // is not derivable from the ROM; the port asserts the documented $FFFF and this row makes the oracle
     // adjudicate it. sv 1 sits at 1, the divisor that makes quotient == dividend.
     { static const uint8_t DUR[5] = { 0x00, 0x01, 0x08, 0x40, 0xFF };
-      r[0x12001 + IP + 1] = DUR[sv]; }
+      r[FV_SCRIPT_IMAGE + 1 + IP + 1] = DUR[sv]; }
     // Eight (start, target) pairs. All three arms (equal, ascending, descending) must occur within one
     // call, because one call runs all eight channels and the arm is chosen per channel. Pair i spans
     // equal / b>a / b<a and both extremes of the byte range.
@@ -832,21 +833,21 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       else if (i == 7) b = 0x00;                      // a large descending span
       else if (i & 1) b = (a + 0x30 + ov * 5) & 0xFF; // ascending
       else b = (a - 0x20 - ov * 3) & 0xFF;            // descending -> the negate/divide/negate
-      r[0x12001 + IP + 2 + i * 2] = (uint8_t)a;
-      r[0x12001 + IP + 3 + i * 2] = (uint8_t)b;
+      r[FV_SCRIPT_IMAGE + 1 + IP + 2 + i * 2] = (uint8_t)a;
+      r[FV_SCRIPT_IMAGE + 1 + IP + 3 + i * 2] = (uint8_t)b;
     }
     r[0x01F0] = 0x5A; r[0x01F1] = 0x5A; r[0x01F4] = 0x5A; r[0x01F5] = 0x5A;
     r[0x01F6] = 0x5A; r[0x01F7] = 0x5A; r[0x01EE] = 0x5A; r[FR_WINDOW_FX_STATE] = 0x5A;
-    r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;
-    for (int k = 0; k < 0x40; k++) r[0x11CE8 + k] = 0x5A;   // $7F1CE8/E9.. and $7F1CF9..
+    r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;
+    for (int k = 0; k < 0x40; k++) r[FV_QUAD_COUNTDOWN + k] = 0x5A;   // $7F1CE8/E9.. and $7F1CF9..
   }
   // ---- ops 0x2F / 0x8A: small, but their outputs must be poisoned to be graded at all.
-  if (OPS[oi].op == 0x2F) { r[0x0BE3] = 0x5A; r[0x0BE4] = 0x5A; }
+  if (OPS[oi].op == 0x2F) { r[FV_CAPTION_COLUMN] = 0x5A; r[FV_CAPTION_ROW] = 0x5A; }
   if (OPS[oi].op == 0x8A) {
-    r[0x12001 + IP + 1] = (uint8_t)(0x02 + ov * 3);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(0x02 + ov * 3);
     for (int k = 0; k < 0x40; k++)
-      r[0x10200 + k] = (uint8_t)((k & 1) ? 0x5A : (0x60 + k + ov));   // odd bytes stay poison so
-    r[0x1A00 + idx] = 0x5A;                                          // a stride of 1 shows up
+      r[FV_LOCAL_VARS + k] = (uint8_t)((k & 1) ? 0x5A : (0x60 + k + ov));   // odd bytes stay poison so
+    r[FV_OBJ_SPEED + idx] = 0x5A;                                          // a stride of 1 shows up
   }
   // ---- ops 0x2A/0x2B/0x32 OR a bit into $0154. TSB is test-and-set, so the seed carries other bits
   // (never the op's own), or an OR could not be told from an assignment.
@@ -863,9 +864,9 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // the zero arm, $0064 and $2710 are plain values, and $9680/$9FFF straddle the second stage of
     // AddGold's two-stage clamp (`CMP #9680`).
     static const uint16_t ARG[6] = { 0x0000, 0x0007, 0x0064, 0x2710, 0x9680, 0x9FFF };
-    r[0x12001 + IP + 1] = (uint8_t)ARG[ov];
-    r[0x12001 + IP + 2] = (uint8_t)(ARG[ov] >> 8);      // the 16-bit half for 0xCC/0xCD/0xCE
-    r[0x12001 + IP + 3] = (uint8_t)(0x04 + sv * 7);     // 0xCC's branch displacement
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)ARG[ov];
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(ARG[ov] >> 8);      // the 16-bit half for 0xCC/0xCD/0xCE
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(0x04 + sv * 7);     // 0xCC's branch displacement
     // For the 8-bit ops the branch byte is at IP+2, which the line above owns: 0xC9 reads its
     // displacement from the spill (ip+2), the same byte as the high half of the wide operand. Keying it
     // to sv keeps it varying for both readings.
@@ -887,10 +888,10 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       static const uint8_t G54[5] = { 0x00, 0x00, 0x96, 0xFF, 0x96 };
       static const uint8_t G55[5] = { 0x00, 0x00, 0x98, 0x00, 0x99 };
       r[BR_GOLD] = G53[sv]; r[BR_GOLD + 1] = G54[sv]; r[BR_GOLD + 2] = G55[sv]; }
-    r[0xAEF7] = 0x5A; r[0xAEF8] = 0x5A; r[0xAEF9] = 0x5A;    // poison the scratch triple
-    r[0xAEFA] = 0x5A; r[0xAEFB] = 0x5A;
-    r[0x01D9] = 0x5A; r[0x01DA] = 0x5A; r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;
-    for (int k = 0; k < 0x40; k++) r[0x10200 + k] = (uint8_t)(0x40 + k);   // 0xC7's $7F0200
+    r[FV_C1_GATE_ARG] = 0x5A; r[FV_C1_GATE_ARG + 1] = 0x5A; r[0xAEF9] = 0x5A;    // poison the scratch triple
+    r[0xAEFA] = 0x5A; r[FV_ADD_ITEM_FREE_FOUND] = 0x5A;
+    r[0x01D9] = 0x5A; r[0x01DA] = 0x5A; r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;
+    for (int k = 0; k < 0x40; k++) r[FV_LOCAL_VARS + k] = (uint8_t)(0x40 + k);   // 0xC7's $7F0200
   }
   // ---- the $C2 party gate (0xCF/0xD0/0xD1/0xD2/0xD3/0xD4/0xD7/0xF8/0xF9/0xFA).
   if (OPS[oi].op == 0xCF || OPS[oi].op == 0xD0 || OPS[oi].op == 0xD1 || OPS[oi].op == 0xD2 ||
@@ -900,8 +901,8 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // C2/8C93 does `LDX $C0 / LDA $FFF9BB,X` with an 8-bit X and no mask, so an id past the table's
     // eight entries reads the code behind it ($09 reads $DA where a masked read would give $40).
     static const uint8_t PC[6] = { 0x00, 0x01, 0x03, 0x09, 0x02, 0x05 };
-    r[0x12001 + IP + 1] = PC[ov];
-    r[0x12001 + IP + 2] = (uint8_t)(0x03 + sv * 5);    // 0xCF/0xD2 displacement; 0xD7 slot
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = PC[ov];
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x03 + sv * 5);    // 0xCF/0xD2 displacement; 0xD7 slot
     // The roster is keyed to sv and the id to ov: the membership answer and every placement arm are
     // decided by (id vs roster), and one axis for both would collapse found/not-found to a diagonal.
     // Row 2 is the only one with no bit-7 slot: it reaches leaf 1's eviction of slot 2 and leaf 4's
@@ -918,7 +919,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // Rows 1/3/4 make leaf 1's first empty active slot land on 1, 0 and 2, and rows 0/2 are full so the
     // eviction arm runs; the first-empty-at-slot-2 row separates the scan bound `y < 3` from `y < 2`.
     for (int k = 0; k < 9; k++) r[BR_PARTY_CHAR_ID + k] = ROSTER[sv][k];
-    r[0x29AF] = 0x5A;                                  // poison the TSB target
+    r[BR_RECRUITED_CHARS_MASK] = 0x5A;                                  // poison the TSB target
     // op 0xD3/0xD4's object slots and the char-id array they index. Row 2 puts the hole at slot 1, the
     // only way to reach `3998 BMI ->39B1`, the branch that jumps into the compaction instead of falling
     // through to slot 2.
@@ -926,9 +927,9 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     static const uint8_t OBJ99[5] = { 0x05, 0x05, 0x80, 0x05, 0x80 };
     static const uint8_t OBJ9B[5] = { 0x08, 0x08, 0x08, 0x80, 0x80 };
     r[FV_PARTY_LEAD] = OBJ97[sv]; r[FV_PARTY_MEMBER2] = OBJ99[sv]; r[FV_PARTY_MEMBER3] = OBJ9B[sv];
-    for (int k = 0; k < 0x100; k++) { r[FV_OBJ_STATE + k] = 0x5A; r[0x1101 + k] = 0x5A; }
-    r[0x1101 + 0x02] = 0x01; r[0x1101 + 0x05] = 0x03; r[0x1101 + 0x08] = 0x06;
-    for (int k = 0; k < 10; k++) r[0x018D + k] = (uint8_t)(k == 2 ? 0x80 : 0x10 + k); // 0xD3
+    for (int k = 0; k < 0x100; k++) { r[FV_OBJ_STATE + k] = 0x5A; r[FV_OBJ_LOAD_ID + k] = 0x5A; }
+    r[FV_OBJ_LOAD_ID + 0x02] = 0x01; r[FV_OBJ_LOAD_ID + 0x05] = 0x03; r[FV_OBJ_LOAD_ID + 0x08] = 0x06;
+    for (int k = 0; k < 10; k++) r[FV_PC_OBJECT + k] = (uint8_t)(k == 2 ? 0x80 : 0x10 + k); // 0xD3
     r[0x0178] = 0x5A; r[0x01DB] = 0x5A;
     // the seven PC records. The accessory picks both the max-HP bonus arm ($A0 = +25%, $A1 = +50%,
     // anything else = +0) and C2/82E1's triple-tech relic window [$AE,$B3); $B3 is the first id outside.
@@ -942,7 +943,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       r[rec + 5] = (uint8_t)hp; r[rec + 6] = (uint8_t)(hp >> 8);
       r[rec + 9] = (uint8_t)(0x20 + n * 7 + sv);       // max MP -> leaf 7 copies it to +7
     }
-    for (int k = 0; k < 0x60; k++) r[0x21A0 + k] = (uint8_t)(0xC0 + k);   // the 3 palette rows
+    for (int k = 0; k < 0x60; k++) r[BR_CGRAM_BASE + 0x1A0 + k] = (uint8_t)(0xC0 + k);   // the 3 palette rows
     // the tech bitmap $FF:F958 walks. All-set and all-clear are both needed (they decide whether a
     // combination's three techs are all learned), and the two alternating patterns separate the `t & 7`
     // bit from the `t >> 3` byte index. It also varies byte by byte: a uniform fill pins the value but
@@ -951,11 +952,11 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     { static const uint8_t TECH[5] = { 0xFF, 0x00, 0xAA, 0x55, 0xF0 };
       for (int k = 0; k < 0x20; k++)
         r[BR_TECH_LEARNED_BITS + k] = (uint8_t)(sv == 0 ? 0xFF : (TECH[sv] ^ (uint8_t)(k * 0x5B))); }
-    for (int k = 0; k < 5; k++) r[0x2857 + k] = 0x5A;  // C2/82E1's output window
-    r[0x041B] = 0x5A; r[0x041C] = 0x5A;                // C2/F5ED's weapon spill
-    for (int k = 0; k < 0x0A; k++) r[0x04A0 + k] = 0x5A;
-    for (int k = 0; k < 0x0A; k++) r[0x04C0 + k] = 0x5A;
-    r[0x01D9] = 0x5A; r[0x01DA] = 0x5A; r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;
+    for (int k = 0; k < 5; k++) r[BR_TECH_LEARNED_BITS + 0x20 + k] = 0x5A;  // C2/82E1's output window
+    r[FV_C2_WEAPON_ID_SPILL] = 0x5A; r[FV_C2_WEAPON_ID_SPILL + 1] = 0x5A;                // C2/F5ED's weapon spill
+    for (int k = 0; k < 0x0A; k++) r[FV_ROCK_SCAN_COMBO + k] = 0x5A;
+    for (int k = 0; k < 0x0A; k++) r[FV_C2_GATE_ARG_Y + k] = 0x5A;
+    r[0x01D9] = 0x5A; r[0x01DA] = 0x5A; r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;
     // op 0xD7 reads the item count out of the same $2400/$2500 pair the $C1 side owns. A slot whose id
     // matches but whose count is zero is present, because C2/87FA skips it rather than accepting it;
     // without it `BNE` and `BRA` would score the same.
@@ -965,24 +966,24 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     r[BR_INVENTORY_ID + 2] = 0x03; r[BR_INVENTORY_COUNT + 2] = 0x11;
     r[BR_INVENTORY_ID + 3] = 0x06; r[BR_INVENTORY_COUNT + 3] = (uint8_t)(0x01 + sv);
     r[BR_INVENTORY_ID + 9] = 0x01; r[BR_INVENTORY_COUNT + 9] = 0x27;        // the second slot holding id 1 -- the
-    for (int k = 0; k < 0x40; k++) r[0x10200 + k] = (uint8_t)(0x40 + k);   //  one 87FA accepts
+    for (int k = 0; k < 0x40; k++) r[FV_LOCAL_VARS + k] = (uint8_t)(0x40 + k);   //  one 87FA accepts
   }
   // ---- op 0x4E (C0/6846) copies an inline blob out of the script into WRAM.
   if (OPS[oi].op == 0x4E) {
     // The arm and the length sit on different axes: the bank byte picks which of the two MVNs runs
     // and the length how much it moves, so one axis for both would let a swapped destination hide
     // inside a short copy. Bank rides ov, length rides sv.
-    r[0x12001 + IP + 3] = (uint8_t)((ov & 1) ? 0x7E : 0x7F);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)((ov & 1) ? 0x7E : 0x7F);
     // One length exceeds $FF: `685E LDA $7F2001,X` is a 16-bit read, and with every length under $100
     // the high byte would always be zero. $0103 moves 257 bytes; $0014 keeps an odd count in the grid.
     static const uint16_t L4E[5] = { 0x000B, 0x0103, 0x0014, 0x0005, 0x0023 };
-    r[0x12001 + IP + 4] = (uint8_t)L4E[sv];
-    r[0x12001 + IP + 5] = (uint8_t)(L4E[sv] >> 8);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 4] = (uint8_t)L4E[sv];
+    r[FV_SCRIPT_IMAGE + 1 + IP + 5] = (uint8_t)(L4E[sv] >> 8);
     // The destination varies too: a fixed address makes the 16-bit `LDA $7F2001,X` that reads it
     // indistinguishable from an 8-bit one, and hides an off-by-one in the base.
     int d4E = 0x4000 + ov * 0x111;
-    r[0x12001 + IP + 1] = (uint8_t)d4E;
-    r[0x12001 + IP + 2] = (uint8_t)(d4E >> 8);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)d4E;
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(d4E >> 8);
     // Poison both destinations past the longest copy (33 bytes), in both banks: otherwise an over-long
     // or short copy compares equal past its end, and a write to the wrong bank would only be caught if
     // that bank happened to differ.
@@ -991,7 +992,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       r[0x10000 + ((d4E + k) & 0xFFFF)] = (uint8_t)(0xA5);
     }
     // the inline payload at ip+6: a varying pattern, so a wrong source offset shows up
-    for (int k = 0; k < 0x140; k++) r[0x12001 + IP + 6 + k] = (uint8_t)(0x11 + k * 7 + sv);
+    for (int k = 0; k < 0x140; k++) r[FV_SCRIPT_IMAGE + 1 + IP + 6 + k] = (uint8_t)(0x11 + k * 7 + sv);
     r[0x01C1] = 0x5A; r[0x01C2] = 0x5A;
   }
   // ---- op 0xC8's request/ack/park, ops 0xDD/0xDE's location staging, and the
@@ -1005,26 +1006,26 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       // so all four combinations occur.
       r[FR_TRANSFER_REQ] = (uint8_t)((sv & 1) ? 0x40 : 0x00);
       r[FR_ACK_FADE_FLAGS] = (uint8_t)((ov & 1) ? 0x40 : 0x00);
-      r[0x0125] = 0x5A; r[MR_FIELD_LOAD_RAMP_SKIP] = 0x5A;
+      r[FV_MENU_OP_OPERAND] = 0x5A; r[MR_FIELD_LOAD_RAMP_SKIP] = 0x5A;
       for (int k = 0; k < 6; k++) r[MR_FIELD_LOCATION + k] = 0x5A;   // 0xDD's staging window
       // The four operand bytes. The first one's high byte does triple duty in 0xDD/0xDE: it is masked
       // to nine bits for the destination, shifted for the middle nibble and tested for bit 7, so it
       // carries a set bit 7, a non-zero middle nibble and a ninth bit.
       static const uint8_t W1L[6] = { 0x00, 0x34, 0xFF, 0x07, 0x91, 0xC3 };
       static const uint8_t W1H[6] = { 0x00, 0x01, 0x8B, 0x1E, 0x40, 0xF7 };
-      r[0x12001 + IP + 1] = W1L[ov]; r[0x12001 + IP + 2] = W1H[ov];
-      r[0x12001 + IP + 3] = (uint8_t)(0x20 + sv * 9);
-      r[0x12001 + IP + 4] = (uint8_t)(0x70 - sv * 5);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 1] = W1L[ov]; r[FV_SCRIPT_IMAGE + 1 + IP + 2] = W1H[ov];
+      r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(0x20 + sv * 9);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 4] = (uint8_t)(0x70 - sv * 5);
       // The branch displacement lives at IP+1, which the line above owns for 0xDD/0xDE; for the
       // branch family that byte is the displacement, so W1L doubles as it and spans $00..$FF.
       // The four source bytes differ from each other: $00F2 and $00F8 are read absolute (bank $00)
       // and $0150/$0151 through DP $0100, and one shared pattern would hide a confusion of the two.
       static const uint8_t BTN[5] = { 0x00, 0xFF, 0xAA, 0x55, 0x9C };
       r[0x00F2] = BTN[sv];
-      r[0x00F8] = (uint8_t)(BTN[sv] ^ 0x6D);
-      r[0x0150] = (uint8_t)(BTN[sv] ^ 0x3B);
-      r[0x0151] = (uint8_t)(BTN[(sv + 2) % 5]);
-      r[0x016B] = 0x5A;
+      r[BR_JOYPAD_HELD_WORD] = (uint8_t)(BTN[sv] ^ 0x6D);
+      r[FV_PAD_DECODED_EDGE_LATCH] = (uint8_t)(BTN[sv] ^ 0x3B);
+      r[FV_PAD_RAW_EDGE_LATCH] = (uint8_t)(BTN[(sv + 2) % 5]);
+      r[FV_DRAIN_RASTER_DEADLINE] = 0x5A;
       r[0x01D9] = 0x5A; r[0x01DA] = 0x5A;
     } }
   // ---- op 0x83 (C0/46DF) loads a field enemy. It shares C0/4557 and the descriptor walk with
@@ -1034,14 +1035,14 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // through the dedup (real sites use ids $F8/$F9/$FA and a long tail below). It is keyed to ov
     // and the dedup table below to sv, so "which arm" and "is the table populated" are independent.
     static const uint8_t ID83[6] = { 0x00, 0x2E, 0x3D, 0xF5, 0xF8, 0xFA };
-    r[0x12001 + IP + 1] = ID83[ov];
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = ID83[ov];
     // The second operand is n = (op2 & $7F) + 1 and the state-6 gate (bit 7); real sites use
     // {3..10} and {$83..$8A}. Both halves vary, or $0B88+n, $0D00,X and $1700,X are pinned and the
     // state-6 override never fires. n must also reach an odd value and one >= $10: `(n & 1) << 3`
     // is 0 for even n, and only n >= $10 makes `(n & $FE) << 4` carry into the high byte, which
     // separates the 8-bit `47C2 STX $D9` from a 16-bit one. $04 and $88 make n odd, $1F makes n = $20.
     static const uint8_t OP283[5] = { 0x04, 0x05, 0x1F, 0x88, 0x8B };
-    r[0x12001 + IP + 2] = OP283[sv];
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = OP283[sv];
     // the dedup table: half the rows leave $E3 already resident (a hit), half leave it absent with
     // free slots (a miss -> decompress), and one row fills it so the full halt is reached.
     for (int k = 0; k < 16; k++) { r[0x0920 + k] = 0xFF; r[FR_GFX_SLOT_OWNER + k] = 0x5A; }
@@ -1049,24 +1050,24 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
                               r[FR_GFX_SLOT_OWNER + 2] = 0x12; }        // a hit owned by the other idx
     // the owner's staging address must DIFFER from the cursor the prologue just stamped, or
     // "copy the owner's $1280" and "keep my own" are the same bytes and the hit arm is blind
-    r[0x1280 + 0x12] = 0x33; r[0x1281 + 0x12] = 0x77;
-    r[0x1280 + 0x02] = 0x44; r[0x1281 + 0x02] = 0x88;
-    r[0x0171] = 0x00; r[0x0172] = (uint8_t)(0x90 + ov);       // the $71 staging cursor
-    r[0x0B88 + 0] = 0x5A;                                     // poison the $0B88 claim window
-    for (int k = 0; k < 0x20; k++) r[0x0B88 + k] = 0x5A;
+    r[FV_OBJ_GFX_ADDR + 0x12] = 0x33; r[FV_OBJ_GFX_ADDR + 1 + 0x12] = 0x77;
+    r[FV_OBJ_GFX_ADDR + 0x02] = 0x44; r[FV_OBJ_GFX_ADDR + 1 + 0x02] = 0x88;
+    r[FV_SPRITE_HEAP_CURSOR] = 0x00; r[FV_SPRITE_HEAP_CURSOR + 1] = (uint8_t)(0x90 + ov);       // the $71 staging cursor
+    r[FV_OBJ_SLOT_OWNER + 0] = 0x5A;                                     // poison the $0B88 claim window
+    for (int k = 0; k < 0x20; k++) r[FV_OBJ_SLOT_OWNER + k] = 0x5A;
     r[0x0D00 + idx] = 0x5A; r[0x0D01 + idx] = 0x5A;
-    r[0x1700 + idx] = 0x5A; r[0x1701 + idx] = 0x5A;
-    r[0x01E1] = 0x5A; r[0x01E3] = 0x5A; r[0x01BF] = 0x5A; r[0x01C0] = 0x5A;
-    r[0x1B01 + idx] = 0x5A; r[0x1201 + idx] = 0x5A;
-    for (int k = 0; k < 8; k++) r[0x0300 + k] = 0x5A;
+    r[FV_OBJ_TEMPLATE_OFFSET + idx] = 0x5A; r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] = 0x5A;
+    r[0x01E1] = 0x5A; r[0x01E3] = 0x5A; r[FV_LOADER_REC_OFFSET] = 0x5A; r[FV_LOADER_REC_OFFSET + 1] = 0x5A;
+    r[FV_OBJ_SOLID + idx] = 0x5A; r[FV_OBJ_CLASS + idx] = 0x5A;
+    for (int k = 0; k < 8; k++) r[WR_LZ_SRC_PTR + k] = 0x5A;
     // The four base pointers are required: the walk and all three graphics arms read the ROM through
     // [$AF]/[$B2]/[$B5]/[$B8], boot constants pointing into bank $E4. Unseeded, they read outside the
     // ROM, the port's source bank comes back 0 and its `sBk >= 0xC0` guard skips the decompress,
     // while the oracle still runs C3/0002.
-    r[0x01AF] = 0x00; r[0x01B0] = 0x20; r[0x01B1] = 0xE4;
-    r[0x01B2] = 0x00; r[0x01B3] = 0x23; r[0x01B4] = 0xE4;
-    r[0x01B5] = 0x00; r[0x01B6] = 0x26; r[0x01B7] = 0xE4;
-    r[0x01B8] = 0x00; r[0x01B9] = 0x28; r[0x01BA] = 0xE4;
+    r[0x01AF] = 0x00; r[0x01B0] = 0x20; r[FV_GFX_PACKET_TABLE_BANK] = 0xE4;
+    r[0x01B2] = 0x00; r[0x01B3] = 0x23; r[FV_FRAME_RECORD_TABLE_BANK] = 0xE4;
+    r[0x01B5] = 0x00; r[0x01B6] = 0x26; r[FV_SEQ_BASE_TABLE_BANK] = 0xE4;
+    r[0x01B8] = 0x00; r[0x01B9] = 0x28; r[FV_SPEED_TABLE_BANK] = 0xE4;
   }
   // ---- the sound-mailbox family (0xE8/0xEA/0xEB/0xEC). C0/3C11 / 3C2F / 3C4C / 3C98.
   if (OPS[oi].op == 0xE8 || OPS[oi].op == 0xEA ||
@@ -1082,11 +1083,11 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // the sticky byte alone" from "write 0".
     for (int k = 0; k < 5; k++) r[BR_SOUND_CMD + k] = 0x5A;
     r[MR_FIELD_SONG_ID] = 0x5A;                          // op 0xEA's shadow copy
-    r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;        // the 16-bit spill, four different values
+    r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;        // the 16-bit spill, four different values
     // 0xEB needs op1 != op2, and 0xEC needs three distinct operands, or a swapped pair or a wrong
     // index reads the same byte; the generic script fill puts $7E at both IP+2 and IP+3.
-    r[0x12001 + IP + 2] = (uint8_t)(0x11 + ov * 0x13);
-    r[0x12001 + IP + 3] = (uint8_t)(0xC4 - ov * 0x07);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x11 + ov * 0x13);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(0xC4 - ov * 0x07);
   }
   // ---- op 0x29 (C0/3E84) arms the BG3 caption plane and walks the $FD:A000 record table.
   if (OPS[oi].op == 0x29) {
@@ -1096,7 +1097,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // from record 47 up are the terminators $F0, $AD and $AF, so a `== 0x80` test instead of `& 0x80`
     // is invisible on every low record.
     static const uint8_t REC29[6] = { 0x00, 0x01, 0x02, 0x05, 0x31, 0x7F };
-    r[0x12001 + IP + 1] = (uint8_t)(((sv & 1) ? 0x80 : 0x00) | REC29[ov]);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(((sv & 1) ? 0x80 : 0x00) | REC29[ov]);
     // `TSB $1D36` / `TSB $1D35` are test-and-set: the seed carries other bits and never bit 2, or an
     // OR could not be told from an assignment.
     static const uint8_t P1D[6] = { 0x00, 0x01, 0x20, 0x83, 0x40, 0xA1 };
@@ -1104,12 +1105,12 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     r[FR_LAYER_DETACHED] = (uint8_t)(P1D[(ov + 3) % 6] & (uint8_t)~0x04);
     // the two STZs need distinct non-zero starting values, or dropping either one is invisible
     r[0x1D39] = (uint8_t)(0x11 + ov); r[0x1D3A] = (uint8_t)(0x91 + ov);
-    r[0x0BE1] = 0x5A; r[0x0BE2] = 0x5A; r[FR_BG3_SIZE_REQUEST] = 0x5A;      // poison the three outputs
-    r[0x01DD] = 0x5A; r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;
-    for (int k = 0; k < 8; k++) r[0x0300 + k] = 0x5A;          // the LZ request + size report
-    for (int k = 0; k < 0x480; k++) r[0x15080 + k] = 0x5A;     // the caption font destination
+    r[FV_CAPTION_CURSOR] = 0x5A; r[FV_CAPTION_CURSOR + 1] = 0x5A; r[FR_BG3_SIZE_REQUEST] = 0x5A;      // poison the three outputs
+    r[0x01DD] = 0x5A; r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;
+    for (int k = 0; k < 8; k++) r[WR_LZ_SRC_PTR + k] = 0x5A;          // the LZ request + size report
+    for (int k = 0; k < 0x480; k++) r[FV_BG3_CHARS_STAGE + k] = 0x5A;     // the caption font destination
     for (int k = 0; k < 0x800; k++) r[0xC800 + k] = 0x5A;      // the staging buffer C0/75A0
-    for (int k = 0; k < 8; k++) r[0x0148 + k] = 0x5A;          // clears -- $5A so a zero fill
+    for (int k = 0; k < 8; k++) r[FV_DMA_VRAM_ADDR + k] = 0x5A;          // clears -- $5A so a zero fill
   }                                                           // shows, and the $48/$4A/$4B/
   // ---- op 0x33 (C0/3711) assigns a palette slot from the operand and uploads 24 ROM bytes
   // twice. Its `TSB $54` needs the same treatment as 0x2A/0x2B/0x32 (other bits set, its own bit 7
@@ -1122,11 +1123,11 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // `AND #0F` are equivalent here (the ASL clears bit 0), so no seed can part them.
     // The source is keyed to sv and ii, never to ov: ov picks the palette slot, and driving the ROM
     // offset from it too would make a wrong pal and a wrong source move together.
-    for (int k = 0; k < 0x80; k++) r[0x1400 + k] = 0x5A;      // poison the neighbouring slots,
+    for (int k = 0; k < 0x80; k++) r[FV_OBJ_PAL_OFFSET + k] = 0x5A;      // poison the neighbouring slots,
     int s33 = 0xF000 + sv * 0x18 + ii * 0xF0;                 // so a wrong index reads $5A5A
-    r[0x1400 + idx] = (uint8_t)s33; r[0x1401 + idx] = (uint8_t)(s33 >> 8);
-    for (int k = 0; k < 0x80; k++) r[0x0F80 + k] = 0x5A;      // ...and the same for $0F81,X
-    for (int k = 0; k < 0x400; k++) r[0x2000 + k] = 0x5A;     // the two MVN destinations:
+    r[FV_OBJ_PAL_OFFSET + idx] = (uint8_t)s33; r[FV_OBJ_PAL_OFFSET + 1 + idx] = (uint8_t)(s33 >> 8);
+    for (int k = 0; k < 0x80; k++) r[FV_OBJ_PRIO_MODE + k] = 0x5A;      // ...and the same for $0F81,X
+    for (int k = 0; k < 0x400; k++) r[BR_CGRAM_BASE + k] = 0x5A;     // the two MVN destinations:
   }                                                          // $2102 + pal*16, and again +$200
   // ---- ops 0x1E/0x1F/0x25/0x26 write the object the operand names; 0xA7 writes the current one
   // through the $7F0200 array. Both need targets that are not the current object, or the two entry
@@ -1136,12 +1137,12 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // ov == 1 aims at the current object and every other row aims elsewhere: with the operand always
     // equal to idx, entering the tail at 554B (LDX $6D) and at 554D (operand kept) write the same byte.
     static const uint8_t TG[6] = { 0x10, 0x02, 0x1C, 0x06, 0x28, 0x0A };
-    r[0x12001 + IP + 1] = (uint8_t)((OPS[oi].op == 0xA7) ? (0x03 + ov) : TG[ov]);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)((OPS[oi].op == 0xA7) ? (0x03 + ov) : TG[ov]);
     for (int k = 0; k < 0x40; k++) { r[FV_OBJ_FACING + k] = 0x5A; r[FV_OBJ_ANIM_TIMER + k] = 0x5A; }
     // op 0xA7's indirect source. Values 0..3 are the real facings, but out-of-range values are seeded
     // too: the tail stores A verbatim and does not mask it.
     for (int k = 0; k < 0x40; k++)
-      r[0x10200 + k] = (uint8_t)((k & 1) ? 0x5A : ((k / 2 + ov) & 0x07));
+      r[FV_LOCAL_VARS + k] = (uint8_t)((k & 1) ? 0x5A : ((k / 2 + ov) & 0x07));
   }
   // ---- op 0xE0 is a one-shot guarded by $0117 bit 7, and everything it derives comes from its
   // first operand's high byte, so ov drives that byte and not just the word.
@@ -1151,10 +1152,10 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // nibble in $0116, and bit 7 OR'd over it. These six give both values of bit 0 and bit 7 and six
     // different middle nibbles, so no two of the three can be confused.
     { static const uint8_t HB[6] = { 0x00, 0x83, 0x1E, 0xA5, 0x71, 0xFF };
-      r[0x12001 + IP + 1] = (uint8_t)(0x30 + ov);
-      r[0x12001 + IP + 2] = HB[ov]; }
-    r[0x12001 + IP + 3] = (uint8_t)(0x5C - ov * 3);
-    r[0x12001 + IP + 4] = (uint8_t)(0x90 + ov * 5);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(0x30 + ov);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 2] = HB[ov]; }
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(0x5C - ov * 3);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 4] = (uint8_t)(0x90 + ov * 5);
     // $0116 is an output, but TSB is an OR: seed it non-zero so the store-then-OR pair can be told
     // from a single combined store.
     r[FR_DEST_FACING] = (uint8_t)(0x24 + sv);
@@ -1167,13 +1168,13 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   if (OPS[oi].op == 0xE2) {
     r[FR_TRANSFER_REQ] = (uint8_t)(sv == 0 ? (0x80 | ov) : (ov * 0x11) & 0x7F);   // 3B9E bit 7 = the guard
     { static const uint8_t O1[6] = { 0x00, 0x07, 0x21, 0x80, 0xC3, 0xFF };   // $7F0200 .. $7F03FE (and 03FF)
-      r[0x12001 + IP + 1] = O1[ov];
-      r[0x12001 + IP + 2] = (uint8_t)(0x10 + ov * 3);
-      r[0x12001 + IP + 3] = (uint8_t)(0x41 + ov * 5);
-      r[0x12001 + IP + 4] = (uint8_t)(0xE8 + ov); }
-    for (int k = 0; k < 0x200; k++) r[0x10200 + k] = (uint8_t)((k * 13 + (k >> 3) + ov * 7 + sv * 29 + 0x31) & 0xFF);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 1] = O1[ov];
+      r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x10 + ov * 3);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(0x41 + ov * 5);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 4] = (uint8_t)(0xE8 + ov); }
+    for (int k = 0; k < 0x200; k++) r[FV_LOCAL_VARS + k] = (uint8_t)((k * 13 + (k >> 3) + ov * 7 + sv * 29 + 0x31) & 0xFF);
     r[FR_DEST_LOCATION] = 0x5A; r[FR_DEST_LOCATION + 1] = 0x5A; r[FR_DEST_TILE_X] = 0x5A; r[FR_DEST_TILE_Y] = 0x5A; r[FR_DEST_FACING] = 0x5A;
-    r[FR_INIDISP_SHADOW] = 0x5A; r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;
+    r[FR_INIDISP_SHADOW] = 0x5A; r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;
   }
   // ---- the poke family (0x4A/0x4B/0x4C/0x4D) all share C0/67E3's 24-bit pointer, so sv drives where
   // the store lands and ov drives what goes through it.
@@ -1186,17 +1187,17 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // an fa+1 shortcut corrupts $2000.
     static const int DST[5][2] = { { 0x7E, 0x7E00 }, { 0x7F, 0x7E00 }, { 0x00, 0x1F00 },
                                    { 0xC0, 0x8000 }, { 0x00, 0x1FFF } };
-    r[0x12001 + IP + 1] = (uint8_t)(DST[sv][1] & 0xFF);
-    r[0x12001 + IP + 2] = (uint8_t)(DST[sv][1] >> 8);
-    r[0x12001 + IP + 3] = (uint8_t)DST[sv][0];
-    r[0x12001 + IP + 4] = (uint8_t)(0x11 + ov * 0x25);   // literal value / local-var selector
-    r[0x12001 + IP + 5] = (uint8_t)(0x93 - ov * 7);      // op 0x4B's high half
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(DST[sv][1] & 0xFF);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(DST[sv][1] >> 8);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)DST[sv][0];
+    r[FV_SCRIPT_IMAGE + 1 + IP + 4] = (uint8_t)(0x11 + ov * 0x25);   // literal value / local-var selector
+    r[FV_SCRIPT_IMAGE + 1 + IP + 5] = (uint8_t)(0x93 - ov * 7);      // op 0x4B's high half
     // The $7F0200 word array ops 0x4C/0x4D index. $C0..$FF keeps it clear of the $5A sentinel.
-    for (int k = 0; k < 0x200; k++) r[0x10200 + k] = (uint8_t)(0xC0 + ((k * 5 + ov) & 0x3F));
+    for (int k = 0; k < 0x200; k++) r[FV_LOCAL_VARS + k] = (uint8_t)(0xC0 + ((k * 5 + ov) & 0x3F));
     { static const int PD[] = { 0x7E00, 0x7E01, 0x17E00, 0x17E01, 0x1F00, 0x1F01,
                                 0x1FFF, 0x2000, 0xFFFF, 0x10000 };
       for (int k = 0; k < (int)(sizeof(PD)/sizeof(PD[0])); k++) r[PD[k]] = 0x5A; }
-    r[0x01D0] = 0x5A; r[0x01D1] = 0x5A; r[0x01D2] = 0x5A;
+    r[FV_POKE_PTR] = 0x5A; r[FV_POKE_PTR + 1] = 0x5A; r[FV_POKE_PTR + 2] = 0x5A;
     r[0x01D9] = 0x5A; r[0x01DA] = 0x5A;
   }
   // ---- op 0x2E dispatches on its operand's high nibble, so sv picks the arm and ov drives what
@@ -1205,7 +1206,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // The default arm is sometimes $90: the selector is `AND #F0`, and with only $40/$50/$80/$20 an
     // `AND #E0` would agree. $90 defaults under #F0 but becomes the blob arm under #E0.
     static const uint8_t HI[5] = { 0x40, 0x50, 0x80, 0x80, 0x20 };
-    r[0x12001 + IP + 1] = (uint8_t)((sv == 4 && (ov & 1) ? 0x90 : HI[sv]) | ov);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)((sv == 4 && (ov & 1) ? 0x90 : HI[sv]) | ov);
     // The slot table is sometimes full, and the free slot is not always the first: the allocator walks
     // $0520 in steps of 12 up to $60, and the full-table arm differs from success in the carry alone.
     // TAKEN[ov] is how many leading slots are occupied (8 = full).
@@ -1216,23 +1217,23 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       } }
     // The $80 arm's index and 16-bit length. Length >= 3 keeps `DEC A` x3 out of the 16-bit underflow
     // that would turn one opcode into a 64 KB block move.
-    r[0x12001 + IP + 2] = (uint8_t)(0x02 + sv * 2 + ov);             // table index
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x02 + sv * 2 + ov);             // table index
     // ip+4 is two different operands: the alloc arm reads it as the byte whose nibbles are splatted
     // into $0527/$0528, the blob arm reads ip+3/ip+4 as one 16-bit length. It is seeded per arm.
     if (sv <= 1) {
-      r[0x12001 + IP + 4] = (uint8_t)(0x19 + ov * 0x27);             // the nibble-splat source
+      r[FV_SCRIPT_IMAGE + 1 + IP + 4] = (uint8_t)(0x19 + ov * 0x27);             // the nibble-splat source
     } else {
       // sv 3 carries a non-zero high byte, the only thing that grades the 16-bit read.
       int wlen = (sv == 3) ? (0x0103 + ov) : (5 + ov);
-      r[0x12001 + IP + 3] = (uint8_t)wlen; r[0x12001 + IP + 4] = (uint8_t)(wlen >> 8);
+      r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)wlen; r[FV_SCRIPT_IMAGE + 1 + IP + 4] = (uint8_t)(wlen >> 8);
     }
-    if (sv <= 1) r[0x12001 + IP + 3] = (uint8_t)(0x31 + ov);         // just an operand here
+    if (sv <= 1) r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(0x31 + ov);         // just an operand here
     for (int k = 0; k < 0x140; k++)                                  // payload, past the longest
-      r[0x12001 + IP + 5 + k] = (uint8_t)(0xC0 + ((k * 3 + ov + sv * 5) & 0x3F));
-    for (int k = 0; k < 0x800; k++) r[0x2000 + k] = 0x5A;           // poison both destinations
+      r[FV_SCRIPT_IMAGE + 1 + IP + 5 + k] = (uint8_t)(0xC0 + ((k * 3 + ov + sv * 5) & 0x3F));
+    for (int k = 0; k < 0x800; k++) r[BR_CGRAM_BASE + k] = 0x5A;           // poison both destinations
     r[0x01C1] = 0x5A; r[0x01C2] = 0x5A; r[0x01D9] = 0x5A;
     r[0x01DB] = 0x5A; r[0x01DC] = 0x5A; r[0x01DD] = 0x5A; r[0x01DE] = 0x5A;
-    r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;
+    r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;
   }
   // ---- ops 0xB0 / 0xAF, the PC controller C0/3002 (0xAF through C0/2FFD). sv picks the arm by $1100,X -- the lead
   // (0), the two followers' C0/A26B / A2CE (1, 2), nothing (3) -- and sv 4 is a follower behind a non-zero $0138 on odd
@@ -1253,18 +1254,18 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     r[FV_LEAD_VEL_X] = (uint8_t)(ii ? 0x10 : 0x00); r[FV_LEAD_VEL_X + 1] = (uint8_t)(ii ? 0xF0 : 0x00);
     for (int k = 0; k < 0x80; k++) {
       int h = (k * 37 + ov * 11 + sv * 5 + ii * 3) & 0xFF;
-      r[0x10C00 + k] = (uint8_t)((h & 3) == 0 ? 0x00 : (h & 0x40) ? (0xF0 | (h & 0x0F)) : (h & 0x1F));
-      r[0x10C80 + k] = (uint8_t)((h & 6) == 2 ? 0x00 : (h & 0x20) ? (0xE8 | (h & 0x07)) : ((h >> 2) & 0x1F));
-      r[0x10D00 + k] = (uint8_t)((h & 0x0C) == 0 ? 0x00 : (h & 0x80) ? (0xC0 | (h & 0x3F)) : (h & 0x3F));
-      r[0x10D80 + k] = (uint8_t)((h & 0x30) == 0 ? 0x00 : (h & 0x08) ? (0xC8 | (h & 0x37)) : ((h * 3) & 0x3F));
-      r[0x10E00 + k] = (uint8_t)(0x20 + (h & 0x1F)); r[0x10E80 + k] = (uint8_t)(0x40 + (h & 0x1F));
-      r[0x10F00 + k] = (uint8_t)((h & 0x18) == 0 ? 0x00 : (h & 0x04) | ((h >> 5) & 0x03));
+      r[FV_RING_VEL_X + k] = (uint8_t)((h & 3) == 0 ? 0x00 : (h & 0x40) ? (0xF0 | (h & 0x0F)) : (h & 0x1F));
+      r[FV_RING_VEL_Y + k] = (uint8_t)((h & 6) == 2 ? 0x00 : (h & 0x20) ? (0xE8 | (h & 0x07)) : ((h >> 2) & 0x1F));
+      r[FV_RING_PREADJ_X + k] = (uint8_t)((h & 0x0C) == 0 ? 0x00 : (h & 0x80) ? (0xC0 | (h & 0x3F)) : (h & 0x3F));
+      r[FV_RING_PREADJ_Y + k] = (uint8_t)((h & 0x30) == 0 ? 0x00 : (h & 0x08) ? (0xC8 | (h & 0x37)) : ((h * 3) & 0x3F));
+      r[FV_RING_PRIO + k] = (uint8_t)(0x20 + (h & 0x1F)); r[FV_RING_PRIO2 + k] = (uint8_t)(0x40 + (h & 0x1F));
+      r[FV_RING_SHAPE + k] = (uint8_t)((h & 0x18) == 0 ? 0x00 : (h & 0x04) | ((h >> 5) & 0x03));
     }
     for (int k = 0; k < 0x10; k += 2) {                   // the members' outputs: poison
-      r[0x1900 + k] = 0x5A; r[0x1980 + k] = 0x5A; r[FV_OBJ_PRIO + k] = 0x5A; r[FV_OBJ_PRIO + 1 + k] = 0x5A;
-      r[0x1A01 + k] = 0x5A;
+      r[FV_OBJ_VEL_X + k] = 0x5A; r[FV_OBJ_VEL_Y + k] = 0x5A; r[FV_OBJ_PRIO + k] = 0x5A; r[FV_OBJ_PRIO + 1 + k] = 0x5A;
+      r[FV_OBJ_STEP_TICKET + k] = 0x5A;
     }
-    r[0x01DB] = 0x5A; r[0x01E5] = 0x5A; r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;
+    r[0x01DB] = 0x5A; r[0x01E5] = 0x5A; r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;
     r[FV_TOUCH_LATCH] = (uint8_t)((ov & 2) ? 0x80 : 0x00);         // the lead's touch latch: miss / hit
   }
   // ---- ops 0xD9 / 0xDA release party slots. They ignore $016D entirely, which frees the ii axis
@@ -1280,8 +1281,8 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
       // $80..$BF, clear of the $5A poison: these bytes are copied verbatim onto the $7F0580 slot
       // stack, which is poisoned with $5A, so a copy at $40..$7F could store $5A onto $5A.
       r[FV_OBJ_IP + k] = (uint8_t)(0x80 + ((k * 5 + ov) & 0x3F));
-      r[0x1A80 + (k & 0xFF)] = 0x5A; r[0x1A01 + (k & 0xFF)] = 0x5A;
-      r[0x1001 + (k & 0xFF)] = 0x5A;
+      r[FV_OBJ_LEG_ARMED + (k & 0xFF)] = 0x5A; r[FV_OBJ_STEP_TICKET + (k & 0xFF)] = 0x5A;
+      r[FV_OBJ_SCHED_COUNTDOWN + (k & 0xFF)] = 0x5A;
     }
     for (int s = 0; s < 3; s++) {
       r[FV_PARTY_LEAD + s * 2] = (uint8_t)(OBJ[s] | (B7[ov][s] ? 0x80 : 0x00));
@@ -1304,37 +1305,37 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     { int src[6] = { ov & 1, (ov >> 1) & 1, (ov >> 2) & 1,
                      sv & 1, (sv >> 1) & 1, ((sv >> 2) ^ (ov & 1)) & 1 };
       for (int k = 0; k < 6; k++)
-        r[0x12001 + IP + 1 + k] = (uint8_t)((src[k] ? 0x80 : 0x00) | (0x11 + k * 7 + sv * 3)); }
+        r[FV_SCRIPT_IMAGE + 1 + IP + 1 + k] = (uint8_t)((src[k] ? 0x80 : 0x00) | (0x11 + k * 7 + sv * 3)); }
     if (OPS[oi].op == 0xD9) {
       // CMP #04 / BCS -- 3 and 4 straddle it, so both are in the grid rather than near it.
       static const uint8_t PH[5] = { 0x00, 0x00, 0x03, 0x04, 0x07 };
-      r[0x103FC] = PH[sv];
+      r[FV_LOCAL_VARS + 0x1FC] = PH[sv];
     } else {
       // 0xDA's own latch and counter. CMP #03 / BCS -- 2 and 3 straddle it.
       static const uint8_t L54[5] = { 0, 0, 1, 1, 1 };
       static const uint8_t PH[5]  = { 0x00, 0x00, 0x00, 0x02, 0x03 };
       r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] | L54[sv]);
-      r[0x103FE] = PH[sv];
+      r[FV_LOCAL_VARS + 0x1FE] = PH[sv];
     }
     r[MR_FIELD_FOLLOW_RING_CURSOR] = 0x5A; r[MR_FIELD_FOLLOW_RING_CURSOR + 1] = 0x5A;                    // poison -- outputs
     r[0x01D9] = 0x5A; r[0x01DA] = 0x5A; r[0x01DB] = 0x5A; r[0x01DD] = 0x5A;
-    r[0x01C3] = 0x5A; r[0x01C4] = 0x5A; r[0x01C7] = 0x5A; r[0x01C8] = 0x5A;
+    r[0x01C3] = 0x5A; r[0x01C4] = 0x5A; r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;
     // $7F0580's slot stack overlaps $7F0C00/$7F0D00/$7F0F00 for large offsets (in the ROM too), so
     // the whole window is poisoned rather than the three rows. It is wide enough that every reachable
     // `prod + dpv` lands inside it; a store past the poison would compare against leftover state.
     for (int k = 0x0500; k < 0x2000; k++) r[0x10000 + k] = 0x5A;
-    for (int k = 0; k < 0x60; k++) r[0x13728 + k] = 0x5A;  // the three dest rows, stride $20
+    for (int k = 0; k < 0x60; k++) r[FV_SCRIPT_IMAGE + 0x1728 + k] = 0x5A;  // the three dest rows, stride $20
   }
   // ---- op 0xF1 has five arms and two lengths, and the arm is picked entirely by the two operands,
   // so sv drives the arm and ov drives everything the arm then measures.
   if (OPS[oi].op == 0xF1) {
     // operand 1 == 0 is arm E, the only two-byte form -- give it exactly one sv row.
     static const uint8_t O1[6] = { 0x37, 0xA5, 0xE0, 0x1F, 0x62, 0xC3 };
-    r[0x12001 + IP + 1] = (uint8_t)(sv == 0 ? 0x00 : O1[ov]);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(sv == 0 ? 0x00 : O1[ov]);
     // operand 2 selects among the other four: 0 / 0x01..0x7F / 0x80 exactly / 0x80|n. 0x80 exactly
     // needs its own row: it is the only value where `AND #7F` yields zero, and it separates the two
     // negative arms (the `BEQ ->3D5F` at 3D52).
-    r[0x12001 + IP + 2] = (uint8_t)(sv == 1 ? 0x00 :
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(sv == 1 ? 0x00 :
                                     sv == 2 ? (0x01 + ov * 0x13) :        // 01..60, all < 80
                                     sv == 3 ? 0x80 :
                                     sv == 4 ? (0x81 + ov * 0x13) : 0x44); // 81..E0, none == 80
@@ -1351,7 +1352,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // which separates |=18 from |=08 and |=10.
     { static const uint8_t P18[6] = { 0x00, 0x05, 0x08, 0x10, 0x22, 0x41 };
       r[FR_ACK_FADE_FLAGS] = P18[ov]; }
-    r[0x0122] = 0x5A; r[0x0123] = 0x5A; r[0x0124] = 0x5A;   // poison -- outputs
+    r[FV_COLDATA_TARGET] = 0x5A; r[FV_COLDATA_FADE_RATE] = 0x5A; r[FV_COLDATA_FADE_COUNTDOWN] = 0x5A;   // poison -- outputs
     r[FR_CGADSUB_SHADOW] = 0x5A; r[0x01D9] = 0x5A;
   }
 }
@@ -1422,8 +1423,8 @@ int runSweepOps(const char* romPath) {
        if (OPS[oi].op == 0x04) {
          int tgt = oper;
          latch04 = (ov & 1);
-         r[0x10980 + idx] = (uint8_t)((ov & 1) ? 0x01 : 0x00);   // 0 -> fresh arm, 1 -> poll arm
-         r[0x12001 + IP + 2] = (uint8_t)((sv << 4) | 0x03);      // operand2 = requested<<4 | fn slot 3
+         r[FV_CALL_LATCH + idx] = (uint8_t)((ov & 1) ? 0x01 : 0x00);   // 0 -> fresh arm, 1 -> poll arm
+         r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)((sv << 4) | 0x03);      // operand2 = requested<<4 | fn slot 3
          // The target's current priority, chosen so that `requested == current` (the boundary that
          // separates `>=` from `>` in 614C/614E and 61D4/61D6) occurs: at sv == 2 on the cur == 2 rows and
          // sv == 3 on the cur == 3 rows.
@@ -1432,11 +1433,11 @@ int runSweepOps(const char* romPath) {
          // OPER[0] is $00. With the gate elsewhere the issue arm (the only arm that reads the function
          // pointer table) would be reached only with target index 0, where tgt*8, tgt*16 and tgt*32 are the
          // same address; with it on ov == 0 the issue arm gets target $02 and the table stride is graded.
-         r[0x1C01 + tgt] = (uint8_t)((ov == 0) ? 0x01 : 0x00);   // 6127's gate -- parks, not skips
+         r[FV_OBJ_CALL_BUSY + tgt] = (uint8_t)((ov == 0) ? 0x01 : 0x00);   // 6127's gate -- parks, not skips
          r[FV_OBJ_STATE + tgt] = (uint8_t)((ov == 4) ? 0x80 : 0x04);   // 612C / 61B4
-         r[0x1000 + tgt] = (uint8_t)((ov == 5) ? 0x80 : 0x00);   // 6131 / 61B9
+         r[FV_OBJ_SCHED_PERIOD + tgt] = (uint8_t)((ov == 5) ? 0x80 : 0x00);   // 6131 / 61B9
          r[FV_OBJ_IP + tgt] = 0xC7; r[FV_OBJ_IP + 1 + tgt] = 0x0E;         // a live IP worth saving to $7F0580
-         r[0x1A80 + tgt] = 0x5A; r[0x1A01 + tgt] = 0x5A;         // poison the two mover STZs
+         r[FV_OBJ_LEG_ARMED + tgt] = 0x5A; r[FV_OBJ_STEP_TICKET + tgt] = 0x5A;         // poison the two mover STZs
          r[0x01DB] = 0x5A; r[0x01DC] = 0x5A; r[0x01DD] = 0x5A;   // ...and every DP byte it stages
          r[0x01DF] = 0x5A; r[0x01E1] = 0x5A; r[0x01E2] = 0x5A;
          r[0x01E3] = 0x5A; r[0x01E4] = 0x5A;
@@ -1445,8 +1446,8 @@ int runSweepOps(const char* romPath) {
          // tests that the port reads the right entry, which catches a stride error. $400 bytes is the whole
          // table (32 objects x 16 words) and stops well short of the script at IP $0500.
          for (int k = 0; k < 0x400; k += 2) {
-           r[0x12001 + k]     = (uint8_t)(0x1000 + k);
-           r[0x12001 + k + 1] = (uint8_t)((0x1000 + k) >> 8);
+           r[FV_SCRIPT_IMAGE + 1 + k]     = (uint8_t)(0x1000 + k);
+           r[FV_SCRIPT_IMAGE + 1 + k + 1] = (uint8_t)((0x1000 + k) >> 8);
          }
        }
        // ---- the loaders' world (ops 0x80/0x81/0x82), gated like op 0x12's and 0x16's mode byte because
@@ -1457,16 +1458,16 @@ int runSweepOps(const char* romPath) {
        // reached through [$AF]/[$B2]/[$B5]/[$B8] (e.g. ctLoaderWalk's `(next - this) >> 2` anim length)
        // need them for all three opcodes: unset, the reads fall outside the ROM and return 0.
        if (OPS[oi].op == 0x80 || OPS[oi].op == 0x81 || OPS[oi].op == 0x82) {
-         r[0x01AF] = 0x00; r[0x01B0] = 0x20; r[0x01B1] = 0xE4;
-         r[0x01B2] = 0x00; r[0x01B3] = 0x23; r[0x01B4] = 0xE4;
-         r[0x01B5] = 0x00; r[0x01B6] = 0x26; r[0x01B7] = 0xE4;
-         r[0x01B8] = 0x00; r[0x01B9] = 0x28; r[0x01BA] = 0xE4;
+         r[0x01AF] = 0x00; r[0x01B0] = 0x20; r[FV_GFX_PACKET_TABLE_BANK] = 0xE4;
+         r[0x01B2] = 0x00; r[0x01B3] = 0x23; r[FV_FRAME_RECORD_TABLE_BANK] = 0xE4;
+         r[0x01B5] = 0x00; r[0x01B6] = 0x26; r[FV_SEQ_BASE_TABLE_BANK] = 0xE4;
+         r[0x01B8] = 0x00; r[0x01B9] = 0x28; r[FV_SPEED_TABLE_BANK] = 0xE4;
        }
        if (OPS[oi].op == 0x82) {
          // $71 is re-seeded every case: the miss arm advances it by the decompressed size, so left to drift
          // it crosses $FFFF within a few cases and C0/46CA `BRL C0/2E1E` halts the oracle.
-         r[0x0171] = 0x00; r[0x0172] = 0x90;                     // inside the $7F:8000-$FFFF heap
-         r[0x0173] = (uint8_t)st;                                // the party counter, 4686's arms
+         r[FV_SPRITE_HEAP_CURSOR] = 0x00; r[FV_SPRITE_HEAP_CURSOR + 1] = 0x90;                     // inside the $7F:8000-$FFFF heap
+         r[FV_OP82_LOAD_COUNT] = (uint8_t)st;                                // the party counter, 4686's arms
          // The dedup cache. sv == 1 plants our id on slot 3 owned by object 8, the hit arm (4629 falls
          // through to the $1280 copy at 4631); every other sv leaves it empty, the miss arm, which runs the
          // real JSL C3/0002. The full arm is not reached: C0/5CB3 BRLs to the halt and never returns, so it
@@ -1478,17 +1479,17 @@ int runSweepOps(const char* romPath) {
          for (int k = 0; k < 16; k++) { r[0x0920 + k] = 0xFF; r[FR_GFX_SLOT_OWNER + k] = 0xFF; }
          if (sv == 1) { int rec = 0x24F023 + oper * 5;
                         r[0x0920 + 3] = (uint8_t)(rec < len ? rom[rec] : 0); r[FR_GFX_SLOT_OWNER + 3] = 0x08;
-                        r[0x1280 + 8] = 0xAA; r[0x1281 + 8] = 0xBB; }
-         r[0x01E3] = 0x5A; r[0x0300] = 0x5A; r[0x0301] = 0x5A; r[0x0302] = 0x5A;  // poison the
-         r[0x0303] = 0x5A; r[0x0304] = 0x5A; r[0x0305] = 0x5A;                    // 6-byte request
-         r[0x0306] = 0x5A; r[0x0307] = 0x5A;                                      // + C3/0002's size
-         r[0x1B01 + idx] = 0x5A; r[0x1201 + idx] = 0x5A; r[0x1300 + idx] = 0x5A;
-         r[0x1380 + idx] = 0x5A; r[0x1381 + idx] = 0x5A;
-         r[0x1400 + idx] = 0x5A; r[0x1401 + idx] = 0x5A;
-         r[0x1480 + idx] = 0x5A; r[0x1481 + idx] = 0x5A;
-         r[0x1500 + idx] = 0x5A; r[0x1501 + idx] = 0x5A;
-         r[0x1580 + idx] = 0x5A; r[0x1581 + idx] = 0x5A; r[0x1101 + idx] = 0x5A;
-         r[FV_OBJ_PRIO + idx] = 0x5A; r[FV_OBJ_PRIO + 1 + idx] = 0x5A; r[0x1200 + idx] = 0x5A;
+                        r[FV_OBJ_GFX_ADDR + 8] = 0xAA; r[FV_OBJ_GFX_ADDR + 1 + 8] = 0xBB; }
+         r[0x01E3] = 0x5A; r[WR_LZ_SRC_PTR] = 0x5A; r[WR_LZ_SRC_PTR + 1] = 0x5A; r[WR_LZ_SRC_PTR + 2] = 0x5A;  // poison the
+         r[WR_LZ_DEST_PTR] = 0x5A; r[WR_LZ_DEST_PTR + 1] = 0x5A; r[WR_LZ_DEST_PTR + 2] = 0x5A;                    // 6-byte request
+         r[BR_LZ_OUTPUT_LENGTH] = 0x5A; r[BR_LZ_OUTPUT_LENGTH + 1] = 0x5A;                                      // + C3/0002's size
+         r[FV_OBJ_SOLID + idx] = 0x5A; r[FV_OBJ_CLASS + idx] = 0x5A; r[FV_OBJ_ASM_BANK + idx] = 0x5A;
+         r[FV_OBJ_ASM_ADDR + idx] = 0x5A; r[FV_OBJ_ASM_ADDR + 1 + idx] = 0x5A;
+         r[FV_OBJ_PAL_OFFSET + idx] = 0x5A; r[FV_OBJ_PAL_OFFSET + 1 + idx] = 0x5A;
+         r[FV_OBJ_ANIM_FACING_STRIDE + idx] = 0x5A; r[FV_OBJ_ANIM_FACING_STRIDE + 1 + idx] = 0x5A;
+         r[FV_OBJ_ANIM_SEQ_BASE + idx] = 0x5A; r[FV_OBJ_ANIM_SEQ_BASE + 1 + idx] = 0x5A;
+         r[0x1580 + idx] = 0x5A; r[0x1581 + idx] = 0x5A; r[FV_OBJ_LOAD_ID + idx] = 0x5A;
+         r[FV_OBJ_PRIO + idx] = 0x5A; r[FV_OBJ_PRIO + 1 + idx] = 0x5A; r[FV_OBJ_GFX_BANK + idx] = 0x5A;
        }
        memcpy(work, r, 0x20000);
        memcpy(pre, r, 0x20000);            // the pre-state the poison audit compares against
@@ -1562,14 +1563,14 @@ int runSweepOps(const char* romPath) {
        // tallied together: the arms belong to the shared body, not to the entry that reached it.
        if (OPS[oi].op == 0x80 || OPS[oi].op == 0x57 || OPS[oi].op == 0x5C || OPS[oi].op == 0x62 ||
            OPS[oi].op == 0x68 || OPS[oi].op == 0x6A || OPS[oi].op == 0x6C || OPS[oi].op == 0x6D) {
-         int st80 = r[FV_OBJ_STATE + idx], fol = (r[0x1801 + idx] == 0x12);
+         int st80 = r[FV_OBJ_STATE + idx], fol = (r[MR_FIELD_OBJ_X + 1 + idx] == 0x12);
          arm80[st80 == 0x80 ? 0 : st80 == 0 ? 1 : st80 == 1 ? (fol ? 2 : 3) : (fol ? 4 : 5)]++;
          if (oper > 6) noStore80++;
        }
        if (OPS[oi].op == 0x04) {
          int adv = ((roIp - IP) & 0xFFFF) != 0, d9 = (r[0x01D9] != 0x5A);
          int a;
-         if (!latch04) a = adv ? 1 : (!d9 ? 0 : (r[0x10980 + idx] ? 3 : 2));
+         if (!latch04) a = adv ? 1 : (!d9 ? 0 : (r[FV_CALL_LATCH + idx] ? 3 : 2));
          else          a = !adv ? 5 : (d9 ? 6 : 4);
          arm04[a]++;
        }
@@ -1606,7 +1607,7 @@ int runSweepOps(const char* romPath) {
            // $01EE is the heading, written before C0/ACFD is entered. Printing both sides separates "the
            // velocity builder is wrong" from "it was handed a different angle".
            printf("   idx=%02X oper=%02X st=%02X  $01EE C=%02X RO=%02X  pos=(%02X,%02X)\n",
-                  idx, oper, st, work[0x01EE], r[0x01EE], work[0x1801 + idx], work[0x1881 + idx]); } }
+                  idx, oper, st, work[0x01EE], r[0x01EE], work[MR_FIELD_OBJ_X + 1 + idx], work[MR_FIELD_OBJ_Y + 1 + idx]); } }
      }
    // ---- resolve this opcode's audit. An address counts as ungraded only if the ROM wrote it and no case
    // ever changed its value (op 0x72's 16-bit INC, for one, leaves the high byte alone unless the low byte

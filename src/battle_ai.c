@@ -598,8 +598,8 @@ static void aiB4AA(BtAi* c) {
   aiWs(s, 0x28, (uint8_t)(s[BR_AI_EVAL_SLOT] + 3)); aiWs(s, 0x2A, 0x0080); // B4AE-B4BA (TDC: the high bytes 0)
   battleMul16(s, 0);                                              // B4BC JSR C1/C90B (carry: B4B1 CLC / ADC #03)
   int x = aiW(s, 0x2C);
-  if ((s[BR_COMBATANT_BLOCK + 33 + x] | s[BR_COMBATANT_BLOCK + 38 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD
-  else if (((s[BR_COMBATANT_BLOCK + 30 + x] ^ s[BR_COMBATANT_BLOCK + 35 + x]) & s[BR_COMBATANT_BLOCK + 30 + x]) & 0x04) aiWs(s, 0xB1D2, 0x8D1E);   // B4CB-B4E5
+  if ((s[BR_COMBATANT_BLOCK + 0x21 + x] | s[BR_COMBATANT_BLOCK + 0x26 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD
+  else if (((s[BR_COMBATANT_BLOCK + 0x1E + x] ^ s[BR_COMBATANT_BLOCK + 0x23 + x]) & s[BR_COMBATANT_BLOCK + 0x1E + x]) & 0x04) aiWs(s, 0xB1D2, 0x8D1E);   // B4CB-B4E5
 }
 // C1/0003 entry 5 = C1/2986, the position machine, for the sub-modes the conditions ask for (0C 0D 0E 10 1F). Feet:
 // the live host's in a battle, the WRAM's ($1D0C/$1D23, $A039/$A050) under --sweepaieval. Not ported: 08 (C1/2C02),
@@ -690,7 +690,7 @@ static void aiCond(BtAi* c, int op) {
       do {
         int e = s[BR_TARGET_LIST + aiW(s, 0x04)];                          // 8F3C LDX $04 / LDA $AECC,X
         int off = (((e << 8) >> 1) + aiW(s, 0x00)) & 0xFFFF;       // 8F41 REP / CLC / XBA / LSR / ADC $00
-        if ((s[BR_COMBATANT_BLOCK + 29 + off] & s[0x02]) == s[0x02]) {              // 8F4C LDA $5E4A,X / AND $02 / CMP $02
+        if ((s[BR_COMBATANT_BLOCK + 0x1D + off] & s[0x02]) == s[0x02]) {              // 8F4C LDA $5E4A,X / AND $02 / CMP $02
           s[0x06]++; s[BR_TARGET_LIST + aiW(s, 0x04)] |= 0x80;             // 8F55-8F5E
         }
         s[0x04]++;                                                 // 8F61 INC $04
@@ -1380,7 +1380,7 @@ int battleAreaC586(CtBattleHost* h, int area, int v3A, int pcAtk, int pcTgt) {
     int x = k * 0x0B, y = 0;                                            // C5FE-C60B $2C = $12 * 11 (C1/C90B)
     do {                                                                // C610-C638
       int v = s[BR_TARGET_CANDIDATES + x];
-      if (!(v >= 3 && v != 0xFF && (s[0xAF12 + v] & 0x80))) {
+      if (!(v >= 3 && v != 0xFF && (s[BR_HIDDEN_FLAGS_BY_COMBATANT + v] & 0x80))) {
         s[BR_RESOLVED_TARGETS + x] = (uint8_t)v; s[BR_TARGET_LIST + x] = (uint8_t)v;
         if (v != 0xFF) y++;
       }
@@ -1704,11 +1704,11 @@ static void aiTurnOp(BtAi* c, int op) {
         if (s[BR_TARGET_LIST] == s[BR_ROSTER_ID + x]) continue;                 // 9BC2 CMP $AEFF,X / BEQ: already standing
         aiWs(s, 0x0E, x);                                         // 9BC7 STX $0E
         if (s[BR_SEAT_FORWARD + x] != s[0x0E] && s[BR_SEAT_FORWARD + x] != s[BR_CURRENT_ACTOR]) continue;   // 9BC9-9BD3: never swapped, or with the actor
-        if (s[0xAF12 + x] & 0x80) { seat = x; break; }            // 9BD5 LDA $AF12,X / BMI
+        if (s[BR_HIDDEN_FLAGS_BY_COMBATANT + x] & 0x80) { seat = x; break; }            // 9BD5 LDA $AF12,X / BMI
       }
       if (seat < 0) s[BR_AI_COMMIT_STATE] = 2;                                // 9C5E: none -> no action, no step
       else {
-        s[0xAF12 + seat] &= 0x7F;                                 // 9BE3-9BE8: it appears
+        s[BR_HIDDEN_FLAGS_BY_COMBATANT + seat] &= 0x7F;                                 // 9BE3-9BE8: it appears
         s[BR_ROSTER_ID + seat] = s[BR_TARGET_LIST];                             // 9BEB-9BEE
         s[BR_TARGET_LIST] = (uint8_t)seat; s[BR_TARGET_COUNT] = 1;                 // 9BF1-9BF7
         battleTargetMask(s);                                      // 9BFA JSR C1/AD09
@@ -1716,7 +1716,7 @@ static void aiTurnOp(BtAi* c, int op) {
         s[BR_ROSTER_ID + a] = 0xFF;                                     // 9BFD-9C03: the actor leaves
         int t = s[BR_SEAT_FORWARD + seat]; s[0x0E] = (uint8_t)t;           // 9C06-9C17: the forwarding table swaps the two
         s[BR_SEAT_FORWARD + seat] = s[BR_SEAT_FORWARD + a]; s[BR_SEAT_FORWARD + a] = (uint8_t)t;
-        s[0xAF12 + a] |= 0x80;                                    // 9C1A-9C1F: and hides
+        s[BR_HIDDEN_FLAGS_BY_COMBATANT + a] |= 0x80;                                    // 9C1A-9C1F: and hides
         if (s[0x12]) {                                            // 9C22: +3 != 0 -> the arrival's block from its record
           aiWs(s, 0x02, (seat - 3) & 0xFF);                       // 9C26-9C2E TDC / LDA $AECC / SEC / SBC #03 / TAX / STX $02
           aiFDB438(s, rom, (seat - 3) & 0xFF);
@@ -1783,11 +1783,11 @@ static void aiTurnOp(BtAi* c, int op) {
       int bx = (slot << 7) & 0xFFFF;                              // LDA $AEC8 / XBA / LSR: the slot's block, not +3
       if (f & 0x80) {}
       else if (f & 0x40) s[BR_AI_SLOT_COUNTER + slot] = 0;                    // 9DE2-9DE9
-      else if (f & 0x20) s[BR_COMBATANT_BLOCK + 29 + bx] &= 0xFD;                  // 9DF2-9E03
+      else if (f & 0x20) s[BR_COMBATANT_BLOCK + 0x1D + bx] &= 0xFD;                  // 9DF2-9E03
       else if (f & 0x10) {}
       else if (f & 0x08) { s[BR_BATTLE_FRAME_COUNTER] = s[BR_BATTLE_FRAME_COUNTER + 1] = s[BR_BATTLE_FRAME_COUNTER + 2] = 0; }   // 9E12-9E18
       else if (f & 0x04) s[BR_AI_SLOT_COUNTER + slot]++;                      // 9E21-9E2A
-      else if (f & 0x02) s[BR_COMBATANT_BLOCK + 29 + bx] |= 0x02;                  // 9E33-9E44
+      else if (f & 0x02) s[BR_COMBATANT_BLOCK + 0x1D + bx] |= 0x02;                  // 9E33-9E44
       c->msg = aiCC(c, aiW(s, 0xB1D2) + 2);                       // 9E4D-9E58
       s[BR_ENEMY_TURN_VERDICT] = 2; return;
     }

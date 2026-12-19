@@ -331,7 +331,7 @@ static unsigned battleFormulaE42F(CtBattleHost* h, int atk, int* bonus) {
   int off = (f & 0x80) ? 0x3F : (f & 0x40) ? 0x40 : (f & 0x20) ? 0x41 : 0x42;
   unsigned w = s[ab + off] | (s[ab + off + 1] << 8);
   unsigned x = (w + (s[0xB1F8] | (s[0xB1F9] << 8))) & 0xFFFF;
-  unsigned r30 = s[0x5E70 + x];
+  unsigned r30 = s[BR_COMBATANT_BLOCK + 0x43 + x];
   unsigned base = (((unsigned)s[BR_ATTACK_HEADER + 9] * r30) & 0xFFFF) / 18u;
   *bonus = battleRng(s, rom, (s[ab + 0x36] * 77) >> 8);
   return base;
@@ -380,15 +380,15 @@ static int battleD2DE(CtBattleHost* h, int atk, int tgt) {
     int ym = tgt * 4; s[BR_DELTA_SLOT_VALUE + ym] = 1; s[BR_DELTA_SLOT_VALUE + 1 + ym] = 0;
     return 1;
   }
-  if (!(s[BR_ATTACKER_HDR_FLAGS] & 0x10) && tgt >= 3 && (s[BR_ATTACK_HEADER + 10] & s[tb + 0x19])) {   // D2E4-D304: C1/D160 + C1/DE87, the class
+  if (!(s[BR_ATTACKER_HDR_FLAGS] & 0x10) && tgt >= 3 && (s[BR_ATTACK_HEADER + 0xA] & s[tb + 0x19])) {   // D2E4-D304: C1/D160 + C1/DE87, the class
     h->actMiss = 1;                                                       //   gate -> C1/E8E2 with $1C = 1
-    battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 11], 1); s[BR_HIT_RESULT] = 0x80;
+    battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 0xB], 1); s[BR_HIT_RESULT] = 0x80;
     battleLastHitD508(s, tgt);                                            // D354
     return 0;
   }
   if (!(s[BR_ATTACKER_HDR_FLAGS] & 0x20) && !battleRollHit(h, atk, tgt)) {
     h->actMiss = 1;
-    battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 11], 0); s[BR_HIT_RESULT] = 0x80;       // D31D-D327: C1/D1B5, `STZ $1C`, C1/E8E2 (kind 5, flag 20)
+    battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 0xB], 0); s[BR_HIT_RESULT] = 0x80;       // D31D-D327: C1/D1B5, `STZ $1C`, C1/E8E2 (kind 5, flag 20)
     battleLastHitD508(s, tgt);                                    // D354
     return 0;
   }
@@ -1225,15 +1225,15 @@ static void battleStatusTimerE006(uint8_t* s, int tgt, int cat, int mask) {
   int x = tgt, tb = battleBlock(tgt);
   if (cat == 1) {
     if      (mask & 0x80) { s[BR_COUNTDOWN_TIMER + x] = s[BR_COUNTDOWN_RELOAD + x]; s[BR_COUNTDOWN_FLAG + x] = 1; }
-    else if (mask & 0x40) { s[BR_COUNTDOWN_TIMER + 11 + x] = (uint8_t)(s[BR_COUNTDOWN_RELOAD + 11 + x] + s[tb + 0x37]); s[BR_COUNTDOWN_FLAG + 11 + x] = 1; }
-    else if (mask & 0x20) { s[BR_COUNTDOWN_TIMER + 22 + x] = s[BR_COUNTDOWN_RELOAD + 22 + x]; s[BR_COUNTDOWN_FLAG + 22 + x] = 1; }
-    else if (mask & 0x10) { s[BR_COUNTDOWN_TIMER + 88 + x] = s[BR_COUNTDOWN_RELOAD + 88 + x]; s[BR_COUNTDOWN_FLAG + 88 + x] = 1; }
+    else if (mask & 0x40) { s[BR_COUNTDOWN_TIMER + 0xB + x] = (uint8_t)(s[BR_COUNTDOWN_RELOAD + 0xB + x] + s[tb + 0x37]); s[BR_COUNTDOWN_FLAG + 0xB + x] = 1; }
+    else if (mask & 0x20) { s[BR_COUNTDOWN_TIMER + 0x16 + x] = s[BR_COUNTDOWN_RELOAD + 0x16 + x]; s[BR_COUNTDOWN_FLAG + 0x16 + x] = 1; }
+    else if (mask & 0x10) { s[BR_COUNTDOWN_TIMER + 0x58 + x] = s[BR_COUNTDOWN_RELOAD + 0x58 + x]; s[BR_COUNTDOWN_FLAG + 0x58 + x] = 1; }
   } else if (cat == 3) {
-    if      (mask & 0x80) { s[BR_COUNTDOWN_TIMER + 33 + x] = s[BR_COUNTDOWN_RELOAD + 33 + x]; s[BR_COUNTDOWN_FLAG + 33 + x] = 1; }
-    else if (mask & 0x40) { s[BR_COUNTDOWN_TIMER + 44 + x] = s[BR_COUNTDOWN_RELOAD + 44 + x]; s[BR_COUNTDOWN_FLAG + 44 + x] = 1; }
+    if      (mask & 0x80) { s[BR_COUNTDOWN_TIMER + 0x21 + x] = s[BR_COUNTDOWN_RELOAD + 0x21 + x]; s[BR_COUNTDOWN_FLAG + 0x21 + x] = 1; }
+    else if (mask & 0x40) { s[BR_COUNTDOWN_TIMER + 0x2C + x] = s[BR_COUNTDOWN_RELOAD + 0x2C + x]; s[BR_COUNTDOWN_FLAG + 0x2C + x] = 1; }
   } else if (cat == 4) {
-    if      (mask & 0x40) { s[BR_COUNTDOWN_TIMER + 55 + x] = s[BR_COUNTDOWN_RELOAD + 55 + x]; s[BR_COUNTDOWN_FLAG + 55 + x] = 1; }
-    else if (mask & 0x20) { s[BR_COUNTDOWN_TIMER + 99 + x] = s[BR_COUNTDOWN_RELOAD + 99 + x]; s[BR_COUNTDOWN_FLAG + 99 + x] = 1; }
+    if      (mask & 0x40) { s[BR_COUNTDOWN_TIMER + 0x37 + x] = s[BR_COUNTDOWN_RELOAD + 0x37 + x]; s[BR_COUNTDOWN_FLAG + 0x37 + x] = 1; }
+    else if (mask & 0x20) { s[BR_COUNTDOWN_TIMER + 0x63 + x] = s[BR_COUNTDOWN_RELOAD + 0x63 + x]; s[BR_COUNTDOWN_FLAG + 0x63 + x] = 1; }
   }
 }
 // C1/DBAA -- inflict: category $16 (block +0x1D + cat), mask $18. Returns the $16 it leaves: 0 when inflicted or
@@ -1345,7 +1345,7 @@ static void battleCureDB5E(CtBattleHost* h, int tgt, int v16) {
   s[tb + 0x1E] = 0;                                                // DB78-DB7D (AND #00)
   s[tb + 0x1F] &= 0xC2;                                            // DB80-DB85
   if (tgt < 3) {
-    s[BR_COUNTDOWN_FLAG + tgt] = 0; s[BR_COUNTDOWN_FLAG + 121 + tgt] = 0; s[BR_COUNTDOWN_FLAG + 11 + tgt] = 0; s[BR_COUNTDOWN_FLAG + 22 + tgt] = 0; s[BR_COUNTDOWN_FLAG + 88 + tgt] = 0;
+    s[BR_COUNTDOWN_FLAG + tgt] = 0; s[BR_COUNTDOWN_FLAG + 0x79 + tgt] = 0; s[BR_COUNTDOWN_FLAG + 0xB + tgt] = 0; s[BR_COUNTDOWN_FLAG + 0x16 + tgt] = 0; s[BR_COUNTDOWN_FLAG + 0x58 + tgt] = 0;
     if (s[0xAE51 + tgt] < 3) s[0xAE51 + tgt] = 0;
   }
 }
@@ -1472,14 +1472,14 @@ static int battleSelTargetE9B8(uint8_t* s) {
 static void battleTechHitD2DE(CtBattleHost* h, int techId, int eff, int seat, int vi, int tgt) {
   uint8_t* s = h->mem;
   int tb = battleBlock(tgt);
-  if (!(s[BR_ATTACKER_HDR_FLAGS] & 0x10) && tgt >= 3 && (s[BR_ATTACK_HEADER + 10] & s[tb + 0x19])) {   // D2E4-D2F3 (C1/DE87)
-    battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 11], 1);
+  if (!(s[BR_ATTACKER_HDR_FLAGS] & 0x10) && tgt >= 3 && (s[BR_ATTACK_HEADER + 0xA] & s[tb + 0x19])) {   // D2E4-D2F3 (C1/DE87)
+    battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 0xB], 1);
     s[BR_HIT_RESULT] = 0x80;
     if (getenv("CT_BATTLE_TRACE"))
       fprintf(stderr, "techfx tech=%02X effect rec=%02X seat=%d tgt=%d CLASS-MISS (+0x19=%02X & %02X)\n",
-              techId, eff, seat, tgt, s[tb + 0x19], s[BR_ATTACK_HEADER + 10]);
+              techId, eff, seat, tgt, s[tb + 0x19], s[BR_ATTACK_HEADER + 0xA]);
   } else if (!(s[BR_ATTACKER_HDR_FLAGS] & 0x20) && !battleRollHit(h, seat, tgt)) {       // D306-D31B
-    battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 11], 0);
+    battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 0xB], 0);
     s[BR_HIT_RESULT] = 0x80;
     if (getenv("CT_BATTLE_TRACE"))
       fprintf(stderr, "techfx tech=%02X effect rec=%02X seat=%d tgt=%d MISS\n", techId, eff, seat, tgt);
@@ -1727,7 +1727,7 @@ static int battleKindRun(CtBattleHost* h, int kind, int seat, int magic, const c
           if (r16 == 0x80) miss = 1;                            // D2BA-D2BE (sec. 10 #2: DBAA never returns 80)
           if (tr) fprintf(stderr, "%s=%02X effect%d tgt=%d INFLICT cat%d mask%02X -> %02X\n", tag, id, k, tgt, s[BR_ATTACK_HEADER + 1], s[BR_ATTACK_HEADER + 2], r16);
         }
-        if (miss) { battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 11], v1C); s[BR_HIT_RESULT] = 0x80; }   // D2A7-D2B2 / D2C0-D2C8
+        if (miss) { battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 0xB], v1C); s[BR_HIT_RESULT] = 0x80; }   // D2A7-D2B2 / D2C0-D2C8
         else s[BR_HIT_RESULT] = 0;                                     // D2CD-D2CF
         battleLastHitD508(s, tgt);
       }
@@ -1736,7 +1736,7 @@ static int battleKindRun(CtBattleHost* h, int kind, int seat, int magic, const c
       battleSelAttackerE9A3(s);
       int tgt = battleSelTargetE9B8(s);
       int r16 = battleTechCharmE9D5(h, seat, tgt, s[BR_ATTACK_HEADER + 1]);  // D3C5-D3C8 (C1/D14F: $16 = +1)
-      if (r16 == 0xFE) { battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 11], 0); s[BR_HIT_RESULT] = 0x80; }   // D3CB-D3DC
+      if (r16 == 0xFE) { battleMissE8E2(h, tgt, s[BR_ATTACK_HEADER + 0xB], 0); s[BR_HIT_RESULT] = 0x80; }   // D3CB-D3DC
       else if (r16 == 0xFF) s[BR_HIT_RESULT] = 0x80;                   // D3E0-D3E6
       battleLastHitD508(s, tgt);
       s[BR_HIT_RESULT] = 0;                                            // D3EE-D3F0
@@ -1908,7 +1908,7 @@ int battleDissolvePackets(const CtBattleHost* h, int slot) {
   int type = h->mem[BR_CELL_LAYOUT + 3 + slot] & 0xFF;
   if (!rom || rl <= 0x0EF166L) return 1;
   int size = CtRomByte(rom, 0x400000L, (long)(0x0EF156 + (type & 7) * 2)) | (CtRomByte(rom, 0x400000L, (long)(0x0EF157 + (type & 7) * 2)) << 8);   // CD/00D4-00DF (8-bit A, ASL)
-  int chunk = h->mem[0xCE0F] ? 0x1000 : 0x400;                    // CD/3EF8 `LDA $CE0F / BEQ`
+  int chunk = h->mem[BR_VRAM_POST_WIDE] ? 0x1000 : 0x400;                    // CD/3EF8 `LDA $CE0F / BEQ`
   int n = (size + chunk - 1) / chunk;
   return n > 0 ? n : 1;
 }
@@ -1931,7 +1931,7 @@ static int battleDeathFxFrame(CtBattleHost* h) {
   if (h->deathFxT == 0) {
     if (s[BR_FX_PROGRAM_RUNNING]) return 1;                                      // CD/0DFA-0E02
     int gfx = battleFxHasGraphics(battleFxLoadRemap(s, fx));      // CD/0EF8 JSR CD/0E9D
-    h->deathFxW = !gfx ? 0 : (s[0x2A21] & 0x01) ? 31 : ((s[BR_FIELD_TM] | s[BR_FIELD_TM + 1]) & 0x04) ? 15 : 0;   // CD/0EFD-0F25
+    h->deathFxW = !gfx ? 0 : (s[BR_BATTLE_FLAGS_3] & 0x01) ? 31 : ((s[BR_FIELD_TM] | s[BR_FIELD_TM + 1]) & 0x04) ? 15 : 0;   // CD/0EFD-0F25
     h->deathFxT = 1;
     if (getenv("CT_BATTLE_TRACE"))
       fprintf(stderr, "battle-death-fx f%d slot=%d CD/0E05 fx=%02X w=%d\n", h->frames, h->deathFxSlot, fx, h->deathFxW);
@@ -2014,14 +2014,14 @@ void battleEarlyDeathB762(CtBattleHost* h) {
     int slot = v - 3;
     if (s[BR_DEATH_LATCHED + v]) continue;                                         // B78B
     if (s[BR_ROSTER_ID + v] != 0xFF || !h->dissolveActive[slot]) continue;     // B790 (fallen, with a routine to run)
-    if (s[0xAF12 + v] & 0x80) continue;                                  // B797-B79C
+    if (s[BR_HIDDEN_FLAGS_BY_COMBATANT + v] & 0x80) continue;                                  // B797-B79C
     if (rom) {                                                           // B79E-B7AD: block 2's first condition
       int fid = s[BR_STAGED_ID + v];
       long p = aiFlat(CtRomByte(rom, 0x400000L, (long)(ROM_AI_PTR_TABLE + fid * 2)) | (CtRomByte(rom, 0x400000L, (long)(ROM_AI_PTR_TABLE + fid * 2 + 1)) << 8));
       for (int g = 0; g < 0x2000 && p < romLen && CtRomByte(rom, 0x400000L, (long)(p)) != 0xFF; p++, g++) {}
       if (p + 1 < romLen && CtRomByte(rom, 0x400000L, (long)(p + 1)) == 0x20) continue;
     }
-    s[BR_DYING_MARK + v] = 1; s[BR_DEATH_LATCHED + v] = 1; s[BR_DEATH_SCAN_REQ] = 1; s[0xAE62 + v] = 0;   // B7AF-B7BC
+    s[BR_DYING_MARK + v] = 1; s[BR_DEATH_LATCHED + v] = 1; s[BR_DEATH_SCAN_REQ] = 1; s[BR_DYING_MARK_HELD_BY_COMBATANT + v] = 0;   // B7AF-B7BC
     gEarlyDeath[slot] = 1; any = 1;
   }
   if (!any || (s[BR_BATTLE_FLAGS] & 0x20)) { for (int k = 0; k < 8; k++) gEarlyDeath[k] = 0; return; }   // B7C9-B7D3

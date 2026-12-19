@@ -7,6 +7,8 @@
 enum {
   BR_PARTY_ALL_DEAD           = 0x0024,   // the main thread's all-PCs-dead latch: 1 when the dead-flag sweep finds no seat alive (C1/B274-B276), STZ at the roster's build (FD/B280), a revive (C1/B291) and C1/B38E; non-zero takes the defeat (C1/8133) and skips the AI's evaluation (C1/8822); the NMI borrows $00-$2A as scratch and puts it back (D1/E7A9, D1/E885)
   BR_MAIN_LOOP_ITERATION      = 0x0027,   // the main loop's iteration counter: C1/8121 INC $0027 at each pass's head; the cursor pass C1/82A2 and the handlers C1/8313 run on its odd values only; inside the NMI $00-$2A is scratch, saved and put back (D1/E7A9, D1/E885)
+  BR_WRMPYA_SHADOW            = 0x0077,   // the last value the battle's multiplies wrote to WRMPYA $4202: C1/008B and C1/00AD (and CC/F367) STA $77 beside the register store; the IRQ puts it back in $4202 when $A029 is 0 (D1/FE8A)
+  BR_WRMPYB_SHADOW            = 0x0078,   // the last value the battle's multiplies wrote to WRMPYB $4203: C1/0093, C1/00B4 then C1/00C1 (the 16-bit factor's high byte), CC/F36F; the IRQ puts it back in $4203 when $A029 is 0 (D1/FE90)
   BR_NMI_FRAME_COUNT          = 0x007C,   // the battle NMI's frame counter (word): LDX $7C / INX / STX $7C a frame unless PAUSED (D1/E7E7); its parity picks the per-line double buffer shown (CD/0AEE) and the side toggle's frames (CD/092F), its low bits pace the effects (CD/097E, CD/1C83, CD/2553); 0 at the boot (D1/F242-F256), 0040 by 80 14 (CD/2B05)
   BR_ENEMY_WALK_SLOT          = 0x009C,   // the enemy slot the walk is on (word, X stored 16-bit): the pose walk's member (C1/3347 STX from GROUP_MEMBERS) and the mover pass's loop 0..7 (C1/371B STX, C1/3732 INC, CMP #08); every mover handler's `LDX $9C` (C1/3742..C1/4048)
   BR_FRAME_WAIT_PENDING       = 0x009E,   // a main-thread frame wait is pending: INC by the waits (C1/007E, CF/FCFB), which spin while it is set (C1/0080 `JSL CD/0036 / LDA $9E / BNE`, CF/FCFD); the frame service clears it at its end (CF/E77B STZ); STZ at the boot (CF/FB7D)
@@ -17,6 +19,9 @@ enum {
   BR_MUL8X16_FACTOR16         = 0x00A7,   // the 8 x 16 multiply C1/00A7's 16-bit factor, low byte then high (C1/00B2 LDA $A7, C1/00BA LDA $A8 -> $4203): the cell-assembly stride CC:F40A[2 * type] (C1/1C6E-1C78), the pose stride POSE_STRIDE_LO / _HI (C1/339B-33A3, C1/35F8)
   BR_MUL8X16_PRODUCT          = 0x00A9,   // the 8 x 16 multiply C1/00A7's product, 24 bits little-endian $A9..$AB (C1/00BC STZ $AB, C1/00C6 STX $A9, C1/00CA-00CF $AA += the high partial); the callers add its low word (C1/1C8E ADC $A9, C1/33CA)
   BR_GATHER_REC_PTR           = 0x00BA,   // the cell gather C1/1C4A's read pointer into the pose's cell-assembly record (long, the bank at +2): ASSEMBLY_PTR + pose x stride (C1/1C89-1C90, bank C1/1C9B-1C9E); the cell words are read `LDA [$BA]` and it steps 2 a cell (C1/1CF8, C1/1F23), then the dx / dy bytes `LDA [$BA],Y` (C1/1F5F)
+  BR_GATHER_SHEET_PTR         = 0x00BD,   // the cell gather C1/1C4A's sheet base (word): SHEET_PTR[3 * combatant]'s address (C1/1C92-1C95 `LDA $1C57,X / STA $BD`, 16-bit; the bank goes to DB, C1/1CA0 PHA); a cell's source = (cell & 07FF) * 32 + it (C1/1D4A-1D50 ADC $BD)
+  BR_IDLE_WINDOW_POSE_PTR     = 0x00C0,   // the walk commit's long pointer to the enemy's pose windows: POSE_WINDOW_PTR[3 * combatant]'s three bytes (C1/3385-3392 from $1CA2,X); `LDA [$C0],Y` reads the eight poses into ENEMY_IDLE_POSE (C1/33DF)
+  BR_IDLE_WINDOW_DWELL_PTR    = 0x00C3,   // the walk commit's long pointer to the enemy's pose dwells: POSE_DWELL_PTR[3 * combatant]'s three bytes (C1/3376-3383 from $1CC3,X); `LDA [$C3],Y` reads the eight dwell codes, through CC:FBCE, into ENEMY_IDLE_DWELL (C1/33F4)
   BR_GROUP_UPLOAD_REQ         = 0x00E5,   // non-zero: this frame's NMI uploads one group and steps SCHED_GROUP (CF/E3F8 LDA $E5 / BNE; C1/369A INC, C1/367D STZ)
   BR_BAND_SIDE_REQ            = 0x00EC,   // the HUD strip's side wanted, 0 top / 1 bottom: ($2989 & 02) >> 1 at the boot (CF/FB65), C1/1A60 out of the hand's way; $CA21 follows it (CD/093A)
   BR_MENU_PAD                 = 0x00EE,   // the menu pass's pad word, ORed from $CC97 (CD/0384), cleared by C1/179C: A 80, X 40, L 20, R 10, B 08|02, Y 01; +1 the directions
@@ -33,6 +38,7 @@ enum {
   BR_LZ_OUTPUT_LENGTH         = 0x0306,   // the decompressor C3/0002's output length (word): C3/08A6 stores the end offset - the start ($0303) there (D = $0300); C1/4884 puts two zero bytes after the frame packet at $2D00 + it
   BR_PLAY_CLOCK_SECONDS       = 0x0401,   // the play clock's seconds 0..59: the second of C2/85AE's six counters at $0400 (limits C2:85D0 = 3C 3C 0A 06 0A 0A); the Wondershot's routine takes it mod 10 for its scale (C1/EE2B `LDA $0401`, C1/C92A)
   BR_OBJSLOT_REC              = 0x0520,   // [12 * k] the twelve palette-effect (objslot) records $0520-$05AF; byte 0: mode << 4 | count, 0 off (FD/E3BD, D1/F43C)
+  BR_OAM_MIRROR               = 0x0700,   // [4 * entry] the OAM mirror $0700-$08FF (X, Y, name, attribute) and its high table after it: the NMI's DMA ships $0220 bytes from here (CF/E300-E330); the park CE/F066 and the compose CF/E83A write entries 4 on, the main loop entries 0-3
   BR_FX_CLOUD_OAM_X           = 0x0710,   // [4 * k] the effect program's sprite cloud, sixteen 4-byte OAM records staged at $0710 (OAM entry 4 on), byte 0 the X: the slot's point + the template $4500 + 4k (op 80 09, CD/2C16-2C6F); +1 FX_CLOUD_OAM_Y, +2 the tile $4502 + 4k, +3 the attribute $4503 + 4k | 30
   BR_FX_CLOUD_OAM_Y           = 0x0711,   // [4 * k] the Y of the effect program's sprite cloud, sixteen 4-byte OAM records staged at $0710 (OAM entry 4 on): the slot's point + the template $4501 + 4k, F0 when off the screen (op 80 09, CD/2C16-2C57)
   BR_OAM_HIGH_TABLE           = 0x0900,   // [entry / 4] the OAM mirror's high table $0900-$091F, 2 bits an entry (X bit 8, size): the compose ORs CF/EB60-EB7C's masks in; byte 0 = entries 0-3 (AA four large sprites, |= 55 hidden C1/1AFE, FF at the victory's teardown CF/FCC7-FCC9)
@@ -50,6 +56,7 @@ enum {
   BR_TECH_ROW_SELECTABLE      = 0x1CDB,   // [row 0..19] the open Tech list's rows the cursor may stop on: 0 for a header / empty entry (TECH_LIST >= FB), else 1 (C1/0AD3 builds; C1/13AD up and C1/13F4 down skip the zeros)
   BR_FOOT_X                   = 0x1D0C,   // [combatant] the live foot X (CC/EA82 boot, CF/EC9D the mover)
   BR_FOOT_Y                   = 0x1D23,   // [combatant] the live foot Y (CC/EA82 boot, CF/ECA8 the mover)
+  BR_CELL_BYTE_COUNT          = 0x1D7F,   // [combatant] the cells' OAM byte count the compose walks ($1D73,X, X = combatant + 0C): 0F a PC (CC/E960), CC:F505[the layout] an enemy (CC/EA7E); CF/E8CB skips the cells at 0, CF/E8E8-E8EF makes ($73 + 1) >> 4 template groups of it
   BR_FIELD_SCROLL_COUNTERS    = 0x1D87,   // [2 * k] the field's six scroll counters (words; BG1 X, Y, BG2 X, Y, BG3 X, Y) as the fight takes them over: C0/06CE-0712 copies each to $2C5A.. and $2C70.., CD/0CC6 fills the arena lines' scroll records from $2C70..
   BR_SOUND_CMD                = 0x1E00,   // the sound driver's mailbox, the command byte for JSL C7/0004 (-> $2140, C7/062D); +1 the song / sound id, +2 the pan (C1/619F-61B5 posts id, command, pan)
   BR_CGRAM_BASE               = 0x2000,   // [2 * colour] the base CGRAM page (word), the colours the live page $2200 goes back to (FD/E82C writes it, C1/4A25 MVN copies it over CGRAM_LIVE)
@@ -71,11 +78,13 @@ enum {
   BR_PC_STAGE_REC             = 0x29B0,   // [5 * seat] the seats' staging records from the field, 5 bytes: +0 / +1 the foot's tile X / Y, +2 / +3 the fine X / Y (foot = 16 * tile + fine), +4 the pose; CC/E933 copies the fifteen bytes to $96A4 (-> $1D0C / $1D23 CC/E944, BOOT_POSE CC/E965); ENEMY_STAGE_REC follows at $29BF
   BR_ENEMY_STAGE_REC          = 0x29BF,   // [12 * slot] the enemies' staging records
   BR_BATTLE_FLAGS_2           = 0x2A1F,   // the battle op D8's second operand (C0/3A9E): bit 5 a defeat is allowed, the script goes on (C0/0298), bit 6 the field's music plays through the fight (C0/1BB7, CD/03CC; CD/03B9 clears it with $2A21 bit 7)
+  BR_BATTLE_FLAGS_3           = 0x2A21,   // the fight's third flag byte, only read by the battle: bit 0 the 64-wide arena (FX_PPU_MASK = FD D1/F337, BG2SC bit 0 off CD/0CB3, the 31-packet load CD/0EFD, CD/0E52's + 20), bit 1 keeps the OBJ objslot records (D1/F2DD), bit 4 the plain boss death (CD/005B), bits 0 | 4 the end jingle (CD/03EE), bit 7 gives up BATTLE_FLAGS_2 bit 6 (CD/03B4); STZ CD/0438. Its writer is NOT derived (audio_song_selection.md sec. J.2)
   BR_FIELD_WINDOW_PROP_PLANE  = 0x2A23,   // [(y & 0xF0) | (x >> 4)] the 16x16 camera window of the field's property plane $7E:7000, a byte per tile (the field transfer C0/03A4-0407): its bit 7 is ARENA_GRID's bit 7 (CC/E4AA)
   BR_FIELD_WINDOW_SOLID_PLANE = 0x2B23,   // [(y & 0xF0) | (x >> 4)] the 16x16 camera window of the field's mover-solid plane $7E:7040 (C0/03A4-0407): its bit 7 >> 1 is ARENA_GRID's solid bit 6 (CC/E4A2-E4A8)
   BR_CHAR_NAME                = 0x2C23,   // [6 * char id] the characters' names, 6-byte records: up to five glyph codes and 00; CC/E61B copies a seat's five into $9403 + 5 * seat by CC:F846
   BR_GOLD                     = 0x2C53,   // the party's gold, 24 bits little-endian: the victory adds the fight's total (C1/D0A2)
   BR_FIELD_BGSC               = 0x2C56,   // [0..3] the field's BG1SC BG2SC BG3SC handed to the fight, +3 = 00 (C0/066D-068D: $1D7D | $1D84, $1D7F | $1D85, $1D81 | $1D86): the stager copies them to HDMA channel 0's record $BC85..$BC88 (CD/0CA1-0CB0, CD/0CF6)
+  BR_FIELD_SCROLL_ENTRY_COPY  = 0x2C5A,   // [2 * k] the field's six scroll words as the entry copies them a second time, beside BATTLE_SCROLL: C0/06D3..070A `STA $7E2C5A..$7E2C64` (C0/06CE-0712); written only -- no reader in the battle banks
   BR_FIELD_TM                 = 0x2C66,   // the field's TM handed to the fight, +1 its TS (C0/0691 from $0BD7 / $0BD8): CD/0CFC stages them into PPU_STAGE_TM; bit 2 of either (BG3 on) makes the effect load's 15-packet path (CD/0F16) and the teardown's CD/0E61
   BR_FIELD_CGWSEL             = 0x2C6A,   // the CGWSEL the field hands to the fight, 02 (C0/06A9), then +1 CGADSUB = $0BDF, +2 COLDATA = $21, +3 SETINI = 00 (C0/06AF-06BE): CD/0D08 and CD/0D14 stage the four into PPU_STAGE_CGWSEL
   BR_FIELD_BGMODE             = 0x2C6E,   // the BGMODE the field hands to the fight, 09 (C0/06C2), then +1 the MOSAIC, 00 (C0/06C8): CD/0D0E `LDX $2C6E / STX $BE99` stages the pair into BGMODE / MOSAIC
@@ -107,11 +116,15 @@ enum {
   BR_CUR_HP                   = 0x5E30,   // [0x80 * combatant] the current HP (word), the battle block $5E2D's +3 (C1/ED12 applies the damage)
   BR_ENEMY_BLOCK              = 0x5FAD,   // [0x80 * slot] an enemy slot's battle block (= COMBATANT_BLOCK + 3 * 0x80, FD:A811): +0 the enemy id (FD/B43C-B45D), +3 its HP
   BR_ARENA_GRID               = 0x7BFD,   // [(y & 0xF0) | (x >> 4)] the arena's 16x16 collision grid, a byte per 16 px tile: C0 the border, bit 6 solid ($2B23 bit 7 >> 1), bit 7 from $2A23 (CC/E45E-E4B8); the walk probe C1/6B78 stops on C0; CC/F110 copies it to $7CFD
+  BR_POPUP_OAM                = 0x922D,   // [16 * combatant + 4 * digit] the damage numbers' staged OAM entries, four 4-byte entries (X, Y, tile, attributes) a combatant, $922D-$92DC: ShowDamage fills them (C1/5C9A `STA $922D,X`, C1/5C9F $922E, C1/5CA4 $9230), F0 at its first visit (C1/5AE0); the compose copies a row to the mirror $0700 (CF/EEC3-EED8)
+  BR_POPUP_OAM_HIGH           = 0x92DD,   // [combatant] the damage number's OAM high-table byte for its row of four entries: ShowDamage stores $84 & 3F (C1/5CB5 `STA $92DD,Y`), 0 at its first visit (C1/5AF1); the compose copies it to the high table $0900,Y (CF/EEB0-EEB3)
   BR_CMD_RECORD               = 0x93EE,   // [7 * seat] a seat's command record; byte 0: 80 pending, 40 confirmed (C1/8562, C1/16EB)
   BR_SEAT_NAME                = 0x9403,   // [5 * seat + i] the seats' names, five glyph codes each: CC/E61B copies CHAR_NAME's five by CC:F846[char id]; CC/E659 reads a seat's by CC:F83F[seat] into the name buffer $94A0
   BR_SEAT_NAME_ROWS           = 0x9412,   // [CC:F837[seat] + i] the seats' names laid on two rows by C1/01A9, ten bytes a seat: the five characters ($94A0) then the five codes of the row above ($94B0) (CC/E686-E6B3)
   BR_DIGIT_TENS               = 0x949E,   // the number converter's tens tile (CC:F903[digit]; C1/0174 two digits of $9499, the three-digit one too); C1/104E blanks a leading 0 (tile 73) to FF
   BR_DIGIT_ONES               = 0x949F,   // the number converter's ones tile (CC:F903[digit], C1/018D-01A4)
+  BR_NAME_BUFFER              = 0x94A0,   // [x] the name work buffer, 00-ended codes: a seat's five (CC/E659), a tech's eleven CC:15C4 (C1/0B57), an item's eleven CC:0B5E (C1/09BF), a header's eighteen CC:FB4B (C1/0B3A); C1/01A9 copies it to NAME_ROWS_SOURCE and lays the characters' row back here, FF-filled, with the row above in NAME_ROW_ABOVE
+  BR_NAME_ROW_ABOVE           = 0x94B0,   // [x] C1/01A9's upper row for the name in NAME_BUFFER, a code a character: FF none, 71 over a code 40-68, 72 over 69-72 (C1/01C5-01F6); copied into SEAT_NAME_ROWS + 5 (CC/E686-E6B3), the Tech list's and the item list's upper rows (C1/0B9B-0BB0, C1/0A20-0A35)
   BR_NAME_ROWS_SOURCE         = 0x94C0,   // [x] C1/01A9's copy of the name's 16 codes (MVN $94A0 -> $94C0, C1/01A9-01B4) before it blanks the two rows $94A0 / $94B0 and lays each code back, 00 ends
   BR_TECH_LIST                = 0x94D0,   // [CC/F38C[seat] + n] the seats' Tech menu lists, 20 entries each: a tech id, FC / FD the Double / Triple headers, FF end (CC/E342 fill, CE/E786 build)
   BR_TECH_LIST_SLOT           = 0x9551,   // [CC/F38C[seat] + n] parallel to TECH_LIST: the entry's record index in the seat's tech records (C1/0D62)
@@ -194,9 +207,11 @@ enum {
   BR_ANIM_PALETTE_TBL         = 0x9882,   // the action's effect palette records in bank CD (word; anim op 60 C1/5D1D, the cycle CC/F214)
   BR_ANIM_SET_IDX             = 0x9884,   // the action config's byte +5: the animation set's index (-> ANIM_SET_PTR, C1/4524)
   BR_ANIM_SET_PTR             = 0x9885,   // the action's animation set in bank CE (word; C1/48EC `$A280 = $9885`)
+  BR_ENEMY_TEMPLATE_PAL       = 0x988B,   // [slot] an enemy's OAM template attribute less 20: CC/EDF4 `LDA $988B,X / ADC #20` into the attribute bytes of its template groups at $11B0 (CC/EDFC-EE78); its one writer is the boot's fill (CC/E354)
   BR_RANGE_THRESHOLD          = 0x9893,   // the range test's threshold (word), a squared distance: the entry stubs C1/2AE3..2B3F load it (0640 = 40^2 C1/2AE3, 0010 C1/2B13, 0100 C1/2B1F, 0900 C1/2B2B), C1/2BA5 compares the sum with it -> RANGE_VERDICT
   BR_ENEMY_MODE_PASS_COUNT    = 0x9897,   // [slot] the mode machine's pass countdown: C1/3724 DECs it while the mode is not 0, at 0 reloads from ENEMY_MODE_PASS_PERIOD and runs the handler pass (C1/373B); the period + the slot at the boot (CC/EBFD)
   BR_ENEMY_MODE_PASS_PERIOD   = 0x989F,   // [slot] the mode machine's pass period, the reload of ENEMY_MODE_PASS_COUNT (C1/3729): CC:F544[((period >> 1) << 2) + (step >> 1)] of the walk record E4:F609[10 * id] (CC/EBE3-EBFA)
+  BR_SEGMENT_LIVE_BY_COMBATANT = 0x98A4,   // [combatant] ENEMY_SEGMENT_LIVE indexed by combatant (= $98A7 - 3, enemies only): the death scan CF/FE33 `STZ $98A4,X` drops the corpse's segment, so CF/F98F never steps it again
   BR_ENEMY_SEGMENT_LIVE       = 0x98A7,   // [slot] the enemy mover's segment is mid-advance: 1 at a handler's arm (C1/3BB2, C1/3D30, C1/3E29, C1/3F4B), STZ at the settle (C1/3B40-3B5B) and C1/3CCF; CF/F98F steps it while set
   BR_ENEMY_SEGMENT_BASE_X     = 0x98AF,   // [slot] the mover segment's base X, the live X at its start (C1/3BE2, C1/3D49, C1/3E35): CF/F98F's X = it + trig(bearing + 40) * phase >> 8
   BR_ENEMY_SEGMENT_BASE_Y     = 0x98B7,   // [slot] the mover segment's base Y (C1/3BE2, C1/3E35): CF/F98F's Y = it + trig(bearing) * phase >> 8 (CF/F9C5)
@@ -250,6 +265,7 @@ enum {
   BR_ATB_BAR_MAX              = 0x9F22,   // [seat] the gauge's maximum (the timer's last load)
   BR_SEAT_HAS_DOUBLE          = 0x9F25,   // [seat] 1: the seat has a Double tech (its tech record slot 10, +$46, >= 0; CE/E755-E77E): the list gets the FC header and the duals
   BR_SEAT_HAS_TRIPLE          = 0x9F28,   // [seat] 1: the seat has a Triple tech (its tech record +$7E >= 0; CE/E755-E77E): the list gets the FD header and the triple
+  BR_HP_READABLE_BY_COMBATANT = 0x9F29,   // [combatant] ENEMY_HP_READABLE indexed by combatant (= $9F2C - 3, enemies only): the target hand's `LDA $9F29,Y` with Y = the target $A64E (C1/1A00) lets it post the enemy's HP when SCOPE_WEARERS
   BR_ENEMY_HP_READABLE        = 0x9F2C,   // [slot] (the enemy block's +1A & 02) ^ 02 (FD/B0FB-B10C): non-zero lets the target hand post the enemy's HP when SCOPE_WEARERS (C1/19F7 reads it as $9F29,Y by combatant)
   BR_SCOPE_WEARERS            = 0x9F34,   // the seats wearing a SightScope (A4) or Relic (B8) at $5E57 + 80 * seat (CC/F034-F055 INC, STZ FD/B0F8); non-zero lets the target hand show an enemy's HP (C1/19F7)
   BR_ITEM_PICKED_ID           = 0x9F35,   // the id of the item confirmed in the list: ITEM_STAGE's +0 (C1/14B6); the confirm puts it in the command record's +6 ($84, C1/1694)
@@ -257,13 +273,16 @@ enum {
   BR_CMD_REC_KIND_BITS        = 0x9F38,   // [seat] the bits the confirm ORs with 80 into the command record's +1 (C1/16F7 `ORA $9F38,Y`): 00 Att (C1/162E), 20 Tech (C1/167F), 40 Item (C1/1690); the enqueue clears the head's (C1/1B6D STZ)
   BR_OBJ_PRIORITY_DEFAULT     = 0x9F3B,   // [combatant] OBJ_PRIORITY's restore copy: OBJ_PRIORITY_BASE at the boot (CC/E3F9-E406); script op DA puts it back into $99B5 (C1/7579-7595)
   BR_OAM_PALETTE_BITS         = 0x9F46,   // the palette field ORed into the shadows' (CF/EA8A) and OAM entries 0-3's (CF/E6AA) attributes; 02 at the boot (CC/E37D), op C9 flips bit 3 (CD/1B8B)
+  BR_CELL_OFFSET              = 0x9F47,   // [16 * combatant + 4 * cell] a cell's signed dx (word) and, at +2, dy (word), from the pose record: C1/1F5F-1F73 (sign-extended bytes); the compose adds the foot (CF/EB37-EB44)
   BR_HIDDEN                   = 0x9FF7,   // [combatant] hidden: bit 7 no body / untargetable (op 5E), else no cells (op 29)
   BR_LINK_MASTER_SLOT         = 0xA002,   // the enemy slot the linked parts follow: the last slot whose record +4 has bit 3 (CC/EB86-EB92, with INC $AA63); the link CF/F9D3 places every present enemy at its foot + $AA64 / $AA6C
   BR_POPUP_AT_CURSOR_OFFSET   = 0xA003,   // [combatant] the number's origin adds CURSOR_OFFSET_X / Y to the foot (C1/5B4D `LDA $A003,Y / BNE`, its only reader): INC for an enemy whose record E4:F604[10 * id] has bit 5 (CC/EB95-EBA3 INC $A006,slot)
   BR_ACTION_ACTIVE            = 0xA013,   // an action's window is open: the tick holds (C1/40A6 INC, C1/41B4 STZ)
   BR_ACTION_ROLES             = 0xA014,   // [role 0..10] the action's roles as combatants: 0 the actor, 1-2 the co-actors, 3 the primary target, 4.. the other targets, FF-terminated (CC/F156-F1C9)
+  BR_DEATH_BITS_BY_COMBATANT  = 0xA01D,   // [combatant] ENEMY_DEATH_BITS indexed by combatant (= $A020 - 3, enemies only): the death routine's `LDA $A01D,X / AND #01` with X = DEATH_COMBATANT takes CD/0E05 with 38 (CD/0083-0090)
   BR_ENEMY_DEATH_BITS         = 0xA020,   // [slot] the enemy block's +1A & 03 staged at the boot (FD/B121-B13E `LDA $5E47,X / AND #03 / STA $A020,Y`); the death reads bit 0 as $A01D,combatant: set takes CD/0E05 with 38 (CD/0083-008E)
   BR_COMPOSE_HELD             = 0xA028,   // the OAM compose is held: the NMI copies $CD29 (program op DE) into it (CD/09B5); CF/E764 skips the compose, C1/4269 the script's pose pass, CD/09A5 the line-64 wait
+  BR_DIVIDE_IN_PROGRESS       = 0xA029,   // the 16 / 8 divide C1/00D7 is using the hardware divider: INC at its entry (C1/00D7), STZ at its end (C1/0109); set, the NMI's D1/FE71 puts the dividend / divisor $79-$7B back into $4204-$4206
   BR_TECH_LIST_COUNT          = 0xA02A,   // [seat] the entries in the seat's TECH_LIST up to the first FF, headers included, 0x14 at most (the list build CE/E786); the cursor's down stops at it (C1/13F4)
   BR_POS_MIRROR_X             = 0xA039,   // [combatant] the position machine's copy of a foot X ($1D0C), what its metric reads (C1/2986, C1/2B49); entry 0B a scratch point (C1/3B24)
   BR_POS_MIRROR_Y             = 0xA050,   // [combatant] the position machine's copy of a foot Y ($1D23) (C1/2986, C1/2B49); entry 0B a scratch point (C1/3B24)
@@ -275,6 +294,7 @@ enum {
   BR_TECH_ROWS_READY          = 0xA099,   // the Tech window's three rows have been checked and greyed (1 at C1/103A, after C1/0F7E-100B); 0 at the list's open (C1/12CB); A confirms only with it set (C1/1369)
   BR_EQUIP_STOLEN             = 0xA09B,   // [seat] the character's equipment is stolen: $7F00B4[character] when $7F00BA bit 0 (CF/FBB8); no weapon pose, not a target (C1/205F)
   BR_EQUIP_STOLEN_GATE        = 0xA0A6,   // $7F00BA & 01 at the bootstrap (CF/FBB8-FBBE, its only reference): set -> EQUIP_STOLEN,seat is staged from $7F00B4[character]
+  BR_CMD_VETO_FLAGS           = 0xA0A7,   // the Tech / Item veto: ($7F00BA & 02) ^ 02 at the bootstrap when EQUIP_STOLEN_GATE (CF/FBDE), |= 80 for an enemy id E1:DE00 lists with kind 3 (CC/ECA5-ECAA); bit 0 refuses the Tech list (C1/12BC AND #01), any bit the Item list (C1/12ED LDA / BNE), and non-zero skips a status record of class FF instead of class 03 (C1/3002-300B)
   BR_TARGET_DELISTED          = 0xA0A8,   // [combatant] out of the target lists: fallen or doomed (the status scan C1/2FC9), dying (CF/FE2D); cleared by C1/30A4
   BR_SCRIPT_MASK_WORD2        = 0xA0B3,   // ACTION_HDR_FLAGS & 40 (C1/4093): non-zero makes the script loader skip word 1's tracks (C1/4566) and take the header's word 2 (C1/458F), then clears it (C1/4749)
   BR_LOOT_PENDING             = 0xA0B5,   // [seat] 1: the seat's Charm took an item (C1/BC34-BC3B, X = CURRENT_ACTOR): the menu pass's first step CF/FAE2 hands the highest flagged seat's record $A0B8 + 8 * seat to the bag and clears it (CF/FB41)
@@ -296,6 +316,7 @@ enum {
   BR_DEFEAT_TEARDOWN          = 0xA10E,   // the defeat's teardown runs: 1 from the defeat check (C1/8146-814B, after the queue teardown C1/B7F2), STZ C1/815C before the staging C1/354D; the main loop's head skips on it (C1/106E)
   BR_HUD_BLINK_PHASE          = 0xA110,   // the low-HP blink's phase 0 / 1: EOR #01 each time HUD_BLINK_COUNT runs out (CF/E58A-E599); the strip's digits read it (C1/0620)
   BR_HUD_BLINK_COUNT          = 0xA112,   // the low-HP blink's countdown: DEC a frame, at 0 reload 0C and flip the phase $A110 (CF/E58A-E599); 08 at the boot (CC/E378)
+  BR_SLOT6_FOLLOWS_SLOT0      = 0xA113,   // 04 when an enemy's id is in E1:DE00 with kind 4, else 00 (the loader's $82, CC/EC87-ECAF): non-zero makes combatant 9 take combatant 3's OBJ palette every frame (CF/E59C: $9945 = $993F) and its shake's draw offsets (CF/F3A2-F3B6: $A4AD = $A4A7, $A4B8 = $A4B2)
   BR_CMD_X_SHORTCUT           = 0xA114,   // the X shortcut chose Att from the command row (C1/118F-11A5 INC, only with CMD_CURSOR_MEMORY): the confirm then leaves CMD_CURSOR_SAVED alone (C1/16A8) and clears it (STZ C1/16D4)
   BR_MAGUS_SEAT               = 0xA115,   // Magus's (character 6's) seat (word, CC/E60B STX); the Comb label's gate reads it: another seat with READY_QUEUE[it] bit 7 (C1/07AE-07BB)
   BR_MAGUS_IN_PARTY           = 0xA117,   // INC when character 6 (Magus) is seated (CC/E60F-E612); 0 lets the Comb label through without the MAGUS_SEAT test (C1/07A2)
@@ -358,6 +379,7 @@ enum {
   BR_SHOWDAMAGE_STATE         = 0xA3D1,   // op 50's state: 0 idle, 1 digits cleared (C1/5AE0), 2 popups up (C1/5B2D), back to 0 at C1/5CE9; EndAction waits for 0 (C1/4D00)
   BR_POPUP_ANIM_STEP          = 0xA3D2,   // the popup animator's step: the index into the rise table D1/5E10 (D1/5E49), INC a frame (CF/E7AF), the 80 terminator ends it (CF/E78A); STZ by ShowDamage's second visit (C1/5B2D)
   BR_SHOWDAMAGE_SET           = 0xA3D3,   // op 50's low three bits, the ShowDamage record set its second visit shows: `$9895 & 07` (C1/5B33-5B38, its only writer; TAX into CC:F829); no reader in the battle banks
+  BR_POPUP_ROW_ON             = 0xA3D4,   // [combatant] the combatant has a number row: 1 by ShowDamage's second visit (C1/5CBA), STZ by the action's teardown (CC/F08E); the compose's CF/EEA5 lays the row's four $922D entries while it is set (and SHOWDAMAGE_STATE)
   BR_FX_OBJ_ORDER             = 0xA3DF,   // [11 * object + combatant] the effect objects' draw-order matrix: 80 before / 40 after the combatant (ops 73 / 74 C1/6059, CF/F7FC; wiped CC/F0C4)
   BR_FX_OBJ_LINK              = 0xA437,   // [object] an effect object's link, FF none: a combatant, or 40 | object, whose point it takes every frame (CF/ECC2: CF/ECCB BMI skips); op 1C sets it (C1/56B0), op 1D (C1/56C1) and the wipes (CC/E35A, CC/F0D2) FF
   BR_CMD_HAND_REDRAW_REQ      = 0xA43F,   // the command hand's redraw request: counted by the keys (C1/125E, C1/1275, C1/12A2), drawn and cleared by the next head (C1/0872, STZ C1/08E4)
@@ -384,6 +406,7 @@ enum {
   BR_ENEMY_REC4_BIT7          = 0xA5C5,   // [slot] 80 when the enemy record's +4 has bit 7: the loader's `STA $A5C5,Y` beside FRONT_ENTRY's (CC/EB75-EB83); written only, nothing reads it
   BR_FRONT_ENTRY              = 0xA5CD,   // [combatant] bit 0: the script's always-in-front draw entry (ops 27 / 28, C1/5806 / C1/5840; the draw list CF/E855); bit 7: the enemy record's +4 bit 7 from the loader (CC/EB80 `STA $A5D0,Y`), a body the box test skips (C1/28C2)
   BR_OBJ_PRIORITY_BASE        = 0xA5E3,   // the fight's OBJ attribute base: (BATTLE_FLAGS & 10) | 20, the OAM priority bits (CF/FBAE-FBB5); ORed into the shadow (CF/EA8A), icon (CF/EE88) and effect cells
+  BR_SHADOW_ON                = 0xA5D8,   // [combatant] the ground shadow is drawn: script op D0 INC (C1/7013, C1/7020), D1 STZ (C1/7042, C1/704F); the compose's CF/EA8A `LDA $A5CC,X` (X = combatant + 0C). The port keeps it in CtBattleHost.ascShadow
   BR_ENEMY_MOVE_REF_X         = 0xA5E4,   // [slot] the mover's reference point X: the target's X + radius * trig(bearing + 40) (C1/3A9B, C1/3C16-3C25); C1/3B24 / C1/3CA7 hand it to the position machine as POS_MIRROR_X entry 0B
   BR_ENEMY_MOVE_REF_Y         = 0xA5EC,   // [slot] the mover's reference point Y: the target's Y + radius * trig(bearing) (C1/3A89, C1/3C09-3C13); C1/3B24 / C1/3CA7 hand it to the position machine as POS_MIRROR_Y entry 0B
   BR_MOVE_WANDER_ORBIT_DIR    = 0xA5F4,   // [slot] move class 5's orbit direction: 0 -> +10, else F0 on the bearing (C1/3D67); EOR #01 when the step is blocked (C1/3E1D)
@@ -437,6 +460,7 @@ enum {
   BR_HOP_MIDPOINT_X           = 0xAAF9,   // the hop law's midpoint X: the position -/+ |dx| / 2 (C1/6671, C1/66D5-66EA); op D3 resolves to it (C1/720E)
   BR_HOP_MIDPOINT_Y           = 0xAAFA,   // the hop law's midpoint Y: the position -/+ |dy| / 2, raised by 40 and floored at 0 (C1/6700-6722); op D3 resolves to it (C1/720E)
   BR_ASC_D4_TIMER             = 0xAAFC,   // op D4's wait timer (word): 0024 at the hop law (C1/6725-672A); D3's C1/7313 leaves it $AAFC - $AAFE or 0 (C1/7326-7345); D4 counts it down to 0 before it waits for the move (C1/7349-7357); STZ at the action's wipe (CC/F0F5)
+  BR_ASC_D5_TIMER             = 0xAAFE,   // the hop law's second timer (word), ASC_D4_TIMER's pair: C1/65BA leaves the dominant distance in it (C1/6602 / C1/662A), D3's C1/7313 divides that by the speed (C1/7315-7321 STX) and keeps $AAFE - $AAFC or 0 (C1/7326-7345); C1/73AD counts it down to 0 (LDA $AAFE / ORA $AAFF, SBC #01)
   BR_MOVER_ARRIVAL_LATCH      = 0xAB00,   // [combatant] mover mode 4's arrival latch: 0 at the arm (C1/70EC-70FA); raised once the combatant is within 10 px of its goal and landed (CF/F26A-F277), after which the test is 1 px (CF/F278)
   BR_FX_MOVER_ARRIVAL_LATCH   = 0xAB0B,   // [object] an effect object's mode 4 arrival latch: 0 at the arm (C1/71C3-71D1); raised within 18 px of the goal (CF/F712), after which the test is 1 px (CF/F716)
   BR_SHAKE_TICKS_LEFT         = 0xAB13,   // [combatant] the script shake's (op D8, mover mode 6) ticks left: the op's zz + 1 at the arm (C1/74E6, C1/7517); CF/F3BC DEC a tick, at 0 the draw offsets and MOVER_LIVE clear
@@ -479,10 +503,12 @@ enum {
   BR_ENEMY_ACTION_REC_BYTE2   = 0xAE55,   // the enemy action record's byte +2 (C1/D874-D878); bit 3 clear lets an action on an enemy arm the counter (C1/8E97 BIT #08 -> COUNTER_ARMED = 1), then STZ (C1/8EA3)
   BR_EXTRA_EFFECT_SEL_HIT_SAVED = 0xAE57,   // EXTRA_EFFECT_SEL kept across one hit of a multi-hit effect: saved before C1/D2DE (C1/D45C-D45F), put back after it (C1/D465-D468)
   BR_ENEMY_LOOT_FLAGS         = 0xAE5D,   // [slot] the enemy's reward flags from CC/5E00[id * 7] at the boot (C1/FD60-FD9A): bit 7 a charm item (+5 != 0), bit 6 a drop (+4 != 0); the drop roll FD/AC16 wants bit 6
+  BR_DYING_MARK_HELD_BY_COMBATANT = 0xAE62,   // [combatant] the enemies' DYING_MARK bytes set aside around the early death scan, indexed by combatant (= $AE65 - 3, enemies only): C1/B762-B76A moves $AEB3,slot to $AE65,slot, C1/B7BC `STZ $AE62,X` drops the entry of the enemy it marks now, C1/B7DF puts the rest back after the scan
   BR_SEAT_FORWARD             = 0xAE6D,   // [combatant] the forwarding table: who took this combatant's place; the identity at the boot (FD/B223), swapped by the enemy swap (C1/9C06-9C17), read by the target redirect C1/C8F7 (C1/C903)
   BR_EXTRA_EFFECT_SEL_WEAPON_SAVED = 0xAE78,   // EXTRA_EFFECT_SEL kept across the weapon's own extra effect: saved at C1/EA6F-EA72, the attacker's +$46 replaces it for its pass (C1/EA89), put back at C1/EA95-EA98
   BR_MULTI_HIT_SUM            = 0xAE7B,   // the action's running damage sum (word): += each hit's damage (C1/DE79-DE7D), 0 at the formula's prelude (C1/D527, C1/D7C8); kind 8 stages it (C1/D478)
   BR_DEATH_LATCHED            = 0xAE82,   // [combatant] the combatant's death is on record: 1 with DYING_MARK (C1/B7AF-B7B6, C1/EC6E-EC71) and per dying enemy at the scan's head (C1/AC6C); the fallen sweeps skip it (C1/B78B, C1/B3A3); the slots' ($AE85) are the field's killed mask $7F01EE (FD/AAB0)
+  BR_ACTION_HDR_BYTE0         = 0xAE90,   // the action header's first byte (ACTION_ACTOR, ACTION_KIND, ACTION_ID, ACTION_HDR_FLAGS follow at $AE91-$AE94): 00 from every writer (C1/ACF3 the enemy's command, C1/BACA the item, C1/BB94 the tech, C1/BFD1 the status actions)
   BR_ACTION_ACTOR             = 0xAE91,   // the action header's actor, a combatant (C1/ACF2 from CURRENT_ACTOR; C1/BBA1, C1/C671; 0 on the status actions C1/895B); CC/F156 makes it role 0 ($A014)
   BR_ACTION_KIND              = 0xAE92,   // the action's kind: 1 physical, 2 tech, 3 item
   BR_ACTION_ID                = 0xAE93,   // the action's tech / item id
@@ -511,6 +537,7 @@ enum {
   BR_ENEMY_ALIVE_ID           = 0xAF02,   // [slot] the enemy's id while alive, FF gone (= ROSTER_ID + 3)
   BR_STAGED_ID                = 0xAF0A,   // [combatant] the staged id, kept when ROSTER_ID goes FF: a seat's character id or FF; the enemies from +3 (= ENEMY_ID) (FD/B251, C1/86A5, C1/EA02)
   BR_ENEMY_ID                 = 0xAF0D,   // [slot] the staged enemy id
+  BR_HIDDEN_FLAGS_BY_COMBATANT = 0xAF12,   // [combatant] ENEMY_HIDDEN_FLAGS indexed by combatant (= $AF15 - 3, enemies only): bit 7 hidden -- the sweeps skip it (C1/B2A0, C1/B3A8, C1/B797 `LDA $AF12,X / BIT #80`), AI op's swap shows one and hides the other (C1/9BD5-9BE8, C1/9C1A-9C1F)
   BR_ENEMY_HIDDEN_FLAGS       = 0xAF15,   // [slot] bit 7 hidden at staging (FD/B2B1), bit 6 not offered as a target (FD/B8AF)
   BR_AI_CANDIDATE             = 0xAF1E,   // the combatant the AI's candidate filter is testing; appended to TARGET_LIST when it passes (C1/AE70-AEA4; the callers' loops C1/AD7D, INC to 0B)
   BR_AI_CANDIDATE_MASK        = 0xAF1F,   // the mask the candidate filter tests the block byte at offset $0A with (C1/AE90 BIT $AF1F; no bit -> not a candidate): FF from C1/AD79, each resolver's own (C1/A584..C1/AA3A)
@@ -548,7 +575,9 @@ enum {
   BR_DELTA_STAGE_FLAGS_COPY   = 0xB203,   // DELTA_STAGE_FLAGS as the stager C1/EBF8 took it (C1/EBF8-EBFC): the byte it writes to the slot's DELTA_SLOT_FLAGS (C1/EC32-EC35)
   BR_AI_COND_OP               = 0xB239,   // the condition op the AI walk dispatches (C1/AFFD, C1/871E: JSR ($B80D,X)); C1/8C43 copies it to AI_REEVAL_MARK
   BR_AI_SLOT_RING             = 0xB23A,   // [0..7] the enemy slots 0..7 in the boot's second shuffle's order, FF until drawn (C1/809B FF, C1/80AD-80C2 rand(8)); with 2+ candidates the AI takes the first TARGET_LIST entry the ring names (C1/919D, C1/9850, C1/ADB8 / ADE0)
+  BR_AI_REEVAL_MARK_BY_COMBATANT = 0xB23F,   // [combatant] AI_REEVAL_MARK indexed by combatant (= $B242 - 3, enemies only): the dead-flag sweep stores FF for a gone enemy whose target is gone too (C1/B243-B255 `CPY #0003 / ... / LDA #FF / STA $B23F,Y`)
   BR_AI_REEVAL_MARK           = 0xB242,   // [slot] FF: the slot's AI is evaluated again (C1/80D8)
+  BR_AI_LAST_COMMIT_STATE_BY_COMBATANT = 0xB247,   // [combatant] AI_LAST_COMMIT_STATE indexed by combatant (= $B24A - 3, enemies only): non-zero keeps the enemy out of its turn at the scanner (C1/84C0 `LDA $B247,X / BNE`)
   BR_AI_LAST_COMMIT_STATE     = 0xB24A,   // [slot] AI_COMMIT_STATE as the slot's last walk left it (C1/B025-B02C, C1/879A-87A2; STZ C1/8C14): non-zero keeps the enemy out of its turn at the scanner (C1/84C0 `LDA $B247,X` by combatant)
   BR_AI_EVAL_SLOT             = 0xB252,   // the enemy slot the AI walk is on (C1/8C09)
   BR_AI_SECTION_WALK          = 0xB263,   // [slot] the section the AI walk is on: INC per section (C1/B082, C1/87E7), 0 at the block's end (C1/B08B); AI_SECTION takes it when it differs (C1/8C6D-8CBB)
@@ -579,6 +608,7 @@ enum {
   BR_RESOLVED_TARGET_COUNT_SAVED = 0xB2ED,   // RESOLVED_TARGET_COUNT kept across the action's effects and hits: saved at C1/D5B6 (D447, D7FF, D90C), restored before each (C1/D5BA, D456, D803, D910)
   BR_TECHPASS_COMBO_TECH      = 0xB304,   // the combo tech id being tried: the CC/2778 row's +1 (C1/F2B4), INC per tech of the row (C1/F601); x 11 into CC/1BEB (C1/F5A7), stored in the learned lists (C1/F5D4, C1/F5F0)
   BR_LEARNED_DUAL_TECHS       = 0xB305,   // [0..9] the dual techs learned at this victory, FF-padded (C1/F205-F210 fill; C1/F5D0-F5DA appends at $B30F); the results' message 6 reads them (FD/AE14)
+  BR_LEARNED_DUAL_CURSOR      = 0xB30F,   // the cursor into LEARNED_DUAL_TECHS: the learn pass appends at it (STZ C1/F215, C1/F5D0 `LDA $B30F / TAX`, C1/F5DA INC); the results zero it (FD/AD17) and step it over the list for message 6 until FF (FD/AE10-AE28)
   BR_LEARNED_TRIPLE_TECH      = 0xB310,   // the triple tech learned at this victory, FF none (C1/F212, C1/F5F3); the results' message 7 reads it (FD/AE37)
   BR_SEAT_MAX_HP_SAVED        = 0xB316,   // [2 * seat] the seat's max HP word (block +5, $5E32 / $5EB2 / $5F32) kept at the boot before the accessory raises it (C1/FD27-FD38; C1/FEB8); the victory C1/83BB-83CF and the common exit C1/8425-8434 put it back
   BR_RNG_DRAW_COUNT           = 0xB31E,   // the count of the ranged draw C1/AF22, stashed across its BATTLE_FLAGS bit-5 test (C1/AF35 STA, C1/AF42 LDA / CMP #00); the twin entry does the same (C1/AF8C, C1/AF99)
@@ -753,6 +783,8 @@ enum {
   BR_LASTFORM_STAGE           = 0xCE0C,   // the last form's palette stage on show, 08 at the boot (D1/F27A): steps one toward the HP's stage per fade, or jumps when forced (D1/EB4C)
   BR_LASTFORM_FADE_STEPS      = 0xCE0D,   // the last form's fade steps left: 20 at a fade's start (D1/EB88), DEC a pass (D1/EAFE)
   BR_LASTFORM_STAGE_FORCE     = 0xCE0E,   // bit 7 forces the last form's palette stage to & 7F (D1/EB4C); 80 at the exit (CD/0DC4), program op F7 (CD/17DF)
+  BR_VRAM_POST_WIDE           = 0xCE0F,   // INC by program op 80 17 (D1/E987), STZ at the boot (D1/F26E): non-zero makes the chunked upload CD/3ED2 ship $1000 bytes a packet instead of $400 (CD/3EF8 LDA / BEQ) and the NMI skip the strip uploads for CD/09CE + CD/3EB4 (CD/088D `LDA $7ECE0F`)
+  BR_FX_OP_F6_RELEASE         = 0xCE10,   // program op F6's flag: F6 branches back by its operand while it is 0 and then clears it (CD/17E5-17FB); 80 19 INCs it (CD/2AA1); D1/EBD0 picks the last form's row value ($45, or 0E minus it) on it; STZ at the boot (D1/F271)
   BR_SHEET_UPLOAD_BUSY        = 0xCE11,   // 1 inside the chunked upload CD/3ED2 (a packet a frame; STZ CD/3F9A): CD/04B5 holds the program's teardown and the background swap while it is set
   BR_EFFECT_LOCK_LATCH        = 0xCE12,   // the effect lock has saved the eight modes (D1/F431 once, INC D1/F436); D1/F457 puts them back and clears it when EFFECT_LOCK drops; program ops 80 17 / 18 INC it too
   BR_LASTFORM_FRAME_MASK      = 0xCE13,   // the frames the last form's palette machine D1/EA4B runs on: those with $7C & it == 0 (CD/097E-0983); 07 at the boot (D1/F2DA), 03 at the exit (CD/0DBF)

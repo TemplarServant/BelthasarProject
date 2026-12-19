@@ -52,7 +52,7 @@ LAYERS = {
         'move', 'collision', 'player', 'objslot', 'input', 'boot',
         'battle', 'battle_ai', 'battle_command', 'battle_effects', 'battle_formula', 'battle_hud', 'battle_move',
         'battle_pc', 'battle_script', 'battle_status', 'battle_timing', 'battle_victory', 'battle_walk',
-        'battle_internal', 'battle_module', 'battle_ram', 'menu_ram', 'world_ram', 'field_ram', 'seq_ram', 'sound_port', 'battle_rom',
+        'battle_internal', 'battle_module', 'battle_ram', 'menu_ram', 'world_ram', 'field_ram', 'seq_ram', 'sound_port', 'frame', 'battle_rom',
         'world', 'world_dactyl', 'world_epoch', 'world_map', 'world_vehicle', 'ct_owobj',
         'menu', 'menu_config', 'menu_equip', 'menu_form', 'menu_load', 'menu_save', 'menu_shop', 'menu_tech',
         'menu_priv', 'menu_cost', 'field_cost',
@@ -64,7 +64,7 @@ LAYERS = {
     'data': ['assets', 'datapack', 'lz', 'romview', 'rom_verify', 'rom_census', 'data_revision', 'tables/*'],
     'render': [
         'scene', 'oam', 'hdma_table', 'wipe', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
-        'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'battle_draw', 'host_text', 'host_world',
+        'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'battle_draw', 'battle_oam', 'host_text', 'host_world',
         'field_canvas',
     ],
     'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/machine', 'sound/mixer', 'sound/timing'],

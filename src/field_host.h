@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include "field_canvas.h"
+#include "frame.h"
 
 // Debug env vars, read once at main() entry so the hot loops do not call getenv (NULL = unset).
 // One-shot startup probes still call getenv directly.
@@ -20,8 +21,7 @@ extern HostDbg dbg;
 extern int g_ruleAudio;
 extern int g_hostInteractive;
 void CtHostPaceReanchor(void);   // src/field.c: the frame pacing starts again from the next frame
-extern uint8_t g_wipeOn[CAMH], g_wipeBd[3];
-extern int16_t g_wipeL[CAMH], g_wipeR[CAMH];
+extern CtFrameWindows g_frameWin;            // this frame's windows (frame.h; field_window.c)
 extern CtAudio* g_fieldAudio;
 
 int hostSoundInstant(void);

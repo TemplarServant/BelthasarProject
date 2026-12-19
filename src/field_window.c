@@ -22,13 +22,12 @@
 // table written in the same frame. It masks BG1 and BG2 where W12SEL ($0BD9) gives them window 1 and TMW ($7F:1522)
 // masks them on the main screen, while HDMA channel 5 runs ($0128 bit 5). The iris's set is $22 / $17; a different one
 // is reported once and not drawn.
-int16_t g_bgWinL[256], g_bgWinR[256];
-int g_bgWinOn = 0;
+CtFrameWindows g_frameWin;                // the frame's window part (frame.h): .bgL / .bgR / .bgOn
 // The layers it takes off the main screen there (BL1 1 / BL2 2): TMW's bits 0 / 1. C0/21E1's entry 0C (C0/264F, `FF
 // 9E`; ctEntry0CFrame) hands window 1 to both (W12SEL 22) and masks BG1 alone (TMW 11): BG2 stands inside the circle.
 // For such a set the compose without the masked layer is kept for the frame (g_bgWinPic, g_bgWinPrio; NULL with both
 // layers off).
-int g_bgWinMask = 0;
+// (.bgMask)
 uint8_t* g_bgWinPic = NULL; uint8_t* g_bgWinPrio = NULL; int g_bgWinPicW, g_bgWinPicH;
 // (the extra lines of the display's picture, a mod -- fieldTallRows: the compose window 1 shows inside it, whichever layers
 //  it takes; this frame's, owned here when g_bgWinPic does not keep it)
@@ -76,7 +75,7 @@ void fillWinRowsHold(int16_t* L, int16_t* R, int hold) {
   for (int y = 1; y < hold; y++) { L[y] = L[0]; R[y] = R[0]; }
 }
 void fieldBgWindowRows(const uint8_t* w128) {
-  g_bgWinOn = 0;
+  g_frameWin.bgOn = 0;
   if (!w128) return;
   uint8_t w12 = w128[FR_W12SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522);   // (ct_vm.c: TMW as this picture's lines read it)
   if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(w12 & 0x22) || !(tmw & 0x03)) return;
@@ -85,18 +84,18 @@ void fieldBgWindowRows(const uint8_t* w128) {
     if (!said) { said = 1; fprintf(stderr, "bgwindow: W12SEL=%02X TMW=%02X -- not window 1 on BG1 and BG2, not drawn\n", w12, tmw); }
     return;
   }
-  fieldCh5Rows(w128, g_bgWinL, g_bgWinR);
-  g_bgWinOn = 1; g_bgWinMask = tmw & 0x03;
+  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);
+  g_frameWin.bgOn = 1; g_frameWin.bgMask = tmw & 0x03;
 }
 // ...and window 1 on BG3 (W34SEL $0BDA's low nibble), C0/21E1's fixed circles (C0/2514 / 2589): it takes BG3 off the
 // main screen where TMW ($7F:1522) has bit 2, inside the circle or -- inverted, W34SEL bit 0 -- outside it. The map
 // there is the compose without BG3 (g_bgWinPic), per picture pixel g_bg3WinM. disasm/notes/field_iris_window.md.
-int g_bg3WinOn = 0;
+// (.bg3On)
 uint8_t* g_bg3WinPicCov = NULL;           // (the compose without BG3: its main-screen layer per map pixel, 0 = backdrop)
 uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
 void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
-  g_bg3WinOn = 0;
-  if (!w128 || g_bgWinOn) return;
+  g_frameWin.bg3On = 0;
+  if (!w128 || g_frameWin.bgOn) return;
   const uint8_t w34 = w128[FR_W34SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522), tsw = (uint8_t)CtVmHdmaAhead(w128, 0x1523);
   const uint8_t ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);
   if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(w34 & 0x02) || !(tmw & 0x04)) return;   // channel 5 off, BG3 not in window 1, or TMW keeps it
@@ -115,7 +114,7 @@ void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
       const int vx = x - g_fx, in = vx >= L[y] && vx <= Rr[y];
       g_bg3WinM[(size_t)y * g_fw + x] = (uint8_t)(in ^ inv);
     }
-  g_bg3WinOn = 1;
+  g_frameWin.bg3On = 1;
 }
 
 // ---- The colour window: window 1 as the colour math's window (C0/2409, ct_vm.c ctLineStep) ----
@@ -123,23 +122,21 @@ void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
 // colour window: WOBJSEL $0BDB = $20, CGWSEL $0BDE = $12 (math only inside it); the fixed colour is COLDATA $0121's.
 // Any other colour-window set is reported once and not drawn. disasm/notes/field_quad_window.md sec. 2 and "The colour
 // window with a sub screen".
-int16_t g_colWinL[256], g_colWinR[256];
-int g_colWinOn = 0, g_colWinHalf = 0, g_colWinAddSub = 0, g_colWinPrevent = 0;
+// (.colL / .colR / .colOn / .colHalf / .colAddSub / .colPrevent)
 // The sprites' own colour math: a main-screen OBJ pixel of palettes 4-7 takes the math when CGADSUB ($0BE0) has bit 4
 // set, with or without a colour window. The bake does the map's layers; this pass does the sprites over them
 // (fieldColWindowApply).
-int g_colObjMath = 0;
-uint8_t g_colWinMath = 0, g_colWinFix[3];
+// (.colObjMath; the window's: .colMath / .colFix)
 // The map's own pixels against the FIXED colour, with no colour window: channel 6's rows carry `$0BE0` / `$0121` on
 // every map line (FD/C6E7; the NMI's own write, C0/EC3D-EC45), and a main pixel with its math bit set takes the fixed
 // colour wherever no sub layer covers it (snes/ppu.c ppu_handlePixel: `secondLayer != 5`), halved only when CGWSEL does
 // not add the sub screen. The bake does the pixels a sub layer covers; these are the others.
 // disasm/notes/field_quad_window.md.
-int g_colFixMap = 0;
+// (.colFixMap)
 // The OBJ on the sub screen too: with TS holding OBJ and no BG that TM does not hold, an OBJ pixel of palettes 4-7 is
 // its own operand (snes/ppu.c ppu_handlePixel: `secondLayer` = 4, so CGADSUB's half applies).
 // disasm/notes/field_quad_window.md.
-int g_colObjOnSub = 0;
+// (.colObjOnSub)
 // The map lines' CGADSUB and fixed colour as the PPU takes them: channel 6's map run of the table set the NMI ships
 // (FD/C1EE: `$0153 & 0F` clear -> set A, `$7F:152C` CGADSUB / `$152D` COLDATA; set -> set B, `$152E` / `$152F`), over
 // the NMI's own COLDATA writes (`E0` then `$0121`, C0/EC3D-EC45). They are the live `$0BE0` / `$0121` except while the
@@ -163,20 +160,20 @@ uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix) {
   return w128[0x1152C + b];
 }
 void fieldColWindowRows(const uint8_t* w128) {
-  g_colWinOn = 0; g_colObjMath = 0; g_colFixMap = 0; g_colObjOnSub = 0;
+  g_frameWin.colOn = 0; g_frameWin.colObjMath = 0; g_frameWin.colFixMap = 0; g_frameWin.colObjOnSub = 0;
   if (!w128) return;
   const uint8_t tm = (uint8_t)CtVmHdmaAhead(w128, 0x1520), ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);   // (channel 4's, live)
-  g_colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);
+  g_frameWin.colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);
   uint8_t wobj = w128[FR_WOBJSEL_SHADOW], cgw = w128[FR_CGWSEL_SHADOW];
-  g_colWinMath = fieldShippedMath(w128, g_colWinFix);             // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
-  g_colWinHalf = (g_colWinMath & 0x40) && !(cgw & 0x02);
-  g_colWinAddSub = (cgw & 0x02) && ts != 0;                       // CGWSEL bit 1 with a sub screen: the sub pixel is added
-  g_colWinPrevent = (cgw >> 4) & 3;                               //   (and the prevent mode: 0 never, 1 outside, 2 inside, 3 always)
-  g_colObjMath = (tm & 0x10) && (g_colWinMath & 0x10) && (cgw & 0xC0) == 0;   // OBJ on the main screen, with math
+  g_frameWin.colMath = fieldShippedMath(w128, g_frameWin.colFix);             // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
+  g_frameWin.colHalf = (g_frameWin.colMath & 0x40) && !(cgw & 0x02);
+  g_frameWin.colAddSub = (cgw & 0x02) && ts != 0;                       // CGWSEL bit 1 with a sub screen: the sub pixel is added
+  g_frameWin.colPrevent = (cgw >> 4) & 3;                               //   (and the prevent mode: 0 never, 1 outside, 2 inside, 3 always)
+  g_frameWin.colObjMath = (tm & 0x10) && (g_frameWin.colMath & 0x10) && (cgw & 0xC0) == 0;   // OBJ on the main screen, with math
   // (no clip, never prevented -- CGWSEL's high nibble clear -- and something to do: a fixed colour, or the half it takes
   //  when CGWSEL does not add the sub screen)
-  g_colFixMap = (g_colWinMath & 0x27) && (cgw & 0xF0) == 0 &&
-                ((g_colWinFix[0] | g_colWinFix[1] | g_colWinFix[2]) || g_colWinHalf);
+  g_frameWin.colFixMap = (g_frameWin.colMath & 0x27) && (cgw & 0xF0) == 0 &&
+                ((g_frameWin.colFix[0] | g_frameWin.colFix[1] | g_frameWin.colFix[2]) || g_frameWin.colHalf);
   if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(wobj & 0xF0)) return;            // HDMA channel 5 off, or no colour window
   if ((wobj & 0xF0) != 0x20 || (cgw & 0xF0) != 0x10) {
     static int said = 0;
@@ -184,23 +181,23 @@ void fieldColWindowRows(const uint8_t* w128) {
                                            "inside, no clip), not drawn\n", wobj, cgw, w128[0x11521]); }
     return;
   }
-  fieldCh5Rows(w128, g_colWinL, g_colWinR);   // (the quad's C3/0EFA buffer and C0/232A's circle alike: channel 5's table)
-  g_colWinOn = 1;
+  fieldCh5Rows(w128, g_frameWin.colL, g_frameWin.colR);   // (the quad's C3/0EFA buffer and C0/232A's circle alike: channel 5's table)
+  g_frameWin.colOn = 1;
 }
 // The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows),
 // `cov` = the bake's main-layer bit per map pixel (0 = the backdrop).
-void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
+void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
                                 int camx, int camy, void* sd) {
-  if (!fieldColPassOn()) return;
+  if (!fieldColPassOn(fw)) return;
   const uint8_t* subCov = NULL, *pre = NULL;
   int bBlend = 0, bSub = 0, bHalf = 0;
-  const uint8_t* sub = (sd && g_colWinAddSub) ? CtFieldSceneScreens(sd, &subCov, &pre, &bBlend, &bSub, &bHalf) : NULL;
-  const uint8_t* bgSub = g_colWinOn ? sub : NULL;               // (the map's pixels are redone only under a window: the bake
+  const uint8_t* sub = (sd && fw->colAddSub) ? CtFieldSceneScreens(sd, &subCov, &pre, &bBlend, &bSub, &bHalf) : NULL;
+  const uint8_t* bgSub = fw->colOn ? sub : NULL;               // (the map's pixels are redone only under a window: the bake
                                                                 //  did them for the whole screen)
   // With no window the map's pixels take the fixed colour where no sub pixel is their operand. A sub screen whose
   // coverage the bake did not keep leaves that unknown: not drawn, said once.
-  int fixMap = g_colFixMap && !g_colWinOn;
-  if (fixMap && g_colWinAddSub && !sub) {
+  int fixMap = fw->colFixMap && !fw->colOn;
+  if (fixMap && fw->colAddSub && !sub) {
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "colmath: the fixed colour over a map with a sub screen the bake did not keep -- not drawn\n"); }
     fixMap = 0;
@@ -210,13 +207,13 @@ void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, con
                           (uint8_t)(((c0 >> 10) & 31) << 3 | ((c0 >> 10) & 31) >> 2) };
   for (int y = 0; y < ch && y < 256; y++) {
     int L = 1, R = 0;                                             // (no window: an empty one -- every pixel outside)
-    if (g_colWinOn) {
-      L = (g_colWinL[y] < 0 ? 0 : g_colWinL[y]) + g_fx; R = (g_colWinR[y] >= CAMW ? CAMW - 1 : g_colWinR[y]) + g_fx;
+    if (fw->colOn) {
+      L = (fw->colL[y] < 0 ? 0 : fw->colL[y]) + g_fx; R = (fw->colR[y] >= CAMW ? CAMW - 1 : fw->colR[y]) + g_fx;
       if (R >= cw) R = cw - 1;
     }
     for (int x = 0; x < cw; x++) {
       uint8_t op = objPal[(size_t)y * g_fw + x];
-      if (op == 0xFF ? !(g_colWinOn || fixMap) : !g_colObjMath) continue;
+      if (op == 0xFF ? !(fw->colOn || fixMap) : !fw->colObjMath) continue;
       // A sprite pixel drawSprite already mixed in as the SUB operand of the main BG pixel above it (g_objSubDone: BG3.1
       // over the sprite, ppu_handlePixel's main = BG3, sub = OBJ) has had the PPU's one colour math. MEASURED, the rule's
       // cartridge, playthrough leg 134 (loc 0F4's flash, `$0BE0` 17, `$0121` FF): the party under the storm's BG3 is
@@ -225,23 +222,23 @@ void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, con
       int sx = (camx + x) % covW, sy = (camy + y) % covH; if (sx < 0) sx += covW; if (sy < 0) sy += covH;
       size_t bi = (size_t)sy * covW + sx;
       int lay = cov ? cov[bi] : 0, inside = x >= L && x <= R;
-      if (g_bgWinLayOn && y < CAMH && bgWinIn(x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)
+      if (g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)
       uint8_t* d = fb + ((size_t)y * g_fw + x) * 3;
       if (bgSub && op == 0xFF) {                                  // a map pixel: start from the main screen before the math
         int baked = (lay & bBlend) && subCov[bi];                 //   (outside the window that is all it shows: the
         if (baked) memcpy(d, pre + bi * 3, 3);                    //   math is prevented there; with no layer on top the
         else if (!lay && subCov[bi]) memcpy(d, bd, 3);           //   bake showed the sub pixel, the PPU the backdrop)
       }
-      if (g_colWinPrevent == 3 || (g_colWinPrevent == 1 && !inside) || (g_colWinPrevent == 2 && inside)) continue;
+      if (fw->colPrevent == 3 || (fw->colPrevent == 1 && !inside) || (fw->colPrevent == 2 && inside)) continue;
       int on;
-      if (op != 0xFF) on = (g_colWinMath & 0x10) && op >= 4;              // mainLayer 4 (palettes 4-7) / 6 (0-3, never)
-      else on = lay ? (g_colWinMath & lay) != 0 : (g_colWinMath & 0x20) != 0;
+      if (op != 0xFF) on = (fw->colMath & 0x10) && op >= 4;              // mainLayer 4 (palettes 4-7) / 6 (0-3, never)
+      else on = lay ? (fw->colMath & lay) != 0 : (fw->colMath & 0x20) != 0;
       if (!on) continue;
-      if (op == 0xFF && !g_colWinOn && sub && subCov[bi]) continue;   // (no window: the bake did this one, with its sub pixel)
-      if (op != 0xFF && g_colWinAddSub && g_colObjOnSub) {        // the sprite is its own sub pixel (above)
+      if (op == 0xFF && !fw->colOn && sub && subCov[bi]) continue;   // (no window: the bake did this one, with its sub pixel)
+      if (op != 0xFF && fw->colAddSub && fw->colObjOnSub) {        // the sprite is its own sub pixel (above)
         for (int k = 0; k < 3; k++) {
-          int c = d[k] >> 3, r = (g_colWinMath & 0x80) ? 0 : c + c;
-          if (g_colWinMath & 0x40) r >>= 1;
+          int c = d[k] >> 3, r = (fw->colMath & 0x80) ? 0 : c + c;
+          if (fw->colMath & 0x40) r >>= 1;
           if (r > 31) r = 31;
           d[k] = (uint8_t)((r << 3) | (r >> 2));
         }
@@ -249,9 +246,9 @@ void fieldColWindowApply(uint8_t* fb, int cw, int ch, const uint8_t* objPal, con
       }
       int useSub = (op == 0xFF ? bgSub : sub) && subCov[bi];      // the sub pixel, else the fixed colour (not halved)
       for (int k = 0; k < 3; k++) {
-        int c = d[k] >> 3, o = useSub ? (sub[bi * 3 + k] >> 3) : g_colWinFix[k];
-        int r = (g_colWinMath & 0x80) ? c - o : c + o;
-        if (useSub ? (g_colWinMath & 0x40) : g_colWinHalf) r >>= 1;
+        int c = d[k] >> 3, o = useSub ? (sub[bi * 3 + k] >> 3) : fw->colFix[k];
+        int r = (fw->colMath & 0x80) ? c - o : c + o;
+        if (useSub ? (fw->colMath & 0x40) : fw->colHalf) r >>= 1;
         if (r > 31) r = 31; if (r < 0) r = 0;
         d[k] = (uint8_t)((r << 3) | (r >> 2));
       }

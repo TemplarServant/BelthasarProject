@@ -2184,3 +2184,68 @@ int runSweepClamp(const char* romPath) {
   return (bad || notret) ? 1 : 0;
 }
 
+
+// --battleoamrom --from STATE [--input S | --btnscript S | --frames N]: the port of the fight's OAM compose (battle_oam.c
+// CtBattleOamBuild, CE/F066 + CF/E83A) graded on the cartridge's own state, so the port's state is out of the question.
+// The oracle steps one opcode at a time (as snes_runFrame); at each CF/E83A (the compose's entry, from CF/E778) its
+// $7E plane and its mirror $0700-$091F are kept, and at the return CF/E77B the mirror the ROM built is laid against the
+// one CtBattleOamBuild builds from the kept plane (h = NULL: the ROM's own bytes for the shadow, the numbers and the two
+// countdowns) over the kept mirror. Graded: $0710-$08FF and $0901-$091F, every byte (entries 0-3 and $0900 are the
+// main loop's). Prints `battleoamrom: f<N> <k> bytes differ: $addr cartridge=.. port=..` for the first differing frames
+// and `battleoamrom: <n> composes graded over <F> frames (<v> entries on the picture), <d> differ` at the end. disasm/notes/battle_oam_build.md.
+int runBattleOamRom(const char* romPath, const char* statePath, const char* script, int frames) {
+  if (!statePath) { printf("FAIL: --battleoamrom needs --from <savestate>\n"); return 2; }
+  uint8_t* rom = NULL;
+  Snes* s = ctLoadStateOracle(romPath, statePath, &rom);
+  if (!s) return 2;
+  if (!CtBattleLoadRom(romPath)) { printf("FAIL: battle ROM load\n"); CtOracleDestroy(s); free(rom); return 2; }
+  static uint8_t snap[0x10000], img[0x220];
+  int armed = 0, graded = 0, bad = 0, shown = 0, fno = 0; long vis = 0;
+  CtBtnScript bs = { script };
+  uint16_t btn = 0; int nrep = 0;
+  for (;;) {
+    if (script && *script) { if (!ctBtnNext(&bs, &btn, &nrep)) break; }
+    else { if (fno >= frames) break; btn = 0; nrep = 1; }
+    for (int k = 0; k < nrep; k++, fno++) {
+      s->input1->currentState = btn;
+      for (int phase = 0; phase < 2; phase++) {
+        uint32_t fr = s->frames;
+        for (;;) {
+          if (phase == 0) { if (!s->inVblank) break; }
+          else            { if (s->inVblank || fr != s->frames) break; }
+          const Cpu* c = s->cpu;
+          if (c->k == 0xCF && c->pc == 0xE83A) {                  // CF/E83A: the compose's entry
+            memcpy(snap, s->ram, sizeof snap); memcpy(img, s->ram + BR_OAM_MIRROR, sizeof img); armed = 1;
+          } else if (armed && c->k == 0xCF && c->pc == 0xE77B) {  // CF/E778 JSR CF/E83A returned
+            armed = 0; graded++;
+            CtBattleOamBuild(snap, NULL, img);
+            int nd = 0, first = -1;
+            for (int e = 4; e < 128; e++) vis += s->ram[BR_OAM_MIRROR + 4 * e + 1] != 0xF0;   // (not a vacuous grade)
+            for (int a = 0x10; a < 0x220; a++) {
+              if (a == 0x200) continue;
+              if (img[a] != s->ram[BR_OAM_MIRROR + a]) { nd++; if (first < 0) first = a; }
+            }
+            if (nd) {
+              bad++;
+              if (shown++ < 12) {
+                printf("battleoamrom: f%d %d bytes differ:", fno, nd);
+                for (int a = first, m = 0; a < 0x220 && m < 8; a++)
+                  if (a != 0x200 && img[a] != s->ram[BR_OAM_MIRROR + a]) {
+                    printf(" $%04X cartridge=%02X port=%02X", BR_OAM_MIRROR + a, s->ram[BR_OAM_MIRROR + a], img[a]); m++; }
+                printf("\n");
+              }
+            }
+          }
+          cpu_runOpcode(s->cpu);
+        }
+      }
+    }
+  }
+  printf("battleoamrom: %d composes graded over %d frames (%ld entries on the picture), %d differ\n", graded, fno, vis, bad);
+  { const long* st = CtBattleOamBuildStats();
+    printf("battleoamrom: laid %ld cells, %ld status icons, %ld number rows, %ld effect objects in front / %ld behind, "
+           "%ld shadows, %ld afterimages, %ld front entries\n", st[CT_BOAM_CELLS], st[CT_BOAM_ICONS], st[CT_BOAM_NUMBERS],
+           st[CT_BOAM_FX_FRONT], st[CT_BOAM_FX_BEHIND], st[CT_BOAM_SHADOWS], st[CT_BOAM_TRAILS], st[CT_BOAM_FRONT]); }
+  CtOracleDestroy(s); free(rom);
+  return bad ? 1 : 0;
+}

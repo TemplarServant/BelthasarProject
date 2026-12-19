@@ -1,0 +1,20 @@
+[
+ {
+  "addr": "0x01C9",
+  "name": "FV_OAM_PIECE_COUNTDOWN",
+  "expr": null,
+  "index": "",
+  "comment": "the OAM passes' piece countdown: C0/C7E0 / C7FD `LDA #18 / STA $C9`, C0/C7F5 / C81A `DEC $C9` to 0 (24 entries); C0/B369 `LDA #04 / STA $01C9 ... DEC $01C9 / BNE` (04 / 08 / 0C pieces by class). One site in these sources (move.c l.5283 stores the terminal 0); other bank-C0 code uses DP $C9 as a flag byte (TSB / TRB / BIT $C9), so not applied",
+  "source": "move.c l.5283 comment (C0/C7E0-C81A); disasm/notes/oam.md l.369-376 (B369 / B390)",
+  "confidence": "medium"
+ },
+ {
+  "addr": "0x04C2",
+  "name": "FV_C2_FIND_LIMIT",
+  "expr": null,
+  "index": "",
+  "comment": "the roster search's slot limit: C2/8CD1 `STA $C2` (3 the active party from C2/8C75, 9 the roster), C2/8CDE `CPY $C2 / BCC`. Not applied: move.c l.773 also writes it as the high byte of the gate's 16-bit `STA $C1` after leaves 6 / 7 / 10 (REP #30 left on), a second reading of the byte",
+  "source": "move.c ctVmC2Find comment (C2/8CCF / 8C75, 8CD1-8CE0) and ctVmC2Gate l.771-773; disasm/notes/field_party_gate_family.md (l.162-200: the prologue sets DB = $7E, D = $0400, SEP #30, `STY $C0 / STX $C9`); disassembly C2/8C36-8C5A; move.c ctVmC2Gate",
+  "confidence": "medium"
+ }
+]
