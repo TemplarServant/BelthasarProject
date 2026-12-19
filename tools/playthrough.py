@@ -652,7 +652,10 @@ def _cart_key(kind, start, pad, extra=''):
         for legacy in _legacy_oracle_shas():              # an entry made under an earlier oracle hash: re-keyed once
             old = _cart_key_under(kind, start, pad, extra, legacy)
             if old and os.path.exists(old):
-                os.replace(old, path)
+                try:
+                    os.replace(old, path)
+                except OSError:                           # a parallel check renamed it first: it is at `path` now
+                    pass
                 break
     return path
 
