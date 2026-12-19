@@ -392,7 +392,6 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
       if (r == vy) { r += CAMH - 1; continue; }
       uint8_t* row = g_tallPic + (size_t)r * w * 3;
       CtBattleFxBandRow(row, w, g_tallCov + (size_t)r * w, &fm->liveHost, g_bwX, r - vy, r > vy);
-      battleCritFlashRenderN(row, (size_t)w, &fm->liveHost);
     }
   }
   static int noObj = -1; if (noObj < 0) noObj = getenv("CT_TALL_NOOBJ") ? 1 : 0;   // (measurement: the lines without them)

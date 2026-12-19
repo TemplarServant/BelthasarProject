@@ -35223,6 +35223,49 @@
       "notes": "Graded against the LOGICAL oracle. The cartridge: saves/battle_re/bat3crit.state (crit rate $FF), Crono's crit on the forest's Hetake -- CD/401F's config, the weighted leap CE/D795 `98 02 28`, two slashes. The port: forest_pre.raw.wram on scene 19, CT_BATTLE_CRITRATE=255. disasm/notes/battle_pc_physical_script.md. tools/pc_physical_logical_cmp.py runs the scenario on both sides -- the port's --battletest with CT_BATTLE_ASCIP (the `ascip` cursors and the `ascfoot` feet), the LOGICAL oracle's --monitor of $5DBD / $A013 / $A014 / $A017 / $9877 / $1D0C / $1D23 -- and grades each PC physical, paired by order, against its own $A013 rise: the span, every cursor change of tracks 0 / 3 / 8, and the actor's and the victim's feet frame by frame from the script's arm (the victim's MOVE from its own start where the two fights left it elsewhere: they are different fights). WHAT IS NOT GRADED: for every weapon 00-10 the far, close and crit records (CD/4015 / 401A / 401F + 15w) hold the same five bytes, so which one Crono's attack stages cannot be seen; the variant choice is graded through Marle's bow 11 (far = crit, close differs). Op 07's pair is rewritten by a speed op before any move reads it in these scripts. | 2026-10-11 re-pinned on the recipe-made fixture (bat3crit.state from fx_forest_bat3, tools/fixtures/battle.json): the cartridge's crit action now spans f21-f190 (the state is 7 frames nearer it); every graded line -- sel, span, the three tracks' cursor changes, both feet -- is still identical. ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (PC physical anim select line 10695 (C1/4383-438F, CD/400E = ROM_CRIT_ANIM_TBL): the crit read is now CtRomByte). ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_timing.c; its find is there verbatim, the same edit."
     },
     {
+      "name": "battle-crit-flash-palette-records-vs-logical-oracle",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/crit_flash_cmp.py"
+      ],
+      "env": {},
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "saves/battle_re/bat3crit.state",
+        "saves/battle_re/forest_pre.raw.wram",
+        "tools/crit_flash_cmp.py"
+      ],
+      "expect": [
+        "critflash: records 8/9 rel 0-200: 201 / 201 frames identical",
+        "critflash: records live rel 50-57,87-102 cartridge",
+        "critflash: records live rel 50-57,87-102 port",
+        "critflash: wash at rel 50: BG words 10-7F (112 words) cartridge, 10-7F (112 words) port",
+        "critflash: BG page on the cartridge's 24 live frames: 24 / 24 identical"
+      ],
+      "pin": [
+        "^critflash: (records|wash|BG page)"
+      ],
+      "timeout_s": 60,
+      "notes": "Crono's crit white washes are the crit script's own palette fades, not a render effect (disasm/notes/battle_crit_flash.md): the effect track CE/0400 (role 8) posts `80 12 A0` then `80 12 A8` (C1/621B -> CD/001B -> CD/003E -> D1/F67A -> D1/F74D), the NMI's CD/0C48 moves the staged pair to records 8/9 ($0580), and FD/E39C fades BG words $10-$7F toward white from the base page $2000 into the live page $2200 (mode 4, acc 70 step 10 = 8 frames; acc 78 step 8 = 16 frames). Graded against the LOGICAL oracle on battle-pc-crit-vs-logical-oracle's scenario (cartridge bat3crit.state, port forest_pre.raw.wram scene 19 at crit rate 255), each side aligned on its own $A013 rise: records 8/9 every frame rel 0-200, the frames they run, the wash's footprint, and the BG half of the live page on every frame a record runs. The page is not graded outside those frames: the two fights' forest colour animation (words 17-19) runs at another phase. Replaces the hand-tuned lerp (CT_CRIT_FLASH_PEAK = 28, a frame-mean fit) that this work removed as dead code (actCritFlash could never be 1). Re-pin only with an oracle-validated change to the records or the page.",
+      "note_pass": "the crit's two washes are records 8/9 on the live page, byte-identical with the logical oracle",
+      "mutations": [
+        {
+          "file": "src/battle_script.c",
+          "find": "        battleFxPalStage(h, arg, n); }",
+          "replace": "        (void)arg; /* MUT: the request is not staged */ }",
+          "why": "op 80 (C1/621B -> CD/001B) is what arms the crit's fades: without it records 8/9 never run and the wash vanishes"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  s[BR_PAL_STAGE_A_REC + 6] = s[BR_PAL_STAGE_B_REC + 6] = (uint8_t)(a54 & 0x07);                   // D1/F779-F780",
+          "replace": "  s[BR_PAL_STAGE_A_REC + 6] = s[BR_PAL_STAGE_B_REC + 6] = (uint8_t)((a54 + 1) & 0x07) /* MUT: the sub-mode */;                   // D1/F779-F780",
+          "why": "D1/F779-F780: the records' sub-mode is $54 & 7 (A0/A8 -> 0, all three components toward white); another one fades other components"
+        }
+      ]
+    },
+    {
       "name": "battle-pc-marle-far-vs-logical-oracle",
       "tier": "quick",
       "argv": [
@@ -53293,7 +53336,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 693 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 694 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

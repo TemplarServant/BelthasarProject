@@ -124,7 +124,7 @@ void battleArriveDecode(CtBattleHost* h, int atk) {
     return;
   }
   h->mvPendDecoded = 1;
-  h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0;             // battle_miss_evade.md: reset (physical compute sets it; a tech never misses here)
+  h->actCrit = 0; h->actMiss = 0;             // battle_miss_evade.md: reset (physical compute sets it; a tech never misses here)
   // An enemy tech runs the pipeline an attack runs (C1/8E15 JSR C1/D7C4 stages its class-2 header, whose +0 = 03
   // dispatches the same C1/D2DE chain -- DC64, E0F5, E65F, DCAD, D338's rider); $AEE3 is the turn's op, C1/8D7E.
   s[BR_ENEMY_TURN_OP] = isTech ? 0x02 : 0x01;
@@ -143,7 +143,7 @@ void battleArrive(CtBattleHost* h, int atk) {
   int tgt = h->mvPendTgt, isTech = h->mvPendTech, hdr = h->mvPendHdr;
   h->mvPendAtk = -1; h->mvPendTgt = -1; h->mvPendTech = 0; h->mvPendDecoded = 0; h->mvPendHdr = 0;
   if (hdr) {                                                        // C1/AC57 at once (battleAiTurn's BT_AI_ACT_HDR): no
-    h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0;            //   decode ran, so no victim value of this port's is
+    h->actCrit = 0; h->actMiss = 0;            //   decode ran, so no victim value of this port's is
     h->actValue = 0;                                                //   applied at the close; C1/EC7F's $B328 slots are
     h->actTgtN = 1; h->actTgtList[0] = tgt; h->actTgtVal[0] = 0; h->actTgtApply[0] = 0;   //   the span end's (not ported here)
   }
@@ -169,7 +169,7 @@ void battleArrive(CtBattleHost* h, int atk) {
     BT_ENFACING(h, atk - 3) = h->mvFacing[atk - 3];
   }
   battlePcAtkArm(h);                                            // arm Crono's physical approach mover (no-op for enemies)
-  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->critFlash2Done = 0; h->ascLoaded = 0;
+  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0;
   h->actSpan   = battleActionSpan(h, atk, isTech);
   battleFxStageCfg(h);                                          // C1/4693 / C1/45BB / C1/476F: $987A..$9886
   // Note: $95DB is not an action gate but the command sub-mode (0 command level / 1 Tech / 2 Item); the confirm

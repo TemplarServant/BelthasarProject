@@ -769,7 +769,19 @@ strike, ~7f fade) and rel+91 (second slash, ~15f fade); rel+87 — the old,
 refuted single-flash pin — is dark between them. Forced crit (`CT_BATTLE_CRITRATE=255`)
 + a fixed confirm script dispatches at f185; the two checks pin the shot fnv at f235
 (rel+50) and f276 (rel+91). Re-pin only with a brightness sweep re-showing the two
-onsets.
+onsets. (Since 2026-12-19 the washes in these pictures are the crit script's own palette records, not a render lerp:
+see the next check.)
+
+### battle-crit-flash-palette-records-vs-logical-oracle (`python tools/crit_flash_cmp.py`)
+
+The crit's two washes are palette-effect records 8/9 (`$7E:0580`) that role 8's `80 12 A0` / `80 12 A8` stage
+(C1/621B -> D1/F74D) and FD/E39C runs on the live page `$7E:2200` (disasm/notes/battle_crit_flash.md). On
+battle-pc-crit-vs-logical-oracle's scenario (cartridge `bat3crit.state` under the rule; port `forest_pre.raw.wram` on
+scene 19, crit rate 255; both recipes in `tools/fixtures/battle.json`), each side aligned on its own `$A013` rise, it
+pins the records every frame rel 0-200 (201 / 201 identical), the frames they run (rel 50-57, 87-102), the footprint
+(BG words $10-$7F) and the BG page on every live frame (24 / 24 identical). The page is not graded outside those
+frames: the two fights' forest colour animation (words 17-19) runs at another phase. Re-pin only with an
+oracle-validated change to the records or the page.
 
 ### battle-oam-builder-on-the-cartridges-wram-vs-oracle (`ct.exe --battleoamrom`, the fight's OAM builder)
 

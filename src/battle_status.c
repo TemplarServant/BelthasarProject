@@ -634,7 +634,7 @@ static void battleForcedPhysicalStage(CtBattleHost* h, int y, int t) {
   s[BR_ACTION_HDR_FLAGS] = 0;                                                   // BFF0 STA $AE94 (AD09's TDC: 0)
   if (s[BR_ROSTER_ID + y] != 0xFF && rom) s[BR_ACTION_REC_INDEX] = CtRomByte(rom, 0x400000L, (long)(ROM_PC_ACTION_SEL + s[BR_ROSTER_ID + y]));   // BFF3-C003
   battleShowRecordsClear(s);                                       // (C1/D523's FD/ACFD + the command's FD/ACEE)
-  h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0;
+  h->actCrit = 0; h->actMiss = 0;
   h->actTechId = 0; h->actItemId = 0; h->actTgtN = 1;
   h->actValue = battleComputeDamage(h, y, &t);                     // C1/BF79 -> C1/D523 (D306: DE9E, DEF0, DC64, ...)
   h->actTgtList[0] = t; h->actTgtVal[0] = h->actValue; h->actTgtApply[0] = 1;
@@ -657,7 +657,7 @@ void battleForcedPhysicalOpen(CtBattleHost* h) {
   h->actActive = 1; h->actAttacker = y; h->actTarget = t;
   h->actTgtN = 1; h->actTgtList[0] = t; h->actTgtVal[0] = h->actValue; h->actTgtApply[0] = 1;
   battlePcAtkArm(h);                                               // the physical's own script (actPhysScript)
-  h->sfxAtkPosted = 0; h->actStart = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->critFlash2Done = 0;
+  h->sfxAtkPosted = 0; h->actStart = h->frames; h->actApplied = 0; h->popupSpawned = 0;
   h->ascLoaded = 0;
   h->actSpan = battleActionSpan(h, y, 0);
   battleFxStageCfg(h);                                             // C1/4693: $987A..$9886

@@ -15,8 +15,6 @@ void battleCombatantsRender(CtFramePieces* fp, const uint8_t* mem, const CtBattl
 void battleBracketRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h);
 void battleTargetCursorRender(CtFramePieces* fp, const uint8_t* mem, CtBattleHost* h);
 void battleFxCloudRender(CtFramePieces* fp, const CtBattleHost* h);
-void battleCritFlashRender(uint8_t* fb, const CtBattleHost* h);                        // the 256 x 224 view
-void battleCritFlashRenderN(uint8_t* fb, size_t npx, const CtBattleHost* h);           // a picture of npx pixels
 void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_t* font, const uint8_t* rom, long romLen);
 void battleMosaicApply(uint8_t* fb, int W, int vx, const uint8_t* above, uint8_t* pre);
 

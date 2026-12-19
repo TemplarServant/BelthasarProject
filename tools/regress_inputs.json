@@ -746,7 +746,8 @@
         "vmdiff-wmask-party3",
         "wide-box-is-the-vanilla-box-at-a-rooms-edge",
         "wide-race-curtain-crosses-the-whole-picture",
-        "battle-cyclone-victims-follow-the-target-cell-at-dispatch-vs-rule-cartridge"
+        "battle-cyclone-victims-follow-the-target-cell-at-dispatch-vs-rule-cartridge",
+        "battle-crit-flash-palette-records-vs-logical-oracle"
       ],
       "kind": "rom",
       "regenerable": false,
@@ -1518,7 +1519,8 @@
         "wide-race-curtain-crosses-the-whole-picture",
         "wram-lifetime-survives-load",
         "options-fill-bottom-lines-window-rows-follow-the-picture",
-        "battle-cyclone-victims-follow-the-target-cell-at-dispatch-vs-rule-cartridge"
+        "battle-cyclone-victims-follow-the-target-cell-at-dispatch-vs-rule-cartridge",
+        "battle-crit-flash-palette-records-vs-logical-oracle"
       ],
       "kind": "assets",
       "regenerable": true,
@@ -1905,7 +1907,8 @@
     {
       "path": "saves/battle_re/bat3crit.state",
       "used_by": [
-        "battle-pc-crit-vs-logical-oracle"
+        "battle-pc-crit-vs-logical-oracle",
+        "battle-crit-flash-palette-records-vs-logical-oracle"
       ],
       "kind": "lake_state",
       "regenerable": true,
@@ -2082,7 +2085,8 @@
         "field-battle-sched-a4-cadence",
         "field-battle-tech-learn",
         "field-battle-zorder-forest-live",
-        "field-battleloop-forest"
+        "field-battleloop-forest",
+        "battle-crit-flash-palette-records-vs-logical-oracle"
       ],
       "kind": "raw_wram",
       "regenerable": true,
@@ -5366,6 +5370,18 @@
       "how": "tools/fixtures (python tools/fixtures.py make saves/battle_re/forest_seek_pre.state): the oracle state the same frame's WRAM image was cut from; its VRAM seeds the field's (CT_SEED_VRAM) for the sprites drawn from OAM.",
       "sha256": "abfc0ddf56bbcfab6834992a63cb3309e0b0a60b80c4bd1d5ac3ef0798295332",
       "size": 273125,
+      "present_when_recorded": true
+    },
+    {
+      "path": "tools/crit_flash_cmp.py",
+      "kind": "tool",
+      "regenerable": false,
+      "how": "Crono's crit flash: palette records 8/9 and the live page $2200, port against the logical oracle (disasm/notes/battle_crit_flash.md).",
+      "used_by": [
+        "battle-crit-flash-palette-records-vs-logical-oracle"
+      ],
+      "sha256": "4ca5155a3c50e4f20ae9745c857d270fc0f1a22a9faacd5b8fabd401aea4ac24",
+      "size": 6915,
       "present_when_recorded": true
     }
   ]

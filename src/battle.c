@@ -1761,7 +1761,6 @@ int battleEnemyBonusScale(int stat) {
 // return-travel frame. Only arrival-clock quantities may be written as A+N (the pose publications ride an anim clock
 // that re-syncs at CE/03EB).
 #define CT_CRONO_CRIT_STRIKE 20 // A -> beat-A strike (the screen wash peaks at A+22: this + the 2-frame render lag).
-#define CT_CRONO_CRIT_STRIKE2 59 // A -> beat B (the second slash): the slash-2 strike pose. Flash only (no re-strike).
 // GATO (A3.1, rear-up and claw swipe): the rear-up starts at dispatch (rel 0) and holds ~49 f; the flash lands on the
 // target at rel 27; GATO returns to idle at rel 49. field.c draws the held rear-up. Not ported: the claw-swipe tile
 // stream (0x80-0x9F), the anim-engine boundary (only kf8's frame is baked).
@@ -2486,7 +2485,7 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
   // Tech damage (battle_gato_moveset.md sec. C): a type-0/power-0 tech has base 0, and the ROM's min-1 floor
   // (battleComputeTechDamage, C1/DCF0-DCF9) makes it deal 1 (GATO's song). An attack (0x01) uses the enemy
   // physical formula (type 4, C1/E27B).
-  if (!reactive) { h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0; }   // (a counter's: set at its decode)
+  if (!reactive) { h->actCrit = 0; h->actMiss = 0; }   // (a counter's: set at its decode)
   if (!h->actOpenWiped) { s[BR_WALKERS_HELD]++; CtBattlePcLadderWipe(h); }  // C1/4058 INC $A0FD / CC/F06B at the open (C1/405B) --
   h->actOpenWiped = 0;                                              //   unless C1/4058 ran it two frames ago (battleOpenWipe)
   battleOpen409C(h);                                        // CC/F102 at C1/409C, before INC $A013
@@ -2526,7 +2525,7 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
     BT_ENFACING(h, atk - 3) = h->mvFacing[atk - 3];
   }
   battlePcAtkArm(h);                                            // arm Crono's physical approach mover (no-op for enemies)
-  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->critFlash2Done = 0; h->ascLoaded = 0;   // arm the late one-shot popup
+  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0;   // arm the late one-shot popup
   h->actSpan   = battleActionSpan(h, atk, isTech);                // per-attack $A013 span + mem[$9877] (once)
   battleFxStageCfg(h);                                            // C1/4693 / C1/45BB / C1/476F: $987A..$9886
   // Note: $95DB is the command sub-mode (0 command level / 1 Tech / 2 Item), not an action gate; the confirm clears
@@ -2620,7 +2619,7 @@ static void battleDispatchScheduled(CtBattleHost* h) {
     battleTurnReturn85D1(s, atk);
     return;
   }
-  h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0;         // battle_crit/miss_evade.md: reset per dispatch (compute sets it)
+  h->actCrit = 0; h->actMiss = 0;         // battle_crit/miss_evade.md: reset per dispatch (compute sets it)
   h->actTechId = techId; h->actItemId = itemId;                // 0/0 = physical; techId>0 = PC tech; itemId>0 = PC item
   h->actTgtN = 1;                                              // battle_multitarget.md: default single-target (the AoE tech branch expands it)
   const uint8_t* rom = CtBattleRom(NULL);
@@ -2782,9 +2781,9 @@ static void battleDispatchOpen(CtBattleHost* h) {
     battleC1ActionRoles(h);                                    //   header C1/C66A wrote -- the roles and CD/45A6[$AE93], as
     h->actAttacker = s[BR_ACTION_ROLES]; h->actTarget = (s[BR_ACTION_ROLES + 3] & 0x80) ? -1 : s[BR_ACTION_ROLES + 3];   // the status timers' 7F opens
     h->actIsTech = 1; h->actTechId = s[BR_ACTION_ID]; h->actItemId = 0; h->actPhysScript = 0;
-    h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0; h->actValue = 0;
+    h->actCrit = 0; h->actMiss = 0; h->actValue = 0;
     h->actTgtN = 1; h->actTgtList[0] = h->actTarget; h->actTgtVal[0] = 0; h->actTgtApply[0] = 0;
-    h->actApplied = 1; h->popupSpawned = 1; h->sfxAtkPosted = 2; h->critFlash2Done = 1;
+    h->actApplied = 1; h->popupSpawned = 1; h->sfxAtkPosted = 2;
     h->pcAtkAnchored = 0; h->pcAtkMvActive = 0; h->pcAtkArrRel = -1; h->pcAtkRetEndRel = -1;
     h->actStart = h->frames; h->actSpan = 0x7FFF; h->actEndByScript = 0; h->actScriptEnd = 0; h->actEndRel = 0;
     h->actEndHold = 0; h->ascLoaded = 0;
@@ -2793,7 +2792,7 @@ static void battleDispatchOpen(CtBattleHost* h) {
   }
   if (techId == 0 && itemId == 0) battlePcAtkArm(h);           // physical: the op-18 engage walk (battlePcAtkArm)
   else { h->pcAtkAnchored = 0; h->pcAtkMvActive = 0; h->pcAtkArrRel = -1; h->pcAtkRetEndRel = -1; h->actPhysScript = 0; }
-  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->critFlash2Done = 0; h->ascLoaded = 0;
+  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0;
   h->actSpan   = battleActionSpan(h, actor, techId > 0);       // $9877 + $A013 span (item route if actItemId>0, else
                                                                //   PC tech if techId>0, else physical)
   battleFxStageCfg(h);                                         // C1/4693 / C1/45BB / C1/476F: $987A..$9886
@@ -2886,7 +2885,7 @@ static int battleCounterDecodeRest(CtBattleHost* h, int slot, int op, int tgt) {
     do { tgt = battleRng(s, rom, 0x2F) >> 4; } while (s[BR_ROSTER_ID + tgt] == 0xFF);
   }
   if (op == BT_AI_ACT_HDR) { h->aiTurnTgtN = 1; h->aiTurnTgtList[0] = tgt; }
-  h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0;
+  h->actCrit = 0; h->actMiss = 0;
   h->actTechId = 0; h->actItemId = 0;
   // C1/8D93-8D9E: `$B3B8 = 1` -> JMP C1/8E47 (JSR C1/AC57 at once) -- the counter's C1/8CF9 takes the turn's branch: no
   // C1/8DA4 (no C1/ACF2 header, no C1/8E15 effect), so no hit roll and no value; $AEE3 stays the handler's op, as
@@ -3301,7 +3300,6 @@ static void battleAdvanceAction(CtBattleHost* h) {
     }
   if (s[BR_ACTION_ACTIVE]) battlePopupAnimator(h);                         // CF/E74B `LDA $A013 / BEQ` .. CF/E759 `JSR CF/E781`
   if (h->flashLeft > 0 && --h->flashLeft == 0) { h->flashTarget = -1; h->fxFlashPal = -1; }
-  if (h->critFlashLeft > 0) h->critFlashLeft--;                 // battle_crit.md sec. C.2: crit flash fades over ~15f
   if (h->hurtPoseLeft > 0 && --h->hurtPoseLeft == 0) h->hurtPoseTgt = -1;   // struck-enemy hurt pose (~15f)
   if (!h->actActive) { h->fxAtkPal = -1; h->fxAtkPose = -1; h->fxEnemyRearup = 0; h->critAnim = 0;
                        // CT_BATTLE_ASCTRACE names the frame the interpreter is disarmed: clearing ascOn is what
@@ -3520,10 +3518,6 @@ static void battleAdvanceAction(CtBattleHost* h) {
           h->hurtPoseLeft = CT_ENEMY_HURT_POSE_F; h->hurtPoseTgt = h->actTarget;   //  CT_FX_KNOCK_MAG)
         }
       }
-      // Crono's crit (anim 0x01, actCritFlash) lights the first of two whole-screen BG->white flashes here, fading
-      // over CT_CRIT_FLASH_DUR1; the second slash's comes below (battle_timing_audit.md sec. 2). Marle's crit (0x0F,
-      // her normal anim) sets actCritFlash = 0: no flash.
-      if (h->actCrit && h->actCritFlash) { h->critFlashLeft = CT_CRIT_FLASH_DUR1; h->critFlashDur = CT_CRIT_FLASH_DUR1; }
     }
     battleTrace(h, "strike");
   }
@@ -3540,19 +3534,6 @@ static void battleAdvanceAction(CtBattleHost* h) {
       h->flashLeft   = CT_FLURRY_FLASH_DUR;                                 // ~7f on -> 9f off completes the 16f period
     }
   }
-  // Crono's 0x01 crit emits a second whole-screen flash at the second slash (`03 32`): flash only, fading over
-  // CT_CRIT_FLASH_DUR, arrival-relative (battle_crit_timeline.md sec. 5).
-  { int flash2Rel = h->pcAtkAnchored && h->pcAtkArrRel >= 0 ? h->pcAtkArrRel + CT_CRONO_CRIT_STRIKE2 : INT_MAX;
-  if (h->actActive && h->actCrit && h->actCritFlash && !h->critFlash2Done && rel >= flash2Rel) {
-    h->critFlash2Done = 1;
-    h->critFlashLeft = CT_CRIT_FLASH_DUR; h->critFlashDur = CT_CRIT_FLASH_DUR;
-    // The second slash flashes the victim too, unconditionally: op 0x69 (C1/5DD3) has no aliveness branch.
-    if (h->actTarget >= 0) {
-      h->flashTarget = h->actTarget; h->fxFlashPal = battleFlashPal(h->actTarget);
-      h->flashLeft = CT_FX_FLASH_DUR;
-    }
-    battleTrace(h, "crit-flash2");
-  } }
   // Late popup spawn, fallback only (battle_span_emergence.md sec. 5): birth = span end - CT_FX_POPUP_LIFE - the
   // end tail (CT_ACT_TAIL_PC / _ENEMY), so the number ages out just before the span-end HP write. One-shot
   // (popupSpawned, reset at dispatch); an action whose parsed script carries no 50 stays popup-free. An interpreted
@@ -4032,7 +4013,7 @@ static void battleBootHostReset(CtBattleHost* h) {
   h->actActive = 0; h->actAttacker = -1; h->actTarget = -1; h->actValue = 0; h->actStart = 0; h->actApplied = 0;
   h->actTgtN = 1; h->actTgtList[0] = -1; h->actTgtVal[0] = 0;  // battle_multitarget.md: single-target until a dispatch expands it
   h->actSpan = 0; h->actIsTech = 0; h->popupSpawned = 0;      // per-attack span + late-popup one-shot (set at each dispatch)
-  h->actCrit = 0; h->actCritFlash = 0; h->critFlashLeft = 0; h->critFlashDur = 0; h->critFlash2Done = 0;   // no crit / no flash
+  h->actCrit = 0;                                             // no crit
   h->actMiss = 0;                                             // battle_miss_evade.md: no miss pending at reset
   h->mem[BR_CRIT_RNG_INDEX] = h->mem[BR_RNG_CURSOR_KEPT];                             // crit RNG stream index: C1/800F `STA $B3E6`, the same
                                                                //   $29AD load as $26 -- see battleCombatStart
@@ -4523,9 +4504,9 @@ static void battleFleeOpenAction(CtBattleHost* h) {
   // has no ShowDamage, and the flee end writes back through C1/8212's chain, not an action's hit path.
   h->actActive = 1; h->actAttacker = actor; h->actTarget = (s[BR_ACTION_ROLES + 3] & 0x80) ? -1 : s[BR_ACTION_ROLES + 3];
   h->actIsTech = 1; h->actTechId = id; h->actItemId = 0;
-  h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0; h->actValue = 0;
+  h->actCrit = 0; h->actMiss = 0; h->actValue = 0;
   h->actTgtN = 1; h->actTgtList[0] = h->actTarget; h->actTgtVal[0] = 0;
-  h->actApplied = 1; h->popupSpawned = 1; h->sfxAtkPosted = 2; h->critFlash2Done = 1;
+  h->actApplied = 1; h->popupSpawned = 1; h->sfxAtkPosted = 2;
   h->pcAtkAnchored = 0; h->pcAtkMvActive = 0; h->pcAtkArrRel = -1; h->pcAtkRetEndRel = -1;
   h->actStart = h->frames; h->actSpan = 0x7FFF; h->actEndByScript = 1; h->actEndRel = 0; h->ascLoaded = 0;
   battleTrace(h, "run-off-open");
@@ -4540,9 +4521,9 @@ static void battleStatusActOpen(CtBattleHost* h) {
   int actor = battleC1ActionRoles(h);
   h->actActive = 1; h->actAttacker = actor; h->actTarget = (s[BR_ACTION_ROLES + 3] & 0x80) ? -1 : s[BR_ACTION_ROLES + 3];
   h->actIsTech = 1; h->actTechId = s[BR_ACTION_ID]; h->actItemId = 0; h->actPhysScript = 0;
-  h->actCrit = 0; h->actCritFlash = 0; h->actMiss = 0; h->actValue = 0;
+  h->actCrit = 0; h->actMiss = 0; h->actValue = 0;
   h->actTgtN = 1; h->actTgtList[0] = h->actTarget; h->actTgtVal[0] = 0; h->actTgtApply[0] = 0;
-  h->actApplied = 1; h->popupSpawned = 1; h->sfxAtkPosted = 2; h->critFlash2Done = 1;
+  h->actApplied = 1; h->popupSpawned = 1; h->sfxAtkPosted = 2;
   h->pcAtkAnchored = 0; h->pcAtkMvActive = 0; h->pcAtkArrRel = -1; h->pcAtkRetEndRel = -1;
   h->actStart = h->frames; h->actSpan = 0x7FFF; h->actEndByScript = 0; h->actScriptEnd = 0; h->actEndRel = 0;
   h->actEndHold = 0; h->ascLoaded = 0; h->actStatusFx = 1;
