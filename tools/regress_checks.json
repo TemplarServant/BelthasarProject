@@ -55417,10 +55417,19 @@
       "notes": "A GROUND SHADOW IS AN OBJ LIKE ANY OTHER (field.c battleShadowEntry; disasm/notes/battle_picture_lags.md sec. 5). CF/EA8A is the last thing of a combatant's entry of the compose (CF/E906, after its cells): one OAM entry, name 02, at the bare foot - (8,4), attribute `$A5E3 | $9F46` -- behind its own combatant, in front of every entry after it, and with the fight's OBJ priority against the BG layers. Measured on the rule's cartridge, playthrough leg 95 (Magus's fight; `$A5E3` 30, priority 3): his script's op D0 sets `$A5DB` on row f14190 (C1:7016) and nothing clears it, and the OAM at f15000 holds his cells 16-19 and his shadow 20 -- tile 002 at (112,107), attribute 32 -- on the floor's glyph, which is BG priority tiles. The port drew every shadow beneath every combatant with no OBJ priority recorded for its pixels, and the pass that repaints the arena's priority tiles over the lower sprites painted the floor over Magus's: 42 px (x 115-125, y 108-113) on every picture of the fight from f14190 on. The shadows are laid in the walk now, each in its own entry, their pixels carrying the attribute's priority. (GATO's won fight f458 shows the order: Crono's cells 4-7, his shadow 8, Marle's cells 12-15 -- no measured picture has a shadow over a combatant behind it.) The cut is the mist case's (f600), 14400 frames of the leg's own pad. Re-pin only against the cartridge. ==== MUTATION [0] FILE MOVED 2026-12-09: file moved: src/field.c -> src/battle_draw.c (the battle picture's split); battleCombatantsRender lost its `static` there, the same edit.",
       "mutations": [
         {
-          "file": "src/battle_draw.c",
-          "find": "    bpMark(fp, CT_PIECE_STAMP, pr);                   // (the pixels it changed)",
-          "replace": "    (void)pr;   /* MUT: a shadow's pixels carry no OBJ priority */",
-          "why": "the shadow's attribute is `$A5E3 | $9F46`: OBJ priority 3 in Magus's fight, in front of the floor's BG priority tiles (OAM entry 20, attribute 32, at f15000)"
+          "edits": [
+            {
+              "file": "src/battle_draw.c",
+              "find": "    bpMark(fp, CT_PIECE_STAMP, pr);                   // (the pixels it changed)",
+              "replace": "    (void)pr;   /* MUT: a shadow's pixels carry no OBJ priority */"
+            },
+            {
+              "file": "src/battle_draw.c",
+              "find": "    int keepPr = g_bObjSubPrio; if (g_bObjPrioMask) g_bObjSubPrio = (sattr >> 4) & 3;   // ...and priority",
+              "replace": "    int keepPr = g_bObjSubPrio; if (g_bObjPrioMask) g_bObjSubPrio = -1;   /* MUT: no priority for plot() to mark */"
+            }
+          ],
+          "why": "the shadow's attribute is `$A5E3 | $9F46`: OBJ priority 3 in Magus's fight, in front of the floor's BG priority tiles (OAM entry 20, attribute 32, at f15000) -- both marks: plot() writes the mask from g_bObjSubPrio as the shadow's cells are drawn, and the entry's stamp after them; dropping the stamp alone changes nothing at 256 columns (the survivor of 2026-12-19)"
         }
       ]
     },
