@@ -1099,7 +1099,8 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
       // ...and the byte itself: C0/1949 / C0/0CD4 / C0/19B2 `DEC $19`. The field is halted under the fade, so nothing
       // reads it before the resume's C0/2829 puts it back up.
       if (fm->f.vm && !fm->inWorld && fm->menuT >= 1) { fm->s7[FR_INIDISP_SHADOW] = (uint8_t)bri; CtSceneSyncBright(fm->f.vm); }
-      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFb[i] * bri / 15);
+      g_frameScreen = (CtFrameScreen){ .level = bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = bri };   // (the frame's screen part)
+      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFb[i] * g_frameScreen.level / 15);
       if (fm->menuT >= 16) {
         fieldMenuOpenFrame(fm);   // the menu open after its 16 frames (moved out of main() unchanged, D8)
       }
@@ -1135,7 +1136,8 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
       int bri = fm->menuT; if (bri > 15) bri = 15;
       // C0/2829 INC $19 (01 .. 0F over the resume); the byte is the scene's brightness (as fieldResume's).
       if (fm->f.vm && !fm->inWorld) { fm->s7[FR_INIDISP_SHADOW] = (uint8_t)bri; CtSceneSyncBright(fm->f.vm); }
-      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFb[i] * bri / 15);
+      g_frameScreen = (CtFrameScreen){ .level = bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = bri };   // (the frame's screen part)
+      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFb[i] * g_frameScreen.level / 15);
       if (fm->menuT >= 15) {
         fm->menuPhase = 0; mbClose();                          // (the menu buffers' model ends with the visit)
         fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;                                     // C0/2844 STZ $0407 (resume complete)

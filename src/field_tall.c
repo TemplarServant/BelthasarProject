@@ -116,9 +116,8 @@ int fieldTallPresented(const FieldMain* fm) { return fieldTallShown(fm) || field
 int fieldTallViewYOf(const FieldMain* fm, int H) {
   return fieldTallViewY(&fm->f, H, fm->battlePhase ? fm->camy : fm->mot->camY);
 }
-int fieldTallBright(const FieldMain* fm) {    // (the frame's brightness: a fight's is its $2100)
-  if (!fm->battlePhase) return fm->motBright;
-  return (fm->battleInidisp & 0x80) ? 0 : (fm->battleInidisp & 0x0F);
+int fieldTallBright(const CtFrameScreen* s) {    // (the frame's brightness: a fight's is its $2100)
+  return s->over == 2 ? s->levelOver : s->motLevel;
 }
 int fieldTallShown(const FieldMain* fm) {
   return fieldTallOn(fm) && !fm->gwN && !(fm->seqId >= 0 && fm->seqOpen != 0) && fm->ldrCur < 0 && fm->nameId < 0 && !fm->atbGate;
@@ -140,7 +139,7 @@ void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
   const int tall = H > CAMH && fm->mot && fieldTallPresented(fm) && w == hostWideW();
   if (band && !tall) return;
   const int vy = tall ? fieldTallViewYOf(fm, H) : 0;
-  const int xc = w > CAMW ? (fm->battlePhase ? g_bwXc : fm->wideXc) : 0, bright = fieldTallBright(fm);
+  const int xc = w > CAMW ? (fm->battlePhase ? g_bwXc : fm->wideXc) : 0, bright = fieldTallBright(&g_frameScreen);
   for (int k = 0; k < g_tallBoxN; k++) {
     if (g_tallBoxTop[k] < 0) continue;
     const int top = g_tallBoxAt[k], h = g_tallBoxAtH[k], room = 211 - h;
@@ -338,7 +337,7 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
   const int vy = fieldTallViewYOf(fm, H);
   g_tallW = w; g_tallH = H; g_tallVy = vy;
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
-  const int bright = fieldTallBright(fm);
+  const int bright = fieldTallBright(&g_frameScreen);
   const int winOn = !bt && (g_frameWin.bgOn || g_frameWin.bg3On) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
   int shk[2][2] = { { 0, 0 }, { 0, 0 } };            // (a fight's shake: the nearest arena row's scroll, each band its own)
   if (bt && fm->arenaShift)
@@ -412,7 +411,7 @@ int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w) {
       g_frameWin.colL[0] = g_frameWin.colL[ny]; g_frameWin.colR[0] = g_frameWin.colR[ny];
       static uint8_t keep[CT_MOT_W * 3]; uint8_t* row = g_tallPic + (size_t)r * w * 3;
       memcpy(keep, row, (size_t)w * 3);
-      fieldColWindowApply(&g_frameWin, row, w, 1, g_tallPal + (size_t)r * w, cvs, cvW, cvH, cx, cy + r - vy, fm->f.sd);
+      fieldColWindowApply(&g_frameWin, row, w, 1, g_tallPal + (size_t)r * w, cvs, cvW, cvH, cx, cy + r - vy, fm->f.sd, &g_framePalette);
       for (int x = 0; x < w; x++)                    // (past an edge: no map, so none of its math)
         if (!g_tallMap[(size_t)r * w + x] && g_tallPal[(size_t)r * w + x] == 0xFF) memcpy(row + (size_t)x * 3, keep + (size_t)x * 3, 3);
       g_frameWin.colL[0] = l0; g_frameWin.colR[0] = r0;

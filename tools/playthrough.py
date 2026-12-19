@@ -274,9 +274,26 @@ def _strip_c(data):
 def oracle_source_sha(root=ROOT):
     """What the oracle is made of, as SOURCE -- the same on Windows, Linux and macOS and in every clone, where the
     binary's bytes differ by compiler and path: the closure's files (_oracle_closure) without their comments and blank
-    runs (_strip_c), and of the enumerators the closure defines one per line (`NAME = value,` inside an enum body),
-    only the values the code uses -- a name added to a header, or a comment, stales no state; a used value, a value a
-    used one is built from, or any code does. An enumerator an implicit one follows (its value + 1) stays in the text."""
+    runs (_strip_c); of the enumerators the closure defines one per line (`NAME = value,` inside an enum body), only the
+    values the code uses; and without the one-line prototypes of names nothing else in the closure has (a header the
+    oracle includes declares port functions it never calls) -- a name added to a header, or a comment, stales no state;
+    a used value, a value a used one is built from, a prototype of a function the closure uses or defines, or any code
+    does. An enumerator an implicit one follows (its value + 1) stays in the text."""
+    return _oracle_source_key(root, True)
+
+
+def oracle_source_sha_v2(root=ROOT):
+    """The key of 2026-12-18 to 2026-12-19: oracle_source_sha with every prototype kept -- a port-only declaration in a
+    header the oracle includes (scene.h, lz.h ...) staled every state. Accepted once and re-keyed (_legacy_oracle_shas)."""
+    return _oracle_source_key(root, False)
+
+
+# a one-line prototype once _strip_c ran: a type, then the name, its parameters and `;` (a statement that calls a
+# function begins with no type, or with one of these words)
+_PROTO = r'^(?!(?:return|else|do|case|goto|typedef|sizeof)\b)(?:[A-Za-z_]\w*[ *]+)+\**([A-Za-z_]\w*) ?\([^;{}=]*\) ?;$'
+
+
+def _oracle_source_key(root, drop_protos):
     import re as _re
     enum_line = _re.compile(r'^([A-Z][A-Z0-9_]*) ?= ?([^,;{}]+?) ?,?$')
     bare = _re.compile(r'^[A-Za-z_][A-Za-z0-9_]*,?$')
@@ -297,6 +314,14 @@ def oracle_source_sha(root=ROOT):
 
     for rel in files:
         texts[rel] = enum_body.sub(body, _strip_c(raw[rel].decode('utf-8', 'replace')))
+    if drop_protos:
+        proto, count = _re.compile(_PROTO), {}
+        for t in texts.values():
+            for x in ident.findall(t):
+                count[x] = count.get(x, 0) + 1
+        for rel in files:
+            texts[rel] = '\n'.join(l for l in texts[rel].split('\n')
+                                   if not ((lambda m: m and count.get(m.group(1)) == 1)(proto.match(l))))
     todo = [x for t in texts.values() for x in ident.findall(t) if x in pairs]
     need = set()
     while todo:
@@ -304,20 +329,48 @@ def oracle_source_sha(root=ROOT):
         if x not in need:
             need.add(x)
             todo += [y for y in ident.findall(pairs[x]) if y in pairs]
-    h = hashlib.sha1(('ct_oracle|v2|' + block).encode())
+    h = hashlib.sha1(('ct_oracle|%s|' % ('v3' if drop_protos else 'v2') + block).encode())
     for rel in files:
         h.update(rel.encode() + b'|' + hashlib.sha1(texts[rel].encode()).digest())
     for x in sorted(need):
         h.update(('%s=%s|' % (x, pairs[x])).encode())
-    return 'src2:' + h.hexdigest()
+    return ('src3:' if drop_protos else 'src2:') + h.hexdigest()
+
+
+# The earlier-form keys this clone has seen under each oracle_source_sha: a state keyed under one of them was made from
+# a source whose key is the same now, so it is accepted (a branch that adds a port-only prototype to a header keyed every
+# state anew under the src2 form; what it made is good on main, and main's on it, once either side ran here).
+ORACLE_KEYS = os.path.join(ROOT, 'build', '_playthrough_oracle_keys.json')
+
+
+def _seen_keys(sha, also=None):
+    import json
+    try:
+        with open(ORACLE_KEYS) as f:
+            seen = json.load(f)
+    except (OSError, ValueError):
+        seen = {}
+    if also and also not in seen.get(sha, []):
+        seen.setdefault(sha, []).append(also)
+        try:
+            os.makedirs(os.path.dirname(ORACLE_KEYS), exist_ok=True)
+            tmp = '%s.%d.tmp' % (ORACLE_KEYS, os.getpid())
+            with open(tmp, 'w') as f:
+                json.dump(seen, f, indent=1, sort_keys=True)
+            os.replace(tmp, ORACLE_KEYS)
+        except OSError:
+            pass
+    return seen.get(sha, [])
 
 
 def _legacy_oracle_shas():
-    """The keys the states had before oracle_source_sha: the closure's bytes (oracle_source_sha_v1) and, before that,
+    """The keys the states had before oracle_source_sha: its src2 form (oracle_source_sha_v2) -- this source's, and every
+    one this clone saw with the same key now (_seen_keys) -- the closure's bytes (oracle_source_sha_v1) and, before that,
     build/ct_oracle.exe's bytes. A state or a cartridge run made under one is accepted once and re-keyed (key_fresh,
     _cart_key), so a clone's existing states are not played again."""
     if 'legacy' not in _SHA:
-        shas = [oracle_source_sha_v1()]
+        v2 = oracle_source_sha_v2()
+        shas = [v2] + [x for x in _seen_keys(_oracle_sha(), v2) if x != v2] + [oracle_source_sha_v1()]
         try:
             import importlib.util
             spec = importlib.util.spec_from_file_location('_pt_oracle_cache',

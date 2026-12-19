@@ -9,6 +9,7 @@
 // them is its own step. Until then the list is the 128 entries the ROM placed, in its order.
 #ifndef CT_FRAME_H
 #define CT_FRAME_H
+#include <stddef.h>
 #include <stdint.h>
 
 // One placed sprite piece. Its index in CtFrameObjs.e is the ROM's draw order (a lower index is in front).
@@ -56,5 +57,113 @@ typedef struct CtFrameWindows {
   int16_t wipeL[224], wipeR[224];   // ...its open span
   uint8_t wipeBd[3];            // ...and the colour outside it (RGB)
 } CtFrameWindows;
+
+// The field's map this frame, as the compositor crops it: the COMPOSED canvas of the SNES lowering (the bake,
+// scene.c CtComposeScene through CtFieldSceneBake: BG1-BG3 in BGMODE 09's order, both screens and the colour math
+// already mixed, one picture of the whole map), its side planes, and the crop's state (where the screen sits on it,
+// line by line). Not yet the plan's map (the layers' metatile grids, their scroll, the z-planes): that is a later,
+// not storage-only, step -- this part is still a raster.
+// The planes are BORROWED from the scene handle's last bake (SceneData.bake*, never the compose's file statics) and
+// valid for that bake only: `gen` names it (CtFieldSceneBakeGen); the next bake frees them. The part is filled once a
+// frame, after the frame's last bake and the crop's inputs, and nothing in it is written by its readers.
+// Some mods are baked INTO the canvas (the widescreen's still backdrop and glow band, the taller picture's BG3 rows),
+// so with a mod on the canvas is the mod's picture, not the 256 view's.
+typedef struct CtFrameMap {
+  uint32_t gen;                 // the bake the planes are (0: none, the planes NULL)
+  int W, H;                     // the canvas, in pixels; it wraps (the tilemaps repeat the map)
+  const uint8_t* rgb;           // the composed picture, RGB888, W x H
+  const uint8_t* fgPrio;        // 1 where BG1 / BG2's priority-1 tiles are on top (they draw over OBJ 0-2), or NULL
+  const uint8_t* cov;           // the main screen's top layer per pixel (BG1 1, BG2 2, BG3 4; 0 the backdrop), or NULL
+  int covW, covH;               // ...its size (the bake's)
+  const uint8_t* motCov;        // the layer each pixel moves with (motion.h); NULL unless its size is the canvas's
+  const uint8_t* mainLvl;       // per pixel, each screen's top BG pixel against the sprites (BG_OBJ_LVL: the lowest
+  const uint8_t* subLvl;        //   OBJ priority that wins it, 4 = none, 0 = no BG pixel); both NULL when not kept
+  const uint8_t* mainPre;       // the main screen before the colour math, or NULL
+  const uint8_t* subRgb;        // the sub screen and its layer bits (0 = transparent), NULL when the bake kept none,
+  const uint8_t* subCov;        //   and the math the bake applied everywhere with it:
+  int bakeBlend, bakeSubOp, bakeHalf;
+  int o2x, o2y, o3x, o3y;       // BG2's / BG3's offsets from BG1 the bake drew at
+  // The colour math as the picture takes it: one value for the whole picture (the per-line screens of HDMA channels 4
+  // and 6 reach the sprites only, CtFrameWindows.objOffRow).
+  int mainT, subT, mathEn;      // TM / TS / the math's layer enables (BL1 1, BL2 2, BL3 4)
+  int mathByte;                 // the whole CGADSUB (the backdrop's bit 5 too)
+  const uint8_t* objSubPre;     // where a sprite is the SUB pixel under a main pixel with math (OBJ on the sub screen
+  int objSubBlend, objSubOp;    //   with math on): the main screen before the math, else NULL; the math's layers,
+  int objSubHalf, objSubBoth;   //   subtract, half; OBJ on both screens (then mainLvl / subLvl say where)
+  // The crop: the canvas pixel under picture pixel (x, y) is (camX + x + lineD[y][0], camY + y + lineD[y][1]), wrapped.
+  int camX, camY;               // the canvas pixel under the picture's (0, 0): the scroll, the HDMA set's lag, +1 line,
+                                //   the mods' held origin (fillHold) and the widescreen's columns (wideX) folded in
+  int cw, ch;                   // the picture drawn (wideW x 224)
+  int wideW, wideX;             // the widescreen's width and the 256 view's first column in it (a mod; 256 / 0 off)
+  int fillHold, bRaise;         // the bottom lines' held origin and a fight's raise by it (a mod; 0 off)
+  int lineShift;                // a fight's line records move the rows (lineD / lineRow hold them)
+  int16_t lineD[224][4];        // per line: BG1's (dx, dy), then BG2's, from the fight's records (0 on the field)
+  uint8_t lineRow[224];         // per line: whose records those are (field_frames.c fieldArenaScrollFrame)
+} CtFrameMap;
+
+// The canvas pixel (an index into rgb and the planes) at canvas (x, y), wrapped; and the one under picture pixel (x, y).
+static inline size_t ctFrameMapWrap(const CtFrameMap* m, int x, int y) {
+  x %= m->W; if (x < 0) x += m->W;
+  y %= m->H; if (y < 0) y += m->H;
+  return (size_t)y * (size_t)m->W + (size_t)x;
+}
+static inline size_t ctFrameMapAt(const CtFrameMap* m, int x, int y) {
+  return ctFrameMapWrap(m, m->camX + x + m->lineD[y][0], m->camY + y + m->lineD[y][1]);
+}
+
+// The field's screen level this frame, as the compositor applies it: the RESULT of the brightness's decisions, not the
+// decisions. The level is not one byte with one writer: the field takes min($0119, the host's transition fade) with the
+// menu's fade frames over it, the defeat's wait the same level after the fight's last sprites, a fight its $2100 as its
+// NMI shipped it, the overworld min($1C|$1D, the fade) -- the game state that decides them ($0119, fadeBri, the menu's
+// and the defeat's flow) stays where it is and is not read through this part. Filled at the lines that compute each
+// value (main()'s field compose; the overworld's frame); read by the passes that apply it and by the mods (the
+// widescreen's sides, the taller picture, the frames between). Not yet the ROM's order (the INIDISP the NMI ships):
+// that cut moves a fill point, a step of its own.
+typedef struct CtFrameScreen {
+  int level;      // 0..15: the level the field's (or the overworld's) picture takes; 0 = black
+  int levelOver;  // 0..15: the level over everything composed after the field picture (the defeat's, a fight's $2100);
+                  //   15 when none -- the port draws a fight over a frozen field picture, so a field frame has two stages
+  int over;       // what levelOver is: 0 none, 1 the defeat's wait (after the fight's sprites), 2 a fight (its $2100)
+  int blankFrom;  // the first line the V-IRQ force-blanks (C0/ECCC: 211), or 224 when none this frame
+  int motLevel;   // the level the frames between and the mods dim what they redraw with (the field's, or a fight's)
+} CtFrameScreen;
+
+// The field's palette this frame: CGRAM as the field's NMI shipped it (C0/712E, the page $7E:2200), BGR555 words. The BG
+// colours are already baked into CtFrameMap.rgb and the OBJ rows are CtFrameObjs.pal; this part is for what the
+// compositor still draws from the palette itself (the caption plane, the text box's window and glyphs, the backdrop).
+typedef struct CtFramePalette {
+  uint16_t cgram[256];
+  int valid;      // 0 until the first upload
+} CtFramePalette;
+
+// The fight's sprites, as its painter (battle_draw.c) draws them: one piece per OAM entry, in the painter's order
+// (back to front), with the pixels and the colours it computed -- not yet the ROM's names, attributes and CGRAM rows
+// (those are the cut's next step: disasm/notes/battle_oam_build.md sec. 4, "Step 1", and sec. 6). The field's
+// tilePx[512] / pal[8] cannot hold these yet: the painter's colours are not always a shipped CGRAM row (an enemy's E4
+// record, the flee's scaled page, the flash row) and its PC and dissolve pixels are not a VRAM image. A backend
+// (battle_pieces.c) draws the list through plot() and nothing else.
+enum { CT_PIECE_OBJ = 0,     // one OAM entry
+       CT_PIECE_SNAP = 1,    // the painter's priority pass: remember the picture as it stands
+       CT_PIECE_STAMP = 2 }; // ...and give the pixels changed since the SNAP the OBJ priority `prio`
+enum { CT_PIECE_ROWS = 0,    // plot order: the piece's rows top to bottom
+       CT_PIECE_QUADS = 1 }; // ...its four 8x8 tiles TL, TR, BL, BR, each row by row in the source tile (flips applied)
+typedef struct CtFramePiece {
+  uint8_t kind;              // CT_PIECE_*
+  uint8_t size;              // 8 or 16
+  uint8_t order;             // CT_PIECE_ROWS / CT_PIECE_QUADS
+  uint8_t hflip, vflip;
+  int8_t prio;               // the OBJ priority its pixels take (0..3; -1: not a battle sprite's); a STAMP's priority
+  int8_t pal;                // its OBJ palette (0..7; -1: none)
+  int16_t x, y;              // the entry's top-left on screen (rows already wrapped at 256)
+  int32_t owner;             // the frames between's owner of its pixels
+  uint8_t px[16][16];        // colour indexes in screen layout (flips and clips applied), 0 = no pixel
+  uint8_t rgb[16][3];        // its colours as RGB888
+} CtFramePiece;
+
+#define CT_FRAME_PIECES_MAX 1024
+typedef struct CtFramePieces {
+  int n;
+  CtFramePiece e[CT_FRAME_PIECES_MAX];
+} CtFramePieces;
 
 #endif

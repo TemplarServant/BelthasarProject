@@ -31,10 +31,10 @@ int fieldLocationSong(int loc);
 void mtSnapshot(CtScene* vm, double px, double py, int pz, int pfac, MtSnap* o);
 void fieldLoaderHost(CtMenuHost* o);
 int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line, int* l, int* r);
-void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram);
+void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram, const CtFramePalette* pal);
 int wideWipeEdge(int e, int w);
-void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc, int bright,
-                       int blank, CtMotFrame* m, const CtFrameWindows* fw);
+void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc,
+                       const CtFrameScreen* scr, CtMotFrame* m, const CtFrameWindows* fw);
 
 // field.c's, used here
 #endif

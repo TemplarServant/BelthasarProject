@@ -139,7 +139,9 @@ python tools/check_select.py --selftest      # the C reader (check check-select-
   that use it (a function -> its checks, a .c's static item or conditional -> the file's, a global declaration or a
   header's conditional -> ALL; a name `##` pasting could build -> ALL); another preprocessor line or a file-static item
   of a .c -> every check that executed anything in that file; global data, types, a header's other preprocessor lines,
-  a top-level macro invocation -> ALL. A file ct_oracle
+  a top-level macro invocation -> ALL. A whole new plain data declaration (every code line of it added, no type body,
+  no function pointer) whose names the tree before the change never had -> nothing: no old code can read it, and its
+  readers are new or changed lines, selected by their own items. A file ct_oracle
   is built from adds every check that runs the oracle alone. Python under tools/ -> the checks that ran it; the harness
   (regress.py, the oracle cache, the labs, these two tools) -> the quick tier; the data generators (tools/gen/, assets/,
   tools/setup.py) -> ALL; recipes.py/fixtures.py -> every check
@@ -323,10 +325,14 @@ a fight that goes wrong is tried again from that state with `battle_pilot.py`, n
 leg, and every leg added is a stretch of the game the port is graded on from then on.
 
 The oracle's key (tools/playthrough.py `oracle_source_sha`, since 2026-12-18) is the text of the files ct_oracle is built
-from and the headers they include, without comments and blank runs, plus only the enumerator values that code uses: a
-comment, a reindent or a name added to a header (field_vm.h, battle_ram.h, ... are in the closure through
-harness_probe.c) leaves every state and cartridge run valid; a used value or any code change replays them. A key made under
-an earlier form (the closure's bytes, or the binary's) is accepted once and rewritten, so a change of form replays nothing.
+from and the headers they include, without comments and blank runs, plus only the enumerator values that code uses and
+without the one-line prototypes of names nothing else in it has: a comment, a reindent, a name added to a header
+(field_vm.h, battle_ram.h, ... are in the closure through harness_probe.c) or a port-only function declared in one (scene.h,
+lz.h, romview.h ...) leaves every state and cartridge run valid; a used value, a prototype of a function the closure uses,
+or any code change replays them. A key made under an earlier form (the src2 form that kept every prototype, the closure's
+bytes, or the binary's) is accepted once and rewritten, so a change of form replays nothing; and
+build/_playthrough_oracle_keys.json remembers the src2 keys this clone saw under each key, so a state a branch made
+under its own src2 key (a prototype the src2 form counted) is good on main and the other way round.
 
 Every leg's line is pinned (01-137 since 2026-11-11; 123-137 were in the count alone until then), and
 disasm/notes/playthrough_leg_ledger.md says, leg by leg, why a DIFFERENT one differs: timing in a named class, or a port
@@ -783,6 +789,16 @@ ships (GATO's arena, Marle's heal and GATO's attacks; tools/battle_ab.py's drive
 (battleOamMainLoopHead), and ShowDamage's second visit lays the number rows in WRAM as C1/5B49-5CBD does. Its twin
 `battle-oam-cell-offsets-follow-the-action-poses-vs-rule-cartridge` (gato-attack, 1020 of 1021) also pins item 7 (`$993C`
 the frame before's). Re-pin only with fewer differing frames, each change explained from the cartridge.
+
+### battle-oam-attract-fights-front-flags-and-afterimage-steps-vs-rule-cartridge (`tools/battle_oam_cmp.py attract`)
+
+The same grading over the attract's three fights (0AD, 07D, 087; the cartridge from `saves/attract_cena_inicial_rule.state`
+under the rule, the port from `--scene 433`, each fight laid by an exact-match vote): 373 / 374, 627 / 628 and 531 / 532
+frames identical, the one left in each the boot's first upload (item 1). Pins battle_oam_build.md sec. 5 items 8, 9 and
+11: the compose's copy takes the draw list's front flags `$A5CD` and presence `$96F5` from the tick's head (ops 27 / 28
+are the script's, after the compose), the afterimage's countdown `$AB88` steps at the compose's place in the frame
+(after the recorder, before the script), and an effect object a script teleports keeps its old point in the copy.
+Re-pin only with fewer differing frames, each change explained from the cartridge.
 
 ### field-battle-miss-forced (physical MISS presentation, battle_miss_evade.md)
 

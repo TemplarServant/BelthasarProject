@@ -196,6 +196,47 @@ void fieldTalkFrame(FieldMain* fm) {
   }
 }
 
+// The frame's map part (frame.h CtFrameMap): the bake's planes, borrowed from the scene handle, and the crop's state as
+// main()'s compose has them -- once a frame, after the last bake (field.c's main site, after the tile copies' and the
+// loads') and after the crop's inputs (the camera, the widescreen's shift, the fight's line records). A pure read: it
+// writes nothing but the part.
+void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
+  memset(m, 0, sizeof *m);
+  void* sd = fm->f.sd;
+  m->gen = CtFieldSceneBakeGen(sd);
+  m->W = fm->f.W; m->H = fm->f.H; m->rgb = fm->f.base; m->fgPrio = fm->f.prio;
+  if (sd) {
+    m->cov = CtFieldSceneCoverage(sd, &m->covW, &m->covH);
+    m->motCov = CtFieldSceneMotionCoverage(sd);
+    if (m->covW != m->W || m->covH != m->H) m->motCov = NULL;      // (a coverage of another size: no owners from it)
+    if (!CtFieldSceneObjLevels(sd, &m->mainLvl, &m->subLvl)) m->mainLvl = m->subLvl = NULL;
+    m->mainPre = CtFieldSceneMainPre(sd, NULL, NULL, NULL);
+    m->subRgb = CtFieldSceneScreens(sd, &m->subCov, NULL, &m->bakeBlend, &m->bakeSubOp, &m->bakeHalf);
+    if (!m->subRgb) m->subCov = NULL;
+    CtFieldSceneLayerOffsetsBaked(sd, &m->o2x, &m->o2y, &m->o3x, &m->o3y);
+    CtFieldSceneScreenLayers(sd, &m->mainT, &m->subT, &m->mathEn);
+    m->mathByte = CtFieldSceneMathByte(sd);
+    m->objSubPre = CtFieldSceneMainScreen(sd, &m->objSubBlend, &m->objSubOp, &m->objSubHalf, &m->objSubBoth);
+  }
+  m->camX = fm->camx; m->camY = fm->camy; m->cw = fm->cw; m->ch = fm->ch;
+  m->wideW = fm->wideW; m->wideX = fm->wideX; m->fillHold = fm->fillHold; m->bRaise = fm->bRaise;
+  m->lineShift = fm->arenaShift;
+  for (int y = 0; y < CAMH && y < 224; y++) {
+    for (int k = 0; k < 4; k++) m->lineD[y][k] = arenaD[y * 4 + k];
+    m->lineRow[y] = arenaRow[y];
+  }
+}
+
+// The frame's screen level and palette parts (frame.h CtFrameScreen, CtFramePalette). The level is filled where main()'s
+// compose and the overworld's frame compute it; the palette wherever the field's CGRAM image (g_fieldCgram) is written --
+// the field NMI's upload C0/712E and a seed's page (fieldMapFromWram) -- so the part is that image, word for word.
+CtFrameScreen g_frameScreen = { 15, 15, 0, 224, 15 };
+CtFramePalette g_framePalette;
+void fieldFramePaletteFill(CtFramePalette* p, const uint8_t* cgram) {
+  for (int i = 0; i < 256; i++) p->cgram[i] = (uint16_t)(cgram[i * 2] | (cgram[i * 2 + 1] << 8));
+  p->valid = 1;
+}
+
 // main()'s frame loop: the arena rows whose two layers move apart. Moved out unchanged (D8).
 void fieldArenaApartFrame(FieldMain* fm) {
   if (fm->arenaShift && arenaApartOk) {                  // the rows whose two layers moved apart (above): mixed from each
@@ -581,7 +622,7 @@ void fieldBg3PlaneFrame(FieldMain* fm) {
       if (getenv("CT_CAPTIONTRACE"))
         printf("caption: f%d plane BG3SC %02X TM %02X scroll (%d,%d) cam (%d,%d) word@7000+0E*32+0B %04X cgram13 %02X%02X\n",
                fm->frameNo, s7p[0x114F2], mt, fm->bg3H, fm->bg3V, fm->camx, fm->camy, g_fieldVram[0x7000 + 0x0E * 32 + 0x0B],
-               g_fieldCgram[27], g_fieldCgram[26]);
+               g_framePalette.cgram[13] >> 8, g_framePalette.cgram[13] & 0xFF);
       static int mathSaid = 0;
       if (((st | me) & 0x04) && !mathSaid) { mathSaid = 1;
         fprintf(stderr, "caption plane: BG3 is on the sub screen or under colour math here (TS %X, math %X) -- drawn "
@@ -590,7 +631,7 @@ void fieldBg3PlaneFrame(FieldMain* fm) {
       for (int y = 0; y < fm->ch; y++) {
         const uint8_t* row = NULL;
         if (cvs && cvW == fm->f.W && cvH == fm->f.H) row = cvs + (fieldBaseAt(&fm->f, 0, fm->camy + y) / (size_t)fm->f.W) * (size_t)fm->f.W;
-        fieldBg3PlaneRow(fm->fb, y, fm->bg3V + y, fm->bg3H, 0, CtSceneMem7E(fm->f.vm), row, cvW, fm->camx);
+        fieldBg3PlaneRow(fm->fb, y, fm->bg3V + y, fm->bg3H, 0, CtSceneMem7E(fm->f.vm), &g_framePalette, row, cvW, fm->camx);
       }
     }
   }
@@ -603,7 +644,7 @@ void fieldChoiceBoxDraw(FieldMain* fm) {
     int pl = (fm->tbStr) ? pageChars(fm->tbStr, ss, se) : 0;
     int oF = -1, oL = -1;                            // cursor only on the option page (last \f-page), via operand2
     int onOpt = (fm->f.vm && fm->tbPage == fm->tbN - 1 && CtSceneTextboxOptLines(fm->f.vm, &oF, &oL));
-    tbCream = 1; g_tbTextCgram = fm->f.vm ? g_fieldCgram : NULL;
+    tbCream = 1; g_tbTextCgram = fm->f.vm ? &g_framePalette : NULL;
     tbAnimBand = fm->tbAnim >= 40 ? (1 << 20) : fm->tbAnim;
     // ...and it keeps its text while it shrinks, clipped by the window band (tbAnimBand), as the oracle shows.
     // The hand is the one C0/F05E last put into BG3 from the field's IRQ (fieldIrqHand): at window line $0163 once
@@ -616,7 +657,7 @@ void fieldChoiceBoxDraw(FieldMain* fm) {
     tbCream = 0; g_tbTextCgram = NULL;
     tbAnimBand = 1 << 20;
   } else if (fm->tbActive || fm->tbClose) {          // tbClose: the window survives the VM's flag for the ramp.
-    tbCream = 1; g_tbTextCgram = fm->f.vm ? g_fieldCgram : NULL;   // isChoice is 0 whenever tbActive is 0, so a closing choice
+    tbCream = 1; g_tbTextCgram = fm->f.vm ? &g_framePalette : NULL;   // isChoice is 0 whenever tbActive is 0, so a closing choice
     tbAnimBand = fm->tbAnim >= 40 ? (1 << 20) : fm->tbAnim;   // box lands here too and shrinks as a plain window
     int fdy = fillBoxBegin(fm->fb, fm->tbTop, TB_H);
     drawCtWindow(fm->fb, fm->tbTop, TB_H);           // the text is what VRAM holds, clipped by the band (as a decision

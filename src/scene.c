@@ -585,6 +585,7 @@ typedef struct {
                                            //   (L1 1, L2 2, L3 4) of the pixel on top, 0 = backdrop
   uint8_t* layRgb[6]; uint8_t* layCov[6]; int layW[6], layH[6], layDirty;   // CtFieldSceneLayers, built on demand
   int bakedO[4];                           // the layer offsets the last bake drew at (l2ox l2oy l3ox l3oy then)
+  uint32_t bakeGen;                        // which bake the bake* planes are (CtFieldSceneBakeGen): 0 before the first
   uint8_t* bakeMotCov;                     // ...and the layer the pixel's picture comes from: the main screen's, else the
                                            //   sub screen's where only it shows (motion.h: what the pixel moves with)
   // The chips the VRAM still holds from an earlier upload (CtFieldScenePicHold): per layer, (2 w) x (2 h) chips, the
@@ -1071,11 +1072,15 @@ void CtFieldSceneClose(void* h) {
   CtFreeSceneData((SceneData*)h);
   free(h);
 }
+// (every handle's bakes draw from one count, so a generation names one bake of one handle: a handle opened where a
+//  closed one was never repeats its numbers)
+static uint32_t gSceneBakeGen;
 uint8_t* CtFieldSceneBake(void* h, int* outW, int* outH, uint8_t** outPrioMask) {
   SceneData* sd = (SceneData*)h;
   uint8_t* cov = NULL;
   uint8_t* out = CtComposeScene(sd, 1, 1, outW, outH, outPrioMask, &cov);
-  if (out) { free(sd->bakeCov); sd->bakeCov = cov; sd->bakeCovW = *outW; sd->bakeCovH = *outH;
+  if (out) { if (++gSceneBakeGen == 0) gSceneBakeGen = 1; sd->bakeGen = gSceneBakeGen;
+             free(sd->bakeCov); sd->bakeCov = cov; sd->bakeCovW = *outW; sd->bakeCovH = *outH;
              free(sd->bakeMotCov); sd->bakeMotCov = gSceneMotCov; gSceneMotCov = NULL; sd->layDirty = 1;
              free(sd->bakeMain); sd->bakeMain = gSceneMainPre; gSceneMainPre = NULL;
              free(sd->bakeMainLvl); sd->bakeMainLvl = gSceneMainLvl; gSceneMainLvl = NULL;
@@ -1301,6 +1306,7 @@ const uint8_t* CtFieldSceneCoverage(void* h, int* w, int* hgt) {
   if (w) *w = sd->bakeCovW; if (hgt) *hgt = sd->bakeCovH;
   return sd->bakeCov;
 }
+uint32_t CtFieldSceneBakeGen(void* h) { SceneData* sd = (SceneData*)h; return sd ? sd->bakeGen : 0; }
 int CtFieldSceneLayerOffsetsBaked(void* h, int* o2x, int* o2y, int* o3x, int* o3y) {
   SceneData* sd = (SceneData*)h;
   if (!sd) return 0;
