@@ -895,6 +895,18 @@ What it found, two port errors:
   port ran its controller on that entry frame. src/field.c now holds the loop's legs off on it (`loadFadeEntry`), as it
   already held the VM tick.
 
+`137o_geno_dome_charge` (6936 frames, from 137n's end): 0FA's box, the exit (23, 53) to the hub 100 (arriving at
+(27, 46)); Robo's Cure Beam from the field menu (X, Right, Right, A, A, Down, A on the target); the switch obj10 at
+(28, 43), A from below facing up, toggles `$7F013D` bit 0 and opens the pod (26-27, 40-43); the station room's fight
+(obj31, `$7F013F` bit 2, won by tools/battle_pilot.py with `PILOT_ANY=1 PILOT_TECH=1 PILOT_HEALTECH=0:1 PILOT_HEAL=55
+PILOT_ETHER=10`); up into the station pod from (25, 27): obj25 sets the charge `$7F013C` bit 6 (the spark obj9 follows
+the lead; leaving the pod to the left clears it, leaving down keeps it); the run (B held) to (27, 45) and up into the
+open pod, where the power door obj26 sets `$7F013E` bit 0 and opens the door (23, 41); room 101 and its two chests (a
+Full Tonic, 50000 G). **SAME** on both clocks, every change on the same frame, the end picture 0 px. No port error.
+One seed artefact: the leg starts while 0FA's box is still typing, and the port's box reached its wait a few frames
+later than the cartridge's (f52 against f20) -- an A on a typing box sets `$0134` to FFFF and the switch's A that
+follows was spent; the leg's first A waits to frame 60, past both.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
