@@ -57,4 +57,34 @@ typedef struct CtFrameWindows {
   uint8_t wipeBd[3];            // ...and the colour outside it (RGB)
 } CtFrameWindows;
 
+// The fight's sprites, as its painter (battle_draw.c) draws them: one piece per OAM entry, in the painter's order
+// (back to front), with the pixels and the colours it computed -- not yet the ROM's names, attributes and CGRAM rows
+// (those are the cut's next step: disasm/notes/battle_oam_build.md sec. 4, "Step 1", and sec. 6). The field's
+// tilePx[512] / pal[8] cannot hold these yet: the painter's colours are not always a shipped CGRAM row (an enemy's E4
+// record, the flee's scaled page, the flash row) and its PC and dissolve pixels are not a VRAM image. A backend
+// (battle_pieces.c) draws the list through plot() and nothing else.
+enum { CT_PIECE_OBJ = 0,     // one OAM entry
+       CT_PIECE_SNAP = 1,    // the painter's priority pass: remember the picture as it stands
+       CT_PIECE_STAMP = 2 }; // ...and give the pixels changed since the SNAP the OBJ priority `prio`
+enum { CT_PIECE_ROWS = 0,    // plot order: the piece's rows top to bottom
+       CT_PIECE_QUADS = 1 }; // ...its four 8x8 tiles TL, TR, BL, BR, each row by row in the source tile (flips applied)
+typedef struct CtFramePiece {
+  uint8_t kind;              // CT_PIECE_*
+  uint8_t size;              // 8 or 16
+  uint8_t order;             // CT_PIECE_ROWS / CT_PIECE_QUADS
+  uint8_t hflip, vflip;
+  int8_t prio;               // the OBJ priority its pixels take (0..3; -1: not a battle sprite's); a STAMP's priority
+  int8_t pal;                // its OBJ palette (0..7; -1: none)
+  int16_t x, y;              // the entry's top-left on screen (rows already wrapped at 256)
+  int32_t owner;             // the frames between's owner of its pixels
+  uint8_t px[16][16];        // colour indexes in screen layout (flips and clips applied), 0 = no pixel
+  uint8_t rgb[16][3];        // its colours as RGB888
+} CtFramePiece;
+
+#define CT_FRAME_PIECES_MAX 1024
+typedef struct CtFramePieces {
+  int n;
+  CtFramePiece e[CT_FRAME_PIECES_MAX];
+} CtFramePieces;
+
 #endif

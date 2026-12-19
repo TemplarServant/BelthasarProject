@@ -35,11 +35,13 @@ extern CtMotFrame* g_mot;           // the picture's owners while a compositor d
 extern int g_motOwn;                // the owner plot() stamps: the object being drawn
 extern uint8_t g_bBoxRow[CAMH];     // the view's rows the battle's screen-fixed boxes drew, whole
 
-// The PPU's per-line OBJ limits in a fight: every OAM cell the painter draws is opened and closed through these (the
-// listing walk and the drawing walk are the host's; see the comment at their definition in field.c).
+// The PPU's per-line OBJ limits in a fight: every OAM entry the painter recorded is opened and closed through these (the
+// listing walk and the drawing walk are the pieces' backend's, battle_pieces.c; see the comment in field.c).
 int battleObjCellBegin(int x, int y, int size);   // 0 = listing walk: draw nothing
 void battleObjCellEnd(void);
 extern int g_bCellMode;                           // 0 = off, 1 = the listing walk, 2 = the drawing walk
+extern int g_bCellN, g_bCellSeq;                  // the entries listed, and the drawing walk's next one
+void battleObjCellLimits(void);                   // the slivers each listed entry keeps, line by line
 
 // The bottom lines drawn (a mod, settings.h fillBottomLines): the Y offset of the screen-fixed box being drawn.
 extern int g_fillBoxDy;
