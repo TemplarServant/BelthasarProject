@@ -2219,6 +2219,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       else if (m[BR_SHOWDAMAGE_STATE] == 1) {
         m[BR_POPUP_ANIM_STEP] = 0; m[BR_SHOWDAMAGE_STATE] = 2; m[BR_SHOWDAMAGE_SET] = (uint8_t)(op & 7);   // C1/5B2D-5B38
         battleSpawnActionPopups(h, op & 7);                          // C1/5B3B-5CD4
+        battleShowRowsPut(h, op & 7);                                // ...and the rows it lays in WRAM (C1/5B49-5CBD)
         m[BR_POPUP_ANIM_RUNNING] = 1;                                               // C1/5CD7
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d SHOWDAMAGE spawn\n", h->frames, rel, t);
       } else if (!m[BR_POPUP_ANIM_RUNNING]) { m[BR_SHOWDAMAGE_STATE] = 0; (*adv) = 1; }          // C1/5CE0-5CEE ($AC5A is CF/E781's)
@@ -2333,6 +2334,7 @@ void battleAscTick(CtBattleHost* h, int rel) {
   // the main loop's script runs this frame's ops -- an `A4` armed on frame N is first recorded on N+1, with N+1's point.
   battleTrailRecord(h);
   h->ascScr90 = 6;                                                // C1/4212 (C1/40C1, before C1/4BBE): `INC $90 / CMP #06 / BNE`
+  battleOamMainLoopHead(h);                                       // (the IRQ chain's work above, the main loop's below)
   battleAscPoseTick(h);                                           // C1/423A: the pose engine, once per frame
   battleFxObjService(h);                                          // C1/40B9 JSL CC/F278: the effect objects' animations
   battleFxPalCycleService(h);                                     // C1/40BD JSL CC/F1E7: the four palette cycles

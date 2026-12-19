@@ -1870,6 +1870,50 @@ static void battleSpawnPopup(CtBattleHost* h, int tgt, int value, int kind, int 
   h->popups[slot].centerX = cx; h->popups[slot].restY = ry; h->popups[slot].age = 0;
   battlePopupRise(h, &h->popups[slot], slot);                  // after C1/5BA1's $A0DC store (battleSpawnActionPopups)
 }
+// C1/5B4D-5CBD, the row ShowDamage's second visit lays in WRAM for combatant c (kind = `$AD9E,X` non-zero, value =
+// `$AD9C,X`): the origin `$94/$95` = the foot `$1D0C/$1D23,Y` (+ `$9708/$9713,Y` with `$A003,Y`, C1/5B4D-5B6E); the
+// digits `$949C-$949F` = CC:F90D[thousands / hundreds / tens / units] of the value (CF/FDAD), or MISS = 90 90 9A 9B
+// with two blanks (C1/5B7E-5B95); the attribute `$8C` 31, 39 for kinds 1 and 2 (C1/5B49, C1/5B9D-5BAF); the blanks =
+// the leading 90s of `$949C-$949E` (C1/5BBF-5BDA), the X offsets CC:F5C4[blanks * 4 + k]; then each digit k but a
+// leading 90 (the units always) is the entry `$922D + 16c + 4k` = (X + offset, Y, digit, attr) and clears its two
+// bits of `$84` = 55 (C1/5BFF-5CAB); `$92DD,Y` = `$84`, `$A3D4,Y` = 1 (C1/5CB3-5CBA). The compose copies the row while
+// `$A3D1` and `$A3D4,X` are set (CF/EE9F); the animator CF/E781 moves its Y bytes. The painter draws h->popups.
+static void battleShowRowPut(CtBattleHost* h, int c, int kind, int value) {
+  uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  if (!rom || c < 0 || c >= 11) return;
+  int ox = s[BR_FOOT_X + c], oy = s[BR_FOOT_Y + c];                                  // C1/5B52-5B5A
+  if (s[BR_POPUP_AT_CURSOR_OFFSET + c]) { ox = (ox + s[BR_CURSOR_OFFSET_X + c]) & 0xFF; oy = (oy + s[BR_CURSOR_OFFSET_Y + c]) & 0xFF; }   // C1/5B5E-5B6E
+  uint8_t d[4], attr = 0x31; int blanks;                                            // C1/5B49
+  if (kind == 5) { d[0] = d[1] = 0x90; d[2] = 0x9A; d[3] = 0x9B; blanks = 2; }      // C1/5B7E-5B95
+  else {
+    if (kind == 1 || kind == 2) attr = 0x39;                                        // C1/5B9D-5BAF
+    int v = value & 0xFFFF, q[4];
+    q[0] = v / 1000; v %= 1000; q[1] = v / 100; v %= 100; q[2] = v / 10; q[3] = v % 10;   // CF/FDAD-FDFA
+    for (int k = 0; k < 4; k++) d[k] = CtRomByte(rom, 0x400000L, 0x0CF90DL + q[k]);  // CF/FDFF-FE1B
+    blanks = d[0] != 0x90 ? 0 : d[1] != 0x90 ? 1 : d[2] != 0x90 ? 2 : 3;            // C1/5BBF-5BDA
+  }
+  uint8_t hb = 0x55; int lead = 1;                                                  // C1/5BF9
+  for (int k = 0; k < 4; k++) {
+    if (k < 3 && lead && d[k] == 0x90) continue;                                    // C1/5BFF-5C6B
+    lead = 0;
+    int e = BR_POPUP_OAM + 16 * c + 4 * k;
+    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, 0x0CF5C4L + blanks * 4 + k));    // C1/5C0C-5C11 (CC:F5C4)
+    s[e + 1] = (uint8_t)oy; s[e + 2] = d[k]; s[e + 3] = attr;                       // C1/5C14-5C1B
+    hb &= (uint8_t)~(3 << (2 * k));                                                 // C1/5C1E-5C22 ...
+  }
+  s[BR_POPUP_OAM_HIGH + c] = hb;                                                    // C1/5CB3-5CB5
+  s[BR_POPUP_ROW_ON + c] = 1;                                                       // C1/5CB8-5CBA
+}
+// ...for every combatant of the op's record set (CC/F829[set], C1/5B3B-5B41; the X cursor `$82` steps 16 a combatant
+// with or without a kind, C1/5CBF). Op 50's own (battle_script.c), not the span fallback's numbers.
+void battleShowRowsPut(CtBattleHost* h, int set) {
+  static const uint8_t setOff[4] = { 0x00, 0x2C, 0x58, 0x84 };                // CC/F829
+  if (set < 0 || set > 3) return;
+  for (int c = 0; c < 11; c++) {
+    int x = 0xAD9C + setOff[set] + c * 4, kind = h->mem[x + 2];
+    if (kind) battleShowRowPut(h, c, kind, h->mem[x] | (h->mem[x + 1] << 8));  // C1/5B72-5B77
+  }
+}
 // The action's ShowDamage numbers -- one per combatant the effect staged a kind for ($AD9E,X), which is what op 0x50
 // (C1/5ADB) draws on its second visit (C1/5B49-5CD4 walks all eleven). Shared by the interpreter's op 0x50 and the
 // span-derived fallback below, so the two never disagree about what is shown.
@@ -2118,7 +2162,7 @@ void CtBattlePcLadderWipe(CtBattleHost* h) {
   }
   h->pcLadderLoop = 0; h->pcLadderTick = 0; h->pcLadderDefeat = 0;
   // The WRAM the same routine clears (CC/F06B): $5D80..$5E0C (`LDX #8C / STZ $5D80,X`), the eleven roles $A014,X to FF,
-  // $A3D4,X / $A4A4,X / $A4AF,X / $A0DC,X to 0 ($A4A4/$A4AF/$A0DC are cleared below, $A3D4 is host state here), and
+  // $A3D4,X / $A4A4,X / $A4AF,X / $A0DC,X to 0 (below; the painter's numbers are host state, h->popups), and
   // `STZ $9876`. battle_action_state_leak.md.
   memset(h->mem + 0x5D80, 0, 0x8D);                                 // CC/F06B-F073
   memset(h->mem + 0xA240, 0, 0x40);                                 // CC/F074-F07B: the effect objects' points and offsets
@@ -2129,6 +2173,7 @@ void CtBattlePcLadderWipe(CtBattleHost* h) {
   memset(h->mem + 0xA437, 0xFF, 8);                                 // CC/F0CD-F0D6: no object follows anything
   for (int k = 0; k < 11; k++) { h->ascHopY[k] = 0; h->mem[BR_DRAW_OFFSET_X + k] = 0; h->mem[BR_DRAW_OFFSET_Y + k] = 0; }   // CC/F091 / F094
   memset(h->mem + 0xA0DC, 0, 11);                                   // CC/F097: the digit rows' second-curve flags (C1/5BA1's)
+  memset(h->mem + BR_POPUP_ROW_ON, 0, 11);                          // CC/F08E: the digit rows (C1/5CBA's)
   h->mem[BR_SHOWDAMAGE_STATE] = 0; h->mem[BR_POPUP_ANIM_RUNNING] = 0;                           // CC/F0E3 / CC/F0FB
   h->mem[BR_MENU_PASS_PHASE] = 0;                                               // CC/F0E6: the rebuild counter restarts
   memset(h->mem + 0xA4E8, 0, 6);                                    // CC/F0B8 `STZ $A4E8,X` x4, CC/F0BE-F0C1 $A4EC $A4ED
@@ -5351,16 +5396,47 @@ static uint8_t gOamGateA013, gOamGateA0FE;
 // line-64 wait CD/09AA; the compose is CD/0997's `JSL C1/000C`) -- so the mirror of a frame holds the flags the frame
 // before left. battle_picture_lags.md.
 static uint8_t gOamGateHid[11];
+// ...and the cells' palette field `$993C,X` (CF/EB1E's `$9930,X`): every writer comes after the compose in the frame --
+// the script's flash ops 69 / 6A (C1/5DFC, C1/5E17, C1/5EA3-5ED4), the background program's op C9 (CD/1B82, after the
+// line-64 wait), the death CF/FE59 (C1/881C, the main loop) and the boot's CC/E6FD / CC/EAB2 -- so the mirror holds the
+// byte the frame before left, as the painter's h->objPalCmp does. MEASURED, gato-attack (tools/battle_oam_cmp.py): the
+// live byte put the flash's palette a frame early on the OAM (f481 attribute 38 for the cartridge's 3A).
+static uint8_t gOamPal[11];
 static void battleOamPrioBefore(const CtBattleHost* h) {
   memcpy(gOamPrio, h->mem + 0x99B5, sizeof gOamPrio); gOamPrioOwner = h; gOamPrioF = h->frames;
+  memcpy(gOamPal, h->mem + BR_OBJ_PALETTE, sizeof gOamPal);
   gOamGateA013 = h->mem[BR_ACTION_ACTIVE]; gOamGateA0FE = h->mem[BR_OUTCOME_STAGED];
   memcpy(gOamGateHid, h->mem + 0x9FF7, sizeof gOamGateHid);
+}
+// The effect objects' and the number rows' bytes the compose reads (CF/EDB8-EDF6, CF/EE9F, CF/EEEB) whose writers are the
+// main loop's, after the compose in the cartridge's frame: the objects' animation service CC/F278 (C1/40B9: the dwell
+// `$A1B0`, the offsets `$A260/$A270`, the frame `$A2C0`), the script's ops 6E-71 (`$A1D8`), 73 / 74 (`$A3DF`), D9 / DA
+// (`$AB5F`) and ShowDamage (C1/5ADB: `$A3D1`, the rows `$922D-$92E7` and `$A3D4`). MEASURED, the rule's cartridge,
+// marle-heal (tools/battle_oam_cmp.py): `$A2C0` takes CC:F358's store at f1372 and the frame is on the OAM of f1374;
+// `$A3D1` = 0 by C1:5CEC at f581 and the row is still on the OAM of f582. The port runs the IRQ chain's movers and the
+// popup animator (CF/E781) before its main-loop step in the same tick, so battleAscTick latches these bytes between the
+// two (battleOamMainLoopHead) and the compose's copy takes them from there. (The points `$A240/$A250` are the chain's
+// CF/ECC2 and stay the copy's; the orbit's `$A3DF` depth, CF/F7FC, is the chain's and is in the latch.)
+static const struct { uint16_t a, n; } kOamMainLoopBytes[] = {
+  { BR_FX_OBJ_DWELL, 8 }, { BR_FX_OBJ_SHOWN, 8 }, { BR_FX_OBJ_FRAME, 8 }, { BR_FX_OBJ_FRAME_DX, 16 },
+  { BR_FX_OBJ_FRAME_DY, 16 }, { BR_FX_OBJ_PRIORITY, 8 }, { BR_FX_OBJ_ORDER, 0x58 }, { BR_SHOWDAMAGE_STATE, 1 },
+  { BR_POPUP_ROW_ON, 11 }, { BR_POPUP_OAM, 0xBB },
+};
+static uint8_t gOamMlMem[0x10000]; static int gOamMlF = -1; static const CtBattleHost* gOamMlOwner;
+void battleOamMainLoopHead(const CtBattleHost* h) {
+  for (size_t k = 0; k < sizeof kOamMainLoopBytes / sizeof *kOamMainLoopBytes; k++)
+    memcpy(gOamMlMem + kOamMainLoopBytes[k].a, h->mem + kOamMainLoopBytes[k].a, kOamMainLoopBytes[k].n);
+  gOamMlOwner = h; gOamMlF = h->frames;
 }
 static void battleOamCompose(CtBattleHost* h) {                    // CF/E778 JSR CF/E83A (the caller tests `$A028`)
   if (gOamOwner != h) battleOamReset(h);                           // (another host: nothing of it shipped yet)
   gOamCmpHost = *h; memcpy(gOamCmpMem, h->mem, sizeof gOamCmpMem); gOamCmpOn = 1; gOamCmpF = h->frames;
+  if (gOamMlOwner == h && gOamMlF == h->frames)                    // (the bytes the frame's main loop then rewrote: above)
+    for (size_t k = 0; k < sizeof kOamMainLoopBytes / sizeof *kOamMainLoopBytes; k++)
+      memcpy(gOamCmpMem + kOamMainLoopBytes[k].a, gOamMlMem + kOamMainLoopBytes[k].a, kOamMainLoopBytes[k].n);
   if (gOamPrioOwner == h && gOamPrioF == h->frames) {
     memcpy(gOamCmpMem + 0x99B5, gOamPrio, sizeof gOamPrio);
+    memcpy(gOamCmpMem + BR_OBJ_PALETTE, gOamPal, sizeof gOamPal);   // (the cells' palette field: the frame before's)
     gOamCmpMem[BR_ACTION_ACTIVE] = gOamGateA013; gOamCmpMem[BR_OUTCOME_STAGED] = gOamGateA0FE;   // (CF/EDB8's gate: the frame before's)
     memcpy(gOamCmpMem + 0x9FF7, gOamGateHid, sizeof gOamGateHid);   // (the hidden flags: the frame before's)
   }

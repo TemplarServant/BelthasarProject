@@ -82,7 +82,7 @@ boot / victory teardown), CE/F0D6 (the park), and the CF/E8xx-EFxx compose store
   for `0x0700`/`0x0900`/`BR_OAM*`: the only battle writes are CD/2BFC's cloud (`$0710-$074F`, its MVP, `$0901-$0904`:
   src/battle_effects.c:2797-2818), `$0900` byte 0 (src/battle.c:5157, src/battle_victory.c:383), and the number rows'
   staging `$922D` (F0 fill src/battle_script.c:2216, rise src/battle.c:1911 -- but the drawer reads h->popups, not
-  these bytes, src/battle_draw.c:1544-1590).
+  these bytes, src/battle_draw.c:1544-1590). (Since sec. 5 item 5 the port lays the digit rows there too.)
 * **"The compose" in the port is a STATE snapshot, not OAM** (src/battle.c:5322-5420): battleOamCompose copies the whole
   host + 64 KB WRAM (gOamCmpHost/gOamCmpMem) at CF/E778's point, with the gates the ROM reads a frame stale
   (battleOamPrioBefore `$99B5`, `$A013`, `$A0FE`, `$9FF7`; battleOamPosesKeep `$9907`, popups, shadows, teleports, hops);
@@ -215,17 +215,19 @@ derivation bug remains open in the states measured.
 
 **Port mode: no fight matches completely.** Lag 0 on every GATO case (the port's field frame = the cartridge's):
 
-| case | frames | identical | differ | identical after item 3 (2026-12-18) |
-|---|---|---|---|---|
-| gato-idle | 821 | 511 | 310 | 791 |
-| gato-attack | 1021 | 310 | 711 | 998 |
-| crono-tech-0 | 1221 | 454 | 767 | 1140 |
-| marle-heal | 1221 | 581 | 640 | 1143 |
-| tonic | 1121 | 557 | 564 | 1035 |
-| attack-with-marle | 1421 | 176 | 1245 | 1330 |
-| attract fight 0 (0AD, lag 1736) | 374 | 0 | 374 | 366 (lag 1739, exact-match vote) |
-| attract fight 1 (07D, lag 4424) | 628 | 0 | 628 | 618 (exact-match vote) |
-| attract fight 2 (087, lag 7201) | 532 | 0 | 532 | 368 (exact-match vote) |
+| case | frames | identical | differ | identical after item 3 (2026-12-18) | identical after items 4, 5, 7 (2026-12-18) |
+|---|---|---|---|---|---|
+| gato-idle | 821 | 511 | 310 | 791 | 820 |
+| gato-attack | 1021 | 310 | 711 | 998 | 1020 |
+| crono-tech-0 | 1221 | 454 | 767 | 1140 | 1220 |
+| marle-heal | 1221 | 581 | 640 | 1143 | 1220 |
+| tonic | 1121 | 557 | 564 | 1035 | 1120 |
+| attack-with-marle | 1421 | 176 | 1245 | 1330 | 1420 |
+| attract fight 0 (0AD, lag 1736) | 374 | 0 | 374 | 366 (lag 1739, exact-match vote) | 369 |
+| attract fight 1 (07D, lag 4424) | 628 | 0 | 628 | 618 (exact-match vote) | 627 |
+| attract fight 2 (087, lag 7201) | 532 | 0 | 532 | 368 (exact-match vote) | 471 |
+
+(After items 4, 5 and 7 every GATO case differs on one frame only, the boot's first upload: item 1.)
 
 (The attract's lags are a nearest-frame vote: no built frame equals a shipped one.) Every first divergence is the
 port's STATE, not the builder (the builder is exact on the cartridge's state, above). The work list:
@@ -260,23 +262,57 @@ port's STATE, not the builder (the builder is exact on the cartridge's state, ab
    `$9F47`. What the cases still differ in is items 1, 4 and 5 and two new ones below (no cell offset is among them). Pinned:
    regress check `battle-oam-cell-offsets-follow-the-action-poses-vs-rule-cartridge` (gato-attack, full, 2 mutations
    killed).
-4. **Effect object frames out of phase.** GATO's second attack f1034-1099: the names (E6/E8/EA) are out of phase
-   with the cartridge's: the effect objects' frame state (`$A2C0`) differs; which writer is not located yet.
-5. **Number row's last frame.** The cartridge ships the row one frame after the port's popup ends (marle-heal f582,
-   f980). Otherwise the rows matched (the `h->popups` stand-in for `$922D` holds).
+4. **Effect object frames out of phase -- RESOLVED 2026-12-18 (with 5 and 7).** Seen as names E6/E8/EA a frame early
+   and an object on the OAM a frame early (marle-heal f1367-f1497, GATO's attack). Derived: the port's LIVE effect-object
+   bytes equal the cartridge's frame by frame (`ct.exe --monitor 7EA1B0:8,7EA2C0:8,7EA1A8:8,7EA1D8:8 --diff --writer` vs
+   Belthasar's `CT_BATTLE_MEMMON=A1B0:8,A2C0:8,A1A8:8,A1D8:8`, marle-heal f1364-f1400: every byte, every frame; the
+   writers CC:F287 the dwell's DEC, CC:F309 / CC:F358 the record's load, C1:4E08 / 4E0C the arm, C1:5FC9 op 70). The
+   difference was the COMPOSE'S COPY: the cartridge's compose CF/E778 runs in the IRQ chain before the main loop's
+   C1/40B9 `JSL CC/F278` (the dwell `$A1B0`, the offsets `$A260/$A270`, the frame `$A2C0`) and its script (ops 6E-71
+   `$A1D8`, 73 / 74 `$A3DF`, D9 / DA `$AB5F`), so the mirror of frame F holds the frame F-1's stores (`$A2C0` 01 by
+   CC:F358 at f1372, the frame's name on the OAM of f1374); the port took its copy (battle.c battleOamCompose) after
+   its whole tick. The painter had it right already (h->fxObjCmp, the tick head's). Fixed: battleAscTick latches those
+   bytes between the IRQ chain's work it runs first (the movers CF/EFED / CF/EFAF, whose orbit writes `$A3DF`'s depth
+   CF/F7FC, the afterimage recorder) and the main loop's (battle.c battleOamMainLoopHead, called before C1/423A's pose
+   tick), and battleOamCompose puts them into its copy. The points `$A240/$A250` are CF/ECC2's (the chain) and stay the
+   copy's.
+5. **Number row's last frame -- RESOLVED 2026-12-18.** `$A3D1` (ShowDamage's state) is cleared by the script's C1:5CEC
+   (marle-heal f581, both sides); the cartridge's compose of f581 ran before it and laid the row (on the OAM of f582),
+   the port's copy took the cleared byte. The same latch (item 4) carries `$A3D1`, `$A3D4` and the rows `$922D-$92E7`.
+   And the port now lays the rows in WRAM as the ROM does: ShowDamage's second visit (battle.c battleShowRowPut /
+   battleShowRowsPut, called by op 50 in battle_script.c) stores each digit entry at `$922D + 16c + 4k` -- X = the
+   origin (`$1D0C,Y`, + `$9708,Y` with `$A003,Y`, C1/5B4D-5B6E) + CC:F5C4[blanks * 4 + k], Y = `$1D23,Y` (+ `$9713,Y`),
+   the digit CC:F90D[d] of CF/FDAD's decimal split (MISS 90 90 9A 9B, two blanks, C1/5B7E-5B95), attribute 31 / 39 for
+   kinds 1 and 2 (C1/5B49, C1/5B9D-5BAF) -- the high byte `$92DD,Y` = 55 less each laid digit's bits (C1/5BF9-5CB5) and
+   `$A3D4,Y` = 1 (C1/5CBA); the action's wipe clears `$A3D4` (CC/F08E). MEASURED before the change: the cartridge's
+   `$922D` row of Marle at f524 `82 93 99 31` (C1:5CA7) where the port's WRAM kept F0. The builder's number row now
+   reads those bytes in both modes (the h->popups stand-in is gone from src/battle_oam.c); the painter still draws
+   h->popups.
 6. Ground shadows: no mismatch seen.
-7. **Palette phase of a flash** (seen after item 3): attribute palette 4 vs 5 (`38` / `3A`, `32` / `38`) on a
-   combatant's cells for one to a few frames in alternation, e.g. gato-attack f481/f484 and f807-f897 (Crono's cells
-   every 6-8 frames), crono-tech-0 f749-f843 (GATO's). The cells are in place; the flash's palette select is a frame
-   off. Writer not located yet.
+7. **Palette phase of a flash -- RESOLVED 2026-12-18.** The cells' palette field `$993C,X` (CF/EB1E's `$9930,X`, X =
+   cmb + 0C) has seven writers, found by byte search (`9D 3C 99` / `99 3C 99` / `8D 3C 99`): the flash ops 69 / 6A
+   (C1/5DFC, C1/5E17, C1/5EA3, C1/5EAB, C1/5ED4: the script), the background program's op C9 (CD/1B82, `EOR #08`, run
+   by CD/1609 after the NMI's line-64 wait, after the compose), the death CF/FE59 (C1/881C, the main loop) and the
+   boot's CC/E6FD / CC/EAB2. All come after the compose in the frame, so the mirror holds the byte the frame before
+   left -- as the painter's h->objPalCmp (taken at the tick head) does; the builder's copy took the live byte. Fixed:
+   battleOamPrioBefore keeps `$993C` with `$99B5` at the tick head and battleOamCompose puts it into its copy.
 8. **Render-list order for a few frames** (attract 0AD f1913-f1918, f2044-f2049): the same entries in another order
    (a PC's cells before / after an effect group): the sort keys (`$1D23` or the FE front entry) differ for those
    frames. Not located yet.
 
+9. **Afterimage copies a frame out of phase** (new, attract fight 2, 087 ice, b271-b356: entries 44-68, the copies' Y
+   F0 on one side where the other lays them, alternating frames). The builder takes the copies' gate from the port's
+   h->trailCmp (CF/E92E-E931's countdown `$AB88`); the port's countdown is a frame out of step with the cartridge's.
+   Not located yet.
+10. Item 1, measured: the cartridge's first battle-NMI DMA (CD/08B4 `JSL C1/0009` -> CF/E300) at the arm frame ships the
+   mirror before any compose of the fight (the frame service CF/E58A starts that frame, after the DMA: CD/0997), i.e.
+   the field's leftover entries (Y E0); HYPOTHESIS (not traced): the port's check ships a copy its
+   battleOamComposeIfNone (battle.c, every tick) made on a boot frame before the arm, which the ROM does not make. Not changed: the painter's boot window reads CtBattleBootArmFrame, so a
+   fix there is a picture change that needs the cartridge's picture of that frame first.
+
 Open, beside the status icon: CF/E8DF and CF/E8E8 read `$C5` and `$C7` as 16-bit words; the builder keeps them as
 bytes, i.e. takes `$C6` / `$C8` as 0 (no writer of theirs was derived; ROM mode agrees at every compose measured).
-Step 1's cut must not start before item 4 is the ROM's state in the port's WRAM, since the builder would lay the
-same wrong positions the painter does not.
+Item 4 is now the ROM's state in the compose's copy (2026-12-18); step 1's cut still has items 1, 8 and 9 open.
 
 Commands: `python3 tools/build.py`; `CT_ORACLE_LOGICAL=1 build/ct.exe --battleoamrom --from
 saves/attract_087_ice_f7700.state --frames 600`; `python3 tools/battle_oam_cmp.py` (all cases + attract, ~10 min; `-v`
