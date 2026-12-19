@@ -2046,7 +2046,8 @@ void CtBattlePcLadderFallen(CtBattleHost* h, int seat) {
   long a = (long)ROM_PC_DOWN_TBL + cid * 4 + face;
   if (a >= gRomLen) return;
   h->pcLadderPose[seat] = CtRomByte(gRom, 0x400000L, (long)(a));
-  BT_PCPUB(h, seat) = CtRomByte(gRom, 0x400000L, (long)(a));                       // the same $9907,X the idle walk reads back (C1/1C66)
+  CtBattleCellGather(h->mem, seat, h->pcLadderPose[seat], 1);       // C1/416A / 418B / 41AC JSR C1/1C4A: the same $9907,X the
+                                                                    //   idle walk reads back (C1/1C66), the cells, `$9F47`
   h->pcLadderWin[seat]  = -1;                     // no ladder for a fallen seat: the pose holds
   if (getenv("CT_BATTLE_TRACE"))
     fprintf(stderr, "pcfallen f%d seat=%d cid=%d face=%d pose=%02X (D1/5F42)" CT_BATTLE_NL,
@@ -2093,7 +2094,7 @@ void CtBattlePcLadderTick(CtBattleHost* h) {
       int was = h->pcLadderPose[seat] >= 0 ? h->pcLadderPose[seat] : BT_PCPUB(h, seat);
       if (was != pv && was != 0xFF) gPcTileHeld[seat] = was;
     }
-    if (pv >= 0) { h->pcLadderPose[seat] = pv; BT_PCPUB(h, seat) = pv; }   // 136F6 publish -> $9907,X (C1/1C66)
+    if (pv >= 0) { h->pcLadderPose[seat] = pv; CtBattleCellGather(s, seat, pv, 1); }   // 136F6-13702 JSR C1/1C4A: $9907,X, `$9F47`
     { static int wt = -1; if (wt < 0) { const char* t = getenv("CT_BATTLE_WALKTRACE"); wt = (t && *t) ? 1 : 0; }
       if (wt && pv >= 0) fprintf(stderr, "pcladderpub f%d seat=%d win=%02X cur=%d pose=%02X" CT_BATTLE_NL, h->frames, seat, h->pcLadderWin[seat], cur, pv); }
   }
@@ -2182,7 +2183,7 @@ static void battleMoveInit(CtBattleHost* h) {
       BT_PCDEFER(h, i) = 0;
     }
     { const uint8_t* r = s + 0x29BF + i * 12;                     // $9907 boot publish = $A4DC = record +4
-      BT_IDLEPUB(h, i) = (r[6] & 0x80) ? 0xFF : r[4]; gGatherGen[3 + i]++; }              //   (CC/EA9E -> C1/34BA -> C1/1C66); FF = empty (CC/E366)
+      BT_IDLEPUB(h, i) = 0xFF; gGatherGen[3 + i]++; }                //   CC/E366 FF; C1/34A7 publishes `$A4DC` = record +4 (CC/EA9E)
     BT_ENFACING(h, i) = 0;     // raw $96DE = zeroed at battle boot (CF:FB9A); only the aim sites stamp it
     h->mvFacing[i] = 1;   // $96DE default 1 = down/front, faces the party (battle_facing_engine.md sec. 2.6)
   }
@@ -4205,15 +4206,18 @@ static void battleBootFirstPublish(CtBattleHost* h) {
   // CC/EA9E for an enemy): the object's live assembly frame `$0F01,X` (C0/0495), so the PCs show their field poses
   // until the ladder's first step. An absent seat's byte is never published ($96F5 = 0). battle_pc_pose_ladder.md.
   for (int seat = 0; seat < 3; seat++) {
-    if (s[BR_PARTY_CHAR_ID + seat] & 0x80) continue;                         // C1/34AF LDA $96F5,X / BEQ
+    if (s[BR_PARTY_CHAR_ID + seat] & 0x80) continue;
     s[BR_BOOT_POSE + seat] = s[BR_PC_STAGE_REC + 4 + seat * 5];                        // CC/E965-E968 (through the $96A4 copy)
-    BT_PCPUB(h, seat) = s[BR_BOOT_POSE + seat];                              // C1/34BA-34C0 -> C1/1C66 STA $9907,X
   }
   for (int slot = 0; slot < 8; slot++) {
     const uint8_t* r = s + 0x29BF + slot * 12;
     if (r[6] & 0x80) continue;
-    s[BR_BOOT_POSE + 3 + slot] = r[4];                                    // CC/EA9E-EAA1 (idlePub[slot] == r[4] already)
+    s[BR_BOOT_POSE + 3 + slot] = r[4];                                    // CC/EA9E-EAA1
   }
+  // C1/34A7-34CB: X = 0..10, each present one (`LDA $96F5,X / BEQ`) through `$967B = $A4DC,X / JSR C1/1C55` -- the
+  // gather past its type test: `$9907,X`, the cells and the cell offsets `$9F47` (the cartridge's first C1/1F6E writes).
+  for (int c = 0; c < 11; c++)
+    if (s[BR_PRESENT + c]) CtBattleCellGather(s, c, s[BR_BOOT_POSE + c], 0);
 }
 
 void CtBattleBegin(CtBattleHost* h) {
@@ -5371,11 +5375,13 @@ static void battleOamCompose(CtBattleHost* h) {                    // CF/E778 JS
 static uint8_t gOamPrePub[0x26]; static int gOamPreAscOn; static int gOamPreAscPose[11]; int gOamPreF = -1;
 uint8_t gOamPreShadow[11]; CtFxPopup gOamPrePopups[CT_BATTLE_FX_POOL]; uint8_t gOamPreX[11], gOamPreY[11];
 static int gOamPreLadder[3];
+static uint8_t gOamPreCellOfs[11 * 16];                            // $9F47.. the cell offsets the same gathers write
 const CtBattleHost* gOamPreOwner;
 static void battleOamPosesBefore(const CtBattleHost* h) {
   if (gOamPreOwner == h && gOamPreF == h->frames) return;          // (the frame's first caller: the state its main thread found)
   gOamPreOwner = h;
   memcpy(gOamPrePub, h->mem + 0x9907, sizeof gOamPrePub);          // $9907.. the published poses, $9922.. their deferrals
+  memcpy(gOamPreCellOfs, h->mem + BR_CELL_OFFSET, sizeof gOamPreCellOfs);   // ...and the cell offsets C1/1F6E wrote with them
   gOamPreAscOn = h->ascOn; for (int c = 0; c < 11; c++) gOamPreAscPose[c] = h->ascPmPose[c];
   for (int c = 0; c < 11; c++) gOamPreShadow[c] = (uint8_t)h->ascShadow[c];
   memcpy(gOamPrePopups, h->popups, sizeof gOamPrePopups);
@@ -5387,6 +5393,7 @@ static void battleOamPosesBefore(const CtBattleHost* h) {
 static void battleOamPosesKeep(const CtBattleHost* h) {
   if (gOamOwner != h || !gOamCmpOn || gOamPreOwner != h || gOamPreF != h->frames) return;
   memcpy(gOamCmpMem + 0x9907, gOamPrePub, sizeof gOamPrePub);
+  memcpy(gOamCmpMem + BR_CELL_OFFSET, gOamPreCellOfs, sizeof gOamPreCellOfs);
   gOamCmpHost.ascOn = gOamPreAscOn; for (int c = 0; c < 11; c++) gOamCmpHost.ascPmPose[c] = gOamPreAscPose[c];
   for (int c = 0; c < 11; c++) gOamCmpHost.ascShadow[c] = gOamPreShadow[c];   // D0 / D1: the script's
   for (int c = 0; c < 3; c++) gOamCmpHost.pcLadderPose[c] = gOamPreLadder[c];  // C1/36F6: the entrance / victory ladder's publish

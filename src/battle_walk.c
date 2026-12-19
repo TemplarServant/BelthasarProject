@@ -22,11 +22,12 @@ static uint8_t btBus(const uint8_t* s, int bank, int addr) {
   long o = ((long)(bank & 0x3F) << 16) | addr;
   return (gRom && o < gRomLen) ? CtRomByte(gRom, 0x400000L, (long)(o)) : 0;
 }
-static void battleCellGather(uint8_t* s, int cmb) {
+// `typeGate` 0 = the entry C1/1C55, past the type test: the boot's first publish C1/34A7 (`JSR C1/1C55`) only.
+static void battleCellGatherAt(uint8_t* s, int cmb, int typeGate) {
   if (!gRom || gRomLen < 0x110000) return;
   int type = s[BR_CELL_LAYOUT + cmb];
-  if (type == 3) return;                                             // 1C50-1C54
-  s[0x0088] = (uint8_t)cmb; s[0x0089] = 0;                           // 1C58 STX $88
+  if (typeGate && type == 3) return;                                 // 1C4A-1C54
+  s[0x0088] = (uint8_t)cmb; s[0x0089] = 0;                           // 1C55 LDX $9679 / 1C58 STX $88
   s[BR_POSE_VISIT_DEFERRED + cmb] = 0;                                               // 1C5A STZ $9922,X
   int pose = s[BR_POSE_ARG_POSE];
   if (pose == s[BR_PUBLISHED_POSE + cmb]) return;                               // 1C60-1C65
@@ -87,6 +88,15 @@ static void battleCellGather(uint8_t* s, int cmb) {
     s[(0x9F48 + tab + i * 2) & 0xFFFF] = (v & 0x80) ? 0xFF : 0x00;
   }
   s[BR_POSE_PUBLISH_COUNT]++;                                                       // 1F75 INC $9912
+}
+static void battleCellGather(uint8_t* s, int cmb) { battleCellGatherAt(s, cmb, 1); }
+// The callers outside the walks, each `STA $9679 / STA $967B / JSR C1/1C4A`: the pose machine C1/4307, the entrance /
+// victory ladder C1/3702, the doomed seats' fallen poses C1/416A / 418B / 41AC; and the boot's first publish C1/34A7,
+// which enters at C1/1C55. Every write of the cell offsets `$9F47` on the cartridge is C1/1F6E (battle_oam_build.md).
+void CtBattleCellGather(uint8_t* s, int cmb, int pose, int typeGate) {
+  if (!s || cmb < 0 || cmb >= 11) return;
+  s[BR_POSE_ARG_COMBATANT] = (uint8_t)cmb; s[BR_POSE_ARG_POSE] = (uint8_t)pose;
+  battleCellGatherAt(s, cmb, typeGate);
 }
 // ---- The PC group ($A4 == 0): C1/2DA9 builds the roster from $9922..$9924 like the enemy groups, then
 // C1/2DFD..2F1E visits the three seats (disasm/notes/battle_facing_engine.md, "THE PC GROUP"). Per seat: skip an
