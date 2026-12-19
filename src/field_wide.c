@@ -151,7 +151,8 @@ int fieldWideBg2Dy(void) {
 // Kept per room (location, scene, scroll mask, bits): a re-bake re-reads only what can have changed cheaply. A layer seen
 // is re-checked at the one sample that showed it (a rescan when that sample is covered now: a map still streaming in);
 // a layer hidden is kept, and rescanned every 64th bake. A room that re-bakes every frame (Death Peak 0F4/0F5, the
-// wind's tile copies) paid the whole scan each frame -- a quarter of the frame in 16:9 (issue #66).
+// wind's tile copies) paid the whole scan each frame -- a quarter of the frame in 16:9 (issue #66). "The same bake" is the
+// bake's generation (CtFieldSceneBakeGen), not the canvas's address: a new canvas can be allocated where the freed one was.
 int fieldHiddenCovered(const CtSceneLayers* L, int front, int mx, int my, int o2x, int o2y) {
   static const int bitOf[6] = { 4, 2, 1, 2, 1, 4 };
   for (int i = 0; i < 6; i++) {
@@ -163,12 +164,13 @@ int fieldHiddenCovered(const CtSceneLayers* L, int front, int mx, int my, int o2
   return 0;
 }
 int fieldHiddenBg(const Field* f, int bits) {
-  static const void* lastSd; static const void* lastBase; static int lastLoc = -1, lastBits = -1, lastHid;
+  static const void* lastSd; static uint32_t lastGen; static int lastLoc = -1, lastBits = -1, lastHid;
   static int lastMask[4], wit[2][2], age;          // (wit: per layer, the uncovered sample that showed it)
   if (!f->sd || !(bits & 6)) return 0;
   const int sameRoom = f->sd == lastSd && f->loc == lastLoc && bits == lastBits && f->mx0 == lastMask[0]
                        && f->mx1 == lastMask[1] && f->my0 == lastMask[2] && f->my1 == lastMask[3];
-  if (sameRoom && f->base == lastBase) return lastHid;   // (the same bake: again)
+  const uint32_t gen = CtFieldSceneBakeGen(f->sd);
+  if (sameRoom && gen == lastGen) return lastHid;         // (the same bake: again)
   CtSceneLayers L; int o2x, o2y, o3x, o3y;
   if (!CtFieldSceneLayers(f->sd, &L) || !CtFieldSceneLayerOffsetsBaked(f->sd, &o2x, &o2y, &o3x, &o3y)) return 0;
   int x0 = f->mx0, x1 = f->mx1, y0 = f->my0, y1 = f->my1;
@@ -190,7 +192,7 @@ int fieldHiddenBg(const Field* f, int bits) {
     if (covered) hid |= b;
   }
   if (!sameRoom) age = 0;
-  lastSd = f->sd; lastBase = f->base; lastLoc = f->loc; lastBits = bits; lastHid = hid;
+  lastSd = f->sd; lastGen = gen; lastLoc = f->loc; lastBits = bits; lastHid = hid;
   lastMask[0] = f->mx0; lastMask[1] = f->mx1; lastMask[2] = f->my0; lastMask[3] = f->my1;
   return hid;
 }

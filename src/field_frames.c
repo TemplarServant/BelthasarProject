@@ -196,6 +196,37 @@ void fieldTalkFrame(FieldMain* fm) {
   }
 }
 
+// The frame's map part (frame.h CtFrameMap): the bake's planes, borrowed from the scene handle, and the crop's state as
+// main()'s compose has them -- once a frame, after the last bake (field.c's main site, after the tile copies' and the
+// loads') and after the crop's inputs (the camera, the widescreen's shift, the fight's line records). A pure read: it
+// writes nothing but the part.
+void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
+  memset(m, 0, sizeof *m);
+  void* sd = fm->f.sd;
+  m->gen = CtFieldSceneBakeGen(sd);
+  m->W = fm->f.W; m->H = fm->f.H; m->rgb = fm->f.base; m->fgPrio = fm->f.prio;
+  if (sd) {
+    m->cov = CtFieldSceneCoverage(sd, &m->covW, &m->covH);
+    m->motCov = CtFieldSceneMotionCoverage(sd);
+    if (m->covW != m->W || m->covH != m->H) m->motCov = NULL;      // (a coverage of another size: no owners from it)
+    if (!CtFieldSceneObjLevels(sd, &m->mainLvl, &m->subLvl)) m->mainLvl = m->subLvl = NULL;
+    m->mainPre = CtFieldSceneMainPre(sd, NULL, NULL, NULL);
+    m->subRgb = CtFieldSceneScreens(sd, &m->subCov, NULL, &m->bakeBlend, &m->bakeSubOp, &m->bakeHalf);
+    if (!m->subRgb) m->subCov = NULL;
+    CtFieldSceneLayerOffsetsBaked(sd, &m->o2x, &m->o2y, &m->o3x, &m->o3y);
+    CtFieldSceneScreenLayers(sd, &m->mainT, &m->subT, &m->mathEn);
+    m->mathByte = CtFieldSceneMathByte(sd);
+    m->objSubPre = CtFieldSceneMainScreen(sd, &m->objSubBlend, &m->objSubOp, &m->objSubHalf, &m->objSubBoth);
+  }
+  m->camX = fm->camx; m->camY = fm->camy; m->cw = fm->cw; m->ch = fm->ch;
+  m->wideW = fm->wideW; m->wideX = fm->wideX; m->fillHold = fm->fillHold; m->bRaise = fm->bRaise;
+  m->lineShift = fm->arenaShift;
+  for (int y = 0; y < CAMH && y < 224; y++) {
+    for (int k = 0; k < 4; k++) m->lineD[y][k] = arenaD[y * 4 + k];
+    m->lineRow[y] = arenaRow[y];
+  }
+}
+
 // main()'s frame loop: the arena rows whose two layers move apart. Moved out unchanged (D8).
 void fieldArenaApartFrame(FieldMain* fm) {
   if (fm->arenaShift && arenaApartOk) {                  // the rows whose two layers moved apart (above): mixed from each

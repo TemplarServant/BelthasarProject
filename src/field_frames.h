@@ -6,6 +6,7 @@
 void fieldLockOracleFrame(FieldMain* fm);
 void fieldTalkFrame(FieldMain* fm);
 void fieldArenaApartFrame(FieldMain* fm);
+void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm);
 void fieldAnimTickFrame(FieldMain* fm);
 void fieldFrameLegsFrame(FieldMain* fm);
 void fieldStageTitleFrame(FieldMain* fm);

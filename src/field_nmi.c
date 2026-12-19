@@ -189,7 +189,7 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
 }
 
 // main()'s frame loop, the block under `for (int i = 0; !fm->battleCompose && i < fm->n; i++)`: moved out unchanged (D8).
-void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw) {
+void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map) {
   for (int i = 0; !fm->battleCompose && i < fm->n; i++) {
     if (fm->sten[i] && fm->oamPass) { if (!fm->winOn) continue; }
     else if (fm->sten[i]) {                                // a $0F80 prio-0/1 occluder, cutting at its
@@ -213,12 +213,12 @@ void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw) {
             if (px2 < 0 || px2 >= fm->cw || py2 < 0 || py2 >= fm->ch) continue;    // below OAM y; clip to the
             if (fm->winOn && bgWinAt(fw, px2, py2)) { fm->occlWin++; continue; }       // map region (cw/ch), so a room smaller
             fm->occlCut++;                                                     // than the
-            size_t bo = fieldBaseAt(&fm->f, fm->camx + px2, fm->camy + py2);          // screen is not read OOB
+            size_t bo = ctFrameMapWrap(map, map->camX + px2, map->camY + py2);         // screen is not read OOB
             if (dbg.stenViz) { uint8_t* dd = fm->fb + ((size_t)py2 * g_fw + px2) * 3;
               dd[0] = 255; dd[1] = 0; dd[2] = 255; }
-            else memcpy(fm->fb + ((size_t)py2 * g_fw + px2) * 3, (bgWinPart(fw, px2, py2, fm->f.W, fm->f.H) ? g_bgWinPic : fm->f.base) + bo * 3, 3);
+            else memcpy(fm->fb + ((size_t)py2 * g_fw + px2) * 3, (bgWinPart(fw, px2, py2, map->W, map->H) ? g_bgWinPic : map->rgb) + bo * 3, 3);
             fm->front[(size_t)py2 * g_fw + px2] = 0;
-            CtMotTag(fm->mot, px2, py2, occTag ? occTag : CtMotMapOwner(fm->motCov ? fm->motCov[bo] : 1, 0));
+            CtMotTag(fm->mot, px2, py2, occTag ? occTag : CtMotMapOwner(map->motCov ? map->motCov[bo] : 1, 0));
             CtMotSpriteHole(fm->mot, px2, py2, occTag);
           }
       // An occluder only loses where BG1/BG2 are on screen, and a window can take them off it. The field's layer order is
@@ -338,7 +338,7 @@ void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw) {
       // BG1/BG2 off it. pOccl is the trace's "both halves".
       int pPv = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorPrio(fm->f.vm, fm->pObj) : 0x80;
       int pOccl = tp < 2 && bp < 2;
-      CtStencilSrc pStenSrc = { fm->f.base, fm->f.W, fm->f.H, fm->camx, fm->camy, fm->cw, fm->ch, NULL };
+      CtStencilSrc pStenSrc = ctFrameMapStencil(map);
       const uint8_t* pShadow = NULL;                     // the lead's OBJ palette slot row ($0F81,X >> 1)
       if (fm->f.vm && fm->pObj >= 0) { const uint8_t* m7e = CtSceneMem7E(fm->f.vm);
         pShadow = g_fieldCgram + 0x100 + ((m7e[0x0F81 + fm->pObj * 2] >> 1) & 7) * 32; }   // (the uploaded rows, C0/712E)
@@ -399,7 +399,7 @@ void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw) {
       g_bObjPalCur = (CtSceneMem7E(fm->f.vm)[0x0F81 + o * 2] >> 1) & 7;   // its OAM palette (the colour window's math)
       // A whole-object occluder (sten[i]) was already stencilled above and draws only inside the window here; any
       // other object may still carry a priority-0/1 unit, which drawSprite stencils itself from the same map.
-      CtStencilSrc aStenSrc = { fm->f.base, fm->f.W, fm->f.H, fm->camx, fm->camy, fm->cw, fm->ch, NULL };
+      CtStencilSrc aStenSrc = ctFrameMapStencil(map);
       g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
       int np = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, sp, fm->actorAf[o], ax - fm->camx, ay - fm->camy, fm->front, tp, bp,
                  rot ? rstart : 0, rot ? rspan : 0, rphase, bstart, bn, bbgr,
