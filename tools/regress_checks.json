@@ -53320,7 +53320,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 693 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 694 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -64799,8 +64799,8 @@
       "mutations": [
         {
           "file": "src/battle_script.c",
-          "find": "      if (t == 4)\n        for (int i = 5; i < 16 && h->ascRole[i] >= 0 && h->ascRole[i] < 11; i++) {",
-          "replace": "      if (t == 4 && 0) /* MUT: the first entry alone */\n        for (int i = 5; i < 16 && h->ascRole[i] >= 0 && h->ascRole[i] < 11; i++) {",
+          "find": "      if (t == 4)\n        for (int i = 5; i < 16 && battleAscRoleOf(h, i) >= 0 && battleAscRoleOf(h, i) < 11; i++) {",
+          "replace": "      if (t == 4 && 0) /* MUT: the first entry alone */\n        for (int i = 5; i < 16 && battleAscRoleOf(h, i) >= 0 && battleAscRoleOf(h, i) < 11; i++) {",
           "why": "the heading is the whole list's"
         }
       ]
@@ -65727,6 +65727,78 @@
       "timeout_s": 900,
       "note_pass": "2026-12-19: the attract's three fights built from the port's state equal the cartridge's OAM on every frame: 374/374, 628/628, 532/532 (373, 627, 531 before item 1, the boot's first upload; 369, 627, 471 before items 8 and 9).",
       "notes": "disasm/notes/battle_oam_build.md sec. 5 items 8 and 9. Item 8: the draw list CF/E83F-E86E reads the front flag $A5C1,Y ($A5CD + cmb) and presence $96E9,Y ($96F5 + cmb) at the compose, before the main loop's ops 27 / 28 (C1:5824 on the rule's cartridge at f1912 / f1917 / f2043 / f2048, each change on the OAM of the frame after next); the compose's copy takes them from the tick's head (h->frontCmp / presCmp, the painter's). Item 9: CF/E909-E91E gates the afterimage on $A013 and $A186,X ($A192 + cmb) and CF/E92E steps $AB7C,X ($AB88 + cmb) inside the compose; the cartridge's arm C1:6950 at f7471 leaves 01 and CF:E939 reloads at f7472; the port stepped after its script, a frame early. battle_script.c battleTrailCompose now runs after the recorder, before the script, and the builder reads its verdict and points (h->trailCmp / trailXCmp). Also: an effect object's point a script's teleport writes (C1:565F, after the compose) stays the pre-teleport one in the copy (gOamFxPosScript; fight 2 f7563). The picture did not move (tools/port_ab.py over the attract, 11492 pictures, 0 differ). Re-pin only with fewer differing frames, each change explained from the cartridge."
+    },
+    {
+      "name": "battle-pieces-vs-built-oam-through-vram-and-cgram",
+      "argv": [
+        "python",
+        "tools/battle_pieces_cmp.py",
+        "gato-attack",
+        "attract"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_pieces_cmp.py",
+        "tools/battle_oam_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "battle-pieces: gato-attack: 1021 pictures, 1006 with the whole layer differing; OBJ VRAM image on",
+        "battle-pieces: gato-attack: pc: 15/1021 pictures identical; px differ 638245 (coverage 548638, index 89607, colour 0); pieces 4084 (0 not on their palette's shipped CGRAM row; palettes 45), entries 4084",
+        "battle-pieces: gato-attack: enemy: 1021/1021 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 12252 (0 not on their palette's shipped CGRAM row; palettes 14), entries 12252",
+        "battle-pieces: gato-attack: fx: 15/15 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 30 (0 not on their palette's shipped CGRAM row; palettes 0), entries 30",
+        "battle-pieces: gato-attack: popup: 171/171 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 285 (0 not on their palette's shipped CGRAM row; palettes 0), entries 684",
+        "battle-pieces: gato-attack: shadow: 0/9 pictures identical; px differ 1350 (coverage 1071, index 279, colour 0); pieces 9 (9 not on their palette's shipped CGRAM row; palettes 1), entries 9",
+        "battle-pieces: gato-attack: bracket: 0/440 pictures identical; px differ 107360 (coverage 84480, index 22880, colour 0); pieces 1760 (0 not on their palette's shipped CGRAM row; palettes 1), entries 0",
+        "battle-pieces: gato-attack: hand: 12/12 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 12 (0 not on their palette's shipped CGRAM row; palettes 1), entries 0",
+        "battle-pieces: attract-fight-0: 373 pictures, 358 with the whole layer differing; OBJ VRAM image on",
+        "battle-pieces: attract-fight-0: pc: 15/373 pictures identical; px differ 581560 (coverage 464695, index 116755, colour 110); pieces 4476 (0 not on their palette's shipped CGRAM row; palettes 567), entries 4476",
+        "battle-pieces: attract-fight-0: enemy: 373/373 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 2984 (0 not on their palette's shipped CGRAM row; palettes 14), entries 2984",
+        "battle-pieces: attract-fight-0: popup: 57/57 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 171 (0 not on their palette's shipped CGRAM row; palettes 0), entries 228",
+        "battle-pieces: attract-fight-0: shadow: 0/42 pictures identical; px differ 5220 (coverage 5220, index 0, colour 0); pieces 77 (77 not on their palette's shipped CGRAM row; palettes 1), entries 77",
+        "battle-pieces: attract-fight-1: 627 pictures, 612 with the whole layer differing; OBJ VRAM image on",
+        "battle-pieces: attract-fight-1: pc: 15/627 pictures identical; px differ 991408 (coverage 605737, index 385671, colour 0); pieces 7524 (0 not on their palette's shipped CGRAM row; palettes 567), entries 7524",
+        "battle-pieces: attract-fight-1: enemy: 627/627 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 12540 (0 not on their palette's shipped CGRAM row; palettes 1234), entries 12540",
+        "battle-pieces: attract-fight-1: popup: 57/57 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 1140 (0 not on their palette's shipped CGRAM row; palettes 0), entries 1140",
+        "battle-pieces: attract-fight-1: cloud: 256/256 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 4096 (0 not on their palette's shipped CGRAM row; palettes 0), entries 3044",
+        "battle-pieces: attract-fight-2: 531 pictures, 516 with the whole layer differing; OBJ VRAM image on",
+        "battle-pieces: attract-fight-2: pc: 15/531 pictures identical; px differ 796360 (coverage 580949, index 215370, colour 41); pieces 6372 (0 not on their palette's shipped CGRAM row; palettes 567), entries 6371",
+        "battle-pieces: attract-fight-2: enemy: 531/531 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 10620 (0 not on their palette's shipped CGRAM row; palettes 24), entries 10620",
+        "battle-pieces: attract-fight-2: fx: 220/220 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 1051 (0 not on their palette's shipped CGRAM row; palettes 0), entries 1315",
+        "battle-pieces: attract-fight-2: popup: 57/57 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 171 (0 not on their palette's shipped CGRAM row; palettes 0), entries 228",
+        "battle-pieces: attract-fight-2: shadow: 0/247 pictures identical; px differ 36660 (coverage 34320, index 2340, colour 0); pieces 390 (390 not on their palette's shipped CGRAM row; palettes 1), entries 390",
+        "battle-pieces: attract-fight-2: trail: 0/29 pictures identical; px differ 29518 (coverage 15172, index 14346, colour 0); pieces 464 (0 not on their palette's shipped CGRAM row; palettes 5), entries 464"
+      ],
+      "pin": [
+        "^battle-pieces: "
+      ],
+      "mutations": [
+        {
+          "file": "src/battle_oam.c",
+          "find": "  wr(b, OAM_BASE + c, (uint8_t)(m[BR_FOOT_X + cmb] - 8));",
+          "replace": "  wr(b, OAM_BASE + c, (uint8_t)(m[BR_FOOT_X + cmb] - 7));   /* MUT */",
+          "why": "the ground shadow's entry one pixel right of the piece: the shadow lines must move (the check lays the built OAM's entries against the pieces)"
+        },
+        {
+          "file": "src/battle_draw.c",
+          "find": "      battleFxBlitTile(fp, battleFxGlyph(digits[k]), leftX + k * FX_GLYPH_W, y, dpal);",
+          "replace": "      battleFxBlitTile(fp, battleFxGlyph(digits[k]), leftX + k * FX_GLYPH_W + 1, y, dpal);   /* MUT */",
+          "why": "a number's digits a pixel right of the row the compose lays from $922D: popup's identical pictures must fall"
+        },
+        {
+          "file": "src/battle_draw.c",
+          "find": "  for (int c = 13; c < 16; c++) pal[c] = (uint16_t)(row[c * 2] | (row[c * 2 + 1] << 8));",
+          "replace": "  for (int c = 13; c < 16; c++) pal[c] = (uint16_t)((row[c * 2] | (row[c * 2 + 1] << 8)) ^ 0x0421);   /* MUT */",
+          "why": "an enemy's colours 13-15 off the shipped CGRAM row: the enemy pieces off their row must be counted"
+        }
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "2026-12-19: enemy, fx, popup and cloud pieces equal the built OAM drawn through the port's OBJ VRAM image and shipped CGRAM on every picture; pc, trail, shadow and bracket do not (the VRAM image lacks the PCs' group-0 uploads and the boot's UI tiles); hand equal only through the GATO seed's field VRAM.",
+      "notes": "disasm/notes/battle_oam_build.md sec. 7 (step 2, the measurement). Belthasar with CT_BATTLE_PIECESCMP=1 (src/field_bpieces_cmp.c) lays, per fight picture and per class alone, the painter's recorded pieces against the port's built OAM (battle_oam.c on the compose's copy, as the NMI shipped it; entries 0-3 from the host's bracket / hand latch) drawn through the port's OBJ VRAM image (battle_draw.c g_bObjVram; the GATO case seeds it with the cartridge's VRAM, CT_SEED_VRAM, as tools/battle_ab.py vram=True) and the shipped CGRAM (h->fxCgram). PINNED RESIDUAL: pc / trail / shadow / bracket differ by tiles only (no colour difference), and tools/battle_pieces_cmp.py --oracle shows the pieces equal the cartridge's own OAM + VRAM + CGRAM on every sampled picture of every class -- the port's VRAM image is what is short. Re-pin only when a class moves toward identical (the VRAM image gaining the PC / UI uploads) or when a piece's source is switched, each move explained."
     }
   ],
   "excluded": [

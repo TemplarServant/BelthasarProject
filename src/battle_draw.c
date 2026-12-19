@@ -29,6 +29,7 @@
 #include "tables/animeng_e4_pc.h"     // pose selections: idle cycle, attack ladder, foot origins
 #include "field_canvas.h"
 #include "battle_draw.h"
+#include "battle_pieces_cmp.h"   // (the pieces check: the classes and the VRAM image it reads)
 #include "rom_verify.h"
 
 // ---- Battle HUD strip ----
@@ -224,11 +225,17 @@ static int g_bDrawOnly = -1;      // -1 = draw everyone; else only this combatan
 // where it used to plot (bpPix, screen coordinates), and the priority pass's picture compares become SNAP / STAMP
 // marks. The piece takes the OBJ priority, palette and owner set around the blitter, as plot() read them.
 static CtFramePiece* g_bRecCur;                     // the piece being recorded (NULL: none)
+// (the pieces check's bookkeeping, battle_pieces_cmp.h: what drew each piece -- the game reads none of it)
+static int g_bPieceCls;
+static uint8_t g_bPieceClsOf[CT_FRAME_PIECES_MAX];
+const uint8_t* CtBattlePieceClasses(void) { return g_bPieceClsOf; }
+#define BPCLS_CALL(c, call) do { const int k_ = g_bPieceCls; g_bPieceCls = (c); call; g_bPieceCls = k_; } while (0)
 static CtFramePiece* bpNew(CtFramePieces* fp, int kind) {
   if (!fp) return NULL;
   if (fp->n >= CT_FRAME_PIECES_MAX) {
     static int warned; if (!warned) { warned = 1; fprintf(stderr, "battle pieces: list full (%d)\n", CT_FRAME_PIECES_MAX); }
     return NULL; }
+  g_bPieceClsOf[fp->n] = (uint8_t)g_bPieceCls;
   CtFramePiece* p = &fp->e[fp->n++];
   memset(p, 0, sizeof *p);
   p->kind = (uint8_t)kind;
@@ -614,8 +621,10 @@ static void battleStanceRender(CtFramePieces* fp, const uint8_t* mem, const CtBa
     // The afterimage (CF/E92C, battle.c battleTrailCompose): on the frames its countdown lands, the compose puts this
     // combatant's current cells down again at its four recorded points (foot x + $A4A4, y + $A4AF as CF/ED18 kept them),
     // in OAM after the body (behind it), newest first; painted back to front, oldest first.
+    const int bpClsKeep = g_bPieceCls; g_bPieceCls = CT_BPCLS_TRAIL;   // (the pieces check: the copies' class)
     if (g_bTrailMode != 2 && h && seat >= 0 && seat < 3 && h->trailShown[seat])
       for (int k = 3; k >= 0; k--) ctAnimengPcBlitOn(fp, charId, gfxPose, poseIdx, h->trailXShown[seat][k], h->trailYShown[seat][k], palw);
+    g_bPieceCls = bpClsKeep;
     if (g_bTrailMode == 1) continue;                     // (the entry's trail pass: the copies alone)
     ctAnimengPcBlitOn(fp, charId, gfxPose, poseIdx, footX + battleHopX(h, seat), footY + battleHopY(h, seat), palw);   // CF/EAE3 / EAF8
     // CT_BATTLE_PCBLITTRACE: the four OAM cells this seat's pose puts on screen (foot + the E3 record's (dx,dy)),
@@ -637,7 +646,7 @@ static void battleStanceRender(CtFramePieces* fp, const uint8_t* mem, const CtBa
                   : (h->mvInited ? BT_PCPUB(h, seat) != 0xFF : mem[BR_PUBLISHED_POSE + seat] != 0xFF) ? "pub" : "stance",
                   ladderPose, h->ascOn ? h->ascPmPose[seat] : -1, flinch, BT_PCPUB(h, seat) & 0xFF);
         } } }
-    battleStatusIconRender(fp, mem, h, seat, footX, footY);     // after the pose: lower OAM index = on top
+    BPCLS_CALL(CT_BPCLS_ICON, battleStatusIconRender(fp, mem, h, seat, footX, footY));     // after the pose: lower OAM index = on top
   }
 }
 
@@ -1236,6 +1245,7 @@ void battleObjVramEnter(void) {                            // C0/0918's save: th
   for (int c = 0; c < 11; c++) g_bObjBlankGen[c] = ~0u;
   g_bObjVramOn = !off && g_fieldVramReal && fieldOamRenderOn();
 }
+const uint16_t* CtBattleObjVramImage(void) { return g_bObjVramOn ? g_bObjVram : NULL; }   // (the pieces check)
 void battleObjVramLeave(void) {                            // the return: those words are the field's again
   if (!g_bObjVramOn) return;
   for (int k = 0; k < 0x1800; k++) if (g_bObjVramDirty[k]) { g_fieldVram[k] = g_bObjVram[k]; fieldLowKnown(k, 1, 1); }
@@ -1307,7 +1317,7 @@ static int g_bTrailMode;
 static void battleEnemyTrail(CtFramePieces* fp, const CtBattleHost* h, int slot, int id, int pose, int etype, const uint16_t* pal) {
   const int c = 3 + slot;
   if (!h || !h->trailShown[c] || g_bTrailMode == 2) return;
-  for (int k = 3; k >= 0; k--) battleEnemyPoseBlitT(fp, slot, id, pose, etype, h->trailXShown[c][k], h->trailYShown[c][k], pal);
+  for (int k = 3; k >= 0; k--) BPCLS_CALL(CT_BPCLS_TRAIL, battleEnemyPoseBlitT(fp, slot, id, pose, etype, h->trailXShown[c][k], h->trailYShown[c][k], pal));
 }
 static void battleEnemyGenRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h) {
   if (!fp || !mem || !h) return;
@@ -1690,6 +1700,7 @@ static void battleFxObjRender(CtFramePieces* fp, const CtBattleHost* h, int cmb,
   }
 }
 void battleFxCloudRender(CtFramePieces* fp, const CtBattleHost* h) {
+  g_bPieceCls = CT_BPCLS_CLOUD;                              // (the pieces check: what the pieces below are)
   { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_CLOUDTRACE"); tr = (e && *e) ? 1 : 0; }
     if (tr && h && (h->fxOamCloudOn || h->fxCloudRan)) {   // the cloud this frame's upload carried (OAM 4-19)
       fprintf(stderr, "cloud f%d on=%d", h->frames, h->fxOamCloudOn);
@@ -1789,6 +1800,7 @@ static void battleShadowEntry(CtFramePieces* fp, const uint8_t* mem, const CtBat
   }
 }
 void battleCombatantsRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h) {
+  g_bPieceCls = CT_BPCLS_NONE;                              // (the pieces check: what the pieces below are)
   int ord[22], n = battleObjOrder(mem, h, ord);
   int front = 0;                                        // combatants whose cells the FE entry draws
   for (int i = 0; i < n; i++) if (!(ord[i] & 0x40)) front |= 1 << ord[i];
@@ -1816,10 +1828,10 @@ void battleCombatantsRender(CtFramePieces* fp, const uint8_t* mem, const CtBattl
       g_motOwn = battleMotOwn(h, g_bDrawOnly);
       g_bObjSubPrio = (g_bObjPrioMask && mem) ? battleCmbObjPrio(mem, g_bDrawOnly) : -1;
       g_bObjPalCur = battleCmbObjPal(mem, h, g_bDrawOnly);
-      g_bTrailMode = 1; battleEnemyGenRender(fp, mem, h); battleStanceRender(fp, mem, h); g_bTrailMode = 2;
+      g_bTrailMode = 1; BPCLS_CALL(CT_BPCLS_TRAIL, battleEnemyGenRender(fp, mem, h)); BPCLS_CALL(CT_BPCLS_TRAIL, battleStanceRender(fp, mem, h)); g_bTrailMode = 2;
       g_bObjSubPrio = keepPr; g_bObjPalCur = keepPal; g_motOwn = keepOwn;
     }
-    if (ord[i] & 0x40) battleShadowEntry(fp, mem, h, g_bDrawOnly);   // CF/E906 JSR CF/EA8A: the entry's last OAM
+    if (ord[i] & 0x40) BPCLS_CALL(CT_BPCLS_SHADOW, battleShadowEntry(fp, mem, h, g_bDrawOnly));   // CF/E906 JSR CF/EA8A: the entry's last OAM
                                                                              //   (the FE entry has none: FE904 BRA)
     if ((ord[i] & 0x40) && (front & (1 << g_bDrawOnly))) continue;   // FE8C2 BMI: its cells are the FE entry's
     const int pop =h && g_bDrawOnly < CT_BATTLE_FX_POOL && h->popups[g_bDrawOnly].active && !g_bNoPopups;
@@ -1831,19 +1843,19 @@ void battleCombatantsRender(CtFramePieces* fp, const uint8_t* mem, const CtBattl
     g_bObjSubPrio = (g_bObjPrioMask && mem)                // its cells' OBJ priority (below), for the screens' math
                   ? battleCmbObjPrio(mem, g_bDrawOnly) : -1;
     g_bObjPalCur = battleCmbObjPal(mem, h, g_bDrawOnly);  // its cells' palette (an effect object's own: battleFxDrawOam)
-    battleFxObjRender(fp, h, g_bDrawOnly, 0x40);     // CF/EDF7: the effect objects drawn after it (behind)
+    BPCLS_CALL(CT_BPCLS_FX, battleFxObjRender(fp, h, g_bDrawOnly, 0x40));     // CF/EDF7: the effect objects drawn after it (behind)
     // (the pixels the CELLS change take the cells' priority below; an effect object's take its own attribute's, CF/EF66
     //  `($4503 & CF) | $AB5F`, in battleFxDrawOam. MEASURED on the rule's cartridge, playthrough leg 125 (Byte's fight,
     //  f750): the smoke cloud, OAM 12-23 attribute 30, in front of the floor's priority tiles; marked with its
     //  combatant's priority 2 the port's floor took the cloud's lower rows, 351 px.)
     if (g_bObjPrioMask) bpMark(fp, CT_PIECE_SNAP, 0);
     if (!hidden) {
-    battleEnemyGenRender(fp, mem, h);                 // every staged enemy id (GATO too): the published pose, ROM cells
-    battleDissolveRender(fp, mem, h);                 // dying-enemy corpse (dither+pal4)
-    battleStanceRender(fp, mem, h);                   // PC stance: the published pose $9907 at the live foot
+    BPCLS_CALL(CT_BPCLS_ENEMY, battleEnemyGenRender(fp, mem, h));                 // every staged enemy id (GATO too): the published pose, ROM cells
+    BPCLS_CALL(CT_BPCLS_DISSOLVE, battleDissolveRender(fp, mem, h));                 // dying-enemy corpse (dither+pal4)
+    BPCLS_CALL(CT_BPCLS_PC, battleStanceRender(fp, mem, h));                   // PC stance: the published pose $9907 at the live foot
     // An enemy's status icon: CF/EE2C runs for every combatant whose icon is armed, at its live foot ($1D0C/$1D23).
     if (g_bDrawOnly >= 3 && g_bDrawOnly <= 10 && h && h->mvInited)
-      battleStatusIconRender(fp, mem, h, g_bDrawOnly, BT_LIVEX(h, g_bDrawOnly), BT_LIVEY(h, g_bDrawOnly));
+      BPCLS_CALL(CT_BPCLS_ICON, battleStatusIconRender(fp, mem, h, g_bDrawOnly, BT_LIVEX(h, g_bDrawOnly), BT_LIVEY(h, g_bDrawOnly)));
     }
     // The cells' OBJ priority: CF/EB1E `$37 = $9930,X | $99A9,X` with X = cmb + $0C, i.e. $99B5 + cmb -- CC/E3F9's
     // default ($A5E3 for all eleven) or what the anim-script ops C1/7555 / C1/7595 set for the role. Painted back to
@@ -1852,8 +1864,10 @@ void battleCombatantsRender(CtFramePieces* fp, const uint8_t* mem, const CtBattl
       uint8_t pr = (uint8_t)battleCmbObjPrio(mem, g_bDrawOnly);
       bpMark(fp, CT_PIECE_STAMP, pr);
     }
-    battleFxObjRender(fp, h, g_bDrawOnly, 0x80);     // CF/EDB8: the effect objects drawn before it (in front)
+    BPCLS_CALL(CT_BPCLS_FX, battleFxObjRender(fp, h, g_bDrawOnly, 0x80));     // CF/EDB8: the effect objects drawn before it (in front)
+    g_bPieceCls = CT_BPCLS_POPUP;                     // (the pieces check: the number's class)
     if (pop) battleFxPopupEntry(fp, h, g_bDrawOnly);   // CF/EE9F: its number, the entry's first OAM (in front of its cells)
+    g_bPieceCls = CT_BPCLS_NONE;
   }
   g_bDrawOnly = -1; g_bTrailMode = 0;
   g_bObjPalCur = -1;
@@ -1865,6 +1879,7 @@ void battleCombatantsRender(CtFramePieces* fp, const uint8_t* mem, const CtBattl
 // (C1/1115 via C1/1153, battle.c CtBattleBracketBuild) -- the UI tiles 06/07/16/17 at the chooser's foot + CC:F604's
 // offsets, in the uploaded CGRAM. A live battle draws the host's latch; the WRAM render host rebuilds from the seed.
 void battleBracketRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h) {
+  g_bPieceCls = CT_BPCLS_BRACKET;                              // (the pieces check: what the pieces below are)
   if (!fp || !mem || !h) return;
   CtBattleOamEntry e[4];
   int on;
@@ -1904,6 +1919,7 @@ void battleBracketRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHo
 // 0x32, built by C1/1979 and dispatched by C1/17DD while $9609 != 0. The picture is the entries as the menu pass last
 // placed them and the next NMI shipped them (h->handOamShown / handVisShown), not the live $9609 / $95D5.
 void battleTargetCursorRender(CtFramePieces* fp, const uint8_t* mem, CtBattleHost* h) {
+  g_bPieceCls = CT_BPCLS_HAND;                              // (the pieces check: what the pieces below are)
   if (!fp || !mem || !h || !h->mvInited || !h->handVisShown) return;
   // The hand's attribute is 32 (C1/19D8 / C1/1AD2 `LDA #32 / STA $0703,X`): OBJ palette 1, colours 13-15 only (the
   // bracket's three), so its middle band pulses with CF/E5AA's $A4EF grey; they are read from the uploaded CGRAM.
