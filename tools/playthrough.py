@@ -196,22 +196,22 @@ def start_of(legs, i):
     return 'boot' if j < 0 else state_of(legs[j]['name'])
 
 
-def oracle_source_sha(root=ROOT):
-    """The oracle alone's SOURCE: the files CMakeLists.txt builds ct_oracle from (its add_executable block, ${SNES_SRC} =
-    snes/*.c) and every header they include from the tree, transitively, with line endings normalised -- the same on
-    Windows, Linux and macOS, and in every clone, where the binary's bytes differ by compiler and path."""
+def _oracle_closure(root=ROOT):
+    """The oracle alone's source files: the ones CMakeLists.txt builds ct_oracle from (its add_executable block,
+    ${SNES_SRC} = snes/*.c) and every header they include from the tree, transitively. Returns (block, files, texts),
+    the texts with line endings normalised."""
     import re as _re
     with open(os.path.join(root, 'CMakeLists.txt'), encoding='utf-8') as f:
         cm = _re.sub(r'#[^\n]*', '', f.read())
     m = _re.search(r'add_executable\(ct_oracle(.*?)\)', cm, _re.S)
-    block = m.group(1) if m else ''
+    block = ' '.join((m.group(1) if m else '').split())
     todo = []
     for tok in block.split():
         if tok == '${SNES_SRC}':
             todo += sorted('snes/' + f for f in os.listdir(os.path.join(root, 'snes')) if f.endswith('.c'))
         elif tok.endswith('.c'):
             todo.append(tok)
-    seen, h = set(), hashlib.sha1(('ct_oracle|' + ' '.join(block.split())).encode())
+    seen, files, texts = set(), [], {}
     while todo:
         rel = todo.pop(0)
         if rel in seen:
@@ -222,7 +222,8 @@ def oracle_source_sha(root=ROOT):
                 data = f.read().replace(b'\r\n', b'\n')
         except OSError:
             continue
-        h.update(rel.encode() + b'|' + hashlib.sha1(data).digest())
+        files.append(rel)
+        texts[rel] = data
         for inc in _re.findall(rb'^\s*#\s*include\s*"([^"]+)"', data, _re.M):
             inc = inc.decode()
             for base in (os.path.dirname(rel), 'src', 'snes'):
@@ -230,13 +231,93 @@ def oracle_source_sha(root=ROOT):
                 if os.path.isfile(os.path.join(root, cand)):
                     todo.append(cand)
                     break
+    return block, files, texts
+
+
+def oracle_source_sha_v1(root=ROOT):
+    """The key before 2026-12-18: the closure's bytes (oracle_source_sha's files) -- a comment or a new name in a header
+    staled every state. Kept so a state made under it is accepted once and re-keyed (_legacy_oracle_shas)."""
+    block, files, texts = _oracle_closure(root)
+    h = hashlib.sha1(('ct_oracle|' + block).encode())
+    for rel in files:
+        h.update(rel.encode() + b'|' + hashlib.sha1(texts[rel]).digest())
     return 'src:' + h.hexdigest()
 
 
-def _legacy_oracle_sha():
-    """The key the states had before oracle_source_sha (build/ct_oracle.exe's bytes): a state made under it is accepted
-    once and re-keyed (key_fresh, _cart_key), so a clone's existing states are not played again. None without a binary."""
+def _strip_c(data):
+    """C text without its comments (string and character literals kept whole), each line's runs of blanks collapsed and
+    blank lines dropped: a comment or an indentation change keys nothing."""
+    import re as _re
+    out, i, n = [], 0, len(data)
+    while i < n:
+        c = data[i]
+        if c in '"\'':
+            j = i + 1
+            while j < n and data[j] != c and data[j] != '\n':
+                j += 2 if data[j] == '\\' else 1
+            out.append(data[i:j + 1])
+            i = j + 1
+        elif data.startswith('//', i):
+            j = data.find('\n', i)
+            i = n if j < 0 else j
+        elif data.startswith('/*', i):
+            j = data.find('*/', i + 2)
+            i = n if j < 0 else j + 2
+            out.append(' ')
+        else:
+            out.append(c)
+            i += 1
+    lines = (_re.sub(r'[ \t]+', ' ', l).strip() for l in ''.join(out).split('\n'))
+    return '\n'.join(l for l in lines if l)
+
+
+def oracle_source_sha(root=ROOT):
+    """What the oracle is made of, as SOURCE -- the same on Windows, Linux and macOS and in every clone, where the
+    binary's bytes differ by compiler and path: the closure's files (_oracle_closure) without their comments and blank
+    runs (_strip_c), and of the enumerators the closure defines one per line (`NAME = value,` inside an enum body),
+    only the values the code uses -- a name added to a header, or a comment, stales no state; a used value, a value a
+    used one is built from, or any code does. An enumerator an implicit one follows (its value + 1) stays in the text."""
+    import re as _re
+    enum_line = _re.compile(r'^([A-Z][A-Z0-9_]*) ?= ?([^,;{}]+?) ?,?$')
+    bare = _re.compile(r'^[A-Za-z_][A-Za-z0-9_]*,?$')
+    ident = _re.compile(r'\b[A-Za-z_][A-Za-z0-9_]*\b')
+    enum_body = _re.compile(r'(\benum\b[^{;]*\{\n)(.*?)(\n\})', _re.S)
+    block, files, raw = _oracle_closure(root)
+    texts, pairs = {}, {}
+
+    def body(m):
+        keep, ls = [], m.group(2).split('\n')
+        for k, l in enumerate(ls):
+            e = enum_line.match(l)
+            if e and not (k + 1 < len(ls) and bare.match(ls[k + 1])):
+                pairs[e.group(1)] = e.group(2)
+            else:
+                keep.append(l)
+        return m.group(1) + '\n'.join(keep) + m.group(3)
+
+    for rel in files:
+        texts[rel] = enum_body.sub(body, _strip_c(raw[rel].decode('utf-8', 'replace')))
+    todo = [x for t in texts.values() for x in ident.findall(t) if x in pairs]
+    need = set()
+    while todo:
+        x = todo.pop()
+        if x not in need:
+            need.add(x)
+            todo += [y for y in ident.findall(pairs[x]) if y in pairs]
+    h = hashlib.sha1(('ct_oracle|v2|' + block).encode())
+    for rel in files:
+        h.update(rel.encode() + b'|' + hashlib.sha1(texts[rel].encode()).digest())
+    for x in sorted(need):
+        h.update(('%s=%s|' % (x, pairs[x])).encode())
+    return 'src2:' + h.hexdigest()
+
+
+def _legacy_oracle_shas():
+    """The keys the states had before oracle_source_sha: the closure's bytes (oracle_source_sha_v1) and, before that,
+    build/ct_oracle.exe's bytes. A state or a cartridge run made under one is accepted once and re-keyed (key_fresh,
+    _cart_key), so a clone's existing states are not played again."""
     if 'legacy' not in _SHA:
+        shas = [oracle_source_sha_v1()]
         try:
             import importlib.util
             spec = importlib.util.spec_from_file_location('_pt_oracle_cache',
@@ -244,22 +325,22 @@ def _legacy_oracle_sha():
             m = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(m)
             oracle = os.path.join(ROOT, 'build', 'ct_oracle.exe')
-            _SHA['legacy'] = m._exe_sha(oracle if os.path.exists(oracle) else CT)
+            shas.append(m._exe_sha(oracle if os.path.exists(oracle) else CT))
         except OSError:
-            _SHA['legacy'] = None
+            pass
+        _SHA['legacy'] = shas
     return _SHA['legacy']
 
 
 def key_fresh(keyfile, make):
     """A cached state's key file still names what would make it now: make(oracle_sha) is the key under an oracle
-    hash. A key made under the binary's hash (before oracle_source_sha) counts once and is rewritten."""
+    hash. A key made under an earlier oracle hash (_legacy_oracle_shas) counts once and is rewritten."""
     if not os.path.exists(keyfile):
         return False
     stored = open(keyfile).read().strip()
     if stored == make(_oracle_sha()):
         return True
-    legacy = _legacy_oracle_sha()
-    if legacy and os.environ.get('PT_ORACLE_KEY') != 'exe' and stored == make(legacy):
+    if os.environ.get('PT_ORACLE_KEY') != 'exe' and any(stored == make(x) for x in _legacy_oracle_shas()):
         open(keyfile, 'w').write(make(_oracle_sha()))
         return True
     return False
@@ -271,7 +352,9 @@ def _oracle_sha():
     build/_fieldpic between clones and nothing is played again. PT_ORACLE_KEY=exe keys on the binary as before
     (build/ct_oracle.exe minus its link identity)."""
     if os.environ.get('PT_ORACLE_KEY') != 'exe':
-        return oracle_source_sha()
+        if 'src' not in _SHA:                              # once a process: the source does not change under a run
+            _SHA['src'] = oracle_source_sha()
+        return _SHA['src']
     import importlib.util
     spec = importlib.util.spec_from_file_location('_pt_oracle_cache', os.path.join(ROOT, 'tools', 'ctlib', 'oracle_cache.py'))
     m = importlib.util.module_from_spec(spec)
@@ -551,10 +634,11 @@ _SHA = {}
 def _cart_key(kind, start, pad, extra=''):
     path = _cart_key_under(kind, start, pad, extra, None)
     if path and not os.path.exists(path) and os.environ.get('PT_ORACLE_KEY') != 'exe':
-        legacy = _legacy_oracle_sha()                     # an entry made under the binary's hash: re-keyed once
-        old = _cart_key_under(kind, start, pad, extra, legacy) if legacy else None
-        if old and os.path.exists(old):
-            os.replace(old, path)
+        for legacy in _legacy_oracle_shas():              # an entry made under an earlier oracle hash: re-keyed once
+            old = _cart_key_under(kind, start, pad, extra, legacy)
+            if old and os.path.exists(old):
+                os.replace(old, path)
+                break
     return path
 
 
