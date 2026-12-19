@@ -174,11 +174,21 @@ static int battleAscA9Revisit(CtBattleHost* h, int t, int rel, int tr) {
 // C1/762E's mode table (`TAY / ASL / TAX / JSR ($79D3,X)`, 64 entries): battle_enemy_anim_script.md, "Source notes".
 // Every mode but 12 (C1/767D, a bare RTS) stores its point into $A2B0/$A2B2; mode 16 (C1/76D8) puts the X sum / 3 in
 // both (a ROM quirk, kept). A combatant that is not there (a role of FF) returns 0 and the caller leaves the op inert.
+// The role byte k of the action, `$A014 + k` (C1 handlers: `LDA $A014,X`; the list walks C1/4D79 & co. `LDA $A018,X` up
+// to a byte with bit 7). Roles 0-3 are the interpreter's own (ascRole); 4 on is the WRAM table CC/F156 built, which holds
+// the WHOLE victim list -- ascRole keeps only its first four, so a fifth victim ($A01C, a five-enemy spell) was lost.
+// -1 for a byte with bit 7.
+static int battleAscRoleOf(const CtBattleHost* h, int k) {
+  if (k < 4) return h->ascRole[k];
+  if (k > 15) return -1;
+  int v = h->mem[BR_ACTION_ROLES + k];
+  return (v & 0x80) ? -1 : v;
+}
 static int battleAscCmbX(const CtBattleHost* h, int c) { return BT_LIVEX(h, c) & 0xFF; }   // $1D0C,c (the port's live foot)
 static int battleAscCmbY(const CtBattleHost* h, int c) { return BT_LIVEY(h, c) & 0xFF; }   // $1D23,c
 static int battleAscResolvePt(const CtBattleHost* h, int self, int mode, int* gx, int* gy) {
   if (mode >= 0 && mode <= 8) {
-    int c = h->ascRole[mode];
+    int c = battleAscRoleOf(h, mode);
     if (c < 0 || c >= 11) return 0;
     *gx = BT_LIVEX(h, c); *gy = BT_LIVEY(h, c); return 1;
   }
@@ -228,7 +238,7 @@ static int battleAscResolvePt(const CtBattleHost* h, int self, int mode, int* gx
   }
   if (mode == 0x18) { *gx = 0x80; *gy = 0x80; return 1; }   // C1/77D1-77D9
   if (mode >= 9 && mode <= 0x11) {             // C1/764A: role (mode - 9)'s foot + the cursor offsets $9708/$9713 (CC/E3C7-E3CA
-    int c = h->ascRole[mode - 9];              //   for a PC, the E4/F604 record's bytes +1/+2 for an enemy: CtBattleCursorOfs)
+    int c = battleAscRoleOf(h, mode - 9);              //   for a PC, the E4/F604 record's bytes +1/+2 for an enemy: CtBattleCursorOfs)
     if (c < 0 || c >= 11) return 0;
     int ox, oy; if (!CtBattleCursorOfs(h, c, &ox, &oy)) return 0;
     *gx = (BT_LIVEX(h, c) + ox) & 0xFF;         // C1/7653-765A `CLC / LDA $1D0C,X / ADC $9708,X` (8-bit, no clamp)
@@ -305,8 +315,8 @@ static int battleAscGetFacing(const CtBattleHost* h, int cmb) {
 // mode outside the table or one whose role is not a combatant.
 static int battleAscFaceMode(CtBattleHost* h, int mode, int sx, int sy) {
   int fac = -1;
-  if (mode <= 0x09) { int o = h->ascRole[mode]; if (o < 0 || o >= 11) return -1; fac = battleAscGetFacing(h, o); }
-  else if (mode <= 0x13) { int o = h->ascRole[mode - 0x0A]; if (o < 0 || o >= 11) return -1;
+  if (mode <= 0x09) { int o = battleAscRoleOf(h, mode); if (o < 0 || o >= 11) return -1; fac = battleAscGetFacing(h, o); }
+  else if (mode <= 0x13) { int o = battleAscRoleOf(h, mode - 0x0A); if (o < 0 || o >= 11) return -1;
                            fac = ctBattleFaceTab[battleAtan2(sx, sy, BT_LIVEX(h, o), BT_LIVEY(h, o)) & 0xFF]; }
   else if (mode <= 0x17) fac = mode - 0x14;
   else if (mode == 0x18) fac = ctBattleFaceTab[battleAtan2(sx, sy, 0x80, 0x70) & 0xFF];
@@ -1068,7 +1078,7 @@ static void battleAscFlashOn(CtBattleHost* h, int t, int k, const uint8_t* rom, 
   uint8_t* m = h->mem;
   int bg = 0;
   for (int i = (t < 4) ? t : 4; i < 16; i++) {
-    int c = h->ascRole[i];
+    int c = battleAscRoleOf(h, i);
     if (c < 0) break;
     if (c < 11) {
       if ((t >= 4 || c >= 3) && m[BR_ARENA_KIND] && m[BR_ARENA_PART + c]) bg = 1;   // C1/5DEA-5DF8 / C1/5E09-5E13
@@ -1088,7 +1098,7 @@ static void battleAscFlashOn(CtBattleHost* h, int t, int k, const uint8_t* rom, 
 static void battleAscFlashOff(CtBattleHost* h, int t) {
   uint8_t* m = h->mem;
   for (int i = (t < 4) ? t : 4; i < 16; i++) {
-    int c = h->ascRole[i];
+    int c = battleAscRoleOf(h, i);
     if (c < 0) break;
     if (c < 11) {
       BT_OBJPAL(h, c) = BT_OBJPALDEF(h, c);                                 // C1/5EA0-5EA3 / C1/5EA8-5EAB / C1/5ED1-5ED4
@@ -1744,9 +1754,9 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       // `STA $A5AA,Y` per `$A018,X` (tracks 5-7 take their own entry, `$A014,X`); the hit's shudder (CF/F36x) runs
       // along each heading. battle_asc_ops_orbit_shake_offsets.md.
       if (t == 4)
-        for (int i = 5; i < 16 && h->ascRole[i] >= 0 && h->ascRole[i] < 11; i++) {
-          h->ascHead[i] = a1 & 0xFF;
-          h->mem[BR_HEADING + h->ascRole[i]] = (uint8_t)a1;
+        for (int i = 5; i < 16 && battleAscRoleOf(h, i) >= 0 && battleAscRoleOf(h, i) < 11; i++) {
+          if (i < 8) h->ascHead[i] = a1 & 0xFF;                   // (the port's per-track copy: tracks 5-7 only;
+          h->mem[BR_HEADING + battleAscRoleOf(h, i)] = (uint8_t)a1;   //   8 on are effect objects, `$A5B5,o`)
         }
       break;
     case 0x11: case 0x99: case 0x9B: case 0x9D: {                // slide to the stored point
@@ -2028,7 +2038,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
     case 0x02: {                                                 // loop (C1/4D04): arm and move on
       if (t >= 8) { battleFxObjArm(h, t - 8, a1, 2); (*isFree) = 1; break; }   // C1/4DDF, then C1/4E19 INC $A00F
       for (int i = t; i < 16; i++) {
-        int c = h->ascRole[i];
+        int c = battleAscRoleOf(h, i);
         if (c < 0) break;
         if (c < 11) battleAscPoseArm(h, c, a1, 2);
         if (t != 4) break;
@@ -2071,7 +2081,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
         *latch = (op == 0x03) ? 1 : hold;
         if (op != 0x03) h->ascPmHold[c] = hold;
         for (int i = t; i < 16; i++) {                           // C1/4D1B one combatant / C1/4D79 the list
-          int cm = h->ascRole[i];
+          int cm = battleAscRoleOf(h, i);
           if (cm < 0) break;
           if (cm < 11) battleAscPoseArm(h, cm, a1, 1);
           if (t != 4) break;
@@ -2080,7 +2090,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       } else {
         int busy = 0;
         for (int i = t; i < 16; i++) {
-          int cm = h->ascRole[i];
+          int cm = battleAscRoleOf(h, i);
           if (cm < 0) break;
           if (cm < 11 && h->ascPmMode[cm] != 0) { busy = 1; break; }
           if (!waitAll) break;
@@ -2146,7 +2156,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       uint8_t* m = h->mem;
       if (t >= 8) { int o = t - 8; m[BR_FX_OBJ_PRIORITY + o] = (op == 0xD9) ? (uint8_t)a1 : m[BR_FX_OBJ_PRIORITY_DEFAULT + o]; break; }
       for (int i = (t == 4) ? 4 : t; i < 16; i++) {
-        int c = h->ascRole[i];
+        int c = battleAscRoleOf(h, i);
         if (c < 0) break;
         if (c < 11) m[BR_OBJ_PRIORITY + c] = (op == 0xD9) ? (uint8_t)a1 : m[BR_OBJ_PRIORITY_DEFAULT + c];
         if (t != 4) break;
@@ -2175,7 +2185,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       if (t >= 8) break;                                          // C1/5F29-5F2E -> C1/5F95, advance 3
       (*adv) = 0;                                                    // C1/5F91 / the $8E = 0 arms: stay
       for (int i = (t == 4) ? 4 : t; i < 16; i++) {
-        int c = h->ascRole[i];
+        int c = battleAscRoleOf(h, i);
         if (c < 0) break;
         if (c < 11) {
           if (m[BR_ASC_BLINK_COUNT + c]) m[BR_ASC_BLINK_COUNT + c]--;                     // C1/5F39-5F41 / C1/5F6A-5F6F
