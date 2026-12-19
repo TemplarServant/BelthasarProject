@@ -22,6 +22,9 @@ extern int g_ruleAudio;
 extern int g_hostInteractive;
 void CtHostPaceReanchor(void);   // src/field.c: the frame pacing starts again from the next frame
 extern CtFrameWindows g_frameWin;            // this frame's windows (frame.h; field_window.c)
+extern CtFrameScreen g_frameScreen;          // this frame's screen level (frame.h; field_frames.c): main()'s compose, the overworld's frame
+extern CtFramePalette g_framePalette;        // the field's CGRAM as shipped (frame.h; field_frames.c): wherever g_fieldCgram is written
+void fieldFramePaletteFill(CtFramePalette* p, const uint8_t* cgram);   // (field_frames.c) the part from the 512-byte image
 extern CtAudio* g_fieldAudio;
 
 int hostSoundInstant(void);

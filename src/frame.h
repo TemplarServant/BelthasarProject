@@ -111,6 +111,31 @@ static inline size_t ctFrameMapAt(const CtFrameMap* m, int x, int y) {
   return ctFrameMapWrap(m, m->camX + x + m->lineD[y][0], m->camY + y + m->lineD[y][1]);
 }
 
+// The field's screen level this frame, as the compositor applies it: the RESULT of the brightness's decisions, not the
+// decisions. The level is not one byte with one writer: the field takes min($0119, the host's transition fade) with the
+// menu's fade frames over it, the defeat's wait the same level after the fight's last sprites, a fight its $2100 as its
+// NMI shipped it, the overworld min($1C|$1D, the fade) -- the game state that decides them ($0119, fadeBri, the menu's
+// and the defeat's flow) stays where it is and is not read through this part. Filled at the lines that compute each
+// value (main()'s field compose; the overworld's frame); read by the passes that apply it and by the mods (the
+// widescreen's sides, the taller picture, the frames between). Not yet the ROM's order (the INIDISP the NMI ships):
+// that cut moves a fill point, a step of its own.
+typedef struct CtFrameScreen {
+  int level;      // 0..15: the level the field's (or the overworld's) picture takes; 0 = black
+  int levelOver;  // 0..15: the level over everything composed after the field picture (the defeat's, a fight's $2100);
+                  //   15 when none -- the port draws a fight over a frozen field picture, so a field frame has two stages
+  int over;       // what levelOver is: 0 none, 1 the defeat's wait (after the fight's sprites), 2 a fight (its $2100)
+  int blankFrom;  // the first line the V-IRQ force-blanks (C0/ECCC: 211), or 224 when none this frame
+  int motLevel;   // the level the frames between and the mods dim what they redraw with (the field's, or a fight's)
+} CtFrameScreen;
+
+// The field's palette this frame: CGRAM as the field's NMI shipped it (C0/712E, the page $7E:2200), BGR555 words. The BG
+// colours are already baked into CtFrameMap.rgb and the OBJ rows are CtFrameObjs.pal; this part is for what the
+// compositor still draws from the palette itself (the caption plane, the text box's window and glyphs, the backdrop).
+typedef struct CtFramePalette {
+  uint16_t cgram[256];
+  int valid;      // 0 until the first upload
+} CtFramePalette;
+
 // The fight's sprites, as its painter (battle_draw.c) draws them: one piece per OAM entry, in the painter's order
 // (back to front), with the pixels and the colours it computed -- not yet the ROM's names, attributes and CGRAM rows
 // (those are the cut's next step: disasm/notes/battle_oam_build.md sec. 4, "Step 1", and sec. 6). The field's

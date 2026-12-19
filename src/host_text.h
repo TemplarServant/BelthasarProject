@@ -56,7 +56,7 @@ extern int tbWinH;
 extern int tbWinGen;
 extern const uint8_t* g_font;
 extern int tbCream;
-extern const uint8_t* g_tbTextCgram;
+extern const CtFramePalette* g_tbTextCgram;   // (frame.h: the field box's colours, or NULL)
 extern int g_tbBoxes, g_tbWindows, g_tbReopen;
 extern int tbAnimBand;
 extern uint8_t g_tbBg3Row[CAMH], g_tbBoxRow[CAMH];

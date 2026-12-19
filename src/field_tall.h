@@ -10,7 +10,7 @@ int tallNoBattle(void);
 int fieldTallBattle(const FieldMain* fm);
 int fieldTallPresented(const FieldMain* fm);
 int fieldTallViewYOf(const FieldMain* fm, int H);
-int fieldTallBright(const FieldMain* fm);
+int fieldTallBright(const CtFrameScreen* s);
 int fieldTallShown(const FieldMain* fm);
 int tallNoBox(void);
 int tallNoWorld(void);

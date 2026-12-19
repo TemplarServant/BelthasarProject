@@ -42,7 +42,7 @@ static inline int fieldColPassOn(const CtFrameWindows* fw) { return fw->colOn ||
 uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix);
 void fieldColWindowRows(const uint8_t* w128);
 void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
-                         int camx, int camy, void* sd);
+                         int camx, int camy, void* sd, const CtFramePalette* pal);   // (pal: the frame's, for the backdrop)
 
 // ---- The text box's HDMA rows (disasm/notes/field_hdma_tables.md) ----
 // One indirect HDMA channel run over `lines` lines as dma_doHdma does: per row, the `unit` bytes it last wrote and their

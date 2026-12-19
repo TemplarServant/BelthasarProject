@@ -79,9 +79,10 @@ int tbWinGen = 0;                           // bumped whenever tbWinPx's picture
 // interactive compose does. Set once with the other CT_ASSET_* lifts; NULL until then.
 const uint8_t* g_font = NULL;
 int tbCream = 0;                            // 1 = textbox palette (white text on the grey window)
-// The field box's text colours: CGRAM words 9-11 (BG3 palette 2) of the page C0/712E uploads. NULL = the default
-// tones (the battle's and the menus' text). textbox.md, "Host drawing notes".
-const uint8_t* g_tbTextCgram = NULL;
+// The field box's text colours: CGRAM words 9-11 (BG3 palette 2) of the page C0/712E uploads (the frame's palette
+// part, frame.h CtFramePalette). NULL = the default tones (the battle's and the menus' text). textbox.md, "Host
+// drawing notes".
+const CtFramePalette* g_tbTextCgram = NULL;
 // CT_TBTRACE census: one box op produces one window (C0/1FCD creates it, C0/204D-204F destroys it, and the op's
 // completion arm C0/3635 never re-creates it; see CtSceneTextboxUnparking).
 int g_tbBoxes = 0, g_tbWindows = 0, g_tbReopen = 0;
@@ -110,7 +111,7 @@ static int cDrawGlyph(uint8_t* fb, const uint8_t* font, int gi, int x, int y) {
   tone[3][0] = tbCream ? 231 : 248; tone[3][1] = tone[3][0]; tone[3][2] = tbCream ? 231 : 248;      // body
   if (tbCream && g_tbTextCgram)                       // the field box: BG3 palette 2, CGRAM 9..11 (g_tbTextCgram)
     for (int c = 1; c <= 3; c++) {
-      uint16_t w = (uint16_t)(g_tbTextCgram[(8 + c) * 2] | (g_tbTextCgram[(8 + c) * 2 + 1] << 8));
+      uint16_t w = g_tbTextCgram->cgram[8 + c];
       int r5 = w & 0x1F, g5 = (w >> 5) & 0x1F, b5 = (w >> 10) & 0x1F;
       tone[c][0] = (uint8_t)((r5 << 3) | (r5 >> 2)); tone[c][1] = (uint8_t)((g5 << 3) | (g5 >> 2));
       tone[c][2] = (uint8_t)((b5 << 3) | (b5 >> 2));
@@ -209,7 +210,7 @@ static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c) {
       int clipAll = clip == 3 || (clip == 1 && !in) || (clip == 2 && in);
       int prevAll = prev == 3 || (prev == 1 && !in) || (prev == 2 && in);
       int ci = g_winIdx[y * 256 + x];
-      uint16_t w = (uint16_t)(g_tbTextCgram[ci * 2] | (g_tbTextCgram[ci * 2 + 1] << 8));
+      uint16_t w = g_tbTextCgram->cgram[ci];
       int on = ci ? (m & 0x01) : (m & 0x20);
       int c5[3] = { w & 31, (w >> 5) & 31, (w >> 10) & 31 };
       for (int c = 0; c < 3; c++) {
@@ -463,8 +464,7 @@ void drawChoiceBox(uint8_t* fb, const uint8_t* font, const char* s, int len, con
         for (int tx = 0; tx < 8; tx++) {
           int b = 7 - tx, c = ((g[ty * 2] >> b) & 1) | (((g[ty * 2 + 1] >> b) & 1) << 1);
           if (!c) continue;
-          uint16_t cw = g_tbTextCgram ? (uint16_t)(g_tbTextCgram[(pal * 4 + c) * 2] | (g_tbTextCgram[(pal * 4 + c) * 2 + 1] << 8))
-                                      : dflt[c];
+          uint16_t cw = g_tbTextCgram ? g_tbTextCgram->cgram[pal * 4 + c] : dflt[c];
           int r5 = cw & 31, g5 = (cw >> 5) & 31, b5 = (cw >> 10) & 31;
           plot(fb, x0 + tx, py, (r5 << 3) | (r5 >> 2), (g5 << 3) | (g5 >> 2), (b5 << 3) | (b5 >> 2));
         } } }

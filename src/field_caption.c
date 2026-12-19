@@ -43,7 +43,7 @@ void fieldVramSink(int word, const uint8_t* src, int bytes) {
 // One screen row of BG3 from the VRAM image, priority `pr` (0 / 1), into `fb` row y at BG3 line `line` and scroll `hofs`:
 // BG3SC = channel 0's byte $7F:14F2 (FD/C124: $1D81 | $1D86), 2bpp characters at $5000 (FD/C0E8 `LDA #05 / STA $210C`), the colours
 // from the CGRAM image (palette p = CGRAM 4p..4p+3). `cov` (NULL = every pixel) limits it to the bake's backdrop.
-void fieldBg3PlaneRow(uint8_t* fb, int y, int line, int hofs, int pr, const uint8_t* s,
+void fieldBg3PlaneRow(uint8_t* fb, int y, int line, int hofs, int pr, const uint8_t* s, const CtFramePalette* pal,
                              const uint8_t* covRow, int covW, int covX0) {
   int sc = CtVmHdmaAhead(s, 0x14F2), base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;   // $7F:14F2 (FD/C13F)
   int ty = (line >> 3) & (high ? 63 : 31), fine = line & 7;
@@ -60,7 +60,7 @@ void fieldBg3PlaneRow(uint8_t* fb, int y, int line, int hofs, int pr, const uint
     int v = ((pl >> bit) & 1) | (((pl >> (8 + bit)) & 1) << 1);
     if (!v) continue;
     int ci = ((w >> 10) & 7) * 4 + v;
-    uint16_t c = (uint16_t)(g_fieldCgram[ci * 2] | (g_fieldCgram[ci * 2 + 1] << 8));
+    uint16_t c = pal->cgram[ci];
     uint8_t* d = fb + ((size_t)y * g_fw + x) * 3;
     int r5 = c & 31, g5 = (c >> 5) & 31, b5 = (c >> 10) & 31;
     d[0] = (uint8_t)((r5 << 3) | (r5 >> 2)); d[1] = (uint8_t)((g5 << 3) | (g5 >> 2)); d[2] = (uint8_t)((b5 << 3) | (b5 >> 2));
@@ -69,7 +69,7 @@ void fieldBg3PlaneRow(uint8_t* fb, int y, int line, int hofs, int pr, const uint
 }
 // The caption plane's whole picture for the native frames between (fieldnative.h CtFieldNativeFx): one period of its map,
 // each priority apart -- fieldBg3PlaneRow's sample at every pixel.
-void fieldCaptionPlaneImage(const uint8_t* s, CtFieldNativeFx* fx) {
+void fieldCaptionPlaneImage(const uint8_t* s, const CtFramePalette* pal, CtFieldNativeFx* fx) {
   int sc = CtVmHdmaAhead(s, 0x14F2), base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;
   int W = wide ? 512 : 256, H = high ? 512 : 256;
   if (fx->capW != W || fx->capH != H || !fx->capRgb[0]) {
@@ -93,7 +93,7 @@ void fieldCaptionPlaneImage(const uint8_t* s, CtFieldNativeFx* fx) {
       int v = ((pl >> bit) & 1) | (((pl >> (8 + bit)) & 1) << 1);
       if (!v) continue;
       int ci = ((w >> 10) & 7) * 4 + v;
-      uint16_t c = (uint16_t)(g_fieldCgram[ci * 2] | (g_fieldCgram[ci * 2 + 1] << 8));
+      uint16_t c = pal->cgram[ci];
       size_t o = (size_t)line * W + bx;
       int r5 = c & 31, g5 = (c >> 5) & 31, b5 = (c >> 10) & 31;
       fx->capRgb[pr][o * 3] = (uint8_t)((r5 << 3) | (r5 >> 2)); fx->capRgb[pr][o * 3 + 1] = (uint8_t)((g5 << 3) | (g5 >> 2));
