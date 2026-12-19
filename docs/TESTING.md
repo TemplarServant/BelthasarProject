@@ -316,7 +316,10 @@ location, the storyline, the party, the gold, Crono's HP and the control byte, a
 port's frames -6..+6. A DIFFERENT leg is a residual to fix (its line is pinned, as everywhere in the suite); `diff <leg>`
 writes the picture comparison. Writing legs: `try <leg> "<pad>"` (the picture in build/_playthrough/try.png), `walk <leg>
 "<prefix>" <x> <y> [--exit]` (tools/walkto.py from that point), `scene <leg> "<prefix>"` (a scene played by its message
-boxes: an A only when one waits, a few frames in -- a fixed-cadence A turns a frame's difference into a box's). The route is the work of many sessions: it grows leg by
+boxes: an A only when one waits, a few frames in -- a fixed-cadence A turns a frame's difference into a box's). A fight
+the walk meets is played by tools/battle_pilot.py's Pilot; its first frame is kept in build/_playthrough/fight_start.state
+(and the pad that led to it in `.pad`), and a try lasts at most 20 minutes (`PT_FIGHT_WALL`; the pilot's own `--wall`):
+a fight that goes wrong is tried again from that state with `battle_pilot.py`, never from the leg's start. The route is the work of many sessions: it grows leg by
 leg, and every leg added is a stretch of the game the port is graded on from then on.
 
 The oracle's key (tools/playthrough.py `oracle_source_sha`, since 2026-12-18) is the text of the files ct_oracle is built

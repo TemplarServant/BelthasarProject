@@ -476,8 +476,10 @@ def route_walk(cur, pad, gx, gy, want_exit, cap):
     scene) the fight is played by tools/battle_pilot.py's Pilot (attack, a Tonic under 35%) and a scene's boxes take A
     until control is back; a stretch that leaves the lead where it stood is followed by a half-tile nudge
     across it (a partial tile's corner). Returns pad + the stretches, merged."""
+    import time
     from battle_pilot import Pilot, in_fight
     pilot = Pilot()
+    fight_t0 = 0.0
     loc0, last, nudge, it, scene, waited = None, None, 0, 0, 0, 0
     fought, stood = 0, 0
     while it < cap:
@@ -491,6 +493,18 @@ def route_walk(cur, pad, gx, gy, want_exit, cap):
         tx, ty, z = w[0x1801 + lead], w[0x1881 + lead], w[0x0155]
         here = (w[0x1800 + lead] | (w[0x1801 + lead] << 8), w[0x1880 + lead] | (w[0x1881 + lead] << 8))
         if w[0x011F] == 0 and in_fight(w):           # a fight: the pilot (not counted against the cap)
+            if not fought:                           # its first frame: the state kept, so a fight that goes wrong is
+                keep = os.path.join(TMP, 'fight_start.state')   # tried again from here (tools/battle_pilot.py), not
+                os.makedirs(TMP, exist_ok=True)                 # from the leg's start
+                shutil.copyfile(cur, keep)
+                with open(keep + '.pad', 'w') as fh:            # the pad that led to it, from the walk's start
+                    fh.write(btnscript(pad))
+                print('route: fight starts -- its state kept in %s (try it: python tools/battle_pilot.py %s <out>)'
+                      % (keep, keep))
+                fight_t0 = time.time()
+            elif time.time() - fight_t0 > FIGHT_WALL:  # one try at most FIGHT_WALL s: iterate from fight_start.state
+                print('route: fight STOPPED after %d s (PT_FIGHT_WALL) -- iterate it from its kept state' % FIGHT_WALL)
+                break
             fought = 1
             alive = any(w[0x5E30 + s * 0x80] | w[0x5E31 + s * 0x80] for s in range(3))
             if alive:
@@ -544,6 +558,7 @@ def route_walk(cur, pad, gx, gy, want_exit, cap):
 
 
 FIGHT_SLACK = 24                # frames route_walk idles after a fight gives control back (see route_walk)
+FIGHT_WALL = int(os.environ.get('PT_FIGHT_WALL') or 1200)   # a fight's wall-clock seconds in route_walk (one try)
 BOX_SLACK = 6                   # frames a box waits (state 7) before the press: room for a load a frame or two apart
 
 

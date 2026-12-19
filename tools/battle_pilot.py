@@ -2,7 +2,7 @@
 r"""A battle pilot for route authoring: plays a fight on the rule's cartridge from a state, deciding each command from the
 WRAM when a PC's command window opens, and prints the pad it pressed (the playthrough's grammar).
 
-    python tools/battle_pilot.py <start.state> <out.state> [--heal PCT] [--max FRAMES]
+    python tools/battle_pilot.py <start.state> <out.state> [--heal PCT] [--max FRAMES] [--wall SECONDS]
 
 Each step reads the cartridge's WRAM and, when a PC's window is open and idle -- `$95D5` the seat (0..2; 80 off the
 fight), `$95DB` = 0 (the command row, not a submenu), `$9609` = 0 (no target select) -- picks:
@@ -37,7 +37,9 @@ fight), `$95DB` = 0 (the command row, not a submenu), `$9609` = 0 (no target sel
         bit 7 clear; otherwise it is fought).
 Presses are 2 frames with 10-frame gaps (the menu reads one key per 4-frame pass). A submenu or target select still open
 after 12 steps (a press that missed its pass) is backed out with B. Between decisions it idles 4 frames; it stops when
-control is back on the field ($011F != 0) or after --max frames. Combatant blocks: `$5E2D + c * 0x80`, the current HP at
+control is back on the field ($011F != 0), after --max frames, or after --wall seconds of wall clock (default 1200: one
+try at a fight is 20 minutes at most; playthrough.py's walk keeps each fight's first state in
+build/_playthrough/fight_start.state to try it again from). Combatant blocks: `$5E2D + c * 0x80`, the current HP at
 +3, the max at +5. The bag: `$2400` ids / `$2500` counts; the battle's list shows the usable items in bag order (the
 Pendant is not one).
 
@@ -343,6 +345,9 @@ def main():
         sys.exit(__doc__)
     pilot = Pilot(float(a[a.index('--heal') + 1]) / 100 if '--heal' in a else 0.35)
     cap = int(a[a.index('--max') + 1]) if '--max' in a else 12000
+    wall = float(a[a.index('--wall') + 1]) if '--wall' in a else 1200.0
+    import time
+    t0 = time.time()
     cur = a[1]
     P.oracle_play(a[0], [(0, 1)], cur)
     open(cur + '.pad', 'w').write('0:1,')
@@ -356,6 +361,9 @@ def main():
             stood = 1
         elif stood and in_fight(w):
             print('pilot: fight LOST at +%d (the party is down)' % t)
+            break
+        if time.time() - t0 > wall:
+            print('pilot: STOPPED at +%d after %d s (--wall)' % (t, wall))
             break
         step, note = pilot.step(w)
         if note:
