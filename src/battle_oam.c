@@ -7,9 +7,9 @@
 // from there, and each place says so: the OAM template $11B0 and the byte counts $1D73,X are rebuilt from the ROM and
 // the bytes their boot writers read (the port does not run CC/ED87 / CC/E960 / CC/EA7E into its WRAM); the boot's
 // tables $8E2D / $902D from the ROM (CC/E414-E464); the ground shadow's flag from h->ascShadow; the afterimage's
-// countdown from h->trailCmp; the number rows' digits from h->popups; the status icon's countdown as the port's
-// battleIconBuildFrame left it. With h == NULL the builder reads the ROM's own bytes for all of those ($A5D8, $AB88,
-// $A3D4 / $922D / $92DD, and it steps the two countdowns on a copy as CF/EE47 and CF/E92E do): the form ct.exe
+// countdown from h->trailCmp; the status icon's countdown as the port's battleIconBuildFrame left it. With h == NULL
+// the builder reads the ROM's own bytes for all of those ($A5D8, $AB88, and it steps the two countdowns on a copy as
+// CF/EE47 and CF/E92E do): the form ct.exe
 // --battleoamrom runs on the cartridge's WRAM at CF/E83A, which grades this port of the routine by itself.
 #include <stdint.h>
 #include <string.h>
@@ -28,7 +28,6 @@
 #define ROM_HI_MASK       (ROM_CC + 0xF4C4)   // CC:F4C4[k]: the X-bit-8 mask of entry k of a high-table byte (CC/E418)
 #define ROM_CELL_BYTES    (ROM_CC + 0xF505)   // CC:F505[layout]: an enemy's cell byte count (CC/EA7A)
 #define ROM_CELL_COUNT    (ROM_CC + 0xF50A)   // CC:F50A[layout * 2]: the cells the compose lays (CF/EB2A)
-#define ROM_DIGIT_X       (ROM_CC + 0xF5C4)   // CC:F5C4[blanks * 4 + k]: a number's digit X offsets (C1/5BE1)
 #define ROM_ICON_REC      (ROM_CC + 0xF6D4)   // CC:F6D4[i]: the status icon's (dx, dy, name, attribute) (CF/EE6E)
 #define ROM_FX_FRAME_BASE (ROM_CC + 0xF7C0)   // CC:F7C0[f * 2]: an effect frame's first cell in $4500 (CF/EF2E)
 #define PC_CELL_BYTES     0x0F                // CC/E960 `LDA #0F / STA $1D7F,Y`: a PC's byte count
@@ -185,40 +184,13 @@ static void statusIcon(OamB* b, int cmb) {
   wr(b, OAM_BASE + c + 3, (uint8_t)(rb(b, ROM_ICON_REC + 3 + i) | m[BR_OBJ_PRIORITY_BASE]));
   b->c9 = (c + 4) & 0xFFFF; gStat[CT_BOAM_ICONS]++;
 }
-// CF/EE9F: a combatant's number row, four entries copied from $922D + 16 * cmb, and the whole high-table byte at the
-// cursor's from $92DD. The port draws its numbers from h->popups and stages only the F0 fill and the rise in $922D
-// (battle_script.c op 50, battle.c battlePopupAnimator), so the row is laid here the way ShowDamage's second visit
-// lays it (C1/5B3B-5CB8): the digits of the value (CF/FDAD's $949C-$949F, tiles 90 + d; MISS = 90 90 9A 9B), a
-// leading 90 left out, at the origin + CC:F5C4[blanks * 4 + k], the row's Y = the origin's + the rise; `$84` = 55 with
-// each laid digit's two bits cleared. `$A3D4,cmb` (C1/5CBA) is the pool slot's `active`.
+// CF/EE9F: a combatant's number row, four entries copied from $922D + 16 * cmb while `$A3D4,X` (CF/EEA5), and the whole
+// high-table byte at the cursor's from $92DD (CF/EEAA-EEB3). The port lays the rows in WRAM as ShowDamage's second visit
+// does (battle.c battleShowRowPut, C1/5B49-5CBD; the rise is CF/E781's on $922E), so both modes read the same bytes.
 static void numberRow(OamB* b, int cmb) {
-  if (!b->h) {                                                      // the ROM's bytes: CF/EEA5-EEE8 as they are
-    if (!b->m[BR_POPUP_ROW_ON + cmb]) return;
-    wr(b, BR_OAM_HIGH_TABLE + hiByte(b, b->c9), b->m[BR_POPUP_OAM_HIGH + cmb]);
-    for (int k = 0; k < 16; k++) wr(b, OAM_BASE + b->c9 + k, b->m[BR_POPUP_OAM + 16 * cmb + k]);
-    b->c9 = (b->c9 + 16) & 0xFFFF; gStat[CT_BOAM_NUMBERS]++;
-    return;
-  }
-  if (cmb >= CT_BATTLE_FX_POOL || !b->h->popups[cmb].active) return;   // CF/EEA5 `LDA $A3D4,X / BEQ`
-  const CtFxPopup* p = &b->h->popups[cmb];
-  uint8_t row[16], d[4], hb = 0x55;
-  for (int k = 0; k < 16; k++) row[k] = b->m[BR_POPUP_OAM + 16 * cmb + k];   // the F0 fill, risen (unlaid digits)
-  if (p->kind == 1) { d[0] = d[1] = 0x90; d[2] = 0x9A; d[3] = 0x9B; }        // C1/5B7E-5B91
-  else { int v = p->value < 0 ? -p->value : p->value;
-         for (int k = 3; k >= 0; k--) { d[k] = (uint8_t)(0x90 + v % 10); v /= 10; } }
-  int blanks = p->kind == 1 ? 2 : (d[0] == 0x90 ? (d[1] == 0x90 ? (d[2] == 0x90 ? 3 : 2) : 1) : 0);   // C1/5BBF-5BDA
-  uint8_t attr = (uint8_t)((p->romKind == 1 || p->romKind == 2) ? 0x39 : 0x31);   // C1/5B49, C1/5BAD
-  int lead = 1;
-  for (int k = 0; k < 4; k++) {
-    if (k < 3 && lead && d[k] == 0x90) continue;                    // C1/5BFF-5C6B
-    lead = 0;
-    row[4 * k] = (uint8_t)(p->centerX + rb(b, ROM_DIGIT_X + blanks * 4 + k));
-    row[4 * k + 1] = (uint8_t)(p->restY + p->rise);
-    row[4 * k + 2] = d[k]; row[4 * k + 3] = attr;
-    hb &= (uint8_t)~(3 << (2 * k));
-  }
-  wr(b, BR_OAM_HIGH_TABLE + hiByte(b, b->c9), hb);                  // CF/EEAA-EEB3
-  for (int k = 0; k < 16; k++) wr(b, OAM_BASE + b->c9 + k, row[k]); // CF/EEC3-EEE6
+  if (!b->m[BR_POPUP_ROW_ON + cmb]) return;
+  wr(b, BR_OAM_HIGH_TABLE + hiByte(b, b->c9), b->m[BR_POPUP_OAM_HIGH + cmb]);
+  for (int k = 0; k < 16; k++) wr(b, OAM_BASE + b->c9 + k, b->m[BR_POPUP_OAM + 16 * cmb + k]);
   b->c9 = (b->c9 + 16) & 0xFFFF; gStat[CT_BOAM_NUMBERS]++;
 }
 // CF/EDB8: the entry's first OAM, one of three.

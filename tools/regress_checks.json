@@ -53293,7 +53293,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 691 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 692 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -65530,8 +65530,8 @@
         },
         {
           "file": "src/battle_oam.c",
-          "find": "    for (int k = 0; k < 16; k++) wr(b, OAM_BASE + b->c9 + k, b->m[BR_POPUP_OAM + 16 * cmb + k]);",
-          "replace": "    for (int k = 0; k < 12; k++) wr(b, OAM_BASE + b->c9 + k, b->m[BR_POPUP_OAM + 16 * cmb + k]);   /* MUT: the last digit not laid */",
+          "find": "  for (int k = 0; k < 16; k++) wr(b, OAM_BASE + b->c9 + k, b->m[BR_POPUP_OAM + 16 * cmb + k]);",
+          "replace": "  for (int k = 0; k < 12; k++) wr(b, OAM_BASE + b->c9 + k, b->m[BR_POPUP_OAM + 16 * cmb + k]);   /* MUT: the last digit not laid */",
           "why": "CF/EEC3-EEE6 copies the number row's 16 bytes, four entries; a row short of its last digit must show on the damage frames"
         }
       ],
@@ -65553,7 +65553,7 @@
         "tools/battle_ab.py"
       ],
       "expect": [
-        "battle-oam: gato-attack: lag 0, 1021 frames, 998 identical, 23 differ (284 entries; Y 207 X 70 name 86 attr 128 size 80); first f279 (battle f59) entry 4 Y cartridge=E0 port=60"
+        "battle-oam: gato-attack: lag 0, 1021 frames, 1020 identical, 1 differ (124 entries; Y 124 X 20 name 16 attr 16 size 68); first f279 (battle f59) entry 4 Y cartridge=E0 port=60"
       ],
       "pin": [
         "^battle-oam: gato-attack: "
@@ -65570,12 +65570,64 @@
           "find": "  memcpy(gOamCmpMem + BR_CELL_OFFSET, gOamPreCellOfs, sizeof gOamPreCellOfs);",
           "replace": "  /* MUT: the compose's copy takes the step's offsets */",
           "why": "the script's gathers are the main loop's: the frame's compose lays the offsets the frame before left, with the published poses it keeps from ahead of the step"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "    memcpy(gOamCmpMem + BR_OBJ_PALETTE, gOamPal, sizeof gOamPal);   // (the cells' palette field: the frame before's)",
+          "replace": "    /* MUT: the compose's copy takes the step's $993C */",
+          "why": "item 7: every writer of the cells' palette field $993C (the flash ops 69 / 6A, the program's op C9 CD/1B82, the death CF/FE59) runs after the compose CF/E778; with the live byte the flash's palette is on the OAM a frame early (f481 38 for the cartridge's 3A)"
         }
       ],
       "tier": "full",
       "timeout_s": 900,
-      "note_pass": "2026-12-18: 998 of 1021 frames identical (before the gathers outside the walks: 310). What still differs: the boot's first upload (item 1), the palette phase of a flash (item 7), the number row's frames (item 5), effect objects (item 4).",
+      "note_pass": "2026-12-18: 1020 of 1021 frames identical (310 before the gathers outside the walks; 998 before items 4, 5 and 7). What still differs: the boot's first upload (item 1).",
       "notes": "disasm/notes/battle_oam_build.md sec. 5 item 3. On the rule's cartridge every write of the cell offsets `$9F47..$9FF6` in a fight is C1:1F6E, the gather C1/1C4A's position pass (--monitor 7E9F47:176 --diff --writer, the gato-attack drive), reached from seven callers and the boot's C1/34A7 -> C1/1C55. The port ran it from the two walks only; it now runs it from the pose machine C1/4307, the ladder C1/3702, the fallen poses C1/416A..41AC and the boot (src/battle_walk.c CtBattleCellGather). The port's ROM-built OAM (CT_BATTLE_OAMBUILD) is graded against the PPU OAM the cartridge ships, entries 4-127, every frame of GATO's arena with Crono attacking. The picture did not move (tools/port_ab.py over the attract: 0 of 5746 pictures differ): the painter draws from the published pose."
+    },
+    {
+      "name": "battle-oam-fx-frames-and-number-rows-follow-the-main-loop-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_oam_cmp.py",
+        "marle-heal"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_oam_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "battle-oam: marle-heal: lag 0, 1221 frames, 1220 identical, 1 differ (124 entries; Y 124 X 20 name 16 attr 16 size 68); first f279 (battle f59) entry 4 Y cartridge=E0 port=60"
+      ],
+      "pin": [
+        "^battle-oam: marle-heal: "
+      ],
+      "mutations": [
+        {
+          "file": "src/battle_script.c",
+          "find": "  battleOamMainLoopHead(h);",
+          "replace": "  /* MUT: no latch at the main loop's head */",
+          "why": "items 4 and 5: the effect objects' animation service CC/F278 and ShowDamage are the main loop's (C1/40B9 on), after the compose CF/E778; without the latch the compose's copy takes their stores a frame early (GATO's attack in this fight: names E6/E8/EA a frame early, an object on the OAM a frame early; the number row's last frame f582 missing)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  s[BR_POPUP_ROW_ON + c] = 1;",
+          "replace": "  s[BR_POPUP_ROW_ON + c] = 0;   /* MUT: no row */",
+          "why": "C1/5CB8-5CBA `STA $A3D4,Y` arms the combatant's number row; the compose's CF/EEA5 lays it only while set: Marle's heal number and GATO's damage numbers must leave the OAM"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, 0x0CF5C4L + blanks * 4 + k));",
+          "replace": "    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, 0x0CF5C4L + blanks * 4 + k) + 1);   /* MUT */",
+          "why": "C1/5C0C-5C11: each digit's X is the origin + CC:F5C4[blanks * 4 + k]; one pixel off must show on every number frame"
+        }
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "2026-12-18: 1220 of 1221 frames identical (1143 before items 4, 5 and 7). What still differs: the boot's first upload (item 1).",
+      "notes": "disasm/notes/battle_oam_build.md sec. 5 items 4 and 5. The port's live WRAM of the effect objects ($A1B0 / $A2C0 / $A1A8 / $A1D8) equals the rule's cartridge's frame by frame (--monitor --writer vs CT_BATTLE_MEMMON); what differed was the compose's copy, taken after the port's main-loop step: the cartridge's compose CF/E778 runs in the IRQ chain before the main loop's CC/F278 (C1/40B9) and its script (ShowDamage C1/5ADB: $A3D1 to 0 by C1:5CEC at f581, the row still on the OAM of f582). battleAscTick latches the main loop's bytes ($A1B0, $A1D8, $A2C0, $A260/$A270, $AB5F, $A3DF, $A3D1, $A3D4, $922D-$92E7) between the IRQ chain's work and the main loop's (battleOamMainLoopHead) and the compose's copy takes them. ShowDamage's second visit now lays the rows in WRAM as the ROM does (battle.c battleShowRowPut, C1/5B49-5CBD: $922D digits, $92DD, $A3D4; CC/F08E clears $A3D4) and the builder reads those bytes in both modes (the h->popups stand-in is gone from it; the painter still draws h->popups). The picture did not move (tools/port_ab.py over the attract)."
     }
   ],
   "excluded": [
