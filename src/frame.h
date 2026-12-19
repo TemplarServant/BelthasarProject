@@ -136,6 +136,36 @@ typedef struct CtFramePalette {
   int valid;      // 0 until the first upload
 } CtFramePalette;
 
+// The field's text box this frame, as the window's HDMA hands it out line by line: channel 4's lines (TM's BG3 bit, and
+// whether the line is the box's own record, not the map's block $7F:1520), channel 6's colour math (CGADSUB, COLDATA
+// as it stands on the line) with channel 4's TS, CGWSEL / WOBJSEL as the field NMI pushes them ($0BDE / $0BDB), and
+// channel 5's window 1 edges. Filled by fieldHdmaTmRows / fieldHdmaMathRows (field_window.c); read by the box's draw
+// (host_text.c: the window's PPU draw, the BG3 clip of the text and the hand). Still the per-line rows, not the box as
+// an intent (its place, its band, its text): those are the box machine's state (FieldMain's tb*), not moved here.
+typedef struct CtFrameTextBox {
+  uint8_t bg3Row[224];      // per line: BG3 is on the main screen (channel 4's TM bit 2)
+  uint8_t boxRow[224];      // per line: the line is one of the box's records (not the map's block)
+  int bg3On;                // channel 4 was walked (bg3Row / boxRow hold)
+  uint8_t math[224];        // per line: CGADSUB (channel 6)
+  uint8_t ts[224];          // per line: TS (channel 4)
+  uint8_t fix[224][3];      // per line: the fixed colour (COLDATA), 5-bit components
+  uint8_t cgwsel, wobjsel;  // CGWSEL / WOBJSEL as the NMI pushes them
+  int16_t winL[256], winR[256];   // channel 5's window 1 edges per line, when winOn
+  int winOn;                // channel 5 is on
+  int mathOn;               // channel 6 was walked (math / ts / fix / cgwsel / wobjsel hold)
+} CtFrameTextBox;
+
+// The field's caption plane this frame (BG3 drawn from the VRAM image the staff roll and the captions write,
+// field_caption.c): whether the compose draws it, its scroll, and BG3SC as channel 0 ships it ($7F:14F2). The tiles and
+// the map are the VRAM image's and the colours the palette part's; the latch that turns the plane on (g_bg3Plane, the
+// VRAM sink's) is the engine's state, not this part. Filled by fieldBg3PlaneFrame (field_frames.c), read by
+// fieldBg3PlaneRow and fieldCaptionPlaneImage.
+typedef struct CtFrameCaption {
+  int on;                   // the plane is drawn this frame
+  int hofs, vofs;           // BG3's scroll the plane is sampled at (the picture's line y is BG3 line vofs + y)
+  uint8_t bg3sc;            // BG3SC: the map's word address (bits 2-7) and its size (bit 0 wide, bit 1 high)
+} CtFrameCaption;
+
 // The fight's sprites, as its painter (battle_draw.c) draws them: one piece per OAM entry, in the painter's order
 // (back to front), with the pixels and the colours it computed -- not yet the ROM's names, attributes and CGRAM rows
 // (those are the cut's next step: disasm/notes/battle_oam_build.md sec. 4, "Step 1", and sec. 6). The field's

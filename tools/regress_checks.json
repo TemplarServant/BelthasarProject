@@ -24569,7 +24569,7 @@
             },
             {
               "file": "src/host_text.c",
-              "find": "  if (!tbBg3Clip(top)) return;\n  for (int k = 0; k < 4; k++) {",
+              "find": "  if (!tbBg3Clip(top, &g_frameTextBox)) return;\n  for (int k = 0; k < 4; k++) {",
               "replace": "  /* MUT: drawTbSlots leaves the clip rows as it found them */\n  for (int k = 0; k < 4; k++) {"
             }
           ]
@@ -49814,8 +49814,8 @@
         },
         {
           "file": "src/host_text.c",
-          "find": "  if (!tbBg3Clip(top)) return;",
-          "replace": "  tbBg3Clip(top); tbClipY0 = top + 4; tbClipY1 = top + TB_H - 4;   /* MUT: the text ignores channel 4's lines */",
+          "find": "  if (!tbBg3Clip(top, &g_frameTextBox)) return;",
+          "replace": "  tbBg3Clip(top, &g_frameTextBox); tbClipY0 = top + 4; tbClipY1 = top + TB_H - 4;   /* MUT: the text ignores channel 4's lines */",
           "why": "only the lines HDMA channel 4 gives BG3 inside the box show the text: mid-ramp the edge lines are window without text"
         },
         {
@@ -49826,7 +49826,7 @@
         },
         {
           "file": "src/host_text.c",
-          "find": "  if (h == TB_H && drawCtWindowPpu(fb, top, y0c, y1c)) return;     // the field box: the PPU's own picture",
+          "find": "  if (h == TB_H && drawCtWindowPpu(fb, top, y0c, y1c, &g_frameTextBox)) return;     // the field box: the PPU's own picture",
           "replace": "  /* MUT */",
           "why": "the box drawn from the baked bitmap again: its full-open gradient on every row of a ramp, the band's last line included (channel 6 puts the map's record there: the window's raw colour) -- the open's last frames and the close's first differ again"
         }
@@ -62090,7 +62090,7 @@
       "mutations": [
         {
           "file": "src/host_text.c",
-          "find": "      int in = colWin ? ((x >= g_tbWinL[line] && x <= g_tbWinR[line]) ^ colInv) : 0;",
+          "find": "      int in = colWin ? ((x >= tb->winL[line] && x <= tb->winR[line]) ^ colInv) : 0;",
           "replace": "      int in = 0;   /* MUT: no window */",
           "why": "the window is ignored: the band's lines lose their math"
         }

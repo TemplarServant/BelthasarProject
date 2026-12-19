@@ -161,15 +161,9 @@ int tbStripPauses(char* s, int len, int* pausePos, int* pauseArg, int* nPause, i
   return o;
 }
 int tbAnimBand = 1 << 20;                   // half-height of the visible band (px)
-uint8_t g_tbBg3Row[CAMH], g_tbBoxRow[CAMH];   // per fb row: BG3 on / a line of the box (not the map's block)
-int g_tbBg3On = 0;
-// Per fb row: channel 6's CGADSUB / COLDATA and channel 4's TS (fieldHdmaTmRows); CGWSEL / WOBJSEL as the field NMI
-// pushes them ($0BDE / $0BDB). g_tbMathOn = channel 6 was walked.
-uint8_t g_tbMath[CAMH], g_tbTs[CAMH], g_tbFix[CAMH][3];
-uint8_t g_tbCgwsel = 0, g_tbWobjsel = 0;
-int16_t g_tbWinL[256], g_tbWinR[256];        // channel 5's window 1 edges per line ($2126 / $2127), when on
-int g_tbWinOn = 0;
-int g_tbMathOn = 0;
+// The frame's text box part (frame.h CtFrameTextBox): the window's HDMA lines, filled by fieldHdmaTmRows /
+// fieldHdmaMathRows (field_window.c), read through `const CtFrameTextBox*` by the box's draw below.
+CtFrameTextBox g_frameTextBox;
 // The field window's BG1 pixels: the CGRAM index of each of the window's 80 x 256 pixels (0 = transparent, the backdrop),
 // from the tiles, map and attributes fieldWindowFromRom builds (C0/6E5C, C0/29F7). g_winIdxOk once built.
 uint8_t g_winIdx[256 * 80];
@@ -177,24 +171,24 @@ int g_winIdxOk = 0;
 // The field box as the PPU draws it: the window's BG1 pixels in the uploaded CGRAM, under each line's colour math
 // (channel 6, FD/D52D's records). Returns 0 when the line state is one it does not model -- a colour window with a
 // clip or prevent mode, a sub screen the math adds -- and the caller keeps the bitmap. textbox.md.
-static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c) {
-  if (!g_winIdxOk || !g_tbMathOn || !g_tbTextCgram) return 0;
-  int clip = (g_tbCgwsel >> 6) & 3, prev = (g_tbCgwsel >> 4) & 3, addSub = (g_tbCgwsel & 0x02) != 0;
+static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c, const CtFrameTextBox* tb) {
+  if (!g_winIdxOk || !tb->mathOn || !g_tbTextCgram) return 0;
+  int clip = (tb->cgwsel >> 6) & 3, prev = (tb->cgwsel >> 4) & 3, addSub = (tb->cgwsel & 0x02) != 0;
   // The colour window, per pixel: WOBJSEL bits 4-5 with channel 5's edges (textbox.md, "Host drawing notes").
-  const int colWin = (g_tbWobjsel & 0x20) != 0, colInv = (g_tbWobjsel & 0x10) != 0;
-  if ((g_tbWobjsel & 0xA0) && (clip || prev) && (!g_tbWinOn || (g_tbWobjsel & 0x80))) {   // (window 2: WOBJLOG, not here)
+  const int colWin = (tb->wobjsel & 0x20) != 0, colInv = (tb->wobjsel & 0x10) != 0;
+  if ((tb->wobjsel & 0xA0) && (clip || prev) && (!tb->winOn || (tb->wobjsel & 0x80))) {   // (window 2: WOBJLOG, not here)
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "tbwindow: WOBJSEL=%02X CGWSEL=%02X -- colour window not modelled, bitmap kept\n",
-                                   g_tbWobjsel, g_tbCgwsel); }
+                                   tb->wobjsel, tb->cgwsel); }
     return 0;
   }
   for (int y = 0; y < TB_H; y++) {
     int line = top + y;
     if (line < 0 || line >= CAMH || line < y0c || line >= y1c) continue;
-    if (addSub && g_tbTs[line] && (g_tbMath[line] & 0x21)) {
+    if (addSub && tb->ts[line] && (tb->math[line] & 0x21)) {
       static int said = 0;
       if (!said) { said = 1; fprintf(stderr, "tbwindow: line %d TS=%02X with CGWSEL=%02X -- sub screen not modelled\n",
-                                     line, g_tbTs[line], g_tbCgwsel); }
+                                     line, tb->ts[line], tb->cgwsel); }
       return 0;
     }
   }
@@ -202,11 +196,11 @@ static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c) {
   for (int y = 0; y < TB_H; y++) {
     int line = top + y;
     if (line < 0 || line >= CAMH || line < y0c || line >= y1c) continue;
-    int m = g_tbMath[line], sub = (m & 0x80) != 0, half = (m & 0x40) && !addSub;
-    const uint8_t* fx = g_tbFix[line];
+    int m = tb->math[line], sub = (m & 0x80) != 0, half = (m & 0x40) && !addSub;
+    const uint8_t* fx = tb->fix[line];
     uint8_t* dst = fb + ((size_t)line * CAMW) * 3;
     for (int x = 0; x < 256; x++) {
-      int in = colWin ? ((x >= g_tbWinL[line] && x <= g_tbWinR[line]) ^ colInv) : 0;
+      int in = colWin ? ((x >= tb->winL[line] && x <= tb->winR[line]) ^ colInv) : 0;
       int clipAll = clip == 3 || (clip == 1 && !in) || (clip == 2 && in);
       int prevAll = prev == 3 || (prev == 1 && !in) || (prev == 2 && in);
       int ci = g_winIdx[y * 256 + x];
@@ -307,7 +301,7 @@ void drawCtWindow(uint8_t* fb, int top, int h) {
     if (g_tallBoxOn) { if (y >= 0 && y >= y0c && y < y1c) g_tallBoxM[y * CAMW] = 0x80; }   //  its opening band draws; the
     else if (y >= 0 && y >= y0c && y < y1c)                                      //  taller picture's box: fillBoxEnd)                                           //  its opening band draws)
       memset(g_motBuf[g_motIdx].own + (y + g_fillBoxDy) * g_motBuf[g_motIdx].w + g_motViewX, CT_MOT_FIXED, CAMW);
-  if (h == TB_H && drawCtWindowPpu(fb, top, y0c, y1c)) return;     // the field box: the PPU's own picture
+  if (h == TB_H && drawCtWindowPpu(fb, top, y0c, y1c, &g_frameTextBox)) return;     // the field box: the PPU's own picture
   if (tbWinPx && tbWinH > 24) {
     // blit the real window: rows map 1:1 when h == native height; otherwise 9-patch rows
     // (top 12 + bottom 10 verbatim, the body sampled proportionally from the texture band)
@@ -375,22 +369,22 @@ int layoutLines(const uint8_t* font, const char* s, int len, int* lineStart, uin
 // the window band, narrowed to the lines channel 4 gives BG3. Returns 0 when no such line is left (nothing to draw).
 // (Only when the table holds the box at all: a run whose tables were not built for this window -- a scene loaded straight
 //  from the command line -- keeps the band. tbBoxInTable says whether any of the window's rows is one of the box's lines.)
-static int tbBoxInTable(int top) {
-  if (!g_tbBg3On) return 0;
-  for (int y = (top > 0 ? top : 0); y < top + TB_H && y < CAMH; y++) if (g_tbBoxRow[y]) return 1;
+static int tbBoxInTable(int top, const CtFrameTextBox* tb) {
+  if (!tb->bg3On) return 0;
+  for (int y = (top > 0 ? top : 0); y < top + TB_H && y < CAMH; y++) if (tb->boxRow[y]) return 1;
   return 0;
 }
-static int tbBg3Clip(int top) {
+static int tbBg3Clip(int top, const CtFrameTextBox* tb) {
   { int mid = top + TB_H / 2, b0 = mid - tbAnimBand, b1 = mid + tbAnimBand;
     tbClipY0 = (top + 4 > b0) ? top + 4 : b0;
     tbClipY1 = (top + TB_H - 4 < b1) ? top + TB_H - 4 : b1; }
-  if (tbBoxInTable(top)) {                                     // the lines channel 4 gives BG3 (fieldHdmaTmRows), inside the
+  if (tbBoxInTable(top, tb)) {                                     // the lines channel 4 gives BG3 (fieldHdmaTmRows), inside the
     int y0 = -1, y1 = -1;                               // window's band: the rows around it are the map's own lines,
     int mid = top + TB_H / 2;                           // which may carry BG3 too (the cathedral's sunbeams)
     int b0 = mid - tbAnimBand, b1 = mid + tbAnimBand;
     if (b0 < top) b0 = top; if (b1 > top + TB_H) b1 = top + TB_H;
     for (int y = (b0 > 0 ? b0 : 0); y < b1 && y < CAMH; y++)
-      if (g_tbBg3Row[y] && g_tbBoxRow[y]) { if (y0 < 0) y0 = y; y1 = y + 1; }
+      if (tb->bg3Row[y] && tb->boxRow[y]) { if (y0 < 0) y0 = y; y1 = y + 1; }
     if (y0 < 0) { tbClipY0 = -1; tbClipY1 = 1 << 30; return 0; }    // no BG3 line inside the band: no text
     tbClipY0 = y0; tbClipY1 = y1;
   }
@@ -401,7 +395,7 @@ static int tbBg3Clip(int top) {
 // (the picture is the same; $7E:F000-F1FF differs in a WRAM compare after a load).
 void drawTbSlots(uint8_t* fb, const uint8_t* font, const char* s, int len, const int* pos, const int* n, int top) {
   if (!font || !s) return;
-  if (!tbBg3Clip(top)) return;
+  if (!tbBg3Clip(top, &g_frameTextBox)) return;
   for (int k = 0; k < 4; k++) {
     if (pos[k] < 0 || n[k] <= 0) continue;
     int x = TB_X0, y = top + TB_TEXTY + k * TB_LINEH, shown = 0;
@@ -446,7 +440,7 @@ void drawChoiceBox(uint8_t* fb, const uint8_t* font, const char* s, int len, con
   int y0 = top + TB_TEXTY;
   (void)nlines; (void)start; (void)end;
   drawTbSlots(fb, font, s, len, slotPos, slotN, top);          // the page's text: what VRAM holds
-  int handOn = tbBg3Clip(top);                                  // (drawTbSlots released the clip; the hand is BG3 too)
+  int handOn = tbBg3Clip(top, &g_frameTextBox);                                  // (drawTbSlots released the clip; the hand is BG3 too)
   if (handOn && full && optFirst >= 0) {
     // The cursor is the ROM's pointing hand, four BG3 cells of the window's map (C0/F05E: `28FC 28FD` / `28FE 28FF`,
     // columns 2-3 of the line's two map rows): the menu font's characters 0x60-0x63 in palette 2, the text's colours.
