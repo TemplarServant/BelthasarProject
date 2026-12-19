@@ -15,6 +15,7 @@ A check is selected when the change can alter what it runs. The rule, by the cha
       - a prototype of F                     -> the checks that executed any function named F;
       - a #define / #undef of NAME            -> wherever NAME is used, through the macros that use it (MacroIndex);
       - another preprocessor line or file-static data in a .c -> the checks that executed anything in that file;
+      - a whole new plain data declaration, of names the tree before had nowhere -> nothing (resolve_newdecls);
       - anything else at the top level (global data, types, a header's conditionals) -> ALL checks.
     A function no check executed (new, or never reached) selects nothing: only its callers can reach it, and they changed.
     A change to a file the oracle alone (ct_oracle) is built from also selects every check that runs the oracle alone
@@ -343,15 +344,91 @@ def expand_macros(effects, rev):
     return out
 
 
+def _declared_names(lines, first, last):
+    """The names a plain data declaration (lines first..last of the stripped text) declares: each declarator's last
+    identifier, its initializer and array bounds dropped. None when the item is not such a declaration (a struct or
+    enum body, a function pointer, a typedef, anything with braces before an `=`)."""
+    text = " ".join(lines[first - 1:last])
+    if text.lstrip().startswith("typedef") or "(" in text.split("=")[0]:
+        return None
+    out, depth, cur, skip = [], 0, [], False
+    for ch in text:
+        if ch in "([{":
+            if ch == "{" and not skip:
+                return None                        # a struct, union or enum body: a type
+            depth += 1
+            continue
+        if ch in ")]}":
+            depth -= 1
+            continue
+        if depth:
+            continue
+        if ch == "=":
+            skip = True                            # the initializer, to the declarator's end
+        elif ch in ",;":
+            ids = _IDENT.findall("".join(cur))
+            if not ids:
+                return None
+            out.append(ids[-1])
+            cur, skip = [], False
+        elif not skip:
+            cur.append(ch)
+    return out or None
+
+
+def _new_decls(its, lines, ln, added):
+    """The names declared by every item on line ln (a line may hold several), when each is a whole new plain data
+    declaration (all its code lines added); else None."""
+    names = []
+    for it in its:
+        if not it[0] <= ln <= it[1]:
+            continue
+        if it[2] not in ("global", "static") or not all(k in added for k in range(it[0], it[1] + 1) if lines[k - 1].strip()):
+            return None
+        got = _declared_names(lines, it[0], it[1])
+        if not got:
+            return None
+        names += [n for n in got if n not in names]     # items sharing a line parse the same lines
+    return tuple(names) or None
+
+
+_idents = {}
+
+
+def resolve_newdecls(effects, rev):
+    """Replace each ('newdecl', (path, line, names)) effect: nothing when none of its names occurs in the tree at rev (the
+    tree before the change: no code there can read a name it never had), else ALL (the name was a macro, another
+    declaration, a function's: the old code may read the new item)."""
+    out = []
+    for e in effects:
+        if e[0] != "newdecl":
+            out.append(e)
+            continue
+        if rev not in _idents:
+            _idents[rev] = set()
+            for _p, text in _c_files(rev):
+                for l in strip_c(text)[0]:
+                    _idents[rev].update(_IDENT.findall(l))
+        path, ln, names = e[1]
+        had = [n for n in names if n in _idents[rev]]
+        if had:
+            out.append((ALL, "%s:%d: a declaration at the top level, of a name the tree had before (%s)" % (
+                path, ln, ", ".join(had))))
+    return out
+
+
 def c_effects(path, old, new, diff_text):
     """The effects of a C file's change: a set of (kind, arg): ('fn', (path, name)), ('anyfn', name), ('file', path),
-    (ALL, reason)."""
+    ('newdecl', (path, line, names)), (ALL, reason)."""
     eff = set()
     oits, olines = items(old) if old else ([], [])
     nits, nlines = items(new) if new else ([], [])
     ocode = strip_c(old, keep_strings=True)[0] if old else []
     ncode = strip_c(new, keep_strings=True)[0] if new else []
     header = path.endswith(".h")
+    added = set()                                     # the new side's added lines
+    for a, b, c, d in hunks(diff_text):
+        added.update(range(c, c + d))
     for a, b, c, d in hunks(diff_text):
         if _code(ocode, a, b) == _code(ncode, c, d):
             continue                                  # comments and blanks only (a string literal is code)
@@ -374,6 +451,11 @@ def c_effects(path, old, new, diff_text):
             elif kind == "pp" and _define_at(olines if side == "old" else nlines, ln):
                 # a macro's definition: what reaches it is where its name is used (expand_macros)
                 eff.add(("macro", _define_at(olines if side == "old" else nlines, ln)))
+            elif (kind in ("global", "static") and side == "new" and _new_decls(nits, nlines, ln, added) and
+                  not set(_new_decls(nits, nlines, ln, added)) & set(_IDENT.findall(" ".join(olines)))):
+                # whole new data declarations: old code cannot read a name it never had (resolve_newdecls checks the
+                # names are new to the old tree); their readers are new or changed lines, selected by their own items
+                eff.add(("newdecl", (path, ln, _new_decls(nits, nlines, ln, added))))
             elif kind in ("pp", "static") and not header:
                 eff.add(("file", path))
             else:
@@ -515,7 +597,7 @@ def select(base, head, m, checks, base_checks=None):
         effects.append(("read", path))                # a check that reads the file as data (a lint, a census)
     # a macro reaches where its name is used: in the new tree, and in the old one (a use the change removed)
     effects = expand_macros(effects, head) + [e for e in expand_macros(effects, base) if e[0] != "macro"]
-    return resolve(effects, m, checks, base_checks)
+    return resolve(resolve_newdecls(effects, base), m, checks, base_checks)
 
 
 def resolve(effects, m, checks, base_checks=None):
@@ -658,6 +740,13 @@ def selftest():
         ("a new function", lambda s: s + "\nstatic int z(void) { return 0; }\n", {("fn", ("src/t.c", "z"))}),
         ("a return type on its own line", lambda s: s.replace("int\nh(void)", "long\nh(void)"),
          {("fn", ("src/t.c", "h"))}),
+        ("a new global", lambda s: s + "\nint g_new[3], g_two = 4;\n", {("newdecl", ("src/t.c", 23, ("g_new", "g_two")))}),
+        ("new declarations sharing a line", lambda s: s + "\nuint8_t gA; static int gB[8], gC[8];\n",
+         {("newdecl", ("src/t.c", 23, ("gA", "gB", "gC")))}),
+        ("a new declaration with a type body", lambda s: s + "\nstruct S { int a; } gs;\n", {ALL}),
+        ("a new function pointer", lambda s: s + "\nint (*gp)(int);\n", {ALL}),
+        ("a new declaration on a changed line", lambda s: s.replace("int g_table[2] = {4, 5};",
+                                                                     "int g_table[2] = {4, 5}; int g_x;"), {ALL}),
     ]
     for name, edit, want in cases:
         got = {(k, a) if k != ALL else ALL for k, a in _selftest_case(SELFTEST_C, edit)}
@@ -683,6 +772,18 @@ def selftest():
         ok = (ALL in got) if want == ALL else got == want
         bad += not ok
         print("%s macro: %s -> %s" % ("PASS" if ok else "FAIL", name, sorted(map(str, got)) or "nothing"))
+    # a new declaration selects nothing unless the tree before the change had one of its names
+    _idents["selftest"] = {"g_old", "K"}
+    dcases = [
+        ("new names", ("g_new", "g_two"), []),
+        ("a name the old tree had", ("g_new", "g_old"), [ALL]),
+    ]
+    for name, names, want in dcases:
+        got = [e[0] for e in resolve_newdecls([("newdecl", ("src/t.c", 1, names))], "selftest")]
+        ok = got == want
+        bad += not ok
+        print("%s newdecl: %s -> %s" % ("PASS" if ok else "FAIL", name, got or "nothing"))
+    del _idents["selftest"]
     print("check_select selftest: %s" % ("OK" if not bad else "%d FAILED" % bad))
     return 1 if bad else 0
 
@@ -720,7 +821,7 @@ def audit_mutations(m, checks, verbose=False):
                 rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
                 effects += sorted(text_effects(rel, text, text.replace(find, repl, 1)),
                                   key=lambda e: (e[0], str(e[1]))) + [("read", rel)]
-            sel, reason = resolve(expand_macros(effects, None), m, checks)
+            sel, reason = resolve(resolve_newdecls(expand_macros(effects, None), None), m, checks)
             n += 1
             if reason:
                 allsel += 1
