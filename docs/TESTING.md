@@ -139,7 +139,9 @@ python tools/check_select.py --selftest      # the C reader (check check-select-
   that use it (a function -> its checks, a .c's static item or conditional -> the file's, a global declaration or a
   header's conditional -> ALL; a name `##` pasting could build -> ALL); another preprocessor line or a file-static item
   of a .c -> every check that executed anything in that file; global data, types, a header's other preprocessor lines,
-  a top-level macro invocation -> ALL. A file ct_oracle
+  a top-level macro invocation -> ALL. A whole new plain data declaration (every code line of it added, no type body,
+  no function pointer) whose names the tree before the change never had -> nothing: no old code can read it, and its
+  readers are new or changed lines, selected by their own items. A file ct_oracle
   is built from adds every check that runs the oracle alone. Python under tools/ -> the checks that ran it; the harness
   (regress.py, the oracle cache, the labs, these two tools) -> the quick tier; the data generators (tools/gen/, assets/,
   tools/setup.py) -> ALL; recipes.py/fixtures.py -> every check
