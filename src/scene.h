@@ -64,6 +64,9 @@ typedef struct CtSceneLayers {
 } CtSceneLayers;
 int CtFieldSceneLayers(void* h, CtSceneLayers* out);   // 1 = filled (built on demand, again after each bake)
 int CtFieldSceneLayerOffsetsBaked(void* h, int* o2x, int* o2y, int* o3x, int* o3y);   // the offsets the bake drew at
+// Which bake the handle's last CtFieldSceneBake was: a count every successful bake of every handle moves on (0 = none
+// yet), so a borrowed pointer into the bake's planes (frame.h CtFrameMap) can say which bake it is from.
+uint32_t CtFieldSceneBakeGen(void* h);
 // The map header's layer-scroll bytes md[1..3] (0 when the pack predates them).
 int   CtFieldSceneMapHeader(void* h, uint8_t* md1, uint8_t* md2, uint8_t* md3);
 int   CtFieldSceneVramTilemaps(void* h, uint16_t* vram, const uint8_t* asm12, const uint8_t* asm3, int d35, int bg3);   // the ROM's 64x32 tilemap words at $6000/$6800/$7000 (C0/794E law, C0/79CF words)

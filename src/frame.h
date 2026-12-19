@@ -9,6 +9,7 @@
 // them is its own step. Until then the list is the 128 entries the ROM placed, in its order.
 #ifndef CT_FRAME_H
 #define CT_FRAME_H
+#include <stddef.h>
 #include <stdint.h>
 
 // One placed sprite piece. Its index in CtFrameObjs.e is the ROM's draw order (a lower index is in front).
@@ -56,5 +57,58 @@ typedef struct CtFrameWindows {
   int16_t wipeL[224], wipeR[224];   // ...its open span
   uint8_t wipeBd[3];            // ...and the colour outside it (RGB)
 } CtFrameWindows;
+
+// The field's map this frame, as the compositor crops it: the COMPOSED canvas of the SNES lowering (the bake,
+// scene.c CtComposeScene through CtFieldSceneBake: BG1-BG3 in BGMODE 09's order, both screens and the colour math
+// already mixed, one picture of the whole map), its side planes, and the crop's state (where the screen sits on it,
+// line by line). Not yet the plan's map (the layers' metatile grids, their scroll, the z-planes): that is a later,
+// not storage-only, step -- this part is still a raster.
+// The planes are BORROWED from the scene handle's last bake (SceneData.bake*, never the compose's file statics) and
+// valid for that bake only: `gen` names it (CtFieldSceneBakeGen); the next bake frees them. The part is filled once a
+// frame, after the frame's last bake and the crop's inputs, and nothing in it is written by its readers.
+// Some mods are baked INTO the canvas (the widescreen's still backdrop and glow band, the taller picture's BG3 rows),
+// so with a mod on the canvas is the mod's picture, not the 256 view's.
+typedef struct CtFrameMap {
+  uint32_t gen;                 // the bake the planes are (0: none, the planes NULL)
+  int W, H;                     // the canvas, in pixels; it wraps (the tilemaps repeat the map)
+  const uint8_t* rgb;           // the composed picture, RGB888, W x H
+  const uint8_t* fgPrio;        // 1 where BG1 / BG2's priority-1 tiles are on top (they draw over OBJ 0-2), or NULL
+  const uint8_t* cov;           // the main screen's top layer per pixel (BG1 1, BG2 2, BG3 4; 0 the backdrop), or NULL
+  int covW, covH;               // ...its size (the bake's)
+  const uint8_t* motCov;        // the layer each pixel moves with (motion.h); NULL unless its size is the canvas's
+  const uint8_t* mainLvl;       // per pixel, each screen's top BG pixel against the sprites (BG_OBJ_LVL: the lowest
+  const uint8_t* subLvl;        //   OBJ priority that wins it, 4 = none, 0 = no BG pixel); both NULL when not kept
+  const uint8_t* mainPre;       // the main screen before the colour math, or NULL
+  const uint8_t* subRgb;        // the sub screen and its layer bits (0 = transparent), NULL when the bake kept none,
+  const uint8_t* subCov;        //   and the math the bake applied everywhere with it:
+  int bakeBlend, bakeSubOp, bakeHalf;
+  int o2x, o2y, o3x, o3y;       // BG2's / BG3's offsets from BG1 the bake drew at
+  // The colour math as the picture takes it: one value for the whole picture (the per-line screens of HDMA channels 4
+  // and 6 reach the sprites only, CtFrameWindows.objOffRow).
+  int mainT, subT, mathEn;      // TM / TS / the math's layer enables (BL1 1, BL2 2, BL3 4)
+  int mathByte;                 // the whole CGADSUB (the backdrop's bit 5 too)
+  const uint8_t* objSubPre;     // where a sprite is the SUB pixel under a main pixel with math (OBJ on the sub screen
+  int objSubBlend, objSubOp;    //   with math on): the main screen before the math, else NULL; the math's layers,
+  int objSubHalf, objSubBoth;   //   subtract, half; OBJ on both screens (then mainLvl / subLvl say where)
+  // The crop: the canvas pixel under picture pixel (x, y) is (camX + x + lineD[y][0], camY + y + lineD[y][1]), wrapped.
+  int camX, camY;               // the canvas pixel under the picture's (0, 0): the scroll, the HDMA set's lag, +1 line,
+                                //   the mods' held origin (fillHold) and the widescreen's columns (wideX) folded in
+  int cw, ch;                   // the picture drawn (wideW x 224)
+  int wideW, wideX;             // the widescreen's width and the 256 view's first column in it (a mod; 256 / 0 off)
+  int fillHold, bRaise;         // the bottom lines' held origin and a fight's raise by it (a mod; 0 off)
+  int lineShift;                // a fight's line records move the rows (lineD / lineRow hold them)
+  int16_t lineD[224][4];        // per line: BG1's (dx, dy), then BG2's, from the fight's records (0 on the field)
+  uint8_t lineRow[224];         // per line: whose records those are (field_frames.c fieldArenaScrollFrame)
+} CtFrameMap;
+
+// The canvas pixel (an index into rgb and the planes) at canvas (x, y), wrapped; and the one under picture pixel (x, y).
+static inline size_t ctFrameMapWrap(const CtFrameMap* m, int x, int y) {
+  x %= m->W; if (x < 0) x += m->W;
+  y %= m->H; if (y < 0) y += m->H;
+  return (size_t)y * (size_t)m->W + (size_t)x;
+}
+static inline size_t ctFrameMapAt(const CtFrameMap* m, int x, int y) {
+  return ctFrameMapWrap(m, m->camX + x + m->lineD[y][0], m->camY + y + m->lineD[y][1]);
+}
 
 #endif

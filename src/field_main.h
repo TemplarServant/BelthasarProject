@@ -476,7 +476,6 @@ typedef struct FieldMain {
   int wideXc;
   uint8_t *fbView;
   CtMotFrame *mot;
-  const uint8_t *motCov;
   int arenaShift;
   int bg3Plane;
   int bg3H;

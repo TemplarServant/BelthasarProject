@@ -12,6 +12,11 @@
 typedef struct { int gen, ai, frame, delay, loops, lastFacing, half; } AnimPlay;
 typedef struct { const uint8_t* base; int W, H, camX, camY, cw, ch;   // (W x H: the map, which wraps)
                  const uint8_t* lvl; } CtStencilSrc;   // lvl: the top BG pixel against the sprites on the screen OBJ is on (BG_OBJ_LVL), or NULL
+// The stencil's source from the frame's map part: its canvas at its camera, no level map.
+static inline CtStencilSrc ctFrameMapStencil(const CtFrameMap* m) {
+  CtStencilSrc s = { m->rgb, m->W, m->H, m->camX, m->camY, m->cw, m->ch, NULL };
+  return s;
+}
 
 extern int g_drawSpriteOff;            // the OAM pass draws this frame: drawSprite plots nothing
 extern uint8_t g_bootOam[0x220];

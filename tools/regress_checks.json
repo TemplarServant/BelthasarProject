@@ -9444,8 +9444,8 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? sl : ml;",
-          "replace": "oStenSrc.lvl = ml;",
+          "find": "oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? map->subLvl : map->mainLvl;",
+          "replace": "oStenSrc.lvl = map->mainLvl;",
           "why": "The stencil asks the MAIN screen's level map whatever screen OBJ is on: the Cathedral's carpet is a sub-screen pixel, the main level there is 0, and the four hidden priority-0 flames show (1193 px off the cartridge)."
         }
       ],
@@ -47804,8 +47804,8 @@
         },
         {
           "file": "src/field.c",
-          "find": "      if (cvs && cvW > 0 && cvH > 0) fieldColWindowApply(&g_frameWin, fm->fb, fm->cw, fm->ch, colObjPal, cvs, cvW, cvH, fm->camx, fm->camy, fm->f.sd);",
-          "replace": "      (void)cvs; (void)cvW; (void)cvH;   /* MUT: no colour window math */",
+          "find": "        fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map->cov, map->covW, map->covH, map->camX, map->camY, fm->f.sd);",
+          "replace": "        (void)0;   /* MUT: no colour window math */",
           "why": "the line is not drawn: the picture differs on every line frame"
         },
         {
@@ -49820,8 +49820,8 @@
         },
         {
           "file": "src/field.c",
-          "find": "      g_objSubOn = mainPre && mcov && mw == fm->f.W && mh == fm->f.H;",
-          "replace": "      g_objSubOn = 0; (void)mw; (void)mh;   /* MUT: sprites drawn fm->over the mixed picture fm->*/",
+          "find": "      g_objSubOn = mainPre && mcov && map->covW == map->W && map->covH == map->H;",
+          "replace": "      g_objSubOn = 0; (void)mcov;   /* MUT: sprites drawn over the mixed picture */",
           "why": "the cathedral (header $B4: TM BG3, TS BG1 BG2 OBJ, CGADSUB $24) adds its sunbeams to every sprite under them; drawn over the mixed picture, the Naga-ette under the beam is darker than the cartridge's (f520-f720)"
         },
         {
@@ -55520,8 +55520,8 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "          size_t bo = fieldBaseAt(&fm->f, fm->camx + x + arenaD[y * 4], fm->camy + y + arenaD[y * 4 + 1]);\n",
-          "replace": "          size_t bo = fieldBaseAt(&fm->f, fm->camx + x, fm->camy + y);   /* MUT: the priority tiles off the scroll records */\n",
+          "find": "          size_t bo = ctFrameMapAt(map, x, y);\n",
+          "replace": "          size_t bo = ctFrameMapWrap(map, map->camX + x, map->camY + y);   /* MUT: the priority tiles off the scroll records */\n",
           "why": "the PPU scrolls a layer whole: BG1's and BG2's priority-1 tiles are on the lines' scroll records like their priority-0 ones (the door moves with the floor on the cartridge's f8400, records Y = 0047)"
         }
       ]
