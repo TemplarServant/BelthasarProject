@@ -7,7 +7,8 @@
 // from there, and each place says so: the OAM template $11B0 and the byte counts $1D73,X are rebuilt from the ROM and
 // the bytes their boot writers read (the port does not run CC/ED87 / CC/E960 / CC/EA7E into its WRAM); the boot's
 // tables $8E2D / $902D from the ROM (CC/E414-E464); the ground shadow's flag from h->ascShadow; the afterimage's
-// countdown from h->trailCmp; the status icon's countdown as the port's battleIconBuildFrame left it. With h == NULL
+// verdict and points from h->trailCmp / trailXCmp (its countdown `$AB88` is stepped in WRAM, at the compose's place);
+// the status icon's countdown as the port's battleIconBuildFrame left it. With h == NULL
 // the builder reads the ROM's own bytes for all of those ($A5D8, $AB88, and it steps the two countdowns on a copy as
 // CF/EE47 and CF/E92E do): the form ct.exe
 // --battleoamrom runs on the cartridge's WRAM at CF/E83A, which grades this port of the routine by itself.
@@ -211,15 +212,23 @@ static void groundShadow(OamB* b, int cmb) {
   wr(b, OAM_BASE + c + 3, (uint8_t)(m[BR_OBJ_PRIORITY_BASE] | m[BR_OAM_PALETTE_BITS]));
   b->c9 = (c + 0x10) & 0xFFFF; gStat[CT_BOAM_SHADOWS]++;           // CF/EAB6-EABD
 }
-// CF/E92C: the afterimage, on the frames its countdown `$AB7C,X` lands (the port's battleTrailCompose runs that
-// countdown and says so in h->trailCmp): four more copies of the cells at the history points, newest first.
+// CF/E92C: the afterimage, on the frames its countdown `$AB7C,X` lands: four more copies of the cells at the history
+// points, newest first. The port steps that countdown in WRAM at the compose's place in its frame (battle_script.c
+// battleTrailCompose, after the recorder and before the script) and keeps its verdict and the points it read in
+// h->trailCmp / trailXCmp / trailYCmp; the compose's copy is taken after the script, whose `A4` / `A5` rewrite `$A192`,
+// `$AB88` and the history, so with a host those are read (the gate CF/E909-E91C included: E909 below).
 static void afterimage(OamB* b, int cmb) {
   const uint8_t* m = b->m;
   if (!(b->h ? b->h->trailCmp[cmb] : (uint8_t)(m[BR_TRAIL_DRAW_COUNT + cmb] - 1) == 0)) return;   // CF/E92E-E931
   gStat[CT_BOAM_TRAILS]++;
   for (int k = 0; k < 4; k++) {                                     // CF/E939-E998
-    int bx = m[BR_TRAIL_X + 22 * k + cmb] + ((m[BR_TRAIL_X_HI + 22 * k + cmb] & 0x80) ? 0xFF00 : 0);   // CF/E9D1-E9FD
-    int by = m[BR_TRAIL_Y + 22 * k + cmb] + ((m[BR_TRAIL_Y_HI + 22 * k + cmb] & 0x80) ? 0xFF00 : 0);
+    int xl, xh, yl, yh;                                             // $32/$34, $33/$35
+    if (b->h) { xl = b->h->trailXCmp[cmb][k] & 0xFF; xh = (b->h->trailXCmp[cmb][k] >> 8) & 0xFF;
+                yl = b->h->trailYCmp[cmb][k] & 0xFF; yh = (b->h->trailYCmp[cmb][k] >> 8) & 0xFF; }
+    else { xl = m[BR_TRAIL_X + 22 * k + cmb]; xh = m[BR_TRAIL_X_HI + 22 * k + cmb];
+           yl = m[BR_TRAIL_Y + 22 * k + cmb]; yh = m[BR_TRAIL_Y_HI + 22 * k + cmb]; }
+    int bx = xl + ((xh & 0x80) ? 0xFF00 : 0);                       // CF/E9D1-E9FD
+    int by = yl + ((yh & 0x80) ? 0xFF00 : 0);
     int obj = cmb + 0x0C;
     int src = rb(b, ROM_TEMPLATE_PTR + obj * 2) | (rb(b, ROM_TEMPLATE_PTR + obj * 2 + 1) << 8);   // CF/E99C-E9B6
     groupsCopy(b, src, ((b->c7 + 1) >> 4) & 0xFFFF);
@@ -274,6 +283,6 @@ void CtBattleOamBuild(const uint8_t* mem, const CtBattleHost* h, uint8_t* oam) {
     }
     groundShadow(&b, cmb);                                          // CF/E906
   trail:
-    if (mem[BR_ACTION_ACTIVE] && (id[i] & 0x40) && mem[BR_AFTERIMAGE_ON + cmb]) afterimage(&b, cmb);   // CF/E909-E91E
+    if ((id[i] & 0x40) && (h || (mem[BR_ACTION_ACTIVE] && mem[BR_AFTERIMAGE_ON + cmb]))) afterimage(&b, cmb);   // CF/E909-E91E
   }
 }
