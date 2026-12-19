@@ -71,6 +71,29 @@
       ]
     },
     {
+      "name": "playthrough-oracle-key-ignores-unused-prototypes",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "key-selftest"
+      ],
+      "inputs": [],
+      "expect": [
+        "playthrough key selftest: OK"
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "notes": "THE ORACLE SOURCE KEY (tools/playthrough.py oracle_source_sha, form src3:; docs/TESTING.md, section on the oracle key): the key is the oracle closure text without comments and blank runs, and without one-line prototypes of names nothing else in the closure has -- a port-only prototype declared in a header the oracle includes (src/scene.h, src/lz.h, src/romview.h) cannot change ct_oracle, so adding one must not re-key every cached playthrough state; a used function signature, a second declaration of it, or any call to it does re-key. The src2 form (every prototype kept) is accepted once through _legacy_oracle_shas / key_fresh and rewritten to src3:, and a src2 key this clone saw under the current src3 key migrates the same way, while an unseen src2 key is refused. key-selftest proves each rule on a temporary copy of the closure and never touches the real tree or build/_playthrough_oracle_keys.json.",
+      "mutations": [
+        {
+          "file": "tools/playthrough.py",
+          "find": "                                   if not ((lambda m: m and count.get(m.group(1)) == 1)(proto.match(l))))\n",
+          "replace": "                                   if not ((lambda m: m and False)(proto.match(l))))   # MUT: no prototype dropped\n",
+          "why": "a port-only prototype would re-key every cached state"
+        }
+      ]
+    },
+    {
       "name": "data-revision-stamp-read-by-the-build",
       "argv": [
         "python",
@@ -24569,7 +24592,7 @@
             },
             {
               "file": "src/host_text.c",
-              "find": "  if (!tbBg3Clip(top)) return;\n  for (int k = 0; k < 4; k++) {",
+              "find": "  if (!tbBg3Clip(top, &g_frameTextBox)) return;\n  for (int k = 0; k < 4; k++) {",
               "replace": "  /* MUT: drawTbSlots leaves the clip rows as it found them */\n  for (int k = 0; k < 4; k++) {"
             }
           ]
@@ -49814,8 +49837,8 @@
         },
         {
           "file": "src/host_text.c",
-          "find": "  if (!tbBg3Clip(top)) return;",
-          "replace": "  tbBg3Clip(top); tbClipY0 = top + 4; tbClipY1 = top + TB_H - 4;   /* MUT: the text ignores channel 4's lines */",
+          "find": "  if (!tbBg3Clip(top, &g_frameTextBox)) return;",
+          "replace": "  tbBg3Clip(top, &g_frameTextBox); tbClipY0 = top + 4; tbClipY1 = top + TB_H - 4;   /* MUT: the text ignores channel 4's lines */",
           "why": "only the lines HDMA channel 4 gives BG3 inside the box show the text: mid-ramp the edge lines are window without text"
         },
         {
@@ -49826,7 +49849,7 @@
         },
         {
           "file": "src/host_text.c",
-          "find": "  if (h == TB_H && drawCtWindowPpu(fb, top, y0c, y1c)) return;     // the field box: the PPU's own picture",
+          "find": "  if (h == TB_H && drawCtWindowPpu(fb, top, y0c, y1c, &g_frameTextBox)) return;     // the field box: the PPU's own picture",
           "replace": "  /* MUT */",
           "why": "the box drawn from the baked bitmap again: its full-open gradient on every row of a ramp, the band's last line included (channel 6 puts the map's record there: the window's raw colour) -- the open's last frames and the close's first differ again"
         }
@@ -53032,7 +53055,9 @@
         "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
         "playthrough: 137k_robo_400_years SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010602 028282 828282 028282 020482 020403 | gold 61384 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
         "playthrough: 137m_geno_dome_door SAME -- locs 1F0 1F2 0F8 | story D5 | party 000203 030200 | gold 61384 | hp 709 (1) | ctrl 5 | end picture 0 px at port -2",
-        "playthrough: 159/188 legs SAME"
+        "playthrough: 137n_geno_dome_conveyor SAME -- locs 0F8 0F9 07E 0FA | story D5 | party 030200 030600 | gold 71584 | hp 237 (5) | ctrl 3 | end picture 0 px at port -4",
+        "playthrough: 137o_geno_dome_charge SAME -- locs 0FA 100 101 | story D5 | party 030600 | gold 123984 | hp 730 (3) | ctrl 9 | end picture 0 px at port +0",
+        "playthrough: 161/190 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -53255,7 +53280,9 @@
         "playthrough: 137j_robo_stays_with_fiona SAME -- locs 0A1 0A0 1F1 09E 1F1 | story D5 | party 010603 010683 010602 | gold 61384 | hp 688 (1) | ctrl 2 | end picture 0 px at port -1",
         "playthrough: 137k_robo_400_years SAME -- locs 1F1 1F0 039 1B4 | story D5 | party 010602 028282 828282 028282 020482 020403 | gold 61384 | hp 688 (1) | ctrl 3 | end picture 0 px at port -2",
         "playthrough: 137m_geno_dome_door SAME -- locs 1F0 1F2 0F8 | story D5 | party 000203 030200 | gold 61384 | hp 709 (1) | ctrl 5 | end picture 0 px at port -1",
-        "playthrough: 188/188 legs SAME"
+        "playthrough: 137n_geno_dome_conveyor SAME -- locs 0F8 0F9 07E 0FA | story D5 | party 030200 030600 | gold 71584 | hp 237 (5) | ctrl 3 | end picture 0 px at port -2",
+        "playthrough: 137o_geno_dome_charge SAME -- locs 0FA 100 101 | story D5 | party 030600 | gold 123984 | hp 730 (3) | ctrl 9 | end picture 0 px at port +0",
+        "playthrough: 190/190 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -62090,7 +62117,7 @@
       "mutations": [
         {
           "file": "src/host_text.c",
-          "find": "      int in = colWin ? ((x >= g_tbWinL[line] && x <= g_tbWinR[line]) ^ colInv) : 0;",
+          "find": "      int in = colWin ? ((x >= tb->winL[line] && x <= tb->winR[line]) ^ colInv) : 0;",
           "replace": "      int in = 0;   /* MUT: no window */",
           "why": "the window is ignored: the band's lines lose their math"
         }

@@ -874,6 +874,39 @@ and `C8 00`, the order menu (B after 60 frames leaves it unchanged; A on Crono, 
 A again with Robo in front: the console's scene by its boxes, the door (10, 53) to 0F9 opens. **SAME** on both
 clocks, every change on the same frame, the end picture 0 px.
 
+`137n_geno_dome_conveyor` (18520 frames, from 137m's end): Y, Lucca for Magus (Down, A, Right, Down, A, B; the
+conveyor's Proto 4s carry a physical defence of 7F and wiped an attacks-only party); down, right, up through the open
+door: 0F9 (its box); up the room (obj1 watches the lead's row, `22` / `12 07 33`, and changes the location): 07E, the
+conveyor. Scene 126's obj0 runs its fights (`D8 90 C0` / `D8 92 C0`), counting them in loc[6] (`77 06`, `12 06 04` /
+`12 06 06`), then `E1 FA`: 0FA, where the lead lands on a conveyor tile and rides it up. Five fights, won by
+tools/battle_pilot.py with `PILOT_ANY=1 PILOT_TECH=1` (Magus's Lightning 2) `PILOT_HEALTECH=0:4 PILOT_HEAL=55
+PILOT_ETHER=10`. **SAME** on both clocks, every change on the same frame, the end picture 0 px.
+What it found, two port errors:
+- The fifth fight (Debuggests 56 and Proto 4s 8B in slots 3, 4, 5, 6, 9, 10): Magus's Lightning 2 ended 5 frames
+  early. Its script's track 4 plays a pose on every victim of the `$A018` list (`26 0E 02`, `06 03`): C1/4D79 walks
+  `LDA $A018,X` up to a byte with bit 7, and the other parking ops' waits (C1/4E62, C1/57CB) the same. The port walked
+  its per-track role copy, which holds the list's first four, so the fifth victim (slot 10) took no publish slot from
+  the pose engine C1/423A, and Magus's own poses came 2 frames sooner each (cartridge `$9679` 03 04 05 06 09 0A 01, the
+  port 03 04 05 06 09 01). src/battle_script.c battleAscRoleOf now reads roles 4 on from the WRAM table (`$A014 + k`),
+  for the list walks and the role-indexed point and facing modes.
+- 0FA's arrival: the lead stands on a conveyor (`$7E:1D2A` = 00F0 from the scene's op), and the port moved him one
+  frame early (2 px on the first lit frame, the cartridge 1). The load's last frame is C0/2848's `JSR C0/286C`, which
+  ends in its own vblank wait (C0/28A4); the ramp's first C0/881E (C0/2854) is on the next frame, with `INC $19`. The
+  port ran its controller on that entry frame. src/field.c now holds the loop's legs off on it (`loadFadeEntry`), as it
+  already held the VM tick.
+
+`137o_geno_dome_charge` (6936 frames, from 137n's end): 0FA's box, the exit (23, 53) to the hub 100 (arriving at
+(27, 46)); Robo's Cure Beam from the field menu (X, Right, Right, A, A, Down, A on the target); the switch obj10 at
+(28, 43), A from below facing up, toggles `$7F013D` bit 0 and opens the pod (26-27, 40-43); the station room's fight
+(obj31, `$7F013F` bit 2, won by tools/battle_pilot.py with `PILOT_ANY=1 PILOT_TECH=1 PILOT_HEALTECH=0:1 PILOT_HEAL=55
+PILOT_ETHER=10`); up into the station pod from (25, 27): obj25 sets the charge `$7F013C` bit 6 (the spark obj9 follows
+the lead; leaving the pod to the left clears it, leaving down keeps it); the run (B held) to (27, 45) and up into the
+open pod, where the power door obj26 sets `$7F013E` bit 0 and opens the door (23, 41); room 101 and its two chests (a
+Full Tonic, 50000 G). **SAME** on both clocks, every change on the same frame, the end picture 0 px. No port error.
+One seed artefact: the leg starts while 0FA's box is still typing, and the port's box reached its wait a few frames
+later than the cartridge's (f52 against f20) -- an A on a typing box sets `$0134` to FFFF and the switch's A that
+follows was spent; the leg's first A waits to frame 60, past both.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of

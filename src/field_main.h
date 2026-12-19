@@ -482,9 +482,6 @@ typedef struct FieldMain {
   uint8_t *fbView;
   CtMotFrame *mot;
   int arenaShift;
-  int bg3Plane;
-  int bg3H;
-  int bg3V;
   uint8_t *colKeepMask;
   int order[80];
   int lay[80];

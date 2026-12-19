@@ -24,6 +24,7 @@ void CtHostPaceReanchor(void);   // src/field.c: the frame pacing starts again f
 extern CtFrameWindows g_frameWin;            // this frame's windows (frame.h; field_window.c)
 extern CtFrameScreen g_frameScreen;          // this frame's screen level (frame.h; field_frames.c): main()'s compose, the overworld's frame
 extern CtFramePalette g_framePalette;        // the field's CGRAM as shipped (frame.h; field_frames.c): wherever g_fieldCgram is written
+extern CtFrameTextBox g_frameTextBox;        // this frame's text box lines (frame.h; host_text.c): the window's HDMA rows (field_window.c)
 void fieldFramePaletteFill(CtFramePalette* p, const uint8_t* cgram);   // (field_frames.c) the part from the 512-byte image
 extern CtAudio* g_fieldAudio;
 

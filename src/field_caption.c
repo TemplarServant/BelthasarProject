@@ -40,12 +40,16 @@ void fieldVramSink(int word, const uint8_t* src, int bytes) {
   if (!g_ctVramMapDma && lo < map3 + 0x800 && hi > map3) g_bg3Plane = 1;   // two 32x32 halves (BG3SC size 1 or 2): words
                                                                          //   that are not the map's (the streamer's are)
 }
-// One screen row of BG3 from the VRAM image, priority `pr` (0 / 1), into `fb` row y at BG3 line `line` and scroll `hofs`:
-// BG3SC = channel 0's byte $7F:14F2 (FD/C124: $1D81 | $1D86), 2bpp characters at $5000 (FD/C0E8 `LDA #05 / STA $210C`), the colours
-// from the CGRAM image (palette p = CGRAM 4p..4p+3). `cov` (NULL = every pixel) limits it to the bake's backdrop.
-void fieldBg3PlaneRow(uint8_t* fb, int y, int line, int hofs, int pr, const uint8_t* s, const CtFramePalette* pal,
+// The frame's caption part (frame.h CtFrameCaption): filled by fieldBg3PlaneFrame (field_frames.c), read below.
+CtFrameCaption g_frameCaption;
+// One screen row of BG3 from the VRAM image, priority `pr` (0 / 1), into `fb` row y at BG3 line cap->vofs + y and scroll
+// cap->hofs: BG3SC = cap->bg3sc, channel 0's byte $7F:14F2 (FD/C124: $1D81 | $1D86), 2bpp characters at $5000 (FD/C0E8
+// `LDA #05 / STA $210C`), the colours from the CGRAM image (palette p = CGRAM 4p..4p+3). `cov` (NULL = every pixel) limits
+// it to the bake's backdrop.
+void fieldBg3PlaneRow(uint8_t* fb, int y, int pr, const CtFrameCaption* cap, const CtFramePalette* pal,
                              const uint8_t* covRow, int covW, int covX0) {
-  int sc = CtVmHdmaAhead(s, 0x14F2), base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;   // $7F:14F2 (FD/C13F)
+  const int line = cap->vofs + y, hofs = cap->hofs;
+  int sc = cap->bg3sc, base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;   // $7F:14F2 (FD/C13F)
   int ty = (line >> 3) & (high ? 63 : 31), fine = line & 7;
   for (int x = g_fx; x < g_fx + CAMW && x < g_fw; x++) {   // (the view's columns: the plane is 256 wide and wraps)
     if (covRow) { int cx = (covX0 + x) % covW; if (cx < 0) cx += covW; if (covRow[cx]) continue; }
@@ -69,8 +73,8 @@ void fieldBg3PlaneRow(uint8_t* fb, int y, int line, int hofs, int pr, const uint
 }
 // The caption plane's whole picture for the native frames between (fieldnative.h CtFieldNativeFx): one period of its map,
 // each priority apart -- fieldBg3PlaneRow's sample at every pixel.
-void fieldCaptionPlaneImage(const uint8_t* s, const CtFramePalette* pal, CtFieldNativeFx* fx) {
-  int sc = CtVmHdmaAhead(s, 0x14F2), base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;
+void fieldCaptionPlaneImage(const CtFrameCaption* cap, const CtFramePalette* pal, CtFieldNativeFx* fx) {
+  int sc = cap->bg3sc, base = (sc & 0xFC) << 8, wide = sc & 1, high = (sc >> 1) & 1;
   int W = wide ? 512 : 256, H = high ? 512 : 256;
   if (fx->capW != W || fx->capH != H || !fx->capRgb[0]) {
     for (int p = 0; p < 2; p++) { free(fx->capRgb[p]); free(fx->capOpq[p]);
