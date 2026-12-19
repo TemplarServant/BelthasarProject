@@ -244,9 +244,10 @@ const FieldWideExtPic* fieldWideExtPic(const Field* f) {
   }
   return &p;
 }
-// The backdrop, CGRAM 0 (the field's last upload, C0/712E), as RGB: what shows under the margins where nothing is drawn.
+// The backdrop, CGRAM 0 (the field's last upload, C0/712E: the frame's palette part), as RGB: what shows under the
+// margins where nothing is drawn.
 void fieldBackdropRgb(uint8_t* out) {
-  uint16_t c0 = (uint16_t)(g_fieldCgram[0] | (g_fieldCgram[1] << 8));
+  uint16_t c0 = g_framePalette.cgram[0];
   for (int ch = 0; ch < 3; ch++) { int v = (c0 >> (5 * ch)) & 31; out[ch] = (uint8_t)((v << 3) | (v >> 2)); }
 }
 // Is map column mx inside the margins' own columns (the Steam release's 4 to 6 a side, xo columns beside each edge of

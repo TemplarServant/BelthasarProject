@@ -2093,20 +2093,20 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fm->fieldBlank = 1;",
-          "replace": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { (void)0;  /* MUT: no blank */ fm->fieldBlank = 1;",
+          "find": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); g_frameScreen.blankFrom = 211;",
+          "replace": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { (void)0;  /* MUT: no blank */ g_frameScreen.blankFrom = 211;",
           "why": "Without the force blank the port draws the map into lines 211..223; the oracle's framebuffers are black there in every field and battle scene (C0/ECCC INIDISP := $80 at line 211's H-blank)."
         },
         {
           "file": "src/field.c",
-          "find": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fm->fieldBlank = 1;",
-          "replace": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)212 * CAMW * 3, 0, (size_t)12 * CAMW * 3);  /* MUT */ fm->fieldBlank = 1;",
+          "find": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); g_frameScreen.blankFrom = 211;",
+          "replace": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)212 * CAMW * 3, 0, (size_t)12 * CAMW * 3);  /* MUT */ g_frameScreen.blankFrom = 211;",
           "why": "One line late: VTIME = $D3 = 211 (C0/0B44) and the IRQ blanks from that line's H-blank, so line 211 itself is already black (oracle rows end at 218 = line 210)."
         },
         {
           "file": "src/field.c",
-          "find": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fm->fieldBlank = 1;",
-          "replace": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)210 * CAMW * 3, 0, (size_t)14 * CAMW * 3);  /* MUT */ fm->fieldBlank = 1;",
+          "find": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); g_frameScreen.blankFrom = 211;",
+          "replace": "      if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)210 * CAMW * 3, 0, (size_t)14 * CAMW * 3);  /* MUT */ g_frameScreen.blankFrom = 211;",
           "why": "One line early: line 210 is the last rendered line on hardware (the bottom textbox ends at 210 for that reason)."
         },
         {
@@ -47804,7 +47804,7 @@
         },
         {
           "file": "src/field.c",
-          "find": "        fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map->cov, map->covW, map->covH, map->camX, map->camY, fm->f.sd);",
+          "find": "        fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map->cov, map->covW, map->covH, map->camX, map->camY, fm->f.sd, &g_framePalette);",
           "replace": "        (void)0;   /* MUT: no colour window math */",
           "why": "the line is not drawn: the picture differs on every line frame"
         },
@@ -62570,8 +62570,8 @@
       "mutations": [
         {
           "file": "src/host_text.c",
-          "find": "          uint16_t cw = g_tbTextCgram ? (uint16_t)(g_tbTextCgram[(pal * 4 + c) * 2] | (g_tbTextCgram[(pal * 4 + c) * 2 + 1] << 8))",
-          "replace": "          uint16_t cw = 0 ? (uint16_t)(g_tbTextCgram[(pal * 4 + c) * 2] | (g_tbTextCgram[(pal * 4 + c) * 2 + 1] << 8))   /* MUT: the load's colours */",
+          "find": "          uint16_t cw = g_tbTextCgram ? g_tbTextCgram->cgram[pal * 4 + c] : dflt[c];",
+          "replace": "          uint16_t cw = 0 ? g_tbTextCgram->cgram[pal * 4 + c] : dflt[c];   /* MUT: the load's colours */",
           "why": "the hand keeps the load's colours after a fight"
         }
       ],

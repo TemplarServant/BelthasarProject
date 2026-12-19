@@ -294,7 +294,7 @@ int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line,
 uint8_t g_wipeNext[0x20000];
 // The wipe's window on each row (in the view's columns, before the clip) and its colour: the widescreen draws it across the
 // whole width (fieldWideAssemble).
-void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram) {
+void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram, const CtFramePalette* pal) {
   memset(g_frameWin.wipeOn, 0, sizeof g_frameWin.wipeOn);
   int l, r;
   const uint8_t* tab = wram;
@@ -314,7 +314,7 @@ void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram) {
                wram[0x118A8], wram[0x118A8 + 60], wram[0x118A8 + 120],
                on ? "masked" : "NOT masked", on ? l : -1, on ? r : -1); } }
   if (!fieldWipeWindow(wram, tab, setA, 1, &l, &r)) return;
-  uint16_t c0 = (uint16_t)(g_fieldCgram[0] | (g_fieldCgram[1] << 8));               // CGRAM 0, the backdrop
+  uint16_t c0 = pal->cgram[0];                                                       // CGRAM 0, the backdrop
   int cr = c0 & 0x1F, cg = (c0 >> 5) & 0x1F, cb = (c0 >> 10) & 0x1F;
   uint8_t bd[3] = { (uint8_t)((cr << 3) | (cr >> 2)), (uint8_t)((cg << 3) | (cg >> 2)), (uint8_t)((cb << 3) | (cb >> 2)) };
   for (int y = 0; y < h; y++) {
@@ -335,14 +335,16 @@ int wideWipeEdge(int e, int w) { return e <= 0 ? (e < 0 ? -1 : 0) : e >= CAMW - 
 // x0 = where the 256 view stands in the picture; xc = the picture's middle. When the camera stopped at a room's edge they
 // differ: the view's screen-fixed pixels (what the overlays drew over the composed picture: the box, a menu's strip) go
 // to the middle, as a screen's UI does, and the world (the composed picture) stays where the camera put it.
-void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc, int bright,
-                              int blank, CtMotFrame* m, const CtFrameWindows* fw) {
+// The brightness and the blank lines are the frame's screen part (frame.h CtFrameScreen): motLevel, blankFrom.
+void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc,
+                              const CtFrameScreen* scr, CtMotFrame* m, const CtFrameWindows* fw) {
+  const int bright = scr->motLevel, blankFrom = scr->blankFrom;
   for (int y = 0; y < CAMH; y++) {
     uint8_t* o = out + (size_t)y * w * 3; const uint8_t* s = wpic + (size_t)y * w * 3;
-    if (bright <= 0 || (blank && y >= 211)) memset(o, 0, (size_t)w * 3);
+    if (bright <= 0 || y >= blankFrom) memset(o, 0, (size_t)w * 3);
     else if (bright >= 15) memcpy(o, s, (size_t)w * 3);
     else for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(s[i] * bright / 15);
-    if (fw->wipeOn[y] && !(blank && y >= 211) && bright > 0) {
+    if (fw->wipeOn[y] && !(y >= blankFrom) && bright > 0) {
       int l = fw->wipeL[y], r = fw->wipeR[y], L = wideWipeEdge(l, w), R = wideWipeEdge(r, w);
       uint8_t bdd[3]; for (int c = 0; c < 3; c++) bdd[c] = (uint8_t)(bright >= 15 ? fw->wipeBd[c] : fw->wipeBd[c] * bright / 15);
       for (int x = 0; x < w; x++) {
