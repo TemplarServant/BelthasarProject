@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "battle_oam_check.h"
 #include "battle.h"
 #include "player.h"      // CtJoypadHeldWord: the battle NMI's C2/84D2 (the pad latch CD/0340 reads $F8)
 #include "objslot.h"
@@ -5521,12 +5522,29 @@ static void battleOamUpload(const CtBattleHost* h) {               // CF/E300-E3
 // main loop ran a program's sprite cloud (CD/2BFC, after the compose: h->fxCloudRan) gets that op's two MVPs on the
 // image and the cloud's entries 4-19 and $0901-$0904 from the live page. One record a frame: the battle frame (int32
 // LE, bit 30 set when the NMI ships no OAM: CtBattleNmiUploads) and the 0x220 bytes. tools/battle_oam_cmp.py grades it against the oracle's OAM (disasm/notes/battle_oam_build.md).
+// The image is kept for CT_BATTLE_PIECESCMP too (battle_pieces_cmp.h): the last one an NMI shipped, with what laid
+// each entry, for the pieces check of the picture that NMI's copy paints.
+static uint8_t gShipImg[0x220], gShipTag[128];
+static const CtBattleHost* gShipOwner;
+static int gShipF = -1;
+int CtBattleOamShipped(const CtBattleHost* live, const uint8_t** img, const uint8_t** tags) {
+  if (!live || live != gShipOwner || gShipF < 0) return -1;
+  if (img) *img = gShipImg;
+  if (tags) *tags = gShipTag;
+  return gShipF;
+}
+static int battlePiecesCmpEnv(void) {
+  static int on = -1;
+  if (on < 0) { const char* e = getenv("CT_BATTLE_PIECESCMP"); on = (e && *e && *e != '0') ? 1 : 0; }
+  return on;
+}
 static void battleOamBuildCheck(const CtBattleHost* h) {
-  static const char* path = (const char*)1; static FILE* fo; static uint8_t img[0x220];
-  static const CtBattleHost* owner; static int builtF = -1;
+  static const char* path = (const char*)1; static FILE* fo; static uint8_t img[0x220], tag[128];
+  static const CtBattleHost* owner; static int builtF = -1, tagF = -1;
   if (path == (const char*)1) { path = getenv("CT_BATTLE_OAMBUILD"); if (path && *path) fo = fopen(path, "wb"); }
-  if (!fo || !h || !h->mem || gOamOwner != h || !gOamCmpOn) return;
-  if (owner != h) { owner = h; builtF = -1; memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); }
+  if ((!fo && !battlePiecesCmpEnv()) || !h || !h->mem || gOamOwner != h || !gOamCmpOn) return;
+  if (owner != h) { owner = h; builtF = -1; memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); memset(tag, 0, sizeof tag);
+                    tagF = -1; gShipOwner = NULL; gShipF = -1; }
   // The mirror is the fight's only once its frame service has run: CD/0C95 dispatches the NMI on `$7E` (CD:0C83 = 09F1,
   // 088D, 088D), which CD:039D sets to 01 at the band's arm (battleBootBandArm), and CD/088D ships the mirror (CD/08B4
   // -> CF/E300) BEFORE it composes (CD/0989-0997 -> CF/E83A). So the arm frame's NMI ships `$0700` as the boot left it --
@@ -5537,12 +5555,20 @@ static void battleOamBuildCheck(const CtBattleHost* h) {
   // image is the WRAM mirror as it stands. battle_oam_build.md sec. 5 item 1.
   if (gOamCmpF < battleBootBandArm(h)) { memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); builtF = gOamCmpF; }
   else if (builtF != gOamCmpF) { CtBattleOamBuild(gOamCmpMem, &gOamCmpHost, img); builtF = gOamCmpF; }
+  if (tagF != builtF) {                                          // (what laid each entry: the pieces check's)
+    if (gOamCmpF < battleBootBandArm(h)) memset(tag, 0, sizeof tag);
+    else if (!gOamCmpHost.composeHeld) memcpy(tag, CtBattleOamBuildTags(), sizeof tag);
+    tagF = builtF;
+  }
   if (h->fxCloudRan) {                                            // CD/2BFC's MVPs (battle_effects.c op 80 09), then its records
     memmove(img + 0x50, img + 0x10, 0x1B0);
     memmove(img + 0x205, img + 0x201, 0x1B);
     memcpy(img + 0x10, h->mem + BR_FX_CLOUD_OAM_X, 0x40);
     memcpy(img + 0x201, h->mem + BR_OAM_HIGH_TABLE + 1, 4);
+    memmove(tag + 20, tag + 4, 108); memset(tag + 4, CT_BOAMTAG_CLOUD, 16);
   }
+  if (CtBattleNmiUploads(h)) { memcpy(gShipImg, img, sizeof img); memcpy(gShipTag, tag, sizeof tag); gShipOwner = h; gShipF = gOamCmpF; }
+  if (!fo) return;
   int32_t f = h->frames | (CtBattleNmiUploads(h) ? 0 : 0x40000000);   // (bit 30: this NMI ships nothing, CF/E300's gates)
   uint8_t fb[4] = { (uint8_t)f, (uint8_t)(f >> 8), (uint8_t)(f >> 16), (uint8_t)(f >> 24) };
   fwrite(fb, 1, 4, fo); fwrite(img, 1, sizeof img, fo); fflush(fo);

@@ -440,3 +440,83 @@ Measured: sec. 6.1.
   40.7 s -- no difference outside the run-to-run noise (the fights are a small share of the 9,000 frames; the painter
   now runs once a frame instead of twice, the replay adds a copy of each piece's 256 indexes). Memory: 320 KB static
   for the list.
+
+## 7. Step 2: pieces from the OAM, measured (2026-12-19)
+
+**Question.** Can the painter's pieces (`CtFramePieces`, sec. 6) be replaced by the port's own built OAM (`$0700-$091F`
+from `CtBattleOamBuild`, sec. 5) rendered through the port's OBJ VRAM image and CGRAM? Measured per owner class before
+any change of source; nothing in the picture was changed.
+
+**How.** `CT_BATTLE_PIECESCMP=1` (src/field_bpieces_cmp.c, called from src/field_bcompose.c before the backend draws):
+for every battle picture it takes the OAM image the port's NMI shipped that frame (`CtBattleOamShipped`, the builder's
+image as the check keeps it, entries 0-3 from the menu's hand / bracket), renders each entry through the port's OBJ VRAM
+(`g_bObjVram` below word `$1800`, `g_fieldVram` above: the boot sheet) and the shipped CGRAM (`fxCgram`, OBJ rows at
+`$100`), and compares, class by class, with the pieces of that class drawn alone on an empty layer. Every OAM entry
+carries a tag the builder set where it wrote the entry (`CtBattleOamBuildTags`: cell, number row, icon, effect, shadow,
+trail, cloud); every piece carries the class the painter was in when it recorded it. Pixel differences are split into
+coverage (one side opaque, the other not), index (both opaque, different colour index) and colour (same index, different
+RGB). `tools/battle_pieces_cmp.py` runs the GATO cases of `tools/battle_oam_cmp.py` (seeded with the fixture's VRAM,
+`CT_SEED_VRAM`, see below) and the attract (`--scene 433`); `--oracle <case|attract-fight-N> <b,..>` adds the cartridge
+(the oracle's `.oam` / `.vram` sidecars: its OAM, OBJ VRAM and CGRAM rendered the same way) as a third side.
+
+**Results** (pictures identical / pictures where the class drew; GATO = the six cases gato-idle, marle-heal,
+gato-attack, attack-with-marle, ... of battle_oam_cmp; attract = its three fights, 373 / 627 / 531 pictures):
+
+| class | GATO (6 cases) | attract | what differs | port OAM+VRAM+CGRAM vs cartridge |
+|---|---|---|---|---|
+| enemy | all, every case | 373/373, 627/627, 531/531 | nothing; 0 pieces off their CGRAM row | equal (oracle, every sampled frame) |
+| fx (effect objects) | all (15-253 a case) | 220/220 (fight 2) | nothing | equal |
+| popup (number rows) | all (171 in gato-attack) | 57/57 each fight | nothing | equal |
+| cloud (CD/2BFC) | not drawn | 256/256 (fight 1) | nothing | equal |
+| hand | 12/12 ... 18/18 | not drawn | nothing -- but only because the GATO seed's field VRAM still holds the hand tile at names 00/01/10/11 | the port's image lacks the boot UI upload (below) |
+| pc | 15/~1000 (empty frames only) | 15/373, 15/627, 15/531 | coverage + index (colour 110 / 41 px in fights 0 / 2) | tiles differ |
+| trail (PC afterimage) | not drawn | 0/29 (fight 2) | coverage + index | tiles differ |
+| shadow | 0/9, 0/18, 0/9 ... | 0/42, 0/247 | coverage + index; every piece off its CGRAM row | tiles differ |
+| bracket | 0/440 ... 0/741 | not drawn | coverage + index | tiles differ |
+| dissolve, status icon, flee | not drawn in any measured fight | -- | -- | not measured |
+
+**The cartridge.** The three-way run (`--oracle`) on gato-idle (b100, 142, 300, 816), marle-heal (10 frames),
+gato-attack (8), attack-with-marle (6) and attract fights 0 / 1 / 2 (6 / 8 / 11 frames): **pieces against the cartridge 0
+pixels for every class sampled** (pc, enemy, fx, popup, shadow, trail, cloud, bracket; 136 class-frames). The port's
+OAM render against the cartridge: equal for enemy, fx, popup and cloud; for pc, trail, shadow and bracket the entries'
+tiles differ, the CGRAM does not (the only CGRAM colours differing are 0.13-0.15, BG rows no OBJ entry uses). So the
+painter's pieces are the cartridge's truth everywhere measured; the port's OAM (positions, names, attributes) is right
+for every class; what falls short is the port's OBJ VRAM image.
+
+**Why each class differs (confirmed by the dumps, `CT_BATTLE_PIECESCMP_DUMP`).**
+* **pc, trail:** `g_bObjVram` is updated by `battleObjUpload` for the enemy groups 1-3 (combatants 3-10), the effect
+  sheets (group -3) and the dissolve (-2) -- never for the PCs' group 0. The PC cells (and the afterimage, which reuses
+  them) are drawn from the anim engine's sheets, not from a VRAM image, so the OAM's names point at tiles the image does
+  not have.
+* **shadow, bracket, hand:** the boot's UI uploads (CC/E047-E147, CC/E22E) are not mirrored into `g_bObjVram`. Measured
+  on the oracle: shadow D1/5E82 at word `$0020` (names 02/03), bracket corner D1/5EC2 at `$0060` (06/07/16/17), hand
+  FF:9CF0 at `$0000`. The shadow's palette-1 tail: the port's CGRAM row 1 is zero except colours 13-15, so every shadow
+  piece counts as "off its row", but the shadow tile uses only colour 15, which equals CGRAM row 1's colour 15 (colour
+  difference 0).
+* **GATO without the seed:** `--loadwram` fixture runs set `g_fieldVramReal = 0` (no image at all) unless `CT_SEED_VRAM`
+  gives one; then enemy and fx differ too, against whatever the field VRAM held. The tool seeds from the fixture's
+  `gato_wait.state` (`-noseed` measures without).
+
+**The hypotheses of the task, status.**
+* Enemy E4 palette rows + tail: **not a difference** -- 0 enemy pieces off their CGRAM row on every picture, palette 4
+  included (the flash rows equal CGRAM row 4).
+* Palette-1 shadow tail: **real but invisible** -- the tail is zero, the shadow uses only colour 15 (above).
+* PC / dissolve pixels not a VRAM image: **confirmed for the PCs** (above); the dissolve was not exercised (0 dissolve
+  pieces in every measured fight) -- HYPOTHESIS that it would match, since `battleObjUpload` mirrors group -2.
+* Flee factors `palK`, the flash fallback (no-script path): not exercised -- HYPOTHESIS, not measured.
+
+**Decision: no source swap.** The classes identical on every measured frame (enemy, fx, popup, cloud) are already, in
+substance, VRAM/CGRAM-sourced in the painter (it reads the same uploaded tiles and rows), so swapping their storage
+gains nothing yet and would need the builder on the picture path (today it runs check-only at the NMI head) plus a
+fallback for runs with no VRAM image (the seeded fixtures, `CT_BATTLE_OBJVRAM=0`). The hand is identical only by the
+seed's coincidence. The picture stays as it was: `tools/port_ab.py` main vs this branch over the attract, 4,546
+pictures, 0 differ.
+
+**Next.** (1) Mirror the PC group-0 uploads and the boot UI uploads (CC/E047-E147, CC/E22E) into the OBJ VRAM image,
+re-measure pc / trail / shadow / bracket / hand; (2) run the builder on the picture path; (3) switch the storage class by
+class where the measure is 0; (4) fold into `CtFrameObjs`. Exercise the dissolve, the status icon and a flee before
+switching those.
+
+**Pinned.** `battle-pieces-vs-built-oam-through-vram-and-cgram` (tools/regress_checks.json, full tier): the per-class
+lines of gato-attack and the attract, as measured (a pinned residual for pc / trail / shadow / bracket -- re-pin only
+when the VRAM image gains the missing uploads, and then the counts should move toward identical, never away).

@@ -63,6 +63,7 @@
 #include "field_canvas.h"  // the compositor's surface the other drawers plot through
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
 #include "battle_pieces.h" // ...its sprites drawn from the pieces the painter recorded
+#include "battle_pieces_cmp.h" // (the pieces check, CT_BATTLE_PIECESCMP)
 #include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
 #include "collision.h"   // CtCollisionShapeSolid (C0/9AD3)
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
@@ -333,6 +334,9 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, uint
       battleTargetCursorRender(&bPieces, bmem, &fm->liveHost); // target hand over the enemy (replaces bracket, $9609==1, P5/A6.4)
     }
     g_mot = km; g_motOwn = CT_MOT_FIXED; g_bObjPalCur = -1; g_bObjSubPrio = -1; }
+  // (a check, CT_BATTLE_PIECESCMP: the pieces against the built OAM through VRAM and CGRAM -- battle_pieces_cmp.h)
+  if (fm->battlePhase && bOam && !g_bFieldOam && !bFieldOamDraw && CtBattlePiecesCmpOn())
+    CtBattlePiecesCmp(&bPieces, &fm->liveHost, &g_bOamHost);
   // (THE LINE LIMITS: the entries' list, plot's note)
   if (fm->battlePhase && g_fw == CAMW && !bFieldOamDraw) CtFramePiecesLimits(&bPieces);
   CtFramePiecesDraw(&bPieces, 0, nCmbPieces, fb);
