@@ -15,6 +15,7 @@ void battleAscArm(CtBattleHost* h, int sel, int isTech, int isPcSide);
 void battleAscTick(CtBattleHost* h, int rel);
 void battleFxAnimTableLoad(CtBattleHost* h);
 extern uint16_t gOamPosScript;
+extern uint8_t gOamFxPosScript; extern int gOamFxPreX[8], gOamFxPreY[8];
 void battleRoleVictims(uint8_t* s);
 
 #endif
