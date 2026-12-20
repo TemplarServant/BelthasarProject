@@ -946,6 +946,18 @@ picture 0 px (port -2). No port error. Authoring note: the leg was written in pi
 leg's start in one run reaches the same game (location, place, HP, gold, flags) with 439 timing bytes apart ($0400,
 $01F8...), and the saved end state is that one run's.
 
+`137s_geno_dome_robot_escort` (15763 frames, from 137r's end, 2026-12-20): 10C's car down to the hall's bottom; first
+west to the southwest room for its fight (`$7F013F` bit 0) -- a fight during the escort reloads the hall and the robot
+obj8 goes back to (21, 8) (its fn0 places it there until `$7F013C` bit 7); north up the conveyor and A on obj8 from
+(21, 9). Its fn2 walks it to (21, 19), then op 95 (move toward the lead's slot) runs until it stands at the southwest
+room's other robot: it moves straight at the lead and stops on whatever wall is in the way, and the conveyor's side
+tiles block it (`$30C0` bit 1). The way that worked: the lead east on row 19, then up the reversed conveyor to its top
+(the robot steps onto the belt after him), down to the bottom with Down+B held while the robot walks down against the
+belt, east on row 32, down the corridor at cols 43-44, west along the bottom hall, north into the southwest room beside
+the other robot: obj8 stops facing it, `$7F013C` bit 7. The chest on the left from (5, 33): a Vigil Hat; A facing
+left from (8, 32) on the doll obj22: `$7F013C` bit 1. **SAME** on both clocks, every change on the same frame, the end
+picture 0 px (port -1). No port error.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of

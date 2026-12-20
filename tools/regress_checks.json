@@ -53072,7 +53072,8 @@
         "playthrough: 137p_geno_dome_first_doll SAME -- locs 101 100 | story D5 | party 030600 | gold 124464 | hp 730 (3) | ctrl 7 | end picture 0 px at port +0",
         "playthrough: 137q_geno_dome_third_power_door SAME -- locs 100 07F 10C 080 10B 07F 100 | story D5 | party 030600 | gold 127894 | hp 651 (6) | ctrl 23 | end picture 0 px at port -1",
         "playthrough: 137r_geno_dome_west_wing SAME -- locs 100 102 100 07F 10B 080 10C | story D5 | party 030600 | gold 131974 | hp 639 (8) | ctrl 15 | end picture 0 px at port -2",
-        "playthrough: 164/193 legs SAME"
+        "playthrough: 137s_geno_dome_robot_escort SAME -- locs 10C 07F 100 | story D5 | party 030600 | gold 132874 | hp 639 (1) | ctrl 9 | end picture 0 px at port -1",
+        "playthrough: 165/194 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -53300,7 +53301,8 @@
         "playthrough: 137p_geno_dome_first_doll SAME -- locs 101 100 | story D5 | party 030600 | gold 124464 | hp 730 (3) | ctrl 7 | end picture 0 px at port +0",
         "playthrough: 137q_geno_dome_third_power_door SAME -- locs 100 07F 10C 080 10B 07F 100 | story D5 | party 030600 | gold 127894 | hp 651 (6) | ctrl 23 | end picture 0 px at port -1",
         "playthrough: 137r_geno_dome_west_wing SAME -- locs 100 102 100 07F 10B 080 10C | story D5 | party 030600 | gold 131974 | hp 639 (8) | ctrl 15 | end picture 0 px at port -2",
-        "playthrough: 193/193 legs SAME"
+        "playthrough: 137s_geno_dome_robot_escort SAME -- locs 10C 07F 100 | story D5 | party 030600 | gold 132874 | hp 639 (1) | ctrl 9 | end picture 0 px at port -1",
+        "playthrough: 194/194 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
