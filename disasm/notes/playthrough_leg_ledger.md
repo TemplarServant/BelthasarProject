@@ -935,6 +935,17 @@ is wide (out of the room, toward the corridor at cols 43-44, onto the conveyor) 
 power door obj28 sets `$7F013E` bit 1 and opens (21, 17). **SAME** on both clocks, every change on the same frame, the
 end picture 0 px (port -1). No port error.
 
+`137r_geno_dome_west_wing` (29618 frames, from 137q's end, 2026-12-20): up through (21, 17) to the room above, its two
+chests (A facing right at (24, 7): a HyperEther; (24, 6): a Full Ether); down the conveyor against its flow and into 102
+by the pod (40, 29): the Proto 4s' fight, then its chests from (60, 22) and (60, 21) facing right (a Lapis, an Elixir);
+north again and up to the hall's top: A facing left at (34, 3) on the hidden way, obj48's Magic Tab; 07F's top car to
+10B, the shaft 080 down to 10C and west through its fights and the robots' boxes, Robo's Cure Beam between them, to the
+room of the two consoles (9, 25). The first try of the west wing's second fight was lost (the party came in at a third
+of its HP); healed first, the pilot won it. **SAME** on both clocks, every change within the leg's offsets, the end
+picture 0 px (port -2). No port error. Authoring note: the leg was written in pieces; replaying the whole pad from the
+leg's start in one run reaches the same game (location, place, HP, gold, flags) with 439 timing bytes apart ($0400,
+$01F8...), and the saved end state is that one run's.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
