@@ -64,6 +64,7 @@
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
 #include "battle_pieces.h" // ...its sprites drawn from the pieces the painter recorded
 #include "battle_pieces_cmp.h" // (the pieces check, CT_BATTLE_PIECESCMP)
+#include "field_bpieces_oam.h" // ...their tiles and colours from the OAM the NMI shipped
 #include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
 #include "collision.h"   // CtCollisionShapeSolid (C0/9AD3)
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
@@ -334,9 +335,18 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, uint
       battleTargetCursorRender(&bPieces, bmem, &fm->liveHost); // target hand over the enemy (replaces bracket, $9609==1, P5/A6.4)
     }
     g_mot = km; g_motOwn = CT_MOT_FIXED; g_bObjPalCur = -1; g_bObjSubPrio = -1; }
-  // (a check, CT_BATTLE_PIECESCMP: the pieces against the built OAM through VRAM and CGRAM -- battle_pieces_cmp.h)
-  if (fm->battlePhase && bOam && !g_bFieldOam && !bFieldOamDraw && CtBattlePiecesCmpOn())
-    CtBattlePiecesCmp(&bPieces, &fm->liveHost, &g_bOamHost);
+  // The pieces take their tiles and colours from the OAM the NMI shipped, through the fight's OBJ VRAM image and the
+  // shipped CGRAM (field_bpieces_oam.c; battle_oam_build.md sec. 8): the list's order, marks and owners stay the
+  // painter's. (A check, CT_BATTLE_PIECESCMP: the painter's own pieces against that OAM, and the pieces drawn --
+  // battle_pieces_cmp.h.)
+  if (fm->battlePhase && bOam && !g_bFieldOam && !bFieldOamDraw) {
+    static CtFramePieces bPainter;
+    const int cmp = CtBattlePiecesCmpOn();
+    if (cmp) { bPainter.n = bPieces.n; memcpy(bPainter.e, bPieces.e, sizeof bPieces.e[0] * (size_t)bPieces.n); }
+    int kept = 0;
+    const int sw = CtBattlePiecesFromOam(&bPieces, CtBattlePieceClasses(), &fm->liveHost, &g_bOamHost, &kept);
+    if (cmp) CtBattlePiecesCmp(&bPainter, &bPieces, sw, kept, &fm->liveHost, &g_bOamHost);
+  }
   // (THE LINE LIMITS: the entries' list, plot's note)
   if (fm->battlePhase && g_fw == CAMW && !bFieldOamDraw) CtFramePiecesLimits(&bPieces);
   CtFramePiecesDraw(&bPieces, 0, nCmbPieces, fb);

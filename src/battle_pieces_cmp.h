@@ -18,7 +18,9 @@ enum { CT_BPCLS_NONE = 0, CT_BPCLS_PC = 1, CT_BPCLS_ENEMY = 2, CT_BPCLS_DISSOLVE
 const uint8_t* CtBattlePieceClasses(void);
 const uint16_t* CtBattleObjVramImage(void);
 
-// field_bpieces_cmp.c: the check itself, on one fight picture's recorded list.
-void CtBattlePiecesCmp(const CtFramePieces* fp, const CtBattleHost* live, const CtBattleHost* shown);
+// field_bpieces_cmp.c: the check itself, on one fight picture's recorded list (`fp`, the painter's) and the list the
+// picture draws (`drawn`: the switch's, field_bpieces_oam.c; `switched` / `kept` its counts).
+void CtBattlePiecesCmp(const CtFramePieces* fp, const CtFramePieces* drawn, int switched, int kept, const CtBattleHost* live,
+                       const CtBattleHost* shown);
 int CtBattlePiecesCmpOn(void);
 #endif
