@@ -967,6 +967,13 @@ Cure Beam under 55% (PILOT_ANY=1 PILOT_HEALTECH=0:1 PILOT_HEAL=55, ~10,800 frame
 presses): Atropos' memory restored, her Ribbon on Robo (Speed +3, Magic Defense +10), control back in 10C. Graded SAME on
 both clocks.
 
+`137u_geno_dome_dolls` (8174 frames, from 137t's end, 2026-12-20): the lasers north of Atropos' room are opened by
+obj9's touch function at (32, 41): op 23 reads the lead's facing (up) and op 30 branches on B held ($00F8 bit 1, C0/66B3);
+then $7F013E bit 3, Robo leaps to the switch and obj0's tile copy E5 opens the corridor. North: a MegaElixir (27, 31),
+the Magic Tab obj38 ($7F014B bit 1). The west column: 15000 G at (2, 41); its door to 10D (the processing plant's scene,
+boxes with A), 10D's east exit to 10C (16, 30) and the Full Ether at (19, 30); back through 10D, the ladder at col 13 and
+the west wing's pods: A facing up at (4, 23) and (15, 23) set $7F013C bits 4 and 5 (the dolls). Graded SAME on both clocks.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
