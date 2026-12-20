@@ -10,6 +10,32 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+## [0.37.0-preview] - 2026-12-20
+
+The game data is the same as 0.36.0's: keep the `ct_assets.dat` you have (the setup does not open by itself).
+
+### Battle
+- The fight's sprites are drawn from the sprite table the game ships each frame, through the fight's own sprite tiles and
+  colours, as the console draws them. The first pictures of a fight that starts with a party member other than the
+  field's lead now show what the cartridge shows (Marle's heal at the start of a fight: 409 pixels were wrong).
+- Magus's Lightning 2 no longer ends 5 frames early: a spell with five targets now plays its fifth target's pose.
+- An enemy turn that finds no target runs no action, as on the cartridge (C1/8E23); the port attacked a party member
+  drawn again instead (found in the Geno Dome).
+
+### Field
+- A lead that lands on a conveyor belt (the Geno Dome) no longer starts moving a frame early.
+- The Geno Dome, played through on the cartridge and the port side by side: its entrance, conveyor, charge, the door to
+  the second room and the first doll match frame for frame.
+
+### Under the hood
+- The decoupling plan: the engines read the game's memory by name instead of by address (P1), and the picture is built
+  from frame parts -- sprites, windows, the screen wipe, the map, brightness, the palette, the text box, the caption
+  plane and the battle's sprite pieces (P3) -- every picture identical to before. The four engines' sound hooks go
+  through one sound port (P4, first step).
+- Tests: the checks a change can reach are selected from a coverage map, the route's saved states are keyed on the
+  oracle's source text (a rebuild that changes nothing no longer replays the route), and a fight's replay keeps its first
+  state and gives up after 20 minutes.
+
 ## [0.36.0-preview] - 2026-12-18
 
 The game data is made again: the extractor's files changed, so on its first start this version opens the setup by
@@ -349,7 +375,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.36.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.37.0-preview...HEAD
+[0.37.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.36.0-preview...v0.37.0-preview
 [0.36.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.35.0-preview...v0.36.0-preview
 [0.35.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.34.0-preview...v0.35.0-preview
 [0.34.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.33.0-preview...v0.34.0-preview
