@@ -64832,10 +64832,10 @@
       "notes": "THE SHADOW'S ATTRIBUTE IS THE COMPOSE'S. CF/EA8A writes the shadow as tile 02 with attribute `$A5E3 | $9F46`; program op C9 (CD/1B78) flips `$9F46` bit 3 and E1 (D1/E70A) swaps the palette rows 1-3 / 5-7 a frame later, so the flipped attribute reaches the screen with the swapped page and the colour never moves. Playthrough leg 157 (the first replica's fight): `$9F46` 0A from f4240, the shadow (5,5,5) on f4240 and f4241. The port read `$9F46` when it drew: the flipped attribute with the unswapped row for one frame (36 px). battle.c shadowAttrCmp / shadowAttrShown, field.c battleShadowRender. The picture stands still for four frames but for the shadow, so the case grades the port's own frame (`lag` 0), on the cartridge's clock (`clock`). disasm/notes/battle_enemy_cells.md. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/battle_draw.c",
-          "find": "  const int sattr = h->shadowAttrShown;",
-          "replace": "  const int sattr = mem[0xA5E3] | mem[0x9F46]; /* MUT: the live byte */",
-          "why": "the attribute is the one the compose wrote"
+          "file": "src/battle_oam.c",
+          "find": "b->h ? b->h->shadowAttrCmp : (uint8_t)(m[BR_OBJ_PRIORITY_BASE] | m[BR_OAM_PALETTE_BITS])",
+          "replace": "(uint8_t)(m[BR_OBJ_PRIORITY_BASE] | m[BR_OAM_PALETTE_BITS]) /* MUT: the live byte */",
+          "why": "the attribute is the one the compose read (the built OAM entry)"
         }
       ]
     },

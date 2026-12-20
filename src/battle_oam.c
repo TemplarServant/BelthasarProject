@@ -218,7 +218,10 @@ static void groundShadow(OamB* b, int cmb) {
   wr(b, OAM_BASE + c, (uint8_t)(m[BR_FOOT_X + cmb] - 8));
   wr(b, OAM_BASE + c + 1, (uint8_t)(m[BR_FOOT_Y + cmb] - 4));
   wr(b, OAM_BASE + c + 2, 0x02);
-  wr(b, OAM_BASE + c + 3, (uint8_t)(m[BR_OBJ_PRIORITY_BASE] | m[BR_OAM_PALETTE_BITS]));
+  // `$A5E3 | $9F46` as the compose read them: the port keeps that read in h->shadowAttrCmp (battle.c, at the compose's
+  // place; op C9's flip of `$9F46` reaches the entry a frame later, with E1's swapped rows). On the cartridge's WRAM
+  // (no host) the bytes are the compose's own.
+  wr(b, OAM_BASE + c + 3, b->h ? b->h->shadowAttrCmp : (uint8_t)(m[BR_OBJ_PRIORITY_BASE] | m[BR_OAM_PALETTE_BITS]));
   b->c9 = (c + 0x10) & 0xFFFF; gStat[CT_BOAM_SHADOWS]++;           // CF/EAB6-EABD
 }
 // CF/E92C: the afterimage, on the frames its countdown `$AB7C,X` lands: four more copies of the cells at the history
