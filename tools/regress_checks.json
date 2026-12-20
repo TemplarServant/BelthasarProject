@@ -47904,6 +47904,34 @@
       ]
     },
     {
+      "name": "field-tutorial-line-fill-box-vs-rule-cartridge",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/tutorial_cmp_fill.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/scene254_tutorial.state"
+      ],
+      "expect": [
+        "tutorial-fill: line 3/3 frames identical"
+      ],
+      "timeout_s": 30,
+      "note_pass": "the combat tutorial's text box keeps its gradient under the yellow line with fill_bottom_lines on",
+      "notes": "The fill_bottom_lines mod lowers a bottom text box by dy=13 (host_text.c fillBoxBegin): the picture is drawn raised by dy, the box at its ROM lines, then both are lowered back. fieldCh5Rows substituted the box run's ch5 window ($1534/$1536) with the first run's buffer word for EVERY line of the run, so with the mod on the colour window (WOBJSEL $20, CGWSEL $12, prev=1) found no pixel inside and the gradient (HDMA ch6) was prevented on all lines -- a flat box under the yellow line, seen on the user's F5 capture (ct_debug_002). The substitution now covers only the `dy` lines the lowered box leaves, dy - (TB_H/2 - cnt/2) of the run (none while the band is narrower than the box by more than dy). The check compares the box band (mid +/- $0127, mid=171) of the port's fill frame against the oracle's band shifted down by dy, at k=28 (mid-open ramp), k=40 (full) and k=60 (settled).",
+      "mutations": [
+        {
+          "file": "src/field_window.c",
+          "find": "      if (sub && a == boxW && buf && buf != boxW && line < 212 &&\n          ((g_fillBoxOn && (int)k < g_fillBoxDyPre - (int)(TB_H / 2 - cnt / 2)) || g_tallBoxOn)) {   // (the mod: the picture's window, not the box's)",
+          "replace": "      if ((g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) { // (the mod: the picture's window, not the box's)",
+          "why": "the box run takes the picture's window on every line again: the colour window prevents the gradient and the box goes flat"
+        }
+      ]
+    },
+    {
       "name": "field-power-tab-box-and-walk-after-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -49145,8 +49173,8 @@
       "mutations": [
         {
           "file": "src/field_window.c",
-          "find": "      if ((g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)",
-          "replace": "      if (0 && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)",
+          "find": "      if (sub && a == boxW && buf && buf != boxW && line < 212 &&\n          ((g_fillBoxOn && (int)k < g_fillBoxDyPre - (int)(TB_H / 2 - cnt / 2)) || g_tallBoxOn)) {   // (the mod: the picture's window, not the box's)",
+          "replace": "      if (0 && sub && a == boxW && buf && buf != boxW && line < 212 &&\n          ((g_fillBoxOn && (int)k < g_fillBoxDyPre - (int)(TB_H / 2 - cnt / 2)) || g_tallBoxOn)) {   // (the mod: the picture's window, not the box's)",
           "why": "the lines a lowered box uncovers keep the box's window: BG1/BG2 off across the whole line, the Telepod's swirl as a strip above the box (the owner's report)"
         },
         {
@@ -53390,7 +53418,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 697 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 698 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

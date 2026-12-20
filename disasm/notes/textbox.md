@@ -646,6 +646,28 @@ reported once (`tbwindow:`). Graded: tools/textbox_rule_cmp.py 0 frames differ o
 cartridge's (the bitmap was 256 px off). The menus' 9-patch (drawCtWindowRect) and the battle's message band
 (drawCtMsgWindow24) still read the baked picture.
 
+### The fill_bottom_lines mod and the colour window (2026-12-20)
+
+The mod draws the picture raised by `dy` (`fillBoxBegin`, host_text.c) and the box at its ROM lines over it, then
+lowers both back (`fillBoxEnd`): the box ends `dy` lines lower than the ROM's, the picture unchanged. The top `dy`
+lines of the box's band are then picture, not box, so `fieldCh5Rows` (field_window.c, channel 5's window-1 table)
+substitutes the box run's window (`$1534` set A / `$1536` set B, the word `00 FF`) with the line's own word of the
+first run's buffer (`$17C8` / `$1890` / `$18CA`...) for the lines the lowered box leaves. The substitution was
+applied to **every** line of the run; with a colour window up (the yellow line: WOBJSEL `$0BDB` = `$20`, CGWSEL
+`$0BDE` = `$12`, prev=1) no pixel was inside the window and the gradient was prevented on all lines — a flat box
+under the yellow line, seen on the user's F5 capture (scene 254, loc 0FE, box at y=144). The substitution now
+covers only the `dy` lines the lowered box leaves: the run starts at the band top `mid-n` (n = `$0127` =
+cnt/2), the lowered box's top is `mid-40+dy`, so `dy - (TB_H/2 - cnt/2)` of the run's lines, none while the band
+is narrower than the box by more than `dy` (n < 40-dy). It applies to the picture's rows (the BG1/BG2 and BG3
+windows, the colour window) but not to the box's own rows (`fieldCh5Rows`'s `sub` flag, 0 from
+`fieldHdmaMathRows`): the box draws at ROM lines before `fillBoxEnd` lowers it, so its window is the box's on
+every one of its lines. The dy is priced at the compose (`g_fillBoxDyPre`, before any `fieldCh5Rows` call;
+`g_fillBoxDy` itself is only set in `fillBoxBegin`). Pinned by `tools/tutorial_cmp_fill.py` (regress
+`field-tutorial-line-fill-box-vs-rule-cartridge`): the band (mid +/- `$0127`) of the fill frame is the
+oracle's band shifted by dy, 0 diffs at k=28/40/60; and by
+`options-fill-bottom-lines-window-rows-follow-the-picture` (the Telepod's uncovered lines take the
+picture's window, not the box's).
+
 ## The treasure box against the cartridge (2026-11-15)
 
 Playthrough leg 93, a chest's "Got 1 Dark Mail!". `$DE:FF00` entry 0 (at `$DE:FF0A`) is
