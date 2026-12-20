@@ -14,8 +14,10 @@ run never reads the file -- and prints every location load (CT_LOADCOST) of each
 The free mode keeps what the game does (the same loads, in the same order) and drops the black frames the SNES spent
 decompressing and uploading.
 """
+import atexit
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -36,6 +38,7 @@ def run(mode, d):
 
 def main():
     d = tempfile.mkdtemp(prefix='ct_sync_')
+    atexit.register(shutil.rmtree, d, True)   # the pictures and settings are read here, never kept
     res = {m: run(m, d) for m in ('frame_perfect', 'free')}
     for m, loads in res.items():
         print('sync: %-13s %s' % (m, ' | '.join('%s %d %d black at f%d' % x for x in loads)))

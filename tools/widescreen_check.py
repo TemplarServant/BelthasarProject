@@ -21,7 +21,9 @@ at the wide screen's edge and the view slides off the middle (`5-edge`, the fair
 at x 0; the forest's fight at f300). When the view stands off the middle the line says where (the screen-fixed boxes
 stay at the middle: what still differs there).
 """
+import atexit
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -63,6 +65,7 @@ def shot(scene, wide, d):
 def main():
     scenes = sys.argv[1:] or ['5', '5-edge', '6', '112', 'roll', 'line', 'forest']
     d = tempfile.mkdtemp(prefix='ct_wide_')
+    atexit.register(shutil.rmtree, d, True)   # the pictures and settings are read here, never kept
     for sc in scenes:
         a, b = shot(sc, '16:9', d), shot(sc, 'off', d)
         if not a or not b:

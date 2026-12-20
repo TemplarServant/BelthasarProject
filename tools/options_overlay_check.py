@@ -13,7 +13,9 @@ Belthasar under SDL_VIDEODRIVER=dummy with CT_SETTINGS pointing at it and CT_OVE
 
 Needs third_party/imgui (tools/get_imgui.ps1); without it Belthasar has no overlay and the check says so.
 """
+import atexit
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -39,6 +41,7 @@ def read_bmp(path):
 
 def main():
     d = tempfile.mkdtemp(prefix='ct_opts_')
+    atexit.register(shutil.rmtree, d, True)   # the pictures and settings are read here, never kept
     ini, bmp = os.path.join(d, 'ct_settings.ini'), os.path.join(d, 'shot.bmp')
     open(ini, 'w').write(INI)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_SETTINGS=ini,

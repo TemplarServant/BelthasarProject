@@ -17,6 +17,7 @@
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
+#include "battle_oam_check.h"
 
 #define OAM_BASE      0x0700                 // the mirror: $0700-$08FF (128 x X Y name attr) ...
 #define OAM_HI        0x0200                 // ... and its high table $0900-$091F at image offset 0x200
@@ -36,6 +37,9 @@
 // What the builds laid, counted for the checks' coverage lines (debug only; nothing reads it back into the game).
 static long gStat[CT_BOAM_STATS];
 const long* CtBattleOamBuildStats(void) { return gStat; }
+// ...and what laid each entry, for the pieces check (battle_pieces_cmp.h): set where an entry's Y is stored.
+static uint8_t gTag[128];
+const uint8_t* CtBattleOamBuildTags(void) { return gTag; }
 
 typedef struct {
   const uint8_t* m;                          // the port's $7E plane at the compose
@@ -46,6 +50,7 @@ typedef struct {
   uint8_t dp39[0x20];                        // $1D39,X: the front entry's state (CF/E858, CF/E85F, CF/E902)
   int c9;                                    // $1DC9: the OAM cursor (a byte offset from $0700)
   int c5, c7;                                // $1DC5 the object, $1DC7 its byte count
+  uint8_t tag;                               // (the check's: what the stores below lay, CT_BOAMTAG_* | cmb << 4)
 } OamB;
 
 static uint8_t rb(const OamB* b, long o) { return b->rom ? CtRomByte(b->rom, b->rl, o) : 0; }
@@ -60,6 +65,7 @@ static uint8_t rd(const OamB* b, int a) {
 static void wr(OamB* b, int a, uint8_t v) {   // only the mirror is the builder's; a store past it is dropped
   a &= 0xFFFF;
   if (a >= OAM_BASE && a < OAM_END) b->oam[a - OAM_BASE] = v;
+  if (a >= OAM_BASE && a < OAM_BASE + 0x200 && (a & 3) == 1) gTag[(a - OAM_BASE) >> 2] = b->tag;
 }
 // The boot's two tables, CC/E414-E464: $8E2D[c] = CC:F4C4[(c >> 2) & 3] and $902D[c] = c >> 4 for c < $200; the
 // cursor runs past them only when a frame lays more than 124 entries -- then the ROM reads what follows in WRAM.
@@ -197,8 +203,9 @@ static void numberRow(OamB* b, int cmb) {
 // CF/EDB8: the entry's first OAM, one of three.
 static void entryHead(OamB* b, int cmb) {
   const uint8_t* m = b->m;
-  if (m[BR_SHOWDAMAGE_STATE]) { numberRow(b, cmb); return; }       // CF/EDB8-EDBD
-  if (!m[BR_ACTION_ACTIVE] && !m[BR_OUTCOME_STAGED]) { statusIcon(b, cmb); return; }   // CF/EDC0-EDCA
+  if (m[BR_SHOWDAMAGE_STATE]) { b->tag = (uint8_t)(CT_BOAMTAG_NUMBER | cmb << 4); numberRow(b, cmb); return; }       // CF/EDB8-EDBD
+  if (!m[BR_ACTION_ACTIVE] && !m[BR_OUTCOME_STAGED]) { b->tag = (uint8_t)(CT_BOAMTAG_ICON | cmb << 4); statusIcon(b, cmb); return; }   // CF/EDC0-EDCA
+  b->tag = (uint8_t)(CT_BOAMTAG_FX | cmb << 4);
   fxObjects(b, cmb, 1);                                             // CF/EDCD-EDF6
 }
 // CF/EA8A: the ground shadow, one entry and four slots. Its flag `$A5CC,X` is the port's h->ascShadow (ops D0 / D1).
@@ -206,6 +213,7 @@ static void groundShadow(OamB* b, int cmb) {
   const uint8_t* m = b->m;
   if (!(b->h ? b->h->ascShadow[cmb] : m[BR_SHADOW_ON + cmb]) || m[BR_HIDDEN + cmb]) return;   // CF/EA8A-EA92
   int c = b->c9;
+  b->tag = (uint8_t)(CT_BOAMTAG_SHADOW | cmb << 4);
   wr(b, OAM_BASE + c, (uint8_t)(m[BR_FOOT_X + cmb] - 8));
   wr(b, OAM_BASE + c + 1, (uint8_t)(m[BR_FOOT_Y + cmb] - 4));
   wr(b, OAM_BASE + c + 2, 0x02);
@@ -221,6 +229,7 @@ static void afterimage(OamB* b, int cmb) {
   const uint8_t* m = b->m;
   if (!(b->h ? b->h->trailCmp[cmb] : (uint8_t)(m[BR_TRAIL_DRAW_COUNT + cmb] - 1) == 0)) return;   // CF/E92E-E931
   gStat[CT_BOAM_TRAILS]++;
+  b->tag = (uint8_t)(CT_BOAMTAG_TRAIL | cmb << 4);
   for (int k = 0; k < 4; k++) {                                     // CF/E939-E998
     int xl, xh, yl, yh;                                             // $32/$34, $33/$35
     if (b->h) { xl = b->h->trailXCmp[cmb][k] & 0xFF; xh = (b->h->trailXCmp[cmb][k] >> 8) & 0xFF;
@@ -274,10 +283,11 @@ void CtBattleOamBuild(const uint8_t* mem, const CtBattleHost* h, uint8_t* oam) {
         entryHead(&b, cmb);                                         // CF/E8D4
         int src = rb(&b, ROM_TEMPLATE_PTR + obj * 2) | (rb(&b, ROM_TEMPLATE_PTR + obj * 2 + 1) << 8);
         groupsCopy(&b, src, ((b.c7 + 1) >> 4) & 0xFFFF);           // CF/E8D7-E8F1
+        b.tag = (uint8_t)(CT_BOAMTAG_CELL | cmb << 4);
         if (!mem[BR_HIDDEN + cmb])                                  // CF/EAD7
           cellsLay(&b, cmb, (mem[BR_FOOT_X + cmb] + sext8(mem[BR_DRAW_OFFSET_X + cmb])) & 0xFFFF,
                    (mem[BR_FOOT_Y + cmb] + sext8(mem[BR_DRAW_OFFSET_Y + cmb])) & 0xFFFF);   // CF/EADD-EB14
-        if (mem[BR_ACTION_ACTIVE] && !mem[BR_SHOWDAMAGE_STATE]) fxObjects(&b, cmb, 0);   // CF/E8F7 -> CF/EDF7
+        if (mem[BR_ACTION_ACTIVE] && !mem[BR_SHOWDAMAGE_STATE]) { b.tag = (uint8_t)(CT_BOAMTAG_FX | cmb << 4); fxObjects(&b, cmb, 0); }   // CF/E8F7 -> CF/EDF7
         if (b.dp39[obj]) { b.dp39[obj] = 0x80; goto trail; }        // CF/E8FA-E904
       }
     }

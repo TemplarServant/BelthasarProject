@@ -5,6 +5,8 @@ r"""The playthrough: one route from power-on to "The End", played on the rule's 
     python tools/playthrough.py play <leg>|all          play the route's legs on the cartridge, writing their end states
     python tools/playthrough.py cmp  <leg>[,<leg>..]|all [-v] [-jN] each leg on both sides from its start state (-jN: N at a time)
     python tools/playthrough.py scene <leg> "<pad>"     authoring: the pad, then a scene played by its boxes (A when one waits)
+    python tools/playthrough.py key-selftest            prove the oracle source key's rules on a copy of the closure
+    python tools/playthrough.py keys [--migrate]        the cached leg states' keys: fresh, migratable (an earlier key form), stale, missing
 
 The route (tools/playthrough/route.txt) is the cartridge's pad, frame by frame, in the --btnscript grammar (`hexbtn:frames`,
 LakeSnes serial order: B=1 Y=2 Sel=4 Start=8 Up=10 Down=20 Left=40 Right=80 A=100 X=200 L=400 R=800), cut into legs:
@@ -416,6 +418,119 @@ def _oracle_sha():
     return m._exe_sha(oracle if os.path.exists(oracle) else CT)
 
 
+def key_selftest():
+    """Prove oracle_source_sha's rules (src3:) and the src2 migration, on a temporary copy of the oracle's closure."""
+    global ORACLE_KEYS
+    import json
+    import tempfile
+    _ABSENT = object()
+    fails = 0
+    tmp = tempfile.mkdtemp()
+    try:
+        def copy_rel(rel):
+            dst = os.path.join(tmp, rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(os.path.join(ROOT, rel), dst)
+        copy_rel('CMakeLists.txt')
+        for name in os.listdir(os.path.join(ROOT, 'snes')):
+            if name.endswith('.c'):
+                copy_rel('snes/' + name)
+        for rel in _oracle_closure(ROOT)[1]:
+            copy_rel(rel)
+        base3, base2 = oracle_source_sha(tmp), oracle_source_sha_v2(tmp)
+        # (name, file, old, new, src3 stays the same?, src2 stays the same?)
+        cases = [
+            ('a comment added', 'src/rom_verify.h', 'void CtRomSetPath(const char* path);',
+             'void CtRomSetPath(const char* path);   // a comment', True, True),
+            ('an unused prototype', 'src/scene.h', 'int CtFieldSceneLayers(void* h, CtSceneLayers* out);',
+             'int CtFieldSceneLayers(void* h, CtSceneLayers* out);\nuint32_t CtFieldSceneBakeGenX(void* h);', True, False),
+            ('two unused prototypes', 'src/scene.h', 'int CtFieldSceneLayers(void* h, CtSceneLayers* out);',
+             'int CtFieldSceneLayers(void* h, CtSceneLayers* out);\nint Aaa1(void);\nstatic long* Bbb2(int x, const char* y);',
+             True, False),
+            ("a used prototype's signature", 'src/rom_verify.h', 'void CtRomSetPath(const char* path);',
+             'void CtRomSetPath(char* path);', False, False),
+            ('a second prototype of a used function', 'src/rom_verify.h', 'void CtRomSetPath(const char* path);',
+             'void CtRomSetPath(const char* path);\nvoid CtRomSetPath(const char* path);', False, False),
+            ('a call statement', 'src/rom_verify.h', 'void CtRomSetPath(const char* path);',
+             'void CtRomSetPath(const char* path);\nCtRomSetPathX(path);', False, False),
+            ('a return of a call', 'src/rom_verify.h', 'void CtRomSetPath(const char* path);',
+             'void CtRomSetPath(const char* path);\nreturn Zzz9(path);', False, False),
+        ]
+        for name, rel, old, new, want3, want2 in cases:
+            path = os.path.join(tmp, rel)
+            with open(path, encoding='utf-8', newline='') as f:
+                text = f.read()
+            if text.count(old) != 1:
+                print('FAIL %s: anchor not found in %s' % (name, rel)); fails += 1; continue
+            with open(path, 'w', encoding='utf-8', newline='') as f:
+                f.write(text.replace(old, new))
+            try:
+                got3, got2 = oracle_source_sha(tmp), oracle_source_sha_v2(tmp)
+            finally:
+                with open(path, 'w', encoding='utf-8', newline='') as f:
+                    f.write(text)
+            same3, same2 = got3 == base3, got2 == base2
+            if same3 == want3 and same2 == want2:
+                print('PASS %s: src3 %s, src2 %s' % (name, 'same' if same3 else 'changed', 'same' if same2 else 'changed'))
+            else:
+                print('FAIL %s: src3 %s (want %s), src2 %s (want %s)' % (
+                    name, 'same' if same3 else 'changed', 'same' if want3 else 'changed',
+                    'same' if same2 else 'changed', 'same' if want2 else 'changed')); fails += 1
+        # The src2 migration, on the real tree's key but with a temp record file.
+        saved_keys, saved_legacy, saved_src = ORACLE_KEYS, _SHA.get('legacy', _ABSENT), _SHA.get('src', _ABSENT)
+        make = lambda sha: 'leg|' + sha
+        keyfile = os.path.join(tmp, 'key-selftest.key')
+        record = os.path.join(tmp, '_playthrough_oracle_keys.json')
+        try:
+            ORACLE_KEYS = record
+            _SHA.pop('legacy', None)
+            with open(keyfile, 'w', encoding='utf-8', newline='') as f:
+                f.write(make(oracle_source_sha_v2()))
+            if key_fresh(keyfile, make) and open(keyfile).read().strip() == make(_oracle_sha()):
+                print('PASS a src2 key is accepted and rewritten')
+            else:
+                print('FAIL a src2 key is accepted and rewritten'); fails += 1
+            seen = {}
+            if os.path.exists(record):
+                try:
+                    with open(record, encoding='utf-8') as f:
+                        seen = json.load(f)
+                except (OSError, ValueError):
+                    seen = {}
+            current = _oracle_sha()
+            if 'src2:selftest-seen' not in seen.get(current, []):
+                seen.setdefault(current, []).append('src2:selftest-seen')
+            with open(record, 'w', encoding='utf-8', newline='') as f:
+                json.dump(seen, f, indent=1, sort_keys=True)
+            _SHA.pop('legacy', None)
+            with open(keyfile, 'w', encoding='utf-8', newline='') as f:
+                f.write(make('src2:selftest-seen'))
+            if key_fresh(keyfile, make):
+                print('PASS a src2 key the clone saw under this key is accepted')
+            else:
+                print('FAIL a src2 key the clone saw under this key is accepted'); fails += 1
+            with open(keyfile, 'w', encoding='utf-8', newline='') as f:
+                f.write(make('src2:selftest-never'))
+            if not key_fresh(keyfile, make):
+                print('PASS an unseen src2 key is refused')
+            else:
+                print('FAIL an unseen src2 key is refused'); fails += 1
+        finally:
+            ORACLE_KEYS = saved_keys
+            for key, saved in (('legacy', saved_legacy), ('src', saved_src)):
+                if saved is _ABSENT:
+                    _SHA.pop(key, None)
+                else:
+                    _SHA[key] = saved
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if fails:
+        print('playthrough key selftest: %d FAILED' % fails)
+        return 1
+    print('playthrough key selftest: OK')
+    return 0
+
+
 def key_of(legs, i, oracle_sha=None):
     """What leg i's end state is made of: every pad from power-on through it, and the oracle that played them
     (oracle_sha: that hash, default _oracle_sha())."""
@@ -442,6 +557,45 @@ def key_of(legs, i, oracle_sha=None):
         with open(state_of(legs[j]['name']), 'rb') as f:
             h.update(hashlib.sha1(f.read()).digest())
     return h.hexdigest()
+
+
+def keys_report(legs, migrate):
+    """Report each cached leg state's key against key_of, migrating the ones an earlier key form still matches."""
+    counts = {'fresh': 0, 'migrated': 0, 'migratable': 0, 'stale': 0, 'missing': 0}
+    first_stale = None
+    legacy_shas = None
+    for i, lg in enumerate(legs):
+        name = lg['name']
+        st, kf = state_of(name), state_of(name) + '.key'
+        if not os.path.exists(st) or not os.path.exists(kf):
+            status = 'missing'
+        else:
+            stored = open(kf).read().strip()
+            if stored == key_of(legs, i):
+                status = 'fresh'
+            else:
+                migratable = os.environ.get('PT_ORACLE_KEY') != 'exe'
+                if migratable:
+                    if legacy_shas is None:
+                        legacy_shas = _legacy_oracle_shas()
+                    migratable = any(stored == key_of(legs, i, x) for x in legacy_shas)
+                if migratable:
+                    if migrate:
+                        key_fresh(kf, lambda o, i=i: key_of(legs, i, o))
+                        status = 'migrated'
+                    else:
+                        status = 'migratable'
+                else:
+                    status = 'stale'
+        if status == 'stale' and first_stale is None:
+            first_stale = name
+        counts[status] += 1
+        if status != 'fresh':
+            print('  %s: %s' % (name, status))
+    print('keys: %d legs: %d fresh, %d migrated, %d migratable, %d stale, %d missing (first stale: %s)' % (
+        len(legs), counts['fresh'], counts['migrated'], counts['migratable'], counts['stale'],
+        counts['missing'], first_stale if first_stale is not None else 'none'))
+    return 0
 
 
 def ensure_states(legs, upto):
@@ -1015,6 +1169,8 @@ def main():
     a = sys.argv[1:]
     if not a:
         sys.exit(__doc__)
+    if a[0] == 'key-selftest':
+        sys.exit(key_selftest())
     legs = route()
     if a[0] == 'try':
         i = find(legs, a[1])
@@ -1027,6 +1183,8 @@ def main():
         for k, v in chains(oracle_timeline(start, pad)).items():
             print('%-5s %s' % (k, ' '.join('%s@%d' % (x, f) for f, x in v)))
         print('try: %d frames from %s -> %s (picture build/_playthrough/try.png)' % (sum(n for _, n in pad), start, out))
+    elif a[0] == 'keys':
+        sys.exit(keys_report(legs, '--migrate' in a))
     elif a[0] == 'route':
         # route <leg> "<prefix pad>" <tile x> <tile y> [--exit] [--max N]: the prefix from the leg's start, then route_walk.
         i = find(legs, a[1])

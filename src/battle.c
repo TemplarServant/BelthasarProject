@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "battle_oam_check.h"
 #include "battle.h"
 #include "player.h"      // CtJoypadHeldWord: the battle NMI's C2/84D2 (the pad latch CD/0340 reads $F8)
 #include "objslot.h"
@@ -444,7 +445,8 @@ int CtBattleEnemyGatherTiles(int cmb, int id, int pose, int type, int16_t* vtile
 }
 // The NMI's OBJ uploads, for the picture's VRAM image of the fight's OBJ tiles (field.c): CF/E3F8 ships group `group`
 // (`$A4`, cmb -1), CF/E481 the one combatant `cmb` (group -1); a corpse's dissolve ends (group -2, cmb); CD/3ED2 ships an
-// effect OBJ sheet from `$7E:2D00` to VRAM word `cmb` (group -3, battleFxObjSheetPack). NULL: nobody keeps the image.
+// effect OBJ sheet from `$7E:2D00` to VRAM word `cmb` (group -3, battleFxObjSheetPack); the boot NMI's step `cmb` (1, 2) of
+// CC/E000 ships the UI's OBJ tiles (group -4). NULL: nobody keeps the image.
 void (*g_ctBattleObjUploadHook)(const uint8_t* mem, int group, int cmb) = NULL;
 // Run k (0-7) of CF/E3F8's table: group k & 3's first (k < 4) or second run -- its VRAM word (CC:F967[k]) and its byte
 // count (CC:F977[k]; 0 = no run, CF/E45B). Returns 0 when unreadable.
@@ -2120,6 +2122,14 @@ void CtBattlePcLadderTick(CtBattleHost* h) {
     return;
   }
   h->pcLadderTick = 0;
+  // The NMI between the two calls ships the seats' tiles: CF/E3F8 on `$E5` set and `$A4` = 0 (the group-0 runs, the
+  // mirror as the last gather left it), before this call's gathers. From the main loop on battleUploadService is that NMI;
+  // in the entrance (the boot's ladder, before it) the ladder carries it. MEASURED (tools/battle_pieces_cmp.py --oracle
+  // gato-attack, b74 / b84 / b94 / b104): shipped on the frame of the `INC $E5`, the image showed the new pose a picture
+  // before the cartridge.
+  if (g_ctBattleObjUploadHook && s[BR_GROUP_UPLOAD_REQ] && !s[BR_SCHED_GROUP] && !s[BR_ACTION_ACTIVE]
+      && !(h->mvInited && h->frames > battleBootIntro(h)))
+    g_ctBattleObjUploadHook(s, 0, -1);
   s[BR_GROUP_UPLOAD_REQ] = 0;                                                // 136A1 STZ $E5 (then the seat loop on $A4)
   // A dead seat's fallen pose sits in $9907 (pcPub, written by CtBattlePcLadderFallen), which the stance draws.
   for (int seat = 0; seat < 3; seat++) {
@@ -5540,12 +5550,29 @@ static void battleOamUpload(const CtBattleHost* h) {               // CF/E300-E3
 // main loop ran a program's sprite cloud (CD/2BFC, after the compose: h->fxCloudRan) gets that op's two MVPs on the
 // image and the cloud's entries 4-19 and $0901-$0904 from the live page. One record a frame: the battle frame (int32
 // LE, bit 30 set when the NMI ships no OAM: CtBattleNmiUploads) and the 0x220 bytes. tools/battle_oam_cmp.py grades it against the oracle's OAM (disasm/notes/battle_oam_build.md).
+// The image is kept for CT_BATTLE_PIECESCMP too (battle_pieces_cmp.h): the last one an NMI shipped, with what laid
+// each entry, for the pieces check of the picture that NMI's copy paints.
+static uint8_t gShipImg[0x220], gShipTag[128];
+static const CtBattleHost* gShipOwner;
+static int gShipF = -1;
+int CtBattleOamShipped(const CtBattleHost* live, const uint8_t** img, const uint8_t** tags) {
+  if (!live || live != gShipOwner || gShipF < 0) return -1;
+  if (img) *img = gShipImg;
+  if (tags) *tags = gShipTag;
+  return gShipF;
+}
+static int battlePiecesCmpEnv(void) {
+  static int on = -1;
+  if (on < 0) { const char* e = getenv("CT_BATTLE_PIECESCMP"); on = (e && *e && *e != '0') ? 1 : 0; }
+  return on;
+}
 static void battleOamBuildCheck(const CtBattleHost* h) {
-  static const char* path = (const char*)1; static FILE* fo; static uint8_t img[0x220];
-  static const CtBattleHost* owner; static int builtF = -1;
+  static const char* path = (const char*)1; static FILE* fo; static uint8_t img[0x220], tag[128];
+  static const CtBattleHost* owner; static int builtF = -1, tagF = -1;
   if (path == (const char*)1) { path = getenv("CT_BATTLE_OAMBUILD"); if (path && *path) fo = fopen(path, "wb"); }
-  if (!fo || !h || !h->mem || gOamOwner != h || !gOamCmpOn) return;
-  if (owner != h) { owner = h; builtF = -1; memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); }
+  if ((!fo && !battlePiecesCmpEnv()) || !h || !h->mem || gOamOwner != h || !gOamCmpOn) return;
+  if (owner != h) { owner = h; builtF = -1; memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); memset(tag, 0, sizeof tag);
+                    tagF = -1; gShipOwner = NULL; gShipF = -1; }
   // The mirror is the fight's only once its frame service has run: CD/0C95 dispatches the NMI on `$7E` (CD:0C83 = 09F1,
   // 088D, 088D), which CD:039D sets to 01 at the band's arm (battleBootBandArm), and CD/088D ships the mirror (CD/08B4
   // -> CF/E300) BEFORE it composes (CD/0989-0997 -> CF/E83A). So the arm frame's NMI ships `$0700` as the boot left it --
@@ -5556,12 +5583,20 @@ static void battleOamBuildCheck(const CtBattleHost* h) {
   // image is the WRAM mirror as it stands. battle_oam_build.md sec. 5 item 1.
   if (gOamCmpF < battleBootBandArm(h)) { memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); builtF = gOamCmpF; }
   else if (builtF != gOamCmpF) { CtBattleOamBuild(gOamCmpMem, &gOamCmpHost, img); builtF = gOamCmpF; }
+  if (tagF != builtF) {                                          // (what laid each entry: the pieces check's)
+    if (gOamCmpF < battleBootBandArm(h)) memset(tag, 0, sizeof tag);
+    else if (!gOamCmpHost.composeHeld) memcpy(tag, CtBattleOamBuildTags(), sizeof tag);
+    tagF = builtF;
+  }
   if (h->fxCloudRan) {                                            // CD/2BFC's MVPs (battle_effects.c op 80 09), then its records
     memmove(img + 0x50, img + 0x10, 0x1B0);
     memmove(img + 0x205, img + 0x201, 0x1B);
     memcpy(img + 0x10, h->mem + BR_FX_CLOUD_OAM_X, 0x40);
     memcpy(img + 0x201, h->mem + BR_OAM_HIGH_TABLE + 1, 4);
+    memmove(tag + 20, tag + 4, 108); memset(tag + 4, CT_BOAMTAG_CLOUD, 16);
   }
+  if (CtBattleNmiUploads(h)) { memcpy(gShipImg, img, sizeof img); memcpy(gShipTag, tag, sizeof tag); gShipOwner = h; gShipF = gOamCmpF; }
+  if (!fo) return;
   int32_t f = h->frames | (CtBattleNmiUploads(h) ? 0 : 0x40000000);   // (bit 30: this NMI ships nothing, CF/E300's gates)
   uint8_t fb[4] = { (uint8_t)f, (uint8_t)(f >> 8), (uint8_t)(f >> 16), (uint8_t)(f >> 24) };
   fwrite(fb, 1, 4, fo); fwrite(img, 1, sizeof img, fo); fflush(fo);
@@ -5971,6 +6006,10 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
     battleUploadService(h);                                    // the NMI's CF/E3F8, every frame from the main loop on
     if (!sndStalled) h->schedWalk = battleIterFrameA(h, fxTd); // frame A: C1/109D's wait has returned
   }
+  // The boot NMI's step machine (`$98CA` 1 -> 4, CC/E000, one step an NMI from the resume): steps 1 and 2 ship the UI's
+  // OBJ tiles (CC/E047-E0A1, CC/E0EB-E147 + CC/E22E) two and one frame before step 3's sheet (CtBattleBootSheetFrame).
+  if (g_ctBattleObjUploadHook && h->frames >= battleBootResumeFrame(h) + 1 && h->frames <= battleBootResumeFrame(h) + 2)
+    g_ctBattleObjUploadHook(s, -4, h->frames - battleBootResumeFrame(h));
   battleNmiHead(h);                                            // D1/E7AF + CD/08A4-08F1 (the effect layer's NMI head)
   if (g_fxShadowStageDue) { g_fxShadowStageDue = 0; battleShadowStage(h->mem); }   // (the teardown's CD/048F, above)
   // C0/0409, the tail of the field's staging C0/039B (C0/038F, in C0/024C): `LDX #2000 / LDY #2200 / LDA #01FF / MVN

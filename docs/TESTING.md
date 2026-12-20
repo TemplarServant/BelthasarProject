@@ -800,6 +800,18 @@ are the script's, after the compose), the afterimage's countdown `$AB88` steps a
 (after the recorder, before the script), and an effect object a script teleports keeps its old point in the copy.
 Re-pin only with fewer differing frames, each change explained from the cartridge.
 
+
+### battle-pieces-vs-built-oam-through-vram-and-cgram (`tools/battle_pieces_cmp.py gato-attack attract`)
+
+Step 2's measurement (disasm/notes/battle_oam_build.md sec. 7), port only: with `CT_BATTLE_PIECESCMP=1` Belthasar lays,
+for every fight picture and each class of piece alone, the pieces the painter recorded against the port's built OAM
+(the image the NMI shipped; entries 0-3 from the host's bracket / hand latch) drawn through the port's OBJ VRAM image and
+its shipped CGRAM. GATO's attack (seeded with the cartridge's VRAM, as tools/battle_ab.py vram=True) and the attract's
+three fights: enemy, effect objects, number rows and the cloud identical on every picture (the hand too, but only through
+the GATO seed's field VRAM); PC cells, the
+afterimage, the ground shadow and the bracket a PINNED RESIDUAL (tiles only: the VRAM image has no PC group-0 uploads
+and no boot UI tiles; `--oracle` shows the pieces equal the cartridge's own OAM + VRAM + CGRAM). Re-pin only when a class
+moves toward identical or a piece's source is switched, each move explained.
 ### field-battle-miss-forced (physical MISS presentation, battle_miss_evade.md)
 
 The physical to-hit MISS (`C1/DC64`: miss iff `hit×100/evade < rand(0..99)`, hit =
