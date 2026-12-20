@@ -6,6 +6,7 @@ r"""The playthrough: one route from power-on to "The End", played on the rule's 
     python tools/playthrough.py cmp  <leg>[,<leg>..]|all [-v] [-jN] each leg on both sides from its start state (-jN: N at a time)
     python tools/playthrough.py scene <leg> "<pad>"     authoring: the pad, then a scene played by its boxes (A when one waits)
     python tools/playthrough.py key-selftest            prove the oracle source key's rules on a copy of the closure
+    python tools/playthrough.py keys [--migrate]        the cached leg states' keys: fresh, migratable (an earlier key form), stale, missing
 
 The route (tools/playthrough/route.txt) is the cartridge's pad, frame by frame, in the --btnscript grammar (`hexbtn:frames`,
 LakeSnes serial order: B=1 Y=2 Sel=4 Start=8 Up=10 Down=20 Left=40 Right=80 A=100 X=200 L=400 R=800), cut into legs:
@@ -556,6 +557,45 @@ def key_of(legs, i, oracle_sha=None):
         with open(state_of(legs[j]['name']), 'rb') as f:
             h.update(hashlib.sha1(f.read()).digest())
     return h.hexdigest()
+
+
+def keys_report(legs, migrate):
+    """Report each cached leg state's key against key_of, migrating the ones an earlier key form still matches."""
+    counts = {'fresh': 0, 'migrated': 0, 'migratable': 0, 'stale': 0, 'missing': 0}
+    first_stale = None
+    legacy_shas = None
+    for i, lg in enumerate(legs):
+        name = lg['name']
+        st, kf = state_of(name), state_of(name) + '.key'
+        if not os.path.exists(st) or not os.path.exists(kf):
+            status = 'missing'
+        else:
+            stored = open(kf).read().strip()
+            if stored == key_of(legs, i):
+                status = 'fresh'
+            else:
+                migratable = os.environ.get('PT_ORACLE_KEY') != 'exe'
+                if migratable:
+                    if legacy_shas is None:
+                        legacy_shas = _legacy_oracle_shas()
+                    migratable = any(stored == key_of(legs, i, x) for x in legacy_shas)
+                if migratable:
+                    if migrate:
+                        key_fresh(kf, lambda o, i=i: key_of(legs, i, o))
+                        status = 'migrated'
+                    else:
+                        status = 'migratable'
+                else:
+                    status = 'stale'
+        if status == 'stale' and first_stale is None:
+            first_stale = name
+        counts[status] += 1
+        if status != 'fresh':
+            print('  %s: %s' % (name, status))
+    print('keys: %d legs: %d fresh, %d migrated, %d migratable, %d stale, %d missing (first stale: %s)' % (
+        len(legs), counts['fresh'], counts['migrated'], counts['migratable'], counts['stale'],
+        counts['missing'], first_stale if first_stale is not None else 'none'))
+    return 0
 
 
 def ensure_states(legs, upto):
@@ -1143,6 +1183,8 @@ def main():
         for k, v in chains(oracle_timeline(start, pad)).items():
             print('%-5s %s' % (k, ' '.join('%s@%d' % (x, f) for f, x in v)))
         print('try: %d frames from %s -> %s (picture build/_playthrough/try.png)' % (sum(n for _, n in pad), start, out))
+    elif a[0] == 'keys':
+        sys.exit(keys_report(legs, '--migrate' in a))
     elif a[0] == 'route':
         # route <leg> "<prefix pad>" <tile x> <tile y> [--exit] [--max N]: the prefix from the leg's start, then route_walk.
         i = find(legs, a[1])
