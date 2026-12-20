@@ -920,6 +920,21 @@ What it found, one port error: an enemy turn whose handler resolved no target (`
 Guard's tech 14 hit Magus on the port, the gauges froze 173 frames, and the fight ended 18 frames late with Robo one
 HP apart. battle_ai_interp.md sec. 27; src/battle.c battleOpenAction `enemy-notarget`.
 
+`137q_geno_dome_third_power_door` (20733 frames, from 137p's end, 2026-12-20): the hall 100 has two halves the
+start cannot join on foot: the gate at (38, 17-19) shuts the east side, and the conveyor (cols 34-35) runs south. The
+elevator room 07F has no exit records: stepping into the car carries the lead between fixed pairs -- the hall's bottom
+(39, 41) and 10C (42, 33), the hall's top (43, 5) and 10B (55, 31). So: down to (39, 41), 10C out at (38, 31) into the
+shaft 080 (its box), up to 10B, its fight (route_walk's Pilot), 10B's car to (43, 5); A on obj12 at (32, 9) from below
+(`$7F013D` bit 2: the conveyor now runs north); A on obj13 at (40, 17) (bit 3: the gate opens); the menu: Robo's Cure
+Beam on Crono twice and Robo; west on row 19 (B) past the conveyor; A on the wall pod obj11 at (26, 17) (bit 1: the pod
+at (24-25, 16-17) opens); down the conveyor against its flow (B), round to the station room (its fight on the way), up
+into the station's pod (obj25: the charge, `$7F013C` bit 6) and the run: the spark obj9's 96 steps (`$7F020E`) last
+~700 frames of running, and the way round (down the room, east along the bottom hall, up to the conveyor, north on it,
+west to the pod) needs nearly all of them -- running straight it ran out at the conveyor's top; diagonals where the hall
+is wide (out of the room, toward the corridor at cols 43-44, onto the conveyor) gave the ~60 frames. Into the pod: the
+power door obj28 sets `$7F013E` bit 1 and opens (21, 17). **SAME** on both clocks, every change on the same frame, the
+end picture 0 px (port -1). No port error.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
