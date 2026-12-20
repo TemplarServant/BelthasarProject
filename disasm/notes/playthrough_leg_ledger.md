@@ -958,6 +958,15 @@ the other robot: obj8 stops facing it, `$7F013C` bit 7. The chest on the left fr
 left from (8, 32) on the doll obj22: `$7F013C` bit 1. **SAME** on both clocks, every change on the same frame, the end
 picture 0 px (port -1). No port error.
 
+`137t_geno_dome_atropos` (18925 frames, from 137s's end, 2026-12-20): out of the southwest room to the hall's bottom
+car, up to 10C; the chest at (45, 44) from (45, 45) facing up (a Lapis); a HyperEther on Robo from the item menu (its MP
+back to 69 for Cure Beam). West along 10C's bottom row the scene starts at (31, 44): the robot at the console, Atropos.
+A plain idle never ends it (scene_play left control off for 8000 frames): every box waits for A, taken here every 42
+frames (72 presses before the fight). The fight is Robo alone in seat 0 against Atropos XR, played by the pilot with
+Cure Beam under 55% (PILOT_ANY=1 PILOT_HEALTECH=0:1 PILOT_HEAL=55, ~10,800 frames). After it the scene again (29 more
+presses): Atropos' memory restored, her Ribbon on Robo (Speed +3, Magic Defense +10), control back in 10C. Graded SAME on
+both clocks.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
