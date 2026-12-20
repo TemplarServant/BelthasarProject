@@ -1155,6 +1155,54 @@ int g_fieldVramReal = 1;          // 0: a WRAM seed with no VRAM (CT_SEED_VRAM) 
 // its VRAM words (CE:F17C[cmb], CE:F156[type] bytes) and its mirror are blank, and an upload ships the blank mirror until
 // a gather builds the combatant again (g_bObjBlankGen = the gather count at the dissolve's end; ~0 = not blank).
 static uint32_t g_bObjBlankGen[11] = { ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u };
+// One DMA run into the image as channel 7 ships it (`$4370` = 01, `$4371` = 18): `bytes` from `src` -- `$7E:addr`
+// (mem) or the ROM's long address `rom` (a bank-C0+ offset) -- to VRAM word `vw`.
+static void battleObjShip(const uint8_t* mem, int src, long rom, int vw, int bytes) {
+  long rl = 0; const uint8_t* rr = rom >= 0 ? CtBattleRom(&rl) : NULL;
+  for (int k = 0; k + 1 < bytes; k += 2) {
+    const int a = vw + k / 2;
+    if (a < 0 || a >= 0x1800) continue;
+    uint8_t lo, hi;
+    if (rom >= 0) { if (!rr) return; lo = CtRomByte(rr, 0x400000L, rom + k); hi = CtRomByte(rr, 0x400000L, rom + k + 1); }
+    else { lo = mem[(src + k) & 0xFFFF]; hi = mem[(src + k + 1) & 0xFFFF]; }
+    g_bObjVram[a] = (uint16_t)(lo | (hi << 8)); g_bObjVramDirty[a] = 1;
+  }
+}
+// The PC seats' uploads, from their OBJ mirror (`$7E:64AD..`, which the gather C1/1C4A builds from the PC sheets, the
+// ROM's: E4:2000[3 * id]) -- the ROM's DMA literally. MEASURED on the rule's cartridge, saves/gato_inbattle.state: each
+// group's two runs (CC:F957 / CC:F95F from $7E to CC:F967 / CC:F96F, CC:F977 / CC:F97F bytes) equal VRAM there, every
+// group. disasm/notes/battle_oam_build.md sec. 7.
+static int battleObjRd16(const uint8_t* rr, long a) { return CtRomByte(rr, 0x400000L, a) | (CtRomByte(rr, 0x400000L, a + 1) << 8); }
+static int battleObjPcRuns(const uint8_t* mem, int group, int cmb) {
+  long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
+  if (!rr) return 0;
+  if (group == 0) {                                               // CF/E404-E473 on `$A4` = 0: $64AD x $100 -> $0080,
+    for (int r = 0; r < 2; r++) {                                 //   $66AD x $500 -> $0180 (the three seats)
+      const int by = battleObjRd16(rr, 0x0CF977L + r * 8);
+      if (r == 1 && !by) break;                                   // CF/E45B: no second run
+      battleObjShip(mem, battleObjRd16(rr, 0x0CF957L + r * 8), -1, battleObjRd16(rr, 0x0CF967L + r * 8), by);
+    }
+    return 1;
+  }
+  // CF/E481-E50C: the combatant `$9679`'s two runs from the boot's tables $A654 / $A680 / $A6AC (+ $16 the second),
+  // which CC/EF38-F026 fills for each combatant present (`$96F5`): a type-2 combatant's are fixed, else the lengths by
+  // type (CC:F9DF / CC:F9E9) and the source and VRAM word by combatant (CC:F987 / CC:F99D, CC:F9B3 / CC:F9C9). MEASURED
+  // on saves/gato_inbattle.state: seats 0 and 1 $64AD / $66AD -> $0080 / $0180 and $67AD / $69AD -> $0200 / $0300, $100
+  // bytes each run; the absent seat 2 zeros. (The enemies' uploads are the image's own path below.)
+  if (group == -1 && cmb >= 0 && cmb < 3) {
+    const int type = mem[BR_CELL_LAYOUT + cmb];
+    if (type >= 3 || !mem[BR_PRESENT + cmb]) return 1;                // CF/E497 `CMP #03 / BCS`; CC/EF3D: never filled
+    for (int r = 0; r < 2; r++) {
+      if (type == 2)                                              // CC/EF50-EF92 (combatant 3 only: $6BAD / $71AD) and
+        battleObjShip(mem, r ? 0x72AD : 0x70AD, -1, r ? 0x0780 : 0x0680, r ? 0x500 : 0x100);   //   CC/EF94-EFCD, the rest
+      else
+        battleObjShip(mem, battleObjRd16(rr, 0x0CF987L + r * 0x16 + cmb * 2), -1, battleObjRd16(rr, 0x0CF9B3L + r * 0x16 + cmb * 2),
+                      battleObjRd16(rr, 0x0CF9DFL + r * 0x0A + type * 2));
+    }
+    return 1;
+  }
+  return 0;
+}
 static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
   if (!g_bObjVramOn || !mem) return;
   { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_OBJVRAMTRACE"); tr = (e && *e) ? 1 : 0; }
@@ -1163,6 +1211,23 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
               fprintf(stderr, " staged"); for (int s = 0; s < 8; s++) fprintf(stderr, "%d", mem[BR_ENEMY_STAGE_REC + s * 12 + 6] == 0);
               fprintf(stderr, " type"); for (int c = 3; c < 11; c++) fprintf(stderr, "%d", mem[BR_CELL_LAYOUT + c] & 7);
               fprintf(stderr, "\n"); } }
+  if (group == -4) {                                              // the boot NMI's step machine (`$98CA`, CC/E000)
+    // MEASURED on the rule's cartridge (saves/battle_re/gato_wait.state, `100:8` then idle; --peek PEEK_SHOTS): `$98CA`
+    // 01 02 03 04 on shots 276-279, D1/5E82 at word $0020 and D1/5EC2 at $0060 from shot 277, D1/5F02 at $0120 / $0160
+    // from 278, the sheet $7E:2D00 at $1800 from 279 (step 3, CtBattleBootSheetFrame): steps 1 and 2 two and one frame
+    // before it.
+    if (cmb == 1) {                                               // CC/E047-E0A1 (after FF:8C60 x $1000 -> $5800, BG)
+      battleObjShip(mem, 0, 0x115EC2L, 0x0060, 0x40);             //   the selection bracket's corner, names 06 07
+      battleObjShip(mem, 0, 0x115E82L, 0x0020, 0x40);             //   the ground shadow, names 02 03
+    } else if (cmb == 2) {                                        // CC/E0EB-E147 (between the strip's BG uploads)
+      battleObjShip(mem, 0, 0x115F02L, 0x0160, 0x40);             //   names 16 17
+      battleObjShip(mem, 0, 0x115F02L, 0x0120, 0x40);             //   names 12 13
+      battleObjShip(mem, 0, 0x3F9CF0L, 0x0000, 0x40);             // CC/E1A9 JSR CC/E22E: the target hand, names 00 01
+      battleObjShip(mem, 0, 0x3F9D30L, 0x0100, 0x40);             //   ...and 10 11
+    }
+    return;
+  }
+  if (battleObjPcRuns(mem, group, cmb)) return;
   if (group == -3) {                                              // an effect sheet: CD/3ED2, $7E:2D00 -> word `cmb`
     for (int k = 0; k < 0x200; k++) {
       int a = cmb + k;

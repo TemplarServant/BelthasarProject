@@ -512,11 +512,69 @@ fallback for runs with no VRAM image (the seeded fixtures, `CT_BATTLE_OBJVRAM=0`
 seed's coincidence. The picture stays as it was: `tools/port_ab.py` main vs this branch over the attract, 4,546
 pictures, 0 differ.
 
-**Next.** (1) Mirror the PC group-0 uploads and the boot UI uploads (CC/E047-E147, CC/E22E) into the OBJ VRAM image,
-re-measure pc / trail / shadow / bracket / hand; (2) run the builder on the picture path; (3) switch the storage class by
-class where the measure is 0; (4) fold into `CtFrameObjs`. Exercise the dissolve, the status icon and a flee before
-switching those.
+**Next.** (1) ~~Mirror the PC group-0 uploads and the boot UI uploads into the OBJ VRAM image~~ -- done, sec. 7.1;
+(2) run the builder on the picture path; (3) switch the storage class by class where the measure is 0 (now every class
+measured); (4) fold into `CtFrameObjs`. Exercise the dissolve, the status icon and a flee before switching those.
 
 **Pinned.** `battle-pieces-vs-built-oam-through-vram-and-cgram` (tools/regress_checks.json, full tier): the per-class
-lines of gato-attack and the attract, as measured (a pinned residual for pc / trail / shadow / bracket -- re-pin only
-when the VRAM image gains the missing uploads, and then the counts should move toward identical, never away).
+lines of gato-attack and the attract, as measured -- since sec. 7.1 every class identical on every picture (re-pin only
+when a piece's source is switched, each move explained).
+
+### 7.1 The image's missing uploads, mirrored (2026-12-19)
+
+The port's OBJ VRAM image (`g_bObjVram`, battle_draw.c) now receives, as the cartridge's VRAM does:
+
+* **The PC seats, CF/E3F8 group 0** (`$A4` = 0, `$E5` set, `$A013` clear): two DMA runs, channel 7, from the OBJ
+  mirror the gather C1/1C4A builds -- CC:F957 / CC:F95F (sources in `$7E`), CC:F967 / CC:F96F (VRAM words), CC:F977 /
+  CC:F97F (bytes): `$7E:64AD` x `$100` -> `$0080` (names 08-0F) and `$7E:66AD` x `$500` -> `$0180` (names 18-3F). The
+  three seats' cells (CC:F941[cmb] = `$64AD` / `$67AD` / `$68AD`) all lie in them; names 00-07 and 10-17 (`$7E:65AD`,
+  the UI's) are never shipped. The image copies the port's mirror bytes literally (the PC sheets are ROM, E4:2000[3 *
+  id], so the port's gather writes the cartridge's bytes). MEASURED on saves/gato_inbattle.state: each of the four
+  groups' runs equals the cartridge's VRAM there.
+* **When, in the entrance.** The copier's loop C1/367D-3699 (`JSR C1/007E` the frame's wait, `JSL CD/0009`, `JSR
+  C1/369A`) alternates C1/369A's two calls: `INC $E5`, then (the next frame) `STZ $E5`, the seats' gathers, `STZ $A4`.
+  The NMI between them ships group 0 -- the mirror as the PREVIOUS gathers left it. From the main loop on the port's
+  battleUploadService is that NMI; before it (the entrance, `h->frames <= battleBootIntro`) CtBattlePcLadderTick
+  carries the ship, at the head of the `STZ $E5` call. Shipped on the frame of the `INC $E5` instead, the image showed
+  each new pose a picture early (gato-attack b74 / b84 / b94 / b104, attract 12 pictures a fight; `--oracle`: the
+  pieces equal the cartridge there).
+* **A seat's own upload, CF/E481** (`$A012` = 1, the combatant `$9679`, type < 3): its two runs from the tables
+  `$A654` / `$A66A` (sources), `$A680` / `$A696` (VRAM), `$A6AC` / `$A6C2` (bytes), which the boot's CC/EF38-F026 fills
+  for each combatant present (`$96F5`): lengths by type (CC:F9DF / CC:F9E9), sources and words by combatant (CC:F987 /
+  CC:F99D, CC:F9B3 / CC:F9C9; a type-2 combatant's are fixed, CC/EF50-EFCD). MEASURED on saves/gato_inbattle.state:
+  seat 0 `$64AD` / `$66AD` -> `$0080` / `$0180`, seat 1 `$67AD` / `$69AD` -> `$0200` / `$0300`, `$100` bytes a run;
+  the absent seat 2 all zero. (The enemies keep the image's own path, battle_enemy_cells.md.)
+* **The boot NMI's UI tiles**, the step machine `$98CA` (CC/E000, one step an NMI from the resume): step 1 (CC/E047-E0A1,
+  after FF:8C60 x `$1000` -> `$5800`, BG) D1/5EC2 x `$40` -> `$0060` (the bracket's corner, names 06 07) and D1/5E82 x
+  `$40` -> `$0020` (the shadow, 02 03); step 2 (CC/E0EB-E147 among the strip's BG uploads, and CC/E1A9 `JSR CC/E22E`)
+  D1/5F02 x `$40` -> `$0160` (16 17) and -> `$0120` (12 13), FF:9CF0 x `$40` -> `$0000` (the hand, 00 01) and FF:9D30 x
+  `$40` -> `$0100` (10 11). MEASURED on the rule's cartridge (saves/battle_re/gato_wait.state, `100:8` then idle,
+  PEEK_SHOTS 272-282): `$98CA` 01 02 03 04 on shots 276-279; D1/5E82 at `$0020` and D1/5EC2 at `$0060` from 277,
+  D1/5F02 at `$0120` / `$0160` from 278, the sheet `$7E:2D00` at `$1800` from 279 -- so steps 1 and 2 are the two
+  frames before step 3's (CtBattleBootSheetFrame): the port ships them on `battleBootResumeFrame + 1` / `+ 2`. (CC/E290,
+  FF:9D70 -> `$0060` and FF:9DB0 -> `$0160`, follows CC/E22E's RTS and has no `JSR` caller in bank CC.)
+
+**The measurement after** (tools/battle_pieces_cmp.py; pictures identical / pictures where the class drew):
+
+| class | gato-attack | attract fight 0 / 1 / 2 | before |
+|---|---|---|---|
+| pc | 1021/1021 | 373/373, 627/627, 531/531 | 15/1021; 15/373, 15/627, 15/531 |
+| shadow | 9/9 | 42/42, --, 247/247 | 0/9; 0/42, 0/247 |
+| bracket | 440/440 | not drawn | 0/440 |
+| hand | 12/12 | not drawn | 12/12 (the seed's coincidence; now the boot's own upload) |
+| trail | not drawn | 29/29 (fight 2) | 0/29 |
+| enemy, fx, popup, cloud | all | all | all |
+
+Every GATO case of battle_oam_cmp (gato-idle, gato-attack, crono-tech-0, marle-heal, tonic, attack-with-marle) and the
+three attract fights: 0 pictures with the layer differing, except **marle-heal: pc 1208/1221** -- b60-b72, the fight's
+first 13 pictures. There the PIECES are wrong and the image right (`--oracle marle-heal`: oam-vs-cart 0, pieces-vs-cart
+409 px): the case pokes Marle into seat 0 of Crono's field state, and until the entrance ladder's first ship the
+cartridge's VRAM under the seat's names is the field's (MEASURED, the case's cartridge run: words `$0080-$00FF` /
+`$0180-$03FF` equal those of f215, before the fight, through f293 = b72, and the mirror from f296), while the painter
+draws the seat's published pose. In gato-attack the same pictures match (pieces-vs-cart 0 at b72-b75): HYPOTHESIS, the
+field's tiles there are Crono's and equal his first battle pose. The source switch (step 3 above) would end this
+difference by construction. The shadow's "not on their palette's shipped CGRAM row" count is unchanged (the palette-1
+tail, above: colour 15 only, no pixel). `--oracle`: gato-attack b74, b84, b94, b104, b300, b500 and attract fights 1 / 2
+(b34, b36, b38, b100, b150, b200, b300, b400): the port's OAM render against the cartridge 0 px for every class drawn.
+The picture is unchanged: tools/port_ab.py main vs this branch over the attract, 4,546 pictures, 0 differ (the image is
+a check's input and the enemies' tile source; their words are untouched).
