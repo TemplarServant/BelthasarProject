@@ -14,8 +14,8 @@ typedef struct {
   // pass at C2/0333): the camera and lead position the last pass left. worldCompose draws with these once haveShow is set.
   CtWorldCam camShow; uint16_t posShowX, posShowY; int haveShow;
   CtWorldStream stm;
-  uint16_t cgw[256];                 // CGRAM as the NMI uploaded it from the shadow $0920 (C2/01A6)
-  uint8_t pal[256][3];
+  uint16_t cgw[256];                 // CGRAM as the NMI uploaded it from the shadow $0920 (C2/01A6); the picture reads
+                                     //   it as the frame's palette part (g_owFramePalette, worldPalRefresh)
   uint16_t entryLatch;
   int have;
   uint8_t world;                     // world index (era tag)
@@ -80,6 +80,7 @@ typedef struct { int16_t x, y; uint8_t ci, pri, tag; } OwNatSpx;
 
 typedef struct OwNat {
   const World* w; const CtWorldStream* stm; CtWorldCam cs; int W, X0;
+  const CtFramePalette* pal;          // the frame's palette part (g_owFramePalette)
   int n; OwNatSpx s[OW_NAT_MAX];
 } OwNat;
 
@@ -116,6 +117,9 @@ extern int g_owWide;
 extern OwNat g_owNat[2];
 extern OwNat* g_owNatRec;
 extern uint8_t g_owZpShow[0x100];
+// The overworld's palette part (frame.h CtFramePalette): World.cgw, word for word and as RGB888, filled wherever cgw is
+// written (worldPalRefresh: the NMI's upload C2/01A6, the loader's DMA, a capture's seed). The picture's only colours.
+extern CtFramePalette g_owFramePalette;
 extern int g_owZpHave;
 extern int g_owExitPosted;
 extern long g_owExitWall;
@@ -133,12 +137,12 @@ void worldEnterAt(World* w, int px, int py);
 void worldOverlayIntroSeed(World* w);
 int owWin1Line(const uint8_t* wram, int en, int wh0, int wh1, int line, int* l, int* r);
 int owWindowCallHook(uint8_t* ram128, uint32_t target);
-void worldComposeGauge(World* w, uint8_t* fb);
+void worldComposeGauge(World* w, uint8_t* fb, const CtFramePalette* pal);
 int owNmiOffFrames(long cyc, int* early);
 long owRebuildCycles(int world);
 long owMapLzCycles(const uint8_t* rom, size_t rl, int world);
-void worldComposeMap(World* w, uint8_t* fb);
-void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm);
+void worldComposeMap(World* w, uint8_t* fb, const CtFramePalette* pal);
+void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm, const CtFramePalette* pal);
 void worldCompose(World* w, uint8_t* fb);
 int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w1, int t, int k, uint8_t* out);
 void owExitSoundPosts(uint8_t* m);
