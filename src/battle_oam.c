@@ -1,7 +1,8 @@
 // battle_oam.c - the fight's OAM mirror $0700-$091F as the ROM builds it each frame: the park CE/F066 and the compose
-// CF/E83A with its callees (disasm/notes/battle_oam_build.md). CHECK ONLY: the picture does not read it. It runs on the
-// state the port kept at the compose (battle.c gOamCmpMem / gOamCmpHost) and writes nothing but the caller's image, so
-// the game is unchanged; CT_BATTLE_OAMBUILD (battle.c) records it beside the oracle's shipped OAM (tools/battle_oam_cmp.py).
+// CF/E83A with its callees (disasm/notes/battle_oam_build.md). It runs on the state the port kept at the compose
+// (battle.c gOamCmpMem / gOamCmpHost) and writes nothing but the caller's image, so the game is unchanged: the picture
+// reads it (the sprites' tiles and colours, field_bpieces_oam.c, sec. 8) and CT_BATTLE_OAMBUILD (battle.c) records it
+// beside the oracle's shipped OAM (tools/battle_oam_cmp.py).
 //
 // Where the ROM's state is in the port's WRAM image it is read there. Where the port keeps it elsewhere, it is read
 // from there, and each place says so: the OAM template $11B0 and the byte counts $1D73,X are rebuilt from the ROM and
@@ -217,7 +218,10 @@ static void groundShadow(OamB* b, int cmb) {
   wr(b, OAM_BASE + c, (uint8_t)(m[BR_FOOT_X + cmb] - 8));
   wr(b, OAM_BASE + c + 1, (uint8_t)(m[BR_FOOT_Y + cmb] - 4));
   wr(b, OAM_BASE + c + 2, 0x02);
-  wr(b, OAM_BASE + c + 3, (uint8_t)(m[BR_OBJ_PRIORITY_BASE] | m[BR_OAM_PALETTE_BITS]));
+  // `$A5E3 | $9F46` as the compose read them: the port keeps that read in h->shadowAttrCmp (battle.c, at the compose's
+  // place; op C9's flip of `$9F46` reaches the entry a frame later, with E1's swapped rows). On the cartridge's WRAM
+  // (no host) the bytes are the compose's own.
+  wr(b, OAM_BASE + c + 3, b->h ? b->h->shadowAttrCmp : (uint8_t)(m[BR_OBJ_PRIORITY_BASE] | m[BR_OAM_PALETTE_BITS]));
   b->c9 = (c + 0x10) & 0xFFFF; gStat[CT_BOAM_SHADOWS]++;           // CF/EAB6-EABD
 }
 // CF/E92C: the afterimage, on the frames its countdown `$AB7C,X` lands: four more copies of the cells at the history

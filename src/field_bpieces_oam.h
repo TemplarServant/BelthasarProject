@@ -1,0 +1,32 @@
+// field_bpieces_oam.h - the fight's sprite pieces take their tiles and colours from the OAM the NMI shipped
+// (docs/DECOUPLING_PLAN.md "The battle's sprites", P3; disasm/notes/battle_oam_build.md sec. 8). Port-only.
+#ifndef CT_FIELD_BPIECES_OAM_H
+#define CT_FIELD_BPIECES_OAM_H
+#include <stdint.h>
+#include "frame.h"
+#include "battle.h"
+
+// The OBJ VRAM word `a` as the fight's sprites read it: the fight's image (battle_draw.c g_bObjVram, `obj`) below word
+// $1800, the field's image (the boot's sheet CC/E1B0 at $1800) above it.
+uint16_t CtBattleObjVramWord(const uint16_t* obj, int a);
+// The 4bpp colour index of OBJ name `n` (9 bits: the second table at word $1000), pixel (x, y) of its 8x8.
+int CtBattleObjPix(const uint16_t* obj, int n, int x, int y);
+
+// One OAM entry as the PPU reads it: entries 4-127 from the shipped image ($0700-$091F, `img`), entries 0-3 from the
+// host's latch of the menu's hand / bracket (the port keeps them there). `cls` is the pieces check's class
+// (battle_pieces_cmp.h CT_BPCLS_*) of what laid it. Returns 0 when the entry is not on (a menu entry nobody wrote).
+typedef struct { int x, y, name, attr, size, cls, cmb; } CtBattleOamEnt;
+int CtBattleOamEntryAt(const CtBattleHost* live, const uint8_t* img, const uint8_t* tags, int e, CtBattleOamEnt* out);
+int CtBattleOamTagClass(uint8_t tag);
+
+// The source switch: each OBJ piece the painter recorded (its place in the list, its OBJ priority context, its owner and
+// the SNAP / STAMP marks around it stay) takes the pixels and colours of its OAM entry -- the name's tiles from the
+// fight's OBJ VRAM image, the attribute's palette from the shipped CGRAM row, its palette and priority from the
+// attribute. A piece with no entry of its own class at its place, or of a class the OAM path does not draw (below), keeps
+// the painter's. `pcls` = the painter's class of each piece (CtBattlePieceClasses); `shown` = the host the painter drew
+// the combatants from. Returns the pieces switched; *kept = the OBJ pieces left the painter's (NULL: not wanted).
+// CT_BATTLE_PIECES_SRC=painter turns the switch off (a measurement switch: the painter's pieces, as before).
+int CtBattlePiecesFromOam(CtFramePieces* fp, const uint8_t* pcls, const CtBattleHost* live, const CtBattleHost* shown,
+                          int* kept);
+int CtBattlePiecesSrcOam(void);
+#endif

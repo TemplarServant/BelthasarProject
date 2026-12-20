@@ -578,3 +578,72 @@ tail, above: colour 15 only, no pixel). `--oracle`: gato-attack b74, b84, b94, b
 (b34, b36, b38, b100, b150, b200, b300, b400): the port's OAM render against the cartridge 0 px for every class drawn.
 The picture is unchanged: tools/port_ab.py main vs this branch over the attract, 4,546 pictures, 0 differ (the image is
 a check's input and the enemies' tile source; their words are untouched).
+
+## 8. Step 3: the source switch -- the pieces from the OAM (2026-12-20)
+
+**What moved.** The builder is on the picture path: battle.c battleOamBuildCheck builds the mirror `$0700-$091F` from
+the compose's copy at every NMI head of a fight (before, only under `CT_BATTLE_OAMBUILD` / `CT_BATTLE_PIECESCMP`) and
+keeps the image the last OAM-shipping NMI sent with each entry's tag (`CtBattleOamShipped`). In the compose
+(src/field_bcompose.c), after the painter recorded the pieces and before the line limits, `CtBattlePiecesFromOam`
+(src/field_bpieces_oam.c) gives each recorded OBJ piece what its OAM entry shows on the PPU:
+
+* the pixels: the entry's name (bit 8 from the attribute: the second table at word `$1000`; a 16x16 takes the names n,
+  n+1, n+16, n+17 with the PPU's wrap inside the row and column) through the fight's OBJ VRAM image (`g_bObjVram`
+  below word `$1800`, the field's image past it: the boot's sheet), the flips applied;
+* the colours: the attribute's palette row of the shipped CGRAM (`h->fxCgram`, OBJ rows at `$100`);
+* the palette and the OBJ priority: the attribute's (bits 1-3, 4-5; a piece drawn where no priority is kept stays -1).
+
+The list stays the painter's: its order (the walk's, back to front), the frames between's owner of each piece, the
+priority pass's SNAP / STAMP marks, the line limits' listing -- so `battle_pieces.c` and `plot()` run as before. A
+piece is paired with the first entry, 127 down to 0, not yet paired, of its class (the builder's tag: cell PC /
+enemy, number, icon, effect, shadow, trail, cloud; entries 0-3 the host's bracket / hand latch) at its place (x mod
+512, y mod 256, size, flips). The walk lays entries in that order; where it does not (a number row's digits, painted
+left to right, the OAM right to left) no two share a place. On every picture measured every piece found its entry.
+
+**Where the painter stays.**
+
+* **No image.** A fight with no OBJ VRAM image (a WRAM seed without `CT_SEED_VRAM`: `--loadwram` / `--battletest`
+  fixtures, tools/battle_picture_seq_cmp.py; `CT_BATTLE_OBJVRAM=0`; `CT_OAMRENDER=0`) draws the painter's pieces, as
+  do the battle-shot (field_battle.c) and the render test (field_tests.c), which have no NMI.
+* **A corpse's dissolve: MEASURED, the OAM path is wrong.** tools/roly_dissolve_cmp.py with the image seeded
+  (`CT_SEED_VRAM` = roly_rider_battle.state) and `CT_BATTLE_PIECES_OAMALL=1`: the corpse stays whole from the OAM
+  (440 px from +10 to +42) where the cartridge thins it (428, 324, 185, 47, 16); with the dissolve on the painter the
+  run is the cartridge's at every sampled frame. The image takes the corpse's region only at the dissolve's end
+  (battleObjUpload group -2), not CD/3ED2's level-by-level packets, which the painter folds into its pixels. Next:
+  mirror each level's packets into the image (`dissolveStepShown` / `dissolvePktShown`), then switch.
+* **The status icon: not measured** (no fixture with an image draws one: Hypno Wave on GATO, tools/battle_ab.py tech 2 1
+  run to f1500 with the image seeded, draws no icon). HYPOTHESIS: its names (`$1A8` ...) are in the image.
+* **The port's own hurt flash** (battle.c's fallback route, no parsed script: `fxFlashPal` with the combatant's
+  `fxScriptFlashMask` bit clear): no OAM attribute carries it (the builder lays `$993C`); the painter draws op 69's ROM
+  row (battleFlashPalFor(h, -1)). Fired on no picture measured.
+
+A run-off's fade is the OAM's too, and switched: the painter scales an enemy's E4 record by `h->palK`, the objslot
+service (objslot.c) writes the same factor into the live page the NMI ships. MEASURED, tools/battle_picture_seq_cmp.py
+forest-flee with the image seeded: 301 of 301 pictures the cartridge's with the enemies under the factor from the
+painter (1,176 pieces kept) and from the OAM (`CT_BATTLE_PIECES_OAMALL=1`: switched, none changed).
+
+**Results.**
+
+* tools/port_ab.py main (4a54180) against the branch over the attract: 4,546 pictures, 0 differ.
+* `CT_BATTLE_PIECES_SRCTRACE=1` (each piece's painter content against its entry's): every piece switched, none kept, on
+  the attract's fights (53,180 pieces) and the six GATO cases (seeded); pixels, colours, palettes and priorities equal
+  for every class but two: marle-heal's pc on b60-b72 (below) and pieces of the cloud and the effect objects lying
+  wholly or partly off the picture (y 240, -15: the painter recorded no pixel where it clipped; plot() clips the
+  same rows, port_ab 0).
+* **marle-heal's first pictures now show the cartridge.** tools/battle_pieces_cmp.py --oracle marle-heal 60..74, 100:
+  pieces-vs-cart 0 px for pc and enemy on every picture (before: 409 px on b60-b72, the painter drawing Marle's
+  published pose where the cartridge shows the field's tiles still under the seat's names). Pinned:
+  battle-pieces-marle-heal-first-pictures-show-the-fields-tiles-vs-rule-cartridge.
+* battle-pieces-vs-built-oam-through-vram-and-cgram is re-shaped, not dropped: its class lines still lay the
+  PAINTER's recorded pieces (the list's scaffold and the fallback) against the OAM; a line per fight grades the pieces
+  the picture draws (`the picture: n pictures, 0 differing from the OAM layer; pieces from the OAM s, left the
+  painter's k`). The `--oracle` dumps carry the drawn pieces.
+
+**Measurement switches.** `CT_BATTLE_PIECES_SRC=painter` (the painter's pieces, as before), `CT_BATTLE_PIECES_OAMALL=1`
+(the classes above from the OAM too), `CT_BATTLE_PIECES_SRCTRACE=1|2` (docs/DEBUG_SURFACE.md).
+
+**Next.** The painter's pixel work is still the fallback (no image, dissolve, icon, fallback flash) and its walk still
+the list's scaffold, so none of it is dead yet. (1) Mirror the dissolve's packets and measure the icon, then switch
+them; (2) a WRAM-seeded fight's image (`CT_SEED_VRAM` everywhere the fixtures can give one); (3) build the list from
+the OAM alone (order 127..0, the priority from the attribute, the owner from the tag's combatant) and drop the
+painter's pixels; (4) fold into `CtFrameObjs` and one backend.

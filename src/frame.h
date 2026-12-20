@@ -166,12 +166,12 @@ typedef struct CtFrameCaption {
   uint8_t bg3sc;            // BG3SC: the map's word address (bits 2-7) and its size (bit 0 wide, bit 1 high)
 } CtFrameCaption;
 
-// The fight's sprites, as its painter (battle_draw.c) draws them: one piece per OAM entry, in the painter's order
-// (back to front), with the pixels and the colours it computed -- not yet the ROM's names, attributes and CGRAM rows
-// (those are the cut's next step: disasm/notes/battle_oam_build.md sec. 4, "Step 1", and sec. 6). The field's
-// tilePx[512] / pal[8] cannot hold these yet: the painter's colours are not always a shipped CGRAM row (an enemy's E4
-// record, the flee's scaled page, the flash row) and its PC and dissolve pixels are not a VRAM image. A backend
-// (battle_pieces.c) draws the list through plot() and nothing else.
+// The fight's sprites: one piece per OAM entry, in the painter's order (back to front). The painter (battle_draw.c)
+// records them with the pixels and colours it computed; the compose then gives each the pixels of its OAM entry's
+// names in the fight's OBJ VRAM image and the colours of its attribute's shipped CGRAM row (field_bpieces_oam.c,
+// disasm/notes/battle_oam_build.md sec. 8) -- all but a corpse's dissolve, the status icon and the port's own fallback
+// flash, and every piece of a fight with no image. A backend (battle_pieces.c) draws the list through plot() and
+// nothing else.
 enum { CT_PIECE_OBJ = 0,     // one OAM entry
        CT_PIECE_SNAP = 1,    // the painter's priority pass: remember the picture as it stands
        CT_PIECE_STAMP = 2 }; // ...and give the pixels changed since the SNAP the OBJ priority `prio`

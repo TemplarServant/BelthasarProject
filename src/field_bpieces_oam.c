@@ -1,0 +1,188 @@
+// field_bpieces_oam.c - the fight's sprite pieces from the OAM the NMI shipped, through the fight's OBJ VRAM image and
+// the shipped CGRAM (docs/DECOUPLING_PLAN.md "The battle's sprites", P3; disasm/notes/battle_oam_build.md sec. 8).
+//
+// The painter (battle_draw.c) records one piece per OAM entry, in the walk's order, with the OBJ priority context, the
+// frames between's owner and the priority pass's SNAP / STAMP marks around it (frame.h CtFramePieces). The OAM the
+// port builds (battle_oam.c CtBattleOamBuild, the ROM's CE/F066 + CF/E83A on the compose's copy; battle.c keeps the
+// image the last OAM-shipping NMI sent, CtBattleOamShipped) lays the same entries. Here each recorded piece takes
+// what its entry shows on the PPU: the 4bpp pixels of its name (the 2x2 names of a 16x16, flips applied) from the OBJ
+// VRAM image, its sixteen colours from the attribute's palette row of the shipped CGRAM (OBJ rows at CGRAM $100), and
+// the attribute's palette and priority. The list's order, its marks and its line limits are untouched, so the
+// compositor (battle_pieces.c, plot()) runs as it did.
+//
+// A piece is paired with the first entry, back to front (127 down to 0: the order the walk paints), not yet paired, of
+// the same class and the same place (x mod 512, y mod 256, size, flips). The walk lays the entries in that order; the
+// one place it does not (a number row's digits, painted left to right where the OAM has them right to left) has no two
+// digits at one place, so the pairing is the same either way. A piece with no such entry keeps the painter's pixels.
+//
+// Left the painter's (battle_oam_build.md sec. 8):
+//   * a corpse's dissolve -- MEASURED (tools/roly_dissolve_cmp.py, the image seeded, CT_BATTLE_PIECES_OAMALL=1): from the
+//     OAM the corpse stays whole (440 px through +42) where the cartridge thins it (428 .. 16): the image takes the
+//     corpse's region only at the dissolve's end, not CD/3ED2's level-by-level packets, which the painter folds in;
+//   * the status icon -- not measured (no fixture with a VRAM image draws one): HYPOTHESIS that its names are in the image;
+//   * a combatant whose hurt flash the port raises itself (no parsed script, battle.c's fallback route): no OAM
+//     attribute carries it, the painter draws op 69's ROM row (battle_draw.c battleFlashPalFor(h, -1)).
+// A run-off's fade (h->palK, which the painter applies to an enemy's E4 record) is the OAM's too: the objslot service
+// writes the live page the NMI ships -- MEASURED, tools/battle_picture_seq_cmp.py forest-flee with the image seeded,
+// 301 of 301 pictures the cartridge's either way, the enemies' 1,176 pieces under the factor unchanged.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "field_bpieces_oam.h"
+#include "battle_pieces_cmp.h"
+#include "battle_oam_check.h"
+#include "field_canvas.h"
+
+enum { OAM_HI_TABLE = 0x200,      // the image's high table ($0900 at offset 0x200)
+       CGRAM_OBJ = 0x100,         // the OBJ palettes' first byte in CGRAM
+       OBJ_NAME_HI = 0x100,       // name bit 8: the second name table ...
+       OBJ_TABLE2_WORD = 0x1000,  // ... at VRAM word $1000
+       OBJ_IMAGE_WORDS = 0x1800 };// the fight's image: words $0000-$17FF
+
+uint16_t CtBattleObjVramWord(const uint16_t* obj, int a) {
+  a &= 0x7FFF;
+  if (obj && a < OBJ_IMAGE_WORDS) return obj[a];
+  return g_fieldVram[a];
+}
+int CtBattleObjPix(const uint16_t* obj, int n, int x, int y) {
+  const int base = ((n & OBJ_NAME_HI) ? OBJ_TABLE2_WORD : 0) + (n & 0xFF) * 16;
+  const uint16_t p01 = CtBattleObjVramWord(obj, base + y), p23 = CtBattleObjVramWord(obj, base + 8 + y);
+  const int b = 7 - x;
+  return ((p01 >> b) & 1) | (((p01 >> (8 + b)) & 1) << 1) | (((p23 >> b) & 1) << 2) | (((p23 >> (8 + b)) & 1) << 3);
+}
+int CtBattleOamTagClass(uint8_t tag) {
+  switch (tag & 15) {
+    case CT_BOAMTAG_CELL: return (tag >> 4) < 3 ? CT_BPCLS_PC : CT_BPCLS_ENEMY;
+    case CT_BOAMTAG_NUMBER: return CT_BPCLS_POPUP;
+    case CT_BOAMTAG_ICON: return CT_BPCLS_ICON;
+    case CT_BOAMTAG_FX: return CT_BPCLS_FX;
+    case CT_BOAMTAG_SHADOW: return CT_BPCLS_SHADOW;
+    case CT_BOAMTAG_TRAIL: return CT_BPCLS_TRAIL;
+    case CT_BOAMTAG_CLOUD: return CT_BPCLS_CLOUD;
+    default: return CT_BPCLS_NONE;
+  }
+}
+int CtBattleOamEntryAt(const CtBattleHost* live, const uint8_t* img, const uint8_t* tags, int e, CtBattleOamEnt* o) {
+  if (e < 4) {                                             // entries 0-3: the main loop's (C1), the host's latch
+    if (live->handVisShown & (1 << e)) {
+      o->x = live->handOamShown[e].x; o->y = live->handOamShown[e].y; o->name = 0x00; o->attr = live->handOamShown[e].attr;
+      o->size = 16; o->cls = CT_BPCLS_HAND; o->cmb = -1;
+    } else if (live->brkOnShown) {
+      o->x = live->brkOamShown[e].x; o->y = live->brkOamShown[e].y; o->name = live->brkOamShown[e].name;
+      o->attr = live->brkOamShown[e].attr; o->size = 16; o->cls = CT_BPCLS_BRACKET; o->cmb = -1;
+    } else return 0;
+    o->name |= (o->attr & 1) << 8;
+    return 1;
+  }
+  const uint8_t* hi = img + OAM_HI_TABLE;
+  const int hb = (hi[e >> 2] >> (2 * (e & 3))) & 3;
+  o->x = img[4 * e] | ((hb & 1) << 8); if (o->x >= 256) o->x -= 512;
+  o->y = img[4 * e + 1]; o->attr = img[4 * e + 3]; o->name = img[4 * e + 2] | ((o->attr & 1) << 8);
+  o->size = (hb & 2) ? 16 : 8;
+  o->cls = CtBattleOamTagClass(tags[e]); o->cmb = tags[e] >> 4;
+  return 1;
+}
+
+int CtBattlePiecesSrcOam(void) {
+  static int on = -1;
+  if (on < 0) { const char* e = getenv("CT_BATTLE_PIECES_SRC"); on = (e && !strcmp(e, "painter")) ? 0 : 1; }
+  return on;
+}
+
+// What the OAM path does not draw (the file's head): the painter keeps these pieces.
+static int painterOnly(int cls, const CtBattleOamEnt* en, const CtBattleHost* h) {
+  static int all = -1;                                     // CT_BATTLE_PIECES_OAMALL=1: those too (a measurement switch)
+  if (all < 0) { const char* e = getenv("CT_BATTLE_PIECES_OAMALL"); all = (e && *e && *e != '0') ? 1 : 0; }
+  if (all) return 0;
+  if (cls == CT_BPCLS_DISSOLVE || cls == CT_BPCLS_ICON) return 1;
+  if ((cls == CT_BPCLS_PC || cls == CT_BPCLS_ENEMY || cls == CT_BPCLS_TRAIL) && h && en && en->cmb < 11) {
+    const int c = en->cmb;
+    if (h->fxFlashPal >= 0 && !(h->fxScriptFlashMask & (1 << c)) && (c < 3 ? h->fxFlashPal == 5 + c : h->flashTarget == c))
+      return 1;                                            // (the port's own hurt flash: battle_draw.c battleFlashPalFor(h, -1))
+  }
+  return 0;
+}
+
+static void rgbOf(uint16_t w, uint8_t* o) {                // BGR555 -> RGB888 as the painter converts (battle_draw.c bpBegin)
+  o[0] = (uint8_t)(((w & 31) << 3) | ((w & 31) >> 2));
+  o[1] = (uint8_t)((((w >> 5) & 31) << 3) | (((w >> 5) & 31) >> 2));
+  o[2] = (uint8_t)((((w >> 10) & 31) << 3) | (((w >> 10) & 31) >> 2));
+}
+
+// The piece entry `en` paints, through the image `obj` and the CGRAM `cg`.
+static void pieceOfEntry(CtFramePiece* p, const CtBattleOamEnt* en, const uint16_t* obj, const uint8_t* cg) {
+  const int size = en->size, hf = (en->attr >> 6) & 1, vf = (en->attr >> 7) & 1, pal = (en->attr >> 1) & 7;
+  for (int dy = 0; dy < size; dy++) {
+    const int sy = vf ? size - 1 - dy : dy;
+    for (int dx = 0; dx < size; dx++) {
+      const int sx = hf ? size - 1 - dx : dx;
+      const int n = (en->name & OBJ_NAME_HI) | ((((en->name >> 4) + (sy >> 3)) & 15) << 4) | ((en->name + (sx >> 3)) & 15);
+      p->px[dy][dx] = (uint8_t)CtBattleObjPix(obj, n, sx & 7, sy & 7);
+    }
+  }
+  for (int v = 0; v < 16; v++) {
+    const int c = CGRAM_OBJ + (pal * 16 + v) * 2;
+    rgbOf((uint16_t)(cg[c] | (cg[c + 1] << 8)), p->rgb[v]);
+  }
+  p->pal = (int8_t)pal;
+  if (p->prio >= 0) p->prio = (int8_t)((en->attr >> 4) & 3);   // (-1: drawn where no priority is kept)
+}
+
+int CtBattlePiecesFromOam(CtFramePieces* fp, const uint8_t* pcls, const CtBattleHost* live, const CtBattleHost* shown,
+                          int* kept) {
+  if (kept) *kept = 0;
+  if (!fp || !pcls || !live || !CtBattlePiecesSrcOam()) return 0;
+  const uint8_t *img = NULL, *tags = NULL;
+  const uint16_t* obj = CtBattleObjVramImage();
+  if (CtBattleOamShipped(live, &img, &tags) < 0 || !img || !obj) return 0;   // (no image: a WRAM seed with no VRAM)
+  static int trace = -1;
+  if (trace < 0) { const char* t = getenv("CT_BATTLE_PIECES_SRCTRACE"); trace = (t && *t) ? atoi(t) : 0; }
+  int dPx[CT_BPCLS_N] = { 0 }, dRgb[CT_BPCLS_N] = { 0 }, dPal[CT_BPCLS_N] = { 0 }, dPr[CT_BPCLS_N] = { 0 }, nCls[CT_BPCLS_N] = { 0 },
+      kCls[CT_BPCLS_N] = { 0 };
+  CtBattleOamEnt ent[128]; uint8_t used[128]; int ne = 0;
+  for (int e = 127; e >= 0; e--) if (CtBattleOamEntryAt(live, img, tags, e, &ent[ne])) ne++;
+  memset(used, 0, sizeof used);
+  int nsw = 0, nkeep = 0;
+  for (int i = 0; i < fp->n; i++) {
+    CtFramePiece* p = &fp->e[i];
+    if (p->kind != CT_PIECE_OBJ) continue;
+    const int cls = pcls[i] < CT_BPCLS_N ? pcls[i] : CT_BPCLS_NONE;
+    int k = -1;
+    if ((cls == CT_BPCLS_DISSOLVE || cls == CT_BPCLS_ICON) && painterOnly(cls, NULL, shown)) { nkeep++; kCls[cls]++; continue; }
+    const int ecls = cls == CT_BPCLS_DISSOLVE ? CT_BPCLS_ENEMY : cls;   // (a corpse's cells are its enemy's entries)
+    for (int j = 0; j < ne && k < 0; j++) {
+      const CtBattleOamEnt* en = &ent[j];
+      if (used[j] || en->cls != ecls || en->size != p->size || ((en->x - p->x) & 0x1FF) || ((en->y - p->y) & 0xFF)
+          || ((en->attr >> 6) & 1) != p->hflip || ((en->attr >> 7) & 1) != p->vflip) continue;
+      k = j;
+    }
+    if (k < 0 || painterOnly(cls, &ent[k], shown)) { nkeep++; kCls[cls]++; continue; }
+    used[k] = 1;
+    if (trace) {                                           // (the painter's piece against the entry's: what moves)
+      static CtFramePiece q; q = *p;
+      pieceOfEntry(&q, &ent[k], obj, live->fxCgram);
+      int px = 0, rgb = 0;
+      for (int y = 0; y < p->size; y++)
+        for (int x = 0; x < p->size; x++) {
+          const int v = p->px[y][x], w = q.px[y][x];
+          if (v != w) px++;
+          else if (v && memcmp(p->rgb[v], q.rgb[v], 3)) rgb++;
+        }
+      if (trace > 1 && (px || rgb)) printf("piecesrc b%d piece %d cls %d at %d,%d size %d: entry name %03X attr %02X, %d px\n",
+                                           live->frames, i, cls, p->x, p->y, p->size, ent[k].name, ent[k].attr, px);
+      nCls[cls]++; dPx[cls] += px != 0; dRgb[cls] += rgb != 0; dPal[cls] += q.pal != p->pal; dPr[cls] += q.prio != p->prio;
+    }
+    pieceOfEntry(p, &ent[k], obj, live->fxCgram);
+    nsw++;
+  }
+  if (kept) *kept = nkeep;
+  if (trace) {                                             // CT_BATTLE_PIECES_SRCTRACE: one line a picture
+    static const char* const kName[CT_BPCLS_N] = { "none", "pc", "enemy", "dissolve", "icon", "fx", "popup", "shadow",
+                                                   "trail", "cloud", "bracket", "hand" };
+    printf("piecesrc b%d switched %d kept %d |", live->frames, nsw, nkeep);
+    for (int c = 0; c < CT_BPCLS_N; c++)
+      if (nCls[c] || kCls[c]) printf(" %s=%d:px%d,rgb%d,pal%d,prio%d,kept%d", kName[c], nCls[c], dPx[c], dRgb[c], dPal[c], dPr[c], kCls[c]);
+    printf("\n");
+  }
+  return nsw;
+}
