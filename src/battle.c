@@ -445,7 +445,8 @@ int CtBattleEnemyGatherTiles(int cmb, int id, int pose, int type, int16_t* vtile
 }
 // The NMI's OBJ uploads, for the picture's VRAM image of the fight's OBJ tiles (field.c): CF/E3F8 ships group `group`
 // (`$A4`, cmb -1), CF/E481 the one combatant `cmb` (group -1); a corpse's dissolve ends (group -2, cmb); CD/3ED2 ships an
-// effect OBJ sheet from `$7E:2D00` to VRAM word `cmb` (group -3, battleFxObjSheetPack). NULL: nobody keeps the image.
+// effect OBJ sheet from `$7E:2D00` to VRAM word `cmb` (group -3, battleFxObjSheetPack); the boot NMI's step `cmb` (1, 2) of
+// CC/E000 ships the UI's OBJ tiles (group -4). NULL: nobody keeps the image.
 void (*g_ctBattleObjUploadHook)(const uint8_t* mem, int group, int cmb) = NULL;
 // Run k (0-7) of CF/E3F8's table: group k & 3's first (k < 4) or second run -- its VRAM word (CC:F967[k]) and its byte
 // count (CC:F977[k]; 0 = no run, CF/E45B). Returns 0 when unreadable.
@@ -2121,6 +2122,14 @@ void CtBattlePcLadderTick(CtBattleHost* h) {
     return;
   }
   h->pcLadderTick = 0;
+  // The NMI between the two calls ships the seats' tiles: CF/E3F8 on `$E5` set and `$A4` = 0 (the group-0 runs, the
+  // mirror as the last gather left it), before this call's gathers. From the main loop on battleUploadService is that NMI;
+  // in the entrance (the boot's ladder, before it) the ladder carries it. MEASURED (tools/battle_pieces_cmp.py --oracle
+  // gato-attack, b74 / b84 / b94 / b104): shipped on the frame of the `INC $E5`, the image showed the new pose a picture
+  // before the cartridge.
+  if (g_ctBattleObjUploadHook && s[BR_GROUP_UPLOAD_REQ] && !s[BR_SCHED_GROUP] && !s[BR_ACTION_ACTIVE]
+      && !(h->mvInited && h->frames > battleBootIntro(h)))
+    g_ctBattleObjUploadHook(s, 0, -1);
   s[BR_GROUP_UPLOAD_REQ] = 0;                                                // 136A1 STZ $E5 (then the seat loop on $A4)
   // A dead seat's fallen pose sits in $9907 (pcPub, written by CtBattlePcLadderFallen), which the stance draws.
   for (int seat = 0; seat < 3; seat++) {
@@ -5978,6 +5987,10 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
     battleUploadService(h);                                    // the NMI's CF/E3F8, every frame from the main loop on
     if (!sndStalled) h->schedWalk = battleIterFrameA(h, fxTd); // frame A: C1/109D's wait has returned
   }
+  // The boot NMI's step machine (`$98CA` 1 -> 4, CC/E000, one step an NMI from the resume): steps 1 and 2 ship the UI's
+  // OBJ tiles (CC/E047-E0A1, CC/E0EB-E147 + CC/E22E) two and one frame before step 3's sheet (CtBattleBootSheetFrame).
+  if (g_ctBattleObjUploadHook && h->frames >= battleBootResumeFrame(h) + 1 && h->frames <= battleBootResumeFrame(h) + 2)
+    g_ctBattleObjUploadHook(s, -4, h->frames - battleBootResumeFrame(h));
   battleNmiHead(h);                                            // D1/E7AF + CD/08A4-08F1 (the effect layer's NMI head)
   if (g_fxShadowStageDue) { g_fxShadowStageDue = 0; battleShadowStage(h->mem); }   // (the teardown's CD/048F, above)
   // C0/0409, the tail of the field's staging C0/039B (C0/038F, in C0/024C): `LDX #2000 / LDY #2200 / LDA #01FF / MVN
