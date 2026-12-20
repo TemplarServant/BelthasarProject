@@ -3139,7 +3139,7 @@ int main(int argc, char** argv) {
     for (int y = 0; y < map->ch; y++)
       for (int x = 0; x < map->cw; x++)
         memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, map->rgb + ctFrameMapAt(map, x, y) * 3, 3);
-    fieldArenaApartFrame(fm);   // the arena rows whose two layers move apart.
+    fieldArenaApartFrame(fm, map);   // the arena rows whose two layers move apart.
     { const int so = map->objSubOp, hf = map->objSubHalf, both = map->objSubBoth, be = map->objSubBlend;   // a sprite that is the
       const uint8_t* mainPre = map->objSubPre;                                                           //  sub pixel (g_objSubOn, drawSprite)
       const uint8_t* mcov = map->cov;
@@ -3219,11 +3219,11 @@ int main(int argc, char** argv) {
     free(g_bgWinPic); free(g_bgWinPrio); g_bgWinPic = g_bgWinPrio = NULL;
     free(g_tallWinOwn); g_tallWinOwn = NULL; g_tallWinPic = NULL;
     free(g_bg3WinPicCov); g_bg3WinPicCov = NULL;
-    fieldBgWindowFrame(fm, &g_frameWin);   // the BG1/BG2 window's picture.
+    fieldBgWindowFrame(fm, &g_frameWin, map);   // the BG1/BG2 window's picture.
     // ...and window 1 on BG3 (fieldBg3WindowRows): the masked pixels are the compose without BG3, kept for the sprites'
     // passes as the partial iris's (bgWinPart), and their layer for the colour math.
     fieldBg3WindowRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL, fm->cw, fm->ch);
-    fieldBg3WindowFrame(fm);   // the BG3 window's picture.
+    fieldBg3WindowFrame(fm, map);   // the BG3 window's picture.
     // The colour window (fieldColWindowRows): its math needs each pixel's main layer, so while it is up the sprites stamp
     // their OBJ palette (plot's g_bObjPalMask) and the foreground pass below unstamps what it paints back.
     fieldColWindowRows(fm->f.vm ? CtWramSys(fieldWram()) : NULL);
@@ -3385,10 +3385,10 @@ int main(int argc, char** argv) {
     if (g_frameWin.bg3On && g_bgWinPic && g_bg3WinPicCov && fm->f.vm) {
       const uint8_t* w128 = CtWramSys(fieldWram());
       if (!(CtVmHdmaAhead(w128, 0x1520) & 0x10) && !(g_frameWin.colMath & 0x20))
-        for (int y = 0; y < fm->ch && y < CAMH; y++)
-          for (int x = 0; x < fm->cw && x < g_fw; x++) {
+        for (int y = 0; y < map->ch && y < CAMH; y++)
+          for (int x = 0; x < map->cw && x < g_fw; x++) {
             if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
-            const size_t bi = fieldBaseAt(&fm->f, fm->camx + x, fm->camy + y);
+            const size_t bi = ctFrameMapWrap(map, map->camX + x, map->camY + y);   // (the window's compose, the map's crop)
             if (g_bg3WinPicCov[bi]) continue;
             memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, g_bgWinPic + bi * 3, 3);
             if (fieldColPassOn(&g_frameWin)) colObjPal[(size_t)y * g_fw + x] = 0xFF;
@@ -3396,12 +3396,12 @@ int main(int argc, char** argv) {
     }
     if (fieldColPassOn(&g_frameWin)) {
       if (map->cov && map->covW > 0 && map->covH > 0)
-        fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map->cov, map->covW, map->covH, map->camX, map->camY, fm->f.sd, &g_framePalette);
+        fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map, map->camX, map->camY, &g_framePalette);
     }
     g_bObjPalMask = fm->colKeepMask;
     // The widescreen's sides end at the room's scroll mask when the map holds more than the room (fieldWideMask).
     if (fm->wideW > CAMW) {
-      fieldWideSides(fm);   // the widescreen's sides (a mod) (moved out of main() unchanged, D8)
+      fieldWideSides(fm, map);   // the widescreen's sides (a mod) (moved out of main() unchanged, D8)
     }
     g_fw = CAMW; g_fx = 0;
     // The picture is composed: its owners are recorded. What draws from here on (the box, the wipe, the battle's own
@@ -3498,7 +3498,7 @@ int main(int argc, char** argv) {
     if (fm->endFeetSwap) { uint8_t* ew = CtSceneMem7E(fm->f.vm);
       memcpy(endFeetField, ew + 0x1D0C, sizeof endFeetField); memcpy(ew + 0x1D0C, g_battleEndFeet, sizeof g_battleEndFeet); }
     if (fm->battleCompose) {
-      fieldBattleCompose(fm, &g_frameWin, &fm->f, fm->fb, fm->cw, fm->ch);   // the fight's picture (moved out of main() unchanged, D8)
+      fieldBattleCompose(fm, &g_frameWin, &fm->f, map, fm->fb, fm->cw, fm->ch);   // the fight's picture (moved out of main() unchanged, D8)
     }
     if (fm->endFeetSwap) memcpy(CtSceneMem7E(fm->f.vm) + 0x1D0C, endFeetField, sizeof endFeetField);
 
@@ -3700,7 +3700,7 @@ int main(int argc, char** argv) {
       fieldTallBoxPlace(fm, (uint8_t*)shown, shownW, 0);   // (a box taken out of the view: its place, R5 -- before the settle)
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, g_frameScreen.motLevel);
       if (fieldTallPresented(fm) && shownW == hostWideW())   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
-        g_tallNext = fieldTallRows(fm, shown, shownW);
+        g_tallNext = fieldTallRows(fm, &g_frameMap, shown, shownW);
       else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
         g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
       hostPresentMot(fm->pr, shown, shownW, fm->mot->valid); }

@@ -47827,7 +47827,7 @@
         },
         {
           "file": "src/field.c",
-          "find": "        fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map->cov, map->covW, map->covH, map->camX, map->camY, fm->f.sd, &g_framePalette);",
+          "find": "        fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map, map->camX, map->camY, &g_framePalette);",
           "replace": "        (void)0;   /* MUT: no colour window math */",
           "why": "the line is not drawn: the picture differs on every line frame"
         },
@@ -55996,8 +55996,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "            size_t bi = fieldBaseAt(fq, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1]);\n",
-          "replace": "            size_t bi = fieldBaseAt(fq, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);   /* MUT: the mask at the pixel's own place */\n",
+          "find": "            size_t bi = ctFrameMapWrap(map, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1]);\n",
+          "replace": "            size_t bi = ctFrameMapWrap(map, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);   /* MUT: the mask at the pixel's own place */\n",
           "why": "the mosaic is applied per BG before priority: the block's first pixel is on top of the whole block"
         }
       ]
@@ -65261,7 +65261,7 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "                        memcpy(d, (winOn && bgWinIn(&g_frameWin, x, ny) ? g_tallWinPic : fm->f.base) + bo * 3, 3); }",
+          "find": "                        memcpy(d, (winOn && bgWinIn(&g_frameWin, x, ny) ? g_tallWinPic : map->rgb) + bo * 3, 3); }",
           "replace": "                        memset(d, 0, 3); }   /* MUT */",
           "why": "inside the room the extra lines are the map's rows above and below the view, not black"
         },
