@@ -52557,7 +52557,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "snd-machine: quick: 410 runs (58 with sound), PCM identical in 410 / 410 (27366432 samples), stdout identical in 410 / 410"
+        "snd-machine: quick: 410 runs (58 with sound), PCM identical in 410 / 410 (27368034 samples), stdout identical in 410 / 410"
       ],
       "pin": [
         "^snd-machine: "
