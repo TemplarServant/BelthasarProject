@@ -647,3 +647,39 @@ the list's scaffold, so none of it is dead yet. (1) Mirror the dissolve's packet
 them; (2) a WRAM-seeded fight's image (`CT_SEED_VRAM` everywhere the fixtures can give one); (3) build the list from
 the OAM alone (order 127..0, the priority from the attribute, the owner from the tag's combatant) and drop the
 painter's pixels; (4) fold into `CtFrameObjs` and one backend.
+
+### 8.1 Step 4, the storage: the fight's sprites in `CtFrameObjs` (2026-12-20)
+
+**The fit.** The field's sprite part (src/frame.h `CtFrameObjs`: 128 entries, `tilePx[512]` as colour indexes, `pal[8]`
+as RGB888) holds the fight's shipped OAM without a change to its shape or to the field's readers:
+
+* 128 entries: the OAM's, entries 4-127 from the shipped image, 0-3 from the host's hand / bracket latch
+  (`CtBattleOamEntryAt`; where neither is shown, the image's own bytes, which no piece points at).
+* 512 tiles: the fight's names are 9 bits with the second table at word `$1000` (`CtBattleObjPix`), i.e. name n at
+  word n x 16 -- the field's OBSEL 00 layout, so `tilePx[n]` is name n (the fight's image below word `$1800`, the
+  field's past it, as `CtBattleObjVramWord` reads). A 16x16 takes its 2x2 names with the PPU's wrap inside the row and
+  the column, the same formula as the field's reader (field_sprite.c fieldOamDraw).
+* sizes: the fight's entries are 8x8 or 16x16 (the high table's size bit as `CtBattleOamEntryAt` reads it; the OAM
+  rendered that way is the cartridge's picture on every sampled frame, tools/battle_pieces_cmp.py --oracle `oam-vs-cart
+  0 px`, sec. 7-8); `CtFrameObj.size` is 8 or 16. No 32x32 entry was met.
+* 8 palettes: the shipped CGRAM's OBJ rows (`h->fxCgram` + `$100`), converted as the painter and the field convert.
+
+What the entries cannot carry stays on the piece list (frame.h `CtFramePiece`, the side record): the painter's order and
+the SNAP / STAMP marks among it, the plot order (rows / quads), the place as painted, whether a priority is kept at all
+(-1) and the frames between's owner (an int32 there, the field's `owner` is a field object index). The place was
+measured derivable from the entry (x as the signed 9 bits, y - 256 when y > 256 - size): 0 of the attract's switched
+pieces differed (port_ab run, >= 32,768 pieces); it stays the piece's because a mod's picture was not measured.
+
+**What moved.** `CtBattlePiecesFromOam` (src/field_bpieces_oam.c) fills the fight's `CtFrameObjs` (`frameObjsFill`) and,
+instead of copying each switched piece's pixels and colours into it, points the piece at its entry (`src =
+CT_PIECE_SRC_OBJS`, `obj` = the entry's index). The compositor (src/battle_pieces.c `CtFramePiecesDraw`) reads such a
+piece's pixels from `tilePx` through the entry's name and flips, its colours from `pal[entry.pal]`, its palette and its
+priority (when the piece keeps one) from the entry. The pieces check reads resolved copies (`CtFramePieceResolve`).
+
+**What is left as `CtFramePieces` pixels** (`src = CT_PIECE_SRC_OWN`): the painter-only classes of sec. 8 (a corpse's
+dissolve, the status icon, the port's own fallback hurt flash), every piece of a fight with no OBJ VRAM image, the
+battle-shot and the render test; the boot's pictures already draw through the field's `fieldOamDraw` from their own
+`CtFrameObjs`. Next as before: those classes from the OAM, then the list from the OAM alone (the side record shrinks
+to the marks), then one backend for the field's and the fight's entries.
+
+**Results.** port_ab against the base (#354): 4,546 pictures, 0 differ.

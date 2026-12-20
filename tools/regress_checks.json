@@ -64660,8 +64660,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "  g_bObjPrioMask = objPrio;\n  CtFramePiecesDraw(&bPieces, nCmbPieces, bPieces.n, fb);",
-          "replace": "  /* MUT: the late sprites mark no priority */\n  CtFramePiecesDraw(&bPieces, nCmbPieces, bPieces.n, fb);",
+          "find": "  g_bObjPrioMask = objPrio;\n  CtFramePiecesDraw(&bPieces, bFo, nCmbPieces, bPieces.n, fb);",
+          "replace": "  /* MUT: the late sprites mark no priority */\n  CtFramePiecesDraw(&bPieces, bFo, nCmbPieces, bPieces.n, fb);",
           "why": "the hand's pixels keep the enemy's priority 0 under them: the BG3 pass tints them"
         }
       ]
@@ -65830,16 +65830,16 @@
           "why": "the source switch off (the painter's pieces drawn, as before step 3): 'pieces from the OAM' must fall to 0"
         },
         {
-          "file": "src/field_bpieces_oam.c",
-          "find": "      const int sx = hf ? size - 1 - dx : dx;\n      const int n = (en->name & OBJ_NAME_HI)",
-          "replace": "      const int sx = dx;   /* MUT */\n      const int n = (en->name & OBJ_NAME_HI)",
-          "why": "an entry's horizontal flip dropped from the pieces the picture draws: the picture's pieces must differ from the OAM layer"
+          "file": "src/battle_pieces.c",
+          "find": "  const int sx = e->hflip ? e->size - 1 - dx : dx, sy = e->vflip ? e->size - 1 - dy : dy, t = e->tile;",
+          "replace": "  const int sx = dx, sy = e->vflip ? e->size - 1 - dy : dy, t = e->tile;   /* MUT */",
+          "why": "an entry's horizontal flip dropped where the compositor reads the fight's CtFrameObjs (battle_pieces.c pieceIdx): the picture's pieces must differ from the OAM layer"
         },
         {
           "file": "src/field_bpieces_oam.c",
-          "find": "    const int c = CGRAM_OBJ + (pal * 16 + v) * 2;",
-          "replace": "    const int c = CGRAM_OBJ + (((pal + 1) & 7) * 16 + v) * 2;   /* MUT */",
-          "why": "the colours from the next CGRAM row, not the attribute's: the picture's pieces must differ from the OAM layer"
+          "find": "      const int c = CGRAM_OBJ + (pr * 16 + v) * 2;",
+          "replace": "      const int c = CGRAM_OBJ + (((pr + 1) & 7) * 16 + v) * 2;   /* MUT */",
+          "why": "the fight's CtFrameObjs.pal rows from the next CGRAM row (field_bpieces_oam.c frameObjsFill): the picture's pieces must differ from the OAM layer"
         }
       ],
       "tier": "full",
