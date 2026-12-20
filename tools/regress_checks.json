@@ -23256,6 +23256,18 @@
           "find": "      if (cyc > 0) fm->menuReloadW = costBiased(\"reload\", fm->frameNo, ct_nmi_wait_frames(cyc), 1);   // C0/0B38's wait: + 1 only past the vblank's 37 lines",
           "replace": "      if (cyc > 0) fm->menuReloadW = costBiased(\"reload\", fm->frameNo, (int)(cyc), 1 / 346886L);   /* MUT */",
           "why": "the reload's black frames without the frame C0/0B38's vblank wait adds when its `LDA $4210` lands past the vblank's 37 lines (ct_nmi_wait_frames): the field's fade-in one frame early after the menu closes"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  g_frameScreen = (CtFrameScreen){ .level = fm->menuBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };",
+          "replace": "  g_frameScreen = (CtFrameScreen){ .level = fm->menuBri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };   // MUT",
+          "why": "the shell's screen part filled a step above $0D10: the fade-in's frames drawn one level brighter"
+        },
+        {
+          "file": "src/field_menuloop.c",
+          "find": "    g_frameScreen = (CtFrameScreen){ .level = fm->menuBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };   // (the frame's screen part)",
+          "replace": "    g_frameScreen = (CtFrameScreen){ .level = fm->menuBri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };   // MUT",
+          "why": "the close's screen part filled a step above $0D10: the fade-out's frames over the frozen picture one level brighter"
         }
       ]
     },
@@ -38427,8 +38439,8 @@
         },
         {
           "file": "src/field_worldloop.c",
-          "find": "        fm->menuShellF = -1; fm->menuBri = 0; fm->menuBriPic = 0; fm->menuRngCur = 0;  // the same shell (see menuShellF); -1: the",
-          "replace": "        fm->menuShellF = 0; fm->menuBri = 0; fm->menuBriPic = 0; fm->menuRngCur = 0;  // MUT",
+          "find": "        fm->menuShellF = -1; fm->menuBri = 0; fm->menuRngCur = 0;  // the same shell (see menuShellF); -1: the",
+          "replace": "        fm->menuShellF = 0; fm->menuBri = 0; fm->menuRngCur = 0;  // MUT",
           "why": "the overworld's switch counted as the shell's first step (it runs before the menu block's increment): the ramp a frame early"
         },
         {

@@ -333,11 +333,13 @@ void fieldMenuShellFrame(FieldMain* fm) {
     fm->menuBri = (fm->menuBri - 2 < 0) ? 0 : fm->menuBri - 2;    // C2/83DA .. the first step lands on the B frame itself
     fm->menuPhase = 4; fm->menuT = 0;
   }
-  fm->menuBriPic = fm->menuBri;
-  if (fm->menuBriPic < 15) {
-    if (fm->menuBriPic <= 0) memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
-    else for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->fb[i] * fm->menuBriPic / 15);
-  }
+  // The level as drawn is the frame's screen part (frame.h CtFrameScreen): filled here, applied from it.
+  g_frameScreen = (CtFrameScreen){ .level = fm->menuBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };
+  { const CtFrameScreen* scr = &g_frameScreen;
+    if (scr->level < 15) {
+      if (scr->level <= 0) memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
+      else for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->fb[i] * scr->level / 15);
+    } }
   fm->s7[MR_INIDISP_SHADOW] = (uint8_t)fm->menuBri;                       // $0D10, the shadow C2/83F5 writes (the NMI's INIDISP byte)
 }
 

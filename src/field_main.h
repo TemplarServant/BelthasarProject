@@ -132,7 +132,6 @@ typedef struct FieldMain {
   int menuShellF;
   int menuShellP;
   int menuBri;
-  int menuBriPic;
   int menuReloadW;
   int menuReloadT;
   int menuFadeLive;
