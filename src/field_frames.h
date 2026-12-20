@@ -5,7 +5,7 @@
 
 void fieldLockOracleFrame(FieldMain* fm);
 void fieldTalkFrame(FieldMain* fm);
-void fieldArenaApartFrame(FieldMain* fm);
+void fieldArenaApartFrame(FieldMain* fm, const CtFrameMap* map);
 void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm);
 void fieldAnimTickFrame(FieldMain* fm);
 void fieldFrameLegsFrame(FieldMain* fm);
@@ -13,8 +13,8 @@ void fieldStageTitleFrame(FieldMain* fm);
 void fieldStateRoundTrip(FieldMain* fm);
 void fieldColdResetFrame(FieldMain* fm);
 void fieldArenaScrollFrame(FieldMain* fm);
-void fieldBgWindowFrame(FieldMain* fm, const CtFrameWindows* fw);
-void fieldBg3WindowFrame(FieldMain* fm);
+void fieldBgWindowFrame(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map);
+void fieldBg3WindowFrame(FieldMain* fm, const CtFrameMap* map);
 void fieldLoadPostsWalked(FieldMain* fm);
 void fieldLoadPostsFrame(FieldMain* fm);
 void fieldLoaderFrame(FieldMain* fm);

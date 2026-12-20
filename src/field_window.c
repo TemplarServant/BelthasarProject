@@ -184,14 +184,16 @@ void fieldColWindowRows(const uint8_t* w128) {
   fieldCh5Rows(w128, g_frameWin.colL, g_frameWin.colR);   // (the quad's C3/0EFA buffer and C0/232A's circle alike: channel 5's table)
   g_frameWin.colOn = 1;
 }
-// The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows),
-// `cov` = the bake's main-layer bit per map pixel (0 = the backdrop).
-void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
-                                int camx, int camy, void* sd, const CtFramePalette* pal) {
+// The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows);
+// the map's part (frame.h CtFrameMap): `cov` = the bake's main-layer bit per map pixel (0 = the backdrop), the bake's sub
+// screen, its layer bits and the main screen before the math.
+void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const CtFrameMap* map,
+                                int camx, int camy, const CtFramePalette* pal) {
   if (!fieldColPassOn(fw)) return;
-  const uint8_t* subCov = NULL, *pre = NULL;
-  int bBlend = 0, bSub = 0, bHalf = 0;
-  const uint8_t* sub = (sd && fw->colAddSub) ? CtFieldSceneScreens(sd, &subCov, &pre, &bBlend, &bSub, &bHalf) : NULL;
+  const uint8_t* cov = map->cov; const int covW = map->covW, covH = map->covH;
+  const uint8_t* sub = (map->subRgb && fw->colAddSub) ? map->subRgb : NULL;   // (a sub screen kept: its layer bits and the
+  const uint8_t* subCov = sub ? map->subCov : NULL, *pre = sub ? map->mainPre : NULL;   //  main screen before the math are)
+  const int bBlend = map->bakeBlend;
   const uint8_t* bgSub = fw->colOn ? sub : NULL;               // (the map's pixels are redone only under a window: the bake
                                                                 //  did them for the whole screen)
   // With no window the map's pixels take the fixed colour where no sub pixel is their operand. A sub screen whose
