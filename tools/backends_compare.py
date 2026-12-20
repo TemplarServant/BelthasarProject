@@ -12,7 +12,9 @@ Belthasar with a settings file (CT_SETTINGS) choosing that backend, window x3, f
 
 and which backend actually ran (a backend that cannot start falls back to SDL_Renderer -- the [video] line).
 """
+import atexit
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -37,6 +39,7 @@ def read_bmp(path):
 def main():
     scene = sys.argv[1] if len(sys.argv) > 1 else '6'
     d = tempfile.mkdtemp(prefix='ct_backends_')
+    atexit.register(shutil.rmtree, d, True)   # the pictures and settings are read here, never kept
     shots = {}
     for flt in ('nearest', 'linear'):
         for bk in ('sdl', 'opengl', 'vulkan'):
