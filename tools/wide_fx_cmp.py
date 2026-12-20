@@ -38,8 +38,10 @@ and up). Prints
 
     wide-fx: enemy <id>: <n> frames, <a> action(s) <sel,...>, worst excess <e> at f<N> (seam <s>), frames with excess >= 40: <k>
 """
+import atexit
 import glob
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -185,6 +187,7 @@ def run_enemy(eid, d, start=150, end=1500, every=2):
 
 def main():
     d = tempfile.mkdtemp(prefix='ct_widefx_')
+    atexit.register(shutil.rmtree, d, True)   # the pictures and settings are read here, never kept
     if sys.argv[1:2] == ['combo']:
         for a in sys.argv[2:] or ['%02X' % t for t in range(0x39, 0x75)]:
             run_combo(int(a, 16), d)

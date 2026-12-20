@@ -18,9 +18,11 @@ The attract from power-on (`--scene 433`) with the widescreen at 16:9, to its fr
    run). Each frame's left side (columns 4-70, rows 60-160; before the hit's flash) is set against f9627's moved by that
    frame's shift (the one that fits it best): 0 px off.
 """
+import atexit
 import glob
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -39,6 +41,7 @@ def load(p):
 
 def main():
     d = tempfile.mkdtemp(prefix='ct_wide087_')
+    atexit.register(shutil.rmtree, d, True)   # the pictures and settings are read here, never kept
     ini = os.path.join(d, 'wide.ini')
     open(ini, 'w').write('[video]\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nwidescreen=16:9\n')
     pre = os.path.join(d, 'w')

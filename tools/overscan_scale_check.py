@@ -19,7 +19,9 @@ With "Fill the bottom lines" on, the dialogue window moves down only as far as t
 
 Needs third_party/imgui (the probe is the overlay's); without it the check says so.
 """
+import atexit
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -116,6 +118,7 @@ def box_shift(off, on):
 
 def main():
     d = tempfile.mkdtemp(prefix='ct_overscan_')
+    atexit.register(shutil.rmtree, d, True)   # the pictures and settings are read here, never kept
     for sw, sh in SCREENS:
         r = shoot(d, 'off_%dx%d' % (sw, sh), 0, sw, sh)
         if not r:
