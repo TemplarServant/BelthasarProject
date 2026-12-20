@@ -446,7 +446,8 @@ int CtBattleEnemyGatherTiles(int cmb, int id, int pose, int type, int16_t* vtile
 // The NMI's OBJ uploads, for the picture's VRAM image of the fight's OBJ tiles (field.c): CF/E3F8 ships group `group`
 // (`$A4`, cmb -1), CF/E481 the one combatant `cmb` (group -1); a corpse's dissolve ends (group -2, cmb); CD/3ED2 ships an
 // effect OBJ sheet from `$7E:2D00` to VRAM word `cmb` (group -3, battleFxObjSheetPack); the boot NMI's step `cmb` (1, 2) of
-// CC/E000 ships the UI's OBJ tiles (group -4). NULL: nobody keeps the image.
+// CC/E000 ships the UI's OBJ tiles (group -4); CD/3ED2 has shipped a corpse's dither levels (group -5: `cmb` = the
+// combatant | the levels shipped whole << 8 | the next level's packets shipped << 16). NULL: nobody keeps the image.
 void (*g_ctBattleObjUploadHook)(const uint8_t* mem, int group, int cmb) = NULL;
 // Run k (0-7) of CF/E3F8's table: group k & 3's first (k < 4) or second run -- its VRAM word (CC:F967[k]) and its byte
 // count (CC:F977[k]; 0 = no run, CF/E45B). Returns 0 when unreadable.
@@ -4666,6 +4667,9 @@ static void battleNmiHead(CtBattleHost* h) {
   battleOamBuildCheck(h);                                         // the ROM's mirror from that state: the sprites' OAM
   memcpy(h->dissolveStepShown, h->dissolveStep, sizeof h->dissolveStepShown);   // CD/3ED2's tiles: the corpse's dither level
   memcpy(h->dissolvePktShown, h->dissolvePkt, sizeof h->dissolvePktShown);      // ...and the next level's packets shipped
+  for (int k = 0; k < 8 && g_ctBattleObjUploadHook; k++)          // ...into the VRAM image: group -5, the corpse's tiles
+    if (h->dissolveActive[k] && h->dissolveStepShown[k] >= 0)     //   with every level's ANDs its packets shipped
+      g_ctBattleObjUploadHook(h->mem, -5, (3 + k) | (h->dissolveStepShown[k] << 8) | (h->dissolvePktShown[k] << 16));
   if (h->dissolveRunning >= 0 && getenv("CT_BATTLE_DISSOLVETRACE"))            // the level and packets on the next picture
     fprintf(stderr, "dissolveshown f%d slot%d step=%d pkt=%d of %d type=%d\n", h->frames, h->dissolveRunning,
             h->dissolveStepShown[h->dissolveRunning], h->dissolvePktShown[h->dissolveRunning],

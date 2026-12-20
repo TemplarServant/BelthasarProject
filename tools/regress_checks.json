@@ -53320,7 +53320,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 695 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 696 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -65892,6 +65892,54 @@
       "tier": "full",
       "timeout_s": 600,
       "notes": "disasm/notes/battle_oam_build.md sec. 8. tools/battle_pieces_cmp.py --oracle on the GATO case marle-heal (Marle poked into seat 0 of Crono's field state; the port's OBJ VRAM image seeded with the cartridge's, CT_SEED_VRAM): per picture and class, the pieces the picture draws (P), the port's built OAM through its image and CGRAM (O) and the cartridge's own OAM through ITS VRAM and CGRAM (C). Until the entrance ladder's first ship (b73) the cartridge's VRAM under the seat's names is the field's (sec. 7.1); the painter drew the seat's published pose there (pieces-vs-cart 409 px at b60-b72). Since the source switch the pieces take the entry's tiles from the image: pieces-vs-cart 0 px on every sampled picture, before and after the first ship."
+    },
+    {
+      "name": "battle-pieces-roly-dissolve-from-the-oam-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/roly_dissolve_cmp.py",
+        "--oam"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/roly_rider_battle.state",
+        "saves/battle_re/roly_rider_s119.lakewram",
+        "tools/roly_dissolve_cmp.py",
+        "src/field_bpieces_oam.c"
+      ],
+      "expect": [
+        "roly-dissolve-oam: 48 pictures +-2..+45, 0 differing from the cartridge (worst 0 px)",
+        "roly-dissolve-oam: the corpse's pieces: from the OAM 344, left the painter's 0, painter pixels unlike their entry's 0"
+      ],
+      "pin": [
+        "^roly-dissolve-oam: "
+      ],
+      "tier": "full",
+      "timeout_s": 1200,
+      "note_pass": "a corpse's dissolve is drawn from the OAM through the fight's OBJ VRAM image, which takes CD/3ED2's level packets as the cartridge's VRAM does",
+      "notes": "disasm/notes/battle_oam_build.md sec. 9. A CORPSE'S DISSOLVE FROM THE OAM. Each dither level CD/00CA-0107 runs CD/010A twice -- `$CCFF += CE:EFEA[$CD01 & 7]`, the word mask CE:F1C2[v & 7] ANDed into row (v & 0x38) >> 3 of planes 0-1 and 2-3 of every tile of the corpse's own runs (CE:F166[cmb] + CE:F192[type * 8], offset and count) in its $7E mirror -- and CD/3ED2 ships the region (CE:F17C[cmb], CE:F156[type] bytes) in $400 / $1000-byte packets, one an NMI. The port's OBJ VRAM image (battle_draw.c g_bObjVram) took the region only at the dissolve's end (group -2), so the OAM path drew the corpse whole (CT_BATTLE_PIECES_OAMALL=1 before: 31 of the 48 pictures off the cartridge, up to 628 px, +12..+42) and the class stayed the painter's. Now the NMI head (battle.c, with dissolveStepShown / dissolvePktShown) hands the image each shipped level's ANDs (group -5, battle_draw.c battleObjDissolveLevels) and the dissolve class is drawn from the OAM (field_bpieces_oam.c painterOnly). Scene 119's ambush (tools/roly_dissolve_cmp.py, recipe tools/recipes/fxr_roly_s119.json) with the image seeded from the battle state's VRAM (CT_SEED_VRAM): every frame -2..+45 around the kill, the port's picture against the rule's cartridge in an 80 x 80 box around the corpse, 0 px; the corpse's 344 pieces all from the OAM, and the painter's own pixels equal their entries' on every one (CT_BATTLE_PIECES_SRCTRACE). A type-1 corpse ships a level in one $400 packet: the packets of a multi-packet corpse are graded by the field-picture corpse checks (legs 137, 143), which draw through the same image. Re-pin only with a picture change measured against the cartridge.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "      g_ctBattleObjUploadHook(h->mem, -5, (3 + k) | (h->dissolveStepShown[k] << 8) | (h->dissolvePktShown[k] << 16));",
+          "replace": "      (void)0;   /* MUT: the level packets never reach the image */",
+          "why": "the image keeps the corpse whole until the dissolve's end (the measurement before the change): the OAM path draws 440 px where the cartridge thins it, 31 pictures off"
+        },
+        {
+          "file": "src/battle_draw.c",
+          "find": "    row[k] = (v & 0x38) >> 3;                                     // CD/0141-0146 (bytes / 2: the row's word)",
+          "replace": "    row[k] = v & 7;   /* MUT: the row from the column bits */",
+          "why": "CD/0141-0146 take the row from bits 3-5 of $CCFF; from bits 0-2 each call clears a pixel of the wrong row, and the corpse thins in another pattern than the cartridge's"
+        },
+        {
+          "file": "src/field_bpieces_oam.c",
+          "find": "  if (cls == CT_BPCLS_ICON) return 1;",
+          "replace": "  if (cls == CT_BPCLS_ICON || cls == CT_BPCLS_DISSOLVE) return 1;   /* MUT: the dissolve left the painter's */",
+          "why": "the source switch undone: the corpse's 344 pieces are left the painter's (the pieces line reads 0 from the OAM)"
+        }
+      ]
     }
   ],
   "excluded": [

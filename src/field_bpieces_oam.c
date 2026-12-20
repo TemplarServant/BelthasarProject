@@ -17,10 +17,9 @@
 // one place it does not (a number row's digits, painted left to right where the OAM has them right to left) has no two
 // digits at one place, so the pairing is the same either way. A piece with no such entry keeps the painter's pixels.
 //
+// A corpse's dissolve is the OAM's since the image takes CD/3ED2's level packets (battle_draw.c battleObjDissolveLevels):
+// MEASURED, tools/roly_dissolve_cmp.py --oam, every picture -2..+45 the cartridge's (battle_oam_build.md sec. 9).
 // Left the painter's (battle_oam_build.md sec. 8):
-//   * a corpse's dissolve -- MEASURED (tools/roly_dissolve_cmp.py, the image seeded, CT_BATTLE_PIECES_OAMALL=1): from the
-//     OAM the corpse stays whole (440 px through +42) where the cartridge thins it (428 .. 16): the image takes the
-//     corpse's region only at the dissolve's end, not CD/3ED2's level-by-level packets, which the painter folds in;
 //   * the status icon -- not measured (no fixture with a VRAM image draws one): HYPOTHESIS that its names are in the image;
 //   * a combatant whose hurt flash the port raises itself (no parsed script, battle.c's fallback route): no OAM
 //     attribute carries it, the painter draws op 69's ROM row (battle_draw.c battleFlashPalFor(h, -1)).
@@ -96,7 +95,7 @@ static int painterOnly(int cls, const CtBattleOamEnt* en, const CtBattleHost* h)
   static int all = -1;                                     // CT_BATTLE_PIECES_OAMALL=1: those too (a measurement switch)
   if (all < 0) { const char* e = getenv("CT_BATTLE_PIECES_OAMALL"); all = (e && *e && *e != '0') ? 1 : 0; }
   if (all) return 0;
-  if (cls == CT_BPCLS_DISSOLVE || cls == CT_BPCLS_ICON) return 1;
+  if (cls == CT_BPCLS_ICON) return 1;
   if ((cls == CT_BPCLS_PC || cls == CT_BPCLS_ENEMY || cls == CT_BPCLS_TRAIL) && h && en && en->cmb < 11) {
     const int c = en->cmb;
     if (h->fxFlashPal >= 0 && !(h->fxScriptFlashMask & (1 << c)) && (c < 3 ? h->fxFlashPal == 5 + c : h->flashTarget == c))
@@ -181,7 +180,7 @@ int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcl
     if (p->kind != CT_PIECE_OBJ) continue;
     const int cls = pcls[i] < CT_BPCLS_N ? pcls[i] : CT_BPCLS_NONE;
     int k = -1;
-    if ((cls == CT_BPCLS_DISSOLVE || cls == CT_BPCLS_ICON) && painterOnly(cls, NULL, shown)) { nkeep++; kCls[cls]++; continue; }
+    if (cls == CT_BPCLS_ICON && painterOnly(cls, NULL, shown)) { nkeep++; kCls[cls]++; continue; }
     const int ecls = cls == CT_BPCLS_DISSOLVE ? CT_BPCLS_ENEMY : cls;   // (a corpse's cells are its enemy's entries)
     for (int j = 0; j < ne && k < 0; j++) {
       const CtBattleOamEnt* en = &ent[j];

@@ -609,8 +609,8 @@ left to right, the OAM right to left) no two share a place. On every picture mea
   (`CT_SEED_VRAM` = roly_rider_battle.state) and `CT_BATTLE_PIECES_OAMALL=1`: the corpse stays whole from the OAM
   (440 px from +10 to +42) where the cartridge thins it (428, 324, 185, 47, 16); with the dissolve on the painter the
   run is the cartridge's at every sampled frame. The image takes the corpse's region only at the dissolve's end
-  (battleObjUpload group -2), not CD/3ED2's level-by-level packets, which the painter folds into its pixels. Next:
-  mirror each level's packets into the image (`dissolveStepShown` / `dissolvePktShown`), then switch.
+  (battleObjUpload group -2), not CD/3ED2's level-by-level packets, which the painter folds into its pixels. Done in
+  sec. 9: the packets reach the image and the class is the OAM's.
 * **The status icon: not measured** (no fixture with an image draws one: Hypno Wave on GATO, tools/battle_ab.py tech 2 1
   run to f1500 with the image seeded, draws no icon). HYPOTHESIS: its names (`$1A8` ...) are in the image.
 * **The port's own hurt flash** (battle.c's fallback route, no parsed script: `fxFlashPal` with the combatant's
@@ -677,9 +677,62 @@ piece's pixels from `tilePx` through the entry's name and flips, its colours fro
 priority (when the piece keeps one) from the entry. The pieces check reads resolved copies (`CtFramePieceResolve`).
 
 **What is left as `CtFramePieces` pixels** (`src = CT_PIECE_SRC_OWN`): the painter-only classes of sec. 8 (a corpse's
-dissolve, the status icon, the port's own fallback hurt flash), every piece of a fight with no OBJ VRAM image, the
+dissolve -- the OAM's since sec. 9 --, the status icon, the port's own fallback hurt flash), every piece of a fight with no OBJ VRAM image, the
 battle-shot and the render test; the boot's pictures already draw through the field's `fieldOamDraw` from their own
 `CtFrameObjs`. Next as before: those classes from the OAM, then the list from the OAM alone (the side record shrinks
 to the marks), then one backend for the field's and the fight's entries.
 
 **Results.** port_ab against the base (#354): 4,546 pictures, 0 differ.
+
+## 9. A corpse's dissolve from the OAM: CD/3ED2's level packets into the image (2026-12-20)
+
+**The ROM.** The death routine's level loop (CD/00C4-0109): `STZ $CCFE / STZ $CCFF`, then per level two `JSR CD/010A`
+(CD/00CA, CD/00CD), the ship `JSR CD/3ED2` (CD/00D0-00F8: A = `$7E`, X = CE:F166[cmb] the mirror, Y = CE:F17C[cmb] the
+VRAM word, `$53` = CE:F156[`$967C`,cmb] the bytes), `JSL CD/04AA`, `INC $CCFE`, 32 levels (`CMP #20`). One CD/010A call
+(CD/0121-0197): `$CCFF += CE:EFEA[$CD01 & 7]` (CD/00A0 set `$CD01` = 7: step 0x17); v = `$CCFF`; the word mask
+CE:F1C2[v & 7] (`$73`) and the row's byte offset `(v & 0x38) >> 2` (`$75`); for each tile of the corpse's runs
+(CE:F192 + type * 8: word offset, tile count; the second run 4 on; type 2 in cmb 6 takes type 5's, CD/0113-011C) the
+words at mirror + offset + `$75` (planes 0-1) and + `$10` (planes 2-3) ANDed with the mask, `$20` a tile. CD/3ED2
+(CD/3ED2-3F8F) waits out a pending post (`$CA26`), then ships the region in packets -- `$CA2C` = min(left, `$1000` if
+`$CE0F` else `$400`), `INC $CA26`, a frame until the NMI's DMA clears it, `$CA27` / `$CA2A` step by the packet -- one
+an NMI. So VRAM's copy of an own tile of the corpse, once its packet of level L has gone, is the gathered tile ANDed
+with the masks of calls 0 .. 2L+1; the neighbours' tiles in the region go out as their gathers left them (sec. 7's
+group -2 note, battle_dissolve.md "Host drawing notes").
+
+**The image.** Until now the port's OBJ VRAM image took the corpse's region only at the dissolve's end (group -2: the
+own runs blanked), and the painter folded the levels into its own pixels (`dissolveStepShown` / `dissolvePktShown`).
+Now the NMI head (battle.c, where it latches those two) hands the image each dissolving corpse's shipped state (hook
+group -5) and battle_draw.c battleObjDissolveLevels ANDs every own tile of the image with the masks of every call its
+packet has shipped: levels `dissolveStepShown` whole, one more for the tiles of the first `dissolvePktShown` packets
+(the tile's byte offset in the region / the packet size). The ANDs are cumulative, so the result does not depend on
+what an upload put back in between: it is the gathered tile ANDed to the shipped level, as the mirror the ROM ships.
+The painter reads the same image and dithers it again: the same masks, the same pixels.
+
+**Measured.** tools/roly_dissolve_cmp.py `--oam` (new): scene 119's ambush with the image seeded (`CT_SEED_VRAM` =
+roly_rider_battle.state), every picture from -2 to +45 around the kill, the port's picture against the rule's cartridge
+in an 80 x 80 box around the corpse:
+
+| build | pictures differing from the cartridge | corpse's pieces from the OAM / the painter's | painter vs entry px |
+|---|---|---|---|
+| before, default (dissolve on the painter) | 0 / 48 | 0 / 344 | -- |
+| before, `CT_BATTLE_PIECES_OAMALL=1` | 31 / 48 (+12..+42, up to 628 px) | 344 / 0 | 248 pieces differ |
+| after, default (dissolve from the OAM) | 0 / 48 | 344 / 0 | 0 |
+
+The coarse count of the existing check (battle-roly-rider-dissolves-vs-oracle, the painter's fallback: a WRAM seed
+with no image) is unchanged, and the OAM path gives the cartridge's count at every frame (+12 428, +20 324, +30 185,
++40 47, +42 16). A type-1 corpse ships a level in one `$400` packet; the corpses whose level takes several packets are
+graded by field-picture-corpse-level-ships-in-packets (leg 137, type 3, four packets) and
+field-picture-corpse-packets-follow-the-cells-names (leg 143, type 2 at cmb 6), which draw through the same image.
+
+**The switch.** The dissolve class is drawn from the OAM (field_bpieces_oam.c painterOnly: only the status icon and the
+port's own hurt flash stay the painter's): a corpse's pieces land in `CtFrameObjs` like the others. tools/port_ab.py
+(base against the branch over the attract, 4,546 pictures): 0 differ -- the attract's fights kill no enemy that
+dissolves (`CT_BATTLE_DISSOLVETRACE` prints nothing over the run), so the attract cannot move here.
+
+**The status icon: still open, still the painter's.** No recipe-made fight with an image draws one (GATO's Hypno Wave
+draws none, sec. 8). The fixture that does is playthrough leg 119 (field-picture-status-icon-is-one-entry: the two rings
+at f6600, OAM 12 / 21, name 1A8, from the cartridge's state with its VRAM): measure it there with
+`CT_BATTLE_PIECES_OAMALL=1` and switch the class if the picture stays the cartridge's. That needs the route's states up
+to leg 119, a replay of the route from power-on on this clone; not run with this change.
+
+Pinned: battle-pieces-roly-dissolve-from-the-oam-vs-rule-cartridge.

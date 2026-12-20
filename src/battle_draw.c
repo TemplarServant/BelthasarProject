@@ -1203,10 +1203,49 @@ static int battleObjPcRuns(const uint8_t* mem, int group, int cmb) {
   }
   return 0;
 }
+// A corpse's dissolve, level by level (CD/00C4-0107): each level CD/010A ANDs one pixel of every tile of the corpse's
+// own runs in its mirror (CE:F166[cmb] + CE:F192[type * 8 + run * 4]: offset, count of $20-byte tiles; type 2 in cmb 6
+// takes type 5's, CD/0113-011C) twice -- the call's `$CCFF += CE:EFEA[$CD01 & 7]`, the word mask CE:F1C2[v & 7] into
+// row (v & 0x38) >> 3 of planes 0-1 and of planes 2-3 (CD/0121-0197) -- then CD/3ED2 ships the region (CE:F17C[cmb],
+// CE:F156[type] bytes) in packets of $400 (`$CE0F` clear) or $1000 bytes, one an NMI (CD/3EF8-3F8F: `$CA27` / `$CA2A`
+// step by the packet). `levels` = the levels the NMI has shipped whole, `pkt` = the packets of the next one shipped:
+// each own tile of the image takes the ANDs of every call its packet has shipped. The ANDs are cumulative, so the tile
+// is the gathered one ANDed again whatever an upload put back. battle_dissolve.md "2026-12-14", battle_oam_build.md
+// sec. 9.
+static void battleObjDissolveLevels(const uint8_t* mem, int cmb, int levels, int pkt) {
+  long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
+  int vw = 0, by = 0;
+  if (!rr || cmb < 3 || cmb >= 11 || levels < 0 || !CtBattleDissolveRegion(cmb, mem[BR_CELL_LAYOUT + cmb] & 7, &vw, &by)) return;
+  const int chunk = mem[BR_VRAM_POST_WIDE] ? 0x1000 : 0x400;               // CD/3EF8 `LDA $CE0F / BEQ`
+  const int stepv = CtRomByte(rr, 0x400000L, 0x0EEFEAL + (mem[BR_DISSOLVE_STEP_SEL] & 7));   // CD/0121-012B
+  uint16_t mask[2 * BT_DISSOLVE_LEVELS]; int row[2 * BT_DISSOLVE_LEVELS];
+  uint8_t v = 0;                                                  // CD/00C7 `STZ $CCFF`
+  for (int k = 0; k < 2 * BT_DISSOLVE_LEVELS; k++) {
+    v = (uint8_t)(v + stepv);
+    mask[k] = (uint16_t)battleObjRd16(rr, 0x0EF1C2L + 2 * (v & 7));   // CD/0135-013E
+    row[k] = (v & 0x38) >> 3;                                     // CD/0141-0146 (bytes / 2: the row's word)
+  }
+  int t = mem[BR_CELL_LAYOUT + cmb];
+  if (t == 2 && cmb == 6) t = 5;                                  // CD/0113 CMP #02 / CPX #0006 / LDA #05
+  for (int run = 0; run < 2; run++) {
+    const long e = 0x0EF192L + (long)((t * 8) & 0xFF) + run * 4;  // CD/0156-016E
+    const int off = battleObjRd16(rr, e), cnt = battleObjRd16(rr, e + 2);
+    for (int k = 0; k < cnt; k++) {
+      const int b = off + k * 0x20, w0 = vw + b / 2;              // the tile's byte in the region, its VRAM word
+      if (w0 < vw || w0 + 16 > vw + by / 2 || w0 + 16 > 0x1000) continue;
+      int lv = levels + (b / chunk < pkt ? 1 : 0);
+      if (lv > BT_DISSOLVE_LEVELS) lv = BT_DISSOLVE_LEVELS;
+      for (int c = 0; c < 2 * lv; c++) {                          // CD/017F-018C: planes 0-1, then 2-3 at +$10
+        g_bObjVram[w0 + row[c]] &= mask[c]; g_bObjVram[w0 + 8 + row[c]] &= mask[c];
+        g_bObjVramDirty[w0 + row[c]] = g_bObjVramDirty[w0 + 8 + row[c]] = 1;
+      }
+    }
+  }
+}
 static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
   if (!g_bObjVramOn || !mem) return;
   { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_OBJVRAMTRACE"); tr = (e && *e) ? 1 : 0; }
-    if (tr) { fprintf(stderr, group == -3 ? "objvram %s %04X pub" : "objvram %s %d pub", group == -3 ? "sheet" : group == -2 ? "dissolve" : group >= 0 ? "group" : "cmb", group >= 0 ? group : cmb);
+    if (tr) { fprintf(stderr, group == -3 || group == -5 ? "objvram %s %04X pub" : "objvram %s %d pub", group == -3 ? "sheet" : group == -5 ? "level" : group == -2 ? "dissolve" : group >= 0 ? "group" : "cmb", group >= 0 ? group : cmb);
               for (int c = 3; c < 11; c++) fprintf(stderr, " %02X", mem[BR_PUBLISHED_POSE + c]);
               fprintf(stderr, " staged"); for (int s = 0; s < 8; s++) fprintf(stderr, "%d", mem[BR_ENEMY_STAGE_REC + s * 12 + 6] == 0);
               fprintf(stderr, " type"); for (int c = 3; c < 11; c++) fprintf(stderr, "%d", mem[BR_CELL_LAYOUT + c] & 7);
@@ -1234,6 +1273,10 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
       if (a < 0 || a >= 0x1800) continue;
       g_bObjVram[a] = (uint16_t)(mem[0x2D00 + 2 * k] | (mem[0x2D01 + 2 * k] << 8)); g_bObjVramDirty[a] = 1;
     }
+    return;
+  }
+  if (group == -5) {                                              // a dissolve's level packets, as the NMI shipped them
+    battleObjDissolveLevels(mem, cmb & 0xFF, (cmb >> 8) & 0xFF, (cmb >> 16) & 0xFF);
     return;
   }
   if (group == -2) {                                              // a dissolve's end
