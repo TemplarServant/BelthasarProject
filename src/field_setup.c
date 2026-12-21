@@ -168,9 +168,9 @@ void fieldStateInit(FieldMain* fm) {
   // The menu shell's clock (disasm/notes/menu_shell_timing.md). menuShellF counts the frames since the switch C (the `JSL
   // $C2:8000` of C0/1960 / C0/0D18 / C2/2552): C..C+15 the NMI-off init chain, S0 = C+16 the first scheduler scan, P =
   // where C2/83B2 spawns the fade-in ($0D10 climbs over P+2..P+9, C2/83D0); the close is phases 4 (C2/83CA's fade-out) and
-  // 5 (the field's reload, C0/01A5 .. C0/286C). menuBri = $0D10; the picture shows the previous frame's value (C2/8455),
-  // menuBriPic.
-  fm->menuShellF = 0; fm->menuShellP = 0; fm->menuBri = 15; fm->menuBriPic = 15; fm->menuReloadW = 0; fm->menuReloadT = 0;
+  // 5 (the field's reload, C0/01A5 .. C0/286C). menuBri = $0D10; the level the picture takes is the frame's screen part
+  // (frame.h CtFrameScreen, filled by the shell's and the close's frames).
+  fm->menuShellF = 0; fm->menuShellP = 0; fm->menuBri = 15; fm->menuReloadW = 0; fm->menuReloadT = 0;
   fm->menuFadeLive = 0;   // C2/83B2's task (slot 0) is alive: spawned at P, it ends at 15 (or at 0)
   // S0, the scheduler's first scan, as menuShellF: the init chain's NMI-off stretch (C0/0B5D .. C2/8087) crosses
   // floor(cycles / CT_FRAME_CPU_CYCLES) frame boundaries (menu_cost.h, priced at C); 16 on the overworld's path
