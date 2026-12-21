@@ -128,13 +128,23 @@ typedef struct CtFrameScreen {
   int motLevel;   // the level the frames between and the mods dim what they redraw with (the field's, or a fight's)
 } CtFrameScreen;
 
-// The field's palette this frame: CGRAM as the field's NMI shipped it (C0/712E, the page $7E:2200), BGR555 words. The BG
-// colours are already baked into CtFrameMap.rgb and the OBJ rows are CtFrameObjs.pal; this part is for what the
-// compositor still draws from the palette itself (the caption plane, the text box's window and glyphs, the backdrop).
+// The palette this frame: CGRAM as the NMI shipped it, BGR555 words, and the same words as RGB888. The field's (C0/712E,
+// the page $7E:2200): its BG colours are already baked into CtFrameMap.rgb and the OBJ rows are CtFrameObjs.pal; this part
+// is for what the compositor still draws from the palette itself (the caption plane, the text box's window and glyphs,
+// the backdrop). The overworld's (C2/01A6, the shadow $0920; host_world.c g_owFramePalette): every colour its picture
+// takes -- the map's layers, the sprites, the backdrop, the colour math's operands.
 typedef struct CtFramePalette {
   uint16_t cgram[256];
+  uint8_t rgb[256][3];   // cgram[i] as RGB888: each 5-bit component c as (c << 3) | (c >> 2)
   int valid;      // 0 until the first upload
 } CtFramePalette;
+
+// Entry i of the part from its BGR555 word.
+static inline void ctFramePaletteSet(CtFramePalette* p, int i, uint16_t bgr) {
+  const int r = bgr & 31, g = (bgr >> 5) & 31, b = (bgr >> 10) & 31;
+  p->cgram[i] = bgr;
+  p->rgb[i][0] = (uint8_t)((r << 3) | (r >> 2)); p->rgb[i][1] = (uint8_t)((g << 3) | (g >> 2)); p->rgb[i][2] = (uint8_t)((b << 3) | (b >> 2));
+}
 
 // The field's text box this frame, as the window's HDMA hands it out line by line: channel 4's lines (TM's BG3 bit, and
 // whether the line is the box's own record, not the map's block $7F:1520), channel 6's colour math (CGADSUB, COLDATA

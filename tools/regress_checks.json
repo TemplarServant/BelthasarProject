@@ -42114,8 +42114,8 @@
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "  const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;\n  owFrameObjsFill(&g_owFo, w, g_owObsel);                // (the frame's sprite part: what the OBJ lines below read)\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
-          "replace": "  const uint8_t* zp = w->wram;  /* MUT */\n  owFrameObjsFill(&g_owFo, w, g_owObsel);                // (the frame's sprite part: what the OBJ lines below read)\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
+          "find": "  const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;\n  owFrameObjsFill(&g_owFo, w, g_owObsel, fp);                // (the frame's sprite part: what the OBJ lines below read)\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
+          "replace": "  const uint8_t* zp = w->wram;  /* MUT */\n  owFrameObjsFill(&g_owFo, w, g_owObsel, fp);                // (the frame's sprite part: what the OBJ lines below read)\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
           "why": "the compositor reads the live direct page: the flash lands a frame early on both edges"
         }
       ]

@@ -233,7 +233,7 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
 CtFrameScreen g_frameScreen = { 15, 15, 0, 224, 15 };
 CtFramePalette g_framePalette;
 void fieldFramePaletteFill(CtFramePalette* p, const uint8_t* cgram) {
-  for (int i = 0; i < 256; i++) p->cgram[i] = (uint16_t)(cgram[i * 2] | (cgram[i * 2 + 1] << 8));
+  for (int i = 0; i < 256; i++) ctFramePaletteSet(p, i, (uint16_t)(cgram[i * 2] | (cgram[i * 2 + 1] << 8)));
   p->valid = 1;
 }
 
