@@ -25517,8 +25517,8 @@
         },
         {
           "file": "src/field_window.c",
-          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  g_frameWin.bgOn = 1;",
-          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  memmove(g_frameWin.bgL, g_frameWin.bgL + 1, 255 * sizeof g_frameWin.bgL[0]); memmove(g_frameWin.bgR, g_frameWin.bgR + 1, 255 * sizeof g_frameWin.bgR[0]);   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
+          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  g_frameWin.bgOn = 1;",
+          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  memmove(g_frameWin.bgL, g_frameWin.bgL + 1, 255 * sizeof g_frameWin.bgL[0]); memmove(g_frameWin.bgR, g_frameWin.bgR + 1, 255 * sizeof g_frameWin.bgR[0]);   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
           "why": "row y reads entry y+1 of the table: the circle rises a line, so the mid-ramp window's rows, its census and the rows of the open gate all move"
         }
       ],
@@ -43323,8 +43323,8 @@
         },
         {
           "file": "src/field_window.c",
-          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  g_frameWin.bgOn = 1;",
-          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  for (int y = 0; y < 255; y++) { g_frameWin.bgL[y] = g_frameWin.bgL[y + 1]; g_frameWin.bgR[y] = g_frameWin.bgR[y + 1]; }   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
+          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  g_frameWin.bgOn = 1;",
+          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  for (int y = 0; y < 255; y++) { g_frameWin.bgL[y] = g_frameWin.bgL[y + 1]; g_frameWin.bgR[y] = g_frameWin.bgR[y + 1]; }   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
           "why": "row y reads entry y+1: the circle is drawn a line high through the open and the close"
         },
         {
@@ -47921,13 +47921,19 @@
       ],
       "timeout_s": 30,
       "note_pass": "the combat tutorial's text box keeps its gradient under the yellow line with fill_bottom_lines on",
-      "notes": "The fill_bottom_lines mod lowers a bottom text box by dy=13 (host_text.c fillBoxBegin): the picture is drawn raised by dy, the box at its ROM lines, then both are lowered back. fieldCh5Rows substituted the box run's ch5 window ($1534/$1536) with the first run's buffer word for EVERY line of the run, so with the mod on the colour window (WOBJSEL $20, CGWSEL $12, prev=1) found no pixel inside and the gradient (HDMA ch6) was prevented on all lines -- a flat box under the yellow line, seen on the user's F5 capture (ct_debug_002). The substitution now covers only the `dy` lines the lowered box leaves, dy - (TB_H/2 - cnt/2) of the run (none while the band is narrower than the box by more than dy). The check compares the box band (mid +/- $0127, mid=171) of the port's fill frame against the oracle's band shifted down by dy, at k=28 (mid-open ramp), k=40 (full) and k=60 (settled).",
+      "notes": "The fill_bottom_lines mod lowers a bottom text box by dy=13 (host_text.c fillBoxBegin): the picture is drawn raised by dy, the box at its ROM lines, then both are lowered back. fieldCh5Rows substituted the box run's ch5 window ($1534/$1536) with the first run's buffer word for EVERY line of the run, so with the mod on the colour window (WOBJSEL $20, CGWSEL $12, prev=1) found no pixel inside and the gradient (HDMA ch6) was prevented on all lines -- a flat box under the yellow line, seen on the user's F5 capture (ct_debug_002). The box's own rows now keep the box's window; the picture's rows take the substitution on the whole run. The check compares the box band (mid +/- $0127, mid=171) of the port's fill frame against the oracle's band shifted down by dy, at k=28 (mid-open ramp), k=40 (full) and k=60 (settled), and the dy lines above the lowered box against the room's own colours (a first version of the fix left 12 solid yellow lines there at k=28).",
       "mutations": [
         {
           "file": "src/field_window.c",
-          "find": "      if (sub && a == boxW && buf && buf != boxW && line < 212 &&\n          ((g_fillBoxOn && (int)k < g_fillBoxDyPre - (int)(TB_H / 2 - cnt / 2)) || g_tallBoxOn)) {   // (the mod: the picture's window, not the box's)",
-          "replace": "      if ((g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) { // (the mod: the picture's window, not the box's)",
-          "why": "the box run takes the picture's window on every line again: the colour window prevents the gradient and the box goes flat"
+          "find": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "replace": "      if ((g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "why": "the box's own rows take the picture's window again: the colour window prevents the gradient and the box goes flat"
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "replace": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212 && cnt >= TB_H) {",
+          "why": "the picture's rows keep the box's window while the band is not fully open: a solid yellow strip above the box at k=28"
         }
       ]
     },
@@ -49173,8 +49179,8 @@
       "mutations": [
         {
           "file": "src/field_window.c",
-          "find": "      if (sub && a == boxW && buf && buf != boxW && line < 212 &&\n          ((g_fillBoxOn && (int)k < g_fillBoxDyPre - (int)(TB_H / 2 - cnt / 2)) || g_tallBoxOn)) {   // (the mod: the picture's window, not the box's)",
-          "replace": "      if (0 && sub && a == boxW && buf && buf != boxW && line < 212 &&\n          ((g_fillBoxOn && (int)k < g_fillBoxDyPre - (int)(TB_H / 2 - cnt / 2)) || g_tallBoxOn)) {   // (the mod: the picture's window, not the box's)",
+          "find": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "replace": "      if (0 && sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
           "why": "the lines a lowered box uncovers keep the box's window: BG1/BG2 off across the whole line, the Telepod's swirl as a strip above the box (the owner's report)"
         },
         {

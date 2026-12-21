@@ -43,11 +43,10 @@ uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; int g_bgWinLayOn;
 //  set B's $1536 (field_hdma_tables.md) -- the box's own window, which takes BG1 and BG2 off the whole line under the box.
 //  A lowered box (fillBoxBegin) leaves the top of its band to the picture, so with the mod on those lines take the
 //  picture's window there: the line's own word of the buffer the table's first run hands out (`E4 $17C8 | 9D $1890 |
-//  .. $18CA`), as every line of mode 0's table does. Only the lines the lowered box actually leaves -- the top `dy`
-//  of its ROM band (the `dy` lines above its lowered top) -- not every line of the run: the box's own lines keep the
-//  box's window, or the colour window's prevent mode (CGWSEL 0x12, prev=1) prevents the box's colour-math gradient
-//  on all of them (textbox.md, "Host drawing notes"). The box's own rows are written with `sub` = 0: it draws at
-//  ROM lines before fillBoxEnd lowers it, and its window is the box's on every one of its lines.)
+//  .. $18CA`), as every line of mode 0's table does. The picture's rows (`sub` = 1) take it on the whole run: the lines
+//  the lowered box covers again are hidden under it. The box's own rows (`sub` = 0) keep the box's window: it draws at
+//  its ROM lines before fillBoxEnd lowers it, and with the picture's window the colour window's prevent mode (CGWSEL
+//  0x12, prev=1) would take its gradient away (textbox.md, "Host drawing notes").)
 void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R, int sub) {
   const uint8_t* b7f = w128 + 0x10000;
   const int setB = (w128[FR_HDMA_BUILD_FLAGS] & 0x01) != 0;
@@ -60,14 +59,9 @@ void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R, int sub) {
     if (!guard) buf = a;
     t += 3;
     unsigned cnt = n == 0x80 ? 128 : (n & 0x7F), rep = n > 0x80;
-    for (unsigned k = 0; k < cnt && line < 256; k++, line++) {   // (the box's run starts at its ROM band top, mid-n)
+    for (unsigned k = 0; k < cnt && line < 256; k++, line++) {
       if (rep || k == 0) { unsigned q = a + (rep ? 2 * k : 0); l = b7f[q & 0xFFFF]; r = b7f[(q + 1) & 0xFFFF]; }
-      // (the box's run is `2n` lines from the band top `mid-n` (n = $0127, cnt/2), the box's ROM top `mid-40`: the
-      //  `dy` lines the lowered box leaves are `mid-40 .. mid-40+dy-1`, so `dy-(40-n)` of the run's lines -- none
-      //  while the band is narrower than the box by more than `dy` (n < 40-dy), when the lines left are in the
-      //  preceding run already (the picture's own word).)
-      if (sub && a == boxW && buf && buf != boxW && line < 212 &&
-          ((g_fillBoxOn && (int)k < g_fillBoxDyPre - (int)(TB_H / 2 - cnt / 2)) || g_tallBoxOn)) {   // (the mod: the picture's window, not the box's)
+      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)
         unsigned q = buf + 2 * line; L[line] = b7f[q & 0xFFFF]; R[line] = b7f[(q + 1) & 0xFFFF]; continue; }
       L[line] = (int16_t)l; R[line] = (int16_t)r;
     }

@@ -41,7 +41,6 @@ extern CtMotFrame g_motBuf[2];
 extern int g_motIdx;
 extern int g_motViewX;
 extern int g_fillBoxOn;
-extern int g_fillBoxDyPre;   // (the fill dy for this compose, before fillBoxBegin sets g_fillBoxDy)
 
 // ---- shared with field_window.c ----
 #ifndef FIELD_WMAX

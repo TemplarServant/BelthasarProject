@@ -1381,11 +1381,8 @@ void plot(uint8_t* fb, int x, int y, int r, int g, int b) {
 // bit 0 clear = set A, $7F:1133; set = set B, $7F:13EB). DMAP 41, indirect: `<count> <addr16>` entries, a count above
 // $80 one word (WH0, WH1) a line, else one word held, 00 the end. Screen row y takes the table's line y.
 // disasm/notes/field_hdma_tables.md. g_fillBoxOn / g_fillBoxDy: the bottom lines drawn (a mod; fillBoxBegin below).
-// g_fillBoxDyPre: the same dy, priced at the compose before any fieldCh5Rows call (g_fillBoxDy itself is only set
-// later, in fillBoxBegin, by the box's own draw; fieldCh5Rows runs before it).
 int g_fillBoxOn;
 int g_fillBoxDy;
-int g_fillBoxDyPre;
 
 
 // Position-based sprite priority (C0/9B41 -> $6E/$6F -> $0C00/$0C01): the foot tile sets each sprite half's OAM
@@ -3119,7 +3116,6 @@ int main(int argc, char** argv) {
       g_tallBoxOn = g_hostInteractive && fieldTallPresented(fm) && !tallNoBox();   // (the taller picture: the box at its own
       tallBoxReset();                                                            //  place there, fieldTallBoxPlace -- R5)
       if (g_tallBoxOn) g_fillBoxOn = 0; }
-    g_fillBoxDyPre = g_fillBoxOn ? fillBoxDyOf(fm->tbTop, TB_H) : 0;   // (the dy fieldCh5Rows gates on, before the box draw)
     fillBoxArenaRows(fm->f.vm && fm->battlePhase ? CtSceneMem7E(fm->f.vm) : NULL, fillArena);
     memcpy(gBattleFxArenaRows, fillArena, CAMH);
     // Only while the battle module runs (the interactive battlePhase): the scroll records and the channels are the battle

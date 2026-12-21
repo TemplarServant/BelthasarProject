@@ -652,21 +652,22 @@ The mod draws the picture raised by `dy` (`fillBoxBegin`, host_text.c) and the b
 lowers both back (`fillBoxEnd`): the box ends `dy` lines lower than the ROM's, the picture unchanged. The top `dy`
 lines of the box's band are then picture, not box, so `fieldCh5Rows` (field_window.c, channel 5's window-1 table)
 substitutes the box run's window (`$1534` set A / `$1536` set B, the word `00 FF`) with the line's own word of the
-first run's buffer (`$17C8` / `$1890` / `$18CA`...) for the lines the lowered box leaves. The substitution was
-applied to **every** line of the run; with a colour window up (the yellow line: WOBJSEL `$0BDB` = `$20`, CGWSEL
-`$0BDE` = `$12`, prev=1) no pixel was inside the window and the gradient was prevented on all lines — a flat box
-under the yellow line, seen on the user's F5 capture (scene 254, loc 0FE, box at y=144). The substitution now
-covers only the `dy` lines the lowered box leaves: the run starts at the band top `mid-n` (n = `$0127` =
-cnt/2), the lowered box's top is `mid-40+dy`, so `dy - (TB_H/2 - cnt/2)` of the run's lines, none while the band
-is narrower than the box by more than `dy` (n < 40-dy). It applies to the picture's rows (the BG1/BG2 and BG3
-windows, the colour window) but not to the box's own rows (`fieldCh5Rows`'s `sub` flag, 0 from
-`fieldHdmaMathRows`): the box draws at ROM lines before `fillBoxEnd` lowers it, so its window is the box's on
-every one of its lines. The dy is priced at the compose (`g_fillBoxDyPre`, before any `fieldCh5Rows` call;
-`g_fillBoxDy` itself is only set in `fillBoxBegin`). Pinned by `tools/tutorial_cmp_fill.py` (regress
-`field-tutorial-line-fill-box-vs-rule-cartridge`): the band (mid +/- `$0127`) of the fill frame is the
-oracle's band shifted by dy, 0 diffs at k=28/40/60; and by
-`options-fill-bottom-lines-window-rows-follow-the-picture` (the Telepod's uncovered lines take the
-picture's window, not the box's).
+first run's buffer (`$17C8` / `$1890` / `$18CA`...). The substitution was applied to the box's own rows too; with a
+colour window up (the yellow line: WOBJSEL `$0BDB` = `$20`, CGWSEL `$0BDE` = `$12`, prev=1) no pixel was inside the
+window and the gradient was prevented on all lines -- a flat box under the yellow line, seen on the user's F5 capture
+(scene 254, loc 0FE, box at y=144). Now `fieldCh5Rows`'s `sub` flag tells the two apart:
+
+- the picture's rows (the BG1/BG2 and BG3 windows, the colour window: `sub` = 1) take the substitution on the whole
+  run. The box covers the lines it does not leave. At a half-open band the lines left are the first `dy` of the run
+  (`mid-n .. mid-n+dy-1`, n = `$0127`), not the ROM box's top `dy`: a count from the box's top leaves a strip of the
+  box's window (solid yellow, 12 lines at n = 16) above the box while it opens and closes;
+- the box's own rows (`fieldHdmaMathRows`: `sub` = 0) keep the box's window, since the box draws at its ROM lines
+  before `fillBoxEnd` lowers it.
+
+Pinned by `tools/tutorial_cmp_fill.py` (regress `field-tutorial-line-fill-box-vs-rule-cartridge`): the band (mid +/-
+`$0127`) of the fill frame is the oracle's band shifted by dy, and the lines left above it hold only the room's
+colours, at k=28/40/60; and by `options-fill-bottom-lines-window-rows-follow-the-picture` (the Telepod's uncovered
+lines take the picture's window, not the box's).
 
 ## The treasure box against the cartridge (2026-11-15)
 
