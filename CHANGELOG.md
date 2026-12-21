@@ -10,6 +10,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Under the hood
+- battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
+  fallback lerp, which never ran, is gone (no picture change).
+
 ## [0.37.0-preview] - 2026-12-20
 
 The game data is the same as 0.36.0's: keep the `ct_assets.dat` you have (the setup does not open by itself).
