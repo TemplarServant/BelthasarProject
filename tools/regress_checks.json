@@ -31213,8 +31213,8 @@
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "  const int mathFix  = !(cgwsel & 0x02);",
-          "replace": "  const int mathFix  = 0;   /* MUT: the fixed-colour operand taken as black again */",
+          "find": "    int fix[3] = { zp ? fl->fixR : 0, zp ? fl->fixG : 0, zp ? fl->fixB : 0 };   // R, G, B",
+          "replace": "    int fix[3] = { 0, 0, 0 };   /* MUT: the fixed-colour operand taken as black again */",
           "why": "Without the fixed-colour arm the world-7 map is drawn at full brightness: `$45 = 00` / `$46 = 8F` / `$47-$49 = 10 10 10` subtract 16 per channel on the cartridge."
         },
         {
