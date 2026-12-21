@@ -59,13 +59,6 @@ extern int tbCream;
 extern const CtFramePalette* g_tbTextCgram;   // (frame.h: the field box's colours, or NULL)
 extern int g_tbBoxes, g_tbWindows, g_tbReopen;
 extern int tbAnimBand;
-extern uint8_t g_tbBg3Row[CAMH], g_tbBoxRow[CAMH];
-extern int g_tbBg3On;
-extern uint8_t g_tbMath[CAMH], g_tbTs[CAMH], g_tbFix[CAMH][3];
-extern uint8_t g_tbCgwsel, g_tbWobjsel;
-extern int16_t g_tbWinL[256], g_tbWinR[256];
-extern int g_tbWinOn;
-extern int g_tbMathOn;
 extern uint8_t g_winIdx[256 * 80];
 extern int g_winIdxOk;
 extern const uint8_t* nsPortrait[8];

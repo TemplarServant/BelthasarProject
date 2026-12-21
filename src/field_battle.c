@@ -289,7 +289,7 @@ static int battleShotAtCb(void* ctx0) {
       battleFxCloudRender(&pcs, c->h);                                // a program's sprite cloud (CD/2BFC), OAM 4-19
       battleBracketRender(&pcs, smem, c->h);                          // active-PC selection bracket ($9609==0; ADD6)
       battleTargetCursorRender(&pcs, smem, c->h);                     // target hand if $9609==1 (replaces bracket, P5/A6.4)
-      CtFramePiecesDraw(&pcs, 0, pcs.n, buf);
+      CtFramePiecesDraw(&pcs, NULL, 0, pcs.n, buf);
       // CT_BATTLESHOT_HUD: also composite the HUD strip (as the main compose), for the per-PC command-box queue gating
       // (ADDENDUM 3 sec. C) and the target-select layout. Opt-in, so the combatant-only shots stay HUD-free.
       if (getenv("CT_BATTLESHOT_HUD")) CtBattleHudRender(buf, smem, CtBattleStripVram(c->h));

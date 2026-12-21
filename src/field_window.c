@@ -184,14 +184,16 @@ void fieldColWindowRows(const uint8_t* w128) {
   fieldCh5Rows(w128, g_frameWin.colL, g_frameWin.colR);   // (the quad's C3/0EFA buffer and C0/232A's circle alike: channel 5's table)
   g_frameWin.colOn = 1;
 }
-// The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows),
-// `cov` = the bake's main-layer bit per map pixel (0 = the backdrop).
-void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
-                                int camx, int camy, void* sd, const CtFramePalette* pal) {
+// The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows);
+// the map's part (frame.h CtFrameMap): `cov` = the bake's main-layer bit per map pixel (0 = the backdrop), the bake's sub
+// screen, its layer bits and the main screen before the math.
+void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const CtFrameMap* map,
+                                int camx, int camy, const CtFramePalette* pal) {
   if (!fieldColPassOn(fw)) return;
-  const uint8_t* subCov = NULL, *pre = NULL;
-  int bBlend = 0, bSub = 0, bHalf = 0;
-  const uint8_t* sub = (sd && fw->colAddSub) ? CtFieldSceneScreens(sd, &subCov, &pre, &bBlend, &bSub, &bHalf) : NULL;
+  const uint8_t* cov = map->cov; const int covW = map->covW, covH = map->covH;
+  const uint8_t* sub = (map->subRgb && fw->colAddSub) ? map->subRgb : NULL;   // (a sub screen kept: its layer bits and the
+  const uint8_t* subCov = sub ? map->subCov : NULL, *pre = sub ? map->mainPre : NULL;   //  main screen before the math are)
+  const int bBlend = map->bakeBlend;
   const uint8_t* bgSub = fw->colOn ? sub : NULL;               // (the map's pixels are redone only under a window: the bake
                                                                 //  did them for the whole screen)
   // With no window the map's pixels take the fixed colour where no sub pixel is their operand. A sub screen whose
@@ -288,7 +290,8 @@ void fieldColdata(uint8_t* fix, uint8_t v) {
 // $7F, table $7F:118A ($0153 & 0F = 0) or $7F:1442 (FD/C28B / FD/C2B5). The fixed colour each line starts from is the
 // NMI's (C0/EC3D-EC45: COLDATA `E0` then $0121); every record channel 6 writes sets it again.
 void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4) {
-  g_tbMathOn = 0;
+  CtFrameTextBox* tb = &g_frameTextBox;
+  tb->mathOn = 0;
   if (!w128 || !(w128[FR_HDMAEN_SHADOW] & 0x40)) return;                     // HDMAEN's shadow: channel 6 off
   static HdmaHeld ch6[CAMH];
   fieldHdmaWalk(w128 + 0x10000, (w128[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x1442 : 0x118A, 2, ch6, CAMH);
@@ -296,17 +299,18 @@ void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4) {
   fieldColdata(fix, 0xE0); fieldColdata(fix, w128[FR_COLDATA_SHADOW]);
   for (int line = 0; line < CAMH; line++) {
     fieldColdata(fix, ch6[line].b[1]);                             // (a held record re-applied changes nothing)
-    g_tbMath[line] = ch6[line].b[0];
-    memcpy(g_tbFix[line], fix, 3);
-    g_tbTs[line] = ch4 ? ch4[line].b[1] : 0;
+    tb->math[line] = ch6[line].b[0];
+    memcpy(tb->fix[line], fix, 3);
+    tb->ts[line] = ch4 ? ch4[line].b[1] : 0;
   }
-  g_tbCgwsel = w128[FR_CGWSEL_SHADOW]; g_tbWobjsel = w128[FR_WOBJSEL_SHADOW];
-  g_tbWinOn = (w128[FR_HDMAEN_SHADOW] & 0x20) != 0;                         // HDMAEN's shadow: channel 5, the window edges
-  if (g_tbWinOn) fieldCh5Rows(w128, g_tbWinL, g_tbWinR);
-  g_tbMathOn = 1;
+  tb->cgwsel = w128[FR_CGWSEL_SHADOW]; tb->wobjsel = w128[FR_WOBJSEL_SHADOW];
+  tb->winOn = (w128[FR_HDMAEN_SHADOW] & 0x20) != 0;                         // HDMAEN's shadow: channel 5, the window edges
+  if (tb->winOn) fieldCh5Rows(w128, tb->winL, tb->winR);
+  tb->mathOn = 1;
 }
 void fieldHdmaTmRows(const uint8_t* w128) {
-  g_tbBg3On = 0; g_tbMathOn = 0;
+  CtFrameTextBox* tb = &g_frameTextBox;
+  tb->bg3On = 0; tb->mathOn = 0;
   if (!w128 || !(w128[FR_HDMAEN_SHADOW] & 0x10)) return;                     // HDMAEN's shadow: channel 4 off
   // ...and whether the line is the box's: the map's lines all point to one block, $7F:1520 (TM TS TMW TSW as FD/C1AD
   // ships them, the block the caption plane reads), the window's to its own -- `$1528` (TM 01, the band's edges) and
@@ -315,13 +319,13 @@ void fieldHdmaTmRows(const uint8_t* w128) {
   static HdmaHeld ch4[CAMH];
   fieldHdmaWalk(w128 + 0x10000, (w128[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x1394 : 0x10DC, 4, ch4, CAMH);   // FD/C26D / FD/C297
   for (int line = 0; line < CAMH; line++) {                         // (mode 4: TM TS TMW TSW)
-    g_tbBg3Row[line] = (uint8_t)((ch4[line].b[0] & 0x04) != 0);
-    g_tbBoxRow[line] = (uint8_t)(ch4[line].live && ch4[line].adr != 0x1520);
+    tb->bg3Row[line] = (uint8_t)((ch4[line].b[0] & 0x04) != 0);
+    tb->boxRow[line] = (uint8_t)(ch4[line].live && ch4[line].adr != 0x1520);
   }
-  g_tbBg3On = 1;
+  tb->bg3On = 1;
   fieldHdmaMathRows(w128, ch4);
   { static int tr = -1; if (tr < 0) tr = getenv("CT_TBBG3TRACE") ? 1 : 0;     // CT_TBBG3TRACE: the BG3 rows, as ranges
-    if (tr) { printf("tbbg3:"); for (int y = 0; y < CAMH; y++) if (g_tbBg3Row[y] && (y == 0 || !g_tbBg3Row[y - 1])) {
-                int e = y; while (e + 1 < CAMH && g_tbBg3Row[e + 1]) e++; printf(" %d-%d", y, e); }
+    if (tr) { printf("tbbg3:"); for (int y = 0; y < CAMH; y++) if (tb->bg3Row[y] && (y == 0 || !tb->bg3Row[y - 1])) {
+                int e = y; while (e + 1 < CAMH && tb->bg3Row[e + 1]) e++; printf(" %d-%d", y, e); }
               printf("\n"); } }
 }

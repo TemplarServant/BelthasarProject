@@ -41,8 +41,10 @@ extern uint8_t g_objSubTop[FIELD_WMAX * CAMH], g_objSubDone[FIELD_WMAX * CAMH], 
 static inline int fieldColPassOn(const CtFrameWindows* fw) { return fw->colOn || fw->colObjMath || fw->colFixMap; }
 uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix);
 void fieldColWindowRows(const uint8_t* w128);
-void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const uint8_t* cov, int covW, int covH,
-                         int camx, int camy, void* sd, const CtFramePalette* pal);   // (pal: the frame's, for the backdrop)
+// (map: the frame's map part -- its coverage, the bake's sub screen and its math; (camx, camy): the canvas pixel under the
+//  rows' (0, 0), the map's crop or a band's own; pal: the frame's palette, for the backdrop)
+void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const CtFrameMap* map,
+                         int camx, int camy, const CtFramePalette* pal);
 
 // ---- The text box's HDMA rows (disasm/notes/field_hdma_tables.md) ----
 // One indirect HDMA channel run over `lines` lines as dma_doHdma does: per row, the `unit` bytes it last wrote and their
@@ -50,7 +52,7 @@ void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, 
 typedef struct { uint8_t b[4]; uint16_t adr; uint8_t live; } HdmaHeld;
 void fieldHdmaWalk(const uint8_t* b7f, uint16_t tbl, int unit, HdmaHeld* out, int lines);
 void fieldColdata(uint8_t* fix, uint8_t v);                  // COLDATA ($2132) into fix[3]
-void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4);   // channel 6, the box's gradient (g_tbMath...)
-void fieldHdmaTmRows(const uint8_t* w128);                   // channel 4, the box's BG3 lines (g_tbBg3Row, g_tbBoxRow)
+void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4);   // channel 6, the box's gradient (g_frameTextBox's math rows)
+void fieldHdmaTmRows(const uint8_t* w128);                   // channel 4, the box's BG3 lines (g_frameTextBox.bg3Row / boxRow)
 
 #endif
