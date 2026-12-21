@@ -182,8 +182,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   int owWideW = hostWideW(), owWideX = (owWideW - CAMW) / 2;
   g_owWide = owWideW > CAMW;
   owFrameLinesFill(&g_owFrameLines, &fm->wd);        // the frame's line records (frame.h CtFrameLines): after the pass, once
-
-  memset(g_frameWin.wipeOn, 0, sizeof g_frameWin.wipeOn);
+  owWipeRowsFill(&g_frameWin, &fm->wd, &g_owFramePalette, &g_owFrameLines);
   g_owPlacardDx = 0; g_owPlacardDy = 0; g_owPlacardN = 0;
   const int owTall = fieldTallWorldOn(fm);           // (the display's taller picture's world, R6)
   if ((g_owWide || owTall) && fm->wd.wram)                     // the placard's pieces: the descriptor its own script parked on
@@ -213,7 +212,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       if (ext) owExtGrids(&fm->wd, eg);
       owViewStm.ext[0] = eg[0]; owViewStm.ext[1] = eg[1];
       CtWorldTilemapView(&owViewStm, fm->wd.wram, cs);
-      g_mot = owMot; g_owNatRec = nat; worldComposeAt(&fm->wd, g_wfb, owWideW, owWideX, &owViewStm, &g_owFramePalette, &g_owFrameLines); g_mot = NULL; g_owNatRec = NULL;
+      g_mot = owMot; g_owNatRec = nat; worldComposeAt(&fm->wd, g_wfb, owWideW, owWideX, &owViewStm, &g_owFramePalette, &g_owFrameLines, &g_frameWin); g_mot = NULL; g_owNatRec = NULL;
       memcpy(g_motPic, g_wfb, (size_t)owWideW * CAMH * 3);
     } }
   if (owWideW == CAMW) { g_mot = owMot; g_owNatRec = &g_owNat[g_motIdx]; }
@@ -367,7 +366,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       shown = g_wide; shownW = owWideW;
     }
     if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, scr->motLevel);
-    if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fm, shown, shownW, owWideW > CAMW ? owWideX : 0, scr->motLevel);   // (R6)
+    if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fm, &g_frameWin, shown, shownW, owWideW > CAMW ? owWideX : 0, scr->motLevel);   // (R6)
     hostPresentMot(pr, shown, shownW, owMot->valid); }
   if (!fm->selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
   if (fm->menuPhase == 1 || fm->menuPhase == 3) {       // the overworld's own 17-frame menu fade clock

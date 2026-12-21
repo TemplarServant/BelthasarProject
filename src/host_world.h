@@ -125,6 +125,7 @@ extern CtFramePalette g_owFramePalette;
 // line, filled once a frame after the world's pass (owFrameLinesFill) and read by every reader of the picture.
 extern CtFrameLines g_owFrameLines;
 void owFrameLinesFill(CtFrameLines* fl, const World* w);
+void owWipeRowsFill(CtFrameWindows* fw, const World* w, const CtFramePalette* fp, const CtFrameLines* fl);   // (after it)
 extern int g_owZpHave;
 extern int g_owExitPosted;
 extern long g_owExitWall;
@@ -147,7 +148,8 @@ int owNmiOffFrames(long cyc, int* early);
 long owRebuildCycles(int world);
 long owMapLzCycles(const uint8_t* rom, size_t rl, int world);
 void worldComposeMap(World* w, uint8_t* fb, const CtFramePalette* pal, const CtFrameLines* fl);
-void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm, const CtFramePalette* pal, const CtFrameLines* fl);
+void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm, const CtFramePalette* pal, const CtFrameLines* fl,
+                    const CtFrameWindows* fw);
 void worldCompose(World* w, uint8_t* fb);
 int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w1, int t, int k, uint8_t* out);
 void owExitSoundPosts(uint8_t* m);

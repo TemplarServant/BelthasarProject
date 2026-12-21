@@ -1043,7 +1043,30 @@ static int owColorWin(const CtFrameLines* fl, int y, int x) {
   if (!e1) return in2;
   return lg == 0 ? (in1 | in2) : lg == 1 ? (in1 & in2) : lg == 2 ? (in1 ^ in2) : !(in1 ^ in2);
 }
-static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int X0, const CtFramePalette* fp, const CtFrameLines* fl) {
+// Which main-screen layers window 1 takes off (TMW with W12SEL / W34SEL / WOBJSEL).
+typedef struct { int bg1, bg2, bg3, obj; } OwWin1Mask;
+static OwWin1Mask owWin1Mask(const CtFrameLines* fl) {
+  OwWin1Mask m = { (fl->w12sel & 0x02) && (fl->tmw & 0x01), (fl->w12sel & 0x20) && (fl->tmw & 0x02),
+                   (fl->w34sel & 0x02) && (fl->tmw & 0x04), (fl->wobjsel & 0x02) && (fl->tmw & 0x10) };
+  return m;
+}
+// The widescreen: a window over the backdrop (nothing inside it but CGRAM 0, as the flyover's) is drawn across the whole
+// width at the assembly, scaled as the field's curtain is: its rows go into the frame's windows here, once a frame after
+// the line records, and owWindow1Pass leaves those rows alone. (The taller picture's bands take the nearest row, R6.)
+void owWipeRowsFill(CtFrameWindows* fw, const World* w, const CtFramePalette* fp, const CtFrameLines* fl) {
+  int l = 0, r = 0;
+  memset(fw->wipeOn, 0, sizeof fw->wipeOn);
+  if (!g_owWide || !owLnWin1(fl, 1, &l, &r)) return;
+  const OwWin1Mask m = owWin1Mask(fl);
+  if (!(m.bg1 || m.bg2 || m.bg3 || m.obj) || (w->haveBg3 && (fl->tm & 0x04) && !m.bg3)) return;
+  memcpy(fw->wipeBd, fp->rgb[0], 3);
+  for (int y = 0; y < CAMH; y++) {
+    if (!owLnWin1(fl, y + 1, &l, &r) || l > r || (l <= 0 && r < 8)) continue;
+    fw->wipeOn[y] = 1; fw->wipeL[y] = (int16_t)l; fw->wipeR[y] = (int16_t)r;
+  }
+}
+static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int X0, const CtFramePalette* fp, const CtFrameLines* fl,
+                          const CtFrameWindows* fw) {
   int l = 0, r = 0;
   { static int tr = -1; if (tr < 0) tr = getenv("CT_OWWINTRACE") ? 1 : 0;   // CT_OWWINTRACE=1: the pass's inputs, every frame
     if (tr) { const uint8_t* wram = w->wram;                           // (a probe: the live WRAM's bytes beside the part's)
@@ -1052,13 +1075,11 @@ static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int 
              wram ? wram[0x38] : 0, wram ? wram[0x39] : 0, wram ? wram[0x3A] : 0, wram ? wram[0x43] : 0, wram ? wram[0x4A] : 0, on ? l1 : -1, on ? r1 : -1,
              wram ? wram[WR_HDMA_TABLE2 + 2] : 0, wram ? wram[WR_HDMA_TABLE2 + 1] : 0); } }
   if (!owLnWin1(fl, 1, &l, &r)) return;
-  const int w12 = fl->w12sel, w34 = fl->w34sel, wobj = fl->wobjsel, tmw = fl->tmw;
-  const int mBg1 = (w12 & 0x02) && (tmw & 0x01), mBg2 = (w12 & 0x20) && (tmw & 0x02);
-  const int mBg3 = (w34 & 0x02) && (tmw & 0x04), mObj = (wobj & 0x02) && (tmw & 0x10);
-  if (!(mBg1 || mBg2 || mBg3 || mObj)) return;
+  const OwWin1Mask m = owWin1Mask(fl); const int mBg3 = m.bg3;
+  if (!(m.bg1 || m.bg2 || m.bg3 || m.obj)) return;
   { static int said = 0;
-    if (!(mBg1 && mBg2 && mObj && !mBg3) && !said) { said = 1;
-      fprintf(stderr, "owwindow: W12SEL=%02X W34SEL=%02X WOBJSEL=%02X TMW=%02X -- not the measured 1F/13 set; drawn as BG3-over-backdrop\n", w12, w34, wobj, tmw); } }
+    if (!(m.bg1 && m.bg2 && m.obj && !m.bg3) && !said) { said = 1;
+      fprintf(stderr, "owwindow: W12SEL=%02X W34SEL=%02X WOBJSEL=%02X TMW=%02X -- not the measured 1F/13 set; drawn as BG3-over-backdrop\n", fl->w12sel, fl->w34sel, fl->wobjsel, fl->tmw); } }
   const int cgadsub = fl->cgadsub, cgwsel = fl->cgwsel;
   const int mathBg3 = (cgadsub & 0x04) != 0, mathHalf = (cgadsub & 0x40) != 0, mathSub = (cgadsub & 0x80) != 0;
   const int mathFix = !(cgwsel & 0x02);
@@ -1067,12 +1088,7 @@ static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int 
     if (!owLnWin1(fl, owLineY(y) + 1, &l, &r) || l > r) continue;
     if (g_owWide && l <= 0 && r < 8) continue;
     if (g_owWide && g_owBand) continue;              // (the taller picture's lines: the view's recorded curtain, R6)
-    // The widescreen: a window over the backdrop (nothing inside it but CGRAM 0, as the flyover's) is recorded and drawn
-    // across the whole width at the assembly, scaled as the field's curtain is; neither pass draws it.
-    if (g_owWide && !(w->haveBg3 && (fl->tm & 0x04) && !mBg3)) {
-      g_frameWin.wipeOn[y] = 1; g_frameWin.wipeL[y] = (int16_t)l; g_frameWin.wipeR[y] = (int16_t)r; memcpy(g_frameWin.wipeBd, fp->rgb[0], 3);
-      continue;
-    }
+    if (fw->wipeOn[y]) continue;                     // (the assembly draws it: owWipeRowsFill)
     if (r >= CAMW) r = X0 > 0 ? W - X0 - 1 : CAMW - 1;
     if (X0 > 0 && l <= 0) l = -X0;
     uint8_t* dst = fb + ((size_t)y * W + X0) * 3; const uint8_t* sb = sub + ((size_t)y * W + X0) * 3;
@@ -1365,7 +1381,8 @@ void worldComposeMap(World* w, uint8_t* fb, const CtFramePalette* fp, const CtFr
   }
   g_owObsel = keep;
 }
-void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm, const CtFramePalette* fp, const CtFrameLines* fl) {
+void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm, const CtFramePalette* fp, const CtFrameLines* fl,
+                    const CtFrameWindows* fw) {
   // The colour math is per world: the CGADSUB shadow $0046, pushed to $2131 every frame (C2/0296) and set by each
   // world's load script (op 0x13 at $7F:0405). Every register below is the shadow as the NMI pushed it before this
   // frame's pass (C2/0240-02AD, then C2/0333 JSR C2/051D). ow_colour_math_per_world.md; overworld.md.
@@ -1690,9 +1707,9 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
     }
   }
   // Window 1 (the attract's world-5 left-edge wipe, op 4E): masks the main screen's BG1/BG2/OBJ inside it, last.
-  owWindow1Pass(w, fb, owSubFb, W, X0, fp, fl);
+  owWindow1Pass(w, fb, owSubFb, W, X0, fp, fl, fw);
 }
-void worldCompose(World* w, uint8_t* fb) { worldComposeAt(w, fb, CAMW, 0, &w->stm, &g_owFramePalette, &g_owFrameLines); }
+void worldCompose(World* w, uint8_t* fb) { worldComposeAt(w, fb, CAMW, 0, &w->stm, &g_owFramePalette, &g_owFrameLines, &g_frameWin); }
 
 // The frame between two overworld frames at `t` (/256), k x k output pixels a picture pixel, drawn from what the
 // frame is made of (OwNat) in worldComposeAt's own order; the screen-fixed pixels come from the frame. 0 = cannot
