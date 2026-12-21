@@ -27,7 +27,7 @@ int CtWipeRoutine(const uint8_t* rom, long romLen, uint8_t* wram128, uint16_t ca
 // the data bank 00 (`ct.exe --wipeaudit` checks every field call of the attract).
 #define CT_WIPE_FIELD_X   0x0004
 #define CT_WIPE_FIELD_DB  0x00
-// The same call on an image the caller throws away (field.c fieldWipeMask's look-ahead): not one of the game's calls, so
+// The same call on an image the caller throws away (field_state.c fieldWipeFill's look-ahead): not one of the game's calls, so
 // it stays out of the CT_XLAT_SEEDTRACE history.
 int CtWipePeek(const uint8_t* rom, long romLen, uint8_t* wram128, uint16_t callerX, uint8_t callerDb);
 

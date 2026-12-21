@@ -3467,7 +3467,8 @@ int main(int argc, char** argv) {
     // channel 7 (FD/C1EE: DMAP $40 = indirect, one byte a line, B-bus $2128 or $2129 by `$013C` bit 0) drives one edge of
     // WINDOW 2 from the table C3/01E4 wrote this frame, and W12SEL/W34SEL/WOBJSEL = $88 (C0/22E7) put every layer in
     // window 2 with TMW = TSW = $7F:1522/$1523 = $17 (C0/22DD): inside the window the main screen is the backdrop, CGRAM 0.
-    fieldWipeMask(fm->fb, CAMW, CAMH, CtWramSys(fieldWram()), &g_framePalette);
+    fieldWipeFill(&g_frameWin, CtWramSys(fieldWram()), &g_framePalette);
+    fieldWipeDraw(&g_frameWin, fm->fb);
     // Final brightness = min of the VM brightness (op 0xF0 / the destination scene's own startup fade)
     // and the transition fade (fadeBri). Min, not multiply, so the two never compound: when a door fades
     // out the old scene is at vmBright 15 so min = fadeBri; when fading in, the destination runs its own
@@ -3700,7 +3701,7 @@ int main(int argc, char** argv) {
       fieldTallBoxPlace(fm, (uint8_t*)shown, shownW, 0);   // (a box taken out of the view: its place, R5 -- before the settle)
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, g_frameScreen.motLevel);
       if (fieldTallPresented(fm) && shownW == hostWideW())   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
-        g_tallNext = fieldTallRows(fm, &g_frameMap, shown, shownW);
+        g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
       else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
         g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
       hostPresentMot(fm->pr, shown, shownW, fm->mot->valid); }

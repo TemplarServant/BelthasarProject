@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 r"""Port against port: do two builds of Belthasar draw the same pictures?
 
-    python tools/port_ab.py <A.exe> <B.exe> [--scene 433] [--frames 9000] [--every 2] [--keep DIR]
+    python tools/port_ab.py <A.exe> <B.exe> [--scene 433] [--frames 9000] [--every 2] [--keep DIR] [--mods]
 
 Runs both builds headless over the same scene (default: the attract, scene 433, which crosses the title, the
 overworld, the field and the demo's fights) with CT_SHOTS, and compares every dumped picture byte for byte. It is the
@@ -11,6 +11,10 @@ that B draws what A draws on this run. What the run never shows (a colour window
 it does not cover.
 
 Typical use: build main, copy build/Belthasar.exe aside as A; build the branch, pass build/Belthasar.exe as B.
+
+--mods compares the pictures as presented with the display's picture on (widescreen=display on a 1920 x 1080 screen: the
+sides and the extra lines), dumped by CT_WIDESHOTS every --every presented frames (15 is enough: 601 pictures in under
+two minutes). The default run reads no options and covers no mod.
 
 Prints `port-ab: <n> pictures, <k> on one side only, <d> differ` and the first differing frames; exit 0 when both
 sides gave the same non-empty set of identical pictures.
@@ -23,9 +27,16 @@ import sys
 import tempfile
 
 
-def run(exe, scene, frames, every, out):
+def run(exe, scene, frames, every, out, mods=False):
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_AUDIO_LOCKSTEP='1',
                CT_SHOTS=os.path.join(out, 's'), CT_SHOTS_EVERY=str(every), CT_SHOTS_AT=str(frames), CT_SHOTS_EXIT='1')
+    if mods:
+        ini = os.path.join(out, 'mods.ini')
+        with open(ini, 'w') as f:
+            f.write('[video]\nvsync=0\nwidescreen=display\nextra_lines_past_edge=sides\n')
+        env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_NOPACE='1',
+                   CT_SETTINGS=ini, CT_OVERLAY_SHOT=os.path.join(out, 'end.bmp') + '@%d:9' % frames,
+                   CT_OVERLAY_SHOT_SIZE='1920x1080', CT_WIDESHOTS=os.path.join(out, 's'), CT_WIDESHOTS_EVERY=str(every))
     log = open(os.path.join(out, 'run.log'), 'wb')
     return subprocess.Popen([exe, '--assets', 'ct_assets.dat', '--scene', str(scene)], env=env, stdout=log,
                             stderr=subprocess.STDOUT)
@@ -36,13 +47,14 @@ def main():
     ap.add_argument('a'); ap.add_argument('b')
     ap.add_argument('--scene', default='433'); ap.add_argument('--frames', type=int, default=9000)
     ap.add_argument('--every', type=int, default=2); ap.add_argument('--keep', help='keep the pictures under this directory')
+    ap.add_argument('--mods', action='store_true', help="with the display's picture on: the sides and the extra lines")
     ap.add_argument('--timeout', type=int, default=1800)
     o = ap.parse_args()
     root = o.keep or tempfile.mkdtemp(prefix='port_ab_')
     dirs = [os.path.join(root, 'A'), os.path.join(root, 'B')]
     for d in dirs:
         shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
-    procs = [run(os.path.abspath(e), o.scene, o.frames, o.every, d) for e, d in zip((o.a, o.b), dirs)]
+    procs = [run(os.path.abspath(e), o.scene, o.frames, o.every, d, o.mods) for e, d in zip((o.a, o.b), dirs)]
     for p in procs:
         try:
             p.wait(timeout=o.timeout)

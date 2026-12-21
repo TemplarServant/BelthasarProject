@@ -253,7 +253,7 @@ int fieldTallViewY(const Field* f, int H, int camy) {
 // priority-0/1 half loses to BG1/BG2 where the bake's level says so (the stencil), and BG1/BG2's priority tiles and
 // BG3's priority-1 pixels go back over a sprite after (the foreground pass) unless a priority-3 half is in front. The
 // order: the OAM priority group, then Y (the draw list of the view is the ROM's; past it this is the sheet drawer's).
-void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, int w, int vy, int top, int rows) {
+void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int w, int vy, int top, int rows) {
   if (rows <= 0 || !fm->f.vm || !map->fgPrio) return;
   if (rows > CAMH) rows = CAMH;
   static uint8_t band[FIELD_WMAX * CAMH * 3], front[FIELD_WMAX * CAMH], drawn[FIELD_WMAX * CAMH];
@@ -278,10 +278,10 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, int w, int vy, int t
   }
   if (!n) return;
   const int fw0 = g_fw; CtMotFrame* mot0 = g_mot; uint8_t* palMask0 = g_bObjPalMask;
-  const int subOn0 = g_objSubOn, noScr0 = g_frameWin.objOff, win0 = g_frameWin.bgOn, win30 = g_frameWin.bg3On;
+  const int subOn0 = g_objSubOn;
   uint8_t* const pal = g_tallPal + (size_t)top * w;   // (the band's rows of the palette record)
-  g_fw = w; g_mot = NULL; g_bObjPalMask = pal; g_objSubOn = 0; g_frameWin.objOff = 0;
-  g_frameWin.bgOn = 0; g_frameWin.bg3On = 0;                     // (the windows' lines are the view's: the band's map took its nearest)
+  g_fw = w; g_mot = NULL; g_bObjPalMask = pal; g_objSubOn = 0;
+  CtFrameWindows bw = *fw; bw.objOff = 0; bw.bgOn = 0; bw.bg3On = 0;   // (the windows' lines are the view's: the band's map took its nearest)
   // (the frame's map part: the canvas, its priority tiles and the bake's level map -- frame.h CtFrameMap)
   const uint8_t* ml = (map->cov && map->covW == map->W && map->covH == map->H) ? map->mainLvl : NULL;
   CtStencilSrc st = { map->rgb, map->W, map->H, cx, by, w, rows, ml };
@@ -298,10 +298,9 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, int w, int vy, int t
     const int tp = (w7[0x0C00 + o * 2] >> 4) & 3, bp = (w7[0x0C01 + o * 2] >> 4) & 3;
     const uint8_t* shadow = g_fieldCgram + 0x100 + ((w7[0x0F81 + o * 2] >> 1) & 7) * 32;
     drawSprite(&fm->assets, band, fm->sidx, fm->spal, sp, af, ax - cx, ay - by, front, tp, bp, 0, 0, 0, 0, 0, NULL, 0,
-               drawn, shadow, &st, &g_frameWin);
+               drawn, shadow, &st, &bw);
   }
-  g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0; g_frameWin.objOff = noScr0;
-  g_frameWin.bgOn = win0; g_frameWin.bg3On = win30;
+  g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0;
   int wm0, wm1; fieldWideMask(&fm->f, w, &wm0, &wm1);
   for (int y = 0; y < rows; y++)                     // the foreground pass over the sprites, then the band back
     for (int x = 0; x < w; x++) {
@@ -324,7 +323,7 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, int w, int vy, int t
 // on BG1/BG2 (the iris) or on BG3 -- inside it the compose without those layers, g_tallWinPic --, the colour window's
 // math, the wipe's curtain (its columns scaled to the width, as fieldWideAssemble does), BG3's line scroll (the bake's
 // rows run over the extra lines, fieldPictureFrame). Returns 1 when the lines were drawn (the frame's g_tallNext).
-int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const uint8_t* shown, int w) {
+int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const uint8_t* shown, int w) {
   const int H = hostPicH();
   if (H <= CAMH || w > FIELD_WMAX || !map->rgb || !fm->f.sd || !fm->mot || map->W <= 0 || map->H <= 0) return 0;
   const size_t n = (size_t)w * H * 3;
@@ -337,7 +336,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const uint8_t* shown, in
   g_tallW = w; g_tallH = H; g_tallVy = vy;
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
   const int bright = fieldTallBright(&g_frameScreen);
-  const int winOn = !bt && (g_frameWin.bgOn || g_frameWin.bg3On) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
+  const int winOn = !bt && (fw->bgOn || fw->bg3On) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
   int shk[2][2] = { { 0, 0 }, { 0, 0 } };            // (a fight's shake: the nearest arena row's scroll, each band its own)
   if (bt && fm->arenaShift)
     for (int side = 0; side < 2; side++)
@@ -368,7 +367,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const uint8_t* shown, in
       uint8_t* d = o + (size_t)x * 3;
       if (bt) g_tallCov[(size_t)r * w + x] = (inX && inY && bcvs) ? bcvs[(size_t)((uy % bcvH + bcvH) % bcvH) * bcvW + (size_t)((ux % bcvW + bcvW) % bcvW)] : 0;
       if (inX && inY) { const size_t bo = ctFrameMapWrap(map, ux, uy); g_tallMap[(size_t)r * w + x] = 1;
-                        memcpy(d, (winOn && bgWinIn(&g_frameWin, x, ny) ? g_tallWinPic : map->rgb) + bo * 3, 3); }
+                        memcpy(d, (winOn && bgWinIn(fw, x, ny) ? g_tallWinPic : map->rgb) + bo * 3, 3); }
       else {
         const int dS = !inY ? detV : ux < wm0 ? detL : detR;
         uint8_t ext[3]; int el = 0;
@@ -395,24 +394,24 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const uint8_t* shown, in
   }
   static int noObj = -1; if (noObj < 0) noObj = getenv("CT_TALL_NOOBJ") ? 1 : 0;   // (measurement: the lines without them)
   if (bright > 0 && !noObj && !bt) {                // the objects over them (R3), before the brightness (a fight's: not yet)
-    fieldTallSprites(fm, map, w, vy, 0, vy);
-    fieldTallSprites(fm, map, w, vy, vy + CAMH, H - vy - CAMH);
+    fieldTallSprites(fm, map, fw, w, vy, 0, vy);
+    fieldTallSprites(fm, map, fw, w, vy, vy + CAMH, H - vy - CAMH);
   }
-  const int cvW = map->covW, cvH = map->covH; const uint8_t* cvs = fieldColPassOn(&g_frameWin) ? map->cov : NULL;
+  const int cvW = map->covW, cvH = map->covH; const uint8_t* cvs = fieldColPassOn(fw) ? map->cov : NULL;
   if (cvs && cvW > 0 && cvH > 0 && bright > 0 && !tallNoFx() && !bt) {   // the colour math, a line at a time on its nearest
                                                     //   line's window, on the map's pixels and the objects over them
-    const int16_t l0 = g_frameWin.colL[0], r0 = g_frameWin.colR[0]; const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn, fw0 = g_fw;
+    CtFrameWindows lw = *fw;                          // (a picture of one line: its window is the nearest line's)
+    const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn, fw0 = g_fw;
     g_objSubOn = 0; g_bgWinLayOn = 0; g_fw = w;
     for (int r = 0; r < H; r++) {
       if (r == vy) { r += CAMH - 1; continue; }
       const int ny = r < vy ? 0 : CAMH - 1;
-      g_frameWin.colL[0] = g_frameWin.colL[ny]; g_frameWin.colR[0] = g_frameWin.colR[ny];
+      lw.colL[0] = fw->colL[ny]; lw.colR[0] = fw->colR[ny];
       static uint8_t keep[CT_MOT_W * 3]; uint8_t* row = g_tallPic + (size_t)r * w * 3;
       memcpy(keep, row, (size_t)w * 3);
-      fieldColWindowApply(&g_frameWin, row, w, 1, g_tallPal + (size_t)r * w, map, cx, cy + r - vy, &g_framePalette);
+      fieldColWindowApply(&lw, row, w, 1, g_tallPal + (size_t)r * w, map, cx, cy + r - vy, &g_framePalette);
       for (int x = 0; x < w; x++)                    // (past an edge: no map, so none of its math)
         if (!g_tallMap[(size_t)r * w + x] && g_tallPal[(size_t)r * w + x] == 0xFF) memcpy(row + (size_t)x * 3, keep + (size_t)x * 3, 3);
-      g_frameWin.colL[0] = l0; g_frameWin.colR[0] = r0;
     }
     g_objSubOn = subOn0; g_bgWinLayOn = layOn0; g_fw = fw0;
   }
@@ -422,9 +421,9 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const uint8_t* shown, in
     if (bright <= 0) continue;
     if (bright < 15) for (int i = 0; i < w * 3; i++) o[i] = (uint8_t)(o[i] * bright / 15);
     const int ny = r < vy ? 0 : CAMH - 1;           // (the wipe: its nearest line's window, across the width)
-    if (g_frameWin.wipeOn[ny]) {
-      int L0 = wideWipeEdge(g_frameWin.wipeL[ny], w), R0 = wideWipeEdge(g_frameWin.wipeR[ny], w);
-      if (w == CAMW) { L0 = g_frameWin.wipeL[ny]; R0 = g_frameWin.wipeR[ny]; }
+    if (fw->wipeOn[ny]) {
+      int L0 = wideWipeEdge(fw->wipeL[ny], w), R0 = wideWipeEdge(fw->wipeR[ny], w);
+      if (w == CAMW) { L0 = fw->wipeL[ny]; R0 = fw->wipeR[ny]; }
       for (int x = L0 < 0 ? 0 : L0; x <= R0 && x < w; x++) memcpy(o + (size_t)x * 3, bd, 3);
     }
   }
