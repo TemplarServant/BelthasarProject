@@ -202,7 +202,7 @@ static int fieldLeadSprite(const FieldMain* fm) {
 
 // The lead's animation this frame, on every frame he is drawn (his entry is in the draw order): the mode, the frame
 // (fm->pLastAf, which fieldSpriteGather draws), the end of a play-once and his $0F01,X. Game state, so apart from the
-// drawing and before it, beside the other actors' tick (fieldAnimTickFrame).
+// sprites' drawing (fieldSpriteGather) and before it.
 void fieldLeadAnimFrame(FieldMain* fm) {
   int drawn = 0;
   for (int i = 0; i < fm->n; i++) if (fm->order[i] < 0) drawn = 1;

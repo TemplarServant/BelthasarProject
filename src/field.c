@@ -3263,7 +3263,6 @@ int main(int argc, char** argv) {
     // OAM is the battle's last, less the four entries C0/18C1's C0/B262 hides, over the field C0/0905 restored.
     fm->defeatHold = fm->gameOver && !fm->battlePhase && fm->f.vm;
     fm->battleCompose = fm->battlePhase || (fm->battleTest && fm->btBattleFrame && fm->btBattleFrame == fm->frameNo) || fm->defeatHold;
-    fieldLeadAnimFrame(fm);   // the lead's animation, once the list says whether he is drawn.
     // primary key = OAM priority group (gC sprites draw over the default layer, e.g. the save
     // sparkle over the NPC on it); secondary = the draw list's walk (above), else Y. insertion sort, stable for ties.
     for (int i = 1; i < fm->n; i++) { int ki = fm->order[i], ky = fm->oy[i], kl = fm->lay[i], ks = fm->sten[i], j = i - 1;
@@ -3280,6 +3279,8 @@ int main(int argc, char** argv) {
     // frame until the anim drain commits one -- a frame later (Zombor's torso at 087), or many when the drain's deadline
     // defers it (his legs, 14 frames). Off the 256 view that gap is unseen; in the sides it blinked.
     fieldWideLatchFrame(fm, &g_frameWin);   // the widescreen's off-view anim latch (C0/A902).
+    fieldLeadAnimFrame(fm);   // the lead's animation, once the list says whether he is drawn (the sides' copy above has read the
+                              //   script's mode, which this resets on the frame control unlocks).
     // CT_WIDEPOP=1 (probe, the widescreen's census): an object the wide picture shows in its sides only (no part of it in
     // the 256 view) that appears there, vanishes there or jumps (more than 16 px in a frame) while the screen is at full
     // brightness two frames running in one location. One line each: `widepop: f<N> loc=<L> obj<o> appear|vanish|jump
