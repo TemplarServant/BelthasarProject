@@ -18041,8 +18041,8 @@
       "mutations": [
         {
           "file": "src/host_text.c",
-          "find": "  int top = atTop ? TB_TOPY : TB_BOTY;\n  drawCtWindow(fb, top, TB_H);",
-          "replace": "  int h = nlines * 16 + 21;\n  int top = atTop ? TB_TOPY : 211 - h;\n  drawCtWindow(fb, top, h);   // MUT",
+          "find": "  int y0c = mid - tb->band, y1c = mid + tb->band;",
+          "replace": "  int y0c = mid - tb->band, y1c = top + 3 * 16 + 21;   // MUT: the auto-sized window, three lines of text",
           "why": "the decision window goes back to auto-sizing per page instead of the ROM's fixed 80 rows"
         },
         {
@@ -24562,8 +24562,8 @@
       "mutations": [
         {
           "file": "src/field_frames.c",
-          "find": "  if ((fm->tbActive && fm->isChoice) || (!fm->tbActive && fm->tbClose && fm->tbWasChoice)) {",
-          "replace": "    if (fm->tbActive && fm->isChoice) {   /* MUT: a closing choice box falls into the plain-text arm */",
+          "find": "  const int choice = fm->tbActive ? fm->isChoice : fm->tbWasChoice;",
+          "replace": "  const int choice = fm->tbActive && fm->isChoice;   /* MUT: a closing choice box is a plain window */",
           "why": "`isChoice` is forced to 0 whenever tbActive is 0, and tbActive drops on the FIRST frame of the close ramp. Without the tbWasChoice latch a dismissed decision box falls into the plain-text arm, whose drawer starts at `tbLine` -- and a choice box never advances tbLine, it pages with tbPage. So the frame right after the option is picked paints the string's FIRST PAGE, fully revealed, inside the still-full-size window."
         }
       ],
@@ -24607,19 +24607,10 @@
       "timeout_s": 120,
       "mutations": [
         {
-          "why": "the window band stops clipping the decision box's text: drawCtWindow honours tbAnimBand (the half-height of the visible band = $0127 while a ramp runs), and the glyph clip rows tbClipY0/tbClipY1 must follow it or the window collapses while its text keeps painting at full height -- lines hanging above and below a box that is no longer there (the old choice drawer's defect). Re-derived 2026-09-24: since 86a82fd the choice path sets the clip TWICE -- drawChoiceBox's block, then drawTbSlots (the window's four VRAM line slots, shared with plain text) sets the same rows again before it draws a glyph -- so either edit alone changes no pixel: the single edit on drawChoiceBox's block SURVIVED at f508, which IS the close ramp ($0129 = 0D, $0127 = 0C; the selftest line reads textbox=0 because it zeroes the flag while the box unparks), and drawTbSlots's alone leaves the line identical too (fnv32=0F8A4E4B, measured). Both edits together are the missing clip.",
-          "edits": [
-            {
-              "file": "src/host_text.c",
-              "find": "  { int mid = top + TB_H / 2;\n    int b0 = mid - tbAnimBand, b1 = mid + tbAnimBand;\n    tbClipY0 = (top + 4 > b0) ? top + 4 : b0;\n    tbClipY1 = (top + TB_H - 4 < b1) ? top + TB_H - 4 : b1; }",
-              "replace": "  /* MUT: the decision box's text is not clipped by the window band */"
-            },
-            {
-              "file": "src/host_text.c",
-              "find": "  if (!tbBg3Clip(top, &g_frameTextBox)) return;\n  for (int k = 0; k < 4; k++) {",
-              "replace": "  /* MUT: drawTbSlots leaves the clip rows as it found them */\n  for (int k = 0; k < 4; k++) {"
-            }
-          ]
+          "why": "the window band stops clipping the box's text: drawCtWindow honours CtFrameTextBox.band (the half-height of the visible band = $0127 while a ramp runs), and the glyph clip rows tbClipY0/tbClipY1 must follow it or the window collapses while its text keeps painting at full height -- lines hanging above and below a box that is no longer there (the old choice drawer's defect). At f508, the close ramp ($0129 = 0D, $0127 = 0C). Since 2026-12-21 the clip is set in one place, tbBg3Clip, for a dialogue's text and a decision's.",
+          "file": "src/host_text.c",
+          "find": "  if (!tbBg3Clip(tb)) return;\n  for (int k = 0; k < 4; k++) {",
+          "replace": "  /* MUT: drawTbSlots leaves the clip rows as it found them */\n  for (int k = 0; k < 4; k++) {"
         }
       ],
       "notes": "THE WINDOW BAND CLIPS THE DECISION BOX'S TEXT, not just its frame. drawCtWindow already honoured tbAnimBand, and $0127 ramps in our engine exactly as it does in the ROM (measured side by side: 28,24,20,1C,... on the close, 00,04,...,28 on the open), but drawChoiceBox never set tbClipY0/tbClipY1 -- so during a decision box's open and close ramps the frame collapsed while all four lines kept painting at full height. A/B AT THE SAME BOX AND THE SAME RAMP VALUE ($0127 = 0x0C -- ours f508, the oracle's f508 on saves/field_re/s439_marle_choice_lake.state with btnscript '0:100,100:4,0:96,100:4,0:96,100:4,0:96,100:4,0:96,100:4,0:4'): the ROM shows only 'with you for a while? / Sure.', the band's own rows, with the top line's upper pixels shaved; ours now shows the same two lines instead of all four. The cursor needed the band explicitly -- it is drawn with plot(), which writes straight to the framebuffer and does not consult the clip rows -- and the clip is released on the way out, as drawTextLines does. Sibling of field-decision-close-ramp-keeps-its-page: that one pins WHICH page a closing decision box draws, this one pins HOW MUCH of it. RE-PINNED 2026-09-24 (the textbox's 4-line window, $0131): the dialogue window holds FOUR lines and a page CLEARS (C0/2126's line cursor $0131 wraps 3 -> 0; 338 ROM pages have four lines), the text sits at window top + 10 (measured on two oracle boxes, every line), and a pressed page's 1FB4 runs the frame AFTER the press (C0/2086 returns, as 2081 does) -- the lockstep box projection is now CLEAN over s439's 1099 frames and s434's 799 (it read 'apart f101..f479' / 'f391..f514'). Frame and picture pins here move with those three facts. MUTATION RE-DERIVED 2026-09-24 (it SURVIVED): the frame stays -- f508 is the close ramp ($0129 = 0D, $0127 = 0C, the picture 'with you for a while? / Sure.'); since the four-slot window the clip is set in two places, so the mutation removes both (see its why). ==== RE-PIN 2026-09-26 (the message box's band is this iteration's $0127): the run's last frame, f507, is the close ramp -- $0127 = 0C after that frame's tick, drawn as 10 before; the band this check pins is now the 0x0C its own A/B above names. the cartridge builds the window's HDMA in C0/00C7 -> FD/C2C1 (FD/CFCF / FD/D27E, `LDA $0127`) AFTER C0/00A4's box machine stepped the ramp in the same iteration (--cputrace on the logical oracle, loc002_intro_curtain: C0/1FFF at f57, then 00C7 -> FD/D27E, then the NMI), and field.c read tbAnim = $0127 BEFORE CtSceneTick ran the machine, so every ramp was drawn one frame late; the draw re-reads the byte now (textbox.md, 'the band is this iteration's $0127'). Only the frame hash moved -- every other token of the line is identical, verified token by token; the other half of the same commit (CtSceneSeedFromWram takes sc->bright from $0119) was built alone and leaves this hash as it was. | 2026-10-10 re-pinned (a port-only picture hash): the field box's text is now uploaded by the NMI that ends its frame (C0/EB79 after the typewriter -- under the logical oracle every box had typed one frame late), drawn in CGRAM 9-11 (BG3 palette 2) and only on the lines HDMA channel 4 gives BG3 inside the box's lines (FD/C2C1's tables), the hand with it; sprites on a sub-screen-only OBJ room take the main layer's colour math (CtFieldSceneMainScreen). Measured on the tent keeper, Marle's page and the cathedral after the Naga-ette fight against the logical cartridge (tools/textbox_window_cmp.py). | RE-PINNED 2026-10-11: the field box is drawn as the PPU draws it (field.c drawCtWindowPpu): BG1's window pixels in CGRAM's colours with HDMA channel 6's per-line CGADSUB/COLDATA (FD/D52D's records, now ported at the location entry), so the band's last line, where channel 6 is already back on the map's record (no BG1 math) while channel 4 still shows the window, shows the window's raw colour instead of the bitmap's baked gradient row. MEASURED against the rule's cartridge (saves/field_re/s439_marle_choice_lake.state, the cartridge's key one frame earlier, peek at F+2): over the close ramp f501-f508 exactly one row changes per frame (83, 79, .., 55: the band's last line), and on it the port now equals the cartridge (0 px; the bitmap was 256 px off). The rows outside the band differ on every frame of that lake state (~31.7k px at f101 too, where the box is identical), unrelated to the box. || RE-PINNED 2026-10-22 ON THE RECIPE TWIN (saves/field_re/s439_marle_choice.lakewram = tools/recipes/fxr_s439_marle_choice.json; the owner's capture is retired): the picture at f508 (the close ramp at $0127 = 0x0C) is the rule's cartridge's --peek f510 on all 57344 pixels (P+2, the cartridge's presses at the port's - 1) -- the band clips the text and the hand is gone (field-decision-close-ramp-keeps-its-page). The player's place and camera are the twin's. ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:3616: drawTbSlots no longer sets the band clip inline; it calls tbBg3Clip(top) (the same band block at 3599-3601, plus the channel-4 line narrowing), so dropping that call is drawTbSlots leaving the clip rows as found. Edit 0 of this pair (drawChoiceBox's block, 3661-3664) still matches as i). ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.c; its find is there verbatim, the same edit."
@@ -49898,14 +49889,14 @@
       "mutations": [
         {
           "file": "src/host_text.c",
-          "find": "  if (tbCream && g_tbTextCgram)                       // the field box: BG3 palette 2, CGRAM 9..11 (g_tbTextCgram)",
+          "find": "  if (pal)                       // the field box's text: BG3 palette 2, CGRAM 9..11 of the page C0/712E uploads (textbox.md)",
           "replace": "  if (0)   /* MUT: the text's fixed tones */",
           "why": "the box's text is BG3 palette 2, CGRAM 9-11: after the Naga-ette fight they are 1483 4A51 7FFF, and the fixed 24/49/231 tones differ on every frame the box shows text"
         },
         {
           "file": "src/host_text.c",
-          "find": "  if (!tbBg3Clip(top, &g_frameTextBox)) return;",
-          "replace": "  tbBg3Clip(top, &g_frameTextBox); tbClipY0 = top + 4; tbClipY1 = top + TB_H - 4;   /* MUT: the text ignores channel 4's lines */",
+          "find": "  if (!tbBg3Clip(tb)) return;",
+          "replace": "  tbBg3Clip(tb); tbClipY0 = top + 4; tbClipY1 = top + TB_H - 4;   /* MUT: the text ignores channel 4's lines */",
           "why": "only the lines HDMA channel 4 gives BG3 inside the box show the text: mid-ramp the edge lines are window without text"
         },
         {
@@ -49916,7 +49907,7 @@
         },
         {
           "file": "src/host_text.c",
-          "find": "  if (h == TB_H && drawCtWindowPpu(fb, top, y0c, y1c, &g_frameTextBox)) return;     // the field box: the PPU's own picture",
+          "find": "  if (drawCtWindowPpu(fb, top, y0c, y1c, tb)) return;     // the field box: the PPU's own picture",
           "replace": "  /* MUT */",
           "why": "the box drawn from the baked bitmap again: its full-open gradient on every row of a ramp, the band's last line included (channel 6 puts the map's record there: the window's raw colour) -- the open's last frames and the close's first differ again"
         }
@@ -62676,8 +62667,8 @@
       "mutations": [
         {
           "file": "src/host_text.c",
-          "find": "          uint16_t cw = g_tbTextCgram ? g_tbTextCgram->cgram[pal * 4 + c] : dflt[c];",
-          "replace": "          uint16_t cw = 0 ? g_tbTextCgram->cgram[pal * 4 + c] : dflt[c];   /* MUT: the load's colours */",
+          "find": "          uint16_t cw = tb->pal ? tb->pal->cgram[pal * 4 + c] : dflt[c];",
+          "replace": "          uint16_t cw = 0 ? tb->pal->cgram[pal * 4 + c] : dflt[c];   /* MUT: the load's colours */",
           "why": "the hand keeps the load's colours after a fight"
         }
       ],

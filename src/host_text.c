@@ -78,11 +78,6 @@ int tbWinGen = 0;                           // bumped whenever tbWinPx's picture
 // The dialogue font, module-scoped so the headless battle-shot callback can composite the same overlays the
 // interactive compose does. Set once with the other CT_ASSET_* lifts; NULL until then.
 const uint8_t* g_font = NULL;
-int tbCream = 0;                            // 1 = textbox palette (white text on the grey window)
-// The field box's text colours: CGRAM words 9-11 (BG3 palette 2) of the page C0/712E uploads (the frame's palette
-// part, frame.h CtFramePalette). NULL = the default tones (the battle's and the menus' text). textbox.md, "Host
-// drawing notes".
-const CtFramePalette* g_tbTextCgram = NULL;
 // CT_TBTRACE census: one box op produces one window (C0/1FCD creates it, C0/204D-204F destroys it, and the op's
 // completion arm C0/3635 never re-creates it; see CtSceneTextboxUnparking).
 int g_tbBoxes = 0, g_tbWindows = 0, g_tbReopen = 0;
@@ -100,18 +95,15 @@ static int cDrawGlyphP(uint8_t* fb, const uint8_t* font, int gi, int x, int y, c
     } }
   return cGlyphW(font, gi);
 }
-static int cDrawGlyph(uint8_t* fb, const uint8_t* font, int gi, int x, int y) {
+static int cDrawGlyph(uint8_t* fb, const uint8_t* font, int gi, int x, int y, const CtFramePalette* pal) {
   if (gi < 0) return 5;
   const uint8_t* g = font + FONT_GLYPHS + gi * 48;
   // the glyphs are 3-tone with the drop shadow baked in: colour 3 = body, colour 1 = the shadow on each
   // stroke's right/bottom, colour 2 = mid anti-alias. One pass, no synthetic shadow.
-  uint8_t tone[4][3];
-  tone[1][0] = 24; tone[1][1] = 24; tone[1][2] = tbCream ? 24 : 56;          // shadow
-  tone[2][0] = tbCream ? 49 : 64; tone[2][1] = tbCream ? 49 : 72; tone[2][2] = tbCream ? 49 : 120;  // AA
-  tone[3][0] = tbCream ? 231 : 248; tone[3][1] = tone[3][0]; tone[3][2] = tbCream ? 231 : 248;      // body
-  if (tbCream && g_tbTextCgram)                       // the field box: BG3 palette 2, CGRAM 9..11 (g_tbTextCgram)
+  uint8_t tone[4][3] = { { 0, 0, 0 }, { 24, 24, 24 }, { 49, 49, 49 }, { 231, 231, 231 } };   // shadow, AA, body: C0/70E9's
+  if (pal)                       // the field box's text: BG3 palette 2, CGRAM 9..11 of the page C0/712E uploads (textbox.md)
     for (int c = 1; c <= 3; c++) {
-      uint16_t w = g_tbTextCgram->cgram[8 + c];
+      uint16_t w = pal->cgram[8 + c];
       int r5 = w & 0x1F, g5 = (w >> 5) & 0x1F, b5 = (w >> 10) & 0x1F;
       tone[c][0] = (uint8_t)((r5 << 3) | (r5 >> 2)); tone[c][1] = (uint8_t)((g5 << 3) | (g5 >> 2));
       tone[c][2] = (uint8_t)((b5 << 3) | (b5 >> 2));
@@ -131,7 +123,7 @@ static int wordW(const uint8_t* font, const char* s, int i, int j) {
 }
 // The dialogue box: full width, 72 px tall, at the top or the bottom by the script's opcode; four 16 px lines a page,
 // and a page clears (the typewriter C0/2126, line cursor $0131). disasm/notes/textbox.md.
-const uint8_t* menuFont;   // (CT_ASSET_MENUFONT, below: the decision hand's characters, drawChoiceBox)
+const uint8_t* menuFont;   // (CT_ASSET_MENUFONT, below: the decision hand's characters, drawTextBox)
 #define TB_X0    8
 #define TB_LINEH 16
 
@@ -160,9 +152,8 @@ int tbStripPauses(char* s, int len, int* pausePos, int* pauseArg, int* nPause, i
   s[o] = 0;
   return o;
 }
-int tbAnimBand = 1 << 20;                   // half-height of the visible band (px)
-// The frame's text box part (frame.h CtFrameTextBox): the window's HDMA lines, filled by fieldHdmaTmRows /
-// fieldHdmaMathRows (field_window.c), read through `const CtFrameTextBox*` by the box's draw below.
+// The frame's text box part (frame.h CtFrameTextBox): the box, filled by fieldTextBoxFill (field_frames.c), and the
+// window's HDMA lines, by fieldHdmaTmRows / fieldHdmaMathRows (field_window.c); read by the box's draw below.
 CtFrameTextBox g_frameTextBox;
 // The field window's BG1 pixels: the CGRAM index of each of the window's 80 x 256 pixels (0 = transparent, the backdrop),
 // from the tiles, map and attributes fieldWindowFromRom builds (C0/6E5C, C0/29F7). g_winIdxOk once built.
@@ -172,7 +163,7 @@ int g_winIdxOk = 0;
 // (channel 6, FD/D52D's records). Returns 0 when the line state is one it does not model -- a colour window with a
 // clip or prevent mode, a sub screen the math adds -- and the caller keeps the bitmap. textbox.md.
 static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c, const CtFrameTextBox* tb) {
-  if (!g_winIdxOk || !tb->mathOn || !g_tbTextCgram) return 0;
+  if (!g_winIdxOk || !tb->mathOn || !tb->pal) return 0;
   int clip = (tb->cgwsel >> 6) & 3, prev = (tb->cgwsel >> 4) & 3, addSub = (tb->cgwsel & 0x02) != 0;
   // The colour window, per pixel: WOBJSEL bits 4-5 with channel 5's edges (textbox.md, "Host drawing notes").
   const int colWin = (tb->wobjsel & 0x20) != 0, colInv = (tb->wobjsel & 0x10) != 0;
@@ -204,7 +195,7 @@ static int drawCtWindowPpu(uint8_t* fb, int top, int y0c, int y1c, const CtFrame
       int clipAll = clip == 3 || (clip == 1 && !in) || (clip == 2 && in);
       int prevAll = prev == 3 || (prev == 1 && !in) || (prev == 2 && in);
       int ci = g_winIdx[y * 256 + x];
-      uint16_t w = g_tbTextCgram->cgram[ci];
+      uint16_t w = tb->pal->cgram[ci];
       int on = ci ? (m & 0x01) : (m & 0x20);
       int c5[3] = { w & 31, (w >> 5) & 31, (w >> 10) & 31 };
       for (int c = 0; c < 3; c++) {
@@ -294,14 +285,14 @@ void fillBoxEnd(uint8_t* fb, int dy) {
   memcpy(fb, g_fillBoxSave, (size_t)dy * row);
   g_fillBoxDy = 0;
 }
-void drawCtWindow(uint8_t* fb, int top, int h) {
-  int mid = top + h / 2;
-  int y0c = mid - tbAnimBand, y1c = mid + tbAnimBand;
+static void drawCtWindow(uint8_t* fb, const CtFrameTextBox* tb) {
+  const int top = tb->top, h = TB_H, mid = top + h / 2;
+  int y0c = mid - tb->band, y1c = mid + tb->band;
   for (int y = top; y < top + h && y + g_fillBoxDy < CAMH; y++)                  // (the box is screen-fixed: the rows
     if (g_tallBoxOn) { if (y >= 0 && y >= y0c && y < y1c) g_tallBoxM[y * CAMW] = 0x80; }   //  its opening band draws; the
-    else if (y >= 0 && y >= y0c && y < y1c)                                      //  taller picture's box: fillBoxEnd)                                           //  its opening band draws)
+    else if (y >= 0 && y >= y0c && y < y1c)                                      //  taller picture's box: fillBoxEnd)
       memset(g_motBuf[g_motIdx].own + (y + g_fillBoxDy) * g_motBuf[g_motIdx].w + g_motViewX, CT_MOT_FIXED, CAMW);
-  if (h == TB_H && drawCtWindowPpu(fb, top, y0c, y1c, &g_frameTextBox)) return;     // the field box: the PPU's own picture
+  if (drawCtWindowPpu(fb, top, y0c, y1c, tb)) return;     // the field box: the PPU's own picture
   if (tbWinPx && tbWinH > 24) {
     // blit the real window: rows map 1:1 when h == native height; otherwise 9-patch rows
     // (top 12 + bottom 10 verbatim, the body sampled proportionally from the texture band)
@@ -374,14 +365,15 @@ static int tbBoxInTable(int top, const CtFrameTextBox* tb) {
   for (int y = (top > 0 ? top : 0); y < top + TB_H && y < CAMH; y++) if (tb->boxRow[y]) return 1;
   return 0;
 }
-static int tbBg3Clip(int top, const CtFrameTextBox* tb) {
-  { int mid = top + TB_H / 2, b0 = mid - tbAnimBand, b1 = mid + tbAnimBand;
+static int tbBg3Clip(const CtFrameTextBox* tb) {
+  const int top = tb->top;
+  { int mid = top + TB_H / 2, b0 = mid - tb->band, b1 = mid + tb->band;
     tbClipY0 = (top + 4 > b0) ? top + 4 : b0;
     tbClipY1 = (top + TB_H - 4 < b1) ? top + TB_H - 4 : b1; }
   if (tbBoxInTable(top, tb)) {                                     // the lines channel 4 gives BG3 (fieldHdmaTmRows), inside the
     int y0 = -1, y1 = -1;                               // window's band: the rows around it are the map's own lines,
     int mid = top + TB_H / 2;                           // which may carry BG3 too (the cathedral's sunbeams)
-    int b0 = mid - tbAnimBand, b1 = mid + tbAnimBand;
+    int b0 = mid - tb->band, b1 = mid + tb->band;
     if (b0 < top) b0 = top; if (b1 > top + TB_H) b1 = top + TB_H;
     for (int y = (b0 > 0 ? b0 : 0); y < b1 && y < CAMH; y++)
       if (tb->bg3Row[y] && tb->boxRow[y]) { if (y0 < 0) y0 = y; y1 = y + 1; }
@@ -393,9 +385,9 @@ static int tbBg3Clip(int top, const CtFrameTextBox* tb) {
 // The cartridge's text box shows a text tilemap C0/2B78 builds at $7E:F000 (C0/2C32, 16 runs of tile 1xx, attribute
 // 29, in the VWF's 16x16 order), uploaded by C0/6EF1; the port draws the slots' glyphs directly and keeps no such map
 // (the picture is the same; $7E:F000-F1FF differs in a WRAM compare after a load).
-void drawTbSlots(uint8_t* fb, const uint8_t* font, const char* s, int len, const int* pos, const int* n, int top) {
-  if (!font || !s) return;
-  if (!tbBg3Clip(top, &g_frameTextBox)) return;
+static void drawTbSlots(uint8_t* fb, const uint8_t* font, const CtFrameTextBox* tb) {
+  const char* s = tb->str; const int* pos = tb->linePos, *n = tb->lineN; const int len = tb->len, top = tb->top;
+  if (!tbBg3Clip(tb)) return;
   for (int k = 0; k < 4; k++) {
     if (pos[k] < 0 || n[k] <= 0) continue;
     int x = TB_X0, y = top + TB_TEXTY + k * TB_LINEH, shown = 0;
@@ -404,7 +396,7 @@ void drawTbSlots(uint8_t* fb, const uint8_t* font, const char* s, int len, const
       if (c == '\n' || TB_PGBRK(c)) break;
       if (c == TB_IND) { x += 4; continue; }       // the break token's indent: drawn, never counted
       if (c == ' ') { x += 4; shown++; continue; }
-      x += cDrawGlyph(fb, font, cGlyph((unsigned char)c), x, y);
+      x += cDrawGlyph(fb, font, cGlyph((unsigned char)c), x, y, tb->pal);
       shown++;
     }
   }
@@ -420,34 +412,21 @@ int choiceOptions(const char* s, int start, int end) {
   }
   return n;
 }
-// Draw one decision-box page [start,end): the prompt + option lines typed out (reveal) and
-// the ROM's pointing-hand cursor on the selected option (when full). result = option idx.
-// A decision box is the ordinary dialogue window (disasm/notes/field_doors_occluders_decisionbox.md).
-void drawChoiceBox(uint8_t* fb, const uint8_t* font, const char* s, int len, const int* slotPos, const int* slotN,
-                          int start, int end, int sel, int full, int atTop, int optFirst) {
-  int nlines = 1; for (int i = start; i < end; i++) if (s[i] == '\n') nlines++;
-  if (nlines > 6) nlines = 6;
-  int top = atTop ? TB_TOPY : TB_BOTY;
-  drawCtWindow(fb, top, TB_H);
-  if (!font || !s) return;
-  // The text is clipped by the window band, like the window itself (drawCtWindow honours `tbAnimBand`, the
-  // band's half-height, = $0127 while a ramp runs), so during the open and close ramps only the band's rows
-  // show text.
-  { int mid = top + TB_H / 2;
-    int b0 = mid - tbAnimBand, b1 = mid + tbAnimBand;
-    tbClipY0 = (top + 4 > b0) ? top + 4 : b0;
-    tbClipY1 = (top + TB_H - 4 < b1) ? top + TB_H - 4 : b1; }
-  int y0 = top + TB_TEXTY;
-  (void)nlines; (void)start; (void)end;
-  drawTbSlots(fb, font, s, len, slotPos, slotN, top);          // the page's text: what VRAM holds
-  int handOn = tbBg3Clip(top, &g_frameTextBox);                                  // (drawTbSlots released the clip; the hand is BG3 too)
-  if (handOn && full && optFirst >= 0) {
+// The field's text box, a dialogue's or a decision's (one window: disasm/notes/field_doors_occluders_decisionbox.md): the
+// window, its lines as VRAM holds them, and the decision's pointing hand. While a ramp runs only the band's rows show,
+// of the window and of the text alike (tbBg3Clip).
+void drawTextBox(uint8_t* fb, const uint8_t* font, const CtFrameTextBox* tb) {
+  drawCtWindow(fb, tb);
+  if (!font || !tb->str) return;
+  drawTbSlots(fb, font, tb);
+  int handOn = tb->handLine >= 0 && tbBg3Clip(tb);             // (drawTbSlots released the clip; the hand is BG3 too)
+  if (handOn) {
     // The cursor is the ROM's pointing hand, four BG3 cells of the window's map (C0/F05E: `28FC 28FD` / `28FE 28FF`,
     // columns 2-3 of the line's two map rows): the menu font's characters 0x60-0x63 in palette 2, the text's colours.
     // The line's map rows start 4 px above its glyph row. textbox.md, "Host drawing notes".
     static const uint16_t hw[4] = { 0x28FC, 0x28FD, 0x28FE, 0x28FF };
     static const uint16_t dflt[4] = { 0, 0x0C63, 0x18C6, 0x739C };           // C0/70E9's, when no page is handed
-    int rowY = y0 + (optFirst + sel) * TB_LINEH - 4;
+    int rowY = tb->top + TB_TEXTY + tb->handLine * TB_LINEH - 4;
     for (int cell = 0; cell < 4 && menuFont; cell++) {
       uint16_t w = hw[cell]; int tile = w & 0x3FF, pal = (w >> 10) & 7;
       const uint8_t* g = menuFont + 0x600 + (tile - 0xFC) * 16;             // $FF:9260 + (tile - FC) * 16
@@ -458,7 +437,7 @@ void drawChoiceBox(uint8_t* fb, const uint8_t* font, const char* s, int len, con
         for (int tx = 0; tx < 8; tx++) {
           int b = 7 - tx, c = ((g[ty * 2] >> b) & 1) | (((g[ty * 2 + 1] >> b) & 1) << 1);
           if (!c) continue;
-          uint16_t cw = g_tbTextCgram ? g_tbTextCgram->cgram[pal * 4 + c] : dflt[c];
+          uint16_t cw = tb->pal ? tb->pal->cgram[pal * 4 + c] : dflt[c];
           int r5 = cw & 31, g5 = (cw >> 5) & 31, b5 = (cw >> 10) & 31;
           plot(fb, x0 + tx, py, (r5 << 3) | (r5 >> 2), (g5 << 3) | (g5 >> 2), (b5 << 3) | (b5 >> 2));
         } } }
