@@ -3317,11 +3317,12 @@ int main(int argc, char** argv) {
         }
         pLoc = loc; pFr = fm->frameNo; pBr = br;
       } }
-    // (stage 2: with CT_OAMRENDER=1 the loop below keeps the motion records and the traces
-    //  and plots nothing; fieldOamDraw draws the OAM mirror after it.)
+    // (the OAM pass draws the field's sprites: only the motion record takes the draw order then. The sheet drawer runs for
+    //  CT_OAMRENDER=0, and, plotting nothing, for its traces.)
     fm->oamPass = fieldOamRenderOn() && fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn();
     g_drawSpriteOff = fm->oamPass;
-    fieldSpriteGather(fm, &g_frameWin, map);   // the frame's sprite gather (moved out of main() unchanged, D8)
+    if (fm->oamPass && !dbg.drawDbg && !dbg.pdbg && !dbg.actDbg) fieldSpriteOwners(fm);
+    else fieldSpriteGather(fm, &g_frameWin, map);   // the frame's sprite gather (moved out of main() unchanged, D8)
     g_drawSpriteOff = 0;
     if (fm->oamPass) {                                       // (stage 2) the OAM mirror, over the same BG and masks
       CtStencilSrc oStenSrc = ctFrameMapStencil(map);
