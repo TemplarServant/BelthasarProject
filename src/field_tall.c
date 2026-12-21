@@ -211,7 +211,7 @@ int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int b
     CtWorldTilemapViewInto(&stm, fm->wd.wram, &c2, viewMap);
     uint8_t wipeSave[CAMH]; memcpy(wipeSave, g_frameWin.wipeOn, sizeof wipeSave);
     g_owY0 = shift; g_owBand = 1;
-    worldComposeAt(&fm->wd, band, w, X0, &stm);
+    worldComposeAt(&fm->wd, band, w, X0, &stm, &g_owFramePalette);
     g_owY0 = 0; g_owBand = 0;
     memcpy(g_frameWin.wipeOn, wipeSave, sizeof wipeSave);
     for (int r = 0; r < rows; r++) {                   // (the band's row r: the moved picture's row r - y0)

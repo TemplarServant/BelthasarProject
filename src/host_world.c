@@ -139,12 +139,11 @@ static uint8_t worldBg3Px(const World* w, int wx, int wy, int* prio, int* palBas
   return (uint8_t)(((w->vram[ba] >> k) & 1) | (((w->vram[(ba + 1) & 0xFFFF] >> k) & 1) << 1));
 }
 
+// The frame's palette part for the world (frame.h): World.cgw as the picture takes it, refreshed wherever cgw is written.
+CtFramePalette g_owFramePalette;
 void worldPalRefresh(World* w, int from, int to) {
-  for (int c = from; c < to; c++) {
-    w->pal[c][0] = (uint8_t)(((w->cgw[c] & 31) << 3) | ((w->cgw[c] & 31) >> 2));
-    w->pal[c][1] = (uint8_t)((((w->cgw[c] >> 5) & 31) << 3) | (((w->cgw[c] >> 5) & 31) >> 2));
-    w->pal[c][2] = (uint8_t)((((w->cgw[c] >> 10) & 31) << 3) | (((w->cgw[c] >> 10) & 31) >> 2));
-  }
+  for (int c = from; c < to; c++) ctFramePaletteSet(&g_owFramePalette, c, w->cgw[c]);
+  g_owFramePalette.valid = 1;
 }
 
 void owExtGrids(const World* w, const uint8_t* out[2]) {
@@ -831,11 +830,12 @@ static inline int owMosY(int y, int n) { int l = y + g_owY0; return l - ((l % n)
 #define OW_WMAX 544                         // (the widest picture the world composes, in pixels)
 // The frame's sprite part (frame.h) for the world: the OAM the raster shows (w->oamShow) decoded with OBSEL `obsel` (the
 // sizes and the two name tables' VRAM words), and the 512 OBJ tiles those name tables hold, as colour indexes.
-static void owFrameObjsFill(CtFrameObjs* fo, const World* w, uint8_t obsel) {
+static void owFrameObjsFill(CtFrameObjs* fo, const World* w, uint8_t obsel, const CtFramePalette* fp) {
   static const int kSizes[8][2] = { { 8, 16 }, { 8, 32 }, { 8, 64 }, { 16, 32 }, { 16, 64 }, { 32, 64 }, { 16, 32 }, { 16, 32 } };
   const int* sizes = kSizes[(obsel >> 5) & 7];                 // ppu.c spriteSizes
   const uint8_t* o = w->oamShow;
   fo->boot = 0;
+  for (int r = 0; r < 8; r++) memcpy(fo->pal[r], fp->rgb[0x80 + r * 16], 16 * 3);   // (the OBJ rows, CGRAM $80-$FF)
   for (int i = 0; i < 128; i++) {
     CtFrameObj* q = &fo->e[i];
     int hi = (o[0x200 + (i >> 2)] >> ((i & 3) * 2)) & 3, x = o[i * 4] | ((hi & 1) << 8);
@@ -1032,7 +1032,7 @@ static int owColorWin(const uint8_t* wr, const uint8_t* zp, uint8_t en, uint8_t 
   if (!e1) return in2;
   return lg == 0 ? (in1 | in2) : lg == 1 ? (in1 & in2) : lg == 2 ? (in1 ^ in2) : !(in1 ^ in2);
 }
-static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int X0) {
+static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int X0, const CtFramePalette* fp) {
   const uint8_t* wram = w->wram, *zp = owZp(w->wram);              // (the NMI's shadows: the last pass's)
   int l = 0, r = 0;
   uint8_t en = 0, wh0 = 0, wh1 = 0; CtWorldNmiLatch(&en, &wh0, &wh1);   // HDMAEN / WH0 / WH1 as the NMI pushed them
@@ -1060,7 +1060,7 @@ static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int 
     // The widescreen: a window over the backdrop (nothing inside it but CGRAM 0, as the flyover's) is recorded and drawn
     // across the whole width at the assembly, scaled as the field's curtain is; neither pass draws it.
     if (g_owWide && !(w->haveBg3 && (zp[WR_TM_SHADOW] & 0x04) && !mBg3)) {
-      g_frameWin.wipeOn[y] = 1; g_frameWin.wipeL[y] = (int16_t)l; g_frameWin.wipeR[y] = (int16_t)r; memcpy(g_frameWin.wipeBd, w->pal[0], 3);
+      g_frameWin.wipeOn[y] = 1; g_frameWin.wipeL[y] = (int16_t)l; g_frameWin.wipeR[y] = (int16_t)r; memcpy(g_frameWin.wipeBd, fp->rgb[0], 3);
       continue;
     }
     if (r >= CAMW) r = X0 > 0 ? W - X0 - 1 : CAMW - 1;
@@ -1072,12 +1072,12 @@ static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int 
       if (!mBg3 && w->haveBg3 && (zp[WR_TM_SHADOW] & 0x04)) v3 = worldBg3Px(w, owBg3HLine(cs, &w->cam, owLineY(y)) + x, cs->bg3v + owRowY(y) + OW_BG_VLINE, &pr, &pb3);
       if (v3) {
         for (int ch = 0; ch < 3; ch++) {
-          int m5 = w->pal[pb3 + v3][ch] >> 3, o5 = m5;
+          int m5 = fp->rgb[pb3 + v3][ch] >> 3, o5 = m5;
           if (mathBg3 && !mathFix) { int s5 = sb[x * 3 + ch] >> 3; o5 = mathSub ? m5 - s5 : m5 + s5; if (mathHalf) o5 >>= 1; }
           if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0;
           dst[x * 3 + ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
         }
-      } else { dst[x * 3] = w->pal[0][0]; dst[x * 3 + 1] = w->pal[0][1]; dst[x * 3 + 2] = w->pal[0][2]; }
+      } else { dst[x * 3] = fp->rgb[0][0]; dst[x * 3 + 1] = fp->rgb[0][1]; dst[x * 3 + 2] = fp->rgb[0][2]; }
     }
   }
 }
@@ -1112,7 +1112,7 @@ static inline int owMosaicSize(const uint8_t* wr) { return wr ? (owZp(wr)[0x1F] 
 static inline int owMosaicOn(const uint8_t* wr, int bg) { return wr && (owZp(wr)[0x1F] & (1 << bg)) && (owZp(wr)[0x1F] >> 4); }
 static inline int owMosaicX(int x, int X0, int n) { int s = x - X0; return x - ((s % n) + n) % n; }
 static void owObjLineAt(const World* w, int y, uint8_t* pix, uint8_t* pri, uint8_t* oi, int16_t* pi, int W, int X0, int pieces);
-static void owComposeSub(const World* w, const CtWorldStream* stm, const CtWorldCam* cs, uint8_t hdmaEn, int W, int X0) {
+static void owComposeSub(const World* w, const CtWorldStream* stm, const CtWorldCam* cs, uint8_t hdmaEn, int W, int X0, const CtFramePalette* fp) {
   const uint8_t* wr = w->wram, *zp = wr ? owZp(wr) : NULL;          // (the NMI's shadows: the last pass's)
   const int mz = owMosaicSize(wr);
   const int tsub = zp ? zp[WR_TS_SHADOW] : 0x13;
@@ -1165,7 +1165,7 @@ static void owComposeSub(const World* w, const CtWorldStream* stm, const CtWorld
       else if (o >= 0) c = opix[x];
       else if (c3[0] >= 0) c = c3[0];
       owSubOpq[(size_t)y * W + x] = (uint8_t)(c >= 0);
-      for (int ch = 0; ch < 3; ch++) d[x * 3 + ch] = c >= 0 ? w->pal[c][ch] : (uint8_t)((fix[ch] << 3) | (fix[ch] >> 2));
+      for (int ch = 0; ch < 3; ch++) d[x * 3 + ch] = c >= 0 ? fp->rgb[c][ch] : (uint8_t)((fix[ch] << 3) | (fix[ch] >> 2));
     }
   }
 }
@@ -1173,7 +1173,7 @@ static void owComposeSub(const World* w, const CtWorldStream* stm, const CtWorld
 // swirl, C2/6F85) or the shadows $2C-$33; the era markers are OBJ (OBSEL 03); the needle is window 1 (C2/6CC1).
 // ow_time_gauge.md; overworld.md, "Host drawing notes".
 static int owS13(unsigned v) { return ((int16_t)((v & 0x1FFF) << 3)) >> 3; }
-void worldComposeGauge(World* w, uint8_t* fb) {
+void worldComposeGauge(World* w, uint8_t* fb, const CtFramePalette* fp) {
   const uint8_t* wr = w->wram, *zp = owZp(w->wram);                // (the NMI's shadows: the last pass's)
   uint8_t en = 0, wh0 = 0, wh1 = 0; CtWorldNmiLatch(&en, &wh0, &wh1);
   const int cgwsel = zp[0x45], cgadsub = zp[0x46], tm = zp[0x41];
@@ -1182,7 +1182,7 @@ void worldComposeGauge(World* w, uint8_t* fb) {
   const int hs = owS13(zp[0x20] | (zp[0x21] << 8)), vs = owS13(zp[0x26] | (zp[0x27] << 8));
   uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX];
   uint8_t keep = g_owObsel; g_owObsel = 0x03;
-  owFrameObjsFill(&g_owFo, w, g_owObsel);
+  owFrameObjsFill(&g_owFo, w, g_owObsel, fp);
   for (int y = 0; y < CAMH; y++) {
     int line = y + OW_M7_LINE;
     uint16_t v;
@@ -1218,7 +1218,7 @@ void worldComposeGauge(World* w, uint8_t* fb) {
       int prevent = (cgwsel >> 4) & 3;
       if (prevent == 3 || (prevent == 1 && !inWin) || (prevent == 2 && inWin)) math = 0;
       for (int ch = 0; ch < 3; ch++) {
-        int c5 = w->pal[ci][ch] >> 3;
+        int c5 = fp->rgb[ci][ch] >> 3;
         if (math && !(cgwsel & 0x02)) {
           c5 = (cgadsub & 0x80) ? c5 - fix[ch] : c5 + fix[ch];
           if (cgadsub & 0x40) c5 >>= 1;
@@ -1262,7 +1262,7 @@ long owMapLzCycles(const uint8_t* rom, size_t rl, int world) {
   return cyc;
 }
 
-void worldComposeMap(World* w, uint8_t* fb) {
+void worldComposeMap(World* w, uint8_t* fb, const CtFramePalette* fp) {
   const uint8_t* wr = w->wram, *zp = owZp(w->wram);                // (the NMI's shadows: the last pass's)
   uint8_t en = 0, wh0 = 0, wh1 = 0; CtWorldNmiLatch(&en, &wh0, &wh1);
   const int cgwsel = zp[0x45], cgadsub = zp[0x46], tm = zp[0x41];
@@ -1274,7 +1274,7 @@ void worldComposeMap(World* w, uint8_t* fb) {
   const int mz = owMosaicSize(wr), mo = owMosaicOn(wr, 0);
   uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX];
   uint8_t keep = g_owObsel; g_owObsel = 0x63;
-  owFrameObjsFill(&g_owFo, w, g_owObsel);
+  owFrameObjsFill(&g_owFo, w, g_owObsel, fp);
   for (int y = 0; y < CAMH; y++) {
     uint16_t v;
     if (owHdmaWordAt(wr, en, 0x32, y + OW_MAP_FIXLINE, &v)) {         // a $2132 write: bits 5 / 6 / 7 pick red / green / blue
@@ -1309,7 +1309,7 @@ void worldComposeMap(World* w, uint8_t* fb) {
       if (prevent == 3 || (prevent == 1 && !inWin) || (prevent == 2 && inWin)) math = 0;
       int black = clip == 3 || (clip == 1 && !inWin) || (clip == 2 && inWin);
       for (int ch = 0; ch < 3; ch++) {
-        int c5 = black ? 0 : w->pal[ci][ch] >> 3;
+        int c5 = black ? 0 : fp->rgb[ci][ch] >> 3;
         if (math && !(cgwsel & 0x02)) {
           c5 = (cgadsub & 0x80) ? c5 - fix[ch] : c5 + fix[ch];
           if (cgadsub & 0x40) c5 >>= 1;
@@ -1321,12 +1321,12 @@ void worldComposeMap(World* w, uint8_t* fb) {
   }
   g_owObsel = keep;
 }
-void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm) {
+void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm, const CtFramePalette* fp) {
   // The colour math is per world: the CGADSUB shadow $0046, pushed to $2131 every frame (C2/0296) and set by each
   // world's load script (op 0x13 at $7F:0405). Every register below is the shadow as the NMI pushed it before this
   // frame's pass (C2/0240-02AD, then C2/0333 JSR C2/051D). ow_colour_math_per_world.md; overworld.md.
   const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;
-  owFrameObjsFill(&g_owFo, w, g_owObsel);                // (the frame's sprite part: what the OBJ lines below read)
+  owFrameObjsFill(&g_owFo, w, g_owObsel, fp);                // (the frame's sprite part: what the OBJ lines below read)
   const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;
   const int mathBg3  = (cgadsub & 0x04) != 0;           // $2131 bit2 = colour math on BG3
   const int mathHalf = (cgadsub & 0x40) != 0;           // bit6 = halve the result
@@ -1356,7 +1356,7 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
   // ppu_handlePixel's `mathEnabled && addSubscreen` arm, applied below from the layer each pixel ended on.
   const int subGen = zp && !mathFix && (cgadsub & 0x33);
   const int mz = owMosaicSize(w->wram), mo3 = owMosaicOn(w->wram, 2);
-  if (subOwn || subGen) owComposeSub(w, stm, cs, hdmaEn, W, X0);
+  if (subOwn || subGen) owComposeSub(w, stm, cs, hdmaEn, W, X0, fp);
   for (int y = 0; y < CAMH; y++) {
     uint8_t* dst = fb + (size_t)y * W * 3;
     uint16_t bg2hL = cs->bg2h, bg2vL = cs->bg2v;                 // BG2's scroll on this line: HDMA's when a channel feeds it
@@ -1420,19 +1420,19 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
       if (bg3Math && subOwn) {                         // the sub screen of its own (owComposeSub)
         const uint8_t* sp = owSubScr + ((size_t)y * W + x) * 3;
         for (int ch = 0; ch < 3; ch++) {
-          int m5 = w->pal[ci][ch] >> 3, s5 = sp[ch] >> 3, o5 = mathSub ? m5 - s5 : m5 + s5;
+          int m5 = fp->rgb[ci][ch] >> 3, s5 = sp[ch] >> 3, o5 = mathSub ? m5 - s5 : m5 + s5;
           if (mathHalf) o5 >>= 1;
           if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0;
           dst[x * 3 + ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
         }
       } else if (bg3Math && mathBg3 && !mathFix) {
         for (int ch = 0; ch < 3; ch++) {                // the sub screen here is its backdrop, the fixed
-          int o5 = w->pal[ci][ch] >> 3;                 // colour $2132 = (0,0,0) in every world, so add or
+          int o5 = fp->rgb[ci][ch] >> 3;                 // colour $2132 = (0,0,0) in every world, so add or
           if (mathHalf) o5 >>= 1;                       //   subtract is a no-op and only the half applies
           dst[x * 3 + ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
         }
       } else {
-        dst[x * 3] = w->pal[ci][0]; dst[x * 3 + 1] = w->pal[ci][1]; dst[x * 3 + 2] = w->pal[ci][2];
+        dst[x * 3] = fp->rgb[ci][0]; dst[x * 3 + 1] = fp->rgb[ci][1]; dst[x * 3 + 2] = fp->rgb[ci][2];
       }
     }
   }
@@ -1523,7 +1523,7 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
     for (int x = 0; x < W; x++) {
       int ci = fgci[y * W + x];
       if (ci < 0) continue;
-      dst[x * 3] = w->pal[ci][0]; dst[x * 3 + 1] = w->pal[ci][1]; dst[x * 3 + 2] = w->pal[ci][2];
+      dst[x * 3] = fp->rgb[ci][0]; dst[x * 3 + 1] = fp->rgb[ci][1]; dst[x * 3 + 2] = fp->rgb[ci][2];
       mlayer[y * W + x] = 0;
     }
   }
@@ -1558,7 +1558,7 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
         uint8_t cov = bgCover[y * W + x];
         if (opri[x] == 2 && (cov & 0x03)) continue;                     // OBJ2 is under BG1p1 / BG2p1
         if (opri[x] < 2 && (cov & 0x0F)) continue;                      // OBJ1 / OBJ0 under every BG1/BG2 pixel
-        dst[x * 3] = w->pal[opix[x]][0]; dst[x * 3 + 1] = w->pal[opix[x]][1]; dst[x * 3 + 2] = w->pal[opix[x]][2];
+        dst[x * 3] = fp->rgb[opix[x]][0]; dst[x * 3 + 1] = fp->rgb[opix[x]][1]; dst[x * 3 + 2] = fp->rgb[opix[x]][2];
         mlayer[y * W + x] = (uint8_t)((((opix[x] - 0x80) >> 4) & 7) >= 4 ? 4 : 6);   // ppu.c: OBJ palettes 0-3 never math
         if (g_mot) g_mot->own[y * W + x] = (uint8_t)(tag | (opri[x] == 3 ? CT_MOT_FRONT : 0));
       }
@@ -1577,17 +1577,17 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
         uint8_t v3 = worldBg3Px(w, owBg3HLine(cs, &w->cam, owLineY(y)) + (mo3 ? owMosaicX(x, X0, mz) : x) - X0, cs->bg3v + (mo3 ? owMosY(y, mz) : owRowY(y)) + OW_BG_VLINE, &pr, &pb3);
         if (!pr || !v3) continue;
         // ...in 5-bit space, as the SNES does: out5 = (main5 + sub5) >> 1 per channel, then back to 8-bit (checked
-        // against the oracle's frame of saves/ow_w0.state). w->pal[] is (v5<<3)|(v5>>2), so >>3 recovers v5.
+        // against the oracle's frame of saves/ow_w0.state). fp->rgb[] is (v5<<3)|(v5>>2), so >>3 recovers v5.
         mlayer[y * W + x] = 2;
         // (owners: an opaque cloud moves with BG3; a translucent one -- the half-add over the map, 600 A.D.'s mist over the
         //  whole world -- keeps the map's: the picture is mostly the map's, and BG3's own drift moved it all.)
         if (g_mot && (!mathBg3 || mathFix)) g_mot->own[y * W + x] = CT_MOT_CAPF;
         if (!mathBg3 || mathFix) {                    // math off for BG3 (or against the fixed colour, below): opaque
-          for (int ch = 0; ch < 3; ch++) dst[x * 3 + ch] = w->pal[pb3 + v3][ch];
+          for (int ch = 0; ch < 3; ch++) dst[x * 3 + ch] = fp->rgb[pb3 + v3][ch];
           continue;
         }
         for (int ch = 0; ch < 3; ch++) {
-          int m5 = w->pal[pb3 + v3][ch] >> 3, s5 = (subOwn ? owSubScr[((size_t)y * W + x) * 3 + ch] : dst[x * 3 + ch]) >> 3;
+          int m5 = fp->rgb[pb3 + v3][ch] >> 3, s5 = (subOwn ? owSubScr[((size_t)y * W + x) * 3 + ch] : dst[x * 3 + ch]) >> 3;
           int o5 = mathSub ? m5 - s5 : m5 + s5;         // $2131 bit7 = subtract
           if (mathHalf) o5 >>= 1;                       // bit6 = half (600 A.D. has it clear: full add)
           if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0;     // the PPU clamps in 5-bit space
@@ -1648,9 +1648,9 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
     }
   }
   // Window 1 (the attract's world-5 left-edge wipe, op 4E): masks the main screen's BG1/BG2/OBJ inside it, last.
-  owWindow1Pass(w, fb, owSubFb, W, X0);
+  owWindow1Pass(w, fb, owSubFb, W, X0, fp);
 }
-void worldCompose(World* w, uint8_t* fb) { worldComposeAt(w, fb, CAMW, 0, &w->stm); }
+void worldCompose(World* w, uint8_t* fb) { worldComposeAt(w, fb, CAMW, 0, &w->stm, &g_owFramePalette); }
 
 // The frame between two overworld frames at `t` (/256), k x k output pixels a picture pixel, drawn from what the
 // frame is made of (OwNat) in worldComposeAt's own order; the screen-fixed pixels come from the frame. 0 = cannot
@@ -1659,9 +1659,9 @@ static long owFdiv(long a, long b) { long q = a / b; if ((a % b) && ((a < 0) != 
 static int owWrapD(int d, int n) { d %= n; if (d > n / 2) d -= n; if (d < -n / 2) d += n; return d; }
 int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w1, int t, int k, uint8_t* out) {
   const OwNat* N = (const OwNat*)cur->owNative;
-  if (!N || !N->w || !N->w->wram || !cur->valid || !prev || !prev->valid || cur->scene != prev->scene || cur->w != w1 ||
+  if (!N || !N->w || !N->w->wram || !N->pal || !cur->valid || !prev || !prev->valid || cur->scene != prev->scene || cur->w != w1 ||
       prev->w != w1 || N->W != w1 || k < 1) return 0;
-  const World* w = N->w; const CtWorldCam* cs = &N->cs;
+  const World* w = N->w; const CtWorldCam* cs = &N->cs; const CtFramePalette* fp = N->pal;
   int dcx = owWrapD(cur->camX - prev->camX, 1536), dcy = owWrapD(cur->camY - prev->camY, 1024);
   if (abs(dcx) > 32 || abs(dcy) > 32) return 0;
   const double tt = t / 256.0, back = 1.0 - tt;
@@ -1762,21 +1762,21 @@ int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t*
       if (ci < 0 && v3) {
         ci = pb3 + v3; ml = 2;
         if (mathBg3 && !mathFix)
-          for (int ch = 0; ch < 3; ch++) { int o5 = w->pal[ci][ch] >> 3; if (mathHalf) o5 >>= 1; c[ch] = (uint8_t)((o5 << 3) | (o5 >> 2)); }
-        else memcpy(c, w->pal[ci], 3);
-      } else { if (ci < 0) ci = 0; memcpy(c, w->pal[ci], 3); }
+          for (int ch = 0; ch < 3; ch++) { int o5 = fp->rgb[ci][ch] >> 3; if (mathHalf) o5 >>= 1; c[ch] = (uint8_t)((o5 << 3) | (o5 >> 2)); }
+        else memcpy(c, fp->rgb[ci], 3);
+      } else { if (ci < 0) ci = 0; memcpy(c, fp->rgb[ci], 3); }
       const size_t si = (size_t)Y * W + X;
       if (sci[si]) {
         int pri = spr[si];
         if (!((pri == 2 && (cov & 0x03)) || (pri < 2 && (cov & 0x0F)))) {
-          memcpy(c, w->pal[sci[si]], 3); ml = (((sci[si] - 0x80) >> 4) & 7) >= 4 ? 4 : 6;
+          memcpy(c, fp->rgb[sci[si]], 3); ml = (((sci[si] - 0x80) >> 4) & 7) >= 4 ? 4 : 6;
         }
       }
       if (v3 && pr3) {                                 // the clouds, over everything
         ml = 2;
-        if (!mathBg3 || mathFix) memcpy(c, w->pal[pb3 + v3], 3);
+        if (!mathBg3 || mathFix) memcpy(c, fp->rgb[pb3 + v3], 3);
         else for (int ch = 0; ch < 3; ch++) {
-          int m5 = w->pal[pb3 + v3][ch] >> 3, s5 = c[ch] >> 3, o5 = mathSub ? m5 - s5 : m5 + s5;
+          int m5 = fp->rgb[pb3 + v3][ch] >> 3, s5 = c[ch] >> 3, o5 = mathSub ? m5 - s5 : m5 + s5;
           if (mathHalf) o5 >>= 1;
           if (o5 > 31) o5 = 31;
           if (o5 < 0) o5 = 0;

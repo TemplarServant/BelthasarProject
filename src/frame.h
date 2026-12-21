@@ -128,13 +128,23 @@ typedef struct CtFrameScreen {
   int motLevel;   // the level the frames between and the mods dim what they redraw with (the field's, or a fight's)
 } CtFrameScreen;
 
-// The field's palette this frame: CGRAM as the field's NMI shipped it (C0/712E, the page $7E:2200), BGR555 words. The BG
-// colours are already baked into CtFrameMap.rgb and the OBJ rows are CtFrameObjs.pal; this part is for what the
-// compositor still draws from the palette itself (the caption plane, the text box's window and glyphs, the backdrop).
+// The palette this frame: CGRAM as the NMI shipped it, BGR555 words, and the same words as RGB888. The field's (C0/712E,
+// the page $7E:2200): its BG colours are already baked into CtFrameMap.rgb and the OBJ rows are CtFrameObjs.pal; this part
+// is for what the compositor still draws from the palette itself (the caption plane, the text box's window and glyphs,
+// the backdrop). The overworld's (C2/01A6, the shadow $0920; host_world.c g_owFramePalette): every colour its picture
+// takes -- the map's layers, the sprites, the backdrop, the colour math's operands.
 typedef struct CtFramePalette {
   uint16_t cgram[256];
+  uint8_t rgb[256][3];   // cgram[i] as RGB888: each 5-bit component c as (c << 3) | (c >> 2)
   int valid;      // 0 until the first upload
 } CtFramePalette;
+
+// Entry i of the part from its BGR555 word.
+static inline void ctFramePaletteSet(CtFramePalette* p, int i, uint16_t bgr) {
+  const int r = bgr & 31, g = (bgr >> 5) & 31, b = (bgr >> 10) & 31;
+  p->cgram[i] = bgr;
+  p->rgb[i][0] = (uint8_t)((r << 3) | (r >> 2)); p->rgb[i][1] = (uint8_t)((g << 3) | (g >> 2)); p->rgb[i][2] = (uint8_t)((b << 3) | (b >> 2));
+}
 
 // The field's text box this frame, as the window's HDMA hands it out line by line: channel 4's lines (TM's BG3 bit, and
 // whether the line is the box's own record, not the map's block $7F:1520), channel 6's colour math (CGADSUB, COLDATA
@@ -166,16 +176,21 @@ typedef struct CtFrameCaption {
   uint8_t bg3sc;            // BG3SC: the map's word address (bits 2-7) and its size (bit 0 wide, bit 1 high)
 } CtFrameCaption;
 
-// The fight's sprites, as its painter (battle_draw.c) draws them: one piece per OAM entry, in the painter's order
-// (back to front), with the pixels and the colours it computed -- not yet the ROM's names, attributes and CGRAM rows
-// (those are the cut's next step: disasm/notes/battle_oam_build.md sec. 4, "Step 1", and sec. 6). The field's
-// tilePx[512] / pal[8] cannot hold these yet: the painter's colours are not always a shipped CGRAM row (an enemy's E4
-// record, the flee's scaled page, the flash row) and its PC and dissolve pixels are not a VRAM image. A backend
-// (battle_pieces.c) draws the list through plot() and nothing else.
+// The fight's sprites: one piece per OAM entry, in the painter's order (back to front). The painter (battle_draw.c)
+// records them with the pixels and colours it computed; the compose then publishes the shipped OAM as the fight's
+// CtFrameObjs (the entries; tilePx from the fight's OBJ VRAM image, pal from the shipped CGRAM's OBJ rows) and points
+// each piece at its entry there (src = CT_PIECE_SRC_OBJS, obj = the entry): its tiles, colours, palette, priority and
+// flips are the entry's (field_bpieces_oam.c, disasm/notes/battle_oam_build.md sec. 8). The piece keeps what the
+// entries cannot carry: the list's order and the SNAP / STAMP marks among it, the plot order, the place as painted (the
+// rows wrapped at 256), whether a priority is kept (-1) and the frames between's owner. Left with their own pixels
+// (src = CT_PIECE_SRC_OWN): a corpse's dissolve, the status icon, the port's own fallback flash, and every piece of a
+// fight with no image. A backend (battle_pieces.c) draws the list through plot() from those two parts and nothing else.
 enum { CT_PIECE_OBJ = 0,     // one OAM entry
        CT_PIECE_SNAP = 1,    // the painter's priority pass: remember the picture as it stands
        CT_PIECE_STAMP = 2 }; // ...and give the pixels changed since the SNAP the OBJ priority `prio`
-enum { CT_PIECE_ROWS = 0,    // plot order: the piece's rows top to bottom
+enum { CT_PIECE_SRC_OWN = 0,   // the piece's own px / rgb (the painter's)
+       CT_PIECE_SRC_OBJS = 1 }; // its entry `obj` of the fight's CtFrameObjs (tilePx, pal; prio when prio >= 0)
+enum { CT_PIECE_ROWS = 0,   // plot order: the piece's rows top to bottom
        CT_PIECE_QUADS = 1 }; // ...its four 8x8 tiles TL, TR, BL, BR, each row by row in the source tile (flips applied)
 typedef struct CtFramePiece {
   uint8_t kind;              // CT_PIECE_*
@@ -186,8 +201,10 @@ typedef struct CtFramePiece {
   int8_t pal;                // its OBJ palette (0..7; -1: none)
   int16_t x, y;              // the entry's top-left on screen (rows already wrapped at 256)
   int32_t owner;             // the frames between's owner of its pixels
-  uint8_t px[16][16];        // colour indexes in screen layout (flips and clips applied), 0 = no pixel
-  uint8_t rgb[16][3];        // its colours as RGB888
+  uint8_t src;               // CT_PIECE_SRC_*: where its pixels are
+  uint8_t obj;               // ...CT_PIECE_SRC_OBJS: its entry in the fight's CtFrameObjs.e
+  uint8_t px[16][16];        // CT_PIECE_SRC_OWN: colour indexes in screen layout (flips and clips applied), 0 = no pixel
+  uint8_t rgb[16][3];        // ...and its colours as RGB888
 } CtFramePiece;
 
 #define CT_FRAME_PIECES_MAX 1024

@@ -54,12 +54,12 @@
       ],
       "tier": "quick",
       "timeout_s": 60,
-      "notes": "THE CHECK SELECTION'S C READER (tools/check_select.py, docs/TESTING.md \"Selecting the checks a change can reach\"): every line of code of every C file under src/ and snes/ falls in a top-level item the scanner knows (a function, a prototype, a preprocessor line, a static or a global declaration), and known edits are classified as the selection rule says: a function body selects that function's checks, a comment nothing, a macro or file-static data the file's, global data, a type or a top-level macro invocation ALL. A line of code outside every item would make the selection fall back to ALL; a wrong class would leave out a check the change reaches.",
+      "notes": "THE CHECK SELECTION'S C READER (tools/check_select.py, docs/TESTING.md \"Selecting the checks a change can reach\"): every line of code of every C file under src/ and snes/ falls in a top-level item the scanner knows (a function, a prototype, a preprocessor line, a static or a global declaration), and known edits are classified as the selection rule says: a function body selects that function's checks, a comment nothing, a macro or file-static data the file's, a type a .c defines the file's, a whole new file nothing (a new header named like another file ALL), global data, a header's type or a top-level macro invocation ALL. A line of code outside every item would make the selection fall back to ALL; a wrong class would leave out a check the change reaches.",
       "mutations": [
         {
           "file": "tools/check_select.py",
-          "find": "            elif kind in (\"pp\", \"static\") and not header:\n                eff.add((\"file\", path))\n",
-          "replace": "            elif kind in (\"pp\", \"static\", \"global\") and not header:   # MUT: global data as file-level\n                eff.add((\"file\", path))\n",
+          "find": "            elif kind in (\"pp\", \"static\", \"type\") and not header:\n                eff.add((\"file\", path))                   # a type a .c defines is the file's own: only its code uses it\n",
+          "replace": "            elif kind in (\"pp\", \"static\", \"type\", \"global\") and not header:   # MUT: global data as file-level\n                eff.add((\"file\", path))                   # a type a .c defines is the file's own: only its code uses it\n",
           "why": "a change to global data reaches every reader in any file: classifying it as the file's own would leave its other readers' checks out"
         },
         {
@@ -67,6 +67,18 @@
           "find": "        if _code(ocode, a, b) == _code(ncode, c, d):\n            continue                                  # comments and blanks only (a string literal is code)\n",
           "replace": "        if True:   # MUT: every hunk read as comments only\n            continue\n",
           "why": "a code change read as a comment selects nothing"
+        },
+        {
+          "file": "tools/check_select.py",
+          "find": "    if path.endswith(\".h\") and any(f != path and f.rsplit(\"/\", 1)[-1] == base for f in files):\n",
+          "replace": "    if False and path.endswith(\".h\") and any(f != path and f.rsplit(\"/\", 1)[-1] == base for f in files):   # MUT\n",
+          "why": "a new header named like another file selects nothing: an #include of that name may now find the new header, and the checks that compile it would be left out"
+        },
+        {
+          "file": "tools/check_select.py",
+          "find": "    return left == tok(old) and len(left) < len(tok(new))\n",
+          "replace": "    return sorted(left) == sorted(tok(old)) and len(left) < len(tok(new))   # MUT: the order ignored\n",
+          "why": "a CMakeLists that reorders the link list while adding a new file would select nothing: the reorder is not the new file's"
         }
       ]
     },
@@ -42114,8 +42126,8 @@
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "  const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;\n  owFrameObjsFill(&g_owFo, w, g_owObsel);                // (the frame's sprite part: what the OBJ lines below read)\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
-          "replace": "  const uint8_t* zp = w->wram;  /* MUT */\n  owFrameObjsFill(&g_owFo, w, g_owObsel);                // (the frame's sprite part: what the OBJ lines below read)\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
+          "find": "  const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;\n  owFrameObjsFill(&g_owFo, w, g_owObsel, fp);                // (the frame's sprite part: what the OBJ lines below read)\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
+          "replace": "  const uint8_t* zp = w->wram;  /* MUT */\n  owFrameObjsFill(&g_owFo, w, g_owObsel, fp);                // (the frame's sprite part: what the OBJ lines below read)\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
           "why": "the compositor reads the live direct page: the flash lands a frame early on both edges"
         }
       ]
@@ -52022,11 +52034,11 @@
         "mixer: shop: reads 17448 identical / 17448, sound RAM identical at 2 / 2 segment ends",
         "mixer: menu-jingle: 139195 samples identical / 139195",
         "mixer: menu-jingle: reads 11125 identical / 11125, sound RAM identical at 1 / 1 segment ends",
-        "mixer: world-song: 158419 samples identical / 158419",
-        "mixer: world-song: reads 13134 identical / 13134, sound RAM identical at 1 / 1 segment ends",
-        "mixer: all: reads 342431 identical / 342431, sound RAM identical at 12 / 12 segment ends, live chunks 815 / 815",
+        "mixer: world-song: 158953 samples identical / 158953",
+        "mixer: world-song: reads 13185 identical / 13185, sound RAM identical at 1 / 1 segment ends",
+        "mixer: all: reads 342482 identical / 342482, sound RAM identical at 12 / 12 segment ends, live chunks 815 / 815",
         "mixer: verdict: SAMPLE-EXACT",
-        "mixer: all: 3317546 samples identical / 3317546",
+        "mixer: all: 3318080 samples identical / 3318080",
         "mixfuzz: 1875277 samples identical / 1875277 (200 cases, seed 1)",
         "mixfuzz: reads 1875277 identical / 1875277, sound RAM identical after 200 / 200 cases"
       ],
@@ -52557,7 +52569,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "snd-machine: quick: 410 runs (58 with sound), PCM identical in 410 / 410 (27366432 samples), stdout identical in 410 / 410"
+        "snd-machine: quick: 410 runs (58 with sound), PCM identical in 410 / 410 (27368034 samples), stdout identical in 410 / 410"
       ],
       "pin": [
         "^snd-machine: "
@@ -53069,7 +53081,13 @@
         "playthrough: 137m_geno_dome_door SAME -- locs 1F0 1F2 0F8 | story D5 | party 000203 030200 | gold 61384 | hp 709 (1) | ctrl 5 | end picture 0 px at port -2",
         "playthrough: 137n_geno_dome_conveyor SAME -- locs 0F8 0F9 07E 0FA | story D5 | party 030200 030600 | gold 71584 | hp 237 (5) | ctrl 3 | end picture 0 px at port -4",
         "playthrough: 137o_geno_dome_charge SAME -- locs 0FA 100 101 | story D5 | party 030600 | gold 123984 | hp 730 (3) | ctrl 9 | end picture 0 px at port +0",
-        "playthrough: 161/190 legs SAME"
+        "playthrough: 137p_geno_dome_first_doll SAME -- locs 101 100 | story D5 | party 030600 | gold 124464 | hp 730 (3) | ctrl 7 | end picture 0 px at port +0",
+        "playthrough: 137q_geno_dome_third_power_door SAME -- locs 100 07F 10C 080 10B 07F 100 | story D5 | party 030600 | gold 127894 | hp 651 (6) | ctrl 23 | end picture 0 px at port -1",
+        "playthrough: 137r_geno_dome_west_wing SAME -- locs 100 102 100 07F 10B 080 10C | story D5 | party 030600 | gold 131974 | hp 639 (8) | ctrl 15 | end picture 0 px at port -2",
+        "playthrough: 137s_geno_dome_robot_escort SAME -- locs 10C 07F 100 | story D5 | party 030600 | gold 132874 | hp 639 (1) | ctrl 9 | end picture 0 px at port -1",
+        "playthrough: 137t_geno_dome_atropos SAME -- locs 100 07F 10C | story D5 | party 030600 030680 038080 030080 030006 | gold 132874 | hp 639 (1) | ctrl 7 | end picture 0 px at port -2",
+        "playthrough: 137u_geno_dome_dolls SAME -- locs 10C 10D 10C 10D 10C | story D5 | party 030006 | gold 147874 | hp 639 (1) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 167/196 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -53294,7 +53312,13 @@
         "playthrough: 137m_geno_dome_door SAME -- locs 1F0 1F2 0F8 | story D5 | party 000203 030200 | gold 61384 | hp 709 (1) | ctrl 5 | end picture 0 px at port -1",
         "playthrough: 137n_geno_dome_conveyor SAME -- locs 0F8 0F9 07E 0FA | story D5 | party 030200 030600 | gold 71584 | hp 237 (5) | ctrl 3 | end picture 0 px at port -2",
         "playthrough: 137o_geno_dome_charge SAME -- locs 0FA 100 101 | story D5 | party 030600 | gold 123984 | hp 730 (3) | ctrl 9 | end picture 0 px at port +0",
-        "playthrough: 190/190 legs SAME"
+        "playthrough: 137p_geno_dome_first_doll SAME -- locs 101 100 | story D5 | party 030600 | gold 124464 | hp 730 (3) | ctrl 7 | end picture 0 px at port +0",
+        "playthrough: 137q_geno_dome_third_power_door SAME -- locs 100 07F 10C 080 10B 07F 100 | story D5 | party 030600 | gold 127894 | hp 651 (6) | ctrl 23 | end picture 0 px at port -1",
+        "playthrough: 137r_geno_dome_west_wing SAME -- locs 100 102 100 07F 10B 080 10C | story D5 | party 030600 | gold 131974 | hp 639 (8) | ctrl 15 | end picture 0 px at port -2",
+        "playthrough: 137s_geno_dome_robot_escort SAME -- locs 10C 07F 100 | story D5 | party 030600 | gold 132874 | hp 639 (1) | ctrl 9 | end picture 0 px at port -1",
+        "playthrough: 137t_geno_dome_atropos SAME -- locs 100 07F 10C | story D5 | party 030600 030680 038080 030080 030006 | gold 132874 | hp 639 (1) | ctrl 7 | end picture 0 px at port -2",
+        "playthrough: 137u_geno_dome_dolls SAME -- locs 10C 10D 10C 10D 10C | story D5 | party 030006 | gold 147874 | hp 639 (1) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 196/196 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -53332,7 +53356,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 694 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 696 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -64672,8 +64696,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "  g_bObjPrioMask = objPrio;\n  CtFramePiecesDraw(&bPieces, nCmbPieces, bPieces.n, fb);",
-          "replace": "  /* MUT: the late sprites mark no priority */\n  CtFramePiecesDraw(&bPieces, nCmbPieces, bPieces.n, fb);",
+          "find": "  g_bObjPrioMask = objPrio;\n  CtFramePiecesDraw(&bPieces, bFo, nCmbPieces, bPieces.n, fb);",
+          "replace": "  /* MUT: the late sprites mark no priority */\n  CtFramePiecesDraw(&bPieces, bFo, nCmbPieces, bPieces.n, fb);",
           "why": "the hand's pixels keep the enemy's priority 0 under them: the BG3 pass tints them"
         }
       ]
@@ -64844,10 +64868,10 @@
       "notes": "THE SHADOW'S ATTRIBUTE IS THE COMPOSE'S. CF/EA8A writes the shadow as tile 02 with attribute `$A5E3 | $9F46`; program op C9 (CD/1B78) flips `$9F46` bit 3 and E1 (D1/E70A) swaps the palette rows 1-3 / 5-7 a frame later, so the flipped attribute reaches the screen with the swapped page and the colour never moves. Playthrough leg 157 (the first replica's fight): `$9F46` 0A from f4240, the shadow (5,5,5) on f4240 and f4241. The port read `$9F46` when it drew: the flipped attribute with the unswapped row for one frame (36 px). battle.c shadowAttrCmp / shadowAttrShown, field.c battleShadowRender. The picture stands still for four frames but for the shadow, so the case grades the port's own frame (`lag` 0), on the cartridge's clock (`clock`). disasm/notes/battle_enemy_cells.md. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/battle_draw.c",
-          "find": "  const int sattr = h->shadowAttrShown;",
-          "replace": "  const int sattr = mem[0xA5E3] | mem[0x9F46]; /* MUT: the live byte */",
-          "why": "the attribute is the one the compose wrote"
+          "file": "src/battle_oam.c",
+          "find": "b->h ? b->h->shadowAttrCmp : (uint8_t)(m[BR_OBJ_PRIORITY_BASE] | m[BR_OAM_PALETTE_BITS])",
+          "replace": "(uint8_t)(m[BR_OBJ_PRIORITY_BASE] | m[BR_OAM_PALETTE_BITS]) /* MUT: the live byte */",
+          "why": "the attribute is the one the compose read (the built OAM entry)"
         }
       ]
     },
@@ -65755,10 +65779,12 @@
         "saves/battle_re/gato_wait.state",
         "tools/battle_pieces_cmp.py",
         "tools/battle_oam_cmp.py",
-        "tools/battle_ab.py"
+        "tools/battle_ab.py",
+        "src/field_bpieces_oam.c"
       ],
       "expect": [
         "battle-pieces: gato-attack: 1021 pictures, 0 with the whole layer differing; OBJ VRAM image on",
+        "battle-pieces: gato-attack: the picture: 1021 pictures, 0 differing from the OAM layer; pieces from the OAM 18432, left the painter's 0",
         "battle-pieces: gato-attack: pc: 1021/1021 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 4084 (0 not on their palette's shipped CGRAM row; palettes 45), entries 4084",
         "battle-pieces: gato-attack: enemy: 1021/1021 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 12252 (0 not on their palette's shipped CGRAM row; palettes 14), entries 12252",
         "battle-pieces: gato-attack: fx: 15/15 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 30 (0 not on their palette's shipped CGRAM row; palettes 0), entries 30",
@@ -65767,16 +65793,19 @@
         "battle-pieces: gato-attack: bracket: 440/440 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 1760 (0 not on their palette's shipped CGRAM row; palettes 1), entries 0",
         "battle-pieces: gato-attack: hand: 12/12 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 12 (0 not on their palette's shipped CGRAM row; palettes 1), entries 0",
         "battle-pieces: attract-fight-0: 373 pictures, 0 with the whole layer differing; OBJ VRAM image on",
+        "battle-pieces: attract-fight-0: the picture: 373 pictures, 0 differing from the OAM layer; pieces from the OAM 7708, left the painter's 0",
         "battle-pieces: attract-fight-0: pc: 373/373 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 4476 (0 not on their palette's shipped CGRAM row; palettes 567), entries 4476",
         "battle-pieces: attract-fight-0: enemy: 373/373 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 2984 (0 not on their palette's shipped CGRAM row; palettes 14), entries 2984",
         "battle-pieces: attract-fight-0: popup: 57/57 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 171 (0 not on their palette's shipped CGRAM row; palettes 0), entries 228",
         "battle-pieces: attract-fight-0: shadow: 42/42 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 77 (77 not on their palette's shipped CGRAM row; palettes 1), entries 77",
         "battle-pieces: attract-fight-1: 627 pictures, 0 with the whole layer differing; OBJ VRAM image on",
+        "battle-pieces: attract-fight-1: the picture: 627 pictures, 0 differing from the OAM layer; pieces from the OAM 25300, left the painter's 0",
         "battle-pieces: attract-fight-1: pc: 627/627 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 7524 (0 not on their palette's shipped CGRAM row; palettes 567), entries 7524",
         "battle-pieces: attract-fight-1: enemy: 627/627 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 12540 (0 not on their palette's shipped CGRAM row; palettes 1234), entries 12540",
         "battle-pieces: attract-fight-1: popup: 57/57 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 1140 (0 not on their palette's shipped CGRAM row; palettes 0), entries 1140",
         "battle-pieces: attract-fight-1: cloud: 256/256 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 4096 (0 not on their palette's shipped CGRAM row; palettes 0), entries 3044",
         "battle-pieces: attract-fight-2: 531 pictures, 0 with the whole layer differing; OBJ VRAM image on",
+        "battle-pieces: attract-fight-2: the picture: 531 pictures, 0 differing from the OAM layer; pieces from the OAM 19068, left the painter's 0",
         "battle-pieces: attract-fight-2: pc: 531/531 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 6372 (0 not on their palette's shipped CGRAM row; palettes 567), entries 6371",
         "battle-pieces: attract-fight-2: enemy: 531/531 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 10620 (0 not on their palette's shipped CGRAM row; palettes 24), entries 10620",
         "battle-pieces: attract-fight-2: fx: 220/220 pictures identical; px differ 0 (coverage 0, index 0, colour 0); pieces 1051 (0 not on their palette's shipped CGRAM row; palettes 0), entries 1315",
@@ -65829,12 +65858,124 @@
           "find": "battleObjShip(mem, 0, 0x115E82L, 0x0020, 0x40);",
           "replace": "battleObjShip(mem, 0, 0x115E82L, 0x0040, 0x40);   /* MUT */",
           "why": "the boot step 1's shadow (CC/E076, D1/5E82 -> $0020) a tile off: shadow must fall"
+        },
+        {
+          "file": "src/field_bpieces_oam.c",
+          "find": "  if (on < 0) { const char* e = getenv(\"CT_BATTLE_PIECES_SRC\"); on = (e && !strcmp(e, \"painter\")) ? 0 : 1; }",
+          "replace": "  if (on < 0) { on = 0; }   /* MUT */",
+          "why": "the source switch off (the painter's pieces drawn, as before step 3): 'pieces from the OAM' must fall to 0"
+        },
+        {
+          "file": "src/battle_pieces.c",
+          "find": "  const int sx = e->hflip ? e->size - 1 - dx : dx, sy = e->vflip ? e->size - 1 - dy : dy, t = e->tile;",
+          "replace": "  const int sx = dx, sy = e->vflip ? e->size - 1 - dy : dy, t = e->tile;   /* MUT */",
+          "why": "an entry's horizontal flip dropped where the compositor reads the fight's CtFrameObjs (battle_pieces.c pieceIdx): the picture's pieces must differ from the OAM layer"
+        },
+        {
+          "file": "src/field_bpieces_oam.c",
+          "find": "      const int c = CGRAM_OBJ + (pr * 16 + v) * 2;",
+          "replace": "      const int c = CGRAM_OBJ + (((pr + 1) & 7) * 16 + v) * 2;   /* MUT */",
+          "why": "the fight's CtFrameObjs.pal rows from the next CGRAM row (field_bpieces_oam.c frameObjsFill): the picture's pieces must differ from the OAM layer"
         }
       ],
       "tier": "full",
       "timeout_s": 900,
       "note_pass": "2026-12-19: every class drawn (pc, enemy, fx, popup, shadow, trail, cloud, bracket, hand) equal on every picture of gato-attack and the attract's three fights: the built OAM through the port's OBJ VRAM image (now with the PC seats' group-0 / CF/E481 uploads and the boot NMI's UI steps 1-2) and the shipped CGRAM paints what the pieces paint. Before that image fix: pc 15/1021, shadow 0/9, bracket 0/440, trail 0/29.",
-      "notes": "disasm/notes/battle_oam_build.md sec. 7 (step 2, the measurement). Belthasar with CT_BATTLE_PIECESCMP=1 (src/field_bpieces_cmp.c) lays, per fight picture and per class alone, the painter's recorded pieces against the port's built OAM (battle_oam.c on the compose's copy, as the NMI shipped it; entries 0-3 from the host's bracket / hand latch) drawn through the port's OBJ VRAM image (battle_draw.c g_bObjVram; the GATO case seeds it with the cartridge's VRAM, CT_SEED_VRAM, as tools/battle_ab.py vram=True) and the shipped CGRAM (h->fxCgram). PINNED: every class identical on every picture (2026-12-19, the image gained the PC seats' uploads -- CF/E3F8 group 0 from the $7E:64AD mirror, in the entrance ladder between C1/369A's two calls, and CF/E481 per seat -- and the boot NMI's steps 1-2, CC/E047-E147 + CC/E22E: D1/5EC2 -> $0060, D1/5E82 -> $0020, D1/5F02 -> $0120 / $0160, FF:9CF0 -> $0000, FF:9D30 -> $0100). tools/battle_pieces_cmp.py --oracle: the port's OAM render equals the cartridge's own OAM + VRAM + CGRAM on the sampled pictures. The shadow's 'not on their palette's shipped CGRAM row' count is the pieces' palette-1 tail (colours 0-12 zero; the tile uses colour 15 only), not a pixel. Outside the pin: marle-heal's first 13 pictures (b60-b72) differ in pc and there the PIECES are wrong -- the cartridge shows the field's tiles under the seat's names until the entrance ladder's first ship; the image has them (sec. 7). Re-pin only when a piece's source is switched, each move explained."
+      "notes": "disasm/notes/battle_oam_build.md sec. 7 (step 2, the measurement). Belthasar with CT_BATTLE_PIECESCMP=1 (src/field_bpieces_cmp.c) lays, per fight picture and per class alone, the painter's recorded pieces against the port's built OAM (battle_oam.c on the compose's copy, as the NMI shipped it; entries 0-3 from the host's bracket / hand latch) drawn through the port's OBJ VRAM image (battle_draw.c g_bObjVram; the GATO case seeds it with the cartridge's VRAM, CT_SEED_VRAM, as tools/battle_ab.py vram=True) and the shipped CGRAM (h->fxCgram). PINNED: every class identical on every picture (2026-12-19, the image gained the PC seats' uploads -- CF/E3F8 group 0 from the $7E:64AD mirror, in the entrance ladder between C1/369A's two calls, and CF/E481 per seat -- and the boot NMI's steps 1-2, CC/E047-E147 + CC/E22E: D1/5EC2 -> $0060, D1/5E82 -> $0020, D1/5F02 -> $0120 / $0160, FF:9CF0 -> $0000, FF:9D30 -> $0100). tools/battle_pieces_cmp.py --oracle: the port's OAM render equals the cartridge's own OAM + VRAM + CGRAM on the sampled pictures. The shadow's 'not on their palette's shipped CGRAM row' count is the pieces' palette-1 tail (colours 0-12 zero; the tile uses colour 15 only), not a pixel. Outside the pin: marle-heal's first 13 pictures (b60-b72) differ in pc and there the PIECES are wrong -- the cartridge shows the field's tiles under the seat's names until the entrance ladder's first ship; the image has them (sec. 7). Re-pin only when a piece's source is switched, each move explained. STEP 3 (2026-12-20, battle_oam_build.md sec. 8): the picture draws the pieces with their OAM entries' tiles (the OBJ VRAM image) and colours (the shipped CGRAM row), src/field_bpieces_oam.c; the class lines still lay the PAINTER's recorded pieces (the list's order and the fallback) against the OAM, and 'the picture' line grades the pieces drawn: 0 pictures differing from the OAM layer, every piece from the OAM (none left the painter's on these fights: a corpse's dissolve, the status icon and the port's own fallback flash would be)."
+    },
+    {
+      "name": "battle-pieces-marle-heal-first-pictures-show-the-fields-tiles-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_pieces_cmp.py",
+        "--oracle",
+        "marle-heal",
+        "60,66,72,73,100"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_pieces_cmp.py",
+        "tools/battle_oam_cmp.py",
+        "tools/battle_ab.py",
+        "src/field_bpieces_oam.c"
+      ],
+      "expect": [
+        "battle-pieces-oracle: marle-heal b60 (cartridge f281): pc: pieces-vs-cart 0 px, oam-vs-cart 0 px, pieces 402 px, cart 402 px (tiles differing 0/4 entries, cgram colours differing none)",
+        "battle-pieces-oracle: marle-heal b60 (cartridge f281): enemy: pieces-vs-cart 0 px, oam-vs-cart 0 px, pieces 1870 px, cart 1870 px (tiles differing 0/12 entries, cgram colours differing none)",
+        "battle-pieces-oracle: marle-heal b66 (cartridge f287): pc: pieces-vs-cart 0 px, oam-vs-cart 0 px, pieces 402 px, cart 402 px (tiles differing 0/4 entries, cgram colours differing none)",
+        "battle-pieces-oracle: marle-heal b66 (cartridge f287): enemy: pieces-vs-cart 0 px, oam-vs-cart 0 px, pieces 1870 px, cart 1870 px (tiles differing 0/12 entries, cgram colours differing none)",
+        "battle-pieces-oracle: marle-heal b72 (cartridge f293): pc: pieces-vs-cart 0 px, oam-vs-cart 0 px, pieces 402 px, cart 402 px (tiles differing 0/4 entries, cgram colours differing none)",
+        "battle-pieces-oracle: marle-heal b72 (cartridge f293): enemy: pieces-vs-cart 0 px, oam-vs-cart 0 px, pieces 1870 px, cart 1870 px (tiles differing 0/12 entries, cgram colours differing none)",
+        "battle-pieces-oracle: marle-heal b73 (cartridge f294): pc: pieces-vs-cart 0 px, oam-vs-cart 0 px, pieces 311 px, cart 311 px (tiles differing 0/4 entries, cgram colours differing none)",
+        "battle-pieces-oracle: marle-heal b73 (cartridge f294): enemy: pieces-vs-cart 0 px, oam-vs-cart 0 px, pieces 1870 px, cart 1870 px (tiles differing 0/12 entries, cgram colours differing none)",
+        "battle-pieces-oracle: marle-heal b100 (cartridge f321): pc: pieces-vs-cart 0 px, oam-vs-cart 0 px, pieces 314 px, cart 314 px (tiles differing 0/4 entries, cgram colours differing none)",
+        "battle-pieces-oracle: marle-heal b100 (cartridge f321): enemy: pieces-vs-cart 0 px, oam-vs-cart 0 px, pieces 1870 px, cart 1870 px (tiles differing 0/12 entries, cgram colours differing none)"
+      ],
+      "pin": [
+        "^battle-pieces-oracle: marle-heal b\\d+ \\(cartridge f\\d+\\): (pc|enemy): "
+      ],
+      "mutations": [
+        {
+          "file": "src/field_bpieces_oam.c",
+          "find": "  if (on < 0) { const char* e = getenv(\"CT_BATTLE_PIECES_SRC\"); on = (e && !strcmp(e, \"painter\")) ? 0 : 1; }",
+          "replace": "  if (on < 0) { on = 0; }   /* MUT */",
+          "why": "the source switch off: the painter draws the seat's published pose where the cartridge still shows the field's tiles under the seat's names (b60-b72, 409 px before the switch)"
+        }
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "notes": "disasm/notes/battle_oam_build.md sec. 8. tools/battle_pieces_cmp.py --oracle on the GATO case marle-heal (Marle poked into seat 0 of Crono's field state; the port's OBJ VRAM image seeded with the cartridge's, CT_SEED_VRAM): per picture and class, the pieces the picture draws (P), the port's built OAM through its image and CGRAM (O) and the cartridge's own OAM through ITS VRAM and CGRAM (C). Until the entrance ladder's first ship (b73) the cartridge's VRAM under the seat's names is the field's (sec. 7.1); the painter drew the seat's published pose there (pieces-vs-cart 409 px at b60-b72). Since the source switch the pieces take the entry's tiles from the image: pieces-vs-cart 0 px on every sampled picture, before and after the first ship."
+    },
+    {
+      "name": "battle-pieces-roly-dissolve-from-the-oam-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/roly_dissolve_cmp.py",
+        "--oam"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/roly_rider_battle.state",
+        "saves/battle_re/roly_rider_s119.lakewram",
+        "tools/roly_dissolve_cmp.py",
+        "src/field_bpieces_oam.c"
+      ],
+      "expect": [
+        "roly-dissolve-oam: 48 pictures +-2..+45, 0 differing from the cartridge (worst 0 px)",
+        "roly-dissolve-oam: the corpse's pieces: from the OAM 344, left the painter's 0, painter pixels unlike their entry's 0"
+      ],
+      "pin": [
+        "^roly-dissolve-oam: "
+      ],
+      "tier": "full",
+      "timeout_s": 1200,
+      "note_pass": "a corpse's dissolve is drawn from the OAM through the fight's OBJ VRAM image, which takes CD/3ED2's level packets as the cartridge's VRAM does",
+      "notes": "disasm/notes/battle_oam_build.md sec. 9. A CORPSE'S DISSOLVE FROM THE OAM. Each dither level CD/00CA-0107 runs CD/010A twice -- `$CCFF += CE:EFEA[$CD01 & 7]`, the word mask CE:F1C2[v & 7] ANDed into row (v & 0x38) >> 3 of planes 0-1 and 2-3 of every tile of the corpse's own runs (CE:F166[cmb] + CE:F192[type * 8], offset and count) in its $7E mirror -- and CD/3ED2 ships the region (CE:F17C[cmb], CE:F156[type] bytes) in $400 / $1000-byte packets, one an NMI. The port's OBJ VRAM image (battle_draw.c g_bObjVram) took the region only at the dissolve's end (group -2), so the OAM path drew the corpse whole (CT_BATTLE_PIECES_OAMALL=1 before: 31 of the 48 pictures off the cartridge, up to 628 px, +12..+42) and the class stayed the painter's. Now the NMI head (battle.c, with dissolveStepShown / dissolvePktShown) hands the image each shipped level's ANDs (group -5, battle_draw.c battleObjDissolveLevels) and the dissolve class is drawn from the OAM (field_bpieces_oam.c painterOnly). Scene 119's ambush (tools/roly_dissolve_cmp.py, recipe tools/recipes/fxr_roly_s119.json) with the image seeded from the battle state's VRAM (CT_SEED_VRAM): every frame -2..+45 around the kill, the port's picture against the rule's cartridge in an 80 x 80 box around the corpse, 0 px; the corpse's 344 pieces all from the OAM, and the painter's own pixels equal their entries' on every one (CT_BATTLE_PIECES_SRCTRACE). A type-1 corpse ships a level in one $400 packet: the packets of a multi-packet corpse are graded by the field-picture corpse checks (legs 137, 143), which draw through the same image. Re-pin only with a picture change measured against the cartridge.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "      g_ctBattleObjUploadHook(h->mem, -5, (3 + k) | (h->dissolveStepShown[k] << 8) | (h->dissolvePktShown[k] << 16));",
+          "replace": "      (void)0;   /* MUT: the level packets never reach the image */",
+          "why": "the image keeps the corpse whole until the dissolve's end (the measurement before the change): the OAM path draws 440 px where the cartridge thins it, 31 pictures off"
+        },
+        {
+          "file": "src/battle_draw.c",
+          "find": "    row[k] = (v & 0x38) >> 3;                                     // CD/0141-0146 (bytes / 2: the row's word)",
+          "replace": "    row[k] = v & 7;   /* MUT: the row from the column bits */",
+          "why": "CD/0141-0146 take the row from bits 3-5 of $CCFF; from bits 0-2 each call clears a pixel of the wrong row, and the corpse thins in another pattern than the cartridge's"
+        },
+        {
+          "file": "src/field_bpieces_oam.c",
+          "find": "  if (cls == CT_BPCLS_ICON) return 1;",
+          "replace": "  if (cls == CT_BPCLS_ICON || cls == CT_BPCLS_DISSOLVE) return 1;   /* MUT: the dissolve left the painter's */",
+          "why": "the source switch undone: the corpse's 344 pieces are left the painter's (the pieces line reads 0 from the OAM)"
+        }
+      ]
     }
   ],
   "excluded": [

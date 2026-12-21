@@ -907,6 +907,73 @@ One seed artefact: the leg starts while 0FA's box is still typing, and the port'
 later than the cartridge's (f52 against f20) -- an A on a typing box sets `$0134` to FFFF and the switch's A that
 follows was spent; the leg's first A waits to frame 60, past both.
 
+`137p_geno_dome_first_doll` (10585 frames, from 137o's end): out of 101 into the hall 100, west and north: the Laser
+Guards (D9) fight (obj31, `$7F013F` bit 3; Pilot `PILOT_ANY=1 PILOT_HEALTECH=0:1 PILOT_HEAL=55`, attacks only: with
+`PILOT_TECH=1` the pilot sat on Magus's greyed Lightning 2 -- 5 MP for 8 -- for 14,000 frames, a fight no player
+plays); Robo's Cure Beam from the menu; A on the left and right switches (obj14 / obj16, `$7F013D` bits 4 and 6: obj0
+fn3 opens the pod at (8-9, 13-14) when bits 4 and 6 are set and 5 is clear); the station's charge and the run (B) to
+(9, 15), up into the pod: the power door obj27 (`$7F013E` bit 2) opens (5, 12); north to (5, 7): the doll obj23
+(`$7F013C` bit 2) and, six seconds later, obj50's Speed Tab (item CF, `$7F014B` bit 0). **SAME** on both clocks, every
+change on the same frame, the end picture 0 px.
+What it found, one port error: an enemy turn whose handler resolved no target (`$AECB` = 0) runs no action in the ROM
+(C1/8E23 `LDA $AECB / BEQ C1/8E78`), even after C1/8DE4 re-draws a PC; the port attacked that PC. At f4846 a Laser
+Guard's tech 14 hit Magus on the port, the gauges froze 173 frames, and the fight ended 18 frames late with Robo one
+HP apart. battle_ai_interp.md sec. 27; src/battle.c battleOpenAction `enemy-notarget`.
+
+`137q_geno_dome_third_power_door` (20733 frames, from 137p's end, 2026-12-20): the hall 100 has two halves the
+start cannot join on foot: the gate at (38, 17-19) shuts the east side, and the conveyor (cols 34-35) runs south. The
+elevator room 07F has no exit records: stepping into the car carries the lead between fixed pairs -- the hall's bottom
+(39, 41) and 10C (42, 33), the hall's top (43, 5) and 10B (55, 31). So: down to (39, 41), 10C out at (38, 31) into the
+shaft 080 (its box), up to 10B, its fight (route_walk's Pilot), 10B's car to (43, 5); A on obj12 at (32, 9) from below
+(`$7F013D` bit 2: the conveyor now runs north); A on obj13 at (40, 17) (bit 3: the gate opens); the menu: Robo's Cure
+Beam on Crono twice and Robo; west on row 19 (B) past the conveyor; A on the wall pod obj11 at (26, 17) (bit 1: the pod
+at (24-25, 16-17) opens); down the conveyor against its flow (B), round to the station room (its fight on the way), up
+into the station's pod (obj25: the charge, `$7F013C` bit 6) and the run: the spark obj9's 96 steps (`$7F020E`) last
+~700 frames of running, and the way round (down the room, east along the bottom hall, up to the conveyor, north on it,
+west to the pod) needs nearly all of them -- running straight it ran out at the conveyor's top; diagonals where the hall
+is wide (out of the room, toward the corridor at cols 43-44, onto the conveyor) gave the ~60 frames. Into the pod: the
+power door obj28 sets `$7F013E` bit 1 and opens (21, 17). **SAME** on both clocks, every change on the same frame, the
+end picture 0 px (port -1). No port error.
+
+`137r_geno_dome_west_wing` (29618 frames, from 137q's end, 2026-12-20): up through (21, 17) to the room above, its two
+chests (A facing right at (24, 7): a HyperEther; (24, 6): a Full Ether); down the conveyor against its flow and into 102
+by the pod (40, 29): the Proto 4s' fight, then its chests from (60, 22) and (60, 21) facing right (a Lapis, an Elixir);
+north again and up to the hall's top: A facing left at (34, 3) on the hidden way, obj48's Magic Tab; 07F's top car to
+10B, the shaft 080 down to 10C and west through its fights and the robots' boxes, Robo's Cure Beam between them, to the
+room of the two consoles (9, 25). The first try of the west wing's second fight was lost (the party came in at a third
+of its HP); healed first, the pilot won it. **SAME** on both clocks, every change within the leg's offsets, the end
+picture 0 px (port -2). No port error. Authoring note: the leg was written in pieces; replaying the whole pad from the
+leg's start in one run reaches the same game (location, place, HP, gold, flags) with 439 timing bytes apart ($0400,
+$01F8...), and the saved end state is that one run's.
+
+`137s_geno_dome_robot_escort` (15763 frames, from 137r's end, 2026-12-20): 10C's car down to the hall's bottom; first
+west to the southwest room for its fight (`$7F013F` bit 0) -- a fight during the escort reloads the hall and the robot
+obj8 goes back to (21, 8) (its fn0 places it there until `$7F013C` bit 7); north up the conveyor and A on obj8 from
+(21, 9). Its fn2 walks it to (21, 19), then op 95 (move toward the lead's slot) runs until it stands at the southwest
+room's other robot: it moves straight at the lead and stops on whatever wall is in the way, and the conveyor's side
+tiles block it (`$30C0` bit 1). The way that worked: the lead east on row 19, then up the reversed conveyor to its top
+(the robot steps onto the belt after him), down to the bottom with Down+B held while the robot walks down against the
+belt, east on row 32, down the corridor at cols 43-44, west along the bottom hall, north into the southwest room beside
+the other robot: obj8 stops facing it, `$7F013C` bit 7. The chest on the left from (5, 33): a Vigil Hat; A facing
+left from (8, 32) on the doll obj22: `$7F013C` bit 1. **SAME** on both clocks, every change on the same frame, the end
+picture 0 px (port -1). No port error.
+
+`137t_geno_dome_atropos` (18925 frames, from 137s's end, 2026-12-20): out of the southwest room to the hall's bottom
+car, up to 10C; the chest at (45, 44) from (45, 45) facing up (a Lapis); a HyperEther on Robo from the item menu (its MP
+back to 69 for Cure Beam). West along 10C's bottom row the scene starts at (31, 44): the robot at the console, Atropos.
+A plain idle never ends it (scene_play left control off for 8000 frames): every box waits for A, taken here every 42
+frames (72 presses before the fight). The fight is Robo alone in seat 0 against Atropos XR, played by the pilot with
+Cure Beam under 55% (PILOT_ANY=1 PILOT_HEALTECH=0:1 PILOT_HEAL=55, ~10,800 frames). After it the scene again (29 more
+presses): Atropos' memory restored, her Ribbon on Robo (Speed +3, Magic Defense +10), control back in 10C. Graded SAME on
+both clocks.
+
+`137u_geno_dome_dolls` (8174 frames, from 137t's end, 2026-12-20): the lasers north of Atropos' room are opened by
+obj9's touch function at (32, 41): op 23 reads the lead's facing (up) and op 30 branches on B held ($00F8 bit 1, C0/66B3);
+then $7F013E bit 3, Robo leaps to the switch and obj0's tile copy E5 opens the corridor. North: a MegaElixir (27, 31),
+the Magic Tab obj38 ($7F014B bit 1). The west column: 15000 G at (2, 41); its door to 10D (the processing plant's scene,
+boxes with A), 10D's east exit to 10C (16, 30) and the Full Ether at (19, 30); back through 10D, the ladder at col 13 and
+the west wing's pods: A facing up at (4, 23) and (15, 23) set $7F013C bits 4 and 5 (the dolls). Graded SAME on both clocks.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
