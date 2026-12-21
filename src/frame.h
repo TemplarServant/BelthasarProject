@@ -33,6 +33,23 @@ typedef struct CtFrameObjs {
   uint8_t boot;              // a fight's boot picture: the pieces stamp their priority for the fight's foreground pass
 } CtFrameObjs;
 
+// The overworld's sprites this frame: the entries as the OAM holds them, and what the options read beside them -- whose
+// object each entry is (the frames between move it with that), and the same build's pieces without the 256 view's cut.
+#define CT_FRAME_FREE_MAX 256
+typedef struct CtFrameObjFree {
+  int16_t x, y;         // screen place, past the view's edges too (an era placard's already moved)
+  uint16_t tile;        // as CtFrameObj.tile
+  uint8_t size, hflip, vflip, pal, prio;
+  int key; int16_t ox, oy;   // its object, and that object's screen place
+} CtFrameObjFree;
+typedef struct CtFrameWorldObjs {
+  CtFrameObjs o;
+  int key[128]; int16_t ox[128], oy[128];   // per entry: its object (0x10000 + the entry when it has none) and its place
+  uint8_t placard[128];      // per entry: a piece of the era placard, drawn placardDx / placardDy further (a mod)
+  int placardDx, placardDy;
+  CtFrameObjFree piece[CT_FRAME_FREE_MAX]; int pieceN;   // the uncut pieces, the first in front (the widescreen, a mod)
+} CtFrameWorldObjs;
+
 // The field's windows this frame, as the ROM's tables hand them out line by line: window 1 on the map's layers (the
 // iris C0/21E1 through HDMA channel 5) and window 1 as the colour math's window (C0/2409). Still the per-line rows,
 // not yet the plan's intent ("an iris at (x, y), radius r"): that cut is at the circle's builder, a later step.
