@@ -32,10 +32,9 @@ import sys
 sys.path = [p for p in sys.path if os.path.abspath(p or '.') != os.path.dirname(os.path.abspath(__file__))]
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ctlib import fb  # noqa: E402
+from ctlib import fb, peekshots  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CT = os.path.join(ROOT, 'build', 'ct.exe')
 FIELD = os.path.join(ROOT, 'build', 'Belthasar.exe')
 OUT = os.path.join(ROOT, 'build', '_roly')
 CSTATE = 'saves/battle_re/roly_rider_battle.state'
@@ -49,26 +48,18 @@ BOX_OFF = (-17, -26, 17, 10)
 DRIVE = ','.join(['100:2,0:10,100:2,0:120'] * 6)
 
 
-def cart_input(f):
-    out, t = [], 0
-    for part in DRIVE.split(','):
-        b, n = part.split(':'); n = int(n)
-        if t + n >= f:
-            out.append('%s:%d' % (b, f - t)); t = f
-            break
-        out.append(part); t += n
-    if t < f:
-        out.append('0:%d' % (f - t))
-    return ','.join(out)
-
-
-def cart_frame(f, out=None):
-    raw = os.path.join(out or OUT, 'c%d.raw' % f)
+def cart_frames(frames, out):
+    """The cartridge's picture at each of `frames` and its WRAM at CKILL, from one oracle run (ctlib/peekshots: the same
+    bytes as a --peek cut to each frame)."""
     env = dict(os.environ, CT_ORACLE_LOGICAL='1', CT_ORACLE_VIRTUAL_BEAM='1')
-    subprocess.run([CT, '--peek', CSTATE, raw, '--btnscript', cart_input(f)], cwd=ROOT, env=env,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    w, h, rgb = fb.load(raw)                                                   # ctlib/fb: the 2x-downsampled 256x240
-    return np.frombuffer(bytes(rgb), np.uint8).reshape(h, w, 3).astype(np.int16)
+    got = peekshots.shots(CSTATE, DRIVE, set(frames) | {CKILL}, env=env, prefix=os.path.join(out, 'c'), sidecars=True)
+    pics = {}
+    for f in frames:
+        w, h, rgb = fb.load(got[f])                                            # ctlib/fb: the 2x-downsampled 256x240
+        pics[f] = np.frombuffer(bytes(rgb), np.uint8).reshape(h, w, 3).astype(np.int16)
+    with open(got[CKILL] + '.wram', 'rb') as fh:
+        wram = fh.read()
+    return pics, wram
 
 
 def main():
@@ -86,14 +77,13 @@ def main():
         w, h = np.frombuffer(d[:8], np.uint32)
         return np.frombuffer(d[8:8 + w * h * 3], np.uint8).reshape(h, w, 3).astype(np.int16)
 
-    cart_frame(CKILL)
-    wr = open(os.path.join(OUT, 'c%d.raw.wram' % CKILL), 'rb').read()
+    cart, wr = cart_frames([CKILL + k + PICT for k in OFFS] + [CKILL + 60], OUT)
     fx, fy = wr[0x1D0C + 3], wr[0x1D23 + 3]
     x0, y0, x1, y1 = fx + BOX_OFF[0], fy + BOX_OFF[1], fx + BOX_OFF[2], fy + BOX_OFF[3]
-    cend = cart_frame(CKILL + 60)[y0 + 8:y1 + 8, x0:x1]          # (the oracle's picture starts 8 lines higher)
+    cend = cart[CKILL + 60][y0 + 8:y1 + 8, x0:x1]          # (the oracle's picture starts 8 lines higher)
     pend = port_frame(PKILL + 60)[y0:y1, x0:x1]
     for k in OFFS:
-        c = cart_frame(CKILL + k + PICT)[y0 + 8:y1 + 8, x0:x1]
+        c = cart[CKILL + k + PICT][y0 + 8:y1 + 8, x0:x1]
         p = port_frame(PKILL + k)[y0:y1, x0:x1]
         cn = int((np.abs(c - cend).max(axis=2) > 24).sum())
         pn = int((np.abs(p - pend).max(axis=2) > 24).sum())
@@ -122,13 +112,12 @@ def main_oam():
         n, rest = f.split(':')
         kv = dict((m.group(1), int(m.group(2))) for m in re.finditer(r'([a-z]+)(\d+)', rest))
         sw += int(n); kept += kv.get('kept', 0); dpx += kv.get('px', 0)
-    cart_frame(CKILL, out)
-    wr = open(os.path.join(out, 'c%d.raw.wram' % CKILL), 'rb').read()
+    cart, wr = cart_frames([CKILL + k + PICT for k in offs], out)
     fx, fy = wr[0x1D0C + 3], wr[0x1D23 + 3]
     x0, y0, x1, y1 = fx - 40, fy - 50, fx + 40, fy + 30
     bad, worst = [], 0
     for k in offs:
-        c = cart_frame(CKILL + k + PICT, out)[y0 + 8:y1 + 8, x0:x1]
+        c = cart[CKILL + k + PICT][y0 + 8:y1 + 8, x0:x1]
         d = open(os.path.join(out, 'p_f%d.raw' % (PKILL + k)), 'rb').read()
         w, h = np.frombuffer(d[:8], np.uint32)
         p = np.frombuffer(d[8:8 + w * h * 3], np.uint8).reshape(h, w, 3).astype(np.int16)[y0:y1, x0:x1]
