@@ -15,8 +15,17 @@ gone (the cartridge's +60): the count of pixels that still differ is how much of
 the count, then thins it to 0; a corpse that vanishes on the blow reads 0 from the first frame. The port's +k is set
 against the cartridge's +k+1: inside a fight the pictures align at P+1 (docs/TESTING.md). CD/0043's 43 frames:
 disasm/notes/battle_death_dissolve_order.md.
+
+    python tools/roly_dissolve_cmp.py --oam
+
+The same kill with the fight's OBJ VRAM image on (the port's WRAM seed gets the battle state's VRAM, CT_SEED_VRAM), so
+the corpse is drawn from the OAM through the image, into which the NMI ships CD/3ED2's level packets (battle_draw.c
+battleObjDissolveLevels): every frame from -2 to +45, the port's picture against the cartridge's around the corpse
+(80 x 80, exact to the colour conversion), and the pieces' source (CT_BATTLE_PIECES_SRCTRACE: the corpse's pieces from
+the OAM, those left the painter's, and those whose painter pixels differ from their entry's). battle_oam_build.md sec. 9.
 """
 import os
+import re
 import subprocess
 import sys
 
@@ -53,8 +62,8 @@ def cart_input(f):
     return ','.join(out)
 
 
-def cart_frame(f):
-    raw = os.path.join(OUT, 'c%d.raw' % f)
+def cart_frame(f, out=None):
+    raw = os.path.join(out or OUT, 'c%d.raw' % f)
     env = dict(os.environ, CT_ORACLE_LOGICAL='1', CT_ORACLE_VIRTUAL_BEAM='1')
     subprocess.run([CT, '--peek', CSTATE, raw, '--btnscript', cart_input(f)], cwd=ROOT, env=env,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -92,5 +101,47 @@ def main():
     return 0
 
 
+def main_oam():
+    """--oam: the corpse from the OAM through the fight's VRAM image, every frame, exact (the module's head)."""
+    out = OUT + '_oam'
+    os.makedirs(out, exist_ok=True)
+    offs = list(range(-2, 46))
+    pf = [PKILL + k for k in offs]
+    scr = 'n:120,' + ','.join(['a:2,n:10,a:2,n:120'] * 6)
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_BATTLE_SCRIPT_ABS='1',
+               CT_BATTLE_SCRIPT=scr, CT_SHOTS=os.path.join(out, 'p'), CT_SHOTS_AT=','.join(map(str, pf)),
+               CT_SHOTS_EXIT='1', CT_SEED_VRAM=CSTATE, CT_BATTLE_PIECES_SRCTRACE='1')
+    r = subprocess.run([FIELD, '--assets', 'ct_assets.dat', '--scene', '119', '--loadwram', PSEED, '--walkscript',
+                        '.:1,d:40'], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    # the corpse's pieces over the dissolve's pictures: "dissolve=<n>:px<a>,rgb<b>,pal<c>,prio<d>,kept<e>"
+    sw = kept = dpx = 0
+    for ln in r.stdout.decode('latin-1').splitlines():
+        if not ln.startswith('piecesrc b') or ' dissolve=' not in ln:
+            continue
+        f = ln.split(' dissolve=')[1].split()[0]
+        n, rest = f.split(':')
+        kv = dict((m.group(1), int(m.group(2))) for m in re.finditer(r'([a-z]+)(\d+)', rest))
+        sw += int(n); kept += kv.get('kept', 0); dpx += kv.get('px', 0)
+    cart_frame(CKILL, out)
+    wr = open(os.path.join(out, 'c%d.raw.wram' % CKILL), 'rb').read()
+    fx, fy = wr[0x1D0C + 3], wr[0x1D23 + 3]
+    x0, y0, x1, y1 = fx - 40, fy - 50, fx + 40, fy + 30
+    bad, worst = [], 0
+    for k in offs:
+        c = cart_frame(CKILL + k + PICT, out)[y0 + 8:y1 + 8, x0:x1]
+        d = open(os.path.join(out, 'p_f%d.raw' % (PKILL + k)), 'rb').read()
+        w, h = np.frombuffer(d[:8], np.uint32)
+        p = np.frombuffer(d[8:8 + w * h * 3], np.uint8).reshape(h, w, 3).astype(np.int16)[y0:y1, x0:x1]
+        n = int((np.abs(c - p).max(axis=2) > 8).sum())
+        if n:
+            bad.append('+%d:%d' % (k, n))
+        worst = max(worst, n)
+    print('roly-dissolve-oam: %d pictures +%d..+%d, %d differing from the cartridge (worst %d px)%s'
+          % (len(offs), offs[0], offs[-1], len(bad), worst, (': ' + ' '.join(bad[:8])) if bad else ''))
+    print('roly-dissolve-oam: the corpse\'s pieces: from the OAM %d, left the painter\'s %d, painter pixels unlike their '
+          'entry\'s %d' % (sw, kept, dpx))
+    return 0
+
+
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main_oam() if '--oam' in sys.argv[1:] else main())

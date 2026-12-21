@@ -19,14 +19,15 @@ typedef struct { int x, y, name, attr, size, cls, cmb; } CtBattleOamEnt;
 int CtBattleOamEntryAt(const CtBattleHost* live, const uint8_t* img, const uint8_t* tags, int e, CtBattleOamEnt* out);
 int CtBattleOamTagClass(uint8_t tag);
 
-// The source switch: each OBJ piece the painter recorded (its place in the list, its OBJ priority context, its owner and
-// the SNAP / STAMP marks around it stay) takes the pixels and colours of its OAM entry -- the name's tiles from the
-// fight's OBJ VRAM image, the attribute's palette from the shipped CGRAM row, its palette and priority from the
-// attribute. A piece with no entry of its own class at its place, or of a class the OAM path does not draw (below), keeps
-// the painter's. `pcls` = the painter's class of each piece (CtBattlePieceClasses); `shown` = the host the painter drew
-// the combatants from. Returns the pieces switched; *kept = the OBJ pieces left the painter's (NULL: not wanted).
-// CT_BATTLE_PIECES_SRC=painter turns the switch off (a measurement switch: the painter's pieces, as before).
-int CtBattlePiecesFromOam(CtFramePieces* fp, const uint8_t* pcls, const CtBattleHost* live, const CtBattleHost* shown,
-                          int* kept);
+// The source switch: publishes the shipped OAM as the fight's sprite part `fo` (frame.h CtFrameObjs: the entries, tilePx
+// from the fight's OBJ VRAM image, pal from the shipped CGRAM's OBJ rows), and points each OBJ piece the painter recorded
+// at its entry there (CT_PIECE_SRC_OBJS; its place in the list, its OBJ priority context, its owner and the SNAP / STAMP
+// marks around it stay): the piece is drawn with the entry's tiles, colours, palette and priority. A piece with no entry
+// of its own class at its place, or of a class the OAM path does not draw (field_bpieces_oam.c), keeps the painter's
+// pixels. `pcls` = the painter's class of each piece (CtBattlePieceClasses); `shown` = the host the painter drew the
+// combatants from. Returns the pieces switched (0: `fo` not filled); *kept = the OBJ pieces left the painter's (NULL: not
+// wanted). CT_BATTLE_PIECES_SRC=painter turns the switch off (a measurement switch: the painter's pieces, as before).
+int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcls, const CtBattleHost* live,
+                          const CtBattleHost* shown, int* kept);
 int CtBattlePiecesSrcOam(void);
 #endif

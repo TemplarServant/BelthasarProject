@@ -339,21 +339,29 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       battleTargetCursorRender(&bPieces, bmem, &fm->liveHost); // target hand over the enemy (replaces bracket, $9609==1, P5/A6.4)
     }
     g_mot = km; g_motOwn = CT_MOT_FIXED; g_bObjPalCur = -1; g_bObjSubPrio = -1; }
-  // The pieces take their tiles and colours from the OAM the NMI shipped, through the fight's OBJ VRAM image and the
-  // shipped CGRAM (field_bpieces_oam.c; battle_oam_build.md sec. 8): the list's order, marks and owners stay the
+  // The pieces take their tiles and colours from the OAM the NMI shipped: it is published as the fight's sprite part
+  // (frame.h CtFrameObjs: the entries, the OBJ VRAM image's names, the shipped CGRAM's OBJ rows) and each piece points
+  // at its entry there (field_bpieces_oam.c; battle_oam_build.md sec. 8): the list's order, marks and owners stay the
   // painter's. (A check, CT_BATTLE_PIECESCMP: the painter's own pieces against that OAM, and the pieces drawn --
   // battle_pieces_cmp.h.)
+  static CtFrameObjs bObjs;
+  const CtFrameObjs* bFo = NULL;
   if (fm->battlePhase && bOam && !g_bFieldOam && !bFieldOamDraw) {
-    static CtFramePieces bPainter;
+    static CtFramePieces bPainter, bDrawn;
     const int cmp = CtBattlePiecesCmpOn();
     if (cmp) { bPainter.n = bPieces.n; memcpy(bPainter.e, bPieces.e, sizeof bPieces.e[0] * (size_t)bPieces.n); }
     int kept = 0;
-    const int sw = CtBattlePiecesFromOam(&bPieces, CtBattlePieceClasses(), &fm->liveHost, &g_bOamHost, &kept);
-    if (cmp) CtBattlePiecesCmp(&bPainter, &bPieces, sw, kept, &fm->liveHost, &g_bOamHost);
+    const int sw = CtBattlePiecesFromOam(&bPieces, &bObjs, CtBattlePieceClasses(), &fm->liveHost, &g_bOamHost, &kept);
+    if (sw) bFo = &bObjs;
+    if (cmp) {
+      bDrawn.n = bPieces.n;
+      for (int i = 0; i < bPieces.n; i++) CtFramePieceResolve(&bDrawn.e[i], &bPieces.e[i], bFo);
+      CtBattlePiecesCmp(&bPainter, &bDrawn, sw, kept, &fm->liveHost, &g_bOamHost);
+    }
   }
   // (THE LINE LIMITS: the entries' list, plot's note)
   if (fm->battlePhase && g_fw == CAMW && !bFieldOamDraw) CtFramePiecesLimits(&bPieces);
-  CtFramePiecesDraw(&bPieces, 0, nCmbPieces, fb);
+  CtFramePiecesDraw(&bPieces, bFo, 0, nCmbPieces, fb);
   g_bFieldOam = NULL;
   g_bNoPopups = 0;
   if (bMot) { g_mot = NULL; g_motOwn = CT_MOT_FIXED; memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3); fm->mot->valid = 1; }
@@ -422,7 +430,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   //  32 (priority 3), over an enemy of attribute 08 (priority 0) -- plain on the picture; with the enemy's 0 under it the
   //  port's BG3 pass took the hand's pixels for an OBJ 0 sprite and added BG3 to them (45 px).)
   g_bObjPrioMask = objPrio;
-  CtFramePiecesDraw(&bPieces, nCmbPieces, bPieces.n, fb);   // the cloud, the bracket, the hand (recorded above)
+  CtFramePiecesDraw(&bPieces, bFo, nCmbPieces, bPieces.n, fb);   // the cloud, the bracket, the hand (recorded above)
   g_bObjPrioMask = NULL;
   g_bCellMode = 0; g_bCellKeep = NULL;
   CtBattleFxObjPrio(objPrio);                     // (the sprites' priorities, now that they are drawn)

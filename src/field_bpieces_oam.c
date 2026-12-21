@@ -5,20 +5,21 @@
 // frames between's owner and the priority pass's SNAP / STAMP marks around it (frame.h CtFramePieces). The OAM the
 // port builds (battle_oam.c CtBattleOamBuild, the ROM's CE/F066 + CF/E83A on the compose's copy; battle.c keeps the
 // image the last OAM-shipping NMI sent, CtBattleOamShipped) lays the same entries. Here each recorded piece takes
-// what its entry shows on the PPU: the 4bpp pixels of its name (the 2x2 names of a 16x16, flips applied) from the OBJ
-// VRAM image, its sixteen colours from the attribute's palette row of the shipped CGRAM (OBJ rows at CGRAM $100), and
-// the attribute's palette and priority. The list's order, its marks and its line limits are untouched, so the
-// compositor (battle_pieces.c, plot()) runs as it did.
+// what its entry shows on the PPU. The shipped OAM is published as the fight's CtFrameObjs (frame.h, the field's sprite
+// part): the 128 entries, tilePx = the 512 names' 4bpp pixels from the OBJ VRAM image (name bit 8: the second table at
+// word $1000, so name n is tile n), pal = the shipped CGRAM's OBJ rows (CGRAM $100); each recorded piece then points at
+// its entry (CT_PIECE_SRC_OBJS) and the compositor (battle_pieces.c, plot()) takes the entry's tiles (the 2x2 names of a
+// 16x16, flips applied), colours, palette and priority from there. The list's order, its marks and its line limits are
+// untouched, so the compositor runs as it did.
 //
 // A piece is paired with the first entry, back to front (127 down to 0: the order the walk paints), not yet paired, of
 // the same class and the same place (x mod 512, y mod 256, size, flips). The walk lays the entries in that order; the
 // one place it does not (a number row's digits, painted left to right where the OAM has them right to left) has no two
 // digits at one place, so the pairing is the same either way. A piece with no such entry keeps the painter's pixels.
 //
+// A corpse's dissolve is the OAM's since the image takes CD/3ED2's level packets (battle_draw.c battleObjDissolveLevels):
+// MEASURED, tools/roly_dissolve_cmp.py --oam, every picture -2..+45 the cartridge's (battle_oam_build.md sec. 9).
 // Left the painter's (battle_oam_build.md sec. 8):
-//   * a corpse's dissolve -- MEASURED (tools/roly_dissolve_cmp.py, the image seeded, CT_BATTLE_PIECES_OAMALL=1): from the
-//     OAM the corpse stays whole (440 px through +42) where the cartridge thins it (428 .. 16): the image takes the
-//     corpse's region only at the dissolve's end, not CD/3ED2's level-by-level packets, which the painter folds in;
 //   * the status icon -- not measured (no fixture with a VRAM image draws one): HYPOTHESIS that its names are in the image;
 //   * a combatant whose hurt flash the port raises itself (no parsed script, battle.c's fallback route): no OAM
 //     attribute carries it, the painter draws op 69's ROM row (battle_draw.c battleFlashPalFor(h, -1)).
@@ -94,7 +95,7 @@ static int painterOnly(int cls, const CtBattleOamEnt* en, const CtBattleHost* h)
   static int all = -1;                                     // CT_BATTLE_PIECES_OAMALL=1: those too (a measurement switch)
   if (all < 0) { const char* e = getenv("CT_BATTLE_PIECES_OAMALL"); all = (e && *e && *e != '0') ? 1 : 0; }
   if (all) return 0;
-  if (cls == CT_BPCLS_DISSOLVE || cls == CT_BPCLS_ICON) return 1;
+  if (cls == CT_BPCLS_ICON) return 1;
   if ((cls == CT_BPCLS_PC || cls == CT_BPCLS_ENEMY || cls == CT_BPCLS_TRAIL) && h && en && en->cmb < 11) {
     const int c = en->cmb;
     if (h->fxFlashPal >= 0 && !(h->fxScriptFlashMask & (1 << c)) && (c < 3 ? h->fxFlashPal == 5 + c : h->flashTarget == c))
@@ -128,19 +129,50 @@ static void pieceOfEntry(CtFramePiece* p, const CtBattleOamEnt* en, const uint16
   if (p->prio >= 0) p->prio = (int8_t)((en->attr >> 4) & 3);   // (-1: drawn where no priority is kept)
 }
 
-int CtBattlePiecesFromOam(CtFramePieces* fp, const uint8_t* pcls, const CtBattleHost* live, const CtBattleHost* shown,
-                          int* kept) {
+// The shipped OAM as the fight's sprite part: entries 4-127 from the image, 0-3 from the host's latch when it shows the
+// hand or the bracket (else the image's bytes); the 512 names through the OBJ VRAM image; the shipped CGRAM's OBJ rows.
+static void frameObjsFill(CtFrameObjs* fo, const CtBattleHost* live, const uint8_t* img, const uint8_t* tags,
+                          const uint16_t* obj, const uint8_t* cg) {
+  fo->boot = 0;
+  for (int e = 0; e < 128; e++) {
+    CtFrameObj* q = &fo->e[e];
+    CtBattleOamEnt en;
+    if (!CtBattleOamEntryAt(live, img, tags, e, &en)) {    // (entries 0-3 nobody latched: what the image holds)
+      const int hb = (img[OAM_HI_TABLE + (e >> 2)] >> (2 * (e & 3))) & 3;
+      en.x = img[4 * e] | ((hb & 1) << 8); if (en.x >= 256) en.x -= 512;
+      en.y = img[4 * e + 1]; en.attr = img[4 * e + 3]; en.name = img[4 * e + 2] | ((en.attr & 1) << 8);
+      en.size = (hb & 2) ? 16 : 8;
+    }
+    q->x = (int16_t)en.x; q->y = (uint8_t)en.y; q->size = (uint8_t)en.size; q->tile = (uint16_t)(en.name & 0x1FF);
+    q->hflip = (uint8_t)((en.attr >> 6) & 1); q->vflip = (uint8_t)((en.attr >> 7) & 1);
+    q->pal = (uint8_t)((en.attr >> 1) & 7); q->prio = (uint8_t)((en.attr >> 4) & 3);
+    q->owner = -1; q->ownerX = q->ownerY = 0; q->gated = 0;   // (the owners are the pieces': frame.h CtFramePiece)
+  }
+  for (int t = 0; t < 512; t++)
+    for (int r = 0; r < 8; r++)
+      for (int c = 0; c < 8; c++) fo->tilePx[t][r * 8 + c] = (uint8_t)CtBattleObjPix(obj, t, c, r);
+  for (int pr = 0; pr < 8; pr++)
+    for (int v = 0; v < 16; v++) {
+      const int c = CGRAM_OBJ + (pr * 16 + v) * 2;
+      rgbOf((uint16_t)(cg[c] | (cg[c + 1] << 8)), &fo->pal[pr][v * 3]);
+    }
+}
+
+
+int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcls, const CtBattleHost* live,
+                          const CtBattleHost* shown, int* kept) {
   if (kept) *kept = 0;
-  if (!fp || !pcls || !live || !CtBattlePiecesSrcOam()) return 0;
+  if (!fp || !fo || !pcls || !live || !CtBattlePiecesSrcOam()) return 0;
   const uint8_t *img = NULL, *tags = NULL;
   const uint16_t* obj = CtBattleObjVramImage();
   if (CtBattleOamShipped(live, &img, &tags) < 0 || !img || !obj) return 0;   // (no image: a WRAM seed with no VRAM)
+  frameObjsFill(fo, live, img, tags, obj, live->fxCgram);
   static int trace = -1;
   if (trace < 0) { const char* t = getenv("CT_BATTLE_PIECES_SRCTRACE"); trace = (t && *t) ? atoi(t) : 0; }
   int dPx[CT_BPCLS_N] = { 0 }, dRgb[CT_BPCLS_N] = { 0 }, dPal[CT_BPCLS_N] = { 0 }, dPr[CT_BPCLS_N] = { 0 }, nCls[CT_BPCLS_N] = { 0 },
       kCls[CT_BPCLS_N] = { 0 };
-  CtBattleOamEnt ent[128]; uint8_t used[128]; int ne = 0;
-  for (int e = 127; e >= 0; e--) if (CtBattleOamEntryAt(live, img, tags, e, &ent[ne])) ne++;
+  CtBattleOamEnt ent[128]; uint8_t used[128], entIdx[128]; int ne = 0;
+  for (int e = 127; e >= 0; e--) if (CtBattleOamEntryAt(live, img, tags, e, &ent[ne])) entIdx[ne++] = (uint8_t)e;
   memset(used, 0, sizeof used);
   int nsw = 0, nkeep = 0;
   for (int i = 0; i < fp->n; i++) {
@@ -148,7 +180,7 @@ int CtBattlePiecesFromOam(CtFramePieces* fp, const uint8_t* pcls, const CtBattle
     if (p->kind != CT_PIECE_OBJ) continue;
     const int cls = pcls[i] < CT_BPCLS_N ? pcls[i] : CT_BPCLS_NONE;
     int k = -1;
-    if ((cls == CT_BPCLS_DISSOLVE || cls == CT_BPCLS_ICON) && painterOnly(cls, NULL, shown)) { nkeep++; kCls[cls]++; continue; }
+    if (cls == CT_BPCLS_ICON && painterOnly(cls, NULL, shown)) { nkeep++; kCls[cls]++; continue; }
     const int ecls = cls == CT_BPCLS_DISSOLVE ? CT_BPCLS_ENEMY : cls;   // (a corpse's cells are its enemy's entries)
     for (int j = 0; j < ne && k < 0; j++) {
       const CtBattleOamEnt* en = &ent[j];
@@ -172,7 +204,7 @@ int CtBattlePiecesFromOam(CtFramePieces* fp, const uint8_t* pcls, const CtBattle
                                            live->frames, i, cls, p->x, p->y, p->size, ent[k].name, ent[k].attr, px);
       nCls[cls]++; dPx[cls] += px != 0; dRgb[cls] += rgb != 0; dPal[cls] += q.pal != p->pal; dPr[cls] += q.prio != p->prio;
     }
-    pieceOfEntry(p, &ent[k], obj, live->fxCgram);
+    p->src = CT_PIECE_SRC_OBJS; p->obj = entIdx[k];       // (its pixels, palette and priority: fo's entry)
     nsw++;
   }
   if (kept) *kept = nkeep;

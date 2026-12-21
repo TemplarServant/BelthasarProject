@@ -524,7 +524,7 @@ int fieldModeRenderWram(FieldMain* fm, const char* rw) {
     battleCombatantsRender(&pcs, w, &hh);                       // every combatant layer, in the ROM's
                                                               //   OAM order (the seed's own $1D23 Y sort)
     battleBracketRender(&pcs, w, &hh);                          // active-PC selection bracket (foot-anchored)
-    CtFramePiecesDraw(&pcs, 0, pcs.n, rfb); }
+    CtFramePiecesDraw(&pcs, NULL, 0, pcs.n, rfb); }
   // CT_BATTLE_RENDER_RESULTLINE=<kind>:<val>: stage one victory reward line with its box in the held phase and
   // draw it where the interactive compose does, before the HUD strip, so the strip's overlap in a strip-top
   // battle shows. Host fields only; the line's cadence stays battle.c's.
