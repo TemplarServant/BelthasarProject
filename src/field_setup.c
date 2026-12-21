@@ -685,6 +685,7 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   uint8_t* sfb = malloc((size_t)CAMW * CAMH * 3);
   for (int f = 0; f < nfr; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
                                   owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v); }
+  owFrameLinesFill(&g_owFrameLines, &fm->wd);              // (the frame's line records, as the world frame fills them)
   worldCompose(&fm->wd, sfb);
   FILE* of = fopen(getenv("CT_OWBOAT_SHOT"), "wb");
   if (of) { uint16_t wh[2] = { CAMW, CAMH }; fwrite(wh, 2, 2, of); fwrite(sfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }
