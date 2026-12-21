@@ -270,7 +270,7 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   fm->prevLBtn = fm->prevRBtn = fm->prevABtn = 1;                // same edge guard for the ribbon L/R/A keys
 
   // $0407 is released by C2/8073 at C+15 (menuShellF == 15 below), the frame before the first menu NMI.
-  fm->menuShellF = 0; fm->menuBri = 0; fm->menuBriPic = 0; fm->menuRngCur = 0;   // C2/940D's fill zeroes $0D00 / $0D10
+  fm->menuShellF = 0; fm->menuBri = 0; fm->menuRngCur = 0;   // C2/940D's fill zeroes $0D00 / $0D10
   // P = S0 + the screen's substate 0 (menu_shell_timing.md sec. 2.3): the ribbon's tab builder yields twice on tabs
   // 0/1/4/5 and once on 2/3 (C2/A0AC / A0BD). S0 = C + the boundaries the init's NMI-off stretch crosses
   // (menu_cost.h: C0/011B over the PC slots, the caller's arm, C2/8000's mode test, C2/D156 over the battery,
@@ -445,7 +445,8 @@ void fieldMenuCloseFrame(FieldMain* fm) {
                          fm->menuExchSong != 2 && !fm->menuExchHold);
       CtMenuRenderExchange(&menuExchMh, fm->menuFrozen, !(fm->s7[MR_HAND_BLINK_MASK] & 1));
     }
-    for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFrozen[i] * fm->menuBri / 15);
+    g_frameScreen = (CtFrameScreen){ .level = fm->menuBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };   // (the frame's screen part)
+    for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFrozen[i] * g_frameScreen.level / 15);
   } else if (fm->menuExchOn && fm->menuExchSong == 1 && menuExchBusy()) {
     memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);            // C2/CC28 `LDA $2141 / BEQ` -- C2/CC2E JSR C2/821E: the driver
                                                        //   still answers the `81 08`
@@ -631,7 +632,6 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     }
     memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
   }
-  fm->menuBriPic = fm->menuBri;
   if (fm->menuPhase == 4) fm->s7[MR_INIDISP_SHADOW] = (uint8_t)fm->menuBri;  // C2/83F5 / C2/83E5 (the RTL frame leaves it to C0/0905)
 }
 

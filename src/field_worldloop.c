@@ -383,7 +383,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       fm->menuOwStashT = -1;
       if (fm->menuPhase == 1) {                      // black -> the mode-3 shell comes up (C2/8000)
         fm->menuPhase = 2; fm->menuT = 0; fm->menuSprBuiltAtP = 0;
-        fm->menuShellF = -1; fm->menuBri = 0; fm->menuBriPic = 0; fm->menuRngCur = 0;  // the same shell (see menuShellF); -1: the
+        fm->menuShellF = -1; fm->menuBri = 0; fm->menuRngCur = 0;  // the same shell (see menuShellF); -1: the
                                                  // menu block below advances it this frame (the field's switch
                                                  // runs after that increment), so C = this frame = 0 there too
         fm->menuShellS0 = 16;                                   // (the overworld's stretch is its own: not priced here)
