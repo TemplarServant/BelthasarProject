@@ -435,12 +435,10 @@ int battleActionSpan(CtBattleHost* h, int atk, int isTech) {
     int normalSel = rom ? CtRomByte(rom, 0x400000L, (long)((melee ? ROM_NORMAL_ANIM_TBL : ROM_FAR_ANIM_TBL) + (cid & 0xFF))) : 0x00;
     if (h->actCrit) {
       // Crit (C1/435B: LDA $AE9B / BPL normal): $9877 = CD/400E[cid], range independent (Crono 0x01/177, Marle
-      // 0x0F/146). The whole-screen white flash is a property of the crit anim (battle_crit.md sec. C.3): Crono's
-      // 0x01 flashes, Marle's 0x0F does not, so 0x0F is excluded from the `csel != normalSel` proxy. Not measured:
-      // Lucca, Frog and the others keep the proxy (a crit anim distinct from the normal is presumed to flash).
+      // 0x0F/146). The whole-screen white flash is the crit script's own `80 12 A0` / `80 12 A8` on its effect track
+      // (palette records 8/9, FD/E39C; disasm/notes/battle_crit_flash.md): whichever script $9877 picks carries it or not.
       int csel = rom ? CtRomByte(rom, 0x400000L, (long)(ROM_CRIT_ANIM_TBL + (cid & 0xFF))) : normalSel;
       s[BR_ANIM_SELECTOR] = (uint8_t)csel;
-      h->actCritFlash = (csel != normalSel) && csel != 0x0F && !h->actPhysScript;   // (a scripted crit flashes by its own ops)
       span = battlePcAnimSpan(csel);
       // battle_crit_timeline.md sec. 5.6: Crono's crit span is A + 146 (battlePcAtkArm, which ran just before,
       // computed the leap arrival A).

@@ -53,14 +53,6 @@
 // (b) The victim blink (4 frames white, 5 normal, then a sustained flash) is the script's op 6C / 69 / 6A on the
 //     victim track and the $A018 list track (battle.c battleAscTick, C1/5F13).
 
-// battle_crit.md sec. C.2: the Crono-crit whole-screen flash lifetime in render frames (sharp onset at the crit
-// strike, about linear fade to baseline over 15 f). Shared: battle.c
-// (battleAdvanceAction seeds critFlashLeft=this at the crit strike + counts it down); field.c (the BG-brighten
-// intensity = critFlashLeft/this, so the two must agree).
-#define CT_CRIT_FLASH_DUR 15
-// battle_timing_audit.md sec. 2: Flash 1 (the primary/first-slash strike, rel+50) fades faster (~7f) than Flash 2
-// (the second slash, rel+91, ~15f = CT_CRIT_FLASH_DUR). Both peak at CT_CRIT_FLASH_PEAK (field.c denom = critFlashDur).
-#define CT_CRIT_FLASH_DUR1 7
 
 // ---- Victory results timing (disasm/notes/battle_results_box_timing.md) ----
 // The fixed, non-skippable hold between the victory dispatch and the first reward glyph. Shared: battle.c (the
@@ -254,16 +246,8 @@ typedef struct CtBattleHost {
   int actCrit;               // battle_crit.md: 1 if the current PC-physical action rolled a critical (x2 dmg).
                              //   Set in battleComputeDamage from the separate crit RNG stream ($B3E6-equiv,
                              //   independent of the $26 damage stream), reset per dispatch. Drives the crit
-                             //   anim selector (Crono 0x01 span 177) + the doubled popup + the screen flash.
-  int actCritFlash;          // 1 if this crit uses a dedicated crit anim that flashes: CD/400E[cid] != the
-                             //   char's normal selector (Crono 0x01!=0x00 yes / Marle 0x0F==0x0F no, sec. C).
-  int critFlashLeft;         // whole-screen crit flash render frames remaining (counts down from critFlashDur
-                             //   at each crit slash; field.c brightens the BG toward white). Crono's 0x01 crit is
-                             //   a double slash -> two flashes (battle_timing_audit.md sec. 2): Flash 1 @rel+50 (fade
-                             //   CT_CRIT_FLASH_DUR1~7f, the primary strike) then Flash 2 @rel+91 (fade CT_CRIT_FLASH_DUR~15f).
-  int critFlashDur;          // the current flash's total duration (= the render denominator, so both slashes peak
-                             //   at CT_CRIT_FLASH_PEAK regardless of their different fade lengths).
-  int critFlash2Done;        // one-shot: Flash 2 (the second slash, rel+91) has fired this action.
+                             //   anim selector (Crono 0x01 span 177) + the doubled popup; the screen flash is the
+                             //   crit script's own `80 12 A0` / `80 12 A8` (disasm/notes/battle_crit_flash.md).
   int actMiss;               // disasm/notes/battle_miss_evade.md: 1 if this physical attack missed (the
                              //   C1/DC64 to-hit roll: miss iff hit*100/evade < rand(0..99); hit = attacker
                              //   block+0x3A, evade = target block+0x3B). Set in battleComputeDamage from the

@@ -284,7 +284,6 @@ static int battleShotAtCb(void* ctx0) {
     if (buf) {
       const uint8_t* smem = CtSceneMem7E(c->vm);
       CtBattlePictureTables(c->h, 1);                                 // (a preset the V-IRQ installed this frame is the NEXT picture's)
-      battleCritFlashRender(buf, c->h);                               // battle_crit.md sec. C: crit flash (before sprites)
       static CtFramePieces pcs; CtFramePiecesClear(&pcs);             // (the painter records, battle_pieces.c draws)
       battleCombatantsRender(&pcs, smem, c->h);       // the ROM's own OAM order (Y sort)
       battleFxCloudRender(&pcs, c->h);                                // a program's sprite cloud (CD/2BFC), OAM 4-19

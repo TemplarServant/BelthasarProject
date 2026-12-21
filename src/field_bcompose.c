@@ -204,7 +204,6 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, bmem, &fm->liveHost);   // BG3 through the windows + colour math
       memcpy(fxFrontFb, fb, sizeof fxFrontFb); fxFrontOn = 1;   // BG3's priority pixels come back after the sprites
     } }
-  if (!fm->defeatHold) battleCritFlashRender(fb, &fm->liveHost);          // battle_crit.md sec. C: BG->white crit flash (before sprites)
   { int bwW = fm->battlePhase ? hostWideW() : CAMW;   // the widescreen's arena (g_bwFb above)
     const int cvW = map->covW, cvH = map->covH; const uint8_t* cvs = map->cov;
     if (bwW > CAMW && bwW <= FIELD_WMAX && map->rgb) {
@@ -272,7 +271,6 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       if (g_bMosOn)                                // the flee's mosaic, on the view's own block grid
         battleMosaicApply(g_bwFb, bwW, bx0, fm->bRaise ? bwRaiseTop + bwRow * (size_t)(fm->bRaise - 1) : NULL, g_bwPre);
       if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, bmem, &fm->liveHost, bx0);
-      battleCritFlashRenderN(g_bwFb, (size_t)bwW * CAMH, &fm->liveHost);
       if (fm->bRaise) {
         memmove(g_bwFb + bwRow * (size_t)fm->bRaise, g_bwFb, bwRow * (size_t)(CAMH - fm->bRaise));
         memcpy(g_bwFb, bwRaiseTop, bwRow * (size_t)fm->bRaise);

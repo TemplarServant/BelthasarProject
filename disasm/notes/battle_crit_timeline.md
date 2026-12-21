@@ -187,6 +187,8 @@ ARRIVAL-anchored**, and the span is `A+146`, not a constant.
 Both peak **exactly 2 frames after their slash's STRIKE pose** (A+20 / A+60), consistent with
 `battle_timing_audit.md` §2's rel+50 / rel+91 pins (that capture's A was ~30). Peak lerp-to-white
 (mean-based) 22.6 % / 23.4 % here vs the shipped `CT_CRIT_FLASH_PEAK`=28 — **not** part of this defect.
+(2026-12-19: the washes are palette records 8/9 from role 8's `80 12 A0` / `80 12 A8`, byte-identical with the oracle;
+`CT_CRIT_FLASH_PEAK` was dead code and is gone -- `battle_crit_flash.md`.)
 
 ### 3.2 Damage: ONE application, two beats (question 2)
 

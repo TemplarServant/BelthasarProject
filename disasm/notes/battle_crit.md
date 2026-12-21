@@ -225,7 +225,9 @@ not pinned here (minor open). Miss/evade rendering (the "Miss" glyph, `battle_ac
   Recommend confirming with the user; if desired anyway, it is a deliberate deviation, not canon.
 - **Other PCs' crit flash** (Lucca 0x10, Robo 0x07, Frog 0x09, Ayla 0x0B, Magus 0x0D): distinct crit-anim ids ⇒
   *presumably* flash, but only Crono (0x01) verified. Needs a per-character capture.
-- **The `0x01` crit anim script contents** (the exact BG-palette-add opcode + the white-burst OBJ + per-frame
+- **The `0x01` crit anim script contents** -- the BG-palette-add opcode and its per-frame curve are CLOSED in
+  `battle_crit_flash.md` (2026-12-19): role 8's `80 12 A0` / `80 12 A8` -> D1/F74D -> palette records 8/9 -> FD/E39C,
+  byte-identical with the oracle; the white-burst OBJ is not covered there. Original item: (the exact BG-palette-add opcode + the white-burst OBJ + per-frame
   fade curve) = the bank-CD anim-engine boundary (`battle_interp_verify.md` T2, `$0520+n*0xC` / `FD:E170`).
   Characterized empirically (BG mean 12.5→19.57, ~15-frame linear fade) but not opcode-decoded.
 - **Crit rate origin decomposition:** block+0x45 is the battle-init stat copy (`C1/CF3B`); the base-stat vs
@@ -255,6 +257,8 @@ Dir: `%TEMP%/claude/C--Users-…-e5608df4-…/scratchpad/`
 block+0x45, ×2 at `battleComputeDamage`), the Crono crit anim selector `$9877=0x01` + span, the Marle ×2
 no-flash asymmetry, and the whole-screen BG→white flash (`battleCritFlashRender`, brightens the framebuffer
 BEFORE the combatant sprites, ~28% lerp-to-white peak, linear fade over `CT_CRIT_FLASH_DUR`=15f).
+> **SUPERSEDED 2026-12-19 (`battle_crit_flash.md`):** that render lerp never ran once the physical moved to the CE
+> script (`actCritFlash` was always 0) and was removed. The wash is the crit script's own palette records 8/9.
 
 **MEASURED: the Crono crit anim (0x01 → CD/6E4A) FREEZE SPAN = 177 frames** (refines the OPEN "0x01 crit anim
 script contents"). Oracle `--monitor "A013:1,9877:1,AD89:2,6130:2" --from crono_crit_ready.state --btnscript

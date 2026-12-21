@@ -687,21 +687,6 @@ static int battleEnemyFlashing(const CtBattleHost* h, int idx) {
   return h->fxFlashPal >= 0 && h->flashTarget == idx;
 }
 
-// The Crono crit screen flash (battle_crit.md sec. C): the BG washes toward white before the sprites are drawn, a
-// sharp onset then a linear fade; intensity = critFlashLeft / duration.
-#define CT_CRIT_FLASH_PEAK 28   // peak lerp-toward-white % (battle_crit.md sec. C.2: fb-mean 80->~126 = ~+0.28)
-void battleCritFlashRenderN(uint8_t* fb, size_t npx, const CtBattleHost* h);
-void battleCritFlashRender(uint8_t* fb, const CtBattleHost* h) { battleCritFlashRenderN(fb, (size_t)CAMW * CAMH, h); }
-void battleCritFlashRenderN(uint8_t* fb, size_t npx, const CtBattleHost* h) {
-  if (!fb || !h || h->critFlashLeft <= 0) return;
-  int inten = h->critFlashLeft;                                 // dur..1 (peak at the slash, then linear fade)
-  int denom = h->critFlashDur > 0 ? h->critFlashDur : CT_CRIT_FLASH_DUR;   // per-slash duration (sec. 2: Flash 1 ~7f /
-  for (size_t i = 0; i < npx * 3; i++) {                        //   Flash 2 ~15f) -> both peak at CT_CRIT_FLASH_PEAK
-    int p = fb[i];
-    p += (255 - p) * CT_CRIT_FLASH_PEAK * inten / (100 * denom);   // lerp toward white
-    fb[i] = (uint8_t)(p > 255 ? 255 : p);
-  }
-}
 // GATO is singing: an enemy action is live with the song tech selector $9877==0x10 (same gate the
 // spotlight uses; battleGatoRender only draws GATO, so "an enemy sings" == GATO sings in the GATO fight).
 static int battleGatoSinging(const uint8_t* mem, const CtBattleHost* h) {
