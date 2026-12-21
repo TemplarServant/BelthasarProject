@@ -1,5 +1,6 @@
-// battle_oam_check.h - the fight's OAM as the port builds it, for the checks only (disasm/notes/battle_oam_build.md
-// secs. 5 and 7): what laid each entry, and the image the last OAM-shipping NMI sent. The game reads none of it.
+// battle_oam_check.h - the fight's OAM as the port builds it (disasm/notes/battle_oam_build.md secs. 5, 7 and 8): what
+// laid each entry, and the image the last OAM-shipping NMI sent. The picture reads them (the sprites' tiles and colours,
+// field_bpieces_oam.c) and so do the checks; the game's logic reads none of it.
 #ifndef CT_BATTLE_OAM_CHECK_H
 #define CT_BATTLE_OAM_CHECK_H
 #include <stdint.h>
@@ -11,6 +12,6 @@ enum { CT_BOAMTAG_NONE = 0, CT_BOAMTAG_CELL = 1, CT_BOAMTAG_NUMBER = 2, CT_BOAMT
 const uint8_t* CtBattleOamBuildTags(void);       // battle_oam.c: the last build's tag per entry (128)
 
 // battle.c: the image the last OAM-shipping NMI sent (0x220 bytes, $0700-$091F) and its tags; returns the battle frame
-// of the compose it holds, or -1 when there is none (CT_BATTLE_PIECESCMP and CT_BATTLE_OAMBUILD unset, no fight).
+// of the compose it holds, or -1 when there is none (no fight, or no NMI has shipped one yet).
 int CtBattleOamShipped(const CtBattleHost* live, const uint8_t** img, const uint8_t** tags);
 #endif

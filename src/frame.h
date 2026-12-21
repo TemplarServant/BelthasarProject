@@ -176,16 +176,21 @@ typedef struct CtFrameCaption {
   uint8_t bg3sc;            // BG3SC: the map's word address (bits 2-7) and its size (bit 0 wide, bit 1 high)
 } CtFrameCaption;
 
-// The fight's sprites, as its painter (battle_draw.c) draws them: one piece per OAM entry, in the painter's order
-// (back to front), with the pixels and the colours it computed -- not yet the ROM's names, attributes and CGRAM rows
-// (those are the cut's next step: disasm/notes/battle_oam_build.md sec. 4, "Step 1", and sec. 6). The field's
-// tilePx[512] / pal[8] cannot hold these yet: the painter's colours are not always a shipped CGRAM row (an enemy's E4
-// record, the flee's scaled page, the flash row) and its PC and dissolve pixels are not a VRAM image. A backend
-// (battle_pieces.c) draws the list through plot() and nothing else.
+// The fight's sprites: one piece per OAM entry, in the painter's order (back to front). The painter (battle_draw.c)
+// records them with the pixels and colours it computed; the compose then publishes the shipped OAM as the fight's
+// CtFrameObjs (the entries; tilePx from the fight's OBJ VRAM image, pal from the shipped CGRAM's OBJ rows) and points
+// each piece at its entry there (src = CT_PIECE_SRC_OBJS, obj = the entry): its tiles, colours, palette, priority and
+// flips are the entry's (field_bpieces_oam.c, disasm/notes/battle_oam_build.md sec. 8). The piece keeps what the
+// entries cannot carry: the list's order and the SNAP / STAMP marks among it, the plot order, the place as painted (the
+// rows wrapped at 256), whether a priority is kept (-1) and the frames between's owner. Left with their own pixels
+// (src = CT_PIECE_SRC_OWN): a corpse's dissolve, the status icon, the port's own fallback flash, and every piece of a
+// fight with no image. A backend (battle_pieces.c) draws the list through plot() from those two parts and nothing else.
 enum { CT_PIECE_OBJ = 0,     // one OAM entry
        CT_PIECE_SNAP = 1,    // the painter's priority pass: remember the picture as it stands
        CT_PIECE_STAMP = 2 }; // ...and give the pixels changed since the SNAP the OBJ priority `prio`
-enum { CT_PIECE_ROWS = 0,    // plot order: the piece's rows top to bottom
+enum { CT_PIECE_SRC_OWN = 0,   // the piece's own px / rgb (the painter's)
+       CT_PIECE_SRC_OBJS = 1 }; // its entry `obj` of the fight's CtFrameObjs (tilePx, pal; prio when prio >= 0)
+enum { CT_PIECE_ROWS = 0,   // plot order: the piece's rows top to bottom
        CT_PIECE_QUADS = 1 }; // ...its four 8x8 tiles TL, TR, BL, BR, each row by row in the source tile (flips applied)
 typedef struct CtFramePiece {
   uint8_t kind;              // CT_PIECE_*
@@ -196,8 +201,10 @@ typedef struct CtFramePiece {
   int8_t pal;                // its OBJ palette (0..7; -1: none)
   int16_t x, y;              // the entry's top-left on screen (rows already wrapped at 256)
   int32_t owner;             // the frames between's owner of its pixels
-  uint8_t px[16][16];        // colour indexes in screen layout (flips and clips applied), 0 = no pixel
-  uint8_t rgb[16][3];        // its colours as RGB888
+  uint8_t src;               // CT_PIECE_SRC_*: where its pixels are
+  uint8_t obj;               // ...CT_PIECE_SRC_OBJS: its entry in the fight's CtFrameObjs.e
+  uint8_t px[16][16];        // CT_PIECE_SRC_OWN: colour indexes in screen layout (flips and clips applied), 0 = no pixel
+  uint8_t rgb[16][3];        // ...and its colours as RGB888
 } CtFramePiece;
 
 #define CT_FRAME_PIECES_MAX 1024

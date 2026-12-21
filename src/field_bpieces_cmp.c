@@ -4,8 +4,12 @@
 // to take (sec. 4 "Step 1"). Both on a blank 256 x 224 layer, no BG, no priority against BG, no line limits, so what
 // differs is the pieces' content alone. One line a picture:
 //
-//   piecescmp b<frame> oam<f> pieces <n> diff <d> | <class>=<px differing>/<px drawn>:c<coverage>,i<index>,p<colour>,r<rows> ..
+//   piecescmp b<frame> oam<f> pieces <n> diff <d> drawn <dd> from-oam <s> kept <k> | <class>=<px differing>/<px drawn>:c<coverage>,i<index>,p<colour>,r<rows> ..
 //
+// Since the source switch (field_bpieces_oam.c, battle_oam_build.md sec. 8) the picture draws the pieces with the OAM's
+// tiles and colours: <d> and the class lines are the PAINTER's pieces (as recorded, before the switch) against the OAM
+// layer -- the painter is still the list's order and the fallback --, <dd> the pieces the picture draws against it, <s>
+// the pieces switched and <k> those left the painter's.
 // px drawn = the pixels the pieces of that class win on their layer; a differing pixel is charged to the class of the
 // piece on top there, or, where no piece is, to the class of the OAM entry on top (the builder's tag); c = one layer has
 // a pixel where the other has none, i = both have one with another colour index, p = the same index in another colour.
@@ -15,6 +19,7 @@
 #include <string.h>
 #include "battle_pieces_cmp.h"
 #include "field_canvas.h"
+#include "field_bpieces_oam.h"
 
 int CtBattlePiecesCmpOn(void) {
   static int on = -1;
@@ -25,38 +30,10 @@ int CtBattlePiecesCmpOn(void) {
 static const char* const kCls[CT_BPCLS_N] = { "none", "pc", "enemy", "dissolve", "icon", "fx", "popup", "shadow", "trail",
                                               "cloud", "bracket", "hand" };
 
-static int tagCls(uint8_t tag) {
-  switch (tag & 15) {
-    case CT_BOAMTAG_CELL: return (tag >> 4) < 3 ? CT_BPCLS_PC : CT_BPCLS_ENEMY;
-    case CT_BOAMTAG_NUMBER: return CT_BPCLS_POPUP;
-    case CT_BOAMTAG_ICON: return CT_BPCLS_ICON;
-    case CT_BOAMTAG_FX: return CT_BPCLS_FX;
-    case CT_BOAMTAG_SHADOW: return CT_BPCLS_SHADOW;
-    case CT_BOAMTAG_TRAIL: return CT_BPCLS_TRAIL;
-    case CT_BOAMTAG_CLOUD: return CT_BPCLS_CLOUD;
-    default: return CT_BPCLS_NONE;
-  }
-}
-
 static void rgbOf(uint16_t w, uint8_t* o) {                // BGR555 -> RGB888 as the painter converts (battle_draw.c bpBegin)
   o[0] = (uint8_t)(((w & 31) << 3) | ((w & 31) >> 2));
   o[1] = (uint8_t)((((w >> 5) & 31) << 3) | (((w >> 5) & 31) >> 2));
   o[2] = (uint8_t)((((w >> 10) & 31) << 3) | (((w >> 10) & 31) >> 2));
-}
-
-// The OBJ VRAM word `a`: the painter's image for $0000-$17FF, the field's image (the boot's sheet CC/E1B0 at $1800) past it.
-static uint16_t vramWord(const uint16_t* obj, int a) {
-  a &= 0x7FFF;
-  if (obj && a < 0x1800) return obj[a];
-  return g_fieldVram[a];
-}
-// 4bpp colour index of name `n` (9 bits), pixel (x, y) of its 8x8: OBJ names from word 0, the second table at $1000
-// (MEASURED on the rule's cartridge, saves/gato_inbattle.state: D1/5EC2's bracket corner at word $0060 = name 06).
-static int objPix(const uint16_t* obj, int n, int x, int y) {
-  const int base = ((n & 0x100) ? 0x1000 : 0) + (n & 0xFF) * 16;
-  const uint16_t p01 = vramWord(obj, base + y), p23 = vramWord(obj, base + 8 + y);
-  const int b = 7 - x;
-  return ((p01 >> b) & 1) | (((p01 >> (8 + b)) & 1) << 1) | (((p23 >> b) & 1) << 2) | (((p23 >> (8 + b)) & 1) << 3);
 }
 
 typedef struct { uint8_t rgb[3]; uint8_t idx, cls, on; } Px;
@@ -74,7 +51,7 @@ static void oamEntry(const uint16_t* obj, const uint8_t* cg, int x, int y, int n
       if (col < 0 || col >= 256) continue;
       const int sx = hf ? size - 1 - dx : dx;
       const int n = (name & 0x100) | ((((name >> 4) + (sy >> 3)) & 15) << 4) | ((name + (sx >> 3)) & 15);
-      const int v = objPix(obj, n, sx & 7, sy & 7);
+      const int v = CtBattleObjPix(obj, n, sx & 7, sy & 7);
       if (!v) continue;
       Px* q = &gO[row][col];
       const int c = 0x100 + (pal * 16 + v) * 2;
@@ -103,24 +80,9 @@ static void layersDraw(const CtFramePieces* fp, const uint8_t* pcls, const CtBat
       }
   }
   for (int e = 127; e >= 0; e--) {                         // the OAM, the last entry first (entry 0 on top)
-    int x, y, name, attr, size, cls;
-    if (e < 4) {                                           // entries 0-3: the main loop's (C1), from the host's latch --
-      if (live->handVisShown & (1 << e)) {                 //   the port keeps them there, not in its $0700
-        x = live->handOamShown[e].x; y = live->handOamShown[e].y; name = 0x00; attr = live->handOamShown[e].attr;
-        size = 16; cls = CT_BPCLS_HAND;
-      } else if (live->brkOnShown) {
-        x = live->brkOamShown[e].x; y = live->brkOamShown[e].y; name = live->brkOamShown[e].name;
-        attr = live->brkOamShown[e].attr; size = 16; cls = CT_BPCLS_BRACKET;
-      } else continue;
-    } else {
-      const uint8_t* hi = img + 0x200;                     // (the high table: $0900, at the image's 0x200)
-      const int hb = (hi[e >> 2] >> (2 * (e & 3))) & 3;
-      x = img[4 * e] | ((hb & 1) << 8); if (x >= 256) x -= 512;
-      y = img[4 * e + 1]; name = img[4 * e + 2]; attr = img[4 * e + 3]; size = (hb & 2) ? 16 : 8;
-      cls = tagCls(tags[e]);
-    }
-    if (only >= 0 && cls != only) continue;
-    oamEntry(obj, cg, x, y, name | ((attr & 1) << 8), attr, size, cls);
+    CtBattleOamEnt en;
+    if (!CtBattleOamEntryAt(live, img, tags, e, &en) || (only >= 0 && en.cls != only)) continue;
+    oamEntry(obj, cg, en.x, en.y, en.name, en.attr, en.size, en.cls);
   }
 }
 static void layersCmp(long* drawn, long* dc, long* di, long* dp, long* nd) {
@@ -136,8 +98,9 @@ static void layersCmp(long* drawn, long* dc, long* di, long* dp, long* nd) {
     }
 }
 
-void CtBattlePiecesCmp(const CtFramePieces* fp, const CtBattleHost* live, const CtBattleHost* shown) {
-  if (!CtBattlePiecesCmpOn() || !fp || !live) return;
+void CtBattlePiecesCmp(const CtFramePieces* fp, const CtFramePieces* drawnFp, int switched, int kept, const CtBattleHost* live,
+                       const CtBattleHost* shown) {
+  if (!CtBattlePiecesCmpOn() || !fp || !drawnFp || !live) return;
   const uint8_t *img = NULL, *tags = NULL;
   const int of = CtBattleOamShipped(live, &img, &tags);
   const uint16_t* obj = CtBattleObjVramImage();
@@ -163,10 +126,14 @@ void CtBattlePiecesCmp(const CtFramePieces* fp, const CtBattleHost* live, const 
       }
     } else rows[cls]++;
   }
-  for (int e = 4; e < 128; e++) if (img[4 * e + 1] != 0xF0) nent[tagCls(tags[e])]++;
+  for (int e = 4; e < 128; e++) if (img[4 * e + 1] != 0xF0) nent[CtBattleOamTagClass(tags[e])]++;
   long drawn[CT_BPCLS_N] = { 0 }, dc[CT_BPCLS_N] = { 0 }, di[CT_BPCLS_N] = { 0 }, dp[CT_BPCLS_N] = { 0 }, nd = 0;
   layersDraw(fp, pcls, live, img, tags, obj, cg, -1);      // the whole layer: its total
   layersCmp(drawn, dc, di, dp, &nd);
+  long ndDrawn = 0;                                        // ...and the pieces the picture draws (the switch's), whole
+  { long d3[CT_BPCLS_N] = { 0 }, c3[CT_BPCLS_N] = { 0 }, i3[CT_BPCLS_N] = { 0 }, p3[CT_BPCLS_N] = { 0 };
+    layersDraw(drawnFp, pcls, live, img, tags, obj, cg, -1);
+    layersCmp(d3, c3, i3, p3, &ndDrawn); }
   { // CT_BATTLE_PIECESCMP_DUMP=<prefix> + CT_BATTLE_PIECESCMP_AT=<b,b,..>: what this check read for those pictures, to
     // lay beside the cartridge's (tools/battle_pieces_cmp.py --oracle): <prefix>_b<N>.bpc = "BPC1", the OAM image (0x220),
     // the entries' tags (128), entries 0-3 as the check drew them (4 x [on x y name attr]), the OBJ VRAM words $0000-$1FFF
@@ -186,13 +153,13 @@ void CtBattlePiecesCmp(const CtFramePieces* fp, const CtBattleHost* live, const 
           else if (live->brkOnShown) { r[0] = 1; r[1] = live->brkOamShown[e].x; r[2] = live->brkOamShown[e].y; r[3] = live->brkOamShown[e].name; r[4] = live->brkOamShown[e].attr; }
           fwrite(r, 1, 5, f);
         }
-        for (int w = 0; w < 0x2000; w++) { uint16_t v = vramWord(obj, w); uint8_t b2[2] = { (uint8_t)v, (uint8_t)(v >> 8) }; fwrite(b2, 1, 2, f); }
+        for (int w = 0; w < 0x2000; w++) { uint16_t v = CtBattleObjVramWord(obj, w); uint8_t b2[2] = { (uint8_t)v, (uint8_t)(v >> 8) }; fwrite(b2, 1, 2, f); }
         fwrite(cg, 1, 512, f);
-        int32_t n = 0;
-        for (int i = 0; i < fp->n; i++) if (fp->e[i].kind == CT_PIECE_OBJ) n++;
+        int32_t n = 0;                                     // (the pieces the picture draws)
+        for (int i = 0; i < drawnFp->n; i++) if (drawnFp->e[i].kind == CT_PIECE_OBJ) n++;
         fwrite(&n, 4, 1, f);
-        for (int i = 0; i < fp->n; i++) {
-          const CtFramePiece* p = &fp->e[i];
+        for (int i = 0; i < drawnFp->n; i++) {
+          const CtFramePiece* p = &drawnFp->e[i];
           if (p->kind != CT_PIECE_OBJ) continue;
           uint8_t h[9] = { pcls[i], (uint8_t)p->x, (uint8_t)((uint16_t)p->x >> 8), (uint8_t)p->y, (uint8_t)((uint16_t)p->y >> 8),
                            p->size, p->hflip, p->vflip, (uint8_t)p->pal };
@@ -202,8 +169,8 @@ void CtBattlePiecesCmp(const CtFramePieces* fp, const CtBattleHost* live, const 
       }
     }
   }
-  char line[2048]; int k = snprintf(line, sizeof line, "piecescmp b%d oam%d pieces %d vram %s diff %ld |", live->frames, of, fp->n,
-                                  obj ? "image" : "none", nd);
+  char line[2048]; int k = snprintf(line, sizeof line, "piecescmp b%d oam%d pieces %d vram %s diff %ld drawn %ld from-oam %d kept %d |",
+                                  live->frames, of, fp->n, obj ? "image" : "none", nd, ndDrawn, switched, kept);
   for (int c = 1; c < CT_BPCLS_N && k < (int)sizeof line - 100; c++) {   // ...and each class alone on both sides
     if ((!npc[c] && !nent[c]) || c == CT_BPCLS_DISSOLVE) continue;   // (the dissolve: with the enemy's cells)
     long d2[CT_BPCLS_N] = { 0 }, c2[CT_BPCLS_N] = { 0 }, i2[CT_BPCLS_N] = { 0 }, p2[CT_BPCLS_N] = { 0 }, n2 = 0;

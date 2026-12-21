@@ -14,10 +14,13 @@ A check is selected when the change can alter what it runs. The rule, by the cha
       - inside a function F                  -> the checks that executed F in that file;
       - a prototype of F                     -> the checks that executed any function named F;
       - a #define / #undef of NAME            -> wherever NAME is used, through the macros that use it (MacroIndex);
-      - another preprocessor line or file-static data in a .c -> the checks that executed anything in that file;
+      - another preprocessor line, file-static data or a type in a .c -> the checks that executed anything in that file;
       - a whole new plain data declaration, of names the tree before had nowhere -> nothing (resolve_newdecls);
-      - anything else at the top level (global data, types, a header's conditionals) -> ALL checks.
+      - anything else at the top level (global data, a header's types or conditionals) -> ALL checks.
     A function no check executed (new, or never reached) selects nothing: only its callers can reach it, and they changed.
+    A whole new file selects nothing by itself either: no old file calls or includes it unless that file changed too
+    (and selects through its own items) -- except a new header whose name another file already has (an #include of
+    that name might find the new one).
     A change to a file the oracle alone (ct_oracle) is built from also selects every check that runs the oracle alone
     (its runs leave no coverage: tools/covmap.py).
   * Python under tools/: the checks whose processes ran that file. The harness (regress.py, the oracle cache, the
@@ -26,8 +29,10 @@ A check is selected when the change can alter what it runs. The rule, by the cha
     state among its inputs.
   * tools/regress_checks.json: the checks added or changed. tools/recipes/*.json, tools/fixtures/*.json: the checks
     that read a state the changed recipe makes (through every recipe made from it).
-  * docs, notes, Markdown, .github, .claude: nothing. Any other file (CMakeLists.txt, tools/build.py, generators, data
-    the build reads): ALL checks.
+  * docs, notes, Markdown, .github, .claude: nothing. CMakeLists.txt when the change only inserts the names of files
+    the same change adds (every other token as it was, in the same order): nothing -- the new code runs only through
+    its callers; the link order it moves lays out the image, which correct C cannot see. Any other file
+    (CMakeLists.txt otherwise, tools/build.py, generators, data the build reads): ALL checks.
 
 A check the map does not know (added after the map, skipped or timed out when it was made, or a partial map) is
 selected whenever any code is. When the map was built at another commit than the base, the checks that the
@@ -153,7 +158,8 @@ def _call_name(seg):
 
 def items(text):
     """The top-level items of a C file: [(first line, last line, kind, name)], kind one of func, proto, pp, static,
-    global (data, types, anything else at the top level)."""
+    type (a typedef, or a struct / union / enum definition that declares no object), global (data, anything else at
+    the top level)."""
     lines, pp = strip_c(text)
     out = []
     for k in sorted(pp):
@@ -194,6 +200,8 @@ def items(text):
                     kind = "proto"                    # a type before the name: not a macro invocation
                 elif head.startswith("static"):
                     kind = "static"
+                elif text_seg.startswith("typedef") or re.match(r"(struct|union|enum)\b[^{}=;]*\{\}\s*$", text_seg):
+                    kind = "type"
                 else:
                     kind = "global"
                 out.append((first, ln, kind, name))
@@ -456,12 +464,12 @@ def c_effects(path, old, new, diff_text):
                 # whole new data declarations: old code cannot read a name it never had (resolve_newdecls checks the
                 # names are new to the old tree); their readers are new or changed lines, selected by their own items
                 eff.add(("newdecl", (path, ln, _new_decls(nits, nlines, ln, added))))
-            elif kind in ("pp", "static") and not header:
-                eff.add(("file", path))
+            elif kind in ("pp", "static", "type") and not header:
+                eff.add(("file", path))                   # a type a .c defines is the file's own: only its code uses it
             else:
                 eff.add((ALL, "%s:%d: %s %s at the top level" % (
                     path, ln, "a header's" if header else "a", {"pp": "preprocessor line", "static": "static item",
-                                                                "global": "declaration"}[kind])))
+                                                                "type": "type", "global": "declaration"}[kind])))
     return eff
 
 
@@ -539,9 +547,40 @@ def fixtures(rev):
     return out
 
 
-def file_effects(path, status, base, head):
-    """The effects of one changed file (see the module's doc)."""
+_tree_files = {}
+
+
+def tree_files(rev):
+    """The tracked files at rev (None = the working tree's index)."""
+    if rev not in _tree_files:
+        _tree_files[rev] = git(*(["ls-tree", "-r", "--name-only", rev] if rev else ["ls-files"])).splitlines()
+    return _tree_files[rev]
+
+
+def new_c_file_effects(path, files):
+    """A whole new C file: nothing (its code runs only through callers and includers, which changed and select through
+    their own items), unless it is a header whose name another file has (an #include of that name might now find it)."""
+    base = path.rsplit("/", 1)[-1]
+    if path.endswith(".h") and any(f != path and f.rsplit("/", 1)[-1] == base for f in files):
+        return {(ALL, "%s: a new header named like %s" % (
+            path, ", ".join(f for f in files if f != path and f.rsplit("/", 1)[-1] == base)))}
+    return set()
+
+
+def cmake_only_adds(old, new, added):
+    """True when new is old with only names from added (the change's new files) inserted, every other token in order."""
+    tok = lambda s: re.findall(r"[^\s()]+|[()]", s)
+    left = [x for x in tok(new) if not any(x == a or x.endswith("/" + a) or x.endswith("}/" + a) for a in added)]
+    return left == tok(old) and len(left) < len(tok(new))
+
+
+def file_effects(path, status, base, head, added=()):
+    """The effects of one changed file (see the module's doc); added = the paths the same change adds."""
     if path.startswith(NOTHING_PREFIX) or path.endswith(NOTHING_EXT):
+        return set()
+    if path.endswith(C_EXT) and path.split("/")[0] in ("src", "snes", "tests") and status == "A":
+        return new_c_file_effects(path, tree_files(head))
+    if path == "CMakeLists.txt" and status == "M" and added and cmake_only_adds(show(base, path), show(head, path), added):
         return set()
     if path.endswith(C_EXT) and path.split("/")[0] in ("src", "snes", "tests"):
         old = show(base, path) if status != "A" else ""
@@ -592,8 +631,10 @@ def changed_files(base, head):
 def select(base, head, m, checks, base_checks=None):
     """(selected {name: [reasons]}, all_reason or None) for the change base..head (head None = the working tree)."""
     effects = []
-    for status, path in changed_files(base, head):
-        effects += sorted(file_effects(path, status, base, head), key=lambda e: (e[0], str(e[1])))
+    changed = changed_files(base, head)
+    added = [p for s, p in changed if s == "A"]
+    for status, path in changed:
+        effects += sorted(file_effects(path, status, base, head, added), key=lambda e: (e[0], str(e[1])))
         effects.append(("read", path))                # a check that reads the file as data (a lint, a census)
     # a macro reaches where its name is used: in the new tree, and in the old one (a use the change removed)
     effects = expand_macros(effects, head) + [e for e in expand_macros(effects, base) if e[0] != "macro"]
@@ -699,12 +740,12 @@ h(void)
 """
 
 
-def _selftest_case(old, edit):
+def _selftest_case(old, edit, path="src/t.c"):
     import difflib
     new = edit(old)
     ol, nl = old.splitlines(True), new.splitlines(True)
     diff = "".join(difflib.unified_diff(ol, nl, "a", "b", n=0))
-    return c_effects("src/t.c", old, new, diff)
+    return c_effects(path, old, new, diff)
 
 
 def selftest():
@@ -735,7 +776,9 @@ def selftest():
         ("an include", lambda s: s.replace("#include <stdint.h>", "#include <stddef.h>"), {("file", "src/t.c")}),
         ("file-static data", lambda s: s.replace("{1, 2, 3}", "{1, 2, 4}"), {("file", "src/t.c")}),
         ("global data", lambda s: s.replace("{4, 5}", "{4, 6}"), {ALL}),
-        ("a type", lambda s: s.replace("int a; } T", "int a, b; } T"), {ALL}),
+        ("a type in a .c", lambda s: s.replace("int a; } T", "int a, b; } T"), {("file", "src/t.c")}),
+        ("a new enum in a .c", lambda s: s + "\nenum { E_A = 1, E_B };\n", {("file", "src/t.c")}),
+        ("a struct tag in a .c", lambda s: s + "\nstruct S2 { int q; };\n", {("file", "src/t.c")}),
         ("a top-level macro invocation", lambda s: s.replace("DEFINE_THING(foo)", "DEFINE_THING(bar)"), {ALL}),
         ("a new function", lambda s: s + "\nstatic int z(void) { return 0; }\n", {("fn", ("src/t.c", "z"))}),
         ("a return type on its own line", lambda s: s.replace("int\nh(void)", "long\nh(void)"),
@@ -748,8 +791,12 @@ def selftest():
         ("a new declaration on a changed line", lambda s: s.replace("int g_table[2] = {4, 5};",
                                                                      "int g_table[2] = {4, 5}; int g_x;"), {ALL}),
     ]
-    for name, edit, want in cases:
-        got = {(k, a) if k != ALL else ALL for k, a in _selftest_case(SELFTEST_C, edit)}
+    hcases = [
+        ("a type in a header", lambda s: s.replace("int a; } T", "int a, b; } T"), {ALL}),
+    ]
+    for name, edit, want in cases + [(n, (e, "src/t.h"), w) for n, e, w in hcases]:
+        edit, path = edit if isinstance(edit, tuple) else (edit, "src/t.c")
+        got = {(k, a) if k != ALL else ALL for k, a in _selftest_case(SELFTEST_C, edit, path)}
         ok = got == want
         bad += not ok
         print("%s classify: %s -> %s" % ("PASS" if ok else "FAIL", name, sorted(map(str, got)) or "nothing"))
@@ -784,6 +831,29 @@ def selftest():
         bad += not ok
         print("%s newdecl: %s -> %s" % ("PASS" if ok else "FAIL", name, got or "nothing"))
     del _idents["selftest"]
+    # a new file selects nothing, unless a header takes a name another file has; CMakeLists only naming new files
+    files = ["src/a.c", "src/a.h", "snes/b.h", "src/new.c"]
+    ncases = [
+        ("a new .c file", new_c_file_effects("src/new.c", files), set()),
+        ("a new header with its own name", new_c_file_effects("src/c.h", files + ["src/c.h"]), set()),
+        ("a new header named like another", {e[0] for e in new_c_file_effects("src/b.h", files + ["src/b.h"])}, {ALL}),
+    ]
+    old = "set(SRC src/a.c src/z.c ${X})\nadd_executable(t ${SRC})\n"
+    ccases = [
+        ("CMakeLists naming a new file", cmake_only_adds(old, old.replace("src/a.c ", "src/a.c src/new.c "),
+                                                         ["src/new.c"]), True),
+        ("CMakeLists naming a file the change does not add", cmake_only_adds(
+            old, old.replace("src/a.c ", "src/a.c src/old.c "), ["src/new.c"]), False),
+        ("CMakeLists reordering the list", cmake_only_adds(
+            old, old.replace("src/a.c src/z.c", "src/z.c src/new.c src/a.c"), ["src/new.c"]), False),
+        ("CMakeLists with another change too", cmake_only_adds(
+            old, old.replace("src/a.c ", "src/a.c src/new.c ").replace("t ${SRC}", "t2 ${SRC}"), ["src/new.c"]), False),
+        ("CMakeLists unchanged", cmake_only_adds(old, old, ["src/new.c"]), False),
+    ]
+    for name, got, want in ncases + ccases:
+        ok = got == want
+        bad += not ok
+        print("%s newfile: %s -> %s" % ("PASS" if ok else "FAIL", name, sorted(map(str, got)) if isinstance(got, set) else got))
     print("check_select selftest: %s" % ("OK" if not bad else "%d FAILED" % bad))
     return 1 if bad else 0
 
