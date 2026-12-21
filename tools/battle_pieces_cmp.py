@@ -15,11 +15,18 @@ Prints per fight and class
     battle-pieces: <case>: <class>: <k>/<n> pictures identical; px differ <d> (coverage <c>, index <i>, colour <p>);
                    pieces <np> (<r> not on their palette's shipped CGRAM row), entries <ne>
 
+Since the source switch (step 3, sec. 8: src/field_bpieces_oam.c) the picture draws the pieces with their OAM entries'
+tiles and colours; the class lines above still lay the PAINTER's pieces (as recorded: the list's order, the fallback)
+against the OAM, and one more line per fight grades the pieces the picture draws:
+
+    battle-pieces: <case>: the picture: <n> pictures, <d> differing from the OAM layer; pieces from the OAM <s>,
+                   left the painter's <k>
+
 -v adds the first differing pictures of each class.
 
     python tools/battle_pieces_cmp.py --oracle <case|attract-fight-N> <b,b,...>
 
-lays three sprite layers of those pictures side by side, class by class: P the pieces, O the port's built OAM through
+lays three sprite layers of those pictures side by side, class by class: P the pieces the picture draws, O the port's built OAM through
 the port's VRAM and CGRAM, and C the cartridge's own OAM through ITS VRAM and CGRAM (`ct.exe --peek` with PEEK_SHOTS at
 the cartridge frame whose shipped OAM entries 4-127 equal the port's image; the port's entry tags name the classes, the
 two OAMs being equal). It prints, per picture and class, P vs C and O vs C (px differing), and where O is not C, how
@@ -151,6 +158,14 @@ def grade(label, lines, verbose=False):
     nd = sum(1 for l in lines if int(l.split(' diff ')[1].split()[0]))
     rows = ['battle-pieces: %s: %d pictures, %d with the whole layer differing; OBJ VRAM image %s' % (
         label, len(lines), nd, 'on' if not noimg else 'OFF on %d' % noimg)]
+    # the pieces the picture draws (since the source switch, src/field_bpieces_oam.c): against the same OAM layer
+    drawn = [l for l in lines if ' drawn ' in l]
+    if drawn:
+        dd = sum(1 for l in drawn if int(l.split(' drawn ')[1].split()[0]))
+        sw = sum(int(l.split(' from-oam ')[1].split()[0]) for l in drawn)
+        kp = sum(int(l.split(' kept ')[1].split()[0]) for l in drawn)
+        rows.append('battle-pieces: %s: the picture: %d pictures, %d differing from the OAM layer; pieces from the OAM %d, '
+                    "left the painter's %d" % (label, len(drawn), dd, sw, kp))
     for c in sorted(tot, key=lambda k: ORDER.index(k) if k in ORDER else 99):
         t = tot[c]
         rows.append('battle-pieces: %s: %s: %d/%d pictures identical; px differ %d (coverage %d, index %d, colour %d); '

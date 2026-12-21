@@ -2879,6 +2879,7 @@
       "regenerable": true,
       "how": "roly_rider_s119.state (the cartridge under the rule: build/ct.exe --teleport 119 8 10 2 --method jmp --from saves/jogo_trava_lake.state --out saves/battle_re/roly_rider_s119.state, above obj30's trigger tile) 240 frames on: PEEK_SAVE=<this> build/ct.exe --peek saves/battle_re/roly_rider_s119.state x.raw --btnscript 20:40,0:200 (Down 40 walks into the Roly Riders' ambush). Rebuilt 2026-10-12: the first copy was made by a cloud session on 2026-10-03/04 and never reached this machine (saves/ is not in git). The original's hash is not reproduced (the oracle changed since); the cartridge's side of battle-roly-rider-dissolves-vs-oracle gives the original numbers on it.",
       "used_by": [
+        "battle-pieces-roly-dissolve-from-the-oam-vs-rule-cartridge",
         "battle-roly-rider-dissolves-vs-oracle"
       ],
       "sha256": "58c129f2aef4247cafe9b1a6882276a85fc1284a31c4e5c46748cc029dcd2299",
@@ -2891,6 +2892,7 @@
       "regenerable": true,
       "how": "roly_rider_s119.state's WRAM (see roly_rider_battle.state) behind the 21-byte #lakewram header. Rebuilt 2026-10-12: the first copy was made by a cloud session on 2026-10-03/04 and never reached this machine (saves/ is not in git). On it the port's kill lands at f564 (the first seed's: f565).",
       "used_by": [
+        "battle-pieces-roly-dissolve-from-the-oam-vs-rule-cartridge",
         "battle-roly-rider-death-recolor-is-its-own-palette-vs-oracle",
         "battle-roly-rider-dissolves-vs-oracle"
       ],

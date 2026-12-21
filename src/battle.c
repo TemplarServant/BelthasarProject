@@ -446,7 +446,8 @@ int CtBattleEnemyGatherTiles(int cmb, int id, int pose, int type, int16_t* vtile
 // The NMI's OBJ uploads, for the picture's VRAM image of the fight's OBJ tiles (field.c): CF/E3F8 ships group `group`
 // (`$A4`, cmb -1), CF/E481 the one combatant `cmb` (group -1); a corpse's dissolve ends (group -2, cmb); CD/3ED2 ships an
 // effect OBJ sheet from `$7E:2D00` to VRAM word `cmb` (group -3, battleFxObjSheetPack); the boot NMI's step `cmb` (1, 2) of
-// CC/E000 ships the UI's OBJ tiles (group -4). NULL: nobody keeps the image.
+// CC/E000 ships the UI's OBJ tiles (group -4); CD/3ED2 has shipped a corpse's dither levels (group -5: `cmb` = the
+// combatant | the levels shipped whole << 8 | the next level's packets shipped << 16). NULL: nobody keeps the image.
 void (*g_ctBattleObjUploadHook)(const uint8_t* mem, int group, int cmb) = NULL;
 // Run k (0-7) of CF/E3F8's table: group k & 3's first (k < 4) or second run -- its VRAM word (CC:F967[k]) and its byte
 // count (CC:F977[k]; 0 = no run, CF/E45B). Returns 0 when unreadable.
@@ -2462,6 +2463,25 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
       // mask `$AE95` the animation's roles come from (CC/F186: `$A017`). playthrough_leg_ledger.md, leg 29.
       s[BR_RESOLVED_TARGETS] = (uint8_t)tgt; s[BR_TARGET_LIST] = (uint8_t)tgt;               // (THE RE-DRAWN VICTIM)
       battleTargetMask(s);                                             // C1/8DFF JSR C1/AD09
+    }
+    // C1/8E09-8E26: the command is decoded (C1/D7C4 / C1/D8D1: its draws are taken), `$B242,X = FF` for the turn's
+    // enemy ($AEC8), and then `LDA $AECB / BEQ C1/8E78`: a turn whose handler resolved no target -- the eval's list was
+    // empty, so `$AD8E` read FF and C1/8DE4 drew a PC into `$AECC` only -- runs no action: no C1/AC57, no step of the
+    // pointer (C1/8E57-8E72), only C1/8E78's tail (`STZ $B2B6,X`, FD/ACEE) and the ATB handler's reload and eval.
+    // MEASURED on the rule's cartridge (leg 137p, the Laser Guards, f4846): C1/8E23 visited with `$AECB` = 00 after
+    // the draws %30, %100, %13; C1/8E28 not visited; the eval's %100, %99 on the same frame; the gauges run on.
+    if (op != BT_AI_ACT_HDR && s[BR_TARGET_COUNT] == 0) {
+      battleAiActionHeader(s);                                         // C1/8DA4 JSR C1/ACF2
+      s[BR_ENEMY_TURN_OP] = isTech ? 0x02 : 0x01;                      // (C1/8D7E's op, as battleArriveDecode)
+      { int one = tgt; battleEnemyExecute(h, atk, 1, &one); }          // C1/8E09-8E18 the decode's draws
+      s[BR_AI_REEVAL_MARK + slot] = 0xFF;                              // C1/8E1A-8E20 STA $B242,X
+      s[0xB2B6 + slot] = 0;                                            // C1/8E78-8E7D STZ $B2B6,X
+      battleShowRecordsClear(s);                                       // C1/8E88 JSL FD/ACEE
+      h->aiTurnMsg = 0;
+      battleAtbLoad(s, atk); battleAtbRearm(s, atk);
+      battleSpanEndArm(h, slot);                                       // C1/881C's eval, as the target-gone turn's
+      snprintf(evbuf, sizeof evbuf, "enemy-notarget id%02X#%d", id, slot);
+      battleTrace(h, evbuf); return;
     }
     h->aiTurnAdv[slot] = 1;                                            // C1/8E4A steps the entry when the action returns
   }
@@ -4663,9 +4683,12 @@ static void battleNmiHead(CtBattleHost* h) {
   memcpy(h->objPalShown, h->objPalCmp, sizeof h->objPalShown);    // the combatants' attributes the compose wrote
   h->shadowAttrShown = h->shadowAttrCmp;                          // ...and the shadows'
   battleOamUpload(h);                                             // ...and the mirror they are in: CF/E300-E330
-  battleOamBuildCheck(h);                                         // (debug: the ROM's mirror from that state, CT_BATTLE_OAMBUILD)
+  battleOamBuildCheck(h);                                         // the ROM's mirror from that state: the sprites' OAM
   memcpy(h->dissolveStepShown, h->dissolveStep, sizeof h->dissolveStepShown);   // CD/3ED2's tiles: the corpse's dither level
   memcpy(h->dissolvePktShown, h->dissolvePkt, sizeof h->dissolvePktShown);      // ...and the next level's packets shipped
+  for (int k = 0; k < 8 && g_ctBattleObjUploadHook; k++)          // ...into the VRAM image: group -5, the corpse's tiles
+    if (h->dissolveActive[k] && h->dissolveStepShown[k] >= 0)     //   with every level's ANDs its packets shipped
+      g_ctBattleObjUploadHook(h->mem, -5, (3 + k) | (h->dissolveStepShown[k] << 8) | (h->dissolvePktShown[k] << 16));
   if (h->dissolveRunning >= 0 && getenv("CT_BATTLE_DISSOLVETRACE"))            // the level and packets on the next picture
     fprintf(stderr, "dissolveshown f%d slot%d step=%d pkt=%d of %d type=%d\n", h->frames, h->dissolveRunning,
             h->dissolveStepShown[h->dissolveRunning], h->dissolvePktShown[h->dissolveRunning],
@@ -5525,14 +5548,15 @@ static void battleOamUpload(const CtBattleHost* h) {               // CF/E300-E3
   // (the fade factors the sprites' colours are scaled by -- palK, the page FD/E39C rewrote -- are the copy's own: the
   //  port's compose comes after its objslot service, and CF/E3C0 uploads that page at this NMI)
 }
-// CT_BATTLE_OAMBUILD=<file>: a check, not the picture. At each NMI head the mirror $0700-$091F the ROM would ship is
+// The OAM the NMI ships, for the picture (field_bpieces_oam.c: the sprites' tiles and colours come from it) and for
+// CT_BATTLE_OAMBUILD=<file>, its check. At each NMI head the mirror $0700-$091F the ROM would ship is
 // built from the compose's copy (battle_oam.c CtBattleOamBuild: CE/F066 + CF/E83A) into an image of this check's own,
 // kept from frame to frame as the mirror is (the park rewrites only the Y bytes and the high table); a frame whose
 // main loop ran a program's sprite cloud (CD/2BFC, after the compose: h->fxCloudRan) gets that op's two MVPs on the
 // image and the cloud's entries 4-19 and $0901-$0904 from the live page. One record a frame: the battle frame (int32
 // LE, bit 30 set when the NMI ships no OAM: CtBattleNmiUploads) and the 0x220 bytes. tools/battle_oam_cmp.py grades it against the oracle's OAM (disasm/notes/battle_oam_build.md).
-// The image is kept for CT_BATTLE_PIECESCMP too (battle_pieces_cmp.h): the last one an NMI shipped, with what laid
-// each entry, for the pieces check of the picture that NMI's copy paints.
+// The image is kept (CtBattleOamShipped, battle_oam_check.h): the last one an NMI shipped, with what laid each entry,
+// for the picture that NMI's copy paints and its checks (CT_BATTLE_PIECESCMP). disasm/notes/battle_oam_build.md sec. 8.
 static uint8_t gShipImg[0x220], gShipTag[128];
 static const CtBattleHost* gShipOwner;
 static int gShipF = -1;
@@ -5542,16 +5566,11 @@ int CtBattleOamShipped(const CtBattleHost* live, const uint8_t** img, const uint
   if (tags) *tags = gShipTag;
   return gShipF;
 }
-static int battlePiecesCmpEnv(void) {
-  static int on = -1;
-  if (on < 0) { const char* e = getenv("CT_BATTLE_PIECESCMP"); on = (e && *e && *e != '0') ? 1 : 0; }
-  return on;
-}
 static void battleOamBuildCheck(const CtBattleHost* h) {
   static const char* path = (const char*)1; static FILE* fo; static uint8_t img[0x220], tag[128];
   static const CtBattleHost* owner; static int builtF = -1, tagF = -1;
   if (path == (const char*)1) { path = getenv("CT_BATTLE_OAMBUILD"); if (path && *path) fo = fopen(path, "wb"); }
-  if ((!fo && !battlePiecesCmpEnv()) || !h || !h->mem || gOamOwner != h || !gOamCmpOn) return;
+  if (!h || !h->mem || gOamOwner != h || !gOamCmpOn) return;
   if (owner != h) { owner = h; builtF = -1; memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); memset(tag, 0, sizeof tag);
                     tagF = -1; gShipOwner = NULL; gShipF = -1; }
   // The mirror is the fight's only once its frame service has run: CD/0C95 dispatches the NMI on `$7E` (CD:0C83 = 09F1,

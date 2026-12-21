@@ -19,9 +19,9 @@ int fieldTallWorldOn(const FieldMain* fm);
 int fieldTallStageRows(const uint8_t* shown, int w);
 int fieldTallWorldRows(FieldMain* fm, const uint8_t* shown, int w, int X0, int bright);
 int fieldTallViewY(const Field* f, int H, int camy);
-void fieldTallSprites(FieldMain* fm, int w, int vy, int top, int rows);
-int fieldTallRows(FieldMain* fm, const uint8_t* shown, int w);
-void fieldWideSides(FieldMain* fm);
+void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, int w, int vy, int top, int rows);
+int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const uint8_t* shown, int w);
+void fieldWideSides(FieldMain* fm, const CtFrameMap* map);
 
 // field.c's, used here
 extern uint8_t* g_tallPic;                 // the taller picture this frame, and its size and the view's row in it
